@@ -6,9 +6,9 @@
   },
   "id": "2026-12-20-rough-price-estimate",
   "problem_type": "公开价目有预扣或参考档，预览与授权缺少不同的可信度边界",
-  "symptom": "自动出图、分档视频与按用量结算的模型在发送前只显示价未知。",
-  "direct_cause": "归一只保存了分类，未保留单模型响应里的可用输出档。输出金额原来都能进入分桶和缺额计算。",
-  "class_root": "设计时没有把只供参考的金额编码为独立结果。原键普查只能验证字段是否登记，无法验证所有默认请求的最终展示和授权结果。",
+  "symptom": "部分模型在发送前没有参考价。首轮粗估把标准视频算成 4K，把普通图片算成高额预扣，样片转成片也可能误报金额。",
+  "direct_cause": "归一先前丢失输出档，首轮按键名排序或通配价选档，漏了标准档和独立声音档。粗估另拼询价丢失请求字段，按次标记也未传到设置页。",
+  "class_root": "设计时缺少贯穿归一、询价和展示的粗估契约。验收只检查有正数，未比对默认档、单位和必须保持未知的请求。",
   "affected_population": [
     "用官方价目估算图片和视频、核对批量额度与发送前余额的创作者。"
   ],
@@ -43,6 +43,7 @@
   ],
   "invariants": [
     "有可靠参考费率的请求给带日期和依据的正数，粗估仅能走展示分支。",
+    "创作者能按实际模式、声音和尺寸比较输出费。缺省参数使用基础档，按次预扣不能标秒价，样片转成片仍显示 token 未知。",
     "粗估按未知名额授权，不进小计、目录账本、确认金额和充值缺额。"
   ],
   "invariant_owner_layer": {
@@ -155,6 +156,16 @@
   "generality_proof": "按归一后的费率形状与计费类别处理，无供应商分支。展示的 rough 不能赋给正式报价类型，所有令牌入口在分桶处使用未知名额。",
   "shared_boundaries": [
     {
+      "path": "electron/catalog/priceSnapshotNormalize.ts",
+      "symbol": "roughRow",
+      "responsibility": "归一输出档时保留标准费率，优先选用明确的基础规格。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "priceQueryFromFinalRequest",
+      "responsibility": "渲染报文和只有快照的请求共用样片号、模式、音频和参考图解析。"
+    },
+    {
       "path": "electron/shared/contracts/vendorPricePreview.ts",
       "symbol": "VendorPriceRough",
       "responsibility": "将展示参考值从正式金额类型中隔离。"
@@ -211,6 +222,8 @@
     "artifacts": [
       "electron/shared/contracts/vendorPricePreview.ts",
       "electron/ai/onboarding/vendorPricePreview.ts",
+      "electron/ai/onboarding/vendorPriceRequest.ts",
+      "electron/catalog/priceSnapshotNormalize.ts",
       "electron/catalog/priceSnapshotShape.ts",
       "electron/shared/contracts/vendorPriceTotals.ts",
       "src/workbench/generationCanvas/spend/sendCostFormat.ts",
@@ -243,12 +256,9 @@
     "src/workbench/generationCanvas/spend/sendCostLowBalance.test.ts"
   ],
   "legacy_paths": {
-    "status": "removed",
-    "removed_paths": [
-      "electron/ai/onboarding/vendorPricePreview.ts",
-      "electron/catalog/priceSnapshotNormalize.ts"
-    ],
-    "rationale": "删除遇到 token 或分档直接丢弃费率、忽略全部参考条件的路径。"
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "vendorPricePreview.ts 和 priceSnapshotNormalize.ts 均在原文件内更新，继续承担询价和归一职责，没有废弃或删除文件。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",

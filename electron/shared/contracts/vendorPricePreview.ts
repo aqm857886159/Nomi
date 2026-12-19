@@ -84,6 +84,8 @@ export type RoughPriceBasis = typeof ROUGH_PRICE_BASES[number];
 export type VendorPriceRough = {
   kind: "rough";
   origin: "snapshot";
+  /** 固定预扣按次展示，不附加每秒或每张的单位。 */
+  perCall?: true;
   basis: RoughPriceBasis;
   sourceReason: PriceUnknownReason;
   asOf: PriceAsOf;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import recorded from "../../tests/fixtures/apimart/media-pricing-api.json";
 import priceSnapshot from "./priceSnapshot.json";
 import { normalizeApimartModel } from "./priceSnapshotNormalize";
+import { parsePriceSnapshot } from "./priceSnapshotShape";
 
 // 录下来的真实价目响应（4 个模型）→ 我们自己的归一行。原始响应不入仓。
 const row = (id: keyof typeof recorded.models) => normalizeApimartModel(id, recorded.models[id], recorded.list);
@@ -57,14 +58,85 @@ describe("normalizeApimartModel", () => {
       billing_matrix_paid_prices: { "720P": { video: 0.4, audio: 0.6 }, "4K": { video: 1, audio: 2 } } };
     expect(normalizeApimartModel("v", { success: true, data }, null)).toEqual({
       billing: "tiered", category: "video", roughEstimate: { basis: "official-tier", defaultTier: "720p",
-        unitRates: { "480p": 0.2, "720p": 0.4, pro: 1, "720p-audio": 0.6, "4k": 1, "4k-audio": 2 } },
+        unitRates: { "480p": 0.2, "720p": 0.4, std: 2, pro: 1, "720p-audio": 0.6, "4k": 1, "4k-audio": 2 } },
+    });
+  });
+  it("uses the paid base for mode tiers, without overwriting an explicit std or adding it to resolution tiers", () => {
+    const normalize = (tiers: Record<string, number>, paid = 0.0672) => normalizeApimartModel("kling-v3", { success: true,
+      data: { model_name: "kling-v3", membership: { category: "video" }, billing_tiers: { pro: 0.112 },
+        billing_tier_paid_prices: tiers, paid_price: paid } }, null);
+    const tiers = { "4k": 0.42856, "4k-sound": 0.42856, pro: 0.0896, "pro-sound": 0.1344, sound: 0.1008 };
+    const kling = normalize(tiers);
+    expect(kling).toMatchObject({ roughEstimate: { defaultTier: "std", unitRates: { std: 0.0672 } } });
+    expect(kling).toEqual(priceSnapshot.vendors.apimart.models["kling-v3"]);
+    expect(normalize({ ...tiers, STD: 0.05 })).toHaveProperty("roughEstimate.unitRates.std", 0.05);
+    expect(normalize(tiers, 0)).toHaveProperty("roughEstimate.defaultTier", "pro");
+    expect(normalize({ "4K": 0.01, "1080P": 0.4, "360P": 0.1 })).toHaveProperty("roughEstimate.defaultTier", "360p");
+    expect(normalize({ "360P": 0.1, "1080P": 0.1 })).toHaveProperty("roughEstimate.defaultTier", "1080p");
+    expect(normalize({ "720P-audio": 0.05 })).not.toHaveProperty("roughEstimate.unitRates.std");
+  });
+  it.each([
+    ["gpt-image-2-official", 0.16872, { "16:9": 0.00304, "1:1": 0.00488 }, "1:1"],
+    ["minimax-h3-image", 0.08, { "1K": 0.024, "2K": 0.024, "4K": 0.08 }, "1k"],
+    ["minimax-h3-image-highspeed", 0.152, { "1K": 0.04, "2K": 0.04, "4K": 0.152 }, "1k"],
+    ["gemini-3-pro-image-preview-official", 0.1072, { "4K": 0.192 }, "default"],
+  ] as const)("prefers the base output of %s over a blanket precharge", (id, paid_price, resolution_paid_prices, defaultTier) => {
+    const result = normalizeApimartModel(id, { success: true, data: { model_name: id, membership: { category: "image" },
+      billing_type: "tiered_token", default_spec: "default", paid_price, resolution_paid_prices } }, null);
+    expect(result).toHaveProperty("roughEstimate.defaultTier", defaultTier);
+    expect(result).not.toHaveProperty("roughEstimate.unitRates.*");
+  });
+  it("matches the default tiers and rates of all 17 token and 12 tiered APIMart rows", () => {
+    const rows = parsePriceSnapshot(priceSnapshot).vendors.apimart!.models;
+    const defaults: Record<string, [string, number]> = {};
+    const counts = { token: 0, tiered: 0 };
+    for (const [id, model] of Object.entries(rows)) {
+      if (model.billing !== "token" && model.billing !== "tiered") continue;
+      counts[model.billing]++;
+      const { defaultTier, unitRates, perCall } = model.roughEstimate!;
+      expect(defaultTier, id).not.toBe("4k");
+      if (Object.keys(unitRates).length > 1) expect(unitRates, id).not.toHaveProperty("*");
+      expect(perCall === true, id).toBe(id === "MiniMax-H3-Context-IR");
+      defaults[id] = [defaultTier, unitRates[defaultTier]!];
+    }
+    expect(counts).toEqual({ token: 17, tiered: 12 });
+    expect(defaults).toEqual({
+      "MiniMax-H3-Context-IR": ["*", 0.1],
+      "gemini-2.5-flash-image-preview-official": ["*", 0.0312],
+      "gemini-3-pro-image-preview-official": ["default", 0.1072],
+      "gemini-3.1-flash-image-preview-official": ["1k", 0.0536],
+      "gemini-3.1-flash-lite-image": ["*", 0.032],
+      "gemini-nano-banana-2.1": ["1k", 0.02688],
+      "gemini-nano-banana-3": ["1k", 0.02688],
+      "gemini-omni-1.1-flash": ["720p", 0.088],
+      "gemini-omni-1.2-flash": ["720p", 0.06],
+      "gemini-omni-flash-preview": ["720p", 0.088],
+      "gpt-image-2-official": ["1:1", 0.00488],
+      "kling-v2-6": ["std", 0.0368],
+      "kling-v2-6-motion-control": ["std", 0.05712],
+      "kling-v3": ["std", 0.0672],
+      "kling-v3-motion-control": ["std", 0.10288],
+      "kling-v3-omni": ["std", 0.0672],
+      "kling-video-o1": ["std", 0.0672],
+      "mai-image-2.6": ["1k", 0.032],
+      "mai-image-2.6-flash": ["1k", 0.016],
+      "mai-image-2.7": ["1k", 0.028],
+      "mai-image-2.7-flash": ["1k", 0.0088],
+      "minimax-h3-image": ["1k", 0.024],
+      "minimax-h3-image-highspeed": ["1k", 0.04],
+      "pixverse-v6": ["720p", 0.032],
+      "pixverse-v6-max": ["720p", 0.0391112],
+      "seedance-2-5-flash": ["720p", 0.14192],
+      "veo3.1-fast-official": ["720p", 0.064],
+      "veo3.1-quality-official": ["720p", 0.16],
+      "wan2.6-i2v-flash": ["720p", 0.0168],
     });
   });
   it("keeps token precharges distinct from per-second rates and never uses a token price as a media price", () => {
     const normalize = (extra: Record<string, unknown>) => normalizeApimartModel("x", { success: true,
       data: { model_name: "x", membership: { category: "image" }, billing_type: "tiered_token", token_price: { output: 12 }, ...extra } }, null);
     expect(normalize({})).toEqual({ billing: "token", category: "image" });
-    expect(normalize({ precharge_prices: { resolution_prices: { "2K": 0.2 } } })).toMatchObject({
+    expect(normalize({ paid_price: 0.5, precharge_prices: { resolution_prices: { "2K": 0.2 } } })).toMatchObject({
       roughEstimate: { basis: "official-token", unitRates: { "2k": 0.2 }, defaultTier: "2k" },
     });
     expect(normalize({ paid_price: 0.5, precharge_prices: { model_price: 1 } })).toMatchObject({

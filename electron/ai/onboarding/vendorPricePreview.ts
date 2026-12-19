@@ -22,7 +22,7 @@ import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
 import { createCatalogModelPricingResolver } from "../../productionRun/catalogPricingResolver";
 import { deriveShotPrice, type ShotPrice } from "../../productionRun/shotPricing";
 import { isComfyuiVendor, type Model } from "../../catalog/types";
-import { priceModelOf, priceOutputCount, priceQueryFromFinalRequest, renderSelectionForSnapshot, selectionRenders, selectPriceRequest } from "./vendorPriceRequest";
+import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, selectionRenders, selectPriceRequest } from "./vendorPriceRequest";
 
 /**
  * 价格的唯一主人（按最终请求体报价）：
@@ -170,9 +170,12 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     const size = typeof query.size === "string" ? query.size.toLowerCase() : undefined;
     const sizeKey = size && !autoResolution && resolution !== "1k" ? size + "@" + resolution : size;
     const tier = autoResolution ? defaultTier : resolution;
-    const audio = query.hasAudio ? unitRates[tier + "-audio"] ?? unitRates[tier + "-sound"] : undefined;
+    const audio = query.hasAudio === true
+      ? unitRates[tier + "-audio"] ?? unitRates[tier + "-sound"] ?? (tier === "std" ? unitRates.sound : undefined)
+      : undefined;
     const rate = audio ?? (sizeKey ? unitRates[sizeKey] : undefined) ?? unitRates[tier] ?? unitRates[defaultTier];
-    return rough(basis, rate * (perCall ? 1 : seconds) * query.count);
+    const price = rough(basis, rate * (perCall ? 1 : seconds) * query.count);
+    return perCall && price.kind === "rough" ? { ...price, perCall } : price;
   }
   if (row.billing === "size-quality") {
     const autoSize = !query.size || query.size === "auto";
@@ -348,30 +351,25 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   const rendered = final && !("reason" in final) ? final : null;
   const body: Record<string, unknown> = rendered?.body ?? payload.request.extras ?? {};
   const id = rendered ? body.model : model?.modelKey ?? body.modelKey;
-  const finalModelId = typeof id === "string" ? id : undefined;
-  const row = finalModelId ? snapshot.models[finalModelId] : undefined;
-  const outcome = rendered ? priceQueryFromFinalRequest(rendered, snapshot) : null;
-  if (outcome && "query" in outcome) {
-    const { query } = outcome;
-    const input = payload.request.extras?.archetypeInput;
-    // 某些默认清晰度没有单列，只公布一个其他输出档。缺省参数可参考该档，显式选了未列档仍未知。
-    if (row?.billing === "per-unit" && query.resolution && !("*" in row.unitRates)
-      && Object.keys(row.unitRates).length === 1 && !(query.resolution.toLowerCase() in row.unitRates)
-      && payload.request.extras?.resolution === undefined && !(input && typeof input === "object" && "resolution" in input)) {
-      return priceFromSnapshot({ ...query, resolution: undefined }, snapshot, vendorName);
-    }
-    return priceFromSnapshot(query, snapshot, vendorName);
+  const reason = final && "reason" in final ? final.reason : "not-listed";
+  if (typeof id !== "string" || !id) return unknown(reason);
+  const row = snapshot.models[id];
+  if (!rendered) {
+    if (!row || row.category !== requestKind || (row.billing !== "token" && row.billing !== "tiered")) return unknown(reason, id);
+    if (!row.roughEstimate) return unknown(row.billing, id);
   }
-  const reason = outcome && "reason" in outcome ? outcome.reason : final && "reason" in final ? final.reason : "not-listed";
-  if (!finalModelId || !row || row.category !== requestKind || (row.billing !== "token" && row.billing !== "tiered")) {
-    return unknown(reason, finalModelId);
+  // 只有快照的请求也读同一份字段。解析给出的未知原因（特别是样片转成片）不能被粗估覆盖。
+  const outcome = priceQueryFromFinalRequest(rendered ?? { vendorKey: payload.vendorKey, modelId: id, kind: requestKind, body }, snapshot);
+  if ("reason" in outcome) return unknown(outcome.reason, id);
+  const { query } = outcome;
+  const input = payload.request.extras?.archetypeInput;
+  // 某些默认清晰度没有单列，只公布一个其他输出档。缺省参数可参考该档，显式选了未列档仍未知。
+  if (row?.billing === "per-unit" && query.resolution && !("*" in row.unitRates)
+    && Object.keys(row.unitRates).length === 1 && !(query.resolution.toLowerCase() in row.unitRates)
+    && payload.request.extras?.resolution === undefined && !(input && typeof input === "object" && "resolution" in input)) {
+    return priceFromSnapshot({ ...query, resolution: undefined }, snapshot, vendorName);
   }
-  if (!row.roughEstimate) return unknown(row.billing, finalModelId);
-  const count = priceOutputCount(body);
-  return priceFromSnapshot({
-    vendorKey: payload.vendorKey, modelId: finalModelId, kind: requestKind, count, referenceCount: 0,
-    durationSec: Number(body.duration), resolution: typeof body.resolution === "string" ? body.resolution : undefined,
-  }, snapshot, vendorName);
+  return priceFromSnapshot(query, snapshot, vendorName);
 }
 
 /** 设置页「用量与单价」按参考规格问的价（同一个价目主人；没有请求体，直接给询价）。null = 这条连接不走公开价目。 */

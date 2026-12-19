@@ -274,35 +274,40 @@ export function renderFinalPriceRequest(
 }
 
 /** 只有省略数量才表示一份。损坏的数量在常规和粗估路径都不得转成一。 */
-export function priceOutputCount(body: Record<string, unknown>): number {
+function priceOutputCount(body: Record<string, unknown>): number {
   const raw = body.n === undefined ? body.count : body.n
   if (raw === undefined) return 1
   return typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN
 }
+
+/** 未渲染的参数只可用于有明确粗估档的行，不能据此生成正式报价。 */
+type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'kind' | 'body'> & { modelId: string }
 
 /**
  * 能报价的请求：文生图 / 文生视频、图生视频（带参考图）、改图（带输入图），以及图层分离。
  * 带输入媒体的请求照样去问价目（价目主人按模型决定是「下限」还是 `input-media`），这里只负责把最终请求体读成询价；
  * 读不成询价的（带了没核过计费的键、模板认不出）给 `not-listed`，草稿没填全给 `auto-param`。
  */
-export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
-  const { vendorKey, builtinVendor, kind, model, request, body } = final
+export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
+  const { vendorKey, kind, body } = final
+  const rendered = 'model' in final ? final : null
   const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 常规报价只允许「会进查询」或「核过不改价」的键。
   // 样片转成片（请求体带样片号）：按 token 单价结算，用量出完才知道。
   if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }
-  const wireModel = body.model as string
+  const wireModel = 'modelId' in final ? final.modelId : body.model as string
   const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(wireModel, key, resolvedSnapshot))
     || PRICE_MEDIA_INPUT_KEYS.has(key)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
   const row = resolvedSnapshot && resolvedSnapshot.models[roughAliasOf(resolvedSnapshot, wireModel) ?? wireModel]
+  const roughOnly = (row?.billing === 'tiered' || row?.billing === 'token') && row.roughEstimate
+  if (!rendered && !roughOnly) return { reason: 'not-listed' }
   const unsupported = Object.keys(body).filter(key => !quotable(key))
   // 仅识别过的输出选项可以按基础档粗估，未知键、审核费和无法解析的输入仍不进入常规报价。
   const assumedOptions = unsupported.length > 0 && row?.billing === 'per-unit'
-    && (request.kind === 'text_to_image' || request.kind === 'text_to_video')
+    && (rendered?.request.kind === 'text_to_image' || rendered?.request.kind === 'text_to_video')
     && unsupported.every(key => key !== 'nsfw_check' && key !== 'draft' && classifyPriceKey(wireModel, key, resolvedSnapshot) === 'unquotable')
-  const roughOnly = (row?.billing === 'tiered' || row?.billing === 'token') && row.roughEstimate
   if (unsupported.length && !assumedOptions && !roughOnly) return { reason: 'not-listed' }
 
   const imageUrls = body.image_urls
@@ -338,10 +343,10 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: 
   if (layerMax === null) return { reason: 'not-listed' }
   const count = priceOutputCount(body)
   if (!Number.isSafeInteger(count) || count < 1) return { reason: 'auto-param' }
-  const archetype = kind === 'video' && body.duration == null
-    ? resolveModelArchetype(model, { variant: every => variantFromRequestExtras(every, request.extras, model.modelKey) })
+  const archetype = rendered && kind === 'video' && body.duration == null
+    ? resolveModelArchetype(rendered.model, { variant: every => variantFromRequestExtras(every, rendered.request.extras, rendered.model.modelKey) })
     : null
-  const channelFacts = archetype ? projectChannelFacts(archetype, builtinVendor) : null
+  const channelFacts = archetype && rendered ? projectChannelFacts(archetype, rendered.builtinVendor) : null
   const duration = body.duration ?? channelFacts?.fixedOutput?.durationSeconds
   const durationSec = duration == null || duration === 'auto' || Number(duration) === -1 ? undefined : Number(duration)
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
@@ -364,7 +369,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: 
       size: typeof body.size === 'string' ? body.size : undefined,
       quality: typeof body.quality === 'string' ? body.quality : undefined,
       resolution: typeof body.resolution === 'string' ? body.resolution : roughOnly && typeof body.mode === 'string' ? body.mode : undefined,
-      ...(assumedOptions || final.roughOnlyTransform ? { assumedOptions: true } : {}),
+      ...(assumedOptions || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
       ...(Object.keys(flags).length > 0 ? { flags } : {}),

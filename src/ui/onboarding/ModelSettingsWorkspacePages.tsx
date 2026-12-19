@@ -445,7 +445,10 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
       if (!rough) return t('settings.modelsHome.unavailable')
       const { text, unit } = sendCostRoughPrinted(rough, i18n.language, 'credits')
       const description = sendCostRoughDescription(rough, t, i18n.language, unit, name)
-      return <span title={description} aria-label={description}>{unit === 'credits' && rough.credits !== undefined ? t(unitKey, { amount: formatCreditValue(rough.credits, i18n.language) }) : text}</span>
+      const label = unit !== 'credits' || rough.credits === undefined ? text
+        : rough.perCall ? t('settings.modelsHome.credits', { amount: text })
+          : t(unitKey, { amount: formatCreditValue(rough.credits, i18n.language) })
+      return <span title={description} aria-label={description}>{label}</span>
     }
     if (preview && preview.kind !== 'unknown' && typeof preview.credits === 'number' && Number.isFinite(preview.credits)) {
       return t(unitKey, { amount: formatCreditValue(preview.credits, i18n.language) })

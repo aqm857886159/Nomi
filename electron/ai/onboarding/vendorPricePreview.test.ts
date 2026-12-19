@@ -5,7 +5,7 @@ import { applyBuiltinSeeds } from "../../catalog/seedBuiltins";
 import { parsePriceSnapshot, type PriceSnapshotFile, type SnapshotModelRow, type VendorPriceSnapshot } from "../../catalog/priceSnapshotShape";
 import priceSnapshotJson from "../../catalog/priceSnapshot.json";
 import { priceFromSnapshot, quoteFinalRequest } from "./vendorPricePreview";
-import { renderFinalPriceRequest } from "./vendorPriceRequest";
+import { priceQueryFromFinalRequest, renderFinalPriceRequest } from "./vendorPriceRequest";
 import { createGenerationNode } from "../../../src/workbench/generationCanvas/model/graphOps";
 import { priceRequest } from "../../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import type { CatalogState } from "../../catalog/types";
@@ -98,6 +98,36 @@ describe("committed snapshot", () => {
 
 describe("priceFromSnapshot (pure)", () => {
   const snap = snapshotOf({ m: unit() });
+  it.each([
+    ["kling-v3", undefined, false, 0.0672],
+    ["kling-v3", "std", false, 0.0672],
+    ["kling-v3", "std", true, 0.1008],
+    ["kling-v3", undefined, true, 0.1008],
+    ["kling-v3", "pro", true, 0.1344],
+    ["kling-v3", "4K", false, 0.42856],
+    ["kling-v3-omni", "std", true, 0.0896],
+  ] as const)("quotes %s mode %s audio %s at its own per-second rate", (modelId, resolution, hasAudio, usd) => {
+    const vendor = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!;
+    expect(priceFromSnapshot({ ...q, durationSec: 1, modelId, resolution, hasAudio }, vendor))
+      .toMatchObject({ kind: "rough", basis: "official-tier", usd });
+  });
+  it("prefers mode-specific audio keys and reserves bare sound for standard mode", () => {
+    const quote = (tiers: Record<string, number>, resolution = "std") => priceFromSnapshot({
+      ...q, resolution, hasAudio: true, durationSec: 1,
+    }, snapshotOf({ m: { billing: "tiered", category: "video", roughEstimate: { basis: "official-tier",
+      defaultTier: "std", unitRates: { std: 1, sound: 2, pro: 3, ...tiers } } } }));
+    expect(quote({ "std-audio": 5, "std-sound": 4 })).toMatchObject({ kind: "rough", usd: 5 });
+    expect(quote({ "std-sound": 4 })).toMatchObject({ kind: "rough", usd: 4 });
+    expect(quote({}, "pro")).toMatchObject({ kind: "rough", usd: 3 });
+  });
+  it.each([
+    ["gpt-image-2-official", 0.00488], ["minimax-h3-image", 0.024], ["minimax-h3-image-highspeed", 0.04],
+    ["gemini-3-pro-image-preview-official", 0.1072],
+  ] as const)("quotes %s without a size or resolution at the base image rate", (modelId, usd) => {
+    const vendor = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!;
+    expect(priceFromSnapshot({ vendorKey: "apimart", kind: "image", modelId, count: 1, referenceCount: 0 }, vendor))
+      .toMatchObject({ kind: "rough", basis: "official-token", usd });
+  });
   it("matches paid audio tiers, falls back to the declared tier, and multiplies outputs only once", () => {
     const s = snapshotOf({
       m: { billing: "tiered", category: "video", roughEstimate: { basis: "official-tier",
@@ -123,7 +153,7 @@ describe("priceFromSnapshot (pure)", () => {
       i: { billing: "token", category: "image", roughEstimate: { basis: "official-token",
         unitRates: { "*": 3, "1:1": 1, "1:1@2k": 2 }, defaultTier: "*" } },
     });
-    expect(priceFromSnapshot({ ...q, count: 2, durationSec: 15 }, vendor)).toMatchObject({ kind: "rough", usd: 0.2 });
+    expect(priceFromSnapshot({ ...q, count: 2, durationSec: 15 }, vendor)).toMatchObject({ kind: "rough", usd: 0.2, perCall: true });
     for (const [resolution, usd] of [[undefined, 1], ["2K", 2], ["4K", 3]] as const) {
       expect(priceFromSnapshot({ ...q, modelId: "i", kind: "image", size: "1:1", resolution }, vendor)).toMatchObject({ kind: "rough", usd });
     }
@@ -453,12 +483,42 @@ describe("quoteFinalRequest (by the final request body)", () => {
   });
   it("can project a snapshot-only reserve but never invents an output count for a malformed request", () => {
     const catalog = seeded();
-    const preview = (n?: unknown) => quoteFinalRequest({ vendorKey: "apimart",
-      request: { kind: "text_to_image", prompt: "", extras: { modelKey: "gpt-image-2-official", n } } }, catalog);
-    expect(preview()).toMatchObject({ kind: "rough", basis: "official-token", usd: 0.16872 });
+    const preview = (n?: unknown, extra: Record<string, unknown> = {}) => quoteFinalRequest({ vendorKey: "apimart",
+      request: { kind: "text_to_image", prompt: "", extras: { modelKey: "gpt-image-2-official", n, ...extra } } }, catalog);
+    expect(preview()).toMatchObject({ kind: "rough", basis: "official-token", usd: 0.00488 });
+    expect(preview(1, { size: "16:9", resolution: "2K" })).toMatchObject({ kind: "rough", usd: 0.00392 });
+    expect(preview(1, { draft_task_id: "draft-3" })).toMatchObject({ kind: "unknown", reason: "token" });
     for (const count of [0, false, true, null, -1, "bad", 1.5]) {
       expect(preview(count)).toMatchObject({ kind: "unknown", reason: "auto-param" });
     }
+  });
+  it("reads mode and audio from the rendered video body and never quotes draft conversion", () => {
+    const catalog = seeded();
+    const request = (audio: boolean): VendorPriceRequest => ({ vendorKey: "apimart", request: {
+      kind: "text_to_video", prompt: "go", extras: { modelKey: "kling-v3", archetype: { id: "kling-3.0", modeId: "t2v" },
+        archetypeInput: { mode: "std", duration: 5, audio } },
+    } });
+    for (const [audio, rate] of [[false, 0.0672], [true, 0.1008]] as const) {
+      expect(renderFinalPriceRequest(request(audio), catalog)).toMatchObject({ body: { mode: "std", audio, duration: 5 } });
+      expect(quoteFinalRequest(request(audio), catalog)).toMatchObject({ kind: "rough", usd: expect.closeTo(5 * rate, 9) });
+    }
+    const op = catalog.mappings.find(m => m.vendorKey === "apimart" && m.modelKey === "kling-v3" && m.taskKind === "text_to_video")!.create!;
+    op.body = { ...(op.body as object), draft_task_id: "draft-1" };
+    expect(quoteFinalRequest(request(true), catalog)).toMatchObject({ kind: "unknown", reason: "token" });
+  });
+  it("keeps mode, audio, image references and draft semantics for a snapshot-only model", () => {
+    const catalog = seeded();
+    const modelId = "kling-v3-omni";
+    const body = { modelKey: modelId, mode: "pro", duration: 5, audio: true, image_urls: ["a.png", "b.png"],
+      images: ["c.png"], content: [{ type: "text" }, { type: "input_image" }] };
+    expect(priceQueryFromFinalRequest({ vendorKey: "apimart", kind: "video", modelId, body })).toMatchObject({
+      query: { resolution: "pro", hasAudio: true, referenceCount: 4 },
+    });
+    const preview = (extra: Record<string, unknown>) => quoteFinalRequest({ vendorKey: "apimart",
+      request: { kind: "image_to_video", prompt: "go", extras: { ...body, ...extra } } }, catalog);
+    expect(preview({})).toMatchObject({ kind: "rough", usd: expect.closeTo(5 * 0.112, 9) });
+    expect(preview({ resolution: "std" })).toMatchObject({ kind: "rough", usd: expect.closeTo(5 * 0.0896, 9) });
+    expect(preview({ draft_task_id: "draft-2" })).toMatchObject({ kind: "unknown", reason: "token" });
   });
   it("a model that is in the catalog but not in the snapshot is unknown/not-listed", () => {
     const empty: PriceSnapshotFile = { schema: 1, vendors: { apimart: snapshotOf({}) } };
