@@ -168,7 +168,7 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     if (!row.roughEstimate) return none(row.billing);
     const { basis, unitRates, defaultTier, perCall } = row.roughEstimate;
     const size = typeof query.size === "string" ? query.size.toLowerCase() : undefined;
-    const sizeKey = size && !autoResolution && resolution !== "1k" ? size + "@" + resolution : size;
+    const sizeKey = size && !autoResolution && resolution !== "1k" ? `${size}@${resolution}` : size;
     const tier = autoResolution ? defaultTier : resolution;
     const baseTier = autoResolution ? defaultTier.replace(/-\d+s$/, "") : resolution;
     const durationRate = perCall && video ? unitRates[`${baseTier}-${seconds}s`] : undefined;

@@ -211,7 +211,7 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
   })
 
   it.each(['zh-CN', 'en'])('%s：美元与人民币约数的精度，小额不印成 0', (locale) => {
-    expect(publicEstimateUsd({ ...amount, usd: 0.034776, kind: 'output-estimate' }, locale)).toBe('$0.035')
+    expect(publicEstimateUsd({ ...amount, usd: 0.034776 }, locale)).toBe('$0.035')
     expect(publicEstimateUsd({ ...amount, usd: 0.195 }, locale)).toBe('$0.195')
     expect(publicEstimateUsd({ ...amount, usd: 0.00000651 }, locale)).toBe('$0.0000065')
     expect(publicEstimateCny({ ...amount, usd: 0.2 }, locale)).toBe('¥1.34')

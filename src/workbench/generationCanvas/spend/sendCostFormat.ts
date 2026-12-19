@@ -304,7 +304,7 @@ export function sendCostRoughDescription(
 ): string {
   const vendor = resolveSendCostVendorLabel(t, vendorName ?? rough.vendorName, locale)
   const amount = roughAmountLabel(rough, t, locale, unit)
-  const parts = [t(ROUGH_HOVER_KEYS[rough.basis]), t('generationCommon.composer.sendCost.roughCharge', { vendor, amount })]
+  const parts: string[] = [t(ROUGH_HOVER_KEYS[rough.basis]), t('generationCommon.composer.sendCost.roughCharge', { vendor, amount })]
   if (resolveSendCostUnit(rough, unit) === 'cny') {
     parts.push(t('generationCommon.composer.sendCost.roughCny', { date: BUILTIN_USD_TO_CNY_DATE, pair: builtinExchangeRatePair(locale) }))
   }
@@ -403,7 +403,7 @@ export function sendCostDescription(
   const asOf = t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(quote.asOf, locale) })
   if (quote.unit === 'credits') {
     const value = formatCreditValue(quote.credits, locale)
-    const parts = [t(CREDITS_HOVER_KEYS[quote.kind], { value, vendor })]
+    const parts: string[] = [t(CREDITS_HOVER_KEYS[quote.kind], { value, vendor })]
     if (hasConvertedUsd(quote)) {
       parts.push(t('generationCommon.composer.sendCost.creditsUsdConversion', {
         usd: publicEstimateUsd(quote, locale),
