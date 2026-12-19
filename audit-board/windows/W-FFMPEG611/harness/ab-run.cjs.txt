@@ -1,0 +1,222 @@
+// W-FFMPEG611 对照测量脚手架（仓库外运行，不写产品代码、不推分支）
+//
+// 为什么用 Electron 主进程跑：三个待测能力（导出 / 导入归一化 / 切镜检测）都在主进程，
+// 只认构建产物 dist-electron 里的真实模块 + 随包 ffmpeg，不重写它们。
+//
+// 用法： electron ab-run.cjs --repo <仓库根> --op export|import|detect --reps 3 --out <目录> --label main
+const fs = require('node:fs')
+const path = require('node:path')
+const crypto = require('node:crypto')
+const { spawnSync } = require('node:child_process')
+const { app } = require('electron')
+
+function argOf(name, fallback) {
+  const i = process.argv.indexOf(`--${name}`)
+  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback
+}
+
+const REPO = path.resolve(argOf('repo', '<仓库根>'))
+const OP = argOf('op', 'export')
+const REPS = Number(argOf('reps', '3'))
+const OUT = path.resolve(argOf('out', path.join(__dirname, 'out')))
+const LABEL = argOf('label', 'unknown')
+const FIXTURES = path.resolve(argOf('fixtures', path.join(__dirname, 'fixtures')))
+const FFPROBE = path.resolve(argOf('ffprobe', path.join(__dirname, 'tools', 'ffprobe.exe')))
+
+fs.mkdirSync(OUT, { recursive: true })
+fs.mkdirSync(path.join(OUT, 'work'), { recursive: true })
+// 隔离：绝不碰这台机器上真装的那份 Nomi 资料
+app.setPath('userData', path.join(OUT, 'userdata'))
+app.disableHardwareAcceleration()
+
+const mod = (rel) => require(path.join(REPO, 'dist-electron', rel))
+
+function ffprobeOf(file) {
+  const r = spawnSync(FFPROBE, [
+    '-v', 'error', '-show_entries',
+    'stream=codec_name,width,height,avg_frame_rate,nb_frames:format=duration,size',
+    '-of', 'json', file,
+  ], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
+  if (r.status !== 0) return { error: (r.stderr || '').trim().slice(-400) }
+  try {
+    const parsed = JSON.parse(r.stdout)
+    const v = (parsed.streams || []).find((s) => s.width) || {}
+    const a = (parsed.streams || []).find((s) => s.codec_name && !s.width) || {}
+    return {
+      videoCodec: v.codec_name, width: v.width, height: v.height,
+      fps: v.avg_frame_rate, frames: v.nb_frames,
+      audioCodec: a.codec_name,
+      durationSeconds: parsed.format ? Number(parsed.format.duration) : null,
+      sizeBytes: parsed.format ? Number(parsed.format.size) : null,
+    }
+  } catch (error) {
+    return { error: String(error) }
+  }
+}
+
+function sha256(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')
+}
+
+function expect(cond, message) {
+  if (!cond) throw new Error(message)
+}
+
+// ── 30 秒、两段素材、中间一个 dissolve 转场的时间轴清单（与产品导出一致的 manifest 结构）──
+function buildManifest(projectDir) {
+  const a = path.join(FIXTURES, 'clipA.mp4')
+  const b = path.join(FIXTURES, 'clipB.mp4')
+  return {
+    version: 1,
+    projectId: 'ab-ffmpeg611',
+    createdAt: new Date().toISOString(),
+    timeline: {
+      fps: 30,
+      durationFrames: 870,
+      range: { startFrame: 0, endFrame: 870 },
+      tracks: [{
+        id: 'v1',
+        kind: 'video',
+        clips: [
+          { id: 'clip-a', assetId: 'a', startFrame: 0, endFrame: 450, sourceStartFrame: 0, sourceEndFrame: 450 },
+          { id: 'clip-b', assetId: 'b', startFrame: 450, endFrame: 900, sourceStartFrame: 0, sourceEndFrame: 450 },
+        ],
+        transitions: [{ fromClipId: 'clip-a', toClipId: 'clip-b', type: 'dissolve', durationFrames: 30 }],
+      }],
+    },
+    profile: {
+      preset: 'publish', container: 'mp4', videoCodec: 'h264', audioCodec: 'aac',
+      audioMode: 'mixdown', audioBitrateKbps: 128,
+      width: 1920, height: 1080, fps: 30, pixelFormat: 'yuv420p', quality: 'standard',
+    },
+    assets: {
+      a: { id: 'a', kind: 'video', absolutePath: a, durationSeconds: 15, width: 1920, height: 1080, fps: 30, hasAudio: true },
+      b: { id: 'b', kind: 'video', absolutePath: b, durationSeconds: 15, width: 1920, height: 1080, fps: 30, hasAudio: true },
+    },
+  }
+}
+
+async function runExport(rep) {
+  const { compileFfmpegFiltergraph } = mod('export/ffmpegFiltergraph.js')
+  const { renderFiltergraphToMp4 } = mod('export/ffmpegRunner.js')
+  const projectDir = path.join(OUT, 'work', `${LABEL}-export-${rep}`)
+  fs.mkdirSync(path.join(projectDir, 'exports'), { recursive: true })
+  const manifest = buildManifest(projectDir)
+  const t0 = process.hrtime.bigint()
+  const filtergraph = compileFfmpegFiltergraph({ manifest })
+  const planMs = Number(process.hrtime.bigint() - t0) / 1e6
+  const t1 = process.hrtime.bigint()
+  const result = await renderFiltergraphToMp4({
+    projectDir,
+    outputName: `ab-export-${rep}.mp4`,
+    profile: manifest.profile,
+    filtergraph,
+    durationMs: 29000,
+  })
+  const renderMs = Number(process.hrtime.bigint() - t1) / 1e6
+  const probe = ffprobeOf(result.absolutePath)
+  return {
+    op: 'export', rep, ok: true,
+    planMs: Math.round(planMs), ms: Math.round(renderMs),
+    outputBytes: fs.statSync(result.absolutePath).size,
+    probe,
+    warnings: filtergraph.warnings,
+    filtergraph: { inputs: filtergraph.inputs.length, hasAudio: Boolean(filtergraph.audioOutputLabel) },
+  }
+}
+
+async function runImport(rep) {
+  const { ensurePlayableVideoBytes } = mod('assets/videoImportNormalize.js')
+  const src = path.join(FIXTURES, 'hevc10.mp4')
+  const bytes = fs.readFileSync(src)
+  const t0 = process.hrtime.bigint()
+  const result = await ensurePlayableVideoBytes(bytes, 'hevc10.mp4', 'video/mp4')
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6
+  const outFile = path.join(OUT, 'work', `${LABEL}-import-${rep}.mp4`)
+  fs.writeFileSync(outFile, result.bytes)
+  return {
+    op: 'import', rep, ok: true, ms: Math.round(ms),
+    inputBytes: bytes.length,
+    outputBytes: result.bytes.length,
+    playbackNormalizedFrom: result.playbackNormalizedFrom,
+    outFileName: result.fileName,
+    probe: ffprobeOf(outFile),
+  }
+}
+
+async function runDetect(rep) {
+  const { detectShotCuts } = mod('video/detectShotCuts.js')
+  const { createProject } = mod('projects/repository.js')
+  const project = createProject({ name: `AB-${LABEL}-${rep}` })
+  const src = path.join(FIXTURES, 'cuts8.mp4')
+  const t0 = process.hrtime.bigint()
+  const result = await detectShotCuts({ videoUrl: src, projectId: project.id })
+  const ms = Number(process.hrtime.bigint() - t0) / 1e6
+  return {
+    op: 'detect', rep, ok: true, ms: Math.round(ms),
+    cuts: result.cuts.length,
+    cutSeconds: result.cuts.map((c) => Number(c.seconds.toFixed(2))),
+    durationSeconds: result.durationSeconds,
+    hasSheet: Boolean(result.sheetUrl),
+    coverage: result.coverage,
+  }
+}
+
+async function main() {
+  await app.whenReady()
+  const { resolveFfmpegPath } = mod('export/ffmpegRunner.js')
+  const ffmpegPath = resolveFfmpegPath()
+  expect(ffmpegPath, 'resolveFfmpegPath() 返回空：随包 ffmpeg 找不到')
+  const version = spawnSync(ffmpegPath, ['-version'], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
+  const stamp = (() => {
+    try { return JSON.parse(fs.readFileSync(path.join(REPO, 'dist-electron', 'build-stamp.json'), 'utf8')) } catch { return null }
+  })()
+  const meta = {
+    label: LABEL, repo: REPO, op: OP, reps: REPS,
+    platform: `${process.platform}-${process.arch}`,
+    electron: process.versions.electron,
+    node: process.versions.node,
+    ffmpegPath,
+    ffmpegVersionFirstLine: (version.stdout || '').split('\n')[0].trim(),
+    ffmpegSha256: sha256(ffmpegPath),
+    ffmpegBytes: fs.statSync(ffmpegPath).size,
+    buildStamp: stamp,
+    fixtures: Object.fromEntries(['clipA.mp4', 'clipB.mp4', 'hevc10.mp4', 'cuts8.mp4'].map((f) => {
+      const p = path.join(FIXTURES, f)
+      return [f, { bytes: fs.statSync(p).size, sha256: sha256(p) }]
+    })),
+  }
+
+  const runner = { export: runExport, import: runImport, detect: runDetect }[OP]
+  expect(runner, `未知 op: ${OP}`)
+  const rows = []
+  for (let rep = 1; rep <= REPS; rep += 1) {
+    try {
+      rows.push(await runner(rep))
+    } catch (error) {
+      rows.push({ op: OP, rep, ok: false, error: String(error && error.message ? error.message : error).slice(0, 1200) })
+    }
+    console.log(`[${LABEL}] ${OP} rep${rep}: ${rows[rows.length - 1].ok ? `${rows[rows.length - 1].ms}ms` : `FAILED ${rows[rows.length - 1].error}`}`)
+  }
+  const times = rows.filter((r) => r.ok).map((r) => r.ms).sort((x, y) => x - y)
+  const report = {
+    ...meta,
+    rows,
+    summary: {
+      ok: rows.filter((r) => r.ok).length,
+      failed: rows.filter((r) => !r.ok).length,
+      medianMs: times.length ? times[Math.floor(times.length / 2)] : null,
+      minMs: times[0] ?? null,
+      maxMs: times[times.length - 1] ?? null,
+    },
+  }
+  const file = path.join(OUT, `${LABEL}-${OP}.json`)
+  fs.writeFileSync(file, JSON.stringify(report, null, 2))
+  console.log(`WROTE ${file}`)
+  app.exit(0)
+}
+
+main().catch((error) => {
+  console.error('HARNESS FAILED', error && error.stack ? error.stack : error)
+  app.exit(1)
+})

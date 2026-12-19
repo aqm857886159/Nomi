@@ -1,0 +1,113 @@
+{
+  "label": "p1944",
+  "repo": "<仓库根>",
+  "op": "export",
+  "reps": 3,
+  "platform": "win32-x64",
+  "electron": "43.4.1",
+  "node": "24.18.1",
+  "ffmpegPath": "<随包 ffmpeg>",
+  "ffmpegVersionFirstLine": "ffmpeg version 6.1.1-essentials_build-www.gyan.dev Copyright (c) 2000-2023 the FFmpeg developers",
+  "ffmpegSha256": "04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00",
+  "ffmpegBytes": 82797568,
+  "buildStamp": {
+    "version": 2,
+    "tree": "52fe5af225e15d1eaec7c1834541c5228b8ebeb1"
+  },
+  "fixtures": {
+    "clipA.mp4": {
+      "bytes": 14225268,
+      "sha256": "250d96e08de229074153de71e3c8ccce9ee059f7e84ada2e93c68d949e418891"
+    },
+    "clipB.mp4": {
+      "bytes": 16488724,
+      "sha256": "ae619cc261845de27744fe89be8a904f1a04baae4d532a8ee19eba70188b2440"
+    },
+    "hevc10.mp4": {
+      "bytes": 6713301,
+      "sha256": "c64521a8d01fda23b7327d359be86b3cbc51e71a8e2612aa142601ff64bbdf72"
+    },
+    "cuts8.mp4": {
+      "bytes": 6616559,
+      "sha256": "55a255be3322a251f74caab4c3d1f42fccf81e21092ff26bd0eb27ce6731ca1d"
+    }
+  },
+  "rows": [
+    {
+      "op": "export",
+      "rep": 1,
+      "ok": true,
+      "planMs": 1,
+      "ms": 5231,
+      "outputBytes": 22832803,
+      "probe": {
+        "videoCodec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "fps": "30/1",
+        "frames": "870",
+        "audioCodec": "aac",
+        "durationSeconds": 29,
+        "sizeBytes": 22832803
+      },
+      "warnings": [],
+      "filtergraph": {
+        "inputs": 2,
+        "hasAudio": true
+      }
+    },
+    {
+      "op": "export",
+      "rep": 2,
+      "ok": true,
+      "planMs": 0,
+      "ms": 5247,
+      "outputBytes": 22832803,
+      "probe": {
+        "videoCodec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "fps": "30/1",
+        "frames": "870",
+        "audioCodec": "aac",
+        "durationSeconds": 29,
+        "sizeBytes": 22832803
+      },
+      "warnings": [],
+      "filtergraph": {
+        "inputs": 2,
+        "hasAudio": true
+      }
+    },
+    {
+      "op": "export",
+      "rep": 3,
+      "ok": true,
+      "planMs": 0,
+      "ms": 5290,
+      "outputBytes": 22832803,
+      "probe": {
+        "videoCodec": "h264",
+        "width": 1920,
+        "height": 1080,
+        "fps": "30/1",
+        "frames": "870",
+        "audioCodec": "aac",
+        "durationSeconds": 29,
+        "sizeBytes": 22832803
+      },
+      "warnings": [],
+      "filtergraph": {
+        "inputs": 2,
+        "hasAudio": true
+      }
+    }
+  ],
+  "summary": {
+    "ok": 3,
+    "failed": 0,
+    "medianMs": 5247,
+    "minMs": 5231,
+    "maxMs": 5290
+  }
+}

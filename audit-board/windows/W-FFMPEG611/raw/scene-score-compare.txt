@@ -1,0 +1,53 @@
+# 场景分数对照原始输出（绕过产品，直接命令行）
+
+两个版本跑同一条命令，只换可执行文件：
+
+    ffmpeg -hide_banner -nostats -i cuts8.mp4 -vf "select='gt(scene,0.1)',metadata=print:file=-" -an -f null -
+
+## 4.1（N-92722，main 随包）：stdout 430 字节，7 行分数
+
+```
+frame:0    pts:30720   pts_time:2
+lavfi.scene_score=0.529267
+frame:1    pts:61440   pts_time:4
+lavfi.scene_score=0.695105
+frame:2    pts:92160   pts_time:6
+lavfi.scene_score=0.425813
+frame:3    pts:122880  pts_time:8
+lavfi.scene_score=0.581017
+frame:4    pts:153600  pts_time:10
+lavfi.scene_score=0.503311
+frame:5    pts:184320  pts_time:12
+lavfi.scene_score=0.439710
+frame:6    pts:215040  pts_time:14
+lavfi.scene_score=0.654212
+```
+
+## 6.1.1（essentials_build-www.gyan.dev，#1944 随包）：stdout 0 字节
+
+```
+(空)
+```
+
+stderr 1590 字节，全是常规输入/输出信息（含 "No filtered frames for output stream"），没有 scene_score，也没有任何报错。
+
+## 放开阈值到 gt(scene,0) 后 6.1.1 的真实分数（同一批切点）
+
+```
+frame:59   pts:30720   pts_time:2
+lavfi.scene_score=0.009598
+frame:119  pts:61440   pts_time:4
+lavfi.scene_score=0.009816
+frame:179  pts:92160   pts_time:6
+lavfi.scene_score=0.010350
+frame:239  pts:122880  pts_time:8
+lavfi.scene_score=0.009824
+frame:299  pts:153600  pts_time:10
+lavfi.scene_score=0.009762
+frame:359  pts:184320  pts_time:12
+lavfi.scene_score=0.010222
+frame:419  pts:215040  pts_time:14
+lavfi.scene_score=0.009403
+```
+
+全段最高分 0.022986（main 同段最高 0.695105）。产品阈值 0.1 在 6.1.1 上没有任何一帧能过。

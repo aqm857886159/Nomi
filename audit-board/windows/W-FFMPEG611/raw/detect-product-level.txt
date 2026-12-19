@@ -1,0 +1,30 @@
+### main-colour — 纯色 8 段（cuts8 重建）
+ffmpeg: ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers
+sha256: c8abc49e7be62dde8e12972af373959e0076a7b8dc8040eb45978e0608f8781e  bytes: 64458752
+fixture cuts8: {"bytes":32395,"sha256":"360ef69d44ed6be2dab37830ea8e2fcfe2f0114d69ae49f3a971e94da6ba6e6a"}
+  rep1 778ms cuts=7 [2,4,6,8,10,12,14]
+  rep2 756ms cuts=7 [2,4,6,8,10,12,14]
+  rep3 767ms cuts=7 [2,4,6,8,10,12,14]
+
+### p1944-colour — 纯色 8 段（cuts8 重建）
+ffmpeg: ffmpeg version 6.1.1-essentials_build-www.gyan.dev Copyright (c) 2000-2023 the FFmpeg developers
+sha256: 04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00  bytes: 82797568
+fixture cuts8: {"bytes":32395,"sha256":"360ef69d44ed6be2dab37830ea8e2fcfe2f0114d69ae49f3a971e94da6ba6e6a"}
+  rep1 323ms cuts=6 [4,6,8,10,12,14]
+  rep2 286ms cuts=6 [4,6,8,10,12,14]
+
+### main-pattern — 8 种图案（patterns8）
+ffmpeg: ffmpeg version N-92722-gf22fcd4483 Copyright (c) 2000-2018 the FFmpeg developers
+sha256: c8abc49e7be62dde8e12972af373959e0076a7b8dc8040eb45978e0608f8781e  bytes: 64458752
+fixture cuts8: {"bytes":9956077,"sha256":"4e3f6b04265872edef94c292837a23db49bb3460d7b6b34ba559d6f877047149"}
+  rep1 999ms cuts=7 [2,4,6,8,10,12,14]
+  rep2 991ms cuts=7 [2,4,6,8,10,12,14]
+  rep3 984ms cuts=7 [2,4,6,8,10,12,14]
+
+### p1944-pattern — 8 种图案（patterns8）
+ffmpeg: ffmpeg version 6.1.1-essentials_build-www.gyan.dev Copyright (c) 2000-2023 the FFmpeg developers
+sha256: 04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00  bytes: 82797568
+fixture cuts8: {"bytes":9956077,"sha256":"4e3f6b04265872edef94c292837a23db49bb3460d7b6b34ba559d6f877047149"}
+  rep1 622ms cuts=7 [2,4,6,8,10,12,14]
+  rep2 604ms cuts=7 [2,4,6,8,10,12,14]
+  rep3 602ms cuts=7 [2,4,6,8,10,12,14]
