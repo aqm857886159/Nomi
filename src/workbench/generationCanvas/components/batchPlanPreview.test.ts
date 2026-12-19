@@ -157,6 +157,14 @@ describe('runPlanWithToasts concurrency', () => {
     expect(mocks.toastPush).not.toHaveBeenCalled()
   })
 
+  it('keeps an off-screen batch silent when there are no results, skips or notices', async () => {
+    const placement = origin()
+    vi.spyOn(placement, 'isVisible').mockReturnValue(false)
+    await runPlanWithToasts(planOf(['a']), { placement, project: openProject() })
+
+    expect(mocks.toastPush).not.toHaveBeenCalled()
+  })
+
   it('never retries an old batch against the newly active project', async () => {
     vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({
       totalCount: 1, skipped: [], successes: [], failures: [{ nodeId: 'a', error: new Error('failed') }],

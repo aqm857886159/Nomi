@@ -285,11 +285,12 @@ export async function runPlanWithToasts(
         : i18n.t('generationCommon.batchPlan.failed', { count: failCount, tail })
       : okCount || notice ? i18n.t('generationCommon.batchPlan.completed', { count: okCount, tail }) : ''
     const skipped = skippedCount ? i18n.t('generationCommon.batchPlan.openRunsSkipped', { count: skippedCount }) : ''
-    notifyBatchResult(options.placement, {
+    const message = [summary, skipped].filter(Boolean).join(' ')
+    if (message) notifyBatchResult(options.placement, {
       identity: notificationId,
       reason: failCount ? 'generation-failed' : skippedCount ? 'generation-skipped' : notice ? 'blocked-nodes' : 'generation-completed',
       type: failCount ? (okCount ? 'warning' : 'error') : skippedCount ? 'info' : notice ? 'warning' : 'success',
-      message: [summary, skipped].filter(Boolean).join(' '),
+      message,
     })
   } catch (error: unknown) {
     notifyBatchResult(options.placement, {
