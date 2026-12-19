@@ -563,9 +563,7 @@ for (const run of RUNS) {
       await expectAbsent(node.locator('[data-sample-row]'), { provenBy: rowSeen, message: '确认后高清重新成为主图，样片行收起' }, LONG)
       await expect(node.locator('[data-version-badge]')).toHaveText('2')
       await setVersionsSpread(win, ctx.sampleNodeId, true)
-      const hdCard = win.locator(`[data-version-grid="${ctx.sampleNodeId}"] [data-version-card="2"]`)
-      await expect(hdCard).toHaveAttribute('data-primary', 'true')
-      await expect(hdCard.locator('[data-version-card-number]')).toHaveText(uiText(locale, 'generationCommon.sample.finalLabel'))
+      await expectFinalVersionCards(win.locator(`[data-version-grid="${ctx.sampleNodeId}"]`).first(), locale, { message: 'board:SampleMode/sample.second：再出高清确认后' })
       assert.equal(videoPosts(fake), postsBefore, '切回已出过高清的样片再确认，POST 计数不增加')
       await setPrimary(win, ctx.sampleNodeId, 1)
     })
@@ -795,7 +793,7 @@ for (const run of RUNS) {
       const assertSampleReady = async () => {
         await expect(row()).toHaveAttribute('data-sample-state', 'ready', { timeout: LONG })
         await expect(row().locator('[data-sample-expiry]')).toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 2 }))
-        await expect(final()).toHaveText(`${uiText(locale, 'generationCommon.sample.makeFinal')}${uiText(locale, 'generationCommon.composer.sendCost.unknownPill')}`)
+        await expectMakeFinalButton(final(), locale, { message: 'board:SampleMode/sample.recovery：样片行的「出高清」' })
       }
       const interrupt = async (taskId, landed) => {
         // 先证任务号已进项目存盘、查询尚在 processing，再关掉整个宿主。相同节点的上一版无法满足这个判据。
@@ -831,9 +829,7 @@ for (const run of RUNS) {
       await interrupt(hd.taskId, () => node().locator('[data-version-badge]'))
       await expect(node().locator('[data-version-badge]')).toHaveText('2')
       await setVersionsSpread(win, id, true)
-      const card = win.locator(`[data-version-grid="${id}"] [data-version-card="2"]`)
-      await expect(card).toHaveAttribute('data-primary', 'true')
-      await expect(card.locator('[data-version-card-number]')).toHaveText(uiText(locale, 'generationCommon.sample.finalLabel'))
+      await expectFinalVersionCards(win.locator(`[data-version-grid="${id}"]`).first(), locale, { message: 'board:SampleMode/sample.recovery：取回的高清版' })
       await setPrimary(win, id, 1)
       await assertSampleReady()
       assert.equal(videoPosts(fake) - beforeFinal, 1, '高清重启取回只下原单')
