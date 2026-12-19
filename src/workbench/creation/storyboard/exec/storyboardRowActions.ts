@@ -29,6 +29,8 @@ import {
 import { applyCanvasToolCall } from '../../../generationCanvas/agent/applyCanvasToolCall'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
 import { hasSelectableCanvasScope, hasUsableResult, planCanvasGenerationScope, storyboardAnchorScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
+import { priceCandidateOf, type PriceCandidate } from '../../../generationCanvas/spend/useNodePricePreview'
+import type { ComposerGraph } from '../../../generationCanvas/nodes/composerGraphSnapshot'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
 import { confirmAndRunNode, regenerateNodeInPlace, type GenerationApprovalGuards, type GenerationConfirmationGuards, type DeferredNodeMaterialization } from '../../../generationCanvas/runner/generationRunController'
 import { confirmAndRunPlan, reportOpenRunSkips } from '../../../generationCanvas/components/batchPlanPreview'
@@ -42,7 +44,7 @@ import { findAnchorNode, findShotKeyframeNode, findShotNode } from './storyboard
 import { deriveAnchorCardRuntimes, deriveStoryboardRowRuntimes, type StoryboardRowRuntime } from './storyboardRowStatus'
 import { storyboardComposerMeta } from '../shotRow/storyboardComposerModel'
 import { missingRequiredSlots } from '../shotRow/shotRowModel'
-import { confirmStoryboardPlanBatch } from '../../../generationCanvas/spend/spendConfirm'
+import { confirmStoryboardPlanBatch, planRowTicked } from '../../../generationCanvas/spend/spendConfirm'
 import type { PlanRow } from '../../../shared/PlanRows'
 
 /**
@@ -142,6 +144,25 @@ function draftNodeFromPlanNode(node: PlanCreatedNode): GenerationCanvasNode {
   }
 }
 
+/**
+ * 草稿接到此刻的画布上（草稿 id = clientId，草稿边按 clientId / 已有节点 id 连——和落地后是同一张图）。
+ * 问价读参考要用它：比如首帧已出好、镜头还没建，镜头草稿就从这条边读到首帧图。
+ */
+function draftGraphOf(args: PlanCreateNodesArgs, drafts: readonly GenerationCanvasNode[]): ComposerGraph {
+  const { nodes, edges } = canvasState()
+  const draftIds = new Set(drafts.map((node) => node.id))
+  return {
+    nodes: [...nodes.filter((node) => !draftIds.has(node.id)), ...drafts],
+    edges: [...edges, ...args.edges.map((edge, index) => ({
+      id: `storyboard-draft-edge-${index}`,
+      source: edge.sourceClientId,
+      target: edge.targetClientId,
+      ...(edge.mode ? { mode: edge.mode } : {}),
+      ...(edge.order !== undefined ? { order: edge.order } : {}),
+    }))],
+  }
+}
+
 type PreparedShotRow = {
   args: PlanCreateNodesArgs
   existing: ReturnType<typeof existingRowBindings>
@@ -235,6 +256,36 @@ export async function materializeShotRow(
 }
 
 /**
+ * 一镜这次要发的那几个（首帧 + 镜头）：还没建的按草稿（id = clientId），建过的带上行编辑（和落地时 `syncShotNodeWithRow`
+ * 写回的同一份投影），首帧已出好就不再发；连同它们接在画布上的那张图。单行「生成」和整批确认卡同一份——卡上问的价就是随后真发的那几个。
+ */
+async function shotRowDrafts(
+  ctx: RowActionContext,
+  shot: PlanShot,
+  prepared: PreparedShotRow,
+  entries: () => Promise<ReadonlyMap<string, AgentModelEntry>>,
+): Promise<{ drafts: GenerationCanvasNode[]; graph: ComposerGraph }> {
+  const shotId = stableShotId(shot)
+  const drafts = prepared.args.nodes
+    .filter((node) => node.clientId === shotId || node.clientId === `${shotId}-keyframe`)
+    .map(draftNodeFromPlanNode)
+  const { shotNode, keyframeNode } = prepared.existing
+  if (shotNode && !drafts.some((node) => node.id === shotNode.id)) {
+    drafts.push({ ...shotNode, ...projectShotNode(ctx.plan, shot, shotNode, 'shot', await entries(), prepared.mode) })
+  }
+  if (keyframeNode && !hasUsableResult(keyframeNode)) {
+    drafts.push({ ...keyframeNode, ...projectShotNode(ctx.plan, shot, keyframeNode, 'keyframe', await entries()) })
+  }
+  return { drafts, graph: draftGraphOf(prepared.args, drafts) }
+}
+
+/** 模型索引只在真要写回建过的节点时读一次（整批共用一份）。 */
+function lazyModelEntryIndex(): () => Promise<ReadonlyMap<string, AgentModelEntry>> {
+  let index: Promise<ReadonlyMap<string, AgentModelEntry>> | null = null
+  return () => (index ??= liveModelEntryIndex())
+}
+
+/**
  * 行内「生成」：单行 materialize → 既有单发通路。图片+视频镜（首帧还没出）走依赖波次
  * （首帧先、视频后，一次确认；未定妆锚会被 W2 冻结门人话拦下——与画布批量同语义）。
  */
@@ -251,15 +302,12 @@ export async function generateShotRow(
     await confirmAndRunNode(prepared.existing.shotNode.id, confirmationGuards(ctx))
     return
   }
-  const draftNodes = prepared.args.nodes
-    .filter((node) => node.clientId === stableShotId(shot) || node.clientId === `${stableShotId(shot)}-keyframe`)
-    .map(draftNodeFromPlanNode)
-  if (prepared.existing.shotNode && !draftNodes.some((node) => node.id === prepared.existing.shotNode!.id)) draftNodes.push(prepared.existing.shotNode)
-  if (prepared.existing.keyframeNode && !hasUsableResult(prepared.existing.keyframeNode)) draftNodes.push(prepared.existing.keyframeNode)
-  const shotDraft = draftNodes.find((node) => node.id === stableShotId(shot)) ?? prepared.existing.shotNode
+  const { drafts: draftNodes, graph: draftGraph } = await shotRowDrafts(ctx, shot, prepared, lazyModelEntryIndex())
+  const shotDraft = draftNodes.find((node) => node.id === stableShotId(shot) || node.id === prepared.existing.shotNode?.id)
   if (!shotDraft) throw new Error('materialize failed: shot draft missing')
   const deferred: DeferredNodeMaterialization = {
     draftNode: shotDraft,
+    price: priceCandidateOf(shotDraft, draftGraph),
     materialize: async () => (await finishMaterializedShotRow(ctx, shot, prepared, false)).shotNodeId,
   }
   const keyframeNode = prepared.existing.keyframeNode
@@ -275,6 +323,7 @@ export async function generateShotRow(
     ...confirmationGuards(ctx),
     deferredMaterialization: {
       draftNodes,
+      price: draftNodes.map((node) => priceCandidateOf(node, draftGraph)),
       materialize: async () => {
         const materialized = await finishMaterializedShotRow(ctx, shot, prepared, false)
         const state = canvasState()
@@ -355,6 +404,7 @@ export async function generateAnchorCard(ctx: RowActionContext, anchor: PlanAnch
       ...confirmationGuards(ctx),
       deferredMaterialization: {
         draftNode,
+        price: priceCandidateOf(draftNode, draftGraphOf(args, [draftNode])),
         materialize: async () => {
           const clientIdToNodeId = await applyCreate(args, ctx.gesture, ctx.assertCurrent)
           const nodeId = clientIdToNodeId[anchor.id]
@@ -440,6 +490,29 @@ function storyboardBatchRows(ctx: RowActionContext, rows: readonly StoryboardRow
   return { planRows: [...anchorRows, ...shotRows], selection: { rows: [...rows], anchors } }
 }
 
+/**
+ * 整批卡上每一行要问的价：参考卡问那张卡（没建的按草稿），镜头问随后真发的首帧 + 镜头（`shotRowDrafts`，和单行「生成」同一份）。
+ * 问价只走发送键那一个入口（`priceCandidateOf`），这里只负责说清「发的是哪几个、接在哪张图上」。
+ */
+async function storyboardBatchPrice(ctx: RowActionContext, selection: StoryboardBatchSelection): Promise<PriceCandidate[]> {
+  const entries = lazyModelEntryIndex()
+  const anchorPrice = await Promise.all(selection.anchors.map(async (anchor): Promise<PriceCandidate[]> => {
+    const rowId = `anchor:${anchor.id}`
+    const existing = anchorNodeFor(ctx, canvasState().nodes, anchor)
+    if (existing) return [priceCandidateOf(existing, canvasState(), { rowId })]
+    const args = storyboardAnchorToCreateNodesArgs(ctx.plan, anchor, { ...(await resolveDefaults()), creationDocumentId: ctx.documentId, storyboardDesignId: ctx.designId, materializationOperationId: `storyboard:${ctx.designId}` })
+    if (!args) return []
+    const draft = draftNodeFromPlanNode(args.nodes[0])
+    return [priceCandidateOf(draft, draftGraphOf(args, [draft]), { rowId })]
+  }))
+  const shotPrice = await Promise.all(selection.rows.map(async (row): Promise<PriceCandidate[]> => {
+    const rowId = `shot:${stableShotId(row.shot)}`
+    const { drafts, graph } = await shotRowDrafts(ctx, row.shot, await prepareShotRow(ctx, row.shot, row.mode), entries)
+    return drafts.map((node) => priceCandidateOf(node, graph, { rowId }))
+  }))
+  return [...anchorPrice.flat(), ...shotPrice.flat()]
+}
+
 async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly StoryboardRowRuntime[]): Promise<StoryboardBatchSelection | null> {
   const projectId = withProjectAction(project => project.binding.projectId)
   const occupied = new Set(projectId ? (await canvasOpenRuns({ projectId })).map(entry => entry.nodeId) : [])
@@ -453,7 +526,7 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
   rows = rows.filter(row => [row.exec.node, row.exec.keyframeNode].every(node => !node || hasSelectableCanvasScope('shot-row', [node.id], [node], { occupied })))
   const { planRows, selection } = storyboardBatchRows(ctx, rows, occupied)
   if (planRows.length === 0) return { rows: [], anchors: [], skipped }
-  const checked = new Set(planRows.filter((row) => row.checked).map((row) => row.id))
+  const checked = new Set(planRows.filter(planRowTicked).map((row) => row.id))
   const ok = await confirmStoryboardPlanBatch({
     title: i18n.t('storyboardEditor.batch.title', { count: planRows.length }),
     confirmLabel: i18n.t('storyboardEditor.batch.confirm', { count: planRows.length }),
@@ -464,6 +537,7 @@ async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly Stor
       if (isChecked) checked.add(row.id)
       else checked.delete(row.id)
     },
+    price: await storyboardBatchPrice(ctx, selection),
   })
   if (!ok) return null
   return {

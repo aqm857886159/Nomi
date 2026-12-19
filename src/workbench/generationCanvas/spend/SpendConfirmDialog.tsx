@@ -3,13 +3,16 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { IconCoin, IconFileText, IconRobot, IconMovie, IconPhoto, IconUser } from '@tabler/icons-react'
 import { DecisionBar, DesignModal, type DesignModalProps, NOMI_OVERLAY_Z_INDEX, WorkbenchButton } from '../../../design'
-import { useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
+import { planRowTicked, useSpendConfirmStore, type SpendConfirmState } from './spendConfirm'
 import { ProductionContractSummary } from './ProductionContractSummary'
 import { SendCostAmount } from './SendCostAmount'
 import { MultiShotContractSummary } from './MultiShotContractSummary'
 import { AnchorCheckpointCard } from './AnchorCheckpointCard'
 import type { MultiShotContractProjection } from './productionContractView'
-import { PlanRows } from '../../shared/PlanRows'
+import { PlanRows, type PlanRow } from '../../shared/PlanRows'
+import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
+import { PriceTotalsEstimate } from './PriceTotalsEstimate'
+import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
 
 // 付费生成确认对话框（单一收口，挂一次于工作区根）。极简：标题 + 一句人话 + 取消/确认。
 // 三种来源共用这一个对话框（不另造并行卡，P1）：
@@ -69,7 +72,10 @@ export function SpendConfirmDialog() {
         : pending.kind === 'anchorCheckpoint'
           ? IconUser
           : isAgent ? IconRobot : IconCoin
+  // 带勾选清单的卡一项都没勾：没有可生成的，「生成」键灰掉、回车也不放行（两条路都过这里）。
+  const nothingTicked = Boolean(pending.planRows?.length) && !pending.planRows!.some(planRowTicked)
   const primaryAction = (): void => {
+    if (nothingTicked && !incompletePolicy) return
     if (incompletePolicy) {
       const openPolicySettings = pending.onOpenPolicySettings
       resolvePending(false)
@@ -261,6 +267,7 @@ export function SpendConfirmDialog() {
       ) : null}
     </>,
     <DecisionBar
+      leading={pending.price?.length ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} /> : undefined}
       cancelLabel={pending.cancelLabel || (isAgent ? t('generationCommon.spend.ignore') : t('generationCommon.spend.cancel'))}
       onCancel={() => resolvePending(false)}
       cancelProps={{ 'data-spend-confirm-action': 'cancel' }}
@@ -278,10 +285,25 @@ export function SpendConfirmDialog() {
           )
           : (pending.confirmLabel || t('generationCommon.spend.confirm'))}
       onPrimary={primaryAction}
+      primaryDisabled={nothingTicked && !incompletePolicy}
       primaryProps={{ 'data-spend-confirm-action': incompletePolicy ? 'open-policy' : 'confirm' }}
       primaryHint="Enter"
     />,
   )
+}
+
+/**
+ * 卡上那一格预估：对这一批全部候选只问一次价（含默认没勾的行），按卡上此刻勾着的行过滤再合计——
+ * 勾掉 / 勾上一项不重问，合计当场变。怎么印、估不出怎么说归共用费用块（和批量条同一个）。
+ */
+function SpendConfirmEstimate({ price, planRows }: { price: readonly PriceCandidate[]; planRows: readonly PlanRow[] | undefined }): JSX.Element | null {
+  const items = usePriceCandidates(price)
+  const totals = React.useMemo(() => {
+    if (!items) return null
+    const ticked = planRows?.length ? new Set(planRows.filter(planRowTicked).map((row) => row.id)) : null
+    return sumPricesByUnit(items.filter((_, index) => !ticked || ticked.has(price[index]?.rowId)))
+  }, [items, planRows, price])
+  return <PriceTotalsEstimate totals={totals} />
 }
 
 /** 人话金额（整数不带小数，非整保留两位）。多镜卡的费用块专用（不引 Intl 货币前缀，避免和「¥」重复）。 */

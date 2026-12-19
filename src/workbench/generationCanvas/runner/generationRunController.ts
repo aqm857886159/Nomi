@@ -57,6 +57,7 @@ import {
 import { dispatchedAttempt, resolveTaskArchetype } from './catalogTaskResolve'
 import { failedSampleFinalOf, finalsMadeFrom, sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../model/sampleFacts'
 import { sampleFinalCredits } from '../spend/useSendCost'
+import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
 import i18n from '../../../i18n'
 
 import { buildDialoguePromptSuffix } from '../agent/storyboardDialogue'
@@ -82,6 +83,8 @@ export type GenerationConfirmationGuards = GenerationApprovalGuards & {
 
 export type DeferredNodeMaterialization = {
   draftNode: GenerationCanvasNode
+  /** 草稿要问的价：草稿接在哪张图上只有造草稿的一方知道（分镜那边按草稿的边连好再经 `priceCandidateOf` 问）。 */
+  price: PriceCandidate
   materialize: () => Promise<string>
 }
 
@@ -509,6 +512,10 @@ async function confirmAndRunSingleNode(nodeId: string, opts: SingleNodeRunOption
   }
   const ok = resending || await confirmGenerationSpend([node], {
     initiator: opts.initiator,
+    // 卡上的预估：出高清问出高清钮那一份（按样片号，传原节点——样片记录在它身上），其余问发送键那一份。
+    price: opts.deferredMaterialization
+      ? [opts.deferredMaterialization.price]
+      : node ? [priceCandidateOf(node, useGenerationCanvasStore.getState(), opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {})] : [],
     title: opts.rerun ? i18n.t('generationCommon.spend.generateVariant') : opts.title || i18n.t('generationCommon.spend.startGeneration'),
     message: describeGenerationCost(1, node ? spendCostKind(node.kind) : 'image', await withGenerationEtaStats(generationCostContextForNode(node, projectId))),
     confirmLabel: opts.rerun ? i18n.t('generationCommon.spend.generateVariant') : opts.confirmLabel || i18n.t('generationCommon.spend.generate'),

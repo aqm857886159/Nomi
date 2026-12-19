@@ -41,6 +41,8 @@ import i18n from '../../../i18n'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { runGroupGenerate } from '../components/groupGenerate'
+import { confirmAndRunPlan } from '../components/batchPlanPreview'
+import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import { SpendConfirmHost } from './SpendConfirmDialog'
 import { useSpendConfirmStore } from './spendConfirm'
 import { priceTotalsText, sendCostUnknownPill } from './sendCostFormat'
@@ -127,6 +129,7 @@ function untick(host: HTMLElement, label: string): void {
   expect(box, `卡上有「${label}」那一行`).not.toBeNull()
   flushSync(() => box!.click())
 }
+const tick = untick
 
 describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () => {
   it('卡上印着勾上那几项的合计（和批量条同一个算法），勾掉一项当场变小', async () => {
@@ -156,6 +159,33 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const { host } = await openCard([null, null, null])
     await vi.waitFor(() => expect(costText(host)).toContain(sendCostUnknownPill(i18n.t.bind(i18n))), { timeout: 2000 })
     expect(dialogText(host)).not.toMatch(/(^|[^\d])0([^\d.]|$)/)
+  })
+
+  it('勾上默认没勾的那一项（出过图的），合计当场变大——卡开时连它一起问过价', async () => {
+    const host = mountCard()
+    const ids = threeNodes([quote(4), quote(6), quote(10)])
+    const store = useGenerationCanvasStore.getState()
+    const done = store.addNode({ kind: 'image', title: 'D', prompt: '镜头 D', meta: { modelVendor: 'apimart', modelKey: 'm' } }).id
+    store.updateNode(done, { status: 'success', result: { id: 'r-D', type: 'image', url: 'https://fixture.invalid/D.png', createdAt: 1 } })
+    bridge.prices.set(done, quote(20))
+    expect(runGroupGenerate([...ids, done])).toBe('started')
+    await vi.waitFor(() => expect(host.querySelector('[data-spend-confirm-dialog]')).not.toBeNull())
+    const three = expectedAmount([4, 6, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
+    const four = expectedAmount([4, 6, 10, 20].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
+    expect(four).not.toBe(three)
+    await vi.waitFor(() => expect(costText(host), '出过图的 D 默认没勾，不算进去').toContain(three!), { timeout: 2000 })
+    tick(host, 'D')
+    await vi.waitFor(() => expect(costText(host), '勾上 D 之后四项合计').toContain(four!))
+  })
+
+  it('不逐项的卡（Agent 发起整批）也印同一份合计', async () => {
+    const host = mountCard()
+    const ids = threeNodes([quote(4), quote(6), quote(10)])
+    void confirmAndRunPlan(planCanvasGenerationScope('group', ids, useGenerationCanvasStore.getState()), { initiator: 'agent' })
+    await vi.waitFor(() => expect(host.querySelector('[data-spend-confirm-dialog]')).not.toBeNull())
+    const all = expectedAmount([4, 6, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
+    await vi.waitFor(() => expect(costText(host)).toContain(all!), { timeout: 2000 })
+    expect(host.querySelector('[data-spend-confirm-dialog] input[type="checkbox"]'), '这张卡没有勾选清单').toBeNull()
   })
 
   it('全勾掉：「生成」键不可点，回车也不放行', async () => {

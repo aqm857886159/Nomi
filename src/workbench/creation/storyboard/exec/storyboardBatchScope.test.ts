@@ -12,6 +12,7 @@ import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from 
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 import type { PlanRow } from '../../../shared/PlanRows'
+import type { PriceCandidate } from '../../../generationCanvas/spend/useNodePricePreview'
 
 const calls = vi.hoisted(() => ({ execute: vi.fn(), consent: vi.fn(), open: vi.fn() }))
 vi.mock('../../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ projects: { applyCanvasNodePatch: vi.fn(async () => ({ applied: true })) } }) }))
@@ -43,7 +44,7 @@ vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
 const result = (id: string): GenerationNodeResult => ({ id: `result-${id}`, type: 'image', url: `https://fixture.invalid/${id}.png`, createdAt: 1 })
 
 let session: ProjectSessionTestHarness
-const cards: Array<{ planRows?: readonly PlanRow[] }> = []
+const cards: Array<{ planRows?: readonly PlanRow[]; price?: readonly PriceCandidate[] }> = []
 beforeEach(async () => {
   vi.clearAllMocks()
   cards.length = 0
@@ -55,7 +56,7 @@ beforeEach(async () => {
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
   useGenerationQueueStore.setState({ entries: [], batches: {} })
   // 卡开了就点「取消」：这里只读卡上的行，不跑。
-  useSpendConfirmStore.setState({ pending: null, queue: [], requestConfirm: async (request: { planRows?: readonly PlanRow[] }) => { cards.push(request); return false } })
+  useSpendConfirmStore.setState({ pending: null, queue: [], requestConfirm: async (request: { planRows?: readonly PlanRow[]; price?: readonly PriceCandidate[] }) => { cards.push(request); return false } })
 })
 afterEach(() => { session.dispose(); vi.restoreAllMocks() })
 
@@ -124,4 +125,15 @@ it('已知问题：anchorIds 里有、提示词没提名字的参考卡仍被列
   seed(current)
   await runStoryboardBatch(context(current), rowsOf(current))
   expect(anchorRows()).toEqual(['anchor:hero', 'anchor:castle'])
+})
+
+// 分镜方案「生成未生成的 N 镜」卡上的预估（0.26 体检 M2）：卡上每一行都带着它要问的价（参考卡、镜头都按随后真发的草稿问），
+// 由卡上的共用费用块按勾选合计——旧代码这张卡不带任何问价单，卡上没有价。
+it('分镜批量卡每一行都带着要问的价（参考卡按草稿问、镜头按随后真发的那几个问）', async () => {
+  const current = twoAnchors('Hero walks into the Castle')
+  seed(current)
+  await runStoryboardBatch(context(current), rowsOf(current))
+  const rowIds = (cards[0]?.planRows ?? []).map(row => row.id)
+  expect(rowIds).toEqual(['anchor:hero', 'anchor:castle', 'shot:shot-1'])
+  expect(new Set((cards[0]?.price ?? []).map(candidate => candidate.rowId))).toEqual(new Set(rowIds))
 })
