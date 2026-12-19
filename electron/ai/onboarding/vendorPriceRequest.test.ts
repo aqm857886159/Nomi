@@ -114,7 +114,8 @@ describe('image output format is ignored only for verified wire models', () => {
     expect(Object.keys(mapping.create!.body as object)).toEqual(expect.arrayContaining(['output_format', 'nsfw_check']))
     const request: VendorPriceRequest = { vendorKey: 'apimart', request: { kind: 'text_to_image', prompt: 'x',
       extras: { modelKey, archetype: { id: 'seedream-5-5', modeId: 't2i' }, archetypeInput: { size: '1:1', resolution: '2K' } } } }
-    expect(priceQueryFromRequest(request, catalog)).toEqual({ reason: 'not-listed' })
+    expect(priceQueryFromRequest(request, catalog)).toMatchObject({ query: { assumedOptions: true } })
+    expect(quoteFinalRequest(request, catalog)).toMatchObject({ kind: 'rough', basis: 'flag-assumed' })
   })
 })
 

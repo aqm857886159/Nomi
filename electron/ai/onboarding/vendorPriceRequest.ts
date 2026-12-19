@@ -4,7 +4,7 @@ import { billingKindForTaskKind, selectExecutableModel, selectTaskMapping } from
 import { modelReferenceSelection } from '../../catalog/modelCatalogListing'
 import { applyHeadlessParamDefaults, variantFromRequestExtras } from '../../catalog/taskParams'
 import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
-import { parsePriceSnapshot, type SnapshotRequestShape, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
+import { parsePriceSnapshot, roughAliasOf, type SnapshotRequestShape, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
@@ -49,12 +49,12 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   'gpt-image-2.6-flare': new Set(['complexity', 'output_format', 'moderation']),
   'gpt-image-2.6-sunburst': new Set(['complexity', 'output_format', 'moderation']),
 }
-/** 已知键里「可能改价或文档没说清、约价还不会处理」的：带它就不报价（保守，宁可不报也不报错价）。每个键写理由。 */
+/** 尚未核清计费方式的键。禁止常规报价，能确认基础输出档的请求只供粗估。 */
 export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   output_format: '除已核计费页的模型外未核过各模型输出格式是否改价',
   nsfw_check: '计费文档说不清开启后审核费：只有 false 不调用审核接口（priceQueryFromFinalRequest 里单独放行）；已核模型已按模型登记',
   return_last_frame: '除已核模型外未核过计费页',
-  mode: 'std / pro 档位，约价查询不会读它，计费页未核过',
+  mode: 'std / pro 档位仅用于匹配公开参考价',
   grounding: '联网检索开关，计费页未核过',
   steps: '采样步数，计费页未核过',
   source_task_id: '重生成来源任务，按来源任务计费，约价不会处理',
@@ -76,6 +76,7 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
 /** 请求体里带视频 / 音频参考的键（带了就是「带参考媒体」：价目只公开输出部分，不进查询的数）。 */
 const PRICE_MEDIA_INPUT_KEYS: ReadonlySet<string> = new Set([
   'video_url', 'video_urls', 'reference_video', 'reference_video_urls',
+  'first_frame_image', 'last_frame_image',
   'audio_url', 'audio_urls', 'reference_audio', 'reference_audio_url', 'reference_audio_urls',
 ])
 const hasMediaValue = (value: unknown): boolean => Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== ''
@@ -138,6 +139,7 @@ export type FinalPriceRequest = {
   request: TaskRequest
   /** 渲染好、并经 `requestShape.allowedTransforms` 允许的变换规范化后的请求体。 */
   body: Record<string, unknown>
+  roughOnlyTransform?: true
 }
 
 /**
@@ -226,7 +228,8 @@ export function renderSelectionForSnapshot(
   if (!selection.filled) return { reason: 'auto-param' }
   const shape: SnapshotRequestShape = snapshot.requestShape ?? {}
   const transform = operation.request_transform
-  if (transform && !(shape.allowedTransforms ?? []).includes(transform)) return null
+  const roughOnlyTransform = transform && shape.roughOnlyTransforms?.includes(transform)
+  if (transform && !roughOnlyTransform && !shape.allowedTransforms?.includes(transform)) return null
   if (!URL.canParse(vendor.baseUrlHint || '')) return null
   const rendered = renderSelection(selection)
   // 模板渲染不出来：这次的选项还凑不成一次可问价的请求。
@@ -243,7 +246,9 @@ export function renderSelectionForSnapshot(
       ? applyRequestTransformSync(transform, rendered.body, { baseUrl: vendor.baseUrlHint ?? '', request })
       : rendered.body
     if (!isJsonRecord(body) || typeof body.model !== 'string' || !body.model.trim()) return { reason: 'not-listed' }
-    return { vendorKey, builtinVendor, kind, model, request, body }
+    // 再生成模板可以按任务号或源文件提交。两者都不能借用变换后父型号的生成价。
+    if (isJsonRecord(operation.body) && 'source_task_id' in operation.body && body.model !== model.modelKey) return { reason: 'not-listed' }
+    return { vendorKey, builtinVendor, kind, model, request, body, ...(roughOnlyTransform ? { roughOnlyTransform: true } : {}) }
   } catch {
     // 模板渲染不出来：这次的选项还凑不成一次可问价的请求。
     return { reason: 'auto-param' }
@@ -268,6 +273,13 @@ export function renderFinalPriceRequest(
   return renderSelectionForSnapshot(selection, resolvedSnapshot)
 }
 
+/** 只有省略数量才表示一份。损坏的数量在常规和粗估路径都不得转成一。 */
+export function priceOutputCount(body: Record<string, unknown>): number {
+  const raw = body.n === undefined ? body.count : body.n
+  if (raw === undefined) return 1
+  return typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN
+}
+
 /**
  * 能报价的请求：文生图 / 文生视频、图生视频（带参考图）、改图（带输入图），以及图层分离。
  * 带输入媒体的请求照样去问价目（价目主人按模型决定是「下限」还是 `input-media`），这里只负责把最终请求体读成询价；
@@ -276,7 +288,7 @@ export function renderFinalPriceRequest(
 export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
   const { vendorKey, builtinVendor, kind, model, request, body } = final
   const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
-  // 只有「会进查询」或「核过不改价」的键放行；没登记的键（含 unquotable / unclassified）价目里没有对应项。
+  // 常规报价只允许「会进查询」或「核过不改价」的键。
   // 样片转成片（请求体带样片号）：按 token 单价结算，用量出完才知道。
   if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }
   const wireModel = body.model as string
@@ -284,7 +296,14 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: 
     || PRICE_MEDIA_INPUT_KEYS.has(key)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
-  if (!Object.keys(body).every(quotable)) return { reason: 'not-listed' }
+  const row = resolvedSnapshot && resolvedSnapshot.models[roughAliasOf(resolvedSnapshot, wireModel) ?? wireModel]
+  const unsupported = Object.keys(body).filter(key => !quotable(key))
+  // 仅识别过的输出选项可以按基础档粗估，未知键、审核费和无法解析的输入仍不进入常规报价。
+  const assumedOptions = unsupported.length > 0 && row?.billing === 'per-unit'
+    && (request.kind === 'text_to_image' || request.kind === 'text_to_video')
+    && unsupported.every(key => key !== 'nsfw_check' && key !== 'draft' && classifyPriceKey(wireModel, key, resolvedSnapshot) === 'unquotable')
+  const roughOnly = (row?.billing === 'tiered' || row?.billing === 'token') && row.roughEstimate
+  if (unsupported.length && !assumedOptions && !roughOnly) return { reason: 'not-listed' }
 
   const imageUrls = body.image_urls
   if (imageUrls !== undefined && !Array.isArray(imageUrls)) return { reason: 'not-listed' }
@@ -317,19 +336,18 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: 
 
   const layerMax = layerSplitMaxImages(body)
   if (layerMax === null) return { reason: 'not-listed' }
-  const count = Number(body.n ?? body.count ?? 1)
+  const count = priceOutputCount(body)
   if (!Number.isSafeInteger(count) || count < 1) return { reason: 'auto-param' }
   const archetype = kind === 'video' && body.duration == null
     ? resolveModelArchetype(model, { variant: every => variantFromRequestExtras(every, request.extras, model.modelKey) })
     : null
   const channelFacts = archetype ? projectChannelFacts(archetype, builtinVendor) : null
   const duration = body.duration ?? channelFacts?.fixedOutput?.durationSeconds
-  const durationSec = duration == null ? undefined : Number(duration)
+  const durationSec = duration == null || duration === 'auto' || Number(duration) === -1 ? undefined : Number(duration)
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
   const audio = body.generate_audio ?? body.audio
   if (audio != null && typeof audio !== 'boolean') return { reason: 'not-listed' }
 
-  const row = resolvedSnapshot?.models[wireModel]
   const declaredFlagKeys = row?.billing === 'per-unit'
     ? new Set([...Object.keys(row.flagSurcharges ?? {}), ...(row.unquotableFlags ?? [])])
     : new Set<string>()
@@ -345,7 +363,8 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: 
       vendorKey, modelId: wireModel, kind, count, durationSec,
       size: typeof body.size === 'string' ? body.size : undefined,
       quality: typeof body.quality === 'string' ? body.quality : undefined,
-      resolution: typeof body.resolution === 'string' ? body.resolution : undefined,
+      resolution: typeof body.resolution === 'string' ? body.resolution : roughOnly && typeof body.mode === 'string' ? body.mode : undefined,
+      ...(assumedOptions || final.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
       ...(Object.keys(flags).length > 0 ? { flags } : {}),

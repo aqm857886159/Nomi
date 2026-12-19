@@ -197,9 +197,9 @@ it("quotes all Metaso rates, unknown reasons, strict empty-prompt counterexample
   });
 
   expect(quoteVideo({ modelKey: "MiniMax-H3", resolution: "480p", duration: 4, fast_mode: true }))
-    .toEqual({ kind: "unknown", reason: "not-listed", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+    .toMatchObject({ kind: "rough", basis: "flag-assumed", sourceReason: "not-listed", unit: "credits", credits: 27.28, asOf: "2026-12-15", vendorName: "秘塔 AI" });
   expect(quoteVideo({ modelKey: "MiniMax-H3", modeId: "ref", resolution: "480p", duration: 4, archetypeInput: { reference_video_urls: ["https://example.invalid/ref.mp4"] } }, "image_to_video"))
-    .toEqual({ kind: "unknown", reason: "input-media", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+    .toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media", credits: 27.28, asOf: "2026-12-15", vendorName: "秘塔 AI" });
   expect(quoteVideo({ modelKey: "MiniMax-H3-Regeneration", source_task_id: "job-1" }))
     .toEqual({ kind: "unknown", reason: "not-listed", asOf: "2026-12-15", vendorName: "秘塔 AI" });
 

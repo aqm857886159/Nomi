@@ -9,7 +9,7 @@ import { DesignButton, DesignSwitch, ICON_TIERS, IconActionButton, NomiSegmented
 import { getDesktopBridge } from '../../desktop/bridge'
 import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { isComfyuiVendorKey } from '../../workbench/generationCanvas/model/comfyuiVendor'
-import { formatCreditValue, UNKNOWN_SHORT_KEYS } from '../../workbench/generationCanvas/spend/sendCostFormat'
+import { formatCreditValue, printableRough, sendCostRoughDescription, sendCostRoughPrinted, UNKNOWN_SHORT_KEYS } from '../../workbench/generationCanvas/spend/sendCostFormat'
 import { AssistantBrandLogo, SettingsGroup, SettingsLogoFrame, SettingsPageHeader, SettingsRow } from '../../workbench/settings/SettingsPrimitives'
 import type { ChipModel } from './ModelChipGroups'
 import { ModelCapabilitySummary } from './ModelCapabilitySummary'
@@ -438,9 +438,20 @@ export function ModelUsagePage({ vendor, name, onBack }: { vendor: string; name:
   const spec = (p: ModelUnitPrice) => t(p.kind === 'video' ? 'settings.modelsHome.specVideo'
     : p.preview?.kind === 'output-estimate' ? 'settings.modelsHome.specImageQuality' : 'settings.modelsHome.specImage')
   // 和发送键同一个价目主人：有价印单价；估不出印同一份原因（短标签）。
-  const rate = (p: ModelUnitPrice) => p.preview && p.preview.kind !== 'unknown' && typeof p.preview.credits === 'number' && Number.isFinite(p.preview.credits)
-    ? t(p.kind === 'video' ? 'settings.modelsHome.videoUnit' : 'settings.modelsHome.imageUnit', { amount: formatCreditValue(p.preview.credits, i18n.language) })
-    : <><span className="text-micro text-nomi-ink-60">{t(p.preview && p.preview.kind === 'unknown' ? UNKNOWN_SHORT_KEYS[p.preview.reason] : 'settings.modelsHome.unavailable')}</span> —</>
+  const rate = ({ preview, kind }: ModelUnitPrice) => {
+    const unitKey = kind === 'video' ? 'settings.modelsHome.videoUnit' : 'settings.modelsHome.imageUnit'
+    if (preview?.kind === 'rough') {
+      const rough = printableRough(preview)
+      if (!rough) return t('settings.modelsHome.unavailable')
+      const { text, unit } = sendCostRoughPrinted(rough, i18n.language, 'credits')
+      const description = sendCostRoughDescription(rough, t, i18n.language, unit, name)
+      return <span title={description} aria-label={description}>{unit === 'credits' && rough.credits !== undefined ? t(unitKey, { amount: formatCreditValue(rough.credits, i18n.language) }) : text}</span>
+    }
+    if (preview && preview.kind !== 'unknown' && typeof preview.credits === 'number' && Number.isFinite(preview.credits)) {
+      return t(unitKey, { amount: formatCreditValue(preview.credits, i18n.language) })
+    }
+    return <><span className="text-micro text-nomi-ink-60">{t(preview?.kind === 'unknown' ? UNKNOWN_SHORT_KEYS[preview.reason] : 'settings.modelsHome.unavailable')}</span> —</>
+  }
   const row = 'grid grid-cols-[minmax(0,1fr)_auto_4rem] items-center gap-2 border-b border-nomi-line-soft px-2 py-1.5 text-caption'
   return <div className="flex h-full min-h-0 flex-col overflow-hidden" data-model-settings-page="usage">
     <ModelSettingsPageHeader title={t('settings.modelsHome.usageTitle')} subtitle={name} backLabel={t('common.back')} onBack={onBack} />

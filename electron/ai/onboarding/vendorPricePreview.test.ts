@@ -35,6 +35,18 @@ describe("committed snapshot", () => {
     expect(file.vendors.apimart?.unit).toBe("usd");
     expect(Object.keys(file.vendors.apimart!.models).length).toBeGreaterThan(50);
   });
+  it("rejects broken rough defaults, rates, bases and inherited keys", () => {
+    const parse = (row: unknown) => parsePriceSnapshot({ schema: 1, vendors: { test: { ...snapshotOf({}), models: { m: row } } } });
+    const spec = { basis: "official-token", unitRates: { "1k": 1 }, defaultTier: "1k" };
+    for (const invalid of [{ basis: "not-listed" }, { basis: "official-tier" }, { defaultTier: "constructor" },
+      { unitRates: {} }, { unitRates: { "1k": -1 } }, { unitRates: { "1k": NaN } }, { unitRates: { "1k": Infinity } },
+      { unitRates: { token: 1 }, defaultTier: "token" }, { unitRates: { "1K": 1 }, defaultTier: "1K" }]) {
+      expect(() => parse({ billing: "token", category: "image", roughEstimate: { ...spec, ...invalid } })).toThrow();
+    }
+    const image = { billing: "size-quality", category: "image", rateBySizeQuality: { "1:1": { medium: 1 } } };
+    expect(() => parse({ ...image, defaultQuality: "high" })).toThrow();
+    expect(() => parse({ ...image, defaultSizeKey: "4:3" })).toThrow();
+  });
   it("a bad row throws instead of being silently dropped", () => {
     const bad = JSON.parse(JSON.stringify(priceSnapshotJson)) as PriceSnapshotFile;
     (bad.vendors.apimart!.models as Record<string, unknown>)["zz"] = { billing: "per-unit" };
@@ -86,6 +98,62 @@ describe("committed snapshot", () => {
 
 describe("priceFromSnapshot (pure)", () => {
   const snap = snapshotOf({ m: unit() });
+  it("matches paid audio tiers, falls back to the declared tier, and multiplies outputs only once", () => {
+    const s = snapshotOf({
+      m: { billing: "tiered", category: "video", roughEstimate: { basis: "official-tier",
+        unitRates: { "720p": 1, "720p-audio": 2, "480p": 0.5 }, defaultTier: "480p" } },
+      i: { billing: "token", category: "image", roughEstimate: { basis: "official-token", unitRates: { "*": 2 }, defaultTier: "*" } },
+    });
+    expect(priceFromSnapshot({ ...q, resolution: "720P", hasAudio: true, count: 2 }, s, "Cloud")).toMatchObject({
+      kind: "rough", basis: "official-tier", sourceReason: "tiered", origin: "snapshot", vendorName: "Cloud", asOf: AS_OF,
+      source: "https://x/model/m", usd: 20, credits: 200, creditsConversionAsOf: "2026-11-23",
+    });
+    expect(priceFromSnapshot({ ...q, resolution: "auto", durationSec: undefined }, s)).toMatchObject({ kind: "rough", usd: 2.5 });
+    expect(priceFromSnapshot({ ...q, kind: "image", modelId: "i", count: 3 }, s)).toMatchObject({
+      kind: "rough", basis: "official-token", sourceReason: "token", usd: 6,
+    });
+    for (const count of [0, -1, NaN, Infinity, 1.5]) {
+      for (const vendor of [s, snap]) expect(priceFromSnapshot({ ...q, count }, vendor)).toMatchObject({ kind: "unknown", reason: "auto-param" });
+    }
+    expect(priceFromSnapshot(q, { ...s, creditsPerUsd: { rate: Infinity, asOf: AS_OF } })).toMatchObject({ kind: "unknown" });
+  });
+  it("matches shape-specific token reserves and keeps a fixed reserve independent of video length", () => {
+    const vendor = snapshotOf({
+      m: { billing: "token", category: "video", roughEstimate: { basis: "official-token", unitRates: { "*": 0.1 }, defaultTier: "*", perCall: true } },
+      i: { billing: "token", category: "image", roughEstimate: { basis: "official-token",
+        unitRates: { "*": 3, "1:1": 1, "1:1@2k": 2 }, defaultTier: "*" } },
+    });
+    expect(priceFromSnapshot({ ...q, count: 2, durationSec: 15 }, vendor)).toMatchObject({ kind: "rough", usd: 0.2 });
+    for (const [resolution, usd] of [[undefined, 1], ["2K", 2], ["4K", 3]] as const) {
+      expect(priceFromSnapshot({ ...q, modelId: "i", kind: "image", size: "1:1", resolution }, vendor)).toMatchObject({ kind: "rough", usd });
+    }
+  });
+  it("keeps missing audio on the base tier and rejects invalid per-second inputs", () => {
+    const vendor = snapshotOf({ m: unit({ unitRates: { "720p": 1, "720p-audio": 2 } }) });
+    expect(priceFromSnapshot({ ...q, hasAudio: undefined }, vendor)).toMatchObject({ kind: "rough", basis: "auto-param-default", usd: 5 });
+    expect(priceFromSnapshot({ ...q, hasAudio: true }, vendor)).toMatchObject({ kind: "estimate", usd: 10 });
+    expect(priceFromSnapshot({ ...q, durationSec: 0 }, vendor)).toMatchObject({ kind: "unknown", reason: "auto-param" });
+  });
+  it("uses automatic size and quality independently and preserves explicit output pricing", () => {
+    const s = snapshotOf({ m: { billing: "size-quality", category: "image", defaultSizeKey: "1:1", defaultQuality: "medium",
+      rateBySizeQuality: { "3:2": { medium: 1 }, "1:1": { medium: 2 }, "1:1@2k": { medium: 3, high: 4 } } } });
+    const img = { ...q, kind: "image" as const, size: "auto", quality: "auto", resolution: "auto" };
+    expect(priceFromSnapshot(img, s)).toMatchObject({ kind: "rough", basis: "auto-param-default", usd: 2 });
+    expect(priceFromSnapshot({ ...img, resolution: "2K", quality: "high" }, s)).toMatchObject({ kind: "rough", usd: 4 });
+    const explicit = { ...img, resolution: "2K", size: "1:1", quality: "medium", count: 2 };
+    expect(priceFromSnapshot(explicit, s)).toMatchObject({ kind: "output-estimate", usd: 6 });
+    expect(priceFromSnapshot({ ...explicit, referenceCount: 1 }, s)).toMatchObject({ kind: "rough", basis: "input-media-assumed", usd: 6 });
+    expect(priceFromSnapshot({ ...explicit, quality: "bogus" }, s)).toMatchObject({ kind: "unknown" });
+  });
+  it("retains duration rules, known surcharges and dated conversion on a rough base rate", () => {
+    const s = { ...snapshotOf({ m: unit({ unquotableFlags: ["fast"], durationMultiplier: { afterSeconds: 10, multiplier: 2 },
+      flagSurcharges: { extra: 1 }, quoteSource: { url: "https://x/row", asOf: "2026-12-17" } }) }),
+      unit: "credits" as const, creditsPerUsd: undefined, usdPerCredit: { rate: 0.5, asOf: AS_OF } };
+    expect(priceFromSnapshot({ ...q, durationSec: 15, flags: { fast: true, extra: true } }, s)).toMatchObject({
+      kind: "rough", basis: "flag-assumed", sourceReason: "not-listed", credits: 7, usd: 3.5, usdConversionAsOf: AS_OF,
+      durationMultiplier: { afterSeconds: 10, multiplier: 2 }, source: "https://x/row", asOf: "2026-12-17",
+    });
+  });
   it("plain video: exact price × seconds, dated", () => {
     const r = priceFromSnapshot(q, snap);
     expect(r).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "usd", asOf: AS_OF });
@@ -95,26 +163,26 @@ describe("priceFromSnapshot (pure)", () => {
   it("a model missing from the snapshot is unknown/not-listed, never null and never 0", () => {
     expect(priceFromSnapshot({ ...q, modelId: "nope" }, snap)).toEqual({ kind: "unknown", reason: "not-listed", asOf: AS_OF });
   });
-  it("duration or resolution still on auto is unknown/auto-param", () => {
-    expect(priceFromSnapshot({ ...q, durationSec: undefined }, snap)).toMatchObject({ kind: "unknown", reason: "auto-param" });
-    expect(priceFromSnapshot({ ...q, resolution: undefined }, snap)).toMatchObject({ kind: "unknown", reason: "auto-param" });
+  it("automatic duration and missing resolution give a rough reference", () => {
+    expect(priceFromSnapshot({ ...q, durationSec: undefined }, snap)).toMatchObject({ kind: "rough", basis: "auto-param-default", sourceReason: "auto-param" });
+    expect(priceFromSnapshot({ ...q, resolution: undefined }, snap)).toMatchObject({ kind: "rough", basis: "auto-param-default", sourceReason: "auto-param" });
   });
   it("image reference on a model whose listing has no input tier: lower bound (output price), not null, not unknown", () => {
     expect(priceFromSnapshot({ ...q, referenceCount: 1 }, snap)).toMatchObject({ kind: "lower-bound", unit: "usd", usd: expect.closeTo(1, 9), asOf: AS_OF });
   });
   it("image reference where the listing has an input tier that the doc does not exempt: input-media (no false floor)", () => {
     const withTier = snapshotOf({ m: unit({ hasInputTier: true }) });
-    expect(priceFromSnapshot({ ...q, referenceCount: 1 }, withTier)).toMatchObject({ kind: "unknown", reason: "input-media" });
+    expect(priceFromSnapshot({ ...q, referenceCount: 1 }, withTier)).toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media" });
     const exempt = snapshotOf({ m: unit({ hasInputTier: true, imageRefKeepsTier: true }) });
     expect(priceFromSnapshot({ ...q, referenceCount: 1 }, exempt)).toMatchObject({ kind: "lower-bound" });
   });
   it("video input is always input-media", () => {
-    expect(priceFromSnapshot({ ...q, hasVideoInput: true }, snap)).toMatchObject({ kind: "unknown", reason: "input-media" });
+    expect(priceFromSnapshot({ ...q, hasVideoInput: true }, snap)).toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media" });
   });
   it("token-settled tier, token rows and tiered rows say why", () => {
     const s = snapshotOf({ m: unit({ tokenSettledTiers: ["720p"] }), t: { billing: "token", category: "video" } as SnapshotModelRow,
       u: { billing: "tiered", category: "video" } as SnapshotModelRow });
-    expect(priceFromSnapshot(q, s)).toMatchObject({ kind: "unknown", reason: "token" });
+    expect(priceFromSnapshot(q, s)).toMatchObject({ kind: "rough", basis: "token-settled-reserve", sourceReason: "token", usd: 1 });
     expect(priceFromSnapshot({ ...q, modelId: "t" }, s)).toMatchObject({ kind: "unknown", reason: "token" });
     expect(priceFromSnapshot({ ...q, modelId: "u" }, s)).toMatchObject({ kind: "unknown", reason: "tiered" });
   });
@@ -122,7 +190,7 @@ describe("priceFromSnapshot (pure)", () => {
     const img = { ...q, kind: "image" as const, durationSec: undefined, resolution: "2k" };
     const plain = snapshotOf({ m: unit({ category: "image", unitRates: { "2k": 0.03 } }) });
     expect(priceFromSnapshot({ ...img, count: 2 }, plain)).toMatchObject({ kind: "estimate", usd: expect.closeTo(0.06, 9) });
-    expect(priceFromSnapshot({ ...img, referenceCount: 1 }, plain)).toMatchObject({ kind: "unknown", reason: "input-media" });
+    expect(priceFromSnapshot({ ...img, referenceCount: 1 }, plain)).toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media" });
     const fee = snapshotOf({ m: unit({ category: "image", unitRates: { "2k": 0.03 }, inputImageRate: 0.006 }) });
     expect(priceFromSnapshot({ ...img, referenceCount: 1 }, fee)).toMatchObject({ kind: "lower-bound" });
   });
@@ -233,8 +301,8 @@ describe("declarative credits-only vendor (acme-cloud)", () => {
     });
     const rFlag = priceFromSnapshot({ ...baseQ, flags: { hd_audio: true } }, acmeSnapshot);
     expect(rFlag.kind !== "unknown" ? rFlag.credits : 0).toBeCloseTo(156.5, 9);
-    expect(priceFromSnapshot({ ...baseQ, flags: { experimental_mode: true } }, acmeSnapshot)).toEqual({
-      kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF,
+    expect(priceFromSnapshot({ ...baseQ, flags: { experimental_mode: true } }, acmeSnapshot)).toMatchObject({
+      kind: "rough", basis: "flag-assumed", sourceReason: "not-listed", credits: 153, asOf: ACME_AS_OF,
     });
 
     // usdPerCredit populates usd & usdConversionAsOf
@@ -279,7 +347,7 @@ describe("declarative credits-only vendor (acme-cloud)", () => {
     const q6Content = quoteFinalRequest(req(15, { content: content6 }), acmeCatalog({ content: "{{request.params.content}}" }), acmeFile);
     expect(q6Content && q6Content.kind !== "unknown" && q6Content.kind !== "local" ? q6Content.credits : 0).toBeCloseTo(157.37, 9);
     expect(quoteFinalRequest(req(15, { content: [{ type: "video_url", video_url: { url: "v.mp4" } }] }), acmeCatalog({ content: "{{request.params.content}}" }), acmeFile))
-      .toMatchObject({ kind: "unknown", reason: "input-media" });
+      .toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media" });
 
     // flags: boolean surcharge & unquotable & non-boolean rejection
     const qFlag = quoteFinalRequest(req(15, { hd_audio: true }), acmeCatalog({ hd_audio: "{{request.params.hd_audio}}" }), acmeFile);
@@ -287,7 +355,7 @@ describe("declarative credits-only vendor (acme-cloud)", () => {
     expect(quoteFinalRequest(req(15, { hd_audio: "yes" }), acmeCatalog({ hd_audio: "{{request.params.hd_audio}}" }), acmeFile))
       .toEqual({ kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF, vendorName: "Acme Cloud" });
     expect(quoteFinalRequest(req(15, { experimental_mode: true }), acmeCatalog({ experimental_mode: "{{request.params.experimental_mode}}" }), acmeFile))
-      .toEqual({ kind: "unknown", reason: "not-listed", asOf: ACME_AS_OF, vendorName: "Acme Cloud" });
+      .toMatchObject({ kind: "rough", basis: "flag-assumed", sourceReason: "not-listed", credits: 153, asOf: ACME_AS_OF, vendorName: "Acme Cloud" });
 
     // relay URL rejected via officialOrigins
     const relayCatalog = acmeCatalog();
@@ -356,13 +424,13 @@ describe("quoteFinalRequest (by the final request body)", () => {
     expect(priceFromSnapshot({ ...edit, size: "  " }, snapshot)).toMatchObject({ kind: "lower-bound", usd: 0.0085 });
     expect(priceFromSnapshot({ ...edit, size: "auto" }, snapshot)).toMatchObject({ kind: "lower-bound", usd: 0.022 });
     expect(priceFromSnapshot({ ...edit, referenceCount: 0 }, snapshot)).toMatchObject({ kind: "estimate", usd: 0.022 });
-    expect(priceFromSnapshot({ ...edit, resolution: undefined }, snapshot)).toMatchObject({ kind: "unknown", reason: "auto-param" });
+    expect(priceFromSnapshot({ ...edit, resolution: undefined }, snapshot)).toMatchObject({ kind: "rough", basis: "auto-param-default", sourceReason: "auto-param" });
     expect(priceFromSnapshot({ ...edit, resolution: "8K" }, snapshot)).toMatchObject({ kind: "unknown", reason: "not-listed" });
   });
   it("keeps input-media for an unverified per-image row in the committed snapshot", () => {
     const snapshot = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!;
     expect(priceFromSnapshot({ vendorKey: "apimart", modelId: "flux-3-image-klein", kind: "image",
-      resolution: "1K", count: 1, referenceCount: 1 }, snapshot)).toMatchObject({ kind: "unknown", reason: "input-media" });
+      resolution: "1K", count: 1, referenceCount: 1 }, snapshot)).toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media" });
   });
   it("Seedance 2.5 image-to-video with a reference image: lower bound (the old code returned nothing)", () => {
     const node = createGenerationNode({ id: "n", kind: "video", prompt: "go" });
@@ -373,15 +441,24 @@ describe("quoteFinalRequest (by the final request body)", () => {
     const r = quoteFinalRequest(request, seeded());
     expect(r).toMatchObject({ kind: "lower-bound", origin: "snapshot", unit: "usd" });
   });
-  it("Seedance 2.5 with a reference video is unknown/input-media, never a number", () => {
+  it("Seedance 2.5 reference video only estimates the output", () => {
     const catalog = seeded();
     const mapping = catalog.mappings.find((m) => m.vendorKey === "apimart" && m.modelKey === "doubao-seedance-2.5" && m.taskKind === "text_to_video" && m.create)!;
     mapping.create!.body = { ...(mapping.create!.body as object), reference_video_urls: ["clip.mp4"] };
-    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "unknown", reason: "input-media" });
+    expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media" });
   });
-  it("Seedance 2.5 on automatic duration is unknown/auto-param", () => {
+  it("Seedance 2.5 on automatic duration uses a rough default", () => {
     const auto = { ...t2v, request: { ...t2v.request, extras: { ...t2v.request.extras, archetypeInput: { resolution: "720p", duration: -1, generate_audio: true } } } };
-    expect(quoteFinalRequest(auto, seeded())).toMatchObject({ kind: "unknown", reason: "auto-param" });
+    expect(quoteFinalRequest(auto, seeded())).toMatchObject({ kind: "rough", basis: "auto-param-default", sourceReason: "auto-param" });
+  });
+  it("can project a snapshot-only reserve but never invents an output count for a malformed request", () => {
+    const catalog = seeded();
+    const preview = (n?: unknown) => quoteFinalRequest({ vendorKey: "apimart",
+      request: { kind: "text_to_image", prompt: "", extras: { modelKey: "gpt-image-2-official", n } } }, catalog);
+    expect(preview()).toMatchObject({ kind: "rough", basis: "official-token", usd: 0.16872 });
+    for (const count of [0, false, true, null, -1, "bad", 1.5]) {
+      expect(preview(count)).toMatchObject({ kind: "unknown", reason: "auto-param" });
+    }
   });
   it("a model that is in the catalog but not in the snapshot is unknown/not-listed", () => {
     const empty: PriceSnapshotFile = { schema: 1, vendors: { apimart: snapshotOf({}) } };
@@ -392,7 +469,7 @@ describe("quoteFinalRequest (by the final request body)", () => {
     const node = createGenerationNode({ id: "k", kind: "video", prompt: "go" });
     node.meta = { modelVendor: "apimart", vendor: "apimart", modelKey: "kling-v3", archetypeInput: { duration: 5 } };
     const request = priceRequest(node, { nodes: [node], edges: [] })!;
-    expect(quoteFinalRequest(request, seeded())).toMatchObject({ kind: "unknown", reason: "tiered" });
+    expect(quoteFinalRequest(request, seeded())).toMatchObject({ kind: "rough", basis: "official-tier", sourceReason: "tiered" });
   });
   it("a price the user filled in the model catalog wins, with no snapshot date", () => {
     const catalog = seeded();
@@ -488,7 +565,7 @@ describe("Metaso video credits from the final request", () => {
     ["seedance-2.0-mini", "720p", 10, 552.3], ["seedance-2.0-fast", "480p", 10, 480.9],
     ["seedance-2.0", "4k", 5, 4357.4], ["seedance-2.0", "720p", 10, 1713.9],
     ["seedance-2.5", "720p", 30, 7821.6],
-  ] as const)("quotes %s %s exactly with or without stills and defers media input", (modelKey, resolution, duration, credits) => {
+  ] as const)("quotes %s %s exactly with or without stills and estimates the output for media input", (modelKey, resolution, duration, credits) => {
     const images = { reference_image_urls: ["https://example.invalid/still.png"] };
     for (const refs of [undefined, images]) {
       const result = quote(modelKey, resolution, duration, refs);
@@ -500,7 +577,7 @@ describe("Metaso video credits from the final request", () => {
     }
     for (const refs of [{ reference_video_urls: ["https://example.invalid/v.mp4"] },
       { ...(modelKey.startsWith("seedance-2.0") ? images : {}), reference_audio_urls: ["https://example.invalid/a.mp3"] }]) {
-      expect(quote(modelKey, resolution, duration, refs)).toMatchObject({ kind: "unknown", reason: "input-media", asOf: "2026-12-16" });
+      expect(quote(modelKey, resolution, duration, refs)).toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media", asOf: "2026-12-16" });
     }
   });
 

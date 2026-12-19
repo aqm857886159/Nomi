@@ -12,6 +12,9 @@ export type DurationMultiplierRule = { afterSeconds: number; multiplier: number 
 export type InputImagePricingRule = { freeCount: number; ratePerExtra: number };
 export type SnapshotRequestShape = {
   allowedTransforms?: readonly string[];
+  /** 这些变换和旧价目型号只能用于展示，不能扩大正式报价范围。 */
+  roughOnlyTransforms?: readonly string[];
+  roughAliases?: Readonly<Record<string, string>>;
   endpoints?: Readonly<Partial<Record<SnapshotCategory, readonly string[]>>>;
   ignoredKeys?: readonly string[];
 };
@@ -27,7 +30,7 @@ export type SnapshotUnitRow = {
   hasInputTier: boolean;
   /** 官方计费页明写「参考图不改档」的模型才为真（见刷新脚本里的出处）：带图片参考时可给下限。 */
   imageRefKeepsTier: boolean;
-  /** 这几档（小写）官方说按实际 token 结算，预扣价不是结算价 → 估不出（`token`）。 */
+  /** 这几档（小写）官方说按实际 token 结算，预扣价仅供粗估。 */
   tokenSettledTiers: readonly string[];
   /** 每张输入图另收的价（与供应商 `unit` 一致）；写了才说明「参考图只加不减」→ 带图片参考时图片可给下限。 */
   inputImageRate?: number;
@@ -43,7 +46,7 @@ export type SnapshotUnitRow = {
   inputImagePricing?: InputImagePricingRule;
   /** 布尔标志位附加费用表（按 flag 名 → 加价）。 */
   flagSurcharges?: Readonly<Record<string, number>>;
-  /** 开启即为不可估价的布尔标志位列表。 */
+  /** 开启时只能按基础档粗估的布尔标志位。 */
   unquotableFlags?: readonly string[];
 };
 /** 只给输出的 token 估算（尺寸 × 质量表）：实际按 token 结算，只能给「仅输出」约数。 */
@@ -51,9 +54,18 @@ export type SnapshotSizeQualityRow = {
   billing: "size-quality";
   category: "image";
   rateBySizeQuality: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  defaultSizeKey?: string;
+  defaultQuality?: string;
 };
-export type SnapshotTokenRow = { billing: "token"; category: SnapshotCategory };
-export type SnapshotTieredRow = { billing: "tiered"; category: SnapshotCategory };
+export type RoughEstimateSpec = {
+  basis: "official-token" | "official-tier";
+  unitRates: Readonly<Record<string, number>>;
+  defaultTier: string;
+  /** 视频分类中也可能只有固定的单次预扣，不能把它当秒价。 */
+  perCall?: true;
+};
+export type SnapshotTokenRow = { billing: "token"; category: SnapshotCategory; roughEstimate?: RoughEstimateSpec };
+export type SnapshotTieredRow = { billing: "tiered"; category: SnapshotCategory; roughEstimate?: RoughEstimateSpec };
 export type SnapshotModelRow = SnapshotUnitRow | SnapshotSizeQualityRow | SnapshotTokenRow | SnapshotTieredRow;
 
 export type VendorPriceSnapshot = {
@@ -74,6 +86,11 @@ export type VendorPriceSnapshot = {
   models: Readonly<Record<string, SnapshotModelRow>>;
 };
 export type PriceSnapshotFile = { schema: 1; vendors: Readonly<Record<string, VendorPriceSnapshot>> };
+
+/** 线上名有独立报价时总是优先。历史价目别名只允许作参考。 */
+export function roughAliasOf(vendor: VendorPriceSnapshot, modelId: string): string | undefined {
+  return vendor.models[modelId] ? undefined : vendor.requestShape?.roughAliases?.[modelId];
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const validDate = (value: unknown): value is string =>
@@ -102,6 +119,9 @@ function validInputImagePricing(value: unknown): value is InputImagePricingRule 
 function validRequestShape(value: unknown): value is SnapshotRequestShape {
   if (!isJsonRecord(value)) return false;
   if (value.allowedTransforms !== undefined && !nonEmptyStrings(value.allowedTransforms)) return false;
+  if (value.roughOnlyTransforms !== undefined && !nonEmptyStrings(value.roughOnlyTransforms)) return false;
+  if (value.roughAliases !== undefined && (!isJsonRecord(value.roughAliases)
+    || !Object.entries(value.roughAliases).every(([key, id]) => key.trim() && typeof id === "string" && id.trim()))) return false;
   if (value.ignoredKeys !== undefined && !nonEmptyStrings(value.ignoredKeys)) return false;
   if (value.endpoints !== undefined) {
     if (!isJsonRecord(value.endpoints)) return false;
@@ -113,13 +133,27 @@ function validRequestShape(value: unknown): value is SnapshotRequestShape {
   return true;
 }
 
+function validRoughEstimate(value: unknown, billing: "token" | "tiered"): boolean {
+  return isJsonRecord(value) && value.basis === (billing === "token" ? "official-token" : "official-tier")
+    && rateTable(value.unitRates)
+    && Object.keys(value.unitRates).every(key => key.length > 0 && key === key.trim().toLowerCase() && !/^token(?:-|$)/.test(key))
+    && typeof value.defaultTier === "string" && Object.prototype.hasOwnProperty.call(value.unitRates, value.defaultTier)
+    && (value.perCall === undefined || (billing === "token" && value.perCall === true));
+}
+
 function validRow(row: unknown): row is SnapshotModelRow {
   if (!isJsonRecord(row) || (row.category !== "image" && row.category !== "video")) return false;
   switch (row.billing) {
-    case "token": case "tiered": return true;
-    case "size-quality":
-      return row.category === "image" && isJsonRecord(row.rateBySizeQuality) && Object.keys(row.rateBySizeQuality).length > 0
-        && Object.values(row.rateBySizeQuality).every(rateTable);
+    case "token": case "tiered":
+      return row.roughEstimate === undefined || validRoughEstimate(row.roughEstimate, row.billing);
+    case "size-quality": {
+      const table = row.rateBySizeQuality;
+      if (row.category !== "image" || !isJsonRecord(table) || !Object.keys(table).length || !Object.values(table).every(rateTable)) return false;
+      const size = row.defaultSizeKey ?? Object.keys(table)[0];
+      if (row.defaultSizeKey === null || typeof size !== "string" || !size.trim() || !Object.prototype.hasOwnProperty.call(table, size)) return false;
+      const quality = row.defaultQuality;
+      return quality === undefined || (typeof quality === "string" && !!quality.trim() && Object.prototype.hasOwnProperty.call(table[size], quality));
+    }
     case "per-unit": {
       if (row.quoteSource !== undefined && (!isJsonRecord(row.quoteSource) || !validDate(row.quoteSource.asOf)
           || typeof row.quoteSource.url !== "string" || !URL.canParse(row.quoteSource.url) || new URL(row.quoteSource.url).protocol !== "https:")) return false;

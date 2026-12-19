@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import i18next from 'i18next'
 import type { VendorAccountBalance } from '../../../../electron/shared/contracts/vendorAccountBalance'
-import type { VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
+import type { VendorPriceQuote, VendorPriceRough } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import { resolveSendCostLowBalance } from './sendCostLowBalance'
 
@@ -29,6 +29,16 @@ async function initT(locale: 'zh-CN' | 'en') {
   })
   return inst.t.bind(inst)
 }
+
+it('rejects a rough preview even if an untyped caller sends one with credits', async () => {
+  const t = await initT('en')
+  const rough: VendorPriceRough = {
+    kind: 'rough', origin: 'snapshot', source: 'test', basis: 'flag-assumed', sourceReason: 'not-listed',
+    asOf: '2026-12-20', unit: 'credits', credits: 100,
+  }
+  // @ts-expect-error A rough preview cannot be a shortfall quote.
+  expect(resolveSendCostLowBalance(rough, makeBalance(), t, 'en')).toBeNull()
+})
 
 describe('resolveSendCostLowBalance（板 ModelSurfaces cost.low-balance）', () => {
   it.each(['zh-CN', 'en'] as const)('%s：余额小于本次约价时返回精确缺额与去充值链接', async (locale) => {

@@ -1,5 +1,5 @@
 import { isJsonRecord } from "../jsonUtils";
-import type { SnapshotCategory, SnapshotModelRow, SnapshotUnitRow } from "./priceSnapshotShape";
+import type { RoughEstimateSpec, SnapshotCategory, SnapshotModelRow, SnapshotUnitRow } from "./priceSnapshotShape";
 
 /**
  * APIMart 公开价目（`apimartVendor.ts` 声明的 listPath / modelPath 两个免费 GET）→ 我们自己的归一行。
@@ -31,6 +31,51 @@ function listedPerImage(imageList: unknown, modelId: string): boolean {
 }
 
 const positive = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
+
+/** 展示用输出档。绝不从 token_price、token_pricing 或输入档推算输出价。 */
+function roughRow(d: Record<string, unknown>, category: SnapshotCategory, billing: "tiered" | "token"): SnapshotModelRow {
+  const row = { billing, category };
+  const rates = new Map<string, number>();
+  const add = (key: string, value: unknown) => {
+    const tier = key.trim().toLowerCase();
+    if (tier && !/^token(?:-|$)/.test(tier) && !tier.endsWith("-input") && positive(value)) rates.set(tier, value);
+  };
+  const collect = (table: unknown) => {
+    if (isJsonRecord(table)) for (const [key, value] of Object.entries(table)) add(key, value);
+  };
+  collect(d.resolution_paid_prices);
+  if (billing === "tiered") {
+    collect(d.billing_tier_paid_prices);
+    if (isJsonRecord(d.billing_matrix_paid_prices)) {
+      for (const [key, prices] of Object.entries(d.billing_matrix_paid_prices)) {
+        if (isJsonRecord(prices)) {
+          add(key, prices.video);
+          add(key + "-audio", prices.audio);
+        } else add(key, prices);
+      }
+    }
+    if (!rates.size) add("*", d.paid_price);
+  } else {
+    // 有的图片只有高分辨率单列，普通规格仍按默认预扣。没有付费表才读标价。
+    if (!rates.size || (category === "image" && d.default_spec === "default")) add("*", d.paid_price);
+    if (!rates.size && isJsonRecord(d.precharge_prices)) {
+      collect(d.precharge_prices.resolution_prices);
+      if (!rates.size) add("*", d.precharge_prices.model_price);
+    }
+    if (!rates.size) add("*", d.model_price);
+  }
+  if (!rates.size) return row;
+  const preferred = typeof d.default_spec === "string" ? d.default_spec.toLowerCase() : "";
+  const defaultTier = [preferred, "720p", "540p", "480p"].find(key => rates.has(key)) ?? [...rates.keys()].sort()[0]!;
+  const roughEstimate: RoughEstimateSpec = {
+    basis: billing === "tiered" ? "official-tier" : "official-token",
+    unitRates: Object.fromEntries(rates),
+    defaultTier,
+    ...(billing === "token" && category === "video" && d.billing_type !== "per_second" && d.precharge_billing_type === "fixed"
+      ? { perCall: true } : {}),
+  };
+  return { ...row, roughEstimate };
+}
 
 function rateTable(d: Record<string, unknown>): { table: Record<string, number>; hasInputTier: boolean } | null {
   if (d.resolution_enabled === true || d.resolution_paid_prices !== undefined) {
@@ -65,7 +110,7 @@ export function normalizeApimartModel(modelId: string, detail: unknown, imageLis
   const category = d.membership.category;
   if (category !== "image" && category !== "video") return null;
   const verified = VERIFIED_PER_SECOND[modelId];
-  if (d.billing_tiers && !verified) return { billing: "tiered", category };
+  if (d.billing_tiers && !verified) return roughRow(d, category, "tiered");
   if (category === "image" && d.precharge_billing_type === "size_quality_token_formula" && d.billing_type === "tiered_token"
       && isJsonRecord(d.pricing) && d.pricing.unit === "usd_per_million_tokens" && isJsonRecord(d.size_quality_paid_prices)) {
     const rateBySizeQuality: Record<string, Record<string, number>> = {};
@@ -74,9 +119,13 @@ export function normalizeApimartModel(modelId: string, detail: unknown, imageLis
       const row = Object.fromEntries(Object.entries(byQuality).filter(([, value]) => positive(value))) as Record<string, number>;
       if (Object.keys(row).length) rateBySizeQuality[key] = row;
     }
-    return Object.keys(rateBySizeQuality).length ? { billing: "size-quality", category, rateBySizeQuality } : { billing: "token", category };
+    if (!Object.keys(rateBySizeQuality).length) return roughRow(d, category, "token");
+    return {
+      billing: "size-quality", category, rateBySizeQuality,
+      ...(rateBySizeQuality["1:1"]?.medium ? { defaultSizeKey: "1:1", defaultQuality: "medium" } : {}),
+    };
   }
-  if (d.precharge_billing_type || d.token_price || d.billing_type === "tiered_token") return { billing: "token", category };
+  if (d.precharge_billing_type || d.token_price || d.billing_type === "tiered_token") return roughRow(d, category, "token");
   if (category === "video" && d.billing_type !== "per_second") return null;
   if (category === "image" && !listedPerImage(imageList, modelId)) return null;
   const rates = rateTable(d);

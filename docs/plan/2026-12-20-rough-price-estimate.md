@@ -1,0 +1,111 @@
+# 发送前粗估 · #1924 issuecomment-7871575923 · 0.26 阻断项
+
+实现线 feat/rough-price-estimate，基线 939355738。四类全卡，盲审前仅本地提交。
+
+### 功能分类
+- [x] 花钱
+- [x] 新界面 / 改交互
+- [x] 数据格式
+- [x] 新增功能 / 性能
+
+## ★0 先查别人
+
+- [官方单模型价目](https://api.apimart.ai/api/pricing/model?model=seedance-2-5-flash) · 同一响应按单位区分分辨率、预扣与 token 表，最贴近这次出片决策。核对协调线提供的 29 份成功响应，确认只取输出档，排除按百万 token 结算的费率。
+- [音画矩阵](https://api.apimart.ai/api/pricing/model?model=veo3.1-quality-official) · 矩阵比平铺音频档更完整，改为按清晰度展开 video 和 audio，保留有声选项。
+- [固定预扣](https://api.apimart.ai/api/pricing/model?model=MiniMax-H3-Context-IR) · 分类为视频但计费为 tiered_token，固定预扣只给模型价，缺少秒价证明。按次作为参考，避免重复乘时长。另三条 token 视频有 per_second 声明，十二条分档视频同样按秒。图片按张取付费档或预扣。
+- `electron/productionRun/shotPricing.ts:45` · 旧决策保留未知名额，确认粗估也按未知走授权。此次只使用随任务交付的响应和仓内实现，未重新联网取数。
+
+出口：不涉及：没有新增拒绝、等待或确认。原有确认和重新询价照常可用。
+
+## ★1 用户任务
+
+当我在画布选模型时，我想比较自动参数、带参考图和视频档位的大致成本，再决定发哪一版。选模型 → 填提示词 → 改清晰度或加素材 → 看 ≈ → 切单位、悬停查依据 → 自主决定是否发送。真实任务待验：自动比例出图、参考视频做短片、启用加速的点数模型。输入附加费用、最终 token 用量和会员折扣未知，不能承诺结算金额。
+- 主指标：默认请求数值覆盖率，`priceSnapshotCoverage.test.ts`，目标为有价行 100%，原 29 行按分类直接返回未知。
+- 质量：六类依据中英、三单位标记覆盖率 100%，`sendCostFormat.test.ts`。护栏：粗估进入金额桶、缺额或确认按钮的比例 0%，由 totals、parity、useSendCost 与 lowBalance 测试量。
+
+### ★1b 连带界面
+
+发送键、样片行和设置页展示带日期的依据。Agent 确认卡、批量条、二次确认和账本保留未知处理。完成回执、通知与任务列表只看运行事实。
+
+### ★1c 老用户
+
+项目、模型、自填价、单位偏好和历史回执无迁移。新增快照字段可省略，旧行缺费率仍未知。升降级不改项目文件。
+
+## ★2 主人与调用方核账
+
+`spend.price-estimate-keys` 仍由 `vendorPriceRequest.ts` 识别最终请求。快照只在主进程 `vendorPricePreview.ts` 定价，原生金额与转换日期同源。授权沿用令牌与目录两条已有契约。以下按 git grep 逐层追踪，门表脚本待解锁复核。
+
+|入口 / 消费方|粗估的处理与反例|
+|---|---|
+|refresh-price-snapshot → normalizeApimartModel → parsePriceSnapshot|仅覆盖适配器负责的供应商。无正价、坏默认档或 token 单价不得冒充输出单价。|
+|quoteFinalRequest / quoteReferenceSpec → priceFromSnapshot|同一快照计算。自填优先、本地零、非官方连接和真缺行保持原语义。数量损坏不得默认为一。|
+|onboardingIpc → preload → onboardingBridgeTypes → useNodePricePreview / readPricePreviewOnce|只传判别联合和已有请求身份，挂起、过期及卸载沿用原处理。|
+|spendQuote.quoteSpendLine / prepareSpendQuote / takeSpendQuote|逐行保存身份，金额只从 sumPricesByUnit 取，不把可显示数字当预算。|
+|vendorPriceTotals.priceBucketAmount / sumPricesByUnit|返回 null，unknownCount 加一，保留 itemCount，不进原生或转换小计，不立下限。|
+|spendGrant.mintSpendGrant / remainingOf / assertAndConsumeQuotedSpend|铸造、复核、重铸和消费共用分桶。只占 unknownRemaining 一个名额，不能抵扣美元或点数，名额用完仍须再确认。|
+|tasks/taskSpend / modelOnboarding/tryModel|只有 local 跳过令牌。试跑引用同一小计，粗估无豁免。|
+|appIntegration → ledgerShotPriceOf|目录以外记 known false，粗估显式拒绝，local 仍为已知零。|
+|liveGenerationRuntime → resolveCatalogShotPrice → productionGenerationAuthorization|规划、Agent、MCP 与 Run 信封只读目录，未填则 maximum null、unknownJobCount 加一，实际额度和账本不引用粗估。|
+|useBatchPlanCost → BatchPlanOverlay → priceTotalsText|只画原生小计，混合时标下限和未计入个数，全未知不印零。|
+|agentPanelSpendCard → printableQuote|逐镜不印粗估，确认不接收粗估金额。|
+|NodeGenerationComposer / NodeSampleRow → useSendCost / useSampleFinalCost|rough 单独渲染，积分、人民币、美元及菜单、读屏都有 ≈ 和依据，SendCost.quote 缺席。|
+|useSendCostLowBalance → resolveSendCostLowBalance / useVendorBalance|只收 VendorPriceQuote，越界传入也拒绝。余额、密钥配额、缺额与充值引导不受粗估影响。|
+|generationRunController → sampleFinalCredits → SpendConfirmDialog|只认 quote，粗估返回 undefined，二次确认主钮只写动作。|
+|modelSettingsUsage.readModelUnitPrices → ModelSettingsWorkspacePages|参考规格显式显示 ≈ 和依据，summarizeModelUsage 只读完成事件，历史花费不混入。|
+
+## ★3 源头无错与单源演进
+
+旧合同 `2026-12-19-price-snapshot-gaps` 保留同一计费身份与真实下限。原键普查只查是否分类，漏了有价却无法展示的整类请求。沿用 unknown 会丢掉参考依据，扩大 VendorPriceQuote 又会污染金额消费者。选择独立 VendorPriceRough 和闭合四支金额，类型上不允许传给正式印价和缺额入口。移除有依据就直接判未知的分支，缺依据仍明说。默认请求普查同时核新缺口与已经修复的旧条目。
+合并关注 M3a 的 Seedance 快照行，保持每模型一行。I-m2-price 共改 sendCostFormat.ts、generationCommon.ts，合并后复核原单位规则和精确词典。
+
+## ★4 全状态
+
+空、非官方、本地或忙时保留原按钮。加载按原期限暂留，超时撤下旧数。成功印原报价或 ≈ 粗估。部分有价只合计可信部分。失败或无依据显示原因，可改参数或查看设置。取消中不生成新预览。快照显示核对日期，发布时沿用时效检查。能力不可用可切换已接入模型或在设置重新读取。最长英文依据留在悬停，极小值保留有效数字，长标签与大金额待最小窗口复核。复用 ModelSurfaces 的 cost.send-pill、cost.hover 和设置参考行，无新布局或新画板。
+
+## ★5 中途表
+
+表中「预览」均只读本地，不触发供应商调用，无交易回执。「原流程」指授权后任务由原调度器跟踪，实际计费以完成回执为准。
+
+|状态|停止|关窗|断网|重启|连点|
+|---|---|---|---|---|---|
+|等价|隐藏预览|卸载预览|本地预览|重读预览|仅最新预览|
+|有价 / 未知|撤下预览|卸载预览|保留本地预览|重算预览|只切预览单位|
+|确认 / 已发送|原流程取消|原流程跟踪|原流程待核|原流程恢复|原流程令牌限次|
+
+## ★6 外部数据与失败
+
+★0 的官方响应仅由刷新时归一，快照读取坏行整份拒绝。2026-12-20 北京时间取得的子集不刷新其他行的核对日。自动比例没有同名价档，取 1:1、1K、medium 作为参照（gptImage25.ts:69、gptImage26.ts:34）。视频缺时长按五秒，未知参考附加费只算输出。未列出的最终型号不套相近型号的价格。用户目录、请求模板与媒体输入仍由原入口校验。
+
+### 默认普查与缺口
+
+按目录静态核对，内置图片和视频共 69 行。另按快照检查 119 行 APIMart 和 7 行 Metaso，包含目录没有的旧型号。提供的 29 行共 151 个费率键，已逐项比对金额、默认档与计量方式。Context-IR 的供应商分类为视频，目录用途为文本，只做快照行普查。缺口基线只列目前数据缺独立计价依据的三行，不能据此判断供应商从未公布报价。
+
+|目录型号|未采用的价格及理由|
+|---|---|
+|apimart/Omni-Flash-Ext|线上名 gemini-omni-1.1-flash-ext 缺价。普通通道与其他版本的价格不能证明 Ext 同价。|
+|apimart/veo3.1-fast|快照只有其他通道或版本，fast-official 不能代表 fast。|
+|metaso/MiniMax-H3-Regeneration|按源任务再生成，请求体改写父型号且带 source_task_id，未列独立费率。|
+
+历史名只在缺独立行时供粗估。seedream-4.5 与 grok-imagine-1.5-video-ext 依据 seedream.ts 和 grokImagine15Video.ts 的别名表，gemini-nano-banana-3-ext 依据 tests/fixtures/vendor-official/apimart/gemini-nano-banana-3-ext.json。变换未获常规报价授权时只读声明允许粗估的映射。缺省分辨率未单列而只公开一个输出档时，以该档粗估。显式选择未列档仍未知。
+
+## ★7 性能
+
+点击选中、改参数、切单位和悬停复用已有 IPC 和本地格式化，无新网络、定时器或每次全表扫描。100 个节点、50 条边的 `canvas-select-composer-empty-100` 历史中位 32 ms、p95 35.6 ms（94724f860）。预算中位 ≤100 ms、p95 ≤150 ms、超过 50 ms 长任务零次。复跑 `pnpm run perf:scenarios -- --id canvas-select-composer-empty-100`，本次未测，超预算不合。
+
+## ★8 真实条件
+
+已静态核对提供的 29 份响应与仓内消费点。执行锁期间禁止预检、运行测试、编译、构建和走查。Windows、双语、最小窗口、真规模、干净安装、键盘、真实发送与付费均 unverified。没有运行时通过结论。
+
+## ★9 验收与回滚
+
+盲审线按下表在专用工作树先离线验证，再核中英真窗口、免费演练与标记 `official-tier`。付费抽检另按协调线额度执行。硬门 ⑩ / ⑪ / ⑫、独立验收报告、运行和截图证据均待补，未合入。异常时整体 revert 本提交，无数据迁移。
+
+|验收与反例|预期|证据 / 状态|
+|---|---|---|
+|不做、全拦、删掉一行或把已修复项留在基线|普查失败，正常默认请求有正数|priceSnapshotCoverage，待跑|
+|百万 token 混入秒表、空表、非正数、坏默认档、损坏数量|拒绝错误数据且保留有效档|priceSnapshotNormalize、vendorPricePreview，待跑|
+|显式尺寸、图层上限、真实下限、目录、本地、转发连接|原结果和单位不变|vendorPricePreview、pricePreviewMatchesSubmittedWire，待跑|
+|六种粗估含自动、媒体、布尔开关、预扣，混合原生单位|依据、日期正确，三单位均有 ≈|metaso、sendCostFormat，待跑|
+|用粗估抵金额、重复花未知名额、伪造粗估进缺额、确认或账本|无金额、二次消费重确认、无充值提示|vendorPriceTotals、spendUnknownPriceParity、useSendCost、sendCostLowBalance，待跑|
+
+预测 2026-12-30 复查默认缺口无新增、资金路径零误用。任一未达重开，先修归一或共用消费边界。

@@ -49,6 +49,34 @@ describe("normalizeApimartModel", () => {
     expect(unverified).not.toHaveProperty("inputImageRate");
     expect(unverified).not.toHaveProperty("editWithoutSizeUsesMinTier");
   });
+  it("uses paid output tiers, flattens audio matrices and excludes token and input tariffs", () => {
+    const data = { model_name: "v", membership: { category: "video" }, billing_type: "per_second",
+      billing_tiers: { token: 8 }, default_spec: "720P", paid_price: 2,
+      resolution_paid_prices: { "480P": 0.2, "720P": 0.4, "480P-input": 0.1 },
+      billing_tier_paid_prices: { token: 7, "token-input": 3, pro: 1, broken: "4" },
+      billing_matrix_paid_prices: { "720P": { video: 0.4, audio: 0.6 }, "4K": { video: 1, audio: 2 } } };
+    expect(normalizeApimartModel("v", { success: true, data }, null)).toEqual({
+      billing: "tiered", category: "video", roughEstimate: { basis: "official-tier", defaultTier: "720p",
+        unitRates: { "480p": 0.2, "720p": 0.4, pro: 1, "720p-audio": 0.6, "4k": 1, "4k-audio": 2 } },
+    });
+  });
+  it("keeps token precharges distinct from per-second rates and never uses a token price as a media price", () => {
+    const normalize = (extra: Record<string, unknown>) => normalizeApimartModel("x", { success: true,
+      data: { model_name: "x", membership: { category: "image" }, billing_type: "tiered_token", token_price: { output: 12 }, ...extra } }, null);
+    expect(normalize({})).toEqual({ billing: "token", category: "image" });
+    expect(normalize({ precharge_prices: { resolution_prices: { "2K": 0.2 } } })).toMatchObject({
+      roughEstimate: { basis: "official-token", unitRates: { "2k": 0.2 }, defaultTier: "2k" },
+    });
+    expect(normalize({ paid_price: 0.5, precharge_prices: { model_price: 1 } })).toMatchObject({
+      roughEstimate: { unitRates: { "*": 0.5 }, defaultTier: "*" },
+    });
+    expect(normalize({ membership: { category: "video" }, precharge_billing_type: "fixed", model_price: 0.1 })).toMatchObject({
+      roughEstimate: { unitRates: { "*": 0.1 }, defaultTier: "*", perCall: true },
+    });
+  });
+  it("refresh preserves a medium square reference when automatic size has no rate", () => {
+    expect(row("gpt-image-2.6-flare")).toMatchObject({ defaultSizeKey: "1:1", defaultQuality: "medium" });
+  });
   it("garbage in → no row, no throw", () => {
     expect(normalizeApimartModel("x", null, null)).toBeNull();
     expect(normalizeApimartModel("x", { success: true, data: {} }, null)).toBeNull();
