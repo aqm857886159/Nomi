@@ -34,7 +34,10 @@ const read = p => p.evaluate(() => {
   const root = document.querySelector('[data-yield-history]')
   const footer = root.querySelector('[data-node-composer-footer]')
   const bar = footer.querySelector('[data-bar-segment="model-params"] > *')
-  const items = [...bar.querySelectorAll('[data-yield-item]')]
+  // 读法（2026-12-20，D-1220-bar-wrap-full-name）：摘要挪出身份段、进了后半组。让位件 = 身份段里的 + 段外摘要槽里的；出界和叶子余量按件所在那一格量
+  //   （段内按参数条，段外摘要按它的槽）。旧结构摘要槽在参数条里，这几行读出的数和旧读法相同；判据没动。
+  const items = [...bar.querySelectorAll('[data-yield-item]'), ...[...footer.querySelectorAll('[data-parameter-summary-slot] [data-yield-item]')].filter((el) => !bar.contains(el))]
+  const edgeOf = (el) => (bar.contains(el) ? bar : el.closest('[data-parameter-summary-slot]')).getBoundingClientRect().right
   const selects = [...bar.querySelectorAll('button[aria-haspopup="listbox"]')]
   const model = selects[0], mode = selects[1]
   const summary = footer.querySelector('[data-parameter-summary]')
@@ -48,7 +51,9 @@ const read = p => p.evaluate(() => {
     mode: mode?.textContent.trim() || '', summary: summary?.textContent.trim() || '',
     label: copy?.textContent.trim() || '',
     pill: send?.querySelector('[data-send-cost]')?.textContent.trim() || '',
-    slack: bar.getBoundingClientRect().right - items.at(-1).getBoundingClientRect().right,
+    slack: edgeOf(items.at(-1)) - items.at(-1).getBoundingClientRect().right,
+    // 叶子余量是一行的读法；折成两行的样子由 composer-bar-wrap-goals 判，这里出现就红（见扫宽后的断言），不让余量读成 0 空绿。
+    wrapped: footer.hasAttribute('data-node-composer-footer-wrapped'),
     // 叶子宽：方式钮、摘要、发送钮（去掉胶囊）自己的宽——放回一级要多宽，从这几次读数的差里取。
     mw: mode?.getBoundingClientRect().width ?? 0, sw: summary?.getBoundingClientRect().width ?? 0, lw: send?.getBoundingClientRect().width ?? 0,
   }
@@ -172,6 +177,9 @@ try {
         }
         previous = next; previousWidth = w
       }
+      // 余量是一行的读法：这条夹具（Seedance 2.5 / Seedream 5.5，400–1200）不该折行；真折了就红，改用逐行余量再判，不让 0 余量空绿。
+      const wrappedAt = samples.filter(s => s.wrapped).map(s => +s.w.toFixed(2))
+      assert.deepEqual(wrappedAt, [], `samples wrapped onto two rows; the one-row slack reading does not apply there: ${JSON.stringify(wrappedAt.slice(0, 5))}`)
       return { samples: samples.length, transitions: transitions.length }
     })
     if (!full) continue
