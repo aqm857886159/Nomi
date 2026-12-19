@@ -4,7 +4,7 @@
 // 响应经 electron/catalog/priceSnapshotNormalize.ts 归一成我们自己的行再入仓，不存供应商原始响应。
 // 加一家 = 在 ADAPTERS 里加一项（vendorKey → 价目地址 + 归一函数），不加第二套脚本。
 // 用法：node --import=tsx scripts/refresh-price-snapshot.mjs [--date YYYY-MM-DD]
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { APIMART_VENDOR_SEED } from '../electron/catalog/apimartVendor.ts'
@@ -26,13 +26,17 @@ async function getJson(url) {
   throw new Error(`${url} 一直被限流`)
 }
 
+// 总表可能漏列变体，仍按独立的单模型价目刷新。
+const EXTRA_APIMART_MODEL_IDS = ['veo3.1-fast', 'veo3.1-quality']
+
 async function apimart() {
   const { listPath, modelPath } = APIMART_VENDOR_SEED.publicPricing
   const origin = APIMART_VENDOR_SEED.baseUrl
   const list = await getJson(new URL(listPath, origin).href)
   const rows = (kind) => (Array.isArray(list?.data?.models?.[kind]) ? list.data.models[kind] : [])
   const imageList = { success: true, data: { models: { image: rows('image') } } }
-  const ids = [...rows('image'), ...rows('video')].map((row) => row.id).sort()
+  const listedIds = [...rows('image'), ...rows('video')].map((row) => row.id)
+  const ids = [...new Set([...listedIds, ...EXTRA_APIMART_MODEL_IDS])].sort()
   const models = {}
   for (const id of ids) {
     const detail = await getJson(`${new URL(modelPath, origin).href}?model=${encodeURIComponent(id)}`)
@@ -46,6 +50,14 @@ async function apimart() {
     creditsPerUsd: { rate: 10, asOf: '2026-11-23' },
     requestShape: {
       allowedTransforms: ['apimart-canonical-model-id'],
+      roughOnlyTransforms: ['apimart-minimax-h3', 'apimart-omni-flash-ext-contract', 'apimart-nano-banana-3-edit', 'apimart-gpt-image-26-edit'],
+      // 旧价目名见 seedream.ts 与 grokImagine15Video.ts 的 identifierPatterns。线上名有独立价格时直接用线上名。
+      roughAliases: {
+        'gemini-omni-1.1-flash-ext': 'Omni-Flash-Ext',
+        'gemini-nano-banana-3-ext': 'nano-banana-3-ext', // tests/fixtures/vendor-official/apimart/gemini-nano-banana-3-ext.json
+        'seedream-4.5': 'seedream-4-5',
+        'grok-imagine-1.5-video-ext': 'grok-imagine-1.5-video-apimart',
+      },
       endpoints: {
         image: ['/v1/images/generations'],
         video: ['/v1/videos/generations'],
@@ -57,7 +69,9 @@ async function apimart() {
 }
 
 const ADAPTERS = { apimart }
-const vendors = {}
+// 只有适配器负责的供应商会刷新，其余保留原快照及核对日。
+const existing = parsePriceSnapshot(JSON.parse(readFileSync(out, 'utf8')))
+const vendors = { ...existing.vendors }
 for (const [vendorKey, read] of Object.entries(ADAPTERS)) vendors[vendorKey] = await read()
 const file = parsePriceSnapshot({ schema: 1, vendors })
 // 一个模型一行，diff 好读。

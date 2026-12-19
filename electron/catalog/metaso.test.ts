@@ -197,11 +197,14 @@ it("quotes all Metaso rates, unknown reasons, strict empty-prompt counterexample
   });
 
   expect(quoteVideo({ modelKey: "MiniMax-H3", resolution: "480p", duration: 4, fast_mode: true }))
-    .toEqual({ kind: "unknown", reason: "not-listed", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+    .toMatchObject({ kind: "rough", basis: "flag-assumed", sourceReason: "not-listed", unit: "credits", credits: 27.28, asOf: "2026-12-15", vendorName: "秘塔 AI" });
   expect(quoteVideo({ modelKey: "MiniMax-H3", modeId: "ref", resolution: "480p", duration: 4, archetypeInput: { reference_video_urls: ["https://example.invalid/ref.mp4"] } }, "image_to_video"))
-    .toEqual({ kind: "unknown", reason: "input-media", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+    .toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media", credits: 27.28, asOf: "2026-12-15", vendorName: "秘塔 AI" });
   expect(quoteVideo({ modelKey: "MiniMax-H3-Regeneration", source_task_id: "job-1" }))
-    .toEqual({ kind: "unknown", reason: "not-listed", asOf: "2026-12-15", vendorName: "秘塔 AI" });
+    .toEqual({
+      kind: "rough", origin: "snapshot", basis: "auto-param-default", sourceReason: "auto-param",
+      unit: "credits", credits: 34, asOf: "2026-12-20", source: "https://metaso.cn/api/h3/prices", vendorName: "秘塔 AI",
+    });
 
   for (const imageRequest of [
     { kind: "text_to_image" as const, prompt: "", extras: { modelKey: "MiniMax-H3-Image", aspect_ratio: "16:9", resolution: "2K" } },
@@ -215,7 +218,7 @@ it("quotes all Metaso rates, unknown reasons, strict empty-prompt counterexample
     }
   }
 
-  for (const [modelId, asOf] of [["happywan", "2026-12-16"], ["seedance-2.5", "2026-12-16"], ["MiniMax-H3-Regeneration", "2026-12-15"]]) {
+  for (const [modelId, asOf] of [["happywan", "2026-12-16"], ["seedance-2.5", "2026-12-16"], ["MiniMax-H3-Regeneration", "2026-12-20"]]) {
     expect(priceFromSnapshot({ vendorKey: "metaso", modelId, kind: "video", resolution: "768P", durationSec: 5, count: 1, referenceCount: 0 }, metasoSnapshot, "秘塔 AI"))
       .toEqual({ kind: "unknown", reason: "not-listed", asOf, vendorName: "秘塔 AI" });
   }

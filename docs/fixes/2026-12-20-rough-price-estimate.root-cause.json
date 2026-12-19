@@ -1,0 +1,372 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "同一份带金额预览既交给按钮，也交给令牌分桶和缺额判定，旧合同没有独立的仅展示金额。"
+  },
+  "id": "2026-12-20-rough-price-estimate",
+  "problem_type": "公开价目有预扣或参考档，预览与授权缺少不同的可信度边界",
+  "symptom": "创作者无法比较三条默认视频请求及高质变体的费用。早期粗估还会高估标准档，或给样片转成片误报金额。图生视频换成首尾帧后，图片可能被当成音视频或失去报价。",
+  "direct_cause": "归一丢弃组合档和部分变体，再生成沿用父型号导致操作价缺失。询价绕开键分类单独放行音视频，混入首尾帧，漏读角色图数组和图生模式选项。",
+  "class_root": "刷新和询价未完整保留操作的计费身份、单位和输入语义。验收允许默认请求缺价，键普查漏掉图生视频，无法发现同一素材在不同报文中走了两条计价路径。",
+  "affected_population": [
+    "用官方价目估算图片和视频、核对批量额度与发送前余额的创作者。"
+  ],
+  "scope_paths": [
+    "electron/ai/onboarding/vendorPricePreview.ts",
+    "electron/shared/contracts/vendorPricePreview.ts",
+    "electron/catalog/priceSnapshotNormalize.ts",
+    "electron/catalog/priceSnapshotShape.ts",
+    "electron/catalog/priceSnapshot.json",
+    "scripts/refresh-price-snapshot.mjs",
+    "electron/shared/contracts/vendorPriceTotals.ts",
+    "electron/productionRun/shotPricing.ts",
+    "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+    "src/workbench/generationCanvas/spend/useSendCost.ts",
+    "src/workbench/generationCanvas/spend/sendCostLowBalance.ts",
+    "src/ui/onboarding/ModelSettingsWorkspacePages.tsx",
+    "src/i18n/locales/generationCommon.ts",
+    "scripts/check-i18n-no-cost-claims.mjs",
+    "electron/ai/onboarding/vendorPriceRequest.ts"
+  ],
+  "entry_points": [
+    "发送键和设置页参考规格通过主进程询价。",
+    "单镜与批量确认共用分桶、令牌与目录信封。"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md",
+      "checked_at": "2026-12-20",
+      "purpose": "依据 #7874001730 提供的计费和参数原文，两行均只忽略 generation_type。视频输入仍须单独判断。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md",
+      "checked_at": "2026-12-20",
+      "purpose": "依据 #7874001730 提供的三种模式同秒价原文，仅在该行忽略 omni_reference_task_type。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=happywan-prime",
+      "checked_at": "2026-12-20",
+      "purpose": "按 #7874001730 的裁定核对仓内快照，输入档以 API 的 hasInputTier 为准，不从说明页推断同价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=seedance-2-5-flash",
+      "checked_at": "2026-12-20",
+      "purpose": "核对协调线提供的官方单模型响应中每秒分辨率表与按百万 token 结算的档位。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=Omni-Flash-Ext",
+      "checked_at": "2026-12-20",
+      "purpose": "按所提供的官方响应核对 16 个清晰度和时长组合的单次价格及默认规格。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=veo3.1-fast",
+      "checked_at": "2026-12-20",
+      "purpose": "核对快速档的分辨率秒价和固定八秒时长。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=veo3.1-quality",
+      "checked_at": "2026-12-20",
+      "purpose": "核对高质变体的独立秒价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://metaso.cn/api/h3/prices",
+      "checked_at": "2026-12-20",
+      "purpose": "核对再生成 2K 输出每秒 6.8 点，前五张输入图免费，之后每张 4.37 点。"
+    }
+  ],
+  "invariants": [
+    "创作者切换参考图传法时应看到同档结果。首尾帧和角色图按张计，音视频单独标记。能保证下限时给 lower-bound，输入可能换档时只给粗估，损坏的图片字段返回 not-listed。",
+    "图生视频模板零未分类键。14 对模式和声音选项仅 3 对可忽略，其余 11 对不能产生正式报价。未知键、未核审核费和未投影的样片不能借此进入按单位粗估。",
+    "按 #7873842300，快照覆盖的内置图片与视频默认请求均须返回有限正价。priceSnapshotCoverage.test.ts 以 expect(unknown).toEqual([]) 要求零缺口，任意一条未知即失败。",
+    "组合档按次粗估，固定时长变体按所选型号的秒价计费。再生成只读操作自己的价格与日期，未给时长时按五秒粗估，显式未列的输出档仍未知。",
+    "有可靠参考费率的请求给带日期和依据的正数，粗估仅能走展示分支。",
+    "创作者能按实际模式、声音和尺寸比较输出费。缺省参数使用基础档，按次预扣不能标秒价，样片转成片仍显示 token 未知。",
+    "粗估按未知名额授权，不进小计、目录账本、确认金额和充值缺额。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/ai/onboarding/vendorPricePreview.ts",
+    "tests": [
+      "electron/ai/onboarding/vendorPriceKeyCensus.test.ts",
+      "electron/ai/onboarding/vendorPriceRequest.test.ts",
+      "electron/catalog/priceSnapshotCoverage.test.ts",
+      "electron/parity/spendUnknownPriceParity.test.ts",
+      "electron/ai/onboarding/vendorPricePreview.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-30",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "scripts/refresh-price-snapshot.mjs",
+      "symbol": "normalizeApimartModel"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "parsePriceSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "parsePriceSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "classifyPriceKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "priceQueryFromFinalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "priceQueryFromFinalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "priceFromSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "quoteFinalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "quoteReferenceSpec"
+    },
+    {
+      "kind": "read",
+      "path": "electron/spendQuote.ts",
+      "symbol": "quoteFinalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/spendQuote.ts",
+      "symbol": "sumPricesByUnit"
+    },
+    {
+      "kind": "read",
+      "path": "electron/spendGrant.ts",
+      "symbol": "priceBucketAmount"
+    },
+    {
+      "kind": "read",
+      "path": "electron/spendGrant.ts",
+      "symbol": "sumPricesByUnit"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "sumPricesByUnit"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "ledgerShotPriceOf"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/liveGenerationRuntime.ts",
+      "symbol": "resolveCatalogShotPrice"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/useSendCost.ts",
+      "symbol": "printableQuote"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/useSendCostLowBalance.ts",
+      "symbol": "resolveSendCostLowBalance"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/agentPanelSpendCard.ts",
+      "symbol": "printableQuote"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/useBatchPlanCost.ts",
+      "symbol": "sumPricesByUnit"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ModelSettingsWorkspacePages.tsx",
+      "symbol": "modelUnitPrices"
+    }
+  ],
+  "door_reduction": {
+    "before": 21,
+    "after": 21,
+    "why_not": "刷新、最终请求、设置参考规格、逐镜授权、批量合计、发送和确认承担不同阶段的职责，保留入口，所有金额共用同一判别联合和分桶规则。"
+  },
+  "generality_proof": "各类图片字段共用 referenceCount，是否换档由快照决定。只有核实同价的线上型号与键组合能豁免模式选项。展示的 rough 不能赋给正式报价类型，所有令牌入口在分桶处使用未知名额。",
+  "shared_boundaries": [
+    {
+      "path": "electron/catalog/priceSnapshotNormalize.ts",
+      "symbol": "normalizeApimartModel",
+      "responsibility": "按计费单位分开归一按次组合档和按秒输出档。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "renderSelectionForSnapshot",
+      "responsibility": "保留最终报文，同时为使用父型号的再生成操作传递独立计费身份。"
+    },
+    {
+      "path": "electron/catalog/priceSnapshotNormalize.ts",
+      "symbol": "roughRow",
+      "responsibility": "归一输出档时保留标准费率，优先选用明确的基础规格。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "classifyPriceKey",
+      "responsibility": "模板普查和最终报文使用同一分类，音视频输入也在此登记为查询键。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "priceQueryFromFinalRequest",
+      "responsibility": "统一校验图片字段并按张累加，独立标记音视频，只对已归类且允许粗估的选项设置 assumedOptions。"
+    },
+    {
+      "path": "electron/shared/contracts/vendorPricePreview.ts",
+      "symbol": "VendorPriceRough",
+      "responsibility": "将展示参考值从正式金额类型中隔离。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "priceFromSnapshot",
+      "responsibility": "唯一选择可用档位并附带来源、日期和依据。"
+    },
+    {
+      "path": "electron/shared/contracts/vendorPriceTotals.ts",
+      "symbol": "priceBucketAmount",
+      "responsibility": "令牌与合计统一排除仅展示的参考金额。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "entry_point": "quoteFinalRequest",
+      "disposition": "enforced",
+      "evidence": "按变换后的请求读取变体与固定时长，再生成沿用独立计价行，缺行不借用父价。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "entry_point": "quoteReferenceSpec",
+      "disposition": "enforced",
+      "evidence": "与发送前询价共用 priceFromSnapshot，按次档优先匹配清晰度和时长，金额只乘输出份数。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/useSendCost.ts",
+      "entry_point": "sendCostState",
+      "disposition": "enforced",
+      "evidence": "粗估存在自己的分支，没有 quote 可传给缺额与二次确认。"
+    },
+    {
+      "path": "electron/spendGrant.ts",
+      "entry_point": "assertAndConsumeQuotedSpend",
+      "disposition": "enforced",
+      "evidence": "消费经 priceBucketAmount，粗估和未知共同消耗 unknownRemaining。"
+    },
+    {
+      "path": "src/workbench/ai/v4/agentPanelSpendCard.ts",
+      "entry_point": "printableQuote",
+      "disposition": "enforced",
+      "evidence": "确认卡逐镜价只来自正式报价投影。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "后续任意新模型、输入条件、供应商刷新或金额读者都会遇到同一展示与授权区别。",
+    "same_class_scan": [
+      "按 seedBuiltins.ts 展开 apimartVideos.ts 的 33 条图生视频模板。修前 297 个键次中 69 个未分类，涉及 8 种键。核对普通和样片行共用计费身份。",
+      "核对 metasoVideos.ts 的两种来源和 metasoRequestTransforms.ts 的父型号改写，追踪 source_task_id 的分类和未传时长。",
+      "核对组合档的线上别名、两个固定时长变体的映射、刷新清单和归一测试的全表计数。",
+      "git grep quoteFinalRequest 核对 onboardingIpc 和 spendQuote 两个入口。",
+      "git grep priceBucketAmount、sumPricesByUnit、printableQuote 核对令牌、批量条与 Agent 逐镜消费。"
+    ]
+  },
+  "prevention": {
+    "kind": "type-system",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "electron/shared/contracts/vendorPricePreview.ts",
+    "invariant": "VendorPriceRough 是 SnapshotPricePreview 的独立成员，无法赋值给 VendorPriceQuote。",
+    "failure_mode": "无可用档位返回 unknown。粗估在分桶处返回 null，在发送状态中不产生 quote。",
+    "exception_policy": "none",
+    "strategy": "计价身份随渲染结果传递，快照保留组合档与按次标记。删除媒体键绕过分类器的路径，所有图片归并为张数后再按档计价。独立承载六类粗估，显示与确认按判别字段分别收窄。模板键与默认请求分别普查。",
+    "artifacts": [
+      "scripts/refresh-price-snapshot.mjs",
+      "electron/shared/contracts/vendorPricePreview.ts",
+      "electron/ai/onboarding/vendorPricePreview.ts",
+      "electron/ai/onboarding/vendorPriceRequest.ts",
+      "electron/catalog/priceSnapshotNormalize.ts",
+      "electron/catalog/priceSnapshotShape.ts",
+      "electron/shared/contracts/vendorPriceTotals.ts",
+      "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+      "src/workbench/generationCanvas/spend/useSendCost.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/ai/onboarding/vendorPriceKeyCensus.test.ts",
+    "electron/catalog/priceSnapshotCoverage.test.ts",
+    "electron/parity/spendUnknownPriceParity.test.ts",
+    "electron/ai/onboarding/vendorPricePreview.test.ts",
+    "electron/catalog/priceSnapshotNormalize.test.ts",
+    "electron/shared/contracts/vendorPriceTotals.test.ts",
+    "src/workbench/generationCanvas/spend/sendCostFormat.test.ts",
+    "src/workbench/generationCanvas/spend/useSendCost.test.ts",
+    "src/workbench/generationCanvas/spend/sendCostLowBalance.test.ts",
+    "electron/catalog/metaso.test.ts",
+    "electron/catalog/metasoLoopback.test.ts",
+    "src/workbench/ai/v4/agentPanelSpendCard.test.ts",
+    "electron/ai/onboarding/vendorPriceRequest.test.ts",
+    "electron/ai/onboarding/t6aModelUsage.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/ai/onboarding/vendorPriceKeyCensus.test.ts",
+    "electron/ai/onboarding/vendorPriceRequest.test.ts",
+    "electron/catalog/priceSnapshotCoverage.test.ts",
+    "electron/catalog/metaso.test.ts",
+    "electron/catalog/metasoLoopback.test.ts",
+    "electron/parity/spendUnknownPriceParity.test.ts",
+    "electron/ai/onboarding/vendorPricePreview.test.ts",
+    "electron/catalog/priceSnapshotNormalize.test.ts",
+    "electron/shared/contracts/vendorPriceTotals.test.ts",
+    "src/workbench/generationCanvas/spend/sendCostFormat.test.ts",
+    "src/workbench/generationCanvas/spend/useSendCost.test.ts",
+    "src/workbench/generationCanvas/spend/sendCostLowBalance.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "本次没有删除 origin/main 上已有的旧文件；临时创建的默认缺价基线未进入 main 已在本单内删除，旧媒体键旁路和未知价兜底分支在 vendorPriceRequest.ts 与 vendorPricePreview.ts 内原地移除。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "输出档、授权名额和展示类型由仓内业务契约控制，没有外部依赖版本决定这些语义。",
+    "exit_criteria": []
+  },
+  "migration": "新增字段均可选，旧快照缺参考费率仍报未知，不修改持久化目录或项目。",
+  "residual_risks": [
+    "仅用文件读取、代码检索和静态脚本核对入口及模板键，计费证据沿用评审提供的原文和快照。待锁释放后用 door-map 复核。未执行测试、编译、真实窗口或付费验证。",
+    "公开预扣与实际结算可能不同，固定预扣仅按次展示。"
+  ]
+}
