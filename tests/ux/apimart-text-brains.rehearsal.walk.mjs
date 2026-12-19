@@ -3,7 +3,7 @@
 // 真 Electron、真 Agent 主进程大脑路（agentLane single-shot），APIMart 的地址被重定向到本机夹具，不出网、不花钱。
 //
 // 证什么：
-//   ① 每个大脑只发一次请求，请求里的模型 id 就是点名的那个；HTTP 状态与有没有字回来照实记；
+//   ① 每个大脑只发一次请求，核对点名的模型 id 和实际命中的协议路径；HTTP 状态与有没有字回来照实记；
 //   ② 一个调不通的（夹具回 404 model_not_found）只记一条失败、不重试、不挡后面的；
 //   ③ 读图候选在隔离副本里补上读图声明之后，图真的进了请求（不是被「内置未声明 = 不支持」拦下）；
 //      读出暗号的判通，没读出的判不通；
@@ -14,14 +14,15 @@ import path from 'node:path'
 import { expect } from './_assert.mjs'
 import { lockSpendToModels } from './_paidRun.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
-import { FIXTURE_APIMART_API_KEY } from './agent-runtime-fixture.mjs'
+import { FIXTURE_APIMART_API_KEY, FIXTURE_USAGE } from './agent-runtime-fixture.mjs'
 import { ASK_CODE, imageBuffersOf, judgeRequestBody, makeCodeWord, readCodeWordFromPng, userTurnWith } from './_agentImageInputScore.mjs'
 import { TEXT_ASK, allowImageInputFor, askEachBrain, brainSamples, renderBrainTable } from './_apimartTextChecks.mjs'
 
-const BRAINS = ['deepseek-v4-pro', 'qwen3.8-max', 'gpt-6.1-terra', 'claude-opus-5-5']
 const BROKEN = 'qwen3.8-max'
 const IMAGE_SEEN = 'claude-opus-5-5'
 const IMAGE_BLIND = 'gpt-6.1-terra'
+const RESPONSES_BRAINS = [IMAGE_BLIND, 'gpt-6-luna']
+const BRAINS = ['deepseek-v4-pro', BROKEN, ...RESPONSES_BRAINS, IMAGE_SEEN]
 
 const walk = await createRuntimeWalk('apimart-text-brains-rehearsal', { generationProvider: 'apimart' })
 let failure
@@ -55,10 +56,10 @@ try {
   fs.writeFileSync(path.join(walk.outputDir, 'brains.md'), `${renderBrainTable(receipts)}\n`)
 
   // ④ 回执一条一落
-  expect(written).toEqual([1, 2, 3, 4, 5, 6])
-  expect(fs.readFileSync(receiptsFile, 'utf8').trim().split('\n')).toHaveLength(6)
+  expect(written).toEqual(samples.map((_, index) => index + 1))
+  expect(fs.readFileSync(receiptsFile, 'utf8').trim().split('\n')).toHaveLength(samples.length)
   expect(receipts.map((receipt) => [receipt.key, receipt.ok])).toEqual([
-    ['deepseek-v4-pro', true], [BROKEN, false], [IMAGE_BLIND, true], [IMAGE_SEEN, true],
+    ['deepseek-v4-pro', true], [BROKEN, false], [IMAGE_BLIND, true], ['gpt-6-luna', true], [IMAGE_SEEN, true],
     [`${IMAGE_BLIND}#image`, false], [`${IMAGE_SEEN}#image`, true],
   ])
   // ① ② 一次一发、状态照实、不重试
@@ -66,23 +67,23 @@ try {
   expect(receipts.find((receipt) => receipt.key === BROKEN)).toMatchObject({ httpStatus: [404], textReturned: false, error: 'HTTP 404 model_not_found：model_not_found' })
   expect(receipts.find((receipt) => receipt.key === 'deepseek-v4-pro')).toMatchObject({ httpStatus: [200], textReturned: true, text: '好' })
   expect(receipts.find((receipt) => receipt.key === 'deepseek-v4-pro').usage).toMatchObject({ inputTokens: expect.any(Number), outputTokens: expect.any(Number) })
-  const asked = walk.fixture.requests.map((record) => record.body?.model)
-  expect(asked).toEqual(['deepseek-v4-pro', BROKEN, IMAGE_BLIND, IMAGE_SEEN, IMAGE_BLIND, IMAGE_SEEN])
+  for (const key of RESPONSES_BRAINS) {
+    expect(receipts.find((receipt) => receipt.key === key)).toMatchObject({ httpStatus: [200], text: '好', usage: { totalTokens: FIXTURE_USAGE.total_tokens } })
+  }
+  expect(walk.fixture.requests.map((record) => record.body?.model)).toEqual([...BRAINS, IMAGE_BLIND, IMAGE_SEEN])
   // ③ 图真的进了请求；读出暗号才判通
-  for (const record of walk.fixture.requests.slice(4)) {
+  for (const record of walk.fixture.requests.slice(BRAINS.length)) {
     const judged = judgeRequestBody(record.body, ASK_CODE)
     expect(judged.ok, `${record.body?.model} 的请求里有图：${judged.why}`).toBe(true)
   }
   expect(receipts.find((receipt) => receipt.key === `${IMAGE_SEEN}#image`).sawImage).toMatchObject({ saw: true })
   expect(receipts.find((receipt) => receipt.key === `${IMAGE_BLIND}#image`).error).toContain('没读出')
-  expect(walk.fixture.requests.slice(0, 4).every((record) => userTurnWith(record.body, TEXT_ASK))).toBe(true)
-  // ⑤ 鉴权头是夹具那把（只比对）
-  expect(walk.fixture.requests.every((record) => record.authorization === `Bearer ${FIXTURE_APIMART_API_KEY}`)).toBe(true)
+  expect(walk.fixture.requests.slice(0, BRAINS.length).every((record) => userTurnWith(record.body, TEXT_ASK))).toBe(true)
 
-  // ④ 续跑：从 IMAGE_SEEN 那条接着问，前面三条不再发
+  // ④ 续跑：从 IMAGE_SEEN 那条接着问，前面的不再发
   const resumed = await askEachBrain({ win, app, projectId, samples, codeWord, from: IMAGE_SEEN })
   expect(resumed.map((receipt) => receipt.key)).toEqual([IMAGE_SEEN, `${IMAGE_BLIND}#image`, `${IMAGE_SEEN}#image`])
-  expect(walk.fixture.requests.slice(6).map((record) => record.body?.model)).toEqual([IMAGE_SEEN, IMAGE_BLIND, IMAGE_SEEN])
+  expect(walk.fixture.requests.slice(samples.length).map((record) => record.body?.model)).toEqual([IMAGE_SEEN, IMAGE_BLIND, IMAGE_SEEN])
 
   // 回执和报告里没有那把 key
   expect(fs.readFileSync(receiptsFile, 'utf8').includes(FIXTURE_APIMART_API_KEY)).toBe(false)
@@ -108,7 +109,13 @@ try {
   }
   walk.report.automaticTextRequests = walk.fixture.requests.slice(beforeAuto).map(record => record.body.model)
   expect(walk.report.automaticTextRequests).toEqual(['deepseek-v4-pro', 'deepseek-v4.1-flash'])
+  // ① ⑤ 包括续跑和自动选型。预期独立于产品目录，实测只取服务端收到的路径和模型。
+  walk.report.textRoutes = walk.fixture.requests.map(({ body, path }) => ({ model: body.model, path }))
+  for (const route of walk.report.textRoutes) {
+    expect(route.path, route.model).toBe(RESPONSES_BRAINS.includes(route.model) ? '/v1/responses' : '/v1/chat/completions')
+  }
+  expect(walk.fixture.requests.every((record) => record.authorization === `Bearer ${FIXTURE_APIMART_API_KEY}`)).toBe(true)
   expect(JSON.stringify(walk.report).includes(FIXTURE_APIMART_API_KEY)).toBe(false)
-  walk.report.verified = ['one-request-per-brain', 'failure-recorded-and-continues', 'image-reaches-request', 'receipt-per-sample', 'resume-from', 'fixture-key-only', 'automatic-text-primary-and-backup']
+  walk.report.verified = ['one-request-per-brain', 'protocol-per-brain', 'failure-recorded-and-continues', 'image-reaches-request', 'receipt-per-sample', 'resume-from', 'fixture-key-only', 'automatic-text-primary-and-backup']
 } catch (error) { failure = error; process.exitCode = 1 }
 finally { await walk.finish(failure) }
