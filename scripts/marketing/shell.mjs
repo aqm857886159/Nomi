@@ -109,6 +109,7 @@ function renderFooter(content, shared, locale, alternateHref, pageKey) {
       <a href="${escapeAttr(localizedPath(locale, '/tools/ai-video-cost-calculator'))}">${escapeText(content.footer.calculator)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/changelog'))}">${escapeText(content.footer.changelog)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/faq'))}">${escapeText(content.footer.faq)}</a>
+      <a href="${escapeAttr(localizedPath(locale, '/alternatives/libtv'))}" data-board="alt.footer-link">${escapeText(content.footer.alternatives)}</a>
       <a href="${escapeAttr(localizedPath(locale, '/docs'))}">${escapeText(content.footer.docs)}</a>
       <a href="${escapeAttr(communityHref)}" data-board="topbar.community-in-footer">${escapeText(content.footer.community)}</a>
     </nav>

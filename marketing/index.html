@@ -73,11 +73,6 @@ img, video { max-width: 100%; display: block; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .skip-link { position: absolute; left: 16px; top: -48px; z-index: 50; background: var(--ink); color: var(--ground); padding: 8px 14px; border-radius: 8px; }
 .skip-link:focus { top: 12px; }
-.locale-hint { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 16px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--shadow-window); font-size: 14px; }
-.locale-hint[hidden] { display: none; }
-.locale-hint a { color: var(--ink); font-weight: 500; white-space: nowrap; }
-.locale-hint button { width: 32px; height: 32px; border: 0; border-radius: 999px; background: none; color: var(--ink-3); font-size: 18px; line-height: 1; cursor: pointer; }
-.locale-hint button:hover { color: var(--ink); background: var(--line); }
 .wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; }
 @media (max-width: 560px) { .wrap { padding-inline: 20px; } }
 
@@ -163,6 +158,11 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
 .dialog-body > p { margin: 0; color: var(--ink-2); font-size: 14px; }
 
+.locale-hint { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 16px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--shadow-window); font-size: 14px; }
+.locale-hint[hidden] { display: none; }
+.locale-hint a { color: var(--ink); font-weight: 500; white-space: nowrap; }
+.locale-hint button { width: 32px; height: 32px; border: 0; border-radius: 999px; background: none; color: var(--ink-3); font-size: 18px; line-height: 1; cursor: pointer; }
+.locale-hint button:hover { color: var(--ink); background: var(--line); }
 .hero { padding: 72px 0 48px; text-align: center; }
 .hero .wrap { display: flex; flex-direction: column; align-items: center; gap: 28px; }
 .hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; }
@@ -452,6 +452,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <a href="/tools/ai-video-cost-calculator">成本计算器</a>
       <a href="/changelog">更新日志</a>
       <a href="/faq">常见问题</a>
+      <a href="/alternatives/libtv" data-board="alt.footer-link">对比 LibTV</a>
       <a href="/docs">教程</a>
       <a href="#community" data-board="topbar.community-in-footer">社区</a>
     </nav>
@@ -554,14 +555,14 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     }
   }))
 
-  // 语言建议条：浏览器首选语言属于另一种语言、且没存过选择时才显示；点链接（由 data-locale-choice 记下）或关闭都把选择写进 localStorage，
-  // 之后不再出现。永远不自动跳转——爬虫以任何语言渲染首页都停在本页（2026-12-20 拍板）。
+  // 语言建议条：浏览器首选语言属于另一种语言、且存的选择不是本页语言（没存过，或存的是另一种）时才显示；点链接（由 data-locale-choice 记下）或关闭都把选择写进 localStorage，
+  // 选了本页语言之后不再出现。永远不自动跳转——爬虫以任何语言渲染首页都停在本页（2026-12-20 拍板）。
   const localeHint = document.querySelector('[data-locale-hint]')
   if (localeHint) {
     let savedLocale = null
     try { savedLocale = localStorage.getItem(localeKey) } catch {}
     const firstLanguage = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase()
-    if (!savedLocale && firstLanguage.startsWith(localeHint.dataset.hintPrefix)) localeHint.hidden = false
+    if (savedLocale !== localeHint.dataset.currentLocale && firstLanguage.startsWith(localeHint.dataset.hintPrefix)) localeHint.hidden = false
     localeHint.querySelector('[data-locale-hint-close]')?.addEventListener('click', () => {
       try { localStorage.setItem(localeKey, localeHint.dataset.currentLocale) } catch {}
       localeHint.hidden = true

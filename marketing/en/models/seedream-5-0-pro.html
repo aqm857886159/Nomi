@@ -71,11 +71,6 @@ img, video { max-width: 100%; display: block; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .skip-link { position: absolute; left: 16px; top: -48px; z-index: 50; background: var(--ink); color: var(--ground); padding: 8px 14px; border-radius: 8px; }
 .skip-link:focus { top: 12px; }
-.locale-hint { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 16px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--shadow-window); font-size: 14px; }
-.locale-hint[hidden] { display: none; }
-.locale-hint a { color: var(--ink); font-weight: 500; white-space: nowrap; }
-.locale-hint button { width: 32px; height: 32px; border: 0; border-radius: 999px; background: none; color: var(--ink-3); font-size: 18px; line-height: 1; cursor: pointer; }
-.locale-hint button:hover { color: var(--ink); background: var(--line); }
 .wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; }
 @media (max-width: 560px) { .wrap { padding-inline: 20px; } }
 
@@ -743,6 +738,7 @@ empty space at the bottom for an info panel. 16:9.
       <a href="/en/tools/ai-video-cost-calculator">Cost calculator</a>
       <a href="/en/changelog">Changelog</a>
       <a href="/en/faq">FAQ</a>
+      <a href="/en/alternatives/libtv" data-board="alt.footer-link">Compare with LibTV</a>
       <a href="/en/docs">Docs</a>
       <a href="/en/#community" data-board="topbar.community-in-footer">Community</a>
     </nav>

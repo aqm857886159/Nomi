@@ -10,6 +10,15 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/" />
   </url>
   <url>
+    <loc>https://nomiaqm.com/alternatives/libtv</loc>
+    <lastmod>2026-12-19</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/alternatives/libtv" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/alternatives/libtv" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/alternatives/libtv" />
+  </url>
+  <url>
     <loc>https://nomiaqm.com/changelog</loc>
     <lastmod>2026-12-19</lastmod>
     <changefreq>weekly</changefreq>
@@ -80,6 +89,15 @@
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/" />
+  </url>
+  <url>
+    <loc>https://nomiaqm.com/en/alternatives/libtv</loc>
+    <lastmod>2026-12-19</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://nomiaqm.com/alternatives/libtv" />
+    <xhtml:link rel="alternate" hreflang="en" href="https://nomiaqm.com/en/alternatives/libtv" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://nomiaqm.com/alternatives/libtv" />
   </url>
   <url>
     <loc>https://nomiaqm.com/en/changelog</loc>
