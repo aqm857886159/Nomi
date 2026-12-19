@@ -12,7 +12,8 @@
     "tests/**/*.{mjs,ts,tsx}",
     "evals/**/*.{mjs,ts}",
     "**/*.test.{ts,tsx,mjs}",
-    "**/*.node-test.mjs"
+    "**/*.node-test.mjs",
+    "electron/capabilityCore/mcpNodeLauncher.ts"
   ],
   "project": [
     "src/**/*.{ts,tsx}!",
@@ -26,5 +27,11 @@
   "ignoreDependencies": [
     "hono"
   ],
-  "vite": false
+  "vite": false,
+  "ignoreExportsUsedInFile": true,
+  "paths": {
+    "@tabler/icons-react": [
+      "./src/vendor/tablerIcons.ts"
+    ]
+  }
 }
