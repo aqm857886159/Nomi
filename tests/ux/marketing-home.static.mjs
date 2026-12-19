@@ -185,7 +185,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(html.includes('data-locale-hint') && html.includes('data-locale-hint-close') && /data-locale-hint[^>]*\bhidden\b/.test(html), 'locale hint bar is in the page and hidden by default')
   expect(html.includes('navigator.languages') && html.includes('data-hint-prefix') && !html.includes("location.replace('/en/'"), 'locale hint reads the browser language but never redirects')
   expect(html.includes('localStorage.setItem(localeKey'), 'explicit locale preference is persisted')
-  expect(html.includes('savedLocale !== localeHint.dataset.currentLocale'), 'locale hint also shows when the saved choice is the other locale')
+  expect(html.includes('savedLocale === localeHint.dataset.currentLocale'), 'locale hint follows the saved choice first, browser language only when nothing is saved')
   expect(html.includes("params.get('download') === '1'"), 'one-shot website download intent is embedded')
   expect(html.includes("for (const key of ['download', 'source', 'platform', 'arch'])"), 'one-shot download parameters are cleared')
   expect(html.includes("matchMedia('(prefers-reduced-motion: reduce)')") && html.includes('navigator.connection?.saveData'), 'the film loop respects reduced motion and save-data')

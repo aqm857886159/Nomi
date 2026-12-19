@@ -6,14 +6,15 @@ import { resolveDownloadRequest, selectDownload } from './downloads.mjs'
  * （其它页没有这两样东西，带上就是死代码——评审指出）。
  */
 export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], locale = 'zh-CN' } = {}) {
-  const homeOnly = home ? `  // 语言建议条：浏览器首选语言属于另一种语言、且存的选择不是本页语言（没存过，或存的是另一种）时才显示；点链接（由 data-locale-choice 记下）或关闭都把选择写进 localStorage，
+  const homeOnly = home ? `  // 语言建议条：浏览器首选语言属于另一种语言、：存过选择时只看选择（存的不是本页语言就显示），没存过才看浏览器首选语言；点链接（由 data-locale-choice 记下）或关闭都把选择写进 localStorage，
   // 选了本页语言之后不再出现。永远不自动跳转——爬虫以任何语言渲染首页都停在本页（2026-12-20 拍板）。
   const localeHint = document.querySelector('[data-locale-hint]')
   if (localeHint) {
     let savedLocale = null
     try { savedLocale = localStorage.getItem(localeKey) } catch {}
     const firstLanguage = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase()
-    if (savedLocale !== localeHint.dataset.currentLocale && firstLanguage.startsWith(localeHint.dataset.hintPrefix)) localeHint.hidden = false
+    // 存过选择就只看选择（存的不是本页语言就提示，是本页语言就不提示）；没存过才看浏览器首选语言
+    localeHint.hidden = savedLocale ? savedLocale === localeHint.dataset.currentLocale : !firstLanguage.startsWith(localeHint.dataset.hintPrefix)
     localeHint.querySelector('[data-locale-hint-close]')?.addEventListener('click', () => {
       try { localStorage.setItem(localeKey, localeHint.dataset.currentLocale) } catch {}
       localeHint.hidden = true

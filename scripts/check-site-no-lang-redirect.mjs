@@ -10,6 +10,7 @@
 // 实际拦得住的范围（只此而已）：同一个内联脚本里，location.replace(...)、location.assign(...)、location.href = ...、window.location = ...
 // 这四种写法，所在行、外层 if 条件或目标，直接读了 navigator.language(s)，或读了由它经 const / let / var 一路赋值传过来的变量。
 // 拦不住的（实测判绿，靠评审）：把语言或跳转拆进不同函数、通过参数或对象属性传递；location = '...'、location.pathname = ...；
+// 跳转写在 else 分支里；先 `let l` 再赋值 `l = navigator.language`；先用 if 提前 return 再跳转；
 // 用脚本插入 <meta http-equiv="refresh">；服务端按请求头跳转。
 //
 // 用法：node scripts/check-site-no-lang-redirect.mjs [--root <官网副本目录>]
