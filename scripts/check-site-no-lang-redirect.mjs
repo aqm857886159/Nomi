@@ -6,8 +6,11 @@
 // 判据：内联 <script> 里的 location.replace(...)、location.assign(...)、location.href = ...、window.location = ...，只要它所在的那一行、
 // 或包着它的 if 条件、或它的目标，读了 navigator.language(s)（含经变量一路传过来的值），就红。读了语言只用来显示提示条、
 // 下载按钮自己的 location.href = 下载地址，都不红。
-// 为什么是事后扫描而不是源头消灭：页面脚本是自由 JS，没有类型能让「按语言跳转」写不出来；扫的是构建产物（爬虫看到的东西），不是源码写法，
-// 绕不开：旧写法换变量名、拆函数之外的间接形式（比如把语言存进对象属性再读）不在判据内，那类靠评审，门岗只守这条最直的路。
+// 为什么是事后扫描而不是源头消灭：页面脚本是自由 JS，没有类型能让「按语言跳转」写不出来；扫的是构建产物（爬虫看到的东西），不是源码写法。
+// 实际拦得住的范围（只此而已）：同一个内联脚本里，location.replace(...)、location.assign(...)、location.href = ...、window.location = ...
+// 这四种写法，所在行、外层 if 条件或目标，直接读了 navigator.language(s)，或读了由它经 const / let / var 一路赋值传过来的变量。
+// 拦不住的（实测判绿，靠评审）：把语言或跳转拆进不同函数、通过参数或对象属性传递；location = '...'、location.pathname = ...；
+// 用脚本插入 <meta http-equiv="refresh">；服务端按请求头跳转。
 //
 // 用法：node scripts/check-site-no-lang-redirect.mjs [--root <官网副本目录>]
 import path from 'node:path'
