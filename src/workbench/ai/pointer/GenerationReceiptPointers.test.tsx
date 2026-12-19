@@ -1,5 +1,4 @@
-// 对话里那一组（2026-11-15 付费确认拆开）：出价开着时就是要确认的那一批，一行一个、行尾挂「不生成 ×」/「恢复」；
-// 同一次生成只有一组（出价那一刻和发完之后是同一个位置的同一个组件）；对话里找不到那条生成记录时画在对话最后。
+// 打开和关闭出价共用一组指向，关闭后每次渲染都从画布读回结果。
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -10,7 +9,11 @@ import type { GenerationCanvasNode } from '../../generationCanvas/model/generati
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { createReactTestRenderer } from '../v4/testReactRenderer'
 import { createSpendOfferRowsStore, SpendOfferRowsContext, type SpendOfferRows } from '../v4/spendCardOfferRows'
-import { GenerationReceiptPointers, SpendOfferRowsWithoutRecord } from './GenerationReceiptPointers'
+import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
+import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
+import { generationFeedback } from '../../observability/generationFeedback'
+import { revealNodeFromChat } from './revealNodeFromChat'
+import { GenerationReceiptPointers } from './GenerationReceiptPointers'
 
 type Host = { type: string; props: Record<string, unknown> }
 
@@ -46,7 +49,29 @@ beforeEach(async () => {
   await i18n.changeLanguage('zh-CN')
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: Array.from({ length: 12 }, (_, index) => video(`n${index}`)), edges: [], groups: [] }, 'project-receipt')
 })
-afterEach(() => vi.clearAllMocks())
+afterEach(() => {
+  useProductionCanvasLandingStore.getState().reset()
+  useGenerationQueueStore.setState({ entries: [] })
+  vi.clearAllMocks()
+})
+
+function closedBatch(nodes: GenerationCanvasNode[]) {
+  const at = '2026-12-19T00:00:00Z'
+  const shotIds = nodes.map(node => node.id)
+  const run = {
+    runId: 'batch', gates: [], jobs: [],
+    generationPlan: {
+      operationId: 'op-1',
+      shots: shotIds.map(shotId => ({ shotId, nodeId: shotId })),
+      presentations: [{
+        shotIds, fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
+        handOvers: shotIds.map(shotId => ({ shotId, by: 'gesture', at, canvasRunId: shotId, settled: { at, outcome: 'accepted' } })),
+      }],
+    },
+  }
+  useProductionCanvasLandingStore.getState().setRuns('project-receipt', { batch: run } as never)
+  useGenerationCanvasStore.setState({ nodes })
+}
 
 describe('GenerationReceiptPointers · the shots of one generation live in the chat', () => {
   it('offer open: one row per shot, first four shown, no receipt line yet; × and 恢复 sit beside the rows', () => {
@@ -89,24 +114,37 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
     }
   })
 
-  it('an offer whose record is not in the chat is drawn once at the end; one that has its record is not drawn twice', () => {
-    const orphan = mount(<SpendOfferRowsWithoutRecord recorded={new Set()} />, offer(3))
+  it.each(['zh-CN', 'en'])('reads live counts and verbatim canvas failures, with only one locate action per row (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const failed: GenerationCanvasNode = { ...video('n1'), status: 'error', error: 'Request timed out' }
+    const done: GenerationCanvasNode = { ...video('n0'), status: 'success' }
+    closedBatch([done, failed])
+    const { renderer, hosts } = mount(<GenerationReceiptPointers operationId="op-1" />, null)
     try {
-      expect(orphan.live()).toHaveLength(1)
+      const line = () => hosts.find(host => host.props['data-v4-block'] === 'generation-receipt-line')!.props
+      const status = (phase: string, copy: string) => {
+        renderer.flushPassiveEffects()
+        expect(line()['data-receipt-phase']).toBe(phase)
+        expect(line().children).toContain(copy)
+      }
+      status('partial', i18n.t('agentPanelV4.spendCard.receiptPartialVideo', { completed: 1, failed: 1 }))
+      const reason = generationFeedback(failed, Date.now())!.message
+      expect(hosts.find(host => host.props.title === reason)?.props.children).toBe(reason)
+      const buttons = hosts.filter(host => host.type === 'button')
+      expect(buttons).toHaveLength(2)
+      const row = buttons.find(host => host.props['data-node-pointer-id'] === failed.id)!
+      ;(row.props.onClick as () => void)()
+      expect(revealNodeFromChat).toHaveBeenCalledWith(expect.objectContaining({ nodeId: failed.id }))
+      useGenerationCanvasStore.setState({ nodes: [{ ...failed, id: done.id }, failed] })
+      status('failed', i18n.t('agentPanelV4.spendCard.receiptFailedVideo', { count: 2 }))
+      useGenerationCanvasStore.setState({ nodes: [done, { ...failed, status: 'running' }] })
+      status('generating', i18n.t('agentPanelV4.spendCard.receiptGeneratingVideo', { completed: 1, count: 2 }))
+      useGenerationCanvasStore.setState({ nodes: [done, { ...done, id: failed.id }] })
+      status('generated', i18n.t('agentPanelV4.spendCard.receiptGeneratedVideo', { count: 2 }))
+      useGenerationQueueStore.setState({ entries: [{ id: 'retry', nodeId: failed.id, state: 'queued', waveIndex: 0, batchId: 'retry', enqueuedAt: 1 }] })
+      status('generating', i18n.t('agentPanelV4.spendCard.receiptGeneratingVideo', { completed: 1, count: 2 }))
     } finally {
-      orphan.renderer.close()
-    }
-    const recorded = mount(
-      <>
-        <GenerationReceiptPointers operationId="op-1" />
-        <SpendOfferRowsWithoutRecord recorded={new Set(['op-1'])} />
-      </>,
-      offer(3),
-    )
-    try {
-      expect(recorded.live()).toHaveLength(1)
-    } finally {
-      recorded.renderer.close()
+      renderer.close()
     }
   })
 })

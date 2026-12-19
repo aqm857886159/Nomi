@@ -1,0 +1,187 @@
+{
+  "board": "AgentReceiptOptionA",
+  "approvedOn": "2026-12-19",
+  "stage": "built",
+  "manifestOnly": true,
+  "visualReview": "Mac1 逐张看过五张样稿并批准方案 A。https://github.com/aqm857886159/Nomi/issues/1924#issuecomment-7863144755",
+  "sourceBoundary": "沿用 SpendAskSplit 的同面先例与确认交互。依据 task2-agent-receipt 下中英对比稿、四态稿及确认条与失败同源补图。只取方案 A，失败原因以节点反馈为准。",
+  "designIntent": "读完一轮对话即可看到本轮每一笔生成的当前结果。保留全部助手原文，出价关闭后把同一组镜头及状态行放在回合最后。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "LibTV",
+      "screenshotSha256": "26271d47dce15b016d9cf4f6af27b2830f3a159caa50e695359bb996e58561aa",
+      "seenOn": "2026-11-15",
+      "differences": [
+        {
+          "what": "它在对话里的指向是纯文字小标签",
+          "why": "沿用 SpendAskSplit 的竖排缩略图，每一镜都能直接定位到画布节点。"
+        }
+      ]
+    },
+    {
+      "url": "https://docs.tapnow.ai/en/docs",
+      "takeaway": "TapNow 文档「Choose a generation mode」配图：Ask 模式下对话里一张确认卡 = 类型 + 约多少点数、提示词、一行可改参数、Act 开关、Cancel / Confirm；没有缩略图。",
+      "decisionImpact": "沿用确认条与镜头组分开，出价未决时不在下方提前宣告结果。"
+    },
+    {
+      "url": "https://www.assistant-ui.com/elements/approval-card",
+      "takeaway": "assistant-ui 的 Approval card / Shopping cart / Image gallery / Tool group：确认 = 标题 + 一句话 + 一块内容 + 按钮；多件东西每件一行字；很多图露 3 格 +N；很多步收成一行。",
+      "decisionImpact": "采用了「每件一行字」「多了就折」：对话里一行一个、超过 4 行折成「还有 N 个镜头」。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "一次生成只有一组，逐镜定位，超过四镜折起。",
+      "source": "2026-11-15 SpendAskSplit chat.rows、chat.rows.more",
+      "stillValid": "保留。展开与否不影响计数。"
+    },
+    {
+      "what": "收据跟着生成记录，交接后显示已发出或已生成。",
+      "source": "SpendAskSplit chat.receipt 与 #1924 方案 A",
+      "stillValid": "仅确认中保留位置。交接后由本板四态取代原二态，位置在本轮结语下方。"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/pointer/GenerationReceiptPointers.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "Agent 主面板与弹出窗的同一个对话流",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "AgentReceiptOptionA",
+      "element": "generated"
+    },
+    {
+      "place": "设计实验室付费确认屏，复用生产面板",
+      "files": [
+        "src/devlab/designLab/spendCard/spendCardLabKit.tsx"
+      ],
+      "board": "AgentReceiptOptionA",
+      "element": "offer-open"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "批量生成中",
+      "max": "40 镜",
+      "source": "SpendAskSplit chat.rows.more，单批至多 40 镜",
+      "layout": "默认四镜，展开后整轮滚动，末行一直按全组统计。",
+      "board": "AgentReceiptOptionA",
+      "element": "generating"
+    },
+    {
+      "where": "失败原因",
+      "max": "一行节点反馈",
+      "source": "useGenerationFeedback(node).message",
+      "layout": "沿用指向行省略，悬停和读屏保留全文。",
+      "board": "AgentReceiptOptionA",
+      "element": "failed"
+    }
+  ],
+  "elements": [
+    {
+      "id": "generating",
+      "label": "生成中用中性转圈，完成数只取成功节点，分母含排队与折起的镜头。",
+      "component": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx#GenerationReceiptPointers",
+      "change": "changed",
+      "status": "implemented",
+      "assertions": [
+        "board:AgentReceiptOptionA/generating"
+      ],
+      "states": [
+        "zh-en",
+        "dark",
+        "loading",
+        "max-count"
+      ],
+      "anchor": "未定",
+      "labStates": [
+        "spend-done-sending",
+        "spend-done-sending-en-dark"
+      ]
+    },
+    {
+      "id": "generated",
+      "label": "全部成功才显示中性对勾与已生成数量，重开项目仍排在助手原话之后。",
+      "component": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx#GenerationReceiptPointers",
+      "change": "changed",
+      "status": "implemented",
+      "assertions": [
+        "board:AgentReceiptOptionA/generated"
+      ],
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "anchor": "未定",
+      "labStates": [
+        "spend-done-single",
+        "spend-done-single-en-dark"
+      ]
+    },
+    {
+      "id": "failed",
+      "label": "全部失败用危险色。行里只印画布反馈原文，点行定位同一节点，重试留在画布。",
+      "component": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx#GenerationReceiptPointers",
+      "change": "changed",
+      "status": "implemented",
+      "assertions": [
+        "board:AgentReceiptOptionA/failed"
+      ],
+      "states": [
+        "zh-en",
+        "dark",
+        "error",
+        "long-text"
+      ],
+      "anchor": "未定",
+      "labStates": [
+        "spend-done-failed",
+        "spend-done-failed-en-dark"
+      ]
+    },
+    {
+      "id": "partial",
+      "label": "部分成功且其余失败用警告色，同时给出成功和失败数。",
+      "component": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx#GenerationReceiptPointers",
+      "change": "changed",
+      "status": "implemented",
+      "assertions": [
+        "board:AgentReceiptOptionA/partial"
+      ],
+      "states": [
+        "zh-en",
+        "dark",
+        "error"
+      ],
+      "anchor": "未定",
+      "labStates": [
+        "spend-done-partial",
+        "spend-done-partial-en-dark"
+      ]
+    },
+    {
+      "id": "offer-open",
+      "label": "确认条开着时镜头紧随原生成记录，可去掉或恢复，没有状态行。",
+      "component": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx#GenerationReceiptPointers",
+      "change": "changed",
+      "status": "implemented",
+      "assertions": [
+        "board:AgentReceiptOptionA/offer-open"
+      ],
+      "states": [
+        "zh-en",
+        "dark",
+        "hover"
+      ],
+      "anchor": "未定",
+      "labStates": [
+        "spend-offer-open",
+        "spend-offer-open-en-dark"
+      ]
+    }
+  ]
+}

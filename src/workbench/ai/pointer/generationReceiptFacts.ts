@@ -28,16 +28,23 @@ export function receiptShotNodeIds(runs: LandingRuns, operationId: string): read
   })
 }
 
-export type ReceiptLine = Readonly<{ unit: 'video' | 'image'; phase: 'sent' | 'generated' }>
+export type ReceiptLine = Readonly<{
+  unit: 'video' | 'image'
+  phase: 'generating' | 'generated' | 'failed' | 'partial'
+  total: number
+  completed: number
+  failed: number
+}>
 
-/**
- * 收据那一句说什么：有视频就说「段」，否则说「张」（和卡上同一条规则）；这几段节点都出了结果才说「已生成」，
- * 否则是「已发出」（节点被删了 / 还在生成 / 在画布上失败了都不算生成了）。
- */
-export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined>): ReceiptLine {
+/** Run 只决定范围。完成与失败读画布节点此刻的状态，折起的行也算；未落定不算成功或失败。 */
+export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined>): ReceiptLine | null {
+  const total = nodes.length
+  if (!total) return null
   const unit = nodes.some((node) => node && getGenerationNodeExecutionKind(node.kind) === 'video') ? 'video' : 'image'
-  const generated = nodes.length > 0 && nodes.every((node) => node?.status === 'success')
-  return { unit, phase: generated ? 'generated' : 'sent' }
+  const completed = nodes.filter(node => node?.status === 'success').length
+  const failed = nodes.filter(node => node?.status === 'error').length
+  const phase = completed + failed < total ? 'generating' : completed === total ? 'generated' : failed === total ? 'failed' : 'partial'
+  return { unit, phase, total, completed, failed }
 }
 
 /** 一行流水（单条收据 / 工具组 / 过程行）里带着的那几次出价，收起的过程行也照样露在外面（和收据提示同一个摆法）。 */
@@ -46,4 +53,31 @@ export function flowItemGenerations(item: V4FlowItem): string[] {
   if (item.kind === 'tool-group') return item.receipts.flatMap((receipt) => (receipt.generation ? [receipt.generation.operationId] : []))
   if (item.kind === 'process') return (item.details ?? []).flatMap((detail) => flowItemGenerations(detail.item))
   return []
+}
+
+type FlowRow = { item: V4FlowItem; index: number } | { operationId: string }
+
+/** 每轮以用户消息为界。仅移动指向组，保留所有消息原文、动作索引和组的 React 身份。 */
+export function flowWithReceipts(flow: readonly V4FlowItem[], offerId: string | undefined): FlowRow[] {
+  const rows: FlowRow[] = []
+  const seen = new Set<string>()
+  const pending: string[] = []
+  const endTurn = () => {
+    for (const operationId of pending) rows.push({ operationId })
+    pending.length = 0
+  }
+  flow.forEach((item, index) => {
+    if (item.kind === 'user') endTurn()
+    rows.push({ item, index })
+    for (const operationId of flowItemGenerations(item)) {
+      if (seen.has(operationId)) continue
+      seen.add(operationId)
+      if (operationId === offerId) rows.push({ operationId })
+      else pending.push(operationId)
+    }
+  })
+  endTurn()
+  // 等确认时工具可能还没回包，或那条记录尚未翻入视口。确认条仍需有一组可操作的镜头。
+  if (offerId && !seen.has(offerId)) rows.push({ operationId: offerId })
+  return rows
 }

@@ -29,6 +29,11 @@ const A = {
   exclude: 'board:SpendAskSplit/chat.rows.exclude',
   note: 'board:SpendAskSplit/chat.rows.note',
   receipt: 'board:SpendAskSplit/chat.receipt',
+  generating: 'board:AgentReceiptOptionA/generating',
+  generated: 'board:AgentReceiptOptionA/generated',
+  failed: 'board:AgentReceiptOptionA/failed',
+  partial: 'board:AgentReceiptOptionA/partial',
+  offerOpen: 'board:AgentReceiptOptionA/offer-open',
   // 结构照旧的那几件仍按付费卡板。
   status: 'board:SpendCardQ1/card.pointer.status',
   total: 'board:SpendCardQ1/card.total',
@@ -127,6 +132,8 @@ async function groupFacts(page) {
       inBar: Boolean(root.closest('[data-v4-block="intervention"]')),
       folded: Boolean(root.closest('details:not([open])')),
       // 前面那一条是不是生成记录（挂在它下面）：同一个对话项里、组之前有那一条工具记录。
+      afterReply: root.previousElementSibling?.matches('[data-v4-block="assistant"]') && !root.nextElementSibling,
+      afterTool: root.previousElementSibling?.matches('[data-v4-block="tool"]'),
       afterRecord: Boolean(root.previousElementSibling || root.parentElement?.querySelector('[data-v4-block="tool"], details')),
       rows: [...root.querySelectorAll('[data-node-pointer="row"]')].map((el) => {
         const wrap = el.closest('[data-node-pointer-row]')
@@ -141,7 +148,7 @@ async function groupFacts(page) {
           detail: el.querySelector('[data-node-pointer-detail]')?.textContent?.trim() ?? null,
           located: Boolean(el.querySelector('[data-node-pointer-located]')),
           // 行尾状态图标（✓ / 转圈 / 钟 / ⚠）2026-11-16 起没有了：缩略图里、「已定位」里的图标不算。
-          trailingIcons: [...el.querySelectorAll('svg')].filter((svg) => !el.firstElementChild?.contains(svg) && !svg.closest('[data-node-pointer-located]')).length,
+          trailingIcons: [...el.querySelectorAll('svg')].filter((svg) => !el.firstElementChild?.contains(svg) && !svg.closest('[data-node-pointer-located]') && !svg.matches('.tabler-icon-chevron-right')).length,
           height: el.getBoundingClientRect().height,
           dimmed: wrap?.getAttribute('data-node-pointer-row-dimmed') === 'true',
           pinned: wrap?.getAttribute('data-accessory-pinned') === 'true',
@@ -337,14 +344,19 @@ async function expectSpendCardState(page, state, record) {
   const removedLine = uiText(locale, 'generationCommon.production.canvasLanding.removedNotGenerated')
 
   if (state.id.startsWith('spend-done')) {
-    // 发完：条收走，同一组还在原处，下面「✓ 已发出 / 已生成 N 段」。
     if (await page.locator('[data-v4-block="intervention"]').count()) record(`${state.id} ${A.receipt}: 发完后条应离开输入框上方`)
     const group = await groupFacts(page)
-    const generated = state.id !== 'spend-done-sending'
-    expectRows(state, record, group, { total: 3, open: false, faces: generated ? ['result', 'result', 'result'] : ['result', 'generating', 'generating'] })
-    const key = generated ? 'agentPanelV4.spendCard.receiptGeneratedVideo' : 'agentPanelV4.spendCard.receiptSentVideo'
-    const line = tr(locale, key, { count: 3 })
-    if (!group.line || group.line.phase !== (generated ? 'generated' : 'sent') || group.line.text !== line) record(`${state.id} ${A.receipt}: 同一组下面应是「${line}」，实际 ${JSON.stringify(group.line)}`)
+    const { phase, faces, key } = {
+      'spend-done': { phase: 'generated', faces: ['result', 'result', 'result'], key: 'agentPanelV4.spendCard.receiptGeneratedVideo' },
+      'spend-done-single': { phase: 'generated', faces: ['result'], key: 'agentPanelV4.spendCard.receiptGeneratedVideo' },
+      'spend-done-sending': { phase: 'generating', faces: ['result', 'generating', 'generating'], key: 'agentPanelV4.spendCard.receiptGeneratingVideo' },
+      'spend-done-failed': { phase: 'failed', faces: ['failed'], key: 'agentPanelV4.spendCard.receiptFailedVideo' },
+      'spend-done-partial': { phase: 'partial', faces: ['result', 'result', 'failed'], key: 'agentPanelV4.spendCard.receiptPartialVideo' },
+    }[state.id.replace(/-en-dark$/, '')]
+    expectRows(state, record, group, { total: faces.length, open: false, faces })
+    if (!group.afterReply) record(`${state.id} ${A[phase]}: 回执应紧随助手结语，落在回合末尾`)
+    const line = tr(locale, key, { count: faces.length, completed: faces.filter(face => face === 'result').length, failed: faces.filter(face => face === 'failed').length })
+    if (group.line?.phase !== phase || group.line.text !== line) record(`${state.id} ${A[phase]}: 同一组下面应是「${line}」，实际 ${JSON.stringify(group.line)}`)
     if (MONEY.test(group.line?.text ?? '')) record(`${state.id} ${A.receipt}: 那一句印了钱`)
     if (group.rows.some((row) => row.toggle)) record(`${state.id} ${A.receipt}: 发完后行尾不再挂小钮`)
     // 点了照样定位：Enter 定位 → 那一行标上「已定位」。
@@ -439,8 +451,11 @@ async function expectSpendCardState(page, state, record) {
       expectOnlyShown(state, record, focused, 2)
       break
     }
+    case 'spend-offer-open':
+    case 'spend-offer-open-en-dark':
     case 'spend-excluded':
     case 'spend-excluded-en-dark-narrow': {
+      if (group.line || !group.afterTool) record(`${state.id} ${A.offerOpen}: 出价开着时镜头紧随生成记录且无末行`)
       await expectDecide(page, state, record, bar, { confirm: all(2) })
       expectRows(state, record, group, { total: 3, details: [null, removedLine, null] })
       expectToggles(state, record, group, ['exclude', 'restore', 'exclude'])

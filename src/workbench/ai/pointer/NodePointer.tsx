@@ -10,7 +10,9 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  IconAlertCircle,
   IconAlertTriangle,
+  IconChevronRight,
   IconClock,
   IconClockSearch,
   IconFocus2,
@@ -18,6 +20,8 @@ import {
   IconLoader2,
   IconPlayerPause,
 } from '@tabler/icons-react'
+import { ICON_TIERS } from '../../../design/iconTiers'
+import { StatusSpinner } from '../v4/AgentPanelV4Icons'
 import { cn } from '../../../utils/cn'
 import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
 import { getGenerationNodeIcon } from '../../generationCanvas/nodes/renderRegistry'
@@ -333,8 +337,9 @@ export type NodePointerProps = {
   /**
    * 只对 row：第二行写什么。`summary`（默认）= 模型 · 时长那一行摘要；`status` = 只在这一镜有话要说时才有第二行——
    * 已删除 / 失败原因 / 节点自己的状态（生成中、排队中、已去掉，不生成……）/ 宿主给的 `note`，都没有就只有一行（付费确认：每行都一样的参数在确认条上说一次）。
+   * `receipt` 用于交接后的镜头组，显示结果参数或节点反馈。
    */
-  rowDetail?: 'summary' | 'status'
+  rowDetail?: 'summary' | 'status' | 'receipt'
   /** 只对 row：行尾给宿主的小动作让出位置（小动作是行的兄弟、压在这一截上，见 NodePointerGroup 的 PointerRow）。 */
   reserveTrailing?: boolean
 }
@@ -424,6 +429,8 @@ export function NodePointer({
   }
 
   if (density === 'row') {
+    const receipt = rowDetail === 'receipt'
+    const failure = receipt && model.face.kind === 'failed'
     const second =
       model.face.kind === 'removed'
         ? t('nodePointer.deleted')
@@ -433,7 +440,7 @@ export function NodePointer({
             ? null
             : rowDetail === 'status'
               ? (rowStatusLine(model, suppressAwaitingConfirmation) ?? subject.note ?? null)
-              : (rowProgressLine(model) ?? model.summary('row')[0] ?? model.status)
+              : (rowProgressLine(model) ?? model.summary(receipt ? 'receipt' : 'row')[0] ?? model.status)
     return (
       <button
         {...common}
@@ -445,16 +452,21 @@ export function NodePointer({
           reserveTrailing && 'pr-9',
           lit && 'border-transparent bg-nomi-ink-05',
           model.face.kind === 'failed' && 'border-nomi-danger-edge',
+          failure && 'bg-nomi-danger-soft',
           gone && 'cursor-default bg-nomi-ink-05',
         )}
       >
         <span
           className={cn(
-            'relative size-8 shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line',
+            'relative shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line',
+            receipt ? 'grid h-[30px] w-[52px] place-items-center' : 'size-8',
             frameTone(model.face),
+            failure && 'bg-nomi-danger-soft text-nomi-danger-ink ring-nomi-danger-edge',
           )}
         >
-          <PointerFaceArt model={model} size="thumb" located={false} />
+          {failure ? <IconAlertCircle {...ICON_TIERS.corner} aria-hidden="true" />
+            : receipt && model.face.kind === 'generating' ? <StatusSpinner />
+            : <PointerFaceArt model={model} size="thumb" located={false} />}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <PointerLabel model={model} narrow={narrow} />
@@ -472,7 +484,9 @@ export function NodePointer({
             </span>
           ) : null}
         </span>
-        {located ? <RowLocated /> : null}
+        {located ? <RowLocated /> : receipt && locatable ? (
+          <IconChevronRight {...ICON_TIERS.corner} className="shrink-0 text-nomi-ink-40" aria-hidden="true" />
+        ) : null}
       </button>
     )
   }

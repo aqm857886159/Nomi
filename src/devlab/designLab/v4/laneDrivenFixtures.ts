@@ -169,11 +169,19 @@ const GENERATE_CALL = 'call-generate-1'
  * 卡上每一镜都交给了画布、卡关了 → 结果落盘。结果正文与信封由宿主那两个渲染点现写（`describeGenerateOutcome` +
  * `renderLaneToolNextAction`），信封带着这一次出价的 `operationId`——收据下那一句和组指向就凭它找到那几镜。
  */
-export function laneSnapshotGenerateDone(operationId: string, shotIds: readonly string[], english = false): LaneSnapshot {
+export function laneSnapshotGenerateDone(operationId: string, shotIds: readonly string[], english = false, closing?: string): LaneSnapshot {
   const outcome = describeGenerateOutcome({ closedBy: 'handed_to_canvas', generating: shotIds, failedBeforeSending: [], removed: [], takenByCanvas: [], undecided: [] })
   const nextAction: LaneToolNextAction = { kind: outcome.kind, userSees: outcome.userSees, operationId }
   const call: AssistantMessage = { ...assistantCall(), content: [{ type: 'toolCall', id: GENERATE_CALL, name: 'generate', arguments: { operationId } }] }
-  const asked = { ...userEntry, message: { ...userEntry.message, content: [{ type: 'text' as const, text: english ? 'Make the three paper-boat shots.' : '把纸船那三段做出来。' }] } }
+  const single = shotIds.length === 1
+  const request = single
+    ? (english ? 'Make a 4s video of a paper boat drifting in a puddle.' : '帮我做一段 4 秒的纸船在水洼里漂的视频。')
+    : (english ? `Generate ${shotIds.length} paper-boat shots at 480p · 4s.` : `按分镜生成 ${shotIds.length} 段纸船视频，480p · 4s。`)
+  // 单镜保留旧回合那句已经过时的原话，确保重放时真实状态仍在它下面。
+  const text = single
+    ? (english ? 'The 4s paper-boat video is running… check the task list for progress.' : '纸船在水洼里漂的 4 秒视频正在跑……去任务列表看进度吧。')
+    : (english ? `Submitted ${shotIds.length} videos. Live status updates appear below as each shot finishes.` : `已提交 ${shotIds.length} 段视频，完成后会直接出现在下方画布节点里。`)
+  const asked = { ...userEntry, message: { ...userEntry.message, content: [{ type: 'text' as const, text: request }] } }
   return snapshot([
     asked,
     { id: 'e2', parentId: 'e1', seq: 2, timestamp: AT, type: 'message', message: call },
@@ -188,6 +196,10 @@ export function laneSnapshotGenerateDone(operationId: string, shotIds: readonly 
         isError: false,
         timestamp: AT + 400,
       },
+    },
+    {
+      id: 'e4', parentId: 'e3', seq: 4, timestamp: AT + 500, type: 'message',
+      message: { ...assistantCall(), content: [{ type: 'text', text: closing ?? text }], stopReason: 'stop', timestamp: AT + 500 },
     },
   ])
 }

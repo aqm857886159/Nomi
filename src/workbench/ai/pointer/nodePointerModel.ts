@@ -64,7 +64,7 @@ export type PointerModel = {
   title: string
   status: string | null
   hostStatus?: string
-  summary: (form: 'card' | 'row' | 'side') => readonly string[]
+  summary: (form: Parameters<typeof nodePointerSummary>[1]) => readonly string[]
   aspect: number
   portrait: boolean
 }
