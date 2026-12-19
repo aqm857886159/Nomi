@@ -1,7 +1,6 @@
 import type { PlanCandidate } from "./executionContract";
 import {
   projectMultiShotPreview,
-  type ModelPricing,
   type MultiShotPreviewProjection,
 } from "../productionRun/shotPricing";
 import {
@@ -10,7 +9,7 @@ import {
   normalizeVideoCandidate,
   shotDurationSeconds,
 } from "./mcpGenerationVideoResolve";
-import type { VideoModelCandidate } from "../shared/videoCapabilities/recommendation";
+import type { GenerationPlanningCoreDependencies } from "./generationPlanningDependencies";
 
 type PreviewOperation = Readonly<{
   shots?: ReadonlyArray<Readonly<{
@@ -21,10 +20,7 @@ type PreviewOperation = Readonly<{
   }>>;
 }>;
 
-type PreviewOptions = Readonly<{
-  videoModelCandidates?: readonly VideoModelCandidate[];
-  resolveModelPricing?: (providerId: string, modelId: string) => ModelPricing | undefined;
-}>;
+type PreviewOptions = Readonly<Pick<GenerationPlanningCoreDependencies, "videoModelCandidates" | "resolveModelPricing" | "resolveShotPrice">>;
 
 /**
  * Build the provider-free preview for one semantic operation.  Multi-shot
@@ -60,7 +56,8 @@ export function projectGenerationOperationPreview(
   return projectMultiShotPreview({
     shots,
     resolvePricing: (providerId, modelId) => options.resolveModelPricing?.(providerId, modelId),
-    durationSeconds: (candidate) => shotDurationSeconds(candidate as PlanCandidate),
+    ...(options.resolveShotPrice ? { resolveShotPrice: options.resolveShotPrice } : {}),
+    durationSeconds: shotDurationSeconds,
     currency: "CNY",
   });
 }

@@ -1,6 +1,6 @@
 import type { PlanCandidate, ExecutionContractV1 } from "./executionContract";
 import type { GenerationAuthorizationPreparation, GenerationOperation, GenerationOperationStore } from "./generationOperationTypes";
-import type { LiveGenerationRegistry } from "./liveGenerationRuntime";
+import type { GenerationCallCatalog, LiveGenerationRegistry } from "./liveGenerationRuntime";
 import type { AssertReferencesResolvable, GenerationSealMultiShot, StoryboardPlanResult } from "./mcpGenerationMultiShot";
 import type { ProjectLeaseV2 } from "./projectLease";
 import type { AssetReferenceIdentity } from "./semanticGenerationCandidate";
@@ -62,13 +62,8 @@ export type GenerationPlanningCoreDependencies = {
     input: VideoGenerationRecommendationInput,
     candidates: readonly VideoModelCandidate[],
   ) => VideoGenerationRecommendationResult;
-  /**
-   * P4 S2: resolve the catalog pricing row for a provider/model identity (candidate.providerId maps
-   * to the catalog vendorKey). preview derives per-shot single prices from it; gate_request feeds the
-   * derived amount into the receipt's maximumCost (replacing the ¥0 placeholder). Omitted → preview
-   * 与 gate_request 都如实报「价格未知」（`maximumCost: null` + `unknownShotCount`），生成照常进行；
-   * an unknown price is never represented as a zero ceiling.
-   */
+  /** 预览与授权共用入口目录的逐镜查价。仅提供模型行的静态目录仍按行算价。 */
+  resolveShotPrice?: GenerationCallCatalog["resolveShotPrice"];
   resolveModelPricing?: (providerId: string, modelId: string) => ModelPricing | undefined;
   /**
    * P4 S6.5 `scriptText` 入口: turn a script into a shot list (the storyboard planner — an LLM拟稿). Called
@@ -98,7 +93,7 @@ export type GenerationPlanningCoreDependencies = {
 };
 
 /** 目录给的那几样：宿主不许自己递，只能经 `catalog.openCall()` 一起来，保证同一版。 */
-export type CatalogOwned = "registry" | "providerReadiness" | "videoModelCandidates" | "defaultModelForTaskKind" | "resolveModelPricing";
+export type CatalogOwned = keyof GenerationCallCatalog;
 
 /** 一次调用之内的全部依赖。核对结果有哪几种由装配入口的签名定（`mcpGenerationTools.ts`），这里只收它。 */
 export type GenerationPlanningCallDependenciesOf<Outcome extends string> = GenerationPlanningCoreDependencies & {
