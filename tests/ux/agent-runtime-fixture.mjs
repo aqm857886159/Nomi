@@ -321,7 +321,7 @@ function beginStream(state) {
   return frame(state, { role: 'assistant', content: '' })
 }
 
-function sendReply(state, reply) {
+export function sendReply(state, reply) {
   if (!canWrite(state.response)) return
   if (reply.type === 'http-error') { jsonResponse(state.response, reply.status, reply.json); return }
   let wire = beginStream(state)
