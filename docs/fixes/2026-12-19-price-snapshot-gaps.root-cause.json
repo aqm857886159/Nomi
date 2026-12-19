@@ -1,0 +1,230 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "同一份 8 秒样片请求在画布先换父行后报价 0.76864 USD，令牌入口直接询价却返回 not-listed。"
+  },
+  "id": "2026-12-19-price-snapshot-gaps",
+  "problem_type": "最终请求的公开报价依赖调用方预处理和未登记的模型计费事实",
+  "symptom": "默认 Seedream 5.0 Pro 文生图、带本地参考的 GPT Image 2 和主进程直接收到的 Seedance 2.5 样片都报未知，画布与令牌对同一个样片可能得出不同价格。",
+  "direct_cause": "5.0 Pro 的 output_format 被拒，GPT Image 2 快照缺输入图费率。只有渲染层按父行询价，主进程原样走样片映射产生无法直接计价的 draft。",
+  "class_root": "设计时只规定了最终询价的入口，仍让调用方选择计费身份。vendorPriceKeyCensus 只查键是否分类，未验证已核参数及快照刷新后能否真的报出价。",
+  "affected_population": [
+    "发送上述文生图、改图或样片的创作者，以及替同一请求报价的批量条、Agent 和花钱令牌。"
+  ],
+  "scope_paths": [
+    "electron/ai/onboarding/vendorPriceRequest.ts",
+    "electron/ai/onboarding/vendorPricePreview.ts",
+    "electron/catalog/priceSnapshotNormalize.ts",
+    "electron/catalog/priceSnapshot.json",
+    "electron/shared/videoCapabilities/sampleMode.ts",
+    "src/workbench/generationCanvas/spend/useNodePricePreview.ts"
+  ],
+  "entry_points": [
+    "画布 priceRequest → onboardingIpc → quoteFinalRequest",
+    "主进程 quoteSpendLine → quoteFinalRequest",
+    "预览与令牌共用 electron/ai/onboarding/vendorPricePreview.ts#quoteFinalRequest → electron/ai/onboarding/vendorPriceRequest.ts#selectPriceRequest → electron/shared/videoCapabilities/sampleMode.ts#sampleBillingRequest",
+    "scripts/refresh-price-snapshot.mjs → electron/catalog/priceSnapshotNormalize.ts#normalizeApimartModel"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation.md",
+      "checked_at": "2026-12-19",
+      "purpose": "核对输出格式及关闭审核的计费说明，未确认开启审核免费。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=doubao-seedream-5-0-pro",
+      "checked_at": "2026-12-19",
+      "purpose": "核对 2K 单价 0.072 USD，输入图每张 0.0024，首张免费。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2/generation.md",
+      "checked_at": "2026-12-19",
+      "purpose": "核对最多 15 张参考图与按输出分辨率计费的约定。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=gpt-image-2",
+      "checked_at": "2026-12-19",
+      "purpose": "核对三档单价与输入图单价字段缺省。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation.md#draft-mode-billing",
+      "checked_at": "2026-12-19",
+      "purpose": "样片取 480p，凭样片号出成片按实际 token 用量结算。"
+    }
+  ],
+  "invariants": [
+    "同一原请求在画布预览与令牌上得到相同价格或未知原因。计费投影不改任务身份。",
+    "只对已核实型号采用无关键或零输入图费率，保留供应商显式费率与不确定的状态。",
+    "样片按父型号的样片档计费，顶层 resolution 与 archetypeInput 中已有的 resolution 一致。出高清保留 draft_task_id 和 token 原因。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/ai/onboarding/vendorPriceRequest.ts",
+    "tests": [
+      "electron/ai/onboarding/vendorPriceRequest.test.ts",
+      "electron/ai/onboarding/vendorPricePreview.test.ts",
+      "electron/catalog/priceSnapshotNormalize.test.ts",
+      "electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts",
+      "electron/shared/videoCapabilities/sampleMode.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-29",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "quoteReferenceSpec"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "symbol": "quoteFinalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "selectPriceRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "sampleBillingRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "selectPriceRequest"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "classifyPriceKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/priceSnapshotNormalize.ts",
+      "symbol": "listedPerImage"
+    },
+    {
+      "kind": "read",
+      "path": "electron/spendQuote.ts",
+      "symbol": "quoteFinalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
+      "symbol": "priceRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/videoCapabilities/sampleMode.ts",
+      "symbol": "narrowResolution"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/refresh-price-snapshot.mjs",
+      "symbol": "normalizeApimartModel"
+    }
+  ],
+  "door_reduction": {
+    "before": 11,
+    "after": 11,
+    "why_not": "画布构造原请求，预览和花钱分别读同一报价，设置读已规范化的参考规格。报价与只取询价都须选映射、判键。档案定义样片档位，刷新脚本核对计费单位并写快照。样片投影从画布移到共用入口，调用点仍只有一个。"
+  },
+  "generality_proof": "按目录档案声明的 sampleOf 选择计费映射与清晰度，所有请求入口共享同一处决定。刷新与运行时共用快照，只有已核过的型号能把缺失费率解释成零。用旧案 Seedance 2.5 普通生成、样片、出高清和两款图片的正反例复查，要求跨入口差异和下次刷新回退均为零，未达重开。",
+  "shared_boundaries": [
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "classifyPriceKey",
+      "responsibility": "对线上型号逐键判定可否按快照询价，未知键禁止报数。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "quoteFinalRequest",
+      "responsibility": "按同一个计费请求和快照向调用方返回目录价、公开价或明确未知原因。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/ai/onboarding/onboardingIpc.ts",
+      "entry_point": "quoteFinalRequest",
+      "disposition": "enforced",
+      "evidence": "预览 IPC 直接转交原请求，单镜和批量条不再预先换行。"
+    },
+    {
+      "path": "electron/spendQuote.ts",
+      "entry_point": "quoteSpendLine",
+      "disposition": "enforced",
+      "evidence": "令牌保持执行目录键，报价按同一个 quoteFinalRequest 计价。"
+    },
+    {
+      "path": "electron/ai/onboarding/modelSettingsUsage.ts",
+      "entry_point": "readModelUnitPrices",
+      "disposition": "not-affected",
+      "evidence": "设置页只问固定规格，调用 quoteReferenceSpec 前已规范化线上型号，不构造样片请求。"
+    }
+  ],
+  "recurrence_of": "2026-11-26-apimart-price-keys",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "新增带参考的模型、刷新快照或新增直接询价入口都可能让可知价格消失。",
+    "same_class_scan": [
+      "door-map.mjs quoteFinalRequest selectPriceRequest sampleBillingRequest 覆盖预览、令牌与只取询价的路径。",
+      "检索 inputImageRate、input_image_paid_price，核对刷新、快照校验、按张下限与未核型号。",
+      "检索 draft_task_id、quoteReferenceSpec，核对样片、出高清及设置页参考规格。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/ai/onboarding/vendorPriceRequest.ts",
+    "invariant": "视频请求在选计费映射前统一判断是否按样片计费。保留执行行的自填价优先级，样片未单独填价时按父行计价。公开价按最终报文分类并查同一份快照。",
+    "failure_mode": "未核输出键、未知输入费率和按 token 结算分别保留 not-listed、input-media、token。",
+    "exception_policy": "none",
+    "strategy": "删除渲染层独自改写的路径，交由 selectPriceRequest 调用 sampleBillingRequest。已核无关键按线上型号登记，已核参考图费率随快照生成。",
+    "artifacts": [
+      "electron/ai/onboarding/vendorPriceRequest.ts",
+      "electron/ai/onboarding/vendorPricePreview.ts",
+      "electron/shared/videoCapabilities/sampleMode.ts",
+      "electron/catalog/priceSnapshotNormalize.ts",
+      "src/workbench/generationCanvas/spend/useNodePricePreview.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/ai/onboarding/vendorPriceRequest.test.ts",
+    "electron/ai/onboarding/vendorPricePreview.test.ts",
+    "electron/catalog/priceSnapshotNormalize.test.ts",
+    "electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts",
+    "electron/shared/videoCapabilities/sampleMode.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/ai/onboarding/vendorPriceRequest.test.ts",
+    "electron/ai/onboarding/vendorPricePreview.test.ts",
+    "electron/catalog/priceSnapshotNormalize.test.ts",
+    "electron/ai/onboarding/pricePreviewMatchesSubmittedWire.test.ts",
+    "electron/shared/videoCapabilities/sampleMode.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/spend/useNodePricePreview.ts"
+    ],
+    "rationale": "保留 useNodePricePreview.ts 和 priceRequest，删除其中对 sampleBillingRequest 的调用。原请求只清提示词后送主进程。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "供应商公开价及 HTTP 模板的业务映射由本仓维护，没有第三方依赖版本控制这些规则。",
+    "exit_criteria": []
+  },
+  "migration": "沿用既有模型键、任务与快照格式。旧样片仍凭原任务号出高清，授权与发送请求不改。",
+  "residual_risks": [
+    "供应商变更计费规则时需再次核对。已完成 zh-CN / en 真窗隔离截图验收（零付费调用）；未做付费生成与实际扣费对账。"
+  ]
+}

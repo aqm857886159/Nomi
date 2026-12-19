@@ -5,6 +5,7 @@ import { applyBuiltinSeeds } from "../../catalog/seedBuiltins";
 import { parsePriceSnapshot, type PriceSnapshotFile, type SnapshotModelRow, type VendorPriceSnapshot } from "../../catalog/priceSnapshotShape";
 import priceSnapshotJson from "../../catalog/priceSnapshot.json";
 import { priceFromSnapshot, quoteFinalRequest } from "./vendorPricePreview";
+import { renderFinalPriceRequest } from "./vendorPriceRequest";
 import { createGenerationNode } from "../../../src/workbench/generationCanvas/model/graphOps";
 import { priceRequest } from "../../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import type { CatalogState } from "../../catalog/types";
@@ -328,6 +329,26 @@ describe("quoteFinalRequest (by the final request body)", () => {
     const rFlare = quoteFinalRequest(flareReq, catalog);
     expect(rFlare).toMatchObject({ kind: "output-estimate", origin: "snapshot", unit: "usd" });
     expect(rFlare && rFlare.kind !== "unknown" ? rFlare.usd : 0).toBeCloseTo(0.034776, 9);
+  });
+  it.each([["1K", 0.0085], ["2K", 0.015], ["4K", 0.022]] as const)(
+    "GPT Image 2 edit with a local image and no size uses the %s output floor", (resolution, usd) => {
+      const catalog = seeded();
+      const node = createGenerationNode({ id: "edit", kind: "image", prompt: "Add a lighthouse" });
+      const referenceImageUrls = ["nomi-local://asset/harbor.png"];
+      node.meta = { modelVendor: "apimart", modelKey: "gpt-image-2", archetype: { id: "gpt-image-2", modeId: "i2i" },
+        referenceImageUrls, resolution };
+      const payload = priceRequest(node, { nodes: [node], edges: [] })!;
+      expect(payload.request.kind).toBe("image_edit");
+      const final = renderFinalPriceRequest(payload, catalog);
+      expect(final).toMatchObject({ body: { model: "gpt-image-2", image_urls: referenceImageUrls, resolution: resolution.toLowerCase() } });
+      expect(final).not.toHaveProperty("body.size");
+      expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: "lower-bound", origin: "snapshot", unit: "usd", usd });
+    },
+  );
+  it("keeps input-media for an unverified per-image row in the committed snapshot", () => {
+    const snapshot = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!;
+    expect(priceFromSnapshot({ vendorKey: "apimart", modelId: "flux-3-image-klein", kind: "image",
+      resolution: "1K", count: 1, referenceCount: 1 }, snapshot)).toMatchObject({ kind: "unknown", reason: "input-media" });
   });
   it("Seedance 2.5 image-to-video with a reference image: lower bound (the old code returned nothing)", () => {
     const node = createGenerationNode({ id: "n", kind: "video", prompt: "go" });

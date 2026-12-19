@@ -27,6 +27,25 @@ describe("normalizeApimartModel", () => {
     expect(row("gpt-image-2")).toMatchObject({ billing: "per-unit", category: "image", unitRates: expect.any(Object) });
     expect(normalizeApimartModel("gpt-image-2", recorded.models["gpt-image-2"], null)).toBeNull();
   });
+  it("GPT Image 2 uses the verified edit rate only when the pricing API omits it", () => {
+    expect(row("gpt-image-2")).toMatchObject({
+      billing: "per-unit", inputImageRate: 0, unitRates: { "1k": 0.0085, "2k": 0.015, "4k": 0.022 },
+    });
+    const source = recorded.models["gpt-image-2"];
+    const withRate = (rate: unknown) => normalizeApimartModel("gpt-image-2",
+      { ...source, data: { ...source.data, input_image_paid_price: rate } }, recorded.list);
+    expect(withRate(0.004)).toMatchObject({ inputImageRate: 0.004 });
+    expect(withRate(null)).not.toHaveProperty("inputImageRate");
+    expect(withRate(-1)).not.toHaveProperty("inputImageRate");
+  });
+  it("an unverified per-image model does not inherit free image inputs", () => {
+    const id = "flux-3-image-klein";
+    const list = { success: true, data: { models: { image: [{ id, specification: "image", fixed_prices: { unit: "usd_per_image" } }] } } };
+    const detail = { success: true, data: { model_name: id, membership: { category: "image" }, paid_price: 0.009 } };
+    const unverified = normalizeApimartModel(id, detail, list);
+    expect(unverified).toMatchObject({ billing: "per-unit" });
+    expect(unverified).not.toHaveProperty("inputImageRate");
+  });
   it("garbage in → no row, no throw", () => {
     expect(normalizeApimartModel("x", null, null)).toBeNull();
     expect(normalizeApimartModel("x", { success: true, data: {} }, null)).toBeNull();

@@ -273,9 +273,11 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   });
   const model = priceModelOf(payload, catalog);
   const selection = selectPriceRequest(payload, catalog, model);
-  if (model?.pricing?.enabled) {
+  // 用户给执行行填的价优先。样片没有单独填价时，和公开价一样按档案声明的计费行报价。
+  const pricingModel = model?.pricing?.enabled ? model : selection?.model;
+  if (pricingModel?.pricing?.enabled) {
     const params = (selection?.request ?? payload.request).extras ?? {};
-    const userPriced = quoteUserCatalogPrice(payload.vendorKey, model, params, selection ? !selectionRenders(selection) : false, snapshot, vendorName);
+    const userPriced = quoteUserCatalogPrice(payload.vendorKey, pricingModel, params, selection ? !selectionRenders(selection) : false, snapshot, vendorName);
     if (userPriced) return userPriced;
   }
   // 官方价目只覆盖图片 / 视频：别的类别（音频、转写……）用户没填价就是「不走公开价目」，键上什么都不印。

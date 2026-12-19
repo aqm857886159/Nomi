@@ -16,6 +16,12 @@ const VERIFIED_PER_SECOND: Readonly<Record<string, { imageRefKeepsTier: boolean;
   "seedance-2.5": { imageRefKeepsTier: true, tokenSettledTiers: ["4k"] },
 };
 
+// 2026-12-19 核对 https://docs.apimart.ai/en/api-reference/images/gpt-image-2/generation.md
+// 最多 15 张参考图，按输出分辨率档计费。仅在单模型价目未列输入图单价时使用。
+const VERIFIED_PER_IMAGE_EDIT: Readonly<Record<string, { inputImageRate: number }>> = {
+  "gpt-image-2": { inputImageRate: 0 },
+};
+
 /** 官方总表里这个图片模型的单价单位明写「每张」（`usd_per_image`）才算——单靠单模型接口看不出单位。 */
 function listedPerImage(imageList: unknown, modelId: string): boolean {
   if (!isJsonRecord(imageList) || imageList.success !== true || !isJsonRecord(imageList.data) || !isJsonRecord(imageList.data.models)) return false;
@@ -75,8 +81,9 @@ export function normalizeApimartModel(modelId: string, detail: unknown, imageLis
   if (category === "image" && !listedPerImage(imageList, modelId)) return null;
   const rates = rateTable(d);
   if (!rates) return null;
-  const inputImageRate = typeof d.input_image_paid_price === "number" && Number.isFinite(d.input_image_paid_price) && d.input_image_paid_price >= 0
-    ? d.input_image_paid_price : undefined;
+  const inputRate = category === "image" && d.input_image_paid_price === undefined
+    ? VERIFIED_PER_IMAGE_EDIT[modelId]?.inputImageRate : d.input_image_paid_price;
+  const inputImageRate = typeof inputRate === "number" && Number.isFinite(inputRate) && inputRate >= 0 ? inputRate : undefined;
   const layerSplit = category === "image" ? layerSplitOf(d) : undefined;
   return {
     billing: "per-unit", category: category as SnapshotCategory, unitRates: rates.table,
