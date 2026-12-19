@@ -20,7 +20,7 @@ import { createProductionGenerationOperationStore } from "../productionRun/produ
 import { createProductionRunRepository } from "../productionRun/productionRunRepository";
 import { createProductionRunService } from "../productionRun/productionRunService";
 import type { CatalogState } from "../catalog/types";
-import { withFixedCatalog } from "./generationFixedCatalog.testkit";
+import { fixedCatalogCall, withFixedCatalog } from "./generationFixedCatalog.testkit";
 
 const videoModelCandidates = buildVideoModelCandidates([
   { provider: "apimart", modelKey: "doubao-seedance-2.0", label: "Seedance 2.0" },
@@ -705,6 +705,12 @@ describe("semantic MCP generation tools", () => {
         ? { cost: 10, enabled: true, specCosts: [{ specKey: "aspectRatio:1:1", cost: 4, enabled: true }] }
         : undefined;
 
+    it("prices shots from the static catalog's model rows and keeps missing rows unknown", () => {
+      const call = fixedCatalogCall(registry, { resolveModelPricing }).openCall();
+      expect(call.resolveShotPrice(candidate())).toEqual({ known: true, amount: 14 });
+      expect(call.resolveShotPrice(candidate({ modelId: "unpriced" }))).toEqual({ known: false });
+    });
+
     it("projects a known per-shot price + total on preview without any provider call", async () => {
       const operations = createInMemoryGenerationOperationStore();
       const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, resolveModelPricing, now: () => "2026-08-23T00:00:00.000Z" }));
@@ -720,7 +726,7 @@ describe("semantic MCP generation tools", () => {
       expect(preview.pricing.total).toEqual({ knownSubtotal: 14, unknownShotCount: 0, currency: "CNY" });
     });
 
-    it("reports the price as unknown on preview when no pricing resolver is wired", async () => {
+    it("reports the price as unknown on preview when the static catalog has no pricing rows", async () => {
       const operations = createInMemoryGenerationOperationStore();
       const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, now: () => "2026-08-23T00:00:00.000Z" }));
       const created = await handler({ capability: "create", params: { candidate: candidate() }, lease });

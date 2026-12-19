@@ -27,6 +27,7 @@
 | 仅手改快照，下次刷新 GPT 编辑又报 input-media | `priceSnapshotNormalize.test.ts` 同测缺项、显式费率和未核型号 |
 | 省略 size 的 4K 改图误报高档下限，逐镜授权漏掉父行自填价 | `vendorPricePreview.test.ts` 对照实际报文中的 size，`liveGenerationRuntime.test.ts` 对照父行 480p、样片自填价与出高清 |
 | 信封记 5，规划预览和确认仍报未知 | `spendUnknownPriceParity.test.ts` 和 `mcpGenerationTools.test.ts` 对照父行基价 2 加 480p 规格价 3、单镜与多镜回执、信封和出高清 |
+| V-2067 B4 仅真目录强制逐镜查价，新目录仍可漏传，三处各自退回模型行 | 在 `GenerationCallCatalog` 和两处投影入参上要求逐镜查价，删除退路。`generationDomain.test.ts` 守住缺函数编译失败，`mcpGenerationTools.test.ts` 验证静态目录有价和缺行两种结果 |
 | 放宽整类输出格式或审核键，会给未核请求报数 | `vendorPriceRequest.test.ts` 对照 5.0 Pro、5.5 和开启审核 |
 
 ### 4. 靶子独立性检查
