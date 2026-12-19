@@ -57,11 +57,11 @@ describe("live generation runtime", () => {
   });
 
   it("projects the same parent 480p price for preview, gate rows and the sample contract", () => {
-    const { resolveShotPrice, resolveModelPricing } = sampleRuntime().current();
+    const { resolveShotPrice } = sampleRuntime().current();
     const candidate = { ...sampleContract, revision: 1 };
     const shots = [{ shotId: "sample", candidate, sceneOneLiner: candidate.prompt, providerModelText: candidate.modelId }];
-    const preview = projectGenerationOperationPreview({ shots }, candidate, { resolveShotPrice, resolveModelPricing });
-    const gate = buildMultiShotGateProjection({ shots, resolvePricing: resolveModelPricing, resolveShotPrice });
+    const preview = projectGenerationOperationPreview({ shots }, candidate, { resolveShotPrice });
+    const gate = buildMultiShotGateProjection({ shots, resolveShotPrice });
     const price = resolveShotPrice(sampleContract);
     expect(price).toEqual({ known: true, amount: 5 });
     expect(preview.shots[0].price).toEqual(price);
