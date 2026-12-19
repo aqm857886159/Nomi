@@ -61,7 +61,7 @@ export type RoughEstimateSpec = {
   basis: "official-token" | "official-tier";
   unitRates: Readonly<Record<string, number>>;
   defaultTier: string;
-  /** 视频分类中也可能只有固定的单次预扣，不能把它当秒价。 */
+  /** 固定预扣或已包含时长的组合档都按次计价。 */
   perCall?: true;
 };
 export type SnapshotTokenRow = { billing: "token"; category: SnapshotCategory; roughEstimate?: RoughEstimateSpec };
@@ -138,7 +138,7 @@ function validRoughEstimate(value: unknown, billing: "token" | "tiered"): boolea
     && rateTable(value.unitRates)
     && Object.keys(value.unitRates).every(key => key.length > 0 && key === key.trim().toLowerCase() && !/^token(?:-|$)/.test(key))
     && typeof value.defaultTier === "string" && Object.prototype.hasOwnProperty.call(value.unitRates, value.defaultTier)
-    && (value.perCall === undefined || (billing === "token" && value.perCall === true));
+    && (value.perCall === undefined || value.perCall === true);
 }
 
 function validRow(row: unknown): row is SnapshotModelRow {

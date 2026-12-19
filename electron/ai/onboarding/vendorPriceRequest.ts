@@ -57,7 +57,7 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   mode: 'std / pro 档位仅用于匹配公开参考价',
   grounding: '联网检索开关，计费页未核过',
   steps: '采样步数，计费页未核过',
-  source_task_id: '重生成来源任务，按来源任务计费，约价不会处理',
+  source_task_id: '来源任务未说明时长。再生成变换有独立计价行时只用它定位来源',
   background: '图片只有 auto 才不改价（priceQueryFromFinalRequest 里单独放行），其余值会改价',
   draft: '已声明的样片由 sampleBillingRequest 投影到父行，其他带 draft 的请求体不报价',
   draft_task_id: '样片转成片：按 token 单价结算（priceQueryFromFinalRequest 单独认这个键，给 token 原因），不进约价查询',
@@ -136,6 +136,8 @@ export type FinalPriceRequest = {
   builtinVendor: string
   kind: 'image' | 'video'
   model: Model
+  /** 计价身份通常为线上型号。再生成的报文沿用父型号，计价仍认操作自己的行。 */
+  modelId: string
   request: TaskRequest
   /** 渲染好、并经 `requestShape.allowedTransforms` 允许的变换规范化后的请求体。 */
   body: Record<string, unknown>
@@ -246,9 +248,10 @@ export function renderSelectionForSnapshot(
       ? applyRequestTransformSync(transform, rendered.body, { baseUrl: vendor.baseUrlHint ?? '', request })
       : rendered.body
     if (!isJsonRecord(body) || typeof body.model !== 'string' || !body.model.trim()) return { reason: 'not-listed' }
-    // 再生成模板可以按任务号或源文件提交。两者都不能借用变换后父型号的生成价。
-    if (isJsonRecord(operation.body) && 'source_task_id' in operation.body && body.model !== model.modelKey) return { reason: 'not-listed' }
-    return { vendorKey, builtinVendor, kind, model, request, body, ...(roughOnlyTransform ? { roughOnlyTransform: true } : {}) }
+    // 两种来源共用模板。按源文件提交时，最终报文里已经没有任务号。
+    const modelId = isJsonRecord(operation.body) && 'source_task_id' in operation.body ? model.modelKey : body.model
+    if (modelId !== body.model && (!transform || !snapshot.models[modelId])) return { reason: 'not-listed' }
+    return { vendorKey, builtinVendor, kind, model, modelId, request, body, ...(roughOnlyTransform ? { roughOnlyTransform: true } : {}) }
   } catch {
     // 模板渲染不出来：这次的选项还凑不成一次可问价的请求。
     return { reason: 'auto-param' }
@@ -281,7 +284,7 @@ function priceOutputCount(body: Record<string, unknown>): number {
 }
 
 /** 未渲染的参数只可用于有明确粗估档的行，不能据此生成正式报价。 */
-type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'kind' | 'body'> & { modelId: string }
+type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'modelId' | 'kind' | 'body'>
 
 /**
  * 能报价的请求：文生图 / 文生视频、图生视频（带参考图）、改图（带输入图），以及图层分离。
@@ -289,25 +292,25 @@ type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'kind' | '
  * 读不成询价的（带了没核过计费的键、模板认不出）给 `not-listed`，草稿没填全给 `auto-param`。
  */
 export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
-  const { vendorKey, kind, body } = final
+  const { vendorKey, modelId, kind, body } = final
   const rendered = 'model' in final ? final : null
   const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 常规报价只允许「会进查询」或「核过不改价」的键。
   // 样片转成片（请求体带样片号）：按 token 单价结算，用量出完才知道。
   if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }
-  const wireModel = 'modelId' in final ? final.modelId : body.model as string
-  const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(wireModel, key, resolvedSnapshot))
+  const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(modelId, key, resolvedSnapshot))
+    || (key === 'source_task_id' && rendered !== null && modelId !== body.model)
     || PRICE_MEDIA_INPUT_KEYS.has(key)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
-  const row = resolvedSnapshot && resolvedSnapshot.models[roughAliasOf(resolvedSnapshot, wireModel) ?? wireModel]
+  const row = resolvedSnapshot && resolvedSnapshot.models[roughAliasOf(resolvedSnapshot, modelId) ?? modelId]
   const roughOnly = (row?.billing === 'tiered' || row?.billing === 'token') && row.roughEstimate
   if (!rendered && !roughOnly) return { reason: 'not-listed' }
   const unsupported = Object.keys(body).filter(key => !quotable(key))
   // 仅识别过的输出选项可以按基础档粗估，未知键、审核费和无法解析的输入仍不进入常规报价。
   const assumedOptions = unsupported.length > 0 && row?.billing === 'per-unit'
     && (rendered?.request.kind === 'text_to_image' || rendered?.request.kind === 'text_to_video')
-    && unsupported.every(key => key !== 'nsfw_check' && key !== 'draft' && classifyPriceKey(wireModel, key, resolvedSnapshot) === 'unquotable')
+    && unsupported.every(key => key !== 'nsfw_check' && key !== 'draft' && classifyPriceKey(modelId, key, resolvedSnapshot) === 'unquotable')
   if (unsupported.length && !assumedOptions && !roughOnly) return { reason: 'not-listed' }
 
   const imageUrls = body.image_urls
@@ -365,7 +368,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
 
   return {
     query: {
-      vendorKey, modelId: wireModel, kind, count, durationSec,
+      vendorKey, modelId, kind, count, durationSec,
       size: typeof body.size === 'string' ? body.size : undefined,
       quality: typeof body.quality === 'string' ? body.quality : undefined,
       resolution: typeof body.resolution === 'string' ? body.resolution : roughOnly && typeof body.mode === 'string' ? body.mode : undefined,

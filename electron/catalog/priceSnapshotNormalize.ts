@@ -119,6 +119,20 @@ export function normalizeApimartModel(modelId: string, detail: unknown, imageLis
   if (d.model_name !== modelId || !isJsonRecord(d.membership)) return null;
   const category = d.membership.category;
   if (category !== "image" && category !== "video") return null;
+  if (category === "video" && d.billing_type === "resolution_duration" && isJsonRecord(d.resolution_duration_paid_prices)) {
+    const rates = new Map<string, number>();
+    for (const [key, value] of Object.entries(d.resolution_duration_paid_prices)) {
+      const tier = key.trim().toLowerCase();
+      if (/^\d+(?:p|k)-\d+s$/.test(tier) && positive(value)) rates.set(tier, value);
+    }
+    const spec = typeof d.default_spec === "string" ? d.default_spec.trim().toLowerCase() : "";
+    const defaultTier = rates.has(spec) ? spec : [...rates].filter(([tier]) => !tier.startsWith("4k-"))
+      .sort(([, left], [, right]) => left - right)[0]?.[0];
+    if (!defaultTier) return null;
+    return { billing: "tiered", category, roughEstimate: {
+      basis: "official-tier", unitRates: Object.fromEntries(rates), defaultTier, perCall: true,
+    } };
+  }
   const verified = VERIFIED_PER_SECOND[modelId];
   if (d.billing_tiers && !verified) return roughRow(d, category, "tiered");
   if (category === "image" && d.precharge_billing_type === "size_quality_token_formula" && d.billing_type === "tiered_token"

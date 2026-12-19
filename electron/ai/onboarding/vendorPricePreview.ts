@@ -170,10 +170,12 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     const size = typeof query.size === "string" ? query.size.toLowerCase() : undefined;
     const sizeKey = size && !autoResolution && resolution !== "1k" ? size + "@" + resolution : size;
     const tier = autoResolution ? defaultTier : resolution;
+    const baseTier = autoResolution ? defaultTier.replace(/-\d+s$/, "") : resolution;
+    const durationRate = perCall && video ? unitRates[`${baseTier}-${seconds}s`] : undefined;
     const audio = query.hasAudio === true
       ? unitRates[tier + "-audio"] ?? unitRates[tier + "-sound"] ?? (tier === "std" ? unitRates.sound : undefined)
       : undefined;
-    const rate = audio ?? (sizeKey ? unitRates[sizeKey] : undefined) ?? unitRates[tier] ?? unitRates[defaultTier];
+    const rate = durationRate ?? audio ?? (sizeKey ? unitRates[sizeKey] : undefined) ?? unitRates[tier] ?? unitRates[defaultTier];
     const price = rough(basis, rate * (perCall ? 1 : seconds) * query.count);
     return perCall && price.kind === "rough" ? { ...price, perCall } : price;
   }
@@ -350,10 +352,10 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   if (!final && (selection || model?.customCall)) return unknown("not-listed", model?.modelKey);
   const rendered = final && !("reason" in final) ? final : null;
   const body: Record<string, unknown> = rendered?.body ?? payload.request.extras ?? {};
-  const id = rendered ? body.model : model?.modelKey ?? body.modelKey;
+  const id = rendered?.modelId ?? model?.modelKey ?? body.modelKey;
   const reason = final && "reason" in final ? final.reason : "not-listed";
   if (typeof id !== "string" || !id) return unknown(reason);
-  const row = snapshot.models[id];
+  const row = snapshot.models[roughAliasOf(snapshot, id) ?? id];
   if (!rendered) {
     if (!row || row.category !== requestKind || (row.billing !== "token" && row.billing !== "tiered")) return unknown(reason, id);
     if (!row.roughEstimate) return unknown(row.billing, id);

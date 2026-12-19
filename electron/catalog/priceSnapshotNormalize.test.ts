@@ -8,6 +8,31 @@ import { parsePriceSnapshot } from "./priceSnapshotShape";
 const row = (id: keyof typeof recorded.models) => normalizeApimartModel(id, recorded.models[id], recorded.list);
 
 describe("normalizeApimartModel", () => {
+  it("keeps resolution-duration prices per call and prefers the published default", () => {
+    const model_name = "Omni-Flash-Ext";
+    const normalize = (default_spec: string, resolution_duration_paid_prices: Record<string, number>) =>
+      normalizeApimartModel(model_name, { success: true, data: {
+        model_name, membership: { category: "video" }, billing_type: "resolution_duration",
+        default_spec, paid_price: 0.3, resolution_duration_paid_prices,
+      } }, null);
+    expect(normalize("720P-6S", { "360P-4s": 0.15, "720P-6s": 0.3, "1080P-8s": 0.35, "4K-10s": 0.9, "720P-4s": 0 }))
+      .toEqual({ billing: "tiered", category: "video", roughEstimate: {
+        basis: "official-tier", defaultTier: "720p-6s", perCall: true,
+        unitRates: { "360p-4s": 0.15, "720p-6s": 0.3, "1080p-8s": 0.35, "4k-10s": 0.9 },
+      } });
+    expect(normalize("missing", { "4K-4s": 0.1, "720P-8s": 0.35, "720P-4s": 0.25, "1080P-4s": 0.25 }))
+      .toHaveProperty("roughEstimate.defaultTier", "720p-4s");
+    expect(normalize("missing", { "720P-6s": -1, "4K-4s": 0.75 })).toBeNull();
+  });
+  it("keeps fixed-length videos on their per-second rate table", () => {
+    const model_name = "veo3.1-fast";
+    const result = normalizeApimartModel(model_name, { success: true, data: {
+      model_name, membership: { category: "video" }, billing_type: "per_second", duration_options: [8],
+      resolution_paid_prices: { "720P": 0.075, "1080P": 0.09375, "4K": 0.225 },
+    } }, null);
+    expect(result).toMatchObject({ billing: "per-unit", unitRates: { "720p": 0.075, "1080p": 0.09375, "4k": 0.225 } });
+    expect(result).toEqual(priceSnapshot.vendors.apimart.models[model_name]);
+  });
   it("Seedance 2.5: per-second tiers, input tier noted, image reference keeps the tier (doc-verified), 4K settled by tokens", () => {
     // 形状取自 2026-12-14 的真实响应：按秒计费 + token* 档位表 + 每秒单价（含 -input 档）。
     const detail = { success: true, data: { model_name: "seedance-2.5", membership: { category: "video" }, billing_type: "per_second",
@@ -86,7 +111,7 @@ describe("normalizeApimartModel", () => {
     expect(result).toHaveProperty("roughEstimate.defaultTier", defaultTier);
     expect(result).not.toHaveProperty("roughEstimate.unitRates.*");
   });
-  it("matches the default tiers and rates of all 17 token and 12 tiered APIMart rows", () => {
+  it("matches the default tiers and rates of all 17 token and 13 tiered rows", () => {
     const rows = parsePriceSnapshot(priceSnapshot).vendors.apimart!.models;
     const defaults: Record<string, [string, number]> = {};
     const counts = { token: 0, tiered: 0 };
@@ -96,12 +121,13 @@ describe("normalizeApimartModel", () => {
       const { defaultTier, unitRates, perCall } = model.roughEstimate!;
       expect(defaultTier, id).not.toBe("4k");
       if (Object.keys(unitRates).length > 1) expect(unitRates, id).not.toHaveProperty("*");
-      expect(perCall === true, id).toBe(id === "MiniMax-H3-Context-IR");
+      expect(perCall === true, id).toBe(id === "MiniMax-H3-Context-IR" || id === "Omni-Flash-Ext");
       defaults[id] = [defaultTier, unitRates[defaultTier]!];
     }
-    expect(counts).toEqual({ token: 17, tiered: 12 });
+    expect(counts).toEqual({ token: 17, tiered: 13 });
     expect(defaults).toEqual({
       "MiniMax-H3-Context-IR": ["*", 0.1],
+      "Omni-Flash-Ext": ["720p-6s", 0.3],
       "gemini-2.5-flash-image-preview-official": ["*", 0.0312],
       "gemini-3-pro-image-preview-official": ["default", 0.1072],
       "gemini-3.1-flash-image-preview-official": ["1k", 0.0536],

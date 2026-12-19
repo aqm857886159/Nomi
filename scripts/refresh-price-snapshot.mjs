@@ -26,13 +26,17 @@ async function getJson(url) {
   throw new Error(`${url} 一直被限流`)
 }
 
+// 总表可能漏列变体，仍按独立的单模型价目刷新。
+const EXTRA_APIMART_MODEL_IDS = ['veo3.1-fast', 'veo3.1-quality']
+
 async function apimart() {
   const { listPath, modelPath } = APIMART_VENDOR_SEED.publicPricing
   const origin = APIMART_VENDOR_SEED.baseUrl
   const list = await getJson(new URL(listPath, origin).href)
   const rows = (kind) => (Array.isArray(list?.data?.models?.[kind]) ? list.data.models[kind] : [])
   const imageList = { success: true, data: { models: { image: rows('image') } } }
-  const ids = [...rows('image'), ...rows('video')].map((row) => row.id).sort()
+  const listedIds = [...rows('image'), ...rows('video')].map((row) => row.id)
+  const ids = [...new Set([...listedIds, ...EXTRA_APIMART_MODEL_IDS])].sort()
   const models = {}
   for (const id of ids) {
     const detail = await getJson(`${new URL(modelPath, origin).href}?model=${encodeURIComponent(id)}`)
@@ -49,6 +53,7 @@ async function apimart() {
       roughOnlyTransforms: ['apimart-minimax-h3', 'apimart-omni-flash-ext-contract', 'apimart-nano-banana-3-edit', 'apimart-gpt-image-26-edit'],
       // 旧价目名见 seedream.ts 与 grokImagine15Video.ts 的 identifierPatterns。线上名有独立价格时直接用线上名。
       roughAliases: {
+        'gemini-omni-1.1-flash-ext': 'Omni-Flash-Ext',
         'gemini-nano-banana-3-ext': 'nano-banana-3-ext', // tests/fixtures/vendor-official/apimart/gemini-nano-banana-3-ext.json
         'seedream-4.5': 'seedream-4-5',
         'grok-imagine-1.5-video-ext': 'grok-imagine-1.5-video-apimart',

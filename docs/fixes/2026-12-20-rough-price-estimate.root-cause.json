@@ -6,9 +6,9 @@
   },
   "id": "2026-12-20-rough-price-estimate",
   "problem_type": "公开价目有预扣或参考档，预览与授权缺少不同的可信度边界",
-  "symptom": "部分模型在发送前没有参考价。首轮粗估把标准视频算成 4K，把普通图片算成高额预扣，样片转成片也可能误报金额。",
-  "direct_cause": "归一先前丢失输出档，首轮按键名排序或通配价选档，漏了标准档和独立声音档。粗估另拼询价丢失请求字段，按次标记也未传到设置页。",
-  "class_root": "设计时缺少贯穿归一、询价和展示的粗估契约。验收只检查有正数，未比对默认档、单位和必须保持未知的请求。",
+  "symptom": "创作者无法比较三条默认视频请求及高质变体的费用。早期粗估还会高估标准档，或给样片转成片误报金额。",
+  "direct_cause": "归一丢弃了清晰度与时长组合档，刷新只读总表会漏掉固定八秒的变体。再生成报文使用父型号，询价直接拒绝了该操作，来源任务号也被当作未定价开关。",
+  "class_root": "刷新和询价未完整保留操作的计费身份与单位。旧普查允许指定默认请求缺价，未要求所有默认请求都能得到可比较的正价。",
   "affected_population": [
     "用官方价目估算图片和视频、核对批量额度与发送前余额的创作者。"
   ],
@@ -39,9 +39,35 @@
       "url": "https://api.apimart.ai/api/pricing/model?model=seedance-2-5-flash",
       "checked_at": "2026-12-20",
       "purpose": "核对协调线提供的官方单模型响应中每秒分辨率表与按百万 token 结算的档位。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=Omni-Flash-Ext",
+      "checked_at": "2026-12-20",
+      "purpose": "按所提供的官方响应核对 16 个清晰度和时长组合的单次价格及默认规格。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=veo3.1-fast",
+      "checked_at": "2026-12-20",
+      "purpose": "核对快速档的分辨率秒价和固定八秒时长。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=veo3.1-quality",
+      "checked_at": "2026-12-20",
+      "purpose": "核对高质变体的独立秒价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://metaso.cn/api/h3/prices",
+      "checked_at": "2026-12-20",
+      "purpose": "核对再生成 2K 输出每秒 6.8 点，前五张输入图免费，之后每张 4.37 点。"
     }
   ],
   "invariants": [
+    "按 #7873842300，快照覆盖的内置图片与视频默认请求均须返回有限正价。priceSnapshotCoverage.test.ts 以 expect(unknown).toEqual([]) 要求零缺口，任意一条未知即失败。",
+    "组合档按次粗估，固定时长变体按所选型号的秒价计费。再生成只读操作自己的价格与日期，未给时长时按五秒粗估，显式未列的输出档仍未知。",
     "有可靠参考费率的请求给带日期和依据的正数，粗估仅能走展示分支。",
     "创作者能按实际模式、声音和尺寸比较输出费。缺省参数使用基础档，按次预扣不能标秒价，样片转成片仍显示 token 未知。",
     "粗估按未知名额授权，不进小计、目录账本、确认金额和充值缺额。"
@@ -157,6 +183,16 @@
   "shared_boundaries": [
     {
       "path": "electron/catalog/priceSnapshotNormalize.ts",
+      "symbol": "normalizeApimartModel",
+      "responsibility": "按计费单位分开归一按次组合档和按秒输出档。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "renderSelectionForSnapshot",
+      "responsibility": "保留最终报文，同时为使用父型号的再生成操作传递独立计费身份。"
+    },
+    {
+      "path": "electron/catalog/priceSnapshotNormalize.ts",
       "symbol": "roughRow",
       "responsibility": "归一输出档时保留标准费率，优先选用明确的基础规格。"
     },
@@ -183,6 +219,18 @@
   ],
   "same_class_entry_points": [
     {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "entry_point": "quoteFinalRequest",
+      "disposition": "enforced",
+      "evidence": "按变换后的请求读取变体与固定时长，再生成沿用独立计价行，缺行不借用父价。"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "entry_point": "quoteReferenceSpec",
+      "disposition": "enforced",
+      "evidence": "与发送前询价共用 priceFromSnapshot，按次档优先匹配清晰度和时长，金额只乘输出份数。"
+    },
+    {
       "path": "src/workbench/generationCanvas/spend/useSendCost.ts",
       "entry_point": "sendCostState",
       "disposition": "enforced",
@@ -206,6 +254,8 @@
     "classification": "recurring",
     "reason": "后续任意新模型、输入条件、供应商刷新或金额读者都会遇到同一展示与授权区别。",
     "same_class_scan": [
+      "核对 metasoVideos.ts 的两种来源和 metasoRequestTransforms.ts 的父型号改写，追踪 source_task_id 的分类和未传时长。",
+      "核对组合档的线上别名、两个固定时长变体的映射、刷新清单和归一测试的全表计数。",
       "git grep quoteFinalRequest 核对 onboardingIpc 和 spendQuote 两个入口。",
       "git grep priceBucketAmount、sumPricesByUnit、printableQuote 核对令牌、批量条与 Agent 逐镜消费。"
     ]
@@ -218,8 +268,9 @@
     "invariant": "VendorPriceRough 是 SnapshotPricePreview 的独立成员，无法赋值给 VendorPriceQuote。",
     "failure_mode": "无可用档位返回 unknown。粗估在分桶处返回 null，在发送状态中不产生 quote。",
     "exception_policy": "none",
-    "strategy": "保留原四种正式口径与金额类型，独立承载六类粗估，显示与确认按判别字段分别收窄。",
+    "strategy": "计价身份随渲染结果传递，快照保留组合档与按次标记。独立承载六类粗估，显示与确认按判别字段分别收窄。外部价目可能缺行，另用全量默认请求普查拦截漏价。",
     "artifacts": [
+      "scripts/refresh-price-snapshot.mjs",
       "electron/shared/contracts/vendorPricePreview.ts",
       "electron/ai/onboarding/vendorPricePreview.ts",
       "electron/ai/onboarding/vendorPriceRequest.ts",
@@ -247,6 +298,8 @@
   ],
   "class_regression_tests": [
     "electron/catalog/priceSnapshotCoverage.test.ts",
+    "electron/catalog/metaso.test.ts",
+    "electron/catalog/metasoLoopback.test.ts",
     "electron/parity/spendUnknownPriceParity.test.ts",
     "electron/ai/onboarding/vendorPricePreview.test.ts",
     "electron/catalog/priceSnapshotNormalize.test.ts",
@@ -256,9 +309,9 @@
     "src/workbench/generationCanvas/spend/sendCostLowBalance.test.ts"
   ],
   "legacy_paths": {
-    "status": "not-applicable",
-    "removed_paths": [],
-    "rationale": "vendorPricePreview.ts 和 priceSnapshotNormalize.ts 均在原文件内更新，继续承担询价和归一职责，没有废弃或删除文件。"
+    "status": "removed",
+    "removed_paths": ["electron/catalog/priceSnapshotCoverage.test.ts"],
+    "rationale": "删除默认缺价名单及其比对分支，普查对所有已接入价目的默认请求执行同一标准。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",

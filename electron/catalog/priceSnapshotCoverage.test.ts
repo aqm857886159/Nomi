@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import gaps from "../../scripts/price-unknown-gap-baseline.json";
 import { priceFromSnapshot, quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import type { VendorPricePreview, VendorPriceRequest } from "../shared/contracts/vendorPricePreview";
 import { modeTransportFor, resolveModelArchetype } from "../shared/modelArchetypes";
@@ -33,10 +32,24 @@ describe("default media price coverage", () => {
       }
     }
     expect(classes.token).toBeGreaterThanOrEqual(17);
-    expect(classes.tiered).toBeGreaterThanOrEqual(12);
+    expect(classes.tiered).toBeGreaterThanOrEqual(13);
   });
 
-  it("runs every active image/video default through the real mappings and rejects new or stale gaps", () => {
+  it.each([
+    ["apimart", "Omni-Flash-Ext", "rough", { modelKey: "Omni-Flash-Ext" }],
+    ["apimart", "veo3.1-fast", "estimate", { modelKey: "veo3.1-fast" }],
+    ["apimart", "veo3.1-quality", "estimate", { modelKey: "veo3.1-fast", archetype: { id: "veo-3.1", modeId: "t2v", variantId: "quality" } }],
+    ["metaso", "MiniMax-H3-Regeneration", "rough", { modelKey: "MiniMax-H3-Regeneration", source_task_id: "source-job" }],
+  ] as const)("prices %s/%s through its catalog mapping", (vendorKey, modelId, kind, extras) => {
+    const price = quoteFinalRequest({ vendorKey, request: {
+      kind: "text_to_video", prompt: "source_task_id" in extras ? "" : "Waves", extras,
+    } }, catalog);
+    numeric(price, vendorKey + "/" + modelId);
+    expect(price).toMatchObject({ kind, origin: "snapshot" });
+    if (vendorKey === "apimart") expect(price).toHaveProperty("source", expect.stringContaining("?model=" + modelId));
+  });
+
+  it("requires zero gaps across active image/video defaults through the real mappings", () => {
     const unknown: string[] = [];
     const visited = new Set<string>();
     for (const model of catalog.models) {
@@ -55,14 +68,10 @@ describe("default media price coverage", () => {
       const taskKind = modeTransportFor(mode, archetype, vendorKey) ?? (kind === "video" ? "text_to_video" : "text_to_image");
       const payload: VendorPriceRequest = { vendorKey, request: { kind: taskKind, prompt: extras.source_task_id ? "" : "Waves", extras } };
       const price = quoteFinalRequest(payload, catalog);
-      if (price?.kind === "unknown") {
-        expect(price.reason, id).toBe("not-listed");
-        expect(vendors[vendorKey]!.models[modelKey], id).toBeUndefined();
-        unknown.push(id);
-      } else numeric(price, id);
+      if (price?.kind === "unknown") unknown.push(id);
+      else numeric(price, id);
     }
     expect(visited.size).toBeGreaterThanOrEqual(69);
-    // 逐项相等，禁止空循环、重复登记、意外新增和已经恢复的旧豁免。
-    expect(unknown.sort()).toEqual(gaps);
+    expect(unknown).toEqual([]);
   });
 });

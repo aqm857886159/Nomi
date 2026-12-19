@@ -281,7 +281,7 @@ it("computes 20 local credit estimates via quoteFinalRequest with zero HTTP call
     const v = (extras: Record<string, unknown>, kind: "text_to_video" | "image_to_video" = "text_to_video") => ({
       kind, prompt: "", extras: { modelKey: "MiniMax-H3", ...extras },
     });
-    const cases: ReadonlyArray<[Parameters<typeof quoteFinalRequest>[0]["request"], number | { unknownReason: string } | { basis: string; credits: number }, boolean]> = [
+    const cases: ReadonlyArray<[Parameters<typeof quoteFinalRequest>[0]["request"], number | { unknownReason: string } | { basis: string; credits: number; asOf?: string }, boolean]> = [
       [v({ resolution: "480p", duration: 4, generate_audio: false }), 27.28, false],
       [v({ modeId: "ref", resolution: "480p", duration: 4, archetypeInput: { reference_video_urls: ["https://example.invalid/ref.mp4"] } }, "image_to_video"), { basis: "input-media-assumed", credits: 27.28 }, false],
       [v({ resolution: "480p", duration: 30 }), 409.2, true],
@@ -301,13 +301,13 @@ it("computes 20 local credit estimates via quoteFinalRequest with zero HTTP call
       [v({ resolution: "480p", duration: 4, fast_mode: true }), { basis: "flag-assumed", credits: 27.28 }, false],
       [{ kind: "text_to_image", prompt: "", extras: { modelKey: "MiniMax-H3-Image", aspect_ratio: "16:9", resolution: "2K" } }, 4.37, false],
       [{ kind: "image_edit", prompt: "", extras: { modelKey: "MiniMax-H3-Image", images: refs(3), aspect_ratio: "16:9", resolution: "2K" } }, 4.37, false],
-      [{ kind: "text_to_video", prompt: "", extras: { modelKey: "MiniMax-H3-Regeneration", source_task_id: "job-1" } }, { unknownReason: "not-listed" }, false],
+      [{ kind: "text_to_video", prompt: "", extras: { modelKey: "MiniMax-H3-Regeneration", source_task_id: "job-1" } }, { basis: "auto-param-default", credits: 34, asOf: "2026-12-20" }, false],
     ];
     expect(cases).toHaveLength(20);
     for (const [request, expected, doubled] of cases) {
       const quote = quoteFinalRequest({ vendorKey, request }, catalog);
       if (typeof expected === "object" && "basis" in expected) {
-        expect(quote).toMatchObject({ kind: "rough", unit: "credits", asOf: "2026-12-15", ...expected });
+        expect(quote).toMatchObject({ kind: "rough", unit: "credits", ...expected, asOf: expected.asOf ?? "2026-12-15" });
       } else if (typeof expected === "object") {
         expect(quote).toEqual({
           kind: "unknown",

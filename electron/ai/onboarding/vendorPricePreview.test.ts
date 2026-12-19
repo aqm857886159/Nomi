@@ -98,6 +98,14 @@ describe("committed snapshot", () => {
 
 describe("priceFromSnapshot (pure)", () => {
   const snap = snapshotOf({ m: unit() });
+  it("uses the default resolution for a per-call duration or the complete default when both are absent", () => {
+    const vendor = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!;
+    const input = { ...q, modelId: "Omni-Flash-Ext", resolution: "auto" };
+    expect(priceFromSnapshot({ ...input, durationSec: undefined }, vendor))
+      .toMatchObject({ kind: "rough", perCall: true, usd: 0.3 });
+    expect(priceFromSnapshot({ ...input, durationSec: 4, count: 2 }, vendor))
+      .toMatchObject({ kind: "rough", perCall: true, usd: 0.5 });
+  });
   it.each([
     ["kling-v3", undefined, false, 0.0672],
     ["kling-v3", "std", false, 0.0672],
@@ -401,6 +409,37 @@ describe("quoteFinalRequest (by the final request body)", () => {
     extras: { modelKey: "doubao-seedance-2.5", archetype: { id: "seedance-2.5-apimart", modeId: "t2v" },
       archetypeInput: { resolution: "720p", duration: 5, generate_audio: true } } } };
 
+  it.each([
+    [{}, 0.3],
+    [{ resolution: "1080p", duration: 8 }, 0.35],
+    [{ resolution: "4k", duration: 10 }, 0.9],
+  ] as const)("prices the selected resolution and duration %j once through the wire alias", (params, usd) => {
+    const catalog = seeded();
+    const payload: VendorPriceRequest = { vendorKey: "apimart", request: {
+      kind: "text_to_video", prompt: "Waves", extras: { modelKey: "Omni-Flash-Ext", ...params },
+    } };
+    expect(renderFinalPriceRequest(payload, catalog)).toMatchObject({
+      roughOnlyTransform: true, body: { model: "gemini-omni-1.1-flash-ext" },
+    });
+    expect(quoteFinalRequest(payload, catalog)).toMatchObject({
+      kind: "rough", basis: "official-tier", sourceReason: "tiered", perCall: true, unit: "usd", usd,
+      source: "https://api.apimart.ai/api/pricing/model?model=Omni-Flash-Ext",
+    });
+  });
+  it.each([["fast", 0.6], ["quality", 4.5]] as const)("prices %s at the channel's fixed eight seconds", (variantId, usd) => {
+    const payload: VendorPriceRequest = { vendorKey: "apimart", request: {
+      kind: "text_to_video", prompt: "Waves", extras: { modelKey: "veo3.1-fast",
+        archetype: { id: "veo-3.1", modeId: "t2v", variantId }, archetypeInput: { resolution: "720p" } },
+    } };
+    expect(quoteFinalRequest(payload, seeded())).toMatchObject({
+      kind: "estimate", unit: "usd", usd, source: `https://api.apimart.ai/api/pricing/model?model=veo3.1-${variantId}`,
+    });
+  });
+  it("also resolves the wire ID when only the snapshot is available", () => {
+    expect(quoteFinalRequest({ vendorKey: "apimart", request: {
+      kind: "text_to_video", prompt: "Waves", extras: { modelKey: "gemini-omni-1.1-flash-ext", duration: 8, resolution: "1080p" },
+    } }, seeded())).toMatchObject({ kind: "rough", basis: "official-tier", perCall: true, usd: 0.35 });
+  });
   it("APIMart multi-model quotes match committed snapshot rates exactly", () => {
     const catalog = seeded();
     const r25 = quoteFinalRequest(t2v, catalog);
@@ -613,6 +652,33 @@ describe("pricing chain vendor-agnostic invariant", () => {
 
 describe("Metaso video credits from the final request", () => {
   const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "seed").state;
+  it("prices regeneration separately from the wire parent and assumes five seconds only in the preview", () => {
+    const modelKey = "MiniMax-H3-Regeneration";
+    const payload: VendorPriceRequest = { vendorKey: "metaso", request: {
+      kind: "text_to_video", prompt: "", extras: { modelKey, source_task_id: "job-1" },
+    } };
+    const final = renderFinalPriceRequest(payload, catalog);
+    if (!final || "reason" in final) throw new Error("Expected a rendered regeneration request");
+    expect(final.body).toMatchObject({ model: "MiniMax-H3", resolution: "2K", source_task_id: "job-1" });
+    expect(priceQueryFromFinalRequest(final)).toMatchObject({
+      query: { modelId: modelKey, resolution: "2K", durationSec: undefined },
+    });
+    expect(quoteFinalRequest(payload, catalog)).toMatchObject({
+      kind: "rough", basis: "auto-param-default", sourceReason: "auto-param", credits: 34, asOf: "2026-12-20",
+    });
+    expect(quoteFinalRequest({ vendorKey: "metaso", request: {
+      kind: "image_to_video", prompt: "Waves", extras: { modelKey, modeId: "source_file", base_video_url: "mm_file://base-1" },
+    } }, catalog)).toMatchObject({ kind: "rough", basis: "auto-param-default", credits: 34, asOf: "2026-12-20" });
+    const vendor = parsePriceSnapshot(priceSnapshotJson).vendors.metaso!;
+    const query = { ...q, vendorKey: "metaso", modelId: modelKey, resolution: "2K" };
+    expect(priceFromSnapshot({ ...query, referenceCount: 6 }, vendor)).toMatchObject({ credits: expect.closeTo(38.37, 2) });
+    expect(priceFromSnapshot({ ...query, resolution: "768P" }, vendor))
+      .toMatchObject({ kind: "unknown", reason: "not-listed", asOf: "2026-12-20" });
+    const models = { ...vendor.models };
+    delete models[modelKey];
+    expect(quoteFinalRequest(payload, catalog, { schema: 1, vendors: { metaso: { ...vendor, models } } }))
+      .toMatchObject({ kind: "unknown", reason: "not-listed" });
+  });
   function quote(modelKey: string, resolution: string, duration: number, archetypeInput?: Record<string, string[] | undefined>) {
     return quoteFinalRequest({ vendorKey: "metaso", request: {
       kind: archetypeInput ? "image_to_video" : "text_to_video", prompt: "",

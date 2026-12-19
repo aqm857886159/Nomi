@@ -5,7 +5,7 @@
       "asOf": "2026-12-14",
       "unit": "usd",
       "creditsPerUsd": {"rate":10,"asOf":"2026-11-23"},
-      "requestShape": {"allowedTransforms":["apimart-canonical-model-id"],"roughOnlyTransforms":["apimart-minimax-h3","apimart-omni-flash-ext-contract","apimart-nano-banana-3-edit","apimart-gpt-image-26-edit"],"roughAliases":{"gemini-nano-banana-3-ext":"nano-banana-3-ext","seedream-4.5":"seedream-4-5","grok-imagine-1.5-video-ext":"grok-imagine-1.5-video-apimart"},"endpoints":{"image":["/v1/images/generations"],"video":["/v1/videos/generations"]}},
+      "requestShape": {"allowedTransforms":["apimart-canonical-model-id"],"roughOnlyTransforms":["apimart-minimax-h3","apimart-omni-flash-ext-contract","apimart-nano-banana-3-edit","apimart-gpt-image-26-edit"],"roughAliases":{"gemini-omni-1.1-flash-ext":"Omni-Flash-Ext","gemini-nano-banana-3-ext":"nano-banana-3-ext","seedream-4.5":"seedream-4-5","grok-imagine-1.5-video-ext":"grok-imagine-1.5-video-apimart"},"endpoints":{"image":["/v1/images/generations"],"video":["/v1/videos/generations"]}},
       "source": {"list":"https://api.apimart.ai/api/pricing/models/all","model":"https://api.apimart.ai/api/pricing/model?model=<id>"},
       "models": {
         "MiniMax-H3": {"billing":"per-unit","category":"video","unitRates":{"768p":0.05712,"2k":0.09144},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[],"inputImageRate":0.02288},
@@ -16,6 +16,7 @@
         "MiniMax-Hailuo-02": {"billing":"per-unit","category":"video","unitRates":{"512p":0.0104,"768p":0.04,"1080p":0.08},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "MiniMax-Hailuo-2.3": {"billing":"per-unit","category":"video","unitRates":{"1080p":0.072},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "MiniMax-Hailuo-2.3-Fast": {"billing":"per-unit","category":"video","unitRates":{"1080p":0.0424},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
+        "Omni-Flash-Ext": {"billing":"tiered","category":"video","roughEstimate":{"basis":"official-tier","unitRates":{"360p-4s":0.15,"360p-6s":0.175,"360p-8s":0.2,"360p-10s":0.225,"720p-4s":0.25,"720p-6s":0.3,"720p-8s":0.35,"720p-10s":0.4,"1080p-4s":0.25,"1080p-6s":0.3,"1080p-8s":0.35,"1080p-10s":0.4,"4k-4s":0.75,"4k-6s":0.8,"4k-8s":0.85,"4k-10s":0.9},"defaultTier":"720p-6s","perCall":true}},
         "apimart-zoe": {"billing":"per-unit","category":"video","unitRates":{"480p":0.0864,"720p":0.1836,"1080p":0.4556,"2k":1.122,"4k":1.2308},"hasInputTier":true,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "dall-e-3": {"billing":"per-unit","category":"image","unitRates":{"*":0.032},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "flux-2-flex": {"billing":"per-unit","category":"image","unitRates":{"1mp":0.05,"2mp":0.1,"3mp":0.15,"4mp":0.2},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[],"inputImageRate":0.05},
@@ -107,8 +108,10 @@
         "seedream-5-5": {"billing":"per-unit","category":"image","unitRates":{"1k":0.016,"2k":0.028,"4k":0.0632,"1.5k":0.016},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[],"inputImageRate":0.0064,"layerSplit":{"maxImages":100,"inputFirstFree":false,"rateByTier":{"1K":0.016,"2K":0.028}}},
         "skyreels-v4-fast": {"billing":"per-unit","category":"video","unitRates":{"480p":0.064,"720p":0.088,"1080p":0.22,"1080p-refvideo":0.4,"480p-refvideo":0.12,"720p-refvideo":0.16},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "skyreels-v4-std": {"billing":"per-unit","category":"video","unitRates":{"480p":0.088,"720p":0.112,"1080p":0.28,"1080p-refvideo":0.5,"480p-refvideo":0.144,"720p-refvideo":0.2},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
+        "veo3.1-fast": {"billing":"per-unit","category":"video","unitRates":{"720p":0.075,"1080p":0.09375,"4k":0.225},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "veo3.1-fast-official": {"billing":"tiered","category":"video","roughEstimate":{"basis":"official-tier","unitRates":{"720p":0.064,"1080p":0.08,"4k":0.2,"1080p-audio":0.096,"4k-audio":0.24,"720p-audio":0.08,"audio":0.096},"defaultTier":"720p"}},
         "veo3.1-lite": {"billing":"per-unit","category":"video","unitRates":{"720p":0.0375,"1080p":0.05625,"4k":0.1875},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
+        "veo3.1-quality": {"billing":"per-unit","category":"video","unitRates":{"720p":0.5625,"1080p":0.58125,"4k":0.7125},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "veo3.1-quality-official": {"billing":"tiered","category":"video","roughEstimate":{"basis":"official-tier","unitRates":{"720p":0.16,"1080p":0.16,"4k":0.32,"4k-audio":0.48,"audio":0.32,"720p-audio":0.32,"1080p-audio":0.32},"defaultTier":"720p"}},
         "viduq3": {"billing":"per-unit","category":"video","unitRates":{"540p":0.04,"720p":0.08,"1080p":0.1},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
         "viduq3-mix": {"billing":"per-unit","category":"video","unitRates":{"720p":0.1,"1080p":0.12},"hasInputTier":false,"imageRefKeepsTier":false,"tokenSettledTiers":[]},
@@ -218,7 +221,8 @@
           "imageRefKeepsTier": true,
           "tokenSettledTiers": [],
           "inputImagePricing": {"freeCount":3,"ratePerExtra":0}
-        }
+        },
+        "MiniMax-H3-Regeneration": {"billing":"per-unit","category":"video","quoteSource":{"url":"https://metaso.cn/api/h3/prices","asOf":"2026-12-20"},"unitRates":{"2k":6.8},"hasInputTier":false,"imageRefKeepsTier":true,"tokenSettledTiers":[],"maxDurationByTier":{"2k":15},"inputImagePricing":{"freeCount":5,"ratePerExtra":4.37}}
       }
     }
   }
