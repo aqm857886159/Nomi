@@ -133,9 +133,22 @@ export async function lateResultOpenRunsJourney(input, resend = false) {
       assert.notEqual((await current()).result.taskId, originalTask)
       assert.equal(proxy.records.length, 2)
     } else {
-      fixture.holdTasks(false)
+      const queries = () => fixture.taskPolls(originalTask)
+      report.queries = { beforeClick: queries() }
       await host.getByRole('button', { name: text('generationCommon.production.runAction.retry-retrieval'), exact: true }).first().click()
+      // 后台也会轮询，放行前要同时看到画布进入取回中、夹具收到原任务的新查询。
+      await expect.poll(async () => {
+        report.queries.whileHeld = queries()
+        return { status: await host.getAttribute('data-status'), queried: report.queries.whileHeld > report.queries.beforeClick }
+      }, { message: '重新取回应在结果放行前查询原任务' }).toEqual({ status: 'running', queried: true })
+      // 让下一次查询带回新的进度，证明手动取回确实读到了夹具的回包。
+      fixture.setTaskProgress(originalTask, 75)
+      await expect(host.locator('[data-generation-status]')).toContainText('75%', { timeout: stationTimeout({ operations: 1 }) })
+      report.queries.beforeRelease = queries()
+      fixture.holdTasks(false)
       await expect.poll(async () => (await current())?.status, { timeout: stationTimeout({ operations: 5 }) }).toBe('success')
+      report.queries.atSuccess = queries()
+      assert.equal((await current()).result.taskId, originalTask)
       assert.equal(proxy.records.length, 1)
     }
     report.checks = { allThreePages: report.pages.length === 3, cancelPreservesRuns: true, noPreconfirmationPost: true, freeRetrieval: !resend, confirmedResend: resend }
