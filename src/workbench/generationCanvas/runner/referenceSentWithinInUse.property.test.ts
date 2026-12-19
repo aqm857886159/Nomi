@@ -27,6 +27,7 @@ import { createServer, type Server } from 'node:http'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ModelOption } from '../../../config/models'
+import i18n from '../../../i18n'
 import {
   EVERY_VARIANT,
   resolveModelArchetype,
@@ -1129,7 +1130,7 @@ describe('未选模型（待定格）：参考行在用，请求一个都发不�
     const node = { ...base, meta: { referenceImageUrls: imgs(4) } }
     const graph = { node, nodes: [node], edges: [] }
     expect([...inUse(graph)].sort()).toEqual(imgs(4).sort())
-    expect(() => rendererRequest(graph)).toThrow('请先在模型管理里选择一个可用模型')
+    expect(() => rendererRequest(graph)).toThrow(i18n.t('generationCommon.runner.vendorRequired'))
   })
 
   // 主进程拒发照拒：绕过渲染层把这份 meta 原样当 extras 送进主进程，主进程按（厂家, 模型）找可执行模型——

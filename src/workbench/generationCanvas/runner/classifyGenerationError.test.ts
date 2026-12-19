@@ -1097,7 +1097,8 @@ describe('标题永远是界面语言的一句话；供应商的话只进「服�
   })
 
   it('我们自己的话不受这条规矩牵连：认不出来源的照旧抠首行当标题（不把具体的话换成泛泛的「生成失败」）', () => {
-    expect(classifyGenerationError('请先写点提示词再生成。').reason).toBe('请先写点提示词再生成。')
+    const message = i18n.t('generationCommon.runner.promptRequired')
+    expect(classifyGenerationError(message).reason).toBe(message)
     expect(classifyGenerationError('模型任务执行失败 (taskId=t_1, kind=text_to_image)').providerMessage).toBeUndefined()
   })
 })
@@ -1168,7 +1169,7 @@ describe('vendorSide —— 失败是不是服务商那一侧的事', () => {
     ['我们自己的凭据绑定拦了提交（走的是 VendorRequestError 的壳）', structuredMessage({ vendorKey: 'x', category: 'network', upstreamMsg: 'refused' }, `Provider request refused by outbound policy: ${tagNomiError('outbound-blocked-credential-origin', 'blocked')}`)],
     ['模型已被我们下线', 'Model is retired: sora-2'],
     ['图生图缺参考图的本机护栏（归 input 类，但请求没出门）', '图生图缺少参考图：这次请求里没有任何图片可以发给模型。'],
-    ['我们自己中文的本机护栏（没有供应商说的话）', '请先写点提示词再生成。'],
+    ['我们自己中文的本机护栏（没有供应商说的话）', i18n.t('generationCommon.runner.promptRequired', { lng: 'zh-CN' })],
     ['内部英文错误（没有供应商说的话）', 'node not found'],
   ])('否：%s', (_label, message) => {
     expect(classifyGenerationError(message).vendorSide).toBe(false)

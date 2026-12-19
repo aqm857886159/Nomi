@@ -113,7 +113,7 @@ export function parseDirectionCandidates(text: string): DirectionCandidate[] {
   }
   const result = responseSchema.safeParse(parsed)
   if (!result.success) {
-    throw new Error(`方向候选输出非法 JSON：${candidate.slice(0, 140)}`)
+    throw new Error(`Invalid direction candidates JSON: ${candidate.slice(0, 140)}`)
   }
   const seen = new Set<string>()
   const out: DirectionCandidate[] = []
@@ -128,7 +128,7 @@ export function parseDirectionCandidates(text: string): DirectionCandidate[] {
     seen.add(key)
     out.push({ key, title: title.slice(0, 80), oneLiner: oneLiner.slice(0, 200) })
   })
-  if (out.length < 2) throw new Error('方向候选少于两个可用项')
+  if (out.length < 2) throw new Error('Expected at least two usable direction candidates.')
   return out
 }
 

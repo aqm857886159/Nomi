@@ -150,7 +150,7 @@ async function runProductionTextPlanner(input: {
     ...(projectId ? { projectId } : {}),
   })
   const text = response.text?.trim()
-  if (!text) throw new Error('剧本规划没有返回可审阅内容')
+  if (!text) throw new Error('The production planner returned no text for review.')
   return text
 }
 
@@ -637,7 +637,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
         : []
       const result = await arrangeStoryboardToTimeline(shotNodeIds.length ? { nodeIds: shotNodeIds } : {})
       if (result.scopeError) throw new Error(result.scopeError)
-      if (!result.ok && result.total === 0) throw new Error('没有可排片的镜头')
+      if (!result.ok && result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
       const timelineContract = draftFilmTimelineFromState(useWorkbenchStore.getState().timeline)
       return {
         arranged: result.sent.length,
