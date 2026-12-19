@@ -1,0 +1,23 @@
+{
+  "id": "USER-20261219-task-center-gate-decision",
+  "since": "2026-12-19",
+  "source": "任务 8 用户反馈，b841fe1f2 上以新建多镜 Run 和 v0.24.1 存量事件复现",
+  "category": "interaction-semantics",
+  "problem": "任务中心点击「批准并继续」后，主进程拒绝带冒号的待批门号，镜头仍等授权，拿不到供应商任务号。",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "Run 封存的生成授权门号包含冒号，IPC 按不允许冒号的普通命令号规则拒收。"
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "candidate",
+  "manualReview": "pending",
+  "rootCauseContract": "docs/fixes/2026-12-19-gate-decide-colon-id.root-cause.json",
+  "evidence": [
+    "electron/productionRun/productionGateDecideIpc.e2e.test.ts",
+    "electron/productionRun/productionRunIpc.test.ts"
+  ],
+  "completionCommits": []
+}

@@ -44,6 +44,7 @@ import type {
   ProductionRun,
   RunEvent,
   RunCommand,
+  RunCommandResult,
 } from './productionRunTypes'
 import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 import { runProjection } from './productionRunProjections'
@@ -475,8 +476,9 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
       ? duplicateGateDecision.gateReceipt
       : gateDecisionRun && gateApproval.verifyGateDecision(safeProjectId, safeRunId, gateDecisionRun, runCommand)
     if (duplicateGateDecision) return { run: duplicateGateDecision.current, events: [] }
-    if (runCommand.type === 'gate.decide' && runCommand.payload.status === 'approved') {
-      const current = requireRun(safeProjectId, safeRunId)
+    let submitPlan = false
+    if (gateDecisionRun && runCommand.payload.status === 'approved') {
+      const current = gateDecisionRun
       const gateId = typeof runCommand.payload.gateId === 'string' ? runCommand.payload.gateId.trim() : ''
       const gate = current.gates.find((item) => item.gateId === gateId)
       if (gate?.scope === 'export' && current.status !== 'awaiting_export') {
@@ -488,8 +490,21 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
           .filter((job): job is ProductionRun['jobs'][number] => Boolean(job))
         assertProductionPolicyReady(current.policy, jobs)
       }
+      // 任务中心的「批准并继续」没有后续 start 调用。首批需把 generation.submit 与决议一起落盘，
+      // 否则 kickSchedulerForRun 会跳过仍是 sealed 的计划。外部客户端仍由自己的 start 提交。
+      submitPlan = runCommand.humanGesture === true && !!gateReceipt && !!gate?.authorizationDigest
+        && current.generationPlan?.state === 'sealed' && isSemanticMultiShotRun(current)
     }
-    const result = repository.execute(safeProjectId, safeRunId, runCommand)
+    let result: RunCommandResult
+    if (submitPlan) {
+      const [decided, submitted] = repository.executeBatch(safeProjectId, safeRunId, runCommand.expectedRevision, [
+        runCommand,
+        { commandId: `${runCommand.commandId}:submit`, type: 'generation.submit', payload: {}, issuedAt: runCommand.issuedAt },
+      ])
+      result = { run: submitted.run, events: [...decided.events, ...submitted.events] }
+    } else {
+      result = repository.execute(safeProjectId, safeRunId, runCommand)
+    }
     // The Run event is durable before receipt consumption. A crash can only leave
     // a replayable receipt against an already-decided gate; it cannot reopen it.
     gateApproval.consume(gateReceipt || undefined)
@@ -540,6 +555,10 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     const decidedGate = runCommand.type === 'gate.decide'
       ? result.run.gates.find((gate) => gate.gateId === runCommand.payload.gateId)
       : undefined
+    if (runCommand.type === 'gate.decide' && runCommand.payload.status === 'approved'
+      && runCommand.humanGesture === true && decidedGate?.authorizationDigest && isSemanticMultiShotRun(result.run)) {
+      kickBatchSchedulerForRun(safeProjectId, safeRunId)
+    }
     if (runCommand.type === 'gate.decide' && decidedGate && isShotGate(decidedGate)) {
       if (runCommand.payload.status === 'approved') {
         void driveGeneration(result.run)
@@ -744,9 +763,10 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
   return {
     // Semantic generation is a thin orchestration layer; ProductionRun remains the only durable owner.
     repository,
+    approvalReceiptAuthority: deps.approvalReceiptAuthority,
     createDraft, createGenerationDraft, readProjection, readFull, readEvents, readArtifactProjection, readArtifactContent, readScriptDraft,
     requestArtifactRevision, reviewArtifact, materializeStoryboard, resolveArtifactPreview, command, proposeScript, proposeStoryboard,
     advanceSemanticProduction, resumeUnfinishedRuns,
-  }
+  } as const
 }
 export type ProductionRunService = ReturnType<typeof createProductionRunService>
