@@ -173,11 +173,17 @@ type PreparedShotRow = {
 
 async function prepareShotRow(ctx: RowActionContext, shot: PlanShot, mode: ArchetypeMode | null): Promise<PreparedShotRow> {
   await ctx.assertCurrent?.()
+  const prepared = await shotRowArgs(ctx, shot, mode)
+  if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard materialization')
+  return prepared
+}
+
+/** 一镜随后要落的那份 args（只读画布、不写、不过守卫）：落地前的守卫在 `prepareShotRow`，整批卡问价只用这一份。 */
+async function shotRowArgs(ctx: RowActionContext, shot: PlanShot, mode: ArchetypeMode | null): Promise<PreparedShotRow> {
   const ignoredAnchors = ignoredShotAnchors(ctx.plan, shot, mode)
   const existing = existingRowBindings(ctx, shot)
   const keyframeEnabled = shot.shotKind !== 'image' && shot.keyframe?.enabled === true
   const defaults = await resolveDefaults()
-  if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard materialization')
   const args = storyboardShotToCreateNodesArgs(ctx.plan, shot, {
     ...defaults,
     creationDocumentId: ctx.documentId,
@@ -256,27 +262,44 @@ export async function materializeShotRow(
 }
 
 /**
- * 一镜这次要发的那几个（首帧 + 镜头）：还没建的按草稿（id = clientId），建过的带上行编辑（和落地时 `syncShotNodeWithRow`
- * 写回的同一份投影），首帧已出好就不再发；连同它们接在画布上的那张图。单行「生成」和整批确认卡同一份——卡上问的价就是随后真发的那几个。
+ * 一镜这次要发的那几个（首帧 + 镜头）：还没建的按草稿（id = clientId），建过的照原样，首帧已出好就不再发；
+ * 连同它们接在画布上的那张图。单行「生成」的确认规划和整批卡问价同一份。
  */
-async function shotRowDrafts(
-  ctx: RowActionContext,
-  shot: PlanShot,
-  prepared: PreparedShotRow,
-  entries: () => Promise<ReadonlyMap<string, AgentModelEntry>>,
-): Promise<{ drafts: GenerationCanvasNode[]; graph: ComposerGraph }> {
+function shotRowDrafts(shot: PlanShot, prepared: PreparedShotRow): GenerationCanvasNode[] {
   const shotId = stableShotId(shot)
   const drafts = prepared.args.nodes
     .filter((node) => node.clientId === shotId || node.clientId === `${shotId}-keyframe`)
     .map(draftNodeFromPlanNode)
   const { shotNode, keyframeNode } = prepared.existing
-  if (shotNode && !drafts.some((node) => node.id === shotNode.id)) {
-    drafts.push({ ...shotNode, ...projectShotNode(ctx.plan, shot, shotNode, 'shot', await entries(), prepared.mode) })
+  if (shotNode && !drafts.some((node) => node.id === shotNode.id)) drafts.push(shotNode)
+  if (keyframeNode && !hasUsableResult(keyframeNode)) drafts.push(keyframeNode)
+  return drafts
+}
+
+/**
+ * 这几个要问的价：建过的节点先套上行编辑（确认后 `syncShotNodeWithRow` 写回的同一份投影），问的就是随后真发的那份；
+ * 按草稿的边接到此刻的画布上读参考。估价本身出错（比如读模型列表失败）= 这几笔价未知，不拦开卡、不当 0。
+ */
+async function shotRowPrice(
+  ctx: RowActionContext,
+  shot: PlanShot,
+  prepared: PreparedShotRow,
+  drafts: readonly GenerationCanvasNode[],
+  entries: () => Promise<ReadonlyMap<string, AgentModelEntry>>,
+  rowId?: string,
+): Promise<PriceCandidate[]> {
+  const { shotNode, keyframeNode } = prepared.existing
+  try {
+    const projected = await Promise.all(drafts.map(async (node) => {
+      if (node.id === shotNode?.id) return { ...node, ...projectShotNode(ctx.plan, shot, node, 'shot', await entries(), prepared.mode) }
+      if (node.id === keyframeNode?.id) return { ...node, ...projectShotNode(ctx.plan, shot, node, 'keyframe', await entries()) }
+      return node
+    }))
+    const graph = draftGraphOf(prepared.args, projected)
+    return projected.map((node) => priceCandidateOf(node, graph, rowId ? { rowId } : {}))
+  } catch {
+    return drafts.map((node) => ({ rowId: rowId ?? node.id, request: null }))
   }
-  if (keyframeNode && !hasUsableResult(keyframeNode)) {
-    drafts.push({ ...keyframeNode, ...projectShotNode(ctx.plan, shot, keyframeNode, 'keyframe', await entries()) })
-  }
-  return { drafts, graph: draftGraphOf(prepared.args, drafts) }
 }
 
 /** 模型索引只在真要写回建过的节点时读一次（整批共用一份）。 */
@@ -302,12 +325,13 @@ export async function generateShotRow(
     await confirmAndRunNode(prepared.existing.shotNode.id, confirmationGuards(ctx))
     return
   }
-  const { drafts: draftNodes, graph: draftGraph } = await shotRowDrafts(ctx, shot, prepared, lazyModelEntryIndex())
-  const shotDraft = draftNodes.find((node) => node.id === stableShotId(shot) || node.id === prepared.existing.shotNode?.id)
+  const draftNodes = shotRowDrafts(shot, prepared)
+  const price = await shotRowPrice(ctx, shot, prepared, draftNodes, lazyModelEntryIndex())
+  const shotDraft = draftNodes.find((node) => node.id === stableShotId(shot)) ?? prepared.existing.shotNode
   if (!shotDraft) throw new Error('materialize failed: shot draft missing')
   const deferred: DeferredNodeMaterialization = {
     draftNode: shotDraft,
-    price: priceCandidateOf(shotDraft, draftGraph),
+    price: price[draftNodes.indexOf(shotDraft)] ?? { rowId: shotDraft.id, request: null },
     materialize: async () => (await finishMaterializedShotRow(ctx, shot, prepared, false)).shotNodeId,
   }
   const keyframeNode = prepared.existing.keyframeNode
@@ -323,7 +347,7 @@ export async function generateShotRow(
     ...confirmationGuards(ctx),
     deferredMaterialization: {
       draftNodes,
-      price: draftNodes.map((node) => priceCandidateOf(node, draftGraph)),
+      price,
       materialize: async () => {
         const materialized = await finishMaterializedShotRow(ctx, shot, prepared, false)
         const state = canvasState()
@@ -496,21 +520,29 @@ function storyboardBatchRows(ctx: RowActionContext, rows: readonly StoryboardRow
  */
 async function storyboardBatchPrice(ctx: RowActionContext, selection: StoryboardBatchSelection): Promise<PriceCandidate[]> {
   const entries = lazyModelEntryIndex()
-  const anchorPrice = await Promise.all(selection.anchors.map(async (anchor): Promise<PriceCandidate[]> => {
+  const anchorPrice = await Promise.all(selection.anchors.map(async (anchor): Promise<PriceCandidate> => {
     const rowId = `anchor:${anchor.id}`
     const existing = anchorNodeFor(ctx, canvasState().nodes, anchor)
-    if (existing) return [priceCandidateOf(existing, canvasState(), { rowId })]
-    const args = storyboardAnchorToCreateNodesArgs(ctx.plan, anchor, { ...(await resolveDefaults()), creationDocumentId: ctx.documentId, storyboardDesignId: ctx.designId, materializationOperationId: `storyboard:${ctx.designId}` })
-    if (!args) return []
-    const draft = draftNodeFromPlanNode(args.nodes[0])
-    return [priceCandidateOf(draft, draftGraphOf(args, [draft]), { rowId })]
+    if (existing) return priceCandidateOf(existing, canvasState(), { rowId })
+    try {
+      const args = storyboardAnchorToCreateNodesArgs(ctx.plan, anchor, { ...(await resolveDefaults()), creationDocumentId: ctx.documentId, storyboardDesignId: ctx.designId, materializationOperationId: `storyboard:${ctx.designId}` })
+      const draft = args ? draftNodeFromPlanNode(args.nodes[0]) : null
+      return args && draft ? priceCandidateOf(draft, draftGraphOf(args, [draft]), { rowId }) : { rowId, request: null }
+    } catch {
+      return { rowId, request: null }
+    }
   }))
   const shotPrice = await Promise.all(selection.rows.map(async (row): Promise<PriceCandidate[]> => {
     const rowId = `shot:${stableShotId(row.shot)}`
-    const { drafts, graph } = await shotRowDrafts(ctx, row.shot, await prepareShotRow(ctx, row.shot, row.mode), entries)
-    return drafts.map((node) => priceCandidateOf(node, graph, { rowId }))
+    try {
+      // 不过写画布前的守卫（还没确认、不写）：只造这一镜随后要落的那份 args。
+      const prepared = await shotRowArgs(ctx, row.shot, row.mode)
+      return await shotRowPrice(ctx, row.shot, prepared, shotRowDrafts(row.shot, prepared), entries, rowId)
+    } catch {
+      return [{ rowId, request: null }]
+    }
   }))
-  return [...anchorPrice.flat(), ...shotPrice.flat()]
+  return [...anchorPrice, ...shotPrice.flat()]
 }
 
 async function confirmStoryboardBatch(ctx: RowActionContext, rows: readonly StoryboardRowRuntime[]): Promise<StoryboardBatchSelection | null> {

@@ -515,7 +515,7 @@ async function confirmAndRunSingleNode(nodeId: string, opts: SingleNodeRunOption
     // 卡上的预估：出高清问出高清钮那一份（按样片号，传原节点——样片记录在它身上），其余问发送键那一份。
     price: opts.deferredMaterialization
       ? [opts.deferredMaterialization.price]
-      : node ? [priceCandidateOf(node, useGenerationCanvasStore.getState(), opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {})] : [],
+      : [node ? priceCandidateOf(node, useGenerationCanvasStore.getState(), opts.sampleFinal ? { sampleFinal: opts.sampleFinal } : {}) : { rowId: nodeId, request: null }],
     title: opts.rerun ? i18n.t('generationCommon.spend.generateVariant') : opts.title || i18n.t('generationCommon.spend.startGeneration'),
     message: describeGenerationCost(1, node ? spendCostKind(node.kind) : 'image', await withGenerationEtaStats(generationCostContextForNode(node, projectId))),
     confirmLabel: opts.rerun ? i18n.t('generationCommon.spend.generateVariant') : opts.confirmLabel || i18n.t('generationCommon.spend.generate'),

@@ -38,6 +38,8 @@ vi.mock('../runner/generationRunWaves', () => ({
 }))
 
 import i18n from '../../../i18n'
+import type { VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { runGroupGenerate } from '../components/groupGenerate'
@@ -196,6 +198,35 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const dialog = host.querySelector<HTMLElement>('[data-spend-confirm-dialog]')!
     flushSync(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
     expect(useSpendConfirmStore.getState().pending, '回车没把卡确认掉').not.toBeNull()
+    tick(host, 'B')
+    await vi.waitFor(() => expect(confirm?.disabled, '勾回一项，「生成」键又能点').toBe(false))
+    const onlyB = expectedAmount([{ vendorKey: 'apimart', price: quote(6) }])
+    await vi.waitFor(() => expect(costText(host), '合计只剩 B').toContain(onlyB!))
+  })
+
+  it('勾掉 C 再点「生成」：只发 A、B——卡上的合计就是这次真发的那几项', async () => {
+    vi.mocked(runGenerationNodesByPlan).mockClear()
+    const { host, ids } = await openCard([quote(4), quote(6), quote(10)])
+    untick(host, 'C')
+    const confirm = host.querySelector<HTMLButtonElement>('[data-spend-confirm-action="confirm"]')!
+    flushSync(() => confirm.click())
+    await vi.waitFor(() => expect(vi.mocked(runGenerationNodesByPlan)).toHaveBeenCalled(), { timeout: 2000 })
+    const sent = vi.mocked(runGenerationNodesByPlan).mock.calls.flatMap(([plan]) => plan.waves.flat())
+    expect(sent.slice().sort()).toEqual([ids[0], ids[1]].sort())
+  })
+
+  it('勾着的行没有问价单、或问价单是空的：各计一项价未知，不丢、不当 0', async () => {
+    const host = mountCard()
+    bridge.prices.set('a', quote(4))
+    const request = (nodeId: string) => ({ vendorKey: 'apimart', request: { kind: 'text_to_image', prompt: '', extras: { nodeId, modelKey: 'm' } } }) as unknown as VendorPriceRequest
+    void useSpendConfirmStore.getState().requestConfirm({
+      title: 'batch', message: '', kind: 'generation',
+      planRows: ['a', 'b', 'c'].map((id) => ({ id, label: id, checked: true })),
+      price: [{ rowId: 'a', request: request('a') }, { rowId: 'b', request: null }],
+    })
+    await vi.waitFor(() => expect(costText(host)).toContain(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 2 })), { timeout: 2000 })
+    const atLeast = priceTotalsText(sumPricesByUnit([{ vendorKey: 'apimart', price: quote(4) }, { vendorKey: '', price: null }, { vendorKey: '', price: null }]), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
+    expect(costText(host)).toContain(atLeast!)
   })
 })
 

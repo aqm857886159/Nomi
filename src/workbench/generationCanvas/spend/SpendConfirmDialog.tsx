@@ -9,7 +9,8 @@ import { SendCostAmount } from './SendCostAmount'
 import { MultiShotContractSummary } from './MultiShotContractSummary'
 import { AnchorCheckpointCard } from './AnchorCheckpointCard'
 import type { MultiShotContractProjection } from './productionContractView'
-import { PlanRows, type PlanRow } from '../../shared/PlanRows'
+import { PlanRows } from '../../shared/PlanRows'
+import type { PlanRow } from '../../shared/PlanRows'
 import { sumPricesByUnit } from '../../../../electron/shared/contracts/vendorPriceTotals'
 import { PriceTotalsEstimate } from './PriceTotalsEstimate'
 import { usePriceCandidates, type PriceCandidate } from './useNodePricePreview'
@@ -267,7 +268,7 @@ export function SpendConfirmDialog() {
       ) : null}
     </>,
     <DecisionBar
-      leading={pending.price?.length ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} /> : undefined}
+      leading={pending.price ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} /> : undefined}
       cancelLabel={pending.cancelLabel || (isAgent ? t('generationCommon.spend.ignore') : t('generationCommon.spend.cancel'))}
       onCancel={() => resolvePending(false)}
       cancelProps={{ 'data-spend-confirm-action': 'cancel' }}
@@ -294,14 +295,19 @@ export function SpendConfirmDialog() {
 
 /**
  * 卡上那一格预估：对这一批全部候选只问一次价（含默认没勾的行），按卡上此刻勾着的行过滤再合计——
- * 勾掉 / 勾上一项不重问，合计当场变。怎么印、估不出怎么说归共用费用块（和批量条同一个）。
+ * 勾掉 / 勾上一项不重问，合计当场变。勾着却没有任何问价单的行计一项「价未知」（不丢、不当 0）。
+ * 怎么印、估不出怎么说归共用费用块（和批量条同一个）。
  */
 function SpendConfirmEstimate({ price, planRows }: { price: readonly PriceCandidate[]; planRows: readonly PlanRow[] | undefined }): JSX.Element | null {
   const items = usePriceCandidates(price)
   const totals = React.useMemo(() => {
     if (!items) return null
-    const ticked = planRows?.length ? new Set(planRows.filter(planRowTicked).map((row) => row.id)) : null
-    return sumPricesByUnit(items.filter((_, index) => !ticked || ticked.has(price[index]?.rowId)))
+    if (!planRows?.length) return sumPricesByUnit(items)
+    const ticked = planRows.filter(planRowTicked)
+    const tickedIds = new Set(ticked.map((row) => row.id))
+    const priced = new Set(price.map((candidate) => candidate.rowId))
+    const unpriced = ticked.filter((row) => !row.id || !priced.has(row.id)).map(() => ({ vendorKey: '', price: null }))
+    return sumPricesByUnit([...items.filter((_, index) => tickedIds.has(price[index]?.rowId)), ...unpriced])
   }, [items, planRows, price])
   return <PriceTotalsEstimate totals={totals} />
 }

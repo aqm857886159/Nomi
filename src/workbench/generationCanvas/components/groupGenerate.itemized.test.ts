@@ -21,7 +21,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../ui/toast', () => ({ toast: vi.fn(), useToastStore: { getState: () => ({ push: vi.fn(), remove: vi.fn() }) } }))
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []), consentCanvasShots: mocks.consentCanvasShots, withdrawCanvasShots: vi.fn() }))
-vi.mock('../spend/spendConfirm', () => ({
+vi.mock('../spend/spendConfirm', async (importOriginal) => ({
+  // 勾没勾只认卡的主人那一个判断（不在这里另写一份）。
+  planRowTicked: (await importOriginal<typeof import('../spend/spendConfirm')>()).planRowTicked,
   spendCostKind: vi.fn(() => 'image'),
   spendCostKindForNodes: vi.fn(() => 'image'),
   generationNodeLedger: vi.fn(() => 'run'),

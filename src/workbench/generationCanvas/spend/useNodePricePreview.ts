@@ -69,10 +69,11 @@ export async function readPricePreviewOnce(input: VendorPriceRequest | null): Pr
   return read(input).catch(() => null)
 }
 
-/** 一批问价请求一起读回来，排成合计函数要的那一份（`sumPricesByUnit` 的入参）。批量条、确认卡同一个读法。 */
-async function readPricedItems(requests: readonly (VendorPriceRequest | null)[]): Promise<PricedItem[]> {
-  const prices = await Promise.all(requests.map((request) => readPricePreviewOnce(request)))
-  return requests.map((request, index) => ({ vendorKey: request?.vendorKey ?? '', price: prices[index] ?? null }))
+/** 一批问价请求一起读回来，排成合计函数要的那一份（`sumPricesByUnit` 的入参）。批量条、确认卡同一个读法；只串一层 then，回来的那一拍和改前一样。 */
+function readPricedItems(requests: readonly (VendorPriceRequest | null)[], onItems: (items: PricedItem[]) => void): void {
+  void Promise.all(requests.map((request) => readPricePreviewOnce(request))).then((prices) => {
+    onItems(requests.map((request, index) => ({ vendorKey: request?.vendorKey ?? '', price: prices[index] ?? null })))
+  })
 }
 
 /**
@@ -106,7 +107,7 @@ export function usePriceCandidates(candidates: readonly PriceCandidate[]): reado
   const [result, setResult] = React.useState<{ key: string; items: readonly PricedItem[] }>()
   React.useEffect(() => {
     let active = true
-    void readPricedItems(JSON.parse(key) as (VendorPriceRequest | null)[]).then((items) => { if (active) setResult({ key, items }) })
+    readPricedItems(JSON.parse(key) as (VendorPriceRequest | null)[], (items) => { if (active) setResult({ key, items }) })
     return () => { active = false }
   }, [key])
   return result?.key === key ? result.items : undefined
@@ -204,9 +205,7 @@ export function useNodesPricePreview(nodeIds: readonly string[]): readonly Price
     let active = true
     // 用 globalThis 的计时器：卡的钩子也在没有 window 的测试渲染器里跑（useAgentPanelSpendCard.test.ts）。
     const hold = globalThis.setTimeout(() => setExpiredFor(key), PRICE_HOLD_MS)
-    void readPricedItems(JSON.parse(key) as (VendorPriceRequest | null)[]).then((items) => {
-      if (active) setResult({ key, items })
-    })
+    readPricedItems(JSON.parse(key) as (VendorPriceRequest | null)[], (items) => { if (active) setResult({ key, items }) })
     return () => { active = false; globalThis.clearTimeout(hold) }
   }, [key])
   return items

@@ -33,7 +33,7 @@
 |---|---|
 | 再加一个弹卡入口（比如新的批量入口），卡上又没有价 | `spendInitiatorRequired.test.ts` 里有「缺 price」的 `@ts-expect-error`。谁把 `price` 改回可选，`check:test-types` 就报 TS2578 变红 |
 | 批量条和确认卡的合计写法分叉（比如一处写「≥」，另一处不写） | 两处都只渲染 `PriceTotalsEstimate`。`itemizedConfirmPrice.test.tsx` 的期望值用 `priceTotalsText` 现算，不写字面量 |
-| 勾选变了，合计没跟着变，或者把没勾的也算了进去 | `itemizedConfirmPrice.test.tsx` 有三条：勾掉一项合计变小、勾上默认没勾的一项合计变大、全勾掉不能确认 |
+| 勾选变了，合计没跟着变，或者把没勾的也算了进去 | `itemizedConfirmPrice.test.tsx`：勾掉一项合计变小、勾上默认没勾的一项合计变大、全勾掉不能确认（勾回一项又能点）、确认后真发的就是勾着的那几项 |
 
 ### 4. 靶子独立性检查
 - 期望值由批量条和发送键用的同一套函数（`sumPricesByUnit` + `priceTotalsText`）当场算出，不是本线手写的数字。
@@ -58,7 +58,7 @@
 卡上印的是**此刻输入**下的预估。同一批里上游还没出图时，下游发出去的价可能变成下限，或者「价未知」。这个缺口批量条和发送键今天同样有，另开一条线处理（让问价把「待产出的参考」记成占位）。
 
 ## 特征测试清单
-- `src/workbench/generationCanvas/spend/itemizedConfirmPrice.test.tsx`：逐项卡、非逐项卡、未知项、全不勾，共 7 条；前 5 条在旧代码上红。
+- `src/workbench/generationCanvas/spend/itemizedConfirmPrice.test.tsx`：逐项卡、非逐项卡、未知项、全不勾再勾回、勾掉后真发的只有勾着的、勾着的行没有问价单，共 9 条；最早写下的 5 条在旧代码上红。
 - `src/workbench/creation/storyboard/exec/storyboardBatchScope.test.ts`：分镜批量卡的每一行都带问价单。
 - `src/workbench/generationCanvas/spend/spendInitiatorRequired.test.ts`：缺 `price` 编译不过。
 - `src/workbench/generationCanvas/spend/spendQuoteCard.test.ts`：`confirmGenerationSpend` 把问价单原样交给卡，自己不问价。
