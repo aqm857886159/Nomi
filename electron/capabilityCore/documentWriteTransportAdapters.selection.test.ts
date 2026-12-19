@@ -177,6 +177,24 @@ describe('P0-A1 · write_script where="selection"', () => {
     expectSafeRefusal(await writeSelection(turn));
   });
 
+  it("does not turn a collapsed selection into an insertion", async () => {
+    const { editor } = await selectMiddleParagraph();
+    act(() => { editor.commands.setTextSelection(editor.state.selection.from); });
+    const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
+    expect(turn.documentState.anchor.kind).toBe("cursor");
+    expectSafeRefusal(await writeSelection(turn));
+    expect(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
+  });
+
+  it("rejects a frozen selection after a revision change even if the text still matches", async () => {
+    const { editor } = await selectMiddleParagraph();
+    const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
+    const document = useWorkbenchStore.getState().workbenchDocuments[0];
+    act(() => { useWorkbenchStore.setState({ workbenchDocuments: [{ ...document, updatedAt: document.updatedAt + 1 }] }); });
+    expectSafeRefusal(await writeSelection(turn));
+    expect(editor.getText({ blockSeparator: "\n\n" })).toBe(original);
+  });
+
   it("rejects a captured range if the editor unmounts before execution", async () => {
     const { unmount } = await selectMiddleParagraph();
     const turn = captureResidentSendContext("creation", "Rewrite the selection", []);
