@@ -583,7 +583,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
           : { id: taskQuery[1], status: 'completed', result: { videos: [{ url: [`${fixtureOrigin}${videoResultPath}`] }] } } })
         return
       }
-      if (holdTasks) { jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'processing' } }); return }
+      if (holdTasks) { jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'processing', progress: task.progress } }); return }
       jsonResponse(response, 200, { code: 200, data: {
         id: taskQuery[1], status: 'completed',
         result: { images: [{ id: taskQuery[1], url: [task.behavior?.inlineResult ? `data:image/jpeg;base64,${imageBytes.toString('base64')}` : `${fixtureOrigin}/fixture/${task.behavior?.corruptResult ? 'corrupt' : 'image'}.jpg`], filename: 'fixture.jpg' }] },
@@ -816,6 +816,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       },
       /** 供应商那边出片了：此后每次查询都回 completed + 真 mp4 的地址。 */
       releaseVideos() { videosHeld = false },
+      taskPolls(taskId) { return tasks.get(taskId)?.polls ?? 0 },
+      setTaskProgress(taskId, progress) { tasks.get(taskId).progress = progress },
       /** 每个视频任务被查询过几次（证「宿主一直在问」而不是停手了）。 */
       videoTaskPolls() { return [...tasks.values()].filter((task) => task.kind === 'video').map((task) => task.polls ?? 0) },
       /** 设逐笔的失败注入（见 `mediaBehavior` 的注释）；传 null 回到缺省。 */

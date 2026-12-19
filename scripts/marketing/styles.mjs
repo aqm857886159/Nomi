@@ -132,6 +132,11 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 
 /** 只有首页用：首屏、宣传片位、01 价格 / 02 是你的 / 03 好用三段、社区。 */
 const homeCss = `
+.locale-hint { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 16px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--shadow-window); font-size: 14px; }
+.locale-hint[hidden] { display: none; }
+.locale-hint a { color: var(--ink); font-weight: 500; white-space: nowrap; }
+.locale-hint button { width: 32px; height: 32px; border: 0; border-radius: 999px; background: none; color: var(--ink-3); font-size: 18px; line-height: 1; cursor: pointer; }
+.locale-hint button:hover { color: var(--ink); background: var(--line); }
 .hero { padding: 72px 0 48px; text-align: center; }
 .hero .wrap { display: flex; flex-direction: column; align-items: center; gap: 28px; }
 .hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; }
