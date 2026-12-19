@@ -560,6 +560,25 @@
    "status": "implemented",
    "owner": "I-window-narrow-shell",
    "assertions": ["board:WindowNarrow/shell.never-yield"]
+  },
+  {
+   "id": "canvas.edge-hint",
+   "artboard": "WindowNarrow",
+   "label": "画布舞台边缘指路胶囊：真正新建、落在屏外的节点说「新节点在右侧 / 左侧 / 上方 / 下方」（New node to the right / to the left / above / below）；选中节点的生成框被挡（例如出图后节点变高）说「生成面板在下方 / 左侧 / 右侧 / 上方」（Generation panel below / to the left / to the right / above）。一次一颗，点了才框进空地，程序不主动挪画布",
+   "change": "changed",
+   "states": [
+    "narrow",
+    "zh-en",
+    "dark"
+   ],
+   "stateNotes": "1100×720 / 1280×720 / 1280×800；中文浅色 + 英文深色",
+   "component": "src/workbench/generationCanvas/components/CanvasArrivalHint.tsx",
+   "anchor": "[data-board=\"canvas.edge-hint\"]",
+   "status": "in-progress",
+   "owner": "#2005",
+   "assertions": [
+    "board:WindowNarrow/canvas.edge-hint"
+   ]
   }
  ],
  "functionCensus": [
@@ -756,7 +775,7 @@
    "censusId": "WN-28",
    "function": "画布：舞台边缘指路胶囊，两组文案。「新节点在右侧 / 左侧 / 上方 / 下方」（New node to the right / to the left / above / below）只用于真正新建、落在屏外的节点；「生成面板在下方 / 左侧 / 右侧 / 上方」（Generation panel below / to the left / to the right / above）用于选中节点的生成框被挡，例如出图后节点变高（2026-12-20 协调批，#2005）",
    "before": "舞台边缘指路胶囊",
-   "after": "shell.never-yield",
+   "after": "canvas.edge-hint",
    "afterNote": "现有这一颗胶囊（CanvasArrivalHint），同组件同样式，一次只出一颗：新节点没看见时先说新节点，否则说生成面板；点了才把它框进空地（程序不主动挪画布，09-25）"
   },
   {

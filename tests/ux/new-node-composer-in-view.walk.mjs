@@ -13,6 +13,7 @@
 //   · 1280×800：节点上方的标题小标签上沿不低于舞台上沿（没被切）、节点自己的小工具条下沿不低于节点上沿（没压在节点上）；
 //   · 每种带底栏的节点：真实底栏卡高度 ≤ 落点给底栏留的「刚建出来的高度」且差 ≤ 24（数从 composerCanvasPlacement.ts 读，悄悄漂了就红）；
 //   · 新建前后 .react-flow__viewport 的 transform 一字不变（程序不挪画布）。
+//   · 两组边缘提示都是拍板图 WindowNarrow 的 canvas.edge-hint（功能普查 WN-28）：胶囊带 data-board="canvas.edge-hint"，失败信息带 board:WindowNarrow/canvas.edge-hint。
 // 中文浅色 + 英文深色各一轨。零额度：不点生成，隔离 profile，窗口在屏外。出图那一步经 E2E 桥写结果（不打供应商），其余全走界面。
 // 用法：pnpm run build && node tests/ux/new-node-composer-in-view.walk.mjs
 // 想只量不断言（改前复现用）：NOMI_WALK_MEASURE_ONLY=1
@@ -53,6 +54,9 @@ const FOOTER = '[data-node-composer-footer]'
 const DOCKS = '[data-canvas-bottom-dock]'
 const COMPOSER_HOST = '[data-composer-host="canvas"]'
 const COMPOSER_HINT = '[data-canvas-composer-hint]'
+/** 两组文案都是拍板图 WindowNarrow 上同一个元素（功能普查 WN-28）：胶囊带这个锚点，走查失败信息带这条断言名。 */
+const EDGE_HINT_BOARD = 'canvas.edge-hint'
+const EDGE_HINT_ASSERT = `board:WindowNarrow/${EDGE_HINT_BOARD}`
 const IMPORT_INPUT = 'input[type="file"][accept="image/*,video/*"]'
 const IMPORT_FIXTURE = path.join(repoRoot, 'tests/ux/fixtures/test-upload.png')
 // 「生成面板在…」的两轨文案（src/i18n/locales/generationCommon.ts canvas.arrival.composer）。
@@ -115,7 +119,7 @@ async function measure(win) {
       node: rect(nodeEl),
       card: rect(cardEl),
       composer: rect(hostEl),
-      composerHint: hintEl ? { side: hintEl.getAttribute('data-canvas-composer-hint'), text: (hintEl.textContent || '').trim(), clickable: !!hintHit && (hintHit === hintEl || hintEl.contains(hintHit)) } : null,
+      composerHint: hintEl ? { side: hintEl.getAttribute('data-canvas-composer-hint'), board: hintEl.getAttribute('data-board'), text: (hintEl.textContent || '').trim(), clickable: !!hintHit && (hintHit === hintEl || hintEl.contains(hintHit)) } : null,
       label: rect(label),
       toolbar: rect(toolbar),
       topDock,
@@ -138,8 +142,9 @@ function checkComposerHint(label, m, locale) {
   const whole = composerWhole(m)
   if (whole === null) return
   if (whole && m.composerHint) fail(`${label}：生成框完整在空地里，却亮了「${m.composerHint.text}」`)
-  if (!whole && !m.composerHint) fail(`${label}：生成框不在空地里（${JSON.stringify(m.composer)}，停靠条上沿 ${m.topDock}），边缘没有「生成面板在…」`)
+  if (!whole && !m.composerHint) fail(`${EDGE_HINT_ASSERT}：${label}：生成框不在空地里（${JSON.stringify(m.composer)}，停靠条上沿 ${m.topDock}），边缘没有「生成面板在…」`)
   if (m.composerHint) {
+    if (m.composerHint.board !== EDGE_HINT_BOARD) fail(`${EDGE_HINT_ASSERT}：${label}：「${m.composerHint.text}」没带拍板图锚点 data-board="${EDGE_HINT_BOARD}"`)
     const want = COMPOSER_HINT_TEXT[locale]?.[m.composerHint.side]
     if (m.composerHint.text !== want) fail(`${label}：提示文案「${m.composerHint.text}」不是「${want}」`)
     if (!m.composerHint.clickable) fail(`${label}：「${m.composerHint.text}」被别的东西盖住，点不到`)
@@ -156,7 +161,7 @@ async function checkSecondNode(win, label, stage, view, before, clicked) {
   const added = after.filter((n) => !before.some((b) => b.id === n.id))
   const hint = await win.evaluate(() => {
     const el = document.querySelector('[data-canvas-arrival-hint]')
-    return el ? { side: el.getAttribute('data-canvas-arrival-hint'), count: el.getAttribute('data-arrival-count'), text: (el.textContent || '').trim() } : null
+    return el ? { side: el.getAttribute('data-canvas-arrival-hint'), count: el.getAttribute('data-arrival-count'), board: el.getAttribute('data-board'), text: (el.textContent || '').trim() } : null
   })
   const node = added[0]
   const cx = node ? (node.x + node.w / 2) * view.zoom + view.x : NaN
@@ -171,8 +176,9 @@ async function checkSecondNode(win, label, stage, view, before, clicked) {
     if (!rendered) fail(`${label}：第二个节点中心在舞台内却没渲染出来`)
     return
   }
-  if (!hint) fail(`${label}：第二个节点落在屏外（中心 ${cx.toFixed(0)}, ${cy.toFixed(0)}，舞台 ${stage.w}×${stage.h}），边缘没有「新节点在…」`)
-  else if (hint.count !== '1' || !beyond[hint.side]) fail(`${label}：「${hint.text}」（${hint.side}，${hint.count} 个）和第二个节点实际所在（中心 ${cx.toFixed(0)}, ${cy.toFixed(0)}）对不上`)
+  if (!hint) fail(`${EDGE_HINT_ASSERT}：${label}：第二个节点落在屏外（中心 ${cx.toFixed(0)}, ${cy.toFixed(0)}，舞台 ${stage.w}×${stage.h}），边缘没有「新节点在…」`)
+  else if (hint.board !== EDGE_HINT_BOARD) fail(`${EDGE_HINT_ASSERT}：${label}：「${hint.text}」没带拍板图锚点 data-board="${EDGE_HINT_BOARD}"`)
+  else if (hint.count !== '1' || !beyond[hint.side]) fail(`${EDGE_HINT_ASSERT}：${label}：「${hint.text}」（${hint.side}，${hint.count} 个）和第二个节点实际所在（中心 ${cx.toFixed(0)}, ${cy.toFixed(0)}）对不上`)
 }
 
 const undo = (win) => win.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')

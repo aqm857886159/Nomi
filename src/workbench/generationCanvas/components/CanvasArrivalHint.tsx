@@ -40,6 +40,7 @@ const LABEL_COMPOSER = {
  * 位置：贴在新东西所在那一侧的画布边缘。左边让开左缘工具条，底边抬到底部缩放条 / 时间轴胶囊 / 批量条之上。
  * 生成框被挡（kind 'composer'）用同一颗胶囊，文案换成「生成面板在…」，标记换成 `data-canvas-composer-hint`
  * ——它不是新到的节点，不进走查「新卡账」（`data-canvas-arrival-hint` + `data-arrival-count` 只数新节点）。
+ * 拍板图：WindowNarrow 元素 `canvas.edge-hint`（功能普查 WN-28），两组文案都归这一颗。
  */
 export function CanvasArrivalHint({ hint, onGo }: { hint: ArrivalHint; onGo: () => void }): JSX.Element {
   const { t } = useTranslation()
@@ -66,6 +67,7 @@ export function CanvasArrivalHint({ hint, onGo }: { hint: ArrivalHint; onGo: () 
   return (
     <button
       type="button"
+      data-board="canvas.edge-hint"
       {...(hint.kind === 'composer'
         ? { 'data-canvas-composer-hint': side }
         : { 'data-canvas-arrival-hint': side, 'data-arrival-count': hint.count })}
