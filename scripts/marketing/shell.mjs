@@ -1,7 +1,7 @@
 // 官网所有页面共用的外壳：<head> 里的 SEO 元数据、字体、顶栏、页脚、下载弹窗与页面脚本。
 // 首页、快速上手和三个库、功能介绍都从这里出壳——顶栏只有这一份（2026-09-28 之前首页与快速上手各拼一遍）。
 // 2026-12-07 换成 A 稿「片场暗房」（D-1207-site-style-a）：只有暗色一套，顶栏是衬线字标 + 文字导航 + 白色「免费下载」。
-import { homepageClientJs, localeBootstrapJs } from './client.mjs'
+import { homepageClientJs } from './client.mjs'
 import { contentByLocale } from './content.mjs'
 import { downloadUrls } from './downloads.mjs'
 import { demoPriceOptions } from './prices.mjs'
@@ -83,6 +83,16 @@ function renderNav(content, locale, pageKey, alternateHref, runtimeRepositoryUrl
     </div>
   </nav>
 </header>`
+}
+
+/** 语言建议条（只给两个首页）：默认隐藏，页面脚本按浏览器首选语言决定显不显；链接指向另一种语言的首页，不自动跳转。 */
+function renderLocaleHint(content, locale, alternateHref) {
+  const hint = content.nav.localeHint
+  return `<div class="locale-hint" role="note" data-locale-hint data-hint-prefix="${escapeAttr(hint.prefix)}" data-current-locale="${escapeAttr(locale)}" lang="${escapeAttr(hint.lang)}" hidden>
+  <a href="${escapeAttr(alternateHref)}" data-locale-choice="${otherLocale(locale)}">${escapeText(hint.text)}</a>
+  <button type="button" data-locale-hint-close aria-label="${escapeAttr(hint.close)}">×</button>
+</div>
+`
 }
 
 function renderFooter(content, shared, locale, alternateHref, pageKey) {
@@ -208,7 +218,7 @@ export function renderDocument({
   if (!content) throw new Error(`Unknown marketing locale: ${locale}`)
   const body = `<a class="skip-link" href="#main">${escapeText(content.a11y.skip)}</a>
 ${renderNav(content, locale, pageKey, alternateHref, runtimeFacts.repositoryUrl)}
-<main id="main">
+${home ? renderLocaleHint(content, locale, alternateHref) : ''}<main id="main">
 ${main}
 </main>
 ${renderFooter(content, runtimeFacts, locale, alternateHref, pageKey)}
@@ -221,7 +231,7 @@ ${renderNoScriptDownload(content)}
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 ${renderMetadata(metadata)}
-${home ? `${IMPACT_SITE_VERIFICATION}\n` : ''}${home ? `<script>${localeBootstrapJs()}</script>\n` : ''}<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
+${home ? `${IMPACT_SITE_VERIFICATION}\n` : ''}<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 ${home ? `<link rel="preload" as="image" href="${escapeAttr(heroPoster)}" fetchpriority="high" />\n` : ''}${fontLinks(serifSubset(body))}
