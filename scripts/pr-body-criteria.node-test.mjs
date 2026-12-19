@@ -56,6 +56,8 @@ test('验收首行 · 忽略行首标记，按通过后的分隔符判定并保�
   assert.equal(acceptanceResult('`通过（复验）：A / B / C 已复核`').ok, true)
   assert.equal(classifyAcceptanceVerdict('`不通过：撤销会丢字`').verdict, 'fail')
   assert.equal(acceptanceResult('`有条件通过：缺真机`').ok, false)
+  assert.deepEqual(classifyAcceptanceVerdict('`通过`'), { verdict: 'pass', blocked: false })
+  assert.equal(classifyAcceptanceVerdict('`通过率为 100%`').verdict, 'unknown')
   assert.equal(acceptanceResult('通过：仍有阻断 B1').ok, false)
 })
 

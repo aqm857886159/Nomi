@@ -108,7 +108,7 @@ const OPEN_BLOCKER = /(?:仍有|尚有|还有|存在|未解除的?|未关闭的?
 export function classifyAcceptanceVerdict(text) {
   const first = String(text ?? '').split(/\r?\n/, 1)[0].replace(/^[\s#>*「`]+/u, '')
   if (first.startsWith('不通过')) return { verdict: 'fail', blocked: true }
-  if (/^通过(?=$|[\s\p{P}])/u.test(first)) return { verdict: 'pass', blocked: OPEN_BLOCKER.test(first) }
+  if (/^通过(?=$|[\s\p{P}`])/u.test(first)) return { verdict: 'pass', blocked: OPEN_BLOCKER.test(first) }
   return { verdict: 'unknown', blocked: false }
 }
 
