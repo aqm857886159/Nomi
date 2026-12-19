@@ -233,10 +233,13 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     }
     case 'model.onboarding.setup':
     case 'model.onboarding.try':
+    case 'model.onboarding.remove.challenge':
+    case 'model.onboarding.remove.approve':
     case 'model.onboarding.remove': {
       if (ctx.origin?.host === 'external' || !ctx.origin?.host) throw new RpcError('Signed client identity is required', 403)
       return dispatchModelOnboarding(method, params, {
         owner: ctx.origin.host,
+        connection: ctx.projectSession?.connection,
         ...(ctx.integrationSessions ? { sessions: ctx.integrationSessions } : {}),
         ...(ctx.openCredentialsInNomi ? { openCredentialsInNomi: ctx.openCredentialsInNomi } : {}),
         runTask: ctx.runTask,

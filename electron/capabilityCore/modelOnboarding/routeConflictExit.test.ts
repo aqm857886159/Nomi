@@ -15,6 +15,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { MCP_TOOL_RESOLVER } from "../mcpToolCatalog";
 import { validateToolArguments } from "../mcpProtocol";
 import { dispatch } from "../dispatcher";
+import { acceptRemoval, callRemovalTool } from "../__tests__/providerRemovalHarness";
+import { CAPABILITY_DIR_ENV } from "../security";
 import { mutateCatalog, readCatalog } from "../../catalog/catalogStore";
 import { NEWAPI_VIDEO_CREATE_OP, NEWAPI_VIDEO_QUERY_OP } from "../../catalog/newapiTransport";
 import { deriveModelAvailability } from "../../shared/modelAvailability";
@@ -58,6 +60,7 @@ afterAll(async () => { await new Promise<void>((resolve) => server.close(() => r
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-route-conflict-"));
   vi.stubEnv("NOMI_SETTINGS_DIR", root);
+  vi.stubEnv(CAPABILITY_DIR_ENV, path.join(root, "capability"));
 });
 afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -123,7 +126,9 @@ async function walk(exit: Exit, card: Json, name = "Second connection"): Promise
     if ("ifUnchanged" in args) { expect(fingerprint, "the fingerprint comes from the read step before it").not.toBe(""); args.ifUnchanged = fingerprint; }
     if ("declaration" in args) args.declaration = JSON.stringify(card);
     if ("name" in args) args.name = name;
-    const result = await mcp(step.tool, args);
+    const result = step.tool === "nomi_remove_provider"
+      ? (await callRemovalTool(args, acceptRemoval)).result.structuredContent as Reply
+      : await mcp(step.tool, args);
     if (step.tool === "nomi_read") fingerprint = result.fingerprint;
     results.push(result);
   }

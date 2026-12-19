@@ -260,7 +260,17 @@ try {
   // 所以这里不再有「陈旧 revision 被拒」这一条。换成新面自己的那条撤不回闸：
   // 删除必须带 `nomi_read target=models` 给的指纹，不符就什么都不删。
   const staleDelete = await mcp.callTool('nomi_remove_provider', { vendorKey: 'apimart', ifUnchanged: 'models-000000000000' })
-  check(resultTextJson(staleDelete)?.code === 'stale_fingerprint', `C7 T14 陈旧指纹的删除被拒; actual=${JSON.stringify(staleDelete)}`)
+  check(staleDelete.isError === true && resultTextJson(staleDelete)?.code === 'stale_fingerprint',
+    'C7 T14 陈旧指纹的删除返回 MCP 执行错误', JSON.stringify(staleDelete))
+  const readFingerprint = async () => resultData(await call(mcp, 'nomi_read', { target: 'models' })).fingerprint
+  const beforeRemoval = await readFingerprint()
+  check(typeof beforeRemoval === 'string' && beforeRemoval.length > 0, 'C7 T14 从实际目录读到指纹')
+  const noForm = await mcp.callTool('nomi_remove_provider', {
+    vendorKey: declaredVendorKey, modelKeys: ['relay-image'], ifUnchanged: beforeRemoval,
+  })
+  check(noForm.isError === true && resultTextJson(noForm)?.code === 'approval_required',
+    'C7 T14 指纹有效但客户端没有确认表单，删除仍被拒绝', JSON.stringify(noForm))
+  check(await readFingerprint() === beforeRemoval, 'C7 T14 拒绝后模型目录仍然完整')
   check(provider.hits.filter((hit) => /^\/v1\/(images|videos)\/generations$/.test(hit.url || '')).length === 0, 'C7 T14 自检不提交供应商付费任务')
   const proxyOff = await call(mcp, 'nomi_model_setup', { action: 'connect_provider', vendorKey: 'apimart', proxyEnabled: false })
   check(resultTextJson(proxyOff).ok === true, 'C7 代理开关并进 connect_provider（同格合并，不再另开一个管理工具）')

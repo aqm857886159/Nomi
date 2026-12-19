@@ -1,3 +1,4 @@
+import type { RemovalFailureCode } from "./removalContract";
 import type { DeclaredRouteConflict } from "../../catalog/declaredProviderRegistration";
 
 /**
@@ -43,7 +44,7 @@ export type BlastRadius = {
 };
 
 type OnboardingNextActionKind =
-  | "none" | "user_sees_key_page" | "user_sees_confirm_card" | "user_sees_spend_card" | "waiting_for_user" | "working";
+  | "none" | "user_sees_key_page" | "user_sees_spend_card" | "waiting_for_user" | "working";
 
 type OnboardingNextAction = {
   kind: OnboardingNextActionKind;
@@ -90,7 +91,7 @@ export type OnboardingExit = {
 export type OnboardingFailure = {
   ok: false;
   code:
-    | "wrong_verb" | "needs_input" | "not_found" | "invalid_args" | "stale_fingerprint"
+    | "wrong_verb" | "needs_input" | "invalid_args" | RemovalFailureCode
     | "declaration_rejected" | "credential_origin_mismatch" | "no_generic_contract" | "provider_failed"
     /** 这张卡会盖掉不属于它的路由。卡本身没错，改卡改不好；出路在 `exits`。 */
     | "route_conflict"

@@ -28,6 +28,7 @@ import { resolveWorkspaceProjectDir } from '../workspace/workspaceRepository'
 import { getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { dispatchAndEnrich } from './mcpResultEnrichLive'
 import { rpcErrorWirePayload } from './mcpRpcError'
+import { isProviderRemovalMethod, isRemovalFailure } from './modelOnboarding/removalContract'
 import type { ApprovalReceiptAuthority } from './approvalReceipt'
 import { bindMcpConnectionContext, McpConnectionAuthenticationError } from './mcpConnectionContext'
 import type { ProjectSessionAuthority } from './projectSessionAuthority'
@@ -424,6 +425,10 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
           // 在真人 accept 之后才置这个位。
           ...(parsed.planConfirmed === true ? { planConfirmed: true } : {}),
         })
+        if (isProviderRemovalMethod(method) && isRemovalFailure(result)) {
+          send(409, { ok: false, error: result })
+          return
+        }
         send(200, { ok: true, result })
       } catch (error) {
         // Keep ordinary errors as legacy strings; policy errors preserve their

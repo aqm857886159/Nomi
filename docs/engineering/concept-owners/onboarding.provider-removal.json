@@ -1,0 +1,31 @@
+{
+  "name": "接模型工具的永久删除确认",
+  "subject": "onboarding.provider-removal",
+  "lifecycle": "catalog",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+    "symbol": "dispatchProviderRemoval"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+      "symbol": "dispatchProviderRemoval"
+    },
+    {
+      "path": "electron/capabilityCore/mcpProviderRemovalConfirmation.ts",
+      "symbol": "handleProviderRemovalConfirmation"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/capabilityCore/mcpProviderRemovalConfirmation.test.ts",
+  "allowed_consumers": [
+    "electron/capabilityCore/modelOnboarding/dispatch.ts",
+    "electron/capabilityCore/mcpProtocolToolDispatch.ts"
+  ],
+  "since": "2026-12-20",
+  "notes": "主进程为每次删除独立核验表单答复，按连接身份、目录指纹、删除范围和期限签发一次性收据。自动授权、工具标注和目录指纹都不能替代本人确认。设置页保留受信 IPC。"
+}

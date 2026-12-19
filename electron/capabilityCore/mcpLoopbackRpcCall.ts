@@ -7,6 +7,7 @@ import type { McpConnectionContext } from './mcpConnectionContext'
 import { MCP_REQUEST_SIGNAL, type McpInvokeOptions } from './mcpProtocol'
 import { createMcpLoopbackRpcRequest } from './mcpLoopbackRpcRequest'
 import { rpcErrorFromPayload } from './mcpRpcError'
+import { isProviderRemovalMethod, isRemovalFailure } from './modelOnboarding/removalContract'
 import { outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
 
 // 传输兜底超时：须 ≥ 服务端最长合法耗时（core.ts 视频轮询 300s）才不误杀真生成；默认 360s，可经 env 调。
@@ -100,6 +101,8 @@ export async function callMcpLoopbackRpc(input: McpLoopbackRpcCallInput): Promis
       signal?.removeEventListener('abort', relayAbort)
     }
     const body = (await response.json()) as { ok?: boolean; error?: unknown; result?: unknown }
+    // Restore the direct dispatcher's typed rejection for the same canonical MCP projection.
+    if (body.ok === false && isProviderRemovalMethod(input.method) && isRemovalFailure(body.error)) return body.error
     if (!body.ok) throw rpcErrorFromPayload(body, response.status)
     return body.result
   } finally {
