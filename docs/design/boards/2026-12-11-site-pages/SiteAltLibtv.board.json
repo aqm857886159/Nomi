@@ -1,5 +1,5 @@
 {
-  "$comment": "官网对比页 /alternatives/libtv 与 /en/alternatives/libtv（只做 LibTV 一家，不做列表页）拍板清单。preview/* 为协调本机近似渲染，非画布原图；implemented/* 为实现后的 Playwright 整页截图（zh/en × 1440/390）。",
+  "$comment": "官网对比页 /alternatives/libtv 与 /en/alternatives/libtv（只做 LibTV 一家，不做列表页）拍板清单。本板不入库图片（站点页面截图按 2026-12-12 清理惯例不进仓），实现截图在 PR 中说明。",
   "board": "SiteAltLibtv",
   "approvedOn": "2026-12-11",
   "stage": "built",
@@ -7,7 +7,7 @@
     "status": "已拍板",
     "date": "2026-12-11",
     "quote": "用户 12-11「照这个做」；协调 2026-12-19 增长结论：先只上 LibTV 这一家",
-    "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1796997017-cc76，对比页模板那一屏）；preview/alt-libtv-1440.jpg 与 preview/alt-libtv-390.jpg 为协调本机近似渲染，非画布原图",
+    "canvas": "https://claude.ai/artifact/SCyFQstsRFsNStpJvDDdfb（版本 1796997017-cc76，对比页模板那一屏）",
     "source": "docs/design/boards/2026-12-11-site-pages/source/AltLibtv.dc.html"
   },
   "designIntent": "搜索「LibTV 平替 / alternative / 开源」的创作者点进来，第一屏就是一句诚实的回答，往下逐项对比并写清各自适合谁。对方的每一句事实都带出处网址和核对日期（scripts/marketing/alternatives/libtv.mjs），页尾自动列出；Nomi 一侧的数字由生成器从 site-data.json、package.json 和导出类型算出。对方没写的一律写「官网没写」。「在线试玩」只在路由表里已有 /try 时才渲染。",

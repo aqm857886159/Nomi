@@ -93,7 +93,7 @@ export const libtv = Object.freeze({
   picks: Object.freeze([
     line('不想自己配 Key，一个账号加积分就想把 50 多个模型都试一遍', 'You do not want to set up keys and want to try 50+ models with one account and credits', [S.wappro, S.vip]),
     line('团队几个人一起做，要团队空间和统一分配的积分', 'A team works together and needs a shared team space and centrally allocated credits', [S.vip]),
-    line('要在手机、网页和电脑之间接着做同一个项目', 'You want to continue the same project across phone, web and desktop', [S.download, S.desktop, S.msStore]),
+    line('要在手机、网页和电脑之间接着做同一个项目', 'You want to continue the same project across phone, web and desktop', [S.wappro, S.download, S.desktop, S.msStore]),
     line('想逛作品社区，看别人的精选作品和工作流（官网写有 10 万+ 创作者）', 'You want to browse a community of featured works and workflows (the site cites 100,000+ creators)', [S.home, S.wappro]),
     line('想让 Agent 直接用远程 MCP 或 CLI 接进来，用它宣称的 100 多个导演 Skill', 'You want an agent to connect through its remote MCP or CLI and use its claimed 100+ director skills', [S.plugin, S.ghRepo, S.wappro]),
     line('桌面端页面写着「本地模型：一键部署 H3 到本机，生成不耗积分」（该页只列了 macOS 版下载）', 'The desktop page says "Local model: deploy H3 to your machine in one click, generation costs no credits" (that page lists only a macOS download)', [S.desktop]),
