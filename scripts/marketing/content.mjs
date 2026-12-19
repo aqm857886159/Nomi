@@ -68,6 +68,8 @@ const zhCN = {
     menu: '菜单',
     locale: 'EN',
     localeLabel: '切换到英文',
+    // 语言建议条：写的是「另一种语言」读者看得懂的话；prefix 是触发它的浏览器语言前缀。
+    localeHint: { text: 'View in English →', close: 'Close', lang: 'en', prefix: 'en' },
   },
   hero: {
     eyebrow: 'OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS',
@@ -291,6 +293,7 @@ const english = {
     menu: 'Menu',
     locale: '中文',
     localeLabel: 'Switch to Chinese',
+    localeHint: { text: '查看中文版 →', close: '关闭', lang: 'zh-CN', prefix: 'zh' },
   },
   hero: {
     eyebrow: 'OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS',
