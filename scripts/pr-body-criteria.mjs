@@ -106,7 +106,7 @@ export function resolveJudgementStage(env = process.env, argv = []) {
 const VERDICT_FORMAT_HINT = '报告第一行要以『通过』或『不通过』开头，例：通过：<一句话>；复验写『通过（复验）：…』'
 const OPEN_BLOCKER = /(?:仍有|尚有|还有|存在|未解除的?|未关闭的?)\s*阻断|阻断\s*[:：]\s*(?!无|0|没有)\S/
 export function classifyAcceptanceVerdict(text) {
-  const first = String(text ?? '').split(/\r?\n/, 1)[0].replace(/^[\s#>*「]+/u, '')
+  const first = String(text ?? '').split(/\r?\n/, 1)[0].replace(/^[\s#>*「`]+/u, '')
   if (first.startsWith('不通过')) return { verdict: 'fail', blocked: true }
   if (/^通过(?=$|[\s\p{P}])/u.test(first)) return { verdict: 'pass', blocked: OPEN_BLOCKER.test(first) }
   return { verdict: 'unknown', blocked: false }
