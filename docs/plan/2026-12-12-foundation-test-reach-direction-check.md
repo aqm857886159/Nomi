@@ -1,5 +1,7 @@
 # PR 快检怎样证明受影响的行为跑到了
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 **这一处的全图在哪**　表外。见 `docs/engineering/concept-owners/delivery.validation-policy.json`。改动清单经 `classifyValidationPolicy` 分档，快检由 `selectFocusedTargets` 选单测，桌面旅程由路由表和执行器衔接，最后由走查核对界面与本机接收端。基线 `cac103bf4`，`fix-churn` 判定该概念 14 天内第 3 次修复。
 
 ### 0. 一句话根因

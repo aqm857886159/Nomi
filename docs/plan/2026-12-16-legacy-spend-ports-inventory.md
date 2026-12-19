@@ -1,5 +1,7 @@
 # 附属付费口逐口盘点（A3 迁移线的起点）
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 > 日期：2026-12-16 · 只读盘点，不迁移、不改令牌逻辑 · 对应登记：`docs/engineering/concept-owners/spend.pending-identity.json` → `exception_deadlines` 的 `legacy-spend-ports`（本次重定到 2027-01-31，只此一次）
 > A3 = 把仍走「报价 → 令牌 → 核销」旧路的附属付费口迁进 ProductionRun（这一笔的身份只认 `operationId`）。迁移另立线，本页是那条线的输入。
 

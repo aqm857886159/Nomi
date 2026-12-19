@@ -1,5 +1,7 @@
 # MCP 会话只放在 Nomi 的 HTTP：转发口关着时本地答被动请求、真调用才冷启
 
+> 📋 方案待拍板 · 状态由 docs-autosync 自动登记，作者请按实修改
+
 改动名：MCP 会话归一（第一刀）　线：L-mcp-session-home-s1　类别：[其他]（碰 `framework-boundaries.json` 的 `mcp-server` 区，先填 ★0）
 方向：`甲′`（Fable 盲审，研究线 R-mcp-hotspot-retro 的复盘；方向检查 [2026-12-17-mcp-session-home](../engineering/direction-checks/2026-12-17-mcp-session-home.md)）
 
