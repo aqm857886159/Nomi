@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
-import { priceQueryFromRequest } from './vendorPriceRequest'
+import { classifyPriceKey, priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
+import { quoteFinalRequest } from './vendorPricePreview'
 import type { VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { createGenerationNode } from '../../../src/workbench/generationCanvas/model/graphOps'
 import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
@@ -85,14 +86,34 @@ describe('Seedance 2.5 text-to-video shows a price (output_format / return_last_
     create.body = { ...body, zz_new_catalog_key: 'x' }
     expect(priceQueryFromRequest(seedance25, catalog)).toEqual({ reason: 'not-listed' })
   })
+})
+
+describe('image output format is ignored only for verified wire models', () => {
+  // 2026-12-19 https://docs.apimart.ai/en/api-reference/images/seedream-5-0-pro/generation.md
+  it('prices Seedream 5.0 Pro at its default 2K tier, but not when moderation is enabled', () => {
+    const catalog = seeded()
+    const request = (params: Record<string, unknown> = {}): VendorPriceRequest => ({
+      vendorKey: 'apimart', request: { kind: 'text_to_image', prompt: 'x', extras: {
+        modelKey: 'doubao-seedream-5-0-pro', archetype: { id: 'seedream-5-pro', modeId: 't2i' }, ...params,
+      } },
+    })
+    expect(renderFinalPriceRequest(request(), catalog)).toMatchObject({
+      body: { model: 'seedream-5-0-pro', resolution: '2K', output_format: 'jpeg', nsfw_check: false },
+    })
+    for (const payload of [request(), request({ output_format: 'png' })]) {
+      expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'estimate', unit: 'usd', usd: 0.072 })
+    }
+    expect(quoteFinalRequest(request({ nsfw_check: true }), catalog)).toMatchObject({ kind: 'unknown', reason: 'not-listed' })
+  })
 
   it('does not widen the allowance to a model that carries the same keys without a checked billing page', () => {
     const catalog = seeded()
-    const modelKey = 'doubao-seedream-5-0-pro'
+    const modelKey = 'seedream-5-5'
+    expect(classifyPriceKey(modelKey, 'output_format')).toBe('unquotable')
     const mapping = catalog.mappings.find(m => m.vendorKey === 'apimart' && m.modelKey === modelKey && m.taskKind === 'text_to_image')!
     expect(Object.keys(mapping.create!.body as object)).toEqual(expect.arrayContaining(['output_format', 'nsfw_check']))
     const request: VendorPriceRequest = { vendorKey: 'apimart', request: { kind: 'text_to_image', prompt: 'x',
-      extras: { modelKey, archetype: { id: modelKey, modeId: 't2i' }, archetypeInput: { size: '1:1', resolution: '2K' } } } }
+      extras: { modelKey, archetype: { id: 'seedream-5-5', modeId: 't2i' }, archetypeInput: { size: '1:1', resolution: '2K' } } } }
     expect(priceQueryFromRequest(request, catalog)).toEqual({ reason: 'not-listed' })
   })
 })
