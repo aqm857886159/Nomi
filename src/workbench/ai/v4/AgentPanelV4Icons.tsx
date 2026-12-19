@@ -103,9 +103,9 @@ export {
   IconFocus2,
   IconHistory,
   IconLayoutSidebarRightCollapse,
-  IconMessage,
+  
   IconPackage,
-  IconPaperclip,
+  
   IconPlus,
   IconRefresh,
   IconSparkles,

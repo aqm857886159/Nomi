@@ -19,7 +19,6 @@ import type {
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 import type { LaneComposerContext, LaneConversationAddress, LaneDesktopCommand, LaneDesktopResult, LaneReceiptCommand, LaneSingleShotRequest } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import { laneConversationOf } from '../../../../electron/shared/agentLane/laneConversation'
-import { LANE_IPC_CHANNELS } from '../../../../electron/shared/agentLane/laneContracts'
 import { laneComposerIntent, type LaneComposerIntent } from '../../../../electron/shared/agentLane/laneComposerIntent'
 import { LaneCommandFailure, laneCommandFailureAsResult } from './laneCommandFailure'
 
@@ -386,9 +385,6 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     },
   }
 }
-
-/** 通道名从中立契约层来，两侧永远同一个字面量。 */
-export const LANE_CHANNELS = LANE_IPC_CHANNELS
 
 /** One subscription owner for the persistent panel and collapsed dock. */
 export const laneClient = createLaneClient()

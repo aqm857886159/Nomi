@@ -20,14 +20,14 @@ import { unzipSync } from 'fflate'
 import yaml from 'js-yaml'
 
 /** 交给主进程的裸文件表（主进程会盖版本戳后走 validateSkillPackage）。 */
-export type SkillImportPayload = { dirName: string; files: Record<string, string> }
+type SkillImportPayload = { dirName: string; files: Record<string, string> }
 
 export type SkillImportParse =
   | { ok: true; payload: SkillImportPayload; skipped: string[] }
   | { ok: false; reason: SkillImportFailure; detail?: string }
 
 /** 失败原因用枚举而非文案：文案走 i18n（R15），这里不拼中文。 */
-export type SkillImportFailure =
+type SkillImportFailure =
   | 'unsupportedType'
   | 'badJson'
   | 'legacyManifest'

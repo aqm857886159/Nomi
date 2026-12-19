@@ -168,7 +168,7 @@ async function release(due: readonly PendingAssetDeletion[], requeue: boolean, m
 }
 
 /** 撤销日志挤出了最老的几步：只放行「那一步本身已经退不回去」的待删。 */
-export function releaseEvictedAssetDeletions(eviction: UndoHistoryEviction): Promise<AssetDeletionRelease> {
+function releaseEvictedAssetDeletions(eviction: UndoHistoryEviction): Promise<AssetDeletionRelease> {
   const discarded = new Set(eviction.discardedPositions)
   const due = take(entry => entry.journalGeneration === eviction.generation && entry.journalPosition !== undefined
     && (discarded.has(entry.journalPosition) || entry.journalPosition < eviction.oldestReachablePosition))

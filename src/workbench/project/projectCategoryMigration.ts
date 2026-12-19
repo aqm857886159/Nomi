@@ -1,12 +1,4 @@
-import {
-  CATEGORY_IDS,
-  getDefaultCategoryForNodeKind,
-  type CategoryId,
-  type GenerationCanvasEdge,
-  type GenerationCanvasNode,
-  type GenerationCanvasSnapshot,
-  type NodeGroup,
-} from '../generationCanvas/model/generationCanvasTypes'
+import { getDefaultCategoryForNodeKind, type CategoryId, type GenerationCanvasEdge, type GenerationCanvasNode, type GenerationCanvasSnapshot, type NodeGroup } from '../generationCanvas/model/generationCanvasTypes'
 import type { WorkbenchProjectPayload, WorkbenchProjectRecordV1 } from './projectRecordSchema'
 import { cloneBuiltinCategories } from './projectCategories'
 
@@ -37,10 +29,6 @@ export type CategoryMigrationDiagnostic = {
   removedCategoryIds: string[]
   categoriesSeeded: boolean
   alreadyMigrated: boolean
-}
-
-export function isCategoryId(value: unknown): value is CategoryId {
-  return typeof value === 'string' && (CATEGORY_IDS as readonly string[]).includes(value)
 }
 
 function readCategoryId(value: unknown): string | undefined {

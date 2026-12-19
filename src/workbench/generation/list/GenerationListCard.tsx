@@ -37,7 +37,7 @@ import { shotLabel, type GenerationListCard } from './generationListModel'
 
 
 /** 卡上的参考小图（取代卡间的链接图标）：最多 3 张，其余 +N。 */
-export function ReferenceThumbs({ nodeIds, size = 20 }: { nodeIds: readonly string[]; size?: number }): JSX.Element | null {
+function ReferenceThumbs({ nodeIds, size = 20 }: { nodeIds: readonly string[]; size?: number }): JSX.Element | null {
   const { t } = useTranslation()
   const references = useGenerationCanvasStore((state) => nodeIds.map((id) => selectCanvasNodeById(state, id)).filter(Boolean) as GenerationCanvasNode[])
   if (!references.length) return null

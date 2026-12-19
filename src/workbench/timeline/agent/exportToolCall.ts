@@ -14,12 +14,6 @@ import type { PreviewAspectRatio } from '../../workbenchTypes'
 import { normalizeKernelTimeline, timelineRevision } from '../kernel/timelineKernel'
 import type { TimelineState } from '../timelineTypes'
 
-export type ExportToolCallName =
-  | 'export_timeline'
-  | 'inspect_export_job'
-  | 'verify_render'
-  | 'cancel_export_job'
-
 type ExportProfileInput = {
   aspectRatio: PreviewAspectRatio
   resolution: CompositionResolution

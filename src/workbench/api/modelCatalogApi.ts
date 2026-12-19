@@ -12,10 +12,10 @@ import type {
 // 单一真相源：复用 desktopClient（及其底层 electron/shared/catalog/vendorAuth）的枚举类型，避免漂移。
 export type { BillingModelKind }
 export type { ProfileKind }
-export type { ModelCatalogVendorCredentialMode }
-export type { ModelCatalogVendorAuthType }
 
-export type ModelCatalogHealthIssueCode =
+
+
+type ModelCatalogHealthIssueCode =
   | 'catalog_empty'
   | 'vendor_disabled'
   | 'vendor_api_key_missing'
@@ -23,7 +23,7 @@ export type ModelCatalogHealthIssueCode =
   | 'vendor_api_key_needs_resave'
   | 'model_mapping_missing'
 
-export type ModelCatalogHealthIssueDto = {
+type ModelCatalogHealthIssueDto = {
   code: ModelCatalogHealthIssueCode
   severity: 'error' | 'warning'
   message: string
