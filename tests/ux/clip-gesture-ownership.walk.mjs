@@ -35,6 +35,22 @@ const record = (point, zoom, name, pass, detail = {}) => {
 }
 const wanted = (point) => !ONLY || ONLY.has(point)
 
+// 轨道内容可能比滚动容器宽。只按在可见范围内最后一个片段右侧的空白中间。
+function blankLanePoint(laneBox, scrollBox, clipBoxes) {
+  const left = Math.max(laneBox.x, scrollBox.x)
+  const right = Math.min(laneBox.x + laneBox.width, scrollBox.x + scrollBox.width)
+  const top = Math.max(laneBox.y, scrollBox.y)
+  const bottom = Math.min(laneBox.y + laneBox.height, scrollBox.y + scrollBox.height)
+  const visibleClips = clipBoxes.filter((b) => b.x < right && b.x + b.width > left)
+  const tailStart = Math.max(left, ...visibleClips.map((b) => b.x + b.width))
+  const x = (tailStart + right) / 2
+  const y = (top + bottom) / 2
+  const inside = x > left && x < right && y > top && y < bottom
+  const clear = clipBoxes.every((b) => x < b.x || x > b.x + b.width)
+  if (!inside || !clear) throw new Error(`轨道可见范围内没有片尾空白：${JSON.stringify({ laneBox, scrollBox, clipBoxes, x, y })}`)
+  return { x, y }
+}
+
 function buildProject(root) {
   const projectsDir = path.join(root, 'projects')
   const projectRoot = path.join(projectsDir, `project-${PROJECT_ID}`)
@@ -185,6 +201,11 @@ async function runZoom(zoomPercent) {
       record('V', z, '外观取证截图已落盘', true, { dir: SHOT_DIR })
     }
 
+    // P2 / P3 会移动、裁短 C。保留 B 的原始帧区间，确认 P7 / P8 从未改动的片段开始拖。
+    const initialB = await clipState('b')
+    const unchangedB = (state) => state.start === initialB.start && state.end === initialB.end
+    const hitBBody = (hit) => hit.owner === 'clip-node-clip' && hit.clip === 'clip-clip-b' && !hit.handle
+
     // ───────── P2 未选中节点里按住片段：按下那一刻节点与片段都被选中，然后能直接拖 ─────────
     if (wanted('P2')) {
       await deselectAll()
@@ -238,6 +259,9 @@ async function runZoom(zoomPercent) {
       const bBox = await box(clip('b'))
       // 像用户一样先点片段 B 的中段，播放头落在 B 上。
       await win.mouse.click(center(bBox).x, center(bBox).y)
+      const hit = await readHit()
+      record('P1', z, '正常宽度的片段 B 中心命中片段身体',
+        bBox.width > MIN_HIT_PX * 2 && hitBBody(hit), { hit, clipWidth: bBox.width })
       await win.waitForTimeout(250)
       await win.keyboard.press('Escape')
       await win.waitForTimeout(150)
@@ -266,24 +290,26 @@ async function runZoom(zoomPercent) {
     if (wanted('P7')) {
       for (const kind of ['pointercancel', 'blur', 'lostpointercapture']) {
         await deselectAll()
-        const before = await clipState('c')
-        const cBox = await box(clip('c'))
-        const from = center(cBox)
+        const before = await clipState('b')
+        const bBox = await box(clip('b'))
+        const from = center(bBox)
         await dragFrom(from, 40)
         const hit = await readHit()
-        const draggingBefore = (await clipState('c')).dragging
-        await interrupt(kind, '[data-testid="clip-node-clip"][data-clip-id="clip-clip-c"]')
+        const draggingBefore = (await clipState('b')).dragging
+        await interrupt(kind, '[data-testid="clip-node-clip"][data-clip-id="clip-clip-b"]')
         await win.mouse.move(from.x + 41, from.y) // 浏览器在下一个指针事件前才派发 lostpointercapture
         await win.waitForTimeout(100)
-        const draggingAfter = (await clipState('c')).dragging
+        const draggingAfter = (await clipState('b')).dragging
         await win.mouse.move(from.x + 90, from.y, { steps: 6 })
         await win.waitForTimeout(100)
-        const draggingAfterMove = (await clipState('c')).dragging
+        const draggingAfterMove = (await clipState('b')).dragging
         await release()
-        const after = await clipState('c')
+        const after = await clipState('b')
         record('P7', z, `画布片段拖动被 ${kind} 打断后干净结束并回到拖之前`,
-          hit.clip === 'clip-clip-c' && !hit.handle && draggingBefore === 'true' && draggingAfter === 'false' && draggingAfterMove === 'false' && after.start === before.start,
-          { hit, clipWidth: cBox.width, draggingBefore, draggingAfter, draggingAfterMove, startBefore: before.start, startAfter: after.start })
+          unchangedB(before) && bBox.width > MIN_HIT_PX * 2 && hitBBody(hit)
+          && draggingBefore === 'true' && draggingAfter === 'false' && draggingAfterMove === 'false'
+          && after.start === before.start && after.end === before.end,
+          { hit, clipWidth: bBox.width, draggingBefore, draggingAfter, draggingAfterMove, startBefore: before.start, startAfter: after.start, endBefore: before.end, endAfter: after.end })
       }
       // 拖播放头被打断：之后鼠标再移动，播放头不再跟着走。
       await deselectAll()
@@ -312,23 +338,26 @@ async function runZoom(zoomPercent) {
       await deselectAll()
       const viewportBefore = await viewportNow()
       const nodeBefore = await nodeRect()
-      const cBox = await box(clip('c'))
+      const bBox = await box(clip('b'))
       const phBox = await box(playhead)
       const owners = {}
       // 片段身体
-      const cState0 = await clipState('c')
-      await dragFrom(center(cBox), 30)
-      const midC = await clipState('c')
+      const bState0 = await clipState('b')
+      await dragFrom(center(bBox), 30)
+      const clipBodyHit = await readHit()
+      const midB = await clipState('b')
       await release()
-      owners.clipBody = { clipDragging: midC.dragging === 'true', nodeMoved: Math.abs((await nodeRect()).x - nodeBefore.x) > 1, panned: Math.abs((await viewportNow()).x - viewportBefore.x) > 0.5 }
+      owners.clipBody = { clipDragging: midB.dragging === 'true', nodeMoved: Math.abs((await nodeRect()).x - nodeBefore.x) > 1, panned: Math.abs((await viewportNow()).x - viewportBefore.x) > 0.5 }
       // 空白轨道
       const lane = node.getByTestId('clip-node-media-lane')
       const laneBox = await box(lane)
-      const bx = laneBox.x + laneBox.width - 24
+      const scrollBox = await box(node.getByTestId('clip-node-axis-content').locator('..'))
+      const clipBoxes = await Promise.all((await lane.getByTestId('clip-node-clip').all()).map(box))
+      const { x: bx, y: by } = blankLanePoint(laneBox, scrollBox, clipBoxes)
       const ph0 = center(await box(playhead)).x
-      await win.mouse.move(bx, laneBox.y + 4)
+      await win.mouse.move(bx, by)
       await win.mouse.down()
-      await win.mouse.move(bx - 60, laneBox.y + 4, { steps: 6 })
+      await win.mouse.move(bx - 60, by, { steps: 6 })
       const laneHit = await readHit()
       const ph1 = center(await box(playhead)).x
       await release()
@@ -344,7 +373,7 @@ async function runZoom(zoomPercent) {
       const nodeAfterHeader = await nodeRect()
       owners.header = { nodeMoved: Math.abs(nodeAfterHeader.x - nodeBeforeHeader.x) > 5, panned: Math.abs((await viewportNow()).x - viewportBefore.x) > 0.5 }
       // 别的节点正选着时，在剪辑节点里按住片段：选中权交给剪辑节点（原来那个被取消），别的节点纹丝不动。
-      // 先复位轨道（blankLane 拖完可能把播放头留在 clip('c') 上面，按合同 4 播放头压哪哪归播放头），再点素材节点。
+      // 先复位轨道，避免播放头盖住片段 B，再点素材节点。
       await deselectAll()
       const source = win.locator('.generation-canvas-v2-node[data-node-id="source-a"]')
       const sourceBox = await box(source)
@@ -358,11 +387,14 @@ async function runZoom(zoomPercent) {
         await waitForCanvasViewportSettled(win)
         const sourceSelectedBefore = await source.getAttribute('data-selected')
         const sourceBeforeDrag = await box(source)
-        const cBox2 = await box(clip('c'))
-        await dragFrom(center(cBox2), 25)
+        const bBox2 = await box(clip('b'))
+        await dragFrom(center(bBox2), 25)
+        const hit = await readHit()
+        const dragging = (await clipState('b')).dragging
         await release()
         const sourceAfterDrag = await box(source)
         owners.otherNodeSelected = {
+          hit, clipWidth: bBox2.width, dragging,
           sourceSelectedBefore,
           sourceSelectedAfter: await source.getAttribute('data-selected'),
           clipNodeSelectedAfter: await node.getAttribute('data-selected'),
@@ -371,11 +403,13 @@ async function runZoom(zoomPercent) {
       }
       const handoff = owners.otherNodeSelected
       record('P8', z, '按在片段 / 空白轨道上只动片段 / 播放头，不挪节点不平移画布；按在标题栏才挪节点；别的节点选着时选中权交给剪辑节点',
-        owners.clipBody.clipDragging && !owners.clipBody.nodeMoved && !owners.clipBody.panned
+        unchangedB(bState0) && bBox.width > MIN_HIT_PX * 2 && hitBBody(clipBodyHit)
+        && owners.clipBody.clipDragging && !owners.clipBody.nodeMoved && !owners.clipBody.panned
         && laneHit.owner === 'clip-node-media-lane' && owners.blankLane.playheadMoved && !owners.blankLane.nodeMoved && !owners.blankLane.panned
         && owners.header.nodeMoved && !owners.header.panned
-        && Boolean(handoff) && handoff.sourceSelectedBefore === 'true' && handoff.sourceSelectedAfter === 'false' && handoff.clipNodeSelectedAfter === 'true' && !handoff.sourceMoved,
-        { owners, laneHit, startC: cState0.start, hadPlayheadBox: Boolean(phBox) })
+        && Boolean(handoff) && handoff.clipWidth > MIN_HIT_PX * 2 && hitBBody(handoff.hit) && handoff.dragging === 'true'
+        && handoff.sourceSelectedBefore === 'true' && handoff.sourceSelectedAfter === 'false' && handoff.clipNodeSelectedAfter === 'true' && !handoff.sourceMoved,
+        { owners, clipBodyHit, clipWidth: bBox.width, laneHit, startB: bState0.start, endB: bState0.end, hadPlayheadBox: Boolean(phBox) })
       await snap('p8-ownership')
     }
 
