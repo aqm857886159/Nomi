@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
-import { classifyPriceKey, priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
-import { quoteFinalRequest } from './vendorPricePreview'
+import { classifyPriceKey, priceQueryFromFinalRequest, priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
+import { quoteFinalRequest, quoteReferenceSpec } from './vendorPricePreview'
 import type { VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
+import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
 import { createGenerationNode } from '../../../src/workbench/generationCanvas/model/graphOps'
 import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
 
@@ -85,6 +86,96 @@ describe('Seedance 2.5 text-to-video shows a price (output_format / return_last_
     expect(priceQueryFromRequest(seedance25, catalog)).toMatchObject({ query: { hasVideoInput: true } })
     create.body = { ...body, zz_new_catalog_key: 'x' }
     expect(priceQueryFromRequest(seedance25, catalog)).toEqual({ reason: 'not-listed' })
+  })
+})
+
+describe('image-to-video prices use the final image count and the selected input tier', () => {
+  const catalog = seeded()
+  const vendorKey = 'apimart'
+  const frames = [{ url: 'a.png', role: 'first_frame' }, { url: 'b.png', role: 'last_frame' }]
+  // 单独改变最终报文的一个键，避免同一方式默认带上的其他选项掩盖分类错误。
+  const parse = (modelId: string, fields: Record<string, unknown>) => priceQueryFromFinalRequest({
+    vendorKey, builtinVendor: vendorKey, kind: 'video', modelId,
+    model: catalog.models.find(m => m.vendorKey === vendorKey && m.modelKey === modelId)!,
+    request: { kind: 'image_to_video', prompt: 'Waves' },
+    body: { model: modelId, duration: 5, ...fields },
+  })
+  const price = (modelId: string, fields: Record<string, unknown>) => {
+    const result = parse(modelId, fields)
+    if ('reason' in result) throw new Error(result.reason)
+    return { query: result.query, quote: quoteReferenceSpec(result.query, catalog) }
+  }
+
+  it.each(['first_frame_image', 'last_frame_image'])('counts a nonempty %s as one still and rejects malformed frames', key => {
+    for (const value of [undefined, null, '']) {
+      expect(parse('magi-2', { [key]: value })).toMatchObject({ query: { referenceCount: 0, hasVideoInput: false } })
+    }
+    expect(parse('magi-2', { [key]: 'a.png' })).toMatchObject({ query: { referenceCount: 1, hasVideoInput: false } })
+    for (const value of [false, 0, ['a.png'], { url: 'a.png' }]) {
+      expect(parse('magi-2', { [key]: value })).toEqual({ reason: 'not-listed' })
+    }
+  })
+
+  it('adds all supplied images and tracks audio and video independently of stills', () => {
+    for (const value of [undefined, null, []]) {
+      expect(parse('wan3.0-video', { image_with_roles: value })).toMatchObject({ query: { referenceCount: 0 } })
+    }
+    for (const value of ['', 'a.png', { url: 'a.png' }]) {
+      expect(parse('wan3.0-video', { image_with_roles: value })).toEqual({ reason: 'not-listed' })
+    }
+    const stills = { first_frame_image: 'a.png', last_frame_image: 'b.png', image_urls: ['c.png'] }
+    expect(parse('magi-2', stills)).toMatchObject({ query: { referenceCount: 3, hasVideoInput: false } })
+    expect(parse('magi-2', { ...stills, audio_urls: ['sound.wav'] })).toMatchObject({ query: { referenceCount: 3, hasVideoInput: true } })
+  })
+
+  it('uses the same first frame for a reliable floor and an uncertain input tier', () => {
+    const fields = { resolution: '720p', first_frame_image: 'a.png' }
+    expect(price('kling-3.0-turbo', fields).quote).toMatchObject({ kind: 'lower-bound' })
+    expect(price('kling-v4', fields).quote).toMatchObject({ kind: 'rough', basis: 'input-media-assumed' })
+  })
+
+  it('honors the published input tier even in isolation from the mode option', () => {
+    const fields = { resolution: '720p', image_with_roles: frames }
+    expect(price('happywan', fields).quote).toMatchObject({ kind: 'lower-bound' })
+    expect(price('happywan-prime', fields).quote).toMatchObject({ kind: 'rough', basis: 'input-media-assumed' })
+  })
+
+  it.each(['wan3.0-video', 'wan3.0-video-prime'])('keeps %s frame pricing formal and video references outside the budget', modelKey => {
+    const request = (modeId: string, archetypeInput: Record<string, unknown>): VendorPriceRequest => ({
+      vendorKey, request: { kind: 'image_to_video', prompt: 'Waves', extras: { modelKey, modeId, archetypeInput } },
+    })
+    const stills = request('firstlast', { image_with_roles: frames })
+    expect(renderFinalPriceRequest(stills, catalog)).toMatchObject({ body: { generation_type: 'frame', image_with_roles: frames } })
+    const outcome = priceQueryFromRequest(stills, catalog)
+    expect(outcome).toMatchObject({ query: { referenceCount: 2, hasVideoInput: false } })
+    expect(outcome).not.toHaveProperty('query.assumedOptions')
+    expect(quoteFinalRequest(stills, catalog)).toMatchObject({ kind: 'lower-bound' })
+    const clip = request('ref', { video_urls: ['https://example.invalid/clip.mp4'] })
+    expect(priceQueryFromRequest(clip, catalog)).toMatchObject({ query: { referenceCount: 0, hasVideoInput: true } })
+    const preview = quoteFinalRequest(clip, catalog)
+    expect(preview).toMatchObject({ kind: 'rough', basis: 'input-media-assumed' })
+    expect(sumPricesByUnit([{ vendorKey, price: preview }])).toMatchObject({ subtotals: [], unknownCount: 1 })
+  })
+
+  it('keeps the verified reference mode formal and marks uncertain options as assumed', () => {
+    const reference = { omni_reference_task_type: 'reference', image_urls: ['a.png'] }
+    const verified = price('magi-2', reference)
+    expect(verified.query).not.toHaveProperty('assumedOptions')
+    expect(verified.quote).toMatchObject({ kind: 'lower-bound' })
+    for (const result of [
+      price('happywan', { generation_type: 'frame', image_with_roles: frames, resolution: '720p' }),
+      price('kling-v4-flash', reference),
+      price('kling-v4-flash', { audio_setting: 'origin', video_urls: ['clip.mp4'] }),
+    ]) {
+      expect(result.query.assumedOptions).toBe(true)
+      expect(result.quote).toMatchObject({ kind: 'rough', basis: 'flag-assumed' })
+    }
+  })
+
+  it('does not extend option estimates to moderation, unprojected drafts or unclassified keys', () => {
+    for (const key of ['nsfw_check', 'draft', 'new_option']) {
+      expect(parse('happywan', { generation_type: 'frame', [key]: true })).toEqual({ reason: 'not-listed' })
+    }
   })
 })
 

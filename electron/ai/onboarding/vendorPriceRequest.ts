@@ -23,21 +23,28 @@ function resolveSnapshot(vendorKey: string, snapshot?: VendorPriceSnapshot | nul
 
 /**
  * 请求体里会进约价查询的键：它们的值改变价格，由下面 priceQueryFromFinalRequest 逐个读出来。
- * `image_urls` / `images` / `content` 读成输入图张数与输入媒体标记；
+ * 首尾帧、角色图和普通参考图统一计张，`content` 还可能包含音视频；
  * `layer_decomposition` / `layer_decomposition_options` 读成图层分离的开关与层数上限。
  */
 export const PRICE_QUERY_KEYS: ReadonlySet<string> = new Set([
   'model', 'n', 'count', 'quality', 'resolution', 'duration', 'size', 'audio', 'generate_audio',
-  'image_urls', 'images', 'content', 'layer_decomposition', 'layer_decomposition_options',
+  'image_urls', 'images', 'content', 'first_frame_image', 'last_frame_image', 'image_with_roles',
+  'layer_decomposition', 'layer_decomposition_options',
 ])
 /** 任何模型上都不改价、约价时直接忽略的键（内容本身、随机种子、水印、比例）。 */
 export const PRICE_IGNORED_KEYS: ReadonlySet<string> = new Set(['prompt', 'negative_prompt', 'aspect_ratio', 'seed', 'watermark'])
 /**
  * 只在核过该模型官方计费段之后才忽略的键：计费公式没列它、或明说不计费。
  * 按发给供应商的线上模型名登记（规范化之后的 body.model），不按目录里的 modelKey。
- * 别的模型带同名键（文档没核或说不清）仍整体不报价，所以不放进全局名单。
+ * 别的模型带同名键时仍按该键的常规分类处理。
  */
 export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlySet<string>>> = {
+  // wan3.0-video/generation.md: "Billing remains based on duration and resolution."
+  'wan3.0-video': new Set(['generation_type']),
+  // wan3.0-video/generation.md: "Both models accept exactly the same request parameters."
+  'wan3.0-video-prime': new Set(['generation_type']),
+  // magi-2/generation.md: "All three generation modes use the same per-second rate."
+  'magi-2': new Set(['omni_reference_task_type']),
   // HappyWan：model_parameters（generate_audio / seed / output_format）不改 credits 单价。
   'happywan': new Set(['model_parameters']),
   // Seedance 2.5：seconds × resolution tier；nsfw_check 审核接口不计费；output_format / return_last_frame 不在计费因素里。
@@ -51,6 +58,9 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
 }
 /** 尚未核清计费方式的键。禁止常规报价，能确认基础输出档的请求只供粗估。 */
 export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
+  generation_type: '除已核官方计费说明的模型外，未明写是否影响计费（仅作粗估）',
+  omni_reference_task_type: '改变计费秒数或触发输入档（edit / extend / reference），除已明写同价模型外仅作粗估',
+  audio_setting: '声音来源选项，文档未明写是否改价（origin 需带参考视频），仅作粗估',
   output_format: '除已核计费页的模型外未核过各模型输出格式是否改价',
   nsfw_check: '计费文档说不清开启后审核费：只有 false 不调用审核接口（priceQueryFromFinalRequest 里单独放行）；已核模型已按模型登记',
   return_last_frame: '除已核模型外未核过计费页',
@@ -73,10 +83,9 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   markup_url: '涂抹标注叠加层可能额外产生文本 token 消耗',
 }
 
-/** 请求体里带视频 / 音频参考的键（带了就是「带参考媒体」：价目只公开输出部分，不进查询的数）。 */
+/** 视频和音频参考只设置 hasVideoInput，不计入图片张数。 */
 const PRICE_MEDIA_INPUT_KEYS: ReadonlySet<string> = new Set([
   'video_url', 'video_urls', 'reference_video', 'reference_video_urls',
-  'first_frame_image', 'last_frame_image',
   'audio_url', 'audio_urls', 'reference_audio', 'reference_audio_url', 'reference_audio_urls',
 ])
 const hasMediaValue = (value: unknown): boolean => Array.isArray(value) ? value.length > 0 : value !== undefined && value !== null && value !== ''
@@ -87,7 +96,7 @@ const CONTENT_MEDIA_TYPES = new Set(['video_url', 'input_video', 'video', 'audio
 /** 约价怎么对待一个请求体的键。unclassified = 没人登记过，目录新加了键会落到这里。 */
 export type PriceKeyClass = 'query' | 'ignored' | 'unquotable' | 'unclassified'
 export function classifyPriceKey(wireModel: string, key: string, snapshot?: VendorPriceSnapshot | null): PriceKeyClass {
-  if (PRICE_QUERY_KEYS.has(key)) return 'query'
+  if (PRICE_QUERY_KEYS.has(key) || PRICE_MEDIA_INPUT_KEYS.has(key)) return 'query'
   if (PRICE_IGNORED_KEYS.has(key)
       || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)
       || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
@@ -288,8 +297,7 @@ type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'modelId' 
 
 /**
  * 能报价的请求：文生图 / 文生视频、图生视频（带参考图）、改图（带输入图），以及图层分离。
- * 带输入媒体的请求照样去问价目（价目主人按模型决定是「下限」还是 `input-media`），这里只负责把最终请求体读成询价；
- * 读不成询价的（带了没核过计费的键、模板认不出）给 `not-listed`，草稿没填全给 `auto-param`。
+ * 输入图张数和音视频标记交给快照决定档位。仅可粗估的选项随询价标记，无法解析的字段给 `not-listed`。
  */
 export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
   const { vendorKey, modelId, kind, body } = final
@@ -300,7 +308,6 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }
   const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(modelId, key, resolvedSnapshot))
     || (key === 'source_task_id' && rendered !== null && modelId !== body.model)
-    || PRICE_MEDIA_INPUT_KEYS.has(key)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
   const row = resolvedSnapshot && resolvedSnapshot.models[roughAliasOf(resolvedSnapshot, modelId) ?? modelId]
@@ -309,7 +316,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   const unsupported = Object.keys(body).filter(key => !quotable(key))
   // 仅识别过的输出选项可以按基础档粗估，未知键、审核费和无法解析的输入仍不进入常规报价。
   const assumedOptions = unsupported.length > 0 && row?.billing === 'per-unit'
-    && (rendered?.request.kind === 'text_to_image' || rendered?.request.kind === 'text_to_video')
+    && (rendered?.request.kind === 'text_to_image' || rendered?.request.kind === 'text_to_video' || rendered?.request.kind === 'image_to_video')
     && unsupported.every(key => key !== 'nsfw_check' && key !== 'draft' && classifyPriceKey(modelId, key, resolvedSnapshot) === 'unquotable')
   if (unsupported.length && !assumedOptions && !roughOnly) return { reason: 'not-listed' }
 
@@ -317,6 +324,15 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   if (imageUrls !== undefined && !Array.isArray(imageUrls)) return { reason: 'not-listed' }
   const images = body.images
   if (images !== undefined && !Array.isArray(images)) return { reason: 'not-listed' }
+  // apimartVideos 的共用模板按模式择一发送帧、角色图或 image_urls。最终报文若有多组，按实发张数累加。
+  let frameCount = 0
+  for (const frame of [body.first_frame_image, body.last_frame_image]) {
+    if (frame == null || frame === '') continue
+    if (typeof frame !== 'string') return { reason: 'not-listed' }
+    frameCount += 1
+  }
+  const roleImages = body.image_with_roles
+  if (roleImages != null && !Array.isArray(roleImages)) return { reason: 'not-listed' }
 
   let contentImages = 0
   let contentMedia = false
@@ -340,6 +356,8 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   }
   const referenceCount = (Array.isArray(imageUrls) ? imageUrls.length : 0)
     + (Array.isArray(images) ? images.length : 0)
+    + frameCount
+    + (Array.isArray(roleImages) ? roleImages.length : 0)
     + contentImages
 
   const layerMax = layerSplitMaxImages(body)

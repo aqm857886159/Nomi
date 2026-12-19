@@ -112,6 +112,45 @@
 
 历史名只在缺独立行时供粗估。依据见 `requestShape.roughAliases` 与请求变换登记。缺省分辨率未单列而只公开一个输出档时，以该档粗估。
 
+### 图生视频的参考图与计费选项 · #7873909836、#7874001730
+
+创作者把同一张图从参考图改成首帧时，张数应保持一致。旧普查漏掉 `image_to_video`，询价又绕开分类器，直接把帧当作音视频。沿用 `spend.price-estimate-keys` 的唯一分类器，删除单独放行分支，保留已有快照计价规则。按型号逐一补丁会让相同输入产生不同张数，全部降为粗估又会丢掉可靠下限。
+
+这一整块：沿用上节方向复盘和 ★2 链路，`send-cost-public-estimate` 要让预览里的参考素材与实际提交一致（⑩）。
+归谁：electron/ai/onboarding/vendorPriceRequest.ts:98 统一分类，electron/ai/onboarding/vendorPriceRequest.ts:302 解析最终报文，electron/ai/onboarding/vendorPricePreview.ts:141 按行计价。
+我们哪里绕开了它：5bfa360e6 的 electron/ai/onboarding/vendorPriceRequest.ts:303 额外放行媒体键，键普查与询价结果因此不一致。已有目录构造器能确定发了什么，无法决定参考是否改变计费档。2026-12-30 复查，若目录能逐键声明计费语义并覆盖下表全部组合，就改读声明并删除重复键表。
+
+**30 行参考图统一处理**　评审列出的 30 行共用 `priceQueryFromFinalRequest`。按本分支模板重数，22 条映射含这三种键，共 32 处，首帧 14、尾帧 9、角色图 9。首尾帧非空字符串各计一张，缺省、空串或 null 计零。角色图按数组长度计，缺省或 null 计零。形状错误返回 `not-listed`。17 条模板同时声明 `image_urls`，档案按方式择一投影。没有模板同时声明 `images` 或 `content`。最终报文若包含多组图片，按实发张数相加。只有音视频参考设置 `hasVideoInput`。
+
+`priceFromSnapshot` 直接消费 `referenceCount`。按单位计费的视频有 `inputImagePricing` 时按免费张数和超额单价计费。缺完整图价时，无输入档或 `imageRefKeepsTier` 成立可报输出下限。存在输入档且无法保证图片不换档时，只粗估输出。图片行沿用 `inputImageRate` 判断下限。未定价选项、按 token 结算和自动参数的粗估依据优先于媒体依据。
+
+**14 对计费事实**　按 #7874001730 提供的计费原文和分类登记，未重新联网。以模板对应的线上型号为准，样片与普通行共用一次判定。表中同价只允许忽略该键，实际素材仍须计价。另 11 对保留 `unquotable`，有依据时显示 ≈。按单位计费的图生视频用 `assumedOptions` 标记，分档和 token 行仍走自己的粗估档。未知键、未核审核费和未投影的样片不因此放行。
+
+|目录行或线上计费行|模板键|依据|分类|
+|---|---|---|---|
+|`wan3.0-video`|`generation_type`|[计费说明](https://docs.apimart.ai/en/api-reference/videos/wan3.0-video/generation.md)明确按时长和清晰度计费|`ignored`|
+|`wan3.0-video-prime`|`generation_type`|同页明确两档参数相同，各取自己的秒价|`ignored`|
+|`magi-2`|`omni_reference_task_type`|[计费说明](https://docs.apimart.ai/en/api-reference/videos/magi-2/generation.md)明确三种模式同秒价|`ignored`|
+|`veo3.1-fast` 及其变体|`generation_type`|未明确帧与参考模式同价|`unquotable`|
+|`Omni-Flash-Ext` 对应的线上行|`generation_type`|未明确同价，按次档只供参考|`unquotable`|
+|`happywan`|`generation_type`|未明确同价|`unquotable`|
+|`happywan-prime`|`generation_type`|未明确同价|`unquotable`|
+|`kling-v4-flash`|`audio_setting`|原声需带参考视频，未明确声音来源是否改价|`unquotable`|
+|`seedance-2.5`（含样片）|`omni_reference_task_type`|编辑、续写涉及计费秒数或输入档|`unquotable`|
+|`happywan`|`omni_reference_task_type`|参考、编辑或续写会影响计费|`unquotable`|
+|`happywan-prime`|`omni_reference_task_type`|参考、编辑或续写会影响计费|`unquotable`|
+|`kling-v4-flash`|`omni_reference_task_type`|编辑、续写涉及计费秒数或输入档|`unquotable`|
+|[1.2 标准通道](../../electron/catalog/apimartVideos.ts#L417)|`omni_reference_task_type`|参考模式影响计费，沿用 token 粗估|`unquotable`|
+|[1.2 扩展通道](../../electron/catalog/apimartVideos.ts#L422)|`omni_reference_task_type`|参考模式影响计费，仅作粗估|`unquotable`|
+
+**Mac2 三项裁定 · #7874001730**
+
+1. 已补 `veo3.1-fast`、`veo3.1-quality`、`Omni-Flash-Ext`、`metaso/MiniMax-H3-Regeneration`。默认请求缺价基线为零，保留 `expect(unknown).toEqual([])`。
+2. `happywan-prime` 的说明与[单模型 API](https://api.apimart.ai/api/pricing/model?model=happywan-prime)冲突时，采用 API 的 `hasInputTier: true`，不保证纯图片参考仍在输出档。
+3. `wan3.0-video` 与 `wan3.0-video-prime` 带视频参考时保留 `rough("input-media-assumed")`。发送授权占未知名额，预算按未知处理，不计入金额小计。
+
+**静态验收**　从 `seedBuiltins.ts` 追至 `apimartVideos.ts`，展开共用模板、对象展开项及固定的 `model` 和 `prompt`。33 条图生视频映射共 297 个键次、27 种键。修前 8 种键共 69 处未分类。修后查询 200、忽略 75、不可正式报价 22、未分类 0。14 对中同价 3 对、未明确 5 对、影响计费 6 对。2026-12-30 复查 `vendorPriceKeyCensus` 和 `vendorPriceRequest`，若新键漏登、参考图误判或粗估进入预算即重开。运行验证待解锁。
+
 ## ★7 性能
 
 点击选中、改参数、切单位和悬停复用已有 IPC 和本地格式化，无新网络、定时器或每次全表扫描。100 个节点、50 条边的 `canvas-select-composer-empty-100` 历史中位 32 ms、p95 35.6 ms（94724f860）。预算中位 ≤100 ms、p95 ≤150 ms、超过 50 ms 长任务零次。复跑 `pnpm run perf:scenarios -- --id canvas-select-composer-empty-100`，本次未测，超预算不合。
