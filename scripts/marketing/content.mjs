@@ -20,7 +20,7 @@ export const shared = Object.freeze({
   licenseUrl: 'https://www.gnu.org/licenses/agpl-3.0.html',
   wechatId: 'TZ857886159',
   // 换群码只做两件事：把用户发来的微信截图跑 scripts/marketing/crop-community-qr.mjs 裁成 group-qr.png，再改这个日期。
-  groupQr: Object.freeze({ src: '/assets/community/group-qr.png', expires: '2026-12-17' }),
+  groupQr: Object.freeze({ src: '/assets/community/group-qr.png', expires: '2026-12-27' }),
   authorQr: '/assets/community/maintainer-qr.png',
   quickstartUrl: '/quickstart',
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
