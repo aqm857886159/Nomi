@@ -1,22 +1,25 @@
-import { afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import { createGenerationNode } from '../../../src/workbench/generationCanvas/model/graphOps'
 import { buildCatalogTaskRequest } from '../../../src/workbench/generationCanvas/runner/catalogTaskActions'
 import { resolveGenerationReferences } from '../../../src/workbench/generationCanvas/runner/generationReferenceResolver'
 import { priceRequest } from '../../../src/workbench/generationCanvas/spend/useNodePricePreview'
 import { buildWorld } from '../../../tests/world'
 import { RendererUnavailableError } from '../../capabilityCore/rendererBridge'
+import { normalizeApimartCanonicalModelId } from '../../catalog/apimartModelIds'
 import { readCatalog } from '../../catalog/catalogStore'
 import { ledgerShotPriceOf } from '../../productionRun/shotPricing'
 import { runTask, taskCache } from '../../runtime'
 import { archetypeForNode } from '../../shared/canvas/edgeAdmission'
-import type { VendorPricePreview } from '../../shared/contracts/vendorPricePreview'
+import type { VendorPricePreview, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { sumPricesByUnit } from '../../shared/contracts/vendorPriceTotals'
 import { __resetSpendGrantsForTests, mintSpendGrant } from '../../spendGrant'
 import { quoteSpendLine } from '../../spendQuote'
-import { quoteFinalRequest } from './vendorPricePreview'
-import { priceQueryFromRequest } from './vendorPriceRequest'
+import { quoteFinalRequest, quoteReferenceSpec } from './vendorPricePreview'
+import { priceQueryFromRequest, renderFinalPriceRequest } from './vendorPriceRequest'
 
 const modelKey = 'doubao-seedance-2.5'
+const sampleKey = 'doubao-seedance-2.5-sample'
+const sampleArchetype = { id: 'seedance-2.5-apimart-sample', modeId: 't2v' }
 const vendorKey = 'apimart'
 const archetypeId = 'seedance-2.5-apimart'
 const staleModel = { videoModelVendor: 'kie', videoModel: 'bytedance/seedance-2-5' }
@@ -143,6 +146,77 @@ it('detects a resolution and charge changed between preview and submission', asy
   const submitted = await submit(video(conflicting, '480p'), changed.price)
   expect(submitted).toMatchObject({ resolution: '480p', price: { credits: 5 } })
   expect(() => assertEstimatedMatchesSubmitted(estimate, submitted)).toThrow()
+})
+
+function samplePreview() {
+  const node = video({ modelVendor: vendorKey, modelKey: sampleKey }, '480p')
+  node.meta = { ...node.meta, archetype: sampleArchetype }
+  return priceRequest(node, { nodes: [node], edges: [] })!
+}
+
+it('preserves user pricing for a sample and its declared billing row', () => {
+  const payload = samplePreview()
+  const quote = quoteFinalRequest(payload, readCatalog())
+  expect(quote).toMatchObject({ kind: 'estimate', origin: 'catalog', credits: 5 })
+  expect(quoteSpendLine({ ...payload, modelKey: sampleKey }).price).toEqual(quote)
+
+  const catalog = structuredClone(readCatalog())
+  const sample = catalog.models.find(m => m.vendorKey === vendorKey && m.modelKey === sampleKey)!
+  sample.pricing = { enabled: true, cost: 7, specCosts: [] }
+  expect(quoteFinalRequest(payload, catalog)).toMatchObject({ kind: 'estimate', origin: 'catalog', credits: 7 })
+})
+
+function shippedCatalog() {
+  // The other cases set a custom parent rate. Use the shipped catalog here to check the public rate.
+  const world = buildWorld({ projects: [] })
+  const restore = world.activate()
+  onTestFinished(() => { restore(); world.cleanup() })
+  return readCatalog()
+}
+
+it('uses one 480p parent quote for raw sample drafts, renderer previews and spend lines, keeping the sample identity', () => {
+  const catalog = shippedCatalog()
+  const renderer = samplePreview()
+  const parentNode = video(conflicting, '480p')
+  const parent = priceRequest(parentNode, { nodes: [parentNode], edges: [] })!
+  const expected = quoteFinalRequest(parent, catalog)
+  expect(expected).toMatchObject({ kind: 'estimate', origin: 'snapshot', unit: 'usd', usd: 8 * 0.09608 })
+  // 设置页的参考规格先把目录键规范化为线上型号，再交给 quoteReferenceSpec。
+  const wire = normalizeApimartCanonicalModelId({ model: sampleKey }) as { model: string }
+  expect(quoteReferenceSpec({ vendorKey, modelId: wire.model, kind: 'video', resolution: '480p',
+    durationSec: 8, count: 1, referenceCount: 0 }, catalog)).toEqual(expected)
+  const raw: VendorPriceRequest = { vendorKey, request: { kind: 'text_to_video', prompt: 'Waves breaking',
+    extras: { modelKey: sampleKey, archetype: sampleArchetype, draft: true, duration: 8, resolution: '480p' } } }
+  const headless: VendorPriceRequest = { vendorKey, request: { ...raw.request, extras: { modelKey: sampleKey, draft: true, duration: 8 } } }
+  for (const payload of [raw, headless, renderer]) {
+    expect(quoteFinalRequest(payload, catalog)).toEqual(expected)
+    expect(quoteSpendLine({ ...payload, modelKey: sampleKey })).toEqual({ vendorKey, modelKey: sampleKey, price: expected })
+    expect(payload.request.extras?.modelKey).toBe(sampleKey)
+  }
+})
+
+it.each(['1080p', '4k'])('quotes a raw sample draft at 480p despite a %s archetypeInput resolution', resolution => {
+  const catalog = shippedCatalog()
+  const payload: VendorPriceRequest = { vendorKey, request: { kind: 'text_to_video', prompt: 'Waves breaking', extras: {
+    modelKey: sampleKey, archetype: sampleArchetype, draft: true, duration: 8, resolution: '480p', archetypeInput: { resolution },
+  } } }
+  const quote = quoteFinalRequest(payload, catalog)
+  expect(quoteSpendLine({ ...payload, modelKey: sampleKey })).toEqual({ vendorKey, modelKey: sampleKey, price: quote })
+  expect(quote).toMatchObject({ kind: 'estimate', origin: 'snapshot', unit: 'usd', usd: 8 * 0.09608 })
+  expect(renderFinalPriceRequest(payload, catalog)).toMatchObject({ body: { resolution: '480p' } })
+})
+
+it('keeps sample-final on its draft_task_id mapping for both preview and spend', () => {
+  const payload: VendorPriceRequest = { vendorKey, request: { kind: 'text_to_video', prompt: '', extras: {
+    modelKey: sampleKey, archetype: { ...sampleArchetype, modeId: 'sample-final' },
+    draft_task_id: 'draft-1', resolution: '1080p',
+  } } }
+  expect(renderFinalPriceRequest(payload, readCatalog())).toMatchObject({
+    body: { model: 'seedance-2.5', draft_task_id: 'draft-1', resolution: '1080p' },
+  })
+  const quote = quoteFinalRequest(payload, readCatalog())
+  expect(quote).toMatchObject({ kind: 'unknown', reason: 'token' })
+  expect(quoteSpendLine({ ...payload, modelKey: sampleKey })).toEqual({ vendorKey, modelKey: sampleKey, price: quote })
 })
 
 it('keeps flat upload references for a legacy ComfyUI vendor despite a stored archetype', () => {

@@ -1,8 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { GenerationProviderBootstrap } from "./generationProviderBootstrap";
+import type { ExecutionContractV1 } from "./executionContract";
+import { applyBuiltinSeeds } from "../catalog/seedBuiltins";
 import type { CatalogState } from "../catalog/types";
 import { createLiveGenerationRuntime } from "./liveGenerationRuntime";
+import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
+import { buildMultiShotGateProjection } from "../productionRun/shotPricing";
 
 function catalog(marker: string): CatalogState {
   return {
@@ -32,6 +36,48 @@ vi.mock("../settings/generationModelDefaultsSettings", async (importOriginal) =>
 }));
 
 describe("live generation runtime", () => {
+  const sampleContract: ExecutionContractV1 = {
+    schemaVersion: 1, candidateId: "sample", candidateRevision: 1, moduleId: "generation.single-shot", moduleVersion: "1",
+    providerId: "apimart", modelId: "doubao-seedance-2.5-sample", mode: "text_to_video", modeId: "t2v",
+    prompt: "Waves breaking", parameters: { duration: 8 }, references: [], contractHash: "sample", warnings: [],
+  };
+
+  function sampleRuntime(ownPrice?: number) {
+    const state = structuredClone(applyBuiltinSeeds(catalog(""), "2026-12-19T00:00:00Z").state);
+    const model = (key: string) => state.models.find(row => row.vendorKey === "apimart" && row.modelKey === key)!;
+    model("doubao-seedance-2.5").pricing = {
+      enabled: true, cost: 2, specCosts: [{ specKey: "resolution:480p", enabled: true, cost: 3 }],
+    };
+    if (ownPrice !== undefined) model(sampleContract.modelId).pricing = { enabled: true, cost: ownPrice, specCosts: [] };
+    return createLiveGenerationRuntime({ catalogReader: () => state, bootstrap: fakeBootstrap });
+  }
+
+  it("prices a sample without a selected resolution at the parent's 480p catalog price", () => {
+    expect(sampleRuntime().current().resolveShotPrice(sampleContract)).toEqual({ known: true, amount: 5 });
+  });
+
+  it("projects the same parent 480p price for preview, gate rows and the sample contract", () => {
+    const { resolveShotPrice, resolveModelPricing } = sampleRuntime().current();
+    const candidate = { ...sampleContract, revision: 1 };
+    const shots = [{ shotId: "sample", candidate, sceneOneLiner: candidate.prompt, providerModelText: candidate.modelId }];
+    const preview = projectGenerationOperationPreview({ shots }, candidate, { resolveShotPrice, resolveModelPricing });
+    const gate = buildMultiShotGateProjection({ shots, resolvePricing: resolveModelPricing, resolveShotPrice });
+    const price = resolveShotPrice(sampleContract);
+    expect(price).toEqual({ known: true, amount: 5 });
+    expect(preview.shots[0].price).toEqual(price);
+    expect(gate.shots[0].price).toEqual(price);
+  });
+
+  it("prefers the sample's own enabled price over the parent", () => {
+    expect(sampleRuntime(7).current().resolveShotPrice(sampleContract)).toEqual({ known: true, amount: 7 });
+  });
+
+  it("does not charge the parent's price for sample-final", () => {
+    expect(sampleRuntime().current().resolveShotPrice({
+      ...sampleContract, modeId: "sample-final", parameters: { draft_task_id: "draft-1", resolution: "1080p" },
+    })).toEqual({ known: false });
+  });
+
   it("默认模型的设置每次调用重读（它存在另一份设置文件里，目录版本不会跟着变）；一次调用之内只读一次", () => {
     const state = catalog("empty");
     const token = {};

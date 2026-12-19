@@ -5,10 +5,10 @@
  * 它造出来的规划交不进两个宿主用到规划的那几个位置（那里只认生成装配工厂发的，见 `generationDomain.ts`）。
  */
 import type { GenerationCallCatalog, GenerationCatalogSource } from "./liveGenerationRuntime";
+import type { CatalogOwned } from "./generationPlanningDependencies";
 import type { GenerationPlanningCallDependencies, GenerationPlanningHandlerDependencies } from "./mcpGenerationTools";
 
-type CatalogOwned = "registry" | "providerReadiness" | "videoModelCandidates" | "defaultModelForTaskKind" | "resolveModelPricing";
-const CATALOG_OWNED: readonly string[] = ["registry", "providerReadiness", "videoModelCandidates", "defaultModelForTaskKind", "resolveModelPricing"] satisfies readonly CatalogOwned[];
+const CATALOG_OWNED: readonly string[] = ["registry", "providerReadiness", "videoModelCandidates", "defaultModelForTaskKind", "resolveModelPricing", "resolveShotPrice"] satisfies readonly CatalogOwned[];
 
 /** 一张静态表 → 目录来源（可带上价格、候选、默认模型、就绪这几样，都算同一版）。 */
 export function fixedCatalogCall(
@@ -19,7 +19,7 @@ export function fixedCatalogCall(
   return { openCall: () => call };
 }
 
-/** 旧写法的依赖（模型表等五样直接写在上面）→ 装配规划逻辑要的形状。访问器原样搬（不提前求值）。 */
+/** 静态目录依赖 → 装配规划逻辑要的形状。访问器原样搬（不提前求值）。 */
 export function withFixedCatalog(deps: GenerationPlanningCallDependencies): GenerationPlanningHandlerDependencies {
   const call = {};
   const rest = {};

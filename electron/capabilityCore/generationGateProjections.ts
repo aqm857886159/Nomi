@@ -115,6 +115,7 @@ export function buildMultiShotGateProjectionFor(
       };
     }),
     resolvePricing: (providerId, modelId) => deps.resolveModelPricing?.(providerId, modelId),
+    ...(deps.resolveShotPrice ? { resolveShotPrice: deps.resolveShotPrice } : {}),
     currency: "CNY",
     ...(operation.planVersion !== undefined ? { planVersion: operation.planVersion } : {}),
     ...(operation.authorization ? { planHash: operation.authorization.digest } : {}),
