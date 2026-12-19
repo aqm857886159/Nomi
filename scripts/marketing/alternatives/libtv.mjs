@@ -17,6 +17,8 @@ const S = {
   vip: 'https://www.liblib.art/document/vip_agreement',
   ghOrg: 'https://github.com/liblib-ai',
   ghRepo: 'https://github.com/liblib-ai/marketplace',
+  ghLabs: 'https://github.com/libtv-labs',
+  ghLabsSkills: 'https://github.com/libtv-labs/libtv-skills',
   ghSkill: 'https://github.com/liblib-ai/marketplace/blob/main/plugins/libtv/skills/libtv-use/SKILL.md',
 }
 
@@ -30,16 +32,16 @@ export const libtv = Object.freeze({
 
   /** 简短回答里关于对方的那一句。 */
   summary: line(
-    'LibTV 是以网页端为主的 AI 视频创作平台：一个账号用它聚合的 50 多个模型，有团队版和作品社区，另有手机 App、Windows 客户端和 macOS 桌面端。',
-    'LibTV is a web-first AI video platform: one account reaches the 50+ models it aggregates, with a team plan and a community of works, plus a phone app, a Windows client and a macOS desktop app.',
+    'LibTV 是 AI 视频创作平台：一个账号用它聚合的 50 多个模型，有团队版和作品社区，另有手机 App、Windows 客户端和 macOS 桌面端。',
+    'LibTV is an AI video platform: one account reaches the 50+ models it aggregates, with a team plan and a community of works, plus a phone app, a Windows client and a macOS desktop app.',
     [S.wappro, S.download, S.msStore, S.desktop, S.vip],
   ),
 
   /** 逐项对比里对方那一列，顺序即页面顺序。键与 alternatives-page.mjs 的行一一对应。 */
   rows: Object.freeze({
     platform: line(
-      '网页端为主（官网建议复杂工作流在网页端完成）；另有手机 App、Windows 客户端和 macOS 桌面端',
-      'Mainly web (the site suggests doing complex workflows on the web); also a phone app, a Windows client and a macOS desktop app',
+      '有网页端（官网建议复杂工作流在网页端完成），另有手机 App、Windows 客户端和 macOS 桌面端',
+      'A web app (the site suggests doing complex workflows on the web), plus a phone app, a Windows client and a macOS desktop app',
       [S.wappro, S.download, S.msStore, S.desktop],
     ),
     storage: line(
@@ -48,13 +50,13 @@ export const libtv = Object.freeze({
       [S.download, S.desktop],
     ),
     openSource: line(
-      '主平台没公开源码（官方 GitHub 组织 liblib-ai 目前只有一个公开仓库：Agent 插件和技能目录）',
-      'No public source for the main platform (the official GitHub organisation liblib-ai has one public repository: an agent plugin and skills catalogue)',
-      [S.ghOrg, S.ghRepo],
+      '没有找到主平台的公开源码（官方 GitHub 组织 liblib-ai 目前只有一个公开仓库：Agent 插件和技能目录）；GitHub 上另有名为 LibTV 的 libtv-labs 组织，有一个 MIT 许可的技能仓库 libtv-skills，组织主页写的网址是 liblib.tv（会跳转到 libtv.com），但已核对的页面没有链到它，未核实是否官方',
+      'No public source found for the main platform (the official GitHub organisation liblib-ai has one public repository: an agent plugin and skills catalogue); GitHub also has a libtv-labs organisation named LibTV with an MIT-licensed skills repository, libtv-skills. Its profile links to liblib.tv (which redirects to libtv.com), but none of the pages checked link to it, so whether it is official is not verified',
+      [S.ghOrg, S.ghRepo, S.ghLabs, S.ghLabsSkills],
     ),
     pricing: line(
-      '创作会员分五档（入门版/标准版、进阶版、高级版、豪华版、至尊版）加积分充值，另有按席位售卖的团队版；官网没写能不能用自己的 Key',
-      'Creator memberships in five tiers plus credit top-ups, and a seat-based team plan; the site does not say whether you can use your own API key',
+      '创作会员分五档（入门版/标准版、进阶版、高级版、豪华版、至尊版）加积分充值，另有按席位售卖的团队版；会员协议和已核对的页面没写能不能用自己的 Key',
+      'Creator memberships in five tiers plus credit top-ups, and a seat-based team plan; the membership agreement and the pages checked do not say whether you can use your own API key',
       [S.vip],
     ),
     models: line(
@@ -63,14 +65,14 @@ export const libtv = Object.freeze({
       [S.wappro, S.home, S.aiVideo],
     ),
     canvas: line(
-      '都有：无限画布（节点连线）、剧本与分镜表、时间线剪辑；另有跨项目复用的角色、音色和资产库',
-      'All three: an infinite node canvas, scripts and storyboard tables, and a timeline editor; plus a character, voice and asset library reusable across projects',
-      [S.wappro, S.desktop, S.ghSkill],
+      '都有：无限画布（节点连线）、剧本与分镜表、时间线剪辑；另有 3D 导演台，以及跨项目复用的角色、音色和资产库',
+      'All three: an infinite node canvas, scripts and storyboard tables, and a timeline editor; plus a 3D director stage and a character, voice and asset library reusable across projects',
+      [S.wappro, S.desktop, S.ghSkill, S.aiVideo],
     ),
     export: line(
-      '有导出（支持变速、转场、中文字幕烧录）；文件格式和最高分辨率官网没写',
-      'Export is supported (speed changes, transitions, burned-in Chinese subtitles); file format and maximum resolution are not stated on the site',
-      [S.ghSkill],
+      '有导出（支持变速、转场、中文字幕烧录）；页面内置的导出设置有格式和分辨率选项，还有 Premiere 工程和剪映草稿的导出（来源是 libtv.com 页面内置的界面文案）；具体有哪些格式、最高多少分辨率，页面没写',
+      'Export is supported (speed changes, transitions, burned-in Chinese subtitles); the export settings built into the page offer format and resolution options, plus Premiere project and Jianying draft export (source: interface text built into the libtv.com page); which formats and the maximum resolution are not stated',
+      [S.ghSkill, S.aiVideo],
     ),
     agent: line(
       '远程 MCP 和 CLI；插件页列了 OpenAI、Claude、Claude Code、OpenClaw、Hermes、CodeBuddy 六个页签；官网写有 100 多个 AI 导演 Skill',
@@ -83,8 +85,8 @@ export const libtv = Object.freeze({
       [S.vip],
     ),
     noLogin: line(
-      '不登录能在官网看精选作品、成片播放、作品介绍和评论；官网没写能不能不登录进画布',
-      'Without logging in you can watch featured works and read work descriptions and comments; the site does not say whether the canvas is usable without an account',
+      '不登录能在官网看精选作品、成片播放、作品介绍和评论区；会员协议和已核对的页面没写能不能不登录进画布',
+      'Without logging in you can watch featured works and read work descriptions and the comment section; the membership agreement and the pages checked do not say whether the canvas is usable without an account',
       [S.home, S.detail],
     ),
   }),
@@ -93,10 +95,12 @@ export const libtv = Object.freeze({
   picks: Object.freeze([
     line('不想自己配 Key，一个账号加积分就想把 50 多个模型都试一遍', 'You do not want to set up keys and want to try 50+ models with one account and credits', [S.wappro, S.vip]),
     line('团队几个人一起做，要团队空间和统一分配的积分', 'A team works together and needs a shared team space and centrally allocated credits', [S.vip]),
-    line('要在手机、网页和电脑之间接着做同一个项目', 'You want to continue the same project across phone, web and desktop', [S.wappro, S.download, S.desktop, S.msStore]),
+    line('想在手机和网页、手机和电脑之间接着做项目（官网写有「移动端与网页端数据互通」「移动端和电脑端项目互通」）', 'You want to keep working across devices (the site says "mobile and web data stay in sync" and "mobile and desktop projects stay in sync")', [S.wappro, S.download]),
     line('想逛作品社区，看别人的精选作品和工作流（官网写有 10 万+ 创作者）', 'You want to browse a community of featured works and workflows (the site cites 100,000+ creators)', [S.home, S.wappro]),
     line('想让 Agent 走远程 MCP 或 CLI（官网写有 100 多个导演 Skill）', 'You want an agent to connect through its remote MCP or CLI and use the 100+ director skills listed on its site', [S.plugin, S.ghRepo, S.wappro]),
-    line('想在本机跑 H3 模型、生成不耗积分（桌面端页面目前只列了 macOS 版）', 'You want to run the H3 model on your own machine with generation that costs no credits (the desktop page currently lists only a macOS version)', [S.desktop]),
+    line('想把成片接到 Premiere 或剪映里继续剪（页面内置的界面文案有 Premiere 工程和剪映草稿的导出提示）', 'You want to take the cut into Premiere or Jianying to keep editing (interface text built into the page covers Premiere project and Jianying draft export)', [S.aiVideo]),
+    line('想在本机跑 H3 模型、生成不耗积分（桌面端页面的下载按钮目前是 macOS 版，页面说明写支持 macOS 与 Windows；H3 本机模型在 Windows 上能不能用，页面没写）', 'You want to run the H3 model on your own machine with generation that costs no credits (the desktop page download button is currently for macOS and its description says macOS and Windows are supported; the page does not say whether the local H3 model works on Windows)', [S.desktop]),
+    line('开了会员的零积分畅用权益后，想让 Wan 3、Kling 4.0、H3 在 1080P 以下不耗积分（页面内置文案：「开启后，Wan 3、Kling 4.0、H3模型1080P以下生成不消耗积分」；另一处写的是年会员限时权益）', 'You want Wan 3, Kling 4.0 and H3 below 1080P to cost no credits once the membership "0-credit unlimited" benefit is on (page text: "after enabling, Wan 3, Kling 4.0 and H3 generation below 1080P consumes no credits"; another line describes it as a limited-time annual-membership benefit)', [S.aiVideo]),
   ]),
 
   /** 常见问题里需要对方事实的那一条。 */

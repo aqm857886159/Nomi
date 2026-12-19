@@ -44,7 +44,7 @@
     },
     {
       "where": "页尾出处列表",
-      "max": "当前 12 个出处网址，最长一条 github.com/liblib-ai/marketplace/blob/main/plugins/libtv/skills/libtv-use/SKILL.md",
+      "max": "当前 14 个出处网址，最长一条 github.com/liblib-ai/marketplace/blob/main/plugins/libtv/skills/libtv-use/SKILL.md",
       "source": "libtvSources()（由 libtv.mjs 全部行的出处去重得出）",
       "layout": "flex-wrap 且链接 overflow-wrap:anywhere，窄屏逐条换行不撑宽",
       "board": "SiteAltLibtv",
