@@ -24,10 +24,10 @@ import type { CanvasDocLike } from '../../../../electron/shared/canvas/externalC
 import type { NodeProgressInput, NodeRunRecordInput, NodeRunRecordPatch } from './runRecordHelpers'
 
 export type ConnectionAnchorSide = 'left' | 'right'
-export type ConnectionEndpointKind = 'node' | 'group'
+type ConnectionEndpointKind = 'node' | 'group'
 
 /** 「连到组」的结果：给 UI 出人话用（跳过多少个必须说清，不许静默丢）。 */
-export type GroupConnectResult = {
+type GroupConnectResult = {
   ok: boolean
   connected: number
   /** 过不了连边能力校验、被跳过的成员数。 */
@@ -38,7 +38,7 @@ export type GroupConnectResult = {
 
 import type { DerivedOutputKind } from '../model/derivedOutput'
 
-export type CreateNodeInput = {
+type CreateNodeInput = {
   kind: GenerationNodeKind
   title?: string
   prompt?: string

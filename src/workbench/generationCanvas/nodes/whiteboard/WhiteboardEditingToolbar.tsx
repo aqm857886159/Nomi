@@ -9,7 +9,7 @@ import { FloatingToolbarShell, ToolbarButton, ToolbarDivider, ToolbarIconButton 
 import { ASPECT_RATIOS, COMMON_COLORS, type AspectRatioKey, type ToolKey } from './lib/canvas'
 import type { CanvasObjectTarget } from './whiteboardCanvasTypes'
 
-export type WhiteboardPanel = 'materials' | 'layers' | 'colors' | 'ratio' | null
+type WhiteboardPanel = 'materials' | 'layers' | 'colors' | 'ratio' | null
 export type WhiteboardEditingToolbarProps = {
   activeTool: ToolKey; onToolChange: (tool: ToolKey) => void
   color: string; onColorChange: (color: string) => void
