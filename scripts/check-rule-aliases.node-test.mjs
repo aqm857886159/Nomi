@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { trackedFiles } from './lib/gitPaths.mjs'
 import { fileURLToPath } from 'node:url'
 import { evaluate, collectReferences, makeEnforcementChecker, ruleHealth, checkReviews, checkRuleHomes, checkDebtLists } from './check-rule-aliases.mjs'
 import { renderView } from './gen-rules-view.mjs'
@@ -176,7 +176,7 @@ test('已知问题清单：kind:debt 比 merge-base 多 → 红；持平或减�
 
 test('真仓库：已知问题清单与仓库文件对得上', () => {
   const real = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/engineering/debt-lists.json'), 'utf8'))
-  const tracked = execFileSync('git', ['ls-files'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter((f) => f && fs.existsSync(path.join(repoRoot, f)))
+  const tracked = trackedFiles({ cwd: repoRoot }).filter((f) => f && fs.existsSync(path.join(repoRoot, f)))
   assert.deepEqual(checkDebtLists({ debt: real, trackedFiles: tracked }), [])
 })
 

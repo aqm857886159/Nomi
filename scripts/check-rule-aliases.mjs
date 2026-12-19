@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { trackedFiles } from './lib/gitPaths.mjs'
 import { renderView, RULES_JSON, RULES_VIEW } from './gen-rules-view.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -312,7 +313,7 @@ function main() {
     const full = path.join(repoRoot, file)
     return fs.existsSync(full) ? fs.statSync(full).size : null
   }
-  const trackedFiles = execFileSync('git', ['ls-files'], { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean)
+  const tracked = trackedFiles({ cwd: repoRoot })
   const parse = (file) => {
     const text = read(file)
     return text === null ? null : JSON.parse(text)
@@ -320,7 +321,7 @@ function main() {
   const errors = [
     ...evaluate({ data, baseData, viewText: read(RULES_VIEW) ?? '', references, checkExists, today: new Date().toISOString().slice(0, 10) }),
     ...checkRuleHomes({ homes: parse(RULE_HOMES), baseHomes: readBaseJson(repoRoot, mergeBase, RULE_HOMES), sizeOf }),
-    ...checkDebtLists({ debt: parse(DEBT_LISTS), baseDebt: readBaseJson(repoRoot, mergeBase, DEBT_LISTS), trackedFiles: trackedFiles.filter((f) => fs.existsSync(path.join(repoRoot, f))) }),
+    ...checkDebtLists({ debt: parse(DEBT_LISTS), baseDebt: readBaseJson(repoRoot, mergeBase, DEBT_LISTS), trackedFiles: tracked.filter((f) => fs.existsSync(path.join(repoRoot, f))) }),
   ]
   if (errors.length > 0) {
     console.error(`\n✖ check:rule-aliases 红了（${errors.length} 条）：`)
