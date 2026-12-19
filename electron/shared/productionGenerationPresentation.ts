@@ -295,10 +295,6 @@ export function resolvedCloser(presentation: GenerationPresentation | undefined)
   return presentation?.handOvers?.length ? "handed_to_canvas" : "resolved";
 }
 
-/** 这一次出价里还有没落定的交接（交给画布、派发还没结论）。回合读结局前先等它们落定。 */
-export function presentationSettling(run: Pick<ProductionRun, "generationPlan">): boolean {
-  return Boolean(currentPresentation(run.generationPlan)?.handOvers?.some((entry) => !entry.settled));
-}
 
 /**
  * 这一次出价的结局——**Agent 的回执只读它**（宿主给一个值，回执只渲染；以后原样成为工具调用的输出）。

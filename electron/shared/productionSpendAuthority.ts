@@ -79,10 +79,6 @@ export function waitingAuthorizationGates(run: Pick<ProductionRun, "gates">): Sp
   return spendAuthorizationGates(run).filter((gate) => gate.status === "waiting");
 }
 
-/** 盖着这一镜、还在等人决定的那道门（没有 = 这一镜此刻没有待决的授权）。 */
-export function waitingAuthorizationGateForShot(run: Pick<ProductionRun, "gates">, shotId: string): SpendAuthorizationGate | undefined {
-  return waitingAuthorizationGates(run).find((gate) => gate.authorizationEnvelope.jobs.some((job) => job.shotId === shotId));
-}
 
 /**
  * 这份合同上一次被批准时冻住的参考图 URL。重做**默认**沿用它：同一份合同、同一批参考，不因为「又一份授权」

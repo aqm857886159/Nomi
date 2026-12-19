@@ -4,23 +4,11 @@ export {
   canonicalArchetypeVariantId,
   resolveArchetypeVariant,
 } from "./variantResolution";
-export type { VariantBearingArchetype } from "./variantResolution";
-export { installModelNameSourceLookup, isModelNameSource, modelNameSourceFor, scopeArchetypeModelNames } from "./modelNameSource";
-export type { ModelNameSource, ModelNameSourceLookup } from "./modelNameSource";
+export { installModelNameSourceLookup, isModelNameSource,} from "./modelNameSource";
 
-export type { ModelArchetype, ArchetypeMode, ArchetypeReferenceSlot, ArchetypeReferenceSlotKind, ArchetypeExpressionChannel, ArchetypeIntent, ArchetypeTransportTaskKind, ModelArchetypeVariant } from "./types";
-export { combineChannelForMode, combineRoleForSlot, modeTransportFor, recommendVideoGeneration, REFERENCE_ROLE_FOR_KIND, slotJoinsCombine } from "../videoCapabilities";
-export type { ReferenceCombineChannel } from "../videoCapabilities";
-export type {
-  VideoGenerationRecommendation,
-  VideoGenerationRecommendationInput,
-  VideoGenerationRecommendationResult,
-  VideoModelCandidate,
-  VideoReferenceInput,
-} from "../videoCapabilities";
+export type { ModelArchetype, ArchetypeMode, ArchetypeReferenceSlot, ArchetypeReferenceSlotKind, ArchetypeIntent, ArchetypeTransportTaskKind, ModelArchetypeVariant } from "./types";
+export { modeTransportFor,} from "../videoCapabilities";
 export {
-  CUSTOM_CAPABILITY_CONTRACT_META_KEY,
-  CUSTOM_CAPABILITY_CONTRACT_VERSION,
   normalizeCustomCapabilityContract,
   parseCustomCapabilityContract,
   replaceCustomCapabilityContractMeta,
