@@ -5,16 +5,16 @@
       "maxBytes": 9815
     },
     "docs/engineering/rules.json": {
-      "maxBytes": 43916
+      "maxBytes": 43646
     },
     "docs/engineering-rules.md": {
-      "maxBytes": 39490
+      "maxBytes": 39398
     },
     "docs/engineering/agent-orchestration-playbook.md": {
-      "maxBytes": 74774
+      "maxBytes": 74769
     },
     "docs/engineering/delivery-and-review.md": {
-      "maxBytes": 20444
+      "maxBytes": 20434
     },
     "docs/engineering/design-card.md": {
       "maxBytes": 24299
