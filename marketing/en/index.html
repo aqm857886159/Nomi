@@ -26,18 +26,6 @@
 <meta name="twitter:image:alt" content="Nomi: pro-grade AI video canvas, no subscription" />
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://nomiaqm.com/#website","name":"Nomi","url":"https://nomiaqm.com/","inLanguage":["zh-CN","en"],"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"Organization","@id":"https://nomiaqm.com/#organization","name":"Nomi","url":"https://nomiaqm.com/","logo":"https://nomiaqm.com/assets/nomi-logo.svg","sameAs":["https://github.com/aqm857886159/Nomi","https://atomgit.com/aqm857886159/Nomi","https://x.com/sdf297417627618"]},{"@type":"WebPage","@id":"https://nomiaqm.com/en/","url":"https://nomiaqm.com/en/","name":"Nomi — Pro-grade AI video canvas. No subscription.","description":"Open-source AI video canvas, no subscription: the same models at lower prices, a rough cost before every shot, your own key, relay or local ComfyUI, one canvas.","inLanguage":"en","isPartOf":{"@id":"https://nomiaqm.com/#website"},"about":{"@id":"https://nomiaqm.com/#application"},"primaryImageOfPage":{"@type":"ImageObject","contentUrl":"https://nomiaqm.com/assets/social-preview-en.jpg"}},{"@type":"SoftwareApplication","@id":"https://nomiaqm.com/#application","name":"Nomi","applicationCategory":"MultimediaApplication","operatingSystem":"macOS, Windows","codeRepository":"https://github.com/aqm857886159/Nomi","license":"https://www.gnu.org/licenses/agpl-3.0.html","url":"https://nomiaqm.com/","softwareVersion":"0.25.0","downloadUrl":"https://github.com/aqm857886159/Nomi/releases/latest","description":"Open-source AI video canvas, no subscription: the same models at lower prices, a rough cost before every shot, your own key, relay or local ComfyUI, one canvas.","screenshot":"https://nomiaqm.com/assets/promo-0.22/still-agent.jpg","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@id":"https://nomiaqm.com/#organization"},"publisher":{"@id":"https://nomiaqm.com/#organization"}},{"@type":"VideoObject","@id":"https://nomiaqm.com/en/#film-video","name":"Nomi 90s Film — Pro-grade AI video canvas. No subscription.","description":"Pro-grade AI video canvas from script and storyboard to timeline export. Connect your own API key, relay, or local ComfyUI with per-shot cost estimates before sending.","thumbnailUrl":"https://nomiaqm.com/assets/home-2026-12-07/poster-en.webp","contentUrl":"https://nomiaqm.com/assets/video/nomi-promo-en.mp4","embedUrl":"https://nomiaqm.com/en/#film","uploadDate":"2026-12-09T00:00:00Z","duration":"PT1M30S","inLanguage":"en"}]}</script>
 <meta name='impact-site-verification' value='0000cd66-6785-40fa-969f-40fb56143c8d'>
-<script>(() => {
-  if (location.pathname !== '/') return
-  const localeKey = 'nomi_locale'
-  const preferred = (() => { try { return localStorage.getItem(localeKey) } catch { return null } })()
-  const browserLanguages = navigator.languages || [navigator.language || '']
-  const browserLocale = browserLanguages
-    .map((value) => String(value).toLowerCase())
-    .map((value) => value.startsWith('zh') ? 'zh-CN' : value.startsWith('en') ? 'en' : null)
-    .find(Boolean)
-  const resolvedLocale = preferred === 'en' || preferred === 'zh-CN' ? preferred : browserLocale
-  if (resolvedLocale === 'en') location.replace('/en/' + location.search + location.hash)
-})()</script>
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -85,6 +73,11 @@ img, video { max-width: 100%; display: block; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .skip-link { position: absolute; left: 16px; top: -48px; z-index: 50; background: var(--ink); color: var(--ground); padding: 8px 14px; border-radius: 8px; }
 .skip-link:focus { top: 12px; }
+.locale-hint { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 16px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--shadow-window); font-size: 14px; }
+.locale-hint[hidden] { display: none; }
+.locale-hint a { color: var(--ink); font-weight: 500; white-space: nowrap; }
+.locale-hint button { width: 32px; height: 32px; border: 0; border-radius: 999px; background: none; color: var(--ink-3); font-size: 18px; line-height: 1; cursor: pointer; }
+.locale-hint button:hover { color: var(--ink); background: var(--line); }
 .wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding-inline: 32px; }
 @media (max-width: 560px) { .wrap { padding-inline: 20px; } }
 
@@ -296,6 +289,10 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     </div>
   </nav>
 </header>
+<div class="locale-hint" role="note" data-locale-hint data-hint-prefix="zh" data-current-locale="en" lang="zh-CN" hidden>
+  <a href="/" data-locale-choice="zh-CN">查看中文版 →</a>
+  <button type="button" data-locale-hint-close aria-label="关闭">×</button>
+</div>
 <main id="main">
 <section class="hero" id="top">
   <div class="wrap">
@@ -556,6 +553,20 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       selection?.addRange(range)
     }
   }))
+
+  // 语言建议条：浏览器首选语言属于另一种语言、且没存过选择时才显示；点链接（由 data-locale-choice 记下）或关闭都把选择写进 localStorage，
+  // 之后不再出现。永远不自动跳转——爬虫以任何语言渲染首页都停在本页（2026-12-20 拍板）。
+  const localeHint = document.querySelector('[data-locale-hint]')
+  if (localeHint) {
+    let savedLocale = null
+    try { savedLocale = localStorage.getItem(localeKey) } catch {}
+    const firstLanguage = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase()
+    if (!savedLocale && firstLanguage.startsWith(localeHint.dataset.hintPrefix)) localeHint.hidden = false
+    localeHint.querySelector('[data-locale-hint-close]')?.addEventListener('click', () => {
+      try { localStorage.setItem(localeKey, localeHint.dataset.currentLocale) } catch {}
+      localeHint.hidden = true
+    })
+  }
 
   // 宣传片位：海报一直在（它是首屏最大的那张图）。循环底片等整页加载完才开始下、播起来再淡入；
   // 减少动效偏好或省流量模式下不播。播放键不开脚本时就是一个指向片子文件的链接，开了脚本就地换成播放器。

@@ -181,8 +181,9 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(!html.includes('AI 剪辑') && !html.includes('AI editing.'), 'community copy dropped the retired AI-editing narrative')
   expect(html.includes(`macOS ${macFloor}+`), `macOS minimum version matches what Electron ${electronMajor} requires`)
   expect(html.includes(`"softwareVersion":"${releaseVersion}"`), 'structured data matches the release version')
-  expect(html.includes('navigator.languages') && html.includes('find(Boolean)'), 'browser locale priority logic is embedded')
-  expectBefore(html, "if (location.pathname !== '/') return", '<link rel="stylesheet"', 'browser locale resolves before styles and body can paint')
+  // 语言建议条取代了按浏览器语言自动跳转：提示条在页面里、默认隐藏，由脚本按首选语言显示；任何地方都没有自动跳转。
+  expect(html.includes('data-locale-hint') && html.includes('data-locale-hint-close') && /data-locale-hint[^>]*\bhidden\b/.test(html), 'locale hint bar is in the page and hidden by default')
+  expect(html.includes('navigator.languages') && html.includes('data-hint-prefix') && !html.includes("location.replace('/en/'"), 'locale hint reads the browser language but never redirects')
   expect(html.includes('localStorage.setItem(localeKey'), 'explicit locale preference is persisted')
   expect(html.includes("params.get('download') === '1'"), 'one-shot website download intent is embedded')
   expect(html.includes("for (const key of ['download', 'source', 'platform', 'arch'])"), 'one-shot download parameters are cleared')
