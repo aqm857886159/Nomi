@@ -1,4 +1,4 @@
-// 生成底栏「放不下就整组折行」的目标测试（任务书 /Users/aoqimin/Nomi-coord/tmp/bar-yield-class/I-bar-wrap-sample.md ★9）。
+// 生成底栏「放不下就整组折行」的目标测试（方向检查 docs/engineering/direction-checks/2026-12-17-composer-bar-wrap.md，D-1220 ★9）。
 //
 // 要的结果：生成底栏在任何窗口、字体、中英文下 ①模型名不被截；②各件不叠压，免得点方式格时误点花钱的「生成」。
 // 判卷只读屏上看到的（DOM 几何与文字是否溢出），不读让位清单算出的样子当答案：

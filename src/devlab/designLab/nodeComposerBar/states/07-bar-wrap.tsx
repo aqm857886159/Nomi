@@ -8,8 +8,8 @@ import type { LabState } from '../../labScreen'
 import { scenarioFor } from './05-composer-params'
 import { MODEL_ARCHETYPES } from '../../../../../electron/shared/modelArchetypes/builtInCatalog'
 
-const SOURCE = '/Users/aoqimin/Nomi-coord/tmp/bar-yield-class/I-bar-wrap-sample.md（第 4 步出样：画布生成框多一行）'
-const MIRRORS = ['src/workbench/generationCanvas/nodes/InlineParameterBar.tsx']
+const SOURCE = 'docs/engineering/direction-checks/2026-12-17-composer-bar-wrap.md（D-1220：画布生成框名字写全，放不下多一行）'
+const MIRRORS = ['src/workbench/generationCanvas/nodes/InlineParameterBar.tsx:468']
 /** 任务书 ★9 第 3 条的注入名（约 40 字符）。 */
 export const INJECTED_LONG_MODEL_NAME = 'Seedance 2.0 Pro (RunningHub Relay Channel)'
 const stage = (scenario: B3Scenario): (() => React.JSX.Element) => () => <ComposerB3Stage scenario={scenario} />

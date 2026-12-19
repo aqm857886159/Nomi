@@ -13,8 +13,8 @@ import { YIELD_MODELS, YieldCell, type YieldCombo } from './04-yield'
  * 中文「Qwen-Image 2.0 (RunningHub)」175px，英文「Grok Imagine Image 2.0 (Official)」186px；按语言各取最宽的那个）。
  * 英文由证据脚本加 `?lang=en` 再截一遍（LayoutStage 读它）。
  */
-const SOURCE = '/Users/aoqimin/Nomi-coord/tmp/bar-yield-class/I-bar-wrap-sample.md（第 4 步出样）'
-const ROW = 'src/workbench/generationCanvas/nodes/InlineParameterBar.tsx'
+const SOURCE = 'docs/engineering/direction-checks/2026-12-17-composer-bar-wrap.md（D-1220：名字写全，一行放不下整组折两行）'
+const ROW = 'src/workbench/generationCanvas/nodes/InlineParameterBar.tsx:468'
 const WIDTHS = [581, 598, 650] as const
 const FLARE = 'gpt-image-2.6-flare'
 const english = (): boolean => new URL(window.location.href).searchParams.get('lang') === 'en'
