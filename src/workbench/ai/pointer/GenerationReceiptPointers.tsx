@@ -108,7 +108,11 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
           data-v4-block="generation-receipt-line"
           data-receipt-phase={line.phase}
         >
-          <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
+          {Icon === StatusSpinner ? (
+            <span className="inline-flex shrink-0"><StatusSpinner size={ICON_TIERS.corner.size} /></span>
+          ) : (
+            <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
+          )}
           {t(RECEIPT_COPY[line.unit][line.phase], { count: line.total, completed: line.completed, failed: line.failed })}
         </span>
       ) : null}
