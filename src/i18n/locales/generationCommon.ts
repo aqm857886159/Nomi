@@ -1538,6 +1538,9 @@ export const zhGenerationCommon = {
     preview: '全景预览',
   },
   batchPlan: {
+    viewResults: '查看结果',
+    doneCount: '已完成 {{count}}',
+    failedCount: '失败 {{count}}',
     retryFailed: '重试失败的 {{count}} 个',
     waveTitle: '第 {{wave}} 波执行',
     summary_one: '执行计划 · {{count}} 个节点 · {{waves}} 波',
@@ -1565,7 +1568,7 @@ export const zhGenerationCommon = {
     blockedTail: '；{{notice}}',
     completed: '已完成 {{count}} 个{{tail}}',
     failed: '批量生成失败：{{count}} 个未完成{{tail}}',
-    partiallyCompleted: '已完成 {{successes}} 个，{{failures}} 个失败 — 在画布上单独重试{{tail}}',
+    partiallyCompleted: '已完成 {{successes}} · 失败 {{failures}}{{tail}}',
     exception: '批量生成异常',
   },
   committedProposal: {
@@ -3583,6 +3586,9 @@ export const enGenerationCommon = {
     preview: 'Panorama preview',
   },
   batchPlan: {
+    viewResults: 'View results',
+    doneCount: 'Done {{count}}',
+    failedCount: '{{count}} failed',
     retryFailed: 'Retry {{count}} failed',
     waveTitle: 'Run in wave {{wave}}',
     summary_one: 'Execution plan · 1 node · Waves: {{waves}}',
@@ -3610,7 +3616,7 @@ export const enGenerationCommon = {
     blockedTail: '. {{notice}}',
     completed: 'Completed {{count}}{{tail}}',
     failed: 'Batch generation failed: {{count}} unfinished{{tail}}',
-    partiallyCompleted: 'Completed {{successes}}; {{failures}} failed — retry them individually on the canvas{{tail}}',
+    partiallyCompleted: 'Done {{successes}} · {{failures}} failed{{tail}}',
     exception: 'Batch generation failed unexpectedly',
   },
   committedProposal: {

@@ -4,8 +4,9 @@ import { deleteStoryboardRows, restoreStoryboardDeletion, useStoryboardDeletionF
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconAlertTriangle, IconMovie, IconPlayerPlay, IconPlus, IconX } from '@tabler/icons-react'
+import { IconMovie, IconPlayerPlay, IconX } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
+import { StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
 import { notify } from '../../../ui/notificationPolicy'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -73,53 +74,6 @@ import { autoReferenceFromCanvas } from './exec/storyboardAutoReference'
 
 /** 还没有方案时喂给执行计划 hook 的空方案（hook 顺序不能因方案有无而变；空方案 → idle，不发 IPC）。 */
 const EMPTY_STRATEGY_PLAN: StoryboardPlan = { title: '', anchors: [], shots: [] }
-
-export function StoryboardPlanEditorFooter({
-  progress,
-  issueLabel,
-  onBack,
-  onAddShot,
-  onGenerate,
-  busy,
-  runnableCount,
-  generateLabel,
-}: {
-  progress: string
-  issueLabel?: string
-  onBack: () => void
-  onAddShot?: () => void
-  onGenerate: () => void
-  busy: boolean
-  runnableCount: number
-  generateLabel?: string
-}): JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <footer className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-nomi-line bg-nomi-paper" data-storyboard-plan-footer="true">
-      <div className="flex items-center gap-2 min-w-0">
-        <WorkbenchButton variant="default" size="sm" onClick={onBack}>{t('storyboardEditor.backToCreation')}</WorkbenchButton>
-        {issueLabel ? (
-          <span className="text-caption text-workbench-danger inline-flex items-center gap-[5px] min-w-0">
-            <IconAlertTriangle size={14} stroke={1.8} className="shrink-0" />
-            <span className="truncate">{issueLabel}</span>
-          </span>
-        ) : <span className="text-caption text-nomi-ink-60 min-w-0 truncate" data-storyboard-progress="true">{progress}</span>}
-      </div>
-      <div className="flex items-center gap-2.5 shrink-0">
-        {onAddShot ? (
-          <WorkbenchButton size="sm" onClick={onAddShot} data-storyboard-add-shot="true">
-            <IconPlus />
-            {t('storyboardEditor.addShot')}
-          </WorkbenchButton>
-        ) : null}
-        <WorkbenchButton variant="primary" onClick={onGenerate} disabled={busy || runnableCount === 0} data-storyboard-batch="true">
-          <IconPlayerPlay size={15} stroke={1.8} />
-          {generateLabel ?? t('storyboardEditor.footer.generateRemaining', { count: runnableCount })}
-        </WorkbenchButton>
-      </div>
-    </footer>
-  )
-}
 
 export default function StoryboardPlanEditor({ projectId }: { projectId?: string | null }): JSX.Element | null {
   const { t } = useTranslation()
@@ -499,6 +453,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       onKeyDown={onUndo}
       onFocusCapture={onFocusCapture}
       data-storyboard-editor="true"
+      data-storyboard-design={designId}
     >
       <header className="flex items-center justify-between gap-3 h-12 px-4 border-b border-nomi-line">
         <div className="flex items-center gap-2 min-w-0">
@@ -629,7 +584,9 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       </div>
 
       <StoryboardPlanEditorFooter
-        progress={`${t('storyboardEditor.footer.progress', { done: batch.doneCount + batch.excluded.locked, total: plan.shots.length })}${excludedReasons.length > 0 ? ` ${excludedReasons.join(t('storyboardEditor.footer.reasonSeparator'))}${t('storyboardEditor.footer.excludedSuffix')}` : ''}`}
+        done={batch.countByStatus.done + batch.countByStatus.locked}
+        failed={batch.countByStatus.failed}
+        progress={excludedReasons.length > 0 ? `${excludedReasons.join(t('storyboardEditor.footer.reasonSeparator'))}${t('storyboardEditor.footer.excludedSuffix')}` : ''}
         issueLabel={visibleIssues.length > 0 ? t('storyboardEditor.issuesSummary', { count: visibleIssues.length, issue: firstIssueLabel(visibleIssues[0]) }) : undefined}
         onBack={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}
         onAddShot={onAddShot}
