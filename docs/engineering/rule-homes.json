@@ -5,13 +5,13 @@
       "maxBytes": 9815
     },
     "docs/engineering/rules.json": {
-      "maxBytes": 43979
+      "maxBytes": 43916
     },
     "docs/engineering-rules.md": {
-      "maxBytes": 39413
+      "maxBytes": 39490
     },
     "docs/engineering/agent-orchestration-playbook.md": {
-      "maxBytes": 74164
+      "maxBytes": 74774
     },
     "docs/engineering/delivery-and-review.md": {
       "maxBytes": 20444
@@ -20,13 +20,13 @@
       "maxBytes": 24299
     },
     "docs/engineering/execution-modes.md": {
-      "maxBytes": 11850
+      "maxBytes": 11877
     },
     "docs/engineering/codex/rules.md": {
       "maxBytes": 10047
     },
     "scripts/claude-hooks/self-check.sh": {
-      "maxBytes": 16825
+      "maxBytes": 16887
     },
     "scripts/claude-hooks/completion-check.sh": {
       "maxBytes": 5606
