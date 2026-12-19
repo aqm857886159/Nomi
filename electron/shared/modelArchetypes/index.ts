@@ -4,10 +4,10 @@ export {
   canonicalArchetypeVariantId,
   resolveArchetypeVariant,
 } from "./variantResolution";
-export { installModelNameSourceLookup, isModelNameSource,} from "./modelNameSource";
+export { installModelNameSourceLookup, isModelNameSource } from "./modelNameSource";
 
 export type { ModelArchetype, ArchetypeMode, ArchetypeReferenceSlot, ArchetypeReferenceSlotKind, ArchetypeIntent, ArchetypeTransportTaskKind, ModelArchetypeVariant } from "./types";
-export { modeTransportFor,} from "../videoCapabilities";
+export { modeTransportFor } from "../videoCapabilities";
 export {
   normalizeCustomCapabilityContract,
   parseCustomCapabilityContract,
