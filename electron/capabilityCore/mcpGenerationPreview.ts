@@ -20,7 +20,7 @@ type PreviewOperation = Readonly<{
   }>>;
 }>;
 
-type PreviewOptions = Readonly<Pick<GenerationPlanningCoreDependencies, "videoModelCandidates" | "resolveModelPricing" | "resolveShotPrice">>;
+type PreviewOptions = Readonly<Pick<GenerationPlanningCoreDependencies, "videoModelCandidates" | "resolveShotPrice">>;
 
 /**
  * Build the provider-free preview for one semantic operation.  Multi-shot
@@ -55,8 +55,7 @@ export function projectGenerationOperationPreview(
     })();
   return projectMultiShotPreview({
     shots,
-    resolvePricing: (providerId, modelId) => options.resolveModelPricing?.(providerId, modelId),
-    ...(options.resolveShotPrice ? { resolveShotPrice: options.resolveShotPrice } : {}),
+    resolveShotPrice: options.resolveShotPrice,
     durationSeconds: shotDurationSeconds,
     currency: "CNY",
   });
