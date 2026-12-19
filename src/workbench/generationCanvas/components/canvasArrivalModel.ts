@@ -20,7 +20,7 @@ export type ArrivalDirection = 'left' | 'right' | 'up' | 'down'
 export type ArrivalHint =
   | { kind: 'direction'; direction: ArrivalDirection; count: number; categoryId: string; nodeIds: string[] }
   | { kind: 'category'; count: number; categoryId: string; nodeIds: string[] }
-  /** 节点自己看得见，只是它的生成框被停靠条挡住 / 伸出舞台（「生成面板在下方」）。 */
+  /** 节点自己看得见，只是它的生成框伸出舞台被裁掉（「生成面板在下方」）。停靠条压不住它：停靠条给生成框让位（`useCanvasChromeOcclusion`）。 */
   | { kind: 'composer'; direction: ArrivalDirection; count: 1; categoryId: string; nodeIds: [string] }
 
 const categoryOf = (node: Pick<GenerationCanvasNode, 'categoryId'>): string => node.categoryId || 'shots'
@@ -98,7 +98,7 @@ export function arrivalBounds(nodeIds: readonly string[], nodes: readonly Genera
 
 /**
  * 生成框这一类提示（2026-12-20 #2005 第 3 轮，协调按 09-25 拍板定）：生成框钉在节点正下方、被挡就挡，程序也不挪画布；
- * 生成框被挡住或伸出空地时，同一颗胶囊说「生成面板在下方」，点了才过去。
+ * 生成框伸出舞台被裁掉时，同一颗胶囊说「生成面板在下方」，点了才过去。
  *
  * 只盯「程序改了它的位置、用户没动」的两种时刻，用户自己平移 / 缩放 / 拖动之后不冒出来：
  *   - 刚建出来、选中着、且不是派生卡（派生卡建出来时选中露出那条路已经把生成框框进来了，见 `selectionRevealMode`）；
@@ -120,8 +120,10 @@ export function nextComposerWatch(
 }
 
 /**
- * 生成框伸出空地的那一侧（伸出最多的那条边，屏幕像素）；整块在空地里 = null。半像素以内算取整噪声。
- * 空地与「点提示过去」用的是同一块（`editingView`），这里说在外面，点了就一定框进来。
+ * 生成框伸出 `view` 的那一侧（伸出最多的那条边，屏幕像素）；整块在里面 = null。半像素以内算取整噪声。
+ * 宿主传舞台矩形：停靠条按 2026-10-10 验收规则给生成框让位（`useCanvasChromeOcclusion` 把被压住的那块裁掉），
+ * 伸进停靠条那一带的生成框是看得见的，只有舞台边缘会把它裁掉。点提示过去框进的是扣掉停靠条的空地（`editingView`），
+ * 那块在舞台里面，所以这里说在外面，点了就一定框进来、提示也就消失。
  */
 export function composerOverflowSide(composer: StageRect, view: StageRect): ArrivalDirection | null {
   const over: [ArrivalDirection, number][] = [

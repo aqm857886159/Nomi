@@ -27,18 +27,18 @@
 
 | 预测 | 怎么验证 |
 |---|---|
-| 再有人改生成框高度或留边，矮窗口首节点生成框又压进停靠条且没提示 | `node tests/ux/new-node-composer-in-view.walk.mjs`（1280×800 / 1280×720 / 1100×720 / 1440×960，中英）：生成框不在空地里却没亮「生成面板在…」就红；复查日 2027-01-05 |
+| 再有人改生成框高度或留边，矮窗口首节点生成框又压进停靠条且没提示 | `node tests/ux/new-node-composer-in-view.walk.mjs`（1280×800 / 1280×720 / 1100×720 / 1440×960，中英）：生成框伸出舞台却没亮「生成面板在…」、整块在舞台里却亮了、停靠条没给生成框让位，都红；另有一段真人路径（假供应商连着模型，参数里点 9:16 再点 2:3）；复查日 2027-01-05 |
 | 又有人想「落屏外就挪过去」 | `useSelectionComposerPan.test.ts`「keeps the viewport still when a standalone %s box overflows」与走查每一步的视口断言：程序动了视口就红 |
 | 别的批量落点入口又只算节点本体 | `canvasVisibleArea.test.ts`「Agent docked on the right」：生成框左沿出空地就红 |
 
 ### 4. 靶子独立性检查
 
-走查判据由真窗 DOM 量（生成框外框对停靠条上沿、提示元素在不在、文案、点得到），不读产品算式；「生成框在不在空地里」走查按舞台与停靠条自己量，产品按 `composerScreenRect` 算，两边各算各的，对不上就红（本轮靠它抓到一处：生成框还没挂上时按刚建出来的高 220 估，1280×720 首节点误亮提示，见「回放」）。第二个节点的「多出一个、是图片、提示方向指向它所在那一侧」读 E2E 桥的只读状态，因为屏外节点画布不渲染、DOM 数不到。
+走查判据由真窗 DOM 量（生成框外框对舞台、停靠条压住处点到的是谁、提示元素在不在、文案、点得到），不读产品算式；「生成框看不看得见」走查按舞台自己量，并用 elementFromPoint 核停靠条真给生成框让了位，产品按 `composerScreenRect` 算，两边各算各的，对不上就红（本轮靠它抓到两处：生成框还没挂上时按刚建出来的高 220 估，1280×720 首节点误亮提示；真窗连着模型时底栏折两行伸进停靠条那一带，产品按扣掉停靠条的空地判、误亮提示。见「回放」）。第二个节点的「多出一个、是图片、提示方向指向它所在那一侧」读 E2E 桥的只读状态，因为屏外节点画布不渲染、DOM 数不到。
 
 ### 5. 这一整块归谁（P0）
 
 这一整块：新节点和它的生成框放不进空地时怎么办（落位、被挡、落屏外以后怎么找到它）。
-归谁：空地与落点唯一主人 `src/workbench/generationCanvas/store/canvasVisibleArea.ts:138`（`visibleInsertionPoint`）、`:165`（`visibleInsertionBounds`）、`:94`（`placeBlockInVisibleArea`）；落位 `src/workbench/generationCanvas/store/resolveInsertionPosition.ts:53`；指路唯一主人 `src/workbench/generationCanvas/reactFlow/useCanvasArrivalHint.ts:39`（判据 `src/workbench/generationCanvas/components/canvasArrivalModel.ts:110` `nextComposerWatch`、`:126` `composerOverflowSide`；几何与点击框选同一套 `src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts:91` `composerScreenRect`）；点了以后的取景接 `@xyflow/react` 13.1.0 `getViewportForBounds`（https://reactflow.dev/api-reference/utils/get-viewport-for-bounds ）。
+归谁：空地与落点唯一主人 `src/workbench/generationCanvas/store/canvasVisibleArea.ts:138`（`visibleInsertionPoint`）、`:165`（`visibleInsertionBounds`）、`:94`（`placeBlockInVisibleArea`）；落位 `src/workbench/generationCanvas/store/resolveInsertionPosition.ts:53`；指路唯一主人 `src/workbench/generationCanvas/reactFlow/useCanvasArrivalHint.ts:39`（判据 `src/workbench/generationCanvas/components/canvasArrivalModel.ts:110` `nextComposerWatch`、`:128` `composerOverflowSide`；几何与点击框选同一套 `src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts:97` `composerScreenRect`）；「生成框被停靠条压住时谁在上」归 2026-10-10 验收规则的主人 `src/workbench/generationCanvas/components/useCanvasChromeOcclusion.ts`（停靠条把被压住那块裁掉、让位），提示判「看不看得见」跟它同一个口径，只看舞台边缘；点了以后的取景接 `@xyflow/react` 13.1.0 `getViewportForBounds`（https://reactflow.dev/api-reference/utils/get-viewport-for-bounds ）。
 我们哪里绕开了它：第 1 轮在 `resolveInsertionPosition.ts` 加「退一档」挪节点、第 2 轮在 `selectionComposerViewport.ts` 的 `selectionRevealMode` 让新卡一律相机 fit，都在指路主人之外另开了一条出口；Agent 批量块 `canvasVisibleArea.ts:94` 块宽没算生成框外伸。本轮两条出口都删（`resolveInsertionPosition.ts` 与 main 逐字相同，`selectionRevealMode` 与 main 相同），放不下只剩「落屏外 / 被挡 → 边缘提示 → 创作者点了才动」一条。
 
 同类产品（新建对象落到视口外时）：
@@ -74,6 +74,8 @@
 - 把第 2 轮相机 fit 加回去跑单测：`useSelectionComposerPan.test.ts` 两条「keeps the viewport still」与 `selectionComposerViewport.test.ts`「admits a new card only when it has an incoming edge」共 3 红；去掉后 239 条全绿。
 - 本轮代码：8 组（4 尺寸 × 中英）0 红。实测 1100×720 / 1280×720 首个图片节点生成框下沿 617、停靠条上沿 620，不亮提示（首节点落点那一刻空地 580、建完后 576，预留块下沿 577，靠真实生成框比预留矮才放得下）；9:16 出图后生成框下沿 797（1280×800 为 864，停靠条 700），亮「生成面板在下方 / Generation panel below」，视口不变；点了缩到约 0.50（1280×800 约 0.64），生成框进空地，提示消失。
 - 本轮新抓到一处：生成框还没挂上时按刚建出来的高 220 估，1280×720 首节点（真实 216）误亮提示；改为等生成框挂上再量（期限 500ms），误亮消失。
+- 真窗再抓到一处（1100×720，假供应商连着模型）：参数里点 9:16，底栏多出价格、折成两行（216 → 246），生成框伸到 647、进了停靠条那一带（上沿 620）；停靠条按 10-10 规则让位，生成框整块看得见。再点 2:3（节点又变一次尺寸），胶囊「生成面板在下方」亮了，还盖在生成框自己的模型按钮上——误报。根因：提示按扣掉停靠条的空地判，和「停靠条给生成框让位」的主人口径不一；走查也用了同一个口径，又没连模型（底栏不折行），所以没拦住。改为按舞台判（点了仍框进空地，空地在舞台里，点完提示一定消失），走查口径同改并加这条真人路径，先在改前代码上跑红、改后跑绿（数见 PR 正文）。
+- 记进代价、本轮不改：同一条路上选 9:16，节点按 09-25「底边不动」往上长，上沿到 -66，约 110px 在顶栏下面，没有提示。720 高放不下 9:16 节点 + 生成框这一整块（453 + 14 + 246 > 632），方向 A 下总有一块看不见。
 
 ## 特征测试清单
 

@@ -19,6 +19,12 @@ export function editingView(host: HTMLElement): FocusViewRect {
   return resolveFreeViewRect(stage, collectCanvasOverlayRects(host, stage))
 }
 
+/** 整个舞台（舞台坐标，和 `editingView` 同一套）：生成框伸出这块才真的被裁掉，停靠条会给它让位。 */
+export function stageView(host: HTMLElement): FocusViewRect {
+  const stage = host.getBoundingClientRect()
+  return { left: 0, top: 0, width: stage.width, height: stage.height }
+}
+
 const composerHostIn = (card: Element | null | undefined) => card?.querySelector('[data-composer-host="canvas"]') ?? null
 
 /** 这个节点的生成框挂上画布了没有（没挂上时 `selectedEditor` 只能按刚建出来的高估）。 */

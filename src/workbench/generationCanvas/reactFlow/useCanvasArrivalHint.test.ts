@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { composerOverflowSide } from '../components/canvasArrivalModel'
-import { composerScreenRect } from './selectionComposerViewport'
+import { composerScreenRect, stageView } from './selectionComposerViewport'
 import { resolveArrivalViewport } from './useCanvasArrivalHint'
 
 describe('resolveArrivalViewport (group-baseline 边缘提示落位)', () => {
@@ -23,8 +23,10 @@ describe('resolveArrivalViewport (group-baseline 边缘提示落位)', () => {
 })
 
 // 「生成面板在下方」说的和点了框进来的必须是同一块：提示读 composerScreenRect，点击走 resolveArrivalViewport，两边同一套 composerSpan。
+// 提示按舞台判（停靠条给生成框让位，只有舞台边缘裁得掉它），点击框进扣掉停靠条的空地；空地在舞台里，所以点完提示一定消失。
 describe('composer hint and its click agree', () => {
-  // 2026-12-19 付费体检（Mac2 任务 4 第 1 项）：1280×933 窗口，方图出图后变成 9:16（293×520），生成框掉到底部工具条下面。
+  // 2026-12-19 付费体检（Mac2 任务 4 第 1 项）：1280×933 窗口（舞台 1212×845，停靠条上沿 790），方图出图后变成 9:16（293×520），生成框掉出舞台。
+  const stage = { left: 0, top: 0, width: 1212, height: 845 }
   const free = { left: 0, top: 0, width: 1212, height: 790 }
   const editor = {
     node: { x: 688, y: 146, width: 293, height: 520 },
@@ -32,11 +34,23 @@ describe('composer hint and its click agree', () => {
   }
   const landed = { x: 0, y: 0, zoom: 1 }
 
-  it('reported case: after the 9:16 result lands the composer sticks out below → hint says down; the click frames it whole in the free area', () => {
-    expect(composerOverflowSide(composerScreenRect(landed, editor), free)).toBe('down')
+  it('reported case: after the 9:16 result lands the composer sticks out below the stage → hint says down; the click frames it whole in the free area', () => {
+    expect(composerOverflowSide(composerScreenRect(landed, editor), stage)).toBe('down')
     const next = resolveArrivalViewport({ bounds: editor.node, free, maxZoom: landed.zoom, editor })
     expect(composerOverflowSide(composerScreenRect(next, editor), free)).toBeNull()
+    expect(composerOverflowSide(composerScreenRect(next, editor), stage)).toBeNull()
     expect(next.zoom).toBeLessThanOrEqual(landed.zoom)
+  })
+
+  // 2026-12-20 真窗（1100×720，连了模型）：选 9:16 再选 2:3，底栏折成两行（246 高）伸进停靠条那一带；停靠条让位，生成框整块看得见。
+  // 按扣掉停靠条的空地判会亮「生成面板在下方」，还盖在生成框自己的模型按钮上——这就是那次误报。
+  it('class: a composer reaching into the dock band but still on the stage is seen (docks give way) → no hint', () => {
+    const host = { getBoundingClientRect: () => ({ left: 60, top: 44, width: 1032, height: 632 }) } as unknown as HTMLElement
+    const tall = { node: { x: 423, y: -73, width: 278, height: 417 }, composer: { width: 600, height: 246, initialHeight: 220, gap: 14 } }
+    const rect = composerScreenRect(landed, tall)
+    expect(rect.top + rect.height).toBeCloseTo(604)
+    expect(composerOverflowSide(rect, stageView(host))).toBeNull()
+    expect(composerOverflowSide(rect, { left: 0, top: 0, width: 1032, height: 576 })).toBe('down')
   })
 
   it('class: Agent panel narrows the free area and the composer sticks out on the left → hint says left; the click brings it back', () => {

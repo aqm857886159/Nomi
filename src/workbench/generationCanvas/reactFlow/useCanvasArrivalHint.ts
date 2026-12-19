@@ -7,7 +7,7 @@ import { arrivalBounds, composerOverflowSide, nextComposerWatch, nextUnseenArriv
 import { CANVAS_MIN_ZOOM, fitPaddingFromRatio, type CanvasFitRect } from '../model/canvasFitBounds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { FocusViewRect } from './focusViewportRecovery'
-import { composerMounted, composerScreenRect, editingView, fitEditingBounds, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
+import { composerMounted, composerScreenRect, editingView, fitEditingBounds, selectedEditor, selectionRevealMode, stageView } from './selectionComposerViewport'
 
 type FlowViewport = { x: number; y: number; zoom: number }
 
@@ -34,7 +34,7 @@ export function resolveArrivalViewport(input: {
  * 缩放不放大（只在装不下时缩小）。这是这个画布上仅有的几条「程序移动视口」之一，且只由这一次点击触发。
  *
  * 同一颗胶囊还管「生成框被挡」（判据与触发时刻见 canvasArrivalModel.ts `nextComposerWatch` / `composerOverflowSide`）：
- * 新到的节点没看见时说新节点；节点看得见、只是它的生成框被停靠条挡住或伸出舞台时说「生成面板在下方」，点了同样框过去。
+ * 新到的节点没看见时说新节点；节点看得见、只是它的生成框伸出舞台被裁掉时说「生成面板在下方」，点了同样框过去。
  */
 export function useCanvasArrivalHint(input: {
   ready: boolean
@@ -89,7 +89,8 @@ export function useCanvasArrivalHint(input: {
     setUnseen((previous) => (previous.length === next.length && previous.every((id, index) => id === next[index]) ? previous : next))
   }, [activeCategoryId, allNodes, ready, selectedId, visible])
 
-  // 生成框被挡：只在盯着的时候量（DOM：空地 + 生成框真实高），看见了就放下，不再提示。
+  // 生成框被裁：只在盯着的时候量（DOM：舞台 + 生成框真实高），看见了就放下，不再提示。
+  // 判看不看得见用舞台矩形、不用扣掉停靠条的空地：停靠条给生成框让位（useCanvasChromeOcclusion），口径跟它走同一个主人。
   React.useEffect(() => {
     const watch = composerWatchRef.current
     const host = hostRef?.current ?? null
@@ -102,7 +103,7 @@ export function useCanvasArrivalHint(input: {
       const frame = requestAnimationFrame(() => setComposerFrame((tick) => tick + 1))
       return () => cancelAnimationFrame(frame)
     }
-    const side = editor && host ? composerOverflowSide(composerScreenRect(viewport, editor), editingView(host)) : null
+    const side = editor && host ? composerOverflowSide(composerScreenRect(viewport, editor), stageView(host)) : null
     if (!side || !node) {
       if (watch) watch.armed = false
       setComposerHint((previous) => (previous ? null : previous))

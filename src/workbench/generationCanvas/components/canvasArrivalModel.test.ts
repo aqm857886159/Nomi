@@ -96,12 +96,13 @@ describe('composer hint: when to watch, which side', () => {
     expect(nextComposerWatch(armed, null, false)).toBeNull()
   })
 
-  it('names the side the composer sticks out of the free area most; whole inside (within half a pixel) → no hint', () => {
-    const view = { left: 0, top: 0, width: 1032, height: 576 }
-    expect(composerOverflowSide({ left: 262, top: 403, width: 600, height: 216 }, view)).toBe('down')
-    expect(composerOverflowSide({ left: -41, top: 300, width: 600, height: 236 }, view)).toBe('left')
-    expect(composerOverflowSide({ left: 600, top: 100, width: 600, height: 216 }, view)).toBe('right')
-    expect(composerOverflowSide({ left: 262, top: 359.6, width: 600, height: 216 }, view)).toBeNull()
-    expect(composerOverflowSide({ left: 262, top: 300, width: 600, height: 216 }, view)).toBeNull()
+  it('names the side the composer sticks out of the stage most; whole inside (within half a pixel) → no hint', () => {
+    // 1100×720 的舞台（1032×632）；停靠条上沿在 576，那一带停靠条给生成框让位，不算被挡。
+    const stage = { left: 0, top: 0, width: 1032, height: 632 }
+    expect(composerOverflowSide({ left: 262, top: 420, width: 600, height: 216 }, stage)).toBe('down')
+    expect(composerOverflowSide({ left: -41, top: 300, width: 600, height: 236 }, stage)).toBe('left')
+    expect(composerOverflowSide({ left: 600, top: 100, width: 600, height: 216 }, stage)).toBe('right')
+    expect(composerOverflowSide({ left: 262, top: 416.4, width: 600, height: 216 }, stage)).toBeNull()
+    expect(composerOverflowSide({ left: 262, top: 403, width: 600, height: 216 }, stage)).toBeNull()
   })
 })

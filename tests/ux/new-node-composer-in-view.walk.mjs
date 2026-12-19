@@ -6,8 +6,11 @@
 // 这条走查走真入口（加节点条上的钮），断言：
 //   · 1280×800、1280×720、1100×720：新建图片 / 视频 / 文字节点后，底栏最下面一行的按钮点得到、加节点条每个按钮点得到（elementFromPoint 命中自己）；
 //     选着节点再点一次「图片」，多出一个图片节点：落在屏里就渲染出来，落在屏外就亮「新节点在…」且方向指向它所在那一侧，视口不动；
-//   · 每次新建：生成框完整在空地里（舞台上沿到最高的停靠条上沿）就不许亮「生成面板在…」；不完整就必须亮（#2005 第 3 轮：程序不挪画布，被挡就在边缘说一次）；
-//   · 9:16 出图（2026-12-19 付费体检 Mac2 任务 4 第 1 项）：方图节点出了竖图、生成框被顶到停靠条下面 → 亮「生成面板在下方」、视口不动；点它 → 生成框整块进空地、提示消失；
+//   · 每次新建：生成框整块在舞台里就不许亮「生成面板在…」；伸出舞台被裁就必须亮（#2005 第 3 轮：程序不挪画布，被裁就在边缘说一次）。
+//     伸进停靠条那一带不算被挡：停靠条按 2026-10-10 验收规则给生成框让位（useCanvasChromeOcclusion），走查顺带核它真让了（压住处点到的是生成框）；
+//   · 9:16 出图（2026-12-19 付费体检 Mac2 任务 4 第 1 项）：方图节点出了竖图、生成框被顶出舞台 → 亮「生成面板在下方」、视口不动；点它 → 生成框整块进空地、提示消失；
+//   · 真人那条路（1100×720，假供应商连着模型，零额度）：新建图片节点 → 参数里点 9:16 → 再点 2:3。连了模型底栏会折成两行、伸进停靠条那一带，
+//     生成框整块看得见就不许亮提示（#2005 第 3 轮真窗查出的误报：曾亮「生成面板在下方」并盖在生成框自己的模型按钮上），视口不动；
 //   · 粘贴（⌘C / ⌘V）与导入（加节点条的本地文件入口）：视口一字不变；
 //   · 1440×960（默认窗口）：新节点 x 与改前逐像素相同，y 只往上提（基线数写在下面 BASELINE_1440）；
 //   · 1280×800：节点上方的标题小标签上沿不低于舞台上沿（没被切）、节点自己的小工具条下沿不低于节点上沿（没压在节点上）；
@@ -15,11 +18,16 @@
 //   · 新建前后 .react-flow__viewport 的 transform 一字不变（程序不挪画布）。
 //   · 两组边缘提示都是拍板图 WindowNarrow 的 canvas.edge-hint（功能普查 WN-28）：胶囊带 data-board="canvas.edge-hint"，失败信息带 board:WindowNarrow/canvas.edge-hint。
 // 中文浅色 + 英文深色各一轨。零额度：不点生成，隔离 profile，窗口在屏外。出图那一步经 E2E 桥写结果（不打供应商），其余全走界面。
+// 真人那条路走界面驱动（ui.mjs up --vendor fake-apimart，本机假服务商，独立 NOMI_UI_DIR），证据在 NOMI_WALK_SHOTS_DIR/real-aspect-*（没给就进系统临时区）。
 // 用法：pnpm run build && node tests/ux/new-node-composer-in-view.walk.mjs
 // 想只量不断言（改前复现用）：NOMI_WALK_MEASURE_ONLY=1
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 import { findNodeHitPoint, readCanvasViewport, sameCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { addCanvasNode, canvasAddBar, CANVAS_ADD_BAR, newProjectEntry, switchWorkspace } from './_shell.mjs'
@@ -94,6 +102,17 @@ async function measure(win) {
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0 && r.height > 0)
     const topDock = dockRects.reduce((best, d) => (best === null || d.r.top < best ? d.r.top : best), null)
+    // 停靠条和生成框叠着的地方，点到的应是生成框（停靠条让位）；点到停靠条 = 生成框真被它盖住了。
+    const hostBox = hostEl ? hostEl.getBoundingClientRect() : null
+    const dockOverComposer = hostBox ? dockRects.flatMap(({ el, r }) => {
+      const left = Math.max(r.left, hostBox.left)
+      const right = Math.min(r.right, hostBox.right)
+      const top = Math.max(r.top, hostBox.top)
+      const bottom = Math.min(r.bottom, hostBox.bottom)
+      if (right - left <= 1 || bottom - top <= 1) return []
+      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+      return hit && el.contains(hit) ? [String(el.className).slice(0, 40)] : []
+    }) : []
     const label = nodeEl ? nodeEl.querySelector('[data-node-label-row]') : null
     const toolbar = nodeEl ? nodeEl.querySelector('[data-node-floating-toolbar]') : null
     const buttons = footerEl ? Array.from(footerEl.querySelectorAll('button')) : []
@@ -123,26 +142,27 @@ async function measure(win) {
       label: rect(label),
       toolbar: rect(toolbar),
       topDock,
+      dockOverComposer,
       docks: dockRects.map(({ el, r }) => ({ cls: String(el.className).slice(0, 40), top: r.top, left: r.left, right: r.right, bottom: r.bottom })),
       bottomRow,
     }
   }, { stage: STAGE, node: NODE, card: COMPOSER_CARD, footer: FOOTER, docks: DOCKS, addBar: CANVAS_ADD_BAR, composerHost: COMPOSER_HOST, composerHint: COMPOSER_HINT })
 }
 
-/** 生成框整块在空地里：舞台左右与上沿之内、最高的停靠条上沿之上（半像素容差）。 */
+/** 生成框整块在舞台里（半像素容差）。伸进停靠条那一带也算：停靠条给生成框让位（2026-10-10 验收规则，useCanvasChromeOcclusion），只有舞台边缘裁得掉它。 */
 function composerWhole(m) {
   if (!m.composer || !m.stage) return null
-  const floor = Math.min(m.stage.y + m.stage.h, m.topDock ?? Infinity)
   return m.composer.x >= m.stage.x - 0.5 && m.composer.x + m.composer.w <= m.stage.x + m.stage.w + 0.5
-    && m.composer.y >= m.stage.y - 0.5 && m.composer.bottom <= floor + 0.5
+    && m.composer.y >= m.stage.y - 0.5 && m.composer.bottom <= m.stage.y + m.stage.h + 0.5
 }
 
-/** 生成框整块在空地里 ⇔ 不亮「生成面板在…」；亮的时候文案和方向对得上、点得到。 */
+/** 生成框整块在舞台里 ⇔ 不亮「生成面板在…」；在舞台里时停靠条真给它让了位；亮的时候文案和方向对得上、点得到。 */
 function checkComposerHint(label, m, locale) {
   const whole = composerWhole(m)
   if (whole === null) return
-  if (whole && m.composerHint) fail(`${label}：生成框完整在空地里，却亮了「${m.composerHint.text}」`)
-  if (!whole && !m.composerHint) fail(`${EDGE_HINT_ASSERT}：${label}：生成框不在空地里（${JSON.stringify(m.composer)}，停靠条上沿 ${m.topDock}），边缘没有「生成面板在…」`)
+  if (whole && m.composerHint) fail(`${label}：生成框整块在舞台里（${JSON.stringify(m.composer)}），却亮了「${m.composerHint.text}」`)
+  if (whole && m.dockOverComposer?.length) fail(`${label}：停靠条 ${m.dockOverComposer.join(' / ')} 盖在生成框上，没让位（2026-10-10 验收规则）`)
+  if (!whole && !m.composerHint) fail(`${EDGE_HINT_ASSERT}：${label}：生成框伸出舞台（${JSON.stringify(m.composer)}，舞台 ${JSON.stringify(m.stage)}），边缘没有「生成面板在…」`)
   if (m.composerHint) {
     if (m.composerHint.board !== EDGE_HINT_BOARD) fail(`${EDGE_HINT_ASSERT}：${label}：「${m.composerHint.text}」没带拍板图锚点 data-board="${EDGE_HINT_BOARD}"`)
     const want = COMPOSER_HINT_TEXT[locale]?.[m.composerHint.side]
@@ -237,7 +257,7 @@ async function checkPortraitResult(win, tag, locale) {
   await screenshotSettled(win, { path: path.join(shotsDir, `${tag}.portrait-result.png`) })
   if (MEASURE_ONLY) return
   if (!sameCanvasViewport(before, still)) fail(`${tag} 9:16 出图：程序挪了画布 ${JSON.stringify(before)} → ${JSON.stringify(still)}`)
-  if (composerWhole(landed) !== false) fail(`${tag} 9:16 出图：生成框应被顶出空地（这一步复现现场），实测 ${JSON.stringify(landed.composer)}，停靠条上沿 ${landed.topDock}`)
+  if (composerWhole(landed) !== false) fail(`${tag} 9:16 出图：生成框应被顶出舞台（这一步复现现场），实测 ${JSON.stringify(landed.composer)}，舞台 ${JSON.stringify(landed.stage)}`)
   checkComposerHint(`${tag} 9:16 出图`, landed, locale)
   if (landed.composerHint?.side !== 'down') fail(`${tag} 9:16 出图：提示方向 ${landed.composerHint?.side}，应为 down`)
   if (!landed.composerHint) return
@@ -246,7 +266,8 @@ async function checkPortraitResult(win, tag, locale) {
   await win.waitForTimeout(400)
   const reached = await measure(win)
   console.log(`${tag} 9:16 after click: ${JSON.stringify({ composer: reached.composer, topDock: reached.topDock, hint: reached.composerHint, viewport: await readCanvasViewport(win) })}`)
-  if (!composerWhole(reached)) fail(`${tag} 9:16 点提示后：生成框还不在空地里 ${JSON.stringify(reached.composer)}，停靠条上沿 ${reached.topDock}`)
+  if (!composerWhole(reached)) fail(`${tag} 9:16 点提示后：生成框还不在舞台里 ${JSON.stringify(reached.composer)}，舞台 ${JSON.stringify(reached.stage)}`)
+  if (reached.topDock !== null && reached.composer.bottom > reached.topDock + 0.5) fail(`${tag} 9:16 点提示后：没框进扣掉停靠条的空地（生成框下沿 ${reached.composer.bottom.toFixed(1)}，停靠条上沿 ${reached.topDock}）`)
   if (reached.composerHint) fail(`${tag} 9:16 点提示后：提示没消失`)
 }
 
@@ -263,6 +284,82 @@ async function checkImport(win, tag) {
   if (MEASURE_ONLY) return
   if (count <= countBefore) fail(`${tag} 导入：选了图没落下节点（${countBefore} → ${count}）`)
   if (!sameCanvasViewport(before, after)) fail(`${tag} 导入：视口变了 ${JSON.stringify(before)} → ${JSON.stringify(after)}`)
+}
+
+// ── 真人那条路：界面驱动 + 本机假服务商（连着模型，底栏会出价格、折成两行）────────────────────────────
+const uiClient = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui.mjs')
+const REAL_ASPECT_PROBE = `(() => {
+  const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, bottom: r.bottom } }
+  const nodeEl = document.querySelector('.react-flow__node.selected ${NODE}') || document.querySelector('${NODE}')
+  const host = nodeEl ? nodeEl.querySelector('${COMPOSER_HOST}') : null
+  const hint = document.querySelector('${COMPOSER_HINT}')
+  const hb = host ? host.getBoundingClientRect() : null
+  const dockOverComposer = hb ? Array.from(document.querySelectorAll('${DOCKS}')).flatMap((el) => {
+    const r = el.getBoundingClientRect()
+    const left = Math.max(r.left, hb.left), right = Math.min(r.right, hb.right), top = Math.max(r.top, hb.top), bottom = Math.min(r.bottom, hb.bottom)
+    if (right - left <= 1 || bottom - top <= 1) return []
+    const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+    return hit && el.contains(hit) ? [String(el.className).slice(0, 40)] : []
+  }) : []
+  return JSON.stringify({
+    stage: rect(document.querySelector('${STAGE}')),
+    node: rect(nodeEl),
+    composer: rect(host),
+    composerHint: hint ? { side: hint.getAttribute('data-canvas-composer-hint'), board: hint.getAttribute('data-board'), text: (hint.textContent || '').trim(), clickable: true } : null,
+    dockOverComposer,
+    summary: (document.querySelector('[data-parameter-summary]')?.textContent || '').trim(),
+    viewport: document.querySelector('.react-flow__viewport')?.style.transform || null,
+  })
+})()`
+
+async function checkAspectRealPath(track) {
+  const tag = `1100x720.${track.locale}.${track.scheme} real-aspect`
+  const out = walkEvidenceDir({ argv: [], configured: process.env.NOMI_WALK_SHOTS_DIR ? path.join(shotsDir, `real-aspect-${track.locale}`) : undefined })
+  const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NO_PROXY: '127.0.0.1,localhost', NOMI_UI_DIR: path.join(makeTempDir('nomi-composer-in-view-walk-'), 'ipc') }
+  const ui = (...args) => {
+    const result = spawnSync(process.execPath, [uiClient, ...args], { env, encoding: 'utf8', timeout: 300_000 })
+    const text = `${result.stdout || ''}${result.stderr || ''}`.trim()
+    fs.appendFileSync(path.join(out, 'client.log'), `${args.join(' ')}\n${text}\n`)
+    if (result.status !== 0) throw new Error(`ui ${args.join(' ')} 失败：${text.slice(-400)}`)
+    return text
+  }
+  const read = () => {
+    const text = ui('read', REAL_ASPECT_PROBE)
+    return JSON.parse(JSON.parse(text.slice(text.indexOf('{'))).value)
+  }
+  const pickAspect = (ratio) => {
+    ui('click', 'css:[data-parameter-summary]')
+    ui('wait', '400')
+    ui('click', `text:${ratio}`)
+    ui('wait', '400')
+    ui('press', 'Escape')
+    ui('wait', '900')
+  }
+  try {
+    ui('up', '--vendor', 'fake-apimart', ...walkEvidenceArgs(out), '--locale', track.locale === 'en' ? 'en' : 'zh', '--theme', track.scheme, '--size', '1100x720')
+    ui('goto', 'canvas')
+    ui('click', 'css:[data-add-intent="image"]')
+    ui('wait', '900')
+    const fresh = read()
+    console.log(`${tag} new: ${JSON.stringify(fresh)}`)
+    if (!MEASURE_ONLY && !fresh.composer) fail(`${tag} 新建：找不到选中节点的生成框，量不了`)
+    checkComposerHint(`${tag} 新建`, fresh, track.locale)
+    for (const ratio of ['9:16', '2:3']) {
+      pickAspect(ratio)
+      const m = read()
+      console.log(`${tag} ${ratio}: ${JSON.stringify(m)}`)
+      ui('shot', `real-aspect-${ratio.replace(':', 'x')}`)
+      if (MEASURE_ONLY) continue
+      if (!m.composer) fail(`${tag} ${ratio}：找不到选中节点的生成框，量不了`)
+      if (!m.summary.startsWith(ratio)) fail(`${tag} ${ratio}：参数没换成 ${ratio}（底栏写着「${m.summary}」）`)
+      if (m.viewport !== fresh.viewport) fail(`${tag} ${ratio}：程序挪了画布 ${fresh.viewport} → ${m.viewport}`)
+      checkComposerHint(`${tag} ${ratio}`, m, track.locale)
+    }
+  } catch (error) {
+    fail(`${tag}：${error.message}`)
+  } finally {
+    try { ui('down') } catch (error) { console.log(`  ${tag}：收驱动失败（不算断言）：${error.message}`) }
+  }
 }
 
 function fail(message) {
@@ -374,6 +471,7 @@ async function runCombo(size, track) {
 }
 
 for (const size of SIZES) for (const track of TRACKS) await runCombo(size, track)
+for (const track of TRACKS) await checkAspectRealPath(track)
 
 fs.writeFileSync(path.join(shotsDir, 'rows.json'), JSON.stringify(rows, null, 2))
 if (failures.length) {
