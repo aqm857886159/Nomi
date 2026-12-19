@@ -9,6 +9,6 @@ export type ShotLabelFixture = {
 }
 
 /** Drives the mounted laboratory host, keeping its store instance authoritative. */
-export function setShotLabelFixture(detail: ShotLabelFixture): void {
+function setShotLabelFixture(detail: ShotLabelFixture): void {
   window.dispatchEvent(new CustomEvent('nomi-label-fixture', { detail }))
 }
