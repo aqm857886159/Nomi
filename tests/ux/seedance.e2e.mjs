@@ -3,14 +3,15 @@
 // → 真实 kie createTask → recordInfo 轮询 → resultJson 解析 → 视频 asset。
 //
 // **会花真实额度**，故用 KIE_API_KEY 环境变量门控：没设就跳过（CI 不跑、文件里无密钥）。
-// 用法：pnpm run build && KIE_API_KEY=xxxx node tests/ux/seedance.e2e.mjs
+// 用法：pnpm run build && NOMI_SPEND_OK=1 KIE_API_KEY=xxxx node tests/ux/seedance.e2e.mjs
 //   可选 SEEDANCE_FIRST_FRAME=<图片URL> 指定首帧（默认用一张公开测试图）。720p + generate_audio:false 省额度。
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey } from "./_paidProviderKey.mjs";
 
 
-const KEY = process.env.KIE_API_KEY;
+const KEY = paidProviderKey("KIE_API_KEY");
 if (!KEY) {
-  console.log("SKIP seedance.e2e: 未设 KIE_API_KEY（这条会花额度，按需手动跑）。");
+  console.log("SKIP seedance.e2e: 未设 KIE_API_KEY 或没设 NOMI_SPEND_OK=1（这条会花额度，按需手动跑）。");
   process.exit(0);
 }
 const FIRST_FRAME = process.env.SEEDANCE_FIRST_FRAME || "https://picsum.photos/seed/nomi-e2e/1280/720";

@@ -21,13 +21,14 @@ import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuies
 import { findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { canvasAddBar, canvasAddMoreMenu, canvasResetView } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
 const locale = argValue('--locale', 'zh-CN')
 const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
 const zh = locale !== 'en'
-const evidence = makeTempDir('nomi-handle-menus-evidence-')
+const evidence = walkEvidenceDir()
 process.env.EVIDENCE_DIR = evidence
 
 const temp = makeTempDir('nomi-handle-menus-')

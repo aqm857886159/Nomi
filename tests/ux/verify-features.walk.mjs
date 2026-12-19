@@ -4,12 +4,14 @@
 //
 //   node tests/ux/verify-features.walk.mjs                     # 默认 1280×800 中文浅色
 //   node tests/ux/verify-features.walk.mjs --locale en --theme dark --size 700x720
+import { WALK_SKIPPED_EXIT_CODE } from './_walkSkipCode.mjs'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { defaultEvidenceDir } from './uiDriverOptions.mjs'
+import { walkEvidenceArgs } from './_walkEvidence.mjs'
 import { FEATURES } from './verifyFeatures.mjs'
 
 const UX = path.dirname(fileURLToPath(import.meta.url))
@@ -29,10 +31,10 @@ function runPass(extraArgs, names) {
   }
   const passResults = []
   try {
-    const up = ui(['up', '--out', out, ...process.argv.slice(2), ...extraArgs])
-    if (up.status === 125) {
+    const up = ui(['up', ...walkEvidenceArgs(out), ...process.argv.slice(2), ...extraArgs])
+    if (up.status === WALK_SKIPPED_EXIT_CODE) {
       console.log(up.text)
-      process.exit(125)
+      process.exit(WALK_SKIPPED_EXIT_CODE)
     }
     if (up.status !== 0) {
       console.error(`驱动没起来（退出码 ${up.status}）：\n${up.text}`)

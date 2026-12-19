@@ -415,8 +415,7 @@ describe('clipboardImagePaste', () => {
       position: { x: 220, y: 260 },
       status: 'running',
       progress: {
-        phase: 'clipboard-import',
-        message: '下载中',
+        report: { phase: 'clipboard-import', message: '下载中' },
       },
       meta: {
         source: 'clipboard-url',

@@ -2,7 +2,7 @@
 //
 // 一格 = 实验室里现役 `BaseGenerationNode` + `NodeGenerationComposer`（states/03-mode-bar.tsx）。方式格、方式菜单、
 // 行尾那句话都是生产组件按唯一 owner modeForInputs 现算的；这里对每个拍板元素量一条用户看得见的事实，
-// 断言名 `board:ModeBar/<元素 id>` 与清单一一对应。每格中 / 英 × 明 / 暗各截一张，证据默认进 .tmp/walk-mode-bar/（NOMI_MODE_BAR_OUT 可指定；留档在 docs/evidence/2026-11-12-mode-bar/）。
+// 断言名 `board:ModeBar/<元素 id>` 与清单一一对应。每格中 / 英 × 明 / 暗各截一张，证据默认进证据目录（walkEvidenceDir：系统临时区的 nomi-walk-*；NOMI_MODE_BAR_OUT 或 --out 可指定；留档在 docs/evidence/2026-11-12-mode-bar/）。
 //
 // 后半段是边界走查（mb-k*，边界样张 K1–K5，用户 2026-11-12「按推荐做」），放到最多的数据上判四条（每格中 / 英各一遍）：
 //   ① 底栏相邻两颗不互相盖；② 没有东西出生成框；③ 行尾那句话、底栏每一格都只一行（不折、不截半个值）；
@@ -20,15 +20,16 @@ import path from 'node:path'
 import { REPO_ROOT } from './design-lab/labStates.mjs'
 import { assertLabPortOwnership, labPortFor } from './design-lab/labServer.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const ROLE = 'walk-mode-bar'
 const HOST = '127.0.0.1'
 const PORT = labPortFor(ROLE)
 const BASE = `http://${HOST}:${PORT}`
 const SCREEN = 'node-composer-bar'
-// 默认写到仓库里被忽略的 .tmp/ 草稿区，不改已跟踪的 docs/evidence/2026-11-12-mode-bar/（那是拍板时的留档）；要更新留档时显式传 NOMI_MODE_BAR_OUT。
-const EVIDENCE_DIR = process.env.NOMI_MODE_BAR_OUT || path.join(REPO_ROOT, '.tmp', 'walk-mode-bar')
 const WITH_EVIDENCE = process.env.EVIDENCE !== '0'
+// 默认写到证据目录（walkEvidenceDir），不改已跟踪的 docs/evidence/2026-11-12-mode-bar/（那是拍板时的留档）；要更新留档时显式传 NOMI_MODE_BAR_OUT 或 --out。
+const EVIDENCE_DIR = WITH_EVIDENCE ? walkEvidenceDir({ configured: process.env.NOMI_MODE_BAR_OUT }) : null
 const LOCALES = [['zh', 'zh-CN'], ['en', 'en']]
 const SCHEMES = ['light', 'dark']
 

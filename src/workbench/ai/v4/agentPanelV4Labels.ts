@@ -1,11 +1,11 @@
 // Agent 面板 v4 · 各积木的可见文字**单一取处**（R15：可见文字必须走 i18n）。
 //
-// 为什么集中：同一个词（「完成」「撤销」「不要」）会出现在收据、任务卡、介入槽三个积木上。
+// 为什么集中：同一个词（「完成」「撤销」「不要」）会出现在收据、工具组、介入槽几个积木上。
 // 每个组件各 `t()` 一次，改文案要改三处，漏一处就是两个说法——那正是 R14.1 要横扫的东西。
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import type { V4DockLabels } from './agentPanelV4DockStatus'
-import type { QueueRowData, V4TaskStatus, V4ToolStatus } from './agentPanelV4Types'
+import type { QueueRowData, V4ToolStatus } from './agentPanelV4Types'
 
 const labelsByLanguage = new Map<string, ReturnType<typeof buildV4Labels>>()
 
@@ -18,13 +18,6 @@ function buildV4Labels(t: TFunction) {
     'output-available': t('agentPanelV4.toolStatus.outputAvailable'),
     'output-denied': t('agentPanelV4.toolStatus.outputDenied'),
     'output-error': t('agentPanelV4.toolStatus.outputError'),
-  }
-  const taskStatus: Record<V4TaskStatus, string> = {
-    queued: t('agentPanelV4.taskStatus.queued'),
-    running: t('agentPanelV4.taskStatus.running'),
-    complete: t('agentPanelV4.taskStatus.complete'),
-    failed: t('agentPanelV4.taskStatus.failed'),
-    stopped: t('agentPanelV4.taskStatus.stopped'),
   }
   const queue: Record<QueueRowData['status'], string> = {
     draft: t('agentPanelV4.queueStatus.draft'),
@@ -42,7 +35,7 @@ function buildV4Labels(t: TFunction) {
       feedback: t('agentPanelV4.feedback'),
       stopped: t('agentPanelV4.stoppedNotice'),
     },
-    task: { status: taskStatus, adopt: t('agentPanelV4.adopt'), undo: t('agentPanelV4.undo') },
+    task: { undo: t('agentPanelV4.undo') },
     intervention: {
       confirm: t('agentPanelV4.confirm'),
       reject: t('agentPanelV4.reject'),

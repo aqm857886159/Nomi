@@ -3,17 +3,16 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // Run after pnpm build: node tests/ux/provider-model-discovery.walk.mjs
 import http from 'node:http'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, screenshotSettled, expectNoCjkInEnglishDom } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { modelSettingsEntry, openModelSettings } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const tempRoot = makeTempDir('nomi-model-discovery-')
-const shots = process.env.NOMI_WALK_OUT ? path.resolve(process.env.NOMI_WALK_OUT) : path.join(tempRoot, 'shots')
-fs.mkdirSync(shots)
+const shots = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 const requests = []
 let relayMode = 'success'
 let relayVendorKey = 'discovery-relay'

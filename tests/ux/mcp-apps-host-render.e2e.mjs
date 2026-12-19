@@ -91,7 +91,7 @@ try {
   ok(init?.result, '真 Nomi stdio server 起来了（app 二进制 NOMI_MCP_STDIO）')
 
   // 2) tools/list —— 面收敛后挂活 widget 的是 nomi_run_start（+ nomi_read 按 target 运行时决定），
-  //    tools/list 预声明 _meta.ui.resourceUri（mcpProtocol.WIDGET_TOOL_NAMES）。
+  //    tools/list 预声明 _meta.ui.resourceUri（mcpPassiveDiscovery.WIDGET_TOOL_NAMES）。
   const tools = (await rpc('tools/list', {})).result.tools
   const gen = tools.find((t) => t.name === 'nomi_run_start')
   const uri = gen?._meta?.ui?.resourceUri

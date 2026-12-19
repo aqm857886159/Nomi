@@ -61,7 +61,7 @@ describe('取回没成 = 已付费但没取回来', () => {
     await runGenerationNodesBatch([id], { target: projectTarget,
       executor: async (node) => {
         // 轮询已经报回任务号（钱在这一刻就花掉了），随后下载结果没成。
-        useGenerationCanvasStore.getState().setNodeProgress(node.id, { phase: 'still-generating', taskId: 'task-paid-1' })
+        useGenerationCanvasStore.getState().setNodeProgress(node.id, { taskId: 'task-paid-1', heartbeat: { phase: 'still-generating' } })
         throw retrievalDownloadError()
       },
     }).catch(() => undefined)
@@ -88,7 +88,7 @@ describe('取回没成 = 已付费但没取回来', () => {
     const id = addNode()
     await runGenerationNodesBatch([id], { target: projectTarget,
       executor: async (node) => {
-        useGenerationCanvasStore.getState().setNodeProgress(node.id, { phase: 'still-generating', taskId: 'task-paid-2' })
+        useGenerationCanvasStore.getState().setNodeProgress(node.id, { taskId: 'task-paid-2', heartbeat: { phase: 'still-generating' } })
         throw new Error('上游模型返回 500')
       },
     }).catch(() => undefined)
@@ -105,7 +105,7 @@ describe('取回没成 = 已付费但没取回来', () => {
     const blockedId = addNode()
     await runGenerationNodesBatch([blockedId], { target: projectTarget,
       executor: async (node) => {
-        useGenerationCanvasStore.getState().setNodeProgress(node.id, { phase: 'still-generating', taskId: 'blocked-1' })
+        useGenerationCanvasStore.getState().setNodeProgress(node.id, { taskId: 'blocked-1', heartbeat: { phase: 'still-generating' } })
         throw retrievalDownloadError()
       },
     }).catch(() => undefined)
@@ -151,7 +151,7 @@ describe('取回没成之后：免费重取片可达（零额度夹具）', () =
     }).id
     await runGenerationNodesBatch([id], { target: projectTarget,
       executor: async (node) => {
-        useGenerationCanvasStore.getState().setNodeProgress(node.id, { phase: 'still-generating', taskId: 'task-paid-free-1' })
+        useGenerationCanvasStore.getState().setNodeProgress(node.id, { taskId: 'task-paid-free-1', heartbeat: { phase: 'still-generating' } })
         throw retrievalDownloadError()
       },
     }).catch(() => undefined)
@@ -203,7 +203,7 @@ describe('老数据：已删掉的 outbound-blocked / outbound-blocked-submit', 
     const id = addNode()
     await runGenerationNodesBatch([id], { target: projectTarget,
       executor: async (node) => {
-        useGenerationCanvasStore.getState().setNodeProgress(node.id, { phase: 'still-generating', taskId: 'task-old-1' })
+        useGenerationCanvasStore.getState().setNodeProgress(node.id, { taskId: 'task-old-1', heartbeat: { phase: 'still-generating' } })
         throw new Error(OLD_RETRIEVAL)
       },
     }).catch(() => undefined)
@@ -214,7 +214,7 @@ describe('老数据：已删掉的 outbound-blocked / outbound-blocked-submit', 
     const id = addNode()
     await runGenerationNodesBatch([id], { target: projectTarget,
       executor: async (node) => {
-        useGenerationCanvasStore.getState().setNodeProgress(node.id, { phase: 'still-generating', taskId: 'stale-task' })
+        useGenerationCanvasStore.getState().setNodeProgress(node.id, { taskId: 'stale-task', heartbeat: { phase: 'still-generating' } })
         throw new Error(OLD_SUBMIT)
       },
     }).catch(() => undefined)
@@ -243,7 +243,7 @@ describe('结果取回族（#1213）：带阶段码的取回失败一律可找�
     const id = addNode()
     await runGenerationNodesBatch([id], { target: projectTarget,
       executor: async (node) => {
-        useGenerationCanvasStore.getState().setNodeProgress(node.id, { phase: 'still-generating', taskId: 'task-paid-retrieval' })
+        useGenerationCanvasStore.getState().setNodeProgress(node.id, { taskId: 'task-paid-retrieval', heartbeat: { phase: 'still-generating' } })
         throw new Error(message)
       },
     }).catch(() => undefined)
@@ -260,7 +260,7 @@ describe('结果取回族（#1213）：带阶段码的取回失败一律可找�
     }).id
     await runGenerationNodesBatch([id], { target: projectTarget,
       executor: async (node) => {
-        useGenerationCanvasStore.getState().setNodeProgress(node.id, { phase: 'still-generating', taskId: 'task-paid-parse' })
+        useGenerationCanvasStore.getState().setNodeProgress(node.id, { taskId: 'task-paid-parse', heartbeat: { phase: 'still-generating' } })
         throw new Error('NOMI_ERR::retrieval-query:: HTTP 503')
       },
     }).catch(() => undefined)

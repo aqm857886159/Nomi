@@ -45,15 +45,30 @@ type AppWindowRecord = {
 const recordsByWindowId = new Map<number, AppWindowRecord>();
 let mainWindowId: number | null = null;
 
+export const DEFAULT_DEV_RENDERER_URL = "http://127.0.0.1:5273";
+export const PACKAGED_RENDERER_ORIGIN = "file://";
+
+export function resolveExplicitRendererUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  return env.VITE_DEV_SERVER_URL || env.NOMI_RENDERER_URL || null;
+}
+
 /** file: 一律折叠成 "file://"（file URL 的 origin 各平台不一致）；解析不了 → null。 */
 export function originOfUrl(url: string | undefined | null): string | null {
   if (!url) return null;
   try {
     const parsed = new URL(url);
-    return parsed.protocol === "file:" ? "file://" : parsed.origin;
+    return parsed.protocol === "file:" ? PACKAGED_RENDERER_ORIGIN : parsed.origin;
   } catch {
     return null;
   }
+}
+
+export function resolveAllowedRendererOrigins(env: NodeJS.ProcessEnv = process.env): ReadonlySet<string> {
+  const origins = new Set([PACKAGED_RENDERER_ORIGIN]);
+  const origin = originOfUrl(resolveExplicitRendererUrl(env) ?? DEFAULT_DEV_RENDERER_URL);
+  // 不透明来源序列化后共用同一个字符串，不能用它授权跨源读取。
+  if (origin !== null && origin !== "null") origins.add(origin);
+  return origins;
 }
 
 /**

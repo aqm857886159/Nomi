@@ -9,7 +9,7 @@
 //      它和上面①–④是同一份判据（evaluatePrBody）在 GitHub 上的结果；这里要求它绿，是让「GitHub 上显示可以合」和合并前扫描说的是一回事，
 //      没跑过（老 PR）、在跑、红、取消都拒合，读法在 scripts/lib/prBodyCheck.mjs。
 //   ⑥ 「14 天内到期的欠账」（2026-12-16，三笔 12-15 到期的登记欠账把 main 打红之后）：读本检出（main）上三本登记里带日期的欠账，
-//      列出已过期或 14 天内到期的，点名过期后哪道门岗会红——**只警告、不拦合并**，是给协调到期前派线的提前量；
+//      列出已过期或 14 天内到期的，过期置顶并点名主人和到期日——**只警告、不拦合并**，是给协调到期前派线的提前量；
 //      读法与到期判定和三道门岗共用 scripts/lib/datedDebts.mjs 一处，读不到登记只打一行警告，不算取数失败。
 // 判四类的字符串规则与设计卡模板末尾那段一致（docs/engineering/design-card.md），宁可多报；误报由协调会话人工划掉。
 //
@@ -366,8 +366,8 @@ function run(argv, exec, git, root) {
   })
   const checkLines = [prBodyCheck.line, ...(workersBuildCheck.line ? [workersBuildCheck.line] : [])]
   const report = mergeReport(prArg, {
-    // 「14 天内到期的欠账」只是提前量：不进 blocked（判据取本检出，和其余判据代码同一份）。
-    lines: [...judged.lines, ...checkLines, ...dueSoonReportLines(root)],
+    // 到期清单置顶：不进 blocked（判据取本检出，和其余判据代码同一份）。
+    lines: [...dueSoonReportLines(root), ...judged.lines, ...checkLines],
     blocked: judged.blocked || !prBodyCheck.ok || !workersBuildCheck.ok,
   })
   console.log(report.text)

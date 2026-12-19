@@ -23,6 +23,7 @@ import { runCatalogGenerationTask } from './catalogTaskActions'
 import { runGenerationNodesBatch } from './generationRunController'
 import { useGenerationQueueStore } from './generationQueueStore'
 import { requestTaskCancel } from './localTaskControl'
+import { taskCancelRoute } from '../model/taskCancelRoute'
 import { recoverNodeResult } from './recoverTaskActions'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
@@ -271,7 +272,7 @@ describe('节点存活性：注入一个永不返回的查结果函数', () => {
 
     await vi.advanceTimersByTimeAsync(TICK_MS - SECOND)
     expect(nodeById(id)?.status).toBe('running')
-    expect(nodeById(id)?.progress?.phase).toBe('generating')
+    expect(nodeById(id)?.progress?.heartbeat?.phase).toBe('generating')
 
     await vi.advanceTimersByTimeAsync(2 * SECOND)
     await settled
@@ -294,7 +295,7 @@ describe('节点存活性：注入一个永不返回的查结果函数', () => {
 
     await vi.advanceTimersByTimeAsync(TICK_MS + 10 * SECOND)
     expect(nodeById(id)?.status).toBe('running')
-    expect(nodeById(id)?.progress?.phase).toBe('finalizing')
+    expect(nodeById(id)?.progress?.heartbeat?.phase).toBe('finalizing')
 
     await vi.advanceTimersByTimeAsync(GENERATION_PHASE_DEADLINE.finalizing.maxMs)
     await settled
@@ -302,18 +303,28 @@ describe('节点存活性：注入一个永不返回的查结果函数', () => {
     expect(queueEntry(id)?.error).toBe(silence('savingSilent', GENERATION_PHASE_DEADLINE.finalizing.maxMs))
   })
 
-  it('用户点停止：正在等的那次查结果立刻被打断，节点回到空闲、队列记「已取消」，不再多等一秒', async () => {
+  // 2026-12-18 起停止钮由运行声明的停的路推出（model/taskCancelRoute）：这种只能轮询的云端运行停不下上游（停了钱照花、
+  // 上游照跑），产品里画布和任务中心都不给它停止钮（main 上就是如此）。所以这里钉的是「没声明 → 点了也不动作」，
+  // 而它照样有出口：到一轮查结果的时限落「可找回」，不会变成一直等。点停立刻打断正在等的那一下，由上面 awaitWithinPhase
+  // 的「被叫停」和 progressSourceOwnership 的 ComfyUI 点停那条（真声明了路的运行）钉住。
+  it('云端运行没声明停的路：点停止不动作，照常等到一轮查结果的时限落「可找回」，付费提交只发生一次', async () => {
     const id = addVideoNode()
     const { settled, runTask } = runStuckNode(id, neverAnswers)
     await vi.advanceTimersByTimeAsync(10 * SECOND)
-    expect(nodeById(id)?.progress?.phase).toBe('generating')
+    expect(nodeById(id)?.progress?.heartbeat?.phase).toBe('generating')
+    expect(taskCancelRoute(nodeById(id))).toBeNull()
 
-    requestTaskCancel(nodeById(id)!, () => {})
+    const present = vi.fn()
+    requestTaskCancel(nodeById(id)!, present)
     await vi.advanceTimersByTimeAsync(0)
-    await settled
+    expect(present).not.toHaveBeenCalled()
+    expect(nodeById(id)?.status).toBe('running')
+    expect(queueEntry(id)?.state).toBe('running')
 
-    expect(nodeById(id)?.status).toBe('idle')
-    expect(queueEntry(id)?.state).toBe('cancelled')
+    await vi.advanceTimersByTimeAsync(TICK_MS)
+    await settled
+    expect(nodeById(id)?.status).toBe('recoverable')
+    expect(queueEntry(id)?.state).toBe('error')
     expect(runTask).toHaveBeenCalledTimes(1)
   })
 

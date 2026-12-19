@@ -17,7 +17,7 @@ import {
 } from './mcpHttpEndpoint'
 import { builtinMcpClientConfigPath } from './mcpDetectedClients'
 import { parseJsonConfig, readText } from './hostConfigWrite'
-import { CAPABILITY_DIR_ENV, MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, verifyMcpClient } from './security'
+import { MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, verifyMcpClient } from './security'
 import { MCP_CLIENT_REGISTRY, isBuiltinMcpClient } from '../shared/mcpClientRegistry'
 
 const SERVER_NAME = 'nomi'
@@ -42,18 +42,20 @@ export function isStableLocalMcpUrl(raw: string): boolean {
   }
 }
 
-// Keep the launcher's exact app command, profile and signed identity. A URL-only host
+// Keep the launcher's exact app command, instance location and signed identity. A URL-only host
 // cannot execute a bootstrapper when the HTTP listener is absent.
 export function forwarderEntry(port: number, launcher: StdioShape): StdioShape {
   const env: Record<string, string> = { ...launcher.env, [MCP_HTTP_URL_ENV]: mcpHttpUrl(port), [MCP_HTTP_PORT_ENV]: String(port) }
   delete env.NOMI_MCP_STDIO
-  const capabilityDir = String(process.env[CAPABILITY_DIR_ENV] ?? '').trim()
-  if (capabilityDir) env[CAPABILITY_DIR_ENV] = capabilityDir
   const script = launcher.args[0]
   return { command: launcher.command, args: [script.replace(/mcpNodeLauncher\.js$/i, 'mcpHttpForwarder.js')], env }
 }
 
 const FORWARDER_SCRIPT = /(?:^|[\\/])mcpHttpForwarder\.js$/i
+
+export function forwarderScriptArg(entry: RawNomiEntry): string | undefined {
+  return entry.args?.find((arg) => FORWARDER_SCRIPT.test(arg))
+}
 
 // ── 读回：宿主配置里叫 nomi 的那一条，原样（两种传输的字段都收，判定交给 nomiEntryTransport）──
 
@@ -168,9 +170,13 @@ function ownedHttp(client: string, raw: RawNomiEntry): boolean {
   return raw.headers?.[MCP_HTTP_CLIENT_HEADER] === client && nonEmpty(raw.headers?.[MCP_HTTP_CLIENT_PROOF_HEADER])
 }
 
+export function isForwarderShape(raw: RawNomiEntry): raw is StdioShape {
+  return !!raw.command && !raw.url && raw.headers === undefined && raw.type === undefined
+    && raw.args?.length === 1 && !!forwarderScriptArg(raw)
+}
+
 function ownedForwarder(client: string, raw: RawNomiEntry): boolean {
-  if (raw.headers !== undefined || raw.type !== undefined) return false
-  if (raw.args?.length !== 1 || !FORWARDER_SCRIPT.test(raw.args[0])) return false
+  if (!isForwarderShape(raw)) return false
   const env = raw.env ?? {}
   const url = env[MCP_HTTP_URL_ENV]
   if (!url || !isStableLocalMcpUrl(url)) return false
@@ -185,7 +191,7 @@ export function nomiEntryTransport(client: string, raw: RawNomiEntry | null): No
   if (hasCommand && hasUrl) return 'unowned'
   if (hasUrl) return ownedHttp(client, raw) ? 'http' : 'unowned'
   if (!hasCommand) return raw.headers !== undefined || raw.type !== undefined ? 'unowned' : 'absent'
-  if (raw.args?.some((arg) => FORWARDER_SCRIPT.test(arg))) return ownedForwarder(client, raw) ? 'forwarder' : 'unowned'
+  if (forwarderScriptArg(raw)) return ownedForwarder(client, raw) ? 'forwarder' : 'unowned'
   return 'stdio'
 }
 
@@ -205,24 +211,15 @@ export function namesNomiHttpAddress(raw: RawNomiEntry | null): boolean {
 
 export type ConfiguredHttpEntry = { url: string; headers: Record<string, string> }
 
-/** 宿主配置里 Nomi 生成的 HTTP 直连条目（url + 身份头）；不是（含混合 / 未证明的）回 null。 */
-export function configuredMcpHttpEntry(client: string): ConfiguredHttpEntry | null {
-  const raw = readNomiEntry(client)
-  if (!raw || raw === 'unreadable' || nomiEntryTransport(client, raw) !== 'http') return null
-  return { url: raw.url!, headers: { ...raw.headers } }
-}
-
 /** stdio 形状的条目是不是 Nomi 生成的转发口（分类器用；与 nomiEntryTransport 同一条判据）。 */
 export function isOwnedForwarderEntry(client: string, entry: StdioShape): boolean {
-  return nomiEntryTransport(client, { command: entry.command, args: entry.args, env: entry.env ?? {} }) === 'forwarder'
+  return nomiEntryTransport(client, entry) === 'forwarder'
 }
 
 /** 长得像转发口（跑的是 mcpHttpForwarder.js）——不管是不是我们的；不是我们的就归 custom。 */
-export function looksLikeForwarderEntry(entry: StdioShape): boolean {
-  return entry.args.some((arg) => FORWARDER_SCRIPT.test(arg))
-}
+export const looksLikeForwarderEntry = (entry: StdioShape): boolean => forwarderScriptArg(entry) !== undefined
 
-/** 转发口条目里等价的「它会连哪里、带什么身份」，验证时直接握这一条（转发口本身只是 stdio→HTTP 的桥）。 */
+/** 转发口启动前核对目标地址与身份。握手仍须走宿主配置的命令。 */
 export function forwarderTarget(entry: StdioShape): ConfiguredHttpEntry | null {
   const url = entry.env?.[MCP_HTTP_URL_ENV]
   const client = entry.env?.[MCP_CLIENT_ENV]

@@ -239,7 +239,7 @@ describe('这一场的红绿', () => {
 
 describe('证据摘要', () => {
   const images = { codeWord: { text: 'NOMI 4817' }, code: { bytes: 3235, width: 1180, height: 260, file: '/tmp/secret-path/nomi-code.png' }, real: { bytes: 29_703_774, width: 3840, height: 2160, bitDepth: 16, colorType: 2, attachCapBytes: 31_457_280, source: '登记表', file: '/tmp/secret-path/reference-4k.png' } }
-  const walk = { report: { spend: { text: { replies: 2 }, media: [] }, networkBlocked: [], outputDir: path.join(repoRoot, '.tmp/pi-agent-image-input-real-1') } }
+  const walk = { report: { spend: { text: { replies: 2 }, media: [] }, networkBlocked: [], outputDir: '/tmp/secret-path/nomi-walk-Ab12Cd' } }
   const journey = () => ({ model: { modelKey: MODEL_ID, imageInputTier: 'unknown' }, hard: [], gaugeProblems: [], numbers: { rounds: 2 }, shots: ['01-a.png'], rounds: [
     { id: 'sees-code', score: { saw: true }, wire: { verdict: 'image-in-request' } }, { id: 'real-size', score: { ok: true }, wire: { verdict: 'image-in-request' } },
   ] })
@@ -247,7 +247,7 @@ describe('证据摘要', () => {
 
   it('全绿 = passed；带出手填那一行的事实、数字、截图名；只留图的尺寸，不带路径、不带图本身', () => {
     const report = evidence()
-    expect(report).toMatchObject({ result: 'passed', failure: null, failures: [], codeWord: 'NOMI 4817', model: 'apimart/gpt-5-mini', screenshots: ['01-a.png'], walkOutputDir: '.tmp/pi-agent-image-input-real-1' })
+    expect(report).toMatchObject({ result: 'passed', failure: null, failures: [], codeWord: 'NOMI 4817', model: 'apimart/gpt-5-mini', screenshots: ['01-a.png'], walkOutputDir: 'nomi-walk-Ab12Cd' })
     expect(report.handTypedModel).toEqual({ modelKey: MODEL_ID, imageInputTier: 'unknown' })
     expect(report.images).toEqual({ code: { bytes: 3235, width: 1180, height: 260 }, real: { bytes: 29_703_774, width: 3840, height: 2160, bitDepth: 16, colorType: 2, attachCapBytes: 31_457_280, source: '登记表' } })
     expect(JSON.stringify(report)).not.toContain('secret-path')
@@ -397,13 +397,13 @@ describe('证据落盘：不许有钥匙、图片数据、本机路径', () => {
 
   it('写成 <repo>/<name>/report.json，路径里的仓库根与家目录被换掉；拒绝时不落盘', () => {
     const dir = makeTempDir('agent-image-input-evidence-')
-    const written = writeEvidenceFile('rehearsal/report.json', { note: '/work/repo/tests/ux/a.mjs 与 /home/me/x', n: 1 }, { dir, repoRoot: '/work/repo', home: '/home/me' })
-    expect(written).toBe(path.relative('/work/repo', path.join(dir, 'rehearsal/report.json')))
+    const written = writeEvidenceFile(dir, 'rehearsal/report.json', { note: '/work/repo/tests/ux/a.mjs 与 /home/me/x', n: 1 }, { repoRoot: '/work/repo', home: '/home/me' })
+    expect(written).toBe(path.join(dir, 'rehearsal/report.json'))
     const text = fs.readFileSync(path.join(dir, 'rehearsal/report.json'), 'utf8')
     expect(JSON.parse(text)).toEqual({ note: '<repo>/tests/ux/a.mjs 与 ~/x', n: 1 })
-    expect(() => writeEvidenceFile('paid/report.json', { leaked: KEY_SHAPED_SAMPLE }, { dir })).toThrow('形如 key')
+    expect(() => writeEvidenceFile(dir, 'paid/report.json', { leaked: KEY_SHAPED_SAMPLE })).toThrow('形如 key')
     expect(fs.existsSync(path.join(dir, 'paid/report.json'))).toBe(false)
-    expect(() => writeEvidenceFile('paid/report.json', { leaked: 'rehearsal-fake-key-0123456789abcdef' }, { dir, secrets: ['rehearsal-fake-key-0123456789abcdef'] })).toThrow('key 原串')
+    expect(() => writeEvidenceFile(dir, 'paid/report.json', { leaked: 'rehearsal-fake-key-0123456789abcdef' }, { secrets: ['rehearsal-fake-key-0123456789abcdef'] })).toThrow('key 原串')
     expect(fs.existsSync(path.join(dir, 'paid/report.json'))).toBe(false)
   })
 })

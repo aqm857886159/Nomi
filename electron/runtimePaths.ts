@@ -23,8 +23,13 @@ export function defaultProjectsFolderName(appName: string): string {
   return `${normalized} Projects`;
 }
 
+/** 环境指定的项目库（NOMI_PROJECTS_DIR）；没设返回 null。写进 MCP 宿主配置的定位与 getProjectLocationState 共用它。 */
+export function projectsRootFromEnvironment(): string | null {
+  return String(process.env[PROJECT_ROOT_ENV] || "").trim() || null;
+}
+
 export function getProjectLocationState(): ProjectLocationState {
-  const configured = String(process.env[PROJECT_ROOT_ENV] || "").trim();
+  const configured = projectsRootFromEnvironment();
   if (configured) return { path: configured, source: "environment" };
 
   const customRoot = readProjectLocationSettings().projectsRoot;

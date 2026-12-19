@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { stationTimeout } from './_station-budget.mjs'
-import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const nativeFetch = globalThis.fetch
@@ -19,6 +19,8 @@ globalThis.fetch = (input, init) => {
 }
 await assert.rejects(fetch('https://scope-walk.invalid/canary'), /loopback only/)
 const { expect } = await import('./_assert.mjs')
+const { GROUP_FRAME_GENERATE_ALL_SELECTOR } = await import('./_groupFrame.mjs')
+const { doctorReady } = await import('./_uiDoctor.mjs')
 const { createAgentRuntimeFixture } = await import('./agent-runtime-fixture.mjs')
 const arg = (name, fallback) => process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : fallback
 const ownRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -89,11 +91,11 @@ const read = async expression => (await ui('read', expression)).value
 const click = target => ui('click', target)
 async function shot(name) { result.screenshots.push((await ui('shot', name)).shot) }
 async function reload() {
-  // Electron 重载会换窗口；共享驱动下一条命令会重新取活窗口。
+  // Electron 重载会换窗口；共享驱动每条命令开头先等新窗口出现（_liveWindow.mjs），doctor 说「还没好」时轮询接着等（_uiDoctor.mjs）。
   try { await ui('press', `${shortcutModifier}+r`) } catch (error) {
     assert.match(error.stdout || '', /Target page, context or browser has been closed/)
   }
-  await expect.poll(async () => (await ui('doctor')).doctor.ok, { timeout: stationTimeout() }).toBe(true)
+  await expect.poll(() => doctorReady(ui), { timeout: stationTimeout() }).toBe(true)
 }
 const rows = () => read("Array.from(document.querySelectorAll('[data-spend-confirm-dialog] input')).map(e=>({label:e.getAttribute('aria-label'),checked:e.checked,disabled:e.disabled,text:e.parentElement?.innerText}))")
 async function configureProvider() {
@@ -126,7 +128,7 @@ async function oldProject() {
     const shot = /^shot-(\d+)$/.exec(node.meta?.materializationClientId || node.meta?.shotId || '')
     return { id: node.id, status: node.status, result: Boolean(node.result), frozen: Boolean(node.meta?.frozen), label: shot ? `${locale === 'en' ? 'Shot' : '镜'} ${String(shot[1]).padStart(2, '0')}` : `${locale === 'en' ? 'Image' : '图片'} ${index + 1}` }
   })
-  await click('css:[data-frame-generate-all]:enabled')
+  await click(`css:${GROUP_FRAME_GENERATE_ALL_SELECTOR}:enabled`)
   result.checks.rows = await rows()
   await shot('03-old-card')
   assert(result.checks.rows.length, 'old card must have rows')
@@ -142,7 +144,7 @@ async function oldProject() {
   await click('css:[data-settings-tab-id="general"]')
   await click(`css:[data-settings-locale="${other}"]`)
   await click('css:[data-settings-close]')
-  await click('css:[data-frame-generate-all]:enabled')
+  await click(`css:${GROUP_FRAME_GENERATE_ALL_SELECTOR}:enabled`)
   result.checks.otherLocaleRows = await rows()
   await shot('04-old-card-other-locale')
   assert.deepEqual(result.checks.otherLocaleRows.map(({ checked, disabled }) => ({ checked, disabled })), result.checks.rows.map(({ checked, disabled }) => ({ checked, disabled })))
@@ -234,7 +236,7 @@ async function canvasDispatch() {
   await shot('03-after-dispatch')
 }
 try {
-  await ui('up', '--locale', locale, '--out', out)
+  await ui('up', '--locale', locale, ...walkEvidenceArgs(out))
   if (source && await read("localStorage.getItem('nomi:locale:v1')") !== (locale === 'en' ? 'en' : 'zh-CN')) {
     await click('css:[data-shell-settings]')
     await click('css:[data-settings-tab-id="general"]')

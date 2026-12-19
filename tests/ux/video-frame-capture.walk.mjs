@@ -13,11 +13,10 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ⑤ 本机失败（视频文件坏了）：新卡是错误卡，**没有「换个模型」**，只有「重试」；一次 Ctrl+Z 撤干净；
 //   ⑥ 首帧 / 尾帧照旧（像素 ≈ 0 秒 / 最后一刻），同时证明 ② 的像素探针真的在区分时间。
 // 用法：node tests/ux/video-frame-capture.walk.mjs [--locale en] [--scheme dark]
-// 截图：docs/evidence/2026-10-11-video-frame-production/<序号>-<状态>-<zh|en>[-dark].png
+// 截图：证据目录（walkEvidenceDir）里的 <序号>-<状态>-<zh|en>[-dark].png
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
@@ -25,15 +24,14 @@ import { findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { canvasResetView } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
 const locale = argValue('--locale', 'zh-CN')
 const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
 const zh = locale !== 'en'
-const evidence = path.join(repoRoot, 'docs/evidence/2026-10-11-video-frame-production')
-const failShotDir = path.join(repoRoot, '.tmp/walk-fail')
+const evidence = walkEvidenceDir()
 const only = argValue('--shots', 'yes') !== 'no'
 
 const temp = makeTempDir('nomi-video-frame-')
@@ -43,8 +41,6 @@ const projectRoot = path.join(projectsDir, projectId)
 const importedDir = path.join(projectRoot, 'assets/imported')
 fs.mkdirSync(importedDir, { recursive: true })
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
-fs.mkdirSync(evidence, { recursive: true })
-fs.mkdirSync(failShotDir, { recursive: true })
 
 const DURATION = 12
 // 每一帧写着自己的时间：R = 20·t（最大 240），G = 小数秒 · 255，B 固定。
@@ -106,7 +102,7 @@ async function shot(name) {
 async function task(name, body) {
   try { await body(); results.push({ name, pass: true }) } catch (error) {
     results.push({ name, pass: false, error: String(error?.message ?? error).split('\n').filter(Boolean).slice(0, 8).join(' | ') })
-    await win.screenshot({ path: path.join(failShotDir, `FAIL-${name}-${tag}.png`) }).catch(() => {})
+    await win.screenshot({ path: path.join(evidence, `FAIL-${name}-${tag}.png`) }).catch(() => {})
     await win.keyboard.press('Escape').catch(() => {})
   }
   console.log(JSON.stringify(results.at(-1)))

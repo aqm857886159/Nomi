@@ -15,7 +15,7 @@ try {
     await page.evaluate(async ({ selected, status }) => {
       const { setShotLabelFixture } = await import('/src/devlab/designLab/canvasFrame/shotLabelFixture.ts')
       setShotLabelFixture({ kind: 'image', zoom: 1, selected, details: true, nodePatch: { status,
-        progress: status === 'running' ? { phase: 'generating', updatedAt: Date.now() - 12000 } : undefined,
+        progress: status === 'running' ? { heartbeat: { phase: 'generating', updatedAt: Date.now() - 12000 }, updatedAt: Date.now() - 12000 } : undefined,
         error: status === 'error' ? 'TheProviderReturnedAnUnrecognizedErrorWithAVeryLongUnbrokenIdentifierThatMustRemainReadableAndMustNotCrossTheNodeBoundary' : undefined,
       } })
     }, { selected, status })

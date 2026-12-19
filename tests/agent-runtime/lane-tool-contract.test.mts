@@ -14,14 +14,14 @@ import {
   collectStructuralFailures, collectVendorCompatibilityFailures, toPublishedJsonSchema,
 } from '../../electron/shared/agentCapabilities/modelVisibleJsonSchema.js';
 import { CANVAS_WRITE_OPERATIONS, canvasWriteSemanticInputSchema } from '../../electron/shared/agentCapabilities/canvasWrite.js';
-import { LANE_MODEL_TOOL_CATALOG, LANE_TOOL_BUDGET } from '../../electron/agentLane/laneToolCatalog.js';
+import { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG, LANE_TOOL_BUDGET } from '../../electron/agentLane/laneToolCatalog.js';
 import { renderLanePromptSections } from '../../electron/agentLane/lanePromptSections.js';
 import {
   laneToolModelDescription, renderLaneToolFailure, laneToolFailureToRpc,
 } from '../../electron/shared/agentLane/laneToolContract.js';
 import { modelArgumentTolerance } from '../../electron/shared/agentCapabilities/modelArgumentTolerance.js';
 import { VERB_EFFECTS } from '../../electron/shared/agentCapabilities/verbDeclaration.js';
-import { laneToolBillable, laneToolMutates } from '../../electron/shared/agentLane/laneToolContract.js';
+import { laneToolBillable, type ExecutionPolicy } from '../../electron/shared/agentLane/laneToolContract.js';
 
 /** 产物按 JSON Schema 的形状读——`any` 会让门岗的字段名写错时静默通过。 */
 interface PublishedSchema {
@@ -275,7 +275,22 @@ test('失败正文带机器码之外的人话与可行动下一步，且内外�
 
 // ── 副作用自声明（阶段 2 评审第 ⑨ 维）─────────────────────────────────────────
 
-test('每个工具恰好一个效果，而 replay 从中派生', async () => {
+const read = { kind: 'pure_read', executionMode: 'parallel', replay: 'safe' } as const;
+const gate = { kind: 'user_gate', executionMode: 'sequential', replay: 'never' } as const;
+const write = { ...gate, kind: 'reversible_write' } as const;
+const external = { ...gate, kind: 'paid_or_external' } as const;
+
+function checkPolicy(tool: { name: string; executionPolicy: ExecutionPolicy; executionMode?: string; replay?: string }, expected: ExecutionPolicy) {
+  assert.equal(tool.executionMode, expected.executionMode, tool.name);
+  assert.equal(tool.replay, expected.replay, tool.name);
+  assert.deepEqual(tool.executionPolicy, expected, tool.name);
+}
+
+const domainTools = () => [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG].map(spec => ({
+  ...spec, execute: async () => ({ ok: true as const, text: '' }),
+}));
+
+test('常驻和延迟工具按最严格的后果决定执行与重放', async () => {
   const { createLaneTools } = await import('../../electron/agentLane/laneTools.mjs');
 
   for (const spec of LANE_MODEL_TOOL_CATALOG) {
@@ -288,15 +303,18 @@ test('每个工具恰好一个效果，而 replay 从中派生', async () => {
   assert.equal(byName.get('write_script')?.effect, 'reversible_local');
   assert.equal(byName.get('read_script')?.effect, 'read');
 
-  const descriptors = LANE_MODEL_TOOL_CATALOG.map((spec) => ({
-    ...spec, execute: async () => ({ ok: true as const, text: '' }),
-  }));
-  const built = createLaneTools(descriptors);
-  for (const [index, tool] of built.entries()) {
-    // 唯一的派生点。重放一次读只是多读一次，重放一次写就是写了两遍。
-    assert.equal(tool.replay, laneToolMutates(descriptors[index].effect) ? 'never' : 'safe', tool.name);
+  const built = createLaneTools(domainTools());
+  const named = (name: string) => built.find(tool => tool.name === name)!;
+  for (const name of ['ask_user', 'edit_timeline', 'start_model_setup']) checkPolicy(named(name), gate);
+  for (const name of ['generate', 'delete_from_canvas', 'export_video', 'cancel_job']) checkPolicy(named(name), external);
+  checkPolicy(named('write_script'), write);
+  checkPolicy(named('draft_shots'), write);
+  checkPolicy(named('read_script'), read);
+  for (const tool of built) {
+    const expected = tool.effect === 'irreversible' || tool.nextAction === 'user_sees_spend_card' ? external
+      : tool.nextAction !== 'none' ? gate : tool.effect === 'read' ? read : write;
+    checkPolicy(tool, expected);
   }
-  assert.ok(built.some((tool) => tool.replay === 'safe'), '全是 never 就说明派生没生效——上一版正是如此');
 
   // 阳性对照：词表外的效果必须在**装配期**被拒，而不是等崩溃恢复时多跑一次才发现。
   const readOnly = { ...LANE_MODEL_TOOL_CATALOG[0], execute: async () => ({ ok: true as const, text: '' }) };
@@ -304,6 +322,49 @@ test('每个工具恰好一个效果，而 replay 从中派生', async () => {
     () => createLaneTools([{ ...readOnly, effect: 'undoable' as never }]),
     /declares effect "undoable"/,
   );
+});
+
+const nativeInput = {
+  projectDir: process.cwd(), bashTimeoutMs: 5000, platform: 'win32' as const,
+  sandbox: { active: true, operations: { exec: async () => { throw new Error('unexpected command'); } }, close: async () => {} },
+};
+
+test('原生权限、目录和两种命令执行器均有明确策略', async () => {
+  const { createLaneNativeAssembly } = await import('../../electron/agentLane/laneNativeAssembly.mjs');
+  const { tools, effects } = await createLaneNativeAssembly(nativeInput);
+  const expected: Record<string, ExecutionPolicy> = {
+    nomi_request_tools: gate, list_models: read, read, find: read, grep: read, ls: read,
+    edit: write, write, bash: external, powershell: external,
+  };
+  assert.deepEqual(tools.map(t => t.name).sort(), Object.keys(expected).sort());
+  const { checkedExecutableTools } = await import('../../electron/agentLane/laneTools.mjs');
+  for (const tool of checkedExecutableTools(tools)) checkPolicy(tool, expected[tool.name]!);
+  assert.equal(effects.nomi_request_tools, 'reversible_local');
+});
+
+test('原生工厂返回未登记的工具时拒绝装配', async () => {
+  const { createLaneCodingTools, loadPiCodingToolFactories } = await import('../../electron/agentLane/laneCodingTools.mjs');
+  const factories = await loadPiCodingToolFactories();
+  const createReadTool = () => ({ ...factories.createReadTool(nativeInput.projectDir), name: 'unregistered' });
+  await assert.rejects(createLaneCodingTools({ ...nativeInput, factories: { ...factories, createReadTool } }), /unregistered.*effect/);
+});
+
+test('最终装配拒绝漏标、未知效果、策略降级和投影漂移', async () => {
+  const { createLaneTools, checkedExecutableTools } = await import('../../electron/agentLane/laneTools.mjs');
+  const tools = createLaneTools(domainTools());
+  const paid = tools.find(t => t.name === 'generate')!;
+  assert.deepEqual(checkedExecutableTools(Object.freeze(tools)), tools);
+  for (const bad of [
+    { executionPolicy: undefined }, { executionPolicy: { ...external, kind: undefined } },
+    { executionPolicy: { ...external, kind: 'unknown' } }, { effect: 'unknown' }, { effect: undefined },
+    { nextAction: undefined }, { executionMode: 'parallel' }, { replay: 'safe' },
+    { executionPolicy: { ...external, replay: 'safe' }, replay: 'safe' },
+    { executionPolicy: { ...external, executionMode: 'parallel' }, executionMode: 'parallel' },
+    { executionPolicy: read, executionMode: 'parallel', replay: 'safe' },
+    { executionPolicy: write }, { executionPolicy: { ...external, replay: undefined }, replay: undefined },
+  ]) {
+    assert.throws(() => checkedExecutableTools([{ ...paid, ...bad } as never]), /generate/);
+  }
 });
 
 // ── 动词 → 宿主契约的**贯通**断言（2026-09-18 根因）。

@@ -1,11 +1,13 @@
 import { ipcMain } from "electron";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
+import { canvasScopeStampSchema } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { runTaskWithIdempotency } from "../submissionLedger";
 import { mintSpendGrant } from "../spendGrant";
 import { runTaskIpcGuard } from "./taskIpcGuard";
 import { withTaskOwner } from "./localTaskJobs";
 import { antigravityImageJobs } from "../catalog/antigravityImageOperation";
+import { isLocalTaskJobId } from "../shared/contracts/localTaskJobId";
 import { cancelComfyCandidateTest, failComfyCandidateEnvelope, runComfyCandidateTest } from "./comfyCandidateTest";
 import { registerQuitDrain } from "../quitTeardown";
 
@@ -82,13 +84,15 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
   ipcMain.handle("nomi:tasks:canvas-submit", (event, payload) => {
     assertTrustedSender(event);
     trackOwner(event.sender);
-    const raw = (payload || {}) as { projectId?: unknown; nodeId?: unknown; runRecordId?: unknown; vendor?: unknown; request?: unknown; resendDecisionId?: unknown; scopeSnapshot?: unknown };
+    const raw = (payload || {}) as Record<string, unknown>;
     const request = raw.request as { kind?: unknown; prompt?: unknown; extras?: Record<string, unknown> } | undefined;
     const projectId = str(raw.projectId);
     const nodeId = str(raw.nodeId);
     const runRecordId = str(raw.runRecordId);
     const vendor = str(raw.vendor);
     const scopeSnapshot = str(raw.scopeSnapshot);
+    const scopeStamp = canvasScopeStampSchema.optional().safeParse(raw.scopeStamp);
+    if (!scopeStamp.success || (scopeStamp.data && !scopeSnapshot)) throw new Error("canvas generation scope stamp is invalid");
     if (!projectId || !nodeId || !runRecordId || !vendor || !request || typeof request.kind !== "string" || typeof request.prompt !== "string") {
       throw new Error("canvas generation request is invalid");
     }
@@ -98,6 +102,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
       projectId, nodeId, runRecordId, vendor, request: request as never, gesture, senderId: event.sender.id,
       ...(str(raw.resendDecisionId) ? { resendDecisionId: str(raw.resendDecisionId) } : {}),
       ...(scopeSnapshot ? { scopeSnapshot } : {}),
+      ...(scopeStamp.data ? { scopeStamp: scopeStamp.data } : {}),
     })));
   });
   ipcMain.handle("nomi:tasks:canvas-poll", (event, payload) => {
@@ -188,7 +193,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
   });
   ipcMain.handle("nomi:tasks:cancel", (event, taskId: unknown) => {
     assertTrustedSender(event);
-    if (typeof taskId !== "string" || !/^local-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(taskId)) throw new Error("LOCAL_TASK_INVALID_ID");
+    if (!isLocalTaskJobId(taskId)) throw new Error("LOCAL_TASK_INVALID_ID");
     return antigravityImageJobs.cancel(taskId, event.sender.id);
   });
 }

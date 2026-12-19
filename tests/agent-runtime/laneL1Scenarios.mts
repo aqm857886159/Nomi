@@ -1,5 +1,4 @@
 import type { RecordedPart } from './replayShadowSources.mjs';
-import type { LaneTaskFacts } from '../../electron/shared/agentLane/laneContracts.js';
 
 export interface L1Call {
   id: string; name: string; args: Record<string, unknown>; resultText: string;
@@ -8,11 +7,10 @@ export interface L1Call {
 export interface L1Frame { parts: RecordedPart[]; calls: L1Call[] }
 export interface L1Turn { prompt: string; frames: L1Frame[] }
 export interface L1Scenario {
-  id: string; family: 'document' | 'canvas' | 'timeline' | 'generation' | 'task' | 'interaction';
+  id: string; family: 'document' | 'canvas' | 'timeline' | 'generation' | 'interaction';
   title: string; turns: L1Turn[]; finalDocument: string;
   queue?: { messages: string[]; cancelIndex?: number };
   refusal?: string; restartBetweenTurns?: boolean;
-  task?: { productionRunId: string; operationId?: string; facts: Array<LaneTaskFacts | undefined> };
 }
 
 export const INITIAL_DOCUMENT = 'Opening.';
@@ -33,12 +31,6 @@ const write = (id: string, operation: 'append' | 'insert' | 'replace', content: 
 });
 const domain = (id: string, name: string, args: Record<string, unknown>, result: unknown, domainArgs = args, userSees?: string): L1Call => ({
   id, name, args, domainArgs, domainResult: result, resultText: userSees ? `${JSON.stringify(result)}\nUser sees: ${userSees}` : JSON.stringify(result),
-});
-/** 画布写动词（现只剩 make_artifact 等；stage_shot 走下面的 director）：领域端口收到的是契约语义输入；收据是「直接生效、可撤」。 */
-const canvas = (id: string, name: string, args: Record<string, unknown>, semantic: { operation: string; [key: string]: unknown }, userSees: string): L1Call => ({
-  id, name, args, domainArgs: semantic,
-  domainResult: { applied: true, proposalId: `receipt-${id}`, operation: semantic.operation, result: {}, reconciliation: { ok: true, deviationCount: 0 } },
-  resultText: `Applied directly (undoable).\nUser sees: ${userSees}`,
 });
 /** stage_shot（3D-BOX 导演台，契约 director.write）：领域端口收到 create_director_plan 语义输入；回执逐行是夹具事实（修订号、实测 cut、预演状态、下一次补丁的基准计划），不从实现抄。 */
 const director = (id: string, args: Record<string, unknown>, semantic: { operation: string; [key: string]: unknown }): L1Call => {
@@ -82,9 +74,6 @@ const timeline = { operation: 'read_timeline', revision: 'r1', fps: 30, scale: 1
 const plan = { baseRevision: 'r1', summary: 'Move opening clip', operations: [{ kind: 'move', clipId: 'clip-1', startFrame: 30 }] };
 // draft_shots 的 parameters 是模型档案声明的标量表；嵌套结构由宿主按目录钳值，不进模型面。
 const nestedParameters = { seed: 7, aspect_ratio: '16:9', hd: true };
-const queued: LaneTaskFacts = { status: 'queued', progress: 0 };
-const running: LaneTaskFacts = { status: 'running', progress: 40 };
-const complete: LaneTaskFacts = { status: 'complete', progress: 100, candidates: [{ artifactId: 'asset-1', projectId: 'fixture', productionRunId: 'run-1', thumbnailUrl: 'nomi-local://asset/fixture/asset-1.png', adopted: true, canAdopt: false }] };
 
 /** Five capability families × three concrete scripts, plus four interaction scripts — on the 20-verb face
  * (design 2026-09-11 §5): storyboard/generation go through `draft_shots`, the Run family is not on the model face.
@@ -131,15 +120,6 @@ export const L1_SCENARIOS: readonly L1Scenario[] = [
   scenario('G3', 'generation', 'Preserve scalar parameters while drafting and revising', [turn('Revise this structured draft.',
     calls(draft('create-g3', { shots: [{ prompt: 'Sunrise', parameters: nestedParameters }] }, 'gen-3')),
     calls(draft('patch-g3', { operationId: 'gen-3', shots: [{ prompt: 'Sunrise', parameters: nestedParameters }] }, 'gen-3')), say('Nested parameters survived the revision.'))]),
-  scenario('K1', 'task', 'A draft task progresses without duplicating state', [turn('Start a reviewable short-film draft.',
-    calls(draft('start-k1', { shots: [{ prompt: 'A short film opening' }] }, 'run-k1')), say('The draft task was created.'))],
-    { task: { productionRunId: 'run-k1', operationId: 'start-k1', facts: [queued, running, complete] } }),
-  scenario('K2', 'task', 'An unavailable task joins no invented progress', [turn('Read the old task.',
-    calls(domain('read-k2', 'check_job', { domain: 'generation', jobId: 'gen-k2' }, { operation: { operationId: 'gen-k2' } })), say('Only its saved identity is available.'))],
-    { task: { productionRunId: 'run-k2', facts: [undefined] } }),
-  scenario('K3', 'task', 'Task identity and completed artifacts survive restart', [turn('Record the completed task.',
-    calls(domain('read-k3', 'check_job', { domain: 'generation', jobId: 'run-k3' }, { operation: { operationId: 'run-k3', state: 'submitted' } })), say('The completed task is recorded.'))],
-    { task: { productionRunId: 'run-k3', operationId: 'gen-k3', facts: [complete] } }),
   scenario('F1', 'interaction', 'User steers the next step while a real read is running', [turn('Read then update the format.',
     calls(read('hold-f1')), calls(write('write-f1', 'append', ' Landscape.', 1)), say('The next step uses landscape.'))],
     { finalDocument: 'Opening. Landscape.', queue: { messages: ['Use landscape.'] } }),

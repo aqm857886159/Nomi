@@ -21,6 +21,7 @@ import { useGenerationViewStore } from './list/generationViewStore'
 import { NodePointerReturnDock } from '../ai/pointer/NodePointerReturnDock'
 import { GenerationPageLayerProvider, observeGenerationPageLayerNodes, type GenerationPageLayerState } from './pageLayerContext'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { useRegionCoveredByModalInputLayer } from '../../design/modalInputLayer'
 
 const loadGenerationListView = () => import('./list/GenerationListView').then((module) => ({ default: module.GenerationListView }))
 const GenerationListView = lazyWithChunkBoundary('i18n:generationList.aria', loadGenerationListView)
@@ -75,9 +76,13 @@ export default function GenerationWorkspace({
   // 「画布 | 列表」：画布始终挂着（落地宿主跟着它常驻、视口不重算），列表开着时画布只是不可见、不可交互。
   const generationView = useGenerationViewStore((state) => state.view)
   const listOpen = generationView === 'list'
-  // 页内全屏层的挂载点 = 画布那一格（下面 workbench-generation__canvas）。「看得见」= 生成页是当前页 && 画布视图：
+  // 页内全屏层的挂载点 = 画布那一格里「会被灯箱盖住的那一层」（下面 data-generation-canvas-content）。「看得见」= 生成页是当前页 && 画布视图：
   // 列表开着时画布那一格是被藏起来的，挂在它里面的导演台跟着藏（切回画布还在），不留第二个「出不去」。
   const [pageLayerHost, setPageLayerHost] = React.useState<HTMLDivElement | null>(null)
+  // 灯箱（大图 / 切镜 / 截图裁剪）portal 进画布那一格、登记盖住它；格子里其余东西点不点得动只在这里算一次（2026-12-17 根因：
+  // 灯箱自己记下再写回 inert，从列表开、在画布关，把画布写死成点不动）。
+  const [canvasCell, setCanvasCell] = React.useState<HTMLDivElement | null>(null)
+  const canvasCovered = useRegionCoveredByModalInputLayer(canvasCell)
   const pageLayer = React.useMemo<GenerationPageLayerState>(
     () => ({ host: pageLayerHost, active: active && !listOpen }),
     [active, listOpen, pageLayerHost],
@@ -136,24 +141,27 @@ export default function GenerationWorkspace({
           'flex min-h-0 min-w-0 flex-col overflow-hidden rounded-panel bg-[var(--workbench-bg)] ring-1 ring-nomi-line-soft',
         )}
       >
-        <div ref={setPageLayerHost} className={cn('workbench-generation__canvas', 'relative min-h-0 min-w-0 flex-1 overflow-hidden')}>
-          {/* 「画布 | 列表」：画布始终挂着（落地宿主跟着它常驻、视口不重算），列表开着时画布只是不可见、不可交互。 */}
-          <div {...workspaceInputAttributes(active && !listOpen)} className={cn('absolute inset-0', listOpen && 'invisible [content-visibility:hidden]')} inert={listOpen} data-generation-canvas-surface>
-            {canvas}
-          </div>
-          {listOpen ? (
-            <div className="absolute inset-0 z-[8]" data-shortcut-surface="generation-list">
-              <React.Suspense fallback={null}>
-                <GenerationListView />
-              </React.Suspense>
+        <div ref={setCanvasCell} className={cn('workbench-generation__canvas', 'relative min-h-0 min-w-0 flex-1 overflow-hidden')}>
+          {/* 格子里除灯箱以外的一切都住这一层（不占盒子，布局与命中照旧以格子为准）；灯箱 portal 到格子本身、在它外面，所以盖着时只有它能点。 */}
+          <div ref={setPageLayerHost} className="contents" inert={canvasCovered} data-generation-canvas-content>
+            {/* 「画布 | 列表」：画布始终挂着（落地宿主跟着它常驻、视口不重算），列表开着时画布只是不可见、不可交互。 */}
+            <div {...workspaceInputAttributes(active && !listOpen)} className={cn('absolute inset-0', listOpen && 'invisible [content-visibility:hidden]')} inert={listOpen} data-generation-canvas-surface>
+              {canvas}
             </div>
-          ) : null}
-          {/* 时间轴展开时的迷你画面窗：跟播放头，治画布上盲剪（收起态自持久化）。 */}
-          {active && !timelineCollapsed ? <TimelineMiniPreview active={active} /> : null}
-          {/* Agent 浮窗住这一层（外壳的 ShellAgentHost portal 进来；收起时入口在顶栏，这里什么都不挂）。 */}
-          <div ref={agentLayerRef} className="pointer-events-none absolute inset-0 z-[60]" data-generation-agent-layer />
-          {/* 窄窗口里点了聊天里的指向元素、对话收起之后：底部正中「回到对话」（NodePointer 板 pointer.narrow.back）。 */}
-          <NodePointerReturnDock surface="generation" />
+            {listOpen ? (
+              <div className="absolute inset-0 z-[8]" data-shortcut-surface="generation-list">
+                <React.Suspense fallback={null}>
+                  <GenerationListView />
+                </React.Suspense>
+              </div>
+            ) : null}
+            {/* 时间轴展开时的迷你画面窗：跟播放头，治画布上盲剪（收起态自持久化）。 */}
+            {active && !timelineCollapsed ? <TimelineMiniPreview active={active} /> : null}
+            {/* Agent 浮窗住这一层（外壳的 ShellAgentHost portal 进来；收起时入口在顶栏，这里什么都不挂）。 */}
+            <div ref={agentLayerRef} className="pointer-events-none absolute inset-0 z-[60]" data-generation-agent-layer />
+            {/* 窄窗口里点了聊天里的指向元素、对话收起之后：底部正中「回到对话」（NodePointer 板 pointer.narrow.back）。 */}
+            <NodePointerReturnDock surface="generation" />
+          </div>
         </div>
         {/* 时间轴收起 = 贴工作面底边的窄条（段数 · 时长 · 每段小缩略图 · ^ 展开），不再是一颗浮在画布上的胶囊。 */}
         {timelineCollapsed ? (

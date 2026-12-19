@@ -32,7 +32,6 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   node tests/ux/agent-askback-real-model.walk.mjs [--rounds 18] [--model "DeepSeek V3.2"] [--label run1] [--only N3,N4,N5]
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -99,7 +98,7 @@ if (referenceBytes < derivedSpec.minBytes) {
 
 // ── ① 真实应用：隔离 profile + 本机真实 catalog（真模型、真 key；项目与浏览器状态全隔离）。
 const { prepareIsolation } = await import(pathToFileURL(path.join(repoRoot, 'evals/lib/isoApp.mjs')).href)
-const isoDir = path.join(os.tmpdir(), `askback-real-model-${Date.now()}`)
+const isoDir = makeTempDir('nomi-askback-real-model-')
 const iso = prepareIsolation(isoDir)
 
 const report = {

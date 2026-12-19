@@ -24,13 +24,13 @@ import { expect, clickOrFail, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_a
 import fs from 'node:fs'
 import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
 import { closeModeMenu, modeCell, modeName, openModeMenu, pickMode } from './_modeMenu.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const shotsDir = makeTempDir('nomi-audio-reference-evidence-')
+const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = shotsDir
 const locale = 'zh-CN'
 const { buildWorld } = tsxRequire('../world/index.ts', import.meta.url)

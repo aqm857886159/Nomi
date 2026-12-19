@@ -17,7 +17,11 @@ export async function createGenerationLockExitProxy({ target, imageModel, fakeDe
   let dropNext = false
   let dropMatch = null
   let limit = 2
+  // Every request still open (any path): the away walk only moves the clocks while nothing is in flight.
+  let open = 0
   const server = http.createServer(async (req, res) => {
+    open++
+    res.once('close', () => { open-- })
     const parts = []
     for await (const part of req) parts.push(part)
     const body = Buffer.concat(parts)
@@ -65,6 +69,7 @@ export async function createGenerationLockExitProxy({ target, imageModel, fakeDe
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   return { origin: `http://127.0.0.1:${server.address().port}`, records,
     setLimit(value) { limit = value }, dropNextReply() { dropNext = true }, dropNextReplyMatching(value) { dropMatch = value },
+    inFlight: () => open,
     async close() { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)) },
   }
 }

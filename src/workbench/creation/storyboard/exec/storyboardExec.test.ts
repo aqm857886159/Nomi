@@ -183,7 +183,7 @@ describe('deriveShotRowExec（行状态机）', () => {
 
   it('节点态：生成中 / 失败 / 已生成 / 已锁定', () => {
     const base = { storyboardDesignId: DESIGN, shotId: 'shot-a' }
-    const running = nodeOf({ id: 'n1', status: 'running', progress: { percent: 40, updatedAt: 1 }, meta: base })
+    const running = nodeOf({ id: 'n1', status: 'running', progress: { report: { percent: 40, updatedAt: 1 }, updatedAt: 1 }, meta: base })
     expect(derive([readyAnchor, running]).status).toBe('generating')
     expect(derive([readyAnchor, running]).progressPercent).toBe(40)
 
@@ -367,7 +367,7 @@ describe('deriveAnchorCardRuntimes（参考卡执行态 = 节点投影，B3）',
     const [locked] = deriveAnchorCardRuntimes({ plan, designId: DESIGN, nodes: [lockedNode] })
     expect(locked.locked).toBe(true)
 
-    const runningNode = nodeOf({ id: 'n-hero', status: 'running', progress: { percent: 55, updatedAt: 1 }, meta: { storyboardDesignId: DESIGN, anchorId: 'hero', referenceSheet: true } })
+    const runningNode = nodeOf({ id: 'n-hero', status: 'running', progress: { report: { percent: 55, updatedAt: 1 }, updatedAt: 1 }, meta: { storyboardDesignId: DESIGN, anchorId: 'hero', referenceSheet: true } })
     const [running] = deriveAnchorCardRuntimes({ plan, designId: DESIGN, nodes: [runningNode] })
     expect(running.generating).toBe(true)
     expect(running.progressPercent).toBe(55)

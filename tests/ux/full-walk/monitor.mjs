@@ -974,7 +974,8 @@ export function createInvariantMonitor(options) {
         if (!node) continue
         const terminal = ['success', 'error'].includes(node.status)
         const active = ['running', 'queued'].includes(node.status)
-        const phase = node.progress?.phase
+        // 时限按运行器那一格（心跳栏）；本机处理没有心跳，就是它自己报的阶段（没有登记时限 → null）。
+        const phase = node.progress?.heartbeat?.phase ?? node.progress?.report?.phase
         const deadline = phase ? limits.generationPhaseDeadline.value[phase] : null
         const since = node.progress?.updatedAt ?? spinner.firstSeen
         if (!terminal && !active) {

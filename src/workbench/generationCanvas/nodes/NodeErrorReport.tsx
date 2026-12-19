@@ -9,7 +9,7 @@ import React, { type JSX } from 'react'
 import { GenerationStatusBar } from './GenerationStatusBar'
 import { MODEL_ACCESS_ENTRY } from '../../../../electron/shared/contracts/modelAccessCapabilities'
 import { useTranslation } from 'react-i18next'
-import { IconClockSearch, IconListCheck, IconListDetails, IconRefresh, IconReplace, IconSettings, IconWand, IconX } from '@tabler/icons-react'
+import { IconClockSearch, IconX } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
 import { NomiOverflowRow, TooltipProvider, WorkbenchButton, type NomiOverflowRowGroup } from '../../../design'
 import { isKnownVendor } from '../../../config/knownVendors'
@@ -19,8 +19,10 @@ import { setPendingCustomCallIntent } from '../../../ui/onboarding/customCallInt
 import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { generationFailureActions } from '../../observability/generationFailureActions'
+import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
+import { FAILURE_ACTION_ICON, openModelAccess, openModelPickerIn } from '../../observability/failureActionPorts'
 import { narrateErrorActionLabel, narrateModelKind, type GenerationErrorAction } from '../../observability/narrate'
-import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
+import { NODE_SCROLL_REGION_CLASS_NAME, useNodeScrollMore } from './nodeScrollRegionClassName'
 import { copyFailureDetails } from './copyFailureDetails'
 import { describeSurfaceFailure } from '../../observability/classifyError'
 import { CopyDetailsButton, ProviderQuote, TechnicalDetailsBlock, TechnicalDetailsToggle } from '../../observability/ErrorDetailsDisclosure'
@@ -35,18 +37,6 @@ import { reopenRecoverableNode } from '../runner/recoverTaskActions'
 /** 动作既从行内按钮点（带事件，要拦冒泡防选中节点），也从「⋯」菜单点（没有事件）。 */
 type StopEvent = { stopPropagation: () => void }
 
-const ACTION_ICON: Record<GenerationErrorAction, typeof IconRefresh> = {
-  retry: IconRefresh,
-  'switch-model': IconReplace,
-  'switch-same-capability': IconReplace,
-  'open-model-access': IconSettings,
-  'fix-model-kind': IconWand,
-  // 「查看任务」去的是任务中心：和任务中心按钮同一个动作，用同一个图标。
-  reconcile: IconListCheck,
-  'view-task': IconListDetails,
-  'open-recoverable': IconRefresh,
-  'release-regenerate': IconRefresh,
-}
 
 /**
  * 生成失败态 —— 节点正文内联错误卡（方案 B，2026-06-03 6 角色评审后重构）。
@@ -123,6 +113,7 @@ export function NodeErrorReport({
     [customCallTarget],
   )
   const [showRaw, setShowRaw] = React.useState(false)
+  const { className: scrollClassName, ...scrollProps } = useNodeScrollMore()
   const rootRef = React.useRef<HTMLDivElement>(null)
 
   const handleRetry = React.useCallback(
@@ -163,18 +154,15 @@ export function NodeErrorReport({
   const handleSwitchModel = React.useCallback(
     (event?: StopEvent) => {
       event?.stopPropagation()
-      const nodeRoot = rootRef.current?.closest('[data-node-id]')
-      const trigger = nodeRoot?.querySelector<HTMLElement>(`[aria-label="${t('generationCommon.parameters.model')}"]`)
-      trigger?.scrollIntoView({ block: 'nearest' })
-      trigger?.click()
+      openModelPickerIn(rootRef.current?.closest('[data-node-id]'))
     },
-    [t],
+    [],
   )
 
   /** 「去模型接入」原地打开设置 › 模型，保持画布上下文不跳离。 */
   const handleOpenModelAccess = React.useCallback((event?: StopEvent) => {
     event?.stopPropagation()
-    window.dispatchEvent(new CustomEvent('nomi-open-settings', { detail: { tab: 'models' } }))
+    openModelAccess()
   }, [])
 
   // 画布任务（不是制作 Run）且节点记着这次的 taskId：才回得到可找回面板。
@@ -249,9 +237,8 @@ export function NodeErrorReport({
   // 主动作点不了（例：同能力里没有另一个）时退到次动作，再不行才去模型接入。
   // 「已提交、没取回」那一类的去处按任务来源分：制作 Run 去「查看制作任务」（任务中心里那一笔）；画布任务回到可找回面板
   // 「去重新取回」——画布任务上写「查看制作任务」会误导（那是 Agent 制作任务的说法），而任务中心也不是重新取回的地方。
-  const sourcePrimary: GenerationErrorAction = reportPrimary
-  const primaryAction = actionHandlers[sourcePrimary] ? sourcePrimary : reportSecondary && actionHandlers[reportSecondary] ? reportSecondary : 'open-model-access'
-  const secondaryAction = reportSecondary && reportSecondary !== primaryAction && actionHandlers[reportSecondary] ? reportSecondary : null
+  const { primary: primaryAction, secondary: secondaryAction } = pickFailureButtons(
+    { primary: reportPrimary, secondary: reportSecondary }, (action) => Boolean(actionHandlers[action]), 'open-model-access' as const)
   // 「改成图片」要点出改成**哪个**类型，否则按钮只是「改类型」——用户还得自己再想一步。
   const actionLabelParams: Record<string, string> | undefined = kindFixTarget ? { kind: narrateModelKind(kindFixTarget.requested) } : switchTarget ? { model: switchTarget.label } : undefined
 
@@ -360,7 +347,7 @@ export function NodeErrorReport({
           nodeScrollRegionClassName.ts 头注释），真正管用的是 React Flow 自己认的 nowheel。 */}
       {/* flex 列只为一件事：展开的服务商原话（ProviderQuote）能收到剩余高度、在自己框里滚，不把「收起」挤到按钮行底下。
           其余子块默认不收缩（min-height:auto），放不下照旧由这一层滚。 */}
-      <div className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto')}>
+      <div {...scrollProps} className={cn(NODE_SCROLL_REGION_CLASS_NAME, scrollClassName, 'mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto')}>
         {/* 句子和「自定义调用」动作各成一块（flex-wrap）：根上的 balance 只平衡句子本身，动作放得下就跟在后面、放不下整块换行。
             写成同一段行内文字时，balance 会把句子连按钮一起拉匀，一行放得下的句子被拆成两行（2026-12-14 盒子对比实测）。 */}
         {hint || customCallTarget ? (
@@ -397,7 +384,7 @@ export function NodeErrorReport({
           每颗仍是 shrink-0 whitespace-nowrap：窄处整颗收起，不把字劈两半（2026-08-11「换个模/型」）。 */}
       <div data-board="retired.fail-footer-overflow" className="flex items-center gap-2">
         {(() => {
-          const PrimaryIcon = ACTION_ICON[primaryAction]
+          const PrimaryIcon = FAILURE_ACTION_ICON[primaryAction]
           const label = narrateErrorActionLabel(primaryAction, 'primary', actionLabelParams)
           return (
             <WorkbenchButton

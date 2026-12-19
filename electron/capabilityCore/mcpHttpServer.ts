@@ -14,13 +14,17 @@ import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 
 import { NodeStreamableHTTPServerTransport, localhostHostValidation, localhostOriginValidation } from '@modelcontextprotocol/node'
-import { DEFAULT_MAX_REQUEST_BODY_SIZE, isInitializeRequest, type JSONRPCMessage } from '@modelcontextprotocol/server'
+import {
+  DEFAULT_MAX_REQUEST_BODY_SIZE, isInitializeRequest, isJsonContentType, isJSONRPCRequest, isJSONRPCResponse,
+  parseJSONRPCMessage, type JSONRPCMessage,
+} from '@modelcontextprotocol/server'
 
 import { createMcpConnectionContext, McpConnectionAuthenticationError, type McpConnectionContext } from './mcpConnectionContext'
 import { ignoreExpectedError } from '../shared/expectedError'
 import { MCP_HTTP_CLIENT_HEADER, MCP_HTTP_CLIENT_PROOF_HEADER, MCP_HTTP_PATH, MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { createLoopbackGenerationConfirmation, callMcpLoopbackRpc } from './mcpLoopbackRpcCall'
-import { createNomiMcpServer, MCP_REQUEST_SIGNAL, mcpUnauthenticatedResponse, SUPPORTED_PROTOCOL_VERSIONS, type McpInvokeOptions, type NomiMcpServer } from './mcpProtocol'
+import { createNomiMcpServer, MCP_REQUEST_SIGNAL, mcpUnauthenticatedResponse, type McpInvokeOptions, type NomiMcpServer } from './mcpProtocol'
+import { SUPPORTED_PROTOCOL_VERSIONS, isPassiveRequest } from './mcpPassiveDiscovery'
 import { verifyMcpClient } from './security'
 import type { ResultLocale } from './mcpToolResults'
 
@@ -32,10 +36,11 @@ type McpHttpServerOptions = Readonly<{
   port: number
   /** 每条会话一个协议实例（createNomiMcpServer）。生产用 createLoopbackMcpHttpSession。 */
   sessionFor: (identity: McpHttpIdentity) => NomiMcpServer
-  /** 有效请求到达（与回环 RPC 同一个「后台活动」信号，用来推迟空闲自退）。 */
+  /** 真叫 Nomi 干活的请求到达（与回环 RPC 同一个「后台活动」信号，用来推迟空闲自退；见 keepsNomiAwake）。 */
   onActivity?: () => void
   /** 一个已验证的助手完成了握手（自报名只作展示）。Nomi 自己的连接测试（nomi-verify）不算。 */
   onClientConnected?: (client: string, reportedName: string | undefined) => void
+  onSessionError?: (error: Error, context: Readonly<{ client: string; sessionId?: string }>) => void
   /** 同时保留的会话上限；超出时关掉最久没动静的那条（宿主不总会发 DELETE）。 */
   maxSessions?: number
 }>
@@ -60,13 +65,13 @@ async function readJsonBody(req: http.IncomingMessage): Promise<{ ok: true; valu
   let size = 0
   for await (const chunk of req) {
     size += (chunk as Buffer).length
-    if (size > DEFAULT_MAX_REQUEST_BODY_SIZE) return { ok: false, status: 413, message: 'Request body too large' }
+    if (size > DEFAULT_MAX_REQUEST_BODY_SIZE) return { ok: false, status: 413, message: 'Request body too large. Send a smaller request.' }
     chunks.push(chunk as Buffer)
   }
   try {
     return { ok: true, value: JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null') }
   } catch {
-    return { ok: false, status: 400, message: 'Parse error' }
+    return { ok: false, status: 400, message: 'Parse error. Send valid JSON.' }
   }
 }
 
@@ -88,6 +93,28 @@ function rejectUnauthenticated(res: http.ServerResponse, method: string | undefi
   sendJson(res, 200, Array.isArray(body) ? replies : replies[0])
 }
 
+/** 只决定能否为握手腾位置。拒绝响应和错误事件仍由 SDK 的 handlePostRequest 产生。 */
+function canAdmitSession(req: http.IncomingMessage, body: unknown): boolean {
+  const accept = req.headers.accept
+  if (!accept?.includes('application/json') || !accept.includes('text/event-stream')) return false
+  if (!isJsonContentType(req.headers['content-type'])) return false
+  try {
+    const parsed = parseJSONRPCMessage(body)
+    return isJSONRPCRequest(parsed) && isInitializeRequest(parsed)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 后台空闲钟只认「真叫 Nomi 干活」：非被动请求，或宿主回答 Nomi 发出的请求（确认弹框）。被动发现、探活、通知、
+ * GET 流、DELETE 都不续——宿主周期刷新列表不该让后台拉起的 Nomi 一直不退（09-28 #916 合同，被动判定只在共用核）。
+ */
+export function keepsNomiAwake(body: unknown): boolean {
+  const frames = Array.isArray(body) ? body : [body]
+  return frames.some((frame) => isJSONRPCResponse(frame) || (isJSONRPCRequest(frame) && !isPassiveRequest(frame)))
+}
+
 export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHttpServerHandle> {
   const sessions = new Map<string, Session>()
   const maxSessions = options.maxSessions ?? 32
@@ -96,7 +123,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
 
   async function evictIfFull(): Promise<boolean> {
     while (sessions.size >= maxSessions) {
-      // 先挤「测试连接」的探针，再轮到真实空闲会话里最久没动静的那条；绝不掐断仍在途的工具调用。
+      // 先挤「测试连接」的探针，再轮到真实空闲会话里最久没动静的那条；绝不掐断仍在途的请求。
       const evictable = [...sessions.entries()]
         .filter(([, entry]) => entry.nomi.inFlightCount() === 0)
         .sort((a, b) => Number(b[1].probe) - Number(a[1].probe) || a[1].lastSeen - b[1].lastSeen)
@@ -109,7 +136,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
   }
 
   async function openSession(client: string, proof: string, req: http.IncomingMessage, res: http.ServerResponse, body: unknown): Promise<void> {
-    if (!(await evictIfFull())) {
+    if (canAdmitSession(req, body) && !(await evictIfFull())) {
       sendJson(res, 503, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Too many active MCP sessions; retry after an in-flight call finishes' } })
       return
     }
@@ -124,13 +151,19 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
       onsessioninitialized: (id) => {
         sessionId = id
         sessions.set(id, { transport, nomi, client, proof, lastSeen: Date.now(), probe })
+        if (!probe) options.onClientConnected?.(client, typeof reportedName === 'string' ? reportedName : undefined)
       },
     })
     // 会话关了（宿主发 DELETE、被挤掉、整个服务停）：SDK 中止这条会话上全部在途调用，这里只把账本里那条摘掉。
     nomi.onClose(() => { if (sessionId) sessions.delete(sessionId) })
+    const previousOnError = nomi.server.onerror
+    nomi.server.onerror = (error) => {
+      previousOnError?.call(nomi.server, error)
+      if (options.onSessionError) options.onSessionError(error, { client, sessionId })
+      else process.stderr.write(`[nomi-mcp-http] mcp-http-transport-error ${JSON.stringify({ client, sessionId, message: error.message })}\n`)
+    }
     try {
       await nomi.connect(transport)
-      if (!probe) options.onClientConnected?.(client, typeof reportedName === 'string' ? reportedName : undefined)
       await transport.handleRequest(req, res, body)
     } finally {
       if (!sessionId) await nomi.close().catch(() => undefined)
@@ -141,7 +174,7 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
     if (!validateHost(req, res) || !validateOrigin(req, res)) return
     const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
     if (pathname !== MCP_HTTP_PATH) {
-      sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: -32000, message: `Not found: ${pathname}` } })
+      sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: -32000, message: `Not found. Connect to ${MCP_HTTP_PATH}.` } })
       return
     }
     let body: unknown
@@ -163,26 +196,27 @@ export function startMcpHttpServer(options: McpHttpServerOptions): Promise<McpHt
       rejectUnauthenticated(res, req.method, body)
       return
     }
-    options.onActivity?.()
+    if (keepsNomiAwake(body)) options.onActivity?.()
     if (session) {
-      session.lastSeen = Date.now()
       await session.transport.handleRequest(req, res, body)
+      if (res.statusCode < 400) session.lastSeen = Date.now()
       return
     }
     if (sessionId) {
-      sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found' } })
+      sendJson(res, 404, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Session not found. Reconnect to Nomi.' } })
       return
     }
-    if (req.method === 'POST' && isInitializeRequest(body)) {
+    // 无 id 的 initialize 是通知，不能开会话。带 id 的坏帧仍交给 SDK 回错。
+    if (req.method === 'POST' && body && typeof body === 'object' && 'id' in body && 'method' in body && body.method === 'initialize') {
       await openSession(verified, proof, req, res, body)
       return
     }
-    sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Bad Request: No valid session ID provided' } })
+    sendJson(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32000, message: 'Bad Request: No valid session ID provided. Initialize a session first.' } })
   }
 
   const server = http.createServer((req, res) => {
-    handle(req, res).catch((error: unknown) => {
-      sendJson(res, 500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: error instanceof Error ? error.message : String(error) } })
+    handle(req, res).catch(() => {
+      sendJson(res, 500, { jsonrpc: '2.0', id: null, error: { code: -32603, message: 'Nomi could not complete the request. Check the current state before retrying.' } })
     })
   })
 

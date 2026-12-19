@@ -23,6 +23,7 @@ import { readInbox, untriagedItems } from './lib/intake-radar/inbox.mjs'
 import { resolveCacheDir } from './lib/intake-radar/store.mjs'
 import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
+import { isNightlyMachineComment } from './lib/nightlyIssueComment.mjs'
 
 const TRIAGE = '分诊只由协调会话做；其他会话看到不动手、不写待办。'
 const MODEL_TRIAGE_DOC = 'docs/engineering/daily-radars.md'
@@ -137,6 +138,7 @@ function safeReason(error) {
 /**
  * 夜跑走查段的纯逻辑：issue = gh issue view 的 { body, comments }。返回 { ok: true, text } 或 { ok: false, why }。
  * 格式和 scripts/nightly-walk-summary.mjs 写的对齐：正文「本夜 / Nightly walkthroughs / 应跑」三行，评论里「新增红项」逐条。
+ * 只读机器写的评论（带 lib/nightlyIssueComment.mjs 的隐藏标记）；人写的说明评论里提到「新增红项」不算。
  * 任何一处对不上都返回 ok:false——绝不把「读不懂」说成「没有新红」。
  */
 export function nightlyWalkLine({ number, body, comments, now = new Date() }) {
@@ -148,9 +150,9 @@ export function nightlyWalkLine({ number, body, comments, now = new Date() }) {
   const runAt = new Date(tonight[4])
   const ageDays = Math.floor((now.getTime() - runAt.getTime()) / DAY_MS)
   const windowStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - (NIGHTLY_NIGHTS - 1) * DAY_MS
+  const newRedComments = comments.filter((c) => Date.parse(c?.createdAt) >= windowStart && isNightlyMachineComment(c?.body) && c.body.includes('新增红项'))
   const seen = new Map()
-  for (const comment of comments) {
-    if (!(Date.parse(comment?.createdAt) >= windowStart) || !String(comment.body).includes('新增红项')) continue
+  for (const comment of newRedComments) {
     for (const line of String(comment.body).split('\n')) {
       const m = /^- (\S+?)：.*首红 SHA ([0-9a-f]{7,40}) \/.*上次绿 SHA (\S+?)；/.exec(line)
       if (m) seen.set(m[1], { walk: m[1], red: m[2].slice(0, 9), green: m[3] === 'unknown' ? '未知' : m[3].slice(0, 9) })
@@ -158,22 +160,21 @@ export function nightlyWalkLine({ number, body, comments, now = new Date() }) {
   }
   // 性能场景冒烟的红单列：评论里 `- 性能场景 <id>：…`（走查那条正则要求名字后紧跟冒号，认不到这种，两边不会串）。
   const perfSeen = new Map()
-  for (const comment of comments) {
-    if (!(Date.parse(comment?.createdAt) >= windowStart) || !String(comment.body).includes('新增红项')) continue
+  for (const comment of newRedComments) {
     for (const line of String(comment.body).split('\n')) {
       const m = /^- 性能场景 (\S+?)：.*首红 SHA ([0-9a-f]{7,40}) \/.*上次绿 SHA (\S+?)；/.exec(line)
       if (m) perfSeen.set(m[1], { walk: m[1], red: m[2].slice(0, 9), green: m[3] === 'unknown' ? '未知' : m[3].slice(0, 9) })
     }
   }
   const perfCounts = /Perf scenario smoke: (\d+)\/(\d+) have data; (\d+) no-data; (\d+) missing; (\d+) need real media/.exec(String(body ?? ''))
-  const unparsed = comments.some((c) => Date.parse(c?.createdAt) >= windowStart && String(c.body).includes('新增红项') && !/首红 SHA/.test(String(c.body)))
+  const unparsed = newRedComments.some((c) => !/首红 SHA/.test(c.body))
   if (unparsed) return { ok: false, why: `问题单 #${number} 的「新增红项」评论格式和 nightly-walk-summary 写的对不上` }
   const list = [...seen.values()]
   const lines = [
     `最近一次跑完：${runAt.toISOString().slice(0, 10)}${ageDays >= 2 ? `（已是 ${ageDays} 天前，这两晚没有新结果）` : ''}，提交 ${tonight[3].slice(0, 9)}，结论：${verdict ? `红（${verdict[1]}）` : '绿'}（问题单 #${number}，run ${tonight[1]}）。`,
     `应跑 ${planned[1]}、绿 ${counts[1]}、红 ${counts[3]}、缺 ${planned[5]}（另跳过 ${planned[4]}）。`,
     list.length === 0
-      ? `最近 ${NIGHTLY_NIGHTS} 晚新转红：0 条（问题单评论里没有「新增红项」）。`
+      ? `最近 ${NIGHTLY_NIGHTS} 晚新转红：0 条（夜跑写的评论里没有「新增红项」）。`
       : `最近 ${NIGHTLY_NIGHTS} 晚新转红 ${list.length} 条（名字 · 首红提交 · 上次绿提交）：`,
     ...list.slice(0, NIGHTLY_MAX_LISTED).map((e) => `- ${e.walk} · ${e.red} · ${e.green}`),
     ...(list.length > NIGHTLY_MAX_LISTED ? [`另有 ${list.length - NIGHTLY_MAX_LISTED} 条（全部见问题单 #${number} 的评论）`] : []),
@@ -210,10 +211,36 @@ export function competitiveRadarLine({ hasSkill, privateRepo, dirExists = fs.exi
 }
 
 /**
+ * 官网群码到期提醒。check-community-qr 要读官网内容整棵树（含 src/ 文案），只在需要时才加载：
+ * 读不到（树不全 / 内容坏了）就明说「今天没查成」，绝不一声不吭，也不让开场雷达崩。
+ */
+export async function communityQrLinesOrWhy(nowMs) {
+  try {
+    const { communityQrLines } = await import('./check-community-qr.mjs')
+    return communityQrLines(nowMs)
+  } catch (error) {
+    return [`今天没查成：${safeReason(error)}。这不等于群码没到期——手动跑 pnpm run check:community-qr。`]
+  }
+}
+
+/** 欠账跟着本检出走。和群码一样每次开场现读，损坏、缺本或日期非法都要明说。 */
+export async function expiredDebtLinesOrWhy(root, now) {
+  try {
+    const { expiredDebtReminder, loadDatedDebts, todayUtc, upcomingDatedDebts } = await import('./lib/datedDebts.mjs')
+    const debts = loadDatedDebts(root, { required: true })
+    return upcomingDatedDebts(debts, todayUtc(process.env, now))
+      .filter((debt) => debt.state === 'expired')
+      .map(expiredDebtReminder)
+  } catch (error) {
+    return ['今天没查成：' + safeReason(error) + '。请核对框架、基线和概念登记。']
+  }
+}
+
+/**
  * 纯逻辑（可测）：返回 { text, state }。run(root, radar) 注入；各雷达**并行**。
  * state = 机器级的当天标记 + 摘要：今天已成功的直接给缓存摘要（带跑的时间），失败的重跑。
  */
-export async function runDailyRadar({ root, now = new Date(), run = defaultRun, state = {}, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readTriageLine = () => triageLine(resolveCacheDir(process.env)), fetchNightly = () => fetchNightlyWalk({ root, now }) }) {
+export async function runDailyRadar({ root, now = new Date(), run = defaultRun, state = {}, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readTriageLine = () => triageLine(resolveCacheDir(process.env)), fetchNightly = () => fetchNightlyWalk({ root, now }), qrLines = () => communityQrLinesOrWhy(now.getTime()) }) {
   const today = localDate(now)
   const next = state.date === today ? { ...state } : { date: today }
 
@@ -222,7 +249,7 @@ export async function runDailyRadar({ root, now = new Date(), run = defaultRun, 
     return { radar, result: await run(root, radar), at: localTime(now) }
   }))
 
-  const lines = []
+  const lines = (await expiredDebtLinesOrWhy(root, now)).map((line) => `【已过期欠账】${line}`)
   for (const { radar, cached, result, at } of outcomes) {
     if (cached) {
       lines.push(`【${radar.label}】今天 ${cached.at} 已在本机跑过（别的会话先开了；摘要如下，新增数以当时为准；要重跑：pnpm run ${radar.script}）：`)
@@ -266,6 +293,9 @@ export async function runDailyRadar({ root, now = new Date(), run = defaultRun, 
   }
   lines.push(`→ ${NIGHTLY_POINTER}`)
 
+  // 官网群码到期前 3 天起每次开场都提；平时无输出。
+  for (const line of await qrLines()) lines.push(`【官网群码】${line}`)
+
   lines.push(competitiveRadarLine({ hasSkill: hasSkill('nomi-competitive-radar'), privateRepo, dirExists }))
   return { text: lines.join('\n'), state: next }
 }
@@ -302,7 +332,9 @@ export async function runSession({ root, env = process.env, now = () => new Date
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = process.env.CLAUDE_PROJECT_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-  runSession({ root })
+  // 文本实验固定钩子时刻，让本地缓存日和群码提醒共用同一时钟。
+  const instant = process.env.NOMI_RADAR_NOW
+  runSession({ root, now: instant ? () => new Date(instant) : undefined })
     .then((text) => process.stdout.write(`${text}\n`))
     .catch((error) => process.stdout.write(`【每日雷达】今天没查成：雷达 hook 自己出错（${error instanceof Error ? error.message : String(error)}）。不是没有新东西；请手动跑 pnpm run intake:radar 与 pnpm run radar:models。\n`))
     .finally(() => process.exit(0))

@@ -301,6 +301,7 @@ function buildPayload(payload: ItemizedPayload, input: unknown): WorkbenchProjec
     activeDocumentId,
     timeline: normalizeComposition(payload.timeline, { previewAspect: payload.previewAspect, storyboardAspect }),
     generationCanvas: payload.generationCanvas,
+    ...(payload.generationCanvasScopeStamp ? { generationCanvasScopeStamp: payload.generationCanvasScopeStamp } : {}),
     categories: normalizeCategories(payload.categories),
     generationCanvasLastSeq: payload.generationCanvasLastSeq,
     ...(payload.editingPanelLayout ? { editingPanelLayout: payload.editingPanelLayout } : {}),

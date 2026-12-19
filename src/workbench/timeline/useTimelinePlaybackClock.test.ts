@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { advanceTimelinePlayback } from './useTimelinePlaybackClock'
 import { createPreviewVideoMediaClockBridge, resolvePreviewMediaClockStatus } from '../preview/previewMediaSync'
+import { buildClipPlaybackSyncKey } from '../player/timelinePlayback'
+import { createDefaultTimeline } from './timelineMath'
+import { resolveTimelineTransitionsAtFrame } from './timelineTransition'
 import type { TimelineClip } from './timelineTypes'
 
 const SAMPLE_VIDEO_CLIP: TimelineClip = {
@@ -45,6 +48,31 @@ describe('timeline playback clock', () => {
       fps: 30,
       fractionalFrames: 0,
     })).toEqual({ frame: 780, fractionalFrames: 0, ended: true })
+  })
+
+  it('uses the bound incoming video from the first transparent frame through the 30 fps transition exit', () => {
+    const timeline = createDefaultTimeline()
+    timeline.fps = 30
+    const from = { ...SAMPLE_VIDEO_CLIP, id: 'from', startFrame: 0, endFrame: 45 }
+    const to = { ...SAMPLE_VIDEO_CLIP, startFrame: 45, offsetStartFrame: 0 }
+    timeline.tracks.find(track => track.type === 'video')!.clips = [from, to]
+    timeline.transitions = [{ type: 'fade', fromClipId: from.id, toClipId: to.id, durationFrames: 15 }]
+    const [{ toClip, startFrame, endFrame }] = resolveTimelineTransitionsAtFrame(timeline, 45)
+    const video = { currentTime: 0, readyState: 1, seeking: false, paused: false, ended: false } as HTMLVideoElement
+    const clipKey = buildClipPlaybackSyncKey(toClip, toClip.url!)
+    const bridge = {
+      ...createPreviewVideoMediaClockBridge(), video, clip: toClip, clipKey,
+      appliedElement: video, appliedClipKey: clipKey, appliedSeekEpoch: 0,
+    }
+    const read = (playheadFrame: number) => resolvePreviewMediaClockStatus({ bridge, playheadFrame, seekEpoch: 0, fps: timeline.fps })
+    expect(read(startFrame)).toEqual({ kind: 'buffering' })
+    Object.assign(video, { readyState: 2 })
+    expect(read(startFrame)).toEqual({ kind: 'media-time', frame: startFrame })
+    video.currentTime = 7 / 30
+    expect(read(startFrame)).toEqual({ kind: 'media-time', frame: 52 })
+    video.currentTime = 0.5
+    expect(read(endFrame - 1)).toEqual({ kind: 'media-time', frame: 60 })
+    expect(read(endFrame)).toEqual({ kind: 'media-time', frame: 60 })
   })
 
   it('switches between wall-clock, buffering pause, and video media-clock master cleanly', () => {

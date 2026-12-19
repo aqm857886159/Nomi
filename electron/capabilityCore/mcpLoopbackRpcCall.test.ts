@@ -14,7 +14,9 @@ function assertLauncherAcquisitionBoundary(file: string, source: string) {
     expect(source, file).not.toMatch(/fs\.writeFileSync\s*\(\s*instancePath\(/)
     return
   }
-  expect(source, file).toContain('runWithLiveInstance(')
+  // 转发口只在真调用时冷启（桥的 offline.boot → ensureLiveInstance），「能证明没写出去才冷启后重发」由桥按
+  // outboundRequestWasNeverWritten 判（docs/plan/2026-12-17-mcp-session-home.md）；stdio 启动器每次转发都走 runWithLiveInstance。
+  expect(source, file).toContain(file === 'mcpHttpForwarder.ts' ? 'ensureLiveInstance(' : 'runWithLiveInstance(')
   expect(source, file).not.toContain('isConnectionRefused(')
   expect(source, file).not.toMatch(/\battempt\s*>\s*0\b/)
 }

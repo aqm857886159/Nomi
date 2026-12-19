@@ -43,7 +43,7 @@ const UNION_USERS = [
   // 问的就是「任一档 / 全目录」：剥掉别的档留下的旧键、画档位轴、全目录有没有档案收这种参考、参考键普查、推广标记、改动碰到哪个参数键。
   'electron/shared/modelArchetypes/modeParams.ts',
   'src/workbench/generationCanvas/nodes/controls/useVariantAxisLiveOf.ts',
-  'src/workbench/generationCanvas/runner/nodeReferenceLayout.ts',
+  'electron/shared/canvas/edgeAdmission.ts',
   'electron/shared/modelArchetypes/referenceKeys.ts',
   'electron/providerAdapter/promotionMeta.ts',
   'src/workbench/generationCanvas/model/storyboardOverrides.ts',

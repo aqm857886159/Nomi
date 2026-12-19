@@ -1,0 +1,40 @@
+{
+  "name": "MCP 与回环 RPC 请求取消信号透传与中断守卫",
+  "subject": "mcp.request-cancellation",
+  "lifecycle": "execution",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/rpcError.ts",
+    "symbol": "throwIfRequestAborted"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/rpcError.ts",
+      "symbol": "throwIfRequestAborted"
+    },
+    {
+      "path": "electron/capabilityCore/mcpResultEnrichLive.ts",
+      "symbol": "dispatchAndEnrich"
+    },
+    {
+      "path": "electron/productionRun/productionRunMeaningfulEvents.ts",
+      "symbol": "readMeaningfulEvents"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/capabilityCore/rpcServer.ts",
+    "electron/capabilityCore/dispatcher.ts",
+    "electron/capabilityCore/mcpStdioServer.ts",
+    "electron/capabilityCore/dispatcherProduction.ts",
+    "electron/capabilityCore/generationDispatcher.ts",
+    "electron/capabilityCore/assetImportRoute.ts",
+    "electron/productionRun/productionRunService.ts"
+  ],
+  "parity_test": "electron/capabilityCore/rpcServerCancel.test.ts",
+  "since": "2026-12-17",
+  "notes": "回环 RPC（rpcServer）与直连 stdio（mcpStdioServer）统一经 DispatchContext.signal / MCP_REQUEST_SIGNAL 将 AbortSignal 透传进 dispatchAndEnrich 与 dispatch，在异步与可取消边界（素材导入、事件长轮询、生成派发）由 throwIfRequestAborted 与 readMeaningfulEvents 按 capability_cancelled 收敛。"
+}

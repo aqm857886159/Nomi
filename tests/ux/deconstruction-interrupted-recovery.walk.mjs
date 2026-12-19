@@ -31,14 +31,15 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { canvasFitViewButton, canvasResetView, canvasZoomPercent, canvasZoomSlider, closeCanvasViewOptions, newProjectEntry, switchWorkspace, collapseAgentPanel } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const root = makeTempDir('nomi-deconstruction-interrupted-recovery-')
 const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
 const userDataDir = path.join(root, 'user')
-const shotsDir = path.join(root, 'shots')
-for (const dir of [settingsDir, projectsDir, userDataDir, shotsDir]) fs.mkdirSync(dir, { recursive: true })
+const shotsDir = walkEvidenceDir()
+for (const dir of [settingsDir, projectsDir, userDataDir]) fs.mkdirSync(dir, { recursive: true })
 process.env.EVIDENCE_DIR = shotsDir
 
 const FIXTURE = path.join(repoRoot, 'tests/ux/fixtures/fixture-video.mp4')

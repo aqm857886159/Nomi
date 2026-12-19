@@ -8,6 +8,7 @@ import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { FIVE_FAILURE_CASES, PAID_RERUN_EXPECTED, fiveFailureRaws } from '../../observability/testSupport/fiveFailures'
 
 const mocks = vi.hoisted(() => ({
   toastPush: vi.fn(),
@@ -70,4 +71,17 @@ it('U1：全是结果不明 → 没有「重试」，动作是去任务中心', 
   const toast = await finishWith([{ nodeId: 'a', message: UNKNOWN }, { nodeId: 'b', message: UNKNOWN }])
   expect(toast.message).toBe(i18n.t('generationCommon.batchPlan.failed', { count: 2, tail: '' }))
   expect(toast.actionLabel).toBe(i18n.t('taskCenter.title'))
+})
+
+it('失败动作只读一张表 §四：五种失败一起失败 → 「重试失败的 N 个」的 N、能不能点、点了重跑哪几张，与今天的判法相等', async () => {
+  const raws = await fiveFailureRaws()
+  mocks.nodes = FIVE_FAILURE_CASES.map(node)
+  const expected = FIVE_FAILURE_CASES.filter((kind) => PAID_RERUN_EXPECTED[kind])
+  const toast = await finishWith(FIVE_FAILURE_CASES.map((kind) => ({ nodeId: kind, message: raws[kind] })))
+  expect(toast.message).toBe(i18n.t('generationCommon.batchPlan.failed', { count: FIVE_FAILURE_CASES.length, tail: '' }))
+  expect(toast.actionLabel).toBe(i18n.t('generationCommon.batchPlan.retryFailed', { count: expected.length }))
+  vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({ totalCount: expected.length, skipped: [], successes: [], failures: [] })
+  await toast.onAction()
+  await vi.waitFor(() => expect(runGenerationNodesByPlan).toHaveBeenCalledTimes(2))
+  expect([...vi.mocked(runGenerationNodesByPlan).mock.calls[1][0].waves.flat()].sort()).toEqual([...expected].sort())
 })

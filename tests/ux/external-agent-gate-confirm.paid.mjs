@@ -97,7 +97,8 @@ try {
 
   const preview = parseToolResult(await mcp.callTool('nomi_operation_preview', { leaseHandle, projectId, operationId }))
   if (preview.isError) throw new Error(`nomi_operation_preview 失败：${JSON.stringify(preview.json ?? preview.text)}`)
-  const contract = preview.json?.contract ?? {}
+  // contract 在结构化结果 nomiOutcome 里（electron/capabilityCore/mcpOperationResult.ts）；文本块 12-13 起是给人看的散文，不解析。
+  const contract = preview.outcome?.contract ?? {}
   if (contract.providerId !== MODEL.vendorKey || contract.modelId !== MODEL.modelKey) {
     throw new Error(`预览目录对不上：实际 ${contract.providerId}/${contract.modelId}，应是 ${MODEL.vendorKey}/${MODEL.modelKey}`)
   }

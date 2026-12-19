@@ -71,7 +71,11 @@ export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
   action:
     | { kind: 'cancel_generation_queue'; batchId: string; nodeId: string }
     | { kind: 'interrupt_generation'; nodeId: string }
-    | { kind: 'retry_generation'; nodeId: string }
+    /**
+     * 付费重跑。`lead`：动作表给这类失败的主动作不是重试（守卫拦下 / 服务商拒绝 / 余额不足）时由它领头，
+     * 重试退成行内的「仍要重试」——只长在这个变体上，「有领头却没有重跑入口」写不出来。
+     */
+    | { kind: 'retry_generation'; nodeId: string; lead?: TaskCenterFailureLead }
     /** 出高清没成：再出一次高清（只带样片号和清晰度），不是照节点设置重新生成一条样片；「全部重试」里也按它走。 */
     | { kind: 'retry_sample_final'; nodeId: string; sampleFinal: SampleFinalRequest }
     /** 已完成且未过期的样片：行内直接给「出高清」按钮（与 NodeSampleRow 同源走 confirmAndRunNode）。 */
@@ -80,6 +84,9 @@ export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
     | { kind: 'recover_generation'; nodeId: string }
     | null
 }
+
+/** 任务中心接得上的失败领头动作：换个模型（定位到节点并打开模型下拉）、去模型接入（原地开设置）。 */
+export type TaskCenterFailureLead = 'switch-model' | 'open-model-access'
 
 export type ProductionRunTaskCenterProjection = TaskCenterProjectionBase & {
   kind: 'production_run'

@@ -1,7 +1,7 @@
 // 付费走查的覆盖边界：每个 *.paid.mjs 要么走 openPaidWalk（自动配出网名单、被挡即失败、花钱前核闸），
 // 要么在 _paidRun.mjs 的例外表里写明理由与它自己的网络护栏。
 // 另钉一条（2026-10-24，B3 起因）：每个 buildMarkers 的标记都还原样留在产品源码里——被验的修复改写了，这里先红，不等付费那天。
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -18,6 +18,7 @@ import {
 } from './_paidRun.mjs'
 import { isApimartKeyCandidate } from '../../electron/shared/contracts/vendorAccountBalance'
 import { METASO_VENDOR_SEED } from '../../electron/catalog/metasoVendor.ts'
+import { APIMART_VENDOR_SEED } from '../../electron/catalog/apimartVendor.ts'
 import priceSnapshot from '../../electron/catalog/priceSnapshot.json'
 import { FAKE_RELAY_KEY } from './_relayVideoFixture.mjs'
 import { REHEARSAL_STATIONS } from './_paidNetwork.mjs'
@@ -326,7 +327,7 @@ describe('openPaidWalk · 接入先于开项目，不靠走查记得顺序', () 
       fs.writeFileSync(options.env.NOMI_WALK_NET_LOG, `${JSON.stringify({ kind: 'guard-loaded', layers: ['fetch', 'socket', 'chromium'] })}
 `)
       return {
-        report: {}, settingsDir: '', userDataDir: '', fixture: { close: async () => {} }, stopApp: async () => {},
+        report: {}, settingsDir: '', userDataDir: '', fixture: { close: async () => {} }, appProcessTrees: [], stopApp: async () => {},
         start: async () => ({ win }), newProject: async () => { calls.push('newProject'); return { projectId: 'project-1' } },
         finish: async () => {},
       }
@@ -533,6 +534,7 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
   const metaso = { vendorKey: 'metaso', modelKey: 'MiniMax-H3' }
   function fakeWalk({ media = [] } = {}) {
     const root = makeTempDir('nomi-rehearsal-walk-')
+    const appProcessTrees = []
     const tempRoot = path.join(root, 'isolated')
     const outputDir = path.join(root, 'evidence')
     const projectRoot = path.join(tempRoot, 'projects', 'p1')
@@ -546,7 +548,7 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
       const report = { tempRoot, outputDir, projectRoot }
       return {
         report, outputDir, settingsDir: path.join(tempRoot, 'settings'), userDataDir: path.join(tempRoot, 'user-data'), fixture: { close: async () => {} },
-        stopApp: async () => { seen.stopped += 1 },
+        appProcessTrees, stopApp: async () => { seen.stopped += 1 },
         start: async () => ({ win: { id: 'win' } }), newProject: async () => ({ projectId: 'project-1' }),
         finish: async (error, { collect } = {}) => {
           const failures = error ? [error] : []
@@ -567,8 +569,21 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
       startStandIn: vi.fn(async (options) => { const to = `http://127.0.0.1:${40000 + standInCount++}`; return { options, origin: to, redirect: { from: options.origin, to }, close: vi.fn(async () => {}) } }),
     }
     const vendorBlock = `${JSON.stringify({ kind: 'blocked', via: 'chromium', method: 'POST', host: 'api.apimart.ai', url: 'https://api.apimart.ai/v1/videos/generations' })}\n`
-    return { seen, deps, receipts, vendorBlock, root }
+    return { seen, deps, receipts, vendorBlock, root, appProcessTrees, tempRoot }
   }
+  // App 关窗后还在往隔离副本里写的子进程（12-17 两晚演练「隔离副本没删干净」的形状）：每 10ms 建目录、追加一行，
+  // 写 forMs 毫秒后自己退出；forMs 不给就一直写。
+  const lateWriter = (file, forMs) => {
+    const code = `const fs = require('node:fs'); const path = require('node:path'); const file = ${JSON.stringify(file)}; const end = ${forMs ?? 'Infinity'} + Date.now();
+      process.stdout.write('writing\\n'); const tick = () => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.appendFileSync(file, 'x'); if (Date.now() < end) setTimeout(tick, 10) }; tick()`
+    const child = spawn(process.execPath, ['-e', code], { stdio: ['ignore', 'pipe', 'ignore'] })
+    return { child, ready: new Promise((resolve) => child.stdout.once('data', resolve)) }
+  }
+  // 等写进程退出，有上限：收尾该停的没停（强杀退化），这里几秒内判红、点名 pid，不挂到用例超时。
+  // 用例的 finally 再按 pid 杀一遍，写进程不漏出测试。
+  const writerGone = (writer, timeout) => expect.poll(() => writer.child.exitCode === null && writer.child.signalCode === null, {
+    timeout, interval: 50, message: `写进程 pid ${writer.child.pid} 到 ${timeout}ms 还活着：收尾没把它停掉`,
+  }).toBe(false)
   const noKeyEnv = (root) => ({ NOMI_PAID_REHEARSAL: 'no-key', CI: '', APIMART_API_KEY: 'sk-real-looking-key-0123456789', NOMI_REAL_PROFILE_USER_DATA: path.join(root, 'no-such-real-profile') })
   const openAndLock = async (deps, env, models = MODELS) => {
     const paid = await openPaidWalk('x.paid.mjs', 'x', models, { ...deps, env })
@@ -592,9 +607,10 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     const standIn = deps.startStandIn.mock.calls[0][0]
     expect(standIn.origin).toBe('https://api.apimart.ai')
     expect(standIn.role).toBe('vendor')
+    // 余额答够付最贵的默认样：只答 1 时 Seedance 2.5 1080p（约 16.7 积分）的发送键会变成「去充值」，演练点了没有请求（12-17 archetype-batch1 停在 B）
     expect(standIn.freeAnswers).toEqual({
-      'GET /v1/balance': { remain_balance: 1 },
-      'GET /v1/user/balance': { remain_balance: 1 },
+      'GET /v1/balance': { remain_balance: 1000 },
+      'GET /v1/user/balance': { remain_balance: 1000 },
       'GET /api/pricing/models/all': { data: [] },
       'GET /api/pricing/model': { data: [] },
     })
@@ -730,6 +746,15 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     expect(deps.startStandIn).not.toHaveBeenCalled()
   })
 
+  it('APIMart 替身的余额够付最贵的默认样（Seedance 2.5 1080p 约 16.7 积分），发送键不被换成「去充值」；不认识的供应商仍只答 1', () => {
+    const answers = rehearsalFreeAnswers(APIMART_VENDOR_SEED)
+    const balances = Object.values(answers).map((body) => JSON.stringify(body)).join(' ')
+    const amounts = [...balances.matchAll(/:(\d+(?:\.\d+)?)/g)].map((match) => Number(match[1]))
+    expect(amounts.length).toBeGreaterThan(0)
+    for (const amount of amounts) expect(amount).toBeGreaterThanOrEqual(100)
+    expect(rehearsalFreeAnswers({ key: 'other', request: { method: 'get', path: '/v1/balance' }, successPath: 'remain_balance' })).toEqual({ 'GET /v1/balance': { remain_balance: 1 } })
+  })
+
   it('免费探测的回答从种子声明派生：成功判据字段 > 0（不卡接入页充值拦截），并覆盖账户余额与公开询价只读口', () => {
     expect(rehearsalFreeAnswers({ request: { method: 'get', path: '/v1/balance' }, successPath: 'remain_balance' })).toEqual({ 'GET /v1/balance': { remain_balance: 1 } })
     expect(rehearsalFreeAnswers({ request: { method: 'POST', path: '/estimate' }, successPath: 'data.credits' })).toEqual({ 'POST /estimate': { data: { credits: 1 } } })
@@ -776,6 +801,48 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     expect(receipts[0].verdict.passed).toBe(false)
     expect(process.exitCode).toBe(1)
     process.exitCode = 0
+  })
+
+  it('收尾时 App 的子进程还在往副本里写、在上限内退了：等它退完再删，副本删干净、演练照过', async () => {
+    const { seen, deps, receipts, vendorBlock, root, appProcessTrees, tempRoot } = fakeWalk()
+    const paid = await openAndLock({ ...deps, appTreeExitBoundMs: 10_000 }, noKeyEnv(root))
+    const writer = lateWriter(path.join(tempRoot, 'user-data', 'logs', 'main.log'), 800)
+    try {
+      await writer.ready
+      appProcessTrees.push([writer.child.pid])
+      fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, vendorBlock)
+      await paid.finish(undefined)
+      await writerGone(writer, 5_000)
+      // 不等就删：子进程接着写会把副本建回来（删完那一刻查不到，过一会儿又在了）。
+      expect(fs.existsSync(tempRoot)).toBe(false)
+      expect(paid.walk.report.isolatedCopyRemoved).toBe(true)
+      expect(paid.walk.report.appTreeLingering).toBeUndefined()
+      expect(receipts[0].verdict.passed).toBe(true)
+    } finally {
+      writer.child.kill('SIGKILL')
+      process.exitCode = 0
+    }
+  })
+
+  it('收尾时 App 的子进程到上限还开着副本里的文件：判红、报出 pid 和文件；照样强杀再删副本（凭据密文不留盘）', async () => {
+    const { seen, deps, receipts, vendorBlock, root, appProcessTrees, tempRoot } = fakeWalk()
+    const paid = await openAndLock({ ...deps, appTreeExitBoundMs: 300 }, noKeyEnv(root))
+    const writer = lateWriter(path.join(tempRoot, 'user-data', 'logs', 'main.log'))
+    try {
+      await writer.ready
+      appProcessTrees.push([writer.child.pid])
+      fs.appendFileSync(seen.options.env.NOMI_WALK_NET_LOG, vendorBlock)
+      await paid.finish(undefined)
+      await writerGone(writer, 3_000)
+      expect(paid.walk.report.result).toBe('failed')
+      expect(paid.walk.report.error).toContain(`pid ${writer.child.pid}`)
+      expect(paid.walk.report.appTreeLingering).toMatchObject([{ pid: writer.child.pid }])
+      expect(fs.existsSync(tempRoot)).toBe(false)
+      expect(receipts[0].verdict.passed).toBe(false)
+    } finally {
+      writer.child.kill('SIGKILL')
+      process.exitCode = 0
+    }
   })
 
   it('R7 · 演练里收据出现供应商任务号 → 判红（请求到了供应商）', async () => {
@@ -913,7 +980,7 @@ describe('paid walk · 服务商余额 / 额度错误判「未验证」，产品
       return {
         report, outputDir, settingsDir: path.join(tempRoot, 'settings'), userDataDir: path.join(tempRoot, 'user-data'),
         fixture: { close: async () => {}, unexpected: [] },
-        stopApp: async () => {},
+        appProcessTrees: [], stopApp: async () => {},
         start: async () => ({ win: { id: 'win' } }),
         newProject: async () => ({ projectId: 'project-1', projectRoot }),
         finish: async (error, options2 = {}) => finalizeRuntimeWalk(report, { error, ...options2, cleanup: [] }),

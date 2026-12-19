@@ -4,9 +4,11 @@ import { createServer } from 'vite'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect, screenshotSettled } from './_assert.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const output = makeTempDir('nomi-director-timeline-pointer-')
-process.env.EVIDENCE_DIR ??= path.join(output, 'feel')
+const tempRoot = makeTempDir('nomi-director-timeline-pointer-')
+const evidence = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
+process.env.EVIDENCE_DIR = evidence
 const fixturePath = '/director-timeline-pointer.html'
 const fixture = `<!doctype html><html><head><link rel="stylesheet" href="/tailwind.generated.css"></head><body><div id="app" data-shortcut-surface="canvas"></div><script type="module">
 import '/src/styles/index.css';
@@ -35,7 +37,7 @@ createRoot(host).render(React.createElement(DirectorStoreContext.Provider, {valu
 </script></body></html>`
 
 const server = await createServer({
-  cacheDir: path.join(output, 'vite'),
+  cacheDir: path.join(tempRoot, 'vite'),
   server: { host: '127.0.0.1', port: 0, hmr: false },
   plugins: [{
     name: 'director-timeline-pointer-fixture',
@@ -99,7 +101,7 @@ try {
       return state.findObject(window.fixture.id).motionTrajectory.filter(key => state.selection.selectedWaypointIds.includes(key.id)).map(key => key.time)
     })).toEqual([1, 2])
   })
-  await screenshotSettled(page, { path: path.join(output, 'shots', 'range-selected.png') })
+  await screenshotSettled(page, { path: path.join(evidence, 'range-selected.png') })
   if (errors.length) throw new Error(errors.join('\n'))
   if (failures) throw new Error(`${failures} pointer interaction failures`)
 } finally {

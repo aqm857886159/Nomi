@@ -112,7 +112,7 @@ describe('laneClient', () => {
     expect(bridge.send).toHaveBeenCalledTimes(2)
     await client.prompt('New action after reopening')
     expect(bridge.send).toHaveBeenNthCalledWith(3, { kind: 'workspace-open', binding })
-    expect(bridge.send).toHaveBeenLastCalledWith({ kind: 'prompt', text: 'New action after reopening', workspaceId: 'new',
+    expect(bridge.send).toHaveBeenLastCalledWith({ kind: 'prompt', submittedAt: expect.any(Number), text: 'New action after reopening', workspaceId: 'new',
       expectedLane: 'main', expectedSessionId: 's-1' })
   })
 
@@ -143,7 +143,7 @@ describe('laneClient', () => {
     expect(client.context()?.subscriptionId).toBe('b')
     await client.prompt('Only B')
     expect(bridge.send).toHaveBeenCalledTimes(3)
-    expect(bridge.send).toHaveBeenLastCalledWith({ kind: 'prompt', text: 'Only B', workspaceId: 'b' })
+    expect(bridge.send).toHaveBeenLastCalledWith({ kind: 'prompt', submittedAt: expect.any(Number), text: 'Only B', workspaceId: 'b' })
   })
 
   it('does not send A input to B when project selection changes during fresh authorization', async () => {
@@ -260,9 +260,9 @@ describe('laneClient', () => {
     await client.deleteLane('research')
     await client.abort()
     expect(sent).toEqual([
-      { kind: 'prompt', text: 'Append a line.' },
-      { kind: 'steer', text: 'Landscape, not portrait.' },
-      { kind: 'follow-up', text: 'Then export it.' },
+      { kind: 'prompt', submittedAt: expect.any(Number), text: 'Append a line.' },
+      { kind: 'steer', submittedAt: expect.any(Number), text: 'Landscape, not portrait.' },
+      { kind: 'follow-up', submittedAt: expect.any(Number), text: 'Then export it.' },
       { kind: 'cancel-queued', entryId: 'entry-7' },
       { kind: 'lane-select', laneName: 'research' },
       { kind: 'lane-create', laneName: 'research' },
@@ -293,11 +293,11 @@ describe('laneClient', () => {
     await client.say('横屏', 'secondary')
 
     expect(sent).toEqual([
-      { kind: 'prompt', text: '横屏' },
-      { kind: 'steer', text: '横屏' },
-      { kind: 'follow-up', text: '横屏' },
-      { kind: 'steer', text: '横屏' },
-      { kind: 'follow-up', text: '横屏' },
+      { kind: 'prompt', submittedAt: expect.any(Number), text: '横屏' },
+      { kind: 'steer', submittedAt: expect.any(Number), text: '横屏' },
+      { kind: 'follow-up', submittedAt: expect.any(Number), text: '横屏' },
+      { kind: 'steer', submittedAt: expect.any(Number), text: '横屏' },
+      { kind: 'follow-up', submittedAt: expect.any(Number), text: '横屏' },
     ])
   })
 
@@ -307,7 +307,7 @@ describe('laneClient', () => {
     push(workspace(projection('idle')))
     expect(client.intent('横屏').secondary).toBeUndefined()
     await client.say('横屏', 'secondary')
-    expect(sent).toEqual([{ kind: 'prompt', text: '横屏' }])
+    expect(sent).toEqual([{ kind: 'prompt', submittedAt: expect.any(Number), text: '横屏' }])
   })
 
   it('answers with a named failure when the bridge is absent, instead of throwing or pretending', async () => {
@@ -527,4 +527,39 @@ describe('C23 late history delivery', () => {
       client.dispose()
     }
   })
+})
+
+it.each(['close', 'dispose'] as const)('acknowledges a publication once and cancels pending frames on %s', async action => {
+  const { bridge, push } = fakeBridge()
+  const frames = new Map<number, FrameRequestCallback>()
+  let seq = 0
+  const cancel = vi.fn((id: number) => frames.delete(id))
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    frames.set(++seq, cb)
+    return seq
+  })
+  vi.stubGlobal('cancelAnimationFrame', cancel)
+  try {
+    bridge.send = vi.fn().mockResolvedValue({ ok: true, workspaceId: 'w' })
+    const client = createLaneClient(bridge)
+    await client.open({ projectId: 'a', immutableProjectUuid: 'uuid-a', projectGeneration: 1 })
+    const publish = (seq: number) => push({ ...workspace({ ...projection('done'),
+      tracePublish: { runId: 'r', seq, publishedAtEpochMs: 1, settledToolCallIds: [] } }), workspaceId: 'w' })
+    publish(1)
+    publish(1)
+    expect(frames.size).toBe(1)
+    expect(bridge.send).toHaveBeenCalledTimes(1)
+    frames.get(1)!(10)
+    frames.delete(1)
+    expect(bridge.send).toHaveBeenLastCalledWith({ kind: 'trace-visible-ack', runId: 'r', seq: 1,
+      workspaceId: 'w', expectedLane: 'main', expectedSessionId: 's-1' })
+    publish(2)
+    expect(frames.size).toBe(1)
+    await client[action]()
+    for (const callback of frames.values()) callback(20)
+    expect(bridge.send).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'trace-visible-ack', seq: 2 }))
+    expect(cancel).toHaveBeenCalledWith(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

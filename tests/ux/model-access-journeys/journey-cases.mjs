@@ -6,6 +6,7 @@ import { JourneyBlocked, JourneyFailure } from './evidence.mjs'
 import { addCanvasNodeFromRail } from '../_canvasRail.mjs'
 import { addTextNode } from '../_textTasksSteps.mjs'
 import { stationTimeout } from '../_station-budget.mjs'
+import { paidProviderKey } from '../_paidProviderKey.mjs'
 import { uiText, uiTextPattern } from '../full-walk/invariants.mjs'
 
 async function requireVisible(locator, code, message, timeout = 5000) {
@@ -477,7 +478,7 @@ async function knownSingleKey(journey, ui, fixture, recorder) {
     await ui.screenshot('known-provider-key-form')
     return { provider: 'APIMart', credentialFields: 1 }
   })
-  const key = process.env.APIMART_API_KEY
+  const key = paidProviderKey('APIMART_API_KEY')
   if (!key) throw new JourneyBlocked('real-provider-key-missing', 'J02 需要真实 APIMart Key；已验证真实 UI 入口，但不能把 fixture 冒充已知平台 canary')
 }
 
@@ -500,7 +501,7 @@ async function multiCredentialAudio(journey, ui, fixture, recorder) {
   // endpoint, which a zero-credit fixture must not impersonate — same honest stop
   // as J02's known-vendor canary.
   const appId = process.env.VOLCENGINE_SPEECH_APP_ID
-  const token = process.env.VOLCENGINE_SPEECH_ACCESS_TOKEN
+  const token = paidProviderKey('VOLCENGINE_SPEECH_ACCESS_TOKEN')
   if (!appId || !token) throw new JourneyBlocked('real-audio-credentials-missing', 'J03 需要真实火山豆包语音 App ID + Access Token；已验证复合凭证 UI 入口，但不能用 fixture 冒充真实语音端点')
 }
 

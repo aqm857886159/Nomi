@@ -25,6 +25,9 @@ export const zhGenerationCommon = {
     queueOnly: '这版 ComfyUI 只能安全移除排队任务；如果任务已经运行，它会在本地继续完成',
     failed: '没能确认 ComfyUI 已取消任务；它可能仍在本地运行',
   },
+  localTaskCancel: {
+    failed: '没能确认本机任务已停下；它可能还在运行',
+  },
   hostingDisabled: '参考素材没传上去；需要的话可以在设置里允许第三方公共临时托管。',
   provenance: {
     dialogAria: '生成记录',
@@ -395,7 +398,7 @@ export const zhGenerationCommon = {
       },
       quota: {
         reason: '配额或限流',
-        hint: '服务商返回：配额已用尽或触发限流。请稍后重试，或在「设置 → 模型」换一个模型。',
+        hint: '服务商返回：配额已用尽或触发限流。请稍后重试，或换个模型。',
       },
       pollTimeout: {
         reason: '生成超时',
@@ -479,7 +482,7 @@ export const zhGenerationCommon = {
       requestRejected: {
         reason: '服务商拒绝了这次请求',
         hint: '原样重试多半还会被拒，换个模型试试。',
-        hintDetails: '原样重试多半还会被拒。可以去设置里换个模型，或在技术详情里看服务商原话。',
+        hintDetails: '原样重试多半还会被拒。可以换个模型，或在技术详情里看服务商原话。',
         hintBesideQuote: '原样重试多半还会被拒。原话说的能改就改，不能改就换个模型或反馈给我们。',
         hintNoDetail: '服务商没给出可读的原因，原样重试多半还会被拒。换个模型，或点「反馈问题」把详情发给我们。',
       },
@@ -502,8 +505,8 @@ export const zhGenerationCommon = {
         hint: '',
       },
       submissionNotSent: {
-        reason: '这次生成没有发出去，停在了这台电脑上',
-        hint: '请求还没离开这台电脑就停下了，服务商没有收到它，也就不会有重复提交的问题。常见原因：出网被拦（代理 / 防火墙 / 网络设置）、密钥缺失或请求头里有非法字符、参考素材读不到。具体原因见下方技术详情；处理好之后可以换个模型，或直接重试。',
+        reason: '这次请求没有发出去，停在了这台电脑上',
+        hint: '服务商没收到。常见原因：出网被拦、密钥缺失或请求头有非法字符、参考素材读不到。',
       },
       // 已生成、取回失败（#975 A2）：只给「去任务面板重新取回」，绝不给重试——重试 = 再生成一份新的。
       outputRetrievalFailed: {
@@ -1707,7 +1710,7 @@ export const zhGenerationCommon = {
     },
     description: {
       submissionUnknown: '请求可能已经到达供应商；再次提交可能重复，后续任务已停在安全边界。',
-      outputRetrievalFailed: '服务商那边已经做完了，是下载回项目这一步没成。点「重新取回」只会再查一次、再下载一次，不会重新生成。',
+      outputRetrievalFailed: '服务商已经做完，只是下载回项目这一步没成。再取一次只会重新下载，不会重新生成。',
       approvalRequired: '请核对当前制作范围；批准前不会继续调用模型。',
       directionGate: '方向定了才会拟分镜。这一步不调用模型。',
       sampleGate: '先看这一镜样片：满意就继续剩下的镜头，不满意就停下来修改。',
@@ -2034,7 +2037,7 @@ export const zhGenerationCommon = {
   recoverable: {
     aria: '任务可能已在上游完成，可重新取回结果',
     title: '任务可能已在上游完成',
-    description: '等待已超上限，但上游可能仍出了片。点下面的「重新取回」直接拉回，不用去服务商后台下载。',
+    description: '等待已超上限，上游可能已经出片。再取一次只是查询，不会重新生成。',
     recovering: '正在拉取…',
     dismiss: '标记失败',
     markedFailed: '已标记为失败：没有找回结果。可以重新生成。',
@@ -2044,7 +2047,7 @@ export const zhGenerationCommon = {
     stillUpstream: '任务仍在上游进行，请稍后再次拉取。',
     timedOut: '取回卡在「等待结果」这一步：等到上限还没有结果（任务号 {{taskId}}）。',
     unavailableTitle: '查不到这一单的结果',
-    unavailableDescription: '多半是模型或 Key 现在用不了，Nomi 没法去服务商那边查。恢复后点「重新取回」，不会重新生成。这单不要了就点「标记失败」。',
+    unavailableDescription: '多半是模型或 Key 现在用不了，Nomi 没法去服务商那边查。恢复后再取回，不会重新生成。',
   },
   // 生成的某一步等不到回音、到点收场时的说法（runner/generationPhaseDeadline）。每句都说清钱在哪、下一步是什么。
   phaseDeadline: {
@@ -2122,6 +2125,9 @@ export const enGenerationCommon = {
   comfyuiCancel: {
     queueOnly: 'This ComfyUI version can only remove queued jobs safely. A running job will continue locally.',
     failed: 'Nomi could not confirm that ComfyUI cancelled the job. It may still be running locally.',
+  },
+  localTaskCancel: {
+    failed: 'Nomi could not confirm that the local task stopped. It may still be running.',
   },
   hostingDisabled: 'Reference assets could not be uploaded; allow third-party public temporary hosting in Settings if needed.',
   provenance: {
@@ -2485,7 +2491,7 @@ export const enGenerationCommon = {
       },
       quota: {
         reason: 'Quota or rate limit',
-        hint: 'Provider returned: quota exhausted or rate-limited. Try again later or choose another model in Model access.',
+        hint: 'Provider returned: quota exhausted or rate-limited. Try again later, or switch models.',
       },
       pollTimeout: {
         reason: 'Generation timed out',
@@ -2569,7 +2575,7 @@ export const enGenerationCommon = {
       requestRejected: {
         reason: 'The provider rejected this request',
         hint: 'Retrying as is will likely fail again; try switching models.',
-        hintDetails: "Retrying as is will likely fail again. You can switch models in Settings, or see the provider's message in Technical details.",
+        hintDetails: "Retrying as is will likely fail again. You can switch models, or see the provider's message in Technical details.",
         hintBesideQuote: "Retrying as is will likely fail again. If you can't fix what the message asks, switch models or report it to us.",
         hintNoDetail: 'The provider gave no readable reason; retrying as is will likely fail again. Switch models, or use Report Issue to send us the details.',
       },
@@ -2590,8 +2596,8 @@ export const enGenerationCommon = {
         hint: '',
       },
       submissionNotSent: {
-        reason: 'This generation was never sent; it stopped on this computer',
-        hint: 'The request stopped before it left this computer, so the provider never received it and it cannot be submitted twice. Common causes: outbound traffic was blocked (proxy, firewall or network settings), a missing or malformed API key or request header, or an unreadable reference file. The technical details below say which; once it is fixed you can switch to another model, or simply retry.',
+        reason: 'This request never left this computer',
+        hint: 'The provider never received it. Common causes: blocked outbound traffic, a missing or malformed API key or header, or an unreadable reference file.',
       },
       outputRetrievalFailed: {
         reason: 'Generated, but the result could not be retrieved',
@@ -3749,7 +3755,7 @@ export const enGenerationCommon = {
     },
     description: {
       submissionUnknown: 'The request may have reached the provider. Retrying could submit it twice, so later work is paused at a safe boundary.',
-      outputRetrievalFailed: 'The provider finished this shot; downloading it into your project failed. “Retrieve again” only checks the task and downloads it once more — it does not generate again.',
+      outputRetrievalFailed: 'The provider finished this shot; downloading it into your project failed. Retrieving again only downloads it once more — it does not generate again.',
       approvalRequired: 'Review the production scope. No model will run before approval.',
       directionGate: 'The storyboard is drafted only after the direction is set. This step calls no model.',
       sampleGate: 'Check this one sample shot: approve to continue the rest, or stop and revise this shot.',
@@ -4077,8 +4083,7 @@ export const enGenerationCommon = {
   recoverable: {
     aria: 'The upstream task may have completed; retrieve the result again',
     title: 'The upstream task may have completed',
-    description:
-      'The wait timed out, but the provider may still have produced the result. Click “Retrieve again” to get it back without downloading it from the provider dashboard.',
+    description: 'The wait timed out, but the provider may have finished. Retrieving only checks; it doesn’t generate again.',
     recovering: 'Retrieving…',
     dismiss: 'Mark Failed',
     markedFailed: 'Marked as failed: the result was not retrieved. You can generate it again.',
@@ -4089,7 +4094,7 @@ export const enGenerationCommon = {
     timedOut: 'Retrieval stopped while waiting for the result: the wait limit was reached (task {{taskId}}).',
     unavailableTitle: 'Can’t check this task right now',
     unavailableDescription:
-      'The model or API key most likely isn’t available right now, so Nomi can’t ask the provider about this task. Once it’s back, click “Retrieve again”; nothing is generated again. If you don’t want this task anymore, click “Mark Failed”.',
+      'The model or API key most likely isn’t available right now, so Nomi can’t ask the provider about this task. Once it’s back, retrieve it again; nothing is generated again.',
   },
   phaseDeadline: {
     resultSilent:

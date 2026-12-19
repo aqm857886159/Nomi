@@ -1,0 +1,253 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-16-dated-debts-pr-scope",
+  "problem_type": "提交检查随 UTC 日期变化，维护者的时间责任落在交付链上",
+  "symptom": "三笔 12-31 对照债在次日令 main 的框架边界检查退出 1，合并收据随之失败。#2306 模拟 2027-01-01 的 main push 时，test:related 的 H0 单轮降幅跌到 29.00%。",
+  "direct_cause": "门岗把到期当作提交错误。改为提醒后，H0 仍把提醒计入开场字节数。实验最初继承外部日期，随后将欠账日与缓存日同定为 2026-12-16，导致 #2312 回放中 12-15 到期的账仍进入正文。",
+  "class_root": "门岗设计没有区分登记结构与日历事实。#2007 要求提交检查钉住已提交状态，按日期追责应归定时汇总。",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "affected_population": [
+    "本机任务分支、PR、合并队列、主线和夜跑维护者"
+  ],
+  "scope_paths": [
+    "scripts/lib/datedDebts.mjs",
+    "scripts/nightly-walk-summary.mjs",
+    "scripts/framework-boundary-lib.mjs",
+    "scripts/framework-surface-lib.mjs",
+    "scripts/concept-owners-deadlines.mjs",
+    "scripts/check-framework-boundary.mjs",
+    "scripts/check-framework-surface.mjs",
+    "scripts/check-concept-owners.mjs",
+    "scripts/pre-push-contracts.mjs",
+    "scripts/merge-preflight.mjs",
+    "scripts/daily-radar-session.mjs",
+    "evals/t-text/arms.mjs"
+  ],
+  "entry_points": [
+    "三道提交门岗与推送汇总",
+    "合并前扫描和每日开场雷达",
+    "nightly-walkthroughs 的定时与手动汇总",
+    "test:related 的 H0 测量与共用开场夹具的两级文本实验"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows",
+      "checked_at": "2026-12-17",
+      "purpose": "核实 PR 合并提交、合并组与定时事件的区别"
+    }
+  ],
+  "invariants": [
+    "同一合法登记跨日不改变本机、PR、合并组或 main 的退出码。过期和临期必须逐笔提醒，非法日期必须失败。",
+    "仅夜跑汇总因过期判红，报告、恢复判定与退出码共用同一结论。合并前和开场现读欠账。",
+    "两组 H0 都要执行真实钩子，外部日历变化不能改变测得的雷达正文。真实会话仍按当日逐笔显示过期 ID、主人和到期日。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/lib/datedDebts.mjs",
+    "tests": [
+      "scripts/lib/datedDebts.node-test.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-02",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/daily-radar-session.mjs",
+      "symbol": "loadDatedDebts"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/lib/datedDebts.mjs",
+      "symbol": "loadDatedDebts"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "loadDatedDebts"
+    },
+    {
+      "kind": "write",
+      "path": "evals/t-text/arms.mjs",
+      "symbol": "hookEnvironment"
+    },
+    {
+      "kind": "write",
+      "path": "evals/t-text/claude-tier2.mjs",
+      "symbol": "hookEnvironment"
+    },
+    {
+      "kind": "write",
+      "path": "evals/t-text/run-tier1.mjs",
+      "symbol": "measureArms"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/concept-owners-deadlines.mjs",
+      "symbol": "assessDebt"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/framework-boundary-lib.mjs",
+      "symbol": "assessDebt"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/framework-surface-lib.mjs",
+      "symbol": "assessDebt"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/lib/datedDebts.mjs",
+      "symbol": "dueStatus"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/lib/datedDebts.mjs",
+      "symbol": "assessDebt"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "dueSoonReportLines"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "assessDebt"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "summarizeRows"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/pre-push-contracts.mjs",
+      "symbol": "datedDebtWarnings"
+    }
+  ],
+  "door_reduction": {
+    "before": 17,
+    "after": 15
+  },
+  "generality_proof": "四种欠账共用日期和严重度判定，不读分支或差异。登记只读，提交侧默认提醒，只有夜跑显式启用严格判定。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "summarizeRows",
+      "responsibility": "定时和手动夜跑共享的报告入口。仅此处以严格模式调用 assessDebt，统一决定欠账阻断、报告、恢复状态与 CLI 退出码。"
+    },
+    {
+      "path": "evals/t-text/arms.mjs",
+      "symbol": "hookEnvironment",
+      "responsibility": "两级实验的缓存与群码共用 2026-12-16 09:00 UTC，欠账独立按 1970-01-01 判定。真实会话仍按当日读取登记。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/framework-boundary-lib.mjs",
+      "entry_point": "evaluateReferenceConformance",
+      "disposition": "enforced",
+      "evidence": "自研债和参考对照共享判定，未交付只提醒，登记和棘轮错误仍失败。"
+    },
+    {
+      "path": "scripts/framework-surface-lib.mjs",
+      "entry_point": "evaluateSurface",
+      "disposition": "enforced",
+      "evidence": "接触面字段过期进警告，非法日期和派生矛盾仍报错。"
+    },
+    {
+      "path": "scripts/concept-owners-deadlines.mjs",
+      "entry_point": "evaluateExceptionDeadlines",
+      "disposition": "enforced",
+      "evidence": "例外过期不再产生阻断项，非法日期仍进 registry-invalid。"
+    },
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "entry_point": "dueSoonReportLines",
+      "disposition": "enforced",
+      "evidence": "过期组在前，逐笔列出主人和日期，不参与合并结论。"
+    },
+    {
+      "path": "scripts/daily-radar-session.mjs",
+      "entry_point": "runDailyRadar",
+      "disposition": "enforced",
+      "evidence": "每次会话重读工作树，损坏或缺失时明说没查成。"
+    },
+    {
+      "path": "evals/t-text/arms.mjs",
+      "entry_point": "measureArms",
+      "disposition": "enforced",
+      "evidence": "临时仓的 12-15 到期项在 12-16 须具名提醒。用 hookEnvironment 覆盖外部日期后，两仓雷达正文须逐字相同，字节数与 measureArms 一致。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次滚日都可能重现。#2010 从 PR 作用域隔离改为提交侧只提醒，避免 main 仍因日期阻断 delivery:verify-merged。",
+    "same_class_scan": [
+      "旧方案在 684856c82 回放 #801、#840、#1841、#1989 所在四日，62 个已合 PR 中 38 个无关。Git 无法证明实际阻塞数或时长。",
+      "node scripts/door-map.mjs dueStatus dueSoonReportLines summarizeRows assessDebt datedDebtWarnings loadDatedDebts hookEnvironment measureArms --roots=scripts,evals 核对三门、推送、合并、开场、夜跑和文本实验。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/nightly-walk-summary.mjs",
+    "invariant": "合法日期在提交门岗只能改变提醒，只有夜跑汇总可将逾期升级为错误。",
+    "failure_mode": "提交门岗拒绝无效日期。夜跑过期逐笔报错且退出 1，雷达读坏提示没查成。",
+    "exception_policy": "none",
+    "strategy": "三门与夜跑共用 assessDebt，只有 summarizeRows 能将合法日期升级为阻断。用 12-15 旧案、12-31 真登记及非法日期对照。test:related 比较到期日与远期的开场钩子正文，有差异或丢失缓存摘要即失败。复查时发现任何日历误拦、漏报或夜跑漏红即重开。",
+    "artifacts": [
+      "scripts/lib/datedDebts.mjs",
+      "scripts/nightly-walk-summary.mjs",
+      "evals/t-text/arms.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/lib/datedDebts.node-test.mjs",
+    "scripts/check-framework-boundary.node-test.mjs",
+    "scripts/nightly-walk-summary.node-test.mjs",
+    "scripts/check-concept-owners.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs",
+    "scripts/pre-push-structure.node-test.mjs",
+    "scripts/check-framework-surface.node-test.mjs",
+    "scripts/daily-radar-session.node-test.mjs",
+    "evals/t-text/t-text.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/lib/datedDebts.node-test.mjs",
+    "scripts/check-framework-boundary.node-test.mjs",
+    "scripts/nightly-walk-summary.node-test.mjs",
+    "scripts/check-concept-owners.node-test.mjs",
+    "scripts/merge-preflight.node-test.mjs",
+    "scripts/pre-push-structure.node-test.mjs",
+    "scripts/check-framework-surface.node-test.mjs",
+    "scripts/daily-radar-session.node-test.mjs",
+    "evals/t-text/t-text.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/lib/datedDebts.mjs",
+      "scripts/framework-boundary-lib.mjs",
+      "scripts/framework-surface-lib.mjs",
+      "scripts/concept-owners-deadlines.mjs"
+    ],
+    "rationale": "删除三门独立的过期阻断及按路径分流机制，移除历史回放脚本。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "依赖的是本仓登记与事件约定，Git 路径和既有门岗复用，无第三方包升级。",
+    "exit_criteria": []
+  },
+  "migration": "沿用三本登记，无需补范围或迁移数据。",
+  "residual_risks": [
+    "本地 Git 不含未合入 PR 的完整 CI 日志，重叠时间只用于估计暴露。",
+    "真实远端 Actions 由协调线在合入前后复核。"
+  ]
+}

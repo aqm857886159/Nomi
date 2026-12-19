@@ -21,17 +21,42 @@
     },
     {
       "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "isPlayInterruption"
+    },
+    {
+      "path": "src/workbench/preview/previewMediaSync.ts",
       "symbol": "syncMediaElementAudio"
     },
     {
       "path": "src/workbench/preview/previewStageSnapshot.ts",
       "symbol": "buildPreviewStageRenderKey"
+    },
+    {
+      "path": "src/workbench/player/timelinePlayback.ts",
+      "symbol": "isContinuousClipSplit"
+    },
+    {
+      "path": "src/workbench/preview/previewVideoStagePlan.ts",
+      "symbol": "createPreviewVideoStagePlanner"
+    },
+    {
+      "path": "src/workbench/preview/previewVideoStagePlan.ts",
+      "symbol": "videoStageOverlay"
+    },
+    {
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "PreviewStageLayer"
+    },
+    {
+      "path": "src/workbench/preview/PreviewVideoStage.tsx",
+      "symbol": "PreviewVideoStage"
     }
   ],
   "forbidden_derivations": [],
   "parity_test": "src/workbench/preview/previewPlaybackClockSync.test.tsx",
   "allowed_consumers": [
     "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/preview/previewAudioOutput.ts",
     "src/workbench/preview/TimelinePreview.tsx",
     "src/workbench/preview/TimelineTransitionLayer.tsx",
     "src/workbench/preview/usePreviewVideoPlayheadSync.ts",
@@ -39,8 +64,10 @@
     "src/workbench/timeline/useTimelinePlaybackClock.ts",
     "src/workbench/timeline/TimelineMiniPreview.tsx",
     "src/workbench/generationCanvas/nodes/ClipNode.tsx",
-    "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx"
+    "src/workbench/generationCanvas/nodes/ClipNodePreview.tsx",
+    "src/workbench/preview/PreviewVideoStage.tsx",
+    "src/workbench/preview/previewVideoStagePlan.ts"
   ],
   "since": "2026-12-13",
-  "notes": "合同 docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json：所有预览 <video> 与 BGM <audio> 经 previewMediaSync.ts 统一执行显式寻道（仅暂停/seekEpoch 递增/片段身份切换/元素重挂/起播写 currentTime，彻底删除 0.3s 漂移硬寻道）、单视频媒体主时钟与缓冲暂停、以及差值 >0.001 的幂等音量写入；PreviewStagePlayer 经 buildPreviewStageRenderKey 按离散状态订阅，消除稳态播放期逐帧重渲。"
+  "notes": "合同 docs/fixes/2026-12-13-preview-igpu-stutter.root-cause.json：所有预览 <video> 与 BGM <audio> 经 previewMediaSync.ts 统一执行显式寻道（仅暂停/seekEpoch 递增/片段身份切换/元素重挂/起播写 currentTime，彻底删除 0.3s 漂移硬寻道）、单视频媒体主时钟与缓冲暂停。DOM 音量和预览增益共用 0.001 阈值，静音和满量精确写入。PreviewStagePlayer 经 buildPreviewStageRenderKey 按离散状态订阅，消除稳态播放期逐帧重渲。见 docs/fixes/2026-12-16-preview-keyed-stage.root-cause.json。主舞台按连续源区间分段，只有可渲染转场切断连续拆分。待命预定位但不持钟，入片在绘制前接管时钟，转场入口至退出持续按同一视频的媒体时间推进，未就绪时等待，图片和空隙无视频时沿用墙钟，显式寻道仍可回退。"
 }

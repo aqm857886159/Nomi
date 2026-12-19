@@ -4,6 +4,18 @@ export function findClipByType(activeClips: TimelineClip[], type: TimelineClip['
   return activeClips.find((clip) => clip.type === type) || null
 }
 
+// 编辑片段可以不同，解码仍可沿同一条源时间线向前走。
+export function isContinuousClipSplit(
+  previous: TimelineClip,
+  current: TimelineClip,
+  previousUrl: string,
+  currentUrl: string,
+): boolean {
+  return previous.endFrame === current.startFrame
+    && previousUrl === currentUrl
+    && (previous.offsetStartFrame ?? 0) + (previous.endFrame - previous.startFrame) === (current.offsetStartFrame ?? 0)
+}
+
 export function resolveVideoClipMediaTimeSeconds(params: {
   clip: TimelineClip
   playheadFrame: number
@@ -11,7 +23,7 @@ export function resolveVideoClipMediaTimeSeconds(params: {
 }): number {
   const fps = Math.max(1, params.fps)
   const relativeFrame = Math.max(0, params.playheadFrame - params.clip.startFrame)
-  return (params.clip.offsetStartFrame + relativeFrame) / fps
+  return ((params.clip.offsetStartFrame ?? 0) + relativeFrame) / fps
 }
 
 /**
@@ -27,7 +39,7 @@ export function resolveTimelineFrameFromMediaTime(params: {
 }): number {
   const fps = Math.max(1, params.fps)
   if (!Number.isFinite(params.mediaTimeSeconds)) return params.clip.startFrame
-  const relativeFrames = Math.round(params.mediaTimeSeconds * fps) - params.clip.offsetStartFrame
+  const relativeFrames = Math.round(params.mediaTimeSeconds * fps) - (params.clip.offsetStartFrame ?? 0)
   const rawFrame = params.clip.startFrame + relativeFrames
   return Math.max(params.clip.startFrame, Math.min(params.clip.endFrame, rawFrame))
 }

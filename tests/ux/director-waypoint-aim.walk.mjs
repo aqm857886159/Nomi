@@ -3,6 +3,8 @@
 import fs from 'node:fs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { launchDirectorBrowser, resolveDirectorDevServer } from './_directorLab.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+import path from 'node:path'
 const folder = '.tmp/director-full-audit-20260907'
 const fixture = `${folder}/waypoint-aim.html`
 fs.mkdirSync(folder, { recursive: true })
@@ -71,7 +73,7 @@ try {
     await page.getByRole('option', { name: 'Target', exact: true }).click()
     expect((await points()).map(p=>p.yaw)).toEqual([0,45,90])
     expect((await points()).every(p=>p.lookAtObjectId===undefined)).toBe(true)
-    await page.screenshot({path:`${folder}/waypoint-aim.png`})
+    await page.screenshot({path:path.join(walkEvidenceDir(), 'waypoint-aim.png')})
     await undo(); expect(await project()).toEqual(before)
   })
   await run('batch pitch and roll can be edited and reset independently', async () => {

@@ -10,6 +10,7 @@ import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
 import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
+import { sampleBillingRequest } from '../../shared/videoCapabilities/sampleMode'
 import { modelKindForTaskKind } from '../../shared/capabilityModeManifest'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 
@@ -41,6 +42,9 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   'happywan': new Set(['model_parameters']),
   // Seedance 2.5：seconds × resolution tier；nsfw_check 审核接口不计费；output_format / return_last_frame 不在计费因素里。
   'seedance-2.5': new Set(['output_format', 'return_last_frame', 'nsfw_check']),
+  // 2026-12-19 核对官方 URL：electron/shared/modelArchetypes/seedream5Pro.ts:47
+  // /en/api-reference/images/seedream-5-0-pro/generation.md — jpeg / png 不改档价，仅关闭审核时明确无审核费。
+  'seedream-5-0-pro': new Set(['output_format']),
   // 计费说明：complexity 无单独费用；output_format (png/jpeg/webp 静态图) 与 moderation (low/auto) 不在 size_quality_token_formula 计费因子里。
   'gpt-image-2.6-flare': new Set(['complexity', 'output_format', 'moderation']),
   'gpt-image-2.6-sunburst': new Set(['complexity', 'output_format', 'moderation']),
@@ -55,7 +59,7 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   steps: '采样步数，计费页未核过',
   source_task_id: '重生成来源任务，按来源任务计费，约价不会处理',
   background: '图片只有 auto 才不改价（priceQueryFromFinalRequest 里单独放行），其余值会改价',
-  draft: '样片 / 出高清按父行约价（sampleBillingRequest 先换成父行清晰度），直接带这个键的请求体不报价',
+  draft: '已声明的样片由 sampleBillingRequest 投影到父行，其他带 draft 的请求体不报价',
   draft_task_id: '样片转成片：按 token 单价结算（priceQueryFromFinalRequest 单独认这个键，给 token 原因），不进约价查询',
   thinking_level: '推理思考档位影响 reasoning tokens 用量，按实际 token 结算',
   media_resolution: '参考图细节档位决定每张输入图 token 数',
@@ -156,15 +160,22 @@ export function priceModelOf(payload: VendorPriceRequest, catalog: CatalogState)
 export function selectPriceRequest(
   payload: VendorPriceRequest,
   catalog: CatalogState,
-  model: Model | null = priceModelOf(payload, catalog),
+  selectedModel: Model | null = priceModelOf(payload, catalog),
 ): PriceSelection | null {
   const vendorKey = payload?.vendorKey
-  const request = payload?.request
-  if (typeof vendorKey !== 'string' || !request || !model) return null
-  const kind = modelKindForTaskKind(request.kind)
-  if (!kind || !isJsonRecord(request.extras)) return null
+  const original = payload?.request
+  if (typeof vendorKey !== 'string' || !original || !selectedModel || selectedModel.customCall) return null
+  const kind = modelKindForTaskKind(original.kind)
+  if (!kind || selectedModel.kind !== kind) return null
   const vendor = catalog.vendors.find(row => row.key === vendorKey && row.enabled)
-  if (!vendor || model.kind !== kind || model.customCall) return null
+  if (!vendor) return null
+  // 只投影计费请求，令牌和发送仍认原目录行。选映射和补默认值都要用同一份计费身份。
+  const sample = kind === 'video' ? sampleBillingRequest(original, resolveModelArchetype(selectedModel, {
+    variant: every => variantFromRequestExtras(every, original.extras, selectedModel.modelKey),
+  })) : null
+  const request = sample ?? original
+  const model = sample ? priceModelOf({ vendorKey, request }, catalog) : selectedModel
+  if (!model || model.customCall || !isJsonRecord(request.extras)) return null
   const selection = request.extras.archetype
   const mode = isJsonRecord(selection) ? selection.modeId : request.extras.modeId
   const modeId = typeof mode === 'string' ? mode : undefined

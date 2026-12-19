@@ -1,5 +1,5 @@
 import { budgetExceeds, createBudgetAmountAccumulator, sumBudgetAmounts } from "./budgetLedger";
-import type { PlanCandidate } from "../capabilityCore/executionContract";
+import type { ExecutionContractV1, PlanCandidate } from "../capabilityCore/executionContract";
 
 /**
  * P4 S2 — preview projection + gate projection + seal precheck (pure, provider-free).
@@ -13,7 +13,7 @@ import type { PlanCandidate } from "../capabilityCore/executionContract";
  * 「算不出绝不落成 0」的语义也由那条算式一处守住。
  */
 
-import { deriveShotPrice, type PricingResolver, type ShotPrice } from "../shared/contracts/shotPricingRule";
+import type { ShotPrice } from "../shared/contracts/shotPricingRule";
 import type { VendorPricePreview } from "../shared/contracts/vendorPricePreview";
 
 export type {
@@ -25,7 +25,7 @@ export type {
   PricedCandidate,
   ShotPriceInput,
 } from "../shared/contracts/shotPricingRule";
-export { deriveShotPrice };
+export { deriveShotPrice } from "../shared/contracts/shotPricingRule";
 
 /**
  * 画布单镜封印记进 Run 账本的那个数（A2.1 过渡，A2.2 账本按单位分桶后删掉）。
@@ -72,10 +72,13 @@ export type ShotDegradation = {
 /** An honest per-shot duration estimate: a known seconds value, or explicitly unknown. */
 export type DurationEstimate = { known: true; seconds: number } | { known: false };
 
+/** 候选与合同共用的计价字段。静态投影可省略方式与提示词，真目录缺方式时保留未知。 */
+export type ShotPricingCandidateInput = Pick<ExecutionContractV1, "providerId" | "modelId" | "modeId" | "variantId" | "parameters">
+  & Partial<Pick<ExecutionContractV1, "mode" | "prompt">>;
+
 export type PreviewShotInput = {
   shotId: string;
-  candidate: Pick<PlanCandidate, "providerId" | "modelId" | "parameters">
-    & Partial<Pick<PlanCandidate, "references">>;
+  candidate: ShotPricingCandidateInput & Partial<Pick<PlanCandidate, "references">>;
   /** Whether this shot references a character (for the "model can't take a face" degradation). */
   hasCharacter?: boolean;
   /** Whether the selected model exposes a reference-image channel. */
@@ -154,7 +157,7 @@ export type MultiShotGateProjection = {
 
 export type ProjectMultiShotPreviewInput = {
   shots: ReadonlyArray<PreviewShotInput>;
-  resolvePricing: PricingResolver;
+  resolveShotPrice: (candidate: ShotPricingCandidateInput) => ShotPrice;
   /** Estimate a shot's duration in seconds, or return undefined when it cannot be estimated. */
   durationSeconds: (candidate: PreviewShotInput["candidate"]) => number | undefined;
   currency?: string;
@@ -175,7 +178,7 @@ function shotDegradations(shot: PreviewShotInput): ShotDegradation[] {
 export function projectMultiShotPreview(input: ProjectMultiShotPreviewInput): MultiShotPreviewProjection {
   const currency = input.currency?.trim() || "CNY";
   const shots = input.shots.map((shot): PreviewShotProjection => {
-    const price = deriveShotPrice({ candidate: shot.candidate, resolvePricing: input.resolvePricing });
+    const price = input.resolveShotPrice(shot.candidate);
     const seconds = input.durationSeconds(shot.candidate);
     const durationEstimate: DurationEstimate = isFiniteNonNegative(seconds)
       ? { known: true, seconds }
@@ -191,7 +194,7 @@ export function projectMultiShotPreview(input: ProjectMultiShotPreviewInput): Mu
 // P4 S4 — build the multi-shot gate projection (the real display.shots the confirmation card renders).
 // This is the ASSEMBLY the S3a card was waiting on (mcpGenerationTools.ts:616 "scales once shots[] is
 // threaded through"). Pure — no provider call (the gate stays zero-request). Same single source of
-// truth as the single-shot preview (deriveShotPrice / shotDegradations), so prices/degradations agree.
+// truth as the single-shot preview (resolveShotPrice / shotDegradations), so prices/degradations agree.
 // ---------------------------------------------------------------------------------------------------
 
 /** One shot's already-resolved display inputs (the caller joins provider/model into the human string). */
@@ -201,7 +204,7 @@ export type GateShotInput = {
   sceneOneLiner: string;
   /** Human "provider · model（mode）" string built by the caller — the renderer never re-joins it. */
   providerModelText: string;
-  candidate: Pick<PlanCandidate, "providerId" | "modelId" | "parameters" | "references">;
+  candidate: ShotPricingCandidateInput & Pick<PlanCandidate, "references">;
   durationSeconds?: number;
   hasCharacter?: boolean;
   supportsReferenceImage?: boolean;
@@ -209,7 +212,7 @@ export type GateShotInput = {
 
 export type BuildMultiShotGateProjectionInput = {
   shots: ReadonlyArray<GateShotInput>;
-  resolvePricing: PricingResolver;
+  resolveShotPrice: (candidate: ShotPricingCandidateInput) => ShotPrice;
   currency?: string;
   planVersion?: number;
   planHash?: string;
@@ -228,7 +231,7 @@ export type BuildMultiShotGateProjectionInput = {
  */
 export function buildMultiShotGateProjection(input: BuildMultiShotGateProjectionInput): MultiShotGateProjection {
   const shots: MultiShotGateShot[] = input.shots.map((shot, index): MultiShotGateShot => {
-    const price = deriveShotPrice({ candidate: shot.candidate, resolvePricing: input.resolvePricing });
+    const price = input.resolveShotPrice(shot.candidate);
     const seconds = shot.durationSeconds;
     return {
       shotId: shot.shotId,
@@ -237,7 +240,7 @@ export function buildMultiShotGateProjection(input: BuildMultiShotGateProjection
       providerModelText: shot.providerModelText,
       durationSeconds: isFiniteNonNegative(seconds) ? seconds : null,
       price,
-      degradations: shotDegradations({ shotId: shot.shotId, candidate: shot.candidate as never, hasCharacter: shot.hasCharacter, supportsReferenceImage: shot.supportsReferenceImage }),
+      degradations: shotDegradations(shot),
       ...(shot.candidate.references?.length ? {
         referenceMedia: shot.candidate.references.map((reference) => ({
           assetId: reference.assetId,

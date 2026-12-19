@@ -6,13 +6,11 @@ import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
 
 import { laneMessages } from './agent-lane-observer.mjs'
-import { ENV_KEY_VAR, REDACTED, envKeyOf, paidCredentialSource, redact } from './_paidEnvKey.mjs'
+import { REDACTED, envKeyOf, paidCredentialSource, redact } from './_paidEnvKey.mjs'
 import { DEFAULT_PAID_BRAIN, assertPaidRunAllowed, paidRehearsalTier } from './_paidRun.mjs'
 import { readRealCatalog, realNomiProfile } from './_realProfile.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-
-export const PROMPT_LANGUAGE_EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-12-13-agent-prompt-language')
 
 export const PROMPT_LANGUAGE_CASES = Object.freeze([
   Object.freeze({
@@ -648,7 +646,7 @@ export function installConsoleSanitizer(options = {}) {
  */
 export function assertCleanEvidenceText(serialized, { secrets = [] } = {}) {
   const text = String(serialized ?? '')
-  const allSecrets = [envKeyOf(process.env), process.env[ENV_KEY_VAR], ...secrets]
+  const allSecrets = [envKeyOf(process.env), ...secrets]
     .map((item) => String(item ?? '').trim())
     .filter((item) => item.length >= 8)
   for (const secret of allSecrets) {

@@ -1,4 +1,4 @@
-import { GENERATION_PROBLEM_CODE_LIST, type GenerationProblemCode } from "./observability/errorTaxonomy";
+import type { GenerationProblemCode } from "./observability/errorTaxonomy";
 
 /**
  * 生成入参被拒时的**闭合原因**（2026-11-08，`docs/plan/2026-11-08-generation-request-chain.md` S1）。
@@ -23,10 +23,8 @@ import { GENERATION_PROBLEM_CODE_LIST, type GenerationProblemCode } from "./obse
 
 export type { GenerationProblemCode } from "./observability/errorTaxonomy";
 
-const CODES: ReadonlySet<string> = new Set(GENERATION_PROBLEM_CODE_LIST);
-
 export function isGenerationProblemCode(value: unknown): value is GenerationProblemCode {
-  return typeof value === "string" && CODES.has(value);
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(nextByCode, value);
 }
 
 /** 下一步的闭合动作词表（我们自己的，不是 RFC 的）。模型那句 `Next:` 和面板的指路都按它出。 */
@@ -74,6 +72,10 @@ export interface GenerationProblemModelFacts {
   readonly model?: string;
   /** 调用里要的值（比例、时长、模式 id）。 */
   readonly value?: string | number;
+  readonly storyboardAction?:
+    | { kind: "split"; shotId: string; pieces: readonly number[] }
+    | { kind: "merge"; shotIds: readonly string[]; shotDurations: readonly number[]; mergedDurationSec: number }
+    | { kind: "underflow"; shotId?: string };
   /** `unknown_model`：点名的模型属于用户整家删掉的那条内置连接（连接 id）。 */
   readonly deletedProvider?: string;
   /** RFC 9457 `detail`：这一次的具体说明。只有 `parameter_not_allowed` 收——其余七个码的正文由事实生成。 */
@@ -81,6 +83,13 @@ export interface GenerationProblemModelFacts {
 }
 
 type Facts = Omit<GenerationProblem, "code" | "retryable" | "charged" | "next">;
+type StoryboardAction = NonNullable<GenerationProblemModelFacts["storyboardAction"]>;
+type DurationFacts = Pick<Facts, "field" | "allowed" | "min" | "max"> & Pick<GenerationProblemModelFacts, "model" | "value"> & (
+  | { storyboardAction?: never }
+  | { storyboardAction: Extract<StoryboardAction, { kind: "split" }>; max: number; value: number }
+  | { storyboardAction: Extract<StoryboardAction, { kind: "merge" }>; min: number; max: number }
+  | { storyboardAction: Extract<StoryboardAction, { kind: "underflow" }>; min: number; value: number }
+);
 
 /**
  * 构造器的入参：每个码各自能带什么，**类型上**说死。`detail`（散文）只有 `parameter_not_allowed` 收——
@@ -91,27 +100,24 @@ export type GenerationProblemInput =
   | ({ code: "no_default_model" } & Required<Pick<Facts, "media">> & Pick<Facts, "field">)
   | ({ code: "mode_not_in_model" } & Pick<Facts, "field" | "allowed"> & Pick<GenerationProblemModelFacts, "model" | "value">)
   | ({ code: "ratio_not_in_mode" } & Pick<Facts, "field" | "allowed"> & Pick<GenerationProblemModelFacts, "model" | "value">)
-  | ({ code: "duration_not_in_mode" } & Pick<Facts, "field" | "allowed" | "min" | "max"> & Pick<GenerationProblemModelFacts, "model" | "value">)
+  | ({ code: "duration_not_in_mode" } & DurationFacts)
   | ({ code: "reference_over_capacity" } & Required<Pick<Facts, "max">> & Pick<Facts, "field"> & Pick<GenerationProblemModelFacts, "model" | "value">)
   | ({ code: "reference_role_not_in_mode" } & Pick<Facts, "field" | "allowed"> & Pick<GenerationProblemModelFacts, "model" | "value">)
   | ({ code: "needs_canvas" } & Pick<Facts, "field">)
   | ({ code: "parameter_not_allowed" } & Pick<Facts, "field" | "allowed"> & Required<Pick<GenerationProblemModelFacts, "detail">>);
 
-/** 按码与事实定下一步。同一个码，事实不同，下一步不同。 */
-function nextFor(input: GenerationProblemInput): GenerationProblemNext {
-  switch (input.code) {
-    case "unknown_model": return input.deletedProvider ? "save_provider_key_again" : input.nearest ? "use_nearest_model" : "pick_from_list_models";
-    case "no_default_model": return "pick_from_list_models";
-    case "mode_not_in_model": return input.allowed?.length ? "use_allowed_value" : "pick_from_list_models";
-    case "ratio_not_in_mode": return input.allowed?.length ? "use_allowed_value" : "drop_field";
-    case "duration_not_in_mode":
-      return input.allowed?.length || input.min !== undefined || input.max !== undefined ? "use_allowed_value" : "drop_field";
-    case "reference_over_capacity": return "reduce_references";
-    case "reference_role_not_in_mode": return "use_allowed_value";
-    case "needs_canvas": return "generate_on_canvas";
-    case "parameter_not_allowed": return "fix_field";
-  }
-}
+/** 码表由类型核对，读回直接查动作表，渲染层无需加载遥测模块。 */
+const nextByCode: Record<GenerationProblemCode, (input: Facts & GenerationProblemModelFacts) => GenerationProblemNext> = {
+  unknown_model: input => input.deletedProvider ? "save_provider_key_again" : input.nearest ? "use_nearest_model" : "pick_from_list_models",
+  no_default_model: () => "pick_from_list_models",
+  mode_not_in_model: input => input.allowed?.length ? "use_allowed_value" : "pick_from_list_models",
+  ratio_not_in_mode: input => input.allowed?.length ? "use_allowed_value" : "drop_field",
+  duration_not_in_mode: input => input.allowed?.length || input.min !== undefined || input.max !== undefined ? "use_allowed_value" : "drop_field",
+  reference_over_capacity: () => "reduce_references",
+  reference_role_not_in_mode: () => "use_allowed_value",
+  needs_canvas: () => "generate_on_canvas",
+  parameter_not_allowed: () => "fix_field",
+};
 
 /** 公开那一份：只留事实，丢掉收到的值与散文。起草期的拒收一律可重试、没花钱。 */
 export function generationProblemFrom(input: GenerationProblemInput): GenerationProblem {
@@ -124,7 +130,7 @@ export function generationProblemFrom(input: GenerationProblemInput): Generation
     ...(facts.min !== undefined ? { min: facts.min } : {}),
     ...(facts.max !== undefined ? { max: facts.max } : {}),
     ...(facts.media ? { media: facts.media } : {}),
-    next: nextFor(input),
+    next: nextByCode[input.code](input),
     retryable: true,
     charged: false,
   };
@@ -159,7 +165,24 @@ export function generationProblemModelText(input: GenerationProblemInput): strin
       return input.allowed?.length
         ? `${input.model ?? "This model"} cannot make ${input.value ?? "this ratio"} in this mode. Its ratio choices: ${list(input.allowed)}. Pick one of them, or ask the user.`
         : `${input.model ?? "This model"} has no frame-ratio choice in this mode. Leave aspectRatio out, or ask the user.`;
-    case "duration_not_in_mode":
+    case "duration_not_in_mode": {
+      const { storyboardAction: action, model = "This model", min, max, value } = input;
+      if (action?.kind === "split") {
+        return `Shot ${action.shotId} exceeds the maximum duration for ${model} in this mode (${max}s, got ${value}s). `
+          + `Split it into ${action.pieces.join("+")}s or shorten it in the storyboard plan, then call generate again.`;
+      }
+      if (action?.kind === "merge") {
+        const shots = action.shotIds.map((id, i) => `${id}(${action.shotDurations[i]}s)`).join(" + ");
+        const target = min !== undefined && action.mergedDurationSec < min
+          ? `and extend the combined ${action.mergedDurationSec}s to at least ${min}s`
+          : `into ${action.mergedDurationSec}s`;
+        return `Adjacent shots ${shots} include a shot below the minimum duration for ${model} in this mode (${min}–${max}s). `
+          + `Merge them ${target} or adjust their durations in the storyboard plan, then call generate again.`;
+      }
+      if (action?.kind === "underflow") {
+        return `${action.shotId ? `Shot ${action.shotId}` : "This shot"} is below the minimum duration for ${model} in this mode (${min}s, got ${value}s). `
+          + `Set durationSec >= ${min}${max !== undefined ? ` and <= ${max}` : ""} or merge with an adjacent shot in the storyboard plan, then call generate again.`;
+      }
       if (input.min !== undefined && input.max !== undefined) {
         return `${input.model ?? "This model"} takes a duration between ${input.min} and ${input.max} seconds in this mode`
           + `${input.value !== undefined ? `; got ${input.value}` : ""}. Use a duration in that range, or ask the user.`;
@@ -168,8 +191,14 @@ export function generationProblemModelText(input: GenerationProblemInput): strin
         return `${input.model ?? "This model"} takes only these durations in this mode: ${list(input.allowed)} seconds`
           + `${input.value !== undefined ? `; got ${input.value}` : ""}. Use one of them, or ask the user.`;
       }
-      return `${input.model ?? "This model"} has no duration setting in this mode; the model decides the length. `
+      if (min !== undefined || max !== undefined) {
+        const bound = min !== undefined ? `at least ${min}` : `at most ${max}`;
+        return `${model} requires a duration of ${bound} seconds in this mode${value !== undefined ? ` (got ${value}s)` : ""}. `
+          + `Set durationSec to ${bound} seconds and retry.`;
+      }
+      return `${model} has no duration setting in this mode; the model decides the length. `
         + "Leave durationSec out; if the user needs this length, switch to a model that takes a duration, or ask the user.";
+    }
     case "reference_over_capacity":
       return `${input.model ?? "This mode"} takes at most ${input.max} reference${input.max === 1 ? "" : "s"} in this mode`
         + `${input.value !== undefined ? `; got ${input.value}` : ""}. Keep the ones that matter most, or ask the user which to drop.`;
@@ -197,6 +226,14 @@ export const GENERATION_PROBLEM_NEXT_ACTION_EN: Readonly<Record<Exclude<Generati
   reduce_references: "Send fewer references (at most the limit above) and call the same tool again.",
   generate_on_canvas: "Tell the user this draft has reference cards and must be generated on the Nomi canvas (open the project, freeze the cards, then generate). Do not retry this gate.",
 };
+
+export function generationProblemNextActionEn(problem: GenerationProblem | undefined): string | undefined {
+  if (!problem?.next || problem.next === "fix_field") return undefined;
+  if (problem.code === "duration_not_in_mode" && (problem.min !== undefined || problem.max !== undefined)) {
+    return "Adjust the shot durations within the limits above. For a storyboard, update the plan before calling generate again.";
+  }
+  return GENERATION_PROBLEM_NEXT_ACTION_EN[problem.next];
+}
 
 const stringList = (value: unknown): readonly string[] | undefined =>
   Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string") ? value as string[] : undefined;

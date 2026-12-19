@@ -15,14 +15,13 @@
 
 import { VERB_DECLARATIONS } from "../agentCapabilities/verbDeclarations";
 import { verbMaySubmitGeneration, type VerbEffect, type VerbNextAction } from "../agentCapabilities/verbDeclaration";
-import type { LaneToolFailureShape } from "./laneToolContract";
+import { safeLaneFailure, type LaneToolFailureShape } from "./laneToolContract";
 import type { ToolInputIssue } from "./toolInputIssues";
 import { DRAFT_REFUSAL_NEXT_ACTION_EN, GENERATION_INPUT_INVALID_CODE, admissionNextActionEn, isAdmissionRejectionCode } from "../agentCapabilities/admissionRejectionHints";
-import { GENERATION_PROBLEM_NEXT_ACTION_EN, type GenerationProblem } from "../generationProblem";
+import { generationProblemNextActionEn, type GenerationProblem } from "../generationProblem";
 import {
   hasCapabilityErrorProjection,
   projectForModel,
-  sanitizeCapabilityErrorText,
   type CapabilityDiagnosticEntry,
 } from "../agentCapabilities/capabilityErrorProjection";
 
@@ -39,13 +38,7 @@ function submissionFacetsOf(toolName: string): readonly [VerbEffect, VerbNextAct
   return SUBMISSION_FACETS.get(toolName) ?? ["spend", "user_sees_spend_card"];
 }
 
-/** 判决里那句话是不是「等于没说」——裸码、空串、或只是把码又抄了一遍。 */
-export function isBareCodeMessage(message: string | undefined, code: string | undefined): boolean {
-  const text = (message ?? "").trim();
-  if (!text) return true;
-  if (!code) return false;
-  return text === code.trim();
-}
+export { isBareCodeMessage } from "../agentCapabilities/capabilityErrorProjection";
 
 export type LaneFailureAdvice = { message: string; nextAction: string };
 
@@ -103,12 +96,12 @@ export function laneFailureFromDecision(input: {
   // 表只有一份（`admissionRejectionHints.ts`），对外 MCP 读的是同一张。
   // 闭合原因说得出下一步（换最近的模型 / 用合法值 / 去掉这一格……）时按它说；`fix_field` 那一档仍按字段码的表说。
   const problem = code === GENERATION_INPUT_INVALID_CODE ? input.problem : undefined;
-  const problemNextAction = problem?.next && problem.next !== "fix_field"
-    ? `Nothing was submitted and nothing was charged. ${GENERATION_PROBLEM_NEXT_ACTION_EN[problem.next]}`
-    : undefined;
-  const draftNextAction = problemNextAction ?? (isAdmissionRejectionCode(input.admission)
-    ? admissionNextActionEn(input.admission)
-    : code === GENERATION_INPUT_INVALID_CODE ? DRAFT_REFUSAL_NEXT_ACTION_EN : undefined);
+  const problemAction = generationProblemNextActionEn(problem);
+  const draftNextAction = problemAction
+    ? `Nothing was submitted and nothing was charged. ${problemAction}`
+    : isAdmissionRejectionCode(input.admission)
+      ? admissionNextActionEn(input.admission)
+      : code === GENERATION_INPUT_INVALID_CODE ? DRAFT_REFUSAL_NEXT_ACTION_EN : undefined;
   const projection = projectForModel({
     code,
     toolName: input.toolName,
@@ -118,25 +111,11 @@ export function laneFailureFromDecision(input: {
     diagnostics: input.diagnostics,
     submissionStarted: input.submissionStarted,
   });
-  const diagnosticIssues: readonly ToolInputIssue[] | undefined = input.diagnostics && input.diagnostics.length > 0
-    ? input.diagnostics.slice(0, 8).map((diag) => ({
-      path: sanitizeCapabilityErrorText(diag.path, 120) || "(root)",
-      kind: "invalid" as const,
-      note: `${sanitizeCapabilityErrorText(diag.code, 64)}: ${sanitizeCapabilityErrorText(diag.message, 200)}`,
-    }))
-    : undefined;
-  const detail = isBareCodeMessage(input.message, input.code) ? "" : ` ${sanitizeCapabilityErrorText(input.message)}`;
-  const message = input.advice?.message
-    ?? (hasCapabilityErrorProjection(code) || Boolean(input.diagnostics?.length)
-      ? projection.message
-      : `${input.toolName} could not complete the requested action (${code}).${detail}`);
-  // 字段事实进同一份清单：模型在那句话下面读到同一个格式器写的字段行，面板按字段说，熔断按字段认墙。
-  // 第一条「不在表里」的合法值挂到顶层 `allowed`（同一个数组，渲染时不印第二遍），撞满转提问时就是现成的选项。
-  const issues = input.issues && input.issues.length > 0 ? input.issues : diagnosticIssues;
-  const allowed = issues?.find((issue) => issue.kind === "not_allowed" && issue.allowed && issue.allowed.length > 0)?.allowed;
-  return {
+  // The shared projection already selected the field facts and first legal-value list.
+  const { issues, allowed } = projection;
+  return safeLaneFailure({
     code,
-    message,
+    message: input.advice?.message ?? projection.message,
     nextAction: input.advice?.nextAction
       ?? draftNextAction
       ?? (input.code && code !== 'capability_execution_failed' && hasCapabilityErrorProjection(code)
@@ -148,5 +127,5 @@ export function laneFailureFromDecision(input: {
     ...(problem ? { problem } : {}),
     ...(projection.recoveryAction ? { recoveryAction: projection.recoveryAction } : {}),
     ...(projection.targetSurface ? { targetSurface: projection.targetSurface } : {}),
-  };
+  });
 }

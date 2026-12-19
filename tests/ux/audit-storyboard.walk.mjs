@@ -329,7 +329,9 @@ try {
     await settle(400)
     await win().getByRole('option', { name: /Fixture/ }).first().click()
     await settle(600)
-    if (await hero.locator('[data-anchor-face="failed"] button').count()) await hero.locator('[data-anchor-face="failed"] button').click()
+    // 没发出去的失败面是「换个模型 / 仍要重试」两颗：模型已在底栏换好，这里点付费重跑那颗。
+    const heroRetry = hero.locator('[data-anchor-face="failed"] [data-storyboard-retry-state]')
+    if (await heroRetry.count()) await heroRetry.click()
     for (let i = 0; i < 30; i += 1) { await settle(1000); if (await hero.locator('[data-anchor-face="done"]').count()) break }
     await settle(800)
     await snap('22-hero-model-changed-then-retry')

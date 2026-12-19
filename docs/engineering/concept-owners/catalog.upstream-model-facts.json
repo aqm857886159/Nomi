@@ -18,6 +18,10 @@
     {
       "path": "electron/shared/modelFacts.generated.ts",
       "symbol": "declaredTextModelMeta"
+    },
+    {
+      "path": "scripts/gen-model-facts.mjs",
+      "symbol": "resolveTextModelFact"
     }
   ],
   "forbidden_derivations": [],

@@ -21,7 +21,7 @@ import { logRendererWarn } from '../../desktop/rendererLog'
 import { useGenerationCanvasStore } from './store/generationCanvasStore'
 import type { GenerationCanvasNode, GenerationNodeResult } from './model/generationCanvasTypes'
 import { isProjectExecutionContextCurrent, subscribeProjectOpened, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
-import { visibleCanvasRect, type CanvasRect } from './store/canvasVisibleArea'
+import { lastCanvasView, visibleCanvasRect, type CanvasRect } from './store/canvasVisibleArea'
 import { deferredNodeMediaQuietForMs } from './nodes/deferredNodeMediaQueue'
 import {
   canvasPreviewFieldsFromReceipt,
@@ -342,7 +342,9 @@ export function initResultMediaBackfillBridge(deps: PreviewBackfillDeps | null =
         }
         fresh.push(node)
       }
-      const queued = collectPreviewCandidates(fresh, (categoryId) => visibleCanvasRect(categoryId))
+      // 每次 nodes 变化都跑：只读上一次在屏的可见区排先后，不现量 DOM（canvasVisibleArea 两种读法）。
+      const view = lastCanvasView()
+      const queued = collectPreviewCandidates(fresh, (categoryId) => visibleCanvasRect(categoryId, view))
         .filter((candidate) => {
           const key = keyOf(candidate)
           if (previewAttempts.has(key) || queuedKeys.has(key)) return false

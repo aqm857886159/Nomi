@@ -1,0 +1,81 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-19-required-shot-price",
+  "context": { "kind": "multi-source-drift", "evidence": "真目录按候选查价，静态目录缺函数时规划和投影各自改按模型行查价。" },
+  "problem_type": "生成目录未强制提供逐镜查价",
+  "symptom": "V-2067 B4 复审发现仅有模型表的目录能通过编译。直接对静态目录取价报 call.resolveShotPrice is not a function。",
+  "direct_cause": "仅 LiveGenerationCallCatalog 要求逐镜查价，规划与两个投影都在缺函数时自行查模型行。",
+  "class_root": "目录接口允许调用方改变取价方式。旧验收只对照真目录结果，漏掉了不完整目录。",
+  "affected_population": ["使用生成预览、确认和授权报价的创作者与 Agent"],
+  "scope_paths": [
+    "electron/capabilityCore/liveGenerationRuntime.ts",
+    "electron/capabilityCore/generationFixedCatalog.testkit.ts",
+    "electron/capabilityCore/generationPlanningDependencies.ts",
+    "electron/capabilityCore/mcpGenerationTools.ts",
+    "electron/capabilityCore/mcpGenerationPreview.ts",
+    "electron/capabilityCore/generationGateProjections.ts",
+    "electron/productionRun/shotPricing.ts",
+    "tests/ux/design-lab/c04-fixture.ts"
+  ],
+  "entry_points": ["openCall → planningForCall → 预览、确认与封印", "静态目录与设计实验室夹具 → 逐镜投影"],
+  "external_sources": [],
+  "internal_only_reason": "这次只收紧仓库内部的目录类型与传参，沿用已有计价规则。",
+  "invariants": ["每份调用目录都提供逐镜查价，缺行仍能返回未知。预览、确认和授权用同版目录。"],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/liveGenerationRuntime.ts",
+    "tests": ["electron/capabilityCore/generationDomain.test.ts", "electron/capabilityCore/liveGenerationRuntime.test.ts"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-29",
+  "doors": [
+    {"kind": "read", "path": "electron/capabilityCore/appIntegration.ts", "symbol": "resolveShotPrice"},
+    {"kind": "read", "path": "electron/capabilityCore/appIntegrationProductionActions.ts", "symbol": "resolveShotPrice"},
+    {"kind": "read", "path": "electron/capabilityCore/generationDomain.ts", "symbol": "resolveShotPrice"},
+    {"kind": "read", "path": "electron/capabilityCore/generationFixedCatalog.testkit.ts", "symbol": "GenerationCallCatalog"},
+    {"kind": "read", "path": "electron/capabilityCore/generationGateProjections.ts", "symbol": "buildMultiShotGateProjection"},
+    {"kind": "read", "path": "electron/capabilityCore/generationGateProjections.ts", "symbol": "resolveShotPrice"},
+    {"kind": "read", "path": "electron/capabilityCore/generationPlanningDependencies.ts", "symbol": "GenerationCallCatalog"},
+    {"kind": "read", "path": "electron/capabilityCore/liveGenerationRuntime.ts", "symbol": "GenerationCallCatalog"},
+    {"kind": "read", "path": "electron/capabilityCore/liveGenerationRuntime.ts", "symbol": "resolveShotPrice"},
+    {"kind": "read", "path": "electron/capabilityCore/mcpGenerationPreview.ts", "symbol": "projectMultiShotPreview"},
+    {"kind": "read", "path": "electron/capabilityCore/mcpGenerationPreview.ts", "symbol": "resolveShotPrice"},
+    {"kind": "read", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "GenerationCallCatalog"},
+    {"kind": "read", "path": "electron/capabilityCore/mcpGenerationTools.ts", "symbol": "resolveShotPrice"},
+    {"kind": "read", "path": "electron/productionRun/prepareProductionGenerationAuthorization.ts", "symbol": "resolveShotPrice"},
+    {"kind": "read", "path": "electron/productionRun/productionGenerationAuthorizationTestUtils.ts", "symbol": "resolveShotPrice"},
+    {"kind": "read", "path": "electron/productionRun/shotPricing.ts", "symbol": "resolveShotPrice"}
+  ],
+  "door_reduction": { "before": 16, "after": 16, "why_not": "保留目录装配、规划、逐镜预览、确认、授权和返工各自的读口。删去的是三处独立计价分支。" },
+  "generality_proof": "新目录与静态目录都必须满足同一必填字段。直接调用投影也无法只传模型行。",
+  "shared_boundaries": [
+    { "path": "electron/capabilityCore/liveGenerationRuntime.ts", "symbol": "createLiveGenerationRuntime", "responsibility": "按 GenerationCallCatalog 契约提供同一版目录的 resolveShotPrice，供规划、两种投影和授权共用。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "electron/capabilityCore/generationFixedCatalog.testkit.ts", "entry_point": "staticCall", "disposition": "enforced", "evidence": "静态目录在构造时受 GenerationCallCatalog 检查，通过 deriveShotPrice 查模型行。" },
+    { "path": "electron/capabilityCore/mcpGenerationPreview.ts", "entry_point": "projectGenerationOperationPreview", "disposition": "enforced", "evidence": "预览直接传递入口目录的 resolveShotPrice。" },
+    { "path": "electron/capabilityCore/generationGateProjections.ts", "entry_point": "buildMultiShotGateProjectionFor", "disposition": "enforced", "evidence": "确认行和锚点按同一目录查价。" }
+  ],
+  "recurrence_of": "2026-12-19-price-snapshot-gaps",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "新增目录或投影调用方都可能漏传。复查时缺函数应编译失败，已知价与未知价跨入口应零差异，否则重开。",
+    "same_class_scan": ["door-map.mjs --read=GenerationCallCatalog,projectMultiShotPreview,buildMultiShotGateProjection,resolveShotPrice", "检索 openCall、fixedCatalogCall、withFixedCatalog 和两个投影的直接调用，补齐 C04 夹具。"]
+  },
+  "prevention": {
+    "kind": "type-system",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "type-or-schema",
+    "enforcement_path": "electron/capabilityCore/liveGenerationRuntime.ts",
+    "invariant": "目录及预览、确认输入必须提供 resolveShotPrice。",
+    "failure_mode": "遗漏字段时 TypeScript 拒绝目录或投影参数。",
+    "exception_policy": "none",
+    "strategy": "删除三处退回模型行的分支，仅在静态夹具装配时以 deriveShotPrice 绑定行查询。",
+    "artifacts": ["electron/capabilityCore/liveGenerationRuntime.ts", "electron/capabilityCore/generationPlanningDependencies.ts", "electron/capabilityCore/mcpGenerationTools.ts", "electron/productionRun/shotPricing.ts"]
+  },
+  "regression_tests": ["electron/capabilityCore/generationDomain.test.ts", "electron/capabilityCore/mcpGenerationTools.test.ts", "electron/capabilityCore/liveGenerationRuntime.test.ts", "electron/productionRun/shotPricing.test.ts"],
+  "class_regression_tests": ["electron/capabilityCore/generationDomain.test.ts", "electron/capabilityCore/mcpGenerationTools.test.ts"],
+  "legacy_paths": { "status": "removed", "removed_paths": ["electron/capabilityCore/mcpGenerationTools.ts", "electron/productionRun/shotPricing.ts"], "rationale": "规划和投影不再自行查模型行。" },
+  "dependency_lifecycle": { "decision": "not-applicable", "rationale": "由内部 TypeScript 接口约束查价函数的交付。", "exit_criteria": [] },
+  "migration": "调用方同步改为传逐镜查价函数。未改存量项目、目录和金额。",
+  "residual_risks": ["静态目录只验证已有模型行算式。样片计费行选择仍由真目录对照用例覆盖。"]
+}

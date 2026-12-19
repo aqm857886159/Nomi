@@ -411,6 +411,7 @@ export function useNodeModelAutoSelect({
   React.useEffect(() => {
     if (!isGenerationNode || !archetype) return
     const latestNode = getLatestNode()
+    if (latestNode.status === 'queued' || latestNode.status === 'running') return
     const latestModelKey = typeof latestNode.meta?.modelKey === 'string' ? latestNode.meta.modelKey : ''
     if (selectedModelOption && latestModelKey
       && ![selectedModelOption.modelKey, selectedModelOption.value, selectedModelOption.modelAlias].includes(latestModelKey)) return

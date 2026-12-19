@@ -1,0 +1,309 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-mcp-request-lifecycle",
+  "problem_type": "MCP request state lost at Nomi adapter boundaries",
+  "symptom": "Clients could not start newly registered playbooks, disconnected requests continued work, and clients could not distinguish missing resources from invalid requests.",
+  "direct_cause": "The run schema froze at import. RPC and direct stdio dropped request signals before dispatch. The resource handler flattened lookup errors and serialized absent artifacts.",
+  "class_root": "The protocol adapters discarded live state from the registry, transport and resource owners. Tests covered initial schemas and successful dispatch without changing state during an active session.",
+  "affected_population": [
+    "External agents using MCP tools and resources through direct stdio or loopback RPC."
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpToolCatalog.ts",
+    "electron/capabilityCore/rpcError.ts",
+    "electron/capabilityCore/dispatcher.ts",
+    "electron/capabilityCore/rpcServer.ts",
+    "electron/capabilityCore/mcpResultEnrichLive.ts",
+    "electron/capabilityCore/assetImportRoute.ts",
+    "electron/capabilityCore/mcpStdioServer.ts",
+    "electron/capabilityCore/dispatcherProduction.ts",
+    "electron/capabilityCore/generationDispatcher.ts",
+    "electron/capabilityCore/mcpProtocolResources.ts",
+    "electron/productionRun/productionPlaybooks.ts",
+    "electron/productionRun/productionRunService.ts",
+    "electron/productionRun/productionRunMeaningfulEvents.ts"
+  ],
+  "entry_points": [
+    "tools/list and tools/call",
+    "RPC and direct stdio dispatch",
+    "resources/read for skills and production artifacts"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/cancellation",
+      "checked_at": "2026-12-17",
+      "purpose": "Scope cancellation to the active request and release pending work."
+    }
+  ],
+  "invariants": [
+    "New playbooks are visible and callable immediately. Duplicate and unknown names stay rejected. Unchanged names preserve snapshot identity.",
+    "Cancelled requests skip later work and wake event polls without another read. Active requests still complete.",
+    "Only absent resources carry the requested URI in SDK error data. Valid reads return their contents."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpResultEnrichLive.ts",
+    "tests": [
+      "electron/capabilityCore/mcpToolCatalog.test.ts",
+      "electron/capabilityCore/rpcServerCancel.test.ts",
+      "electron/capabilityCore/mcpProtocolResources.test.ts"
+    ]
+  },
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "The same MCP session received list_changed yet continued publishing its initial playbook enum."
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-31",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "readEvents"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/externalAgentGateTestUtils.ts",
+      "symbol": "MCP_TOOL_RESOLVER"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "MCP_TOOL_RESOLVER"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "symbol": "MCP_TOOL_RESOLVER"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "symbol": "dispatchAndEnrich"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "listProductionPlaybookNames"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/rpcError.ts",
+      "symbol": "RpcPublicErrorCode"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionPlaybooks.ts",
+      "symbol": "listProductionPlaybookNames"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunMeaningfulEvents.ts",
+      "symbol": "eventProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunService.ts",
+      "symbol": "readEvents"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunService.ts",
+      "symbol": "readMeaningfulEvents"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/assetImportRoute.ts",
+      "symbol": "importProjectAsset"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "symbol": "throwIfRequestAborted"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "symbol": "dispatchProductionMethod"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "symbol": "dispatchSemanticGeneration"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "symbol": "dispatchAssetImport"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "verifyProductionLeaseIfBound"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "symbol": "throwIfRequestAborted"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDispatcher.ts",
+      "symbol": "throwIfRequestAborted"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/generationDispatcher.ts",
+      "symbol": "requireProjectLease"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "registerMcpResourceAndPromptHandlers"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "symbol": "parseSkillResourceUri"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpResultEnrichLive.ts",
+      "symbol": "throwIfRequestAborted"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpResultEnrichLive.ts",
+      "symbol": "enrichResultForMethod"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "symbol": "throwIfRequestAborted"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "symbol": "dispatchAndEnrich"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionRunMeaningfulEvents.ts",
+      "symbol": "pollWithBackoff"
+    }
+  ],
+  "door_reduction": {
+    "before": 20,
+    "after": 27,
+    "why_not": "Discovery, validation and test clients need the same catalog. Both transports must serve independent sessions. Resource registration, production, generation and asset routes each own different operations. The additional references call the same cancellation guard after asynchronous work."
+  },
+  "generality_proof": "All tool consumers use one keyed resolver. Both transports use one dispatch context and cancellation check. Both resource kinds normalize invocation failures before formatting content.",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpResultEnrichLive.ts",
+      "symbol": "dispatchAndEnrich",
+      "responsibility": "Enforce request cancellation across the unified RPC and stdio dispatch entry."
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "MCP_TOOL_RESOLVER",
+      "responsibility": "Share one immutable schema across publication and validation."
+    },
+    {
+      "path": "electron/capabilityCore/rpcError.ts",
+      "symbol": "throwIfRequestAborted",
+      "responsibility": "Stop cancelled work before crossing the next dispatch boundary."
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "symbol": "registerMcpResourceAndPromptHandlers",
+      "responsibility": "Preserve resource identity only for valid missing lookups."
+    },
+    {
+      "path": "electron/productionRun/productionRunMeaningfulEvents.ts",
+      "symbol": "readMeaningfulEvents",
+      "responsibility": "Bound event polling and release the wait on cancellation while advancing past filtered durable events."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/rpcServer.ts",
+      "entry_point": "startRpcServer",
+      "disposition": "enforced",
+      "evidence": "The socket request controller supplies the dispatch signal."
+    },
+    {
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "entry_point": "createMcpStdioDirectInvoker",
+      "disposition": "enforced",
+      "evidence": "The routed options supply the same context field for direct calls."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any late registration, disconnect during a wait or absent resource can repeat the failure.",
+    "same_class_scan": [
+      "Traced MCP_TOOL_RESOLVER from list and call, MCP_REQUEST_SIGNAL through stdio and asset import, and both resource parsers into host.invoke.",
+      "Before the fix the three Vitest suites failed seven cases. Recheck the same suites for zero failures, including successful calls, valid reads and ordinary unavailable errors."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpResultEnrichLive.ts",
+    "invariant": "Transport adapters share the live schema, effective signal and resource lookup outcome.",
+    "failure_mode": "Invalid names fail validation, cancelled dispatch rejects before the next step and missing resource responses preserve the URI.",
+    "exception_policy": "none",
+    "strategy": "Use a single snapshot and index, propagate one transport signal through dispatch and unify SDK resource error construction.",
+    "artifacts": [
+      "electron/capabilityCore/mcpToolCatalog.ts",
+      "electron/capabilityCore/rpcError.ts",
+      "electron/capabilityCore/dispatcher.ts",
+      "electron/capabilityCore/rpcServer.ts",
+      "electron/capabilityCore/mcpResultEnrichLive.ts",
+      "electron/capabilityCore/assetImportRoute.ts",
+      "electron/capabilityCore/mcpStdioServer.ts",
+      "electron/capabilityCore/dispatcherProduction.ts",
+      "electron/capabilityCore/generationDispatcher.ts",
+      "electron/capabilityCore/mcpProtocolResources.ts",
+      "electron/productionRun/productionPlaybooks.ts",
+      "electron/productionRun/productionRunService.ts",
+      "electron/productionRun/productionRunMeaningfulEvents.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpToolCatalog.test.ts",
+    "electron/capabilityCore/rpcServerCancel.test.ts",
+    "electron/capabilityCore/mcpProtocolResources.test.ts",
+    "electron/capabilityCore/mcpStdioDocumentReceipt.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpToolCatalog.test.ts",
+    "electron/capabilityCore/rpcServerCancel.test.ts",
+    "electron/capabilityCore/mcpProtocolResources.test.ts",
+    "electron/capabilityCore/mcpStdioDocumentReceipt.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpToolCatalog.ts",
+      "electron/capabilityCore/mcpProtocolResources.ts"
+    ],
+    "rationale": "Removed the startup-only resolver and catch-all resource error conversion."
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "@modelcontextprotocol/server 2.3.0",
+    "target": "@modelcontextprotocol/server 2.5.0 or later in the SDK upgrade review",
+    "rationale": "The installed SDK already provides branded ResourceNotFoundError and per-request cancellation. The missing handoffs are in Nomi.",
+    "exit_criteria": [
+      "Re-run wire error reconstruction, tools/list refresh, call validation and cancellation tests against the candidate version before upgrading."
+    ]
+  },
+  "migration": "No stored data change. Calls without signals keep their existing signatures.",
+  "residual_risks": [
+    "Cancellation stops waiting and prevents later dispatch. It cannot undo work already committed by a provider or renderer."
+  ]
+}

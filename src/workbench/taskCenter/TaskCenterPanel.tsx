@@ -53,6 +53,9 @@ import { ProductionRunTaskCard } from '../production/ProductionRunTaskCard'
 import { useProductionStatus } from '../production/useProductionStatus'
 import { logRendererError } from '../../desktop/rendererLog'
 import { TaskRow } from './TaskCenterRow'
+import type { TaskCenterFailureLead } from './taskCenterProjection'
+import { openModelAccess, openNodeModelPickerWhenReady } from '../observability/failureActionPorts'
+import { viewNodeInCanvas } from '../generation/list/generationListSource'
 import { setTaskCenterOverlayRect } from './taskCenterOverlayStore'
 
 export { TaskRow }
@@ -310,6 +313,17 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     }
   }
 
+  // 失败行的领头动作：换个模型 = 带人到那颗节点（同「打开」）再打开它的模型下拉；去模型接入 = 原地开设置 › 模型。
+  const runLead = (row: TaskCenterProjection, lead: TaskCenterFailureLead): void => {
+    if (lead === 'open-model-access') {
+      openModelAccess()
+      return
+    }
+    if (row.kind !== 'generation') return
+    reveal(row)
+    void openNodeModelPickerWhenReady(row.nodeId, { focus: viewNodeInCanvas })
+  }
+
   const runAction = async (row: TaskCenterProjection): Promise<void> => {
     const action = row.action
     if (!action) return
@@ -379,6 +393,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
         now={now}
         onReveal={reveal}
         onAction={() => void runAction(row)}
+        onLead={(lead) => runLead(row, lead)}
         onHistoryAction={row.kind === 'generation' ? (attempt) => void runHistoryAction(row, attempt) : undefined}
       />
     )

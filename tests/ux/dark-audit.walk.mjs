@@ -7,10 +7,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { clickOrFail, expectVisible, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const THEME = process.env.NOMI_AUDIT_THEME === 'light' ? 'light' : 'dark'
 const tempRoot = makeTempDir('nomi-dark-audit-')
-const shots = path.join(tempRoot, `audit-${THEME}`)
+const shots = path.join(walkEvidenceDir(), `audit-${THEME}`)
 fs.mkdirSync(shots, { recursive: true })
 process.env.EVIDENCE_DIR = shots
 

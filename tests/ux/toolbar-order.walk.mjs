@@ -7,12 +7,12 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { expect, screenshotSettled } from './_assert.mjs'
 import { canvasFitView, switchWorkspace } from './_shell.mjs'
 import { findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 const root = makeTempDir('nomi-toolbar-')
@@ -20,7 +20,7 @@ const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
 const projectId = 'toolbar-order-walk'
 const projectRoot = path.join(projectsDir, `toolbar-${projectId}`)
-const outDir = makeTempDir('nomi-toolbar-order-evidence-')
+const outDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = outDir
 const locale = 'zh-CN'
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })

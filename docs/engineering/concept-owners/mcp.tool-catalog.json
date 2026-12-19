@@ -1,0 +1,32 @@
+{
+  "name": "MCP 工具目录的动态装配与投影解析",
+  "subject": "mcp.tool-catalog",
+  "lifecycle": "catalog",
+  "authority_kind": "projection",
+  "trust_domain": "main",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/mcpToolCatalog.ts",
+    "symbol": "MCP_TOOL_RESOLVER"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "MCP_TOOL_RESOLVER"
+    },
+    {
+      "path": "electron/productionRun/productionPlaybooks.ts",
+      "symbol": "registerProductionPlaybook"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+    "scripts/check-mcp-payload.ts"
+  ],
+  "parity_test": "electron/capabilityCore/mcpToolCatalog.test.ts",
+  "since": "2026-12-17",
+  "notes": "tools/list 与 tools/call 共用同一份 MCP_TOOL_RESOLVER 冻结快照；当 productionPlaybooks 注册表变化时经 emitMcpToolCatalogChanged 同步刷新 nomi_run_start 的有序 playbook 枚举并保留未变更时的缓存引用稳定。"
+}

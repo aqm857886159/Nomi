@@ -1,17 +1,14 @@
 // 自定义 API：保存连接 → 手填、分类、勾选模型 → 确认后进入本机适配。
 // 只用回环地址和假凭据，禁止测试访问供应商或生成素材。
-import fs from 'node:fs'
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
-import { launchNomiApp } from './_launchApp.mjs'
+import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { openCustomApiWizard } from './_shell.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const locale = process.argv[2] === 'en' ? 'en' : 'zh-CN'
-const shotsDir = process.env.EVIDENCE_DIR ? assertOutsideRepo(process.env.EVIDENCE_DIR) : makeTempDir('model-pick-confirm-')
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 process.env.EVIDENCE_DIR = shotsDir
 const text = (key, values) => values ? uiTextWith(locale, key, values) : uiText(locale, key)
 const modelText = (key, values) => text(`onboardingProviders.modelControls.${key}`, values)

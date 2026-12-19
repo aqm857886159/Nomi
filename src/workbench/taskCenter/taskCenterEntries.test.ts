@@ -41,10 +41,12 @@ it('unknown/in-flight history rows cannot offer ordinary retry; bulk retry reads
   expect(view.summary.failed).toBe(3)
 })
 
+const LOCAL_JOB = 'local-00000000-0000-4000-8000-000000000123'
+
 describe('buildTaskCenterView', () => {
   it('offers the same local-process cancel action as the canvas after receipt', () => {
     const view = buildTaskCenterView({ entries: [entry({nodeId:'agy',state:'running'})], batches,
-      nodes: [node('agy', {status:'running', progress:{phase:'generating',taskId:'local-123',updatedAt:0}})], fallbackTitle:'untitled', now:2000 })
+      nodes: [node('agy', {status:'running', progress:{ taskId: LOCAL_JOB, cancel: { via: 'local-job', jobId: LOCAL_JOB }, heartbeat: { phase: 'generating', updatedAt: 0 }, updatedAt: 0 }})], fallbackTitle:'untitled', now:2000 })
     expect(view.rows[0]).toMatchObject({cancel:'interrupt',action:{kind:'interrupt_generation',nodeId:'agy'}})
   })
   it('排队中 = 可免费取消；云端进行中 = 不给取消按钮（提交后停不下来，钱已花）', () => {
@@ -54,7 +56,7 @@ describe('buildTaskCenterView', () => {
         entry({ nodeId: 'cloud', state: 'running', startedAt: 1000 }),
       ],
       batches,
-      nodes: [node('q'), node('cloud', { status: 'running', progress: { phase: 'polling', updatedAt: 0 } as never })],
+      nodes: [node('q'), node('cloud', { status: 'running', progress: { heartbeat: { phase: 'generating', updatedAt: 0 }, updatedAt: 0 } as never })],
       fallbackTitle: '未命名',
       now: 2000,
     })
@@ -66,7 +68,7 @@ describe('buildTaskCenterView', () => {
     const view = buildTaskCenterView({
       entries: [entry({ nodeId: 'local', state: 'running', startedAt: 1000 })],
       batches,
-      nodes: [node('local', { status: 'running', progress: { phase: 'comfyui-node', updatedAt: 0 } as never })],
+      nodes: [node('local', { status: 'running', progress: { cancel: { via: 'comfyui-interrupt', promptId: 'prompt-local' }, report: { phase: 'comfyui-node', updatedAt: 0 }, updatedAt: 0 } })],
       fallbackTitle: '未命名',
       now: 2000,
     })
@@ -120,7 +122,7 @@ describe('buildTaskCenterView', () => {
     const fetching = buildTaskCenterView({
       entries: [entry({ nodeId: 'deer', state: 'error', startedAt: 1000, endedAt: 1500 })],
       batches,
-      nodes: [node('deer', { status: 'running', progress: { phase: 'still-generating', updatedAt: 0 } as never })],
+      nodes: [node('deer', { status: 'running', progress: { heartbeat: { phase: 'still-generating', updatedAt: 0 }, updatedAt: 0 } as never })],
       fallbackTitle: '未命名',
       now: 2000,
     })
@@ -234,7 +236,7 @@ describe('settled attempts retain their own outcome during regeneration', () => 
   it.each(['success', 'error', 'cancelled'] as const)('%s never borrows the newer attempt narration', (state) => {
     const view = buildTaskCenterView({
       entries: [entry({ nodeId: 'n1', state, id: 'old', endedAt: 1500 }), entry({ nodeId: 'n1', state: 'running', id: 'new', enqueuedAt: 2000 })],
-      batches, nodes: [node('n1', { status: 'running', progress: { phase: 'generating', updatedAt: 2000 } })],
+      batches, nodes: [node('n1', { status: 'running', progress: { heartbeat: { phase: 'generating', updatedAt: 2000 }, updatedAt: 2000 } })],
       fallbackTitle: '图片', now: 22000,
     })
     expect(view.rows).toHaveLength(1)
@@ -467,7 +469,7 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
       node('s-running', {
         kind: 'image',
         status: 'running',
-        progress: { phase: 'polling', percent: 60, updatedAt: T0 + 5000 },
+        progress: { heartbeat: { phase: 'generating', updatedAt: T0 + 5000 }, report: { percent: 60, updatedAt: T0 + 5000 }, updatedAt: T0 + 5000 },
       }),
       node('s-queued', { kind: 'image', status: 'idle' }),
       node('s-yesterday', {
@@ -504,9 +506,9 @@ describe('持久化 node.runs[] 合流去重与重开项目不失忆', () => {
     const quickNodes = [
       node('n-quick', {
         status: 'running',
-        progress: { phase: 'polling', percent: 80, updatedAt: T0 + 12_000 },
+        progress: { heartbeat: { phase: 'generating', updatedAt: T0 + 12_000 }, report: { percent: 80, updatedAt: T0 + 12_000 }, updatedAt: T0 + 12_000 },
         runs: [
-          { id: 'run-2-running', status: 'running', taskId: 't-2', progress: { phase: 'polling', percent: 80, updatedAt: T0 + 12_000 }, startedAt: T0 + 10_000, updatedAt: T0 + 12_000 },
+          { id: 'run-2-running', status: 'running', taskId: 't-2', progress: { heartbeat: { phase: 'generating', updatedAt: T0 + 12_000 }, report: { percent: 80, updatedAt: T0 + 12_000 }, updatedAt: T0 + 12_000 }, startedAt: T0 + 10_000, updatedAt: T0 + 12_000 },
           { id: 'run-1-failed', status: 'error', taskId: 't-1', error: '提示词未通过安全审核 (content_policy_violation)', settledCredits: 0, startedAt: T0 + 1_000, updatedAt: T0 + 3_000, completedAt: T0 + 3_000 },
         ],
       }),

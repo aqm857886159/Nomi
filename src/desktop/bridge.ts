@@ -14,9 +14,11 @@ import type { DesktopProductionRunBridge } from './productionRunBridgeTypes'
 import type { ComfyCandidateTestPayload, ComfyCandidateTestResult } from './comfyCandidateContracts'
 import type { CanvasReadSurfaceBridge } from '../../electron/shared/surfacePortBinding'
 import type { CanvasOpenRunEntry } from '../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasScopeStamp } from '../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { LaneBridge } from '../workbench/ai/lane/laneClient'
 import type { GenerationResolvePlanEnvelope, GenerationResolvePlanRequest } from '../../electron/shared/videoCapabilities/planResolutionContracts'
 import type { UserPromptRestoreSnapshot } from '../../electron/shared/contracts/promptLibrary'
+import type { ComfyuiCancelResult } from '../../electron/shared/contracts/comfyuiCancelResult'
 import type { CanvasResendDecidePayload, CanvasResendDecision } from '../../electron/shared/canvas/canvasResendDecide'
 export type { AssetLocalizationEvent } from '../../electron/shared/assets/assetLocalizationEvent'
 export type { ProviderKind }
@@ -267,7 +269,7 @@ export type DesktopBridge = DesktopMediaBridge &
     run: (payload: unknown) => Promise<unknown>
     result: (payload: unknown) => Promise<unknown>
     /** 画布单节点 ↑ 的唯一付费口（单镜 Run）：交 / 查 / 不再等。旧 preload 没有 → 可选。 */
-    canvasSubmit?: (payload: { projectId: string; nodeId: string; runRecordId: string; vendor: string; request: unknown; resendDecisionId?: string; scopeSnapshot?: string }) => Promise<unknown>
+    canvasSubmit?: (payload: { projectId: string; nodeId: string; runRecordId: string; vendor: string; request: unknown; resendDecisionId?: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp }) => Promise<unknown>
     canvasPoll?: (payload: { projectId: string; runRecordId: string; transient?: boolean }) => Promise<unknown>
     canvasOpenRuns?: (payload: { projectId: string; nodeId?: string }) => Promise<CanvasOpenRunEntry[]>
     /** 「我想再发一次」：要不要问、放行哪几笔由主进程定；渲染层只报意图和身份。 */
@@ -285,7 +287,7 @@ export type DesktopBridge = DesktopMediaBridge &
     /** ComfyUI ws 进度桥（P 轨）。旧 preload 可能没有 → 全部可选。 */
     comfyuiWatch?: (payload: { promptId: string; nodeId: string; projectId?: string; taskKind?: string; modelKey?: string | null; vendorKey?: string }) => Promise<{ ok: boolean }>
     comfyuiUnwatch?: (promptId: string) => Promise<void>
-    comfyuiInterrupt?: (promptId: string) => Promise<{ ok: boolean; mode: 'targeted' | 'queue-only' | 'failed' }>
+    comfyuiInterrupt?: (promptId: string) => Promise<ComfyuiCancelResult>
     onComfyuiProgress?: (callback: (event: unknown) => void) => () => void
   }
   /** S5-a/b 画布事件 → 单写者日志仓库(seq/脱敏/截断在主进程单点);read 供 hydrate 尾部重放与轨迹。 */

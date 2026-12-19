@@ -338,9 +338,9 @@ function prRepo(t, { base = {}, head = {} } = {}) {
     return runGit(work, ['rev-parse', 'HEAD']).trim()
   }
   const baseSha = commit({ 'README.md': 'base\n', 'docs/engineering/generated-allowlist.json': [], ...base }, 'base')
-  runGit(work, ['push', '-q', origin, 'HEAD:refs/heads/main'])
+  runGit(origin, ['fetch', '-q', work, 'HEAD:refs/heads/main'])
   const headSha = commit(head, 'pr')
-  runGit(work, ['push', '-q', origin, `HEAD:refs/pull/${PR}/head`])
+  runGit(origin, ['fetch', '-q', work, `HEAD:refs/pull/${PR}/head`])
   runGit(dir, ['init', '-q', local])
   runGit(local, ['remote', 'add', 'origin', origin])
   return { git: (args) => runGit(local, args), root: local, origin, baseSha, headSha }
@@ -744,15 +744,29 @@ test('合并前扫描列「14 天内到期的欠账」：读本检出的登记�
   assert.equal(quiet.code, 0, quiet.out)
   assert.match(quiet.out, /^· \[14 天内到期\] 没有/m)
 
-  const soon = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const soon = '2026-12-15'
+  const previous = process.env.DATED_DEBT_TODAY
+  t.after(() => {
+    if (previous === undefined) delete process.env.DATED_DEBT_TODAY
+    else process.env.DATED_DEBT_TODAY = previous
+  })
+  process.env.DATED_DEBT_TODAY = '2026-12-12'
   const registry = path.join(repo.root, 'docs/engineering/framework-boundaries.json')
   fs.mkdirSync(path.dirname(registry), { recursive: true })
-  fs.writeFileSync(registry, JSON.stringify({ referenceConformanceDebt: [{ id: 'xyflow-react', doc: 'docs/research/x.md', due: soon, why: 'x' }] }))
+  fs.writeFileSync(registry, JSON.stringify({ referenceConformanceDebt: [{ id: 'xyflow-react', doc: 'docs/research/x.md', plan: 'docs/plan/owner.md', due: soon, why: 'x' }, { id: 'later', doc: 'docs/y.md', due: '2026-12-30', why: 'y' }] }))
   const warned = runPreflight(repo, { body: FULL_CARD })
   assert.equal(warned.code, 0, warned.out)
   assert.match(warned.out, /^⚠️ \[14 天内到期\] 1 笔/m)
-  assert.match(warned.out, new RegExp(`3 天后（${soon}）到期 · 参考实现对照 xyflow-react · 过期红在 check:framework-boundary`))
+  assert.match(warned.out, new RegExp(`参考实现对照 xyflow-react：3 天后（${soon}）到期 · owner docs/plan/owner.md`))
   assert.match(warned.out, /^结论：✅/m)
+  process.env.DATED_DEBT_TODAY = '2026-12-16'
+  const expired = runPreflight(repo, { body: FULL_CARD })
+  assert.equal(expired.code, 0, expired.out)
+  const [, header, first, second] = expired.out.split('\n')
+  assert.match(header, /^⚠️ \[已过期\] 1 笔/)
+  assert.match(first, /xyflow-react：已于 2026-12-15 到期.*owner docs\/plan\/owner.md/)
+  assert.match(second, /^⚠️ \[14 天内到期\] 1 笔/)
+  assert.match(expired.out, /^结论：✅/m)
 })
 
 test('合并前扫描要求「PR Body」检查在 PR 当前 head 上是绿的：没有 / 在跑 / 红 / 取消都拒合，绿才放行（反例）', (t) => {
@@ -878,7 +892,7 @@ test('合并扫描从 git numstat 计行：基线白名单生效、拒绝 PR 自
   fs.writeFileSync(path.join(workDir, allowlist), JSON.stringify(baseRules))
   runGit(workDir, ['add', allowlist])
   runGit(workDir, ['commit', '-q', '-m', 'main adds allowlist'])
-  runGit(workDir, ['push', '-q', legacyRepo.origin, 'HEAD:refs/heads/main'])
+  runGit(legacyRepo.origin, ['fetch', '-q', workDir, 'HEAD:refs/heads/main'])
   const legacyOk = runPreflight(legacyRepo, { body: FULL_CARD })
   assert.equal(legacyOk.code, 0, legacyOk.out)
 })

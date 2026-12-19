@@ -1,3 +1,4 @@
+import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { formatMediaBytes, type MediaImportRejection } from '../shared/contracts/mediaImportPolicy'
 
 /**
@@ -8,13 +9,13 @@ import { formatMediaBytes, type MediaImportRejection } from '../shared/contracts
  * ——只说「过大」等于让模型原地重试同一个文件。
  */
 export function mcpImportRejectionMessage(fileName: string, rejection: MediaImportRejection): string {
-  const name = fileName || '未命名文件'
+  const name = sanitizeCapabilityErrorText(fileName) || '未命名文件'
   switch (rejection.reason) {
     case 'unsupported-kind':
-      return `${name}：这个入口不收这种文件（认出的种类：${rejection.kind ?? '认不出'}；收的是 ${rejection.accepted.join('/')}${rejection.narrowedBecause ? `，因为${rejection.narrowedBecause}` : ''}）。`
+      return `${name}：这个入口不收这种文件（认出的种类：${rejection.kind ?? '认不出'}；收的是 ${rejection.accepted.join('/')}${rejection.narrowedBecause ? `，因为${rejection.narrowedBecause}` : ''}）。请改选支持的文件类型。`
     case 'no-disk-space':
-      return `${name}：磁盘放不下（文件 ${formatMediaBytes(rejection.fileBytes)}，可用 ${formatMediaBytes(rejection.freeBytes)}，这次导入需要 ${formatMediaBytes(rejection.neededBytes)}）。`
+      return `${name}：磁盘放不下（文件 ${formatMediaBytes(rejection.fileBytes)}，可用 ${formatMediaBytes(rejection.freeBytes)}，这次导入需要 ${formatMediaBytes(rejection.neededBytes)}）。请先释放磁盘空间。`
     case 'over-hard-cap':
-      return `${name}：超过这个入口的上限（文件 ${formatMediaBytes(rejection.fileBytes)}，上限 ${formatMediaBytes(rejection.capBytes)}${rejection.because ? `，${rejection.because}` : ''}）。`
+      return `${name}：超过这个入口的上限（文件 ${formatMediaBytes(rejection.fileBytes)}，上限 ${formatMediaBytes(rejection.capBytes)}${rejection.because ? `，${rejection.because}` : ''}）。请压缩文件后再导入。`
   }
 }

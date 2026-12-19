@@ -101,6 +101,8 @@ export function modelCallFailure(input: {
   redact?: (text: string) => string
 }): Error {
   const { vendorKey, attempt } = input;
+  // 本机守卫在出门前拦下的：守卫给的结构化失败就是事实（没发出去），不再按 pi 的那句话另猜。
+  if (attempt?.kind === 'refused') return attempt.failure;
   const redact = input.redact ?? ((text: string) => text);
   if (input.error instanceof Error && input.error.name === MODEL_CALL_CEILING_ERROR) {
     const milliseconds = (input.error as Error & { milliseconds?: number }).milliseconds ?? 600_000;

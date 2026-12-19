@@ -7,14 +7,12 @@
 // 队列状态经 window.__nomiQueueStore（仅 localStorage.__nomiE2E==='1' 暴露）用**真 store 的真 action**摆出来，
 // 渲染的是真组件读真状态；「runner 会不会把状态填成这样」由 generationQueue.test.ts 那几条不变量单测把关。
 import { launchNomiApp } from './_launchApp.mjs'
-import fs from 'node:fs'
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { addCanvasNode, canvasFitView } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const shotsDir = process.env.NOMI_WALK_OUT || makeTempDir('nomi-task-center-evidence-')
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 process.env.EVIDENCE_DIR ||= shotsDir
 
 let n = 0

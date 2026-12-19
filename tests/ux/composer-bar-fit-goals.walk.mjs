@@ -16,15 +16,15 @@
 //       以及底栏行 574 这一格单独判一次（实验室夹具的模型名和真窗口的 Seedance 2.0 Mini 不一样宽，所以这一格不是任务书的「约价 600 宽」；
 //       那一格在真窗口里判：composer-bar-send-hover.walk.mjs）。
 //       分镜行 / 锚点发送键是带字钮，不接约价，约价那一遍它们和无价一样，不重复。
-// 用法：node tests/ux/composer-bar-fit-goals.walk.mjs   （SHOTS_DIR=<目录> 放报告和红格截图；HOSTS=canvas,list 只跑部分宿主）
+// 用法：node tests/ux/composer-bar-fit-goals.walk.mjs   （--out <目录> 放报告和红格截图（--out 点名的，不给就在系统临时区新建 nomi-walk-*）；HOSTS=canvas,list 只跑部分宿主）
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { stationTimeout } from './_station-budget.mjs'
 import { openDesignLabScreen } from './uiDriverLab.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const out = path.resolve(process.env.SHOTS_DIR || '.tmp/bar-fit-goals')
-fs.mkdirSync(out, { recursive: true })
+const out = walkEvidenceDir()
 const HOSTS = (process.env.HOSTS || 'canvas,list,shot,anchor').split(',')
 const surface = {}, results = [], errors = []
 const DEFAULT_ROW = 574 // 画布节点默认 600 宽时底栏行宽（约价胶囊在行右端、已算进右侧固定宽）

@@ -3,13 +3,14 @@
 // ② kie 的尾随空格 input 键（§2 坑1）真能产出结果。默认跑最便宜的 text-to-video（无参考图）。
 //
 // **会花真实额度**，故 KIE_API_KEY 门控：没设就跳过。
-// 用法：pnpm run build && KIE_API_KEY=xxxx node tests/ux/happyhorse.e2e.mjs
+// 用法：pnpm run build && NOMI_SPEND_OK=1 KIE_API_KEY=xxxx node tests/ux/happyhorse.e2e.mjs
 //   可选 HAPPYHORSE_MODE=ref + HAPPYHORSE_REF_IMAGE=<url> 验角色参考（reference_image 尾随空格键）。
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey } from "./_paidProviderKey.mjs";
 
-const KEY = process.env.KIE_API_KEY;
+const KEY = paidProviderKey("KIE_API_KEY");
 if (!KEY) {
-  console.log("SKIP happyhorse.e2e: 未设 KIE_API_KEY（这条会花额度，按需手动跑）。");
+  console.log("SKIP happyhorse.e2e: 未设 KIE_API_KEY 或没设 NOMI_SPEND_OK=1（这条会花额度，按需手动跑）。");
   process.exit(0);
 }
 const MODE = process.env.HAPPYHORSE_MODE === "ref" ? "ref" : "t2v";

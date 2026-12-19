@@ -67,3 +67,7 @@ export class RpcError extends Error {
     this.details = details?.details
   }
 }
+
+export function throwIfRequestAborted(signal?: AbortSignal): void {
+  if (signal?.aborted) throw new RpcError('Request cancelled', 499, { code: 'capability_cancelled' })
+}

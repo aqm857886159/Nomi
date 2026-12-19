@@ -356,6 +356,12 @@ export function generationIdentity<K extends GenerationReason>(kind: K): Generat
   return { class: GENERATION[kind].class, code: `generation.${kind}` } as GenerationIdentity<K>
 }
 
+/** 这个问题是不是生成类（动作表 GENERATION 登记过的那一类）。出口按它决定套不套主次表，不自己认码的写法。 */
+export function isGenerationIdentity(identity: NomiProblemIdentity): boolean {
+  const { code } = identity
+  return code.startsWith('generation.') && Object.prototype.hasOwnProperty.call(GENERATION, code.slice('generation.'.length))
+}
+
 export function isProblemIdentity(value: unknown): value is NomiProblemIdentity {
   if (!value || typeof value !== 'object' || !('class' in value) || !('code' in value)) return false
   const { code } = value

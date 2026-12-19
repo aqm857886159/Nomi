@@ -8,6 +8,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { copyOldUserData, listOldUserData } from '../world/oldUserData.mjs'
+import { DRIVER_EVIDENCE_ROOT } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -51,7 +52,7 @@ function fail(message) {
 export function defaultEvidenceDir({ root = repoRoot, tmp = os.tmpdir(), now = new Date() } = {}) {
   const tree = crypto.createHash('sha1').update(root).digest('hex').slice(0, 10)
   const stamp = now.toISOString().replace(/[:.]/g, '-')
-  return path.join(tmp, 'nomi-verify', tree, stamp)
+  return path.join(tmp, DRIVER_EVIDENCE_ROOT, tree, stamp)
 }
 
 /** 证据目录不许落在仓库里（截图不进仓库）。 */

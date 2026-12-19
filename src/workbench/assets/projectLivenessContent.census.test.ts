@@ -89,6 +89,7 @@ describe('存活判定的项目内容普查', () => {
       workbenchDocuments: 'scanned', activeDocumentId: 'scanned', workbenchDocument: 'scanned', timeline: 'scanned', generationCanvas: 'scanned',
       categories: 'scanned', generationCanvasLastSeq: 'scanned', storyboardDesignsByDocumentId: 'scanned', editingPanelLayout: 'scanned',
       pendingAssetDeletions: 'not-a-reference',
+      generationCanvasScopeStamp: 'not-a-reference',
     }
     const written = Object.keys(readCurrentWorkbenchProjectContent())
     // 写盘那份（已加载项目）= 全部 scanned 字段，减去只在读侧迁移用的旧单文档字段。

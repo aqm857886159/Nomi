@@ -18,7 +18,7 @@
 //           「已过期」、没有「出高清」、只有「重拍样片」，点了按样片再发 1 次（draft:true）。
 //
 // 用法：pnpm run build && node tests/ux/sample-mode.walk.mjs
-//   证据目录：NOMI_SAMPLE_WALK_OUT（缺省系统临时目录下 nomi-sample-walk-*）；summary.json 记每站红绿与原因。
+//   证据目录：--out 点名的（缺省系统临时区新建 nomi-walk-*）；summary.json 记每站红绿与原因。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -29,10 +29,12 @@ import { exitIfWalkSkipped, launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { expectArrivalsReachable, findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
-import { addCanvasNode, canvasFitView, canvasSetZoomPercent, canvasZoomPercent, canvasZoomStep, createBlankProject, selectOrAddCanvasNode, ensureAgentPanelOpen, nodeModelTrigger, openNodeModelMenu, openNodeParams, selectedNodeComposer, switchWorkspace } from './_shell.mjs'
+import { addCanvasNode, canvasFitView, canvasSetZoomPercent, canvasZoomOutAboveDetailLine, canvasZoomPercent, canvasZoomStep, createBlankProject, selectOrAddCanvasNode, ensureAgentPanelOpen, nodeModelTrigger, openNodeModelMenu, openNodeParams, selectedNodeComposer, switchWorkspace } from './_shell.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { encryptFixtureKey, startFakeApimartServer } from './_mcpL2Fixture.mjs'
 import { buildWorld } from './_world.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { expectFinalVersionCards, expectMakeFinalButton } from './_sampleModeRow.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const HOUR = 3_600_000
@@ -59,7 +61,7 @@ const snapshotRows = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/p
 const creditsFor = (tier) => String(Math.round(snapshotRows.models['seedance-2.5'].unitRates[tier] * 5 * 10 * 100) / 100)
 const sampleCredits = creditsFor('480p')
 // 出高清（样片转成片）官方 Billing：「Settlement uses the corresponding token unit price」→ 价目主人读请求体里的 draft_task_id，印「价未知 · 按 token」。
-const OUT = process.env.NOMI_SAMPLE_WALK_OUT ? path.resolve(process.env.NOMI_SAMPLE_WALK_OUT) : makeTempDir('nomi-sample-walk-', { retain: true })
+const OUT = walkEvidenceDir()
 fs.mkdirSync(OUT, { recursive: true })
 
 const SAMPLE_LABEL = { 'zh-CN': 'Seedance 2.5（样片模式）', en: 'Seedance 2.5 (Draft mode)' }
@@ -189,6 +191,18 @@ async function reachable(locator) {
   }).catch(() => false)
 }
 
+/** 够不着时，目标中心那一点上是谁（写进日志和红灯，夜跑红了直接看得出挡它的是什么）。 */
+async function blockerOf(locator) {
+  return locator.evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    if (r.bottom <= 0 || r.top >= window.innerHeight || r.right <= 0 || r.left >= window.innerWidth) return '在窗口外'
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+    if (!hit) return '中心点上什么都没有'
+    const data = [...hit.attributes].filter((a) => a.name.startsWith('data-')).map((a) => a.name).slice(0, 3).join(' ')
+    return `被 <${hit.tagName.toLowerCase()} class="${String(hit.className?.baseVal ?? hit.className ?? '').slice(0, 80)}"${data ? ` ${data}` : ''}> 挡住`
+  }).catch((error) => `读不到目标（${String(error?.message || error).split('\n')[0]}）`)
+}
+
 /**
  * 目标在画布可见区外：真人会按住空白处把画布拖过来。找一处空白（elementFromPoint 落在 React Flow 底板上），
  * 只拖到目标整块露出来为止，起止点都留在画布里，不够就下一轮再拖。
@@ -256,13 +270,17 @@ async function dragIntoView(win, locator, keep, { whole = false, center = false 
 
 /**
  * 画布上的东西够不着时照真人做：在可见区外 → 拖画布把它拖过来；在可见区里但被浮条挡住、或拖过来会把所属节点拖出视口 →
- * 缩小一档再看。最多 6 次（不绕过遮挡去点）。
+ * 缩小一档再看，但不越过细节线（再缩，没选中的卡只画轻量卡，角标、版本卡、样片行都不画——12-17 夜跑就红在一路缩到 34%）；
+ * 贴着细节线还被挡 → 把它拖到画布正中，躲开四周的浮条。最多 6 次（不绕过遮挡去点）。
  */
 async function onCanvas(win, locator, label, { hover = false, keep = null } = {}) {
   await expect(locator, `${label}：不在画布上`).toBeAttached()
   for (let step = 0; !(await reachable(locator)); step += 1) {
-    if (step >= 6) throw new Error(`${label}：拖 / 缩小 6 次后仍被挡住 / 在窗口外`)
-    if ((await dragIntoView(win, locator, keep)) !== 'dragged') await canvasZoomStep(win, 'out', `${label}（被挡住，缩小画布）`)
+    const by = await blockerOf(locator)
+    if (step >= 6) throw new Error(`${label}：拖 / 缩小 6 次后仍够不着（${by}）`)
+    if ((await dragIntoView(win, locator, keep)) === 'dragged') continue
+    if (await canvasZoomOutAboveDetailLine(win, `${label}（${by}，缩小画布）`)) continue
+    if ((await dragIntoView(win, locator, keep, { center: true })) !== 'dragged') throw new Error(`${label}：已缩到细节线、也在画布正中，仍够不着（${by}）`)
   }
   if (hover) await locator.hover()
   else await clickOrFail(locator, label)
@@ -282,6 +300,7 @@ async function composerIntoView(win, nodeId) {
     const placed = await dragIntoView(win, selectedNodeComposer(win), keep, { whole: true })
     if (placed === 'inside' && await reachable(nodeModelTrigger(win))) return
     if (step >= 6) throw new Error('新节点的生成框：拖 / 缩小 6 次后仍有一截在画布外、或模型芯片被挡住')
+    // 生成框长在选中的那张卡上：唯一选中的卡不降级（shouldRenderFullNodeContent），这里缩过细节线也够得着，照旧点 −。
     if (placed !== 'dragged') await canvasZoomStep(win, 'out', '新节点的生成框（被挡住，缩小画布）')
   }
 }
@@ -422,8 +441,7 @@ for (const run of RUNS) {
       await expect(chip).toHaveAttribute('data-sample-expiry', 'days')
       await expect(chip).not.toHaveAttribute('data-sample-expiry-warning', 'true')
       const hd = row.locator('[data-sample-make-final]').first()
-      await expect(hd, 'board:SampleMode/sample.hd-button').toHaveText(`${uiText(locale, 'generationCommon.sample.makeFinal')}${uiText(locale, 'generationCommon.composer.sendCost.unknownPill')}`)
-      await expect(hd).toHaveAttribute('aria-label', uiTextWith(locale, 'generationCommon.sample.makeFinalAria', { resolution: '1080p' }))
+      await expectMakeFinalButton(hd, locale)
       // 出高清钮不印数：1080p 成片按 token 结算（价目主人从请求体里的 draft_task_id 读出），读屏说原因 + 价目日期。
       await expect(hd.locator('[data-sample-cost="credits"]'), 'board:SampleMode/sample.hd-price：出高清钮印「价未知」').toHaveText(uiText(locale, 'generationCommon.composer.sendCost.unknownPill'))
       const hdDescription = (await hd.getAttribute('aria-description')) ?? ''
@@ -494,9 +512,7 @@ for (const run of RUNS) {
       assert.equal(videoPosts(fake), postsBefore + 1, '出高清只 POST 1 次')
       await setVersionsSpread(win, ctx.sampleNodeId, true)
       const grid = win.locator(`[data-version-grid="${ctx.sampleNodeId}"]`).first()
-      await expect(grid.locator('[data-version-card="2"] [data-version-card-number]'), 'board:SampleMode/sample.version-hd：第 2 版叫高清版').toHaveText(uiText(locale, 'generationCommon.sample.finalLabel'))
-      await expect(grid.locator('[data-version-card="2"]')).toHaveAttribute('data-primary', 'true')
-      await expect(grid.locator('[data-version-card="1"]'), '第 1 版样片还在').toHaveCount(1)
+      await expectFinalVersionCards(grid, locale)
       await expectFont(grid.locator('[data-version-card="2"] [data-version-card-number]'), 'micro', 'board:SampleMode/sample.version-hd')
       await screenshotSettled(win, { path: shot('05-versions') })
       await setPrimary(win, ctx.sampleNodeId, 1)
@@ -547,9 +563,7 @@ for (const run of RUNS) {
       await expectAbsent(node.locator('[data-sample-row]'), { provenBy: rowSeen, message: '确认后高清重新成为主图，样片行收起' }, LONG)
       await expect(node.locator('[data-version-badge]')).toHaveText('2')
       await setVersionsSpread(win, ctx.sampleNodeId, true)
-      const hdCard = win.locator(`[data-version-grid="${ctx.sampleNodeId}"] [data-version-card="2"]`)
-      await expect(hdCard).toHaveAttribute('data-primary', 'true')
-      await expect(hdCard.locator('[data-version-card-number]')).toHaveText(uiText(locale, 'generationCommon.sample.finalLabel'))
+      await expectFinalVersionCards(win.locator(`[data-version-grid="${ctx.sampleNodeId}"]`).first(), locale, { message: 'board:SampleMode/sample.second：再出高清确认后' })
       assert.equal(videoPosts(fake), postsBefore, '切回已出过高清的样片再确认，POST 计数不增加')
       await setPrimary(win, ctx.sampleNodeId, 1)
     })
@@ -779,7 +793,7 @@ for (const run of RUNS) {
       const assertSampleReady = async () => {
         await expect(row()).toHaveAttribute('data-sample-state', 'ready', { timeout: LONG })
         await expect(row().locator('[data-sample-expiry]')).toHaveText(uiTextWith(locale, 'generationCommon.sample.expiry.days', { count: 2 }))
-        await expect(final()).toHaveText(`${uiText(locale, 'generationCommon.sample.makeFinal')}${uiText(locale, 'generationCommon.composer.sendCost.unknownPill')}`)
+        await expectMakeFinalButton(final(), locale, { message: 'board:SampleMode/sample.recovery：样片行的「出高清」' })
       }
       const interrupt = async (taskId, landed) => {
         // 先证任务号已进项目存盘、查询尚在 processing，再关掉整个宿主。相同节点的上一版无法满足这个判据。
@@ -815,9 +829,7 @@ for (const run of RUNS) {
       await interrupt(hd.taskId, () => node().locator('[data-version-badge]'))
       await expect(node().locator('[data-version-badge]')).toHaveText('2')
       await setVersionsSpread(win, id, true)
-      const card = win.locator(`[data-version-grid="${id}"] [data-version-card="2"]`)
-      await expect(card).toHaveAttribute('data-primary', 'true')
-      await expect(card.locator('[data-version-card-number]')).toHaveText(uiText(locale, 'generationCommon.sample.finalLabel'))
+      await expectFinalVersionCards(win.locator(`[data-version-grid="${id}"]`).first(), locale, { message: 'board:SampleMode/sample.recovery：取回的高清版' })
       await setPrimary(win, id, 1)
       await assertSampleReady()
       assert.equal(videoPosts(fake) - beforeFinal, 1, '高清重启取回只下原单')

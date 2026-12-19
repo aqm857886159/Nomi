@@ -14,7 +14,6 @@
 import { createServer } from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { dismissSplashIfPresent } from '../../evals/lib/isoApp.mjs'
@@ -23,11 +22,9 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { openSettings, switchWorkspace } from './_shell.mjs'
 import { buildWorld } from './_world.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const outDir = path.join(repoRoot, '.feedback-share-center-walk')
-fs.rmSync(outDir, { recursive: true, force: true })
-fs.mkdirSync(outDir, { recursive: true })
+const outDir = walkEvidenceDir()
 
 const { FEEDBACK_MANIFEST_ITEMS: ITEMS } = tsxRequire('../../electron/shared/contracts/feedback.ts', import.meta.url)
 

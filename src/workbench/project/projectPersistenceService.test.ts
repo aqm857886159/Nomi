@@ -12,6 +12,7 @@ import { openFixtureWorld } from '../../../tests/fixtures/readonlyOpenProjects'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readWorkspaceProject, saveWorkspaceProject } from '../../../electron/workspace/workspaceRepository'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { readCanvasScopeStamp } from '../generationCanvas/store/canvasGuards'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
 import { saveProjectRecord } from './projectRepository'
@@ -145,6 +146,21 @@ describe('v0.24.1 project persistence', () => {
     await flushPendingWorkbenchProjectSaves()
     expect(readDisk().payload.generationCanvas.nodes[0]?.prompt).toBe('edited before binding')
     expect(readDisk().revision).toBe((original.revision ?? 0) + 1)
+  })
+
+  it('persists the renderer stamp with its canvas and invalidates it on a direct disk edit', async () => {
+    const { original, readDisk } = await open('A')
+    const nodeId = canvas().nodes[0].id
+    const before = readCanvasScopeStamp()
+    canvas().updateNodePrompt(nodeId, 'renderer edit')
+    const captured = readCanvasScopeStamp()
+    expect(captured.epoch).toBe(before.epoch)
+    expect(captured.seq).toBeGreaterThan(before.seq)
+    await persistActiveWorkbenchProjectNow()
+    expect(readDisk().payload.generationCanvasScopeStamp).toEqual(captured)
+    await applyCanvasNodePatch({ projectId: original.id, nodeId, patch: { prompt: 'external edit' } })
+    expect(readDisk().payload.generationCanvasScopeStamp).toBeUndefined()
+    expect(readDisk().payload.generationCanvas.nodes[0].prompt).toBe('external edit')
   })
 
   it('reopens a success written to a closed project after its first edit', async () => {

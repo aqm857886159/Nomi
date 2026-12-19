@@ -14,6 +14,10 @@
     {
       "path": "electron/agentLane/laneHostDrive.mts",
       "symbol": "createLaneHostDrive"
+    },
+    {
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "replayInterruptedToolCalls"
     }
   ],
   "forbidden_derivations": [],
