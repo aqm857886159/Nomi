@@ -184,7 +184,8 @@ try {
       await setParam('duration', 5)
       await setParam('resolution', '720p')
       const pill = composer.locator('[data-send-cost="credits"]')
-      await expect(pill, 'price shown on the send key').toHaveText(credits(FIVE_SECONDS_USD), { timeout: stationTimeout() })
+      // 键上的估价带「≈」（用户 12-20 拍板）；悬停那一句里的数不带，仍用 credits()。
+      await expect(pill, 'price shown on the send key').toHaveText(`≈${credits(FIVE_SECONDS_USD)}`, { timeout: stationTimeout() })
       await win.mouse.move(20, 20, { steps: 4 })
       await win.waitForTimeout(500)
 

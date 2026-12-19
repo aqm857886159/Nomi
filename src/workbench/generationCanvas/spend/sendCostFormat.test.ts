@@ -42,7 +42,7 @@ const dated = (locale: 'zh-CN' | 'en', text: string) => `${text} ${DICT[locale].
 /** 词典里的原文。逐字钉住在 scripts/check-i18n-no-cost-claims.mjs 的 COST_LABEL_EXACT（唯一一份登记），这里只从词典取。 */
 const DICT = { 'zh-CN': zhGenerationCommon.composer.sendCost, en: enGenerationCommon.composer.sendCost } as const
 
-describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数字、货币用紧凑 ≈、菜单组标题统一标预计）', () => {
+describe('约价怎么印（唯一一处格式化：积分与货币一样带 ≈（用户 12-20 拍板）、菜单组标题统一标预计）', () => {
   it.each(['zh-CN', 'en'] as const)('%s：有价、估不出和省略语言的调用按供应商名两端分别留空', async (locale) => {
     const inst = i18next.createInstance()
     const dict = DICT[locale]
@@ -142,7 +142,7 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     expect(sendCostUnitOptions(q, tf, locale).map((option) => option.formatted)).toEqual(['8.46', publicEstimateCny(q, locale), publicEstimateUsd(q, locale)])
   })
 
-  it.each(['zh-CN', 'en'] as const)('%s：积分胶囊恢复纯数字（output-estimate 带 ≈），人民币/美元胶囊用紧凑 ≈，单位菜单列出纯净三项数值', async (locale) => {
+  it.each(['zh-CN', 'en'] as const)('%s：积分胶囊和人民币/美元胶囊一样带 ≈（估价不印成像实扣的纯数字），单位菜单列出纯净三项数值', async (locale) => {
     const t = i18next.createInstance()
     await t.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
     const tf = t.t.bind(t) as Parameters<typeof sendCostDescription>[1]
@@ -153,7 +153,7 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
       { unit: 'cny', label: DICT[locale].unitCny, formatted: publicEstimateCny(q, locale) },
       { unit: 'usd', label: DICT[locale].unitUsd, formatted: '$1.95' },
     ])
-    expect(sendCostPillText(q, locale, 'credits', tf)).toBe('19.5')
+    expect(sendCostPillText(q, locale, 'credits', tf)).toBe('≈19.5')
     expect(sendCostPillText({ ...q, kind: 'output-estimate' }, locale, 'credits', tf)).toBe('≈19.5')
     expect(sendCostPillText(q, locale, 'cny', tf)).toBe(`≈${publicEstimateCny(q, locale)}`)
     expect(sendCostPillText(q, locale, 'usd', tf)).toBe('≈$1.95')
@@ -167,11 +167,11 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     expect(publicEstimateCny({ ...amount, usd: 0.0001 }, locale)).toBe('¥0.00067')
   })
 
-  it('积分数：两位小数，一分以下按两位有效数字，不印成 0；仅 output-estimate 带 ≈', () => {
+  it('积分数：两位小数，一分以下按两位有效数字，不印成 0；估价一律带 ≈', () => {
     expect(formatCreditValue(0.34776, 'en')).toBe('0.35')
     expect(formatCreditValue(0.000006, 'en')).toBe('0.000006')
     expect(formatCreditValue(1234.56, 'en')).toBe('1,234.56')
-    expect(sendCostPillText({ ...amount, credits: 19.5 }, 'zh-CN')).toBe('19.5')
+    expect(sendCostPillText({ ...amount, credits: 19.5 }, 'zh-CN')).toBe('≈19.5')
     expect(sendCostPillText({ ...amount, credits: 0.34776, kind: 'output-estimate' }, 'en')).toBe('≈0.35')
   })
 
@@ -227,9 +227,9 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     // 纯点数供应商
     expect(sendCostUnitOptions(q15, tf, locale)).toEqual([])
     expect(resolveSendCostUnit(q15, 'usd')).toBe('credits')
-    expect(sendCostPillText(q15, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '153 点' : '153 credits')
-    expect(sendCostPillText(q15, locale, 'cny', tf)).toBe(locale === 'zh-CN' ? '153 点' : '153 credits')
-    expect(sendCostPillText(q16, locale, 'usd', tf)).toBe(locale === 'zh-CN' ? '326.4 点' : '326.4 credits')
+    expect(sendCostPillText(q15, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≈153 点' : '≈153 credits')
+    expect(sendCostPillText(q15, locale, 'cny', tf)).toBe(locale === 'zh-CN' ? '≈153 点' : '≈153 credits')
+    expect(sendCostPillText(q16, locale, 'usd', tf)).toBe(locale === 'zh-CN' ? '≈326.4 点' : '≈326.4 credits')
     expect(sendCostPillText({ ...q15, kind: 'lower-bound' }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≥153 点' : '≥153 credits')
     expect(sendCostPillText({ ...q15, kind: 'upper-bound' }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≤153 点' : '≤153 credits')
     expect(sendCostPillText({ ...q15, kind: 'output-estimate' }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≈153 点' : '≈153 credits')
@@ -249,7 +249,7 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
 
     // 点数 + 换算美元（悬停含换算口径与 formatPriceAsOf 同格式日期，菜单仍为 []）
     expect(sendCostUnitOptions(qConverted, tf, locale)).toEqual([])
-    expect(sendCostPillText(qConverted, locale, 'usd', tf)).toBe(locale === 'zh-CN' ? '153 点' : '153 credits')
+    expect(sendCostPillText(qConverted, locale, 'usd', tf)).toBe(locale === 'zh-CN' ? '≈153 点' : '≈153 credits')
     const descConverted = sendCostDescription(qConverted, tf, locale, 'credits')
     const expectedConvDate = formatPriceAsOf('2026-12-01', locale)
     expect(expectedConvDate).toBe(locale === 'zh-CN' ? '12月1日' : 'December 1')

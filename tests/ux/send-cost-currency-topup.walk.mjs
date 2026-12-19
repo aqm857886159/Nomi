@@ -196,13 +196,14 @@ try {
         await win.keyboard.press('Escape')
       }
 
-      // 1) Seedance 2.0 Mini · 5s 720p → 1.95 积分 / ¥(0.195 × 参考汇率) / $0.195
+      // 1) Seedance 2.0 Mini · 5s 720p → ≈1.95 积分 / ≈¥(0.195 × 参考汇率) / ≈$0.195
       await pickModel(/^Seedance 2\.0 Mini$/, 'Seedance 2.0 Mini')
       await setParam('duration', 5)
       await setParam('resolution', '720p')
 
       const unitBtn = composer.locator('[data-send-cost="credits"]')
-      const expectedCredits = '1.95'
+      // 积分也是估价：带「≈」（用户 12-20 拍板，推翻 M4 原稿「积分印纯数字」）。
+      const expectedCredits = '≈1.95'
       const cnyPure = `¥${(0.195 * FX_RATE).toFixed(2)}`
       const ratePair = `$1 ≈ ¥${FX_RATE}`
       await expect(unitBtn, 'board:ModelSurfaces/cost.send-pill').toHaveText(expectedCredits, { timeout: stationTimeout() })

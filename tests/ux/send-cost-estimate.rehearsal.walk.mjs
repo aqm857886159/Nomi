@@ -84,7 +84,8 @@ server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const origin = `http://127.0.0.1:${server.address().port}`
 const credits = (usd) => String(Math.round(usd * 10 * 100) / 100)
-const approxCredits = (_locale, usd) => credits(usd)
+// 键上的估价一律带「≈」（用户 12-20 拍板：积分纯数字看着像实扣）；上限 / 下限另印 ≤ / ≥。悬停那一句里的数不带记号，用 credits()。
+const approxCredits = (_locale, usd) => `≈${credits(usd)}`
 const usdText = (usd) => `$${Math.round(usd * 1000) / 1000}`
 const nonGet = () => calls.filter((call) => call.method !== 'GET').length
 const priceReads = () => calls.filter((call) => call.path.startsWith('/api/pricing')).length
@@ -315,7 +316,7 @@ try {
         await win.waitForTimeout(400)
         const frames = await stopRecording(win)
         const values = frames.map((frame) => frame.value)
-        assert(!values.some((value) => /^0([.,]0+)?$/.test(value)), `no 0 flashed: ${values}`)
+        assert(!values.some((value) => /^[≈≥≤]?0([.,]0+)?$/.test(value)), `no 0 flashed: ${values}`)
         const firstNew = values.indexOf(expected)
         assert(values.slice(firstNew).every((value) => value === expected), `old value never returns after the new one: ${values}`)
         assert(values.every((value) => [before, expected, 'arrow'].includes(value)), `only old / new / arrow while updating: ${values}`)
@@ -336,10 +337,10 @@ try {
       const refPicker = win.locator('[data-testid="asset-picker"]').first()
       await expectVisible(refPicker, 'reference picker')
       await refPicker.locator('input[type="file"]').setInputFiles(path.resolve('resources/onboarding-demo/shot-5.jpg'))
-      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(`≥${approxCredits(locale, s25)}`, { timeout: stationTimeout() })
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(`≥${credits(s25)}`, { timeout: stationTimeout() })
       await win.keyboard.press('Escape')
       const lowerHover = await hoverText()
-      assert(lowerHover.text.includes(approxCredits(locale, s25)), `lower-bound hover carries the number: ${lowerHover.text}`)
+      assert(lowerHover.text.includes(credits(s25)), `lower-bound hover carries the number: ${lowerHover.text}`)
       assert(lowerHover.text.endsWith(asOfSentence(locale)), `lower-bound hover ends with the price-list date: ${lowerHover.text}`)
       assert(!lowerHover.text.includes(uiText(locale, 'generationCommon.composer.sendCost.unknownPill')), 'lower-bound is not "unknown"')
       await frame('lower-bound-hover')
