@@ -25,9 +25,7 @@ const UNDECIDED_BECAUSE: Readonly<Record<GenerationPresentationCloser | "open", 
   open: "they are still waiting on the card",
 };
 
-function shotList(shotIds: readonly string[]): string {
-  return shotIds.join(", ");
-}
+const shotList = (shotIds: readonly string[]): string => shotIds.join(", ");
 
 /** 宿主给的逐镜结局 → 回执。纯函数：同一个值永远是同一句话（外部 MCP 拿的是这个值本身：operation 视图里的 `presentationOutcome`）。 */
 export function describeGenerateOutcome(shots: GeneratePresentationOutcome): GenerateOutcomeReceipt {
