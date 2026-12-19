@@ -20,7 +20,7 @@ export const shared = Object.freeze({
   licenseUrl: 'https://www.gnu.org/licenses/agpl-3.0.html',
   wechatId: 'TZ857886159',
   // 换群码只做两件事：把用户发来的微信截图跑 scripts/marketing/crop-community-qr.mjs 裁成 group-qr.png，再改这个日期。
-  groupQr: Object.freeze({ src: '/assets/community/group-qr.png', expires: '2026-12-17' }),
+  groupQr: Object.freeze({ src: '/assets/community/group-qr.png', expires: '2026-12-27' }),
   authorQr: '/assets/community/maintainer-qr.png',
   quickstartUrl: '/quickstart',
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
@@ -68,6 +68,8 @@ const zhCN = {
     menu: '菜单',
     locale: 'EN',
     localeLabel: '切换到英文',
+    // 语言建议条：写的是「另一种语言」读者看得懂的话；prefix 是触发它的浏览器语言前缀。
+    localeHint: { text: 'View in English →', close: 'Close', lang: 'en', prefix: 'en' },
   },
   hero: {
     eyebrow: 'OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS',
@@ -291,6 +293,7 @@ const english = {
     menu: 'Menu',
     locale: '中文',
     localeLabel: 'Switch to Chinese',
+    localeHint: { text: '查看中文版 →', close: '关闭', lang: 'zh-CN', prefix: 'zh' },
   },
   hero: {
     eyebrow: 'OPEN SOURCE · AGPL-3.0 · MAC / WINDOWS',
