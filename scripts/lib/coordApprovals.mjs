@@ -5,6 +5,7 @@
 // CI 读不到本机文件：同一批检测只打「待协调确认」警告；merge-preflight（协调本机）没有匹配记录就红。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
+import path from 'node:path'
 
 export const APPROVAL_ENV = 'NOMI_COORD_APPROVALS'
 export const APPROVAL_KINDS = Object.freeze(['board', 'perf-policy', 'eslint-suppressions', 'generated-allowlist'])
@@ -51,6 +52,116 @@ export function normalizeBoard(manifest) {
   return out
 }
 
+// PR Body 不装依赖。只取静态文件引用，不执行画布脚本。
+function cssReferences(css, add) {
+  for (const [, ref] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/gi)) add(ref)
+}
+
+function markupReferences(text, add, addSource) {
+  const markup = text.replace(/<!--[\s\S]*?-->/g, '').replace(/(<script\b[^>]*>)[\s\S]*?<\/script\s*>/gi, '$1')
+  for (const [, css] of markup.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) cssReferences(css, add)
+  for (const [tag, element] of markup.matchAll(/<([\w:-]+)\b(?:[^<>"']|"[^"]*"|'[^']*')*>/g)) {
+    for (const [, key, double, single, bare] of tag.matchAll(/\s+([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/g)) {
+      const value = double ?? single ?? bare
+      const attr = key.toLowerCase()
+      if (['src', 'href', 'xlink:href', 'poster'].includes(attr)) add(value)
+      else if (attr === 'style') cssReferences(value, add)
+      else if ((element === 'dc-import' && attr === 'name') || (element === 'section' && attr === 'data-board')
+        || /^(?:data-artboard|data-board-cell|data-\w+-source)$/.test(attr)) addSource(value)
+    }
+  }
+}
+
+// 清单和源 JSON 共用路径字段。画板名是逻辑名，带路径的 artboard 则和其他文件一样相对引用方解析。
+function jsonReferences(value, add, addArtboard, key = '') {
+  if (Array.isArray(value)) {
+    for (const item of value) jsonReferences(item, add, addArtboard, key)
+  } else if (value && typeof value === 'object') {
+    if (key === 'artboardFiles' && !value.source && !value.dcHtml && value.name) addArtboard(value.name)
+    for (const [field, child] of Object.entries(value)) jsonReferences(child, add, addArtboard, field)
+  } else if (typeof value === 'string') {
+    if (/^artboards?$/.test(key) && !/[./\\:]/.test(value)) addArtboard(value)
+    else if (/^(?:artboards?|sources?|preview|dcHtml|artboardFiles|src|href|path|files?|png|images?|assets|url|html)$/.test(key)) add(value, key)
+    if (value.includes('<')) markupReferences(value, add, addArtboard)
+  }
+}
+
+function localBoardPath(ref, dirRel, from, key) {
+  let file = ref.trim().split(/[?#]/, 1)[0]
+  try { file = decodeURIComponent(file).replaceAll('\\', '/') } catch { return null }
+  if (!file || /^(?:\/|[\w+.-]+:)/.test(file)) return null
+  file = file.replace(/^(?:\.\/)+/, '')
+  if (file.startsWith(`${dirRel}/`)) return path.posix.normalize(file.slice(dirRel.length + 1))
+  if (file.startsWith('docs/design/boards/')) return null
+  if ((!from || from.endsWith('.json')) && /^(?:source|preview)\//.test(file)) return path.posix.normalize(file)
+  if (from) return path.posix.join(path.posix.dirname(from), file)
+  file = path.posix.normalize(file)
+  if (file.startsWith('../')) return null
+  return `${key === 'preview' || key === 'png' ? 'preview' : 'source'}/${file}`
+}
+
+/**
+ * 每张板从自己的清单出发。只在当前提交、当前板目录的 source/ 和 preview/ 索引里查找，
+ * 不从工作树补缺失文件。Set 同时是待查队列和去重表，循环引用只访问一次。
+ */
+export function collectArtboardBlobs({ boardName, manifest, dirRel, blobs, readText }) {
+  const files = new Set()
+  const add = (ref, from = '', key = '') => {
+    const file = localBoardPath(ref, dirRel, from, key)
+    if (blobs.has(file)) files.add(file)
+    return file
+  }
+  const addSource = (id) => add(id.endsWith('.dc.html') ? id : `${id}.dc.html`)
+  const mapped = new Set((Array.isArray(manifest.artboardFiles) ? manifest.artboardFiles : [])
+    .filter((item) => item?.source || item?.dcHtml).map((item) => item.name))
+  const addArtboard = (id) => {
+    if (typeof id !== 'string' || !id || mapped.has(id)) return
+    addSource(id)
+    for (const ext of ['html', 'png', 'webp', 'jpg', 'svg']) add(`preview/${id}.${ext}`)
+  }
+
+  // 先取显式路径，即使文件已删也不改认同名文件。实现进度字段不引入新的批准依赖。
+  let explicitSource = false
+  const previews = new Set()
+  jsonReferences(normalizeBoard(manifest), (ref, key) => {
+    const file = add(ref, '', key)
+    if (file?.startsWith('source/') && /\.(?:html?|svg|json)$/i.test(file)) explicitSource = true
+    if (file?.startsWith('preview/') && /\.html?$/i.test(file)) previews.add(file)
+  }, addArtboard)
+  // 来源说明中只取明确的本地路径（例如 model-page-v2 的 JPG），不展开通配符。
+  for (const note of [manifest.approval?.canvas, manifest.sourceBoundary]) {
+    for (const [, ref] of String(note ?? '').matchAll(/(?:^|[\s（：，；、])((?:source|preview)\/[\w./-]+\.\w+)/g)) add(ref)
+  }
+
+  // 旧清单的约定文件名（含只写了亮色预览的 2026-10-08 板），不按前缀或目录兜底。
+  if (!manifest.manifestOnly) {
+    if (!explicitSource) addSource(boardName)
+    if (!previews.size || previews.has(`preview/${boardName}.html`)) {
+      add(`preview/${boardName}.html`)
+      add(`preview/${boardName}-dark.html`)
+    }
+  }
+
+  for (const file of files) {
+    if (!/\.(?:html?|svg|css|json)$/i.test(file)) continue
+    const text = readText(file)
+    const relative = (ref, key) => add(ref, file, key)
+    if (/\.json$/i.test(file)) {
+      let data
+      try { data = JSON.parse(text) } catch { continue } // JSON 本身的 blob 仍参与比较
+      // canvas.json 是整幅画布的索引。只看本板选中的画板，不能通过索引再认领相邻板。
+      if (data?.boards && !Array.isArray(data.boards) && typeof data.boards === 'object') {
+        for (const name of Object.keys(data.boards)) {
+          if (name.endsWith('.dc.html') && !files.has(localBoardPath(name, dirRel, file))) delete data.boards[name]
+        }
+      }
+      jsonReferences(data, relative, addArtboard)
+    } else if (/\.css$/i.test(file)) cssReferences(text, relative)
+    else markupReferences(text, relative, addSource)
+  }
+  return Object.fromEntries([...files].map((file) => [file, blobs.get(file)]))
+}
+
 const withoutElements = (board) => Object.fromEntries(Object.entries(board ?? {}).filter(([key]) => key !== 'elements' && key !== '__artboardBlobs'))
 const sameContent = (a, b) => canonicalJson(a) === canonicalJson(b)
 
@@ -58,7 +169,7 @@ const sameContent = (a, b) => canonicalJson(a) === canonicalJson(b)
  * 一张板在 PR 里的合同差异（整份对比）。baseManifest / headManifest 任一为 null/undefined = 那一边没有这张板。
  * 返回 { needsApproval, added, removed, changed, boardLevel, artboardChanged, isNewBoard, isRemovedBoard, fingerprint }：
  *   added / removed / changed = 新增 / 删除 / 合同变了的元素 id；boardLevel = 除 elements 外的板级字段变了；
- *   artboardChanged = 同目录 source/ 或 preview/ 下的源图 / 预览 HTML 变了；
+ *   artboardChanged = 本板引用的源图、预览或本地依赖变了；
  *   fingerprint = 整份规范化后的 head 内容的哈希（删板时是「删除」标记的哈希），批准记录的 sha256 就是它；内容再变一个字，哈希就对不上。
  */
 export function boardApprovalSubject(name, baseManifest, headManifest) {

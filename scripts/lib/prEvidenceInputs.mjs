@@ -14,7 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { loadManifests } from '../check-board-parity.mjs'
-import { ciApprovals, pushApprovals, SUPPRESSIONS_FILE } from './coordApprovals.mjs'
+import { ciApprovals, collectArtboardBlobs, pushApprovals, SUPPRESSIONS_FILE } from './coordApprovals.mjs'
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -133,7 +133,6 @@ export function checkHeadAncestry({ git, accepted, head, mainRef = 'origin/main'
   return { ok: true, note: `验收 HEAD 是 PR head 的祖先，之后只有 ${merges} 次干净合并 main、${evidenceCommits} 个 ${evidencePrefix} 提交` }
 }
 
-/** PR head 上的拍板图清单（合并前扫描用：PR 自己新增的板在 main 检出里读不到）。git show 到临时目录再走同一个 loadManifests。 */
 /** 某个提交上的 eslint-suppressions.json：文件不存在 = {}（还没有存量）；提交本身取不到 = null。 */
 export function suppressionsAt({ git, sha }) {
   if (!sha) return null
@@ -143,47 +142,51 @@ export function suppressionsAt({ git, sha }) {
   try { return JSON.parse(text) } catch { return null }
 }
 
+/** PR 的 base / head 分别取证。清单交给 loadManifests，同目录的文件索引只用于按引用查找。 */
 export function boardsAtHead({ git, sha }) {
   const tmp = fs.mkdtempSync(path.join(process.env.TEMP || os.tmpdir(), 'pr-boards-'))
   try {
     const entries = String(git(['ls-tree', '-r', '-z', sha, 'docs/design/boards/'])).split(String.fromCharCode(0)).filter(Boolean)
-    const artboardsByDir = new Map()
-    const boardDirs = new Map()
+    const blobsByDir = new Map()
+    const boards = []
     for (const entry of entries) {
       const tab = entry.indexOf('\t')
       if (tab < 0) continue
       const oid = entry.slice(0, tab).trim().split(/\s+/)[2]
       const name = entry.slice(tab + 1)
-      if (name.endsWith('.board.json')) {
+      if (/^docs\/design\/boards\/[^/]+\/[^/]+\.board\.json$/.test(name)) {
         const target = path.join(tmp, name)
         fs.mkdirSync(path.dirname(target), { recursive: true })
         fs.writeFileSync(target, git(['show', `${sha}:${name}`]))
         const dirRel = path.posix.dirname(name)
         const boardName = path.posix.basename(name, '.board.json')
-        boardDirs.set(`${dirRel}/${boardName}`, { dirRel, boardName })
+        boards.push({ dirRel, boardName })
       } else {
-        const match = /^(docs\/design\/boards\/[^/]+)\/((?:source|preview)\/.+\.(?:html|svg))$/i.exec(name)
+        const match = /^(docs\/design\/boards\/[^/]+)\/((?:source|preview)\/.+)$/i.exec(name)
         if (match && oid) {
           const [, dirRel, subPath] = match
-          if (!artboardsByDir.has(dirRel)) artboardsByDir.set(dirRel, {})
-          artboardsByDir.get(dirRel)[subPath] = oid
+          if (!blobsByDir.has(dirRel)) blobsByDir.set(dirRel, new Map())
+          blobsByDir.get(dirRel).set(subPath, oid)
         }
       }
     }
     const manifests = loadManifests(path.join(tmp, 'docs/design/boards/2026-10-08'))
-    for (const { dirRel, boardName } of boardDirs.values()) {
+    const texts = new Map()
+    for (const { dirRel, boardName } of boards) {
       const manifest = manifests[boardName]
-      const artboardBlobs = artboardsByDir.get(dirRel)
-      const hasArtboard = Boolean(artboardBlobs && Object.keys(artboardBlobs).length > 0)
-      if (manifest && !manifest.ambiguous) {
-        Object.defineProperty(manifest, '__hasArtboard', {
-          value: hasArtboard,
-          configurable: true,
-          writable: true,
-          enumerable: false,
-        })
-        if (hasArtboard) manifest.__artboardBlobs = artboardBlobs
+      if (!manifest || manifest.ambiguous) continue
+      const blobs = blobsByDir.get(dirRel)
+      delete manifest.__artboardBlobs
+      if (!blobs) continue
+      // 与 check-board-parity 的 boardDirHasArtboard 同口径，只决定认领是否要锚点，不参与批准哈希。
+      manifest.__hasArtboard = [...blobs.keys()].some((file) => /\.(?:html|svg)$/i.test(file))
+      const readText = (file) => {
+        const oid = blobs.get(file)
+        if (!texts.has(oid)) texts.set(oid, String(git(['show', `${sha}:${dirRel}/${file}`])))
+        return texts.get(oid)
       }
+      const artboardBlobs = collectArtboardBlobs({ boardName, manifest, dirRel, blobs, readText })
+      if (Object.keys(artboardBlobs).length) manifest.__artboardBlobs = artboardBlobs
     }
     return manifests
   } finally {

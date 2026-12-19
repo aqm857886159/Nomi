@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-artboard-changed",
+  "problem_type": "拍板文件归属按目录推断",
+  "symptom": "#1924#issuecomment-7871315049：改一张板的源图，同目录无关板也要重新确认。",
+  "direct_cause": "boardsAtHead 把同目录全部 HTML、SVG 的对象 ID 写进每张清单，且漏掉 JSON 和图片。",
+  "class_root": "组装证据时丢了板到文件的引用关系，原测试只给比较器传入已分好的单板数据。",
+  "context": { "kind": "not-context-related" },
+  "affected_population": ["以 Git 提交核对板合同的实现线和协调会话"],
+  "scope_paths": ["scripts/lib/prEvidenceInputs.mjs", "scripts/lib/coordApprovals.mjs"],
+  "entry_points": ["PR Body、推送与合并前扫描", "coord-approve --board"],
+  "external_sources": [],
+  "internal_only_reason": "归属由仓库的板清单、历史命名和提交里的静态引用决定。",
+  "invariants": ["只对引用变动文件的板要求确认。未引用的同目录文件变化不影响批准指纹，增删引用目标与改内容同样有效。"],
+  "invariant_owner_layer": {
+    "layer": "scripts/lib/prEvidenceInputs.mjs",
+    "tests": ["scripts/gates-evidence-approvals.node-test.mjs"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-19",
+  "doors": [
+    { "kind": "read", "path": "scripts/coord-approve.mjs", "symbol": "boardsAtHead" },
+    { "kind": "read", "path": "scripts/coord-approve.mjs", "symbol": "boardApprovalSubject" },
+    { "kind": "read", "path": "scripts/lib/prEvidenceInputs.mjs", "symbol": "boardsAtHead" },
+    { "kind": "read", "path": "scripts/merge-preflight.mjs", "symbol": "boardsAtHead" },
+    { "kind": "read", "path": "scripts/pr-body-criteria.mjs", "symbol": "boardApprovalSubject" }
+  ],
+  "door_reduction": { "before": 5, "after": 5, "why_not": "取证、判定与签发各有调用方，均经同一份按板取证逻辑。" },
+  "generality_proof": "base 和 head 独立从清单跟随引用。两个板确实共用文件时两边都纳入，同目录本身不建立依赖。",
+  "shared_boundaries": [
+    { "path": "scripts/lib/prEvidenceInputs.mjs", "symbol": "boardsAtHead", "responsibility": "只从指定提交生成各板的文件指纹。" },
+    { "path": "scripts/lib/coordApprovals.mjs", "symbol": "collectArtboardBlobs", "responsibility": "沿本板的本地引用收集 Git 对象 ID。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "scripts/coord-approve.mjs", "entry_point": "buildApproval", "disposition": "enforced", "evidence": "签发用 boardsAtHead 和 boardApprovalSubject。" },
+    { "path": "scripts/merge-preflight.mjs", "entry_point": "boardsAtHead", "disposition": "enforced", "evidence": "合并前按 forkSha、headSha 取同形证据交给 checkBoardContracts。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "新旧清单都能共享目录和实际文件。",
+    "same_class_scan": ["git grep boardsAtHead 与 boardApprovalSubject 核对签发和判定入口。", "2026-10-08 的 Chrome、Library 分用预览，2026-12-11-site-pages 的 SiteTopbar、SiteCalculator 共用 Main.dc.html。"]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/lib/prEvidenceInputs.mjs",
+    "invariant": "每张板只携带由本板引用可达的本地文件对象 ID。",
+    "failure_mode": "删除目标会从本板集合消失，越界引用不能读到目录外文件。",
+    "exception_policy": "none",
+    "strategy": "删除整目录赋值。签发与核验都比较同一份按板收集的证据。",
+    "artifacts": ["scripts/lib/prEvidenceInputs.mjs", "scripts/lib/coordApprovals.mjs"]
+  },
+  "regression_tests": ["scripts/gates-evidence-approvals.node-test.mjs"],
+  "class_regression_tests": ["scripts/gates-evidence-approvals.node-test.mjs"],
+  "legacy_paths": { "status": "removed", "removed_paths": ["scripts/lib/prEvidenceInputs.mjs"], "rationale": "移除按目录共享整张哈希表的路径。" },
+  "dependency_lifecycle": { "decision": "not-applicable", "rationale": "PR Body 只用 Node 内置模块，归属规则由本仓库决定。", "exit_criteria": [] },
+  "migration": "清单无需改写。旧记录绑定的文件集合变化时须重新确认。",
+  "residual_risks": ["静态取证不执行模板脚本。复查时重跑板审批回归，误报或漏报任一张板即重开。"]
+}
