@@ -6,7 +6,7 @@
 //   ② 内存：可用内存低于 MEM_FLOOR_PCT 时再起线会换页、走查超时误报（与槽 B 同一个门槛）。
 //   ③ 重活互踩：测试、门岗、走查本来就排仓库锁（with-gates-lock.py），所以负载只报不限条数。
 // 只读线（调研、验收、核数）不建工作树、不跑重活，不受这里限制。
-// 用法：node scripts/line-capacity.mjs [--json] [--need N]　有 --need 时余量不够 N 条就退出 1。
+// 用法：node scripts/line-capacity.mjs [--json] [--need N]；有 --need 时余量不够 N 条就退出 1。
 import { execFileSync } from 'node:child_process'
 import { statfsSync } from 'node:fs'
 import os from 'node:os'
