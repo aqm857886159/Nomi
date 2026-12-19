@@ -467,7 +467,7 @@ export default function InlineParameterBar({
         {yielding ? (
           <div ref={footerRowRef} data-node-composer-footer data-node-composer-footer-wrapped={yieldStep.wrapped ? 'true' : undefined} className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
             <div data-bar-segment="model-params" className="flex min-w-0 max-w-full items-center">{params}</div>
-            <div ref={footerTailRef} data-bar-segment="tail" className={cn('flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2', yieldStep.wrapped ? 'ml-auto' : 'grow')}>
+            <div ref={footerTailRef} data-bar-tail="" className={cn('flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2', yieldStep.wrapped ? 'ml-auto' : 'grow')}>
               {summarySlot}
               {actions}
             </div>
@@ -624,7 +624,6 @@ export default function InlineParameterBar({
       aria-label={t('generationCommon.parameters.generationParameters')}
       aria-expanded={panelOpen}
       title={(fitCandidates ? fullSummaryText : summaryText) || t('generationCommon.parameters.generationParameters')}
-      data-parameter-summary-cramped={fitCandidates && yieldStep.wrapped ? 'true' : undefined}
       onClick={() => (panelOpen ? closePanel() : openPanel())}
       className={cn(
         'inline-flex items-center gap-1 h-7 pl-2.5 pr-2 rounded-pill border border-nomi-line bg-nomi-ink-05',
