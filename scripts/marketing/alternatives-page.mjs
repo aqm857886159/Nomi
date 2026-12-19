@@ -167,7 +167,7 @@ function answerText(locale, facts) {
     : `${libtv.summary.text[locale]} Nomi is an open-source desktop app (${facts.license}): a project is a plain folder on your computer, you pay your connected provider directly, and you see an estimate before every shot. Pick LibTV for teamwork and many models behind one account; pick Nomi for open source, a local project folder, no subscription and a clear price per shot.`
 }
 
-export function metaFor(locale, facts) {
+export function metaFor(locale) {
   const zh = locale === 'zh-CN'
   const date = libtv.checkedOn
   return zh
@@ -202,7 +202,7 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
   const facts = nomiFacts(siteData)
   const hasTry = routes.has(TRY_ROUTE)
   const copy = nomiCopy(locale, facts, hasTry)
-  const meta = metaFor(locale, facts)
+  const meta = metaFor(locale)
   const crumbs = [{ name: page.crumbHome, path: '/' }, { name: page.crumbSelf, path: ALTERNATIVE_PATH }]
   const hosts = [...new Set(libtvSources().map(hostOf))].join(zh ? '、' : ', ')
   const checkedLine = zh
