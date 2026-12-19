@@ -355,9 +355,9 @@
     "src/workbench/generationCanvas/spend/sendCostLowBalance.test.ts"
   ],
   "legacy_paths": {
-    "status": "removed",
-    "removed_paths": ["scripts/price-unknown-gap-baseline.json"],
-    "rationale": "删除默认缺价名单和媒体键单独放行的分支。默认请求执行同一标准，首尾帧不再触发音视频标记。"
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "本次没有删除 origin/main 上已有的旧文件；临时创建的默认缺价基线未进入 main 已在本单内删除，旧媒体键旁路和未知价兜底分支在 vendorPriceRequest.ts 与 vendorPricePreview.ts 内原地移除。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
