@@ -12,12 +12,20 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "candidate",
-  "manualReview": "pending",
+  "status": "fixed",
+  "fixedInPr": 2070,
+  "manualReview": "reviewed",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/productionRun/productionGateDecideIpc.e2e.test.ts"
+  },
   "rootCauseContract": "docs/fixes/2026-12-19-gate-decide-colon-id.root-cause.json",
   "evidence": [
     "electron/productionRun/productionGateDecideIpc.e2e.test.ts",
     "electron/productionRun/productionRunIpc.test.ts"
   ],
-  "completionCommits": []
+  "completionCommits": [
+    "d566dc8131256df715e8652a1ea4fb62f06605b8",
+    "b651aa2d36f780fc2b2282cd4acdf71fd89b77f1"
+  ]
 }
