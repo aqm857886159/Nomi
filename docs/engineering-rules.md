@@ -224,7 +224,7 @@ P3「全绿不等于完成」的量化门。三档触发：
 
 任务书带开工三行头与概念占用；收货三查；一个概念一个 PR、按阶段攒（提交不压缩）；协调会话运作（状态落盘、工人不建卡不直接问用户、CI 绿 + 扫描干净才合、最多 3 个等收据）。正文：[`engineering/agent-orchestration-playbook.md`](engineering/agent-orchestration-playbook.md)。
 
-**省 token（2026-10-04）**：派活前先数轮次，同一处第 3 轮就停改派复盘；协调会话不读大文件全文（先看大小和标题，按段读；读子 agent 结论不读过程）；子 agent 同时最多 3 个、默认 Sonnet、不再派子 agent；任务书写清范围 / 不碰清单 / 停点（`scripts/check-dispatch-brief.mjs`）；确定性的活用脚本；长输出落文件；卡住 3 次就停下报告。详见编排手册 §20。
+**省 token（2026-10-04）**：派活前先数轮次，同一处第 3 轮就停改派复盘；协调会话不读大文件全文（先看大小和标题，按段读；读子 agent 结论不读过程）；并行不设固定条数（开写码线前跑 `node scripts/line-capacity.mjs`，能派 Mac2 的先派）、默认 Sonnet、不再派子 agent；任务书写清范围 / 不碰清单 / 停点（`scripts/check-dispatch-brief.mjs`）；确定性的活用脚本；长输出落文件；卡住 3 次就停下报告。详见编排手册 §20。
 
 ## R33 概念的 owner 先于目录（含 R33.2 – R33.5）
 
