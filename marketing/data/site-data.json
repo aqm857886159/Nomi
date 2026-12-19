@@ -7323,7 +7323,7 @@
         "url": "https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/creation-edit/SKILL.md",
         "author": "Nomi contributors",
         "revision": "7a072f12d4e35d1bf341403d942e5c0c702e6c7b",
-        "changes": "Nomi adds library presentation metadata; the skill body is unchanged."
+        "changes": "Nomi adds library presentation metadata and documents the supported write_script positions and selection recovery."
       },
       "preview": {
         "640": "/assets/library/creation-edit-640.webp",
@@ -7336,7 +7336,7 @@
         "read_script",
         "write_script"
       ],
-      "body": "# Creation Edit\n\n## 用途\n对创作区文档进行读取、追加或替换操作。\n\n## 工具\n`read_script`, `write_script`\n\n## 流程\n\n1. **读取文档**：先调用 `read_script` 获取当前全文内容与光标位置。\n\n2. **判断写入方式**：\n   - 用户要求续写/补充 → 追加到文档末尾（`append`）。\n   - 用户要求改写/替换选中内容 → 替换指定范围（`replace`）。\n   - 用户要求全量重写 → 替换全文（`replace_all`）。\n\n3. **调用写入**：调用 `write_script`，传入操作类型与内容，不要在 `content` 中混入操作说明。\n\n4. **分镜描述格式**（当内容为分镜时）：\n   ```\n   镜头 {N}｜{景别}｜{时长}s\n   {画面描述，一句话，含主体/动作/场景}\n   ```\n\n## 注意事项\n\n- 必须先读取再写入，禁止盲目覆盖。\n- `content` 只放正文，不加使用说明或标注。\n- 不确定写入位置时，先向用户确认，不要猜测。\n\n## 示例\n\n- **Append shot list**：Read the document, then append a formatted shot list to the end."
+      "body": "# Creation Edit\n\n## 用途\n对创作区文档进行读取、追加或替换操作。\n\n## 工具\n`read_script`, `write_script`\n\n## 流程\n\n1. **读取文档**。调用 `read_script` 读取全文。改写选区前用 `scope: \"selection\"` 读取选中文字。\n\n2. **确定写入位置**。\n   - 在文末续写用 `where: \"end\"`，在光标处插入用 `where: \"cursor\"`。\n   - 改写选中文字用 `where: \"selection\"`。如果用户要改写全文，请用户先在创作页选中全文。\n   - 选区不可用时停止写入，请用户在创作页选中目标文字后重新发送请求。不要自行换位置。\n\n3. **调用写入**。调用 `write_script`，传入 `where` 和 `content`。正文中不要混入操作说明。\n\n4. **分镜描述格式**（当内容为分镜时）：\n   ```\n   镜头 {N}｜{景别}｜{时长}s\n   {画面描述，一句话，含主体/动作/场景}\n   ```\n\n## 注意事项\n\n- 必须先读取再写入，禁止盲目覆盖。\n- `content` 只放正文，不加使用说明或标注。\n- 不确定写入位置时，先向用户确认，不要猜测。\n\n## 示例\n\n- **Append shot list**：Read the document, then append a formatted shot list to the end."
     },
     {
       "name": "curated-candle-mood",

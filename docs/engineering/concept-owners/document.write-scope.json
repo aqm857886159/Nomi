@@ -1,0 +1,25 @@
+{
+  "name": "文稿写入范围与目标锚点的绑定",
+  "subject": "document.write-scope",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/agentCapabilities/documentWrite.ts",
+    "symbol": "bindDocumentWrite"
+  },
+  "write_api": [
+    { "path": "electron/shared/agentCapabilities/documentWrite.ts", "symbol": "bindDocumentWrite" }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts",
+  "allowed_consumers": [
+    "electron/capabilityCore/verifiedCapabilityInvocationRendererFactories.ts",
+    "electron/capabilityCore/dispatcher.ts",
+    "src/workbench/capability/capabilityApplyHandler.ts"
+  ],
+  "since": "2026-12-20",
+  "notes": "P0-A1。仅在绑定非空范围后将选区请求转为替换。渲染端位置可用性仍归 document.position-availability，执行时由编辑器核验版本、边界和文本哈希。"
+}
