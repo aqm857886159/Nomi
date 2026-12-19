@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { classifyGenerationScope } from '../../../../electron/shared/agentCapabilities/generationShotScope'
+import { WorkbenchButton } from '../../../design'
 import { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import { scopeFactsOf } from '../runner/generationScopeFacts'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
@@ -19,12 +20,12 @@ export function BatchCounts({ done, failed, retry }: { done: number; failed: num
     <span data-batch-counts className="shrink-0 whitespace-nowrap text-caption tabular-nums text-nomi-ink-60" aria-live="polite">
       <span className={done ? 'text-workbench-success' : undefined}>{t('generationCommon.batchPlan.doneCount', { count: done })}</span>
       {failed > 0 ? <> · {retry ? (
-        <button
-          type="button" data-batch-retry aria-label={label} title={label}
-          className="cursor-pointer text-workbench-danger underline decoration-dotted underline-offset-2 hover:decoration-solid"
+        <WorkbenchButton
+          variant="text" size="sm" data-batch-retry aria-label={label} title={label}
+          className="font-normal text-workbench-danger underline decoration-dotted underline-offset-2 hover:text-workbench-danger hover:decoration-solid"
           onPointerDown={event => event.stopPropagation()}
           onClick={event => { event.stopPropagation(); retry.run() }}
-        >{retry.explicit ? label : failure}</button>
+        >{retry.explicit ? label : failure}</WorkbenchButton>
       ) : <span className="text-workbench-danger">{failure}</span>}</> : null}
     </span>
   )

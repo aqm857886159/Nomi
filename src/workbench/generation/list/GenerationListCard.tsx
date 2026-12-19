@@ -21,8 +21,13 @@ import {
   IconWorld,
   IconFileText,
 } from '@tabler/icons-react'
+import { ICON_TIERS, WorkbenchButton } from '../../../design'
+import { reportCanvasFeedback } from '../../generationCanvas/components/canvasFeedback'
 import { canRetryNode } from '../../generationCanvas/components/groupGenerate'
 import { confirmAndRunNode } from '../../generationCanvas/runner/generationRunController'
+import { classifyGenerationError } from '../../observability/classifyError'
+import { describeOpaqueFailure } from '../../observability/opaqueFailure'
+import { isProjectImportCancellation, withProjectAction } from '../../project/projectCanvasReadSurface'
 import { cn } from '../../../utils/cn'
 import { parsePromptSegments, promptReferenceForUrl } from '../../assets/promptMentions'
 import { resolveLightweightNodePreview } from '../../generationCanvas/components/canvasNodeLevelOfDetail'
@@ -37,6 +42,17 @@ import { formatSeconds, readAspect, readDurationSeconds } from './generationList
 import { CARD_MEDIA_HEIGHT } from './generationListSource'
 import { shotLabel, type GenerationListCard } from './generationListModel'
 
+const CARD_ACTION_CLASS = 'absolute inset-0 size-full rounded-panel focus-visible:ring-2 focus-visible:ring-nomi-ink enabled:active:scale-100'
+
+function retryNode(nodeId: string): void {
+  const projectId = withProjectAction(project => project.binding.projectId) ?? ''
+  void confirmAndRunNode(nodeId, { initiator: 'user' }).catch((error: unknown) => {
+    if (isProjectImportCancellation(error)) return
+    reportCanvasFeedback(classifyGenerationError(describeOpaqueFailure(error)).reason, 'error', {
+      projectId, identity: `node:${nodeId}`, reason: 'retry-failed', nodeIds: [nodeId],
+    })
+  })
+}
 
 /** 卡上的参考小图（取代卡间的链接图标）：最多 3 张，其余 +N。 */
 export function ReferenceThumbs({ nodeIds, size = 20 }: { nodeIds: readonly string[]; size?: number }): JSX.Element | null {
@@ -51,7 +67,7 @@ export function ReferenceThumbs({ nodeIds, size = 20 }: { nodeIds: readonly stri
         const title = node.title || t('generationList.untitled')
         return preview?.kind === 'image'
           ? <img key={node.id} src={preview.src} alt={title} title={title} className="rounded-nomi-sm object-cover ring-2 ring-nomi-paper" style={{ width: size, height: size }} />
-          : <span key={node.id} title={title} className="grid place-items-center rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink-40 ring-2 ring-nomi-paper" style={{ width: size, height: size }}><IconPhoto size={12} /></span>
+          : <span key={node.id} title={title} className="grid place-items-center rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink-40 ring-2 ring-nomi-paper" style={{ width: size, height: size }}><IconPhoto size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden /></span>
       })}
       {references.length > shown.length ? <span className="pl-2 text-micro text-nomi-ink-40">+{references.length - shown.length}</span> : null}
     </span>
@@ -108,16 +124,16 @@ function ToolCard({ card, node, onOpenInCanvas }: { card: GenerationListCard; no
       className="relative flex w-[256px] min-w-0 items-center gap-3 self-start rounded-panel border border-nomi-line bg-nomi-paper p-2.5 transition-colors hover:border-nomi-ink-30"
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-nomi-sm bg-nomi-ink text-nomi-paper">
-        <Icon size={20} stroke={1.5} aria-hidden />
+        <Icon size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-caption font-semibold text-nomi-ink">{card.title || kindLabel}</div>
         <div className="truncate text-micro text-nomi-ink-60">{kindLabel}</div>
       </div>
-      <IconExternalLink size={15} stroke={1.7} aria-hidden />
-      <button
-        type="button" aria-label={t('generationList.openInCanvas')}
-        className="absolute inset-0 cursor-pointer rounded-panel focus-visible:ring-2 focus-visible:ring-nomi-ink"
+      <IconExternalLink size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden />
+      <WorkbenchButton
+        variant="text" aria-label={t('generationList.openInCanvas')}
+        className={CARD_ACTION_CLASS}
         onClick={onOpenInCanvas}
       />
     </article>
@@ -167,21 +183,21 @@ export function GenerationListCardView({
       data-list-card-kind={draft ? 'draft' : kind}
       className="group relative w-[256px] min-w-0 text-left"
     >
-      <button
-        type="button" data-list-open-detail
+      <WorkbenchButton
+        variant="text" data-list-open-detail
         aria-label={`${t('generationList.openDetail')} · ${shotLabel(t, card)}`}
-        className="absolute inset-0 z-[3] cursor-pointer rounded-panel focus-visible:ring-2 focus-visible:ring-nomi-ink"
+        className={cn(CARD_ACTION_CLASS, 'z-[3]')}
         onClick={onSelect}
       />
       {retry ? (
-        <button
-          type="button" data-list-retry
-          className="absolute left-1/2 z-[4] inline-flex h-6 -translate-x-1/2 cursor-pointer items-center gap-1 whitespace-nowrap rounded-nomi-sm bg-workbench-danger px-2 text-caption font-medium text-nomi-paper hover:opacity-90"
+        <WorkbenchButton
+          variant="danger" size="xs" iconTier="corner" data-list-retry
+          className="absolute left-1/2 z-[4] -translate-x-1/2 gap-1 rounded-nomi-sm text-caption"
           style={{ top: CARD_MEDIA_HEIGHT - 38 }}
-          onClick={() => { void confirmAndRunNode(node.id, { initiator: 'user' }) }}
+          onClick={() => retryNode(node.id)}
         >
-          <IconRefresh size={12} aria-hidden /> {t('generationCommon.observability.action.retry.main')}
-        </button>
+          <IconRefresh aria-hidden /> {t('generationCommon.observability.action.retry.main')}
+        </WorkbenchButton>
       ) : null}
       <div className={cn('relative rounded-panel transition-shadow group-hover:ring-1 group-hover:ring-nomi-ink-20', flash && 'ring-2 ring-nomi-ink')} data-list-card-flash={flash || undefined}>
         {draft ? (
