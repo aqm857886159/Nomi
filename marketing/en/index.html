@@ -132,7 +132,6 @@ h2 { margin: 10px 0 0; font-size: clamp(32px, 4vw, 56px); line-height: 1.2; }
 @media (max-width: 760px) { .download-band { padding-block: 72px; } }
 .download-band-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px; }
 .download-band h2 { margin: 0; font-size: clamp(28px, 3.2vw, 44px); }
-.download-band p { margin: 10px 0 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.06em; color: var(--ink-3); }
 
 .footer { border-top: 1px solid var(--line-soft); padding-block: 40px 56px; font-size: 14px; color: var(--ink-3); }
 .footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
@@ -156,7 +155,17 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px; border-bottom: 1px solid var(--line); }
 .dialog-close { background: none; border: 0; font-size: 22px; line-height: 1; cursor: pointer; color: var(--ink-3); padding: 4px 8px; }
 .dialog-body { padding: 16px 18px 20px; overflow-y: auto; }
-.dialog-body > p { margin: 0; color: var(--ink-2); font-size: 14px; }
+.note { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.note a { color: var(--ink-2); }
+
+/* 两栏只有两个外壳。.pair = 图文行：两栏内容块竖直居中对齐。.cols = 长内容并排（价格表+注意事项这类各自很长的栏）：顶对齐。图文两栏的外壳：两栏等高（外框上沿、下沿对齐），≤768px 单栏。图是界面截图时放进 .pair-panel：垫底面板撑满栏高，截图在里面居中、不裁切。 */
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 64px; align-items: stretch; }
+.pair.flip > :first-child { order: 2; }
+.pair > * { min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 40px; align-items: start; }
+.pair-panel { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); }
+.pair-panel img { width: 100%; height: auto; border-radius: 10px; }
+@media (max-width: 768px) { .pair { grid-template-columns: 1fr; gap: 40px; } .pair.flip > :first-child { order: 0; } }
 
 .locale-hint { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 40; display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 16px; background: var(--paper); border: 1px solid var(--line-strong); border-radius: 999px; box-shadow: var(--shadow-window); font-size: 14px; }
 .locale-hint[hidden] { display: none; }
@@ -168,8 +177,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .hero h1 { margin: 0; font-size: clamp(40px, 6.4vw, 88px); line-height: 1.12; letter-spacing: -0.01em; max-width: 14em; }
 .hero .lede { margin: 0; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
-.mac-download-note { margin: -8px 0 0; font-size: 13px; color: var(--ink-3); }
-.mac-download-note a { color: var(--ink-2); }
+.hero .note { margin-top: -8px; }
 .film-slot { padding-bottom: 120px; }
 @media (max-width: 760px) { .film-slot { padding-bottom: 72px; } }
 .film-frame { position: relative; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; background: var(--paper); box-shadow: 0 0 0 1px var(--line), 0 40px 120px rgb(125 180 255 / 0.14); }
@@ -181,21 +189,14 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .film-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px; border: 1px solid rgb(242 239 232 / 0.42); background: rgb(11 11 12 / 0.72); color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); transition: background 180ms ease, border-color 180ms ease, transform 180ms ease; }
 .film-play:hover { background: rgb(11 11 12 / 0.88); border-color: rgb(242 239 232 / 0.72); color: var(--ink); transform: translate(-50%, -50%) scale(1.02); }
 .film-play svg { flex: none; color: var(--accent); }
-.film-bar { margin-top: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--ink-3); padding-inline: 4px; }
-.film-bar-meta { font-family: var(--font-mono); letter-spacing: 0.02em; }
-.film-direct { color: var(--ink-2); text-decoration: none; border-bottom: 1px solid transparent; transition: color 160ms ease, border-color 160ms ease; }
-.film-direct:hover { color: var(--ink); border-bottom-color: var(--line-strong); }
-@media (max-width: 560px) { .film-play { padding: 10px 16px; font-size: 13px; gap: 8px; max-width: calc(100% - 24px); white-space: normal; text-align: left; } .film-bar { font-size: 12px; } }
+@media (max-width: 560px) { .film-play { padding: 10px 16px; font-size: 13px; gap: 8px; max-width: calc(100% - 24px); white-space: normal; text-align: left; } }
 .section-label { margin: 0; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0.14em; color: var(--accent); }
-.split { display: flex; flex-wrap: wrap; gap: 64px; align-items: flex-start; }
-.split > :first-child { flex: 1 1 420px; min-width: 0; }
-.split > :last-child { flex: 1 1 520px; min-width: 0; }
 .shot { margin: 0; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px var(--line); background: var(--paper); }
 .shot img { width: 100%; height: auto; }
 .stack { display: flex; flex-direction: column; gap: 20px; }
 .stack > * { margin: 0; }
 .section-head { max-width: 760px; }
-.split .body { max-width: 30em; }
+.pair .body { max-width: 30em; }
 .price-scroll { border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; }
 .price-table table { width: 100%; border-collapse: collapse; font-size: 16px; }
 .price-table th, .price-table td { padding: 18px 22px; text-align: left; vertical-align: top; }
@@ -206,7 +207,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .price-unit { display: block; margin-top: 4px; font-size: 13px; color: var(--ink-3); }
 @media (max-width: 560px) { .price-table table { font-size: 15px; } .price-table th, .price-table td { padding: 14px 12px; } }
-.price-note { margin: 14px 0 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; color: var(--ink-3); }
+.price-table .note { margin-top: 14px; }
 .ways { margin-top: 48px; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; }
 .way { display: flex; flex-direction: column; gap: 16px; padding: 28px; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; }
 .way h3 { margin: 0; font-size: 20px; font-weight: 600; line-height: 1.4; }
@@ -217,8 +218,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .flow-shot img { width: 100%; height: auto; }
 .demo-canvas { margin-top: 36px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: var(--shadow-window); overflow: hidden; }
 .demo-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 18px 22px; border-bottom: 1px solid var(--line-soft); }
-.demo-eyebrow { margin: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.12em; color: var(--accent); }
-.demo-title { margin: 4px 0 0; font-size: 14px; color: var(--ink-2); }
 .demo-stage { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 24px 22px; background: radial-gradient(circle at 1px 1px, #24231f 1px, transparent 0) 0 0 / 22px 22px, var(--ground); overflow: hidden; }
 @media (max-width: 760px) { .demo-stage { grid-template-columns: 1fr; padding: 16px; } }
 .demo-node { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); font-family: var(--font-ui); text-align: left; cursor: grab; touch-action: none; user-select: none; transition: border-color 140ms, box-shadow 140ms; }
@@ -229,7 +228,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .demo-node-tag { font-family: var(--font-mono); font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
 .demo-node-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .demo-node img { width: 100%; height: auto; border-radius: 8px; pointer-events: none; }
-.demo-node-foot { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+.demo-node-mode { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
 .demo-composer { padding: 18px 22px 20px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 14px; }
 @media (max-width: 560px) { .demo-topbar, .demo-composer { padding: 16px; } }
 .demo-prompt-wrap { display: flex; flex-direction: column; gap: 4px; }
@@ -240,15 +239,12 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .demo-chip { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); background: var(--ground); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; }
 .demo-capsule { margin-left: auto; font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border: 1px solid rgb(125 180 255 / 0.35); border-radius: 999px; padding: 7px 12px; white-space: nowrap; }
 @media (max-width: 760px) { .demo-capsule { margin-left: 0; } }
-.demo-capsule-note { margin: 0; font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
 .demo-open-nomi { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); }
 .demo-open-nomi strong { display: block; font-size: 15px; color: var(--ink); }
-.demo-open-nomi p { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); max-width: 48em; }
+.demo-open-nomi .note { margin-top: 4px; max-width: 48em; color: var(--ink-2); }
 .demo-open-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .more-link { display: inline-block; margin-top: 24px; font-size: 15px; color: var(--accent); text-decoration: none; }
 .more-link:hover { text-decoration: underline; }
-.community-grid { display: flex; flex-wrap: wrap; gap: 40px 64px; align-items: center; }
-.community-grid > :first-child { flex: 1 1 420px; min-width: 0; }
 .link-row { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
 .link-row .button { font-size: 15px; padding: 11px 20px; }
 .qr-row { display: grid; grid-template-columns: repeat(2, minmax(0, 208px)); gap: 16px; width: 100%; max-width: 432px; min-width: 0; }
@@ -303,25 +299,24 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <a class="button primary" data-download-nomi href="#download-options">Free download</a>
       <a class="button quiet" data-github-hero href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">View source on GitHub</a>
     </div>
-    <p class="mac-download-note">The macOS build is not yet signed or notarized, so macOS may block the first launch. <a href="#download-options" data-open-dialog="download-dialog">View safe opening steps</a></p>
+    <p class="note">The macOS build is unsigned; the first launch needs a manual OK. <a href="#download-options" data-open-dialog="download-dialog">See the steps</a></p>
   </div>
 </section>
 <section class="film-slot" id="film" aria-label="Film">
   <div class="wrap">
-    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-en.webp" alt="The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop-en.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-en.mp4" aria-label="Watch 90s full film (with sound)"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">Watch 90s full film (with sound)</span></a></div><div class="film-bar" data-film-bar><span class="film-bar-meta">01:30 · Full sound</span><a class="film-direct" href="/assets/video/nomi-promo-en.mp4">Open MP4 directly ↗</a></div>
+    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-en.webp" alt="The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop-en.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-en.mp4" aria-label="Watch 90s full film (with sound)"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">Watch 90s full film (with sound)</span></a></div>
   </div>
 </section>
 <section class="block" id="price" aria-labelledby="price-title">
-  <div class="wrap split">
-    <div class="stack">
+  <div class="wrap pair">
+    <div class="pair-copy stack">
       <p class="section-label">01 / PRICE</p>
       <h2 id="price-title"><span class="title-line">Same models,</span><span class="title-line">lower prices.</span></h2>
       <p class="body">APIMart is built in: one key connects mainstream video, image and music models. Before every shot, you see roughly what it will cost.</p>
-      <figure class="shot"><img src="/assets/home-2026-12-07/price-en.webp" alt="Real UI: the cost estimate next to the send button" width="1240" height="1000" loading="lazy" decoding="async" /></figure>
     </div>
-    <div><div class="price-table" data-price-table data-checked="2026-12-12">
-  <div class="price-scroll"><table><caption class="visually-hidden">The same models: official price vs APIMart price</caption><thead><tr><th scope="col">Model</th><th scope="col">Official</th><th scope="col">APIMart price</th></tr></thead><tbody><tr><th scope="row">Kling 3.0 · 720p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">Kling 3.0 · 1080p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Nano Banana Pro · 1K / 2K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.134</s></td><td class="price-apimart">$0.1072</td></tr><tr><th scope="row">Nano Banana Pro · 4K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.24</s></td><td class="price-apimart">$0.192</td></tr><tr><th scope="row">GPT Image 2 · image output<span class="price-unit">per 1M tokens</span></th><td class="price-official"><s>$30.00</s></td><td class="price-apimart">$24.00</td></tr></tbody></table></div>
-  <p class="price-note">APIMart pricing page · 2026-12-12 · official prices checked against vendors’ public pricing; amounts are estimates.</p>
+    <div class="pair-visual"><div class="price-table" data-price-table data-checked="2026-12-12">
+  <div class="price-scroll"><table><caption class="visually-hidden">The same models: official price vs APIMart price</caption><thead><tr><th scope="col">Model</th><th scope="col">Official</th><th scope="col">APIMart price (est.)</th></tr></thead><tbody><tr><th scope="row">Kling 3.0 · 720p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.084</s></td><td class="price-apimart">$0.0672</td></tr><tr><th scope="row">Kling 3.0 · 1080p silent<span class="price-unit">per second</span></th><td class="price-official"><s>$0.112</s></td><td class="price-apimart">$0.0896</td></tr><tr><th scope="row">Nano Banana Pro · 1K / 2K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.134</s></td><td class="price-apimart">$0.1072</td></tr><tr><th scope="row">Nano Banana Pro · 4K<span class="price-unit">per image</span></th><td class="price-official"><s>$0.24</s></td><td class="price-apimart">$0.192</td></tr><tr><th scope="row">GPT Image 2 · image output<span class="price-unit">per 1M tokens</span></th><td class="price-official"><s>$30.00</s></td><td class="price-apimart">$24.00</td></tr></tbody></table></div>
+  <p class="note">APIMart pricing page · 2026-12-12</p>
 </div><a class="more-link" href="/en/pricing">See full transparent pricing &amp; sources →</a></div>
   </div>
 </section>
@@ -349,8 +344,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     <div class="demo-canvas" data-demo-canvas>
     <div class="demo-topbar">
       <div>
-        <p class="demo-eyebrow">INTERACTIVE CANVAS DEMO · ZERO COST</p>
-        <p class="demo-title">Select or drag a shot node to inspect its prompt, switch models, and preview the estimate before running</p>
+        <p class="note">Select or drag a shot to see its prompt; the estimate shows before you run</p>
       </div>
       <button class="button quiet small demo-reset" type="button" data-demo-reset>Reset layout</button>
     </div>
@@ -358,17 +352,17 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <button class="demo-node active" type="button" data-demo-node data-node-id="shot-1" data-default-model="kling-3-720p" data-duration="5" data-mode="Image to video · 5s" data-prompt="Dusk brick alley, an abandoned little robot leaning by the wall, warm chest light pulsing gently" aria-pressed="true">
         <span class="demo-node-head"><span class="demo-node-tag">Shot 01</span><span class="demo-node-title">Robot in the alley</span></span>
         <img src="/assets/home-2026-12-07/shot-1.webp" alt="Shot 1: Robot in the alley" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-foot">Image to video · 5s</span>
+        <span class="demo-node-mode">Image to video · 5s</span>
       </button>
       <button class="demo-node" type="button" data-demo-node data-node-id="shot-2" data-default-model="nano-banana-pro-2k" data-duration="1" data-mode="Keyframe · 1K/2K" data-prompt="A boy with a backpack crouching down, smiling at the small robot on the ground, soft cinematic backlight" aria-pressed="false">
         <span class="demo-node-head"><span class="demo-node-tag">Shot 02</span><span class="demo-node-title">Boy finds the robot</span></span>
         <img src="/assets/home-2026-12-07/shot-2.webp" alt="Shot 2: Boy finds the robot" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-foot">Keyframe · 1K/2K</span>
+        <span class="demo-node-mode">Keyframe · 1K/2K</span>
       </button>
       <button class="demo-node" type="button" data-demo-node data-node-id="shot-3" data-default-model="kling-3-1080p" data-duration="5" data-mode="Text to video · 5s" data-prompt="Boy carrying the small robot down a leaf-covered cobblestone street at sunset, back view, streetlamps lighting up" aria-pressed="false">
         <span class="demo-node-head"><span class="demo-node-tag">Shot 03</span><span class="demo-node-title">Carrying it home</span></span>
         <img src="/assets/home-2026-12-07/shot-3.webp" alt="Shot 3: Carrying it home" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-foot">Text to video · 5s</span>
+        <span class="demo-node-mode">Text to video · 5s</span>
       </button>
     </div>
     <div class="demo-composer">
@@ -382,14 +376,13 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
           <select class="demo-select" data-demo-model aria-label="Model"><option value="kling-3-720p" selected>Kling 3.0 · 720p silent</option><option value="kling-3-1080p">Kling 3.0 · 1080p silent</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · image output</option></select>
         </label>
         <span class="demo-chip" data-demo-mode>Image to video · 5s</span>
-        <span class="demo-capsule" data-demo-capsule title="Estimated at APIMart public rate (2026-12-12); actual provider billing applies">Est. shown before run (see 01 / Price)</span>
+        <span class="demo-capsule" data-demo-capsule>Est. shown before run (see 01 / Price)</span>
         <button class="button primary small demo-generate" type="button" data-demo-generate>Generate shot ↑</button>
       </div>
-      <p class="demo-capsule-note">Estimated at APIMart public rate (2026-12-12); actual provider billing applies</p>
       <div class="demo-open-nomi" data-demo-open-nomi hidden>
         <div>
           <strong>Open this project in Nomi</strong>
-          <p>This web preview never calls paid APIs or asks for an account. Open Nomi on desktop to generate with your own key, relay or local ComfyUI — files stay on your disk.</p>
+          <p class="note">This demo never charges you. Install Nomi to generate with your own key; files stay on your disk.</p>
         </div>
         <div class="demo-open-actions">
           <a class="button primary small" data-download-nomi href="#download-options">Open in Nomi</a>
@@ -406,22 +399,21 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   <div class="wrap download-band-inner">
     <div>
       <h2>Pro-grade AI video canvas. No subscription.</h2>
-      <p>macOS · Windows · AGPL-3.0 · No account</p>
     </div>
     <a class="button primary" data-download-nomi href="#download-options">Free download</a>
   </div>
 </section>
 <section class="block" id="community" aria-labelledby="community-title">
   <div class="wrap">
-    <div class="community-grid">
-      <div class="stack">
+    <div class="pair">
+      <div class="pair-copy stack">
         <p class="section-label">COMMUNITY</p>
         <h2 id="community-title">An open-source, local-first AI video canvas.</h2>
         <p class="body">Nomi is an open-source project started by one person, and it moves fast. Tell us what breaks — anything everyone runs into goes into the mainline. Want to build or connect new models with us? Come on in.</p>
       </div>
-      <div class="qr-row" data-community-qr data-expired="true">
+      <div class="pair-visual"><div class="qr-row" data-community-qr data-expired="true">
         <figure class="qr-card" data-author-qr><img src="/assets/community/maintainer-qr.png?v=e02d729cf3" alt="WeChat QR code for the Nomi maintainer" width="176" height="176" loading="lazy" decoding="async" /><figcaption class="qr-live"><strong>Maintainer on WeChat</strong><span>TZ857886159</span><span>Add as a friend to be invited</span></figcaption><figcaption class="qr-lapsed"><strong>Add the maintainer to join</strong><span>Group code refreshing · TZ857886159</span></figcaption></figure>
-      </div>
+      </div></div>
     </div>
     <div class="link-row">
       <a class="button quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">GitHub</a>
@@ -464,7 +456,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 </footer>
 <dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">Choose the version for this computer</strong><button class="dialog-close" type="button" aria-label="Close">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+  <div class="dialog-body download-dialog-body"><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -473,7 +465,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   <p class="mac-install-safety">You do not need to disable Gatekeeper globally, and should not do so.</p>
 </section></div>
 </dialog>
-<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><p>Nomi downloads directly when the platform is known. If the Mac chip cannot be detected reliably, choose the matching installer.</p><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
+<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>Choose the version for this computer</h2><div class="download-options"><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-windows-setup.exe"><span><strong>Windows x64</strong><small>Windows 10 / 11 · .exe installer</small></span><span aria-hidden="true">EXE ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-arm64.dmg"><span><strong>Mac with Apple silicon</strong><small>macOS 12+ · M1 / M2 / M3 / M4 · .dmg installer</small></span><span aria-hidden="true">ARM64 ↓</span></a><a class="download-option" data-direct-download href="https://github.com/aqm857886159/Nomi/releases/latest/download/Nomi-mac-intel.dmg"><span><strong>Mac with Intel</strong><small>macOS 12+ · Intel processor · .dmg installer</small></span><span aria-hidden="true">X64 ↓</span></a></div><section class="mac-install-guide" data-mac-install-guide>
   <strong class="mac-install-guide-title">First launch on macOS</strong>
   <p>The current macOS build is not Apple Developer ID signed or notarized. Only use download links on this site or in the official Nomi GitHub repository.</p>
   <ol><li>Download the matching DMG, open it, and drag Nomi onto Applications.</li><li>Open Nomi from Applications. The first launch is blocked: close the prompt, and don’t choose Move to Trash.</li><li>Open System Settings → Privacy &amp; Security, scroll down to Security, click Open Anyway next to the Nomi message, and confirm (on macOS 12: System Preferences → Security &amp; Privacy → General).</li></ol>
@@ -555,8 +547,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     }
   }))
 
-  // 语言建议条：浏览器首选语言属于另一种语言、：存过选择时只看选择（存的不是本页语言就显示），没存过才看浏览器首选语言；点链接（由 data-locale-choice 记下）或关闭都把选择写进 localStorage，
-  // 选了本页语言之后不再出现。永远不自动跳转——爬虫以任何语言渲染首页都停在本页（2026-12-20 拍板）。
+  // 语言提示条：存过选择就只看选择，没存过才看浏览器语言；从不自动跳转。
   const localeHint = document.querySelector('[data-locale-hint]')
   if (localeHint) {
     let savedLocale = null

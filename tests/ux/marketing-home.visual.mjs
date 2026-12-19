@@ -142,7 +142,7 @@ async function auditStandardCase(browser, testCase) {
     })(),
     heroFilmTrigger: Boolean(document.querySelector('.hero [data-open-dialog="launch-film"]')),
     macNoticeVisible: (() => {
-      const notice = document.querySelector('.mac-download-note')
+      const notice = document.querySelector('.hero .note')
       return Boolean(notice && getComputedStyle(notice).display !== 'none' && notice.getBoundingClientRect().height > 0)
     })(),
     releasesListingLinks: Array.from(document.querySelectorAll('a')).filter(
@@ -255,15 +255,17 @@ async function auditStandardCase(browser, testCase) {
     assert((await page.locator('#nav-links a[href="#community"]').count()) === 0, 'community link moved out of the top bar')
     await page.locator('.footer a[href="#community"]').click()
     // 平滑滚动：等二维码真的进了视口，而不是睡一段固定时间。
-    await page.waitForFunction(() => {
-      const rect = document.querySelector('#community-qr')?.getBoundingClientRect()
+    // 按页面的实际状态认码卡：群码没过期看群码卡；过期后页面只剩维护者码卡，就看它（不超时、不跳过）。
+    const qrSelector = (await page.locator('[data-community-qr]').getAttribute('data-expired')) === 'true' ? '[data-author-qr]' : '#community-qr'
+    await page.waitForFunction((selector) => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect()
       return Boolean(rect && rect.top < innerHeight && rect.bottom > 0)
-    })
-    const qrInView = await page.locator('#community-qr').evaluate((element) => {
+    }, qrSelector)
+    const qrInView = await page.locator(qrSelector).evaluate((element) => {
       const rect = element.getBoundingClientRect()
       return rect.top < innerHeight && rect.bottom > 0
     })
-    assert(qrInView && new URL(page.url()).hash === '#community', 'footer community link scrolls to the visible group QR')
+    assert(qrInView && new URL(page.url()).hash === '#community', 'footer community link scrolls to the visible QR card (group QR, or the maintainer QR once the group QR has expired)')
     await page.screenshot({ path: path.join(shotsDir, 'home-zh-desktop-community.png') })
   }
 
@@ -277,10 +279,10 @@ async function auditStandardCase(browser, testCase) {
     assert((await page.locator('#nav-links a[href="/pricing"]').isVisible()), 'mobile menu shows the pricing link')
     await page.keyboard.press('Escape')
     assert((await menu.getAttribute('aria-expanded')) === 'false', 'mobile menu closes on Escape')
-    await page.locator('#community-qr').scrollIntoViewIfNeeded()
+    await page.locator('[data-community-qr] .qr-card').first().scrollIntoViewIfNeeded()
     await page.screenshot({ path: path.join(shotsDir, 'home-zh-mobile-community.png') })
 
-    await page.locator('.mac-download-note [data-open-dialog="download-dialog"]').click()
+    await page.locator('.hero .note [data-open-dialog="download-dialog"]').click()
     await page.locator('#download-dialog').waitFor({ state: 'visible' })
     const guideFacts = await page.locator('#download-dialog').evaluate((dialog) => ({
       width: dialog.getBoundingClientRect().width,
