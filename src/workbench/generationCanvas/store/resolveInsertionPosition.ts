@@ -95,20 +95,7 @@ export function resolveInsertionPosition(
       )
     }
     : undefined
-  const spiral = resolveInsertionPositionWith(footprint, newKind, base, occupied, maxRings, newSize, straddlesEdge)
-  // 螺旋也只找到屏外的位置：退一档，只要节点本体整张在原始空地里、竖向整块在里面、不压已有节点——生成框两侧可以伸出舞台一点
-  // （被裁一截），也比整个节点掉到屏外、用户点了「加」却什么都没看到强。螺旋已落在屏内的一律不动。
-  if (spiralArea && areaSize && stageArea && !centerIn(stageArea, spiral, size)) {
-    const body = resolveInsertionPositionInAreaWith(footprint, newKind, base, occupied, spiralArea, size, { width: size.width, height: areaSize.height })
-    if (body) return body
-  }
-  return spiral
-}
-
-const centerIn = (area: { x: number; y: number; width: number; height: number }, pos: Point, size: Size): boolean => {
-  const cx = pos.x + size.width / 2
-  const cy = pos.y + size.height / 2
-  return cx >= area.x && cx <= area.x + area.width && cy >= area.y && cy <= area.y + area.height
+  return resolveInsertionPositionWith(footprint, newKind, base, occupied, maxRings, newSize, straddlesEdge)
 }
 
 /**

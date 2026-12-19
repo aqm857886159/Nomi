@@ -23,6 +23,13 @@ const LABEL_MANY = {
   down: 'generationCommon.canvas.arrival.many.down',
 } as const satisfies Record<ArrivalDirection, TranslationKey>
 
+const LABEL_COMPOSER = {
+  right: 'generationCommon.canvas.arrival.composer.right',
+  left: 'generationCommon.canvas.arrival.composer.left',
+  up: 'generationCommon.canvas.arrival.composer.up',
+  down: 'generationCommon.canvas.arrival.composer.down',
+} as const satisfies Record<ArrivalDirection, TranslationKey>
+
 /**
  * 画布边缘提示（2026-09-25 用户拍板，样张 v1：一颗胶囊，方向 + 几个 + 箭头；点了过去、自己消失）。
  *
@@ -31,6 +38,8 @@ const LABEL_MANY = {
  * （关掉它就回到「找不到」）、逐个列出（一批一颗；侧栏节点树仍能逐个定位）。
  *
  * 位置：贴在新东西所在那一侧的画布边缘。左边让开左缘工具条，底边抬到底部缩放条 / 时间轴胶囊 / 批量条之上。
+ * 生成框被挡（kind 'composer'）用同一颗胶囊，文案换成「生成面板在…」，标记换成 `data-canvas-composer-hint`
+ * ——它不是新到的节点，不进走查「新卡账」（`data-canvas-arrival-hint` + `data-arrival-count` 只数新节点）。
  */
 export function CanvasArrivalHint({ hint, onGo }: { hint: ArrivalHint; onGo: () => void }): JSX.Element {
   const { t } = useTranslation()
@@ -44,6 +53,9 @@ export function CanvasArrivalHint({ hint, onGo }: { hint: ArrivalHint; onGo: () 
     label = many
       ? t('generationCommon.canvas.arrival.categoryMany', { count: hint.count, category: name })
       : t('generationCommon.canvas.arrival.categoryOne', { category: name })
+  } else if (hint.kind === 'composer') {
+    Arrow = ARROW[hint.direction]
+    label = t(LABEL_COMPOSER[hint.direction])
   } else {
     Arrow = ARROW[hint.direction]
     label = many
@@ -54,8 +66,9 @@ export function CanvasArrivalHint({ hint, onGo }: { hint: ArrivalHint; onGo: () 
   return (
     <button
       type="button"
-      data-canvas-arrival-hint={side}
-      data-arrival-count={hint.count}
+      {...(hint.kind === 'composer'
+        ? { 'data-canvas-composer-hint': side }
+        : { 'data-canvas-arrival-hint': side, 'data-arrival-count': hint.count })}
       title={t('generationCommon.canvas.arrival.go')}
       onClick={(event) => { event.stopPropagation(); onGo() }}
       onPointerDown={(event) => event.stopPropagation()}

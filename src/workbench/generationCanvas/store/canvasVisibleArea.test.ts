@@ -4,7 +4,6 @@ import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { composerHorizontalOverhang, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
-import { resolveInsertionPosition } from './resolveInsertionPosition'
 import { lastCanvasView, placeBlockInVisibleArea, readCanvasView, registerCanvasViewMeasure, visibleCanvasRect, visibleInsertionAreaSize, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 
@@ -89,6 +88,21 @@ describe('canvasVisibleArea', () => {
       }
     })
 
+    // 2026-12-19 付费体检（Mac2 任务 4 第 2 项）：Agent 面板停在右边，空地 820 宽；Agent 建的视频卡（420 宽）左沿对到空地左边 6%，
+    // 选中时 600 宽的生成框按节点居中，左段伸出舞台 41px 被裁。块宽要连生成框两侧外伸一起算（与 visibleInsertionBounds 同一个数）。
+    it('Agent docked on the right: a single video card lands with its centred composer inside the free area, not cut at the left edge', () => {
+      useWorkbenchStore.setState({ categoryViewports: { shots: { zoom: 1, offset: { x: 0, y: 0 } } } })
+      const docked = { stage: { width: 820, height: 846 }, free: { left: 0, top: 0, width: 820, height: 790 } }
+      const area = visibleCanvasRect('shots', docked)!
+      const [placed] = placeBlockInVisibleArea('shots', [{ x: 0, y: 5000, width: 420, height: 236, kind: 'video' }], [], docked)
+      const composerLeft = placed!.x + 420 / 2 - 600 / 2
+      expect(composerLeft).toBeGreaterThanOrEqual(area.x)
+      expect(composerLeft + 600).toBeLessThanOrEqual(area.x + area.width)
+      // 不带种类（没有生成框的块）照旧对到空地左边留边。
+      const [plain] = placeBlockInVisibleArea('shots', [{ x: 0, y: 5000, width: 420, height: 236 }], [], docked)
+      expect(plain!.x).toBeCloseTo(area.x + area.width * 0.06, 6)
+    })
+
     it('class: never overlaps existing nodes and never shrinks the batch — it stays put instead', () => {
       const rect = visibleCanvasRect('shots', stage)!
       const occupied = [{ x: rect.x, y: rect.y, width: rect.width, height: rect.height }]
@@ -153,36 +167,52 @@ describe('canvasVisibleArea', () => {
       expect(visibleInsertionPoint('shots', bornNode('text'), short)!.y).toBeGreaterThan(36)
     })
 
-    it('block taller than the free area (1100×720): image clamps to one margin below free top; video (420×236) still fits cleanly inside', () => {
-      expect(visibleInsertionPoint('shots', bornNode('image'), shortest)!.y).toBe(CANVAS_FOCUS_PADDING)
+    it('block only just fits the free area (1100×720 / 1280×720): both margins shrink evenly so the whole image block stays inside; video (420×236) keeps full margins', () => {
+      const y = visibleInsertionPoint('shots', bornNode('image'), shortest)!.y
+      expect(y).toBe((580 - literalBlock.image) / 2)
+      expect(y).toBeGreaterThanOrEqual(0)
+      expect(y + literalBlock.image).toBeLessThanOrEqual(580)
       expect(visibleInsertionPoint('shots', bornNode('video'), shortest)!.y).toBe(580 - CANVAS_FOCUS_PADDING - literalBlock.video)
     })
 
-    it.each([['1100×720', shortest], ['1280×800', short]])('%s: first image node and the next one both stay in view (block taller than the free area must not push them off-screen)', (_name, v) => {
+    it('block taller than the free area: no margin left, the node top sits on the free top (the composer part that sticks out gets the edge hint)', () => {
+      const lowest = view(1100, 560, 500)
+      expect(visibleInsertionPoint('shots', bornNode('image'), lowest)!.y).toBe(0)
+    })
+
+    // 第一张：整块（节点 + 两侧伸出的生成框 + 下方生成框）完整在空地里。之后每一张只有两种结局：节点本体（竖向连生成框）在空地里，
+    // 或者节点中心在舞台外（画布边缘出「新节点在…」）；生成框横向伸出空地的那一截由「生成面板在…」提示指路（canvasArrivalModel.composerOverflowSide）。
+    // 不许骑在边上：节点中心看得见、节点本体却被舞台边裁掉。
+    // 舞台取走查 new-node-composer-in-view 在真窗口量到的数（左侧栏 60、右缘 8、顶栏 44）；空地取建完以后的停靠条上沿（576 / 656）。
+    // 首张落点那一刻空画布底部只有正中起步格、还没有加节点条，真窗口量到的空地是 580 / 660，比这里高 4px——这里按矮的那份断言，更严。
+    it.each([
+      ['1100×720', view(1032, 632, 576)],
+      ['1280×720', view(1212, 632, 576)],
+      ['1280×800', view(1212, 712, 656)],
+    ])('%s: the first image block lands whole in the free area; the next keeps its body in the free area or goes off the stage with the hint, never cut at the edge', (_name, v) => {
+      useWorkbenchStore.setState({ categoryViewports: { shots: { zoom: 1, offset: { x: 0, y: 0 } } } })
+      useGenerationCanvasStore.setState({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+      registerCanvasViewMeasure(() => v)
       const area = visibleCanvasRect('shots', v)!
-      const place = (existing: { id: string; kind: GenerationNodeKind; position: { x: number; y: number }; size: { width: number; height: number } }[]) => {
-        const node = bornNode('image')
-        const size = getGenerationNodeDefaultSize('image')
-        const bounds = visibleInsertionBounds('shots', node, size, area)
-        return resolveInsertionPosition('image', visibleInsertionPoint('shots', node, v)!, existing as never, 6, bounds.area, size, bounds.areaSize, area, area)
+      const size = getGenerationNodeDefaultSize('image')
+      const overhang = composerHorizontalOverhang('image', size.width, 1)
+      const body = (p: { x: number; y: number }, side: number) => p.x - side >= area.x && p.x + size.width + side <= area.x + area.width
+        && p.y >= area.y && p.y + literalBlock.image <= area.y + area.height
+      const centerOffStage = (p: { x: number; y: number }) => {
+        const cx = p.x + size.width / 2
+        const cy = p.y + size.height / 2
+        return cx < 0 || cx > v.stage.width || cy < 0 || cy > v.stage.height
       }
-      const first = place([])
-      expect(first.y).toBeGreaterThanOrEqual(area.y)
-      expect(first.y + getGenerationNodeDefaultSize('image').height).toBeLessThanOrEqual(area.y + area.height)
-      // 整块比空地还高时顶贴空地上沿留边（生成框尽量多露出）；放得下时整块都在空地内
-      expect(first.y).toBeLessThanOrEqual(area.y + CANVAS_FOCUS_PADDING + (area.height - literalBlock.image - CANVAS_FOCUS_PADDING * 2 > 0 ? area.height : 0))
-      if (literalBlock.image + CANVAS_FOCUS_PADDING * 2 > area.height) expect(first.y).toBe(area.y + CANVAS_FOCUS_PADDING)
-      const second = place([{ id: 'a', kind: 'image', position: first, size: getGenerationNodeDefaultSize('image') }])
-      expect(second.x).toBeGreaterThanOrEqual(area.x)
-      expect(second.x + getGenerationNodeDefaultSize('image').width).toBeLessThanOrEqual(area.x + area.width)
-      expect(second.x === first.x && second.y === first.y).toBe(false)
-      expect(second.y).toBeGreaterThanOrEqual(area.y)
-      expect(second.y + getGenerationNodeDefaultSize('image').height).toBeLessThanOrEqual(area.y + area.height)
+      const [first, second] = [0, 1].map(() => useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' }).position)
+      expect(body(first!, overhang)).toBe(true)
+      expect(second!.x === first!.x && second!.y === first!.y).toBe(false)
+      expect(body(second!, 0) || centerOffStage(second!)).toBe(true)
     })
 
     it('the free area, not the whole stage, bounds the landing point: moving the free top down moves the node down with it', () => {
       const lowered = { stage: short.stage, free: { left: 0, top: 100, width: 1280, height: 560 } }
-      expect(visibleInsertionPoint('shots', bornNode('image'), lowered)!.y).toBe(100 + CANVAS_FOCUS_PADDING)
+      expect(visibleInsertionPoint('shots', bornNode('image'), lowered)!.y).toBe(100)
+      expect(visibleInsertionPoint('shots', bornNode('video'), lowered)!.y).toBe(100 + 560 - CANVAS_FOCUS_PADDING - literalBlock.video)
     })
 
     // 2026-12-17 #2026 验收：浮窗被拉宽到左沿 650（舞台坐标），缩放 43%，空画布。空地 650 宽，放得下 600 宽的生成框；
@@ -240,7 +270,7 @@ describe('canvasVisibleArea', () => {
       useWorkbenchStore.setState({ categoryViewports: viewports })
       const point = visibleInsertionPoint('shots', bornNode('image'), roomy)!
       const area = visibleCanvasRect('shots', roomy)!
-      expect(point.y).toBeGreaterThanOrEqual(area.y + CANVAS_FOCUS_PADDING / 2 - 1e-9)
+      expect(point.y).toBeGreaterThanOrEqual(area.y - 1e-9)
       expect(Number.isFinite(point.x) && Number.isFinite(point.y)).toBe(true)
       expect(useWorkbenchStore.getState().categoryViewports).toEqual(viewports)
       expect(composerInitialFootprint('image')).toEqual({ gap: 14, height: 220 })

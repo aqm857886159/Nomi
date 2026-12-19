@@ -1,7 +1,7 @@
 import { unionCanvasFitBounds } from '../model/canvasFitBounds'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
-import type { CanvasRect } from '../store/canvasVisibleArea'
+import type { CanvasRect, StageRect } from '../store/canvasVisibleArea'
 
 /**
  * 画布边缘提示（2026-09-25 用户拍板）的纯逻辑：哪些节点是「新到的、还没被看见」、提示该指向哪边。
@@ -20,6 +20,8 @@ export type ArrivalDirection = 'left' | 'right' | 'up' | 'down'
 export type ArrivalHint =
   | { kind: 'direction'; direction: ArrivalDirection; count: number; categoryId: string; nodeIds: string[] }
   | { kind: 'category'; count: number; categoryId: string; nodeIds: string[] }
+  /** 节点自己看得见，只是它的生成框被停靠条挡住 / 伸出舞台（「生成面板在下方」）。 */
+  | { kind: 'composer'; direction: ArrivalDirection; count: 1; categoryId: string; nodeIds: [string] }
 
 const categoryOf = (node: Pick<GenerationCanvasNode, 'categoryId'>): string => node.categoryId || 'shots'
 
@@ -92,4 +94,42 @@ export function resolveArrivalHint(input: {
 export function arrivalBounds(nodeIds: readonly string[], nodes: readonly GenerationCanvasNode[]): CanvasRect | null {
   const set = new Set(nodeIds)
   return unionCanvasFitBounds(nodes.filter((node) => set.has(node.id)).map(nodeRect))
+}
+
+/**
+ * 生成框这一类提示（2026-12-20 #2005 第 3 轮，协调按 09-25 拍板定）：生成框钉在节点正下方、被挡就挡，程序也不挪画布；
+ * 生成框被挡住或伸出空地时，同一颗胶囊说「生成面板在下方」，点了才过去。
+ *
+ * 只盯「程序改了它的位置、用户没动」的两种时刻，用户自己平移 / 缩放 / 拖动之后不冒出来：
+ *   - 刚建出来、选中着、且不是派生卡（派生卡建出来时选中露出那条路已经把生成框框进来了，见 `selectionRevealMode`）；
+ *   - 选中期间节点自己变了大小（出图落地：方图变成 9:16 竖图，生成框跟着往下掉）。
+ * 换了选中就不再盯。看见了（整块在空地里）或点过提示，由宿主把 `armed` 放下。
+ */
+export type ComposerWatch = { id: string; width: number; height: number; armed: boolean }
+
+export function nextComposerWatch(
+  previous: ComposerWatch | null,
+  selected: GenerationCanvasNode | null,
+  arrivedUnrevealed: boolean,
+): ComposerWatch | null {
+  if (!selected) return null
+  const { width, height } = resolveNodeVisualSize(selected)
+  const same = previous !== null && previous.id === selected.id
+  const resized = same && (previous.width !== width || previous.height !== height)
+  return { id: selected.id, width, height, armed: arrivedUnrevealed || resized || (same && previous.armed) }
+}
+
+/**
+ * 生成框伸出空地的那一侧（伸出最多的那条边，屏幕像素）；整块在空地里 = null。半像素以内算取整噪声。
+ * 空地与「点提示过去」用的是同一块（`editingView`），这里说在外面，点了就一定框进来。
+ */
+export function composerOverflowSide(composer: StageRect, view: StageRect): ArrivalDirection | null {
+  const over: [ArrivalDirection, number][] = [
+    ['left', view.left - composer.left],
+    ['right', composer.left + composer.width - view.left - view.width],
+    ['up', view.top - composer.top],
+    ['down', composer.top + composer.height - view.top - view.height],
+  ]
+  const [side, amount] = over.reduce((best, entry) => (entry[1] > best[1] ? entry : best))
+  return amount > 0.5 ? side : null
 }

@@ -88,19 +88,23 @@ const intersects = (a: CanvasRect, b: CanvasRect, gap: number): boolean =>
  * 留一点边，前提是整块装得下、且不压到这个分类里已有的任何节点。装不下或会压到 → 原样返回
  * （落在已有内容下方，由画布边缘提示告诉用户在哪，不去挪用户的视口）。
  * 块内相对位置一格不动：批量布局（参考行在上、镜头折行）是有意义的排法。
+ * 横向按「节点 + 选中时居中伸出的生成框」算块宽（`composerHorizontalOverhang`，与 `visibleInsertionBounds` 同一个数）：
+ * 以前只算节点本体，Agent 建的卡左沿对到空地左边 6%，600 宽的生成框按节点居中、左段伸出舞台被裁（2026-12-19 付费体检 Mac2 任务 4 第 2 项）。
  */
 export function placeBlockInVisibleArea(
   categoryId: string,
-  items: readonly CanvasRect[],
+  items: readonly (CanvasRect & { kind?: string })[],
   occupied: readonly CanvasRect[],
   view: CanvasView = readCanvasView(),
 ): { x: number; y: number }[] {
   const original = items.map((item) => ({ x: item.x, y: item.y }))
   const area = visibleCanvasRect(categoryId, view)
   if (!area || items.length === 0) return original
-  const left = Math.min(...items.map((item) => item.x))
+  const { zoom } = viewportFor(categoryId)
+  const overhang = items.map((item) => (item.kind ? composerHorizontalOverhang(item.kind, item.width, zoom) : 0))
+  const left = Math.min(...items.map((item, index) => item.x - overhang[index]!))
   const top = Math.min(...items.map((item) => item.y))
-  const width = Math.max(...items.map((item) => item.x + item.width)) - left
+  const width = Math.max(...items.map((item, index) => item.x + item.width + overhang[index]!)) - left
   const height = Math.max(...items.map((item) => item.y + item.height)) - top
   const margin = { x: area.width * 0.06, y: area.height * 0.08 }
   if (width > area.width - margin.x * 2 || height > area.height - margin.y * 2) return original
@@ -120,8 +124,10 @@ export function placeBlockInVisibleArea(
  * 2026-12-17：以前横向只取舞台比例、不夹。浮窗被拉宽或挪到中间时，空地还放得下整块，比例落点却落在这一条外面，
  * 「先在空地里找空位」那一趟整趟被跳过，退回螺旋只比节点本体，生成框压进浮窗底下。
  * 竖向：「今天的比例落点」（舞台高 28%）
- * 只往上提，提到「节点真实渲染高 + 间距 + 底栏刚建出来时的高度」整块的下沿不超过空地下沿减留边；整块比空地还高就让节点顶贴空地上沿留边：
- *   y = max(空地上沿 + 留边, min(比例落点, 空地下沿 − 留边 − 整块高))
+ * 只往上提，提到「节点真实渲染高 + 间距 + 底栏刚建出来时的高度」整块的下沿不超过空地下沿减留边：
+ *   y = max(空地上沿 + 边, min(比例落点, 空地下沿 − 边 − 整块高))，边 = min(留边, 空地比整块多出来的一半)
+ * 空地只比整块高一点（1100×720 / 1280×720 图片：空地 576、整块 574）时上下边一起收窄，整块仍完整在空地里、生成框不被停靠条压；
+ * 整块比空地还高时边为 0，节点顶贴空地上沿，伸出去的那截由画布边缘提示「生成面板在下方」指路（2026-12-20 #2005 第 3 轮）。
  * 节点高读节点真实视觉尺寸（`resolveNodeVisualSize(node).height`，由 addNode 先造出节点再传进来）：
  * 不再借碰撞避让用的渲染足迹（+NODE_RENDER_SAFETY 64px）估算——那 64px 是避让间距，算进落点会无故把节点往上推 64px。
  * 一条算式管所有种类：不带底栏的种类整块高 = 节点视觉高，装得下就不变。底栏占多高只取 `composerInitialFootprint`
@@ -145,7 +151,8 @@ export function visibleInsertionPoint(
   const pad = CANVAS_FOCUS_PADDING / zoom
   const strip = (node ? visibleInsertionBounds(categoryId, node, visual, area).area : null) ?? area
   const x = Math.max(strip.x + pad, Math.min(proportional.x, strip.x + strip.width - pad - visual.width))
-  const y = Math.max(area.y + pad, Math.min(proportional.y, area.y + area.height - pad - blockHeight))
+  const edge = Math.min(pad, Math.max(0, (area.height - blockHeight) / 2))
+  const y = Math.max(area.y + edge, Math.min(proportional.y, area.y + area.height - edge - blockHeight))
   return { x, y }
 }
 

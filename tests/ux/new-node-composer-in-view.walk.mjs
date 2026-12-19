@@ -4,18 +4,22 @@
 // 现场：13 寸笔记本上窗口约 1280×800，在加节点条点「图片」，节点落在画面中间，它下面的底栏有一截伸到底部时间轴条后面，
 // 模型 / 参数 / 发送那一行看不见，要自己拖画布。新建落点只看整个舞台，没扣掉底部停靠条，也没给底栏留地方；对焦那条路早就扣了。
 // 这条走查走真入口（加节点条上的钮），断言：
-//   · 1280×800、1100×720：新建图片 / 视频 / 文字节点后，底栏最下面一行的按钮点得到、加节点条每个按钮点得到、再点一次加节点条能加出第二个节点（elementFromPoint 命中自己）；
+//   · 1280×800、1280×720、1100×720：新建图片 / 视频 / 文字节点后，底栏最下面一行的按钮点得到、加节点条每个按钮点得到（elementFromPoint 命中自己）；
+//     选着节点再点一次「图片」，多出一个图片节点：落在屏里就渲染出来，落在屏外就亮「新节点在…」且方向指向它所在那一侧，视口不动；
+//   · 每次新建：生成框完整在空地里（舞台上沿到最高的停靠条上沿）就不许亮「生成面板在…」；不完整就必须亮（#2005 第 3 轮：程序不挪画布，被挡就在边缘说一次）；
+//   · 9:16 出图（2026-12-19 付费体检 Mac2 任务 4 第 1 项）：方图节点出了竖图、生成框被顶到停靠条下面 → 亮「生成面板在下方」、视口不动；点它 → 生成框整块进空地、提示消失；
+//   · 粘贴（⌘C / ⌘V）与导入（加节点条的本地文件入口）：视口一字不变；
 //   · 1440×960（默认窗口）：新节点 x 与改前逐像素相同，y 只往上提（基线数写在下面 BASELINE_1440）；
 //   · 1280×800：节点上方的标题小标签上沿不低于舞台上沿（没被切）、节点自己的小工具条下沿不低于节点上沿（没压在节点上）；
 //   · 每种带底栏的节点：真实底栏卡高度 ≤ 落点给底栏留的「刚建出来的高度」且差 ≤ 24（数从 composerCanvasPlacement.ts 读，悄悄漂了就红）；
 //   · 新建前后 .react-flow__viewport 的 transform 一字不变（程序不挪画布）。
-// 中文浅色 + 英文深色各一轨。零额度：不点生成，隔离 profile，窗口在屏外。
+// 中文浅色 + 英文深色各一轨。零额度：不点生成，隔离 profile，窗口在屏外。出图那一步经 E2E 桥写结果（不打供应商），其余全走界面。
 // 用法：pnpm run build && node tests/ux/new-node-composer-in-view.walk.mjs
 // 想只量不断言（改前复现用）：NOMI_WALK_MEASURE_ONLY=1
 import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
-import { readCanvasViewport, sameCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { findNodeHitPoint, readCanvasViewport, sameCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { addCanvasNode, canvasAddBar, CANVAS_ADD_BAR, newProjectEntry, switchWorkspace } from './_shell.mjs'
 
@@ -25,6 +29,7 @@ fs.mkdirSync(shotsDir, { recursive: true })
 
 const SIZES = [
   { name: '1280x800', width: 1280, height: 800, short: true },
+  { name: '1280x720', width: 1280, height: 720, short: true },
   { name: '1100x720', width: 1100, height: 720, short: true },
   { name: '1440x960', width: 1440, height: 960, short: false },
 ]
@@ -46,6 +51,15 @@ const NODE = '.generation-canvas-v2-node[data-node-id]'
 const COMPOSER_CARD = '.generation-canvas-v2-node__composer-card, [data-text-process-box]'
 const FOOTER = '[data-node-composer-footer]'
 const DOCKS = '[data-canvas-bottom-dock]'
+const COMPOSER_HOST = '[data-composer-host="canvas"]'
+const COMPOSER_HINT = '[data-canvas-composer-hint]'
+const IMPORT_INPUT = 'input[type="file"][accept="image/*,video/*"]'
+const IMPORT_FIXTURE = path.join(repoRoot, 'tests/ux/fixtures/test-upload.png')
+// 「生成面板在…」的两轨文案（src/i18n/locales/generationCommon.ts canvas.arrival.composer）。
+const COMPOSER_HINT_TEXT = {
+  'zh-CN': { down: '生成面板在下方', up: '生成面板在上方', left: '生成面板在左侧', right: '生成面板在右侧' },
+  en: { down: 'Generation panel below', up: 'Generation panel above', left: 'Generation panel to the left', right: 'Generation panel to the right' },
+}
 
 // 落点给底栏留的「刚建出来的高度」：数只在 composerCanvasPlacement.ts 里写一处，走查读源码里的常量。
 const placementSource = fs.readFileSync(path.join(repoRoot, 'src/workbench/generationCanvas/nodes/composerCanvasPlacement.ts'), 'utf8')
@@ -58,15 +72,19 @@ const failures = []
 const rows = []
 
 async function measure(win) {
-  return win.evaluate(({ stage, node, card, footer, docks, addBar }) => {
+  return win.evaluate(({ stage, node, card, footer, docks, addBar, composerHost, composerHint }) => {
     const rect = (el) => {
       if (!el) return null
       const r = el.getBoundingClientRect()
       return { x: r.left, y: r.top, w: r.width, h: r.height, bottom: r.bottom }
     }
     const stageEl = document.querySelector(stage)
-    const nodeEl = document.querySelector(node)
-    const cardEl = document.querySelector(card)
+    const nodeEl = document.querySelector(`${node}.selected`) || document.querySelector(node)
+    const cardEl = nodeEl ? nodeEl.querySelector(card) : document.querySelector(card)
+    const hostEl = nodeEl ? nodeEl.querySelector(composerHost) : null
+    const hintEl = document.querySelector(composerHint)
+    const hintRect = hintEl ? hintEl.getBoundingClientRect() : null
+    const hintHit = hintRect ? document.elementFromPoint(hintRect.left + hintRect.width / 2, hintRect.top + hintRect.height / 2) : null
     const footerEl = document.querySelector(footer)
     const dockRects = Array.from(document.querySelectorAll(docks))
       .map((el) => ({ el, r: el.getBoundingClientRect() }))
@@ -96,13 +114,149 @@ async function measure(win) {
       stage: rect(stageEl),
       node: rect(nodeEl),
       card: rect(cardEl),
+      composer: rect(hostEl),
+      composerHint: hintEl ? { side: hintEl.getAttribute('data-canvas-composer-hint'), text: (hintEl.textContent || '').trim(), clickable: !!hintHit && (hintHit === hintEl || hintEl.contains(hintHit)) } : null,
       label: rect(label),
       toolbar: rect(toolbar),
       topDock,
       docks: dockRects.map(({ el, r }) => ({ cls: String(el.className).slice(0, 40), top: r.top, left: r.left, right: r.right, bottom: r.bottom })),
       bottomRow,
     }
-  }, { stage: STAGE, node: NODE, card: COMPOSER_CARD, footer: FOOTER, docks: DOCKS, addBar: CANVAS_ADD_BAR })
+  }, { stage: STAGE, node: NODE, card: COMPOSER_CARD, footer: FOOTER, docks: DOCKS, addBar: CANVAS_ADD_BAR, composerHost: COMPOSER_HOST, composerHint: COMPOSER_HINT })
+}
+
+/** 生成框整块在空地里：舞台左右与上沿之内、最高的停靠条上沿之上（半像素容差）。 */
+function composerWhole(m) {
+  if (!m.composer || !m.stage) return null
+  const floor = Math.min(m.stage.y + m.stage.h, m.topDock ?? Infinity)
+  return m.composer.x >= m.stage.x - 0.5 && m.composer.x + m.composer.w <= m.stage.x + m.stage.w + 0.5
+    && m.composer.y >= m.stage.y - 0.5 && m.composer.bottom <= floor + 0.5
+}
+
+/** 生成框整块在空地里 ⇔ 不亮「生成面板在…」；亮的时候文案和方向对得上、点得到。 */
+function checkComposerHint(label, m, locale) {
+  const whole = composerWhole(m)
+  if (whole === null) return
+  if (whole && m.composerHint) fail(`${label}：生成框完整在空地里，却亮了「${m.composerHint.text}」`)
+  if (!whole && !m.composerHint) fail(`${label}：生成框不在空地里（${JSON.stringify(m.composer)}，停靠条上沿 ${m.topDock}），边缘没有「生成面板在…」`)
+  if (m.composerHint) {
+    const want = COMPOSER_HINT_TEXT[locale]?.[m.composerHint.side]
+    if (m.composerHint.text !== want) fail(`${label}：提示文案「${m.composerHint.text}」不是「${want}」`)
+    if (!m.composerHint.clickable) fail(`${label}：「${m.composerHint.text}」被别的东西盖住，点不到`)
+  }
+}
+
+const readStoreNodes = (win) => win.evaluate(() => window.__nomiCanvasStore.getState().nodes
+  .map((n) => ({ id: n.id, kind: n.kind, x: n.position.x, y: n.position.y, w: n.size?.width ?? 0, h: n.size?.height ?? 0 })))
+
+/** 第二个节点：真的建出来（+1、图片）；中心在舞台内且渲染出来，或者在屏外且「新节点在…」指向它所在的那一侧。 */
+async function checkSecondNode(win, label, stage, view, before, clicked) {
+  if (!clicked) { fail(`${label}：选中节点时加节点条的「图片」点不到`); return }
+  const after = await readStoreNodes(win)
+  const added = after.filter((n) => !before.some((b) => b.id === n.id))
+  const hint = await win.evaluate(() => {
+    const el = document.querySelector('[data-canvas-arrival-hint]')
+    return el ? { side: el.getAttribute('data-canvas-arrival-hint'), count: el.getAttribute('data-arrival-count'), text: (el.textContent || '').trim() } : null
+  })
+  const node = added[0]
+  const cx = node ? (node.x + node.w / 2) * view.zoom + view.x : NaN
+  const cy = node ? (node.y + node.h / 2) * view.zoom + view.y : NaN
+  const onStage = cx >= 0 && cx <= stage.w && cy >= 0 && cy <= stage.h
+  const rendered = node ? await win.locator(`[data-node-id="${node.id}"]`).count() : 0
+  const beyond = { up: cy < 0, down: cy > stage.h, left: cx < 0, right: cx > stage.w }
+  console.log(`${label} second: ${JSON.stringify({ added: added.map((n) => n.kind), center: [Math.round(cx), Math.round(cy)], onStage, rendered, hint })}`)
+  if (MEASURE_ONLY) return
+  if (added.length !== 1 || node.kind !== 'image') { fail(`${label}：再点一次加节点条，没有多出一个图片节点（多出 ${JSON.stringify(added.map((n) => n.kind))}）`); return }
+  if (onStage) {
+    if (!rendered) fail(`${label}：第二个节点中心在舞台内却没渲染出来`)
+    return
+  }
+  if (!hint) fail(`${label}：第二个节点落在屏外（中心 ${cx.toFixed(0)}, ${cy.toFixed(0)}，舞台 ${stage.w}×${stage.h}），边缘没有「新节点在…」`)
+  else if (hint.count !== '1' || !beyond[hint.side]) fail(`${label}：「${hint.text}」（${hint.side}，${hint.count} 个）和第二个节点实际所在（中心 ${cx.toFixed(0)}, ${cy.toFixed(0)}）对不上`)
+}
+
+const undo = (win) => win.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+const deselect = (win) => win.locator(STAGE).first().click({ position: { x: 4, y: 4 }, force: true }).catch(() => {})
+
+/** 粘贴：选中一个节点 ⌘C / ⌘V，视口不动。 */
+async function checkPaste(win, tag) {
+  await addCanvasNode(win, 'image')
+  await win.locator(NODE).first().waitFor()
+  await win.waitForTimeout(500)
+  // 像人一样先点一下卡片本体（焦点从刚建出来的提示词框回到画布），再 ⌘C / ⌘V。
+  const point = await findNodeHitPoint(win, { nodeSelector: NODE })
+  if (!point) { fail(`${tag} 粘贴：卡上找不到点得到的地方`); return }
+  await win.mouse.click(point.x, point.y)
+  await win.waitForTimeout(300)
+  const before = await readCanvasViewport(win)
+  const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
+  await win.keyboard.press(`${mod}+c`)
+  await win.keyboard.press(`${mod}+v`)
+  await win.waitForTimeout(700)
+  const after = await readCanvasViewport(win)
+  const count = await win.locator(NODE).count()
+  console.log(`${tag} paste: ${JSON.stringify({ count, before, after })}`)
+  if (MEASURE_ONLY) return
+  if (count !== 2) fail(`${tag} 粘贴：⌘C / ⌘V 后节点数 ${count}，不是 2`)
+  if (!sameCanvasViewport(before, after)) fail(`${tag} 粘贴：视口变了 ${JSON.stringify(before)} → ${JSON.stringify(after)}`)
+}
+
+/** 9:16 出图：方图节点出了竖图（E2E 桥写结果，不打供应商），生成框被顶下去 → 亮提示、视口不动；点提示 → 生成框进空地、提示消失。 */
+async function checkPortraitResult(win, tag, locale) {
+  await addCanvasNode(win, 'image')
+  await win.locator(NODE).first().waitFor()
+  await win.waitForTimeout(700)
+  const fresh = await measure(win)
+  checkComposerHint(`${tag} 9:16 出图前`, fresh, locale)
+  const before = await readCanvasViewport(win)
+  await win.evaluate(() => {
+    const store = window.__nomiCanvasStore.getState()
+    const id = store.selectedNodeIds[0]
+    const node = store.nodes.find((entry) => entry.id === id)
+    const canvas = document.createElement('canvas')
+    canvas.width = 1024
+    canvas.height = 1792
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#6b7c93'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    store.updateNode(id, {
+      result: { id: `${id}-portrait`, type: 'image', url: canvas.toDataURL('image/png'), previewState: 'source' },
+      meta: { ...node.meta, imageWidth: 1024, imageHeight: 1792, imageAspectRatio: 1024 / 1792 },
+    })
+  })
+  await win.waitForTimeout(900)
+  const landed = await measure(win)
+  const still = await readCanvasViewport(win)
+  console.log(`${tag} 9:16 landed: ${JSON.stringify({ node: landed.node, composer: landed.composer, topDock: landed.topDock, hint: landed.composerHint, before, still })}`)
+  await screenshotSettled(win, { path: path.join(shotsDir, `${tag}.portrait-result.png`) })
+  if (MEASURE_ONLY) return
+  if (!sameCanvasViewport(before, still)) fail(`${tag} 9:16 出图：程序挪了画布 ${JSON.stringify(before)} → ${JSON.stringify(still)}`)
+  if (composerWhole(landed) !== false) fail(`${tag} 9:16 出图：生成框应被顶出空地（这一步复现现场），实测 ${JSON.stringify(landed.composer)}，停靠条上沿 ${landed.topDock}`)
+  checkComposerHint(`${tag} 9:16 出图`, landed, locale)
+  if (landed.composerHint?.side !== 'down') fail(`${tag} 9:16 出图：提示方向 ${landed.composerHint?.side}，应为 down`)
+  if (!landed.composerHint) return
+  await win.locator(COMPOSER_HINT).first().click({ timeout: 3000 })
+  await waitForCanvasViewportSettled(win)
+  await win.waitForTimeout(400)
+  const reached = await measure(win)
+  console.log(`${tag} 9:16 after click: ${JSON.stringify({ composer: reached.composer, topDock: reached.topDock, hint: reached.composerHint, viewport: await readCanvasViewport(win) })}`)
+  if (!composerWhole(reached)) fail(`${tag} 9:16 点提示后：生成框还不在空地里 ${JSON.stringify(reached.composer)}，停靠条上沿 ${reached.topDock}`)
+  if (reached.composerHint) fail(`${tag} 9:16 点提示后：提示没消失`)
+}
+
+/** 导入：加节点条的本地文件入口选一张图，视口不动、节点落下来。 */
+async function checkImport(win, tag) {
+  const countBefore = await win.locator(NODE).count()
+  const before = await readCanvasViewport(win)
+  await win.locator(IMPORT_INPUT).first().setInputFiles(IMPORT_FIXTURE)
+  await win.waitForFunction(({ node, n }) => document.querySelectorAll(node).length > n, { node: NODE, n: countBefore }, { timeout: 15000 }).catch(() => {})
+  await win.waitForTimeout(900)
+  const after = await readCanvasViewport(win)
+  const count = await win.locator(NODE).count()
+  console.log(`${tag} import: ${JSON.stringify({ countBefore, count, before, after })}`)
+  if (MEASURE_ONLY) return
+  if (count <= countBefore) fail(`${tag} 导入：选了图没落下节点（${countBefore} → ${count}）`)
+  if (!sameCanvasViewport(before, after)) fail(`${tag} 导入：视口变了 ${JSON.stringify(before)} → ${JSON.stringify(after)}`)
 }
 
 function fail(message) {
@@ -123,8 +277,11 @@ async function runCombo(size, track) {
       'nomi:canvas-gesture-hint:v1': 'seen',
       'nomi:locale:v1': track.locale,
       'nomi-color-scheme': track.scheme,
+      '__nomiE2E': '1',
     },
   })
+  // 画布被错误边界接住时界面只剩「画布加载失败」，原因只在控制台：打出来，红了才知道为什么。
+  win.on('console', (msg) => { if (msg.type() === 'error') console.log(`  console.error ${tag}: ${msg.text().slice(0, 600)}`) })
   try {
     await newProjectEntry(win).click()
     await switchWorkspace(win, 'generation', '切到生成工作区')
@@ -139,10 +296,11 @@ async function runCombo(size, track) {
       const m = await measure(win)
       const label = `${tag} ${kind}`
       rows.push({ label, m, before, after })
-      console.log(`${label}: ${JSON.stringify({ node: m.node, card: m.card, label: m.label, toolbar: m.toolbar, stage: m.stage, topDock: m.topDock, bottomRow: m.bottomRow })}`)
+      console.log(`${label}: ${JSON.stringify({ node: m.node, card: m.card, composer: m.composer, composerHint: m.composerHint, label: m.label, toolbar: m.toolbar, stage: m.stage, topDock: m.topDock, bottomRow: m.bottomRow })}`)
       await screenshotSettled(win, { path: path.join(shotsDir, `${tag}.${kind}.png`) })
       if (!MEASURE_ONLY) {
         if (!sameCanvasViewport(before, after)) fail(`${label}：新建后视口变了 ${JSON.stringify(before)} → ${JSON.stringify(after)}`)
+        checkComposerHint(label, m, track.locale)
         if (m.card && INITIAL_HEIGHT[kind]) {
           const real = m.card.h
           if (real > INITIAL_HEIGHT[kind] + 0.5) fail(`${label}：真实底栏高 ${real.toFixed(1)} 比落点留的刚建出来高度 ${INITIAL_HEIGHT[kind]} 还高（数漂了）`)
@@ -162,12 +320,17 @@ async function runCombo(size, track) {
           const badBar = m.addBarButtons.filter((b) => !b.ok)
           if (!m.addBarButtons.length) fail(`${label}：没找到加节点条按钮`)
           if (badBar.length) fail(`${label}：加节点条上点不到：${badBar.map((b) => b.label).join(' / ')}`)
-          // 不先点空白处取消选择，直接再点一次加节点条，要能加出第二个节点。
-          await canvasAddBar(win).locator('[data-add-intent="image"]').first().click({ timeout: 3000 }).catch(() => {})
+          // 不先点空白处取消选择，直接再点一次加节点条，要能加出第二个节点（节点数 +1、是图片）：要么落在屏里（中心在舞台内、卡片渲染出来），
+          // 要么屏里已放不下整块（节点 + 生成框），落到屏外、边缘亮「新节点在…」且方向指向它真实所在的那一侧（09-25 拍板：程序不挪画布，落屏外就提示）。
+          // 节点数与位置读 E2E 桥（只读）：屏外节点画布不渲染，DOM 数不到它。
+          const viewBeforeSecond = await readCanvasViewport(win)
+          const storeBefore = await readStoreNodes(win)
+          let clicked = true
+          await canvasAddBar(win).locator('[data-add-intent="image"]').first().click({ timeout: 3000 }).catch(() => { clicked = false })
           await win.waitForTimeout(500)
-          const count = await win.locator(NODE).count()
-          if (count !== 2) fail(`${label}：再点一次加节点条没加出第二个节点（节点数 ${count}）`)
-          await win.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+          await checkSecondNode(win, label, m.stage, viewBeforeSecond, storeBefore, clicked)
+          if (!sameCanvasViewport(viewBeforeSecond, await readCanvasViewport(win))) fail(`${label}：加第二个节点时程序挪了画布`)
+          await undo(win)
           await win.waitForTimeout(300)
         } else {
           // 默认窗口：x 与主干基线逐像素相同；y 只许往上提（带底栏的种类整块放不下时才提），文字节点整块放得下 → 不动；底栏卡下沿仍在停靠条上沿之上。
@@ -183,10 +346,21 @@ async function runCombo(size, track) {
         }
       }
       // 撤销这次新建，回到空画布再量下一种（Cmd/Ctrl+Z 是产品的撤销，不是绕过界面写 store）。
-      await win.locator(STAGE).first().click({ position: { x: 4, y: 4 }, force: true }).catch(() => {})
-      await win.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
+      await deselect(win)
+      await undo(win)
       await win.waitForTimeout(300)
       if ((await win.locator(NODE).count()) > 0) fail(`${label}：撤销后画布上还有节点，下一种量不准`)
+    }
+    if (size.short) {
+      await checkPaste(win, tag)
+      await deselect(win)
+      await undo(win)
+      await undo(win)
+      await win.waitForTimeout(300)
+      if ((await win.locator(NODE).count()) > 0) fail(`${tag}：粘贴那一步撤销后画布上还有节点，出图那一步量不准`)
+      await checkPortraitResult(win, tag, track.locale)
+      await deselect(win)
+      await checkImport(win, tag)
     }
   } finally {
     await app.close().catch(() => {})
