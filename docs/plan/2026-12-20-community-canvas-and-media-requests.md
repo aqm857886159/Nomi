@@ -10,16 +10,19 @@
 |---|---|---|---|
 | R1 | 「单独增加一个纯图片节点（可上传图片 + 写描述，或文字节点接纯图片节点），配合某视频模型做参考素材与描述」 | **改现有**：能力已在，问题是名词错位和入口藏得深；不新建节点类型，不给素材卡加描述字段 | 没修，待排期（切片 1a–1c） |
 | R2 | 「加一个快捷键，一键重发所有生成任务」 | **改现有**：只重发「失败且能直接重试」的；快捷键只打开现有勾选卡，不直接发；「含已完成的全部重发」砍 | 没修，待排期（切片 2a–2c；2a 是顺手查到的确认卡回车隐患，可单独先修） |
-| R3 | 「OSS 存储 / 本地图床插件直连 Nomi + 图片/视频本地压缩」 | 图床：**走开放协议，改现有自定义 Relay**；原生 OSS 直连**缓**；项目素材整体进 OSS**砍**；压缩**原生做，但只压发出去的那一份**，复用随捆 FFmpeg | 没修，待排期（切片 3a–3b） |
+| R3 | 「OSS 存储 / 本地图床插件直连 Nomi + 图片/视频本地压缩」 | 图床：**走开放协议，改现有自定义 Relay**，并要拍板让用户自己的存储能排到供应商上传口之前；原生 OSS 直连**缓**；项目素材整体进 OSS**砍**；压缩**原生做，但只压发出去的那一份**，复用随捆 FFmpeg | 没修，待排期（切片 3a–3b） |
 
 推荐排期：2a（小修，独立）→ 3a（解决真实失败）→ 1a–1c（要先出拍板图）→ 2b–2c（要先出拍板图）→ 3b。
 
 ## ★0 先查别人
 
 - **GitHub Actions 重跑工作流**（https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/re-running-workflows-and-jobs）· 「重跑失败的作业」和「重跑全部作业」是两个分开的选项；选好后还要再点一次「Re-run jobs」按钮才执行；重跑失败的会连带依赖它的作业，没选进来的保留原结果 · **改了**需求 2 的语义：只取「失败且能直接重试」，不含已完成；含已完成是「再来一版」，另一件事。它是「批量重试」这件事上最成熟的先例：按范围分成两个动作，范围选完还有一步显式执行，这正是我们要的「按项控制」。
+- **DaVinci Resolve 交付页渲染队列**（https://documents.blackmagicdesign.com/SupportNotes/DaVinci_Resolve_18.6_New_Features_Guide.pdf ；旧版参考手册第 11 章 Deliver 同述）· 把时间线加进渲染队列只是排队，要按「Render All」才真正开渲；队列里做过的任务保留在原处，可以再渲 · **确认了**需求 2 的分层：「准备一批」和「开跑」是两个动作。我们的快捷键只做前者（开勾选卡），开跑是卡上的确认。（检索摘要，PDF 未逐字核到原句）
+- **Adobe Media Encoder 默认快捷键**（https://helpx.adobe.com/media-encoder/using/default-keyboard-shortcuts.html）· Enter 开始 / 暂停队列，Esc 停止；队列里的任务要先逐个加进来 · **确认了**：专业工具的单键开跑，前提是本机计算、免费、可随时 Esc 停。云端按次付费的生成不满足这三条，所以我们不照搬「单键开跑」。（官方页抓取 403，内容取自检索摘要，未逐字核）
+- **仓内同类对照** `docs/plan/2026-09-21-canvas-shortcut-parity.md:35` · 当时对照同类 AI 视频画布补了 ⌘Enter「生成」，限定只调浮条同一个生成入口、走同一张花钱卡；2026-10-06 又整个删掉 · **确认了**：同类产品有「生成」键，我们试过之后撤回。这次不重开「按键生成」这条路，只做「按键开卡」。
 - **ComfyUI 快捷键**（https://docs.comfy.org/interface/shortcuts）· Ctrl/⌘+Enter 把当前工作流排进队列，Ctrl/⌘+Shift+Enter 插到队首，不弹任何确认；只有「全部重置」和带未保存改动切换预设时才确认；所有键可改 · **坏先例，确认了**需求 2 的取舍：本机免费出图可以按键即发，按次付费的云端生成不行，我们的按键只开卡不发。
 - **ComfyUI「Load Image」节点**（https://docs.comfy.org/built-in-nodes/LoadImage）· 纯图片节点只输出图像（和可选蒙版），没有任何描述字段；描述靠单独的文本编码节点连进下游 · **确认了**需求 1：图和描述各有一个家，素材卡 + 文本卡已经是这个结构，不新建「图 + 描述」合体节点。
-- **PicList 桌面端 HTTP 接口**（https://piclist.cn/api）· 默认 `127.0.0.1:36677`，`POST /upload` 收表单文件字段 `file` 或 JSON `{"list":[...]}`，回 `{"success":true,"result":["https://..."]}`；远程调用要 `key` 查询参数，本机回环免 key；文档提醒要看 `success` 和结果条数，不只看 HTTP 状态 · **改了**需求 3：图床不写各家 SDK，对接这个开放的本机协议；我们的上传口只差「文件字段名」和「响应 URL 路径」两项可配。
+- **PicList 桌面端 HTTP 接口**（https://piclist.cn/api）· 默认 `127.0.0.1:36677`，`POST /upload` 收表单文件字段 `file` 或 JSON `{"list":[...]}`，回 `{"success":true,"result":["https://..."]}`；远程调用要 `key` 查询参数，本机回环免 key；文档提醒要看 `success` 和结果条数，不只看 HTTP 状态 · **改了**需求 3：图床不写各家 SDK，对接这个开放的本机协议；协议上只差「文件字段名」和「响应 URL 路径」两项可配，但通道排序还要另改（见需求 3）。
 - **PicGo-Server**（https://picgo.github.io/PicGo-Doc/zh/guide/advance.html）· 同端口 `/upload`；按路径上传发 `{list:[...]}`，2.4.0 起支持表单字段 `files`；文档没有任何鉴权 · **确认了**：只接本机回环地址（现有地址校验已限定 HTTPS 或 localhost），不让无鉴权端口被别的机器用。
 - **S3 预签名 URL**（https://docs.aws.amazon.com/AmazonS3/latest/userguide/ShareObjectPreSignedURL.html）· 对象默认私有，用生成者凭证签出限时下载链接，桶保持私有 · **确认了**：原生 OSS 直连真要做，应走 S3 兼容 + 短时预签名（与现有 Relay 的 24 小时口径一致）；但要存访问密钥、引新依赖，本期**缓**。
 - **Telegram 发图三档**（https://telegram.org/faq，「How do I send photos in full quality?」一节）· 默认压缩后发送，另有高清档；「作为文件」发原图、不压缩 · **确认了**需求 3 的压缩边界：压缩只作用于发出去的那一份，原图路径永远在、原件不动。
@@ -42,18 +45,18 @@
 |---|---|
 | 纯图片卡已经有：种类 `asset`，不生成、没有生成框、不在加号菜单里手动新建 | `src/workbench/generationCanvas/nodes/registry.ts:323`、`:331` |
 | 素材卡不收输入、产出能被下游引用 | `electron/shared/canvas/edgeAdmission.ts:36` |
-| 入口 ①：左缘常驻「文件…」= 导入文件，建素材卡 | `src/workbench/generationCanvas/components/canvasToolbarModel.ts:68`、`src/i18n/resources.ts:476` |
+| 入口 ①：左缘常驻导入钮（图标，悬停「导入文件」；右键 / 双击菜单里在「导入」段下叫「文件…」；空画布卡叫「导入文件」），建素材卡 | `src/workbench/generationCanvas/components/canvasToolbarModel.ts:68`、`src/workbench/generationCanvas/components/canvasAddIntentActions.tsx:31`、`src/i18n/resources.ts:476` |
 | 入口 ②：拖文件到空白画布，同一条导入路径 | `src/workbench/generationCanvas/components/canvasStageDrop.ts:386` |
 | 入口 ③：视频卡左「+」上传 → 建素材卡并自动连到这张视频卡，一步撤销 | `src/workbench/generationCanvas/quickActions/nodeInputActions.ts:157` |
 | 入口 ④：拖文件到生成卡的生成框 → 直接加进参考格 | `src/workbench/generationCanvas/nodes/useNodeAssetDrop.ts:1` |
 | 描述 ①：文本卡左环收图（看图写描述），右环把文字拼进下游提示词 | `electron/shared/canvas/edgeAdmission.ts:22`、`src/workbench/generationCanvas/runner/connectedTextPrompt.ts:47` |
 | 描述 ②：提示词里 @ 一张图，存成结构化引用，发送时换成编号，模型看到的是「这张图」而不是一句话 | `src/workbench/generationCanvas/nodes/mentionCandidates.ts:12` |
-| 左缘「图片」建的是**生成**卡，占位文字「描述这一帧的画面...」 | `src/workbench/generationCanvas/components/canvasToolbarModel.ts:57`、`src/i18n/locales/runtime.ts:38` |
-| 素材卡有一条占位文字「描述素材内容...」，但素材卡没有生成框，这条文案没人显示 | `src/i18n/locales/runtime.ts:55` |
+| 左缘「图片」（悬停「添加图片节点」）建的是**生成**卡，占位文字「描述这一帧的画面...」 | `src/workbench/generationCanvas/components/canvasToolbarModel.ts:57`、`src/i18n/resources.ts:473`、`src/i18n/locales/runtime.ts:38` |
+| 素材卡有一条占位文字「描述素材内容...」；它唯一的读者是生成框（`NodeGenerationComposer.tsx:454`），而素材卡按设计不挂生成框（`registry.ts:321` 注释），所以推断这条文案没人显示 | `src/i18n/locales/runtime.ts:55` |
 
 ### 判断：改现有（发现性），不新建节点类型
 
-- **为什么用户觉得「缺」**（推断，未做用户访谈）：想放自己图的人点左缘「图片」，看到的是一个要生成的卡；真正放图的入口叫「文件…」，放出来的卡叫「素材」。名词错位，能力不缺。
+- **为什么用户觉得「缺」**（推断，未做用户访谈）：想放自己图的人点左缘「图片」，看到的是一个要生成的卡；真正放图的入口叫「导入文件 / 文件…」，放出来的卡叫「素材」。「图片」这个词被生成卡占了，名词错位，能力不缺。
 - **为什么不新建「纯图片节点」**：画布上会同时有三种「图」（生成图片卡、素材卡、新纯图卡）。参考语义已经归素材卡一家（`registry.ts` 里产物节点那段注释写明「参考语义归 asset，不双源」）。新建 = 平行概念，违反一物一家。
 - **为什么不给素材卡加「描述」字段并送进提示词**：
   - 提示词已有两个合法来源（卡自己的提示词、连进来的文本卡），再加第三个就是双源；
@@ -64,7 +67,7 @@
 
 - **1a 名词对齐（需拍板图）**：左缘「文件…」改成说清能放图的名字（候选：「上传素材」），悬停说明写「放你自己的图片 / 视频 / 声音」；「图片」悬停说明写「生成图片」。文案在拍板图里定，不在本卡定。
 - **1b 视频卡「试试」加一条「用自己的图做参考」**（需拍板图）：复用入口 ③ 的上传 → 建素材卡 → 连线，上传后把焦点交给视频卡提示词并插入对这张图的 @。只搭结构，不生成，不花钱（守 `deriveFromNode.noMoneyDoor.test.ts:7` 同款约束）。
-- **1c 删死文案**：`runtime.ts:55` 素材卡占位文字没有显示它的地方，删掉（中英两轨同删）。
+- **1c 删死文案**：`runtime.ts:55` 素材卡占位文字推断没有显示它的地方。实现时先在真窗口确认素材卡确实不出生成框，再删（中英两轨同删）。
 
 ---
 
@@ -93,11 +96,19 @@
   3. 用户点确认后，`consentMediaNodes` 让主进程逐节点开出价（`batchPlanPreview.ts:97`、`:198`）；
   4. 再经画布提交通道发出。
 
-  主进程目前**不核对「确实问过人」**，这一步是「失败后再发一次」设计卡的第二阶段待办（`docs/plan/2026-11-20-retry-one-home.md:4`）。
+  主进程收到同意时**只核对形状和受信窗口，不核对「确实弹过卡、人点过」**：
+  - IPC 处理只校验字段齐全、条数不超过 500（`electron/tasks/taskIpcHandlers.ts:66`）；
+  - 主进程那一侧直接把这次调用当作「批量卡点了确认」（`electron/capabilityCore/canvasShotRunApi.ts:30`）。
+
+  「主进程核对确实问过人」的共用人证，是「失败后再发一次」设计卡第二阶段的待办（`docs/plan/2026-11-20-retry-one-home.md:4`）。
+- **「再发一次」和「重试失败的」不是一回事**：
+  - 节点上**没收尾**的那一笔（在途、结果未知）要不要再问，已经由主进程唯一一处判（`resend.decideResend`，见 `docs/plan/2026-11-20-retry-one-home.md:96`）；
+  - **已经明确失败**的节点重新生成，是一次新的花钱。问不问由渲染层的唯一判据 `spendConfirmationRequirement` 定，这也是它今天的主人。
+  - 所以 2c 的键盘规则加在这个判据上，不放进主进程的 resend 判定。
 - **三个会被快捷键放大的洞**：
   1. 判据只在「Agent 发起或一次跑两个以上」时弹卡（`spendConfirm.ts:240`）。只有 1 个失败项时，按键会**静默发 1 笔**。点卡上的 ↑ 是看着那一张的明确意图，按键不是。
   2. `skipSpendConfirmation` 是渲染层布尔值（`batchPlanPreview.ts:120`、`:154`），新调用方传 `true` 就越过卡。
-  3. 确认卡根上的回车即确认，不看 `event.repeat`、不看修饰键（`SpendConfirmDialog.tsx:129`）。如果组合键含 Enter 并被按住，自动重复的第二次按键会落在刚打开的卡上，等于确认。
+  3. 确认卡根上的回车即确认，不看 `event.repeat`、不看修饰键（`SpendConfirmDialog.tsx:129`）。回车调的 `primaryAction` 直接 `resolvePending(true)`（`SpendConfirmDialog.tsx:72`）。所以如果组合键含 Enter 并被按住，自动重复的第二次按键会落在刚打开的卡上，等于确认。**这是读代码推断，未在真窗口复现**；2a 的第一步就是先复现。
 - **历史拍板**：⌘Enter「生成所选」已于 2026-10-06 删除（`src/workbench/generationCanvas/components/canvasShortcutParity.test.ts:137`）；「一键 / 快捷」只做准备（`design-card.md:116`）。
 
 ### 判断：改现有，快捷键只开卡
@@ -106,7 +117,7 @@
 
 ### 切片
 
-- **2a 确认卡回车加固（小修，可单独先做，不需拍板图）**：`SpendConfirmDialog.tsx` 根上的回车判据增加两条：`event.repeat` 为真不触发；带 ⌘ / Ctrl / ⌥ / ⇧ 的回车不触发。影响所有确认卡，属于源头防误触，不改外观。
+- **2a 确认卡回车加固（小修，可单独先做，不需拍板图）**：先在真窗口复现：打开任意付费确认卡的同时按住含 Enter 的组合键。复现成立，再给 `SpendConfirmDialog.tsx` 根上的回车判据增加两条：`event.repeat` 为真不触发；带 ⌘ / Ctrl / ⌥ / ⇧ 的回车不触发。影响所有确认卡，属于源头防误触，不改外观。
 - **2b 项目级「重试失败的」一个命令一个家（需拍板图）**：新增项目级入口，内部只调 `retryFailedGenerationRows`（不复制逻辑）。任务中心顶部按钮、快捷键、帮助面板都调这一个命令。卡用现有的按项勾选（`batchPlanPreview.ts:120` 的 `itemized`），默认全勾、每行可去掉；去掉的不发，仍留在失败列表。
 - **2c 键盘来源一律弹卡**：`spendConfirmationRequirement` 加一个事实字段「来源是键盘」，键盘来源不论几项都弹卡（判据仍只在这一处）。键位约束：不含 Enter；不和系统、编辑框、现有画布键冲突（`src/workbench/shortcutSurface.ts:1` 的归属规则照用）；进画布帮助面板。候选 ⌥⌘R / Alt+Ctrl+R，在拍板图里定。
 - **结构钉子（随 2b 同 PR）**：
@@ -133,7 +144,8 @@
   - 令牌存系统安全存储；
   - 协议是表单上传 `file`、从 JSON 的 `url` 取链接、Bearer 鉴权（`assetLocalization.ts:606`）；
   - 参考实现：`workers/nomi-asset-relay/`（S3 兼容桶，24 小时过期）。
-- **离接图床只差两项**：上传字段名写死为 `file`、响应路径写死为 `url`（`assetLocalization.ts:619`、`:620`）。PicList 回 `result[0]`，而现有取值函数按点号逐层取，`result.0` 已经能取到（`assetLocalization.ts:212`）。
+- **协议上差两项**：上传字段名写死为 `file`、响应路径写死为 `url`（`assetLocalization.ts:619`、`:620`）。PicList 回 `result[0]`，而现有取值函数按点号逐层取，`result.0` 已经能取到（`assetLocalization.ts:212`）。
+- **但排序上自定义 Relay 只是兜底**：它排在目标供应商、其它已配置供应商的上传口之后（`assetLocalization.ts:719` 注释「二者均只作为受控兜底」）。图片几乎总有供应商上传口接住，所以光把图床配上，参考图**几乎不会走到它**，用户「走自己存储」的目的达不到。这个排序原本是为了不把所有素材先写进 Nomi 自己的公共桶（`assetLocalization.ts:700`），那条理由不适用于用户自己的存储。
 - **压缩：仓内没有任何图片 / 视频压缩**。导入原样复制（`electron/assets/assetImportProgress.ts:19`）。
 - **FFmpeg 已经打包**：`ffmpeg-static` 5.3.0（`package.json:289`），路径解析在 `electron/export/ffmpegRunner.ts:184`，导出已经在用 libx264 CRF（`electron/export/ffmpegCommandBuilder.ts:95`）。Electron 的 `nativeImage` 官方文档没把 WebP 列为可读格式，所以统一走 FFmpeg，不另起第二条图片管线。
 - **上限**：`electron/shared/modelArchetypes/` 下多份图像模型档案写明单张参考上限在 10MB 级（个别 7MB、20MB、30MB）。
@@ -154,7 +166,9 @@
 
 ### 判断
 
-- **(a) 图床直连：走开放协议，改现有**。把自定义 Relay 收成「一个口 + 两项可配」（上传字段名、响应 URL 路径），加一个「PicGo / PicList 本机服务」预设：`http://127.0.0.1:36677/upload`、`file`、`result.0`，成功要求 `success === true` 且有一条结果。不写任何一家 OSS 的 SDK：上百种图床由用户的图床工具管，我们只认一个开放协议。可见性要写清：图床给的通常是**永久公开链接**，不像内置 Relay 24 小时过期，设置页预设旁说明这一点。
+- **(a) 图床直连：走开放协议，改现有，另需一次排序拍板**。
+  - 协议：把自定义 Relay 收成「一个口 + 两项可配」（上传字段名、响应 URL 路径），加一个「PicGo / PicList 本机服务」预设：`http://127.0.0.1:36677/upload`、`file`、`result.0`，成功要求 `success === true` 且有一条结果。
+  - 排序：设置里加一个开关「优先用我的存储」。打开时，用户自定义的口排到端点自收之后、所有供应商上传口之前；关着时保持现在的兜底位置。这改了「Relay 只作兜底」的现行规则，列入待协调拍板。推荐做，理由：用户主动配的存储，就是他对隐私和可达性的明确选择。不写任何一家 OSS 的 SDK：上百种图床由用户的图床工具管，我们只认一个开放协议。可见性要写清：图床给的通常是**永久公开链接**，不像内置 Relay 24 小时过期，设置页预设旁说明这一点。
 - **原生 S3 兼容直连（访问密钥 + 预签名）：缓**。等 (a) 上线后确实有人卡在「没有图床工具」再做。代价：新依赖、新的密钥面、各家兼容差异。
 - **(b) 项目素材整体进 OSS：砍**。Nomi 本地优先，项目就是一个文件夹，备份 / 同步交给用户的同步盘或系统备份；做进产品等于自造同步与冲突处理，不是我们独有的能力。
 - **(c) 本地压缩：原生做，只压发出去的那一份**：
@@ -165,8 +179,10 @@
 
 ### 切片
 
-- **3a 上传派生件（压缩）**：上面 (c)。先做，因为它直接解决「超过 10MB 的参考被拒」这类真实失败。
-- **3b 图床预设**：上面 (a)。设置页改动需拍板图。
+- **3a 上传派生件（压缩）**：上面 (c)。先做，理由有两条：
+  - 「文件超过通道上限」有用户报过的先例（2026-08-20 用户报 HTTP 413，`assetLocalization.ts:650`）。当时的修法是换下一条通道，文件本身大小没解决；
+  - 模型档案的单张上限是 10MB 级。本机样本里超过 10MB 的只占 5/1876，但用户自己的相机 / 手机原图通常更大（未验证）。
+- **3b 图床预设 + 「优先用我的存储」**：上面 (a)。设置页改动需拍板图，排序改动需协调拍板。
 
 ---
 
@@ -248,6 +264,8 @@
 | 过期 | 卡打开后又有节点开始生成：沿用 `confirmAndRunPlan` 派发前重读现状 | 缓存命中但原件已改：按内容哈希失效 | — |
 | 能力不可用 | 不适用：不依赖外部资源 | 找不到 FFmpeg：提示并给「用原文件试」 | 图床服务没开：提示「本机图床没响应」，下一步「打开设置」 |
 
+需求 1（1a–1c）：不适用。它只改名字、加一条「试试」配方、删一条文案，复用的上传 → 建卡 → 连线链路的全状态沿用现有（`nodeInputActions.ts:148` 注释里写的中途行为）。
+
 文案走 i18n 中英两轨，不写免费 / 不计费类断言。会被数据撑开的地方：重试清单行数按最长项目（200 节点）列，卡内滚动。
 
 ## 5 中途表
@@ -258,6 +276,7 @@
 | 2 已确认派发中 | 沿用现有取消（排队免费取消） · 已发的照现有出价规则 | 沿用现有失败分类 · 回执在任务中心 | 沿用现有恢复 | 第二次按键：命令进行中不再开第二张卡 |
 | 3a 压缩中 | 取消转码，不上传 · 不扣 | 未到上传 · 不扣 | 缓存半成品作废 · 不扣 | 同一文件同一时刻只转一次 |
 | 3b 图床上传中 | 沿用上传取消 · 未提交不扣 | 换下一条通道 | 沿用上传重来 | 同一文件去重 |
+| 1b 上传中 | 不适用：沿用现有「上传途中关掉选择器 = 留素材卡不连线」 | 同左 | 同左 | 同左 |
 
 ## 6 外部数据与失败
 
@@ -272,7 +291,7 @@
 
 ## ★7 性能
 
-1. 新增操作：按键开卡（2c）；上传前转码（3a）。
+1. 新增操作：按键开卡（2c）；上传前转码（3a）。需求 1 不适用：它不新增交互，只是给现有的上传、连线换名字和入口。
 2. 最坏规模：200 节点项目、40 个失败项；一次送 14 张参考图，或 1 段 30 秒参考视频。
 3. 预算：
    - 按键到卡可见 ≤100ms（p95 ≤150ms）；
@@ -316,6 +335,7 @@
 1. 推荐排期：2a → 3a → 1a–1c → 2b–2c → 3b。代价：1 和 2 的可见改动要先出图，周期最长。
 2. 「单个节点不弹卡」对键盘来源加例外（2c）。这改了 2026-09-25 拍板的适用面，按「用户控制权」原则推荐做。
 3. 「项目整体进 OSS」和「项目瘦身」两项判砍，涉及删功能方向，请协调转用户确认。
+4. 3b 加「优先用我的存储」开关：打开时用户自己的存储排到供应商上传口之前，改了「Relay 只作兜底」的现行排序。不改的代价：配了图床，参考图也几乎不会经过它。
 
 ## 后续登记（本 PR 不动，避免与并行线冲突）
 
