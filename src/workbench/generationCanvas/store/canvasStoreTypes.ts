@@ -1,5 +1,6 @@
 import type { CanvasPlacementAnchor, PasteViewportBounds } from '../model/canvasPlacement'
 import type { StateCreator } from 'zustand'
+import type { FrameReferenceModeAction } from './canvasFrameReferenceMode'
 import type { CanvasFrameRect } from '../model/canvasFrameBounds'
 import type { GroupArrangeMode } from '../model/groupArrange'
 import type {
@@ -96,7 +97,7 @@ export type CanvasNodeActions = {
   instantiateWorkflowTemplateSnapshot: (template: CanvasWorkflowTemplate, position: { x: number; y: number }) => GenerationCanvasNode[]
 }
 
-export type CanvasGraphActions = import('./canvasFrameReferenceMode').FrameReferenceModeAction & {
+export type CanvasGraphActions = FrameReferenceModeAction & {
   startConnection: (nodeId: string, side?: ConnectionAnchorSide) => void
   startGroupConnection: (groupId: string, side?: ConnectionAnchorSide) => void
   cancelConnection: () => void

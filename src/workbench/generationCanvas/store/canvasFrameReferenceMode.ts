@@ -1,3 +1,5 @@
+import type { ModelArchetype } from '../../../../electron/shared/modelArchetypes'
+import type { ModelOption } from '../../../config/models'
 import { archetypeForNode } from '../agent/referenceEdgeCapability'
 import { emitCanvasGesture } from '../events/canvasEventEmitter'
 import { getHistoryFlags, pushUndoSnapshot } from '../events/canvasPatchHistory'
@@ -7,6 +9,9 @@ import { effectiveArchetypeMode } from '../nodes/controls/archetypeMeta'
 import { frameReferenceMode } from '../nodes/controls/frameReferenceMode'
 import { bumpPersistRevision } from './canvasGuards'
 import type { CanvasGraphActions, CanvasSliceCreator } from './canvasStoreTypes'
+
+type Apply = (id: string, archetype: ModelArchetype, modeId: string, option: ModelOption | null) => boolean
+export type FrameReferenceModeAction = { selectVideoGenerationMode: Apply }
 
 /** Re-read at the gesture boundary so a stale menu cannot overwrite a newer graph. */
 export const createFrameReferenceModeAction: CanvasSliceCreator<Pick<CanvasGraphActions, 'selectVideoGenerationMode'>> = (set, get) => ({
