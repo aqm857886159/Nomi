@@ -6,10 +6,9 @@
 // 读取失败 / 加载两屏靠 _promptLibraryReadGate.cjs 在主进程入口把「读提示词库」那一路先换成失败、再挂住、再放行。
 //
 // 断言名 `board:<板>/<元素 id>` 对应 docs/design/boards/2026-10-24/*.board.json 里 implemented 的元素。
-// 截图写到 NOMI_LIBRARY_LAYOUT_SHOTS（默认系统临时目录），不写进仓库。
+// 截图写到证据目录（--out 点名的，不给就在系统临时区新建 nomi-walk-*），不写进仓库。
 // 用法：pnpm build && node tests/ux/library-layout.walk.mjs
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
@@ -18,13 +17,13 @@ import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { newProjectEntry, openRailDrawer, closeRailDrawer, railDrawer, switchWorkspace, setAppLanguage, backToLibrary } from './_shell.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 // 界面文案按键从词典取（check:test-copy-literals：测试不手抄文案）。
 const zh = (key) => uiText('zh-CN', key)
 const en = (key) => uiText('en', key)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const out = process.env.NOMI_LIBRARY_LAYOUT_SHOTS || path.join(os.tmpdir(), 'nomi-library-layout-walk')
-fs.mkdirSync(out, { recursive: true })
+const out = walkEvidenceDir()
 const settingsDir = makeTempDir('nomi-library-layout-settings-')
 
 // 「我的」提示词预埋：一条带参考图（卡上显示参考图、来源标签「网页提取」；条目带 4 张不同的参考图，验「放上画布」

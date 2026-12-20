@@ -258,6 +258,13 @@ export async function stackDragOut(s, { rounds = 4, shotDir = null } = {}) {
   for (let i = 0; i < 10; i++) { await win.keyboard.press('Control+V'); await sleep(350) }
   const pasted = (await ids()).filter((id) => !before.has(id))
   if (pasted.length < 2) return { pasted: pasted.length, trials: [], stuck: null, error: '粘贴没有产出叠放节点' }
+  // 叠放是这条量的前提，在这里经 store 码成一叠，不靠粘贴碰巧落成一叠：粘贴给每份副本在看得见的空地里另找空位，空地放不下才落到
+  // 全部节点下方，落在哪随「适应」后的缩放和空地大小变（2026-12-17「适应」改为框进扣掉底部停靠条的空地，缩放 0.226→0.211，
+  // CI 上 3 份副本落到下面放大后的视口外、DOM 里没有这张卡，被记成「没拖动」）。这条量的是拖出，不是粘贴；
+  // 和后面几轮拖出前「重新码齐」同一个准备动作，不计入测量。
+  const stackWorld = (await storeNode(s, pasted[0])).position
+  const restack = () => win.evaluate(({ ids, pos }) => { const st = window.__nomiCanvasStore.getState(); for (const id of ids) st.updateNode(id, { position: { ...pos } }) }, { ids: pasted, pos: stackWorld })
+  await restack()
   const clear = await findCanvasBlankPoint(win, { preference: 'top-left' })
   await win.mouse.click(clear.x, clear.y); await sleep(300)
   let sr = await nodeRect(s, pasted[0])
@@ -355,13 +362,12 @@ export async function stackDragOut(s, { rounds = 4, shotDir = null } = {}) {
     trials.push({ round, id, grab, moved: Math.round(moved), followedAfterUp: followed == null ? null : Math.round(followed), stuck })
     if (stuck) { await win.mouse.click(tx + 150, ty + 150); await win.keyboard.press('Escape'); await sleep(400) }
   }
-  const stackWorld = (await storeNode(s, pasted[0])).position
   for (let round = 0; round < rounds; round++) {
     if (round % 2 === 0) {
       if (round > 0) {
         // 拖回来的卡落点有几像素偏差，叠得不齐时下面的卡会被上一轮拖出的卡盖住（人也按不到）。
         // 再拖出之前把它们重新码齐（准备动作，不计入测量）。
-        await win.evaluate(({ ids, pos }) => { const st = window.__nomiCanvasStore.getState(); for (const id of ids) st.updateNode(id, { position: { ...pos } }) }, { ids: pasted, pos: stackWorld })
+        await restack()
         const blank = await findCanvasBlankPoint(win).catch(() => null)
         if (blank) await win.mouse.click(blank.x, blank.y)
         await sleep(600)

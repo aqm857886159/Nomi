@@ -1,4 +1,5 @@
 # docs/plan 索引地图
+- [MCP 与内置助手的工具失败恢复](2026-12-16-mcp-self-healing-errors.md) — 字段纠错、项目会话恢复与真实模型对照。🚧
 - [0.25 切版条件：可观测闭环 O-loop（埋点 · 失败反馈 · 标准化错误 · 用户反馈 → R2）](2026-12-05-o-loop-observability-standard.md) — 目标、S1–S10 标准（含默认开启、Agent 轨迹与告知）、M1–M11 指标与量具、T1–T8 测试、七关流程和发版后分诊节奏。🚧
 - [「更新版本」弹窗与 UpdatedCard 改版（U1）](2026-11-29-update-dialog-u1.md) — 540px 版头聚焦 + 分组卡片流 + 单行紧凑信任条 + 全五态与 UpdatedCard 胶囊回执，同步清零本簇设计系统与 zIndex 绕开基线。🚧
 - [设计系统防绕开门岗 + 底座手写件统一 + 确定性设计流程](2026-11-29-ds-bypass-gates.md) — 三道只减不增设计系统门岗、6 处手写层级迁刻度、任务中心/生成列表/定稿锁底座统一与四条确定性设计筛子（PR #1755）。🚧
@@ -24,6 +25,7 @@
 
 | 文件 | 一句话 | 状态 |
 |---|---|---|
+| [带日期欠账的提醒与夜跑追责](2026-12-16-dated-debts-pr-scope.md) | 提交检查只提醒，合并与开场列出过期项，夜跑按日期判红 | 🚧 |
 | [2026-09-08-vacuous-waitforfunction-sweep.md](2026-09-08-vacuous-waitforfunction-sweep.md) | 清扫七处 async 空等待，测试等待门岗覆盖 walk/e2e 并提供 R17 红证 | ✅ |
 | [2026-09-08-mcp-tool-refs-catalog-detection.md](2026-09-08-mcp-tool-refs-catalog-detection.md) | 工具引用按对象结构选择 Agent/MCP 目录；含 R17 红绿证据 | 📎 |
 | [2026-09-07-generation-strategy-resolver.md](2026-09-07-generation-strategy-resolver.md) | **生成策略解析器**：生成前按真实模型档案裁决每一镜的时长/参数上限，给出「必须合并 / 必须拆条」建议并一键采纳，落画布前再过一道闸；纯函数引擎 + GUI 审阅面板 + 行内警示 + 内外同源的 `resolve` 能力契约。附录 G 记 2026-09-07 接手 PR #573 的返工（判断有两份答案那一族根因） | 🚧 |
@@ -1030,3 +1032,18 @@
 - [2026-12-12-mcp-project-authoring](2026-12-12-mcp-project-authoring.md)
 - [2026-12-13-mcp-real-case-opt](2026-12-13-mcp-real-case-opt.md)
 - [direction-check-2026-10-11-document-format-persistence](direction-check-2026-10-11-document-format-persistence.md)
+- [2026-12-13-agent-ipc-models-and-error-masking](2026-12-13-agent-ipc-models-and-error-masking.md)
+- [2026-12-13-arch-w0a-remote-tristate](2026-12-13-arch-w0a-remote-tristate.md)
+- [2026-12-13-arch-w0b-model-facts](2026-12-13-arch-w0b-model-facts.md)
+- [2026-12-13-e-edit-slice2b-transcript](2026-12-13-e-edit-slice2b-transcript.md)
+- [2026-12-13-meta-rules-wave-a](2026-12-13-meta-rules-wave-a.md)
+- [2026-12-13-preview-igpu-stutter](2026-12-13-preview-igpu-stutter.md)
+- [2026-12-13-provenance-portal](2026-12-13-provenance-portal.md)
+- [2026-12-13-text-wrap-owner](2026-12-13-text-wrap-owner.md)
+- [2026-12-13-ui-agent-model-m1-and-inline-error](2026-12-13-ui-agent-model-m1-and-inline-error.md)
+- [2026-12-13-ui-settings-and-surface-polish](2026-12-13-ui-settings-and-surface-polish.md)
+- [2026-12-15-keyframe-anchor-edges-design-card](2026-12-15-keyframe-anchor-edges-design-card.md)
+- [2026-12-15-spend-price-single-owner](2026-12-15-spend-price-single-owner.md)
+- [2026-12-16-legacy-spend-ports-inventory](2026-12-16-legacy-spend-ports-inventory.md)
+- [2026-12-17-mcp-session-home](2026-12-17-mcp-session-home.md)
+- [2026-12-18-progress-by-source](2026-12-18-progress-by-source.md)

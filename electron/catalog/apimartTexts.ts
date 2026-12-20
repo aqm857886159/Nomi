@@ -1,6 +1,6 @@
 import type { HttpOperation, Model, ProfileKind } from "./types";
 import { APIMART_CREATE_TASK_ID_PATH, APIMART_STATUS_MAPPING } from "./apimartVendor";
-import { declaredTextModelMeta } from "../shared/modelFacts.generated";
+import { declaredTextModelMeta, UPSTREAM_TEXT_MODEL_FACTS, type UpstreamTextModelKey } from "../shared/modelFacts.generated";
 
 // apimart 文本模型（创作助手 / 拆镜头的「大脑」）的 curated 种子。
 //
@@ -14,8 +14,7 @@ import { declaredTextModelMeta } from "../shared/modelFacts.generated";
 // 故文本模型**不需要 create/query mapping**：Agent 与文本任务都走 electron/ai/vendorModelConnection.ts 的
 // nomiModelConfigFor（apimart 默认 providerKind=openai-compatible → baseURL=/v1 → pi-ai 的 openai-completions
 // 自动补 /chat/completions）。catalog 只需一条 kind="text" 的 Model 记录，modelKey 即 chat model id。
-// 例外只有行声明 `meta.textProtocol: "openai-responses"` 的行（GPT-6 Astra / 6.1 Sol，官方文档写明工具调用必须走
-// Responses）：协议只写在这一格声明，运行时不按名字认，别处不许再判。
+// 每行的协议声明由生成事实统一投影，运行时只读目录。没有声明的行沿用连接协议。
 //
 // 默认大脑 = deepseek-v4-pro：2026-08-21 用已配置 key 调 APIMart 官方
 // GET /v1/models?expand=category&category=chat 对账，并逐个以 chat + tool-call 探针确认。
@@ -98,13 +97,18 @@ const SAW_IMAGE_20261108 = {
   checkedAt: "2026-11-08",
   record: "docs/plan/2026-11-07-catalog-audio-text.md「一问一个结果（2026-11-08）」：带暗号图问一次，完整回出暗号",
 } as const;
-/**
- * 官方文档写明「工具调用必须走 Responses」的行（OpenAI 迁移指南 https://developers.openai.com/api/docs/guides/migrate-to-responses ：
- * "GPT-6 Astra and GPT-6.1 Sol require the Responses API for tool calling"；推理条目要原样回放，`store: false` 下每条自带 `encrypted_content`）。
- * 协议与推理档位表由 `scripts/gen-model-facts.mjs` 从 `@earendil-works/pi-ai` + `electron/catalog/piOwnerMap.json`
- * 确定性生成进 `electron/shared/modelFacts.generated.ts`，禁止在此手抄 `thinkingLevelMap`（Arch Wave W0-B · Proposal #7）。
- */
-const unrunOnResponses = (modelKey: string): ApimartTextEvidence => ({ ...unrun(modelKey), protocolDoc: RESPONSES_PROTOCOL_DOC });
+/** 旧的 Chat 探针不证明 Responses 可用，实测记录按请求协议归档。 */
+const unrunOnResponses = (modelKey: string, modelDoc?: string): ApimartTextEvidence => ({
+  ...unrun(modelKey, modelDoc), protocolDoc: RESPONSES_PROTOCOL_DOC,
+});
+/** 从内置目录选档，逐模型核对低、高两档的请求和响应终态。 */
+const probedOnResponses = (modelKey: string, modelDoc?: string): ApimartTextEvidence => ({
+  ...unrunOnResponses(modelKey, modelDoc),
+  liveCall: {
+    checkedAt: "2026-12-19",
+    record: "docs/evidence/2026-12-19-gpt6-luna-terra-reasoning-r13/eval-single.json",
+  },
+});
 /** 协议页 + 价目 + 2026-11-08 真调用通过；`sawImage` = 同一次带图也读出来了。 */
 const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): ApimartTextEvidence => ({
   ...unrun(modelKey, modelDoc),
@@ -143,26 +147,26 @@ const asked = (modelKey: string, modelDoc?: string, sawImage?: "sawImage"): Apim
  * （texts/qwen3.8-max/guide），不用价目表里另挂的 `-0902`。合入前跑一遍免费的 `/v1/models` 对账
  * （tests/ux/apimart-text-list.real.mjs）和付费一问一个，调不通的在同一个 PR 里删（新加的，没有老用户）。
  */
-export const APIMART_TEXT_MODELS: ApimartTextModel[] = [
+const textModels: ApimartTextModel[] = [
   {
-    modelKey: "gpt-6-astra", labelZh: "GPT-6 Astra", meta: declaredTextModelMeta("gpt-6-astra"),
+    modelKey: "gpt-6-astra", labelZh: "GPT-6 Astra",
     tokenPricing: { inputPerMTokUsd: 16.0, outputPerMTokUsd: 60.0, cacheReadPerMTokUsd: 1.6, cacheWritePerMTokUsd: 40.0, source: pricingSource("gpt-6-astra") },
     evidence: unrunOnResponses("gpt-6-astra"),
   },
   {
-    modelKey: "gpt-6.1-sol", labelZh: "GPT-6.1 Sol", meta: declaredTextModelMeta("gpt-6.1-sol"),
+    modelKey: "gpt-6.1-sol", labelZh: "GPT-6.1 Sol",
     tokenPricing: { inputPerMTokUsd: 3.2, outputPerMTokUsd: 12.0, cacheReadPerMTokUsd: 0.16, cacheWritePerMTokUsd: 8.0, source: pricingSource("gpt-6.1-sol") },
     evidence: unrunOnResponses("gpt-6.1-sol"),
   },
   {
     modelKey: "gpt-6.1-terra", labelZh: "GPT-6.1 Terra",
     tokenPricing: { inputPerMTokUsd: 1.6, outputPerMTokUsd: 6.0, cacheReadPerMTokUsd: 0.08, cacheWritePerMTokUsd: 4.0, source: pricingSource("gpt-6.1-terra") },
-    evidence: asked("gpt-6.1-terra", "https://docs.apimart.ai/en/api-reference/texts/openai/context-cache"),
+    evidence: probedOnResponses("gpt-6.1-terra", new URL("context-cache", RESPONSES_PROTOCOL_DOC).href),
   },
   {
     modelKey: "gpt-6-luna", labelZh: "GPT-6 Luna",
     tokenPricing: { inputPerMTokUsd: 0.16, outputPerMTokUsd: 0.6, cacheReadPerMTokUsd: 0.016, cacheWritePerMTokUsd: 0.4, source: pricingSource("gpt-6-luna") },
-    evidence: asked("gpt-6-luna"),
+    evidence: probedOnResponses("gpt-6-luna"),
   },
   {
     modelKey: "claude-opus-5-5", labelZh: "Claude Opus 5.5", meta: { supportsImageInput: true },
@@ -269,6 +273,18 @@ export const APIMART_TEXT_MODELS: ApimartTextModel[] = [
     },
   },
 ];
+
+function hasUpstreamFacts(key: string): key is UpstreamTextModelKey {
+  return Object.prototype.hasOwnProperty.call(UPSTREAM_TEXT_MODEL_FACTS, key);
+}
+
+// 四行 Responses 的 textProtocol 和推理声明都由 modelFacts.generated.ts 按模型键统一投影。
+// Luna / Terra 的 low、high 两档由 2026-12-19 的 R13 探针逐档验证，结果见 liveCall。
+export const APIMART_TEXT_MODELS = textModels.map((row) => {
+  if (!hasUpstreamFacts(row.modelKey)) return row;
+  const declared = declaredTextModelMeta(row.modelKey);
+  return Object.keys(declared).length ? { ...row, meta: { ...row.meta, ...declared } } : row;
+});
 
 const CONTEXT_IR_CREATE_OP: HttpOperation = {
   method: "POST",

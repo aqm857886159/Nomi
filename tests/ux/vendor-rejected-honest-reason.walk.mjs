@@ -3,7 +3,7 @@
 // Idempotency-Key 超长）。长原话展开后在卡里自己滚，「展开 / 收起」整颗可见、不压按钮行，滚到底看得到末行。
 // 免费：本机假服务商（fake-apimart）按录下来的回包拒绝提交；零外网。
 // 另一面：请求头里混进非法字符、本机守卫在出门前就拦下——如实说「没有发出去」，主按钮同样是「换个模型」（原样重发多半还会被同一道拦下），假服务商一笔都没收到。
-// node tests/ux/vendor-rejected-honest-reason.walk.mjs --out /仓库外目录 [--locale en] [--theme dark]
+// node tests/ux/vendor-rejected-honest-reason.walk.mjs [--out /仓库外目录] [--locale en] [--theme dark]
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -12,11 +12,12 @@ import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { parseDriverArgs } from './uiDriverOptions.mjs'
+import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
-const options = parseDriverArgs(['--vendor', 'fake-apimart', ...process.argv.slice(2)])
-const out = options.out
+const out = walkEvidenceDir()
+const options = parseDriverArgs(['--vendor', 'fake-apimart', ...process.argv.slice(2), ...walkEvidenceArgs(out)])
 const locale = options.locale
 const client = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui.mjs')
 const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NOMI_UI_DIR: path.join(makeTempDir('nomi-vendor-rejected-walk-'), 'ipc') }
@@ -92,7 +93,7 @@ async function rejectAndOpenCard(id, rejection) {
   const fixture = path.join(out, `${id}-reject.json`)
   fs.writeFileSync(fixture, JSON.stringify({ status: 400, body: rejection }))
   const runOut = path.join(out, id)
-  ui('up', '--vendor', 'fake-apimart', '--vendor-reject-submit', fixture, '--out', runOut, '--locale', locale === 'en' ? 'en' : 'zh', '--theme', options.theme, '--size', options.sizeName)
+  ui('up', '--vendor', 'fake-apimart', '--vendor-reject-submit', fixture, ...walkEvidenceArgs(runOut), '--locale', locale === 'en' ? 'en' : 'zh', '--theme', options.theme, '--size', options.sizeName)
   ui('goto', 'canvas-node', 'video')
   ui('fill', 'css:[data-prompt-box] .ProseMirror', 'A blue glass marble rolls across a white table in morning light')
   ui('click', `aria:${uiText(locale, 'generationCommon.composer.generateAsset')}`)
@@ -105,7 +106,7 @@ async function rejectAndOpenCard(id, rejection) {
 /** 不让服务商拒：把这一家的请求头改成带中文的值，主进程每次现读目录文件，请求头守卫在交给网络之前就拦下。 */
 async function blockLocallyAndOpenCard(id) {
   const runOut = path.join(out, id)
-  ui('up', '--vendor', 'fake-apimart', '--out', runOut, '--locale', locale === 'en' ? 'en' : 'zh', '--theme', options.theme, '--size', options.sizeName)
+  ui('up', '--vendor', 'fake-apimart', ...walkEvidenceArgs(runOut), '--locale', locale === 'en' ? 'en' : 'zh', '--theme', options.theme, '--size', options.sizeName)
   const { tempRoot } = JSON.parse(fs.readFileSync(path.join(env.NOMI_UI_DIR, 'state.json'), 'utf8'))
   const catalogFile = path.join(tempRoot, 'settings', 'model-catalog.json')
   const catalog = JSON.parse(fs.readFileSync(catalogFile, 'utf8'))

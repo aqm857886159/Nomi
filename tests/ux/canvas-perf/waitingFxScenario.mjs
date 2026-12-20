@@ -14,7 +14,7 @@ export async function prepareWaitingFx(page) {
     const nodes = Array.from({ length: count }, (_, index) => ({
       ...template, id: `waiting-perf-${index}`, kind: 'image', title: `Waiting ${index + 1}`, shotIndex: index + 1, status: 'running', result: undefined, results: [],
       position: { x: 60 + (index % 4) * 290, y: 40 + Math.floor(index / 4) * 230 }, size: { width: 260, height: 180 },
-      progress: { phase: 'generating', updatedAt: now },
+      progress: { heartbeat: { phase: 'generating', updatedAt: now }, updatedAt: now },
       runs: [{ id: `waiting-run-${index}`, status: 'running', startedAt: now, updatedAt: now }],
     }))
     store.setState({ nodes, edges: [], groups: [], selectedNodeIds: [] })

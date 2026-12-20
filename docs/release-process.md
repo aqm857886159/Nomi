@@ -134,9 +134,17 @@ RC 工作流会：
   `node tests/ux/packaged-sandbox-active.e2e.mjs <打包产物路径>`，留下那一行
   `packaged sandbox active:true …`。沙箱没起来不会崩、不会红，症状只有
   「Agent 每条命令都要我点头」——只有这条证据能在发版前分辨它。
-- **视频深度 WebGPU 真实推理走查（Mac 本机 GPU 必跑）**：发版前及每次改动 `videoDepth/` 后，在具备硬件 WebGPU 的 Mac 本机（构建产物最新）运行
-  `node tests/ux/video-depth-real-task.walk.mjs`（需联网下载 47 MB HuggingFace 权重），确认 ①–⑧ 全绿并目视深度图结果。
-  原因：`ubuntu-24.04` 无 GPU 夜跑机物理上无 WebGPU 适配器且产品刻意 fail-closed 不降级 CPU wasm，已按 B 类登记进 `tests/ux/nightly-ci-exclusions.json`（复查日 `2027-01-13`）。
+- 每次改动 `videoDepth/` 后也要按下方清单在 Mac 本机 GPU 上核验深度推理。无硬件 WebGPU 的夜跑机无法提供这项证据。
+
+### 真素材演练发版门
+
+维护者在候选提交上运行 `pnpm run release:real-media-checklist`，将生成的 Markdown 附到 RC 核查记录，逐行填写提交 SHA、机器、结果和脱敏证据位置。[清单脚本](../scripts/real-media-release-checklist.mjs)从入口、共享步骤和素材登记计算演练范围。夜跑移交只认[排除登记](../tests/ux/nightly-ci-exclusions.json)中 `owner` 为 `release-checklist` 的条目，使用随仓输入的演练也要逐项核验。可用 `pnpm run --silent release:real-media-checklist -- --json` 导出结构化结果。
+
+1. 先跑 `pnpm run release:real-media-checklist -- --check`。它只检查清单和引用是否完整，不执行演练。CI 和普通夜跑没有私有库，不能为私有项签字。随仓项可复用同一 SHA、相同环境的有效证据，缺证据再跑。
+2. 私有项由 macOS 发版机主跑。按表在 Windows 发版机同跑涉及编解码、路径、导入导出和性能的跨平台项。两台机器均先设置 `NOMI_REAL_MEDIA_DIR` 指向本机登记素材库，备好 ffmpeg、ffprobe，按表先在当前提交运行一次 `pnpm build`。命令使用 Bash，Windows 可用 Git Bash。另需目录的行按证据栏准备，不能用小样替换私有素材。
+3. 先跑[免费走查](engineering/full-walk.md)和对应演练。付费仅在获准使用相应素材、模型及单次硬上限后，在专用机按小额最便宜档执行，逐条显式设置 `NOMI_SPEND_OK=1`，清除 `NOMI_PAID_REHEARSAL`。按需设置 `TEXT_MODEL` 为本机模型显示名、`VISION_MODEL` 为已授权的供应商/模型 ID。小样通过后再按批准范围完成全套，核对调用次数和账单。未授权或缺凭据记未验证，不放行。
+4. [核心任务版本对比](plan/2026-11-07-release-core-compare.md)的免费演练须取消设置 `NOMI_SPEND_OK`。上一正式版与候选版分别构建，`TARGET_ROOT` 指向对应隔离源码副本的绝对路径，`COMMIT` 填该版归档源码的 40 位小写 SHA。每版分别设置 `LOCALE=zh-CN` 和 `LOCALE=en`，每次用新的绝对证据目录 `OUTPUT`。按相同语言成对比较收据，保留比较结果。演练不能替代真模型评测或安装包验收。
+5. 私有项缺目录或素材，起步就红。skip、断言失败、缺指标、缺当次报告或证据文件均红。非零退出只接受版本对比器凭完整收据确认的前台护栏单独退出 1，比较器本身必须退出 0。只有应跑的每台机器逐项通过且证据齐全才可晋级。私有素材、凭据和未脱敏记录留在本机。
 
 RC 发现问题时，在原功能分支或 release 分支修复并重新运行 RC。不要修改已经生成的安装包。
 

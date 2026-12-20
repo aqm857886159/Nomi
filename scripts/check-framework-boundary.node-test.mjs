@@ -1,4 +1,4 @@
-// 框架边界门岗自测（R29）。三件必须证明的事：**命中会红、不命中会绿、债到期会红**。
+// 框架边界门岗自测（R29）。三件必须证明的事：**命中会红、不命中会绿、过期只警告**。
 //
 // 为什么喂假仓库而不是扫真代码：门岗自己的测试如果只跑真实存量，它证明的是「今天长这样」，
 // 证明不了「明天新增一条会不会被拦」——而后者才是这道门岗存在的全部理由（R17：加规则先验它会红）。
@@ -65,15 +65,14 @@ test('不命中：scope 外的同名符号、以及注释里的符号，都不�
   assert.equal(evaluate({ hits: commented, baseline: { debt: [] }, today: '2026-09-07' }).errors.length, 0)
 })
 
-test('已登记的债：未到期 → 绿；到期未清 → 红，并点名收敛方案', () => {
+test('已登记的债：未到期 → 绿；到期未清 → 黄，并点名收敛方案', () => {
   const hits = scanSources(new Map([['app/runtime/session.ts', 'writeOwnSessionFile(path)\n']]), registry)
   assert.deepEqual(evaluate({ hits, baseline: { debt: [debtEntry] }, today: '2026-09-07' }), { errors: [], dueSoon: [] })
 
   const expired = evaluate({ hits, baseline: { debt: [{ ...debtEntry, due: '2026-09-01' }] }, today: '2026-09-07' })
-  assert.equal(expired.errors.length, 1)
-  assert.ok(expired.errors[0].includes('已于 2026-09-01 到期'))
-  assert.ok(expired.errors[0].includes('docs/plan/demo.md'))
-  assert.deepEqual(expired.dueSoon, [])
+  assert.deepEqual(expired.errors, [])
+  assert.equal(expired.dueSoon.length, 1)
+  assert.match(expired.dueSoon[0], /\[已过期\] 自研债 .*已于 2026-09-01 到期.*过了 6 天.*docs\/plan\/demo.md.*framework-boundary-baseline.json/)
 })
 
 test('已登记的债 14 天内到期：只警告不判红（到期前看得见）；第 15 天外不出声', () => {
@@ -143,7 +142,7 @@ test('能力词启发式：词表为空时一句话都不说（不许靠空词�
 })
 
 // —— 第二份必交物：参考实现逐层对照（R29，2026-09-07）——
-// 四件必须证明的事：**缺字段会红、文档指不到会红、文档缺层缺列会红、债到期会红**；
+// 四件必须证明的事：**缺字段会红、文档指不到会红、文档缺层缺列会红、债过期会警告**；
 // 外加一件必须证明「不会红」的事：版本落后只出 warning（advisory 若也算红，就没人敢升依赖了）。
 
 const conformanceRegistry = {
@@ -170,15 +169,15 @@ test('缺字段：登记框架没有 referenceConformance、在用的包没登�
   assert.ok(!errors.some((error) => error.startsWith('@demo/sdk:')))
 })
 
-test('登记成债：绑了 doc/why/未过期的 due → 绿；到期未交 → 红并点名落点', () => {
+test('登记成债：绑了 doc/why/未过期的 due → 绿；到期未交 → 黄并点名落点', () => {
   const owed = { id: 'demo', doc: 'docs/research/demo-conformance.md', due: '2026-12-31', why: '正在写' }
   const other = { id: '@other/ui', doc: 'docs/research/ui.md', due: '2026-12-31', why: '排在后面' }
   const registry = { ...conformanceRegistry, referenceConformanceDebt: [owed, other] }
   assert.deepEqual(runConformance(registry).errors, [])
 
   const expired = runConformance({ ...registry, referenceConformanceDebt: [{ ...owed, due: '2026-09-01' }, other] })
-  assert.ok(expired.errors.some((error) => error.includes('已于 2026-09-01 到期仍未交')
-    && error.includes('docs/research/demo-conformance.md')))
+  assert.deepEqual(expired.errors, [])
+  assert.match(expired.dueSoon[0], /\[已过期\] 参考实现对照 demo：已于 2026-09-01 到期.*docs\/research\/demo-conformance.md/)
 
   const noDue = runConformance({ ...registry, referenceConformanceDebt: [{ id: 'demo', doc: 'd.md', why: 'x' }, other] })
   assert.ok(noDue.errors.some((error) => error.includes('due 必须是 YYYY-MM-DD')))
@@ -194,8 +193,8 @@ test('参考实现对照的债 14 天内到期：进 dueSoon 不进 errors，也
   assert.equal(early.dueSoon.length, 1)
   assert.ok(early.dueSoon[0].includes('demo') && early.dueSoon[0].includes('docs/research/demo-conformance.md'))
   const late = runConformance(registry, { today: '2026-12-16' })
-  assert.ok(late.errors.some((error) => error.includes('已于 2026-12-15 到期仍未交')))
-  assert.deepEqual(late.dueSoon, [])
+  assert.deepEqual(late.errors, [])
+  assert.match(late.dueSoon[0], /\[已过期\].*demo.*2026-12-15/)
 })
 
 test('文档路径不存在 → 红（指不到的文档等于没写）', () => {
@@ -281,8 +280,70 @@ test('版本比较：只按数字段比大小，比不动就当没落后（宁�
   assert.equal(isVersionBehind('1.0.0', undefined), false)
 })
 
+test('allow 逐项校验文件、次数、理由和可选函数范围', () => {
+  const sample = structuredClone(registry)
+  const rule = sample.frameworks[0].capabilities[0].forbidden[0]
+  const entry = { file: 'app/runtime/session.ts', maxHits: 1, why: '只读预览' }
+  for (const allow of [null, {}, [], [null], [{ ...entry, file: ' ' }], [{ ...entry, maxHits: 0 }],
+    [{ ...entry, maxHits: 1.5 }], [{ ...entry, why: '' }], [{ ...entry, withinFunctions: 'preview' }],
+    [{ ...entry, withinFunctions: [] }], [{ ...entry, withinFunctions: ['preview', ' '] }]]) {
+    rule.allow = allow
+    assert.ok(validateRegistry(sample).some(error => error.includes('allow')), JSON.stringify(allow))
+  }
+  rule.allow = [entry]
+  assert.deepEqual(validateRegistry(sample), [])
+  const hits = scanSources(new Map([[entry.file, 'writeOwnSessionFile(a)\nwriteOwnSessionFile(b)']]), sample)
+  assert.equal(hits.get(identity).line, 2)
+})
+
+const real = JSON.parse(fs.readFileSync(new URL('../docs/engineering/framework-boundaries.json', import.meta.url), 'utf8'))
+const sessionFile = 'electron/agentLane/laneSession.mts'
+const memoryCall = '  SessionManager.inMemory(cwd)'
+const readonlyPair = [
+  'async function openReadonlyV4InMemory() {', memoryCall, '}',
+  'async function createInMemorySession() {', memoryCall, '}',
+]
+
+function checkSessionCalls(file, lines) {
+  const hits = scanSources(new Map([[file, lines.join('\n')]]), real)
+  const { errors } = evaluate({ hits, baseline: { debt: [] }, today: '2026-12-17' })
+  return { hits, errors }
+}
+
+test('允许消费会话的文件也不能自行放弃持久化', () => {
+  for (const file of ['electron/agentLane/laneWorkspace.mts', 'electron/agentLane/laneHost.mts']) {
+    const { errors } = checkSessionCalls(file, readonlyPair)
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /pi\/session-persistence\/opt-out-of-session-store/)
+  }
+})
+
+test('未超总次数也拦截可写路径和只读函数外的调用', () => {
+  const { errors, hits } = checkSessionCalls(sessionFile, [
+    'async function createNewSession() {', memoryCall, '}', ...readonlyPair.slice(0, 3),
+  ])
+  assert.equal(errors.length, 1)
+  assert.match(errors[0], /laneSession\.mts:2 命中 pi\/session-persistence\/opt-out-of-session-store/)
+  assert.equal([...hits.values()][0].hits, 1)
+  assert.equal(checkSessionCalls(sessionFile, [...readonlyPair.slice(0, 3), memoryCall]).errors.length, 1)
+})
+
+test('只读函数共用文件上限，第三次调用才报红', () => {
+  const { errors, hits } = checkSessionCalls(sessionFile, [
+    'async function openReadonlyV4InMemory() {', memoryCall, memoryCall, memoryCall, '}',
+  ])
+  assert.equal(errors.length, 1)
+  assert.match(errors[0], /laneSession\.mts:4 命中 pi\/session-persistence\/opt-out-of-session-store/)
+  assert.equal([...hits.values()][0].hits, 1)
+})
+
+test('两个只读投影各调用一次，无需登记基线债', () => {
+  const { errors, hits } = checkSessionCalls(sessionFile, readonlyPair)
+  assert.deepEqual(errors, [])
+  assert.equal(hits.size, 0)
+})
+
 test('legacy envelope comparisons are readers; declarations remain forbidden', () => {
-  const real = JSON.parse(fs.readFileSync(new URL('../docs/engineering/framework-boundaries.json', import.meta.url), 'utf8'))
   const file = 'electron/agentLane/fixture.ts'
   for (const source of ["if (raw.format !== 'nomi.pi-work-context') return;", 'raw.format === "nomi.pi-work-context"']) {
     const hits = scanSources(new Map([[file, source]]), real)

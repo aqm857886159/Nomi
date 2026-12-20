@@ -2,6 +2,7 @@
 // build-marketing-sitemap.mjs（生成 sitemap 和 SEO 巡检的页面清单）都读这里，不再各养一份。
 // 之前手写的 scripts/marketing/site-manifest.mjs 只列了 5 个页面（首页/快速上手/手册），
 // 模型库、提示词库、技能库这些后来加的页面从没进过它——这道口子现在补上（方案 §6）。
+import { alternativesPages } from './alternatives-page.mjs'
 import { calculatorPages } from './calculator-page.mjs'
 import { changelogPages } from './changelog-page.mjs'
 import { locales } from './content.mjs'
@@ -31,6 +32,7 @@ export function sitePages(siteData) {
     ...calculatorPages(),
     ...changelogPages(),
     ...faqPages(),
+    ...alternativesPages(siteData),
     ...featurePages(),
     ...modelPages(siteData),
     ...promptPages(siteData),
@@ -46,12 +48,14 @@ export function sitePages(siteData) {
  */
 export function renderSiteOutputs(siteData, runtimeFacts, localeList = locales) {
   const pages = sitePages(siteData)
+  // 路由表：全部页面的干净地址。依赖「某页是否存在」的内容（比如对比页的「在线试玩」只在 /try 上线后才出现）读它，不手写开关。
+  const routes = new Set(pages.flatMap(({ output }) => localeList.map((locale) => routeFromOutputPath(output[locale]))))
   return pages.flatMap(({ render, output, prebuilt = false }) => {
     const alternates = Object.fromEntries(localeList.map((locale) => {
       if (!output[locale]) throw new Error(`No output path for locale: ${locale}`)
       return [locale, routeFromOutputPath(output[locale])]
     }))
-    return localeList.map((locale) => ({ relativePath: output[locale], route: alternates[locale], locale, alternates, prebuilt, contents: render(locale, runtimeFacts) }))
+    return localeList.map((locale) => ({ relativePath: output[locale], route: alternates[locale], locale, alternates, prebuilt, contents: render(locale, runtimeFacts, { routes }) }))
   })
 }
 

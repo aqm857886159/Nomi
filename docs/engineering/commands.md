@@ -15,6 +15,7 @@
 | `pnpm run test:system:focused` | 普通 PR 的 changed/sibling/related tests；仍须配合 contracts |
 | `pnpm run test:system:full` | 测试基础设施或手动发布边界的显式全量本地验证 |
 | `node scripts/merge-preflight.mjs <PR 号>` | 协调会话合并前扫描：四类判定、设计卡格、独立验收、逃逸合同、规则与门岗改动范围（正文 `## 碰到的规则与门岗` 逐个点名，账本条目不许消失）；只打印结论 |
+| `node scripts/line-capacity.mjs [--need N]` | 协调开写码线前看本机余量：磁盘扣掉留底、可用内存够不够，给出还能开几条；不设固定条数，只读线不受限 |
 | `pnpm run delivery:preflight` | 任务开始前有界刷新远端基线并验证独立干净分支 |
 | `node scripts/pre-push-contracts.mjs` | 推送前自动跑（pre-push 钩子，无需手动）：按 origin/main...HEAD 的改动选出本机 Contracts 门岗（filesize / self-written / boundary-owners / test-waits / mjs-parse / ipc-sender-binding / 改动文件 lint / prior-art / pr-judgement），并行跑、一次列出全部失败项，典型 < 60 秒；PR 正文取 `gh pr view`，还没有 PR 就读仓库根 `.tmp-pr-body.md`。入口不接受任何缩小门岗集合的参数（只有 `--list`，其余报错）；单独重跑某道请直接 `pnpm run check:xxx` |
 | `pnpm run delivery:verify-merged -- --expected-sha <SHA>` | 在真实 merged-main 上记录 exact-SHA CI checks 收据，不本地重跑 |
@@ -32,7 +33,8 @@
 | `node scripts/door-map.mjs <符号或文件>` | 数门（列出一份状态的全部写/读入口，输出直接粘进根因合同 `doors`）|
 | `node scripts/goal-red-on-base.mjs -- <目标测试文件…>` / `--changed` | 目标测试在修前代码上红不红：生产文件退回合并基点、测试留分支版本，在临时副本里跑，逐条归「断言红 / 崩溃红 / 加载红 / 绿」；有加载红或全绿判不合格。实现线交回前跑，输出贴进交回报告 |
 | `pnpm run measure:host-config-commit-window -- [--n 300] [--size-kb 80] [--host-interval-s 5] [--out <收据.json>]` | 手动测量（不进任何门岗）：宿主配置写盘门提交时「挂链接 → 换名」那段测不到的窗口，直接调生产 `hostConfigWrite.atomicWrite` 的测量缝；输出原始样本、p50/p95/p99/最大、平台 / Node / 文件系统、按宿主写入频率假设算的撞击概率与公式。收据在 `docs/evidence/2026-10-10-host-config-commit-window/`；防烂测试 `scripts/measure-host-config-commit-window.test.mjs` |
-| `pnpm run check:real-media-fixture` | 真实素材门岗（画布性能/导入/导出/走查四类各至少一条真素材测试；合成夹具棘轮只减不增；缺素材硬红不许 skip，CI 未就位期只能记带到期日的债）|
+| `pnpm run release:real-media-checklist` | [真素材演练发版门](../release-process.md#真素材演练发版门)。默认输出 Markdown，透传 `-- --json` 导出清单和夜跑移交路径，`-- --check` 核对移交、入口、运行要求和流程引用。均不执行演练。与[全功能走查](full-walk.md)配合核对当次证据。 |
+| `pnpm run check:real-media-fixture` | 真实素材门岗同时校验发版清单。画布性能、导入、导出、走查各至少一条真素材测试，合成夹具只减不增。缺素材硬红不许 skip，CI 未就位期只能记带到期日的债。|
 | `pnpm run check:rule-aliases` | 规则编号解析门岗（家规文件里任何 `R<数字>` 都要解析得到——合并规则不许留悬空引用）|
 | `node scripts/fix-churn.mjs <路径>` / `--staged` / `--range <base>..HEAD --warn` | 方向检查计数器：文件 / 概念目录 / concept-owners 概念 14 天内、自写登记条目 30 天内（第 2 个就命中）的 fix 与 revert-fix 数，命中就改派类根因复盘（RW，编排手册 §20） |
 | `node scripts/check-dispatch-brief.mjs <任务书.md>` | 派工书检查：有没有写范围、不碰清单、停点；第 3 轮修补必须引用复盘文档；模型可见工具改动必须引用 [`model-facing-tool-checklist.md`](model-facing-tool-checklist.md)；任务书点到的路径命中 [`seams.json`](seams.json) 的某个交接处、且这一处 14 天内已修过 ≥1 次，必须有一行「交接处：」（读了全图 / 不算同一处：理由） |

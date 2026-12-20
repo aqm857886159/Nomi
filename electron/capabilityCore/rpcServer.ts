@@ -13,7 +13,7 @@ import crypto from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 
 import type { FetchTaskResultFn, RunTaskFn } from './core'
-import { RpcError } from './dispatcher'
+import { RpcError, throwIfRequestAborted } from './rpcError'
 import { isCanvasWriteLiveRendererOperation } from '../shared/agentCapabilities/canvasWrite'
 import { createDiskGateway, createHybridGateway, createRendererGateway, type ProjectGateway } from './gateway'
 import { isRendererAvailable, requestRenderer } from './rendererBridge'
@@ -190,6 +190,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
         if (!verifyToken(bearerToken(req))) throw new RpcError('鉴权失败：token 无效', 401)
         options.onRpcActivity?.()
         const raw = await readBody(req)
+        throwIfRequestAborted(requestController.signal)
         let parsed: { method?: unknown; params?: unknown; planConfirmed?: unknown; documentConfirmed?: unknown }
         try {
           parsed = JSON.parse(raw || '{}')
@@ -357,6 +358,10 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
                   ? { receiptProposalId: `mcp-edit:${crypto.randomUUID()}`, approvalId: `mcp-host:${crypto.randomUUID()}`, actionHash: crypto.randomUUID() }
                   : {}),
               }
+          const execute = () => {
+            throwIfRequestAborted(requestController.signal)
+            return requestRenderer(rendererOp, rendererPayload, 30_000)
+          }
           const result = method === 'document.write'
             ? await (async () => {
                 const service = await options.proposalReceiptFor?.({
@@ -375,10 +380,10 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
                 return executeMcpDocumentWriteWithReceipt({
                   service,
                   operation,
-                  execute: () => requestRenderer(rendererOp, rendererPayload, 30_000),
+                  execute,
                 })
               })()
-            : await requestRenderer(rendererOp, rendererPayload, 30_000)
+            : await execute()
           send(200, { ok: true, result })
           return
         }
@@ -392,7 +397,9 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
         // 加节点免费、可撤，且 headless 下本就恒放行，客户端「预批」拿不到它本来拿不到的权限。
         // 交付②④：dispatch + 生成结果富化收口在 dispatchAndEnrich（0a）——传输里没有 bare dispatch 可调，
         // 缩略图 base64 / 签名预览链的富化在结构上不可能被忘（此进程有 nativeImage，launcher bare node 做不了）。
+        throwIfRequestAborted(requestController.signal)
         const result = await dispatchAndEnrich(method, params, {
+          signal: requestController.signal,
           runTask: options.runTask,
           fetchTaskResult: options.fetchTaskResult,
           makeGateway,

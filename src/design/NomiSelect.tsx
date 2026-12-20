@@ -52,6 +52,11 @@ export type NomiSelectOption = {
    * 和 `icon`（模型品牌 / 供应商标）是两件事：那个是身份标，这个是动作 / 种类的示意。
    */
   glyph?: React.ReactNode
+  /**
+   * 只在触发器收成图标（`triggerIconOnly`）时才画的图标：展开态触发器只有字（与没有图标的选项逐像素相同）。
+   * 底栏方式格用它——挤的时候才需要图标替字，宽的时候不多占 18px。
+   */
+  collapsedGlyph?: React.ReactNode
   /** 名字下面一行小字（如方式菜单「1 张图当开头」「已放 3 张，首尾帧最多 2 张」）。置灰的行名字变淡、小字照常清楚——它在说为什么点不了。 */
   description?: string
   disabled?: boolean
@@ -153,6 +158,9 @@ function toneClass(tone: NomiSelectTone | undefined, kind: 'badge' | 'trailing')
   if (kind === 'badge') return 'bg-nomi-ink-10 text-nomi-ink-60'
   return 'text-nomi-ink-40'
 }
+
+/** 触发钮右端下拉小箭头的边长；底栏让位量「方式格收成图标」省多宽时按它算（InlineParameterBar）。 */
+export const NOMI_SELECT_CHEVRON_SIZE = 12
 
 // eslint-disable-next-line react-refresh/only-export-components -- 量宽必须复用绘制组件的定义，校准测试防止两者漂移。
 export function nomiSelectTriggerText(selected: NomiSelectOption | undefined, value: string, fallback: string): string {
@@ -329,8 +337,9 @@ export function NomiSelect({
     [visibleOptions, value, hasRichRows, searchable, onChipChange, t],
   )
 
-  // 只画图标：选中项真有图标才收（没有就照旧画字，不出空触发器）。
-  const iconOnly = triggerIconOnly && Boolean(selected?.icon || selected?.glyph)
+  // 只画图标：选中项真有图标才收（没有就照旧画字，不出空触发器）。只剩图标时连下拉小箭头一起收（和提示词工具那排纯图标钮同一个样子，
+  // 全名在悬停 / 读屏里），这是底栏让位时模型名要的最后一点地方（composerBarYield ②）。
+  const iconOnly = triggerIconOnly && Boolean(selected?.icon || selected?.glyph || selected?.collapsedGlyph)
   const triggerButton = (
     <button
       type="button"
@@ -353,7 +362,7 @@ export function NomiSelect({
         <span className="shrink-0 text-micro leading-none text-nomi-ink-40">{leadingLabel}</span>
       ) : null}
       {selected?.icon ? <NomiIdentityIcon icon={selected.icon} /> : null}
-      {selected?.glyph ? <span className="grid shrink-0 place-items-center text-nomi-ink-60" aria-hidden>{selected.glyph}</span> : null}
+      {selected?.glyph || (iconOnly && selected?.collapsedGlyph) ? <span className="grid shrink-0 place-items-center text-nomi-ink-60" aria-hidden>{selected.glyph ?? selected.collapsedGlyph}</span> : null}
       {iconOnly ? null : (
         <span
           className="min-w-0 truncate text-caption text-nomi-ink-80"
@@ -367,7 +376,7 @@ export function NomiSelect({
           {triggerBadge.text}
         </span>
       ) : null}
-      <IconChevronDown size={12} stroke={1.6} className="shrink-0 text-nomi-ink-40 pointer-events-none" aria-hidden />
+      {iconOnly ? null : <IconChevronDown size={NOMI_SELECT_CHEVRON_SIZE} stroke={1.6} className="shrink-0 text-nomi-ink-40 pointer-events-none" aria-hidden />}
     </button>
   )
 

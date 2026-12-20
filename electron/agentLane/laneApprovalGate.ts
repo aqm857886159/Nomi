@@ -16,7 +16,6 @@
 //    idle 路径上补。写在钩子里的那条会悬在 `queues` 里，用户永远看不到。
 import { BoundedCache } from "../shared/boundedCache";
 import {
-  laneApprovalGrantable,
   preflightLaneApproval,
   type LaneApprovalSubject,
   type LaneApprovalSubjectResolver,
@@ -25,6 +24,7 @@ import {
   capabilityContractById,
   capabilityEffectClassOf,
   capabilityPlanReviewOf,
+  capabilitySupportsUndo,
 } from "../shared/agentCapabilities/registry";
 import type {
   LaneApprovalAction,
@@ -42,6 +42,7 @@ export type LaneApprovalRequest = Readonly<{
   toolCallId: string;
   toolName: string;
   args: unknown;
+  readonly forceConfirmation?: boolean;
 }>;
 
 /** 闸对一次调用的**结局**。`allow: false` 的三种各有各的文案，不折成一个「没批准」。 */
@@ -67,14 +68,7 @@ export interface LaneApprovalGateOptions {
    * 预检直接 `denied-by-policy`，不静默放行（`laneApproval.ts` 的 `NO_UI_REASON`）。
    */
   readonly hasUserInterface: boolean;
-  /**
-   * 重开一条会话时**已经在飞、但没有结果**的那些 toolCallId。
-   *
-   * 探针 ③ 实核：真崩溃之后 `resume()` 对停在预检里的调用走 `startToolInvocation`，
-   * `before_tool` **再问一次**——放行就真的跑了。裁决是不复活卡：重启前没确认的动作
-   * 一律取消，让模型说一句「再发一次」。这比替用户复活一张他没看见过的卡诚实
-   * （与 §1.5「诚实交付」、`projectAgentExecutionRecovery.ts` 的既有语义一致）。
-   */
+  /** 恢复时，不能重放的调用直接记取消，安全读也不得重新弹卡。 */
   readonly restoredToolCallIds?: Iterable<string>;
   /** 「在等你」变了。宿主据此重发投影。 */
   onChange?(): void;
@@ -85,6 +79,7 @@ export interface LaneApprovalGate {
   preflight(request: LaneApprovalRequest, signal: AbortSignal | undefined): Promise<LaneApprovalOutcome>;
   /** 用户在卡上点了什么。答的不是当前那张卡就返回 `false`（卡已经翻篇了，别把答案落到新的一张上）。 */
   answer(toolCallId: string, action: LaneApprovalAction, reason?: string): boolean;
+  cancelRestored(toolCallId: string, toolName: string, reason: string): void;
   pending(): LanePendingApproval | undefined;
   awaitingDecisionToolCallIds(): readonly string[];
   /**
@@ -126,7 +121,7 @@ const DEFAULT_DENY_REASON =
 
 const RESTART_REASON =
   "Nomi restarted while this action was waiting for the user's confirmation, so it was cancelled and never ran. "
-  + "Tell the user it did not happen and offer to do it again.";
+  + "Do not automatically re-run it: tell the user which step was interrupted and ask how they want to proceed.";
 
 const CANCEL_REASONS: Readonly<Record<LaneApprovalCancelCause, string>> = Object.freeze({
   stopped: "The user stopped the run before confirming this action, so it never ran.",
@@ -210,16 +205,14 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     try { return toSemanticInput(spec, record); } catch { return { ...aliasBoundInputOf(spec), ...record }; }
   }
 
-  function subjectOf(request: LaneApprovalRequest): LaneApprovalSubject {
-    const spec = specByTool.get(request.toolName);
-    const args = spec ? approvalInputOf(spec, request.args) : request.args;
+  function subjectOf(toolName: string, spec: LaneToolSpec | undefined, args: unknown): LaneApprovalSubject {
     const capabilityId = spec ? modelToolCapabilityId(spec, args) : undefined;
     const contract = capabilityId === undefined ? undefined : capabilityContractById(capabilityId);
     return {
-      toolName: request.toolName,
+      toolName,
       // 认不出的工具名给一个不会撞上任何真能力的 id：它解不出契约，于是
       // `effectClass` 是 `undefined`，于是每条判据都对它 fail-closed。
-      capabilityId: capabilityId ?? `unknown:${request.toolName}`,
+      capabilityId: capabilityId ?? `unknown:${toolName}`,
       effect: contract?.effect,
       effectClass: capabilityEffectClassOf(contract, args),
       ...capabilityPlanReviewOf(contract, args),
@@ -232,27 +225,22 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
     };
   }
 
-  /**
-   * Projection and execution share subject resolution, grants and the canonical policy.
-   *
-   * 2026-09-12：这里原来把 `forceConfirmation` 实现成一份伪造的「每步问」档位（当时的 `step`，该档 2026-10-12 已删）——
-   * 一个调用点**伪造一份用户从没选过的档位**交给下游。档位是用户此刻选的那一档，而且是
-   * 「全自动下付费不再逐笔问」的唯一依据（`spendDecidedByPolicy`），它不能有第二个答案。
-   * 现在这条事实作为 `hostMustConfirm` 挂在 subject 上（只抬不降），由那一份判据去裁决；
-   * 用户自己答过的「这类以后别问」仍然算数，所以那个按钮不会因此消失。
-   */
   function decisionOf(request: LaneApprovalRequest) {
     const resolved = options.resolveSubject?.(request);
-    const base = resolved?.subject ?? subjectOf(request);
-    const subject = resolved?.forceConfirmation ? { ...base, hostMustConfirm: true } : base;
+    const spec = specByTool.get(request.toolName);
+    const semanticArgs = spec ? approvalInputOf(spec, request.args) : request.args;
+    const base = resolved?.subject ?? subjectOf(request.toolName, spec, semanticArgs);
+    // 原生规则允许复用用户授予的会话权限，恢复轮要求当次确认时则隔离这份授权。
+    const subject = request.forceConfirmation || resolved?.forceConfirmation ? { ...base, hostMustConfirm: true } : base;
     const policy = options.policy?.();
     const decided = resolved?.denialReason
       ? { state: 'denied-by-policy' as const, grantable: false as const, reason: resolved.denialReason }
       : preflightLaneApproval(subject, {
           policy,
-          workMode: options.workMode?.(), hasUserInterface: options.hasUserInterface, sessionGrants,
+          workMode: options.workMode?.(), hasUserInterface: options.hasUserInterface,
+          sessionGrants: request.forceConfirmation ? new Set<string>() : sessionGrants,
         });
-    return { resolved, subject, policy, decided };
+    return { resolved, subject, semanticArgs, decided };
   }
 
   function settleWaiting(toolCallId: string, outcome: LaneApprovalOutcome): boolean {
@@ -271,15 +259,12 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
   async function runPreflight(
     request: LaneApprovalRequest, signal: AbortSignal | undefined,
   ): Promise<LaneApprovalOutcome> {
-    // 重启后被 pi 再问一次的那些调用：不复活卡，直接取消（探针 ③ 的裁决）。
-    if (restored.delete(request.toolCallId)) {
-      // 记录由宿主在钩子里当场写：这一支**没有 abort 在飞**，所以它不会被 stranded
-      // （文件头 ③ 只管被 abort 打断的那两支）。
+    const { resolved, subject, semanticArgs, decided } = decisionOf(request);
+    if (restored.delete(request.toolCallId) && decided.state === "awaiting-user") {
       return { allow: false, decision: "cancelled", cause: "restart", reason: RESTART_REASON };
     }
-    const { resolved, subject, decided } = decisionOf(request);
     if (decided.state === "auto-granted") return { allow: true, decision: "auto-granted",
-      undoable: subject.effect !== 'read' && subject.effectClass === 'reversible_local' };
+      undoable: capabilitySupportsUndo(subject.capabilityId, semanticArgs) };
     if (decided.state === "denied-by-policy") {
       return { allow: false, decision: "denied-by-policy", reason: decided.reason };
     }
@@ -294,7 +279,7 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
         toolName: request.toolName,
         args: request.args,
         ...(subject.effectClass ? { effectClass: subject.effectClass } : {}),
-        grantable: laneApprovalGrantable(subject) && resolved?.grantable !== false,
+        grantable: decided.grantable && resolved?.grantable !== false && !request.forceConfirmation,
         pendingCount: waiting.size + 1,
       }),
     });
@@ -317,16 +302,20 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
   }
 
   return {
+    cancelRestored: (toolCallId, toolName, reason) => {
+      if (restored.delete(toolCallId)) note({ toolCallId, toolName, decision: "cancelled", cause: "restart", reason });
+    },
     pending: currentPending,
     awaitingDecisionToolCallIds: () => [...holds.keys()],
     decisionFor: (toolCallId) => decisions.get(toolCallId),
     answerFor: (toolCallId) => answers.get(toolCallId),
     forget: (toolCallId) => { answers.delete(toolCallId); decisions.delete(toolCallId); },
     describe: (request) => {
-      const { subject, decided } = decisionOf(request);
+      const { subject, semanticArgs, decided } = decisionOf(request);
       if (decided.state === 'denied-by-policy') return '当前策略禁止此动作';
       if (decided.state === 'awaiting-user') return '此动作会向用户确认';
-      return subject.effect === 'read' ? '只读，不修改项目' : '此动作直接生效并可撤销';
+      if (subject.effect === 'read') return '只读，不修改项目';
+      return capabilitySupportsUndo(subject.capabilityId, semanticArgs) ? '此动作直接生效并可撤销' : '此动作直接生效';
     },
 
     drainNotes: () => undrained.splice(0, undrained.length),
@@ -356,13 +345,12 @@ export function createLaneApprovalGate(options: LaneApprovalGateOptions): LaneAp
         return settleWaiting(toolCallId, { allow: true, decision: "answered", reason: text });
       }
       if (action === "deny") {
-        const text = reason?.trim();
         return settleWaiting(toolCallId, {
           allow: false,
           decision: "denied",
           // 用户那句话**一字不改**成为模型看到的 tool result（探针 §4.2 臂 B）。
           // 所以「不对，横屏」这四个字就是模型下一步的输入——这正是它该有的样子。
-          reason: text ? text : DEFAULT_DENY_REASON,
+          reason: reason?.trim() ? reason : DEFAULT_DENY_REASON,
         });
       }
       const card = waiting.get(toolCallId);

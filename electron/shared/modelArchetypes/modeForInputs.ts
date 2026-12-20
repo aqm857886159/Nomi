@@ -49,7 +49,7 @@ export type ModeForInputsResult = {
   /** 这次按哪种方式发（方式格显示它，参考行按它摆）。 */
   mode: ArchetypeMode
   /**
-   * ok：可以发；needsInput：档案没有文字生成、也没放能用的输入（设计卡 ★4 情况 a）；
+   * ok：可以发；needsInput：必填输入尚未凑齐，已落格的输入仍计入 taken；
    * inputsNotAccepted：放了输入，但这个档案没有任何方式收得下（mode 是文字方式，输入不会被发出去）。
    */
   status: 'ok' | 'needsInput' | 'inputsNotAccepted'
@@ -240,9 +240,14 @@ export function modeForInputs(
   // ③ / ④ 按输入挑：先要放得下全部；没有就收下最多者胜。同样多时按格子对不对口（输入自己的角色：首帧边就是首帧），
   // 再按参考类 > 图参考 > 首帧类，再偏好本身，最后按档案声明顺序。
   let best: { mode: ArchetypeMode; fit: Fit } | null = null
+  let partialBest: { mode: ArchetypeMode; fit: Fit } | null = null
   for (const mode of archetype.modes) {
     const fit = fits.get(mode.id)!
-    if (fit.taken === 0 || !fit.required || modeIsTaskChoice(mode, archetype)) continue
+    if (fit.taken === 0 || modeIsTaskChoice(mode, archetype)) continue
+    if (!fit.required) {
+      if (!partialBest || fit.taken > partialBest.fit.taken) partialBest = { mode, fit }
+      continue
+    }
     if (!best) { best = { mode, fit }; continue }
     const order = [
       Number(takesAll(fit)) - Number(takesAll(best.fit)),
@@ -255,9 +260,10 @@ export function modeForInputs(
   }
   if (best) return { mode: best.mode, status: 'ok', taken: best.fit.taken }
 
-  // 一个方式都收不下这些输入：有文字生成就按文字发（输入发不出去，如实标出）；否则要先放能用的输入。
+  // 有文字生成就按文字发；否则保留已入格的件数，让多件必填的方式能逐件补齐。
   const textMode = textModeOf(archetype, preferred)
   if (textMode) return { mode: textMode, status: 'inputsNotAccepted', taken: 0 }
+  if (partialBest) return { mode: partialBest.mode, status: 'needsInput', taken: partialBest.fit.taken }
   return { mode: preferred ?? fallback, status: 'needsInput', taken: 0 }
 }
 

@@ -4,6 +4,11 @@ import { mentionUrlsInOrder } from '../assets/promptMentions'
 vi.mock('../generationCanvas/runner/runProjectDelivery', async original => ({ ...await original<typeof import('../generationCanvas/runner/runProjectDelivery')>(), isRunTargetLoaded: () => true }))
 import { beforeEach, expect, it, vi } from 'vitest'
 import { presentStoryboard } from './storyboardPresent'
+import * as desktop from '../../desktop/bridge'
+vi.mock('../../desktop/bridge', async original => ({ ...await original<typeof desktop>(), getDesktopBridge: vi.fn(() => null) }))
+import { resolveGenerationPlan, type PlanShotInput } from '../../../electron/shared/videoCapabilities/planResolver'
+import { SEEDANCE_2_APIMART_ARCHETYPE } from '../../../electron/shared/videoCapabilities'
+import { presentStoryboardAuthoring } from '../../../electron/capabilityCore/generationDocumentPlan'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
@@ -63,7 +68,7 @@ beforeEach(() => {
 it('executes the original materializer and batch action for exact scope, and reports that he approved', async () => {
   const result = await presentStoryboard(input())
   expect(result).toMatchObject({ status: 'presented', designId: 'run', shotIds: ['shot-1'], decision: 'started' })
-  expect(result.operations).toHaveLength(1)
+  expect(result.status === 'presented' && result.operations).toHaveLength(1)
   expect(shotNodes().map(node => node.meta?.shotId)).toEqual(['shot-1'])
   expect(calls.spend).toHaveBeenCalledOnce()
   expect(calls.spend.mock.calls[0][0].planRows).toEqual(expect.arrayContaining([
@@ -71,6 +76,49 @@ it('executes the original materializer and batch action for exact scope, and rep
   ]))
   expect(calls.confirm).toHaveBeenCalledOnce()
   expect(calls.confirm.mock.calls[0][0].waves.flat()).toEqual(shotNodes().map(node => node.id))
+})
+
+it.each([
+  ['split', [20], 'duration_not_in_mode'],
+  ['merge', [2, 2], 'duration_not_in_mode'],
+  ['merge', [0, 0, 0], 'duration_not_in_mode'],
+  ['underflow', [2], 'duration_not_in_mode'],
+  ['underflow', [0], 'duration_not_in_mode'],
+  ['model.missing', [5], 'unknown_model'],
+  ['no.candidates', [5], 'no_default_model'],
+  ['valid', [5], null],
+  ['offline', [20], null],
+] as const)('video plan through the real strategy gate and presentation receipt — %s', async (scenario, durations, code) => {
+  editPlan(next => {
+    next.shots = durations.map((durationSec, i) => ({ ...next.shots[0]!, shotId: `shot-${i + 1}`, index: i + 1, shotKind: 'video', durationSec,
+      ...(scenario === 'model.missing' ? { modelKey: 'absent' } : {}) }))
+  })
+  const resolvePlan = vi.fn(async ({ shots }: { shots: PlanShotInput[] }) => {
+    if (scenario === 'offline') throw new Error('offline')
+    const result = resolveGenerationPlan({ shots, candidates: scenario === 'no.candidates' ? [] : [
+      { provider: 'fixture', modelKey: 'film', label: 'Film', archetype: SEEDANCE_2_APIMART_ARCHETYPE },
+    ] })
+    return { ok: true as const, value: { ...result, resolvedShots: result.shots, planIssues: result.issues } }
+  })
+  const bridge = vi.mocked(desktop.getDesktopBridge).mockReturnValue({ generationStrategy: { resolvePlan } } as unknown as desktop.DesktopBridge)
+  try {
+    const scope = design().plan.shots.map(shot => shot.shotId!)
+    const result = await presentStoryboard(input(scope))
+    expect(resolvePlan).toHaveBeenCalledOnce()
+    if (code) {
+      expect(result).toMatchObject({ status: 'blocked', designId: 'run', shotIds: scope,
+        blocker: { kind: scenario === 'merge' || scenario === 'split' ? scenario : 'issue' } })
+      expect(calls.spend).not.toHaveBeenCalled()
+      expect(shotNodes()).toHaveLength(0)
+      await expect(presentStoryboardAuthoring('doc', 'p', 'run', scope, async () => structuredClone(result)))
+        .rejects.toMatchObject({ code: 'generation_input_invalid', problem: { code, charged: false } })
+    } else {
+      expect(calls.spend).toHaveBeenCalledOnce()
+      expect(result).toMatchObject({ status: 'presented', decision: 'started', shotIds: scope })
+    }
+  } finally {
+    bridge.mockReset()
+  }
 })
 
 // ── 结局必须往回送（2026-09-22）─────────────────────────────────────────────────────

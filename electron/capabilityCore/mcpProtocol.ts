@@ -1,41 +1,35 @@
-// 能力核 · MCP 协议层：官方 SDK v2 之上的 Nomi 装配（设计卡 docs/plan/2026-10-05-mcp-official-sdk.md）。
-//
-// 协议本身——握手与版本协商、JSON-RPC 路由、请求 id 关联、取消与断连中止、stdio 分帧、参数校验引擎——
-// 全归 SDK 的 `Server`。这里只写 Nomi 独有的三件事：
-//   ① 各方法的处理器：目录投影（tools/list）、技能与 widget 资源、提示；tools/call 里接审批与领域投影；
-//   ② `guardMcpTransport`：任何传输的入口先拒未验证客户端（在发现、校验、确认、冷启动之前）；
-//   ③ 进程内连接 `createMcpProtocol`：帧进帧出，给单测与门岗脚本用（同一个 SDK Server，经 SDK 的内存传输）。
-//
-// 工具走 SDK 的低层处理器而不是 `registerTool`：目录是活的（playbook / 适配器注册会改描述与枚举）、
-// 标题按 App 语言每次现算、参数容忍钩子必须在校验前跑、付费审批只许有 tools/call 这一个入口。理由见设计卡。
+// 各传输共用 SDK Server，协议与通知合并由 SDK 负责（docs/plan/2026-10-05-mcp-official-sdk.md）。
+// 低层处理器保留动态目录、按语言生成的标题、校验前参数容忍和 tools/call 唯一付费审批入口。
 import {
   InMemoryTransport, ProtocolError, ProtocolErrorCode, Server,
-  type CallToolResult, type JSONRPCMessage,
-  type ListToolsResult, type ServerContext, type Transport,
+  type CallToolResult, type JSONRPCMessage, type JSONRPCRequest, type Result,
+  type ServerContext, type Transport,
 } from '@modelcontextprotocol/server'
 
 import { McpConnectionAuthenticationError } from './mcpConnectionContext'
 import { ignoreExpectedError } from '../shared/expectedError'
 const ignoreMcpError = (error: unknown) => ignoreExpectedError('mcp-protocol-best-effort', error)
-import { NOMI_LIVE_DRAFT_UI_URI, MCP_APP_MIME_TYPE, buildNomiRunFromProjection } from './mcpAppWidget'
-import { buildSkillResources } from './mcpPassiveDiscovery'
+import { NOMI_LIVE_DRAFT_UI_URI, buildNomiRunFromProjection } from './mcpAppWidget'
+import { SERVER_INFO, WIDGET_TOOL_NAMES, catalogServerOptions, installPassiveDiscovery } from './mcpPassiveDiscovery'
 import type { SkillSummaryFrame } from './mcpSkillResources'
-import type { Resource } from '@modelcontextprotocol/server'
+import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { buildToolOutcome, buildToolErrorOutcome, buildProgressStartMessage, type ResultLocale } from './mcpToolResults'
 import { validateToolArguments, validateToolEnvelope } from './mcpInputValidationDetails'
 export { validateToolArguments } from './mcpInputValidationDetails'
 import { assembleToolResultContent } from './mcpResultPayload'
-import { stripInternalEnrichFields } from './mcpResultEnrich'
+import { publicRunData } from './mcpOperationResult'
 import { createProgressReporter } from './mcpProgress'
 import { createPlanTrustStore } from './mcpPlanTrust'
 import type { AuthenticatedMcpClient } from './security'
 import { subscribeMcpToolCatalogChanges } from './mcpToolCatalogChanges'
+import { subscribeSkillLibraryChanges } from '../skills/skillLibraryBroadcast'
 import { createGenerationGateConfirmation } from './mcpGateConfirmation'
 import { createElicitationClient } from './mcpElicitation'
 import type { GenerationGateChallengeProjection, GenerationGateVerificationResult } from './mcpGateConfirmation'
 // tools/list 与 tools/call 共用同一份过滤后目录 resolver，避免“看不见但能调”。
 import { MCP_TOOL_RESOLVER, READ_RUN_DATA_TARGETS, presentCanvasRead, presentTimelineRead } from './mcpToolCatalog'
 import { BUILTIN_MCP_CLIENTS } from '../shared/mcpClientRegistry'
+import { readDiscovery, publicToolReply, toolErrorResult } from './mcpToolErrorResults'
 import { registerMcpResourceAndPromptHandlers } from './mcpProtocolResources'
 import { dispatchMcpToolCall } from './mcpProtocolToolDispatch'
 export type { GenerationGateChallengeProjection, GenerationGateConfirmation, GenerationGateVerificationResult } from './mcpGateConfirmation'
@@ -87,22 +81,6 @@ export interface McpHost {
   onClientDetected?(name: string): void
 }
 
-/** 只协商 2025 家族；2026-07-28 等审批改成 input_required 后再放开（设计卡第 2 段）。 */
-export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const
-const SERVER_INFO = { name: 'nomi-capability-core', version: '0.1.0' }
-// Some MCP clients render a flat TypeScript signature without if/then.
-// Explain how to read it at negotiation, without duplicating any field list.
-export const buildMcpInstructions = (locale: ResultLocale): string => locale === 'en'
-  ? 'Before calling an edit tool, check its input requirements for the selected operation and nested action. ' +
-    'A field shown as optional (?) in a flat signature may be required for that operation. ' +
-    'Include every required field on the first call, following the tool description and read result.\n' +
-    'First inspect usable models via nomi_read(target="models") then nomi_read(target="model", modelId), and creator skills via resources/list and prompts/list. ' +
-    'Before heavy image or video work, offer concrete choices from the supported options: model and speed/quality variant, aspect ratio, duration, resolution, reference images or frame slots, and director style/playbook vs a quick single-shot draft. Respect choices already made. ' +
-    'Drive local Nomi workflows with nomi_* tools: safely create production drafts, read runs/events/artifacts, and deep-link back into Nomi; paid generation always goes through the run-owned spend gate. Nomi also exposes its creator skill library (shot breakdown, camera movement, consistency, cinematography, dialogue, structure, and more) via resources/prompts — inspect available skills with resources/list and load relevant ones with resources/read or prompts/get before writing prompts, assembling the canvas, or running generation.'
-  : '编辑前请先查看所选操作和子操作的输入要求。参数列表中标为可选（?）的字段可能在当前操作中必填。请按工具说明和读取结果，在首次调用时填齐。\n' +
-    '先用 nomi_read(target="models") 和 nomi_read(target="model", modelId) 查可用模型与参数，用 resources/list 和 prompts/list 查创作技能。' +
-    '批量或高成本生成图片、视频前，按实有能力给出可选方案，包括模型、速度或画质版本、画幅、时长、分辨率、参考图或首尾帧、导演风格或剧本流程与快速单镜草稿。沿用已选项。' +
-    '用 nomi_* 工具在本机驱动 Nomi：可安全发起制作草稿、读取 Run/事件/产物并深链回 Nomi；付费生成只走 Run-owned 生成门。另经 resources/prompts 暴露 Nomi 的创作者技能库（拆镜头/运镜/一致性/摄影/对白/结构等方法论）——做视频/剧本前先 resources/list 看有哪些、resources/read 或 prompts/get 载入相关技能，再据其方法论写提示词、组装画布、驱动生成，产出质量更专业。'
 const HOST_NAME_GUESS_ORDER: readonly string[] = [...BUILTIN_MCP_CLIENTS].sort((a, b) => b.length - a.length)
 export const MCP_TOOL_NAMES = MCP_TOOL_RESOLVER.list().map((tool) => tool.name)
 
@@ -112,33 +90,9 @@ function widgetUriFor(toolName: string, args: Record<string, unknown>): string |
   if (toolName === 'nomi_read' && typeof args.target === 'string' && READ_RUN_DATA_TARGETS.includes(args.target)) return NOMI_LIVE_DRAFT_UI_URI
   return undefined
 }
-/** tools/list 预声明 _meta.ui 的工具（name 级；nomi_read 整体广告，运行时按 target 决定是否真挂 widget frame）。 */
-const WIDGET_TOOL_NAMES = new Set(['nomi_run_start', 'nomi_read', 'nomi_operation_gate', 'nomi_operation_execute'])
-
-/** 把 tools/list 投成线上形状（字节由特征测试钉死；check:mcp-payload 量的是其中四个字段）。 */
-function projectToolsList(locale: ResultLocale) {
-  return MCP_TOOL_RESOLVER.list().map((tool) => {
-    const { name, description, inputSchema } = tool
-    const title = { title: tool.titleByLocale[locale] }
-    const projectedAnnotations = 'annotations' in tool ? tool.annotations : undefined
-    const annotations = projectedAnnotations ? { annotations: projectedAnnotations } : {}
-    return WIDGET_TOOL_NAMES.has(name)
-      ? {
-          name, ...title, description, inputSchema, ...annotations,
-          _meta: {
-            ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI },
-            'openai/outputTemplate': NOMI_LIVE_DRAFT_UI_URI,
-            'openai/toolInvocation/invoking': locale === 'en' ? 'Nomi is working…' : 'Nomi 生成中…',
-            'openai/toolInvocation/invoked': locale === 'en' ? 'Nomi updated' : 'Nomi 已更新',
-          },
-        }
-      : { name, ...title, description, inputSchema, ...annotations }
-  })
-}
-
 /** 未验证客户端的那一个回答（-32001 + 稳定码），每种传输的拒绝都用它，宿主看到的永远是同一帧。 */
 export function mcpUnauthenticatedResponse(id: string | number, error = new McpConnectionAuthenticationError()): JSONRPCMessage {
-  return { jsonrpc: '2.0', id, error: { code: -32001, message: error.message, data: { code: error.code } } }
+  return { jsonrpc: '2.0', id, error: { code: -32001, message: new McpConnectionAuthenticationError().message, data: { code: error.code } } }
 }
 
 /**
@@ -172,7 +126,7 @@ export function guardMcpTransport(inner: Transport, host: Pick<McpHost, 'getAuth
       throw new McpConnectionAuthenticationError()
     } catch (error) {
       if (error instanceof McpConnectionAuthenticationError) return mcpUnauthenticatedResponse(message.id, error)
-      return { jsonrpc: '2.0', id: message.id, error: { code: ProtocolErrorCode.InternalError, message: error instanceof Error ? error.message : String(error) } }
+      return { jsonrpc: '2.0', id: message.id, error: { code: ProtocolErrorCode.InternalError, message: 'Could not verify the MCP connection. Reconnect Nomi in your assistant before continuing.', data: { nextAction: 'reconnect' } } }
     }
   }
   const guarded: Transport = {
@@ -213,11 +167,25 @@ export type NomiMcpServer = ReturnType<typeof createNomiMcpServer>
 /** 一条 MCP 连接的 Nomi 服务端（每条连接一个：planTrust / 确认去重 / 在途计数都随连接存亡）。 */
 export function createNomiMcpServer(host: Required<McpHost>) {
   const locale = (): ResultLocale => host.getLocale?.() ?? 'zh-CN'
-  const server = new Server(SERVER_INFO, {
-    capabilities: { tools: { listChanged: true }, resources: {}, prompts: {} },
-    instructions: buildMcpInstructions(locale()),
-    supportedProtocolVersions: [...SUPPORTED_PROTOCOL_VERSIONS],
-  })
+  let inFlightRequests = 0
+  async function trackInFlight(run: () => Promise<Result>): Promise<Result> {
+    inFlightRequests += 1
+    try {
+      return await run()
+    } finally {
+      inFlightRequests -= 1
+    }
+  }
+
+  // SDK 注册钩子覆盖分文件注册的处理器，保留 Server 自带的请求和结果校验。
+  class SessionServer extends Server {
+    protected override _wrapHandler(method: string, handler: (request: JSONRPCRequest, ctx: ServerContext) => Promise<Result>) {
+      const run = super._wrapHandler(method, handler)
+      if (method !== 'tools/call' && method !== 'resources/read' && method !== 'prompts/get') return run
+      return (request: JSONRPCRequest, ctx: ServerContext) => trackInFlight(() => run(request, ctx))
+    }
+  }
+  const server = new SessionServer(SERVER_INFO, catalogServerOptions(locale()))
   // actorId 的展示级猜测（真身份来自配置里的签名 proof）；最长 key 先匹配，免得 'claude' 抢在 'claude-desktop' 前面。
   const clientHost = () => {
     const name = String(server.getClientVersion()?.name || '').trim().toLowerCase()
@@ -230,13 +198,18 @@ export function createNomiMcpServer(host: Required<McpHost>) {
   const unsubscribeCatalogChanges = subscribeMcpToolCatalogChanges(() => {
     if (server.getClientCapabilities() !== undefined) void server.sendToolListChanged().catch(ignoreMcpError)
   })
+  const unsubscribeSkillChanges = subscribeSkillLibraryChanges(() => {
+    if (server.getClientCapabilities() === undefined) return
+    void server.sendResourceListChanged().catch(ignoreMcpError)
+    void server.sendPromptListChanged().catch(ignoreMcpError)
+  })
   // 画布方案确认的会话级信任：随这条连接存活，连接断即亡（见 mcpPlanTrust.ts）。
   const planTrust = createPlanTrustStore()
-  let inFlightToolCalls = 0
   const closeListeners: Array<(inFlightAtClose: number) => void> = []
   server.onclose = () => {
-    const inFlightAtClose = inFlightToolCalls
+    const inFlightAtClose = inFlightRequests
     unsubscribeCatalogChanges()
+    unsubscribeSkillChanges()
     for (const listener of closeListeners) listener(inFlightAtClose)
   }
 
@@ -270,12 +243,13 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     if (outcome) structured.nomiOutcome = outcome
     const uiUri = widgetUriFor(toolName, args)
     if (uiUri) {
+      const widgetResult = outcome?.kind === 'generation' ? outcome : publicRunData(result)
       structured.nomiRun = buildNomiRunFromProjection({
         projectId: typeof args.projectId === 'string' ? args.projectId : undefined,
         runId: typeof args.runId === 'string' ? args.runId : undefined,
-        result: outcome?.kind === 'generation' ? outcome : result,
+        result: widgetResult,
       })
-      if (outcome?.kind !== 'generation') structured.nomiRunData = stripInternalEnrichFields(result)
+      if (outcome?.kind !== 'generation') structured.nomiRunData = widgetResult
       payload._meta = { ui: { resourceUri: uiUri }, 'openai/outputTemplate': uiUri }
     }
     if (Object.keys(structured).length) payload.structuredContent = structured
@@ -295,14 +269,12 @@ export function createNomiMcpServer(host: Required<McpHost>) {
 
   async function callTool(params: { name: string; arguments?: unknown; _meta?: unknown }, ctx: ServerContext): Promise<CallToolResult> {
     const tool = MCP_TOOL_RESOLVER.resolve(params.name)
-    if (!tool) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${params.name}`)
-    const toolError = (error: unknown) => {
-      const err = buildToolErrorOutcome(tool.name, error, locale())
-      return { content: [{ type: 'text', text: err.text }], isError: true, structuredContent: { nomiOutcome: err.outcome } }
-    }
+    if (!tool) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${toolField(params.name) || '?'}`, {
+      nextAction: locale() === 'en' ? 'Check tools/list for a supported name.' : '请先用 tools/list 查询可用工具。',
+    })
     const rawArgs = params.arguments
     const invalid = validateToolArguments(tool.name, tool.runtimeInputSchema, rawArgs === undefined ? {} : rawArgs)
-    if (invalid) return toolError(invalid) as CallToolResult
+    if (invalid) return toolErrorResult(tool.name, invalid, locale())
     const args = (rawArgs as Record<string, unknown>) || {}
     const rawToken = ctx.mcpReq._meta?.progressToken
     const isLongTool = tool.name === 'nomi_run_start' || tool.name === 'nomi_operation_execute'
@@ -315,30 +287,22 @@ export function createNomiMcpServer(host: Required<McpHost>) {
       locale: locale(),
     })
     requestIdBySignal.set(ctx.mcpReq.signal, ctx.mcpReq.id)
-    inFlightToolCalls += 1
     try {
       const result = await dispatchMcpToolCall(dispatchDeps, tool, args, ctx.mcpReq.signal, progress)
-      return server.projectCallToolResult(result as CallToolResult, undefined)
+      return server.projectCallToolResult(publicToolReply(result), undefined)
     } catch (error) {
-      return toolError(error) as CallToolResult
+      return toolErrorResult(tool.name, error, locale())
     } finally {
-      inFlightToolCalls -= 1
       progress.stop()
     }
   }
 
-  server.setRequestHandler('tools/list', () => ({ tools: projectToolsList(locale()) as ListToolsResult['tools'] }))
-  server.setRequestHandler('tools/call', (request, ctx) => callTool(request.params, ctx))
-  server.setRequestHandler('resources/list', async () => {
-    const res = (await host.invokeIfOpen?.('skills.list', {})) as { skills?: SkillSummaryFrame[] } | null | undefined
-    const uiResources = [{
-      uri: NOMI_LIVE_DRAFT_UI_URI,
-      name: 'Nomi 活生成面板',
-      description: '在支持 MCP Apps 的宿主里内嵌显示 Nomi 生成或制作 Run 的状态与安全预览。',
-      mimeType: MCP_APP_MIME_TYPE,
-    }]
-    return { resources: [...uiResources, ...(buildSkillResources(res?.skills || []) as unknown as Resource[])] }
+  // 被动发现（四个列表）与 Nomi 关着时转发口的本地应答同一个核；技能经 invokeIfOpen 读，不拉起 Nomi。
+  installPassiveDiscovery(server, {
+    locale,
+    readSkills: async () => ((await readDiscovery(async () => host.invokeIfOpen?.('skills.list', {}))) as { skills?: SkillSummaryFrame[] } | null | undefined)?.skills ?? [],
   })
+  server.setRequestHandler('tools/call', (request, ctx) => callTool(request.params, ctx))
   registerMcpResourceAndPromptHandlers(server, host, withRequestSignal)
 
   return {
@@ -347,10 +311,10 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     connect: (transport: Transport) => server.connect(guardMcpTransport(transport, host)),
     /** 关连接：SDK 中止全部在途请求的信号（别把付费生成留在后台跑）。 */
     close: () => server.close(),
-    /** 连接关闭时回调，参数是关闭那一刻还在途的工具调用数（诊断日志用）。 */
+    /** 连接关闭时回调，参数是关闭那一刻还在途的请求数（诊断日志用）。 */
     onClose(listener: (inFlightAtClose: number) => void) { closeListeners.push(listener) },
-    /** 当前在途工具调用数：HTTP 会话满载驱逐时绝不掐断仍有在途请求的会话。 */
-    inFlightCount: () => inFlightToolCalls,
+    /** 工具、资源和提示请求共用计数，供 HTTP 会话满载驱逐判断。 */
+    inFlightCount: () => inFlightRequests,
     requestGenerationConfirmation,
   }
 }

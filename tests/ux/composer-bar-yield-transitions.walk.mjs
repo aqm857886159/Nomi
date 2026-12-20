@@ -9,7 +9,7 @@
 // 「屏上样子」= 模型名截没截、方式格的字、摘要、钮上的字（从屏上读，不读组件内部的级数）。
 // 另出一张证据图（d）：分镜行最窄一档（行宽 598）英文，面板开着改值的那一刻。
 //
-// 用法：node tests/ux/composer-bar-yield-transitions.walk.mjs   （SHOTS_DIR=<目录> 存证据图，缺省 .tmp/composer-bar-yield/lab）
+// 用法：node tests/ux/composer-bar-yield-transitions.walk.mjs   （--out <目录> 存证据图（--out 点名的，不给就在系统临时区新建 nomi-walk-*））
 import { chromium } from 'playwright'
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -18,12 +18,13 @@ import { stationTimeout } from './_station-budget.mjs'
 import { proveProbe } from './_assert.mjs'
 import { REPO_ROOT } from './design-lab/labStates.mjs'
 import { assertLabPortOwnership, labPortFor } from './design-lab/labServer.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const ROLE = 'walk-composer-bar-yield'
 const HOST = '127.0.0.1'
 const PORT = labPortFor(ROLE)
 const BASE = `http://${HOST}:${PORT}`
-const SHOTS_DIR = path.resolve(process.env.SHOTS_DIR || path.join(REPO_ROOT, '.tmp/composer-bar-yield/lab'))
+const SHOTS_DIR = walkEvidenceDir()
 const FOOTER = '.generation-canvas-v2-node__composer-card [data-node-composer-footer]'
 const PANEL = '[data-agent-parameter-panel]'
 

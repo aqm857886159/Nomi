@@ -6,13 +6,13 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, screenshotSettled } from './_assert.mjs'
 import { findEdgeHitPoint, findElementHitPoint, findNodeHitPoint, followArrivalHint, readArrivalLedger, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { canvasResetView, canvasZoomSlider } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const require = createRequire(import.meta.url)
@@ -24,16 +24,17 @@ const projectsDir = path.join(root, 'projects')
 const projectId = 'clip-node-editing-walk'
 const projectRoot = path.join(projectsDir, `clip-node-editing-${projectId}`)
 const generatedAssetsDir = path.join(projectRoot, 'assets', 'generated')
+const evidence = walkEvidenceDir()
 const screenshots = {
-  compact: path.join(os.tmpdir(), 'nomi-clip-node-compact.png'),
-  isolatedDrag: path.join(os.tmpdir(), 'nomi-clip-node-isolated-drag.png'),
-  isolatedSnap: path.join(os.tmpdir(), 'nomi-clip-node-isolated-snap.png'),
-  preview: path.join(os.tmpdir(), 'nomi-clip-node-preview.png'),
-  exportMenu: path.join(os.tmpdir(), 'nomi-clip-node-export-menu.png'),
-  outputs: path.join(os.tmpdir(), 'nomi-clip-node-outputs.png'),
-  imported: path.join(os.tmpdir(), 'nomi-clip-node-imported-video.png'),
-  videoResize: path.join(os.tmpdir(), 'nomi-clip-node-imported-video-resize.png'),
-  imageResize: path.join(os.tmpdir(), 'nomi-clip-node-imported-image-resize.png'),
+  compact: path.join(evidence, 'clip-node-compact.png'),
+  isolatedDrag: path.join(evidence, 'clip-node-isolated-drag.png'),
+  isolatedSnap: path.join(evidence, 'clip-node-isolated-snap.png'),
+  preview: path.join(evidence, 'clip-node-preview.png'),
+  exportMenu: path.join(evidence, 'clip-node-export-menu.png'),
+  outputs: path.join(evidence, 'clip-node-outputs.png'),
+  imported: path.join(evidence, 'clip-node-imported-video.png'),
+  videoResize: path.join(evidence, 'clip-node-imported-video-resize.png'),
+  imageResize: path.join(evidence, 'clip-node-imported-image-resize.png'),
 }
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 fs.mkdirSync(generatedAssetsDir, { recursive: true })

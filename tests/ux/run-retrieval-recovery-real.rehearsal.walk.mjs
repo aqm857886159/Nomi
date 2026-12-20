@@ -4,7 +4,7 @@
 // 中间四段是本机查不了（原连接停用）：关窗、重启、窗口一直开着都写真实原因，开回来落地，POST=1；标记失败之后才给重试，这时 POST=2。
 // 最后一段窗口一直开着、单还在跑：放手给观察者；还在跑时重试被挡并说清楚；跑完点一下重新取回即现；跑完标记失败产物还在素材里。
 // 中英两轨：node <本文件> / node <本文件> --en。需要先构建。
-// 证据目录用 RUN_RETRIEVAL_RECOVERY_OUT 指定，缺省 docs/evidence/2026-10-31-run-retrieval-recovery。
+// 证据目录用 RUN_RETRIEVAL_RECOVERY_OUT 或 --out 指定，缺省 walkEvidenceDir 在系统临时区新建。
 import fs from 'node:fs'
 import path from 'node:path'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -16,12 +16,12 @@ import { createProcessFixture } from './process-feedback-real-fixture.mjs'
 import { collapseAgentPanel } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { RECOVERY_BUILD_MARKERS, blockVendorOrigins, giveUpJourney, recoveryJourney, unavailableJourney, unblockVendorOrigins, waitStoppedForRetrieval, windowOpenJourney } from './_runRetrievalRecoverySteps.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = process.cwd()
 assertPaidBuildReady(repoRoot, { markers: RECOVERY_BUILD_MARKERS })
 const locale = process.argv.includes('--en') ? 'en' : 'zh-CN'
-const evidence = process.env.RUN_RETRIEVAL_RECOVERY_OUT || path.join(repoRoot, 'docs/evidence/2026-10-31-run-retrieval-recovery')
-fs.mkdirSync(evidence, { recursive: true })
+const evidence = walkEvidenceDir({ configured: process.env.RUN_RETRIEVAL_RECOVERY_OUT })
 const tempRoot = makeTempDir(`nomi-retrieval-recovery-${locale}-`)
 const projectsDir = path.join(tempRoot, 'projects')
 const settingsDir = path.join(tempRoot, 'settings')

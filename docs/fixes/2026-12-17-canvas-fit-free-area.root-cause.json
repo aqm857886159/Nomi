@@ -1,0 +1,212 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-canvas-fit-free-area",
+  "problem_type": "Canvas Fit and new-node landing frame content under bottom docks and the floating Agent window",
+  "symptom": "Three image cards stacked vertically in one group, nothing selected, clicking the bottom toolbar Fit (适应) at a 1280x800 window: the group frame bottom went 19px under the generation canvas toolbar ([data-canvas-bottom-dock]) and the third card 8px (zh-CN and en identical, zoom 0.4622). Separately, opening or dragging the floating Agent window did not change the canvas host size, so store-level addNode and Agent batch placement kept reading the free area measured before the window moved and landed new cards under it. Round 2 (#2026 acceptance): with the floating Agent window widened so its left edge sat about 640 stage px from the stage left, and the canvas zoomed out to about 51%, adding an image card from the add bar left the composer's right part about 160-190px under the window although the free area to its left was wider than the 600px composer (unit case: composer right edge 836 > window left 650 at zoom 0.426).",
+  "direct_cause": "useCanvasEditingFit computed the unselected overview with getViewportForBounds on the full stage (stage.width x stage.height) instead of the free view. canvasVisibleArea stored a snapshot published only from the canvas host ResizeObserver, which does not fire when a floating overlay opens or moves. Round 2: visibleInsertionPoint clamped y into the free area but took x as 38% of the whole stage; when that point fell outside the free area shrunk by the composer overhang, resolveInsertionPosition skipped the in-free-area search entirely and the spiral fallback, which since 3aaed5c0c (12-10) checks only the node body horizontally, accepted the base with the composer under the window.",
+  "class_root": "The area the user can actually see (stage minus bottom docks and floating overlays) had one algorithm, editingView(host), but consumers could also copy the formula (four copies) or read a stored value, so every new entry point or overlay needed each copy updated. The 12-14 contract wrote the full-stage overview into an invariant, contradicting the 09-07 decision that Fit means 'let me see everything'.",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "「看得见的那块」有唯一算法 editingView(host)，但适应全览用整块舞台，另四处各抄一份算式，store 层读宿主尺寸变化时存下的一份值；浮窗挪动后这份值和屏上不一致，三张竖排卡的组框压进工具条 19px。"
+  },
+  "affected_population": [
+    "Canvas users clicking Fit with no single selected editor while content is taller or wider than the free area above the bottom docks or beside the floating Agent window",
+    "Canvas users who open or drag the floating Agent window and then add nodes from the toolbar, asset library or Agent"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+    "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+    "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.ts",
+    "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts",
+    "src/workbench/generationCanvas/reactFlow/useCanvasArrivalHint.ts",
+    "src/workbench/generationCanvas/store/canvasVisibleArea.ts"
+  ],
+  "entry_points": [
+    "Bottom zoom bar Fit button calling fitView(true, false) in useCanvasEditingFit",
+    "useAutoFitOnLoad calling fitView(false, true) on canvas open",
+    "Store addNode default landing (visibleInsertionPoint / visibleInsertionBounds / visibleCanvasRect / stageCanvasRect) and Agent batch placement (placeBlockInVisibleArea)",
+    "Focus on node, paste placement and arrival hint framing"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://reactflow.dev/api-reference/utils/get-viewport-for-bounds",
+      "checked_at": "2026-12-17",
+      "purpose": "getViewportForBounds(bounds, width, height, minZoom, maxZoom, padding) fits bounds into a width x height box at the origin; Nomi passes the free view size and offsets the result by the free view's left/top. Per-side Padding (@xyflow/system 1.0.2) cannot mix a pixel inset with a ratio on the same side and cannot express a floating window in the middle of an edge, so the free rect stays Nomi's."
+    }
+  ],
+  "invariants": [
+    "Every viewport framing on the canvas (manual Fit overview, open fit, selected-editor fit, focus, paste placement, arrival hint) reads the free area from editingView(host) at the moment it frames; no caller computes resolveFreeViewRect(collectCanvasOverlayRects(...)) itself.",
+    "canvasVisibleArea holds no published copy of the free area. The canvas host registers a measure function with registerCanvasViewMeasure; store readers that place or frame content call readCanvasView() which measures now, and only when the canvas measures 0x0 (hidden on another page) returns the last on-screen measurement. Hot paths that run on every nodes change (the preview backfill bridge orders its queue by it) read lastCanvasView(), that same last on-screen measurement, and never touch the DOM; any live read refreshes it.",
+    "When addNode creates a node without an explicit position, the landing anchor is clamped on both axes into the free area with the same CANVAS_FOCUS_PADDING margin: horizontally into the composer-padded strip that visibleInsertionBounds uses to judge whether the whole block (label + node + just-created composer) is inside the free area, so whenever the block fits, the in-free-area search runs from an anchor inside that strip. Callers that only take the point (file / browser / screenshot import, workflow template, asset library) get the anchor clamped into the free area itself; they do not pass the node, so the composer overhang is not covered there."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas",
+    "tests": [
+      "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+      "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.visibleArea.test.tsx",
+      "src/workbench/generationCanvas/store/canvasVisibleArea.test.ts",
+      "tests/ux/canvas-fit-free-area.walk.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-17",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+      "symbol": "editingView"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasVisibleArea.ts",
+      "symbol": "registerCanvasViewMeasure"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "symbol": "editingView"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.ts",
+      "symbol": "editingView"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts",
+      "symbol": "editingView"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasArrivalHint.ts",
+      "symbol": "editingView"
+    }
+  ],
+  "door_reduction": {
+    "before": 7,
+    "after": 6,
+    "why_not": "Before, seven places each produced their own free area: useCanvasEditingFit (full stage), four copied resolveFreeViewRect(collectCanvasOverlayRects(...)) formulas (focus, publish, paste, arrival hint), editingView, and the published snapshot. After, two write doors remain: editingView is the only computation, and registerCanvasViewMeasure is how the store layer (which cannot reach the React host) gets that same computation. The four read doors are separate user triggers (Fit, focus, paste, arrival hint) that only call editingView and add no formula."
+  },
+  "generality_proof": "The free area is computed from whatever overlays carry [data-canvas-bottom-dock] or [data-agent-float] at the moment of reading, so a new dock, a moved float or an expanded timeline changes every consumer at once. No consumer stores the result across user actions; the only stored value is the last on-screen measurement, refreshed on every on-screen read and every host resize, used as the hidden-canvas fallback and by hot paths that only need an ordering hint (lastCanvasView).",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+      "symbol": "editingView",
+      "responsibility": "The only computation of the stage minus bottom docks and floating overlays (largest free rect)."
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "symbol": "useCanvasEditingFit",
+      "responsibility": "Compute the 0.12 overview with getViewportForBounds on the free view size, offset by the free view origin; choose fitEditingBounds for a single selected editor under the 12-14 readability rule."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasVisibleArea.ts",
+      "symbol": "readCanvasView",
+      "responsibility": "Measure now through the registered host function; return the last on-screen measurement only when the canvas measures 0x0."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasVisibleArea.ts",
+      "symbol": "lastCanvasView",
+      "responsibility": "Return the last on-screen measurement without touching the DOM, for paths that run on every nodes change; never measures."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "entry_point": "useCanvasEditingFit",
+      "disposition": "enforced",
+      "evidence": "Overview now uses editingView(host); new unit case checks content bottom above the dock top and right edge left of the Agent float without calling editingView; walk canvas-fit-free-area checks DOM rects."
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.ts",
+      "entry_point": "useGenerationCanvasReactFlowHostEffects",
+      "disposition": "enforced",
+      "evidence": "Focus framing calls editingView(host); the host registers the live measure for canvasVisibleArea."
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasPastePlacement.ts",
+      "entry_point": "useCanvasPastePlacement",
+      "disposition": "enforced",
+      "evidence": "Paste free rect is editingView(host)."
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useCanvasArrivalHint.ts",
+      "entry_point": "useCanvasArrivalHint",
+      "disposition": "enforced",
+      "evidence": "Arrival framing free rect is editingView(host)."
+    },
+    {
+      "path": "src/workbench/ai/pointer/revealNodeFromChat.ts",
+      "entry_point": "revealNodeFromChat",
+      "disposition": "not-affected",
+      "evidence": "Answers a different question (which part of the canvas the Agent window covers) with floats only as obstacles; it does not frame content into the docked free area."
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasVisibleArea.ts",
+      "entry_point": "visibleInsertionPoint",
+      "disposition": "enforced",
+      "evidence": "x = max(strip.x + pad, min(stage 38%, strip.x + strip.width - pad - node width)) with strip = visibleInsertionBounds(...).area and pad = CANVAS_FOCUS_PADDING / zoom, same as y; unit cases 'free area narrowed by a widened Agent float' (red without the clamp: composer right 836 > 650; red without the margin: 650 > 634), 'only just wider than the composer', 'five image cards added in a row at the 12-10 stage', and walk scene 2 (wide float, zoom ~51%, add image)."
+    },
+    {
+      "path": "src/workbench/generationCanvas/resultMediaBackfillBridge.ts",
+      "entry_point": "initResultMediaBackfillBridge",
+      "disposition": "enforced",
+      "evidence": "Round 3: the sweep runs on every nodes change and orders the preview queue by lastCanvasView(); unit case '并发不超过 2…' counts readCanvasView calls and expects 0 (red on the round-2 bridge: 2 calls). Main read the published value here and never touched the DOM; this restores that."
+    }
+  ],
+  "recurrence_of": "2026-12-14-manual-fitview-selected-composer",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Same fitView owner: the 12-14 fix kept the unselected overview on the full stage, so content still landed under the bottom dock when nothing was selected.",
+    "same_class_scan": [
+      "rg -n \"resolveFreeViewRect\\(\" src --glob '!**/*.test.*' leaves only editingView and revealNodeFromChat (different question).",
+      "rg -n \"publishCanvasStageSize\" src returns nothing; all store readers default to readCanvasView()."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+    "invariant": "All canvas framing and landing reads the free area from editingView(host) at read time; the store layer reaches it only through the registered measure.",
+    "failure_mode": "With no registered host and no prior on-screen measurement, readCanvasView returns a 0x0 view and the store readers return null so callers keep their own layout, as before.",
+    "exception_policy": "none",
+    "strategy": "Delete the four copied free-area formulas and the published snapshot in the same commit; the overview uses getViewportForBounds on the free view and offsets by its origin.",
+    "artifacts": [
+      "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "src/workbench/generationCanvas/store/canvasVisibleArea.ts",
+      "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+    "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.visibleArea.test.tsx",
+    "tests/ux/canvas-fit-free-area.walk.mjs",
+    "src/workbench/generationCanvas/store/canvasVisibleArea.test.ts",
+    "src/workbench/generationCanvas/resultMediaBackfillBridge.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts",
+    "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowEffects.visibleArea.test.tsx",
+    "src/workbench/generationCanvas/store/canvasVisibleArea.test.ts",
+    "tests/ux/canvas-fit-free-area.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/store/canvasVisibleArea.ts"
+    ],
+    "rationale": "publishCanvasStageSize and the module-level published snapshot are deleted; the four copied free-area formulas are replaced by editingView(host) in the same change."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Framing into a rect stays on @xyflow/react getViewportForBounds; which overlays cover the canvas is Nomi domain (self-written canvas-selection-composer-viewport).",
+    "exit_criteria": []
+  },
+  "migration": "No persisted state. Saved viewports are unchanged; only the next Fit and the next landing read differ.",
+  "residual_risks": [
+    "While the canvas is hidden (another page), landing uses the last on-screen measurement; if the floating Agent window was moved on the canvas page after the last read and before leaving, that fallback can be one move behind. Every on-screen read and host resize refreshes it. The preview backfill bridge orders by the same value, so after a float move with no live read its ordering can be one move behind; it only decides which preview is fetched first.",
+    "When the whole block cannot fit anywhere in the free area without overlapping existing cards (e.g. after Fit centres a tall column in the free area left of the default Agent window, zoom 0.426), the spiral fallback still accepts an on-stage spot by node body only and the composer can sit partly under the window. Same input gives the same landing on main (98bfb470d: x 1128, composer 489-1089 vs window 888), so this is pre-existing since 3aaed5c0c. The arrival hint does not cover it either: isNodeSeen (components/canvasArrivalModel.ts:31-38) counts a node as seen when its centre is inside the whole stage (useCanvasArrivalHint.ts:52-56), without docks, floats or the composer. The 'does not fit' case is handed to #2005 (camera reveal for new cards, awaiting the user's decision); this PR does not move the camera or change zoom."
+  ]
+}

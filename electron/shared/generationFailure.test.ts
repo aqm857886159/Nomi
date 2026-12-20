@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { GENERATION_REASONS, PUBLIC_ERROR_CODES, actionsOfKind, decideProblem, isVendorSideKind } from './observability/errorTaxonomy'
-import { failureActionsFor } from './generationFailureCopy'
+import { failureActionsFor, offersPaidRerun } from './generationFailureCopy'
 import { confirmPublicError } from './generationFailureWire'
 import { readGenerationFailureEvidence } from './generationFailureDetect'
 
@@ -101,7 +101,8 @@ describe('输入事实：pi 瞬时 / 任务来源', () => {
   it('无任务号取回失败改重新生成；有任务号且不是制作 Run → 去重新取回', () => {
     const decision = decide('NOMI_ERR::retrieval-download:: fetch failed')
     const none = failureActionsFor(decision, { isProductionRecord: false })
-    expect(none).toMatchObject({ primary: 'retry', secondary: null, canRetry: true })
+    expect(none).toMatchObject({ primary: 'retry', secondary: null })
+    expect(offersPaidRerun(none)).toBe(true)
     expect(none.hintKey).toContain('hintWithoutTask')
     const withTask = failureActionsFor(decision, { taskId: 't1', isProductionRecord: false })
     expect(withTask).toMatchObject({ primary: 'open-recoverable', hintKey: null })

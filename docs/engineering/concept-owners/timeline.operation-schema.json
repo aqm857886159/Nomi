@@ -1,0 +1,32 @@
+{
+  "name": "时间轴编辑计划的操作分支",
+  "subject": "timeline.operation-schema",
+  "lifecycle": "author",
+  "authority_kind": "schema",
+  "trust_domain": "shared",
+  "fact_kind": "value-object",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/agentCapabilities/timelineRead.ts",
+    "symbol": "timelineOperationSchema"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "timelineOperationSchema"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/timelineRead.ts",
+      "symbol": "timelineEditPlanSchema"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/capabilityCore/mcpCapabilityProjection.ts",
+    "electron/shared/agentCapabilities/timelineWrite.ts",
+    "electron/shared/agentCapabilities/verbs/verbProjections.ts",
+    "src/workbench/timeline/agent/timelinePlanPreview.ts"
+  ],
+  "since": "2026-12-18",
+  "notes": "内部编辑、外部计划和预览共用每个操作的必填字段与互斥规则。宿主补齐计划编号，保留操作数组内的分支。"
+}

@@ -6,7 +6,8 @@
 import i18n from '../../i18n'
 import type { TranslationKey } from '../../i18n/translationKey'
 
-export type GenerationProgressPhase =
+/** 运行器自己走到哪一步（心跳那一栏只认这些）：谁写都只有运行器，见 GenerationProgressHeartbeat。 */
+export type RunLifecyclePhase =
   | 'queued' //      已入队,还没开始
   | 'resolving' //   正在确认模型与参数(catalog 解析)
   | 'requesting' //  正在把任务发给模型(vendor HTTP 出门)
@@ -15,8 +16,13 @@ export type GenerationProgressPhase =
   | 'still-generating' // 超过常规时长仍在生成(软超时后,后台继续等结果)
   | 'retrying' //    网络波动重试中
   | 'finalizing' //  正在保存结果(本地化/归一)
+
+/** 供应商自己报的阶段（供应商那一栏）：运行器的心跳类型里没有它们，写不进去。 */
+export type VendorProgressPhase =
   | 'comfyui-node' // ComfyUI ws 逐节点进度(P 轨:真实百分比,不违背 No fake progress)
   | 'comfyui-queued' // ComfyUI 服务器队列排队中(ws status + /queue 位次)
+
+export type GenerationProgressPhase = RunLifecyclePhase | VendorProgressPhase
 
 export type ProgressNarrationContext = {
   elapsedMs?: number

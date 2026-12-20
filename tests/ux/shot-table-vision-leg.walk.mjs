@@ -1,4 +1,3 @@
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 真实 Electron：分镜表的读图腿（2026-10-11 走查 §1）——失败原话看得见、读图模型换得了。零花费：只摆一张「部分没读出」的表，不调任何模型。
 // 走生产构建（先 `pnpm run build`），隔离资料目录，窗口在屏幕外不抢焦点。
 //
@@ -11,23 +10,20 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'
-import { launchNomiApp } from './_launchApp.mjs'
+import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasFitView } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
 const locale = argValue('--locale', 'zh-CN')
 const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
 const zhOrEn = (zh, en) => (locale === 'en' ? en : zh)
-const evidence = process.env.EVIDENCE_DIR
-  ? assertOutsideRepo(process.env.EVIDENCE_DIR)
-  : makeTempDir('nomi-shot-table-vision-evidence-')
-fs.mkdirSync(evidence, { recursive: true })
+const evidence = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 process.env.EVIDENCE_DIR = evidence
 const { buildWorld } = tsxRequire('../world/index.ts', import.meta.url)
 const visionModel = 'Vision Fixture'

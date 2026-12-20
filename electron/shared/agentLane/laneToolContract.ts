@@ -33,15 +33,60 @@ export type { VerbEffect as LaneToolEffect, VerbNextAction, ModelFacingToolSpec 
 export { verbMutates as laneToolMutates, verbBillable as laneToolBillable, approvalFacetsOf as laneToolApprovalFacets } from "../agentCapabilities/modelFacingTools";
 
 import type { ModelFacingToolExample as LaneToolExample, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools";
-import { issuesFromZod, publicToolInputIssues, renderToolInputIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
+import { VERB_EFFECTS, VERB_NEXT_ACTIONS, verbMaySubmitGeneration } from "../agentCapabilities/verbDeclaration";
+import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeToolIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
 import type { LaneToolPublicFailure } from "./laneToolFailureEnvelope";
 import type { GenerationProblem } from "../generationProblem";
-import type { CapabilityRecoveryAction, CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
+import { capabilityProjectionSpecFor, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
 export {
   MODEL_TOOL_READ_TIMEOUT_MS as LANE_READ_TOOL_TIMEOUT_MS,
   MODEL_TOOL_WRITE_TIMEOUT_MS as LANE_WRITE_TOOL_TIMEOUT_MS,
 } from "../agentCapabilities/modelFacingTools";
+
+export type ExecutionPolicy =
+  | Readonly<{ kind: "pure_read"; executionMode: "parallel"; replay: "safe" | "never" }>
+  | Readonly<{
+      kind: "reversible_write" | "user_gate" | "paid_or_external";
+      executionMode: "sequential";
+      replay: "never";
+    }>;
+
+type ExecutionSource = Pick<LaneToolSpec, "name" | "effect" | "nextAction"> & {
+  readonly changesAccess?: true;
+};
+
+export function isLaneCommand(name: string): boolean {
+  return name === "bash" || name === "powershell";
+}
+
+/** 按整个工具的后果上界授权。动词装配已将 alwaysAsksUser 与提问卡双向绑定。 */
+export function laneExecutionPolicy({ name, effect, nextAction, changesAccess }: ExecutionSource): ExecutionPolicy {
+  if (!VERB_EFFECTS.includes(effect)) throw new Error(`Lane tool ${name} declares effect "${String(effect)}"`);
+  if (!VERB_NEXT_ACTIONS.includes(nextAction)) throw new Error(`Lane tool ${name} declares nextAction "${String(nextAction)}"`);
+  if (verbMaySubmitGeneration(effect, nextAction) || effect === "irreversible" || isLaneCommand(name)) {
+    return { kind: "paid_or_external", executionMode: "sequential", replay: "never" };
+  }
+  if (changesAccess || nextAction !== "none") {
+    return { kind: "user_gate", executionMode: "sequential", replay: "never" };
+  }
+  if (effect === "reversible_local") {
+    return { kind: "reversible_write", executionMode: "sequential", replay: "never" };
+  }
+  if (effect === "read") return { kind: "pure_read", executionMode: "parallel", replay: "safe" };
+  throw new Error(`Lane tool ${name} has no execution policy`);
+}
+
+/** 保留原始声明供宿主在包装后核对。运行时的两个字段只投影同一份策略。 */
+export function laneExecutionFields(source: ExecutionSource) {
+  const executionPolicy = laneExecutionPolicy(source);
+  return {
+    effect: source.effect, nextAction: source.nextAction, changesAccess: source.changesAccess,
+    executionPolicy, executionMode: executionPolicy.executionMode, replay: executionPolicy.replay,
+  };
+}
+
+export type LaneExecutionFields = ReturnType<typeof laneExecutionFields>;
 
 /**
  * 一次工具失败。**它是 throw 出去的那个 Error 的正文格式，不是 return 的形状**（G-02）。
@@ -128,17 +173,18 @@ export { renderLaneToolNextAction, laneToolNextActionOf } from "./laneToolNextAc
  * （方案 §3.6），不再各写一份。形状对照 `capabilityCore/dispatcher.ts:557-565`——
  * 对外 MCP 今天已经是这个样子，反倒是我们自己的 Agent 拿到一个错误码（#547 §2.2⑤）。
  */
-export function renderLaneToolFailure(failure: LaneToolFailureShape): string {
+export function renderLaneToolFailure(input: LaneToolFailureShape): string {
+  const failure = safeLaneFailure(input);
   const lines = [failure.message];
   for (const issue of failure.issues ?? []) lines.push(renderToolInputIssue(issue));
   // 某条 issue 已经逐字列过这份合法值（`toolArgumentsRejected` 挂上来的就是同一个数组）就不再印第二遍。
-  if (failure.allowed && failure.allowed.length > 0 && !failure.issues?.some((issue) => issue.allowed === failure.allowed)) {
+  if (failure.allowed && failure.allowed.length > 0 && !failure.issues?.some((issue) => issue.allowed?.join(", ") === failure.allowed?.join(", "))) {
     lines.push(`Allowed values: ${failure.allowed.join(", ")}.`);
   }
   if (failure.useInstead) lines.push(`Use ${failure.useInstead} instead.`);
   if (failure.example !== undefined) {
     const example = JSON.stringify(failure.example);
-    if (example.length <= EXAMPLE_TEXT_LIMIT) lines.push(`Example of a valid call: ${example}`);
+    if (example && example.length <= EXAMPLE_TEXT_LIMIT && sanitizeCapabilityErrorText(example, EXAMPLE_TEXT_LIMIT) === example) lines.push(`Example of a valid call: ${example}`);
   }
   lines.push(`Next: ${failure.nextAction}`);
   return lines.join("\n");
@@ -160,29 +206,62 @@ export class LaneDomainFailure extends Error {
   }
 }
 
-/**
- * 一个抛出来的异常 → lane 失败。认得出两种：领域自己写好的 `LaneDomainFailure`，以及 ZodError
- * （契约 parse 抛出的；它的 `message` 是整段 issue JSON，原样给模型等于什么都没说）。
- * 认不出返回 `undefined`，由调用方兜——这里不猜。
- *
- * `args` / `schema` 是**这次被校验的那份输入**与它的模型可见 schema：有了才能回收到的短值、这一层能填的字段名。
- */
+/** Reject opaque exceptions before pi turns Error.message into the tool result. */
 export function laneFailureOfThrown(
   toolName: string,
   error: unknown,
   input: Readonly<{ args?: unknown; schema?: unknown; example?: unknown }> = {},
-): LaneToolFailureShape | undefined {
-  if (error instanceof LaneDomainFailure) return error.failure;
-  const zodIssues = zodIssuesOfError(error);
-  if (zodIssues) return toolArgumentsRejected(toolName, issuesFromZod(zodIssues, input.args, input.schema), input.example);
-  return undefined;
+): LaneToolFailureShape {
+  if (error instanceof LaneDomainFailure) return safeLaneFailure(error.failure);
+  const record = error && typeof error === "object" ? error as Record<string, unknown> : {};
+  // Older descriptor ports throw a bare registered code. Never take free text as a reason.
+  const code = toolField(record.code ?? record.errorCode ?? record.message);
+  if (zodIssuesOfError(error) || code === "capability_input_invalid" || code === "tool_arguments_invalid") {
+    const issues = issuesFromToolError(error, input.args, input.schema);
+    const base = toolArgumentsRejected(toolName, issues.length ? issues : [{ path: "(root)", kind: "invalid" }], input.example);
+    if (code !== "capability_input_invalid") return base;
+    return { ...base, code, recoveryAction: "retry-turn",
+      message: `Validation failed for tool "${toolName}" (${code}): nothing ran. ${sanitizeCapabilityErrorText(typeof record.detail === "string" ? record.detail : "")}`.trim() };
+  }
+  const reason = capabilityProjectionSpecFor(code) ? code : "tool_execution_failed";
+  return { code: reason, ...toolFailureAdvice(reason, {}, "lane", toolName) };
+}
+
+/** Only known facts survive, including in the retry tracker and RPC payload. */
+export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureShape {
+  const code = toolField(input.code) || "tool_execution_failed";
+  const normalized = input.issues?.slice(0, 8).map(safeToolIssue);
+  // Keep the admission owner's original facts when every field was already public.
+  const issues = normalized && input.issues?.length === normalized.length
+    && normalized.every((entry, index) => {
+      const original = input.issues![index]!;
+      return Object.keys(entry).length === Object.keys(original).length
+        && (Object.keys(entry) as (keyof ToolInputIssue)[]).every(key =>
+          key === "allowed" ? entry.allowed?.length === original.allowed?.length
+            && entry.allowed?.every((v, i) => v === original.allowed?.[i]) : entry[key] === original[key]);
+    }) ? input.issues : normalized;
+  const allowed = input.allowed?.map(value => sanitizeCapabilityErrorText(value, 160)).filter(Boolean);
+  const problem = safeGenerationProblem(input.problem);
+  const useInstead = toolField(input.useInstead);
+  return {
+    code, ...toolFailureAdvice(code, input),
+    ...(issues?.length ? { issues } : {}),
+    ...(allowed?.length ? { allowed } : {}),
+    ...(useInstead ? { useInstead } : {}),
+    ...(input.example !== undefined ? { example: input.example } : {}),
+    ...(toolField(input.reason) ? { reason: input.reason } : {}),
+    ...(input.recoveryAction ? { recoveryAction: input.recoveryAction } : {}),
+    ...(input.targetSurface ? { targetSurface: input.targetSurface } : {}),
+    ...(problem ? { problem } : {}),
+  };
 }
 
 /**
  * 同一个失败的**公开信封**（转录 `details.failure`、面板、遥测读的那一份）：只有码和结构化事实，没有散文、没有收到的值。
  * 执行期（`laneTools` 的 `after_tool` 取件）和入参边界（立即结果按入参重推）都从这里出，不各拼一份。
  */
-export function laneToolPublicFailure(failure: LaneToolFailureShape): LaneToolPublicFailure {
+export function laneToolPublicFailure(input: LaneToolFailureShape): LaneToolPublicFailure {
+  const failure = safeLaneFailure(input);
   return {
     code: failure.code,
     ...(failure.allowed ? { allowed: failure.allowed } : {}),
@@ -201,24 +280,16 @@ export function laneToolPublicFailure(failure: LaneToolFailureShape): LaneToolPu
  * 是把内部路径接到已经做对的那一份上。允许的差异只有一条：MCP 侧回结构化字段（宿主自己
  * 会渲染），模型侧回渲染好的正文（模型只读文本）。
  */
-export function laneToolFailureToRpc(failure: LaneToolFailureShape): Readonly<Record<string, unknown>> {
+export function laneToolFailureToRpc(input: LaneToolFailureShape): Readonly<Record<string, unknown>> {
+  const failure = safeLaneFailure(input);
   return {
-    code: failure.code,
+    ...laneToolPublicFailure(failure),
     ...(failure.reason ? { reason: failure.reason } : {}),
     message: failure.message,
     nextAction: failure.nextAction,
-    ...(failure.allowed ? { allowed: failure.allowed } : {}),
-    ...(failure.issues ? { issues: publicToolInputIssues(failure.issues) } : {}),
-    ...(failure.useInstead ? { useInstead: failure.useInstead } : {}),
-    ...(failure.problem ? { problem: failure.problem } : {}),
-    ...(failure.recoveryAction ? { recoveryAction: failure.recoveryAction } : {}),
-    ...(failure.targetSurface ? { targetSurface: failure.targetSurface } : {}),
   };
 }
 
-/**
- * 示例块进入稳定系统段；参数示例仍逐条通过 schema 验证。
- */
 export function renderLaneToolExamples(examples: readonly LaneToolExample[]): string {
   if (examples.length === 0) return "";
   const blocks = examples.map((example) => `${example.when}\n${JSON.stringify(example.arguments)}`);

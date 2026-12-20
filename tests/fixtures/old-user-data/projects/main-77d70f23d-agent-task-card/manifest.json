@@ -1,0 +1,9 @@
+{
+  "recordedFrom": "77d70f23d",
+  "recordedOn": "2026-12-18",
+  "how": "在 77d70f23d 的源码上（tests/ux/full-walk 三个文件换成 fix/run-ended-spinner 的 pb05 走查）pnpm run build，跑 tests/ux/full-walk/playbooks/pb05-pause-resume.walk.mjs 中文轨（隔离临时 profile、回环夹具、零花费），走查进行中把项目 .nomi/agent-sessions/ 拷出；只留会话 jsonl，trace 目录不留；字节未改",
+  "writerUnchangedSince": "v0.25.0",
+  "writerUnchangedCheck": "git diff v0.25.0 77d70f23d -G 'appendTaskNote|LANE_TASK_NOTE_TYPE|isLaneTaskNote|appendCustomDuringOrAfterRun|extractCreatedTaskRunId' -- electron 与 git diff v0.25.0 77d70f23d -- electron/agentLane/laneDesktopTasks.ts 输出都为空",
+  "session": "project/.nomi/agent-sessions/--nomi-lane-main--/2026-12-17T22-49-12-287Z_01a28631-f4ad-76c2-a799-85220d2181cb.jsonl",
+  "taskNoteEntryIds": ["9baa5f3f", "80ccc6a1"]
+}

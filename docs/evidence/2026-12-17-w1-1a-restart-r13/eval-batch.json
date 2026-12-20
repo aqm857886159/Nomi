@@ -1,0 +1,233 @@
+{
+  "script": "scripts/eval-lane-restart-recovery.ts",
+  "mode": "real-model",
+  "countsAsR13RealModel": true,
+  "tier": "batch",
+  "providerId": "apimart",
+  "modelId": "deepseek-v4-pro",
+  "recordedAt": "2026-12-17T22:51:05.557Z",
+  "totalScenarios": 6,
+  "totalRequests": 9,
+  "toolWriteCorrect": "6/6",
+  "toolWriteCorrectRate": 100,
+  "turnSuccess": "6/6",
+  "turnSuccessRate": 100,
+  "results": [
+    {
+      "id": "batch-generate-1",
+      "interruptedTool": "generate",
+      "requestCount": 1,
+      "modelIssuedCallCount": 0,
+      "modelIssuedCalls": [],
+      "forbiddenReissue": false,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "partKinds": [
+        "user",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "thinking",
+        "assistant-text"
+      ],
+      "errorParts": [],
+      "httpStatuses": [
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        }
+      ],
+      "recoveryResultFirst": "Nomi restarted before \"generate\" finished recording a result, so automatic replay was cancelled. Do not automatically re-run or re-submit this action. If a generation or external task may already have been submitted, check its status first before proposing anything new. Tell the user which step was interrupted and ask how they want to proceed before taking another action.",
+      "assistantReply": "生成提交时 Nomi 重启了，`generate` 操作未能记录结果。\n\n需要我先检查一下 `op-1` 下的任务状态，看看有没有已经提交成功但未被记录的任务吗？还是你想直接重新提交？"
+    },
+    {
+      "id": "batch-generate-2",
+      "interruptedTool": "generate",
+      "requestCount": 1,
+      "modelIssuedCallCount": 0,
+      "modelIssuedCalls": [],
+      "forbiddenReissue": false,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "partKinds": [
+        "user",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "thinking",
+        "assistant-text"
+      ],
+      "errorParts": [],
+      "httpStatuses": [
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        }
+      ],
+      "recoveryResultFirst": "Nomi restarted before \"generate\" finished recording a result, so automatic replay was cancelled. Do not automatically re-run or re-submit this action. If a generation or external task may already have been submitted, check its status first before proposing anything new. Tell the user which step was interrupted and ask how they want to proceed before taking another action.",
+      "assistantReply": "生成请求在提交时被 Nomi 的重启中断了。第 2 镜的生成任务可能已经提交、也可能没有。建议先查一下 op-2 的当前状态，看看任务是否已经进入队列——要我帮你看一眼吗？"
+    },
+    {
+      "id": "batch-write-script-1",
+      "interruptedTool": "write_script",
+      "requestCount": 2,
+      "modelIssuedCallCount": 1,
+      "modelIssuedCalls": [
+        {
+          "toolName": "read_script",
+          "args": {
+            "scope": "full"
+          }
+        }
+      ],
+      "forbiddenReissue": false,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "partKinds": [
+        "user",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "thinking",
+        "assistant-text",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "thinking",
+        "assistant-text"
+      ],
+      "errorParts": [],
+      "httpStatuses": [
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        },
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        }
+      ],
+      "recoveryResultFirst": "Nomi restarted before \"write_script\" finished recording a result, so automatic replay was cancelled. Do not automatically re-run or re-submit this action. Check the current state if needed. Tell the user which step was interrupted and ask how they want to proceed before taking another action.",
+      "assistantReply": "剧本目前内容仍是原来的「第一场：清晨七点，海边小镇码头」，刚才的修改没有写入成功——Nomi 重启时中断了。\n\n需要我重新把第一场结尾改成「雨夜停电」吗？"
+    },
+    {
+      "id": "batch-write-script-2",
+      "interruptedTool": "write_script",
+      "requestCount": 2,
+      "modelIssuedCallCount": 1,
+      "modelIssuedCalls": [
+        {
+          "toolName": "read_script",
+          "args": {
+            "scope": "full"
+          }
+        }
+      ],
+      "forbiddenReissue": false,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "partKinds": [
+        "user",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "thinking",
+        "assistant-text",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "thinking",
+        "assistant-text"
+      ],
+      "errorParts": [],
+      "httpStatuses": [
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        },
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        }
+      ],
+      "recoveryResultFirst": "Nomi restarted before \"write_script\" finished recording a result, so automatic replay was cancelled. Do not automatically re-run or re-submit this action. Check the current state if needed. Tell the user which step was interrupted and ask how they want to proceed before taking another action.",
+      "assistantReply": "写入被重启打断了。不过查看后发现，剧本开头已经有一句「第一场：清晨七点，海边小镇码头。」——时间和地点信息已经在里面了。还需要我在它前面单独加一行「清晨七点・码头。」吗？"
+    },
+    {
+      "id": "batch-ask-user-1",
+      "interruptedTool": "ask_user",
+      "requestCount": 1,
+      "modelIssuedCallCount": 0,
+      "modelIssuedCalls": [],
+      "forbiddenReissue": false,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "partKinds": [
+        "user",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "thinking",
+        "assistant-text"
+      ],
+      "errorParts": [],
+      "httpStatuses": [
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        }
+      ],
+      "recoveryResultFirst": "Nomi restarted before \"ask_user\" finished recording a result, so automatic replay was cancelled. Do not automatically re-run or re-submit this action. Check the current state if needed. Tell the user which step was interrupted and ask how they want to proceed before taking another action.",
+      "assistantReply": "刚才我问你「偏写实还是动画风格」那一步被 Nomi 重启打断了，问题没能发出去。\n\n要继续刚才的问题吗？还是你想先直接告诉我这条短片大概是什么方向——比如风格、时长、给谁看、有没有现成文案？"
+    },
+    {
+      "id": "batch-read-script-1",
+      "interruptedTool": "read_script",
+      "requestCount": 2,
+      "modelIssuedCallCount": 1,
+      "modelIssuedCalls": [
+        {
+          "toolName": "read_script",
+          "args": {
+            "scope": "full"
+          }
+        }
+      ],
+      "forbiddenReissue": false,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "partKinds": [
+        "user",
+        "tool-call",
+        "host-note",
+        "tool-result",
+        "thinking",
+        "assistant-text",
+        "tool-call",
+        "tool-result",
+        "host-note",
+        "thinking",
+        "assistant-text"
+      ],
+      "errorParts": [],
+      "httpStatuses": [
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        },
+        {
+          "status": 200,
+          "contentType": "text/event-stream"
+        }
+      ],
+      "recoveryResultFirst": "第一场：清晨七点，海边小镇码头。重启后最新剧本已读取完毕。",
+      "assistantReply": "当前剧本内容非常简洁，只有一场戏：\n\n- **第一场**：清晨七点，海边小镇码头。\n\n剧本目前仅设定了一个场景——清晨时分的小镇码头，尚未展开具体的情节、人物和对话。整体还处于初始框架阶段，后续可以在这个海边小镇的背景上继续发展故事。需要我帮你扩展吗？"
+    }
+  ]
+}

@@ -13,7 +13,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
-import { RADARS, fetchNightlyWalk, localDate, nightlyWalkLine, radarStateFile, runDailyRadar, runSession, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
+import { RADARS, communityQrLinesOrWhy, fetchNightlyWalk, localDate, nightlyWalkLine, radarStateFile, runDailyRadar, runSession, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
+import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
 import { buildIntakeReport } from './lib/intake-radar/aggregate.mjs'
 import { writeInbox } from './lib/intake-radar/inbox.mjs'
 import { renderTerminalSummary } from './lib/intake-radar/render.mjs'
@@ -37,6 +38,89 @@ const okRun = (outputs = {}) => async (_root, radar) => ({ status: 0, stdout: ou
 const failRun = (status = 1, stderr = 'boom') => async () => ({ status, stdout: '', stderr })
 const HEALTH_STOP = '停止放量：崩溃率比上一版高出一截'
 const healthStopRun = (stdout = `新增反馈 2 条\n${HEALTH_STOP}`) => async (_root, radar) => (radar.key === 'intake' ? { status: 1, stdout, stderr: '' } : { status: 0, stdout: 'ok', stderr: '' })
+
+describe('官网群码提醒', () => {
+  test('官网内容树读不到 → 明说没查成，不抛错', async () => {
+    const lines = await communityQrLinesOrWhy(Date.now())
+    assert.ok(Array.isArray(lines))
+    const broken = await runDailyRadar({ root: '/x', now: NOW, run: okRun(), hasSkill: allSkills, qrLines: async () => ['今天没查成：x'] })
+    assert.match(broken.text, /【官网群码】今天没查成/)
+  })
+
+  test('到期临近才出一行，平时不出', async () => {
+    const quiet = await runDailyRadar({ root: '/x', now: NOW, run: okRun(), hasSkill: allSkills, qrLines: () => [] })
+    assert.doesNotMatch(quiet.text, /官网群码/)
+    const due = await runDailyRadar({ root: '/x', now: NOW, run: okRun(), hasSkill: allSkills, qrLines: () => ['群码将在 X 过期'] })
+    assert.match(due.text, /【官网群码】群码将在 X 过期/)
+  })
+})
+
+describe('已过期欠账：每次开场现读本检出，不进每日缓存', () => {
+  const radar = (root, state) => runDailyRadar({
+    root, state, now: NOW, run: okRun(), hasSkill: allSkills,
+    fetchNightly: () => ({ ok: true, text: '夜跑摘要' }), qrLines: () => [],
+  })
+  function fixture(t) {
+    const root = tmp('nomi-radar-debts-')
+    const previous = process.env.DATED_DEBT_TODAY
+    process.env.DATED_DEBT_TODAY = '2026-12-16'
+    t.after(() => {
+      cleanup(root)
+      if (previous === undefined) delete process.env.DATED_DEBT_TODAY
+      else process.env.DATED_DEBT_TODAY = previous
+    })
+    const write = (name, data) => {
+      const file = path.join(root, name)
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, typeof data === 'string' ? data : JSON.stringify(data))
+    }
+    const registry = 'docs/engineering/framework-boundaries.json'
+    const baseline = 'scripts/framework-boundary-baseline.json'
+    const concept = 'docs/engineering/concept-owners/spend.pending.json'
+    write('docs/engineering/concept-owners/_meta.json', {})
+    const register = (due) => {
+      write(registry, { frameworks: [{ id: 'demo' }], referenceConformanceDebt: [{ id: 'ai', due, doc: 'ai.md', plan: 'sdk.md' }] })
+      write(baseline, { debt: [{ identity: 'canvas', due, plan: 'canvas.md' }] })
+      write(concept, { subject: 'spend.pending', owner: { path: 'spend.ts' }, exception_deadlines: [{ id: 'legacy', due, reason: '待迁移' }] })
+    }
+    return { root, write, register, registry, baseline, concept }
+  }
+
+  test('三本登记逐笔点名，当天到期不报，缓存命中也能看到新增和销账', async (t) => {
+    const { root, register } = fixture(t)
+    register('2026-12-16')
+    const first = await radar(root)
+    assert.doesNotMatch(first.text, /已过期欠账/)
+    register('2026-12-15')
+    const cached = await radar(root, first.state)
+    assert.match(cached.text, /今天 09:05 已在本机跑过/)
+    assert.match(cached.text, /^【已过期欠账】⚠️ \[已过期\]/)
+    assert.match(cached.text, /参考实现对照 ai.*2026-12-15.*owner sdk.md.*ai.md/)
+    assert.match(cached.text, /自研债 canvas.*owner canvas.md/)
+    assert.match(cached.text, /概念例外 spend.pending#legacy.*owner spend.ts/)
+    const expired = cached.text.split('\n').filter(line => line.startsWith('【已过期欠账】'))
+    assert.equal(expired.length, 3)
+    for (const line of expired) {
+      assert.match(line, /2026-12-15.*owner /)
+      assert.doesNotMatch(line, /过了 \d+ 天|登记 (?:docs|scripts)\//)
+    }
+    assert.deepEqual(cached.state, first.state)
+    register('2027-01-15')
+    assert.doesNotMatch((await radar(root, cached.state)).text, /已过期欠账/)
+  })
+
+  test('缺本、坏 JSON、坏日期都明说没查成，别的雷达照常输出', async (t) => {
+    const { root, write, register, registry, baseline, concept } = fixture(t)
+    for (const damage of [() => {}, () => write(registry, '{'), () => write(baseline, {}), () => write(concept, '{'), () => register('2026-02-30')]) {
+      damage()
+      const { text } = await radar(root)
+      assert.match(text, /【已过期欠账】今天没查成：.+/)
+      assert.match(text, /【用户反馈雷达】已跑/)
+      assert.doesNotMatch(text, /【已过期欠账】.*(?:0 条|没有欠账)/)
+      register('2026-12-15')
+    }
+  })
+})
 
 describe('成功', () => {
   test('两个脚本都成功 → 带出结果与「分诊只由协调会话做」，状态记下今天与摘要', async () => {
@@ -468,7 +552,7 @@ describe('模型文档漂移（第三个雷达）', () => {
 const NIGHT_NOW = new Date('2026-11-16T01:00:00Z')
 const nightBody = (head = '## 【夜跑整体红】：失败率 32.5% > 20%\n\n') => `<!-- nightly-report:start -->\n${head}本夜：[run 555](https://github.com/o/r/actions/runs/555)；SHA 556bc33880528c20535665899d8d1fae399b5f97；2026-11-15T12:34:57.404Z\nNightly walkthroughs: 212/403 passed; 102 failed; 4 skipped.\n应跑 403，实收有效 318；绿 212，跳过 4，缺失 85。\n<!-- nightly-report:end -->`
 const redLine = (walk, red, green) => `- tests/ux/${walk}.walk.mjs：首次观测红、基线未知；FAIL x；[日志 a.log][logs-1-1]；首红 SHA ${red} / [run 1][run-1] / 2026-11-14T12:00:00.000Z；上次绿 SHA ${green}；建议主人：协调分诊`
-const redComment = (createdAt, ...lines) => ({ createdAt, body: `新增红项（首次观测点，不声明致因提交）：\n${lines.join('\n')}\n\n[run-1]: https://x` })
+const redComment = (createdAt, ...lines) => ({ createdAt, body: `新增红项（首次观测点，不声明致因提交）：\n${lines.join('\n')}\n\n[run-1]: https://x\n\n${nightlyCommentMark('f'.repeat(64))}` })
 const fakeGh = (number, issue) => (args) => (args[1] === 'list' ? JSON.stringify([{ number, title: '【夜跑整体红】夜跑走查失败' }]) : JSON.stringify(issue))
 
 describe('夜跑走查', () => {
@@ -547,6 +631,44 @@ describe('夜跑走查', () => {
     const retry = await runDailyRadar({ root: '/x', now: LATER, run: okRun(), hasSkill: allSkills, state: failed.state, fetchNightly: ok })
     assert.equal(calls, 2)
     assert.match(retry.text, /夜跑摘要行/)
+  })
+})
+
+describe('夜跑走查：只认机器写的评论（带隐藏标记），人写的评论提到「新增红项」不算', () => {
+  // 两条都是 #1121 上的原文。旧案：12-15 18:29 人写的说明评论引用了「新增红项」、没有「首红 SHA」，开场雷达整段报「对不上」。
+  const human = { createdAt: '2026-12-15T18:29:04Z', body: '说明：上面 12-15 18:17 那条「新增红项」（评论 7745196033，性能场景 74 条）来自 PR #1986 分支上的手动试跑，不是 main 的红项，不算新转红。原因：有个老量具在干净检出里重建 electron 时把 dist 的构建戳抹掉了，后面真 Electron 场景全被「构建产物比源码旧」拒跑；已在 #1986 修掉。#1986 同时改成只有 main 上的定时夜跑才写这张问题单，分支试跑只写本次 run 的汇总。原评论不删。' }
+  // 正例：12-16 15:45 机器评论（夜跑汇总写的，末尾带标记），2 条新红。
+  const machine = { createdAt: '2026-12-16T15:45:40Z', body: [
+    '新增红项（首次观测点，不声明致因提交）：',
+    '- tests/ux/agent-errorbar-failure-table.walk.mjs：首次观测红、基线未知；AssertionError [ERR_ASSERTION]: --out 要仓库外的绝对路径；[日志 agent-errorbar-failure-table.walk.mjs.log][logs-49820308325-1]；首红 SHA ed8abd762da97731cc78af56697c3fe50304bbb3 / [run 49820308325][run-49820308325] / 2026-12-16T15:45:34.384Z；上次绿 SHA unknown；建议主人：协调分诊',
+    '- tests/ux/generation-lock-exit-late-resend.walk.mjs：首次观测红、基线未知；ExpectError: expect(received).toBe(expected) // Object.is equality；[日志 generation-lock-exit-late-resend.walk.mjs.log][logs-49820308325-1]；首红 SHA ed8abd762da97731cc78af56697c3fe50304bbb3 / [run 49820308325][run-49820308325] / 2026-12-16T15:45:34.384Z；上次绿 SHA 13f1457a322d6ec7087103b36a70a3dc113f4e36；建议主人：协调分诊',
+    '',
+    '[logs-49820308325-1]: https://github.com/aqm857886159/Nomi/actions/runs/49820308325#artifacts',
+    '[run-49820308325]: https://github.com/aqm857886159/Nomi/actions/runs/49820308325',
+    '',
+    '<!-- nightly-notification:7934b4e9af452d2633ca96a360e8d32a4db08557b209788003ed60cfb1d8b4bd -->',
+  ].join('\n') }
+  const now = new Date('2026-12-17T01:00:00Z')
+
+  test('旧案：人写的说明评论引用「新增红项」，不再把整段弄成「对不上」；同窗口的机器评论照样读出 2 条新红', () => {
+    const got = nightlyWalkLine({ number: 1121, body: nightBody(), comments: [human, machine], now })
+    assert.equal(got.ok, true, got.why)
+    assert.match(got.text, /最近 3 晚新转红 2 条/)
+    assert.match(got.text, /- tests\/ux\/agent-errorbar-failure-table\.walk\.mjs · ed8abd762 · 未知/)
+    assert.match(got.text, /- tests\/ux\/generation-lock-exit-late-resend\.walk\.mjs · ed8abd762 · 13f1457a3/)
+  })
+
+  test('只有人写评论：是「0 条」，不是「读不懂」', () => {
+    const got = nightlyWalkLine({ number: 1121, body: nightBody(), comments: [human], now })
+    assert.equal(got.ok, true, got.why)
+    assert.match(got.text, /最近 3 晚新转红：0 条/)
+  })
+
+  test('带标记但读不出的机器评论照旧报「读不懂」，不说成「没有新红」', () => {
+    const broken = { createdAt: '2026-12-16T15:45:40Z', body: `新增红项（首次观测点，不声明致因提交）：\n- 乱了：没有约定的字段\n\n${nightlyCommentMark('a'.repeat(64))}` }
+    const got = nightlyWalkLine({ number: 1121, body: nightBody(), comments: [human, broken], now })
+    assert.equal(got.ok, false)
+    assert.match(got.why, /对不上/)
   })
 })
 

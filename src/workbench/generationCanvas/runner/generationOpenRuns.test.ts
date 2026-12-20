@@ -223,7 +223,8 @@ it('active in-session polling run stays running with progress when resend confir
   const node = store().addNode({ kind: 'image', prompt: 'live shot' })
   let finish!: (value: unknown) => void
   calls.execute.mockImplementationOnce(async (execNode, execOpts) => {
-    execOpts?.onProgress?.({ phase: 'generating', message: 'Generating', taskId: 'task-live', percent: 40 })
+    execOpts?.onProgress?.({ taskId: 'task-live', heartbeat: { phase: 'generating', message: 'Generating' } })
+    execOpts?.onProgress?.({ report: { percent: 40 } })
     return await new Promise((resolve) => { finish = resolve })
   })
 
@@ -240,7 +241,7 @@ it('active in-session polling run stays running with progress when resend confir
   const afterDecline = store().nodes.find((candidate) => candidate.id === node.id)!
   expect(afterDecline.status).toBe('running')
   expect(afterDecline.runs?.[0]?.status).toBe('running')
-  expect(afterDecline.progress).toMatchObject({ phase: 'generating', taskId: 'task-live', percent: 40 })
+  expect(afterDecline.progress).toMatchObject({ taskId: 'task-live', heartbeat: { phase: 'generating' }, report: { percent: 40 } })
 
   finish([{ id: 'live-done', type: 'image', url: 'https://fixture.invalid/live.png', createdAt: 2 }])
   await liveRun

@@ -4,7 +4,8 @@
 // 修在共享边界：动词名定死的 operation（aliasBoundInput）进审批对象；timeline.write 只给编辑计划复审。
 import { describe, expect, it } from 'vitest'
 import { createLaneApprovalGate } from './laneApprovalGate'
-import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
+import { createLaneNativeApprovalResolver } from './laneNativeApproval'
+import { LANE_DEFERRED_TOOL_CATALOG, LANE_MODEL_TOOL_CATALOG } from './laneToolCatalog'
 import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 
 const gate = () => createLaneApprovalGate({
@@ -54,4 +55,20 @@ describe('undo 不走「编辑计划」复审，edit_timeline 仍然走', () => 
     lane.cancelAll('stopped')
     expect((await waiting).allow).toBe(false)
   })
+})
+
+it('自动批准只为实际支持撤销的能力标注 undoable', async () => {
+  const lane = createLaneApprovalGate({
+    specs: [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG],
+    hasUserInterface: true,
+    resolveSubject: createLaneNativeApprovalResolver({
+      projectDir: process.cwd(), sandboxActive: true, effects: { nomi_request_tools: 'reversible_local' },
+    }),
+  })
+  const request = { toolCallId: 'access', toolName: 'nomi_request_tools', args: { group: 'coding' } }
+  const write = { toolCallId: 'write', toolName: 'write_script', args: { where: 'end', content: 'More.' } }
+  expect(await lane.preflight(request, undefined)).toEqual({ allow: true, decision: 'auto-granted', undoable: false })
+  expect(await lane.preflight(write, undefined)).toEqual({ allow: true, decision: 'auto-granted', undoable: true })
+  expect(lane.describe(request)).not.toContain('可撤销')
+  expect(lane.describe(write)).toContain('可撤销')
 })

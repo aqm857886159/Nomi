@@ -166,7 +166,7 @@ try {
   process.exitCode = 1
 } finally {
   await paid.finish(failure)
-  const written = writeShotScopeEvidence('rehearsal/report.json', shotScopeEvidence({
+  const written = writeShotScopeEvidence(walk.outputDir, 'rehearsal/report.json', shotScopeEvidence({
     script: SCRIPT, mode: 'rehearsal（夹具剧本大脑，不是模型分数）', startedAt, journey, walk, failure,
     model: `${BRAIN.vendorKey}/${BRAIN.modelKey}（地址重定向到本机夹具）`, image: `${IMAGE.vendorKey}/${IMAGE.modelKey}（地址重定向到本机夹具）`, buildMarker: SHOT_SCOPE_BUILD_MARKER,
   }), { secrets: [FAKE_KEY] })

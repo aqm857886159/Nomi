@@ -1,0 +1,28 @@
+{
+  "name": "T-text 实验统一 SessionStart 钩子时钟与隔离环境",
+  "subject": "delivery.t-text-hook-environment",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "test",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "evals/t-text/arms.mjs",
+    "symbol": "hookEnvironment"
+  },
+  "write_api": [
+    {
+      "path": "evals/t-text/arms.mjs",
+      "symbol": "hookEnvironment"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "evals/t-text/t-text.node-test.mjs",
+  "allowed_consumers": [
+    "evals/t-text/arms.mjs",
+    "evals/t-text/claude-tier2.mjs",
+    "evals/t-text/t-text.node-test.mjs"
+  ],
+  "since": "2026-12-16",
+  "notes": "合同 docs/fixes/2026-12-16-dated-debts-pr-scope.root-cause.json：H0 与 Tier2 实验统一经 evals/t-text/arms.mjs#hookEnvironment 构造隔离钩子环境与固定时钟（DATED_DEBT_TODAY=1970-01-01、NOMI_RADAR_NOW=2026-12-16T09:00:00Z），防止外部日历或仓内到期欠账污染实验。"
+}

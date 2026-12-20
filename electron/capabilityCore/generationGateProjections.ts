@@ -85,7 +85,6 @@ function formatProviderModelText(
  */
 export function buildMultiShotGateProjectionFor(
   deps: GenerationPlanningCallDependencies,
-  priceForCandidate: (candidate: PlanCandidate) => ShotPrice,
   operation: GenerationOperation,
   scope?: readonly string[],
 ): MultiShotGateProjection | undefined {
@@ -114,7 +113,7 @@ export function buildMultiShotGateProjectionFor(
         supportsReferenceImage: modelSupportsReferenceImage(candidate, deps.videoModelCandidates),
       };
     }),
-    resolvePricing: (providerId, modelId) => deps.resolveModelPricing?.(providerId, modelId),
+    resolveShotPrice: deps.resolveShotPrice,
     currency: "CNY",
     ...(operation.planVersion !== undefined ? { planVersion: operation.planVersion } : {}),
     ...(operation.authorization ? { planHash: operation.authorization.digest } : {}),
@@ -122,7 +121,7 @@ export function buildMultiShotGateProjectionFor(
       shotCount: includedVideo.length,
       ...(totalDurationSeconds === undefined ? {} : { durationSeconds: totalDurationSeconds }),
     },
-    anchorChips: anchors.map((anchor) => ({ label: normalized(anchor.candidate).prompt.slice(0, 40), price: priceForCandidate(normalized(anchor.candidate)) })),
+    anchorChips: anchors.map((anchor) => ({ label: normalized(anchor.candidate).prompt.slice(0, 40), price: deps.resolveShotPrice(normalized(anchor.candidate)) })),
   });
 }
 

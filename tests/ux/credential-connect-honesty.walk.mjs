@@ -1,4 +1,5 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { paidProviderKey } from './_paidProviderKey.mjs'
 // 保存凭据与带旧认证记录两态，都必须与共享可执行解析得到同一个答案。
 // 只有明确停用的凭据才下架；网络失败不影响已有请求格式。
 import { clickOrFail, expect, expectVisible, screenshotSettled } from './_assert.mjs'
@@ -12,7 +13,9 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../
 const shotsDir = process.env.NOMI_WALK_OUT ? path.resolve(process.env.NOMI_WALK_OUT) : path.join(repoRoot, 'tests/ux/shots/credential-connect-honesty')
 fs.rmSync(shotsDir, { recursive: true, force: true })
 fs.mkdirSync(shotsDir, { recursive: true })
-const API_KEY = process.env.APIMART_API_KEY || 'sk-walkthrough-not-a-real-key-000'
+// 真 key 只在这一场被点头花钱时（NOMI_SPEND_OK=1）才拿得到；否则一律夹具 key、测试网闸常开。
+const REAL_KEY = paidProviderKey('APIMART_API_KEY')
+const API_KEY = REAL_KEY || 'sk-walkthrough-not-a-real-key-000'
 const MODEL = 'deepseek-v4-pro'
 
 function mkProfile(name) {
@@ -34,9 +37,9 @@ async function launch(name, p) {
     name: `credhon-${name}`, tempRoot: p.tempRoot, userDataDir: p.userDataDir, settingsDir: p.settingsDir,
     projectsDir: p.projectsDir, capabilityDir: p.capabilityDir,
     // 默认那把是假 key：按假凭据起（Linux 用测试后端加密；产品测试网闸打开，假 key 不出这台机器）。
-    // 手动给了真 key（APIMART_API_KEY）才放行出网，让免费验证真去问 APIMart。
+    // 手动给了真 key（NOMI_SPEND_OK=1 加 APIMART_API_KEY）才放行出网，让免费验证真去问 APIMart。
     syntheticCredentialStorage: true,
-    env: { NODE_ENV: 'production', ...(process.env.APIMART_API_KEY ? { NOMI_TEST_NETWORK_GUARD: '' } : {}) },
+    env: { NODE_ENV: 'production', ...(REAL_KEY ? { NOMI_TEST_NETWORK_GUARD: '' } : {}) },
     args: ['--no-proxy-server', '--disable-gpu'], settleMs: 0,
   })
   await app.evaluate(({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; if (w) { w.setSize(1680, 1050); w.center() } }).catch(() => {})
@@ -127,7 +130,7 @@ try {
     console.log(`  ② 认证成功: vendor.enabled=${r.vendorEnabled} resolver可用=${r.usable} UI已接入段=${inConnected}`)
     // 真 key 才可能真解出 brain；占位 key 会让 resolver 不可用（safeStorage 解不出）——两种都要求「名实一致」。
     expect(inConnected, '态②名实不符：UI已接入 ≠ resolver可用').toBe(r.usable)
-    if (process.env.APIMART_API_KEY) {
+    if (REAL_KEY) {
       expect(r.usable, '给了真 APIMART_API_KEY，认证成功终态却没解出可用文本大脑').toBe(true)
       expect(inConnected, '认证成功且 resolver 可用，apimart 却没列进「已接入」段').toBe(true)
     }

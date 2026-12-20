@@ -25,7 +25,7 @@ const testTree = ts.factory.updateSourceFile(tree, tree.statements.filter((state
     ))]), statement.catchClause, statement.finallyBlock)
 }))
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
-const execute = new AsyncFunction('fs', 'os', 'path', 'createHash', 'repoRoot', 'process', 'makeTempDir',
+const execute = new AsyncFunction('fs', 'os', 'path', 'createHash', 'repoRoot', 'process', 'makeTempDir', 'walkEvidenceDir',
   'finalizeRuntimeWalk', 'stopRuntimeApp', 'runUiTask', 'expect', 'realNomiProfile', 'removeRealCredentials', 'seedRealCredentialStore',
   ts.createPrinter().printFile(testTree))
 const variableIndex = (name) => uiTry.tryBlock.statements.findIndex((statement) => ts.isVariableStatement(statement)
@@ -96,11 +96,13 @@ afterEach(() => {
 async function run(runUiTask = async () => {}) {
   const isolatedProcess = { argv: ['node', 'walk', '--packaged', '/synthetic/Nomi.app/Contents/MacOS/Nomi'],
     env: { NOMI_AGENT_LIVE: '1', NOMI_REAL_PROFILE_USER_DATA: path.dirname(sourceFile) } }
-  await execute(fs, { ...os, tmpdir: () => root }, path, createHash, root, isolatedProcess, makeTempDir,
+  // 证据目录的主人是 walkEvidenceDir：这里换成在 root 里建同名形状的目录，一次运行只许要一个。
+  const evidenceDir = () => fs.mkdtempSync(path.join(root, 'nomi-walk-'))
+  await execute(fs, { ...os, tmpdir: () => root }, path, createHash, root, isolatedProcess, makeTempDir, evidenceDir,
     finalizeRuntimeWalk, stopRuntimeApp, runUiTask, expect, realNomiProfile, removeRealCredentials, seedRealCredentialStore)
-  const output = fs.readdirSync(path.join(root, '.tmp'))
+  const output = fs.readdirSync(root).filter((name) => name.startsWith('nomi-walk-'))
   expect(output).toHaveLength(1)
-  return JSON.parse(fs.readFileSync(path.join(root, '.tmp', output[0], 'report.json'), 'utf8'))
+  return JSON.parse(fs.readFileSync(path.join(root, output[0], 'report.json'), 'utf8'))
 }
 
 test('a partial temporary credential write still enters cleanup and records failure', async () => {

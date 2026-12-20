@@ -8,20 +8,19 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 用法：pnpm run build && node tests/ux/canvas-control-clarity.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
 import { mkdirSync, mkdtempSync } from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { CANVAS_ADD_BAR, canvasAddBar, canvasAddMoreMenu, newProjectEntry, revealCanvasDock } from './_shell.mjs'
 
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const tempRoot = makeTempDir('nomi-canvas-control-clarity-')
-const shotsDir = path.join(tempRoot, 'shots')
-process.env.EVIDENCE_DIR = path.join(tempRoot, 'feel')
+const shotsDir = walkEvidenceDir()
+process.env.EVIDENCE_DIR = shotsDir
 const userDataDir = path.join(tempRoot, 'user-data')
 const projectsDir = path.join(tempRoot, 'projects')
 mkdirSync(projectsDir, { recursive: true })
-mkdirSync(shotsDir, { recursive: true })
 
 const { app, win: _initialWin } = await launchNomiApp({
   name: 'canvas-control-clarity',

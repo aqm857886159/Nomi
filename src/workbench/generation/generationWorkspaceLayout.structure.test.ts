@@ -99,13 +99,18 @@ describe('时间轴收起 = 工作面底边窄条', () => {
 
 /**
  * 页内全屏层的挂载点（2026-10-29，导演台收进生成页；设计卡 docs/plan/2026-10-29-director-layer-in-page.md ★2）。
- * 守的不变量：挂载点由 GenerationWorkspace 提供并命名、**唯一一处**——就是「画布那一格」（workbench-generation__canvas），
+ * 守的不变量：挂载点由 GenerationWorkspace 提供并命名、**唯一一处**——「画布那一格」（workbench-generation__canvas）里会被灯箱盖住的那一层
+ *（data-generation-canvas-content，不占盒子，矩形就是格子；2026-12-17 起格子里点不点得动只在它上面算一次），
  * 而且「看得见」= 生成页是当前页 && 画布视图（列表视图开着时画布那一格是被藏起来的，挂在里面的导演台跟着藏）。
  * 层在 Agent 浮窗层（z-[60]）之下，所以 Agent 不管停靠还是浮窗都不被盖（收起时入口在顶栏，页内层本来就盖不到）——这条关系写在 pageLayer.tsx 的层级里，这里钉住挂载点这一头。
  */
 describe('页内全屏层的挂载点 = 画布那一格', () => {
-  it('画布那一格登记为挂载点元素（ref 回调写进 state，不按 class 名在 DOM 里查）', () => {
-    expect(source).toContain("<div ref={setPageLayerHost} className={cn('workbench-generation__canvas'")
+  it('挂载点是画布那一格里「会被灯箱盖住的那一层」（ref 回调写进 state，不按 class 名在 DOM 里查）', () => {
+    expect(source).toContain("<div ref={setCanvasCell} className={cn('workbench-generation__canvas'")
+    // 不占盒子：页内层的 absolute inset-0 仍以格子为包含块；inert 只在这里由登记表算出（2026-12-17）。
+    expect(source).toContain('<div ref={setPageLayerHost} className="contents" inert={canvasCovered} data-generation-canvas-content>')
+    expect(source.indexOf('ref={setPageLayerHost}')).toBeGreaterThan(source.indexOf('ref={setCanvasCell}'))
+    expect(source).toContain('useRegionCoveredByModalInputLayer(canvasCell)')
     expect(source).toContain('React.useState<HTMLDivElement | null>(null)')
   })
 

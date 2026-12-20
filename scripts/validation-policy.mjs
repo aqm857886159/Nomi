@@ -123,10 +123,15 @@ const JOURNEY_PATTERNS = [
   /^src\/workbench\/skillLibrary\/skillDisplay\.ts$/,
   /^tests\/ux\/agent-(?:real-user-conversation|transcript-merge)\.walk\.mjs$/,
   /^electron\/(?:ai|catalog|comfyui|providerAdapter|vendor)(?:\/|$)/,
+  // Text-brain protocol selection spans the catalog above, the lane adapter and generated model facts.
+  /^electron\/(?:agentLane\/laneModel|shared\/(?:agentLane\/laneModel|catalog\/|modelFacts\.|contracts\/modelAccessCapabilities\.))/,
+  /^scripts\/gen-model-facts\./,
+  /^tests\/fixtures\/model-request-parity\//,
+  /^tests\/ux\/(?:apimart-text-brains\.rehearsal\.walk|agent-runtime-fixture)\.mjs$/,
   /^electron\/runtime(?:\.|\/)/,
   /^src\/.*(?:agent|bridge|credential|model|provider|catalog|comfyui|network|security|generationCanvas\/runner).*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i,
   /^electron\/capabilityCore\/mcp.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/i,
-  /^tests\/ux\/mcp-(?:l1-handshake|journey).*\.(?:mjs|js|ts)$/i,
+  /^tests\/ux\/mcp-(?:l1-handshake|journey|forwarder-cold-start).*\.(?:mjs|js|ts)$/i,
   /^tests\/ux\/(?:resident-composer-receipt-fix|storyboard-agent-canonical-patch|production-mcp-journey|golden-path)\.(?:e2e\.)?mjs$/i,
 ]
 

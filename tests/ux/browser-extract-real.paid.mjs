@@ -15,6 +15,8 @@
 // 凭据与原库保护见 _paidRun.mjs / _realProfile.mjs：从真实资料目录拷密文进隔离副本、不读 key、跑完删凭据副本、原库指纹跑前跑后比对；
 // 产物里找不到本 PR 的界面原文（卡片标题、「忙」那句）就拒跑，一分钱不花。
 // 证据摘要：docs/evidence/2026-10-27-browser-extract-grant/paid/report.json（落盘前查 key）。
+import { fileURLToPath } from 'node:url'
+
 import { expect } from './_assert.mjs'
 import { openPaidWalk } from './_paidRun.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -23,6 +25,8 @@ import {
 } from './_browserExtractSteps.mjs'
 
 const SCRIPT = 'browser-extract-real.paid.mjs'
+/** 付费留档进仓库：证据摘要与截图的家（演练写自己的证据目录，不写这里）。 */
+const EVIDENCE_DIR = fileURLToPath(new URL('../../docs/evidence/2026-10-27-browser-extract-grant/paid', import.meta.url))
 const startedAt = new Date().toISOString()
 
 const paid = await openPaidWalk(SCRIPT, 'browser-extract-real', [VISION_MODEL], {
@@ -34,7 +38,7 @@ const page = await startExtractionPage()
 const journey = {}
 let failure
 try {
-  await runBrowserExtractJourney(journey, { walk, page, locales: ['zh-CN'], evidenceSubdir: 'paid' })
+  await runBrowserExtractJourney(journey, { walk, page, locales: ['zh-CN'], evidenceDir: EVIDENCE_DIR })
   // 出站账本（App 的网络闸记的、真正发往公网的请求）：读图只发一次，且发的是被授权的模型、带着图。
   const ledger = paid.readAllowedRequests().filter((entry) => entry.kind === 'allowed-request' && entry.method === 'POST' && /\/chat\/completions|\/v1\/messages|generateContent|\/responses/.test(String(entry.url)))
   const sent = ledger.map((entry) => ({ url: entry.url, host: entry.host, model: /"model"\s*:\s*"([^"]+)"/.exec(String(entry.body?.text ?? ''))?.[1] ?? null, hasImage: /image_url|data:image\//.test(String(entry.body?.text ?? '')) }))
@@ -51,7 +55,7 @@ try {
 } finally {
   await page.close()
   await paid.finish(failure)
-  const written = writeExtractEvidence('paid', 'report.json', extractEvidence({
+  const written = writeExtractEvidence(EVIDENCE_DIR, 'report.json', extractEvidence({
     script: SCRIPT, mode: 'paid（真读图模型）', startedAt, journey, walk, failure, model: `${VISION_MODEL.vendorKey}/${VISION_MODEL.modelKey}`, page,
   }))
   console.log(`[extract] 证据摘要：${written}`)

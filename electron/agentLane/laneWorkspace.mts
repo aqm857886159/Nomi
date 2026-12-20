@@ -262,6 +262,7 @@ export async function openLaneWorkspace(
         publish();
       }
     },
+    isRestartRecovery: () => active.isRestartRecovery?.() === true,
     receiptAuthority: (proposalId) => closed || structuralPending ? undefined : active.receiptAuthority(proposalId),
     projection: () => projection,
     subscribe: (listener) => {
@@ -294,11 +295,9 @@ export async function openLaneWorkspace(
         ...executionOptions,
         ...(admission ? { admissionSignal: admission } : {}),
       });
-      publish();
+      if (command.kind !== 'trace-visible-ack') publish();
       return outcome;
     },
-    appendTaskNote: async (note) => { await awaitReady(); await active.appendTaskNote(note); },
-    refreshTasks: () => { if (!closed && !structuralPending) active.refreshTasks(); },
     refreshSpend: () => publish(),
     close: () => {
       if (closing) return closing;

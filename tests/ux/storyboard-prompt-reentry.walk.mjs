@@ -23,6 +23,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { clickOrFail, expect } from './_assert.mjs'
 import { findCanvasBlankPoint } from './_canvasHit.mjs'
 import { closeNomiApp, launchNomiApp } from './_launchApp.mjs'
@@ -43,8 +44,7 @@ const locale = argValues('--locale')[0] === 'en' ? 'en' : 'zh-CN'
 const LEGS = ['storyboard', 'storyboard-empty', 'creation', 'canvas-text']
 const legs = argValues('--leg').length > 0 ? argValues('--leg') : LEGS
 for (const leg of legs) if (!LEGS.includes(leg)) throw new Error(`未知 --leg「${leg}」，可选：${LEGS.join(' / ')}`)
-const outDir = argValues('--out')[0] ? path.resolve(argValues('--out')[0]) : null
-if (outDir) fs.mkdirSync(outDir, { recursive: true })
+const outDir = walkEvidenceDir()
 const TYPED = locale === 'en'
   ? { doc: 'Walk draft line stays after leaving', node: 'Canvas note stays after leaving', shot: 'Rainy corner, she turns back' }
   : { doc: '走查文稿：离开再回来字在', node: '画布便签：离开再回来字在', shot: '雨夜街口，她回头' }
@@ -86,7 +86,6 @@ async function launch(machine) {
 }
 
 async function shot(win, name) {
-  if (!outDir) return
   const file = path.join(outDir, `${name}-${locale}.png`)
   await win.screenshot({ path: file })
   console.log(`  截图 ${file}`)

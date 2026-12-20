@@ -2,7 +2,7 @@
 // 参考素材的临时链接失效后改用本机文件 · **零花费走查**（中英两轨，本机夹具，不出网、不要 key）。
 //   pnpm build
 //   node tests/ux/reference-dead-link.walk.mjs
-// 设计卡 docs/plan/2026-11-01-reference-link-delivery.md ★9「走查（中英）」。协调亲眼看截图（输出目录在 .tmp/pi-reference-dead-link-*/）。
+// 设计卡 docs/plan/2026-11-01-reference-link-delivery.md ★9「走查（中英）」。协调亲眼看截图（输出目录在 开跑时打印的 Evidence 目录（系统临时区 nomi-walk-*/，设 NOMI_WALK_OUT 可点名））。
 // 步骤本体在 _referenceDeadLinkSteps.mjs（真付费脚本和它的演练用的是同一份），差别只在：这里中英各走一遍，并且夹具被安排成会拒绝一次。
 //   A. 参考图的 .meta 里存着一条已经失效的服务商临时链接（夹具回 410）→ 点生成 → 供应商恰收一笔创建请求、恰收一次上传，
 //      请求里是上传后的新链接，出结果，界面上没有任何新元素（没有错误卡）；

@@ -52,14 +52,16 @@ try {
         await expect(message).not.toHaveText(first)
         await expect(message).not.toContainText('%')
       } else {
-        await expect(message).toContainText('镜头服务暂时不可用')
-        const retry = win.locator('[data-storyboard-actbar]').getByRole('button', { name: /重新生成这一镜/ })
+        // 失败原因在这一行只说一次：常规档说在画面格里，格下那条状态条不再重复。
+        await expect(win.locator('[data-storyboard-failure-reason]')).toContainText('镜头服务暂时不可用')
+        await expect(message).toHaveCount(0)
+        const retry = win.locator('[data-storyboard-actbar] [data-storyboard-retry-state]')
         await expect(retry).toBeVisible()
         await retry.click()
         expect(await win.evaluate(() => window.__shotRowFixture.retryCalls)).toEqual(['media-node'])
       }
       await screenshotSettled(win, { path: path.join(output, `after-storyboard-${phase}-${theme}.png`) })
-      console.log(JSON.stringify({ theme, phase, message: await message.innerText() }))
+      console.log(JSON.stringify({ theme, phase, message: phase === 'error' ? await win.locator('[data-storyboard-failure-reason]').innerText() : await message.innerText() }))
     }
   }
 } finally {

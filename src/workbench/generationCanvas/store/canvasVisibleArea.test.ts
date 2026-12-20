@@ -4,7 +4,8 @@ import type { GenerationNodeKind } from '../model/generationCanvasTypes'
 import { getGenerationNodeDefaultSize } from '../model/generationNodeKinds'
 import { composerHorizontalOverhang, composerInitialFootprint } from '../nodes/composerCanvasPlacement'
 import { CANVAS_FOCUS_PADDING } from '../reactFlow/focusViewportRecovery'
-import { placeBlockInVisibleArea, publishCanvasStageSize, visibleCanvasRect, visibleInsertionAreaSize, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
+import { lastCanvasView, placeBlockInVisibleArea, readCanvasView, registerCanvasViewMeasure, visibleCanvasRect, visibleInsertionAreaSize, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
+import { useGenerationCanvasStore } from './generationCanvasStore'
 
 const stageSize = { width: 1000, height: 600 }
 const stage = { stage: stageSize, free: { left: 0, top: 0, width: 1000, height: 600 } }
@@ -32,9 +33,45 @@ describe('canvasVisibleArea', () => {
   })
 
   it('a zero-size measurement (canvas hidden) never overwrites the last real stage', () => {
-    publishCanvasStageSize(stageSize, stage.free)
-    publishCanvasStageSize({ width: 0, height: 0 }, { left: 0, top: 0, width: 0, height: 0 })
+    let now = stage
+    registerCanvasViewMeasure(() => now)
+    now = { stage: { width: 0, height: 0 }, free: { left: 0, top: 0, width: 0, height: 0 } }
     expect(visibleCanvasRect('shots')).toEqual({ x: 400, y: 200, width: 2000, height: 1200 })
+  })
+
+  it('hot paths read the last on-screen view without measuring; the next live read after the float window moves refreshes it', () => {
+    let calls = 0
+    let now = stage
+    const unregister = registerCanvasViewMeasure(() => { calls += 1; return now })
+    calls = 0
+    expect(lastCanvasView()).toEqual(stage)
+    // 浮窗挪进来盖住右边 300px：热路径照旧读上一次的值，一次都不量。
+    const moved = { stage: stageSize, free: { left: 0, top: 0, width: 700, height: 600 } }
+    now = moved
+    expect(lastCanvasView()).toEqual(stage)
+    expect(calls).toBe(0)
+    // 下一次现量（新建一张卡、点「适应」）刷新缓存，热路径随后读到新的空地。
+    expect(readCanvasView()).toEqual(moved)
+    expect(calls).toBe(1)
+    expect(lastCanvasView()).toEqual(moved)
+    expect(calls).toBe(1)
+    unregister()
+  })
+
+  it('reads are live: what the host measures now, not what it measured at registration', () => {
+    let now = stage
+    registerCanvasViewMeasure(() => now)
+    now = { stage: stageSize, free: { left: 0, top: 0, width: 600, height: 600 } }
+    expect(visibleCanvasRect('shots')).toEqual({ x: 400, y: 200, width: 1200, height: 1200 })
+  })
+
+  it('unregistering a replaced host does not unregister the current one', () => {
+    const stale = registerCanvasViewMeasure(() => stage)
+    let now = stage
+    registerCanvasViewMeasure(() => now)
+    stale()
+    now = { stage: stageSize, free: { left: 0, top: 0, width: 600, height: 600 } }
+    expect(visibleCanvasRect('shots')).toEqual({ x: 400, y: 200, width: 1200, height: 1200 })
   })
 
   describe('placeBlockInVisibleArea', () => {
@@ -123,6 +160,56 @@ describe('canvasVisibleArea', () => {
     it('the free area, not the whole stage, bounds the landing point: moving the free top down moves the node down with it', () => {
       const lowered = { stage: short.stage, free: { left: 0, top: 100, width: 1280, height: 560 } }
       expect(visibleInsertionPoint('shots', bornNode('image'), lowered)!.y).toBe(100 + CANVAS_FOCUS_PADDING)
+    })
+
+    // 2026-12-17 #2026 验收：浮窗被拉宽到左沿 650（舞台坐标），缩放 43%，空画布。空地 650 宽，放得下 600 宽的生成框；
+    // 以前横向落点只取舞台 38%（464），在「空地扣掉两侧外伸」那一条外面，「先在空地里找空位」整趟跳过，生成框右段压进浮窗 186px。
+    // 判据是屏幕上生成框左右沿，量的是用户看到的那一段，不调被测函数反算。
+    it('free area narrowed by a widened Agent float still fits the block: the new card and its composer land left of the float', () => {
+      const zoom = 0.426
+      useWorkbenchStore.setState({ categoryViewports: { shots: { zoom, offset: { x: 0, y: 0 } } } })
+      useGenerationCanvasStore.setState({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+      const floatLeft = 650
+      registerCanvasViewMeasure(() => ({ stage: { width: 1220, height: 712 }, free: { left: 0, top: 0, width: floatLeft, height: 656 } }))
+      const node = useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' })
+      const centerOnScreen = (node.position.x + 340 / 2) * zoom
+      expect(centerOnScreen - 600 / 2).toBeGreaterThanOrEqual(CANVAS_FOCUS_PADDING - 1e-6)
+      expect(centerOnScreen + 600 / 2).toBeLessThanOrEqual(floatLeft - CANVAS_FOCUS_PADDING + 1e-6)
+    })
+
+    it('free area only just wider than the composer (no room for both side margins): the margin never pushes the composer under the float', () => {
+      const zoom = 0.426
+      useWorkbenchStore.setState({ categoryViewports: { shots: { zoom, offset: { x: 0, y: 0 } } } })
+      useGenerationCanvasStore.setState({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+      const floatLeft = 610
+      registerCanvasViewMeasure(() => ({ stage: { width: 1220, height: 712 }, free: { left: 0, top: 0, width: floatLeft, height: 656 } }))
+      const node = useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' })
+      const centerOnScreen = (node.position.x + 340 / 2) * zoom
+      expect(centerOnScreen - 600 / 2).toBeGreaterThanOrEqual(-1e-6)
+      expect(centerOnScreen + 600 / 2).toBeLessThanOrEqual(floatLeft + 1e-6)
+    })
+
+    // 2026-12-10（3aaed5c0c）那一案走真路径：resolveInsertionPosition.test.ts 的「连点 5 次」直接喂写死的落点 466.64，
+    // 看不到 visibleInsertionPoint 的横向夹取。这里同一个舞台（1228×877，空地 1228×760，缩放 1）经 addNode 连点 5 次图片。
+    it('five image cards added in a row at the 12-10 stage: first lands on the unchanged 38% point, none is pushed off the stage', () => {
+      useWorkbenchStore.setState({ categoryViewports: { shots: { zoom: 1, offset: { x: 0, y: 0 } } } })
+      useGenerationCanvasStore.setState({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
+      registerCanvasViewMeasure(() => ({ stage: { width: 1228, height: 877 }, free: { left: 0, top: 0, width: 1228, height: 760 } }))
+      const placed = Array.from({ length: 5 }, () => useGenerationCanvasStore.getState().addNode({ kind: 'image', categoryId: 'shots' }))
+      expect(placed[0]!.position.x).toBeCloseTo(1228 * 0.38, 6)
+      for (const node of placed) {
+        expect(node.position.x).toBeGreaterThanOrEqual(0)
+        expect(node.position.x).toBeLessThan(1228)
+        expect(node.position.y + 340).toBeGreaterThan(0)
+        expect(node.position.y).toBeLessThan(877)
+      }
+    })
+
+    it('no overlay narrowing the free area: the landing x stays the proportional 38% for every kind (the clamp never moves an unobstructed card)', () => {
+      useWorkbenchStore.setState({ categoryViewports: { shots: { zoom: 0.426, offset: { x: 0, y: 0 } } } })
+      for (const kind of ['image', 'video', 'text', 'asset'] as const) {
+        expect(visibleInsertionPoint('shots', bornNode(kind), short)!.x).toBeCloseTo(1280 * 0.38 / 0.426, 6)
+      }
     })
 
     it('zoomed in to 200%: no crash, the block is measured in canvas units (composer stays screen-sized), viewport untouched by the call', () => {

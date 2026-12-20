@@ -8,11 +8,9 @@ import { launchVisibilityWalk } from './t5-onboarding-s6-native.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { applyColorSchemeForShot, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
 import { createBlankProject, collapseAgentPanel, selectedNodeComposer, selectOrAddCanvasNode, switchWorkspace } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const out = process.env.EVIDENCE_DIR
-  ? path.join(process.env.EVIDENCE_DIR, 't5-onboarding-s6')
-  : path.join(repoRoot, 'docs/evidence/2026-11-24-t5-onboarding-s6')
-await fs.mkdir(out, { recursive: true })
+const out = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR && path.join(process.env.EVIDENCE_DIR, 't5-onboarding-s6') })
 let response = 'positive'
 const requests = []
 const stub = http.createServer((req, res) => {

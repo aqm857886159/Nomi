@@ -1,6 +1,7 @@
 import type { TimelineClip } from '../timeline/timelineTypes'
 import {
   buildClipPlaybackSyncKey,
+  isContinuousClipSplit,
   resolveTimelineFrameFromMediaTime,
   resolveVideoClipMediaTimeSeconds,
 } from '../player/timelinePlayback'
@@ -22,6 +23,8 @@ export type PlaybackMediaClockStatus =
   | { kind: 'buffering' }
   | { kind: 'media-time'; frame: number }
 
+export type PlaybackRefresh = { now: number; intervalMs: number }
+
 export type PreviewVideoMediaClockBridge = {
   video: HTMLVideoElement | null
   clip: TimelineClip | null
@@ -30,7 +33,7 @@ export type PreviewVideoMediaClockBridge = {
   appliedClipKey: string
   appliedSeekEpoch: number
   pendingMetadataSeek: boolean
-  hasVideoTransition: boolean
+  presentedFrame: Pick<VideoFrameCallbackMetadata, 'mediaTime' | 'expectedDisplayTime'> | null
 }
 
 export function createPreviewVideoMediaClockBridge(): PreviewVideoMediaClockBridge {
@@ -42,7 +45,7 @@ export function createPreviewVideoMediaClockBridge(): PreviewVideoMediaClockBrid
     appliedClipKey: '',
     appliedSeekEpoch: -1,
     pendingMetadataSeek: false,
-    hasVideoTransition: false,
+    presentedFrame: null,
   }
 }
 
@@ -82,6 +85,8 @@ export function syncMediaElementPlayhead(params: {
   fps: number
   playing: boolean
   seekEpoch: number
+  /** 播放中交出画面的出片停在已解码帧。拖动或换源仍需定位到指定帧。 */
+  preserveCurrentFrameOnPause?: boolean
   tracker: MediaPlayheadSyncTracker
   bridge?: PreviewVideoMediaClockBridge
   /** 暂停立即执行，起播只在当前定位生效后执行。 */
@@ -110,10 +115,10 @@ export function syncMediaElementPlayhead(params: {
   const clipChanged = tracker.clipKey !== clipKey
   const seekEpochChanged = tracker.seekEpoch !== seekEpoch
   const previous = tracker.clip
-  const seamlessSplit = tracker.mediaUrl === mediaUrl && previous?.endFrame === clip.startFrame
-    && previous.offsetStartFrame + (previous.endFrame - previous.startFrame) === clip.offsetStartFrame
-  const continuous = playing && tracker.wasPlaying && !elementChanged && !seekEpochChanged
-    && (!clipChanged || seamlessSplit)
+  const seamlessSplit = previous && isContinuousClipSplit(previous, clip, tracker.mediaUrl ?? '', mediaUrl)
+  const wasPlayingHere = tracker.wasPlaying && !elementChanged && !seekEpochChanged
+  const continuous = playing && wasPlayingHere && (!clipChanged || seamlessSplit)
+  const holdCurrentFrame = params.preserveCurrentFrameOnPause && !playing && wasPlayingHere && !clipChanged
   const playbackChanged = elementChanged || clipChanged || playing !== tracker.wasPlaying
 
   tracker.element = media
@@ -131,6 +136,10 @@ export function syncMediaElementPlayhead(params: {
   }
 
   if (continuous) return undefined
+  if (holdCurrentFrame) {
+    params.syncPlayback?.(media)
+    return undefined
+  }
 
   const nextTime = resolveVideoClipMediaTimeSeconds({ clip, playheadFrame, fps })
   if (!Number.isFinite(nextTime)) return undefined
@@ -166,20 +175,20 @@ export function syncMediaElementPlayhead(params: {
 
 /**
  * Pure media-clock state machine for `useTimelinePlaybackClock`:
- * - Non-video / gap / active video transition: `'wall-clock'`
- * - Active single <video> pending seek/handoff, seeking, paused, or `readyState < 2`: `'buffering'`
+ * - Non-video / gap / ended video: `'wall-clock'`
+ * - Bound <video> pending seek/handoff, seeking, paused, or `readyState < 2`: `'buffering'`
  *   (pauses wall-clock advance instead of racing ahead to trigger decoder flushes)
- * - Active single <video> playing (`!paused && !seeking && readyState >= 2`): `'media-time'`
- *   driven directly by `<video>.currentTime`.
+ * - Playing <video>: `'media-time'` from the incoming clip, even while fully transparent.
  */
 export function resolvePreviewMediaClockStatus(params: {
   bridge: PreviewVideoMediaClockBridge
+  refresh?: PlaybackRefresh
   playheadFrame: number
   seekEpoch: number
   fps: number
 }): PlaybackMediaClockStatus {
   const { bridge, playheadFrame, seekEpoch, fps } = params
-  if (bridge.hasVideoTransition || !bridge.clip || !bridge.clipKey) {
+  if (!bridge.clip || !bridge.clipKey) {
     return { kind: 'wall-clock' }
   }
   if (playheadFrame < bridge.clip.startFrame || playheadFrame >= bridge.clip.endFrame) {
@@ -199,28 +208,46 @@ export function resolvePreviewMediaClockStatus(params: {
   if (video.seeking || video.readyState < 2 || video.paused) {
     return { kind: 'buffering' }
   }
-  return {
-    kind: 'media-time',
-    frame: resolveTimelineFrameFromMediaTime({
-      clip: bridge.clip,
-      mediaTimeSeconds: video.currentTime,
-      fps,
-    }),
+  const clip = bridge.clip
+  const currentTime = video.currentTime
+  const position = resolveTimelineFrameFromMediaTime({ clip, mediaTimeSeconds: currentTime, fps })
+  const { presentedFrame } = bridge
+  if (!presentedFrame) return { kind: 'media-time', frame: position }
+
+  // 取整可能提前半帧抵达出点。入片下次刷新才参与合成，若预计出点还隔两次
+  // 或更多刷新，本轮先保留末帧。媒体已到出点则直接交接，不等回调。
+  const { refresh } = params
+  if (position === clip.endFrame && refresh && refresh.intervalMs > 0) {
+    const endTime = resolveVideoClipMediaTimeSeconds({ clip, playheadFrame: clip.endFrame, fps })
+    const displayEnd = presentedFrame.expectedDisplayTime + (endTime - presentedFrame.mediaTime) * 1000
+    if (currentTime < endTime && Math.round((displayEnd - refresh.now) / refresh.intervalMs) > 1) {
+      return { kind: 'media-time', frame: clip.endFrame - 1 }
+    }
   }
+  // 视频提交可早于本轮 rAF 读到的媒体位置。片内进度跟上已提交画面，
+  // 但预先提交的下一帧不能提前切走当前片段（包括同源拆分）。
+  const presented = resolveTimelineFrameFromMediaTime({ clip, mediaTimeSeconds: presentedFrame.mediaTime, fps })
+  return { kind: 'media-time', frame: Math.max(position, Math.min(presented, clip.endFrame - 1)) }
 }
 
-/**
- * Idempotent HTMLMediaElement audio property writer: skips DOM writes when computed volume
- * is within 0.001 of current `media.volume` and `media.muted` already matches.
- */
+export function clampMediaVolume(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0
+}
+
+/** Skip tiny changes between frames but always reach exact silence and unity. */
+export function shouldWriteMediaVolume(current: number, target: number): boolean {
+  return Math.abs(current - target) > MEDIA_VOLUME_EPSILON ||
+    (target === 0 && current !== 0) || (target === 1 && current !== 1)
+}
+
 export function syncMediaElementAudio(
   media: HTMLMediaElement,
   nextVolume: number,
   muted: boolean,
 ): boolean {
-  const clamped = Number.isFinite(nextVolume) ? Math.max(0, Math.min(1, nextVolume)) : 0
+  const clamped = clampMediaVolume(nextVolume)
   let changed = false
-  if (Math.abs(media.volume - clamped) > MEDIA_VOLUME_EPSILON) {
+  if (shouldWriteMediaVolume(media.volume, clamped)) {
     media.volume = clamped
     changed = true
   }

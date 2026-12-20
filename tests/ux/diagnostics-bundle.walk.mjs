@@ -11,15 +11,14 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { screenshotSettled, expectVisible, clickOrFail } from './_assert.mjs'
 import { unzipSync, strFromU8 } from 'fflate'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/diagnostics-bundle')
 fs.mkdirSync(shotsDir, { recursive: true })
-const outDir = makeTempDir('nomi-diagnostics-walk-')
-const targetZip = path.join(outDir, 'bundle.zip')
+const bundleDir = makeTempDir('nomi-diagnostics-walk-')
+const targetZip = path.join(bundleDir, 'bundle.zip')
 
 const failures = []
 let shotNumber = 0
@@ -97,5 +96,5 @@ try {
   await app.close().catch(() => undefined)
   process.exitCode = 1
 } finally {
-  fs.rmSync(outDir, { recursive: true, force: true })
+  fs.rmSync(bundleDir, { recursive: true, force: true })
 }

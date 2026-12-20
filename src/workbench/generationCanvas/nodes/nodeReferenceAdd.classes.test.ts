@@ -96,7 +96,10 @@ function walkArchetype(archetypeId: string, nodeKind: 'video' | 'image', vendor:
         const after = current()
         const landed = effectiveArchetypeMode(archetype, after, graphOf(after))
         if (landed.mode.id !== planned.mode.id) failures.push(cell(`落下后方式 ${landed.mode.id} ≠ 现算 ${planned.mode.id}`))
-        if (landed.status !== 'ok') failures.push(cell(`落下后方式状态 ${landed.status}`))
+        // 能继续添加和能发送分开验：按实际落格检查每一项必填数。
+        const placed = resolveReferenceSlots(after, [...graphOf(after).nodes], [...graphOf(after).edges])
+        const expectedStatus = placed.some(slot => slot.fills.length < slot.min) ? 'needsInput' : 'ok'
+        if (landed.status !== expectedStatus) failures.push(cell(`落下后方式状态 ${landed.status} ≠ ${expectedStatus}`))
         // 收得下全部：画布连进来的、手放的，一件都不能被挤出去（连进来的首帧边也算在内）。
         const inputCount = collectModeInputs(after, graphOf(after)).inputs.length
         if (landed.taken !== inputCount) failures.push(cell(`落下后只收 ${landed.taken}/${inputCount} 件`))

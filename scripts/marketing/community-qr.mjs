@@ -47,7 +47,14 @@ export function committedHomeExpired() {
   return fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('data-community-qr data-expired="true"')
 }
 
-/** 构建入口：写盘时看当下时间；--check 沿用已提交的状态。 */
-export function groupQrExpiredForBuild(expires, { check }) {
-  return check ? committedHomeExpired() : isExpired(expires)
+/** 「构建沿用已提交状态」的钉子（类比 SOURCE_DATE_EPOCH）：设为 committed 时，写盘构建也不读墙上时间。 */
+export const QR_STATE_ENV = 'NOMI_SITE_QR_STATE'
+
+/**
+ * 构建入口，全仓唯一读墙上时间决定官网内容的地方。
+ * 写盘构建（换码 / 日常 build:site）看当下时间；任何「检查」路径（--check、模拟部署重建门岗）沿用已提交状态，
+ * 因为检查是在问「已提交的 == 重建出来的」，日期一到不能让所有无关 PR 一起红。
+ */
+export function groupQrExpiredForBuild(expires, { check, env = process.env }) {
+  return check || env[QR_STATE_ENV] === 'committed' ? committedHomeExpired() : isExpired(expires)
 }

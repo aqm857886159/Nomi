@@ -1,6 +1,6 @@
 # 0.24 技术栈线：框架对照欠账的归属与新到期日
 
-> 范围：只定「每笔框架对照欠账跟哪一步走、什么时候到期」。不改任何产品代码，不删欠账，不抬任何基线。
+> 范围：只定「每笔框架对照欠账跟哪一步走、什么时候到期」。不改任何产品代码，不删欠账，不抬任何基线。（2026-12-17 注：S5 `ai` 与 S6 `@mantine/core` 参考对照清账结果见各自状态说明与 `docs/engineering/framework-boundaries.json`。）
 
 ## 为什么要这份文档
 
@@ -28,8 +28,8 @@
 | S2 | 付费卡并进对话投影：不再轮询，卡的内容在投影时 join | 无 |
 | S3 | 一次工具调用一条：一个调用合成一个 part，字段名对齐 `ToolUIPart` | 无 |
 | S4 | 两台发动机收敛（主进程文本任务栈与 pi 运行时） | `pi`（G-06 旧形状 tool call 折旧、G-07 路径参数 containPath、G-10 以后的 conformance 缺口） |
-| S5 | AI SDK 主版本裁决：v6 / v7 / 主进程不再装 `ai` / 暂不装 | `ai` |
-| S6 | Tailwind 4，再评估 AI Elements；换之前先评估与 token 设计系统的冲突 | `@mantine/core` |
+| S5 | **已退场（2026-12-17 核实）**：`ai` 与 `@ai-sdk/*` 已从仓库彻底退场、不再安装（文本任务已于 2026-10-21 迁入 `pi-ai` `streamSimple`，`package.json` 无直接依赖，`.dependency-cruiser.mjs` 与 ESLint `llm-sdk-ban/*` 及 `scripts/gate-slimming.node-test.mjs` / `scripts/agent-runtime-wiring.test.mjs` 已锁死禁止回流；仅开发测试依赖 `@mastra/core` 在 `pnpm-lock.yaml` 传递携带 `@ai-sdk/provider` / `@ai-sdk/provider-utils`，全仓 `src/`、`electron/`、`scripts/`、`tests/` 零 `ai` / `@ai-sdk/*` 运行时与开发导入） | 已清零（2026-12-17 按 P1 从 `framework-boundaries.json` 移出 `ai`） |
+| S6 | `@mantine/core@8.3.18` 参考实现逐层对照已交付（`docs/research/2026-10-31-mantine-reference-implementation-conformance.md`）；Tailwind 4 与更多 AI Elements 组件评估仍待后续与 token 设计系统兼容评估 | `@mantine/core`（已于 2026-12-17 结账登记为 `mantine`） |
 | S7 | 画布内核（React Flow）对照与接触面三笔债清账 | `xyflow-react` 及其接触面 `onError` / `colorMode` / `ariaLabelConfig` |
 
 S5 到 S6 的先后不能颠倒：`package.json` 里只能有一个 `ai`，AI Elements 主干依赖 v6，先定 v6 还是 v7 才知道 AI Elements 能不能用。S6 之前不引入 AI Elements 的任何组件。
@@ -39,8 +39,8 @@ S5 到 S6 的先后不能颠倒：`package.json` 里只能有一个 `ai`，AI El
 | 欠账 id | 原到期 | 新到期 | 跟哪一步 | 为什么是这一天 |
 |---|---|---|---|---|
 | `pi` | 2026-10-15 | 2026-11-15 | S4 | S1–S3 合入后开 S4；pi 债剩下的是清掉 24 条缺口里还没销的那几条，S4 收敛两台发动机时一并落 |
-| `ai` | 2026-10-07 | 2026-12-31 | S5 | S4（两台发动机收敛）尚未合入且当前聚焦 v0.25.0 体验收敛（Issue #1762），S5 与 S6（`@mantine/core` / Tailwind 4 / AI Elements 评估）合并至 post-v0.25.0 窗口（2026-12-31）一并裁决与落点 |
-| `@mantine/core` | 2026-10-31 | 2026-12-31 | S6 | 和 Tailwind 4 / AI Elements 的评估同一窗口；组件层离「重造框架能力」最远，排在最后 |
+| `ai` | 2026-10-07 | 2026-12-31（已退场清零） | S5 | **2026-12-17 结账**：全仓核查 `package.json`、`pnpm-lock.yaml`、`src/`、`electron/`、`scripts/`、`tests/` 确认 `ai` / `@ai-sdk/*` 已彻底退场且不再安装（仅 `@mastra/core` 开发依赖在 lockfile 传递携带 `@ai-sdk/provider*`）；按 P1 删无用清单从 `capabilityInventory.packages` 与 `referenceConformanceDebt` 移出 `"ai"`，保留现有反回流门禁 |
+| `@mantine/core` | 2026-10-31 | 2026-12-31（已交付结账） | S6 | **2026-12-17 结账**：已交付 `docs/research/2026-10-31-mantine-reference-implementation-conformance.md` 并在 `framework-boundaries.json` 新增 `mantine` 条目、从 `referenceConformanceDebt` 删账；实测发现 1 条 `ShellRail` 非模态 `Drawer` 无障碍缺口已入「没想到」前置门 |
 | `xyflow-react` | 2026-10-07 | 2026-12-15 | S7 | 画布内核对照不阻塞 Agent 线，排在技术栈之后 |
 | React Flow 接触面 `onError` / `colorMode` / `ariaLabelConfig` | 2026-10-15 | 2026-12-15 | S7 | 同上，三条挂在 `xyflow-react` 名下 |
 

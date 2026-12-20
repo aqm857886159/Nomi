@@ -12,13 +12,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
 import { expectCount, screenshotSettled } from './_assert.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
 import { canvasFitViewButton, ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const outDir = path.join(repoRoot, 'docs/design/mockups/2026-08-02-real-ui')
-fs.mkdirSync(outDir, { recursive: true })
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+const outDir = walkEvidenceDir()
 
 const WIN_W = 1680
 const WIN_H = 1050

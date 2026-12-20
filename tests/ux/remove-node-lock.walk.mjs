@@ -10,7 +10,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { stationTimeout } from './_station-budget.mjs'
-import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 
 const originalFetch = globalThis.fetch
 globalThis.fetch = (input, init) => {
@@ -47,7 +47,7 @@ async function ui(...args) {
 }
 async function toolbar() {
   const { CANVAS_ADD_BAR } = await import('./_shell.mjs')
-  await ui('up', '--locale', locale, '--size', size, '--out', out)
+  await ui('up', '--locale', locale, '--size', size, ...walkEvidenceArgs(out))
   try {
     assert.equal((await ui('doctor')).doctor.ok, true)
     await ui('features')
