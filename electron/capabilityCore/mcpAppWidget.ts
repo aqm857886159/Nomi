@@ -30,7 +30,7 @@ export const MCP_UI_EXTENSION_ID = 'io.modelcontextprotocol/ui'
 /**
  * widget 要渲染的数据形状（tool 经 structuredContent.nomiRun 下发；widget 读它渲染）。
  */
-export type NomiDraftShot = {
+type NomiDraftShot = {
   index?: number
   title?: string
   /** queued=排队｜running=生成中｜success=已出｜error=失败。 */

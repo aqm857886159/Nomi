@@ -255,7 +255,7 @@ type ParameterSchemaRegistry = { resolve(input: { moduleId: string; providerId: 
  * 与准入层（`admitPlanCandidate` 的 `options.parameterSchema ?? module.parameterSchema`）同一个次序；
  * 清残留与语义翻译都读这一份，不各答一次。解析不出来 → undefined（交给准入层报它自己的错）。
  */
-export function acceptedParameterSchema(
+function acceptedParameterSchema(
   candidate: PlanCandidate,
   registry: ParameterSchemaRegistry,
   candidates: readonly VideoModelCandidate[] | undefined,
