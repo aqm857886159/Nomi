@@ -44,6 +44,7 @@ import type {
   ProductionRun,
   RunEvent,
   RunCommand,
+  RunCommandResult,
 } from './productionRunTypes'
 import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 import { runProjection } from './productionRunProjections'
@@ -475,8 +476,9 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
       ? duplicateGateDecision.gateReceipt
       : gateDecisionRun && gateApproval.verifyGateDecision(safeProjectId, safeRunId, gateDecisionRun, runCommand)
     if (duplicateGateDecision) return { run: duplicateGateDecision.current, events: [] }
-    if (runCommand.type === 'gate.decide' && runCommand.payload.status === 'approved') {
-      const current = requireRun(safeProjectId, safeRunId)
+    let submitPlan = false
+    if (gateDecisionRun && runCommand.payload.status === 'approved') {
+      const current = gateDecisionRun
       const gateId = typeof runCommand.payload.gateId === 'string' ? runCommand.payload.gateId.trim() : ''
       const gate = current.gates.find((item) => item.gateId === gateId)
       if (gate?.scope === 'export' && current.status !== 'awaiting_export') {
@@ -488,90 +490,66 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
           .filter((job): job is ProductionRun['jobs'][number] => Boolean(job))
         assertProductionPolicyReady(current.policy, jobs)
       }
+      // 任务中心的「批准并继续」没有后续 start 调用。首批需把 generation.submit 与决议一起落盘，
+      // 否则 kickSchedulerForRun 会跳过仍是 sealed 的计划。外部客户端仍由自己的 start 提交。
+      submitPlan = runCommand.humanGesture === true && !!gateReceipt && !!gate?.authorizationDigest
+        && current.generationPlan?.state === 'sealed' && isSemanticMultiShotRun(current)
     }
-    const result = repository.execute(safeProjectId, safeRunId, runCommand)
+    let result: RunCommandResult
+    if (submitPlan) {
+      const [decided, submitted] = repository.executeBatch(safeProjectId, safeRunId, runCommand.expectedRevision, [
+        runCommand,
+        { commandId: `${runCommand.commandId}:submit`, type: 'generation.submit', payload: {}, issuedAt: runCommand.issuedAt },
+      ])
+      result = { run: submitted.run, events: [...decided.events, ...submitted.events] }
+    } else {
+      result = repository.execute(safeProjectId, safeRunId, runCommand)
+    }
     // The Run event is durable before receipt consumption. A crash can only leave
     // a replayable receipt against an already-decided gate; it cannot reopen it.
     gateApproval.consume(gateReceipt || undefined)
-    if (runCommand.type === 'gate.decide' && runCommand.payload.status === 'approved' && runCommand.payload.gateId === 'gate-direction-v1') {
-      void proposeScript(result.run)
-    }
-    if (runCommand.type === 'gate.decide' && runCommand.payload.status === 'approved' && runCommand.payload.gateId === `gate-contract-v${result.run.planVersion}`) {
-      void driveGeneration(result.run)
-    }
-    // W2 冻结门：批准（真人视觉确认了角色/场景卡）→ 续跑 driver（此时 hasApprovedFreezeGate 为真 → 不再拦，进
-    // 首镜提交）；否决 → 暂停 run，让用户回去改/冻结卡后再继续（与样片门否决同形，不作废任何已生成物）。
-    if (runCommand.type === 'gate.decide' && runCommand.payload.gateId === `gate-freeze-v${result.run.planVersion}`) {
-      if (runCommand.payload.status === 'approved') {
-        void driveGeneration(result.run)
-      } else if (runCommand.payload.status === 'rejected' && result.run.status === 'running') {
-        try {
-          applyRunControl(repository, safeProjectId, safeRunId, result.run, {
-            commandId: `${runCommand.commandId}:freeze-reject-pause`,
-            expectedRevision: result.run.revision,
-            type: 'run.control',
-            payload: { action: 'pause' },
-            issuedAt: new Date().toISOString(),
-          })
-        } catch (error) {
-          logError('production-run', 'freeze-gate-reject-pause-failed', error)
+    if (runCommand.type === 'gate.decide') {
+      const approved = runCommand.payload.status === 'approved'
+      const gateId = runCommand.payload.gateId
+      const planVersion = result.run.planVersion
+      if (approved && gateId === 'gate-direction-v1') void proposeScript(result.run)
+      if (approved && gateId === `gate-contract-v${planVersion}`) void driveGeneration(result.run)
+      const decidedGate = result.run.gates.find((gate) => gate.gateId === gateId)
+      if (approved && runCommand.humanGesture === true && decidedGate?.authorizationDigest && isSemanticMultiShotRun(result.run)) {
+        kickBatchSchedulerForRun(safeProjectId, safeRunId)
+      }
+      const generationGate = gateId === `gate-freeze-v${planVersion}`
+        ? ['freeze-reject-pause', 'freeze-gate-reject-pause-failed'] as const
+        : gateId === `gate-sample-v${planVersion}`
+          ? ['sample-reject-pause', 'sample-gate-reject-pause-failed'] as const
+          : decidedGate && isShotGate(decidedGate)
+            ? ['shot-reject-pause', 'shot-gate-reject-pause-failed'] as const
+            : null
+      if (generationGate) {
+        if (approved) {
+          void driveGeneration(result.run)
+        } else if (runCommand.payload.status === 'rejected' && result.run.status === 'running') {
+          try {
+            applyRunControl(repository, safeProjectId, safeRunId, result.run, {
+              commandId: `${runCommand.commandId}:${generationGate[0]}`,
+              expectedRevision: result.run.revision,
+              type: 'run.control',
+              payload: { action: 'pause' },
+              issuedAt: new Date().toISOString(),
+            })
+          } catch (error) {
+            logError('production-run', generationGate[1], error)
+          }
         }
       }
-    }
-    // B2 样片门：批准 → 续跑剩余镜头（重踢 driver）；否决 → 暂停 run，让用户改提示词后再继续（不作废已生成的样片）。
-    if (runCommand.type === 'gate.decide' && runCommand.payload.gateId === `gate-sample-v${result.run.planVersion}`) {
-      if (runCommand.payload.status === 'approved') {
-        void driveGeneration(result.run)
-      } else if (runCommand.payload.status === 'rejected' && result.run.status === 'running') {
-        try {
-          applyRunControl(repository, safeProjectId, safeRunId, result.run, {
-            commandId: `${runCommand.commandId}:sample-reject-pause`,
-            expectedRevision: result.run.revision,
-            type: 'run.control',
-            payload: { action: 'pause' },
-            issuedAt: new Date().toISOString(),
-          })
-        } catch (error) {
-          // 暂停失败不掩盖否决本身（门已落 rejected）；run 状态仍可查、可手动暂停。
-          logError('production-run', 'sample-gate-reject-pause-failed', error)
-        }
+      if (approved && gateId === `gate-export-v${planVersion}`) void driveExport(result.run)
+      if (decidedGate && isAnchorCheckpointGate(decidedGate)) {
+        const renewed = approved && runCommand.humanGesture === true
+          ? renewDispatchConsent(repository, safeProjectId, safeRunId, result.run, 'anchor_release', runCommand.issuedAt)
+          : undefined
+        kickBatchSchedulerForRun(safeProjectId, safeRunId)
+        if (renewed) return { run: renewed.run, events: [...result.events, ...renewed.events] }
       }
-    }
-    const decidedGate = runCommand.type === 'gate.decide'
-      ? result.run.gates.find((gate) => gate.gateId === runCommand.payload.gateId)
-      : undefined
-    if (runCommand.type === 'gate.decide' && decidedGate && isShotGate(decidedGate)) {
-      if (runCommand.payload.status === 'approved') {
-        void driveGeneration(result.run)
-      } else if (runCommand.payload.status === 'rejected' && result.run.status === 'running') {
-        try {
-          applyRunControl(repository, safeProjectId, safeRunId, result.run, {
-            commandId: `${runCommand.commandId}:shot-reject-pause`,
-            expectedRevision: result.run.revision,
-            type: 'run.control',
-            payload: { action: 'pause' },
-            issuedAt: new Date().toISOString(),
-          })
-        } catch (error) {
-          logError('production-run', 'shot-gate-reject-pause-failed', error)
-        }
-      }
-    }
-    if (runCommand.type === 'gate.decide' && runCommand.payload.status === 'approved' && runCommand.payload.gateId === `gate-export-v${result.run.planVersion}`) {
-      void driveExport(result.run)
-    }
-    // P4 §3.2 锚定妆照检查点：决议落库 → 重踢多镜批 scheduler（与上面 freeze/sample/shot 门的 driveGeneration
-    // 重踢同一个家——任何入口的 gate.decide 都经这里，入口自己不用记得踢）。approved = 放行镜头批；rejected =
-    // 免费空 tick（derivation 对 rejected 只在有新 attempt 时才重派锚，见 batchScheduleDerivation）。scheduler
-    // 构造依赖 appIntegration 接线，故经晚绑定插槽（batchSchedulerKick.ts 有为什么）。
-    if (runCommand.type === 'gate.decide' && decidedGate && isAnchorCheckpointGate(decidedGate)) {
-      // 付费卡① 第 13 条：用户在 Nomi 窗口里放行形象 = 他对等着这一下才开拍的那几镜点了头，续上它们的同意。
-      // MCP / Agent 的决议没有真人手势章，不续——派到时同意过了窗口就如实停下，等他自己点。
-      const renewed = runCommand.payload.status === 'approved' && runCommand.humanGesture === true
-        ? renewDispatchConsent(repository, safeProjectId, safeRunId, result.run, 'anchor_release', runCommand.issuedAt)
-        : undefined
-      kickBatchSchedulerForRun(safeProjectId, safeRunId)
-      if (renewed) return { run: renewed.run, events: [...result.events, ...renewed.events] }
     }
     return result
   }
@@ -702,14 +680,6 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
     identifier,
     buildDeepLink: buildProductionDeepLink,
   })
-  const {
-    readArtifactProjection,
-    readArtifactContent,
-    readScriptDraft,
-    requestArtifactRevision,
-    reviewArtifact,
-    materializeStoryboard,
-  } = artifactOperations
 
   async function readEvents(projectId: string, runId: string, afterCursor = 0, waitMs = 0, signal?: AbortSignal) {
     const cancelled = () => Object.assign(new Error('capability_cancelled'), { code: 'capability_cancelled' })
@@ -744,9 +714,9 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
   return {
     // Semantic generation is a thin orchestration layer; ProductionRun remains the only durable owner.
     repository,
-    createDraft, createGenerationDraft, readProjection, readFull, readEvents, readArtifactProjection, readArtifactContent, readScriptDraft,
-    requestArtifactRevision, reviewArtifact, materializeStoryboard, resolveArtifactPreview, command, proposeScript, proposeStoryboard,
+    approvalReceiptAuthority: deps.approvalReceiptAuthority,
+    createDraft, createGenerationDraft, readProjection, readFull, readEvents, ...artifactOperations, resolveArtifactPreview, command, proposeScript, proposeStoryboard,
     advanceSemanticProduction, resumeUnfinishedRuns,
-  }
+  } as const
 }
 export type ProductionRunService = ReturnType<typeof createProductionRunService>

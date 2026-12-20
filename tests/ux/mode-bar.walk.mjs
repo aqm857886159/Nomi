@@ -251,25 +251,23 @@ try {
           const slot = summary.closest('[data-parameter-summary-slot]')
           const ruler = slot?.querySelector(':scope > [aria-hidden]')
           const last = ruler?.lastElementChild instanceof HTMLElement ? ruler.lastElementChild.offsetWidth : null
-          return { text: summary.getAttribute('data-parameter-summary') ?? '', title: summary.getAttribute('title') ?? '', cramped: summary.getAttribute('data-parameter-summary-cramped') === 'true', slotW: slot ? slot.clientWidth : null, shortPx: slot && last !== null ? Math.max(0, last - slot.clientWidth) : null }
+          return { text: summary.getAttribute('data-parameter-summary') ?? '', title: summary.getAttribute('title') ?? '', slotW: slot ? slot.clientWidth : null, shortPx: slot && last !== null ? Math.max(0, last - slot.clientWidth) : null }
         })() : null,
         menu: dropdown ? { w: Math.round(dropdown.getBoundingClientRect().width), descriptions } : null,
         viewport: { w: window.innerWidth, h: window.innerHeight },
       }
     }, [CARD, FOOTER])
     const inside = (r) => Boolean(r && facts.card) && r.left >= facts.card.left - 0.5 && r.right <= facts.card.right + 0.5 && r.top >= facts.card.top - 0.5 && r.bottom <= facts.card.bottom + 0.5
-    // ① 相邻两颗不互相盖（按横向排序，后一颗的左缘不小于前一颗的右缘）。
-    const sorted = [...facts.cells].sort((a, b) => a.left - b.left)
-    const overlaps = sorted.slice(1).map((cell, index) => ({ a: sorted[index].label, b: cell.label, by: Math.round(sorted[index].right - cell.left) })).filter((pair) => pair.by > 0.5)
+    // ① 任两颗不互相盖：横向、竖向都交叠才算盖（底栏放不下会整组折成两行，上下两行横向重叠不算）。
+    const overlaps = facts.cells.flatMap((a, i) => facts.cells.slice(i + 1).map((b) => ({ a: a.label, b: b.label, by: Math.round(Math.min(Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))) }))).filter((pair) => pair.by > 0.5)
     check(`边界 · 底栏相邻不互相盖 · ${tag}`, facts.cells.length >= 4 && overlaps.length === 0, JSON.stringify(overlaps))
     // ② 没有东西出生成框：底栏每一颗、行尾那句话、图那一块都在卡片里；底栏自己不溢出。
     const outside = [...facts.cells.filter((cell) => !inside(cell)).map((cell) => cell.label), ...(facts.tail && !inside(facts.tail) ? ['tail'] : [])]
     check(`边界 · 没有东西出生成框 · ${tag}`, facts.cells.length >= 4 && outside.length === 0 && facts.footerOverflow === false, JSON.stringify({ outside, footerOverflow: facts.footerOverflow }))
-    // ③ 行尾那句话、底栏每一格都只一行，不截半个值。唯一例外是让法顺序的最后一步（2026-11-12 拍板）：
-    // 参数退到只剩时长还放不下时，模型名末尾省略——只许模型那一格，且 title 必须是全名。
+    // ③ 行尾那句话、底栏每一格都只一行，不截半个值，模型名也不省略：一行放不下就整组折行
+    // （2026-12-20 D-1220-bar-wrap-full-name，替掉 2026-11-12「退到只剩时长再省略模型名」那一步）。
     const modelLabel = t('generationCommon.parameters.model')
-    const modelYields = (cell) => cell.label === modelLabel && Boolean(facts.summary?.cramped) && facts.summary.text.split(' · ').length === 1 && cell.title !== '' && cell.clippedTexts.length > 0 && cell.clippedTexts.every((text) => text === cell.title)
-    const multi = facts.cells.filter((cell) => cell.h > 32 || (cell.clipped && !modelYields(cell))).map((cell) => `${cell.label}(${cell.h}px${cell.clipped ? '，截了' : ''})`)
+    const multi = facts.cells.filter((cell) => cell.h > 32 || cell.clipped).map((cell) => `${cell.label}(${cell.h}px${cell.clipped ? '，截了' : ''})`)
     check(`边界 · 行尾和底栏每格都一行、不截 · ${tag}`, facts.cells.length >= 4 && multi.length === 0 && (!facts.tail || facts.tail.lines === 1), JSON.stringify({ multi, tailLines: facts.tail?.lines }))
     // ④ 那句话在可视区里：不在滚动口里，整句在卡片里、在视口里。
     if (facts.tail || state !== 'mb-k4-bar-longest-firstlast') {
@@ -299,14 +297,14 @@ try {
       const fullParts = (s?.title ?? '').split(' · ')
       const shownParts = (s?.text ?? '').split(' · ')
       const wholeSuffix = Boolean(s) && shownParts.length >= 1 && shownParts.join(' · ') === fullParts.slice(fullParts.length - shownParts.length).join(' · ')
-      // 让法顺序：先参数整值退；退到只剩时长还放不下，才轮到模型名省略（cramped）。变体 / 方式 / 右边几颗永远不缩。
+      // 让法顺序：参数按整值退；哪一格都不省略（模型名放不下就整组折行）。变体 / 方式 / 右边几颗永远不缩。
       const yielded = facts.cells.filter((cell) => cell.clipped)
-      const orderOk = wholeSuffix && (!s.cramped || (shownParts.length === 1 && yielded.length > 0 && yielded.every(modelYields)))
-      check(`board:ModeBar/bar.params · K4 参数先整值退、只剩时长才让模型名省略 · ${tag}`, orderOk, JSON.stringify({ summary: s, yielded: yielded.map((cell) => ({ label: cell.label, title: cell.title, clippedTexts: cell.clippedTexts })) }))
+      const orderOk = wholeSuffix && yielded.length === 0
+      check(`board:ModeBar/bar.params · K4 参数先整值退、哪一格都不省略 · ${tag}`, orderOk, JSON.stringify({ summary: s, yielded: yielded.map((cell) => ({ label: cell.label, title: cell.title, clippedTexts: cell.clippedTexts })) }))
       if (state === 'mb-k4-bar-longest-firstlast' && lang === 'en') {
         // 协调 2026-11-12 加的一条：英文 + 有变体的模型 + 最长方式名（First & last frame）——最挤的一格。
         const model = facts.cells.find((cell) => cell.label === modelLabel)
-        check(`边界 · K4 英文最挤（变体 + First & last frame）不互相盖、不出框、模型名省略时 title 是全名 · ${tag}`, overlaps.length === 0 && outside.length === 0 && facts.footerOverflow === false && Boolean(model) && (!model.clipped || modelYields(model)), JSON.stringify({ overlaps, outside, footerOverflow: facts.footerOverflow, model }))
+        check(`边界 · K4 英文最挤（变体 + First & last frame）不互相盖、不出框、模型名不省略 · ${tag}`, overlaps.length === 0 && outside.length === 0 && facts.footerOverflow === false && Boolean(model) && !model.clipped, JSON.stringify({ overlaps, outside, footerOverflow: facts.footerOverflow, model }))
       }
     }
     if (state === 'mb-k5-menu-longest') {

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { DocumentAnchorRef } from "../../../electron/shared/capabilityTargeting";
+import { documentWriteInputOf } from "../../../electron/shared/agentCapabilities/verbs/verbSemanticInput";
 import { useWorkbenchStore } from "../workbenchStore";
 import { createDefaultWorkbenchDocument } from "../workbenchTypes";
 import {
@@ -19,14 +21,14 @@ afterEach(() => {
   useWorkbenchStore.setState({ activeDocumentId: originalDocumentId, workbenchDocuments: originalDocuments });
 });
 
-function fakePort() {
+function fakePort(anchor: DocumentAnchorRef = { kind: "whole-document" }) {
   const port = {
     readFullText: () => "已有文稿",
     readSelectionText: () => "",
     readState: vi.fn(() => ({
       revision: 4,
       contentHash: "fnv1a-current",
-      anchor: { kind: "whole-document" as const },
+      anchor,
     })),
     applyDocumentWrite: vi.fn(() => ({ applied: true as const, revision: 5, contentHash: "fnv1a-next" })),
   };
@@ -34,6 +36,34 @@ function fakePort() {
 }
 
 describe("document.write renderer capability boundary", () => {
+  const selection = documentWriteInputOf({ where: "selection", content: "revised" });
+
+  it("binds an MCP selection edit only to a live range in the requested document", async () => {
+    const anchor = { kind: "range", from: 2, to: 7, selectedTextHash: "fnv1a-text" } as const;
+    const port = fakePort(anchor);
+    restoreOverride = overrideDocumentSessionPort(port);
+    useWorkbenchStore.setState({ activeDocumentId: "document-live" });
+
+    await expect(handleCapabilityApply("document.write", { ...selection, documentId: "other" }))
+      .rejects.toMatchObject({ code: "capability_target_stale" });
+    expect(port.applyDocumentWrite).not.toHaveBeenCalled();
+    await handleCapabilityApply("document.write", { ...selection, documentId: "document-live" });
+    expect(port.applyDocumentWrite).toHaveBeenCalledWith({
+      operation: "replace", content: "revised",
+      target: { kind: "document", documentId: "document-live", anchor },
+      preconditions: { document: { revision: 4, contentHash: "fnv1a-current" } },
+    });
+  });
+
+  it("keeps the baseline intact for MCP selection edits but permits explicit whole replacement", async () => {
+    const document = { ...createDefaultWorkbenchDocument(), id: "document-baseline", updatedAt: 1 };
+    useWorkbenchStore.setState({ workbenchDocuments: [document], activeDocumentId: document.id });
+    await expect(handleCapabilityApply("document.write", selection)).rejects.toMatchObject({ code: "document_position_unavailable" });
+    expect(useWorkbenchStore.getState().workbenchDocuments).toEqual([document]);
+    await handleCapabilityApply("document.write", { operation: "replace", content: "whole" });
+    expect(workbenchDocumentPlainText(useWorkbenchStore.getState().workbenchDocuments[0])).toBe("whole");
+  });
+
   it("reads the live document state and applies the verified write through the session port", async () => {
     const port = fakePort();
     restoreOverride = overrideDocumentSessionPort(port);

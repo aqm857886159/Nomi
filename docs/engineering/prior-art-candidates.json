@@ -81,6 +81,26 @@
       "target_area": "src/ui/app-shell/shell/ShellAgentHost.tsx + src/workbench/generation/workspaceBottomDocks.ts",
       "added_on": "2026-12-20",
       "status": "candidate"
+    },
+    {
+      "id": "prompt-enhance-guided-questions",
+      "practice": "帮写前先问 2–3 个引导问题（主体 / 镜头 / 情绪），再给出推荐提示词，用户改过再用。#2081 设计卡第 11 条学到；本轮帮写只做「一句话 + 留空直接帮写」，未接入。",
+      "evidence_tier": "official-spec",
+      "source": "某 AI 建站产品帮助中心 chat tools 页（官方帮助文档，2026-12-20 读；网址含产品名，记在协作笔记来源索引 S11，未入仓）",
+      "how_to_trial": "S2 帮写合入后，在画布视频节点结果条加一个「先问我几个问题」入口；对 T1 同一句想法各跑 5 次，比较接受比例（接受 ÷ 出结果）和接受后 5 分钟内整段撤回的比例，两项都更好才采纳。",
+      "target_area": "src/workbench/assets/（帮写会话 prompt.rewrite-session）",
+      "added_on": "2026-12-20",
+      "status": "candidate"
+    },
+    {
+      "id": "suggestion-metered-autopause",
+      "practice": "边打边自动发的模型建议请求，在计费网络下停发，并提供「暂停 N 分钟」开关。Nomi 当前不发任何自动请求（只按 / 唤起本地联想、点了才帮写），本条只在以后重新考虑模型灰字补全时适用。",
+      "evidence_tier": "official-spec",
+      "source": "https://code.visualstudio.com/docs/editing/ai-powered-suggestions（2026-12-20 读，#2081 设计卡第 9 条）",
+      "how_to_trial": "只在立项做模型补全时评估：打字 60 秒数文本任务调用次数；开启计费网络保护后应为 0，暂停开关生效期间应为 0。",
+      "target_area": "src/workbench/assets/（浮层内核 prompt.suggestion-menu）",
+      "added_on": "2026-12-20",
+      "status": "candidate"
     }
   ]
 }

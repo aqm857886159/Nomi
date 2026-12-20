@@ -63,6 +63,8 @@ it('lets the creator send from the retired model chip with an empty catalog', as
   const root = createRoot(container)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  // 有底栏就量宽挑样子（分镜行最窄一档也一样，composerBarYield.ts ①）：jsdom 没有 ResizeObserver。
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   try {
     await act(async () => root.render(
       <MantineProvider env="test">
