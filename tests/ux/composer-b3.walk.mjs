@@ -4,7 +4,7 @@
 // 模型目录种缓存；见 src/devlab/designLab/nodeComposerBar/nodeComposerB3LabKit.tsx）。这里对**每个拍板元素**
 // 量一条用户看得见的事实（尺寸 / 文字 / 悬停 / 点一下的结果），断言名 `board:ComposerB3/<元素 id>` 与清单一一对应。
 //
-// 同时产出证据图（docs/evidence/2026-10-19-b1a/）：每个格 × 中 / 英 × 明 / 暗，加悬停小提示、悬停大图、四个宿主。
+// 同时在 walkEvidenceDir 返回的目录生成截图：每个格 × 中 / 英 × 明 / 暗，加悬停小提示、悬停大图、四个宿主。
 //
 // 用法：node tests/ux/composer-b3.walk.mjs        （EVIDENCE=0 只跑断言不截图）
 import { stationTimeout } from './_station-budget.mjs'

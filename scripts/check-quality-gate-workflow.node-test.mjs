@@ -262,6 +262,7 @@ test('contracts always run and unit alone chooses focused or full coverage', () 
     contracts.env.ROOT_CAUSE_BASE_REF,
     '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}',
   )
+  assert.equal(contracts.env.EVIDENCE_BASE_REF, contracts.env.ROOT_CAUSE_BASE_REF)
   // 2026-09-18：正文**不再从事件负载里拿**。那份正文是 push 那一刻的快照，push 后补正文
   // 会被判成没写，只能空提交重推换一轮 40 分钟（PR #804）。现在由 scripts/lib/prBody.mjs
   // 用 gh 现取，所以这里钉死的是「取正文要用的三样」，并且钉死旧 env 已经消失。

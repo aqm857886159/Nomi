@@ -30,7 +30,7 @@ export default {
   mechanizes: {
     doc: 'docs/design/2026-09-05-storyboard-table-v6-design-contract.md',
     sections: ['§2.3 行骨架（含 2026-10-06 修订）', '§2.4 画面格比例规则（含 2026-10-06 修订）', '§4.1（2026-10-06 修订：参考列换成参考条）'],
-    migratedAt: '2026-12-09',
+    migratedAt: '2026-12-20', // §2.3 仅更新实测数据归档链接，布局判据不变。
   },
   surface: '分镜表 v6 · 分镜行',
   layer: 'intent',

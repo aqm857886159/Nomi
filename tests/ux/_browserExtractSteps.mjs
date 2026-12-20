@@ -230,7 +230,7 @@ export function extractEvidence({ script, mode, startedAt, journey, walk, failur
  *           fixture?: any, outboundShouldMatchFixture?: boolean }} context
  *   locales：每个语言各走一遍四步（演练：zh-CN + en 各一套截图；真付费：只走 zh-CN，只花一次）。
  *   fixture：演练传夹具，用来与出站计数对账（证计数器本身是对的）；真付费不传。
- *   evidenceDir：截图落点，调用方给（演练给自己的证据目录，真付费给仓库里的留档目录）。
+ *   evidenceDir：截图落点，由调用方在本次走查输出目录内指定。
  */
 export async function runBrowserExtractJourney(journey, { walk, page, locales, evidenceDir, fixture = null }) {
   journey.passes = []
@@ -434,8 +434,8 @@ export async function runBrowserExtractJourney(journey, { walk, page, locales, e
     await expect(entryCard, '不重载窗口，左侧「提示词」抽屉里就能看到第 ③ 步存进去的那一条').toBeVisible({ timeout: SLOW_OP })
     await expect(entryCard.locator('[data-prompt-card-title]'), '那一条的标题就是库里存的标题').toHaveText(added.title, { timeout: OP })
     pass.counts.libraryPanel = { entryShownWithoutReload: true }
-    // 这一条的封面是网页图的缩略图，也就是登记的那张私人真素材：证据要进公开仓库，所以截图时就把封面遮住（Playwright mask，不是事后涂），
-    // 那张照片的任何缩略都不落进仓库；标题、来源标签、「我的」分组照常入镜。
+    // 这一条的封面是网页图的缩略图，也就是登记的那张私人真素材：可能会分享验收截图，所以截图时就把封面遮住（Playwright mask，不是事后涂），
+    // 截图不包含那张照片的缩略图；标题、来源标签、「我的」分组照常入镜。
     const librarySnap = path.join(evidenceDir, `${tag}-3-library-entry.png`)
     await screenshotSettled(win, { path: librarySnap, mask: [entryCard.locator('[data-prompt-cover]')], maskColor: '#c9c6bd' })
     pass.shots.push(path.basename(librarySnap))

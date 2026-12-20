@@ -25,7 +25,7 @@ import {
 } from './_browserExtractSteps.mjs'
 
 const SCRIPT = 'browser-extract-real.paid.mjs'
-/** 付费留档进仓库：证据摘要与截图的家（演练写自己的证据目录，不写这里）。 */
+/** 只归档脱敏的 JSON 摘要，截图留在本次走查的输出目录。 */
 const EVIDENCE_DIR = fileURLToPath(new URL('../../docs/evidence/2026-10-27-browser-extract-grant/paid', import.meta.url))
 const startedAt = new Date().toISOString()
 
@@ -38,7 +38,7 @@ const page = await startExtractionPage()
 const journey = {}
 let failure
 try {
-  await runBrowserExtractJourney(journey, { walk, page, locales: ['zh-CN'], evidenceDir: EVIDENCE_DIR })
+  await runBrowserExtractJourney(journey, { walk, page, locales: ['zh-CN'], evidenceDir: walk.outputDir })
   // 出站账本（App 的网络闸记的、真正发往公网的请求）：读图只发一次，且发的是被授权的模型、带着图。
   const ledger = paid.readAllowedRequests().filter((entry) => entry.kind === 'allowed-request' && entry.method === 'POST' && /\/chat\/completions|\/v1\/messages|generateContent|\/responses/.test(String(entry.url)))
   const sent = ledger.map((entry) => ({ url: entry.url, host: entry.host, model: /"model"\s*:\s*"([^"]+)"/.exec(String(entry.body?.text ?? ''))?.[1] ?? null, hasImage: /image_url|data:image\//.test(String(entry.body?.text ?? '')) }))

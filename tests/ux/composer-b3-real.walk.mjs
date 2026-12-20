@@ -7,7 +7,7 @@
 //   → 加参考（「+」→ 选择器 → 真上传一张图）
 //   → 切模型（菜单分别显示模型名与能力说明）
 //   → 四个复用宿主：节点错误报告 / 列表详情 / Agent 输入框的参考钮 / 分镜表镜头行。
-// 中文 + 浅色一遍、英文 + 暗色一遍；截图进 docs/evidence/2026-10-19-b1a/real/。
+// 中文 + 浅色一遍、英文 + 暗色一遍；截图写入 walkEvidenceDir 返回的目录，结束时打印路径。
 //
 // 用法：先 pnpm run build；node tests/ux/composer-b3-real.walk.mjs
 import { stationTimeout } from './_station-budget.mjs'

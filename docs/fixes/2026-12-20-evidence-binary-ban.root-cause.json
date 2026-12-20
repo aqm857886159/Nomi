@@ -1,0 +1,84 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-evidence-binary-ban",
+  "problem_type": "历史证据清理后仍能把二进制作为验收附件提交",
+  "symptom": "重放 #1888 清理的三条 PNG 路径，pre-commit 报通过。验收后追加 shot.png 也被判为无需重验。",
+  "direct_cause": "pre-commit 只查敏感数据，Contracts 没查新增证据的内容，验收祖先判据还把图片列为允许追加的附件。",
+  "class_root": "走查输出目录只约束产物生成，手工添入、改名和复制不经过走查。Git 接收新路径时缺少共享的文本边界。",
+  "affected_population": ["提交走查结果的实现线和依赖验收记录的评审者"],
+  "scope_paths": [
+    "scripts/check-no-evidence-binaries.mjs",
+    "scripts/git-hooks.json",
+    "scripts/pre-push-contracts.mjs",
+    "scripts/lib/prEvidenceInputs.mjs",
+    "package.json",
+    ".github/workflows/quality-gate.yml"
+  ],
+  "entry_points": ["pre-commit 的暂存区", "本机推送和 CI 的 Contracts", "合并前与正文验收对 HEAD 祖先的判定"],
+  "external_sources": [],
+  "internal_only_reason": "证据目录、历史存量、验收后允许追加的附件和拍板图范围都由本仓决定。",
+  "invariants": [
+    "评审者能从 PR 链接或哈希核对截图，Git 只接收新增的文本证据。",
+    "三条已清理路径必须全部拦截。批准的实现快照、文本收据和既有文件修改删除必须通过。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/check-no-evidence-binaries.mjs",
+    "tests": ["scripts/check-no-evidence-binaries.node-test.mjs"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    { "kind": "read", "path": "scripts/lib/prEvidenceInputs.mjs", "symbol": "checkHeadAncestry" },
+    { "kind": "read", "path": "scripts/merge-preflight.mjs", "symbol": "checkHeadAncestry" },
+    { "kind": "read", "path": "scripts/pr-body-criteria.mjs", "symbol": "localEvidenceInputs" }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "正文和合并前分别从本地与 PR 取证，都要复用同一个验收祖先判据。"
+  },
+  "generality_proof": "Git 关闭改名识别后，改名和复制的目标都按新增路径判定。按扩展名和 Git 对象内容检查，与生产工具、工作区内容和 diff 属性无关。",
+  "shared_boundaries": [
+    { "path": "scripts/check-no-evidence-binaries.mjs", "symbol": "checkEvidence", "responsibility": "统一检查暂存区和基线差异中的新增证据。" },
+    { "path": "scripts/lib/prEvidenceInputs.mjs", "symbol": "EVIDENCE_EXTENSIONS", "responsibility": "验收之后免重验的证据后缀仅限文本数据。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "scripts/git-hooks.json", "entry_point": "pre-commit", "disposition": "enforced", "evidence": "在敏感数据检查之后另起一步，读取暂存对象。" },
+    { "path": "scripts/pre-push-contracts.mjs", "entry_point": "PRE_PUSH_GATES", "disposition": "enforced", "evidence": "纯文档也运行 package.json 的同一条 Contracts 命令。" }
+  ],
+  "context": { "kind": "not-context-related" },
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何机器都能重新提交历史截图，手工添加不依赖走查脚本。",
+    "same_class_scan": [
+      "核对 cee03ad5f 的删除记录和 fa4d76a45 的存量，不能全树禁图。",
+      "核对 git-hooks.json、gates:contracts 和 checkHeadAncestry 的调用点。复查时重放两种 Git 入口，漏拦和误拦预期均为零，否则重开。"
+    ]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "外部文件来自任意工具或手工复制，应用类型和走查输出目录无法约束 Git 暂存区的字节。",
+    "enforcement_path": "scripts/check-no-evidence-binaries.mjs",
+    "invariant": "只检查证据目录新增目标，拒绝二进制扩展名和非文本内容。",
+    "failure_mode": "列出违规路径并提示替代存放方式。基线或对象读取失败时以非零状态退出。",
+    "exception_policy": "none",
+    "strategy": "共用一个 Git 差异检查，按目录限制范围，拍板图保留独立的校验流程。",
+    "artifacts": ["scripts/check-no-evidence-binaries.mjs", "scripts/pre-push-contracts.mjs", "scripts/lib/prEvidenceInputs.mjs"]
+  },
+  "regression_tests": ["scripts/check-no-evidence-binaries.node-test.mjs", "scripts/gates-evidence-approvals.node-test.mjs"],
+  "class_regression_tests": ["scripts/check-no-evidence-binaries.node-test.mjs", "scripts/gates-evidence-approvals.node-test.mjs"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["scripts/lib/prEvidenceInputs.mjs"],
+    "rationale": "删除验收后允许追加图片的后缀。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "复用 Git 路径读取和 Node 字节检查，无须新增或升级依赖。",
+    "exit_criteria": []
+  },
+  "migration": "不改存量、历史回放和已批准的快照。新截图放 CI 产物或验收机，PR 引用链接或哈希。",
+  "residual_risks": ["按新增路径判定，不追溯基线已有路径的内容变化。"]
+}

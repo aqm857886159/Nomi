@@ -1,17 +1,18 @@
 #!/usr/bin/env node
 // 样张构建：docs/design/mockups/2026-09-25-agent-panel-tidy/index.html
 // 图标只从 @tabler/icons-react 的 __iconNode 抽真实路径（找不到就报错，不画近似线条）；
-// 改前截图取自真实应用走查（docs/evidence/2026-09-25-agent-panel-tidy/*-before-*.png，main 构建）；
+// 改前截图取自 #1888 清理前的 Git 目录对象（提交 9b5f715cd，2026-09-25-agent-panel-tidy）。
 // 颜色只用 src/theme/nomi-tokens.css 的 token（光 + 暗两套，值逐字抄自该文件）。
 // 用法：node docs/design/mockups/2026-09-25-agent-panel-tidy/build.mjs
 /* global console */
+import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repo = path.resolve(here, '../../../..')
-const evidence = path.join(repo, 'docs/evidence/2026-09-25-agent-panel-tidy')
+const screenshotTree = '93dc4c558b42c156f4513ea7e2fb5c5da2089b23'
 
 function icon(name, size, stroke = 1.8, extraClass = '') {
   const file = path.join(repo, 'node_modules/@tabler/icons-react/dist/esm/icons', `${name}.mjs`)
@@ -26,7 +27,7 @@ function icon(name, size, stroke = 1.8, extraClass = '') {
 // NomiLoadingMark = 旋转的 logo mark（src/design/identity.tsx NomiMarkShapes，几何逐项照抄）。
 const mark = (size) => `<svg class="mark" width="${size}" height="${size}" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="var(--nomi-logo-ground)"/><rect x="5.5" y="5.5" width="4" height="17" rx="1.2" fill="white"/><rect x="18.5" y="5.5" width="4" height="17" rx="1.2" fill="white"/><polygon points="9.5,5.5 13.5,5.5 18.5,22.5 14.5,22.5" fill="white"/></svg>`
 
-const png = (file) => `data:image/png;base64,${fs.readFileSync(path.join(evidence, file)).toString('base64')}`
+const png = (file) => `data:image/png;base64,${execFileSync('git', ['cat-file', 'blob', `${screenshotTree}:${file}`], { cwd: repo }).toString('base64')}`
 
 const L = {
   zh: {

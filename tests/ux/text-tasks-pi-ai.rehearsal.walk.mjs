@@ -8,7 +8,7 @@
 // 中文一轮全跑（含两条 35 秒），英文一轮短思考跑一遍出英文截图。拆解在中文轮跑一次（需要 ffmpeg 造两镜小视频）。
 //
 // Run: pnpm run build && node tests/ux/text-tasks-pi-ai.rehearsal.walk.mjs
-// 截图：tests/ux 走查目录（walk.snap），并拷进 docs/evidence/2026-10-21-text-tasks-pi-ai/walk/。
+// 截图由 walk.snap 留在本次走查的输出目录。
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect } from './_assert.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
