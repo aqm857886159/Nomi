@@ -15,7 +15,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { gitPaths } from './lib/gitPaths.mjs'
+import { gitPaths, trackedFiles } from './lib/gitPaths.mjs'
 import {
   SELF_WRITTEN_FILE, evaluateSelfWritten, isGatedCodeFile, isTestFilePath, parseNumstatZ, pathMatches, staticPrefixOf,
 } from './self-written-lib.mjs'
@@ -79,21 +79,18 @@ if (base) {
 
 const today = process.env.SELF_WRITTEN_TODAY || new Date().toISOString().slice(0, 10)
 const isDirectory = (file) => fs.statSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isDirectory() ?? false
-// 词干必须还能命中实际代码。只查父目录会让最后一个同名文件删掉后的豁免一直有效。
-const filesByDirectory = new Map()
+// 词干必须命中同目录下可提交的非测试源码，忽略的产物和符号链接都不算。
+const filesByDirectory = Map.groupBy(
+  trackedFiles({ cwd: repoRoot, roots: ['src', 'electron'] })
+    .filter((name) => isGatedCodeFile(name) && !isTestFilePath(name)),
+  path.posix.dirname,
+)
 function exists(file, section) {
   const prefix = staticPrefixOf(file)
-  const full = path.join(repoRoot, prefix)
-  if (section !== 'domainRoots' || prefix === file.replaceAll('\\', '/')) return fs.existsSync(full)
-  if (!filesByDirectory.has(prefix)) {
-    if (!isDirectory(prefix)) return false
-    const files = fs.readdirSync(full, { withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => path.posix.join(prefix, entry.name))
-      .filter((name) => isGatedCodeFile(name) && !isTestFilePath(name))
-    filesByDirectory.set(prefix, files)
-  }
-  return filesByDirectory.get(prefix).some((name) => pathMatches(file, name))
+  if (section !== 'domainRoots' || prefix === file.replaceAll('\\', '/')) return fs.existsSync(path.join(repoRoot, prefix))
+  return filesByDirectory.get(prefix)?.some((name) =>
+    pathMatches(file, name) && fs.lstatSync(path.join(repoRoot, name), { throwIfNoEntry: false })?.isFile()
+  ) ?? false
 }
 const { errors, warnings, advisories, violations, enforcing } = evaluateSelfWritten({
   registry, added, today, exists, isDirectory, baseRegistry, changedFiles, modifiedFiles,
