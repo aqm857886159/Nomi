@@ -1724,6 +1724,70 @@
       }
     },
     {
+      "slug": "seedance-2-6",
+      "canonicalId": "seedance 2.6",
+      "label": "Seedance 2.6",
+      "kind": "video",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "seedance-2-6-apimart"
+      ],
+      "family": "seedance",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single",
+          "firstlast",
+          "character",
+          "edit"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "首帧",
+          "首尾帧",
+          "全能参考",
+          "视频编辑",
+          "视频续写"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 30,
+          "video_ref": 10,
+          "audio_ref": 10
+        },
+        "resolutions": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "aspectRatios": [
+          "adaptive",
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4",
+          "21:9"
+        ],
+        "durationSeconds": {
+          "min": 4,
+          "max": 30
+        },
+        "audio": true,
+        "variants": []
+      }
+    },
+    {
       "slug": "minimax-h3-max",
       "canonicalId": "minimax h3-max",
       "label": "MiniMax H3-Max",
@@ -5143,6 +5207,58 @@
           "max": 20
         },
         "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "kling-v4-5-preview",
+      "canonicalId": "可灵 4.5 preview",
+      "label": "可灵 4.5 Preview",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "kling-v4.5-preview"
+      ],
+      "family": "kling",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "firstlast"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "图生视频"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1
+        },
+        "resolutions": [
+          "480p",
+          "1080p"
+        ],
+        "aspectRatios": [
+          "21:9",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "durationSeconds": {
+          "min": 3,
+          "max": 45
+        },
+        "audio": true,
         "variants": []
       }
     },
