@@ -2,7 +2,9 @@
 
 **这一处的全图在哪**：表外。取数是 `scripts/lib/prChanges.mjs`，它对 base..head 做 git diff，得到逐文件的新增行和删除行。之后 `scripts/pr-body-criteria.mjs` 的 `evaluatePrBody` 调 `scripts/model-capability-matrix.mjs` 的 `checkModelCapabilityMatrix`，后者再调 `classifyModelIntegration`，判出 none / touch / integrate。推送前（`check-pr-judgement.mjs`）和合并前扫描（`merge-preflight.mjs`）调的是同一份。
 
-触发项：`scripts/merge-preflight.mjs` 属于概念 `site.deploy-build-determinism`（官网无标签浅克隆部署构建一致性），这个概念 14 天内已有 9 个 fix。本刀在 `merge-preflight.mjs` 里只多传一个参数 `removedByFile`，没碰 `workersBuildCheckVerdict`。那 9 个 fix 和本类无关，这里不替它们复盘，只说清本刀为什么非碰这个文件不可：合并前扫描和推送前必须判同一份（#1094 的教训），所以两处都要传。
+触发项：`scripts/merge-preflight.mjs` 属于概念 `site.deploy-build-determinism`（官网无标签浅克隆部署构建一致性），这个概念 14 天内已有 9 个 fix。本刀在 `merge-preflight.mjs` 里只把传给判据的 `packageRemovedLines` 换成 `removedByFile`，没碰 `workersBuildCheckVerdict`。那 9 个 fix 和本类无关，这里不替它们复盘，只说清本刀为什么非碰这个文件不可：合并前扫描和推送前必须判同一份（#1094 的教训），所以两处都要传。
+
+待查（这次不改）：`merge-preflight.mjs` 整个被归在「官网无标签浅克隆部署构建一致性」这个概念下（`docs/engineering/concept-owners/site.deploy-build-determinism.json` 的 `write_api` 列了 `scripts/merge-preflight.mjs::workersBuildCheckVerdict`），看着像概念范围画大了：只碰合并前扫描别处的改动也被算进这个概念的热点，导致误触发方向检查。
 
 ### 0. 一句话根因
 
@@ -40,7 +42,7 @@
 ### 5. 这一整块归谁（P0）
 
 这一整块：从 PR 的 diff 判断「这次是不是在接入或扩模型能力」，据此决定 PR 正文要不要交能力矩阵
-归谁：scripts/model-capability-matrix.mjs:93（classifyModelIntegration，判据唯一主人）、scripts/pr-judgement-lib.mjs:222（diffSideByFile，新增行和删除行的唯一解析）、scripts/lib/prChanges.mjs:43（prChanges，取数唯一入口）
+归谁：scripts/model-capability-matrix.mjs:93（classifyModelIntegration，判据唯一主人）、scripts/lib/prChanges.mjs:26（diffSideByFile，新增行和删除行的唯一解析，本 PR 从 pr-judgement-lib.mjs 整块搬来）、scripts/lib/prChanges.mjs:61（prChanges，取数唯一入口）
 我们哪里绕开了它：没有绕开主人，是主人自己的判据只看一侧。原来的 scripts/model-capability-matrix.mjs `classifyModelIntegration` 只读 addedByFile，prChanges 也只交新增行（package.json 的删除行是另一段单独解析）。
 
 通用部分（git diff 的新增 / 删除行）直接用 git 的统一 diff 格式（https://git-scm.com/docs/git-diff），不另写解析器以外的东西。「哪些写法算模型能力」是领域判断，没有现成库能做。
@@ -65,7 +67,8 @@
   - 关键词多出来才算接入；
   - 入口文件按接上的模块记账；
   - 档案文件整份搬家。
-- `scripts/pr-judgement-lib.node-test.mjs`：新增「删除行和新增行是同一份 diff 解析的两侧」。
-- `prChanges` 改完前后对拍：4 段真实区间，`files`、`addedByFile`、`packageRemovedLines` 逐项相同，其中两段有 `package.json` 删行。
+- `scripts/pr-judgement-lib.node-test.mjs`：新增「删除行和新增行是同一份 diff 解析的两侧」（解析搬到 `scripts/lib/prChanges.mjs` 后从那里导入）。
+- `scripts/pr-body-criteria.node-test.mjs`：新增「package.json 删掉的门岗命令经总入口从 removedByFile 取」。`package.json` 被删的行原来由 `prChanges` 单独解析一遍，现在只从 `removedByFile` 取，这条用例钉住这条路没断（故意不去掉「-」前缀时它判红）。
+- 改完前后对拍：7 段真实区间，`files`、`addedByFile` 逐项相同，`evaluatePrJudgement` 的规则与门岗结论逐项相同。其中 5 段有 `package.json` 删行，2 段（6c95e9c6a、2cd3b0ecf）真删了门岗命令，新旧都点出 `package.json`。
 
 复查：2027-01-03 前，看下一个拆 `electron/catalog` 或 `electron/shared/{modelArchetypes,videoCapabilities}` 文件的 PR，门岗是否判 touch。不是就重开。

@@ -441,7 +441,7 @@ test('本地 diff 的格式用参数钉死：仓库里设了 diff.noprefix / dif
   ])
   assert.equal(cleanChanges.addedByFile.get('src/workbench/ai/stream.ts'), '+export const c = new AbortController()')
   assert.equal(cleanChanges.addedByFile.get('docs/中文说明.md'), '+二')
-  assert.deepEqual(cleanChanges.packageRemovedLines, ['    "check:x": "node scripts/check-x.mjs",'])
+  assert.equal(cleanChanges.removedByFile.get('package.json'), '-    "check:x": "node scripts/check-x.mjs",')
   assert.match(clean.out, /四类：命中（[^）]*可打断/)
   assert.match(clean.out, /没点名：[^\n]*package\.json/)
   // 再把会改 diff 输出的配置全打开：结果逐字不变

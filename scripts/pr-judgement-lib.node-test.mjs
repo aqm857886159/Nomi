@@ -10,8 +10,6 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
-  addedLinesByFile,
-  removedLinesByFile,
   checkProtectedScope,
   checkRouting,
   checkRoutingCard,
@@ -29,6 +27,7 @@ import {
   processTieringEnforced,
   toolGaps,
 } from './pr-judgement-lib.mjs'
+import { addedLinesByFile, removedLinesByFile } from './lib/prChanges.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const table = loadRoutingTable()

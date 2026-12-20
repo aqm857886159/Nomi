@@ -131,7 +131,7 @@ function main() {
     console.error(`✖ 拿不到 base 上的路由政策表（${ROUTING_FILE}），无法判——不拿 PR 头上的版本顶替`)
     return 1
   }
-  const { files, addedByFile, removedByFile, packageRemovedLines } = prChanges({ git, base, head: 'HEAD', contentScope: policyTable.abortSignal?.scope })
+  const { files, addedByFile, removedByFile } = prChanges({ git, base, head: 'HEAD', contentScope: policyTable.abortSignal?.scope })
   // 逃逸账本一条一个文件：条目被删 = 条目文件在 base 有、HEAD 没有；转 fixed 看两版（同一份 ledgerChanges）。
   const ledger = { transitions: [], ids: [], removed: [], settledContracts: [], preparedContracts: [] }
   if (files.some((file) => escapeIdOfPath(file.path))) {
@@ -167,7 +167,7 @@ function main() {
   const headAllowlist = touchedAllowlist
     ? (files.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(show('HEAD', GENERATED_ALLOWLIST_FILE)))
     : undefined
-  const result = evaluatePrBody({ body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, packageRemovedLines, contracts, ledger, createdAt: prCreatedAt(), stage, scenarios, table: policyTable })
+  const result = evaluatePrBody({ body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, contracts, ledger, createdAt: prCreatedAt(), stage, scenarios, table: policyTable })
   const priorArtErrors = checkPriorArtAlongside({ base, files, body: pr.body, show })
   const categories = result.judgement.inferred.categories.map((category) => category.label)
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：路径推出的类别 = ${categories.length ? categories.join('、') : '（无）'}`)
