@@ -7,7 +7,8 @@
 //   · 1280×800、1280×720、1100×720：新建图片 / 视频 / 文字节点后，底栏最下面一行的按钮点得到、加节点条每个按钮点得到（elementFromPoint 命中自己）；
 //     选着节点再点一次「图片」，多出一个图片节点：落在屏里就渲染出来，落在屏外就亮「新节点在…」且方向指向它所在那一侧，视口不动；
 //   · 每次新建：生成框整块在舞台里就不许亮「生成面板在…」；伸出舞台被裁就必须亮（#2005 第 3 轮：程序不挪画布，被裁就在边缘说一次）。
-//     伸进停靠条那一带不算被挡：停靠条按 2026-10-10 验收规则给生成框让位（useCanvasChromeOcclusion），走查顺带核它真让了（压住处点到的是生成框）；
+//     伸进停靠条那一带不算被挡：停靠条按 2026-10-10 验收规则给生成框让位（useCanvasChromeOcclusion），凡叠着都核它真让了（压住处点到的是生成框）；
+//   · 出一张略竖的图（1024×1180）：生成框只往下挪、大小不变，落进停靠条那一带、仍在舞台里 → 停靠条跟着让位、不亮提示、视口不动；
 //   · 9:16 出图（2026-12-19 付费体检 Mac2 任务 4 第 1 项）：方图节点出了竖图、生成框被顶出舞台 → 亮「生成面板在下方」、视口不动；点它 → 生成框整块进空地、提示消失；
 //   · 真人那条路（1100×720，假供应商连着模型，零额度）：新建图片节点 → 参数里点 9:16 → 再点 2:3。连了模型底栏会折成两行、伸进停靠条那一带，
 //     生成框整块看得见就不许亮提示（#2005 第 3 轮真窗查出的误报：曾亮「生成面板在下方」并盖在生成框自己的模型按钮上），视口不动；
@@ -156,12 +157,13 @@ function composerWhole(m) {
     && m.composer.y >= m.stage.y - 0.5 && m.composer.bottom <= m.stage.y + m.stage.h + 0.5
 }
 
-/** 生成框整块在舞台里 ⇔ 不亮「生成面板在…」；在舞台里时停靠条真给它让了位；亮的时候文案和方向对得上、点得到。 */
+/** 生成框整块在舞台里 ⇔ 不亮「生成面板在…」；凡和停靠条叠着，停靠条都真给它让了位；亮的时候文案和方向对得上、点得到。 */
 function checkComposerHint(label, m, locale) {
   const whole = composerWhole(m)
   if (whole === null) return
   if (whole && m.composerHint) fail(`${label}：生成框整块在舞台里（${JSON.stringify(m.composer)}），却亮了「${m.composerHint.text}」`)
-  if (whole && m.dockOverComposer?.length) fail(`${label}：停靠条 ${m.dockOverComposer.join(' / ')} 盖在生成框上，没让位（2026-10-10 验收规则）`)
+  // 不分整块与否：提示按舞台判的前提就是停靠条让位，它慢一拍时生成框被盖、又没提示（#2005 第 3 轮出图只挪位置那一下抓到）。
+  if (m.dockOverComposer?.length) fail(`${label}：停靠条 ${m.dockOverComposer.join(' / ')} 盖在生成框上（${JSON.stringify(m.composer)}），没让位（2026-10-10 验收规则）`)
   if (!whole && !m.composerHint) fail(`${EDGE_HINT_ASSERT}：${label}：生成框伸出舞台（${JSON.stringify(m.composer)}，舞台 ${JSON.stringify(m.stage)}），边缘没有「生成面板在…」`)
   if (m.composerHint) {
     if (m.composerHint.board !== EDGE_HINT_BOARD) fail(`${EDGE_HINT_ASSERT}：${label}：「${m.composerHint.text}」没带拍板图锚点 data-board="${EDGE_HINT_BOARD}"`)
@@ -227,6 +229,23 @@ async function checkPaste(win, tag) {
   if (!sameCanvasViewport(before, after)) fail(`${tag} 粘贴：视口变了 ${JSON.stringify(before)} → ${JSON.stringify(after)}`)
 }
 
+/** 经 E2E 桥给选中的图片节点写一张 1024×height 的结果（零额度，不打供应商）。 */
+const writeImageResult = (win, height) => win.evaluate((h) => {
+  const store = window.__nomiCanvasStore.getState()
+  const id = store.selectedNodeIds[0]
+  const node = store.nodes.find((entry) => entry.id === id)
+  const canvas = document.createElement('canvas')
+  canvas.width = 1024
+  canvas.height = h
+  const ctx = canvas.getContext('2d')
+  ctx.fillStyle = '#6b7c93'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  store.updateNode(id, {
+    result: { id: `${id}-r${h}`, type: 'image', url: canvas.toDataURL('image/png'), previewState: 'source' },
+    meta: { ...node.meta, imageWidth: 1024, imageHeight: h, imageAspectRatio: 1024 / h },
+  })
+}, height)
+
 /** 9:16 出图：方图节点出了竖图（E2E 桥写结果，不打供应商），生成框被顶下去 → 亮提示、视口不动；点提示 → 生成框进空地、提示消失。 */
 async function checkPortraitResult(win, tag, locale) {
   await addCanvasNode(win, 'image')
@@ -235,25 +254,23 @@ async function checkPortraitResult(win, tag, locale) {
   const fresh = await measure(win)
   checkComposerHint(`${tag} 9:16 出图前`, fresh, locale)
   const before = await readCanvasViewport(win)
-  await win.evaluate(() => {
-    const store = window.__nomiCanvasStore.getState()
-    const id = store.selectedNodeIds[0]
-    const node = store.nodes.find((entry) => entry.id === id)
-    const canvas = document.createElement('canvas')
-    canvas.width = 1024
-    canvas.height = 1792
-    const ctx = canvas.getContext('2d')
-    ctx.fillStyle = '#6b7c93'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    store.updateNode(id, {
-      result: { id: `${id}-portrait`, type: 'image', url: canvas.toDataURL('image/png'), previewState: 'source' },
-      meta: { ...node.meta, imageWidth: 1024, imageHeight: 1792, imageAspectRatio: 1024 / 1792 },
-    })
-  })
+  // 先出一张略竖的图（1024×1180）：生成框只往下挪、大小不变，落进停靠条那一带、仍整块在舞台里。
+  // 这一下停靠条必须跟着让位、不亮提示（曾慢一拍：加节点条压住生成框的模型那一行，又没提示）。
+  await writeImageResult(win, 1180)
+  await win.waitForTimeout(900)
+  const band = await measure(win)
+  console.log(`${tag} dock-band result: ${JSON.stringify({ composer: band.composer, topDock: band.topDock, stage: band.stage, hint: band.composerHint, dockOverComposer: band.dockOverComposer })}`)
+  await screenshotSettled(win, { path: path.join(shotsDir, `${tag}.dock-band-result.png`) })
+  if (!MEASURE_ONLY) {
+    if (!(composerWhole(band) && band.topDock !== null && band.composer.bottom > band.topDock + 0.5)) fail(`${tag} 1024×1180 出图：生成框应整块在舞台里、又伸进停靠条那一带（这一步复现现场），实测 ${JSON.stringify(band.composer)}，停靠条上沿 ${band.topDock}`)
+    checkComposerHint(`${tag} 1024×1180 出图`, band, locale)
+    if (!sameCanvasViewport(before, await readCanvasViewport(win))) fail(`${tag} 1024×1180 出图：程序挪了画布`)
+  }
+  await writeImageResult(win, 1792)
   await win.waitForTimeout(900)
   const landed = await measure(win)
   const still = await readCanvasViewport(win)
-  console.log(`${tag} 9:16 landed: ${JSON.stringify({ node: landed.node, composer: landed.composer, topDock: landed.topDock, hint: landed.composerHint, before, still })}`)
+  console.log(`${tag} 9:16 landed: ${JSON.stringify({ node: landed.node, composer: landed.composer, topDock: landed.topDock, hint: landed.composerHint, dockOverComposer: landed.dockOverComposer, before, still })}`)
   await screenshotSettled(win, { path: path.join(shotsDir, `${tag}.portrait-result.png`) })
   if (MEASURE_ONLY) return
   if (!sameCanvasViewport(before, still)) fail(`${tag} 9:16 出图：程序挪了画布 ${JSON.stringify(before)} → ${JSON.stringify(still)}`)
