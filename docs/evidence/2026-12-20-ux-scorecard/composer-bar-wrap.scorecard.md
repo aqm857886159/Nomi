@@ -1,7 +1,7 @@
 # 体验成绩单：窄窗下模型名写全：生成底栏一行放不下就整组折成两行（D-1220-bar-wrap-full-name）
 
 - 改动：窄窗下模型名写全：生成底栏一行放不下就整组折成两行（D-1220-bar-wrap-full-name）
-- 验收 head：`d198a7c3e8cdf0da0beab9c241a55024ba032e68`（走查跑在这个提交；之后的 0d6f54407 只改两处注释（量具写明 16:9），产品代码相同）
+- 验收 head：`d198a7c3e8cdf0da0beab9c241a55024ba032e68`（走查跑在这个提交。之后 0d6f54407 只改两处注释；76fa1ff40 给底栏模型格、参数摘要加了 data-board 属性（不改样子），实验室五条走查和锚点落地在合入 main 后的 HEAD 上重跑过）
 - 场景 id：`storyboard-row-narrow-window-full-model-name`
 - 谁验：L-bar-wrap（实现线自走；独立验收由 V-barwrap 另做）（实现线真窗走查）
 - 日期：2026-12-20

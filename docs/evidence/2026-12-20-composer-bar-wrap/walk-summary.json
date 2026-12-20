@@ -1,6 +1,6 @@
 {
  "walk": "L-bar-wrap 一次性真窗走查（Electron 隔离资料库、占位 key、回环假供应商；不入库的线内脚本）",
- "head": "d198a7c3e（之后 0d6f54407 只改注释）",
+ "head": "d198a7c3e（真窗走查跑在这里；之后 0d6f54407 只改注释，76fa1ff40 只加 data-board 属性）",
  "date": "2026-12-20",
  "finalRun": {
   "start": "09:13:27",

@@ -3,14 +3,23 @@
   "change": {
     "title": "窄窗下模型名写全：生成底栏一行放不下就整组折成两行（D-1220-bar-wrap-full-name）",
     "headSha": "d198a7c3e8cdf0da0beab9c241a55024ba032e68",
-    "headNote": "走查跑在这个提交；之后的 0d6f54407 只改两处注释（量具写明 16:9），产品代码相同",
+    "headNote": "走查跑在这个提交。之后 0d6f54407 只改两处注释；76fa1ff40 给底栏模型格、参数摘要加了 data-board 属性（不改样子），实验室五条走查和锚点落地在合入 main 后的 HEAD 上重跑过",
     "userCan": "窗口拉到最窄 700，在分镜表每一行看清完整的模型名，点模型、点参数、用 Tab 走到「生成」",
-    "added": ["底栏一行放不下时整组折成两行：模型与方式在上，参数摘要、工具和生成钮在下一行靠右"],
-    "changed": ["窄窗下模型名不再加省略号"],
-    "removed": ["底栏外框校准走查 composer-bar-yield-calibration（量的是已删的单行让位路径）"]
+    "added": [
+      "底栏一行放不下时整组折成两行：模型与方式在上，参数摘要、工具和生成钮在下一行靠右"
+    ],
+    "changed": [
+      "窄窗下模型名不再加省略号"
+    ],
+    "removed": [
+      "底栏外框校准走查 composer-bar-yield-calibration（量的是已删的单行让位路径）"
+    ]
   },
   "scenarioId": "storyboard-row-narrow-window-full-model-name",
-  "verifier": { "line": "L-bar-wrap（实现线自走；独立验收由 V-barwrap 另做）", "kind": "实现线真窗走查" },
+  "verifier": {
+    "line": "L-bar-wrap（实现线自走；独立验收由 V-barwrap 另做）",
+    "kind": "实现线真窗走查"
+  },
   "date": "2026-12-20",
   "machine": {
     "source": "walk-log",
@@ -70,22 +79,51 @@
   },
   "human": {
     "seq": null,
-    "events": { "misclicks": null, "backtracks": null, "helpRequests": null, "firstAttemptSuccess": null },
+    "events": {
+      "misclicks": null,
+      "backtracks": null,
+      "helpRequests": null,
+      "firstAttemptSuccess": null
+    },
     "note": "没有真人做过这个任务"
   },
   "guardrails": [
-    { "name": "不花钱：假供应商只收到 GET", "result": "pass", "evidence": "walk-summary.json：providerCalls 6，nonGet 0" },
-    { "name": "宽窗不变：1280 下六行都只有一行", "result": "pass", "evidence": "walk-summary.json 的 at1280" },
-    { "name": "生成钮在最后一行最右、可点件中心点都点得到自己", "result": "pass", "evidence": "walk-summary.json 的 rows.genLastRight 与 census.hit" },
-    { "name": "Windows 字体下同样不截", "result": "unverified", "evidence": "本机没有 Windows，没跑" }
+    {
+      "name": "不花钱：假供应商只收到 GET",
+      "result": "pass",
+      "evidence": "walk-summary.json：providerCalls 6，nonGet 0"
+    },
+    {
+      "name": "宽窗不变：1280 下六行都只有一行",
+      "result": "pass",
+      "evidence": "walk-summary.json 的 at1280"
+    },
+    {
+      "name": "生成钮在最后一行最右、可点件中心点都点得到自己",
+      "result": "pass",
+      "evidence": "walk-summary.json 的 rows.genLastRight 与 census.hit"
+    },
+    {
+      "name": "Windows 字体下同样不截",
+      "result": "unverified",
+      "evidence": "本机没有 Windows，没跑"
+    }
   ],
   "friction": {
     "moment": "在分镜行的模型菜单里选完模型，这一行被选中，「已选 1 镜」浮条盖住下一行底栏（老问题，不是本 PR 引起的）",
     "decision": "不在本 PR 修；带原因推断（行 onClick 被菜单 portal 里的选项冒泡触发）和修法报协调另派"
   },
   "unverified": [
-    { "item": "真人 SEQ 与误点 / 回退", "owner": "协调", "recheck": "有真人试用时补" },
-    { "item": "Windows 真窗", "owner": "V-barwrap 或 Windows 线", "recheck": "独立验收时在 Windows 跑一次 700 宽 16:9" }
+    {
+      "item": "真人 SEQ 与误点 / 回退",
+      "owner": "协调",
+      "recheck": "有真人试用时补"
+    },
+    {
+      "item": "Windows 真窗",
+      "owner": "V-barwrap 或 Windows 线",
+      "recheck": "独立验收时在 Windows 跑一次 700 宽 16:9"
+    }
   ],
   "evidence": [
     "docs/evidence/2026-12-20-composer-bar-wrap/walk-summary.json",
