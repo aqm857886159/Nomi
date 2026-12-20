@@ -175,7 +175,7 @@ export function evaluateNightlyGate({ candidateSha, repository, run, expected, j
   if (run.conclusion !== (failedBatches.size ? 'failure' : 'success')) errors.push('Nightly conclusion and results disagree')
   for (const { walk } of result.failed) {
     const waiver = waivers.get(walk)
-    if (waiver) warnings.push(`::warning::WAIVED ${walk} owner=${waiver.owner} expires_on=${waiver.expires_on}`)
+    if (waiver) warnings.push(`::warning title=release-nightly-gate::WAIVED ${walk} owner=${waiver.owner} expires_on=${waiver.expires_on}`)
     else {
       blockingWalks.push(walk)
       errors.push(`Unwaived red walk: ${walk}`)

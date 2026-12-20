@@ -125,7 +125,7 @@ test('valid waiver through its inclusive UTC end date — PASS with explicit aud
     input.run.event = 'workflow_dispatch'
     const result = evaluateNightlyGate(input)
     assert.equal(result.ok, true, result.errors.join('\n'))
-    assert.deepEqual(result.warnings, [`::warning::WAIVED ${waiver.walk} owner=@test-owner expires_on=${expires_on}`])
+    assert.deepEqual(result.warnings, [`::warning title=release-nightly-gate::WAIVED ${waiver.walk} owner=@test-owner expires_on=${expires_on}`])
     assert.deepEqual(result.blockingWalks, [])
   }
 })
