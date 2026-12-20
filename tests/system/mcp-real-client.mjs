@@ -36,20 +36,38 @@ export function parseMcpServerNames(configText = '') {
   return names
 }
 
+function resolveRealPath(targetPath) {
+  const resolved = path.resolve(targetPath)
+  const pending = []
+  let cursor = resolved
+  while (!fs.existsSync(cursor)) {
+    const parent = path.dirname(cursor)
+    if (parent === cursor) return resolved
+    pending.unshift(path.basename(cursor))
+    cursor = parent
+  }
+  return path.join(fs.realpathSync(cursor), ...pending)
+}
+
 function assertIsolatedNomiEnv(env) {
-  const required = ['NOMI_MCP_STDIO', 'NOMI_ELECTRON_USER_DATA_DIR', 'NOMI_SETTINGS_DIR', 'NOMI_PROJECTS_DIR', 'NOMI_CAPABILITY_DIR']
+  const required = ['NOMI_MCP_STDIO', 'NOMI_ELECTRON_USER_DATA_DIR', 'NOMI_SETTINGS_DIR', 'NOMI_PROJECTS_DIR', 'NOMI_CAPABILITY_DIR', 'NOMI_HOST_CONFIG_ROOT']
   for (const key of required) {
     if (!env || typeof env[key] !== 'string' || !env[key].trim()) throw new Error(`Codex MCP env missing ${key}`)
   }
   if (env.NOMI_MCP_STDIO !== '1') throw new Error('Codex MCP env requires NOMI_MCP_STDIO=1')
-  const root = path.resolve(env.NOMI_SETTINGS_DIR)
-  const tempRoot = path.resolve(os.tmpdir())
+  const root = resolveRealPath(env.NOMI_SETTINGS_DIR)
+  const tempRoot = resolveRealPath(os.tmpdir())
   const relativeRoot = path.relative(tempRoot, root)
   if (!relativeRoot || relativeRoot === '..' || relativeRoot.startsWith(`..${path.sep}`) || path.isAbsolute(relativeRoot)) {
     throw new Error('Codex MCP isolation root must be a child of the system temp directory')
   }
-  for (const [key, child] of [['NOMI_ELECTRON_USER_DATA_DIR', 'user-data'], ['NOMI_PROJECTS_DIR', 'projects'], ['NOMI_CAPABILITY_DIR', 'capability']]) {
-    if (path.resolve(env[key]) !== path.join(root, child)) throw new Error(`Codex MCP env ${key} must be inside the isolation root`)
+  for (const [key, child] of [
+    ['NOMI_ELECTRON_USER_DATA_DIR', 'user-data'],
+    ['NOMI_PROJECTS_DIR', 'projects'],
+    ['NOMI_CAPABILITY_DIR', 'capability'],
+    ['NOMI_HOST_CONFIG_ROOT', 'host-config'],
+  ]) {
+    if (resolveRealPath(env[key]) !== path.join(root, child)) throw new Error(`Codex MCP env ${key} must be inside the isolation root`)
   }
 }
 
@@ -132,11 +150,13 @@ function parseArgs(argv) {
 export async function main(argv = process.argv.slice(2)) {
   const { client, dryRun } = parseArgs(argv)
   const dirs = makeIsolatedDirs('nomi-real-client-')
+  const hostConfigDir = path.join(dirs.tempRoot, 'host-config')
+  fs.mkdirSync(hostConfigDir, { recursive: true })
   process.once('exit', () => { fs.rmSync(dirs.tempRoot, { recursive: true, force: true }) })
   const fixture = seedProject(dirs.projectsDir, dirs.settingsDir)
   const electron = process.platform === 'win32' ? require('electron') : require('electron')
   const nomiArgs = [repoRoot]
-  const nomiEnv = { ...process.env, NOMI_MCP_STDIO: '1', NOMI_ELECTRON_USER_DATA_DIR: dirs.userDataDir, NOMI_SETTINGS_DIR: dirs.settingsDir, NOMI_PROJECTS_DIR: dirs.projectsDir, NOMI_CAPABILITY_DIR: dirs.capabilityDir }
+  const nomiEnv = { ...process.env, NOMI_MCP_STDIO: '1', NOMI_ELECTRON_USER_DATA_DIR: dirs.userDataDir, NOMI_SETTINGS_DIR: dirs.settingsDir, NOMI_PROJECTS_DIR: dirs.projectsDir, NOMI_CAPABILITY_DIR: dirs.capabilityDir, NOMI_HOST_CONFIG_ROOT: hostConfigDir }
   const before = captureFingerprint()
   let command; let args; let env = nomiEnv; let configFile
   if (client === 'codex') {
@@ -158,6 +178,7 @@ export async function main(argv = process.argv.slice(2)) {
       NOMI_SETTINGS_DIR: dirs.settingsDir,
       NOMI_PROJECTS_DIR: dirs.projectsDir,
       NOMI_CAPABILITY_DIR: dirs.capabilityDir,
+      NOMI_HOST_CONFIG_ROOT: hostConfigDir,
     } })
     const codexArgs = ['exec', '--skip-git-repo-check', ...overrides.flatMap((value) => ['-c', value]), '列出 nomi 服务器的工具名，并调用 nomi_read 的只读 projects 工具，把结果原样贴出。']
     if (process.platform === 'win32') {
@@ -168,7 +189,7 @@ export async function main(argv = process.argv.slice(2)) {
     else { command = 'codex'; args = codexArgs }
   } else {
     configFile = path.join(dirs.tempRoot, 'mcp-config.json')
-    fs.writeFileSync(configFile, JSON.stringify({ mcpServers: { nomi: { command: electron, args: nomiArgs, env: { NOMI_MCP_STDIO: '1', NOMI_ELECTRON_USER_DATA_DIR: dirs.userDataDir, NOMI_SETTINGS_DIR: dirs.settingsDir, NOMI_PROJECTS_DIR: dirs.projectsDir, NOMI_CAPABILITY_DIR: dirs.capabilityDir } } } }, null, 2))
+    fs.writeFileSync(configFile, JSON.stringify({ mcpServers: { nomi: { command: electron, args: nomiArgs, env: { NOMI_MCP_STDIO: '1', NOMI_ELECTRON_USER_DATA_DIR: dirs.userDataDir, NOMI_SETTINGS_DIR: dirs.settingsDir, NOMI_PROJECTS_DIR: dirs.projectsDir, NOMI_CAPABILITY_DIR: dirs.capabilityDir, NOMI_HOST_CONFIG_ROOT: hostConfigDir } } } }, null, 2))
     command = 'claude'; args = ['-p', '--no-session-persistence', '--strict-mcp-config', '--mcp-config', configFile, '列出 nomi 服务器的工具名，并调用 nomi_read 的只读 projects 工具，把结果原样贴出。']
   }
   console.log(JSON.stringify({ client, fixture, command, args, overrides: client === 'codex' ? args.slice(3, -1) : configFile }, null, 2))

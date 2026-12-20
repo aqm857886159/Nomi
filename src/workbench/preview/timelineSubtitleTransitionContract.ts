@@ -1,4 +1,5 @@
 import type { TimelineState } from '../timeline/timelineTypes'
+import { modelText } from '../ai/systemPrompt/modelText'
 
 /**
  * The timeline is the last hand-off before export. This small contract keeps
@@ -107,15 +108,15 @@ export function validateDraftFilmTimeline(input: DraftFilmTimeline): DraftFilmVa
   const shotIds = new Set<string>()
   for (let index = 0; index < clips.length; index += 1) {
     const clip = clips[index]
-    if (typeof clip.shotId !== 'string' || !clip.shotId.trim()) fail(`镜头 ${index + 1} 缺少 shotId / clip ${index + 1} has no shotId`)
-    if (shotIds.has(clip.shotId)) fail(`重复镜头 shotId: ${clip.shotId} / duplicate shotId: ${clip.shotId}`)
+    if (typeof clip.shotId !== 'string' || !clip.shotId.trim()) fail(modelText`镜头 ${index + 1} 缺少 shotId / clip ${index + 1} has no shotId`)
+    if (shotIds.has(clip.shotId)) fail(modelText`重复镜头 shotId: ${clip.shotId} / duplicate shotId: ${clip.shotId}`)
     shotIds.add(clip.shotId)
     const startFrame = nonNegativeInteger(clip.startFrame, `clips[${index}].startFrame`)
     const endFrame = positiveInteger(clip.endFrame, `clips[${index}].endFrame`)
-    if (endFrame <= startFrame) fail(`镜头 ${clip.shotId} 的时间区间无效 / clip ${clip.shotId} has an invalid range`)
-    if (endFrame > durationFrames) fail(`镜头 ${clip.shotId} 超出成片时长 / clip ${clip.shotId} exceeds film duration`)
+    if (endFrame <= startFrame) fail(modelText`镜头 ${clip.shotId} 的时间区间无效 / clip ${clip.shotId} has an invalid range`)
+    if (endFrame > durationFrames) fail(modelText`镜头 ${clip.shotId} 超出成片时长 / clip ${clip.shotId} exceeds film duration`)
     if (index > 0 && startFrame !== clips[index - 1].endFrame) {
-      fail(`镜头时间轴必须连续，${clips[index - 1].shotId} 与 ${clip.shotId} 之间有空隙或重叠 / clips must be contiguous: gap or overlap between ${clips[index - 1].shotId} and ${clip.shotId}`)
+      fail(modelText`镜头时间轴必须连续，${clips[index - 1].shotId} 与 ${clip.shotId} 之间有空隙或重叠 / clips must be contiguous: gap or overlap between ${clips[index - 1].shotId} and ${clip.shotId}`)
     }
   }
   if (clips[0].startFrame !== 0 || clips[clips.length - 1].endFrame !== durationFrames) {
@@ -126,8 +127,8 @@ export function validateDraftFilmTimeline(input: DraftFilmTimeline): DraftFilmVa
   for (const [index, subtitle] of input.subtitles.entries()) {
     const startFrame = nonNegativeInteger(subtitle.startFrame, `subtitles[${index}].startFrame`)
     const endFrame = positiveInteger(subtitle.endFrame, `subtitles[${index}].endFrame`)
-    if (endFrame <= startFrame || endFrame > durationFrames) fail(`字幕 ${index + 1} 的区间无效 / subtitle ${index + 1} has an invalid range`)
-    if (typeof subtitle.text !== 'string' || !subtitle.text.trim()) fail(`字幕 ${index + 1} 为空 / subtitle ${index + 1} is empty`)
+    if (endFrame <= startFrame || endFrame > durationFrames) fail(modelText`字幕 ${index + 1} 的区间无效 / subtitle ${index + 1} has an invalid range`)
+    if (typeof subtitle.text !== 'string' || !subtitle.text.trim()) fail(modelText`字幕 ${index + 1} 为空 / subtitle ${index + 1} is empty`)
   }
 
   if (!Array.isArray(input.transitions)) fail('转场数据不存在 / transition data is missing')
@@ -137,16 +138,16 @@ export function validateDraftFilmTimeline(input: DraftFilmTimeline): DraftFilmVa
     const fromIndex = clipIndexById.get(transition.fromShotId)
     const toIndex = clipIndexById.get(transition.toShotId)
     if (fromIndex === undefined || toIndex === undefined || toIndex !== fromIndex + 1) {
-      fail(`转场 ${index + 1} 必须连接相邻镜头 / transition ${index + 1} must connect adjacent clips`)
+      fail(modelText`转场 ${index + 1} 必须连接相邻镜头 / transition ${index + 1} must connect adjacent clips`)
     }
     const pair = `${transition.fromShotId}->${transition.toShotId}`
-    if (transitionPairs.has(pair)) fail(`重复转场: ${pair} / duplicate transition: ${pair}`)
+    if (transitionPairs.has(pair)) fail(modelText`重复转场: ${pair} / duplicate transition: ${pair}`)
     transitionPairs.add(pair)
     if (transition.durationFrames !== undefined && (!Number.isInteger(transition.durationFrames) || transition.durationFrames <= 0)) {
-      fail(`转场 ${index + 1} 的时长无效 / transition ${index + 1} has an invalid duration`)
+      fail(modelText`转场 ${index + 1} 的时长无效 / transition ${index + 1} has an invalid duration`)
     }
     if (!['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan'].includes(transition.type)) {
-      fail(`转场 ${index + 1} 类型无效 / transition ${index + 1} has an invalid type`)
+      fail(modelText`转场 ${index + 1} 类型无效 / transition ${index + 1} has an invalid type`)
     }
   }
 
@@ -162,10 +163,10 @@ export function validateDraftFilmTimeline(input: DraftFilmTimeline): DraftFilmVa
 export function assertDraftFilmReady(input: DraftFilmTimeline): DraftFilmValidation {
   const summary = validateDraftFilmTimeline(input)
   if (summary.durationSeconds < 25 || summary.durationSeconds > 35) {
-    fail(`成片时长应约 30 秒，当前 ${summary.durationSeconds} 秒 / film should be about 30 seconds, got ${summary.durationSeconds}s`)
+    fail(modelText`成片时长应约 30 秒，当前 ${summary.durationSeconds} 秒 / film should be about 30 seconds, got ${summary.durationSeconds}s`)
   }
-  if (summary.clipCount < 6) fail(`成片至少需要 6 个镜头，当前 ${summary.clipCount} 个 / film needs at least 6 clips, got ${summary.clipCount}`)
+  if (summary.clipCount < 6) fail(modelText`成片至少需要 6 个镜头，当前 ${summary.clipCount} 个 / film needs at least 6 clips, got ${summary.clipCount}`)
   if (summary.subtitleCount === 0) fail('最终成片必须有字幕 / final film must contain subtitles')
-  if (summary.transitionCount < 2) fail(`最终成片至少需要 2 个明确转场（硬切也必须显式声明），当前 ${summary.transitionCount} 个 / final film needs at least 2 explicit transitions (cuts must be authored), got ${summary.transitionCount}`)
+  if (summary.transitionCount < 2) fail(modelText`最终成片至少需要 2 个明确转场（硬切也必须显式声明），当前 ${summary.transitionCount} 个 / final film needs at least 2 explicit transitions (cuts must be authored), got ${summary.transitionCount}`)
   return summary
 }

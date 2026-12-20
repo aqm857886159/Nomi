@@ -27,20 +27,21 @@ import {
 } from '../../../../../electron/shared/modelArchetypes'
 import type { ImageUrlSlot } from '../../model/parameterReferenceSlots'
 import { translateModelDisplayText } from '../../../../i18n/modelDisplayText'
-import { firstFrameLeftEmpty, isImageUploadSlot, listPlacementInputs, normalizeReferenceListMeta, placeUploadedImages, readParkedReferences, readReferenceList, withReferenceList, type UploadPlacement } from './referenceList'
+import { firstFrameLeftEmpty, isImageUploadSlot, listPlacementInputs, normalizeReferenceListMeta, placeUploadedImages, readParkedReferences, readReferenceList, type UploadPlacement } from './referenceList'
 import { readModePreference, withHumanModePreference } from './modePreference'
 import { isLayerSplitMode, layerSplitModeOf, modeForInputs, type ModeForInputsResult, type ModeInput } from '../../../../../electron/shared/modelArchetypes/modeForInputs'
 import { declaredModeParams, type ModeParamsSelection } from '../../../../../electron/shared/modelArchetypes/modeParams'
 import { EDGE_MODE_SLOTS, isTextPromptEdge, referenceAssetKindForNode } from '../../../../../electron/shared/canvas/edgeAdmission'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
+import { findNodeResultUrl } from '../../runner/referenceUrl'
 import { readArchetypeArray } from './archetypeArrayValues'
-export { appendArchetypeArrayValue, archetypeArrayWrite, readArchetypeArray, readArchetypeArrayForWrite, type ArchetypeArrayAppend } from './archetypeArrayValues'
+export { appendArchetypeArrayValue, archetypeArrayWrite, readArchetypeArray, readArchetypeArrayForWrite } from './archetypeArrayValues'
 import {
   modeSlotReach,
   wireReferencedParamKeys,
   type SlotReach,
 } from '../../../../../electron/catalog/referenceReachability'
-export { archetypeModeParams, archetypeModeSourceVideoSlot, localizeModelParameterControl } from './archetypeModePresentation'
+export { archetypeModeParams, archetypeModeSourceVideoSlot } from './archetypeModePresentation'
 import { lowerGenerationIntent, loweringAsArray, type IntentReference } from '../../../../../electron/shared/generationLowering/lowerGenerationIntent'
 import { declarationForMode } from '../../../../../electron/shared/generationLowering/declarationForMode'
 
@@ -128,18 +129,30 @@ export function collectModeInputs(node: Pick<GenerationCanvasNode, 'id' | 'meta'
   const meta = (node.meta || {}) as Record<string, unknown>
   const inputs: ModeInput[] = []
   const nodesById = nodesByIdOf(graph.nodes)
+  const linked = new Map<string, ModeInput[]>()
   for (const edge of graph.edges) {
     if (edge.target !== node.id || edge.targetParamKey) continue
     const source = nodesById.get(edge.source)
     if (!source || isTextPromptEdge(source, node as GenerationCanvasNode, edge.mode)) continue
     const asset = referenceAssetKindForNode(source)
     if (!asset) continue
-    inputs.push({ slots: EDGE_MODE_SLOTS[edge.mode ?? 'reference'], asset })
+    const slots = EDGE_MODE_SLOTS[edge.mode ?? 'reference']
+    const url = findNodeResultUrl(nodesById, edge.source)
+    const prior = url ? linked.get(url) : undefined
+    // 同一素材的副本连到同一用途只占一次。首尾帧用途不同，待生成的边还没有 URL，各自保留位置。
+    if (prior?.some(input => input.asset === asset && input.slots === slots)) continue
+    const input = { slots, asset }
+    inputs.push(input)
+    if (url) linked.set(url, [...(prior ?? []), input])
+  }
+  // 和落格、发送一样，同一素材既有连线又从素材库选过时，保留边的用途，上传不重复占位。
+  const addUpload = (url: string, asset: ModeInput['asset']) => {
+    if (!linked.get(url.trim())?.some(input => input.asset === asset)) inputs.push({ slots: UPLOAD_SLOTS, asset })
   }
   const parked = new Set(readParkedReferences(meta))
-  for (const url of readReferenceList(meta)) if (!parked.has(url)) inputs.push({ slots: UPLOAD_SLOTS, asset: 'image' })
-  for (const url of readArchetypeArray(meta, 'referenceVideoUrls')) if (url) inputs.push({ slots: UPLOAD_SLOTS, asset: 'video' })
-  for (const url of readArchetypeArray(meta, 'referenceAudioUrls')) if (url) inputs.push({ slots: UPLOAD_SLOTS, asset: 'audio' })
+  for (const url of readReferenceList(meta)) if (!parked.has(url)) addUpload(url, 'image')
+  for (const url of readArchetypeArray(meta, 'referenceVideoUrls')) addUpload(url, 'video')
+  for (const url of readArchetypeArray(meta, 'referenceAudioUrls')) addUpload(url, 'audio')
   if (typeof meta.sourceVideoUrl === 'string' && meta.sourceVideoUrl.trim()) inputs.push({ slots: ['source_video', 'video_ref'], asset: 'video' })
   return { inputs, firstFrameEmpty: firstFrameLeftEmpty(meta) }
 }
@@ -250,7 +263,7 @@ export function effectiveArchetypeModeWithInputs(
 }
 
 /** 只有一个节点、没有画布时的输入（节点自己的上传）。 */
-export function lonelyNodeGraph(node: GenerationCanvasNode): ModeGraph {
+function lonelyNodeGraph(node: GenerationCanvasNode): ModeGraph {
   return { nodes: [node], edges: [] }
 }
 
@@ -283,7 +296,7 @@ export function archetypeVariantChoices(archetype: ModelArchetype): ArchetypeVar
 }
 
 /** 当前模式的**单图 frame 槽** → 现有 ImageUrlSlot（首/尾帧，走画布边）。数组槽见 archetypeModeArraySlots。 */
-export function archetypeModeSlots(mode: ArchetypeMode): ImageUrlSlot[] {
+export function archetypeModeSlots(mode: Pick<ArchetypeMode, 'slots'>): ImageUrlSlot[] {
   return mode.slots.flatMap((slot): ImageUrlSlot[] => {
     const flat = FRAME_SLOT_FLAT[slot.kind]
     if (!flat) return []
@@ -305,7 +318,7 @@ export type ArchetypeArraySlot = {
 
 /** 当前模式的**数组**参考槽（角色图 / 视频 / 音频）。meta-only。numbered/caption 由 characterIndexed 决定
  *  ——只有「按序对应 character1..N」的角色槽才标 ①②③ + 给说明；普通参考图（如 video-edit）不标。 */
-export function archetypeModeArraySlots(mode: ArchetypeMode): ArchetypeArraySlot[] {
+export function archetypeModeArraySlots(mode: Pick<ArchetypeMode, 'slots'>): ArchetypeArraySlot[] {
   return mode.slots.flatMap((slot): ArchetypeArraySlot[] => {
     const route = ARRAY_SLOT_ROUTE[slot.kind]
     if (!route) return []
@@ -466,20 +479,6 @@ export function hasAnyArchetypeReference(
     const uploaded = typeof meta?.[metaKey] === 'string' ? (meta[metaKey] as string).trim() : ''
     return Boolean(uploaded || filledValueForSingleSlot(slot.kind, references))
   })
-}
-
-const ARRAY_SLOT_ROUTES = Object.entries(ARRAY_SLOT_ROUTE) as Array<[ArchetypeReferenceSlotKind, ArraySlotRoute]>
-
-/** 还没挑模型的节点：把参考素材先放进对应的持久化列表，等自动选模时再按档案槽落位。 */
-export function withUnplacedArrayReferences(
-  meta: Record<string, unknown>,
-  accept: ArraySlotRoute['accept'],
-  urls: readonly string[],
-): Record<string, unknown> {
-  const route = ARRAY_SLOT_ROUTES.find(([, candidate]) => candidate.accept === accept)?.[1]
-  if (!route) return meta
-  const next = [...new Set([...readArchetypeArray(meta, route.metaKey), ...urls.map((url) => url.trim()).filter(Boolean)])]
-  return accept === 'image' ? withReferenceList(meta, next) : { ...meta, [route.metaKey]: next }
 }
 
 /** 当前模式的 per-mode model enum（HappyHorse 4 端点合 1 靠它；Seedance 各模式同 model → null）。 */

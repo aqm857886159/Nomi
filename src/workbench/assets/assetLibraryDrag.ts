@@ -2,6 +2,7 @@
 // 素材已在池里（画布产出 / 项目文件），拖到画布只需引用其 renderUrl 建 asset 节点，无需重新上传。
 // 与 workspaceFileDrag 同构，但携带 AssetRef 的 origin 线索，便于发送链解析「传输地址」（见 assetTypes.ts 文件头 R1）。
 
+import i18n from '../../i18n'
 import type { AssetDimensions, AssetKind, AssetOrigin } from './assetTypes'
 
 export const ASSET_LIBRARY_DRAG_MIME = 'application/x-nomi-asset-ref'
@@ -23,6 +24,11 @@ export type AssetLibraryDragPayload = {
 
 export function serializeAssetLibraryDrag(payload: AssetLibraryDragPayload | readonly AssetLibraryDragPayload[]): string {
   return JSON.stringify(payload)
+}
+
+/** 拖出去时 text/plain 里的那一行：多选写“N 个素材”，单选写素材名。 */
+export function assetLibraryDragText(count: number, name: string): string {
+  return count > 1 ? i18n.t('assetLibrary.dragCount', { count }) : name
 }
 
 function normalizeAssetLibraryDragItem(value: unknown): AssetLibraryDragPayload | null {

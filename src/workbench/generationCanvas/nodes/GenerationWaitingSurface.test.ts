@@ -42,7 +42,7 @@ describe('waiting surface accessible name', () => {
     for (const phase of ['queued', 'generating', 'finalizing', 'success'] as const) {
       const node: GenerationCanvasNode = phase === 'success'
         ? { ...base, status: 'success', result: { id: 'saved', type: 'image', url: 'blob:saved', previewState: 'source', createdAt: now } }
-        : { ...base, status: phase === 'queued' ? 'queued' : 'running', progress: { phase, updatedAt: now - 3000 } }
+        : { ...base, status: phase === 'queued' ? 'queued' : 'running', progress: { heartbeat: { phase, updatedAt: now - 3000 }, updatedAt: now - 3000 } }
       const feedback = generationFeedback(node, now)
       const face = nodePointerFace({ node, feedback, canvasReady: true })
       const model = {

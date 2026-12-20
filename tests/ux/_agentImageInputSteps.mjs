@@ -80,14 +80,16 @@ export function prepareImages({ codeWord = makeCodeWord() } = {}) {
 // ── 接入页：给 APIMart 手填一个模型 id ─────────────────────────────────────────────
 
 /**
- * 走可见的接入页，像创作者一样：设置 → 模型 → 点 APIMart 那一行 → 「添加其他」→ 手填框敲 id 回车 → 「自检 1 个」→
+ * 走可见的接入页，像创作者一样：设置 → 模型 → APIMart 账户卡的菜单 → 管理模型 → 「添加其他」→ 手填框敲 id 回车 → 「自检 1 个」→
  * 等自检跑完 → 等目录里这一行可用。自检是免费的（拉一次模型清单 + 看说明卡形状），不发生成请求。
  * 返回目录里这一行的事实（供证据与「不知道」档核对）。
  */
 async function addHandTypedModel(win, { vendorKey, modelId, snap }) {
   const L = (key) => uiText('zh-CN', key)
   await openModelSettings(win, { label: '接入：打开模型设置' })
-  await clickOrFail(win.locator(`[data-model-home-connection="${vendorKey}"]`).first(), `模型设置首页上 ${vendorKey} 的连接行`)
+  // 设置首页把已接入的 APIMart 收成顶部账户卡（data-model-account）：连接页从卡上的「更多」菜单里的「管理模型」进，按设置页自己的 data-* 标记找。
+  await clickOrFail(win.locator(`[data-model-account="${vendorKey}"] button[aria-haspopup="menu"]`).first(), `模型设置首页上 ${vendorKey} 的账户卡菜单`)
+  await clickOrFail(win.locator('[data-menu-item="models"]').first(), `${vendorKey} 账户卡菜单里的管理模型`)
   const connection = win.locator(`[data-model-settings-page="connection"][data-model-settings-vendor="${vendorKey}"]`).first()
   await expect(connection, `点连接行后进到 ${vendorKey} 的连接页`).toBeVisible()
   await clickOrFail(connection.getByRole('button', { name: L('onboardingProviders.workspace.addOtherModels'), exact: true }), '连接页上的「添加其他」')
@@ -312,7 +314,7 @@ export async function runImageInputJourney(journey, { walk, paid, images, wirePr
 
 // ── 证据 ───────────────────────────────────────────────────────────────────────
 
-/** 证据摘要写进仓库（docs/evidence/2026-10-27-vision-capability-declared/<paid|rehearsal>/report.json）。落盘前最后一道：不许有 key / 图片数据。 */
-export function writeImageInputEvidence(relativeFile, report, { secrets = [] } = {}) {
-  return writeEvidenceFile(relativeFile, report, { secrets: [envKeyOf(process.env), ...secrets] })
+/** 证据摘要写进 `dir`（调用方给）下的 <paid|rehearsal>/report.json。落盘前最后一道：不许有 key / 图片数据。 */
+export function writeImageInputEvidence(dir, relativeFile, report, { secrets = [] } = {}) {
+  return writeEvidenceFile(dir, relativeFile, report, { secrets: [envKeyOf(process.env), ...secrets] })
 }

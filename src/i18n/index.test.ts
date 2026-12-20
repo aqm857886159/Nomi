@@ -44,6 +44,22 @@ describe('app locale', () => {
     expect(locale.default.t('common.loading')).toBe('加载中')
   })
 
+  it('selects the count form in both inline and imported resources', async () => {
+    installBrowserState('en')
+    const { default: i18n } = await import('./index')
+
+    expect(i18n.t('taskCenter.row.attempts', { count: 1 })).toBe('1 try')
+    expect(i18n.t('taskCenter.row.attempts', { count: 2 })).toBe('2 tries')
+    expect(i18n.t('director.node.incomingImages', { count: 0 })).toBe('0 images')
+    expect(i18n.t('director.node.incomingImages', { count: 1 })).toBe('1 image')
+    expect(i18n.t('shotTable.visionFailedSummary', { count: 1, reason: 'offline' })).toBe('1 shot not read: offline')
+    expect(i18n.t('shotTable.visionFailedSummary', { count: 2, reason: 'offline' })).toBe('2 shots not read: offline')
+
+    await i18n.changeLanguage('zh-CN')
+    expect(i18n.t('shotTable.node.selectedCount', { count: 1 })).toBe('已选 1 镜')
+    expect(i18n.t('shotTable.node.selectedCount', { count: 2 })).toBe('已选 2 镜')
+  })
+
   it('supports only zh-CN and en', async () => {
     installBrowserState()
     const { isAppLocale, SUPPORTED_LOCALES } = await import('./index')

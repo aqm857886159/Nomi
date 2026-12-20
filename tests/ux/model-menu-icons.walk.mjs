@@ -18,16 +18,16 @@ import { expect } from '@playwright/test'
 import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { REPO_ROOT } from './design-lab/labStates.mjs'
 import { assertLabPortOwnership, labPortFor } from './design-lab/labServer.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const ROLE = 'walk-model-menu-icons'
 const HOST = '127.0.0.1'
 const PORT = labPortFor(ROLE)
 const BASE = `http://${HOST}:${PORT}`
 const WITH_EVIDENCE = process.env.EVIDENCE !== '0'
-const EVIDENCE_DIR = WITH_EVIDENCE ? process.env.NOMI_WALK_OUT || makeTempDir('nomi-model-menu-evidence-') : null
+const EVIDENCE_DIR = WITH_EVIDENCE ? walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT }) : null
 const LOCALES = [['zh', 'zh-CN'], ['en', 'en']]
 const SCHEMES = ['light', 'dark']
 
@@ -110,7 +110,7 @@ const readTrigger = (page, locale) => page.evaluate((selector) => {
   const button = document.querySelector(selector)
   if (!button) return null
   const icon = button.querySelector('[data-identity-icon]')
-  const name = [...button.querySelectorAll('span')].find((node) => node.classList.contains('truncate'))
+  const name = button.querySelector('[data-nomi-select-text]') ?? [...button.querySelectorAll('span')].find((node) => node.classList.contains('truncate'))
   return { iconFace: icon?.getAttribute('data-identity-icon-face') ?? null, iconW: icon ? Math.round(icon.getBoundingClientRect().width) : 0, text: name?.textContent?.trim() ?? '', clipped: name ? name.scrollWidth > name.clientWidth + 1 : false, title: button.getAttribute('title') ?? '' }
 }, modelTrigger(locale))
 

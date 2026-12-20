@@ -1,0 +1,155 @@
+{
+  "$comment": "服务商回 400 / 422 把生成拒了、我们说不出具体原因时的失败卡（2026-12-16）。小的可见改动：没走 Claude Design 画布，用生产组件真窗截图交协调审（zh 亮 / en 暗 / en 窄窗，走查 tests/ux/vendor-rejected-honest-reason.walk.mjs 出图）。料取自本板所在 PR 正文的设计卡与验收证据，不另写一份。协调 2026-12-16 审过第 2 轮截图（展开态、原话一行的卡）后，六个元素翻 implemented。",
+  "board": "VendorRejected",
+  "approvedOn": "2026-12-16",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-16",
+    "approver": "Mac 协调（小的可见改动由协调自批，2026-12-14 决定）",
+    "quote": "「大方向点头，可以铺开。」「原话标成『服务商原话』，最多 2 行，超出部分折叠，点开看全文。」「展开 / 收起的开关必须完整可见，并且不能和按钮行重叠。」（协调第 1 轮评审）",
+    "canvas": "生产组件真窗截图（不进仓库）：走查 tests/ux/vendor-rejected-honest-reason.walk.mjs 的 metaso-card / long-collapsed / long-expanded / long-expanded-scrolled 四张 × zh 亮 1280×800、en 暗 1280×800、en 亮 700×720",
+    "source": "协调会话派工 L-vendor-400-honest（秘塔真付费样片上 400 被说成「参数不被接受 / 请检查比例尺寸」）"
+  },
+  "designIntent": "服务商把这次生成拒了、而我们手里没有点名参数的证据时，卡片如实说「服务商拒绝了这次请求」，把服务商原话标成「服务商原话」摆在正文（最多两行、可展开），说明句说原样重试多半还会被拒，主按钮换个模型、重试降为次动作。只有服务商的码点名了参数（invalid_value / unknown_parameter …）才说「参数不被接受」。原因、说明、主次动作、原话放哪只由 electron/shared/observability/errorTaxonomy.ts 的 decideProblem 一处决定，卡片只投影。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "Runway",
+      "url": "https://help.runwayml.com/hc/en-us/sections/51474678698899-Generation-Troubleshooting",
+      "absent": "2026-12-16 查了 Runway 帮助中心 Generation Troubleshooting 一节：原页对本机返回 403，只读到搜索摘要（违规类报错会点名输入里哪一部分出问题；第三方模型的报错更笼统，因为从外部服务商拿到的诊断有限）。应用内的失败卡要登录并花钱触发，本线没看到真截图（缺口）。登记表里 LibTV / TapNow / 即梦 / 可灵 的失败卡本线未查。"
+    },
+    {
+      "url": "https://www.rfc-editor.org/rfc/rfc9457.html",
+      "takeaway": "Problem Details：type 为 about:blank 时 title 只等于状态码本身的意思，detail 写这一次的具体说明。",
+      "decisionImpact": "没码的 400 只说「服务商拒绝了这次请求」，不替服务商补一个更具体的原因；服务商原话就是 detail，放到创作者看得见的正文（reject.provider-quote）。"
+    },
+    {
+      "url": "https://community.openai.com/t/why-am-i-sometimes-getting-a-bad-json-error-status-code-400/407416",
+      "takeaway": "OpenAI 400 时把 error.message 原样给人看，param 字段点名具体参数；JSON 解析失败的原话超过 256 字。",
+      "decisionImpact": "只有码（以后接上的 param）点名参数才说参数不被接受；长原话默认两行、可展开，走查用这句当长夹具（boundarySheet 第 1 行）。"
+    },
+    {
+      "url": "https://replicate.com/docs/topics/predictions/lifecycle",
+      "takeaway": "失败时 status: failed，error 字段原样带模型或平台的话，日志另放。",
+      "decisionImpact": "原话和技术日志分开放：原话进正文，IPC 原文和完整报错只在技术详情（reject.technical-details）。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "失败卡正文 · 服务商原话框",
+      "max": "上限 256 字，超出截断并加「…」，见本 PR 的 vendorHttp 改动（electron/vendor/vendorHttp.ts 的 upstreamMsg）；走查长夹具是 OpenAI 342 字的 JSON 解析原话",
+      "source": "electron/vendor/vendorHttp.ts（upstreamMsg 截断）；tests/ux/vendor-rejected-honest-reason.walk.mjs 长原话场景",
+      "layout": "默认两行收起，量出来放不下才给「展开」，一行放得下不摆开关；展开后原话在自己框里滚，「收起」是框里不收缩的最后一行、整颗可见、不压按钮行，滚到底看得到截断处的「…」；最矮留两行原话加开关，节点再矮交给外层正文区滚",
+      "board": "VendorRejected",
+      "element": "reject.provider-quote"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+    "src/workbench/observability/ErrorDetailsDisclosure.tsx"
+  ],
+  "appearsIn": [
+    { "place": "画布节点失败卡（节点正文遮罩）", "files": ["src/workbench/generationCanvas/nodes/NodeStageSurface.tsx"], "board": "VendorRejected", "element": "reject.provider-quote" },
+    { "place": "画布节点「可找回」卡：原话收在技术详情，正文只讲怎么取回（未单独出图，单测覆盖）", "files": ["src/workbench/generationCanvas/nodes/NodeRecoverableReport.tsx"], "board": "VendorRejected", "element": "reject.technical-details" },
+    { "place": "样片行失败一闪提示：用不提界面元素的中性说明（未单独出图，单测覆盖）", "files": ["src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx"], "board": "VendorRejected", "element": "reject.hint" },
+    { "place": "分镜表节点失败行（SurfaceFailure：原因 + 指向技术详情的说明，未单独出图）", "files": ["src/workbench/generationCanvas/nodes/shotTable/ShotTableNode.tsx"], "board": "VendorRejected", "element": "reject.hint" },
+    { "place": "创作 · AI 改写条失败（SurfaceFailure，未单独出图）", "files": ["src/workbench/creation/aiRewrite/AiRewriteBar.tsx"], "board": "VendorRejected", "element": "reject.hint" },
+    { "place": "时间轴预览导出失败（SurfaceFailure，未单独出图）", "files": ["src/workbench/preview/TimelinePreview.tsx"], "board": "VendorRejected", "element": "reject.hint" },
+    { "place": "Agent 面板错误条：说明指向技术详情（设计实验室 agent-panel-v4 屏 v4-errorbar-request-rejected / -en-dark 两格出图，单测 agentPanelV4ErrorBar.requestRejected.test.tsx）", "files": ["src/workbench/ai/v4/AgentPanelV4Receipt.tsx"], "board": "VendorRejected", "element": "reject.hint" }
+  ],
+  "appearsInExcluded": [
+    { "file": "src/ui/ErrorBoundary.tsx", "reason": "只用通用的 ErrorDetailsDisclosure 折叠块显示应用崩溃报错，不经生成失败分类，不出服务商原话" },
+    { "file": "src/ui/app-shell/UpdateDialog.tsx", "reason": "只用通用折叠块显示更新报错，不经生成失败分类" },
+    { "file": "src/ui/onboarding/ModelPickerScreen.tsx", "reason": "只用通用折叠块显示引导选模型时的报错，不经生成失败分类" },
+    { "file": "src/devlab/designLab/retiredModels/retiredModelsLabKit.tsx", "reason": "下架模型失败卡的设计实验室屏，只出 model-retired 类，不出 request-rejected" }
+  ],
+  "functionCensus": [
+    { "censusId": "VR-1", "function": "看服务商说了什么", "before": "原话只在技术详情里，点开才见", "after": "reject.provider-quote", "placement": "direct", "ifRemoved": "创作者只看到我们的猜测（「请检查比例 / 尺寸」），照着白查参数，不知道服务商真正拒的是什么" },
+    { "censusId": "VR-2", "function": "失败后给下一步", "before": "主按钮「重试」（被归成参数类，class user）", "after": "reject.primary-switch-model", "placement": "direct", "ifRemoved": "原样重试再被拒一次，白等一轮" },
+    { "censusId": "VR-3", "function": "仍要重试 / 复制详情 / 反馈问题", "before": "同一排，放不下收进「⋯」", "after": "reject.secondary-actions", "placement": "direct", "ifRemoved": "确实是临时性拒绝时没法再试，也没法把详情交给我们" },
+    { "censusId": "VR-4", "function": "看完整报错", "before": "技术详情（含原话和 IPC 原文）", "after": "reject.technical-details", "placement": "direct", "ifRemoved": "排查时拿不到完整原文和请求号" },
+    { "censusId": "VR-5", "function": "一眼知道失败归哪类", "before": "「参数不被接受」", "after": "reject.status-title", "placement": "direct", "ifRemoved": "看不出是服务商拒的还是网络 / 余额问题" }
+  ],
+  "priorDecisions": [
+    { "what": "Slice 3：服务商原话只进技术详情，正文只放我们的说明", "source": "docs/design/boards/2026-12-07/source/o-loop-copy.md（O-loop 文案，2026-12-07）", "stillValid": "部分撤回：只对服务商回了话的 request-rejected 与 input 两类，原话进正文；其余类照旧。JSON / HTML / 堆栈 / 我们的占位照旧过滤" },
+    { "what": "失败归哪类只由一个主人判（errorTaxonomy.decideProblem），各界面只投影", "source": "docs/engineering/direction-checks/2026-12-06-error-taxonomy-one-owner.md", "stillValid": "算数：本板的原因、说明、主次动作、原话位置都从它出" },
+    { "what": "失败卡底栏只占一行，放不下从右往左收进「⋯」，永不出卡", "source": "docs/design/boards/2026-12-05/RetiredModels.board.json（retired.fail-footer-overflow，用户 2026-12-06 拍板）", "stillValid": "算数：本板次动作沿用，原话展开不压按钮行" },
+    { "what": "小的可见改动由协调自批，大的（新页面 / 主路径 / 删功能 / 花钱 / 对外）交用户", "source": "协调会话 2026-12-14 决定", "stillValid": "算数：本板只改失败卡正文与主次动作" }
+  ],
+  "elements": [
+    {
+      "id": "reject.status-title",
+      "region": "节点上方状态条",
+      "label": "状态条标题：服务商回了话、没点名参数时写「服务商拒绝了这次请求 / The provider rejected this request」，不再写「参数不被接受」",
+      "change": "changed",
+      "states": ["error", "zh-en", "dark", "narrow"],
+      "component": "src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx（文案取 errorTaxonomy GENERATION 表 requestRejected.reason）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
+      "anchor": "未定",
+      "assertions": ["T2 走查 rejected 场景：卡上出现 requestRejected.reason，不出现「比例 / 尺寸 / ratio / size」", "700×720 窄窗里画布取景把状态条挤到顶栏下面（画布取景现状，不是本板改出来的）"]
+    },
+    {
+      "id": "reject.hint",
+      "region": "失败卡正文说明句",
+      "label": "说明句按界面分三版：有原话摆在旁边时「原样重试多半还会被拒。原话说的能改就改，不能改就换个模型或反馈给我们。」；带技术详情的界面指向技术详情；一闪提示用不提界面元素的中性句；没有可读原话时说服务商没给出可读原因",
+      "change": "changed",
+      "states": ["error", "zh-en", "dark"],
+      "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx（hint 取 bodyQuote.hint；SurfaceFailure 取 describeSurfaceFailure）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
+      "anchor": "未定",
+      "assertions": ["toast / 一闪提示拿不到「照原话改」那句（类型上只有 bodyQuote 带它）", "Agent 错误条的说明指向技术详情（单测）"]
+    },
+    {
+      "id": "reject.provider-quote",
+      "region": "失败卡正文 · 说明句下方",
+      "label": "服务商原话框：前缀「服务商原话：/ Provider message:」，最多两行，放不下给「展开」，展开后框内滚动、「收起」整颗可见不压按钮行；只给 request-rejected 与 input 两类，和技术详情里的原话二选一",
+      "change": "added",
+      "states": ["error", "long-text", "zh-en", "dark", "narrow"],
+      "component": "src/workbench/observability/ErrorDetailsDisclosure.tsx（ProviderQuote）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
+      "anchor": "未定",
+      "assertions": ["一行放得下不摆「展开」", "展开后不把正文区撑出滚动、放不下的部分在原话框里滚、滚到底见末行", "同一句原话不同屏出现两次"]
+    },
+    {
+      "id": "reject.primary-switch-model",
+      "region": "失败卡底栏主按钮",
+      "label": "主按钮「换个模型 / Switch model」，沿用现有 switch-model 动作",
+      "change": "changed",
+      "states": ["error", "zh-en", "dark", "narrow"],
+      "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx（底栏 NomiOverflowRow 主动作）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
+      "anchor": "未定",
+      "assertions": ["T2 走查 rejected 场景与本板走查秘塔场景：主按钮是换个模型"]
+    },
+    {
+      "id": "reject.secondary-actions",
+      "region": "失败卡底栏次动作",
+      "label": "次动作「仍要重试 / 复制详情 / 反馈问题」同一排，放不下从右往左收进「⋯」（RetiredModels 底栏规则不变）",
+      "change": "changed",
+      "states": ["error", "zh-en", "narrow"],
+      "component": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx（底栏 NomiOverflowRow，src/design/NomiOverflowRow.tsx）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
+      "anchor": "未定",
+      "assertions": ["原话展开时底栏仍一行、不被盖住"]
+    },
+    {
+      "id": "reject.technical-details",
+      "region": "失败卡底栏右侧「技术详情」",
+      "label": "技术详情入口：IPC 原文与完整报错只放这里；判成原话放正文的那两类，这里不再重复原话",
+      "change": "unchanged",
+      "states": ["error", "zh-en", "dark"],
+      "component": "src/workbench/observability/ErrorDetailsDisclosure.tsx（TechnicalDetailsToggle / TechnicalDetailsBlock）",
+      "status": "implemented",
+      "owner": "L-vendor-400-honest（本 PR；协调 2026-12-16 审过第 2 轮截图后翻 implemented）",
+      "anchor": "未定",
+      "assertions": ["卡片正文不出现 bad_request_error / HTTP 400 / request_id 等技术词"]
+    }
+  ]
+}

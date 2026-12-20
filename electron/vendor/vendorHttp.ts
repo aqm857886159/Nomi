@@ -9,12 +9,14 @@ import {
   looksLikeLogicalError,
   redactRequestSecrets,
 } from "../ai/requestPipeline";
-import { describeIllegalHeader, findIllegalHeader, isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
+import { illegalHeaderRequestError, isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
 import { fetchVendorWithBaseFallback } from "./vendorBaseFallback";
 import { appFetch } from "../appFetch";
 import type { Vendor } from "../catalog/types";
 import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { isRedirectRefusal, networkFailureDetails, redactNetworkMessage, safeNetworkUrl } from "../networkErrorDetails";
+import { deriveWireIdempotencyKey, requireBoundIdempotencyKey, type BoundIdempotencyKey, type WireIdempotencyKey } from "../shared/generationIdempotencyKey";
+export { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { extractTaskId } from "../ai/requestPipeline";
 import { BoundedResponseError, readBoundedResponseBytes } from "./boundedResponse";
@@ -24,7 +26,7 @@ import { PROVIDER_MEDIA_IDLE_TIMEOUT_MS, providerMediaFileRetrievalTotalMs } fro
 import { createFreshConnectionDispatcher } from "../systemProxy";
 import type { Dispatcher } from "undici";
 import { authorizeSubmitDestination } from "./vendorOutboundGuard";
-import { outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
+import { isTransportLevelFailure, outboundRequestWasNeverWritten } from "../outboundDispatchEvidence";
 import { VendorRequestError, categorizeVendorFailure } from "../shared/vendorFailure";
 // 失败的结构化事实（错误类、类别查表、穿 IPC 的编码）住 shared/vendorFailure：它不碰网络，pi 岛也要引；这里照旧转出去，已有的 import 不用改。
 export { VENDOR_ERROR_IPC_MARKER, VendorRequestError, categorizeVendorFailure, encodeStructuredErrorMessage, encodeVendorErrorMessage } from "../shared/vendorFailure";
@@ -117,6 +119,28 @@ function guardMediaTransfer(controller: AbortController, declaredBytes: number |
   };
 }
 
+type VendorRequestBaseOptions = {
+  maxResponseBytes?: number;
+  fetchImpl?: typeof fetch;
+  retryOnNotWritten?: boolean;
+  idempotencyHeader?: string;
+  logicalSuccessCodes?: readonly (number | string)[];
+};
+
+export type VendorRequestOptions = VendorRequestBaseOptions & (
+  | { retryOnIdempotentFailure: true; idempotencyKey: BoundIdempotencyKey }
+  | { retryOnIdempotentFailure?: false; idempotencyKey?: string }
+);
+
+/** 幂等头的唯一写入口：参数类型是 WireIdempotencyKey，内部身份键 / 普通字符串在类型上塞不进来。 */
+function setWireIdempotencyHeader(headers: Record<string, string>, name: string, value: WireIdempotencyKey): void {
+  // Fetch combines differently cased duplicates into a single comma-separated value.
+  for (const existing of Object.keys(headers)) {
+    if (existing.toLowerCase() === name.toLowerCase()) delete headers[existing];
+  }
+  headers[name] = value;
+}
+
 /**
  * 付费生成提交的共享传输核（JSON 与 multipart 两条 wire 同源，P1 不建并行版）：请求头守卫 → 超时 fetch →
  * 读体 → 逻辑错误信封识别 → 分诊抛 VendorRequestError。`bodyInit` 已是 fetch 可直发的形态
@@ -133,19 +157,21 @@ async function requestVendor(
   signal?: AbortSignal,
   maxResponseBytes = DEFAULT_VENDOR_RESPONSE_MAX_BYTES,
   responseKind: "json" | "binary" | "file" = "json",
-  options: {
+  options: VendorRequestOptions & {
     consumeResponse?: (response: Response, signal: AbortSignal, progress: () => void) => Promise<unknown>;
-    fetchImpl?: typeof fetch;
-    retryOnNotWritten?: boolean;
-    idempotencyKey?: string;
-    idempotencyHeader?: string;
-    logicalSuccessCodes?: readonly (number | string)[];
   } = {},
 ): Promise<unknown | BinaryVendorResponse> {
-  const requestAuthQuery = vendorAuthQueryParams(vendor, apiKey);
-  const finalUrl = appendQueryParams(url, { ...requestAuthQuery, ...query });
   const diagnosticUrl = safeNetworkUrl(url);
   const upperMethod = method.toUpperCase();
+  const requestHeaders = { ...headers };
+  const keyHeader = options.idempotencyHeader?.trim() || "Idempotency-Key";
+  const keyed = options.retryOnIdempotentFailure || (options.retryOnNotWritten && options.idempotencyKey);
+  const wireKey: WireIdempotencyKey | undefined = keyed
+    ? deriveWireIdempotencyKey(requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`))
+    : undefined;
+  if (wireKey) setWireIdempotencyHeader(requestHeaders, keyHeader, wireKey);
+  const requestAuthQuery = vendorAuthQueryParams(vendor, apiKey);
+  const finalUrl = appendQueryParams(url, { ...requestAuthQuery, ...query });
   const hasBody = bodyInit != null;
   // Error payloads are untrusted: upstreams regularly echo credentials in
   // message/detail fields. Exact values from this concrete request are the
@@ -162,46 +188,21 @@ async function requestVendor(
   // 发送前请求头守卫：fetch 遇到码点 > 255 的头值会同步抛 ByteString 错，被下面 catch
   // 误判成「网络超时」让用户白查网络（最常见来源=密钥混进中文/全角字符）。在这里先识别，
   // 抛 auth 类（不可重试）+ 说人话的 upstreamMsg，让错误卡指向「重新粘贴密钥」而非网络。
-  const headerProblem = findIllegalHeader(headers);
-  if (headerProblem) {
-    const { isAuth, message: upstreamMsg } = describeIllegalHeader(headerProblem);
-    throw new VendorRequestError(`Provider request rejected (invalid header) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
-      vendorKey: vendor.key,
-      method: upperMethod,
-      url: diagnosticUrl,
-      upstreamMsg,
-      category: isAuth ? "auth" : "input",
-      retryable: false,
-    });
-  }
+  const headerFailure = illegalHeaderRequestError(requestHeaders, { vendorKey: vendor.key, method: upperMethod, url: diagnosticUrl });
+  if (headerFailure) throw headerFailure;
   const timeoutMs = vendorHttpTimeoutMs();
   const networkMessage = (error: unknown) => redactRequestMessage(
     networkFailureDetails(error)?.message ?? (error instanceof Error ? error.message : String(error)),
     256,
   );
-  const controller = new AbortController();
-  const relayAbort = () => controller.abort(signal?.reason);
-  if (signal?.aborted) relayAbort();
-  else signal?.addEventListener("abort", relayAbort, { once: true });
-  const timer = setTimeout(() => controller.abort(new DOMException("Provider response timeout", "TimeoutError")), timeoutMs);
-  const dispatcher = providerDispatcher(vendor);
   const fetchImpl = options.fetchImpl ?? appFetch;
   const fetchRequest = options.fetchImpl
     ? (target: string, init: RequestInit) => fetchImpl(target, init)
     : (target: string, init: RequestInit) => fetchVendorWithBaseFallback(target, init);
-  const requestHeaders = { ...headers };
-  if (options.retryOnNotWritten && options.idempotencyKey) {
-    requestHeaders[options.idempotencyHeader?.trim() || "Idempotency-Key"] = options.idempotencyKey;
-  }
   // ── 密钥去向：带 key 的请求只去保存时确认的 origin ────────────────────────────────
   // 判据跑在这里而不是更下面，是因为「不扣费」这条承诺就是靠位置成立的：refusal 抛在
   // fetchVendorWithBaseFallback 之前，请求一个字节都没离开本机，供应商不可能计费
   // （与 vendorBaseFallback 文件头第 3 条同一个道理：连接未建立 ⇒ 不可能已计费）。
-  const releaseRequestResources = () => {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", relayAbort);
-    if (dispatcher) void dispatcher.close().catch(() => undefined);
-  };
   const submitRefusal = await authorizeSubmitDestination({
     vendor,
     url: finalUrl,
@@ -215,11 +216,9 @@ async function requestVendor(
   // 接住它，且原样抛出取消原因——与下面 catch 里的 callerCancellation 同一条纪律。
   const cancelledDuringAuthorization = callerCancellation(signal);
   if (cancelledDuringAuthorization) {
-    releaseRequestResources();
     throw cancelledDuringAuthorization;
   }
   if (submitRefusal) {
-    releaseRequestResources();
     throw new VendorRequestError(`Provider request refused by outbound policy at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${submitRefusal}`, {
       vendorKey: vendor.key,
       method: upperMethod,
@@ -233,145 +232,161 @@ async function requestVendor(
   // 付费提交（非 GET/HEAD）每次用**全新连接**，不与任何别的请求共用连接池：共享池里的空闲 keep-alive 连接
   // 可能已被对面关掉，那时抛出的 UND_ERR_SOCKET 和「请求写出去后连接被重置」一模一样，分不清哪个才是「没发出去」。
   // 显式供应商代理（`dispatcher`）本来就是每请求新建的，不重复造。判据与由来见 outboundDispatchEvidence.ts。
+  // FormData generates a new boundary per fetch. Freeze it once for opted-in replays.
+  if (options.retryOnIdempotentFailure && bodyInit instanceof FormData) {
+    const encoded = new Response(bodyInit);
+    requestHeaders["Content-Type"] = encoded.headers.get("content-type")!;
+    bodyInit = await encoded.blob();
+  }
+  const dispatcher = providerDispatcher(vendor);
+  const canRetry = upperMethod !== "GET" && upperMethod !== "HEAD";
   let response: Response;
-  let freshDispatcher: Dispatcher | undefined;
+  let bytes: Buffer;
   let attempt = 0;
-  while (true) {
-    try {
-      if (!dispatcher && upperMethod !== "GET" && upperMethod !== "HEAD") {
-        freshDispatcher = await createFreshConnectionDispatcher(controller.signal, finalUrl);
-      }
-      // 经 vendorBaseFallback：主域被墙（连接从未建立）→ 零额度探测官方备用域 → 换线重发一次。
-      // 仅连接层安全码触发重发；统一出口额外允许的预写重发也最多一轮。
-      response = await fetchRequest(finalUrl, {
-        method: upperMethod,
-        headers: requestHeaders,
-        signal: controller.signal,
-        ...(dispatcher ?? freshDispatcher ? { dispatcher: dispatcher ?? freshDispatcher } : {}),
-        ...(hasBody ? { body: bodyInit } : {}),
-      });
-      break;
-    } catch (error: unknown) {
-      if (freshDispatcher) void freshDispatcher.close().catch(() => undefined);
-      freshDispatcher = undefined;
-      const cancellation = callerCancellation(signal);
-      if (cancellation) {
-        clearTimeout(timer);
-        signal?.removeEventListener("abort", relayAbort);
-        if (dispatcher) void dispatcher.close().catch(() => undefined);
-        throw cancellation;
-      }
-      if (options.retryOnNotWritten && attempt === 0 && upperMethod !== "GET" && upperMethod !== "HEAD"
-        && outboundRequestWasNeverWritten(error)) {
-        attempt += 1;
-        continue;
-      }
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", relayAbort);
-      if (dispatcher) void dispatcher.close().catch(() => undefined);
-      // abort = 我们的超时，给一条说人话的 timeout 错误（仍归 network 类、可重试），而不是裸 "aborted"。
-      const aborted = (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"))
-        || (error instanceof BoundedResponseError && error.code === "response_timeout");
-      // 带密钥的请求被跳转：appFetch 按「凭据请求不跟随跳转」拒了。不是网络问题，重试只会再撞同一个跳转。
-      if (isRedirectRefusal(error)) {
-        const upstreamMsg = tagNomiError("credential-redirect", "provider endpoint redirected; request stopped to protect the key");
-        throw new VendorRequestError(`Provider request refused redirect at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
+  try {
+    while (true) {
+      let received: Response | undefined;
+      let transfer: MediaTransferGuard | undefined;
+      let freshDispatcher: Dispatcher | undefined;
+      const controller = new AbortController();
+      const relayAbort = () => controller.abort(signal?.reason);
+      if (signal?.aborted) relayAbort();
+      else signal?.addEventListener("abort", relayAbort, { once: true });
+      const timer = setTimeout(() => controller.abort(new DOMException("Provider response timeout", "TimeoutError")), timeoutMs);
+      try {
+        const cancelled = callerCancellation(signal);
+        if (cancelled) throw cancelled;
+        if (!dispatcher && upperMethod !== "GET" && upperMethod !== "HEAD") {
+          freshDispatcher = await createFreshConnectionDispatcher(controller.signal, finalUrl);
+        }
+        // 经 vendorBaseFallback：主域被墙（连接从未建立）→ 零额度探测官方备用域 → 换线重发一次。
+        // 仅连接层安全码触发重发；统一出口额外允许的预写重发也最多一轮。
+        received = await fetchRequest(finalUrl, {
+          method: upperMethod,
+          headers: requestHeaders,
+          signal: controller.signal,
+          ...(dispatcher ?? freshDispatcher ? { dispatcher: dispatcher ?? freshDispatcher } : {}),
+          ...(hasBody ? { body: bodyInit } : {}),
+        });
+        if (responseKind === "file" && received.ok) {
+          clearTimeout(timer);
+          transfer = guardMediaTransfer(controller, declaredContentLength(received), timeoutMs);
+          try { return await options.consumeResponse!(received, controller.signal, transfer.progress); }
+          catch (error) { await received.body?.cancel().catch(() => undefined); throw error; }
+        }
+        bytes = await readBoundedResponseBytes(received, { maxBytes: maxResponseBytes, signal: controller.signal });
+        response = received;
+        break;
+      } catch (error: unknown) {
+        const cancellation = callerCancellation(signal);
+        if (cancellation) throw cancellation;
+        // A server rejection is final even when its response stream breaks.
+        if (attempt === 0 && canRetry && (!received || received.ok)) {
+          const notWritten = !received && outboundRequestWasNeverWritten(error);
+          const isTimeoutAbort = controller.signal.aborted && controller.signal.reason?.name === "TimeoutError";
+          if ((options.retryOnNotWritten && notWritten)
+            || (options.retryOnIdempotentFailure
+              && (notWritten || isTransportLevelFailure(error) || isTimeoutAbort))) {
+            attempt++;
+            continue;
+          }
+        }
+        if (!received) {
+          // abort = 我们的超时，给一条说人话的 timeout 错误（仍归 network 类、可重试），而不是裸 "aborted"。
+          const aborted = (error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"))
+            || (error instanceof BoundedResponseError && error.code === "response_timeout");
+          // 带密钥的请求被跳转：appFetch 按「凭据请求不跟随跳转」拒了。不是网络问题，重试只会再撞同一个跳转。
+          if (isRedirectRefusal(error)) {
+            const upstreamMsg = tagNomiError("credential-redirect", "provider endpoint redirected; request stopped to protect the key");
+            throw new VendorRequestError(`Provider request refused redirect at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
+              vendorKey: vendor.key,
+              method: upperMethod,
+              url: diagnosticUrl,
+              upstreamMsg,
+              category: "network",
+              retryable: false,
+            });
+          }
+          const upstreamMsg = aborted
+            ? `请求超时（${Math.round(timeoutMs / 1000)}s 无响应）`
+            : networkMessage(error);
+          throw new VendorRequestError(`Provider request failed (network) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
+            vendorKey: vendor.key,
+            method: upperMethod,
+            url: diagnosticUrl,
+            upstreamMsg,
+            category: "network",
+            retryable: true,
+          },
+            // 出站证据（建连前失败 / 写出后失败）只存在于 cause 链里；丢了它，`outboundRequestWasNeverWritten` 永远答「不知道」。
+            undefined, { cause: error });
+        }
+        if (received.status === 409) {
+          throw new VendorRequestError("Provider request failed (HTTP 409)", {
+            vendorKey: vendor.key, method: upperMethod, url: diagnosticUrl, httpStatus: 409,
+            upstreamMsg: "HTTP 409", ...categorizeVendorFailure(409),
+          }, undefined, { cause: error });
+        }
+        if (responseKind === "file" && received.ok) {
+          const stalled = transfer?.expired();
+          if (!stalled) throw error;
+          const upstreamMsg = stalled === "idle"
+            ? `下载停滞（${Math.round(transfer!.idleMs / 1000)}s 没有收到数据）`
+            : `下载超过时限（${Math.round(transfer!.totalMs / 1000)}s）`;
+          throw new VendorRequestError(`Provider request failed (timeout) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
+            vendorKey: vendor.key,
+            method: upperMethod,
+            url: diagnosticUrl,
+            upstreamMsg,
+            category: "timeout",
+            retryable: true,
+            reasonCode: "response_timeout",
+          });
+        }
+        if (error instanceof BoundedResponseError && error.code === "response_timeout") {
+          const upstreamMsg = `读取响应超时（${Math.round(timeoutMs / 1000)}s）`;
+          throw new VendorRequestError(`Provider request failed (timeout) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
+            vendorKey: vendor.key,
+            method: upperMethod,
+            url: diagnosticUrl,
+            upstreamMsg,
+            category: "timeout",
+            retryable: true,
+            reasonCode: "response_timeout",
+          });
+        }
+        if (error instanceof BoundedResponseError && error.code === "response_too_large") {
+          const upstreamMsg = "Provider response exceeded the safe size limit";
+          throw new VendorRequestError(`Provider request failed (response limit) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
+            vendorKey: vendor.key,
+            method: upperMethod,
+            url: diagnosticUrl,
+            upstreamMsg,
+            category: "network",
+            retryable: false,
+          });
+        }
+        const aborted = error instanceof Error && error.name === "AbortError";
+        const upstreamMsg = aborted
+          ? `读取响应超时（${Math.round(timeoutMs / 1000)}s）`
+          : networkMessage(error);
+        throw new VendorRequestError(`Provider request failed (network) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
           vendorKey: vendor.key,
           method: upperMethod,
           url: diagnosticUrl,
           upstreamMsg,
           category: "network",
-          retryable: false,
+          retryable: true,
         });
+      } finally {
+        clearTimeout(timer);
+        transfer?.stop();
+        signal?.removeEventListener("abort", relayAbort);
+        if (freshDispatcher) void freshDispatcher.close().catch(() => undefined);
       }
-      const upstreamMsg = aborted
-        ? `请求超时（${Math.round(timeoutMs / 1000)}s 无响应）`
-        : networkMessage(error);
-      throw new VendorRequestError(`Provider request failed (network) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
-        vendorKey: vendor.key,
-        method: upperMethod,
-        url: diagnosticUrl,
-        upstreamMsg,
-        category: "network",
-        retryable: true,
-      },
-        // 出站证据（建连前失败 / 写出后失败）只存在于 cause 链里；丢了它，`outboundRequestWasNeverWritten` 永远答「不知道」。
-        undefined, { cause: error });
     }
-  }
-  // 超时同样覆盖响应体读取（vendor 可能接了连接却 hang 在 body 上）；读完才清 timer。
-  // 文件响应是唯一的例外：它拿到响应头后，整次请求的总定时器让位给传输时限（guardMediaTransfer）；JSON / 二进制照旧。
-  let bytes: Buffer;
-  let transfer: MediaTransferGuard | undefined;
-  try {
-    if (responseKind === "file" && response.ok) {
-      clearTimeout(timer);
-      transfer = guardMediaTransfer(controller, declaredContentLength(response), timeoutMs);
-      try { return await options.consumeResponse!(response, controller.signal, transfer.progress); }
-      catch (error) { await response.body?.cancel().catch(() => undefined); throw error; }
-    }
-    bytes = await readBoundedResponseBytes(response, { maxBytes: maxResponseBytes, signal: controller.signal });
-  } catch (error: unknown) {
-    const cancellation = callerCancellation(signal);
-    if (cancellation) throw cancellation;
-    if (responseKind === "file" && response.ok) {
-      const stalled = transfer?.expired();
-      if (!stalled) throw error;
-      const upstreamMsg = stalled === "idle"
-        ? `下载停滞（${Math.round(transfer!.idleMs / 1000)}s 没有收到数据）`
-        : `下载超过时限（${Math.round(transfer!.totalMs / 1000)}s）`;
-      throw new VendorRequestError(`Provider request failed (timeout) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
-        vendorKey: vendor.key,
-        method: upperMethod,
-        url: diagnosticUrl,
-        upstreamMsg,
-        category: "timeout",
-        retryable: true,
-        reasonCode: "response_timeout",
-      });
-    }
-    if (error instanceof BoundedResponseError && error.code === "response_timeout") {
-      const upstreamMsg = `读取响应超时（${Math.round(timeoutMs / 1000)}s）`;
-      throw new VendorRequestError(`Provider request failed (timeout) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
-        vendorKey: vendor.key,
-        method: upperMethod,
-        url: diagnosticUrl,
-        upstreamMsg,
-        category: "timeout",
-        retryable: true,
-        reasonCode: "response_timeout",
-      });
-    }
-    if (error instanceof BoundedResponseError && error.code === "response_too_large") {
-      const upstreamMsg = "Provider response exceeded the safe size limit";
-      throw new VendorRequestError(`Provider request failed (response limit) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
-        vendorKey: vendor.key,
-        method: upperMethod,
-        url: diagnosticUrl,
-        upstreamMsg,
-        category: "network",
-        retryable: false,
-      });
-    }
-    const aborted = error instanceof Error && error.name === "AbortError";
-    const upstreamMsg = aborted
-      ? `读取响应超时（${Math.round(timeoutMs / 1000)}s）`
-      : networkMessage(error);
-    throw new VendorRequestError(`Provider request failed (network) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
-      vendorKey: vendor.key,
-      method: upperMethod,
-      url: diagnosticUrl,
-      upstreamMsg,
-      category: "network",
-      retryable: true,
-    });
   } finally {
-    clearTimeout(timer);
-    transfer?.stop();
-    signal?.removeEventListener("abort", relayAbort);
-    // per-connection dispatcher 的连接池只属于本次请求；body 已缓冲读完，可安全退休。
     if (dispatcher) void dispatcher.close().catch(() => undefined);
-    if (freshDispatcher) void freshDispatcher.close().catch(() => undefined);
   }
   const contentType = String(response.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase();
   const looksJson = contentType === "application/json"
@@ -412,7 +427,8 @@ async function requestVendor(
       url: diagnosticUrl,
       ...(response.ok ? {} : { httpStatus: response.status }),
       ...(logicalCode != null ? { logicalCode } : {}),
-      upstreamMsg: detail.slice(0, 256),
+      // 截了就带「…」如实说明后面还有（全文在 message 里，界面的技术详情看得到）；上限仍是 256 个字。
+      upstreamMsg: detail.length > 256 ? `${detail.slice(0, 255)}…` : detail,
       ...(upstreamCode ? { upstreamCode } : {}),
       category,
       retryable,
@@ -431,14 +447,7 @@ export async function requestJson(
   query: Record<string, unknown>,
   body: unknown,
   signal?: AbortSignal,
-  options: {
-    maxResponseBytes?: number;
-    fetchImpl?: typeof fetch;
-    retryOnNotWritten?: boolean;
-    idempotencyKey?: string;
-    idempotencyHeader?: string;
-    logicalSuccessCodes?: readonly (number | string)[];
-  } = {},
+  options: VendorRequestOptions = {},
 ): Promise<unknown> {
   const upperMethod = method.toUpperCase();
   const hasBody = upperMethod !== "GET" && upperMethod !== "HEAD" && body != null;
@@ -456,14 +465,7 @@ export async function requestBinary(
   query: Record<string, unknown>,
   body: unknown,
   signal?: AbortSignal,
-  options: {
-    maxResponseBytes?: number;
-    fetchImpl?: typeof fetch;
-    retryOnNotWritten?: boolean;
-    idempotencyKey?: string;
-    idempotencyHeader?: string;
-    logicalSuccessCodes?: readonly (number | string)[];
-  } = {},
+  options: VendorRequestOptions = {},
 ): Promise<BinaryVendorResponse> {
   const upperMethod = method.toUpperCase();
   const hasBody = upperMethod !== "GET" && upperMethod !== "HEAD" && body != null;
@@ -502,14 +504,7 @@ export async function requestMultipart(
   query: Record<string, unknown>,
   form: FormData,
   signal?: AbortSignal,
-  options: {
-    maxResponseBytes?: number;
-    fetchImpl?: typeof fetch;
-    retryOnNotWritten?: boolean;
-    idempotencyKey?: string;
-    idempotencyHeader?: string;
-    logicalSuccessCodes?: readonly (number | string)[];
-  } = {},
+  options: VendorRequestOptions = {},
 ): Promise<unknown> {
   const cleanHeaders = Object.fromEntries(
     Object.entries(headers).filter(([key]) => key.toLowerCase() !== "content-type"),
@@ -524,8 +519,9 @@ export async function requestMultipart(
  */
 export async function requestMediaFile<T>(input: {
   vendor: Vendor; apiKey: string; url: string; headers: Record<string, string>; query: Record<string, unknown>;
+  options?: VendorRequestOptions;
   signal?: AbortSignal; consume: (response: Response, signal: AbortSignal, progress: () => void) => Promise<T>;
 }): Promise<T> {
   return requestVendor(input.vendor, input.apiKey, "GET", input.url, input.headers, input.query, undefined,
-    input.signal, DEFAULT_VENDOR_RESPONSE_MAX_BYTES, "file", { consumeResponse: input.consume }) as Promise<T>;
+    input.signal, input.options?.maxResponseBytes, "file", { ...input.options, consumeResponse: input.consume }) as Promise<T>;
 }

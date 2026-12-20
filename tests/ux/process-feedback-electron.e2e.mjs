@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
-import { findCanvasBlankPoint } from './_canvasHit.mjs'
+import { bringNodeIntoView, findCanvasBlankPoint } from './_canvasHit.mjs'
 import { createProcessFixture } from './process-feedback-real-fixture.mjs'
 import { groupSelectedNodesAndGenerate } from './_groupGenerate.mjs'
 import { canvasZoomSlider, newProjectEntry } from './_shell.mjs'
@@ -51,18 +51,6 @@ async function setZoom(percent) {
   }, percent)
   await expect(zoom).toHaveValue(String(percent))
   await expect.poll(() => page.locator('.generation-canvas-v2__canvas').evaluate(el => new DOMMatrix(getComputedStyle(el).transform).a)).toBeCloseTo(percent / 100, 4)
-}
-async function centerNode(target) {
-  const bounds = await target.boundingBox()
-  const stage = await page.locator('.generation-canvas-v2__stage').boundingBox()
-  const start = await findCanvasBlankPoint(page)
-  expect(start).toBeTruthy()
-  const dx = stage.x + stage.width * 0.45 - (bounds.x + bounds.width / 2)
-  const dy = stage.y + stage.height * 0.4 - (bounds.y + bounds.height / 2)
-  await page.mouse.move(start.x, start.y)
-  await page.mouse.down({ button: 'middle' })
-  await page.mouse.move(start.x + dx, start.y + dy, { steps: 8 })
-  await page.mouse.up({ button: 'middle' })
 }
 try {
   page.setDefaultTimeout(15000)
@@ -193,14 +181,14 @@ try {
   await page.getByRole('button', { name: '生成', exact: true }).last().click()
   await expect.poll(() => fixture.jobs.length, { timeout: 30000 }).toBe(3)
   await setZoom(60)
-  await centerNode(queued)
+  await bringNodeIntoView(page, queued)
   await expect(queued.locator('[data-generation-message]')).toHaveText('排队中')
   await queued.click({ position: { x: 40, y: 15 } })
   await shot('05-image-queued')
   await page.locator('[data-task-center-trigger]').click()
   await shot('06-task-center-queued')
   await page.getByRole('button', { name: '关闭任务面板' }).click()
-  await centerNode(video)
+  await bringNodeIntoView(page, video)
   await video.click({ position: { x: 40, y: 15 } })
   await expect(video.locator('[data-generation-message]')).toContainText(/已等 (2[0-9]|[3-9][0-9]) 秒/, { timeout: 45000 })
   await expect(video).not.toContainText('这类通常')
@@ -234,7 +222,7 @@ try {
   await expect(queued.locator('[role=alert]')).toContainText('模型未配置')
   await expect(queued.getByRole('button', { name: '检查模型', exact: true })).toBeVisible()
   await setZoom(100)
-  await centerNode(queued)
+  await bringNodeIntoView(page, queued)
   await queued.click({ position: { x: 40, y: 15 } })
   await shot('12-image-failed-vendor-disabled')
   await page.locator('[data-task-center-trigger]').click()

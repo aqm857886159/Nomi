@@ -20,7 +20,7 @@ function ShotLabelStage(): JSX.Element {
       useGenerationCanvasStore.setState({ nodes: [{ ...shot,
         kind: kind === 'empty' ? 'image' : kind, status: details && kind === 'image' ? 'running' : kind === 'empty' ? 'idle' : 'success',
         title: details ? '雨夜街口非常长的镜头标题验证截断与参考角色共存' : '雨夜街口',
-        progress: details && kind === 'image' ? { phase: 'generating', updatedAt: 1 } : undefined,
+        progress: details && kind === 'image' ? { heartbeat: { phase: 'generating', updatedAt: 1 }, updatedAt: 1 } : undefined,
         meta: details && kind === 'video' ? { videoDeconstruction: { shots: [{ index: 1 }] } } : undefined,
         result: kind === 'empty' ? undefined : { id: 'label-result', type: kind === 'video' ? 'video' : 'image', url: kind === 'video' ? '/fixtures/node-label-video.mp4' : '/fixtures/process-feedback-frame.svg', createdAt: 1 },
         ...nodePatch,

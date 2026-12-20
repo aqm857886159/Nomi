@@ -253,8 +253,10 @@ function measureBar(win) {
         pending: capsule.getAttribute('data-pending'),
         pose: capsuleFace?.getAttribute('data-nomi-agent-face') ?? null,
         faceRect: rect(capsuleFace),
-        statusText: capsule.querySelector('[data-shell-agent-capsule-status]')?.textContent ?? null,
-        shortcutText: capsule.querySelector('[data-shell-agent-capsule-shortcut]')?.textContent ?? null,
+        text: (capsule.textContent ?? '').trim(),
+        count: capsule.querySelector('[data-nomi-agent-count]')?.textContent ?? null,
+        label: capsule.getAttribute('aria-label') ?? '',
+        hasTitle: capsule.hasAttribute('title'),
         dot: capsule.querySelector('[data-nomi-agent-dot]')?.getAttribute('data-nomi-agent-dot') ?? null,
         ringAttached: Boolean(capsule.querySelector('[data-nomi-entry-progress]')),
         faceSpinning: [...capsule.querySelectorAll('*')].some((node) => getComputedStyle(node).animationName.includes('spin') && getComputedStyle(node).animationPlayState === 'running'),
@@ -479,15 +481,15 @@ async function runRound({ locale, scheme, tag, projectName }) {
       await shot(win, 'bar-1440-idle', true)
     }
 
-    // ── Option 2A D7：顶栏开关 36×36 安静态 + 右下 48px 六姿态收起胶囊（A1–A6）+ 提示（D5、G1） ──
+    // ── Option 2A D7：顶栏开关 36×36 安静态 + 右下 36×36 六姿态收起小方（A1–A6）+ 提示（D5、G1） ──
     const lead = t('appShell.agent.entryOpen', { shortcut: process.platform === 'darwin' ? '⌘J' : 'Ctrl+J' })
     const status = (key, values) => t(`agentPanelV4.${key}`, values)
     const faceCases = [
       { id: 'A1', name: 'idle', set: {}, pose: 'idle', dot: null, capsuleDot: null, tip: [lead, status('dockIdle')] },
       { id: 'A2', name: 'unread', set: { unread: 3 }, pose: 'unread', dot: 'unread', capsuleDot: 'unread', tip: [lead, status('dockIdle'), t('appShell.agent.entryUnread', { count: 3 })] },
       { id: 'A3', name: 'running', set: { face: 'running' }, pose: 'running', dot: null, capsuleDot: null, tip: [lead, status('dockRunning')] },
-      { id: 'A4', name: 'needs-confirm', set: { face: 'running', pending: 2 }, pose: 'needs-confirm', dot: 'needs-confirm', capsuleDot: 'needs-confirm', tip: [lead, status('dockNeedsConfirm', { count: 2 })] },
-      { id: 'A5', name: 'done', set: { face: 'done' }, pose: 'done', dot: null, capsuleDot: 'done', tip: [lead, status('dockDone')] },
+      { id: 'A4', name: 'needs-confirm', set: { face: 'running', pending: 2 }, pose: 'needs-confirm', dot: 'needs-confirm', capsuleDot: null, capsuleText: '2', tip: [lead, status('dockNeedsConfirm', { count: 2 })] },
+      { id: 'A5', name: 'done', set: { face: 'done' }, pose: 'done', dot: 'done', capsuleDot: 'done', tip: [lead, status('dockDone')] },
       { id: 'A6', name: 'failed', set: { face: 'failed' }, pose: 'failed', dot: 'failed', capsuleDot: 'failed', tip: [lead, status('dockFailed')] },
     ]
     await resize(1440)
@@ -497,7 +499,7 @@ async function runRound({ locale, scheme, tag, projectName }) {
       await setAgent(item.set)
       const bar = await measureBar(win)
       const element = item.dot ? BOARD.dot : BOARD.face
-      check(`${element} ${item.id} ${item.name}：顶栏安静开关 data-shape=toggle（无脸无角标，${item.dot ? `点 ${item.dot}` : '无点'}），右下 48px 胶囊 pose=${item.pose}、唯一活体`, bar.entry?.shape === 'toggle' && bar.entry?.toggleIcon === true && bar.entry?.hasFace === false && bar.entry?.badge === null && bar.entry?.dot === item.dot && bar.capsule?.pose === item.pose && Math.round(bar.capsule?.faceRect?.width ?? 0) === 48 && bar.capsule?.dot === item.capsuleDot && bar.capsule?.clipped === false && bar.livePersonaCount === 1, JSON.stringify({ entry: bar.entry && { shape: bar.entry.shape, dot: bar.entry.dot, hasFace: bar.entry.hasFace }, capsule: bar.capsule && { pose: bar.capsule.pose, w: bar.capsule.faceRect?.width, dot: bar.capsule.dot }, live: bar.livePersonaCount }))
+      check(`${element} ${item.id} ${item.name}：顶栏安静开关 data-shape=toggle（无脸无角标，${item.dot ? `点 ${item.dot}` : '无点'}），右下 36×36 小方 pose=${item.pose}、无文字（只有槽位）、唯一活体`, bar.entry?.shape === 'toggle' && bar.entry?.toggleIcon === true && bar.entry?.hasFace === false && bar.entry?.badge === null && bar.entry?.dot === item.dot && bar.capsule?.pose === item.pose && Math.round(bar.capsule?.rect?.width ?? 0) === 36 && Math.round(bar.capsule?.rect?.height ?? 0) === 36 && Math.round(bar.capsule?.faceRect?.width ?? 0) === 28 && bar.capsule?.dot === item.capsuleDot && bar.capsule?.text === (item.capsuleText ?? '') && bar.capsule?.count === (item.capsuleText ?? null) && /⌘J|Ctrl\+J/.test(bar.capsule?.label ?? '') && bar.capsule?.hasTitle === false && bar.livePersonaCount === 1, JSON.stringify({ entry: bar.entry && { shape: bar.entry.shape, dot: bar.entry.dot, hasFace: bar.entry.hasFace }, capsule: bar.capsule && { pose: bar.capsule.pose, w: bar.capsule.faceRect?.width, dot: bar.capsule.dot }, live: bar.livePersonaCount }))
       if (item.dot && bar.entry?.dotRect) {
         const inside = bar.entry.dotRect.right <= bar.entry.rect.right + 0.5 && bar.entry.dotRect.top >= bar.entry.rect.top - 0.5
         check(`${BOARD.dot} ${item.id} 点在按钮内`, inside, JSON.stringify(bar.entry.dotRect))

@@ -35,7 +35,10 @@ it('opens a real v0.24.1 storyboard with every authored field and no project wri
     const service = createWorkbenchProjectPersistenceService({ setActiveProject: () => {}, isActiveProject: id => id === manifest.projectId })
     const opened = await service.hydrateProject(manifest.projectId, { signal: new AbortController().signal, assertCurrent: () => {} })
     expect(opened).not.toBeNull()
-    expect(opened?.payload).toEqual(originalRecord.payload)
+    expect(opened?.payload).toEqual({
+      ...originalRecord.payload,
+      timeline: { ...originalRecord.payload.timeline, aspect: '9:16', aspectAuthority: 'storyboard', resolution: '1080p', quality: 'standard' },
+    })
     expect(useWorkbenchStore.getState().workbenchDocuments).toEqual(originalRecord.payload.workbenchDocuments)
     const design = useWorkbenchStore.getState().storyboardDesignsByDocumentId[manifest.documentId].find(value => value.id === manifest.designId)
     expect(design?.plan).toEqual(manifest.expectedPlan)

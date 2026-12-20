@@ -413,8 +413,7 @@ function createPendingClipboardMediaNode(candidate: ClipboardMediaUrlCandidate, 
   store.updateNode(nodeId, {
     error: undefined,
     progress: {
-      phase: 'clipboard-import',
-        message: i18n.t('generationCommon.clipboard.downloading'),
+      report: { phase: 'clipboard-import', message: i18n.t('generationCommon.clipboard.downloading'), updatedAt: Date.now() },
       updatedAt: Date.now(),
     },
     status: 'running',
@@ -536,7 +535,7 @@ async function pasteRemoteClipboardMediaUrl(
   }
 
   options.projectContext.assertCurrent()
-  updateClipboardMediaNodeError(nodeId, '网页媒体下载失败：该站点可能禁止跨域请求或开启防盗链。请先下载到本地，再复制或拖入画布。')
+  updateClipboardMediaNodeError(nodeId, i18n.t('generationCommon.clipboard.webMediaDownloadFailed'))
   return { ...emptyResult(true), failedCount: 1 }
 }
 
@@ -584,9 +583,9 @@ async function pasteClipboardMediaInProject(options: ClipboardMediaPasteOptions)
 export function showClipboardMediaPasteNotes(result: ClipboardMediaPasteResult, projectId: string): void {
   if (!result.handled) return
   const notes: string[] = []
-  if (result.skippedOverLimitCount > 0) notes.push(`超过 8 个，已忽略 ${result.skippedOverLimitCount} 个`)
+  if (result.skippedOverLimitCount > 0) notes.push(i18n.t('generationCommon.clipboard.pasteOverLimit', { skipped: result.skippedOverLimitCount }))
   for (const message of mediaImportRejectionMessages(result.rejected)) notes.push(message)
-  if (result.failedCount > 0) notes.push(`${result.failedCount} 个媒体导入失败`)
+  if (result.failedCount > 0) notes.push(i18n.t('generationCommon.clipboard.importFailed', { count: result.failedCount }))
   if (notes.length) reportCanvasFeedback(notes.join('；'), result.failedCount > 0 ? 'error' : 'warning', { projectId, identity: 'canvas-paste', reason: 'paste-incomplete' })
 }
 

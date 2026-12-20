@@ -1,11 +1,8 @@
 import { V4Row } from './AgentPanelV4Row'
-// Agent 面板 v4 · 积木 ④ 任务卡 · ⑤ 介入槽 · ⑥ 队列行
+// Agent 面板 v4 · 积木 ⑤ 介入槽 · ⑥ 队列行
 //
-// ④ 任务卡（定稿 Vocabulary 板）：卡头 = 类型 icon + 标题 + 状态 + 右侧计数/用时，
-// 卡体 = 提示词摘录（2 行）+ 参数 chip + 进度条 / 缩略图 / 结果。五态：排队 · 生成中 · 完成 · 失败 · 已停止。
-// 多候选 = 完成态结果区多张缩略图，**点一张即采用**（用户拍板）——采用态是 accent 描边 + 左上角标，
-// 不是把整格填成 accent 底（那会让缩略图本身看不见）。
-// 卡上不印金额（2026-10-27，设计系统「钱只印一处」）：定稿板上的「预估」胶囊和卡尾「已花」连同字段一起删了。
+// ④ 任务卡 2026-12-18 删了（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）：它读停在草稿上的计划 Run，永远「排队」在转；
+// Agent 交出去的几镜，状态看生成记录下面的节点指向（GenerationReceiptPointers），批次看任务中心。
 //
 // ⑤ 介入槽：**一个入口，kind 不同**（审批 / 付费 / 反问 / 计划 / 缺凭证 / 有出入）。反问（`AgentPanelV4AskCard.tsx`）和
 // 付费（`AgentPanelV4SpendBar.tsx`）各有自己一个家，这里只派过去；外壳和卡族零件在 `AgentPanelV4SlotShell.tsx`。
@@ -14,17 +11,9 @@ import { V4Row } from './AgentPanelV4Row'
 //
 // ⑥ 队列行：只在「运行中还继续输入」时出现在 composer 顶上；完成的划掉；空队列不渲染。
 import React, { type JSX } from 'react'
-import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
-import {
-  ActionIcon,
-  IconAlertTriangle,
-  IconCheck,
-  IconX,
-  StatusSpinner,
-} from './AgentPanelV4Icons'
-import { V4ErrorBar } from './AgentPanelV4Receipt'
+import { IconX } from './AgentPanelV4Icons'
 import { V4AskCard, type V4AskCardLabels } from './AgentPanelV4AskCard'
 import { SlotContent, SlotRejectActions, slotTitle, useSlotReject, V4SlotShell } from './AgentPanelV4SlotShell'
 import { V4SpendBar } from './AgentPanelV4SpendBar'
@@ -33,132 +22,7 @@ import type { V4QuestionReply } from './agentPanelV4Question'
 import type {
   InterventionData,
   QueueRowData,
-  TaskCardData,
-  V4TaskStatus,
 } from './agentPanelV4Types'
-
-const TASK_TONE: Record<V4TaskStatus, string> = {
-  queued: 'text-nomi-ink-40',
-  running: 'text-nomi-accent',
-  complete: 'text-nomi-success',
-  failed: 'text-nomi-danger',
-  stopped: 'text-nomi-warning',
-}
-
-function TaskStatusIcon({ status }: { status: V4TaskStatus }): JSX.Element {
-  if (status === 'complete') return <IconCheck size={13} aria-hidden="true" />
-  if (status === 'failed') return <IconAlertTriangle size={13} aria-hidden="true" />
-  if (status === 'stopped') return <IconX size={13} aria-hidden="true" />
-  return <StatusSpinner size={13} />
-}
-
-export function V4TaskCard({
-  task,
-  labels,
-  onAdopt,
-  onUndo,
-  onErrorAction,
-}: {
-  task: TaskCardData
-  labels: { status: Record<V4TaskStatus, string>; adopt: string; undo: string }
-  onAdopt?: (tag: string, index: number) => void
-  onUndo?: () => void
-  onErrorAction?: () => void
-}): JSX.Element {
-  return (
-    <article
-      className="overflow-hidden rounded-nomi border border-nomi-line bg-nomi-paper"
-      data-v4-block="task"
-      data-status={task.status}
-    >
-      <V4Row as="header" className="px-2.5 py-2 text-caption font-medium text-nomi-ink">
-        <ActionIcon action={task.action} />
-        <div className="min-w-0 line-clamp-1"><AgentPanelV4Markdown text={task.title} /></div>
-        <span className={cn('flex shrink-0 items-center gap-1 font-normal', TASK_TONE[task.status])}>
-          <TaskStatusIcon status={task.status} />
-          {labels.status[task.status]}
-        </span>
-        {task.trailing ? (
-          <span className="shrink-0 text-micro font-normal text-nomi-ink-40">{task.trailing}</span>
-        ) : null}
-      </V4Row>
-      {/* 卡体只要**有东西可放**就开：首版漏了 footnote / undoable 两项，于是
-        「2 处改动 · 同一个 ⌘Z + 撤销」那一行整条不见了，卡片看起来只剩一个标题。 */}
-      {task.excerpt || task.params || task.candidates || task.error || task.errorLocalizedReason || task.footnote || task.undoable || task.progress !== undefined ? (
-        <div className="flex flex-col gap-1.5 px-2.5 pb-2.5">
-          {task.excerpt ? (
-            <AgentPanelV4Markdown text={task.excerpt} />
-          ) : null}
-          {task.params?.length ? (
-            <div className="flex flex-wrap gap-1">
-              {task.params.map((param) => (
-                <span
-                  key={param}
-                  className="inline-flex h-5 items-center rounded-pill bg-nomi-ink-05 px-[7px] text-micro text-nomi-ink-60"
-                >
-                  {param}
-                </span>
-              ))}
-            </div>
-          ) : null}
-          {task.candidates?.length ? (
-            <div className="flex gap-1.5">
-              {task.candidates.map((candidate, index) => {
-                const canAdopt = Boolean(onAdopt && candidate.canAdopt && !candidate.adopted && !candidate.pending)
-                const Tile = canAdopt ? 'button' : 'div'
-                return <Tile
-                  {...(canAdopt ? { type: 'button' as const, 'aria-label': `${labels.adopt} ${candidate.tag}`,
-                    onClick: () => onAdopt?.(candidate.tag, index) } : {})}
-                  key={candidate.artifactId ?? candidate.tag}
-                  data-artifact-id={candidate.artifactId}
-                  data-adopted={candidate.adopted ? 'true' : undefined}
-                  className={cn(
-                    'relative h-10 w-16 shrink-0 overflow-hidden rounded-nomi-sm border border-nomi-line',
-                    candidate.pending ? 'bg-nomi-ink-05' : 'bg-nomi-ink-10',
-                    // 采用 = accent 描边（outline 不占位，缩略图不缩水）+ 左上角标。
-                    candidate.adopted && 'outline outline-1 outline-offset-1 outline-nomi-ink-40',
-                  )}
-                >
-                  {candidate.thumbnailUrl ? <img src={candidate.thumbnailUrl} alt="" className="size-full object-cover" /> : null}
-                  {/* 角标写的是**这一张是谁**（画布 Vocabulary 板是「采用」、FlowGeneration 板是「2 ✓」），
-                      由数据给；`adopted` 只管那圈 accent 描边，不改写文字。 */}
-                  <span className="absolute left-1 top-1 rounded-sm bg-nomi-overlay-chip px-1 text-micro leading-[15px] text-nomi-media-ink">
-                    {candidate.tag}
-                  </span>
-                </Tile>
-              })}
-            </div>
-          ) : null}
-          {task.progress !== undefined ? (
-            <div className="h-[3px] overflow-hidden rounded-sm bg-nomi-ink-10">
-              <div className="h-full bg-nomi-accent" style={{ width: `${task.progress}%` }} />
-            </div>
-          ) : null}
-          {task.error || task.errorLocalizedReason ? (
-            <V4ErrorBar
-              reason={task.errorLocalizedReason ?? task.error ?? ''}
-              raw={task.errorRaw ?? task.error ?? task.errorLocalizedReason}
-              localizedReason={task.errorLocalizedReason}
-              identity={task.errorIdentity}
-              action={task.errorAction}
-              onAction={onErrorAction}
-            />
-          ) : null}
-          {task.footnote || task.undoable ? (
-            <V4Row as="div" className="text-micro text-nomi-ink-40">
-              <AgentPanelV4Markdown text={task.footnote ?? ''} />
-              {task.undoable ? (
-                <button type="button" className="font-medium text-nomi-accent" onClick={onUndo}>
-                  {labels.undo}
-                </button>
-              ) : null}
-            </V4Row>
-          ) : null}
-        </div>
-      ) : null}
-    </article>
-  )
-}
 
 // 槽头那排 icon 随**带底色的卡头条**一起删掉了（2026-09-22 换壳）。
 // 参照物（Beautiful UI 的 Approval / Recommendation Card）没有它：标题就是一句问话，

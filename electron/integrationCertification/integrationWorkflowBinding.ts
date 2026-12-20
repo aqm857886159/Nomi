@@ -9,7 +9,7 @@ import { isComfyComboValue } from "../comfyuiObjectInfo";
 export function assertRecord(value: unknown): asserts value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid object");
 }
-export function workflowString(value: unknown, name: string, max = 512): string {
+function workflowString(value: unknown, name: string, max = 512): string {
   if (typeof value !== "string" || value.length === 0 || value.length > max) throw new Error(`Invalid ${name}`);
   return value;
 }

@@ -50,14 +50,14 @@ function AgentProbePanel(): React.JSX.Element | null {
 
 /** 顶栏最右那颗 Nomi 入口：真 hook（useNomiEntry）+ 真按钮，和顶栏里挂的是同一对（ShellTopBar 的 NomiEntrySlot 只多包一层悬停提示）。 */
 function ProbeNomiEntry({ surface }: { surface: AgentFormSurface }): React.JSX.Element {
-  const entry = useNomiEntry(surface, true)
+  const entry = useNomiEntry(surface)
   return React.createElement(NomiEntryButton, {
-    look: entry.look, pendingCount: entry.pendingCount, capsuleText: entry.capsuleText, open: entry.open, label: entry.label, onClick: entry.toggle,
+    look: entry.look, pendingCount: entry.pendingCount, open: entry.open, label: entry.label, onClick: entry.toggle,
   })
 }
 
 /** 旧版（0.24.x 到改结构之前）落盘的样子：每页 { form, float, ball }，persist version 1。 */
-export function oldBlob(forms: Partial<Record<AgentFormSurface, OldForm>>, extra: Partial<Record<AgentFormSurface, { float?: unknown; ball?: unknown }>> = {}): string {
+function oldBlob(forms: Partial<Record<AgentFormSurface, OldForm>>, extra: Partial<Record<AgentFormSurface, { float?: unknown; ball?: unknown }>> = {}): string {
   const defaults: Record<AgentFormSurface, OldForm> = { creation: 'dock', storyboard: 'dock', generation: 'ball', preview: 'dock' }
   const bySurface = Object.fromEntries(PROBE_SURFACES.map((surface) => [surface, {
     form: forms[surface] ?? defaults[surface],

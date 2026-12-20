@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { collectLocalScriptClosure } from './scriptClosure.mjs'
 
 export const root = path.resolve(import.meta.dirname, '../..')
 export const preregistration = '67f47200667521bb44a9f5086b6ea2b4fc0ba653'
@@ -24,10 +25,17 @@ function registeredA0Tree() {
 }
 export const armTrees = Object.freeze({ get A0() { return registeredA0Tree() }, 'A1-trim': assets })
 // Both arms install the same project settings, remaining hooks and nested instructions.
-const commonScripts = ['main-checkout-follow.mjs', 'daily-radar-session.mjs', 'eng-metrics.mjs', 'root-cause-contracts.mjs',
-  'lib/intake-radar/inbox.mjs', 'lib/intake-radar/store.mjs', 'lib/atomicFile.mjs', 'lib/transientRetry.mjs', 'lib/processTree.mjs']
-const sharedFiles = ['.claude/settings.json', ...commonScripts.map(file => 'scripts/' + file), ...fs.globSync(
-  ['scripts/claude-hooks/*.sh', 'src/**/CLAUDE.md', 'electron/**/CLAUDE.md'], { cwd: root }).filter(file => file !== hook)]
+const commonScriptEntries = [
+  'scripts/main-checkout-follow.mjs',
+  'scripts/daily-radar-session.mjs',
+  'scripts/eng-metrics.mjs',
+  'scripts/root-cause-contracts.mjs',
+]
+const sharedFiles = [...new Set([
+  '.claude/settings.json',
+  ...collectLocalScriptClosure(root, commonScriptEntries),
+  ...fs.globSync(['scripts/claude-hooks/*.sh', 'src/**/CLAUDE.md', 'electron/**/CLAUDE.md'], { cwd: root }),
+])].filter(file => file !== hook)
 const armFiles = ['CLAUDE.md', 'AGENTS.md', hook]
 export function armOverlay(arm) {
   const filesFrom = (dir, files) => files.map(file => [file, fs.readFileSync(path.join(dir, file))])
@@ -40,14 +48,12 @@ function run(command, args, options = {}) {
 }
 
 export function hookEnvironment(dir, tree) {
-  // SessionStart is identical in both arms. Seed today's cache + stub gh in PATH so hooks run end-to-end with zero live HTTP waits.
+  // Keep the cache and QR reminder in sync. Check debts before any project deadlines, even those predating the cache.
   const cache = path.join(dir, 'cache')
   const bin = path.join(dir, 'bin')
   fs.mkdirSync(cache)
   fs.mkdirSync(bin)
-  const now = new Date()
-  const pad = n => String(n).padStart(2, '0')
-  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  const today = '2026-12-16'
   const sampleSummary = kind => Array.from({ length: 10 }, (_, i) => `• ${kind} fixture status line ${i + 1}: baseline healthy, 0 blocking drifts detected`).join('\n')
   fs.writeFileSync(path.join(cache, 'inbox.json'), JSON.stringify({ version: 1, items: [] }))
   fs.writeFileSync(path.join(cache, 'daily-radar.json'), JSON.stringify({
@@ -59,7 +65,10 @@ export function hookEnvironment(dir, tree) {
   }))
   const ghStub = path.join(bin, 'gh')
   fs.writeFileSync(ghStub, '#!/usr/bin/env sh\necho "[]"\n', { mode: 0o755 })
-  return { PATH: `${bin}:${process.env.PATH ?? ''}`, CLAUDE_PROJECT_DIR: tree, NOMI_INTAKE_CACHE: cache, NOMI_PRIVATE_REPO: '' }
+  return {
+    PATH: `${bin}:${process.env.PATH ?? ''}`, CLAUDE_PROJECT_DIR: tree, NOMI_INTAKE_CACHE: cache, NOMI_PRIVATE_REPO: '',
+    DATED_DEBT_TODAY: '1970-01-01', NOMI_RADAR_NOW: `${today}T09:00:00Z`, TZ: 'UTC',
+  }
 }
 
 export function measureArms() {
@@ -74,9 +83,9 @@ export function measureArms() {
       if (!output.toString().trim()) throw new Error('Empty SessionStart: ' + name)
       return [name, output.length]
     }))
-    for (const file of ['scripts/gen-agents-md.mjs', 'CLAUDE.md', 'AGENTS.md']) {
+    for (const file of ['scripts/gen-agents-md.mjs', 'docs/engineering/rule-homes.json', 'CLAUDE.md', 'AGENTS.md']) {
       fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
-      fs.copyFileSync(path.join(file.startsWith('scripts/') ? root : assets, file), path.join(dir, file))
+      fs.copyFileSync(path.join(file.startsWith('scripts/') || file.startsWith('docs/') ? root : assets, file), path.join(dir, file))
     }
     run(process.execPath, [path.join(dir, 'scripts/gen-agents-md.mjs'), '--check'])
     run('bash', ['-n', path.join(assets, hook)])

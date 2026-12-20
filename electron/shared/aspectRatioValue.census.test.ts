@@ -64,14 +64,20 @@ describe("全目录普查（档案 × 变体 × 供应商分层 × 模式）", (
   // HappyWan / Prime 各四个方式（8）：文生与全能参考有比例，首帧与首尾帧跟随画面、没有比例控件。
   // 2026-12-10 R5.1 +7 个组合：Nano Banana 3 / Ext 各增 upscale（2，均无比例控件）；MAGI-2 增 ref（1，有 6 档比例控件）；
   // HappyWan / Prime 各增 edit + extend（4，比例固定 adaptive、不声明比例控件）。总计 444+7=451，有比例 300+1=301，无比例 131+6=137。
-  it("总数与「有比例控件」的数和验收线对得上：451 个组合，按共享判据 301 个有比例控件", () => {
-    expect(combos).toHaveLength(451);
-    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(301);
+  // 2026-12-15 Metaso PR2 +8 个组合：minimax-h3-metaso 四种方式（文生/首帧/首尾帧/多模态参考，4 个都有比例控件）、
+  // minimax-h3-image-metaso 两种方式（文生图/改图，2 个都有比例控件）、minimax-h3-regeneration-metaso 两种方式（源任务/源视频，均无比例控件）。
+  // 总计 451+8=459，有比例 301+6=307，无比例 137+2=139。
+  // Metaso PR3 加 HappyWan 5 种和 Seedance 四款各 4 种，21 种都能选比例。
+  // 2026-12-20 +8 个组合：可灵 4.5 Preview 文生 + 图生（2，文生有比例，图生比例跟首帧）；Seedance 2.6 照 2.5 的六个方式（6，文生 / 全能参考
+  // 有比例，首帧 / 首尾帧 / 编辑 / 续写只能 adaptive、没有比例控件）。总计 480+8=488，有比例 328+3=331，无比例 139+5=144。
+  it("总数与「有比例控件」的数和验收线对得上：488 个组合，按共享判据 331 个有比例控件", () => {
+    expect(combos).toHaveLength(488);
+    expect(combos.filter((combo) => combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(331);
   });
 
-  it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），137 个没有比例选择，没有一个组合有两个比例控件", () => {
+  it("宿主翻译多认 13 个（Runway 上带「自动 + 分辨率档」的 Wan 3.0 / Seedream 5 Pro / Grok Imagine 图像），144 个没有比例选择，没有一个组合有两个比例控件", () => {
     const outcomes = combos.map((combo) => resolveAspectRatioChoice("16:9", combo.controls));
-    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(137);
+    expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "no_ratio_control")).toHaveLength(144);
     // 多出来的 4 个就是图层分离那几格（别的方式没变）。
     expect(combos.filter((combo) => combo.id.includes("layers") && !combo.controls.some((control) => optionsAreAspectRatios(control.options)))).toHaveLength(4);
     expect(outcomes.filter((outcome) => !outcome.ok && outcome.reason === "ambiguous")).toHaveLength(0);

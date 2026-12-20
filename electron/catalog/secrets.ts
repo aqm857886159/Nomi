@@ -72,20 +72,20 @@ export function makeApiKeyRecordFromPlain(
   updatedAt: string,
 ): ApiKeyRecord {
   if (!isSafeStorageAvailable()) {
-    throw new Error("System secure storage is unavailable; the API credential was not saved. Unlock the system keychain and try again.");
+    throw new Error("System secure storage is unavailable; the API credential was not saved. Unlock system secure storage and try again.");
   }
   try {
     const encrypted = safeStorage.encryptString(plain).toString("base64");
     return { vendorKey, apiKey: encrypted, enc: "safeStorage", enabled, createdAt, updatedAt };
   } catch {
-    throw new Error("The API credential could not be encrypted and was not saved. Unlock the system keychain and try again.");
+    throw new Error("The API credential could not be encrypted and was not saved. Unlock system secure storage and try again.");
   }
 }
 
 /** Custom config is always fail-closed: unlike legacy API keys it may not add a plaintext fallback. */
 export function encryptCustomSecretValue(plain: string): EncryptedSecretValue {
   if (!isSafeStorageAvailable()) {
-    throw new Error("系统安全存储不可用，无法保存自定义配置；未写入任何明文。请解锁系统钥匙串后重试。");
+    throw new Error("系统安全存储不可用，无法保存自定义配置；未写入任何明文。请解锁本机安全存储后重试。");
   }
   return {
     value: safeStorage.encryptString(plain).toString("base64"),

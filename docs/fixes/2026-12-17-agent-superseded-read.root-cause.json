@@ -1,0 +1,154 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-agent-superseded-read",
+  "problem_type": "会话投影混淆可替换快照与交互回答，并重复写入已处理的历史条目",
+  "symptom": "同资源读取 100 次会生成 4950 条编辑。相同问题的先前回答也从请求中消失。",
+  "direct_cause": "按 read 副作用归类所有结果，并按含最新调用编号的说明文本判断是否需要再次写入。",
+  "class_root": "快照候选缺少交互语义和当前分支的可见性约束。原目录测试把所有读都当作快照，只比较两次调用的结果，漏掉第三次开始的重复写入。",
+  "affected_population": [
+    "反复读取同一资源、重复提问、恢复旧会话或切换分支的创作者"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneContextBudget.mts"
+  ],
+  "entry_points": [
+    "正常工具结果落盘后按当前分支压缩旧快照",
+    "中断恢复时按实际帧身份维护预览窗口"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "哪些结果代表可替换的领域状态由本仓动词声明决定，沿用原生的分支投影和持久化接口。",
+  "invariants": [
+    "创作者每次回答均完整保留。连续 n 次成功读取同一资源只新增 n−1 条编辑，最新快照保留原文。",
+    "已有替换或隐藏记录的条目不再写入，摘要范围外的旧记录保持原样。预览保留帧与修订对比。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneContextBudget.mts",
+    "tests": [
+      "electron/agentLane/laneSupersededReads.test.ts",
+      "tests/agent-runtime/lane-context-budget.test.mts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "折叠时又从原始分支选择已替换或隐藏的结果，遗漏当前可见状态。"
+  },
+  "recurrence_check_on": "2026-12-31",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "readResourceKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "collectSupersededReadEdits"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "appendContextEdit"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "recordSupersededReadEdits"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "appendContextEdit"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "recordSupersededReadEdits"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneSession.mts",
+      "symbol": "appendContextEdit"
+    }
+  ],
+  "door_reduction": {
+    "before": 7,
+    "after": 7,
+    "why_not": "正常执行和中断恢复各自接收结果，语义键与候选收集共用一处，记录器经会话适配器落盘。恢复流程还必须独立隐藏失败尝试。"
+  },
+  "generality_proof": "装配时强制提问契约与提问卡双向一致。仅无交互的读能生成语义键，所有写入共用分支内目标身份，不依赖工具名称或旧说明格式。",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneContextBudget.mts",
+      "symbol": "recordSupersededReadEdits",
+      "responsibility": "以当前分支的活动记录调用 collectSupersededReadEdits，仅为尚未编辑的可见旧快照追加替换。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "recordSupersededReadEdits",
+      "disposition": "enforced",
+      "evidence": "每次工具结果落盘后传入同一套动词说明书和结果条目标识。"
+    },
+    {
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "entry_point": "recordSupersededReadEdits",
+      "disposition": "enforced",
+      "evidence": "恢复预览传入空目录，仍按返回的画面身份与字节预算保留对比帧。"
+    },
+    {
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "entry_point": "omitFailedAssistantAttempt",
+      "disposition": "not-affected",
+      "evidence": "失败尝试用空替换隐藏，后续读取必须尊重这条历史编辑。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任意资源的第三次读取或相同问题的第二次回答都能复现。",
+    "same_class_scan": [
+      "搜索 appendContextEdit 与 recordSupersededReadEdits，核对执行、恢复及会话适配器。",
+      "搜索 alwaysAsksUser 与 nextAction，核对提问动词、装配校验和回答执行器。",
+      "复查 NF-0928-0003 长稿回环及预览对比。按步核对 20、100、201 次读取分别产生 19、99、200 条编辑，回答为零，偏离即重开。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/agentLane/laneContextBudget.mts",
+    "invariant": "每个可见旧快照在同一分支只折叠一次，用户回答没有快照键。",
+    "failure_mode": "缺少非交互读声明或目标已有编辑时，不产生替换，保留当前投影。",
+    "exception_policy": "none",
+    "strategy": "删除按最新调用编号刷新说明的路径。以动词声明限制快照集合，以已编辑目标集合排除历史条目。",
+    "artifacts": [
+      "electron/agentLane/laneContextBudget.mts"
+    ]
+  },
+  "regression_tests": [
+    "electron/agentLane/laneSupersededReads.test.ts",
+    "tests/agent-runtime/lane-context-budget.test.mts"
+  ],
+  "class_regression_tests": [
+    "electron/agentLane/laneSupersededReads.test.ts",
+    "tests/agent-runtime/lane-context-budget.test.mts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneContextBudget.mts"
+    ],
+    "rationale": "删除旧说明内容解析、与最新编号比较及只看副作用的归类。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "变更仅涉及本地快照选择，复用已有会话投影和编辑机制。",
+    "exit_criteria": []
+  },
+  "migration": "无需迁移，沿用分支已有的替换和隐藏记录。旧会话中过去已折叠的回答不会被自动还原。",
+  "residual_risks": [
+    "线性上界只约束累计新增编辑条数，每次仍需遍历活动分支。"
+  ]
+}

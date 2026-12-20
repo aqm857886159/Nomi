@@ -17,7 +17,11 @@
     },
     {
       "path": "scripts/nightly-walk-selection.mjs",
-      "symbol": "realMediaSkipReason"
+      "symbol": "loadNightlyExclusions"
+    },
+    {
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "walkVerdict"
     },
     {
       "path": "scripts/check-quality-gate-workflow.node-test.mjs",
@@ -27,5 +31,5 @@
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-10-07",
-  "notes": "夜间走查选择与工作流 checkout 形状检查共同保证报告使用当前仓库。"
+  "notes": "夜间走查选择与工作流 checkout 形状检查共同保证报告使用当前仓库；夜跑清单只经 loadNightlyExclusions 取排除名单，一条走查的红绿跳过只由 walkVerdict 判。"
 }

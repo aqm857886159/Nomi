@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 
 import { projectSpendCard, spendCardCommonParams, spendCardStoppedMessage, type SpendCardShotFacts, type SpendCardView } from './agentPanelSpendCard'
 import type { PendingSpendConfirm, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
+import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { sendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
 import i18n from '../../../i18n'
 import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
 
@@ -12,6 +14,8 @@ const t = (key: string, options?: Record<string, unknown>): string =>
   options ? `${key}(${Object.entries(options).map(([k, v]) => `${k}=${String(v)}`).join(',')})` : key
 
 const DRAFTED = { providerId: 'apimart', modelId: 'seedance-2-fast' } as const
+/** 价目主人对 APIMart 一镜报的价（用户在目录里填的点数，带美元换算）：卡上照发送键那一格印。 */
+const priced = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / 10, credits, creditsConversionAsOf: '2026-11-23', source: 'catalog:apimart/seedance-2-fast' })
 
 function shot(index: number, overrides: Partial<PendingSpendShot> = {}): PendingSpendShot {
   return { shotId: `s${index}`, nodeId: `n${index}`, index, kind: 'video', draftedModel: DRAFTED, offer: 'undecided', ...overrides }
@@ -26,7 +30,7 @@ function facts(index: number, overrides: Partial<SpendCardShotFacts> = {}): Spen
     durationSec: 4,
     resolution: '480p',
     selected: DRAFTED,
-    price: { known: true, amount: 0.7 },
+    price: priced(0.7),
     ...overrides,
   }
 }
@@ -38,7 +42,7 @@ function pending(shots: readonly PendingSpendShot[], overrides: Partial<PendingS
 const IDLE: SpendCardView = { busy: false, stopping: false,  }
 
 function project(shots: readonly PendingSpendShot[], shotFacts: readonly SpendCardShotFacts[], view: Partial<SpendCardView> = {}, overrides: Partial<PendingSpendConfirm> = {}) {
-  return projectSpendCard(pending(shots, overrides), shotFacts, { ...IDLE, ...view }, t, { locale: 'zh-CN' })!
+  return projectSpendCard(pending(shots, overrides), shotFacts, { ...IDLE, ...view }, t, { locale: 'zh-CN', unit: 'credits' })!
 }
 
 describe('付费卡投影 · 等人决定', () => {
@@ -75,11 +79,12 @@ describe('付费卡投影 · 等人决定', () => {
   })
 
   it('各镜价格不同：折叠明细逐镜印价（名字与指向元素同一个），不渲染页脚（D5）', () => {
-    const card = project([shot(1), shot(2)], [facts(1), facts(2, { aspect: '9:16', durationSec: 5, price: { known: true, amount: 0.88 } })])
+    const card = project([shot(1), shot(2)], [facts(1), facts(2, { aspect: '9:16', durationSec: 5, price: priced(0.88) })])
     expect(card.slot.price?.perItemLabel).toBe('agentPanelV4.spendParamsPerItem')
+    // 每镜那一格就是发送键那一格：点数带硬币（unit=credits），不再印成「¥0.70」（旧卡把目录点数当人民币印，单位错）。
     expect(card.slot.price?.perItem).toEqual([
-      { label: '镜 01 · Seedance 2.0 Fast · 16:9 · 4s', amount: '¥0.70' },
-      { label: '镜 02 · Seedance 2.0 Fast · 9:16 · 5s', amount: '¥0.88' },
+      { label: '镜 01 · Seedance 2.0 Fast · 16:9 · 4s', amount: '0.7', unit: 'credits' },
+      { label: '镜 02 · Seedance 2.0 Fast · 9:16 · 5s', amount: '0.88', unit: 'credits' },
     ])
     expect(card.summary).toBe('agentPanelV4.spendCard.summaryPickedModel(model=Seedance 2.0 Fast,picked=agentPanelV4.spendParamsModelPicked) · 480p')
     expect(card.summary, '不拆成「×2 · ×1」').not.toMatch(/×\d/)
@@ -87,9 +92,28 @@ describe('付费卡投影 · 等人决定', () => {
   })
 
   it('有一镜算不出价：页脚与逐镜折叠整行不印，绝不写 0（3.5）', () => {
-    const card = project([shot(1), shot(2)], [facts(1), facts(2, { price: { known: false } })])
-    expect(card.slot.price).toBeUndefined()
-    expect(JSON.stringify(card)).not.toMatch(/¥0(?!\.\d*[1-9])/)
+    for (const price of [
+      null,
+      { kind: 'unknown', reason: 'token', asOf: '2026-12-14' },
+      { kind: 'rough', mediaKind: 'image', origin: 'snapshot', source: 'test', sourceReason: 'token', basis: 'official-token', asOf: '2026-12-14', unit: 'credits', credits: 50 },
+    ] as const) {
+      const card = project([shot(1), shot(2)], [facts(1), facts(2, { price })])
+      expect(card.slot.price).toBeUndefined()
+      expect(JSON.stringify(card)).not.toMatch(/¥0(?!\.\d*[1-9])/)
+    }
+  })
+
+  it.each(['credits', 'cny', 'usd'] as const)('逐镜价 = 那一镜发送键上那一格（同一个出口、同一份单位偏好：%s）', (unit) => {
+    const prices = [priced(0.7), priced(0.88)]
+    const card = projectSpendCard(pending([shot(1), shot(2)]), [facts(1), facts(2, { price: prices[1]! })], IDLE, t, { locale: 'zh-CN', unit })!
+    expect(card.slot.price?.perItem.map(({ amount, unit: printed }) => ({ text: amount, unit: printed })))
+      .toEqual(prices.map((price) => sendCostPrinted(price as Extract<VendorPricePreview, { kind: 'estimate' }>, 'zh-CN', unit, t)))
+  })
+
+  it('美元价与点数价印出来不一样就算不同价（不比内部数，比印出来的那一格）', () => {
+    const usdOnly: VendorPricePreview = { kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', usd: 0.07, source: 'snapshot' }
+    const card = project([shot(1), shot(2)], [facts(1), facts(2, { price: usdOnly })])
+    expect(card.slot.price?.perItem.map((item) => item.unit)).toEqual(['credits', 'usd'])
   })
 
   it('图片：主按钮说「张」；有一段视频就说视频', () => {
@@ -272,7 +296,7 @@ describe('付费卡投影 · 托管披露、刹车、空卡', () => {
   })
 
   it('一镜都没有：不出卡', () => {
-    expect(projectSpendCard(pending([]), [], IDLE, t, { locale: 'zh-CN' })).toBeUndefined()
+    expect(projectSpendCard(pending([]), [], IDLE, t, { locale: 'zh-CN', unit: 'credits' })).toBeUndefined()
   })
 })
 
@@ -322,12 +346,12 @@ describe('确认条 · 等人决定不画标题', () => {
   it.each(['zh-CN', 'en'] as const)('%s：1 / 3 / 12 段，图片和视频，标题都是空的；数量只在主按钮', (locale) => {
     for (const kind of ['image', 'video'] as const) {
       for (const count of [1, 3, 12]) {
-        const card = projectSpendCard(pending(shots(count, kind)), factsFor(count, kind), IDLE, realT(locale), { locale })!
+        const card = projectSpendCard(pending(shots(count, kind)), factsFor(count, kind), IDLE, realT(locale), { locale, unit: 'credits' })!
         expect(card.slot.title, `${locale} ${kind} ${count}`).toBe('')
         if (count > 1) expect(card.slot.confirmLabel).toContain(String(count))
       }
     }
-    const nothing = projectSpendCard(pending([shot(1, { offer: 'removed' }), shot(2, { offer: 'removed' })]), [facts(1), facts(2)], IDLE, realT(locale), { locale })!
+    const nothing = projectSpendCard(pending([shot(1, { offer: 'removed' }), shot(2, { offer: 'removed' })]), [facts(1), facts(2)], IDLE, realT(locale), { locale, unit: 'credits' })!
     expect(nothing.slot.title).toBe(dictionaries[locale].spendCard.titleNothing)
   })
 })

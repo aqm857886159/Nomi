@@ -1,4 +1,5 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 /**
  * Agent UI A 段零额度真实 Electron 走查：composer 五按钮、权限弹层、`/` 命令菜单、运行反馈和
  * storyboard 入口。这条走查只使用本地 loopback fixture，不调用供应商。
@@ -6,7 +7,6 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
  * 2026-09-06 面板换成 v4 积木：底栏定稿为 `[+] [模型名 ▾] ｜ [Skill] …… [权限 ▾] [↑/■]`。
  */
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp, closeNomiApp } from './_launchApp.mjs'
 import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
@@ -21,8 +21,7 @@ import { fileURLToPath } from 'node:url'
 import { newProjectEntry } from './_shell.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)))
-const outputDir = path.join(root, '.tmp', 'agent-ui-a')
-fs.mkdirSync(outputDir, { recursive: true })
+const outputDir = walkEvidenceDir()
 const tempRoot = makeTempDir('nomi-agent-ui-a-')
 const settingsDir = path.join(tempRoot, 'settings')
 const userDataDir = path.join(tempRoot, 'user-data')

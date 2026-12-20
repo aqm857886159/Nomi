@@ -8,15 +8,13 @@
 // `ProjectAgentApprovalPolicy.mode` 的三个值，spend 由 mode derive（定稿表 §2）。
 // 早先那版把三档做成中文字面量 union（'每步问' | '自动改' | '全自动'），
 // 既违反 R15（可见文字必须走 i18n），又凭空多了一份要和合同对齐的词表。
-import { createContext } from 'react'
-import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
-import type { LaneTaskCandidate, LaneTaskStatus } from '../../../../electron/shared/agentLane/laneContracts'
 import type { PlanRow } from '../../shared/PlanRows'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
 import type { V4AskQuestion } from './agentPanelV4AskModel'
 import type { V4QuestionOption } from './agentPanelV4Question'
+import type { SendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 
 /** AI Elements Tool 的七态协议（vendor/aiElementsContract.ts 是它的外部参照）。 */
 export type V4ToolStatus =
@@ -30,17 +28,6 @@ export type V4ToolStatus =
 
 /** 助手文本三态（定稿 Vocabulary 板 ②）：流式光标 · 完成（hover 出动作）· 已中断。 */
 export type V4AssistantStatus = 'streaming' | 'complete' | 'interrupted'
-
-/**
- * 任务卡五态（定稿 Vocabulary 板 ④）。**owner 在中立契约层**，这里只是它在 v4 词表里的名字。
- *
- * 为什么 owner 在那边而不是这边：这五个词现在是**跨进程**的——主进程从 ProductionRun 领域
- * join 出来的事实里就带着它（`LaneTaskFacts.status`），渲染层照着画。两侧各写一份字面量
- * union，就得再写一张两份之间的映射表，而那张表正是 R14.1 要横扫的「同一语义两份定义」；
- * 而且 `electron/` 不许 import `src/`（`check:boundaries`），所以能容下这个 owner 的只有
- * `electron/shared/`。名字留在这里，是因为 v4 的组件按 `V4*` 这套词表读。
- */
-export type V4TaskStatus = LaneTaskStatus
 
 /** 介入槽的内容体（定稿 Vocabulary 板 ⑤）：一个组件，kind 不同。 */
 export type V4InterventionKind =
@@ -145,38 +132,6 @@ export type ToolReceipt = Readonly<{
   generation?: Readonly<{ operationId: string }>
 }>
 
-export type TaskCandidate = Readonly<{ tag: string; pending?: boolean } & Partial<LaneTaskCandidate>>
-
-/**
- * 任务卡。**没有金额位**（2026-10-27）：设计系统「钱只印一处」，界面不印合计数量或金额。
- * 定稿板上卡头的「预估」胶囊和卡尾的「已花」两个字段随之删了——车道这一路印出来的是账本合计，
- * 只加已知价、实付从不回写，卡尾那个数恒为零。
- */
-export type TaskCardData = Readonly<{
-  title: string
-  action: V4ActionFamily
-  status: V4TaskStatus
-  /** 卡头右端的计数 / 用时。 */
-  trailing?: string
-  /** 提示词摘录，最多 2 行。 */
-  excerpt?: string
-  /** 参数 chip（模型 / 画幅 / 分辨率）。 */
-  params?: readonly string[]
-  progress?: number
-  candidates?: readonly TaskCandidate[]
-  /** 失败时的一句话原因 + 一个动作。 */
-  error?: string
-  /** 已经过 Nomi 本地化的任务失败摘要；在时透传给 V4ErrorBar 作 localizedReason，不交给 describeSurfaceFailure 重猜。 */
-  errorLocalizedReason?: string
-  /** 任务失败原始技术报文（可选；缺席时回落到 error）。 */
-  errorRaw?: string
-  /** 任务失败结构化身份（可选；反馈时保留真实 problem 而不落成 generation.unknown）。 */
-  errorIdentity?: NomiProblemIdentity
-  errorAction?: string
-  footnote?: string
-  undoable?: boolean
-}>
-
 /**
  * 计划卡的一行。`group`：这一行所属的一组（「参考卡 2 张」「镜头 4 个」）——相邻行 group 不同时在它前面印一条小标题。
  * `aside`：同一行右端的灰色小字（模型名），不另起一行——单行一项，6 项不用滚。
@@ -222,10 +177,10 @@ export type InterventionData = Readonly<{
   /**
    * 付费卡的逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）：只在各镜价格不同时出现，展开每镜一行
    * （镜号 · 模型 · 比例 · 时长 + 那一镜的价）。各镜同价、或有一镜算不出时整块不出——合计金额哪里都不印。
-   * 数只有一个产地（节点按画布批量估价同一个函数算出的价），这里只负责印。
+   * 数只有一个产地（价目主人对这一镜要发的那份请求报的价），字和单位记号就是这一镜发送键上那一格（`sendCostPrinted`），这里只负责印。
    */
   price?: Readonly<{
-    perItem: readonly Readonly<{ label: string; amount: string }>[]
+    perItem: readonly Readonly<{ label: string; amount: string; unit: SendCostUnit }>[]
     /** 折叠口那句话（「逐镜 · 3 镜」）。 */
     perItemLabel: string
   }>
@@ -310,7 +265,6 @@ export type V4FlowItem = { readonly identity?: string } & (
       retryNote?: string
       details?: readonly { item: V4FlowItem; index: number }[]
     }
-  | { kind: 'task'; task: TaskCardData; productionRunId?: string; turnId?: string }
   | {
       kind: 'error'; reason: string; action?: string; turnId?: string
       /** 错误已被自动重试化解：画成一行灰字，不是红卡。 */
@@ -372,9 +326,3 @@ export const PERMISSION_TIERS: readonly PermissionTier[] = ['request', 'direct']
 
 /** 默认「请求批准」。 */
 export const DEFAULT_PERMISSION_TIER: PermissionTier = 'request'
-
-// Task cards in older projects may carry a failed run ID without a diagnostic.
-export const TaskFailureContext = createContext<{
-  missingReason: boolean
-  onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
-} | null>(null)

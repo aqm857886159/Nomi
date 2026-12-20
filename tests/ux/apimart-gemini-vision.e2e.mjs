@@ -13,17 +13,18 @@
 // **会花真实额度（单张图 ~2.3k token）**。额度闸：不显式 APIMART_E2E=1 / APIMART_API_KEY 就 SKIP。
 // 用法：pnpm run build && APIMART_E2E=1 node tests/ux/apimart-gemini-vision.e2e.mjs
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey } from "./_paidProviderKey.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-if (!process.env.APIMART_E2E && !process.env.APIMART_API_KEY) {
+if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP apimart-gemini-vision.e2e: 会花额度。APIMART_E2E=1 node tests/ux/apimart-gemini-vision.e2e.mjs 才跑。");
   process.exit(0);
 }
 
 const MODEL_KEY = process.env.APIMART_VISION_MODEL || "gemini-3.8-flash";
-const ENV_KEY = process.env.APIMART_API_KEY;
+const ENV_KEY = paidProviderKey("APIMART_API_KEY");
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 // 夹具：现造一张**内容确定**的图——左半红、右半蓝。

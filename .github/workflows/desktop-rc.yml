@@ -60,6 +60,9 @@ jobs:
         timeout-minutes: 15
       - name: Validate version
         run: node scripts/release-contract.mjs validate-version --root . --version "$RELEASE_VERSION"
+      # 发送键的价读入仓的带日期价目快照；发版前超过 30 天没刷新就红（刷新：node --import=tsx scripts/refresh-price-snapshot.mjs）。
+      - name: Price snapshot is fresh
+        run: node scripts/check-price-snapshot-age.mjs
       - name: Repository gates
         run: pnpm run gates
       - name: Electron smoke journeys

@@ -51,6 +51,11 @@ export const RULE_ROOTS = Object.freeze({
   'attachment-not-sent-to-model': rooted('B', 'P1-6'),
   '9a-single-version-pill': rooted('B', 'P0-2'),
   'provider-succeeded-nomi-failed': rooted('B', 'P0-4'),
+  // pb05-b：Agent 交给画布之后，聊天 / 任务中心说的要读画布单镜 Run 与出价的真结局，不读停在 draft 的计划 Run
+  'handed-over-plan-awaits-user': rooted('B', 'P0-2'),
+  'chat-pointers-miss-generating': rooted('B', 'P0-2'),
+  'chat-pointers-miss-result': rooted('B', 'P0-2'),
+  'chat-spinner-after-shots-done': rooted('B', 'P0-2'),
   // ⑫ 点了 = 以为的：控件长得像 A、点下去做的是 B——界面的意思不是从用户心智读出来的（初判 B，人复核后改）
   'click-expectation': rooted('B', 'P0-2'),
   // C 没有上限或时限：该收场的不收场、该有边的没有边

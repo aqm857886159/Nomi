@@ -11,11 +11,11 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { chooseAssistantModel, HISTORY_BUTTON, recorded, sendCreation, THREAD_MENU, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectCount, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { closeSettings, createBlankProject, ensureAgentPanelOpen } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 import { marked } from 'marked'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const { digestReleaseNotesHtml } = tsxRequire('../../electron/shared/releaseNotesDigest.ts', import.meta.url)
@@ -39,10 +39,7 @@ More stable settings
 `
 const deterministicFixtureNote = digestReleaseNotesHtml(marked.parse(markdown, { async: false }), currentVersion)
 
-const shotsRoot = process.env.EVIDENCE_DIR
-  ? assertOutsideRepo(process.env.EVIDENCE_DIR)
-  : makeTempDir('nomi-oloop-slice4-evidence-')
-fs.mkdirSync(shotsRoot, { recursive: true })
+const shotsRoot = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 
 const CJK = /[㐀-鿿]/
 const failures = []

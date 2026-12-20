@@ -12,7 +12,7 @@ import type { GenerationNodeResults } from './catalogTaskResultParse'
 const calls = vi.hoisted(() => ({ execute: vi.fn(), open: vi.fn(), confirm: vi.fn(), poll: vi.fn() }))
 vi.mock('../../api/taskApi', () => ({
   canvasResendDecide: (input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: calls.open, releaseCanvasShotRun: vi.fn(async () => undefined), withdrawCanvasShots: vi.fn(),
-  pollCanvasShotRun: calls.poll, consentCanvasShots: vi.fn(), mintSpendGrant: vi.fn(), fetchWorkbenchTaskResultByVendor: vi.fn(),
+  pollCanvasShotRun: calls.poll, consentCanvasShots: vi.fn(), fetchWorkbenchTaskResultByVendor: vi.fn(),
 }))
 vi.mock('./generationNodeExecutor', () => ({ generationNodeExecutor: calls.execute }))
 vi.mock('./nodeModelHealth', () => ({ recordNodeModelFailure: vi.fn(), recordNodeModelSuccess: vi.fn() }))
@@ -78,11 +78,11 @@ async function resendWhileOldRuns(): Promise<{ id: string; A: Attempt; C: Attemp
   const id = store().addNode({ kind: 'image', prompt: 'shot 1' }).id
   const old = confirmAndRunNode(id, { initiator: 'user' })
   const A = await nextAttempt(1)
-  A.ctx.onProgress?.({ phase: 'generating', message: 'old', taskId: 'task-a' })
+  A.ctx.onProgress?.({ taskId: 'task-a', heartbeat: { phase: 'generating', message: 'old' } })
   calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, runRecordId: A.runId, startedAt: 1, reason: 'in_flight', hasTaskId: true }])
   const resend = confirmAndRunNode(id, { initiator: 'user', resend: true })
   const C = await nextAttempt(2)
-  C.ctx.onProgress?.({ phase: 'generating', message: 'new', taskId: 'task-c' })
+  C.ctx.onProgress?.({ taskId: 'task-c', heartbeat: { phase: 'generating', message: 'new' } })
   return { id, A, C, old, resend }
 }
 
@@ -118,7 +118,7 @@ describe('两次运行各出四份，倒序到达', () => {
     const id = store().addNode({ kind: 'image', prompt: 'shot 1' }).id
     const old = confirmAndRunNode(id, { initiator: 'user' })
     const A = await nextAttempt(1)
-    A.ctx.onProgress?.({ phase: 'generating', message: 'old', taskId: 'task-a' })
+    A.ctx.onProgress?.({ taskId: 'task-a', heartbeat: { phase: 'generating', message: 'old' } })
     A.reject(new RecoverableTimeoutError({ taskId: 'task-a', vendor: 'v' } as never)); await old.catch(() => undefined)
     calls.open.mockResolvedValue([{ nodeId: id, runId: `canvas-${A.runId}`, runRecordId: A.runId, startedAt: 1, reason: 'in_flight', hasTaskId: true }])
     const resend = confirmAndRunNode(id, { initiator: 'user', resend: true })

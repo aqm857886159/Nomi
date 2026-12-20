@@ -7,7 +7,7 @@ import { closeUpdateDialog, openUpdateDialog, requestInstall, retainUpdateSync, 
 // 更新提醒对外的唯一状态 hook：顶栏胶囊 / 弹窗 / 横幅 / 已更新卡 / 设置→关于都读它。
 // UI 纯 derive 自主进程的更新状态（单一真相源），不在组件里 hardcode 平台或文案分支。
 
-export type { UpdaterPhase } from '../../../electron/shared/updateReminder'
+
 
 export type Updater = UpdaterState & {
   appInfo: DesktopAppInfo | null

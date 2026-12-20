@@ -1,9 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { admitNewEdges, NODE_KIND_CONNECTS, validateReferenceEdge } from './edgeAdmission'
+import { admitNewEdges, genericAcceptedReferenceAssets, NODE_KIND_CONNECTS, validateReferenceEdge } from './edgeAdmission'
 
 const end = (kind: string, extra: Record<string, unknown> = {}) => ({ kind, ...extra })
 
 describe('validateReferenceEdge（主进程与渲染层同一份规则）', () => {
+  it('preserves fixed declarations and caches ordered model capabilities by node kind', () => {
+    expect(genericAcceptedReferenceAssets('clip')).toBe(NODE_KIND_CONNECTS.clip.input)
+    expect(genericAcceptedReferenceAssets('director')).toEqual(['image'])
+    const assets = genericAcceptedReferenceAssets('video')
+    expect(assets).toEqual(['image', 'video', 'audio'])
+    expect(genericAcceptedReferenceAssets('video')).toBe(assets)
+    expect(genericAcceptedReferenceAssets('unknown')).toEqual([])
+  })
+
+  it('checks both the generic model family and the requested edge mode', () => {
+    const rejected = { ok: false, reason: 'unsupported_reference' }
+    expect(validateReferenceEdge(end('audio'), end('image'), 'reference')).toEqual(rejected)
+    expect(validateReferenceEdge(end('video'), end('video'), 'last_frame')).toEqual(rejected)
+    expect(validateReferenceEdge(end('video'), end('video'), 'style_ref')).toEqual(rejected)
+    expect(validateReferenceEdge(end('video'), end('video'), 'first_frame')).toEqual({ ok: true })
+  })
+
   it.each([
     ['video', 'text', 'unsupported_reference'], // 文本卡左环只收文字和图（2026-10-09 拍板）
     ['audio', 'text', 'unsupported_reference'],

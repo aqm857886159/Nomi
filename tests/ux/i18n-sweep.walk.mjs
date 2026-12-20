@@ -15,7 +15,6 @@
 // 看预览→翻库→查设置」这条真实使用动线走,每一步先断言「我到了这儿」再取证,收尾查各面截图两两不同
 // (字节相同=那步没发生,dark-journey 的教训)。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
@@ -29,6 +28,7 @@ import {
   clickOrFail,
 } from './_assert.mjs'
 import { openRailDrawer, switchWorkspace as goWorkspace } from './_shell.mjs'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsRoot = path.join(repoRoot, 'tests/ux/shots/i18n-sweep')
@@ -118,7 +118,7 @@ async function openSidebarLibrary(win, item, label) {
 async function sweepLocale(locale) {
   const tag = locale === 'en' ? 'en' : 'zh'
   console.log(`\n════════ ${locale} 扫查 ════════`)
-  const iso = prepareIsolation(path.join(os.tmpdir(), `nomi-i18n-sweep-${tag}`), { requireCatalog: false })
+  const iso = prepareIsolation(makeTempDir(`nomi-i18n-sweep-${tag}-`), { requireCatalog: false })
   // 项目名给 ASCII：它会出现在项目库卡片标题/删除按钮 aria-label 上，是**用户内容**，
   // en 界面显示中文本是对的、但现存 UI 没给它打 [data-user-content]，会被 CJK 网误报。
   // 用 ASCII 名绕开（名字是测试产物、不是产品串）；shot 标题/正文仍中文，在画布/创作里、已豁免。

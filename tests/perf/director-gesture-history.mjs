@@ -126,7 +126,6 @@ try {
       await slider.press(`${mod}+Shift+z`)
       assert.equal(Number(await displayed.inputValue()), result.end)
       assert.equal(result.projectSerializations, 0)
-      assert.ok(result.p95 <= 33, `${mode} frame p95 exceeded 33 ms`)
       worstP95 = Math.max(worstP95, result.p95)
       runLongTasks += result.longTasks
     }

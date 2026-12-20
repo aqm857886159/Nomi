@@ -26,7 +26,7 @@ import { placeBlockInVisibleArea } from '../store/canvasVisibleArea'
 import { arrangeStoryboardToTimeline } from './sendStoryboardToTimeline'
 import { parseStoryboardPlan } from './storyboardPlanSchema'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from './storyboardPlan'
-import { selectPreviewAspectRatio } from '../../preview/previewAspectRatios'
+import { selectCompositionAspectRatio } from '../../timeline/composition'
 import { storyboardPlanIssues } from '../../creation/storyboard/storyboardDesignSchema'
 import type { StagingSpec, StagingCharacterSpec } from '../nodes/director/agent/stagingBuilder'
 import type { CameraMoveSpec } from '../nodes/director/agent/cameraMoveBuilder'
@@ -342,7 +342,7 @@ export async function applyCanvasToolCall(
         message: '目标原稿已不存在，未应用迟到的规划结果。',
       } satisfies StoryboardPlanApplicationResult
     }
-    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, selectPreviewAspectRatio(store))
+    const planToStore = storyboardId ? plan : withDefaultStoryboardAspect(plan, selectCompositionAspectRatio(store))
     const design = inCtx(() => store.setStoryboardPlan(planToStore, targetDocumentId, storyboardId, true, storyboardId ? false : 'agent'))
     if (!design) {
       throwIfPlanNotWritable(plan)
@@ -437,7 +437,7 @@ export async function applyCanvasToolCall(
           const occupied = existingCanvasNodes
             .filter((node) => (node.categoryId || 'shots') === categoryId && node.position)
             .map((node) => ({ ...node.position!, ...resolveNodeVisualSize(node) }))
-          return placeBlockInVisibleArea(categoryId, plannedLayout.map((point, index) => ({ ...point, ...sizes[index] })), occupied)
+          return placeBlockInVisibleArea(categoryId, plannedLayout.map((point, index) => ({ ...point, ...sizes[index], kind: plannedKinds[index] })), occupied)
         })()
       : plannedLayout
     // agent-artifact 交付：Agent 手写的内容必须先落盘为项目资产（nomi-local://）才能建节点——

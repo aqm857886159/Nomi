@@ -24,7 +24,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { AgentPanelV4Composer, type AgentPanelV4ComposerProps } from './AgentPanelV4Composer'
 import { V4ContextRing } from './AgentPanelV4Context'
-import { V4Intervention, V4Queue, V4TaskCard } from './AgentPanelV4Cards'
+import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { V4ErrorBar, V4Process, V4ReceiptNotice, V4ToolFailureRow, V4ToolGroup, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { flowItemNotices } from './useDirectorPatchNotices'
@@ -32,8 +32,9 @@ import { GenerationReceiptPointers, SpendOfferRowsWithoutRecord } from '../point
 import { createSpendOfferRowsStore, SpendOfferRowsContext } from './spendCardOfferRows'
 import { flowItemGenerations } from '../pointer/generationReceiptFacts'
 import { V4EmptyState } from './AgentPanelV4Empty'
-import { IconHistory, IconLayoutSidebarRightCollapse } from './AgentPanelV4Icons'
-import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
+import { IconHistory, IconLayoutSidebarRightCollapse, IconX } from './AgentPanelV4Icons'
+import { V4Row } from './AgentPanelV4Row'
+import { AGENT_HEADER_COMPACT_WIDTH, AgentPanelHeaderSlotContext, useDockedHeaderDragAttempt, type AgentPanelHeaderSlot } from '../../../ui/app-shell/shell/agentPanelHeaderSlot'
 import { WorkbenchIconButton, WorkbenchMenu, type WorkbenchMenuNode } from '../../../design'
 import { IconArrowDown, IconDots } from '@tabler/icons-react'
 import type { V4QuestionReply } from './agentPanelV4Question'
@@ -41,7 +42,6 @@ import type { NomiProblemIdentity } from '../../../../electron/shared/observabil
 import { useV4Labels } from './agentPanelV4Labels'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
 import {
-  TaskFailureContext,
   type ContextUsage,
   InterventionData,
   PermissionTier,
@@ -59,8 +59,6 @@ export type V4FlowHandlers = Readonly<{
   onRetry?: (index: number) => void
   onContinue?: (index: number) => void
   onUndoTool?: (toolCallId: string) => void
-  onAdoptCandidate?: (index: number, tag: string, candidateIndex: number) => void
-  onUndoTask?: (index: number) => void
   onErrorAction?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
   onFeedback?: (index: number, reason: string, problem: NomiProblemIdentity, turnId?: string) => void
@@ -209,24 +207,6 @@ function V4FlowRowImpl({
   if (item.kind === 'process') return <V4Process {...item}>{item.details?.map((detail, position) => (
     <V4FlowRow key={position} item={detail.item} index={detail.index} darkMode={darkMode} inProcess handlers={handlers} />
   ))}</V4Process>
-  if (item.kind === 'task') {
-    const missingReason = item.task.status === 'failed' && !item.task.error && Boolean(item.productionRunId)
-    const task = missingReason ? { ...item.task, error: item.productionRunId } : item.task
-    return (
-      <TaskFailureContext.Provider value={{
-        missingReason,
-        onFeedback: handlers?.onFeedback ? (problem, summary) => handlers.onFeedback?.(at, summary, problem, item.turnId) : undefined,
-      }}>
-        <V4TaskCard
-          task={task}
-          labels={labels.task}
-          onAdopt={handlers?.onAdoptCandidate ? (tag, candidateIndex) => handlers.onAdoptCandidate?.(at, tag, candidateIndex) : undefined}
-          onUndo={handlers?.onUndoTask ? () => handlers.onUndoTask?.(at) : undefined}
-          onErrorAction={handlers?.onErrorAction ? () => handlers.onErrorAction?.(at) : undefined}
-        />
-      </TaskFailureContext.Provider>
-    )
-  }
   if (item.recovered) {
     return <div className="px-2.5 text-caption text-nomi-ink-40" data-v4-block="error-recovered">{item.reason}</div>
   }
@@ -292,6 +272,8 @@ export function AgentPanelV4Panel({
   const { t } = useTranslation()
   const workspaceFrame = useWorkspacePanelFrame()
   const headerSlot = React.useContext(AgentPanelHeaderSlotContext)
+  const onDockedHeaderDragAttempt = !headerSlot?.dragHandleClassName ? headerSlot?.onDockedHeaderDragAttempt : undefined
+  const dockedHeaderDragProps = useDockedHeaderDragAttempt(onDockedHeaderDragAttempt)
   const personaStatus: V4DockStatus = persona?.status ?? 'idle'
   const personaPending = persona?.pendingCount ?? 0
   const personaFace: NomiAgentPose = personaStatus === 'needs-confirm' || personaPending > 0
@@ -495,8 +477,9 @@ export function AgentPanelV4Panel({
         data-v4-panel="true"
       >
         <header
-          className={cn('flex shrink-0 items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
+          className={cn('flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
           data-board="agent.header.crisp-single-tier"
+          {...dockedHeaderDragProps}
         >
           <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
             {showLivePersona ? (
@@ -546,6 +529,26 @@ export function AgentPanelV4Panel({
           </span>
           )}
         </header>
+        {headerSlot?.dockDragHint ? (
+          <V4Row
+            as="div"
+            role="status"
+            aria-live="polite"
+            data-agent-dock-drag-hint="true"
+            className="shrink-0 gap-2 border-b border-nomi-line-soft bg-nomi-info-soft px-3 py-1.5 text-caption leading-snug text-nomi-info-ink"
+          >
+            <span className="min-w-0 flex-1">{headerSlot.dockDragHint.text}</span>
+            <WorkbenchIconButton
+              size="sm"
+              iconTier="corner"
+              icon={<IconX />}
+              label={headerSlot.dockDragHint.dismissLabel}
+              onClick={headerSlot.dockDragHint.onDismiss}
+              data-agent-dock-drag-hint-dismiss="true"
+              className="size-5 shrink-0 text-nomi-info-ink opacity-80 hover:bg-nomi-ink-05 hover:text-nomi-info-ink hover:opacity-100"
+            />
+          </V4Row>
+        ) : null}
         {legacyNotice ? <p className="shrink-0 truncate px-3 pt-2 text-micro text-nomi-ink-60" title={legacyNotice} data-v4-legacy="true">{legacyNotice}</p> : null}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div ref={scrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3.5 py-3" data-v4-flow="true">

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { GROUP_TOOLBAR_BOTTOM_RESERVE, GROUP_TOOLBAR_GAP, GROUP_TOOLBAR_HEIGHT, resolveGroupToolbarPlacement, resolveGroupToolbarShiftX } from './groupToolbarPlacement'
+import { frameBoundsFromMembers } from '../model/canvasFrameBounds'
+import { composerCanvasPlacement } from '../nodes/composerCanvasPlacement'
+import {
+  GROUP_TOOLBAR_BOTTOM_RESERVE,
+  GROUP_TOOLBAR_GAP,
+  GROUP_TOOLBAR_HEIGHT,
+  resolveGroupToolbarPlacement,
+  resolveGroupToolbarScreenRect,
+  resolveGroupToolbarShiftX,
+  type GroupToolbarScreenRect,
+} from './groupToolbarPlacement'
 
 const stage = { stageHeight: 700, zoom: 1, offsetY: 0 }
 
@@ -79,5 +89,97 @@ describe('resolveGroupToolbarShiftX', () => {
 
   it('leaves it alone when the stage is narrower than the toolbar itself', () => {
     expect(resolveGroupToolbarShiftX({ ...base, stageWidth: 380, frameLeft: 900, frameWidth: 100 })).toBe(0)
+  })
+})
+
+const kinds = ['image', 'video', 'text'] as const
+
+function memberScene(kind: typeof kinds[number], zoom: number, top: number, below: number, height: number, extraHeight = 0) {
+  const member = { x: 340, y: 152, width: 360, height: 216 }
+  const frame = frameBoundsFromMembers([member])!
+  const offsetX = 180 - frame.x * zoom
+  const offsetY = top - frame.y * zoom
+  const anchor = composerCanvasPlacement(member, zoom, kind === 'text' ? 'match-node' : 'standard', below)
+  const left = (member.x + anchor.left) * zoom + offsetX - anchor.width / 2
+  const promptTop = (member.y + anchor.top) * zoom + offsetY
+  const composer = { left, top: promptTop, right: left + anchor.width, bottom: promptTop + height }
+  return {
+    frameLeft: frame.x, frameWidth: frame.w, frameTop: frame.y, frameHeight: frame.h + extraHeight,
+    zoom, offsetX, offsetY, stageWidth: 1200, stageHeight: 712, toolbarWidth: 640, avoidRects: [composer],
+  }
+}
+
+function intersects(a: GroupToolbarScreenRect, b: GroupToolbarScreenRect) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+}
+
+describe('group toolbar and selected node composer', () => {
+  it.each(kinds)('keeps a top-edge singleton %s prompt clear by moving inside', (kind) => {
+    const input = memberScene(kind, 1, 20, 0, 220)
+    const placement = resolveGroupToolbarPlacement(input)
+    expect(placement.side).toBe('inside')
+    const rect = resolveGroupToolbarScreenRect({ ...input, placement })
+    expect(rect.top).toBe(28)
+    expect(intersects(rect, input.avoidRects[0])).toBe(false)
+  })
+
+  it('still flips below for a multi-selection with no active prompt', () => {
+    const input = { ...memberScene('image', 1, 20, 0, 220), avoidRects: [] }
+    expect(resolveGroupToolbarPlacement(input)).toEqual({ side: 'below', offset: GROUP_TOOLBAR_GAP })
+  })
+
+  it('uses the clamped horizontal span, measured height and conservative pre-measurement bounds', () => {
+    const input = {
+      ...stage, frameTop: 100, frameHeight: 200, frameLeft: -350, frameWidth: 200, stageWidth: 800,
+      toolbarWidth: 300, toolbarHeight: 54, avoidRects: [{ left: 320, right: 700, top: 0, bottom: 100 }],
+    }
+    const placement = resolveGroupToolbarPlacement(input)
+    expect(placement.side).toBe('above')
+    expect(resolveGroupToolbarScreenRect({ ...input, placement })).toEqual({ left: 8, right: 308, top: 38, bottom: 92 })
+    expect(resolveGroupToolbarPlacement({ ...input, toolbarWidth: 0 }).side).toBe('below')
+    expect(resolveGroupToolbarPlacement({ ...input, offsetX: 500 }).side).toBe('below')
+  })
+
+  it('uses a flush edge when only that span clears the dock and both obstacles', () => {
+    const input = {
+      ...stage, frameTop: -80, frameHeight: 420, stageHeight: 360,
+      avoidRects: [
+        { left: 0, right: 600, top: 0, bottom: 70 },
+        { left: 0, right: 600, top: 112, bottom: 330 },
+      ],
+    }
+    const placement = resolveGroupToolbarPlacement(input)
+    expect(resolveGroupToolbarScreenRect({ ...input, placement })).toMatchObject({ top: 70, bottom: 112 })
+  })
+
+  it('uses the bottom reserve before going offstage, then chooses the closest clear edge', () => {
+    const input = { ...stage, frameTop: -200, frameHeight: 240, stageHeight: 360,
+      avoidRects: [{ left: 0, right: 600, top: 0, bottom: 280 }] }
+    const placement = resolveGroupToolbarPlacement(input)
+    expect(placement.side).toBe('below')
+    expect(resolveGroupToolbarScreenRect({ ...input, placement }).top).toBeGreaterThanOrEqual(280)
+    const covered = { ...input, avoidRects: [{ ...input.avoidRects[0], bottom: 600 }] }
+    const outside = resolveGroupToolbarScreenRect({ ...covered, placement: resolveGroupToolbarPlacement(covered) })
+    expect(outside.bottom).toBeLessThanOrEqual(0)
+  })
+
+  it.each(kinds)('has zero intersection across zoom, pan, frame, timeline and prompt sizes for %s', (kind) => {
+    for (const zoom of [0.2, 0.25, 0.4, 0.75, 1, 1.5, 2]) {
+      for (const [top, extraHeight] of [[20, 0], [110, 0], [-50, 0], [-280, 1450], [-640, 2300]]) {
+        for (const below of [0, 58]) {
+          for (const height of [220, 460, 600]) {
+            const scene = memberScene(kind, zoom, top, below, height, extraHeight)
+            for (const stageHeight of [360, 450, 712]) {
+              const input = { ...scene, stageHeight, toolbarHeight: 46 }
+              const placement = resolveGroupToolbarPlacement(input)
+              const rect = resolveGroupToolbarScreenRect({ ...input, placement })
+              expect(rect.bottom - rect.top).toBeCloseTo(input.toolbarHeight)
+              expect(rect.right - rect.left).toBeCloseTo(input.toolbarWidth)
+              expect(intersects(rect, input.avoidRects[0]), JSON.stringify({ input, placement, rect })).toBe(false)
+            }
+          }
+        }
+      }
+    }
   })
 })

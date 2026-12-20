@@ -1,25 +1,19 @@
-import { makeTempDir } from './_test-temp.mjs'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 // 钉住脚手架与 validator 的咬合（2026-09-02）：buildSkeleton 的字段面必须和
 // scripts/root-cause-contracts.mjs 的结构层要求一一对齐——validator 加了必填字段而骨架没跟上，
 // 这里的「填完即绿」用例会当场红；骨架带着 TODO 想混过门，「未填必红」用例保证它混不过。
 // 随 check:root-cause-contracts 一起跑（package.json 同一条 script）。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { buildSkeleton, writeSkeleton } from './new-root-cause-contract.mjs'
-import { validateRootCauseChange } from './root-cause-contracts.mjs'
+import { CONTEXT_ATTRIBUTION_KINDS, CONTEXT_ATTRIBUTION_SINCE, validateRootCauseChange } from './root-cause-contracts.mjs'
 
 const CONTRACT_FILE = 'docs/fixes/test-scaffold.root-cause.json'
 const BOUNDARY = 'scripts/example-boundary.mjs'
 const CLASS_TEST = 'tests/example/scaffold-class.test.mjs'
 const SECOND_ENTRY = 'electron/example/other-entry.ts'
-
-// 结构层的「宇宙」：validator 的存在性/变化性检查对照的是传入集合，不是真实磁盘——
-// 这正好让本测试只钉结构层（字段形状、枚举、⊆ 关系），不掺进真实 diff。
-const existingFiles = new Set([CONTRACT_FILE, BOUNDARY, CLASS_TEST, SECOND_ENTRY])
-const changedFiles = [CONTRACT_FILE, BOUNDARY, CLASS_TEST]
 
 /** 把骨架的每个 TODO 换成一套自洽的具体值——模拟「用户按行内说明填完」。 */
 function filledSkeleton() {
@@ -31,6 +25,12 @@ function filledSkeleton() {
   for (const key of ['affected_population', 'entry_points', 'invariants', 'residual_risks']) {
     c[key] = [text(key)]
   }
+  c.context = { kind: 'not-context-related' }
+  c.invariant_owner_layer = { layer: BOUNDARY, tests: [CLASS_TEST] }
+  c.detected_by = 'review'
+  c.recurrence_check_on = '2027-01-14'
+  c.doors = [{ kind: 'read', path: BOUNDARY, symbol: 'guard' }]
+  c.door_reduction = { before: 1, after: 1 }
   c.scope_paths = ['scripts/']
   c.regression_tests = [CLASS_TEST]
   c.class_regression_tests = [CLASS_TEST]
@@ -60,18 +60,42 @@ function filledSkeleton() {
   return c
 }
 
-function validate(contract) {
+function validate(contract, file = CONTRACT_FILE) {
   return validateRootCauseChange({
-    changedFiles,
-    contracts: [{ ...contract, __file: CONTRACT_FILE }],
-    existingFiles,
+    changedFiles: [BOUNDARY, CLASS_TEST, file],
+    contracts: [{ ...contract, __file: file }],
+    existingFiles: new Set([BOUNDARY, CLASS_TEST, SECOND_ENTRY, file]),
+    fileContents: new Map([[BOUNDARY, 'export function guard() {}']]),
   })
 }
 
 test('未填的骨架不可能混过 validator（枚举位是非法 TODO，必红）', () => {
-  const result = validate(buildSkeleton('test-scaffold'))
+  const skeleton = buildSkeleton('test-scaffold')
+  const result = validate(skeleton)
   assert.equal(result.ok, false)
-  assert.ok(result.errors.length > 0)
+  assert.match(result.errors.join(), /: context kind/)
+  const { context } = skeleton
+  assert.match(skeleton.detected_by, /^TODO/)
+  assert.match(skeleton.recurrence_check_on, /^TODO/)
+  assert.match(skeleton.invariant_owner_layer.layer, /^TODO/)
+  for (const kind of CONTEXT_ATTRIBUTION_KINDS) assert.ok(context.kind.includes(kind))
+  assert.match(context.kind, /not-context-related=未涉及上下文/)
+})
+
+test('生效日起填写两种归因均通过，删掉归因才失败', () => {
+  const file = `docs/fixes/${CONTEXT_ATTRIBUTION_SINCE}-test-scaffold.root-cause.json`
+  const contract = filledSkeleton()
+  assert.deepEqual(validate(contract, file).errors, [])
+  contract.context = {
+    kind: 'stale-context',
+    layer: 'C',
+    source: '旧复盘',
+    authoritative: '现行规则',
+    evidence: '旧复盘仍指向已删除的检查脚本',
+  }
+  assert.deepEqual(validate(contract, file).errors, [])
+  delete contract.context
+  assert.match(validate(contract, file).errors.join(), /: context is required/)
 })
 
 test('按行内说明填完 TODO 后，recurring 合同（post-hoc-gate 与 impossible-by-construction 两档）均过 validator 结构层', () => {
@@ -104,6 +128,7 @@ test('降档为 one_off（删 prevention）同样过结构层', () => {
 test('结构变更骨架包含路径、行为保持和验证局限证据，而不带 corrective fiction', () => {
   const contract = buildSkeleton('test-structural', undefined, 'structural')
   assert.equal(contract.change_kind, 'structural')
+  assert.equal(contract.context, undefined)
   assert.deepEqual(Object.keys(contract.structural_evidence), [
     'affected_paths',
     'preserved_exports',
@@ -129,6 +154,6 @@ test('writeSkeleton 落盘为合法 JSON、拒绝覆盖、拒绝越界 id', () =
     assert.throws(() => writeSkeleton('2026-09-02-demo', dir), /已存在/)
     assert.throws(() => writeSkeleton('../escape', dir), /非法 id/)
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
+    cleanupTestTemp(dir)
   }
 })

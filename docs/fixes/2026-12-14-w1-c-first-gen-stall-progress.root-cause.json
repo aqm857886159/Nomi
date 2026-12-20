@@ -15,6 +15,7 @@
     "electron/capabilityCore/appIntegrationCanvasShot.ts",
     "electron/catalog/catalogStore.ts",
     "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
     "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.tsx"
   ],
   "entry_points": [
@@ -142,6 +143,11 @@
     },
     {
       "kind": "write",
+      "path": "src/workbench/generation/list/GenerationListCard.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
       "path": "src/workbench/generationCanvas/nodes/composerRun.ts",
       "symbol": "confirmAndRunNode"
     },
@@ -158,7 +164,17 @@
     {
       "kind": "write",
       "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "queuedRunProgress"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
       "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+      "symbol": "queuedRunProgress"
     },
     {
       "kind": "write",
@@ -177,9 +193,9 @@
     }
   ],
   "door_reduction": {
-    "before": 25,
-    "after": 25,
-    "why_not": "用户、分镜和任务中心保留各自的发起意图，主进程保留启动、IPC 与恢复，目录保留推送和查询，三个界面复用同一个等待面。每一类共用各自唯一的判定或投影。"
+    "before": 28,
+    "after": 28,
+    "why_not": "用户、分镜和任务中心保留各自的发起意图，主进程保留启动、IPC 与恢复，目录保留推送和查询，三个界面复用同一个等待面。每一类共用各自唯一的判定或投影。列表也经同一控制器发起。点击时要立即显示排队，运行接手时还要带上样片号或停止路径，两处共用 queuedRunProgress。"
   },
   "generality_proof": "同一入口负责点击到准入之间的身份，所有退出按号撤回。按目录版本准备规划，画布合同只用画布执行器。密文和原始文件字节决定复用范围，与供应商、操作系统、模型及首次打开的项目无关。",
   "shared_boundaries": [
@@ -197,6 +213,11 @@
       "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
       "symbol": "confirmAndRunNode",
       "responsibility": "点击占位、确认和单次交接"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+      "symbol": "queuedRunProgress",
+      "responsibility": "点击占位与运行接手共用同一份排队心跳格式，保留样片号与取消路径"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.tsx",
@@ -249,6 +270,7 @@
       "electron/capabilityCore/appIntegrationCanvasShot.ts",
       "electron/catalog/catalogStore.ts",
       "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
       "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.tsx"
     ]
   },

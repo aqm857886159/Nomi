@@ -14,13 +14,18 @@ describe('anchorBible 纯判据（冻结门 + 身份轴基准的单一真相源�
       staticFeatures: 'staticFeatures',
       dynamicFeatures: 'dynamicFeatures',
       frozen: 'frozen',
+      anchorKind: 'anchorKind',
     })
   })
 
   it('视觉锚判据：referenceSheet===true 且 kind∈character/scene/prop 才算', () => {
     expect(isVisualAnchorNode({ kind: 'character', meta: { referenceSheet: true } })).toBe(true)
     expect(isVisualAnchorNode({ kind: 'scene', meta: { referenceSheet: true } })).toBe(true)
-    expect(isVisualAnchorNode({ kind: 'prop', meta: { referenceSheet: true } })).toBe(true)
+    // 道具没有专用节点种类：通用图片节点 + meta.anchorKind:'prop' 才算（合议第 14 条）
+    expect(isVisualAnchorNode({ kind: 'image', meta: { referenceSheet: true, anchorKind: 'prop' } })).toBe(true)
+    // 文稿落的道具图节点（带 referenceSheet、不带 anchorKind）不是视觉锚：老项目文稿批量行为不变（验收 #31）
+    expect(isVisualAnchorNode({ kind: 'image', meta: { referenceSheet: true } })).toBe(false)
+    expect(isVisualAnchorNode({ kind: 'video', meta: { referenceSheet: true, anchorKind: 'prop' } })).toBe(false)
     // 镜头节点（无 referenceSheet）不是锚。
     expect(isVisualAnchorNode({ kind: 'video', meta: {} })).toBe(false)
     // style 文本锚不走冻结（就算被误标 referenceSheet，kind 也不在集合里）。

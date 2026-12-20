@@ -10,7 +10,6 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 一条反向基线（没有它，「没发现确认弹窗」和「压根没删成」长得一模一样）：
 // 删除全程**不许出现任何确认模态**——那正是这次要拿掉的东西。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
@@ -18,13 +17,13 @@ import { stationTimeout } from './_station-budget.mjs'
 import { ensureCreationResourceTree } from './_creationResourceTree.mjs'
 import { railItem } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const tempRoot = makeTempDir('nomi-plan-delete-')
 const projectsDir = path.join(tempRoot, 'projects')
 const settingsDir = path.join(tempRoot, 'settings')
-const outDir = path.join(tempRoot, 'shots')
-process.env.EVIDENCE_DIR = path.join(tempRoot, 'feel')
-fs.mkdirSync(outDir, { recursive: true })
+const outDir = walkEvidenceDir()
+process.env.EVIDENCE_DIR = outDir
 
 const plan = (title) => ({
   title, profileKey: 'genre.short-drama', anchors: [], scenes: [{ id: 's1', title: '第一场' }],

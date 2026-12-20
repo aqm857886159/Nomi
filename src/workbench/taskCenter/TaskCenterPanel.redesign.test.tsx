@@ -8,6 +8,9 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 import { createGenerationNode } from '../generationCanvas/model/graphOps'
 import { TaskCenterPanel } from './TaskCenterPanel'
+import { useProductionRunStore } from '../production/productionRunStore'
+import { productionRunApi } from '../production/productionRunApi'
+import type { ProductionRun } from '../../../electron/shared/contracts/productionRunTypes'
 
 ;(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
@@ -73,6 +76,39 @@ describe('TaskCenterPanel Option 2A redesign', () => {
   afterEach(() => {
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
     useGenerationQueueStore.setState({ entries: [], batches: {} })
+  })
+
+  it('uses the pushed group immediately and only loads the open detail once per newer revision', async () => {
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const initial = {
+      runId: 'run-1', projectId: 'proj-1', revision: 1, status: 'running', stageId: 'generate',
+      playbook: { name: 'brand.promo', version: '1' }, origin: { host: 'nomi' },
+      jobs: [], gates: [], stages: [], artifacts: [], budget: {}, updatedAt: new Date().toISOString(),
+    } as unknown as ProductionRun
+    const completed = { ...initial, status: 'completed' as const, revision: 2 }
+    let finish!: (run: ProductionRun) => void
+    const read = vi.spyOn(productionRunApi, 'read').mockReturnValue(new Promise(resolve => { finish = resolve }))
+    const render = (run: ProductionRun) => act(async () => {
+      root.render(<MantineProvider env="test">
+        <TaskCenterPanel projectId="proj-1" opened onClose={vi.fn()} productionRuns={[run]} exportJobs={[]} />
+      </MantineProvider>)
+    })
+    try {
+      await render(initial)
+      await act(async () => { useProductionRunStore.setState({ projectId: 'proj-1', run: initial }) })
+      expect(read).not.toHaveBeenCalled()
+      await render(completed)
+      expect(document.querySelector('[data-task-id="production-run:run-1"]')?.getAttribute('data-task-group')).toBe('done')
+      await render(completed)
+      expect(read).toHaveBeenCalledExactlyOnceWith('proj-1', 'run-1')
+      await act(async () => { finish(completed) })
+      expect(document.querySelector('[data-production-task-card]')?.closest('[data-task-group]')?.getAttribute('data-task-group')).toBe('done')
+    } finally {
+      await act(async () => { root.unmount() })
+      read.mockRestore()
+      useProductionRunStore.getState().reset()
+    }
   })
 
   it('uses 380px width, 44px header with inline counts + segmented filter, de-nests standalone rows, and hides single-retry duplicate header button', async () => {

@@ -10,6 +10,7 @@
 // 零花费、零外网（主进程网络闸 walkthrough-network-guard 只放行本机）。
 // D2 付费卡的两条（卡上指向元素 ↔ 画布节点）用同一台本机假 Agent：起草器和走查是同一个（_spendCardWalk.createPresenter），
 // 卡摆出来就一直开着——没人按「生成」，零花费。
+import { buildVideoPresentationProbeScript, summarizeVideoProbeResult } from './previewCutOracle.mjs'
 import { timelineTrimHistory } from './timelineTrimHistory.mjs'
 import { generationIdle, prepareGenerationIdle } from './generationIdleScenario.mjs'
 import assert from 'node:assert/strict'
@@ -17,7 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { armResponse, takeResponse } from './responseTimer.mjs'
 import { findCanvasBlankPoint, revealArrivals } from '../../ux/_canvasHit.mjs'
-import { addCanvasNode, canvasAddBar, canvasFitViewButton, ensureAgentPanelOpen, openModelSettings, revealCanvasDock } from '../../ux/_shell.mjs'
+import { addCanvasNode, canvasAddBar, canvasFitViewButton, collapseAgentPanel, ensureAgentPanelOpen, openModelSettings, revealCanvasDock } from '../../ux/_shell.mjs'
 import { uiText } from '../../ux/full-walk/invariants.mjs'
 
 // 两档共用相同的按键序列和量具。正文长度按文本节点计，不计段落分隔符。
@@ -443,8 +444,9 @@ async function shotTableHeaderPoint(page) {
 /** bench 每次采样前都「适应视图」：把鼠标停在拆解表卡头上滚轮放大到工作缩放（≥0.95），和「点卡出生成框」同一种缩放。 */
 async function frameShotTable(page) {
   const header = await page.evaluate(() => {
-    const rect = document.querySelector('article[data-kind="shot_table"] header')?.getBoundingClientRect()
-    return rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null
+    // 适应视图后的远景里卡走轻量档（没有卡头），所以先按整张卡的位置找，放大到工作缩放后卡头才挂出来。
+    const rect = document.querySelector('article[data-kind="shot_table"]')?.getBoundingClientRect()
+    return rect ? { x: rect.left + rect.width / 2, y: rect.top + Math.min(rect.height / 2, 40) } : null
   })
   if (!header) return { skipped: '画布上没有拆解表（夹具规模要用 T200）' }
   await page.mouse.move(header.x, header.y)
@@ -458,7 +460,9 @@ async function frameShotTable(page) {
     await sleep(page, 60)
   }
   await sleep(page, 500)
-  return {}
+  // 放大后卡头要真的挂出来，否则这次采样没有可点的东西：直接说清，不让它悄悄变成 no-data。
+  const headerUp = await page.waitForSelector('article[data-kind="shot_table"] header', { timeout: 5000 }).then(() => true, () => false)
+  return headerUp ? {} : { skipped: '放大到工作缩放后拆解表卡头仍没挂出来' }
 }
 
 /** ①b 选中拆解表 → 上方浮条 + 下方拆解栏可见（拆解前选模型，2026-10-18）。夹具 T200：一张 200 镜的表 + 100 张图片卡。 */
@@ -595,13 +599,30 @@ async function documentTyping(page, ctx, size) {
   }))
   assertDocumentTypingSize(size, { paragraphs, chars })
   const tail = editor.locator(':scope > p').last()
-  await editor.focus()
-  await tail.evaluate((p) => getSelection().collapse(p.lastChild, p.lastChild.length))
+  await editor.evaluate((root) => {
+    // 用 TipTap 挂在编辑器 DOM 上的实例，事务和选区都来自页面内同一份 ProseMirror。
+    const view = root.editor.view
+    view.focus()
+    const { state } = view
+    const TextSelection = state.selection.constructor
+    view.dispatch(state.tr.setSelection(TextSelection.atEnd(state.doc)).scrollIntoView())
+  })
   await tail.scrollIntoViewIfNeeded()
   const previousTail = await tail.textContent()
   await sleep(page, 300)
-  await page.evaluate(() => {
-    const root = document.querySelector('.workbench-creation .ProseMirror')
+  await editor.evaluate((root) => {
+    // 滚动、焦点事件落定后再核对。末段结束标记前一位必须同时是编辑器和浏览器的光标。
+    const view = root.editor.view
+    const { doc, selection } = view.state
+    const end = doc.content.size - 1
+    const dom = root.ownerDocument.getSelection()
+    const domPos = dom?.isCollapsed && dom.rangeCount === 1 && root.contains(dom.anchorNode)
+      ? view.posAtDOM(dom.anchorNode, dom.anchorOffset) : null
+    const focused = view.hasFocus() && root.ownerDocument.activeElement === root
+    if (!focused || selection.$cursor?.pos !== end || domPos !== end
+      || !root.querySelector(':scope > p:last-child')?.contains(dom.anchorNode)) {
+      throw new Error(`打字前光标不在末段末尾：预期 ${end}，ProseMirror ${selection.from}–${selection.to}，DOM ${domPos}，焦点 ${focused}`)
+    }
     if (!PerformanceObserver.supportedEntryTypes.includes('longtask')) throw new Error('无法采集打字期间的长任务')
     const rec = { keys: [], pending: null }
     let tailLength = root.lastElementChild.textContent.length
@@ -628,8 +649,12 @@ async function documentTyping(page, ctx, size) {
     document.removeEventListener('keydown', rec.onKey, true)
     return rec.keys
   })
-  if (keys.length !== TYPING_TEXT.length || await tail.textContent() !== previousTail + TYPING_TEXT) {
-    throw new Error(`文末输入未完整采样：量到 ${keys.length} / ${TYPING_TEXT.length} 键`)
+  const typedTail = await tail.textContent()
+  if (keys.length !== TYPING_TEXT.length || typedTail !== previousTail + TYPING_TEXT) {
+    // 把「键到了没有」带进报错：文字进了编辑器 = 采样口径问题；文字没进 = 焦点 / 输入问题。
+    const landed = typedTail.length - previousTail.length
+    const focused = await page.evaluate(() => document.activeElement?.closest?.('.ProseMirror') ? 'editor' : (document.activeElement?.tagName ?? 'none'))
+    throw new Error(`文末输入未完整采样：量到 ${keys.length} / ${TYPING_TEXT.length} 键；文末多了 ${landed} 个字符；焦点在 ${focused}`)
   }
   // 计时窗外撤销本轮输入，让预热和每个计数样本都从同一份文稿开始。
   await page.keyboard.press('ControlOrMeta+z')
@@ -839,11 +864,77 @@ async function creationAiRewriteResult(page, ctx) {
   }
 }
 
-async function ensurePreview(page, ctx) {
+async function ensureGenerationMiniPreviewExpanded(page, ctx) {
+  if (ctx.state.miniPreviewExpanded) return
+  if (ctx.state.onPreview) {
+    await switchTo(page, 'generation')
+    ctx.state.onPreview = false
+    await sleep(page, 400)
+  }
+  const strip = page.locator('[data-timeline-strip]').first()
+  if (await strip.isVisible().catch(() => false)) {
+    await strip.click()
+  }
+  const miniPill = page.locator('.workbench-timeline-minipreview__pill').first()
+  const miniBox = page.locator('.workbench-timeline-minipreview').first()
+  await miniPill.or(miniBox).first().waitFor({ state: 'visible', timeout: 15_000 })
+  if (await miniPill.isVisible().catch(() => false)) {
+    const capsule = page.locator('[data-shell-agent-collapsed-capsule]').first()
+    const capsuleInWay = await capsule.isVisible().catch(() => false)
+    if (capsuleInWay) await ensureAgentPanelOpen(page, '避开右下角收起胶囊以展开画面小窗', { form: 'dock' })
+    await miniPill.click()
+    if (capsuleInWay) await collapseAgentPanel(page, '恢复生成页 Agent 收起态')
+  }
+  await miniBox.waitFor({ state: 'visible', timeout: 15_000 })
+  await page.locator('.workbench-timeline-minipreview video').first().waitFor({ state: 'attached', timeout: 15_000 }).catch(() => {})
+  await sleep(page, 400)
+  ctx.state.miniPreviewExpanded = true
+}
+
+async function ensurePreview(page, ctx, { expandMiniPreview = false } = {}) {
+  if (expandMiniPreview) await ensureGenerationMiniPreviewExpanded(page, ctx)
   if (ctx.state.onPreview) return
   await switchTo(page, 'preview')
   ctx.state.onPreview = true
+  await page.locator('.workbench-preview-player__video').first().waitFor({ state: 'attached', timeout: 15_000 }).catch(() => {})
   await sleep(page, 800)
+}
+
+async function resetPreviewPlayheadToStart(page) {
+  const point = await page.evaluate(() => {
+    const tracks = document.querySelector('.workbench-preview .workbench-timeline__tracks')
+    if (tracks) tracks.scrollLeft = 0
+    const content = document.querySelector('.workbench-preview .workbench-timeline__ruler-content')?.getBoundingClientRect()
+    if (!content) return null
+    return { x: content.left + 2, y: content.top + content.height / 2 }
+  })
+  if (point) {
+    await page.mouse.click(point.x, point.y)
+    await sleep(page, 250)
+  }
+}
+
+/**
+ * ① isMainPreviewVideo 只让可见舞台的 rVFC 进入跨元素呈现序列。
+ * ② STANDBY_HIDE_MECHANISMS 允许活动舞台用 data-preview-stage-role="standby"、inert、
+ *    透明度为零（含父层）、visibility:hidden、display:none 或零尺寸预热，预寻道不算隐藏页写入。
+ * ③ isHiddenVideo 专守 #1992：播放器外、[hidden] 工作区、迷你预览均须零 currentTime 写入、零 seeking。
+ * 页面 rAF 预算单独计为 33ms。视频切点和 ±500ms 窗口同用刷新拍计时。
+ * 24fps@60Hz 正常最大帧间隔 50.0ms，切点 p95 ≤ +1 拍 = 66.7ms、max ≤ +2 拍 = 83.3ms。
+ * 30fps@60Hz 对应的正常最大帧间隔、p95 和 max 上限为 33.3ms / 50.0ms / 66.7ms。
+ */
+async function startVideoPresentationProbe(page, { mode, timeline }) {
+  const clip = timeline?.tracks?.flatMap((track) => track.clips ?? [])
+    .find((clip) => clip?.id && Number.isFinite(clip.startFrame) && clip.startFrame > 0)
+  await page.evaluate(buildVideoPresentationProbeScript({
+    mode, fps: timeline?.fps, scale: timeline?.scale,
+    refClip: clip ? { id: clip.id, startFrame: clip.startFrame } : null,
+  }))
+}
+
+async function stopVideoPresentationProbe(page, options) {
+  const raw = await page.evaluate(() => window.__nomiVideoOracleProbe?.stop())
+  return summarizeVideoProbeResult(raw, options)
 }
 
 /**
@@ -956,26 +1047,30 @@ async function topbarYieldResize(page, ctx) {
   return { raw, yieldFlips: flips, path: 'window edge drag 1440 ↔ 700 ×2 on preview' }
 }
 
-/** ⑩ 预览播放 4 秒的帧间隔。 */
+/** ⑩ 预览播放 4 秒的帧间隔 + rVFC 真视频呈现 + 隐藏迷你预览寻道检测。 */
 async function timelinePlay(page, ctx) {
-  await ensurePreview(page, ctx)
+  await ensurePreview(page, ctx, { expandMiniPreview: true })
+  await resetPreviewPlayheadToStart(page)
   const play = page.locator('.workbench-preview-player__play').first()
   const pauseLabel = uiText('zh-CN', 'timelinePreview.pause')
+  const probe = { mode: 'play', timeline: ctx.fixture.record.payload.timeline, durationMs: 4000 }
+  await startVideoPresentationProbe(page, probe)
   await ctx.startWindow(page)
   await play.click()
-  await sleep(page, 4000)
+  await sleep(page, probe.durationMs)
   // 前提：真的在播（按钮变成「暂停」）。没播起来的 4 秒只是一段静止画面的帧间隔，不作数。
   const playing = (await play.getAttribute('aria-label')) === pauseLabel
+  const videoOracle = await stopVideoPresentationProbe(page, probe)
   const raw = await ctx.stopWindow(page)
   if (playing) await play.click()
   await sleep(page, 400)
-  if (!playing) return { skipped: '点了播放，4 秒后按钮仍不是「暂停」：没播起来' }
-  return { raw, path: 'preview play' }
+  if (!playing) return { skipped: '点了播放，4 秒后按钮仍不是「暂停」：没播起来', ...videoOracle }
+  return { raw, ...videoOracle, path: 'preview play (with generation mini-preview expanded first)' }
 }
 
-/** ⑩ 在时间轴标尺上来回拖播放头 2 秒（真鼠标），量帧间隔。 */
+/** ⑩ 在时间轴标尺上来回拖播放头 2 秒（真鼠标），量帧间隔 + rVFC 呈现 + 隐藏迷你预览寻道。 */
 async function timelineScrub(page, ctx) {
-  await ensurePreview(page, ctx)
+  await ensurePreview(page, ctx, { expandMiniPreview: true })
   // 标尺这一行的左边一格是轨道名的占位（sticky），按下去不 scrub；能 scrub 的是 ruler-content 在滚动口里露出来的那一段。
   const box = await page.evaluate(() => {
     const content = document.querySelector('.workbench-preview .workbench-timeline__ruler-content')?.getBoundingClientRect()
@@ -993,6 +1088,9 @@ async function timelineScrub(page, ctx) {
   const playheadX = () => page.evaluate(() => document.querySelector('.workbench-preview .workbench-timeline__playhead')?.getBoundingClientRect().left ?? null)
   await page.mouse.move(left, y)
   await page.mouse.down()
+  await sleep(page, 150)
+  const probe = { mode: 'scrub', timeline: ctx.fixture.record.payload.timeline }
+  await startVideoPresentationProbe(page, probe)
   await ctx.startWindow(page)
   const steps = 120
   let travel = 0
@@ -1003,12 +1101,13 @@ async function timelineScrub(page, ctx) {
     if (index === steps / 2) travel = Math.abs(((await playheadX()) ?? 0) - (start ?? 0))
     await sleep(page, 14)
   }
+  const videoOracle = await stopVideoPresentationProbe(page, probe)
   const raw = await ctx.stopWindow(page)
   await page.mouse.up()
   await sleep(page, 300)
   // 前提：播放头真的跟着手走了（拖到一半时离起点至少 100px）；拖的不是标尺就不作数。
-  if (start === null || travel < 100) return { skipped: `拖标尺时播放头只走了 ${Math.round(travel)}px，拖的不是时间轴标尺` }
-  return { raw, playheadTravelPx: Math.round(travel), path: 'timeline ruler scrub' }
+  if (start === null || travel < 100) return { skipped: `拖标尺时播放头只走了 ${Math.round(travel)}px，拖的不是时间轴标尺`, ...videoOracle }
+  return { raw, ...videoOracle, playheadTravelPx: Math.round(travel), path: 'timeline ruler scrub (with generation mini-preview expanded first)' }
 }
 
 /**
@@ -1495,14 +1594,15 @@ async function pointerHoverFocus(page, ctx) {
 const ASPECT_PARAMETER_KEYS = ['aspect_ratio', 'size', 'ratio', 'image_size']
 
 /**
- * 节点上改参数 → 卡上摘要跟着变（D2：卡从节点现算，不留第二份）。最坏规模同上（200 个节点 + 12 镜的卡），每次采样换一镜：
- * 点卡上这一镜（画布对焦、生成框为它打开）→ 点生成框的参数摘要开面板（这几步不计时）→ 点比例那一样的另一个选项，
- * 到卡上组下方那一行换了字再过两帧（responseMs）。
+ * 节点上改参数 → 卡上这一镜自己那一行跟着变（D2：卡从节点现算，不留第二份）。最坏规模同上（200 个节点 + 12 镜的卡），
+ * 每次采样固定在卡上第一镜：点它（画布对焦、生成框为它打开）→ 点生成框的参数摘要开面板（这几步不计时）→ 点比例那一样里
+ * 当前没选中的第一个选项（每次采样都把它换到另一个值，所以一定有变化），到对话里那一组中这一镜那一行的第二行换了字再过两帧（responseMs）。
+ * 不再等确认条上的共同参数那一行：改过一次之后比例不再是共同项，换别的镜它就不会变（2026-11-15 付费确认拆开之后第 1 到 5 次全部超时）。
  */
 async function spendCardNodeEditRefresh(page, ctx) {
   const spend = await ensureSpendCard(page, ctx)
   const { kit } = spend
-  const index = ctx.runIndex % spend.ids.length
+  const index = 0
   const nodeId = spend.ids[index]
   const point = await pointerPoint(page, spend, nodeId)
   if (!point) return { skipped: `卡上第 ${index + 1} 镜的缩略图正中点不到（被别的东西压着，或不在视野里）` }
@@ -1525,18 +1625,21 @@ async function spendCardNodeEditRefresh(page, ctx) {
     await page.keyboard.press('Escape')
     return { skipped: `参数面板里没有可换的比例选项（面板里的控件：${controls.join('、') || '无'}）` }
   }
-  // 确认条那一行共同参数从节点现算：改了一镜的比例，比例不再是共同项，那一行就换字。
-  const summary = page.locator(`${kit.SPEND_CARD} ${kit.CARD_PARAMS}`).first()
-  const before = ((await summary.textContent().catch(() => null)) ?? '').trim()
-  if (!before) return { skipped: '确认条那一行共同参数没露出来' }
+  // 这一镜那一行的第二行从节点现算：改了它的比例，那一行就换字（改回去时第二行消失，也是换字）。
+  const rows = kit.OFFER_ROWS
+  const rowDetail = () => page.evaluate(({ rowsSelector, id }) => {
+    const row = document.querySelector(`${rowsSelector} [data-node-pointer-id="${CSS.escape(id)}"]`)
+    return row?.querySelector('[data-node-pointer-detail]')?.textContent?.trim() ?? null
+  }, { rowsSelector: rows, id: nodeId })
+  const before = await rowDetail()
   await option.scrollIntoViewIfNeeded()
-  await armResponse(page, { predicate: 'spendSummaryChanged', arg: { card: kit.SPEND_CARD, before }, timeoutMs: 5000 })
+  await armResponse(page, { predicate: 'spendShotRowChanged', arg: { rows, nodeId, before: before ?? '' }, timeoutMs: 5000 })
   await ctx.startWindow(page)
   await option.click()
-  const changed = await takeOrSkip(page, ctx, `改了节点上的「${key}」，卡上摘要没变`)
+  const changed = await takeOrSkip(page, ctx, `改了节点上的「${key}」，卡上这一镜那一行没变`)
   if (changed.skipped) return changed
   const raw = await ctx.stopWindow(page)
-  const after = ((await summary.textContent().catch(() => null)) ?? '').trim()
+  const after = await rowDetail()
   // 收尾：面板收起、生成框收起，下一次采样从「无选中 + 适应视图」开始。
   await page.keyboard.press('Escape')
   await sleep(page, 200)
@@ -1547,7 +1650,7 @@ async function spendCardNodeEditRefresh(page, ctx) {
     responseMs: changed.response.ms,
     storeWrites: changed.response.storeWrites,
     selected: 1,
-    path: `卡上第 ${index + 1}/${spend.ids.length} 镜的节点改「${key}」→ 卡摘要「${before}」→「${after}」`,
+    path: `卡上第 ${index + 1}/${spend.ids.length} 镜的节点改「${key}」→ 那一镜这一行「${before ?? ''}」→「${after ?? ''}」`,
   }
 }
 
@@ -1677,7 +1780,7 @@ async function onboardingConnectOpen(page, ctx) {
     await sleep(page, 200)
   }
   await openModelSettings(page, { label: '准备测量连接 APIMart 整窗页打开响应' })
-  const apimartRowBtn = page.locator('[data-model-home-adapted-platforms] button').first()
+  const apimartRowBtn = page.locator('[data-model-home-available="apimart"]').first()
   await apimartRowBtn.waitFor({ state: 'visible', timeout: 15_000 })
   await sleep(page, 150)
 

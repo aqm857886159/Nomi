@@ -1,4 +1,11 @@
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createProductionRunRepository } from "./productionRunRepository";
+import { createProductionRunService } from "./productionRunService";
+import { registerProductionRunService, resetRegisteredProductionRunService } from "./productionRunServiceRegistry";
 
 const handlers = new Map<string, (...args: unknown[]) => unknown>();
 
@@ -55,6 +62,12 @@ function fakeRun(projectId = "project-1") {
     revision: 2,
     status: "running",
     snapshotCursor: 3,
+    gates: [{
+      gateId: "gate-contract", scope: "budget_envelope", status: "waiting",
+      title: "Approve production contract", summary: "Review the shot and its budget",
+      planHash: "plan-1", jobIds: ["job-1"],
+      createdAt: "2026-08-08T07:00:00.000Z", expiresAt: "2099-01-01T00:00:00.000Z",
+    }],
   };
 }
 
@@ -124,7 +137,7 @@ describe("production run IPC", () => {
     expect(repo.execute).not.toHaveBeenCalled();
   });
 
-  it("registers the narrow list/read/create/command/events bridge", () => {
+  it("registers the narrow list/read/create/command/events bridge and list subscription", () => {
     registerProductionRunIpc(repository() as never);
     expect([...handlers.keys()]).toEqual([
       "nomi:production-runs:list",
@@ -133,7 +146,55 @@ describe("production run IPC", () => {
       "nomi:production-runs:command",
       "nomi:production-runs:materialize-storyboard",
       "nomi:production-runs:events",
+      "nomi:production-runs:subscribe",
     ]);
+  });
+
+  it.each(["repository", "service", "runtime"])("forwards committed summaries once per trusted project and detaches (%s)", async mode => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-run-ipc-"));
+    const repo = createProductionRunRepository({ projectDirResolver: id => path.join(root, id) });
+    const service = createProductionRunService({
+      repository: repo, projectRootResolver: id => path.join(root, id),
+      previewSecret: "test", policyResolver: () => ({}), onEvents: vi.fn(),
+    });
+    registerProductionRunService(service);
+    const dispose = registerProductionRunIpc(mode === "repository" ? repo : mode === "service" ? service : undefined);
+    try {
+      const subscribe = handlers.get("nomi:production-runs:subscribe")!;
+      const event = trustedEvent();
+      const emitter = new EventEmitter();
+      const send = vi.fn();
+      Object.assign(event.sender as object, {
+        send, mainFrame: event.senderFrame, once: emitter.once.bind(emitter), removeListener: emitter.removeListener.bind(emitter),
+      });
+      const payload = { projectId: "project-1", enabled: true };
+      await expect(subscribe({ ...event, senderFrame: null }, payload)).rejects.toThrow();
+      await expect(subscribe(event, { ...payload, projectId: "../bad" })).rejects.toThrow("Invalid project id");
+      await subscribe(event, payload);
+      await subscribe(event, payload);
+      expect(emitter.listenerCount("destroyed")).toBe(1);
+      const draft = (projectId: string, runId: string) => service.createDraft({
+        projectId, runId, playbook: { name: "brand.promo", version: "1" }, origin: { host: "nomi" }, brief: { goal: "demo" },
+      });
+      draft("project-2", "other");
+      draft("project-1", "one");
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith("nomi:production-runs:changed", { type: "upsert", summary: repo.list("project-1")[0] });
+      await subscribe(event, { ...payload, enabled: false });
+      expect(emitter.listenerCount("destroyed")).toBe(0);
+      draft("project-1", "two");
+      await subscribe(event, payload);
+      emitter.emit("destroyed");
+      draft("project-1", "three");
+      expect(send).toHaveBeenCalledTimes(1);
+      await subscribe(event, payload);
+      dispose();
+      expect(emitter.listenerCount("destroyed")).toBe(0);
+    } finally {
+      dispose();
+      resetRegisteredProductionRunService();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("normalizes create-draft input without accepting live authority", async () => {
@@ -237,6 +298,60 @@ describe("production run IPC", () => {
     expect(repo.readEvents).toHaveBeenCalledWith("project-1", "run-1", 3);
   });
 
+  it.each([
+    "", "   ", null, 123, "gate\u0000id", "gate\u001fid", "gate\u007fid", "\tgate-contract", "gate-contract\n", "g".repeat(513),
+  ])("rejects malformed gate IDs before looking up the Run (%#)", async gateId => {
+    const repo = repository();
+    registerProductionRunIpc(repo as never);
+    await expect(handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+      projectId: "project-1", runId: "run-1",
+      command: { commandId: "cmd-gate", expectedRevision: 2, type: "gate.decide", payload: { gateId, status: "approved" } },
+    })).rejects.toThrow("Invalid gate id");
+    expect(repo.read).not.toHaveBeenCalled();
+    expect(repo.execute).not.toHaveBeenCalled();
+  });
+
+  it.each(["invalid", "2026-12-19T00:00:00.000Z"])("enforces the expiry of a gate without a digest (%s)", async expiresAt => {
+    const repo = repository();
+    const run = fakeRun();
+    run.gates[0].expiresAt = expiresAt;
+    repo.read.mockReturnValue(run);
+    registerProductionRunIpc(repo as never, { now: () => "2026-12-19T00:00:00.000Z" });
+    await expect(handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+      projectId: run.projectId, runId: run.runId,
+      command: {
+        commandId: "cmd-gate", expectedRevision: run.revision, type: "gate.decide",
+        payload: { gateId: "gate-contract", status: "approved" }, issuedAt: "2026-12-18T12:00:00.000Z",
+      },
+    })).rejects.toThrow("Production gate has expired");
+    expect(repo.execute).not.toHaveBeenCalled();
+  });
+
+  it("matches a trimmed 512-character gate ID against the waiting gate", async () => {
+    const repo = repository();
+    const run = fakeRun();
+    const gateId = "gate:".padEnd(512, "x");
+    run.gates[0].gateId = gateId;
+    repo.read.mockReturnValue(run);
+    registerProductionRunIpc(repo as never);
+    await handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+      projectId: "project-1", runId: "run-1",
+      command: { commandId: "cmd-gate", expectedRevision: 2, type: "gate.decide", payload: { gateId: " " + gateId + " ", status: "rejected" } },
+    });
+    expect(repo.execute.mock.calls[0][2]).toMatchObject({ payload: { gateId, status: "rejected" } });
+  });
+
+  it.each(["project", "run", "command"])("keeps colons out of %s IDs", async field => {
+    const repo = repository();
+    registerProductionRunIpc(repo as never);
+    await expect(handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+      projectId: field === "project" ? "project:1" : "project-1",
+      runId: field === "run" ? "run:1" : "run-1",
+      command: { commandId: field === "command" ? "cmd:1" : "cmd-1", expectedRevision: 2, type: "run.status", payload: { status: "pausing" } },
+    })).rejects.toThrow("Invalid " + field + " id");
+    expect(repo.execute).not.toHaveBeenCalled();
+  });
+
   it("reduces a gate decision to its decision fields before crossing into the repository", async () => {
     const repo = repository();
     registerProductionRunIpc(repo as never);
@@ -251,6 +366,7 @@ describe("production run IPC", () => {
         payload: {
           gateId: "gate-contract",
           status: "approved",
+          receiptId: "forged", authorizationDigest: "forged", projectRevision: 999,
           approval: { maxSpend: 999999, allowedProviders: ["attacker"] },
         },
         issuedAt: "2026-08-08T08:00:00.000Z",

@@ -17,22 +17,23 @@ import type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/lane
 import { GENERATED_THINKING_LEVELS, type ThinkingLevelMap } from '../shared/modelFacts.generated.js';
 import { LANE_OUTPUT_TRUNCATED_DIAGNOSTIC, LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
 import { BALANCE_CLASSIFIER_MARKER, guardProviderStreams, laneErrorAssistant, withClassifierMarker, type NomiStreamGuard } from './laneProviderGuard.mjs';
-import { observeModelFetch, type ModelCallRecorder } from '../ai/modelCallFetch.js';
+import { observeModelFetch, urlWithoutQuery, type ModelCallRecorder } from '../ai/modelCallFetch.js';
 import { modelCallFailure } from '../ai/runtimeVendorError.js';
 import { VendorRequestError } from '../shared/vendorFailure.js';
 import { describeAgentError } from '../ai/agentError.js';
+import { illegalHeaderRequestError } from '../jsonUtils.js';
 import { logWarn } from '../logging/logger.js';
 
 export type { NomiStreamGuard } from './laneProviderGuard.mjs';
 
-export type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
+export type { NomiModelConfig } from '../shared/agentLane/laneModelConfig.js';
 
 const THINKING_LEVEL_KEY_SET = new Set<string>(GENERATED_THINKING_LEVELS);
 const thinkingLevelMapSchema: z.ZodType<ThinkingLevelMap> = z
   .record(z.string().nullable())
   .refine((value) => Object.keys(value).every((key) => THINKING_LEVEL_KEY_SET.has(key)), 'thinkingLevelMap keys must be valid ThinkingLevel');
 
-export const modelConfigSchema = z.object({
+const modelConfigSchema = z.object({
   kind: z.enum(['openai-compatible', 'openai-responses', 'anthropic', 'google-generative-ai']),
   providerId: z.string().min(1).refine((value) => value === value.trim(), 'providerId must be exact'),
   modelId: z.string().min(1).refine((value) => value === value.trim(), 'modelId must be exact'),
@@ -132,7 +133,7 @@ export async function prewarmProviderProtocols(protocols: readonly NomiModelConf
 function withVendorFailure(message: AssistantMessage, vendorKey: string, recorder: ModelCallRecorder): AssistantMessage {
   if (message.stopReason !== 'error') return message;
   const attempt = recorder.lastAttempt();
-  const hasVendorAttempt = attempt?.kind === 'http' || (attempt?.kind === 'response' && Boolean(attempt.sseErrorBody));
+  const hasVendorAttempt = attempt?.kind === 'http' || attempt?.kind === 'refused' || (attempt?.kind === 'response' && Boolean(attempt.sseErrorBody));
   if (!hasVendorAttempt) return message;
   try {
     const failure = modelCallFailure({ vendorKey, errorMessage: message.errorMessage, attempt, redact: recorder.redact });
@@ -148,6 +149,12 @@ function withVendorFailure(message: AssistantMessage, vendorKey: string, recorde
     return message;
   }
 }
+
+/**
+ * 出门前请求头守卫拦下时 pi 看到的那一句（固定、不带码点数字）：pi 的重试判据对 errorMessage 跑状态码正则，
+ * 守卫原话里的「码点 5029」一类数字会被认成 502 去重试。给人看的说法由 withVendorFailure 按留证（refused）铸成载荷挂在诊断槽上。
+ */
+const HEADER_GUARD_TEXT = 'Nomi stopped this model request before sending it: a request header has characters that cannot be sent.';
 
 const TRUNCATED_TOOL_CALL_TEXT = "Nomi stopped this reply: the model's output reached its length cap while it was writing a tool call, "
   + 'so the incomplete tool call was not run.';
@@ -363,16 +370,31 @@ export async function createNomiProvider(input: NomiModelConfig, fetchRequest: t
   });
   // 每一次调用一份留证（最后那次尝试的事实 + 这次真正发出去的秘密）：失败收场时按它铸结构化载荷（withVendorFailure）。
   // lane 工作区、一次性提问、文本任务、编译器都经这一处出网——载荷在这里铸一次，谁都不用再各包一层。
-  const observed = (chosen: Model<Api>, requestedMaxTokens: number | undefined, send: (fetch: typeof globalThis.fetch) => AssistantMessageEventStream): AssistantMessageEventStream => {
+  // 出门前先过请求头守卫（与生成同一份判据）：这次真正要带上的头 + 密钥（SDK 会把它拼进鉴权头）。
+  const headerFailure = (options: StreamOptions | undefined) => {
+    const outgoing: Record<string, string> = {};
+    for (const [name, value] of Object.entries({ ...options?.headers, ...headers })) if (typeof value === 'string') outgoing[name] = value;
+    if (config.authType === 'api-key' && config.apiKey) outgoing.Authorization = config.apiKey;
+    return illegalHeaderRequestError(outgoing, { vendorKey: config.providerId, method: 'POST', url: urlWithoutQuery(baseUrl) });
+  };
+  const observed = (chosen: Model<Api>, options: StreamOptions | undefined, send: (fetch: typeof globalThis.fetch) => AssistantMessageEventStream): AssistantMessageEventStream => {
     const recorder = observeModelFetch(fetchRequest, { modelId: config.modelId, knownSecrets: config.apiKey ? [config.apiKey] : [] });
-    const intendedLimit = requestedMaxTokens ?? chosen.maxTokens;
+    const settle = (message: AssistantMessage) => withVendorFailure(message, config.providerId, recorder);
+    // 头里有发不出去的字符：一个字节都不出本机，把守卫的结构化失败记成这次调用的事实（文本任务 / 编译器读同一份留证），
+    // 回一条已收场的失败流；不交给 SDK（它拼头时同步抛英文 ByteString 原文，分类器只能判「未知」）。
+    const refused = headerFailure(options);
+    if (refused) {
+      recorder.refuse(refused);
+      return settleTerminal(chosen, () => { throw new Error(HEADER_GUARD_TEXT); }, settle);
+    }
+    const intendedLimit = options?.maxTokens ?? chosen.maxTokens;
     return settleTerminal(chosen, () => send(recorder.fetch), (message) =>
       withVendorFailure(truncatedToolCallFailure(message, intendedLimit, chosen.contextWindow) ?? message, config.providerId, recorder));
   };
   const base: ProviderStreams = {
-    stream: (chosen, context, options) => observed(chosen, options?.maxTokens, (fetch) =>
+    stream: (chosen, context, options) => observed(chosen, options, (fetch) =>
       native.stream(sdkModelForCall(chosen, streamPicksReasoning(options)), context, requestOptions(options, fetch))),
-    streamSimple: (chosen, context, options) => observed(chosen, options?.maxTokens, (fetch) =>
+    streamSimple: (chosen, context, options) => observed(chosen, options, (fetch) =>
       native.streamSimple(sdkModelForCall(chosen, true), context, requestOptions(options, fetch))),
   };
   const streams = guard ? guardProviderStreams(base, guard) : base;

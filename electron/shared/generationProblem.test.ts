@@ -21,15 +21,38 @@ const SAMPLES: Readonly<Record<GenerationProblemInput["code"], GenerationProblem
   duration_not_in_mode: { code: "duration_not_in_mode", field: "durationSec", model: "volcengine/doubao-seedance-2-0-260128", value: 3, min: 4, max: 15 },
   reference_over_capacity: { code: "reference_over_capacity", field: "references", model: "apimart/gpt-image-2", value: 16, max: 15 },
   reference_role_not_in_mode: { code: "reference_role_not_in_mode", field: "references.0.role", model: "apimart/doubao-seedance-2.0", value: "last_frame", allowed: ["first_frame"] },
+  needs_canvas: { code: "needs_canvas" },
   parameter_not_allowed: { code: "parameter_not_allowed", field: "parameters.size", allowed: ["1K", "2K"], detail: "size must be one of: 1K, 2K." },
 };
 
 describe("generationProblem：起草被拒的闭合原因", () => {
+  it.each([
+    [{ min: 4, value: 1 }, /at least 4 seconds.*got 1/],
+    [{ max: 8, value: 12 }, /at most 8 seconds.*got 12/],
+  ] as const)("one duration bound %o still describes a supported duration", (facts, expected) => {
+    expect(generationProblemModelText({ code: "duration_not_in_mode", ...facts })).toMatch(expected);
+  });
+
+  it.each([
+    [{ max: 8, value: 12, storyboardAction: { kind: "split", shotId: "s1", pieces: [8, 4] } }, /s1.*maximum.*8s.*12s.*split.*8\+4s.*shorten/i],
+    [{ min: 4, max: 8, value: 1, storyboardAction: { kind: "merge", shotIds: ["s1", "s2"], shotDurations: [1, 3], mergedDurationSec: 4 } }, /s1\(1s\) \+ s2\(3s\).*minimum.*4.*8s.*merge.*4s/i],
+    [{ min: 4, value: 1, storyboardAction: { kind: "underflow", shotId: "s1" } }, /s1.*minimum.*4s.*1s.*durationSec >= 4.*merg/i],
+  ] as const)("storyboard repair %o stays model-only", (facts, expected) => {
+    const input = { code: "duration_not_in_mode", field: "shots.s1.durationSec", model: "Film", ...facts } as const;
+    const text = generationProblemModelText(input);
+    expect(text).toMatch(expected);
+    expect(text).toMatch(/storyboard plan.*call generate again/i);
+    expect(text).toContain("Film");
+    expect(generationProblemFrom(input)).not.toHaveProperty("storyboardAction");
+    expect(generationProblemOf(input)).not.toHaveProperty("storyboardAction");
+  });
+
   it("码表与样本一一对应；读回函数只认码表里的码", () => {
     expect(Object.keys(SAMPLES).sort()).toEqual([...GENERATION_PROBLEM_CODE_LIST].sort());
     for (const code of GENERATION_PROBLEM_CODE_LIST) expect(isGenerationProblemCode(code)).toBe(true);
     expect(isGenerationProblemCode("generation_input_invalid")).toBe(false);
     expect(isGenerationProblemCode("Unknown_Model")).toBe(false);
+    expect(isGenerationProblemCode("constructor")).toBe(false);
   });
 
   it("公开那一份不带收到的值、点名的模型和散文；起草期一律可重试、没花钱", () => {
@@ -45,6 +68,12 @@ describe("generationProblem：起草被拒的闭合原因", () => {
       if ("model" in input && input.model) expect(serialized, input.code).not.toContain(input.model);
       if ("detail" in input) expect(serialized).not.toContain(input.detail);
     }
+  });
+
+  it("a merge that is still too short requires an adjustment before retry", () => {
+    expect(generationProblemModelText({ code: "duration_not_in_mode", min: 4, max: 8, value: 1,
+      storyboardAction: { kind: "merge", shotIds: ["a", "b"], shotDurations: [1, 1], mergedDurationSec: 2 },
+    })).toMatch(/extend the combined 2s to at least 4s/);
   });
 
   it("同一个码，事实不同，下一步不同", () => {

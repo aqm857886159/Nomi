@@ -54,12 +54,12 @@ import {
 } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const boardPreviewDir = path.join(repoRoot, 'docs/design/boards/2026-11-07-onboarding/preview')
-const evidenceDir = path.join(repoRoot, 'docs/evidence/2026-11-24-t5-onboarding-s7a')
+const evidenceDir = walkEvidenceDir()
 const extraShotDir = process.env.NOMI_WALK_SHOT_DIR ? path.resolve(process.env.NOMI_WALK_SHOT_DIR) : null
-fs.mkdirSync(evidenceDir, { recursive: true })
 if (extraShotDir) fs.mkdirSync(extraShotDir, { recursive: true })
 
 // 拍板清单 S7a 全部 7 个 implemented 元素的精确断言标识。
@@ -124,15 +124,13 @@ async function resizeWindow(app, win, width, height) {
   )
 }
 
-async function saveShot(win, name, tempShotsDir, locator = null) {
-  const outPath = path.join(tempShotsDir, `${name}.png`)
+async function saveShot(win, name, locator = null) {
+  const outPath = path.join(evidenceDir, `${name}.png`)
   if (locator) {
     await locator.screenshot({ path: outPath })
   } else {
     await screenshotSettled(win, { path: outPath })
   }
-  const evidenceCopy = path.join(evidenceDir, `${name}.png`)
-  fs.copyFileSync(outPath, evidenceCopy)
   if (extraShotDir) {
     fs.copyFileSync(outPath, path.join(extraShotDir, `${name}.png`))
   }
@@ -191,8 +189,6 @@ async function stitchBoardVsImpl(win, { boardFile, implPath, outFile, label }) {
 }
 
 const tempRoot = makeTempDir('nomi-t5-onboarding-s7a-')
-const tempShotsDir = path.join(tempRoot, 'shots')
-fs.mkdirSync(tempShotsDir, { recursive: true })
 
 const loopback = await startApimartLoopbackServer()
 const redirects = ['apimart.ai', 'apib.ai', 'aiuxu.com', 'aishuch.com'].map((domain) => ({
@@ -281,7 +277,7 @@ try {
     await browser.close()
   }
   await expect(composerConnectBtn, BOARD.composerConnect).toHaveText(uiText('zh-CN', 'onboardingProviders.entries.connectModel'))
-  await saveShot(win, 'impl-o1a-canvas-rest-zh', tempShotsDir)
+  await saveShot(win, 'impl-o1a-canvas-rest-zh')
   await composerConnectBtn.hover()
   const composerTooltip = win.getByRole('tooltip')
   await expectVisible(composerTooltip, `${BOARD.composerConnect}：悬停显示草稿保留说明`)
@@ -289,7 +285,7 @@ try {
     uiText('zh-CN', 'onboardingProviders.entries.composerTooltipImage'),
   )
 
-  const shotO1aZh = await saveShot(win, 'impl-o1a-canvas-zh', tempShotsDir)
+  const shotO1aZh = await saveShot(win, 'impl-o1a-canvas-zh')
   await stitchBoardVsImpl(win, {
     boardFile: 'O1a-canvas.png',
     implPath: shotO1aZh,
@@ -299,7 +295,7 @@ try {
 
   await applyColorSchemeForShot(win, 'dark')
   await composerConnectBtn.hover()
-  await saveShot(win, 'impl-o1a-canvas-dark', tempShotsDir)
+  await saveShot(win, 'impl-o1a-canvas-dark')
   await applyColorSchemeForShot(win, 'light')
   await win.mouse.move(12, 12)
 
@@ -324,7 +320,7 @@ try {
   await expect(win.getByRole('tooltip'), `${BOARD.composerConnect} tooltip (en)`).toContainText(
     uiText('en', 'onboardingProviders.entries.composerTooltipImage'),
   )
-  await saveShot(win, 'impl-o1a-canvas-en', tempShotsDir)
+  await saveShot(win, 'impl-o1a-canvas-en')
   await setAppLanguage(win, 'zh-CN', '切回中文继续验 Agent 面板指路')
 
   // ── 2. 顶栏 Nomi 入口与 Agent 面板指路卡（entry.persona-setup + O1c-agent entry.agent-pointer）──
@@ -354,8 +350,8 @@ try {
     uiText('zh-CN', 'onboardingProviders.entries.modelChipEmpty'),
   )
 
-  await saveShot(win, 'impl-o1c-agent-full-zh', tempShotsDir)
-  const shotO1cPanelZh = await saveShot(win, 'impl-o1c-agent-zh', tempShotsDir, agentPanel)
+  await saveShot(win, 'impl-o1c-agent-full-zh')
+  const shotO1cPanelZh = await saveShot(win, 'impl-o1c-agent-zh', agentPanel)
   await stitchBoardVsImpl(win, {
     boardFile: 'O1c-agent.png',
     implPath: shotO1cPanelZh,
@@ -364,7 +360,7 @@ try {
   })
 
   await applyColorSchemeForShot(win, 'dark')
-  await saveShot(win, 'impl-o1c-agent-dark', tempShotsDir, agentPanel)
+  await saveShot(win, 'impl-o1c-agent-dark', agentPanel)
   await applyColorSchemeForShot(win, 'light')
 
   await setAppLanguage(win, 'en', '切英文验 O1c-agent')
@@ -372,7 +368,7 @@ try {
   await expect(agentPanel.locator('[data-agent-pointer="apimart"]'), `${BOARD.agentPointer} (en)`).toContainText(
     uiText('en', 'onboardingProviders.entries.agentPointerTitle'),
   )
-  await saveShot(win, 'impl-o1c-agent-en', tempShotsDir, agentPanel)
+  await saveShot(win, 'impl-o1c-agent-en', agentPanel)
   await setAppLanguage(win, 'zh-CN', '切回中文')
   await ensureAgentPanelOpen(win, '切回中文确认 Agent 面板展开')
 
@@ -407,7 +403,7 @@ try {
   )
   const bannerProof = await proveProbe(modelBanner, BOARD.libraryBanner)
 
-  const shotO1bZh = await saveShot(win, 'impl-o1b-library-zh', tempShotsDir)
+  const shotO1bZh = await saveShot(win, 'impl-o1b-library-zh')
   await stitchBoardVsImpl(win, {
     boardFile: 'O1b-library.png',
     implPath: shotO1bZh,
@@ -416,13 +412,13 @@ try {
   })
 
   await applyColorSchemeForShot(win, 'dark')
-  await saveShot(win, 'impl-o1b-library-dark', tempShotsDir)
+  await saveShot(win, 'impl-o1b-library-dark')
   await applyColorSchemeForShot(win, 'light')
 
   await setAppLanguage(win, 'en', '切英文验 O1b-library')
   await expectVisible(modelBanner, `${BOARD.libraryBanner} (en)`)
   await expect(modelBanner, `${BOARD.libraryBanner} (en)`).toContainText(uiText('en', 'library.textModelMissing'))
-  await saveShot(win, 'impl-o1b-library-en', tempShotsDir)
+  await saveShot(win, 'impl-o1b-library-en')
 
   // 1100×690 窄窗英文长句排版：整段自然换行、标题不被挤成竖条、零横向溢出
   await resizeWindow(app, win, 1100, 690)
@@ -441,7 +437,7 @@ try {
     narrowBannerMetrics.titleWidth >= 110 && narrowBannerMetrics.titleHeight <= 28,
     `${BOARD.libraryBanner}：窄窗下英文标题保持单行不被挤成竖条（实测=${JSON.stringify(narrowBannerMetrics)}）`,
   ).toBe(true)
-  await saveShot(win, 'impl-o1b-library-narrow', tempShotsDir)
+  await saveShot(win, 'impl-o1b-library-narrow')
   await resizeWindow(app, win, 1440, 900)
   await setAppLanguage(win, 'zh-CN', '切回中文')
 
@@ -519,7 +515,7 @@ try {
   await expectVisible(recoveryCard, BOARD.keptRecovery)
   const recoveryEnableBtn = recoveryCard.locator('[data-recovery-enable]').first()
   await expectVisible(recoveryEnableBtn, BOARD.keptRecovery)
-  await saveShot(win, 'impl-kept-recovery-zh', tempShotsDir, win.locator(AGENT_PANEL).first())
+  await saveShot(win, 'impl-kept-recovery-zh', win.locator(AGENT_PANEL).first())
 
   await clickOrFail(recoveryEnableBtn, `${BOARD.keptRecovery}（点击一键启用已配 Key 的文本模型）`)
   await expectHidden(recoveryCard, `${BOARD.keptRecovery}：一键启用后恢复卡立即退场，Agent 正常就绪`)

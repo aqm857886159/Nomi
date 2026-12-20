@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { builtinVendorDeletedUntilKeySaved, deleteModelCatalogModels, ensureBuiltinModelSeeds, readCatalog } from "../catalog/catalogStore";
 import { builtinCatalogModelKeys } from "../catalog/seedBuiltins";
+import { dispatchModelOnboarding } from "./modelOnboarding/dispatch";
 import { createLiveGenerationRuntime } from "./liveGenerationRuntime";
 import { callTool, draftPreviewGate, FAKE_KEY, freshSettingsDir, liveCatalogPlanning, openOldUserDir, restoreSettingsDir } from "./externalAgentGateTestUtils";
 
@@ -28,7 +29,19 @@ vi.mock("electron", async (importOriginal) => {
   };
 });
 
-afterEach(() => { restoreSettingsDir(); });
+afterEach(() => { restoreSettingsDir(); vi.unstubAllEnvs(); });
+
+async function approveWholeRemoval(vendorKey: string, ifUnchanged: string | undefined) {
+  const requestRendererDecision = vi.fn(async (_op: string, _payload: unknown) => ({ confirmed: true }));
+  const result = await dispatchModelOnboarding("model.onboarding.remove", { target: "connection", vendorKey, ifUnchanged }, {
+    owner: "codex", requestRendererDecision,
+  });
+  expect(requestRendererDecision).toHaveBeenCalledTimes(1);
+  expect(requestRendererDecision).toHaveBeenCalledWith("provider.remove.confirm", expect.objectContaining({
+    target: "connection", vendorKey, builtinBackWithKey: vendorKey === "apimart", hasSavedKey: vendorKey === "apimart",
+  }));
+  return result;
+}
 
 const apimartModelKeys = () => new Set(readCatalog().models.filter((model) => model.vendorKey === "apimart").map((model) => model.modelKey));
 
@@ -47,7 +60,7 @@ function imageTarget() {
 
 async function removeWholeApimart() {
   const read = await callTool("nomi_read", { target: "models" }) as { fingerprint?: string };
-  const removed = await callTool("nomi_remove_provider", { vendorKey: "apimart", ifUnchanged: read.fingerprint });
+  const removed = await approveWholeRemoval("apimart", read.fingerprint);
   expect(removed.ok, JSON.stringify(removed)).toBe(true);
   return removed;
 }
@@ -91,7 +104,7 @@ describe("whole built-in provider deleted, then its key saved again", () => {
     freshSettingsDir("whole-delete-keyless");
     ensureBuiltinModelSeeds();
     const read = await callTool("nomi_read", { target: "models" }) as { fingerprint?: string };
-    const removed = await callTool("nomi_remove_provider", { vendorKey: "comfyui-local", ifUnchanged: read.fingerprint });
+    const removed = await approveWholeRemoval("comfyui-local", read.fingerprint);
     expect(removed.ok, JSON.stringify(removed)).toBe(true);
     expect(JSON.stringify(removed)).not.toMatch(/key again/i);
     ensureBuiltinModelSeeds(); // 重启

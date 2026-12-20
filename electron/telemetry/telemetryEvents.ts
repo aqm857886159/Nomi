@@ -17,10 +17,7 @@ import { isTaskSettledProps, type TaskSettledProps } from '../shared/contracts/t
 import { isTrajectorySubmissionProps, type TrajectorySubmissionProps } from '../shared/contracts/trajectorySubmission'
 
 export { TELEMETRY_IDENTIFIER_PATTERN }
-export type {
-  AgentRetryCount, AgentToolCallsBucket, CapabilitySlot, DurationBucket,
-  InstallAgeBucket, ModelClass, OnboardingStep, TimelineAdoptedSource,
-}
+export type { DurationBucket, ModelClass };
 const TELEMETRY_SCHEMA_VERSION = 1 as const
 export const TELEMETRY_EVENT_NAMES = [
   'app.started',
@@ -77,7 +74,7 @@ type UpdateAction = 'check' | 'download' | 'install'
 export type AgentToolFailedProps = { toolName: string; failureCode: string; attempt: 1 | 2 | 3 | 4 | 5; breakerTripped: boolean; modelClass: ModelClass; reason?: GenerationProblemCode }
 
 type OptionalIdentity = Partial<NomiProblemIdentity>
-export type OnboardingStepProps = OptionalIdentity & {
+type OnboardingStepProps = OptionalIdentity & {
   step: OnboardingStep
   providerClass: ModelClass
 
@@ -93,7 +90,7 @@ export type AgentTurnCompletedProps = OptionalIdentity & {
 
 }
 
-export type TimelineAdoptedProps = {
+type TimelineAdoptedProps = {
   capability: CapabilitySlot
   source: TimelineAdoptedSource
 }
@@ -166,7 +163,7 @@ export function durationBucket(durationMs: number): DurationBucket {
   return '>5s'
 }
 
-export function osFamily(platform = process.platform): 'macos' | 'windows' | 'linux' | 'other' {
+function osFamily(platform = process.platform): 'macos' | 'windows' | 'linux' | 'other' {
   if (platform === 'darwin') return 'macos'
   if (platform === 'win32') return 'windows'
   if (platform === 'linux') return 'linux'

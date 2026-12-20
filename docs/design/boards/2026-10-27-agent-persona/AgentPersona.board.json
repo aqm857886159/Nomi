@@ -174,7 +174,7 @@
     },
     {
       "id": "state.needs-confirm",
-      "label": "等你确认：NomiAgentFace needs-confirm 姿态（高耸警觉眼 + 右上 warning 点），收起胶囊展示 48px 活小人 +「等你确认 N」+ ⌘J",
+      "label": "等你确认：NomiAgentFace needs-confirm 姿态（高耸警觉眼 + 右上 warning 点），收起入口 36×36 warning 底 + 槽位数字角标，整句「等你确认 N 条」只在悬停（NomiCornerEntry 板）",
       "change": "changed",
       "states": [
         "long-text",
@@ -185,7 +185,7 @@
       "status": "implemented",
       "component": "NomiAgentFace needs-confirm 姿态 + ShellAgentHost 收起胶囊 + AgentPanelV4Panel 头部",
       "assertions": ["board:AgentPersona/state.needs-confirm"],
-      "note": "Option 2A v3：NomiAgentFace 升级为 6 姿态（含 needs-confirm），收起态住在 ShellAgentHost 右下角胶囊（48px + 「等你确认 N」），打开态移交至 AgentPanelV4Panel 头部（38px）。"
+      "note": "Option 2A v3：NomiAgentFace 升级为 6 姿态（含 needs-confirm），收起态住在 ShellAgentHost 右下 36×36 小方（28 舞台 + 数字角标，NomiCornerEntry 板），打开态移交至 AgentPanelV4Panel 头部（38px）。"
     },
     {
       "id": "state.done",
@@ -216,7 +216,7 @@
     },
     {
       "id": "variant.unread",
-      "label": "有新消息（空闲的变体）：右上 accent 点、眼睛往屏幕里看，挂到点开为止",
+      "label": "有新消息（空闲的变体）：右上 accent 点、眼睛往屏幕里看，挂到点开为止；在跑时又来未读不另挂点，未读只写进悬停整句与读屏，跑完由完成 / 待确认接手",
       "change": "changed",
       "states": [
         "dark"

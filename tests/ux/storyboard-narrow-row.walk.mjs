@@ -12,21 +12,18 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ③ 占位文字必须待在它自己的盒子里（样张成因②：零高度浮动伪元素）；
 //   ④ 窄档省下的宽度真的回到了内容列。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
 import { clickOrFail, expect, expectVisible, screenshotSettled } from './_assert.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { collapseAgentPanel, ensureAgentPanelOpen } from './_shell.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const outDir = process.env.NARROW_ROW_WALK_OUT || path.join(repoRoot, '.tmp', 'storyboard-narrow-row')
+const outDir = walkEvidenceDir()
 const projectId = 'storyboard-narrow-row-walk'
 const designId = 'narrow-row-design'
-fs.mkdirSync(outDir, { recursive: true })
 /**
  * **每种语言一份全新的资料库**，不是同一份跑两遍。
  * 两个理由，都是 2026-09-21 实测撞到的：① 语言只在冷启动时从 localStorage 读一次，而同一个

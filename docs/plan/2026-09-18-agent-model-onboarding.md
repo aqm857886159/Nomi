@@ -99,7 +99,7 @@
 |---|---|---|---|---|
 | read | **`nomi_read`**（现役，`mcpToolCatalog.ts:107`） | `target=models`（现役）/ `target=setup`（**改名自 `integration`**，加 `setupId?`、`waitMs?`） | — | none |
 | reversible_local | **`nomi_model_setup`**（新） | `connect_provider` / `submit_declaration` / `show_models` / `cancel` | S11.1 连接 · S11.3 模型记录 · S11.4 声明 · S11.5 自检 · S11.6 显示 · S11.0 在途 | 见下 |
-| irreversible | **`nomi_remove_provider`**（新） | 无（`vendorKey` + 可选 `modelKeys[]` + `ifUnchanged`） | S11.6 删除 | user_sees_confirm_card |
+| irreversible | **`nomi_remove_provider`**（新） | `vendorKey` + `ifUnchanged` + `target`（`models` 必带非空 `modelKeys[]`，`connection` 禁带） | S11.6 删除 | user_sees_confirm_card |
 
 - **不建 `nomi_list_models` / `nomi_await_setup`**（发现 2）。「查一眼 vs 等到好」用 `nomi_read target=setup waitMs`——与 `target=run_events waitMs` 同一个长轮询习语（`mcpToolCatalog.ts:87`），模型不用学第二种等法。对外工具数 23 − 2 + 2 = **23**，`mcp-payload` 棘轮按实测重记。
 - **`check_connection` 不单独一跳**：自检是收卡的一部分（任务书 §3）。用户问「它为什么 401」→ `nomi_read target=setup` 念 `selfCheck.evidence`。
@@ -114,7 +114,7 @@
 | `submit_declaration` | `setupId` · `declaration`（JSON 文本 ≤512KB，形状 = `adapterContractJsonSchema()`，§5） | **一跳三件**：① zod 校验（`validateProviderAdapterDraft`）；② 同源（卡上所有带 key 的端点 origin == 绑定 origin）；③ 免费自检（卡声明的 `selfCheck`：`GET /models` 或 liveness-probe；+ `checkAdapterModeContract` 逐模式）。全过 → 登记（`promotion`，印记 `evidence:"self-check"`），模型进模型框标「未试跑」 | `none`；信封 `unverified` 里**永远**留 `model_produces_output`；`changes` 列每个模型；失败 → `declaration_rejected` + `rejections[]`（§4.3），会话停 `needs_input`，什么都不登记 |
 | `show_models` | `vendorKey` · `modelKeys[]` · `visible` | 改 `Model.enabled`（唯一闸门），不读自检结果（#754 门岗 O6） | `none`；`blastRadius.modelsAppearing/Disappearing` |
 | `cancel` | `setupId` | 会话 `cancelled`；已存连接与 key 都不动 | `none` |
-| `nomi_remove_provider` | `vendorKey` · `modelKeys?[]` · `ifUnchanged`（`nomi_read target=setup/models` 给的指纹） | 删模型或整家（含 key）；`ifUnchanged` 不符 → `stale_fingerprint` | `user_sees_confirm_card`（由 `effect: irreversible` 派生，与 `delete_from_canvas` 同机制） |
+| `nomi_remove_provider` | `vendorKey` · `ifUnchanged`（`nomi_read target=models` 给的指纹） · `target` | `models` 只删 `modelKeys` 列出的模型，`connection` 删除整个连接和已存密钥。指纹不符 → `stale_fingerprint` | `user_sees_confirm_card`（执行前在 Nomi 确认，完成后为 `none`） |
 
 ### 4.3 信封 schema（两个写工具同一形状；沿用 #754 分支 `envelope.ts`，加三格）
 
@@ -256,7 +256,7 @@ type OnboardingFailure = {
 
 ## 10. 验收门（R13 三档 + 任务书 §2 重定）
 
-- **A · 北极星（从零，只用 MCP、不改代码）**：隔离 profile（`prepareIsolation` 灌真 key），外部宿主 = Claude Code。供应商**必须不在 `seedBuiltins`**（发现 7）：默认候选见 §11 Q9。走通：贴 key 页显示 origin → 交卡 → 模型框出现「未试跑」→ 画布出一张图 / 一段视频（报价先出）→ 角标「已出片 1 次」→ `nomi_remove_provider` 一键撤。zh/en 真机截图（贴 key 页、模型框角标、失败信封各一）。
+- **A · 北极星（从零，只用 MCP、不改代码）**：隔离 profile（`prepareIsolation` 灌真 key），外部宿主 = Claude Code。供应商**必须不在 `seedBuiltins`**（发现 7）：默认候选见 §11 Q9。走通：贴 key 页显示 origin → 交卡 → 模型框出现「未试跑」→ 画布出一张图 / 一段视频（报价先出）→ 角标「已出片 1 次」→ `nomi_remove_provider target=connection` 提案 → 在 Nomi 确认删除。zh/en 真机截图（贴 key 页、模型框角标、失败信封各一）。
 - **B · 内置家加新模型走同一条线**：Higgsfield 连接（内置）上经 `submit_declaration` 加 **Seedance 2.5（bytedance 命名空间）** 一条视频模式并出片（≤ $0.6）；APIMart 上加雷达新报的 `gpt-image-2.5-flare` 出一张图（≤ $1）。证明「手写档案 = 预验证缓存」这句话成立。
 - **C · 数字进 PR**：#799 题库工具写对率 ≥90%（先对现役 `nomi_integration` 跑一次阳性对照，落在 55–70%）；回合成功率；三类失败（假必填 / expectedRevision / 等人时只有写动词）各 0；09-15 五道闸逐个「消掉」或「明标」。
 - **D · 零额度**：loopback（同源拒绝 ×3：绝对 URL / 上传初始化端点 / 旧数据；静默模板不再发生；`no_generic_contract` 指向脚本路）；`check:credential-origin` 先验会红两处（§6.3）。
@@ -277,10 +277,10 @@ type OnboardingFailure = {
 | Q6 | 卡上 `estimate?: HttpOperation`（真报价）v1 收不收？ | **v1 不收**；报价卡对无价模型显示「价格未知」（D4）。v2 收 |
 | Q7 | 两台探针机器（curated `livenessProbe` vs `probeAdapterCredential`）合一：本刀做还是登 debt？ | **登 debt，到期 2026-10-18**；本刀先让卡能声明 `selfCheck` |
 | Q8 | 「已出片 N 次」的 owner `modelRunEvidence` 需要在 `runtime.runTask` 结算处加一扇写门；同时把「最近多次失败」的派生也迁过去（今天在渲染层）——一起迁还是只加正面角标？ | **一起迁**（R14.1.a 对偶路径；只加一半又是「做了一半看着完整」） |
-| Q9 | 验收 A 的供应商：Higgsfield 已内置且无 GPT Image 2.5。候选 (a) 用户给一家他有 key、不在 `seedBuiltins` 的供应商（中转站 / 自建 new-api 也行）；(b) 在隔离 profile 里先 `nomi_remove_provider higgsfield` 再经卡重接（但 `deriveVendorKeyFromBaseUrl` 会复用内置 key、下次启动 `seedVendor` 会重种，需要实施者先证明不会串） | **(a)**，用户提供；没有则 (b) 并把「删内置后不重种」做成验收断言 |
+| Q9 | 验收 A 的供应商：Higgsfield 已内置且无 GPT Image 2.5。候选 (a) 用户给一家他有 key、不在 `seedBuiltins` 的供应商（中转站 / 自建 new-api 也行）；(b) 在隔离 profile 里先用当前指纹提案 `nomi_remove_provider target=connection vendorKey=higgsfield`，在 Nomi 确认后再经卡重接（但 `deriveVendorKeyFromBaseUrl` 会复用内置 key、下次启动 `seedVendor` 会重种，需要实施者先证明不会串） | **(a)**，用户提供；没有则 (b) 并把「删内置后不重种」做成验收断言 |
 | Q10 | Higgsfield 上 B 档的视频模型：Seedance 2.5 具体 slug 以 `GET /models` 实查为准（research 只记了命名空间 `bytedance`）——接受实施者按实查定，不预先写死？ | **接受** |
 | Q11 | 贴 key 页对私网 origin 也显示（改 `safeHandoffOrigin` 只管显示、不管判定） | **显示** —— 【2026-09-18 实施时实测】收密钥那一页**本来就显示**（见发现 10 的更正）；`safeHandoffOrigin` 那处剥离承重，改它会让本地 ComfyUI / LAN 中转打不开安全页，故本刀不动，只加断言钉住「已经成立」这件事 |
-| Q12 | `nomi_remove_provider` 删整家时是否连 `suppressedBuiltinModels` 一起写（删内置家 = 永久不重种）？ | **是**，但只对用户显式删的家；升级/重装不视为删 |
+| Q12 | `nomi_remove_provider` 删整家时是否连 `suppressedBuiltinModels` 一起写（删内置家 = 永久不重种）？ | 依[现行删除约定](2026-12-20-p0-m1-remove-provider-confirm.md)，整家删除后不自动重种。重新存密钥可恢复内置连接，单独删除的模型仍保持删除 |
 
 ---
 

@@ -5,7 +5,7 @@ import { makeTempDir } from './_test-temp.mjs'
 // 2026-10-24 用户拍板「改成 CI 把关：推分支前本机只跑快检，完整门岗交给 CI，合并照旧只认 CI 全绿和
 // main 上的收据」。推送前把关的是 git 的 pre-push 快检（scripts/pre-push-contracts.mjs）；这个 hook 只剩
 // 一件事：跳过 git 钩子的推送写法照常放行，但把绕口记进被推那棵树的 .claude/push-bypass.log，交
-// check:push-bypass 审计。设计卡 docs/plan/2026-10-24-push-gate-ci.md。
+// check:push-bypass 审计。交付依据见 docs/engineering/delivery-and-review.md。
 //
 // 为什么值得为一个 hook 写测试：它的失效是**静默**的——放行得和正常放行一模一样，留痕记错了树也不报错，
 // 只有事后才看得见（记错的树下一次推送被拦，真绕口的那棵却没人审）。
@@ -22,6 +22,12 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const HOOK = path.join(repoRoot, 'scripts', 'claude-hooks', 'pre-push-check.sh')
 /** 2026-10-24 之前 `pnpm run gates` 全过才盖的那枚戳的文件名。这里故意种下它，证明它不再改变任何判决。 */
 const OLD_STAMP_BASENAME = 'nomi-gates-ok'
+
+test('推送快检直接指向执行合同，不依赖历史计划文件', () => {
+  const source = fs.readFileSync(HOOK, 'utf8')
+  assert.doesNotMatch(source, /docs\/plan\/[^\s]+\.md/)
+  assert.ok(source.includes('scripts/pre-push-contracts.mjs'))
+})
 
 let sandbox
 /** @type {{root: string, gitDir: string}} */

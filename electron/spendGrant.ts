@@ -1,11 +1,12 @@
 import crypto from "node:crypto";
 import type { SpendQuote, SpendQuoteLine } from "./shared/contracts/spendQuote";
+import { priceBucketAmount, sumPricesByUnit, type PriceBucketKey } from "./shared/contracts/vendorPriceTotals";
 
 // 付费生成统一确认守卫——令牌（spend grant）核心。
 // 方案：docs/plan/2026-06-21-spend-confirmation-gate.md（务实纵深 + 媒体生成/调试出口闸）。
 //
 // 不变量（红队结论钉死）：
-// - 令牌只在主进程铸造与持有，渲染层只拿到不透明 grantId；
+// - 令牌只在主进程铸造与持有，桌面桥不提供铸造入口；
 // - grantId 用 crypto.randomUUID（勿可猜的 Date.now+Math.random）；
 // - 绑定 nodeIds + 每节点重试上限：重试天然落在本节点预算内，不放大；
 // - 校验+消费在同一同步 tick 原子完成（先减再发请求），防并发 TOCTOU 一令牌烧两次；
@@ -21,9 +22,27 @@ type SpendGrant = {
   nodeBudgets: Map<string, number>;
   expiresAt: number;
   quote?: SpendQuote;
-  remainingAmount: number;
+  /** 还能花多少：按单位分桶（美元一桶、每家点数各一桶），不同单位永不互抵。 */
+  remainingByBucket: Map<PriceBucketKey, number>;
   unknownRemaining: number;
 };
+
+/** 报价按桶记下的额度（与 `sumPricesByUnit` 同一个分桶规则）。 */
+function remainingOf(quote: SpendQuote | undefined): Map<PriceBucketKey, number> {
+  const remaining = new Map<PriceBucketKey, number>();
+  for (const subtotal of quote?.totals.subtotals ?? []) {
+    remaining.set(subtotal.bucket, subtotal.unit === "usd" ? subtotal.usd : subtotal.credits);
+  }
+  return remaining;
+}
+
+/**
+ * 小数累加后的误差容忍：同一份报价拆成几次扣，`0.1 + 0.2` 记成 `0.30000000000000004`，
+ * 再按 `0.1`、`0.2` 扣下去时最后一次会差一丝。只容忍浮点误差（相对 1e-9），不容忍真超额。
+ */
+function covers(remaining: number, amount: number): boolean {
+  return remaining + Math.max(1, Math.abs(amount)) * 1e-9 >= amount;
+}
 
 const GRANTS = new Map<string, SpendGrant>();
 // 令牌有效期：足够跑完一批生成，又不长期挂着。批量大可由调用方铸多颗或调大。
@@ -43,7 +62,7 @@ function purgeExpired(): void {
 }
 
 /**
- * 铸造一颗付费令牌。**只允许由「真实用户确认事件」的处理链调用**（铸令牌 IPC handler）。
+ * 只供已登记的主进程付费流程调用。没有覆盖本次请求的报价时，核销前仍须确认。
  * @param nodeIds 本次确认要生成的节点 id 集合（空集 = 非节点付费，如 onboarding/调试，用占位 key）。
  * @returns 不透明 grantId。
  */
@@ -63,8 +82,8 @@ export function mintSpendGrant(options: {
     nodeBudgets.set(key, attempts);
   }
   GRANTS.set(grantId, { grantId, nodeBudgets, expiresAt: now() + (options.ttlMs ?? DEFAULT_TTL_MS), quote: options.quote,
-    remainingAmount: options.quote?.lines.reduce((sum, line) => sum + (line.amount ?? 0), 0) ?? 0,
-    unknownRemaining: options.quote?.lines.filter((line) => line.amount === null).length ?? 0 });
+    remainingByBucket: remainingOf(options.quote),
+    unknownRemaining: options.quote?.totals.unknownCount ?? 0 });
   return grantId;
 }
 
@@ -149,18 +168,22 @@ export async function assertAndConsumeQuotedSpend(
       throw new SpendNotAuthorizedError('Authorization expired or does not cover this target; confirm again');
     }
     const identityApproved = grant.quote?.lines.some((line) => line.vendorKey === charge.vendorKey && line.modelKey === charge.modelKey);
-    const covered = identityApproved && (charge.amount === null ? grant.unknownRemaining > 0 : grant.remainingAmount >= charge.amount);
+    // 这一次落在哪个桶：估不出的只吃「估不出」的名额；有价的只吃同一单位的额度（美元不拿点数抵，A 家点数不拿 B 家抵）。
+    const charged = priceBucketAmount(charge);
+    const covered = identityApproved && (charged === null
+      ? grant.unknownRemaining > 0
+      : covers(grant.remainingByBucket.get(charged.bucket) ?? 0, charged.amount));
     if (!covered) {
       if (!await confirm(charge)) throw new SpendNotAuthorizedError('Updated quote was not confirmed; nothing was submitted');
       // Revalidate after the human wait; expiry/removal cannot be resurrected by a late response.
       if (GRANTS.get(id) !== grant || grant.expiresAt <= now()) throw new SpendNotAuthorizedError('Authorization expired; confirm again');
-      grant.quote = { lines: [charge], amount: charge.amount };
-      grant.remainingAmount = charge.amount ?? 0;
-      grant.unknownRemaining = charge.amount === null ? 1 : 0;
+      grant.quote = { lines: [charge], totals: sumPricesByUnit([charge]) };
+      grant.remainingByBucket = remainingOf(grant.quote);
+      grant.unknownRemaining = grant.quote.totals.unknownCount;
     }
     assertAndConsumeSpendGrant(id, key);
-    if (charge.amount === null) grant.unknownRemaining -= 1;
-    else grant.remainingAmount -= charge.amount;
+    if (charged === null) grant.unknownRemaining -= 1;
+    else grant.remainingByBucket.set(charged.bucket, (grant.remainingByBucket.get(charged.bucket) ?? 0) - charged.amount);
   });
   confirmationLocks.set(id, current);
   try { await current; } finally { if (confirmationLocks.get(id) === current) confirmationLocks.delete(id); }

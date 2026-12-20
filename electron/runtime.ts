@@ -6,6 +6,7 @@ import { assertNoReferencesOutsideSubmit, stageSubmitsReferences } from "./catal
 import { assetIngestionResolver, assetLocalizationOptions, localizeForSend } from "./catalog/assetTransportRuntime";
 import { readNomiLocalAsset, postJsonForAssetUpload, postMultipartForAssetUpload, putBinaryForAssetUpload } from "./assets/localAssetFile";
 import { writeGeneratedAsset, writeGeneratedDeterministicAsset } from "./assets/projectAssetStore";
+import { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "./shared/generationIdempotencyKey";
 import { requestMultipart, vendorResponseLimitForKind } from "./vendor/vendorHttp";
 import { runMultipartProfileOperation } from "./catalog/multipartOperation";
 import { templateContext, buildProfileHttpRequest, sendNoMappingImageFallback, sendProfileJson, transformProfileBody, validateProfileRequestBeforeSpend } from "./catalog/profileHttpRequest";
@@ -110,6 +111,7 @@ import { observeGenerationSubmit } from "./tasks/generationSettlement";
 import type { CachedTask, RunTaskPayload, TaskRequest, TaskResultAsset } from "./taskTypes";
 export type TaskResult = import("./tasks/taskResultReading").TaskTelemetryFields & {
   id: string;
+  idempotencyKey?: string;
   kind: ProfileKind;
   status: TaskStatus;
   assets: TaskResultAsset[];
@@ -169,10 +171,17 @@ export async function executeProfileOperation(input: {
   apiKey: string;
   request: TaskRequest;
   operation: HttpOperation;
+  idempotencyKey?: BoundIdempotencyKey;
   providerMeta?: JsonRecord;
   localAssetReader?: import("./catalog/assetLocalization").LocalAssetReader; signal?: AbortSignal; stage: ProfileOperationStage; antigravityPreflight?: import("./ai/antigravityTask").PreparedAntigravityTask;
   beforeSend?: () => void | Promise<void>;
 }): Promise<{ response: unknown; request: unknown }> {
+  const declaration = input.stage === "create" ? input.operation.idempotency : undefined;
+  const retry = declaration ? {
+    idempotencyKey: requireBoundIdempotencyKey(input.idempotencyKey ?? input.request.extras?.idempotencyKey, `${input.vendor.key} ${input.model.modelKey} create`),
+    idempotencyHeader: declaration.header,
+    retryOnIdempotentFailure: true as const,
+  } : undefined;
   const mediaResponseHandler = profileMediaResponseHandler(input);
   // Process and multipart declarations are handled by their shared executors.
   if (input.operation.process) {
@@ -193,7 +202,9 @@ export async function executeProfileOperation(input: {
       writeAsset: writeGeneratedAsset, writeDeterministicAsset: writeGeneratedDeterministicAsset, signal: input.signal, stage: input.stage, identity: { vendorKey: input.vendor.key, modelKey: input.model.modelKey, taskKind: input.request.kind }, antigravityPreflight: input.antigravityPreflight,
     });
   }
-  if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => requestMultipart(input.vendor, input.apiKey, u, h, q, f, input.signal, { maxResponseBytes: vendorResponseLimitForKind(input.model.kind) }));
+  const maxResponseBytes = vendorResponseLimitForKind(input.model.kind);
+  const options = retry ? { maxResponseBytes, ...retry } : { maxResponseBytes };
+  if (input.operation.multipart) return runMultipartProfileOperation(input, (u, h, q, f) => requestMultipart(input.vendor, input.apiKey, u, h, q, f, input.signal, options));
   const uploadCatalog = readCatalog();
   const localized = stageSubmitsReferences(input.stage) ? await localizeForSend(
     input.request.extras,
@@ -211,7 +222,7 @@ export async function executeProfileOperation(input: {
   // 变换拿封存体的私有副本、产出重新封存；出网只认封存体（profileHttpRequest 是装配主人）。
   const body = await transformProfileBody(input.operation.request_transform, built.sealed, { baseUrl: String(input.vendor.baseUrlHint || ""), promptId: trim(input.request.extras?.comfyPromptId), request: input.request });
   const { vendor, apiKey } = effectiveInput;
-  const response = await sendProfileJson(vendor, apiKey, built, body, input.signal, { maxResponseBytes: vendorResponseLimitForKind(input.model.kind) });
+  const response = await sendProfileJson(vendor, apiKey, built, body, input.signal, options);
   return { response, request: built.preview };
 }
 /** Normalize an upstream response into the shared TaskResult contract. */
@@ -221,7 +232,7 @@ export async function buildProfileTaskResult(input: {
   operation: HttpOperation;
   request: TaskRequest;
   taskIdFallback: string;
-  captureCreate?: { modeId?: string };
+  captureCreate?: { modeId?: string; idempotencyKey?: string };
   wantedKind: BillingModelKind;
   projectId?: string;
   nodeId?: string;
@@ -278,7 +289,7 @@ export async function buildProfileTaskResult(input: {
 export async function runTask<T, A extends TaskAdmission = typeof TOKEN_ADMISSION>(
   payload: T & (A extends RunApprovedAdmission ? unknown : RunTaskPayload<T>),
   admission: A = TOKEN_ADMISSION as A,
-  options?: { beforeSend?: () => void | Promise<void> },
+  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey },
 ): Promise<TaskResult> {
   const raw = payload as { vendor?: string; request?: TaskRequest };
   return observeGenerationSubmit(raw.request, () => dispatchTask(raw, admission, options));
@@ -287,7 +298,7 @@ export async function runTask<T, A extends TaskAdmission = typeof TOKEN_ADMISSIO
 async function dispatchTask(
   raw: { vendor?: string; request?: TaskRequest },
   admission: TaskAdmission,
-  options?: { beforeSend?: () => void | Promise<void> },
+  options?: { beforeSend?: () => void | Promise<void>; idempotencyKey?: BoundIdempotencyKey },
 ): Promise<TaskResult> {
   const vendorKey = trim(raw.vendor);
   const request = raw.request;
@@ -300,9 +311,12 @@ async function dispatchTask(
   const stagedCandidate = resolveComfyCandidateExecution(request);
   const { vendor, model, apiKey, customConfig } = stagedCandidate || findExecutableModel(vendorKey, modelKey, wantedKind);
   const projectId = trim(request.extras?.projectId), nodeId = trim(request.extras?.nodeId), grantId = trim(request.extras?.grantId);
-  const taskId = `task-${crypto.randomUUID()}`;
+  const taskId = ["task", crypto.randomUUID()].join("-");
   const effectiveVendorKey = vendor.key;
   const mapping = stagedCandidate?.mapping || findTaskMapping(effectiveVendorKey, kind, modelKey, modeId);
+  const idempotencyKey = mapping?.create.idempotency
+    ? requireBoundIdempotencyKey(options?.idempotencyKey ?? request.extras?.idempotencyKey, `${vendor.key} ${model.modelKey} create`)
+    : undefined;
   // 这一次选中连接的完整身份：第一闸（缺参兜底 + 参考投影的容量拒发）与第三闸（imageEditGuardError）同一份。
   const referenceSelection = modelReferenceSelection(effectiveVendorKey, model as Model, kind, modeId);
   // 真实派发走哪条路只在这里定一次（自定义脚本接管 / 按 mapping body 发）：发送前核输入和下面的老护栏读同一个 route。
@@ -319,7 +333,7 @@ async function dispatchTask(
   if (customCallScript)
     return runCustomCallTask({ vendor, model, apiKey, customConfig, script: customCallScript, mapping: mapping ?? undefined, taskKind: customCall!.taskKind, modeId: customCall!.modeId, operation: mapping?.create, request, kind, wantedKind, projectId, nodeId, grantId, taskId, localizeTaskAsset, spendGate: admission.spendGate, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
   if (usesSynchronousAudioRunner(wantedKind, mapping)) {
-    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, parameters: request.extras });
+    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
     return runAudioTask({ vendor, model, apiKey, request, kind, taskId, projectId, nodeId, mapping });
   }
   if (mapping) {
@@ -343,19 +357,20 @@ async function dispatchTask(
     const cachedHit = readCachedTaskResult({ projectId, fingerprint, nodeId, extras: request.extras });
     if (cachedHit) return cachedHit as TaskResult;
     const antigravityPreflight = await prepareAntigravityCreateOperation({ vendorKey: effectiveVendorKey, modelKey: model.modelKey, taskKind: kind, operation: mapping.create, request });
-    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, parameters: request.extras }); // 付费守卫：缓存未命中=真发 vendor，发前校验消费令牌
-    let createOperation = mapping.create; let executed;
+    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 付费守卫：缓存未命中=真发 vendor，发前校验消费令牌
+    let createOperation = mapping.create;
+    let executed;
     try {
-      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
+      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
     } catch (error) {
       const fallbackOp = chatImageFallbackOperation(error, createOperation, kind);
       if (!fallbackOp) throw error;
       createOperation = fallbackOp;
-      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
+      executed = await executeProfileOperation({ vendor, model, apiKey, request, operation: createOperation, stage: "create", idempotencyKey, antigravityPreflight, ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {}) });
     }
     const normalized = await buildProfileTaskResult({
       response: executed.response,
-      captureCreate: { modeId },
+      captureCreate: { modeId, ...(idempotencyKey && createOperation.idempotency ? { idempotencyKey } : {}) },
       mapping,
       operation: createOperation,
       request,
@@ -367,6 +382,7 @@ async function dispatchTask(
       model,
       apiKey,
     });
+    if (idempotencyKey && createOperation.idempotency) normalized.result.idempotencyKey = idempotencyKey;
     // Completed metadata still requires the separate result GET; return the receipt before downloading.
     if (normalized.result.status === "succeeded" && !normalized.result.assets.length && mapping.result && mapping.query) normalized.result.status = "queued";
     if (!isTerminalTaskStatus(normalized.result.status) && mapping.query && !normalized.providerMeta.task_id && !normalized.providerMeta.query_id) {
@@ -404,7 +420,7 @@ async function dispatchTask(
   }
 
   if (wantedKind === "text") {
-    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, parameters: request.extras });
+    await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
     return executeTextTask({ vendor, model, apiKey, kind, request, taskId });
   }
 
@@ -419,7 +435,7 @@ async function dispatchTask(
     extras: request.extras,
   });
   if (fallbackHit) return fallbackHit as TaskResult;
-  await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, parameters: request.extras });
+  await admission.spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request });
   // 键形状由 taskParams.NO_MAPPING_FALLBACK_BODY 声明并被测试钉死（两处必须同构）；体在装配主人里按固定形状组装。
   const providerResponse = await sendNoMappingImageFallback({ vendor, model, apiKey, request });
   const remoteTaskId = extractTaskIdShared(providerResponse) || null;

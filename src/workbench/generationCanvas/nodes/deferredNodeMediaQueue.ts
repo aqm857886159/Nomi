@@ -146,7 +146,7 @@ type IdleCapableWindow = Window & {
   cancelIdleCallback?: (handle: number) => void
 }
 
-export function scheduleAfterCanvasShellPaint(callback: () => void): () => void {
+function scheduleAfterCanvasShellPaint(callback: () => void): () => void {
   if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
     const timer = setTimeout(callback, 0)
     return () => clearTimeout(timer)

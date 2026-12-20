@@ -52,6 +52,11 @@ export type NomiSelectOption = {
    * 和 `icon`（模型品牌 / 供应商标）是两件事：那个是身份标，这个是动作 / 种类的示意。
    */
   glyph?: React.ReactNode
+  /**
+   * 只在触发器收成图标（`triggerIconOnly`）时才画的图标：展开态触发器只有字（与没有图标的选项逐像素相同）。
+   * 底栏方式格用它——挤的时候才需要图标替字，宽的时候不多占 18px。
+   */
+  collapsedGlyph?: React.ReactNode
   /** 名字下面一行小字（如方式菜单「1 张图当开头」「已放 3 张，首尾帧最多 2 张」）。置灰的行名字变淡、小字照常清楚——它在说为什么点不了。 */
   description?: string
   disabled?: boolean
@@ -125,6 +130,11 @@ export type NomiSelectProps = {
    * 选中项没有图标就照旧画字（不出空触发器）。收起时全名在悬停提示（设计系统 Tooltip）和读屏说明里。
    */
   triggerIconOnly?: boolean
+  /**
+   * 触发器的字放不下时折行、不截（生成底栏的模型名：名字单独比整条底栏还宽时在格内折行，见 composerBarYield.ts）。
+   * 高度改成「至少」28（xs 至少 24），一行时与默认逐像素相同。
+   */
+  triggerWrap?: boolean
 }
 
 const SURFACE_SHADOW = 'var(--workbench-shadow-pop)'
@@ -154,6 +164,9 @@ function toneClass(tone: NomiSelectTone | undefined, kind: 'badge' | 'trailing')
   return 'text-nomi-ink-40'
 }
 
+/** 触发钮右端下拉小箭头的边长；底栏让位量「方式格收成图标」省多宽时按它算（InlineParameterBar）。 */
+export const NOMI_SELECT_CHEVRON_SIZE = 12
+
 // eslint-disable-next-line react-refresh/only-export-components -- 量宽必须复用绘制组件的定义，校准测试防止两者漂移。
 export function nomiSelectTriggerText(selected: NomiSelectOption | undefined, value: string, fallback: string): string {
   return selected?.label ?? (value || fallback)
@@ -182,6 +195,7 @@ export function NomiSelect({
   footerAction,
   heading,
   triggerIconOnly = false,
+  triggerWrap = false,
 }: NomiSelectProps): JSX.Element {
   const { t } = useTranslation()
   const [more, setMore] = React.useState(false)
@@ -214,7 +228,7 @@ export function NomiSelect({
   const selected = React.useMemo(() => options.find((option) => option.value === value), [options, value])
   const triggerText = nomiSelectTriggerText(selected, value, placeholder || t('common.select'))
   const hasRichRows = React.useMemo(() => options.some((option) => option.icon && option.description), [options])
-  const heightClass = size === 'xs' ? 'h-6' : 'h-7'
+  const heightClass = triggerWrap ? size === 'xs' ? 'min-h-6 py-1' : 'min-h-7 py-1' : size === 'xs' ? 'h-6' : 'h-7'
   const query = search.trim().toLocaleLowerCase()
   const visibleOptions = React.useMemo(
     () =>
@@ -268,7 +282,7 @@ export function NomiSelect({
                     >
                       {option.label}
                     </span>
-                    <span data-nomi-select-option-description className={cn('min-w-0 text-micro leading-tight text-nomi-ink-60', (option.icon || hasRichRows) ? 'truncate' : 'whitespace-normal text-balance')}>{option.description}</span>
+                    <span data-nomi-select-option-description className={cn('min-w-0 text-micro leading-tight text-nomi-ink-60', (option.icon || hasRichRows) ? 'truncate' : 'whitespace-normal')}>{option.description}</span>
                   </span>
                 ) : (
                   <span
@@ -329,8 +343,9 @@ export function NomiSelect({
     [visibleOptions, value, hasRichRows, searchable, onChipChange, t],
   )
 
-  // 只画图标：选中项真有图标才收（没有就照旧画字，不出空触发器）。
-  const iconOnly = triggerIconOnly && Boolean(selected?.icon || selected?.glyph)
+  // 只画图标：选中项真有图标才收（没有就照旧画字，不出空触发器）。只剩图标时连下拉小箭头一起收（和提示词工具那排纯图标钮同一个样子，
+  // 全名在悬停 / 读屏里），这是底栏让位时模型名要的最后一点地方（composerBarYield ②）。
+  const iconOnly = triggerIconOnly && Boolean(selected?.icon || selected?.glyph || selected?.collapsedGlyph)
   const triggerButton = (
     <button
       type="button"
@@ -353,10 +368,11 @@ export function NomiSelect({
         <span className="shrink-0 text-micro leading-none text-nomi-ink-40">{leadingLabel}</span>
       ) : null}
       {selected?.icon ? <NomiIdentityIcon icon={selected.icon} /> : null}
-      {selected?.glyph ? <span className="grid shrink-0 place-items-center text-nomi-ink-60" aria-hidden>{selected.glyph}</span> : null}
+      {selected?.glyph || (iconOnly && selected?.collapsedGlyph) ? <span className="grid shrink-0 place-items-center text-nomi-ink-60" aria-hidden>{selected.glyph ?? selected.collapsedGlyph}</span> : null}
       {iconOnly ? null : (
         <span
-          className="min-w-0 truncate text-caption text-nomi-ink-80"
+          data-nomi-select-text=""
+          className={cn('min-w-0 text-caption text-nomi-ink-80', triggerWrap ? 'whitespace-normal text-left [overflow-wrap:anywhere]' : 'truncate')}
           style={triggerMaxWidth ? { maxWidth: triggerMaxWidth } : undefined}
         >
           {triggerText}
@@ -367,7 +383,7 @@ export function NomiSelect({
           {triggerBadge.text}
         </span>
       ) : null}
-      <IconChevronDown size={12} stroke={1.6} className="shrink-0 text-nomi-ink-40 pointer-events-none" aria-hidden />
+      {iconOnly ? null : <IconChevronDown size={NOMI_SELECT_CHEVRON_SIZE} stroke={1.6} className="shrink-0 text-nomi-ink-40 pointer-events-none" aria-hidden />}
     </button>
   )
 

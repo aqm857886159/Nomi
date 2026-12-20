@@ -1,4 +1,5 @@
 import { stationTimeout } from './_station-budget.mjs'
+import { paidProviderKey } from './_paidProviderKey.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // M0-M5 red-stage vertical spine.
 //
@@ -322,7 +323,7 @@ async function runPhase(phase, executablePath = undefined) {
     })
 
     currentStep = 'M3.configure-apimart-text-model'
-    const apimartApiKey = typeof process.env.APIMART_API_KEY === 'string' ? process.env.APIMART_API_KEY.trim() : ''
+    const apimartApiKey = paidProviderKey('APIMART_API_KEY')
     if (!apimartApiKey) {
       steps.push({
         id: 'M3.configure-apimart-text-model',

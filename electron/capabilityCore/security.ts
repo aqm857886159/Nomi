@@ -42,9 +42,13 @@ export function isValidMcpClientKey(value: unknown): value is AuthenticatedMcpCl
   return typeof value === 'string' && MCP_CLIENT_KEY_PATTERN.test(value)
 }
 
+/** 环境把能力目录指到别处（隔离实例）时的那个目录；默认位置返回 null。写进宿主配置的定位与 capabilityCoreDir 共用它。 */
+export function capabilityDirFromEnvironment(): string | null {
+  return String(process.env[CAPABILITY_DIR_ENV] || '').trim() || null
+}
+
 export function capabilityCoreDir(): string {
-  const configured = String(process.env[CAPABILITY_DIR_ENV] || '').trim()
-  return configured || path.join(os.homedir(), '.nomi', 'capability-core')
+  return capabilityDirFromEnvironment() ?? path.join(os.homedir(), '.nomi', 'capability-core')
 }
 
 function ensureDir(dir: string): void {

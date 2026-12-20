@@ -3,15 +3,14 @@
 import { contentByLocale } from '../content.mjs'
 import { buildMetadata } from '../metadata.mjs'
 import {
-  MODEL_HERO_PRICE_NOTES,
   MODEL_PRICING_BY_SLUG,
+  METASO_PRICING_BY_SLUG,
   PRICE_CHECKED,
-  getModelPricing,
 } from '../prices.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { resolveModelEvaluations } from './benchmarks.mjs'
-import { copyFor, renderBreadcrumbs, renderDownloadBand, renderLibraryHero, renderNodeCard } from './common.mjs'
+import { apiVendors, copyFor, formatDurationRangeText, renderBreadcrumbs, renderDownloadBand, renderLibraryHero, renderNodeCard } from './common.mjs'
 import { renderModelComparePage } from './compare-page.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { renderMarkdown } from './markdown.mjs'
@@ -26,13 +25,7 @@ import {
   renderPriceAndCautionsSection,
   renderPromptsSection,
 } from './model-detail-sections.mjs'
-import {
-  liteYoutubeHeadTags,
-  phonebarObserverJs,
-  renderHeroWorkFigure,
-  renderWorksWallSection,
-  xEmbedObserverJs,
-} from './model-embeds.mjs'
+import { phonebarObserverJs, renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
 import { libraryCss } from './styles.mjs'
 import { selectWorksForLocale } from './works.mjs'
 
@@ -41,13 +34,6 @@ const KIND_ORDER = ['video', 'image', 'audio']
 /** 模型在某种语言下的显示名：介绍里写了 name 就用它（英文页的「可灵」要叫 Kling），否则用目录名。 */
 export function modelName(model, locale) {
   return modelEditorial(model.slug, locale)?.name ?? model.label
-}
-
-function apiVendors(model, locale) {
-  const names = copyFor(locale).vendorNames
-  return model.vendors
-    .filter((vendor) => vendor.authType !== 'none')
-    .map((vendor) => ({ ...vendor, name: names[vendor.key] ?? vendor.name }))
 }
 
 function intentLabels(model, locale) {
@@ -100,14 +86,51 @@ export function specRows(model, locale) {
     .filter((kind) => kind in facts.references)
     .map((kind) => (facts.references[kind] == null ? copy.slots[kind] : `${copy.slots[kind]} ${facts.references[kind]}`))
   if (refs.length) out.push([rows.refs, refs])
-  const durations = durationValues(facts.durationSeconds, copy)
   const vendors = apiVendors(model, locale)
-  for (const [key, seconds] of Object.entries(facts.fixedDurationByVendor ?? {})) {
-    const vendor = vendors.find((item) => item.key === key)
-    if (vendor) durations.push(`${vendor.name} · ${copy.model.seconds(seconds, seconds)}`)
+  const orderedVendors = [
+    ...vendors.filter((v) => v.key === 'apimart'),
+    ...vendors.filter((v) => v.key !== 'apimart'),
+  ]
+  let durations
+  if (facts.durationByVendor) {
+    const groups = new Map()
+    for (const vendor of orderedVendors) {
+      const dur = facts.durationByVendor[vendor.key]
+      if (!dur) continue
+      const sig = JSON.stringify(dur)
+      if (!groups.has(sig)) groups.set(sig, { names: [], dur })
+      groups.get(sig).names.push(vendor.name)
+    }
+    durations = [...groups.values()]
+      .map(({ names, dur }) => `${names.join(' / ')} · ${durationValues(dur, copy).join(' / ')}`)
+    for (const [key, seconds] of Object.entries(facts.fixedDurationByVendor ?? {})) {
+      if (key in facts.durationByVendor) continue
+      const vendor = vendors.find((item) => item.key === key)
+      if (vendor) durations.push(`${vendor.name} · ${copy.model.seconds(seconds, seconds)}`)
+    }
+  } else {
+    durations = durationValues(facts.durationSeconds, copy)
+    for (const [key, seconds] of Object.entries(facts.fixedDurationByVendor ?? {})) {
+      const vendor = vendors.find((item) => item.key === key)
+      if (vendor) durations.push(`${vendor.name} · ${copy.model.seconds(seconds, seconds)}`)
+    }
   }
   if (durations.length) out.push([rows.duration, durations])
-  const resolutions = resolutionsOf(model)
+  let resolutions
+  if (facts.resolutionsByVendor) {
+    const groups = new Map()
+    for (const vendor of orderedVendors) {
+      const list = facts.resolutionsByVendor[vendor.key]
+      if (!list?.length) continue
+      const sorted = [...new Set(list.map(normalizeResolution))].sort((left, right) => resolutionRank(left) - resolutionRank(right))
+      const sig = JSON.stringify(sorted)
+      if (!groups.has(sig)) groups.set(sig, { names: [], sorted })
+      groups.get(sig).names.push(vendor.name)
+    }
+    resolutions = [...groups.values()].map(({ names, sorted }) => `${names.join(' / ')} · ${sorted.join(' / ')}`)
+  } else {
+    resolutions = resolutionsOf(model)
+  }
   if (resolutions.length) out.push([rows.resolution, resolutions])
   const aspects = aspectValues(facts.aspectRatios, copy)
   if (aspects.length) out.push([rows.aspect, aspects])
@@ -124,7 +147,7 @@ function modelCard(model, locale) {
   const copy = copyFor(locale)
   const editorial = modelEditorial(model.slug, locale)
   const facts = model.facts
-  const duration = facts.durationSeconds?.max != null ? copy.model.seconds(facts.durationSeconds.min, facts.durationSeconds.max) : null
+  const duration = formatDurationRangeText(model, locale)
   const summary = [duration, resolutionsOf(model).at(-1), facts.audio ? copy.model.audioShort : null].filter(Boolean).join(' · ')
   return renderNodeCard({
     nodeTitle: editorial?.maker ?? '',
@@ -156,7 +179,6 @@ export function renderModelIndex(locale, runtimeFacts, data) {
     <div class="compare-banner">
       <div>
         <strong>${escapeText(copy.models.compareBannerTitle)}</strong>
-        <p>${escapeText(copy.models.compareBannerBody)}</p>
       </div>
       <a class="button quiet small" href="${escapeAttr(localizedPath(locale, libraryPaths.compare))}">${escapeText(copy.models.compareBannerLink)} →</a>
     </div>
@@ -204,7 +226,7 @@ export function renderModelIndex(locale, runtimeFacts, data) {
 }
 
 export function renderModelDetail(locale, runtimeFacts, data, model, options = {}) {
-  const { worksDir, pricingMap = MODEL_PRICING_BY_SLUG } = options
+  const { worksDir, clipsDir, pricingMap = MODEL_PRICING_BY_SLUG, metasoPricingMap = METASO_PRICING_BY_SLUG } = options
   const isZh = locale === 'zh-CN'
   const content = contentByLocale[locale]
   const copy = copyFor(locale)
@@ -220,35 +242,19 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     { name, path: libraryPaths.model(model.slug) },
   ]
 
-  const worksSelection = selectWorksForLocale(model.slug, locale, worksDir)
+  const worksSelection = selectWorksForLocale(model.slug, locale, worksDir, clipsDir)
   const resolvedEvaluations = resolveModelEvaluations(editorial.evaluation, model.slug, { locale, worksDir })
   const mdSections = extractMarkdownSections(editorial.body)
   const { html: articleHtml } = renderMarkdown(editorial.body)
 
   const heroStats = pickHeroStats(model, resolvedEvaluations, locale, pricingMap, resolutionsOf)
   const hasHeroPrice = heroStats.some((s) => s.isPrice)
-  const hasAnyModelPrice = Boolean(getModelPricing(model.slug, pricingMap))
   const vendors = apiVendors(model, locale)
   const hasApimart = model.vendors.some((v) => v.key === 'apimart')
   const keyLabel = hasApimart ? 'APIMart Key' : `${vendors[0]?.name ?? 'API'} Key`
 
-  let heroNote
-  if (hasHeroPrice) {
-    heroNote = isZh
-      ? `用你自己的 ${keyLabel}，Nomi 不加价 · ${MODEL_HERO_PRICE_NOTES['zh-CN']}`
-      : `Bring your own ${keyLabel}; Nomi adds no markup · ${MODEL_HERO_PRICE_NOTES.en}`
-  } else if (hasAnyModelPrice) {
-    heroNote = isZh
-      ? `用你自己的 ${keyLabel}，Nomi 不加价 · 公开预估单价见下方「多少钱」`
-      : `Bring your own ${keyLabel}; Nomi adds no markup · see public rate estimates below`
-  } else {
-    heroNote = isZh
-      ? `用你自己的 ${keyLabel}，Nomi 不加价`
-      : `Bring your own ${keyLabel}; Nomi adds no markup`
-  }
-
-  const heroFigureHtml = renderHeroWorkFigure(worksSelection.hero, locale)
-  const worksWallHtml = renderWorksWallSection(worksSelection, locale)
+  const works = renderWorksZone(worksSelection, locale)
+  const worksWallHtml = works.html
   const scoresHtml = renderScoresSection({
     model,
     editorial,
@@ -273,7 +279,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     editorial,
     mdSections,
     locale,
-    pricingMap,
+    pricingMap, metasoPricingMap,
   })
   const faqHtml = renderFaqSectionV2(editorial, locale)
   const detailsHtml = renderDetailsDisclosureSection({
@@ -286,7 +292,6 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   })
 
   const tocItems = []
-  if (worksWallHtml) tocItems.push({ id: 'cases', label: isZh ? '大家的作品' : 'Community work' })
   if (scoresHtml) {
     const scoresHasPrice = scoresHtml.includes('data-model-scores-price')
     tocItems.push({
@@ -309,24 +314,28 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
   const heroPriceAttrs = hasHeroPrice ? ` data-model-hero-price data-checked="${PRICE_CHECKED}"` : ''
   const heroLede = formatHeroLede(editorial, resolvedEvaluations, locale)
 
-  const heroHtml = `<section class="mp-hero${heroFigureHtml ? '' : ' is-text-only'}"${heroPriceAttrs} data-board="model.hero">
-  <div class="mp-hero-left" data-board="model.hero-copy">
+  // 首屏三种形态：没有片段 = 只有文字；1 条 = 文字左、片子右；2 条及以上 = 文字带（左模型名，右数字和按钮）+ 下方作品网格
+  const heroMode = { none: 'is-text-only', single: 'is-single', wall: 'is-band' }[works.mode]
+  const heroHtml = `<section class="mp-hero ${heroMode}"${heroPriceAttrs} data-board="model.hero">
+  <div class="mp-hero-copy" data-board="model.hero-copy">
     <div class="mp-hero-topmeta">
       ${renderBreadcrumbs(crumbs, locale)}
       <p class="mp-maker-line">${escapeText(makerParts.join(' · '))}</p>
     </div>
     <h1 class="mp-h1">${escapeText(name)}</h1>
     <p class="mp-lede">${escapeText(heroLede)}</p>
+  </div>
+  <div class="mp-hero-aside">
     ${statsHtml}
     <div class="mp-actions" data-board="model.hero-actions">
       <a class="mp-pill is-primary" data-download-nomi href="#download-options">${isZh ? '免费下载 Nomi' : 'Download Nomi free'}</a>
       <a class="mp-pill is-quiet" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>
       <a class="mp-pill is-quiet" href="#prompts">${isZh ? '抄一条提示词' : 'Copy a prompt'}</a>
     </div>
-    <p class="mp-hero-note">${escapeText(heroNote)}</p>
   </div>
-  ${heroFigureHtml}
+  ${works.mode === 'single' ? worksWallHtml : ''}
 </section>`
+  const topHtml = `<div class="mp-top">\n${[heroHtml, works.mode === 'wall' ? worksWallHtml : ''].filter(Boolean).join('\n')}\n</div>`
 
   const bottomBandHtml = renderBottomBandAndSources({
     model,
@@ -337,18 +346,15 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
     keyLabel,
     runtimeFacts,
     locale,
-    pricingMap,
+    pricingMap, metasoPricingMap,
   })
 
   const main = `<div class="mp-shell">
-${[heroHtml, tocHtml, worksWallHtml, scoresHtml, promptsHtml, priceSectionHtml, faqHtml, detailsHtml].filter(Boolean).join('\n')}
+${[topHtml, tocHtml, scoresHtml, promptsHtml, priceSectionHtml, faqHtml, detailsHtml].filter(Boolean).join('\n')}
 </div>
 ${bottomBandHtml}`
 
-  const hasYoutube = worksSelection.items.some((w) => w.platform === 'youtube')
-  const hasX = worksSelection.items.some((w) => w.platform === 'x')
-  const extraHead = hasYoutube ? liteYoutubeHeadTags() : ''
-  const extraScripts = [phonebarObserverJs(), ...(hasX ? [xEmbedObserverJs()] : [])]
+  const extraScripts = [phonebarObserverJs(), ...(works.mode === 'none' ? [] : [worksWallClientJs()])]
 
   const canonical = `${runtimeFacts.siteUrl}${path}`
   const article = {
@@ -392,7 +398,6 @@ ${bottomBandHtml}`
     css: libraryCss(),
     main,
     alternateHref: localizedPath(otherLocale(locale), libraryPaths.model(model.slug)),
-    extraHead,
     extraScripts,
   })
 }

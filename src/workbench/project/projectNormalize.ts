@@ -1,4 +1,6 @@
-import { normalizeTimeline } from '../timeline/timelineMath'
+import { normalizeComposition } from '../timeline/composition'
+import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
+import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
 import { normalizeWorkbenchDocument } from '../workbenchPersistence'
 import { createDefaultWorkbenchDocument, type StoryboardDesign, type WorkbenchDocument } from '../workbenchTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
@@ -14,7 +16,7 @@ import {
 } from './projectRecordSchema'
 import { normalizeCategories, projectCategorySchema } from './projectCategories'
 import { editingPanelLayoutSchema } from '../preview/panelLayout'
-import { normalizePreviewAspect } from '../preview/previewAspectRatios'
+import { isPreviewAspectRatio } from '../preview/previewAspectRatios'
 import { issuesOfZodError, storyboardDesignSchema, type SchemaFieldIssue } from '../creation/storyboard/storyboardDesignSchema'
 import { storyboardDraftPlanSchema } from '../generationCanvas/agent/storyboardPlanSchema'
 import { renumberStoryboardShots } from '../../../electron/shared/storyboard/storyboardSubjectIdentity'
@@ -289,13 +291,17 @@ function buildPayload(payload: ItemizedPayload, input: unknown): WorkbenchProjec
         }
         return migrated
       })()
-  const previewAspect = normalizePreviewAspect(payload.previewAspect)
+  const storyboardAspect = Object.values(owner).flat()
+    .filter(design => !isEmptyStoryboardPlan(design.plan))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map(design => planDefaultAspect(design.plan))
+    .find(isPreviewAspectRatio)
   return {
     workbenchDocuments: normalizedDocuments,
     activeDocumentId,
-    timeline: normalizeTimeline(payload.timeline),
-    ...(previewAspect ? { previewAspect } : {}),
+    timeline: normalizeComposition(payload.timeline, { previewAspect: payload.previewAspect, storyboardAspect }),
     generationCanvas: payload.generationCanvas,
+    ...(payload.generationCanvasScopeStamp ? { generationCanvasScopeStamp: payload.generationCanvasScopeStamp } : {}),
     categories: normalizeCategories(payload.categories),
     generationCanvasLastSeq: payload.generationCanvasLastSeq,
     ...(payload.editingPanelLayout ? { editingPanelLayout: payload.editingPanelLayout } : {}),

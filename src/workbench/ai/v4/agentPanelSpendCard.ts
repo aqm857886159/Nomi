@@ -13,9 +13,10 @@
 //   · 其余 → 等人决定：「生成」/「生成 N 段」/「生成剩下 N 段」。
 // 钱：这一刀不印合计——确认条按钮那一行左侧留给预估花费（按 11-07 模型面板板 cost.batch-card 印积分，下一刀做）；
 // 只有各镜价格不同时折叠明细里印每镜价（板 D5，照旧）。
-import { formatMoney } from './formatMoney'
 import type { GenerationHandOverFailure, PendingSpendConfirm, PendingSpendShot } from '../../../desktop/productionRunBridgeTypes'
-import type { ShotPrice } from '../../../../electron/shared/contracts/shotPricingRule'
+import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { printableQuote, sendCostPrinted } from '../../generationCanvas/spend/sendCostFormat'
+import type { SendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import type { InterventionData } from './agentPanelV4Types'
 import { formatSeconds } from '../../generation/list/generationListMediaFacts'
 import { handOverFailureCopy } from './spendCardFailure'
@@ -35,8 +36,8 @@ export type SpendCardShotFacts = Readonly<{
   resolution: string | null
   /** 节点此刻选的模型身份（「Nomi 选的」判据：它就是 Agent 起草时选的那个）。 */
   selected: Readonly<{ providerId: string; modelId: string }> | null
-  /** 节点按画布批量估价同一个函数算出的价（`estimateNodePrice`）。 */
-  price: ShotPrice
+  /** 这一镜此刻要发的那份请求的约价（价目主人 `quoteFinalRequest`，和这一镜发送键同一份请求、同一条 IPC）；不约价 / 还没问回来 = null。 */
+  price: VendorPricePreview | null
   /** 本机预检（`handOverPrecheck`）判得出这一镜此刻交不出去：原因。只对还没决定的镜有意义。 */
   blocked?: GenerationHandOverFailure
 }>
@@ -229,8 +230,11 @@ export function projectSpendCard(
   facts: readonly SpendCardShotFacts[],
   view: SpendCardView,
   t: Translate,
-  /** 金额怎么印跟着界面语言走（`formatMoney`）；必填：漏传不会报错，只会悄悄按某个默认语言印。 */
-  options: Readonly<{ locale: string }>,
+  /**
+   * 逐镜价怎么印：和发送键同一个出口（`sendCostPrinted`），跟着界面语言与用户在发送键上选的单位走。
+   * 必填：漏传不会报错，只会悄悄按某个默认语言 / 单位印，和键上那一格对不上。
+   */
+  options: Readonly<{ locale: string; unit: SendCostUnit }>,
 ): SpendCardModel | undefined {
   const entries: Entry[] = pending.shots
     .map((shot, index) => ({ shot, facts: facts[index]!, role: roleOf(shot, facts[index]!) }))
@@ -330,12 +334,14 @@ export function projectSpendCard(
   const confirmLabel = single || count === 0 ? t('agentPanelV4.spendCard.generate')
     : remaining ? t(saysVideo ? 'agentPanelV4.spendConfirmRemainingVideo' : 'agentPanelV4.spendConfirmRemainingImage', { count })
       : t(saysVideo ? 'agentPanelV4.spendCard.generateAll' : 'agentPanelV4.spendCard.generateAllImage', { count })
-  // 钱（D5）：各段价格不同时折叠明细印每镜价；算不出整行不印。数量只在主按钮。
-  const prices = sendable.map((entry) => entry.facts.price)
-  const allKnown = count >= 1 && prices.every((price) => price.known)
-  const amounts = prices.map((price) => (price.known ? price.amount : Number.NaN))
-  const uniform = allKnown && amounts.every((amount) => amount === amounts[0])
-  const money = (amount: number): string => formatMoney(options.locale, pending.currency, amount)
+  // 钱（D5）：各段价格不同时折叠明细印每镜价；有一镜印不出数整块不印。数量只在主按钮。
+  // 每镜那一格就是这一镜发送键上印的那一格（同一个出口 `sendCostPrinted`，逐字相同）；「同价」按印出来的字比。
+  const printed = sendable.map((entry) => {
+    const quote = printableQuote(entry.facts.price)
+    return quote ? sendCostPrinted(quote, options.locale, options.unit, t) : null
+  })
+  const allKnown = count >= 1 && printed.every((item) => item !== null)
+  const uniform = allKnown && printed.every((item) => item!.text === printed[0]!.text && item!.unit === printed[0]!.unit)
   const notices: SpendCardNotice[] = []
   for (const entry of pick('blocked')) {
     notices.push({ tone: 'danger', text: t('agentPanelV4.spendCard.blockedNotice', { shot: entry.facts.shotRef, reason: t(handOverFailureCopy(entry.facts.blocked!)) }) })
@@ -352,9 +358,10 @@ export function projectSpendCard(
         ? {
           price: {
             perItemLabel: t('agentPanelV4.spendParamsPerItem'),
-            perItem: sendable.map((entry) => ({
+            perItem: sendable.map((entry, index) => ({
               label: join([entry.facts.shotRef, entry.facts.model, entry.facts.aspect, entry.facts.durationSec ? formatSeconds(entry.facts.durationSec) : null]),
-              amount: entry.facts.price.known ? money(entry.facts.price.amount) : '',
+              amount: printed[index]!.text,
+              unit: printed[index]!.unit,
             })),
           },
         }

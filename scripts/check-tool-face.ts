@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { VerbDeclaration } from "../electron/shared/agentCapabilities/verbDeclaration";
-import type { JsonSchemaObject } from "../electron/shared/agentCapabilities/modelVisibleJsonSchema";
+import { resolveSchemaPointer, type JsonSchemaObject } from "../electron/shared/agentCapabilities/modelVisibleJsonSchema";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const baselinePath = path.join(repoRoot, "scripts", "tool-face-baseline.json");
@@ -153,22 +153,35 @@ export function orphanAliases(contracts: readonly AliasView[], declaredNames: Re
   return findings;
 }
 
-function walkFields(schema: JsonSchemaObject, pointer: string, out: string[]): void {
+function walkFields(
+  schema: JsonSchemaObject, pointer: string, out: string[], root = schema, seen = new Set<JsonSchemaObject>(),
+): void {
+  if (seen.has(schema)) return;
+  seen.add(schema);
+  const visit = (child: JsonSchemaObject, at: string) => walkFields(child, at, out, root, new Set(seen));
+  const target = typeof schema.$ref === "string" ? resolveSchemaPointer(root, schema.$ref) : undefined;
+  if (target) visit(target, pointer);
   const properties = schema.properties;
   if (properties && typeof properties === "object" && !Array.isArray(properties)) {
     for (const [field, child] of Object.entries(properties as Record<string, JsonSchemaObject>)) {
       const here = `${pointer}/${field}`;
-      if (typeof child.description !== "string" || child.description.trim().length === 0) out.push(here);
-      walkFields(child, here, out);
+      let source: JsonSchemaObject | undefined = child;
+      const chain = new Set<JsonSchemaObject>();
+      while (source && !chain.has(source) && !(typeof source.description === "string" && source.description.trim())) {
+        chain.add(source);
+        source = typeof source.$ref === "string" ? resolveSchemaPointer(root, source.$ref) : undefined;
+      }
+      if (!source || chain.has(source)) out.push(here);
+      visit(child, here);
     }
   }
   for (const key of ["items", "additionalProperties"] as const) {
     const child = schema[key];
-    if (child && typeof child === "object" && !Array.isArray(child)) walkFields(child as JsonSchemaObject, `${pointer}/${key}`, out);
+    if (child && typeof child === "object" && !Array.isArray(child)) visit(child as JsonSchemaObject, `${pointer}/${key}`);
   }
   for (const key of ["anyOf", "oneOf", "allOf"] as const) {
     const branches = schema[key];
-    if (Array.isArray(branches)) branches.forEach((branch, index) => walkFields(branch as JsonSchemaObject, `${pointer}/${key}/${index}`, out));
+    if (Array.isArray(branches)) branches.forEach((branch, index) => visit(branch as JsonSchemaObject, `${pointer}/${key}/${index}`));
   }
 }
 

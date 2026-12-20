@@ -46,7 +46,7 @@ it('returns the persisted plan for a matching project', async () => {
   expect(sendCreation).toHaveBeenCalledTimes(1)
 })
 
-it('fails the full journey before starting heartbeat or idle observation', async () => {
+it('fails the full journey before starting the heartbeat', async () => {
   await expect(generationLockExitJourney({ ...input(), projectId: project.id })).rejects.toThrow('projectId 必须是非空字符串')
   expect(readProject).not.toHaveBeenCalled()
 })

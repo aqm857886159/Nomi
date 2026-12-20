@@ -38,6 +38,7 @@ import {
 } from './mcpHostEntries'
 import {
   BUILTIN_MCP_CLIENTS,
+  CAPABILITY_DIR_ENV,
   MCP_CLIENT_ENV,
   MCP_CLIENT_PROOF_ENV,
   isValidMcpClientKey,
@@ -45,6 +46,7 @@ import {
   signMcpClient,
   CODEX_WRITES_PROOF_ENV,
   signCodexWrites,
+  capabilityDirFromEnvironment,
   verifyMcpClient,
   type AuthenticatedMcpClient,
 } from './security'
@@ -57,6 +59,7 @@ import {
 } from './mcpCustomProfiles'
 import { readAutomationPolicySettings } from '../settings/automationPolicySettings'
 import { SETTINGS_ROOT_ENV, getSettingsRoot } from '../settings/settingsRoot'
+import { PROJECT_ROOT_ENV, projectsRootFromEnvironment } from '../runtimePaths'
 import { MCP_CLIENT_REGISTRY, isBuiltinMcpClient, type BuiltinMcpClient } from '../shared/mcpClientRegistry'
 import type { McpConfigState } from '../shared/mcpConnectionContract'
 
@@ -158,6 +161,22 @@ function installedMacLauncher(): string | null {
   return packagedMcpLauncherAvailable(candidate) ? candidate : null
 }
 
+/**
+ * 客户端起的 launcher 找回本实例只靠写进配置的这几项：它拿到的是官方 SDK 的默认环境（HOME / PATH 等）加条目 env，
+ * 不继承 Nomi 进程的环境（「测试连接」探针同样只给这两样，验的就是客户端会跑的那一份）。
+ * 设置根总写：设置里选的自定义项目库经它下面的 project-location.json 找到，不另写一份。能力目录（签名用的令牌在那）
+ * 与项目库只在被环境指到别处（隔离实例 / 走查）时写；默认位置不写，创作者的配置形状不变。
+ */
+function instanceLocationEnv(settingsDir: string): Record<string, string> {
+  const capabilityDir = capabilityDirFromEnvironment()
+  const projectsRoot = projectsRootFromEnvironment()
+  return {
+    [SETTINGS_ROOT_ENV]: settingsDir,
+    ...(capabilityDir ? { [CAPABILITY_DIR_ENV]: capabilityDir } : {}),
+    ...(projectsRoot ? { [PROJECT_ROOT_ENV]: projectsRoot } : {}),
+  }
+}
+
 function nodeLauncherEntry(appCommand: string, appArgs: string[], kind: McpLauncherKind): LauncherEntry {
   const packaged = kind === 'packaged'
   const packagedLauncher = packaged ? packagedNodeLauncherPaths(appCommand) : null
@@ -177,7 +196,7 @@ function nodeLauncherEntry(appCommand: string, appArgs: string[], kind: McpLaunc
       ELECTRON_RUN_AS_NODE: '1',
       NOMI_MCP_APP_COMMAND: appCommand,
       NOMI_MCP_APP_ARGS: JSON.stringify(appArgs),
-      NOMI_SETTINGS_DIR: getSettingsRoot(),
+      ...instanceLocationEnv(getSettingsRoot()),
     },
   }
 }
@@ -203,7 +222,7 @@ export function mcpServerEntry(client?: McpClientKey, runtime?: McpLauncherRunti
           ELECTRON_RUN_AS_NODE: '1',
           NOMI_MCP_APP_COMMAND: runtime.appCommand,
           NOMI_MCP_APP_ARGS: JSON.stringify(runtime.appArgs),
-          NOMI_SETTINGS_DIR: runtime.settingsDir,
+          ...instanceLocationEnv(runtime.settingsDir),
         },
       }
     : launcherEntry()

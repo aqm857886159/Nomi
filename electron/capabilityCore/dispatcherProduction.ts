@@ -13,7 +13,7 @@ import {
   revisionInstruction,
 } from './dispatcherParams'
 import { issueTrustGrantChallenge } from './productionTrustGrantChallenge'
-import { RpcError } from './rpcError'
+import { RpcError, throwIfRequestAborted } from './rpcError'
 
 function artifactReadService(ctx: DispatchContext) {
   if (typeof ctx.productionRuns.readArtifactContent !== 'function') {
@@ -159,6 +159,7 @@ export async function dispatchProductionMethod(
   ctx: DispatchContext,
 ): Promise<unknown> {
   params = await verifyProductionLeaseIfBound(params, ctx, method)
+  throwIfRequestAborted(ctx.signal)
   // The reversible creative gate has its own allowlist (including gateId). Only set_trust carries
   // a Run receipt, verified and consumed by productionRunService. Scan every other binding as before.
   if (method === 'production.control' && ctx.projectSession && params.action === 'set_trust'
@@ -192,6 +193,7 @@ export async function dispatchProductionMethod(
         requiredIdentifier(params.runId, 'run'),
         afterCursor,
         Math.floor(waitMs),
+        ...(ctx.signal ? [ctx.signal] as const : []),
       )
     }
     case 'production.artifact':

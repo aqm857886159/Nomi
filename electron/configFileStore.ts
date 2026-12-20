@@ -24,7 +24,7 @@ import path from "node:path";
 import { readJsonFile, renameSyncWithRetry, writeJsonFileAtomic, type WriteJsonFileAtomicOptions } from "./jsonFile";
 
 /** 语法损坏（读得到字节、解析不了）与打不开（锁/权限/IO）要分开处置：前者留底，后者别碰。 */
-export type ConfigReadFailureReason = "corrupt" | "unreadable";
+type ConfigReadFailureReason = "corrupt" | "unreadable";
 
 export type ConfigFileReadResult<T> =
   | { status: "ok"; value: T }
@@ -72,9 +72,6 @@ export function configQuarantineNotice(filePath: string): ConfigReadFailure | nu
   return quarantines.get(key(filePath)) ?? null;
 }
 
-export function listConfigReadFailures(): ConfigReadFailure[] {
-  return [...readFailures.values(), ...quarantines.values()];
-}
 
 /** Windows 文件名不许有 `:`，ISO 时间戳直接拼上去会写不出来（而且失败得很晚）。 */
 function timestampSuffix(at: Date): string {

@@ -16,10 +16,7 @@ import {
   ICON_TIER_CLASSES,
   NomiLogoMark,
   NomiStepper,
-  Tooltip,
-  TooltipContent,
   TooltipProvider,
-  TooltipTrigger,
   WorkbenchButton,
   WorkbenchMenu,
   type WorkbenchMenuNode,
@@ -29,7 +26,7 @@ import { useWorkbenchStore, type WorkspaceMode } from '../../../workbench/workbe
 import { TaskCenterButton } from '../../../workbench/taskCenter/TaskCenterButton'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import EditingLayoutMenu from '../../../workbench/preview/EditingLayoutMenu'
-import { selectPreviewAspectRatio } from '../../../workbench/preview/previewAspectRatios'
+import { selectCompositionAspectRatio, selectCompositionResolution } from '../../../workbench/timeline/composition'
 import {
   canExportPreviewTimeline,
   isPreviewExportBusy,
@@ -42,12 +39,12 @@ import { useLocalProjects } from '../../../workbench/library/localProjectStore'
 import { useOnboardingProgress } from '../../../workbench/onboarding/onboardingProgress'
 import { BAR_ACTIONS_GROUP, BAR_ICON_BUTTON } from './barIconButton'
 import { DotMark } from './DotMark'
+import { BarTooltip } from './BarTooltip'
 import { NomiEntryButton } from './ShellNomiEntry'
 import { useNomiEntry } from './useNomiEntry'
 import type { AgentFormSurface } from './agentFormStore'
 import {
   resolveTopbarYield,
-  topbarRoomy,
   topbarUpdateCompact,
   TOPBAR_YIELD_GAP,
   TOPBAR_YIELD_NONE,
@@ -57,16 +54,6 @@ import {
 import { UpdatePill } from '../UpdatePill'
 import { useUpdateStore } from '../updateStore'
 import { SHELL_MAC_TRAFFIC_WIDTH, SHELL_TOPBAR_HEIGHT, shellChromePlatform } from '../shellGeometry'
-
-/** 顶栏上的悬停名字（外壳级 TooltipProvider 在 header 里挂一份）。 */
-function BarTooltip({ label, children }: { label: string; children: JSX.Element }): JSX.Element {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
-  )
-}
 
 /** 让位此刻的结果 + 量到的两个宽（宽窗 / 窄窗、左簇让多少都从这里读）。没量过时 barWidth = ∞（全放开、胶囊放得下）。 */
 type TopbarYieldState = TopbarYield & { barWidth: number; segmentWidth: number }
@@ -276,11 +263,11 @@ type ShellTopBarProps = {
 }
 
 /** 右簇最右：Nomi 入口（收起的面板只从这里叫回）。悬停名字和读屏同一句。 */
-function NomiEntrySlot({ surface, roomy }: { surface: AgentFormSurface; roomy: boolean }): JSX.Element {
-  const entry = useNomiEntry(surface, roomy)
+function NomiEntrySlot({ surface }: { surface: AgentFormSurface }): JSX.Element {
+  const entry = useNomiEntry(surface)
   return (
     <BarTooltip label={entry.label}>
-      <NomiEntryButton look={entry.look} pendingCount={entry.pendingCount} capsuleText={entry.capsuleText} open={entry.open} label={entry.label} onClick={entry.toggle} />
+      <NomiEntryButton look={entry.look} pendingCount={entry.pendingCount} open={entry.open} label={entry.label} onClick={entry.toggle} />
     </BarTooltip>
   )
 }
@@ -312,8 +299,8 @@ export function ShellTopBar({
     ? { tracks: state.timeline.tracks, textClips: state.timeline.textClips } : null))
   const exportEmpty = exportContent !== null && !canExportPreviewTimeline(exportContent)
   const exportDisabled = exportEmpty || exportCancelling
-  const exportAspect = useWorkbenchStore(selectPreviewAspectRatio)
-  const exportResolution = useWorkbenchStore(state => state.exportResolution)
+  const exportAspect = useWorkbenchStore(selectCompositionAspectRatio)
+  const exportResolution = useWorkbenchStore(selectCompositionResolution)
   const exportStageKey = previewExportStageKey(previewExport.status)
   const exportPercent = Math.round(previewExport.progress * 100)
   const exportLabel = exportCancelling
@@ -481,7 +468,7 @@ export function ShellTopBar({
               </BarTooltip>
             ) : null}
           </div>
-          {workspaceMode && agentSurface ? <NomiEntrySlot surface={agentSurface} roomy={topbarRoomy(yieldState.barWidth)} /> : null}
+          {workspaceMode && agentSurface ? <NomiEntrySlot surface={agentSurface} /> : null}
         </div>
       </TooltipProvider>
     </header>

@@ -21,7 +21,6 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
       playheadFrame: workbench.timelinePlayheadFrame,
       scale: workbench.persistedTimelineScale,
     },
-    previewAspect: workbench.previewAspect,
     // S5-b-0:持久化走 document 视图(选区是会话态不进项目文件)
     generationCanvas: generation.readDocumentSnapshot(),
     categories: workbench.categories,
@@ -47,11 +46,12 @@ const UI_STATE = { none: '界面 / 选择 / 进度状态，只存 id、计数或
 
 export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Record<string, ProjectSessionFieldRole>>>> = {
   'useWorkbenchStore': {
-    workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content', previewAspect: 'content',
+    workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content',
     storyboardDesignsByDocumentId: 'content', editingPanelLayout: 'content',
     projectAgentDraft: 'pending', projectAgentDraftDisplayText: 'pending', projectAgentDraftIntent: 'pending',
     projectAgentAttachments: 'pending', projectAgentReferences: 'pending', selectedLibraryPrompt: 'pending', creationActiveSkill: 'pending',
     persistedTimelineScale: { none: '手动确认的时间轴缩放数值' },
+    timelineFitKey: { none: '上次适配用的时长与宽度键，只用来跳过重复适配' },
     timelinePlayheadFrame: { none: '实时播放头帧，持久化时并入 timeline.playheadFrame' },
     timelineHistory: 'session-undo', detachedTimelineClips: 'session-undo',
     workspaceMode: UI_STATE, activeCategoryId: UI_STATE, categoryViewports: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
@@ -95,6 +95,6 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   },
   'useProductionCanvasLandingStore': { projectId: UI_STATE, runs: { none: '制作运行落地进度：只存 run / 节点 id' }, pinnedForE2E: UI_STATE },
   'useNodePointerStore': { locatedNodeId: UI_STATE, returnTo: UI_STATE },
-  'useGenerationViewStore': { view: UI_STATE, inspectorKey: UI_STATE },
+  'useGenerationViewStore': { view: UI_STATE, reveal: UI_STATE, inspectorKey: UI_STATE },
   'useGenerationPageLayerTenants': { open: UI_STATE },
 }

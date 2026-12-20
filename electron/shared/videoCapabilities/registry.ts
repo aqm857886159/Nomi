@@ -16,12 +16,16 @@ import { HAPPYHORSE_1_1_ARCHETYPE } from "./happyhorse11";
 import { KLING_3_ARCHETYPE } from "./kling";
 import { KLING_3_TURBO_ARCHETYPE } from "./kling30Turbo";
 import { KLING_4_ARCHETYPE } from "./kling4";
+import { KLING_45_PREVIEW_ARCHETYPE } from "./kling45Preview";
 import { HAPPYWAN_ARCHETYPE, HAPPYWAN_PRIME_ARCHETYPE } from "./happywan";
 import { MAGI_2_ARCHETYPE } from "./magi2";
 import { KLING_4_FLASH_ARCHETYPE } from "./kling4Flash";
 import { GROK_IMAGINE_VIDEO_15_OFFICIAL_ARCHETYPE } from "./grokImagineVideoOfficial";
 import { PIXVERSE_V6_ARCHETYPE, PIXVERSE_V6_MAX_ARCHETYPE } from "./pixverse6";
 import { FLUX_3_VIDEO_ARCHETYPE, MUSE_VIDEO_EXT_ARCHETYPE } from "./museFluxVideo";
+import { METASO_VIDEO_PROFILES } from "./metasoVideos";
+import { MINIMAX_H3_METASO_ARCHETYPE } from "./minimaxH3Metaso";
+import { MINIMAX_H3_REGENERATION_METASO_ARCHETYPE } from "./minimaxH3RegenerationMetaso";
 import { MINIMAX_H3_ARCHETYPE } from "./minimaxH3";
 import { MINIMAX_H3_MAX_ARCHETYPE } from "./minimaxH3Max";
 import { MINIMAX_H3_APIMART_ARCHETYPE } from "./minimaxH3Apimart";
@@ -34,6 +38,7 @@ import { SEEDANCE_2_ARCHETYPE } from "./seedance";
 import { SEEDANCE_2_5_ARCHETYPE } from "./seedance25";
 import { SEEDANCE_2_5_APIMART_ARCHETYPE } from "./seedance25Apimart";
 import { SEEDANCE_2_5_APIMART_SAMPLE_ARCHETYPE } from "./seedance25ApimartSample";
+import { SEEDANCE_2_6_APIMART_ARCHETYPE } from "./seedance26Apimart";
 import { SEEDANCE_2_5_RUNWAY_ARCHETYPE } from "./seedance25Runway";
 import { SEEDANCE_2_APIMART_ARCHETYPE } from "./seedanceApimart";
 import { SEEDANCE_VOLCENGINE_ARCHETYPE } from "./seedanceVolcengine";
@@ -89,6 +94,7 @@ const SOURCE_BACKED_PROFILES: readonly ModelArchetype[] = [
   SEEDANCE_2_APIMART_ARCHETYPE,
   SEEDANCE_2_5_APIMART_ARCHETYPE,
   SEEDANCE_2_5_APIMART_SAMPLE_ARCHETYPE,
+  SEEDANCE_2_6_APIMART_ARCHETYPE,
   SEEDANCE_2_5_RUNWAY_ARCHETYPE,
   MINIMAX_H3_APIMART_ARCHETYPE,
   WAN_2_7_ARCHETYPE,
@@ -109,6 +115,7 @@ const SOURCE_BACKED_PROFILES: readonly ModelArchetype[] = [
   AGNES_VIDEO_25_FLASH_ARCHETYPE,
   KLING_4_ARCHETYPE,
   KLING_4_FLASH_ARCHETYPE,
+  KLING_45_PREVIEW_ARCHETYPE,
   GROK_IMAGINE_VIDEO_15_OFFICIAL_ARCHETYPE,
   PIXVERSE_V6_ARCHETYPE,
   PIXVERSE_V6_MAX_ARCHETYPE,
@@ -125,6 +132,9 @@ const SOURCE_BACKED_PROFILES: readonly ModelArchetype[] = [
   MAGI_2_ARCHETYPE,
   HAPPYWAN_ARCHETYPE,
   HAPPYWAN_PRIME_ARCHETYPE,
+  MINIMAX_H3_METASO_ARCHETYPE,
+  MINIMAX_H3_REGENERATION_METASO_ARCHETYPE,
+  ...METASO_VIDEO_PROFILES,
 ];
 
 function controlsFor(model: VideoCatalogModel): ModelParameterControl[] {

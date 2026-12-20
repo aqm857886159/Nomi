@@ -165,7 +165,7 @@ describe('APIMart audio official field contracts and request previews', () => {
 });
 
 // ── 价目：从 APIMart 公开价目接口的原始快照重算（tests/fixtures/apimart/text-pricing-api.json），不抄一份算好的数 ──
-// 规则和 apimartTexts.ts 的 APIMART_TEXT_PRICING_RULE 同一条：列表价 × price_factor；分档取最高档；峰谷取峰；
+// 规则：列表价 × price_factor；分档取最高档；峰谷取峰；
 // 缓存读取（隐式 / 显式）取高，缓存写入（5 分钟 / 1 小时）取高；接口里整个没有的字段 = 不填。
 type PriceRow = Record<string, number | undefined>;
 type PricingRecord = { price_factor: number; rates: PriceRow; tiers?: PriceRow[]; time_pricing?: { windows: Array<{ rate: number }> } };
@@ -230,13 +230,28 @@ describe('every text declaration names where it comes from', () => {
     if (evidence.liveCall !== '未') expect(evidence.liveCall).toEqual({ checkedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), record: expect.any(String) });
   });
 
-  it('a row that declares the Responses protocol cites the Responses page, and has not claimed a real call on it yet', () => {
+  it('the four Responses rows cite the correct protocol and only count verified calls', () => {
     const declared = APIMART_TEXT_MODELS.filter(row => row.meta?.textProtocol !== undefined);
-    expect(declared.map(row => row.modelKey)).toEqual(['gpt-6-astra', 'gpt-6.1-sol']);
+    expect(declared.map(row => row.modelKey)).toEqual(['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-luna']);
+    const record = 'docs/evidence/2026-12-19-gpt6-luna-terra-reasoning-r13/eval-single.json';
+    const evidence = JSON.parse(fs.readFileSync(new URL(`../../${record}`, import.meta.url), 'utf8'));
+    expect(evidence).toMatchObject({ tier: 'single', countsAsR13RealModel: true, totalRequests: 4, passed: true });
+    expect(evidence.results).toHaveLength(4);
     for (const row of declared) {
       expect(row.meta?.textProtocol, row.modelKey).toBe('openai-responses');
       expect(row.evidence.protocolDoc, row.modelKey).toBe('https://docs.apimart.ai/en/api-reference/texts/openai/responses');
-      expect(row.evidence.liveCall, `${row.modelKey}: the 11-08 call went over Chat, so Responses has not been called for real`).toBe('未');
+      if (row.modelKey === 'gpt-6-astra' || row.modelKey === 'gpt-6.1-sol') {
+        expect(row.evidence.liveCall, `${row.modelKey}: the 11-08 Chat call does not verify Responses`).toBe('未');
+        continue;
+      }
+      expect(row.evidence.liveCall).toEqual({ checkedAt: '2026-12-19', record });
+      for (const effort of ['low', 'high']) {
+        expect(evidence.results).toContainEqual(expect.objectContaining({
+          modelId: row.modelKey, effort, requestedEffort: effort, path: '/v1/responses', status: 200, requestCount: 1,
+          assistantReplyNonEmpty: true, turnSucceeded: true, countsAsR13RealModel: true,
+          ...(effort === 'high' ? { reasoningObserved: true } : {}),
+        }));
+      }
     }
   });
 
@@ -286,7 +301,7 @@ describe('every text declaration names where it comes from', () => {
 });
 
 describe('current brains and old catalog compatibility', () => {
-  // 行上声明了别的协议（GPT-6 Astra / 6.1 Sol 走 Responses）的行不在这里：它们的请求层断言在 electron/agentLane/gpt6Responses.test.ts。
+  // 四行 Responses 的请求层断言在 electron/agentLane/gpt6Responses.test.ts。
   const onChat = snapshot.priced.filter(modelKey => APIMART_TEXT_MODELS.find(row => row.modelKey === modelKey)?.meta?.textProtocol === undefined);
   it.each(onChat)('previews %s using the real shared model call and parses the official Chat SSE shape', async modelKey => {
     const definition = APIMART_TEXT_MODELS.find(row => row.modelKey === modelKey)!;

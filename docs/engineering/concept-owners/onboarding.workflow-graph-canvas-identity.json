@@ -1,0 +1,35 @@
+{
+  "name": "ComfyUI 工作流节点图拓扑身份与草稿重水合守卫",
+  "subject": "onboarding.workflow-graph-canvas-identity",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+    "symbol": "workflowTopologyKey"
+  },
+  "write_api": [
+    {
+      "path": "src/ui/onboarding/comfyuiGraphGeometry.ts",
+      "symbol": "workflowTopologyKey"
+    },
+    {
+      "path": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+      "symbol": "resolveWorkflowCanvasResetKey"
+    },
+    {
+      "path": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
+      "symbol": "shouldKeepLoadedWorkflowDraft"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.test.tsx",
+  "allowed_consumers": [
+    "src/ui/onboarding/workflowPage/WorkflowGraphCanvas.tsx",
+    "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx"
+  ],
+  "since": "2026-12-14",
+  "notes": "workflowTopologyKey 统一定义拓扑身份。resolveWorkflowCanvasResetKey 加上工作流归属，供选中态、视图模式和自动适应共用。shouldKeepLoadedWorkflowDraft 按归属、正文、绑定和本地编辑状态决定是否保留草稿。WorkflowGraphCanvas 本身仍由 ui.resize-separator-gesture.json 登记，负责平移手势，避免重复认领。"
+}

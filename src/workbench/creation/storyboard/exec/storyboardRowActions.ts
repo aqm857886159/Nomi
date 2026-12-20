@@ -31,6 +31,7 @@ import { useGenerationCanvasStore } from '../../../generationCanvas/store/genera
 import { hasSelectableCanvasScope, hasUsableResult, planCanvasGenerationScope, storyboardAnchorScopeItem } from '../../../generationCanvas/runner/generationScopeFacts'
 import { classifyGenerationScope } from '../../../../../electron/shared/agentCapabilities/generationShotScope'
 import { confirmAndRunNode, regenerateNodeInPlace, type GenerationApprovalGuards, type GenerationConfirmationGuards, type DeferredNodeMaterialization } from '../../../generationCanvas/runner/generationRunController'
+import { batchPlacement } from '../../../generationCanvas/components/batchPlacement'
 import { confirmAndRunPlan, reportOpenRunSkips } from '../../../generationCanvas/components/batchPlanPreview'
 import i18n from '../../../../i18n'
 import { buildModelEntryIndex } from '../../../generationCanvas/agent/plannedNodeMeta'
@@ -68,6 +69,10 @@ export type RowActionContext = GenerationApprovalGuards & {
   | { gesture: CanvasGestureContext; initiator?: never }
   | { gesture?: undefined; initiator: GenerationConfirmationGuards['initiator'] }
 )
+
+function storyboardBatchGuards(ctx: RowActionContext) {
+  return { ...confirmationGuards(ctx), placement: batchPlacement({ kind: 'storyboard', documentId: ctx.documentId, designId: ctx.designId }) }
+}
 
 function confirmationGuards(ctx: RowActionContext): GenerationConfirmationGuards {
   // 来源跟着这一次的手势走：Agent 替他点的（presentStoryboard 的 gesture.source='agent'）必须弹付费确认，
@@ -202,12 +207,17 @@ async function liveModelEntryIndex(): Promise<ReadonlyMap<string, AgentModelEntr
   return buildModelEntryIndex(await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
 }
 
+function isCanvasNodeActivelyGenerating(node: GenerationCanvasNode): boolean {
+  return node.status === 'queued' || node.status === 'running'
+    || useGenerationQueueStore.getState().entries.some(entry => entry.nodeId === node.id && (entry.state === 'queued' || entry.state === 'running'))
+}
+
 async function syncShotNodeWithRow(ctx: RowActionContext, shot: PlanShot, node: GenerationCanvasNode, part: 'shot' | 'keyframe', mode?: ArchetypeMode | null): Promise<void> {
   const entries = await liveModelEntryIndex()
   if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard update')
   await ctx.assertCurrent?.()
   const current = useGenerationCanvasStore.getState().nodes.find(candidate => candidate.id === node.id)
-  if (!current) return
+  if (!current || isCanvasNodeActivelyGenerating(current)) return
   const patch = projectShotNode(ctx.plan, shot, current, part, entries, mode)
   const write = () => useGenerationCanvasStore.getState().updateNode(node.id, patch, { origin: 'storyboard-projection' })
   if (ctx.gesture) withCanvasGestureContext(ctx.gesture, write)
@@ -267,7 +277,7 @@ export async function generateShotRow(
   const draftPlan = planCanvasGenerationScope('shot-row', draftNodes.map((node) => node.id), { nodes: draftNodes, edges: [] })
   await ctx.assertCurrent?.()
   await confirmAndRunPlan(draftPlan, {
-    ...confirmationGuards(ctx),
+    ...storyboardBatchGuards(ctx),
     deferredMaterialization: {
       draftNodes,
       materialize: async () => {
@@ -319,7 +329,7 @@ export async function rerunShotRowWithFreshRefs(
   await syncShotNodeWithRow(ctx, shot, exec.node, 'shot', mode)
   const { nodes, edges } = canvasState()
   await ctx.assertCurrent?.()
-  await confirmAndRunPlan(planCanvasGenerationScope('shot-row', [exec.keyframeNode.id, exec.node.id], { nodes, edges }), confirmationGuards(ctx))
+  await confirmAndRunPlan(planCanvasGenerationScope('shot-row', [exec.keyframeNode.id, exec.node.id], { nodes, edges }), storyboardBatchGuards(ctx))
 }
 
 /**
@@ -572,7 +582,7 @@ export async function runStoryboardBatch(
     if (anchorRunIds.length > 0) {
       const anchorOutcome = await confirmAndRunPlan(
         planCanvasGenerationScope('anchor-wave', anchorRunIds, canvasState()),
-        { ...confirmationGuards(ctx), skipSpendConfirmation: true, filterBeforeEnqueue: ids => {
+        { ...storyboardBatchGuards(ctx), skipSpendConfirmation: true, filterBeforeEnqueue: ids => {
           const available = new Set(confirmed.anchors.filter(anchor => storyboardNodeRunUnclaimed(anchorNodeFor(ctx, canvasState().nodes, anchor), confirmedAnchorRuns.get(anchor.id)))
             .map(anchor => anchorNodeFor(ctx, canvasState().nodes, anchor)?.id))
           return ids.filter(id => available.has(id))
@@ -596,11 +606,14 @@ export async function runStoryboardBatch(
   const selectedIds = new Set(confirmed.rows.map(row => stableShotId(row.shot)))
   const currentRows = deriveStoryboardRowRuntimes({ plan: ctx.plan, designId: ctx.designId, nodes: canvasState().nodes, imageModelOptions, videoModelOptions })
     .filter(row => selectedIds.has(stableShotId(row.shot)))
-  const stillOwnedRows = () => currentRows.filter(row =>
-    storyboardBatchShotUnclaimed(ctx, row.shot, confirmedShotRuns.get(stableShotId(row.shot))))
+  const stillOwned = (row: StoryboardRowRuntime) =>
+    storyboardBatchShotUnclaimed(ctx, row.shot, confirmedShotRuns.get(stableShotId(row.shot)))
+  const stillOwnedRows = () => currentRows.filter(stillOwned)
   const runIds: string[] = []
   for (const row of currentRows) {
     if (ctx.gesture?.canWrite && !ctx.gesture.canWrite()) throw new Error('Canvas changed before storyboard batch')
+    // A concurrent row click may now own this shot. Deleted nodes still need rebuilding.
+    if (existingRowBindings(ctx, row.shot).shotNode && !stillOwned(row)) continue
     const { shotNodeId, keyframeNodeId } = await materializeShotRow(ctx, row.shot, row.mode, landing?.placementOnly)
     const { nodes } = canvasState()
     const keyframeNode = keyframeNodeId ? nodes.find((node) => node.id === keyframeNodeId) ?? null : null
@@ -630,6 +643,6 @@ export async function runStoryboardBatch(
   // 结局要往回送：Agent 的 `generate` 对文稿方案就是经这条链问的用户（见 `generationRunOutcome.ts`）。
   // 第一张卡上人已经勾过这几行（已出图的也可能被他勾上重跑）：按人勾的算（shot-row 意图：有结果的也进），不再按「默认进不进批」筛一遍。
   const plan = planCanvasGenerationScope('shot-row', runIds, { nodes, edges })
-  return confirmAndRunPlan(plan, { ...confirmationGuards(ctx), filterBeforeEnqueue, skipSpendConfirmation: !spendChanged,
+  return confirmAndRunPlan(plan, { ...storyboardBatchGuards(ctx), filterBeforeEnqueue, skipSpendConfirmation: !spendChanged,
     ...(spendChanged ? { itemized: { rows: groupGenerateRows(plan) } } : {}), ...(onConsented ? { onConsented } : {}) })
 }

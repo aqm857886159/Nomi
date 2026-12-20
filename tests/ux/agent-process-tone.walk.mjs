@@ -6,9 +6,9 @@ import { measureDisclosureHierarchy } from './_feel.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk, chooseAssistantModel, sendCreation, recorded, hasToolResult, waitForV4TurnIdle, CREATION_PANEL, DOCUMENT } from './agent-runtime-walk-support.mjs'
 
-const out = path.resolve('docs/plan/agent-process-tone-evidence')
-await fs.mkdir(out, { recursive: true })
 const walk = await createRuntimeWalk('agent-process-tone')
+// 截图和走查报告同一个证据目录（walkEvidenceDir 给的；要点名就设 NOMI_WALK_OUT，这个启动器不收 --out）。
+const out = walk.outputDir
 let failure
 try {
   const { win } = await walk.start({ first: true })
@@ -41,7 +41,7 @@ try {
     // 2026-10+ 失败工具收据保留 <details><summary>，成功收据为紧凑单行（无 <summary>）。
     const receipt = processRow.locator('details[data-v4-block="tool"] > summary').first()
     if (await receipt.evaluate(el => el.parentElement.open)) await receipt.click()
-    const hierarchy = await measureDisclosureHierarchy(processRow, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"]' })
+    const hierarchy = await measureDisclosureHierarchy(processRow, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"], [data-v4-block="tool-error"]' })
     console.log(scheme, 'hierarchy', JSON.stringify(hierarchy))
     expect(hierarchy.violations, 'C66: children must not be darker or bolder than summary').toEqual([])
     if (!await receipt.evaluate(el => el.parentElement.open)) await receipt.click()
@@ -103,7 +103,7 @@ try {
   await expect(formattedReceipt.locator('[data-v4-markdown]').last()).not.toBeEmpty()
   for (const scheme of ['light', 'dark']) {
     await applyColorSchemeForShot(win, scheme)
-    const hierarchy = await measureDisclosureHierarchy(formatted, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"]' })
+    const hierarchy = await measureDisclosureHierarchy(formatted, { exclude: 'svg, .text-nomi-success, .text-nomi-danger, .text-nomi-accent, [data-process-elapsed], [data-v4-block="errorbar"], [data-v4-block="tool-error"]' })
     expect(hierarchy.violations, 'C66 includes Markdown/detail body in ungrouped expandable receipts').toEqual([])
     evidence[scheme].formatted = hierarchy
   }

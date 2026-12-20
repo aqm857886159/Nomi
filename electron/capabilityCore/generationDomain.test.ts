@@ -9,7 +9,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { dispatch } from "./dispatcher";
-import { withFixedCatalog } from "./generationFixedCatalog.testkit";
+import { fixedCatalogCall, withFixedCatalog } from "./generationFixedCatalog.testkit";
 import { createGenerationDomain, type GenerationHostPorts, type IssuedGenerationPlanning } from "./generationDomain";
 import { issueGenerationPlanningForTest } from "./generationPlanningIssue";
 import { installGuiResolveNarrowIpc } from "./generationResolveIpc";
@@ -81,7 +81,7 @@ export function typeLevelCounterexamples(ports: GenerationHostPorts): void {
   // @ts-expect-error 工厂不收模型表
   createGenerationDomain({ ...ports, registry: createModuleRegistry([]) });
   // @ts-expect-error 工厂不收目录来源
-  createGenerationDomain({ ...ports, catalog: { openCall: () => ({ registry: createModuleRegistry([]) }) } });
+  createGenerationDomain({ ...ports, catalog: fixedCatalogCall(createModuleRegistry([])) });
 
   // ③ 宿主真不一样的那几样全部必填：漏一样就红（这里漏了「派发前落画布」）。
   const { landShots: _omitted, ...missingLanding } = ports;
@@ -93,4 +93,6 @@ export function typeLevelCounterexamples(ports: GenerationHostPorts): void {
   createGenerationPlanningHandler({ operations: createInMemoryGenerationOperationStore() });
   // @ts-expect-error 模型表不能绕过目录来源直接递
   createGenerationPlanningHandler({ registry: createModuleRegistry([]), operations: createInMemoryGenerationOperationStore() });
+  // @ts-expect-error 目录可以查不到某镜的价，但不能缺逐镜查价函数
+  createGenerationPlanningHandler({ catalog: { openCall: () => ({ registry: createModuleRegistry([]) }) }, operations: createInMemoryGenerationOperationStore() });
 }

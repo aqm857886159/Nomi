@@ -80,17 +80,6 @@ describe('「服务商原话」只在服务商真回了话时出现（两个读�
 })
 
 describe('T2 · error copy and disclosure', () => {
-  it('keeps a failed production run actionable when only its ID survived', () => {
-    const markup = renderToStaticMarkup(<V4FlowRow darkMode={false} item={{
-      kind: 'task', productionRunId: 'run-without-provider-error',
-      task: { title: 'Task', action: 'video', status: 'failed' },
-    }} />)
-    expect(markup).toContain(i18n.t('agentPanelV4.errorTaskHint'))
-    expect(markup).toContain(i18n.t('generationCommon.observability.action.viewTask.main'))
-    expect(markup).toContain('aria-expanded="false"')
-    expect(markup).not.toContain('run-without-provider-error')
-  })
-
   it('routes the retry and reports the classified identity for the failed row', () => {
     const retry = vi.fn()
     const feedback = vi.fn()

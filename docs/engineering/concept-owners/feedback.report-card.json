@@ -1,0 +1,29 @@
+{
+  "name": "反馈报告卡的补充说明输入与提交规则",
+  "subject": "feedback.report-card",
+  "lifecycle": "live-interaction",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/ui/community/FeedbackReportCard.tsx",
+    "symbol": "FeedbackReportCard"
+  },
+  "write_api": [
+    {
+      "path": "src/ui/community/FeedbackReportCard.tsx",
+      "symbol": "FeedbackReportCard"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/ui/community/FeedbackReportCard.dom.test.tsx",
+  "allowed_consumers": [
+    "src/ui/community/FeedbackShareContent.tsx",
+    "src/ui/community/FeedbackShareHost.tsx",
+    "src/ui/ErrorBoundary.tsx",
+    "src/devlab/designLab/v4/states/08-consent.tsx"
+  ],
+  "since": "2026-12-14",
+  "notes": "合同 docs/fixes/2026-12-14-feedback-multiline-input.root-cause.json：所有入口共用反馈卡的多行输入框。补充说明可留空，提交时去掉首尾空白，保留正文换行。报告送达由 feedback.report-delivery 负责。"
+}

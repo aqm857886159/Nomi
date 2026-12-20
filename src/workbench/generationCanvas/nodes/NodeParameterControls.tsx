@@ -1,5 +1,4 @@
 import NodeInputReferenceEntry from './NodeInputReferenceEntry'
-import { resolveUnavailableModelChip } from './retiredModelChip'
 import { notify } from '../../../ui/notificationPolicy'
 import { normalizeConditionalParameters } from '../../../../electron/shared/videoCapabilities/crossFieldConstraints'
 import { nodeReferenceCapacity, nodeReferenceCounts } from './controls/nodeCrossFieldConstraints'
@@ -15,9 +14,7 @@ import type { ModelOptionsState } from '../../../config/useModelOptions'
 import type { ComposerGraph } from './composerGraphSnapshot'
 import { type ModelParameterControl } from '../../../config/modelCatalogMeta'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import {
-  buildImageUrlSlots, type ImageUrlSlot,
-} from '../model/parameterReferenceSlots'
+import type { ImageUrlSlot } from '../model/parameterReferenceSlots'
 import {
   getGenerationNodeExecutionKind,
   isAudioLikeGenerationNodeKind,
@@ -34,23 +31,20 @@ import {
   type DynamicCatalogControl,
   buildEffectiveImageCatalogConfig,
   defaultPatchForCatalogControl,
-  imageCatalogReferenceSlot,
   isImportedComfyWorkflowModel,
   isParameterControl,
   nodeSelectedModelAddress,
-  readMeta,
   parameterControlRole,
   resultPreviewUrl,
-  shouldUseVideoFrameSlotFallback,
 } from './controls/parameterControlModel'
 import { parseControlInput } from '../../../../electron/shared/videoCapabilities/paramValue'
 import { createSlotFileUploads } from './controls/slotFileUploads'
 import { addAssetUrlToNode } from './nodeAssetWrite'
 import { addableReferenceKinds, type AssetDropKind } from '../model/nodeAssetDrop'
+import { resolveReferenceRowSlots } from './controls/referenceRowSlots'
 import { pickCanvasInputFor } from '../quickActions/nodeInputActions'
 import { assignSlotSource, removeFromArray, removeUnusedReference, reorderArray, restoreParkedReference, setSlotUrl, frameSwapControl, type ReferenceWriteContext } from './controls/referenceWrites'
 import {
-  type ArchetypeArraySlot,
   applyArchetypeVariantSwitch,
   archetypeModeArraySlots,
   archetypeModeSlots,
@@ -159,9 +153,14 @@ export default function NodeParameterControls({
   const modeResolution = archetype ? effectiveArchetypeMode(archetype, node, graph) : null
   const archMode = modeResolution?.mode ?? null
   const sendMode = archMode
-  // A point-pick belongs to the slot configuration that opened it.
-  React.useEffect(() => () => cancelReferencePick.current?.(), [node.id, openProjectId, archMode?.id, node.meta, edges])
   const imageCatalogConfig = archetype ? null : buildEffectiveImageCatalogConfig(selectedModelOption?.meta)
+  // 参考区的格子问唯一主人（按节点 meta 认臂和方式，不按底栏目录项；见 referenceRowSlots）。
+  const { arm: referenceArm, mode: referenceMode, frameFallback, imageUrlSlots, arraySlots, sourceVideoSlot } = resolveReferenceRowSlots({
+    node, graph, isVideoLike, model: selectedModelOption, imageCatalogConfig,
+    frameLabels: { first: t('generationCommon.parameters.firstFrame'), last: t('generationCommon.parameters.lastFrame') },
+  })
+  // A point-pick belongs to the slot configuration that opened it.
+  React.useEffect(() => () => cancelReferencePick.current?.(), [node.id, openProjectId, referenceMode?.id, node.meta, edges])
   const renderedControls = resolveRenderedControls(selectedModelOption, meta, isImageLike, isVideoLike, { node, graph })
 
   const modeBodySpecs = React.useMemo(
@@ -344,7 +343,7 @@ export default function NodeParameterControls({
 
   // ── C3 数组参考槽（全能参考，meta-only）：append / remove / 上传，写 node.meta[metaKey] 数组 ──
   const writeCtx: ReferenceWriteContext = {
-    node, archMode, getImageUrlSlots: () => imageUrlSlots, latestNode, updateNode, getLatestMeta, updateMeta,
+    node, archMode: referenceMode, getImageUrlSlots: () => imageUrlSlots, frameFallback: () => frameFallback, latestNode, updateNode, getLatestMeta, updateMeta,
     storeConnectNodes, storeDisconnectEdge, closeSlot: () => setOpenSlotKey(''), feedback: (key, values) => reportFeedback(t(key, values)),
   }
   // 生成框里加一件参考（「+」选择器 / 上传 / 点选的数组格）：和拖进来同一个入口 addAssetUrlToNode——落哪一格、
@@ -370,28 +369,6 @@ export default function NodeParameterControls({
     setUploadingSlotKey,
     setUploadError,
   })
-  // ComfyUI 导入的工作流不再走特例：它把声明的每个媒体输入都以 type:'image-url' 写进 meta.parameters，
-  // 于是这里的通用出槽器**按条出槽**——声明几个就长几个（2026-08-20，治「多参工作流只能连一张图」）。
-  const modelImageUrlSlots = [
-    ...buildImageUrlSlots(selectedModelOption?.meta, selectedModelOption?.vendor),
-    ...imageCatalogReferenceSlot(imageCatalogConfig),
-  ].filter(
-    (slot, index, slots) => slots.findIndex((item) => item.key === slot.key && item.group === slot.group) === index,
-  )
-  // 认得档案 → 槽位严格由当前模式声明（首帧 / 首尾帧…，切模式即换整组，互斥 hide）。
-  // 认不出 → 现有启发式槽 + 视频模型 首/尾帧 兜底。
-  const imageUrlSlots: ImageUrlSlot[] = archMode
-    ? archetypeModeSlots(archMode)
-    : shouldUseVideoFrameSlotFallback({
-        isVideoLike,
-        modelImageUrlSlots,
-        vendor: selectedModelOption?.vendor,
-      })
-      ? [
-          { key: 'firstFrameUrl', label: t('generationCommon.parameters.firstFrame'), group: 'first_frame' },
-          { key: 'lastFrameUrl', label: t('generationCommon.parameters.lastFrame'), group: 'last_frame' },
-        ]
-      : modelImageUrlSlots
   // 模式栏按可达性收窄（U4）：档案声明了模式 ≠ 这家发得出。判据与第三闸同源（archetypeModeIsVisible），
   // 拿不到 body 一律不收窄。变体特化不改模式 id，故按 id 取 body 与收窄到哪一档无关。
   const modeChoices = archetype
@@ -404,14 +381,12 @@ export default function NodeParameterControls({
     ? buildModeMenu({ nodeKind: isVideoLike ? 'video' : 'other', archetype: archetype, visible: modeChoices, inputs: modeInputs.inputs, firstFrameEmpty: modeInputs.firstFrameEmpty, resolvedModeId: archMode.id, transition: mode => canConnect ? frameReferenceMode(node, archetype, mode, graph) : null })
     : null
   const showModeBar = !isVideoLike && !isImageLike && modeChoices.length > 1
-  // 当前模式的数组参考槽（全能参考，meta-only）+ 源视频单槽（HappyHorse 视频编辑）。
-  const arraySlots: ArchetypeArraySlot[] = archMode ? archetypeModeArraySlots(archMode) : []
-  const sourceVideoSlot = archMode ? archetypeModeSourceVideoSlot(archMode) : null
+  const genericArm = referenceArm.kind === 'generic'
   const showReferences = section === 'all' || section === 'references'
 
   // ── P1 统一参考槽：声明式 AssetSlot 列表（controls/composerAssetSlots，按渠道可达性收窄）──
   const assetSlots: AssetSlot[] = composerAssetSlots({
-    imageUrlSlots, arraySlots, sourceVideoSlot, archMode, slotReachByKey,
+    imageUrlSlots, arraySlots, sourceVideoSlot, archMode: referenceMode, slotReachByKey,
     singleReferenceCaption: t('generationCommon.parameters.channelSingleReferenceOnly'),
   })
   const {
@@ -419,17 +394,18 @@ export default function NodeParameterControls({
     firstFrameSlotKey,
     arrayOccupiedByKey,
     assetValuesByKey,
-    parameterAssignments,
+    slotEdgeSource,
   } = resolveNodeAssetSlotValues({
     node,
     nodes,
     edges,
     meta,
-    archMode,
+    archMode: referenceMode,
     slotReachByKey,
     imageUrlSlots,
     arraySlots,
     sourceVideoSlot,
+    frameFallback,
   })
 
   const handleAssetPick = (slot: AssetSlot, asset: AssetRef) => {
@@ -511,21 +487,13 @@ export default function NodeParameterControls({
       mode: archMode,
       sendCost: footer?.send?.cost,
     })
-    const unavailableModel = resolveUnavailableModelChip({
-      selectedOption: selectedModelOption,
-      vendorKey: selectedModelVendor,
-      modelKey: selectedModelValue,
-      explicitLabel: readMeta(meta, 'modelLabel').trim(),
-      modelAuto: meta.modelAuto === true,
-      candidateCount: modelOptions.length,
-    })
     return (
       <InlineParameterBar
         modelOptions={modelOptions}
         modelCatalogStatus={modelCatalogStatus}
         renderedControls={panelRenderedControls}
         selectedModelOption={selectedModelOption}
-        unavailableModel={unavailableModel}
+        savedModel={{ vendorKey: selectedModelVendor, modelKey: selectedModelValue, modelAuto: meta.modelAuto === true }}
         archetype={archetype}
         meta={meta}
         onModelChange={handleModelChange}
@@ -575,8 +543,9 @@ export default function NodeParameterControls({
   ]) ?? (isImageLike || isVideoLike ? ['image' as AssetKind] : [])))
   // 模型任何方式都不收参考图（如只会文生图的模型）：参考行照样在，入口灰掉、悬停说原因（B3i）。
   const refsUnsupported = Boolean(archetype) && (isImageLike || isVideoLike) && potentialReferenceKinds.length === 0
-  // 「+」给哪几类：问落格的同一个判据（放进去之后收得下、有对口的格），一类都没有 =「+」置灰、点不开。只有有方式可换的节点（档案 + 视频 / 图片）才这么算。
-  const addKinds: AssetDropKind[] | null = modeInputs ? addableReferenceKinds(node, graph) : null
+  // 「+」给哪几类：问落格的同一个判据（放进去之后收得下、有对口的格），一类都没有 =「+」置灰、点不开。
+  // 有方式可换的节点（档案 + 视频 / 图片）和没档案的节点（通用列表格）才这么算。
+  const addKinds: AssetDropKind[] | null = modeInputs || (genericArm && (isImageLike || isVideoLike)) ? addableReferenceKinds(node, graph) : null
   // 视频节点的参考行一直在（文生视频也在）：「+」放进来什么，方式跟着现算——以前文生视频这里是建画布卡的旧入口，放不了音频。
   const videoAddRow = isVideoLike && addKinds !== null && !refsUnsupported
   const inputReferenceEntry = !assetSlots.length && !videoAddRow && canConnect && potentialReferenceKinds.length
@@ -588,7 +557,7 @@ export default function NodeParameterControls({
     fallbackName: (kind) => t(kind === 'video' ? 'assetLibrary.referenceVideo' : kind === 'audio' ? 'assetLibrary.referenceAudio' : 'assetLibrary.referenceImage'),
   })
 
-  const frameSwap = frameSwapControl(writeCtx, imageUrlSlots, assetValuesByKey, (slot) => parameterAssignments.find((assignment) => assignment.slot.key === slot.key)?.edge?.source)
+  const frameSwap = frameSwapControl(writeCtx, imageUrlSlots, assetValuesByKey, slotEdgeSource)
 
   const guidanceNote = showModeGuidance && guidance ? (
     <NarrowedModeGuidanceNote
@@ -609,7 +578,7 @@ export default function NodeParameterControls({
   const switchedRow = modeMenu && archMode ? modeMenu.rows.find((row) => row.id === archMode.id) : undefined
   const switchNoticeMeta = modeInputs && archMode ? liveModeSwitchNotice(meta, inputCount, archMode.id) : null
   const tail = referenceRowTail(t, {
-    refsUnsupported, unusedCount: unusedUrls.length, counts: arrayCounts, full: arrayFull, guidanceNote, modelLimit,
+    unusedListReason: refsUnsupported ? 'model' : referenceArm.kind === 'declared-only' ? 'workflow' : null, unusedCount: unusedUrls.length, counts: arrayCounts, full: arrayFull, guidanceNote, modelLimit,
     switchNotice: switchNoticeMeta && switchedRow
       ? { count: switchNoticeMeta.count, allImages: Boolean(modeInputs?.inputs.every((input) => input.asset === 'image')), modeName: modeRowName(t, switchedRow) }
       : null,
@@ -650,8 +619,8 @@ export default function NodeParameterControls({
       {hasReferenceRow ? (
         <AssetReference
           slots={assetSlots}
-          remainingCapacity={archMode ? nodeReferenceCapacity(archMode, node, nodes, edges) : undefined}
-          capacityMessage={archMode?.maxTotalReferences === undefined ? undefined : t('generationCommon.parameters.referenceTotal', { max: archMode.maxTotalReferences })}
+          remainingCapacity={referenceMode ? nodeReferenceCapacity(referenceMode, node, nodes, edges) : undefined}
+          capacityMessage={referenceMode?.maxTotalReferences === undefined ? undefined : t('generationCommon.parameters.referenceTotal', { max: referenceMode.maxTotalReferences })}
           valuesByKey={assetValuesByKey}
           occupiedByKey={arrayOccupiedByKey}
           projectId={openProjectId}
@@ -667,7 +636,7 @@ export default function NodeParameterControls({
             }
             cancelReferencePick.current = pickNodeSlotReference({
               nodeId: node.id, slots, valuesByKey: assetValuesByKey, occupiedByKey: arrayOccupiedByKey,
-              remainingCapacity: archMode ? nodeReferenceCapacity(archMode, node, nodes, edges) : Infinity,
+              remainingCapacity: referenceMode ? nodeReferenceCapacity(referenceMode, node, nodes, edges) : Infinity,
               onPick: handleAssetPick,
             })
           }}

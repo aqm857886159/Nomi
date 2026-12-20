@@ -131,7 +131,7 @@ function formatModelCapabilityBrief(entry: AgentModelEntry): string {
  * 用户眼里这个模型叫什么：渲染层随这条消息一起给的 `displayName`（卡上 / 模型框 / 设置里同一个名字），
  * 没给就退回目录的 `label`，再没有才是 modelId。**id 永远不当名字**——找不到名字时括号里照样把 id 标成 id。
  */
-export function modelDisplayNameOf(context: Pick<LaneComposerContext, 'availableModels'>, vendor: string | null | undefined, modelId: string): string {
+function modelDisplayNameOf(context: Pick<LaneComposerContext, 'availableModels'>, vendor: string | null | undefined, modelId: string): string {
   const entry = (context.availableModels ?? []).find(item => item.modelId === modelId && (vendor === undefined || vendor === null || item.vendor === vendor))
   return entry?.displayName || entry?.label || modelId
 }

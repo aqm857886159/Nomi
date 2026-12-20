@@ -195,7 +195,7 @@ export const DELETE_FROM_CANVAS_HOST_FILL:
  * `check:model-face-frozen` 当场拦住。
  */
 export const startModelSetupModelSchema = modelSetupOpenInputSchema.extend({
-  provider: modelSetupOpenInputSchema.shape.provider.describe("Provider name hint, e.g. DeepSeek or Anthropic."),
+  provider: modelSetupOpenInputSchema.shape.provider.describe("Optional provider name."),
 });
 
 // ── undo · timeline.write ────────────────────────────────────────────────────
@@ -217,19 +217,10 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 
 // ── edit_timeline · timeline.write ───────────────────────────────────────────
 
-/**
- * 这一条的投影比别的多一步，而那一步是**有理由**的：宿主把 `operations` 声明成九支判别联合，
- * 而模型面发布的是**拍平**成一个对象的那一版（`timelineEditPlanModelSchema`，每个字段带
- * `[for move, text]` 这样的适用标注）。拍平不是第二份形状：它由同一份宿主 schema 机器生成
- * （`flattenDiscriminatedUnion`），对外 MCP 的 `plan` 字段与这里同源同一份。
- * 理由是领域约束——多家供应商的工具校验器对根级/嵌套 `anyOf` 支持不一致（`laneExtendedTools.test.ts`
- * 的 `collectVendorCompatibilityFailures` 就是那条断言），拍平是为了让模型那一侧真的收得下。
- *
- * 剩下的和别的投影一样：藏掉 `planId`（宿主按这次调用派生的幂等键）与 `operation`，只覆写一句描述。
- */
+// The host supplies planId. Nested operations retain the same strict branches as the MCP plan.
 export const editTimelineModelSchema = timelineEditPlanModelSchema.omit({ planId: true }).extend({
   baseRevision: timelineEditPlanModelSchema.shape.baseRevision
-    .describe("The revision returned by read_timeline; the edit applies only if it is still current."),
+    .describe("Current revision from read_timeline."),
 });
 
 /** 幂等键的算法只有这一处；`editTimelineHostFill` 与传输层都从它来。 */

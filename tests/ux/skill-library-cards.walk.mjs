@@ -5,8 +5,8 @@ import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { COMPOSER_SKILL, SKILL_POPOVER, clearComposerText } from './agent-runtime-walk-support.mjs'
 import { newProjectEntry, openRailDrawer, setAppLanguage } from './_shell.mjs'
-const output = path.resolve('docs/design/verification/2026-09-09-skill-library')
-fs.mkdirSync(output, { recursive: true })
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+const output = walkEvidenceDir()
 const run = await launchNomiApp({ name: 'skill-library-cards', settleMs: 0,
   env: process.env.NOMI_SKILL_UI_DEV_URL ? { NOMI_RENDERER_URL: process.env.NOMI_SKILL_UI_DEV_URL, VITE_DEV_SERVER_URL: process.env.NOMI_SKILL_UI_DEV_URL } : {},
   initialLocalStorage: { 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen' },

@@ -3,7 +3,8 @@ import { formatExpiry, fillTemplate, versionedAsset } from './community-qr.mjs'
 import { contentByLocale, homeShot } from './content.mjs'
 import { renderDownloadBand } from './library/common.mjs'
 import { buildMetadata } from './metadata.mjs'
-import { PRICE_CHECKED, demoPriceOptions, renderPriceTable } from './prices.mjs'
+import { note } from './note.mjs'
+import { demoPriceOptions, renderPriceTable } from './prices.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions } from './shell.mjs'
 import { pageCss } from './styles.mjs'
 
@@ -17,7 +18,8 @@ const pagePath = (pageKey, locale) => (pageKey === 'home' ? contentByLocale[loca
 /** 官网静态文件在不在仓库里（宣传片位按它决定出不出播放键 / 循环底片）。 */
 const siteFileExists = (publicPath) => fs.existsSync(new URL(`../../marketing${publicPath}`, import.meta.url))
 
-const lines = (parts) => parts.map((part) => escapeText(part)).join('<br />')
+// 标题的手动分行用块级 span、不用 <br>：Chromium 对带强制断行的块不做 text-wrap: balance，每行各自成块才各自平衡。
+const lines = (parts) => parts.map((part) => `<span class="title-line">${escapeText(part)}</span>`).join('')
 
 const shotImg = (shot, alt, { eager = false } = {}) => `<img src="${escapeAttr(shot.src)}" alt="${escapeAttr(alt)}" width="${shot.width}" height="${shot.height}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async" />`
 
@@ -32,7 +34,7 @@ function renderHero(content, shared) {
       <a class="button primary" data-download-nomi href="#download-options">${escapeText(hero.download)}</a>
       <a class="button quiet" data-github-hero href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>${escapeText(hero.github)}</a>
     </div>
-    <p class="mac-download-note">${escapeText(hero.macNotice)} <a href="#download-options" data-open-dialog="download-dialog">${escapeText(hero.macInstallHelp)}</a></p>
+    ${note(`${escapeText(hero.macNotice)} <a href="#download-options" data-open-dialog="download-dialog">${escapeText(hero.macInstallHelp)}</a>`)}
   </div>
 </section>`
 }
@@ -51,12 +53,9 @@ function renderFilm(content, shared, locale, poster, fileExists) {
   const play = hasFilm
     ? `<a class="film-play" data-film-play href="${escapeAttr(film)}" aria-label="${escapeAttr(content.hero.play)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">${escapeText(content.hero.play)}</span></a>`
     : ''
-  const bar = hasFilm
-    ? `<div class="film-bar" data-film-bar><span class="film-bar-meta">${escapeText(content.hero.filmMetaBadge)}</span><a class="film-direct" href="${escapeAttr(film)}">${escapeText(content.hero.filmDirect)}</a></div>`
-    : ''
   return `<section class="film-slot" id="film" aria-label="${escapeAttr(content.hero.filmLabel)}">
   <div class="wrap">
-    <div class="film-frame" data-film-frame>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>${bar}
+    <div class="film-frame" data-film-frame>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>
   </div>
 </section>`
 }
@@ -79,14 +78,13 @@ function videoGraph(content, shared, locale, poster, pageUrl) {
 function renderPrice(content, locale) {
   const price = content.price
   return `<section class="block" id="price" aria-labelledby="price-title">
-  <div class="wrap split">
-    <div class="stack">
+  <div class="wrap pair">
+    <div class="pair-copy stack">
       <p class="section-label">${escapeText(price.label)}</p>
       <h2 id="price-title">${lines(price.titleLines)}</h2>
       <p class="body">${escapeText(price.body)}</p>
-      <figure class="shot">${shotImg(homeShot('price', locale), price.shotAlt)}</figure>
     </div>
-    <div>${renderPriceTable(locale)}<a class="more-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(price.more)} →</a></div>
+    <div class="pair-visual">${renderPriceTable(locale)}<a class="more-link" href="${escapeAttr(localizedPath(locale, '/pricing'))}">${escapeText(price.more)} →</a></div>
   </div>
 </section>`
 }
@@ -115,20 +113,18 @@ function renderYours(content, shared, locale) {
 
 function renderCanvasDemo(content, locale) {
   const demo = content.flow.demo
-  const capsuleNote = demo.capsuleNote.replace('{date}', PRICE_CHECKED)
   const models = demoPriceOptions(locale)
   const initial = models.find((model) => model.id === demo.nodes[0].defaultModel) ?? models[0]
   const nodes = demo.nodes.map((node, index) => `<button class="demo-node${index === 0 ? ' active' : ''}" type="button" data-demo-node data-node-id="${escapeAttr(node.id)}" data-default-model="${escapeAttr(node.defaultModel)}" data-duration="${node.durationSeconds}" data-mode="${escapeAttr(node.mode)}" data-prompt="${escapeAttr(node.prompt)}" aria-pressed="${index === 0 ? 'true' : 'false'}">
         <span class="demo-node-head"><span class="demo-node-tag">${escapeText(node.tag)}</span><span class="demo-node-title">${escapeText(node.title)}</span></span>
         <img src="${escapeAttr(node.shot)}" alt="${escapeAttr(node.alt)}" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-foot">${escapeText(node.mode)}</span>
+        <span class="demo-node-mode">${escapeText(node.mode)}</span>
       </button>`).join('\n      ')
   const options = models.map((model) => `<option value="${escapeAttr(model.id)}"${model.id === initial.id ? ' selected' : ''}>${escapeText(model.label)}</option>`).join('')
   return `<div class="demo-canvas" data-demo-canvas>
     <div class="demo-topbar">
       <div>
-        <p class="demo-eyebrow">${escapeText(demo.eyebrow)}</p>
-        <p class="demo-title">${escapeText(demo.title)}</p>
+        ${note(escapeText(demo.title))}
       </div>
       <button class="button quiet small demo-reset" type="button" data-demo-reset>${escapeText(demo.reset)}</button>
     </div>
@@ -146,14 +142,13 @@ function renderCanvasDemo(content, locale) {
           <select class="demo-select" data-demo-model aria-label="${escapeAttr(demo.modelLabel)}">${options}</select>
         </label>
         <span class="demo-chip" data-demo-mode>${escapeText(demo.nodes[0].mode)}</span>
-        <span class="demo-capsule" data-demo-capsule title="${escapeAttr(capsuleNote)}">${escapeText(demo.capsuleFallback)}</span>
+        <span class="demo-capsule" data-demo-capsule>${escapeText(demo.capsuleFallback)}</span>
         <button class="button primary small demo-generate" type="button" data-demo-generate>${escapeText(demo.generateLabel)} ↑</button>
       </div>
-      <p class="demo-capsule-note">${escapeText(capsuleNote)}</p>
       <div class="demo-open-nomi" data-demo-open-nomi hidden>
         <div>
           <strong>${escapeText(demo.openTitle)}</strong>
-          <p>${escapeText(demo.openBody)}</p>
+          ${note(escapeText(demo.openBody))}
         </div>
         <div class="demo-open-actions">
           <a class="button primary small" data-download-nomi href="#download-options">${escapeText(demo.openCta)}</a>
@@ -188,7 +183,7 @@ function renderQrRow(c, shared, locale) {
   const date = formatExpiry(expires, locale)
   const img = (source, alt) => `<img src="${escapeAttr(versionedAsset(source))}" alt="${escapeAttr(alt)}" width="176" height="176" loading="lazy" decoding="async" />`
   const groupCard = expired ? '' : `
-        <figure class="qr-card" id="community-qr" data-group-qr data-expires="${escapeAttr(expires)}">${img(src, c.groupAlt)}<figcaption><strong>${escapeText(c.groupTitle)}</strong><span>${escapeText(c.groupScan)}</span><span>${escapeText(fillTemplate(c.groupValid, { date }))}</span></figcaption></figure>`
+        <figure class="qr-card" id="community-qr" data-group-qr data-expires="${escapeAttr(expires)}">${img(src, c.groupAlt)}<figcaption><strong>${escapeText(c.groupTitle)}</strong><span>${escapeText(fillTemplate(c.groupValid, { date }))}</span></figcaption></figure>`
   return `<div class="qr-row" data-community-qr data-expired="${expired}">${groupCard}
         <figure class="qr-card" data-author-qr>${img(shared.authorQr, c.authorAlt)}<figcaption class="qr-live"><strong>${escapeText(c.authorTitle)}</strong><span>${escapeText(shared.wechatId)}</span><span>${escapeText(c.authorAdd)}</span></figcaption><figcaption class="qr-lapsed"><strong>${escapeText(c.expiredTitle)}</strong><span>${escapeText(fillTemplate(c.expiredSub, { wechatId: shared.wechatId }))}</span></figcaption></figure>
       </div>`
@@ -198,13 +193,13 @@ function renderCommunity(content, shared, locale) {
   const c = content.community
   return `<section class="block" id="community" aria-labelledby="community-title">
   <div class="wrap">
-    <div class="community-grid">
-      <div class="stack">
+    <div class="pair">
+      <div class="pair-copy stack">
         <p class="section-label">${escapeText(c.label)}</p>
         <h2 id="community-title">${escapeText(c.title)}</h2>
         <p class="body">${escapeText(c.description)}</p>
       </div>
-      ${renderQrRow(c, shared, locale)}
+      <div class="pair-visual">${renderQrRow(c, shared, locale)}</div>
     </div>
     <div class="link-row">
       <a class="button quiet" href="${escapeAttr(shared.repositoryUrl)}" ${externalAttrs}>GitHub</a>
@@ -227,9 +222,9 @@ function renderQuickstartMain(content, shared, version) {
   const q = content.quickstart
   const steps = q.steps.map((step) => {
     const aside = step.id === 'install'
-      ? `<div><p class="latest"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div><p class="tip">${escapeText(q.installTip)}</p></div>`
+      ? `<div><p class="latest"><span data-latest-version>v${escapeText(version)}</span></p><div class="download-options">${renderDownloadOptions(content)}</div>${note(escapeText(q.installTip))}</div>`
       : `<div class="shot"><img src="${escapeAttr(step.image)}" alt="${escapeAttr(step.imageAlt)}" width="1920" height="1080" loading="lazy" decoding="async" /></div>`
-    return `<li class="step" id="step-${escapeAttr(step.id)}">
+    return `<li class="pair step" id="step-${escapeAttr(step.id)}">
       <div>
         <p class="step-label">${escapeText(step.label)}</p>
         <h2>${escapeText(step.title)}</h2>

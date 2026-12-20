@@ -114,7 +114,7 @@ function NarrowBoard({ locale }: { locale: Locale }) {
           <div className="absolute bottom-16 left-1/2 -translate-x-1/2"><NodePointerReturnToChat /></div>
           <div className="absolute bottom-4 left-1/2 -translate-x-1/2"><NodePointerReturnToChat withLabel /></div>
           {/* 收起的面板只从顶栏最右那颗入口叫回（NomiEntryTopbar 板）：取景框右上角代表顶栏那一格。 */}
-          <NomiEntryPreview status={null} face={null} pendingCount={0} unread={0} open={false} roomy className="absolute right-2 top-2" />
+          <NomiEntryPreview status={null} face={null} pendingCount={0} unread={0} open={false} className="absolute right-2 top-2" />
         </LabCanvasBackdrop>
       </div>
       <div>

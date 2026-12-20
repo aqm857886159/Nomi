@@ -5,6 +5,7 @@ import { LRUCache } from "lru-cache";
 import { nativeImage, protocol } from "electron";
 import fs from "node:fs";
 import { createOwnedFileStream } from "./fileResponseStream";
+import { resolveAllowedRendererOrigins } from "../appWindowRegistry";
 import { contentTypeFromPath } from "../assets/assetPaths";
 import { resolveContentType } from "../assets/mediaTypes";
 import { resolveProjectRelativePath } from "../projects/repository";
@@ -13,11 +14,15 @@ import { appendEvents } from "../events/eventLogRepository";
 import { resolveLocalModelAsset, resolveLocalRuntimeAsset } from "./localRuntimeAssets";
 import { LOCAL_ARTIFACT_CONTENT_SECURITY_POLICY } from "../shared/localArtifactPolicy";
 
-function withLocalAssetHeaders(headers?: HeadersInit): Headers {
+const LOCAL_READ_METHODS = ["GET", "HEAD"];
+
+function withLocalAssetHeaders(headers?: HeadersInit, matchedOrigin?: string | null): Headers {
   const next = new Headers(headers);
-  // canvas.toDataURL() 需要 CORS 头，否则 crossOrigin='anonymous' 加载的图片会污染画布
-  // 导致九宫格/裁切等操作静默失败（SecurityError 被吞掉）。
-  next.set("Access-Control-Allow-Origin", "*");
+  if (matchedOrigin) {
+    next.set("Access-Control-Allow-Origin", matchedOrigin);
+    next.set("Vary", "Origin");
+    next.set("Access-Control-Expose-Headers", "Content-Range, Content-Length, Accept-Ranges");
+  }
   next.set("Cross-Origin-Resource-Policy", "cross-origin");
   next.set("Accept-Ranges", "bytes");
   // 每一条 nomi-local 响应都自带产物策略：这里是**内容离开磁盘的唯一出口**，
@@ -109,21 +114,21 @@ function parseRangeHeader(rangeHeader: string, size: number): ByteRange | null {
   return { start, end: Math.min(end, size - 1) };
 }
 
-function streamRange(filePath: string, range: ByteRange, size: number, method: string): Response {
+function streamRange(filePath: string, range: ByteRange, size: number, method: string, matchedOrigin: string | null): Response {
   const contentLength = range.end - range.start + 1;
   const headers = withLocalAssetHeaders({
     "Content-Type": contentTypeForFile(filePath),
     "Content-Length": String(contentLength),
     "Content-Range": `bytes ${range.start}-${range.end}/${size}`,
-  });
+  }, matchedOrigin);
   const body = method === "HEAD" ? null : createOwnedFileStream(filePath, { start: range.start, end: range.end });
   return new Response(body, { status: 206, headers });
 }
 
-function rangeNotSatisfiable(size: number): Response {
+function rangeNotSatisfiable(size: number, matchedOrigin: string | null): Response {
   return new Response(null, {
     status: 416,
-    headers: withLocalAssetHeaders({ "Content-Range": `bytes */${size}` }),
+    headers: withLocalAssetHeaders({ "Content-Range": `bytes */${size}` }, matchedOrigin),
   });
 }
 
@@ -165,7 +170,12 @@ function readSkillPreviewThumbnail(filePath: string, mtimeMs: number, width: num
  * 与 `asset` host 分开处理是因为它们**不属于任何项目**：没有 projectId，也就不该进
  * 项目事件日志、不该走项目路径解析。命中白名单才有响应，其余一律 404。
  */
-async function handleNonProjectHost(request: Request, hostname: string, segments: readonly string[]): Promise<Response | null> {
+async function handleNonProjectHost(
+  request: Request,
+  hostname: string,
+  segments: readonly string[],
+  matchedOrigin: string | null,
+): Promise<Response | null> {
   const target =
     hostname === "runtime"
       ? resolveLocalRuntimeAsset(segments)
@@ -184,7 +194,7 @@ async function handleNonProjectHost(request: Request, hostname: string, segments
         const headers = withLocalAssetHeaders({
           "Content-Type": "image/png",
           "Content-Length": String(thumbBytes.length),
-        });
+        }, matchedOrigin);
         return new Response(request.method === "HEAD" ? null : new Uint8Array(thumbBytes), { status: 200, headers });
       }
     }
@@ -192,12 +202,14 @@ async function handleNonProjectHost(request: Request, hostname: string, segments
   const rangeHeader = request.headers.get("range");
   if (rangeHeader) {
     const range = parseRangeHeader(rangeHeader, stat.size);
-    return range ? streamRange(target.filePath, range, stat.size, request.method) : rangeNotSatisfiable(stat.size);
+    return range
+      ? streamRange(target.filePath, range, stat.size, request.method, matchedOrigin)
+      : rangeNotSatisfiable(stat.size, matchedOrigin);
   }
   const headers = withLocalAssetHeaders({
     "Content-Type": target.contentType,
     "Content-Length": String(stat.size),
-  });
+  }, matchedOrigin);
   const body = request.method === "HEAD" ? null : createOwnedFileStream(target.filePath);
   return new Response(body, { status: 200, headers });
 }
@@ -225,10 +237,25 @@ function nonProjectHostSegments(rawUrl: string): { hostname: string; segments: s
 }
 
 export async function handleNomiLocalRequest(request: Request): Promise<Response> {
+  const origin = request.headers.get("origin");
+  const matchedOrigin = origin !== null && resolveAllowedRendererOrigins().has(origin) ? origin : null;
+  if (request.method === "OPTIONS") {
+    const method = request.headers.get("Access-Control-Request-Method")?.trim().toUpperCase();
+    const names = request.headers.get("Access-Control-Request-Headers");
+    const validMethod = method === undefined || LOCAL_READ_METHODS.includes(method);
+    const validHeaders = names === null || names.split(",").every(name => name.trim().toLowerCase() === "range");
+    if (matchedOrigin === null || !validMethod || !validHeaders) {
+      return new Response(null, { status: 403, headers: withLocalAssetHeaders(undefined, null) });
+    }
+    const headers = withLocalAssetHeaders(undefined, matchedOrigin);
+    headers.set("Access-Control-Allow-Methods", LOCAL_READ_METHODS.join(", "));
+    headers.set("Access-Control-Allow-Headers", "Range");
+    return new Response(null, { status: 204, headers });
+  }
   const nonProject = nonProjectHostSegments(request.url);
   if (nonProject && (nonProject.hostname === "runtime" || nonProject.hostname === "model" || nonProject.hostname === "skill-preview")) {
     try {
-      const response = await handleNonProjectHost(request, nonProject.hostname, nonProject.segments);
+      const response = await handleNonProjectHost(request, nonProject.hostname, nonProject.segments, matchedOrigin);
       if (response) return response;
     } catch {
       return new Response("Not found", { status: 404 });
@@ -262,20 +289,23 @@ export async function handleNomiLocalRequest(request: Request): Promise<Response
     if (canvasPreview) {
       const preview = await readMemoryPreview(filePath, contentTypeForFile(filePath), request.signal);
       if (preview.previewState !== "ready") return respond(new Response(null, { status: 404 }));
-      const headers = withLocalAssetHeaders({ "Content-Type": preview.contentType, "Content-Length": String(preview.bytes.length) });
+      const headers = withLocalAssetHeaders({
+        "Content-Type": preview.contentType,
+        "Content-Length": String(preview.bytes.length),
+      }, matchedOrigin);
       return respond(new Response(request.method === "HEAD" ? null : new Uint8Array(preview.bytes), { headers }));
     }
     const stat = await fs.promises.stat(filePath);
     const rangeHeader = request.headers.get("range") || "";
     if (rangeHeader) {
       const range = parseRangeHeader(rangeHeader, stat.size);
-      if (!range) return respond(rangeNotSatisfiable(stat.size));
-      return respond(streamRange(filePath, range, stat.size, request.method));
+      if (!range) return respond(rangeNotSatisfiable(stat.size, matchedOrigin));
+      return respond(streamRange(filePath, range, stat.size, request.method, matchedOrigin));
     }
     const headers = withLocalAssetHeaders({
       "Content-Type": contentTypeForFile(filePath),
       "Content-Length": String(stat.size),
-    });
+    }, matchedOrigin);
     // 这里踩过三条路，**全都抛同一个 ERR_INVALID_STATE**（不可捕获，直接弹主进程崩溃框）。
     // 判据不是「用哪个 API」，而是「**流的关闭权在不在我们手里**」：
     //   ① 包 net.fetch 的响应流 → Electron 关一次、原始 Response 再关一次；

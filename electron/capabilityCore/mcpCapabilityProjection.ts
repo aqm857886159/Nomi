@@ -87,7 +87,7 @@ type McpCapabilityTool = {
   readonly build: (args: Record<string, unknown>) => Record<string, unknown>;
   /** 见 `McpCapabilityAdapter.prepareArguments`。协议层在校验参数之前调用它。 */
   readonly prepareArguments?: (args: unknown) => Record<string, unknown>;
-  readonly presentResult: (result: unknown) => CanonicalMcpToolResult;
+  readonly presentResult: (result: unknown) => CanonicalMcpToolResult & { isError?: true };
   readonly annotations: McpProfileTool["annotations"];
 };
 
@@ -242,8 +242,9 @@ const exportJobMcpInput = contractModelSchema("inspect_export_job", exportReadPi
   .extend({ ...leaseField, operation: z.enum(["status", "verify"]) }).strict();
 // Retain full paths on nested Zod issues at runtime. Flatten only for publication.
 const timelineEditMcpInput = timelineEditInput(timelineEditPlanSchema);
-const { $schema: _timelineDialect, ...timelineEditTransportSchema } = toRuntimeJsonSchema(
+const timelineEditTransportSchema = transportSchemaFromZod(
   flattenDiscriminatedUnion(timelineEditInput(timelineEditPlanModelSchema), { name: "nomi_timeline_edit", discriminatorDescription: "Timeline action." }),
+  { label: "timelineEdit", modelVisible: false },
 );
 const exportJobTransportSchema = transportSchemaFromZod(exportJobMcpInput, { label: "exportJob", modelVisible: false });
 
@@ -343,6 +344,9 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
             ? buildCanonicalMcpToolResult<TimelineReadResult, unknown>(TIMELINE_READ_CAPABILITY.outputSchema, result, (read) =>
                 read.operation === "preview_timeline" ? splitPreview(read) : { metadata: read })
             : buildCanonicalMcpToolResult(outputSchema, result);
+          const output = payload.structuredContent;
+          if (method === MODEL_ONBOARDING_REMOVE_CAPABILITY.id && output && typeof output === "object"
+            && "ok" in output && output.ok === false) return { ...payload, isError: true as const };
           if (payload.content.length > 1) return payload;
           for (const text of editContracts) payload.content.push({ type: "text", text });
           return payload;

@@ -5,6 +5,7 @@ import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
 import { useWorkbenchStore } from '../workbenchStore'
 import { resolveActiveClipsAtFrame } from './timelineMath'
+import type { TimelineState } from './timelineTypes'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { usePreviewVideoPlayheadSync } from '../preview/usePreviewVideoPlayheadSync'
 import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from './timelineTransition'
@@ -13,19 +14,49 @@ import { recordVideoPlaybackState } from '../../media/videoPlaybackTelemetry'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
 import { useDockCollapsed } from '../generation/useDockCollapsed'
 
-/**
- * 生成页时间轴的迷你画面窗：跟随播放头显示当前帧，治「画布上盲剪」——
- * 预览页播放器是成片台，这里只是取景小窗（同一 playhead 单一真相源，不做并行播放器）。
- * 视频/图片/空隙三态；可收起成小签（会话内记住）。仅时间轴展开时挂载（由宿主控制）。
- */
-export default function TimelineMiniPreview(): JSX.Element | null {
-  const { t } = useTranslation()
-  const playheadFrame = useWorkbenchStore((state) => state.timelinePlayheadFrame)
-  const fps = useWorkbenchStore((state) => state.timeline.fps)
-  // 默认收起成小签、点开一次就记住（偏好的唯一 owner：generation/dockCollapsePrefs.ts）。
+function selectHasAnyClip(state: { timeline: TimelineState }): boolean {
+  return state.timeline.tracks.some((track) => track.clips.length > 0)
+}
+
+// 只有展开的画面窗跟帧。收起或离开生成页时，播放头订阅和媒体元素一起卸载。
+export default function TimelineMiniPreview({ active = true }: { active?: boolean }): JSX.Element | null {
+  const hasAnyClip = useWorkbenchStore(selectHasAnyClip)
   const [collapsed, setCollapsedPersist] = useDockCollapsed('timelineMiniPreview')
 
+  if (!active || !hasAnyClip) return null
+  if (collapsed) return <TimelineMiniPreviewPill onExpand={() => setCollapsedPersist(false)} />
+  return <TimelineMiniPreviewLive onCollapse={() => setCollapsedPersist(true)} />
+}
+
+function TimelineMiniPreviewPill({ onExpand }: { onExpand: () => void }): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <button
+      type="button"
+      className={cn(
+        'workbench-timeline-minipreview__pill',
+        'absolute bottom-3 right-3 z-[8] inline-flex items-center gap-1.5',
+        'rounded-full border border-[var(--workbench-border)] bg-nomi-paper px-2.5 py-1.5',
+        'text-micro font-medium text-nomi-ink-60 shadow-workbench-pop cursor-pointer',
+        'hover:bg-nomi-ink-05 hover:text-nomi-ink',
+      )}
+      data-canvas-bottom-dock="true"
+      aria-label={t('timelineEditor.miniPreview.expand')}
+      onClick={onExpand}
+    >
+      <IconChevronUp size={13} stroke={1.8} aria-hidden="true" />
+      {t('timelineEditor.miniPreview.title')}
+    </button>
+  )
+}
+
+function TimelineMiniPreviewLive({ onCollapse }: { onCollapse: () => void }): JSX.Element {
+  const { t } = useTranslation()
+  const playheadFrame = useWorkbenchStore((state) => state.timelinePlayheadFrame)
+  const seekEpoch = useWorkbenchStore((state) => state.timelinePlayheadSeekEpoch)
+  const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const timeline = useWorkbenchStore((state) => state.timeline)
+  const { fps } = timeline
   const activeClips = React.useMemo(() => resolveActiveClipsAtFrame(timeline, playheadFrame), [timeline, playheadFrame])
   const activeTransitions = React.useMemo(
     () => resolveTimelineTransitionsAtFrame(timeline, playheadFrame),
@@ -35,45 +66,28 @@ export default function TimelineMiniPreview(): JSX.Element | null {
   const videoTransition = findTimelineTransitionForClipType(activeTransitions, 'video')
   const videoClip = activeClips.find((clip) => clip.type === 'video') ?? null
   const imageClip = activeClips.find((clip) => clip.type === 'image') ?? null
-  const hasAnyClip = timeline.tracks.some((track) => track.clips.length > 0)
 
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
   const heal = useVideoPlaybackHeal({ rawUrl: videoClip?.url ?? '' })
+  const syncPlayback = React.useCallback((media: HTMLMediaElement) => {
+    if (!playing) {
+      if (!media.paused) media.pause()
+      return
+    }
+    // 小窗只跟随时间轴，起播失败也不改变全局播放态。
+    void media.play().catch(() => undefined)
+  }, [playing])
   usePreviewVideoPlayheadSync(videoRef, {
-    videoClip,
-    videoUrl: heal.playbackUrl,
+    videoClip: videoTransition ? null : videoClip,
+    videoUrl: videoTransition ? '' : heal.playbackUrl,
     playheadFrame,
     fps,
-    playing: false,
+    playing,
+    seekEpoch,
+    syncPlayback,
   })
 
-  // 时间轴空无一物：不打扰（面板自己的空态引导在轨道上）
-  if (!hasAnyClip) return null
-
   const timecode = `${(playheadFrame / Math.max(1, fps)).toFixed(1)}s`
-
-  if (collapsed) {
-    return (
-      <button
-        type="button"
-        className={cn(
-          'workbench-timeline-minipreview__pill',
-          'absolute bottom-3 right-3 z-[8] inline-flex items-center gap-1.5',
-          'rounded-full border border-[var(--workbench-border)] bg-nomi-paper px-2.5 py-1.5',
-          'text-micro font-medium text-nomi-ink-60 shadow-workbench-pop cursor-pointer',
-          'hover:bg-nomi-ink-05 hover:text-nomi-ink',
-        )}
-        // 常驻底部：画布上的选择浮条得让开这一块（量法见
-        // generationCanvas/reactFlow/useCanvasBottomDockRects.ts）。
-        data-canvas-bottom-dock="true"
-        aria-label={t('timelineEditor.miniPreview.expand')}
-        onClick={() => setCollapsedPersist(false)}
-      >
-        <IconChevronUp size={13} stroke={1.8} aria-hidden="true" />
-        {t('timelineEditor.miniPreview.title')}
-      </button>
-    )
-  }
 
   return (
     <div
@@ -98,7 +112,7 @@ export default function TimelineMiniPreview(): JSX.Element | null {
             'text-nomi-ink-40 cursor-pointer hover:bg-nomi-ink-05 hover:text-nomi-ink',
           )}
           aria-label={t('timelineEditor.miniPreview.collapse')}
-          onClick={() => setCollapsedPersist(true)}
+          onClick={onCollapse}
         >
           <IconChevronDown size={13} stroke={1.8} aria-hidden="true" />
         </button>
@@ -112,6 +126,8 @@ export default function TimelineMiniPreview(): JSX.Element | null {
             resolved={imageTransition}
             playheadFrame={playheadFrame}
             fps={fps}
+            playing={playing}
+            seekEpoch={seekEpoch}
             zIndex={1}
           />
         ) : null}
@@ -140,6 +156,8 @@ export default function TimelineMiniPreview(): JSX.Element | null {
             resolved={videoTransition}
             playheadFrame={playheadFrame}
             fps={fps}
+            playing={playing}
+            seekEpoch={seekEpoch}
             zIndex={2}
           />
         ) : null}

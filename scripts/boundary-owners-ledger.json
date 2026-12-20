@@ -3,6 +3,23 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-11-24-preview-ux3.root-cause.json",
+      "path": "src/workbench/preview/previewAspectRatios.ts",
+      "symbol": "matchFirstVisualAspect",
+      "anchor": { "path": "src/workbench/timeline/composition.ts", "symbol": "resolveCompositionAspect" },
+      "reason": "首镜匹配归入成片画幅的统一判据，仅默认项目首次出现画面时生效，保留分镜和手动选择。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-03-client-confirmation-surface-unreachable.root-cause.json",
+      "path": "scripts/root-cause-contracts.mjs",
+      "symbol": "HIGH_RISK_PREFIXES",
+      "anchor": {
+        "path": "scripts/lib/root-cause-contract-helpers.mjs",
+        "symbol": "HIGH_RISK_PREFIXES"
+      },
+      "reason": "2026-12-14 Phase 1A0 拆分超 800 行的 scripts/root-cause-contracts.mjs，高风险前缀清单 HIGH_RISK_PREFIXES 与 isHighRiskProductionFile 迁至 scripts/lib/root-cause-contract-helpers.mjs，原模块继续导出 isHighRiskProductionFile 并将拆出模块纳入 HIGH_RISK_EXACT，花钱确认面必带根因合同的不变量原样保留。"
+    },
+    {
       "contract": "docs/fixes/2026-09-06-mcp-locale-and-tool-titles.root-cause.json",
       "path": "electron/capabilityCore/mcpNodeLauncher.ts",
       "symbol": "resolveLauncherLocale / refreshLauncherLocale",
@@ -1134,9 +1151,43 @@
         "symbol": "TIKHUB_ERROR_KINDS"
       },
       "reason": "O-loop Slice 1 将 TIKHUB_ERROR_KINDS 的定义收进 errorTaxonomy，线协议编解码继续读取同一份注册表。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-apimart-model-id-and-reference-contract.root-cause.json",
+      "path": "electron/catalog/apimartVideos.ts",
+      "symbol": "videoModel",
+      "anchor": {
+        "path": "electron/catalog/apimartVideoBuilders.ts",
+        "symbol": "videoModel"
+      },
+      "reason": "apimartVideos.ts 按模型家族拆文件（只搬代码），行构造器 videoModel 原样搬进 apimartVideoBuilders.ts；各家族文件的目录行都经它造。"
     }
   ],
   "retirements": [
+    {
+      "contract": "docs/fixes/2026-09-05-resident-thread-history-lossy-renarration.root-cause.json",
+      "path": "electron/shared/contracts/agentChatContracts.ts",
+      "symbol": "ProjectAgentExecutionRequest",
+      "reason": "2026-12-20 死代码清零：这个 Omit<AgentChatRequest, 'history'> 类型全仓 0 处使用（git grep -w 仅声明处）。它所防的路径（旧 projectAgentHost 运行时里渲染层往 enqueue 请求塞 history）已随 agent-lane 切换（commit 36f343204）整体删除，无现行入口，同合同另两个 owner（steeredExecutionPrompt、executionEnqueueField）的退役记录见本文件同合同的相邻条目。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-m3-prompt-pipe-skill-truth.root-cause.json",
+      "path": "electron/harness/context/promptPipe.ts",
+      "symbol": "compilePromptPipe",
+      "reason": "2026-12-17 PR-W0-4 按 P1 删净零生产调用方的旧 compilePromptPipe 实现与专属单测（全仓残留调用方为 0，运行时提示词与技能目录由 electron/harness/context/agentContext.ts、electron/agentLane/laneHostDrive.mts 与 laneSkillCatalog.mts 承担，活类型已迁留 agentChatContracts.ts）。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-03-m4-provenance-taint.root-cause.json",
+      "path": "electron/harness/context/promptPipe.ts",
+      "symbol": "compilePromptPipe",
+      "reason": "2026-12-17 PR-W0-4 按 P1 删净零生产调用方的旧 compilePromptPipe 实现与未消费来源投影函数，运行时上下文入口统一归 electron/harness/context/agentContext.ts 与 agentLane，全仓残留调用方核验为 0。"
+    },
+    {
+      "contract": "docs/fixes/2026-11-28-task-center-durable-apimart-v2.root-cause.json",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "readVendorPricePreview",
+      "reason": "「官方源站带鉴权读折后真价 + 单飞缓存」这条不变量不再适用：D-1213 起不读带密钥的折后价，A1 把联网问价连同两个缓存整体删除，价格改为按最终请求体读入仓带日期快照的唯一主人 quoteFinalRequest（设计卡 docs/plan/2026-12-15-spend-price-single-owner.md）。"
+    },
     {
       "contract": "docs/fixes/2026-09-05-agent-failure-diagnostic-redaction.root-cause.json",
       "path": "src/workbench/ai/ProjectAgentResidentShell.tsx",
@@ -1688,7 +1739,12 @@
       "path": "electron/catalog/referenceLinkRefusals.ts",
       "symbol": "noteConnectionRefused",
       "reason": "#1586 RW-2 退役整条连接的拒收记忆。参考链逐条探测；旧设置文件不再参与派发。referenceLinkDelivery.matrix.test.ts 以旧文件与同连接活链核对。"
-    }
+    },
+    { "contract": "docs/fixes/2026-11-24-nightly-walk-prerequisites.root-cause.json", "path": "scripts/nightly-walk-selection.mjs", "symbol": "realMediaSkipReason", "reason": "12-17 协调拍板：夜跑没有创作者真素材，两条真素材演练移出夜跑名单（归发版清单），「缺素材就跳过」机制整条删除；该不变量（缺目录时夜跑按名跳过）不再适用，新口径见 2026-12-17-nightly-verdict-owner 合同：夜跑清单 = 全部走查 − 登记的排除名单。" },
+    { "contract": "docs/fixes/2026-10-27-lane-task-no-money.root-cause.json", "path": "electron/shared/agentLane/laneContracts.ts", "symbol": "LaneTaskFacts", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉：LaneTaskFacts / TaskCardData / taskCardFor / V4TaskCard 同 commit 删除，概念 agent-lane.task-card-facts 一并删。这张卡没了，「任务卡不印金额」这条不变量不再有载体；生成的进度和花钱由画布节点与任务中心各自的主人显示，聊天里只挂节点指向。" },
+    { "contract": "docs/fixes/2026-10-27-lane-task-no-money.root-cause.json", "path": "src/workbench/ai/v4/agentPanelV4Types.ts", "symbol": "TaskCardData", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉：LaneTaskFacts / TaskCardData / taskCardFor / V4TaskCard 同 commit 删除，概念 agent-lane.task-card-facts 一并删。这张卡没了，「任务卡不印金额」这条不变量不再有载体；生成的进度和花钱由画布节点与任务中心各自的主人显示，聊天里只挂节点指向。" },
+    { "contract": "docs/fixes/2026-09-08-lane-task-media-candidates.root-cause.json", "path": "electron/agentLane/laneDesktopTasks.ts", "symbol": "createDesktopLaneTasks", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，laneDesktopTasks.ts 整个文件随卡删：它把计划 Run 的产物投成任务卡上的候选，D2 以后计划 Run 永远停在草稿、不产出任何产物，这条投影没有输入了。镜头的成品住在画布节点上，由节点自己显示；「只把有预览的媒体当候选」这条不变量不再有载体。" },
+    { "contract": "docs/fixes/2026-09-08-lane-task-media-candidates.root-cause.json", "path": "src/workbench/ai/lane/laneTaskCandidateActions.ts", "symbol": "adoptLaneTaskCandidate", "reason": "pb05-b（设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）删掉 Agent 面板「生成任务」卡整条分叉，卡上的「采用候选」（laneTaskCandidateActions.ts）随卡删：D2 以后计划 Run 不产出产物，这个按钮已不会出现。镜头成品在画布节点上，用节点自己的动作；领域里的采用命令本身没动。" }
   ],
   "unverified": [
     {

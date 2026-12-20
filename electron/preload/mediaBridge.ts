@@ -6,7 +6,8 @@
  */
 import { ipcRenderer, webUtils } from "electron";
 import type { AssetLocalizationEvent } from "../shared/assets/assetLocalizationEvent";
-import { invokeSync } from "./ipcCall";
+import { invokeSync, taskEventSubscription } from "./ipcCall";
+import type { ExportJobEvent } from "../export/exportJobManager";
 import { importNativeFileFromPreload } from "../assets/nativeFileBridge";
 
 export const mediaBridge = {
@@ -218,13 +219,10 @@ export const mediaBridge = {
     status: (jobId: string) => ipcRenderer.invoke("nomi:exports:status", jobId),
     verify: (jobId: string) => ipcRenderer.invoke("nomi:exports:verify", jobId),
     cancel: (jobId: string) => ipcRenderer.invoke("nomi:exports:cancel", jobId),
-    onEvent: (callback: (event: unknown) => void) => {
-      const listener = (_event: unknown, payload: unknown) => callback(payload);
-      ipcRenderer.on("nomi:exports:event", listener as never);
-      return () => {
-        ipcRenderer.removeListener("nomi:exports:event", listener as never);
-      };
-    },
+    onEvent: taskEventSubscription<ExportJobEvent>(
+      "nomi:exports:event",
+      enabled => ipcRenderer.invoke("nomi:exports:subscribe", enabled),
+    ),
     showInFolder: (payload: unknown) => ipcRenderer.invoke("nomi:exports:show-in-folder", payload),
   },
   assetTransport: {

@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
+import { dirOfMetaUrl } from './lib/repoPaths.mjs'
 import { validateWorksDirectory } from './check-site-works.mjs'
 
 function withTempWorks(docs, fn) {
@@ -235,4 +236,71 @@ test('sameModelAs 仅归属映射文件（如 nano-banana-2-1-ext -> nano-banana
       )
     },
   )
+})
+
+const GOOD_CURATION = { reviewer: 'r', date: '2026-12-14', ip: 'none', music: 'none', sexual: 'none', ui: 'none', celeb: 'none', weak: 'none' }
+
+test('clips curation: a clip without curation (old case) is red; a fully-none one is green; any category hit is red', async () => {
+  const { validateClipsDirectory } = await import('./check-site-works.mjs')
+  const root = makeTempDir('clips-curation-gate')
+  try {
+    const worksDir = path.join(root, 'works')
+    const clipsDir = path.join(root, 'clips')
+    fs.mkdirSync(worksDir)
+    fs.mkdirSync(clipsDir)
+    fs.writeFileSync(path.join(worksDir, 'm1.json'), JSON.stringify({ slug: 'm1', works: [{ url: 'https://x.com/a/status/1' }] }))
+    const base = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64), previewSha256: 'c'.repeat(64), previewBytes: 300000 }
+    const run = (clip) => {
+      fs.writeFileSync(path.join(clipsDir, 'm1.json'), JSON.stringify({ slug: 'm1', clips: [clip] }))
+      return validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs: new Set(['m1']) }).errors
+    }
+    assert.ok(run(base).some((m) => /缺 curation/.test(m)), 'missing curation must be red')
+    assert.deepEqual(run({ ...base, curation: GOOD_CURATION }), [])
+    for (const key of ['ip', 'music', 'sexual', 'ui', 'celeb', 'weak']) {
+      assert.ok(run({ ...base, curation: { ...GOOD_CURATION, [key]: 'hit' } }).some((m) => m.includes(`「${key}」命中`)), `${key}=hit must be red`)
+    }
+    const partial = { ...GOOD_CURATION }
+    delete partial.music
+    assert.ok(run({ ...base, curation: partial }).some((m) => /curation\.music/.test(m)), 'missing category must be red')
+  } finally {
+    cleanupTestTemp(root)
+  }
+})
+
+test('site:clips add refuses a clip without curation and accepts one with all none', async () => {
+  const { spawnSync } = await import('node:child_process')
+  const script = path.join(dirOfMetaUrl(import.meta.url), 'site/clips.mjs')
+  const before = spawnSync(process.execPath, [script, 'add', 'veo-3-1', 'https://www.youtube.com/watch?v=abcdefghijk', '1', '7'], { encoding: 'utf8' })
+  assert.notEqual(before.status, 0)
+  assert.match(before.stderr, /缺 curation/)
+  const hit = spawnSync(process.execPath, [script, 'add', 'veo-3-1', 'https://www.youtube.com/watch?v=abcdefghijk', '1', '7', '--curation', JSON.stringify({ ...GOOD_CURATION, ip: 'hit' })], { encoding: 'utf8' })
+  assert.notEqual(hit.status, 0)
+  assert.match(hit.stderr, /ip/)
+})
+
+test('clips manifest: a clip whose workUrl is not in the model works file, or whose spec is off, is red; a sound one is green', async () => {
+  const { validateClipsDirectory } = await import('./check-site-works.mjs')
+  const root = makeTempDir('clips-gate')
+  try {
+    const worksDir = path.join(root, 'works')
+    const clipsDir = path.join(root, 'clips')
+    fs.mkdirSync(worksDir)
+    fs.mkdirSync(clipsDir)
+    fs.writeFileSync(path.join(worksDir, 'm1.json'), JSON.stringify({ slug: 'm1', works: [{ url: 'https://x.com/a/status/1' }] }))
+    const good = { id: 'x-1-2', workUrl: 'https://x.com/a/status/1', start: 2, end: 10, width: 1280, height: 720, bytes: 10, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64), previewSha256: 'c'.repeat(64), previewBytes: 300000, curation: GOOD_CURATION }
+    const write = (clips) => fs.writeFileSync(path.join(clipsDir, 'm1.json'), JSON.stringify({ slug: 'm1', clips }))
+    const run = () => validateClipsDirectory({ clipsDir, worksDir, eligibleSlugs: new Set(['m1']) }).errors
+    write([good])
+    assert.deepEqual(run(), [])
+    write([{ ...good, workUrl: 'https://x.com/a/status/999' }])
+    assert.ok(run().some((m) => /workUrl 不在/.test(m)))
+    write([{ ...good, width: 400, height: 225 }])
+    assert.ok(run().some((m) => /小于 480/.test(m)))
+    write([{ ...good, previewBytes: 900000 }])
+    assert.ok(run().some((m) => /预览版体积/.test(m)))
+    write([{ ...good, end: 30 }])
+    assert.ok(run().some((m) => /5–10 秒/.test(m)))
+  } finally {
+    cleanupTestTemp(root)
+  }
 })

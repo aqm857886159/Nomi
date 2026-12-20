@@ -7,6 +7,7 @@ import type { NomiSelectProps } from '../../../design/NomiSelect'
 import type { WorkbenchIconButtonProps } from '../../../design/actions'
 import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
 import InlineParameterBar from './InlineParameterBar'
+import { seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import { summaryFitCandidates } from './composerHeadlineSummary'
 import type { DynamicModelControl } from './controls/parameterControlModel'
 
@@ -138,7 +139,7 @@ describe('InlineParameterBar 摘要 pill', () => {
   it('一行、不换行，身份行是自己的 flex 盒', () => {
     const { html } = render([ratio, duration], {})
     expect(barClass(html).split(' ')).not.toContain('flex-wrap')
-    // 身份行能缩（min-w-0）：参数退到只剩时长还放不下时，模型名末尾省略（2026-11-12 让法顺序）；量得到空间时变 shrink-0。
+    // 身份行能缩（min-w-0）：有底栏时模型格的字在格内折行、不截（D-1220-bar-wrap-full-name）；没有底栏的地方照旧末尾省略。
     expect(html).toContain('class="flex items-center gap-1.5 min-w-0"')
   })
 
@@ -203,9 +204,12 @@ describe('InlineParameterBar semantic option presentation wiring', () => {
     expect(source).not.toMatch(/Math\.min\(\s*420/)
     expect(source).not.toMatch(/\b420\b/)
     // 2026-11-14 验收条件 2：开向和限高交给共用的锚定浮层几何（上下哪边空间大开哪边），可用区域是工作区（不盖顶栏）。
-    expect(source).toContain("resolveAnchoredPopoverPlacement(rect, { width: PANEL_W, height: natural }, 'center', PANEL_GAP,")
-    expect(source).toContain("trigger.closest('[data-shell-main]')")
-    expect(source).not.toMatch(/Math\.max\(160,/)
+    // 定位代码在 parameterPanelPlacement.ts（12-16 为守文件体积从本文件原样搬出）。
+    const placement = readFileSync(fileURLToPath(new URL('./parameterPanelPlacement.ts', import.meta.url)), 'utf8')
+    expect(placement).not.toMatch(/\b420\b/)
+    expect(placement).toContain("resolveAnchoredPopoverPlacement(rect, { width: PANEL_W, height: natural }, 'center', PANEL_GAP,")
+    expect(placement).toContain("trigger.closest('[data-shell-main]')")
+    expect(placement).not.toMatch(/Math\.max\(160,/)
     for (const removed of ['soloControl', 'soloOptionControl', 'hugsContent', 'hugWidth', 'data-parameter-solo']) {
       expect(source, removed).not.toContain(removed)
     }
@@ -280,8 +284,9 @@ describe('InlineParameterBar 清单空态（走查 §4）', () => {
   })
 
   it('冷启动加载失败但节点持有已存模型时保留芯片与发送钮并透出失败原因', () => {
+    seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 1, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0], [], [])
     const html = renderEmpty('api_unreachable', 'catalog-ipc-failed: models:list exploded', {
-      unavailableModel: { label: 'seedance-2', retired: false },
+      savedModel: { vendorKey: 'apimart', modelKey: 'seedance-2' },
       footer: { send: { ariaLabel: 'gen', onClick: vi.fn(), attrs: { 'data-test-send': 'true' } } },
     })
     expect(html).toContain('seedance-2')

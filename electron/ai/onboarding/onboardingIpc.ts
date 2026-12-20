@@ -12,8 +12,7 @@ import { normalizeProviderKind, readCatalog } from "../../catalog/catalogStore";
 import { connectionAuthSpec } from "../../catalog/vendorAuthSpec";
 import { defaultVendorAuthTypeForProviderKind } from "../../shared/catalog/vendorAuth";
 import type { VendorAuthSpec } from "../requestPipeline";
-import { priceQueryFromRequest } from "./vendorPriceRequest";
-import { readPublicPriceListing, readVendorPricePreview } from "./vendorPricePreview";
+import { quoteFinalRequest, quoteReferenceSpec } from "./vendorPricePreview";
 import { checkVendorAccountBalance, readModelSettingsAccount, readVendorAccountBalance } from "./vendorAccountBalance";
 import { modelClassOfVendor } from "../../telemetry/agentToolFailureTelemetry";
 import { modelConnectionAttempt } from "../../telemetry/modelConnectionTelemetry";
@@ -69,7 +68,7 @@ export function registerOnboardingIpc(): void {
 
   ipcMain.handle("nomi:onboarding:model-unit-prices", (event, vendorKey: string) => {
     assertTrustedSender(event);
-    return readModelUnitPrices(vendorKey, readPublicPriceListing);
+    return readModelUnitPrices(vendorKey, (query) => quoteReferenceSpec(query, readCatalog()));
   });
 
   ipcMain.handle("nomi:onboarding:model-usage", (event, vendorKey: string) => {
@@ -82,12 +81,11 @@ export function registerOnboardingIpc(): void {
     return readModelSettingsAccount(vendorKey, refresh === true);
   });
 
-  // 发送键上的约价：渲染层交来最终请求，这里只投影成询价、读公开价目（不带凭据的 GET）。
+  // 价格的唯一出口：渲染层交来最终请求，主进程「按最终请求体报价」（用户目录价优先，否则查入仓价目快照；本地同步、不联网、不带凭据）。
   // 约价只是显示——这条口不创建任务、不发生成请求、不产生花钱授权。
   ipcMain.handle("nomi:onboarding:vendor-price-preview", (event, payload) => {
     assertTrustedSender(event);
-    const query = priceQueryFromRequest(payload, readCatalog());
-    return query ? readVendorPricePreview(query) : null;
+    return quoteFinalRequest(payload, readCatalog());
   });
 
   // 官方供应商账户余额只读查询（与公开约价解耦，仅在余额不足时提示「还差 N 积分 · 去充值」）。

@@ -6,7 +6,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { HttpOperation, Mapping, Model, Vendor } from "../catalog/types";
 
 /** Transport identity is frozen on acceptance. Observation resolves credentials separately. */
-export type ReceiptRoute = {
+type ReceiptRoute = {
   vendorKey: string;
   modelKey: string;
   modeId: string;
@@ -20,6 +20,7 @@ export type ReceiptRoute = {
 };
 
 export type PaidSubmissionReceipt = ReceiptRoute & {
+  idempotencyKey?: string;
   remoteTaskId: string | null;
   taskId: string;
   acceptedAt: string;
@@ -47,6 +48,7 @@ export function checkpointPaidResponse(input: {
   model: Model;
   modeId?: string;
   mapping?: Mapping;
+  idempotencyKey?: string;
   remoteTaskId: string | null;
   taskId: string;
   rawAcceptance: unknown;
@@ -96,7 +98,7 @@ export function vendorForReceipt(receipt: PaidSubmissionReceipt, live?: Vendor):
  * `submissionOutbox` 与 `recoverAcceptedTask` 仍会据此立即结案为 `result_landing_failed`，不吞错也不死循环轮询。
  */
 export function checkpointProfileCreate(input: {
-  captureCreate?: { modeId?: string };
+  captureCreate?: { modeId?: string; idempotencyKey?: string };
   response: unknown;
   operation: HttpOperation;
   mapping: Mapping;
@@ -119,7 +121,7 @@ export function checkpointProfileCreate(input: {
   checkpointPaidResponse({
     vendor: input.vendor,
     model: input.model,
-    modeId: input.captureCreate.modeId,
+    ...input.captureCreate,
     mapping: { ...input.mapping, create: input.operation },
     source: "profile",
     remoteTaskId: identity.taskId || null,

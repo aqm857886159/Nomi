@@ -1,4 +1,4 @@
-import { selectPreviewAspectRatio } from '../preview/previewAspectRatios'
+import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { deleteAssetResult } from '../assets/deleteAssetResult'
 import { sameProjectAgentBinding } from '../../../electron/shared/projectBinding'
 import type { SpendQuoteLine } from '../../../electron/shared/contracts/spendQuote'
@@ -10,6 +10,7 @@ import {
 } from './capabilityProjectBinding'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
 import { peekCatalogModelOptions } from '../../config/modelCatalogCache'
+import { confirmProviderRemovalForAgent } from './providerRemovalConfirm'
 import { confirmGenerationGateForAgent, type GenerationGateConfirmPayload } from './generationGateConfirm'
 import { getDesktopBridge } from '../../desktop/bridge'
 import i18n from '../../i18n'
@@ -39,6 +40,7 @@ import {
   type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
 import { getDocumentSessionPort } from '../project/documentSessionPort'
+import { bindDocumentWrite } from '../../../electron/shared/agentCapabilities/documentWrite'
 import {
   SurfacePortWireError,
   type CapturedCanvasReadSnapshotHandleWire,
@@ -61,6 +63,7 @@ import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryb
 import { spendModelLine } from './spendCardModelLine'
 import { dedicatedSpendCardFor } from './spendCardByIntent'
 import { displayEditingPanelLayout, type EditingPanelLayoutPatch } from '../preview/editingPanelLayoutSlice'
+import { modelText } from '../ai/systemPrompt/modelText'
 
 // 能力核 A 模式实时桥 · 渲染层处理器。
 // 主进程把外部 MCP 的画布读/写/付费确认转发到这里（只在该项目正打开时路由），处理后回结果。单一真相源：画布读写复用 store 现成动作（readDocumentSnapshot / applyExternalGraph），
@@ -122,14 +125,14 @@ async function runProductionTextPlanner(input: {
           '只输出 JSON，不要 Markdown、解释或代码围栏。必须包含 title、anchors、shots；每个 shot 必须包含 index、durationSec、anchorIds、prompt。',
           '允许的 shot 字段：shotId、shotKind(image|video)、durationSec、anchorIds、prompt、modelKey、modelVendor、modeId、params、ffDesc、motionDesc、variationType(large|medium|small)、camIdx、continuity、keyframe。',
           'modelKey 与 modelVendor 是同一个模型身份的两半：原样保留就两个都保留；改 modelKey 必须同时给出新模型的 modelVendor，给不出就两个都删掉（交给默认模型），绝不能只改其中一个。',
-          `修改要求：${input.instruction || '保持原方案，只修正明显问题。'}`,
+          modelText`修改要求：${input.instruction || '保持原方案，只修正明显问题。'}`,
           '原分镜方案：',
           input.source || '',
         ].join('\n')
       : input.instruction
         ? [
             '你是短视频编剧。请在不改变事实的前提下，按修改要求改写下面的稿件。',
-            `修改要求：${input.instruction}`,
+            modelText`修改要求：${input.instruction}`,
             '原稿：',
             input.source || input.goal || '',
             '只输出改写后的完整稿件，不要解释。',
@@ -283,6 +286,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (op === CANVAS_SHOT_SETTLED_OP) return landObservedCanvasRun(parseCanvasShotSettledNotice(payload))
 
   // 画布读写**只能**作用于当前打开的项目（动 store → 必须是活动项目，否则串台）；目标≠活动 → 拒。
+  // 连接与模型属于整个应用，删除确认不要求打开项目。
   // 确认门（spend.confirm / plan.confirm）不在此限：AI 想在「非当前项目」生成/落方案时也弹全局卡，
   // 卡里标明项目名，确认后走盘落地（不动非活动 store）。这正是治静默黑洞的关键放开。
   //
@@ -292,7 +296,8 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   // · 实时面（timeline.read / timeline.write）——真相在打开的那个项目的 store 里，
   //   **没打开任何项目也算不匹配**（旧闸在这种情况放行，然后适配器抛没有下一步的 project_scope_required）。
   // · 其余 op 维持原来的「目标≠活动 → 拒」，只是错误换成了会点名的那一句。
-  if (!MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS.has(op) && op !== 'spend.confirm' && op !== 'plan.confirm' && projectId) {
+  if (!MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS.has(op) && op !== 'spend.confirm' && op !== 'plan.confirm'
+    && op !== 'provider.remove.confirm' && projectId) {
     const mismatched = MCP_REALTIME_SURFACE_CAPABILITY_OPS.has(op)
       ? projectId !== (activeId ?? '')
       : Boolean(activeId) && projectId !== activeId
@@ -338,19 +343,14 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
     case 'document.write': {
       // 文稿端口由项目会话层 owner 提供（基线永远在，编辑器挂载时是增强版），这里不再探「有没有编辑器」。
       const tools = getDocumentSessionPort()
-      const operation = data.operation === 'insert' || data.operation === 'replace' || data.operation === 'append'
-        ? data.operation
-        : null
-      const content = typeof data.content === 'string' ? data.content : ''
       const documentId = useWorkbenchStore.getState().activeDocumentId
-      if (!operation || !content || !documentId) {
-        throw new SurfacePortWireError('surface_port_unavailable')
-      }
+      if (!documentId) throw new SurfacePortWireError('surface_port_unavailable')
+      if (data.documentId !== undefined && data.documentId !== documentId) throw new SurfacePortWireError('capability_target_stale')
       const current = tools.readState()
+      const { input, anchor } = bindDocumentWrite({ operation: data.operation, content: data.content }, current.anchor)
       return tools.applyDocumentWrite({
-        operation,
-        content,
-        target: { kind: 'document', documentId, anchor: current.anchor },
+        ...input,
+        target: { kind: 'document', documentId, anchor },
         preconditions: { document: { revision: current.revision, contentHash: current.contentHash } },
       })
     }
@@ -378,6 +378,8 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       return confirmGenerationGateForAgent(data as GenerationGateConfirmPayload)
     case 'plan.confirm':
       return confirmPlanForAgent(data as PlanConfirmPayload)
+    case 'provider.remove.confirm':
+      return confirmProviderRemovalForAgent(data)
     case 'timeline.read': {
       if (data.operation === 'preview_timeline') {
         if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
@@ -493,13 +495,13 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
           ? (data.brief as Record<string, unknown>)
           : {}
       const lines = [
-        typeof brief.goal === 'string' ? `目标：${brief.goal}` : '',
-        typeof brief.audience === 'string' ? `受众：${brief.audience}` : '',
-        typeof brief.channel === 'string' ? `渠道：${brief.channel}` : '',
-        typeof brief.tone === 'string' ? `调性：${brief.tone}` : '',
-        typeof brief.durationSeconds === 'number' ? `时长：约 ${brief.durationSeconds} 秒` : '',
+        typeof brief.goal === 'string' ? modelText`目标：${brief.goal}` : '',
+        typeof brief.audience === 'string' ? modelText`受众：${brief.audience}` : '',
+        typeof brief.channel === 'string' ? modelText`渠道：${brief.channel}` : '',
+        typeof brief.tone === 'string' ? modelText`调性：${brief.tone}` : '',
+        typeof brief.durationSeconds === 'number' ? modelText`时长：约 ${brief.durationSeconds} 秒` : '',
         Array.isArray(brief.sellingPoints)
-          ? `卖点：${brief.sellingPoints.filter((value): value is string => typeof value === 'string').join('、')}`
+          ? modelText`卖点：${brief.sellingPoints.filter((value): value is string => typeof value === 'string').join('、')}`
           : '',
       ].filter(Boolean)
       return { text: await runProductionTextPlanner({ projectId, goal: lines.join('\n') }) }
@@ -666,7 +668,9 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       const { manifest } = createTimelineExportManifest({
         projectId: project || activeId || '',
         timeline: state.timeline,
-        aspectRatio: selectPreviewAspectRatio(state),
+        aspectRatio: selectCompositionAspectRatio(state),
+        resolution: selectCompositionResolution(state),
+        quality: selectCompositionQuality(state),
         generationNodes: useGenerationCanvasStore.getState().nodes,
       })
       return { manifest }
@@ -677,16 +681,18 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       if (typeof data.runId === 'string' && data.runId.trim()) {
         assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
       }
-      const { timeline } = createTimelineExportManifest({
+      const { timeline, manifest } = createTimelineExportManifest({
         projectId: project || activeId || '',
         timeline: state.timeline,
-        aspectRatio: selectPreviewAspectRatio(state),
+        aspectRatio: selectCompositionAspectRatio(state),
+        resolution: selectCompositionResolution(state),
+        quality: selectCompositionQuality(state),
         generationNodes: useGenerationCanvasStore.getState().nodes,
       })
       const webm = await exportTimelineToWebm({
         timeline,
-        aspectRatio: selectPreviewAspectRatio(state),
-        width: 1920,
+        aspectRatio: selectCompositionAspectRatio(state),
+        width: manifest.profile.width,
         autoDownload: false,
       })
       return { webmBytes: await webm.arrayBuffer() }

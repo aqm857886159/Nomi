@@ -24,7 +24,7 @@ export class LandingProjectNotOpenError extends Error {
 }
 
 /** 拿项目之后被收回（窗口被叫出来 / 换了项目 / 窗口重建）：这次落地取消，什么都不写。 */
-export class LandingLeaseRevokedError extends Error {
+class LandingLeaseRevokedError extends Error {
   readonly code = "landing_lease_revoked";
   constructor(readonly projectId: string, readonly why: "window_shown" | "project_changed" | "window_replaced", readonly projectName?: string) {
     super(`landing_lease_revoked: ${why}`);

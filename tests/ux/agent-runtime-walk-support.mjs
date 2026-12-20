@@ -2,10 +2,10 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // Shared, isolated Electron setup for the pi cutover's real user-task walks.
 // Business actions stay in the walks: this file only launches, observes and records.
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { once } from 'node:events'
-import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { descendantPids, launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_assert.mjs'
 import { AGENT_PANEL, COLLAPSED_SHELL, COLLAPSE_BUTTON, NOMI_ENTRY_COLLAPSED, ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
 import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_NON_APIMART_VENDOR, FIXTURE_TEXT_MODEL, FIXTURE_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -67,7 +67,6 @@ export const TOOL_RECEIPT = '[data-v4-block="tool"]'
  * 要看收据，先像用户那样点开它（`openProcess`）。
  */
 export const PROCESS = '[data-v4-block="process"]'
-export const TASK_CARD = '[data-v4-block="task"]'
 export const ERROR_BAR = '[data-v4-block="errorbar"]'
 export const QUEUE = '[data-v4-block="queue"]'
 export const QUEUE_ROW = `${QUEUE} > div[data-status]`
@@ -239,6 +238,27 @@ export async function stopRuntimeApp(app) {
   }
 }
 
+/**
+ * 走查手上那一个 App 的关。
+ * - 关在路上时再调（付费演练的网闸先发起关 App、不等它，finish 收尾再调一次）拿到的是同一个 promise：
+ *   等那一次关完，不把「正在关」当成「已经关了」。12-17 两晚演练就是第二次调直接返回，收尾删副本时 App 还在写。
+ * - 每次关之前拍下进程树（主进程 + 子孙 pid）记进 trees：主进程一退，子孙就过继给 init，事后按父子关系找不回来。
+ *   付费走查删隔离副本之前按它等树退干净（_paidRun.mjs 的 envKeyTeardown）。
+ */
+export function createAppCloser({ stop = stopRuntimeApp, treeOf = (pid) => [pid, ...descendantPids(pid)] } = {}) {
+  const trees = []
+  let stopping = null
+  function close(app) {
+    if (!app) return stopping ?? Promise.resolve()
+    let pid
+    try { pid = app.process()?.pid } catch { pid = undefined }
+    if (pid) trees.push(treeOf(pid))
+    stopping = stop(app).finally(() => { stopping = null })
+    return stopping
+  }
+  return { trees, close }
+}
+
 export async function finalizeRuntimeWalk(report, { error, result, cleanup = [], collect } = {}) {
   const failures = error ? [error] : []
   for (const action of cleanup) {
@@ -406,8 +426,8 @@ async function sendThrough(win, panel, text, label) {
   const input = win.locator(`${panel} ${COMPOSER_INPUT}`)
   await expect(input).toBeVisible()
   await input.fill(text)
-  // 发送钮空态是真 `disabled`（2026-09-06 拍板）：填完再点，别在空框上点。
-  await clickOrFail(win.locator(`${panel} ${COMPOSER_SEND}`), label)
+  // 运行中空框是停止，等草稿生效、按钮切回发送再点。
+  await clickOrFail(win.locator(`${panel} ${COMPOSER_SEND}[data-v4-send-intent="send"]`), label, { noWaitAfter: true })
 }
 
 export async function sendCreation(win, text) {
@@ -486,8 +506,9 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
   // 显式给出、并原样交给启动器：付费走查要在起 App 之前往这里放凭据钥匙（Windows 的 Local State，
   // 见 _realProfile.mjs），它必须和 App 真正用的 userData 是同一个目录，不能靠两边各自猜默认值。
   const userDataDir = path.join(tempRoot, 'user-data')
-  const outputDir = process.env.NOMI_WALK_OUT ? path.resolve(process.env.NOMI_WALK_OUT) : path.join(repoRoot, '.tmp', `pi-${name}-${mode}-${Date.now()}`)
-  fs.mkdirSync(outputDir, { recursive: true })
+  // 证据目录归 walkEvidenceDir 管：NOMI_WALK_OUT 点名了就用它，不点名在系统临时区新建 nomi-walk-*（夜跑红了按它收图）。
+  const outputDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
+  console.log('Evidence', outputDir)
   // safeStorage 的加密身份 = app 名。开发态跑的是仓库目录（package.json 的 `nomi`），
   // `--packaged` 跑的是打包后的 `Nomi`。给错只会解出 `locked`，模型照样显示为不可用。
   const fixture = await createAgentRuntimeFixture({
@@ -631,11 +652,12 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
     return previous
   }
 
-  async function stopApp() {
-    if (!current) return
+  const closer = createAppCloser()
+  const appProcessTrees = closer.trees
+  function stopApp() {
     const closed = current
     current = undefined
-    await stopRuntimeApp(closed.app)
+    return closer.close(closed?.app)
   }
 
   /**
@@ -667,7 +689,7 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
     })
   }
 
-  return { fixture, report, outputDir, settingsDir, userDataDir, start, newProject, snap, resizeWindow, stopApp, finish }
+  return { fixture, report, outputDir, settingsDir, userDataDir, appProcessTrees, start, newProject, snap, resizeWindow, stopApp, finish }
 }
 
 // ── 「说的 = 做的」：Agent 写文本节点正文之后，面板回执的字要等于登记的文案（中英各核一次）──────────

@@ -14,21 +14,36 @@
 //     这一类的特点是「本地全绿、真机静默失效」——没有门岗就只能靠花钱买教训。
 //   · **运输分支**：过渡补丁 T1 的「同一个值的 JSON 文本」那一支不进模型可见 schema。
 import { z, type ZodTypeAny } from "zod";
-import { zodToJsonSchema, ignoreOverride, type OverrideCallback } from "zod-to-json-schema";
+import { zodToJsonSchema, ignoreOverride, type OverrideCallback, type PostProcessCallback } from "zod-to-json-schema";
 
 
 import { JSON_TEXT_BRANCH_MARKER } from "./jsonArgTolerance";
 
 // `zodToJsonSchema` 的泛型签名会在 zod 的深层递归类型上把 tsc 顶爆
-// （TS2589 "Type instantiation is excessively deep"）。仓库里已有先例，
-// 同款处置：`mcpTransportSchemaFromZod.ts:29`。运行时行为一个字没变。
+// （TS2589 "Type instantiation is excessively deep"）。
 const convertToJsonSchema = zodToJsonSchema as unknown as (schema: unknown, options: Record<string, unknown>) => unknown;
 
 
 export type JsonSchemaObject = Record<string, unknown>;
 
+export const NON_BLANK_STRING_PATTERN = "\\S";
+export const NON_EMPTY_STRING_PATTERN = "[\\s\\S]";
+
+function isStringDef(def: z.ZodTypeDef): def is z.ZodStringDef {
+  return "typeName" in def && def.typeName === z.ZodFirstPartyTypeKind.ZodString;
+}
+
+// Inspect each leaf before the converter discards trim. A minimum checked
+// before trim still allows whitespace, even if the parsed result is empty.
+const preserveTrimmedMinimum: PostProcessCallback = (json, def) => {
+  if (!json || !isStringDef(def) || "pattern" in json || "format" in json || "allOf" in json || "anyOf" in json) return json;
+  const trim = def.checks.findIndex(check => check.kind === "trim");
+  if (trim < 0 || !def.checks.some((check, index) => index > trim && check.kind === "min" && check.value >= 1)) return json;
+  return { ...json, pattern: NON_BLANK_STRING_PATTERN };
+};
+
 /** Preserve ancestor cycles and explicitly lazy/recursive shared subtrees with local references.
- * Ordinary non-recursive schemas stay inline, keeping existing published profiles stable.
+ * Non-recursive sharing is decided after standardization, when the final cost is known.
  * https://json-schema.org/understanding-json-schema/structuring#recursion
  */
 function containsLocalReference(value: unknown): boolean {
@@ -53,6 +68,7 @@ const preserveRecursiveReference: OverrideCallback = (_def, refs, seen, forceRes
 const GENERATE_OPTIONS = {
   $refStrategy: "none",
   override: preserveRecursiveReference,
+  postProcess: preserveTrimmedMinimum,
   effectStrategy: "input",
   removeAdditionalStrategy: "strict",
 } as const;
@@ -60,7 +76,7 @@ const GENERATE_OPTIONS = {
 /**
  * 把过渡补丁 T1 的「同一个值的 JSON 文本」那一支从 `anyOf` 里摘掉。
  *
- * 传输层今天已经在做同一件事（`mcpTransportSchemaFromZod.ts:42-48`），理由也一样：
+ * 内部工具与 MCP 聚合在此共用同一份结构化分支。
  * 那条分支是给**执行边界**的运输容错，不是给模型的第二种写法；发布出去只会让模型
  * 以为「字符串也行」，然后一半的时候选它。新通路更进一步——容忍整个搬去
  * `prepareArguments`（校验之前），契约本身回到干净的 `z.array(...)`。
@@ -106,6 +122,78 @@ export function toPublishedJsonSchema(schema: ZodTypeAny): JsonSchemaObject {
 export const isObject = (value: unknown): value is JsonSchemaObject => !!value && typeof value === "object" && !Array.isArray(value);
 export const escapePointer = (value: string) => value.replace(/~/g, "~0").replace(/\//g, "~1");
 
+/** Resolve a single URI fragment against the original document, including escaped field names. */
+export function resolveSchemaPointer(root: JsonSchemaObject, ref: string): JsonSchemaObject | undefined {
+  if (!ref.startsWith("#")) return undefined;
+  let fragment: string;
+  try { fragment = decodeURIComponent(ref.slice(1)); } catch { return undefined; }
+  if (!fragment) return root;
+  if (!fragment.startsWith("/")) return undefined;
+  let node: unknown = root;
+  for (const token of fragment.slice(1).split("/")) {
+    const key = token.replace(/~1/g, "/").replace(/~0/g, "~");
+    if (!(isObject(node) || Array.isArray(node)) || !Object.prototype.hasOwnProperty.call(node, key)) return undefined;
+    node = (node as JsonSchemaObject)[key];
+  }
+  return isObject(node) ? node : undefined;
+}
+
+/** Structural identity ignores key order but preserves the order of alternatives. */
+export function stableStringify(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) => isObject(item)
+    ? Object.fromEntries(Object.keys(item).sort().map(key => [key, item[key]])) : item) ?? "null";
+}
+
+// Walk schema positions only. Business keys and enum values can themselves look like schemas.
+function walkSchemas(node: unknown, visit: (schema: JsonSchemaObject, path: string) => void, path = "#"): void {
+  if (!isObject(node)) return;
+  visit(node, path);
+  for (const key of ["properties", "$defs"]) {
+    if (isObject(node[key])) for (const [name, child] of Object.entries(node[key])) {
+      walkSchemas(child, visit, `${path}/${key}/${escapePointer(name)}`);
+    }
+  }
+  for (const key of ["items", "additionalProperties"]) walkSchemas(node[key], visit, `${path}/${key}`);
+  if (Array.isArray(node.anyOf)) node.anyOf.forEach((child, i) => walkSchemas(child, visit, `${path}/anyOf/${i}`));
+}
+
+function shareRepeatedSchemas(root: JsonSchemaObject, targets: string[]): void {
+  const groups = new Map<string, Set<JsonSchemaObject>>();
+  walkSchemas(root, (node, path) => {
+    if (node === root || !("properties" in node || "anyOf" in node || "items" in node)) return;
+    // A pointer into this subtree must still be able to walk through its ancestors.
+    if (targets.some(target => target.startsWith(path + "/"))) return;
+    const key = stableStringify(node);
+    if (key.length < 80) return;
+    const group = groups.get(key) ?? new Set<JsonSchemaObject>();
+    group.add(node);
+    groups.set(key, group);
+  });
+  const repeated = [...groups].filter(([, nodes]) => nodes.size >= 2)
+    .sort(([a], [b]) => b.length - a.length || (a < b ? -1 : 1));
+  const defs = isObject(root.$defs) ? root.$defs : {};
+  let index = 0;
+  for (const [, nodes] of repeated) {
+    // Larger subtrees go first. Only count live occurrences, including those inside earlier definitions.
+    const live: JsonSchemaObject[] = [];
+    walkSchemas(root, node => { if (nodes.has(node)) live.push(node); });
+    if (live.length < 2) continue;
+    while (Object.prototype.hasOwnProperty.call(defs, `d${index}`)) index++;
+    const name = `d${index}`;
+    const ref = { $ref: `#/$defs/${name}` };
+    // Exact serialized delta includes the first $defs wrapper or the next entry separator.
+    const entry = JSON.stringify({ [name]: live[0] }).length;
+    const cost = root.$defs ? entry - (Object.keys(defs).length ? 1 : 2) : entry + ',"$defs":'.length;
+    if (live.length * (JSON.stringify(live[0]).length - JSON.stringify(ref).length) <= cost) continue;
+    defs[name] = { ...live[0] };
+    root.$defs = defs;
+    for (const node of live) {
+      for (const key of Object.keys(node)) delete node[key];
+      Object.assign(node, ref);
+    }
+  }
+}
+
 /** Machine-stable wording shared with the information-preservation check, not a second schema. */
 export function runtimeConstraintDescription(keyword: string, value: unknown): string {
   return `${keyword}=${JSON.stringify(value)}.`;
@@ -122,6 +210,13 @@ export function toStandardModelSchema(schema: JsonSchemaObject): JsonSchemaObjec
     for (const [key, value] of Object.entries(node)) {
       // Converter dialect metadata is not part of function parameters (MCP defaults to 2020-12).
       if (key === "$schema") continue;
+      if (key === "minLength" && value === 1 && node.type === "string") {
+        if (node.pattern === NON_BLANK_STRING_PATTERN || node.pattern === NON_EMPTY_STRING_PATTERN) continue;
+        if (node.pattern === undefined && node.format === undefined) {
+          out.pattern = NON_EMPTY_STRING_PATTERN;
+          continue;
+        }
+      }
       // Not explicitly listed by OpenAI supported schemas. Preserve the constraints as instructions;
       // canonical Zod still owns defaults, string length and dynamic dictionary key validation.
       if (["default", "minLength", "maxLength", "propertyNames"].includes(key)) {
@@ -167,18 +262,17 @@ export function toStandardModelSchema(schema: JsonSchemaObject): JsonSchemaObjec
   // Moving tuple members / definitions also moves local reference targets. Rewrite only schemas,
   // never enum data or business property names. Longest-prefix matching handles deduplicated tuples.
   const locations = [...relocated].sort(([a], [b]) => b.length - a.length);
-  const rewrite = (node: unknown): void => {
-    if (!isObject(node)) return;
+  const targets: string[] = [];
+  walkSchemas(result, node => {
     if (typeof node.$ref === "string" && node.$ref.startsWith("#")) {
       const ref = node.$ref;
       const match = locations.find(([old]) => ref === old || ref.startsWith(`${old}/`));
       if (match) node.$ref = match[1] + ref.slice(match[0].length);
+      try { targets.push(decodeURIComponent(String(node.$ref))); }
+      catch { targets.push(ref); } // The standard checker reports malformed pointers.
     }
-    for (const key of ["properties", "$defs"]) if (isObject(node[key])) Object.values(node[key]).forEach(rewrite);
-    for (const key of ["items", "additionalProperties"]) rewrite(node[key]);
-    if (Array.isArray(node.anyOf)) node.anyOf.forEach(rewrite);
-  };
-  rewrite(result);
+  });
+  shareRepeatedSchemas(result, targets);
   return result;
 }
 
@@ -281,21 +375,3 @@ function collectConstFailures(node: unknown, pointer: string, out: string[]): vo
   }
 }
 
-/** 判别式 union 的分支值——给错误正文列「合法动作有哪些」用，不另抄一份名单。 */
-export function discriminatorValuesOf(schema: ZodTypeAny): readonly string[] {
-  let current: ZodTypeAny = schema;
-  for (;;) {
-    const def = current._def as { typeName?: string; schema?: ZodTypeAny };
-    if (def.typeName === z.ZodFirstPartyTypeKind.ZodDiscriminatedUnion) break;
-    if (def.typeName === z.ZodFirstPartyTypeKind.ZodEffects && def.schema) {
-      current = def.schema;
-      continue;
-    }
-    return [];
-  }
-  const union = current as unknown as z.ZodDiscriminatedUnion<string, z.ZodObject<z.ZodRawShape>[]>;
-  return union.options.map((option) => {
-    const field = option.shape[union.discriminator as string];
-    return String((field._def as { value?: unknown }).value ?? "");
-  });
-}

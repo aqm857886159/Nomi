@@ -35,7 +35,7 @@ export const zhAgentToolFailure = {
   capability_input_invalid: '它给的参数不对，这一步没有执行。',
   capability_target_stale: '它针对的那个对象已经变了，这一步没有执行。',
   capability_unsupported: '这件事在当前页面做不了，它会换一种做法。要做的话，到对应的页面再说一次。',
-  document_position_unavailable: '要用文稿里选中的那段或光标位置，得在创作页里说；不在创作页时，它只能读、改整篇。',
+  document_position_unavailable: '找不到文稿里的选区或光标位置。请在创作页选中文字或放好光标，再发送请求。',
   capability_receipt_unresolved: '这一步不确定做成了没有。先看一眼改动在不在，再决定要不要让它重做。',
   capability_invocation_unverified: '这次调用没通过校验，什么都没改。',
   capability_authority_invalid: '这次调用没有权限，什么都没改。',
@@ -67,6 +67,7 @@ export const zhAgentToolFailure = {
   problemDurationNone: '这个模型不能设时长，这一步没有执行。',
   problemReferenceOverCapacity: '参考素材最多 {{max}} 个，这一步没有执行。',
   problemReferenceRole: '这个模型不接这种参考用法，这一步没有执行。',
+  problemNeedsCanvas: '这份草稿带参考卡（视频要用它们的图），要在 Nomi 画布上生成，这一步没有执行。',
   // ── 兜底：本语言的一句人话，**不带码**（码给排查看，不给创作者看）──
   unknown: '这一步没做成。看一眼当前状态，再决定要不要让它重试。',
   // ── 结构化细节：「哪个字段 · 该填什么」（把信封里的字段摆出来，不是散文）──
@@ -113,7 +114,7 @@ export const enAgentToolFailure = {
   capability_input_invalid: 'It passed the wrong arguments, so the step did not run.',
   capability_target_stale: 'What it targeted has changed, so the step did not run.',
   capability_unsupported: 'That cannot be done on the current page; it will try another way. To do it, ask again from the page it belongs to.',
-  document_position_unavailable: 'Using the selected text or the cursor position in the script only works from the creation page; elsewhere it can only read or change the whole script.',
+  document_position_unavailable: 'The requested selection or cursor is unavailable. Select the text or place the cursor on the creation page, then send a new request.',
   capability_receipt_unresolved: 'Not sure whether that step went through. Check whether the change is there before asking it to redo it.',
   capability_invocation_unverified: 'That call failed verification. Nothing was changed.',
   capability_authority_invalid: 'That call was not authorized. Nothing was changed.',
@@ -141,6 +142,7 @@ export const enAgentToolFailure = {
   problemDurationNone: 'This model doesn’t take a duration, so the step did not run.',
   problemReferenceOverCapacity: 'This model takes at most {{max}} references, so the step did not run.',
   problemReferenceRole: 'This model doesn’t take a reference used that way, so the step did not run.',
+  problemNeedsCanvas: 'This draft has reference cards its videos must use, so it has to be generated on the Nomi canvas. The step did not run.',
   unknown: 'That step did not go through. Check the current state before deciding whether to retry.',
   argumentsWithField: 'Wrong argument: {{issue}}',
   issueRoot: 'arguments',

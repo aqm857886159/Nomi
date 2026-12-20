@@ -142,7 +142,7 @@ async function auditStandardCase(browser, testCase) {
     })(),
     heroFilmTrigger: Boolean(document.querySelector('.hero [data-open-dialog="launch-film"]')),
     macNoticeVisible: (() => {
-      const notice = document.querySelector('.mac-download-note')
+      const notice = document.querySelector('.hero .note')
       return Boolean(notice && getComputedStyle(notice).display !== 'none' && notice.getBoundingClientRect().height > 0)
     })(),
     releasesListingLinks: Array.from(document.querySelectorAll('a')).filter(
@@ -255,15 +255,17 @@ async function auditStandardCase(browser, testCase) {
     assert((await page.locator('#nav-links a[href="#community"]').count()) === 0, 'community link moved out of the top bar')
     await page.locator('.footer a[href="#community"]').click()
     // 平滑滚动：等二维码真的进了视口，而不是睡一段固定时间。
-    await page.waitForFunction(() => {
-      const rect = document.querySelector('#community-qr')?.getBoundingClientRect()
+    // 按页面的实际状态认码卡：群码没过期看群码卡；过期后页面只剩维护者码卡，就看它（不超时、不跳过）。
+    const qrSelector = (await page.locator('[data-community-qr]').getAttribute('data-expired')) === 'true' ? '[data-author-qr]' : '#community-qr'
+    await page.waitForFunction((selector) => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect()
       return Boolean(rect && rect.top < innerHeight && rect.bottom > 0)
-    })
-    const qrInView = await page.locator('#community-qr').evaluate((element) => {
+    }, qrSelector)
+    const qrInView = await page.locator(qrSelector).evaluate((element) => {
       const rect = element.getBoundingClientRect()
       return rect.top < innerHeight && rect.bottom > 0
     })
-    assert(qrInView && new URL(page.url()).hash === '#community', 'footer community link scrolls to the visible group QR')
+    assert(qrInView && new URL(page.url()).hash === '#community', 'footer community link scrolls to the visible QR card (group QR, or the maintainer QR once the group QR has expired)')
     await page.screenshot({ path: path.join(shotsDir, 'home-zh-desktop-community.png') })
   }
 
@@ -277,10 +279,10 @@ async function auditStandardCase(browser, testCase) {
     assert((await page.locator('#nav-links a[href="/pricing"]').isVisible()), 'mobile menu shows the pricing link')
     await page.keyboard.press('Escape')
     assert((await menu.getAttribute('aria-expanded')) === 'false', 'mobile menu closes on Escape')
-    await page.locator('#community-qr').scrollIntoViewIfNeeded()
+    await page.locator('[data-community-qr] .qr-card').first().scrollIntoViewIfNeeded()
     await page.screenshot({ path: path.join(shotsDir, 'home-zh-mobile-community.png') })
 
-    await page.locator('.mac-download-note [data-open-dialog="download-dialog"]').click()
+    await page.locator('.hero .note [data-open-dialog="download-dialog"]').click()
     await page.locator('#download-dialog').waitFor({ state: 'visible' })
     const guideFacts = await page.locator('#download-dialog').evaluate((dialog) => ({
       width: dialog.getBoundingClientRect().width,
@@ -458,29 +460,47 @@ async function auditDirectDownloads(browser) {
 }
 
 async function auditLocalePreference(browser) {
+  const hintAt = (page) => page.locator('[data-locale-hint]')
+  const isHintVisible = (page) => hintAt(page).evaluate((node) => !node.hidden)
+
+  // 没存过选择：看浏览器首选语言，只出提示、从不自动跳转
   const englishContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
   const englishPage = await englishContext.newPage()
-  await englishPage.goto(`${baseUrl}/`)
-  await englishPage.waitForURL(`${baseUrl}/en/`)
-  assert(new URL(englishPage.url()).pathname === '/en/', 'English browser preference redirects the default route once')
-  await englishPage.locator('[data-locale-choice="zh-CN"]').first().click()
-  await englishPage.waitForURL(`${baseUrl}/`)
   await englishPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
-  assert(new URL(englishPage.url()).pathname === '/', 'explicit Chinese choice overrides browser preference')
-  assert(
-    await englishPage.locator('html[lang="zh-CN"]').waitFor({ state: 'attached' }).then(() => true, () => false),
-    'explicit Chinese choice keeps the Chinese document',
-  )
+  assert(new URL(englishPage.url()).pathname === '/', 'English browser preference never redirects the default route')
+  assert(await isHintVisible(englishPage), 'English browser without a saved choice sees the language hint')
+  // 点提示条的叉：记下当前页语言，之后不再提示
+  await englishPage.locator('[data-locale-hint-close]').click()
+  assert(!(await isHintVisible(englishPage)), 'closing the hint hides it')
+  await englishPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(!(await isHintVisible(englishPage)), 'a closed hint stays hidden on the next visit')
   await englishContext.close()
 
+  // 已保存的选择优先于浏览器语言：英文浏览器存了英文，打开中文首页仍提示；存了中文则不提示
+  const savedContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
+  await savedContext.addInitScript(() => localStorage.setItem('nomi_locale', 'en'))
+  const savedPage = await savedContext.newPage()
+  await savedPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(new URL(savedPage.url()).pathname === '/', 'a saved English choice does not redirect the Chinese home either')
+  assert(await isHintVisible(savedPage), 'a saved choice that differs from the page language shows the hint')
+  await savedContext.close()
+
+  const savedZhContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
+  await savedZhContext.addInitScript(() => localStorage.setItem('nomi_locale', 'zh-CN'))
+  const savedZhPage = await savedZhContext.newPage()
+  await savedZhPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(!(await isHintVisible(savedZhPage)), 'a saved Chinese choice beats the English browser language')
+  await savedZhContext.close()
+
+  // 浏览器语言列表取第一个
   const priorityContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   await priorityContext.addInitScript(() => {
     Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['en-US', 'zh-CN'] })
   })
   const priorityPage = await priorityContext.newPage()
-  await priorityPage.goto(`${baseUrl}/`)
-  await priorityPage.waitForURL(`${baseUrl}/en/`)
-  assert(new URL(priorityPage.url()).pathname === '/en/', 'the first supported browser language wins')
+  await priorityPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(new URL(priorityPage.url()).pathname === '/', 'the first browser language does not redirect')
+  assert(await isHintVisible(priorityPage), 'the first supported browser language decides the hint')
   await priorityContext.close()
 
   const directContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 800 } })

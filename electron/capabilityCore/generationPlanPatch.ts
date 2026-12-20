@@ -17,6 +17,8 @@ import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle"
 import { generationTaskReference } from "../shared/agentCapabilities/taskReference";
 import { mergeNamedParameters, parameterChanges } from "../shared/generationParameterPatch";
 import type { ReferenceDemand } from "../shared/canvas/edgeAdmission";
+import { resolveAnchorIds } from "../shared/visualAnchorKind";
+import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
 
 /** 读盘归一只需要草稿的这几样（避免把 handler 的大类型拖进来）。 */
 type GenerationOperationLike = {
@@ -58,6 +60,9 @@ export type PlanPatchResolution = {
   /** 时长等参数在合法边界上发生确定性吸附时返回给调用方的说明。 */
   adjustments?: DraftParameterAdjustment[];
 };
+
+/** 改稿一并写到镜头信封上的字段（候选之外）：本镜引用的锚的 shotId（已按起草准入同一个函数解析）。空数组 = 全部解除。 */
+export type PlanPatchEnvelope = { readonly anchorIds: readonly string[] };
 
 /**
  * 两种参数，两种待遇（这条分界线是本刀的核心）：
@@ -204,8 +209,8 @@ export async function normalizeStoredDraft(input: {
   if (operation.state !== "draft") return { operation, clearedParameters: [] };
   const cleared = new Set<string>();
   let current = operation;
-  // 顶层候选与每一镜是同一段逻辑，走同一个循环（`shotId` 缺省 = 顶层）。
-  const units = [{ candidate: operation.candidate, shotId: undefined as string | undefined }, ...(operation.shots ?? [])];
+  // 有镜表时逐镜清理，顶层预览由镜头写口同步，避免重复改同一镜。
+  const units = operation.shots?.length ? operation.shots : [{ candidate: operation.candidate, shotId: undefined }];
   for (const unit of units) {
     const stripped = stripParametersNotAccepted(unit.candidate, registry, videoModelCandidates);
     if (stripped.cleared.length === 0) continue;
@@ -227,7 +232,7 @@ function recordObject(value: unknown, label: string): Record<string, unknown> {
 export async function executeCanvasPlanPatchBatch<Op extends {
   operationId: string;
   candidate: PlanCandidate;
-  shots?: ReadonlyArray<{ shotId: string; candidate: PlanCandidate }>;
+  shots?: ReadonlyArray<{ shotId: string; role?: string; anchorKind?: string; candidate: PlanCandidate }>;
 }>(input: {
   current: Op;
   params: Record<string, unknown>;
@@ -238,7 +243,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
   videoModelCandidates?: readonly VideoModelCandidate[];
   defaultModelForTaskKind?: SemanticGenerationCandidateDeps["defaultModelForTaskKind"];
   resolvePatchReferences: (projectId: string, value: unknown) => PlanCandidate["references"];
-  applyPatch: (patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>, now: string, shotId?: string) => Op | Promise<Op>;
+  applyPatch: (patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>, now: string, shotId?: string, envelope?: PlanPatchEnvelope) => Op | Promise<Op>;
 }): Promise<Record<string, unknown>> {
   const { current, params, projectId, operationId } = input;
   const batchEntries = Array.isArray(params.patches)
@@ -249,27 +254,22 @@ export async function executeCanvasPlanPatchBatch<Op extends {
         return { shotId: entryShotId, rawPatch: recordObject(rec.patch, `generation patches[${idx}].patch`) };
       })
     : [{
-        shotId: typeof params.shotId === "string" && params.shotId.trim() ? params.shotId.trim() : undefined,
+        shotId: params.shotId,
         rawPatch: recordObject(params.patch, "generation patch"),
       }];
 
-  const resolvedBatch: Array<{ shotId?: string } & PlanPatchResolution> = [];
+  const resolvedBatch: Array<{ shotId?: string; envelope?: PlanPatchEnvelope } & PlanPatchResolution> = [];
   const failures: Array<{ index: number; shotId?: string; error: unknown }> = [];
-  const validShotIds = (current.shots ?? []).map((shot) => shot.shotId);
 
   for (const [index, entry] of batchEntries.entries()) {
     try {
-      const { references: patchedReferences, ...patchRest } = entry.rawPatch as
-        Partial<Omit<PlanCandidate, "candidateId" | "revision">> & { references?: unknown };
+      const { shot: targetShot, baseCandidate } = resolveGenerationPatchTarget(current, entry.shotId);
+      // `storyboard` 是作者字段（锚 id 等），不是候选：从候选补丁里摘出来，锚 id 走信封那条线（见下）。
+      const { references: patchedReferences, storyboard: patchedStoryboard, ...patchRest } = entry.rawPatch as
+        Partial<Omit<PlanCandidate, "candidateId" | "revision">> & { references?: unknown; storyboard?: { anchorIds?: unknown } };
       const userPatch: Partial<Omit<PlanCandidate, "candidateId" | "revision">> = patchedReferences === undefined
         ? patchRest
         : { ...patchRest, references: input.resolvePatchReferences(projectId, patchedReferences) };
-      const targetShot = entry.shotId ? current.shots?.find((shot) => shot.shotId === entry.shotId) : undefined;
-      if (entry.shotId && !targetShot) {
-        const available = validShotIds.length ? ` Available shotIds: ${validShotIds.join(", ")}.` : "";
-        refuseArgument(`Generation shot not found: ${entry.shotId}.${available} Read the draft again and copy a shotId it actually lists.`);
-      }
-      const baseCandidate = targetShot?.candidate ?? current.candidate;
       const resolved = resolvePlanPatch({
         baseCandidate,
         userPatch,
@@ -277,9 +277,13 @@ export async function executeCanvasPlanPatchBatch<Op extends {
         videoModelCandidates: input.videoModelCandidates,
         ...(input.defaultModelForTaskKind ? { defaultModelForTaskKind: input.defaultModelForTaskKind } : {}),
       });
-      resolvedBatch.push({ shotId: entry.shotId, ...resolved });
+      // 改稿换了本镜引用的锚：同起草准入一个解析函数，写进信封；锚镜自己没有锚 id。
+      const envelope: PlanPatchEnvelope | undefined = targetShot && targetShot.role !== "anchor" && patchedStoryboard && Array.isArray(patchedStoryboard.anchorIds)
+        ? { anchorIds: resolveAnchorIds(patchedStoryboard.anchorIds, targetShot.shotId, current.shots ?? []) }
+        : undefined;
+      resolvedBatch.push({ shotId: targetShot?.shotId, ...resolved, ...(envelope ? { envelope } : {}) });
     } catch (error) {
-      failures.push({ index, shotId: entry.shotId, error });
+      failures.push({ index, shotId: typeof entry.shotId === "string" ? entry.shotId : undefined, error });
     }
   }
 
@@ -296,7 +300,7 @@ export async function executeCanvasPlanPatchBatch<Op extends {
   const adjustments: DraftParameterAdjustment[] = [];
   const changesets: Array<Record<string, unknown>> = [];
   for (const item of resolvedBatch) {
-    operation = await input.applyPatch(item.normalizedPatch, input.now(), item.shotId);
+    operation = await input.applyPatch(item.normalizedPatch, input.now(), item.shotId, item.envelope);
     if (item.modelNameResolved) resolvedNames.push(item.modelNameResolved);
     if (item.adjustments?.length) {
       for (const adj of item.adjustments) adjustments.push(item.shotId ? { ...adj, shotId: item.shotId } : adj);

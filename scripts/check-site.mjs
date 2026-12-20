@@ -17,6 +17,7 @@ const pair = (name, extraTests = []) => [
 export const SITE_STEPS = [
   node('site-data', '--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'),
   node('docs-site (tests)', '--test', './scripts/marketing/docs-site.node-test.mjs', './scripts/marketing/community-qr.node-test.mjs', './scripts/marketing/home-features-quickstart-resources.node-test.mjs', './scripts/marketing/calculator-changelog.node-test.mjs'),
+  node('alternatives (tests)', '--test', './scripts/marketing/alternatives.node-test.mjs'),
   node('marketing docs', 'scripts/build-marketing-docs.mjs', '--check'),
   node('marketing site', 'scripts/build-marketing-site.mjs', '--check'),
   node('sitemap', 'scripts/build-marketing-sitemap.mjs', '--check'),
@@ -29,6 +30,10 @@ export const SITE_STEPS = [
   ...pair('check-site-schema'),
   ...pair('check-site-descriptions'),
   ...pair('check-site-attribution'),
+  ...pair('check-site-orphan-lines'),
+  ...pair('check-site-notes'),
+  ...pair('check-site-layout'),
+  ...pair('check-site-no-lang-redirect'),
   node('marketing-home static', 'tests/ux/marketing-home.static.mjs'),
   node('marketing-libraries static', 'tests/ux/marketing-libraries.static.mjs'),
 ]

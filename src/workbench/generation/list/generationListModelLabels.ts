@@ -9,8 +9,8 @@ import { useGenerationCanvasStore } from '../../generationCanvas/store/generatio
 
 /**
  * 节点上选好的模型在目录里的那一行。和生成框同一个判据（modelOptionsAdapter.findModelOptionByIdentifier + 节点的模型地址）：
- * 目录里认得这个模型才算「已选」；认不得（没接供应商 / 已下架）就是没有。显示名（`useModelLabels`）与 Agent 付费卡逐镜估价
- * （`estimateNodePrice`，画布批量同一个函数）都从这一行来，不各查各的。
+ * 目录里认得这个模型才算「已选」；认不得（没接供应商 / 已下架）就是没有。显示名（`useModelLabels`）与 Agent 付费卡上的模型名
+ * 都从这一行来，不各查各的（价不在这里：逐镜价读价目主人，见 `useNodesPricePreview`）。
  */
 export function useNodeModelOption(): (node: GenerationCanvasNode | undefined) => ModelOption | undefined {
   const image = useModelOptionsState('image').options

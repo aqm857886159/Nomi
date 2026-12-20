@@ -40,35 +40,6 @@ function mediaFixture() {
   return { image, video: fs.readFileSync(videoPath), poster, referencePath, root, layers: LAYER_SPLIT_FIXTURE.map((layer) => buildPng(layer.width, layer.height, layer.rgba)) }
 }
 
-// 真 APIMart 的公开价目（不带 Key 的 GET）在假供应商这里回放 11-26 录下的原始响应，设置页单价和发送键约价读到的都是各模型自己的价。
-const publicPricing = JSON.parse(fs.readFileSync(path.join(repoRoot, 'tests/fixtures/apimart/media-pricing-api.json'), 'utf8'))
-
-/**
- * 假价目（只给 Seedream 5.5 的图层分离用；字段形状照 APIMart 公开价目接口，数是编的）：auto 按高档，30 层 ≈ 30 × 0.0282 美元，
- * 首张输入图免费 → 发送键印 8.46 积分。别的模型回放录下的真实公开价目，未录的照旧 404（价未知，不印数）。
- */
-const LAYER_SPLIT_PRICE = {
-  success: true,
-  data: {
-    model_name: 'seedream-5-5', membership: { category: 'image' },
-    layer_decomposition_paid_prices: { '1K': 0.0141, '2K': 0.0282 }, layer_decomposition_max_images: 100,
-    input_image_paid_price: 0.0035, input_image_first_free: true,
-  },
-}
-const IMAGE_PRICE_LIST = {
-  ...publicPricing.list,
-  data: {
-    ...publicPricing.list.data,
-    models: {
-      ...publicPricing.list.data.models,
-      image: [
-        ...publicPricing.list.data.models.image,
-        { id: 'seedream-5-5', specification: 'image', fixed_prices: { unit: 'usd_per_image' } },
-      ],
-    },
-  },
-}
-
 // APIMart Seedance 2.5 的两步（docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation，2026-11-26 取），替身照官方规则回：
 //   · `draft: true` 只收 480p（「resolution must be 480p … any other resolution, including 4k, returns HTTP 400」）；
 //   · `draft_task_id` 只收 model / draft_task_id / resolution（「do not resend inherited fields」「even identical values return 400」），
@@ -96,7 +67,7 @@ function parseJsonBody(body) {
   try { return JSON.parse(body) } catch { return null }
 }
 
-export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0, failTasks = 0, expiredDrafts = [] } = {}) {
+export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0, failTasks = 0, expiredDrafts = [], rejectSubmit = null } = {}) {
   const expired = new Set(expiredDrafts.map(String))
   let holdProcessing = false
   let dropsLeft = dropSubmits
@@ -133,15 +104,6 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
         res.writeHead(200, { 'content-type': 'image/png', 'content-length': bytes.length }); res.end(bytes); return
       }
       const pricingUrl = new URL(req.url || '/', 'http://fixture')
-      if (req.method === 'GET' && pricingUrl.pathname === '/api/pricing/models/all') { json(IMAGE_PRICE_LIST); return }
-      if (req.method === 'GET' && pricingUrl.pathname === '/api/pricing/model') {
-        const model = pricingUrl.searchParams.get('model')
-        if (model === 'seedream-5-5') { json(LAYER_SPLIT_PRICE); return }
-        const recorded = publicPricing.models[model]
-        if (recorded) json(recorded)
-        else json({ success: false, message: 'model not found' }, 404)
-        return
-      }
       if (req.url === '/v1/uploads/images') {
         setTimeout(() => json({ url: `${origin}/fixture/image.png` }), 25)
         return
@@ -153,6 +115,8 @@ export async function startFakeApimartServer({ pendingPolls = 0, dropSubmits = 0
         req.socket.destroy()
         return
       }
+      // 回放一份真实的服务商拒绝体：状态码 + 回包原样发回，不建任务（被拒的单不算 created）。
+      if (create && rejectSubmit) { json(rejectSubmit.body, rejectSubmit.status); return }
       const parsedBody = create ? parseJsonBody(body) : null
       const violation = create ? draftRuleViolation(parsedBody, tasks, expired) : null
       if (violation) { json({ code: 400, error: { message: violation, type: 'invalid_request_error' } }, 400); return }

@@ -12,7 +12,7 @@ import {
 import { currentProjectRevision, getApprovalReceiptAuthority } from '../capabilityCore/approvalReceiptRuntime'
 import { createProductionNotificationsListener } from './productionNotificationsDesktop'
 import type { ProductionRun, RunEvent } from './productionRunTypes'
-import { getRegisteredProductionRunService, registerProductionRunService, resetRegisteredProductionRunService } from './productionRunServiceRegistry'
+import { getRegisteredProductionRunService, registerProductionRunService } from './productionRunServiceRegistry';
 const listeners = new Set<(run: ProductionRun) => void>()
 export function subscribeProductionRunChanges(listener: (run: ProductionRun) => void): () => void {
   listeners.add(listener)
@@ -71,6 +71,3 @@ export function getProductionRunService(): ProductionRunService {
   return getRegisteredProductionRunService()
 }
 
-export function resetProductionRunServiceForTests(): void {
-  resetRegisteredProductionRunService()
-}

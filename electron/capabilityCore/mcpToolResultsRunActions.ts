@@ -1,4 +1,5 @@
 import { artifactVersionValue } from "./mcpToolResultsArtifact";
+import { publicDirectionCandidates } from "./mcpOperationResult";
 import {
   echoLine,
   L,
@@ -272,14 +273,7 @@ export function buildGateDecisionOutcome(
   const isDirection = gateId.startsWith("gate-direction-");
   const gates = Array.isArray(value.gates) ? (value.gates as Array<Record<string, unknown>>) : [];
   const decidedGate = gates.find((item) => str(item.gateId) === gateId);
-  const gateCandidates =
-    decidedGate && Array.isArray(decidedGate.directionCandidates)
-      ? (decidedGate.directionCandidates as Array<Record<string, unknown>>).map((candidate) => ({
-          key: str(candidate.key),
-          title: str(candidate.title),
-          oneLiner: str(candidate.oneLiner),
-        }))
-      : [];
+  const gateCandidates = publicDirectionCandidates(decidedGate?.directionCandidates);
   const chosenKey = str(args.choiceKey) || (decidedGate ? str(decidedGate.decidedChoiceKey) : "");
   const chosen =
     isDirection && chosenKey ? gateCandidates.find((candidate) => candidate.key === chosenKey) : undefined;

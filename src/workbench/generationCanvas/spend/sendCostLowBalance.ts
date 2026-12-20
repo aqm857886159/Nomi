@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { VendorAccountBalance } from '../../../../electron/shared/contracts/vendorAccountBalance'
-import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
-import { formatCreditValue } from './sendCostFormat'
+import type { VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { formatCreditValue, printableQuote, resolveSendCostVendorLabel } from './sendCostFormat'
 
 export type SendCostLowBalance = {
   shortfallCredits: number
@@ -18,12 +18,14 @@ export type SendCostLowBalance = {
  * - 余额明确小于本次约价：返回精确缺额文案「还差 N 积分」与「去充值」跳转地址。
  */
 export function resolveSendCostLowBalance(
-  quote: VendorPricePreview | undefined | null,
+  quote: VendorPriceQuote | undefined | null,
   balance: VendorAccountBalance | null,
   t: TFunction,
   locale: string,
+  vendorName?: string,
 ): SendCostLowBalance | null {
-  if (!quote || !Number.isFinite(quote.credits) || quote.credits <= 0) return null
+  // 即使未收窄的 IPC 值越过类型边界，也只接受正式报价。
+  if (!quote || !printableQuote(quote) || quote.credits === undefined) return null
   if (!balance || balance.unlimited || balance.remainCredits === null || !Number.isFinite(balance.remainCredits)) return null
   if (!balance.topUpUrl) return null
   const rawShortfall = quote.credits - balance.remainCredits
@@ -32,11 +34,12 @@ export function resolveSendCostLowBalance(
   const shortfallValue = formatCreditValue(rawShortfall, locale)
   const balanceValue = formatCreditValue(Math.max(0, balance.remainCredits), locale)
   const needValue = formatCreditValue(quote.credits, locale)
+  const vendor = resolveSendCostVendorLabel(t, vendorName ?? quote.vendorName, locale)
   return {
     shortfallCredits: rawShortfall,
     shortfallText: t('generationCommon.composer.sendCostLowBalance.shortfall', { value: shortfallValue }),
     topUpLabel: t('generationCommon.composer.sendCostLowBalance.topUp'),
-    topUpAriaLabel: t('generationCommon.composer.sendCostLowBalance.topUpAria', { value: shortfallValue }),
+    topUpAriaLabel: t('generationCommon.composer.sendCostLowBalance.topUpAria', { vendor, value: shortfallValue }),
     description: t('generationCommon.composer.sendCostLowBalance.description', {
       balance: balanceValue,
       need: needValue,

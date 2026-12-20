@@ -1,65 +1,41 @@
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { sourceIdentity } from '../../scripts/package-build-stamp.mjs'
+import { verifyBuild } from '../../scripts/package-build-stamp.mjs'
 
-const DEFAULT_STAMP_REL = path.join('dist-electron', '.source-tree')
-
-function resolvePath(repoRoot, filePath) {
-  return path.isAbsolute(filePath) ? filePath : path.join(repoRoot, filePath)
+function artifactsExist(repoRoot, requiredArtifacts) {
+  return requiredArtifacts.every((rel) => fs.existsSync(path.isAbsolute(rel) ? rel : path.join(repoRoot, rel)))
 }
 
-function readRecordedTree(stampPath) {
+/**
+ * 构建戳只有一个主人：`package-build-stamp.mjs`（dist 与 dist-electron 同一个 build-stamp.json）。
+ * 这里不再另记一份戳——另记的那份在干净检出里必然缺失，量具一重建就把主戳抹掉，
+ * 后面所有走真 Electron 的场景都被「构建产物比源码旧」拒跑（夜跑冒烟首次实跑 74/95 因此没数）。
+ * 过期 = 必需产物缺失，或主戳与当前源码不一致。
+ */
+export function isElectronDistStale({ repoRoot, requiredArtifacts, verify = verifyBuild }) {
+  if (!artifactsExist(repoRoot, requiredArtifacts)) return true
   try {
-    return fs.readFileSync(stampPath, 'utf8').trim()
+    verify(repoRoot)
+    return false
   } catch {
-    return null
+    return true
   }
 }
 
-function artifactsExist(repoRoot, requiredArtifacts) {
-  return requiredArtifacts.every((rel) => fs.existsSync(resolvePath(repoRoot, rel)))
-}
-
-/**
- * 复用仓库唯一的源码指纹主人 `package-build-stamp.mjs#sourceIdentity` 判断 dist-electron 是否过期：
- * 任一必需产物缺失、未写戳、或记录的源码 tree 哈希与当前工作区不一致，即判定过期。
- */
-export function isElectronDistStale({
-  repoRoot,
-  requiredArtifacts,
-  stampFile = DEFAULT_STAMP_REL,
-  computeTree = (dir) => sourceIdentity(dir).tree,
-}) {
-  if (!artifactsExist(repoRoot, requiredArtifacts)) return true
-  const recorded = readRecordedTree(resolvePath(repoRoot, stampFile))
-  if (!recorded) return true
-  return recorded !== computeTree(repoRoot)
-}
-
-/**
- * 产物缺失或源码 tree 变化时自动跑 `scripts/build-electron.mjs` 重建并写下最新 tree 戳，
- * 避免性能量具静默读到过期 `dist-electron` 产物。
- */
+/** 过期就走仓库唯一的整包构建（同 `pnpm run build`：写回两处主戳），而不是只重建 dist-electron。 */
 export function ensureFreshElectronDist({
   repoRoot,
   requiredArtifacts,
-  stampFile = DEFAULT_STAMP_REL,
-  computeTree = (dir) => sourceIdentity(dir).tree,
+  verify = verifyBuild,
   rebuild = () => {
-    execFileSync(process.execPath, [path.join(repoRoot, 'scripts/build-electron.mjs')], {
+    execFileSync(process.execPath, [path.join(repoRoot, 'scripts/package-build-stamp.mjs'), 'build'], {
       cwd: repoRoot,
       stdio: 'inherit',
     })
   },
 }) {
-  const stampPath = resolvePath(repoRoot, stampFile)
-  const currentTree = computeTree(repoRoot)
-  if (artifactsExist(repoRoot, requiredArtifacts) && readRecordedTree(stampPath) === currentTree) {
-    return false
-  }
+  if (!isElectronDistStale({ repoRoot, requiredArtifacts, verify })) return false
   rebuild()
-  fs.mkdirSync(path.dirname(stampPath), { recursive: true })
-  fs.writeFileSync(stampPath, `${currentTree}\n`, 'utf8')
   return true
 }

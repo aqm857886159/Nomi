@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useGenerationCanvasStore } from './generationCanvasStore'
-import { publishCanvasStageSize, visibleCanvasRect } from './canvasVisibleArea'
+import { registerCanvasViewMeasure, visibleCanvasRect } from './canvasVisibleArea'
 import { overlapsAny, rectOf, seed, videoBesideTallRow } from './derivedPlacement.testkit'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
@@ -13,10 +13,10 @@ function derive(sourceNodeId: string, kind: 'shot-table', nodeKind: 'shot_table'
 
 // 真机里画布已挂载、有可见区：addNode 先在可见区里找离期望点最近的空位（resolveInsertionPositionInAreaWith），
 // 这条路也必须按渲染矩形避让——2026-10-18 走查的拆解表正是从这条路落到竖图上的。
-// 舞台尺寸是模块级发布值、没有撤销入口，所以这组单独一个文件（每个测试文件各有一份模块状态）。
+// 舞台量法登记在模块里，所以这组单独一个文件（每个测试文件各有一份模块状态）。
 describe('派生节点落点 × 可见区', () => {
   beforeEach(() => {
-    publishCanvasStageSize({ width: 1680, height: 1000 }, { left: 0, top: 0, width: 1680, height: 1000 })
+    registerCanvasViewMeasure(() => ({ stage: { width: 1680, height: 1000 }, free: { left: 0, top: 0, width: 1680, height: 1000 } }))
     seed([])
   })
 

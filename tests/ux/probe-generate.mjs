@@ -1,6 +1,7 @@
 // 生成探针（规则13）：开示例项目 → 生成画布 → 选中单个节点 → 找单节点生成控件 →
 // 点单个生成（避开"全部生成"批量）→ 观察 loading/结果。会真实调 AI、花额度（用户已授权"都跑"）。
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey, paidSpendOpenedBy } from "./_paidProviderKey.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,9 +12,9 @@ fs.mkdirSync(shotsDir, { recursive: true });
 
 function onboardingEnv() {
   const out = {};
-  let key = process.env.NOMI_ONBOARDING_AGENT_KEY || "";
+  let key = paidProviderKey("NOMI_ONBOARDING_AGENT_KEY");
   const keyPath = path.join(repoRoot, ".secrets", "agent.key");
-  if (!key && fs.existsSync(keyPath)) { try { key = fs.readFileSync(keyPath, "utf8").trim(); } catch {} }
+  if (!key && paidSpendOpenedBy() && fs.existsSync(keyPath)) { try { key = fs.readFileSync(keyPath, "utf8").trim(); } catch {} }
   if (!key) return out;
   out.NOMI_ONBOARDING_AGENT_KEY = key;
   out.NOMI_ONBOARDING_AGENT_BASE_URL = process.env.NOMI_ONBOARDING_AGENT_BASE_URL || "https://dm-fox.rjj.cc/codex/v1";

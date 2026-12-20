@@ -18,6 +18,7 @@ import { isRetrievalStageCode, matchNomiErrorCode, tagNomiError } from '../../..
 import type { MediaDimensions } from '../nodes/nodeSizing'
 import { awaitMediaTransfer, describePhaseSilence } from './generationPhaseDeadline'
 import { isTerminalTaskStatus } from '../../../../electron/shared/taskStatus'
+import { isLocalTaskJobId } from '../../../../electron/shared/contracts/localTaskJobId'
 import { deriveProductionShotState, productionShotIdForNode } from '../../../../electron/shared/productionShotPhase'
 import { productionRunIdOf } from '../../production/productionShotOwnership'
 import { retryProductionRetrievalForNode } from '../../production/retryProductionRetrieval'
@@ -145,9 +146,10 @@ async function performRecoverNodeResult(
       transient: true,
       progress: {
         runId,
-        phase: 'still-generating',
-        message: i18n.t('generationCommon.recoverable.retrievingResult'),
+        heartbeat: { phase: 'still-generating', message: i18n.t('generationCommon.recoverable.retrievingResult') },
         ...(payload.taskId ? { taskId: payload.taskId } : {}),
+        // 重新取回的是本机任务：这次取回照样能按任务号停（和第一次发出去时同一条路）；别的供应商没有能停上游的路。
+        ...(payload.taskId && isLocalTaskJobId(payload.taskId) ? { cancel: { via: 'local-job' as const, jobId: payload.taskId } } : {}),
       },
     })
 
@@ -201,13 +203,14 @@ async function performRecoverNodeResult(
             ? current.progressPercent
             : undefined
           const phase = percent !== undefined ? 'generating' : 'still-generating'
+          const taskId = payload.taskId || current.id
+          // 心跳和上游报的百分比各走各的栏：回包没带百分比的那一圈不会抹掉上一圈报过的数。
           await deliverRunOutcome(target, id, { kind: 'progress', runId, transient: true, progress: {
-            runId,
-            phase,
-            message: narrateProgress(phase, { elapsedMs: Date.now() - startedAt }),
-            taskId: payload.taskId || current.id,
-            ...(percent !== undefined ? { percent } : {}),
+            runId, taskId, heartbeat: { phase, message: narrateProgress(phase, { elapsedMs: Date.now() - startedAt }) },
           } })
+          if (percent !== undefined) {
+            await deliverRunOutcome(target, id, { kind: 'progress', runId, transient: true, progress: { runId, taskId, report: { percent } } })
+          }
         }
         await delay(pollIntervalMs)
         if (options?.transient && !isProjectExecutionContextCurrent(project)) {

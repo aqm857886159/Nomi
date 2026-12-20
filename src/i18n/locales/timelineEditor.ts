@@ -1,8 +1,14 @@
 export const zhTimelineEditor = {
+  frameDisabled: {
+    noResult: '组里的视频或剪辑还没有生成结果，先生成后再进时间轴',
+    notMovingImage: '组里目前只有图片或非视频节点，整组进时间轴只收已生成的视频或剪辑',
+    mixed: '组里的视频还没有生成结果（图片等非视频节点不随整组进时间轴），先生成视频后再试',
+  },
   // 新建文字轨道片段的默认内容(用户随后会改写;跟界面语言走,不是固定中文)。
   defaultTitleText: '标题',
   defaultSubtitleText: '字幕文字',
-  arranged: '已把 {{count}} 个镜头按镜序排进时间轴',
+  arranged_one: '已把 {{count}} 个镜头按镜序排进时间轴',
+  arranged_other: '已把 {{count}} 个镜头按镜序排进时间轴',
   noShots: '生成区还没有镜头——先去生成区生成几个镜头再拼片',
   storyboardScopeRequired: '请先在“创作”中选中要剪辑的分镜方案',
   regenerate: '重新生成这个镜头',
@@ -159,9 +165,15 @@ type TranslationShape<T> = {
 }
 
 export const enTimelineEditor = {
+  frameDisabled: {
+    noResult: 'The videos or clips in this group have no generated results yet — generate them first',
+    notMovingImage: 'This group only has images or non-video nodes — group timeline placement only includes generated videos or clips',
+    mixed: 'The videos in this group have no results yet (images and non-video nodes are skipped) — generate a video first',
+  },
   defaultTitleText: 'Title',
   defaultSubtitleText: 'Subtitle text',
-  arranged: 'Arranged {{count}} shots on the timeline in shot order',
+  arranged_one: 'Arranged 1 shot on the timeline in shot order',
+  arranged_other: 'Arranged {{count}} shots on the timeline in shot order',
   noShots: 'There are no shots in Generation yet. Generate a few shots before arranging.',
   storyboardScopeRequired: 'Select the storyboard design to edit in Creation first',
   regenerate: 'Regenerate this shot',

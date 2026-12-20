@@ -6,7 +6,7 @@ import { findPriceMentions, pageText, priceBlockProblems } from '../../scripts/c
 import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
 import { formatExpiry, groupQrExpiredForBuild } from '../../scripts/marketing/community-qr.mjs'
 import { contentByLocale, shared } from '../../scripts/marketing/content.mjs'
-import { PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
+import { PRICE_ESTIMATE_LABELS, PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
 import { serifSubset } from '../../scripts/marketing/shell.mjs'
 import { renderHomepage } from '../../scripts/marketing/template.mjs'
 
@@ -90,8 +90,8 @@ const files = [
 
 expect(/<html lang="zh-CN">/.test(zh), 'Chinese lang is static')
 expect(/<html lang="en">/.test(en), 'English lang is static')
-expect(/<h1>不收订阅费的<br \/>商业级 AI 视频画布<\/h1>/.test(zh), 'Chinese headline is the approved one')
-expect(/<h1>Pro-grade AI video canvas\.<br \/>No subscription\.<\/h1>/.test(en), 'English headline is the approved one')
+expect(/<h1><span class="title-line">不收订阅费的<\/span><span class="title-line">商业级 AI 视频画布<\/span><\/h1>/.test(zh), 'Chinese headline is the approved one')
+expect(/<h1><span class="title-line">Pro-grade AI video canvas\.<\/span><span class="title-line">No subscription\.<\/span><\/h1>/.test(en), 'English headline is the approved one')
 const retiredSlogans = ['模型按原价', '按原价', '供应商原价', 'Models at their real price', 'at their real price', 'no markup', 'No markup', '0 抽成', '把 AI 视频的成本', 'Bring the cost of AI video', "provider’s price"]
 for (const slogan of retiredSlogans) expect(!zh.includes(slogan) && !en.includes(slogan), `retired slogan stays gone: ${slogan}`)
 
@@ -137,7 +137,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
 
   // 价格：只有 prices.mjs 那张对照表能写价（D-1207-site-style-a），表里带核对日期和「金额为预估」；块外一个报价都没有。
   expect((html.match(/data-price-table/g) || []).length === 1, 'one price table on the homepage')
-  expect(html.includes(PRICE_NOTES[locale]), 'the price table carries the checked date and the estimate note')
+  expect(html.includes(PRICE_NOTES[locale]) && html.includes(PRICE_ESTIMATE_LABELS[locale]), 'the price table carries the source + checked date once and marks the amount column as an estimate')
   expect(priceBlockProblems(html).length === 0, `price table is clean: ${priceBlockProblems(html).join('; ')}`)
   expect(findPriceMentions(pageText(html)).length === 0, 'no price outside the price table')
   expect(/<td class="price-official"><s>\$[\d.]+<\/s><\/td>/.test(html), 'the official price is struck through')
@@ -181,9 +181,11 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(!html.includes('AI 剪辑') && !html.includes('AI editing.'), 'community copy dropped the retired AI-editing narrative')
   expect(html.includes(`macOS ${macFloor}+`), `macOS minimum version matches what Electron ${electronMajor} requires`)
   expect(html.includes(`"softwareVersion":"${releaseVersion}"`), 'structured data matches the release version')
-  expect(html.includes('navigator.languages') && html.includes('find(Boolean)'), 'browser locale priority logic is embedded')
-  expectBefore(html, "if (location.pathname !== '/') return", '<link rel="stylesheet"', 'browser locale resolves before styles and body can paint')
+  // 语言建议条取代了按浏览器语言自动跳转：提示条在页面里、默认隐藏，由脚本按首选语言显示；任何地方都没有自动跳转。
+  expect(html.includes('data-locale-hint') && html.includes('data-locale-hint-close') && /data-locale-hint[^>]*\bhidden\b/.test(html), 'locale hint bar is in the page and hidden by default')
+  expect(html.includes('navigator.languages') && html.includes('data-hint-prefix') && !html.includes("location.replace('/en/'"), 'locale hint reads the browser language but never redirects')
   expect(html.includes('localStorage.setItem(localeKey'), 'explicit locale preference is persisted')
+  expect(html.includes('savedLocale === localeHint.dataset.currentLocale'), 'locale hint follows the saved choice first, browser language only when nothing is saved')
   expect(html.includes("params.get('download') === '1'"), 'one-shot website download intent is embedded')
   expect(html.includes("for (const key of ['download', 'source', 'platform', 'arch'])"), 'one-shot download parameters are cleared')
   expect(html.includes("matchMedia('(prefers-reduced-motion: reduce)')") && html.includes('navigator.connection?.saveData'), 'the film loop respects reduced motion and save-data')
@@ -219,7 +221,7 @@ const macFirstOpen = [
 ]
 for (const { locale, home, quickstart, names, monterey, rightClick } of macFirstOpen) {
   const guides = [...home.matchAll(/<section class="mac-install-guide" data-mac-install-guide>([\s\S]*?)<\/section>/g)].map((match) => match[1])
-  const tip = /<p class="tip">([\s\S]*?)<\/p>/.exec(quickstart)?.[1] ?? ''
+  const tip = (quickstart.match(/<p class="note"[^>]*>[\s\S]*?<\/p>/g) ?? []).find((item) => names.every((name) => item.includes(name))) ?? ''
   expect(guides.length === 2, `${locale} macOS guide renders in the dialog and the no-JS fallback`)
   for (const [where, text] of [...guides.map((guide) => ['guide', guide]), ['quickstart tip', tip]]) {
     expect(names.every((name) => text.includes(name)), `${locale} ${where} sends a blocked first launch to ${names.join(' → ')}`)

@@ -220,7 +220,7 @@ describe('转写语言随输入派生', () => {
     const code = source.split('\n').filter((line) => !line.trim().startsWith('*') && !line.trim().startsWith('//')).join('\n')
     expect(code).not.toMatch(/language:\s*['"]zh['"]/)
     expect(source).toContain('transcribeLanguage()')
-    // 报价与调用看的是同一个值：spend plan 的那一行也带上它。
-    expect(source).toContain('parameters: { language: transcribeLanguage() }')
+    // 报价与调用看的是同一个值：spend plan 那一行的请求（交给价目主人的那一份）也带上它。
+    expect(source).toContain('extras: { language: transcribeLanguage() }')
   })
 })

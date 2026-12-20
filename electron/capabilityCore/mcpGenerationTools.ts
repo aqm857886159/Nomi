@@ -12,10 +12,6 @@ import {
   type PlanCandidate,
 } from "./executionContract";
 import {
-  deriveShotPrice,
-  type ShotPrice,
-} from "../productionRun/shotPricing";
-import {
   addShotsGuidance,
   createMultiShotCreateHelpers,
   patchStoryboardAuthoring,
@@ -108,7 +104,6 @@ type PlanningCallContext = {
   deps: GenerationPlanningCallDependencies;
   documentPlans: DocumentPlansAuthoring;
   now: () => string;
-  priceForCandidate: (candidate: PlanCandidate) => ShotPrice;
   contractFor: (candidate: PlanCandidate, projectId: string) => ReturnType<typeof compileExecutionContract>;
   resolvePatchReferences: (projectId: string, value: unknown) => PlanCandidate["references"];
   extendedReceipt: (
@@ -365,7 +360,7 @@ async function handlePlanPatchOperation(
     videoModelCandidates: ctx.deps.videoModelCandidates,
     defaultModelForTaskKind: ctx.deps.defaultModelForTaskKind,
     resolvePatchReferences: ctx.resolvePatchReferences,
-    applyPatch: (patch, now, shotId) => ctx.deps.operations.patch(lease.projectId, operationId, patch, now, shotId, input.storyboardTarget),
+    applyPatch: (patch, now, shotId, envelope) => ctx.deps.operations.patch(lease.projectId, operationId, patch, now, shotId, input.storyboardTarget, envelope),
   });
 }
 
@@ -444,7 +439,7 @@ async function handleGateRequestOperation(
   // （`generation_pricing_unknown`）。用户拍板删掉：内置 204 个模型一条 pricing 都没有，
   // 这条拒绝等于「我们没建价格标尺 → 你不准干活」。要防的「未知被当成 0 元」由授权信封的
   // 类型守（`price.maximum: number | null` + `budget.unknownJobCount`），不靠拒绝生成来防。
-  const price = ctx.priceForCandidate(candidate);
+  const price = ctx.deps.resolveShotPrice(candidate);
   const authorization = needsSeal && ctx.deps.prepareAuthorization
     ? await ctx.deps.prepareAuthorization({ lease, operation: base, contract, ...(multiShotSeal ? { multiShot: multiShotSeal } : {}) })
     : undefined;
@@ -456,7 +451,7 @@ async function handleGateRequestOperation(
   const expiresAt = new Date(Date.parse(ctx.now()) + 10 * 60 * 1000).toISOString();
   // P4 S4: for a multi-shot operation, build the real display.shots (the S3a card's data) and use the
   // PLAN-LEVEL cost as the receipt ceiling. A single-shot op omits `shots` → flat card, unchanged.
-  const multiShot = buildMultiShotGateProjectionFor(ctx.deps, ctx.priceForCandidate, sealed, scope);
+  const multiShot = buildMultiShotGateProjectionFor(ctx.deps, sealed, scope);
   if (multiShot) {
     return buildMultiShotGateReceipt({ sealed, operationId, projectId: lease.projectId, contract, multiShotSeal, multiShot, outputKinds: gateResolved.outputKinds, expiresAt, readiness });
   }
@@ -525,10 +520,6 @@ async function dispatchOperationCapability(
  */
 function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans: DocumentPlansAuthoring) {
   const now = deps.now ?? (() => new Date().toISOString());
-  // P4 S2: derive a candidate's real per-shot price from the catalog pricing. Unknown (never a
-  // fabricated 0) when there is no resolver, no pricing row, disabled pricing, or no base cost.
-  const priceForCandidate = (candidate: PlanCandidate): ShotPrice =>
-    deriveShotPrice({ candidate, resolvePricing: (providerId, modelId) => deps.resolveModelPricing?.(providerId, modelId) });
   const contractFor = (candidate: PlanCandidate, projectId: string) => compileCandidateContract(deps, candidate, projectId);
   const resolvePatchReferences = (projectId: string, value: unknown) => resolvePatchReferencesFor(deps, projectId, value);
   /** 补进一份文稿方案后的回执：草稿还是那份（id 不变），补上的行与它们的 id 在 `storyboardExtended` 里。 */
@@ -544,7 +535,7 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
     parsers: { candidateFrom, record },
     normalizeVideoCandidate: (candidate) => normalizeVideoCandidate(candidate, deps.videoModelCandidates),
     compileContract: contractFor,
-    priceForCandidate,
+    priceForCandidate: deps.resolveShotPrice,
     ...(deps.defaultModelForTaskKind ? { defaultModelForTaskKind: deps.defaultModelForTaskKind } : {}),
     ...(deps.assertReferencesResolvable ? { assertReferencesResolvable: deps.assertReferencesResolvable } : {}),
     ...(deps.resolveAssetReferenceIdentity ? { resolveAssetReferenceIdentity: deps.resolveAssetReferenceIdentity } : {}),
@@ -552,7 +543,7 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
   /** 起草准入（多镜 / 补镜 / 单镜同一套：合成 → 归一 → 身份 → 参数值），住 `generationDraftAdmission.ts`。 */
   const { admitDraftShots, admitSingleCandidate } = createDraftAdmission({ ...deps, candidateFrom, resolveCreateShots });
   const ctx: PlanningCallContext = {
-    deps, documentPlans, now, priceForCandidate, contractFor, resolvePatchReferences, extendedReceipt, sealMultiShotFor, admitDraftShots, admitSingleCandidate,
+    deps, documentPlans, now, contractFor, resolvePatchReferences, extendedReceipt, sealMultiShotFor, admitDraftShots, admitSingleCandidate,
   };
 
   return async (input: PlanningInput): Promise<unknown> => {
@@ -567,9 +558,8 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
       : `op-${crypto.randomUUID()}`;
     if (input.capability === "create") return handleCreateOperation(ctx, input, input.lease, operationId);
     const stored = await readOperationAllowMissing(deps.operations.read, input.lease.projectId, operationId);
-    if (!stored) return dispatchOperationCapability(ctx, input, input.lease, operationId, null, []);
-    // 读盘归一（**唯一**的存量残留清理点）：所有 capability 都经这里，所以读出来的就是干净的、
-    // 而且已落盘。逐入口补会漏——上一轮就漏在 gate_request 上（预览看得见、点确认时炸）。
+    // 改稿由 resolvePlanPatch 验址后只清理目标镜，preview、gate_request 等读点共用整稿清理。
+    if (!stored || input.capability === "plan") return dispatchOperationCapability(ctx, input, input.lease, operationId, stored, []);
     const normalizedDraft = await normalizeStoredDraft({
       operation: stored,
       projectId: input.lease.projectId,
@@ -601,7 +591,7 @@ export function createGenerationPlanningHandler<Call extends GenerationCallCatal
       ...shared,
       registry: call.registry,
       providerReadiness: call.providerReadiness,
-      resolveModelPricing: call.resolveModelPricing,
+      resolveShotPrice: call.resolveShotPrice,
       defaultModelForTaskKind: call.defaultModelForTaskKind,
       get videoModelCandidates() { return call.videoModelCandidates; },
       ...inCall,

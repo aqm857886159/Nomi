@@ -1,0 +1,422 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-15-composition-aspect",
+  "problem_type": "分镜意图、素材推断与成片设置缺乏统一优先级",
+  "symptom": "W1-E 横屏分镜排入方形首镜后导出清单变为 1080×1080，预期 1920×1080。",
+  "direct_cause": "首片写入只识别手动画幅，分镜中的 16:9 从未进入该判据。",
+  "class_root": "成片规格分散在窗口、项目与分镜状态，提交剪辑与历史旅行均能独立推断画幅。",
+  "affected_population": [
+    "从分镜排片、采纳生成结果或直接插入素材的创作者与 Agent"
+  ],
+  "scope_paths": [
+    "src/workbench/timeline/composition.ts",
+    "src/workbench/timeline/timelineTypes.ts",
+    "src/workbench/timeline/timelineMath.ts",
+    "src/workbench/workbenchStore.ts",
+    "src/workbench/workbenchStoreLifetime.ts",
+    "src/workbench/workbenchDocumentSlice.ts",
+    "src/workbench/adoption/adoptionStorePorts.ts",
+    "src/workbench/adoption/adoptionApply.ts",
+    "src/workbench/preview/previewAspectRatios.ts",
+    "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/inspector/PreviewInspector.tsx",
+    "src/workbench/project/projectRecordSchema.ts",
+    "src/workbench/project/projectNormalize.ts",
+    "src/workbench/project/workbenchProjectContent.ts",
+    "src/workbench/project/workbenchProjectSession.ts",
+    "src/workbench/project/projectRepository.ts",
+    "src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts",
+    "src/workbench/generationCanvas/agent/storyboardTimelinePlan.ts",
+    "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+    "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+    "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+    "src/workbench/timeline/agent/exportToolCall.ts",
+    "src/workbench/timeline/agent/timelineFrameRead.ts",
+    "src/workbench/capability/capabilityApplyHandler.ts",
+    "src/ui/app-shell/shell/ShellTopBar.tsx",
+    "src/devlab/designLab/editing/editingLabKit.tsx",
+    "src/workbench/creation/storyboard/activeStoryboardDesign.ts"
+  ],
+  "entry_points": [
+    "分镜编辑和排片",
+    "采纳桥及直接入轨",
+    "历史旅行",
+    "项目读写与预览、导出"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "画幅权限、旧工程的字段与编辑语义由 Nomi 自己定义。",
+  "invariants": [
+    "分镜选择 16:9 后方图必须成功入轨且清单保持 1920×1080。空白项目首个竖屏画面应匹配 9:16，后续素材不再改写。",
+    "开旧工程零写盘，编辑后仅在 timeline 中保存成片规格。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/timeline/composition.ts",
+    "tests": [
+      "src/workbench/preview/previewAspectOnInsert.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-14",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/editing/editingLabKit.tsx",
+      "symbol": "normalizeComposition"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "symbol": "selectCompositionAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/app-shell/shell/ShellTopBar.tsx",
+      "symbol": "selectCompositionResolution"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/adoption/adoptionApply.ts",
+      "symbol": "landingContent"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "selectCompositionAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "selectCompositionResolution"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "symbol": "selectCompositionQuality"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/activeStoryboardDesign.ts",
+      "symbol": "selectActiveStoryboardDesign"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/agentStoryboardDesign.ts",
+      "symbol": "selectCompositionAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "selectActiveStoryboardDesign"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "isPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/applyCanvasToolCall.ts",
+      "symbol": "selectCompositionAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts",
+      "symbol": "isPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/agent/storyboardTimelinePlan.ts",
+      "symbol": "storyboardDesignIdOf"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "selectCompositionAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "selectCompositionResolution"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "selectCompositionQuality"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "PREVIEW_RATIOS"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewAspectRatios.ts",
+      "symbol": "PREVIEW_RATIOS"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "selectCompositionAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "selectCompositionResolution"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "selectCompositionQuality"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "PREVIEW_RATIOS"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectNormalize.ts",
+      "symbol": "isPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectNormalize.ts",
+      "symbol": "normalizeComposition"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectRecordSchema.ts",
+      "symbol": "createDefaultComposition"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "createDefaultComposition"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/workbenchProjectContent.ts",
+      "symbol": "persistedTimelineScale"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/exportToolCall.ts",
+      "symbol": "isPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/exportToolCall.ts",
+      "symbol": "selectCompositionAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/exportToolCall.ts",
+      "symbol": "selectCompositionResolution"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/exportToolCall.ts",
+      "symbol": "selectCompositionQuality"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/timelineFrameRead.ts",
+      "symbol": "selectCompositionAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/composition.ts",
+      "symbol": "CompositionAspectAuthority"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/composition.ts",
+      "symbol": "isPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/composition.ts",
+      "symbol": "selectCompositionAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/composition.ts",
+      "symbol": "selectCompositionResolution"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/composition.ts",
+      "symbol": "selectCompositionQuality"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineMath.ts",
+      "symbol": "isPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/timelineTypes.ts",
+      "symbol": "CompositionAspectAuthority"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchDocumentSlice.ts",
+      "symbol": "isPreviewAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchDocumentSlice.ts",
+      "symbol": "selectCompositionAspectRatio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "createDefaultComposition"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "normalizeComposition"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "persistedTimelineScale"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/workbenchStoreLifetime.ts",
+      "symbol": "createDefaultComposition"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/adoption/adoptionStorePorts.ts",
+      "symbol": "resolveCompositionAspect"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "setCompositionAspect"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts",
+      "symbol": "setCompositionAspect"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "setCompositionAspect"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "setCompositionResolution"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/inspector/PreviewInspector.tsx",
+      "symbol": "setCompositionQuality"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/project/workbenchProjectSession.ts",
+      "symbol": "setTimeline"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/composition.ts",
+      "symbol": "resolveCompositionAspect"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/workbenchDocumentSlice.ts",
+      "symbol": "resolveCompositionAspect"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/workbenchStore.ts",
+      "symbol": "resolveCompositionAspect"
+    }
+  ],
+  "door_reduction": {
+    "before": 48,
+    "after": 56,
+    "why_not": "预览、导出、Agent 各读同一份项目设置。新建、旧项目读入、分镜编辑和排片、首镜提交与历史旅行有不同的调用时机，写入共用一条优先级规则。"
+  },
+  "generality_proof": "通过同一事件函数处理分镜、手动、首次视觉提交及历史快照。媒体只能影响仍为默认且首次出现画面的工程，素材种类和入口不影响权限。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/timeline/composition.ts",
+      "symbol": "resolveCompositionAspect",
+      "responsibility": "决定画幅与来源的原子变更，历史旅行保留当前导出规格。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/adoption/adoptionStorePorts.ts",
+      "entry_point": "commitTimeline",
+      "disposition": "enforced",
+      "evidence": "整批采纳在历史记录前统一提交视觉事件。"
+    },
+    {
+      "path": "src/workbench/workbenchStore.ts",
+      "entry_point": "addTimelineClipAtFrame",
+      "disposition": "enforced",
+      "evidence": "直接插入成功后也只提交同一种视觉事件。"
+    }
+  ],
+  "recurrence_of": "2026-11-24-preview-ux3",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任一显式分镜与首镜素材比例不一致的项目都可触发。",
+    "same_class_scan": [
+      "door-map 扫描旧首镜函数发现采纳、直接插入和撤销恢复三处。",
+      "检索 selectPreviewAspectRatio、exportQuality 与 exportResolution，核对预览、Agent 与项目存储。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/timeline/composition.ts",
+    "invariant": "成片画幅以明确选择、分镜、首次视觉、默认的顺序生效。",
+    "failure_mode": "采纳端口没有画幅写入方法，视觉提交保留已有权威来源，未知尺寸不能触发匹配。",
+    "exception_policy": "none",
+    "strategy": "删除独立状态与历史重算，在成片对象中将画幅和来源一起提交。",
+    "artifacts": [
+      "src/workbench/timeline/composition.ts",
+      "src/workbench/workbenchStore.ts",
+      "src/workbench/adoption/adoptionStorePorts.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/preview/previewAspectOnInsert.test.ts",
+    "src/workbench/project/compositionRoundTrip.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/preview/previewAspectOnInsert.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/preview/previewAspectRatios.ts",
+      "src/workbench/workbenchStore.ts"
+    ],
+    "rationale": "移除独立预览画幅、窗口导出规格与两条旧首镜推断路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "项目画幅权限属于 Nomi 的创作语义，不涉及三方库行为。",
+    "exit_criteria": []
+  },
+  "migration": "只在内存读取旧手动画幅、有效分镜或自动画幅。原 timeline 键保持 0.25 可读。",
+  "residual_risks": [
+    "本片验证导出清单尺寸，未覆盖实际编码文件解码。"
+  ],
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "分镜中已记录 16:9，首片提交仍能将独立预览状态改为 1:1，导致导出清单宽度从 1920 变为 1080。"
+  }
+}

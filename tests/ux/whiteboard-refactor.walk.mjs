@@ -84,7 +84,9 @@ async function firstGestureStroke(nodeId) {
 }
 async function openImage() {
   await node.click()
-  await page.getByRole('button', { name: t('generationCommon.imageToolbar.whiteboard'), exact: true }).click()
+  // 画板入口在图片浮条的「微调」菜单里（#1768 起不再是浮条上的独立按钮）。
+  await node.locator('[data-toolbar-action-menu="refine"]').click()
+  await page.locator('[data-menu-item="whiteboard-open"]').first().click()
   await expect(editor).toBeVisible()
   await expect(editor.locator('canvas').first()).toBeVisible()
 }

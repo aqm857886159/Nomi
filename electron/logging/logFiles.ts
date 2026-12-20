@@ -64,7 +64,7 @@ export function archivePathFor(file: string): string {
  * 每个文件的首行：哪个构建、哪个平台。滚动会把表头冲掉，所以滚动后要补写一行——
  * 否则后半段日志无版本可归属，拿到用户回报也对不上号（沿用 crashLog 的判断）。
  */
-export function sessionHeaderLine(): string {
+function sessionHeaderLine(): string {
   let version = "unknown";
   try {
     version = app.getVersion();

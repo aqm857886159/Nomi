@@ -11,10 +11,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { collapseV4Flow } from './agentPanelV4Collapse'
 import { zhAgentResident } from '../../../i18n/locales/agentResident'
 import { zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
-import { zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import { zhLibraries } from '../../../i18n/locales/libraries'
-import { projectDomainProblem } from '../../../../electron/shared/observability/errorTaxonomy'
-import { V4Intervention, V4Queue, V4TaskCard } from './AgentPanelV4Cards'
+import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
 import { V4ErrorBar, V4ToolReceipt } from './AgentPanelV4Receipt'
@@ -22,7 +20,7 @@ import { AgentPanelV4Panel, V4FlowRow } from './AgentPanelV4Panel'
 import ReconcileDeviationCard from '../../generationCanvas/components/ReconcileDeviationCard'
 import { AgentPanelV4Composer } from './AgentPanelV4Composer'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
-import type { InterventionData, TaskCardData, ToolReceipt, V4InterventionKind, V4TaskStatus, V4ToolStatus } from './agentPanelV4Types'
+import type { InterventionData, ToolReceipt, V4InterventionKind, V4ToolStatus } from './agentPanelV4Types'
 
 // 介入槽的写口在生产里是必填（R28）。测试里显式给一份空壳，表示「这一格不验行为」。
 const NO_HANDLERS = { onPlanToggle: () => undefined, onCollapsePlan: () => undefined }
@@ -38,17 +36,11 @@ const TOOL_STATUSES: readonly V4ToolStatus[] = [
   'input-streaming', 'input-available', 'approval-requested', 'approval-responded',
   'output-available', 'output-denied', 'output-error',
 ]
-const TASK_STATUSES: readonly V4TaskStatus[] = ['queued', 'running', 'complete', 'failed', 'stopped']
 const SLOT_KINDS: readonly V4InterventionKind[] = [
   'approval-irreversible', 'approval-reversible', 'reject-reason', 'spend',
   'question', 'plan', 'credential', 'deviation',
 ]
 
-const taskLabels = {
-  status: { queued: '排队', running: '生成中', complete: '完成', failed: '失败', stopped: '已停止' },
-  adopt: '采用',
-  undo: '撤销',
-}
 /** 模型自己写的那几个选项（标签 + 一句说明 + 可标推荐）——契约在 agentPanelV4Question.ts。 */
 const QUESTION_OPTIONS = [
   { id: 'wide', label: '16:9 横版', description: '适合横屏平台', recommended: true as const },
@@ -224,63 +216,6 @@ describe('③ 一行收据 · 七态', () => {
     }))
     expect(groupMarkup).toContain('border-l border-nomi-line')
     expect(groupMarkup).not.toContain('hover:bg-nomi-ink-05')
-  })
-})
-
-describe('④ 任务卡 · 五态', () => {
-  it('renders the real candidate thumbnail and cannot adopt an unreviewed candidate', () => {
-    const markup = html(el(V4TaskCard, {
-      task: { title: 'x', action: 'image', status: 'complete', candidates: [
-        { tag: '1', artifactId: 'image-1', thumbnailUrl: 'nomi-local://asset/project-a/image.png', canAdopt: false },
-      ] }, labels: taskLabels, onAdopt: () => undefined,
-    }))
-    expect(markup).toContain('<img')
-    expect(markup).toContain('src="nomi-local://asset/project-a/image.png"')
-    expect(markup).not.toContain('<button')
-  })
-  it.each(TASK_STATUSES)('%s 渲得出且带状态词', (status) => {
-    const markup = html(el(V4TaskCard, { task: { title: '生成 3 张图片', action: 'image', status }, labels: taskLabels }))
-    expect(markup).toContain(`data-status="${status}"`)
-    expect(markup).toContain(taskLabels.status[status])
-  })
-
-  it('采用的候选是深色细线描边 + 角标，不是把整格填成 accent 底', () => {
-    const markup = html(el(V4TaskCard, {
-      task: { title: 'x', action: 'image', status: 'complete', candidates: [{ tag: '1', adopted: true }, { tag: '2', canAdopt: true }] },
-      labels: taskLabels, onAdopt: () => undefined,
-    }))
-    expect(markup).toContain('outline-nomi-ink-40')
-    expect(markup).toContain('data-adopted="true"')
-    // 缩略图格本身仍是灰底占位，没有被 accent-soft 盖掉。
-    expect(markup).not.toContain('bg-nomi-accent-soft')
-    expect(markup).toContain('采用')
-  })
-
-  it('未确认账本时，供应商自述零扣费只留在折叠详情', () => {
-    const markup = html(el(V4TaskCard, {
-      task: { title: 'x', action: 'video', status: 'failed', error: '供应商 500 · 未扣费', errorAction: '换模型重试' },
-      labels: taskLabels, onErrorAction: () => {},
-    }))
-    expect(markup).toContain('data-v4-block="errorbar"')
-    expect(markup).not.toMatch(/未扣费|No charge/i)
-    expect(markup).toContain('aria-expanded="false"')
-    expect(markup).toContain('换模型重试')
-  })
-
-  it('卡上不印金额：删字段之前的预估 / 已花混进来也不画，参数 chip 和脚注照旧', () => {
-    // 设计系统「钱只印一处」（2026-10-27 删了 TaskCardData 的 cost / footnoteTrailing）。这里故意喂删之前的形状：
-    // 组件把预估胶囊或卡尾数画回来，这条就红。
-    const legacy = {
-      title: 'x', action: 'image', status: 'running', params: ['2K'], footnote: '脚注',
-      cost: '≈ ¥0.12', footnoteTrailing: '已花 ¥0.24',
-    } as unknown as TaskCardData
-    const markup = html(el(V4TaskCard, { task: legacy, labels: taskLabels }))
-    expect(markup).not.toContain('¥')
-    expect(markup).not.toContain('已花')
-    expect(markup).not.toContain('bg-nomi-warning-soft')
-    // 阳性对照：同一张卡的参数 chip 和脚注还在（删的只是金额）。
-    expect(markup).toContain('2K')
-    expect(markup).toContain('脚注')
   })
 })
 
@@ -681,6 +616,25 @@ describe('⑧ Context 环', () => {
 })
 
 describe('⑧ composer 底栏逐件', () => {
+  it('发送和停止只用普通按钮，草稿与运行状态决定动作', () => {
+    for (const [mode, text, intent, disabled] of [
+      ['idle', '', 'send', true],
+      ['idle', '生成', 'send', false],
+      ['running', '', 'stop', false],
+      ['running', '继续', 'send', false],
+    ] as const) {
+      const markup = html(el(AgentPanelV4Composer, { mode, draft: fixedEditorOwner<string>(text) }))
+      expect(markup).not.toContain('<form')
+      expect(markup).not.toContain('</form>')
+      expect(markup).not.toContain('type="submit"')
+      expect(markup).toMatch(/<div\b[^>]*data-v4-block="composer"/)
+      const button = markup.match(/<button\b[^>]*data-v4-control="send"[^>]*>/)?.[0] ?? ''
+      expect(button).toContain('type="button"')
+      expect(button).toContain(`data-v4-send-intent="${intent}"`)
+      expect(button.includes('disabled=""')).toBe(disabled)
+    }
+  })
+
   it('底栏是 [+] [模型名] ｜ [Skill] … [权限] [↑]，且没有语音钮', () => {
     const markup = html(el(AgentPanelV4Composer, {}))
     expect(markup).toContain('data-v4-control="model"')
@@ -935,28 +889,5 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
       onAction: () => undefined,
     }))
     expect(nonDismissible).not.toContain('data-v4-error-dismiss="true"')
-  })
-
-  it('preserves localized task failure summary on V4TaskCard without collapsing into unknown generation failure', () => {
-    const localized = zhAgentPanelV4.capErrSurfaceAuthoritySummary
-    const markup = html(el(V4TaskCard, {
-      task: {
-        title: 'x',
-        action: 'video',
-        status: 'failed',
-        error: localized,
-        errorLocalizedReason: localized,
-        errorRaw: 'lane_task_failed: upstream_timeout',
-        errorIdentity: projectDomainProblem('lane', 'agent_lane_execute_failed'),
-        errorAction: zhAgentPanelV4.retry,
-      },
-      labels: taskLabels,
-      onErrorAction: () => undefined,
-    }))
-    expect(markup).toContain('data-v4-block="errorbar"')
-    expect(markup).toContain(localized)
-    expect(markup).not.toContain(
-      zhAgentPanelV4.errorTurnFailed.replace('{{reason}}', zhGenerationCommon.observability.error.unknown.reason),
-    )
   })
 })

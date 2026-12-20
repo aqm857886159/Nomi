@@ -53,6 +53,9 @@ import { ProductionRunTaskCard } from '../production/ProductionRunTaskCard'
 import { useProductionStatus } from '../production/useProductionStatus'
 import { logRendererError } from '../../desktop/rendererLog'
 import { TaskRow } from './TaskCenterRow'
+import type { TaskCenterFailureLead } from './taskCenterProjection'
+import { openModelAccess, openNodeModelPickerWhenReady } from '../observability/failureActionPorts'
+import { viewNodeInCanvas } from '../generation/list/generationListSource'
 import { setTaskCenterOverlayRect } from './taskCenterOverlayStore'
 
 export { TaskRow }
@@ -214,7 +217,17 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     () => (opened ? buildTaskCenterView({ projectId, entries, batches, nodes, fallbackTitle: t('taskCenter.untitledShot'), now }) : EMPTY_VIEW),
     [opened, projectId, entries, batches, nodes, t, now],
   )
-  const openedRunId = production.view ? production.production.run?.runId : undefined
+  // 整卡落后时先展示最新摘要，只有当前打开的那一份需要再取详情。
+  const { run: detail, requestedRunId, loadRun } = production.production
+  const detailId = opened && detail?.projectId === projectId ? detail?.runId : undefined
+  const listed = detailId ? productionRuns.find(item => item.runId === detailId) : undefined
+  const newerRevision = listed && detail && listed.revision > detail.revision ? listed.revision : undefined
+  const navigatingAway = Boolean(requestedRunId && requestedRunId !== detailId)
+  React.useEffect(() => {
+    if (navigatingAway) return
+    if (newerRevision !== undefined && projectId && detailId) void loadRun(projectId, detailId)
+  }, [detailId, loadRun, newerRevision, projectId, navigatingAway])
+  const openedRunId = production.view && newerRevision === undefined ? listed?.runId : undefined
   const openedGroup = production.view?.group
   const productionRows = React.useMemo(
     () => buildProductionRunTaskRows(
@@ -300,6 +313,17 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     }
   }
 
+  // 失败行的领头动作：换个模型 = 带人到那颗节点（同「打开」）再打开它的模型下拉；去模型接入 = 原地开设置 › 模型。
+  const runLead = (row: TaskCenterProjection, lead: TaskCenterFailureLead): void => {
+    if (lead === 'open-model-access') {
+      openModelAccess()
+      return
+    }
+    if (row.kind !== 'generation') return
+    reveal(row)
+    void openNodeModelPickerWhenReady(row.nodeId, { focus: viewNodeInCanvas })
+  }
+
   const runAction = async (row: TaskCenterProjection): Promise<void> => {
     const action = row.action
     if (!action) return
@@ -343,8 +367,8 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
   }
 
   const renderRow = (row: TaskCenterProjection): JSX.Element => {
-    if (row.kind === 'production_run' && production.view && production.production.run?.runId === row.runId) {
-      const run = production.production.run
+    if (row.kind === 'production_run' && production.view && detail && openedRunId === row.runId) {
+      const run = detail
       return (
         <div key={row.id} className="px-2.5 pb-1.5">
           <ProductionRunTaskCard
@@ -369,6 +393,7 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
         now={now}
         onReveal={reveal}
         onAction={() => void runAction(row)}
+        onLead={(lead) => runLead(row, lead)}
         onHistoryAction={row.kind === 'generation' ? (attempt) => void runHistoryAction(row, attempt) : undefined}
       />
     )

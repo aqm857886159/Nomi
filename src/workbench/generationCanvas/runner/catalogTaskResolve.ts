@@ -1,4 +1,5 @@
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
+import type { CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import i18n from '../../../i18n'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import {
@@ -17,7 +18,7 @@ import {
 } from '../../api/taskApi'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeRunAttempt } from '../model/generationCanvasTypes'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
-import type { GenerationProgressPhase } from '../../observability/narrate'
+import type { NodeProgressInput } from '../store/runRecordHelpers'
 import {
   getGenerationNodeCatalogKind,
   getGenerationNodeExecutionKind,
@@ -26,13 +27,12 @@ import {
 import type { ResolvedGenerationReferences } from './generationReferenceResolver'
 import {
   modeTransportFor,
-  parseCustomCapabilityContract,
   replaceCustomCapabilityContractMeta,
   resolveModelArchetype,
   variantRecordedInMeta,
 } from '../../../../electron/shared/modelArchetypes'
 import { carryHumanModePreference, sendArchetypeMode } from '../nodes/controls/archetypeMeta'
-import { isComfyuiVendorKey } from '../model/comfyuiVendor'
+import { isComfyuiDeclaredOnlyMeta, isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { resolveComfyWorkflowTaskKind } from '../../../../electron/catalog/comfyuiWorkflowTaskContract'
 import { parameterReferenceModelIdentity, readParameterReferenceContract } from '../../../../electron/shared/contracts/parameterReferenceContract'
 import { resolveUsableModelForNode } from './usableVendorModel'
@@ -52,7 +52,7 @@ export type CatalogTaskActionOptions = {
    * 单镜 Run 路（发动机收敛第一刀）：交 / 查都经主进程这一次运行的单镜 Run——要花钱的节点一律走它（单节点 ↑ 的批准是这一下点击，
    * 批量的批准是那张卡）。缺省 = 文本路。由控制器按节点定（`generationNodeLedger`）。
    */
-  canvasRun?: { runRecordId: string; resendDecisionId?: string; scopeSnapshot?: string }
+  canvasRun?: { runRecordId: string; resendDecisionId?: string; scopeSnapshot?: string; scopeStamp?: CanvasScopeStamp }
   /** 提交幂等键（= node run.id）：随 request.extras 下到主进程，让同一次意图提交 at-most-once（不二次下单）。 */
   idempotencyKey?: string
   runTask?: (vendor: string, request: TaskRequestDto, projectId: TaskProjectIdentity) => Promise<TaskResultDto>
@@ -63,8 +63,11 @@ export type CatalogTaskActionOptions = {
   pollTimeoutMs?: number
   /** 轮询抖动的随机源（默认 Math.random）。只为让抖动可直测，产品代码不传。 */
   pollRandom?: () => number
-  /** S2 进度报告:catalog 任务各阶段回报(phase 经 narrate 翻成人话,治 bug② 卡 30 秒像死了)。 */
-  onProgress?: (progress: { phase: GenerationProgressPhase; message: string; percent?: number; taskId?: string }) => void
+  /**
+   * S2 进度报告：运行器各阶段的心跳（phase 经 narrate 翻成人话，治 bug② 卡 30 秒像死了），
+   * 和查询回包里上游报的百分比。两种各走各的栏（NodeProgressInput），心跳类型里写不出百分比。
+   */
+  onProgress?: (progress: NodeProgressInput) => void
   /** 文本任务逐 token 回调。仅文本 kind 生效;文本 kind 一律走流式通道,这里只决定增量给不给调用方看。 */
   onTextDelta?: (delta: string) => void
   /** 测试注入:替换流式文本执行(默认 runWorkbenchTextTaskStream),避免触网/desktop runtime。 */
@@ -98,12 +101,9 @@ export function uniqueStrings(values: readonly string[]): string[] {
 }
 
 export function resolveTaskArchetype(meta: Record<string, unknown>) {
+  // 只有平铺参数的工作流不能沿用旧模型的 meta.archetype。
+  if (isComfyuiDeclaredOnlyMeta(meta)) return null
   const { vendorKey: vendor, modelKey } = parameterReferenceModelIdentity(meta)
-  // 本地 ComfyUI workflow 是用户导入的通用图，不是内置档案模型。旧节点可能残留上一模型的
-  // meta.archetype，若继续信它，参考图会被投到 archetypeInput 而不是 workflow 的 flat 参数。
-  // 判据必须用前缀判据而非字面量：第 2+ 台实例的 key 是 `comfyui-local-{slug}`（见
-  // AddComfyuiInstanceButton），硬比 'comfyui-local' 只保得住第一台。
-  if (isComfyuiVendorKey(vendor) && !parseCustomCapabilityContract(meta)) return null
   return resolveModelArchetype({
     modelKey,
     modelAlias: asTrimmedString(meta.modelAlias),
@@ -192,7 +192,7 @@ export async function resolveExecutableNodeFromCatalog(
 
   // 钉了供应商但它现在不可用、却又没有 modelKey 可据以重解析 → 直接报清晰错误。
   if (!modelKey) {
-    throw new Error(tagNomiError('model-config', `供应商「${vendor}」已断开，且该节点未记录模型。请重新连接，或在该节点上改选已连接供应商的模型。`))
+    throw new Error(tagNomiError('model-config', i18n.t('generationCommon.runner.providerDisconnectedNoModel', { vendor })))
   }
 
   let models: ModelCatalogModelDto[]
@@ -200,7 +200,7 @@ export async function resolveExecutableNodeFromCatalog(
     models = await listCatalogModels({ kind: catalogKindForNode(node), enabled: true })
   } catch (error: unknown) {
     const message = error instanceof Error && error.message ? error.message : String(error)
-    const catalogError = new Error(`模型目录解析失败：${message}`) as Error & { cause?: unknown }
+    const catalogError = new Error(i18n.t('generationCommon.runner.catalogResolveFailed', { reason: message })) as Error & { cause?: unknown }
     catalogError.cause = error
     throw catalogError
   }
@@ -211,11 +211,11 @@ export async function resolveExecutableNodeFromCatalog(
   if (!match) {
     const sourceArchetype = resolveModelArchetype({ modelKey, modelAlias, vendorKey: vendor, meta }, { variant: variantRecordedInMeta(meta, modelKey) })
     const brand = sourceArchetype?.label || asTrimmedString(meta.modelLabel) || modelKey
-    throw new Error(tagNomiError('model-config', `当前没有已连接的供应商提供「${brand}」模型。请重新连接原供应商，或在该节点上改选一个已连接供应商的模型。`))
+    throw new Error(tagNomiError('model-config', i18n.t('generationCommon.runner.noProviderForModel', { brand })))
   }
 
   const resolvedVendor = asTrimmedString(match.vendorKey)
-  if (!resolvedVendor) throw new Error(`模型目录缺少 vendorKey：${modelKey}`)
+  if (!resolvedVendor) throw new Error(i18n.t('generationCommon.runner.catalogMissingVendorKey', { modelKey }))
   // 跨档案迁移（family 兜底，如 Seedance kie↔apimart）：不替节点挑方式（这次按什么发由现算的方式按意图对上目标档案，
   // 见 sendArchetypeMode）；人手选过的摆法按同一种意图带过去。同档案（同 id）保持原样。
   const sourceArchetype = resolveModelArchetype({ modelKey, modelAlias, vendorKey: vendor, meta }, { variant: variantRecordedInMeta(meta, modelKey) })

@@ -9,9 +9,10 @@ import {
 } from './storyboardPromptCompiler'
 import { planDefaultAspect, resolveKeyframeParams, resolveShotParams } from './storyboardShotScope'
 
-import { LEGACY_OMITTED_SHOT_KIND, type PlanAnchorKind, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { LEGACY_OMITTED_SHOT_KIND, type PlanAnchor, type PlanShot, type StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { stableShotId } from '../../../../electron/shared/storyboard/storyboardSubjectIdentity'
-export type { PlanAnchorKind, PlanAnchorCarrier, StoryboardPromptSkeletonSegment, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
+import { anchorKindToNodeKind } from '../../../../electron/shared/visualAnchorKind'
+export type { PlanAnchorKind, PlanAnchorCarrier, StoryboardProfile, PromptSegmentRange, PlanAnchor, PlanReferenceBinding, PlanShot, StoryboardPlan } from '../../../../electron/shared/storyboard/storyboardPlan'
 
 /**
  * Blank starter rows for a newly-created project or storyboard design. These rows
@@ -100,7 +101,7 @@ export type PlanCreatedNode = {
   storyboardKeyframe?: true
 }
 
-export type PlanCreatedEdge = {
+type PlanCreatedEdge = {
   sourceClientId: string
   targetClientId: string
   mode?: GenerationCanvasEdgeMode
@@ -151,17 +152,6 @@ export type StoryboardPlanToArgsOptions = {
   /** Creation resource provenance used to trace canvas nodes back to their source. */
   creationDocumentId?: string
   storyboardDesignId?: string
-}
-
-/**
- * 锚类型 → 画布节点种类。角色/场景有专用卡；**道具无专用节点种类 → 用 image（通用参考图节点）**
- * ——直接用 'prop' 当 kind 会让画布 registry 查不到定义而崩（defaultSize undefined，R13 真机抓出）。
- * 道具落进哪个分类是 S4 的精修（补道具锚），这里先保证落得下、不崩。
- */
-function anchorKindToNodeKind(kind: PlanAnchorKind): string {
-  if (kind === 'character') return 'character'
-  if (kind === 'scene') return 'scene'
-  return 'image' // prop（style 是文本锚，不走到这）
 }
 
 /**

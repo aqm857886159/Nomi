@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { settleGenerationCancellation } from "./generationSettlement";
 import { randomUUID } from "node:crypto";
+import { localTaskJobId } from "../shared/contracts/localTaskJobId";
 
 const ownerContext = new AsyncLocalStorage<number>();
 export const withTaskOwner = <T>(owner: number, run: () => T): T => ownerContext.run(owner, run);
@@ -27,7 +28,7 @@ export class LocalTaskJobs<T> {
     if ([...this.jobs.values()].filter((job) => job.status === "running").length >= 4 || this.jobs.size >= 256) {
       throw new Error("LOCAL_TASK_CAPACITY");
     }
-    const id = "local-" + randomUUID();
+    const id = localTaskJobId(randomUUID());
     const job: Job<T> = { id, projectId, owner: ownerContext.getStore(), controller: new AbortController(),
       settled: Promise.resolve(), status: "running", updatedAt: Date.now() };
     this.jobs.set(id, job);

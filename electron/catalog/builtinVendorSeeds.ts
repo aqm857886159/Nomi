@@ -1,3 +1,4 @@
+import { METASO_VENDOR_SEED } from "./metasoVendor";
 import { KIE_VENDOR_SEED } from "./kieSeedance";
 import { APIMART_VENDOR_SEED } from "./apimartVendor";
 import { AGNES_VENDOR_SEED } from "./agnesVendor";
@@ -51,8 +52,7 @@ export type VendorSeed = {
   assetIngestion?: Vendor["assetIngestion"];
   /**
    * How a credential entered in the built-in Settings card becomes usable.
-   * `direct-key` is reserved for code-owned, published contracts (currently
-   * APIMart); absent means the canonical integration-certification flow owns
+   * `direct-key` is reserved for code-owned, published contracts; absent means the canonical integration-certification flow owns
    * promotion.
    */
   credentialMode?: CredentialMode;
@@ -76,10 +76,10 @@ export type VendorSeed = {
    *   · `cost: 'paid'`（也是**缺省**）—— 它会花钱，发之前必须先经确认面问一句。
    */
   credentialProbe?: ProbeDeclaration & { cost?: "free" | "paid" };
-  /** 公开价目与可选凭据折后价目端点；只对官方服务 origin（主域 + 代码声明的官方备用域）生效。 */
-  publicPricing?: { listPath: string; modelPath: string; authenticatedModelPath?: string };
+  /** 公开价目端点（不带凭据的 GET）：只供刷新脚本 `scripts/refresh-price-snapshot.mjs` 读，运行时不联网估价。 */
+  publicPricing?: { listPath: string; modelPath: string };
   /** 账户余额只读查询端点与官方充值链接；只对官方服务 origin 生效，经 vendorHttp 带凭据绑定发送。 */
-  accountBalance?: { userBalancePath: string; path: string; topUpUrl: string };
+  accountBalance?: { userBalancePath: string; path?: string; topUpUrl: string };
   /**
    * 该家的 key 该拿什么当判据（**种子声明，不是按路由猜**）。
    *
@@ -134,6 +134,7 @@ export const BUILTIN_VENDOR_SEEDS: readonly VendorSeed[] = [
   MESHY_VENDOR_SEED,
   LOCAL_SPEECH_VENDOR_SEED, // 本地转写（离线 whisper.cpp sidecar；无鉴权、不花钱，首次用时才下引擎与权重）
   HIGGSFIELD_VENDOR_SEED, // Higgsfield 官方直连（Soul 2 / Soul Cinema / DoP；74 个转售模型不接）
+  METASO_VENDOR_SEED,
 ];
 
 /** Return the immutable code-owned seed for a vendor key, if one exists. */
@@ -167,7 +168,7 @@ export function isBuiltinDirectKeyVendor(vendorKey: string): boolean {
 /**
  * 这家的凭据判据是不是**代码拥有**的（= 有内置种子）。
  *
- * 2026-09-22（T-MO-10）：原来这里叫 `credentialValidationStrategy`，既回答「怎么验」也被
+ * 2026-09-22：原来这里叫 `credentialValidationStrategy`，既回答「怎么验」也被
  * 当成「有没有内置判据」用。「怎么验、验它花不花钱」已经收进唯一 owner
  * `credentialProbePolicy.ts`——判据只该在那一处成立，这里如果再派发一次就是第二份判断，
  * 而两份判断里会漂的那一份正好是**钱**。所以这里只剩下发布侧真正要问的那个是非题。

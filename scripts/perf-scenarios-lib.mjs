@@ -246,6 +246,9 @@ export function validateScenarios(entries, { exists, baselineMode = 'required' }
         if (typeof debt.since !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(debt.since)) fail('budgetDebt.since 写登记日期 YYYY-MM-DD')
       }
     }
+    // 需真素材：场景用的是本机登记过的真素材（NOMI_REAL_MEDIA_DIR，不进仓库），夜跑的机器没有。写明为什么必须用它；不是「跳过开关」——
+    // 带这个字段的场景在设了素材目录的机器上照常量，夜跑汇总把它们单列一类（不算 no-data、不算红）。字段算政策，改它要协调确认。
+    if (data.needsRealMedia !== undefined && (typeof data.needsRealMedia !== 'string' || data.needsRealMedia.trim().length < 6)) fail('needsRealMedia 要写为什么必须用本机真素材（≥ 6 个字）；不需要就别写这个字段')
     const pending = data.measurement?.state === MEASUREMENT_PENDING
     if (data.measurement !== undefined) {
       if (!pending) fail(`measurement.state 只能是 ${MEASUREMENT_PENDING}（量过的场景不写 measurement）`)

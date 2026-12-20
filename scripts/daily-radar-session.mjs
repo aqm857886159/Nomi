@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 每日雷达（SessionStart hook 的本体）：会话一开就把「用户反馈雷达」「供应商模型雷达」跑掉并把结果注入上下文，
+// 每日雷达（SessionStart hook 的本体）：会话一开就把「用户反馈雷达」「供应商模型雷达」「模型文档漂移」跑掉并把结果注入上下文，
 // 再提醒「三日竞品雷达」。论文雷达改为按需（2026-10-01 用户拍板），不再每日提醒。
 //
 // 为什么从 CLAUDE.md 的一段指令改成 hook：必须每次发生的事写成 hook，不写成指令（调研报告 §一.2；官方：CLAUDE.md 是 advisory，
@@ -13,7 +13,7 @@
 //     失败的不记成功，下次会话重试。
 //  3. **hook 不许动工作树里任何文件**（含未跟踪文件）：运行结果都在仓库外；模型雷达的基线快照只由 --update-baseline 写；
 //     hook 路径不发任何扣费请求（模型雷达带 --no-liveness，跳过每周一次的付费存活探测）。
-// 两个雷达并行跑，缩短开会话的等待。细则见 docs/engineering/daily-radars.md。普通 stdout 在 SessionStart 会进上下文。
+// 各雷达并行跑，缩短开会话的等待。细则见 docs/engineering/daily-radars.md。普通 stdout 在 SessionStart 会进上下文。
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -23,9 +23,10 @@ import { readInbox, untriagedItems } from './lib/intake-radar/inbox.mjs'
 import { resolveCacheDir } from './lib/intake-radar/store.mjs'
 import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
+import { isNightlyMachineComment } from './lib/nightlyIssueComment.mjs'
 
 const TRIAGE = '分诊只由协调会话做；其他会话看到不动手、不写待办。'
-const MODEL_TRIAGE_PLAN = 'docs/plan/2026-08-27-vendor-model-radar.md'
+const MODEL_TRIAGE_DOC = 'docs/engineering/daily-radars.md'
 const lastLine = (text) => String(text || '').split('\n').map((line) => line.trim()).filter(Boolean).at(-1) ?? ''
 export const RADARS = [
   { key: 'intake', label: '用户反馈雷达', script: 'intake:radar', argv: ['scripts/intake-radar.mjs'], skill: 'nomi-intake-radar',
@@ -36,9 +37,10 @@ export const RADARS = [
       : `技能 nomi-intake-radar 在这台机器上没有，今天没法按技能分诊（不是没有新反馈）；把「待分诊 N 条」告诉协调会话。${TRIAGE}`) },
   // --no-liveness：每周一次的存活探测会发付费请求，hook 路径里不许有任何扣费请求。
   { key: 'models', label: '供应商模型雷达', script: 'radar:models', argv: ['node_modules/tsx/dist/cli.mjs', 'scripts/model-radar.ts', '--no-liveness'],
-    // 不恢复模型雷达的分诊技能（2026-10-01 用户拍板）：分诊一律按方案文档的规则，由协调会话手做。
-    next: () => `\`新增 > 0\` 时按 ${MODEL_TRIAGE_PLAN} 的分诊规则由协调会话处理；要接某个先出接入方案，点头后才写码；快照等用户看过再 -- --update-baseline。${TRIAGE}` },
+    // 不恢复模型雷达的分诊技能（2026-10-01 用户拍板）：分诊一律按每日雷达细则，由协调会话手做。
+    next: () => `有新增或未覆盖模型时按 ${MODEL_TRIAGE_DOC} 的分诊规则由协调会话处理；要接某个先出接入方案，点头后才写码；快照等用户看过再 -- --update-baseline。${TRIAGE}` },
   // 已接入模型的官方文档有没有变（指纹表 docs/research/model-radar/doc-fingerprints.json）：只读公开文档与不要 Key 的价目接口。
+  // 读取入口：scripts/model-doc-drift.ts#FINGERPRINT_TABLE_PATH 与 scripts/model-doc-drift.ts#readFingerprintTable。
   // 要抓几百个地址，所以单独给更长的超时和更宽的摘要；「变了 / 没查成 / 新缺口」排在最前面。
   { key: 'docs', label: '模型文档漂移', script: 'radar:docs', argv: ['node_modules/tsx/dist/cli.mjs', 'scripts/model-doc-drift.ts'], timeoutMs: 100_000, tailLines: 12, tailChars: 1800,
     next: () => `变了 / 新缺口：协调会话按完整报告逐项对账，改档案另走任务；对完用 pnpm run radar:docs -- --accept <verdicts.json> 落表（不落表每天都会再报）。「今天没查成」不是「没变」。${TRIAGE}` },
@@ -136,6 +138,7 @@ function safeReason(error) {
 /**
  * 夜跑走查段的纯逻辑：issue = gh issue view 的 { body, comments }。返回 { ok: true, text } 或 { ok: false, why }。
  * 格式和 scripts/nightly-walk-summary.mjs 写的对齐：正文「本夜 / Nightly walkthroughs / 应跑」三行，评论里「新增红项」逐条。
+ * 只读机器写的评论（带 lib/nightlyIssueComment.mjs 的隐藏标记）；人写的说明评论里提到「新增红项」不算。
  * 任何一处对不上都返回 ok:false——绝不把「读不懂」说成「没有新红」。
  */
 export function nightlyWalkLine({ number, body, comments, now = new Date() }) {
@@ -147,25 +150,36 @@ export function nightlyWalkLine({ number, body, comments, now = new Date() }) {
   const runAt = new Date(tonight[4])
   const ageDays = Math.floor((now.getTime() - runAt.getTime()) / DAY_MS)
   const windowStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - (NIGHTLY_NIGHTS - 1) * DAY_MS
+  const newRedComments = comments.filter((c) => Date.parse(c?.createdAt) >= windowStart && isNightlyMachineComment(c?.body) && c.body.includes('新增红项'))
   const seen = new Map()
-  for (const comment of comments) {
-    if (!(Date.parse(comment?.createdAt) >= windowStart) || !String(comment.body).includes('新增红项')) continue
+  for (const comment of newRedComments) {
     for (const line of String(comment.body).split('\n')) {
       const m = /^- (\S+?)：.*首红 SHA ([0-9a-f]{7,40}) \/.*上次绿 SHA (\S+?)；/.exec(line)
       if (m) seen.set(m[1], { walk: m[1], red: m[2].slice(0, 9), green: m[3] === 'unknown' ? '未知' : m[3].slice(0, 9) })
     }
   }
-  const unparsed = comments.some((c) => Date.parse(c?.createdAt) >= windowStart && String(c.body).includes('新增红项') && !/首红 SHA/.test(String(c.body)))
+  // 性能场景冒烟的红单列：评论里 `- 性能场景 <id>：…`（走查那条正则要求名字后紧跟冒号，认不到这种，两边不会串）。
+  const perfSeen = new Map()
+  for (const comment of newRedComments) {
+    for (const line of String(comment.body).split('\n')) {
+      const m = /^- 性能场景 (\S+?)：.*首红 SHA ([0-9a-f]{7,40}) \/.*上次绿 SHA (\S+?)；/.exec(line)
+      if (m) perfSeen.set(m[1], { walk: m[1], red: m[2].slice(0, 9), green: m[3] === 'unknown' ? '未知' : m[3].slice(0, 9) })
+    }
+  }
+  const perfCounts = /Perf scenario smoke: (\d+)\/(\d+) have data; (\d+) no-data; (\d+) missing; (\d+) need real media/.exec(String(body ?? ''))
+  const unparsed = newRedComments.some((c) => !/首红 SHA/.test(c.body))
   if (unparsed) return { ok: false, why: `问题单 #${number} 的「新增红项」评论格式和 nightly-walk-summary 写的对不上` }
   const list = [...seen.values()]
   const lines = [
     `最近一次跑完：${runAt.toISOString().slice(0, 10)}${ageDays >= 2 ? `（已是 ${ageDays} 天前，这两晚没有新结果）` : ''}，提交 ${tonight[3].slice(0, 9)}，结论：${verdict ? `红（${verdict[1]}）` : '绿'}（问题单 #${number}，run ${tonight[1]}）。`,
     `应跑 ${planned[1]}、绿 ${counts[1]}、红 ${counts[3]}、缺 ${planned[5]}（另跳过 ${planned[4]}）。`,
     list.length === 0
-      ? `最近 ${NIGHTLY_NIGHTS} 晚新转红：0 条（问题单评论里没有「新增红项」）。`
+      ? `最近 ${NIGHTLY_NIGHTS} 晚新转红：0 条（夜跑写的评论里没有「新增红项」）。`
       : `最近 ${NIGHTLY_NIGHTS} 晚新转红 ${list.length} 条（名字 · 首红提交 · 上次绿提交）：`,
     ...list.slice(0, NIGHTLY_MAX_LISTED).map((e) => `- ${e.walk} · ${e.red} · ${e.green}`),
     ...(list.length > NIGHTLY_MAX_LISTED ? [`另有 ${list.length - NIGHTLY_MAX_LISTED} 条（全部见问题单 #${number} 的评论）`] : []),
+    ...(perfCounts ? [`性能场景冒烟（单列，不计入上面的走查数）：有数 ${perfCounts[1]}/${perfCounts[2]}、没数 ${perfCounts[3]}、缺 ${perfCounts[4]}（另有 ${perfCounts[5]} 条需真素材、夜里不量）。`] : []),
+    ...(perfSeen.size ? [`最近 ${NIGHTLY_NIGHTS} 晚性能场景新转红 ${perfSeen.size} 条（名字 · 首红提交 · 上次绿提交）：`, ...[...perfSeen.values()].slice(0, NIGHTLY_MAX_LISTED).map((e) => `- ${e.walk} · ${e.red} · ${e.green}`)] : []),
   ]
   return { ok: true, text: lines.join('\n') }
 }
@@ -191,16 +205,42 @@ export function fetchNightlyWalk({ root, now = new Date(), gh = (args) => execGh
 export function competitiveRadarLine({ hasSkill, privateRepo, dirExists = fs.existsSync }) {
   if (!hasSkill) return '【三日竞品雷达】技能 nomi-competitive-radar 在这台机器上没有，今天没查成（不是没有更新）；由协调会话处理。'
   if (!privateRepo || !dirExists(path.join(privateRepo, 'research', 'competitive'))) {
-    return '【三日竞品雷达】今天没查成：环境变量 NOMI_PRIVATE_REPO 没设，或指向的私有仓里没有 research/competitive/（不是没有更新）。产出只能落私有仓 Nomi-service，不会落回公开仓；设好后由协调会话处理。'
+    return '【三日竞品雷达】今天没查成：环境变量 NOMI_PRIVATE_REPO 没设，或指向的私有仓里没有 research/competitive/（不是没有更新）。产出只能落私有仓，不会落回公开仓；设好后由协调会话处理。'
   }
-  return '【三日竞品雷达】只由协调会话做：首轮检查到期 / 未完成周期（nomi-competitive-radar；对标名单与全部产出在私有仓 Nomi-service 的 research/competitive/，报告落 <日期>/）；绝不在公开主仓提交、绝不开公开 PR；失败不能记「无更新」，研究建议不能自动变成开发或发布授权。'
+  return '【三日竞品雷达】只由协调会话做：首轮检查到期 / 未完成周期（nomi-competitive-radar；对标名单与全部产出在私有仓的 research/competitive/，报告落 <日期>/）；绝不在公开主仓提交、绝不开公开 PR；失败不能记「无更新」，研究建议不能自动变成开发或发布授权。'
 }
 
 /**
- * 纯逻辑（可测）：返回 { text, state }。run(root, radar) 注入；两个雷达**并行**。
+ * 官网群码到期提醒。check-community-qr 要读官网内容整棵树（含 src/ 文案），只在需要时才加载：
+ * 读不到（树不全 / 内容坏了）就明说「今天没查成」，绝不一声不吭，也不让开场雷达崩。
+ */
+export async function communityQrLinesOrWhy(nowMs) {
+  try {
+    const { communityQrLines } = await import('./check-community-qr.mjs')
+    return communityQrLines(nowMs)
+  } catch (error) {
+    return [`今天没查成：${safeReason(error)}。这不等于群码没到期——手动跑 pnpm run check:community-qr。`]
+  }
+}
+
+/** 欠账跟着本检出走。和群码一样每次开场现读，损坏、缺本或日期非法都要明说。 */
+export async function expiredDebtLinesOrWhy(root, now) {
+  try {
+    const { expiredDebtReminder, loadDatedDebts, todayUtc, upcomingDatedDebts } = await import('./lib/datedDebts.mjs')
+    const debts = loadDatedDebts(root, { required: true })
+    return upcomingDatedDebts(debts, todayUtc(process.env, now))
+      .filter((debt) => debt.state === 'expired')
+      .map(expiredDebtReminder)
+  } catch (error) {
+    return ['今天没查成：' + safeReason(error) + '。请核对框架、基线和概念登记。']
+  }
+}
+
+/**
+ * 纯逻辑（可测）：返回 { text, state }。run(root, radar) 注入；各雷达**并行**。
  * state = 机器级的当天标记 + 摘要：今天已成功的直接给缓存摘要（带跑的时间），失败的重跑。
  */
-export async function runDailyRadar({ root, now = new Date(), run = defaultRun, state = {}, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readTriageLine = () => triageLine(resolveCacheDir(process.env)), fetchNightly = () => fetchNightlyWalk({ root, now }) }) {
+export async function runDailyRadar({ root, now = new Date(), run = defaultRun, state = {}, hasSkill = (name) => skillExists(name, { root }), privateRepo = process.env.NOMI_PRIVATE_REPO, dirExists = fs.existsSync, readTriageLine = () => triageLine(resolveCacheDir(process.env)), fetchNightly = () => fetchNightlyWalk({ root, now }), qrLines = () => communityQrLinesOrWhy(now.getTime()) }) {
   const today = localDate(now)
   const next = state.date === today ? { ...state } : { date: today }
 
@@ -209,7 +249,7 @@ export async function runDailyRadar({ root, now = new Date(), run = defaultRun, 
     return { radar, result: await run(root, radar), at: localTime(now) }
   }))
 
-  const lines = []
+  const lines = (await expiredDebtLinesOrWhy(root, now)).map((line) => `【已过期欠账】${line}`)
   for (const { radar, cached, result, at } of outcomes) {
     if (cached) {
       lines.push(`【${radar.label}】今天 ${cached.at} 已在本机跑过（别的会话先开了；摘要如下，新增数以当时为准；要重跑：pnpm run ${radar.script}）：`)
@@ -253,6 +293,9 @@ export async function runDailyRadar({ root, now = new Date(), run = defaultRun, 
   }
   lines.push(`→ ${NIGHTLY_POINTER}`)
 
+  // 官网群码到期前 3 天起每次开场都提；平时无输出。
+  for (const line of await qrLines()) lines.push(`【官网群码】${line}`)
+
   lines.push(competitiveRadarLine({ hasSkill: hasSkill('nomi-competitive-radar'), privateRepo, dirExists }))
   return { text: lines.join('\n'), state: next }
 }
@@ -289,7 +332,9 @@ export async function runSession({ root, env = process.env, now = () => new Date
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = process.env.CLAUDE_PROJECT_DIR || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-  runSession({ root })
+  // 文本实验固定钩子时刻，让本地缓存日和群码提醒共用同一时钟。
+  const instant = process.env.NOMI_RADAR_NOW
+  runSession({ root, now: instant ? () => new Date(instant) : undefined })
     .then((text) => process.stdout.write(`${text}\n`))
     .catch((error) => process.stdout.write(`【每日雷达】今天没查成：雷达 hook 自己出错（${error instanceof Error ? error.message : String(error)}）。不是没有新东西；请手动跑 pnpm run intake:radar 与 pnpm run radar:models。\n`))
     .finally(() => process.exit(0))

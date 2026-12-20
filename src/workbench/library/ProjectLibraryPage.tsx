@@ -317,7 +317,7 @@ export default function ProjectLibraryPage({
       data-model-banner="true"
     >
       <IconPlugConnected size={16} stroke={1.5} className="shrink-0" aria-hidden="true" />
-      <span className="min-w-0 flex-1 [text-wrap:pretty]">
+      <span className="min-w-0 flex-1">
         <span className="font-medium">{t('library.textModelMissing')}</span>
         <span className="ml-1.5 text-nomi-info-ink/80">{t('library.textModelMissingHint')}</span>
       </span>

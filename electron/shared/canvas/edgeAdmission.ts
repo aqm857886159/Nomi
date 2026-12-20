@@ -6,9 +6,9 @@
 // 现在：规则一份（本文件）；渲染层 `referenceEdgeCapability` 从这里 re-export，不另存。
 //
 // 只管**新建**：已经存在的旧边（老项目）照常加载、显示、能断开，这里不回头删它们。
-import { resolveModelArchetype, variantRecordedInMeta, type ArchetypeReferenceSlotKind, type ModelArchetype } from '../modelArchetypes'
-import { parameterReferenceModelIdentity } from '../contracts/parameterReferenceContract'
-import { SLOT_ACCEPTS, type ReferenceAssetKind } from '../modelArchetypes/anchorPolicy'
+import { everyBuiltInArchetype, resolveModelArchetype, variantRecordedInMeta, type ArchetypeReferenceSlotKind, type ModelArchetype } from '../modelArchetypes'
+import { isComfyuiDeclaredOnlyMeta, parameterReferenceModelIdentity, readParameterReferenceSlotsContract } from '../contracts/parameterReferenceContract'
+import { GENERIC_REFERENCE_SLOTS, SLOT_ACCEPTS, type ReferenceAssetKind } from '../modelArchetypes/anchorPolicy'
 import { NODE_EXECUTION_KIND_BY_NODE_KIND } from './nodeExecutionKinds'
 
 export type EdgeAdmissionMode = 'reference' | 'first_frame' | 'last_frame' | 'style_ref' | 'character_ref' | 'composition_ref'
@@ -50,6 +50,26 @@ function connectsOf(kind: string): NodeKindConnects | null {
 }
 
 const executionKindOf = (kind: string) => NODE_EXECUTION_KIND_BY_NODE_KIND[kind]
+
+const genericAssetsByNodeKind = new Map<string, readonly ReferenceAssetKind[]>()
+
+/** 未选模型时，素材列表卡按自身声明，生成卡按同执行种类的全部内置槽。 */
+export function genericAcceptedReferenceAssets(nodeKind: string): readonly ReferenceAssetKind[] {
+  const cached = genericAssetsByNodeKind.get(nodeKind)
+  if (cached) return cached
+  const input = connectsOf(nodeKind)?.input ?? false
+  let assets: readonly ReferenceAssetKind[] = []
+  if (Array.isArray(input)) assets = input
+  if (input === 'models') {
+    const exec = executionKindOf(nodeKind)
+    const models = everyBuiltInArchetype().filter(archetype => archetype.kind === exec)
+    assets = GENERIC_REFERENCE_SLOTS.map(({ asset }) => asset).filter(asset =>
+      models.some(model => model.modes.some(mode => mode.slots.some(slot => SLOT_ACCEPTS[slot.kind].includes(asset)))),
+    )
+  }
+  genericAssetsByNodeKind.set(nodeKind, assets)
+  return assets
+}
 
 /**
  * 源节点能给出哪种可参考资产。先问种类定义「有没有能给下游用的产出」（`connects.output`，唯一 owner）——
@@ -121,8 +141,12 @@ export function referenceDemandsForCandidate(references: ReadonlyArray<Readonly<
  * 档就是节点自己存着的那一档（variantRecordedInMeta：只认同一档案记的、连同模型名交给唯一 owner）。
  */
 export function archetypeForNode(node: EdgeEndpoint): ModelArchetype | null {
-  const meta = node.meta
-  if (!meta || typeof meta !== 'object') return null
+  return archetypeForMeta(node.meta)
+}
+
+/** 同 archetypeForNode，只按节点 meta 认（参考列表的读写只拿得到 meta）。 */
+export function archetypeForMeta(meta: unknown): ModelArchetype | null {
+  if (!meta || typeof meta !== 'object' || isComfyuiDeclaredOnlyMeta(meta)) return null
   const record = meta as Record<string, unknown>
   const { modelKey, vendorKey } = parameterReferenceModelIdentity(record)
   return resolveModelArchetype({
@@ -133,8 +157,16 @@ export function archetypeForNode(node: EdgeEndpoint): ModelArchetype | null {
   }, { variant: variantRecordedInMeta(meta, modelKey) })
 }
 
-/** 目标模型跨所有模式声明过的参考槽种类(union);无档案 → null(放行,不校验)。 */
+/** 显式参数或目标档案声明的槽。只有未指定能力时才用通用并集。 */
 function targetSlotKinds(node: EdgeEndpoint): Set<ArchetypeReferenceSlotKind> | null {
+  if (isComfyuiDeclaredOnlyMeta(node.meta)) {
+    const slots = readParameterReferenceSlotsContract(node.meta as Record<string, unknown>)
+    return new Set(slots.map((slot): ArchetypeReferenceSlotKind => {
+      if (slot.mediaKind === 'audio') return 'audio_ref'
+      if (slot.mediaKind === 'video') return 'video_ref'
+      return slot.group === 'reference' ? 'image_ref' : slot.group
+    }))
+  }
   const archetype = archetypeForNode(node)
   if (!archetype) return null
   const set = new Set<ArchetypeReferenceSlotKind>()
@@ -153,7 +185,7 @@ export function validateEdgeKinds(source: EdgeEndpoint, target: EdgeEndpoint, mo
   if (isTextPromptEdge(source, target, mode)) return { ok: true }
   const asset = referenceAssetKindForNode(source)
   if (!asset) return { ok: false, reason: 'source_not_referenceable' }
-  if (input !== 'models') return input.includes(asset) ? { ok: true } : { ok: false, reason: 'unsupported_reference' }
+  if (input !== 'models' && !genericAcceptedReferenceAssets(target.kind).includes(asset)) return { ok: false, reason: 'unsupported_reference' }
   return { ok: true }
 }
 
@@ -164,7 +196,7 @@ export function validateEdgeKinds(source: EdgeEndpoint, target: EdgeEndpoint, mo
  * 其余源无可参考资产（含未知种类）→ source_not_referenceable;
  * 目标自己读上游边（`input` 是素材列表：剪辑、导演台）→ 源资产在列表里才收，否则 unsupported_reference;
  * 目标声明了档案但任何模式都没有能消费「该 mode + 该源资产」的槽 → unsupported_reference;
- * 其余(含生成类目标还没选模型)→ ok。
+ * 没选模型 → 目标种类收这种素材，且边语义允许这种素材。
  */
 export function validateReferenceEdge(source: EdgeEndpoint, target: EdgeEndpoint, mode: EdgeAdmissionMode | undefined): EdgeCapabilityResult {
   const kinds = validateEdgeKinds(source, target, mode)
@@ -173,9 +205,9 @@ export function validateReferenceEdge(source: EdgeEndpoint, target: EdgeEndpoint
   const asset = referenceAssetKindForNode(source)
   if (input !== 'models' || !asset || isTextPromptEdge(source, target, mode)) return kinds
   const slotKinds = targetSlotKinds(target)
-  if (!slotKinds) return { ok: true }
+  if (!slotKinds && !genericAcceptedReferenceAssets(target.kind).includes(asset)) return { ok: false, reason: 'unsupported_reference' }
   const required = EDGE_MODE_SLOTS[mode ?? 'reference']
-  const satisfiable = required.some((slot) => slotKinds.has(slot) && SLOT_ACCEPTS[slot].includes(asset))
+  const satisfiable = required.some((slot) => (!slotKinds || slotKinds.has(slot)) && SLOT_ACCEPTS[slot].includes(asset))
   return satisfiable ? { ok: true } : { ok: false, reason: 'unsupported_reference' }
 }
 

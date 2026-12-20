@@ -16,18 +16,15 @@
 // 每一组断言在同一次运行内都有对照（运行时改样式，不动源码），证明它们不恒真：开屏压到 z-60 → 整屏一项必须翻红（顶栏压到开屏上面；
 // 「跳过」在带外，层级退回去也盖不住它，所以层级的守卫落在「整屏」而不是「跳过命中」）；「跳过」挪回老位置 top 28px → 重叠与三键区两项必须翻红。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { prepareIsolation } from '../../evals/lib/isoApp.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { backToLibrary } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const shotsDir = path.join(repoRoot, '.first-launch-walk')
-fs.rmSync(shotsDir, { recursive: true, force: true })
-fs.mkdirSync(shotsDir, { recursive: true })
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+const shotsDir = walkEvidenceDir()
 
 const results = []
 const check = (name, ok, detail = '') => {
@@ -44,7 +41,7 @@ async function assertFirstLaunchLibraryReachable(win, tag, lang) {
 
 // 伪造系统语言启动一个全新隔离实例（无存储偏好）。
 async function launchWithSystemLang(tag, lang) {
-  const iso = prepareIsolation(path.join(os.tmpdir(), `nomi-fl-${tag}`), { requireCatalog: false })
+  const iso = prepareIsolation(makeTempDir(`nomi-fl-${tag}-`), { requireCatalog: false })
   const { app, win } = await launchNomiApp({
     name: `first-launch-system-locale-${tag}`,
     userDataDir: iso.chromiumDir,

@@ -144,7 +144,7 @@ export const LAYOUT_STATES: readonly LabState[] = [
         width={LAYOUT_WIDE}
         execs={{
           1: { status: 'done', resultUrl: RESULT_16_9, node: resultNode('sbl-done', { result: { type: 'image', url: RESULT_16_9 } } as Partial<GenerationCanvasNode>) },
-          2: { status: 'generating', progressPercent: 45, node: resultNode('sbl-running', { status: 'running', progress: { phase: 'generating', percent: 45, updatedAt: Date.now() - 12000 } } as Partial<GenerationCanvasNode>) },
+          2: { status: 'generating', progressPercent: 45, node: resultNode('sbl-running', { status: 'running', progress: { heartbeat: { phase: 'generating', updatedAt: Date.now() - 12000 }, report: { percent: 45, updatedAt: Date.now() - 12000 }, updatedAt: Date.now() - 12000 } } as Partial<GenerationCanvasNode>) },
           3: { status: 'failed', errorMessage: '供应商返回 400：参数不合法', node: resultNode('sbl-failed', { status: 'error', error: '供应商返回 400：参数不合法' } as Partial<GenerationCanvasNode>) },
         }}
       />

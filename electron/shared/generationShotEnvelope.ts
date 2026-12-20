@@ -16,18 +16,18 @@
 // 是一处一处试出来的：每补一处，断言就往前挪一格。
 //
 // 所以这里给的是「整只搬」而不是「列举」：投影镜头时 spread `envelopeOf(shot)`，别再手写列表。
+import type { VisualAnchorKind } from "./visualAnchorKind";
+
 // 加字段时只改本文件的类型 + 键名常量，两者由下面那行编译期断言钉在一起，漏改当场报错。
 
-/** 信封字段名。运行时可枚举——贯通测试靠它做穷尽性检查，不许手抄第二份。 */
-export const GENERATION_SHOT_ENVELOPE_KEYS = ["shotId", "role", "included", "title"] as const;
+/** 信封字段名（各支键名的并集）。运行时可枚举——贯通测试靠它做穷尽性检查，不许手抄第二份。 */
+export const GENERATION_SHOT_ENVELOPE_KEYS = ["shotId", "role", "included", "title", "anchorKind", "anchorIds"] as const;
 
 export type GenerationShotEnvelopeKey = (typeof GENERATION_SHOT_ENVELOPE_KEYS)[number];
 
-export type GenerationShotEnvelope = {
+type EnvelopeBase = {
   /** 这一镜的稳定身份；进子合同，也是 jobId / 幂等键的来源。 */
   shotId: string;
-  /** `anchor` = 定妆/场景参考图（先生成、并拦住后面的视频镜）；`shot`（或缺省）= 视频镜。 */
-  role?: "anchor" | "shot";
   /** 试拍/分批的勾选：密封的合同只覆盖 included 的镜。缺省 = 算数。 */
   included?: boolean;
   /** 模型拟的短标题（如「日落前的一分钟」）。画布节点标签与花钱卡那行都读它。 */
@@ -35,23 +35,56 @@ export type GenerationShotEnvelope = {
 };
 
 /**
- * 编译期把类型与键名常量钉在一起：给类型加了字段却没加进 `GENERATION_SHOT_ENVELOPE_KEYS`（或反过来），
+ * `anchor` = 定妆/场景参考图（先生成、并拦住后面的视频镜）。`anchorKind` 是起草准入读一次、写进来的视觉锚种类
+ * （只有会落成参考卡的角色 / 场景 / 道具才有；文本锚、style 不写）：落地据它建角色 / 场景节点或道具图节点。
+ */
+type AnchorShotEnvelope = EnvelopeBase & { role: "anchor"; anchorKind?: VisualAnchorKind };
+
+/**
+ * `shot`（或缺省）= 视频镜。`anchorIds` = 起草准入解析后的、本镜引用的视觉锚的 shotId（只作落地的输入：
+ * 落地以后依赖只有画布上的边，没有人再把它当依赖读）。
+ */
+type VideoShotEnvelope = EnvelopeBase & { role?: "shot"; anchorIds?: readonly string[] };
+
+export type GenerationShotEnvelope = AnchorShotEnvelope | VideoShotEnvelope;
+
+type KeysOfUnion<T> = T extends unknown ? keyof T : never;
+
+/**
+ * 编译期把类型与键名常量钉在一起：给任一支加了字段却没加进 `GENERATION_SHOT_ENVELOPE_KEYS`（或反过来），
  * 这一行就报错。这是本文件唯一允许手写字段名的地方。
  */
-const _envelopeKeysAreExhaustive: Record<GenerationShotEnvelopeKey, true> & Record<keyof GenerationShotEnvelope, true> = {
-  shotId: true, role: true, included: true, title: true,
+const _envelopeKeysAreExhaustive: Record<GenerationShotEnvelopeKey, true> & Record<KeysOfUnion<GenerationShotEnvelope>, true> = {
+  shotId: true, role: true, included: true, title: true, anchorKind: true, anchorIds: true,
 };
 void _envelopeKeysAreExhaustive;
 
 /**
  * 把信封整只搬过去（只带真正有值的可选字段，形状与各处手写版逐字节一致）。
- * **任何投影镜头的地方都用它**——手写列表下一次还会漏。
+ * **任何投影镜头的地方都用它**——手写列表下一次还会漏。按支搬：锚支只带锚种类，视频支只带锚 id。
  */
 export function generationShotEnvelopeOf(shot: GenerationShotEnvelope): GenerationShotEnvelope {
-  return {
+  const base = {
     shotId: shot.shotId,
-    ...(shot.role ? { role: shot.role } : {}),
     ...(shot.included !== undefined ? { included: shot.included } : {}),
     ...(shot.title ? { title: shot.title } : {}),
   };
+  if (shot.role === "anchor") {
+    return { ...base, role: "anchor", ...(shot.anchorKind ? { anchorKind: shot.anchorKind } : {}) };
+  }
+  return {
+    ...base,
+    ...(shot.role ? { role: shot.role } : {}),
+    ...(shot.anchorIds && shot.anchorIds.length > 0 ? { anchorIds: [...shot.anchorIds] } : {}),
+  };
+}
+
+/**
+ * 改稿换了本镜引用的锚：把解析后的锚 id 写回信封（空 = 解除，键直接删掉，序列化后与「从没有过」逐字节一致）。
+ * 锚镜没有锚 id，原样返回。内存版与 Run 账本版 reducer 共用这一个函数，不各写一份。
+ */
+export function withShotAnchorIds<T extends GenerationShotEnvelope>(shot: T, envelope: { readonly anchorIds: readonly string[] } | undefined): T {
+  if (!envelope || shot.role === "anchor") return shot;
+  const { anchorIds: _old, ...rest } = shot as T & { anchorIds?: readonly string[] };
+  return (envelope.anchorIds.length > 0 ? { ...rest, anchorIds: [...envelope.anchorIds] } : rest) as T;
 }

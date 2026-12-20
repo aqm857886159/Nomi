@@ -5,8 +5,8 @@ import path from "node:path";
 import { fsyncDirectoryIfDurable, fsyncIfDurable } from "../durability";
 import { renameSyncOnce, writeJsonFileAtomic } from "../jsonFile";
 
-export const PRODUCTION_RUN_LOCK_SCHEMA_VERSION = 1;
-export const PRODUCTION_RUN_LOCK_DEFAULT_LEASE_MS = 30_000;
+const PRODUCTION_RUN_LOCK_SCHEMA_VERSION = 1;
+const PRODUCTION_RUN_LOCK_DEFAULT_LEASE_MS = 30_000;
 
 export type ProductionRunLockLease = {
   schemaVersion: typeof PRODUCTION_RUN_LOCK_SCHEMA_VERSION;

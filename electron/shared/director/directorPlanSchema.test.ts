@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { collectStructuralFailures, collectVendorCompatibilityFailures, toPublishedJsonSchema } from '../agentCapabilities/modelVisibleJsonSchema'
+import { resolveSchemaPointer, collectStructuralFailures, collectVendorCompatibilityFailures, toPublishedJsonSchema } from '../agentCapabilities/modelVisibleJsonSchema'
 import { directorPlanModelSchema, directorPlanSchema, normalizeDirectorPlan, parseDirectorPlan } from './directorPlanSchema'
 import { aiSceneSchema } from './aiSceneSchema'
 
@@ -48,8 +48,10 @@ describe('persisted array compatibility', () => {
       const row = field === 'shots' ? valid.shots[0] : { actor: 'hero', verb: 'static' }
       expect(directorPlanSchema.safeParse({ ...valid, [field]: [{ ...row, window }] }).success).toBe(false)
     }
-    const json = toPublishedJsonSchema(directorPlanModelSchema) as { properties: Record<string, { items: { properties: { window: unknown } } }> }
-    expect(json.properties[field].items.properties.window).toMatchObject({
+    const json = toPublishedJsonSchema(directorPlanModelSchema) as { properties: Record<string, { items: { properties: { window: Record<string, unknown> } } }> }
+    const rawWindow = json.properties[field].items.properties.window
+    const windowSchema = typeof rawWindow.$ref === 'string' ? resolveSchemaPointer(json, rawWindow.$ref) : rawWindow
+    expect(windowSchema).toMatchObject({
       type: 'array', items: { type: 'number', minimum: 0 }, minItems: 2, maxItems: 2,
     })
   })

@@ -6,13 +6,13 @@ import fs from "node:fs";
 import path from "node:path";
 import type { WorkspaceRepositoryDeps } from "./workspace/workspaceRepository";
 import { readProjectLocationSettings } from "./settings/projectLocationSettings";
-export { getSettingsRoot, SETTINGS_ROOT_ENV } from "./settings/settingsRoot";
+export { getSettingsRoot } from "./settings/settingsRoot";
 import { getSettingsRoot } from "./settings/settingsRoot";
 
 export const PROJECT_FILE = "project.json";
 export const PROJECT_ROOT_ENV = "NOMI_PROJECTS_DIR";
 export const CATALOG_FILE = "model-catalog.json";
-export const SKILLS_ROOT_ENV = "NOMI_SKILLS_DIR";
+const SKILLS_ROOT_ENV = "NOMI_SKILLS_DIR";
 
 export type ProjectLocationSource = "environment" | "custom" | "default";
 export type ProjectLocationState = { path: string; source: ProjectLocationSource };
@@ -23,8 +23,13 @@ export function defaultProjectsFolderName(appName: string): string {
   return `${normalized} Projects`;
 }
 
+/** 环境指定的项目库（NOMI_PROJECTS_DIR）；没设返回 null。写进 MCP 宿主配置的定位与 getProjectLocationState 共用它。 */
+export function projectsRootFromEnvironment(): string | null {
+  return String(process.env[PROJECT_ROOT_ENV] || "").trim() || null;
+}
+
 export function getProjectLocationState(): ProjectLocationState {
-  const configured = String(process.env[PROJECT_ROOT_ENV] || "").trim();
+  const configured = projectsRootFromEnvironment();
   if (configured) return { path: configured, source: "environment" };
 
   const customRoot = readProjectLocationSettings().projectsRoot;

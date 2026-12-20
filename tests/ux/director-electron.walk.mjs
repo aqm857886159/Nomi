@@ -24,7 +24,9 @@ import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { applyColorSchemeForShot, clickOrFail, expect, expectAbsent, expectHidden, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { addCameraPreset, addTrack, enterRefine, pinCanvasImageModelByCapability, placeCharacter } from './_directorLab.mjs'
+import { CANVAS_ARRIVAL_HINT_SELECTOR, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
+import { bringButtonIntoReach } from './_generateReach.mjs'
 import { createBlankProject, prepareIsolation, readProjectPayload } from '../../evals/lib/isoApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { backToLibrary, canvasFitViewButton, newProjectEntry } from './_shell.mjs'
@@ -130,7 +132,14 @@ check('① 三个节点落盘（image / video / director）', Boolean(IMAGE_ID &
 await snap('canvas')
 
 // 进导演台
-await clickOrFail(win.locator('[data-testid="director-node-open"]').first(), '节点卡·进入导演台')
+const arrivalHint = win.locator(CANVAS_ARRIVAL_HINT_SELECTOR).first()
+if (await arrivalHint.isVisible().catch(() => false)) {
+  await arrivalHint.click()
+  await waitForCanvasViewportSettled(win)
+}
+const openButton = win.locator('[data-testid="director-node-open"]').first()
+await bringButtonIntoReach(win, openButton, '节点卡·进入导演台')
+await clickOrFail(openButton, '节点卡·进入导演台')
 const editor = win.locator('[data-testid="director-editor"]')
 await expectVisible(editor, '全屏导演台没打开', stationTimeout({ operations: 2 }))
 await win.waitForFunction(() => Boolean(window.__nomiDirectorE2E), null, { timeout: stationTimeout({ operations: 4 }) })
@@ -139,8 +148,7 @@ await expectVisible(win.getByTestId('director-pip'), '导演台画中画没渲�
 await expectVisible(win.getByTestId('director-3dbox-view'), '进导演台没落在导演视图')
 check('① 进入全屏导演台（落在导演视图）', true)
 await snap('editor-open')
-// 放人 / 机位 / 大纲 / 截图产出都在「精修」：照真人点顶栏正中的「精修」
-await enterRefine(win)
+// 放人 / 机位 / 大纲 / 截图产出都在「精修」：下面 placeCharacter 点「＋」前自己先进精修，调完停在精修
 
 // ② 放角色 + 机位 → 截图 → 发送到画布 → 退出
 const lab = {

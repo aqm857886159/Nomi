@@ -1,0 +1,39 @@
+{
+  "name": "工具执行与重放资格",
+  "subject": "agent-lane.execution-policy",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/agentLane/laneToolContract.ts",
+    "symbol": "laneExecutionPolicy"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "laneExecutionPolicy"
+    },
+    {
+      "path": "electron/shared/agentLane/laneToolContract.ts",
+      "symbol": "laneExecutionFields"
+    },
+    {
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "checkedExecutableTools"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "tests/agent-runtime/lane-tool-contract.test.mts",
+  "allowed_consumers": [
+    "electron/agentLane/laneTools.mts",
+    "electron/agentLane/laneCodingTools.mts",
+    "electron/agentLane/laneToolGroups.mts",
+    "electron/agentLane/laneModelRead.mts",
+    "electron/agentLane/laneHostDrive.mts",
+    "electron/agentLane/laneHostRecovery.mts"
+  ],
+  "since": "2026-12-17",
+  "notes": "按工具可能产生的最严重后果确定执行与重放资格。驱动校验最终列表，重启仅对安全纯读进入预检。是否需要审批仍由审批闸裁决。"
+}

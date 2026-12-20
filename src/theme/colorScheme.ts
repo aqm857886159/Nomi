@@ -21,8 +21,8 @@ export type NomiColorSchemeContextValue = {
   acquireForcedDark: () => () => void
 }
 
-export const STORAGE_KEY = 'nomi-color-scheme'
-export const DEFAULT_COLOR_SCHEME: NomiColorScheme = 'light'
+const STORAGE_KEY = 'nomi-color-scheme'
+const DEFAULT_COLOR_SCHEME: NomiColorScheme = 'light'
 
 export const NomiColorSchemeContext = React.createContext<NomiColorSchemeContextValue | null>(null)
 
@@ -32,8 +32,8 @@ export function normalizeColorScheme(value: unknown): NomiColorScheme {
 
 // 「天黑自动暗」时间窗（本地时间）：傍晚 18:00 起用暗色，清晨 7:00 起回浅色。
 // 用户反馈「浅色晚上睁不开眼」→ 默认按时间走、与 macOS 外观无关（用户拍板 2026-06-24）。
-export const NIGHT_START_HOUR = 18
-export const NIGHT_END_HOUR = 7
+const NIGHT_START_HOUR = 18
+const NIGHT_END_HOUR = 7
 
 export function getTimeBasedColorScheme(now: Date = new Date()): NomiColorScheme {
   const hour = now.getHours()

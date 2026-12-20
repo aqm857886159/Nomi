@@ -57,6 +57,7 @@ export type GenerationProviderOutput = {
 
 export type GenerationProviderMaterializationResult = {
   outputs: readonly GenerationProviderOutput[];
+  text?: string;
   raw?: unknown;
 };
 
@@ -68,14 +69,15 @@ export type GenerationProviderMaterializationResult = {
  * 「交任务时记在本实例内存里的那张表」找回用哪条查询。而供应商实例是**每次读目录新建**的——
  * 观察窗（5 分钟）到期后的重踢、重开项目、重启 App 拿到的都是新实例，那张表是空的，于是每一次查询都报
  * 「不知道这笔任务是用哪个模型交的」、被吞成「还在跑」。视频在供应商那边早就出好了，Run 永远停在 polling。
- * 供应商实现早就留了「调用方明说」这条路（apimartGenerationProvider.queryTargetFor ①），只是这一层从来没把它递下去。
+ * 供应商实现早就留了「调用方明说」这条路（apimartGenerationProvider.taskTargetFor ①），只是这一层从来没把它递下去。
  * `parameters` 同理：画布传输（canvasTransportProvider）查结果要知道是哪家、哪个项目，它们冻在合同参数里。
  */
-export type GenerationProviderTaskContext = Partial<Pick<GenerationProviderRequestInputV1, "modelId" | "mode" | "parameters">> & { acceptance?: import("../productionRun/paidSubmissionReceipt").PaidSubmissionReceipt; rawReceipt?: unknown };
+export type GenerationProviderTaskContext = Partial<Pick<GenerationProviderRequestInputV1, "modelId" | "mode" | "modeId" | "parameters">> & { acceptance?: import("../productionRun/paidSubmissionReceipt").PaidSubmissionReceipt; rawReceipt?: unknown };
 
 export type GenerationProvider = {
   providerId: string;
   capabilities: GenerationProviderCapabilities;
+  capabilitiesForTarget?: (target: { modelId?: string; mode?: string; modeId?: string }) => GenerationProviderCapabilities;
   /**
    * 这个执行器的**每一次**出网都在派发账上留得下痕迹：HTTP 只经 `appFetch`，子进程（CLI）由 `child_process` 诊断通道记账，
    * 其余不经 appFetch 的出网口一个都不走（`electron/offLedgerEgress.structure.test.ts` 逐个登记）。声明了，提交出口才能凭
@@ -89,7 +91,7 @@ export type GenerationProvider = {
   reconcile?: (input: { idempotencyKey: string; providerTaskId?: string }) => Promise<{ disposition: GenerationProviderReconcileDisposition; providerTaskId?: string; raw?: unknown }>;
   /** context = 这笔任务冻结合同里的模型 / 模式 / 参数：取产物要知道「要什么类型」「请求里发过哪些参考地址」（V-1213）。 */
   materialize?: (input: { providerTaskId: string; raw?: unknown; context: GenerationProviderTaskContext }) => Promise<GenerationProviderMaterializationResult>;
-  cancel?: (providerTaskId: string) => Promise<{ disposition: Exclude<GenerationProviderCancelDisposition, "unsupported">; raw?: unknown }>;
+  cancel?: (providerTaskId: string, context?: GenerationProviderTaskContext) => Promise<GenerationProviderCancelResult>;
 };
 
 /**
@@ -325,14 +327,16 @@ export function createGenerationRuntimeAdapter(deps: { providers: readonly Gener
     };
   }
 
-  async function cancel(input: { providerId: string; providerTaskId: string }): Promise<GenerationProviderCancelResult> {
+  async function cancel(input: { providerId: string; providerTaskId: string; context?: GenerationProviderTaskContext }): Promise<GenerationProviderCancelResult> {
     const providerTaskId = input.providerTaskId.trim();
     if (!providerTaskId) throw new Error("Provider task id is required for cancellation");
     const provider = providers.get(input.providerId);
     if (!provider) throw new GenerationProviderCapabilityError(input.providerId, ["registered_provider"]);
     if (!provider.cancel || !provider.capabilities.cancel) return { disposition: "unsupported" };
-    const result = await provider.cancel(providerTaskId);
-    if (!["requested", "confirmed", "already_terminal", "too_late"].includes(result.disposition)) {
+    const result = input.context === undefined
+      ? await provider.cancel(providerTaskId)
+      : await provider.cancel(providerTaskId, input.context);
+    if (!["unsupported", "requested", "confirmed", "already_terminal", "too_late"].includes(result.disposition)) {
       throw new Error("Provider returned an invalid cancellation disposition");
     }
     return { disposition: result.disposition, ...(result.raw === undefined ? {} : { raw: result.raw }) };

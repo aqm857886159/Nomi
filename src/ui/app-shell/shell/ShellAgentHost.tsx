@@ -1,10 +1,10 @@
 // Agent 三种形态的宿主（10-08 外壳拍板稿 Main / CanvasAgent / CreationDoc / Chrome）：收起 / 浮窗 / 停靠右侧。
-// 收起后的入口在顶栏最右（ShellNomiEntry，NomiEntryTopbar 板，2026-11-22「全部收进顶栏」）：内容区里不再有任何浮着的叫回按钮。
+// 收起后的入口：顶栏最右的侧栏开关（ShellNomiEntry）+ 右下 36×36 形象小方（NomiCornerEntry 板，12-16 方案 A；位置、点击、⌘J 不变）。
 // 设计卡 docs/plan/2026-10-08-shell-redesign.md「Agent 三形态状态表」。
 //
 // 形态归 agentFormStore（唯一 owner，每页一份；人选的、此刻显示的、算出来的分开放）。这里只做四件事：
 //   1. 把同一个常驻面板（ProjectAgentResidentShell）摆到对的地方：停靠 → 工作区给的右栏；浮窗 → react-rnd 窗；
-//      收起 → 面板挪进看不见的容器（回执效果、计划预览、角标投影照跑），叫回只在顶栏入口；
+//      收起 → 面板挪进看不见的容器（回执效果、计划预览、角标投影照跑），叫回走顶栏入口或右下小方；
 //   2. 面板头部右端换成「收起 · 浮窗 · 停靠」三选一（AgentPanelHeaderSlotContext），浮窗窄时收进「⋯」；
 //   3. 快捷键：Mod+J 打开并聚焦输入框；Mod+\ 当前页在「打开 ↔ 收起」之间切（打开 = 回到上次选的摆法）；
 //   4. 浮窗的坐标系：工作区给的「浮层位」（生成页 = 画布那一格，让开底边时间轴），没给就是整块内容区。
@@ -18,14 +18,19 @@ import { useTranslation } from 'react-i18next'
 import { Rnd } from 'react-rnd'
 import { createHtmlPortalNode, InPortal, OutPortal, type HtmlPortalNode } from 'react-reverse-portal'
 import { IconLayoutSidebarRight, IconLayoutSidebarRightCollapse, IconPictureInPicture } from '@tabler/icons-react'
-import { ICON_TIERS, NomiAgentFace, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton } from '../../../design'
+import { ICON_TIERS, NomiAgentFace, WorkbenchButton, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design'
 import { modalInputLayerCovers } from '../../../design/modalInputLayer'
 import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { useTaskCenterOverlayStore } from '../../../workbench/taskCenter/taskCenterOverlayStore'
 import { useResidentActivityStore } from '../../../workbench/ai/residentActivity'
 import { requestResidentComposerFocus } from '../../../workbench/ai/residentComposerFocus'
-import { AgentPanelHeaderSlotContext, type AgentPanelHeaderSlot } from './agentPanelHeaderSlot'
+import {
+  AgentPanelHeaderSlotContext,
+  hasSeenDockDragHint,
+  markDockDragHintSeen,
+  type AgentPanelHeaderSlot,
+} from './agentPanelHeaderSlot'
 import {
   FLOAT_MIN,
   NARROW_MOTION_CLEAR_MS,
@@ -46,10 +51,13 @@ import {
   type AgentForm,
   type AgentFormSurface,
 } from './agentFormStore'
+import { BarTooltip } from './BarTooltip'
 import { nomiEntryShortcutPrefix } from './nomiEntryLook'
 import { useNomiEntry } from './useNomiEntry'
 
 const DRAG_HANDLE = 'shell-agent-drag-handle'
+const DOCK_HEADER_DRAG_HINT_DURATION_MS = 5000
+
 const MOD = nomiEntryShortcutPrefix(typeof navigator !== 'undefined' ? navigator.platform : '')
 
 function useAreaSize(node: HTMLElement | null): { width: number; height: number } {
@@ -304,6 +312,27 @@ export function ShellAgentHost({
     }
   }, [])
 
+  const [dockDragHintVisible, setDockDragHintVisible] = React.useState(false)
+  const dockDragHintTriggeredRef = React.useRef(false)
+  const handleDockedHeaderDragAttempt = React.useCallback(() => {
+    if (shownForm(surface) !== 'dock') return
+    if (dockDragHintTriggeredRef.current || hasSeenDockDragHint()) return
+    dockDragHintTriggeredRef.current = true
+    markDockDragHintSeen()
+    setDockDragHintVisible(true)
+  }, [surface])
+  const dismissDockDragHint = React.useCallback(() => {
+    setDockDragHintVisible(false)
+  }, [])
+  React.useEffect(() => {
+    if (form !== 'dock') setDockDragHintVisible(false)
+  }, [form])
+  React.useEffect(() => {
+    if (!dockDragHintVisible) return undefined
+    const timer = globalThis.setTimeout(() => setDockDragHintVisible(false), DOCK_HEADER_DRAG_HINT_DURATION_MS)
+    return () => globalThis.clearTimeout(timer)
+  }, [dockDragHintVisible])
+
   const slot = React.useMemo<AgentPanelHeaderSlot>(() => ({
     collapsed: form === 'collapsed',
     actions: <FormSwitch surface={surface} form={form} />,
@@ -315,7 +344,17 @@ export function ShellAgentHost({
         : { id: 'form-dock', label: t('appShell.agent.toDock'), onSelect: () => chooseAgentPlacement(surface, 'dock') },
     ],
     ...(form === 'float' ? { dragHandleClassName: cn(DRAG_HANDLE, 'cursor-move') } : {}),
-  }), [form, narrow, surface, t])
+    ...(form === 'dock' ? {
+      onDockedHeaderDragAttempt: handleDockedHeaderDragAttempt,
+      ...(dockDragHintVisible ? {
+        dockDragHint: {
+          text: t('appShell.agent.dockDragHint'),
+          dismissLabel: t('agentPanelV4.dismissError'),
+          onDismiss: dismissDockDragHint,
+        },
+      } : {}),
+    } : {}),
+  }), [dismissDockDragHint, dockDragHintVisible, form, handleDockedHeaderDragAttempt, narrow, surface, t])
   // 面板只挂**一棵**稳定的 React 树（react-reverse-portal：InPortal 渲染一次，OutPortal 决定它的 DOM 落在哪）。
   // 三形态切换只是把同一个 DOM 节点挪到停靠栏 / 浮窗 / 隐藏容器，不卸载重挂——待确认卡的勾选与折叠、滚动、
   // 历史分页、线程菜单、草稿都留在原地（#1136 评审阻断 1：此前每种形态 portal 到不同容器，切一次就整棵重挂）。
@@ -325,53 +364,38 @@ export function ShellAgentHost({
   const panelOut = <OutPortal node={panelNode} />
   const floating = form === 'float' ? <AgentFloat surface={surface} area={area} layerNode={layer}>{panelOut}</AgentFloat> : null
   const showCollapsedCapsule = form === 'collapsed' && surface !== 'storyboard'
+  // 收起入口：只剩一个 36×36 形象小方（NomiCornerEntry 板）。状态靠脸和脸上唯一的槽位（点 / 数字），整句话只在悬停与读屏。
   const collapsedCapsule = showCollapsedCapsule ? (
-    <WorkbenchButton
-      onClick={handleCollapsedCapsuleClick}
-      aria-label={entry.label}
-      title={entry.label}
-      data-shell-agent-collapsed-capsule=""
-      data-status={entry.look.status}
-      data-pending={entry.pendingCount}
-      className={cn(
-        'pointer-events-auto absolute flex h-auto items-center justify-start gap-2.5 rounded-pill border py-1.5 pl-1.5 pr-4 shadow-nomi-lg',
-        'transition-[transform,background,border-color,box-shadow] duration-nomi-fast ease-nomi-fast',
-        'hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
-        layerTarget ? 'right-4 bottom-4' : 'right-5 bottom-5',
-        entry.look.status === 'needs-confirm'
-          ? 'border-nomi-warning-edge bg-nomi-warning-soft text-nomi-warning-ink hover:bg-nomi-warning-soft'
-          : 'border-nomi-line bg-nomi-paper text-nomi-ink hover:border-nomi-ink-20 hover:bg-nomi-paper',
-      )}
-    >
-      <span className="relative block size-12 shrink-0" aria-hidden="true">
-        <NomiAgentFace
-          pose={entry.look.status}
-          size={48}
-          className="[&_[data-nomi-agent-body]]:shadow-none"
-          ringProps={{ 'data-nomi-entry-progress': true }}
-        />
-      </span>
-      <span className="flex min-w-0 flex-col items-start text-left leading-tight">
-        <span
+    <TooltipProvider delayDuration={250} disableHoverableContent>
+      <BarTooltip label={entry.label} side="top" align="end">
+        <WorkbenchButton
+          onClick={handleCollapsedCapsuleClick}
+          aria-label={entry.label}
+          data-shell-agent-collapsed-capsule=""
+          data-status={entry.look.status}
+          data-pending={entry.pendingCount}
           className={cn(
-            'whitespace-nowrap text-body-sm font-medium',
-            entry.look.status === 'failed'
-              ? 'text-nomi-danger'
-              : entry.look.status === 'running'
-                ? 'text-nomi-accent'
-                : entry.look.status === 'done'
-                  ? 'text-nomi-success-ink'
-                  : undefined,
+            'pointer-events-auto absolute grid size-9 min-h-0 place-items-center rounded-nomi border p-0 shadow-nomi-md',
+            'transition-[transform,background,border-color,box-shadow] duration-nomi-fast ease-nomi-fast',
+            'hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink',
+            layerTarget ? 'right-4 bottom-4' : 'right-5 bottom-5',
+            entry.look.tone === 'warning'
+              ? 'border-nomi-warning-edge bg-nomi-warning-soft hover:bg-nomi-warning-soft'
+              : 'border-nomi-line bg-nomi-paper hover:border-nomi-ink-20 hover:bg-nomi-paper',
           )}
-          data-shell-agent-capsule-status=""
         >
-          {entry.statusText}
-        </span>
-        <kbd className="font-nomi-mono text-caption font-normal opacity-60" data-shell-agent-capsule-shortcut="">
-          {entry.shortcutHint}
-        </kbd>
-      </span>
-    </WorkbenchButton>
+          <span className="relative block size-7 shrink-0" aria-hidden="true">
+            <NomiAgentFace
+              pose={entry.look.status}
+              size={28}
+              count={entry.look.status === 'needs-confirm' ? entry.pendingCount : undefined}
+              className="[&_[data-nomi-agent-body]]:shadow-none [&_[data-nomi-agent-body]]:ring-0"
+              ringProps={{ 'data-nomi-entry-progress': true }}
+            />
+          </span>
+        </WorkbenchButton>
+      </BarTooltip>
+    </TooltipProvider>
   ) : null
   return (
     <div ref={setOwnLayer} className="pointer-events-none absolute inset-0 z-[60]" data-shell-agent-layer data-agent-form={form} data-board="agent.dock-default">

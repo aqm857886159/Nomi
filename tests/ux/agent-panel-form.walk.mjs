@@ -1,7 +1,5 @@
 import fs from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect } from './_assert.mjs'
 import { ensureAgentPanelOpen, switchWorkspace } from './_shell.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
@@ -9,12 +7,11 @@ import { uiText } from './full-walk/invariants.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  CREATION_PANEL, DOCUMENT, ERROR_BAR, chooseAssistantModel,
+  CREATION_PANEL, DOCUMENT, chooseAssistantModel,
   createRuntimeWalk, hasToolResult, recorded, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 
-process.env.NOMI_WALK_OUT = makeTempDir('nomi-b2c-form-evidence-')
-process.env.EVIDENCE_DIR = path.join(process.env.NOMI_WALK_OUT, 'feel')
+const TOOL_ERROR = '[data-v4-block="tool-error"]'
 const walk = await createRuntimeWalk('b2c-form', { generationProvider: 'apimart' })
 const receipt = { frames: {} }
 let failure
@@ -174,7 +171,7 @@ try {
     done.release({ type: 'text', text: finalText })
     const visibleAnswer = panel.locator('[data-v4-block="assistant"]').getByText(answer, { exact: true })
     await waitForV4TurnIdle(page, { panel: CREATION_PANEL, settledBy: visibleAnswer })
-    if (fails) await expect(process.locator(ERROR_BAR)).toBeVisible()
+    if (fails) await expect(process.locator(TOOL_ERROR)).toBeVisible()
     else await expect(visibleAnswer).toBeVisible()
     await captureProcess(process, fails ? 'failed' : 'done')
   }

@@ -18,7 +18,7 @@
 //
 // 预计花费（只记次数）：场景 1 读图 4–6 次（取消那一刻已发出去的照常回来、照常结算；没发的不发），场景 2 读图 8 次，合计 ≤ 16 次，每次 3 帧同一次请求；
 // 出站计数每个场景都盯着，越过「一镜一次」的上限当场停。
-// 证据：.tmp/pi-deconstruct-real-*/（report.json 里的 deconstructReal 字段 = 量具读数与逐条判据；app-logs/ 里是主进程日志副本，key 已打码；截图）。
+// 证据：开跑时打印的 Evidence 目录（系统临时区 nomi-walk-*/，设 NOMI_WALK_OUT 可点名）（report.json 里的 deconstructReal 字段 = 量具读数与逐条判据；app-logs/ 里是主进程日志副本，key 已打码；截图）。
 import { openPaidWalk } from './_paidRun.mjs'
 import { deconstructEvidence, runDeconstructJourney } from './_deconstructRealSteps.mjs'
 import { describeVerdict } from './_deconstructRealScore.mjs'

@@ -63,7 +63,7 @@ export type DispatchTask = {
  * There is deliberately NO idle-timeout release (2026-09-11 ruling): an approval gate never decides
  * itself. `waiting` stays `waiting` for as long as it takes; only a real person moves it.
  */
-export type CheckpointStatus =
+type CheckpointStatus =
   | "not_required"
   | "pending_anchors"
   | "should_open"
@@ -78,7 +78,7 @@ export type CheckpointState = {
 };
 
 /** Progress projection over the video shots (for stop status queries). All derived from jobs[]. */
-export type BatchProgress = {
+type BatchProgress = {
   total: number;
   completed: number;
   inFlight: number;

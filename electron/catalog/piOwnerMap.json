@@ -5,24 +5,22 @@
     "gpt-6-astra": {
       "file": "openai.json",
       "api": "openai-responses",
-      "declareReasoning": true,
-      "textProtocol": "openai-responses"
+      "declareReasoning": true
     },
     "gpt-6.1-sol": {
       "file": "openai.json",
       "api": "openai-responses",
-      "declareReasoning": true,
-      "textProtocol": "openai-responses"
+      "declareReasoning": true
     },
     "gpt-6.1-terra": {
       "file": "openai.json",
       "api": "openai-responses",
-      "declareReasoning": false
+      "declareReasoning": true
     },
     "gpt-6-luna": {
       "file": "openai.json",
       "api": "openai-responses",
-      "declareReasoning": false
+      "declareReasoning": true
     },
     "claude-opus-5-5": {
       "file": "anthropic.json",

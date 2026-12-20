@@ -1,15 +1,15 @@
-// 模态弹层的输入优先（真窗走查，中英两轨）。设计卡 docs/plan/2026-10-31-modal-input-priority.md ★9 的 A1–A13 逐项对应。
+// 模态弹层的输入优先（真窗走查，中英两轨）。设计卡 docs/plan/2026-10-31-modal-input-priority.md ★9 的 A1–A13 逐项对应；
+// A15 / A15b 是 2026-12-17 画布格 inert 只由渲染写的旧案与原用途（docs/fixes/2026-12-17-canvas-cell-inert-single-writer.root-cause.json）。
 //
 // 用法：WALK_LOCALE=zh-CN node tests/ux/modal-input-priority.walk.mjs；WALK_LOCALE=en 同一条。
-// 产出：本次隔离目录下的截图和 observations.json。
+// 产出：证据目录（--out 点名的，不给就在系统临时区新建 nomi-walk-*，开跑时打印）里 modal-input-priority-<语言>/ 下的截图和 observations.json。
 //
 // 每个键都先备好「按了就看得出来」的前提：撤销栈、重做栈、画布剪贴板都有东西，选中的只是其中一张。否则按键没生效和按键被挡住长得一样，
 // 绿灯是假的。每一段的最后再用正向断言确认同一个键在弹层关掉后真的生效。
 // 一段红了不停，整张红绿表一次看全；画布的改动从 store 还原，所以后面的段不受牵连。
 import fs from 'node:fs'
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
+import { fileURLToPath } from 'node:url'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { findCanvasBlankPoint, findNodeHitPoint } from './_canvasHit.mjs'
 import {
@@ -17,9 +17,10 @@ import {
   openCanvasViewOptions, openSettings, settingsDialog, switchGenerationView, switchWorkspace,
 } from './_shell.mjs'
 import { launchParityFixture, selectParityNode } from './_viewParityFixture.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const evidence = assertOutsideRepo(makeTempDir('nomi-modal-input-priority-evidence-'))
-process.env.NOMI_WALK_TEMP_ROOT = evidence
+// 证据目录跑完要留着看（原来的临时目录随进程退出删掉，截图和 observations.json 一张不剩）；感受观察器也写这里。
+const evidence = walkEvidenceDir({ checkouts: [path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')] })
 process.env.EVIDENCE_DIR = evidence
 
 const KEYS = ['Delete', 'Backspace', 'ControlOrMeta+z', 'ControlOrMeta+Shift+z', 'ControlOrMeta+a', 'ControlOrMeta+v']
@@ -263,7 +264,7 @@ async function openLightbox() {
 const agentForm = (surface = 'generation') => fixture.win.evaluate((name) => window.__nomiAgentForm?.shownForm(name), surface)
 
 try {
-  fixture = await launchParityFixture('modal-input-priority')
+  fixture = await launchParityFixture('modal-input-priority', { evidence })
   const { win, shot, locale } = fixture
   // 记录画布 Cmd+C 写入 DataTransfer 的真实 MIME 标记，供页内合成 paste 事件携带（不碰系统剪贴板）。
   await win.evaluate(() => {
@@ -619,6 +620,44 @@ try {
     await win.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur() })
     await pressCloses(detail, 'Escape', '列表详情开着')
     await switchGenerationView(win, 'canvas')
+  })
+
+  // 原用途不能丢：大图盖在画布上时，下面画布格里的东西拿不到焦点（Tab 进不去）；关掉马上恢复。放在 A15 前面：修前它也该绿，
+  // 不能因为 A15 把画布留成点不动而连带红。
+  // 探针用节点本身（React Flow 节点可聚焦、灯箱开着时也不被收起）：浮条按钮会被灯箱的 CSS 收成 visibility:hidden，本来就拿不到焦点，测不出 inert。
+  await step('A15b', '大图盖着画布：画布里的节点拿不到焦点，关掉马上能拿到', async () => {
+    await pointerSelectNode()
+    await openLightbox()
+    const focusNodeUnderLightbox = () => win.evaluate(() => {
+      const node = document.querySelector('.workbench-generation__canvas [data-generation-canvas-surface] .react-flow__node[data-id="shared-node"]')
+      if (node instanceof HTMLElement) node.focus()
+      return { focusable: node instanceof HTMLElement && node.tabIndex >= 0, focused: Boolean(node) && document.activeElement === node }
+    })
+    const covered = await focusNodeUnderLightbox()
+    expect(covered.focusable, '前提：画布节点可聚焦').toBe(true)
+    expect(covered.focused, '大图盖着：画布里的节点不该拿到焦点').toBe(false)
+    await pressCloses(win.locator(LIGHTBOX), 'Escape', '灯箱开着')
+    await pointerSelectNode()
+    const uncovered = await focusNodeUnderLightbox()
+    expect(uncovered.focused, '大图关了：画布里的节点马上能拿到焦点').toBe(true)
+  })
+
+  // 2026-12-17 本机跑单步档（generation-lock-exit.walk.mjs --single-actions）时发现：在列表详情里开着大图，直接点顶栏切回画布，
+  // 画布看得见却整块点不动（大图关闭时把「列表开着」那一刻的 inert 写回了画布）。判据是真指针：在画布空白处真的点得到、节点真的选得中，不看属性。
+  await step('A15', '列表详情里开着大图，直接点顶栏切回画布：画布照样能点', async () => {
+    await switchGenerationView(win, 'list')
+    await win.locator('[data-list-card="shared-node"]').click()
+    const stage = win.locator('[data-generation-list][data-list-layout="detail"] [data-list-detail-preview]').first()
+    await expect(stage).toBeVisible()
+    await stage.dblclick()
+    await expect(win.locator(LIGHTBOX), '列表详情里双击画面开大图').toBeVisible()
+    await shot('18-list-detail-lightbox')
+    await switchGenerationView(win, 'canvas')
+    await expect(win.locator(LIGHTBOX), '列表卸载，大图跟着关').toHaveCount(0)
+    // 先单独判「点得到」：画布被写成点不动时，命中全落在画布格外层，一个空白处都找不到。不让它报成「走查前提失效」。
+    expect(await findCanvasBlankPoint(win), '切回画布后画布要能点：空白处点得到').not.toBeNull()
+    await pointerSelectNode()
+    await shot('19-canvas-after-list-lightbox')
   })
 
   await shot('99-final')

@@ -72,6 +72,10 @@ const FLAGSHIP_MODEL_KEYS = new Set([
   "flux-2/pro-text-to-image",
   "qwen-image-3.0",
   // Current video leaders.
+  // Seedance 2.6（APIMart 2026-12-20 上线）是这一家最新一代，按下面的分档规则（每个模型家族的最新一代进旗舰）与 2.5 同档。
+  // 只影响菜单排序；新节点「自动」仍按 src/config/autoGenerationModel.ts 的梯队首选 2.5。
+  "seedance-2-6",
+  "seedance-2.5",
   "bytedance/seedance-2-5",
   "doubao-seedance-2.5",
   "doubao-seedance-2-5-260628",
@@ -83,6 +87,9 @@ const FLAGSHIP_MODEL_KEYS = new Set([
   "kling-v3.0-pro",
   "minimax-h3",
   "MiniMax-H3",
+  "MiniMax-H3-Context-IR",
+  "MiniMax-H3-Regeneration",
+  "MiniMax-H3-Image",
   "MiniMax-M3",
   "wan/3-0-video",
   "wan3.0-video",

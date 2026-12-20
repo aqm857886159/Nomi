@@ -1,3 +1,4 @@
+import { retryWithBackoff } from "../../shared/retryPolicy";
 import { createHash } from "node:crypto";
 import { ignoreExpectedError } from "../../shared/expectedError";
 import type { ModelAccountBalance } from "../../shared/contracts/modelSettingsAccount";
@@ -28,6 +29,15 @@ function parseReportedBalance(body: unknown, subject: BalanceSubject): VendorRep
   if (!isJsonRecord(body) || body.success === false || looksLikeLogicalError(body) !== null) return null;
   const payload = isJsonRecord(body.data) ? body.data : body;
   if (payload.success === false) return null;
+  if ("balance" in payload && !("remain_balance" in payload || "remain_credits" in payload)) {
+    const balance = finiteNumber(payload.balance);
+    if (balance === null || balance < 0) return null;
+    const lecture = finiteNumber(payload.lecture_balance);
+    return {
+      remainCredits: balance, reportedBalance: null, unlimited: false,
+      ...(lecture !== null && lecture >= 0 ? { lectureBalance: lecture } : {}),
+    };
+  }
   const amount = finiteNumber(payload.remain_balance);
   const credits = finiteNumber(payload.remain_credits);
   if (subject === "key" && (payload.unlimited_quota === true || amount === -1 || credits === -1)) {
@@ -51,12 +61,15 @@ export function parseVendorAccountBalance(
   if (!reading) return null;
   const { reportedBalance, unlimited } = reading;
   const remainCredits = reading.remainCredits ?? (reportedBalance !== null ? reportedBalance * 10 : null);
-  return { remainCredits, remainUsd: reportedBalance, unlimited, topUpUrl, fetchedAt };
+  return { remainCredits, remainUsd: reportedBalance, unlimited, topUpUrl, fetchedAt,
+    ...(reading.lectureBalance === undefined ? {} : { lectureBalance: reading.lectureBalance }),
+  };
 }
 
 type BalanceReadOptions = {
   fetchImpl?: typeof fetch;
   now?: () => number;
+  waitMs?: (ms: number) => Promise<void>;
   catalog?: CatalogState;
   resolveApiKey?: (rec: ApiKeyRecord | undefined) => string;
 };
@@ -68,6 +81,10 @@ type EndpointResult =
 function configuredVendorBase(vendor: { baseUrlHint?: string | null }): string {
   return String(vendor.baseUrlHint ?? "").trim().replace(/\/+$/, "");
 }
+
+// One read per account at a time, even across settings, save and send callers.
+// A second endpoint shares the queue, never the first endpoint's response.
+const pending = new Map<string, Map<BalanceSubject, Promise<EndpointResult>>>();
 
 function balanceReader(payload: VendorAccountBalanceRequest, options: BalanceReadOptions & { candidateKey?: string }) {
   const vendorKey = typeof payload?.vendorKey === "string" ? payload.vendorKey.trim() : "";
@@ -97,31 +114,47 @@ function balanceReader(payload: VendorAccountBalanceRequest, options: BalanceRea
   const headers = authHeaders(vendorAuthSpec(vendor), apiKey);
   if (findIllegalHeader(headers)) return null;
   const doFetch = options.fetchImpl ?? fetchVendorWithBaseFallback;
-  const read = async (subject: BalanceSubject): Promise<EndpointResult> => {
-    const path = subject === "account" ? config.userBalancePath : config.path;
+  const checkedKeyId = createHash("sha256").update(apiKey).digest("hex");
+  const identity = JSON.stringify([vendorKey, parsedBase.origin, checkedKeyId]);
+  const load = async (subject: BalanceSubject, path: string): Promise<EndpointResult> => {
     const target = new URL(path, parsedBase.origin);
     const refusal = await authorizeSubmitDestination({ vendor, url: target.href, carriesCredential: true });
     if (refusal) return { status: "unavailable" };
+    const limited = new Error("Balance rate limit");
     try {
-      const response = await doFetch(target.href, {
-        method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(8_000),
-      });
-      if (!response.ok) {
+      return await retryWithBackoff<EndpointResult>(async () => {
+        const response = await doFetch(target.href, {
+          method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(8_000),
+        });
+        if (response.ok) return { status: "received", body: await response.json().catch(() => null) };
         await response.body?.cancel().catch((error) => ignoreExpectedError("vendor-balance-body-cancel", error));
-        if (subject === "key" && (response.status === 401 || response.status === 403)) return { status: "invalid" };
+        if (response.status === 429) throw limited;
+        if ((subject === "key" || !config.path) && (response.status === 401 || response.status === 403)) return { status: "invalid" };
         return { status: "received", body: null };
-      }
-      const body = await response.json().catch(() => null);
-      return { status: "received", body };
+      }, { retries: 3, initialDelayMs: 2000, maxDelayMs: 8000, sleep: options.waitMs, shouldRetry: error => error === limited });
     } catch {
       return { status: "offline" };
     }
   };
+  const read = (subject: BalanceSubject, path: string) => {
+    const queue = pending.get(identity) ?? new Map<BalanceSubject, Promise<EndpointResult>>();
+    const existing = queue.get(subject);
+    if (existing) return existing;
+    const previous = queue.get(subject === "account" ? "key" : "account");
+    const result = Promise.resolve(previous).then(() => load(subject, path)).finally(() => {
+      queue.delete(subject);
+      if (!queue.size) pending.delete(identity);
+    });
+    queue.set(subject, result);
+    pending.set(identity, queue);
+    return result;
+  };
+  const account = () => read("account", config.userBalancePath);
+  const snapshot = () => Promise.all([account(), config.path ? read("key", config.path) : null]);
   return {
-    read,
+    account, snapshot, checkedKeyId,
     topUpUrl: config.topUpUrl,
     keySuffix: apiKey.length > 4 ? apiKey.slice(-4) : "",
-    get checkedKeyId() { return createHash("sha256").update(apiKey).digest("hex"); },
   };
 }
 
@@ -132,7 +165,7 @@ export async function readVendorAccountBalance(
 ): Promise<VendorAccountBalance | null> {
   const reader = balanceReader(payload, options);
   if (!reader) return null;
-  const result = await reader.read("account");
+  const result = await reader.account();
   return result.status === "received"
     ? parseVendorAccountBalance(result.body, reader.topUpUrl, (options.now ?? Date.now)(), "account")
     : null;
@@ -144,15 +177,15 @@ export async function checkVendorAccountBalance(
 ): Promise<VendorBalanceCheck> {
   const reader = balanceReader(payload, options);
   if (!reader) return { status: "unavailable" };
-  const [account, key] = await Promise.all([reader.read("account"), reader.read("key")]);
-  if (key.status === "invalid") return { status: "invalid", checkedKeyId: reader.checkedKeyId };
-  if (account.status === "unavailable" || key.status === "unavailable") return { status: "unavailable" };
-  if (account.status === "offline" && key.status === "offline") return { status: "offline", checkedKeyId: reader.checkedKeyId };
+  const [account, key] = await reader.snapshot();
+  if (account.status === "invalid" || key?.status === "invalid") return { status: "invalid", checkedKeyId: reader.checkedKeyId };
+  if (account.status === "unavailable" || key?.status === "unavailable") return { status: "unavailable" };
+  if (account.status === "offline" && (!key || key.status === "offline")) return { status: "offline", checkedKeyId: reader.checkedKeyId };
   return {
     status: "received",
     checkedKeyId: reader.checkedKeyId,
     accountBalance: account.status === "received" ? parseReportedBalance(account.body, "account") : null,
-    keyQuota: key.status === "received" ? parseReportedBalance(key.body, "key") : null,
+    keyQuota: key?.status === "received" ? parseReportedBalance(key.body, "key") : null,
   };
 }
 
@@ -164,7 +197,7 @@ const settingsCache = new Map<string, {
 }>();
 
 function settingsAccountTarget(key: string) {
-  if (typeof key !== "string" || builtinVendorKeyOfKey(key) !== "apimart") return null;
+  if (typeof key !== "string" || !builtinVendorSeed(builtinVendorKeyOfKey(key))?.accountBalance) return null;
   const catalog = readCatalog();
   const vendor = catalog.vendors.find(row => row.key === key && row.enabled);
   const record = catalog.apiKeysByVendor[key];
@@ -181,9 +214,9 @@ export async function readModelSettingsAccount(key: string, refresh = false): Pr
     const reader = balanceReader({ vendorKey: key }, { catalog: target.catalog });
     if (!reader) return null;
     const last = entry?.revision === target.revision ? entry.last : undefined;
-    const reading = Promise.all([reader.read("account"), reader.read("key")]).then(([account, keyResult]) => {
+    const reading = reader.snapshot().then(([account, keyResult]) => {
       const accountCredits = account.status === "received" ? parseReportedBalance(account.body, "account")?.remainCredits : null;
-      const quota = keyResult.status === "received" ? parseReportedBalance(keyResult.body, "key") : null;
+      const quota = keyResult?.status === "received" ? parseReportedBalance(keyResult.body, "key") : null;
       const quotaReady = quota?.unlimited || quota?.remainCredits != null;
       return {
         keySuffix: reader.keySuffix,

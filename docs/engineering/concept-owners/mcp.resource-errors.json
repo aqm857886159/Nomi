@@ -1,0 +1,26 @@
+{
+  "name": "MCP 资源读取的缺失与协议错误标准化",
+  "subject": "mcp.resource-errors",
+  "lifecycle": "host",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/mcpProtocolResources.ts",
+    "symbol": "registerMcpResourceAndPromptHandlers"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "symbol": "registerMcpResourceAndPromptHandlers"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/capabilityCore/mcpProtocol.ts"
+  ],
+  "parity_test": "electron/capabilityCore/mcpProtocolResources.test.ts",
+  "since": "2026-12-17",
+  "notes": "resources/read 在技能或制作产物不存在时抛出 @modelcontextprotocol/server 的 ResourceNotFoundError(uri, message)（data 仅携带 { uri }），仅对格式非法 URI 与服务不可用保留普通 ProtocolError(InvalidParams)。"
+}

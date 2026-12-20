@@ -3,7 +3,7 @@
 //
 // 守的不变量：**登记框架公开的每一个字段，我们都对它下过一条裁决。**
 // 五种裁决，没有第六种：derived（派生点 file:line）/ constant（值 + 领域约束理由）/
-// unused（为什么不用）/ upstream-default（默认值是什么）/ debt（带 owner 与到期日，黄；过期红）。
+// unused（为什么不用）/ upstream-default（默认值是什么）/ debt（带 owner 与到期日，临期和过期均警告）。
 //
 // 起因是一条真 bug：`electron/agentLane/laneTools.mts:175` 给**所有** lane 工具硬写
 // `executionMode: 'sequential'`，而 pi 的 `AgentHarnessTool.executionMode` 逐工具可选
@@ -26,10 +26,12 @@ import { fileURLToPath } from 'node:url'
 import { evaluateSurface, validateSurfaceRegistry } from './framework-surface-lib.mjs'
 import { declaredFields, listSourceFiles, scanAssignments } from './framework-surface-extract.mjs'
 import { deadScopes, formatDeadScopes } from './framework-registry-scopes.mjs'
+import { FRAMEWORK_REGISTRY_FILE, todayUtc } from './lib/datedDebts.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const REGISTRY_FILE = path.join(repoRoot, 'docs/engineering/framework-boundaries.json')
-const today = new Date().toISOString().slice(0, 10)
+const REGISTRY_FILE = path.join(repoRoot, FRAMEWORK_REGISTRY_FILE)
+// 「今天」与到期判定只有一处：scripts/lib/datedDebts.mjs（DATED_DEBT_TODAY 可固定某一天）。
+const today = todayUtc()
 
 const registry = JSON.parse(fs.readFileSync(REGISTRY_FILE, 'utf8'))
 
@@ -90,7 +92,7 @@ if (process.argv.includes('--seed')) {
   process.exit(0)
 }
 
-const { errors, warnings, stats } = evaluateSurface({
+const { errors, warnings, dueSoon, stats } = evaluateSurface({
   registry, declared, assignments, today,
   fileExists: (relative) => fs.existsSync(path.join(repoRoot, relative)),
   readFile: (relative) => {
@@ -100,6 +102,7 @@ const { errors, warnings, stats } = evaluateSurface({
 })
 
 for (const warning of warnings) console.warn(`⚠️ [待裁] ${warning}`)
+for (const line of dueSoon) console.warn(`⚠️ ${line}`)
 
 if (errors.length > 0) {
   console.error('✖ 框架接触面门岗失败（R29：框架公开的每个字段都要有一条裁决）：')

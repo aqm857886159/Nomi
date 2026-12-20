@@ -21,7 +21,7 @@ const { prepareLockExitStoryboard } = await import(`${ROOT}/tests/ux/_generation
 const { readProject } = await import(`${ROOT}/tests/ux/agent-runtime-walk-support.mjs`)
 const { openStoryboardEditor } = await import(`${ROOT}/tests/ux/_creationResourceTree.mjs`)
 const { waitForVisualQuiescence } = await import(`${ROOT}/tests/ux/_assert.mjs`)
-const { uiText } = await import(`${ROOT}/tests/ux/full-walk/invariants.mjs`)
+const { uiText, uiTextWith } = await import(`${ROOT}/tests/ux/full-walk/invariants.mjs`)
 
 const [modeOrOut, modeOut] = process.argv.slice(2)
 const modePassed = ['sigkill', 'window-close', 'reload'].includes(modeOrOut)
@@ -177,7 +177,7 @@ try {
   await expect.poll(async () => page.locator('[data-place-storyboard]').isEnabled(), { timeout: stationTimeout({ operations: 4 }) }).toBe(true)
   expect(proxy.records.filter(record => record.prompt.includes(design.plan.shots[0].prompt.slice(0, 8))).length).toBe(0)
   // board:UnknownResultCard/notice.skipped — the completed batch keeps the information notice and no failure retry.
-  await expect(page.getByText(t('generationCommon.batchPlan.openRunsSkipped').replace('{{count}}', '1'), { exact: true }).first()).toBeVisible()
+  await expect(page.getByText(uiTextWith(locale, 'generationCommon.batchPlan.openRunsSkipped', { count: 1 }), { exact: true }).first()).toBeVisible()
   await shot('batch-skipped-notice')
 
   await canvas(asset.id); await clickGenerateOnCanvas(); await shot('confirm-canvas')

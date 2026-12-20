@@ -1,6 +1,5 @@
 import type { Model } from "../catalog/types";
-import type { ExecutionContractV1 } from "../capabilityCore/executionContract";
-import { deriveShotPrice, type ModelPricing, type ShotPrice } from "./shotPricing";
+import type { ModelPricing } from "./shotPricing";
 import { createModelPricingResolver } from "../shared/contracts/shotPricingRule";
 
 /**
@@ -39,19 +38,4 @@ export function createCatalogModelPricingResolver(models: readonly Model[]): (pr
     modelAlias: item.modelAlias,
     pricing: toModelPricing(item.pricing),
   })));
-}
-
-/**
- * Build a `resolveShotPrice(contract)` for the authorization seam: derive the
- * sealed sub-contract's real per-shot price from the same catalog snapshot.
- * Unknown remains `{ known: false }`; the paid gate rejects it before a Run is
- * sealed or submitted, so an unknown price cannot become a fabricated zero
- * liability.
- */
-export function createCatalogShotPriceResolver(models: readonly Model[]): (contract: ExecutionContractV1) => ShotPrice {
-  const resolvePricing = createCatalogModelPricingResolver(models);
-  return (contract) => deriveShotPrice({
-    candidate: { providerId: contract.providerId, modelId: contract.modelId, parameters: contract.parameters },
-    resolvePricing,
-  });
 }

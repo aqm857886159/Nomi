@@ -1,5 +1,6 @@
 // Node-only fixture producer: real resolver, pricing and ETA owners; no provider requests.
 import { coldstartEtaForGate } from '../../../electron/capabilityCore/mcpGenerationTools'
+import { fixedShotPriceResolver } from '../../../electron/capabilityCore/generationFixedCatalog.testkit'
 import { resolveGenerationPlan } from '../../../electron/shared/videoCapabilities/planResolver'
 import { MINIMAX_H3_ARCHETYPE } from '../../../electron/shared/videoCapabilities/minimaxH3'
 import { buildMultiShotGateProjection } from '../../../electron/productionRun/shotPricing'
@@ -31,7 +32,7 @@ const payload = {
       shotId: shot.shotId!, sceneOneLiner: shot.prompt, providerModelText: 'MiniMax H3', durationSeconds: shot.durationSec,
       candidate: { providerId: 'kie', modelId: 'minimax-h3', parameters: { duration: 6 }, references: [] },
     })),
-    resolvePricing: () => ({ cost: 1, enabled: true, specCosts: [] }),
+    resolveShotPrice: fixedShotPriceResolver(() => ({ cost: 1, enabled: true, specCosts: [] })),
     hardLimit: 8, specs: { durationSeconds: 48, aspectRatio: '16:9', shotCount: 8 },
     frozenItems: ['shots', 'models', 'references', 'price'],
   }),

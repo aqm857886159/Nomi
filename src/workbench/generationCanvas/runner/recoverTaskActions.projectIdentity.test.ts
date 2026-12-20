@@ -199,7 +199,7 @@ describe('project open auto-resume & native progress / settledCredits persistenc
 
     await vi.waitFor(() => {
       const liveOk = useGenerationCanvasStore.getState().nodes.find((n) => n.id === okId)
-      expect(liveOk?.progress?.percent).toBe(58)
+      expect(liveOk?.progress?.report?.percent).toBe(58)
     })
 
     secondPollGate.resolve({
@@ -262,7 +262,7 @@ describe('project open auto-resume & native progress / settledCredits persistenc
     await vi.waitFor(() => {
       const live = useGenerationCanvasStore.getState().nodes.find((n) => n.id === processingId)
       expect(live?.status).toBe('running')
-      expect(live?.progress?.percent).toBe(35)
+      expect(live?.progress?.report?.percent).toBe(35)
       const fallback = useGenerationCanvasStore.getState().nodes.find((n) => n.id === transientFailId)
       expect(fallback?.status).toBe('recoverable')
     })
@@ -294,7 +294,7 @@ describe('project open auto-resume & native progress / settledCredits persistenc
       error: 'timed out',
       meta: { modelVendor: 'apimart', modelKey: 'image-model' },
       runs: [{ id: 'run-legacy-shell', projectId: 'project-a', status: 'recoverable', startedAt: 1, updatedAt: 1 }],
-      progress: { taskId: 'task-progress-only-1', phase: 'generating', updatedAt: 1 },
+      progress: { taskId: 'task-progress-only-1', heartbeat: { phase: 'generating', updatedAt: 1 }, updatedAt: 1 },
     }
     const legacyWithoutRun: GenerationCanvasNode = {
       id: 'node-progress-only-no-run',
@@ -306,7 +306,7 @@ describe('project open auto-resume & native progress / settledCredits persistenc
       error: 'timed out',
       meta: { modelVendor: 'apimart', modelKey: 'image-model' },
       runs: [],
-      progress: { taskId: 'task-progress-only-2', phase: 'generating', updatedAt: 1 },
+      progress: { taskId: 'task-progress-only-2', heartbeat: { phase: 'generating', updatedAt: 1 }, updatedAt: 1 },
     }
     useGenerationCanvasStore.getState().restoreSnapshot({
       nodes: [legacyWithRun, legacyWithoutRun],
@@ -369,7 +369,7 @@ describe('project open auto-resume & native progress / settledCredits persistenc
       expect(callCounts.get('task-progress-only-1')).toBe(2)
       expect(callCounts.get('task-progress-only-2')).toBe(2)
     })
-    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-progress-only-with-run')?.progress?.percent).toBe(44)
+    expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-progress-only-with-run')?.progress?.report?.percent).toBe(44)
     expect(useGenerationCanvasStore.getState().persistRevision).toBe(0)
     expect(emittedEvents).toEqual([])
 
@@ -531,8 +531,8 @@ describe('project open auto-resume & native progress / settledCredits persistenc
         for (const runRecordId of ['run-await-retrieval', 'run-queued-to-running']) {
           expect(canvasPollMock).toHaveBeenCalledWith({ projectId: CANVAS_TEST_PROJECT, runRecordId, transient: true })
         }
-        expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-host-await')?.progress?.percent).toBe(61)
-        expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-host-queued')?.progress?.percent).toBe(61)
+        expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-host-await')?.progress?.report?.percent).toBe(61)
+        expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === 'node-host-queued')?.progress?.report?.percent).toBe(61)
 
         // HARD READ-ONLY INVARIANTS WHILE NON-TERMINAL:
         // 1) Zero repository commands (no reopenSingleShotRetrieval job.status/stage.upsert/run.status, no job.patch)

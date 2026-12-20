@@ -1,0 +1,196 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-mcp-list-changed",
+  "problem_type": "MCP 目录变更与已连接宿主的刷新信号脱节",
+  "symptom": "导入或删除技能后，助手没有收到重读资源与提示词的通知。同步注册多项工具时，助手收到多条重复通知。",
+  "direct_cause": "写盘广播只通知窗口。会话只为工具声明并订阅 listChanged，未启用 SDK 的逐方法合并。",
+  "class_root": "会话装配遗漏了同一技能库的两个目录。原有线上合同把空能力当作预期，只验证工具通知到达，未验证写盘后的通知范围和次数。",
+  "affected_population": [
+    "使用进程内连接、stdio、本机 HTTP 或 Desktop 转发口的 MCP 宿主"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/skills/skillLibraryBroadcast.ts"
+  ],
+  "entry_points": [
+    "技能导入和删除成功后的 broadcastSkillLibraryChanged",
+    "playbook 与能力适配器注册后的 emitMcpToolCatalogChanged"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/server/resources",
+      "checked_at": "2026-12-17",
+      "purpose": "核对 resources.listChanged 声明与 notifications/resources/list_changed 帧。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/server/prompts",
+      "checked_at": "2026-12-17",
+      "purpose": "核对 prompts.listChanged 声明与 notifications/prompts/list_changed 帧。"
+    }
+  ],
+  "invariants": [
+    "导入技能时，包校验失败或写盘抛错均不发送资源和提示词列表变更通知。",
+    "同进程内，技能写盘成功使所有已初始化的活会话收到资源和提示通知，窗口与其他订阅者不受单个监听器异常影响。",
+    "同步批次内每个会话每种方法只发一次，初始化前不发，关闭时释放订阅。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpProtocol.ts",
+    "tests": [
+      "electron/capabilityCore/mcpProtocol.test.ts",
+      "electron/capabilityCore/mcpWireContract.test.ts"
+    ]
+  },
+  "context": {
+    "kind": "runtime-stale",
+    "evidence": "宿主会话持续期间技能库发生变化，宿主仍持有旧目录，无法得知需要重读。"
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-31",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "read",
+      "path": "electron/skills/skillLibraryBroadcast.ts",
+      "symbol": "SKILL_LIBRARY_CHANGED_CHANNEL"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "emitMcpToolCatalogChanged"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "subscribeMcpToolCatalogChanges"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "subscribeSkillLibraryChanges"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpToolCatalog.ts",
+      "symbol": "subscribeMcpToolCatalogChanges"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionPlaybooks.ts",
+      "symbol": "emitMcpToolCatalogChanged"
+    },
+    {
+      "kind": "write",
+      "path": "electron/skills/skillPackage.ts",
+      "symbol": "broadcastSkillLibraryChanged"
+    }
+  ],
+  "door_reduction": {
+    "before": 11,
+    "after": 12,
+    "why_not": "窗口和会话独立消费变更。导入与删除共用写盘广播，工具由 playbook 和适配器注册触发。进程内、HTTP、Node 和 Electron stdio 分别创建连接，共用同一会话工厂及其返回类型。新增技能订阅与工具订阅的触发源不同。"
+  },
+  "generality_proof": "同一进程的所有技能写入口在成功后调用同一广播。各传输通过 createNomiMcpServer 绑定和释放订阅，SDK 按会话及方法合并，无需各传输判断目录类型。",
+  "shared_boundaries": [
+    {
+      "path": "electron/skills/skillLibraryBroadcast.ts",
+      "symbol": "broadcastSkillLibraryChanged",
+      "responsibility": "从成功的写盘操作通知订阅者和窗口，逐个隔离异常。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "createNomiMcpServer",
+      "responsibility": "统一声明能力，按客户端初始化状态发送通知并在连接关闭时退订。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/skills/skillPackage.ts",
+      "entry_point": "importSkillPackageToUserDir",
+      "disposition": "enforced",
+      "evidence": "校验通过且 writeSkillImport 完成后广播，包含 IPC 和 Agent 触发的导入。"
+    },
+    {
+      "path": "electron/skills/skillPackage.ts",
+      "entry_point": "deleteUserSkill",
+      "disposition": "enforced",
+      "evidence": "成功删除后广播，找不到用户技能时直接返回。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何活会话期间的技能写入或连续注册都可以重现。",
+    "same_class_scan": [
+      "用 door-map 扫描写盘广播、工具目录事件、窗口频道和会话创建方，并沿 skillIpc.ts 核对两个写入入口。",
+      "核对 mcpHttpBridge.ts 的 upstream.onmessage，内部响应以外的消息透传。复查三组测试，预期四种连接各收到两次技能刷新，连续十次触发每种方法只发一次。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpProtocol.ts",
+    "invariant": "所有传输使用同一组目录能力、写盘事件和 SDK 合并策略。",
+    "failure_mode": "无客户端能力的会话不发送，关闭即从两个集合移除。监听器异常不会中断已完成的写入或其他接收者。",
+    "exception_policy": "none",
+    "strategy": "将资源与提示通知接到现有写盘广播，三种通知统一交给 SessionServer 的 debouncedNotificationMethods。",
+    "artifacts": [
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/skills/skillLibraryBroadcast.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpProtocol.test.ts",
+    "electron/capabilityCore/mcpWireContract.test.ts",
+    "electron/skills/skillLibraryBroadcast.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpProtocol.test.ts",
+    "electron/capabilityCore/mcpWireContract.test.ts",
+    "electron/skills/skillLibraryBroadcast.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "此前没有技能目录的 MCP 推送路径，原有窗口广播和工具事件仍各自承担原职责。"
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "current": "@modelcontextprotocol/server 2.3.0",
+    "target": "@modelcontextprotocol/server 2.5.0 或后续兼容版本",
+    "rationale": "已装 SDK 提供三种无参数通知及逐方法微任务合并。",
+    "exit_criteria": [
+      "升级前复跑四传输握手、真实技能导入删除、同批合并及断连退订，确认帧数与生命周期不变。"
+    ]
+  },
+  "migration": "无持久化变更，客户端在下次握手时获取新能力。",
+  "residual_risks": [
+    "广播限于写入所在进程。独立进程的文件变更及 HTTP 接收流建立前的事件没有跨进程同步或断点重放。"
+  ]
+}

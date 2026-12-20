@@ -89,7 +89,7 @@
     "src/workbench/creation/storyboard/anchorZone/StoryboardAnchorZone.tsx": 1,
     "src/workbench/creation/storyboard/shotRow/PromptSkeletonSegments.tsx": 1,
     "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx": 1,
-    "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx": 6,
+    "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx": 5,
     "src/workbench/creation/storyboard/shotRow/StoryboardShotFrame.tsx": 1,
     "src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx": 5,
     "src/workbench/creation/storyboard/shotRow/StoryboardVariantsDrawer.tsx": 4,

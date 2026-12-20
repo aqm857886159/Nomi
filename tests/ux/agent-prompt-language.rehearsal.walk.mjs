@@ -5,6 +5,8 @@
 //   python3 scripts/with-gates-lock.py -- node tests/ux/agent-prompt-language.rehearsal.walk.mjs
 //   # 指定报告文件名标签（main / combined）：
 //   NOMI_REHEARSAL_LABEL=main python3 scripts/with-gates-lock.py -- node tests/ux/agent-prompt-language.rehearsal.walk.mjs
+//   # 报告写进证据目录（walkEvidenceDir，跑完打印路径）；要刷新仓库里的留档，把打印出的 <标签>.json
+//   # 拷进 docs/evidence/2026-12-13-agent-prompt-language/rehearsal/（这个启动器不收 --out）。
 //
 // 真 Electron、真设置语言切换与主进程语言同步、真 Agent lane、真 search_library 与 draft_shots 执行；
 // 大脑用本机回环夹具（agent-runtime-fixture.mjs），公网零出站、一分钱不花。
@@ -27,9 +29,9 @@ import {
   flattenRequestText,
 } from './agent-runtime-fixture.mjs'
 import { createRuntimeWalk, hasToolResult, toolNames } from './agent-runtime-walk-support.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import {
   PROMPT_LANGUAGE_CASES,
-  PROMPT_LANGUAGE_EVIDENCE_DIR,
   assertCleanEvidenceText,
   installConsoleSanitizer,
   judgeOutboundPromptLanguageRequest,
@@ -46,7 +48,7 @@ const rawLabel = String(process.env.NOMI_REHEARSAL_LABEL || 'report').trim()
 if (!/^[a-z0-9_-]{1,40}$/i.test(rawLabel)) {
   throw new Error(`NOMI_REHEARSAL_LABEL 只允许字母数字与 _/-，收到 ${JSON.stringify(rawLabel)}`)
 }
-const REHEARSAL_DIR = path.join(PROMPT_LANGUAGE_EVIDENCE_DIR, 'rehearsal')
+const REHEARSAL_DIR = walkEvidenceDir()
 const SECRETS = [FIXTURE_API_KEY, FIXTURE_APIMART_API_KEY]
 const LOOPBACK_BRAIN = Object.freeze({ vendorKey: FIXTURE_VENDOR, modelKey: FIXTURE_TEXT_MODEL })
 
@@ -280,9 +282,8 @@ const report = sanitizeEvidenceValue({
 
 const serialized = `${JSON.stringify(report, null, 2)}\n`
 assertCleanEvidenceText(serialized, { secrets: SECRETS })
-fs.mkdirSync(REHEARSAL_DIR, { recursive: true })
 const outFile = path.join(REHEARSAL_DIR, `${rawLabel}.json`)
 fs.writeFileSync(outFile, serialized)
-console.log(`[prompt-language-rehearsal] 报告已写入 docs/evidence/2026-12-13-agent-prompt-language/rehearsal/${rawLabel}.json`)
+console.log(`[prompt-language-rehearsal] 报告已写入 ${outFile}`)
 
 process.exitCode = failures.length === 0 ? 0 : 1

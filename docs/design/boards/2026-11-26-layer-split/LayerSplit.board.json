@@ -293,7 +293,7 @@
       "id": "layers.send-price",
       "artboard": "Setup1440 / Boundary",
       "region": "发送键；板上依据：cost.send-pill + 「≤」；Setup 注 4",
-      "label": "发送键印「≤ 价」：层数上限 × 单张档价 + 一次输入图费；5.0 Pro 另算；算不出不印数不写 0；0 张图时灰且价照印",
+      "label": "发送键印「≤ 价」：层数上限 × 单张档价 + 一次输入图费；5.0 Pro 另算；算不出印「价未知」（不写 0，悬停说原因 + 价目日期，被 1a 取代：此前是「算不出不印数」）；0 张图时灰且价照印",
       "change": "added",
       "states": [
         "disabled",
@@ -302,11 +302,16 @@
         "zh-en"
       ],
       "source": "D-1126-sdse-libtv",
-      "component": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx:105-121；算价（今天对带参考图的请求算不出）",
+      "component": "src/workbench/generationCanvas/nodes/ComposerSendButton.tsx；价目只有 electron/ai/onboarding/vendorPricePreview.ts quoteFinalRequest 一个主人（按最终请求体读 electron/catalog/priceSnapshot.json）",
+      "userDecision": {
+        "quote": "按你的推荐去做就好了，这些决策。",
+        "date": "2026-12-15",
+        "item": "1a（估不出价时键上怎么说；设计卡 docs/plan/2026-12-15-spend-price-single-owner.md）"
+      },
       "status": "implemented",
       "assertion": "send key prints the upper-bound estimate",
       "owner": "feat/se-layer-split（I-SE-layer-split PR1）",
-      "note": "约价只印在发送键上，确认卡不变（确认卡对所有模型都不印金额）；单位跟发送键，不写死 ¥；5.0 Pro 不印数。",
+      "note": "约价只印在发送键上，确认卡不变（确认卡对所有模型都不印金额）；单位跟发送键，不写死 ¥；5.0 Pro 价目没有这组选项时印「价未知」。",
       "anchor": "[data-board=\"layers.send-price\"]"
     },
     {

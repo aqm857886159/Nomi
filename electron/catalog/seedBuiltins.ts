@@ -82,6 +82,9 @@ import { operationSelectsArchetypeWireModel, withoutArchetypeWireModel } from ".
 import { builtinVendorKeyOfKey } from "../shared/builtinVendorIdentity";
 import { GEMINI_OMNI_11_MAPPINGS, GEMINI_OMNI_11_MODEL_SEED } from "./kieGeminiOmni11";
 import { KIE_SUNO_MUSIC_MAPPINGS, KIE_SUNO_MUSIC_MODEL_SEED, KIE_SUNO_SFX_MAPPING, KIE_SUNO_SFX_MODEL_SEED } from "./kieSunoAudio";
+import { METASO_VENDOR_SEED } from "./metasoVendor";
+import { METASO_VIDEO_MODELS } from "./metasoVideos";
+import { METASO_IMAGE_MODELS } from "./metasoImages";
 import { MINIMAX_OFFICIAL_MODELS, MINIMAX_VENDOR_SEED } from "./minimaxOfficial";
 import { ELEVENLABS_MODELS, ELEVENLABS_VENDOR_SEED } from "./elevenlabs";
 import { LOCAL_SPEECH_CURATED_MAPPINGS, LOCAL_SPEECH_CURATED_MODELS, LOCAL_SPEECH_VENDOR_SEED } from "./localSpeech";
@@ -104,17 +107,7 @@ type CuratedModel = {
   /** 显式不按 token 计费。与 `tokenPricing` 互斥（`check:archetype-sources` 的价目段守着）。 */
   free?: true;
 };
-type CuratedMapping = {
-  id: string;
-  taskKind: Mapping["taskKind"];
-  modelKey?: string;
-  modeId?: string;
-  name: string;
-  create: HttpOperation;
-  query?: HttpOperation;
-  result?: HttpOperation;
-  statusMapping?: Mapping["statusMapping"];
-};
+type CuratedMapping = Omit<Mapping, "vendorKey" | "enabled" | "createdAt" | "updatedAt">;
 
 /** 稳定 id：按 (vendor, taskKind, model) 固定，便于幂等与排查。 */
 const SEEDANCE_MAPPING_ID = "seed-kie-seedance2-image_to_video";
@@ -312,6 +305,8 @@ const FAL_CURATED_MAPPINGS = officialCuratedMappings(FAL_OFFICIAL_MODELS);
 const RUNWAY_CURATED_MODELS = officialCuratedModels(RUNWAY_OFFICIAL_MODELS);
 const RUNWAY_CURATED_MAPPINGS = officialCuratedMappings(RUNWAY_OFFICIAL_MODELS);
 
+const METASO_MODELS = [...METASO_VIDEO_MODELS, ...METASO_IMAGE_MODELS];
+
 /**
  * **curated 执行契约登记表 —— 单一真相源**（2026-09-10）。
  *
@@ -346,6 +341,7 @@ const CURATED_VENDOR_CONTRACTS: readonly { vendorKey: string; models: CuratedMod
   // 本地转写：transcribe taskKind 的第三个 provider（前两个是 APIMart Whisper / ElevenLabs Scribe）。
   { vendorKey: LOCAL_SPEECH_VENDOR_SEED.key, models: LOCAL_SPEECH_CURATED_MODELS, mappings: LOCAL_SPEECH_CURATED_MAPPINGS },
   { vendorKey: HIGGSFIELD_VENDOR_SEED.key, models: HIGGSFIELD_CURATED_MODELS, mappings: HIGGSFIELD_CURATED_MAPPINGS },
+  { vendorKey: METASO_VENDOR_SEED.key, models: officialCuratedModels(METASO_MODELS), mappings: officialCuratedMappings(METASO_MODELS) },
 ];
 
 /** 内置家的 curated 报文（去掉声明后）→ 带声明的那一份。兄弟连接迁移用。 */
@@ -465,6 +461,15 @@ function reconcileModels(models: Model[], vendorKey: string, curated: CuratedMod
   return changed;
 }
 
+// Keep installation, reconciliation and readiness on one projection of the code-owned fields.
+function mappingContract({ taskKind, modelKey, modeId, create, query, result, statusMapping, delivery, abandon }: CuratedMapping) {
+  return { taskKind, modelKey: modelKey || undefined, modeId: modeId || undefined, create, query, result, statusMapping, delivery, abandon };
+}
+
+function matchesContract(actual: Mapping, declared: CuratedMapping): boolean {
+  return JSON.stringify(mappingContract(actual)) === JSON.stringify(mappingContract(declared));
+}
+
 /**
  * 某供应商的 curated mapping insert + 对账（供应商无关，根因修复见原注释）。
  *   · 已存在（按稳定 seed id）→ 强制对账 create/query/result/statusMapping/taskKind/modelKey/modeId（代码所有），老装机自愈；
@@ -477,28 +482,14 @@ function reconcileMappings(mappings: Mapping[], vendorKey: string, curated: Cura
     const i = mappings.findIndex((m) => m.id === c.id);
     if (i >= 0) {
       const ex = mappings[i];
-      const drift =
-        ex.taskKind !== c.taskKind ||
-        (ex.modelKey || undefined) !== (c.modelKey || undefined) ||
-        (ex.modeId || undefined) !== (c.modeId || undefined) ||
-        JSON.stringify(ex.create) !== JSON.stringify(c.create) ||
-        JSON.stringify(ex.query) !== JSON.stringify(c.query) ||
-        JSON.stringify(ex.result) !== JSON.stringify(c.result) ||
-        JSON.stringify(ex.statusMapping) !== JSON.stringify(c.statusMapping);
-      if (drift) {
-        mappings[i] = { ...ex, taskKind: c.taskKind, modelKey: c.modelKey, modeId: c.modeId, name: ex.name ?? c.name, create: c.create, query: c.query, result: c.result, statusMapping: c.statusMapping, updatedAt: now };
+      if (!matchesContract(ex, c)) {
+        mappings[i] = { ...ex, ...mappingContract(c), name: ex.name ?? c.name, updatedAt: now };
         changed = true;
       }
       continue;
     }
     if (mappings.some((m) => m.vendorKey === vendorKey && m.taskKind === c.taskKind && (m.modelKey || undefined) === (c.modelKey || undefined) && (m.modeId || undefined) === (c.modeId || undefined))) continue;
-    mappings.push({
-      id: c.id, vendorKey, taskKind: c.taskKind,
-      ...(c.modelKey ? { modelKey: c.modelKey } : {}),
-      ...(c.modeId ? { modeId: c.modeId } : {}),
-      name: c.name, enabled: true, create: c.create, query: c.query, result: c.result, statusMapping: c.statusMapping,
-      createdAt: now, updatedAt: now,
-    });
+    mappings.push({ id: c.id, vendorKey, ...mappingContract(c), name: c.name, enabled: true, createdAt: now, updatedAt: now });
     changed = true;
   }
   return changed;
@@ -629,11 +620,7 @@ export function hasBuiltinCuratedExecution(state: CatalogState, vendorKey: strin
       const actuals = state.mappings.filter((mapping) => mapping.id === curatedMapping.id);
       if (actuals.length !== 1) continue;
       const actual = actuals[0];
-      if (!actual.enabled || actual.vendorKey !== vendorKey || actual.modelKey !== curatedMapping.modelKey
-        || actual.taskKind !== curatedMapping.taskKind
-        || JSON.stringify(actual.create) !== JSON.stringify(curatedMapping.create)
-        || JSON.stringify(actual.query) !== JSON.stringify(curatedMapping.query)
-        || JSON.stringify(actual.statusMapping) !== JSON.stringify(curatedMapping.statusMapping)) continue;
+      if (!actual.enabled || actual.vendorKey !== vendorKey || !matchesContract(actual, curatedMapping)) continue;
       if (modelHasPublishedExecution(model, { mappings: state.mappings })) return true;
     }
   }

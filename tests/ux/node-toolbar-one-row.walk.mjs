@@ -6,11 +6,12 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { screenshotSettled, expectVisible, clickOrFail, expectCount, expect } from './_assert.mjs'
+import { readProject } from './agent-runtime-walk-support.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { canvasFitViewButton } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 const root = makeTempDir('nomi-toolbar-row-')
@@ -18,10 +19,9 @@ const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
 const projectId = 'toolbar-row-walk'
 const projectRoot = path.join(projectsDir, `toolbar-${projectId}`)
-const outDir = path.join(root, 'shots')
+const outDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = outDir
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
-fs.mkdirSync(outDir, { recursive: true })
 
 let passed = 0
 function assert(cond, label) {
@@ -86,6 +86,22 @@ async function openMenu(action, shot) {
   await win.keyboard.press('Escape')
   await expect(menu).toBeHidden()
 }
+async function extractAndCheck(which) {
+  await bar.locator('[data-toolbar-action-menu="capture-frame"]').click()
+  await win.getByRole('menuitem', { name: L[which] }).click()
+  // 聚焦新卡会平移画布，旧卡可能随即卸载。按来源核对成品和选中态，错误卡也不能算抽帧成功。
+  const frames = async () => {
+    const saved = await readProject(win, projectId)
+    return saved.payload.generationCanvas.nodes.filter((n) => n.meta?.sourceVideoNodeId === 'vid-node' && n.meta.sourceFrame === which)
+  }
+  await expect.poll(frames, { timeout: stationTimeout(), message: `${which} frame persisted` }).toHaveLength(1)
+  const [card] = await frames()
+  expect(card).toMatchObject({ kind: 'image', status: 'success', result: { type: 'image', url: expect.stringMatching(/\S/) } })
+  const focused = win.locator(`[data-node-id="${card.id}"][data-selected="true"]`)
+  await expectVisible(focused, `${which} frame produced and focused a new image node`)
+  await expect(focused).toBeInViewport()
+  return card.id
+}
 try {
   await win.getByText('工具栏梳理回归').first().hover()
   await clickOrFail(win.getByText(/继续创作|Continue/).first(), '打开项目', { force: true })
@@ -117,20 +133,14 @@ try {
   await openMenu('capture-frame', '4-extract-menu')
   await openMenu('break-down', '5-breakdown-menu')
   const before = await win.locator('[data-node-id]').count()
-  await bar.locator('[data-toolbar-action-menu="capture-frame"]').click()
-  await win.getByRole('menuitem', { name: L.first }).click()
-  await win.waitForFunction(() => Array.from(document.querySelectorAll('[data-node-id]')).some((el) => !['img-node', 'vid-node', 'anchor-node'].includes(el.getAttribute('data-node-id') || '')), undefined, { timeout: stationTimeout() })
-  const afterIds = await win.locator('[data-node-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-node-id')).filter(Boolean))
-  assert(afterIds.some((id) => !['img-node', 'vid-node', 'anchor-node'].includes(id)), 'first frame produced and focused a new image node')
-  const after = afterIds.length
+  const first = await extractAndCheck('first')
+  assert(!nodes.some((node) => node.id === first), 'first frame produced and focused a new image node')
   await screenshotSettled(win, { path: path.join(outDir, `${LOCALE}-6-after-extract.png`) })
   await canvasFitViewButton(win).click()
   await select('vid-node', L.vid)
-  await bar.locator('[data-toolbar-action-menu="capture-frame"]').click()
-  await win.getByRole('menuitem', { name: L.last }).click()
-  await win.waitForFunction((expectedCount) => document.querySelectorAll('[data-node-id]').length > expectedCount, after, { timeout: stationTimeout() })
+  const last = await extractAndCheck('last')
   const afterLastIds = await win.locator('[data-node-id]').evaluateAll((els) => els.map((el) => el.getAttribute('data-node-id')).filter(Boolean))
-  assert(afterLastIds.length > after && afterLastIds.some((id) => !['img-node', 'vid-node', 'anchor-node'].includes(id)), 'last frame produced and focused a new image node')
+  assert(afterLastIds.includes(last) && first !== last && !nodes.some((node) => node.id === last), 'last frame produced and focused a new image node')
   const afterLast = afterLastIds.length
   await screenshotSettled(win, { path: path.join(outDir, `${LOCALE}-7-after-last-extract.png`) })
   console.log(`\n✅ 一行浮条走查通过（${passed} 项）截图：${outDir}`)

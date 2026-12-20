@@ -2,8 +2,9 @@ import { markStoryboardOverrides, overriddenShotFields } from '../model/storyboa
 import { createEdgeId, createGenerationNode, removeNodes, upsertNode } from '../model/graphOps'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
 import { occupiedSize, resolveInsertionPosition } from './resolveInsertionPosition'
-import { stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
+import { readCanvasView, stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
 import { createCanvasTidyActions } from './canvasTidyActions'
+import { applyBatchNodeMovesWithWholeGroups } from './canvasGroupMoveActions'
 import { getDefaultCategoryForNodeKind, type GenerationCanvasNode, type NodeGroup, type TiptapDocJson } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { resultIdentity, setNodeMainResultPatch } from '../model/nodeResultLifecycle'
@@ -105,18 +106,20 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       currentState.nodes,
       RENDERER_NODE_FACTORY_DEPS,
     ) as GenerationCanvasNode
-    const requested = input.position ?? visibleInsertionPoint(categoryId, nextNode) ?? { x: 120, y: 360 }
+    // 这一次落点只量一回：落点、可见区、舞台三处用同一份此刻的量。
+    const view = readCanvasView()
+    const requested = input.position ?? visibleInsertionPoint(categoryId, nextNode, view) ?? { x: 120, y: 360 }
     if (!input.position) nextNode.position = requested
     // 没给落点 = 调用方不关心具体位置：落在用户此刻看得见的地方（2026-09-25 拍板：新建尽量直接落在可见区，
     // 程序不再为了「露出」去挪画布）。画布从没挂载过（没有可见区）才退回固定原点。
     // exactPosition：调用方已算好成组紧凑布局（切图瓦片），信任原值、不避让——否则会被逐张推散。
     if (!(input.exactPosition && input.position)) {
       const size = occupiedSize(nextNode)
-      const area = visibleCanvasRect(categoryId)
+      const area = visibleCanvasRect(categoryId, view)
       const bounds = !input.position && input.select !== false
         ? visibleInsertionBounds(categoryId, nextNode, size, area)
         : { area, areaSize: undefined }
-      const stageArea = !input.position && input.select !== false ? stageCanvasRect(categoryId) : null
+      const stageArea = !input.position && input.select !== false ? stageCanvasRect(categoryId, view) : null
       nextNode.position = resolveInsertionPosition(input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area)
     }
     if (input.typeId) nextNode.typeId = input.typeId
@@ -292,52 +295,37 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
     }
   },
   moveNodes: (updates, options) => {
-    const current = get()
-    const byId = new Map(updates.map((update) => [update.nodeId, update.position] as const))
-    const moved = current.nodes
-      .filter((node) => {
-        const position = byId.get(node.id)
-        return position && (position.x !== node.position.x || position.y !== node.position.y)
-      })
-      .map((node) => ({ nodeId: node.id, position: byId.get(node.id)! }))
-    if (!moved.length) return
+    if (!updates.length) return
+    let movedNodeIds!: Set<string>
+    let updatedGroupIds!: Set<string>
     set((state) => {
-      const positions = new Map(moved.map((update) => [update.nodeId, update.position] as const))
-      for (const node of state.nodes) {
-        const position = positions.get(node.id)
-        if (position) node.position = position
-      }
-      if (shouldPersistCanvasMutation(options)) bumpPersistRevision(state)
+      const result = applyBatchNodeMovesWithWholeGroups(state, updates)
+      // 只把 ID 带出 Immer 草稿，事件统一读取提交后的坐标和组。
+      movedNodeIds = result.movedNodeIds
+      updatedGroupIds = new Set(result.updatedGroups.map(group => group.id))
+      if (movedNodeIds.size && shouldPersistCanvasMutation(options)) bumpPersistRevision(state)
     })
-    if (shouldEmitCanvasMutation(options)) {
-      emitCanvasGesture(moved.map(({ nodeId, position }) => ({ type: 'canvas.node.moved' as const, payload: { nodeId, position } })))
-    }
+    if (!movedNodeIds.size || !shouldEmitCanvasMutation(options)) return
+    const post = get()
+    emitCanvasGesture([
+      ...post.nodes.filter(node => movedNodeIds.has(node.id))
+        .map(node => ({ type: 'canvas.node.moved', payload: { nodeId: node.id, position: node.position } })),
+      ...post.groups.filter(group => updatedGroupIds.has(group.id))
+        .map(group => ({ type: 'canvas.group.updated', payload: { group } })),
+    ])
   },
   moveSelectedNodes: (delta, options) => {
-    set((state) => {
-      const selected = new Set(state.selectedNodeIds)
-      if (!selected.size || (delta.x === 0 && delta.y === 0)) return
-      let moved = false
-      for (const node of state.nodes) {
-        if (!selected.has(node.id)) continue
-        node.position = {
-          x: Math.round(node.position.x + delta.x),
-          y: Math.round(node.position.y + delta.y),
-        }
-        moved = true
-      }
-      if (moved && shouldPersistCanvasMutation(options)) bumpPersistRevision(state)
-    })
-    // 后态读取:每个被移动节点一条 moved,共享一个手势 txn
-    if (!shouldEmitCanvasMutation(options) || (delta.x === 0 && delta.y === 0)) return
-    const selected = new Set(get().selectedNodeIds)
-    if (selected.size) {
-      emitCanvasGesture(
-        get().nodes
-          .filter((node) => selected.has(node.id))
-          .map((node) => ({ type: 'canvas.node.moved', payload: { nodeId: node.id, position: node.position } })),
-      )
-    }
+    const state = get()
+    if (!state.selectedNodeIds.length || (delta.x === 0 && delta.y === 0)) return
+    const selected = new Set(state.selectedNodeIds)
+    const updates = state.nodes.filter(node => selected.has(node.id)).map(node => ({
+      nodeId: node.id,
+      position: {
+        x: Math.round(node.position.x + delta.x),
+        y: Math.round(node.position.y + delta.y),
+      },
+    }))
+    state.moveNodes(updates, options)
   },
   ...createCanvasTidyActions(set, get, store),
   deleteSelectedNodes: () => {

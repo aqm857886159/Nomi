@@ -15,17 +15,15 @@
 //   · 断言前**先证明在现场**——先断言 getAppLocale()==='en' 且界面出现已知英文锚点,再跑 CJK 扫描;
 //     否则「界面还没切过去」和「切过去但没漏译」两种绿看起来一样(memory:断言前证明你在你以为的现场)。
 //   · 探针**每步前量状态**——建项目/开设置/切语言各自等到位再往下(memory:探针先量状态)。
-import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { prepareIsolation, launchIsolatedApp, dismissSplashIfPresent, createBlankProject } from '../../evals/lib/isoApp.mjs'
 import { screenshotSettled, expectNoCjkInEnglishDom } from './_assert.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const shotsDir = path.join(repoRoot, '.workbench-en-overview-walk')
-fs.rmSync(shotsDir, { recursive: true, force: true })
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir()
 
 const results = []
 const check = (name, ok, detail = '') => {
@@ -34,7 +32,7 @@ const check = (name, ok, detail = '') => {
 }
 
 // requireCatalog:false —— 这条走查不跑真生成/真模型,只看 UI chrome 的语言,不需要已配置的 key。
-const iso = prepareIsolation(path.join(os.tmpdir(), 'nomi-workbench-en-overview'), { requireCatalog: false })
+const iso = prepareIsolation(makeTempDir('nomi-workbench-en-overview-'), { requireCatalog: false })
 const { app, win } = await launchIsolatedApp(repoRoot, iso)
 
 try {

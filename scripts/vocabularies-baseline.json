@@ -284,7 +284,7 @@
         "succeeded",
         "unknown"
       ],
-      "reason": "GenerationProviderTaskState 是供应商无关的任务生命周期归一化词表，承接 create、query、result 适配器的状态投影；它必须覆盖不确定的 unknown 与取消态，不能复用 Codex 专属图片任务状态。",
+      "reason": "GenerationProviderTaskState 是供应商无关的任务生命周期归一化词表，承接 create、query、result 适配器的状态投影；它必须覆盖不确定的 unknown 与取消态，不能复用某一供应商的专属图片任务状态。",
       "site": "electron/capabilityCore/generationRuntimeAdapter.ts::type:GenerationProviderTaskState/type-union"
     },
     {
@@ -387,7 +387,7 @@
         "invalid-key",
         "saved"
       ],
-      "reason": "direct-key 凭据探测的四态结论：verified=代码拥有的 credentialProbe 探测成功、invalid-key=上游 401/403 明确拒绝、pending=网络/上游抖动不可判、declined=这次探测会花钱而用户在报价卡上没同意（2026-09-22 T-MO-10 新增，与 pending 刻意分开：pending 是「我们没问出结论」，declined 是「用户不让我们去问上游」——前者会自动复验，后者只会在用户再次显式点「保存验证」时重来）。与 adapter certification 状态族（testing/verified/failed）不同域：这是存 key 一次性的验证结论，不落 adapter meta，也不参与 vendor enabled 晋升之外的生命周期。",
+      "reason": "direct-key 凭据探测的四态结论：verified=代码拥有的 credentialProbe 探测成功、invalid-key=上游 401/403 明确拒绝、pending=网络/上游抖动不可判、declined=这次探测会花钱而用户在报价卡上没同意（2026-09-22 新增，与 pending 刻意分开：pending 是「我们没问出结论」，declined 是「用户不让我们去问上游」——前者会自动复验，后者只会在用户再次显式点「保存验证」时重来）。与 adapter certification 状态族（testing/verified/failed）不同域：这是存 key 一次性的验证结论，不落 adapter meta，也不参与 vendor enabled 晋升之外的生命周期。",
       "site": "electron/catalog/directKeyCredential.ts::type:DirectKeyProbeOutcome/type-union"
     },
     {
@@ -729,6 +729,16 @@
     },
     {
       "members": [
+        "declined",
+        "nothing-to-run",
+        "started",
+        "unavailable"
+      ],
+      "reason": "GenerationRunOutcome 是「这一次 generate 对用户而言是什么结局」的唯一说法，供 Agent 面板 / 外部 MCP 回包共用：started=真跑了、declined=用户没同意这次（**不是错误**）、nothing-to-run=范围里没有可跑的行所以一张卡都没弹过、unavailable=拿不到执行上下文（真错误）。刻意不复用 GenerationOperationState：那一张说的是「这份计划此刻停在哪一格」（draft/sealed/submitted/cancelled，跟着计划走、会持久化），这一张说的是「这一次调用回给模型什么」（跟着一次调用走、不落盘）。把 declined 折进 cancelled 会让「用户没同意」和「计划被终结」变成同一个词——而 2026-09-22 用户拍板的恰恰是这两件事不同（× 只收回这一次出价）。",
+      "site": "electron/shared/agentLane/generateUserDecision.ts::type:GenerationRunOutcome/type-union"
+    },
+    {
+      "members": [
         "awaiting-approval",
         "idle",
         "running"
@@ -748,17 +758,6 @@
       ],
       "reason": "2026-09-21 加入 answered（通用反问）：用户**回答了一个问题**与他**说了不要**在这张表里必须分开，理由和这张表存在的理由逐字相同——两者的用户文案不同（面板那一行写「已回答 · <他的原话>」而不是「已拒绝」），而在它存在之前反问只能借 deny 送答案，于是转录里留下一条他从没做过的拒绝，渲染层还得靠嗅 args 把它读回来（那是「同一件事两个说法，第二个靠猜」）。它仍然不是等待态：等待态照旧不在这张表里。一次工具调用的审批**结局**（方案 2026-09-07-agent-rebuild-stage3-5-deep-plan §1.2）。它不是任务状态、不是工具七态、也不是 ProjectAgentStatus：那三个说的是「这件事做到哪一步了」，这一个说的是「用户对这一次调用给了什么答复，以及没给答复的话是被什么打断的」。不能复用现有 owner 的具体理由：projectAgentContracts 的 approvalScope/approvalPolicy 是**用户选的档位**不是**某一次的结局**；V4ToolStatus 只分得出 approval-requested / approval-responded，把「你说了不要」「你按了停」「你关了窗」「重启前没答完」四件事折成同一个词，而它们的用户文案必须不同（G6-④ 那族的成因）。等待态**故意不在这张表里**：它不是发生了的事，只活在 laneHost 内存与 LaneProjection.pending。",
       "site": "electron/shared/agentLane/laneContracts.ts::variable:LANE_APPROVAL_DECISIONS/as-const"
-    },
-    {
-      "members": [
-        "complete",
-        "failed",
-        "queued",
-        "running",
-        "stopped"
-      ],
-      "reason": "任务卡的五个面板状态，stopped 与 failed 分别表达「用户停了」和「执行失败」，不复用生产任务终态。2026-09-08（阶段 3d G13）owner 从 src/workbench/ai/v4/agentPanelV4Types.ts::V4TaskStatus 搬到中立契约层，成员一个没变：这五个词现在跨进程——主进程从 ProductionRun 领域 join 出来的 LaneTaskFacts.status 就带着它，渲染层照着画。两侧各留一份字面量 union 就得再写一张映射表（R14.1 的「同一语义两份定义」），而 electron/ 不许 import src/（check:boundaries），能容下唯一 owner 的只有 electron/shared/。V4TaskStatus 现在是它的类型别名，v4 组件的 import 路径一行没改。",
-      "site": "electron/shared/agentLane/laneContracts.ts::variable:LANE_TASK_STATUSES/as-const"
     },
     {
       "members": [
@@ -883,7 +882,7 @@
         "ready",
         "running"
       ],
-      "reason": "拆参考片流水线的状态 owner（docs/plan/2026-09-10-shot-table-contract.md）：idle 未拆 / running 拆解中 / ready 事实可采用 / failed 整次拆解失败；2026-09-22 T-ED-06 补上 interrupted 与 cancelled，补的是终态保证——每个节点必须落到成功/失败/可找回之一，没有「永远在跑」这一格。五格各对应一种不同的下一步动作（重新付费重拆 / 免费重拆 / 从没拆过 / 看结果 / 等），合并任何两个都会让其中一种没有出口；逐条理由见 docs/fixes/2026-09-22-deconstruction-node-terminal-state.root-cause.json。running 是唯一非终态，其成立与否的判据在 deconstructionLifecycle.ts 的在飞登记，不在这个持久化字段。它不是生成任务或 Agent 注意力状态，保留独立语义；逐镜失败仍由 fact row visionFailed 表达。",
+      "reason": "拆参考片流水线的状态 owner（docs/plan/2026-09-10-shot-table-contract.md）：idle 未拆 / running 拆解中 / ready 事实可采用 / failed 整次拆解失败；2026-09-22 补上 interrupted 与 cancelled，补的是终态保证——每个节点必须落到成功/失败/可找回之一，没有「永远在跑」这一格。五格各对应一种不同的下一步动作（重新付费重拆 / 免费重拆 / 从没拆过 / 看结果 / 等），合并任何两个都会让其中一种没有出口；逐条理由见 docs/fixes/2026-09-22-deconstruction-node-terminal-state.root-cause.json。running 是唯一非终态，其成立与否的判据在 deconstructionLifecycle.ts 的在飞登记，不在这个持久化字段。它不是生成任务或 Agent 注意力状态，保留独立语义；逐镜失败仍由 fact row visionFailed 表达。",
       "site": "electron/shared/canvas/shotTable.ts::variable:deconstructionShotTableSchema/property:source/property:status/z.enum"
     },
     {
@@ -1328,7 +1327,7 @@
         "migrated-http",
         "stale-development"
       ],
-      "reason": "McpConfigState 的中立 owner。2026-10-09 加 migrated-http / migrated-forwarder：用户同意迁移后的条目（HTTP 直连 / Claude Desktop 转发口）有自己的形状，不能被旧分类器当成 launcher-elsewhere（评审阻断 4）。launcher-broken 表示启动器或 profile 已损坏，可启动自愈；launcher-elsewhere 表示另一份有效 Nomi 或 profile，只显示归属，由用户主动切换。其余历史形状保持原判定；custom 永不自动改写。主进程和渲染层从此 tuple derive，与实连诊断 McpVerifyReason 独立。",
+      "reason": "McpConfigState 的中立 owner。2026-10-09 加 migrated-http / migrated-forwarder：用户同意迁移后的条目（HTTP 直连 / 桌面客户端转发口）有自己的形状，不能被旧分类器当成 launcher-elsewhere（评审阻断 4）。launcher-broken 表示启动器或 profile 已损坏，可启动自愈；launcher-elsewhere 表示另一份有效 Nomi 或 profile，只显示归属，由用户主动切换。其余历史形状保持原判定；custom 永不自动改写。主进程和渲染层从此 tuple derive，与实连诊断 McpVerifyReason 独立。",
       "site": "electron/shared/mcpConnectionContract.ts::variable:MCP_CONFIG_STATES/as-const"
     },
     {
@@ -1575,6 +1574,7 @@
       "members": [
         "accepted",
         "discarded",
+        "empty",
         "failed",
         "live",
         "menu",
@@ -1582,7 +1582,7 @@
         "running",
         "selected"
       ],
-      "reason": "实验室舞台自己的剧本场景名（选中 / 菜单 / 进行中 / 结果 / 接受 / 放弃 / 失败 / 真操作），只在这个舞台里驱动界面走到哪一步，不是任何生产状态机的词表，无处可复用。",
+      "reason": "实验室舞台自己的剧本场景名（选中 / 菜单 / 进行中 / 结果 / 接受 / 放弃 / 失败 / 真操作 / 空文稿），只在这个舞台里驱动界面走到哪一步，不是任何生产状态机的词表，无处可复用。",
       "site": "src/devlab/designLab/creationAiRewrite/CreationAiRewriteStage.tsx::type:RewriteScene/type-union"
     },
     {
@@ -1765,7 +1765,7 @@
         "checking",
         "ok"
       ],
-      "reason": "AssistantVerifyPhase 是 Claude、Codex、Cursor 接入握手的 UI 探测阶段：checking 正在验证，ok 已握手，broken 配置存在但连接失败，null 表示未探测；ConnectAssistantCard 的非空 phase 必须用 NonNullable derive。",
+      "reason": "AssistantVerifyPhase 是外部助手接入握手的 UI 探测阶段：checking 正在验证，ok 已握手，broken 配置存在但连接失败，null 表示未探测；ConnectAssistantCard 的非空 phase 必须用 NonNullable derive。",
       "site": "src/ui/onboarding/assistantActivationState.ts::type:AssistantVerifyPhase/type-union"
     },
     {
@@ -2187,16 +2187,6 @@
     },
     {
       "members": [
-        "declined",
-        "nothing-to-run",
-        "started",
-        "unavailable"
-      ],
-      "reason": "GenerationRunOutcome 是「这一次 generate 对用户而言是什么结局」的唯一说法，供 Agent 面板 / 外部 MCP 回包共用：started=真跑了、declined=用户没同意这次（**不是错误**）、nothing-to-run=范围里没有可跑的行所以一张卡都没弹过、unavailable=拿不到执行上下文（真错误）。刻意不复用 GenerationOperationState：那一张说的是「这份计划此刻停在哪一格」（draft/sealed/submitted/cancelled，跟着计划走、会持久化），这一张说的是「这一次调用回给模型什么」（跟着一次调用走、不落盘）。把 declined 折进 cancelled 会让「用户没同意」和「计划被终结」变成同一个词——而 2026-09-22 用户拍板的恰恰是这两件事不同（× 只收回这一次出价）。",
-      "site": "src/workbench/generationCanvas/runner/generationRunOutcome.ts::type:GenerationRunOutcome/type-union"
-    },
-    {
-      "members": [
         "pending-extraction",
         "pending-generation",
         "resolved"
@@ -2217,8 +2207,6 @@
     },
     {
       "members": [
-        "comfyui-node",
-        "comfyui-queued",
         "finalizing",
         "generating",
         "queued",
@@ -2228,8 +2216,16 @@
         "still-generating",
         "waiting"
       ],
-      "reason": "生成进度旁白阶段（comfyui-node / comfyui-queued / finalizing / generating / queued / requesting / resolving / retrying / still-generating / waiting），用于把底层事件映射为用户可读进度。",
-      "site": "src/workbench/observability/narrate.ts::type:GenerationProgressPhase/type-union"
+      "reason": "运行器与轮询写进「心跳栏」的生成阶段（排队、确认参数、发出、等待、生成中、仍在生成、重试、正在保存）。2026-12-18 进度按来源分栏：从原 GenerationProgressPhase 拆出，心跳一报只能填这一组，供应商报数的阶段写不进心跳栏（tsc 拦）；narrate 的人话与阶段时限都按它穷举。",
+      "site": "src/workbench/observability/narrate.ts::type:RunLifecyclePhase/type-union"
+    },
+    {
+      "members": [
+        "comfyui-node",
+        "comfyui-queued"
+      ],
+      "reason": "干活的一方（ComfyUI ws）写进「报数栏」的阶段：服务器队列排队中、逐节点执行中。2026-12-18 进度按来源分栏：从原 GenerationProgressPhase 拆出，只有报数一报能填它，轮询的心跳盖不掉；两组的并集仍叫 GenerationProgressPhase，给读进度的人用。",
+      "site": "src/workbench/observability/narrate.ts::type:VendorProgressPhase/type-union"
     },
     {
       "members": [
@@ -2249,6 +2245,14 @@
       ],
       "reason": "ChecklistStep 是跨会话上手清单的稳定里程碑键：model、storyboard、generated、exported 对应四项用户任务，并作为 localStorage record 的键集合；它不是按时间推进的任务 lifecycle。",
       "site": "src/workbench/onboarding/onboardingState.ts::type:ChecklistStep/type-union"
+    },
+    {
+      "members": [
+        "standby",
+        "visible"
+      ],
+      "reason": "PreviewStageRole 统一定义预览媒体在舞台上的可见与待命两种角色。PreviewVideoStage 将角色传给 PreviewMediaHost，宿主用它标记 data-preview-stage-role 供 previewCutOracle 识别待命视频，previewAudioOutput 据此在接入音频图前静音待命元素。",
+      "site": "src/workbench/preview/previewAudioOutput.ts::type:PreviewStageRole/type-union"
     },
     {
       "members": [

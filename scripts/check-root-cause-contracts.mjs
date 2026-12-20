@@ -5,8 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DOOR_MAP_SINCE, classifyFindings, inheritLegacyContractHashes, validateRootCauseChange, validateRootCauseHistory } from "./root-cause-contracts.mjs";
+import { contractFileDate } from "./lib/root-cause-contract-helpers.mjs";
 import { doorsForTargets } from "./door-map.mjs";
-import { gitPaths } from "./lib/gitPaths.mjs";
+import { gitPaths, trackedFiles } from "./lib/gitPaths.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -60,9 +61,11 @@ for (const file of gitPaths(["ls-files", "--others", "--exclude-standard"], { cw
 const existingFiles = new Set(gitPaths(["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: repoRoot }));
 
 const fixesDir = path.join(repoRoot, "docs", "fixes");
-const contractFiles = fs.existsSync(fixesDir)
-  ? fs.readdirSync(fixesDir).filter((file) => file.endsWith(".root-cause.json")).sort()
-  : [];
+// 文件清单只认 git（已跟踪 + 未忽略的新文件），与推送前同一口径，不走磁盘遍历
+const contractFiles = trackedFiles({ cwd: repoRoot, roots: ["docs/fixes"] })
+  .filter((file) => path.posix.dirname(file) === "docs/fixes" && file.endsWith(".root-cause.json"))
+  .map((file) => path.posix.basename(file))
+  .sort();
 const contracts = contractFiles.map((file) => {
   const absolutePath = path.join(fixesDir, file);
   try {
@@ -126,7 +129,7 @@ function loadFileContent(candidate) {
     // The validator reports the missing path/content as a failed claim.
   }
 }
-// `@generated` 纯数据免门那条判据（root-cause-contracts.mjs 的 isGeneratedDataFile）要读文件正文，
+// `@generated` 纯数据免门那条判据（root-cause-contract-helpers.mjs 的 isGeneratedDataFile）要读文件正文，
 // 而它要判的**正是没有门的那些文件**——只按 door.path 装内容，它永远读不到、永远返回 false，
 // 于是规则对它自己要豁免的那一类不可达（2026-09-18 合并 Higgsfield + 六条 C 时实测：
 // archetypeWireDefaults.{image,video}.generated.ts 仍被判「改了门表之外的文件」）。
@@ -134,7 +137,7 @@ function loadFileContent(candidate) {
 for (const file of changedFiles) loadFileContent(file);
 
 for (const contract of contracts) {
-  // 门表（R21，2026-09-11）：每条 door 的 path:line 都要拿真实文件核对一遍。
+  // 门表（R21，2026-09-11）：每条 door 的 path + symbol 都要拿真实文件核对一遍。
   for (const door of Array.isArray(contract.doors) ? contract.doors : []) loadFileContent(door?.path);
   if (contract.change_kind !== "structural") continue;
   const preservedExports = contract.structural_evidence?.preserved_exports;
@@ -150,7 +153,7 @@ const doorFillNotes = [];
 for (const contract of contracts) {
   if (!changedFiles.has(contract.__file)) continue;
   if (contract.schema_version !== 3 || (contract.change_kind ?? "corrective") !== "corrective") continue;
-  const datePrefix = /^(\d{4}-\d{2}-\d{2})-/.exec(path.basename(contract.__file))?.[1];
+  const datePrefix = contractFileDate(contract.__file);
   if (!datePrefix || datePrefix < DOOR_MAP_SINCE) continue;
   if (Array.isArray(contract.doors) && contract.doors.length > 0) continue;
   const scopes = (Array.isArray(contract.scope_paths) ? contract.scope_paths : []).map((scope) => String(scope).replace(/\/+$/, ""));

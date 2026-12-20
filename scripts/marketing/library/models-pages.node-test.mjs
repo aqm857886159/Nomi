@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import vm from 'node:vm'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { cleanupTestTemp, makeTempDir } from '../../_test-temp.mjs'
 import { MODEL_PRICING_BY_SLUG } from '../prices.mjs'
 import { renderDocument } from '../shell.mjs'
 import { formatBenchmarkMetric, formatCompareBenchmarks, getBenchmark, getBenchmarkSnapshot } from './benchmarks.mjs'
 import { frontProblems, loadFront, splitEditorial } from './editorial.mjs'
-import { phonebarObserverJs, renderWorksWallSection, xEmbedObserverJs } from './model-embeds.mjs'
+import { renderWorksZone, worksWallClientJs } from './model-works-wall.mjs'
 import { modelMetaDescription, modelPages, renderModelDetail, specRows } from './models-pages.mjs'
 import { shared } from '../content.mjs'
 import { loadSiteData } from './data.mjs'
-import { rankWorksForLocale } from './works.mjs'
+import { rankWorksForLocale, resolveFactOwner, selectWorksForLocale } from './works.mjs'
 
 const model = (facts = {}) => ({
   slug: 'alpha',
@@ -263,37 +263,24 @@ test('works ranking: zh-CN orders Bilibili -> YouTube -> X -> GitHub and en orde
   )
 })
 
-test('X works render as official twitter-tweet blockquote and lazy IntersectionObserver loader', () => {
-  const data = loadSiteData()
-  const runtimeFacts = { ...shared, version: '0.25.0' }
-  const happywan = data.models.find((m) => m.slug === 'happywan')
-  const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
-  assert.match(html, /<blockquote class="twitter-tweet" data-theme="dark" data-dnt="true">/)
-  assert.match(html, /https:\/\/platform\.twitter\.com\/widgets\.js/)
-  assert.match(html, /IntersectionObserver/)
+// 造一份只有 1 条片段的清单夹具（挂在该模型真实的第一条作品上），好让作品区在页上出现、锁标题
+function withFixtureClip(slug, run) {
+  const { ownerSlug } = resolveFactOwner(slug, { locale: 'zh-CN' })
+  const workUrl = selectWorksForLocale(slug, 'zh-CN').items[0].url
+  const dir = makeTempDir('fixture-clips')
+  try {
+    writeFileSync(
+      `${dir}/${ownerSlug}.json`,
+      JSON.stringify({ slug: ownerSlug, clips: [{ id: 'fixture-clip-1', workUrl, start: 0, end: 8, width: 1280, height: 720, bytes: 1, sha256: 'a'.repeat(64), posterSha256: 'b'.repeat(64) }] }),
+    )
+    return run(pathToFileURL(`${dir}/`))
+  } finally {
+    cleanupTestTemp(dir)
+  }
+}
 
-  // Direct unit check on renderWorksWallSection with an X entry
-  const wallHtml = renderWorksWallSection(
-    {
-      wallMedia: [],
-      wallX: [
-        {
-          platform: 'x',
-          url: 'https://x.com/demo_creator/status/1999888777666',
-          author: 'Demo Creator (@demo_creator)',
-          publishedAt: '2026-12-11',
-          readBack: 'Sample X video post',
-        },
-      ],
-      checkedAt: '2026-12-12',
-    },
-    'en',
-  )
-  assert.match(wallHtml, /data-official-embed="x"/)
-  assert.match(wallHtml, /<blockquote class="twitter-tweet"/)
-})
 
-test('built model pages have zero link-only cards and zero "还有 N 条 / more works" placeholder cells in works wall', () => {
+test('built model pages: every works wall tile is a self-hosted muted loop video, never a third-party player or filler cell', () => {
   const repoRoot = new URL('../../../', import.meta.url)
   const data = loadSiteData()
   const detailEntries = modelPages(data).filter((entry) => entry.output['zh-CN'].startsWith('marketing/models/') && !entry.output['zh-CN'].endsWith('/compare.html'))
@@ -301,19 +288,12 @@ test('built model pages have zero link-only cards and zero "还有 N 条 / more 
   for (const entry of detailEntries) {
     for (const relPath of [entry.output['zh-CN'], entry.output.en]) {
       const html = readFileSync(new URL(relPath, repoRoot), 'utf8')
-      const wallMatch = /<section class="mp-sec" aria-labelledby="cases"[\s\S]*?<\/section>/.exec(html)
-      if (!wallMatch) continue
-      const wall = wallMatch[0]
-      assert.ok(!/还有\s*\d+\s*条|more works|view collection/i.test(wall), `${relPath} works wall must not contain "还有 N 条" or collection filler`)
-      for (const cardMatch of wall.matchAll(/<article class="mp-work-card">([\s\S]*?)<\/article>/g)) {
-        assert.match(
-          cardMatch[1],
-          /<iframe\b|<lite-youtube\b|<video\b|<img\b/,
-          `${relPath} has a link-only .mp-work-card without an embedded player`,
-        )
-      }
-      for (const xMatch of wall.matchAll(/<div class="mp-x-embed"[^>]*>([\s\S]*?)<\/div>/g)) {
-        assert.match(xMatch[1], /<blockquote class="twitter-tweet"/, `${relPath} X slot must use official blockquote`)
+      assert.ok(!/<iframe\b|<lite-youtube\b|twitter-tweet|platform\.twitter\.com|data-official-(?:player|embed)/.test(html), `${relPath} must not embed any third-party player`)
+      const zone = /<(?:section|div) class="mp-works[^"]*"[\s\S]*?<\/(?:section|div)>/.exec(html)
+      if (!zone) continue
+      assert.ok(!/还有\s*\d+\s*条|more works|view collection/i.test(zone[0]), `${relPath} works wall must not contain filler cells`)
+      for (const tile of zone[0].matchAll(/<button type="button" class="mp-clip[^"]*" data-clip[\s\S]*?<\/button>/g)) {
+        assert.match(tile[0], /<video muted loop playsinline preload="none"[^>]*poster="\/clips\/[^"]+\.webp"[^>]*src="\/clips\/[^"]+\.mp4"/, `${relPath} tile must be a muted loop self-hosted video with poster`)
       }
     }
   }
@@ -371,7 +351,11 @@ test('deleting a model from the pricing map removes its hero amount, scatter poi
 
   const withoutHappywan = { ...MODEL_PRICING_BY_SLUG }
   delete withoutHappywan.happywan
-  const noPriceHtml = renderModelDetail('zh-CN', runtimeFacts, data, happywan, { pricingMap: withoutHappywan })
+  const creditsOnly = renderModelDetail('zh-CN', runtimeFacts, data, happywan, { pricingMap: withoutHappywan })
+  assert.ok(creditsOnly.includes('data-vendor-price-table="metaso"') && creditsOnly.includes('href="#price"'))
+  assert.ok(!creditsOnly.includes('$1.71') && !creditsOnly.includes('data-hero-price-stat'))
+  assert.ok(!creditsOnly.includes('data-scatter-slug="happywan"'))
+  const noPriceHtml = renderModelDetail('zh-CN', runtimeFacts, data, happywan, { pricingMap: withoutHappywan, metasoPricingMap: {} })
   assert.ok(!noPriceHtml.includes('$1.71'), 'removed price entry -> $1.71 disappears')
   assert.ok(!noPriceHtml.includes('data-hero-price-stat'), 'removed price entry -> hero price stat disappears')
   assert.ok(!noPriceHtml.includes('data-scatter-slug="happywan"'), 'removed price entry -> scatter dot for HappyWan disappears')
@@ -451,30 +435,19 @@ function createMinimalInlineScriptContext() {
   return { context, appended }
 }
 
-test('inline <script> elements on X-enabled model page execute cleanly in node:vm and load widgets.js once; legacy newline concatenation throws', () => {
+test('inline <script> elements on a model page execute cleanly in node:vm; renderDocument rejects string extraScript', () => {
   const data = loadSiteData()
   const runtimeFacts = { ...shared, version: '0.25.0' }
   const happywan = data.models.find((m) => m.slug === 'happywan')
   const html = renderModelDetail('zh-CN', runtimeFacts, data, happywan)
 
   const inlineScripts = [...html.matchAll(/<script(?![^>]*\b(?:src|type)=)[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1])
-  assert.ok(inlineScripts.length >= 3, `expected separate inline <script> elements, got ${inlineScripts.length}`)
+  assert.ok(inlineScripts.length >= 2, `expected separate inline <script> elements, got ${inlineScripts.length}`)
 
-  const { context, appended } = createMinimalInlineScriptContext()
+  const { context } = createMinimalInlineScriptContext()
   for (const code of inlineScripts) {
     vm.runInContext(code, context)
   }
-  const widgetScripts = appended.filter((node) => node.src === 'https://platform.twitter.com/widgets.js')
-  assert.equal(widgetScripts.length, 1, 'must insert exactly one https://platform.twitter.com/widgets.js script')
-
-  // 旧案：两段 IIFE 用 '\n' 拼进同一个 <script>，同一个测试架子里必须抛 TypeError
-  const legacyConcatenated = [phonebarObserverJs(), xEmbedObserverJs()].join('\n')
-  const { context: badContext } = createMinimalInlineScriptContext()
-  assert.throws(
-    () => vm.runInContext(legacyConcatenated, badContext),
-    { name: 'TypeError', message: /is not a function/ },
-  )
-
   // renderDocument 源头不再接受字符串 extraScript
   assert.throws(
     () =>
@@ -641,7 +614,7 @@ test('non-variant pages (happywan, seedance-2-5, nano-banana-3) keep hero lede, 
   for (const [slug, byLocale] of Object.entries(expected)) {
     const m = data.models.find((item) => item.slug === slug)
     for (const [locale, lock] of Object.entries(byLocale)) {
-      const html = renderModelDetail(locale, runtimeFacts, data, m)
+      const html = withFixtureClip(slug, (clipsDir) => renderModelDetail(locale, runtimeFacts, data, m, { clipsDir }))
       const lede = /<p class="mp-lede">([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
       const wall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(html)?.[1] ?? ''
       const subs = [...html.matchAll(/<span class="mp-chart-sub">([\s\S]*?)<\/span>/g)].map((x) => x[1])
@@ -724,8 +697,8 @@ test('all 7 sameModelAs variant pages name their parent model in the works wall 
 
   for (const [slug, ownerNames] of Object.entries(expectedOwners)) {
     const m = data.models.find((item) => item.slug === slug)
-    const zhHtml = renderModelDetail('zh-CN', runtimeFacts, data, m)
-    const enHtml = renderModelDetail('en', runtimeFacts, data, m)
+    const zhHtml = withFixtureClip(slug, (clipsDir) => renderModelDetail('zh-CN', runtimeFacts, data, m, { clipsDir }))
+    const enHtml = withFixtureClip(slug, (clipsDir) => renderModelDetail('en', runtimeFacts, data, m, { clipsDir }))
     const zhWall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(zhHtml)?.[1] ?? ''
     const enWall = /<h2 id="cases">([\s\S]*?)<\/h2>/.exec(enHtml)?.[1] ?? ''
     assert.equal(zhWall, `大家用 ${ownerNames['zh-CN']} 做了什么`, `${slug} zh works wall title must name parent`)
@@ -763,4 +736,59 @@ test('all 7 sameModelAs variant pages name their parent model in the works wall 
     top3BorrowedLedeEn,
     'Extended tier for high-volume image generation. Ranked as Nano Banana 2.1: #3 on Higgsfield Image Arena.',
   )
+})
+
+test('wallRowCounts: ceil(n/3) rows, every row filled, shorter rows on top, for 1..11 clips', async () => {
+  const { wallRowCounts } = await import('./clips.mjs')
+  const expected = { 1: [1], 2: [2], 3: [3], 4: [2, 2], 5: [2, 3], 6: [3, 3], 7: [2, 2, 3], 8: [2, 3, 3], 9: [3, 3, 3], 10: [2, 2, 3, 3], 11: [2, 3, 3, 3] }
+  for (const [n, rows] of Object.entries(expected)) assert.deepEqual(wallRowCounts(Number(n)), rows, `n=${n}`)
+})
+
+test('works zone renders the three hero shapes: none, single (beside the copy), wall (band + grid)', () => {
+  const clip = (i) => ({ clip: { id: `c-${i}`, width: 1280, height: 720, start: 2, end: 10 }, work: { author: `A${i}`, url: `https://x.com/a/status/${i}`, platformLabel: 'X', publishedAt: '2026-08-06' } })
+  assert.equal(renderWorksZone({ clips: [] }, 'zh-CN').mode, 'none')
+  const single = renderWorksZone({ clips: [clip(1)] }, 'en')
+  assert.equal(single.mode, 'single')
+  assert.match(single.html, /data-works-count="1"/)
+  const wall = renderWorksZone({ clips: [1, 2, 3, 4, 5].map(clip) }, 'zh-CN')
+  assert.equal(wall.mode, 'wall')
+  assert.equal([...wall.html.matchAll(/is-span-3/g)].length, 2)
+  assert.equal([...wall.html.matchAll(/is-span-2/g)].length, 3)
+  assert.doesNotMatch(wall.html, /<iframe|已静音/)
+  assert.match(worksWallClientJs(), /IntersectionObserver/)
+})
+
+test('minimax-h3 separates APIMart (15 s USD) and Metaso (30 s credits) tables and localizes vendor names on English pages', () => {
+  const data = loadSiteData()
+  const runtimeFacts = { ...shared, version: '0.25.0' }
+  const h3 = data.models.find((entry) => entry.slug === 'minimax-h3')
+  assert.ok(h3?.facts?.durationByVendor?.apimart)
+  assert.ok(h3?.facts?.durationByVendor?.metaso)
+  assert.ok(h3?.facts?.resolutionsByVendor?.apimart)
+  assert.ok(h3?.facts?.resolutionsByVendor?.metaso)
+
+  const zhHtml = renderModelDetail('zh-CN', runtimeFacts, data, h3)
+  const enHtml = renderModelDetail('en', runtimeFacts, data, h3)
+  for (const [locale, html] of [['zh-CN', zhHtml], ['en', enHtml]]) {
+    const outerMatch = /<article\b[^>]*\bdata-model-price-table\b[^>]*>([\s\S]*?)<\/article>/.exec(html)
+    assert.ok(outerMatch, `${locale} minimax-h3 price table must render`)
+    const outer = outerMatch[0]
+    const metasoMatch = /<details\b[^>]*\bdata-vendor-price-table="metaso"[^>]*>([\s\S]*?)<\/details>/.exec(outer)
+    assert.ok(metasoMatch, `${locale} minimax-h3 must render Metaso disclosure`)
+    const apimartOnly = outer.replace(metasoMatch[0], '')
+    assert.ok(apimartOnly.includes('$0.86') && apimartOnly.includes('$1.37'), `${locale} APIMart table must keep 15 s prices`)
+    assert.ok(!apimartOnly.includes('$1.71') && !apimartOnly.includes('$2.74'), `${locale} APIMart table must never show 30 s prices`)
+    assert.ok(!/30\s?(?:秒|s)\b/.test(apimartOnly), `${locale} APIMart table must not show 30 s column`)
+    assert.ok(metasoMatch[0].includes('2026-12-15'), `${locale} Metaso block must carry 2026-12-15 date`)
+    assert.ok(metasoMatch[0].includes('6.82') && metasoMatch[0].includes('409.20') && metasoMatch[0].includes('612.00'))
+    assert.match(metasoMatch[0], /<th scope="row">2K<\/th>[\s\S]*?<td>—<\/td><\/tr>/)
+  }
+
+  assert.ok(enHtml.includes('Metaso AI'), 'English minimax-h3 detail must render Metaso AI')
+  assert.ok(!/秘塔/.test(enHtml), 'English minimax-h3 detail must not leak Chinese vendor name')
+  const pages = modelPages(data)
+  const enIndexHtml = pages.find((p) => p.output.en === 'marketing/en/models.html').render('en', runtimeFacts)
+  const enCompareHtml = pages.find((p) => p.output.en === 'marketing/en/models/compare.html').render('en', runtimeFacts)
+  assert.ok(enIndexHtml.includes('Metaso AI') && !/秘塔/.test(enIndexHtml), 'English /models index must use Metaso AI')
+  assert.ok(enCompareHtml.includes('Metaso\u00a0AI') && !/秘塔/.test(enCompareHtml), 'English /models/compare must use Metaso AI')
 })
