@@ -57,10 +57,8 @@ const positiveId = (id) => Number.isSafeInteger(id) && id > 0
 const title = z.string().trim().min(1)
 const mergeTime = z.string().datetime()
 const commitSha = z.string().regex(/^[a-f0-9]{40}$/)
-const releaseVersion = /^\d+\.\d+\.\d+$/
 const blockerSchema = z.object({
   description: z.string().optional(),
-  version: z.string().regex(releaseVersion, 'expected X.Y.Z'),
   blockers: z.array(z.union([
     z.object({ pr: z.number().refine(positiveId), title }).strict(),
     z.object({ id: z.string().regex(/^[\w.-]+$/), status: z.literal('pending'), title }).strict(),
@@ -72,7 +70,6 @@ const fixed = z.string().regex(/^fixed:[1-9]\d*$/, 'expected fixed:<PR>')
   .transform((value) => Number(value.slice('fixed:'.length))).refine(positiveId, 'invalid PR number')
 const checkupSchema = z.object({
   description: z.string().optional(),
-  version: z.string().regex(releaseVersion, 'expected X.Y.Z'),
   issue: link,
   baseline: commitSha,
   layers: z.array(z.discriminatedUnion('status', [
@@ -122,19 +119,18 @@ function previousReleaseSha(releaseTag) {
   return commit.stdout.trim()
 }
 
-function parseReleaseVersion(releaseTag) {
+function parseReleaseLine(releaseTag) {
   const parts = parseStableTag(releaseTag)
-  const version = parts?.join('.')
-  if (!parts || `v${version}` !== releaseTag) throw new Error('Expected RELEASE_TAG vX.Y.Z')
-  return version
+  if (!parts || `v${parts.join('.')}` !== releaseTag) throw new Error('Expected RELEASE_TAG vX.Y.Z')
+  return `${parts[0]}.${parts[1]}`
 }
 
-function manifestFileName(version, kind) {
-  return `${version}-${kind}.json`
+function manifestFileName(majorMinor, kind) {
+  return `${majorMinor}-${kind}.json`
 }
 
-function readReleaseManifest({ releaseDir = defaultReleaseDir, version, kind, file, filePath, schema, label }) {
-  const expectedName = manifestFileName(version, kind)
+function readReleaseManifest({ releaseDir = defaultReleaseDir, majorMinor, kind, file, filePath, schema, label }) {
+  const expectedName = manifestFileName(majorMinor, kind)
   const targetPath = filePath ?? path.join(releaseDir, expectedName)
   if (filePath !== undefined && path.basename(filePath) !== expectedName) {
     throw new Error(`${label} filename mismatch: expected ${expectedName}, got ${path.basename(filePath)}`)
@@ -153,9 +149,6 @@ function readReleaseManifest({ releaseDir = defaultReleaseDir, version, kind, fi
   const result = schema.safeParse(file)
   if (!result.success) {
     throw new Error(result.error.issues.map((issue) => `Invalid ${label} ${issue.path.join('.')}: ${issue.message}`).join('\n'))
-  }
-  if (result.data.version !== version) {
-    throw new Error(`${label} version mismatch: expected ${version}, got ${result.data.version}`)
   }
   return result.data
 }
@@ -327,13 +320,13 @@ export function checkReleaseNightly({
   blockerFile, releaseTag, checkupFile, previousRelease = previousReleaseSha, isAncestor = isGitAncestor,
 }) {
   if (!commitSha.safeParse(candidateSha).success || !repository) throw new Error('Expected repository and full RC SHA')
-  const version = parseReleaseVersion(releaseTag)
+  const majorMinor = parseReleaseLine(releaseTag)
   const blockers = readReleaseManifest({
-    releaseDir, version, kind: 'blockers', file: blockerFile, filePath: blockerPath,
+    releaseDir, majorMinor, kind: 'blockers', file: blockerFile, filePath: blockerPath,
     schema: blockerSchema, label: 'blocker manifest',
   })
   const checkup = readReleaseManifest({
-    releaseDir, version, kind: 'checkup', file: checkupFile, filePath: checkupPath,
+    releaseDir, majorMinor, kind: 'checkup', file: checkupFile, filePath: checkupPath,
     schema: checkupSchema, label: 'checkup receipt',
   })
   const fixes = verifyCheckup(releaseTag, checkup, candidateSha, previousRelease, isAncestor)
@@ -365,9 +358,9 @@ export function checkReleaseNightly({
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const { RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: releaseTag, BLOCKER_MANIFEST } = process.env
-    const version = parseReleaseVersion(releaseTag)
+    const majorMinor = parseReleaseLine(releaseTag)
     if (BLOCKER_MANIFEST !== undefined) {
-      const expectedName = manifestFileName(version, 'blockers')
+      const expectedName = manifestFileName(majorMinor, 'blockers')
       const expectedPath = path.join(defaultReleaseDir, expectedName)
       if (!BLOCKER_MANIFEST || path.resolve(BLOCKER_MANIFEST) !== path.resolve(expectedPath)) {
         throw new Error(`blocker manifest mismatch: expected docs/release/${expectedName}, got ${BLOCKER_MANIFEST || '<empty>'}`)

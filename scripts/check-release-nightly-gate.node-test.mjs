@@ -17,7 +17,7 @@ const evaluationDate = '2026-12-20'
 const manifestPath = 'docs/release/0.26-blockers.json'
 const manifest = JSON.parse(fs.readFileSync(new URL(`../${manifestPath}`, import.meta.url), 'utf8'))
 // Only the fixture assigns PRs to pending work. Never trust a local "merged" flag.
-const resolved = { version: '0.26.0', blockers: manifest.blockers.map(({ pr, title }, i) => ({ pr: pr ?? 90000 + i, title })) }
+const resolved = { blockers: manifest.blockers.map(({ pr, title }, i) => ({ pr: pr ?? 90000 + i, title })) }
 const mergedPull = (number) => ({
   number, merged: true, merged_at: '2026-12-20T04:59:06Z', merge_commit_sha: number.toString(16).padStart(40, '0'),
 })
@@ -223,7 +223,6 @@ function runList(runs) {
 const previousSha = 'a'.repeat(40)
 const baseline = 'b'.repeat(40)
 const checkup = {
-  version: '0.26.0',
   baseline,
   layers: [{ name: 'walks', status: 'verified' }, { name: 'media', status: 'blocked', reason: 'Private assets unavailable' }],
   findings: [
@@ -290,7 +289,7 @@ test('#1924 §1 — green Nightly still BLOCKs #2070 and every other unmerged PR
   const pull = (pr) => unmerged.includes(pr)
     ? { ...mergedPull(pr), merged: false, merged_at: null }
     : mergedPull(pr)
-  for (const blockerFile of [resolved, { ...manifest, version: '0.26.0' }]) {
+  for (const blockerFile of [resolved, manifest]) {
     assert.throws(() => replay({ ...fixture(), pull, blockerFile }), (error) => {
       for (const pr of unmerged) assert.ok(error.message.includes(`#${pr} unmerged`))
       for (const { id } of blockerFile.blockers) if (id) assert.ok(error.message.includes(`${id} pending`))
@@ -299,123 +298,113 @@ test('#1924 §1 — green Nightly still BLOCKs #2070 and every other unmerged PR
   }
 })
 
-test('0.25.0 without a checkup receipt — BLOCK even on green', () => {
+test('0.25 without a checkup receipt — BLOCK even on green', () => {
   assert.throws(() => checkReleaseNightly({
-    ...fixture(), releaseTag: 'v0.25.0', blockerFile: { ...resolved, version: '0.25.0' }, gh: () => assert.fail('unexpected GitHub call'),
-  }), /Missing.*0\.25\.0-checkup\.json/)
+    ...fixture(), releaseTag: 'v0.25.0', blockerFile: resolved, gh: () => assert.fail('unexpected GitHub call'),
+  }), /Missing.*0\.25-checkup\.json/)
 })
 
-test('0.25.1 reads 0.25.1-blockers.json and 0.25.1-checkup.json from releaseDir and passes when valid', (t) => {
+test('v0.25.1 reads 0.25-blockers.json and 0.25-checkup.json from releaseDir and passes when valid', (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-release-gate-'))
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }))
-  const blocker0251 = { version: '0.25.1', blockers: [{ pr: 501, title: 'Patch fix' }] }
-  const checkup0251 = {
-    version: '0.25.1',
+  // Exact #2139 shape: { description, blockers }, no "version" key.
+  const blocker025 = {
+    description: '0.25 release blockers',
+    blockers: [{ pr: 501, title: 'Patch fix' }],
+  }
+  const checkup025 = {
     baseline,
     layers: [{ name: 'walks', status: 'verified' }],
     findings: [{ severity: 'P1', disposition: 'fixed:502' }],
   }
-  fs.writeFileSync(path.join(tmpDir, '0.25.1-blockers.json'), JSON.stringify(blocker0251))
-  fs.writeFileSync(path.join(tmpDir, '0.25.1-checkup.json'), JSON.stringify(checkup0251))
+  fs.writeFileSync(path.join(tmpDir, '0.25-blockers.json'), JSON.stringify(blocker025))
+  fs.writeFileSync(path.join(tmpDir, '0.25-checkup.json'), JSON.stringify(checkup025))
 
   const result = replay({
     ...fixture(),
     releaseTag: 'v0.25.1',
     releaseDir: tmpDir,
-    blockerFile: undefined,
-    checkupFile: undefined,
   })
   assert.equal(result.ok, true, result.errors.join('\n'))
 })
 
-test('missing or unreadable versioned manifest fails closed', (t) => {
+test('missing or unreadable major.minor manifest fails closed', (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-release-gate-missing-'))
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }))
-  const blocker0251 = { version: '0.25.1', blockers: [{ pr: 501, title: 'Patch fix' }] }
-  const checkup0251 = {
-    version: '0.25.1',
+  const blocker025 = { description: '0.25 release blockers', blockers: [{ pr: 501, title: 'Patch fix' }] }
+  const checkup025 = {
     baseline,
     layers: [{ name: 'walks', status: 'verified' }],
     findings: [],
   }
 
   // Missing blockers manifest
-  fs.writeFileSync(path.join(tmpDir, '0.25.1-checkup.json'), JSON.stringify(checkup0251))
+  fs.writeFileSync(path.join(tmpDir, '0.25-checkup.json'), JSON.stringify(checkup025))
   assert.throws(() => replay({
-    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir, blockerFile: undefined, checkupFile: undefined,
-  }), /Missing blocker manifest.*0\.25\.1-blockers\.json/)
+    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir,
+  }), /Missing blocker manifest.*0\.25-blockers\.json/)
 
   // Missing checkup receipt
-  fs.unlinkSync(path.join(tmpDir, '0.25.1-checkup.json'))
-  fs.writeFileSync(path.join(tmpDir, '0.25.1-blockers.json'), JSON.stringify(blocker0251))
+  fs.unlinkSync(path.join(tmpDir, '0.25-checkup.json'))
+  fs.writeFileSync(path.join(tmpDir, '0.25-blockers.json'), JSON.stringify(blocker025))
   assert.throws(() => replay({
-    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir, blockerFile: undefined, checkupFile: undefined,
-  }), /Missing checkup receipt.*0\.25\.1-checkup\.json/)
+    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir,
+  }), /Missing checkup receipt.*0\.25-checkup\.json/)
 
   // Unreadable / corrupt JSON manifest
-  fs.writeFileSync(path.join(tmpDir, '0.25.1-checkup.json'), '{not-json')
+  fs.writeFileSync(path.join(tmpDir, '0.25-checkup.json'), '{not-json')
   assert.throws(() => replay({
-    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir, blockerFile: undefined, checkupFile: undefined,
-  }), /Unreadable checkup receipt.*0\.25\.1-checkup\.json/)
+    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir,
+  }), /Unreadable checkup receipt.*0\.25-checkup\.json/)
 
   // CLI exits non-zero when versioned manifest is missing
   const cleanEnv = { ...process.env, RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: 'v0.25.1' }
   delete cleanEnv.BLOCKER_MANIFEST
   const cli = spawnSync(process.execPath, [gateScript], { encoding: 'utf8', env: cleanEnv })
   assert.notEqual(cli.status, 0)
-  assert.match(cli.stderr, /Missing blocker manifest.*0\.25\.1-blockers\.json/)
+  assert.match(cli.stderr, /Missing blocker manifest.*0\.25-blockers\.json/)
 })
 
-test('version field or manifest filename mismatch fails closed', (t) => {
+test('manifest filename or release tag mismatch fails closed', (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-release-gate-mismatch-'))
   t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }))
-  const blocker0251 = { version: '0.25.1', blockers: [{ pr: 501, title: 'Patch fix' }] }
-  const checkup0251 = {
-    version: '0.25.1',
+  const blocker025 = { description: '0.25 release blockers', blockers: [{ pr: 501, title: 'Patch fix' }] }
+  const checkup025 = {
     baseline,
     layers: [{ name: 'walks', status: 'verified' }],
     findings: [],
   }
 
-  // Internal version mismatch in blockers manifest
-  fs.writeFileSync(path.join(tmpDir, '0.25.1-blockers.json'), JSON.stringify({ ...blocker0251, version: '0.26.0' }))
-  fs.writeFileSync(path.join(tmpDir, '0.25.1-checkup.json'), JSON.stringify(checkup0251))
-  assert.throws(() => replay({
-    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir, blockerFile: undefined, checkupFile: undefined,
-  }), /blocker manifest version mismatch: expected 0\.25\.1, got 0\.26\.0/)
+  // Wrong major.minor and patch-level filenames both fail closed for v0.25.1
+  fs.writeFileSync(path.join(tmpDir, '0.25-blockers.json'), JSON.stringify(blocker025))
+  for (const [wrongBlockerName, wrongCheckupName] of [
+    ['0.26-blockers.json', '0.26-checkup.json'],
+    ['0.25.1-blockers.json', '0.25.1-checkup.json'],
+  ]) {
+    const wrongBlockers = path.join(tmpDir, wrongBlockerName)
+    const wrongCheckup = path.join(tmpDir, wrongCheckupName)
+    fs.writeFileSync(wrongBlockers, JSON.stringify(blocker025))
+    fs.writeFileSync(wrongCheckup, JSON.stringify(checkup025))
+    assert.throws(() => replay({
+      ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir, blockerPath: wrongBlockers,
+    }), new RegExp(`blocker manifest filename mismatch: expected 0\\.25-blockers\\.json, got ${wrongBlockerName.replaceAll('.', '\\.')}`))
+    assert.throws(() => replay({
+      ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir, checkupPath: wrongCheckup,
+    }), new RegExp(`checkup receipt filename mismatch: expected 0\\.25-checkup\\.json, got ${wrongCheckupName.replaceAll('.', '\\.')}`))
+  }
 
-  // Internal version mismatch in checkup receipt
-  fs.writeFileSync(path.join(tmpDir, '0.25.1-blockers.json'), JSON.stringify(blocker0251))
-  fs.writeFileSync(path.join(tmpDir, '0.25.1-checkup.json'), JSON.stringify({ ...checkup0251, version: '0.25.0' }))
-  assert.throws(() => replay({
-    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir, blockerFile: undefined, checkupFile: undefined,
-  }), /checkup receipt version mismatch: expected 0\.25\.1, got 0\.25\.0/)
+  // Non-canonical tags fail closed
+  for (const badTag of ['v0.025.1', 'v0.25', '0.25.1']) {
+    assert.throws(() => replay({ ...fixture(), releaseTag: badTag }), /Expected RELEASE_TAG vX\.Y\.Z/)
+  }
 
-  // Missing version field in manifest (e.g. legacy 0.26-blockers.json shape)
-  assert.throws(() => replay({ ...fixture(), blockerFile: manifest }), /Invalid blocker manifest version/)
-
-  // Filename mismatch for blockerPath / checkupPath
-  const wrongBlockers = path.join(tmpDir, '0.26-blockers.json')
-  const wrongCheckup = path.join(tmpDir, '0.25-checkup.json')
-  fs.writeFileSync(wrongBlockers, JSON.stringify(blocker0251))
-  fs.writeFileSync(wrongCheckup, JSON.stringify(checkup0251))
-  assert.throws(() => replay({
-    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir, blockerPath: wrongBlockers, blockerFile: undefined, checkupFile: undefined,
-  }), /blocker manifest filename mismatch: expected 0\.25\.1-blockers\.json, got 0\.26-blockers\.json/)
-  assert.throws(() => replay({
-    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir, checkupPath: wrongCheckup, blockerFile: undefined, checkupFile: undefined,
-  }), /checkup receipt filename mismatch: expected 0\.25\.1-checkup\.json, got 0\.25-checkup\.json/)
-
-  // Non-canonical tag fails closed
-  assert.throws(() => replay({ ...fixture(), releaseTag: 'v0.025.1' }), /Expected RELEASE_TAG vX\.Y\.Z/)
-
-  // CLI exits non-zero when BLOCKER_MANIFEST env points to a different version's manifest
+  // CLI exits non-zero when BLOCKER_MANIFEST env points to a different release line's manifest
   const cli = spawnSync(process.execPath, [gateScript], {
     encoding: 'utf8',
     env: { ...process.env, RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: 'v0.25.1', BLOCKER_MANIFEST: manifestPath },
   })
   assert.notEqual(cli.status, 0)
-  assert.match(cli.stderr, /blocker manifest mismatch.*0\.25\.1-blockers\.json/)
+  assert.match(cli.stderr, /blocker manifest mismatch.*0\.25-blockers\.json/)
 
   // CLI exits non-zero when BLOCKER_MANIFEST env is empty string
   const cliEmpty = spawnSync(process.execPath, [gateScript], {
@@ -451,7 +440,6 @@ test('checkup rejects malformed or empty evidence and unsafe PR numbers', () => 
 test('checkup schema accepts optional metadata and rejects duplicate layer names', () => {
   const rich = {
     description: '0.26 full checkup receipt',
-    version: '0.26.0',
     issue: 'https://github.com/aqm857886159/Nomi/issues/2150',
     baseline,
     layers: [{ name: 'walks', status: 'verified' }],
@@ -498,16 +486,16 @@ test('pending work, empty, malformed or duplicate blockers and self-reported mer
   const pending = { id: 'K5', title: 'Release gate', status: 'pending' }
   assert.throws(() => checkReleaseNightly(fixture()), /Expected RELEASE_TAG vX\.Y\.Z/)
   assert.throws(() => checkReleaseNightly({ ...fixture(), releaseTag: 'v0.26.0', blockerFile: null }), /invalid blocker manifest/i)
-  assert.throws(() => replay({ ...fixture(), blockerFile: { version: '0.26.0', blockers: [item, pending] } }), /K5.*pending/i)
+  assert.throws(() => replay({ ...fixture(), blockerFile: { blockers: [item, pending] } }), /K5.*pending/i)
   for (const blockers of [null, [], [null], [item, item], [pending, pending], [{ ...item, pr: 0 }],
     [{ ...item, pr: 2.5 }], [{ ...item, pr: '2070' }], [{ ...item, title: ' ' }], [{ ...item, merged: true }],
     [{ ...pending, status: 'merged' }], [{ ...pending, pr: 2070 }]]) {
-    assert.throws(() => replay({ ...fixture(), blockerFile: { version: '0.26.0', blockers } }), /invalid blocker manifest/i)
+    assert.throws(() => replay({ ...fixture(), blockerFile: { blockers } }), /invalid blocker manifest/i)
   }
 })
 
 test('missing, contradictory, unverifiable or newer-than-RC merges — BLOCK', () => {
-  const blockerFile = { version: '0.26.0', blockers: [{ pr: 2070, title: 'Gate IDs' }] }
+  const blockerFile = { blockers: [{ pr: 2070, title: 'Gate IDs' }] }
   for (const changes of [null, { number: 2071 }, { merged: false }, { merged_at: null }, { merge_commit_sha: null },
     { merge_commit_sha: 'HEAD' }, { merge_commit_sha: [candidateSha] }]) {
     const pull = (pr) => changes && { ...mergedPull(pr), ...changes }
