@@ -138,7 +138,7 @@ describe('InlineParameterBar 摘要 pill', () => {
   it('一行、不换行，身份行是自己的 flex 盒', () => {
     const { html } = render([ratio, duration], {})
     expect(barClass(html).split(' ')).not.toContain('flex-wrap')
-    // 身份行能缩（min-w-0）：参数退到只剩时长还放不下时，模型名末尾省略（2026-11-12 让法顺序）；量得到空间时变 shrink-0。
+    // 身份行能缩（min-w-0）：有底栏时模型格的字在格内折行、不截（D-1220-bar-wrap-full-name）；没有底栏的地方照旧末尾省略。
     expect(html).toContain('class="flex items-center gap-1.5 min-w-0"')
   })
 
