@@ -761,7 +761,7 @@
       ],
       "component": "SpendConfirmDialog（src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx）决定栏 leading 槽的 SpendConfirmEstimate → 共用费用块 PriceTotalsEstimate（src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx）",
       "anchor": "[data-board=\"cost.batch-card\"]",
-      "status": "in-progress",
+      "status": "implemented",
       "owner": "PR #2098（I-m2-price，S3 生成前估价与费用回执）",
       "note": "12-20 D-1220-m2-itemized-price 恢复，原 11-15 拆刀后价格被丢。三处入口（画布「生成整组」、列表「生成全部」、任务中心重试）的卡上这一格各只出现一次（itemizedConfirmPrice.test.tsx 守）；由验收线核对齐后翻 implemented。",
       "userDecision": {
