@@ -37,6 +37,7 @@ export type {
   BrowserCaptureErrorCode,
   VideoDepthErrorCode,
   ExistingConnectionErrorCode,
+  RemovalFailureCode,
   ModelListFailureKind,
   LocalSpeechFailureReason,
   AdapterCompileFailureReason,

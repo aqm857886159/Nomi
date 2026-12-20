@@ -16,6 +16,12 @@
 | 私有报告§5-2：网关健康检查（07:43:29Z） | 进程 liveness/readiness 不调用模型；模型 health 默认会发真实测试请求，并记录最近检查、成功时间 | 改变：不能把“检测连接”当作免费试生成；分连接、合同、真实产物三层验收，自动检查只读层 |
 | 私有报告§5-3：现役 provider registry（07:43:32Z） | registry 集中注册 provider，custom provider 为不同模型类型明确提供模型实例与别名 | 确认：连接能力决定协议，模型名只做身份；不按域名猜端点，不另造一套运行时 |
 
+2026-12-20 补查冲突模型的替换流程，沿用现有接入能力。
+
+- [声明卡的冲突出口](../../electron/capabilityCore/modelOnboarding/submitDeclaration.ts)已经按模型列出冲突。替换时只提交这些标识，另存连接仍可保留原路由。
+- [主窗口决策通道](../../electron/capabilityCore/rendererBridge.ts)校验回复窗口与帧。替换前由创作者在 Nomi 确认，助手只提交提案。
+- [旧版目录回归夹具](../../electron/catalog/upgradeKeepsWorkingModels.test.ts)覆盖向导和声明卡两种接入来源。两条路径都核对替换后的请求、原密钥和其他模型。
+
 ## ★1 用户怎么用
 
 当创作者拿到一个中转地址和 Key、想让刚上的模型出一镜时，我想直接接入并知道失败在哪里，以便继续创作，不用理解网关实现。

@@ -1,5 +1,5 @@
-import type { RemovalFailureCode } from "./removalContract";
 import type { DeclaredRouteConflict } from "../../catalog/declaredProviderRegistration";
+import type { RemovalFailureCode } from "../../shared/observability/errorTaxonomy";
 
 /**
  * 接入、试跑和删除共用的返回信封（方案 §4.3）。

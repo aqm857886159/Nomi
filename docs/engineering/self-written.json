@@ -2946,6 +2946,37 @@
       "revisitWhen": "主进程将文本模型偏好对账与自动续任下沉为统一目录读口时，删除渲染层该解析器。"
     },
     {
+      "id": "onboarding-provider-removal",
+      "capability": "助手提议删除指定模型或整个连接时，在 Nomi 中展示影响范围并在确认后复核目录",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-20-p0-m1-remove-provider-confirm.md",
+      "paths": [
+        "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+        "electron/capabilityCore/modelOnboarding/removalContract.ts",
+        "electron/shared/contracts/providerRemovalConfirm.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "MCP 表单询问由调用方客户端收集并回传答复",
+          "source": "https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation"
+        },
+        {
+          "name": "复用 requestRendererDecision 对收件窗口和回复来源的绑定",
+          "source": "electron/capabilityCore/rendererBridge.ts"
+        },
+        {
+          "name": "复用 confirmDialog 展示危险操作并处理取消",
+          "source": "src/design/confirmDialogStore.ts"
+        },
+        {
+          "name": "复用 mutateCatalog 在同一事务中核对和删除",
+          "source": "electron/catalog/catalogStore.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：外部助手的表单答复无法证明创作者在 Nomi 确认了这一批目标。单删模型要保留连接、密钥和其他模型，整连接删除要说明密钥损失和内置模型恢复条件。主进程须在提交前核对目标、凭据和依赖关系，确认框只接收展示所需的字段。",
+      "revisitWhen": "当目录提供可供设置页和助手共用的删除提案、受信确认及事务内复核接口时，迁入该接口并删除独立的助手删除流程。"
+    },
+    {
       "id": "catalog-task-result-wait",
       "capability": "画布生成任务提交之后的查结果等待：按后端时延分档的间隔与软 / 硬时限、429 退避、查询连续失败落「可找回」、每圈往这次运行的心跳栏 / 报数栏各报一次",
       "status": "justified",

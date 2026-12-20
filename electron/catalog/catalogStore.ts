@@ -14,6 +14,7 @@ import {
 export { modelCatalogReadOnlyStatus, type ModelCatalogReadOnlyStatus } from "./catalogFileAccess";
 import { apiKeyDecryptStatus, credentialMaterialSaved, decryptApiKeyRecord, makeApiKeyRecordFromPlain } from "./secrets";
 import { humanizeModelKey } from "./modelLabel";
+import { applyModelDeletion } from "./modelDeletion";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { liftWholeVendorDeletion, vendorDeletedUntilKeySaved } from "./builtinOwnedFields";
 import { extractVendorExtraHeaders } from "./vendorExtraHeaders";
@@ -531,21 +532,6 @@ export function deleteModelCatalogModel(vendorKey: string, modelKey: string): vo
  */
 export function deleteModelCatalogModels(targets: Array<{ vendorKey: string; modelKey: string }>): void {
   if (Array.isArray(targets) && targets.length) mutateCatalog((tx) => tx.deleteModels(targets));
-}
-function applyModelDeletion(state: CatalogState, list: Array<{ vendorKey: string; modelKey: string }>): void {
-  const keySet = new Set(list.map((t) => `${String(t?.vendorKey ?? "")}\0${String(t?.modelKey ?? "")}`));
-  const suppressed = [...(state.suppressedBuiltinModels || [])];
-  for (const model of state.models) {
-    if (keySet.has(`${model.vendorKey}\0${model.modelKey}`) && isJsonRecord(model.meta) && typeof model.meta.catalogLifecycle === "string"
-      && !suppressed.some((row) => row.vendorKey === model.vendorKey && row.modelKey === model.modelKey)) {
-      suppressed.push({ vendorKey: model.vendorKey, modelKey: model.modelKey });
-    }
-  }
-  state.suppressedBuiltinModels = suppressed;
-  state.models = state.models.filter((model) => !keySet.has(`${model.vendorKey}\0${model.modelKey}`));
-  state.mappings = state.mappings.filter(
-    (mapping) => !mapping.modelKey || !keySet.has(`${mapping.vendorKey}\0${mapping.modelKey}`),
-  );
 }
 /** 纯函数:把一次 mapping upsert 应用到内存 state(原地改 state.mappings)。见 applyVendorUpsert 同理。 */
 function applyMappingUpsert(state: CatalogState, payload: unknown): Mapping {

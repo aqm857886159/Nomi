@@ -22,9 +22,12 @@
     "electron/capabilityCore/modelOnboarding/submitDeclaration.ts",
     "electron/capabilityCore/rpcServer.ts",
     "electron/catalog/catalogStore.ts",
+    "electron/catalog/modelDeletion.ts",
     "electron/shared/agentCapabilities/modelOnboarding.ts",
     "electron/shared/agentCapabilities/verbs/onboardingVerbs.ts",
     "electron/shared/contracts/providerRemovalConfirm.ts",
+    "electron/shared/observability/errorTaxonomy.ts",
+    "electron/shared/observability/errorTaxonomyDomains.ts",
     "src/i18n/locales/runtime.ts",
     "src/workbench/capability/capabilityApplyHandler.ts",
     "src/workbench/capability/providerRemovalConfirm.ts"
@@ -147,6 +150,16 @@
     },
     {
       "kind": "read",
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "symbol": "DomainProblemIdentity"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/observability/errorTaxonomyDomains.ts",
+      "symbol": "DomainWireCode"
+    },
+    {
+      "kind": "read",
       "path": "src/i18n/locales/runtime.ts",
       "symbol": "removeConnectionTitle"
     },
@@ -227,6 +240,11 @@
     },
     {
       "kind": "write",
+      "path": "electron/catalog/modelDeletion.ts",
+      "symbol": "suppressedBuiltinModels"
+    },
+    {
+      "kind": "write",
       "path": "electron/shared/contracts/providerRemovalConfirm.ts",
       "symbol": "hasUnsafeRemovalCharacters"
     },
@@ -243,8 +261,8 @@
   ],
   "door_reduction": {
     "before": 35,
-    "after": 37,
-    "why_not": "The count includes both display languages, the IPC payload contract, the existing Settings entry points and catalog helpers. Settings serves direct creator edits. The renderer only presents the request. Exactly one onboarding owner can commit either branch after the decision."
+    "after": 40,
+    "why_not": "The count includes both display languages, the IPC payload contract, shared error types, the existing Settings entry points and the draft helper that records deleted built-ins. Settings serves direct creator edits. The renderer only presents the request. Exactly one onboarding owner can commit either branch after the decision."
   },
   "generality_proof": "All onboarding calls reach one main-process owner. Both strict targets are published through the same flattened verb and checked again on raw dispatch. No request field can provide an approval. Main captures the exact normalized proposal, asks the trusted Nomi window once and checks the latest catalog inside the transaction. Headless dispatch has no decision channel.",
   "shared_boundaries": [
@@ -328,11 +346,14 @@
     "electron/capabilityCore/mcpLoopbackRpcCall.test.ts",
     "electron/capabilityCore/mcpToolResults.test.ts",
     "electron/capabilityCore/modelOnboarding/routeConflictExit.test.ts",
+    "electron/catalog/upgradeKeepsWorkingModels.test.ts",
+    "electron/shared/observability/errorTaxonomy.test.ts",
     "tests/ux/mcp-l2-journeys.e2e.mjs",
     "tests/ux/packaged-mcp-smoke.e2e.mjs"
   ],
   "class_regression_tests": [
     "electron/capabilityCore/modelOnboarding/providerRemoval.test.ts",
+    "electron/catalog/upgradeKeepsWorkingModels.test.ts",
     "src/workbench/capability/providerRemovalConfirm.test.ts"
   ],
   "legacy_paths": {
@@ -350,7 +371,7 @@
   },
   "migration": "Existing catalogs and Settings actions are unchanged. Clients must now send an explicit target. An old request without a target fails closed and a new proposal requires a fresh click inside Nomi.",
   "residual_risks": [
-    "Only static inspection was allowed during Round 2. Rerun the door map, schema and contract checks, regression tests and bilingual packaged MCP journey after the shared lock is released.",
+    "The upgrade fixtures simulate the Nomi window's decision. The bilingual packaged MCP journey and full suite remain outside the targeted Round 2 checks.",
     "After cancellation a queued or visible dialog can still be dismissed. The original request no longer consumes its answer.",
     "On 2027-01-19 recheck that all unauthorized attempts leave catalog bytes unchanged and both approved scopes delete exactly their intended rows. Reopen on any mismatch."
   ]

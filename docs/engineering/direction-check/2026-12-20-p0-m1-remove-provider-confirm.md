@@ -53,4 +53,6 @@
 
 每次永久删除多确认一次，创作者能核对是否连密钥一起删。客户端无需表单能力。未打开 Nomi 时须先打开应用再提案。
 
-**特征测试清单**　`electron/capabilityCore/` 下的 `modelOnboarding/providerRemoval.test.ts`、`mcpLoopbackRpcCall.test.ts`、`modelOnboarding/routeConflictExit.test.ts`、`builtinWholeDeletionReconnect.test.ts`。另见 `src/workbench/capability/providerRemovalConfirm.test.ts` 和 `tests/ux/mcp-l2-journeys.e2e.mjs`。本轮受编辑限制未运行测试，真实应用中英走查待验证。
+**特征测试清单**　`electron/capabilityCore/` 下的 `modelOnboarding/providerRemoval.test.ts`、`mcpLoopbackRpcCall.test.ts`、`modelOnboarding/routeConflictExit.test.ts`、`builtinWholeDeletionReconnect.test.ts`。另见 `src/workbench/capability/providerRemovalConfirm.test.ts` 和 `tests/ux/mcp-l2-journeys.e2e.mjs`。真实应用中英走查待验证。
+
+**第二轮门岗复查**　旧目录升级夹具漏接窗口决定，向导和声明卡两条替换路径都停在 `approval_required`。现在两条都校验只为指定模型请求一次确认，并核对其他模型和密钥。删除草稿的变更移入 `electron/catalog/modelDeletion.ts`，提交仍归 `mutateCatalog`。错误码从 `errorTaxonomyDomains.ts` 派生，接入层按该类型逐项提供说明，确认按钮断言按语言和数量读取词典。

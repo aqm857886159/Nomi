@@ -2,6 +2,13 @@
 
 创作者要能在 Nomi 里看清 AI 助手提议删除哪些模型、是否会失去连接和密钥。关掉确认框或中断任务后，目录应保持原样。创作者同意后，指定模型或整个连接必须确实消失。只拦请求、始终不删也算失败。
 
+## 先查别人
+
+- [MCP 表单询问](https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation)由客户端收集答复。发起删除的外部客户端也能作答，无法凭此证明创作者在 Nomi 里确认过。
+- 复用[主窗口决策通道](../../electron/capabilityCore/rendererBridge.ts)的 `requestRendererDecision`。它核对收件窗口、帧和来源，避免另一个窗口替答。
+- 复用[危险操作确认框](../../src/design/confirmDialogStore.ts)的 `confirmDialog`。只有明确确认才返回真，关闭或取消都保留原目录。
+- 复用[目录事务](../../electron/catalog/catalogStore.ts)的 `mutateCatalog`。在同一份目录上复核提案并执行删除，模型范围与整连接范围分别处理。
+
 ## 证据与选择
 
 原接入方案把删除声明为不可逆操作。基线的写入口却能把省略或过滤后为空的列表解释为整家删除。第一轮把决定交给外部宿主，客户端可以自己回答，无法证明是创作者在 Nomi 里按下按钮。[方向复盘](../engineering/direction-check/2026-12-20-p0-m1-remove-provider-confirm.md)记录取舍。
@@ -17,4 +24,4 @@
 
 ## 验收
 
-按[根因合同](../fixes/2026-12-20-p0-m1-remove-provider-confirm.root-cause.json)中的回归清单核对目录落盘字节、保留项和成功结果。真实 MCP 走查从隔离目录读指纹，在 Nomi 取消一次、确认一次，再读目录。编辑期持锁，以上为待执行的验收步骤。
+按[根因合同](../fixes/2026-12-20-p0-m1-remove-provider-confirm.root-cause.json)中的回归清单核对目录落盘字节、保留项和成功结果。旧版向导和助手接入的模型都要能在确认后单独替换，原密钥和其他模型保持不变。真实 MCP 走查从隔离目录读指纹，在 Nomi 取消一次、确认一次，再读目录。

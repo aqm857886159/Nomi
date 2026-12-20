@@ -1,4 +1,5 @@
 import { modelRemoveInputSchema, type ModelRemoveInput } from '../../shared/agentCapabilities/modelOnboarding'
+import type { RemovalFailureCode } from '../../shared/observability/errorTaxonomy'
 
 export type RemovalScope =
   | Extract<ModelRemoveInput, { target: 'connection' }>
@@ -21,9 +22,8 @@ const failures = {
   approval_required: ['Removal requires confirmation in the Nomi window. Nothing was deleted.', 'Open Nomi and ask the creator to review the proposal there.'],
   declined: ['The user declined removal. Nothing was deleted.', 'Stop and wait for new instructions from the user.'],
   cancelled: ['Removal was cancelled. Nothing was deleted.', 'Stop and wait for new instructions from the user.'],
-} as const
+} as const satisfies Record<RemovalFailureCode, readonly [message: string, nextAction: string]>
 
-export type RemovalFailureCode = keyof typeof failures
 export function removalFailure(code: RemovalFailureCode): { ok: false; code: RemovalFailureCode; message: string; nextAction: string } {
   const [message, nextAction] = failures[code]
   return { ok: false, code, message, nextAction }
