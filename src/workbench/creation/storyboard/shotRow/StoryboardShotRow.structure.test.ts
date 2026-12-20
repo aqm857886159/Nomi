@@ -143,9 +143,8 @@ describe('分镜行：对齐（预览框全表同一只、「生成」每行同�
   })
 })
 
-it('行点击只认落在这一行 DOM 里的点击（portal 菜单选项不顺带选行），不自带标签名单', async () => {
-  const { readFileSync } = await import('node:fs')
-  const src = readFileSync(new URL('./StoryboardShotRow.tsx', import.meta.url), 'utf8')
+it('行点击只认落在这一行 DOM 里的点击（portal 菜单选项不顺带选行），不自带标签名单', () => {
+  const src = read('src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx')
   expect(src).toContain('isClickOnOwnSurface(event)')
   expect(src).not.toContain("closest('button, input, textarea, select')")
 })
