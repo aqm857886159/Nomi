@@ -16,7 +16,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { gitPaths } from './lib/gitPaths.mjs'
-import { SELF_WRITTEN_FILE, evaluateSelfWritten, parseNumstatZ, staticPrefixOf } from './self-written-lib.mjs'
+import {
+  SELF_WRITTEN_FILE, evaluateSelfWritten, isGatedCodeFile, isTestFilePath, parseNumstatZ, pathMatches, staticPrefixOf,
+} from './self-written-lib.mjs'
 
 const repoRoot = process.env.SELF_WRITTEN_REPO_ROOT
   || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -76,9 +78,25 @@ if (base) {
 }
 
 const today = process.env.SELF_WRITTEN_TODAY || new Date().toISOString().slice(0, 10)
-const exists = (file) => fs.existsSync(path.join(repoRoot, staticPrefixOf(file)))
+const isDirectory = (file) => fs.statSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isDirectory() ?? false
+// 词干必须还能命中实际代码。只查父目录会让最后一个同名文件删掉后的豁免一直有效。
+const filesByDirectory = new Map()
+function exists(file, section) {
+  const prefix = staticPrefixOf(file)
+  const full = path.join(repoRoot, prefix)
+  if (section !== 'domainRoots' || prefix === file.replaceAll('\\', '/')) return fs.existsSync(full)
+  if (!filesByDirectory.has(prefix)) {
+    if (!isDirectory(prefix)) return false
+    const files = fs.readdirSync(full, { withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.posix.join(prefix, entry.name))
+      .filter((name) => isGatedCodeFile(name) && !isTestFilePath(name))
+    filesByDirectory.set(prefix, files)
+  }
+  return filesByDirectory.get(prefix).some((name) => pathMatches(file, name))
+}
 const { errors, warnings, advisories, violations, enforcing } = evaluateSelfWritten({
-  registry, added, today, exists, baseRegistry, changedFiles, modifiedFiles,
+  registry, added, today, exists, isDirectory, baseRegistry, changedFiles, modifiedFiles,
 })
 
 for (const message of warnings) console.warn(`⚠️ [警告期，${registry.enforceFrom} 起阻断] ${message}`)
@@ -88,5 +106,5 @@ if (errors.length > 0) {
   for (const message of errors) console.error(`  - ${message}`)
   process.exit(1)
 }
-console.log(`✅ 自写登记门岗：${registry.domainRoots.length} 个领域目录 · ${registry.entries.length} 项登记 · 新增代码文件 ${added.length} 个`
+console.log(`✅ 自写登记门岗：${registry.domainRoots.length} 条领域豁免 · ${registry.entries.length} 项登记 · 新增代码文件 ${added.length} 个`
   + `（${violations.length} 个未认领，${enforcing ? '已进入阻断期' : `警告期至 ${registry.enforceFrom}`}）${baseNote}`)
