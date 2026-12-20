@@ -929,7 +929,7 @@ test('quality imports the complete same-run audit from scope after all upstream 
   assert.equal(evaluateAnnotations([], allowlist).unexpected.length, 0)
 })
 
-test('every workflow job has its repository scripts available before running them', () => {
+test('every workflow job that runs a repository script checks out the repository first', () => {
   const workflowDir = path.join(repoRoot, '.github/workflows')
   const offenders = []
   for (const file of fs.readdirSync(workflowDir).filter((name) => /\.ya?ml$/.test(name))) {

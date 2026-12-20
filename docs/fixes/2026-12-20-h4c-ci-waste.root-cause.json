@@ -7,7 +7,7 @@
   "direct_cause": "首推可以没有 PR，创建和改正文没有本地判据。推送只看 ref，旧基线闸要求每次追平。草稿与待审的调度相同，汇总 always() 在取消后仍成立。",
   "class_root": "交付入口未按分支在途状态、正文和审查阶段决定是否需要发起新的验证。",
   "affected_population": ["共用 GitHub Actions 并发额度的实现线、验收线和协调"],
-  "scope_paths": ["scripts/check-pr-judgement.mjs", ".github/workflows/quality-gate.yml", "scripts/pr-open.mjs", "scripts/pre-push-contracts.mjs", "scripts/lib/pushRound.mjs", "scripts/check-fresh-base.mjs", "scripts/ci-waste.mjs"],
+  "scope_paths": ["scripts/check-pr-judgement.mjs", "scripts/pr-body-criteria.mjs", ".github/workflows/quality-gate.yml", "scripts/pr-open.mjs", "scripts/pre-push-contracts.mjs", "scripts/lib/pushRound.mjs", "scripts/check-fresh-base.mjs", "scripts/ci-waste.mjs"],
   "entry_points": ["pnpm run pr:open 创建或编辑", "git pre-push 分发器", "Quality Gate 的 pull_request 和 push"],
   "external_sources": [
     {"kind": "official-doc", "url": "https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request", "checked_at": "2026-12-20", "purpose": "ready_for_review 须显式订阅，仍验 PR 合并树"},
@@ -38,8 +38,8 @@
   "door_reduction": {"before": 3, "after": 3, "why_not": "推送要核对目的分支，正文命令检查本地输入，合并前扫描要独立读取远端 head 和正文。三个时点的数据不同。"},
   "generality_proof": "同一判据覆盖创建、编辑和 CI。按目标 ref 逐个查在途运行。草稿条件在矩阵展开前判，风险档和必过检查仍由原策略决定。",
   "shared_boundaries": [
-    {"path": "scripts/check-pr-judgement.mjs", "symbol": "evaluatePrBody", "responsibility": "两档共用正文政策与真实 Git 改动范围"},
-    {"path": "scripts/pre-push-contracts.mjs", "symbol": "pushDecision", "responsibility": "先核对推送目标和 HEAD，再检查基线与在途运行"},
+    {"path": "scripts/pr-body-criteria.mjs", "symbol": "evaluatePrBody", "responsibility": "两档共用正文政策与真实 Git 改动范围"},
+    {"path": "scripts/lib/pushRound.mjs", "symbol": "pushDecision", "responsibility": "先核对推送目标和 HEAD，再检查基线与在途运行"},
     {"path": ".github/workflows/quality-gate.yml", "symbol": "quality", "responsibility": "汇总所有上游结果与注解"}
   ],
   "same_class_entry_points": [
