@@ -73,7 +73,7 @@ export function projectLaneActivity(snapshot: LaneSnapshot, awaitingUser: boolea
   const abortedReply = last?.message.role === 'assistant' && last.message.stopReason === 'aborted' ? last : undefined;
   // 停在工具执行中时转录末尾是一条被取消的工具结果，不是 aborted 的助手消息——那一轮照样是叫停的，
   // 认 `lastRun`。重开项目后 `lastRun` 没了，只剩转录上那条 aborted 能认。
-  const run = snapshot.lastRun?.status === 'aborted' ? snapshot.lastRun : undefined;
+  const run = snapshot.lastRun?.aborted ? snapshot.lastRun : undefined;
   if (!abortedReply && !run) return { kind: 'idle' };
   const spoke = abortedReply?.message.role === 'assistant'
     && abortedReply.message.content.some((part) => part.type === 'text' && part.text.trim());

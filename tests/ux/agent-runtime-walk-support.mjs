@@ -154,7 +154,8 @@ export async function expectComposerFocused(page, scope, message, timeout = DEFA
   }, { panel: scope, input: `${COMPOSER} ${COMPOSER_INPUT}` }), { message, timeout }).toBe(true)
 }
 /** 运行中那颗钮就是 `send`：`data-mode="running"` 时它是停止。别再找第二个 `stop` 挂点。 */
-export const COMPOSER_STOP = `${COMPOSER}[data-mode="running"] ${COMPOSER_SEND}`
+// 在跑 + 有草稿时 ■ 与 ↑ 并排（P0-U1 板 composer.stop-send-pair），停止只认 intent=stop 那颗。
+export const COMPOSER_STOP = `${COMPOSER}[data-mode="running"] ${COMPOSER_SEND}[data-v4-send-intent="stop"]`
 export const COMPOSER_ADD_FILE = '[data-v4-control="add-file"]'
 export const COMPOSER_MODEL = '[data-v4-control="model"]'
 export const COMPOSER_SKILL = '[data-v4-control="skill"]'
@@ -426,7 +427,7 @@ async function sendThrough(win, panel, text, label) {
   const input = win.locator(`${panel} ${COMPOSER_INPUT}`)
   await expect(input).toBeVisible()
   await input.fill(text)
-  // 运行中空框是停止，等草稿生效、按钮切回发送再点。
+  // 运行中空框只有 ■，有草稿时 ↑ 才出现在 ■ 旁边：等草稿生效、↑ 出现再点。
   await clickOrFail(win.locator(`${panel} ${COMPOSER_SEND}[data-v4-send-intent="send"]`), label, { noWaitAfter: true })
 }
 

@@ -2,6 +2,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LaneActivity } from '../../../../electron/shared/agentLane/laneActivity'
 import { NomiPulseMark } from '../../../design/identity'
+import { WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
 import { IconChevronRight } from './AgentPanelV4Icons'
 
@@ -100,15 +101,17 @@ export function V4TailStatus({ view, onContinue }: { view: V4TailView; onContinu
       {continuation && onContinue ? (
         <>
           <span aria-hidden="true" className="shrink-0 text-nomi-ink-40">·</span>
-          <button
-            type="button"
+          <WorkbenchButton
+            variant="text"
+            size="sm"
+            iconTier="corner"
             onClick={() => onContinue(continuation)}
-            className="inline-flex shrink-0 items-center gap-0.5 rounded-nomi-sm text-nomi-ink-60 hover:text-nomi-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-nomi-ink"
+            className="shrink-0 gap-0.5"
             data-v4-control="continue"
           >
             {t('agentPanelV4.continue')}
-            <IconChevronRight size={12} />
-          </button>
+            <IconChevronRight />
+          </WorkbenchButton>
         </>
       ) : null}
     </div>

@@ -139,7 +139,8 @@ export interface LaneOperationSnapshot {
 export interface LaneRunOutcome {
   readonly startedAt: number;
   readonly endedAt: number;
-  readonly status: 'completed' | 'aborted' | 'failed';
+  /** 是不是被叫停的（完成和失败都算 false）——尾行只问这一件事，不另起一套终局词表。 */
+  readonly aborted: boolean;
 }
 
 export interface LaneSnapshot {

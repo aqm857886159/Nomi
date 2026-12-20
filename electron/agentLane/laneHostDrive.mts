@@ -50,6 +50,7 @@ import type { LaneSession } from './laneSession.mjs';
 import { checkedExecutableTools, type LaneExecutableTool } from './laneTools.mjs';
 import { beforeToolRefusal, type createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
 import type { LaneRunOutcome } from '../shared/agentLane/laneSnapshotTypes.js';
+import type { LaneTraceRun } from './laneTrace.mjs';
 import type { attachLaneTrace } from './laneTraceRecorder.mjs';
 import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
 
@@ -554,7 +555,7 @@ export function createLaneHostDrive(deps: {
     };
     liveOperation = op;
     let retryAttempt = 0;
-    let status: LaneRunOutcome['status'] = 'completed';
+    let status: LaneTraceRun['status'] = 'completed';
     try {
       turn.onRunStart(runId);
       const turnId = initialPromptEntryIds.at(-1) ?? continuationTurnId((id) => session.getEntry(id), fromTipId) ?? runId;
@@ -659,7 +660,7 @@ export function createLaneHostDrive(deps: {
       }
     } finally {
       const endedAt = Date.now();
-      lastRun = { startedAt, endedAt, status };
+      lastRun = { startedAt, endedAt, aborted: status === 'aborted' };
       liveOperation = null;
       await flushDeferredNotes();
       for (const item of turn.drainUnconsumed()) {

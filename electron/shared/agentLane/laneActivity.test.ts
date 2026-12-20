@@ -64,19 +64,19 @@ describe('projectLaneActivity', () => {
 
   it('a finished turn is idle; a stop seen live freezes its elapsed time and offers continue only after prose', () => {
     const done = { type: 'message', id: 'a2', parentId: 'r1', seq: 4, timestamp: 4, message: assistant([{ type: 'text', text: '改好了' }]) } as const
-    expect(projectLaneActivity(lane([userEntry, done], null, { startedAt: STARTED, endedAt: STARTED + 9000, status: 'completed' }), false)).toEqual({ kind: 'idle' })
+    expect(projectLaneActivity(lane([userEntry, done], null, { startedAt: STARTED, endedAt: STARTED + 9000, aborted: false }), false)).toEqual({ kind: 'idle' })
 
     const half = { type: 'message', id: 'a3', parentId: 'u1', seq: 2, timestamp: 2, message: assistant([{ type: 'text', text: '先把第三' }], 'aborted') } as const
-    expect(projectLaneActivity(lane([userEntry, half], null, { startedAt: STARTED, endedAt: STARTED + 42_400, status: 'aborted' }), false))
+    expect(projectLaneActivity(lane([userEntry, half], null, { startedAt: STARTED, endedAt: STARTED + 42_400, aborted: true }), false))
       .toEqual({ kind: 'stopped', elapsedMs: 42_400, continuationEntryId: 'a3' })
 
     const mute = { type: 'message', id: 'a4', parentId: 'u1', seq: 2, timestamp: 2, message: assistant([], 'aborted') } as const
-    expect(projectLaneActivity(lane([userEntry, mute], null, { startedAt: STARTED, endedAt: STARTED + 3000, status: 'aborted' }), false))
+    expect(projectLaneActivity(lane([userEntry, mute], null, { startedAt: STARTED, endedAt: STARTED + 3000, aborted: true }), false))
       .toEqual({ kind: 'stopped', elapsedMs: 3000 })
   })
 
   it('a stop during a tool (transcript ends on a cancelled result) is still stopped', () => {
-    expect(projectLaneActivity(lane([userEntry, callEntry, resultEntry], null, { startedAt: STARTED, endedAt: STARTED + 5000, status: 'aborted' }), false))
+    expect(projectLaneActivity(lane([userEntry, callEntry, resultEntry], null, { startedAt: STARTED, endedAt: STARTED + 5000, aborted: true }), false))
       .toEqual({ kind: 'stopped', elapsedMs: 5000 })
   })
 
@@ -87,6 +87,6 @@ describe('projectLaneActivity', () => {
 
   it('a failed turn is not a stop', () => {
     const failed = { type: 'message', id: 'a5', parentId: 'u1', seq: 2, timestamp: 2, message: { ...assistant([], 'error'), errorMessage: 'boom' } } as const
-    expect(projectLaneActivity(lane([userEntry, failed], null, { startedAt: STARTED, endedAt: STARTED + 1000, status: 'failed' }), false)).toEqual({ kind: 'idle' })
+    expect(projectLaneActivity(lane([userEntry, failed], null, { startedAt: STARTED, endedAt: STARTED + 1000, aborted: false }), false)).toEqual({ kind: 'idle' })
   })
 })

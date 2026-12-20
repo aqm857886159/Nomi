@@ -39,15 +39,15 @@ describe('回复尾状态行（P0-U1 板 tail.status-line）', () => {
   })
 
   it('工具：显示名可截断，三柱与秒数不截；没有显示名时说「正在用工具」', () => {
-    const named = html({ activity: { kind: 'tool', startedAt: Date.now(), toolName: 'x', args: {} }, toolLabel: '永久删除模型连接' })
-    expect(named).toMatch(/class="min-w-0 truncate[^"]*">永久删除模型连接</)
+    const named = html({ activity: { kind: 'tool', startedAt: Date.now(), toolName: 'x', args: {} }, toolLabel: 'TAIL_FIXTURE_LONG_TOOL_NAME' })
+    expect(named).toMatch(/class="min-w-0 truncate[^"]*"[^>]*>TAIL_FIXTURE_LONG_TOOL_NAME</)
     expect(html({ activity: { kind: 'tool', startedAt: Date.now(), toolName: 'x', args: {} }, toolLabel: ' ' }))
       .toContain(zhAgentPanelV4.tailStatus.toolFallback)
   })
 
   it('重试：warning 色、说第几次；停止：三柱静止', () => {
     const retry = html({ activity: { kind: 'retrying', startedAt: Date.now(), attempt: 2, maxAttempts: 4, nextAttemptAt: 0 } })
-    expect(retry).toContain('正在重试 2/4')
+    expect(retry).toContain(t('agentPanelV4.retrying', { attempt: 2, maxAttempts: 4 }))
     expect(retry).toContain('text-nomi-warning-ink')
     expect(html({ activity: { kind: 'stopped' } })).toContain('data-nomi-pulse-mark="still"')
   })

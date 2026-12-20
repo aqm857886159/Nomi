@@ -2999,6 +2999,31 @@
       ],
       "whyNotIntegrated": "领域约束：一圈圈查的是已经付过钱的任务，等待怎么收尾是花钱语义——查不到不能重发（重发 = 再扣一次），查询连续失败超过 45 秒或到时限要落「可找回」并带上任务回执（免费续查的入口），不是「失败重试 N 次后抛错」；时限按后端分档（本机 ComfyUI / Codex 是分钟级、云图像 API 两分钟）；每一圈的进度按来源写进这次运行的心跳栏与报数栏，并能被这次运行声明的停的路打断。TanStack Query 管界面数据的缓存与重取，重试只覆盖失败、不管「等到终态」和收尾落哪；p-retry 只管失败重试与退避。2026-12-18 从 catalogTaskActions.ts 原样拆出（那边管组请求、发出去），不是这次新写的逻辑。",
       "revisitWhen": "查结果改由主进程接管（渲染层只订阅运行状态），或供应商改成回调 / 推送时整段删掉"
+    },
+    {
+      "id": "lane-turn-activity",
+      "capability": "Agent 本轮活动（在想 / 用哪个工具 / 看结果 / 回复 / 重试 / 已停止 / 等你）：主进程按 lane 快照算一次的判别联合，面板回复尾状态行只读它",
+      "status": "justified",
+      "paths": [
+        "electron/shared/agentLane/laneActivity.ts",
+        "src/workbench/ai/v4/AgentPanelV4Tail.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "pi 交互模式自己的状态指示（WorkingStatusIndicator / RetryStatusIndicator，终端 Loader，不在包导出里）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/dist/modes/interactive/components/status-indicator.js:22"
+        },
+        {
+          "name": "Vercel AI SDK useChat 的 status（submitted / streaming / ready / error）",
+          "source": "https://ai-sdk.dev/docs/reference/ai-sdk-ui/use-chat"
+        },
+        {
+          "name": "AI Elements shimmer.tsx（只有渐变扫字，没有状态模型）",
+          "source": "https://github.com/vercel/ai-elements/blob/main/packages/elements/src/shimmer.tsx"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：我们的运行时是 pi lane，不是 AI SDK 的传输层；pi 的状态指示绑在终端 Loader 上、未导出，且没有「等你确认（Ask / Spend 卡）」这一态——那是 Nomi 按镜头花钱的审批闸（不在 pi 快照里）。AI SDK 的 status 没有工具 / 看结果 / 重试 / 已停止。判据照 pi 自己的 Working / Retry 两态取同样的事实（operation 的 streamingMessage / runningTools / retry），只多出 Nomi 的等你与停止。",
+      "revisitWhen": "pi 包导出与界面无关的回合状态投影时，换成直接读它"
     }
   ]
 }
