@@ -140,6 +140,11 @@ function dialogText(host: HTMLElement): string {
   return host.querySelector('[data-spend-confirm-dialog]')?.textContent ?? ''
 }
 
+/** 拍板图 ModelSurfaces/cost.batch-card 的锚点：一张卡上只有这一格。 */
+function boardCells(host: HTMLElement): number {
+  return host.querySelectorAll('[data-spend-confirm-dialog] [data-board="cost.batch-card"]').length
+}
+
 /** 卡上费用那一格的字（批量条、确认卡共用的同一个费用块，锚点同名）。 */
 function costText(host: HTMLElement): string {
   return host.querySelector('[data-spend-confirm-dialog] [data-batch-plan-cost]')?.textContent ?? ''
@@ -160,6 +165,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     expect(all).not.toBeNull()
     expect(withoutC).not.toBe(all)
     await cardShows(host, () => costText(host).includes(all!)) // 卡上印着三项的合计
+    expect(boardCells(host), '逐项卡（画布「生成整组」/ 列表「生成全部」）上 cost.batch-card 只有一格').toBe(1)
 
     untick(host, 'C')
     await cardShows(host, () => costText(host).includes(withoutC!)) // 勾掉 C 之后合计只剩 A + B
@@ -207,6 +213,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const all = expectedAmount([4, 6, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
     await cardShows(host, () => costText(host).includes(all!))
     expect(host.querySelector('[data-spend-confirm-dialog] input[type="checkbox"]'), '这张卡没有勾选清单').toBeNull()
+    expect(boardCells(host), '不逐项的卡上 cost.batch-card 也只有一格').toBe(1)
   })
 
   it('全勾掉：「生成」键不可点，回车也不放行', async () => {
@@ -253,6 +260,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     await cardShows(host, () => costText(host).includes(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 2 })))
     const atLeast = priceTotalsText(sumPricesByUnit([{ vendorKey: 'apimart', price: quote(4) }, { vendorKey: '', price: null }, { vendorKey: '', price: null }]), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
     expect(costText(host)).toContain(atLeast!)
+    expect(boardCells(host), '直接带问价单的卡（任务中心重试走这条）上 cost.batch-card 只有一格').toBe(1)
   })
 })
 

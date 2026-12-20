@@ -750,16 +750,20 @@
     {
       "id": "cost.batch-card",
       "artboard": "M4-cost",
-      "label": "批量 / Agent 花钱确认卡沿用，单位换成积分；批量预览量、制作合同摘要、「可能已扣费」保留",
+      "label": "「开始生成」确认卡（逐项勾选 / 普通 / 分镜整批）决定栏印「预估」合计，和发送键、批量条同一个函数（priceTotalsText）；跟着勾选当场变；全部勾掉时「生成」置灰；有估不出的项写「其中 N 项价未知」，合计前加「≥」；全都估不出写「价未知」",
       "change": "changed",
       "states": [
+        "disabled",
+        "long-text",
+        "narrow",
         "dark",
         "zh-en"
       ],
-      "component": "SpendConfirmDialog（src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx），10-25 方案一样式不改，只换单位",
-      "anchor": "未定",
-      "status": "dropped",
-      "owner": "S3 生成前估价与费用回执",
+      "component": "SpendConfirmDialog（src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx）决定栏 leading 槽的 SpendConfirmEstimate → 共用费用块 PriceTotalsEstimate（src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx）",
+      "anchor": "[data-board=\"cost.batch-card\"]",
+      "status": "in-progress",
+      "owner": "PR #2098（I-m2-price，S3 生成前估价与费用回执）",
+      "note": "12-20 D-1220-m2-itemized-price 恢复，原 11-15 拆刀后价格被丢。三处入口（画布「生成整组」、列表「生成全部」、任务中心重试）的卡上这一格各只出现一次（itemizedConfirmPrice.test.tsx 守）；由验收线核对齐后翻 implemented。",
       "userDecision": {
         "quote": "有些地方我们现在已经去做了重新修改了。比如说我们的那个确认卡，包括参数那个条，但是其他你要可以看一下，跟原来的一致。",
         "date": "2026-11-16",

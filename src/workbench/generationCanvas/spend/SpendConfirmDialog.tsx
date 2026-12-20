@@ -309,7 +309,7 @@ function SpendConfirmEstimate({ price, planRows }: { price: readonly PriceCandid
     const unpriced = ticked.filter((row) => !row.id || !priced.has(row.id)).map(() => ({ vendorKey: '', price: null }))
     return sumPricesByUnit([...items.filter((_, index) => tickedIds.has(price[index]?.rowId)), ...unpriced])
   }, [items, planRows, price])
-  return <PriceTotalsEstimate totals={totals} />
+  return <PriceTotalsEstimate totals={totals} board="cost.batch-card" />
 }
 
 /** 人话金额（整数不带小数，非整保留两位）。多镜卡的费用块专用（不引 Intl 货币前缀，避免和「¥」重复）。 */
