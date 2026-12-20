@@ -11,7 +11,7 @@ const TOKEN_VERSION = 1
 let processPreviewSecret = ''
 let previewHttpOrigin = ''
 
-export type ArtifactPreview = {
+type ArtifactPreview = {
   url: string
   nomiUrl: string
   token: string

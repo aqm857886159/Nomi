@@ -15,7 +15,7 @@ import { loadGenerationModelDefaults } from '../model/generationModelDefaults'
 import { loadPromptLibraryItems } from '../../promptLibrary/usePromptLibrary'
 import { loadUserPromptItems } from '../../promptLibrary/useUserPrompts'
 
-export async function warmComposerResidentData(): Promise<void> {
+async function warmComposerResidentData(): Promise<void> {
   await Promise.allSettled([
     warmModelCatalog(),
     loadGenerationModelDefaults(),

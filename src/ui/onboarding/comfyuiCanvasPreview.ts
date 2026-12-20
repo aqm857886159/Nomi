@@ -16,7 +16,7 @@ import { declaredOptionValue } from '../../../electron/shared/videoCapabilities/
 import { workflowMediaBindings, type WorkflowBinding, type WorkflowParamType } from './comfyuiWorkflowBinding'
 
 /** 画布上一个可填控件的类型。media 槽 = 拖图/拖视频/拖音频的方框，不是输入框。 */
-export type PreviewFieldKind = 'prompt' | 'image' | 'video' | 'audio' | WorkflowParamType
+type PreviewFieldKind = 'prompt' | 'image' | 'video' | 'audio' | WorkflowParamType
 
 export type PreviewField = {
   /** 稳定 key（React key + 走查定位）。角色槽用角色名，可调字段用 paramKey。 */

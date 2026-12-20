@@ -8,15 +8,21 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
   "evidence": [
     "tests/ux/timeline-drag-real-shape.walk.mjs"
   ],
   "completionCommits": [],
-  "notes": "分两个 PR：PR-A 修越过邻居回滚 / 拖动中冻结自动适配 / 播放头跳 / 停播；PR-B 修圆钮盖住把手与紧排换序，届时转 fixed。",
+  "notes": "分两个 PR：#1998 修越过邻居回滚 / 拖动中冻结自动适配 / 播放头跳 / 停播；#2000 修圆钮盖住把手与紧排按序插入换序。本条 manualReview 仍为实现线自写，未经独立线复核。",
   "context": {
     "kind": "not-context-related",
     "evidence": "纯指针手势与 React 节点顺序问题，与上下文无关"
-  }
+  },
+  "rootCauseContract": "docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/timeline/kernel/timelineKernel.insertInOrder.test.ts"
+  },
+  "fixedInPr": 2000
 }

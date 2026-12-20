@@ -13,7 +13,7 @@ import { entityClips, FRAME_EPSILON } from './timeGrid'
 
 export type TrackFamily = 'trajectory' | 'action' | 'bone' | 'lookat' | 'closeup'
 export type ClipTone = 'trajectory' | 'action' | 'pose' | 'lookat' | 'closeup'
-export type TrackEntityKind = 'character' | 'object' | 'camera'
+type TrackEntityKind = 'character' | 'object' | 'camera'
 
 export type TimelineClipView = { id: string; family: TrackFamily; tone: ClipTone; startTime: number; endTime: number; label: string }
 export type TimelineMarkerView = { id: string; time: number; clipId?: string }
@@ -37,7 +37,7 @@ export type ClipLabeler = {
 
 type TrackScene = Pick<DirectorScene, 'objects' | 'cameras' | 'timelineTrackOrder' | 'timelineTrackPins' | 'timelineTrackFolds'>
 
-export function timelineEntityKind(entity: TimelineEntity): TrackEntityKind {
+function timelineEntityKind(entity: TimelineEntity): TrackEntityKind {
   if (isDirectorCamera(entity)) return 'camera'
   return entity.type === 'character' ? 'character' : 'object'
 }

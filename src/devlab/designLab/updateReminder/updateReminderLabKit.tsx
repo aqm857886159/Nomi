@@ -36,12 +36,12 @@ const NOTES: Record<'0.23.0' | '0.23.1' | '0.25.0', VersionNotes> = {
   '0.23.1': digestReleaseNotesHtml(marked.parse(notes0231, { async: false }), '0.23.1'),
   '0.25.0': digestReleaseNotesHtml(marked.parse(notes0250, { async: false }), '0.25.0'),
 }
-export const RELEASE_URL = buildReleaseNotesUrl
+const RELEASE_URL = buildReleaseNotesUrl
 /** 0.23.0 Windows 安装包大小：发版说明「安装包变小」表里的 272.4 MB（生产取 latest.yml 的 files[].size）。 */
-export const WIN_INSTALLER_SIZE_0230 = '272 MB'
+const WIN_INSTALLER_SIZE_0230 = '272 MB'
 
 const updateLocale = (locale: LabLocale): UpdateLocale => (locale === 'zh-CN' ? 'zh' : 'en')
-export const digestFor = (version: keyof typeof NOTES, locale: LabLocale) => dialogDigest([NOTES[version]], updateLocale(locale))
+const digestFor = (version: keyof typeof NOTES, locale: LabLocale) => dialogDigest([NOTES[version]], updateLocale(locale))
 
 function useLabLocale(locale: LabLocale): boolean {
   const [ready, setReady] = React.useState(i18n.language === locale)

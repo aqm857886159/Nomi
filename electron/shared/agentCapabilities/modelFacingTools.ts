@@ -46,12 +46,11 @@ type AnyCapabilityContract = CapabilityContract<unknown, unknown>;
 // 让 lane / MCP / 门岗继续从 `modelFacingTools` 这个名字 import（不是第二份定义）。
 export type {
   ToolProfile,
-  LaneDomainToolGroup,
   VerbEffect,
   VerbNextAction,
   VerbExample as ModelFacingToolExample,
 } from "./verbDeclaration";
-export { NO_ARGUMENTS_SCHEMA, verbMutates, verbBillable, approvalFacetsOf } from "./verbDeclaration";
+export { verbMutates, verbBillable, approvalFacetsOf } from "./verbDeclaration";
 import type { ToolProfile } from "./verbDeclaration";
 
 /**

@@ -14,7 +14,7 @@ export type TimelineRow =
   | { key: string; kind: 'main'; track: DirectorTimelineTrack; index: number }
   | { key: string; kind: 'sub'; track: DirectorTimelineTrack; sub: TimelineSubTrack }
 
-export function subTrackHasContent(sub: TimelineSubTrack): boolean {
+function subTrackHasContent(sub: TimelineSubTrack): boolean {
   return sub.clips.length > 0 || sub.markers.length > 0
 }
 
@@ -38,6 +38,3 @@ export function buildTimelineRows(tracks: DirectorTimelineTrack[]): TimelineRow[
   return rows
 }
 
-export function rowTop(index: number): number {
-  return index * ROW_HEIGHT
-}

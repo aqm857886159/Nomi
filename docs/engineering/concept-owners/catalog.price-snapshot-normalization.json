@@ -1,0 +1,30 @@
+{
+  "name": "公开价目归一为快照费率和默认档",
+  "subject": "catalog.price-snapshot-normalization",
+  "lifecycle": "catalog",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/catalog/priceSnapshotNormalize.ts",
+    "symbol": "normalizeApimartModel"
+  },
+  "write_api": [
+    {
+      "path": "electron/catalog/priceSnapshotNormalize.ts",
+      "symbol": "normalizeApimartModel"
+    },
+    {
+      "path": "electron/catalog/priceSnapshotNormalize.ts",
+      "symbol": "roughRow"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/catalog/priceSnapshotNormalize.test.ts",
+  "allowed_consumers": [
+    "scripts/refresh-price-snapshot.mjs"
+  ],
+  "since": "2026-12-20",
+  "notes": "刷新快照时区分按次组合档和按秒费率。roughRow 只从输出费率选取粗估档，保留标准价并优先采用基础规格。"
+}

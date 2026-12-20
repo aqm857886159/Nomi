@@ -38,11 +38,6 @@ export async function threePageLockExitJourney(input) {
     const toggle = page.locator('[data-storyboard-anchors-toggle="true"]')
     await expect(toggle).toBeVisible()
     if (await toggle.getAttribute('aria-expanded') === 'true') return
-    // The retry notice from the deliberate error batch can cover the toggle.
-    const retryNotice = page.locator('[data-notification-reason="generation-failed"]')
-    for (const close of await retryNotice.locator('button.mantine-Notification-closeButton').all()) {
-      if (await close.isVisible()) await close.click()
-    }
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   }
@@ -92,6 +87,11 @@ export async function threePageLockExitJourney(input) {
     for (const checkbox of await checks.all()) if (!(await checkbox.isDisabled())) await checkbox.check()
     await confirm()
     await expect.poll(async () => (await nodes()).filter(n => n.status === 'error').length, { timeout: stationTimeout({ operations: 5 }) }).toBe(4)
+    // Refusals can arrive before the one accepted shot. Observe settlement with the original frame in view.
+    const frameCounts = page.locator(GROUP_FRAME_SELECTOR).first().locator('[data-batch-counts]')
+    await expect(frameCounts).toBeInViewport()
+    await expect(frameCounts).toHaveText(locale === 'en' ? 'Done 1 · 4 failed' : '已完成 1 · 失败 4', { timeout: stationTimeout({ operations: 5 }) })
+    await expect(page.locator('[data-notification-reason="generation-failed"]')).toHaveCount(0)
     proxy.setLimit(2)
     const failed = (await nodes()).find(n => n.status === 'error' && n.meta?.shotId)
     assert.ok(failed)

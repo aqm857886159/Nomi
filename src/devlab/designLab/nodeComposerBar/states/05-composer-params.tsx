@@ -103,7 +103,7 @@ export const COMPOSER_PARAMS_STATES: readonly LabState[] = [
 type Combo = { archetypeId: string; modeId: string; values?: 'longest' | 'default' }
 
 /** 方式要什么输入就摆什么：首帧 / 尾帧放图，参考图 / 视频 / 音频各放够下限（至少 1 个），让按输入现算的方式真落在这一种上。 */
-function scenarioFor({ archetypeId, modeId, values = 'longest' }: Combo): B3Scenario {
+export function scenarioFor({ archetypeId, modeId, values = 'longest' }: Combo): B3Scenario {
   const archetype = MODEL_ARCHETYPES.find((candidate) => candidate.id === archetypeId)!
   const mode = archetype.modes.find((candidate) => candidate.id === modeId)!
   const slot = (kind: string) => mode.slots.find((candidate) => candidate.kind === kind)

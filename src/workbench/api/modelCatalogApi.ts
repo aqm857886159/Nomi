@@ -6,7 +6,6 @@ import type {
   ModelCatalogVendorCredentialMode,
   ProfileKind,
   WorkbenchCatalogModelDto as ModelCatalogModelDto,
-  WorkbenchCatalogVendorDto as ModelCatalogVendorDto,
 } from '../../api/desktopClient'
 
 export type {
@@ -14,7 +13,6 @@ export type {
   ModelCatalogModelDto,
   ModelCatalogVendorAuthType,
   ModelCatalogVendorCredentialMode,
-  ModelCatalogVendorDto,
   ProfileKind,
 }
 
@@ -62,6 +60,22 @@ export type ModelCatalogHealthDto = {
     executableModels: number
   }>
   issues: ModelCatalogHealthIssueDto[]
+}
+
+export type ModelCatalogVendorDto = {
+  key: string
+  name: string
+  enabled: boolean
+  hasApiKey?: boolean
+  credentialMaterialSaved?: boolean
+  baseUrlHint?: string | null
+  authType?: ModelCatalogVendorAuthType
+  authHeader?: string | null
+  authQueryParam?: string | null
+  credentialMode?: ModelCatalogVendorCredentialMode
+  meta?: unknown
+  createdAt: string
+  updatedAt: string
 }
 
 function requireDesktopRuntime(feature: string): DesktopBridge {

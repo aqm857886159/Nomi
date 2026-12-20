@@ -37,4 +37,3 @@ export function createRunOwnedGenerationSubmission(deps: RunOwnedGenerationSubmi
   return { submit };
 }
 
-export type RunOwnedGenerationSubmission = ReturnType<typeof createRunOwnedGenerationSubmission>;

@@ -30,7 +30,7 @@ export const SHOT_SENSITIVITY_STEP = 0.05
  * `5.400/0.576` 紧跟着 `5.433/0.341`，差整整一帧，是同一刀。不合并就会在联系表里出现成对的重影格子。
  * 0.2s 只够吃掉紧邻的余震，吃不到真实快剪（最短的快剪镜头也在 0.3s 以上）。
  */
-export const SHOT_CUT_MERGE_SECONDS = 0.2
+const SHOT_CUT_MERGE_SECONDS = 0.2
 
 /**
  * 按灵敏度过滤 + 合并余震，保住原始下标。

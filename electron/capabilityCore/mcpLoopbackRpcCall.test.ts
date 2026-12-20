@@ -85,6 +85,32 @@ describe('shared MCP loopback RPC call (both launchers go through it)', () => {
     expect(strip(viaNative[0])).toEqual(strip(viaApp[0]))
   })
 
+  it.each(['nomi_confirm_generation_gate', 'model.onboarding.remove'])('waits without an RPC deadline for %s but relays cancellation', async method => {
+    const identity = connection()
+    const controller = new AbortController()
+    const reason = new Error('caller left')
+    const timeout = vi.spyOn(globalThis, 'setTimeout')
+    vi.stubEnv('NOMI_RPC_TIMEOUT_MS', '17319')
+    try {
+      let forwarded: AbortSignal | null | undefined
+      const fetchImpl: typeof fetch = async (_url, init) => {
+        forwarded = init?.signal
+        expect(forwarded?.aborted).toBe(false)
+        controller.abort(reason)
+        throw forwarded?.reason
+      }
+      await expect(callMcpLoopbackRpc({
+        instance: { port: 4242, token: 'tok' }, clientProof: identity.proof, connection: identity.connection,
+        fetchImpl, method, params: {}, options: { signal: controller.signal },
+      })).rejects.toBe(reason)
+      expect(forwarded).toMatchObject({ aborted: true, reason })
+      expect(timeout).not.toHaveBeenCalledWith(expect.any(Function), 17319)
+    } finally {
+      timeout.mockRestore()
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('has one timeout message (zh) for both launchers', () => {
     expect(mcpRpcTimeoutMessage(360_000)).toContain('360s')
   })

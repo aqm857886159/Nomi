@@ -18,7 +18,7 @@ import crypto from "node:crypto";
 // The MCP protocol layer learns the outcome by polling `integration.get` for credentialStatus, not
 // by listening to this store — see mcpProtocol.ts.
 
-export type CredentialElicitationDisplay = {
+type CredentialElicitationDisplay = {
   /** Provider display name shown on the page. Never a secret. */
   name: string;
   /** Read-only base URL echoed on the page so the user can see who they are handing the key to. */
@@ -176,8 +176,3 @@ export function getCredentialElicitationStore(): CredentialElicitationStore {
   return (singleton ||= createCredentialElicitationStore({ originResolver: () => processOrigin }));
 }
 
-/** Test seam only — resets the process singleton and published origin. */
-export function resetCredentialElicitationStoreForTests(): void {
-  singleton = null;
-  processOrigin = "";
-}

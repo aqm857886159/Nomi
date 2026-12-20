@@ -14,7 +14,7 @@ export type VersionGridItem<T> =
   | Readonly<{ kind: 'version'; version: T }>
   | Readonly<{ kind: 'more'; hidden: readonly T[] }>
 
-export type VersionGridCell<T> = VersionGridItem<T> & Readonly<{ x: number; y: number; column: number; row: number }>
+type VersionGridCell<T> = VersionGridItem<T> & Readonly<{ x: number; y: number; column: number; row: number }>
 
 export type VersionGridLayout<T> = Readonly<{
   cells: readonly VersionGridCell<T>[]
@@ -24,12 +24,12 @@ export type VersionGridLayout<T> = Readonly<{
   bounds: Readonly<{ x: number; y: number; width: number; height: number }>
 }>
 
-export const VERSION_GRID_COLLAPSED_LIMIT = 9
+const VERSION_GRID_COLLAPSED_LIMIT = 9
 /** 节点与第一列之间、格与格之间的间距（画布单位）。节点侧留宽一点：那里是节点的连线「+」圈。 */
 export const VERSION_GRID_NODE_GAP = 44
-export const VERSION_GRID_GAP = 16
+const VERSION_GRID_GAP = 16
 /** 每格上方留给「第 N 版」小字和悬停条的高度。 */
-export const VERSION_GRID_LABEL_SPACE = 28
+const VERSION_GRID_LABEL_SPACE = 28
 
 export function versionGridShape(count: number): { columns: number; rows: number } {
   if (count <= 0) return { columns: 0, rows: 0 }

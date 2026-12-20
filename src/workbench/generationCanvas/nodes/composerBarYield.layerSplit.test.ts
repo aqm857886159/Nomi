@@ -50,20 +50,22 @@ describe('图层分离那一格', () => {
     expect(parts.map((part) => part.text).join(' · ')).toBe('MODE · ≤17')
   })
 
-  it('按宽挑：放得下几个整值留几个，模型名 / 生成钮的字优先', () => {
+  it('按宽挑：放得下几个整值留几个，生成钮的字优先', () => {
     const texts = candidates(cell('seedream-5-5').parts)
-    // 每一档的宽（示意数：一个字 12px）；可用宽只够「方式名 · 30 层」。
+    // 每一档的宽（示意数：一个字 12px）；可用宽只够「方式名 · 30 层」再多半个字。
     const width = (text: string) => text.length * 12
-    const budget = width('MODE · 30L')
+    const budget = width('MODE · 30L') + 6
     const step = composerYieldPick({
       sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: texts.length,
-      fits: (candidate) => width(texts[candidate.summaryIndex]!) <= budget,
+      lines: (candidate) => [width(texts[candidate.summaryIndex]!)],
+      available: budget,
     })
     expect(texts[step.summaryIndex]).toBe('MODE · 30L')
     // 再窄到一个字都放不下：只剩图标（空串），不截半个值。
     const iconOnly = composerYieldPick({
       sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: texts.length,
-      fits: (candidate) => width(texts[candidate.summaryIndex]!) <= 10,
+      lines: (candidate) => [width(texts[candidate.summaryIndex]!)],
+      available: 10,
     })
     expect(texts[iconOnly.summaryIndex]).toBe('')
   })

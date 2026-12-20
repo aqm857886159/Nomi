@@ -2,8 +2,9 @@ import { safeTransportFailure, throwInputInvalid } from "./transportFailure";
 import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET } from "../shared/surfacePortBinding";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import {
+  DOCUMENT_WRITE_CAPABILITY,
   documentWriteOperationForAlias,
-  type DocumentWriteInput,
+  type DocumentWriteMutation,
 } from "../shared/agentCapabilities/documentWrite";
 import type { DocumentAnchorRef, PreconditionSet, TargetRef } from "../shared/capabilityTargeting";
 import type { CapabilityExecutorRegistry } from "./capabilityExecutorRegistry";
@@ -16,7 +17,7 @@ import {
 export type PreparedDocumentWrite = Readonly<{
   call: RuntimeToolCall;
   invocation: VerifiedCapabilityInvocation<
-    DocumentWriteInput,
+    DocumentWriteMutation,
     Readonly<{ kind: "document"; documentId: string; anchor: DocumentAnchorRef }>
   >;
 }>;
@@ -37,12 +38,9 @@ function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }
   return safeTransportFailure(error, { allowedCodes: CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET, fallbackCode: "capability_execution_failed" });
 }
 
-/**
- * 把回合里的 target 变成文稿写的地址：用户站在创作页时 target 就是带锚的文稿；站在画布/预览时
- * target 是那个面自己的（节点/片段），文稿写就落到整篇（whole-document）。两种都是当下真实的前提。
- */
-function documentTarget(target: TargetRef, documentId: string): Extract<TargetRef, { kind: "document" }> {
-  if (target.kind !== "document") return { kind: "document", documentId, anchor: { kind: "whole-document" } };
+/** Only a document target carries an authorized position for this turn. */
+function documentAnchorForTurn(target: TargetRef, documentId: string): DocumentAnchorRef | null {
+  if (target.kind !== "document") return null;
   if (target.documentId !== documentId) {
     throwInputInvalid(new Error("target.documentId mismatch"), {
       exactMessage: true,
@@ -50,7 +48,7 @@ function documentTarget(target: TargetRef, documentId: string): Extract<TargetRe
       issues: [{ path: "target.documentId", kind: "invalid", note: "target.documentId does not match the active documentId" }],
     });
   }
-  return target;
+  return target.anchor;
 }
 
 export function createPiDocumentWriteTransportAdapter(input: Readonly<{
@@ -68,20 +66,16 @@ export function createPiDocumentWriteTransportAdapter(input: Readonly<{
   return Object.freeze({
     async prepare(call, context, signal) {
       const args = call.args && typeof call.args === "object" ? call.args as Record<string, unknown> : {};
-      const operation = documentWriteOperationForAlias(call.toolName)
-        ?? (call.toolName === "nomi_document_edit" && typeof args.operation === "string"
-          && ["insert", "replace", "append"].includes(args.operation) ? args.operation as "insert" | "replace" | "append" : undefined);
-      if (!operation) return null;
+      const operation = documentWriteOperationForAlias(call.toolName);
+      if (!operation && call.toolName !== DOCUMENT_WRITE_CAPABILITY.aliases.mcp) return null;
       if (disposed) throw new Error("surface_port_unavailable");
       signal.throwIfAborted();
-      const target = documentTarget(context.target, context.documentId);
-      const content = typeof args.content === "string" ? args.content : "";
       const invocation = await factory.mint({
         toolCallId: call.toolCallId,
-        documentId: target.documentId,
-        anchor: target.anchor,
+        documentId: context.documentId,
+        anchor: documentAnchorForTurn(context.target, context.documentId),
         preconditions: context.preconditions,
-        input: { operation, content },
+        input: operation ? { operation, content: args.content } : args,
       });
       return Object.freeze({ call, invocation });
     },

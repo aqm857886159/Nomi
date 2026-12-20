@@ -102,7 +102,7 @@ function startsWithBinaryContainerMagic(bytes: Buffer): boolean {
  * 二进制媒体类型（video/*、audio/*、image/*、application/octet-stream 等）原样保留字节并经 QuickJS ArrayBuffer
  * 在沙盒里还原为 Uint8Array，绝不经 UTF-8 破坏非文本字节。
  */
-export function decodeCustomCallHttpResponse(response: BinaryVendorResponse): unknown {
+function decodeCustomCallHttpResponse(response: BinaryVendorResponse): unknown {
   const { bytes, contentType } = response;
   if (isJsonMediaType(contentType)) {
     if (bytes.byteLength === 0) return null;

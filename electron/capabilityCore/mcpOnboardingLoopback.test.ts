@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dispatch } from "./dispatcher";
+import { CAPABILITY_DIR_ENV } from "./security";
 import { validateToolArguments } from "./mcpProtocol";
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
 import { IntegrationSessionService } from "../integrationCertification/integrationSession";
@@ -63,8 +64,18 @@ function makeService(dir: string) {
 }
 
 describe("接模型对外面 · 零额度 loopback", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-onboarding-loopback-"));
+    vi.stubEnv("NOMI_SETTINGS_DIR", dir);
+    vi.stubEnv(CAPABILITY_DIR_ENV, path.join(dir, "capability"));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   it("照着广播的契约一步步走，全程零 schema 打回", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-onboarding-loopback-"));
     const { sessions } = makeService(dir);
     const ctx = { integrationSessions: sessions, origin: { host: HOST } } as never;
 
@@ -177,17 +188,25 @@ describe("接模型对外面 · 零额度 loopback", () => {
     // 上限钉死在这里，是因为「步数」正是这条路上唯一的衡量标准（用户 09-21 的裁决）：
     // 2026-09-21 实测 14 次调用、0 个模型登记成，砍掉的每一跳都是一道墙。
     expect(attempted.length).toBe(5);
+
+    // 自动工具权限不能让无窗口的调用删掉刚接好的模型。
+    const blocked = await call(removeTool!, {
+      target: "models", vendorKey: submitted.vendorKey, modelKeys: ["deepseek-paint"], ifUnchanged: models.fingerprint,
+    });
+    expect(blocked).toMatchObject({ ok: false, code: "approval_required" });
+    expect(removeTool!.presentResult?.(blocked)).toMatchObject({ isError: true, structuredContent: blocked });
+    expect(await call(read, { target: "models" })).toMatchObject({ fingerprint: models.fingerprint });
   });
 
   it("陈旧指纹的删除被拒，且什么都没删（撤不回的那一格必须先证明你看的是现在）", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-onboarding-remove-"));
     const { sessions } = makeService(dir);
     const ctx = { integrationSessions: sessions, origin: { host: HOST } } as never;
     const removeTool = MCP_TOOL_RESOLVER.resolve("nomi_remove_provider")!;
-    const args = { vendorKey: "deepseek", ifUnchanged: "models-000000000000" };
+    const args = { target: "connection", vendorKey: "deepseek", ifUnchanged: "models-000000000000" };
     expect(validateToolArguments(removeTool.name, removeTool.inputSchema, args)).toBeNull();
     const refused = await dispatch(removeTool.method, removeTool.build(args) as Record<string, unknown>, ctx) as { ok: boolean; code: string };
     expect(refused.ok).toBe(false);
     expect(refused.code).toBe("stale_fingerprint");
+    expect(removeTool.presentResult?.(refused)).toMatchObject({ isError: true, structuredContent: refused });
   });
 });
