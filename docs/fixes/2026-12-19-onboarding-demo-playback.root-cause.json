@@ -1,0 +1,154 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-19-onboarding-demo-playback",
+  "problem_type": "随包作品地址与实际可播放状态脱节",
+  "symptom": "项目库进入连接 APIMart 宽页，Seedance 2.0 只剩海报。文件齐备时窗口初始失焦或视口未知也会请求播放。",
+  "direct_cause": "清单引用了未提交的 MP4。首次渲染假设窗口有焦点且视频在视口内，首帧就绪还会重启播放，旧 play() 完成后能覆盖暂停。",
+  "class_root": "原验收只核对图片和视频格挂载，未验证清单里的每份文件和当前播放周期是否满足设计板 big.motion。",
+  "affected_population": [
+    "首次接入 APIMart 或从模型设置返回接入页的桌面用户"
+  ],
+  "scope_paths": [
+    "src/ui/onboarding/ApimartWorksCollage.tsx",
+    "resources/onboarding-demo/seedance-2.0.mp4"
+  ],
+  "entry_points": [
+    "项目库主卡和设置中的 APIMart 入口共用 ApimartConnectPage，宽页挂视频，窄页和主卡只用图片。"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Document/hasFocus",
+      "checked_at": "2026-12-19",
+      "purpose": "初始窗口焦点"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/IntersectionObserver/observe",
+      "checked_at": "2026-12-19",
+      "purpose": "首次观察在后续渲染周期才回报，之前保持海报。"
+    }
+  ],
+  "invariants": [
+    "每个 ONBOARDING_DEMO_RUNTIME_URLS 值都由本地协议解析到 resources/onboarding-demo 下同名非空文件。",
+    "仅在窗口有焦点、页面和视频格可见、允许动效且未手动暂停时播放。可播时首帧就绪后画面前进，播完停海报两秒再播，减弱动效时不加载视频。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/ui/onboarding/ApimartWorksCollage.tsx",
+    "tests": [
+      "scripts/packaging/onboarding-demo.test.ts",
+      "src/ui/onboarding/ApimartWorksCollage.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "空资料从项目库首次进入即可复现，基线返回 404，清单测试定位到唯一缺失的 MP4。"
+  },
+  "recurrence_check_on": "2027-01-02",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ApimartConnectPage.tsx",
+      "symbol": "ApimartWorksCollage"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/apimartConnectRoute.ts",
+      "symbol": "ONBOARDING_DEMO_RUNTIME_URLS"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ApimartWorksCollage.tsx",
+      "symbol": "ONBOARDING_DEMO_WORKS"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ApimartWorksCollage.tsx",
+      "symbol": "ONBOARDING_DEMO_RUNTIME_URLS"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ApimartWorksCollage.tsx",
+      "symbol": "SeedanceMotionTile"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/library/LibraryOnboardingHeroCard.tsx",
+      "symbol": "ONBOARDING_DEMO_WORKS"
+    }
+  ],
+  "door_reduction": {
+    "before": 6,
+    "after": 6,
+    "why_not": "路由定义资源，主卡与窄页消费静态作品，宽页独占播放生命周期。保留各展示位置，共用一份清单。"
+  },
+  "generality_proof": "逐项通过生产解析器核对文件，新增地址自动受测。所有入口的首次播放和循环共用同一段受焦点、可见性和偏好约束的生命周期。",
+  "shared_boundaries": [
+    {
+      "path": "src/ui/onboarding/ApimartWorksCollage.tsx",
+      "symbol": "SeedanceMotionTile",
+      "responsibility": "拥有播放许可、首帧期限与重播计时，退出播放时停止视频并撤销旧异步结果。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/ui/onboarding/ApimartWorksCollage.tsx",
+      "entry_point": "SeedanceMotionTile",
+      "disposition": "enforced",
+      "evidence": "宽页的海报和 MP4 共用清单，首次播放和重播均需当前窗口允许。"
+    },
+    {
+      "path": "src/workbench/library/LibraryOnboardingHeroCard.tsx",
+      "entry_point": "LibraryOnboardingHeroCard",
+      "disposition": "enforced",
+      "evidence": "主卡消费 ONBOARDING_DEMO_WORKS，三个图片地址均从同一份受测清单取值。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "换素材、初始后台打开或播放请求未完成时切窗都能复现。",
+    "same_class_scan": [
+      "door-map 检查 ONBOARDING_DEMO_RUNTIME_URLS、ONBOARDING_DEMO_WORKS、ApimartWorksCollage、SeedanceMotionTile。",
+      "electron/protocol/localProtocol.test.ts 只验证海报和非法 URL，tests/ux/t5-onboarding-s7b.walk.mjs 只要求图片解码和视频格存在。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/ui/onboarding/ApimartWorksCollage.tsx",
+    "invariant": "只有当前有效的播放周期能显示视频、安排重播。",
+    "failure_mode": "失焦、隐藏、离开视口或暂停后收回播放许可，首帧失败保留海报。",
+    "exception_policy": "none",
+    "strategy": "每次播放的回调和计时器归同一个 effect，销毁时统一撤销。独立提交的二进制文件不能由 TS 类型保证存在，另由清单单测逐项核对真实文件和大小。",
+    "artifacts": [
+      "src/ui/onboarding/ApimartWorksCollage.tsx"
+    ]
+  },
+  "regression_tests": [
+    "scripts/packaging/onboarding-demo.test.ts",
+    "src/ui/onboarding/ApimartWorksCollage.test.tsx"
+  ],
+  "class_regression_tests": [
+    "scripts/packaging/onboarding-demo.test.ts",
+    "src/ui/onboarding/ApimartWorksCollage.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/ui/onboarding/ApimartWorksCollage.tsx"
+    ],
+    "rationale": "去掉默认可播假设和首帧更新触发的二次启动。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "资源入仓、窗口事件和播放周期归应用控制，沿用现有原生视频与 Electron 本地协议。",
+    "exit_criteria": []
+  },
+  "migration": "只增加随包文件并调整临时播放状态，旧项目和设置无需迁移。",
+  "residual_risks": [
+    "在复查日重跑两组单测与中英文真窗口走查。预期缺件零漏报、前台有帧推进、失焦无重播，任一不符重开。其他平台解码需对应安装包单独验证。"
+  ]
+}

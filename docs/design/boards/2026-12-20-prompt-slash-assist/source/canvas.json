@@ -1,0 +1,58 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-20T03:17:29Z"
+ },
+ "title": "Nomi 提示词框 · / 浮层与帮写叠在原文上",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1600,
+   "h": 1060,
+   "title": "00 · 总览与拍板对比项"
+  },
+  "A1-slash-canvas.dc.html": {
+   "x": 1680,
+   "y": 0,
+   "w": 1500,
+   "h": 1620,
+   "title": "A1 · 画布节点生成框 / 浮层（亮暗 × 中英）"
+  },
+  "A2-slash-agent.dc.html": {
+   "x": 3260,
+   "y": 0,
+   "w": 1500,
+   "h": 1380,
+   "title": "A2 · Agent 320 浮窗同一浮层（亮暗 × 中英）"
+  },
+  "B1-assist-canvas.dc.html": {
+   "x": 0,
+   "y": 1740,
+   "w": 1500,
+   "h": 1420,
+   "title": "B1 · 帮写叠在原文上（流程 + 亮暗 × 中英）"
+  },
+  "S1-states.dc.html": {
+   "x": 1580,
+   "y": 1740,
+   "w": 1500,
+   "h": 2290,
+   "title": "S1 · 全状态与最大值"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "A1-slash-canvas.dc.html",
+  "A2-slash-agent.dc.html",
+  "B1-assist-canvas.dc.html",
+  "S1-states.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}

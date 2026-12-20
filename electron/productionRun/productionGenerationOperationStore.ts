@@ -1,13 +1,22 @@
 import { anySubmissionMayHaveReachedProvider } from "../shared/productionShotJobs";
 import { GenerationOperationNotFoundError, ProductionRunNotFoundError } from './productionRunErrors';
-import type { GenerationOperation, GenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
+import type { GenerationOperation, GenerationOperationDraftShot, GenerationOperationStore } from "../capabilityCore/mcpGenerationTools";
 import type { ExecutionContractV1 } from "../capabilityCore/executionContract";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
 import type { ProductionRunService } from "./productionRunService";
 import { spendAuthorizationGates } from "../shared/productionSpendAuthority";
 import { draftCardHidden, generationPresentationOutcome, handOverMayHaveReachedProvider } from "../shared/productionGenerationPresentation";
 
-type GenerationRunOwner = Pick<ProductionRunService, "createGenerationDraft" | "readFull" | "command">;
+// Canvas and submission intents can create flat Runs directly. Production operations always use the batch driver.
+type DraftShots = readonly [GenerationOperationDraftShot, ...GenerationOperationDraftShot[]];
+type CreateDraft = ProductionRunService["createGenerationDraft"];
+type GenerationRunOwner = Pick<ProductionRunService, "readFull" | "command"> & {
+  createGenerationDraft(input: Parameters<CreateDraft>[0] & { shots: DraftShots }): ReturnType<CreateDraft>;
+};
+
+function hasDraftShots(shots?: readonly GenerationOperationDraftShot[]): shots is DraftShots {
+  return !!shots?.length;
+}
 
 function operationFromRun(run: ReturnType<ProductionRunService["readFull"]>): GenerationOperation | null {
   const plan = run.generationPlan;
@@ -32,8 +41,7 @@ function operationFromRun(run: ReturnType<ProductionRunService["readFull"]>): Ge
     ...(latest ? { authorization: { gateId: latest.gateId, digest: latest.authorizationDigest,
       envelope: structuredClone(latest.authorizationEnvelope), status: latest.status } } : {}),
     planVersion: run.planVersion,
-    // P4 S4: project the multi-shot entries so the MCP gate can build the real display.shots. A
-    // single-shot plan has no shots[] → this is omitted and the flat single-shot path is unchanged.
+    // Preserve the original shape when reading historical flat Runs.
     ...(plan.shots && plan.shots.length > 0
       ? {
           shots: plan.shots.map((shot) => ({
@@ -91,12 +99,16 @@ export function createProductionGenerationOperationStore(
   };
   return {
     create(input) {
+      // Keep the identity already used for a lone candidate by the draft presentation and storyboard.
+      const shots: DraftShots = hasDraftShots(input.shots)
+        ? input.shots
+        : [{ shotId: input.candidate.candidateId, candidate: input.candidate }];
       // P4 S6.5: a multi-shot draft scopes its policy to the UNION of every shot's provider/model (anchor
       // image model + video shot models differ). Without this the Run policy would reject the video shot's
       // model at submit (它不在白名单). A single-shot draft's union is just the one candidate (unchanged).
       const providers = new Set<string>([input.candidate.providerId]);
       const models = new Set<string>([input.candidate.modelId]);
-      for (const shot of input.shots ?? []) { providers.add(shot.candidate.providerId); models.add(shot.candidate.modelId); }
+      for (const shot of shots) { providers.add(shot.candidate.providerId); models.add(shot.candidate.modelId); }
       const run = owner.createGenerationDraft({
         operationId: input.operationId,
         projectId: input.projectId,
@@ -111,7 +123,7 @@ export function createProductionGenerationOperationStore(
           allowedModels: [...models],
         },
         candidate: input.candidate,
-        ...(input.shots && input.shots.length > 0 ? { shots: input.shots } : {}),
+        shots,
         ...(input.cardHidden === true ? { cardHidden: true } : {}),
         ...(input.policySnapshot ? { policySnapshot: input.policySnapshot } : {}),
       });
@@ -225,9 +237,7 @@ export function createProductionGenerationOperationStore(
         commandId: `generation.seal:${operationId}:v${owner.readFull(projectId, operationId).planVersion}:${multiShot?.planHash ?? contract.contractHash}`,
         expectedRevision: owner.readFull(projectId, operationId).revision,
         type: "generation.seal",
-        // P4 S6.5: forward the per-shot sub-contracts + planHash + derived shotPrices so the reducer
-        // freezes the batch and enforces the seal-time hard cap (reducer generation.seal already consumes
-        // shots/planHash/shotPrices). Single-shot seal sends only { contract } (byte-identical to today).
+        // Forward the batch seal for every new operation, including a one-shot plan.
         payload: {
           contract,
           ...(multiShot ? { shots: multiShot.shots, scope: multiShot.scope, planHash: multiShot.planHash, ...(multiShot.shotPrices ? { shotPrices: multiShot.shotPrices } : {}) } : {}),

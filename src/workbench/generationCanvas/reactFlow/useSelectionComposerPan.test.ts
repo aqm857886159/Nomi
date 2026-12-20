@@ -192,9 +192,21 @@ const largeNodes = [
 
 /** 全览 = 在现量空地里按留白 0.12 框住内容（getViewportForBounds 算的是空地自己的坐标，再平移到空地所在处）。 */
 function overviewIn(view: ReturnType<typeof editingView>, bounds: typeof largeBounds) {
-  const inView = getViewportForBounds(bounds, view.width, view.height, 0.2, 3, fitPaddingFromRatio(0.12))
+  const inView = getViewportForBounds(bounds, view.width, view.height, 0.2, 1, fitPaddingFromRatio(0.12))
   return { x: inView.x + view.left, y: inView.y + view.top, zoom: inView.zoom }
 }
+
+it('caps Fit View at 100% for a single unselected node in overview', () => {
+  const bounds = { ...imageNode.position, ...imageNode.size }
+  vi.spyOn(flowMock, 'getNodesBounds').mockReturnValue(bounds)
+  const { fitView, host } = setupFit([imageNode], [])
+  fitView(false, false)
+
+  expect(fitEditingBounds).not.toHaveBeenCalled()
+  const { zoom } = flowMock.setViewport.mock.calls[0]![0] as Viewport
+  expect(zoom).toBeLessThanOrEqual(1)
+  expect(flowMock.setViewport).toHaveBeenCalledExactlyOnceWith(overviewIn(editingView(host), bounds), { duration: 0 })
+})
 
 it('frames unselected manual fit with 0.12 padding inside the free view, and uses editing bounds on open', () => {
   const { fitView, host } = setupFit(largeNodes, [])

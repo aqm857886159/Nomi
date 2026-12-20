@@ -34,7 +34,7 @@ export function captureResidentSendContext(surface: ResidentSurface, prompt:stri
   const activeDocumentId = workbench.activeDocumentId
   const document = workbench.workbenchDocuments.find((item) => item.id === activeDocumentId)
   // 文稿状态由项目会话层 owner 给，不看页面身份：画布/预览面上一样能读、能整篇追加。
-  // 在创作页它带光标锚，在别的面是 whole-document——两种都是当下真实的、可验的前提。
+  // 隐藏的编辑器也可能返回选区。只有下方的文稿 target 能为本回合指定文稿写入位置。
   const documentState = getDocumentSessionPort().readState()
   const selection = resolveResidentSelection(residentSelectionInput(surface, {
     document: document
