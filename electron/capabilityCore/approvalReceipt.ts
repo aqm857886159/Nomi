@@ -153,8 +153,7 @@ export type MainProcessDecision =
  * 这张收据是**谁**决定的。三个值与 `gestureAttestation.kind` 一一对应，在铸造时派生
  * （不是第二个真相源），写进被 MAC 覆盖的载荷里，好让账本只读一个字段就说得清。
  */
-const APPROVAL_DECIDED_BY = ["human:gesture", "human:elicitation", "policy:full_auto"] as const;
-export type ApprovalDecidedBy = (typeof APPROVAL_DECIDED_BY)[number];
+export type ApprovalDecidedBy = "human:gesture" | "human:elicitation" | "policy:full_auto";
 
 function approvalDecidedByOf(attestation: GestureAttestationV1): ApprovalDecidedBy {
   if (attestation.kind === "client_elicitation") return "human:elicitation";
