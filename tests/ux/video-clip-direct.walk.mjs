@@ -235,8 +235,9 @@ try {
     await trimButton().click()
     await expect(panel()).toBeVisible()
     await expectAbsent(composerOf('src-video'), { provenBy: composerProof, message: '剪辑面板打开时，同一节点的生成面板应当收起' })
+    const panelProof = await proveProbe(panel(), '视频剪辑面板已打开')
     await win.keyboard.press('Escape')
-    await expect(panel()).toHaveCount(0)
+    await expectAbsent(panel(), { provenBy: panelProof, message: 'Escape 关闭剪辑面板' })
     await expect(composerOf('src-video')).toBeVisible()
     await trimButton().click()
     await expect(panel()).toBeVisible()
@@ -262,7 +263,9 @@ try {
     const grips = panel().locator('[data-trim-grip]')
     await expect(grips).toHaveCount(2)
     expect((await grips.first().boundingBox()).width).toBeLessThanOrEqual(6.1)
-    await expect(panel().locator('video')).toHaveCount(0)
+    await expectAbsent(panel().locator('video'), {
+      provenBy: await proveProbe(grips, '拖动中的剪辑手柄已渲染'), message: '拖动时剪辑面板不重复挂载播放器',
+    })
     await expect(win.locator(`${nodeSel('src-video')} video`)).toHaveCount(1)
     await shot('04-clip-drag-in')
     await win.mouse.up()
@@ -291,8 +294,9 @@ try {
   let cardId = ''
   await task('04-confirm-makes-a-connected-card-with-the-kept-range', async () => {
     const hashBefore = sha(path.join(importedDir, 'timed.mp4'))
+    const panelProof = await proveProbe(panel(), '确认前剪辑面板仍在')
     await win.getByRole('button', { name: L.confirm, exact: true }).click()
-    await expect(panel()).toHaveCount(0)
+    await expectAbsent(panel(), { provenBy: panelProof, message: '确认剪辑后关闭面板' })
     await expect.poll(async () => newCards(await snapshot())[0]?.status, { timeout: stationTimeout({ operations: 4 }) }).toBe('success')
     const state = await snapshot()
     const card = newCards(state)[0]
@@ -414,11 +418,12 @@ try {
       const latencies = perKeyLatency(measure).map(x=>x.toPaint).filter(Number.isFinite).sort((a,b)=>a-b)
       observations.push({ round, frameGapP50: pct(gaps, .5), frameGapP95: pct(gaps,.95), inputToFrameP95: pct(latencies,.95), longtasks: measure.longtasks, video: measure.video, renders: renderSummary(measure.commits) })
       expect(measure.video.maxPlaying).toBeLessThanOrEqual(1)
-      await expect(panel().locator('video')).toHaveCount(0)
+      const panelProof = await proveProbe(panel(), '键盘调整后剪辑面板仍在')
+      await expectAbsent(panel().locator('video'), { provenBy: panelProof, message: '1080p 剪辑面板不重复挂载播放器' })
       // Escape must escape from source player controls as well as trim handles.
       await win.locator(`${nodeSel('real-video')} [data-node-video-controls] button`).first().focus()
       await win.keyboard.press('Escape')
-      await expect(panel()).toHaveCount(0)
+      await expectAbsent(panel(), { provenBy: panelProof, message: '播放器控件聚焦时 Escape 也关闭剪辑面板' })
     }
     fs.writeFileSync(path.join(evidence, `performance-${tag}.json`), JSON.stringify({ machine: { platform: process.platform, arch: process.arch, cpus: os.cpus()[0]?.model, memory: os.totalmem() }, fixture: 'real camera-derived 1080p15, four source nodes, three rounds', observations }, null, 2))
     await openPanel('real-video')

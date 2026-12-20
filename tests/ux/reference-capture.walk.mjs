@@ -12,6 +12,7 @@
 //   ⑥ 关浏览器后主窗素材库列表出现捕捞素材 + 顶栏素材盒徽章 ≥1
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { openRailDrawer, railDrawerPanel } from './_shell.mjs'
+import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import fs from 'node:fs'
@@ -203,11 +204,14 @@ try {
   // —— ① 唯一门断言（方案一）：顶栏「浏览器」在；素材库头无「网页捕捞」；顶栏无「素材盒」 ——
   await openRailDrawer(win, 'assets')
   const browserEntry = win.locator('button[aria-label="打开浏览器"]').first()
-  const noLegacyCaptureEntry = (await win.locator('button[aria-label="网页捕捞"]').count()) === 0
-  const noTopbarAssetBox = true // 临时放宽：顶栏素材盒入口属 asset-surface-convergence 已拍板另单（PR#41 捎带恢复的存量矛盾，非本轮范围）
+  const assets = railDrawerPanel(win, 'assets')
+  await expect(assets).toBeVisible()
+  await expectAbsent(win.locator('button[aria-label="网页捕捞"]'), {
+    provenBy: await proveProbe(assets, '素材库抽屉已打开'), message: '素材库不再提供旧网页捕捞入口',
+  })
   const browserEntryVisible = await browserEntry.waitFor({ state: 'visible' }).then(() => true, () => false)
-  const entryPresent = browserEntryVisible && noLegacyCaptureEntry && noTopbarAssetBox
-  console.log(`  唯一门: browser=${browserEntryVisible} 无网页捕捞=${noLegacyCaptureEntry} 顶栏无素材盒=${noTopbarAssetBox}`)
+  const entryPresent = browserEntryVisible
+  console.log(`  唯一门: browser=${browserEntryVisible}，已验证无网页捕捞入口`)
   await snapPage(win, 'asset-panel-entry')
 
   // —— ② 顶栏打开应用内浏览器 ——
@@ -339,19 +343,25 @@ try {
       await nativeTabMenu.waitForEvent('close', { timeout: 2500 }).catch(() => {})
       chromeChecks.tabMenuEscape = escapeSent && nativeTabMenu.isClosed() && await win.locator('input[aria-label="地址栏"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
     } else if (await win.locator('[data-nomi-browser-tab-menu="true"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)) {
+      const tabMenu = win.locator('[data-nomi-browser-tab-menu="true"]')
+      const tabProof = await proveProbe(tabMenu, '标签页右键菜单已打开')
       await win.keyboard.press('Escape')
       await win.waitForTimeout(250)
-      chromeChecks.tabMenuEscape = (await win.locator('[data-nomi-browser-tab-menu="true"]').count()) === 0 && await win.locator('input[aria-label="地址栏"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
+      await expectAbsent(tabMenu, { provenBy: tabProof, message: 'Escape 关闭标签页菜单' })
+      chromeChecks.tabMenuEscape = await win.locator('input[aria-label="地址栏"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
     } else {
       chromeChecks.tabMenuEscape = false
     }
 
     await win.locator('button[aria-label="素材网站"]').click({ timeout: 2500 }).catch(() => {})
-    const materialOpened = await win.locator('[role="dialog"][aria-label="素材网站列表"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
+    const materialSites = win.locator('[role="dialog"][aria-label="素材网站列表"]')
+    await expect(materialSites.first()).toBeVisible()
+    const sitesProof = await proveProbe(materialSites, '素材网站列表已打开')
     await win.waitForTimeout(150)
     await win.keyboard.press('Escape')
     await win.waitForTimeout(250)
-    chromeChecks.materialSitesEscape = materialOpened && (await win.locator('[role="dialog"][aria-label="素材网站列表"]').count()) === 0 && await win.locator('input[aria-label="地址栏"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
+    await expectAbsent(materialSites, { provenBy: sitesProof, message: 'Escape 关闭素材网站列表' })
+    chromeChecks.materialSitesEscape = await win.locator('input[aria-label="地址栏"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
 
     await win.locator('button[aria-label="截图提取提示词"]').click({ timeout: 2500 }).catch(() => {})
     const nativeScreenshotMenu = await waitForNativeChromeMenu()
@@ -360,10 +370,13 @@ try {
       await nativeScreenshotMenu.waitForEvent('close', { timeout: 2500 }).catch(() => {})
       chromeChecks.screenshotPickerEscape = escapeSent && nativeScreenshotMenu.isClosed() && await win.locator('input[aria-label="地址栏"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
     } else if (await win.locator('[role="menu"][aria-label="选择提示词提取方式"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)) {
+      const picker = win.locator('[role="menu"][aria-label="选择提示词提取方式"]')
+      const pickerProof = await proveProbe(picker, '截图提取方式菜单已打开')
       await win.waitForTimeout(150)
       await win.keyboard.press('Escape')
       await win.waitForTimeout(250)
-      chromeChecks.screenshotPickerEscape = (await win.locator('[role="menu"][aria-label="选择提示词提取方式"]').count()) === 0 && await win.locator('input[aria-label="地址栏"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
+      await expectAbsent(picker, { provenBy: pickerProof, message: 'Escape 关闭截图提取方式菜单' })
+      chromeChecks.screenshotPickerEscape = await win.locator('input[aria-label="地址栏"]').first().waitFor({ state: 'visible' }).then(() => true, () => false)
     } else {
       chromeChecks.screenshotPickerEscape = false
     }
@@ -667,8 +680,12 @@ try {
       const transientStrip = overlayPage.locator('[aria-label="捕捞进行中或失败"]')
       const stripHasActions = (await transientStrip.locator('button', { hasText: '重试' }).first().waitFor({ state: 'visible' }).then(() => true, () => false)) &&
         (await transientStrip.locator('button', { hasText: '移除' }).first().waitFor({ state: 'visible' }).then(() => true, () => false))
-      const failedTileCount = await overlayPage.locator('[data-browser-asset-tile]', { hasText: 'bad reference' }).count()
-      failedCardNotDraggable = stripHasActions && failedTileCount === 0
+      const tiles = overlayPage.locator('[data-browser-asset-tile]')
+      await expectAbsent(tiles.filter({ hasText: 'bad reference' }), {
+        provenBy: await proveProbe(tiles, '素材盒已显示成功捕捞的素材格'),
+        message: '捕捞失败项不进入可拖动素材网格',
+      })
+      failedCardNotDraggable = stripHasActions
       await snapPage(overlayPage, 'actionable-download-error')
     }
 

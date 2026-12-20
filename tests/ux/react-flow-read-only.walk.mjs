@@ -94,11 +94,8 @@ try {
     }
   })
   check('只读画布仍渲染节点、边和编组', initial.nodes.length === 2 && initial.edges.length === 1 && initial.groups.length === 1, JSON.stringify(initial))
-  check('只读画布不显示新增工具栏', await canvasAddBar(win).count() === 0)
-  check('只读画布不暴露素材导入落点', await win.locator('[data-nomi-generation-canvas-import-target]').count() === 0)
   const interactionSurface = await source.evaluate((element) => ({
     className: element.className,
-    handles: element.querySelectorAll('.generation-canvas-react-flow__handle').length,
   }))
   await expectAbsent(canvasAddBar(win), {
     provenBy: canvasProbe,
@@ -109,11 +106,13 @@ try {
     message: '只读画布不暴露素材导入落点',
   })
   await expectAbsent(win.locator('.generation-canvas-v2__edge-hit'), {
-    provenBy: canvasProbe,
+    provenBy: await proveProbe(win.locator('.react-flow__edge path'), '只读边已绘制'),
     message: '只读边不渲染可点击命中层',
   })
-  check('React Flow 节点关闭拖动与连接', !interactionSurface.className.includes('draggable') && interactionSurface.handles === 0, JSON.stringify(interactionSurface))
-  check('只读边不渲染可点击命中层', await win.locator('.generation-canvas-v2__edge-hit').count() === 0)
+  await expectAbsent(source.locator('.generation-canvas-react-flow__handle'), {
+    provenBy: canvasProbe, message: '只读节点不提供连接手柄',
+  })
+  check('React Flow 节点关闭拖动', !interactionSurface.className.includes('draggable'), JSON.stringify(interactionSurface))
 
   const sourceBefore = await source.boundingBox()
   await win.mouse.move(sourceBefore.x + sourceBefore.width / 2, sourceBefore.y + sourceBefore.height / 2)
@@ -138,15 +137,14 @@ try {
       edges: state.edges.map((edge) => edge.id),
       groups: state.groups.map((item) => item.id),
       selected: state.selectedNodeIds,
-      menus: document.querySelectorAll('.generation-canvas-v2__context-node-menu, .generation-canvas-v2__node-context-menu').length,
     }
   })
   await expectAbsent(win.locator('.generation-canvas-v2__context-node-menu, .generation-canvas-v2__node-context-menu'), {
-    provenBy: canvasProbe,
+    provenBy: await proveProbe(source, '右键及拖动后只读节点仍在'),
     message: '只读点击不创建右键菜单',
   })
   check('真实鼠标与键盘操作不能改变只读图状态', JSON.stringify(afterInteractions.nodes) === JSON.stringify(initial.nodes) && JSON.stringify(afterInteractions.edges) === JSON.stringify(initial.edges) && JSON.stringify(afterInteractions.groups) === JSON.stringify(initial.groups), JSON.stringify(afterInteractions))
-  check('只读点击不创建选择或右键菜单', afterInteractions.selected.length === 0 && afterInteractions.menus === 0, JSON.stringify(afterInteractions))
+  expect(afterInteractions.selected, '只读点击不创建选择').toEqual([])
   await screenshotSettled(win, { path: path.join(shotsDir, '01-read-only.png') })
 
   await win.reload({ waitUntil: 'domcontentloaded' })
@@ -162,7 +160,6 @@ try {
     message: '刷新后仍无编辑入口',
   })
   check('刷新后只读投影完整恢复', afterReload.nodes === 2 && afterReload.edges === 1 && afterReload.groups === 1, JSON.stringify(afterReload))
-  check('刷新后仍无编辑入口', await win.locator(`${CANVAS_ADD_BAR}, [data-nomi-generation-canvas-import-target]`).count() === 0)
   await screenshotSettled(win, { path: path.join(shotsDir, '02-after-reload.png') })
 } catch (error) {
   failures.push(String(error))
