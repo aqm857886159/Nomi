@@ -4,7 +4,7 @@
 // 在跑 + 草稿时 ■ 与 ↑ 并排；点 ■ 后尾行变「已停止 · 继续 ›」且用时冻结。
 // NOMI_WALK_LOCALE=en 跑英文；NOMI_WALK_SCHEME=dark 跑暗色。四组：zh/light、zh/dark、en/light、en/dark。
 import assert from 'node:assert/strict'
-import { clickOrFail, expect } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
 import { CANVAS_PANEL, COMPOSER, COMPOSER_INPUT, COMPOSER_SEND, COMPOSER_STOP, chooseAssistantModel, createRuntimeWalk,
@@ -87,6 +87,8 @@ try {
   assert.ok(pair.every((b) => Math.round(b.w) === 28 && Math.round(b.h) === 28), `■ / ↑ 不是 28×28：${JSON.stringify(pair)}`)
   assert.equal(Math.round(pair[1].x - pair[0].x - pair[0].w), 6, `■ 与 ↑ 间距不是 6：${JSON.stringify(pair)}`)
   await walk.snap(`${tag}-composer-stop-send-pair`)
+  // 基线：顶栏状态词这条通道确实渲染着（在跑时是 running），后面「不说刚做完」才不是空话。
+  const headerProof = await proveProbe(panel.locator('[data-v4-header-status="running"]'), '在跑时顶栏状态词 running')
 
   // ⑤ 点 ■：回合停下、草稿留着；尾行「已停止 · 继续 ›」，用时冻结。
   await clickOrFail(panel.locator(COMPOSER_STOP), '停止当前回合')
@@ -101,7 +103,7 @@ try {
   await expect(stopped.locator('[data-v4-tail-elapsed]')).toHaveText(frozen ?? '')
   await expect(panel.locator(TAIL)).toHaveCount(1)
   // 叫停不是做完：顶栏不能在尾行说「已停止」的同时说「刚做完」（同读主进程那份 activity）。
-  await expect(panel.locator('[data-v4-header-status="done"]')).toHaveCount(0)
+  await expectAbsent(panel.locator('[data-v4-header-status="done"]'), { provenBy: headerProof, message: '叫停后顶栏不说「刚做完」' })
   await walk.snap(`${tag}-tail-stopped`)
 
   walk.report.verified = ['tail-thinking-live-mark', 'every-frame-between-tool-and-first-token-has-tail',

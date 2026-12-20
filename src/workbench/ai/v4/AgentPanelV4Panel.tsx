@@ -40,7 +40,8 @@ import { IconArrowDown, IconDots } from '@tabler/icons-react'
 import type { V4QuestionReply } from './agentPanelV4Question'
 import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import { useV4Labels } from './agentPanelV4Labels'
-import { V4TailStatus, tailIsLive, type V4TailView } from './AgentPanelV4Tail'
+import { V4TailStatus } from './AgentPanelV4Tail'
+import { tailIsLive, type V4TailView } from './agentPanelV4TailModel'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
 import {
   type ContextUsage,

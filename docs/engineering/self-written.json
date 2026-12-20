@@ -3002,7 +3002,8 @@
       "status": "justified",
       "paths": [
         "electron/shared/agentLane/laneActivity.ts",
-        "src/workbench/ai/v4/AgentPanelV4Tail.tsx"
+        "src/workbench/ai/v4/AgentPanelV4Tail.tsx",
+        "src/workbench/ai/v4/agentPanelV4TailModel.ts"
       ],
       "alternativesChecked": [
         {

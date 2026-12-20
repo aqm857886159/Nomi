@@ -19,7 +19,7 @@ describe('creation workspace frame boundary', () => {
     expect(html.match(/data-enabled="true"/g)).toHaveLength(3)
     expect(workspacePanelFrame).toContain('rounded-panel bg-nomi-paper ring-1 ring-nomi-line-soft')
     expect(workspacePanelFrame).toContain('shadow-none')
-    expect(workspacePanelHeader).toContain('h-12 px-3 py-0')
+    expect(workspacePanelHeader).toContain('h-[52px] px-3 py-0')
   })
 })
 

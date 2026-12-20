@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { enAgentPanelV4, zhAgentPanelV4 } from '../../../i18n/locales/agentPanelV4'
-import { V4TailStatus, formatTailElapsed, tailIsLive, type V4TailView } from './AgentPanelV4Tail'
+import { V4TailStatus } from './AgentPanelV4Tail'
+import { formatTailElapsed, tailIsLive, type V4TailView } from './agentPanelV4TailModel'
 
 beforeAll(async () => {
   await i18n.use(initReactI18next).init({

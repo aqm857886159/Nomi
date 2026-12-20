@@ -1,5 +1,5 @@
 import { formatV4Tokens } from './agentPanelV4UsageFormat'
-import type { V4TailView } from './AgentPanelV4Tail'
+import type { V4TailView } from './agentPanelV4TailModel'
 // The lane owns conversation state; workbenchStore owns unsent input.
 import React from 'react'
 import { useTranslation } from 'react-i18next'
