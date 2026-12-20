@@ -1,4 +1,4 @@
-import fs from 'node:fs'
+import manifest from '../../package.json' with { type: 'json' }
 import { agentPermissions } from './agent-permissions.mjs'
 
 export const locales = ['zh-CN', 'en']
@@ -11,7 +11,6 @@ export function macFloorForElectron(version) {
   return major >= 44 ? 13 : 12
 }
 
-const manifest = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
 const macFloor = macFloorForElectron(manifest.devDependencies.electron)
 
 const { 'zh-CN': zhPermissions, en: enPermissions } = agentPermissions

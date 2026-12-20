@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
+import type { FileClipboard } from './clipboardFilePaths'
 import type { CanvasReadSurfaceIpcCapture } from '../capabilityCore/canvasReadSurfaceIpc'
 import { SurfacePortWireError } from '../shared/surfacePortBinding'
 
 const mocks = vi.hoisted(() => ({ handlers: new Map<string, (event: IpcMainInvokeEvent, payload: unknown) => Promise<unknown>>(),
-  importFile: vi.fn(), importRemote: vi.fn(), trusted: vi.fn(), readClipboard: vi.fn() }))
+  importFile: vi.fn(), importRemote: vi.fn(), trusted: vi.fn(),
+  readClipboard: vi.fn<FileClipboard['read']>() }))
 vi.mock('electron', () => ({ clipboard: { read: mocks.readClipboard }, dialog: {}, ipcMain: {
   handle: (name: string, handler: (event: IpcMainInvokeEvent, payload: unknown) => Promise<unknown>) => mocks.handlers.set(name, handler),
 } }))
@@ -33,9 +35,13 @@ describe('interactive asset IPC publication authority', () => {
     mocks.trusted.mockImplementationOnce(() => { throw new Error('untrusted') })
     await expect(async () => paste()).rejects.toThrow('untrusted')
     expect(mocks.readClipboard).not.toHaveBeenCalled()
-    mocks.readClipboard.mockResolvedValueOnce([{ types: ['text/uri-list'], getType: async () => new Blob(['file:///tmp/a.png']) }])
-    await expect(paste()).resolves.toEqual(['/tmp/a.png'])
+    const getType = vi.fn(async () => new Blob(['file:///tmp/a.png\r\nfile:///tmp/b%20c.png']))
+    mocks.readClipboard.mockResolvedValueOnce([{ types: ['text/uri-list'], getType }])
+    await expect(paste()).resolves.toEqual(['/tmp/a.png', '/tmp/b c.png'])
     expect(mocks.readClipboard).toHaveBeenCalledTimes(1)
+    expect(getType).toHaveBeenCalledExactlyOnceWith('text/uri-list')
+    mocks.readClipboard.mockResolvedValueOnce([])
+    await expect(paste()).resolves.toEqual([])
     mocks.readClipboard.mockRejectedValueOnce(new Error('access denied'))
     await expect(paste()).rejects.toThrow('access denied')
   })

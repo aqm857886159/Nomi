@@ -2,16 +2,19 @@
   "schema_version": 3,
   "id": "2026-12-20-electron-45-compatibility",
   "problem_type": "Electron 主版本升级时，调用方各自假定旧平台行为",
-  "symptom": "将 Electron 剪贴板声明换成 44+ 的接口后主进程编译报 TS2339 和 TS2769。以 45.8.1 声明检查当前官网，macOS 最低版本断言失败。",
-  "direct_cause": "assetsIpc 直接取同步格式和字节，走查用旧图片写法或未等写入完成。官网两种语言写死 12。运行时探针也没核对 Electron 自带解析器的路径覆盖。",
+  "symptom": "将 Electron 剪贴板声明换成 44+ 的接口后主进程编译报 TS2339 和 TS2769。以 45.8.1 声明检查官网，macOS 最低版本断言失败，教程站构建在 dist/build 找不到 package.json。",
+  "direct_cause": "assetsIpc 直接取同步格式和字节，走查用旧图片写法或未等写入完成。官网两种语言写死 12，改读版本后又以打包后的模块位置查找源码路径。运行时探针也没核对 Electron 自带解析器的路径覆盖。",
   "class_root": "接入时的测试只给旧版同步剪贴板和固定版本夹具，跨版本差异留给各调用者解释，无法证明安装、导入和分发使用同一份实际运行时能力。",
   "affected_population": [
     "从 Finder、资源管理器、Linux 文件管理器或文本粘贴本地素材的创作者",
     "分支安装、构建、打包前检查和官网下载安装者"
   ],
   "scope_paths": [
+    "package.json",
+    "pnpm-lock.yaml",
     "electron/assets/clipboardFilePaths.ts",
     "electron/assets/assetsIpc.ts",
+    "tests/ux/_nativeClipboard.mjs",
     "scripts/electron-install-identity.mjs",
     "scripts/marketing/content.mjs"
   ],
@@ -25,7 +28,13 @@
       "kind": "official-doc",
       "url": "https://www.electronjs.org/docs/latest/breaking-changes",
       "checked_at": "2026-12-20",
-      "purpose": "核对 44 起剪贴板、macOS 13 与 45 的安全存储弃用范围。"
+      "purpose": "核对 44 起剪贴板、macOS 13 与 45 的沙箱预加载变更和安全存储弃用范围。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://releases.electronjs.org/release/v45.8.1",
+      "checked_at": "2026-12-20",
+      "purpose": "核对依赖升级的目标补丁版本。"
     },
     {
       "kind": "official-doc",
@@ -54,7 +63,7 @@
   },
   "context": {
     "kind": "multi-source-drift",
-    "evidence": "声明已经换代时旧剪贴板假设和手写官网最低系统仍停在 43。"
+    "evidence": "Electron 44 起改用异步剪贴板并要求 macOS 13，旧 IPC、走查夹具和官网静态页仍按 43 的假设工作。"
   },
   "detected_by": "ci",
   "recurrence_check_on": "2027-01-03",
@@ -85,7 +94,7 @@
     "after": 4,
     "why_not": "IPC 注册、主进程鉴权、系统格式解析和渲染进程调用均有独立职责，所有文件表示共享唯一解析器。"
   },
-  "generality_proof": "按接口能力读取一次，把支持的表示交给同一个路径解析器，保留旧版 FileNameW 和 UNC 用例。用跨版本安装、导入与官网用例复查，预测有效文件都返回且错包和越界读零放行，任一失败重开。",
+  "generality_proof": "受信 IPC 仅读取一次异步剪贴板，所有 ClipboardItem 共享同一个路径解析器，覆盖原生文件列表、FileNameW 和 UNC。用安装、导入与官网用例复查，预测有效文件都返回且错包和越界读零放行，任一失败重开。",
   "shared_boundaries": [
     {
       "path": "electron/assets/clipboardFilePaths.ts",
@@ -100,7 +109,7 @@
     {
       "path": "scripts/marketing/content.mjs",
       "symbol": "macFloorForElectron",
-      "responsibility": "从项目版本推导两个架构、两种语言的最低系统及操作步骤。"
+      "responsibility": "静态导入根清单，让 Node 和 Astro 构建共享版本声明，推导两个架构、两种语言的最低系统及操作步骤。"
     }
   ],
   "same_class_entry_points": [
@@ -117,6 +126,12 @@
       "evidence": "用原生图像写入并等待完成后才粘贴，与 Windows 巡检共用同一写入方法。"
     },
     {
+      "path": "marketing-docs/src/components/Head.astro",
+      "entry_point": "contentByLocale",
+      "disposition": "enforced",
+      "evidence": "教程页和官网共用 content.mjs。check:site 中的教程构建会在打包目录执行，能检出依赖源码相对路径的文件读取。"
+    },
+    {
       "path": "electron/preload.ts",
       "entry_point": "clipboard.readFilePaths",
       "disposition": "not-affected",
@@ -129,18 +144,19 @@
     "reason": "每次干净构建及每个剪贴板来源都可能触发相同版本假设。",
     "same_class_scan": [
       "搜索 availableFormats、readBuffer、writeImage、readText 和 writeText，检查主进程、素材库、画布、Windows 与接入走查。",
+      "检查预加载和渲染进程的 Buffer、立即定时器、Node 模块和 clipboard 导入，以及主进程的登录项、认证缓存和堆分析调用，未发现依赖被移除接口的路径。",
       "核对 package.json、pnpm-lock.yaml、安装器、CI 下载缓存、macArmHint、macIntelHint 和 macSteps 的使用位置。"
     ]
   },
   "prevention": {
     "kind": "centralized-boundary",
     "poka_yoke_tier": "impossible-by-construction",
-    "source_mechanism": "shared-core",
+    "source_mechanism": "route-deletion",
     "enforcement_path": "electron/assets/clipboardFilePaths.ts",
     "invariant": "所有支持的系统剪贴板输入经同一解析器才返回本地路径。",
     "failure_mode": "接口不兼容时类型检查失败。未知格式不会被读取，来源不可信时在访问系统剪贴板前拒绝。",
     "exception_policy": "none",
-    "strategy": "移除 IPC 对同步方法的直接依赖。用一个类型边界接收运行时提供的剪贴板，按同一白名单选择文件表示，复用现有路径解析。",
+    "strategy": "删除同步格式枚举、字节读取和走查旧写入分支。主进程只接受异步 read()，按白名单调用 getType()，复用现有路径解析。走查等待 ClipboardItem 写入完成再粘贴。",
     "artifacts": [
       "electron/assets/clipboardFilePaths.ts",
       "electron/assets/assetsIpc.ts",
@@ -166,23 +182,25 @@
     "status": "removed",
     "removed_paths": [
       "electron/assets/assetsIpc.ts",
+      "electron/assets/clipboardFilePaths.ts",
+      "tests/ux/_nativeClipboard.mjs",
       "scripts/marketing/content.mjs"
     ],
-    "rationale": "删除 IPC 自行枚举格式和官网硬编码系统版本，保留当前安装版本必需的字节读取能力。"
+    "rationale": "主进程和走查统一使用 Electron 45 的异步剪贴板，删除 43 专用读写分支和官网硬编码系统版本。"
   },
   "dependency_lifecycle": {
-    "decision": "retain-with-exit",
+    "decision": "upgrade-now",
     "current": "Electron 43.4.1",
     "target": "Electron 45.8.1",
-    "rationale": "沙箱无 npm 下载权限且本机只缓存了 43 的二进制，仍须支持当前锁定的正式版本。",
+    "rationale": "采用 #2138 的精确声明和锁文件。Electron 45 原生支持文件列表和平台字节，旧同步接口已移除。",
     "exit_criteria": [
-      "联网精确更新包和锁文件、重新生成官网。",
-      "45 的实际声明通过类型检查，真实粘贴、各架构安装、走查和打包通过后删除 43 专用接口。"
+      "声明、锁、包和可执行文件均为 45.8.1，双语官网重建后按 macOS 13 验证。",
+      "使用 45.8.1 的正式类型检查主进程、渲染进程和测试，验证异步文件读取、去重、拒绝和异常。"
     ]
   },
   "migration": "不改变项目文件、凭据和 IPC 返回值。macOS 12 用户升级前须提示保留兼容版本。",
   "residual_risks": [
-    "无法读取原 CI 步骤日志，临时类型替换只复现剪贴板接口变化。45 实机、签名、打包和系统剪贴板仍需 CI。",
+    "各平台的签名、打包、旧系统升级和跨架构原生剪贴板仍需发版验证。",
     "同步 safeStorage 在 45 弃用，46 前需跨调用链迁移并验证旧密文。"
   ]
 }

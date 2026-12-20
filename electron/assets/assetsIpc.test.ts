@@ -1,16 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseCopyFilesPayload, parseCopyProjectAssetPayload } from "./assetsIpc";
 import { readClipboardFilePaths } from "./clipboardFilePaths";
 
 describe("assets IPC contracts", () => {
-  it("reads the first supported clipboard file format with paths", async () => {
-    const result = await readClipboardFilePaths({
-      availableFormats: () => ["text/plain", "public.file-url"],
-      readBuffer: (format) => Buffer.from(format === "public.file-url" ? "file:///tmp/hero.png\0" : "ignored"),
-      readText: () => "/tmp/wrong.png",
-    });
+  it("reads the native Finder URL before the plain text in the same clipboard item", async () => {
+    const raw = 'electron application/osclipboard;format="public.file-url"';
+    const getType = vi.fn(async (type: string) =>
+      new Blob([type === raw ? "file:///tmp/hero.png\0" : "/tmp/wrong.png"]),
+    );
+    const read = vi.fn(async () => [{ types: ["text/plain", raw], getType }]);
 
-    expect(result).toEqual(["/tmp/hero.png"]);
+    await expect(readClipboardFilePaths({ read })).resolves.toEqual(["/tmp/hero.png"]);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(getType).toHaveBeenCalledExactlyOnceWith(raw);
   });
 
   it("prefers native file lists, deduplicates across items and never requests unrelated formats", async () => {
