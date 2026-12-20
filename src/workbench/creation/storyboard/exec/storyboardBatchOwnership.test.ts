@@ -1,5 +1,6 @@
 // B6: real runStoryboardAction / runStoryboardBatch / generateShotRow / confirmAndRunPlan /
 // confirmAndRunNode / 队列 / 咽喉 runGenerationNode；只假执行器（按节点数次数）和主进程 IPC。
+import { batchPlacement } from '../../../generationCanvas/components/batchPlacement'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { runStoryboardAction } from './storyboardActionGuard'
 import { autoReferencePlan } from './storyboardAutoReference'
@@ -15,13 +16,13 @@ import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from 
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 
-const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), confirm: vi.fn(), mint: vi.fn(), consent: vi.fn(), unknown: vi.fn() }))
+const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), confirm: vi.fn(), consent: vi.fn(), unknown: vi.fn() }))
 vi.mock('../../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ projects: { applyCanvasNodePatch: vi.fn(async () => ({ applied: true })) } }) }))
 vi.mock('../../../library/localProjectStore', () => ({
   readLocalProjectAsync: async (id: string) => structuredClone(calls.disk.get(id) ?? null),
   saveLocalProject: async (id: string, payload: unknown, name: string) => ({ id, name, version: 1, payload }),
 }))
-vi.mock('../../../api/taskApi', () => ({ canvasResendDecide: (input: Parameters<typeof import('../../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: calls.unknown, mintSpendGrant: calls.mint, consentCanvasShots: calls.consent, withdrawCanvasShots: vi.fn(), releaseCanvasShotRun: vi.fn(async () => undefined) }))
+vi.mock('../../../api/taskApi', () => ({ canvasResendDecide: (input: Parameters<typeof import('../../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: calls.unknown, consentCanvasShots: calls.consent, withdrawCanvasShots: vi.fn(), releaseCanvasShotRun: vi.fn(async () => undefined) }))
 vi.mock('../../../generationCanvas/runner/generationNodeExecutor', () => ({ generationNodeExecutor: calls.execute }))
 vi.mock('../../../generationCanvas/runner/nodeModelHealth', () => ({ recordNodeModelFailure: vi.fn(), recordNodeModelSuccess: vi.fn() }))
 vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: async () => [] }))
@@ -61,7 +62,6 @@ beforeEach(async () => {
   confirmCards.length = 0
   failures.length = 0
   calls.unknown.mockReset().mockResolvedValue([])
-  calls.mint.mockReset().mockResolvedValue('approved')
   calls.consent.mockReset().mockImplementation(async (input: { shots: Array<{ runRecordId: string }> }) => input.shots.map(shot => `canvas-${shot.runRecordId}`))
   session = createProjectSessionTestHarness()
   await session.open('project-a')
@@ -222,7 +222,7 @@ it.each(entries.flatMap(entry => endings.map(ending => ({ entry, ending }))))('B
   let single: Promise<unknown> | undefined
   if (entry === 'row') single = ui.clickRow('shot-2')
   else if (entry === 'retry') single = runStoryboardAction({ projectId: 'project-a', documentId: 'doc', designId: 'design', plan: current, shotIds: ['shot-2'], actionKey: 'retry:shot-2', activeKeys: new Set(), onPendingChange: () => {}, onStart: () => {}, onFailure: error => { failures.push(error) }, unavailable: () => { throw new Error('unavailable') }, action: ctx => regenerateShotRow(ctx, current.shots[1], nodeOfShot('shot-2'), null) })
-  else if (entry === 'group') expect(runGroupGenerate([nodeOfShot('shot-2').id])).toBe('started')
+  else if (entry === 'group') expect(runGroupGenerate([nodeOfShot('shot-2').id], batchPlacement({ kind: 'frame', groupId: 'group' }))).toBe('started')
   else single = startGenerationFromComposer(nodeOfShot('shot-2'), false)
   await vi.waitFor(() => expect(sends('shot-2')).toBe(1))
   if (ending !== 'running') {

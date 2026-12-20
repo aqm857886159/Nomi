@@ -34,11 +34,7 @@ import { isVendorOfBuiltin } from "../shared/builtinVendorIdentity";
 import { APIMART_VENDOR_SEED } from "./apimartVendor";
 import { pruneInactiveLocalAssets, stripTransportHints } from "./activeAssetPruning";
 
-export {
-  ingestionAccepts,
-  resolveAssetIngestion,
-  resolveAssetIngestionForKind,
-} from "./assetIngestionRegistry";
+export { resolveAssetIngestion } from "./assetIngestionRegistry";
 
 export { collectLocalAssetUrls } from "./assetValueScheme";
 
@@ -116,7 +112,7 @@ export function assetUploadChannelKind(contentType: string | undefined): AssetMe
 }
 
 /** 递归收集所有「谁都够不着」的素材值(blob:/file:)——判定与理由见 assetValueScheme.classifyAssetValue。 */
-export function collectUnreachableAssetValues(value: unknown, out: Set<string> = new Set()): Set<string> {
+function collectUnreachableAssetValues(value: unknown, out: Set<string> = new Set()): Set<string> {
   if (classifyAssetValue(value) === "unreachable") out.add(value as string);
   else if (Array.isArray(value)) for (const item of value) collectUnreachableAssetValues(item, out);
   else if (value && typeof value === "object") for (const item of Object.values(value)) collectUnreachableAssetValues(item, out);

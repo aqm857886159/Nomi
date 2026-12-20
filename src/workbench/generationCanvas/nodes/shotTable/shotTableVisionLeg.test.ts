@@ -83,6 +83,17 @@ describe('读图模型选择记在表上', () => {
     expect(bridge.deconstruct).toHaveBeenLastCalledWith(expect.objectContaining({ shotIndexes: [1], vision: { vendorKey: 'gem', modelKey: 'gem-flash' } }))
   })
 
+  it('never forwards an unavailable soft preference for either a whole table or a retry', async () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ vendorKey: 'v', modelKey: 'gone' }) })
+    bridge.deconstruct.mockResolvedValue(result)
+    try {
+      const id = await deconstructToShotTable(source(), originProject())
+      await retryShot(id!, 'fact-1', originProject())
+      expect(bridge.deconstruct).toHaveBeenCalledTimes(2)
+      for (const [payload] of bridge.deconstruct.mock.calls) expect(payload).not.toHaveProperty('visionPreferred')
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('没选过：不发 vision（交给引擎自动挑，行为不变）', async () => {
     bridge.deconstruct.mockResolvedValue(result)
     await deconstructToShotTable(source(), originProject())

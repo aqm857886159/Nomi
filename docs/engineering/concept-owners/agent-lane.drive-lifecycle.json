@@ -1,0 +1,30 @@
+{
+  "name": "对话执行、恢复与终态",
+  "subject": "agent-lane.drive-lifecycle",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/agentLane/laneHostDrive.mts",
+    "symbol": "createLaneHostDrive"
+  },
+  "write_api": [
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneHostDrive"
+    },
+    {
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "replayInterruptedToolCalls"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/agentLane/laneDriveFailure.test.ts",
+  "allowed_consumers": [
+    "electron/agentLane/laneHost.mts"
+  ],
+  "since": "2026-12-13",
+  "notes": "A1、A2。摘要失败保留当前上下文。执行异常由当前回合记录，停止和关闭不伪造失败。只有持有当前执行任务的调用才能释放它。"
+}

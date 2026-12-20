@@ -33,11 +33,11 @@ function registryWith(fields, overrides = {}) {
   }
 }
 
-const run = (fields, { declaredNames = Object.keys(fields), sites = {}, overrides } = {}) => evaluateSurface({
+const run = (fields, { declaredNames = Object.keys(fields), sites = {}, overrides, today = TODAY } = {}) => evaluateSurface({
   registry: registryWith(fields, overrides),
   declared: new Map([['fake/Options', declaredNames]]),
   assignments: new Map(Object.entries(sites).map(([field, list]) => [`fake/Options::${field}`, list])),
-  today: TODAY,
+  today,
 })
 
 const literal = (text) => [{ file: 'src/a.ts', line: 3, literal: true, text }]
@@ -89,15 +89,30 @@ test('红③：登记有、.d.ts 已无 —— 陈旧登记', () => {
   assert.match(errors.join('\n'), /已经没有这个字段/)
 })
 
-test('红④：debt 过期', () => {
+test('黄：debt 过期保留主人和日期', () => {
   const fields = { a: { verdict: 'debt', due: '2026-09-01', owner: '阶段 3a', why: '还没裁' } }
-  assert.match(run(fields).errors.join('\n'), /已于 2026-09-01 到期/)
+  const result = run(fields)
+  assert.deepEqual(result.errors, [])
+  assert.deepEqual(result.warnings, [])
+  assert.match(result.dueSoon[0], /\[已过期\] 接触面字段 fake\/Options.a：已于 2026-09-01 到期.*阶段 3a.*framework-boundaries.json/)
+  assert.match(run({ a: { ...fields.a, due: '2026-02-30' } }).errors.join('\n'), /YYYY-MM-DD/)
 })
 
 test('黄：debt 未到期只出 warning，不阻断', () => {
-  const { errors, warnings } = run({ a: { verdict: 'debt', due: '2026-12-01', owner: '阶段 3a', why: '还没裁' } })
+  const { errors, warnings, dueSoon } = run({ a: { verdict: 'debt', due: '2026-12-01', owner: '阶段 3a', why: '还没裁' } })
   assert.deepEqual(errors, [])
   assert.match(warnings.join('\n'), /待裁/)
+  assert.deepEqual(dueSoon, [])
+})
+
+test('黄：debt 14 天内到期进 dueSoon（不判红，也不再混在常年的「待裁」里）——12-15 的 onError 那格在 12-01 就该出声', () => {
+  const fields = { onError: { verdict: 'debt', due: '2026-12-15', owner: '阶段 · 画布可观测性', why: '还没裁' } }
+  const early = run(fields, { today: '2026-12-01' })
+  assert.deepEqual(early.errors, [])
+  assert.deepEqual(early.warnings, [])
+  assert.equal(early.dueSoon.length, 1)
+  assert.match(early.dueSoon[0], /onError：14 天后（2026-12-15）到期/)
+  assert.match(run(fields, { today: '2026-12-16' }).dueSoon.join('\n'), /已于 2026-12-15 到期/)
 })
 
 test('红⑤：constant 的值和代码对不上（登记漂移）；对得上就绿', () => {

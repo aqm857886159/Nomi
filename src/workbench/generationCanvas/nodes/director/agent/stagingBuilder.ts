@@ -6,6 +6,7 @@
  *        由 createStagingReferenceNode 经迁移器落成 director 工程。运行时自检：修正非法 / 近似姿势 id、角色过近自动拉开间距（零额度几何守卫）。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
+import i18n from '../../../../../i18n'
 import { MANNEQUIN_POSE_PRESETS } from '../model/posePresets'
 import type { LegacyCamera, LegacyObject, LegacyScene3DState, LegacyVec3 } from '../migration/legacyScene3dTypes'
 import { LEGACY_MANNEQUIN_SCALE } from '../migration/legacyScene3dTypes'
@@ -13,6 +14,7 @@ import {
   buildPlacedProps, buildSceneTemplateObjects, createLegacyCameraId, createLegacyObjectId, createLegacyState, legacyCameraLookAtRotation,
   type LegacySceneTemplate, type ScenePropPlacement,
 } from '../migration/legacySceneBuilders'
+import { modelText } from '../../../../ai/systemPrompt/modelText'
 import {
   CAMERA_ANGLE_AZIMUTH_DEG, CAMERA_HEIGHT_POSE, ENV_PRESET, LAYOUT_CAMERA_DEFAULT, SHOT_FRAMING, SHOT_SPACING_SCALE, STAGING_CHARACTER_SPACING,
   type StagingCameraAngle, type StagingCameraHeight, type StagingEnvironment, type StagingFacing, type StagingLayout, type StagingShot,
@@ -98,7 +100,7 @@ function buildCharacterObjects(spec: StagingSpec, layout: StagingLayout, spacing
     const preset = MANNEQUIN_POSE_PRESETS.find((item) => item.id === character.pose)
     return {
       id: createLegacyObjectId(),
-      name: character.name?.trim() || `角色${String.fromCharCode(65 + index)}`,
+      name: character.name?.trim() || i18n.t('director.staging.defaultCharacterName', { letter: String.fromCharCode(65 + index) }),
       type: 'mannequin',
       visible: true,
       position: [place.x, FEET_Y, place.z] as LegacyVec3,
@@ -184,10 +186,10 @@ export function resolveStagingPose(raw?: string): { id?: string; note?: string }
   const norm = normalizePoseToken(raw)
   if (KNOWN_POSE_IDS.has(norm)) return { id: norm }
   const alias = POSE_ALIASES[norm]
-  if (alias) return { id: alias, note: `「${raw}」非词表姿势，已按最接近的「${alias}」处理` }
+  if (alias) return { id: alias, note: modelText`「${raw}」非词表姿势，已按最接近的「${alias}」处理` }
   const fuzzy = norm.length >= 3 ? [...KNOWN_POSE_IDS].find((id) => id.includes(norm)) : undefined
-  if (fuzzy) return { id: fuzzy, note: `「${raw}」非词表姿势，已按最接近的「${fuzzy}」处理` }
-  return { note: `「${raw}」不是有效姿势，已渲染为站立（有效：${[...KNOWN_POSE_IDS].join('/')}）` }
+  if (fuzzy) return { id: fuzzy, note: modelText`「${raw}」非词表姿势，已按最接近的「${fuzzy}」处理` }
+  return { note: modelText`「${raw}」不是有效姿势，已渲染为站立（有效：${[...KNOWN_POSE_IDS].join('/')}）` }
 }
 
 export function auditStagingSpec(spec: StagingSpec): { spec: StagingSpec; issues: string[] } {

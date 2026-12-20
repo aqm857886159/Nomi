@@ -26,6 +26,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { reclaimNote, terminateAndReclaim } from './_test-temp.mjs'
 import { recordBlockEvent } from './lib/blockEvents.mjs'
+import { datedDebtWarnings } from './lib/datedDebts.mjs'
 import { gitPaths } from './lib/gitPaths.mjs'
 import { resolvePullRequestBody } from './lib/prBody.mjs'
 import { processTreeSpawnOptions } from './lib/processTree.mjs'
@@ -113,6 +114,12 @@ export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:tikhub-search', when: null },
   { name: 'check:nul-bytes', when: null },
   { name: 'check:git-path-quoting', when: null },
+  // 2026-12-17：下面三道是大门里本机十几秒内能跑完的「检查本体」，按改动碰到的输入挑（输入范围见 GATE_INPUTS）。
+  // check:i18n-visible-text 是从 check:i18n 拆出的整库可见文案扫描（1–2 秒）；根因合同 / 概念登记的单测套件照 gateCommands 的规矩，改到它们自己的文件才带。
+  // docsToo：合同 / 登记本身就是 docs 下的 json，纯文档 diff 也要跑（#2021 #2026 都是纯文档 diff 在 CI 才红）
+  { name: 'check:i18n-visible-text', when: (files) => touchesGateInputs('check:i18n-visible-text', files) },
+  { name: 'check:root-cause-contracts', docsToo: true, when: (files) => touchesGateInputs('check:root-cause-contracts', files) },
+  { name: 'check:concept-owners', docsToo: true, when: (files) => touchesGateInputs('check:concept-owners', files) },
 ])
 
 const VITEST_ENTRY = 'node_modules/vitest/vitest.mjs'
@@ -189,6 +196,8 @@ export const SCAN_TESTS = Object.freeze([
   // 2026-12-05 起只跑被改动碰到的那几份（envFor 把改动交给 typecheck.mjs 的 typecheckJobsFor 挑），超时照实报「结果未知」、不放行
   { name: 'typecheck', argv: ['scripts/typecheck.mjs', '--incremental'], envFor: (files) => (files === null ? {} : { [TYPECHECK_CHANGED_PATHS_ENV]: JSON.stringify(files) }), rerun: 'node scripts/typecheck.mjs --incremental（只想重跑这次挑中的几份：用上面输出里「单独重跑这几份」那一行）', when: (files) => touchesGateInputs('typecheck', files) },
   { name: 'test:temp-helper', argv: ['--test', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs'], rerun: 'node --test scripts/check-test-temp-static.node-test.mjs scripts/_test-temp.node-test.mjs', when: (files) => touchesGateInputs('test:temp-helper', files) },
+  // 官网数据过期核对：只跑 check:site 里的 site-data 一项（单跑约 2 秒，纯 node + tsx 加载）；完整 check:site 其余几项要构建产物，留在 CI
+  { name: 'check:site-data', argv: ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'], rerun: 'node --import tsx scripts/site/export-site-data.mts --check（过期就跑 pnpm run build:site 重新导出）', when: (files) => touchesGateInputs('check:site-data', files) },
   { name: 'check:test-copy-literals', argv: ['scripts/check-test-copy-literals.mjs'], rerun: 'node scripts/check-test-copy-literals.mjs', when: (files) => touchesGateInputs('check:test-copy-literals', files) },
   { name: 'test:control-contract', argv: [VITEST_ENTRY, 'run', 'scripts/check-control-contract.test.mjs'], rerun: 'node node_modules/vitest/vitest.mjs run scripts/check-control-contract.test.mjs', when: (files) => touchesGateInputs('test:control-contract', files) },
   // 本文件与门表 / 输入声明 / package.json 的契约 + 结构用例（几秒；整份 pre-push-contracts.node-test.mjs > 90 秒只在 CI，快的部分拆到这里，#1147 / #1141 在 CI 才红）
@@ -222,7 +231,7 @@ export const LINT_GATE = Object.freeze({ name: 'lint:changed', script: 'scripts/
 
 /**
  * 没放进推送前的 Contracts 门岗及原因（只写在这里一处，报告与 --list 都读它）：
- *   · 整库类（typecheck、全量 lint:ci 的总警告数、check:i18n、check:walkthroughs 等）单项就超过 60 秒；
+ *   · 整库类（typecheck、全量 lint:ci 的总警告数、check:i18n 的其余项、check:walkthroughs 等）单项就超过 60 秒；
  *   · 需要 gh / 网络 / 浏览器 / 构建产物的（check:site、check:e2e-launch、check:package-budget 等）；
  *   · 自己的单测套件：只在改到该门岗自己的文件时才跑（见 gateCommands），不是每次都跑。
  */
@@ -307,7 +316,7 @@ export function selectGates(files) {
   // 纯文档改动：只跑「总跑」的登记类门岗（它们也管 docs 里的登记表），代码类不跑
   const policy = classifyValidationPolicy(files.map((file) => ({ path: file, status: 'M' })))
   const docsOnly = !policy.failClosed && policy.reason === 'docs_only'
-  const picked = PRE_PUSH_GATES.filter((gate) => gate.when === null || (!docsOnly && (gate.when(files) || touchesImplementation(gate.name, files)))).map((gate) => gate.name)
+  const picked = PRE_PUSH_GATES.filter((gate) => gate.when === null || ((!docsOnly || gate.docsToo) && (gate.when(files) || touchesImplementation(gate.name, files)))).map((gate) => gate.name)
   if (!docsOnly) picked.push(...SCAN_TESTS.filter((scan) => scan.when(files) || touchesImplementation(scan.name, files)).map((scan) => scan.name))
   // 相关单测：改了 src / electron / scripts / tests 下的源码才找（找法与不用 vitest related 的原因见 pre-push-related-tests.mjs）
   if (!docsOnly && files.some((file) => SOURCE_FILE.test(file))) picked.push(RELATED_TESTS_GATE.name)
@@ -454,6 +463,7 @@ export function formatSummary(results) {
   const failed = results.filter((result) => result.status !== 0)
   const out = []
   for (const result of results) out.push(`[pre-push] ${markOf(result)} ${result.name}（${(result.ms / 1000).toFixed(1)}s）${verdictOf(result)}${result.note ? ` ${result.note}` : ''}`)
+  for (const result of results) if (result.status === 0) out.push(...datedDebtWarnings(result.output))
   if (failed.length === 0) return { text: out.join('\n'), failed }
   out.push('')
   for (const result of failed) out.push(`──── ${markOf(result)} ${result.name} ────`, tail(result.output, FAILURE_TAIL_LINES), '')

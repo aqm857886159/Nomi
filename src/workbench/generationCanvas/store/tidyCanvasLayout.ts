@@ -4,19 +4,16 @@
 // 节点只在诞生那刻摆一次，多批 agent + 手拖 + 切片累积成毛线球，且回不到整齐。整理是按需 action，
 // 把整屏收纳成：材料行（顶）→ 镜头网格（按 shotIndex 阅读序，随宽折行）→ 切片贴父镜头成簇。
 //
-// 间距一律用 getGenerationNodeFootprintSize（足迹 = 名义 + NODE_RENDER_SAFETY，自带安全余量即是
-// 间距）——与 resolveInsertionPosition / trajectoryLayout 同一真相源，不另搞一套（否则重叠 bug 重演）。
-import { getGenerationNodeFootprintSize } from '../model/generationNodeKinds'
-import type { GenerationNodeKind } from '../model/generationCanvasTypes'
+// 散节点和分组框都按实际渲染尺寸排版，间距统一用 NODE_RENDER_SAFETY。
+import { getGenerationNodeFootprintSize, NODE_RENDER_SAFETY } from '../model/generationNodeKinds'
+import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 
-export type TidyNode = {
-  id: string
-  kind: GenerationNodeKind
-  position: { x: number; y: number }
-  size?: { width: number; height: number }
-  shotIndex?: number
-  derivedFrom?: string
-  meta?: { sourceNodeId?: unknown } & Record<string, unknown>
+export type TidyNode = Pick<GenerationCanvasNode,
+  'id' | 'kind' | 'position' | 'size' | 'shotIndex' | 'derivedFrom' | 'meta' | 'renderKind' | 'categoryId' | 'result'
+> & {
+  /** 整块（一个分组框）：足迹 = 框矩形 + 同样的安全余量，不看 kind。只由 tidyCanvasBlocks 造。 */
+  blockSize?: { width: number; height: number }
 }
 export type TidyEdge = { source: string; target: string }
 
@@ -28,7 +25,20 @@ const ORIGIN_Y = 160
 const LANE_GAP = 80 // 材料区与镜头区之间的分隔
 
 function footprint(node: TidyNode): Size {
+  if (node.blockSize) return { width: node.blockSize.width + NODE_RENDER_SAFETY, height: node.blockSize.height + NODE_RENDER_SAFETY }
   return getGenerationNodeFootprintSize(node.kind, node.size)
+}
+
+// 框按整数平移后，同一行的 y 各自可能差半像素。先按行首归带，避免两两比较容差破坏传递性。
+function rowBands(nodes: readonly TidyNode[]): Map<number, number> {
+  const bands = new Map<number, number>()
+  const ys = [...new Set(nodes.map((node) => node.position.y))].sort((a, b) => a - b)
+  let start = ys[0]
+  for (const y of ys) {
+    if (y - start > 2) start = y
+    bands.set(y, start)
+  }
+  return bands
 }
 
 /**
@@ -176,11 +186,13 @@ export function tidyCanvasLayout(
   }
 
   // 材料区（纯输入，按当前 x 保留左右手感）排顶部；镜头区按 shotIndex、每镜紧跟切片，排材料下方。
+  const bands = rowBands(nodes)
+  const compareRows = (a: TidyNode, b: TidyNode) => bands.get(a.position.y)! - bands.get(b.position.y)!
   materials.sort((a, b) => {
     const ai = reachableShotIndex(a.id)
     const bi = reachableShotIndex(b.id)
     if (ai !== bi) return ai - bi
-    return a.position.x - b.position.x || a.position.y - b.position.y
+    return a.position.x - b.position.x || compareRows(a, b)
   })
   mains.sort((a, b) => {
     const ac = connectedNodeIds.has(a.id)
@@ -196,10 +208,75 @@ export function tidyCanvasLayout(
     }
     const ai = a.shotIndex ?? Number.POSITIVE_INFINITY
     const bi = b.shotIndex ?? Number.POSITIVE_INFINITY
-    return ai - bi || a.position.y - b.position.y || a.position.x - b.position.x
+    return ai - bi || compareRows(a, b) || a.position.x - b.position.x
   })
   const materialsBottom = materials.length > 0 ? flowGrid(withChildren(materials), ORIGIN_Y) : ORIGIN_Y
   flowGrid(withChildren(mains), materials.length > 0 ? materialsBottom + LANE_GAP : ORIGIN_Y)
 
+  return result
+}
+
+// ───────────────────────── 整块整理（分组框当一块搬）─────────────────────────
+// 框的位置有两份真相（frameBounds 矩形 + 成员各自的位置），必须同一事务走同样远（canvasGroupMoveActions）。
+// 所以整理的输出类型里**根本没有「某个成员的新坐标」**：成员只能跟着它的框一起走，写不出走散。
+
+export type TidyGroupBlock = {
+  id: string
+  /** 画布上此刻画出来的那个框（resolveGroupFrameRect）。 */
+  rect: { x: number; y: number; w: number; h: number }
+  memberIds: readonly string[]
+}
+
+export type TidyBlocksResult = {
+  /** 没入组的节点 → 新坐标。 */
+  loose: Map<string, Point>
+  /** 分组 → 框左上角的目标坐标（调用方按差值整块平移框与成员）。 */
+  groups: Map<string, Point>
+}
+
+const BLOCK_PREFIX = '\u0000group:'
+
+export function tidyCanvasBlocks(
+  nodes: readonly TidyNode[],
+  edges: readonly TidyEdge[],
+  groups: readonly TidyGroupBlock[],
+  targetAspect: number,
+): TidyBlocksResult {
+  const blockOfNode = new Map<string, string>()
+  for (const group of groups) {
+    for (const memberId of group.memberIds) if (!blockOfNode.has(memberId)) blockOfNode.set(memberId, BLOCK_PREFIX + group.id)
+  }
+  const nodeById = new Map(nodes.map((node) => [node.id, node]))
+  const loose = nodes
+    .filter((node) => !blockOfNode.has(node.id))
+    .map((node) => ({ ...node, size: resolveNodeVisualSize(node) }))
+  const blocks: TidyNode[] = groups.map((group) => {
+    const shotIndexes = group.memberIds
+      .map((memberId) => nodeById.get(memberId)?.shotIndex)
+      .filter((index): index is number => typeof index === 'number')
+    return {
+      id: BLOCK_PREFIX + group.id,
+      kind: 'text',
+      position: { x: group.rect.x, y: group.rect.y },
+      blockSize: { width: group.rect.w, height: group.rect.h },
+      ...(shotIndexes.length ? { shotIndex: Math.min(...shotIndexes) } : {}),
+    }
+  })
+  const mapped: TidyEdge[] = []
+  for (const edge of edges) {
+    const source = blockOfNode.get(edge.source) ?? edge.source
+    const target = blockOfNode.get(edge.target) ?? edge.target
+    if (source !== target) mapped.push({ source, target })
+  }
+  const placed = tidyCanvasLayout([...loose, ...blocks], mapped, targetAspect)
+  const result: TidyBlocksResult = { loose: new Map(), groups: new Map() }
+  for (const node of loose) {
+    const point = placed.get(node.id)
+    if (point) result.loose.set(node.id, point)
+  }
+  for (const group of groups) {
+    const point = placed.get(BLOCK_PREFIX + group.id)
+    if (point) result.groups.set(group.id, point)
+  }
   return result
 }

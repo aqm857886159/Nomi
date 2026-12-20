@@ -43,7 +43,7 @@ export function deriveSampleArchetype(parent: ModelArchetype, input: {
   id: string;
   label: string;
   identifierPatterns: string[];
-  /** 同一家里父模型的目录行：样片和出高清都按它约价。 */
+  /** 同一家里父模型的目录行，发样片按它约价。 */
   billedAs: { modelKey: string };
 }): ModelArchetype {
   const spec = parent.sampleMode;
@@ -77,27 +77,32 @@ export function findArchetypeMode<M extends ArchetypeMode>(archetype: { modes: r
 type BillableRequest = { kind: string; prompt?: string; extras?: Record<string, unknown> | null };
 
 /**
- * 样片的约价请求 = 父行的同一请求（文档：样片按普通 480p 计费，成片按所请求的清晰度计费）。
- * - 发样片：传这次要发的请求（清晰度已是样片档），只把型号和档案换成父行；
- * - 出高清：传样片当时冻结的请求（来历里的 extras），再给成片清晰度——时长、音频等计价项都取样片那次的。
- * 发送键、出高清按钮、确认框都从这里取；不是样片档案的请求原样返回 null（调用方照常约价）。
+ * 发样片按父行的样片档计费。无界面请求可能没填清晰度，不能让父行的普通默认档接管。
+ * 出高清不走这里：它问的是真要发的出高清请求体（样片号 + 清晰度），价目主人认 `draft_task_id`（样片转成片按 token 结算）。
+ * 不是样片档案的请求原样返回 null（调用方照常约价）。
  */
-export function sampleBillingRequest<T extends BillableRequest>(request: T, archetype: ModelArchetype | null | undefined, finalResolution?: string): T | null {
+export function sampleBillingRequest<T extends BillableRequest>(request: T, archetype: ModelArchetype | null | undefined): T | null {
   const sample = archetype?.sampleOf;
   const extras = request.extras;
   if (!sample || !extras) return null;
   const selection = extras.archetype && typeof extras.archetype === "object" ? (extras.archetype as Record<string, unknown>) : {};
-  if (selection.id !== archetype!.id) return null;
-  if (finalResolution && !sample.spec.finalResolutions.includes(finalResolution)) return null;
-  const { draft_task_id: _final, ...priced } = extras;
+  if (selection.id !== undefined && selection.id !== archetype.id) return null;
+  if (selection.modeId === sample.final.id || extras.modeId === sample.final.id) return null;
+  const input = extras.archetypeInput;
+  const hasInput = input !== null && typeof input === "object";
+  if (extras.draft_task_id !== undefined || (hasInput && "draft_task_id" in input)) return null;
+  const modeId = typeof selection.modeId === "string" && selection.modeId ? selection.modeId : extras.modeId;
+  const resolution = sample.spec.draftResolution;
   return {
     ...request,
     extras: {
-      ...priced,
+      ...extras,
       modelKey: sample.billedAs.modelKey,
       modelAlias: sample.billedAs.modelKey,
-      archetype: { ...selection, id: sample.parentId },
-      ...(finalResolution ? { resolution: finalResolution } : {}),
+      resolution,
+      // 目录价读顶层清晰度，报文模板优先读 archetypeInput，两处都要用样片档。
+      ...(hasInput && !Array.isArray(input) && "resolution" in input ? { archetypeInput: { ...input, resolution } } : {}),
+      archetype: { ...selection, id: sample.parentId, modeId },
     },
   };
 }

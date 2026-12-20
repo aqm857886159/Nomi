@@ -29,5 +29,19 @@ describe('model button level text', () => {
   it('draws the family before the row is measured (first paint, server render)', () => {
     const html = renderToStaticMarkup(React.createElement(V4ModelTrigger, { modelLabel: 'Claude Sonnet 5.5', open: false }))
     expect(html).toContain('data-v4-model-family="shown"')
+    expect(html).not.toContain('data-identity-icon="model"')
+  })
+
+  it('renders a compact 16px brand icon when modelIcon is provided alongside the model name and level', () => {
+    const html = renderToStaticMarkup(React.createElement(V4ModelTrigger, {
+      modelLabel: 'GPT-6.3 Astra',
+      modelIcon: { kind: 'model', src: 'openai.svg', monochrome: true, fallback: 'G' },
+      thinking: { supportedLevels: ['low', 'medium', 'high'], level: 'high', canTurnOff: false },
+      open: false,
+    }))
+    expect(html).toContain('data-identity-icon="model"')
+    expect(html).toContain('data-identity-icon-face="logo"')
+    expect(html).toContain('size-4')
+    expect(html).toContain('data-v4-model-level="high"')
   })
 })

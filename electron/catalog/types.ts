@@ -6,17 +6,12 @@ import type { ParamMap } from "./paramTranslate";
 import type { WireModelDeclaration } from "../shared/modelArchetypes/wireModelIdentity";
 import type { TransportAbandonDisposition, TransportDelivery } from "./transportDelivery";
 import catalogVersion from "./catalogVersion.json";
-import {
-  AI_SDK_PROVIDER_KINDS,
-  ASSET_MEDIA_KINDS,
-  BILLING_MODEL_KINDS,
-  PROFILE_KINDS,
-} from "../shared/contracts/modelAccessCapabilities";
-import { VENDOR_AUTH_TYPES, type VendorAuthType } from "../shared/catalog/vendorAuth";
+import { AI_SDK_PROVIDER_KINDS, ASSET_MEDIA_KINDS, BILLING_MODEL_KINDS, PROFILE_KINDS } from "../shared/contracts/modelAccessCapabilities";
+import { type VendorAuthType } from "../shared/catalog/vendorAuth";
 
 // 这些值的单一真相源是 electron/shared/contracts/modelAccessCapabilities（可枚举、可被旅程门岗读取）；
 // 鉴权类型由 electron/shared/catalog/vendorAuth 跨进程唯一转出，避免手写 union 落后于真实能力面。
-export { AI_SDK_PROVIDER_KINDS, ASSET_MEDIA_KINDS, BILLING_MODEL_KINDS, PROFILE_KINDS, VENDOR_AUTH_TYPES, type VendorAuthType };
+export { ASSET_MEDIA_KINDS, BILLING_MODEL_KINDS, PROFILE_KINDS, type VendorAuthType };
 export type BillingModelKind = (typeof BILLING_MODEL_KINDS)[number];
 export type ProfileKind = (typeof PROFILE_KINDS)[number];
 
@@ -237,7 +232,7 @@ export type AssetIngestion =
 /** 本地 ComfyUI **第一台**的固定 key（种子 + assetLocalization 识别它走自己的 /upload/image，单源防漂移）。 */
 export const COMFYUI_VENDOR_KEY = "comfyui-local";
 /** 第 2+ 台 ComfyUI 的 key 前缀（`comfyui-local-工作站` 等）。见 docs/plan/2026-08-01-comfyui-multi-instance.md。 */
-export const COMFYUI_VENDOR_KEY_PREFIX = `${COMFYUI_VENDOR_KEY}-`;
+const COMFYUI_VENDOR_KEY_PREFIX = `${COMFYUI_VENDOR_KEY}-`;
 
 /**
  * 「这个 vendor 是不是一台 ComfyUI」——多实例的**唯一判据**（P4 通用：判类不判具体哪台）。
@@ -403,9 +398,16 @@ export type Model = {
  * upstream response (used by `buildProfileTaskResult`).
  */
 /** JSON URL results use response_mapping; file results are an explicit response role. */
-export type MediaResponse = { kind: "binary"; contentType: "video/mp4" };
+type MediaResponse = { kind: "binary"; contentType: "video/mp4" };
 
 export type HttpOperation = {
+  idempotency?: {
+    /**
+     * Header name carrying the wire key. Defaults to "Idempotency-Key". The value on the wire is the fixed-length
+     * derivation of the bound identity key (`deriveWireIdempotencyKey`), never the internal identity key itself.
+     */
+    header?: string;
+  };
   mediaResponse?: MediaResponse;
   method: string;
   path: string;

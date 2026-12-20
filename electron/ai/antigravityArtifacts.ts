@@ -6,7 +6,7 @@ import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { runBoundedProcess } from "../export/mediaProbe";
 import type { AntigravityArtifact, AntigravityToolStep } from "./antigravityProtocol";
 
-export const ANTIGRAVITY_IMAGE_LIMIT = 20 * 1024 * 1024;
+const ANTIGRAVITY_IMAGE_LIMIT = 20 * 1024 * 1024;
 const MAX_PIXELS = 16_777_216;
 
 export function imageDecoderInputArgs(mimeType: string, byteLength: number): string[] {
@@ -72,8 +72,7 @@ export async function validateAntigravityImage(bytes: Uint8Array, declaredMime?:
   }
   // Existing bundled decoder; strict error mode validates pixels, not merely headers. It shares the
   // certification process runner so timeout/cancel kills the complete process tree and waits for reap.
-  // FFmpeg 4.1 otherwise splits piped WebP into 4096-byte packets. Bind the trusted MIME and exact
-  // bounded byte count so every bundled version sends one complete image container to the decoder.
+  // Bind the trusted MIME and bounded byte count so the decoder receives one complete piped image.
   const decodedResult = await runBoundedProcess(
     resolveFfmpegPath(),
     ["-hide_banner", "-v", "error", "-xerror", "-err_detect", "explode",

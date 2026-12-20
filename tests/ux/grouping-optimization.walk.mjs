@@ -1,4 +1,3 @@
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { waitForCanvasViewportSettled } from './_canvasHit.mjs'
@@ -7,8 +6,9 @@ import path from 'node:path'
 import { canvasFitViewButton, newProjectEntry } from './_shell.mjs'
 import { GROUP_TOOLBAR } from './_groupGenerate.mjs'
 import { frameBlankPosition, GROUP_FRAME_SELECTOR, selectFrameByBlankClick } from './_groupFrame.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const shotsDir = makeTempDir('nomi-grouping-optimization-')
+const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = shotsDir
 
 const { app, win } = await launchNomiApp({

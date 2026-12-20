@@ -7,7 +7,7 @@ import type { HttpOperation, ProfileKind } from "./types";
 import type { ArchetypeMode, ArchetypeReferenceSlot } from "../shared/modelArchetypes/types";
 
 /** The zero-cost health inventory is derived from the curated catalog, never hand-maintained. */
-export const APIMART_GENERATION_TASK_KINDS = [
+const APIMART_GENERATION_TASK_KINDS = [
   "text_to_image", "image_edit", "text_to_video", "image_to_video", "text_to_audio",
 ] as const satisfies readonly ProfileKind[];
 

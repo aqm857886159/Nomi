@@ -1,247 +1,377 @@
-import { createHash } from "node:crypto";
-import { createSingleFlightCache } from "../../shared/boundedCache";
-import { ignoreExpectedError } from "../../shared/expectedError";
-import { readCatalog } from "../../catalog/catalogStore";
-import { decryptApiKeyRecord } from "../../catalog/secrets";
-import type { CatalogState, Vendor } from "../../catalog/types";
+import type { CatalogState } from "../../catalog/types";
 import { userVendorBaseUrl } from "../../catalog/userVendorBase";
-import { vendorAuthSpec } from "../../catalog/vendorAuthSpec";
-import { findIllegalHeader, isJsonRecord } from "../../jsonUtils";
-import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
-import type { PublicPriceGap, PublicPriceListing, VendorPricePreview, VendorPriceQuery } from "../../shared/contracts/vendorPricePreview";
 import { builtinVendorSeed } from "../../catalog/builtinVendorSeeds";
-import { codeDeclaredFallbackOrigins, fetchVendorWithBaseFallback, rewriteVendorUrl } from "../../vendor/vendorBaseFallback";
-import { authorizeSubmitDestination } from "../../vendor/vendorOutboundGuard";
-import { authHeaders, looksLikeLogicalError } from "../requestPipeline";
-
-const MAX_AGE = 5 * 60_000;
-const cache = createSingleFlightCache<string, unknown>({
-  maxEntries: 128, ttlMs: MAX_AGE, order: "fifo", evictBeforeSet: true,
-  cacheResult: (body) => body !== null,
-});
-const authenticatedPriceCache = createSingleFlightCache<string, VendorPricePreview | null>({
-  maxEntries: 256, ttlMs: MAX_AGE, order: "fifo", evictBeforeSet: true,
-  cacheResult: (quote) => quote !== null,
-});
+import { parsePriceSnapshot, snapshotModelId, type SnapshotUnitRow, type VendorPriceSnapshot } from "../../catalog/priceSnapshotShape";
+import priceSnapshotJson from "../../catalog/priceSnapshot.json";
+import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
+import { modelKindForTaskKind } from "../../shared/capabilityModeManifest";
+import type {
+  DurationMultiplierNotice,
+  PriceQuoteKind,
+  PriceUnknownReason,
+  RoughPriceBasis,
+  VendorPriceQuote,
+  VendorPriceQuoteAmount,
+  VendorPriceRough,
+  SnapshotPricePreview,
+  VendorPricePreview,
+  VendorPriceQuery,
+  VendorPriceRequest,
+} from "../../shared/contracts/vendorPricePreview";
+import { codeDeclaredFallbackOrigins } from "../../vendor/vendorBaseFallback";
+import { createCatalogModelPricingResolver } from "../../productionRun/catalogPricingResolver";
+import { deriveShotPrice, type ShotPrice } from "../../productionRun/shotPricing";
+import { isComfyuiVendor, type Model } from "../../catalog/types";
+import { priceModelOf, priceQueryFromFinalRequest, renderSelectionForSnapshot, selectionRenders, selectPriceRequest } from "./vendorPriceRequest";
 
 /**
- * 和生成 / 轮询 / 上传同一个出站函数：主域连不上、自愈梯子换到官方备用域后，价目请求跟着换。
- * 缓存按改写后的地址记；读失败不留缓存，换线后下一次立刻重读。
+ * 价格的唯一主人（按最终请求体报价）：
+ *
+ * 一个节点在任何界面报出的价都从 `quoteFinalRequest` 出：它拿发送那一刻的最终请求体，
+ * ① 用户在目录里给这个模型填了 `model.pricing` → 按它算（内部算式是 `deriveShotPrice`；用户填的优先，是明确的优先规则，不是兜底）；
+ * ② 没填 → 查入仓的价目快照（`electron/catalog/priceSnapshot.json`，按 vendorKey 分键、带日期、带原生单位）。
+ * 不联网问价、不带密钥、不看会员折后价。每个价连着日期出来（`asOf`），估不出的必带原因（`PriceUnknownReason`）：
+ * 渲染层拿不到「没日期的价」「没原因的未知」，也不会把「估不出」当成 0。
  */
-async function publicPrices(url: string): Promise<unknown> {
-  const key = rewriteVendorUrl(url);
-  return cache.getOrLoad(key, () =>
-    fetchVendorWithBaseFallback(url, { method: "GET", redirect: "error", signal: AbortSignal.timeout(8000) })
-      .then(async (r) => { if (r.ok) return r.json(); await r.body?.cancel(); return null; }).catch(() => null),
-  );
-}
+const snapshotFile = parsePriceSnapshot(priceSnapshotJson);
 
 /**
  * 图层分离按哪一档预扣：只登记官方页写明了的模型（按发给供应商的线上模型名）。
- * Seedream 5.5（docs.apimart.ai/en/api-reference/images/seedream-5-5/generation，2026-11-26 取）原文：
- * 「`1K` / `1.5K` reserve at the lower tier; `2K` / `auto` at the higher tier」；价目 `layer_decomposition_paid_prices`
- * 只有 `1K`（低档）/ `2K`（高档）两个键。默认 `auto` 因此按高档算（D-1126-se-auto-tier）。
- * Seedream 5.0 Pro 页没写 `auto` 按哪档（它的图层分离也不让选清晰度）→ 不登记，不印数。
+ * 1K / 1.5K 按低档预扣，2K / auto 按高档预扣。
  */
 const LAYER_SPLIT_RESERVE_TIER: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "seedream-5-5": { "1k": "1K", "1.5k": "1K", "2k": "2K", auto: "2K" },
 };
 
-/** 官方总表里这个图片模型的单价单位明写「每张」（`usd_per_image`）才算——单靠单模型接口看不出单位。 */
-function listedPerImage(imageList: unknown, modelId: string): boolean {
-  if (!isJsonRecord(imageList) || imageList.success !== true || !isJsonRecord(imageList.data) || !isJsonRecord(imageList.data.models)) return false;
-  const images = imageList.data.models.image;
-  const row: unknown = Array.isArray(images) ? images.find((r: unknown) => isJsonRecord(r) && r.id === modelId) : null;
-  return isJsonRecord(row) && row.specification === "image" && isJsonRecord(row.fixed_prices) && row.fixed_prices.unit === "usd_per_image";
+function snapshotAmount(amount: number, vendor: VendorPriceSnapshot): VendorPriceQuoteAmount | null {
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  if (vendor.unit === "usd") {
+    if (vendor.creditsPerUsd) {
+      const credits = amount * vendor.creditsPerUsd.rate;
+      if (!Number.isFinite(credits) || credits <= 0) return null;
+      return {
+        unit: "usd",
+        usd: amount,
+        credits,
+        creditsConversionAsOf: vendor.creditsPerUsd.asOf,
+      };
+    }
+    return { unit: "usd", usd: amount };
+  }
+  if (vendor.usdPerCredit) {
+    const usd = amount * vendor.usdPerCredit.rate;
+    if (!Number.isFinite(usd) || usd <= 0) return null;
+    return {
+      unit: "credits",
+      credits: amount,
+      usd,
+      usdConversionAsOf: vendor.usdPerCredit.asOf,
+    };
+  }
+  return { unit: "credits", credits: amount };
+}
+
+function buildSnapshotQuote(
+  kind: PriceQuoteKind, amount: number, vendor: VendorPriceSnapshot, source: string,
+  durationMultiplier?: DurationMultiplierNotice, vendorName?: string,
+): VendorPriceQuote | null {
+  const value = snapshotAmount(amount, vendor);
+  return value && {
+    ...value, kind, origin: "snapshot", source, asOf: vendor.asOf,
+    ...(durationMultiplier ? { durationMultiplier } : {}),
+    ...(vendorName ? { vendorName } : {}),
+  };
+}
+
+const ROUGH_REASONS = {
+  "official-token": "token",
+  "official-tier": "tiered",
+  "token-settled-reserve": "token",
+  "auto-param-default": "auto-param",
+  "input-media-assumed": "input-media",
+  "flag-assumed": "not-listed",
+} as const satisfies Record<RoughPriceBasis, PriceUnknownReason>;
+
+function buildSnapshotRoughQuote(
+  mediaKind: VendorPriceQuery["kind"], basis: RoughPriceBasis, amount: number, vendor: VendorPriceSnapshot, source: string,
+  durationMultiplier?: DurationMultiplierNotice, vendorName?: string,
+): VendorPriceRough | null {
+  const value = snapshotAmount(amount, vendor);
+  return value && {
+    ...value, kind: "rough", mediaKind, origin: "snapshot", basis, sourceReason: ROUGH_REASONS[basis], source, asOf: vendor.asOf,
+    ...(durationMultiplier ? { durationMultiplier } : {}),
+    ...(vendorName ? { vendorName } : {}),
+  };
 }
 
 /**
  * 图层分离的预扣口径：层数上限 × 档位单价 + 一张输入图的费（首张免费的模型不收）。官方按实际层数与像素档结算、失败全退，
- * 所以这是「最多大约多少」：口径标 `upper-bound`，发送键印「≤」、悬停说按层数上限估，不写成实际扣费。数一个读不到就 null（不报 0、不猜）。
- * 这个方式一次只拆 1 张（只收第 1 张），请求里恰好 1 张输入图才算；草稿里还没放图时，渲染层按「放进那一张之后」要发的请求问价
- * （useNodePricePreview.priceRequest；板 2026-11-26-layer-split · layers.no-image-hint「价照印」）。
+ * 所以这是「最多大约多少」：口径 `upper-bound`，发送键印「≤」。这个方式一次只拆 1 张（只收第 1 张），请求里恰好 1 张输入图才算。
  */
-function layerSplitPriceFor(query: VendorPriceQuery, d: Record<string, unknown>, imageList: unknown, source: string): VendorPricePreview | null {
+function layerSplitPrice(
+  query: VendorPriceQuery,
+  row: SnapshotUnitRow,
+  vendor: VendorPriceSnapshot,
+  source: string,
+  vendorName?: string,
+): SnapshotPricePreview | null {
+  const split = row.layerSplit;
   const maxImages = query.layerSplit?.maxImages ?? 0;
   const tier = LAYER_SPLIT_RESERVE_TIER[query.modelId]?.[(query.size ?? "auto").toLowerCase()];
-  if (!tier || !Number.isSafeInteger(maxImages) || maxImages < 1 || query.count !== 1
-      || query.referenceCount !== 1 || query.hasVideoInput === true) return null;
-  const published = Number(d.layer_decomposition_max_images);
-  if (!Number.isSafeInteger(published) || maxImages > published) return null;
-  const rates = d.layer_decomposition_paid_prices;
-  const rate = isJsonRecord(rates) ? rates[tier] : undefined;
-  const inputRate = d.input_image_paid_price;
-  if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0
-      || typeof inputRate !== "number" || !Number.isFinite(inputRate) || inputRate < 0) return null;
-  if (!listedPerImage(imageList, query.modelId)) return null;
-  const chargedInputs = d.input_image_first_free === true ? 0 : 1;
-  const usd = maxImages * rate + chargedInputs * inputRate;
-  return Number.isFinite(usd * 10) && usd > 0 ? { source, usd, credits: usd * 10, basis: "upper-bound" } : null;
-}
-
-export function publicPriceFor(query: VendorPriceQuery, detail: unknown, imageList: unknown, source: string): VendorPricePreview | null {
-  if (query?.layerSplit) {
-    if (query.kind !== "image" || typeof query.modelId !== "string" || !isJsonRecord(detail) || detail.success !== true || !isJsonRecord(detail.data)) return null;
-    const d = detail.data;
-    if (d.model_name !== query.modelId || !isJsonRecord(d.membership) || d.membership.category !== "image"
-        || d.billing_tiers || d.precharge_billing_type || d.token_price) return null;
-    return layerSplitPriceFor(query, d, imageList, source);
-  }
-  // Input media may add a fee or bill both source and output seconds. The fixed output rate alone can't price it.
-  if (!query || !["image", "video"].includes(query.kind) || !Number.isSafeInteger(query.count) || query.count <= 0
-      || query.referenceCount !== 0 || query.hasVideoInput === true || typeof query.modelId !== "string") return null;
-  if (!isJsonRecord(detail) || detail.success !== true || !isJsonRecord(detail.data)) return null;
-  const d = detail.data;
-  if (d.model_name !== query.modelId || !isJsonRecord(d.membership) || d.membership.category !== query.kind
-      || d.billing_tiers) return null;
-  const video = query.kind === "video";
-  if (!video && d.precharge_billing_type === "size_quality_token_formula" && d.billing_type === "tiered_token"
-      && isJsonRecord(d.pricing) && d.pricing.unit === "usd_per_million_tokens" && isJsonRecord(d.size_quality_paid_prices)) {
-    // An explicit fixed output size/quality has an official token estimate. Input and actual billed tokens are unknown.
-    if (!query.size || !query.quality || !query.resolution || query.size === "auto" || query.quality === "auto") return null;
-    const resolution = query.resolution.toLowerCase();
-    const tier = d.size_quality_paid_prices[query.size + (resolution === "1k" ? "" : "@" + resolution)];
-    const estimate = isJsonRecord(tier) ? tier[query.quality] : null;
-    if (typeof estimate !== "number" || estimate <= 0 || !Number.isFinite(estimate * query.count * 10)) return null;
-    const usd = estimate * query.count;
-    return { source, usd, credits: usd * 10, basis: "output-estimate" };
-  }
-  if (d.precharge_billing_type || d.token_price) return null;
-  if (video && d.billing_type !== "per_second") return null;
-  // The single-model endpoint omits the unit for fixed image prices; require an explicit per-image unit from the official listing.
-  if (!video && !listedPerImage(imageList, query.modelId)) return null;
-  const seconds = video ? query.durationSec : 1;
-  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) return null;
-  let rate: unknown = d.paid_price;
-  if (d.resolution_enabled === true || d.resolution_paid_prices !== undefined) {
-    if (!isJsonRecord(d.resolution_paid_prices) || typeof query.resolution !== "string" || !query.resolution.trim()) return null;
-    const rates = d.resolution_paid_prices;
-    if (Object.keys(rates).some((k) => k.endsWith("-input")) && query.hasVideoInput !== false) return null;
-    const audioRate = Object.keys(rates).some((k) => k.endsWith("-audio"));
-    if (audioRate && typeof query.hasAudio !== "boolean") return null;
-    const key = query.resolution.toLowerCase() + (audioRate && query.hasAudio ? "-audio" : "");
-    rate = Object.entries(rates).find(([k]) => k.toLowerCase() === key)?.[1];
-  }
-  if (typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0) return null;
-  const usd = seconds * query.count * rate;
-  // APIMart publishes credits = amount_usd × 10.
-  return Number.isFinite(usd * 10) ? { source, usd, credits: usd * 10 } : null;
+  if (!split || !tier || row.inputImageRate === undefined || !Number.isSafeInteger(maxImages) || maxImages < 1 || maxImages > split.maxImages
+      || query.count !== 1 || query.referenceCount !== 1 || query.hasVideoInput === true) return null;
+  const rate = split.rateByTier[tier];
+  if (rate === undefined) return null;
+  return buildSnapshotQuote("upper-bound", maxImages * rate + (split.inputFirstFree ? 0 : 1) * row.inputImageRate, vendor, source, undefined, vendorName);
 }
 
 /**
- * Why a listing has no fixed rate, when the listing itself says so. Only consulted after `publicPriceFor` refused,
- * so a token-billed model with an official output estimate still shows that estimate.
+ * 一次询价在一份价目快照上的价：正式报价（四种口径）、仅供展示的粗估或估不出（必带原因）。永不返回 null、永不把估不出写成 0。纯函数。
+ * 口径：
+ * - `estimate`：公开价 × 数量 × 时长（含声明的时长倍率、超出免费张数的输入图费用与布尔标志加价）；
+ * - `output-estimate`：只有显式尺寸 + 质量时的官方 token 估算；
+ * - `upper-bound`：图层分离按层数上限预扣；
+ * - `lower-bound`：带**图片**参考且无完整 `inputImagePricing` 时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。
  */
-export function publicPriceGap(detail: unknown): PublicPriceGap | null {
-  if (!isJsonRecord(detail) || detail.success !== true || !isJsonRecord(detail.data)) return null;
-  const d = detail.data;
-  if (d.billing_tiers) return "tiered";
-  if (d.token_price || d.billing_type === "tiered_token") return "token";
-  return null;
+function snapshotAsOf(vendor: VendorPriceSnapshot, modelId?: string): string {
+  const row = typeof modelId === "string" ? vendor.models[modelId] : undefined;
+  return row?.billing === "per-unit" ? row.quoteSource?.asOf ?? vendor.asOf : vendor.asOf;
 }
 
-export async function readVendorPricePreview(query: VendorPriceQuery): Promise<VendorPricePreview | null> {
-  return (await readPublicPriceListing(query)).quote;
-}
-
-/**
- * 官方 APIMart 已配有效 Bearer Key 时，优先走 `GET /v1/pricing/model` 获取当前凭据折后真实价（会员 / 专属折扣，零储值也可查）。
- * 按 `keyFingerprint + origin + model + 规范化参数` 单飞缓存 5 分钟，绝不撞 60 rpm 限流；未配 Key 或请求瞬断返回 null 回退公开价。
- */
-async function readAuthenticatedDiscountedPrice(
-  query: VendorPriceQuery,
-  vendor: Vendor,
-  origin: string,
-  authenticatedModelPath: string,
-  catalog: CatalogState,
-): Promise<VendorPricePreview | null> {
-  if (vendor.enabled === false) return null;
-  const keyRecord = catalog.apiKeysByVendor?.[vendor.key];
-  if (!keyRecord?.enabled) return null;
-  let apiKey: string;
-  try {
-    apiKey = decryptApiKeyRecord(keyRecord).trim();
-  } catch {
-    return null;
-  }
-  if (!apiKey) return null;
-  if (
-    query.layerSplit
-    || !["image", "video"].includes(query.kind)
-    || !Number.isSafeInteger(query.count)
-    || query.count <= 0
-    || query.referenceCount !== 0
-    || query.hasVideoInput === true
-    || query.hasAudio === true
-    || (query.kind === "video" && (typeof query.durationSec !== "number" || !Number.isFinite(query.durationSec) || query.durationSec <= 0))
-  ) {
-    return null;
-  }
-  const headers = authHeaders(vendorAuthSpec(vendor), apiKey);
-  if (findIllegalHeader(headers)) return null;
-  const target = new URL(authenticatedModelPath, origin);
-  target.searchParams.set("model", query.modelId);
-  target.searchParams.set("n", String(query.count));
-  if (query.resolution) target.searchParams.set("resolution", query.resolution);
-  if (query.size) target.searchParams.set("size", query.size);
-  if (query.quality) target.searchParams.set("quality", query.quality);
-  if (query.durationSec !== undefined) target.searchParams.set("duration", String(query.durationSec));
-  target.searchParams.sort();
-  if (await authorizeSubmitDestination({ vendor, url: target.href, carriesCredential: true })) return null;
-  const keyFingerprint = createHash("sha256").update(apiKey).digest("hex").slice(0, 16);
-  const cacheKey = `${keyFingerprint}:${rewriteVendorUrl(target.href)}`;
-  return authenticatedPriceCache.getOrLoad(cacheKey, async () => {
-    try {
-      const response = await fetchVendorWithBaseFallback(target.href, {
-        method: "GET",
-        headers,
-        redirect: "error",
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!response.ok) {
-        await response.body?.cancel().catch((error) => ignoreExpectedError("vendorPricePreview:body-cancel", error));
-        return null;
-      }
-      const body = await response.json().catch(() => null);
-      if (!isJsonRecord(body) || body.success === false || looksLikeLogicalError(body) !== null) return null;
-      const d = isJsonRecord(body.data) ? body.data : body;
-      const totalUsd = d.total_usd;
-      if (typeof totalUsd !== "number" || !Number.isFinite(totalUsd) || totalUsd <= 0 || !Number.isFinite(totalUsd * 10)) return null;
-      return {
-        source: rewriteVendorUrl(target.href),
-        usd: totalUsd,
-        credits: totalUsd * 10,
-        ...(d.estimated === true ? { basis: "output-estimate" as const } : {}),
-      };
-    } catch {
-      return null;
-    }
+export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSnapshot, vendorName?: string): SnapshotPricePreview {
+  const modelId = typeof query?.modelId === "string" ? snapshotModelId(vendor, query.modelId) : undefined;
+  const row = modelId ? vendor.models[modelId] : undefined;
+  const quoteSource = row?.billing === "per-unit" ? row.quoteSource : undefined;
+  const asOf = snapshotAsOf(vendor, modelId);
+  const none = (reason: PriceUnknownReason): SnapshotPricePreview => ({
+    kind: "unknown",
+    reason,
+    asOf,
+    ...(vendorName ? { vendorName } : {}),
   });
+  if (!modelId || !row || (query.kind !== "image" && query.kind !== "video") || row.category !== query.kind) return none("not-listed");
+  const source = quoteSource?.url ?? vendor.source.model.replace("<id>", encodeURIComponent(modelId));
+  if (!Number.isSafeInteger(query.count) || query.count <= 0) return none("auto-param");
+  const video = query.kind === "video";
+  const duration = query.durationSec;
+  const validDuration = typeof duration === "number" && Number.isFinite(duration) && duration > 0;
+  const seconds = video ? (validDuration ? duration : 5) : 1;
+  const selectedResolution = query.resolution ?? (video ? query.quality : undefined);
+  const resolution = typeof selectedResolution === "string" ? selectedResolution.trim().toLowerCase() : "";
+  const autoResolution = !resolution || resolution === "auto";
+  const hasImageRefs = query.referenceCount > 0;
+  const hasVideoInput = query.hasVideoInput === true;
+  const rough = (basis: RoughPriceBasis, amount: number, multiplier?: DurationMultiplierNotice) =>
+    buildSnapshotRoughQuote(query.kind, basis, amount, { ...vendor, asOf }, source, multiplier, vendorName) ?? none(ROUGH_REASONS[basis]);
+
+  if (row.billing === "token" || row.billing === "tiered") {
+    if (!row.roughEstimate) return none(row.billing);
+    const { basis, unitRates, defaultTier, perCall } = row.roughEstimate;
+    const size = typeof query.size === "string" ? query.size.toLowerCase() : undefined;
+    const sizeKey = size && !autoResolution && resolution !== "1k" ? `${size}@${resolution}` : size;
+    const tier = autoResolution ? defaultTier : resolution;
+    const baseTier = autoResolution ? defaultTier.replace(/-\d+s$/, "") : resolution;
+    const durationRate = perCall && video ? unitRates[`${baseTier}-${seconds}s`] : undefined;
+    const audio = query.hasAudio === true
+      ? unitRates[tier + "-audio"] ?? unitRates[tier + "-sound"] ?? (tier === "std" ? unitRates.sound : undefined)
+      : undefined;
+    const rate = durationRate ?? audio ?? (sizeKey ? unitRates[sizeKey] : undefined) ?? unitRates[tier] ?? unitRates[defaultTier];
+    const price = rough(basis, rate * (perCall ? 1 : seconds) * query.count);
+    return perCall && price.kind === "rough" ? { ...price, perCall } : price;
+  }
+  if (row.billing === "size-quality") {
+    const autoSize = !query.size || query.size === "auto";
+    const autoQuality = !query.quality || query.quality === "auto";
+    const defaultSize = row.defaultSizeKey ?? Object.keys(row.rateBySizeQuality)[0]!;
+    const [ratio, defaultResolution = "1k"] = defaultSize.split("@");
+    const selected = autoResolution ? defaultResolution : resolution;
+    const sizeKey = (autoSize ? ratio : query.size) + (selected === "1k" ? "" : "@" + selected);
+    const rates = row.rateBySizeQuality[sizeKey];
+    if (!rates) return none("not-listed");
+    const quality = autoQuality ? row.defaultQuality ?? (rates.medium ? "medium" : Object.keys(rates)[0]!) : query.quality!;
+    const estimate = rates[quality];
+    if (estimate === undefined) return none("not-listed");
+    const amount = estimate * query.count;
+    if (hasImageRefs || hasVideoInput) return rough("input-media-assumed", amount);
+    // size-quality 是按 token 结算的输出表。auto 比例由上游决定，不能把参考比例当成实发尺寸。
+    if (query.size === "auto") return rough("official-token", amount);
+    if (query.assumedOptions || autoSize || autoQuality || autoResolution) return rough("auto-param-default", amount);
+    return buildSnapshotQuote("output-estimate", amount, vendor, source, undefined, vendorName) ?? none("not-listed");
+  }
+  if (query.layerSplit) {
+    if (query.assumedOptions) return none("not-listed");
+    return layerSplitPrice(query, row, vendor, source, vendorName) ?? none("not-listed");
+  }
+  if (video && duration !== undefined && duration !== -1 && !validDuration) return none("auto-param");
+  const assumedFlag = query.assumedOptions || row.unquotableFlags?.some((flag) => query.flags?.[flag] === true);
+  let assumedParam = video && !validDuration;
+  let tier = "*";
+  if (!("*" in row.unitRates)) {
+    const keys = Object.keys(row.unitRates);
+    const audioRate = keys.some((k) => k.endsWith("-audio"));
+    assumedParam ||= autoResolution || (audioRate && typeof query.hasAudio !== "boolean");
+    const base = autoResolution ? keys.find(k => !/-(input|audio|refvideo)$/.test(k)) : resolution;
+    if (!base) return none("not-listed");
+    tier = base + (audioRate && query.hasAudio ? "-audio" : "");
+  }
+  const rate = row.unitRates[tier];
+  if (rate === undefined) return none("not-listed");
+  if (video && row.maxDurationByTier) {
+    const maxDuration = row.maxDurationByTier[tier]
+      ?? (query.resolution ? row.maxDurationByTier[query.resolution.toLowerCase()] : undefined)
+      ?? row.maxDurationByTier["*"];
+    if (maxDuration !== undefined && seconds > maxDuration) return none("not-listed");
+  }
+  let assumedMedia = hasVideoInput;
+  let quoteKind: "estimate" | "lower-bound" = "estimate";
+  let extraImageCost = 0;
+  if (row.inputImagePricing) {
+    if (hasImageRefs && video && row.hasInputTier && !row.imageRefKeepsTier) assumedMedia = true;
+    extraImageCost = Math.max(0, query.referenceCount - row.inputImagePricing.freeCount) * row.inputImagePricing.ratePerExtra;
+  } else if (hasImageRefs) {
+    const floorHolds = video ? !row.hasInputTier || row.imageRefKeepsTier : row.inputImageRate !== undefined;
+    if (!floorHolds) assumedMedia = true;
+    quoteKind = "lower-bound";
+  }
+  let durationMultiplierNotice: DurationMultiplierNotice | undefined;
+  let durationFactor = 1;
+  if (video && row.durationMultiplier && seconds > row.durationMultiplier.afterSeconds) {
+    durationFactor = row.durationMultiplier.multiplier;
+    durationMultiplierNotice = {
+      afterSeconds: row.durationMultiplier.afterSeconds,
+      multiplier: row.durationMultiplier.multiplier,
+    };
+  }
+  let flagSurcharge = 0;
+  if (row.flagSurcharges && query.flags) {
+    for (const [flag, enabled] of Object.entries(query.flags)) {
+      if (enabled === true && flag in row.flagSurcharges) {
+        flagSurcharge += row.flagSurcharges[flag];
+      }
+    }
+  }
+  const effectiveRate = !video && hasImageRefs && row.editWithoutSizeUsesMinTier && !query.size?.trim()
+    ? Math.min(...Object.values(row.unitRates)) : rate;
+  const amount = (seconds * effectiveRate * durationFactor + extraImageCost + flagSurcharge) * query.count;
+  if (assumedFlag) return rough("flag-assumed", amount, durationMultiplierNotice);
+  if (row.tokenSettledTiers.includes(tier)) return rough("token-settled-reserve", amount, durationMultiplierNotice);
+  if (assumedParam) return rough("auto-param-default", amount, durationMultiplierNotice);
+  if (assumedMedia) return rough("input-media-assumed", amount, durationMultiplierNotice);
+  return buildSnapshotQuote(quoteKind, amount, { ...vendor, asOf }, source, durationMultiplierNotice, vendorName) ?? none("not-listed");
 }
 
-/** Same read as the send-button estimate, plus the listing's own reason when it publishes no fixed rate. */
-export async function readPublicPriceListing(query: VendorPriceQuery): Promise<PublicPriceListing> {
-  const none = { quote: null, gap: null };
-  if (!query || typeof query.vendorKey !== "string" || typeof query.modelId !== "string" || !/^[a-z0-9][a-z0-9._/-]{0,159}$/i.test(query.modelId)) return none;
-  const builtinKey = builtinVendorKeyOfKey(query.vendorKey);
-  const seed = builtinVendorSeed(builtinKey);
-  const catalog = readCatalog();
-  const vendor = catalog.vendors.find((v) => v.key === query.vendorKey);
-  const pricing = seed?.publicPricing;
-  if (!seed || !pricing || !vendor) return none;
+function vendorDisplayName(vendorKey: string, catalog: CatalogState): string | undefined {
+  return catalog.vendors.find((v) => v.key === vendorKey)?.name?.trim() || undefined;
+}
+
+/** 这条连接能不能用官方价目：优先核对内置种子的主域 + 自愈梯子备用域；无内置种子时核对快照声明的 `officialOrigins`。 */
+function officialSnapshot(vendorKey: string, catalog: CatalogState, file = snapshotFile): VendorPriceSnapshot | null {
+  const builtinKey = builtinVendorKeyOfKey(vendorKey);
+  const vendor = catalog.vendors.find((v) => v.key === vendorKey);
+  const snapshot = file.vendors[builtinKey];
+  if (!vendor || !snapshot) return null;
   const base = userVendorBaseUrl(vendor);
-  if (!URL.canParse(base)) return none;
+  if (!URL.canParse(base)) return null;
   const url = new URL(base);
-  if (url.username || url.password || !["/", "/v1", "/v1/"].includes(url.pathname)
-      || ![new URL(seed.baseUrl).origin, ...codeDeclaredFallbackOrigins(builtinKey)].includes(url.origin)) return none;
-  if ("authenticatedModelPath" in pricing && typeof pricing.authenticatedModelPath === "string") {
-    const discounted = await readAuthenticatedDiscountedPrice(query, vendor, url.origin, pricing.authenticatedModelPath, catalog);
-    if (discounted) return { quote: discounted, gap: null };
+  if (url.username || url.password || !["/", "/v1", "/v1/"].includes(url.pathname)) return null;
+  const seed = builtinVendorSeed(builtinKey);
+  const allowedOrigins = seed
+    ? [...(URL.canParse(seed.baseUrl) ? [new URL(seed.baseUrl).origin] : []), ...codeDeclaredFallbackOrigins(builtinKey)]
+    : (snapshot.officialOrigins ?? []);
+  return allowedOrigins.includes(url.origin) ? snapshot : null;
+}
+
+/** 预览和逐镜授权共用计费行与参数。执行行自填价优先，样片未填价时按档案声明的父行计价。 */
+function resolveEffectiveCatalogPricing(payload: VendorPriceRequest, catalog: CatalogState) {
+  const model = priceModelOf(payload, catalog);
+  const selection = selectPriceRequest(payload, catalog, model);
+  const pricingModel = model?.pricing?.enabled ? model : selection?.model;
+  const price: ShotPrice = pricingModel?.pricing?.enabled ? deriveShotPrice({
+    candidate: { providerId: payload.vendorKey, modelId: pricingModel.modelKey, parameters: (selection?.request ?? payload.request).extras },
+    resolvePricing: createCatalogModelPricingResolver([pricingModel]),
+  }) : { known: false };
+  return { model, selection, pricingModel, price };
+}
+
+/** 授权只记目录自填价，公开快照估价不进这个账本。 */
+export function resolveCatalogShotPrice(payload: VendorPriceRequest, catalog: CatalogState): ShotPrice {
+  return resolveEffectiveCatalogPricing(payload, catalog).price;
+}
+
+function quoteUserCatalogPrice(
+  vendorKey: string,
+  model: Model,
+  amount: number,
+  partial: boolean,
+  snapshot: VendorPriceSnapshot | null,
+  vendorName: string | undefined,
+): VendorPricePreview {
+  const common = {
+    kind: "estimate" as const,
+    origin: "catalog" as const,
+    // 草稿还凑不成 / 渲染不出一次请求（参数没选全）：价照报，悬停说「按已选参数估」，不假装是这次的完整价。
+    ...(partial ? { partialSelection: true as const } : {}),
+    ...(vendorName ? { vendorName } : {}),
+    source: `catalog:${vendorKey}/${model.modelKey}`,
+  };
+  return snapshot?.creditsPerUsd
+    ? { ...common, unit: "usd", usd: amount / snapshot.creditsPerUsd.rate, credits: amount, creditsConversionAsOf: snapshot.creditsPerUsd.asOf }
+    : { ...common, unit: "credits", credits: amount };
+}
+
+/**
+ * 价目主人（发送键、设置页、Agent 卡、批量条、令牌金额都从这里出；封印 A2.2 接入）。三步、同一个来源：
+ * ① 查身份（`priceModelOf`：vendor + 模型号 → 目录这一行）；
+ * ② 定参数：选中了映射就用补完默认值的那一份（`selectPriceRequest`，默认值只补这一次，渲染报文吃的是同一个对象）；
+ *    选不中（自定义调用、没映射、文本 / 读图类别）就用请求里的 `extras` 原样——用户填了价就按 ①+② 报，不受映射和快照形状检查影响；
+ * ③ 渲染报文：只有官方价目那一支要（`renderSelectionForSnapshot`，把 ② 的同一份参数渲染成报文，按入仓带日期快照报）。
+ * 本机跑的供应商（本地 ComfyUI）不花供应商的钱：已知 0（`origin: "local"`），全仓只在这里判。
+ * null = 这条连接不走官方公开价目（中转站 / 无快照家）、用户也没给这个模型填价（键上什么都不印，不是估不出）；
+ * 官方快照连接上价目覆盖不了的请求是 unknown / not-listed，不是 null。
+ */
+export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogState, file = snapshotFile): VendorPricePreview | null {
+  const vendorName = typeof payload?.vendorKey === "string" ? vendorDisplayName(payload.vendorKey, catalog) : undefined;
+  if (typeof payload?.vendorKey === "string" && isComfyuiVendor({ key: payload.vendorKey })) {
+    return { kind: "local", origin: "local", unit: "usd", usd: 0, source: `local:${payload.vendorKey}`, ...(vendorName ? { vendorName } : {}) };
   }
-  const list = new URL(pricing.listPath, url.origin);
-  const source = new URL(pricing.modelPath, url.origin);
-  source.searchParams.set("model", query.modelId);
-  const [detail, images] = await Promise.all([publicPrices(source.href), query.kind === "image" ? publicPrices(list.href) : null]);
-  const quote = publicPriceFor(query, detail, images, rewriteVendorUrl(source.href));
-  return { quote, gap: quote ? null : publicPriceGap(detail) };
+  const snapshot = typeof payload?.vendorKey === "string" ? officialSnapshot(payload.vendorKey, catalog, file) : null;
+  const unknown = (reason: PriceUnknownReason, modelId?: string): VendorPricePreview => ({
+    kind: "unknown",
+    reason,
+    asOf: snapshotAsOf(snapshot!, modelId),
+    ...(vendorName ? { vendorName } : {}),
+  });
+  const { model, selection, pricingModel, price } = resolveEffectiveCatalogPricing(payload, catalog);
+  if (pricingModel && price.known && price.amount > 0 && Number.isFinite(price.amount)) {
+    return quoteUserCatalogPrice(payload.vendorKey, pricingModel, price.amount, selection ? !selectionRenders(selection) : false, snapshot, vendorName);
+  }
+  // 官方价目只覆盖图片 / 视频：别的类别（音频、转写……）用户没填价就是「不走公开价目」，键上什么都不印。
+  // 按这次请求的类别判（选不中目录行也一样），不按选中结果判——音频草稿没填全也不会变成「估不出」。
+  const requestKind = typeof payload?.request?.kind === "string" ? modelKindForTaskKind(payload.request.kind) : undefined;
+  if (!snapshot || (requestKind !== "image" && requestKind !== "video")) return null;
+  const final = selection ? renderSelectionForSnapshot(selection, snapshot) : null;
+  // 仅有快照行、未种入目录的型号也可显示预扣参考。已选映射若不符合地址或变换约束，仍拒绝套用。
+  if (!final && (selection || model?.customCall)) return unknown("not-listed", model?.modelKey);
+  const rendered = final && !("reason" in final) ? final : null;
+  const body: Record<string, unknown> = rendered?.body ?? payload.request.extras ?? {};
+  const id = rendered?.modelId ?? model?.modelKey ?? body.modelKey;
+  const reason = final && "reason" in final ? final.reason : "not-listed";
+  if (typeof id !== "string" || !id) return unknown(reason);
+  const row = snapshot.models[snapshotModelId(snapshot, id)];
+  if (!rendered) {
+    if (!row || row.category !== requestKind || (row.billing !== "token" && row.billing !== "tiered")) return unknown(reason, id);
+    if (!row.roughEstimate) return unknown(row.billing, id);
+  }
+  // 只有快照的请求也读同一份字段。解析给出的未知原因（特别是样片转成片）不能被粗估覆盖。
+  const outcome = priceQueryFromFinalRequest(rendered ?? { vendorKey: payload.vendorKey, modelId: id, kind: requestKind, body }, snapshot);
+  if ("reason" in outcome) return unknown(outcome.reason, id);
+  return priceFromSnapshot(outcome.query, snapshot, vendorName);
+}
+
+/** 设置页「用量与单价」按参考规格问的价（同一个价目主人；没有请求体，直接给询价）。null = 这条连接不走公开价目。 */
+export function quoteReferenceSpec(query: VendorPriceQuery, catalog: CatalogState, file = snapshotFile): SnapshotPricePreview | null {
+  if (!query || typeof query.vendorKey !== "string" || typeof query.modelId !== "string") return null;
+  const snapshot = officialSnapshot(query.vendorKey, catalog, file);
+  const vendorName = vendorDisplayName(query.vendorKey, catalog);
+  return snapshot ? priceFromSnapshot(query, snapshot, vendorName) : null;
 }

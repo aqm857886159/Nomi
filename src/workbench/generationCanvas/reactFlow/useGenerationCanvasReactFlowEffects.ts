@@ -1,6 +1,6 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ReactFlowInstance } from '@xyflow/react'
+import type { ReactFlowInstance, Viewport } from '@xyflow/react'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import {
   subscribeBrowserAssetsImportToCanvas,
@@ -10,13 +10,13 @@ import { toast } from '../../../ui/toast'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { importBrowserAssetsToGenerationCanvas } from '../components/canvasStageDrop'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
 import { composerFocusFootprint } from '../nodes/composerCanvasPlacement'
 import { FOCUS_GENERATION_NODE_EVENT, resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { publishCanvasStageSize } from '../store/canvasVisibleArea'
+import { readCanvasView, registerCanvasViewMeasure } from '../store/canvasVisibleArea'
 import type { GenerationFlowEdge, GenerationFlowNode } from './generationCanvasReactFlowAdapter'
-import { resolveCanvasFocusViewport, resolveFreeViewRect, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
+import { resolveCanvasFocusViewport, resolvePendingCanvasFocus, type PendingCanvasFocus } from './focusViewportRecovery'
+import { editingView } from './selectionComposerViewport'
 import { EXTERNAL_FLASH_MS } from '../store/nodeExternalHighlightStore'
 
 type HostEffectsArgs = {
@@ -28,7 +28,7 @@ type HostEffectsArgs = {
   nodes: GenerationCanvasNode[]
   allNodes: GenerationCanvasNode[]
   setStageSize: React.Dispatch<React.SetStateAction<{ width: number; height: number }>>
-  setLiveViewport: React.Dispatch<React.SetStateAction<{ x: number; y: number; zoom: number }>>
+  onViewportSettled?: (viewport: { x: number; y: number; zoom: number }) => void
   setFocusFlashNodeId: React.Dispatch<React.SetStateAction<string | null>>
   /** 对焦不再读它（缩放封顶 100%）；调用方 GenerationCanvasReactFlow.tsx 是 14 天热点文件，待热点解除后一并删除这个字段。 */
   zoomRef?: React.MutableRefObject<number>
@@ -43,7 +43,7 @@ export function useGenerationCanvasReactFlowHostEffects({
   nodes,
   allNodes,
   setStageSize,
-  setLiveViewport,
+  onViewportSettled,
   setFocusFlashNodeId,
 }: HostEffectsArgs): void {
   const { t } = useTranslation()
@@ -98,7 +98,7 @@ export function useGenerationCanvasReactFlowHostEffects({
     if (decision.type === 'wait') return
     pendingFocusRef.current = null
     if (decision.type === 'restore') {
-      setLiveViewport(decision.viewport)
+      onViewportSettled?.(decision.viewport)
       // 直写前先取消在飞的自动让位（我们自己的 rAF 调度器），再以 duration=0 直写。
       cancelViewportAnimation()
       void flow.setViewport(decision.viewport, { duration: 0 })
@@ -114,10 +114,9 @@ export function useGenerationCanvasReactFlowHostEffects({
     // 聚焦跳转也走我们自己的调度器：React Flow 的 setCenter({ duration }) 同样是 d3 过渡，
     // 撞上 pane 那一帧 0×0 的 extent 缓存就会算出 NaN 视口，被打断时 promise 也永不结算。
     const host = hostRef.current
-    const stage = host?.getBoundingClientRect()
-    if (host && stage) {
+    if (host) {
       // 对焦框住的是「节点 + 选中后出现的生成框」，可见区要扣掉浮层（浮动 Agent 窗、迷你画面窗、缩放条、工具条）。
-      const view = resolveFreeViewRect(stage, collectCanvasOverlayRects(host, stage))
+      const view = editingView(host)
       const next = resolveCanvasFocusViewport({
         node: { x: decision.node.position.x, y: decision.node.position.y, width: size.width, height: size.height },
         composer: composerFocusFootprint(decision.node.kind),
@@ -127,7 +126,7 @@ export function useGenerationCanvasReactFlowHostEffects({
       animateViewportTo(next.zoom, { x: next.x, y: next.y }, 220)
     }
     return
-  }, [activeCategoryId, allNodes, animateViewportTo, cancelViewportAnimation, flow, focusRequest, hostRef, nodes, setFocusFlashNodeId, setLiveViewport])
+  }, [activeCategoryId, allNodes, animateViewportTo, cancelViewportAnimation, flow, focusRequest, hostRef, nodes, onViewportSettled, setFocusFlashNodeId])
 
   React.useEffect(() => () => {
     if (focusFlashTimerRef.current !== null) window.clearTimeout(focusFlashTimerRef.current)
@@ -139,18 +138,25 @@ export function useGenerationCanvasReactFlowHostEffects({
   React.useEffect(() => {
     const host = hostRef.current
     if (!host) return undefined
+    // 新东西落在可见区要知道「可见区多大」：store 层的 addNode 够不到这个组件，要用时现调这里登记的量法（canvasVisibleArea）。
+    // 「空地」= 扣掉底部停靠条和浮层后最大的一块，对焦、「适应」用的同一个 editingView，新节点连底栏要落在这块里。
+    const unregister = registerCanvasViewMeasure(() => {
+      const rect = host.getBoundingClientRect()
+      return { stage: { width: rect.width, height: rect.height }, free: editingView(host) }
+    })
     const updateSize = () => {
       const rect = host.getBoundingClientRect()
       setStageSize({ width: rect.width, height: rect.height })
-      // 新东西落在可见区要知道「可见区多大」：store 层的 addNode 够不到这个组件，读的是这份发布值（canvasVisibleArea）。
-      // 同时发布「空地」（扣掉底部停靠条和浮层后最大的一块，对焦用的同一个算法），新节点连底栏要落在这块里。
-      const free = resolveFreeViewRect(rect, collectCanvasOverlayRects(host, rect))
-      publishCanvasStageSize({ width: rect.width, height: rect.height }, free)
+      // 尺寸一变就量一次：画布随后被藏起来时，「最后一次在屏上量到的」至少和最后的尺寸一致。
+      readCanvasView()
     }
     updateSize()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateSize)
     observer?.observe(host)
-    return () => observer?.disconnect()
+    return () => {
+      observer?.disconnect()
+      unregister()
+    }
   }, [hostRef, setStageSize])
 
   React.useEffect(() => {
@@ -211,4 +217,39 @@ export function useBrowserAssetImportEffects({
       handleImport(assets)
     })
   }, [handleImport])
+}
+
+/**
+ * 把 store 记住的视口同步给 React Flow（仅在切分类或外部还原真不一致时直接写入），
+ * 并识别紧随其后的无来源事件 onMoveEnd 回声。
+ */
+export function useFlowViewportStoreSync(input: {
+  activeCategoryId: string
+  viewport: Viewport
+  flow: Pick<ReactFlowInstance<GenerationFlowNode, GenerationFlowEdge>, 'getViewport' | 'setViewport'>
+  cancelViewportAnimation: () => void
+  onSynced: (viewport: Viewport) => void
+}): (next: Viewport) => boolean {
+  const { activeCategoryId, viewport, flow, cancelViewportAnimation, onSynced } = input
+  const appliedViewportKeyRef = React.useRef(`${activeCategoryId}:${viewport.x}:${viewport.y}:${viewport.zoom}`)
+  const storeSyncEchoRef = React.useRef<Viewport | null>(null)
+  const isStoreSyncEcho = React.useCallback((next: Viewport) => {
+    const echo = storeSyncEchoRef.current
+    storeSyncEchoRef.current = null
+    return Boolean(echo) && Math.abs(echo!.x - next.x) < 0.5 && Math.abs(echo!.y - next.y) < 0.5 && Math.abs(echo!.zoom - next.zoom) < 1e-3
+  }, [])
+
+  React.useEffect(() => {
+    const nextKey = `${activeCategoryId}:${viewport.x}:${viewport.y}:${viewport.zoom}`
+    if (appliedViewportKeyRef.current === nextKey) return
+    appliedViewportKeyRef.current = nextKey
+    onSynced(viewport)
+    const current = flow.getViewport()
+    if (Math.abs(current.x - viewport.x) < 0.5 && Math.abs(current.y - viewport.y) < 0.5 && Math.abs(current.zoom - viewport.zoom) < 1e-3) return
+    cancelViewportAnimation()
+    storeSyncEchoRef.current = viewport
+    void flow.setViewport(viewport, { duration: 0 })
+  }, [activeCategoryId, cancelViewportAnimation, flow, onSynced, viewport])
+
+  return isStoreSyncEcho
 }

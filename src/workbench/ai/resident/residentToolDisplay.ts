@@ -159,6 +159,8 @@ const VERB_DISPLAY = {
   cancel_job: { name: 'agentResident.toolJobCancel', summary: 'agentResident.toolJobCancelSummary' },
   export_video: { name: 'agentResident.toolExport', summary: 'agentResident.toolExportSummary' },
   preview_timeline: { name: 'agentResident.toolTimelinePreview', summary: 'agentResident.toolTimelinePreviewSummary' },
+  read_transcript: { name: 'agentResident.toolTranscriptRead', summary: 'agentResident.toolTranscriptReadSummary' },
+  find_transcript: { name: 'agentResident.toolTranscriptFind', summary: 'agentResident.toolTranscriptFindSummary' },
 } as const satisfies Record<string, { name: TranslationKey; summary: TranslationKey }>
 
 /** 只有一个动词的契约：契约 id 与动词说同一句话（审批卡 / 工具条可能拿契约 id 来问）。 */
@@ -205,6 +207,7 @@ export function readableToolName(t: Translate, name: string, rawArgs?: unknown):
   if (undoSurfaceOf(name, args)) return t('agentResident.toolUndo')
   if (normalized.includes('timeline.write') || normalized.includes('timeline_edit')) return t('agentResident.toolTimelineWrite')
   if (normalized.includes('asset.read') || normalized.includes('media_query')) return t('agentResident.toolAssetRead')
+  if (normalized.includes('transcript.read') || normalized.includes('transcript_read')) return t('agentResident.toolTranscriptRead')
   if (normalized.includes('production.artifact')) return t('agentResident.toolArtifactRevise')
   if (normalized.includes('production.run.read') || normalized.includes('generation.run.read')) return t('agentResident.toolProductionRead')
   if (normalized.includes('generation.context.read')) return t('agentResident.toolModelsRead')
@@ -212,23 +215,15 @@ export function readableToolName(t: Translate, name: string, rawArgs?: unknown):
   if (normalized.includes('model.setup.open')) return t('agentResident.toolModelSetup')
   // 接模型的两口（#754）：连/交卡/显示隐藏说「接入模型」，永久删除单独说一句——
   // 面板上这两件事长得一样的话，用户就分不出「他在接」和「他在删」。
-  if (normalized.includes('model.onboarding.remove') || normalized.includes('remove_model_provider')) {
-    return t('agentResident.toolModelRemove')
-  }
+  if (normalized.includes('model.onboarding.remove') || normalized.includes('remove_model_provider')) return t('agentResident.toolModelRemove')
   // 2026-09-21 通用反问。它在面板上必须有自己的名字：用户看到的那一行是
   // 「它在问我一句话」，而不是一个工具在跑——这也是 residentToolDisplay 那两条
   // 「每个工具/每个契约都得有人话名」的断言存在的理由。
-  if (normalized.includes('agent.ask') || normalized.includes('ask_user')) {
-    return t('agentResident.toolAsk')
-  }
-  if (normalized.includes('model.onboarding.setup') || normalized.includes('connect_model_provider')) {
-    return t('agentResident.toolModelSetup')
-  }
+  if (normalized.includes('agent.ask') || normalized.includes('ask_user')) return t('agentResident.toolAsk')
+  if (normalized.includes('model.onboarding.setup') || normalized.includes('connect_model_provider')) return t('agentResident.toolModelSetup')
   // 2026-09-21 合并 ①：试跑是**花钱**的那一口（一次真实生成），不能和「接入模型」共用一句话——
   // 面板上长得一样，用户就分不出「他在接」和「他在花我的钱」。和上面 remove 单列是同一条理由。
-  if (normalized.includes('model.onboarding.try') || normalized.includes('try_model')) {
-    return t('agentResident.toolModelTry')
-  }
+  if (normalized.includes('model.onboarding.try') || normalized.includes('try_model')) return t('agentResident.toolModelTry')
   if (normalized.includes('production.run.write')) return t('agentResident.toolProductionWrite')
   if (normalized.includes('skill.read')) return t('agentResident.toolSkillRead')
   if (normalized.includes('skill.write')) return t('agentResident.toolSkillWrite')

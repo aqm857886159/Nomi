@@ -8,7 +8,7 @@ import { PICKER_STATES } from './states/01-picker'
 import { SETTINGS_STATES } from './states/02-settings'
 import type { LabState } from '../labScreen'
 
-export { STAGE_WIDTH, STAGE_HEIGHT } from './vendorOrderLabKit'
+
 
 export const VENDOR_ORDER_STATES: readonly LabState[] = [
   ...PICKER_STATES,

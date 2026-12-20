@@ -16,6 +16,11 @@
 
 import path from 'node:path'
 
+import {
+  CONTEXT_ATTRIBUTION_SINCE,
+  normalizeContextAttribution,
+  validateContextAttribution,
+} from './lib/context-attribution.mjs'
 import { META_FILE, readEntryDirectory, readEntryDirectoryAtRef, refuseRetiredFile } from './lib/entryDirectory.mjs'
 
 // ── 存储形状（2026-10-07）：一条一个文件 ─────────────────────────────────────────────────────────
@@ -139,12 +144,26 @@ export function contractErrors(entry, { exists, read }) {
   if (typeof file !== 'string' || !CONTRACT_PATH.test(file)) return [`${label}: fixed 必须带根因合同（rootCauseContract: docs/fixes/<日期>-<名字>.root-cause.json）`]
   if (!exists(file)) return [`${label}: 根因合同不存在：${file}`]
   let contract
-  try { contract = JSON.parse(read(file)) } catch { return [`${label}: 根因合同不是合法 JSON：${file}`] }
+  let source
+  try {
+    source = read(file)
+    contract = JSON.parse(source)
+  } catch {
+    return [`${label}: 根因合同不是合法 JSON：${file}`]
+  }
   const errors = []
+  if (contract?.context !== undefined) {
+    errors.push(...validateContextAttribution(contract.context, { label: `${label} 关联合同(${file})`, required: true }))
+    const recorded = normalizeContextAttribution(entry.context)
+    const linked = normalizeContextAttribution(contract.context)
+    if (recorded.status === 'valid' && linked.status === 'valid' && recorded.kind !== linked.kind) {
+      errors.push(`${label}: context.kind（${recorded.kind}）与关联合同 ${file} 的 context.kind（${linked.kind}）冲突`)
+    }
+  }
   if (!DETECTED_BY.includes(contract?.detected_by)) errors.push(`${label}: 根因合同缺 detected_by（${DETECTED_BY.join(' / ')}）：${file}`)
   if (!contract?.prevention || typeof contract.prevention !== 'object' || !contract.prevention.kind) errors.push(`${label}: 根因合同没有结构性预防（prevention）：${file}`)
   const checkFile = entry.classCheck?.file
-  if (typeof checkFile === 'string' && checkFile && !read(file).includes(checkFile)) {
+  if (typeof checkFile === 'string' && checkFile && !source.includes(checkFile)) {
     errors.push(`${label}: 根因合同里没有点名这条类检查（${checkFile}）——合同和检查要互相指得到：${file}`)
   }
   return errors
@@ -180,6 +199,9 @@ export function validateEscapeLedger(ledger, { today, exists = () => true, read 
     if (categories && !categories[entry.category]) errors.push(`${label}: category「${entry.category}」没在 categories 里登记`)
     if (typeof entry.problem !== 'string' || entry.problem.trim().length < 8) errors.push(`${label}: problem 必须写清用户碰到了什么（原话级，≥8 字）`)
     if (!DATE_ONLY.test(entry.since ?? '')) errors.push(`${label}: since 必须是 YYYY-MM-DD（入账日，candidate 停留时长从这天数）`)
+    const requiresContext =
+      Boolean(DATE_ONLY.test(entry.since ?? '') && entry.since >= CONTEXT_ATTRIBUTION_SINCE) || entry.context !== undefined
+    errors.push(...validateContextAttribution(entry.context, { label, required: requiresContext }))
     if (!STATUS_VALUES.includes(entry.status)) { errors.push(`${label}: status 必须是 ${STATUS_VALUES.join(' / ')}`); continue }
     for (const field of ['evidence', 'completionCommits', 'ironLaws', 'useCases', 'fullWalkJourneys', 'existingInvariants']) {
       if (!Array.isArray(entry[field])) errors.push(`${label}: ${field} 必须是数组`)

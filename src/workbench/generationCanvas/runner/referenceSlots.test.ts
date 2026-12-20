@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
+import { NODE_KIND_CONNECTS, validateReferenceEdge } from '../../../../electron/shared/canvas/edgeAdmission'
 import * as referenceCapabilities from '../agent/referenceEdgeCapability'
-import { resolveReferenceSlots, decideArrayReferenceRemoval, findOrphanArrayReferences } from './referenceSlots'
+import * as referenceLayout from './nodeReferenceLayout'
+import { canFitReferenceEdge, resolveReferenceSlots, decideArrayReferenceRemoval, findOrphanArrayReferences } from './referenceSlots'
+import { resolveCanvasReferenceConnection } from '../model/canvasReferenceConnection'
+import { resolveGenerationReferences } from './generationReferenceResolver'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 function node(
@@ -26,15 +31,65 @@ function target(kind: string, archetypeId: string, modeId: string, meta?: Record
   return node('tgt', kind, { archetypeId, modeId, meta })
 }
 
+describe('generic reference admission and capacity', () => {
+  const assets = ['image', 'video', 'audio'] as const
+  it.each(Object.keys(NODE_KIND_CONNECTS))('agrees on every reference source for %s', (kind) => {
+    const dest = node('target', kind)
+    const { slots } = referenceLayout.genericReferenceLayout(kind)
+    for (const asset of assets) {
+      const source = node('source', asset)
+      const admitted = validateReferenceEdge(source, dest, 'reference').ok
+      expect({
+        slot: slots.some(slot => referenceCapabilities.SLOT_ACCEPTS[slot.kind].includes(asset)),
+        capacity: canFitReferenceEdge(source, dest, [source, dest], [], 'reference'),
+        fromSource: referenceCapabilities.connectionCreateVerdictsForSource(source, [dest.kind])[0].ok,
+        toTarget: referenceCapabilities.connectionCreateVerdictsForTarget(dest, [asset])[0].ok,
+      }, `${asset} -> ${kind}`).toEqual({ slot: admitted, capacity: admitted, fromSource: admitted, toTarget: admitted })
+    }
+  })
+
+  it('reserves one generic video relay for extraction without sending its video URL as an image', () => {
+    const source = node('video', 'video', { url: 'https://media.test/video.mp4' })
+    const dest = node('target', 'video')
+    const other = node('other', 'video')
+    const nodes = [source, other, dest]
+    expect(canFitReferenceEdge(source, dest, nodes, [], 'first_frame')).toBe(true)
+    expect(resolveCanvasReferenceConnection(source, dest, nodes, [], 'first_frame')).toEqual({ ok: true, mode: 'first_frame' })
+    const edges = [{ id: 'relay', source: source.id, target: dest.id, mode: 'first_frame' as const }]
+    expect(canFitReferenceEdge(other, dest, nodes, edges, 'first_frame')).toBe(false)
+    const refs = resolveGenerationReferences(dest, { nodes, edges })
+    expect(refs.relayFromVideoUrl).toBe(source.result?.url)
+    expect(refs.firstFrameUrl).toBeUndefined()
+    expect(refs.referenceVideos).toEqual([])
+  })
+
+  it.each(assets)('connects only images to a text card through the store (%s)', (asset) => {
+    const source = node('source', asset)
+    const dest = node('target', 'text')
+    const nodes = [source, dest]
+    const accepts = asset === 'image'
+    expect(validateReferenceEdge(source, dest, 'reference').ok).toBe(accepts)
+    expect(referenceLayout.genericReferenceLayout('text').slots.map(slot => slot.kind)).toEqual(['image_ref'])
+    expect(canFitReferenceEdge(source, dest, nodes, [], 'reference')).toBe(accepts)
+    expect(resolveCanvasReferenceConnection(source, dest, nodes, []).ok).toBe(accepts)
+    const store = useGenerationCanvasStore.getState
+    store().restoreSnapshot({ nodes, edges: [], groups: [] })
+    store().startConnection(source.id, 'right')
+    expect(store().connectToNode(dest.id).ok).toBe(accepts)
+    expect(store().edges.map(({ source, target, mode }) => [source, target, mode]))
+      .toEqual(accepts ? [['source', 'target', 'reference']] : [])
+  })
+})
+
 describe('resolveReferenceSlots — 能力驱动单一真相源', () => {
   it('preserves connected and uploaded references when the provider has not published a cap', () => {
     const urls = Array.from({ length: 20 }, (_, i) => `https://cdn/ref-${i}.png`)
     const tgt = target('video', 'runway-gen4.5', 'i2v', { referenceImageUrls: urls.slice(1) })
     const archetype = referenceCapabilities.archetypeForNode(tgt)!
-    const spy = vi.spyOn(referenceCapabilities, 'archetypeForNode').mockReturnValue({
+    const spy = vi.spyOn(referenceLayout, 'nodeReferenceArm').mockReturnValue({ kind: 'archetype', archetype: {
       ...archetype,
       modes: archetype.modes.map(mode => ({ ...mode, slots: mode.slots.map(slot => ({ ...slot, max: undefined })) })),
-    })
+    } })
     try {
       const image = node('source', 'image', { url: urls[0] })
       const slots = resolveReferenceSlots(tgt, [image, tgt], [{ id: 'edge', source: image.id, target: tgt.id }])
@@ -184,9 +239,23 @@ describe('resolveReferenceSlots — 能力驱动单一真相源', () => {
     expect(slots[0].fills[0].origin).toEqual({ type: 'edge', sourceNodeId: 'a', semantic: 'first_frame' })
   })
 
-  it('无档案节点（未知/未设模型）→ []（交旧 image-url 启发式路径兜，本函数不接管）', () => {
+  // 三臂（nodeReferenceLayout）：没档案、不是 ComfyUI 的节点（没选模型 / 自定义中转）有通用列表格——每种媒体一个、不设上限，
+  // 连线和列表全落进来（以前返回 []，列表里的图「既不显示也不发送」，提示词库放上画布看不见参考图）。
+  it('无档案节点（未设模型 / 中转）→ 通用列表格：每种媒体一个、不设上限，连线和列表全在用', () => {
     const plain = node('p', 'video')
-    expect(resolveReferenceSlots(plain, [plain], [])).toEqual([])
+    expect(resolveReferenceSlots(plain, [plain], []).map((slot) => [slot.slotKind, slot.max, slot.fills.length]))
+      .toEqual([['image_ref', undefined, 0], ['video_ref', undefined, 0], ['audio_ref', undefined, 0]])
+    const urls = Array.from({ length: 12 }, (_, i) => `https://cdn/u${i}.png`)
+    const relay = node('r', 'video', { meta: { modelKey: 'my-relay', modelVendor: 'custom-openai-relay', referenceImageUrls: urls } })
+    const img = node('img1', 'image', { url: 'https://cdn/edge.png' })
+    const image = resolveReferenceSlots(relay, [img, relay], [{ id: 'e1', source: 'img1', target: 'r', mode: 'reference' }])
+      .find((slot) => slot.slotKind === 'image_ref')!
+    expect(image.fills.map((fill) => fill.url)).toEqual(['https://cdn/edge.png', ...urls])
+  })
+
+  it('ComfyUI 工作流 → 零格（只认声明的参数槽，列表一格不落）', () => {
+    const comfy = node('c', 'video', { meta: { modelKey: 'my-flow', modelVendor: 'comfyui-local', referenceImageUrls: ['https://cdn/u.png'] } })
+    expect(resolveReferenceSlots(comfy, [comfy], [])).toEqual([])
   })
 
   it('没放任何输入 → 文生，没有参考槽（[]）', () => {

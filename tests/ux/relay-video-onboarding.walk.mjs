@@ -8,12 +8,12 @@ import { expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { startRelayVideoFixture, relayDeclaration, RELAY_CASES, FAKE_RELAY_KEY } from './_relayVideoFixture.mjs'
 import { relayModelClient, captureRelayScreen, prepareRelayVideo, generateRelayVideo, createRelayProject } from './_relayVideoWalk.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const cases = process.env.NOMI_RELAY_CASES_FILE ? JSON.parse(fs.readFileSync(process.env.NOMI_RELAY_CASES_FILE, 'utf8')) : RELAY_CASES
 const shape = process.env.NOMI_RELAY_SHAPE || 'plural-url'
 const locale = process.env.NOMI_RELAY_LOCALE || 'zh-CN'
-const evidence = path.resolve(process.env.NOMI_RELAY_EVIDENCE_DIR || '.tmp/relay-video-onboarding')
-fs.mkdirSync(evidence, { recursive: true })
+const evidence = walkEvidenceDir({ configured: process.env.NOMI_RELAY_EVIDENCE_DIR, absolute: true })
 const target = cases.find((m) => m.id === process.env.NOMI_RELAY_TARGET) ?? cases[2] ?? cases[0]
 const relay = await startRelayVideoFixture({ shape, models: cases, listedIds: cases.filter((m) => m.id !== target.id).map((m) => m.id) })
 const walk = await createRuntimeWalk('relay-video-onboarding', { env: { NOMI_WALK_ALLOW_ORIGINS: '', NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: relay.baseUrl } })

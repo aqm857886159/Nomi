@@ -18,13 +18,13 @@ import type {
   ContextUsage,
   InterventionData,
   QueueRowData,
-  TaskCardData,
   ToolReceipt,
   V4ComposerReference,
 } from '../../../workbench/ai/v4/agentPanelV4Types'
 import type { V4FlowItem } from '../../../workbench/ai/v4/AgentPanelV4Panel'
 import type { V4CommandRow, V4ModelRow } from '../../../workbench/ai/v4/AgentPanelV4Composer'
 import { reasoningRow } from '../../../workbench/ai/v4/agentPanelV4ModelRows'
+import { catalogModelBrandIcon, chatModelBrandIcon } from '../../../config/modelFamilyIcons'
 import type { LaneViewModelLabels } from '../../../workbench/ai/lane/laneViewModel'
 import { providerFailureText } from '../../../workbench/ai/lane/laneCommandFailure'
 
@@ -109,12 +109,6 @@ export function labViewModelLabels(fx: ReturnType<typeof useV4Fixtures>, toolLab
     // 3c 的重试行：两个数由调用方填（语序问题），这一格永不渲染重试行，给最朴素的形状。
     retryLabel: (attempt, maxAttempts) => `${attempt}/${maxAttempts}`,
     unknown: fx.t('agentPanelV4.contextUnknown'),
-    // 任务卡的三个词条。这一格只画工具收据，一条 task 段都没有，所以它们永远不会被渲染——
-    // 但类型要求穷尽，而穷尽正是它的价值：哪天这一格接上任务卡，缺的那句话是编译错误，
-    // 不是画面上的一块空白。
-    taskTitle: fx.t('agentPanelV4.taskRun'),
-    formatStages: (done, total) => fx.t('agentPanelV4.taskStages', { done, total }),
-    taskUnknown: fx.t('agentPanelV4.taskUnknown'),
     attachmentUnavailable: fx.t('agentPanelV4.attachmentUnavailable'),
     answered: fx.t('agentPanelV4.questionAnswered'),
     // 技能名。这一格的转录里一条用户消息都没有，所以永远查不到它——但类型要求穷尽，
@@ -191,7 +185,7 @@ function buildFixtures(t: TFunction) {
       label: t('agentPanelV4.fixtureGenVideo'),
       action: 'video',
       status: 'output-error',
-      trailing: t('agentPanelV4.taskStatus.failed'),
+      trailing: t('agentPanelV4.toolStatus.outputError'),
     } satisfies ToolReceipt,
     stopped: {
       label: t('agentPanelV4.fixtureGenImages'),
@@ -226,70 +220,6 @@ function buildFixtures(t: TFunction) {
       status: 'output-available',
       trailing: '',
     } satisfies ToolReceipt,
-  }
-
-  const tasks: Record<string, TaskCardData> = {
-    queued: {
-      title: t('agentPanelV4.fixtureGenImageOne'),
-      action: 'image',
-      status: 'queued',
-      trailing: t('agentPanelV4.fixtureQueuePos'),
-    },
-    running: {
-      title: t('agentPanelV4.fixtureGenImageOne'),
-      action: 'image',
-      status: 'running',
-      trailing: t('agentPanelV4.fixtureRunningSeconds'),
-      excerpt: t('agentPanelV4.fixtureExcerpt'),
-      params: ['GPT Image 2', '16:9', '2K'],
-      progress: 45,
-    },
-    complete: {
-      title: t('agentPanelV4.fixtureGenImagesThree'),
-      action: 'image',
-      status: 'complete',
-      trailing: t('agentPanelV4.fixtureCostThree'),
-      candidates: [{ tag: t('agentPanelV4.adopt'), adopted: true }, { tag: '2' }, { tag: '3' }],
-      footnote: t('agentPanelV4.fixtureAdoptHint'),
-      undoable: true,
-    },
-    failed: {
-      title: t('agentPanelV4.fixtureGenVideo'),
-      action: 'video',
-      status: 'failed',
-      error: t('agentPanelV4.fixtureVendorFailure'),
-      errorAction: t('agentPanelV4.fixtureRetryOtherModel'),
-    },
-    stopped: {
-      title: t('agentPanelV4.fixtureGenVideo'),
-      action: 'video',
-      status: 'stopped',
-      trailing: t('agentPanelV4.fixtureFramesDone'),
-    },
-    fourRefs: {
-      title: t('agentPanelV4.fixtureGenImages'),
-      action: 'image',
-      status: 'running',
-      trailing: t('agentPanelV4.fixtureCostFour'),
-      params: ['NanoBanana 2', '16:9', '2K'],
-      // 角标逐字照画布 FlowGeneration 板：前两张已完成、第三张在跑、第四张排队。
-      candidates: [
-        { tag: '1 ✓' },
-        { tag: '2 ✓', adopted: true },
-        { tag: '3 …', pending: true },
-        { tag: `4 ${t('agentPanelV4.taskStatus.queued')}`, pending: true },
-      ],
-      progress: 50,
-      footnote: t('agentPanelV4.fixtureOnCanvasHint'),
-    },
-    trimApplied: {
-      title: t('agentPanelV4.fixtureTrimAndShift'),
-      action: 'edit',
-      status: 'complete',
-      trailing: t('agentPanelV4.fixtureNoCharge'),
-      footnote: t('agentPanelV4.fixtureTwoEditsUndo'),
-      undoable: true,
-    },
   }
 
   const slots: Record<string, InterventionData> = {
@@ -526,14 +456,12 @@ function buildFixtures(t: TFunction) {
     ],
     generation: [
       { kind: 'user', text: t('agentPanelV4.fixtureUserRefs') },
-      { kind: 'task', task: tasks.fourRefs },
       { kind: 'user', text: t('agentPanelV4.fixtureUserToVideo'), chips: [chips.shot] },
     ],
     preview: [
       { kind: 'user', text: t('agentPanelV4.fixtureUserTrim'), chips: [chips.clip] },
       { kind: 'tool', receipt: receipts.done },
       { kind: 'assistant', text: t('agentPanelV4.fixtureAssistantTrim'), status: 'complete' },
-      { kind: 'task', task: tasks.trimApplied },
       { kind: 'user', text: t('agentPanelV4.fixtureUserThreeEdits') },
       { kind: 'tool', receipt: receipts.draftEdits },
     ],
@@ -542,8 +470,6 @@ function buildFixtures(t: TFunction) {
       { kind: 'user', text: t('agentPanelV4.fixtureUserTrim') },
       { kind: 'tool', receipt: receipts.done },
       { kind: 'assistant', text: t('agentPanelV4.fixtureAssistantTrim'), status: 'complete' },
-      { kind: 'task', task: tasks.complete },
-      { kind: 'task', task: tasks.failed },
     ],
   }
 
@@ -556,28 +482,74 @@ function buildFixtures(t: TFunction) {
   const reasoning = reasoningRow({ supportedLevels: ['low', 'medium', 'high', 'xhigh', 'max'], level: 'high', canTurnOff: false }, undefined, t)
   const modelRows: readonly V4ModelRow[] = [
     {
+      kind: 'chat',
       slot: t('agentPanelV4.modelChat'),
       group: 'agent',
       name: t('agentPanelV4.chatModel'),
       selectedValue: 'chat',
-      options: [{ value: 'chat', label: t('agentPanelV4.chatModel') }],
+      options: [
+        {
+          value: 'chat',
+          label: t('agentPanelV4.chatModel'),
+          icon: chatModelBrandIcon({ label: t('agentPanelV4.chatModel'), modelKey: 'gpt-6-astra' }),
+          description: `APIMart · ${t('agentPanelV4.modelCapabilityVision')}`,
+        },
+        {
+          value: 'claude',
+          label: 'Claude Sonnet 5.5',
+          icon: chatModelBrandIcon({ label: 'Claude Sonnet 5.5', modelKey: 'claude-sonnet-5-5' }),
+          description: `APIMart · ${t('agentPanelV4.modelCapabilityVision')}`,
+        },
+        {
+          value: 'deepseek',
+          label: 'DeepSeek V4 Pro',
+          icon: chatModelBrandIcon({ label: 'DeepSeek V4 Pro', modelKey: 'deepseek-v4-pro' }),
+          description: 'APIMart',
+        },
+      ],
     },
     ...(reasoning ? [reasoning] : []),
     {
+      kind: 'image',
       slot: t('agentPanelV4.imageDefault'),
       group: 'generation',
       name: t('agentPanelV4.imageModel'),
       cost: t('agentPanelV4.imagePrice'),
       selectedValue: 'image',
-      options: [{ value: '', label: t('agentPanelV4.modelAuto') }, { value: 'image', label: t('agentPanelV4.imageModel') }],
+      options: [
+        {
+          value: '',
+          label: t('agentPanelV4.modelAuto'),
+          description: t('agentPanelV4.modelAutoCurrent', { model: t('agentPanelV4.imageModel') }),
+        },
+        {
+          value: 'image',
+          label: t('agentPanelV4.imageModel'),
+          icon: catalogModelBrandIcon({ label: t('agentPanelV4.imageModel'), modelKey: 'gemini-nano-banana-2.1' }),
+          trailing: t('agentPanelV4.imagePrice'),
+        },
+      ],
     },
     {
+      kind: 'video',
       slot: t('agentPanelV4.videoDefault'),
       group: 'generation',
       name: t('agentPanelV4.videoModel'),
       cost: t('agentPanelV4.videoPrice'),
       selectedValue: 'video',
-      options: [{ value: '', label: t('agentPanelV4.modelAuto') }, { value: 'video', label: t('agentPanelV4.videoModel') }],
+      options: [
+        {
+          value: '',
+          label: t('agentPanelV4.modelAuto'),
+          description: t('agentPanelV4.modelAutoCurrent', { model: t('agentPanelV4.videoModel') }),
+        },
+        {
+          value: 'video',
+          label: t('agentPanelV4.videoModel'),
+          icon: catalogModelBrandIcon({ label: t('agentPanelV4.videoModel'), modelKey: 'kling-v4' }),
+          trailing: t('agentPanelV4.videoPrice'),
+        },
+      ],
     },
   ]
 
@@ -624,5 +596,5 @@ function buildFixtures(t: TFunction) {
     { id: 'prompt:ad', name: t('agentPanelV4.skillAd'), command: '/product-ad', desc: t('agentPanelV4.skillAdDesc'), section: t('agentPanelV4.sectionPrompts') },
   ]
 
-  return { context, receipts, tasks, slots, queues, chips, flows, retryStretch, modelRows, commandRows, commandCategories, t }
+  return { context, receipts, slots, queues, chips, flows, retryStretch, modelRows, commandRows, commandCategories, t }
 }

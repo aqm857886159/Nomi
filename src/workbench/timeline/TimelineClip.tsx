@@ -165,6 +165,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         endFrame: clip.endFrame,
       }
       const draggedLen = Math.max(1, dragged.endFrame - dragged.startFrame)
+      const baseTimeline = store.timeline
       let captured: symbol | undefined
 
       setIsDragging(true)
@@ -212,8 +213,8 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
             for (const origin of origins) positions[origin.id] = Math.max(0, origin.startFrame + delta)
             useWorkbenchStore.getState().moveTimelineClips(positions, { commit: false })
           } else {
-            // 单片：合法落位（撞了滑入最近空位，不弹回）
-            useWorkbenchStore.getState().moveTimelineClip(clip.id, desiredStart, { commit: false })
+            // 单片：从手势起点出发按序插入（落空位原样放下；压到别的片段 / 越过片尾就插进顺序位置）
+            useWorkbenchStore.getState().dragTimelineClipTo(baseTimeline, clip.id, desiredStart)
           }
         },
         // 松手落盘一次（commit:true）
@@ -336,12 +337,12 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           setCutPx(null)
           return
         }
-        // 刚拖动过则不把这次 pointerup 当作点击（避免拖完误跳 playhead）
+        // 片段上的点击一律不冒泡到轨道空白点击（否则 playhead 跳到松手处）；刚拖过的这次也不当点击。
+        event.stopPropagation()
         if (didDragRef.current) {
           didDragRef.current = false
           return
         }
-        event.stopPropagation()
         const store = useWorkbenchStore.getState()
         if (event.shiftKey || event.metaKey || event.ctrlKey) {
           // 多选：切换本 clip 的选中，不移动 playhead

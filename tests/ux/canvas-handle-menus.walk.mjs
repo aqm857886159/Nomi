@@ -15,19 +15,20 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { canvasAddBar, canvasAddMoreMenu, canvasResetView } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
 const locale = argValue('--locale', 'zh-CN')
 const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
 const zh = locale !== 'en'
-const evidence = makeTempDir('nomi-handle-menus-evidence-')
+const evidence = walkEvidenceDir()
 process.env.EVIDENCE_DIR = evidence
 
 const temp = makeTempDir('nomi-handle-menus-')
@@ -37,8 +38,8 @@ const projectRoot = path.join(projectsDir, projectId)
 const assetsDir = path.join(projectRoot, 'assets/generated')
 fs.mkdirSync(assetsDir, { recursive: true })
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
-execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360', '-frames:v', '1', path.join(assetsDir, 'street.png')], { stdio: 'pipe' })
-execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', 'smptebars=size=640x360', '-frames:v', '1', path.join(assetsDir, 'portrait.png')], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'testsrc2=size=640x360', '-frames:v', '1', path.join(assetsDir, 'street.png')], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'smptebars=size=640x360', '-frames:v', '1', path.join(assetsDir, 'portrait.png')], { stdio: 'pipe' })
 const url = (file) => `nomi-local://asset/${projectId}/assets/generated/${file}`
 const media = (id, file) => ({ id: `${id}-result`, type: 'image', url: url(file), createdAt: 1 })
 

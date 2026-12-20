@@ -16,24 +16,25 @@
  */
 import { z } from "zod";
 
+import { hasUnsafeRemovalCharacters } from "../contracts/providerRemovalConfirm";
 import type { CapabilityContract } from "./capabilityContract";
 
 /** 一张声明卡最大 512KB（与旧 `proposal.adapterDraft` 同一上限，传输层用字符串承载）。 */
 const MAX_DECLARATION_TEXT = 512 * 1024;
 
 const setupIdField = z.string().trim().min(1).max(200)
-  .describe("The setup handle returned by connect_provider; nomi_read target=setup reports its state.");
+  .describe("From connect_provider. Check via nomi_read target=setup.");
 
 /**
  * 同一个对外工具里同名字段必须**同形**（`projectMcpTool` 的 mergeFieldSchema 装配期抛）——
  * 那条规则不是审美：两个动词对同一个字段各写一份描述，模型读到的就是两种说法。
  */
 const vendorKeyField = z.string().trim().min(1).max(160)
-  .describe("Connection id, exactly as nomi_read target=models returned it.");
+  .describe("Copy ID from nomi_read target=models.");
 
 /** 同名同形（`mergeFieldSchema` 装配期抛）：两个动作各写一份描述 = 模型读到两种说法。 */
 const providerNameField = z.string().trim().min(1).max(240)
-  .describe("Provider display name. Required when connecting a new provider; on a declaration it names the connection the card creates.");
+  .describe("Required for new providers. Names the declared connection.");
 
 /**
  * 每个 action 模型要填的那一部分（**带描述**）。
@@ -46,10 +47,10 @@ export const MODEL_SETUP_ACTION_FIELDS = {
   connect_provider: z.object({
     name: providerNameField.optional(),
     vendorKey: vendorKeyField.optional(),
-    docs: z.string().max(65_536).optional().describe("API documentation: the text itself, or one http(s) URL per line."),
-    suggestedBaseUrl: z.string().trim().min(1).max(2_000).optional().describe("Address suggestion. It is only pre-filled on the credential page; the user confirms it by saving, and Nomi binds the key to it."),
-    proxyEnabled: z.boolean().optional().describe("Turn this connection's already-saved proxy on or off. The proxy URL itself is never an argument."),
-    reissueKey: z.boolean().optional().describe("Reopen the credential page for an existing connection so the user can paste a new key."),
+    docs: z.string().max(65_536).optional().describe("API docs text or one HTTP(S) URL per line."),
+    suggestedBaseUrl: z.string().trim().min(1).max(2_000).optional().describe("Prefill only. The user binds the key to this URL by saving in Nomi."),
+    proxyEnabled: z.boolean().optional().describe("Toggle saved proxy. Never supply its URL."),
+    reissueKey: z.boolean().optional().describe("Reopen the existing connection's key page."),
   }).strict(),
   submit_declaration: z.object({
     /**
@@ -63,7 +64,7 @@ export const MODEL_SETUP_ACTION_FIELDS = {
      */
     vendorKey: vendorKeyField.optional(),
     name: providerNameField.optional(),
-    declaration: z.string().min(2).max(MAX_DECLARATION_TEXT).describe("The whole declaration card as JSON text, including its provider block. Its shape is the contractSchema returned by nomi_read target=onboarding_kit, which also carries worked examples."),
+    declaration: z.string().min(2).max(MAX_DECLARATION_TEXT).describe("Full JSON text including provider. See contractSchema and examples in nomi_read target=onboarding_kit."),
   }).strict(),
   /**
    * 密钥的**第二个入口**（09-21 用户拍板）：默认引导仍是用户自己在 Nomi 的贴 key 页粘，
@@ -76,12 +77,12 @@ export const MODEL_SETUP_ACTION_FIELDS = {
    */
   set_key: z.object({
     vendorKey: vendorKeyField,
-    apiKey: z.string().min(1).max(4_096).describe("The API key exactly as the provider issued it. Only send a key the user handed you for this purpose; never ask for one, never print it back, never write it to a file."),
+    apiKey: z.string().min(1).max(4_096).describe("Only the exact key offered by the user for this purpose. Never ask for it, echo it or save it to a file."),
   }).strict(),
   show_models: z.object({
     vendorKey: vendorKeyField,
     modelKeys: z.array(z.string().trim().min(1).max(160)).min(1).max(200).describe("Exact model ids from nomi_read target=models."),
-    visible: z.boolean().describe("true shows them in the pickers, false hides them."),
+    visible: z.boolean().describe("Show or hide in pickers."),
   }).strict(),
   cancel: z.object({ setupId: setupIdField }).strict(),
 } as const;
@@ -108,11 +109,11 @@ export const modelSetupInputSchema = z.discriminatedUnion("action", [
  * 用户自己的 Nomi 窗口里。这与付费边界那句「宿主看得见、永远批不动」是同一个意思。
  */
 export const modelTryInputSchema = z.object({
-  newAttemptOf: z.string().trim().min(1).max(160).optional().describe("Only after the user explicitly requests a NEW order: current attemptId from the original submission receipt. Always requires confirmation in Nomi, even in full-auto. Omit to observe or safely retry the original intent; changing parameters never opens a new order."),
+  newAttemptOf: z.string().trim().min(1).max(160).optional().describe("For an explicit NEW order request only, copy current attemptId from the original receipt. Nomi always confirms, even in full-auto. Omit to observe/retry. Changed parameters never reorder."),
   vendorKey: vendorKeyField,
-  modelKey: z.string().trim().min(1).max(256).describe("Exact model id, as nomi_read target=models or your own submitted card spells it."),
-  prompt: z.string().trim().min(1).max(4_000).optional().describe("Prompt for the one test generation; a short neutral prompt is used when omitted."),
-  taskKind: z.string().trim().min(1).max(64).optional().describe("Which declared mode to exercise, for example text_to_image. The model's first declared mode is used when omitted."),
+  modelKey: z.string().trim().min(1).max(256).describe("Exact ID from nomi_read target=models or your card."),
+  prompt: z.string().trim().min(1).max(4_000).optional().describe("Trial prompt. Defaults to a short neutral prompt."),
+  taskKind: z.string().trim().min(1).max(64).optional().describe("Declared mode, e.g. text_to_image. Defaults to the first."),
   // 2026-09-21：这里原本是 `z.record(z.string(), z.unknown())`，广播出去是
   // `{"type":"object","additionalProperties":{}}` —— 键名不可枚举是真话（参数名由卡自己声明），
   // 但「值随便什么都行」不是：执行侧只认标量。`check:model-schema` 就是冲这条来的，
@@ -120,16 +121,32 @@ export const modelTryInputSchema = z.object({
   // 值的类型用与画布写入同一族的那一份（`canvasWrite.ts` 的 `canvasNodeMetaValueSchema` 同一个 union），
   // 不另造第二种「参数值」的说法。
   params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional()
-    .describe("Parameter values for this run: the keys the card declared, each a string, number or boolean."),
+    .describe("Declared keys only, with string, number or boolean values."),
 }).strict();
 
-export const modelRemoveInputSchema = z.object({
-  vendorKey: vendorKeyField,
-  modelKeys: z.array(z.string().trim().min(1).max(160)).min(1).max(200).optional()
-    .describe("Exact model ids to delete. Omit to delete the whole connection and its saved key."),
-  ifUnchanged: z.string().trim().min(1).max(200)
-    .describe("Fingerprint from the nomi_read that listed these; the delete is refused if anything changed since."),
-}).strict();
+const ifUnchangedField = z.string().trim().min(1).max(200)
+  .describe("fingerprint.");
+
+// Check raw IDs before trim can turn a tab or newline into a different, valid ID.
+// MCP parses the flattened verb before dispatch, so both boundaries need this rule.
+const removalId = (field: z.ZodString) => z.preprocess(
+  value => typeof value === "string" && hasUnsafeRemovalCharacters(value) ? undefined : value,
+  field,
+);
+const removalVendorKey = removalId(vendorKeyField).describe("vendor.");
+export const MODEL_REMOVE_TARGET_FIELDS = {
+  models: z.object({
+    vendorKey: removalVendorKey,
+    modelKeys: z.array(removalId(z.string().trim().min(1).max(160))).min(1).max(200).describe("modelId[]"),
+    ifUnchanged: ifUnchangedField,
+  }).strict(),
+  connection: z.object({ vendorKey: removalVendorKey, ifUnchanged: ifUnchangedField }).strict(),
+} as const;
+
+export const modelRemoveInputSchema = z.discriminatedUnion("target", [
+  MODEL_REMOVE_TARGET_FIELDS.models.extend({ target: z.literal("models") }),
+  MODEL_REMOVE_TARGET_FIELDS.connection.extend({ target: z.literal("connection") }),
+]);
 
 export type ModelSetupInput = z.infer<typeof modelSetupInputSchema>;
 export type ModelTryInput = z.infer<typeof modelTryInputSchema>;

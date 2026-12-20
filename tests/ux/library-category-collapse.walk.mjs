@@ -6,8 +6,8 @@ import { expect, proveProbe, expectAbsent } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { COMPOSER_SKILL, SKILL_POPOVER } from './agent-runtime-walk-support.mjs'
 import { newProjectEntry, openRailDrawer } from './_shell.mjs'
-const out = path.resolve('docs/design/verification/2026-09-09-skill-ui-b')
-fs.mkdirSync(out, { recursive: true })
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+const out = walkEvidenceDir()
 const base = process.env.NOMI_SKILL_UI_DEV_URL
 if (base) {
   const browser = await chromium.launch()

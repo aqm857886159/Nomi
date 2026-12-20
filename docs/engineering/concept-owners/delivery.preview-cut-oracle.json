@@ -1,0 +1,35 @@
+{
+  "name": "预览切点的呈现时间与可见丢帧判定",
+  "subject": "delivery.preview-cut-oracle",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "test",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "tests/perf/canvas-scale/previewCutOracle.mjs",
+    "symbol": "evaluatePreviewCutOracle"
+  },
+  "write_api": [
+    {
+      "path": "tests/perf/canvas-scale/previewCutOracle.mjs",
+      "symbol": "evaluatePreviewCutOracle"
+    },
+    {
+      "path": "tests/perf/canvas-scale/previewCutOracle.mjs",
+      "symbol": "installVideoPresentationProbe"
+    },
+    {
+      "path": "tests/perf/preview-cut-30fps-bench.mjs",
+      "symbol": "createPreviewCutWorld"
+    }
+  ],
+  "parity_test": "tests/perf/canvas-scale/previewCutOracle.node-test.mjs",
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "tests/perf/canvas-scale/workbenchScenarios.mjs",
+    "tests/perf/preview-cut-30fps-bench.mjs"
+  ],
+  "since": "2026-12-16",
+  "notes": "画布场景与独立 30 fps 基准共用呈现探针和切点评分。转场从透明首帧起记录入片的呈现时间与媒体时间。透明度恢复为正值时立即建立质量计数基线。两处的实测评分均要求零可见丢帧，包括刚恢复可见的第一帧。独立基准构造同帧率的硬切与转场项目。"
+}

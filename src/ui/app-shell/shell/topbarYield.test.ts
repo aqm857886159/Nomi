@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveTopbarYield, topbarRoomy, topbarUpdateCompact, TOPBAR_YIELD_GAP, type TopbarYieldStep } from './topbarYield'
+import { resolveTopbarYield, topbarUpdateCompact, TOPBAR_YIELD_GAP, type TopbarYieldStep } from './topbarYield'
 
 /**
  * 一条假顶栏：各样东西「全放开时」多宽；量到的宽 = 全放开 − 此刻已经收起的那几样（和真 DOM 一样）。
@@ -99,8 +99,6 @@ describe('resolveTopbarYield（NomiEntryTopbar 板 topbar.yield-order）', () =>
     expect(topbarUpdateCompact(899, 0)).toBe(true)
     expect(topbarUpdateCompact(900, 3)).toBe(false)
     expect(topbarUpdateCompact(900, 4)).toBe(true)
-    expect(topbarRoomy(899)).toBe(false)
-    expect(topbarRoomy(900)).toBe(true)
   })
 
   it('量的时候已经收起的东西先加回去：已在第 ④ 步时量到的窄右簇不会让它退回去', () => {

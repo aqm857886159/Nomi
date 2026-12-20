@@ -12,13 +12,12 @@
       "kind": "auth",
       "primary": "open-model-access",
       "secondary": "retry",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "请在「设置 → 模型」检查这个模型的 API Key。"
     },
     "storyboard": {
       "reason": "API Key 无效",
-      "hint": "请在「设置 → 模型」检查这个模型的 API Key。\n\n技术详情：401 Unauthorized",
-      "canRetry": true
+      "hint": "请在「设置 → 模型」检查这个模型的 API Key。\n\n技术详情：401 Unauthorized"
     },
     "builtinAssistant": "API Key 无效",
     "externalAssistant": {
@@ -41,13 +40,12 @@
       "kind": "asset-too-large",
       "primary": "switch-model",
       "secondary": "retry",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "请压缩或裁短素材，或去设置里允许第三方公共临时托管。"
     },
     "storyboard": {
       "reason": "这个素材太大，传不上去",
-      "hint": "请压缩或裁短素材，或去设置里允许第三方公共临时托管。\n\n技术详情：HTTP 413",
-      "canRetry": true
+      "hint": "请压缩或裁短素材，或去设置里允许第三方公共临时托管。\n\n技术详情：HTTP 413"
     },
     "builtinAssistant": "这个素材太大，传不上去",
     "externalAssistant": {
@@ -70,13 +68,12 @@
       "kind": "retrieval-incomplete",
       "primary": "open-recoverable",
       "secondary": null,
-      "canRetry": false,
+      "paidRerun": false,
       "hint": "这一镜已经交给服务商了，是 Nomi 这一次查结果、读结果或下载结果没成（常见原因：本机网络或代理一时不通、服务商的查询接口报错）。不要重新生成，那会另做一份新的。点「重新取回」，Nomi 只会再查一次、再下载一次。具体原因见下方技术详情。"
     },
     "storyboard": {
       "reason": "任务已提交，这次没能取回结果",
-      "hint": "这一镜已经交给服务商了，是 Nomi 这一次查结果、读结果或下载结果没成（常见原因：本机网络或代理一时不通、服务商的查询接口报错）。不要重新生成，那会另做一份新的。点「重新取回」，Nomi 只会再查一次、再下载一次。具体原因见下方技术详情。\n\n技术详情：fetch failed",
-      "canRetry": false
+      "hint": "这一镜已经交给服务商了，是 Nomi 这一次查结果、读结果或下载结果没成（常见原因：本机网络或代理一时不通、服务商的查询接口报错）。不要重新生成，那会另做一份新的。点「重新取回」，Nomi 只会再查一次、再下载一次。具体原因见下方技术详情。\n\n技术详情：fetch failed"
     },
     "builtinAssistant": "任务已提交，这次没能取回结果",
     "externalAssistant": {
@@ -99,13 +96,12 @@
       "kind": "retrieval-incomplete",
       "primary": "retry",
       "secondary": null,
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "服务商这次把结果直接放在了回答里，是 Nomi 把它下载回项目这一步没成（常见原因：结果地址过期或不让访问、本机网络或代理一时不通、返回的不是能用的文件）。这一次没有可以再查的任务，没法再下载一次；重试会重新生成一次。具体原因见下方技术详情。"
     },
     "storyboard": {
       "reason": "任务已提交，这次没能取回结果",
-      "hint": "服务商这次把结果直接放在了回答里，是 Nomi 把它下载回项目这一步没成（常见原因：结果地址过期或不让访问、本机网络或代理一时不通、返回的不是能用的文件）。这一次没有可以再查的任务，没法再下载一次；重试会重新生成一次。具体原因见下方技术详情。\n\n技术详情：fetch failed",
-      "canRetry": true
+      "hint": "服务商这次把结果直接放在了回答里，是 Nomi 把它下载回项目这一步没成（常见原因：结果地址过期或不让访问、本机网络或代理一时不通、返回的不是能用的文件）。这一次没有可以再查的任务，没法再下载一次；重试会重新生成一次。具体原因见下方技术详情。\n\n技术详情：fetch failed"
     },
     "builtinAssistant": "任务已提交，这次没能取回结果",
     "externalAssistant": {
@@ -128,13 +124,12 @@
       "kind": "model-unavailable-upstream",
       "primary": "switch-same-capability",
       "secondary": "switch-model",
-      "canRetry": false,
+      "paidRerun": false,
       "hint": "服务商回复说这个模型现在用不了（已下线或不存在）。重试没用，换个模型就能继续。"
     },
     "storyboard": {
       "reason": "这个模型服务商这边取不到",
-      "hint": "服务商回复说这个模型现在用不了（已下线或不存在）。重试没用，换个模型就能继续。\n\n技术详情：Provider request failed (HTTP 400)",
-      "canRetry": false
+      "hint": "服务商回复说这个模型现在用不了（已下线或不存在）。重试没用，换个模型就能继续。\n\n技术详情：Provider request failed (HTTP 400)"
     },
     "builtinAssistant": "这个模型服务商这边取不到",
     "externalAssistant": {
@@ -157,13 +152,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "Mundane malfunction",
-      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：Mundane malfunction",
-      "canRetry": true
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：Mundane malfunction"
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
     "externalAssistant": {
@@ -186,13 +180,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "upstream hiccup 7731",
-      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：upstream hiccup 7731",
-      "canRetry": true
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：upstream hiccup 7731"
     },
     "builtinAssistant": "连不上服务商",
     "externalAssistant": {
@@ -215,20 +208,19 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "private cause",
-      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：private cause",
-      "canRetry": true
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：private cause"
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
     "externalAssistant": {
       "errorCode": "node_not_found",
       "message": "node_not_found",
       "recoveryActions": [
-        "先调用 canvas_read 刷新节点 id，再重试"
+        "先用 nomi_read（target=canvas）刷新节点 id，再重试"
       ],
       "nextActions": null
     }
@@ -246,13 +238,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "A main-process receipt is required",
-      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：A main-process receipt is required",
-      "canRetry": true
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：A main-process receipt is required"
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
     "externalAssistant": {
@@ -279,13 +270,12 @@
       "kind": "balance",
       "primary": "open-model-access",
       "secondary": "retry",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "服务商返回：账户余额不足。请到服务商充值后重试，或在「设置 → 模型」换一个模型。"
     },
     "storyboard": {
       "reason": "余额不足",
-      "hint": "服务商返回：账户余额不足。请到服务商充值后重试，或在「设置 → 模型」换一个模型。\n\n技术详情：您的账户余额不足，请充值。",
-      "canRetry": true
+      "hint": "服务商返回：账户余额不足。请到服务商充值后重试，或在「设置 → 模型」换一个模型。\n\n技术详情：您的账户余额不足，请充值。"
     },
     "builtinAssistant": "余额不足",
     "externalAssistant": {
@@ -308,13 +298,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
     },
     "storyboard": {
       "reason": "生成失败",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：unknown_model_identity",
-      "canRetry": true
+      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：unknown_model_identity"
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
     "externalAssistant": {
@@ -339,13 +328,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
     },
     "storyboard": {
       "reason": "生成失败",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：not_node_not_found_extra",
-      "canRetry": true
+      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：not_node_not_found_extra"
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
     "externalAssistant": {
@@ -368,13 +356,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "unknown_model_identity node_not_found",
-      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：unknown_model_identity node_not_found",
-      "canRetry": true
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：unknown_model_identity node_not_found"
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
     "externalAssistant": {
@@ -399,13 +386,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "still pending",
-      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：still pending",
-      "canRetry": true
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：still pending"
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
     "externalAssistant": {
@@ -430,13 +416,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。"
     },
     "storyboard": {
       "reason": "生成失败",
-      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：asset_not_localized",
-      "canRetry": true
+      "hint": "Nomi 没能认出这次失败的原因，所以不去猜。完整的原始报文留在错误卡的「技术详情」里；可以重试一次，或换一个模型。\n\n技术详情：asset_not_localized"
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
     "externalAssistant": {
@@ -461,13 +446,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "generate failed: renderer_or_provider_unknown",
-      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：generate failed: renderer_or_provider_unknown",
-      "canRetry": true
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：generate failed: renderer_or_provider_unknown"
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
     "externalAssistant": {
@@ -493,13 +477,12 @@
       "kind": "network",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "请求没发到服务商——多半是本机网络或代理没覆盖到它（海外接口尤其常见）。先检查网络和代理，再重试。"
     },
     "storyboard": {
       "reason": "连不上服务商",
-      "hint": "请求没发到服务商——多半是本机网络或代理没覆盖到它（海外接口尤其常见）。先检查网络和代理，再重试。\n\n技术详情：ECONNRESET boom",
-      "canRetry": true
+      "hint": "请求没发到服务商——多半是本机网络或代理没覆盖到它（海外接口尤其常见）。先检查网络和代理，再重试。\n\n技术详情：ECONNRESET boom"
     },
     "builtinAssistant": "连不上服务商",
     "externalAssistant": {
@@ -522,13 +505,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "完整的原始报文见「技术详情」。"
     },
     "storyboard": {
       "reason": "POST http://127.0.0.1:59401/v1/tasks failed: 418 something odd",
-      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：POST http://127.0.0.1:59401/v1/tasks failed: 418 something odd",
-      "canRetry": true
+      "hint": "完整的原始报文见「技术详情」。\n\n技术详情：POST http://127.0.0.1:59401/v1/tasks failed: 418 something odd"
     },
     "builtinAssistant": "服务商返回了一个没见过的错误。可以重试一次，或在模型设置里换一个模型；详情留在日志里。",
     "externalAssistant": {
@@ -551,13 +533,12 @@
       "kind": "local-refusal",
       "primary": "release-regenerate",
       "secondary": "reconcile",
-      "canRetry": false,
+      "paidRerun": false,
       "hint": ""
     },
     "storyboard": {
       "reason": "上一次没等到结果，可能已经扣费",
-      "hint": "\n\n技术详情：node_generation_in_flight: gen-v2-image-mvysub98-2ht3",
-      "canRetry": false
+      "hint": "\n\n技术详情：node_generation_in_flight: gen-v2-image-mvysub98-2ht3"
     },
     "builtinAssistant": "上一次没等到结果，可能已经扣费",
     "externalAssistant": {
@@ -580,13 +561,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model."
     },
     "storyboard": {
       "reason": "Generation failed",
-      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model.\n\nTechnical details: unknown_model_identity",
-      "canRetry": true
+      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model.\n\nTechnical details: unknown_model_identity"
     },
     "builtinAssistant": "The provider returned an error we do not recognize. Try once more, or switch to another model in Model settings; the details are kept in the log.",
     "externalAssistant": {
@@ -611,13 +591,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model."
     },
     "storyboard": {
       "reason": "Generation failed",
-      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model.\n\nTechnical details: not_node_not_found_extra",
-      "canRetry": true
+      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model.\n\nTechnical details: not_node_not_found_extra"
     },
     "builtinAssistant": "The provider returned an error we do not recognize. Try once more, or switch to another model in Model settings; the details are kept in the log.",
     "externalAssistant": {
@@ -640,13 +619,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model."
     },
     "storyboard": {
       "reason": "Generation failed",
-      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model.\n\nTechnical details: asset_not_localized",
-      "canRetry": true
+      "hint": "Nomi could not tell what caused this failure, so it will not guess. The full original response is kept under “Technical details” on the error card. You can retry once, or choose another model.\n\nTechnical details: asset_not_localized"
     },
     "builtinAssistant": "The provider returned an error we do not recognize. Try once more, or switch to another model in Model settings; the details are kept in the log.",
     "externalAssistant": {
@@ -671,13 +649,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "See Technical details for the full response."
     },
     "storyboard": {
       "reason": "Mundane malfunction",
-      "hint": "See Technical details for the full response.\n\nTechnical details: Mundane malfunction",
-      "canRetry": true
+      "hint": "See Technical details for the full response.\n\nTechnical details: Mundane malfunction"
     },
     "builtinAssistant": "The provider returned an error we do not recognize. Try once more, or switch to another model in Model settings; the details are kept in the log.",
     "externalAssistant": {
@@ -700,13 +677,12 @@
       "kind": "unknown",
       "primary": "retry",
       "secondary": "switch-model",
-      "canRetry": true,
+      "paidRerun": true,
       "hint": "See Technical details for the full response."
     },
     "storyboard": {
       "reason": "generate failed: renderer_or_provider_unknown",
-      "hint": "See Technical details for the full response.\n\nTechnical details: generate failed: renderer_or_provider_unknown",
-      "canRetry": true
+      "hint": "See Technical details for the full response.\n\nTechnical details: generate failed: renderer_or_provider_unknown"
     },
     "builtinAssistant": "The provider returned an error we do not recognize. Try once more, or switch to another model in Model settings; the details are kept in the log.",
     "externalAssistant": {

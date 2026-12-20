@@ -22,6 +22,7 @@ import { findNodeHitPoint, findCanvasBlankPoint } from './_canvasHit.mjs'
 import { createCanvasPerformanceFixture } from './fixtures/canvas-performance-fixture.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { fileURLToPath } from 'node:url'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const FIRST_RUN_SEEN = Object.freeze({
   'nomi:splash:v1': 'seen',
@@ -111,7 +112,8 @@ try {
   } catch (error) {
     const evidence = { hitPoints, pointerdowns: await page.evaluate(() => window.__pointerLog).catch(() => null), selected: await selectedIds().catch(() => null) }
     console.log('FLAKE-EVIDENCE', JSON.stringify(evidence))
-    await page.screenshot({ path: path.join(tempRoot, 'baseline-fail.png') }).then(() => console.log(`FLAKE-EVIDENCE screenshot: ${path.join(tempRoot, 'baseline-fail.png')}`)).catch(() => {})
+    const failShot = path.join(walkEvidenceDir(), 'baseline-fail.png')
+    await page.screenshot({ path: failShot }).then(() => console.log(`FLAKE-EVIDENCE screenshot: ${failShot}`)).catch(() => {})
     throw error
   }
   await expect.poll(selectedIds).toEqual([idA, idB])

@@ -122,6 +122,10 @@ Sponsoren helfen dabei, Nomi kostenlos und Open Source zu halten. Ein Sponsoring
 <td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — greife über eine einzige API auf über 400 führende KI-Modelle (8.000+ Versionen, darunter Seedance, Kling, MiniMax, Nano Banana, Veo und mehr) zu, mit hoher Parallelität, elastischer Pay-as-you-go-Abrechnung, Ende-zu-Ende-Verschlüsselung und kostenlosem API-Test. Nomi enthält RunningHub bereits als optionalen Anbieter — füge einfach deinen eigenen Enterprise-Shared-API-Schlüssel ein. <b><a href="https://www.runninghub.ai/call-api?source=github">API kostenlos testen →</a></b> (Rabatte &amp; kostenlose Tests: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Danke an RunningHub für das Sponsoring von Nomi!</td>
 </tr>
 <tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">API zur Videogenerierung｜Metaso</a></b><br />【MiniMax H3】 Mit 8.000 GPUs bietet Metaso Videogenerierung ab ¥0.01/s (RMB) an. Die Preise beginnen bei ¥0.01/s für 768p und ¥0.016/s für 1080p. Über die OpenAI-kompatible API oder mit ComfyUI erstellst du 30 Sekunden lange Videos in einem Durchgang und zahlst weniger als beim lokalen Betrieb.<br />【HappyWan】 Nur für kurze Zeit gibt es 42 % Rabatt!<br />🎁 Registriere dich über den <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">exklusiven Nomi-Link</a></b> und sichere dir Bonusguthaben und exklusive Rabatte.<br /><i>Nomi hat noch kein integriertes Preset für Metaso. Füge Metaso als OpenAI-kompatiblen Endpunkt hinzu oder klicke auf <b>Let AI connect it for me</b>. Claude Code oder Codex richtet die Verbindung dann mit deinem Schlüssel ein. Danke an Metaso für das Sponsoring von Nomi!</i></td>
+</tr>
+<tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — eine API-Plattform mit Fokus auf KI-Video und Generierung mit mehreren Referenzbildern: Seedance 2.0 / 2.5, Wan 3, MiniMax und weitere führende Modelle, OpenAI-kompatibel und nutzungsbasiert. Nomi hat dafür noch kein eingebautes Preset; klicke auf <b>Let AI connect it for me</b>, und Claude Code oder Codex richten es mit deinem Schlüssel ein. Danke an Gway für das Sponsoring von Nomi! <i>(Die Gway-Links enthalten einen Empfehlungscode.)</i></td>
 </tr>
@@ -247,12 +251,10 @@ Die Beträge unten sind Schätzungen, abgelesen am 2026-12-07 von [APIMarts Prei
 - Fehler und Funktionswünsche: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Release Notes und kurze Demos: [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat-Nutzer können den Code scannen, um der Nutzergruppe beizutreten (links). Falls der Gruppencode abgelaufen ist, füge den Maintainer (rechts) unter **TZ857886159** hinzu.
+Scannen, um der WeChat-Nutzergruppe beizutreten (läuft der Gruppencode ab, zeigt das Bild stattdessen den Maintainer — füge **TZ857886159** hinzu, er zieht dich in die Gruppe).
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="WeChat-QR-Code der Nomi-Nutzergruppe" width="220" /></a>
-  &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="WeChat-QR-Code des Nomi-Maintainers" width="180" /></a>
+  <img src="https://nomiaqm.com/community/qr.png" alt="WeChat-QR-Code der Nomi-Nutzergruppe" width="200" />
 </p>
 
 Einen Fehler gefunden? Der Code ist offen — sende den Fehler und den [Issue-Fix-Prompt](docs/guide/codex-issue-fix-prompt-en.md) an Claude Code oder Codex, der ihn oft direkt für dich patchen kann. Alles, worauf alle stoßen, sag uns bitte, dann kommt es in den Mainline.

@@ -1,6 +1,7 @@
 import { confirmLockExitSpend } from './_generationLockExitHosting.mjs'
 import { expectCssColor, expectToken } from './_generationLockExitApprovedCard.mjs'
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { GROUP_FRAME_SELECTOR, groupFrameGenerateAll } from './_groupFrame.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -20,6 +21,8 @@ export async function threePageLockExitJourney(input) {
   const { projectId, proxy, locale, screenshotDir, restart } = input
   const t = key => uiText(locale, key)
   const dialog = '[data-spend-confirm-dialog]'
+  // 框头「生成全部」从主人 _groupFrame.mjs 拿；这份旅程点它时框没被选中，框头不会被组工具条压住。
+  const generateGroup = () => groupFrameGenerateAll(page.locator(GROUP_FRAME_SELECTOR).first()).click()
   const report = { locale, checks: {}, screenshots: [] }
   const nodes = async () => (await readProject(page, projectId)).payload.generationCanvas.nodes
   const shot = async name => { await waitForVisualQuiescence(page); fs.mkdirSync(screenshotDir, { recursive: true }); const file = path.join(screenshotDir, `${locale}-${name}.png`); await page.screenshot({ path: file }); report.screenshots.push(file) }
@@ -35,11 +38,6 @@ export async function threePageLockExitJourney(input) {
     const toggle = page.locator('[data-storyboard-anchors-toggle="true"]')
     await expect(toggle).toBeVisible()
     if (await toggle.getAttribute('aria-expanded') === 'true') return
-    // The retry notice from the deliberate error batch can cover the toggle.
-    const retryNotice = page.locator('[data-notification-reason="generation-failed"]')
-    for (const close of await retryNotice.locator('button.mantine-Notification-closeButton').all()) {
-      if (await close.isVisible()) await close.click()
-    }
     await toggle.click()
     await expect(toggle).toHaveAttribute('aria-expanded', 'true')
   }
@@ -71,7 +69,7 @@ export async function threePageLockExitJourney(input) {
     const bound = (await nodes()).filter(n => n.meta?.storyboardDesignId === design.id)
     await canvas()
     await page.evaluate(() => window.__nomiSetBatchConcurrency(1))
-    await page.locator('[data-frame-generate-all]').first().click(); await shot('queue-confirm'); await confirm()
+    await generateGroup(); await shot('queue-confirm'); await confirm()
     const last = bound.at(-1)
     await canvas(last.id); await shot('queue-canvas')
     await list(last.id, false); await shot('queue-list-small')
@@ -84,11 +82,16 @@ export async function threePageLockExitJourney(input) {
     assert.equal(proxy.records.filter(r => r.forwarded).length, 5)
 
     await canvas(); await page.evaluate(() => window.__nomiSetBatchConcurrency(null)); proxy.setLimit(1)
-    await page.locator('[data-frame-generate-all]').first().click()
+    await generateGroup()
     const checks = page.locator(`${dialog} input[type="checkbox"]`)
     for (const checkbox of await checks.all()) if (!(await checkbox.isDisabled())) await checkbox.check()
     await confirm()
     await expect.poll(async () => (await nodes()).filter(n => n.status === 'error').length, { timeout: stationTimeout({ operations: 5 }) }).toBe(4)
+    // Refusals can arrive before the one accepted shot. Observe settlement with the original frame in view.
+    const frameCounts = page.locator(GROUP_FRAME_SELECTOR).first().locator('[data-batch-counts]')
+    await expect(frameCounts).toBeInViewport()
+    await expect(frameCounts).toHaveText(locale === 'en' ? 'Done 1 · 4 failed' : '已完成 1 · 失败 4', { timeout: stationTimeout({ operations: 5 }) })
+    await expect(page.locator('[data-notification-reason="generation-failed"]')).toHaveCount(0)
     proxy.setLimit(2)
     const failed = (await nodes()).find(n => n.status === 'error' && n.meta?.shotId)
     assert.ok(failed)

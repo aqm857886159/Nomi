@@ -16,7 +16,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // （我这边 6.06→5.07 GB 范围重叠，验收方量到 6.79→6.92 GB）。拿它当判据只会得到 flaky red，
 // 而 flaky red 比没有判据更坏：它把人训练成忽略红灯。内存的账记在合同 residual_risks 里。
 //
-// 跑法：NOMI_REAL_MEDIA_DIR="/Users/aoqimin/Desktop/视频/" npx tsx tests/ux/real-media-export-overlay-cost.probe.mjs
+// 跑法：NOMI_REAL_MEDIA_DIR="$HOME/Desktop/视频/" npx tsx tests/ux/real-media-export-overlay-cost.probe.mjs
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -45,14 +45,10 @@ const TIMELINE_FPS = 30
 const OVERLAY_COUNTS = [2, 60]
 
 /** 用仓库打包时随附的那两个二进制（导出链跑的就是它们），不许退回系统 ffmpeg/ffprobe。 */
-function bundledBinary(packageName) {
-  const resolved = createRequire(path.join(repoRoot, 'package.json'))(packageName)?.path
-  if (!resolved) throw new Error(`找不到仓库自带的 ${packageName}——导出链跑的就是它，不许换成系统二进制`)
-  return resolved
-}
-
-const FFMPEG = bundledBinary('@ffmpeg-installer/ffmpeg')
-const FFPROBE = bundledBinary('@ffprobe-installer/ffprobe')
+const require = createRequire(path.join(repoRoot, 'package.json'))
+const FFMPEG = require('ffmpeg-static')
+const FFPROBE = require('@ffprobe-installer/ffprobe').path
+if (!FFMPEG || !FFPROBE) throw new Error('找不到仓库自带的 ffmpeg 或 ffprobe，不许换成系统二进制')
 
 function run(bin, args) {
   const result = spawnSync(bin, args, { encoding: 'utf8', maxBuffer: 128 * 1024 * 1024 })

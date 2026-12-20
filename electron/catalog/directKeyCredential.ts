@@ -4,12 +4,13 @@ import { mutateCatalog, readCatalog } from './catalogStore'
 import { builtinVendorSeed } from './builtinVendorSeeds'
 import { credentialProbePlan } from './credentialProbePolicy'
 import { buildHttpRequest, appendQueryParams } from '../ai/requestPipeline'
+import { checkVendorAccountBalance } from '../ai/onboarding/vendorAccountBalance'
 import { appFetch } from '../appFetch'
 import type { Vendor } from './types'
 
 export type DirectKeyProbeOutcome = 'invalid-key' | 'saved'
 
-export function directKeyProbeModelId(state: ReturnType<typeof readCatalog>, vendorKey: string): string | null {
+function directKeyProbeModelId(state: ReturnType<typeof readCatalog>, vendorKey: string): string | null {
   const models = state.models.filter((model) => model.vendorKey === vendorKey && model.enabled)
   const text = models.find((model) => model.kind === 'text')
   return (text ?? models[0])?.modelKey ?? null
@@ -31,7 +32,14 @@ export async function probeDirectKeyCredential(vendor: Vendor, apiKey: string, o
   const plan = credentialProbePlan(vendor.key)
   if (plan.kind !== 'seed-probe') return 'saved'
   const declaration = plan.probe
-  const model = directKeyProbeModelId(readCatalog(), vendor.key)
+  const catalog = readCatalog()
+  const balance = builtinVendorSeed(vendor.key)?.accountBalance
+  // If the free probe is the account read, share its authorization, in-flight request and rate limit.
+  if (balance && !balance.path && declaration.request.method === 'GET' && declaration.request.path === balance.userBalancePath) {
+    const check = await checkVendorAccountBalance({ vendorKey: vendor.key }, { catalog, candidateKey: apiKey, fetchImpl })
+    return check.status === 'invalid' ? 'invalid-key' : 'saved'
+  }
+  const model = directKeyProbeModelId(catalog, vendor.key)
   if (!model) return 'saved'
   try {
     const request = buildHttpRequest({

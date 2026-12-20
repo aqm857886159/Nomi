@@ -33,6 +33,16 @@ const RAW_DOCUMENT = {
 }
 
 describe('ProjectGateway raw canvas document port', () => {
+  it('does not relabel an external canvas edit as a delayed renderer save', async () => {
+    io.readProject.mockReturnValue({ payload: { generationCanvas: structuredClone(RAW_DOCUMENT), generationCanvasScopeStamp: { epoch: 'renderer', seq: 4 } } })
+    const gateway = createDiskGateway('project-a')
+    const base = await gateway.readDoc()
+    await gateway.apply({ ...base, nodes: base.nodes.map(node => ({ ...node, prompt: 'external edit' })) }, base)
+    const saved = io.saveProject.mock.lastCall?.[1].payload
+    expect(saved.generationCanvas.nodes[0].prompt).toBe('external edit')
+    expect(saved.generationCanvasScopeStamp).toBeUndefined()
+  })
+
   it('keeps disk and renderer raw reads for write read-modify-write without becoming canvas.read projection', async () => {
     io.readProject.mockReturnValue({ payload: { generationCanvas: structuredClone(RAW_DOCUMENT) } })
     io.requestRenderer.mockResolvedValue(structuredClone(RAW_DOCUMENT))

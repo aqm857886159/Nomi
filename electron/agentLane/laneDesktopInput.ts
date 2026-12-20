@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { Model } from '../catalog/types'
 import { LANE_THINKING_LEVELS } from '../shared/agentLane/laneContracts'
-import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
+import { LANE_COMPOSER_CONTEXT_LIMITS, type LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
+import { LaneCommandError } from './laneCommandCodec'
 import type { OpenLaneOptions } from './laneRuntimePort'
 import { PROJECT_AGENT_APPROVAL_MODES } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 import { AGENT_CONTEXT_SNAPSHOT_VERSION, formatAgentContextSnapshot } from '../shared/agentContextSnapshot'
@@ -16,15 +17,17 @@ import { buildAgentUserContent, projectAgentPromptForSend, modelImageInputSuppor
 import { readModelDeclaration } from '../catalog/modelDeclaration'
 import { rewritePdfPayload, type NativePdf } from '../ai/nativePdfPayload'
 
-const text = z.string().max(128 * 1024)
+const text = z.string().max(LANE_COMPOSER_CONTEXT_LIMITS.maxTextLength)
+  .refine(value => Buffer.byteLength(value, 'utf8') <= LANE_COMPOSER_CONTEXT_LIMITS.maxTextBytes,
+    'Text exceeds the UTF-8 byte limit')
 const intentSchema = z.object({
   storyboardTarget: z.object({
     projectId: z.string().min(1).max(256), sourceDocumentId: z.string().min(1).max(256),
     sourceDocumentRevision: z.number().int().nonnegative(), sourceDocumentContentHash: z.string().min(1).max(256),
     targetKind: z.literal('storyboard'),
-    plans: z.array(z.object({ id: z.string().min(1).max(240), title: z.string().max(500) }).strict()).max(256),
+    plans: z.array(z.object({ id: z.string().min(1).max(240), title: z.string().max(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlanTitleLength) }).strict()).max(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardPlans),
     designId: z.string().min(1).max(240).optional(),
-    shotIds: z.array(z.string().min(1).max(240)).min(1).max(128).optional(),
+    shotIds: z.array(z.string().min(1).max(240)).min(1).max(LANE_COMPOSER_CONTEXT_LIMITS.maxStoryboardShotIds).optional(),
     requestId: z.string().min(1).max(256),
     openResult: z.literal(true).optional(),
   }).strict().optional(),
@@ -35,7 +38,7 @@ const intentSchema = z.object({
   // These are untrusted selectors. The verified Surface factories validate their domain schema.
   target: z.record(z.unknown()).optional(),
   preconditions: z.record(z.unknown()).optional(),
-  contextSnapshot: z.object({ version: z.literal(AGENT_CONTEXT_SNAPSHOT_VERSION), handles: z.array(z.record(z.unknown())).max(256) }).strict().optional(),
+  contextSnapshot: z.object({ version: z.literal(AGENT_CONTEXT_SNAPSHOT_VERSION), handles: z.array(z.record(z.unknown())).max(LANE_COMPOSER_CONTEXT_LIMITS.maxContextHandles) }).strict().optional(),
   systemPrompt: text.optional(),
 }).strict()
 const composerSchema = intentSchema.extend({
@@ -43,7 +46,7 @@ const composerSchema = intentSchema.extend({
   thinkingLevel: z.enum(LANE_THINKING_LEVELS).optional(),
   approvalPolicy: z.object({ mode: z.enum(PROJECT_AGENT_APPROVAL_MODES) }).strict(),
   availableModels: z.array(agentModelEntrySchema).max(2048).optional(),
-  attachments: z.array(z.object({ assetId: z.string().min(1).max(256), version: z.number().int().positive() }).strict()).max(64).optional(),
+  attachments: z.array(z.object({ assetId: z.string().min(1).max(256), version: z.number().int().positive() }).strict()).max(LANE_COMPOSER_CONTEXT_LIMITS.maxAttachments).optional(),
   displayText: text.optional(),
   skillKey: z.string().max(256).optional(),
   expectedSkillHash: z.string().min(1).max(256).optional(),
@@ -94,8 +97,41 @@ function freezeDeep<T>(value: T): T {
 
 let cachedAvailableModels: LaneComposerContext['availableModels'] | undefined
 
+function formatComposerSchemaIssues(issues: readonly z.ZodIssue[]): string {
+  return issues.slice(0, 5).map((issue) => {
+    const path = issue.path.length ? issue.path.join('.') : '<root>'
+    return `${path}: ${issue.message}`
+  }).join('; ')
+}
+
+function parseComposerSchema(value: unknown): LaneComposerContext {
+  const result = composerSchema.safeParse(value)
+  if (!result.success) {
+    throw new LaneCommandError(
+      `agent_lane_invalid_command:schema_invalid:${formatComposerSchemaIssues(result.error.issues)}`,
+    )
+  }
+  return result.data as unknown as LaneComposerContext
+}
+
 export function parseLaneComposerContext(value: unknown): LaneComposerContext {
-  if (Buffer.byteLength(JSON.stringify(value) ?? '', 'utf8') > 256 * 1024) throw new Error('agent_lane_invalid_command')
+  const bytes = Buffer.byteLength(JSON.stringify(value) ?? '', 'utf8')
+  if (bytes > LANE_COMPOSER_CONTEXT_LIMITS.maxBytes) {
+    // Preserve field diagnostics without parsing an arbitrarily large array or catalog.
+    if (isPlainObject(value)) {
+      const restored = isPlainObject(value.restoredIntent) ? value.restoredIntent : undefined
+      for (const [path, field] of Object.entries({
+        systemPrompt: value.systemPrompt, displayText: value.displayText, 'restoredIntent.systemPrompt': restored?.systemPrompt,
+      })) {
+        if (typeof field === 'string' && !text.safeParse(field).success) {
+          throw new LaneCommandError(`agent_lane_invalid_command:schema_invalid:${path}:utf8_bytes_exceeded`)
+        }
+      }
+    }
+    throw new LaneCommandError(
+      `agent_lane_invalid_command:context_bytes_exceeded:${bytes}>${LANE_COMPOSER_CONTEXT_LIMITS.maxBytes}`,
+    )
+  }
   if (
     cachedAvailableModels
     && isPlainObject(value)
@@ -103,10 +139,10 @@ export function parseLaneComposerContext(value: unknown): LaneComposerContext {
     && isPlainDeepEqual(value.availableModels, cachedAvailableModels)
   ) {
     const { availableModels: _matched, ...rest } = value
-    const parsedRest = composerSchema.parse(rest) as unknown as LaneComposerContext
+    const parsedRest = parseComposerSchema(rest)
     return { ...parsedRest, availableModels: cachedAvailableModels }
   }
-  const parsed = composerSchema.parse(value) as unknown as LaneComposerContext
+  const parsed = parseComposerSchema(value)
   if (parsed.availableModels) {
     cachedAvailableModels = freezeDeep(parsed.availableModels)
   }
@@ -121,7 +157,7 @@ export function createDesktopLaneInput(input: {
   prepare(context: LaneComposerContext): Promise<LaneComposerContext>
   model(): { model: Model; kind: string } | undefined
 }): NonNullable<OpenLaneOptions['input']> {
-  const pdfs = new Map<string, NativePdf>()
+  let pdfs = new Map<string, NativePdf>()
   return {
     capture: input.capture,
     prepare: (context) => {
@@ -130,13 +166,17 @@ export function createDesktopLaneInput(input: {
         || context.storyboardTarget.sourceDocumentRevision !== context.preconditions?.document?.revision
         || context.storyboardTarget.sourceDocumentContentHash !== context.preconditions?.document?.contentHash
         || (context.storyboardTarget.shotIds !== undefined && context.storyboardTarget.designId === undefined))) {
-        throw new Error('agent_lane_invalid_command')
+        throw new LaneCommandError('agent_lane_invalid_command:storyboard_target_precondition_mismatch')
       }
       resolveProjectAgentAttachmentClaims(input.projectId, context.attachments ?? [])
       return input.prepare(context)
     },
-    activate: (context) => { pdfs.clear(); input.activate(context) },
-    providerContent: async (message, previous) => {
+    activate: (context) => { pdfs = new Map(); input.activate(context) },
+    resetPdfStash: () => { pdfs = new Map() },
+    providerContent: async (message, previous, options) => {
+      // Hold this request's map across awaits, including when a sibling projection fails early.
+      const requestPdfs = pdfs
+      const compacting = options?.mode === 'compaction'
       const selected = input.model()
       if (!selected) throw new Error('Model is not configured')
       const refs = resolveProjectAgentAttachmentClaims(input.projectId, message.context.attachments ?? [])
@@ -149,8 +189,8 @@ export function createDesktopLaneInput(input: {
         prompt: [projectAgentPromptForSend(message.content, attachments), formatLaneAmbientFocus(message.context), formatAgentContextSnapshot(message.context.contextSnapshot), formatStoryboardRequestTarget(message.context.storyboardTarget), formatLaneModelDelta(message.context, previous)].filter(Boolean).join('\n\n'),
         attachments,
         imageInput: modelImageInputSupport(model),
-        // 能不能原样收 PDF 只认这一行的声明（`inputModalities`）；Chat Completions 那条协议没有 PDF 文件块，照旧不发。
-        supportsPdfInput: selected.kind !== 'openai-compatible' && readModelDeclaration(model.meta).inputModalities?.includes('pdf') === true,
+        // Compaction summary turns serialize as prose; keep PDFs out of live native marker registration.
+        supportsPdfInput: !compacting && selected.kind !== 'openai-compatible' && readModelDeclaration(model.meta).inputModalities?.includes('pdf') === true,
         resolveBytes: (url) => readNomiLocalAsset(url)?.bytes ?? null,
         extractText: (attachment) => extractTextFromLocalAsset(attachment.url, attachment.contentType, attachment.fileName),
       })
@@ -161,7 +201,7 @@ export function createDesktopLaneInput(input: {
           data: Buffer.from(part.image).toString('base64'), mimeType: part.mimeType ?? 'image/png' }
         const data = Buffer.from(part.data).toString('base64')
         const marker = `[nomi-pdf:${createHash('sha256').update(part.data).digest('hex')}]`
-        pdfs.set(marker, { marker, fileName: part.fileName, data })
+        requestPdfs.set(marker, { marker, fileName: part.fileName, data })
         return { type: 'text' as const, text: marker }
       })
     },

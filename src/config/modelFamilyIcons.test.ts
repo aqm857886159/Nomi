@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { MODEL_ARCHETYPES } from '../../electron/shared/modelArchetypes/builtInCatalog'
 import type { DedupedModel } from './modelIdentity'
-import { modelBrandIcon, modelFamilyOf, modelNameInitial, registeredModelFamilies } from './modelFamilyIcons'
+import {
+  catalogModelBrandIcon,
+  chatModelBrandIcon,
+  modelBrandIcon,
+  modelFamilyOf,
+  modelNameInitial,
+  registeredModelFamilies,
+} from './modelFamilyIcons'
 
 function model(archetypeId?: string, label = 'Custom Model', modelKey = 'custom-model'): DedupedModel {
   return {
@@ -73,14 +80,25 @@ describe('modelBrandIcon（家族 → 品牌图的唯一对照表）', () => {
       ['Doubao Pro', 'doubao-1-5-pro'],
       ['Grok 4', 'grok-4'],
       ['MiniMax M1', 'minimax-m1'],
+      ['Kimi K3', 'kimi-k3'],
+      ['Moonshot v1', 'moonshot-v1-128k'],
+      ['GLM 5.3', 'glm-5.3'],
+      ['Step 3.7 Flash', 'step-3.7-flash'],
+      ['Mistral Large', 'mistral-large-latest'],
+      ['Hunyuan TurboS', 'hunyuan-turbos'],
+      ['Llama 3.3', 'meta-llama/llama-3.3-70b-instruct'],
     ] as const) {
       const icon = modelBrandIcon(model(undefined, label, key))
       expect(icon.src, key).toBeTruthy()
       expect(icon.monochrome, key).toBe(true)
+      expect(chatModelBrandIcon({ label, modelKey: key })).toEqual(icon)
     }
-    // 守住 2026-09-14 不变量：显示名像 GPT / Claude / Seedream，但 modelKey 不是官方型号键，一律不借牌子。
+    expect(catalogModelBrandIcon({ label: 'Seedance 2.5', modelKey: 'doubao-seedance-2.5', meta: { archetypeId: 'seedance-2.5-apimart' } }).src).toBeTruthy()
+    // 守住 2026-09-14 不变量：显示名像 GPT / Claude / Kimi / GLM / Seedream，但 modelKey 不是官方型号键，一律不借牌子。
     expect(modelBrandIcon(model(undefined, 'GPT lookalike', 'custom-model'))).toEqual({ kind: 'model', fallback: 'G' })
     expect(modelBrandIcon(model(undefined, 'Claude clone', 'my-local-llm'))).toEqual({ kind: 'model', fallback: 'C' })
+    expect(chatModelBrandIcon({ label: 'Kimi lookalike', modelKey: 'custom-model' })).toEqual({ kind: 'model', fallback: 'K' })
+    expect(chatModelBrandIcon({ label: 'GLM clone', modelKey: 'custom-model' })).toEqual({ kind: 'model', fallback: 'G' })
     expect(modelBrandIcon(model(undefined, 'Seedream lookalike', 'custom-model'))).toEqual({ kind: 'model', fallback: 'S' })
   })
 })

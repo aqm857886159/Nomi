@@ -1,11 +1,11 @@
 // 能力核 · 宿主配置迁移（MCP 第 3 段）：用户点「改过去」之后，把宿主里 Nomi 自己写的旧 stdio 条目
-// 换成本机 HTTP 直连（Claude Code / Codex / Cursor）或 stdio→HTTP 转发口（Claude Desktop）。
+// 换成可在后台启动 Nomi 的本机 HTTP 转发口。Codex 的签名写入策略跟随 stdio 启动器。
 // 设计卡 docs/plan/2026-10-09-mcp-host-migration.md。
 //
 // 铁律：
 // - 只有 migrateMcpHostsToHttp 会把 stdio 改成 HTTP，它只在用户同意后被调用；启动修复（repairStaleMcpConfigs）
-//   与「修复 / 重新连接」（installMcp）只会按条目当前的传输方式重写，永远不改变传输方式。
-// - 条目形状与所有权判定住 mcpHostEntries（地址与身份头由第 2 段的 buildMcpHttpHostEntry 生成，不另写一份）。
+//   与「修复 / 重新连接」（installMcp）只修复已签名的历史启动方式。
+// - 条目形状与所有权判定住 mcpHostEntries。
 // - 写盘只走 hostConfigWrite.atomicWrite：每个文件一把锁、锁里只读一次、备份从同一份字节写出、提交前后核对宿主有没有插写。
 //   迁移前原文单独备份为 .nomi-backup-premigrate，排他创建、只存第一次；这次没写成就撤掉这次建的那份。
 import fs from 'node:fs'
@@ -19,21 +19,15 @@ import {
   HostConfigWriteRefused,
   atomicWrite,
   hostConfigBackupFailed,
-  parseJsonConfig,
 } from './hostConfigWrite'
 import {
-  CODEX_TOOL_TIMEOUT_SEC,
-  SERVER_NAME,
+  bootableMcpConfig,
   classifyMcpEntry,
-  mcpServerEntry,
-  removeCodexBlock,
   type McpClientKey,
 } from './mcpConfig'
 import { builtinMcpClientConfigPath, isMcpClientAppInstalled } from './mcpDetectedClients'
 import {
-  codexHttpBlock,
-  forwarderEntry,
-  httpJsonEntry,
+  needsBootUpgrade,
   nomiEntryTransport,
   parseNomiEntry,
   readNomiEntry,
@@ -47,11 +41,8 @@ import { MCP_CLIENT_REGISTRY, isBuiltinMcpClient, type BuiltinMcpClient } from '
 export const PRE_MIGRATION_BACKUP_SUFFIX = '.nomi-backup-premigrate'
 const PRE_MIGRATION_BACKUP = { suffix: PRE_MIGRATION_BACKUP_SUFFIX, overwrite: false } as const
 
-/** 官方没有 HTTP 写法、先保持 stdio 的宿主（依据见设计卡）。 */
-const STAYS_STDIO: ReadonlySet<BuiltinMcpClient> = new Set(['workbuddy'])
-/** 只会 stdio 的宿主：写转发口，不写 url。 */
-const FORWARDER_HOSTS: ReadonlySet<BuiltinMcpClient> = new Set(['claude-desktop'])
-
+/** WorkBuddy 保持 stdio，Codex 的授权设置也依赖启动器配置。 */
+const STAYS_STDIO: ReadonlySet<BuiltinMcpClient> = new Set(['workbuddy', 'codex'])
 export type McpMigrationFailure =
   | 'not-migratable'
   | 'client-not-installed'
@@ -120,28 +111,14 @@ function migratedContent(client: BuiltinMcpClient, port: number | null, original
   const raw = parseNomiEntry(isToml ? 'toml' : 'json', original)
   if (raw === 'unreadable') throw new MigrationDeclined('config-unreadable')
   const transport = nomiEntryTransport(client, raw)
-  if (transport === 'http' || transport === 'forwarder') {
+  if (transport === 'forwarder' && !needsBootUpgrade(client, raw)) {
     already.kind = transport
     return null
   }
-  if (!isNomiStdioEntry(client, raw)) throw new MigrationDeclined('not-migratable')
+  if (!isNomiStdioEntry(client, raw) && !needsBootUpgrade(client, raw)) throw new MigrationDeclined('not-migratable')
   // 新连接方式此刻没在稳定地址上活着：宿主保持原样，原来的连接照常可用。
   if (port === null || !isMcpHttpLiveAt(port)) throw new MigrationDeclined('http-unavailable')
-  if (isToml) {
-    const block = codexHttpBlock(client, port, CODEX_TOOL_TIMEOUT_SEC)
-    if (!block) throw new MigrationDeclined('not-migratable')
-    const base = removeCodexBlock(original === null ? '' : String(original)).replace(/\s*$/, '')
-    return (base ? `${base}\n\n` : '') + block
-  }
-  const entry = FORWARDER_HOSTS.has(client) ? forwarderEntry(client, port, mcpServerEntry(client)) : httpJsonEntry(client, port)
-  if (!entry) throw new MigrationDeclined('not-migratable')
-  const config = parseJsonConfig(original)!
-  const servers = (config.mcpServers && typeof config.mcpServers === 'object' && !Array.isArray(config.mcpServers)
-    ? config.mcpServers
-    : {}) as Record<string, unknown>
-  servers[SERVER_NAME] = entry
-  config.mcpServers = servers
-  return JSON.stringify(config, null, 2)
+  return bootableMcpConfig(client, MCP_CLIENT_REGISTRY[client].format, original, port)
 }
 
 function migrateOne(client: string, port: number | null): McpMigrationResult {
@@ -157,7 +134,7 @@ function migrateOne(client: string, port: number | null): McpMigrationResult {
       const premigrate = `${target}${PRE_MIGRATION_BACKUP_SUFFIX}`
       return { client, ok: true, kind: already.kind, backupPath: fs.existsSync(premigrate) ? premigrate : null }
     }
-    return { client, ok: true, kind: FORWARDER_HOSTS.has(client) ? 'forwarder' : 'http', backupPath }
+    return { client, ok: true, kind: 'forwarder', backupPath }
   } catch (error) {
     if (error instanceof MigrationDeclined) return fail(error.reason)
     if (error instanceof HostConfigWriteRefused) {

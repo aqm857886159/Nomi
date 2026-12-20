@@ -26,6 +26,7 @@ import type {
   MergeProposal,
   PlanIssue,
   PlanShotInput,
+  ResolveBlocker,
   SplitProposal,
 } from "../../../../electron/shared/videoCapabilities/planResolver";
 import type { GenerationResolvePlanValue } from "../../../../electron/shared/videoCapabilities/planResolutionContracts";
@@ -170,7 +171,7 @@ export function classifyResolveStrategy(value: GenerationResolvePlanValue): Reso
  * 截断/出不来」。第 7 镜超限不该拦住单点第 3 镜的生成。所以：整份方案照算，闸按本次镜头集合过滤。
  * 传 undefined = 不收窄（整批/面板视图）。
  */
-export function scopeResolveStrategy(view: ResolveStrategyView, shotIds?: readonly string[]): ResolveStrategyView {
+function scopeResolveStrategy(view: ResolveStrategyView, shotIds?: readonly string[]): ResolveStrategyView {
   if (!shotIds) return view;
   const scope = new Set(shotIds);
   const touches = (ids: readonly string[]): boolean => ids.some((id) => scope.has(id));
@@ -183,11 +184,7 @@ export function scopeResolveStrategy(view: ResolveStrategyView, shotIds?: readon
   };
 }
 
-/** 一条阻断的结构化身份（人话由显示边界 `strategyText` 渲染 —— 引擎不产文案，R15）。 */
-export type ResolveBlocker =
-  | { kind: "split"; proposal: SplitProposal }
-  | { kind: "merge"; proposal: MergeProposal }
-  | { kind: "issue"; issue: PlanIssue };
+export type { ResolveBlocker } from "../../../../electron/shared/videoCapabilities/planResolver";
 
 /** 执行闸判据：本次镜头集合里是否存在「原样生成即截断/无模型」的阻断（效率合并不算）。 */
 export function hasResolveBlockers(value: GenerationResolvePlanValue, shotIds?: readonly string[]): boolean {

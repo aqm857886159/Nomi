@@ -22,7 +22,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expectVisible } from './_assert.mjs'
 import { SPEND_DIALOG, openPaidWalk } from './_paidRun.mjs'
 import { probeLandedMedia } from './_agentVideoPaid.mjs'
@@ -130,7 +130,7 @@ try {
 
   const assetDir = path.join(projectRoot, 'assets', 'imported')
   fs.mkdirSync(assetDir, { recursive: true })
-  const run = (args) => execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', ...args], { stdio: 'pipe' })
+  const run = (args) => execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', ...args], { stdio: 'pipe' })
   run(['-f', 'lavfi', '-i', 'testsrc=s=1024x1024:r=1', '-frames:v', '1', '-y', path.join(assetDir, 'ref.png')])
   run(['-f', 'lavfi', '-i', 'testsrc=s=720x720:r=24:d=4', '-pix_fmt', 'yuv420p', '-y', path.join(assetDir, 'source-1x1.mp4')])
   run(['-f', 'lavfi', '-i', 'testsrc=s=720x1280:r=1', '-frames:v', '1', '-y', path.join(assetDir, 'ref-9x16.png')])
@@ -152,6 +152,7 @@ try {
   for (const [index, sample] of chosen.entries()) {
     const record = { id: sample.id, label: sample.label, model: `${sample.model.vendorKey}/${sample.model.modelKey}` }
     evidence.samples.push(record)
+    const sampleStarted = Date.now()
     try {
       await runSample(win, projectRoot, projectId, sources, sample, index, record)
       record.result = 'passed'
@@ -160,6 +161,9 @@ try {
       record.error = String(error?.message ?? error).slice(0, 600)
       await walk.snap(`${sample.id}-failed`).catch(() => {})
     }
+    // 每个样各自的用时：夜间演练的时限按它声明（见 _paidRehearsalList.mjs 的 REHEARSAL_TIMEOUTS），量不到就定不了。
+    record.seconds = Math.round((Date.now() - sampleStarted) / 1000)
+    console.log(`[archetype-batch1] 样 ${sample.id} 用时 ${record.seconds} 秒（${record.result}）`)
   }
   const red = evidence.samples.filter((item) => item.result !== 'passed')
   if (red.length) throw new Error(`样片没过：${red.map((item) => `${item.id}：${item.error}`).join(' | ')}`)

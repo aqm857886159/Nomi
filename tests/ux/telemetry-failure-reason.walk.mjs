@@ -11,7 +11,6 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { expect, clickOrFail, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
 import { closeSettings, newProjectEntry, openSettings } from './_shell.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
@@ -20,15 +19,13 @@ import fs from 'node:fs'
 import http from 'node:http'
 import net from 'node:net'
 import path from 'node:path'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { isProblemIdentity } = tsxRequire('../../electron/shared/observability/errorTaxonomy.ts', import.meta.url)
 
 const repoRoot = process.cwd()
-const evidenceDir = process.env.EVIDENCE_DIR
-  ? assertOutsideRepo(process.env.EVIDENCE_DIR)
-  : makeTempDir('nomi-telemetry-failure-reason-evidence-')
+const evidenceDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 const tempRoot = makeTempDir('nomi-telemetry-failure-reason-')
-fs.mkdirSync(evidenceDir, { recursive: true })
 process.env.EVIDENCE_DIR = evidenceDir
 
 const SECRET_PROMPT = '独特提示词-蓝鲸穿过霓虹雨夜-绝不能出门'

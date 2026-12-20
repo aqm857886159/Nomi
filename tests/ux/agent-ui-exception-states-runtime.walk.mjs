@@ -1,19 +1,16 @@
 #!/usr/bin/env node
-// Runtime evidence for exception & task states in AgentPanelV4.
+// Runtime evidence for exception & loading states in AgentPanelV4.
 // Drives the real Electron renderer, pi lane, and apimart loopback fixture without touching deleted projectAgent IPCs.
-import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { armCanvasBridges, createPresenter, pressPrimary, RECEIPT_POINTERS } from './_spendCardWalk.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   AGENT_PANEL, CANVAS_PANEL, COLLAPSED_DOCK, COLLAPSE_BUTTON, COMPOSER_INPUT, COMPOSER_SEND,
-  ERROR_BAR, TASK_CARD, createRuntimeWalk, openCanvas, recorded, sendCanvas, waitForV4TurnIdle,
+  ERROR_BAR, createRuntimeWalk, openCanvas, recorded, sendCanvas, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 
-const SHOT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'shots', 'agent-exception-states-runtime')
 
 const present = createPresenter('S_EXC')
 const walk = await createRuntimeWalk('agent-exception-states-runtime', { generationProvider: 'apimart', trustFixtureOrigin: true })
@@ -46,26 +43,37 @@ try {
       parameters: { aspect_ratio: '16:9' },
     }],
   })
+  // 生成中的样子住在收据那组节点指向上（Agent 任务卡 2026-12-18 删，设计卡 docs/plan/2026-12-18-agent-task-card-removal.md）。
+  // 压住供应商的查询，让这一镜真的停在「在跑」，再放开看它落定。
+  walk.fixture.holdTasks(true)
   await pressPrimary(loadingTurn.card, '确认生成启动真实任务')
-  const taskCard = win.locator(`${CANVAS_PANEL} ${TASK_CARD}`).last()
-  await expect(taskCard).toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
+  const loadingPointers = win.locator(`${CANVAS_PANEL} ${RECEIPT_POINTERS}`).last()
+  await expect(loadingPointers.locator('[data-node-pointer-face="generating"], [data-node-pointer-face="processing"]'))
+    .toHaveCount(1, { timeout: stationTimeout({ operations: 4 }) })
   await expect.poll(() => walk.fixture.images.length, { timeout: stationTimeout({ operations: 4 }) }).toBe(1)
   await walk.snap('loading-artifact')
   walk.fixture.holdTasks(false)
+  await expect(loadingPointers.locator('[data-node-pointer-face="result"]'))
+    .toHaveCount(1, { timeout: stationTimeout({ operations: 6 }) })
   await recorded(loadingTurn.turnDone.received, 'loading turn receipt', stationTimeout({ operations: 6 }))
   await loadingTurn.waitForTurnEnd()
 
   // 3. Panel-level error bar via real HTTP 502 from text model fixture.
   const errorAsk = 'RUNTIME_EXCEPTION_ERROR_BAR'
-  const httpFailure = walk.fixture.expectText({
-    label: 'real HTTP 502 triggers panel error bar',
+  // LANE_RETRY_POLICY.maxRetries + 1: the initial request and three retries each consume one expectation.
+  const attempts = Array.from({ length: 4 }, (_, index) => walk.fixture.expectText({
+    label: `real HTTP 502 attempt ${index + 1}`,
     match: (body) => flattenRequestText(body).includes(errorAsk),
     reply: { type: 'http-error', status: 502, json: { error: { message: '生成服务暂时无法返回结果' } } },
-  })
+  }))
   await sendCanvas(win, errorAsk)
-  await recorded(httpFailure.received, 'http 502 failure request')
+  for (const [index, attempt] of attempts.entries()) {
+    await recorded(attempt.received, `HTTP 502 request ${index + 1}`)
+  }
   const errorBar = win.locator(`${AGENT_PANEL} ${ERROR_BAR}`).last()
   await expect(errorBar).toBeVisible({ timeout: stationTimeout({ operations: 4 }) })
+  await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: errorBar })
+  walk.fixture.assertClean()
   await errorBar.screenshot({ path: path.join(walk.outputDir, '04-failure-card.png') })
   walk.report.screenshots.push(path.join(walk.outputDir, '04-failure-card.png'))
 
@@ -102,7 +110,7 @@ try {
     states: [
       { family: 'empty', evidence: '01-empty-expanded.png', selector: AGENT_PANEL },
       { family: 'collapsed', evidence: '02-collapsed.png', selector: COLLAPSED_DOCK },
-      { family: 'loading', evidence: '03-loading-artifact.png', selector: TASK_CARD },
+      { family: 'loading', evidence: '03-loading-artifact.png', selector: `${RECEIPT_POINTERS} [data-node-pointer-face]` },
       { family: 'error', evidence: '04-failure-card.png', selector: ERROR_BAR },
       { family: 'error', evidence: '05-failed-artifact-card.png', selector: `${RECEIPT_POINTERS} [data-node-pointer-face="failed"]` },
     ],
@@ -114,10 +122,3 @@ try {
 }
 
 if (failure) process.exitCode = 1
-if (!failure) {
-  fs.mkdirSync(SHOT_DIR, { recursive: true })
-  for (const source of walk.report.screenshots) {
-    fs.copyFileSync(source, path.join(SHOT_DIR, path.basename(source)))
-  }
-  console.log(`Copied ${walk.report.screenshots.length} runtime screenshots to ${SHOT_DIR}`)
-}

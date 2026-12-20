@@ -3,21 +3,21 @@
 //
 // 用一段**真的有硬切**的视频（现造：4 段不同画面拼接 → 3 个切点），走完整条链：
 // 传视频 → 点「按镜头拆」→ 真 ffmpeg 检测 → 面板出缩略图 → 拖灵敏度看数量变 → 勾选 → 落画布 → 自动成一组。
-import { launchNomiApp } from './_launchApp.mjs'
+import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { createRequire } from 'node:module'
 import { screenshotSettled } from './_assert.mjs'
 import { canvasFitViewButton } from './_shell.mjs'
 import { GROUP_FRAME_HEADER_SELECTOR } from './_groupFrame.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 const tmpDir = makeTempDir('nomi-shot-cuts-')
-const shotsDir = process.env.EVIDENCE_DIR ? assertOutsideRepo(process.env.EVIDENCE_DIR) : path.join(tmpDir, 'evidence')
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 fs.mkdirSync(shotsDir, { recursive: true })
 process.env.EVIDENCE_DIR = shotsDir
 
@@ -35,7 +35,7 @@ async function snap(win, name, clip) {
 
 // ── 造一段有 3 个硬切的测试视频（每段 2s，共 8s）
 const FIXTURE = path.join(tmpDir, 'shot-cuts-fixture.mp4')
-const FF = require('@ffmpeg-installer/ffmpeg').path
+const FF = require('ffmpeg-static')
 await new Promise((resolve, reject) => {
   const child = spawn(FF, [
     '-y', '-hide_banner', '-loglevel', 'error',

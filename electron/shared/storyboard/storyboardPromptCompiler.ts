@@ -1,4 +1,5 @@
-import type { PlanAnchor, PlanAnchorKind, PlanReferenceBinding, PlanShot } from './storyboardPlan'
+import type { PlanAnchor, PlanReferenceBinding, PlanShot } from './storyboardPlan'
+import { visualAnchorKindOfPlan } from '../visualAnchorKind'
 
 /**
  * 分镜方案的**提示词编译层**：把 `StoryboardPlan` 的锚/镜头结构编译成真正下发给模型的文字
@@ -12,15 +13,13 @@ import type { PlanAnchor, PlanAnchorKind, PlanReferenceBinding, PlanShot } from 
  * `storyboardPlan.ts` 反过来按值 import 这里的编译函数。
  */
 
-const VISUAL_KINDS: ReadonlySet<PlanAnchorKind> = new Set(['character', 'scene', 'prop'])
-
 /**
  * 「这把锚会生成参考图卡」的唯一谓词（materialize / 连边 / 分镜表卡面与等待判定共用）：
  * carrier=visual 且 kind 在可出图集合（style 恒文本语义，即使 carrier 被手动翻成 visual
  * 也不建节点——materialize 同一判定，卡面「生成」按钮与等待判定不得与它分裂）。
  */
 export function isVisualAnchor(anchor: Pick<PlanAnchor, 'carrier' | 'kind'>): boolean {
-  return anchor.carrier === 'visual' && VISUAL_KINDS.has(anchor.kind)
+  return anchor.carrier === 'visual' && visualAnchorKindOfPlan(anchor) !== null
 }
 
 /**

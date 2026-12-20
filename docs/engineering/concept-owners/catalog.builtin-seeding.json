@@ -18,6 +18,10 @@
     {
       "path": "electron/catalog/seedBuiltins.ts",
       "symbol": "builtinCatalogModelKeys"
+    },
+    {
+      "path": "electron/catalog/seedBuiltins.ts",
+      "symbol": "reconcileMappings"
     }
   ],
   "forbidden_derivations": [],

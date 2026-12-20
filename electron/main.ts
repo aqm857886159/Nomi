@@ -19,12 +19,14 @@ import {
   ensureBuiltinModelSeeds,
   exportModelCatalogPackage,
   getModelCatalogHealth,
+  getModelCatalogSnapshot,
   listModelCatalogMappings,
   listModelCatalogModels,
   listModelCatalogVendors,
 } from "./catalog/catalogStore";
 import { installCatalogBroadcaster } from "./catalog/catalogBroadcast";
 import { projectRendererCatalogModel } from "./catalog/catalogModelAvailability";
+import { projectRendererCatalogMapping } from "./catalog/catalogSnapshotProjection";
 import { importRendererCatalogPackage, upsertRendererCatalogMapping, upsertRendererCatalogModel, upsertRendererCatalogVendor } from "./catalog/rendererCatalogMutation";
 import { registerAssetTransportIpc } from "./assetTransportIpc";
 import { retypeModelCatalogModel } from "./catalog/modelRetype";
@@ -56,7 +58,7 @@ import { startDesktopMcpHttp, stopDesktopMcpHttp } from "./capabilityCore/mcpHtt
 import { registerCustomMcpProfileIpc, watchMcpProfiles } from "./capabilityCore/mcpProfiles";
 import { registerLocalProtocol } from "./protocol/localProtocol";
 import { installMainWindowInteractions } from "./mainWindowInteractions";
-import { getMainWindow } from "./appWindowRegistry";
+import { DEFAULT_DEV_RENDERER_URL, getMainWindow, resolveExplicitRendererUrl } from "./appWindowRegistry";
 import { adoptMainWindow, installMainWindowOwner, mainWindowPhase, openMainWindow, rebuildMainWindow, revealMainWindow } from "./mainWindowPresence";
 import { assertTrustedFireAndForget, assertTrustedSender, assertTrustedSync, assertTrustedUiSender } from "./ipcSenderGuard";
 import { registerDirectorMobileIpc } from "./director/mobileBridgeIpc";
@@ -215,9 +217,9 @@ if (!isUnexpectedHelperMain) {
 }
 
 function getRendererUrl(): string {
-  const explicit = process.env.VITE_DEV_SERVER_URL || process.env.NOMI_RENDERER_URL;
+  const explicit = resolveExplicitRendererUrl();
   if (explicit) return explicit;
-  if (isDev) return "http://127.0.0.1:5273";
+  if (isDev) return DEFAULT_DEV_RENDERER_URL;
   return pathToFileURL(path.join(__dirname, "../dist/index.html")).toString();
 }
 
@@ -400,8 +402,9 @@ function registerIpc(): void {
   // 让每次读都抛 → 设置页全空零报错（判据住 electron/catalogReadChannelsPureRead.test.ts）。
   ipcMain.handle("nomi:model-catalog:vendors:list", (event) => { assertTrustedSender(event); return listModelCatalogVendors(); }); // 目录读一律异步：sendSync 会卡住整个渲染进程
   ipcMain.handle("nomi:model-catalog:models:list", (event, params) => { assertTrustedSender(event); return listModelCatalogModels(params).map(projectRendererCatalogModel); });
-  ipcMain.handle("nomi:model-catalog:mappings:list", (event, params) => { assertTrustedSender(event); return listModelCatalogMappings(params); });
+  ipcMain.handle("nomi:model-catalog:mappings:list", (event, params) => { assertTrustedSender(event); return listModelCatalogMappings(params).map(projectRendererCatalogMapping); });
   ipcMain.handle("nomi:model-catalog:health", (event) => { assertTrustedSender(event); return getModelCatalogHealth(); });
+  ipcMain.handle("nomi:model-catalog:snapshot", (event) => { assertTrustedSender(event); return getModelCatalogSnapshot(); });
   registerSyncIpc("nomi:model-catalog:vendor:upsert", upsertRendererCatalogVendor);
   registerSyncIpc("nomi:model-catalog:vendor:delete", deleteModelCatalogVendor);
   registerSyncIpc("nomi:model-catalog:vendor-api-key:clear", clearModelCatalogVendorApiKey);
@@ -537,6 +540,7 @@ function registerIpc(): void {
   registerDirectorMobileIpc();
   registerExportJobIpc({
     getActiveProjectSelection: () => canvasReadSurfaceRuntime.getCommittedProjectSelection(),
+    subscribeCommittedProject: canvasReadSurfaceRuntime.subscribeCommittedProject,
   });
   registerTaskIpcHandlers(loadRuntimeModule, loadCapabilityCoreModule);
   // 「接入 AI 编程助手」卡：读接入状态/配置片段 + 一键写入/撤销 ~/.claude.json 的 mcpServers.nomi。

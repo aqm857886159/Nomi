@@ -33,6 +33,24 @@ const schemas = {
 }
 const run = (text) => collectWalkthroughToolArgViolations([{ path: 'tests/ux/probe.mjs', text }], schemas)
 
+test('checks each array element against its own branch, including referenced fields', () => {
+  const schema = {
+    properties: { operations: { type: 'array', items: { anyOf: [
+      { properties: { kind: { enum: ['move'] }, startFrame: {} } },
+      { $ref: '#/$defs/transition' },
+    ] } } },
+    $defs: { transition: { properties: { kind: { enum: ['transition'] }, fromClipId: {}, options: { properties: { duration: {} } } } } },
+  }
+  const text = `send({ name: 'edit_timeline', args: { operations: [
+    { kind: 'move', startFrame: 0 },
+    { kind: 'transition', fromClipId: 'c', options: { duration: 1, typo: true }, startFrame: 3 },
+  ] } })`
+  const result = collectWalkthroughToolArgViolations([{ path: 'probe.mjs', text }], { edit_timeline: schema },
+    (root, ref) => root.$defs[ref.split('/').at(-1)])
+  assert.deepEqual(result.violations.map(v => v.key), ['operations[].options.typo', 'operations[].startFrame'])
+  assert.equal(result.checked, 9)
+})
+
 test('阳性 1 · 事故原句：#814 改名后走查还写 modelKey，嵌在 shots[] 里', () => {
   const result = run(`
     planCall.release({ type: 'tool', id: PLAN, name: 'draft_shots', args: {
@@ -104,4 +122,23 @@ test('登记 · 阴性：没有理由 / 键名对不上 / 登记在别的键上�
   const neighbour = run(`call.release({ name: 'draft_shots', args: { shots: [{ /* walkthrough-tool-args: intentional-bad-key variant — 理由 */ variant: 'fast', modelKey: 'x' }] } })`)
   assert.equal(neighbour.violations.length, 1)
   assert.equal(neighbour.violations[0].key, 'shots[].modelKey')
+})
+
+test('阴性 · Array.from({ length: N }, fn)：length 是长度描述不是一项的键，只看 fn 返回的对象', () => {
+  const result = run(`
+    planCall.release({ type: 'tool', id: PLAN, name: 'draft_shots', args: {
+      shots: Array.from({ length: COUNT }, (_, index) => ({ title: 'T' + index, prompt: 'p', taskKind: 'text_to_video' })),
+    } })
+  `)
+  assert.deepEqual(result.violations, [])
+  assert.ok(result.checked >= 4, 'fn 返回的对象仍然被逐键比对过，不是整条跳过')
+})
+
+test('阳性 · Array.from 的 fn 返回对象里写了 schema 没有的键（lengthSec）照样红：门岗没被放宽', () => {
+  const result = run(`
+    planCall.release({ type: 'tool', id: PLAN, name: 'draft_shots', args: {
+      shots: Array.from({ length: COUNT }, (_, index) => ({ title: 'T' + index, lengthSec: 4 })),
+    } })
+  `)
+  assert.deepEqual(result.violations.map((violation) => violation.key), ['shots[].lengthSec'])
 })

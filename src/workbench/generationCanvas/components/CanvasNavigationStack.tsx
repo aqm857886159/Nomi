@@ -4,9 +4,11 @@ import { CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM } from '../model/canvasFitBounds'
 // 画布左下角导航竖列（navigation-stack）：小地图 + 紧凑 36px 单排工具条（[🗺 地图][⊞ 整理][⌗ 编组][⛶ 适应] | [− 100% +]）+ 相邻 [?] 快捷键钮。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useViewport } from '@xyflow/react'
 import { IconFocusCentered, IconFrame, IconLayoutGrid, IconMap, IconMinus, IconPlus } from '../../../vendor/tablerIcons'
 import { TooltipProvider } from '../../../design'
 import { cn } from '../../../utils/cn'
+import { CanvasLiveZoomReader } from '../reactFlow/GenerationCanvasReactFlowViewport'
 import { CanvasMinimap, MINIMAP_MIN_NODES } from './CanvasMinimap'
 import { CanvasViewOptionsPopover } from './CanvasViewOptionsPopover'
 import { CanvasControlsHelpPopover } from './CanvasControlsHelpPopover'
@@ -42,9 +44,9 @@ type CanvasNavigationStackProps = {
   readOnly: boolean
   nodes: GenerationCanvasNode[]
   selectedIds: Set<string>
-  zoom: number
-  zoomPercent: number
-  offset: { x: number; y: number }
+  zoom?: number
+  zoomPercent?: number
+  offset?: { x: number; y: number }
   stageSize: { width: number; height: number }
   minimapVisible: boolean
   onToggleMinimap: () => void
@@ -56,7 +58,116 @@ type CanvasNavigationStackProps = {
   /** 框工具就绪中。 */
   frameToolArmed?: boolean
   onToggleFrameTool?: () => void
-  batchPlanOverlay?: React.ReactNode
+}
+
+function LiveCanvasMinimap({
+  nodes,
+  selectedIds,
+  stageSize,
+  onJumpToCanvasPoint,
+}: {
+  nodes: GenerationCanvasNode[]
+  selectedIds: Set<string>
+  stageSize: { width: number; height: number }
+  onJumpToCanvasPoint: (point: { x: number; y: number }) => void
+}): JSX.Element {
+  const viewport = useViewport()
+  return (
+    <CanvasMinimap
+      nodes={nodes}
+      selectedIds={selectedIds}
+      zoom={viewport.zoom}
+      offset={{ x: viewport.x, y: viewport.y }}
+      stageSize={stageSize}
+      onJumpToCanvasPoint={onJumpToCanvasPoint}
+    />
+  )
+}
+
+function ZoomControlsBody({
+  zoomPercent,
+  viewOptionsOpen,
+  setViewOptionsOpen,
+  zoomAnchorRef,
+  nodeCount,
+  onFitView,
+  onResetView,
+  onZoomTo,
+}: {
+  zoomPercent: number
+  viewOptionsOpen: boolean
+  setViewOptionsOpen: React.Dispatch<React.SetStateAction<boolean>>
+  zoomAnchorRef: React.RefObject<HTMLSpanElement | null>
+  nodeCount: number
+  onFitView: () => void
+  onResetView: () => void
+  onZoomTo: (nextZoom: number) => void
+}): JSX.Element {
+  const { t } = useTranslation()
+  return (
+    <>
+      <CanvasNavigationTooltipButton
+        size="sm"
+        iconTier="tool"
+        className={ZOOM_STEP_BUTTON_CLASS}
+        label={t('generationCommon.navigation.zoomOut')}
+        disabled={zoomPercent <= CANVAS_MIN_ZOOM * 100}
+        onClick={() => onZoomTo(stepZoom(zoomPercent, -1))}
+      >
+        <IconMinus aria-hidden="true" />
+      </CanvasNavigationTooltipButton>
+      <CanvasNavigationTooltipButton
+        size="sm"
+        iconTier="tool"
+        wrapperRef={zoomAnchorRef}
+        wrapperDataZoomPercent
+        className={cn(
+          'inline-flex h-8 min-h-8 min-w-[38px] items-center justify-center rounded-nomi-sm border-0 bg-transparent px-1 text-caption font-medium tabular-nums text-nomi-ink-80',
+          'transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10',
+          'aria-pressed:bg-nomi-ink-10 aria-pressed:text-nomi-ink',
+        )}
+        label={t('generationCommon.navigation.viewOptions')}
+        tooltip={t('generationCommon.navigation.viewOptions')}
+        data-canvas-view-trigger="true"
+        aria-haspopup="dialog"
+        aria-expanded={viewOptionsOpen}
+        aria-pressed={viewOptionsOpen}
+        aria-live="off"
+        onClick={() => setViewOptionsOpen((open) => !open)}
+      >
+        {Math.round(zoomPercent)}%
+      </CanvasNavigationTooltipButton>
+      <CanvasNavigationTooltipButton
+        size="sm"
+        iconTier="tool"
+        className={ZOOM_STEP_BUTTON_CLASS}
+        label={t('generationCommon.navigation.zoomIn')}
+        disabled={zoomPercent >= CANVAS_MAX_ZOOM * 100}
+        onClick={() => onZoomTo(stepZoom(zoomPercent, 1))}
+      >
+        <IconPlus aria-hidden="true" />
+      </CanvasNavigationTooltipButton>
+      {viewOptionsOpen ? (
+        <CanvasViewOptionsPopover
+          anchorRef={zoomAnchorRef}
+          onClose={() => setViewOptionsOpen(false)}
+          zoomPercent={zoomPercent}
+          nodeCount={nodeCount}
+          onFitView={onFitView}
+          onResetView={onResetView}
+          onZoomTo={onZoomTo}
+        />
+      ) : null}
+    </>
+  )
+}
+
+function LiveZoomControls(props: Omit<React.ComponentProps<typeof ZoomControlsBody>, 'zoomPercent'>): JSX.Element {
+  return (
+    <CanvasLiveZoomReader>
+      {(zoomPercent) => <ZoomControlsBody {...props} zoomPercent={zoomPercent} />}
+    </CanvasLiveZoomReader>
+  )
 }
 
 export function CanvasNavigationStack({
@@ -76,7 +187,6 @@ export function CanvasNavigationStack({
   onZoomTo,
   frameToolArmed = false,
   onToggleFrameTool,
-  batchPlanOverlay,
 }: CanvasNavigationStackProps): JSX.Element {
   const { t } = useTranslation()
   const hasMinimapContent = nodes.length >= MINIMAP_MIN_NODES
@@ -103,16 +213,24 @@ export function CanvasNavigationStack({
       aria-label={t('generationCommon.navigation.aria')}
     >
       {showMinimap ? (
-        <CanvasMinimap
-          nodes={nodes}
-          selectedIds={selectedIds}
-          zoom={zoom}
-          offset={offset}
-          stageSize={stageSize}
-          onJumpToCanvasPoint={onJumpToCanvasPoint}
-        />
+        typeof zoom === 'number' && offset ? (
+          <CanvasMinimap
+            nodes={nodes}
+            selectedIds={selectedIds}
+            zoom={zoom}
+            offset={offset}
+            stageSize={stageSize}
+            onJumpToCanvasPoint={onJumpToCanvasPoint}
+          />
+        ) : (
+          <LiveCanvasMinimap
+            nodes={nodes}
+            selectedIds={selectedIds}
+            stageSize={stageSize}
+            onJumpToCanvasPoint={onJumpToCanvasPoint}
+          />
+        )
       ) : null}
-      {batchPlanOverlay}
       <div className="flex items-center gap-2 pointer-events-none">
         <div
           className={cn(
@@ -182,58 +300,28 @@ export function CanvasNavigationStack({
               {showLabels ? <span aria-hidden="true">{t('generationCommon.navigation.fitViewShort')}</span> : null}
             </CanvasNavigationTooltipButton>
             <span className="mx-0.5 h-[18px] w-px shrink-0 bg-nomi-line" aria-hidden="true" />
-            <CanvasNavigationTooltipButton
-              size="sm"
-              iconTier="tool"
-              className={ZOOM_STEP_BUTTON_CLASS}
-              label={t('generationCommon.navigation.zoomOut')}
-              disabled={zoomPercent <= CANVAS_MIN_ZOOM * 100}
-              onClick={() => onZoomTo(stepZoom(zoomPercent, -1))}
-            >
-              <IconMinus aria-hidden="true" />
-            </CanvasNavigationTooltipButton>
-            <CanvasNavigationTooltipButton
-              size="sm"
-              iconTier="tool"
-              wrapperRef={zoomAnchorRef}
-              wrapperDataZoomPercent
-              className={cn(
-                'inline-flex h-8 min-h-8 min-w-[38px] items-center justify-center rounded-nomi-sm border-0 bg-transparent px-1 text-caption font-medium tabular-nums text-nomi-ink-80',
-                'transition-colors hover:bg-nomi-ink-05 hover:text-nomi-ink active:bg-nomi-ink-10',
-                'aria-pressed:bg-nomi-ink-10 aria-pressed:text-nomi-ink',
-              )}
-              label={t('generationCommon.navigation.viewOptions')}
-              tooltip={t('generationCommon.navigation.viewOptions')}
-              data-canvas-view-trigger="true"
-              aria-haspopup="dialog"
-              aria-expanded={viewOptionsOpen}
-              aria-pressed={viewOptionsOpen}
-              aria-live="off"
-              onClick={() => setViewOptionsOpen((open) => !open)}
-            >
-              {Math.round(zoomPercent)}%
-            </CanvasNavigationTooltipButton>
-            <CanvasNavigationTooltipButton
-              size="sm"
-              iconTier="tool"
-              className={ZOOM_STEP_BUTTON_CLASS}
-              label={t('generationCommon.navigation.zoomIn')}
-              disabled={zoomPercent >= CANVAS_MAX_ZOOM * 100}
-              onClick={() => onZoomTo(stepZoom(zoomPercent, 1))}
-            >
-              <IconPlus aria-hidden="true" />
-            </CanvasNavigationTooltipButton>
-            {viewOptionsOpen ? (
-              <CanvasViewOptionsPopover
-                anchorRef={zoomAnchorRef}
-                onClose={() => setViewOptionsOpen(false)}
+            {typeof zoomPercent === 'number' ? (
+              <ZoomControlsBody
                 zoomPercent={zoomPercent}
+                viewOptionsOpen={viewOptionsOpen}
+                setViewOptionsOpen={setViewOptionsOpen}
+                zoomAnchorRef={zoomAnchorRef}
                 nodeCount={nodes.length}
                 onFitView={onFitView}
                 onResetView={onResetView}
                 onZoomTo={onZoomTo}
               />
-            ) : null}
+            ) : (
+              <LiveZoomControls
+                viewOptionsOpen={viewOptionsOpen}
+                setViewOptionsOpen={setViewOptionsOpen}
+                zoomAnchorRef={zoomAnchorRef}
+                nodeCount={nodes.length}
+                onFitView={onFitView}
+                onResetView={onResetView}
+                onZoomTo={onZoomTo}
+              />
+            )}
           </TooltipProvider>
         </div>
         <CanvasControlsHelpPopover />

@@ -20,6 +20,7 @@ import { EditorContent, useEditorState, type JSONContent } from '@tiptap/react'
 import { cn } from '../../../../utils/cn'
 import type { GenerationCanvasNode, TiptapDocJson } from '../../model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../store/generationCanvasStore'
+import { useCanvasNodeActions } from '../../reactFlow/generationFlowNodeContext'
 import { useNomiRichTextEditor, type NomiEditorOwner } from '../../../common/useNomiRichTextEditor'
 import { NODE_SCROLL_REGION_CLASS_NAME } from '../nodeScrollRegionClassName'
 import { useRichTextActions } from '../../../common/richTextActions'
@@ -30,6 +31,7 @@ import { NodeEmptyState } from './NodeEmptyState'
 import { isDocEmpty } from './emptyCardLabel'
 import { toast } from '../../../../ui/toast'
 import { requestTaskCancel } from '../../runner/localTaskControl'
+import { taskCancelRoute } from '../../model/taskCancelRoute'
 import { presetBlockHint, runTextPreset, useTextPresetBlocks } from '../textProcessRun'
 import { TEXT_PROCESS_PRESET_LABEL_KEY, countSplitItems, type TextProcessPresetId } from '../../runner/textProcessPresets'
 import { docToPlainText } from '../../runner/textGenerationDocument'
@@ -54,8 +56,7 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
   const { t } = useTranslation()
   const host = useNodeStageHost()
   const isListDetail = host === 'list-detail'
-  const writeNodeBody = useGenerationCanvasStore((state) => state.writeNodeBody)
-  const commitPersistedChange = useGenerationCanvasStore((state) => state.commitPersistedChange)
+  const { writeNodeBody, commitPersistedChange } = useCanvasNodeActions()
 
   const handleChange = React.useCallback(
     (json: JSONContent) => {
@@ -246,13 +247,14 @@ function TextDocumentNodeImpl({ node, onEditingChange }: Props): JSX.Element {
                   <NomiLoadingMark size={12} label={t('generationCommon.textProcess.running')} />
                   {t('generationCommon.textProcess.running')}
                 </span>
-                <button
+                {/* 停止只在这次运行声明了停的路时出现（文本运行从排队起就有，开始保存时收回），和画布遮罩、任务中心读同一个 taskCancelRoute。 */}
+                {taskCancelRoute(node) ? <button
                   type="button"
                   className="inline-flex h-6 items-center rounded-nomi-sm px-1.5 text-caption text-nomi-ink-80 hover:bg-nomi-ink-05"
                   onClick={(event) => { event.stopPropagation(); requestTaskCancel(node, (message) => { if (message) toast(message, 'warning') }) }}
                 >
                   {t('generationCommon.textProcess.stop')}
-                </button>
+                </button> : null}
               </>
             ) : footer === 'split'
               ? <span>{t('generationCommon.textProcess.splitCount', { count: splitCount ?? 0 })}</span>

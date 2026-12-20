@@ -1,4 +1,4 @@
-import { selectPreviewAspectRatio } from './previewAspectRatios'
+import { selectCompositionAspectRatio } from '../timeline/composition'
 import { registerPreviewLayoutHistoryShortcut } from '../history/historyMiddleware'
 import { AssistantPane } from '../AssistantPane'
 import { assistantDockColumns } from '../assistantWidthBounds'
@@ -22,8 +22,9 @@ import {
   type EditingSidePanel,
 } from './panelLayout'
 import { useTimelinePlaybackClock } from '../timeline/useTimelinePlaybackClock'
-import { createPreviewVideoMediaClockBridge, resolvePreviewMediaClockStatus } from './previewMediaSync'
+import { createPreviewVideoMediaClockBridge, type PlaybackRefresh, resolvePreviewMediaClockStatus } from './previewMediaSync'
 import { buildPreviewStageRenderKey } from './previewStageSnapshot'
+import { resumePreviewAudioOutput, suspendPreviewAudioOutput } from './previewAudioOutput'
 
 // 剪辑面板系统（合同 §2.1 布局 C′）。
 //
@@ -41,7 +42,7 @@ import { buildPreviewStageRenderKey } from './previewStageSnapshot'
 // 顶栏「布局」菜单与「导出 MP4」不在这里：合同 §2.2 要求它们固定在**应用顶栏右上**，
 // 见 40px 合一顶栏（ShellTopBar）预览页右簇的「布局」与「导出 MP4」。
 
-type PreviewWorkspaceProps = { aiCollapsed?: boolean; agentDockRef?: React.Ref<HTMLDivElement> }
+type PreviewWorkspaceProps = { active?: boolean; aiCollapsed?: boolean; agentDockRef?: React.Ref<HTMLDivElement> }
 
 const STAGE_PANEL = { source: 'editing-surface-source', preview: 'editing-surface-preview', inspector: 'editing-surface-inspector' } as const
 const COLUMN_PANEL = { stage: 'editing-surface-stage', timeline: 'editing-surface-timeline' } as const
@@ -117,16 +118,11 @@ function useApplyGroupLayout(group: React.RefObject<GroupImperativeHandle | null
   }, [group, signature])
 }
 
-export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectPreviewAspectRatio> }): JSX.Element {
+export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline']; aspectRatio: ReturnType<typeof selectCompositionAspectRatio> }): JSX.Element {
   const playing = useWorkbenchStore((state) => state.timelinePlaying)
   const setTimelinePlaying = useWorkbenchStore((state) => state.setTimelinePlaying)
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
-  useWorkbenchStore((state) => buildPreviewStageRenderKey({
-    timeline: state.timeline,
-    playheadFrame: state.timelinePlayheadFrame,
-    seekEpoch: state.timelinePlayheadSeekEpoch,
-    playing: state.timelinePlaying,
-  }))
+  useWorkbenchStore(buildPreviewStageRenderKey)
   const { timelinePlayheadFrame: stagePlayheadFrame, timelinePlayheadSeekEpoch: seekEpoch } = useWorkbenchStore.getState()
   const mediaClockRef = React.useRef(createPreviewVideoMediaClockBridge())
   const durationFrame = React.useMemo(() => computeTimelineDuration(timeline), [timeline])
@@ -138,10 +134,11 @@ export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: Return
     setTimelinePlayhead(frame, 'playback')
   }, [setTimelinePlayhead])
   const getPlayheadFrame = React.useCallback(() => useWorkbenchStore.getState().timelinePlayheadFrame, [])
-  const readMediaClock = React.useCallback(() => {
+  const readMediaClock = React.useCallback((refresh: PlaybackRefresh) => {
     const state = useWorkbenchStore.getState()
     return resolvePreviewMediaClockStatus({
       bridge: mediaClockRef.current,
+      refresh,
       playheadFrame: state.timelinePlayheadFrame,
       seekEpoch: state.timelinePlayheadSeekEpoch,
       fps: timeline.fps,
@@ -172,10 +169,10 @@ export function PreviewStagePlayer({ timeline, aspectRatio }: { timeline: Return
   )
 }
 
-export default function PreviewWorkspace({ aiCollapsed = false, agentDockRef }: PreviewWorkspaceProps): JSX.Element {
+export default function PreviewWorkspace({ active = true, aiCollapsed = false, agentDockRef }: PreviewWorkspaceProps): JSX.Element {
   const { t } = useTranslation()
   const timeline = useWorkbenchStore((state) => state.timeline)
-  const previewAspectRatio = useWorkbenchStore(selectPreviewAspectRatio)
+  const previewAspectRatio = useWorkbenchStore(selectCompositionAspectRatio)
   const layout = useWorkbenchStore((state) => state.editingPanelLayout)
   const keep = useWorkbenchStore((state) => state.editingPanelKeep)
   const syncSize = useWorkbenchStore((state) => state.syncEditingPanelSize)
@@ -245,10 +242,24 @@ export default function PreviewWorkspace({ aiCollapsed = false, agentDockRef }: 
   }, [markCustom, syncSize, timelinePanelRef])
 
   React.useEffect(() => registerPreviewLayoutHistoryShortcut(inputHostRef, useWorkbenchStore.getState), [])
+  React.useEffect(() => {
+    if (active) return
+    // 舞台卸载后已无主时钟，不能让小窗独自继续播放或在切回时自动起播。
+    const state = useWorkbenchStore.getState()
+    if (state.timelinePlaying) state.setTimelinePlaying(false)
+    void suspendPreviewAudioOutput()
+  }, [active])
+  React.useEffect(() => () => { void suspendPreviewAudioOutput() }, [])
+
+  const resumeOnGesture = () => {
+    if (active) void resumePreviewAudioOutput({ createIfMissing: false })
+  }
 
   return (
     <section
       ref={inputHostRef}
+      onPointerDownCapture={resumeOnGesture}
+      onKeyDownCapture={resumeOnGesture}
       className="workbench-preview relative h-full w-full min-w-0 min-h-0 overflow-hidden bg-nomi-chrome"
       aria-label={t('workspace.preview')}
     >
@@ -285,10 +296,7 @@ export default function PreviewWorkspace({ aiCollapsed = false, agentDockRef }: 
                 <SplitHandle vertical onGrab={() => { grabbedRef.current = 'source' }} />
                 <Panel id={STAGE_PANEL.preview} minSize={frame?.previewMin ?? EDITING_PANEL_BOUNDS.preview.min}>
                   <div className="relative h-full min-w-0 overflow-hidden">
-                    <PreviewStagePlayer
-                      timeline={timeline}
-                      aspectRatio={previewAspectRatio}
-                    />
+                    {active && <PreviewStagePlayer timeline={timeline} aspectRatio={previewAspectRatio} />}
                   </div>
                 </Panel>
                 <SplitHandle vertical onGrab={() => { grabbedRef.current = 'inspector' }} />

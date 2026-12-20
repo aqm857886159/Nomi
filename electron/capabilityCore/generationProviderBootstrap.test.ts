@@ -1,3 +1,9 @@
+import { executeProfileOperation, runTask } from "../runtime";
+import { deriveWireIdempotencyKey, bindIdempotencyKey as bindWire } from "../shared/generationIdempotencyKey";
+import * as vendorHttp from "../vendor/vendorHttp";
+import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
+import { createCanvasTransportProvider, lazyCanvasTransport, type CanvasWireRequest } from "./canvasTransportProvider";
+import { mixedCatalog, withHttpLoopback } from "./generationProvider.testFixtures";
 import { providerReferenceValueValidator } from "./generationProviderReferenceValue";
 import { placeRunReferences } from "./apimartGenerationProjection";
 import { prepareProductionGenerationAuthorizationWithReferences } from "../productionRun/prepareProductionGenerationAuthorization";
@@ -46,6 +52,7 @@ const secretMocks = vi.hoisted(() => ({
     record?.enc === "safeStorage" && record.apiKey ? "ok" : record?.apiKey ? "needs_resave" : "missing"),
 }));
 vi.mock("../catalog/secrets", () => ({
+  decryptCustomConfigWithLegacy: () => ({}),
   decryptApiKeyRecord: secretMocks.decryptApiKeyRecord,
   apiKeyDecryptStatus: secretMocks.apiKeyDecryptStatus,
   credentialRecordCounts: (record?: { apiKey?: string; enabled?: boolean }) =>
@@ -231,7 +238,7 @@ describe("generation provider bootstrap", () => {
     const connectionResolver = vi.fn(() => ({ apiKey: "decrypted-at-request-time" }));
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
       code: 200,
-      data: [{ status: "submitted", task_id: "task-lazy" }],
+      data: [{ status: "submitted", task_id: "job-lazy" }],
     }), { status: 200 }));
 
     const boot = createGenerationProviderBootstrap(fixture, {
@@ -246,11 +253,11 @@ describe("generation provider bootstrap", () => {
     expect(connectionResolver).not.toHaveBeenCalled();
     const request = generationInput();
     const providerRequest = provider?.buildRequest(request);
-    await provider?.materialize?.({ context: {}, providerTaskId: "task-lazy", raw: { data: { result: { images: [] } } } });
+    await provider?.materialize?.({ context: {}, providerTaskId: "job-lazy", raw: { data: { result: { images: [] } } } });
     expect(connectionResolver).not.toHaveBeenCalled();
 
     await expect(provider?.submit(providerRequest, request.idempotencyKey))
-      .resolves.toMatchObject({ providerTaskId: "task-lazy" });
+      .resolves.toMatchObject({ providerTaskId: "job-lazy" });
     expect(connectionResolver).toHaveBeenCalledTimes(1);
     expect(connectionResolver).toHaveBeenCalledWith("apimart");
     expect(fetchImpl.mock.calls[0]?.[1]?.headers).toMatchObject({ Authorization: "Bearer decrypted-at-request-time" });
@@ -273,7 +280,7 @@ describe("generation provider bootstrap", () => {
       };
       const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
         code: 200,
-        data: [{ status: "submitted", task_id: "task-loopback" }],
+        data: [{ status: "submitted", task_id: "job-loopback" }],
       }), { status: 200 }));
       const boot = createGenerationProviderBootstrap(fixture, {
         catalogReader: () => fixture,
@@ -285,7 +292,7 @@ describe("generation provider bootstrap", () => {
       const providerRequest = provider?.buildRequest(request);
 
       await expect(provider?.submit(providerRequest, request.idempotencyKey))
-        .resolves.toMatchObject({ providerTaskId: "task-loopback" });
+        .resolves.toMatchObject({ providerTaskId: "job-loopback" });
       expect(fetchImpl).toHaveBeenCalledWith(
         "http://127.0.0.1:4567/v1/images/generations",
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer encrypted-keychain-payload" }) }),
@@ -312,7 +319,7 @@ describe("generation provider bootstrap", () => {
       };
       const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
         code: 200,
-        data: [{ status: "submitted", task_id: "task-production" }],
+        data: [{ status: "submitted", task_id: "job-production" }],
       }), { status: 200 }));
       const boot = createGenerationProviderBootstrap(fixture, {
         catalogReader: () => fixture,
@@ -322,7 +329,7 @@ describe("generation provider bootstrap", () => {
       const provider = boot.providers[0];
       const request = generationInput();
       await expect(provider?.submit(provider?.buildRequest(request), request.idempotencyKey))
-        .resolves.toMatchObject({ providerTaskId: "task-production" });
+        .resolves.toMatchObject({ providerTaskId: "job-production" });
       expect(fetchImpl).toHaveBeenCalledWith(
         "https://api.apimart.ai/v1/images/generations",
         expect.objectContaining({ headers: expect.objectContaining({ Authorization: "Bearer encrypted-keychain-payload" }) }),
@@ -341,7 +348,7 @@ describe("generation provider bootstrap", () => {
     fixture.vendors[0] = { ...fixture.vendors[0], baseUrlHint: "https://api.apib.ai" };
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
       code: 200,
-      data: [{ status: "submitted", task_id: "task-domestic" }],
+      data: [{ status: "submitted", task_id: "job-domestic" }],
     }), { status: 200 }));
 
     const boot = createGenerationProviderBootstrap(fixture, { catalogReader: () => fixture, fetchImpl });
@@ -350,7 +357,7 @@ describe("generation provider bootstrap", () => {
 
     const request = generationInput();
     await expect(provider?.submit(provider?.buildRequest(request), request.idempotencyKey))
-      .resolves.toMatchObject({ providerTaskId: "task-domestic" });
+      .resolves.toMatchObject({ providerTaskId: "job-domestic" });
     expect(fetchImpl).toHaveBeenCalledWith("https://api.apib.ai/v1/images/generations", expect.anything());
   });
 
@@ -366,7 +373,7 @@ describe("generation provider bootstrap", () => {
     });
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
       code: 200,
-      data: [{ status: "submitted", task_id: "task-a10b" }],
+      data: [{ status: "submitted", task_id: "job-a10b" }],
     }), { status: 200 }));
 
     const boot = createGenerationProviderBootstrap(fixture, { catalogReader: () => fixture, fetchImpl });
@@ -374,7 +381,7 @@ describe("generation provider bootstrap", () => {
     const provider = boot.providers.find((candidate) => candidate.providerId === "apimart");
     const request = generationInput();
     await expect(provider?.submit(provider.buildRequest(request), request.idempotencyKey))
-      .resolves.toMatchObject({ providerTaskId: "task-a10b" });
+      .resolves.toMatchObject({ providerTaskId: "job-a10b" });
     expect(fetchImpl).toHaveBeenCalledWith("https://api.apimart.ai/v1/images/generations", expect.anything());
   });
 
@@ -389,7 +396,7 @@ describe("generation provider bootstrap", () => {
     });
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
       code: 200,
-      data: [{ status: "submitted", task_id: "task-production-default" }],
+      data: [{ status: "submitted", task_id: "job-production-default" }],
     }), { status: 200 }));
 
     const boot = createGenerationProviderBootstrap(initial, { catalogReader, fetchImpl });
@@ -437,7 +444,7 @@ describe("generation provider bootstrap", () => {
     const catalogReader = vi.fn(() => current);
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({
       code: 200,
-      data: [{ status: "submitted", task_id: "task-current-snapshot" }],
+      data: [{ status: "submitted", task_id: "job-current-snapshot" }],
     }), { status: 200 }));
     const boot = createGenerationProviderBootstrap(initial, { catalogReader, fetchImpl });
     const provider = boot.providers[0];
@@ -447,7 +454,7 @@ describe("generation provider bootstrap", () => {
     const request = generationInput();
     const providerRequest = provider?.buildRequest(request);
     await expect(provider?.submit(providerRequest, request.idempotencyKey))
-      .resolves.toMatchObject({ providerTaskId: "task-current-snapshot" });
+      .resolves.toMatchObject({ providerTaskId: "job-current-snapshot" });
     expect(catalogReader).toHaveBeenCalledTimes(3);
     expect(fetchImpl).toHaveBeenCalledWith(
       "https://api.apimart.ai/v1/images/generations",
@@ -558,4 +565,99 @@ it.each(['ask', 'deny', 'allow'] as const)('real authorization wrapper preserves
   expect(restarted.providerRequestHash).toBe(job.providerWirePayloadHash);
   expect(referencePorts.put).not.toHaveBeenCalled();
   expect(paidFetch).not.toHaveBeenCalled();
+});
+
+it("publishes only the recovery operations of each ready model", () => {
+  const catalog = mixedCatalog();
+  const { readinessByProvider } = createGenerationProviderBootstrap(catalog, { catalogReader: () => catalog });
+  const registry = createCatalogModuleRegistry(catalog, { readinessByProvider });
+  const capabilities = (modelId: string, mode: string) => registry.resolve({
+    moduleId: "generation.single-shot", providerId: "fixture", modelId, mode,
+  }).capabilities;
+  expect(capabilities("motion", "text_to_video")).toEqual({
+    submitIdempotency: true, cancel: true, query: true, reconcile: true, materialize: true,
+  });
+  expect(capabilities("still", "text_to_image")).toEqual({
+    submitIdempotency: false, cancel: false, query: true, reconcile: true, materialize: true,
+  });
+});
+
+describe("paid create identity", () => {
+  it("carries the canvas key through dispatch to the create header, result and paid receipt", async () => {
+    await withHttpLoopback(response => response.end('{"id":"accepted","status":"queued"}'), async (origin, calls) => {
+      referencePorts.catalog.mockReturnValue(mixedCatalog(origin));
+      const provider = createCanvasTransportProvider("fixture", lazyCanvasTransport());
+      const request = { kind: "text_to_video", prompt: "rain", extras: { modelKey: "motion" } };
+      const receipts: PaidSubmissionReceipt[] = [];
+      const result = await withPaidReceiptWriter(receipt => receipts.push(receipt), () =>
+        provider.submit({ vendor: "fixture", request }, "  paid-identity  "));
+      expect(calls).toMatchObject([{ headers: { "idempotency-key": deriveWireIdempotencyKey(bindWire("paid-identity")) }, body: '{"prompt":"rain"}' }]);
+      expect(result.raw).toMatchObject({ id: "accepted", idempotencyKey: "paid-identity" });
+      expect(receipts).toMatchObject([{ source: "profile", taskId: "accepted", idempotencyKey: "paid-identity" }]);
+    });
+  });
+
+  it.each([undefined, "", "   ", "bad\rkey", "bad\n"])("rejects invalid replay identity %j before profile or dispatch HTTP", async idempotencyKey => {
+    const catalog = mixedCatalog();
+    referencePorts.catalog.mockReturnValue(catalog);
+    const { create, taskKind } = catalog.mappings[1];
+    const vendor = catalog.vendors[0], model = catalog.models[1];
+    const request = { kind: taskKind, prompt: "rain", extras: { modelKey: model.modelKey, grantId: "approved", idempotencyKey } };
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ id: "remote" }));
+    const multipart = vi.spyOn(vendorHttp, "requestMultipart").mockResolvedValue({ id: "remote" });
+    const spendGate = vi.fn(async () => undefined);
+    const beforeSend = vi.fn();
+    const error = /fixture motion create.*(?:non-empty bound idempotency key|invalid header characters)/;
+    try {
+      for (const operation of [create, { ...create, multipart: { fields: { prompt: "rain" } } }]) {
+        await expect(executeProfileOperation({ vendor, model, request, operation, stage: "create", apiKey: "", beforeSend })).rejects.toThrow(error);
+      }
+      await expect(runTask({ vendor: vendor.key, request }, { spendGate }, { beforeSend })).rejects.toThrow(error);
+      expect(spendGate).not.toHaveBeenCalled();
+      expect(beforeSend).not.toHaveBeenCalled();
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(multipart).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      multipart.mockRestore();
+    }
+  });
+
+  it.each([
+    [undefined, "  paid  ", "paid"],
+    ["frozen", "paid", "paid"],
+    [undefined, "   ", undefined],
+  ] as const)("forwards canvas identity with existing key %j and submitted key %j via execute options", async (existing, submitted, expected) => {
+    const execute = vi.fn(async ({ request }: CanvasWireRequest) => ({ id: "remote", kind: request.kind, status: "queued" as const, assets: [] }));
+    const provider = createCanvasTransportProvider("fixture", { execute, fetchResult: vi.fn() });
+    const extras = existing === undefined ? undefined : { modelKey: "motion", idempotencyKey: existing };
+    const payload = { vendor: "fixture", request: { kind: "text_to_video", prompt: "rain", extras } };
+    const frozen = structuredClone(payload);
+    await provider.submit(payload, submitted);
+    const [submittedPayload, executeOptions] = execute.mock.calls[0] as unknown as [CanvasWireRequest, { idempotencyKey?: string } | undefined];
+    expect(submittedPayload.request.extras).toEqual(extras);
+    expect(executeOptions?.idempotencyKey).toBe(expected);
+    expect(payload).toEqual(frozen);
+  });
+});
+
+it("binds the profile create key once and never forwards it to query", async () => {
+  await withHttpLoopback((response, attempt) => {
+    if (attempt === 1) response.destroy();
+    else response.end('{"id":"remote"}');
+  }, async (origin, calls) => {
+    const catalog = mixedCatalog(origin);
+    referencePorts.catalog.mockReturnValue(catalog);
+    const mapping = catalog.mappings[1];
+    const common = {
+      vendor: catalog.vendors[0], model: catalog.models[1], apiKey: "",
+      request: { kind: mapping.taskKind, prompt: "rain", extras: { idempotencyKey: "  bound  " } },
+    };
+    await executeProfileOperation({ ...common, stage: "create", operation: mapping.create });
+    await executeProfileOperation({ ...common, stage: "query", operation: mapping.query!, providerMeta: { task_id: "remote" } });
+    expect(calls).toHaveLength(3);
+    expect(calls[0]).toMatchObject({ headers: { "idempotency-key": deriveWireIdempotencyKey(bindWire("bound")) }, body: '{"prompt":"rain"}' });
+    expect(calls[1]).toEqual(calls[0]);
+    expect(calls[2].headers).not.toHaveProperty("idempotency-key");
+  });
 });

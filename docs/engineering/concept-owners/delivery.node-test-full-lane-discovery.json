@@ -1,0 +1,26 @@
+{
+  "name": "CI full 车道的 Node 测试发现与覆盖判定",
+  "subject": "delivery.node-test-full-lane-discovery",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/node-test-discovery.mjs",
+    "symbol": "collectFullLaneCoveredNodeTests"
+  },
+  "write_api": [
+    { "path": "scripts/node-test-discovery.mjs", "symbol": "trackedNodeTests" },
+    { "path": "scripts/node-test-discovery.mjs", "symbol": "readNodeTestExclusions" },
+    { "path": "scripts/node-test-discovery.mjs", "symbol": "collectContractsCoveredNodeTests" },
+    { "path": "scripts/node-test-discovery.mjs", "symbol": "discoverFullLaneRunnerNodeTests" },
+    { "path": "scripts/node-test-discovery.mjs", "symbol": "collectFullLaneCoveredNodeTests" },
+    { "path": "scripts/node-test-discovery.mjs", "symbol": "nodeTestCoverageProblems" }
+  ],
+  "parity_test": "scripts/node-test-discovery.node-test.mjs",
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-15",
+  "notes": "统一 runner 和 check:gates-chain 从 Git 跟踪的测试推导覆盖，排除项只登记在 docs/engineering/node-test-exclusions.json。"
+}

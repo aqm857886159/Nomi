@@ -13,6 +13,7 @@ import type { LaneIpcDependencies } from './laneIpc'
 import type { LaneComposerContext } from '../shared/agentLane/laneDesktopContracts'
 import type { LaneWorkspaceHandle } from '../shared/agentLane/laneContracts'
 import { assertProjectAgentBinding, type ProjectBinding } from '../shared/projectBinding'
+import { DEFAULT_PROJECT_AGENT_APPROVAL_POLICY } from '../shared/agentCapabilities/capabilityApprovalPolicy'
 import { readAgentApprovalPolicy, writeAgentApprovalPolicy } from '../settings/agentApprovalPolicySettings';
 import { getSettingsRoot, getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { resolveWorkspaceProjectDir } from '../workspace/workspaceRepository'
@@ -33,10 +34,10 @@ import { catalogAvailabilityFor } from '../capabilityCore/modelSpecRead'
 import type { ProjectSurfaceSession } from '../capabilityCore/canvasReadSurfaceRegistry'
 import { parseLaneCommand } from './laneCommandCodec'
 import { readSkillRecords, isCreatorVisibleSkill } from '../skills/skillStore'
-import { createDesktopLaneTasks, extractCreatedTaskRunId } from './laneDesktopTasks'
 import { createDesktopLaneSpend } from './laneDesktopSpend'
 import { createDesktopLaneAttachments } from './laneDesktopAttachments'
 import { readLaneDeclaredDefaults } from './laneDesktopModelDefaults'
+import { readLaneAvailableModels } from './laneDesktopAvailableModels'
 import { bindLaneProjectSession } from './laneProjectSession'
 import { measureProjectOpenMainStage } from '../projects/projectOpenTimeline'
 import { app } from 'electron'
@@ -97,6 +98,13 @@ function peekModelConfig(preference: LaneComposerContext['model']): ResolvedMode
   } catch {
     return undefined
   }
+}
+
+export function laneApprovalPolicyForOperation(
+  workspace: Pick<LaneWorkspaceHandle, 'isRestartRecovery'> | undefined,
+  composer: Pick<LaneComposerContext, 'approvalPolicy'>,
+) {
+  return workspace?.isRestartRecovery?.() ? DEFAULT_PROJECT_AGENT_APPROVAL_POLICY : composer.approvalPolicy
 }
 
 /** Owns desktop identity and domain ports; pi owns conversation execution and persistence. */
@@ -173,22 +181,16 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       let selected: ReturnType<typeof selectModel> | undefined
       const receipts = createProjectAgentProposalReceiptService({ projectRoot: projectDir, binding })
       let workspace: LaneWorkspaceHandle | undefined
-      const tasks = createDesktopLaneTasks(binding.projectId, () => workspace?.refreshTasks())
+      const effectiveApprovalPolicy = () => laneApprovalPolicyForOperation(workspace, composer)
       const spend = createDesktopLaneSpend(binding.projectId, () => workspace?.refreshSpend())
       let ports: ReturnType<typeof createDesktopLaneTools>
       try { ports = createDesktopLaneTools({ session, binding, surface, context: () => activeInput, receipts, generationFactory, spendCard: spend,
         imageInput: () => selected ? modelImageInputSupport(selected.model) : 'unknown',
         modelDefaults: readLaneDeclaredDefaults,
-        // 与下面 `approval.policy` 同一个来源（`composer`，不是 `activeInput`）：档位是「用户现在
-        // 选的那一档」，切完下一次调用就该照它走，而不是等下一条消息把快照带进来。
-        approvalPolicy: () => composer.approvalPolicy,
-        onTaskCreated: async (call, result) => {
-          if (!workspace) return
-          const runId = extractCreatedTaskRunId(result)
-          if (!runId || !tasks.resolve(runId)) return
-          await workspace.appendTaskNote({ productionRunId: runId, operationId: call.toolCallId })
-        },
-      }) } catch (error) { tasks.dispose(); spend.dispose(); throw error }
+        availableModels: readLaneAvailableModels,
+        // 闸和生成端逐次读取同一份策略，恢复轮结束后立即回到用户当前的档位。
+        approvalPolicy: effectiveApprovalPolicy,
+      }) } catch (error) { spend.dispose(); throw error }
       // 回复语言与技能库一样是「每一刻都可能变的事实」：用户切界面语言、导入一个技能包，
       // 都发生在这条 lane 活着的时候。所以这里**不预先算好**——
       // 读放在下面 `systemPrompt` 的函数体里，由宿主在每个回合边界求值一次。
@@ -201,6 +203,8 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
           // 给函数不给快照（下同）：用户在 Agent 面板旁边导入一个技能包、或者让 Agent 自己写一个落盘，
           // 都发生在这条 lane 活着的时候。传数组时那条技能要关掉项目重开才出现（2026-09-11 走查）。
           native: { settingsRoot: getSettingsRoot(), skills: async () => (await readSkillRecords()).filter(isCreatorVisibleSkill) },
+          // 可用模型清单与可用性均在主进程单源派生，不再经渲染层 IPC 回传 263KB 数组。
+          availableModels: readLaneAvailableModels,
           // 可用性三件由这一层给：它本来就持有目录，而 lane 模块不许 import 目录（分层）。
           modelAvailability: (entry) => catalogAvailabilityFor(entry.vendor, entry.modelId),
           // 给函数不给快照：回复语言铁律跟界面语言走，
@@ -220,14 +224,14 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
             recordTelemetryEvent({ eventName: 'agent.turn.completed', props: agentTurnCompletedProps(turn, { vendorKey: selected?.model.vendorKey }) },
               app.getVersion(), getDesktopLocale())
           },
+          observeVisibility: true,
           onTrajectory: recordLaneTrajectory(binding.projectId),
-          tasks: tasks.resolve,
           spend: spend.resolve,
           attachments: createDesktopLaneAttachments(binding.projectId),
           modelDefaults: readLaneDeclaredDefaults,
-          approval: { hasUserInterface: true, policy: () => composer.approvalPolicy },
+          approval: { hasUserInterface: true, policy: effectiveApprovalPolicy },
         }))
-      } catch (error) { ports.dispose(); tasks.dispose(); spend.dispose(); throw error }
+      } catch (error) { ports.dispose(); spend.dispose(); throw error }
       const opened = workspace
       const owner = { binding, session, workspace, receipts,
         // 用户切档 → 主进程那份权威值当场跟着变（写口只有这一个）。外部 MCP、全自动调度、
@@ -274,10 +278,10 @@ export function createDesktopLaneDependencies(surface: DesktopCanvasReadRuntime,
       let exposed: LaneWorkspaceHandle
       try {
         exposed = bindLaneProjectSession(opened, canvasReadSurfaceRuntime.registry, session, () => {
-          ports.dispose(); tasks.dispose(); spend.dispose(); if (current === owner) current = undefined
+          ports.dispose(); spend.dispose(); if (current === owner) current = undefined
         })
       } catch (error) {
-        try { await opened.close() } finally { ports.dispose(); tasks.dispose(); spend.dispose() }
+        try { await opened.close() } finally { ports.dispose(); spend.dispose() }
         throw error
       }
       owner.workspace = exposed

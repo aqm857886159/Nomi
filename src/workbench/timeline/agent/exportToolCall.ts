@@ -1,6 +1,10 @@
-import { selectPreviewAspectRatio } from '../../preview/previewAspectRatios'
+import { isPreviewAspectRatio } from '../../preview/previewAspectRatios'
+import {
+  selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution,
+  type CompositionResolution, type CompositionQuality,
+} from '../composition'
 import type { ExportJobSnapshot, ExportJobVerification } from '../../../../electron/export/exportJobManager'
-import { EXPORT_STAGES, type ExportQuality, type ExportStage } from '../../../../electron/export/exportTypes'
+import { EXPORT_STAGES, type ExportStage } from '../../../../electron/export/exportTypes'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { exportTimelineToMp4 } from '../../export/exportApi'
@@ -17,15 +21,14 @@ export type ExportToolCallName =
   | 'cancel_export_job'
 
 type ExportProfileInput = {
-  aspectRatio?: PreviewAspectRatio
-  resolution?: '720p' | '1080p'
-  quality?: ExportQuality
+  aspectRatio: PreviewAspectRatio
+  resolution: CompositionResolution
+  quality: CompositionQuality
   outputName?: string
 }
 
 export type ExportToolRuntime = {
   readTimeline(): TimelineState
-  readAspectRatio(): PreviewAspectRatio
   readGenerationNodes(): Parameters<typeof exportTimelineToMp4>[0]['generationNodes']
   startExport(input: {
     projectId: string
@@ -37,8 +40,6 @@ export type ExportToolRuntime = {
   verifyJob(jobId: string): Promise<ExportJobVerification>
   cancelJob(jobId: string): Promise<{ ok: boolean }>
 }
-
-const ASPECT_RATIOS = new Set<PreviewAspectRatio>(['16:9', '9:16', '1:1', '4:5', '3:4', '4:3', '21:9'])
 
 function isActiveStatus(status: ExportJobSnapshot['status']): boolean {
   return status === 'queued' || EXPORT_STAGES.includes(status as ExportStage)
@@ -54,14 +55,12 @@ function requiredString(value: unknown, field: string, maxLength: number): strin
   return text
 }
 
-function exportProfile(input: Record<string, unknown>): ExportProfileInput {
-  const aspectRatio = typeof input.aspectRatio === 'string' && ASPECT_RATIOS.has(input.aspectRatio as PreviewAspectRatio)
-    ? input.aspectRatio as PreviewAspectRatio
-    : undefined
-  const resolution = input.resolution === '720p' || input.resolution === '1080p' ? input.resolution : undefined
+function exportProfile(input: Record<string, unknown>, timeline: TimelineState): ExportProfileInput {
+  const aspectRatio = isPreviewAspectRatio(input.aspectRatio) ? input.aspectRatio : selectCompositionAspectRatio({ timeline })
+  const resolution = input.resolution === '720p' || input.resolution === '1080p'
+    ? input.resolution : selectCompositionResolution({ timeline })
   const quality = input.quality === 'small' || input.quality === 'standard' || input.quality === 'high'
-    ? input.quality
-    : undefined
+    ? input.quality : selectCompositionQuality({ timeline })
   const outputName = typeof input.outputName === 'string' && input.outputName.trim()
     ? input.outputName.trim().slice(0, 120)
     : undefined
@@ -129,10 +128,7 @@ function defaultStartExport(runtime: Omit<ExportToolRuntime, 'startExport'>, inp
   const completion = exportTimelineToMp4({
     projectId: input.projectId,
     timeline: input.timeline,
-    aspectRatio: input.profile.aspectRatio ?? runtime.readAspectRatio(),
-    resolution: input.profile.resolution ?? '1080p',
-    quality: input.profile.quality ?? 'standard',
-    outputName: input.profile.outputName,
+    ...input.profile,
     generationNodes: runtime.readGenerationNodes(),
     onJobStarted: (job) => {
       started = true
@@ -149,7 +145,6 @@ function defaultStartExport(runtime: Omit<ExportToolRuntime, 'startExport'>, inp
 function defaultRuntime(): ExportToolRuntime {
   const base = {
     readTimeline: () => useWorkbenchStore.getState().timeline,
-    readAspectRatio: () => selectPreviewAspectRatio(useWorkbenchStore.getState()),
     readGenerationNodes: () => useGenerationCanvasStore.getState().nodes,
     getJob: async (jobId: string) => {
       const bridge = getDesktopBridge()
@@ -186,7 +181,7 @@ export async function applyExportToolCall(
     }
     const durationFrames = Math.max(0, ...timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.endFrame)), ...timeline.textClips.map((clip) => clip.endFrame))
     if (durationFrames === 0) return { operation: toolName, accepted: false, code: 'empty_timeline', currentRevision }
-    const profile = exportProfile(input)
+    const profile = exportProfile(input, timeline)
     const started = await runtime.startExport({ projectId, timeline, expectedRevision, profile })
     return {
       operation: toolName,
@@ -197,9 +192,9 @@ export async function applyExportToolCall(
       timelineRevision: currentRevision,
       durationFrames,
       profile: {
-        aspectRatio: profile.aspectRatio ?? runtime.readAspectRatio(),
-        resolution: profile.resolution ?? '1080p',
-        quality: profile.quality ?? 'standard',
+        aspectRatio: profile.aspectRatio,
+        resolution: profile.resolution,
+        quality: profile.quality,
       },
     }
   }

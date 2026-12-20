@@ -1,0 +1,447 @@
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { buildWorld, type World } from "../../tests/world";
+import { TOKEN_ADMISSION } from "../tasks/taskSpend";
+
+const state = vi.hoisted(() => ({
+  locale: "en" as "zh" | "en",
+  extractCalls: 0,
+  audioTaskCalls: [] as unknown[],
+  nextTrack: { url: "nomi-local://cache/audio.mp3", hasAudio: true, durationSeconds: 12 },
+  nextRaw: {
+    text: "Hello world Price is fifty",
+    language: "en",
+    segments: [
+      { start: 0, end: 2.5, text: "Hello world" },
+      { start: 2.5, end: 5.0, text: "Price is fifty dollars" },
+      { start: 5.5, end: 8.0, text: "Buy now at low price" },
+    ],
+  } as Record<string, unknown>,
+  nextError: null as Error | null,
+}));
+
+vi.mock("electron", () => ({
+  app: {
+    getPath: () => process.env.NOMI_PROJECTS_DIR || "",
+    isPackaged: false,
+  },
+}));
+
+vi.mock("../i18n", () => ({
+  getDesktopLocale: () => state.locale,
+  desktopT: (key: string, vars?: Record<string, unknown>) =>
+    vars ? `${key}:${JSON.stringify(vars)}` : key,
+}));
+
+vi.mock("../logging/logger", () => ({
+  logError: vi.fn(),
+  logInfo: vi.fn(),
+}));
+
+vi.mock("../localSpeech/localSpeechProgressBus", () => ({
+  registerLocalSpeechProgressSink: vi.fn(() => () => {}),
+}));
+
+vi.mock("./extractAudioTrack", () => ({
+  extractAudioTrack: vi.fn(async () => {
+    state.extractCalls += 1;
+    return { ...state.nextTrack };
+  }),
+}));
+
+vi.mock("./detectShotCuts", () => ({
+  detectShotCuts: vi.fn(async () => ({
+    cuts: [{ seconds: 4, score: 0.9 }],
+    durationSeconds: 8,
+    coverage: { capped: false, totalCuts: 1, keptCuts: 1, coveredSeconds: 4, durationSeconds: 8 },
+  })),
+}));
+
+vi.mock("./extractVideoFrame", () => ({
+  resolveVideoLocalPath: vi.fn(async (videoUrl: string, projectId: string) => {
+    const projectsRoot = process.env.NOMI_PROJECTS_DIR || "";
+    const clean = videoUrl.replace(/^nomi-local:\/\/projects\/[^/]+\//, "");
+    const filePath = path.join(projectsRoot, projectId, clean.startsWith("assets/") ? clean : path.join("assets", path.basename(clean)));
+    return { filePath, cleanup: () => undefined };
+  }),
+  extractVideoFrameToAsset: vi.fn(async ({ which }: { which: number }) => ({
+    url: `nomi-local://frame/${which}.jpg`,
+  })),
+}));
+
+vi.mock("../export/mediaProbe", () => ({
+  probeMediaMetadata: vi.fn(async () => ({ durationSeconds: 8, hasAudio: state.nextTrack.hasAudio })),
+}));
+
+vi.mock("../spendGrant", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../spendGrant")>();
+  return {
+    ...actual,
+    assertAndConsumeQuotedSpend: vi.fn(),
+  };
+});
+
+vi.mock("../audioTaskRunner", () => ({
+  runAudioTask: vi.fn(async (input: unknown) => {
+    state.audioTaskCalls.push(input);
+    if (state.nextError) throw state.nextError;
+    return {
+      vendor: "local-speech",
+      taskId: "task-audio-1",
+      raw: state.nextRaw,
+    };
+  }),
+}));
+
+vi.mock("../textTaskRunner", () => ({
+  executeTextTask: vi.fn(async () => ({
+    vendor: "test-vision",
+    taskId: "task-vision-1",
+    raw: {
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              shotSize: "中景",
+              mood: "明亮",
+              visual: "讲师出镜",
+              onScreenText: "",
+              imagePrompt: "presenter",
+              motionPrompt: "static",
+            }),
+          },
+        },
+      ],
+    },
+  })),
+}));
+
+import { writeAsset } from "../assets/projectAssetStore";
+import { readProject, saveProject } from "../projects/repository";
+import { deconstructVideo } from "./deconstructVideo";
+import {
+  TranscriptServiceError,
+  findTranscript,
+  frameToSeconds,
+  projectTranscriptSegments,
+  readTranscript,
+  resetTranscriptCacheForTests,
+  secondsToFrame,
+  transcribeProjectAsset,
+  transcribeVideo,
+} from "./understanding";
+
+let world: World | null = null;
+let deactivateWorld: (() => void) | null = null;
+
+function setupProjectWorld() {
+  world = buildWorld({
+    builtinSeeds: true,
+    catalog: {
+      vendors: [{ key: "test-vision", name: "Test Vision", enabled: true, authType: "none" }],
+      models: [
+        {
+          vendorKey: "test-vision",
+          modelKey: "test-vlm",
+          label: "Test VLM",
+          kind: "text",
+          enabled: true,
+          selectable: true,
+          modes: [{ id: "default", label: "Default", taskKind: "image_to_prompt", capabilities: ["vision"] }],
+        },
+      ],
+    },
+    projects: [{ name: "Test Video Project" }],
+  });
+  deactivateWorld = world.activate();
+  const project = world.projects[0] as { id: string };
+  return project;
+}
+
+async function setProjectFps(projectId: string, fps: number) {
+  const existing = readProject(projectId)!;
+  await saveProject(projectId, {
+    payload: {
+      ...((existing.payload ?? {}) as Record<string, unknown>),
+      timeline: { fps, tracks: [] },
+    },
+  });
+}
+
+function writeVideoAsset(projectId: string, name: string, bytes: string): { id: string; url: string; absolutePath: string } {
+  const result = writeAsset(
+    projectId,
+    Buffer.from(bytes, "utf8"),
+    name,
+    "video/mp4",
+    { kind: "video", durationSeconds: 10 },
+  ) as { id: string; data: { url: string; absolutePath: string } };
+  return { id: result.id, url: result.data.url, absolutePath: result.data.absolutePath };
+}
+
+beforeEach(() => {
+  resetTranscriptCacheForTests();
+  state.locale = "en";
+  state.extractCalls = 0;
+  state.audioTaskCalls = [];
+  state.nextTrack = { url: "nomi-local://cache/audio.mp3", hasAudio: true, durationSeconds: 12 };
+  state.nextError = null;
+  state.nextRaw = {
+    text: "Hello world Price is fifty",
+    language: "en",
+    segments: [
+      { start: 0, end: 2.5, text: "Hello world" },
+      { start: 2.5, end: 5.0, text: "Price is fifty dollars" },
+      { start: 5.5, end: 8.0, text: "Buy now at low price" },
+    ],
+  };
+});
+
+afterEach(() => {
+  deactivateWorld?.();
+  deactivateWorld = null;
+  world?.cleanup();
+  world = null;
+});
+
+describe("understanding.ts · single transcription owner", () => {
+  it("keeps canonical seconds <-> frame conversions consistent across frame rates", () => {
+    expect(secondsToFrame(2.5, 30)).toBe(75);
+    expect(frameToSeconds(75, 30)).toBe(2.5);
+    expect(secondsToFrame(2.5, 24)).toBe(60);
+    expect(secondsToFrame(-1, 30)).toBe(0);
+
+    const projected = projectTranscriptSegments(
+      [{ start: 1.0, end: 1.01, text: "Brief" }],
+      24,
+    );
+    expect(projected[0]).toEqual({
+      index: 0,
+      start: 1,
+      end: 1.01,
+      startFrame: 24,
+      endFrame: 24,
+      text: "Brief",
+    });
+  });
+
+  it("handles missing audio honestly (hasAudio: false) without calling ASR and caches the result", async () => {
+    const project = setupProjectWorld();
+    await setProjectFps(project.id, 30);
+    const video = writeVideoAsset(project.id, "silent.mp4", "silent-video-bytes");
+    state.nextTrack = { url: "", hasAudio: false, durationSeconds: 6 };
+
+    const controller = new AbortController();
+    const outcome = await transcribeVideo({
+      projectId: project.id,
+      videoUrl: video.url,
+      sourceAssetId: video.id,
+      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
+      admission: TOKEN_ADMISSION,
+      signal: controller.signal,
+    });
+
+    expect(outcome.hasAudio).toBe(false);
+    expect(outcome.asset.status).toBe("no_audio");
+    expect(outcome.asset.complete).toBe(true);
+    expect(outcome.segments).toEqual([]);
+    expect(state.extractCalls).toBe(1);
+    expect(state.audioTaskCalls).toHaveLength(0);
+
+    const readRes = readTranscript({ projectId: project.id, sourceAssetId: video.id });
+    expect(readRes).toMatchObject({
+      operation: "read_transcript",
+      status: "no_audio",
+      complete: true,
+      hasAudio: false,
+      segments: [],
+    });
+
+    const second = await transcribeVideo({
+      projectId: project.id,
+      videoUrl: video.url,
+      sourceAssetId: video.id,
+      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
+      admission: TOKEN_ADMISSION,
+      signal: controller.signal,
+    });
+    expect(second.fromCache).toBe(true);
+    expect(second.hasAudio).toBe(false);
+    expect(state.extractCalls).toBe(1);
+  });
+
+  it("persists TranscriptAsset under .nomi/cache/transcripts, projects at project fps, and invalidates on source change", async () => {
+    const project = setupProjectWorld();
+    await setProjectFps(project.id, 30);
+    const video = writeVideoAsset(project.id, "talk.mp4", "initial-video-bytes-v1");
+
+    const controller = new AbortController();
+    const first = await transcribeProjectAsset({
+      projectId: project.id,
+      sourceAssetId: video.id,
+      signal: controller.signal,
+      authorizeSpend: async () => ({ grantId: "grant-1", nodeId: "node-1" }),
+    });
+
+    expect(first.fromCache).toBe(false);
+    expect(first.hasAudio).toBe(true);
+    expect(first.asset.status).toBe("complete");
+    expect(first.cachedPath).toContain(`${path.sep}.nomi${path.sep}cache${path.sep}transcripts${path.sep}`);
+
+    await setProjectFps(project.id, 60);
+    const at60fps = readTranscript({ projectId: project.id, sourceAssetId: video.id });
+    expect(at60fps.fps).toBe(60);
+    expect(at60fps.segments[0].endFrame).toBe(150);
+    expect(state.audioTaskCalls).toHaveLength(1);
+
+    // Mutate underlying video file -> cache fingerprint invalidates immediately.
+    fs.writeFileSync(video.absolutePath, "updated-video-bytes-much-longer-v2", "utf8");
+    const afterMutation = readTranscript({ projectId: project.id, sourceAssetId: video.id });
+    expect(afterMutation.status).toBe("untranscribed");
+    expect(afterMutation.complete).toBe(false);
+    expect(afterMutation.hasAudio).toBeNull();
+    expect(afterMutation.segments).toEqual([]);
+
+    state.nextRaw = {
+      text: "Updated dialogue",
+      language: "en",
+      segments: [{ start: 0, end: 1.5, text: "Updated dialogue" }],
+    };
+    const recomputed = await transcribeProjectAsset({
+      projectId: project.id,
+      sourceAssetId: video.id,
+      signal: controller.signal,
+      authorizeSpend: async () => ({ grantId: "grant-2", nodeId: "node-2" }),
+    });
+    expect(recomputed.fromCache).toBe(false);
+    expect(recomputed.segments[0].text).toBe("Updated dialogue");
+    expect(state.audioTaskCalls).toHaveLength(2);
+  });
+
+  it("never pretends untimed ASR output is complete and reports failure state honestly", async () => {
+    const project = setupProjectWorld();
+    const video = writeVideoAsset(project.id, "untimed.mp4", "untimed-video-bytes");
+    state.nextRaw = { text: "Untimed words without timestamps", segments: [] };
+
+    const controller = new AbortController();
+    const outcome = await transcribeVideo({
+      projectId: project.id,
+      videoUrl: video.url,
+      sourceAssetId: video.id,
+      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
+      admission: TOKEN_ADMISSION,
+      signal: controller.signal,
+    });
+
+    expect(outcome.asset.status).toBe("partial");
+    expect(outcome.asset.complete).toBe(false);
+    expect(outcome.hasAudio).toBe(true);
+    expect(outcome.segments).toEqual([]);
+    expect(outcome.asset.failureReason).toContain("deconstruct.transcriptUntimed");
+
+    const readRes = readTranscript({ projectId: project.id, sourceAssetId: video.id });
+    expect(readRes.status).toBe("untranscribed");
+    expect(readRes.complete).toBe(false);
+  });
+
+  it("supports frame-range slicing, pagination, find_transcript search, and anti-example validation", async () => {
+    const project = setupProjectWorld();
+    const video = writeVideoAsset(project.id, "long.mp4", "long-video-bytes");
+    state.nextRaw = {
+      language: "en",
+      segments: [
+        { start: 0, end: 1, text: "Intro welcome" },
+        { start: 1, end: 3, text: "Special price today" },
+        { start: 3, end: 5, text: "Feature demo" },
+        { start: 5, end: 7, text: "Discount price code" },
+      ],
+    };
+
+    const controller = new AbortController();
+    await transcribeVideo({
+      projectId: project.id,
+      videoUrl: video.url,
+      sourceAssetId: video.id,
+      leg: { vendorKey: "local-speech", modelKey: "whisper-cpp-local", grantId: "g1", nodeId: "n1" },
+      admission: TOKEN_ADMISSION,
+      signal: controller.signal,
+    });
+
+    const sliced = readTranscript({ projectId: project.id, fromFrame: 30, toFrame: 150 });
+    expect(sliced.status).toBe("complete");
+    expect(sliced.segments.map((s) => s.index)).toEqual([1, 2]);
+    expect(sliced.truncated).toBe(false);
+
+    const page1 = readTranscript({ projectId: project.id, maxSegments: 2 });
+    expect(page1.truncated).toBe(true);
+    expect(page1.segments).toHaveLength(2);
+    expect(page1.nextFromFrame).toBe(90);
+    const page2 = readTranscript({ projectId: project.id, fromFrame: page1.nextFromFrame, maxSegments: 2 });
+    expect(page2.segments.map((s) => s.index)).toEqual([2, 3]);
+    expect(page2.truncated).toBe(false);
+
+    const found = findTranscript({ projectId: project.id, query: "PRICE" });
+    expect(found.totalMatches).toBe(2);
+    expect(found.matches.map((m) => ({ index: m.index, startFrame: m.startFrame, endFrame: m.endFrame }))).toEqual([
+      { index: 1, startFrame: 30, endFrame: 90 },
+      { index: 3, startFrame: 150, endFrame: 210 },
+    ]);
+
+    const capped = findTranscript({ projectId: project.id, query: "price", maxMatches: 1 });
+    expect(capped.truncated).toBe(true);
+    expect(capped.matches).toHaveLength(1);
+    expect(capped.hint).toBeTruthy();
+
+    const none = findTranscript({ projectId: project.id, query: "nonexistent-keyword" });
+    expect(none.totalMatches).toBe(0);
+    expect(none.matches).toEqual([]);
+
+    expect(() => readTranscript({ projectId: project.id, fromFrame: 100, toFrame: 100 })).toThrow(TranscriptServiceError);
+    expect(() => findTranscript({ projectId: project.id, query: "   " })).toThrow(TranscriptServiceError);
+
+    const image = writeAsset(
+      project.id,
+      Buffer.from("png"),
+      "poster.png",
+      "image/png",
+      { kind: "image" },
+    ) as { id: string };
+    expect(() => readTranscript({ projectId: project.id, sourceAssetId: image.id })).toThrow(TranscriptServiceError);
+  });
+
+  it("shares the single transcription owner cleanly with deconstructVideo", async () => {
+    const project = setupProjectWorld();
+    const video = writeVideoAsset(project.id, "deconstruct.mp4", "deconstruct-video-bytes");
+    state.nextRaw = {
+      language: "en",
+      segments: [
+        { start: 0.5, end: 3.0, text: "Opening line" },
+        { start: 4.5, end: 7.5, text: "Closing line" },
+      ],
+    };
+
+    const result = await deconstructVideo(
+      {
+        videoUrl: video.url,
+        projectId: project.id,
+        nodeId: "node-deconstruct",
+        vision: { vendorKey: "test-vision", modelKey: "test-vlm" },
+      },
+      {
+        signal: new AbortController().signal,
+        authorizeSpend: async () => "grant-deconstruct",
+      },
+    );
+
+    expect(result.hasAudio).toBe(true);
+    expect(result.shots).toHaveLength(2);
+    expect(result.shots[0].dialogue).toBe("Opening line");
+    expect(result.shots[1].dialogue).toBe("Closing line");
+
+    const fromTools = findTranscript({ projectId: project.id, query: "Closing" });
+    expect(fromTools.totalMatches).toBe(1);
+    expect(fromTools.matches[0].startFrame).toBe(135);
+    expect(fromTools.matches[0].endFrame).toBe(225);
+  });
+});

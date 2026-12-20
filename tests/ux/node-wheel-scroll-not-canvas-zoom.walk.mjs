@@ -20,10 +20,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = process.cwd()
-const shotsDir = path.join(repoRoot, 'docs/plan/2026-09-11-triage-board-evidence')
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir()
 
 const userData = path.join(repoRoot, '.tmp', 'nomi-node-wheel-walk')
 const projectsDir = path.join(repoRoot, '.tmp', 'nomi-node-wheel-walk-projects')

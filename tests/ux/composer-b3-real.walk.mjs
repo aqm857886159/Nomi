@@ -23,10 +23,10 @@ import { canvasFitView, collapseAgentPanel, ensureAgentPanelOpen } from './_shel
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { closeModeMenu, modeName, openModeMenu, pickMode as pickModeRow } from './_modeMenu.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const evidenceDir = process.env.NOMI_WALK_OUT || makeTempDir('nomi-composer-b3-evidence-')
-fs.mkdirSync(evidenceDir, { recursive: true })
+const evidenceDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 process.env.EVIDENCE_DIR ||= evidenceDir
 const optionLabel = '[data-nomi-select-option-label]'
 const optionDescription = '[data-nomi-select-option-description]'
@@ -475,7 +475,7 @@ async function runPass({ locale, scheme }) {
           while (node && !(/(auto|scroll)/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight + 1)) node = node.parentElement
           if (!node) return null
           const r = el.getBoundingClientRect(); const c = node.getBoundingClientRect()
-          // 停在可视区下沿往上 92：最小窗右下角有 Nomi 收起胶囊（62px 高 + 20px 底边距 = 82px），贴着下沿会点到胶囊。展开段比 92 高，照样落在可视区外。
+          // 停在可视区下沿往上 92：最小窗右下角有 Nomi 收起小方（36px 高 + 20px 底边距 = 56px），贴着下沿会点到它。展开段比 92 高，照样落在可视区外。
           node.scrollTop += r.bottom - c.bottom + 92
           const after = el.getBoundingClientRect()
           const hit = document.elementFromPoint(after.left + after.width / 2, after.top + after.height / 2)

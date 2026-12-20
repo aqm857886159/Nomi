@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { MCP_CLIENT_HOST_ENV_VARS } from "../../electron/shared/mcpClientRegistry";
+import { MCP_CLIENT_HOST_ENV_VARS, MCP_CLIENT_ISOLATION_ROOT_ENV } from "../../electron/shared/mcpClientRegistry";
 
 const TEMP_KEYS = ["TMPDIR", "TEMP", "TMP"] as const;
 /** 能力目录（token / 实例登记 / 批准收据密钥）的覆盖变量；名字的 owner 是 electron/capabilityCore/security.ts。 */
@@ -30,10 +30,11 @@ export function createTempWorkspace(
   // 真路径：macOS 的 tmpdir 是 /var → /private/var 的链接，而子进程 cwd、git、import.meta.url 给的都是真路径。
   // 同一条规矩也在 scripts/_test-temp.mjs（node:test 那边）；两边都在 Linux 上用链接 TMPDIR 复现。
   const root = fs.realpathSync(fs.mkdtempSync(path.join(tempBase, "nomi-vitest-run-")));
-  const keys = [...TEMP_KEYS, ...MCP_CLIENT_HOST_ENV_VARS, CAPABILITY_DIR_KEY];
+  const hostKeys = [...MCP_CLIENT_HOST_ENV_VARS, MCP_CLIENT_ISOLATION_ROOT_ENV];
+  const keys = [...TEMP_KEYS, ...hostKeys, CAPABILITY_DIR_KEY];
   const previous = new Map<string, string | undefined>(keys.map((key) => [key, env[key]]));
   for (const key of TEMP_KEYS) env[key] = root;
-  for (const key of MCP_CLIENT_HOST_ENV_VARS) delete env[key];
+  for (const key of hostKeys) delete env[key];
   env[CAPABILITY_DIR_KEY] = path.join(root, "capability");
 
   let tornDown = false;

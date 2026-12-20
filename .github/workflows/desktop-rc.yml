@@ -53,11 +53,16 @@ jobs:
           builder: 'true'
           playwright: 'true'
       - run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       - name: Install Chromium for release validation browser tests
         run: bash scripts/ci-install-chromium.sh
         timeout-minutes: 15
       - name: Validate version
         run: node scripts/release-contract.mjs validate-version --root . --version "$RELEASE_VERSION"
+      # 发送键的价读入仓的带日期价目快照；发版前超过 30 天没刷新就红（刷新：node --import=tsx scripts/refresh-price-snapshot.mjs）。
+      - name: Price snapshot is fresh
+        run: node scripts/check-price-snapshot-age.mjs
       - name: Repository gates
         run: pnpm run gates
       - name: Electron smoke journeys
@@ -138,6 +143,8 @@ jobs:
         with:
           builder: 'true'
       - run: pnpm install --frozen-lockfile --force
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       # 反馈回路的出厂配置（W-01）。烤进 dist-electron/intake-config.json，随 app.asar 出厂。
       # 令牌是**发布令牌**不是密钥：它随包发出去、解包就能拿到；接收端只能写不能读/列/删。
       - name: Build with the shipped feedback intake configured
@@ -203,6 +210,8 @@ jobs:
         with:
           builder: 'true'
       - run: pnpm install --frozen-lockfile
+      - name: Verify bundled FFmpeg binary and scene-cut behavior
+        run: node scripts/ensure-ffmpeg-binary.mjs --verify-only
       # 反馈回路的出厂配置（W-01）。烤进 dist-electron/intake-config.json，随 app.asar 出厂。
       # 令牌是**发布令牌**不是密钥：它随包发出去、解包就能拿到；接收端只能写不能读/列/删。
       - name: Build with the shipped feedback intake configured

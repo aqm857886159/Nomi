@@ -100,7 +100,7 @@ export function deriveCanonicalModelId(option: ModelOption): string {
   return (option?.value || option?.modelKey || '').trim()
 }
 
-export function isRecognizedModel(option: ModelOption): boolean {
+function isRecognizedModel(option: ModelOption): boolean {
   const meta = readMeta(option)
   return typeof meta.archetypeId === 'string' && meta.archetypeId.trim().length > 0
 }

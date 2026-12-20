@@ -8,6 +8,7 @@ import * as taxonomy from '../../../electron/shared/observability/errorTaxonomy'
 import { narrateErrorActionLabel } from './narrate'
 import { GENERATION_REASONS, actionsOfKind } from '../../../electron/shared/observability/errorTaxonomy'
 import { generationFailureActions } from './generationFailureActions'
+import { offersPaidRerun } from '../../../electron/shared/generationFailureCopy'
 import { NodeFailureReport } from '../generationCanvas/nodes/NodeErrorReport'
 import { ListCardMedia } from '../generation/list/GenerationListParts'
 import { GenerationListCardView } from '../generation/list/GenerationListCard'
@@ -69,7 +70,7 @@ describe('published generation error-kind matrix × all five failure surfaces', 
         if (index >= 3 && decision.primary === 'reconcile') expect(html).toContain(renderToStaticMarkup(<span>{narrateErrorActionLabel('reconcile', 'primary')}</span>).slice(6, -7))
         if (decision.secondary === 'release-regenerate') expect(html).toContain(renderToStaticMarkup(<span>{i18n.t('generationCommon.observability.action.releaseRegenerate.alt')}</span>).slice(6, -7))
         const retry = index >= 3 ? 'data-storyboard-retry-state=' : decision.primary === 'retry' ? `aria-label="${i18n.t('generationCommon.observability.action.retry.main')}"` : `>${i18n.t('generationCommon.observability.action.retry.alt')}<`
-        expect(html.includes(retry), `surface ${index} retry`).toBe(decision.canRetry)
+        expect(html.includes(retry), `surface ${index} retry`).toBe(offersPaidRerun(decision))
       }
     } finally { server.nodes = saved }
   })

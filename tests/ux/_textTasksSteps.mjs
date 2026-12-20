@@ -7,8 +7,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { CANVAS_ARRIVAL_HINT_SELECTOR, panCanvasUntilInside, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
 import { collapseAgentPanel } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
@@ -37,9 +38,20 @@ async function timed(visible, done, { operations }) {
 }
 
 export async function addTextNode(win, body) {
+  await collapseAgentPanel(win)
   await addCanvasNodeFromRail(win, 'text')
   const id = await win.evaluate(() => window.__nomiCanvasStore.getState().nodes.at(-1).id)
   const editor = win.locator(`[data-node-id="${id}"] .ProseMirror`).first()
+  const hint = win.locator(CANVAS_ARRIVAL_HINT_SELECTOR).first()
+  if (await hint.isVisible().catch(() => false)) {
+    await hint.click()
+    await waitForCanvasViewportSettled(win)
+  }
+  const reachable = await editor.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect()
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2))
+  })
+  if (!reachable) await panCanvasUntilInside(win, editor)
   await clickOrFail(editor, '点进文本节点正文')
   await editor.fill(body)
   await clickOrFail(win.locator(`[data-node-id="${id}"] header[aria-label="拖动文本节点"], [data-node-id="${id}"] header[aria-label="Drag text node"]`).first(), '选中文本节点')
@@ -155,7 +167,7 @@ export async function runTextTaskEntries(win, { report, snap, protocol = 'openai
 export function makeTwoShotVideo(dir) {
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, 'two-shots.mp4')
-  execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', 'color=c=red:s=320x180:d=2', '-f', 'lavfi', '-i', 'color=c=blue:s=320x180:d=2',
+  execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', 'color=c=red:s=320x180:d=2', '-f', 'lavfi', '-i', 'color=c=blue:s=320x180:d=2',
     '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]', '-map', '[v]', '-pix_fmt', 'yuv420p', file], { stdio: 'pipe' })
   return file
 }

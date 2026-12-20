@@ -20,8 +20,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { REHEARSAL_ENV, SPEND_OPT_IN_ENV, rehearsalEndpointOf, rehearsalReceiptFile } from './_paidRun.mjs'
-import { ENDPOINT_CLASSES, endpointTally, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalTargets } from './_paidRehearsalList.mjs'
+import { ENDPOINT_CLASSES, endpointTally, nightlyProblems, reasonFromLog, rehearsalSkipOf, rehearsalTargets, rehearsalTimeoutMs } from './_paidRehearsalList.mjs'
 import { ENV_KEY_VAR } from './_paidEnvKey.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -51,8 +52,7 @@ function runOne(file, { timeoutMs, logFile }) {
 async function main() {
   const only = option('--only', '')
   const timeoutMs = Number(option('--timeout-ms', '300000'))
-  const outDir = path.resolve(option('--out', path.join(REPO_ROOT, '.tmp', 'paid-rehearsal', `batch-${Date.now()}`)))
-  fs.mkdirSync(outDir, { recursive: true })
+  const outDir = walkEvidenceDir({ configured: path.join(REPO_ROOT, '.tmp', 'paid-rehearsal', `batch-${Date.now()}`) })
   const all = rehearsalTargets(fs.readdirSync(path.join(REPO_ROOT, 'tests', 'ux')))
   const targets = only ? only.split(',').map((name) => name.trim()).filter(Boolean) : all
   const unknown = targets.filter((name) => !all.includes(name))
@@ -70,7 +70,8 @@ async function main() {
       continue
     }
     const logFile = path.join(outDir, `${file}.log`)
-    const run = await runOne(file, { timeoutMs, logFile })
+    const fileTimeoutMs = rehearsalTimeoutMs(file, timeoutMs)
+    const run = await runOne(file, { timeoutMs: fileTimeoutMs, logFile })
     const receiptFile = rehearsalReceiptFile(`tests/ux/${file}`)
     let receipt = null
     try { receipt = JSON.parse(fs.readFileSync(receiptFile, 'utf8')) } catch { /* 没落收据 */ }
@@ -82,7 +83,7 @@ async function main() {
     const passed = Boolean(fresh?.passed)
     const status = passed ? 'passed' : fresh?.status === 'brain-only' ? 'brain-only' : 'failed'
     const shots = fresh?.shots ? `${fresh.shots.reached}/${fresh.shots.declared}` : ''
-    const reason = run.timedOut ? `超时（${Math.round(timeoutMs / 1000)} 秒）：${reasonFromLog(fs.readFileSync(logFile, 'utf8'))}` : fresh ? fresh.reason : reasonFromLog(fs.readFileSync(logFile, 'utf8'))
+    const reason = run.timedOut ? `超时（${Math.round(fileTimeoutMs / 1000)} 秒）：${reasonFromLog(fs.readFileSync(logFile, 'utf8'))}` : fresh ? fresh.reason : reasonFromLog(fs.readFileSync(logFile, 'utf8'))
     const request = fresh?.request ? `${fresh.request.via} ${fresh.request.method ?? '-'} ${fresh.request.host}${fresh.request.path ?? ''}` : ''
     rows.push({ file, status, passed, endsAt, station: fresh?.station ?? '', shots, seconds: Math.round(run.ms / 1000), reason: String(reason).replace(/\s+/g, ' ').slice(0, 300), request, restoredTracked: dirtied, leftUntracked: leftBehind })
     console.log(`${{ passed: '过  ', failed: '不过', 'brain-only': '只到大脑' }[status]} ${file} · ${Math.round(run.ms / 1000)}s · ${fresh?.station ?? '—'}${shots ? ` · ${shots} 发` : ''} · ${request || rows.at(-1).reason}${dirtied.length ? ` · 还原了 ${dirtied.join('、')}` : ''}${leftBehind.length ? ` · 留下了未跟踪文件（没删）${leftBehind.join('、')}` : ''}`)

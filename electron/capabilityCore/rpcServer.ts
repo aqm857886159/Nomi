@@ -13,10 +13,10 @@ import crypto from 'node:crypto'
 import type { AddressInfo } from 'node:net'
 
 import type { FetchTaskResultFn, RunTaskFn } from './core'
-import { RpcError } from './dispatcher'
+import { RpcError, throwIfRequestAborted } from './rpcError'
 import { isCanvasWriteLiveRendererOperation } from '../shared/agentCapabilities/canvasWrite'
 import { createDiskGateway, createHybridGateway, createRendererGateway, type ProjectGateway } from './gateway'
-import { isRendererAvailable, requestRenderer } from './rendererBridge'
+import { isRendererAvailable, requestRenderer, requestRendererDecision } from './rendererBridge'
 import { resolveMcpOrigin, verifyMcpClient, verifyToken } from './security'
 import { MCP_CALL_ID_HEADER, MCP_CALL_TOOL_HEADER } from './mcpLoopbackRpcRequest'
 import { mcpUsageRegistry } from './mcpUsageRegistry'
@@ -51,6 +51,7 @@ import { getDesktopLocale } from '../desktopLocale'
 export type RpcServerOptions = {
   /** Called after an authenticated MCP RPC reaches the desktop boundary. */
   onRpcActivity?: () => void
+  requestRendererDecision?: typeof requestRendererDecision
   /** 真实生成入口（runtime.runTask）。注入式：headless host 与 app 各自传同一份。 */
   runTask: RunTaskFn
   /** 异步任务轮询入口（runtime.fetchTaskResult）。图/视频异步生成等终态用。 */
@@ -103,20 +104,28 @@ function recordMcpToolCall(res: http.ServerResponse, client: string | null, tool
 
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
-    let body = ''
+    const chunks: Buffer[] = []
     let size = 0
+    let tooLarge = false
     const LIMIT = 8 * 1024 * 1024 // 8MB 上限，防内存炸
-    req.on('data', (chunk) => {
-      size += chunk.length
+    req.on('data', (chunk: Buffer | string) => {
+      if (tooLarge) return
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)
+      size += buf.length
       if (size > LIMIT) {
-        reject(new RpcError('请求体过大', 413))
-        req.destroy()
+        tooLarge = true
+        chunks.length = 0
+        reject(new RpcError('请求体过大', 413, { code: 'capability_input_invalid' }))
         return
       }
-      body += chunk
+      chunks.push(buf)
     })
-    req.on('end', () => resolve(body))
-    req.on('error', reject)
+    req.on('end', () => {
+      if (!tooLarge) resolve(Buffer.concat(chunks).toString('utf8'))
+    })
+    req.on('error', (error) => {
+      if (!tooLarge) reject(error)
+    })
   })
 }
 
@@ -169,7 +178,11 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
       const send = (status: number, payload: unknown) => {
         if (res.destroyed || res.writableEnded) return
         const body = JSON.stringify(payload)
-        res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) })
+        res.writeHead(status, {
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(body),
+          ...(status === 413 ? { connection: 'close' } : {}),
+        })
         res.end(body)
       }
       try {
@@ -178,6 +191,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
         if (!verifyToken(bearerToken(req))) throw new RpcError('鉴权失败：token 无效', 401)
         options.onRpcActivity?.()
         const raw = await readBody(req)
+        throwIfRequestAborted(requestController.signal)
         let parsed: { method?: unknown; params?: unknown; planConfirmed?: unknown; documentConfirmed?: unknown }
         try {
           parsed = JSON.parse(raw || '{}')
@@ -345,6 +359,10 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
                   ? { receiptProposalId: `mcp-edit:${crypto.randomUUID()}`, approvalId: `mcp-host:${crypto.randomUUID()}`, actionHash: crypto.randomUUID() }
                   : {}),
               }
+          const execute = () => {
+            throwIfRequestAborted(requestController.signal)
+            return requestRenderer(rendererOp, rendererPayload, 30_000)
+          }
           const result = method === 'document.write'
             ? await (async () => {
                 const service = await options.proposalReceiptFor?.({
@@ -363,10 +381,10 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
                 return executeMcpDocumentWriteWithReceipt({
                   service,
                   operation,
-                  execute: () => requestRenderer(rendererOp, rendererPayload, 30_000),
+                  execute,
                 })
               })()
-            : await requestRenderer(rendererOp, rendererPayload, 30_000)
+            : await execute()
           send(200, { ok: true, result })
           return
         }
@@ -380,7 +398,10 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
         // 加节点免费、可撤，且 headless 下本就恒放行，客户端「预批」拿不到它本来拿不到的权限。
         // 交付②④：dispatch + 生成结果富化收口在 dispatchAndEnrich（0a）——传输里没有 bare dispatch 可调，
         // 缩略图 base64 / 签名预览链的富化在结构上不可能被忘（此进程有 nativeImage，launcher bare node 做不了）。
+        throwIfRequestAborted(requestController.signal)
         const result = await dispatchAndEnrich(method, params, {
+          signal: requestController.signal,
+          requestRendererDecision: options.requestRendererDecision ?? requestRendererDecision,
           runTask: options.runTask,
           fetchTaskResult: options.fetchTaskResult,
           makeGateway,
@@ -416,7 +437,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
         const code = typeof payload === 'object' && payload ? payload.code : undefined
         const status = error instanceof RpcError
           ? error.httpStatus
-          : code === 'human_approval_required' ? 403 : 500
+          : code === 'human_approval_required' || code === 'project_scope_changed' ? 403 : 500
         send(status, { ok: false, error: payload })
       } finally {
         req.removeListener('aborted', abortRequest)

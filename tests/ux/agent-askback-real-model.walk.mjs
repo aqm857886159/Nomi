@@ -32,12 +32,11 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   node tests/ux/agent-askback-real-model.walk.mjs [--rounds 18] [--model "DeepSeek V3.2"] [--label run1] [--only N3,N4,N5]
 import { stationTimeout } from './_station-budget.mjs'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 
 import { closeNomiApp, launchNomiApp } from './_launchApp.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
@@ -91,7 +90,7 @@ const sourceVideo = assets.get('video-4k-hevc-10bit').file
 const derivedSpec = assets.get('image-4k-png').spec
 const mediaTmp = makeTempDir('askback-real-media-')
 const referenceImage = path.join(mediaTmp, 'reference-4k.png')
-execFileSync(ffmpeg.path, ['-y', '-ss', '00:00:05', '-i', sourceVideo, '-frames:v', '1', referenceImage], { stdio: 'pipe' })
+execFileSync(ffmpegPath, ['-y', '-ss', '00:00:05', '-i', sourceVideo, '-frames:v', '1', referenceImage], { stdio: 'pipe' })
 const referenceBytes = fs.statSync(referenceImage).size
 if (referenceBytes < derivedSpec.minBytes) {
   throw new Error(`抽出来的参考帧只有 ${referenceBytes} 字节，登记表 image-4k-png 要求 ≥${derivedSpec.minBytes}`)
@@ -99,7 +98,7 @@ if (referenceBytes < derivedSpec.minBytes) {
 
 // ── ① 真实应用：隔离 profile + 本机真实 catalog（真模型、真 key；项目与浏览器状态全隔离）。
 const { prepareIsolation } = await import(pathToFileURL(path.join(repoRoot, 'evals/lib/isoApp.mjs')).href)
-const isoDir = path.join(os.tmpdir(), `askback-real-model-${Date.now()}`)
+const isoDir = makeTempDir('nomi-askback-real-model-')
 const iso = prepareIsolation(isoDir)
 
 const report = {
@@ -194,10 +193,11 @@ try {
   async function pickModelOn(panel) {
     await expandResidentPanel(win)
     await win.locator(`${panel} ${COMPOSER_MODEL}`).click({ timeout: stationTimeout({ operations: 2 }) })
-    await win.locator(`${panel} ${MODEL_POPOVER} [data-v4-model-row]`).first().locator('button').first()
-      .click({ timeout: stationTimeout({ operations: 2 }) })
-    const option = win.locator('[data-nomi-select-dropdown] [data-nomi-select-option-label]')
-      .filter({ hasText: new RegExp(escapeForRegExp(MODEL_LABEL)) }).first()
+    const popover = win.locator(`${panel} ${MODEL_POPOVER}`)
+    const search = popover.locator('[data-v4-model-search="true"] input').first()
+    if (await search.isVisible().catch(() => false)) await search.fill(MODEL_LABEL)
+    const option = popover.locator('[role="listbox"] [role="option"]')
+      .filter({ has: win.locator('[data-v4-model-option-label]').filter({ hasText: new RegExp(escapeForRegExp(MODEL_LABEL)) }) }).first()
     await option.click({ timeout: stationTimeout({ operations: 2 }) })
     await win.waitForTimeout(800)
   }

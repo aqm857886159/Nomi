@@ -102,19 +102,19 @@ async function askForPrompt({ locale, question, shotName }) {
     await win.waitForTimeout(2000)
     await expectVisible(win.locator(`${CANVAS_PANEL} ${COMPOSER}`), '画布 agent composer')
 
-    // 真人动作：在「对话」那一行的下拉里挑模型（弹层每类一行，行尾一个 NomiSelect）。
+    // 真人动作：打开 M1 模型弹层（默认落在「对话」分签），在列表里直接挑模型。
     await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`), '模型选择器')
     const popover = win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
     await expectVisible(popover, '模型弹层')
-    const chatTrigger = popover.locator('[data-v4-model-row]').first().locator('button').first()
-    await clickOrFail(chatTrigger, '模型弹层「对话」行触发器')
-    await win.waitForTimeout(900)
-    // 作用域按 aria-controls 限死：页面上另有图片/视频两个下拉，不限死会选错行。
-    const listboxId = await chatTrigger.getAttribute('aria-controls')
-    if (!listboxId) throw new Error('「对话」模型下拉没有 aria-controls，无法定位选项列表')
-    await clickOrFail(win.locator(`#${listboxId} [role="option"]`)
-      .filter({ hasText: new RegExp(TEXT_MODEL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }), `文本模型选项「${TEXT_MODEL}」`)
-    await win.waitForTimeout(900)
+    const search = popover.locator('[data-v4-model-search="true"] input').first()
+    if (await search.isVisible().catch(() => false)) await search.fill(TEXT_MODEL)
+    await clickOrFail(
+      popover.locator('[role="listbox"] [role="option"]')
+        .filter({ hasText: new RegExp(TEXT_MODEL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first(),
+      `文本模型选项「${TEXT_MODEL}」`,
+    )
+    await win.waitForTimeout(600)
+    await win.keyboard.press('Escape').catch(() => {})
     await win.keyboard.press('Escape').catch(() => {})
     await win.waitForTimeout(600)
     const chosen = (await win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`).innerText().catch(() => '')).trim()

@@ -26,6 +26,10 @@
     {
       "path": "src/workbench/generationCanvas/agent/referenceEdgeCapability.ts",
       "symbol": "connectionCreateVerdictsForTarget"
+    },
+    {
+      "path": "electron/shared/canvas/edgeAdmission.ts",
+      "symbol": "genericAcceptedReferenceAssets"
     }
   ],
   "forbidden_derivations": [],

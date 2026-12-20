@@ -25,8 +25,9 @@
 //   · 画布底部（拍板稿 Main 板）：加节点条在内容区底部正中（横排，`.generation-canvas-v2-toolbar`：图片 视频 声音 文字 剪辑 | 导入 +，
 //     「+」里是空间一组）；左下缩放簇「⛶ | − 100% + | ⋯」（`.generation-canvas-v2__zoom-bar`），重置视图 / 画框 / 整理 / 小地图 / 操作帮助 / 缩放滑块都收在 ⋯ 里。
 //   · 新建项目：空库是三张动作卡里的「新建空白项目」；库里有项目时是右上角的「新建项目」钮。
-import { clickOrFail, DEFAULT_TIMEOUT_MS, expect } from './_assert.mjs'
-import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
+import { require as tsxRequire } from 'tsx/cjs/api'
+import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, proveProbe } from './_assert.mjs'
+import { findCanvasBlankPoint, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 // 文案一律按词典键取（不抄词典原文——check:test-copy-literals），中英两种语言都认。
@@ -163,22 +164,44 @@ export function settingsDialog(win) {
   return win.locator(SETTINGS_DIALOG).first()
 }
 
-/** 关设置弹窗与阻塞弹层（退出 APIMart 接入页、关掉花钱确认卡、点设置关闭钮）。没开就什么也不做。 */
+/** 关设置弹窗（只点设置自己的关闭钮，不退出底层的 APIMart 接入页等平级整窗页）。没开就什么也不做。 */
 export async function closeSettings(win, label = 'close settings') {
+  const dialog = win.locator(SETTINGS_DIALOG).first()
+  if (!(await dialog.isVisible().catch(() => false))) return
+  await clickOrFail(dialog.locator('[data-settings-close]'), label)
+  await expect(dialog, `${label}：点了关闭，设置弹窗还在`).toBeHidden()
+}
+
+/**
+ * 退出所有阻塞导航的弹层与平级接入页（verifyFeatures.mjs 的 goto 切屏前用）。
+ * 必须严格按 z-index 自顶向下关闭：花钱确认卡 → 设置弹窗 → APIMart 整窗接入页 → 新手引导 → 画布视图选项，
+ * 避免设置弹窗还盖在 APIMart 接入页之上时就去点底层 `[data-apimart-back]` 被遮罩拦截。
+ */
+export async function dismissBlockingSurfaces(win, label = 'dismiss blocking surfaces') {
   const spendCancel = win.locator('[data-spend-confirm-action="cancel"]').first()
   if (await spendCancel.isVisible().catch(() => false)) {
     await clickOrFail(spendCancel, `${label}（取消花钱确认卡）`)
     await expect(spendCancel, `${label}：点了取消，花钱确认卡还在`).toBeHidden()
   }
+  await closeSettings(win, label)
   const apimart = win.locator(APIMART_PAGE).first()
   if (await apimart.isVisible().catch(() => false)) {
     await clickOrFail(win.locator('[data-apimart-back]'), `${label}（退出 APIMart 接入页）`)
     await expect(apimart, `${label}：点了返回，APIMart 接入页还在`).toBeHidden()
   }
-  const dialog = win.locator(SETTINGS_DIALOG).first()
-  if (!(await dialog.isVisible().catch(() => false))) return
-  await clickOrFail(dialog.locator('[data-settings-close]'), label)
-  await expect(dialog, `${label}：点了关闭，设置弹窗还在`).toBeHidden()
+  // goto tour 的自动播放会继续切换工作区，在下一屏打开素材抽屉后又将它收起。
+  const tour = win.locator(TOUR_SURFACE).first()
+  if (await tour.isVisible().catch(() => false)) {
+    const finale = win.locator('[data-journey-tour="finale"]')
+    if (!(await finale.isVisible())) {
+      const skip = new RegExp(`^(${alternatives(['onboardingProviders.journey.skip', 'onboarding.skip'])})$`)
+      await clickOrFail(tour.getByRole('button', { name: skip }), `${label}（跳过引导）`)
+    }
+    const browse = new RegExp(`^(${alternatives(['onboardingProviders.journey.browseFirst'])})$`)
+    await clickOrFail(finale.getByRole('button', { name: browse }), `${label}（结束引导）`)
+    await expect(tour).toBeHidden()
+  }
+  await closeCanvasViewOptions(win)
 }
 
 /** 打开设置里的模型区：点顶栏齿轮、再点设置弹窗里的「模型」页签。 */
@@ -387,6 +410,41 @@ export async function canvasZoomStep(win, direction, label = `zoom ${direction}`
   await clickOrFail(stepButton, label)
 }
 
+// 细节线只有产品那一份（canvasNodeLevelOfDetail.ts）：用到时才经 tsx 读，不进每条走查的启动开销，也不在走查里抄 0.40。
+let productDetailLine = null
+function detailLine() {
+  productDetailLine ??= tsxRequire('../../src/workbench/generationCanvas/components/canvasNodeLevelOfDetail.ts', import.meta.url)
+  return productDetailLine
+}
+
+/**
+ * 为够着画布上的东西缩小一档，但不越过细节线。缩放低于细节线，没选中的卡只画轻量卡（版本角标、卡面按钮、样片行都不画），
+ * 越缩越找不到——2026-12-17 夜跑（run 50084827270）sample-mode 为够版本角标一路缩到 34%，角标按设计不画，等满 30 秒红。
+ * 判线用产品自己的 isZoomedOutForLightweight，读的是变换层的真实缩放（缩放簇上的百分数取过整，39.6 会显示成 40）。
+ * 每档倍率产品没导出，不猜：点一下 −、读回来，过了线就点 + 退回。返回 true = 缩了一档；false = 已贴着细节线，没缩。
+ * 选中节点的生成框不归它管（唯一选中的卡不降级，见 shouldRenderFullNodeContent），那几处照旧用 canvasZoomStep。
+ */
+export async function canvasZoomOutAboveDetailLine(win, label = 'zoom out above detail line') {
+  const { isZoomedOutForLightweight, LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } = detailLine()
+  const percent = (viewport) => `${Math.round(viewport.zoom * 1000) / 10}%`
+  const before = await readCanvasViewport(win)
+  if (!before) throw new Error(`${label}：读不到画布视口`)
+  if (isZoomedOutForLightweight(before.zoom)) throw new Error(`${label}：开始时缩放已在细节线（${LIGHTWEIGHT_NODE_ZOOM_THRESHOLD * 100}%）以下（${percent(before)}），没选中的卡不画卡面控件`)
+  await canvasZoomStep(win, 'out', label)
+  await waitForCanvasViewportSettled(win)
+  const after = await readCanvasViewport(win)
+  if (!isZoomedOutForLightweight(after.zoom)) {
+    console.log(`  [画布] ${label}：缩放 ${percent(before)} → ${percent(after)}`)
+    return true
+  }
+  await canvasZoomStep(win, 'in', `${label}（过了细节线，退回一档）`)
+  await waitForCanvasViewportSettled(win)
+  const back = await readCanvasViewport(win)
+  if (isZoomedOutForLightweight(back.zoom)) throw new Error(`${label}：退回一档后缩放 ${percent(back)} 仍在细节线以下`)
+  console.log(`  [画布] ${label}：再缩就到 ${percent(after)}、过了细节线（${LIGHTWEIGHT_NODE_ZOOM_THRESHOLD * 100}%），停在 ${percent(back)}`)
+  return false
+}
+
 /** 缩放簇里的 ⋯（视图选项）触发钮。开 / 关 / 判焦点都经它，别在走查里按文案另抄一份。 */
 export function canvasViewOptionsButton(win) {
   return win.locator(CANVAS_ZOOM_BAR).getByRole('button', { name: navAny('viewOptions') })
@@ -578,6 +636,24 @@ export function nodeModelTrigger(win) {
 export async function openNodeModelMenu(win, label = 'open node model menu') {
   await clickOrFail(nodeModelTrigger(win), label)
   await expect(win.getByRole('listbox').or(win.getByRole('menu')).first(), `${label}：点了模型芯片，菜单没出来`).toBeVisible()
+}
+
+const MODEL_MENU_MORE_ROW = new RegExp(`^(${alternatives(['onboardingProviders.modelControls.more'])})$`)
+
+/**
+ * 开着的模型菜单里点「更多」，露出默认收起的行（`src/config/modelBoxDefaults.ts` 的 DEFAULT_COLLAPSED，没整理过模型框的人都收着）。
+ * 没有「更多」这一行（整理过模型框 / 没有收起的行）就什么也不点。返回点没点。
+ * 为什么要有：只看默认那一屏会把收起的现役模型当成「选不到 / 已下架」（2026-12-20 V-2084 误判 grok-imagine-1.5-video-apimart）。
+ * 「隐藏模型」是另一回事：钉在菜单底部、去设置页的入口，不展开收起的行。
+ */
+export async function expandModelMenuMore(win, label = 'expand model menu more') {
+  const more = win.getByRole('listbox').filter({ visible: true }).getByRole('button', { name: MODEL_MENU_MORE_ROW })
+  // 菜单已由 openNodeModelMenu 等到可见，行与「更多」同一次渲染出来——此刻看不见就是真没有，不等。
+  if (!(await more.first().isVisible())) return false
+  const proof = await proveProbe(more, `${label}：菜单末尾有「更多」`)
+  await clickOrFail(more.first(), label)
+  await expectAbsent(more, { provenBy: proof, message: `${label}：点了「更多」，收起的行展开、这一行消失` })
+  return true
 }
 
 /** 打开选中节点底栏的参数面板（点那颗参数摘要 pill），等面板出来。 */

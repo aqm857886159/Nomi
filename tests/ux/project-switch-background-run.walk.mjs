@@ -14,19 +14,18 @@ import http from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { buildWalkCatalog } from './_world.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { backToLibrary, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const mode = process.env.NOMI_BACKGROUND_MODE || 'single'
 if (!['single', 'variants', 'storyboard-first-frame', 'storyboard-batch'].includes(mode)) throw new Error(`Unknown background mode: ${mode}`)
 const tempRoot = makeTempDir('nomi-project-switch-run-')
-const output = process.env.NOMI_BACKGROUND_OUT || process.env.EVIDENCE_DIR
-const shotsDir = output ? assertOutsideRepo(output) : path.join(tempRoot, 'evidence')
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 process.env.EVIDENCE_DIR = shotsDir
 const expectedRequests = mode === 'variants' ? 3 : mode === 'storyboard-first-frame' ? 2 : mode === 'storyboard-batch' ? 7 : 1
 const userDataDir = path.join(tempRoot, 'user-data')

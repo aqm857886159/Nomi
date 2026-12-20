@@ -58,7 +58,7 @@ describe("canvas.write renderer evidence capture", () => {
         categoryId: "shots",
         groupId: "group-a",
         status: "running",
-        progress: { updatedAt: 1, percent: 30 },
+        progress: { report: { percent: 30, updatedAt: 1 }, updatedAt: 1 },
         meta: {
           modelKey: "seedance-2",
           modelVendor: "volcengine",

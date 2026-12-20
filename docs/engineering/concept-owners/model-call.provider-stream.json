@@ -1,0 +1,32 @@
+{
+  "name": "模型协议请求与终止事件",
+  "subject": "model-call.provider-stream",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/agentLane/laneModelProvider.mts",
+    "symbol": "createNomiProvider"
+  },
+  "write_api": [
+    {
+      "path": "electron/agentLane/laneModelProvider.mts",
+      "symbol": "createNomiProvider"
+    },
+    {
+      "path": "electron/agentLane/laneProviderGuard.mts",
+      "symbol": "createLaneStreamFn"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/agentLane/laneStreamFailure.test.ts",
+  "allowed_consumers": [
+    "electron/agentLane/laneModelCall.mts",
+    "electron/agentLane/laneHost.mts",
+    "electron/agentLane/laneHostDrive.mts"
+  ],
+  "since": "2026-12-13",
+  "notes": "A4、A6。输出上限沿用连接声明或 SDK 实际选择的字段。协议流与对话流都用同一条助手错误消息结束事件和结果。"
+}

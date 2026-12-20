@@ -1,8 +1,9 @@
 import { synchronousSha256 } from "./synchronousSha256";
 
 /**
- * 制作 Run 渲染层通道上的标识形状：projectId / runId / commandId / gateId / nodeId / shotId 都按它校验
+ * 制作 Run 渲染层通道上的标识形状：projectId / runId / commandId / nodeId / shotId 都按它校验
  * （`electron/productionRun/productionRunIpc.ts` 的 `identifier`）。**唯一一份**——主进程校验、渲染层造命令号都从这里取。
+ * `gate.decide` 的 gateId 由主进程在目标 Run 已有的待批门中查找。
  *
  * 为什么收成一处（2026-09-29，#921 真额度验收）：画布删镜头节点的上报命令号是渲染层手拼的
  * `detach-canvas:<runId>:<nodeIds>`，带「:」「,」，主进程这道校验一律拒（"Invalid command id"），渲染层又把错误吞了——

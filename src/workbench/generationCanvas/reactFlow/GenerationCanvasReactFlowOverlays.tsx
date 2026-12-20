@@ -50,9 +50,9 @@ type GenerationCanvasReactFlowOverlaysProps = {
   onImportContextFiles: (files: File[]) => void
   onAddConnectedNode: (kind: GenerationNodeKind) => void
   hasBatchPlanPreview: boolean
-  zoom: number
-  zoomPercent: number
-  offset: { x: number; y: number }
+  zoom?: number
+  zoomPercent?: number
+  offset?: { x: number; y: number }
   stageSize: { width: number; height: number }
   minimapVisible: boolean
   onToggleMinimap: () => void
@@ -165,6 +165,7 @@ export function GenerationCanvasReactFlowOverlays({
           canGenerate={frameMenu.canGenerate}
           generateDisabledReason={frameMenu.generateDisabledReason}
           canSendToTimeline={frameMenu.canSendToTimeline}
+          timelineDisabledReason={frameMenu.timelineDisabledReason}
           onPointerDown={(event) => event.stopPropagation()}
           onContextMenu={(event) => event.preventDefault()}
           onAction={onFrameMenuAction}
@@ -220,14 +221,13 @@ export function GenerationCanvasReactFlowOverlays({
         onZoomTo={onZoomTo}
         frameToolArmed={frameToolArmed}
         onToggleFrameTool={onToggleFrameTool}
-        batchPlanOverlay={
-          hasBatchPlanPreview ? (
-            <React.Suspense fallback={null}>
-              <BatchPlanOverlay />
-            </React.Suspense>
-          ) : null
-        }
       />
+      {hasBatchPlanPreview ? (
+        // 批量确认条：舞台层，与导航簇、加节点条平级（不是导航簇的孩子）；波次徽标由它自己经 ViewportPortal 落到节点上。
+        <React.Suspense fallback={null}>
+          <BatchPlanOverlay />
+        </React.Suspense>
+      ) : null}
       {arrivalHint ? <CanvasArrivalHint hint={arrivalHint} onGo={onGoToArrivals} /> : null}
       <SelectionPromptSaveController nodes={allNodes} disabled={readOnly} />
     </>

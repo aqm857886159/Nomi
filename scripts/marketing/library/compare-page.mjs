@@ -2,9 +2,10 @@
 // 规格与渠道全部实时读自 site-data.json（单一数据源），公开评测严格标注排行榜版本与日期，绝不跨榜混算。
 import { contentByLocale } from '../content.mjs'
 import { buildMetadata } from '../metadata.mjs'
+import { note } from '../note.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { formatCompareBenchmarks } from './benchmarks.mjs'
-import { copyFor, renderDownloadBand, renderLibraryHero } from './common.mjs'
+import { copyFor, formatDurationRangeText, renderDownloadBand, renderLibraryHero } from './common.mjs'
 import { libraryPaths, modelEditorial, publicModels } from './data.mjs'
 import { libraryCss } from './styles.mjs'
 
@@ -29,8 +30,8 @@ const VIDEO_COMPARE_ROWS = [
     slug: 'minimax-h3',
     tier: { 'zh-CN': '2K 重绘 / 招牌文字', en: '2K redraw / crisp text' },
     tradeoff: {
-      'zh-CN': '优势：2K 上下文内重生成保留小字招牌与细腻纹理；注意：单次最长 15 秒，Nomi 中仅 APIMart 通道开启原生立体声',
-      en: 'Sharp in-frame signage and 2K In-Context Regeneration; 15 s cap and native audio runs via APIMart in Nomi',
+      'zh-CN': '优势：2K 上下文内重生成保留小字招牌与细腻纹理；注意：APIMart 单次最长 15 秒（秘塔 AI 支持 30 秒，2K 限 15 秒）；APIMart 与秘塔 AI 通道均支持原生立体声',
+      en: 'Sharp in-frame signage and 2K In-Context Regeneration; 15 s cap on APIMart (30 s on Metaso AI; 2K caps at 15 s), native audio on APIMart & Metaso AI',
     },
   },
   {
@@ -141,6 +142,9 @@ function maxRefText(model, locale, copy) {
   return frameParts.length ? frameParts.join(' / ') : copy.model.spotlight.no
 }
 
+// 供应商名内部的空格换成不换行空格：用「 · 」连起来的名单折行时，只在名字之间断，不把「Runway Dev」拆成孤零零的「Dev」。
+const vendorList = (vendors) => vendors.map((v) => v.name.replaceAll(' ', '\u00a0')).join(' · ')
+
 export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
   const { modelName, apiVendors, resolutionsOf, durationValues } = helpers
   const content = contentByLocale[locale]
@@ -167,11 +171,11 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
   const videoRowsHtml = VIDEO_COMPARE_ROWS.map((row) => {
     const model = bySlug.get(row.slug)
     if (!model) return ''
-    const dur = durationValues(model.facts.durationSeconds, copy).at(-1) ?? copy.model.spotlight.no
+    const dur = formatDurationRangeText(model, locale) ?? durationValues(model.facts.durationSeconds, copy).at(-1) ?? copy.model.spotlight.no
     const res = resolutionsOf(model).at(-1) ?? (row.slug === 'magi-2' ? '1080p' : copy.model.spotlight.no)
     const refs = maxRefText(model, locale, copy)
     const audio = model.facts.audio ? copy.model.spotlight.yes : copy.model.spotlight.no
-    const vendors = apiVendors(model, locale).map((v) => v.name).join(' · ')
+    const vendors = vendorList(apiVendors(model, locale))
     return `<tr>${modelLinkCell(row.slug, row.tier)}<td>${escapeText(dur)}</td><td>${escapeText(res)}</td><td>${escapeText(refs)}</td><td>${escapeText(audio)}</td><td>${escapeText(benchmarkCellText(row, locale))}</td><td>${escapeText(row.tradeoff[locale])}</td><td>${escapeText(vendors)}</td></tr>`
   }).filter(Boolean).join('\n')
 
@@ -180,7 +184,7 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
     if (!model) return ''
     const res = resolutionsOf(model).at(-1) ?? copy.model.spotlight.no
     const refs = model.facts.references?.image_ref != null ? `${model.facts.references.image_ref}` : copy.model.spotlight.no
-    const vendors = apiVendors(model, locale).map((v) => v.name).join(' · ')
+    const vendors = vendorList(apiVendors(model, locale))
     return `<tr>${modelLinkCell(row.slug, row.tier)}<td>${escapeText(res)}</td><td>${escapeText(refs)}</td><td>${escapeText(row.strengths[locale])}</td><td>${escapeText(benchmarkCellText(row, locale))}</td><td>${escapeText(row.tradeoff[locale])}</td><td>${escapeText(vendors)}</td></tr>`
   }).filter(Boolean).join('\n')
 
@@ -218,7 +222,6 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
   <div class="wrap">
     <p class="spec-head">${escapeText(c.picksKicker)}</p>
     <h2 id="picks-title">${escapeText(c.picksTitle)}</h2>
-    <p class="model-cta-note">${escapeText(c.ctaNote)}</p>
     <div class="compare-picks">${picksHtml}</div>
   </div>
 </section>`,
@@ -232,7 +235,7 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
         <tbody>${videoRowsHtml}</tbody>
       </table>
     </div>
-    <p class="compare-note">${escapeText(c.videoNote)}</p>
+    ${note(escapeText(c.videoNote))}
   </div>
 </section>`,
     `<section class="block lib-section" id="image-matrix" aria-labelledby="image-matrix-title">
@@ -245,14 +248,16 @@ export function renderModelComparePage(locale, runtimeFacts, data, helpers) {
         <tbody>${imageRowsHtml}</tbody>
       </table>
     </div>
-    <p class="compare-note">${escapeText(c.imageNote)}</p>
+    ${note(escapeText(c.imageNote))}
   </div>
 </section>`,
     `<section class="block lib-section" id="compare-faq" aria-labelledby="compare-faq-title">
-  <div class="wrap prose-wrap">
-    <p class="spec-head">${escapeText(c.faqKicker)}</p>
-    <h2 id="compare-faq-title">${escapeText(c.faqTitle)}</h2>
-    <div class="compare-faq-list">${faqHtml}</div>
+  <div class="wrap">
+    <div class="prose-wrap">
+      <p class="spec-head">${escapeText(c.faqKicker)}</p>
+      <h2 id="compare-faq-title">${escapeText(c.faqTitle)}</h2>
+      <div class="compare-faq-list">${faqHtml}</div>
+    </div>
   </div>
 </section>`,
     renderDownloadBand(locale),

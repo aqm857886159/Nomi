@@ -1,0 +1,97 @@
+
+ RUN  v4.1.8 <worktree>
+
+ ❯ src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts (5 tests | 3 failed) 2133ms
+     × ws 报 40% 之后，轮询每走一圈，百分比仍是 40、停止钮仍在 1497ms
+     × 点停止：打断的正是这次的 prompt，只打一次 148ms
+     ✓ 只靠轮询的供应商：查询回包报的百分比照常显示，但没有停止钮（停了也停不掉上游） 142ms
+     × 查询回包这一圈没带进度：保留供应商上一次报的数（上游没说变，就不替它说变） 196ms
+     ✓ 同一张卡新发一次：不继承上一次 ws 报的百分比 149ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts > ComfyUI 进度：ws 报的百分比和停止钮不随轮询节拍时有时无 > ws 报 40% 之后，轮询每走一圈，百分比仍是 40、停止钮仍在
+AssertionError: expected [ { percent: undefined, …(1) }, …(2) ] to deeply equal [ { percent: 40, …(1) }, …(2) ]
+
+- Expected
++ Received
+
+  [
+    {
+-     "cancel": "interrupt",
+-     "percent": 40,
++     "cancel": "none",
++     "percent": undefined,
+    },
+    {
+-     "cancel": "interrupt",
+-     "percent": 40,
++     "cancel": "none",
++     "percent": undefined,
+    },
+    {
+-     "cancel": "interrupt",
+-     "percent": 40,
++     "cancel": "none",
++     "percent": undefined,
+    },
+  ]
+
+ ❯ src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts:94:21
+     92|       samples.push({ percent: h.generationFeedback(node, Date.now())?.…
+     93|     }
+     94|     expect(samples).toEqual(Array.from({ length: 3 }, () => ({ percent…
+       |                     ^
+     95|     // ws 报新值：百分比跟着变（不是把第一次的值钉死）。
+     96|     desk.emit?.({ nodeId: 'comfy-node', promptId: 'prompt-a', kind: 'p…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts > ComfyUI 进度：ws 报的百分比和停止钮不随轮询节拍时有时无 > 点停止：打断的正是这次的 prompt，只打一次
+AssertionError: expected 'none' to be 'interrupt' // Object.is equality
+
+Expected: "interrupt"
+Received: "none"
+
+ ❯ src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts:112:50
+    110|     await vi.waitFor(() => expect(fetchTaskResult).toHaveBeenCalledTim…
+    111|     await flush()
+    112|     expect(h.resolveRunningCancelKind(h.read())).toBe('interrupt')
+       |                                                  ^
+    113|     h.requestTaskCancel(h.read(), () => undefined)
+    114|     expect(desk.interrupt).toHaveBeenCalledTimes(1)
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts > ComfyUI 进度：ws 报的百分比和停止钮不随轮询节拍时有时无 > 查询回包这一圈没带进度：保留供应商上一次报的数（上游没说变，就不替它说变）
+AssertionError: expected undefined to be 60 // Object.is equality
+
+- Expected:
+60
+
++ Received:
+undefined
+
+ ❯ src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts:147:65
+    145|     await vi.waitFor(() => expect(fetchTaskResult).toHaveBeenCalledTim…
+    146|     await flush()
+    147|     expect(h.generationFeedback(h.read(), Date.now())?.percent).toBe(6…
+       |                                                                 ^
+    148|     polls[2]!.resolve({ vendor: 'asyncv', result: { id: 'relay-keep-ta…
+    149|     await running
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 2 passed (5)
+   Start at  01:57:03
+   Duration  2.27s (transform 854ms, setup 45ms, import 7ms, tests 2.13s, environment 0ms)
+
+
+[headroom] 5 条用例；用掉超时 50% 以上的 0 条；最慢 5 条：
+  src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts > ComfyUI 进度：ws 报的百分比和停止钮不随轮询节拍时有时无 > ws 报 40% 之后，轮询每走一圈，百分比仍是 40、停止钮仍在 1.5s / 30.0s（5%）
+  src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts > ComfyUI 进度：ws 报的百分比和停止钮不随轮询节拍时有时无 > 查询回包这一圈没带进度：保留供应商上一次报的数（上游没说变，就不替它说变） 0.2s / 30.0s（1%）
+  src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts > ComfyUI 进度：ws 报的百分比和停止钮不随轮询节拍时有时无 > 同一张卡新发一次：不继承上一次 ws 报的百分比 0.1s / 30.0s（0%）
+  src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts > ComfyUI 进度：ws 报的百分比和停止钮不随轮询节拍时有时无 > 点停止：打断的正是这次的 prompt，只打一次 0.1s / 30.0s（0%）
+  src/workbench/generationCanvas/runner/progressSourceOwnership.test.ts > ComfyUI 进度：ws 报的百分比和停止钮不随轮询节拍时有时无 > 只靠轮询的供应商：查询回包报的百分比照常显示，但没有停止钮（停了也停不掉上游） 0.1s / 30.0s（0%）

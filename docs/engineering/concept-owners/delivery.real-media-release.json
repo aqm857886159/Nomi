@@ -1,0 +1,24 @@
+{
+  "name": "候选版真素材演练清单",
+  "subject": "delivery.real-media-release",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/real-media-release-checklist.mjs",
+    "symbol": "buildChecklist"
+  },
+  "write_api": [
+    {
+      "path": "scripts/real-media-release-checklist.mjs",
+      "symbol": "buildChecklist"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": ["scripts/check-real-media-fixture.mjs"],
+  "parity_test": "scripts/real-media-release-checklist.node-test.mjs",
+  "since": "2026-12-17",
+  "notes": "取材归素材登记，分流归各运行车道。夜跑移交只从 loadNightlyExclusions 取 owner 为 release-checklist 的条目，与源码发现的素材入口合并核对。Markdown、JSON 与结构检查共用结果。"
+}

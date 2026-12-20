@@ -1,0 +1,368 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-16-preview-audio-output",
+  "problem_type": "预览媒体跨源读取与会话音频输出生命周期不一致",
+  "symptom": "旧舞台未建立共享音频图。接入后，播放和拖动结束采样时，仍挂载的主视频与配乐被误报为音源泄漏。任意来源均能获得本地素材的跨源响应头，POST 预检也返回 204。",
+  "direct_cause": "媒体入口曾独立控制 DOM 音量。探针把停止采样等同于卸载播放器。本地协议固定写入通配来源，未核对窗口入口、预检方法和请求头。",
+  "class_root": "音频输出缺少按元素身份管理的会话主人，验收未同时记录连接数和挂载数。建窗与本地协议未共享渲染入口，旧协议测试只验证放行，漏掉来源和预检的拒绝条件。",
+  "affected_population": [
+    "在预览中切换片段、播放配乐和转场、切换工作区后继续播放的创作者"
+  ],
+  "scope_paths": [
+    "src/workbench/preview/previewAudioOutput.ts",
+    "src/workbench/preview/PreviewWorkspace.tsx",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/TimelineTransitionLayer.tsx",
+    "src/workbench/preview/usePreviewBgmPlayback.ts",
+    "src/workbench/WorkbenchShell.tsx",
+    "electron/appWindowRegistry.ts",
+    "electron/main.ts",
+    "electron/protocol/localProtocol.ts",
+    "src/workbench/preview/previewMediaSync.ts",
+    "tests/perf/canvas-scale/previewCutOracle.mjs"
+  ],
+  "entry_points": [
+    "PreviewWorkspace → TimelinePreview / TimelineTransitionLayer / usePreviewBgmPlayback → usePreviewMediaAudio",
+    "handleNomiLocalRequest → withLocalAssetHeaders",
+    "getRendererUrl → resolveExplicitRendererUrl；handleNomiLocalRequest → resolveAllowedRendererOrigins → resolveExplicitRendererUrl",
+    "播放与拖动 → 探针 stop → summarizeVideoProbeResult → evaluatePreviewCutOracle"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.w3.org/TR/webaudio-1.0/#MediaElementAudioSourceNode",
+      "checked_at": "2026-12-16",
+      "purpose": "核对跨源媒体在 Web Audio 中输出静音的条件。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://fetch.spec.whatwg.org/#cors-protocol-and-credentials",
+      "checked_at": "2026-12-16",
+      "purpose": "核对通配来源、凭据模式与预检响应头。"
+    }
+  ],
+  "invariants": [
+    "主视频、转场、配乐共享一个上下文，同一元素换源或重新连接只创建一个音源，卸载后活动连接数为零。",
+    "停止采样时上下文至多一个，活动音源数不超过当时播放器内挂载的视频和音频元素总数。全部卸载或缺少有效计数时上限为零。",
+    "隐藏时挂起，返回后由用户手势恢复。静音与淡变在增益节点生效，无法创建上下文时沿用 DOM 控制。",
+    "媒体先设置匿名模式再加载，预检无需打开文件，分段读取保留字节范围及产物 CSP。",
+    "DOM 音量与节点增益对 0 和 1 精确写入，其他值的变化不超过 0.001 时跳过写入。",
+    "建窗与协议优先采用 VITE_DEV_SERVER_URL，其次是 NOMI_RENDERER_URL。未显式配置时共用默认开发地址。协议仅逐字回显所选地址的来源或打包来源，按 Origin 区分缓存并暴露 Content-Range、Content-Length、Accept-Ranges。缺失、不透明及未匹配来源均无跨源授权头。",
+    "预检必须匹配来源，指定方法时只接受 GET 或 HEAD，指定请求头时每项只能是 Range。通过返回 204，拒绝返回 403 且无任何 Access-Control- 响应头。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/preview/previewAudioOutput.ts",
+    "tests": [
+      "src/workbench/preview/previewAudioOutput.test.tsx"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-13",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/appWindowRegistry.ts",
+      "symbol": "PACKAGED_RENDERER_ORIGIN"
+    },
+    {
+      "kind": "read",
+      "path": "electron/appWindowRegistry.ts",
+      "symbol": "DEFAULT_DEV_RENDERER_URL"
+    },
+    {
+      "kind": "read",
+      "path": "electron/appWindowRegistry.ts",
+      "symbol": "originOfUrl"
+    },
+    {
+      "kind": "read",
+      "path": "electron/appWindowRegistry.ts",
+      "symbol": "resolveExplicitRendererUrl"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ipcSenderGuard.ts",
+      "symbol": "originOfUrl"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "resolveExplicitRendererUrl"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "DEFAULT_DEV_RENDERER_URL"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "getRendererUrl"
+    },
+    {
+      "kind": "read",
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "resolveAllowedRendererOrigins"
+    },
+    {
+      "kind": "read",
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "handleNomiLocalRequest"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "getPreviewAudioDiagnostics"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "TimelinePreview"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "attachPreviewMediaAudio"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/WorkbenchShell.tsx",
+      "symbol": "PreviewWorkspace"
+    },
+    {
+      "kind": "read",
+      "path": "tests/perf/canvas-scale/previewCutOracle.mjs",
+      "symbol": "evaluatePreviewCutOracle"
+    },
+    {
+      "kind": "read",
+      "path": "tests/perf/canvas-scale/workbenchScenarios.mjs",
+      "symbol": "buildVideoPresentationProbeScript"
+    },
+    {
+      "kind": "read",
+      "path": "tests/perf/canvas-scale/workbenchScenarios.mjs",
+      "symbol": "summarizeVideoProbeResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "registerLocalProtocol"
+    },
+    {
+      "kind": "write",
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "withLocalAssetHeaders"
+    },
+    {
+      "kind": "write",
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "streamRange"
+    },
+    {
+      "kind": "write",
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "rangeNotSatisfiable"
+    },
+    {
+      "kind": "write",
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "handleNonProjectHost"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "syncMediaElementAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "clampMediaVolume"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "shouldWriteMediaVolume"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "clampMediaVolume"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/previewMediaSync.ts",
+      "symbol": "shouldWriteMediaVolume"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "suspendPreviewAudioOutput"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/PreviewWorkspace.tsx",
+      "symbol": "resumePreviewAudioOutput"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "usePreviewMediaAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "usePreviewBgmPlayback"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "resumePreviewAudioOutput"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "symbol": "usePreviewMediaAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "syncPreviewMediaAudioOutput"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "attachPreviewMediaAudio"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "symbol": "usePreviewMediaAudio"
+    }
+  ],
+  "door_reduction": {
+    "before": 19,
+    "after": 36,
+    "why_not": "各媒体宿主拥有独立元素，工作区控制可见性与手势，播放与拖动共用探针和判据。主窗口与协议分别需要入口地址和来源集合，IPC 仍按窗口校验。项目文件、非项目资源及分段响应保留各自的读取职责，共用一次来源匹配和同一响应头构造函数。"
+  },
+  "generality_proof": "主视频、转场和配乐按元素复用音源，探针与诊断在同一次停止采样时计数。建窗与本地协议共用渲染地址解析。文件、分段、画布预览和非项目资源沿用同一个来源判定，预检在解析文件前完成。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/preview/previewAudioOutput.ts",
+      "symbol": "attachPreviewMediaAudio",
+      "responsibility": "按元素身份复用音源，集中连接和释放预览音频图。"
+    },
+    {
+      "path": "electron/protocol/localProtocol.ts",
+      "symbol": "handleNomiLocalRequest",
+      "responsibility": "按 resolveAllowedRendererOrigins 的结果逐字匹配请求来源，在读取文件前校验预检，统一由 withLocalAssetHeaders 写入跨源响应头。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "entry_point": "TimelinePreview",
+      "disposition": "enforced",
+      "evidence": "主视频与配乐在同一舞台换源，验证音源和增益节点复用。"
+    },
+    {
+      "path": "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "entry_point": "TimelineTransitionLayer",
+      "disposition": "enforced",
+      "evidence": "转场两端都经 usePreviewMediaAudio 连接，移除 JSX 独立静音。"
+    },
+    {
+      "path": "src/workbench/export/exportApi.ts",
+      "entry_point": "exportTimelineToMp4",
+      "disposition": "not-affected",
+      "evidence": "FFmpeg 导出不导入预览输出模块，回归测试独立扫描导出路径。"
+    },
+    {
+      "path": "electron/main.ts",
+      "entry_point": "getRendererUrl",
+      "disposition": "enforced",
+      "evidence": "主窗口与协议共用显式地址优先级和默认开发地址，打包窗口仍加载本地页面。"
+    },
+    {
+      "path": "electron/appWindowRegistry.ts",
+      "entry_point": "resolveAllowedRendererOrigins",
+      "disposition": "enforced",
+      "evidence": "从主窗口共用的地址解析器取得唯一开发来源，加上打包来源，排除不透明来源。IPC 继续按各窗口登记的入口校验。"
+    },
+    {
+      "path": "tests/perf/canvas-scale/previewCutOracle.mjs",
+      "entry_point": "evaluatePreviewCutOracle",
+      "disposition": "enforced",
+      "evidence": "停止采样时两个挂载元素允许两个音源，三个音源越界。全部卸载后一个音源即越界，上下文数量独立检查。"
+    },
+    {
+      "path": "electron/protocol/localProtocol.ts",
+      "entry_point": "handleNonProjectHost",
+      "disposition": "enforced",
+      "evidence": "缩略图、运行时资源和模型的整文件、分段及越界响应沿用请求入口匹配的来源。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次主视频或配乐换源、转场重挂以及跨源请求都可能再次触及同一机制。",
+    "same_class_scan": [
+      "door-map 枚举 usePreviewMediaAudio 的主视频、转场和配乐调用及上层宿主。",
+      "检查 withLocalAssetHeaders 的整文件、分段、缩略图和运行时资产出口，核对 handleNomiLocalRequest 注册。",
+      "door-map 核对 originOfUrl 的登记与 IPC 读取者，以及 getRendererUrl、协议注册和分段响应。",
+      "核对 workbenchScenarios 的播放和拖动路径，两者都在播放器仍挂载时停止采样并转交完整快照。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/preview/previewAudioOutput.ts",
+    "invariant": "同一元素只建一个音源，活动连接数受当前挂载数约束。仅向匹配的渲染来源授权本地素材读取，预检只允许 GET、HEAD 和 Range。",
+    "failure_mode": "旧句柄无法断开新连接。缺失挂载计数时按零检查。未知来源不获跨源授权，预检失败在读取文件前返回无跨源授权头的 403。",
+    "exception_policy": "none",
+    "strategy": "三个媒体入口共享音频连接与增益，探针同时读取挂载数和连接数。删除主窗口重复的开发地址和协议通配授权，主窗口与协议共用地址解析，所有素材响应共用来源判定。",
+    "artifacts": [
+      "src/workbench/preview/previewAudioOutput.ts",
+      "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "electron/appWindowRegistry.ts",
+      "electron/main.ts",
+      "electron/protocol/localProtocol.ts",
+      "src/workbench/preview/previewMediaSync.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/preview/previewAudioOutput.test.tsx",
+    "electron/protocol/localProtocol.test.ts",
+    "tests/perf/canvas-scale/previewCutOracle.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/preview/previewAudioOutput.test.tsx",
+    "electron/protocol/localProtocol.test.ts",
+    "tests/perf/canvas-scale/previewCutOracle.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/preview/TimelinePreview.tsx",
+      "src/workbench/preview/TimelineTransitionLayer.tsx",
+      "src/workbench/preview/usePreviewBgmPlayback.ts",
+      "electron/main.ts",
+      "electron/protocol/localProtocol.ts"
+    ],
+    "rationale": "删除凭据加载、转场独立静音和 Hook 直接写 DOM 的分叉，以及主窗口重复地址和协议通配授权。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "基于现有 Web Audio 和 Fetch 标准接口，应用负责元素身份、工作区生命周期和协议响应，无需新增或升级依赖。",
+    "exit_criteria": []
+  },
+  "migration": "只影响当前窗口的音频连接，已有时间轴、淡变参数和 FFmpeg 导出保持原状。",
+  "residual_risks": [
+    "组件测试使用模拟音频节点。未启动 Electron，实际设备出声、浏览器自动播放策略和本地协议联调未验证。"
+  ]
+}

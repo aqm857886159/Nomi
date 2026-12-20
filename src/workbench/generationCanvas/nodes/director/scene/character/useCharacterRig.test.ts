@@ -4,12 +4,15 @@ import { createDirectorStore, type DirectorStore } from '../../model/directorSto
 import { buildCameraFromPreset, CAMERA_PRESETS } from '../../model/cameraPresets'
 import type { Vec3 } from '../../model/directorTypes'
 
-const runtime = vi.hoisted(() => ({ store: null as unknown as DirectorStore, frame: () => {}, solve: vi.fn() }))
+const runtime = vi.hoisted(() => ({ store: null as unknown as DirectorStore, frame: () => {}, solve: vi.fn(), invalidate: vi.fn() }))
 vi.mock('react', async (original) => {
   const actual = await original<typeof import('react')>()
   return { ...actual, default: { ...actual, useRef: (current: unknown) => ({ current }), useCallback: (fn: unknown) => fn, useMemo: (fn: () => unknown) => fn(), useEffect: () => {} } }
 })
-vi.mock('@react-three/fiber', () => ({ useFrame: (frame: () => void) => { runtime.frame = frame } }))
+vi.mock('@react-three/fiber', () => ({
+  useFrame: (frame: () => void) => { runtime.frame = frame },
+  useThree: (select?: (state: { invalidate: () => void }) => unknown) => (select ? select({ invalidate: runtime.invalidate }) : { invalidate: runtime.invalidate }),
+}))
 vi.mock('../../DirectorEditorContext', () => ({ useDirectorStoreApi: () => runtime.store }))
 vi.mock('./poseClipLibrary', () => ({ samplePoseClip: () => null, poseClipSourceBind: () => null, preloadPoseClips: async () => {} }))
 vi.mock('../../model/lookAtSolve', async (original) => {

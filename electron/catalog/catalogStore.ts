@@ -14,6 +14,7 @@ import {
 export { modelCatalogReadOnlyStatus, type ModelCatalogReadOnlyStatus } from "./catalogFileAccess";
 import { apiKeyDecryptStatus, credentialMaterialSaved, decryptApiKeyRecord, makeApiKeyRecordFromPlain } from "./secrets";
 import { humanizeModelKey } from "./modelLabel";
+import { applyModelDeletion } from "./modelDeletion";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { liftWholeVendorDeletion, vendorDeletedUntilKeySaved } from "./builtinOwnedFields";
 import { extractVendorExtraHeaders } from "./vendorExtraHeaders";
@@ -29,6 +30,7 @@ import { installModelNameSourceLookup, type ModelNameSource } from "../shared/mo
 import { modelNameSourceKey, modelNameSourceTable } from "./modelNameSource";
 import type { ModelAvailability } from "../shared/modelAvailability";
 import { createCatalogAvailability, projectRendererCatalogVendor } from "./catalogModelAvailability";
+import { buildRendererCatalogSnapshot, projectRendererCatalogHealth, type RendererCatalogSnapshotPayload } from "./catalogSnapshotProjection";
 import { deriveModelCatalogHealth } from "./catalogHealth";
 import { depublishVendorForDisabledCredential } from "./credentialPublication";
 import { deleteVendorLineageAndRestore, removeVendorLineage, vendorLineageClosure } from "./vendorLineageLifecycle";
@@ -36,22 +38,11 @@ import { guardAntigravityMappingWrite, guardAntigravityModelWrite, guardAntigrav
 import { antigravityConnection } from "../ai/antigravityConnection";
 import { extractLegacyStages } from "./legacyMappingMigration";
 import {
-  applyPlainCustomConfigWrite,
-  hasLegacyCustomConfigField,
-  legacyCustomConfig,
-  migrateLegacyCustomConfigSecrets,
-  normalizedCustomConfig,
-  publicVendor,
-  replaceCustomCallConfig,
-  withoutLegacyCustomConfig,
-  type CustomCallConfigPublicEntry,
+  applyPlainCustomConfigWrite, hasLegacyCustomConfigField, legacyCustomConfig, migrateLegacyCustomConfigSecrets,
+  normalizedCustomConfig, publicVendor, replaceCustomCallConfig, withoutLegacyCustomConfig, type CustomCallConfigPublicEntry,
 } from "./customConfigStore";
 import {
-  applyPlainNetworkConfig,
-  hasLegacyNetworkConfigField,
-  metaWithoutExtraHeaders,
-  overlayDecryptedNetworkConfig,
-  resolveNetworkConfigForWrite,
+  applyPlainNetworkConfig, hasLegacyNetworkConfigField, metaWithoutExtraHeaders, overlayDecryptedNetworkConfig, resolveNetworkConfigForWrite,
 } from "./networkConfigStore";
 import { buildCatalogPackage, CATALOG_PACKAGE_VERSION, catalogPackageImportSchema, type CatalogPackage } from "./catalogPackageFormat";
 import { invalidateProviderAdapterRunsForVendors } from "../providerAdapter/store";
@@ -175,22 +166,26 @@ export function ensureBuiltinModelSeeds(): void {
   if (!current || changed) commitCatalogChange(state);
 }
 
-let catalogBroadcaster: ((channel: string) => void) | undefined;
-
-export function registerCatalogBroadcaster(broadcast: (channel: string) => void): void {
-  catalogBroadcaster = broadcast;
-}
-
-// Reads may initialize or migrate storage before a transaction starts.
-function writeCatalog(state: CatalogState): CatalogState {
-  assertCatalogWritable();
-  writeConfigFileAtomic(catalogPath(), state);
-  return state;
-}
-
+let catalogBroadcaster: ((channel: string, snapshot?: RendererCatalogSnapshotPayload) => void) | undefined;
+let catalogSnapshotRevision = 1;
+let lastSnapshotToken: object | null = null;
+export function registerCatalogBroadcaster(broadcast: (channel: string, snapshot?: RendererCatalogSnapshotPayload) => void): void { catalogBroadcaster = broadcast; }
+function writeCatalog(state: CatalogState): CatalogState { assertCatalogWritable(); writeConfigFileAtomic(catalogPath(), state); return state; }
 function commitCatalogChange(state: CatalogState): void {
   writeCatalog(state);
-  catalogBroadcaster?.("nomi:model-catalog:changed");
+  catalogReadCache = null;
+  catalogSnapshotRevision += 1;
+  lastSnapshotToken = null;
+  if (catalogBroadcaster) catalogBroadcaster("nomi:model-catalog:changed", getModelCatalogSnapshot());
+}
+export function getModelCatalogSnapshot(): RendererCatalogSnapshotPayload {
+  const token = readCatalogShared();
+  if (lastSnapshotToken !== null && lastSnapshotToken !== token) catalogSnapshotRevision += 1;
+  lastSnapshotToken = token;
+  return buildRendererCatalogSnapshot({
+    revision: catalogSnapshotRevision, vendors: readCatalog().vendors,
+    models: listModelCatalogModels(), mappings: listModelCatalogMappings(), health: getModelCatalogHealth(),
+  });
 }
 
 function normalizeEnabled(value: unknown, fallback = true): boolean {
@@ -304,9 +299,7 @@ export function resolveOnboardingAgentFromCatalog(): OnboardingAgent | null {
 }
 export function getModelCatalogHealth(): unknown {
   const health = deriveModelCatalogHealth(readCatalog());
-  // 降级运行（盘上版本更新）与「文件读不了」都必须**随健康度一起下发**，不能只留在主进程日志里：
-  // 这两种情况下目录看起来就是空的，界面若拿不到理由就只能猜，用户就只会看到「配置没了」。
-  return { ...(health as Record<string, unknown>), readOnly: modelCatalogReadOnlyStatus() };
+  return projectRendererCatalogHealth({ ...(health as Record<string, unknown>), readOnly: modelCatalogReadOnlyStatus() });
 }
 /**
  * 把一次 vendor upsert 应用到内存 state，不读盘不写盘。
@@ -395,11 +388,7 @@ export function upsertModelCatalogVendor(payload: unknown): Vendor {
   });
 }
 export function deleteModelCatalogVendor(key: string): void {
-  const state = readCatalog();
-  const deleting = vendorLineageClosure(state, String(key || "").trim());
-  deleteVendorLineageAndRestore(state, key);
-  commitCatalogChange(state);
-  invalidateProviderAdapterRunsForVendors(deleting);
+  mutateCatalog((tx) => tx.deleteConnection(key, false));
 }
 /** 纯函数:把一次 apiKey upsert 应用到内存 state(原地改 state.apiKeysByVendor)。见 applyVendorUpsert 同理。 */
 function applyApiKeyUpsert(state: CatalogState, vendorKey: string, payload: unknown): void {
@@ -542,23 +531,7 @@ export function deleteModelCatalogModel(vendorKey: string, modelKey: string): vo
  * 逐行调 deleteModelCatalogModel 会是 N 次同步 read+writeAtomic 循环；这里合成一次，避免大目录时卡顿。
  */
 export function deleteModelCatalogModels(targets: Array<{ vendorKey: string; modelKey: string }>): void {
-  const list = Array.isArray(targets) ? targets : [];
-  if (list.length === 0) return;
-  const keySet = new Set(list.map((t) => `${String(t?.vendorKey ?? "")}\0${String(t?.modelKey ?? "")}`));
-  const state = readCatalog();
-  const suppressed = [...(state.suppressedBuiltinModels || [])];
-  for (const model of state.models) {
-    if (keySet.has(`${model.vendorKey}\0${model.modelKey}`) && isJsonRecord(model.meta) && typeof model.meta.catalogLifecycle === "string"
-      && !suppressed.some((row) => row.vendorKey === model.vendorKey && row.modelKey === model.modelKey)) {
-      suppressed.push({ vendorKey: model.vendorKey, modelKey: model.modelKey });
-    }
-  }
-  state.suppressedBuiltinModels = suppressed;
-  state.models = state.models.filter((model) => !keySet.has(`${model.vendorKey}\0${model.modelKey}`));
-  state.mappings = state.mappings.filter(
-    (mapping) => !mapping.modelKey || !keySet.has(`${mapping.vendorKey}\0${mapping.modelKey}`),
-  );
-  commitCatalogChange(state);
+  if (Array.isArray(targets) && targets.length) mutateCatalog((tx) => tx.deleteModels(targets));
 }
 /** 纯函数:把一次 mapping upsert 应用到内存 state(原地改 state.mappings)。见 applyVendorUpsert 同理。 */
 function applyMappingUpsert(state: CatalogState, payload: unknown): Mapping {
@@ -751,6 +724,8 @@ export type CatalogMutation = {
   upsertApiKey: (vendorKey: string, payload: unknown) => void;
   deleteApiKey: (vendorKey: string) => void;
   deleteVendor: (vendorKey: string) => void;
+  deleteConnection: (vendorKey: string, suppressBuiltin: boolean) => void;
+  deleteModels: typeof deleteModelCatalogModels;
   upsertModel: (payload: unknown) => Model;
   upsertMapping: (payload: unknown) => Mapping;
   deleteModelMappings: (vendorKey: string, modelKey: string) => void;
@@ -777,6 +752,15 @@ export function mutateCatalog<T>(fn: (tx: CatalogMutation, state: Readonly<Catal
       delete state.apiKeysByVendor[key];
       invalidateVendorValidation(state, key);
       invalidatedVendors.add(key);
+    },
+    deleteModels: (targets) => applyModelDeletion(state, targets),
+    deleteConnection: (key, suppressBuiltin) => {
+      const trimmed = String(key || "").trim();
+      vendorLineageClosure(state, trimmed).forEach((candidate) => invalidatedVendors.add(candidate));
+      if (suppressBuiltin && !state.suppressedBuiltinVendors?.includes(trimmed)) {
+        state.suppressedBuiltinVendors = [...(state.suppressedBuiltinVendors ?? []), trimmed];
+      }
+      deleteVendorLineageAndRestore(state, trimmed);
     },
     deleteVendor: (vendorKey) => {
       const key = String(vendorKey || "").trim();

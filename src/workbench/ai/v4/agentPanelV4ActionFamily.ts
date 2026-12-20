@@ -25,6 +25,7 @@ const CAPABILITY_ACTION_FAMILY: Readonly<Record<string, V4ActionFamily>> = {
   'skill.read': 'skill',
   'skill.write': 'skill',
   'asset.read': 'attachment',
+  'transcript.read': 'audio',
   'export.read': 'export',
   'export.write': 'export',
   'layout.read': 'layout',

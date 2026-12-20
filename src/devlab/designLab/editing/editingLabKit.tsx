@@ -18,12 +18,13 @@
 import React, { type JSX } from 'react'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { EDITING_PANEL_DEFAULTS } from '../../../workbench/preview/panelLayout'
+import { normalizeComposition } from '../../../workbench/timeline/composition'
 import { labTimeline } from './editingFixtures'
 import type { TimelineState } from '../../../workbench/timeline/timelineTypes'
 
 /** 属性面板取景宽 = 现役默认面板宽（panelLayout 的单一真相源），不另抄一个数。 */
-export const INSPECTOR_WIDTH = EDITING_PANEL_DEFAULTS.inspectorWidth
-export const INSPECTOR_HEIGHT = 560
+const INSPECTOR_WIDTH = EDITING_PANEL_DEFAULTS.inspectorWidth
+const INSPECTOR_HEIGHT = 560
 
 /**
  * 片段那一格**单独**的取景高。
@@ -45,9 +46,7 @@ export const INSPECTOR_CLIP_HEIGHT = 614
  * 不另抄一个数。
  */
 export const EDITING_CELL_WIDTH = 420
-// 最高的那一格是属性面板 · 片段（INSPECTOR_CLIP_HEIGHT）。它和上面那句承诺绑在一起：
-// 谁把最高那一格改高了，这里不跟就又回到「格子比内容矮、iframe 里被切一截」。
-export const EDITING_CELL_HEIGHT = INSPECTOR_CLIP_HEIGHT
+// 格高取最高那一格：属性面板 · 片段（INSPECTOR_CLIP_HEIGHT，`labScreens.ts` 直接用它）。
 
 export const NOOP = (): void => {}
 
@@ -62,12 +61,9 @@ export const NOOP = (): void => {}
 export function useLabTimeline(selectedClipId = '', selectedTextClipId = ''): TimelineState {
   React.useMemo(() => {
     useWorkbenchStore.setState({
-      timeline: labTimeline(),
+      timeline: normalizeComposition(labTimeline()),
       selectedTimelineClipIds: selectedClipId ? [selectedClipId] : [],
       selectedTextClipId,
-      previewAspect: undefined,
-      exportResolution: '1080p',
-      exportQuality: 'standard',
     })
     return null
   }, [selectedClipId, selectedTextClipId])

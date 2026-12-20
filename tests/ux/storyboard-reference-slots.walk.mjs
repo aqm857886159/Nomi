@@ -5,17 +5,15 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //   ② 全能参考的图/视频/音频三个槽按 kind 各自路由，视频槽拒图片；
 //   ③ 行末展开箭头点了能展开（曾被 onClickCapture 吃掉）。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { buildWalkCatalog } from './_world.mjs'
 import { clickOrFail, expect, expectCount, expectText, expectVisible, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const outDir = process.env.REF_SLOTS_WALK_OUT || path.join(repoRoot, '.tmp', 'storyboard-reference-slots')
+const outDir = walkEvidenceDir()
 const tempRoot = makeTempDir('nomi-storyboard-refslots-')
 const settingsDir = path.join(tempRoot, 'settings')
 const projectsDir = path.join(tempRoot, 'projects')
@@ -24,7 +22,6 @@ const projectRoot = path.join(projectsDir, projectId)
 const designId = 'ref-slots-design'
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 fs.mkdirSync(path.join(projectRoot, 'assets'), { recursive: true })
-fs.mkdirSync(outDir, { recursive: true })
 fs.mkdirSync(settingsDir, { recursive: true })
 
 const stamp = '2026-09-05T00:00:00.000Z'

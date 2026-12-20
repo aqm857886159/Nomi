@@ -338,9 +338,9 @@ function prRepo(t, { base = {}, head = {} } = {}) {
     return runGit(work, ['rev-parse', 'HEAD']).trim()
   }
   const baseSha = commit({ 'README.md': 'base\n', 'docs/engineering/generated-allowlist.json': [], ...base }, 'base')
-  runGit(work, ['push', '-q', origin, 'HEAD:refs/heads/main'])
+  runGit(origin, ['fetch', '-q', work, 'HEAD:refs/heads/main'])
   const headSha = commit(head, 'pr')
-  runGit(work, ['push', '-q', origin, `HEAD:refs/pull/${PR}/head`])
+  runGit(origin, ['fetch', '-q', work, `HEAD:refs/pull/${PR}/head`])
   runGit(dir, ['init', '-q', local])
   runGit(local, ['remote', 'add', 'origin', origin])
   return { git: (args) => runGit(local, args), root: local, origin, baseSha, headSha }
@@ -441,7 +441,7 @@ test('本地 diff 的格式用参数钉死：仓库里设了 diff.noprefix / dif
   ])
   assert.equal(cleanChanges.addedByFile.get('src/workbench/ai/stream.ts'), '+export const c = new AbortController()')
   assert.equal(cleanChanges.addedByFile.get('docs/中文说明.md'), '+二')
-  assert.deepEqual(cleanChanges.packageRemovedLines, ['    "check:x": "node scripts/check-x.mjs",'])
+  assert.equal(cleanChanges.removedByFile.get('package.json'), '-    "check:x": "node scripts/check-x.mjs",')
   assert.match(clean.out, /四类：命中（[^）]*可打断/)
   assert.match(clean.out, /没点名：[^\n]*package\.json/)
   // 再把会改 diff 输出的配置全打开：结果逐字不变
@@ -738,6 +738,37 @@ test('档位只认调用点写的 --stage：CI 里 Contracts 写 --stage=push �
   for (const bad of ['--stage=pussh', '--stage=', '--stage=PUSH']) assert.throws(() => resolveJudgementStage({}, [bad]), /--stage/, bad)
 })
 
+test('合并前扫描列「14 天内到期的欠账」：读本检出的登记，只警告不拦合并；没有就一行「没有」（2026-12-16 main 被三笔到期欠账打红之后）', (t) => {
+  const repo = prRepo(t, { base: { 'docs/a.md': 'a\n' }, head: { 'docs/a.md': 'b\n' } })
+  const quiet = runPreflight(repo, { body: FULL_CARD })
+  assert.equal(quiet.code, 0, quiet.out)
+  assert.match(quiet.out, /^· \[14 天内到期\] 没有/m)
+
+  const soon = '2026-12-15'
+  const previous = process.env.DATED_DEBT_TODAY
+  t.after(() => {
+    if (previous === undefined) delete process.env.DATED_DEBT_TODAY
+    else process.env.DATED_DEBT_TODAY = previous
+  })
+  process.env.DATED_DEBT_TODAY = '2026-12-12'
+  const registry = path.join(repo.root, 'docs/engineering/framework-boundaries.json')
+  fs.mkdirSync(path.dirname(registry), { recursive: true })
+  fs.writeFileSync(registry, JSON.stringify({ referenceConformanceDebt: [{ id: 'xyflow-react', doc: 'docs/research/x.md', plan: 'docs/plan/owner.md', due: soon, why: 'x' }, { id: 'later', doc: 'docs/y.md', due: '2026-12-30', why: 'y' }] }))
+  const warned = runPreflight(repo, { body: FULL_CARD })
+  assert.equal(warned.code, 0, warned.out)
+  assert.match(warned.out, /^⚠️ \[14 天内到期\] 1 笔/m)
+  assert.match(warned.out, new RegExp(`参考实现对照 xyflow-react：3 天后（${soon}）到期 · owner docs/plan/owner.md`))
+  assert.match(warned.out, /^结论：✅/m)
+  process.env.DATED_DEBT_TODAY = '2026-12-16'
+  const expired = runPreflight(repo, { body: FULL_CARD })
+  assert.equal(expired.code, 0, expired.out)
+  const [, header, first, second] = expired.out.split('\n')
+  assert.match(header, /^⚠️ \[已过期\] 1 笔/)
+  assert.match(first, /xyflow-react：已于 2026-12-15 到期.*owner docs\/plan\/owner.md/)
+  assert.match(second, /^⚠️ \[14 天内到期\] 1 笔/)
+  assert.match(expired.out, /^结论：✅/m)
+})
+
 test('合并前扫描要求「PR Body」检查在 PR 当前 head 上是绿的：没有 / 在跑 / 红 / 取消都拒合，绿才放行（反例）', (t) => {
   const repo = prRepo(t, { base: { 'docs/a.md': 'a\n' }, head: { 'docs/a.md': 'b\n' } })
   const green = runPreflight(repo, { body: FULL_CARD })
@@ -861,7 +892,7 @@ test('合并扫描从 git numstat 计行：基线白名单生效、拒绝 PR 自
   fs.writeFileSync(path.join(workDir, allowlist), JSON.stringify(baseRules))
   runGit(workDir, ['add', allowlist])
   runGit(workDir, ['commit', '-q', '-m', 'main adds allowlist'])
-  runGit(workDir, ['push', '-q', legacyRepo.origin, 'HEAD:refs/heads/main'])
+  runGit(legacyRepo.origin, ['fetch', '-q', workDir, 'HEAD:refs/heads/main'])
   const legacyOk = runPreflight(legacyRepo, { body: FULL_CARD })
   assert.equal(legacyOk.code, 0, legacyOk.out)
 })

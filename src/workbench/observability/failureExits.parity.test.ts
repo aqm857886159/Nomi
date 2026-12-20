@@ -9,6 +9,7 @@ import { writeFileSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { classifyGenerationError } from './classifyError'
 import { generationFailureActions } from './generationFailureActions'
+import { offersPaidRerun } from '../../../electron/shared/generationFailureCopy'
 import { storyboardFailureCopy } from '../creation/storyboard/exec/storyboardFailureCopy'
 import { providerFailureText } from '../ai/lane/laneCommandFailure'
 import { buildToolErrorOutcome } from '../../../electron/capabilityCore/mcpToolErrorResults'
@@ -65,7 +66,7 @@ async function exitsOf(testCase: Case, language: 'zh-CN' | 'en') {
   const external = buildToolErrorOutcome('probe', testCase.error ? testCase.error() : new Error(testCase.message), language).outcome
   return {
     canvas: { kind: canvas.kind, primary: canvas.primary, secondary: canvas.secondary, vendorSide: canvas.vendorSide, reason: canvas.reason, hint: canvas.hint },
-    taskCenter: { kind: task.kind, primary: task.primary, secondary: task.secondary, canRetry: task.canRetry, hint: task.hint },
+    taskCenter: { kind: task.kind, primary: task.primary, secondary: task.secondary, paidRerun: offersPaidRerun(task), hint: task.hint },
     storyboard,
     builtinAssistant: lane,
     externalAssistant: {

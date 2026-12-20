@@ -1,0 +1,593 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-15-i18n-en-count-plural-guard",
+  "problem_type": "Uninflected English count nouns in shared UI resources",
+  "symptom": "The English UI renders 1 images, 1 shots selected and Arranged 1 shots on the timeline in shot order.",
+  "direct_cause": "A single translation interpolated a numeric count into a fixed noun form, including parenthesized endings.",
+  "class_root": "TranslationShape and the parity gate compare keys. Matching ordinary leaves in both languages passed despite lacking the forms needed for numeric selection.",
+  "affected_population": [
+    "Creators reading English counts across the workbench, including single selections and multi-item operations."
+  ],
+  "scope_paths": [
+    "src/i18n/locales/agentPanelV4.ts",
+    "src/i18n/locales/agentResident.ts",
+    "src/i18n/locales/antigravity.ts",
+    "src/i18n/locales/appShell.ts",
+    "src/i18n/locales/assetLibrary.ts",
+    "src/i18n/locales/browserAssets.ts",
+    "src/i18n/locales/comfyuiWorkflowPage.ts",
+    "src/i18n/locales/director.ts",
+    "src/i18n/locales/generationCommon.ts",
+    "src/i18n/locales/generationList.ts",
+    "src/i18n/locales/libraries.ts",
+    "src/i18n/locales/onboardingProviders.ts",
+    "src/i18n/locales/runtime.ts",
+    "src/i18n/locales/settings.ts",
+    "src/i18n/locales/shotTable.ts",
+    "src/i18n/locales/storyboardEditor.ts",
+    "src/i18n/locales/timelineEditor.ts",
+    "src/i18n/resources.ts",
+    "scripts/check-i18n-count-plural-lib.mjs",
+    "scripts/check-i18n-key-parity.ts",
+    "package.json"
+  ],
+  "entry_points": [
+    "Resource composition in src/i18n/resources.ts including inline task and library labels",
+    "React and agent translators passing numeric count",
+    "UX dictionary readers and the check:i18n command"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The defect is in authored repository strings and their validation. Existing i18next plural selection works for the group labels migrated in #1964.",
+  "invariants": [
+    "Creators see singular English for one and plural for zero or two, with the same Chinese template in both forms and all other interpolations retained.",
+    "Status labels and compact units remain usable without plural suffixes."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/check-i18n-count-plural-lib.mjs",
+    "tests": [
+      "scripts/check-i18n-count-plural.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "The same local dictionary lookup reproduces with a numeric count and no agent session."
+  },
+  "recurrence_check_on": "2026-12-29",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/agentPanelV4.ts",
+      "symbol": "zhAgentPanelV4"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/agentPanelV4.ts",
+      "symbol": "enAgentPanelV4"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/agentResident.ts",
+      "symbol": "zhAgentResident"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/agentResident.ts",
+      "symbol": "enAgentResident"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/antigravity.ts",
+      "symbol": "zhAntigravity"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/antigravity.ts",
+      "symbol": "enAntigravity"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/appShell.ts",
+      "symbol": "zhAppShell"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/appShell.ts",
+      "symbol": "enAppShell"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/assetLibrary.ts",
+      "symbol": "zhAssetLibrary"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/assetLibrary.ts",
+      "symbol": "enAssetLibrary"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/browserAssets.ts",
+      "symbol": "zhBrowserAssets"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/browserAssets.ts",
+      "symbol": "enBrowserAssets"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/comfyuiWorkflowPage.ts",
+      "symbol": "zhComfyuiWorkflowPage"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/comfyuiWorkflowPage.ts",
+      "symbol": "enComfyuiWorkflowPage"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/director.ts",
+      "symbol": "zhDirector"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/director.ts",
+      "symbol": "enDirector"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "zhGenerationCommon"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "enGenerationCommon"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/generationList.ts",
+      "symbol": "zhGenerationList"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/generationList.ts",
+      "symbol": "enGenerationList"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/libraries.ts",
+      "symbol": "zhLibraries"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/libraries.ts",
+      "symbol": "enLibraries"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/onboardingProviders.ts",
+      "symbol": "zhOnboardingProviders"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/onboardingProviders.ts",
+      "symbol": "enOnboardingProviders"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/runtime.ts",
+      "symbol": "zhRuntime"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/runtime.ts",
+      "symbol": "enRuntime"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/settings.ts",
+      "symbol": "zhSettings"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/settings.ts",
+      "symbol": "enSettings"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/shotTable.ts",
+      "symbol": "zhShotTable"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/shotTable.ts",
+      "symbol": "enShotTable"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/storyboardEditor.ts",
+      "symbol": "zhStoryboardEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/storyboardEditor.ts",
+      "symbol": "enStoryboardEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/timelineEditor.ts",
+      "symbol": "zhTimelineEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/timelineEditor.ts",
+      "symbol": "enTimelineEditor"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhCN"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/resources.ts",
+      "symbol": "en"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-full-walk-catalog.mjs",
+      "symbol": "en"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-i18n-key-parity.ts",
+      "symbol": "zhCN"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-i18n-key-parity.ts",
+      "symbol": "en"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-i18n-key-parity.ts",
+      "symbol": "findNonPluralCountNouns"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-i18n-key-refs.ts",
+      "symbol": "zhCN"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-i18n-key-refs.ts",
+      "symbol": "en"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-test-copy-literals.mjs",
+      "symbol": "en"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/control-contract-copy.mjs",
+      "symbol": "resources"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/control-contract-copy.mjs",
+      "symbol": "en"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/agent-permissions.mjs",
+      "symbol": "zhAgentPanelV4"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/marketing/agent-permissions.mjs",
+      "symbol": "enAgentPanelV4"
+    },
+    {
+      "kind": "read",
+      "path": "src/design/previewHost.tsx",
+      "symbol": "resources"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/i18next.d.ts",
+      "symbol": "zhCN"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/index.ts",
+      "symbol": "resources"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhAppShell"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhShotTable"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhGenerationList"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhBrowserAssets"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhAssetLibrary"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhSettings"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhOnboardingProviders"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhAntigravity"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhComfyuiWorkflowPage"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhLibraries"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhDirector"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhTimelineEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhStoryboardEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhGenerationCommon"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhRuntime"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhAgentResident"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "zhAgentPanelV4"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enAppShell"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enShotTable"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enGenerationList"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enBrowserAssets"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enAssetLibrary"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enSettings"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enOnboardingProviders"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enAntigravity"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enComfyuiWorkflowPage"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enLibraries"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enDirector"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enTimelineEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enStoryboardEditor"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enGenerationCommon"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enRuntime"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enAgentResident"
+    },
+    {
+      "kind": "read",
+      "path": "src/i18n/resources.ts",
+      "symbol": "enAgentPanelV4"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/controls/modeMenuModel.ts",
+      "symbol": "zhGenerationCommon"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-i18n-count-plural-lib.mjs",
+      "symbol": "translationLeaves"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-i18n-key-parity.ts",
+      "symbol": "translationLeaves"
+    }
+  ],
+  "door_reduction": {
+    "before": 84,
+    "after": 87,
+    "why_not": "Locale modules supply distinct features. Resource composition, type checks, renderer initialization, preview and tooling each consume the dictionaries. The new check reads the same English tree. The read map is supplemented with dictionary exports from the source declarations, which door-map omits. It excludes unrelated local identifiers named en, zhCN and resources."
+  },
+  "generality_proof": "The gate visits every English leaf in the composed resource tree, including inline namespaces and future imports. It checks the words after each count wherever it occurs, independently of the key name or feature.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/check-i18n-count-plural-lib.mjs",
+      "symbol": "findNonPluralCountNouns",
+      "responsibility": "Identify ordinary English leaves that need inflected count nouns and report the full path and template."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/i18n/locales/timelineEditor.ts",
+      "entry_point": "arranged",
+      "disposition": "enforced",
+      "evidence": "TimelinePanel passes the number sent inside a sentence."
+    },
+    {
+      "path": "src/i18n/locales/shotTable.ts",
+      "entry_point": "selectedCount",
+      "disposition": "enforced",
+      "evidence": "The selected row count precedes shots and a trailing status."
+    },
+    {
+      "path": "src/i18n/locales/director.ts",
+      "entry_point": "incomingImages",
+      "disposition": "enforced",
+      "evidence": "An incoming image count of one previously rendered 1 images."
+    }
+  ],
+  "recurrence_of": "2026-12-14-group-toolbar-composer-overlap",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The earlier group fix covered five messages. Any other feature could introduce the same fixed noun through a matching key pair.",
+    "same_class_scan": [
+      "Enumerated unsuffixed count leaves in both inline and imported resources. Reviewed 165 noun templates against units and standalone states.",
+      "Searched src, electron, scripts and tests for base keys, direct dictionary reads, dynamic mode names, UX templates and numeric count arguments."
+    ]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "TranslationShape represents arbitrary natural language as strings. A status and a noun phrase have the same type and can share the same leading word, so key parity alone cannot distinguish them.",
+    "enforcement_path": "scripts/check-i18n-count-plural-lib.mjs",
+    "invariant": "No unsuffixed English numeric count followed by a noun phrase passes check:i18n.",
+    "failure_mode": "The parity command reports each offending path and value and exits with code 1.",
+    "exception_policy": "none",
+    "strategy": "Use i18next forms for all matching counts. At review on 2026-12-29 expect zero violations and all old-case and status controls green in check:i18n. Reopen on a missed noun or rejected control.",
+    "artifacts": [
+      "scripts/check-i18n-count-plural-lib.mjs",
+      "scripts/check-i18n-key-parity.ts",
+      "package.json"
+    ]
+  },
+  "regression_tests": [
+    "scripts/check-i18n-count-plural.node-test.mjs",
+    "src/i18n/index.test.ts",
+    "src/workbench/creation/storyboard/StoryboardPlanEditor.actions.test.ts"
+  ],
+  "class_regression_tests": [
+    "scripts/check-i18n-count-plural.node-test.mjs",
+    "src/i18n/index.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/i18n/locales/agentPanelV4.ts",
+      "src/i18n/locales/agentResident.ts",
+      "src/i18n/locales/antigravity.ts",
+      "src/i18n/locales/appShell.ts",
+      "src/i18n/locales/assetLibrary.ts",
+      "src/i18n/locales/browserAssets.ts",
+      "src/i18n/locales/comfyuiWorkflowPage.ts",
+      "src/i18n/locales/director.ts",
+      "src/i18n/locales/generationCommon.ts",
+      "src/i18n/locales/generationList.ts",
+      "src/i18n/locales/libraries.ts",
+      "src/i18n/locales/onboardingProviders.ts",
+      "src/i18n/locales/runtime.ts",
+      "src/i18n/locales/settings.ts",
+      "src/i18n/locales/shotTable.ts",
+      "src/i18n/locales/storyboardEditor.ts",
+      "src/i18n/locales/timelineEditor.ts",
+      "src/i18n/resources.ts"
+    ],
+    "rationale": "Removed ordinary leaves and parenthesized noun endings in both dictionaries. Base keys resolve through numeric count."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No runtime or dependency change is needed. The missing invariant is local to our translation inputs.",
+    "exit_criteria": []
+  },
+  "migration": "Only bundled translations change. Existing production callers pass numeric counts. The two-shot storyboard assertion reads count_other, and UX readers resolve forms by count or match both templates. No persisted project data changes.",
+  "residual_risks": [
+    "English word roles can be ambiguous. New status idioms may require additional contrast cases. The gate does not grade the grammar of suffixed translations."
+  ]
+}

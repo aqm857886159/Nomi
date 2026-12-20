@@ -1,0 +1,35 @@
+{
+  "slug": "gpt-image-2-5-flare",
+  "clips": [
+    {
+      "id": "bili-bv1yxya6nexv-39",
+      "workUrl": "https://www.bilibili.com/video/BV1yxYa6nEXV",
+      "start": 39,
+      "end": 47,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 852,
+        "h": 478
+      },
+      "width": 852,
+      "height": 478,
+      "bytes": 585530,
+      "sha256": "33247b92dbea026998342cfde971fe7e8cab110553f19c9886830c7834d9d703",
+      "posterSha256": "c2abd7509e0127aecdab995f4cde2acf71eaf35ab94b59802a4896bc3065604e",
+      "previewBytes": 176894,
+      "previewSha256": "5a085eeb41ea88b47ebc30a4e2424cbaadf3f7f212d502f5757e8c6d07b40224",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    }
+  ]
+}

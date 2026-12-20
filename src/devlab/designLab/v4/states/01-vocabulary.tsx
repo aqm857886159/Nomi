@@ -8,12 +8,13 @@
 import React, { type JSX } from 'react'
 import type { LaneSnapshot } from '../../../../../electron/shared/agentLane/laneProjection'
 import { IconBrowser, IconSettings } from '../../../../vendor/tablerIcons'
-import { V4Intervention, V4Queue, V4TaskCard } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
+import { V4Intervention, V4Queue } from '../../../../workbench/ai/v4/AgentPanelV4Cards'
 import { V4ContextRing } from '../../../../workbench/ai/v4/AgentPanelV4Context'
 import { NomiEntryPreview } from '../../../../ui/app-shell/shell/ShellNomiEntry'
 import { TooltipProvider } from '../../../../design'
 import type { V4DockStatus } from '../../../../workbench/ai/v4/agentPanelV4DockStatus'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from '../../../../workbench/ai/v4/AgentPanelV4Message'
+import { VENDOR_ERROR_IPC_MARKER } from '../../../../../electron/shared/vendorFailure'
 import { V4ErrorBar, V4ToolFailureRow, V4ToolReceipt } from '../../../../workbench/ai/v4/AgentPanelV4Receipt'
 import { V4FlowRow } from '../../../../workbench/ai/v4/AgentPanelV4Panel'
 import { useV4Labels } from '../../../../workbench/ai/v4/agentPanelV4Labels'
@@ -103,6 +104,27 @@ function ToolFailureRowCell({ locale }: { locale: 'zh-CN' | 'en' }): JSX.Element
   )
 }
 
+/**
+ * 服务商回 400 却没点名参数（request-rejected）时的整轮错误条。喂的是秘塔那次真实回包的形状（经 IPC 包过一层的结构化报错），
+ * 走生产的 `V4ErrorBar` → `projectFailureView` 全链：说明句指向「技术详情」，原话只在技术详情里；主「换个模型」（输入框旁的模型选择器）、次「仍要重试」。
+ */
+const REJECTED_URL = 'https://api.apimart.ai/v1/videos/generations'
+const REJECTED_QUOTE = 'Idempotency-Key 不能超过 128 个字符 (2013)'
+// 主进程那边的编码器用 Node 的 Buffer，实验室跑在浏览器里，这里用浏览器的 base64 拼同一个标记（解码端 generationFailureWire 本来就走 atob）。
+const REJECTED_STRUCTURED = { vendorKey: 'apimart', method: 'POST', url: REJECTED_URL, httpStatus: 400, upstreamMsg: REJECTED_QUOTE, category: 'input', retryable: false }
+const REJECTED_B64 = btoa(Array.from(new TextEncoder().encode(JSON.stringify(REJECTED_STRUCTURED)), (byte) => String.fromCharCode(byte)).join(''))
+const REJECTED_RAW = `Error invoking remote method 'nomi:tasks:run': Error: ${VENDOR_ERROR_IPC_MARKER}${REJECTED_B64}:: Provider request failed (HTTP 400) at apimart POST ${REJECTED_URL}: ${REJECTED_QUOTE}`
+
+function RequestRejectedErrorBarCell({ locale }: { locale: 'zh-CN' | 'en' }): JSX.Element {
+  const ready = useV4Locale(locale)
+  if (!ready) return <Piece><div /></Piece>
+  return (
+    <Piece>
+      <V4ErrorBar reason={REJECTED_RAW} raw={REJECTED_RAW} onAction={() => undefined} onDismiss={() => undefined} />
+    </Piece>
+  )
+}
+
 function ReceiptCell({ pick, errorBar }: { pick: keyof ReturnType<typeof useV4Fixtures>['receipts']; errorBar?: boolean }): JSX.Element {
   const fx = useV4Fixtures()
   const labels = useV4Labels()
@@ -134,16 +156,6 @@ function LaneReceiptCell({ lane }: { lane: (rejectReason: string) => LaneSnapsho
   return (
     <Piece>
       <V4ToolReceipt receipt={receipt} statusLabel={labels.toolStatus[receipt.status]} undoLabel={labels.task.undo} />
-    </Piece>
-  )
-}
-
-function TaskCell({ pick }: { pick: keyof ReturnType<typeof useV4Fixtures>['tasks'] }): JSX.Element {
-  const fx = useV4Fixtures()
-  const labels = useV4Labels()
-  return (
-    <Piece>
-      <V4TaskCard task={fx.tasks[pick]} labels={labels.task} />
     </Piece>
   )
 }
@@ -280,7 +292,7 @@ function DockCell({ status, pendingCount = 0, unreadCount = 0 }: {
   return (
     <Piece>
       <div className="flex h-10 items-center justify-end rounded-nomi-sm bg-nomi-chrome pr-2">
-        <NomiEntryPreview status={status} face={status === 'needs-confirm' ? 'idle' : status} pendingCount={pendingCount} unread={unreadCount} open={false} roomy />
+        <NomiEntryPreview status={status} face={status === 'needs-confirm' ? 'idle' : status} pendingCount={pendingCount} unread={unreadCount} open={false} />
       </div>
     </Piece>
   )
@@ -442,46 +454,26 @@ export const V4_VOCABULARY_STATES: readonly LabState[] = [
     render: () => <ReceiptCell pick="videoFailed" errorBar />,
   },
   {
+    id: 'v4-errorbar-request-rejected',
+    name: '③ 整轮错误条 · 服务商拒绝了请求（没点名参数：说明指向技术详情，主按钮换模型）',
+    source: '2026-12-16 服务商 400 如实说原因 · VendorRejected 板',
+    coverage: 'component-only',
+    render: () => <RequestRejectedErrorBarCell locale="zh-CN" />,
+  },
+  {
+    id: 'v4-errorbar-request-rejected-en-dark',
+    name: '③ 整轮错误条 · 服务商拒绝了请求（英文 · 暗色）',
+    source: '2026-12-16 服务商 400 如实说原因 · VendorRejected 板',
+    coverage: 'component-only',
+    scheme: 'dark',
+    render: () => <RequestRejectedErrorBarCell locale="en" />,
+  },
+  {
     id: 'v4-tool-stopped',
     name: '③ 收据 · 打断（已停 · 已花）',
     source: '2026-09-06-agent-panel-v4.md · Process 板时刻 7',
     coverage: 'component-only',
     render: () => <ReceiptCell pick="stopped" />,
-  },
-  {
-    id: 'v4-task-queued',
-    name: '④ 任务卡 · 排队',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <TaskCell pick="queued" />,
-  },
-  {
-    id: 'v4-task-running',
-    name: '④ 任务卡 · 生成中（摘录 + 参数 + 进度）',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <TaskCell pick="running" />,
-  },
-  {
-    id: 'v4-task-complete',
-    name: '④ 任务卡 · 完成（三候选，采用带角标）',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <TaskCell pick="complete" />,
-  },
-  {
-    id: 'v4-task-failed',
-    name: '④ 任务卡 · 失败（未扣费 + 换模型重试）',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <TaskCell pick="failed" />,
-  },
-  {
-    id: 'v4-task-stopped',
-    name: '④ 任务卡 · 已停止',
-    source: '2026-09-06-agent-panel-v4.md · Vocabulary 板',
-    coverage: 'component-only',
-    render: () => <TaskCell pick="stopped" />,
   },
   {
     id: 'v4-intervention-irreversible',

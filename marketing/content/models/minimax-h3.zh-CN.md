@@ -3,16 +3,16 @@ model: minimax h3
 name: MiniMax H3
 maker: MiniMax
 released: "2026-07-31"
-checkedAt: "2026-12-12"
+checkedAt: "2026-12-15"
 headline: MiniMax 的多模态视频模型，图文声像都能当参考，原生立体声，最高 2K，也叫 Hailuo 3。
-description: MiniMax H3 在 Nomi 中的能力与实战指南：768P 到 2K 上下文内重生成、公开评测表现、结构化剧本音画分轨与 12 份参考上限。
+description: MiniMax H3 在 Nomi 中的能力与实战指南：768P 到 2K 上下文内重生成、公开评测表现、结构化剧本音画分轨与参考上限。
 bestFor:
   - 画面里需要清晰店招、产品包装文字与片头标题的商业短片与 2K 成片交付
   - 按结构化剧本写法严格区分 <d>[Language] 对白</d>、overall_soundscape 环境音与背景配乐
   - 结合参考视频运镜、角色图像与参考音频的 4–15 秒复杂多模态迁移镜头
 notFor:
-  - 单次生成上限为 15 秒（4–15 秒，超长片段请选 Seedance 2.5、Wan 3.0 或 HappyWan）
-  - Nomi 中原生音频开关仅在 minimax-h3（APIMart 通道）可用；minimax-h3-max 在 Nomi 目录中默认无原生音频
+  - APIMart 等通道单次生成上限为 15 秒（4–15 秒，768P / 2K）；秘塔 AI 通道支持 4–30 秒（480p / 512p / 768P / 1080p / 2K，其中 2K 上限仍为 15 秒）
+  - Nomi 中原生立体声在 minimax-h3（APIMart 与秘塔 AI 通道）可用；minimax-h3-max 在 Nomi 目录中默认无原生音频
   - 首尾帧模式与多模态参考不可同次混用；不把对白写进 <d>...</d> 标签容易导致人物把音效词念出口
 evaluation:
   - benchmark: aa-video-t2v
@@ -49,7 +49,7 @@ cases:
       non_diegetic_music: Upbeat driving indie-rock synth bassline.
 faqs:
   - q: Nomi 里的 minimax-h3、minimax-h3-max 和 minimax-h3-regeneration 怎么分工？
-    a: minimax-h3 为旗舰全能版（768P/2K，4–15 秒，APIMart 通道支持原生立体声）；minimax-h3-max 主打高吞吐（480P/768P/1080P，5–15 秒，在 Nomi 中不输出音频）；minimax-h3-regeneration 专门用于把已有的 768P 视频上下文内重生成到 2K。
+    a: minimax-h3 为旗舰全能版（APIMart 通道提供 768P / 2K、4–15 秒并支持原生立体声；秘塔 AI 通道提供 480p / 512p / 768P / 1080p / 2K、4–30 秒且 2K 限 15 秒，并附带独立 H3-Context-IR 增强）；minimax-h3-max 主打高吞吐（480P/768P/1080P，5–15 秒，在 Nomi 中不输出音频）；minimax-h3-regeneration 专门用于把已有的 768P 视频上下文内重生成到 2K。
   - q: 为什么有时候角色会把我的音效描述直接念出来？
     a: 请把角色口播台词放进 <d>[Language] ...</d> 标签，把拟音写进 overall_soundscape（如果安静可写 N/A），即可把对话和环境声清晰分轨。
   - q: 什么是 MiniMax H3 的 2K 上下文内重生成（In-Context Regeneration）？
@@ -70,6 +70,8 @@ sources:
     url: https://platform.minimax.io/docs/guides/video-generation
   - title: MiniMax H3 接口文档（Kie.ai）
     url: https://docs.kie.ai/market/minimax-h3/text-to-video
+  - title: MiniMax H3 API 文档（秘塔 AI）
+    url: https://metaso.cn/minimax-h3/api-docs/llms.txt
   - title: Artificial Analysis Video Text-to-Video 排行榜
     url: https://artificialanalysis.ai/video/leaderboard/text-to-video
   - title: Artificial Analysis Video Image-to-Video 排行榜
@@ -100,7 +102,7 @@ sources:
 - **直接用一句话描述参考素材之间的关系**，比如"参照视频 1 的运镜，让图片 2 里的角色对口型唱音频 3"，不用套固定任务模板。
 - **纯文生视频要指定比例**（不支持自适应），参考模式下比例可以留空走自适应。
 - **用方括号写运镜指令**，比如 [推镜]、[拉镜]，加在关键描述后面控制镜头运动。
-- **参考素材分三类各有上限**：参考图最多 9 张、参考视频最多 3 段（每段 2–15 秒，合计不超过 15 秒）、参考音频最多 3 段（合计不超过 15 秒），三类素材总数不超过 12 个。
+- **参考素材分三类各有上限**：参考图最多 9 张、参考视频最多 3 段（每段 2–15 秒，合计不超过 15 秒）、参考音频最多 3 段（合计不超过 15 秒）。
 - **拿不准复杂提示词怎么写，可以先过一遍官方的 H3-Context-IR 接口**，把描述扩写成更详细的结构化提示词，再拿去生成视频。
 - **提示词最长 7000 字符**，比大多数视频模型的上限宽松，可以写得更具体。
 

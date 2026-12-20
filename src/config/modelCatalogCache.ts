@@ -1,170 +1,126 @@
 import {
-  getWorkbenchModelCatalogHealth,
-  listWorkbenchModelCatalogMappings,
-  listWorkbenchModelCatalogModels,
-  listWorkbenchModelCatalogVendors,
-  type ModelCatalogHealthDto,
-  type ModelCatalogModelDto,
-  type ProfileKind,
+  annotateCatalogModelContextWindows, getWorkbenchModelCatalogHealth, getWorkbenchModelCatalogSnapshot,
+  listWorkbenchModelCatalogMappings, listWorkbenchModelCatalogModels, listWorkbenchModelCatalogVendors,
+  type BillingModelKind, type ModelCatalogHealthDto, type ModelCatalogModelDto,
+  type ModelCatalogSnapshotDto, type ModelCatalogVendorDto, type ProfileKind,
 } from '../workbench/api/modelCatalogApi'
 import type { ModelOption, NodeKind } from './models'
-import {
-  resolveExecutableImageModelFromOptions,
-  type ResolvedExecutableImageModel,
-} from './modelOptionResolvers'
+import { resolveExecutableImageModelFromOptions, type ResolvedExecutableImageModel } from './modelOptionResolvers'
 import { toCatalogModelOptions } from './modelOptionMappers'
-import { isCatalogKindConfirmedEmpty, resolveCatalogKind } from './modelCatalogStatus'
+import {
+  deriveCatalogCollectionState, isCatalogKindConfirmedEmpty, normalizeCatalogLoadError, resolveCatalogKind,
+  type CollectionRemoteState, type EmptyCatalogReason, type ModelCatalogStatus,
+} from './modelCatalogStatus'
 import { rowServesMode } from '../../electron/shared/modelPublication'
+import { toNonEmptyReadonlyArray, type NonEmptyReadonlyArray, type RemoteState } from '../../electron/shared/contracts/remoteState'
+import { getDesktopBridge } from '../desktop/bridge'
 
 export const MODEL_REFRESH_EVENT = 'nomi-models-refresh'
 export type ModelQueryMode = ProfileKind | 'any-published'
-
 type RefreshDetail = 'openai' | 'anthropic' | 'all' | undefined
 
-const catalogOptionsCache = new Map<string, ModelOption[]>()
-const catalogPromiseCache = new Map<string, Promise<ModelOption[]>>()
-/**
- * 目录行按**目录桶**（image / video / audio / model3d / text）存一份：同一个桶的各个模式（文生图 / 改图……）
- * 都从这一份里在内存里筛，第一次遇到一个新模式不再去问主进程（以前每个「桶:模式」各打一次 IPC）。
- */
-const catalogRowsCache = new Map<string, readonly ModelCatalogModelDto[]>()
-const catalogRowsPromise = new Map<string, Promise<readonly ModelCatalogModelDto[]>>()
-/** 这个桶已经问完一次（哪怕答的是空）。空数组不进缓存，但「还没问」和「问过、现在是空」必须分开。 */
-const catalogRowsSeen = new Set<string>()
-/**
- * 渠道 mapping 全表：`undefined` = 问过了但桥答不出来（无桥 / 老 preload / 读失败 → 调用方一律 fail-open 不收窄）；
- * 还没载过时 `channelMappingsLoaded === false`。
- */
-let channelMappingsCache: readonly unknown[] | undefined
-let channelMappingsLoaded = false
-let channelMappingsPromise: Promise<readonly unknown[] | undefined> | null = null
-/** 缓存里有东西载入了 / 作废了 → 通知订阅者（`useSyncExternalStore`）重读。 */
-const catalogCacheListeners = new Set<() => void>()
-// 上一次**读成功**的清单。只在成功时写、刷新作废（invalidateAvailableCache）时不清：
-// 读目录失败时界面要有东西可留，而不是把「这一次没读到」说成「你一个模型都没有」。
-const lastGoodOptions = new Map<string, ModelOption[]>()
-let catalogHealthCache: ModelCatalogHealthDto | null = null
-let catalogHealthPromise: Promise<ModelCatalogHealthDto> | null = null
-let vendorNamesCache: Map<string, string> | null = null
-let vendorNamesPromise: Promise<Map<string, string>> | null = null
+export type RendererCatalogSnapshot = Readonly<{
+  revision: number
+  vendors: readonly ModelCatalogVendorDto[]
+  models: readonly ModelCatalogModelDto[]
+  mappings: readonly unknown[] | undefined
+  health: ModelCatalogHealthDto | null
+  fullModelsLoaded: boolean
+  vendorsLoaded: boolean
+  loadedKinds: ReadonlySet<BillingModelKind>
+  mappingsResolved: boolean
+  seededOptions?: ReadonlyMap<string, readonly ModelOption[]>
+}>
 
-function notifyCatalogCacheChanged(): void {
-  for (const listener of [...catalogCacheListeners]) listener()
+export type CatalogStoreState = RemoteState<RendererCatalogSnapshot, Error>
+
+export type ProjectedModelOptionsState = Readonly<{
+  options: ModelOption[]
+  catalogState: CollectionRemoteState<ModelOption, Error, EmptyCatalogReason>
+  error: Error | null
+  healthError: Error | null
+  loading: boolean
+  health: ModelCatalogHealthDto | null
+  status: ModelCatalogStatus
+  statusMessage: string
+}>
+
+type ChannelMappingsSnapshot = Readonly<{ loaded: boolean; list: readonly unknown[] | undefined }>
+const NOT_LOADED_MAPPINGS: ChannelMappingsSnapshot = Object.freeze({ loaded: false, list: undefined })
+const EMPTY_OPTIONS: ModelOption[] = Object.freeze([]) as unknown as ModelOption[]
+const ALL_CATALOG_KINDS: ReadonlySet<BillingModelKind> = new Set(['text', 'image', 'video', 'audio', 'model3d'])
+const RESIDENT_CATALOG_KINDS: readonly NodeKind[] = ['image', 'video', 'audio', 'model3d', 'text']
+
+function emptySnapshot(revision: number): RendererCatalogSnapshot {
+  return Object.freeze({
+    revision,
+    vendors: Object.freeze([]),
+    models: Object.freeze([]),
+    mappings: undefined,
+    health: null,
+    fullModelsLoaded: false,
+    vendorsLoaded: false,
+    loadedKinds: new Set<BillingModelKind>(),
+    mappingsResolved: false,
+  })
 }
 
-/** 订阅「目录缓存里有东西载入了 / 作废了」。给 `useSyncExternalStore` 用。 */
+const store = {
+  state: { status: 'uninitialized' } as CatalogStoreState,
+  generation: 0,
+  lastAppliedMainRevision: 0,
+  lastGoodSnapshot: null as RendererCatalogSnapshot | null,
+  lastGoodOptionsByKey: new Map<string, NonEmptyReadonlyArray<ModelOption>>(),
+  bucketErrors: new Map<BillingModelKind, Error>(),
+  healthError: null as Error | null,
+  inFlightFull: null as Promise<RendererCatalogSnapshot | null> | null,
+  inFlightBuckets: new Map<BillingModelKind, Promise<readonly ModelCatalogModelDto[]>>(),
+  inFlightVendors: null as Promise<readonly ModelCatalogVendorDto[]> | null,
+  inFlightHealth: null as Promise<ModelCatalogHealthDto> | null,
+  inFlightMappings: null as Promise<readonly unknown[] | undefined> | null,
+  listeners: new Set<() => void>(),
+  storeVersion: 0,
+  computedOptionsByKey: new Map<string, ModelOption[]>(),
+  projectedOptionsMemo: new Map<string, ProjectedModelOptionsState>(),
+  lastProjectedByKey: new Map<string, ProjectedModelOptionsState>(),
+  channelMappingsMemo: NOT_LOADED_MAPPINGS as ChannelMappingsSnapshot,
+}
+
+function activeSnapshot(): RendererCatalogSnapshot | null {
+  if (store.state.status === 'ready') return store.state.data
+  if (store.state.status === 'loading' || store.state.status === 'failed') return store.state.stale ?? null
+  return null
+}
+
+function currentLiveSnapshot(): RendererCatalogSnapshot | null {
+  return store.state.status === 'ready' ? store.state.data : null
+}
+
+function emit(): void {
+  store.storeVersion += 1
+  store.projectedOptionsMemo.clear()
+  const live = currentLiveSnapshot()
+  store.channelMappingsMemo = live?.mappingsResolved
+    ? Object.freeze({ loaded: true, list: live.mappings })
+    : NOT_LOADED_MAPPINGS
+  for (const listener of [...store.listeners]) listener()
+}
+
 export function subscribeCatalogCache(listener: () => void): () => void {
-  catalogCacheListeners.add(listener)
-  return () => { catalogCacheListeners.delete(listener) }
-}
-
-let catalogRevision = 0
-
-function invalidateAvailableCache() {
-  catalogRevision++
-  catalogOptionsCache.clear()
-  catalogPromiseCache.clear()
-  catalogRowsCache.clear()
-  catalogRowsPromise.clear()
-  catalogRowsSeen.clear()
-  channelMappingsCache = undefined
-  channelMappingsLoaded = false
-  channelMappingsPromise = null
-  catalogHealthCache = null
-  catalogHealthPromise = null
-  vendorNamesCache = null
-  vendorNamesPromise = null
-}
-
-export async function getCatalogHealth({ force = false }: { force?: boolean } = {}): Promise<ModelCatalogHealthDto> {
-  if (!force && catalogHealthCache) return catalogHealthCache
-  if (force || !catalogHealthPromise) {
-    const revision = catalogRevision
-    let currentPromise: Promise<ModelCatalogHealthDto> | null = null
-    const promise = (async () => {
-      try {
-        const health = await getWorkbenchModelCatalogHealth()
-        if (revision !== catalogRevision) return health
-        catalogHealthCache = health
-        notifyCatalogCacheChanged()
-        return health
-      } finally {
-        if (revision === catalogRevision && currentPromise && catalogHealthPromise === currentPromise) {
-          catalogHealthPromise = null
-        }
-      }
-    })()
-    currentPromise = promise
-    catalogHealthPromise = promise
-  }
-  return catalogHealthPromise
-}
-
-/** 健康度在内存里就同步给；没载过 → null（不触发请求）。 */
-export function peekCatalogHealth(): ModelCatalogHealthDto | null {
-  return catalogHealthCache
-}
-
-export function notifyModelOptionsRefresh(detail?: RefreshDetail) {
-  invalidateAvailableCache()
-  notifyCatalogCacheChanged()
-  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
-    window.dispatchEvent(new CustomEvent<RefreshDetail>(MODEL_REFRESH_EVENT, { detail }))
+  store.listeners.add(listener)
+  return () => {
+    store.listeners.delete(listener)
   }
 }
 
-/**
- * 供应商 key → 显示名（节点下拉标注厂商用；自定义中转的 key 是 baseUrl 派生串不宜直显）。
- *
- * 这里**只取名字**。「这一家现在能不能跑」曾经也在这一层判（`enabled && (authType==='none' || hasApiKey)`），
- * 那是全仓第三份同语义判据——设置页是第一份、助手下拉是第二份，三份在 2026-09-12 的真实验收里
- * 当场给出了两个答案（P0-10）。判据已收回主进程 `electron/shared/modelAvailability.ts`，
- * 随每一行模型以 `availability` 下发。
- */
-async function getVendorNames(): Promise<Map<string, string>> {
-  if (vendorNamesCache && vendorNamesCache.size > 0) return vendorNamesCache
-  if (!vendorNamesPromise) {
-    const revision = catalogRevision
-    vendorNamesPromise = (async () => {
-      try {
-        const vendors = await listWorkbenchModelCatalogVendors()
-        const names = new Map<string, string>()
-        for (const vendor of Array.isArray(vendors) ? vendors : []) {
-          const key = String(vendor?.key || '').trim().toLowerCase()
-          const name = String(vendor?.name || '').trim()
-          if (key && name) names.set(key, name)
-        }
-        // 空列表（启动竞态 / 临时读空）不锁死缓存，让后续目录请求仍有机会拿回供应商名。
-        if (revision === catalogRevision && names.size > 0) vendorNamesCache = names
-        return names
-      } finally {
-        if (revision === catalogRevision) vendorNamesPromise = null
-      }
-    })()
-  }
-  return vendorNamesPromise
+export const subscribeCatalogStore = subscribeCatalogCache
+
+export function getCatalogStoreState(): CatalogStoreState {
+  return store.state
 }
 
-/** 供应商显示名（内存里有就同步给；还没载 → undefined，调用方退回用 key）。挂载路径用，零 IO。 */
-export function peekVendorDisplayName(vendorKey: string): string | undefined {
-  return vendorNamesCache?.get(vendorKey.trim().toLowerCase())
-}
-
-/**
- * **全 App 唯一**一道「这个模型现在能不能用」的闸（2026-09-06 用户拍板放在这一层，
- * 2026-09-12 把判据本身收回主进程）：没接入的供应商、没走完认证的模型、钥匙解不开的家，
- * 它的模型**不出现**——不是沉底、不是灰显，是根本不进到任何调用方眼前。
- *
- * 闸开在这里而不是各个 picker 里，是因为下游不止选择器：agent 可用模型清单、成本预估、
- * 「换到 X」指路的前提都是「列出来的都能跑」，各滤各的就一定有漏掉的那个。
- *
- * 导出是给设计实验室用的：那边喂**整份**目录（含没接入的家）进来，由这道真闸决定屏上剩下什么。
- */
-export function keepUsableModelRows<T extends { availability?: { usable: boolean } }>(
-  rows: readonly T[],
-): T[] {
-  // 缺 `availability` = 这一行没经过主进程投影（夹具/旧缓存），按 fail-closed 当作不可用。
-  return rows.filter((row) => row.availability?.usable === true)
+export function getCatalogStoreGeneration(): number {
+  return store.generation
 }
 
 function defaultPublishedMode(kind?: NodeKind): ProfileKind {
@@ -176,205 +132,601 @@ function defaultPublishedMode(kind?: NodeKind): ProfileKind {
   return 'chat'
 }
 
-async function getCatalogRows(catalogKind: ModelCatalogModelDto['kind']): Promise<readonly ModelCatalogModelDto[]> {
-  const cached = catalogRowsCache.get(catalogKind)
-  // 空数组不算出手：冷启动第一次 IPC 经常先拿到 []，存下来之后目录到了也不会再问。
-  if (cached && cached.length > 0) return cached
-  const inflight = catalogRowsPromise.get(catalogKind)
-  if (inflight) return inflight
-  const revision = catalogRevision
-  const promise = (async () => {
-    try {
-      const rows = await listWorkbenchModelCatalogModels({ kind: catalogKind, enabled: true })
-      const list = Array.isArray(rows) ? rows : []
-      if (revision === catalogRevision) {
-        catalogRowsSeen.add(catalogKind)
-        if (list.length > 0) catalogRowsCache.set(catalogKind, list)
-      }
-      return list
-    } finally {
-      if (revision === catalogRevision) catalogRowsPromise.delete(catalogKind)
-    }
-  })()
-  catalogRowsPromise.set(catalogKind, promise)
-  return promise
+function catalogOptionsKey(kind: NodeKind | undefined, requiredMode: ModelQueryMode) {
+  const catalogKind = resolveCatalogKind(kind)
+  return { catalogKind, cacheKey: `${catalogKind}:${requiredMode}` }
 }
 
-/** 从一个桶的目录行里筛出「这个模式现在能用」的选项。纯函数：同样的行 + 名字 = 同样的结果。 */
+function vendorNameMapFrom(vendors: readonly ModelCatalogVendorDto[]): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const vendor of vendors) {
+    const key = String(vendor?.key || '').trim().toLowerCase()
+    const name = String(vendor?.name || '').trim()
+    if (key && name) names.set(key, name)
+  }
+  return names
+}
+
 function optionsFromRows(
   rows: readonly ModelCatalogModelDto[],
-  names: Map<string, string>,
+  vendors: readonly ModelCatalogVendorDto[],
   requiredMode: ModelQueryMode,
 ): ModelOption[] {
-  // 「能不能用」（主进程给的 availability）+ **模式级**匹配（同一个模型可能文生图发布了、改图那条没发布，
-  // 节点问的是「这个模式能用吗」）。判据是共享的 `rowServesMode`：主进程按模式挑模型（拆解转写腿等）调的是同一条，
-  // 这里不再抄第二份——两份就会出现「下拉列出来的模型引擎跑不了」（2026-10-19 转写腿根因）。
-  const usableRows = rows.filter((row) => rowServesMode(row, requiredMode))
+  const names = vendorNameMapFrom(vendors)
+  const usableRows = rows.filter((row) => row.enabled && rowServesMode(row, requiredMode))
   return toCatalogModelOptions(usableRows).map((opt) => {
     const name = opt.vendor ? names.get(opt.vendor.toLowerCase()) : undefined
     return name ? { ...opt, vendorName: name } : opt
   })
 }
 
-function catalogOptionsKey(kind: NodeKind | undefined, requiredMode: ModelQueryMode) {
-  const catalogKind = resolveCatalogKind(kind)
-  return { catalogKind, cacheKey: `${catalogKind}:${requiredMode}` }
+function rememberNonEmptyOptions(cacheKey: string, options: readonly ModelOption[]): void {
+  const nonEmpty = toNonEmptyReadonlyArray(options)
+  if (nonEmpty) store.lastGoodOptionsByKey.set(cacheKey, nonEmpty)
 }
 
-async function getCatalogModelOptions(
-  kind?: NodeKind,
-  requiredMode: ModelQueryMode = defaultPublishedMode(kind),
-): Promise<ModelOption[]> {
-  const { catalogKind, cacheKey } = catalogOptionsKey(kind, requiredMode)
-  const cached = catalogOptionsCache.get(cacheKey)
-  if (cached && cached.length > 0) return cached
-  const inflight = catalogPromiseCache.get(cacheKey)
-  if (inflight) return inflight
-  const revision = catalogRevision
-  const promise = (async () => {
+function snapshotModelsForKind(
+  snapshot: RendererCatalogSnapshot | null,
+  catalogKind: BillingModelKind,
+): readonly ModelCatalogModelDto[] {
+  if (!snapshot) return []
+  return snapshot.models.filter((row) => row.kind === catalogKind)
+}
+
+function getOrComputeOptions(
+  rows: readonly ModelCatalogModelDto[],
+  vendors: readonly ModelCatalogVendorDto[],
+  requiredMode: ModelQueryMode,
+  cacheKey: string,
+): ModelOption[] {
+  const existing = store.computedOptionsByKey.get(cacheKey)
+  if (existing) return existing
+  const computed = optionsFromRows(rows, vendors, requiredMode)
+  store.computedOptionsByKey.set(cacheKey, computed)
+  rememberNonEmptyOptions(cacheKey, computed)
+  return computed
+}
+
+function invalidateComputedOptions(scope: 'all' | BillingModelKind | null): void {
+  if (scope === null) return
+  if (scope === 'all') {
+    store.computedOptionsByKey.clear()
+    return
+  }
+  const prefix = `${scope}:`
+  for (const key of store.computedOptionsByKey.keys()) {
+    if (key.startsWith(prefix)) store.computedOptionsByKey.delete(key)
+  }
+}
+
+function commitReadySnapshot(
+  next: RendererCatalogSnapshot,
+  invalidatedScope: 'all' | BillingModelKind | null = 'all',
+): RendererCatalogSnapshot {
+  const frozen = Object.freeze(next)
+  store.state = { status: 'ready', data: frozen, revision: frozen.revision }
+  store.lastGoodSnapshot = frozen
+  invalidateComputedOptions(invalidatedScope)
+  if (frozen.vendors.length > 0 && frozen.models.length > 0) {
+    for (const kind of RESIDENT_CATALOG_KINDS) {
+      const mode = defaultPublishedMode(kind)
+      const { catalogKind, cacheKey } = catalogOptionsKey(kind, mode)
+      const bucketRows = snapshotModelsForKind(frozen, catalogKind)
+      if (bucketRows.length > 0) getOrComputeOptions(bucketRows, frozen.vendors, mode, cacheKey)
+    }
+  }
+  emit()
+  return frozen
+}
+
+function mergePartialIntoSnapshot(
+  patch: Partial<RendererCatalogSnapshot> & {
+    mergeBucket?: { kind: BillingModelKind; rows: readonly ModelCatalogModelDto[] }
+  },
+): RendererCatalogSnapshot {
+  const live = currentLiveSnapshot()
+  const base = live ?? emptySnapshot(store.lastAppliedMainRevision || store.generation + 1)
+  let models = patch.models ?? base.models
+  let loadedKinds = patch.loadedKinds ?? base.loadedKinds
+  let bucketChanged = false
+  if (patch.mergeBucket) {
+    const { kind, rows } = patch.mergeBucket
+    const existing = snapshotModelsForKind(base, kind)
+    const emptyUnchanged = existing.length === 0 && rows.length === 0
+    if (!emptyUnchanged) {
+      models = Object.freeze([...base.models.filter((row) => row.kind !== kind), ...rows])
+      bucketChanged = true
+    }
+    if (!base.loadedKinds.has(kind)) {
+      const nextKinds = new Set(base.loadedKinds)
+      nextKinds.add(kind)
+      loadedKinds = nextKinds
+      bucketChanged = true
+    }
+  }
+  const hasOtherPatch = patch.revision !== undefined
+    || patch.vendors !== undefined
+    || patch.models !== undefined
+    || patch.mappings !== undefined
+    || patch.health !== undefined
+    || patch.fullModelsLoaded !== undefined
+    || patch.vendorsLoaded !== undefined
+    || patch.loadedKinds !== undefined
+    || patch.mappingsResolved !== undefined
+    || patch.seededOptions !== undefined
+  if (live && patch.mergeBucket && !bucketChanged && !hasOtherPatch) {
+    return live
+  }
+  const next: RendererCatalogSnapshot = {
+    revision: patch.revision ?? Math.max(base.revision, store.lastAppliedMainRevision, 1),
+    vendors: patch.vendors ?? base.vendors,
+    models,
+    mappings: patch.mappings !== undefined ? patch.mappings : base.mappings,
+    health: patch.health !== undefined ? patch.health : base.health,
+    fullModelsLoaded: patch.fullModelsLoaded ?? base.fullModelsLoaded,
+    vendorsLoaded: patch.vendorsLoaded ?? base.vendorsLoaded,
+    loadedKinds,
+    mappingsResolved: patch.mappingsResolved ?? base.mappingsResolved,
+    ...(patch.seededOptions !== undefined
+      ? { seededOptions: patch.seededOptions }
+      : base.seededOptions !== undefined
+        ? { seededOptions: base.seededOptions }
+        : {}),
+  }
+  const invalidatedScope: 'all' | BillingModelKind | null =
+    patch.vendors !== undefined || patch.models !== undefined || patch.seededOptions !== undefined
+      ? 'all'
+      : patch.mergeBucket
+        ? patch.mergeBucket.kind
+        : null
+  return commitReadySnapshot(next, invalidatedScope)
+}
+
+function normalizeSnapshotPayload(raw: unknown): RendererCatalogSnapshot | null {
+  if (!raw || typeof raw !== 'object') return null
+  const candidate = raw as Partial<ModelCatalogSnapshotDto>
+  if (typeof candidate.revision !== 'number' || !Number.isFinite(candidate.revision)) return null
+  if (!Array.isArray(candidate.vendors) || !Array.isArray(candidate.models)) return null
+  return Object.freeze({
+    revision: candidate.revision,
+    vendors: Object.freeze([...candidate.vendors]),
+    models: Object.freeze(annotateCatalogModelContextWindows(candidate.models)),
+    mappings: Array.isArray(candidate.mappings) ? Object.freeze([...candidate.mappings]) : undefined,
+    health: candidate.health ?? null,
+    fullModelsLoaded: true,
+    vendorsLoaded: true,
+    loadedKinds: ALL_CATALOG_KINDS,
+    mappingsResolved: true,
+  })
+}
+
+function clearInFlightAndErrors(): void {
+  store.bucketErrors.clear()
+  store.healthError = null
+  store.inFlightFull = null
+  store.inFlightBuckets.clear()
+  store.inFlightVendors = null
+  store.inFlightHealth = null
+  store.inFlightMappings = null
+}
+
+/**
+ * Apply a sanitized, revisioned snapshot pushed from main (`commitCatalogChange`).
+ * Out-of-order packets with `revision <= lastAppliedMainRevision` are discarded without invalidating.
+ */
+export function applyPushedCatalogSnapshot(raw: unknown): 'applied' | 'stale_ignored' | 'invalid_payload' {
+  const snapshot = normalizeSnapshotPayload(raw)
+  if (!snapshot) return 'invalid_payload'
+  if (snapshot.revision <= store.lastAppliedMainRevision) return 'stale_ignored'
+  store.generation += 1
+  store.lastAppliedMainRevision = snapshot.revision
+  clearInFlightAndErrors()
+  commitReadySnapshot(snapshot)
+  return 'applied'
+}
+
+function invalidateForRefresh(): void {
+  store.generation += 1
+  store.computedOptionsByKey.clear()
+  clearInFlightAndErrors()
+  store.state = { status: 'uninitialized' }
+}
+
+export function notifyModelOptionsRefresh(_detail?: RefreshDetail): void {
+  invalidateForRefresh()
+  emit()
+}
+
+/** Complete test reset (clears revision watermark and lastGood cache while advancing generation). */
+export function resetCatalogStoreForTests(): void {
+  store.generation += 1
+  store.lastAppliedMainRevision = 0
+  store.lastGoodSnapshot = null
+  store.lastGoodOptionsByKey.clear()
+  store.computedOptionsByKey.clear()
+  store.lastProjectedByKey.clear()
+  clearInFlightAndErrors()
+  store.state = { status: 'uninitialized' }
+  emit()
+}
+
+export function keepUsableModelRows<T extends { availability?: { usable: boolean } }>(
+  rows: readonly T[],
+): T[] {
+  return rows.filter((row) => row.availability?.usable === true)
+}
+
+export function peekCatalogHealth(): ModelCatalogHealthDto | null {
+  return currentLiveSnapshot()?.health ?? null
+}
+
+export function peekVendorDisplayName(vendorKey: string): string | undefined {
+  const snap = activeSnapshot()
+  if (!snap) return undefined
+  return vendorNameMapFrom(snap.vendors).get(vendorKey.trim().toLowerCase())
+}
+
+/**
+ * 目录行（含没接供应商、未启用的内置行）上的显示名——「已存模型」胶囊的唯一显示名来源。
+ * 不给供应商时按 modelKey 认第一行；认不得（真下架 / 第三方已删）返回 undefined。
+ */
+export function peekCatalogRowLabel(vendorKey: string | null | undefined, modelKey: string): string | undefined {
+  const snap = activeSnapshot()
+  if (!snap) return undefined
+  const key = modelKey.trim()
+  const vendor = (vendorKey || '').trim()
+  const rows = snap.models.filter((row) => row.modelKey === key)
+  const row = rows.find((r) => vendor && r.vendorKey === vendor) ?? rows[0]
+  return row?.labelZh?.trim() || undefined
+}
+
+export function peekChannelMappings(): ChannelMappingsSnapshot {
+  return store.channelMappingsMemo
+}
+
+function hasNativeSnapshotBridge(): boolean {
+  return typeof getDesktopBridge()?.modelCatalog?.snapshot === 'function'
+}
+
+export async function hydrateModelCatalog(
+  options: { force?: boolean } = {},
+): Promise<RendererCatalogSnapshot | null> {
+  const live = currentLiveSnapshot()
+  if (!options.force && live?.fullModelsLoaded && live.mappingsResolved) {
+    return live
+  }
+  if (!options.force && store.inFlightFull) return store.inFlightFull
+
+  const generation = store.generation
+  if (store.state.status === 'uninitialized' || (options.force && store.state.status !== 'ready')) {
+    store.state = store.lastGoodSnapshot
+      ? { status: 'loading', stale: store.lastGoodSnapshot }
+      : { status: 'loading' }
+    emit()
+  }
+
+  let currentPromise: Promise<RendererCatalogSnapshot | null> | null = null
+  const promise = (async (): Promise<RendererCatalogSnapshot | null> => {
     try {
-      const rows = await getCatalogRows(catalogKind)
-      const names = await getVendorNames()
-      const annotated = optionsFromRows(rows, names, requiredMode)
-      if (revision !== catalogRevision) return annotated
-      // 空清单与缺供应商名的暂态结果不写入已稳定缓存，避免把缺 vendorName 的条目锁死。
-      if (annotated.length > 0) {
-        if (names.size > 0) catalogOptionsCache.set(cacheKey, annotated)
-        lastGoodOptions.set(cacheKey, annotated)
+      if (hasNativeSnapshotBridge()) {
+        const dto = await getWorkbenchModelCatalogSnapshot()
+        if (generation !== store.generation) return currentLiveSnapshot()
+        if (dto) {
+          if (dto.revision < store.lastAppliedMainRevision) return currentLiveSnapshot()
+          store.lastAppliedMainRevision = Math.max(store.lastAppliedMainRevision, dto.revision)
+          store.bucketErrors.clear()
+          store.healthError = null
+          const normalized = normalizeSnapshotPayload(dto)
+          if (normalized) return commitReadySnapshot(normalized)
+        }
       }
-      return annotated
+
+      let healthFailure: Error | null = null
+      const [models, vendors, mappingsResult, health] = await Promise.all([
+        listWorkbenchModelCatalogModels(),
+        listWorkbenchModelCatalogVendors(),
+        listWorkbenchModelCatalogMappings().catch((error: unknown) => {
+          void error
+          return undefined
+        }),
+        getWorkbenchModelCatalogHealth().catch((caught: unknown) => {
+          healthFailure = normalizeCatalogLoadError(caught)
+          return currentLiveSnapshot()?.health ?? null
+        }),
+      ])
+      if (generation !== store.generation) return currentLiveSnapshot()
+
+      store.bucketErrors.clear()
+      store.healthError = healthFailure
+      return mergePartialIntoSnapshot({
+        revision: Math.max(store.lastAppliedMainRevision + 1, store.generation + 1),
+        vendors: Object.freeze(Array.isArray(vendors) ? vendors : []),
+        models: Object.freeze(Array.isArray(models) ? models : []),
+        mappings: mappingsResult,
+        health,
+        fullModelsLoaded: true,
+        vendorsLoaded: true,
+        loadedKinds: ALL_CATALOG_KINDS,
+        mappingsResolved: true,
+      })
+    } catch (caught: unknown) {
+      if (generation !== store.generation) return currentLiveSnapshot()
+      const error = normalizeCatalogLoadError(caught)
+      store.state = store.lastGoodSnapshot
+        ? { status: 'failed', error, stale: store.lastGoodSnapshot }
+        : { status: 'failed', error }
+      emit()
+      return null
     } finally {
-      if (revision === catalogRevision) catalogPromiseCache.delete(cacheKey)
+      if (store.inFlightFull === currentPromise) store.inFlightFull = null
     }
   })()
-  catalogPromiseCache.set(cacheKey, promise)
+
+  currentPromise = promise
+  store.inFlightFull = promise
   return promise
 }
 
-type ChannelMappingsSnapshot = Readonly<{ loaded: boolean; list: readonly unknown[] | undefined }>
-const NOT_LOADED_MAPPINGS: ChannelMappingsSnapshot = Object.freeze({ loaded: false, list: undefined })
-let channelMappingsSnapshot: ChannelMappingsSnapshot = NOT_LOADED_MAPPINGS
-
-/**
- * 渠道 mapping 全表：内存里有就同步给；`loaded === false` = 还没载过（调用方按「查不到」fail-open）。
- * 同步、零 IO、同一份数据同一个引用——挂载路径只许读这个。
- */
-export function peekChannelMappings(): ChannelMappingsSnapshot {
-  return channelMappingsLoaded ? channelMappingsSnapshot : NOT_LOADED_MAPPINGS
+async function fetchVendorRows(): Promise<readonly ModelCatalogVendorDto[]> {
+  const live = currentLiveSnapshot()
+  if (live && live.vendors.length > 0) return live.vendors
+  if (store.inFlightVendors) return store.inFlightVendors
+  const generation = store.generation
+  const promise = (async () => {
+    try {
+      const vendors = await listWorkbenchModelCatalogVendors()
+      const list = Object.freeze(Array.isArray(vendors) ? vendors : [])
+      if (generation === store.generation && (list.length > 0 || !currentLiveSnapshot()?.vendorsLoaded)) {
+        mergePartialIntoSnapshot({ vendors: list, vendorsLoaded: true })
+      }
+      return list
+    } finally {
+      if (generation === store.generation) store.inFlightVendors = null
+    }
+  })()
+  store.inFlightVendors = promise
+  return promise
 }
 
-/** 载一次渠道 mapping 全表（异步 IPC）。同一时刻只有一趟在路上；目录变更由 notifyModelOptionsRefresh 作废。 */
+export async function getCatalogHealth(
+  { force = false }: { force?: boolean } = {},
+): Promise<ModelCatalogHealthDto> {
+  const live = currentLiveSnapshot()
+  if (!force && live?.health) return live.health
+  if (!force && store.inFlightHealth) return store.inFlightHealth
+  const generation = store.generation
+  let currentPromise: Promise<ModelCatalogHealthDto> | null = null
+  const promise = (async () => {
+    try {
+      const health = await getWorkbenchModelCatalogHealth()
+      if (generation !== store.generation) return health
+      store.healthError = null
+      mergePartialIntoSnapshot({ health })
+      return health
+    } catch (caught: unknown) {
+      const normalized = normalizeCatalogLoadError(caught)
+      if (generation === store.generation) {
+        store.healthError = normalized
+        emit()
+      }
+      throw normalized
+    } finally {
+      if (generation === store.generation && currentPromise && store.inFlightHealth === currentPromise) {
+        store.inFlightHealth = null
+      }
+    }
+  })()
+  currentPromise = promise
+  store.inFlightHealth = promise
+  return promise
+}
+
 export function loadChannelMappings(): Promise<readonly unknown[] | undefined> {
-  if (channelMappingsLoaded) return Promise.resolve(channelMappingsCache)
-  if (channelMappingsPromise) return channelMappingsPromise
+  const live = currentLiveSnapshot()
+  if (live?.mappingsResolved) return Promise.resolve(live.mappings)
+  if (store.inFlightMappings) return store.inFlightMappings
+  const generation = store.generation
   let threw = false
+  let currentPromise: Promise<readonly unknown[] | undefined> | null = null
   const promise: Promise<readonly unknown[] | undefined> = listWorkbenchModelCatalogMappings()
-    .catch(() => {
+    .catch((error: unknown) => {
+      void error
       threw = true
       return undefined
     })
     .then((list) => {
-      if (channelMappingsPromise !== promise) return list // 路上被作废了：这份结果不落缓存
-      channelMappingsPromise = null
-      if (threw) return undefined // IPC 失败时不把状态焊死为已加载，后续调用可重试
-      channelMappingsCache = list
-      channelMappingsLoaded = true
-      channelMappingsSnapshot = Object.freeze({ loaded: true, list })
-      notifyCatalogCacheChanged()
+      if (store.inFlightMappings !== currentPromise || generation !== store.generation) return list
+      store.inFlightMappings = null
+      if (threw) return undefined
+      mergePartialIntoSnapshot({ mappings: list, mappingsResolved: true })
       return list
     })
-  channelMappingsPromise = promise
+  currentPromise = promise
+  store.inFlightMappings = promise
   return promise
 }
 
-/** 生成节点会问到的目录桶。启动后把它们和健康度、供应商名、渠道 mapping 一起载进内存。 */
-const RESIDENT_CATALOG_KINDS: readonly NodeKind[] = ['image', 'video', 'audio', 'model3d', 'text']
-
-/**
- * 应用启动后（以及每次目录作废后）在后台把目录载进内存：之后点卡挂生成框只读内存，0 次 IO。
- * 失败不抛：没载上的那一块等第一次用到时再载（各自的 load 本来就是「没有就载」）。
- */
-export async function warmModelCatalog(): Promise<void> {
-  await Promise.allSettled([
-    getCatalogHealth(),
-    getVendorNames(),
-    loadChannelMappings(),
-    ...RESIDENT_CATALOG_KINDS.map((kind) => getCatalogRows(resolveCatalogKind(kind))),
-  ])
-  notifyCatalogCacheChanged()
+async function loadBucketRows(catalogKind: BillingModelKind): Promise<readonly ModelCatalogModelDto[]> {
+  const live = currentLiveSnapshot()
+  if (live) {
+    const existing = snapshotModelsForKind(live, catalogKind)
+    if (existing.length > 0) return existing
+    if (live.fullModelsLoaded) return existing
+  }
+  const inflight = store.inFlightBuckets.get(catalogKind)
+  if (inflight) return inflight
+  const generation = store.generation
+  const promise = (async () => {
+    try {
+      const rows = await listWorkbenchModelCatalogModels({ kind: catalogKind, enabled: true })
+      const list = Object.freeze(Array.isArray(rows) ? rows : [])
+      if (generation === store.generation) {
+        const clearedError = store.bucketErrors.delete(catalogKind)
+        const prev = currentLiveSnapshot()
+        const next = mergePartialIntoSnapshot({ mergeBucket: { kind: catalogKind, rows: list } })
+        if (clearedError && next === prev) emit()
+      }
+      return list
+    } catch (caught: unknown) {
+      const normalized = normalizeCatalogLoadError(caught)
+      if (generation === store.generation) {
+        store.bucketErrors.set(catalogKind, normalized)
+        emit()
+      }
+      throw normalized
+    } finally {
+      if (generation === store.generation) store.inFlightBuckets.delete(catalogKind)
+    }
+  })()
+  store.inFlightBuckets.set(catalogKind, promise)
+  return promise
 }
 
-/**
- * 测试/设计实验室专用：把一份目录直接放进缓存，让**现役那条链**（`useModelOptionsState`
- * → `preloadModelOptions`）在没有桌面桥的环境里也能拿到真模型。
- *
- * 为什么要有它：实验室跑在浏览器里，`listWorkbenchModelCatalogModels` 走的是 IPC 桥，
- * 无桥时 catch 成空 → 底栏参数条一个模型都没有、一个参数都渲不出来。以前的绕法是
- * 由夹具**手喂 props 给 `InlineParameterBar`**，那等于绕开了「节点怎么拿到模型」这一整段
- * ——屏上那条参数条就不再是节点上那一条了。种缓存只替掉**最外面那一次取数**：
- * 从这里往下（选谁当默认、按 `modelKey` 认档案、算出哪些参数、渲染成什么）全部仍是现役代码。
- * 种进来的是已解析的 `ModelOption[]`，所以调用方要自己保证喂的是真身份串（写错一个字，
- * 下游认不出档案，参数就空了——那正是这条链会当场露馅的地方）。
- *
- * health 一并种：无桥时 `getCatalogHealth()` 会抛，`deriveModelCatalogStatus` 于是把状态
- * 判成 `api_unreachable`，参数条上会挂一句「目录连不上」——那是环境的噪音，不是形态。
- */
+export async function preloadModelOptions(
+  kind?: NodeKind,
+  requiredMode: ModelQueryMode = defaultPublishedMode(kind),
+): Promise<ModelOption[]> {
+  const { catalogKind, cacheKey } = catalogOptionsKey(kind, requiredMode)
+  const live = currentLiveSnapshot()
+  const seeded = live?.seededOptions?.get(cacheKey)
+  if (seeded) return [...seeded]
+
+  if (hasNativeSnapshotBridge()) {
+    const snap = await hydrateModelCatalog()
+    if (!snap) {
+      if (store.state.status === 'failed') throw store.state.error
+      return []
+    }
+    return getOrComputeOptions(snapshotModelsForKind(snap, catalogKind), snap.vendors, requiredMode, cacheKey)
+  }
+
+  const generation = store.generation
+  try {
+    const rows = await loadBucketRows(catalogKind)
+    const vendors = await fetchVendorRows()
+    const computed = generation === store.generation
+      ? getOrComputeOptions(rows, vendors, requiredMode, cacheKey)
+      : optionsFromRows(rows, vendors, requiredMode)
+    if (generation === store.generation && store.bucketErrors.delete(catalogKind)) {
+      emit()
+    }
+    return computed
+  } catch (caught: unknown) {
+    const normalized = normalizeCatalogLoadError(caught)
+    if (generation === store.generation) {
+      store.bucketErrors.set(catalogKind, normalized)
+      emit()
+    }
+    throw normalized
+  }
+}
+
+export async function hydrateModelCatalogBucket(
+  kind?: NodeKind,
+  requiredMode: ModelQueryMode = defaultPublishedMode(kind),
+): Promise<void> {
+  const { catalogKind, cacheKey } = catalogOptionsKey(kind, requiredMode)
+  const live = currentLiveSnapshot()
+  if (live?.seededOptions?.has(cacheKey)) return
+
+  if (hasNativeSnapshotBridge()) {
+    await hydrateModelCatalog()
+    return
+  }
+
+  const bucketLoaded = Boolean(live && (live.fullModelsLoaded || live.loadedKinds.has(catalogKind)))
+  const healthLoaded = Boolean(live?.health)
+  const hasBucketError = store.bucketErrors.has(catalogKind)
+  if (bucketLoaded && healthLoaded && live?.vendorsLoaded) return
+  if (hasBucketError && (healthLoaded || store.healthError)) return
+
+  if (store.state.status === 'uninitialized') {
+    store.state = store.lastGoodSnapshot
+      ? { status: 'loading', stale: store.lastGoodSnapshot }
+      : { status: 'loading' }
+    emit()
+  }
+
+  await Promise.allSettled([
+    preloadModelOptions(kind, requiredMode),
+    getCatalogHealth(),
+  ])
+}
+
+export async function warmModelCatalog(): Promise<void> {
+  if (hasNativeSnapshotBridge()) {
+    await hydrateModelCatalog()
+    return
+  }
+  await Promise.allSettled([
+    getCatalogHealth(),
+    fetchVendorRows(),
+    loadChannelMappings(),
+    ...RESIDENT_CATALOG_KINDS.map((kind) => loadBucketRows(resolveCatalogKind(kind))),
+  ])
+  emit()
+}
+
 export function seedModelCatalogForTests(
   health: ModelCatalogHealthDto,
   entries: readonly { kind: NodeKind; requiredMode: ModelQueryMode; options: readonly ModelOption[] }[],
+  rows?: readonly ModelCatalogModelDto[],
 ): void {
-  catalogHealthCache = health
+  const existing = currentLiveSnapshot()?.seededOptions
+  const seededOptions = new Map<string, readonly ModelOption[]>(existing ?? [])
   for (const entry of entries) {
-    catalogOptionsCache.set(`${resolveCatalogKind(entry.kind)}:${entry.requiredMode}`, [...entry.options])
-    lastGoodOptions.set(`${resolveCatalogKind(entry.kind)}:${entry.requiredMode}`, [...entry.options])
+    const cacheKey = `${resolveCatalogKind(entry.kind)}:${entry.requiredMode}`
+    const copied = [...entry.options]
+    seededOptions.set(cacheKey, copied)
+    rememberNonEmptyOptions(cacheKey, copied)
   }
+  store.bucketErrors.clear()
+  store.healthError = null
+  mergePartialIntoSnapshot({
+    revision: Math.max(store.lastAppliedMainRevision, 1),
+    health,
+    seededOptions,
+    ...(rows ? { models: Object.freeze([...rows]) } : {}),
+  })
 }
 
-/**
- * 同步取一次「现在就能跑」的清单：命中缓存立刻给值，没命中给 null（不触发请求）。
- *
- * 为什么要有：清单原来只能异步拿。节点被选中时 composer 是重新挂载的，第一帧必然空 →
- * 界面先画「无模型·配置模型」再跳真实芯片（用户 2026-10-11 走查第 4 条）。有了同步首值，
- * 这条闪烁在缓存命中时直接消失；没命中才回到异步那一跳。
- */
-export function peekCatalogModelOptions(kind?: NodeKind, requiredMode?: ModelQueryMode): ModelOption[] | null {
+export function peekCatalogModelOptions(
+  kind?: NodeKind,
+  requiredMode?: ModelQueryMode,
+): ModelOption[] | null {
   const mode = requiredMode ?? defaultPublishedMode(kind)
   const { catalogKind, cacheKey } = catalogOptionsKey(kind, mode)
-  const cached = catalogOptionsCache.get(cacheKey)
-  if (cached && cached.length > 0) return cached
-  // 这个模式还没人问过、但它那个桶的非空原始行和供应商名已经在内存里：当场在内存里筛出来（不打 IPC）。
-  // 筛出来是空的说明主进程已经给过这个桶的行、只是当前模式（或可用性）下没有可选项，直接返回 []（不写进缓存）。
-  const rows = catalogRowsCache.get(catalogKind)
-  if (rows && rows.length > 0 && vendorNamesCache && vendorNamesCache.size > 0) {
-    const computed = optionsFromRows(rows, vendorNamesCache, mode)
-    if (computed.length === 0) return []
-    catalogOptionsCache.set(cacheKey, computed)
-    lastGoodOptions.set(cacheKey, computed)
-    return computed
+  const live = currentLiveSnapshot()
+  if (!live) return null
+  const seeded = live.seededOptions?.get(cacheKey)
+  if (seeded) return [...seeded]
+
+  const rows = snapshotModelsForKind(live, catalogKind)
+  if (rows.length > 0 && live.vendors.length > 0) {
+    return getOrComputeOptions(rows, live.vendors, mode, cacheKey)
   }
-  // 问过且返回空：只有当健康度也确认这个桶确实没有可执行模型时才给 []（不再把未确认的冷启动空读当成「确认没有模型」），
-  // 让后挂上的生成框不再把已确认空的模型钮换成骨架；仍不把 [] 写进缓存，下一次 preload 还会再问。
-  if (catalogRowsSeen.has(catalogKind) && isCatalogKindConfirmedEmpty(catalogHealthCache, kind)) return []
+  if (live.loadedKinds.has(catalogKind) && isCatalogKindConfirmedEmpty(live.health, kind)) {
+    return []
+  }
   return null
 }
 
-/** 这个桶的非空原始行已经在内存里（主进程已答过，只是当前模式或可用性可能筛不出可选项）。 */
 export function hasCatalogRows(kind?: NodeKind): boolean {
-  const rows = catalogRowsCache.get(resolveCatalogKind(kind))
-  return Boolean(rows && rows.length > 0)
+  const live = currentLiveSnapshot()
+  if (!live) return false
+  return snapshotModelsForKind(live, resolveCatalogKind(kind)).length > 0
 }
 
-/**
- * 读目录失败时**留给界面的那一份**：这个 kind/模式上一次读成功的清单；从没成功过给 null。
- * 缓存刷新（notifyModelOptionsRefresh）只作废「可直接用的缓存」，不动这一份。
- */
-export function peekLastGoodModelOptions(kind?: NodeKind, requiredMode?: ModelQueryMode): ModelOption[] | null {
-  const cacheKey = `${resolveCatalogKind(kind)}:${requiredMode ?? defaultPublishedMode(kind)}`
-  const kept = lastGoodOptions.get(cacheKey)
-  return kept ?? null
+export function peekLastGoodModelOptions(
+  kind?: NodeKind,
+  requiredMode?: ModelQueryMode,
+): ModelOption[] | null {
+  const mode = requiredMode ?? defaultPublishedMode(kind)
+  const { cacheKey } = catalogOptionsKey(kind, mode)
+  const kept = store.lastGoodOptionsByKey.get(cacheKey)
+  return (kept as ModelOption[] | undefined) ?? null
 }
 
-/** 读目录失败后界面该显示哪一份：上一次读成功的清单；从没成功过就保持现状（空态由 error 带着原因）。 */
 export function optionsAfterReadFailure(
   current: readonly ModelOption[],
   kind?: NodeKind,
@@ -383,11 +735,118 @@ export function optionsAfterReadFailure(
   return peekLastGoodModelOptions(kind, requiredMode) ?? current
 }
 
-export async function preloadModelOptions(
+function sameCollectionState(
+  a: CollectionRemoteState<ModelOption, Error, EmptyCatalogReason>,
+  b: CollectionRemoteState<ModelOption, Error, EmptyCatalogReason>,
+): boolean {
+  if (a === b) return true
+  if (a.status !== b.status) return false
+  switch (a.status) {
+    case 'uninitialized': return true
+    case 'loading': return a.stale === (b as typeof a).stale
+    case 'ready': return a.items === (b as typeof a).items && a.revision === (b as typeof a).revision
+    case 'confirmed_empty': return a.reason === (b as typeof a).reason && a.revision === (b as typeof a).revision
+    case 'failed': return a.error === (b as typeof a).error && a.stale === (b as typeof a).stale
+  }
+}
+
+export function selectModelOptionsState(
   kind?: NodeKind,
   requiredMode?: ModelQueryMode,
-): Promise<ModelOption[]> {
-  return getCatalogModelOptions(kind, requiredMode)
+): ProjectedModelOptionsState {
+  const mode = requiredMode ?? defaultPublishedMode(kind)
+  const { catalogKind, cacheKey } = catalogOptionsKey(kind, mode)
+  const memoized = store.projectedOptionsMemo.get(cacheKey)
+  if (memoized) return memoized
+
+  const live = currentLiveSnapshot()
+  const seeded = live?.seededOptions?.get(cacheKey)
+  const globalError = store.state.status === 'failed' ? store.state.error : null
+  const bucketError = store.bucketErrors.get(catalogKind) ?? null
+  const error = bucketError ?? globalError
+  const healthError = store.healthError
+  const health = live?.health ?? null
+
+  let options: ModelOption[] = EMPTY_OPTIONS
+  let hasBucketRows = false
+  if (seeded) {
+    options = seeded as ModelOption[]
+    hasBucketRows = options.length > 0
+  } else if (live) {
+    const rows = snapshotModelsForKind(live, catalogKind)
+    hasBucketRows = rows.length > 0
+    if (rows.length > 0) {
+      options = getOrComputeOptions(rows, live.vendors, mode, cacheKey)
+    }
+  }
+
+  if (options.length === 0 && (error || healthError)) {
+    const stale = store.lastGoodOptionsByKey.get(cacheKey)
+    if (stale) options = stale as unknown as ModelOption[]
+  }
+
+  const bucketSettled = Boolean(seeded)
+    || Boolean(live && (live.fullModelsLoaded || live.loadedKinds.has(catalogKind)))
+  const hasAnyError = Boolean(error || healthError)
+  const loading = !hasAnyError && (
+    store.state.status === 'uninitialized'
+    || store.state.status === 'loading'
+    || !bucketSettled
+    || (options.length === 0 && !hasBucketRows && !health)
+  )
+
+  const derived = deriveCatalogCollectionState({
+    kind,
+    options,
+    health,
+    error,
+    healthError,
+    loading,
+    hasBucketRows,
+    revision: live?.revision ?? 0,
+  })
+
+  const prev = store.lastProjectedByKey.get(cacheKey)
+  const nextLoading = derived.status === 'loading'
+  if (
+    prev
+    && prev.options === options
+    && prev.error === error
+    && prev.healthError === healthError
+    && prev.loading === nextLoading
+    && prev.health === health
+    && prev.status === derived.status
+    && prev.statusMessage === derived.message
+    && sameCollectionState(prev.catalogState, derived.catalogState)
+  ) {
+    store.projectedOptionsMemo.set(cacheKey, prev)
+    return prev
+  }
+
+  const result: ProjectedModelOptionsState = Object.freeze({
+    options,
+    catalogState: derived.catalogState,
+    error,
+    healthError,
+    loading: nextLoading,
+    health,
+    status: derived.status,
+    statusMessage: derived.message,
+  })
+  store.lastProjectedByKey.set(cacheKey, result)
+  store.projectedOptionsMemo.set(cacheKey, result)
+  return result
+}
+
+export async function readCatalogModelByIdentity(
+  vendorKey: string,
+  modelKey: string,
+  options: { force?: boolean } = {},
+): Promise<ModelCatalogModelDto | null> {
+  const snap = await hydrateModelCatalog(options)
+  const source = snap ?? activeSnapshot()
+  if (!source) return null
+  return source.models.find((row) => row.vendorKey === vendorKey && row.modelKey === modelKey) ?? null
 }
 
 export async function resolveExecutableImageModel(params: {

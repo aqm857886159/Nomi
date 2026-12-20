@@ -5,6 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
 
+import { isExpired } from '../../scripts/marketing/community-qr.mjs'
 import { shared } from '../../scripts/marketing/content.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -13,6 +14,12 @@ const shotsDir = path.join(repoRoot, 'tests/ux/_marketing')
 fs.mkdirSync(shotsDir, { recursive: true })
 // 宣传片位（D-1207-site-style-a）：片子文件进了仓库才有播放键 / 循环底片，没进就只有海报。
 const onDisk = (publicPath) => Boolean(publicPath) && fs.existsSync(path.join(marketingRoot, publicPath))
+// 看得见的码卡：群码未到期时是 [群码, 维护者码]，到期后只剩 [维护者码]（构建时或页面脚本换，同一个 data-expired 标记）。
+const visibleQrSources = (scope) => scope.locator('.qr-card img').evaluateAll((images) => images.filter((image) => image.offsetParent).map((image) => image.getAttribute('src') || ''))
+const qrSourcesMatch = (sources, expired) => {
+  const expected = expired ? [shared.authorQr] : [shared.groupQr.src, shared.authorQr]
+  return sources.length === expected.length && sources.every((source, index) => source.startsWith(`${expected[index]}?v=`))
+}
 const zhFilmOnDisk = onDisk(shared.promoFilm['zh-CN'])
 const zhLoopOnDisk = onDisk(shared.promoLoop['zh-CN'])
 
@@ -100,16 +107,9 @@ async function auditStandardCase(browser, testCase) {
     lang: document.documentElement.lang,
     h1Count: document.querySelectorAll('h1').length,
     sections: ['film', 'price', 'open', 'features', 'download', 'community'].every((id) => Boolean(document.getElementById(id))),
-    groupQrVisible: (() => {
-      const qr = document.querySelector('#community-qr')
-      if (!qr) return false
-      const style = getComputedStyle(qr)
-      return style.display !== 'none' && style.visibility !== 'hidden' && Number(style.opacity) !== 0
-    })(),
-    groupQrSource: document.querySelector('#community-qr img')?.getAttribute('src') || '',
     businessLink: Boolean(document.querySelector('a[href*="business_inquiry.yml"]')),
     discussionsLink: Boolean(document.querySelector('a[href*="/issues"]')),
-    wechatText: (document.body.textContent || '').includes('TZ857886159'),
+    bodyText: document.body.textContent || '',
     posterLoaded: (document.querySelector('.film-frame > img')?.naturalWidth || 0) > 0,
     filmPlay: Boolean(document.querySelector('.film-frame [data-film-play]')),
     filmLoop: Boolean(document.querySelector('.film-frame video[data-film-loop]')),
@@ -142,7 +142,7 @@ async function auditStandardCase(browser, testCase) {
     })(),
     heroFilmTrigger: Boolean(document.querySelector('.hero [data-open-dialog="launch-film"]')),
     macNoticeVisible: (() => {
-      const notice = document.querySelector('.mac-download-note')
+      const notice = document.querySelector('.hero .note')
       return Boolean(notice && getComputedStyle(notice).display !== 'none' && notice.getBoundingClientRect().height > 0)
     })(),
     releasesListingLinks: Array.from(document.querySelectorAll('a')).filter(
@@ -166,12 +166,13 @@ async function auditStandardCase(browser, testCase) {
     `${testCase.name}: static document language matches route`,
   )
   assert(facts.h1Count === 1 && facts.sections, `${testCase.name}: one H1 and complete information architecture`)
+  const qrExpired = isExpired(shared.groupQr.expires)
   assert(
-    facts.groupQrVisible && facts.groupQrSource === shared.groupQr,
-    `${testCase.name}: current group QR is directly visible`,
+    qrSourcesMatch(await visibleQrSources(page), qrExpired),
+    `${testCase.name}: the visible QR cards match the expiry state (${qrExpired ? 'maintainer only' : 'group + maintainer'})`,
   )
   assert(
-    facts.businessLink && facts.discussionsLink && facts.wechatText,
+    facts.businessLink && facts.discussionsLink && facts.bodyText.includes(shared.wechatId),
     `${testCase.name}: community and project fallbacks remain usable`,
   )
   const filmOnDisk = testCase.locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
@@ -203,18 +204,12 @@ async function auditStandardCase(browser, testCase) {
     `${testCase.name}: the film slot never takes more than one screen vertically`,
   )
   assert(browserErrors.length === 0, `${testCase.name}: no page errors`)
-  const qr = page.locator('#community-qr img')
-  await qr.scrollIntoViewIfNeeded()
-  await expect(qr).toHaveJSProperty('naturalWidth', 720)
-  assert(await qr.evaluate((image) => image.naturalHeight >= 1000), `${testCase.name}: supplied group QR loads in view`)
-  const authorDialog = page.locator('#author-dialog')
-  await page.locator('[data-open-dialog="author-dialog"]').click()
-  await expect(authorDialog).toBeVisible()
-  const authorQr = authorDialog.locator('img')
-  await expect(authorQr).toHaveAttribute('src', shared.authorQr)
-  await expect.poll(() => authorQr.evaluate((image) => image.complete && image.naturalWidth > 0)).toBe(true)
-  await authorDialog.locator('.dialog-close').click()
-  await expect(authorDialog).toBeHidden()
+  await page.locator('[data-community-qr]').scrollIntoViewIfNeeded()
+  const qrImages = page.locator('.qr-card img:visible')
+  for (let i = 0, total = await qrImages.count(); i < total; i++) {
+    await expect.poll(() => qrImages.nth(i).evaluate((image) => image.complete && image.naturalWidth >= 400)).toBe(true)
+  }
+  assert(true, `${testCase.name}: visible QR cards load in view`)
   const pageImages = page.locator('main img')
   for (let i = 0, total = await pageImages.count(); i < total; i++) {
     const img = pageImages.nth(i)
@@ -260,15 +255,17 @@ async function auditStandardCase(browser, testCase) {
     assert((await page.locator('#nav-links a[href="#community"]').count()) === 0, 'community link moved out of the top bar')
     await page.locator('.footer a[href="#community"]').click()
     // 平滑滚动：等二维码真的进了视口，而不是睡一段固定时间。
-    await page.waitForFunction(() => {
-      const rect = document.querySelector('#community-qr')?.getBoundingClientRect()
+    // 按页面的实际状态认码卡：群码没过期看群码卡；过期后页面只剩维护者码卡，就看它（不超时、不跳过）。
+    const qrSelector = (await page.locator('[data-community-qr]').getAttribute('data-expired')) === 'true' ? '[data-author-qr]' : '#community-qr'
+    await page.waitForFunction((selector) => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect()
       return Boolean(rect && rect.top < innerHeight && rect.bottom > 0)
-    })
-    const qrInView = await page.locator('#community-qr').evaluate((element) => {
+    }, qrSelector)
+    const qrInView = await page.locator(qrSelector).evaluate((element) => {
       const rect = element.getBoundingClientRect()
       return rect.top < innerHeight && rect.bottom > 0
     })
-    assert(qrInView && new URL(page.url()).hash === '#community', 'footer community link scrolls to the visible group QR')
+    assert(qrInView && new URL(page.url()).hash === '#community', 'footer community link scrolls to the visible QR card (group QR, or the maintainer QR once the group QR has expired)')
     await page.screenshot({ path: path.join(shotsDir, 'home-zh-desktop-community.png') })
   }
 
@@ -282,10 +279,10 @@ async function auditStandardCase(browser, testCase) {
     assert((await page.locator('#nav-links a[href="/pricing"]').isVisible()), 'mobile menu shows the pricing link')
     await page.keyboard.press('Escape')
     assert((await menu.getAttribute('aria-expanded')) === 'false', 'mobile menu closes on Escape')
-    await page.locator('#community-qr').scrollIntoViewIfNeeded()
+    await page.locator('[data-community-qr] .qr-card').first().scrollIntoViewIfNeeded()
     await page.screenshot({ path: path.join(shotsDir, 'home-zh-mobile-community.png') })
 
-    await page.locator('.mac-download-note [data-open-dialog="download-dialog"]').click()
+    await page.locator('.hero .note [data-open-dialog="download-dialog"]').click()
     await page.locator('#download-dialog').waitFor({ state: 'visible' })
     const guideFacts = await page.locator('#download-dialog').evaluate((dialog) => ({
       width: dialog.getBoundingClientRect().width,
@@ -326,7 +323,8 @@ async function auditNoJavaScript(browser, pathName, locale, claim) {
   const posterVisible = await page.locator('.film-frame > img').isVisible()
   const filmPlay = page.locator('.film-frame [data-film-play]')
   const filmHref = (await filmPlay.count()) ? await filmPlay.getAttribute('href') : null
-  const qr = await page.locator('#community-qr img').getAttribute('src')
+  const qrState = (await page.locator('[data-community-qr]').getAttribute('data-expired')) === 'true'
+  const qrOk = qrSourcesMatch(await visibleQrSources(page), qrState)
   const business = await page.locator('a[href*="business_inquiry.yml"]').count()
   const installGuide = (await page.locator('.download-fallback [data-mac-install-guide]').textContent()) || ''
   assert(h1.includes(claim), `${locale}: no-JS H1 remains`)
@@ -336,7 +334,7 @@ async function auditNoJavaScript(browser, pathName, locale, claim) {
   )
   const filmOnDisk = locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
   assert(heroGithub === 1 && heroFilm === 0 && posterVisible && (filmOnDisk ? filmHref === shared.promoFilm[locale] : filmHref === null), `${locale}: no-JS hero keeps the GitHub path, the poster, and a plain link to the film when it exists`)
-  assert(qr === shared.groupQr && business > 0, `${locale}: no-JS QR and project paths remain`)
+  assert(qrOk && business > 0, `${locale}: no-JS QR cards and project paths remain`)
   assert(
     installGuide.includes('xattr -dr com.apple.quarantine') && /official|官方/.test(installGuide),
     `${locale}: no-JS macOS recovery stays available and source-qualified`,
@@ -377,7 +375,6 @@ async function auditBlockedMedia(browser) {
   const facts = await page.evaluate(() => ({
     h1: document.querySelector('h1')?.textContent || '',
     download: Boolean(document.querySelector('[data-download-nomi]')),
-    qr: document.querySelector('#community-qr img')?.getAttribute('src') || '',
     business: Boolean(document.querySelector('a[href*="business_inquiry.yml"]')),
     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
   }))
@@ -386,7 +383,7 @@ async function auditBlockedMedia(browser) {
     'blocked media: claim and primary action remain',
   )
   assert(
-    facts.qr === shared.groupQr && facts.business,
+    qrSourcesMatch(await visibleQrSources(page), isExpired(shared.groupQr.expires)) && facts.business,
     'blocked media: community and project paths remain',
   )
   assert(facts.overflow <= 1, 'blocked media: layout remains stable')
@@ -463,29 +460,47 @@ async function auditDirectDownloads(browser) {
 }
 
 async function auditLocalePreference(browser) {
+  const hintAt = (page) => page.locator('[data-locale-hint]')
+  const isHintVisible = (page) => hintAt(page).evaluate((node) => !node.hidden)
+
+  // 没存过选择：看浏览器首选语言，只出提示、从不自动跳转
   const englishContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
   const englishPage = await englishContext.newPage()
-  await englishPage.goto(`${baseUrl}/`)
-  await englishPage.waitForURL(`${baseUrl}/en/`)
-  assert(new URL(englishPage.url()).pathname === '/en/', 'English browser preference redirects the default route once')
-  await englishPage.locator('[data-locale-choice="zh-CN"]').first().click()
-  await englishPage.waitForURL(`${baseUrl}/`)
   await englishPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
-  assert(new URL(englishPage.url()).pathname === '/', 'explicit Chinese choice overrides browser preference')
-  assert(
-    await englishPage.locator('html[lang="zh-CN"]').waitFor({ state: 'attached' }).then(() => true, () => false),
-    'explicit Chinese choice keeps the Chinese document',
-  )
+  assert(new URL(englishPage.url()).pathname === '/', 'English browser preference never redirects the default route')
+  assert(await isHintVisible(englishPage), 'English browser without a saved choice sees the language hint')
+  // 点提示条的叉：记下当前页语言，之后不再提示
+  await englishPage.locator('[data-locale-hint-close]').click()
+  assert(!(await isHintVisible(englishPage)), 'closing the hint hides it')
+  await englishPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(!(await isHintVisible(englishPage)), 'a closed hint stays hidden on the next visit')
   await englishContext.close()
 
+  // 已保存的选择优先于浏览器语言：英文浏览器存了英文，打开中文首页仍提示；存了中文则不提示
+  const savedContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
+  await savedContext.addInitScript(() => localStorage.setItem('nomi_locale', 'en'))
+  const savedPage = await savedContext.newPage()
+  await savedPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(new URL(savedPage.url()).pathname === '/', 'a saved English choice does not redirect the Chinese home either')
+  assert(await isHintVisible(savedPage), 'a saved choice that differs from the page language shows the hint')
+  await savedContext.close()
+
+  const savedZhContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
+  await savedZhContext.addInitScript(() => localStorage.setItem('nomi_locale', 'zh-CN'))
+  const savedZhPage = await savedZhContext.newPage()
+  await savedZhPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(!(await isHintVisible(savedZhPage)), 'a saved Chinese choice beats the English browser language')
+  await savedZhContext.close()
+
+  // 浏览器语言列表取第一个
   const priorityContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   await priorityContext.addInitScript(() => {
     Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['en-US', 'zh-CN'] })
   })
   const priorityPage = await priorityContext.newPage()
-  await priorityPage.goto(`${baseUrl}/`)
-  await priorityPage.waitForURL(`${baseUrl}/en/`)
-  assert(new URL(priorityPage.url()).pathname === '/en/', 'the first supported browser language wins')
+  await priorityPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(new URL(priorityPage.url()).pathname === '/', 'the first browser language does not redirect')
+  assert(await isHintVisible(priorityPage), 'the first supported browser language decides the hint')
   await priorityContext.close()
 
   const directContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 800 } })

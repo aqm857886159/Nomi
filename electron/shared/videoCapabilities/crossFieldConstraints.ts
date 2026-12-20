@@ -54,7 +54,7 @@ export function normalizeConditionalParameters(controls: ModelParameterControl[]
   return next;
 }
 
-export function remainingReferenceCapacity(mode: ArchetypeMode, counts: ReferenceCounts): number {
+export function remainingReferenceCapacity(mode: Pick<ArchetypeMode, 'slots' | 'maxTotalReferences'>, counts: ReferenceCounts): number {
   if (mode.maxTotalReferences === undefined) return Infinity;
   return Math.max(0, mode.maxTotalReferences - mode.slots.reduce((sum, slot) => sum + (counts[slot.kind] ?? 0), 0));
 }
@@ -102,7 +102,7 @@ export function validateModeConstraints(
   const filled = (kind: ArchetypeReferenceSlotKind): boolean => (counts[kind] ?? 0) > 0;
   if (evidence.route === 'seen') {
     for (const slot of mode.slots) {
-      if (slot.min < 1 || (counts[slot.kind] ?? 0) >= 1) continue;
+      if ((counts[slot.kind] ?? 0) >= slot.min) continue;
       return (evidence.unrouted[slot.kind] ?? 0) >= 1 ? { kind: 'slotUnrouted', slot: slot.kind } : { kind: 'slotMissing', slot: slot.kind };
     }
     for (const slot of mode.slots) {

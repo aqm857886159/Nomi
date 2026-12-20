@@ -5,9 +5,10 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import { useFloatingOutsideDismiss } from '../../design'
 import { usePointerSession } from '../timeline/timelineGesture'
+import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
-import { resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
+import { computeTimelineDuration, resolveActiveTextClipsAtFrame } from '../timeline/timelineMath'
 import { resolveTextBox, resolveOverlayTransform } from '../timeline/textLayout'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { framingOfTarget, resolveFramingTarget } from '../timeline/framingTarget'
@@ -16,24 +17,24 @@ import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass, fra
 import { fitPreviewStageSize } from './previewStageLayout'
 import OverlaySelectionBox from './OverlaySelectionBox'
 import type { PreviewAspectRatio } from '../workbenchTypes'
-import { buildClipPlaybackSyncKey, findClipByType as findClip } from '../player/timelinePlayback'
+import { findClipByType as findClip } from '../player/timelinePlayback'
+import { PreviewAudioHost } from './PreviewMediaHost'
 import { usePreviewBgmPlayback } from './usePreviewBgmPlayback'
+import { resumePreviewAudioOutput } from './previewAudioOutput'
 import { PREVIEW_RATIOS } from './previewAspectRatios'
 import { exportTimelineToMp4, isExportCancelledError, type ExportTimelineToMp4Options } from '../export/exportApi'
 import { markChecklistStep } from '../onboarding/onboardingState'
 import { reportPreviewExportFailure, reportPreviewExportSuccess } from './previewExportFeedback'
-import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
-import { computeTimelineDuration } from '../timeline/timelineMath'
 import { isProjectOpen, withProjectAction } from '../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { resolveTimelineClipPlaybackUrl } from '../timeline/timelinePlaybackUrl'
-import { syncMediaElementAudio, type PreviewVideoMediaClockBridge } from './previewMediaSync'
-import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
+import type { PreviewVideoMediaClockBridge } from './previewMediaSync'
+import { PreviewVideoStage } from './PreviewVideoStage'
+import { createPreviewVideoStagePlanner } from './previewVideoStagePlan'
 import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 import { TimelineTransitionLayer } from './TimelineTransitionLayer'
-import { resolvePreviewMediaVolume } from '../timeline/clipAudio'
-import { recordVideoPlaybackState } from '../../media/videoPlaybackTelemetry'
+import { isClickOnOwnSurface } from '../../design/ownSurfaceClick'
 import {
   PREVIEW_EXPORT_EVENT,
   PREVIEW_EXPORT_IDLE,
@@ -68,12 +69,10 @@ export default function TimelinePreview({
   const { t } = useTranslation()
   const playerRef = React.useRef<HTMLDivElement | null>(null)
   const stageRef = React.useRef<HTMLDivElement | null>(null)
-  const videoRef = React.useRef<HTMLVideoElement | null>(null)
   const startDragSession = usePointerSession()
   const [stageSize, setStageSize] = React.useState<{ width: number; height: number } | null>(null)
   // 导出阶段/进度的真相源在事件桥模块里（顶栏那颗按钮也读它），本组件不再私存一份（P1）。
   const { status: exportStatus, progress: exportProgress } = usePreviewExportState()
-  const [playbackError, setPlaybackError] = React.useState('')
   const [exportError, setExportError] = React.useState<{ projectId: string; message: string } | null>(null)
   const [editingTextId, setEditingTextId] = React.useState('')
   const [editingDraft, setEditingDraft] = React.useState('')
@@ -83,14 +82,18 @@ export default function TimelinePreview({
   // P2 播放器手感：音量/静音（clip 本就带音频，之前播放器读不到）+ 全屏（看成片整体）。
   const [volume, setVolume] = React.useState(1)
   const [muted, setMuted] = React.useState(false)
+  const onVolumeChange = React.useCallback((next: number) => {
+    setVolume(next)
+    setMuted(next === 0)
+  }, [])
   const [isFullscreen, setIsFullscreen] = React.useState(false)
   const addTimelineTextClip = useWorkbenchStore((state) => state.addTimelineTextClip)
   const updateTimelineTextClip = useWorkbenchStore((state) => state.updateTimelineTextClip)
   const updateTimelineTextClipTransform = useWorkbenchStore((state) => state.updateTimelineTextClipTransform)
   const selectTimelineTextClip = useWorkbenchStore((state) => state.selectTimelineTextClip)
   const selectedTextClipId = useWorkbenchStore((state) => state.selectedTextClipId)
-  const exportResolution = useWorkbenchStore((state) => state.exportResolution)
-  const exportQuality = useWorkbenchStore((state) => state.exportQuality)
+  const exportResolution = useWorkbenchStore(selectCompositionResolution)
+  const exportQuality = useWorkbenchStore(selectCompositionQuality)
   const setTimelineClipFraming = useWorkbenchStore((state) => state.setTimelineClipFraming)
   const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const setTimelineSelection = useWorkbenchStore((state) => state.setTimelineSelection)
@@ -100,23 +103,22 @@ export default function TimelinePreview({
   // 预览只按 sourceNodeId 解析回放 URL（读 result/history），从不读 position → 位置稳定投影：
   // 画布拖动期间成片预览不再被连坐重渲（suspect #1）。
   const generationNodes = useGenerationCanvasStore(selectStableCanvasNodes)
-  const videoClip = findClip(activeClips, 'video')
   const imageClip = findClip(activeClips, 'image')
   const audioClip = findClip(activeClips, 'audio')
   const activeTransitions = React.useMemo(
-    () => resolveTimelineTransitionsAtFrame(timeline, playheadFrame),
+    () => timeline.transitions?.length ? resolveTimelineTransitionsAtFrame(timeline, playheadFrame) : [],
     [playheadFrame, timeline],
   )
   const imageTransition = findTimelineTransitionForClipType(activeTransitions, 'image')
   const videoTransition = findTimelineTransitionForClipType(activeTransitions, 'video')
-  const videoUrl = resolveTimelineClipPlaybackUrl(videoClip, generationNodes)
-  // 预览播放器此前只诚实报错、不自愈：同一个 HEVC 存量片段在画布节点点一下就能自己修好，
-  // 在成片预览里却永远播不了。守卫内核共用后，这里也能当场修（转码产物复用，不重复转）。
-  const heal = useVideoPlaybackHeal({ rawUrl: videoUrl })
-  const videoPlaybackUrl = heal.playbackUrl
+  const planVideoStage = React.useMemo(
+    () => createPreviewVideoStagePlanner(timeline, clip => resolveTimelineClipPlaybackUrl(clip, generationNodes)),
+    [timeline, generationNodes],
+  )
+  const videoPlan = planVideoStage(playheadFrame, videoTransition, playing)
+  const videoClip = videoPlan.activeVideoSlot?.clip
   const activeRatio = PREVIEW_RATIOS.find((ratio) => ratio.value === aspectRatio) || PREVIEW_RATIOS[0]
-  const activeMediaKey = videoUrl || imageClip?.url || ''
-  const hasMedia = Boolean(activeMediaKey)
+  const hasMedia = Boolean(videoPlan.activeVideoSlot?.url || imageClip?.url)
   // 取景 per-clip（P0-5）。2026-08-03 根治「作用域跟播放头漂移」：
   //   · 渲染 → 仍按播放头取 activeClips，每个媒体用自己的 framing（下面 imageFraming/videoFraming 不变）
   //   · 编辑 → 只认用户**选中**的那一个媒体片段（resolveFramingTarget，纯函数+不变量测试钉死）
@@ -138,47 +140,7 @@ export default function TimelinePreview({
   const exportStageKey = previewExportStageKey(exportStatus)
   const exportStageLabel = exportStageKey ? t(exportStageKey) : ''
   const stopPlayback = React.useCallback(() => setTimelinePlaying(false), [setTimelinePlaying])
-  const hasVideoTransition = Boolean(videoTransition)
-  const activeVideoClip = hasVideoTransition ? null : videoClip
-  const activeVideoPlaybackUrl = hasVideoTransition ? '' : videoPlaybackUrl
-  const videoClipKey = buildClipPlaybackSyncKey(activeVideoClip, activeVideoPlaybackUrl)
-
-  React.useLayoutEffect(() => {
-    if (!mediaClockRef) return undefined
-    const bridge = mediaClockRef.current
-    bridge.clip = activeVideoClip
-    bridge.clipKey = videoClipKey
-    bridge.hasVideoTransition = hasVideoTransition
-    return () => {
-      bridge.clip = null
-      bridge.clipKey = ''
-      bridge.video = null
-      bridge.appliedElement = null
-      bridge.appliedClipKey = ''
-      bridge.pendingMetadataSeek = false
-      bridge.hasVideoTransition = false
-    }
-  }, [mediaClockRef, activeVideoClip, videoClipKey, hasVideoTransition])
-
-  usePreviewVideoPlayheadSync(videoRef, {
-    videoClip: activeVideoClip,
-    videoUrl: activeVideoPlaybackUrl,
-    playheadFrame,
-    fps,
-    playing,
-    seekEpoch,
-    mediaClockRef,
-  })
-
-  // 音量/静音应用到 <video>（仅当计算值与当前 DOM 属性存在真实差异时才写入，避免逐帧抖动）。
-  React.useEffect(() => {
-    const video = videoRef.current
-    if (!video) return
-    syncMediaElementAudio(video, resolvePreviewMediaVolume(activeVideoClip, playheadFrame, volume, muted), muted)
-  }, [activeVideoPlaybackUrl, activeVideoClip, playheadFrame, volume, muted])
-
-  // 配乐 <audio> 播放（playhead 同步 + 播放/暂停 + 音量静音）抽到 hook（R9）。
-  const { audioRef, audioUrl } = usePreviewBgmPlayback(audioClip, { playing, playheadFrame, fps, volume, muted, seekEpoch })
+  const { audioRef, audioUrl } = usePreviewBgmPlayback(audioClip, { playing, playheadFrame, fps, seekEpoch })
 
   // 全屏态跟随：用 fullscreenchange 同步图标，避免 document.fullscreenElement 在渲染期不反应。
   React.useEffect(() => {
@@ -188,10 +150,10 @@ export default function TimelinePreview({
   }, [])
 
   const stepFrame = React.useCallback((delta: number) => {
-    const liveFrame = useWorkbenchStore.getState().timelinePlayheadFrame
-    const baseFrame = typeof liveFrame === 'number' && Number.isFinite(liveFrame) ? liveFrame : playheadFrame
+    void resumePreviewAudioOutput()
+    const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
     setTimelinePlayhead(Math.max(0, Math.min(totalFrames, baseFrame + delta)))
-  }, [playheadFrame, setTimelinePlayhead, totalFrames])
+  }, [setTimelinePlayhead, totalFrames])
 
   const toggleFullscreen = React.useCallback(() => {
     const el = stageRef.current
@@ -199,31 +161,6 @@ export default function TimelinePreview({
     if (document.fullscreenElement) void document.exitFullscreen()
     else void el.requestFullscreen?.()
   }, [])
-
-  React.useEffect(() => {
-    const video = videoRef.current
-    if (!video || !activeVideoClip || !activeVideoPlaybackUrl) return
-    if (playing) {
-      setPlaybackError('')
-      void video.play().catch((error: unknown) => {
-        const message = error instanceof Error && error.message ? error.message : 'video play failed'
-        setPlaybackError(message)
-        setTimelinePlaying(false)
-      })
-      return
-    }
-    if (!video.paused) {
-      try {
-        video.pause()
-      } catch {
-        // jsdom does not implement media controls; browsers do.
-      }
-    }
-  }, [playing, setTimelinePlaying, videoClipKey, activeVideoClip, activeVideoPlaybackUrl, hasVideoTransition])
-
-  React.useEffect(() => {
-    setPlaybackError('')
-  }, [videoPlaybackUrl])
 
   React.useLayoutEffect(() => {
     const target = playerRef.current
@@ -257,13 +194,12 @@ export default function TimelinePreview({
   }, [activeRatio.height, activeRatio.width])
 
   const addText = React.useCallback((style: 'caption' | 'title') => {
-    const liveFrame = useWorkbenchStore.getState().timelinePlayheadFrame
-    const baseFrame = typeof liveFrame === 'number' && Number.isFinite(liveFrame) ? liveFrame : playheadFrame
+    const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
     const id = addTimelineTextClip(style, baseFrame)
     setEditingTextId(id)
     setEditingDraft('')
     setTextMenuOpen(false)
-  }, [addTimelineTextClip, playheadFrame])
+  }, [addTimelineTextClip])
 
   // 文字预设菜单：点外部关闭
   useFloatingOutsideDismiss({
@@ -353,17 +289,12 @@ export default function TimelinePreview({
   // 预览页的唯一导出入口是应用顶栏右上那颗「导出 MP4」（合同 §2.2）；事件桥让 transport 与导出实现解耦。
 
   const togglePlayback = React.useCallback(() => {
-    const durationFrame = computeTimelineDuration(timeline)
-    if (durationFrame <= 0) return
-    const liveFrame = useWorkbenchStore.getState().timelinePlayheadFrame
-    const baseFrame = typeof liveFrame === 'number' && Number.isFinite(liveFrame) ? liveFrame : playheadFrame
-    if (baseFrame >= durationFrame) {
-      setTimelinePlayhead(0)
-    }
+    if (totalFrames <= 0) return
+    if (!playing) void resumePreviewAudioOutput()
+    const baseFrame = useWorkbenchStore.getState().timelinePlayheadFrame
+    if (baseFrame >= totalFrames) setTimelinePlayhead(0)
     setTimelinePlaying(!playing)
-    // computeTimelineDuration 同时计入 tracks 与 textClips（片尾标题卡也撑时长），
-    // 故依赖整个 timeline，否则改完文字轨后这个回调仍用旧时长判定空/越界。
-  }, [playheadFrame, playing, setTimelinePlayhead, setTimelinePlaying, timeline])
+  }, [playing, setTimelinePlayhead, setTimelinePlaying, totalFrames])
 
   const beginDrag = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     // 拖的是「舞台上看得见的那一段」，不是「当前选中的那一段」——否则会出现
@@ -371,7 +302,7 @@ export default function TimelinePreview({
     // （DaVinci 的 selection-follows-playhead 也是这么同步真实选中的，不是偷偷改一个隐藏目标）。
     const clipId = visibleMediaClip?.id ?? ''
     if (!clipId) return
-    if ((event.target as HTMLElement).closest('button')) return
+    if (!isClickOnOwnSurface(event)) return
     event.preventDefault()
     if (clipId !== framingClipId) setTimelineSelection([clipId])
     const drag = {
@@ -397,11 +328,8 @@ export default function TimelinePreview({
   }, [visibleMediaClip, visibleFraming.offsetX, visibleFraming.offsetY, framingClipId, setTimelineSelection, startDragSession, stageSize, setTimelineClipFraming])
 
   const imageStyle = framingToMediaStyle(imageFraming, stageSize)
-  const videoStyle = framingToMediaStyle(videoFraming, stageSize)
   const hasImageTransform = hasNonIdentityFramingTransform(imageFraming)
-  const hasVideoTransform = hasNonIdentityFramingTransform(videoFraming)
   const imageFitClass = mediaFitClass(imageFraming)
-  const videoFitClass = mediaFitClass(videoFraming)
 
   // 文字叠加层（字幕/标题卡）：当前帧 active 的文字 clip，按 stage 像素几何摆放。
   const activeTextClips = resolveActiveTextClipsAtFrame(timeline, playheadFrame)
@@ -461,16 +389,6 @@ export default function TimelinePreview({
             </div>
           ) : null}
         </div>
-        {heal.healingText || heal.failureText || playbackError ? (
-          <div className={cn(
-            'workbench-preview-player__media-error',
-            'absolute left-3 right-3 bottom-3 z-[4]',
-            'py-2 px-2 bg-[color-mix(in_srgb,var(--nomi-paper)_90%,transparent)]',
-            'text-[var(--workbench-danger)] text-caption leading-snug',
-          )} role="alert">
-            {heal.healingText || <SurfaceFailure surface="playback" raw={heal.failureText || playbackError} />}
-          </div>
-        ) : null}
         {imageClip?.url && !imageTransition ? (
           <img className={cn(
             'workbench-preview-player__image',
@@ -482,65 +400,35 @@ export default function TimelinePreview({
         {imageTransition ? (
           <TimelineTransitionLayer
             resolved={imageTransition}
+            playing={playing}
             playheadFrame={playheadFrame}
             fps={fps}
             seekEpoch={seekEpoch}
             stageSize={stageSize}
             zIndex={1}
-            onPlaybackError={setPlaybackError}
-            onPlaybackStop={stopPlayback}
           />
         ) : null}
-        {videoUrl && !videoTransition ? (
-          <video
-            ref={videoRef}
-            className={cn(
-              'workbench-preview-player__video',
-              'absolute inset-0 z-[2] w-full h-full bg-transparent select-none',
-              hasVideoTransform && 'will-change-transform',
-              videoFitClass,
-            )}
-            src={videoPlaybackUrl}
-            crossOrigin="use-credentials"
-            playsInline
-            preload="auto"
-            style={videoStyle}
-            onError={(event) => {
-              recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', {
-                phase: 'error', rawUrl: videoUrl, readyState: event.currentTarget.readyState,
-                networkState: event.currentTarget.networkState, mediaErrorCode: event.currentTarget.error?.code,
-              })
-              heal.onError(event)
-              setTimelinePlaying(false)
-            }}
-            onLoadedMetadata={(event) => {
-              recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'metadata', rawUrl: videoUrl, readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState })
-              heal.onLoadedMetadata(event)
-            }}
-            onCanPlay={(event) => recordVideoPlaybackState(withProjectAction((project) => project.binding.projectId) ?? '', { phase: 'canplay', rawUrl: videoUrl, readyState: event.currentTarget.readyState, networkState: event.currentTarget.networkState })}
-          />
-        ) : null}
-        {videoTransition ? (
-          <TimelineTransitionLayer
-            resolved={videoTransition}
-            playheadFrame={playheadFrame}
-            fps={fps}
+        <PreviewVideoStage
+          plan={videoPlan}
+          fps={fps}
+          seekEpoch={seekEpoch}
+          mediaClockRef={mediaClockRef}
+          stageSize={stageSize}
+          volume={volume}
+          muted={muted}
+          onPlaybackStop={stopPlayback}
+          renderPlaybackFailure={raw => <SurfaceFailure surface="playback" raw={raw} />}
+        />
+        {audioUrl ? (
+          <PreviewAudioHost
+            ref={audioRef}
+            stageRole="visible"
+            clip={audioClip}
             playing={playing}
-            seekEpoch={seekEpoch}
+            playheadFrame={playheadFrame}
             volume={volume}
             muted={muted}
-            stageSize={stageSize}
-            zIndex={2}
-            onPlaybackError={setPlaybackError}
-            onPlaybackStop={stopPlayback}
-          />
-        ) : null}
-        {/* 配乐 <audio>：无画面，仅播放当前音频轨 clip 的声音（试听）。currentTime/play 由上方 effect 跟 playhead。 */}
-        {audioUrl ? (
-          <audio
-            ref={audioRef}
             src={audioUrl}
-            crossOrigin="use-credentials"
             preload="auto"
             className="hidden"
             aria-hidden="true"
@@ -675,7 +563,7 @@ export default function TimelinePreview({
         muted={muted}
         onMutedChange={setMuted}
         volume={volume}
-        onVolumeChange={(next) => { setVolume(next); setMuted(next === 0) }}
+        onVolumeChange={onVolumeChange}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
         textMenuRef={textMenuRef}

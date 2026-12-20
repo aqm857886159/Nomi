@@ -44,7 +44,7 @@ describe('ComfyUI 预检非阻断（缺件/未连接只提示，不拦）', () =
   it('缺件/未连接的风险话术在两种语言里都说清「会发生什么」，不是笼统一句可能失败', () => {
     for (const locale of [zhOnboardingProviders, enOnboardingProviders]) {
       for (const section of [locale.comfyPreset, locale.comfyTemplates] as Array<Record<string, string>>) {
-        for (const key of ['riskMissing', 'riskOffline', 'enableAnyway', 'enableConfirm']) {
+        for (const key of ['riskMissing_one', 'riskMissing_other', 'riskOffline', 'enableAnyway', 'enableConfirm']) {
           expect(String(section[key] ?? '')).not.toBe('')
         }
         // 死门时代的话术留着就是骗人（按钮已经点得动了，文案还说「不给启用 / Blocked while…」）。

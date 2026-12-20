@@ -316,6 +316,42 @@ describe('owned Electron teardown', () => {
   })
 })
 
+describe('走查手上那一个 App 的关（createAppCloser）', () => {
+  test('关在路上时再调：拿到同一个 promise，等那一次关完才落定；关之前拍下进程树', async () => {
+    let finishClose
+    const stop = vi.fn(() => new Promise((resolve) => { finishClose = resolve }))
+    const closer = support.createAppCloser({ stop, treeOf: (pid) => [pid, pid + 1] })
+    const first = closer.close({ process: () => ({ pid: 41 }) })
+    const second = closer.close(undefined)
+    expect(second).toBe(first)
+    let settled = false
+    void second.then(() => { settled = true })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    finishClose()
+    await second
+    expect(settled).toBe(true)
+    expect(stop).toHaveBeenCalledOnce()
+    expect(closer.trees).toEqual([[41, 42]])
+  })
+
+  test('那一次关失败：后来调的也拿到这个失败，不当成关好了', async () => {
+    const failure = new Error('Electron close rejected')
+    const closer = support.createAppCloser({ stop: async () => { throw failure }, treeOf: (pid) => [pid] })
+    const first = closer.close({ process: () => ({ pid: 7 }) })
+    first.catch(() => {})
+    await expect(closer.close(undefined)).rejects.toBe(failure)
+  })
+
+  test('没有在关的 App：立即落定，什么都不关', async () => {
+    const stop = vi.fn()
+    const closer = support.createAppCloser({ stop, treeOf: (pid) => [pid] })
+    await expect(closer.close(undefined)).resolves.toBeUndefined()
+    expect(stop).not.toHaveBeenCalled()
+    expect(closer.trees).toEqual([])
+  })
+})
+
 describe('persisted Agent workbench document readback', () => {
   test('selects the active document from the current multi-document schema', () => {
     const active = { id: 'doc-active', title: 'active' }

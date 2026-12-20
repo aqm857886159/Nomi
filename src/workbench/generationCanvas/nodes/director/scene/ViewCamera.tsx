@@ -32,6 +32,7 @@ import { transformCameraPose } from '../model/cameraCoordinateSpace'
 import { invertFrame, sceneFrame } from '../model/sceneObjectGraph'
 
 const MOVE_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'])
+const ACTIVE_ROAM_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyQ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const
 const POV_TARGET_DISTANCE = 5
 const WRITE_EPSILON = 1e-4
 
@@ -39,7 +40,7 @@ type FreeViewSnapshot = { position: THREE.Vector3; target: THREE.Vector3; fov: n
 type LogicalPose = { position: Vec3; rotation: Vec3; fov: number }
 
 export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; hoveredRef: React.MutableRefObject<boolean> }): JSX.Element {
-  const { camera, gl, size } = useThree()
+  const { camera, gl, size, invalidate } = useThree()
   const orbitRef = React.useRef<OrbitControlsImpl | null>(null)
   const keys = React.useRef<Set<string>>(new Set())
   const registry = useSceneRegistry()
@@ -82,6 +83,7 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
       if ((event.code === 'KeyW' || event.code === 'KeyE') && store.getState().isSkeletonEditing) return
       if (!event.code.startsWith('Shift') && ![...keys.current].some((code) => !code.startsWith('Shift')) && povRef.current && !store.getState().recording) store.getState().saveState()
       keys.current.add(event.code)
+      if (!event.code.startsWith('Shift')) invalidate()
       if (event.code.startsWith('Arrow')) event.preventDefault()
     }
     const onKeyUp = (event: KeyboardEvent) => {
@@ -97,7 +99,7 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
       canvasWindowInput.removeEventListener('keyup', onKeyUp, { capture: true })
       canvasWindowInput.removeEventListener('blur', onBlur)
     }
-  }, [layerActive, store, hoveredRef])
+  }, [layerActive, store, hoveredRef, invalidate])
 
   const readPose = React.useCallback((): ViewPose => {
     // 逻辑朝向：yaw 从 +Z 起、pitch 正=俯视（three 相机看 −Z，需翻 180°）
@@ -133,8 +135,9 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
         orbit.update()
       }
       lastWrittenRef.current = pose
+      invalidate()
     },
-    [camera, tmpForward],
+    [camera, invalidate, tmpForward],
   )
 
   const cameraDataPose = React.useCallback(
@@ -168,6 +171,7 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
           orbit.update()
         }
         savedFreeRef.current = null
+        invalidate()
       }
       logicalFovRef.current = persp.fov
       lastWrittenRef.current = null
@@ -183,7 +187,7 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
     }
     povRef.current = activeCameraId
     applyCameraPose(cameraDataPose(data))
-  }, [activeCameraId, applyCameraPose, camera, cameraDataPose, store])
+  }, [activeCameraId, applyCameraPose, camera, cameraDataPose, invalidate, store])
 
   React.useEffect(() => {
     apiRef.current = {
@@ -209,6 +213,7 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
           orbit.target.set(FREE_CAMERA_HOME.target.x, FREE_CAMERA_HOME.target.y, FREE_CAMERA_HOME.target.z)
           orbit.update()
         }
+        invalidate()
       },
       // 聚焦（F）：目标 = 实体世界位；相机沿「相机 − 目标」方向退到 4m（原向量 < 0.1 用 (3,3,5) 方向），POV 里同样生效并写回机位
       focusEntity: (entityId) => {
@@ -231,6 +236,7 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
           const data = state.findCamera(pov)
           if (!result.applied && data) applyCameraPose(cameraDataPose(data))
         }
+        invalidate()
       },
       getViewPose: readPose,
       applyViewPose: (pose) => {
@@ -252,14 +258,16 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
       },
       snapCharacterFeet: (objectId) => {
         registry.snapFeet(objectId)
+        invalidate()
       },
       captureFrame: (request) => registry.captureFrame(request),
       getViewportSize: () => ({ width: gl.domElement.clientWidth, height: gl.domElement.clientHeight }),
+      requestRender: () => invalidate(),
     }
     return () => {
       apiRef.current = null
     }
-  }, [apiRef, applyCameraPose, camera, cameraDataPose, gl.domElement, gridHeight, groundPlane, raycaster, readPose, registry, store])
+  }, [apiRef, applyCameraPose, camera, cameraDataPose, gl.domElement, gridHeight, groundPlane, invalidate, raycaster, readPose, registry, store])
 
   // 键盘飞行
   useFrame((_, delta) => {
@@ -305,6 +313,7 @@ export function ViewCamera({ settings, hoveredRef }: { settings: ViewSettings; h
       camera.lookAt(orbit.target)
     }
     orbit?.update()
+    if (ACTIVE_ROAM_KEYS.some((code) => pressed.has(code))) invalidate()
   })
 
   // POV 同步（在求值循环之后、描边渲染之前）：用户在动 → 按编辑层写回；否则跟随机位数据

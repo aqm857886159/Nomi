@@ -28,7 +28,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/creation-edit/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library presentation metadata and documents the supported write_script positions and selection recovery.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/creation-edit/SKILL.md
       preview:
@@ -48,14 +48,14 @@ license: AGPL-3.0-only
 
 ## 流程
 
-1. **读取文档**：先调用 `read_script` 获取当前全文内容与光标位置。
+1. **读取文档**。调用 `read_script` 读取全文。改写选区前用 `scope: "selection"` 读取选中文字。
 
-2. **判断写入方式**：
-   - 用户要求续写/补充 → 追加到文档末尾（`append`）。
-   - 用户要求改写/替换选中内容 → 替换指定范围（`replace`）。
-   - 用户要求全量重写 → 替换全文（`replace_all`）。
+2. **确定写入位置**。
+   - 在文末续写用 `where: "end"`，在光标处插入用 `where: "cursor"`。
+   - 改写选中文字用 `where: "selection"`。如果用户要改写全文，请用户先在创作页选中全文。
+   - 选区不可用时停止写入，请用户在创作页选中目标文字后重新发送请求。不要自行换位置。
 
-3. **调用写入**：调用 `write_script`，传入操作类型与内容，不要在 `content` 中混入操作说明。
+3. **调用写入**。调用 `write_script`，传入 `where` 和 `content`。正文中不要混入操作说明。
 
 4. **分镜描述格式**（当内容为分镜时）：
    ```

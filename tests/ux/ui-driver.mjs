@@ -6,17 +6,21 @@
 //
 // Electron 专用（Nomi 要主进程 + IPC 桥，普通浏览器预览工具附不上去）。
 import { cleanupTempRoot, exitIfWalkSkipped, launchNomiApp } from './_launchApp.mjs'
+import { awaitLiveWin, noLiveWindowMessage, pickLiveWin } from './_liveWindow.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { verifyBuild } from '../../scripts/package-build-stamp.mjs'
+import { clickTarget } from './uiDriverLocators.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { UI_DIR } from './uiDir.mjs'
+import { archiveAndCleanupTempRoot, archiveDriverEvidence } from './uiDriverArchive.mjs'
 import { UI_IPC_VERSION, reclaimUiIpcFiles, writeUiIpcFile } from './uiIpcFile.mjs'
 import {
   acquireInstanceLock, buildLaunchOptions, parseDriverArgs, profileBanner, seedDataFixture, shotFileName,
 } from './uiDriverOptions.mjs'
+import { PROBE_SRC } from './uiProbe.mjs'
 import { FEATURES, describeWhere } from './verifyFeatures.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -70,9 +74,36 @@ if (options.isolated && tempRoot) {
   launchOptions.capabilityDir = path.join(tempRoot, 'capability')
   launchOptions.hostConfigDir = path.join(tempRoot, 'host-config')
 }
+let tempRootTornDown = false
+const teardownTempRoot = () => {
+  if (tempRootTornDown) return null
+  tempRootTornDown = true
+  return archiveAndCleanupTempRoot({
+    tempRoot,
+    out: OUT,
+    userDataDir: launchOptions.userDataDir ?? null,
+    projectsDir: launchOptions.projectsDir ?? null,
+    cleanup: cleanupTempRoot,
+    onWarning: (msg) => logErr('archive', msg),
+  })
+}
+if (tempRoot) {
+  // 未预期退出时抢在 _test-temp.mjs 的 exit 钩子删 tempRoot 之前归档 logs 与 run.json。
+  process.prependOnceListener('exit', () => {
+    if (!tempRootTornDown && fs.existsSync(tempRoot)) {
+      archiveDriverEvidence({
+        tempRoot,
+        out: OUT,
+        userDataDir: launchOptions.userDataDir ?? null,
+        projectsDir: launchOptions.projectsDir ?? null,
+        onWarning: (msg) => logErr('archive', msg),
+      })
+    }
+  })
+}
 if (options.vendor) {
   const { startFakeApimartServer, writeFakeApimartCatalog } = await import('./_mcpL2Fixture.mjs')
-  fakeVendor = await startFakeApimartServer({ pendingPolls: options.vendorPending, dropSubmits: options.vendorDropSubmit, failTasks: options.vendorFailTask })
+  fakeVendor = await startFakeApimartServer({ pendingPolls: options.vendorPending, dropSubmits: options.vendorDropSubmit, failTasks: options.vendorFailTask, rejectSubmit: options.vendorRejectSubmit })
   settingsDir ??= path.join(tempRoot, 'settings')
   const userDataDir = path.join(tempRoot, 'user-data')
   for (const dir of [settingsDir, userDataDir]) fs.mkdirSync(dir, { recursive: true })
@@ -102,7 +133,7 @@ if (options.vendor) {
 let launched = await launchNomiApp(launchOptions).catch(async (error) => {
   saveVendorHits()
   await fakeVendor?.close()
-  if (tempRoot) cleanupTempRoot(tempRoot)
+  teardownTempRoot()
   exitIfWalkSkipped(error)
 })
 let { app } = launched
@@ -127,89 +158,21 @@ function wireWin(w) {
 }
 wireWin(launched.win)
 app.on('window', (w) => { wireWin(w); logErr('window', 'new window seen'); void applySize(w) })
-let win = launched.win
-function pickLiveWin() {
-  const live = app.windows().filter((w) => !w.isClosed())
-  if (live.length === 0) return win
-  // 多窗口时优先「打开了项目的 studio 窗口」（hash 含 projectId），避免粘在项目库 / 起始窗口上。
-  const proj = live.find((w) => { try { return /projectId=/.test(w.url()) } catch { return false } })
-  if (proj) return proj
-  const main = live.find((w) => { try { return /studio|library|#\//.test(w.url()) } catch { return false } })
-  return main || live[live.length - 1]
-}
+// 此刻要操作的窗口每次现取（_liveWindow.mjs 是唯一主人）：打开项目、重载都会换窗口。
+// 每条命令开头先等过换窗口的空档（见命令循环）；之后仍没有活窗口就明说，不交出已经关掉的窗口。
+let windowWait = { waitedMs: 0 }
 function getWin() {
-  win = pickLiveWin()
-  return win
+  const live = pickLiveWin(app.windows())
+  if (!live) throw new Error(noLiveWindowMessage(windowWait.waitedMs))
+  return live
 }
+const appIsAlive = () => { try { process.kill(appPid, 0); return true } catch { return false } }
 
 // 设计实验室不是 Electron 窗口（vite 开发服务器上的独立页）：`goto design-lab` 时由 verifyFeatures 起它，
 // 之后的 shot / snap / click 落在实验室页上，直到 goto 一个应用里的功能再切回来。
 const surface = { lab: null }
 const target = () => (surface.lab?.active ? surface.lab.page : getWin())
 
-// ── E5 体验探针（页面侧）：延迟 / 帧率 / 认知密度 / 对比度。注入式，只读，不改产品行为。
-// 见 docs/plan/2026-06-20-experience-feel-audit.md §3。
-const PROBE_SRC = `(() => {
-  if (window.__nomiProbe) return 'exists';
-  const _cv = document.createElement('canvas'); _cv.width = _cv.height = 1; const _ctx = _cv.getContext('2d', { willReadFrequently: true });
-  const toRGBA = (s) => { _ctx.clearRect(0,0,1,1); _ctx.fillStyle = '#000000'; _ctx.fillStyle = String(s||''); _ctx.fillRect(0,0,1,1); const d = _ctx.getImageData(0,0,1,1).data; return [d[0], d[1], d[2], d[3]]; };
-  const overWhite = (c) => { const a = c[3]/255; return [Math.round(c[0]*a + 255*(1-a)), Math.round(c[1]*a + 255*(1-a)), Math.round(c[2]*a + 255*(1-a))]; };
-  const relLum = (c) => { const [r,g,b] = c.map((v) => { v/=255; return v<=0.03928 ? v/12.92 : Math.pow((v+0.055)/1.055, 2.4); }); return 0.2126*r + 0.7152*g + 0.0722*b; };
-  const loadingHit = (n, rec) => {
-    if (!(n instanceof Element)) return;
-    const raw = n.className; const cls = String(raw && raw.baseVal !== undefined ? raw.baseVal : (raw || ''));
-    if (/skeleton|shimmer|animate-pulse/i.test(cls)) rec.sawSkeleton = true;
-    if (/spinner|loading|loader|animate-spin/i.test(cls)) rec.sawSpinner = true;
-    if ((n.getAttribute && n.getAttribute('role') === 'progressbar') || /progress/i.test(cls)) rec.sawProgress = true;
-  };
-  window.__nomiProbe = {
-    startLatency() {
-      const rec = { t0: performance.now(), first: null, last: performance.now(), mutations: 0, sawSkeleton: false, sawSpinner: false, sawProgress: false };
-      const mo = new MutationObserver((muts) => {
-        const now = performance.now();
-        if (rec.first === null) rec.first = now;
-        rec.last = now; rec.mutations += muts.length;
-        for (const m of muts) { loadingHit(m.target, rec); m.addedNodes && m.addedNodes.forEach((x) => loadingHit(x, rec)); }
-      });
-      mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
-      rec.mo = mo; this._lat = rec; return 'started';
-    },
-    readLatency() {
-      const rec = this._lat; if (!rec) return null; rec.mo.disconnect(); this._lat = null;
-      return { firstFeedbackMs: rec.first ? Math.round(rec.first - rec.t0) : null, contentSettleMs: Math.round(rec.last - rec.t0), mutations: rec.mutations, sawSkeleton: rec.sawSkeleton, sawSpinner: rec.sawSpinner, sawProgress: rec.sawProgress };
-    },
-    startFps() {
-      const rec = { t0: performance.now(), frames: 0, lastFrame: performance.now(), maxGap: 0, longTasks: 0, longTaskMs: 0 };
-      const loop = () => { const now = performance.now(); const gap = now - rec.lastFrame; if (gap > rec.maxGap) rec.maxGap = gap; rec.lastFrame = now; rec.frames++; rec.raf = requestAnimationFrame(loop); };
-      rec.raf = requestAnimationFrame(loop);
-      try { rec.po = new PerformanceObserver((list) => { for (const e of list.getEntries()) { rec.longTasks++; rec.longTaskMs += e.duration; } }); rec.po.observe({ entryTypes: ['longtask'] }); } catch (e) { /* ignore */ }
-      this._fps = rec; return 'started';
-    },
-    readFps() {
-      const rec = this._fps; if (!rec) return null; cancelAnimationFrame(rec.raf); if (rec.po) rec.po.disconnect(); this._fps = null;
-      const elapsed = performance.now() - rec.t0;
-      return { elapsedMs: Math.round(elapsed), frames: rec.frames, fps: Math.round((rec.frames / elapsed) * 1000 * 10) / 10, longTasks: rec.longTasks, longTaskMs: Math.round(rec.longTaskMs), maxFrameGapMs: Math.round(rec.maxGap) };
-    },
-    density() {
-      const sel = 'button,a,[role="button"],[role="tab"],input,select,textarea,[contenteditable="true"]';
-      let vis = 0;
-      for (const e of document.querySelectorAll(sel)) { const r = e.getBoundingClientRect(); if (r.width > 3 && r.height > 3 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth) vis++; }
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-      let runs = 0, chars = 0, node;
-      while ((node = walker.nextNode())) { const t = node.textContent.trim(); if (t) { runs++; chars += t.length; } }
-      return { visibleClickable: vis, textRuns: runs, textChars: chars, vw: innerWidth, vh: innerHeight };
-    },
-    contrast(sel) {
-      const el = document.querySelector(sel); if (!el) return null;
-      const fg = overWhite(toRGBA(getComputedStyle(el).color));
-      let bgEl = el, bg = [255, 255, 255];
-      while (bgEl) { const c = toRGBA(getComputedStyle(bgEl).backgroundColor); if (c[3] > 0) { bg = overWhite(c); break; } bgEl = bgEl.parentElement; }
-      const L1 = relLum(fg) + 0.05, L2 = relLum(bg) + 0.05; const ratio = L1 > L2 ? L1 / L2 : L2 / L1;
-      return { ratio: Math.round(ratio * 100) / 100, fg, bg };
-    },
-  };
-  return 'installed';
-})()`
 async function ensureProbe(w) { try { await w.evaluate(PROBE_SRC) } catch { /* ignore */ } }
 
 await launched.win.waitForLoadState('domcontentloaded')
@@ -225,6 +188,8 @@ const state = {
   data: options.data,
   out: OUT,
   tempRoot,
+  userDataDir: launchOptions.userDataDir ?? null,
+  projectsDir: launchOptions.projectsDir ?? null,
   executable: options.executablePath ?? 'dev-build',
   startedAt: new Date(startedAt).toISOString(),
   readySec,
@@ -263,7 +228,9 @@ async function click(spec) {
     await w.mouse.click(x, y)
     return 'clicked xy ' + x + ',' + y
   }
-  await locate(w, spec).first().click({ timeout: stationTimeout() })
+  const timeout = stationTimeout()
+  const locator = await clickTarget(w, spec, locate(w, spec).first(), timeout)
+  await locator.click({ timeout })
   return 'clicked: ' + spec
 }
 function locate(w, spec) {
@@ -290,11 +257,13 @@ async function doctor() {
       problems.push(`构建产物比源码旧：先 pnpm run build 再 down / up（${String(error.message).slice(0, 160)}）`)
     }
   }
-  const appAlive = (() => { try { process.kill(appPid, 0); return true } catch { return false } })()
+  const appAlive = appIsAlive()
   if (!appAlive) problems.push(`App 进程 ${appPid} 不在了：down 再 up`)
-  const w = getWin()
   let page = null
+  let w = null
   try {
+    // 没有活窗口也要交 doctor 报告（ok:false），走查的轮询才认得出「还没好」接着等。
+    w = getWin()
     page = await w.evaluate(() => ({
       url: location.href.replace(/^file:\/\/.*?#/, '#'),
       vw: innerWidth,
@@ -401,11 +370,10 @@ async function run(cmd) {
       launched = await launchNomiApp(launchOptions)
       app = launched.app
       appPid = app.process()?.pid ?? null
-      win = launched.win
-      wireWin(win)
+      wireWin(launched.win)
       app.on('window', (w) => { wireWin(w); logErr('window', 'new window seen'); void applySize(w) })
-      await win.waitForLoadState('domcontentloaded')
-      await win.waitForTimeout(800)
+      await launched.win.waitForLoadState('domcontentloaded')
+      await launched.win.waitForTimeout(800)
       state.appPid = appPid
       writeUiIpcFile(path.join(DIR, 'state.json'), JSON.stringify(state, null, 2))
       return { ok: 'restarted', appPid, shot: await shot('restarted') }
@@ -426,9 +394,12 @@ while (running) {
     try { cmd = JSON.parse(fs.readFileSync(reqP, 'utf8')) } catch { /* ignore */ }
     fs.rmSync(reqP, { force: true })
     const t0 = Date.now()
+    // 换窗口的空档（旧窗口已关、新窗口还没来）先等过去，命令才落在活窗口上；重启 / 退出不要窗口，设计实验室不是应用窗口，App 进程没了不白等。
+    const needsWindow = cmd && !['quit', 'restart'].includes(cmd.action) && !surface.lab?.active && appIsAlive()
+    windowWait = needsWindow ? await awaitLiveWin(app) : { waitedMs: 0 }
     let res
     try { res = cmd ? await run(cmd) : { error: 'bad req' } } catch (e) { res = { error: String((e && e.message) || e) } }
-    fs.appendFileSync(JOURNAL, JSON.stringify({ t: new Date(t0).toISOString(), ms: Date.now() - t0, ...(cmd ?? {}), ok: !res.error, ...(res.error ? { error: String(res.error).slice(0, 300) } : {}) }) + '\n')
+    fs.appendFileSync(JOURNAL, JSON.stringify({ t: new Date(t0).toISOString(), ms: Date.now() - t0, ...(cmd ?? {}), ...(windowWait.waitedMs ? { windowWaitMs: windowWait.waitedMs } : {}), ok: !res.error, ...(res.error ? { error: String(res.error).slice(0, 300) } : {}) }) + '\n')
     writeUiIpcFile(path.join(DIR, 'res.json'), JSON.stringify(res))
     if (res.quit) running = false
   }
@@ -438,7 +409,7 @@ await surface.lab?.close?.().catch(() => {})
 await launched.close().catch(() => {})
 saveVendorHits()
 await fakeVendor?.close()
-if (tempRoot) cleanupTempRoot(tempRoot)
+teardownTempRoot()
 releaseLock()
 console.log(`DRIVER STOPPED（证据留在 ${OUT}）`)
 process.exit(0)

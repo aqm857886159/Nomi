@@ -1,12 +1,16 @@
 import { describeSurfaceFailure } from '../../observability/classifyError'
+import { openComposerModelPickerFrom } from '../../observability/failureActionPorts'
+import { narrateErrorActionLabel } from '../../observability/narrate'
+import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
 import { ErrorDetailsDisclosure } from '../../observability/ErrorDetailsDisclosure'
-import { WorkbenchButton } from '../../../design/actions'
+import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
 import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
-import { requestTaskCenterOpen } from '../../taskCenter/taskCenterOverlayStore'
 import {
   isDomainWireCode,
+  isGenerationIdentity,
   projectDomainProblem,
+  type GenerationErrorAction,
   type NomiProblemIdentity,
 } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
@@ -25,8 +29,8 @@ import { AgentPanelV4Markdown } from './AgentPanelV4Markdown'
 import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
-import { ActionIcon, IconCheck, IconChevronRight, ToolStatusIcon } from './AgentPanelV4Icons'
-import { TaskFailureContext, type ToolReceipt, type V4FlowItem } from './agentPanelV4Types'
+import { ActionIcon, IconCheck, IconChevronRight, IconX, ToolStatusIcon } from './AgentPanelV4Icons'
+import type { ToolReceipt, V4FlowItem } from './agentPanelV4Types'
 
 // The base :root :focus-visible selector is more specific than a utility class.
 // Only these summaries use the requested full accent; keyboard focus stays native.
@@ -275,11 +279,6 @@ function problemIdentityForToolFailure(failure: LaneToolPublicFailure): NomiProb
 
 type AgentFailure =
   | {
-      readonly kind: 'task'
-      readonly raw: string
-      readonly identity?: NomiProblemIdentity
-    }
-  | {
       readonly kind: 'tool'
       readonly reason: string
       readonly raw: string
@@ -301,14 +300,26 @@ type FailureView = {
   readonly hint: string
   readonly detail: string
   readonly problem: NomiProblemIdentity
-  readonly primary: 'task-center' | 'open-settings' | 'retry' | 'feedback'
+  readonly primary: 'open-settings' | 'retry' | 'feedback' | 'switch-model'
   readonly actionLabel: string
+  /** 动作表给的次动作（只有生成类失败才有），紧跟主钮、文字钮。 */
+  readonly secondary?: { readonly action: 'retry' | 'switch-model' | 'open-settings'; readonly label: string }
+}
+
+/**
+ * 生成类失败（问题身份是 generation.*）在 Agent 条上照动作表摆主次，和节点卡同一份；接不上的动作照同一处规则退让。
+ * 重试 = 这一轮的 onAction（今天「重来」接的那个）；换个模型 = 输入框旁的模型选择器；去模型接入 = 设置 › 模型。
+ * lane.* 这类面板级失败（起不来、连不上）不在表里，按钮维持今天的样子。
+ */
+const AGENT_TABLE_ACTION: Partial<Record<GenerationErrorAction, 'retry' | 'switch-model' | 'open-settings'>> = {
+  retry: 'retry',
+  'switch-model': 'switch-model',
+  'open-model-access': 'open-settings',
 }
 
 type FailureTranslate = (key: string, options?: Record<string, unknown>) => string
 
 function toAgentFailure(input: {
-  readonly missingTaskReason?: boolean
   readonly reason: string
   readonly raw: string
   readonly transient?: boolean
@@ -316,9 +327,6 @@ function toAgentFailure(input: {
   readonly failure?: LaneToolPublicFailure
   readonly identity?: NomiProblemIdentity
 }): AgentFailure {
-  if (input.missingTaskReason) {
-    return { kind: 'task', raw: input.raw, identity: input.identity }
-  }
   if (input.failure) {
     return {
       kind: 'tool',
@@ -344,16 +352,6 @@ function projectFailureView(
   options: { readonly action?: string; readonly hasOnAction: boolean },
   t: FailureTranslate,
 ): FailureView {
-  if (input.kind === 'task') {
-    return {
-      summary: t('agentPanelV4.errorTaskFailed'),
-      hint: t('agentPanelV4.errorTaskHint'),
-      detail: input.raw,
-      problem: input.identity ?? projectDomainProblem('laneTool', 'tool_execution_failed'),
-      primary: 'task-center',
-      actionLabel: t('generationCommon.observability.action.viewTask.main'),
-    }
-  }
   if (input.kind === 'tool') {
     const { failure } = input
     const spec = capabilityProjectionSpecFor(failure.code)
@@ -384,23 +382,29 @@ function projectFailureView(
     }
   }
   const report = describeSurfaceFailure(input.raw, input.transient)
-  const primary: FailureView['primary'] = report.opensModelSettings
-    ? 'open-settings'
-    : options.hasOnAction
-      ? 'retry'
-      : 'feedback'
-  const actionLabel = primary === 'open-settings'
-    ? t('agentPanelV4.errorOpenSettings')
-    : primary === 'retry'
-      ? (options.action || t('agentPanelV4.retry'))
-      : t('generationCommon.error.feedback')
+  const problem = input.identity ?? report.identity
+  const table = isGenerationIdentity(problem)
+    ? pickFailureButtons(
+        { primary: report.primary, secondary: report.secondary },
+        (action) => AGENT_TABLE_ACTION[action] !== undefined && (action !== 'retry' || options.hasOnAction),
+        null,
+      )
+    : { primary: null, secondary: null }
+  const primary: FailureView['primary'] = (table.primary && AGENT_TABLE_ACTION[table.primary]) || (options.hasOnAction ? 'retry' : 'feedback')
+  const actionLabel = primary === 'retry'
+    ? (options.action || t('agentPanelV4.retry'))
+    : primary === 'feedback'
+      ? t('generationCommon.error.feedback')
+      : narrateErrorActionLabel(table.primary ?? 'switch-model', 'primary')
+  const secondaryAction = table.secondary ? AGENT_TABLE_ACTION[table.secondary] : undefined
   return {
     summary: input.localizedReason || t('agentPanelV4.errorTurnFailed', { reason: report.reason }),
     hint: report.hint,
     detail: report.raw,
-    problem: input.identity ?? report.identity,
+    problem,
     primary,
     actionLabel,
+    ...(table.secondary && secondaryAction ? { secondary: { action: secondaryAction, label: narrateErrorActionLabel(table.secondary, 'secondary') } } : {}),
   }
 }
 
@@ -408,44 +412,50 @@ function useFailureActions({
   view,
   onAction,
   onFeedback,
+  anchorRef,
 }: {
   view: FailureView
   onAction?: () => void
   onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
+  /** 错误条自己的根：「换个模型」从这里找所在面板的模型选择器。 */
+  anchorRef?: React.RefObject<HTMLElement | null>
 }): {
   hasSeparateRecover: boolean
   runPrimary: () => void
+  runSecondary: () => void
   runFeedback: () => void
 } {
-  const task = React.useContext(TaskFailureContext)
   const runFeedback = React.useCallback(() => {
-    const sendFeedback = onFeedback ?? task?.onFeedback
-    if (sendFeedback) sendFeedback(view.problem, view.summary)
+    if (onFeedback) onFeedback(view.problem, view.summary)
     else {
       const request = { surface: 'agent' as const, stage: 'generation' as const, summary: view.summary, errorKind: view.problem.code, problem: view.problem }
       openFeedbackFor(request)
     }
-  }, [onFeedback, task, view.problem, view.summary])
+  }, [onFeedback, view.problem, view.summary])
 
-  const runPrimary = React.useCallback(() => {
-    if (view.primary === 'task-center') {
-      requestTaskCenterOpen()
-      return
-    }
-    if (view.primary === 'open-settings') {
+  const run = React.useCallback((action: FailureView['primary']) => {
+    if (action === 'open-settings') {
       openModelSettingsHome()
       return
     }
-    if (view.primary === 'retry' && onAction) {
+    if (action === 'switch-model') {
+      openComposerModelPickerFrom(anchorRef?.current)
+      return
+    }
+    if (action === 'retry' && onAction) {
       onAction()
       return
     }
     runFeedback()
-  }, [onAction, runFeedback, view.primary])
+  }, [anchorRef, onAction, runFeedback])
+  const runPrimary = React.useCallback(() => run(view.primary), [run, view.primary])
+  const secondaryAction = view.secondary?.action
+  const runSecondary = React.useCallback(() => { if (secondaryAction) run(secondaryAction) }, [run, secondaryAction])
 
   return {
     hasSeparateRecover: view.primary !== 'feedback',
     runPrimary,
+    runSecondary,
     runFeedback,
   }
 }
@@ -501,10 +511,10 @@ export function V4ToolFailureRow({ reason, raw = reason, localizedReason, failur
 }
 
 /**
- * 失败行下方的一句话原因 + 一个动作（`.errbar`）。
- * 专用于整轮终止 / 服务商 / 任务卡级错误。
+ * 紧凑内联错误卡（UI-3）：柔和圆角浅红卡片，单行收拢重试 / 复制 / 反馈 / 技术详情与可选关闭钮。
+ * 专用于面板级输入/连接报错、整轮终止 / 服务商 / 任务卡级错误。
  */
-export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, failure, identity, action, onAction, onFeedback }: {
+export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, failure, identity, action, onAction, onFeedback, onDismiss }: {
   reason: string
   raw?: string
   transient?: boolean
@@ -514,12 +524,11 @@ export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, f
   action?: string
   onAction?: () => void
   onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
+  onDismiss?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const task = React.useContext(TaskFailureContext)
   const view = projectFailureView(
     toAgentFailure({
-      missingTaskReason: task?.missingReason,
       reason,
       raw,
       transient,
@@ -530,21 +539,51 @@ export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, f
     { action, hasOnAction: Boolean(onAction) },
     t,
   )
-  const { hasSeparateRecover, runPrimary, runFeedback } = useFailureActions({ view, onAction, onFeedback })
+  const rootRef = React.useRef<HTMLDivElement | null>(null)
+  const { hasSeparateRecover, runPrimary, runSecondary, runFeedback } = useFailureActions({ view, onAction, onFeedback, anchorRef: rootRef })
   return (
-    <div className="min-w-0 space-y-2 rounded-nomi-sm border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-2 text-caption [overflow-wrap:anywhere]" data-v4-block="errorbar">
-      <p className="m-0 font-medium text-nomi-danger-ink">{view.summary}</p>
-      <p className="m-0 text-nomi-ink-80">{view.hint}</p>
+    <div
+      ref={rootRef}
+      className="min-w-0 space-y-1.5 rounded-nomi border border-nomi-danger-edge bg-nomi-danger-soft px-3 py-2 text-caption [overflow-wrap:anywhere]"
+      data-v4-block="errorbar"
+    >
+      <div className="flex items-start gap-2">
+        <span className="mt-0.5 shrink-0 text-nomi-danger" aria-hidden="true">
+          <ToolStatusIcon status="output-error" size={13} />
+        </span>
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <p className="m-0 font-medium leading-snug text-nomi-danger-ink">{view.summary}</p>
+          {view.hint ? <p className="m-0 text-micro leading-relaxed text-nomi-ink-80">{view.hint}</p> : null}
+        </div>
+        {onDismiss ? (
+          <WorkbenchIconButton
+            size="sm"
+            iconTier="corner"
+            icon={<IconX />}
+            label={t('agentPanelV4.dismissError')}
+            onClick={onDismiss}
+            data-v4-error-dismiss="true"
+            className="-mr-1 -mt-0.5 size-6 shrink-0 text-nomi-ink-40 hover:bg-nomi-ink-05 hover:text-nomi-ink"
+          />
+        ) : null}
+      </div>
       <ErrorDetailsDisclosure
         raw={view.detail}
         primary={
-          <WorkbenchButton size="sm" variant="danger" onClick={runPrimary}>
-            {view.actionLabel}
-          </WorkbenchButton>
+          <>
+            <WorkbenchButton size="sm" variant="danger" onClick={runPrimary} data-v4-failure-primary={view.primary}>
+              {view.actionLabel}
+            </WorkbenchButton>
+            {view.secondary ? (
+              <WorkbenchButton size="sm" variant="text" className="text-caption" onClick={runSecondary} data-v4-failure-secondary={view.secondary.action}>
+                {view.secondary.label}
+              </WorkbenchButton>
+            ) : null}
+          </>
         }
       >
         {hasSeparateRecover && (
-          <WorkbenchButton size="sm" className="h-auto border-0 bg-transparent p-0 text-caption text-nomi-ink-60" data-v4-feedback onClick={runFeedback}>
+          <WorkbenchButton size="sm" variant="text" className="text-caption" data-v4-feedback onClick={runFeedback}>
             {t('generationCommon.error.feedback')}
           </WorkbenchButton>
         )}

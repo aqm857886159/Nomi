@@ -51,7 +51,7 @@
     "m3-context": {
       "kind": "vitest-context-contract",
       "command": "pnpm",
-      "args": ["exec", "vitest", "run", "electron/harness/context/promptPipe.test.ts", "electron/agentLane/laneDesktopReads.test.ts", "electron/agentLane/laneDesktopTools.test.ts", "--reporter=verbose"],
+      "args": ["exec", "vitest", "run", "electron/harness/context/agentSystemPrompt.test.ts", "electron/agentLane/laneSkillCatalogCache.test.ts", "electron/agentLane/laneSkillCatalogLocale.test.ts", "electron/agentLane/laneSupersededReads.test.ts", "electron/agentLane/laneDesktopReads.test.ts", "electron/agentLane/laneDesktopTools.test.ts", "--reporter=verbose"],
       "boundaryMock": "transport-http"
     },
     "m3-editor": {
@@ -136,13 +136,13 @@
       "deliveryState": "已合入但未证明",
       "evidenceMode": "simulated",
       "dimensions": {
-        "happy": { "status": "ready", "commandRef": "m3-context", "assertions": ["M3-H-001 seven context layers preserve identity, skill evidence, and provider cache evidence in the outbound context contract"] },
-        "boundary": { "status": "ready", "commandRef": "m3-context", "assertions": ["M3-B-001 visibility/hash/budget failures are explicit and do not inject an invalid skill body"] },
-        "error": { "status": "ready", "commandRef": "m3-context", "assertions": ["M3-E-001 context projection failure is visible and does not silently change durable display text"] },
+        "happy": { "status": "ready", "commandRef": "m3-context", "assertions": ["M3-H-001 system prompt includes identity and language rules, and skill file edits refresh the catalog hash"] },
+        "boundary": { "status": "ready", "commandRef": "m3-context", "assertions": ["M3-B-001 removed or symlinked skills leave the catalog, and the skill index enforces its byte ceiling"] },
+        "error": { "status": "ready", "commandRef": "m3-context", "assertions": ["M3-E-001 failed reads do not supersede valid reads and projection edits preserve the raw transcript"] },
         "timeout": { "status": "ready", "commandRef": "m3-runtime-boundary", "assertions": ["M3-T-001 runtime capacity/compaction pressure has a bounded terminal outcome and no summary replay loop"] },
         "network": { "status": "ready", "commandRef": "m3-runtime-boundary", "assertions": ["M3-N-001 network errors are redacted/classified at the transport boundary"] }
       },
-      "persistence": { "status": "blocked", "coldStart": false, "reason": "The current main has no fresh real Host seven-layer context projection plus cold-start journey; the Host UI is resident by default since 2026-09-05, but no cold-start persistence journey has been recorded.", "alternative": "The prompt/context/coordinator unit contracts are executed, but they cannot be promoted to Host persistence evidence." }
+      "persistence": { "status": "blocked", "coldStart": false, "reason": "No desktop cold-start journey has verified the persisted conversation and restored context together.", "alternative": "The unit tests cover system prompts, skill catalogs and transcript projections only." }
     },
     {
       "id": "AGENT.M4.TRUST",

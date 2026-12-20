@@ -24,6 +24,7 @@
  * 更新快照：NOMI_UPDATE_PARAMS_KEYS_SNAPSHOT=1 pnpm exec vitest run electron/parity/paramsKeysByMode.matrix.test.ts
  */
 /// <reference types="vite/client" />
+import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -154,7 +155,7 @@ async function sendCanvas(ctx: SampleContext, params: Record<string, unknown>): 
   } as never;
   try {
     const req = buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes: [node], edges: [] }) }).request;
-    return await driveEngineA(capture, { vendorKey: row.vendorKey, kind: req.kind, prompt: req.prompt, extras: { ...(req.extras as Record<string, unknown>), projectId: "parity-project" } });
+    return await driveEngineA(capture, { vendorKey: row.vendorKey, kind: req.kind, prompt: req.prompt, extras: { ...(req.extras as Record<string, unknown>), projectId: "parity-project", idempotencyKey: randomUUID() } });
   } catch (error) {
     return { failure: { code: "throw", message: (error as Error).message } };
   }

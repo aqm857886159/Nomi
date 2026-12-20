@@ -4,6 +4,8 @@ import { nativeImage } from 'electron'
 
 import { parseLocalAssetUrl } from '../protocol/localProtocol'
 import { dispatch, type DispatchContext } from './dispatcher'
+import { throwIfRequestAborted } from './rpcError'
+import { operationMedia, operationState } from './mcpOperationResult'
 import { enrichArtifactResult } from './mcpResultEnrich'
 import type { ThumbnailImageToolkit } from './mcpPreviewImage'
 
@@ -28,11 +30,21 @@ function safeToolkit(): ThumbnailImageToolkit {
 const resolveLocalFile = (url: string): string | null => parseLocalAssetUrl(url)?.filePath ?? null
 
 /**
- * 只在 production.artifact 有 result 时补一个 ≤64KB 缩略图 base64；其余方法原样返回。
+ * One bounded JPEG from the local asset protocol, never a network fetch.
  */
 export function enrichResultForMethod(method: string, _params: Record<string, unknown>, result: unknown): unknown {
   // nomi_get_artifact：artifact 投影带 image preview 时补同款缩略图块（视频/非图产物优雅省略）。
   // 无需 projectId/mint——投影本身已带 preview.url 供 widget 用，这里只补 image content block。
+  const generation = method === 'nomi_operation_read' || method === 'nomi_start_generation'
+  if (generation && operationState(result) === 'succeeded' && result && typeof result === 'object') {
+    const image = operationMedia(result).find(item => item.kind === 'image' && item.localUrl)
+    if (!image) return result
+    const enriched = enrichArtifactResult({ preview: { url: image.localUrl } }, {
+      toolkit: safeToolkit(), readFileBytes: p => fs.readFileSync(p), resolveLocalFile,
+    })
+    return enriched && typeof enriched === 'object' && '_nomiThumbnail' in enriched
+      ? { ...result, _nomiThumbnail: enriched._nomiThumbnail } : result
+  }
   if (method === 'production.artifact') {
     return enrichArtifactResult(result, {
       toolkit: safeToolkit(),
@@ -61,6 +73,8 @@ export async function dispatchAndEnrich(
   ctx: DispatchContext,
   dispatchFn: (method: string, params: Record<string, unknown>, ctx: DispatchContext) => Promise<unknown> = dispatch,
 ): Promise<unknown> {
+  throwIfRequestAborted(ctx.signal)
   const result = await dispatchFn(method, params, ctx)
+  throwIfRequestAborted(ctx.signal)
   return enrichResultForMethod(method, params, result)
 }

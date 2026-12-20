@@ -5,7 +5,7 @@ import { toRuntimeJsonSchema, toStandardModelSchema } from "../shared/agentCapab
 import type { CapabilityContract } from "../shared/agentCapabilities/capabilityContract";
 import { CANVAS_READ_CAPABILITY } from "../shared/agentCapabilities/canvasRead";
 import { CANVAS_WRITE_CAPABILITY, canvasWriteResultSchema, canvasWriteSemanticInputSchema } from "../shared/agentCapabilities/canvasWrite";
-import { flattenDiscriminatedUnion } from "../shared/agentCapabilities/flatModelInput";
+import { flattenDiscriminatedUnion, operationRequirements } from "../shared/agentCapabilities/flatModelInput";
 import { CANVAS_DELETE_CAPABILITY, canvasDeletePiInputSchema, canvasDeleteSemanticInputSchema, canvasDeleteResultSchema } from "../shared/agentCapabilities/canvasDelete";
 import { DOCUMENT_READ_CAPABILITY, documentReadResultSchema } from "../shared/agentCapabilities/documentRead";
 import { DOCUMENT_WRITE_CAPABILITY, documentWriteResultSchema } from "../shared/agentCapabilities/documentWrite";
@@ -16,8 +16,9 @@ import {
 } from "../shared/agentCapabilities/modelOnboarding";
 import { ASSET_READ_CAPABILITY } from "../shared/agentCapabilities/assetRead";
 import { EXPORT_READ_CAPABILITY, exportReadPiInputSchemaForAlias } from "../shared/agentCapabilities/exportCapabilities";
-import { TIMELINE_READ_CAPABILITY, type TimelineReadResult, splitPreview, timelineEditPlanSchema, timelineEditPlanModelSchema } from "../shared/agentCapabilities/timelineRead";
+import { TIMELINE_READ_CAPABILITY, type TimelineReadResult, splitPreview, timelineEditPlanSchema, timelineEditPlanModelSchema, timelineTextRequirements } from "../shared/agentCapabilities/timelineRead";
 import { TIMELINE_WRITE_CAPABILITY, timelineWritePiInputSchemaForAlias } from "../shared/agentCapabilities/timelineWrite";
+import { TRANSCRIPT_READ_CAPABILITY } from "../shared/agentCapabilities/transcriptRead";
 import {
   MCP_LEASE_FIELD_NAMES,
   MCP_LEASE_PROPERTIES,
@@ -73,6 +74,8 @@ export type McpCapabilityAdapter = {
   readonly outputSchema?: ZodTypeAny;
   /** A capability may have one semantic MCP intent per safe operation. */
   readonly mcpName?: string;
+  readonly operationGuidance?: string;
+  readonly operationSchema?: SchemaLike;
 };
 
 type McpCapabilityTool = {
@@ -84,8 +87,8 @@ type McpCapabilityTool = {
   readonly build: (args: Record<string, unknown>) => Record<string, unknown>;
   /** 见 `McpCapabilityAdapter.prepareArguments`。协议层在校验参数之前调用它。 */
   readonly prepareArguments?: (args: unknown) => Record<string, unknown>;
-  readonly presentResult: (result: unknown) => CanonicalMcpToolResult;
-  readonly annotations?: { readonly readOnlyHint?: true; readonly destructiveHint?: true };
+  readonly presentResult: (result: unknown) => CanonicalMcpToolResult & { isError?: true };
+  readonly annotations: McpProfileTool["annotations"];
 };
 
 type McpCapabilityResolver = {
@@ -105,18 +108,6 @@ function isMcpExposable(adapter: McpCapabilityAdapter): boolean {
   // Generic self-asserted mcp_safe registrations remain hidden. The exact
   // module-owned adapter identity is the registration brand.
   return Object.isFrozen(adapter) && MCP_SAFE_ADAPTERS.has(adapter);
-}
-
-/**
- * 注解**全量派生**（方案 §3.1 第三行）。判据住 `mcpAnnotationsFor`，与内部 profile 同一处。
- *
- * 上一版是一张手写的 `MCP_READ_ONLY_ADAPTERS` 名单，只覆盖 4 个工具。手写名单的失败方向
- * 只有一个：**漏**——而漏掉 `readOnlyHint` 的后果是宿主把一次读当成可能改状态的调用，
- * 每次都去问用户；漏掉 `destructiveHint` 的后果严重得多（Codex 的硬闸靠它）。
- * MCP 规范说 hint 不可信除非来自受信服务器，所以我们只用它**抬高**摩擦，从不降低。
- */
-function readOnlyAnnotations(adapter: McpCapabilityAdapter): McpCapabilityTool["annotations"] {
-  return mcpAnnotationsFor(adapter.contract);
 }
 
 const leaseField = { leaseHandle: z.string().trim().min(1), projectId: z.string().trim().min(1).optional() };
@@ -224,21 +215,37 @@ function contractModelSchema(name: string, schema: z.ZodTypeAny | undefined): z.
   return schema;
 }
 
-const timelineEditMcpInput = z.discriminatedUnion("operation", [
-  z.object({ ...leaseField, operation: z.literal("preview"), plan: timelineEditPlanSchema }).strict(),
-  z.object({ ...leaseField, operation: z.literal("apply"), plan: timelineEditPlanSchema }).strict(),
+/** A root $ref hides the entire parameter list in hosts that resolve it as a
+ * replacement. Compose the flat signature with JSON Schema 2020-12 conditions
+ * on MCP only. The original parser still supplies precise runtime field errors. */
+function editPublication(contract: z.ZodTypeAny, guidanceInput: { detail?: string; example?: Record<string, unknown> }) {
+  const { detail, example } = guidanceInput;
+  const { discriminator, groups } = operationRequirements(contract);
+  const constrained = groups.filter(group => group.required.length);
+  const operationSchema = constrained.reduceRight<SchemaLike | undefined>((otherwise, { operations, required }) => ({
+    if: { properties: { [discriminator]: { enum: operations } } },
+    then: { required },
+    ...(otherwise && { else: otherwise }),
+  }), undefined);
+  const guidance = constrained.flatMap(({ operations, required }) =>
+    operations.map(operation => operation + " requires " + required.join(", ")));
+  const sample = example && JSON.stringify({ leaseHandle: "…", ...contract.parse(example) });
+  return { operationGuidance: [sample, ...guidance, detail].filter(Boolean).join(". "), operationSchema };
+}
+
+const timelineEditInput = <T extends z.ZodTypeAny>(plan: T) => z.discriminatedUnion("operation", [
+  z.object({ ...leaseField, operation: z.literal("preview"), plan }).strict(),
+  z.object({ ...leaseField, operation: z.literal("apply"), plan }).strict(),
   contractModelSchema("undo_timeline_edit", timelineWritePiInputSchemaForAlias("undo_timeline_edit")).extend({ ...leaseField, operation: z.literal("undo") }).strict(),
 ]);
 const exportJobMcpInput = contractModelSchema("inspect_export_job", exportReadPiInputSchemaForAlias("inspect_export_job"))
   .extend({ ...leaseField, operation: z.enum(["status", "verify"]) }).strict();
-const timelineEditTransportSchema = transportSchemaFromZod(timelineEditMcpInput, {
-  label: "timelineEdit", modelVisible: false,
-  // Keep JSON Schema numeric exclusive bounds (not OpenAPI boolean bounds).
-  extraProperties: { plan: (() => {
-    const { $schema: _dialect, ...schema } = toRuntimeJsonSchema(contractModelSchema("apply_edit_plan", timelineEditPlanModelSchema));
-    return schema;
-  })() },
-});
+// Retain full paths on nested Zod issues at runtime. Flatten only for publication.
+const timelineEditMcpInput = timelineEditInput(timelineEditPlanSchema);
+const timelineEditTransportSchema = transportSchemaFromZod(
+  flattenDiscriminatedUnion(timelineEditInput(timelineEditPlanModelSchema), { name: "nomi_timeline_edit", discriminatorDescription: "Timeline action." }),
+  { label: "timelineEdit", modelVisible: false },
+);
 const exportJobTransportSchema = transportSchemaFromZod(exportJobMcpInput, { label: "exportJob", modelVisible: false });
 
 const TIMELINE_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(TIMELINE_READ_CAPABILITY, {
@@ -251,6 +258,7 @@ const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   authority: Object.freeze({ kind: "project_session", requiredScope: "timeline:write" }),
   port: Object.freeze({ kind: "timeline", access: "write" }),
   transportInputSchema: timelineEditTransportSchema,
+  ...editPublication(timelineEditMcpInput, { detail: timelineTextRequirements }),
   outputSchema: z.unknown(),
   parseCall(args) {
     const input = timelineEditMcpInput.parse(args);
@@ -303,19 +311,26 @@ export function isMcpEditingMethod(method: string): boolean {
 }
 
 export function createMcpCapabilityResolver(registrations: readonly McpCapabilityAdapter[]): McpCapabilityResolver {
+  const exposed = registrations.filter(isMcpExposable);
   const tools = Object.freeze(
-    registrations.filter(isMcpExposable).map((adapter): McpCapabilityTool => {
+    exposed.map((adapter): McpCapabilityTool => {
       const name = adapter.mcpName ?? adapter.contract.aliases.mcp;
       if (!name) throw new Error(`Missing MCP alias for ${adapter.contract.id}`);
       // 描述只有一个 owner（`verbDeclarations.ts`）：传输目录还是手写的那些契约（`mcpHandwrittenTransport`）
       // 也从同一批声明派生描述，不再读契约上的第二份文案。
-      const description = mcpToolDescription(adapter.contract, specsForCapability(adapter.contract.id));
-      const annotations = readOnlyAnnotations(adapter);
-      const inputSchema = immutableSchemaSnapshot(adapter.transportInputSchema);
+      const description = [adapter.operationGuidance, mcpToolDescription(adapter.contract, specsForCapability(adapter.contract.id))]
+        .filter(Boolean).join("\n");
+      const inputSchema = immutableSchemaSnapshot({ ...adapter.transportInputSchema, ...adapter.operationSchema });
       const runtimeInputSchema = immutableSchemaSnapshot(adapter.transportInputSchema, false);
       const method = adapter.contract.id;
       const parseCall = adapter.parseCall;
       const outputSchema = adapter.outputSchema ?? adapter.contract.outputSchema;
+      // Hosts may flatten conditional requirements to optional parameters.
+      // Include the same contract at the read/edit boundary, separately from
+      // the canonical JSON. This conveys input shape, never permission to edit.
+      const editContracts = adapter.port.access === "read" && adapter.port.kind === "canvas" ? exposed.flatMap(edit =>
+        edit.port.kind === adapter.port.kind && edit.port.access === "write" && edit.operationGuidance
+          ? [`${edit.mcpName ?? edit.contract.aliases.mcp} input requirements: ${edit.operationGuidance}`] : []) : [];
       return Object.freeze({
         name,
         description,
@@ -324,11 +339,19 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
         method,
         build: (args) => parseCall(args).transport,
         ...(adapter.prepareArguments ? { prepareArguments: adapter.prepareArguments } : {}),
-        presentResult: (result) => method === TIMELINE_READ_CAPABILITY.id
-          ? buildCanonicalMcpToolResult<TimelineReadResult, unknown>(TIMELINE_READ_CAPABILITY.outputSchema, result, (read) =>
-              read.operation === "preview_timeline" ? splitPreview(read) : { metadata: read })
-          : buildCanonicalMcpToolResult(outputSchema, result),
-        ...(annotations ? { annotations } : {}),
+        presentResult: (result) => {
+          const payload = method === TIMELINE_READ_CAPABILITY.id
+            ? buildCanonicalMcpToolResult<TimelineReadResult, unknown>(TIMELINE_READ_CAPABILITY.outputSchema, result, (read) =>
+                read.operation === "preview_timeline" ? splitPreview(read) : { metadata: read })
+            : buildCanonicalMcpToolResult(outputSchema, result);
+          const output = payload.structuredContent;
+          if (method === MODEL_ONBOARDING_REMOVE_CAPABILITY.id && output && typeof output === "object"
+            && "ok" in output && output.ok === false) return { ...payload, isError: true as const };
+          if (payload.content.length > 1) return payload;
+          for (const text of editContracts) payload.content.push({ type: "text", text });
+          return payload;
+        },
+        annotations: mcpAnnotationsFor(adapter.contract),
       });
     }),
   );
@@ -364,7 +387,7 @@ const canvasEditMcpInput = z.object({ ...leaseField }).passthrough();
 // 发布走与动词声明同一个发布器（`toPublishedJsonSchema`：record 字段带值类型、枚举带说明），只在外面套租约字段。
 const canvasEditTransportSchema = (() => {
   const { $schema: _dialect, ...published } = toRuntimeJsonSchema(
-    flattenDiscriminatedUnion(canvasWriteSemanticInputSchema, { name: "nomi_canvas_edit", mergeEnumFields: ["operation"] }),
+    flattenDiscriminatedUnion(canvasWriteSemanticInputSchema, { name: "nomi_canvas_edit", discriminatorDescription: "Canvas action.", mergeEnumFields: ["operation"] }),
   ) as { $schema?: string; properties?: Record<string, unknown>; required?: string[] } & Record<string, unknown>;
   const schema = {
     ...published,
@@ -380,6 +403,10 @@ export const CANVAS_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   authority: Object.freeze({ kind: "project_session", requiredScope: CANVAS_WRITE_CAPABILITY.requiredScope }),
   port: Object.freeze({ kind: "canvas", access: "write" }),
   transportInputSchema: canvasEditTransportSchema,
+  ...editPublication(canvasWriteSemanticInputSchema, { example: {
+    operation: "create_canvas_nodes", summary: "Add text",
+    nodes: [{ clientId: "n", kind: "text", title: "Intro", prompt: "Rain" }],
+  } }),
   outputSchema: canvasWriteResultSchema,
   parseCall(args) {
     const { leaseHandle, projectId, ...semanticArgs } = canvasEditMcpInput.parse(args);
@@ -448,9 +475,14 @@ const MODEL_REMOVE_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(MODEL_ONBO
   outputSchema: z.unknown(),
 });
 
+const TRANSCRIPT_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(TRANSCRIPT_READ_CAPABILITY, {
+  authority: { kind: "project_session", requiredScope: TRANSCRIPT_READ_CAPABILITY.requiredScope },
+  port: { kind: "asset", access: "read" },
+});
+
 const MCP_SAFE_ADAPTERS = new Set<McpCapabilityAdapter>([
   CANVAS_READ_MCP_ADAPTER, CANVAS_EDIT_MCP_ADAPTER, CANVAS_MAINTENANCE_MCP_ADAPTER,
-  DOCUMENT_READ_MCP_ADAPTER, DOCUMENT_EDIT_MCP_ADAPTER, TIMELINE_READ_MCP_ADAPTER, TIMELINE_EDIT_MCP_ADAPTER, EXPORT_JOB_MCP_ADAPTER, MEDIA_QUERY_MCP_ADAPTER,
+  DOCUMENT_READ_MCP_ADAPTER, DOCUMENT_EDIT_MCP_ADAPTER, TIMELINE_READ_MCP_ADAPTER, TIMELINE_EDIT_MCP_ADAPTER, EXPORT_JOB_MCP_ADAPTER, MEDIA_QUERY_MCP_ADAPTER, TRANSCRIPT_READ_MCP_ADAPTER,
   MODEL_SETUP_MCP_ADAPTER, MODEL_TRY_MCP_ADAPTER, MODEL_REMOVE_MCP_ADAPTER,
 ]);
 
@@ -465,6 +497,7 @@ export const MCP_CAPABILITY_RESOLVER = createMcpCapabilityResolver([
   TIMELINE_EDIT_MCP_ADAPTER,
   EXPORT_JOB_MCP_ADAPTER,
   MEDIA_QUERY_MCP_ADAPTER,
+  TRANSCRIPT_READ_MCP_ADAPTER,
   MODEL_SETUP_MCP_ADAPTER,
   MODEL_TRY_MCP_ADAPTER,
   MODEL_REMOVE_MCP_ADAPTER,

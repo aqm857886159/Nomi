@@ -55,14 +55,13 @@ export const APIMART_VENDOR_SEED = {
     source: { url: "https://docs.apimart.ai/en/api-reference/account/token-balance.md", checkedAt: "2026-09-22" },
   },
   /**
-   * 公开价目（不带凭据的 GET）：发送键上的约价只读这两条（`electron/ai/onboarding/vendorPricePreview.ts`）。
-   * 只认官方服务的 origin（主域 + 自愈梯子 `electron/vendor/vendorBaseFallback.ts` 里声明的官方备用域）；
-   * 中转站或改过的地址一律不估。请求和生成走同一个出站函数，主域连不上换到备用域时价目跟着换。
+   * 公开价目（不带凭据的 GET）：只由发版前的刷新脚本 `scripts/refresh-price-snapshot.mjs` 读，
+   * 落成仓库里带日期的快照 `electron/catalog/priceSnapshot.json`；运行时发送键的价读快照，不联网
+   * （`electron/ai/onboarding/vendorPricePreview.ts`，且只认官方服务 origin，中转站或改过的地址一律不估）。
    */
   publicPricing: {
     listPath: "/api/pricing/models/all",
     modelPath: "/api/pricing/model",
-    authenticatedModelPath: "/v1/pricing/model",
   },
   /**
    * 账户余额只读端点与官方充值入口（带邀请码）：与公开价目完全解耦，

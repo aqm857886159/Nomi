@@ -113,7 +113,7 @@ export function installProductionRunDesktopLifecycle(args: InstallArgs): {
  * 再次隐藏 Dock，按脚本类型分流 http-forwarder（重定向 console 到 stderr 避免污染 stdout 协议帧）
  * 或直接启动进程内 MCP stdio server；启动失败则经 quit owner 排空并以 1 退出。
  */
-export function bootMcpStdioMainProcess(args: {
+function bootMcpStdioMainProcess(args: {
   scriptKind?: McpStdioScriptKind;
   ensureArtifactPreviewSecret: () => void;
 }): void {

@@ -29,8 +29,8 @@ const DOCUMENT = `[aria-label="${UI.document}"] .tiptap[contenteditable="true"]`
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/renderer-failure-diagnostics', LOCALE)
 fs.rmSync(shotsDir, { recursive: true, force: true })
 fs.mkdirSync(shotsDir, { recursive: true })
-const outDir = makeTempDir('nomi-renderer-failure-walk-')
-const targetZip = path.join(outDir, 'bundle.zip')
+const bundleDir = makeTempDir('nomi-renderer-failure-walk-')
+const targetZip = path.join(bundleDir, 'bundle.zip')
 
 const failures = []
 function check(ok, label, detail = '') {
@@ -121,5 +121,5 @@ try {
 } finally {
   if (lockDir) fs.rmSync(lockDir, { recursive: true, force: true })
   await launched.close().catch(() => undefined)
-  fs.rmSync(outDir, { recursive: true, force: true })
+  fs.rmSync(bundleDir, { recursive: true, force: true })
 }

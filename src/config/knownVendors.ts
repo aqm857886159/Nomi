@@ -15,7 +15,7 @@
 import i18n from '../i18n'
 import { VENDOR_LOGOS } from '../assets/vendor-logos'
 
-export type KnownVendorPromo = {
+type KnownVendorPromo = {
   /** 卡片底部话术正文（已按界面语言取好，词典 promoText）。 */
   text: string
   /** CTA 按钮文案（已按界面语言取好，词典 promoCta）。 */
@@ -94,6 +94,7 @@ export type KnownVendor = Omit<KnownVendorEntry, 'promoUrl' | 'credentialFields'
 export const KNOWN_VENDORS: readonly KnownVendorEntry[] = [
   // 聚合中转，一个 key 解锁图/视频/文本/配音 → 新手最省事的起点
   { vendorKey: 'apimart', logo: VENDOR_LOGOS.apimart, glyph: 'A', recommended: true, promoUrl: 'https://apimart.ai/register?aff=t55VtP' },
+  { vendorKey: 'metaso', logo: VENDOR_LOGOS.metaso, glyph: 'Mt', promoUrl: 'https://metaso.cn/minimax-h3/?s=Nomi' },
   // Agnes AI: public model coverage and account eligibility are separate (checked 2026-08-26).
   { vendorKey: 'agnes', logo: VENDOR_LOGOS.agnes, glyph: 'Ag', promoUrl: 'https://agnes-ai.com' },
   { vendorKey: 'kie', logo: VENDOR_LOGOS.kie, glyph: 'K', promoUrl: 'https://kie.ai' }, // TODO: 替换为专属 ?ref 链接

@@ -60,3 +60,11 @@ test('red: an anchor into another page needs a matching id there', () => {
 test('external links, protocol-relative links and in-page anchors are ignored', () => {
   assert.deepEqual(run({ 'marketing/index.html': page('<a href="https://x.dev/y">e</a><a href="//cdn.example/x.js">p</a><a href="#top">t</a><a href="mailto:a@b.c">m</a>') }), [])
 })
+
+test('a /clips/<id>.mp4 reference is fine only when the manifest knows the clip (the file lives in R2, not the repo)', async () => {
+  const { findLinkProblems } = await import('./check-site-links.mjs')
+  const pages = new Map([['marketing/models/a.html', '<video src="/clips/known-clip-1.mp4" poster="/clips/known-clip-1.webp"></video><video src="/clips/ghost-clip-9.mp4"></video>']])
+  const problems = findLinkProblems({ pages, fileExists: () => false, clipIds: new Set(['known-clip-1']) })
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /ghost-clip-9/)
+})

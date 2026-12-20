@@ -27,6 +27,7 @@ import {
   MAX_ZOOM,
   MIN_ZOOM,
   NODE_HEIGHT,
+  workflowTopologyKey,
   zoomGraphAtPoint,
   type PositionedNode,
 } from '../comfyuiGraphGeometry'
@@ -35,14 +36,20 @@ import WorkflowNodeCard from './WorkflowNodeCard'
 import { MENU_WIDTH, WorkflowNodeMenu } from './WorkflowNodeMenu'
 import { ROLE_TONES } from './roleTone'
 import type { FieldChoice, RoleChoice, WorkflowCandidate, WorkflowRole } from '../comfyuiWorkflowBinding'
+import { isClickOnOwnSurface } from '../../../design/ownSurfaceClick'
 
 const ZOOM_STEP = 0.2
 const MENU_GAP = 6
 /** 超过这个节点数默认直接进列表——图太大时先给能读的那个形态，别让人先看一眼糊墙再自己找出口。 */
 const LIST_DEFAULT_NODE_COUNT = 60
 
+function resolveWorkflowCanvasResetKey(workflowKey: string | undefined, topologyKey: string): string {
+  return `${workflowKey ?? ''}::${topologyKey}`
+}
+
 type WorkflowGraphCanvasProps = {
   view: GraphView
+  workflowKey?: string
   roleChoicesFor: (nodeId: string) => RoleChoice[]
   fieldChoicesFor: (nodeId: string) => FieldChoice[]
   onPickRole: (nodeId: string, choice: RoleChoice) => void
@@ -52,6 +59,7 @@ type WorkflowGraphCanvasProps = {
 
 export function WorkflowGraphCanvas({
   view,
+  workflowKey,
   roleChoicesFor,
   fieldChoicesFor,
   onPickRole,
@@ -66,6 +74,14 @@ export function WorkflowGraphCanvas({
   const [asList, setAsList] = React.useState(view.nodes.length > LIST_DEFAULT_NODE_COUNT)
 
   const geometry = React.useMemo(() => buildGraphGeometry(view), [view])
+  const topologyKey = React.useMemo(() => workflowTopologyKey(view), [view])
+  const resetKey = resolveWorkflowCanvasResetKey(workflowKey, topologyKey)
+  const geometryRef = React.useRef(geometry)
+  geometryRef.current = geometry
+  const nodeCountRef = React.useRef(view.nodes.length)
+  nodeCountRef.current = view.nodes.length
+  const lastResetKeyRef = React.useRef(resetKey)
+
   const bindableIds = React.useMemo(() => {
     const ids = new Set<string>()
     for (const node of view.nodes) {
@@ -78,22 +94,25 @@ export function WorkflowGraphCanvas({
     const box = viewportRef.current?.getBoundingClientRect()
     if (!box) return
     const viewport = { width: box.width, height: box.height }
-    const next = fitZoom(geometry, viewport)
-    setViewport({ zoom: next, offset: fitOffset(geometry, viewport, next) })
-  }, [geometry])
+    const currentGeometry = geometryRef.current
+    const next = fitZoom(currentGeometry, viewport)
+    setViewport({ zoom: next, offset: fitOffset(currentGeometry, viewport, next) })
+  }, [])
 
-  // 换一条工作流 / 图变了 → 重新适应一次。否则上一条图的缩放位移留在这儿，新图可能整个在视口外。
+  // 只有切换工作流或拓扑变化才重置选择与视图模式。改绑定时保留正在操作的菜单。
   React.useEffect(() => {
+    if (lastResetKeyRef.current === resetKey) return
+    lastResetKeyRef.current = resetKey
     setSelectedNodeId(null)
-    setAsList(view.nodes.length > LIST_DEFAULT_NODE_COUNT)
-  }, [geometry, view.nodes.length])
+    setAsList(nodeCountRef.current > LIST_DEFAULT_NODE_COUNT)
+  }, [resetKey])
 
   // The list unmounts the viewport. Fit only after the graph is actually mounted.
   React.useEffect(() => {
-    if (asList) return
+    if (asList || !resetKey) return
     const frame = window.requestAnimationFrame(fit)
     return () => window.cancelAnimationFrame(frame)
-  }, [asList, fit])
+  }, [asList, resetKey, fit])
 
   const hasNodes = view.nodes.length > 0
   React.useEffect(() => {
@@ -135,7 +154,7 @@ export function WorkflowGraphCanvas({
   const drag = React.useRef<{ id: number; x: number; y: number } | null>(null)
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return
-    if ((event.target as HTMLElement | null)?.closest('button, a, input, textarea, select, [role="menu"]')) return
+    if (!isClickOnOwnSurface(event)) return
     event.preventDefault()
     setSelectedNodeId(null)
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY }

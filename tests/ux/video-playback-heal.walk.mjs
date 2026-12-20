@@ -14,13 +14,12 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { canvasFitView, switchGenerationView, switchWorkspace } from './_shell.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -29,7 +28,7 @@ const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
 const projectId = 'video-playback-heal-walk'
 const projectRoot = path.join(projectsDir, `video-heal-${projectId}`)
-const outDir = assertOutsideRepo(makeTempDir('nomi-video-playback-heal-evidence-'))
+const outDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = outDir
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 
@@ -44,7 +43,7 @@ function assert(cond, label) {
 const importedDir = path.join(projectRoot, 'assets', 'imported')
 fs.mkdirSync(importedDir, { recursive: true })
 const stalePath = path.join(importedDir, 'stale-import.avi')
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const encode = spawnSync(
   ffmpegPath,
   ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=320x240:rate=12',

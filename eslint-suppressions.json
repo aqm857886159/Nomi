@@ -311,7 +311,7 @@
   },
   "electron/workspace/legacyProjectMigration.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 9
+      "count": 8
     }
   },
   "electron/workspace/workspaceFileDelete.ts": {
@@ -507,9 +507,6 @@
     }
   },
   "scripts/check-framework-boundary.mjs": {
-    "no-undef": {
-      "count": 2
-    },
     "no-useless-assignment": {
       "count": 1
     }
@@ -580,11 +577,6 @@
     }
   },
   "scripts/check-root-cause-contracts.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "scripts/check-root-cause-contracts.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -816,7 +808,7 @@
   },
   "scripts/new-root-cause-contract.node-test.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "scripts/package-build-stamp.mjs": {
@@ -1104,19 +1096,6 @@
       "count": 1
     }
   },
-  "tests/ux/agent-long-chat-real.paid.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-irregular-whitespace": {
-      "count": 1
-    }
-  },
-  "tests/ux/agent-panel-form.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/agent-permission-two-tiers-paid.rehearsal.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1142,21 +1121,8 @@
       "count": 2
     }
   },
-  "tests/ux/agent-runtime-provider.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/agent-runtime-video-export.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "preserve-caught-error": {
-      "count": 1
-    }
-  },
-  "tests/ux/agent-runtime-walk-support.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -1198,11 +1164,6 @@
   },
   "tests/ux/agent-ui-a-composer.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "tests/ux/agent-ui-exception-states-runtime.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -1226,7 +1187,7 @@
   },
   "tests/ux/antigravity-cli.live.walk.mjs": {
     "no-redeclare": {
-      "count": 3
+      "count": 2
     }
   },
   "tests/ux/apimart-domestic-line.paid.mjs": {
@@ -1296,7 +1257,7 @@
   },
   "tests/ux/canvas-batch-production.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 2
     }
   },
   "tests/ux/canvas-card-stack.walk.mjs": {
@@ -1311,7 +1272,7 @@
   },
   "tests/ux/canvas-control-clarity.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "tests/ux/canvas-drop-at-cursor.walk.mjs": {
@@ -1325,11 +1286,6 @@
     }
   },
   "tests/ux/canvas-frame-real-task.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/canvas-frame.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -1370,11 +1326,6 @@
   "tests/ux/canvas-node-context-menu.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
-    }
-  },
-  "tests/ux/canvas-open-fit.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "tests/ux/canvas-perf/failureDiagnostics.test.mjs": {
@@ -1440,16 +1391,6 @@
       "count": 1
     }
   },
-  "tests/ux/comfy-workflow-feedback.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/comfy-workflow-multiref.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/composer-long-prompt.walk.mjs": {
     "no-empty": {
       "count": 2
@@ -1506,11 +1447,6 @@
       "count": 1
     }
   },
-  "tests/ux/creation-plan-delete-undo.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/creation-sidebar-multi-doc.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1554,11 +1490,6 @@
       "count": 1
     }
   },
-  "tests/ux/dark-journey.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/deconstruction-interrupted-recovery.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1583,11 +1514,6 @@
     }
   },
   "tests/ux/design-lab/labStates.test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/diagnostics-bundle.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -1641,11 +1567,6 @@
     }
   },
   "tests/ux/feel-policy.test.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/find-reference.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
@@ -1764,11 +1685,6 @@
       "count": 1
     }
   },
-  "tests/ux/library-cover-imported-video.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/local-gateway-onboarding.walk.mjs": {
     "no-useless-assignment": {
       "count": 1
@@ -1804,7 +1720,7 @@
   },
   "tests/ux/mcp-l1-handshake.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
+      "count": 1
     }
   },
   "tests/ux/media-import-matrix.walk.mjs": {
@@ -1845,11 +1761,6 @@
       "count": 1
     }
   },
-  "tests/ux/model-kind-misguess.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/model-selection-real.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -1877,7 +1788,7 @@
   },
   "tests/ux/node-toolbar-one-row.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 3
     }
   },
   "tests/ux/onboarding-auto-fetch.walk.mjs": {
@@ -1940,11 +1851,6 @@
       "count": 1
     }
   },
-  "tests/ux/plan-gate.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/pr720-apimart-key.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
@@ -1991,16 +1897,6 @@
       "count": 2
     }
   },
-  "tests/ux/production-stalled-draft.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/project-asset-healthcheck.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/project-switch-background-run.walk.mjs": {
     "no-useless-assignment": {
       "count": 1
@@ -2008,7 +1904,7 @@
   },
   "tests/ux/provider-model-discovery.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 2
     },
     "no-useless-assignment": {
       "count": 2
@@ -2115,16 +2011,6 @@
       "count": 1
     }
   },
-  "tests/ux/storyboard-narrow-row.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/storyboard-reference-slots.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/storyboard-strategy-no-model.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -2185,11 +2071,6 @@
       "count": 1
     }
   },
-  "tests/ux/toolbar-order.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "tests/ux/ui-rules-census.dom.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -2229,11 +2110,6 @@
     }
   },
   "tests/ux/video-depth-real-task.walk.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/video-playback-heal.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }

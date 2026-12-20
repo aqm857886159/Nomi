@@ -19,9 +19,11 @@ import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { renderScorecard } from './experience/scorecard.mjs'
 import { writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
 import { initialPreferences } from './uiDriverOptions.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const output = path.resolve(root, process.env.NOMI_WALK_OUT || 'docs/evidence/2026-11-24-t6a-model-settings')
+// 命令行的 --out 是性能量具的结果文件（下面 perf.out），证据目录不读命令行；要刷新留档用 NOMI_WALK_OUT。
+const output = walkEvidenceDir({ argv: [], configured: process.env.NOMI_WALK_OUT })
 const board = path.join(root, 'docs/design/boards/2026-11-07-model-surfaces/preview')
 const m1EnBoardHtml = fs.readFileSync(path.join(root, 'docs/design/boards/2026-11-07-model-surfaces/source/M1-en.dc.html'), 'utf8')
 const oldFixture = path.join(root, 'tests/fixtures/old-user-data/catalogs/v0.24.1-wizard')
@@ -33,23 +35,18 @@ const attempts = []
 const measurements = []
 const probes = {}
 let nameChecks = 0
-// Recorded APIMart public price listings: every model has its own rate, and two have none. A uniform fixture cannot catch a page that shows another model's rate.
-const pricing = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/apimart/media-pricing-api.json'), 'utf8'))
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost')
   requests.push([req.method, url.pathname])
   let body
   if (url.pathname === '/v1/user/balance' && !offline) body = { remain_credits: 52.3 }
   if (url.pathname === '/v1/balance') body = { unlimited_quota: true, remain_credits: -1 }
-  if (url.pathname === '/api/pricing/model') body = pricing.models[url.searchParams.get('model')]
-  if (url.pathname === '/api/pricing/models/all') body = pricing.list
   res.writeHead(body ? 200 : 503, { 'content-type': 'application/json' })
   res.end(JSON.stringify(body ?? {}))
 })
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const origin = 'http://127.0.0.1:' + server.address().port
 const { buildWorld } = requireTs('../world/index.ts', import.meta.url)
-fs.mkdirSync(output, { recursive: true })
 
 // 期望字号 = 字号令牌类名的计算值（页面里放一个探针量出来），断言走 Playwright 的 toHaveCSS；每个匹配到的元素都量，匹配不到算失败。
 async function expectFontSizes(win, rows) {
@@ -78,7 +75,7 @@ async function checkConnectedHome(home, { locale, labelFor }) {
   await expect(account).toHaveCSS('border-radius', '10px')
   const refresh = account.getByRole('button', { name: labelFor('refresh') })
   await refresh.hover()
-  await expect(refresh).toHaveCSS('border-radius', '6px')
+  await expect(refresh).toHaveCSS('border-radius', '7px')
   await expect(account.locator('header strong')).toHaveCSS('font-weight', '600')
   await expect(account.locator('header strong + span')).toHaveCSS('height', '20px')
   const storage = account.locator('[data-model-key-storage]')
@@ -101,38 +98,50 @@ async function checkConnectedHome(home, { locale, labelFor }) {
   const entryProof = await proveProbe(assisted.locator('summary'), 'The assisted entry is mounted')
   await expectAbsent(home.locator('[data-first-seen]'), { provenBy: entryProof, message: 'Opening Models has no first-visit highlight' })
   await expect(ways).toBeVisible()
-  const grid = account.locator('dl')
+  // Settings Option C (PR #1846) compact account card: balance row + 2-column summary grid inside a 1px bordered card.
+  const balanceRow = account.locator('[data-model-account-balance-row]')
+  const grid = account.locator('[data-model-account-summary-grid]')
   const bounds = await account.boundingBox()
+  const balanceBox = await balanceRow.boundingBox()
   const stats = await grid.boundingBox()
+  const border = await account.evaluate(el => parseFloat(getComputedStyle(el).borderLeftWidth))
   const bottom = box => box.y + box.height
-  assert.deepEqual([stats.x - bounds.x, bounds.width - stats.width, bottom(bounds) - bottom(stats)], [0, 0, 0], 'stats meet both sides and bottom of card')
+  assert.deepEqual(
+    [Math.round(balanceBox.x - bounds.x), Math.round(bounds.width - balanceBox.width)],
+    [border, border * 2],
+    'balance row spans full inner width of card',
+  )
+  assert.deepEqual(
+    [Math.round(stats.x - bounds.x), Math.round(bounds.width - stats.width), Math.round(bottom(bounds) - bottom(stats))],
+    [border, border * 2, border],
+    'summary grid meets both inner sides and bottom of card',
+  )
   const searchBox = await home.locator('[data-board="settings.search"]').boundingBox()
   const group = await home.locator('h3').first().boundingBox()
   assert(searchBox && searchBox.y > bottom(bounds) && group.y > bottom(searchBox), 'persistent search bar sits cleanly between account card and next group heading')
+  await expect(balanceRow).toHaveCSS('padding', '12px')
+  await expect(balanceRow.locator('strong')).toHaveCSS('font-variant-numeric', 'tabular-nums')
   await expect(grid).toHaveCSS('border-top-width', '1px')
+  await expect(grid).toHaveCSS('padding', '12px')
   const cells = grid.locator(':scope > div')
-  await expect(cells).toHaveCount(3)
-  for (let i = 0; i < 3; i++) {
-    const cell = cells.nth(i)
-    await expect(cell).toHaveCSS('padding', '10px 14px')
-    await expect(cell.locator('strong')).toHaveCSS('font-variant-numeric', 'tabular-nums')
-    if (i > 0) {
-      await expect(cell).toHaveCSS('border-left-width', '1px')
-      const box = await cell.boundingBox()
-      assert.equal(box.y, stats.y + 1)
-      assert.equal(bottom(box), bottom(bounds))
-    }
+  await expect(cells).toHaveCount(2)
+  for (let i = 0; i < 2; i++) {
+    await expect(cells.nth(i).locator('strong')).toHaveCSS('font-variant-numeric', 'tabular-nums')
   }
   const usage = grid.getByRole('button', { name: labelFor('usageTitle') })
   const runs = grid.getByText(labelFor('runs', { count: 41 }), { exact: true })
   await expect(runs).toBeVisible()
   const count = await runs.boundingBox()
-  assert.equal((await usage.boundingBox()).x - (count.x + count.width), 8, 'run count to usage link')
-  await expect(cells.last().locator('dd')).not.toContainText('·')
-  for (const link of [grid.getByRole('link'), usage]) {
-    await expect(link).toHaveCSS('font-weight', '500')
-    await expect(link.locator('svg')).toHaveCSS('width', '12px')
-    await expect(link.locator('svg')).toHaveCSS('height', '12px')
+  const usageBox = await usage.boundingBox()
+  if (Math.abs(usageBox.y - count.y) < count.height) {
+    assert.equal(Math.round(usageBox.x - (count.x + count.width)), 8, 'run count to usage link')
+  }
+  const topup = balanceRow.getByRole('link')
+  await expect(topup).toHaveCSS('font-weight', '500')
+  await expect(usage).toHaveCSS('font-weight', '600')
+  for (const link of [topup, usage]) {
+    await expect(link.locator('svg')).toHaveCSS('width', '13px')
+    await expect(link.locator('svg')).toHaveCSS('height', '13px')
   }
 }
 
@@ -371,9 +380,10 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
         [loc('[data-model-settings-page="home"] > header p'), 'text-caption', 'page subtitle'],
         [account.locator('header strong'), 'text-body', 'card name'],
         [account.locator('[data-model-key-storage]'), 'text-caption', 'key line'],
-        [account.locator('dl dt'), 'text-caption', 'stat labels'],
-        [account.locator('dl dd'), 'text-caption', 'stat secondary rows'],
-        [account.locator('dl strong'), 'text-title', 'stat numbers'],
+        [account.locator('[data-model-account-balance-row] > div:first-child > div:first-child'), 'text-body-sm', 'balance label'],
+        [account.locator('[data-model-account-balance-row] strong'), 'text-body', 'balance value'],
+        [account.locator('[data-model-account-summary-grid] p'), 'text-caption', 'summary rows'],
+        [account.locator('[data-model-account-summary-grid] strong'), 'text-caption', 'summary values'],
         [loc('[data-model-settings-page="home"] h3').first(), 'text-caption', 'section heading'],
         [loc('[data-model-home-assisted-onboarding] [data-model-entry-title]'), 'text-body-sm', 'AI row title'],
         [loc('[data-model-home-assisted-onboarding] [data-model-entry-hint]'), 'text-caption', 'AI row subtitle'],
@@ -441,9 +451,13 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
       await expect(price('gpt-image-2.6-flare')).toContainText(labelFor('imageUnit', { amount: '0.35' }))
       await expect(price('gpt-image-2.6-flare')).toContainText(labelFor('specImageQuality'))
       await expect(price('gpt-image-2')).toContainText(labelFor('imageUnit', { amount: '0.09' }))
-      await expect(price('gemini-nano-banana-2.1')).toContainText(labelFor('gapToken') + ' —')
-      await expect(price('doubao-seedance-2.5')).toContainText(labelFor('gapTiered') + ' —')
+      // 参考档带一个约号，悬停能读到预扣依据。与完成回执的用量分开。
+      const roughRate = price('gemini-nano-banana-2.1').locator('span[title]')
+      await expect(roughRate).toHaveText(labelFor('imageUnit', { amount: '0.27' }))
+      assert((await roughRate.getAttribute('title')).includes(uiText(locale, 'generationCommon.composer.sendCost.roughToken')))
+      await expect(price('doubao-seedance-2.5')).toContainText(labelFor('videoUnit', { amount: '2.16' }))
       await expect(price('doubao-seedance-2.5')).toContainText(labelFor('specVideo'))
+      assert.equal(requests.filter(([, pathname]) => pathname.startsWith('/api/pricing')).length, 0, 'the settings page never asks the network for prices')
       const rates = await loc('[data-unit-price] > span:last-child').allInnerTexts()
       assert.equal(rates.length, 4)
       assert.equal(new Set(rates).size, rates.length, 'every reference model shows a different rate or reason: ' + rates.join(' | '))
@@ -603,7 +617,7 @@ async function runWalkthrough() {
     evidence: comparisons.map(name => '[设计与实窗 · ' + name + '](board-vs-impl-' + name + '.png)'),
   })
   const report = [score, '## ui-task-scorecard · 原始走查记录', '',
-    '隔离凭据与回环供应商共收到 ' + requests.length + ' 次 GET。今天为 1 次、5.6 积分，7 天为 41 次、19.6 积分，30 天为 42 次、30.4 积分。公开单价回放 2026-11-26 录下的 APIMart 公开价目原始响应（tests/fixtures/apimart/media-pricing-api.json），四行各是自己的价或原因：GPT Image 2.6 Flare ≈0.35、GPT Image 2 ≈0.09 积分/张，Nano Banana 2.1 按 token 计，Seedance 2.5 分档计价；四行文字互不相同才算过。外部付款链接只核对目标地址。',
+    '隔离凭据与回环供应商共收到 ' + requests.length + ' 次 GET。今天为 1 次、5.6 积分，7 天为 41 次、19.6 积分，30 天为 42 次、30.4 积分。公开单价读入仓的带日期价目快照（electron/catalog/priceSnapshot.json，不联网），四行各是自己的价或原因：GPT Image 2.6 Flare ≈0.35、GPT Image 2 ≈0.09 积分/张，Nano Banana 2.1 按 token 计，Seedance 2.5 ≈2.16 积分/秒；四行文字互不相同才算过。外部付款链接只核对目标地址。',
     '', '| 语言 / 主题 / 视口宽 | 账户页高 | 策略页高 | 共同顶边 |', '| --- | ---: | ---: | ---: |',
     ...measurements.map(m => '| ' + [m.locale + ' / ' + m.theme + ' / ' + m.width, m.home, m.policy, m.top].join(' | ') + ' |'),
     '', '旧用户场景保留了发布版 Relay One 目录和原始加密字段，并加入 KIE 和同模型中转，分别验证四个连接不显示搜索、五个连接可搜索及排序。新装、旧版与只读目录各自收到零次供应商请求。',

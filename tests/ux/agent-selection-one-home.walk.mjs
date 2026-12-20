@@ -17,6 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { clipByTime } from './_timelineOrder.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { COLLAPSED_DOCK, COMPOSER, COMPOSER_INPUT, COMPOSER_SEND, PREVIEW_PANEL, QUEUE_ROW, chooseAssistantModel, expectComposerText, recorded, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
@@ -114,7 +115,8 @@ try {
   await expect(agent, 'assistant panel').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await chooseAssistantModel(win, FIXTURE_TEXT_MODEL_LABEL, PREVIEW_PANEL)
 
-  const clipA = timelinePanel.locator('[data-testid="timeline-clip"]').first()
+  await timelinePanel.locator('[data-testid="timeline-clip"]').first().waitFor({ state: 'visible', timeout: DEFAULT_TIMEOUT_MS })
+  const clipA = await clipByTime(timelinePanel.locator('[data-testid="timeline-clip"]'), 0)
   const caption = timelinePanel.locator('[data-text-clip-id="caption-1"]').first()
   await expect(clipA, 'media clip rendered').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await expect(caption, 'caption clip rendered').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
@@ -229,7 +231,7 @@ try {
   await expect(queued, 'queued instruction').toBeVisible({ timeout: DEFAULT_TIMEOUT_MS })
   await clickOrFail(queued.getByRole('button', { name: /取消这条指令|Cancel this instruction/ }), 'cancel the queued instruction')
   await expectComposerText(input, reselectPrompt, 'draft restored into the composer')
-  const clipB = timelinePanel.locator('[data-testid="timeline-clip"]').nth(1)
+  const clipB = await clipByTime(timelinePanel.locator('[data-testid="timeline-clip"]'), 1)
   await clipB.click()
   await expect.poll(async () => (await chipTexts()).join('|'), { message: 'chip follows the new selection', timeout: DEFAULT_TIMEOUT_MS }).toContain('Reaction')
   const answer = fixture.expectText({ label: 'case four: send after reselect', match: (body) => flattenRequestText(body).includes(reselectPrompt),

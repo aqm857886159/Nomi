@@ -2,16 +2,18 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NomiImage } from '../../design/media'
 import type { TimelineClip } from '../timeline/timelineTypes'
-import type { ResolvedTimelineTransition } from '../timeline/timelineTransition'
+import { resolveOpacities, type ResolvedTimelineTransition } from '../timeline/timelineTransition'
 import { resolveClipFraming } from '../timeline/clipFraming'
 import { resolveTimelineClipPlaybackUrl } from '../timeline/timelinePlaybackUrl'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { cn } from '../../utils/cn'
-import { resolvePreviewMediaVolume } from '../timeline/clipAudio'
+import { useWorkbenchStore } from '../workbenchStore'
 import { framingToMediaStyle, mediaFitClass } from './previewMediaFraming'
-import { syncMediaElementAudio } from './previewMediaSync'
+import { PreviewVideoHost } from './PreviewMediaHost'
+import { isPlayInterruption } from './previewMediaSync'
+import { videoStageOverlay } from './previewVideoStagePlan'
 import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
 
 type StageSize = { width: number; height: number } | null
@@ -55,6 +57,19 @@ function TransitionFrame({
   const mediaStyle = framingToMediaStyle(framing, stageSize)
   const frame = playing ? playheadFrame : sampleFrame
 
+  const syncPlayback = React.useCallback((video: HTMLMediaElement) => {
+    if (!playing) {
+      if (!video.paused) video.pause()
+      return
+    }
+    void video.play().catch((error: unknown) => {
+      if (isPlayInterruption(error)) return
+      const message = error instanceof Error && error.message ? error.message : 'video play failed'
+      onPlaybackError?.(t('timelinePreview.videoPlayFailed', { message }))
+      onPlaybackStop?.()
+    })
+  }, [onPlaybackError, onPlaybackStop, playing, t])
+
   usePreviewVideoPlayheadSync(videoRef, {
     videoClip: clip.type === 'video' ? clip : null,
     videoUrl: heal.playbackUrl,
@@ -62,27 +77,8 @@ function TransitionFrame({
     fps,
     playing,
     seekEpoch,
+    syncPlayback,
   })
-
-  React.useEffect(() => {
-    const video = videoRef.current
-    if (!video) return
-    syncMediaElementAudio(video, resolvePreviewMediaVolume(clip, frame, volume, muted), muted)
-  }, [clip, frame, heal.playbackUrl, muted, volume])
-
-  React.useEffect(() => {
-    const video = videoRef.current
-    if (!video) return
-    if (!playing) {
-      if (!video.paused) video.pause()
-      return
-    }
-    void video.play().catch((error: unknown) => {
-      const message = error instanceof Error && error.message ? error.message : 'video play failed'
-      onPlaybackError?.(t('timelinePreview.videoPlayFailed', { message }))
-      onPlaybackStop?.()
-    })
-  }, [heal.playbackUrl, onPlaybackError, onPlaybackStop, playing, t])
 
   React.useEffect(() => {
     if (heal.healingText) onPlaybackError?.(heal.healingText)
@@ -100,12 +96,16 @@ function TransitionFrame({
           style={mediaStyle}
         />
       ) : heal.playbackUrl ? (
-        <video
+        <PreviewVideoHost
           ref={videoRef}
+          stageRole="visible"
+          clip={clip}
+          playing={playing}
+          playheadFrame={frame}
+          volume={volume}
+          muted={muted}
           className={cn('absolute inset-0 h-full w-full select-none', mediaFitClass(framing))}
           src={heal.playbackUrl}
-          crossOrigin="use-credentials"
-          muted={muted}
           playsInline
           preload="auto"
           style={mediaStyle}
@@ -116,6 +116,68 @@ function TransitionFrame({
           onLoadedMetadata={heal.onLoadedMetadata}
         />
       ) : null}
+    </div>
+  )
+}
+
+// DOM 始终按出片、入片排序。主视频保持入片合成状态稳定，只改变上方停帧和黑幕。
+export function PreviewStageLayer({ resolved, playing, zIndex, outgoingOnTop = false, children }: {
+  resolved: ResolvedTimelineTransition | null
+  playing: boolean
+  zIndex: number
+  outgoingOnTop?: boolean
+  children: React.ReactNode
+}): JSX.Element {
+  const layerRef = React.useRef<HTMLDivElement>(null)
+  const blackRef = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => {
+    const layer = layerRef.current
+    if (!resolved || !layer) return
+    const outgoing = layer.children[0] as HTMLElement
+    const incoming = layer.children[1] as HTMLElement
+    const { startFrame, endFrame, transition } = resolved
+    const progressAt = (frame: number) => frame >= startFrame && frame < endFrame
+      ? (frame - startFrame) / (endFrame - startFrame)
+      : undefined
+    const apply = (progress: number) => {
+      const blend = resolveOpacities(transition.type, progress)
+      layer.dataset.transitionProgress = progress.toFixed(3)
+      if (outgoingOnTop) {
+        const overlay = videoStageOverlay(blend)
+        outgoing.style.opacity = String(overlay.outgoing)
+        if (blackRef.current) blackRef.current.style.opacity = String(overlay.black)
+      } else {
+        outgoing.style.opacity = String(blend.outgoingOpacity)
+        incoming.style.opacity = String(blend.incomingOpacity)
+      }
+    }
+    // 首次绘制前只写一次。播放时取最新帧，暂停时覆盖上次订阅留在 DOM 上的进度。
+    const liveProgress = playing ? progressAt(useWorkbenchStore.getState().timelinePlayheadFrame) : undefined
+    apply(liveProgress ?? resolved.progress)
+    if (!playing) return
+    return useWorkbenchStore.subscribe((state, prev) => {
+      if (state.timelinePlayheadFrame === prev.timelinePlayheadFrame) return
+      const progress = progressAt(state.timelinePlayheadFrame)
+      if (progress !== undefined) apply(progress)
+    })
+  }, [playing, resolved, outgoingOnTop])
+
+  return (
+    <div
+      ref={layerRef}
+      className={cn(
+        'absolute inset-0 overflow-hidden pointer-events-none',
+        resolved && 'workbench-preview-transition',
+        resolved && (resolved.backdrop === 'black' ? 'bg-black' : 'bg-[var(--nomi-paper)]'),
+      )}
+      data-transition-type={resolved?.transition.type}
+      data-transition-progress={resolved?.progress.toFixed(3)}
+      style={{ zIndex }}
+    >
+      {children}
+      {outgoingOnTop && resolved?.backdrop === 'black' && (
+        <div ref={blackRef} className="absolute inset-0 z-[1] bg-black" aria-hidden="true" />
+      )}
     </div>
   )
 }
@@ -148,16 +210,7 @@ export function TimelineTransitionLayer({
   onPlaybackStop,
 }: TimelineTransitionLayerProps): JSX.Element {
   return (
-    <div
-      className={cn(
-        'workbench-preview-transition absolute inset-0 overflow-hidden pointer-events-none',
-        resolved.backdrop === 'black' ? 'bg-black' : 'bg-[var(--nomi-paper)]',
-      )}
-      data-transition-type={resolved.transition.type}
-      data-transition-progress={resolved.progress.toFixed(3)}
-      style={{ zIndex }}
-      aria-hidden="true"
-    >
+    <PreviewStageLayer resolved={resolved} playing={playing} zIndex={zIndex}>
       <TransitionFrame
         clip={resolved.fromClip}
         opacity={resolved.outgoingOpacity}
@@ -186,6 +239,6 @@ export function TimelineTransitionLayer({
         onPlaybackError={onPlaybackError}
         onPlaybackStop={onPlaybackStop}
       />
-    </div>
+    </PreviewStageLayer>
   )
 }

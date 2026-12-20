@@ -17,7 +17,7 @@ import { VIEWPORT_THEMES, type DirectorViewportTheme } from '../sceneTheme'
 const DEFAULT_SKY = VIEWPORT_THEMES.default.skyColor
 
 export function SkyGround({ theme }: { theme: DirectorViewportTheme }): JSX.Element {
-  const { scene } = useThree()
+  const { scene, invalidate } = useThree()
   const sceneConfig = useDirectorStore((state) => state.activeScene().sceneConfig)
   // 泼溅 / 全景显现中天空盖黑，显现结束恢复
   const backdrop = useDirectorStore((state) => state.revealBackdropCount > 0)
@@ -32,10 +32,11 @@ export function SkyGround({ theme }: { theme: DirectorViewportTheme }): JSX.Elem
 
   React.useEffect(() => {
     scene.background = new THREE.Color(backdrop ? 0x000000 : skyColor)
+    invalidate()
     return () => {
       scene.background = null
     }
-  }, [backdrop, scene, skyColor])
+  }, [backdrop, invalidate, scene, skyColor])
 
   React.useLayoutEffect(() => {
     for (const helper of [groundRef.current, gridGroupRef.current]) {

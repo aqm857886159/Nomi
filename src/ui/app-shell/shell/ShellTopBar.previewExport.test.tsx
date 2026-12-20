@@ -67,8 +67,6 @@ vi.mock('../../../workbench/project/projectCanvasReadSurface', () => ({
 
 const state = vi.hoisted(() => ({
   timeline: { version: 1, fps: 30, scale: 1, playheadFrame: 0, tracks: [], textClips: [] } as TimelineState,
-  exportResolution: '1080p' as '1080p' | '720p',
-  exportQuality: 'standard' as const,
   selectedTextClipId: '',
   selectedTimelineClipIds: [] as string[],
   timelinePlaying: false,
@@ -108,7 +106,6 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
     currentLocale = 'en'
     useRealTranslations = false
     state.timeline = createDefaultTimeline()
-    state.exportResolution = '1080p'
     resetPreviewExportState()
   })
 
@@ -137,12 +134,12 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
     expect(exportMarkup().button).toContain('aria-label="导出 MP4"')
     expect(exportMarkup().button).toContain('导出 MP4 · 1080p')
 
-    state.exportResolution = '720p'
+    state.timeline.resolution = '720p'
     expect(exportMarkup().button).toContain('aria-label="导出 MP4"')
     expect(exportMarkup().button).toContain('导出 MP4 · 720p')
 
     currentLocale = 'en'
-    state.exportResolution = '1080p'
+    state.timeline.resolution = '1080p'
     expect(exportMarkup().button).toContain('aria-label="Export MP4"')
     expect(exportMarkup().button).toContain('Export MP4 · 1080p')
   })

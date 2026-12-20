@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { expect } from '../../ux/_assert.mjs'
 import { canvasFitViewButton, canvasSetZoomPercent } from '../../ux/_shell.mjs'
 import { waitForCanvasViewportSettled } from '../../ux/_canvasHit.mjs'
+import { DRIVER_EVIDENCE_ROOT } from '../../ux/_walkEvidence.mjs'
 
 export const IDLE_K = 12
 // Reserved measurement only: a future approved spinner must use the same draw/animation census.
@@ -101,18 +102,23 @@ export async function generationIdle(page, ctx) {
   try {
     await ensureGenerationIdle(page, ctx)
   } catch (error) {
-    if (process.env.GENERATION_IDLE_RAW_OUT) {
-      const dir = process.env.GENERATION_IDLE_RAW_OUT
-      fs.mkdirSync(dir, { recursive: true })
-      const setup = await page.evaluate(() => ({
-        nodes: window.__nomiCanvasStore.getState().nodes.map(node => ({ id: node.id, title: node.title, status: node.status, position: node.position, progress: node.progress, runs: node.runs })),
-        viewport: document.querySelector('.react-flow__viewport')?.getAttribute('style'),
-        waiting: document.querySelectorAll('[data-generation-waiting]').length,
-        mounted: document.querySelectorAll('.react-flow__node').length,
-      }))
-      fs.writeFileSync(path.join(dir, 'setup-failure.json'), JSON.stringify({ error: String(error?.stack || error), jobs: ctx.extras.provider.jobs, ...setup }, null, 2))
-      await page.screenshot({ path: path.join(dir, 'setup-failure.png') })
-    }
+    // 准备阶段红了一律留证据（2026-12-17：夜跑 :74 等不到供应商收单，红日志无从分辨「点击没触发提交」还是「提交没到夹具」）。
+    // 默认落在系统临时区的驱动证据目录，夜跑红了收图（scripts/nightly-walk-summary.mjs --failure-shots）会按它归档；设了 GENERATION_IDLE_RAW_OUT 就落那里。
+    const dir = process.env.GENERATION_IDLE_RAW_OUT || path.join(os.tmpdir(), DRIVER_EVIDENCE_ROOT, 'generation-idle')
+    fs.mkdirSync(dir, { recursive: true })
+    const setup = await page.evaluate(() => ({
+      nodes: window.__nomiCanvasStore.getState().nodes.map(node => ({ id: node.id, title: node.title, status: node.status, position: node.position, progress: node.progress, runs: node.runs })),
+      // 「进行中的准备」在产品里是模块私有的（generationRunController 的 preparingSingleGeneration），页面读不到；这里记它的可见后果：生成钮的状态与反馈条文字。
+      generateButtons: [...document.querySelectorAll('[data-composer-host="canvas"] [data-bar-segment="generate"]')].map(el => ({ disabled: el.disabled || el.getAttribute('aria-disabled'), busy: el.getAttribute('aria-busy'), text: (el.textContent || '').trim().slice(0, 80), attrs: Object.fromEntries([...el.attributes].filter(attr => attr.name.startsWith('data-')).map(attr => [attr.name, attr.value])) })),
+      feedback: [...document.querySelectorAll('[role="alert"], [role="status"], [data-toast], [data-feedback]')].map(el => (el.textContent || '').trim().slice(0, 200)),
+      viewport: document.querySelector('.react-flow__viewport')?.getAttribute('style'),
+      waiting: document.querySelectorAll('[data-generation-waiting]').length,
+      mounted: document.querySelectorAll('.react-flow__node').length,
+    })).catch(snapshotError => ({ snapshotError: String(snapshotError?.message || snapshotError) }))
+    const snapshot = { error: String(error?.stack || error), jobs: ctx.extras.provider.jobs, postEvents: ctx.extras.provider.postEvents ?? null, ...setup }
+    fs.writeFileSync(path.join(dir, 'setup-failure.json'), JSON.stringify(snapshot, null, 2))
+    console.log(`[generation-idle] 准备阶段失败，状态快照 ${path.join(dir, 'setup-failure.json')}：${JSON.stringify({ jobs: snapshot.jobs?.length, nodes: snapshot.nodes?.filter(node => node.runs?.length || node.status !== 'success').map(node => ({ id: node.id, status: node.status, runs: node.runs?.length })), generateButtons: snapshot.generateButtons })}`)
+    await page.screenshot({ path: path.join(dir, 'setup-failure.png') }).catch(shotError => console.log(`[generation-idle] 失败截图没截成：${shotError?.message || shotError}`))
     throw error
   }
   await canvasSetZoomPercent(page, 60)

@@ -19,7 +19,7 @@ export type FrameTimelineMember = {
   rect: { x: number; y: number; width: number; height: number }
 }
 
-export type FrameTimelineUnit = {
+type FrameTimelineUnit = {
   nodeId: string
   /** 采纳桥要一个排序键；这里给的是阅读序的名次（0,1,2…），不是镜号。 */
   shotIndex: number
@@ -31,7 +31,16 @@ export type FrameTimelinePlan = {
   skipped: Array<{ nodeId: string; reason: FrameTimelineSkipReason }>
 }
 
-export type FrameTimelineSkipReason = 'not_moving_image' | 'no_result'
+type FrameTimelineSkipReason = 'not_moving_image' | 'no_result'
+
+export type FrameTimelineDisabledKind = FrameTimelineSkipReason | 'empty' | 'mixed'
+
+export function frameTimelineDisabledKind(plan: FrameTimelinePlan): FrameTimelineDisabledKind | null {
+  if (plan.units.length) return null
+  const first = plan.skipped[0]?.reason
+  if (!first) return 'empty'
+  return plan.skipped.some(item => item.reason !== first) ? 'mixed' : first
+}
 
 /** 「这东西是一段画面吗」——视频执行种类，或剪辑节点（剪辑没有 executionKind，是合成产物）。 */
 export function isFrameTimelineEligibleKind(node: GenerationCanvasNode): boolean {

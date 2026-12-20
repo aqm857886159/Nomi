@@ -21,13 +21,14 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { REPO_ROOT } from './design-lab/labStates.mjs'
 import { assertLabPortOwnership, labPortFor } from './design-lab/labServer.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const ROLE = 'walk-composer-params'
 const HOST = '127.0.0.1'
 const PORT = labPortFor(ROLE)
 const BASE = `http://${HOST}:${PORT}`
 const SCREEN = 'node-composer-bar'
-const EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-11-14-composer-params')
+const EVIDENCE_DIR = walkEvidenceDir()
 const WITH_EVIDENCE = process.env.EVIDENCE !== '0'
 const WITH_MATRIX = process.env.MATRIX !== '0'
 const RUNS = [{ lang: 'zh', locale: 'zh-CN', scheme: 'light' }, { lang: 'en', locale: 'en', scheme: 'dark' }]
@@ -106,7 +107,7 @@ const readFacts = (page) => page.evaluate(([cardSel, footerSel, panelSel]) => {
     footerOverflow: footer ? footer.scrollWidth > footer.clientWidth + 1 : null,
     tools: footer?.querySelectorAll('[data-bar-segment="prompt-tools"] button:not([data-advanced-settings-toggle])').length ?? 0,
     send: footer?.querySelectorAll('[data-bar-segment="generate"]').length ?? 0,
-    summary: summary ? { text: summary.getAttribute('data-parameter-summary') ?? '', title: summary.getAttribute('title') ?? '', cramped: summary.getAttribute('data-parameter-summary-cramped') === 'true' } : null,
+    summary: summary ? { text: summary.getAttribute('data-parameter-summary') ?? '', title: summary.getAttribute('title') ?? '' } : null,
     toggle: toggle ? { label: toggle.getAttribute('aria-label') ?? '', changed: toggle.getAttribute('data-advanced-settings-changed') === 'true', inFooter: Boolean(toggle.closest('[data-node-composer-footer]')) } : null,
     advanced: advanced ? { ...box(advanced), rows: [...advanced.querySelectorAll('[data-advanced-setting]')].map((el) => el.getAttribute('data-advanced-setting')), marks: [...advanced.querySelectorAll('[data-parameter-help]')].map((el) => el.getAttribute('aria-label') ?? '') } : null,
     panel: panel ? { ...box(panel), rows: panelRows.length, keys: [...panel.querySelectorAll('[data-agent-parameter-control]')].map((el) => el.getAttribute('data-agent-parameter-control')), scrolls: scroller ? scroller.scrollHeight > scroller.clientHeight + 1 : null, text: panel.textContent ?? '' } : null,
@@ -137,7 +138,7 @@ try {
         check(`board:ComposerParams/bar.mode · 没放输入写文生视频 · ${tag}`, modeText === t('generationCommon.modeMenu.name.text'), String(modeText))
         // 600 宽：中文三个值都在（560 时差 6 像素会少比例）；英文按便签 T5「720p · 5s」和今天一样，至少两个值。
         const parts = (f.summary?.text ?? '').split(' · ').filter(Boolean)
-        check(`board:ComposerParams/bar.params · 600 宽中文三个值都在、英文至少两个 · ${tag}`, Boolean(f.summary) && !f.summary.cramped && parts.length >= (lang === 'zh' ? 3 : 2), JSON.stringify(f.summary))
+        check(`board:ComposerParams/bar.params · 600 宽中文三个值都在、英文至少两个 · ${tag}`, Boolean(f.summary) && parts.length >= (lang === 'zh' ? 3 : 2), JSON.stringify(f.summary))
         check(`board:ComposerParams/bar.tools · 提示词三颗 · ${tag}`, f.tools === 3, String(f.tools))
         check(`board:ComposerParams/bar.send · ${tag}`, f.send === 1, String(f.send))
         check(`board:ComposerParams/bar.advanced · 底栏里、读屏名「高级设置」、没改动时不带点 · ${tag}`, Boolean(f.toggle) && f.toggle.inFooter && f.toggle.label === t('generationCommon.parameters.advanced') && !f.toggle.changed, JSON.stringify(f.toggle))
@@ -329,7 +330,9 @@ try {
   }
 
   // ── ③b 边界：真实最窄的分镜行（窗口 700，行宽 598）× 名字最长的视频模型 × 最长方式名 ──
-  // 谁留下按重要性清单（模型名 > 方式名 > 摘要的值 > 钮上的字，放不下的跳过）：这一格一定有东西在收；底栏不溢出、不折行，摘要不截半个值。
+  // 谁留下按重要性清单（模型名 > 方式名 > 摘要的值 > 钮上的字，放不下的跳过）：这一格一定有东西在收或整组折了行；
+  // 底栏不溢出，模型名不省略，摘要不截半个值；一行放不下就整组折成两行、不出第三行，生成钮在最后一行最右
+  // （2026-12-20 D-1220-bar-wrap-full-name，替掉「不折行、最后省略模型名」）。
   for (const { lang, scheme } of RUNS) {
     const state = `sbl-yield-narrowest-longest-${lang}`
     const { page, context } = await open(state, { lang, scheme, screen: 'storyboard-reuse' })
@@ -340,90 +343,103 @@ try {
       const shown = (summary?.getAttribute('data-parameter-summary') ?? '').split(' · ').filter(Boolean)
       const full = (summary?.getAttribute('title') ?? '').split(' · ').filter(Boolean)
       const selects = footer.querySelectorAll('[data-bar-segment="model-params"] button[aria-haspopup="listbox"]')
-      const modelText = selects[0]?.querySelector('span.truncate')
-      // 屏上在收的件（从屏上读）：钮只剩 ↑、摘要少了值、方式格只剩图标、模型名被截。
+      const modelText = selects[0]?.querySelector('[data-nomi-select-text]')
+      // 屏上在收的件（从屏上读）：钮只剩 ↑、摘要少了值、方式格只剩图标。
       const yielded = [
         footer.querySelector('[data-icon-only]') && 'send',
         shown.length < full.length && 'summary',
-        selects[1] && !selects[1].querySelector('span.truncate') && 'mode',
-        modelText && modelText.scrollWidth > modelText.clientWidth + 0.5 && 'model',
+        selects[1] && !selects[1].querySelector('[data-nomi-select-text]') && 'mode',
       ].filter(Boolean)
+      // 行数：底栏可点的件按竖直中线分组（同 composer-bar-wrap-goals.walk.mjs）；生成钮在最后一行最右。
+      const cells = [...footer.querySelectorAll('button, [role="button"]')].map((el) => el.getBoundingClientRect()).filter((r) => r.width >= 4 && r.height >= 4)
+      const mids = []
+      for (const r of cells) { const mid = (r.top + r.bottom) / 2; if (!mids.some((y) => Math.abs(y - mid) < 6)) mids.push(mid) }
+      const fr = footer.getBoundingClientRect()
+      const send = footer.querySelector('[data-bar-segment="generate"]')?.getBoundingClientRect()
       return {
         yielded,
+        wrapped: footer.hasAttribute('data-node-composer-footer-wrapped'),
+        rows: mids.length,
+        sendLastRight: Boolean(send) && send.right >= fr.right - 1 && !cells.some((r) => r.top > send.bottom - 1),
         overflow: footer.scrollWidth > footer.clientWidth + 1,
-        tall: Math.round(footer.getBoundingClientRect().height) > 32,
+        modelClipped: Boolean(modelText) && modelText.scrollWidth > modelText.clientWidth + 0.5,
         midCut: shown.some((value) => !full.includes(value)),
-        width: Math.round(footer.getBoundingClientRect().width),
+        width: Math.round(fr.width),
       }
     })
     report.storyboard.push({ state, lang, ...facts })
-    check(`边界 · ${state}：底栏在收（屏上至少一件按清单收了）、不溢出、不折行、摘要不截半个值`, Boolean(facts) && facts.yielded.length > 0 && !facts.overflow && !facts.tall && !facts.midCut, JSON.stringify(facts))
+    check(`边界 · ${state}：底栏在收或整组折行、不溢出、模型名不省略、摘要不截半个值、一行放不下才折且只折两行、生成钮在最后一行最右`, Boolean(facts) && (facts.yielded.length > 0 || facts.wrapped) && !facts.overflow && !facts.modelClipped && !facts.midCut && facts.rows === (facts.wrapped ? 2 : 1) && facts.sendLastRight, JSON.stringify(facts))
     await shot(page, `${state}-${scheme}`)
     await context.close()
   }
 
-  // ── ③c 分镜行 / 参考卡全目录：真实最窄的行宽下（窗口 700：行宽 598 → 底栏 342；窗口 1060–1100 停靠 Agent：行宽 650 → 底栏 394）──
+  // ── ③c 分镜行 / 参考卡全目录：真实最窄的行宽下（整片画幅 16:9，窗口 700：行宽 598 → 底栏 342；窗口 1060–1100 停靠 Agent：行宽 650 → 底栏 394）──
   // 宽度传的是真窗的行宽 / 参考区宽，取景框边框和实验室外边距由量具自己补，参考卡底栏和真窗一样宽。
-  // 每个档案一行的目录 × 每种方式；判：底栏不溢出、不折行，摘要格不缩（不出「Param…」、不截半个值），
-  // 常见模型的名字完整；方式格：档案有两种以上方式就有（分镜的方式是方案写明的，图片镜和参考卡也要切得回去）。
+  // 每个档案一行的目录 × 每种方式；判：底栏不溢出，一行放不下才整组折、只折两行（2026-12-20 D-1220-bar-wrap-full-name），
+  // 摘要格不缩（不出「Param…」、不截半个值），模型名一格都不省略；方式格：档案有两种以上方式就有（分镜的方式是方案写明的，图片镜和参考卡也要切得回去）。
   if (WITH_MATRIX) {
     // 真窗实测的四个常见模型（窗口 700 下名字一格不省略，协调裁决甲的前提）。
     const FOUR = /^(seedance-2\.5-apimart|kling-v4-flash|veo3\.1-fast-official|gpt-image-2\.5-flare)\//
     const COMMON = /^(seedance-2\.5-apimart|seedance-2-apimart|kling-v4|kling-v4-flash|veo-3\.1|veo3\.1-fast-official|veo3\.1-quality-official|gpt-image-2|gpt-image-2\.5-flare|gpt-image-2\.6-flare|nano-banana|nano-banana-2|gemini-nano-banana-2\.1)\//
-    // 2026-11-15 用户定「先合」：图片镜的方式格退回来之后没有图标可让（让位第 ③ 步只能保留文字），英文方式名长，
-    // 行宽 598 下这 6 个常见图片模型的名字会被省略（title 全名）。等「方式按输入现算」那一刀让图片方式格消失时收回。
-    // 这张名单只减不增：只认英文、只认行宽 598、只认下面这 16 格；多一格就红。
-    const EN_IMAGE_MODE_CLIPPED = new Set([
-      'shot:gpt-image-2/t2i@598', 'shot:gpt-image-2/i2i@598', 'anchor:gpt-image-2/t2i@598',
-      'shot:nano-banana-2/t2i@598', 'anchor:nano-banana-2/t2i@598',
-      'shot:nano-banana/t2i@598', 'anchor:nano-banana/t2i@598',
-      'shot:gpt-image-2.5-flare/t2i@598', 'shot:gpt-image-2.5-flare/i2i@598', 'anchor:gpt-image-2.5-flare/t2i@598',
-      'shot:gpt-image-2.6-flare/t2i@598', 'shot:gpt-image-2.6-flare/i2i@598', 'anchor:gpt-image-2.6-flare/t2i@598',
-      'shot:gemini-nano-banana-2.1/t2i@598', 'shot:gemini-nano-banana-2.1/i2i@598', 'anchor:gemini-nano-banana-2.1/t2i@598',
-    ])
-    const allowedClip = (lang, id) => lang === 'en' && EN_IMAGE_MODE_CLIPPED.has(id)
     for (const { lang, scheme, locale } of RUNS) {
       const modeLabel = uiTextWith(locale, 'generationCommon.modeMenu.heading')
       const { page, context } = await open('sbl-yield-matrix', { lang, scheme, screen: 'storyboard-reuse' })
       await page.waitForFunction(() => Boolean(window.__sblYield), null, { timeout: stationTimeout({ operations: 2 }) })
-      const tally = { cells: 0, overflow: [], tall: [], summarySqueezed: [], commonClipped: [], clippedUntitled: [], modeRule: [], modelClipped: 0, footerWidths: {}, fourAt598: [] }
-      for (const width of [598, 650]) {
-        const combos = await page.evaluate((w) => window.__sblYield.combos(w), width)
+      const tally = { cells: 0, overflow: [], rows: [], summarySqueezed: [], commonClipped: [], modelClippedCells: [], modeRule: [], modelClipped: 0, wrapped: 0, footerWidths: {}, fourAt598: [], sendLost: [], modeGlyphWide: [], generatedCommon: 0 }
+      const sendLabel = uiTextWith(locale, 'storyboardEditor.frame.generate')
+      // 598 / 650 全目录；716（窗口 1280 + Agent 面板的行宽，默认窗口）与 900（≥ 740 的宽行）只摆常见模型。
+      for (const [width, onlyCommon] of [[598, false], [650, false], [716, true], [900, true]]) {
+        const combos = (await page.evaluate((w) => window.__sblYield.combos(w), width)).filter((c) => !onlyCommon || COMMON.test(`${c.archetypeId}/`))
         for (const combo of combos) {
-          const id = `${combo.host}:${combo.archetypeId}/${combo.modeId}@${combo.width}`
+          const id = `${combo.host}:${combo.archetypeId}/${combo.modeId}@${combo.width}${combo.generated ? '+done' : ''}`
           await page.evaluate((c) => window.__sblYield.set(c), combo)
           const ready = await page.waitForFunction((want) => { const h = document.querySelector('[data-sbl-yield]'); return h?.getAttribute('data-sbl-yield') === want && Boolean(h.querySelector('[data-node-composer-footer]')) }, id, { timeout: stationTimeout({ operations: 1 }) }).then(() => true).catch(() => false)
           if (!ready) { tally.overflow.push(`${id}（没画出底栏）`); continue }
           await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-          const f = await page.evaluate((label) => {
+          const f = await page.evaluate(({ label, sendText }) => {
             const footer = document.querySelector('[data-sbl-yield] [data-node-composer-footer]')
             const summary = footer.querySelector('[data-parameter-summary]')
             const squeezed = (el) => Boolean(el) && [el, ...el.querySelectorAll('span')].some((node) => node.scrollWidth > node.clientWidth + 1)
             const model = footer.querySelector('[data-bar-segment="model-params"] button, button[title]')
             const shown = (summary?.getAttribute('data-parameter-summary') ?? '').split(' · ').filter(Boolean)
             const full = (summary?.getAttribute('title') ?? '').split(' · ').filter(Boolean)
+            // 行数：底栏可点的件按竖直中线分组（同 composer-bar-wrap-goals.walk.mjs）。
+            const mids = []
+            for (const r of [...footer.querySelectorAll('button, [role="button"]')].map((el) => el.getBoundingClientRect()).filter((r) => r.width >= 4 && r.height >= 4)) {
+              const mid = (r.top + r.bottom) / 2
+              if (!mids.some((y) => Math.abs(y - mid) < 6)) mids.push(mid)
+            }
             return {
               overflow: footer.scrollWidth > footer.clientWidth + 1,
-              tall: Math.round(footer.getBoundingClientRect().height) > 32,
+              wrapped: footer.hasAttribute('data-node-composer-footer-wrapped'),
+              rows: mids.length,
               summarySqueezed: squeezed(summary) || shown.some((value) => !full.includes(value)),
               modelClipped: [...footer.querySelectorAll('*')].some((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth && !summary?.contains(el)),
               hasMode: footer.querySelectorAll(`button[aria-label="${label}"]`).length > 0,
               model: model?.textContent?.trim() ?? '',
-              modelTitled: [...footer.querySelectorAll('[title]')].some((el) => !summary?.contains(el) && (el.getAttribute('title') ?? '').trim().length > 0),
               footerWidth: Math.round(footer.getBoundingClientRect().width),
+              sendShown: (footer.querySelector('[data-bar-segment="generate"]')?.textContent ?? '').includes(sendText),
+              modeButton: (() => { const b = footer.querySelector(`button[aria-label="${label}"]`); return b ? { glyphs: b.querySelectorAll('svg').length, text: (b.textContent ?? '').trim() } : null })(),
             }
-          }, modeLabel)
+          }, { label: modeLabel, sendText: sendLabel })
           tally.cells += 1
           const key = id.split(':')[1]
+          if (combo.generated && COMMON.test(key)) tally.generatedCommon += 1
+          // 默认窗口（行宽 716）与宽行（≥ 740）的图片镜：发送钮的字是主按钮的标签、最后才让；方式格展开态只有字（唯一的 svg 是下拉小箭头），与 main 逐格同宽。
+          if (width >= 716 && !combo.generated && combo.kind === 'image' && combo.host === 'shot' && COMMON.test(key)) {
+            if (!f.sendShown) tally.sendLost.push(id)
+            if (f.modeButton && (f.modeButton.glyphs > 1)) tally.modeGlyphWide.push(`${id}（svg ${f.modeButton.glyphs}，字「${f.modeButton.text}」）`)
+          }
           tally.footerWidths[`${combo.host}@${width}`] = f.footerWidth
-          if (width === 598 && FOUR.test(key)) tally.fourAt598.push({ id, clipped: f.modelClipped && !allowedClip(lang, id) })
+          if (width === 598 && FOUR.test(key)) tally.fourAt598.push({ id, clipped: f.modelClipped })
           if (f.overflow) tally.overflow.push(id)
-          if (f.tall) tally.tall.push(id)
+          if (f.wrapped) tally.wrapped += 1
+          if (f.rows !== (f.wrapped ? 2 : 1)) tally.rows.push(`${id}（${f.rows} 行，折行=${f.wrapped}）`)
           if (f.summarySqueezed) tally.summarySqueezed.push(id)
           if (f.modelClipped) {
             tally.modelClipped += 1
-            if (COMMON.test(key) && !allowedClip(lang, id)) tally.commonClipped.push(id)
-            if (!f.modelTitled) tally.clippedUntitled.push(id)
+            if (COMMON.test(key)) tally.commonClipped.push(id)
+            tally.modelClippedCells.push(id)
           }
           // 方式格：视频镜、图片镜、参考卡一样，档案有两种以上方式就有（存成改图的图片镜要切得回文生图）。
           const archetypeModes = await page.evaluate((c) => window.__sblYield.modeCount(c.archetypeId), combo)
@@ -431,17 +447,20 @@ try {
           if (f.hasMode !== wantMode) tally.modeRule.push(`${id}（有方式格=${f.hasMode}）`)
         }
       }
-      report.storyboard.push({ what: 'sbl-yield-matrix', lang, ...tally, overflow: tally.overflow.length, tall: tally.tall.length })
-      console.log(`  分镜全目录 ${lang}：${JSON.stringify({ cells: tally.cells, modelClipped: tally.modelClipped, overflow: tally.overflow.length, tall: tally.tall.length, summarySqueezed: tally.summarySqueezed.length, commonClipped: tally.commonClipped.length, modeRule: tally.modeRule.length })}`)
-      check(`边界 · 分镜行 / 参考卡全目录 ${lang}：最窄真实行宽下底栏不溢出、不折行 · ${tally.cells} 格`, tally.cells > 0 && !tally.overflow.length && !tally.tall.length, JSON.stringify([...tally.overflow, ...tally.tall].slice(0, 5)))
+      report.storyboard.push({ what: 'sbl-yield-matrix', lang, ...tally, overflow: tally.overflow.length, rows: tally.rows.length })
+      console.log(`  分镜全目录 ${lang}：${JSON.stringify({ cells: tally.cells, modelClipped: tally.modelClipped, overflow: tally.overflow.length, wrapped: tally.wrapped, rows: tally.rows.length, summarySqueezed: tally.summarySqueezed.length, commonClipped: tally.commonClipped.length, modeRule: tally.modeRule.length })}`)
+      check(`边界 · 分镜行 / 参考卡全目录 ${lang}：最窄真实行宽下底栏不溢出，一行放不下才整组折、只折两行 · ${tally.cells} 格（折行 ${tally.wrapped} 格）`, tally.cells > 0 && !tally.overflow.length && !tally.rows.length, JSON.stringify([...tally.overflow, ...tally.rows].slice(0, 5)))
       check(`边界 · 分镜行 / 参考卡全目录 ${lang}：摘要格不缩、不截半个值`, tally.cells > 0 && !tally.summarySqueezed.length, JSON.stringify(tally.summarySqueezed.slice(0, 5)))
-      check(`board:ComposerParams/bar.model · 分镜行 / 参考卡全目录 ${lang}：常见模型（Seedance / 可灵 / Veo / GPT Image / Nano Banana）名字完整（英文行宽 598 下 6 个图片模型的 16 格除外，名单只减不增）`, tally.cells > 0 && !tally.commonClipped.length, JSON.stringify(tally.commonClipped.slice(0, 5)))
-      check(`board:ComposerParams/bar.model · 分镜行 / 参考卡全目录 ${lang}：名字被省略的格都带 title（悬停看得到全名）· ${tally.modelClipped} 格`, !tally.clippedUntitled.length, JSON.stringify(tally.clippedUntitled.slice(0, 5)))
+      check(`board:ComposerParams/bar.model · 分镜行 / 参考卡全目录 ${lang}：常见模型（Seedance / 可灵 / Veo / GPT Image / Nano Banana）名字完整`, tally.cells > 0 && !tally.commonClipped.length, JSON.stringify(tally.commonClipped.slice(0, 5)))
+      check(`board:ComposerParams/bar.model · 分镜行 / 参考卡全目录 ${lang}：模型名一格都不省略（放不下就整组折行）`, tally.cells > 0 && !tally.modelClippedCells.length, JSON.stringify(tally.modelClippedCells.slice(0, 5)))
+      check(`board:ComposerParams/bar.send · 行宽 716（窗口 1280 + Agent 面板）/ 900：常见图片模型发送钮仍写「生成」· ${lang}`, tally.cells > 0 && !tally.sendLost.length, JSON.stringify(tally.sendLost.slice(0, 5)))
+      check(`board:ComposerParams/bar.mode · 行宽 716 / 900：图片方式格展开态只有字没有图标、收起态只有图标（展开态与 main 逐格同宽）· ${lang}`, tally.cells > 0 && !tally.modeGlyphWide.length, JSON.stringify(tally.modeGlyphWide.slice(0, 5)))
+      check(`board:ComposerParams/bar.model · 已生成态（「已生成」小标）下常见模型名在 598 / 650 / 716 完整（已含在上面「常见模型名字完整」里）· ${lang}`, tally.generatedCommon >= 12, `已生成态常见模型格 ${tally.generatedCommon}`)
       // 量具和真窗对得上：行宽 598 → 分镜行和参考卡底栏都是 342，行宽 650 → 394（真窗实测，差 ±2 内算对上）。
       const fw = tally.footerWidths
-      const calibrated = [['shot@598', 342], ['anchor@598', 342], ['shot@650', 394], ['anchor@650', 394]].every(([k, want]) => Math.abs((fw[k] ?? 0) - want) <= 2)
+      const calibrated = [['shot@598', 342], ['anchor@598', 342], ['shot@650', 394], ['anchor@650', 394], ['shot@716', 460]].every(([k, want]) => Math.abs((fw[k] ?? 0) - want) <= 2)
       check(`边界 · 分镜行 / 参考卡全目录 ${lang}：实验室底栏宽和真窗一致（598 → 342，650 → 394）`, calibrated, JSON.stringify(fw))
-      check(`board:ComposerParams/bar.model · 窗口 700（行宽 598）下四个常见模型（Seedance 2.5 / 可灵 4.0 Flash / Veo 3.1 Fast 官方 / GPT Image 2.5）名字不省略（英文下 GPT Image 2.5 的图片镜除外，见上面的名单）· ${lang}`, tally.fourAt598.length >= 4 && tally.fourAt598.every((c) => !c.clipped), JSON.stringify(tally.fourAt598.filter((c) => c.clipped).slice(0, 5)))
+      check(`board:ComposerParams/bar.model · 窗口 700（行宽 598）下四个常见模型（Seedance 2.5 / 可灵 4.0 Flash / Veo 3.1 Fast 官方 / GPT Image 2.5）名字不省略· ${lang}`, tally.fourAt598.length >= 4 && tally.fourAt598.every((c) => !c.clipped), JSON.stringify(tally.fourAt598.filter((c) => c.clipped).slice(0, 5)))
       check(`board:ComposerParams/storyboard.row · 分镜行 / 参考卡全目录 ${lang}：两种以上方式就有方式格（视频镜、图片镜、参考卡一样）`, tally.cells > 0 && !tally.modeRule.length, JSON.stringify(tally.modeRule.slice(0, 5)))
       await context.close()
     }
@@ -475,7 +494,7 @@ try {
             return { label: b.getAttribute('aria-label') || b.textContent?.trim() || '', left: r.left, right: r.right, top: r.top, bottom: r.bottom, h: Math.round(r.height), title: b.getAttribute('title') ?? '', clipped: b.scrollWidth > b.clientWidth + 1 || spans.some((sp) => sp.scrollWidth > sp.clientWidth + 1) }
           })
           const summary = footer.querySelector('[data-parameter-summary]')
-          return { cells, card: card && { left: card.left, right: card.right }, overflow: footer.scrollWidth > footer.clientWidth + 1, summary: summary ? { text: summary.getAttribute('data-parameter-summary') ?? '', title: summary.getAttribute('title') ?? '', cramped: summary.getAttribute('data-parameter-summary-cramped') === 'true' } : null }
+          return { cells, card: card && { left: card.left, right: card.right }, overflow: footer.scrollWidth > footer.clientWidth + 1, summary: summary ? { text: summary.getAttribute('data-parameter-summary') ?? '', title: summary.getAttribute('title') ?? '' } : null }
         }, [FOOTER])
         const sorted = [...f.cells].sort((a, b) => a.left - b.left)
         const overlaps = sorted.slice(1).filter((cell, index) => sorted[index].right - cell.left > 0.5).length

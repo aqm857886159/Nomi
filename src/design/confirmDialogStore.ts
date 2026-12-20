@@ -1,6 +1,6 @@
 // confirmDialog 的指令层（与 ConfirmDialogHost 组件分文件：react-refresh 要求
 // 组件文件只导出组件）。API 说明见 confirmDialog.tsx 头注释。
-export type DialogKind = 'confirm' | 'alert' | 'prompt'
+type DialogKind = 'confirm' | 'alert' | 'prompt'
 export type DialogTone = 'default' | 'info' | 'danger'
 
 export type DialogRequest = {

@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NomiEvent } from '../../events/types'
-import { readModelSettingsAccount } from './vendorAccountBalance'
+import { readModelSettingsAccount, readVendorAccountBalance } from './vendorAccountBalance'
 import { readModelUnitPrices, summarizeModelUsage, UNIT_PRICE_MODEL_KEYS } from './modelSettingsUsage'
-import { publicPriceFor, publicPriceGap } from './vendorPricePreview'
-import recorded from '../../../tests/fixtures/apimart/media-pricing-api.json'
+import { quoteReferenceSpec } from './vendorPricePreview'
+import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
 
 import { buildWorld } from '../../../tests/world'
+import { readCatalog } from '../../catalog/catalogStore'
+import { probeDirectKeyCredential } from '../../catalog/directKeyCredential'
 import * as secrets from '../../catalog/secrets'
 import * as transport from '../../vendor/vendorBaseFallback'
 
@@ -41,19 +43,21 @@ describe('local generation receipts', () => {
     const world = buildWorld({ projects: [] })
     const restore = world.activate()
     try {
-      const rows = await readModelUnitPrices('apimart', async query => {
-        const detail = recorded.models[query.modelId as keyof typeof recorded.models]
-        const quote = publicPriceFor(query, detail, query.kind === 'image' ? recorded.list : null, 'recorded')
-        return { quote, gap: quote ? null : publicPriceGap(detail) }
-      })
+      const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, '2026-11-08T00:00:00Z').state
+      // 设置页和发送键同一个价目主人：参考规格一行一个价，或一个原因（同一份入仓快照，不联网）。
+      const rows = readModelUnitPrices('apimart', query => quoteReferenceSpec(query, catalog))
       // A key the catalog does not carry silently drops its row; every reference key must resolve.
       expect(rows.map(r => r.modelKey)).toEqual([...UNIT_PRICE_MODEL_KEYS])
-      expect(rows.map(({ modelKey, credits, basis, gap }) => ({ modelKey, credits, basis, gap }))).toEqual([
-        { modelKey: 'gpt-image-2.6-flare', credits: expect.closeTo(0.34776, 9), basis: 'output-estimate', gap: null },
-        { modelKey: 'gpt-image-2', credits: expect.closeTo(0.085, 9), basis: null, gap: null },
-        { modelKey: 'gemini-nano-banana-2.1', credits: null, basis: null, gap: 'token' },
-        { modelKey: 'doubao-seedance-2.5', credits: null, basis: null, gap: 'tiered' },
-      ])
+      for (const row of rows) {
+        expect(row.preview, row.modelKey).not.toBeNull()
+        expect(row.preview!.asOf ?? 'catalog', row.modelKey).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      }
+      const byKey = Object.fromEntries(rows.map(r => [r.modelKey, r.preview]))
+      expect(byKey['gpt-image-2.6-flare']).toMatchObject({ kind: 'output-estimate' })
+      expect(byKey['gpt-image-2']).toMatchObject({ kind: 'estimate' })
+      expect(byKey['gemini-nano-banana-2.1']).toMatchObject({ kind: 'rough', basis: 'official-token', sourceReason: 'token' })
+      // 目录键 doubao-seedance-2.5 与真请求同一规范化成价目里的 seedance-2.5；没规范化会落成「价目未收录」。
+      expect(byKey['doubao-seedance-2.5']).toMatchObject({ kind: 'estimate', credits: 2.16 })
     } finally { restore(); world.cleanup() }
   })
   it('makes no network request for other vendors', async () => {
@@ -61,6 +65,28 @@ describe('local generation receipts', () => {
     expect(await readModelSettingsAccount('kie', true)).toBeNull()
     expect(request).not.toHaveBeenCalled()
   })
+})
+
+it('shares a single bare balance read across settings, credential save and send without inferring a key quota', async () => {
+  const vendorKey = 'metaso'
+  const key = { vendorKey, apiKey: 'fixture-only', enc: 'safeStorage', enabled: true }
+  const world = buildWorld({ encryptedApiKeys: { [vendorKey]: key }, projects: [] })
+  const restore = world.activate()
+  try {
+    const apiKey = 'metaso-loopback-test-key'
+    const vendor = readCatalog().vendors.find(row => row.key === vendorKey)!
+    vi.mocked(secrets.decryptApiKeyRecord).mockReturnValue(apiKey)
+    const reads = vi.mocked(transport.fetchVendorWithBaseFallback).mockClear().mockResolvedValue(Response.json({ balance: 0 }))
+    const [settings, account, probe] = await Promise.all([
+      readModelSettingsAccount(vendorKey, true), readVendorAccountBalance({ vendorKey }),
+      probeDirectKeyCredential(vendor, apiKey, { fetchImpl: (url, init) => reads(String(url), init ?? {}) }),
+    ])
+    expect(probe).toBe('saved')
+    expect(reads).toHaveBeenCalledTimes(1)
+    expect(settings).toMatchObject({ accountCredits: 0, keyCredits: null, unlimited: false, quotaStaleSince: null })
+    expect(account).toMatchObject({ remainCredits: 0 })
+    expect(await probeDirectKeyCredential(vendor, apiKey, { fetchImpl: async () => new Response(null, { status: 401 }) })).toBe('invalid-key')
+  } finally { restore(); world.cleanup(); vi.mocked(transport.fetchVendorWithBaseFallback).mockReset() }
 })
 
 describe('APIMart account snapshot', () => {

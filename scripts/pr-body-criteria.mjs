@@ -106,9 +106,9 @@ export function resolveJudgementStage(env = process.env, argv = []) {
 const VERDICT_FORMAT_HINT = '报告第一行要以『通过』或『不通过』开头，例：通过：<一句话>；复验写『通过（复验）：…』'
 const OPEN_BLOCKER = /(?:仍有|尚有|还有|存在|未解除的?|未关闭的?)\s*阻断|阻断\s*[:：]\s*(?!无|0|没有)\S/
 export function classifyAcceptanceVerdict(text) {
-  const first = String(text ?? '').split(/\r?\n/, 1)[0].replace(/^[\s#>*「]+/u, '')
+  const first = String(text ?? '').split(/\r?\n/, 1)[0].replace(/^[\s#>*「`]+/u, '')
   if (first.startsWith('不通过')) return { verdict: 'fail', blocked: true }
-  if (/^通过(?=$|[\s\p{P}])/u.test(first)) return { verdict: 'pass', blocked: OPEN_BLOCKER.test(first) }
+  if (/^通过(?=$|[\s\p{P}`])/u.test(first)) return { verdict: 'pass', blocked: OPEN_BLOCKER.test(first) }
   return { verdict: 'unknown', blocked: false }
 }
 
@@ -121,7 +121,7 @@ export const shaMatches = (a, b) => {
 }
 const reportHead = (text) => (/验收\s*HEAD[^0-9a-fA-F\n]{0,12}([0-9a-f]{7,40})/i.exec(text) ?? /(?:验收头|HEAD)[^0-9a-fA-F\n]{0,12}([0-9a-f]{7,40})/i.exec(text))?.[1] ?? null
 /** 验收线编号规范化后精确比较：去掉括注 / 「·」后缀，不分大小写——不用子串（V-x 不能冒充 V-x-unrelated，S3）。 */
-const lineKey = (text) => String(text ?? '').replace(/[（(·].*$/, '').trim().toLowerCase()
+const lineKey = (text) => String(text ?? '').replace(/[（(·].*$|^[\s`'"@]+|[`'"]/g, '').trim().toLowerCase()
 const reportVerifier = (text) => /验收线\s*[:：]\s*([^（(，,；;|\r\n]+)/.exec(text)?.[1]?.trim() ?? null
 
 /**
@@ -492,14 +492,14 @@ export const renderReport = ({ pr, ...rest }) => mergeReport(pr, renderBodyLines
 
 /**
  * 正文判据的总入口（推送前的 check-pr-judgement 与合并前扫描都从这里判）：
- *   files: [{ path, status, additions, binary }]，additions 取 git numstat；addedByFile: Map(路径 → 新增行)；
+ *   files: [{ path, status, additions, binary }]，additions 取 git numstat；addedByFile / removedByFile: Map(路径 → 新增 / 删除行)；
  *   contracts / ledger（transitions、ids、removed、settledContracts）见 checkEscapeContract / ledgerChanges；
  *   createdAt: PR 创建时间（拿不到 = 不宽限，fail-closed）；enforce: 假设规则已生效（回放用）；
  *   paidStrict: 合并前扫描传 true——花钱类的 spend-paid-sample 按严格口径判（pr-judgement-lib 的 paidSampleVerdict），CI / 推送前不传；
  *   uiVerification: 短档声明的界面核实结果（测试注入；不传就用 evidence 里的 base / head 拍板图清单现算，且只有声明短档的 PR 才会去取）。
  *   返回里的 processTier = 流程档位（严 ≡ 四类 classification.fourClass；其余分短 / 标准，见 pr-judgement-lib 的 evaluateProcessTier）。
  */
-export function evaluatePrBody({ body, files, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, packageRemovedLines = [], contracts = [], ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
+export function evaluatePrBody({ body, files, allowlist = defaultAllowlist, baseAllowlist = undefined, headAllowlist = undefined, addedLines = '', addedByFile = null, removedByFile = null, contracts = [], ledger = {}, createdAt = null, enforce = false, stage = 'merge', scenarios = null, table = undefined, paidStrict = false, evidence = undefined, uiVerification = null }) {
   const normalized = files.map((file) => ({ ...file, status: file.status === 'added' ? 'A' : file.status }))
   const withAdded = addedByFile ? normalized.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : normalized
   const classification = classifyChange(withAdded, addedLines, table)
@@ -515,7 +515,7 @@ export function evaluatePrBody({ body, files, allowlist = defaultAllowlist, base
     files: normalized,
     addedLines,
     addedByFile,
-    packageRemovedLines,
+    removedByFile,
     ledgerRemovedIds: ledger.removed ?? [],
     createdAt: enforce ? null : createdAt,
     scenarios: pinned.known,
@@ -552,7 +552,7 @@ export function evaluatePrBody({ body, files, allowlist = defaultAllowlist, base
     board: checkBoardClaim(body, { inferred: judgement.inferred, files: normalized, strict: strictEvidence, claimsRequired: !short, table: policy, boards: inputs.boards ?? null, baseBoards: inputs.baseBoards ?? null, approvals: inputs.approvals ?? null, stage }),
     perfPolicy: { ok: !pinned.blocked, lines: pinned.lines },
     suppressions: checkSuppressionContracts({ strict: strictEvidence, suppressions: inputs.suppressions, baseSuppressions: inputs.baseSuppressions, approvals: inputs.suppressionApprovals ?? inputs.approvals ?? null }),
-    matrix: checkModelCapabilityMatrix(body, { files: normalized, addedByFile, createdAt, enforce }),
+    matrix: checkModelCapabilityMatrix(body, { files: normalized, addedByFile, removedByFile, createdAt, enforce }),
     grandfathered: !enforce && isGrandfathered({ createdAt }),
   })
   return { ...result, classification, judgement, processTier, weight }

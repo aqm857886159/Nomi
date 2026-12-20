@@ -23,13 +23,14 @@ import os from 'node:os'
 import { PAGE_PROBE, beginMeasure, endMeasure, pct, perKeyLatency, renderSummary } from './canvas-follow-hand/probe.mjs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { findNodeHitPoint, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { canvasResetView, canvasSetZoomPercent } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const argValue = (flag, fallback) => { const index = process.argv.indexOf(flag); return index > 0 ? process.argv[index + 1] : fallback }
@@ -37,7 +38,7 @@ const locale = argValue('--locale', 'zh-CN')
 const scheme = argValue('--scheme', 'light')
 const tag = `${locale === 'en' ? 'en' : 'zh'}${scheme === 'dark' ? '-dark' : ''}`
 const zh = locale !== 'en'
-const evidence = makeTempDir('nomi-video-clip-evidence-')
+const evidence = walkEvidenceDir()
 process.env.EVIDENCE_DIR ||= evidence
 const failShotDir = path.join(evidence, 'failures')
 const withShots = argValue('--shots', 'yes') !== 'no'
@@ -55,14 +56,14 @@ fs.mkdirSync(failShotDir, { recursive: true })
 const DURATION = 12
 const LONG_DURATION = 150
 // 每一帧写着自己的时间：R = 20·t（最大 240），G = 小数秒 · 255，B 固定。
-execFileSync(ffmpeg.path, [
+execFileSync(ffmpegPath, [
   '-y', '-f', 'lavfi', '-i', `color=c=black:size=640x360:rate=25:duration=${DURATION}`,
   '-vf', "format=gbrp,geq=r='min(255,T*20)':g='mod(T,1)*255':b=128,format=yuv420p",
   '-c:v', 'libx264', '-g', '25', path.join(importedDir, 'timed.mp4'),
 ], { stdio: 'pipe' })
 fs.copyFileSync(path.join(importedDir, 'timed.mp4'), path.join(importedDir, 'moved.mp4'))
 // 长视频：1280x720 testsrc2，让重编码要好几秒——「剪辑中」才有可截的进度、可点的取消。
-execFileSync(ffmpeg.path, [
+execFileSync(ffmpegPath, [
   '-y', '-f', 'lavfi', '-i', `testsrc2=size=1280x720:rate=30:duration=${LONG_DURATION}`,
   '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '30', '-pix_fmt', 'yuv420p', path.join(importedDir, 'long.mp4'),
 ], { stdio: 'pipe' })
@@ -204,12 +205,12 @@ function localPath(assetUrl) {
 }
 /** 一张图 / 一段视频第一帧的「时间」：从像素反推（R 给整秒的粗值，G 给小数秒）。 */
 function timeOfFirstFrame(file) {
-  const raw = execFileSync(ffmpeg.path, ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 20 })
+  const raw = execFileSync(ffmpegPath, ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 20 })
   const fraction = raw[1] / 255
   return Math.round(raw[0] / 20 - fraction) + fraction
 }
 function durationOf(file) {
-  const out = spawnSync(ffmpeg.path, ['-i', file], { encoding: 'utf8' }).stderr
+  const out = spawnSync(ffmpegPath, ['-i', file], { encoding: 'utf8' }).stderr
   const match = /Duration: (\d+):(\d+):(\d+\.\d+)/.exec(out)
   if (!match) throw new Error(`cannot read duration of ${file}`)
   return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
@@ -330,7 +331,7 @@ try {
     // 顶条：「剪辑中 · N%」+ 取消
     const runningText = tr('generationCommon.videoTrim.starting')
     await expect(cardLocator).toContainText(runningText)
-    await expect.poll(async () => (await snapshot()).nodes.find((node) => node.id === card.id)?.progress?.percent ?? 0, { timeout: stationTimeout({ operations: 2 }) }).toBeGreaterThan(0)
+    await expect.poll(async () => (await snapshot()).nodes.find((node) => node.id === card.id)?.progress?.report?.percent ?? 0, { timeout: stationTimeout({ operations: 2 }) }).toBeGreaterThan(0)
     await resetView()
     await shot('07-clip-running')
     const cancelButton = cardLocator.getByRole('button', { name: L.cancel })

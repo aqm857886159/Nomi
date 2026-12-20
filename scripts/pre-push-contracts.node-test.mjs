@@ -37,13 +37,35 @@ const ZERO = '0'.repeat(40)
 const run = (cwd, command, args, options = {}) => spawnSync(command, args, { cwd, encoding: 'utf8', ...options })
 const git = (...args) => execFileSync('git', args, { cwd: work, encoding: 'utf8' }).trim()
 
+/**
+ * 这组用例测的是钩子怎么选门、怎么报，不是「版本钉今天到没到期」。夹具是真仓库的副本，真登记表一过期，
+ * 每个夹具提交都会被 check:supply-chain-pins 拦红（2026-12-15 实发：5 条用例跟着日历一起红）。
+ * 所以夹具基线提交里把每条钉的复查日期重写成「今天复查、30 天后到期」——只动夹具副本，真登记表原样；
+ * 「真登记表过期后门岗自己仍然红」由 check-supply-chain-pins.node-test.mjs 单独证明。
+ */
+export function withCalendarIndependentPins(registryText, nowMs = Date.now()) {
+  const registry = JSON.parse(registryText)
+  const day = (offset) => new Date(nowMs + offset * 86_400_000).toISOString().slice(0, 10)
+  for (const pin of registry.pins) {
+    pin.pinnedAt = day(-1)
+    pin.lastReviewed = day(-1)
+    pin.reviewBy = day(30)
+  }
+  return `${JSON.stringify(registry, null, 2)}\n`
+}
+
 function gitSetup() {
   const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim()
   work = path.join(makeTempDir('nomi-prepush-'), 'repo')
   execFileSync('git', ['clone', '-q', '--shared', '--no-checkout', repoRoot, work])
   git('checkout', '-q', '--detach', head)
   git('update-ref', 'refs/remotes/origin/main', head)
-  baseSha = head
+  const registryPath = path.join(work, 'docs/engineering/supply-chain-pins.json')
+  fs.writeFileSync(registryPath, withCalendarIndependentPins(fs.readFileSync(registryPath, 'utf8')))
+  git('add', 'docs/engineering/supply-chain-pins.json')
+  git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'fixture: calendar-independent supply-chain pins')
+  baseSha = git('rev-parse', 'HEAD')
+  git('update-ref', 'refs/remotes/origin/main', baseSha)
   // 依赖门岗（tokens / vocabularies 要 typescript）需要 node_modules：junction 指回真仓库；退出前先只摘链接（rmdir 不跟进目标）
   nodeModulesLink = path.join(work, 'node_modules')
   fs.symlinkSync(path.join(repoRoot, 'node_modules'), nodeModulesLink, 'junction')
@@ -62,10 +84,12 @@ function commitChange(edit) {
  * 这些测试要的是「夹具仓库里这一次提交」的判据。CI 的 Contracts job 把 PR 的 base SHA 放进
  * PRIOR_ART_BASE_REF / ROOT_CAUSE_BASE_REF 等环境变量，子进程继承后会拿整个 PR 的 diff 当夹具的 diff
  * （比如 PR 改过 self-written.json，夹具里的 check:prior-art 就判「改了登记表、要先查别人」而变红）。
- * 所以把所有 *_BASE_REF / NOMI_CHANGED_BASE 从子进程环境里拿掉，让每道门岗回到「夹具自己的 origin/main」。断言一字未动。
+ * 清掉外层的 *_BASE_REF / NOMI_CHANGED_BASE，让每道门岗只用夹具自己的 origin/main。
  */
 function isolatedFromCiBaseRefs(env) {
-  return Object.fromEntries(Object.entries(env).filter(([key]) => !/_BASE_REF$/.test(key) && key !== 'NOMI_CHANGED_BASE'))
+  const isolated = Object.fromEntries(Object.entries(env).filter(([key]) => !/_BASE_REF$/.test(key) && key !== 'NOMI_CHANGED_BASE'))
+  // 浅检出的副本仍带浅边界。词表棘轮要求显式基准，只信 gitSetup 建的那次 origin/main 提交。
+  return { ...isolated, VOCAB_BASE_REF: baseSha }
 }
 
 // 真钩子调用时 git 会把 <remote名> <url> 作为参数传进来；脚本只有收到这两个参数才读 stdin 的 ref 行
@@ -217,6 +241,31 @@ const sharedRedRun = () => (redRun ??= sharedRun(RED_PROBES))
 const sharedGreenRun = () => (greenRun ??= sharedRun(GREEN_PROBES))
 
 before(gitSetup)
+
+test('浅检出也用夹具自己的词表基准，不继承 CI 的 PR 基准', async () => {
+  const { resolveReferenceBaselines } = await import('./check-vocabularies.mjs')
+  const environment = isolatedFromCiBaseRefs({ ...process.env, VOCAB_BASE_REF: 'unavailable-pr-base' })
+  assert.equal(environment.VOCAB_BASE_REF, git('rev-parse', 'origin/main'))
+  const { references, errors } = resolveReferenceBaselines({
+    repoRoot: work, baselinePath: path.join(work, 'scripts/vocabularies-baseline.json'), environment,
+  })
+  assert.deepEqual(errors, [])
+  assert.equal(references[0].commit, baseSha)
+})
+
+test('夹具与日历解耦：真登记表日期改到过去，夹具里的 check:supply-chain-pins 照样绿；真门岗对同一份过期登记仍红', async () => {
+  const { evaluate, collectSources, REGISTRY_FILE } = await import('./check-supply-chain-pins.mjs')
+  const real = JSON.parse(fs.readFileSync(path.join(repoRoot, REGISTRY_FILE), 'utf8'))
+  for (const pin of real.pins) Object.assign(pin, { pinnedAt: '2020-01-01', lastReviewed: '2020-01-02', reviewBy: '2020-02-01' })
+  const sources = collectSources(repoRoot)
+  const now = Date.now()
+  assert.ok(evaluate({ registry: real, sources, today: now }).errors.length >= real.pins.length, '过期的真登记表，真门岗要红')
+  const fixture = JSON.parse(withCalendarIndependentPins(JSON.stringify(real), now))
+  assert.deepEqual(evaluate({ registry: fixture, sources, today: now }).errors, [])
+  // 夹具里真跑入口脚本也是绿的（夹具基线提交已经把日期重写过）
+  const result = run(work, process.execPath, ['scripts/check-supply-chain-pins.mjs'])
+  assert.equal(result.status, 0, result.stderr)
+})
 
 test('共用一次运行不掩盖选择范围：每条证明单独改动就选中它自己那道门（选择器把范围缩小了，这里先红）', () => {
   const entries = [...PRE_PUSH_GATES, ...SCAN_TESTS]

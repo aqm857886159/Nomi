@@ -1,18 +1,12 @@
 import { isE2eProductionQaFailOnce } from '../shared/productionRunE2eFixtureGate'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
+import { resolveFfmpegPath } from '../export/ffmpegRunner'
 import path from 'node:path'
 
 export const PRODUCTION_E2E_FIXTURE_PROVIDER = 'nomi-e2e-fixture'
 
-export {
-  isProductionRunE2eFixtureEnabled,
-  productionFixtureBaseOrigin,
-  productionFixtureBaseOriginFromEnv,
-  setProductionRunE2eFixturePackagedState,
-  type ProductionRunE2eFixtureEnvironment,
-} from '../shared/productionRunE2eFixtureGate'
+export { isProductionRunE2eFixtureEnabled, setProductionRunE2eFixturePackagedState } from '../shared/productionRunE2eFixtureGate';
 
 /**
  * 夹具模式下的花费上限（单位与账本一致）。
@@ -27,15 +21,6 @@ export const PRODUCTION_E2E_FIXTURE_MODEL = 'nomi-e2e-fixture-video'
 type FixtureOptions = {
   projectRootResolver: (projectId: string) => string | null
   ffmpegPath?: string
-}
-
-function bundledFfmpegPath(): string {
-  try {
-    const loadFixtureDependency = createRequire(__filename)
-    return String((loadFixtureDependency('@ffmpeg-installer/ffmpeg') as { path?: string }).path || '')
-  } catch {
-    return ''
-  }
 }
 
 function identifier(value: unknown, label: string): string {
@@ -279,7 +264,7 @@ function semanticManifestForSources(
 }
 
 export function createProductionRunE2eRenderer(options: FixtureOptions) {
-  const ffmpegPath = options.ffmpegPath ?? bundledFfmpegPath()
+  const ffmpegPath = options.ffmpegPath ?? resolveFfmpegPath()
   const generatedByRun = new Map<string, string[]>()
   // Test-only deterministic seam: one QA verdict can be made to fail so a
   // focused journey proves the ProductionRun driver's targeted retry path.

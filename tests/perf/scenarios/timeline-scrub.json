@@ -1,6 +1,6 @@
 {
   "id": "timeline-scrub",
-  "feature": "预览页时间轴标尺上按住来回拖播放头 2 秒，拖动期间的帧间隔和长任务",
+  "feature": "先展开生成页迷你预览，再到预览页沿标尺往返拖动播放头 2 秒。测页面 rAF（预算 33ms）与长任务，跨元素拼接可见舞台 rVFC。24fps@60Hz 正常最大帧间隔 50.0ms，切点 p95 ≤ +1 刷新拍（66.7ms）、max ≤ +2 刷新拍（83.3ms），±500ms 窗口同尺。#1992 要求隐藏视频零 currentTime 写入、零 seeking。",
   "script": "tests/perf/canvas-scale-bench.mjs",
   "args": [
     "--scales",
@@ -10,7 +10,7 @@
     "--warmup",
     "1"
   ],
-  "scale": "时间轴 24 个视频片段（项目里 96 节点）",
+  "scale": "时间轴 24 个视频片段（每段 60 帧 / 2.5s，项目 96 节点，生成页时间轴与迷你预览展开）",
   "metrics": [
     "frameGapP95",
     "longTasks"
@@ -18,7 +18,7 @@
   "budget": 33,
   "group": "⑩ 时间轴拖动",
   "budgetStatus": "approved",
-  "budgetBasis": "连续手势要跟手：60Hz 下 p95 帧间隔不超过 2 帧（33ms），仓库默认预算同此；现有同类场景 canvas-drag-20-nodes 基线中位 9.5ms（10-11，有噪声）",
+  "budgetBasis": "连续手势要跟手：60Hz 下 p95 帧间隔不超过 2 帧（33ms），仓库默认预算同此；硬约束：rVFC 实际呈现视频帧数 > 0 且隐藏 <video> 寻道与 currentTime 写入 = 0",
   "baseline": {
     "median": 18.3,
     "p95": 25.1,

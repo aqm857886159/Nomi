@@ -56,12 +56,12 @@ import { launchNomiApp, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { expect, expectVisible, clickOrFail } from './_assert.mjs'
 import { canvasAddBar, newProjectEntry } from './_shell.mjs'
 import { modeName, modeCell, openModeMenu, closeModeMenu } from './_modeMenu.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const tempRoot = makeTempDir('nomi-runway-honest-')
-const shotsDir = path.join(tempRoot, 'shots')
-fs.mkdirSync(shotsDir)
-process.env.EVIDENCE_DIR ??= path.join(tempRoot, 'feel')
+const shotsDir = walkEvidenceDir()
+process.env.EVIDENCE_DIR ??= shotsDir
 const userDataDir = path.join(tempRoot, 'user-data')
 const projectsDir = path.join(tempRoot, 'projects')
 const capabilityDir = path.join(tempRoot, 'capability')

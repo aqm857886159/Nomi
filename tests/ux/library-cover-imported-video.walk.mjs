@@ -11,17 +11,14 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { screenshotSettled } from './_assert.mjs'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+import ffmpegPath from 'ffmpeg-static'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 const root = makeTempDir('nomi-cover-walk-')
 const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
-const outDir = path.join(repoRoot, '.library-cover-walk-lab')
-fs.mkdirSync(outDir, { recursive: true })
+const outDir = walkEvidenceDir()
 
 let passed = 0
 function assert(cond, label) {
@@ -30,7 +27,6 @@ function assert(cond, label) {
   console.log(`  ✓ ${label}`)
 }
 
-const ffmpegPath = ffmpeg.path
 function encodeFixture(args, label) {
   const run = spawnSync(ffmpegPath, ['-v', 'error', '-y', ...args], { timeout: 120_000 })
   if (run.status !== 0) throw new Error(`${label} 夹具编码失败: ${run.stderr?.toString().slice(-400)}`)

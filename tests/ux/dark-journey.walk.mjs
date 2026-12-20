@@ -1,7 +1,7 @@
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 暗色「完整用户旅途」R13 走查 —— J1-J5：项目库 → 创作 → 生成画布 → 预览时间轴 → 导出。
 // 用法: pnpm run build && node tests/ux/dark-journey.walk.mjs
-// 产出: EVIDENCE_DIR（默认 .tmp/dark-journey/）下的 PNG（每段一张，人眼对账暗色下的层次/对比/可读性）。
+// 产出: 证据目录（--out 或 EVIDENCE_DIR 点名的，不给就在系统临时区新建 nomi-walk-*）的 dark-journey/ 下的 PNG（每段一张，人眼对账暗色下的层次/对比/可读性）。
 //
 // ── 这份走查为什么被重写（2026-08-18）──
 //
@@ -36,7 +36,6 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 留半步能跑不能验的东西 = 下一次假绿（P1：加新必删旧，不留逃生口）。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import ffprobe from '@ffprobe-installer/ffprobe'
@@ -45,9 +44,10 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectVisible, expectCount, clickOrFail, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
 import { seedFinishedJourneyProject } from './fixtures/journey-project-fixture.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const shotsDir = path.resolve(process.env.EVIDENCE_DIR || path.join(repoRoot, '.tmp/dark-journey'))
+const shotsDir = path.join(walkEvidenceDir({ configured: process.env.EVIDENCE_DIR }), 'dark-journey')
 
 // 每次跑清空产出目录：上一轮的 PNG 留在盘里，会被当成这一轮的产出去对账
 // （「截图有吗」问的是**这次**跑出来的截图）。

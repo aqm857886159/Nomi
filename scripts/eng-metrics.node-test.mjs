@@ -1,4 +1,4 @@
-import { makeTempDir } from './_test-temp.mjs'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 // scripts/eng-metrics.mjs 的行为测试：先声明 recurrence_of、后 Simple S-sym 兜底估算、两数严格分报、--candidates 候选推荐、永远 exit 0。
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -7,9 +7,16 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import * as engMetrics from './eng-metrics.mjs'
+import { ESCAPE_LEDGER_DIR, escapeEntryPath } from './escape-ledger-lib.mjs'
+import { CONTEXT_ATTRIBUTION_LABELS, CONTEXT_LAYERS, normalizeContextAttribution } from './lib/context-attribution.mjs'
+import { META_FILE } from './lib/entryDirectory.mjs'
 
 const {
   buildReport,
+  formatExpiringPins,
+  buildContextReport,
+  computeContextMetrics,
+  formatContextReport,
   computeDue,
   computeEscape,
   computeFalsePositive,
@@ -103,7 +110,7 @@ test('30 天复发：声明复发（recurrence_of）与旧合同兜底估算（S
     declared: { recurred: 1, total: 3 },
     estimated: { recurred: 1, total: 4 },
   })
-  fs.rmSync(repo, { recursive: true, force: true })
+  cleanupTestTemp(repo)
 })
 
 test('逃逸率：只数带 detected_by 的合同；没有样本时 formatLine 写「—」不写 0%', () => {
@@ -193,7 +200,7 @@ test('到期合同：声明与旧合同估算分开统计，排除 structural，
     declared: { due: 6, recurredAfter: 2 },
     estimated: { due: 3, recurredAfter: 1 },
   })
-  fs.rmSync(repo, { recursive: true, force: true })
+  cleanupTestTemp(repo)
 })
 
 test('--candidates 候选推荐：优先共享非枢纽边界符号，其次边界路径与文件交集，排除自身与 structural', () => {
@@ -242,7 +249,7 @@ test('--candidates 候选推荐：优先共享非枢纽边界符号，其次边�
   assert.equal(cli.status, 0)
   assert.match(cli.stdout, /2026-10-01-exact-sym/)
   assert.doesNotMatch(cli.stdout, /2026-10-09-struct/)
-  fs.rmSync(repo, { recursive: true, force: true })
+  cleanupTestTemp(repo)
 })
 
 test('门岗误报代理：失败 run 的同一 head SHA 后来又成功 = 重跑就绿；窗口外不算', () => {
@@ -282,7 +289,7 @@ test('门岗误报那一段印出实际覆盖的天数；缺 attempt 的旧缓�
   fs.writeFileSync(cacheFile, JSON.stringify({ date: '2026-11-21', runs: [{ sha: 'old', conclusion: 'failure', createdAt: '2026-11-20T00:00:00Z' }] }))
   const ghRun = () => JSON.stringify([{ headSha: 'a', conclusion: 'success', createdAt: '2026-11-20T02:00:00Z', attempt: 2 }])
   assert.deepEqual(fetchRuns({ today: '2026-11-21', cacheFile, ghRun }).runs, [{ sha: 'a', conclusion: 'success', createdAt: '2026-11-20T02:00:00Z', attempt: 2 }])
-  fs.rmSync(repo, { recursive: true, force: true })
+  cleanupTestTemp(repo)
 })
 
 test('CI 数据每天只打一次 API：同一天第二次读缓存；gh 不可用时明说没查成，不用旧缓存冒充', () => {
@@ -300,7 +307,7 @@ test('CI 数据每天只打一次 API：同一天第二次读缓存；gh 不可�
     throw new Error('no gh')
   }
   assert.match(fetchRuns({ today: '2026-10-03', cacheFile, ghRun: broken }).error, /今天没查成/)
-  fs.rmSync(repo, { recursive: true, force: true })
+  cleanupTestTemp(repo)
 })
 
 test('buildReport 把四项拼成一行且复发两数分报；parseCsv 认带引号的逗号', () => {
@@ -317,7 +324,22 @@ test('buildReport 把四项拼成一行且复发两数分报；parseCsv 认带�
     /^逃逸率 100%（1\/1） · 30 天复发 声明 0%（0\/1） \/ 旧合同估算 —（0\/0） · 门岗误报 —（本次没查 CI） · 到期合同 声明 1 份（复发 0 份） \/ 旧合同估算 0 份（复发 0 份）$/,
   )
   assert.deepEqual(parseCsv('a,"b,c",d\n1,2,3\n'), [['a', 'b,c', 'd'], ['1', '2', '3']])
-  fs.rmSync(repo, { recursive: true, force: true })
+  cleanupTestTemp(repo)
+})
+
+test('版本钉到期提示：差 13 天出现在开工那一行，差 30 天不出现', () => {
+  const repo = repoWith({})
+  fs.mkdirSync(path.join(repo, 'docs/engineering'), { recursive: true })
+  fs.writeFileSync(
+    path.join(repo, 'docs/engineering/supply-chain-pins.json'),
+    JSON.stringify({ pins: [{ id: 'near-pin', reviewBy: '2026-12-28' }, { id: 'far-pin', reviewBy: '2027-01-14' }] }),
+  )
+  const near = formatExpiringPins(repo, '2026-12-15')
+  assert.match(near, /near-pin 2026-12-28/)
+  assert.doesNotMatch(near, /far-pin/)
+  assert.equal(formatExpiringPins(repo, '2026-11-28'), '') // near 差 30 天、far 差 47 天
+  assert.match(buildReport({ repo, today: '2026-12-15', noCi: true }), / · 版本钉将到期.*near-pin 2026-12-28$/)
+  cleanupTestTemp(repo)
 })
 
 test('命令行永远 exit 0，且只打印一行', () => {
@@ -328,4 +350,173 @@ test('命令行永远 exit 0，且只打印一行', () => {
     result.stdout,
     /逃逸率 .* · 30 天复发 声明 .* \/ 旧合同估算 .* · 门岗误报 .* · 到期合同 声明 \d+ 份（复发 \d+ 份） \/ 旧合同估算 \d+ 份（复发 \d+ 份）/,
   )
+})
+
+function writeEscapes(repo, entries) {
+  const dir = path.join(repo, ESCAPE_LEDGER_DIR)
+  fs.mkdirSync(dir, { recursive: true })
+  fs.writeFileSync(path.join(dir, META_FILE), '{}')
+  for (const entry of entries) fs.writeFileSync(path.join(repo, escapeEntryPath(entry.id)), JSON.stringify(entry))
+}
+
+function contextCli(repo, ...flags) {
+  const args = [path.join(here, 'eng-metrics.mjs'), '--context', '--repo', repo, ...flags]
+  const result = spawnSync(process.execPath, args, { encoding: 'utf8' })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(fs.existsSync(path.join(repo, '.claude/eng-metrics-cache.json')), false)
+  return result.stdout.trim()
+}
+
+test('context 历史缺失为未分类，合同与逃逸各自按身份去重，排除结构重构', () => {
+  const legacy = { slug: 'same', date: '2026-12-14' }
+  const escape = { id: 'same', since: legacy.date }
+  const metrics = computeContextMetrics({
+    contracts: [legacy, legacy, { ...legacy, slug: 'refactor', change_kind: 'structural' }],
+    escapeEntries: [escape, escape],
+  })
+  for (const source of [metrics.contracts, metrics.escapeLedger]) {
+    assert.equal(source.total, 1)
+    assert.equal(source.classified, 0)
+    assert.equal(source.unclassified, 1)
+    assert.equal(source.counts['not-context-related'], 0)
+    assert.equal(source.staleContextRateOverClassified, null)
+    assert.equal(source.staleContextRateOverTotal, 0)
+  }
+})
+
+test('context 归因错误不能增加枚举键或产生 NaN，账本原始数据不能自报有效', () => {
+  const context = { status: 'valid', kind: 'stale-context', layer: 'G' }
+  const { contracts, escapeLedger } = computeContextMetrics({
+    contracts: [
+      { slug: 'layer', context },
+      { slug: 'kind', context: { status: 'valid', kind: 'unknown', layer: null } },
+    ],
+    escapeEntries: [{ id: 'invalid', context: { ...context, layer: 'A' } }],
+  })
+  assert.equal(contracts.invalid, 2)
+  assert.equal(escapeLedger.invalid, 1)
+  for (const source of [contracts, escapeLedger]) {
+    assert.equal(source.classified, 0)
+    assert.deepEqual(Object.values(source.counts), [0, 0, 0, 0])
+    assert.deepEqual(Object.values(source.byLayer), [0, 0, 0, 0, 0, 0])
+  }
+})
+
+test('context 四类与各层按来源独立计数，已分类和全部的分母不同', () => {
+  const evidence = '使用旧版配置复现了问题'
+  const contexts = [
+    ...CONTEXT_LAYERS.map((layer) => ({
+      kind: 'stale-context',
+      layer,
+      source: '旧配置',
+      authoritative: '主配置',
+      evidence,
+    })),
+    { kind: 'runtime-stale', evidence },
+    { kind: 'multi-source-drift', evidence },
+    { kind: 'not-context-related' },
+    undefined,
+    { kind: 'stale-context', layer: 'A' },
+    null,
+  ]
+  const contracts = contexts.map((context, index) => ({
+    slug: String(index),
+    context: normalizeContextAttribution(context),
+  }))
+  const escapeEntries = contexts.slice(1).map((context, index) => ({ id: String(index), context }))
+  const metrics = computeContextMetrics({ contracts, escapeEntries })
+  for (const [source, stale] of [
+    [metrics.contracts, 6],
+    [metrics.escapeLedger, 5],
+  ]) {
+    assert.equal(source.total, stale + 6)
+    assert.equal(source.classified, stale + 3)
+    assert.equal(source.unclassified, 1)
+    assert.equal(source.invalid, 2)
+    assert.deepEqual(source.counts, {
+      'stale-context': stale,
+      'runtime-stale': 1,
+      'multi-source-drift': 1,
+      'not-context-related': 1,
+    })
+    assert.deepEqual(source.byLayer, { A: stale - 5, B: 1, C: 1, D: 1, E: 1, F: 1 })
+    assert.equal(source.staleContextRateOverClassified, stale / (stale + 3))
+    assert.equal(source.staleContextRateOverTotal, stale / (stale + 6))
+  }
+  const text = formatContextReport(metrics)
+  for (const [kind, label] of Object.entries(CONTEXT_ATTRIBUTION_LABELS)) {
+    assert.ok(text.includes(kind))
+    assert.ok(text.includes(label))
+  }
+  assert.match(text, /6\/9.*6\/12/)
+  assert.match(text, /5\/8.*5\/11/)
+})
+
+test('context CLI 本地读取闭区间，区分非法归因、损坏合同与无法读取的账本', (t) => {
+  const from = '2026-12-15'
+  const to = '2027-01-13'
+  const context = { kind: 'not-context-related' }
+  const repo = repoWith({
+    '2026-12-14-before.root-cause.json': {},
+    '2026-12-15-start.root-cause.json': { context },
+    '2027-01-13-end.root-cause.json': { context: { kind: 'bogus' } },
+    '2027-01-14-after.root-cause.json': { context },
+    'undated.root-cause.json': {},
+  })
+  t.after(() => cleanupTestTemp(repo))
+  for (const date of ['2026-12-14', from]) {
+    fs.writeFileSync(path.join(repo, 'docs/fixes', date + '-broken.root-cause.json'), '{bad JSON')
+  }
+  writeEscapes(repo, [
+    { id: 'before', since: '2026-12-14' },
+    { id: 'start', since: from, context },
+    { id: 'end', since: to, context: [] },
+    { id: 'after', since: '2027-01-14' },
+  ])
+  const records = readContracts(repo)
+  assert.equal(records.length, 4)
+  assert.deepEqual(records[0].context, normalizeContextAttribution(undefined))
+  assert.deepEqual(records[1].context, normalizeContextAttribution(context))
+  const args = ['--from', from, '--to', to]
+  const json = JSON.parse(contextCli(repo, ...args, '--json'))
+  assert.deepEqual(json, JSON.parse(buildContextReport({ repo, from, to, json: true })))
+  assert.equal(json.contracts.parseErrors, 1)
+  assert.equal(json.escapeLedger.loadError, null)
+  for (const source of [json.contracts, json.escapeLedger]) {
+    assert.equal(source.total, 2)
+    assert.equal(source.invalid, 1)
+    assert.equal(source.counts['not-context-related'], 1)
+  }
+  const text = contextCli(repo, ...args)
+  assert.ok(text.includes(`[${from}..${to}]`))
+  assert.match(text, /parseErrors=1/)
+  assert.match(text, /invalid=1/)
+  fs.writeFileSync(path.join(repo, escapeEntryPath('end')), '{')
+  const broken = JSON.parse(contextCli(repo, '--json'))
+  assert.match(broken.escapeLedger.loadError, /end\.json/)
+  assert.equal(broken.contracts.parseErrors, 2)
+  assert.equal(broken.contracts.unclassified, 2)
+})
+
+test('context 无样本时报告两组零值与空比例，命令行保持成功', (t) => {
+  const repo = repoWith({})
+  t.after(() => cleanupTestTemp(repo))
+  writeEscapes(repo, [])
+  const empty = computeContextMetrics({ contracts: [], escapeEntries: [] })
+  assert.deepEqual(JSON.parse(contextCli(repo, '--json')), empty)
+  for (const source of [empty.contracts, empty.escapeLedger]) {
+    assert.deepEqual([source.total, source.classified, source.unclassified, source.invalid], [0, 0, 0, 0])
+    assert.deepEqual(Object.values(source.counts), [0, 0, 0, 0])
+    assert.deepEqual(Object.values(source.byLayer), [0, 0, 0, 0, 0, 0])
+    assert.equal(source.staleContextRateOverClassified, null)
+    assert.equal(source.staleContextRateOverTotal, null)
+  }
+  assert.equal(empty.contracts.parseErrors, 0)
+  assert.equal(empty.escapeLedger.loadError, null)
+  const text = contextCli(repo, '--no-ci')
+  assert.equal(text, formatContextReport(empty))
+  assert.match(text, /根因合同/)
+  assert.match(text, /逃逸账本/)
+  assert.equal(text.split('—（0/0）').length - 1, 4)
+  assert.doesNotMatch(text, /NaN|Infinity/)
 })

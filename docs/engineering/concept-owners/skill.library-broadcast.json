@@ -1,0 +1,34 @@
+{
+  "name": "技能库变更广播与订阅",
+  "subject": "skill.library-broadcast",
+  "lifecycle": "session",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/skills/skillLibraryBroadcast.ts",
+    "symbol": "broadcastSkillLibraryChanged"
+  },
+  "write_api": [
+    {
+      "path": "electron/skills/skillLibraryBroadcast.ts",
+      "symbol": "broadcastSkillLibraryChanged"
+    },
+    {
+      "path": "electron/skills/skillLibraryBroadcast.ts",
+      "symbol": "subscribeSkillLibraryChanges"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/skills/skillPackage.ts",
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/skills/skillLibraryBroadcast.test.ts",
+    "electron/capabilityCore/mcpProtocol.test.ts",
+    "electron/capabilityCore/mcpWireContract.test.ts"
+  ],
+  "parity_test": "electron/skills/skillLibraryBroadcast.test.ts",
+  "since": "2026-12-17",
+  "notes": "技能导入或删除成功后，统一向窗口和同进程的 MCP 会话广播变更。每个接收者的异常单独隔离，MCP 会话关闭时退订。"
+}

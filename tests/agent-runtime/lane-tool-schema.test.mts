@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
 import { zodToJsonSchema } from 'zod-to-json-schema';
-import { toStandardModelSchema } from '../../electron/shared/agentCapabilities/modelVisibleJsonSchema.js';
+import { NON_EMPTY_STRING_PATTERN, toStandardModelSchema } from '../../electron/shared/agentCapabilities/modelVisibleJsonSchema.js';
 
 import {
   ModelSchemaInformationLoss,
@@ -66,7 +66,8 @@ test('min/max cross the bridge for strings, numbers and arrays — and dropped b
     shots: z.array(z.string()).min(1).max(10),
   }).strict();
   const properties = build(contract).properties as Record<string, Record<string, unknown>>;
-  assert.match(String(properties.title.description), /minLength=1/);
+  assert.equal(properties.title.pattern, NON_EMPTY_STRING_PATTERN);
+  assert.doesNotMatch(String(properties.title.description), /minLength=1/);
   assert.equal(properties.title.minLength, undefined);
   assert.match(String(properties.title.description), /maxLength=80/);
   assert.equal(properties.title.maxLength, undefined);

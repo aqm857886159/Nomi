@@ -5,6 +5,7 @@ import type { RunGenerationNodesBatchResult } from './generationRunOutcome'
 // 为什么单独一个文件：`generationRunController.ts` 是「一个节点怎么跑完」的 owner，
 // 这里是「一批节点按什么顺序跑」的 owner —— 两件事，分开之后控制器回到 800 行门岗之内
 // （R9）。**没有在旧文件留 re-export**：留了就是 P1 说的逃生口，两个入口迟早各长一份。
+import i18n from '../../../i18n'
 import { withdrawCanvasShots } from '../../api/taskApi'
 import { deliverRunOutcome, readRunGraph } from './runProjectDelivery'
 import { describeOpaqueFailure } from '../../observability/opaqueFailure'
@@ -15,8 +16,8 @@ import {
   type RunGenerationNodesBatchOptions,
 } from './generationRunController'
 
-/** Execute dependency waves through the original batch runner; failed upstreams block downstreams.
- * @legacy-batch-frozen (P4 S7): fixes only; new batch capabilities belong to the semantic scheduler. */
+/** Execute dependency waves through the batch runner; failed upstreams block downstreams.
+ * 这是画布按边分波的唯一发动机（D2）：依赖只认画布上的边，冻结门与「上游没好不发」都在这里生效。 */
 export async function runGenerationNodesByPlan(
   plan: GenerationScopePlan,
   options: RunGenerationNodesBatchOptions,
@@ -71,7 +72,7 @@ export async function runGenerationNodesByPlan(
           failedIds.add(nodeId)
           const depTitle =
             (await readRunGraph(options.target))?.nodes.find((node) => node.id === failedDep)?.title || failedDep
-          await failNode(nodeId, `上游「${depTitle}」本批生成失败,本节点未执行`)
+          await failNode(nodeId, i18n.t('generationCommon.runner.upstreamFailed', { title: depTitle }))
         } else {
           runnable.push(nodeId)
         }

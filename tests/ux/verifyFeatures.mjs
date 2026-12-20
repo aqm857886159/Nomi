@@ -24,7 +24,7 @@ const localeOf = (ctx) => ctx.options.locale
 
 /** 没在项目里就新建一个空白项目进去（像人一样点项目库的「新建」）；已在项目里什么也不做。 */
 async function ensureProject(ctx) {
-  await shell.closeSettings(ctx.win(), 'goto（先关掉开着的设置弹窗）')
+  await shell.dismissBlockingSurfaces(ctx.win(), 'goto（先关掉开着的弹层或接入页）')
   if (await shell.isInProject(ctx.win())) return
   await shell.createBlankProject(ctx.win())
 }
@@ -67,9 +67,9 @@ export const FEATURES = {
   library: {
     summary: '项目库（新建 / 打开项目的地方）',
     guide: ['library.new-project', 'onboarding.first-tour'],
-    exits: ['_shell.mjs#closeSettings', '_shell.mjs#leaveProjectIfOpen', '_shell.mjs#assertInLibrary'],
+    exits: ['_shell.mjs#dismissBlockingSurfaces', '_shell.mjs#leaveProjectIfOpen', '_shell.mjs#assertInLibrary'],
     async goto(ctx) {
-      await shell.closeSettings(ctx.win(), 'goto library（先关掉开着的设置弹窗）')
+      await shell.dismissBlockingSurfaces(ctx.win(), 'goto library（先关掉开着的弹层或接入页）')
       await shell.leaveProjectIfOpen(ctx.win(), 'goto library')
       await shell.assertInLibrary(ctx.win())
     },
@@ -77,7 +77,7 @@ export const FEATURES = {
   storyboard: {
     summary: '创作页的分镜编辑器（镜头行 + 参考卡）；没有项目就新建一个（新项目自带一份空分镜方案）',
     guide: ['storyboard.table'],
-    exits: ['_shell.mjs#closeSettings', '_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace', '_creationResourceTree.mjs#openStoryboardEditor'],
+    exits: ['_shell.mjs#dismissBlockingSurfaces', '_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace', '_creationResourceTree.mjs#openStoryboardEditor'],
     async goto(ctx) {
       await ensureProject(ctx)
       await shell.switchWorkspace(ctx.win(), 'creation')
@@ -85,11 +85,12 @@ export const FEATURES = {
     },
   },
   canvas: {
-    summary: '生成画布（加节点条 + 左下缩放簇）',
+    summary: '生成画布（加节点条 + 左下缩放簇，可传 fit 适应视图）',
     guide: ['canvas.add-node'],
-    exits: ['_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace', '_shell.mjs#switchGenerationView'],
+    exits: ['_shell.mjs#isInProject', '_shell.mjs#createBlankProject', '_shell.mjs#switchWorkspace', '_shell.mjs#switchGenerationView', '_shell.mjs#canvasFitView'],
     async goto(ctx) {
       await ensureCanvas(ctx)
+      if (ctx.args[0] === 'fit') await shell.canvasFitView(ctx.win())
     },
   },
   'canvas-node': {
@@ -109,11 +110,13 @@ export const FEATURES = {
     },
   },
   'model-menu': {
-    summary: '选中节点底栏的模型菜单（参数：image | video，默认 image）',
-    exits: ['_shell.mjs#selectOrAddCanvasNode', '_shell.mjs#openNodeModelMenu'],
+    summary: '选中节点底栏的模型菜单，已点开「更多」露出默认收起的行（参数：image | video，默认 image）',
+    exits: ['_shell.mjs#selectOrAddCanvasNode', '_shell.mjs#openNodeModelMenu', '_shell.mjs#expandModelMenuMore'],
     async goto(ctx) {
       await ensureSelectedNode(ctx, ctx.args[0] || 'image')
       await shell.openNodeModelMenu(ctx.win())
+      // 走到的是「能选哪些模型」的全集：收起的行只在「更多」里，停在默认那一屏会把它们当成选不到。
+      await shell.expandModelMenuMore(ctx.win())
     },
   },
   'mode-menu': {
@@ -152,9 +155,9 @@ export const FEATURES = {
   // ── 全量体检补的到达（2026-12-05）。guide = 清点 features.json 里从这一屏开始的「新手必会」功能 id（新手指南按它取步骤）──
   tour: {
     summary: '新手引导（项目库里点「新手引导」/ 引导动作卡，停在第一段气泡或聚光卡上）',
-    exits: ['_shell.mjs#closeSettings', '_shell.mjs#leaveProjectIfOpen', '_shell.mjs#startJourneyTour'],
+    exits: ['_shell.mjs#dismissBlockingSurfaces', '_shell.mjs#leaveProjectIfOpen', '_shell.mjs#startJourneyTour'],
     async goto(ctx) {
-      await shell.closeSettings(ctx.win(), 'goto tour（先关掉开着的设置弹窗）')
+      await shell.dismissBlockingSurfaces(ctx.win(), 'goto tour（先关掉开着的弹层或接入页）')
       await shell.leaveProjectIfOpen(ctx.win(), 'goto tour')
       await shell.startJourneyTour(ctx.win(), 'goto tour')
     },

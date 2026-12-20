@@ -82,11 +82,15 @@ const SCANNER_READS = {
   'check:dangling-tokens': ['src/theme/nomi-tokens.css', 'src/a.tsx', 'tailwind.config.ts', 'scripts/check-dangling-tokens.mjs'],
   'check:dangling-tailwind': ['src/a.css', 'src/b.tsx', 'tailwind.config.ts', 'scripts/dangling-tailwind-baseline.json'],
   'check:design-lab-mirrors': ['src/devlab/designLab/a.tsx', 'src/workbench/x/Y.tsx', 'tests/ux/design-lab/baselines/a.png', 'scripts/check-design-lab.mjs'],
+  'check:site-data': ['skills/workbench-generation/SKILL.md', 'skills/x/assets/cover.svg', 'public/prompt-media/a.webp', 'electron/promptLibrary/promptLibrarySeed.json', 'electron/promptLibrary/builtinExpressionPack.json', 'marketing/data/site-data.json', 'marketing/data/site-media.json', 'scripts/site/export-site-data.mts', 'scripts/site/released-version.mjs', 'electron/shared/modelArchetypes/builtInCatalog.ts'],
   'check:walkthroughs': ['tests/ux/a.walk.mjs', 'tests/ux/g1/cases.node-test.mjs', 'tests/ux/x.json', 'src/a.css', 'src/b.tsx', 'scripts/walkthrough-baseline.json', 'scripts/check-walkthroughs.mjs'],
   'check:tokens': ['src/theme/nomi-tokens.css', 'src/ui/A.tsx', 'src/a.ts', 'src/a.mts', 'electron/x.ts', 'electron/theme.css', 'tailwind.config.ts', 'scripts/check-design-tokens.mjs', 'scripts/lib/colorMixHue.mjs', 'scripts/lib/scopedTokenScan.mjs', 'scripts/lib/overlayZScan.mjs', 'scripts/overlay-z-baseline.json', 'scripts/lib/gitPaths.mjs'],
   'check:vocabularies': ['src/a.ts', 'src/a.tsx', 'src/a.mts', 'src/a.cts', 'electron/b.cts', 'electron/b.mts', 'scripts/check-vocabularies.mjs', 'scripts/check-vocabularies-scan.mjs', 'scripts/vocabularies-baseline.json'],
   'check:controls': ['src/ui/B.tsx', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
+  'check:i18n-visible-text': ['src/ui/A.tsx', 'src/i18n/locales/zh.ts', 'electron/b.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
+  'check:root-cause-contracts': ['docs/fixes/2026-12-17-x.root-cause.json', 'scripts/check-root-cause-contracts.mjs'],
+  'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs', 'src/a.ts', 'electron/x.mts'],
   'check:test-copy-literals': ['src/a.test.ts', 'electron/b.test.ts', 'scripts/c.node-test.mjs', 'tests/ux/d.walk.mjs', 'tests/ux/exempt.json', 'evals/e.test.mjs', 'packages/p/f.test.ts', 'src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/check-test-copy-literals.mjs'],
   'test:control-contract': ['scripts/check-control-contract.test.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/_test-temp.mjs'],
   'test:pre-push-structure': ['scripts/x.mjs', 'package.json', 'scripts/git-hooks.json', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'scripts/pre-push-gate-inputs.mjs', 'scripts/pre-push-contracts.mjs', 'scripts/pre-push-related-tests.mjs'],
@@ -162,6 +166,15 @@ test('具名豁免：只对「已在 origin/main 的 tag」；其余非零更新
   assert.match(decide(`refs/heads/x ${old} refs/heads/x ${zero}`).blocked, /先 checkout/, '分支指向 main 上的旧提交也不豁免')
   assert.match(decide(`refs/notes/x ${old} refs/notes/x ${zero}`).blocked, /先 checkout/, '非 tag 的其它 ref 同理')
   assert.match(decide(`refs/tags/v1 ${old} refs/heads/x ${zero}`).blocked, /先 checkout/, '远端 ref 不是 tag 就不豁免（看远端 ref，不看本地写法）')
+})
+
+test('推送汇总保留通过门岗的逐笔到期警告', () => {
+  const output = '普通日志\n⚠️ [已过期] pi 已于 2026-09-14 到期\n⚠️ [14 天内到期] xyflow'
+  const { text, failed } = formatSummary([{ name: 'check:framework-boundary', status: 0, output, ms: 50 }])
+  assert.deepEqual(failed, [])
+  assert.match(text, /⚠️ \[已过期\] pi 已于 2026-09-14 到期/)
+  assert.match(text, /⚠️ \[14 天内到期\] xyflow/)
+  assert.doesNotMatch(text, /普通日志/)
 })
 
 test('汇总：失败项一次全部列出（不是第一项红就停），并给出只重跑失败项的命令', () => {
@@ -1058,4 +1071,41 @@ test('边界与结构：纯重队列不死锁、普通无标任务池按总并�
   const entry = read('scripts/pre-push-contracts.mjs')
   assert.match(entry, /buildTaskQueue\(/, 'main 必须通过 buildTaskQueue 统一标重并排序')
   assert.doesNotMatch(entry, /tasks\.unshift\(/, '不允许再用散落的 tasks.unshift 把全部重门岗堆在队首一起起')
+})
+
+test('官网数据过期核对：旧案（#1922 只改两份 SKILL.md、没重生成 site-data.json）推送前必红；无关改动不触发', () => {
+  const site = SCAN_TESTS.find((scan) => scan.name === 'check:site-data')
+  assert.ok(site, 'SCAN_TESTS 缺 check:site-data')
+  // 旧案：只改 SKILL.md → 选中；真跑 --check 的退出码由 CI 同一条命令判（单跑约 2 秒）
+  assert.ok(selectGates(['skills/workbench-generation/SKILL.md', 'skills/workbench-storyboard-planner/SKILL.md']).includes('check:site-data'))
+  // 正例：只改文档 / 走查 / 无关的 src 组件，不触发这一项
+  assert.ok(!selectGates(['docs/engineering/x.md']).includes('check:site-data'))
+  assert.ok(!selectGates(['tests/ux/a.walk.mjs']).includes('check:site-data'))
+  assert.ok(!selectGates(['marketing/en/index.html']).includes('check:site-data'))
+  // 命令与 package.json 里 build:site 的第一段同一条（导出器的 --check），不另抄一份判据
+  assert.match(pkg.scripts['build:site'], /node --import tsx scripts\/site\/export-site-data\.mts && /)
+  assert.deepEqual(site.argv, ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'])
+})
+
+test('便宜检查本体按改动碰到的输入进推送前：可见文案扫描 / 根因合同 schema / 概念主人登记；只改 tests/ 一个都不跑（2026-12-17 #2020 #2021 #2026）', () => {
+  const cheap = ['check:i18n-visible-text', 'check:root-cause-contracts', 'check:concept-owners']
+  for (const name of cheap) assert.ok(PRE_PUSH_GATES.some((gate) => gate.name === name), `PRE_PUSH_GATES 缺 ${name}`)
+  for (const name of ['check:root-cause-contracts', 'check:concept-owners']) assert.ok(PRE_PUSH_GATES.find((gate) => gate.name === name).docsToo, `${name} 要 docsToo`)
+  // 单测套件照 gateCommands 的规矩：平时只跑检查本体，改到合同检查自己的单测才连它一起跑
+  assert.ok(selectGates(['scripts/check-root-cause-contracts.node-test.mjs']).includes('check:root-cause-contracts'))
+  assert.equal(gateCommands(pkg.scripts['check:root-cause-contracts'], ['docs/fixes/x.root-cause.json']).length, 1)
+  assert.equal(gateCommands(pkg.scripts['check:root-cause-contracts'], ['scripts/check-root-cause-contracts.node-test.mjs']).length, 2)
+  const src = selectGates(['src/workbench/x/Y.tsx'])
+  assert.ok(src.includes('check:i18n-visible-text') && !src.includes('check:root-cause-contracts') && src.includes('check:concept-owners'))
+  // 2026-12-20 回放：#2082 只改了 scripts/check-rule-aliases.mjs 与测试，旧触发条件不跑它、CI 才红；现在改到 scripts / src / electron 的源码都跑
+  for (const file of ['scripts/check-rule-aliases.mjs', 'scripts/check-rule-aliases.node-test.mjs', 'scripts/rules-x.mjs']) {
+    assert.ok(selectGates([file]).includes('check:concept-owners'), `${file} 要触发 check:concept-owners`)
+  }
+  const contract = selectGates(['docs/fixes/2026-12-17-x.root-cause.json'])
+  assert.ok(contract.includes('check:root-cause-contracts') && contract.includes('check:concept-owners') && !contract.includes('check:i18n-visible-text'))
+  const owner = selectGates(['docs/engineering/concept-owners/canvas.view.json'])
+  assert.ok(owner.includes('check:concept-owners') && !owner.includes('check:root-cause-contracts'))
+  const testsOnly = selectGates(['tests/ux/a.walk.mjs', 'tests/agent-runtime/b.test.mts'])
+  for (const name of cheap) assert.ok(!testsOnly.includes(name), `${name} 不该被只改 tests/ 选中`)
+  assert.equal(selectGates(null).filter((name) => cheap.includes(name)).length, 3, '算不出改动 = 全跑')
 })

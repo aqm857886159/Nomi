@@ -131,7 +131,7 @@ function formatModelCapabilityBrief(entry: AgentModelEntry): string {
  * 用户眼里这个模型叫什么：渲染层随这条消息一起给的 `displayName`（卡上 / 模型框 / 设置里同一个名字），
  * 没给就退回目录的 `label`，再没有才是 modelId。**id 永远不当名字**——找不到名字时括号里照样把 id 标成 id。
  */
-export function modelDisplayNameOf(context: Pick<LaneComposerContext, 'availableModels'>, vendor: string | null | undefined, modelId: string): string {
+function modelDisplayNameOf(context: Pick<LaneComposerContext, 'availableModels'>, vendor: string | null | undefined, modelId: string): string {
   const entry = (context.availableModels ?? []).find(item => item.modelId === modelId && (vendor === undefined || vendor === null || item.vendor === vendor))
   return entry?.displayName || entry?.label || modelId
 }
@@ -204,6 +204,15 @@ export function formatLaneAmbientFocus(
   return parts.length ? `[Nomi active workspace focus] ${parts.join(' · ')}` : ''
 }
 
+/** 当本轮输入省略 `availableModels` 时，从主进程目录源补齐只读视图（不写回转录）。 */
+export function withResolvedLaneAvailableModels(
+  context: LaneComposerContext,
+  fallback?: () => readonly AgentModelEntry[],
+): LaneComposerContext {
+  if (context.availableModels !== undefined || !fallback) return context
+  return { ...context, availableModels: fallback() }
+}
+
 /** A discovery index, not a second model contract. Full modes/slots stay behind the catalog read verb. */
 export function formatLaneModelIndex(context: LaneComposerContext, defaults?: LaneDeclaredDefaults): string {
   const selected = context.model;
@@ -239,7 +248,7 @@ function identity(entry: AgentModelEntry): string { return JSON.stringify([entry
 
 /** Pure adjacent-snapshot projection: reopening or projecting a message twice cannot consume its delta. */
 export function formatLaneModelDelta(context: LaneComposerContext, previous?: LaneComposerContext): string {
-  if (!previous) return '';
+  if (!previous || context.availableModels === undefined || previous.availableModels === undefined) return '';
   const before = new Map((previous.availableModels ?? []).map(entry => [identity(entry), JSON.stringify(entry)]));
   const after = new Map((context.availableModels ?? []).map(entry => [identity(entry), entry]));
   const changed = [...after].filter(([key, entry]) => before.get(key) !== JSON.stringify(entry)).map(([, entry]) => entry);

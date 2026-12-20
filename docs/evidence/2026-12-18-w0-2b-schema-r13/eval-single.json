@@ -1,0 +1,56 @@
+{
+  "script": "scripts/eval-w02b-schema-r13.ts",
+  "mode": "real-model",
+  "countsAsR13RealModel": true,
+  "tier": "single",
+  "providerId": "apimart",
+  "modelId": "deepseek-v4-pro",
+  "recordedAt": "2026-12-17T23:57:05.831Z",
+  "totalScenarios": 1,
+  "totalRequests": 2,
+  "toolWriteCorrect": "1/1",
+  "toolWriteCorrectRate": 100,
+  "turnSuccess": "1/1",
+  "turnSuccessRate": 100,
+  "results": [
+    {
+      "id": "single-edit-timeline-move",
+      "expectedTool": "edit_timeline",
+      "expectedAction": "move",
+      "requestCount": 2,
+      "firstCallTool": "edit_timeline",
+      "firstCallArgs": {
+        "baseRevision": "rev-1",
+        "summary": "移动片段 clip-a 到第 60 帧",
+        "operations": [
+          {
+            "kind": "move",
+            "clipId": "clip-a",
+            "startFrame": 60
+          }
+        ]
+      },
+      "executedCount": 1,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "errorParts": [],
+      "outboundSchemaFeatures": [
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        },
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        }
+      ]
+    }
+  ]
+}

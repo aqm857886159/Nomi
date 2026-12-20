@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # UserPromptSubmit hook —— 每条用户消息前注入「三闸自检」+「最近栽过的坑」。
-# 重构（2026-06-17，docs/plan/2026-06-17-discipline-system-overhaul.md）：从平铺 9 条 → 按「三个决策时刻」
-# 组织(杠杆2)；顶部吐 violations.log→数据驱动、会变、针对真实毛病(杠杆3，抗横幅失明)。
-# 升级（2026-06-21，docs/plan/2026-06-21-context-handoff-and-self-iterating-control-files.md，S2）：
+# 常驻提醒按三个决策时刻组织。
+# 关键词命中时才追加对应细则，命令入口见 docs/engineering/commands.md。
+# 最前面显示 violations.log 中近期高频问题。
 # 置顶按近 14 天命中次数取前 2，同次数按最近命中日期排序。
 # 升级（2026-10-02，规则体系瘦身）：常驻只留约 0.7 KB，其余拆成关键词块；用户消息改从 stdin JSON 读（见下）。
 # 升级（2026-09-03）：新增设计流程关键词检测，命中时注入一行提示；注入正文按可机器化分诊瘦身（详见 docs/engineering/rule-enforcement-audit.md）。
@@ -75,7 +75,7 @@ fi
 # ── 关键词触发的块：只在用户这条消息命中时才注入（其余时候一个字都不占）─────────────────────────
 # 为什么拆出来：每轮常驻只留「删掉它 Claude 就会犯错」的一小段（调研报告 §一.1：规则越长越被无视）；
 # 其余按场景在命中时注入——这是确定性触发（UserPromptSubmit 的 stdout 进上下文），不靠 agent 自觉去翻 CLAUDE.md。
-# 搬走的每一段 → 由什么触发，对照表在 docs/plan/2026-10-01-rule-reminders-slimming.md。
+# 关键词规则与输出放在同一分支，避免常驻重复提醒。
 # 用户这条消息从哪来：官方 hooks 文档里 UserPromptSubmit 通过 stdin 的 JSON（`prompt` 字段）给；没有任何文档化的 CLAUDE_USER_PROMPT
 # 环境变量——旧版只读那个环境变量，关键词块很可能从来没命中过。所以先读 stdin，环境变量只当兜底（测试里用）。
 PROMPT="${CLAUDE_USER_PROMPT:-}"
@@ -95,7 +95,7 @@ hit_block() {
 
 # 设计卡：碰花钱 / 长跑 / 可打断 / 新界面（原【设计流程】+【画新面】两块合成一块；词表收窄，只留这四类的信号词）
 if hit_block design-card '付费|扣费|花钱|确认.*生成|批量生成|长跑|队列|取消|中断|断网|新页面|新面板|新界面|画新|新增.*(面板|页面|界面|区域)|从零.*(设计|做)|出个样|样张|mockup'; then
-  echo "【设计卡】碰花钱 / 长跑 / 可打断 / 新界面 → 动手前先写设计卡 docs/engineering/design-card.md（四类 9 格全填，其他改动只填 ★1/2/3/4/9），写进任务书或 docs/plan，PR 正文 ## 设计卡 放链接；四类合并前还要另一条线独立验收（## 独立验收，验收线编号不能与实现线相同）｜可见 UI 按 P5/R8 先看真界面与 docs/design/nomi-design-system.md（加/挪控件看 §1.5），在 Claude Design 画布出高保真稿，核对后交用户拍板，落 docs/design/boards/ 下的 .board.json 清单，再用生产组件和真实宿主数据复刻。手写 HTML/widget 只作 exploration；逐态核对，跑 check:board-parity 和 check:mockup-contracts（docs/engineering/design-pipeline.md）"
+  echo "【设计卡】碰花钱 / 长跑 / 可打断 / 新界面 → 动手前先写设计卡 docs/engineering/design-card.md（四类 9 格全填，其他改动只填 ★1/2/3/4/9），PR 正文 ## 设计卡 放链接；四类合并前还要另一条线独立验收（## 独立验收，验收线编号不能与实现线相同）｜可见 UI 按 P5/R8 先看真界面与 docs/design/nomi-design-system.md（加/挪控件看 §1.5），在 Claude Design 画布出高保真稿，核对后拍板（大改交用户，见 AUTO），落 docs/design/boards/ 下的 .board.json 清单，再用生产组件和真实宿主数据复刻。手写 HTML/widget 只作 exploration；跑 check:board-parity 和 check:mockup-contracts（docs/engineering/design-pipeline.md）"
   echo ""
 fi
 # 接入模型（R5.1）：官方能力默认全接。词表只留「在接模型」的信号，避免每轮都响。
@@ -180,18 +180,18 @@ if hit_block direction-check '第 ?([3-9]|[三四五六七八九十]|[0-9]{2,}) 
 fi
 # 派工 / 子 agent（省 token，编排手册 §20）
 if hit_block dispatch-token '派工|派活|子 ?agent|任务书|并行|开 ?lane|token|额度'; then
-  echo "【派工 · 省 token】派活前先数轮次：同一处第 3 轮就停，改派复盘｜不读大文件全文，先看大小和标题再按段读，读子 agent 结论不读过程｜子 agent 同时最多 3 个（含续跑）、默认 Sonnet、不再派子 agent｜任务书写清范围 / 不碰清单 / 停点，发前跑 node scripts/check-dispatch-brief.mjs <任务书>，交货报告要短｜确定性的活用脚本｜长输出落文件、同一文件不反复读｜卡住 3 次就停下报告（编排手册 §20）"
+  echo "【派工 · 省 token】派活前先数轮次：同一处第 3 轮就停，改派复盘｜不读大文件全文，先看大小和标题再按段读，读子 agent 结论不读过程｜并行不设固定条数：开写码线前跑 node scripts/line-capacity.mjs，能派 Mac2 的先派 Mac2；默认 Sonnet、不再派子 agent｜任务书写清范围 / 不碰清单 / 停点，发前跑 node scripts/check-dispatch-brief.mjs <任务书>，交货报告要短｜确定性的活用脚本｜长输出落文件、同一文件不反复读｜卡住 3 次就停下报告（编排手册 §20）"
   echo ""
 fi
 # 命令 / 门岗（全表在 docs/engineering/commands.md）
 if hit_block commands 'gates|check:|门岗|命令|pnpm run'; then
   echo "【命令全表】CLAUDE.md 只留 gates 一行（本机完整自检）；各门岗、冒烟、数门、合并前检查命令的全表在 docs/engineering/commands.md；推送前快检与 CI 怎么分工见 docs/engineering/delivery-and-review.md｜门岗红了先读它红在哪条判据，不许抬基线或预算挤 PR(R17)"
-  echo "【文件体积门岗】格式化后的代码行计数，空行和纯注释行不算；650 黄牌点名按职责拆，800 红牌拦；已超线文件冻结只减不增，压行或删注释不算。"
+  echo "【文件体积门岗】格式化后的代码行计数，空行和纯注释行不算；650 黄牌点名按职责拆，800 红牌拦；已超 800 行且已登记在 debt-lists.json 的存量是债：拆到线下，压行或删注释不算。"
   echo ""
 fi
 # 交付 / 合并 / 交工评审
 if hit_block delivery '合并|merge|收据|verify-merged|preflight|开 ?PR|交工|推送'; then
-  echo "【交付 · R11/R22】开任务先 pnpm run delivery:preflight｜合并规矩（只由协调会话做；其他会话开 PR 后把号发给它，不自己合）：CI 绿 + 扫描干净就合，最多 3 个在等收据，任何一个收据红了立刻停、交人定修还是回滚｜细则 docs/engineering/delivery-and-review.md"
+  echo "【交付 · R11/R22】开任务先 pnpm run delivery:preflight｜合并规矩（只由协调会话做；其他会话开 PR 后把号发给它，不自己合）：CI 绿 + 扫描干净就合，等收据有上限，任何一个收据红了立刻停、交人定修还是回滚｜细则 docs/engineering/delivery-and-review.md"
   echo ""
 fi
 

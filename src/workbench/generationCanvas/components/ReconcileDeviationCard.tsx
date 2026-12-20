@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { WorkbenchButton } from '../../../design'
-import type { ReconcileDeviation } from '../agent/reconcile'
+import { ARRAY_REFERENCE_SLOT_FIELD_PREFIX, type ReconcileDeviation } from '../agent/reconcile'
 import { SHOT_VERIFY_DIMENSIONS, type ShotVerifyDimensionKey } from '../agent/shotVerify'
 import { formatQaUnverifiedReason } from '../agent/shotVerify'
 import type { ShotVerifyUnverifiedEntry } from '../agent/shotVerifyRunner'
@@ -79,8 +79,8 @@ function fieldLabel(field: string, t: TFunction): string {
   if (field.startsWith('参数 ')) {
     return t('generationCommon.reconcile.fields.parameter', { name: field.slice('参数 '.length) })
   }
-  if (field.startsWith('数组参考槽 ')) {
-    return t('generationCommon.reconcile.fields.arrayReferenceSlot', { name: field.slice('数组参考槽 '.length) })
+  if (field.startsWith(ARRAY_REFERENCE_SLOT_FIELD_PREFIX)) {
+    return t('generationCommon.reconcile.fields.arrayReferenceSlot', { name: field.slice(ARRAY_REFERENCE_SLOT_FIELD_PREFIX.length) })
   }
   // 内容偏差(画面校验)的 field 是轴名,同样得译——此前直落 `return field`,英文界面上原样显中文。
   return localizedDimensionName(field, t)

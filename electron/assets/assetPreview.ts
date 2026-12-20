@@ -232,7 +232,7 @@ type StoredRecordLike = {
  * attach 之后记录 `data` 上多出来的字段。图 / 视频一定带 previewState（落盘回执的预览事实，见
  * shared/canvas/canvasMediaPreview）；其余字段可选：没派生出预览就没有小图地址。
  */
-export type StoredAssetPreviewFields = {
+type StoredAssetPreviewFields = {
   thumbnailRelativePath?: string;
   thumbnailUrl?: string;
   previewState?: CanvasPreviewState;

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
 import { decideDirectionTrailer, docLooksReal, subjectOf } from './check-direction-trailer.mjs'
 import { conceptUnits, CONCEPT_MAX_FILES, isSeamProduction, loadSeams, loadUnits, seamUnits, selfWrittenUnits } from './fix-churn-units.mjs'
-import { seamFixCommits, churnFor,desktopNamespaceLines, directionMessage, findHotspots, isDictionaryFile, isUnitSource, isFixSubject, isRevertOfFix, namespaceLines, parseDirectionTrailer, parseHunks, PRIOR_FIX_THRESHOLD, ROOT_NS, stagedNamespaces, touchedNamespaces } from './fix-churn.mjs'
+import { rangeReport, seamFixCommits, churnFor,desktopNamespaceLines, directionMessage, findHotspots, isDictionaryFile, isUnitSource, isFixSubject, isRevertOfFix, namespaceLines, parseDirectionTrailer, parseHunks, PRIOR_FIX_THRESHOLD, ROOT_NS, stagedNamespaces, touchedNamespaces } from './fix-churn.mjs'
 
 const SCRIPTS = path.dirname(fileURLToPath(import.meta.url))
 
@@ -142,6 +142,31 @@ describe('真 git commit-msg 端到端', () => {
       assert.equal(run('Revert "fix: two"').status, 0)
       assert.equal(run('Merge branch main').status, 0)
       assert.equal(run('feat: other').status, 0)
+    } finally { r.cleanup() }
+  })
+})
+
+describe('--range 审计：trailer 按提交自己的版本判', () => {
+  test('旧案：复盘后来被并进别的文档、旧路径删掉，老提交的 trailer 仍有效；反例：指向从来没存在过的路径，无效', () => {
+    const r = repo(['feat: add', 'fix: one', 'fix: two'])
+    try {
+      const base = r.git('rev-parse', 'HEAD').trim()
+      fs.mkdirSync(path.join(r.root, 'docs'), { recursive: true })
+      fs.writeFileSync(path.join(r.root, 'docs', 'review.md'), '复盘'.repeat(300))
+      fs.writeFileSync(path.join(r.root, 'src/feature/a.ts'), 'export const v = 99\n')
+      r.git('add', '-A'); r.git('commit', '-q', '-m', 'fix: three\n\nDirection-Check: docs/review.md')
+      // 后来把这份复盘并进另一份、删掉旧路径（P1：一个概念只留一处）。
+      fs.writeFileSync(path.join(r.root, 'docs', 'merged.md'), '复盘'.repeat(600))
+      fs.rmSync(path.join(r.root, 'docs', 'review.md'))
+      r.git('add', '-A'); r.git('commit', '-q', '-m', 'docs: 两份复盘并成一份')
+      fs.writeFileSync(path.join(r.root, 'src/feature/a.ts'), 'export const v = 100\n')
+      r.git('add', '-A'); r.git('commit', '-q', '-m', 'fix: four\n\nDirection-Check: docs/never-existed.md')
+      const rows = rangeReport(r.root, `${base}..HEAD`, undefined, [])
+      // 行按 git log 新在前。
+      assert.deepEqual(rows.map((row) => [row.subject, row.trailer, row.docOk]), [
+        ['fix: four', 'docs/never-existed.md', false],
+        ['fix: three', 'docs/review.md', true],
+      ])
     } finally { r.cleanup() }
   })
 })

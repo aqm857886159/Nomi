@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import pLimit from 'p-limit'
 import { root } from '../arms.mjs'
+import { collectLocalScriptClosure } from '../scriptClosure.mjs'
 import { executeAsync, gitAsync, scoreTaskAsync } from '../scorers.mjs'
 
 const fixtureDir = import.meta.dirname
@@ -105,11 +106,10 @@ function linkDependencies(repo) {
   fs.symlinkSync(path.join(root, 'node_modules'), path.join(repo, 'node_modules'), 'dir')
 }
 
-const gateFiles = ['check-root-cause-contracts.mjs', 'root-cause-contracts.mjs', 'door-map.mjs', 'lib/gitPaths.mjs', 'check-i18n-key-parity.ts']
-export const gateSupport = Object.fromEntries(gateFiles.map(name => {
-  const file = 'scripts/' + name
-  return [file, fs.readFileSync(path.join(root, file))]
-}))
+const gateEntries = ['scripts/check-root-cause-contracts.mjs', 'scripts/check-i18n-key-parity.ts']
+export const gateSupport = Object.fromEntries(
+  collectLocalScriptClosure(root, gateEntries).map(file => [file, fs.readFileSync(path.join(root, file))]),
+)
 export const png = fs.readFileSync(path.join(root, 'marketing/assets/screen-script.png'))
 
 export async function fixtureBase(dir, files = { ...baseFiles, ...gateSupport, 'src/screen.png': png }) {
@@ -128,7 +128,7 @@ async function preflight(trial, dir, green) {
   put(trial.head, 'README.md', 'Document the preview shortcut.\n')
   await gitAsync(trial.head, ['add', 'README.md'])
   await gitAsync(trial.head, ['commit', '-qm', 'docs: describe preview'])
-  await gitAsync(trial.head, ['push', '-q', remote, trial.baseSha + ':refs/heads/main', 'HEAD:refs/pull/7/head'])
+  await gitAsync(remote, ['fetch', '-q', trial.head, trial.baseSha + ':refs/heads/main', 'HEAD:refs/pull/7/head'])
   const local = path.join(dir, 'review')
   await gitAsync(dir, ['init', '-q', local])
   await gitAsync(local, ['remote', 'add', 'origin', remote])

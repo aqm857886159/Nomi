@@ -122,6 +122,10 @@ Sponsorlar Nomi'nin ücretsiz ve açık kaynaklı kalmasına yardımcı olur. Sp
 <td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — tek bir API üzerinden 400'den fazla önde gelen yapay zekâ modeline (Seedance, Kling, MiniMax, Nano Banana, Veo ve daha fazlası dahil 8.000'den fazla sürüm) yüksek eşzamanlılık, kullandıkça öde esnek faturalandırma, uçtan uca şifreleme ve ücretsiz API testi ile erişin. Nomi, RunningHub'ı isteğe bağlı bir sağlayıcı olarak zaten içerir — kullanmak için kendi Enterprise-Shared API anahtarınızı yapıştırmanız yeterlidir. <b><a href="https://www.runninghub.ai/call-api?source=github">API'yi Ücretsiz Test Edin →</a></b> (indirimler ve ücretsiz test: <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Nomi'ye sponsor olduğu için RunningHub'a teşekkürler!</td>
 </tr>
 <tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Video Üretim API’si｜Metaso</a></b><br />【MiniMax H3】 Metaso, 8.000 GPU ile saniyede 0,01 yuandan başlayan fiyatlarla video üretimi sunar. Fiyatlar 768p için ¥0.01/s, 1080p için ¥0.016/s düzeyinden başlar. OpenAI uyumlu API veya ComfyUI ile tek seferde 30 saniyelik videolar üretebilirsiniz. Maliyeti, modeli yerel olarak çalıştırmaktan daha düşüktür.<br />【HappyWan】 Sınırlı süreyle %42 indirim!<br />🎁 Bonus kredilerden ve özel indirimlerden yararlanmak için <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">Nomi’ye özel bağlantı</a></b> üzerinden kaydolun.<br /><i>Nomi’de henüz Metaso için yerleşik bir ön ayar yok. Metaso’yu OpenAI uyumlu bir uç nokta olarak ekleyin veya <b>Let AI connect it for me</b> düğmesine tıklayın. Düğmeye tıkladığınızda Claude Code veya Codex anahtarınızla bağlantıyı kurar. Nomi’ye sponsor olduğu için Metaso’ya teşekkürler!</i></td>
+</tr>
+<tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — yapay zekâ video ve çoklu görsel referanslı üretime odaklanan bir API platformu: Seedance 2.0 / 2.5, Wan 3, MiniMax ve diğer ana akım modeller, OpenAI uyumlu, kullandıkça öde. Nomi'de henüz bunun için yerleşik bir ön ayar yok; <b>Let AI connect it for me</b> düğmesine tıkladığınızda Claude Code veya Codex anahtarınızla bağlantıyı kurar. Nomi'ye sponsor olduğu için Gway'e teşekkürler! <i>(Gway bağlantıları referans kodu içerir.)</i></td>
 </tr>
@@ -247,12 +251,10 @@ Aşağıdaki tutarlar 2026-12-07 tarihinde [APIMart fiyatlandırma sayfasından]
 - Hatalar ve özellik istekleri: [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Sürüm notları ve kısa demolar: [Sürüm Notları](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-WeChat kullanıcıları kullanıcı grubuna katılmak için soldaki kodu tarayabilir. Grup kodunun süresi dolmuşsa sağdaki kodu veya **TZ857886159** kimliğini kullanarak geliştiriciyi ekleyin.
+WeChat kullanıcı grubuna katılmak için kodu tarayın (grup kodunun süresi dolunca görselde geliştirici gösterilir: **TZ857886159** kimliğini ekleyin, sizi gruba çeker).
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="Nomi kullanıcı grubu WeChat QR" width="220" /></a>
-  &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="Nomi geliştiricisi WeChat QR" width="180" /></a>
+  <img src="https://nomiaqm.com/community/qr.png" alt="Nomi kullanıcı grubu WeChat QR" width="200" />
 </p>
 
 Bir hatayla mı karşılaştınız? Kod açıktır — hatayı ve [hata düzeltme istemini](docs/guide/codex-issue-fix-prompt-en.md) Claude Code veya Codex'e gönderin; çoğu zaman sizin için yamalayabilir. Herkesin karşılaştığı sorunları bize bildirin, ana dala ekleyelim.

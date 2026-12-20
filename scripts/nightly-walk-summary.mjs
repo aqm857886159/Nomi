@@ -1,12 +1,19 @@
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { makeTempDir, cleanupTestTemp } from './_test-temp.mjs'
 import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
-import { nightlyWalkBatchIds, nightlyWalkInventory, walksForBatch } from './nightly-walk-selection.mjs'
+import { loadNightlyExclusions, nightlyWalkBatchIds, nightlyWalkInventory, walksForBatch } from './nightly-walk-selection.mjs'
+import { assessDebt, loadDatedDebts, todayUtc } from './lib/datedDebts.mjs'
 import { execGhReadSync, execGhWriteSync } from './lib/transientRetry.mjs'
+import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
+import { perfSmokePlanFor } from './nightly-perf-smoke.mjs'
+// 只引证据目录的主人（纯 Node 内置）：--manifest 那一步在 pnpm install 之前跑；uiDriverOptions.mjs 一加载就扫旧数据夹具，不引。
+import { isEvidenceTempDir } from '../tests/ux/_walkEvidence.mjs'
+import { WALK_SKIPPED_EXIT_CODE } from '../tests/ux/_walkSkipCode.mjs'
 
 export const WAKE_FAIL_RATE = 0.2
 export const WAKE_FAIL_COUNT = 30
@@ -17,7 +24,9 @@ const END = '<!-- nightly-state:end -->'
 const REPORT_START = '<!-- nightly-report:start -->'
 const REPORT_END = '<!-- nightly-report:end -->'
 const PACKAGED = 'tests/ux/packaged-mcp-smoke.e2e.mjs'
-const BATCHES = [...nightlyWalkBatchIds(), 'packaged-mac']
+const PERF_SMOKE = 'perf-smoke'
+const BATCHES = [...nightlyWalkBatchIds(), 'packaged-mac', PERF_SMOKE]
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const titles = { gate: '构建 / 门岗', env: '环境', unknown: '未定' }
 const cell = (value) => String(value ?? 'unknown').replaceAll('@', '＠').replaceAll('|', '∣').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replace(/[\r\n]/g, ' ')
 
@@ -29,6 +38,27 @@ export const ENV_SIGNATURES = [
   { id: 'real-media-missing', pattern: /ENOENT[^\n]*(Movies|Pictures|real-media)/i, note: '真实媒体目录不存在' },
 ]
 
+
+/**
+ * 一条走查的结论只在这里判：0 绿；跳过码（唯一出处 tests/ux/_walkSkipCode.mjs）= 声明了没跑，不算绿也不算红；其余、含读不出的，红。
+ * 工作流 bash 不比对数字：每条的码写进 results-*.tsv，job 成败由 --verdict 读这张表按这里的结论定。
+ */
+export function walkVerdict(status) {
+  const code = Number(status)
+  if (code === 0) return 'green'
+  if (code === WALK_SKIPPED_EXIT_CODE) return 'skipped'
+  return 'red'
+}
+
+/** 一张 results-*.tsv 里有没有红：0 = 没有（全绿或跳过），1 = 有。读不到文件按红，不当成「没有走查」。strict（性能冒烟用）：没有「声明了没跑」这回事，非 0 一律红。 */
+export function verdictExitCode(tsvFile, { strict = false } = {}) {
+  if (!fs.existsSync(tsvFile)) return 1
+  const reds = fs.readFileSync(tsvFile, 'utf8').split('\n').filter(Boolean).filter((line) => {
+    const status = line.split('\t')[1]
+    return !/^\d+$/.test(status ?? '') || (strict ? Number(status) !== 0 : walkVerdict(status) === 'red')
+  })
+  return reds.length ? 1 : 0
+}
 
 export function readRows(root) {
   if (!fs.existsSync(root)) return []
@@ -63,7 +93,9 @@ function currentReceipt(env = process.env) {
 
 export function expectedBatches() {
   const walks = nightlyWalkInventory()
-  return BATCHES.map((batch) => ({ batch, walks: batch === 'packaged-mac' ? [PACKAGED] : walksForBatch(walks, batch) }))
+  const perf = perfSmokePlanFor(repoRoot, {})
+  // 性能场景冒烟这一批的「应跑」就是登记表里夜里该量的场景（需真素材 / 待测的不在内，另列）。夜跑机器没有素材目录，所以按空环境算。
+  return BATCHES.map((batch) => ({ batch, walks: batch === 'packaged-mac' ? [PACKAGED] : batch === PERF_SMOKE ? perf.runnable : walksForBatch(walks, batch) }))
 }
 
 function readJson(file) {
@@ -77,7 +109,8 @@ function readEvidence(root) {
 }
 
 export function summarizeRows(rows, readLog = () => null, options = {}) {
-  const { receipt = currentReceipt(), expectedBatches: batches = expectedBatches(), manifests = [], sentinels = [], needs } = options
+  const { receipt = currentReceipt(), expectedBatches: batches = expectedBatches(), manifests = [], sentinels = [], needs, perfPlan = perfSmokePlanFor(repoRoot, {}) } = options
+  const perfSet = new Set(batches.find((b) => b.batch === PERF_SMOKE)?.walks ?? [])
   const expected = batches.flatMap((b) => b.walks)
   const expectedSet = new Set(expected)
   const issues = []
@@ -91,7 +124,8 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     if (!valid || !ended) issues.push(`批次 ${batch.batch} manifest/哨兵缺失、未完成或身份无效`)
     return { batch: batch.batch, result: ended ? sentinel.result : 'unknown', expected: batch.walks.length, manifestValid: valid }
   })
-  for (const job of ['walks', 'packaged-mac']) {
+  // 性能场景冒烟 job 因为有场景没数而退出非 0 是内容、不是基础设施问题（内容在下面逐条列）；它没跑完 / 没结论才算基础设施问题。
+  for (const job of ['walks', 'packaged-mac', ...(perfSet.size || needs?.[PERF_SMOKE] ? [PERF_SMOKE] : [])]) {
     if (!['success', 'failure'].includes(needs?.[job]?.result)) issues.push(`${job}: ${needs?.[job]?.result ?? 'unknown'}（job 批次失败或未完成）`)
   }
   if (expectedSet.size !== expected.length || !expected.length) issues.push('应跑清单为空或重复')
@@ -106,44 +140,109 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     return valid
   })
   const observed = new Set(validRows.map((r) => r.walk))
-  const missing = expected.filter((walk) => !observed.has(walk))
-  if (missing.length) issues.push(`缺失 ${missing.length} 条结果`)
-  const passed = validRows.filter((r) => r.status === 0)
-  const skipped = validRows.filter((r) => r.status === 125)
-  const failed = validRows.filter((r) => r.status !== 0 && r.status !== 125)
+  const allMissing = expected.filter((walk) => !observed.has(walk))
+  if (allMissing.length) issues.push(`缺失 ${allMissing.length} 条结果`)
+  // 走查与性能场景冒烟分开数：性能场景的红单列，不混进走查的计数和「整体红」判据。
+  const walkRows = validRows.filter((r) => !perfSet.has(r.walk))
+  const perfRows = validRows.filter((r) => perfSet.has(r.walk))
+  const walkExpected = expected.filter((walk) => !perfSet.has(walk))
+  const missing = allMissing.filter((walk) => !perfSet.has(walk))
+  const perfMissing = allMissing.filter((walk) => perfSet.has(walk))
+  const passed = walkRows.filter((r) => r.status === 0)
+  const skipped = walkRows.filter((r) => walkVerdict(r.status) === 'skipped')
+  const failed = walkRows.filter((r) => walkVerdict(r.status) === 'red')
+  const perfPassed = perfRows.filter((r) => r.status === 0)
+  const perfFailed = perfRows.filter((r) => r.status !== 0)
   const columns = { gate: [], env: [], unknown: [] }
   const evidence = new Map()
-  for (const r of failed) {
+  for (const r of [...failed, ...perfFailed]) {
     const log = readLog(r)
-    const verdict = classifyRow(r, log)
-    columns[verdict.kind].push({ row: r, reason: verdict.reason })
+    if (!perfSet.has(r.walk)) { const verdict = classifyRow(r, log); columns[verdict.kind].push({ row: r, reason: verdict.reason }) }
     const failureLine = log?.split('\n').find((line) => /error|fail|✗|✖|失败|不通过|超时/i.test(line)) ?? log?.split('\n').find(Boolean) ?? '无日志'
     evidence.set(r.walk, { failureLine: cell(failureLine).slice(0, 400), log: path.basename(r.log || 'unknown'), logUrl: `${receipt.url}#artifacts` })
   }
   const stateRows = validRows.filter((r) => batches.some((b) => b.walks.includes(r.walk) && batchResults.find((x) => x.batch === b.batch).manifestValid && sentinels.some((entry) => entry?.batch === b.batch && sameRun(entry) && ['success', 'failure'].includes(entry.result))))
-  const jobsSuccessful = ['walks', 'packaged-mac'].every((job) => needs?.[job]?.result === 'success') && batchResults.every((b) => b.result === 'success')
+  const jobsSuccessful = ['walks', 'packaged-mac'].every((job) => needs?.[job]?.result === 'success') && batchResults.filter((b) => b.batch !== PERF_SMOKE).every((b) => b.result === 'success')
   const integrity = { complete: issues.length === 0, jobsSuccessful, issues: [...new Set(issues)], batches: batchResults }
   const total = passed.length + failed.length
   const wake = wakeVerdict({ failed: failed.length, total, gate: columns.gate.length })
   if (!jobsSuccessful && integrity.complete) { wake.red = true; wake.reasons.unshift('批次已完成，job 有失败') }
   if (!integrity.complete) { wake.red = true; wake.reasons.unshift('本夜未完整完成（infrastructure failed/unknown）') }
+  // 夜跑汇总即使没有新提交也检查全账。与走查计数分开，报告和退出码取同一份结论。
+  const today = options.today ?? todayUtc()
+  const debts = options.debts ?? loadDatedDebts(repoRoot, { required: true })
+  const deadlines = debts.map((debt) => assessDebt(debt, today, { strictExpired: true }))
+  // 用行内代码保留 @scope/pkg 的原名，避免登记文字触发提及或改变报告结构。
+  const debtLines = deadlines.filter((item) => item.error || item.warning).map(({ error, warning }) =>
+    '- ' + (error ? '✖ ' : '⚠️ ') + '`' + (error ?? warning).replace(/[`\r\n]/g, ' ') + '`')
+  const debtBlocked = deadlines.some((item) => item.error)
+  if (debtBlocked) { wake.red = true; wake.reasons.push('欠账门岗未过') }
   const markdown = [
     ...(wake.red ? [`## 【夜跑整体红】：${wake.reasons.join('；')}`, ''] : []),
     `本夜：[run ${receipt.run}](${receipt.url})；SHA ${receipt.sha}；${receipt.time}`,
-    `Nightly walkthroughs: ${passed.length}/${expected.length} passed; ${failed.length} failed; ${skipped.length} skipped.`,
-    `应跑 ${expected.length}，实收有效 ${validRows.filter((r) => expectedSet.has(r.walk)).length}；绿 ${passed.length}，跳过 ${skipped.length}，缺失 ${missing.length}。`,
+    `Nightly walkthroughs: ${passed.length}/${walkExpected.length} passed; ${failed.length} failed; ${skipped.length} skipped.`,
+    `应跑 ${walkExpected.length}，实收有效 ${walkRows.filter((r) => expectedSet.has(r.walk)).length}；绿 ${passed.length}，跳过 ${skipped.length}，缺失 ${missing.length}。`,
+    `Perf scenario smoke: ${perfPassed.length}/${perfSet.size} have data; ${perfFailed.length} no-data; ${perfMissing.length} missing; ${perfPlan.needsRealMedia.length} need real media (not measured overnight); ${perfPlan.pending.length} pending (not in smoke).`,
     '完整性不足时不可与其它夜跑原始红数比较；跳过与缺失均不算通过。',
     `完整性：${integrity.complete ? 'complete' : 'infrastructure failed/unknown'}`,
     ...['walks', 'packaged-mac'].map((job) => `- ${job}: ${needs?.[job]?.result ?? 'unknown'}`),
     ...integrity.issues.map((message) => `- ${cell(message)}`),
+    ...debtLines,
     '', '| 批次 | Job 结果 | 应跑 | 实收 |', '|---|---|---:|---:|',
     ...batchResults.map((b) => `| ${b.batch} | ${b.result} | ${b.expected} | ${batches.find((x) => x.batch === b.batch).walks.filter((w) => observed.has(w)).length} |`),
     ...Object.keys(titles).flatMap((kind) => ['', `### ${titles[kind]}（${columns[kind].length}）`, '| Walkthrough | Exit | Seconds | 判定 / 日志 |', '|---|---:|---:|---|', ...columns[kind].map(({ row: r, reason }) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${reason}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)]),
     ...(skipped.length ? ['', `### 跳过（${skipped.length}）`, ...skipped.map((r) => `- ${cell(r.walk)} | ${cell(readLog(r)?.split('\n')[0] || 'skipped')}`)] : []),
     ...(missing.length ? ['', `### 缺失（${missing.length}）`, ...missing.map((w) => `- ${cell(w)}`)] : []),
-    '', '通过的不逐行列出；逐条日志见本次 run 的 nightly-walks-* artifacts。', `[nightly-logs]: ${receipt.url}#artifacts`,
+    '', `### 性能场景冒烟（只看有没有数，不判预算）：有数 ${perfPassed.length}/${perfSet.size}，没数 ${perfFailed.length}，缺失 ${perfMissing.length}`,
+    ...(perfFailed.length ? ['| 场景 | Exit | Seconds | 日志 |', '|---|---:|---:|---|', ...perfFailed.map((r) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${cell(evidence.get(r.walk)?.failureLine)}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)] : []),
+    ...(perfMissing.length ? ['缺失：', ...perfMissing.map((w) => `- ${cell(w)}`)] : []),
+    ...(perfPlan.needsRealMedia.length ? ['', `### 需真素材，夜里不量（${perfPlan.needsRealMedia.length}）：不算没数、不算红；设了 NOMI_REAL_MEDIA_DIR 的机器照常量`, ...perfPlan.needsRealMedia.map((id) => `- ${cell(id)}`)] : []),
+    '', '通过的不逐行列出；逐条日志见本次 run 的 nightly-walks-* artifacts，红了的那几条截图见 nightly-walk-failure-shots-*（保留 7 天）。', `[nightly-logs]: ${receipt.url}#artifacts`,
   ].join('\n') + '\n'
-  return { passed, failed, skipped, missing, stateRows, expected,  columns, wake, total, integrity, receipt, evidence, markdown }
+  const perf = { ids: perfSet, expected: [...perfSet], passed: perfPassed, failed: perfFailed, missing: perfMissing, needsRealMedia: perfPlan.needsRealMedia, pending: perfPlan.pending }
+  return { debtBlocked, debtLines, passed, failed, skipped, missing, stateRows, expected, perf, columns, wake, total, integrity, receipt, evidence, markdown }
+}
+
+/**
+ * 夜跑红了要有图可看（2026-12-17）：run 49820308325 的 late-resend 红在「等确认卡」，只有日志，
+ * 定不了是「卡没出」还是「卡出了但确认 / 收起卡住」——截图留在跑完就销毁的机器上，没人传上去。
+ * 每条走查跑完由工作流调一次：只有红的（非 0、非跳过 125）才把它跑的那段时间里写下的截图证据
+ * 按走查名归档到 into；绿的、跳过的一张不收，全绿的批就没有这个目录、什么都不传。
+ * 收哪几处：
+ * - 检出目录里的 artifacts/feel、tests/ux/shots；
+ * - 感受观察器 contact-sheet.json 点到的、在检出目录里的图（lock-exit 的失败帧写在 .tmp/generation-lock-exit/<语言>-FAIL.png）；
+ * - 系统临时区里证据目录两家主人的落点：walkEvidenceDir 建的 nomi-walk-*、驱动默认落点 nomi-verify/，归到 tmp/ 下。
+ *   临时区里别的东西（Electron 资料目录、缓存）一概不碰。
+ * 一批里的走查一条接一条跑，所以「这段时间写下的」就是这条走查的。
+ */
+export const FAILURE_SHOT_DIRS = Object.freeze(['artifacts/feel', 'tests/ux/shots'])
+export function collectFailureShots({ root = repoRoot, scratch = os.tmpdir(), walk, status, since, into }) {
+  if (!walk || !into || ![status, since].every((value) => /^\d+$/.test(String(value)))) throw new Error('用法：--failure-shots <归档目录> <走查> <退出码> <开跑毫秒>')
+  if (walkVerdict(status) !== 'red') return []
+  const fresh = (file) => fs.statSync(file).mtimeMs >= Number(since)
+  const inCheckout = (file) => { const relative = path.relative(root, file); return relative !== '' && !relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative) }
+  const sheetShots = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')).map((record) => record?.screenshot).filter((shot) => typeof shot === 'string') } catch { return [] } }
+  const files = new Map()
+  const collect = (home, base, prefix = '') => {
+    if (!fs.existsSync(base) || !fs.statSync(base).isDirectory()) return
+    for (const entry of fs.readdirSync(base, { recursive: true, withFileTypes: true })) {
+      const file = path.join(entry.parentPath, entry.name)
+      if (!entry.isFile() || !fresh(file)) continue
+      files.set(path.join(prefix, path.relative(home, file)), file)
+      if (entry.name !== 'contact-sheet.json') continue
+      for (const shot of sheetShots(file).map((shot) => path.resolve(root, shot))) {
+        if (inCheckout(shot) && fs.existsSync(shot) && fs.statSync(shot).isFile() && fresh(shot)) files.set(path.relative(root, shot), shot)
+      }
+    }
+  }
+  for (const dir of FAILURE_SHOT_DIRS) collect(root, path.join(root, dir))
+  if (fs.existsSync(scratch)) for (const name of fs.readdirSync(scratch).filter(isEvidenceTempDir)) collect(scratch, path.join(scratch, name), 'tmp')
+  for (const [name, source] of files) {
+    const target = path.join(into, path.basename(walk), name)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.copyFileSync(source, target)
+  }
+  return [...files.keys()].map((name) => name.replaceAll(path.sep, '/')).sort()
 }
 
 export function makeLogReader(root) {
@@ -190,9 +289,10 @@ function mergeState(result, prior) {
   for (const r of result.stateRows) {
     const previous = state.walks[r.walk]
     const entry = previous
-    entry.lastObservedStatus = r.status === 125 ? 'skipped' : r.status === 0 ? 'green' : 'red'
-    if (r.status === 125) continue
-    if (r.status === 0) {
+    const verdict = walkVerdict(r.status)
+    entry.lastObservedStatus = verdict
+    if (verdict === 'skipped') continue
+    if (verdict === 'green') {
       if (entry.lastKnownStatus === 'red') entry.episodes.push({ firstObservedRed: entry.firstObservedRed, resolved: result.receipt })
       entry.lastKnownStatus = 'green'; entry.lastGreen = result.receipt
       entry.firstObservedRed = null
@@ -205,7 +305,21 @@ function mergeState(result, prior) {
     entry.latestEvidenceRun = result.receipt.run
     state.walks[r.walk] = entry
   }
-  const recovered = prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.skipped.length === 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green')
+  // 状态账里每一条都得有主人，主人不在了旧红就清出去，否则永远挡着 recovered：
+  // · 走查被登记进夜跑排除名单（tests/ux/nightly-ci-exclusions.json，经评审的显式动作）：它不再属于夜跑；
+  // · 走查键（仓内路径）的主人是那个文件，文件删了就没主人——删走查的 PR 不会顺手改状态账
+  //   （vendor-connection-health 11-18 随 #1560 删掉，#1121 的「仍记红」里挂了一个月）；
+  // · 性能场景键的主人是场景登记表（和应跑清单同一份），登记表里没了就没主人。
+  // 只是「这晚没看到」、主人还在的红照旧保留——没观察到不等于修好了。
+  if (result.integrity.complete) {
+    const excluded = loadNightlyExclusions(repoRoot)
+    const plan = perfSmokePlanFor(repoRoot, {})
+    const scenarios = new Set([...plan.runnable, ...plan.needsRealMedia, ...plan.pending])
+    const hasOwner = (key) => key.includes('/') ? fs.existsSync(path.join(repoRoot, key)) : scenarios.has(key)
+    const observed = new Set(result.stateRows.map((r) => r.walk))
+    for (const walk of Object.keys(state.walks)) if (!observed.has(walk) && (excluded.has(walk) || !hasOwner(walk))) delete state.walks[walk]
+  }
+  const recovered = !result.debtBlocked && prior.status === 'ok' && result.integrity.complete && result.integrity.jobsSuccessful && result.failed.length === 0 && result.skipped.length === 0 && Object.values(state.walks).every((w) => w.lastKnownStatus === 'green')
   const integrityRegressed = prior.status === 'ok' && prior.state.integrityComplete && !result.integrity.complete
   const justRecovered = recovered && !prior.state?.recovered
   state.latestRun = result.receipt
@@ -216,6 +330,14 @@ function mergeState(result, prior) {
 
 function gh(args) {
   return ['list', 'view'].includes(args[1]) ? execGhReadSync(args) : execGhWriteSync(args)
+}
+
+/**
+ * 问题单只有一个写入方：main 上的定时夜跑。分支上手动触发的试跑（workflow_dispatch 或别的分支）
+ * 只写本次 run 的汇总，不碰问题单——否则试跑里的红项会冒充 main 的新增红项（#1121 的 12-15 那条）。
+ */
+export function mayWriteIssue(env = process.env) {
+  return Boolean(env.GH_REPO) && env.GITHUB_EVENT_NAME === 'schedule' && env.GITHUB_REF === 'refs/heads/main'
 }
 
 export function updateIssue({ result, repo, run = gh }) {
@@ -240,7 +362,7 @@ export function updateIssue({ result, repo, run = gh }) {
   // Keep malformed original state as evidence outside the active block, without leaving duplicate markers.
   preserved = preserved.replaceAll(START, '<!-- invalid-nightly-state:start -->').replaceAll(END, '<!-- invalid-nightly-state:end -->')
   const comment = [
-    ...(newRed.length ? ['新增红项（首次观测点，不声明致因提交）：', ...newRed.map((e) => `- ${cell(e.walk)}：${e.baselineUnknown ? '首次观测红、基线未知；' : ''}${e.failureLine}；[日志 ${cell(e.log)}][logs-${e.firstObservedRed.run}-${e.firstObservedRed.attempt}]；首红 SHA ${e.firstObservedRed.sha} / [run ${e.firstObservedRed.run}][run-${e.firstObservedRed.run}] / ${e.firstObservedRed.time}；上次绿 SHA ${e.lastGreen?.sha ?? 'unknown'}；建议主人：${cell(e.proposedOwner)}`)] : []),
+    ...(newRed.length ? ['新增红项（首次观测点，不声明致因提交）：', ...newRed.map((e) => `- ${result.perf.ids.has(e.walk) ? '性能场景 ' : ''}${cell(e.walk)}：${e.baselineUnknown ? '首次观测红、基线未知；' : ''}${e.failureLine}；[日志 ${cell(e.log)}][logs-${e.firstObservedRed.run}-${e.firstObservedRed.attempt}]；首红 SHA ${e.firstObservedRed.sha} / [run ${e.firstObservedRed.run}][run-${e.firstObservedRed.run}] / ${e.firstObservedRed.time}；上次绿 SHA ${e.lastGreen?.sha ?? 'unknown'}；建议主人：${cell(e.proposedOwner)}`)] : []),
     ...(integrityRegressed ? [`完整性由 complete 变为 infrastructure failed/unknown：[run](${result.receipt.url})；${result.integrity.issues.map(cell).join('；')}`] : []),
     ...(justRecovered ? [`夜跑已恢复：${result.passed.length} 条明确通过，0 跳过，0 缺失，全部批次成功。[run](${result.receipt.url})`] : []),
   ]
@@ -248,7 +370,7 @@ export function updateIssue({ result, repo, run = gh }) {
   const currentComment = comment.join('\n').replaceAll('@', '＠')
   const pending = prior.state?.pendingComment
   if (pending && !Array.isArray(previousIssue.comments)) throw new Error('Cannot verify pending nightly comment receipt')
-  const alreadySent = pending && previousIssue.comments.some((entry) => typeof entry.body === 'string' && entry.body.includes(`<!-- nightly-notification:${pending.id} -->`))
+  const alreadySent = pending && previousIssue.comments.some((entry) => typeof entry.body === 'string' && entry.body.includes(nightlyCommentMark(pending.id)))
   const commentBody = [pending && !alreadySent ? pending.body : '', currentComment].filter(Boolean).join('\n\n')
   state.pendingComment = commentBody ? { id: createHash('sha256').update(commentBody).digest('hex'), body: commentBody } : null
   const renderBody = () => [report, stateBlock(state), preserved.trim()].filter(Boolean).join('\n\n')
@@ -261,7 +383,7 @@ export function updateIssue({ result, repo, run = gh }) {
     if (issue) run(['issue', 'edit', String(issue.number), '--repo', repo, '--title', title, '--body-file', bodyFile])
     else run(['issue', 'create', '--repo', repo, '--title', title, '--body-file', bodyFile])
     if (issue && commentBody) {
-      const commentFile = path.join(temp, 'comment.md'); fs.writeFileSync(commentFile, `${commentBody}\n\n<!-- nightly-notification:${state.pendingComment.id} -->`)
+      const commentFile = path.join(temp, 'comment.md'); fs.writeFileSync(commentFile, `${commentBody}\n\n${nightlyCommentMark(state.pendingComment.id)}`)
       run(['issue', 'comment', String(issue.number), '--repo', repo, '--body-file', commentFile])
       state.pendingComment = null
       fs.writeFileSync(bodyFile, renderBody())
@@ -277,6 +399,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     let result
     try { result = readState(fs.readFileSync(target, 'utf8')) } catch { result = { status: 'unknown', state: null } }
     console.log(JSON.stringify(result)); process.exitCode = result.status === 'ok' ? 0 : 1
+  } else if (mode === '--verdict') {
+    // 工作流每批 / 冒烟跑完后问一次：这张结果表里有没有红。跳过（声明了没跑）不算红；这是 job 成败的唯一依据。
+    process.exitCode = verdictExitCode(target, { strict: batch === 'strict' })
+  } else if (mode === '--failure-shots') {
+    const [walk, status, since] = process.argv.slice(4)
+    const copied = collectFailureShots({ walk, status, since, into: target })
+    if (copied.length) console.log(`[failure-shots] ${walk} 红了（退出码 ${status}）：${copied.length} 个截图证据文件归档进 ${target}，随 nightly-walk-failure-shots-* 上传、保留 7 天`)
   } else if (mode === '--manifest' || mode === '--finish') {
     if (!BATCHES.includes(batch)) throw new Error('Invalid nightly batch')
     fs.mkdirSync(target, { recursive: true })
@@ -288,6 +417,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const result = summarizeRows(readRows(root), makeLogReader(root), readEvidence(root))
     fs.writeFileSync(output, result.markdown)
     if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, result.markdown)
-    if (process.env.GH_REPO) updateIssue({ result, repo: process.env.GH_REPO })
+    for (const line of result.debtLines) console.log(line)
+    if (result.debtBlocked) process.exitCode = 1
+    if (mayWriteIssue()) updateIssue({ result, repo: process.env.GH_REPO })
   }
 }

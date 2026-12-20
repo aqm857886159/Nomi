@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { captureRendererObserver } from "./rendererRequestObservation";
 
 import { ipcMain, type IpcMainEvent } from "electron";
 
@@ -51,6 +52,7 @@ type SendableFrame = Readonly<{
 }>;
 
 type PendingRead = {
+  observe?: (result: unknown) => void;
   captured: CapturedCanvasReadPort;
   dispatch: CapturedCanvasReadPortDispatch;
   signal: AbortSignal;
@@ -125,6 +127,7 @@ export function createCanvasReadSurfacePortRuntime(
       return;
     }
     request.replying = true;
+    request.observe?.(reply?.result);
     void input.registry.assertCanvasReadPortReply(request.captured, reply?.binding).then(
       () => {
         if (!request.active || request.signal.aborted) return;
@@ -235,6 +238,7 @@ export function createCanvasReadSurfacePortRuntime(
       pending.set(requestId, request);
       signal.addEventListener("abort", request.abort, { once: true });
       try {
+        request.observe = captureRendererObserver()?.();
         sendableFrame(dispatch.owner.frame).send(requestChannel, {
           requestId,
           binding: dispatch.binding,

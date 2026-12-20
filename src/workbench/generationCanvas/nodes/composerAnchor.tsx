@@ -3,6 +3,7 @@ import type { NodeComposerHost } from './NodeGenerationComposer'
 import { composerCanvasPlacement } from './composerCanvasPlacement'
 import { useCanvasLiveZoom } from '../reactFlow/canvasViewportScale'
 import { NodeBelowRowSpace } from './nodeOutsideRows'
+import { useComposerOcclusionReport } from '../components/useCanvasChromeOcclusion'
 
 export type ComposerAnchorProps = Omit<React.HTMLAttributes<HTMLDivElement>, 'onPointerDown' | 'onWheel' | 'onClick'> & {
   /** 在普通内容流里（面板 / 列表详情宿主）：不是钉在画布节点下沿的定位锚。 */
@@ -38,5 +39,12 @@ export function ComposerAnchor({ inFlow, anchorRef, visualSize, placement, ...re
 function CanvasComposerAnchor({ anchorRef, visualSize, style, placement = 'standard', ...rest }: Omit<ComposerAnchorProps, 'inFlow'>): JSX.Element {
   const canvasZoom = useCanvasLiveZoom()
   const below = React.useContext(NodeBelowRowSpace)
-  return <div ref={anchorRef} {...rest} style={{ ...composerCanvasPlacement(visualSize, canvasZoom, placement, below), ...style }} />
+  const ownRef = React.useRef<HTMLDivElement | null>(null)
+  const setRef = React.useCallback((el: HTMLDivElement | null) => {
+    ownRef.current = el
+    if (typeof anchorRef === 'function') anchorRef(el)
+    else if (anchorRef) anchorRef.current = el
+  }, [anchorRef])
+  useComposerOcclusionReport(ownRef)
+  return <div ref={setRef} {...rest} style={{ ...composerCanvasPlacement(visualSize, canvasZoom, placement, below), ...style }} />
 }

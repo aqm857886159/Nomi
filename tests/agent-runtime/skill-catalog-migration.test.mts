@@ -31,6 +31,7 @@ import {
   SELECTED_SKILL_FRAMING, SKILL_TOOL_AUTHORITY_PLACEMENT, SKILL_TOOL_AUTHORITY_SECTION,
 } from '../../electron/shared/agentLane/skillPromptPlacement.js';
 import { CAPABILITY_ALIAS_ENTRIES } from '../../electron/shared/agentCapabilities/registry.js';
+import { repoSkillTruth } from '../fixtures/skills/repoSkillTruth.js';
 import { projectSkillsForRenderer } from '../../electron/skills/skillIpc.js';
 import { computeSkillContentHash, exportSkillPackageByName, readSkillPackageFiles, SKILL_PACKAGE_VERSION, validateSkillPackage, writeSkillImport } from '../../electron/skills/skillPackage.js';
 import { readSkillManifest } from '../../electron/skills/skillManifestSchema.js';
@@ -180,9 +181,9 @@ test('S55 · 真实 ChatCut 技能的提示词：正文原样、权威节在正�
 // 发现与解析（S2 S3 S4 S10 S11 S12 S37 S38 S39 S42）
 // ─────────────────────────────────────────────────────────────────────────────
 
-test('S3/S6 · 仓内 84 个内置技能经 pi 加载：84 条、零 pi 诊断——判官与被判的是同一把尺子', async () => {
+test('S3/S6 · 仓内全部内置技能经 pi 加载：条数等于 skills/ 下的技能包数、零 pi 诊断——判官与被判的是同一把尺子', async () => {
   const { records, diagnostics } = await discoverSkillRecords([{ path: REPO_SKILLS, origin: 'builtin' }]);
-  assert.equal(records.length, 84); // 2026-12-13 迁出 2 条开发技能进 agent-skills/，删 7 条与 effect-* 重复的 curated-*
+  assert.equal(records.length, repoSkillTruth().packages); // 真源：数 skills/ 下带 SKILL.md 的目录，新技能入仓不用改
   assert.deepEqual(diagnostics, []);
   for (const record of records) {
     assert.equal(record.origin, 'builtin');

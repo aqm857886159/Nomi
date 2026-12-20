@@ -53,7 +53,7 @@ export const ROW_STATES: readonly LabState[] = [
       status: 'generating', progressPercent: 37,
       node: {
         id: 'sb-row-generating-node', kind: 'video', title: '镜头 1', position: { x: 0, y: 0 }, status: 'running',
-        progress: { phase: 'generating', percent: 37, updatedAt: Date.now() - 12000 },
+        progress: { heartbeat: { phase: 'generating', updatedAt: Date.now() - 12000 }, report: { percent: 37, updatedAt: Date.now() - 12000 }, updatedAt: Date.now() - 12000 },
       },
     } }),
   },

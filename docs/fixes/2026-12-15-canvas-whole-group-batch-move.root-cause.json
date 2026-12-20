@@ -1,0 +1,186 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-15-canvas-whole-group-batch-move",
+  "problem_type": "批量平移遗漏同一手势中的分组框",
+  "symptom": "全选框内卡片拖动或方向键微调后，框留在原地被拉长，拖远还会错误提示退组。",
+  "direct_cause": "选区拖动只记录首张卡，松手逐张写坐标，键盘与选区操作只发节点事件，退组判定仍以旧框为准。",
+  "class_root": "批量坐标写入口没有识别同向同距移动的完整分组。原先只有显式拖框和整理走整组写手，单测也只验了这两种整组移动。",
+  "affected_population": [
+    "拖动多选罩层或用方向键移动完整分组的创作者，包括折叠组、跨组选择和旧事件尾巴中的无框组。"
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+    "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+    "src/workbench/generationCanvas/reactFlow/canvasDragWriteback.ts",
+    "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+    "src/workbench/generationCanvas/components/useCanvasFrameMembership.ts"
+  ],
+  "entry_points": [
+    "moveSelectedNodes 相对位移",
+    "moveNodes 绝对坐标",
+    "React Flow 拖动与方向键写回",
+    "框成员进出预览"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "组和绝对坐标是 Nomi 存档语义。沿用 2026-12-13-canvas-group-tidy §5–6 的选择，删框会丢空框，改用父子节点要迁移存档，复用整组写手保留两者。",
+  "invariants": [
+    "创作者移动整组时框和成员平移相同整数距离，保留框的小数和尺寸。部分拖动只改目标卡片，单卡可退出，整组仍能加入别组。",
+    "同一手势回放、撤销和重做精确还原节点与分组。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+    "tests": [
+      "src/workbench/generationCanvas/store/groupAllMembersDrag.property.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-29",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/devlab/designLab/canvasGrouping/canvasGroupingLabKit.tsx",
+      "symbol": "moveNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/canvasDragWriteback.ts",
+      "symbol": "moveNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "symbol": "moveNodes"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "symbol": "moveSelectedNodes"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/ClipNode.tsx",
+      "symbol": "moveSelectedNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/useNodeDragResize.ts",
+      "symbol": "moveSelectedNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/generationFlowNodeContext.tsx",
+      "symbol": "moveSelectedNodes"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+      "symbol": "translateGroupBlock"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasTidyActions.ts",
+      "symbol": "translateGroupBlock"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/components/useCanvasFrameMembership.ts",
+      "symbol": "planCanvasFrameMembership"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "useCanvasFrameMembership"
+    }
+  ],
+  "door_reduction": {
+    "before": 10,
+    "after": 11,
+    "why_not": "节点组件和上下文传递相对位移，设计实验室与 React Flow 提供绝对落点，拖框和整理已知组身份。保留这些入口，在 store 合并写入。新增的调用是 moveSelectedNodes 向 moveNodes 转交整批坐标，删除了原来各写一份的路径。"
+  },
+  "generality_proof": "按组检查有效成员是否都给出相同位移，不依赖选择顺序、组数、折叠状态或矩形是否存在。每次随机画布都测完整和部分选区，任一处框位移误差、事件遗漏或撤销差异即失败。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+      "symbol": "translateGroupBlock",
+      "responsibility": "同一草稿中唯一同时平移框与成员的写手。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+      "symbol": "applyBatchNodeMovesWithWholeGroups",
+      "responsibility": "按有效成员识别刚性平移，已整组处理的节点不再单独写入。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "entry_point": "moveSelectedNodes",
+      "disposition": "enforced",
+      "evidence": "选区转成坐标后经 moveNodes 与键盘共用批量事务。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/canvasDragWriteback.ts",
+      "entry_point": "commitCanvasNodeDragStop",
+      "disposition": "enforced",
+      "evidence": "多卡落点整批交 moveNodes，单卡保留独立移出语义。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/canvasDragWriteback.ts",
+      "entry_point": "commitCanvasKeyboardPositions",
+      "disposition": "enforced",
+      "evidence": "由 moveNodes 根据后态发出节点与分组事件。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "12 月 13 日方向检查 §3 预测的同类入口已复现，任何完整分组的批量位移都可触发。",
+    "same_class_scan": [
+      "door-map.mjs moveNodes / moveSelectedNodes / translateGroupBlock 覆盖绝对坐标、选区相对位移与整框平移。",
+      "核对 canvasDragWriteback 的位置回写、useCanvasFrameMembership 的退组预览及 canvasEventReducer 的分组重放。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+    "invariant": "所有整组平移只经 translateGroupBlock，整批写回同时产生对应后态事件。",
+    "failure_mode": "成员缺席或位移不同时仅更新有落点的节点，保留框位置。完整拖动不按出发框误判退组。",
+    "exception_policy": "none",
+    "strategy": "去掉选区独立写坐标和多卡逐张提交路径，复用整组写手，预览按本次实际拖动集合判定。",
+    "artifacts": [
+      "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+      "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "src/workbench/generationCanvas/reactFlow/canvasDragWriteback.ts",
+      "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "src/workbench/generationCanvas/components/useCanvasFrameMembership.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/store/groupAllMembersDrag.property.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/store/groupAllMembersDrag.property.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "src/workbench/generationCanvas/reactFlow/canvasDragWriteback.ts"
+    ],
+    "rationale": "移除选区独立移动循环、逐卡提交多选拖动及键盘手工发事件。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "框与成员的存储、回放和移动规则由本地 store 控制，沿用现有 React Flow 回调和罩层判据。",
+    "exit_criteria": []
+  },
+  "migration": "沿用绝对坐标与可选 frameBounds，旧事件组没有矩形时只平移成员并记录组更新。",
+  "residual_risks": [
+    "写回及预览测试不覆盖桌面窗口中的原生指针命中。"
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "原因在于批量节点移动未接入整组块平移边界，与上下文过时或状态漂移无关。"
+  }
+}

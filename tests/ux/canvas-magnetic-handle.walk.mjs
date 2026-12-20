@@ -9,15 +9,14 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
 import { findCanvasBlankPoint, findEdgeHitPoint, findNodeHitPoint, readCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { createCanvasPerformanceFixture } from './fixtures/canvas-performance-fixture.mjs'
 import { canvasResetView } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const evidence = path.join(root, 'docs/plan/canvas-magnetic-handle-evidence')
+const evidence = walkEvidenceDir()
 const phase = process.argv.includes('--red') ? 'red' : 'restored'
 const temp = makeTempDir('nomi-magnetic-')
 const fixture = createCanvasPerformanceFixture({ projectsDir: path.join(temp, 'projects'), scale: 'S', projectName: '磁吸连线验收' })
@@ -31,7 +30,6 @@ images.forEach((node, index) => {
 })
 fixture.record.payload.generationCanvas = { nodes: images, edges: [], groups: [], selectedNodeIds: [] }
 fs.writeFileSync(path.join(fixture.projectRoot, '.nomi/project.json'), JSON.stringify(fixture.record))
-fs.mkdirSync(evidence, { recursive: true })
 const results = []
 const { app, win: first } = await launchNomiApp({ name: 'canvas-magnetic-handle', projectsDir: fixture.projectsDir, syntheticCredentialStorage: true, settleMs: 0 })
 let win = first

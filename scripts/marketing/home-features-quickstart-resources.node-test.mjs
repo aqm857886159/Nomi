@@ -72,7 +72,7 @@ test('zh-CN and en home, features and quickstart pages load their intended fonts
     for (const [imgTag] of html.matchAll(/<img\b[^>]*>/g)) {
       assert.match(imgTag, /\bwidth="\d+"/, `${row.file}: <img> missing width: ${imgTag}`)
       assert.match(imgTag, /\bheight="\d+"/, `${row.file}: <img> missing height: ${imgTag}`)
-      if (imgTag.includes('wechat') || imgTag.includes('/assets/home-2026-12-07/') && !imgTag.includes('fetchpriority="high"')) {
+      if (imgTag.includes('/assets/community/') || imgTag.includes('/assets/home-2026-12-07/') && !imgTag.includes('fetchpriority="high"')) {
         assert.match(imgTag, /\bloading="lazy"/, `${row.file}: below-the-fold <img> should lazy-load: ${imgTag}`)
         assert.match(imgTag, /\bdecoding="async"/, `${row.file}: below-the-fold <img> should decode async: ${imgTag}`)
       } else if (imgTag.includes('/assets/promo-0.22/still-')) {
@@ -98,8 +98,8 @@ test('the film slot only offers the promo film and loop once those files exist',
     const film = shared.promoFilm[locale]
     const play = tagAttributes(present, 'a').find((link) => link.class === 'film-play')
     assert.equal(play?.href, film, `${locale}: the play control links this locale’s film (without JS it is a plain link)`)
-    const direct = tagAttributes(present, 'a').find((link) => link.class === 'film-direct')
-    assert.equal(direct?.href, film, `${locale}: the direct film link points to this locale’s 90s MP4`)
+    // 2026-12-20：「直接播放 MP4」「01:30 · 有声完整版」整条删掉：播放键上已经写了「90 秒完整宣传片（有声）」，且不开脚本时播放键本身就是指向 MP4 的链接。
+    assert.ok(!present.includes('film-direct') && !present.includes('data-film-bar'), `${locale}: no second film link / duration badge under the film`)
     assert.ok(present.includes('"@type":"VideoObject"') && present.includes('"duration":"PT1M30S"'), `${locale}: homepage structured data includes VideoObject with PT1M30S duration`)
   }
 })

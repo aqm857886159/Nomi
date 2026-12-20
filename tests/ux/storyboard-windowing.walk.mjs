@@ -13,8 +13,7 @@
 //   ⑪ 快速滚动：滚过的行先挂轻量占位、滚动中不建编辑器，停下后换成完整行（记长任务数）；
 //   ⑫ 快速滚动后点占位行马上打字，字不丢；⑬ 重挂后接着改再撤销，新编辑另起一组；
 //   ⑩ 生成中的状态刷新：画布节点状态一变，挂着的行立刻跟、视口外的行挂上时就是最新态（只改 store，不发请求）。
-// 截图：zh 亮（顶 / 中 / 底）+ en 暗窄窗（顶 / 中 / 底），落在 STORYBOARD_WINDOWING_OUT（默认 .tmp/storyboard-windowing）。
-import fs from 'node:fs'
+// 截图：zh 亮（顶 / 中 / 底）+ en 暗窄窗（顶 / 中 / 底），落在证据目录（walkEvidenceDir：--out 点名的，不给就是系统临时区的 nomi-walk-*）。
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
@@ -23,10 +22,10 @@ import { stationTimeout } from './_station-budget.mjs'
 import { MIN_WINDOW } from './_minWindow.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { expectAbsent, proveProbe } from './_assert.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const outDir = process.env.STORYBOARD_WINDOWING_OUT || path.join(repoRoot, '.tmp', 'storyboard-windowing')
-fs.mkdirSync(outDir, { recursive: true })
+const outDir = walkEvidenceDir()
 
 const SHOTS = 320
 const DOC = 'doc-1'

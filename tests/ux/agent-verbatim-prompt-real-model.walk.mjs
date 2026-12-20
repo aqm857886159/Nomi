@@ -22,7 +22,6 @@
 // ── 已知局限 ──
 //   中文界面下跑（按钮按中文名找）；英文句子在中文界面里说。英文界面整轮另跑。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -37,6 +36,7 @@ import {
   MODEL_POPOVER, COMPOSER_MODEL, THREAD_MENU, escapeForRegExp, expandResidentPanel,
 } from './agent-runtime-walk-support.mjs'
 import { switchWorkspace } from './_shell.mjs'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(here, '../..')
@@ -64,7 +64,7 @@ const reportFile = path.join(outputDir, `report-${LABEL}.json`)
 fs.mkdirSync(outputDir, { recursive: true })
 
 const { prepareIsolation, dismissSplashIfPresent, createBlankProject } = await import(pathToFileURL(path.join(repoRoot, 'evals/lib/isoApp.mjs')).href)
-const isoDir = path.join(os.tmpdir(), `verbatim-prompt-real-model-${Date.now()}`)
+const isoDir = makeTempDir('nomi-verbatim-prompt-real-model-')
 const iso = prepareIsolation(isoDir)
 
 const report = {
@@ -104,10 +104,12 @@ try {
   await win.waitForTimeout(1000)
   await expandResidentPanel(win)
   await win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`).click({ timeout: stationTimeout({ operations: 2 }) })
-  await win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER} [data-v4-model-row]`).first().locator('button').first()
+  const popover = win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
+  const search = popover.locator('[data-v4-model-search="true"] input').first()
+  if (await search.isVisible().catch(() => false)) await search.fill(MODEL_LABEL)
+  await popover.locator('[role="listbox"] [role="option"]')
+    .filter({ has: win.locator('[data-v4-model-option-label]').filter({ hasText: new RegExp(escapeForRegExp(MODEL_LABEL)) }) }).first()
     .click({ timeout: stationTimeout({ operations: 2 }) })
-  await win.locator('[data-nomi-select-dropdown] [data-nomi-select-option-label]')
-    .filter({ hasText: new RegExp(escapeForRegExp(MODEL_LABEL)) }).first().click({ timeout: stationTimeout({ operations: 2 }) })
   await win.waitForTimeout(800)
 
   const running = win.locator(`${CANVAS_PANEL} ${COMPOSER}[data-mode="running"]`)

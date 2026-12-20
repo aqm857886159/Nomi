@@ -50,9 +50,9 @@ await page.getByText('打开媒体预览', {exact:true}).click()
 await page.getByRole('dialog').waitFor()
 await page.screenshot({path:`${out}/preview.png`})
 const visibleChildren = await page.locator('.workbench-generation__ai').evaluate(el => [...el.querySelectorAll('button,p,summary')].filter(child => {const r=child.getBoundingClientRect(); return r.width>0 && r.height>0 && getComputedStyle(child).visibility==='visible'}).length)
-const inert = await page.locator('[data-canvas-content]').evaluate(el => el.inert)
+const inert = await page.locator('[data-generation-canvas-content]').evaluate(el => el.inert)
 await page.getByRole('dialog').getByRole('button').click()
-await expect(page.locator('[data-canvas-content]')).not.toHaveAttribute('inert', '')
+await expect(page.locator('[data-generation-canvas-content]')).not.toHaveAttribute('inert', '')
 // 推理档位并进模型钮（AgentModelThinking 板）：340 默认停靠、300 最窄两档宽度各量一次。
 // 家族名后面那截（Terra）整个露出来、档位露出来、这一排的钮都在面板里；300 时「·」让掉、档名留着。
 // 家族名要么整段不画，要么至少露「两个字 + …」——不留一个光秃秃的字母（协调 12-05「C Sonnet 5.5」）。用 DOM 量，和组件里的画布尺子互相对照。

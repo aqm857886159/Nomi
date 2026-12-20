@@ -2,10 +2,10 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // Shared, isolated Electron setup for the pi cutover's real user-task walks.
 // Business actions stay in the walks: this file only launches, observes and records.
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { once } from 'node:events'
-import { launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { descendantPids, launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_assert.mjs'
 import { AGENT_PANEL, COLLAPSED_SHELL, COLLAPSE_BUTTON, NOMI_ENTRY_COLLAPSED, ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
 import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_NON_APIMART_VENDOR, FIXTURE_TEXT_MODEL, FIXTURE_VENDOR, flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -67,7 +67,6 @@ export const TOOL_RECEIPT = '[data-v4-block="tool"]'
  * 要看收据，先像用户那样点开它（`openProcess`）。
  */
 export const PROCESS = '[data-v4-block="process"]'
-export const TASK_CARD = '[data-v4-block="task"]'
 export const ERROR_BAR = '[data-v4-block="errorbar"]'
 export const QUEUE = '[data-v4-block="queue"]'
 export const QUEUE_ROW = `${QUEUE} > div[data-status]`
@@ -239,6 +238,27 @@ export async function stopRuntimeApp(app) {
   }
 }
 
+/**
+ * 走查手上那一个 App 的关。
+ * - 关在路上时再调（付费演练的网闸先发起关 App、不等它，finish 收尾再调一次）拿到的是同一个 promise：
+ *   等那一次关完，不把「正在关」当成「已经关了」。12-17 两晚演练就是第二次调直接返回，收尾删副本时 App 还在写。
+ * - 每次关之前拍下进程树（主进程 + 子孙 pid）记进 trees：主进程一退，子孙就过继给 init，事后按父子关系找不回来。
+ *   付费走查删隔离副本之前按它等树退干净（_paidRun.mjs 的 envKeyTeardown）。
+ */
+export function createAppCloser({ stop = stopRuntimeApp, treeOf = (pid) => [pid, ...descendantPids(pid)] } = {}) {
+  const trees = []
+  let stopping = null
+  function close(app) {
+    if (!app) return stopping ?? Promise.resolve()
+    let pid
+    try { pid = app.process()?.pid } catch { pid = undefined }
+    if (pid) trees.push(treeOf(pid))
+    stopping = stop(app).finally(() => { stopping = null })
+    return stopping
+  }
+  return { trees, close }
+}
+
 export async function finalizeRuntimeWalk(report, { error, result, cleanup = [], collect } = {}) {
   const failures = error ? [error] : []
   for (const action of cleanup) {
@@ -329,30 +349,32 @@ export async function expandResidentPanel(win) {
 }
 
 /**
- * 选模型。弹层是**每类一行**（对话 / 图片默认 / 视频默认），每行行尾一个 `NomiSelect`——
- * 所以路径是「开弹层 → 开对话那一行的下拉 → 按名字挑」，不是直接点一行。
- * 夹具的名字由 `FIXTURE_TEXT_MODEL_LABEL` 单点持有，别在走查里手写。
- *
- * （2026-09-06 之前这里点的是「一个模型一行」的 button——那一版把整个文本模型目录
- * 摊成 17 行、行首标签全写「对话」，既不是拍板的形状也没有下拉。）
+ * 选模型（2026-12-13 Option M1 单层分签弹层）。
+ * 开弹层默认落在「对话」分签，模型选项直接在弹层列表里点击，无二级 NomiSelect 嵌套下拉。
+ * 目录 >8 时弹层带内联搜索框，先过滤再点保证可见。
  */
 export async function chooseAssistantModel(win, modelLabel, panel = CREATION_PANEL) {
   await clickOrFail(win.locator(`${panel} ${COMPOSER_MODEL}`), '当前 Agent 模型选择器')
   const popover = win.locator(`${panel} ${MODEL_POPOVER}`)
   await expect(popover).toBeVisible()
-  const chatRow = popover.locator('[data-v4-model-row]').first()
-  await clickOrFail(chatRow.locator('button').first(), '对话那一行的模型下拉')
-  const option = win.locator('[data-nomi-select-dropdown] [data-nomi-select-option-label]')
-    .filter({ hasText: new RegExp(escapeForRegExp(modelLabel)) })
+  const chatTab = popover.locator('[role="tab"][data-v4-model-tab="chat"]').first()
+  if (await chatTab.count() && (await chatTab.getAttribute('aria-selected')) !== 'true') {
+    await clickOrFail(chatTab, '对话分签')
+  }
+  const search = popover.locator('[data-v4-model-search="true"] input').first()
+  if (await search.isVisible().catch(() => false)) {
+    await search.fill(modelLabel)
+  }
+  const option = popover.locator('[role="listbox"] [role="option"]')
+    .filter({ has: win.locator('[data-v4-model-option-label]').filter({ hasText: new RegExp(escapeForRegExp(modelLabel)) }) })
     .first()
   await clickOrFail(option, `当前 Agent 文本模型 ${modelLabel}`)
 }
 
 /**
- * 选推理档（2026-12-05 用户拍板方案 A：档位并进模型钮与模型菜单，单独的推理钮已删）。
- * 路径照创作者：开模型弹层 → 「推理」那一行的下拉 → 按档名挑 → 读回模型钮上的档位。
- * 模型不支持档位时没有「推理」这一行——那是失败，不是跳过。`snap` 在下拉开着时调一次（留一张档位表的图）。
- * 档名从词典按 key 取（uiText），档位「关」时钮上不带后缀，读回的是没有 data-thinking-level。
+ * 选推理档（2026-12-05 方案 A + 2026-12-13 M1 内联分段胶囊）。
+ * 路径照创作者：开模型弹层（对话分签）→ 顶部「推理深度」胶囊一键直选 → 读回模型钮上的档位。
+ * 模型不支持档位时没有「推理」这一行——那是失败，不是跳过。`snap` 在点击前调一次留图。
  */
 export async function chooseThinkingLevel(win, level, { panel = CREATION_PANEL, locale = 'zh-CN', snap } = {}) {
   const { uiText } = await import('./full-walk/invariants.mjs')
@@ -360,13 +382,14 @@ export async function chooseThinkingLevel(win, level, { panel = CREATION_PANEL, 
   const popover = win.locator(`${panel} ${MODEL_POPOVER}`)
   if (!(await popover.isVisible().catch(() => false))) await clickOrFail(trigger, '当前 Agent 模型选择器')
   await expect(popover).toBeVisible()
+  const chatTab = popover.locator('[role="tab"][data-v4-model-tab="chat"]').first()
+  if (await chatTab.count() && (await chatTab.getAttribute('aria-selected')) !== 'true') {
+    await clickOrFail(chatTab, '对话分签')
+  }
   const row = popover.locator('[data-board="agent.model-menu.reasoning-row"]')
   await expect(row, '这个模型没有可选的推理档（模型菜单里没有「推理」那一行）').toBeVisible()
-  await clickOrFail(row.locator('button').first(), '模型弹层「推理」那一行的下拉')
   const label = uiText(locale, `agentPanelV4.thinkingLevels.${level}`)
-  const option = win.locator('[data-nomi-select-dropdown]:visible [data-nomi-select-option-label]')
-    .filter({ hasText: new RegExp(`^${escapeForRegExp(label)}$`) })
-    .first()
+  const option = row.locator(`[role="radio"][data-v4-thinking-option="${level}"]`).first()
   await expect(option, `推理档表里没有「${label}」`).toBeVisible()
   if (snap) await snap()
   await clickOrFail(option, `推理档位 ${label}`)
@@ -403,8 +426,8 @@ async function sendThrough(win, panel, text, label) {
   const input = win.locator(`${panel} ${COMPOSER_INPUT}`)
   await expect(input).toBeVisible()
   await input.fill(text)
-  // 发送钮空态是真 `disabled`（2026-09-06 拍板）：填完再点，别在空框上点。
-  await clickOrFail(win.locator(`${panel} ${COMPOSER_SEND}`), label)
+  // 运行中空框是停止，等草稿生效、按钮切回发送再点。
+  await clickOrFail(win.locator(`${panel} ${COMPOSER_SEND}[data-v4-send-intent="send"]`), label, { noWaitAfter: true })
 }
 
 export async function sendCreation(win, text) {
@@ -483,8 +506,9 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
   // 显式给出、并原样交给启动器：付费走查要在起 App 之前往这里放凭据钥匙（Windows 的 Local State，
   // 见 _realProfile.mjs），它必须和 App 真正用的 userData 是同一个目录，不能靠两边各自猜默认值。
   const userDataDir = path.join(tempRoot, 'user-data')
-  const outputDir = process.env.NOMI_WALK_OUT ? path.resolve(process.env.NOMI_WALK_OUT) : path.join(repoRoot, '.tmp', `pi-${name}-${mode}-${Date.now()}`)
-  fs.mkdirSync(outputDir, { recursive: true })
+  // 证据目录归 walkEvidenceDir 管：NOMI_WALK_OUT 点名了就用它，不点名在系统临时区新建 nomi-walk-*（夜跑红了按它收图）。
+  const outputDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
+  console.log('Evidence', outputDir)
   // safeStorage 的加密身份 = app 名。开发态跑的是仓库目录（package.json 的 `nomi`），
   // `--packaged` 跑的是打包后的 `Nomi`。给错只会解出 `locked`，模型照样显示为不可用。
   const fixture = await createAgentRuntimeFixture({
@@ -628,11 +652,12 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
     return previous
   }
 
-  async function stopApp() {
-    if (!current) return
+  const closer = createAppCloser()
+  const appProcessTrees = closer.trees
+  function stopApp() {
     const closed = current
     current = undefined
-    await stopRuntimeApp(closed.app)
+    return closer.close(closed?.app)
   }
 
   /**
@@ -664,7 +689,7 @@ export async function createRuntimeWalk(name, { generationProvider = 'loopback',
     })
   }
 
-  return { fixture, report, outputDir, settingsDir, userDataDir, start, newProject, snap, resizeWindow, stopApp, finish }
+  return { fixture, report, outputDir, settingsDir, userDataDir, appProcessTrees, start, newProject, snap, resizeWindow, stopApp, finish }
 }
 
 // ── 「说的 = 做的」：Agent 写文本节点正文之后，面板回执的字要等于登记的文案（中英各核一次）──────────

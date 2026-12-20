@@ -11,9 +11,30 @@ const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondar
 const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry' }
 
 
+/**
+ * 上游码**点名了某个参数**（OpenAI 兼容一族的错误码：哪个参数值不合法 / 不认识 / 缺了 / 不支持）。
+ * 只有这些码才算「参数不被接受」的证据；`invalid_request_error` 这类 type 只说「请求有问题」，不算。
+ * 传输层（vendorFailure 归 input 类）与原因层（generationFailureDetect 的 parameterNamed）都读这一份。
+ */
+export const PARAMETER_REJECTION_CODES = [
+  'invalid_value',
+  'unknown_parameter',
+  'missing_required_parameter',
+  'unsupported_value',
+  'unsupported_parameter',
+  'string_above_max_length',
+] as const
+
+/**
+ * 服务商原话放哪：`details` = 只在折叠的「技术详情」里（默认，2026-12-07 Slice 3）；`body` = 卡片正文里标明
+ * 「服务商原话」露出来。只有服务商回了 4xx、我们又说不出比它更准的原因的两类用 `body`（2026-12-16 部分撤回
+ * Slice 3）：这时它的原话就是创作者唯一能照着改的依据，收进详情等于什么都没告诉他。
+ */
+export type ProviderQuotePlacement = 'body' | 'details'
+
 /** Each persisted generation reason has one attribution, translation stem and recovery action pair. */
-function generation<const C extends NomiProblemClass>(problemClass: C, copyKey: string, actions: GenerationErrorActions, vendorSide: boolean) {
-  return { class: problemClass, copyKey, actions, vendorSide }
+function generation<const C extends NomiProblemClass>(problemClass: C, copyKey: string, actions: GenerationErrorActions, vendorSide: boolean, quote: ProviderQuotePlacement = 'details') {
+  return { class: problemClass, copyKey, actions, vendorSide, quote }
 }
 export const GENERATION = {
   auth: generation('account', 'auth', ACCESS_FIRST, true),
@@ -39,11 +60,18 @@ export const GENERATION = {
   'outbound-blocked-credential-origin': generation('account', 'outboundBlockedCredentialOrigin', ACCESS_FIRST, false),
   'credential-redirect': generation('account', 'credentialRedirect', ACCESS_FIRST, false),
   server: generation('vendor', 'server', RETRY_FIRST, true),
-  input: generation('user', 'input', RETRY_FIRST, true),
+  // 服务商的码点名了参数：原样重发必然再被拒 → 主动作不是「重试」（确定性失败给「换个模型」，见文件头那条默认）；
+  // 改好参数再点次动作「重试」。
+  input: generation('user', 'input', SWITCH_FIRST, true, 'body'),
+  // 服务商回了 4xx 却没点名参数：原因我们不知道，谁的问题也不知道（可能是参数，也可能是我们发错了请求）→ class unknown，
+  // 不猜「参数不被接受」；主动作同样不是「重试」（原样重发多半还是被拒，红色重试等于暗示重试能好）。
+  'request-rejected': generation('unknown', 'requestRejected', SWITCH_FIRST, true, 'body'),
   'output-truncated': generation('vendor', 'outputTruncated', RETRY_FIRST, false),
   'output-unreadable': generation('ours', 'outputUnreadable', { primary: 'retry', secondary: null }, false),
   'submission-unknown': generation('unknown', 'submissionUnknown', { primary: 'release-regenerate', secondary: 'reconcile' }, false),
-  'submission-not-sent': generation('ours', 'submissionNotSent', RETRY_FIRST, false),
+  // 请求停在了本机（本机守卫拦下、出网被拦、凭据缺失、CLI 没装……）：原样重发多半还会被同一道拦下，红色「重试」等于暗示重试能好
+  // → 和 request-rejected 同一种动作，「仍要重试」降为次动作。拦它的是哪一道我们分辨不了，所以不分路（12-16 协调）。
+  'submission-not-sent': generation('ours', 'submissionNotSent', SWITCH_FIRST, false),
   'output-retrieval-failed': generation('ours', 'outputRetrievalFailed', { primary: 'view-task', secondary: null }, false),
   'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null }, false),
   'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null }, false),
@@ -170,7 +198,7 @@ function codeKeys<const Table extends object>(table: Table): readonly (keyof Tab
   return Object.keys(table) as (keyof Table & string)[]
 }
 
-const MCP_NOT_FOUND = ['node_not_found', 'unknown_node_kind', 'invalid_edge_mode', 'document_not_found', 'project_not_found'] as const
+const MCP_NOT_FOUND = ['node_not_found', 'unknown_node_kind', 'invalid_edge_mode', 'document_not_found', 'export_job_not_found', 'project_not_found'] as const
 const MCP_SESSION = ['project_session_unavailable', 'project_selection_denied', 'lease_required', 'lease_invalid',
   'lease_expired', 'lease_revoked', 'project_scope_changed'] as const
 const MCP_APPROVAL = ['human_approval_required', 'receipt_invalid', 'receipt_expired'] as const
@@ -186,6 +214,8 @@ const ADMISSION_CLASSES = {
 } as const
 
 const MCP_HINT_CLASSES = {
+  ...classifyCodes(CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, 'ours'),
+  mcp_connection_unauthenticated: 'account',
   ...ADMISSION_CLASSES,
   ...classifyCodes(INTEGRATION_ERROR_CODES, 'user'),
   integration_owner_mismatch: 'account',
@@ -193,6 +223,7 @@ const MCP_HINT_CLASSES = {
   unknown_node_kind: 'ours',
   invalid_edge_mode: 'user',
   document_not_found: 'user',
+  export_job_not_found: 'user',
   contract_invalid: 'user',
   ambiguous_model_vendor: 'user',
   unknown_model_identity: 'user',
@@ -277,6 +308,15 @@ const DOMAIN_PROBLEM_CLASSES = {
     'media-failed': 'ours',
     'already-running': 'user',
   },
+  transcript: {
+    asset_not_found: 'user',
+    ambiguous_asset: 'user',
+    unsupported_media: 'user',
+    invalid_range: 'user',
+    invalid_query: 'user',
+    transcribe_unavailable: 'ours',
+    cancelled: 'user',
+  },
   connection: {
     CONNECTION_NOT_FOUND: 'user',
     BASE_URL_MISSING: 'user',
@@ -287,6 +327,14 @@ const DOMAIN_PROBLEM_CLASSES = {
     RUN_ACTIVE: 'user',
     RUN_MODELS_MISSING: 'user',
     START_FAILED: 'unknown',
+  },
+  providerRemoval: {
+    stale_fingerprint: 'user',
+    not_found: 'user',
+    invalid_scope: 'user',
+    approval_required: 'user',
+    declined: 'user',
+    cancelled: 'user',
   },
   modelList: {
     unsupported: 'vendor',
@@ -339,6 +387,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     duration_not_in_mode: 'user',
     reference_over_capacity: 'user',
     reference_role_not_in_mode: 'user',
+    needs_canvas: 'user',
     parameter_not_allowed: 'user',
   },
   admission: ADMISSION_CLASSES,
@@ -364,12 +413,10 @@ const DOMAIN_PROBLEM_CLASSES = {
     unknown_tool_failure: 'unknown',
   },
   mcp: {
-    ...classifyCodes(CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES, 'ours'),
     ...classifyCodes(MCP_NOT_FOUND, 'user'),
     ...classifyCodes(MCP_SESSION, 'user'),
     ...classifyCodes(MCP_APPROVAL, 'user'),
     ...MCP_HINT_CLASSES,
-    mcp_connection_unauthenticated: 'account',
     legacy_path_forbidden: 'user',
     not_ready: 'ours',
     capability_cancelled: 'user',
@@ -413,7 +460,11 @@ export type BrowserCaptureErrorCode = DomainWireCode<'capture'>
 
 export type VideoDepthErrorCode = DomainWireCode<'videoDepth'>
 
+export type TranscriptErrorCode = DomainWireCode<'transcript'>
+
 export type ExistingConnectionErrorCode = DomainWireCode<'connection'>
+
+export type RemovalFailureCode = DomainWireCode<'providerRemoval'>
 
 export type ModelListFailureKind = DomainWireCode<'modelList'>
 

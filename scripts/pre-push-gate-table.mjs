@@ -22,8 +22,9 @@ export const PRE_PUSH_ALIASES = Object.freeze({
  * 推送前的输出会把这类门单独点名（「完整版只在 CI 跑，本机只跑了 X」），不用同名别名掩盖只覆盖了一部分。
  */
 export const PARTIAL_LOCAL = Object.freeze({
-  'check:i18n': { by: 'check:test-copy-literals', note: '完整 check:i18n 本机 22–29 秒（2 个 node 单测 + 5 道检查，其中 2 道要 tsx）；推送前只跑了其中的「测试抄文案」一项' },
+  'check:i18n': { by: 'check:test-copy-literals', note: '完整 check:i18n 本机 22–29 秒（2 个 node 单测 + 4 道检查，其中 2 道要 tsx；整库可见文案扫描已拆成 check:i18n-visible-text 进推送前）；推送前只跑了其中的「测试抄文案」一项' },
   'check:design-lab': { by: 'check:design-lab-mirrors', note: '完整版要 python 锁 + tsc + Playwright 像素比对（本机约 30 秒以上）；推送前只跑纯 node 的结构 + mirrors 行号检查（2–3 秒）' },
+  'check:site': { by: 'check:site-data', note: '完整 check:site 要整套官网构建产物与链接检查（本机约 150 秒以上）；推送前只跑其中的「官网数据是否过期」一项（单跑约 2 秒），输入范围见 GATE_INPUTS' },
   'lint:ci': { by: 'lint:changed', note: '全库 eslint 总警告数只在 CI 数；推送前只查改动文件（警告数不得比 base 多、错误一律拦）' },
 })
 
@@ -41,12 +42,10 @@ export const CI_ONLY = Object.freeze([
   {
     reason: '慢：单项本机 > 15 秒（或 90 秒内跑不完），超出推送前「典型 PR 60 秒内」的预算',
     gates: [
-      'check:root-cause-contracts', // > 90 秒（含 54 条合同校验测试）
       'check:claude-hooks', // > 90 秒
       'check:claude-hooks-real-entry', // 约 8 分钟：钩子真入口测试整份（从 check:claude-hooks 拆出，CI 里单独一个并行作业）
       'check:hook-behavior', // > 90 秒
       'check:generation-entrances', // 约 85 秒
-      'check:concept-owners', // 约 77 秒；阻断门（2026-10-19 用户拍板改回挡合并，不是 advisory）
       'check:packaged-deps', // 约 47 秒
       'check:git-delivery', // 约 43 秒
       'check:framework-surface', // 约 41 秒

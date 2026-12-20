@@ -5,6 +5,9 @@ import { createStoryboardActionGuard, runStoryboardAction } from './storyboardAc
 import { generateAnchorCard, generateShotRow, runStoryboardBatch, regenerateShotRow } from './storyboardRowActions'
 import { deriveAnchorCardRuntimes, deriveStoryboardBatch, deriveStoryboardRowRuntimes } from './storyboardRowStatus'
 import { useGenerationCanvasStore } from '../../../generationCanvas/store/generationCanvasStore'
+import { listAvailableModelsForAgent } from '../../../generationCanvas/agent/availableModels'
+import { preloadModelOptions } from '../../../../config/useModelOptions'
+import { resolveShotArchetypeMode } from '../shotRow/shotRowModel'
 import { useGenerationQueueStore } from '../../../generationCanvas/runner/generationQueueStore'
 import { useSpendConfirmStore } from '../../../generationCanvas/spend/spendConfirm'
 import { useWorkbenchStore } from '../../../workbenchStore'
@@ -14,23 +17,24 @@ import { confirmAndRunNode } from '../../../generationCanvas/runner/generationRu
 import { RecoverableTimeoutError } from '../../../generationCanvas/runner/recoverableTimeout'
 import { encodeStructuredErrorMessage } from '../../../../../electron/vendor/vendorHttp'
 import { generationFailureActions } from '../../../observability/generationFailureActions'
+import { offersPaidRerun } from '../../../../../electron/shared/generationFailureCopy'
 import type { GenerationCanvasNode, GenerationNodeResult } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardPlan } from '../../../generationCanvas/agent/storyboardPlan'
 
-const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), mint: vi.fn(), consent: vi.fn(), unknown: vi.fn(), release: vi.fn(async (_input: { runRecordId: string }) => undefined), withdraw: vi.fn(), notify: vi.fn() }))
+const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, unknown>(), consent: vi.fn(), unknown: vi.fn(), release: vi.fn(async (_input: { runRecordId: string }) => undefined), withdraw: vi.fn(), notify: vi.fn() }))
 vi.mock('../../../../desktop/bridge', () => ({ getDesktopBridge: () => ({ projects: { applyCanvasNodePatch: vi.fn(async () => ({ applied: true })) } }) }))
 vi.mock('../../../library/localProjectStore', () => ({
   readLocalProjectAsync: async (id: string) => structuredClone(calls.disk.get(id) ?? null),
   saveLocalProject: async (id: string, payload: unknown, name: string) => ({ id, name, version: 1, payload }),
 }))
-vi.mock('../../../api/taskApi', () => ({ canvasResendDecide: (input: Parameters<typeof import('../../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: calls.unknown, mintSpendGrant: calls.mint, consentCanvasShots: calls.consent, withdrawCanvasShots: calls.withdraw, releaseCanvasShotRun: calls.release }))
+vi.mock('../../../api/taskApi', () => ({ canvasResendDecide: (input: Parameters<typeof import('../../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: calls.unknown, consentCanvasShots: calls.consent, withdrawCanvasShots: calls.withdraw, releaseCanvasShotRun: calls.release }))
 vi.mock('../../../generationCanvas/runner/generationNodeExecutor', () => ({ generationNodeExecutor: calls.execute }))
 vi.mock('../../../generationCanvas/runner/nodeModelHealth', () => ({ recordNodeModelFailure: vi.fn(), recordNodeModelSuccess: vi.fn() }))
-vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: async () => [] }))
+vi.mock('../../../../config/useModelOptions', () => ({ preloadModelOptions: vi.fn(async () => []) }))
 vi.mock('../../../../ui/notificationPolicy', async original => ({ ...await original<typeof import('../../../../ui/notificationPolicy')>(), notify: calls.notify }))
 vi.mock('../../../generationCanvas/agent/availableModels', async importOriginal => ({
   ...await importOriginal<typeof import('../../../generationCanvas/agent/availableModels')>(),
-  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: async () => [],
+  resolveStoryboardImageDefault: async () => ({}), resolveStoryboardVideoDefault: async () => ({}), listAvailableModelsForAgent: vi.fn(async () => []),
 }))
 vi.mock('../../../generationCanvas/agent/applyCanvasToolCall', () => ({
   applyCanvasToolCall: async (_tool: string, args: { nodes: { clientId: string; prompt?: string; storyboardKeyframe?: boolean; metadata?: Record<string, unknown> }[] }, gesture?: CanvasGestureContext) => {
@@ -73,7 +77,6 @@ beforeEach(async () => {
   failures.length = 0
   calls.unknown.mockReset().mockResolvedValue([])
   calls.execute.mockReset()
-  calls.mint.mockReset().mockResolvedValue('approved')
   calls.consent.mockReset().mockImplementation(async (input: { shots: Array<{ runRecordId: string }> }) => input.shots.map(shot => `canvas-${shot.runRecordId}`))
   session = createProjectSessionTestHarness()
   await session.open('project-a')
@@ -103,9 +106,9 @@ function editor(current: StoryboardPlan) {
   const common = { projectId: 'project-a', documentId: 'doc', designId: 'design', plan: current, activeKeys, onPendingChange: () => undefined, onStart: () => undefined, onFailure: (error: unknown) => { failures.push(String((error as Error)?.message ?? error)) }, unavailable: (): never => { throw new Error('unavailable') } }
   return {
     runBatch: () => runStoryboardAction({ ...common, shotIds: current.shots.map(shot => shot.shotId!), actionKey: 'table', action: context => runStoryboardBatch(context, rowsOf(current)) }),
-    clickRow: (shotId: string) => {
+    clickRow: (shotId: string, mode: Parameters<typeof generateShotRow>[2] = null) => {
       const shot = current.shots.find(value => value.shotId === shotId)!
-      return runStoryboardAction({ ...common, shotIds: [shotId], actionKey: `shot:${shotId}`, action: context => generateShotRow(context, shot, null) })
+      return runStoryboardAction({ ...common, shotIds: [shotId], actionKey: `shot:${shotId}`, action: context => generateShotRow(context, shot, mode) })
     },
     clickAnchor: () => runStoryboardAction({ ...common, shotIds: [], actionKey: 'anchor:actor', action: context => generateAnchorCard(context, current.anchors[0]) }),
     retryRow: (shotId: string, node: GenerationCanvasNode) => {
@@ -304,6 +307,53 @@ describe('二-4 全部被单独发过', () => {
 })
 
 describe('二-5 过滤之后到入队之间的缝', () => {
+  it.each([
+    { pausedShot: 'shot-1', modelLoaded: false },
+    { pausedShot: 'shot-2', modelLoaded: false },
+    { pausedShot: 'shot-2', modelLoaded: true },
+  ])('delay=0 末镜单发，整批在 $pausedShot 等目录，单行档案就绪 $modelLoaded，恢复时不能覆盖在途镜', async ({ pausedShot, modelLoaded }) => {
+    const current = plan()
+    current.shots = current.shots.map(shot => ({ ...shot, shotKind: 'video', modelKey: 'seedance-2-5', modelVendor: 'kie', modeId: 'omni' }))
+    seed(current)
+    const catalog = deferred(), upload = deferred()
+    const model = { label: 'Seedance', value: 'seedance-2-5', vendor: 'kie', kind: 'video' as const }
+    vi.mocked(preloadModelOptions).mockResolvedValueOnce([]).mockResolvedValueOnce([model])
+    // Pause either before the batch reaches the last row, or inside that row's async projection.
+    if (pausedShot === 'shot-2') vi.mocked(listAvailableModelsForAgent).mockResolvedValueOnce([])
+    vi.mocked(listAvailableModelsForAgent).mockImplementationOnce(async () => { await catalog.promise; return [] })
+    calls.execute.mockImplementation(async (node: GenerationCanvasNode) => {
+      if (node.meta?.shotId === 'shot-2') await upload.promise
+      return imageRun(node.id)
+    })
+    const batch = editor(current).runBatch()
+    let click: Promise<unknown> | undefined
+    try {
+      await vi.waitFor(() => expect(listAvailableModelsForAgent).toHaveBeenCalledTimes(pausedShot === 'shot-1' ? 1 : 2))
+      const refreshed = readCurrentPlan()
+      const reference = assetNode().result!.url
+      expect(refreshed.shots[1].referenceBindings?.image_ref?.[0]?.url).toBe(reference)
+      const mode = modelLoaded ? resolveShotArchetypeMode(model, refreshed.shots[1].modeId)!.mode : null
+      await new Promise(resolve => setTimeout(resolve, 0))
+      click = editor(refreshed).clickRow('shot-2', mode)
+      await vi.waitFor(() => expect(sends('shot-2')).toBe(1))
+      const { prompt, meta } = nodeOfShot('shot-2')
+      if (modelLoaded) expect(meta?.referenceImageUrls).toEqual([reference])
+      catalog.resolve()
+      await batch
+      expect(sends('shot-1')).toBe(1)
+      expect(nodeOfShot('shot-2').prompt).toBe(prompt)
+      expect(nodeOfShot('shot-2').meta).toBe(meta)
+      expect(failures).toEqual([])
+    } finally {
+      catalog.resolve()
+      upload.resolve()
+      await Promise.all([click, batch])
+      await quiet()
+    }
+    expect(sends('shot-2')).toBe(1)
+    expect(nodeOfShot('shot-2').status).toBe('success')
+  })
+
   it('T4 consent 卡住时单发这一镜并跑完：不得再发', async () => {
     const current = plan(3); seed(current)
     const hold = deferred()
@@ -515,7 +565,7 @@ describe('在途拒绝卡的出路（要 R1 的渲染层 worker 还活着）', (
   const look = (node: GenerationCanvasNode) => {
     const run = node.runs?.[0]
     const actions = generationFailureActions(String(node.error ?? ''), run as never)
-    return { status: node.status, error: String(node.error ?? '').slice(0, 70), hasResult: Boolean(node.result?.id), runs: node.runs?.map(r => ({ id: r.id.slice(-6), status: r.status, taskId: r.taskId ?? null, resultId: Boolean(r.resultId) })), kind: actions.kind, primary: actions.primary, secondary: actions.secondary, canRetry: actions.canRetry }
+    return { status: node.status, error: String(node.error ?? '').slice(0, 70), hasResult: Boolean(node.result?.id), runs: node.runs?.map(r => ({ id: r.id.slice(-6), status: r.status, taskId: r.taskId ?? null, resultId: Boolean(r.resultId) })), kind: actions.kind, primary: actions.primary, secondary: actions.secondary, paidRerun: offersPaidRerun(actions) }
   }
   it('H-A 拒绝卡进了批次，资产阶段原任务晚成功：批次不得再发', async () => {
     const { current, placed, r1, first, shot2Calls } = await inFlightPair()

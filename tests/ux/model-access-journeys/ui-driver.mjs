@@ -37,6 +37,10 @@ const copyPattern = (key, replacements = {}) => {
   for (const [token, replacement] of Object.entries(replacements)) pattern = pattern.replace(escapeRegExp(token), replacement)
   return new RegExp(pattern)
 }
+const addModels = new RegExp([
+  copyPattern('onboardingProviders.modelControls.addModels_one', { '{{count}}': '1' }).source,
+  copyPattern('onboardingProviders.modelControls.addModels_other', { '{{count}}': '\\d+' }).source,
+].join('|'))
 const WALK_COPY = WALK_LOCALE === 'en'
   ? {
       settings: copyText('settings.title'), models: copyText('settings.tab.models'), vendorNamePlaceholder: copyText('modelSetup.vendorNamePlaceholder'),
@@ -44,7 +48,7 @@ const WALK_COPY = WALK_LOCALE === 'en'
       advanced: copyText('modelSetup.advanced'), manualProtocol: copyText('modelSetup.manualProtocol'),
       saveConnection: copyText('modelSetup.saveConnection'),
       fetchModels: new RegExp([copyText('onboardingProviders.modelControls.fetch'), copyText('modelSetup.fetchModels'), copyText('onboardingProviders.modelControls.refetch')].map(escapeRegExp).join('|')),
-      addModels: copyPattern('onboardingProviders.modelControls.addModels', { '{{count}}': '\\d+' }),
+      addModels,
       done: copyText('modelSetup.done'), back: copyText('common.back'), manualSetup: copyText('onboardingProviders.adapterVerification.action.manualSetup'),
       requestMethod: copyPattern('onboardingProviders.workspace.capability.openRequest', { '{{name}}': '.*' }),
       generate: copyText('generationCommon.composer.generate'),
@@ -55,7 +59,7 @@ const WALK_COPY = WALK_LOCALE === 'en'
       advanced: copyText('modelSetup.advanced'), manualProtocol: copyText('modelSetup.manualProtocol'),
       saveConnection: copyText('modelSetup.saveConnection'),
       fetchModels: new RegExp([copyText('onboardingProviders.modelControls.fetch'), copyText('modelSetup.fetchModels'), copyText('onboardingProviders.modelControls.refetch')].map(escapeRegExp).join('|')),
-      addModels: copyPattern('onboardingProviders.modelControls.addModels', { '{{count}}': '\\d+' }),
+      addModels,
       done: copyText('modelSetup.done'), back: copyText('common.back'), manualSetup: copyText('onboardingProviders.adapterVerification.action.manualSetup'),
       requestMethod: copyPattern('onboardingProviders.workspace.capability.openRequest', { '{{name}}': '.*' }),
       generate: copyText('generationCommon.composer.generate'),

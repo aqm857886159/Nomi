@@ -263,7 +263,7 @@ const FINGERPRINTS = new WeakMap<object, string>()
  * 付费前要先重渲一次，重渲出的新预演必带指纹（applyPreviewCaptured 的指纹是必填参数）。
  * 只有节点上没有工程对象时不判（没有可比对的工程，导演节点必有工程，这是坏数据的兜底而不是放行口）。
  */
-export function directorPreviewIsStale(preview: DirectorPreviewMeta, project: unknown): boolean {
+function directorPreviewIsStale(preview: DirectorPreviewMeta, project: unknown): boolean {
   if (preview.status !== 'ready' || !project || typeof project !== 'object') return false
   if (!preview.sourceFingerprint) return true
   return directorPreviewSourceFingerprint(project) !== preview.sourceFingerprint

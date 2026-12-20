@@ -1,11 +1,11 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconArrowUp, IconExternalLink, IconLoader2 } from '../../../vendor/tablerIcons'
+import { IconArrowUp, IconExternalLink, IconLoader2, type Icon } from '../../../vendor/tablerIcons'
 import { TEXT_BUTTON_PRESS } from '../../../design/motion'
 import { cn } from '../../../utils/cn'
 import { ICON_TIERS, WorkbenchButton } from '../../../design'
 import { GENERATE_BUTTON_CLASS } from './nodeComposerStyles'
-import { ComposerBarYieldContext } from './composerBarYield'
+import { ComposerBarYieldContext, STATUS_GLYPH_SIZE } from './composerBarYield'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design/tooltip'
 import { SendCostUnitMenuButton, type SendCostUnitMenuOption } from '../spend/SendCostUnitMenuButton'
 import { SendCostAmount } from '../spend/SendCostAmount'
@@ -16,15 +16,15 @@ const sendPress = cn('transition-[transform,background-color,opacity]', TEXT_BUT
 // eslint-disable-next-line react-refresh/only-export-components -- 量宽必须复用绘制组件的定义，校准测试防止两者漂移。
 export const COMPOSER_SEND_FRAME = { label: 36, icon: 28 } as const
 
-export type ComposerSendCostUnit = 'credits' | 'cny' | 'usd'
+type ComposerSendCostUnit = 'credits' | 'cny' | 'usd'
 
 export type ComposerSendCostProp = {
   /** 键上印的约数（已按当前单位格式化并标「约」）；没有 = 只剩 ↑。 */
   credits?: string
   /** 悬停 / 读屏那一句（共用提示组件原样画，不自带定位、边框、圆角）。 */
   description: string
-  /** 当前展示单位（缺省为 credits）。 */
-  unit?: ComposerSendCostUnit
+  /** 当前展示单位（缺省为 credits）；`none` = 估不出的「价未知」，只有字，没有硬币也没有单位菜单。 */
+  unit?: ComposerSendCostUnit | 'none'
   /** 单位切换菜单的三项（积分 / 人民币 / 美元，带实时纯净数值）。 */
   unitOptions?: readonly SendCostUnitMenuOption[]
   /** 单位菜单顶部单选组标题（「预计 / Estimated」）。 */
@@ -43,6 +43,18 @@ export type ComposerSendLowBalanceProp = {
   description: string
   onTopUp: () => void
 }
+
+// 未启用约价时只保留布局、子节点和原生说明，Radix 注入的状态、描述和事件均不透传。
+const CostTriggerSpan = React.forwardRef<HTMLSpanElement, React.ComponentPropsWithoutRef<'span'> & {
+  active: boolean
+  inactiveTitle?: string
+}>(function CostTriggerSpan({ active, inactiveTitle, className, children, ...triggerProps }, ref) {
+  return (
+    <span ref={ref} className={className} {...(active ? triggerProps : { title: inactiveTitle })}>
+      {children}
+    </span>
+  )
+})
 
 /**
  * 生成底栏最右的「走」钮——画布节点、画布列表详情、分镜行、分镜参考卡四处同一颗。
@@ -116,9 +128,23 @@ export function ComposerSendButton({
     setTooltipOpen(false)
   }, [clearHoverTimer])
 
-  const hasUnitSwitcher = Boolean(cost?.credits !== undefined && cost.unitOptions?.length && cost.onUnitChange)
-  const activeUnit: ComposerSendCostUnit = cost?.unit ?? 'credits'
-  const usesCostTooltip = !label && !busy && Boolean(lowBalance || cost)
+  const credits = cost?.credits
+  const hasUnitSwitcher = credits !== undefined && Boolean(cost?.unitOptions?.length && cost.onUnitChange)
+  const activeUnit: ComposerSendCostUnit | 'none' = cost?.unit ?? 'credits'
+  const usesCostTooltip = !label && !busy && !lowBalance && cost !== undefined
+  const showPrice = usesCostTooltip && !hasUnitSwitcher && credits !== undefined
+  const unitMenu = usesCostTooltip && hasUnitSwitcher && cost.unitOptions && cost.onUnitChange ? (
+    <SendCostUnitMenuButton
+      displayText={credits}
+      unit={activeUnit === 'none' ? 'credits' : activeUnit}
+      options={cost.unitOptions}
+      menuHeading={cost.unitMenuHeading}
+      menuAriaLabel={cost.unitMenuAriaLabel}
+      switchAriaLabel={cost.unitSwitchAriaLabel}
+      onUnitChange={cost.onUnitChange}
+      onOpenChange={handleUnitMenuOpenChange}
+    />
+  ) : null
 
   const button = label && sendIconOnly ? (
     <TooltipProvider delayDuration={120}>
@@ -138,6 +164,7 @@ export function ComposerSendButton({
             aria-label={ariaLabel}
             aria-busy={busy}
             {...attrs}
+            data-composer-action="generate"
           >
             {busy
               ? <IconLoader2 size={12} stroke={2} className="animate-spin" aria-hidden />
@@ -161,6 +188,7 @@ export function ComposerSendButton({
       aria-label={ariaLabel}
       aria-busy={busy}
       {...attrs}
+      data-composer-action="generate"
     >
       {busy ? <IconLoader2 size={12} stroke={2} className="animate-spin" aria-hidden /> : null}
       {busy ? t('storyboardEditor.frame.generating') : label}
@@ -204,124 +232,107 @@ export function ComposerSendButton({
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
-  ) : cost && !busy ? (
-    // 约价：有数 = 浅灰胶囊左侧印约数（带单位切换时可点开选积分/人民币/美元，不误触生成），右端是黑圆 ↑；
-    // 估不出 = 只剩那颗黑圆 ↑。悬停那一句用共用提示组件；禁用时先说为什么点不了，再说约价。
+  ) : (
+    // 约价只改变相邻菜单和钮内内容，按下到松开之间始终保留同一颗生成钮。
     <TooltipProvider delayDuration={120} disableHoverableContent>
       <Tooltip
         delayDuration={120}
         disableHoverableContent
-        open={unitMenuOpen ? false : tooltipOpen}
+        open={usesCostTooltip && !unitMenuOpen && tooltipOpen}
         onOpenChange={(next) => {
           clearHoverTimer()
-          setTooltipOpen(unitMenuOpen ? false : next)
+          setTooltipOpen(usesCostTooltip && !unitMenuOpen && next)
         }}
       >
         <TooltipTrigger asChild>
-          <span
-            data-send-cost-trigger=""
-            className="inline-flex shrink-0"
+          <CostTriggerSpan
+            active={usesCostTooltip}
+            inactiveTitle={title}
+            data-send-cost-trigger={usesCostTooltip ? '' : undefined}
+            data-send-cost-group={unitMenu ? '' : undefined}
+            data-board={unitMenu ? cost?.boardAnchor : undefined}
+            className={unitMenu
+              ? '-my-0.5 -mr-0.5 inline-flex h-[34px] shrink-0 items-center gap-1 rounded-pill bg-nomi-ink-10 py-0 pl-1 pr-0.5'
+              : 'inline-flex shrink-0'}
             onPointerEnter={handleCostTriggerPointerEnter}
             onPointerLeave={handleCostTriggerPointerLeaveOrDown}
             onPointerDown={handleCostTriggerPointerLeaveOrDown}
           >
-            {cost.credits !== undefined && hasUnitSwitcher && cost.unitOptions && cost.onUnitChange ? (
-              <span
-                data-send-cost-group=""
-                data-board={cost.boardAnchor}
-                className="-my-0.5 -mr-0.5 inline-flex h-[34px] shrink-0 items-center gap-1 rounded-pill bg-nomi-ink-10 py-0 pl-1 pr-0.5"
-              >
-                <SendCostUnitMenuButton
-                  displayText={cost.credits}
-                  unit={activeUnit}
-                  options={cost.unitOptions}
-                  menuHeading={cost.unitMenuHeading}
-                  menuAriaLabel={cost.unitMenuAriaLabel}
-                  switchAriaLabel={cost.unitSwitchAriaLabel}
-                  onUnitChange={cost.onUnitChange}
-                  onOpenChange={handleUnitMenuOpenChange}
-                />
-                <button
-                  type="button"
-                  data-bar-segment="generate"
-                  className={cn(
+            {unitMenu}
+            <button
+              type="button"
+              data-bar-segment="generate"
+              className={unitMenu
+                ? cn(
                     sendPress,
                     'inline-flex h-[30px] w-[30px] shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-nomi-ink text-nomi-paper',
                     'hover:enabled:bg-nomi-accent disabled:cursor-not-allowed disabled:bg-nomi-ink-20 disabled:text-nomi-ink-40',
-                  )}
-                  aria-label={ariaLabel}
-                  aria-description={cost.description}
-                  aria-busy={busy}
-                  disabled={disabled}
-                  onClick={onClick}
-                  {...attrs}
-                >
-                  <IconArrowUp size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden />
-                </button>
-              </span>
-            ) : cost.credits !== undefined ? (
-              <button
-                type="button"
-                data-bar-segment="generate"
-                className={cn('group -my-0.5 -mr-0.5 inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-pill border-0 bg-nomi-ink-10 py-0 pl-2.5 pr-0.5 disabled:cursor-not-allowed', sendPress)}
-                aria-label={ariaLabel}
-                aria-description={cost.description}
-                aria-busy={busy}
-                disabled={disabled}
-                onClick={onClick}
-                {...attrs}
-              >
-                <span data-send-cost="credits" data-board={cost.boardAnchor} className="inline-flex items-center gap-1 whitespace-nowrap text-body-sm font-semibold tabular-nums text-nomi-ink-80" data-send-cost-unit={activeUnit}>
-                  <SendCostAmount text={cost.credits} unit={activeUnit} />
-                </span>
-                <span
-                  aria-hidden
-                  className={cn(
-                    'inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-nomi-ink text-nomi-paper transition-colors',
-                    'group-hover:group-enabled:bg-nomi-accent group-disabled:bg-nomi-ink-20 group-disabled:text-nomi-ink-40',
-                  )}
-                >
-                  <IconArrowUp size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden />
-                </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                data-bar-segment="generate"
-                className={cn(GENERATE_BUTTON_CLASS, sendPress)}
-                aria-label={ariaLabel}
-                aria-description={cost.description}
-                aria-busy={busy}
-                disabled={disabled}
-                onClick={onClick}
-                {...attrs}
-              >
-                <IconArrowUp size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden />
-              </button>
-            )}
-          </span>
+                  )
+                : showPrice
+                  ? cn('group -my-0.5 -mr-0.5 inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-pill border-0 bg-nomi-ink-10 py-0 pl-2.5 pr-0.5 disabled:cursor-not-allowed', sendPress)
+                  : cn(GENERATE_BUTTON_CLASS, sendPress)}
+              aria-label={ariaLabel}
+              aria-description={usesCostTooltip ? cost?.description : undefined}
+              aria-busy={busy}
+              disabled={disabled}
+              onClick={onClick}
+              {...attrs}
+              data-composer-action="generate"
+            >
+              {showPrice ? (
+                <>
+                  <span data-send-cost={activeUnit === 'none' ? 'unknown' : 'credits'} className="inline-flex items-center gap-1 whitespace-nowrap text-body-sm font-semibold tabular-nums text-nomi-ink-80" data-send-cost-unit={activeUnit} data-board={cost.boardAnchor ?? 'cost.send-pill'}>
+                    <SendCostAmount text={credits} unit={activeUnit} />
+                  </span>
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full bg-nomi-ink text-nomi-paper transition-colors',
+                      'group-hover:group-enabled:bg-nomi-accent group-disabled:bg-nomi-ink-20 group-disabled:text-nomi-ink-40',
+                    )}
+                  >
+                    <IconArrowUp size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden />
+                  </span>
+                </>
+              ) : busy ? '···' : <IconArrowUp size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden />}
+            </button>
+          </CostTriggerSpan>
         </TooltipTrigger>
-        {unitMenuOpen ? null : (
-          <TooltipContent data-send-cost-hover="" data-board={cost.hoverBoardAnchor}>
+        {usesCostTooltip && !unitMenuOpen ? (
+          <TooltipContent data-send-cost-hover="" data-board={cost.hoverBoardAnchor ?? 'cost.hover'}>
             {disabled && title ? `${title}\n${cost.description}` : cost.description}
           </TooltipContent>
-        )}
+        ) : null}
       </Tooltip>
     </TooltipProvider>
-  ) : (
-    <button
-      type="button"
-      data-bar-segment="generate"
-      className={cn(GENERATE_BUTTON_CLASS, sendPress)}
-      aria-label={ariaLabel}
-      aria-busy={busy}
-      disabled={disabled}
-      onClick={onClick}
-      {...attrs}
-    >
-      {busy ? '···' : <IconArrowUp size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden />}
-    </button>
   )
-  // 带约价或余额不足提示时悬停由共用提示组件说（原生 title 会和它叠成两层）；其余照旧原生 title。
-  return title && !usesCostTooltip ? <span title={title} style={{ display: 'contents' }}>{button}</span> : button
+  return label && title ? <span title={title} style={{ display: 'contents' }}>{button}</span> : button
+}
+
+/**
+ * 分镜行底栏「生成」钮位置上的状态小标（已生成 / 已定稿 / 可找回，图标由宿主按状态给）。宽的时候就是一枚字标（和从前逐像素相同）；底栏挤、模型名放不下时（composerBarYield ⑤）只剩图标，
+ * 全文在悬停（title）和读屏名里。展开宽在收起态读不到 DOM，所以用小标自己的字体量一次字宽存在 `data-yield-text-width`
+ * （画布文字测量，和 DOM 排版同一份字体），量具加上小标的左右内边距即得展开宽；图标宽是常量。
+ */
+export function ComposerStatusTag({ icon: Glyph, label }: { icon: Icon; label: string }): React.JSX.Element {
+  const { statusIconOnly } = React.useContext(ComposerBarYieldContext)
+  const ref = React.useRef<HTMLSpanElement | null>(null)
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    const context = el ? document.createElement('canvas').getContext('2d') : null
+    if (!el || !context) return
+    context.font = getComputedStyle(el).font
+    el.dataset.yieldTextWidth = String(context.measureText(label).width)
+  }, [label])
+  return (
+    <span
+      ref={ref}
+      data-yield-status-tag
+      aria-label={label}
+      {...(statusIconOnly ? { title: label } : {})}
+      className="inline-flex shrink-0 items-center rounded-pill bg-nomi-ink-05 px-2 py-0.5 text-micro text-nomi-ink-60"
+    >
+      {statusIconOnly ? <Glyph size={STATUS_GLYPH_SIZE} stroke={1.8} aria-hidden /> : label}
+    </span>
+  )
 }

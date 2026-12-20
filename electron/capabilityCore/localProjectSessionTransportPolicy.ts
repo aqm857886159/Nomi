@@ -9,10 +9,9 @@ export const PROJECT_SESSION_ONLY_METHODS: ReadonlySet<string> = new Set([
   'document.write',
   'timeline.read',
   'timeline.write',
+  'transcript.read',
   'asset.read',
   'export.read',
-  'layout.read',
-  'layout.write',
   'nomi_session_open',
 ])
 
@@ -35,6 +34,7 @@ export const PROJECT_CONTENT_MUTATORS: readonly string[] = Object.freeze([
   'connectProjectNodes',
   'setProjectNodePrompt',
   'deleteProjectNodes',
+  'executeProjectAuthoring',
   'writeProjectDocument',
 ])
 
@@ -59,6 +59,7 @@ export const LOCAL_BEARER_ROUTE_REGISTER: Readonly<Record<string, string>> = Obj
 
   // 写，但写的不是项目内容；各自的门在自己那一层。
   'project.create': '新建空项目，不触碰既有项目内容',
+  // 无会话的内部调用保留 Run 领域校验。MCP 绑定会话还要在 dispatcherProduction 核验项目与方法。
   'production.start': 'Run 生命周期；方向门/付费门在 productionRunService（信任档只能由用户设置产生）',
   'production.control': 'Run 生命周期；control 动作由 productionRunService 自己判权',
   'production.decide-gate': '门裁决；收据由主进程 createGateApprovalOwner 背书，调用方自报不算',
@@ -78,7 +79,7 @@ export const LOCAL_BEARER_ROUTE_REGISTER: Readonly<Record<string, string>> = Obj
   'task.read': '只读单个已提交任务的现状：只走 fetchTaskResult（与画布同一条查询链路），模块里没有提交入口，不花钱、不重提交；任务号不认得就如实说不认得',
   'model.onboarding.try': '试跑一次真实生成，会花钱：钱闸在 spendDecidedByPolicy（用户档位的单一 owner，调用方自报的档位一律不认）+ assertAndConsumeQuotedSpend；非全自动档必须由真人在 Nomi 窗口按下确认，Nomi 没开就诚实失败',
   'model.onboarding.setup': '模型档案接入（modelOnboarding/dispatch 自己判权）',
-  'model.onboarding.remove': '删模型档案要 ifUnchanged 指纹（与 models.list 同一个函数算）',
+  'model.onboarding.remove': '须有签名客户端身份、明确目标和最新目录指纹，且只能由创作者在 Nomi 窗口确认后删除',
 })
 
 /**
@@ -89,5 +90,5 @@ export const LOCAL_BEARER_ROUTE_REGISTER: Readonly<Record<string, string>> = Obj
  */
 export function assertLocalBearerProjectSessionRoute(method: string): void {
   if (!PROJECT_SESSION_ONLY_METHODS.has(method)) return
-  throw new RpcError('A verified project-session transport is required for this method', 403)
+  throw new RpcError('A verified project-session transport is required for this method', 403, { code: 'mcp_connection_unauthenticated' })
 }

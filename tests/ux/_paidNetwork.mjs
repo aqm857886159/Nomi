@@ -32,6 +32,7 @@ const { isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } 
 export const VENDOR_RESULT_DOMAINS = Object.freeze({
   apimart: ['*.getapib.org'],
   kie: ['https://tempfile.aiquickdraw.com'],
+  metaso: ['https://files.metaso.cn'],
 })
 
 function originsIn(text) {
@@ -139,7 +140,7 @@ const BRAIN_PATH = /\/(?:chat\/completions|responses|messages)$/
  * 没记方法的行（产品闸、走查闸 fetch 层不记方法）按路径推：查列表 / 查余额 / 查任务是读；路径是个文件（下载成片）、
  * 或主机是供应商的成片下载域，也是读；连接层没有路径（推不出来），宁低不高按读；声明过的上传口是上传；其余按创建算。
  */
-const READ_PATH = /\/(?:models|balance|pricing)(?:\/[^/]+)*$|\/tasks?\/[^/]+$|\.[a-z0-9]{2,5}$/i
+const READ_PATH = /\/(?:models|balance|pricing)(?:\/[^/]+)*$|\/(?:tasks?|query\/(?:video|image)_generation)\/[^/]+$|\.[a-z0-9]{2,5}$/i
 /**
  * 供应商自己的上传口，按路径认。唯一出处是产品的上传声明（electron/catalog/assetIngestionRegistry.ts 的图片 / 视频两张表，
  * 取每条上传声明的 endpointPath，没有就取 endpoint 的路径），不手抄第二份。
@@ -525,10 +526,10 @@ export function describeStandInBody(bytes, contentType = '') {
  * `role`：'vendor' = 供应商，'relay' = App 的托管上传中转。**从不转发**，结构上到不了真供应商 / 真中转。
  *   · `freeAnswers`（'GET /path' → JSON）：登记过的免费探测，照答（存 key 后的余额查询）。
  *   · `uploadAnswers`（'POST /path' → 回链字段路径，如 'url'）：上传，回一个本机的假地址（指回替身自己），流程接着走到下一站。
- *   · 其余请求：记一行 `blocked`（方法、路径、脱敏后的请求体），GET / HEAD 回 503，别的回 400（不可重试：App 当场把这一发判失败，不重试、不干等）。
+ *   · 其余请求记一行 `blocked`。有本机对话剧本时由 answerChat 应答，其他 GET / HEAD 回 503，别的回 400。
  * 不记请求头（钥匙在头里）。
  */
-export async function startRehearsalStandIn({ origin, netLog, role = 'vendor', freeAnswers = {}, uploadAnswers = {} }) {
+export async function startRehearsalStandIn({ origin, netLog, role = 'vendor', freeAnswers = {}, uploadAnswers = {}, answerChat }) {
   const { default: http } = await import('node:http')
   const host = new URL(origin).hostname
   const via = role === 'relay' ? 'rehearsal-relay' : 'rehearsal-vendor'
@@ -552,7 +553,13 @@ export async function startRehearsalStandIn({ origin, netLog, role = 'vendor', f
       reply(200, nestedAnswer(upload, fakeUrl))
       return
     }
-    append({ kind: 'blocked', method, url, body: describeStandInBody(Buffer.concat(chunks), req.headers['content-type']) })
+    const bytes = Buffer.concat(chunks)
+    append({ kind: 'blocked', method, url, body: describeStandInBody(bytes, req.headers['content-type']) })
+    if (answerChat && role !== 'relay' && method === 'POST' && pathname === '/v1/chat/completions') {
+      try { answerChat(JSON.parse(bytes.toString('utf8')), res) }
+      catch (error) { reply(400, { error: { message: error.message } }) }
+      return
+    }
     reply(READ_METHODS.has(method) ? 503 : 400, { error: { message: 'Nomi paid-walk rehearsal: request stopped before reaching the vendor' } })
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))

@@ -42,6 +42,11 @@ const TIER_RUNNER = 'scripts/run-gates-tests.mjs'
  */
 const INTENTIONALLY_OUT_OF_CHAIN = new Map([
   [
+    'check:community-qr',
+    // 2026-12-14 群码到期提醒：只读、永远退出 0，由协调的巡检和每日定时任务跑。进 PR 的链会让到期日一到所有无关 PR 一起红（任务书 L-site-qr）。
+    '群码到期提醒（只读，永远退出 0）：由巡检 / 定时任务跑，不进 PR 的 gates 链，否则日期一到所有无关 PR 都红',
+  ],
+  [
     'check:test-types',
     // 2026-10-01 用户按门岗账本拍板「test-types 与 typecheck 合成一次」：typecheck 编排器（scripts/typecheck.mjs）并发拉起它，
     // scripts/typecheck.node-test.mjs 钉死名单里有它。单独跑 `pnpm run check:test-types` 仍然可用。
@@ -176,14 +181,17 @@ export function splitCoverageProblems(stages = STAGES, profiles = PROFILES) {
  * 「慢测试整份只在 CI 跑」的名单（SLOW_TEST_FILES）里每个文件，必须被 gates 链里某个脚本的命令点名。
  * 否则把它从一条命令里挪走又没接到别处，就是一份测试再也没人跑——同样无声、同样 CI 一片绿。
  */
-export function slowTestFileProblems(scripts, reachable, slowFiles = SLOW_TEST_FILES) {
+export function slowTestFileProblems(scripts, reachable, slowFiles = SLOW_TEST_FILES, { fullLaneCoveredFiles = new Set() } = {}) {
   const commands = [...reachable].map((name) => scripts[name] ?? '')
   return Object.keys(slowFiles)
-    .filter((file) => !commands.some((command) => command.includes(file) || command.includes(`./${file}`)))
-    .map((file) => `${file}：在 SLOW_TEST_FILES 里（只在 CI 跑），但 gates 链可达的任何脚本命令都没点名它——这份测试没人跑`)
+    .filter((file) => !(
+      commands.some((command) => command.includes(file) || command.includes(`./${file}`)) ||
+      (reachable.has('test:node-suites') && fullLaneCoveredFiles.has(file))
+    ))
+    .map((file) => `${file}：在 SLOW_TEST_FILES 里（只在 CI 跑），但既未被 gates 链可达命令点名，也未被 full 车道 Node 测试覆盖——这份测试没人跑`)
 }
 
-function main() {
+async function main() {
   const splitProblems = splitCoverageProblems()
   if (splitProblems.length > 0) {
     console.error('❌ gates:contracts 分作业没接上：')
@@ -200,9 +208,22 @@ function main() {
     process.exit(1)
   }
 
+  // 发现模块复用本文件的 resolveReachable，只在执行 CLI 时加载。
+  const { collectFullLaneCoveredNodeTests, discoverFullLaneRunnerNodeTests, nodeTestCoverageProblems, readNodeTestExclusions, trackedNodeTests } = await import('./node-test-discovery.mjs')
+  const nodeTests = trackedNodeTests(repoRoot)
+  const inventory = { trackedFiles: nodeTests, exclusionsDoc: readNodeTestExclusions(repoRoot) }
+  const fullLaneCoveredFiles = collectFullLaneCoveredNodeTests(repoRoot, { scripts, ...inventory })
+  const coverageProblems = nodeTestCoverageProblems({ ...inventory, fullLaneCoveredFiles })
+  if (coverageProblems.length > 0) {
+    console.error('❌ CI full 车道的 Node 测试覆盖或排除登记有误：')
+    for (const problem of coverageProblems) console.error(`   · ${problem}`)
+    process.exit(1)
+  }
+
   const reachable = resolveReachable(scripts, 'gates')
   const reachableCommands = collectReachableCommands(scripts, reachable)
-  const slowProblems = slowTestFileProblems(scripts, reachable)
+  const fullLaneRunnerFiles = new Set(discoverFullLaneRunnerNodeTests(repoRoot, { scripts, ...inventory }))
+  const slowProblems = slowTestFileProblems(scripts, reachable, SLOW_TEST_FILES, { fullLaneCoveredFiles: fullLaneRunnerFiles })
   if (slowProblems.length > 0) {
     console.error('❌ 有「只在 CI 跑」的测试文件没人跑：')
     for (const problem of slowProblems) console.error(`   · ${problem}`)

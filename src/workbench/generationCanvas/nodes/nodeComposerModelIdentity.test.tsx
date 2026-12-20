@@ -10,6 +10,12 @@ import { nomiTheme } from '../../../theme/nomiTheme'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import InlineParameterBar from './InlineParameterBar'
 import NodeParameterControls from './NodeParameterControls'
+import { seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
+
+import { beforeAll } from 'vitest'
+const row = (vendorKey: string, modelKey: string, labelZh: string, kind: 'image' | 'video' = 'image') => ({ vendorKey, modelKey, labelZh, kind, enabled: false, createdAt: '', updatedAt: '' }) as unknown as ModelCatalogModelDto
+beforeAll(() => seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 1, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0], [], [row('relay', 'seedream-4-0', 'Seedream 4.0')]))
 
 const sendLabel = i18n.t('generationCommon.composer.generateAsset')
 
@@ -63,11 +69,13 @@ it('lets the creator send from the retired model chip with an empty catalog', as
   const root = createRoot(container)
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  // 有底栏就量宽挑样子（分镜行最窄一档也一样，composerBarYield.ts ①）：jsdom 没有 ResizeObserver。
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
   try {
     await act(async () => root.render(
       <MantineProvider env="test">
-        <InlineParameterBar modelOptions={[]} modelCatalogStatus={{ message: '' }} selectedModelOption={null}
-          unavailableModel={{ label: 'Nano Banana', retired: true }} renderedControls={[]} archetype={null}
+        <InlineParameterBar modelOptions={[]} modelCatalogStatus={{ status: 'kind_empty', message: '' }} selectedModelOption={null}
+          savedModel={{ vendorKey: 'apimart', modelKey: 'gemini-2.5-flash-image-preview' }} renderedControls={[]} archetype={null}
           meta={{}} onModelChange={vi.fn()} onCatalogControlChange={vi.fn()} onParameterControlChange={vi.fn()}
           wrap footer={{ send: { ariaLabel: sendLabel, onClick: onSend } }} />
       </MantineProvider>,

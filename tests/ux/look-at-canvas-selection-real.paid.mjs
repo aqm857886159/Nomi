@@ -14,12 +14,16 @@
 // 凭据与原库保护见 _paidRun.mjs / _realProfile.mjs：从真实资料目录拷密文进隔离副本、不读 key、跑完删凭据副本、
 // 原库指纹跑前跑后比对；产物里找不到本 PR 的标记字面量（SELECTION_MARKER）就拒跑，一分钱不花。
 // 证据摘要：docs/evidence/2026-10-22-look-at-canvas-selection-truncation/paid/report.json（落盘前查 key）；
-// 截图与完整走查报告在 .tmp/pi-look-at-canvas-selection-real-*/。
+// 截图与完整走查报告在 开跑时打印的 Evidence 目录（系统临时区 nomi-walk-*/，设 NOMI_WALK_OUT 可点名）。
+import { fileURLToPath } from 'node:url'
+
 import { BRAIN } from './_agentVideoPaid.mjs'
 import { openPaidWalk } from './_paidRun.mjs'
 import { runSelectionJourney, selectionEvidence, writeSelectionEvidence } from './_lookAtCanvasSelectionSteps.mjs'
 
 const SCRIPT = 'look-at-canvas-selection-real.paid.mjs'
+/** 付费留档进仓库：证据摘要的家（演练写自己的证据目录，不写这里）。 */
+const EVIDENCE_DIR = fileURLToPath(new URL('../../docs/evidence/2026-10-22-look-at-canvas-selection-truncation/paid', import.meta.url))
 const ROUNDS = Number(process.env.NOMI_REAL_ROUNDS || 5)
 if (!Number.isInteger(ROUNDS) || ROUNDS < 1) throw new Error(`NOMI_REAL_ROUNDS 要是正整数，拿到 ${process.env.NOMI_REAL_ROUNDS}`)
 const SELECTION_BUILD_MARKER = '节点行里标了「选中」'
@@ -42,7 +46,7 @@ try {
   process.exitCode = 1
 } finally {
   await paid.finish(failure)
-  const written = writeSelectionEvidence('report.json', selectionEvidence({
+  const written = writeSelectionEvidence(EVIDENCE_DIR, 'report.json', selectionEvidence({
     script: SCRIPT, mode: 'paid', startedAt, journey, walk, failure, model: `${BRAIN.vendorKey}/${BRAIN.modelKey}`,
   }))
   console.log(`[selection] 证据摘要：${written}`)

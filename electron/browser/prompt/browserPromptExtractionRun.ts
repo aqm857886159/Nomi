@@ -94,7 +94,7 @@ async function runBrowserPromptExtraction(
         modelKey,
         prompt: encodePromptExtractionSubject(promptExtractionSubjectOf(request)),
         legs: [{ role: "vision", vendor: vendorKey, modelKey }],
-        lines: [{ vendorKey, modelKey, parameters }],
+        lines: [{ vendorKey, modelKey, request: { kind: "image_to_prompt", prompt: request.prompt, extras: { ...parameters, nodeId } } }],
       });
     } finally {
       confirming = false;

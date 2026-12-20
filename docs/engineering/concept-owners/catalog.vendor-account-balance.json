@@ -1,5 +1,5 @@
 {
-  "name": "APIMart 账户资金与 Key 额度读取",
+  "name": "内置账户积分与可选密钥额度读取",
   "subject": "catalog.vendor-account-balance",
   "lifecycle": "catalog",
   "authority_kind": "decision",
@@ -26,10 +26,14 @@
     {
       "path": "electron/ai/onboarding/vendorAccountBalance.ts",
       "symbol": "parseReportedBalance"
+    },
+    {
+      "path": "electron/ai/onboarding/vendorAccountBalance.ts",
+      "symbol": "readModelSettingsAccount"
     }
   ],
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-11-24",
-  "notes": "账户快照仅取 userBalancePath。接入保存与重查并读 Key 的额度，只有 Key 端点的认证拒绝可拒收。核查回包的 checkedKeyId 由主进程用本次两个请求共用的凭据生成，仅供内存比对。"
+  "notes": "按连接、官方源和凭据合并在途余额请求。账户快照仅取 userBalancePath，声明 path 时串行查密钥额度。单端点以账户认证拒绝为准。裸积分与讲座积分分列，旧金额转换只适用于原余额字段。checkedKeyId 只用于内存比对。"
 }

@@ -89,10 +89,12 @@ const INSTALL_SOURCE = `(() => {
       const viewport = document.querySelector('.react-flow__viewport')
       return shellOf(nodeId)?.getAttribute('data-external-highlight') === 'flash' && Boolean(viewport) && viewport.style.transform !== before
     },
-    // 在节点生成框里改了一个参数 → 付费确认条那一行共同参数换了字（从节点现算，不留第二份）。
-    spendSummaryChanged({ card, before }) {
-      const line = document.querySelector(card + ' [data-v4-block="spend-params"]')
-      return Boolean(line) && line.textContent.trim() !== before
+    // 在节点生成框里改了一个参数 → 对话里那一组中这一镜自己那一行的第二行换了字（从节点现算，不留第二份）。
+    // 不等确认条上的共同参数那一行：它变不变取决于别的镜头，不是这一次改动一定带来的。
+    spendShotRowChanged({ rows, nodeId, before }) {
+      const row = document.querySelector(rows + ' [data-node-pointer-id="' + CSS.escape(nodeId) + '"]')
+      const detail = row && row.querySelector('[data-node-pointer-detail]')
+      return Boolean(row) && (detail ? detail.textContent.trim() : '') !== before
     },
     nodeCountAbove(count) {
       return document.querySelectorAll('.react-flow__node').length > count

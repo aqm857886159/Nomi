@@ -368,9 +368,9 @@ describe("全目录性质：每个内置视频档案 × 每家 × 五种输入�
 /** 外部读详情三种拒收的回执（与 origin/main 那一版逐字段相同；改了要在 PR 里说明外部助手看到的什么变了）。 */
 const READ_REFUSALS = {
   ambiguous: {
-    message: "Ambiguous model: minimax-h3 is carried by 3 providers",
+    message: "Ambiguous model: minimax-h3 is carried by 4 providers",
     code: "ambiguous_model_vendor",
-    details: { modelKey: "minimax-h3", vendorsForModelId: "kie,apimart,minimax" },
+    details: { modelKey: "minimax-h3", vendorsForModelId: "kie,apimart,minimax,metaso" },
   },
   unknown: {
     message: "Unknown model: totally-not-a-model",
@@ -380,7 +380,7 @@ const READ_REFUSALS = {
   unknownAtVendor: {
     message: "Unknown model: minimax-h3",
     code: "unknown_model_identity",
-    details: { modelKey: "minimax-h3", vendorsForModelId: "kie,apimart,minimax", vendor: "nope-vendor" },
+    details: { modelKey: "minimax-h3", vendorsForModelId: "kie,apimart,minimax,metaso", vendor: "nope-vendor" },
   },
 } as const;
 
@@ -430,6 +430,6 @@ describe("外部读详情：成功回包逐字节不变（读的是名字主人�
 describe("外部生成工具表逐字节不变", () => {
   it("nomi_operation_plan 等外部生成工具的名字、标题、描述、入参表", () => {
     const face = MCP_GENERATION_TOOL_CATALOG.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema }));
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("751104680f49b1a3357f82008640826080edecea68cb4ac3bef7e86d0c372959");
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("d7c1889e2a28e57a01b7c95b4967d1f832746d22903009d119a6ff4ae2dd8de8");
   });
 });

@@ -157,7 +157,7 @@ async function smokeClient(client, { signed = true } = {}) {
       assert(openCredentials.error?.code === -32001 && openCredentials.error?.data?.code === 'mcp_connection_unauthenticated', `${client} unsigned credential handoff is rejected`)
       const start = await rpc('tools/call', {
         name: 'nomi_remove_provider',
-        arguments: { vendorKey: 'unsigned-vendor', ifUnchanged: 'models-000000000000' },
+        arguments: { target: 'connection', vendorKey: 'unsigned-vendor', ifUnchanged: 'models-000000000000' },
       })
       assert(start.error?.code === -32001 && start.error?.data?.code === 'mcp_connection_unauthenticated', `${client} unsigned provider removal is rejected`)
       return { tools: 0, resources: 0, body: 0, origin: 'external' }
@@ -218,10 +218,15 @@ async function smokeClient(client, { signed = true } = {}) {
     })
     const project = JSON.parse(created.result?.content?.[0]?.text || '{}')
     assert(project.id, `${client} isolated project creation`)
+    const opened = await rpc('tools/call', {
+      name: 'nomi_session_open', arguments: { projectSelectionHandle: project.projectSelectionHandle },
+    })
+    const { leaseHandle } = JSON.parse(opened.result?.content?.[0]?.text || '{}')
+    assert(leaseHandle, `${client} isolated project lease`)
     const started = await rpc('tools/call', {
       name: 'nomi_run_start',
       arguments: {
-        projectId: project.id,
+        projectId: project.id, leaseHandle,
         playbook: 'brand.promo',
         brief: { goal: `Verify the packaged ${client} origin without provider calls` },
       },

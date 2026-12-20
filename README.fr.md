@@ -122,6 +122,10 @@ Les sponsors aident Nomi à rester gratuit et open source. Un parrainage n'achè
 <td><b><a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a></b> — accédez à plus de 400 modèles IA de premier plan (plus de 8 000 versions, dont Seedance, Kling, MiniMax, Nano Banana, Veo et bien d'autres) via une seule API, avec haute concurrence, facturation élastique à l'usage, chiffrement de bout en bout et test gratuit de l'API. Nomi inclut déjà RunningHub comme fournisseur optionnel : collez simplement votre clé API Enterprise-Shared pour l'utiliser. <b><a href="https://www.runninghub.ai/call-api?source=github">Tester l'API gratuitement →</a></b> (remises et tests gratuits : <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>). Merci à RunningHub de sponsoriser Nomi !</td>
 </tr>
 <tr>
+<td width="128" align="center"><a href="https://metaso.cn/minimax-h3/?s=Nomi"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/sponsors/metaso-logo-dark.png" /><img src="docs/media/sponsors/metaso-logo-light.png" alt="Metaso" width="108" /></picture></a></td>
+<td><b><a href="https://metaso.cn/minimax-h3/?s=Nomi">API de génération vidéo｜Metaso</a></b><br />【MiniMax H3】 Metaso s’appuie sur 8 000 GPU pour générer des vidéos dès ¥0.01/s (RMB). Les tarifs commencent à ¥0.01/s en 768p et à ¥0.016/s en 1080p. Avec l’API compatible avec OpenAI ou ComfyUI, générez des vidéos de 30 secondes en une seule passe. Cela coûte moins cher qu’un déploiement local.<br />【HappyWan】 Profitez de 42 % de réduction pendant une durée limitée !<br />🎁 Inscrivez-vous via le <b><a href="https://metaso.cn/minimax-h3/?s=Nomi">lien exclusif de Nomi</a></b> pour obtenir des crédits bonus et des réductions exclusives.<br /><i>Nomi ne propose pas encore de préréglage intégré pour Metaso. Ajoutez Metaso comme point de terminaison compatible avec OpenAI ou cliquez sur <b>Let AI connect it for me</b>. Claude Code ou Codex configurera alors la connexion avec votre clé. Merci à Metaso de sponsoriser Nomi !</i></td>
+</tr>
+<tr>
 <td width="128" align="center"><a href="https://gway.dev/sign-up?aff=8j8f"><img src="docs/media/sponsors/gway-logo.png" alt="Gway" width="96" /></a></td>
 <td><b><a href="https://gway.dev/sign-up?aff=8j8f">Gway</a></b> — plateforme API dédiée à la vidéo IA et à la génération avec références multi-images : Seedance 2.0 / 2.5, Wan 3, MiniMax et autres modèles majeurs, compatible OpenAI et facturée à l'usage. Nomi n'a pas encore de préréglage intégré pour Gway ; cliquez sur <b>Let AI connect it for me</b> et Claude Code ou Codex le connectent avec votre clé. Merci à Gway de sponsoriser Nomi ! <i>(Les liens Gway contiennent un code de parrainage.)</i></td>
 </tr>
@@ -247,12 +251,10 @@ Les montants ci-dessous sont des estimations lues sur la [page tarifaire d'APIMa
 - Bugs et demandes de fonctionnalités : [GitHub Issues](https://github.com/aqm857886159/Nomi/issues)
 - Notes de version et courtes démos : [Release Notes](https://github.com/aqm857886159/Nomi/releases) · [X / Twitter](https://x.com/sdf297417627618) · [Bilibili](https://www.bilibili.com/video/BV1Lf8b6nEjf/)
 
-Les utilisateurs de WeChat peuvent scanner pour rejoindre le groupe d'utilisateurs (à gauche). Si le code du groupe a expiré, ajoutez le mainteneur (à droite) via **TZ857886159**.
+Scannez pour rejoindre le groupe d'utilisateurs WeChat (quand le code du groupe expire, l'image affiche le mainteneur : ajoutez **TZ857886159** et il vous fera entrer dans le groupe).
 
 <p align="center">
-  <a href="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg"><img src="docs/media/nomi-canvas-group-wechat-2026-12-17.jpg" alt="QR code WeChat du groupe d'utilisateurs Nomi" width="220" /></a>
-  &nbsp;&nbsp;
-  <a href="docs/media/qingyang-wechat.jpg"><img src="docs/media/qingyang-wechat.jpg" alt="QR code WeChat du mainteneur Nomi" width="180" /></a>
+  <img src="https://nomiaqm.com/community/qr.png" alt="QR code WeChat du groupe d'utilisateurs Nomi" width="200" />
 </p>
 
 Un bug ? Le code est ouvert — envoyez l'erreur et le [prompt de correction d'issue](docs/guide/codex-issue-fix-prompt-en.md) à Claude Code ou Codex, qui pourra souvent la corriger pour vous. Si le problème touche tout le monde, dites-le-nous pour qu'il entre dans la branche principale.

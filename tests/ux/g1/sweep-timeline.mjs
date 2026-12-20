@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import ffprobe from '@ffprobe-installer/ffprobe'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { expect, clickOrFail } from '../_assert.mjs'
 import { writeJson } from './sweep-evidence.mjs'
 import { switchWorkspace } from '../_shell.mjs'
@@ -57,7 +57,7 @@ export async function sweepTimeline({ station, win, input, directory, payload })
     }, { timeout: stationTimeout({ operations: 4 }) }).toBe(true)
     const p = await payload(), duration = clips(p).at(-1).endFrame / p.timeline.fps
     expect(Number(probe.format.duration)).toBeCloseTo(duration, 0)
-    execFileSync(ffmpeg.path, ['-v', 'error', '-xerror', '-i', path.join(profile, file), '-f', 'null', '-'], { stdio: 'pipe' })
+    execFileSync(ffmpegPath, ['-v', 'error', '-xerror', '-i', path.join(profile, file), '-f', 'null', '-'], { stdio: 'pipe' })
     writeJson(path.join(directory, 'export.json'), { path: file, probe })
   })
 }

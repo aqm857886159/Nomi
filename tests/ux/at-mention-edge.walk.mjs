@@ -12,13 +12,13 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 const { currentReferenceMedia } = tsxRequire('../../src/workbench/generationCanvas/nodes/mentionCandidates.ts', import.meta.url)
 const base = makeTempDir('nomi-atmention-')
-const shotsDir = path.join(base, 'shots')
-process.env.EVIDENCE_DIR = path.join(base, 'feel')
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir()
+process.env.EVIDENCE_DIR = shotsDir
 
 const settingsDir = path.join(base, 'settings')
 const projectsDir = path.join(base, 'projects')
@@ -35,7 +35,7 @@ fs.writeFileSync(path.join(projDir, 'assets', 'imported', 'good.png'), Buffer.fr
 const RED_DOT = `nomi-local://asset/${projectId}/assets/imported/good.png`
 const videoFileName = 'drone-reference.mp4'
 const videoFilePath = path.join(projDir, 'assets', 'imported', videoFileName)
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const encodedVideo = spawnSync(ffmpegPath, [
   '-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=duration=1:size=320x180:rate=12',
   '-c:v', 'libx264', '-pix_fmt', 'yuv420p', videoFilePath,

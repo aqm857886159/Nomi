@@ -23,8 +23,7 @@ function node(kind: GenerationCanvasNode['kind'], meta?: Record<string, unknown>
 }
 
 describe('React Flow canvas connection affordance contract', () => {
-  // 2026-10-08 拍板（替换 09-21「所有种类都有」）：拉环只出现在用得上的一侧——哪一侧存在由种类定义的 `connects`
-  // 决定（getGenerationNodeConnectionSides）；「选中出 + 圈、未选中出小圆点」这条可见性规则不变。枚举全表，新种类自动被测到。
+  // 遍历全部种类，按 connects 验证可用侧，覆盖新增种类。
   const SIDES = ['left', 'right'] as const
   it.each(GENERATION_NODE_KINDS)('gives the sole selected %s card the + ring only on a usable side', (kind) => {
     for (const side of SIDES) {
@@ -33,10 +32,19 @@ describe('React Flow canvas connection affordance contract', () => {
   })
 
   it.each(GENERATION_NODE_KINDS)('keeps an unselected (or multi-selected) %s card on the compact dot, only on a usable side', (kind) => {
-    // primarySelection=false 同时覆盖「没选中」与「多选中的一张」——多选退化为点（2026-09-11 拍板）。
+    // primarySelection=false 同时覆盖未选中和多选时的成员卡。
     for (const side of SIDES) {
       expect(resolveGenerationFlowConnectionAffordance(node(kind), side, false, '')).toBe(getGenerationNodeConnectionSides(kind)[side] ? 'dot' : 'hidden')
     }
+  })
+
+  it.each([
+    { kind: 'image', sides: ['left', 'right'] },
+    { kind: 'asset', sides: ['right'] },
+    { kind: 'clip', sides: ['left'] },
+  ] as const)('keeps the usable sides of a sole selected $kind member inside an expanded frame', ({ kind, sides }) => {
+    const member = { ...node(kind), groupId: 'g' }
+    expect(SIDES.filter((side) => resolveGenerationFlowConnectionAffordance(member, side, true, '') === 'magnetic')).toEqual(sides)
   })
 
   it('an uploaded asset has only the right ring; a clip only the left; a text card both', () => {
@@ -126,5 +134,13 @@ describe('resize handle stays above primary-selected card face without swallowin
     expect(Number(handleMatch![1])).toBeGreaterThan(Number(magneticMatch![1]))
     expect(css).toMatch(/\.react-flow__resize-control\.handle\.top\.right\s*\{[^}]*translate:\s*-6%\s+-94%[^}]*transform-origin:\s*6%\s+94%/)
     expect(css).toMatch(/\.react-flow__resize-control\.handle\.bottom\.right\s*\{[^}]*translate:\s*-6%\s+-6%[^}]*transform-origin:\s*6%\s+6%/)
+  })
+
+  it('画布舞台与 .react-flow 均使用 overflow: clip（覆盖框架内联 hidden），防止 scrollIntoView / focus 静默推走画布 scrollLeft', () => {
+    const flowCss = readFileSync(fileURLToPath(new URL('./generationCanvasReactFlow.css', import.meta.url)), 'utf8')
+    const stageCss = readFileSync(fileURLToPath(new URL('../styles/generationCanvas.css', import.meta.url)), 'utf8')
+    expect(flowCss).toMatch(/\.generation-canvas-react-flow\s+\.react-flow\s*\{[^}]*overflow:\s*clip\s*!important/)
+    expect(stageCss).toMatch(/\.generation-canvas-v2__stage\s*\{[^}]*overflow:\s*clip/)
+    expect(stageCss).not.toMatch(/\.generation-canvas-v2__stage\s*\{[^}]*overflow:\s*hidden/)
   })
 })

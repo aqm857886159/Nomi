@@ -1,0 +1,175 @@
+{
+  "board": "P0U1ShellSafeArea",
+  "approvedOn": "2026-12-20",
+  "stage": "explored",
+  "approval": {
+    "status": "待拍板",
+    "approver": "Mac 协调（小界面当轮定，PR #1924 评论 2026-12-20）",
+    "quote": "「P0-U1 动效与右下球：属双向门，当轮判：照做，补四条约束。」（Mac 协调，PR #1924）方案 B2 由产品负责人选定（Mac2 协调转述）。本目录是按四条约束出的样张与清单草案，拍板前 stage=explored。",
+    "canvas": "Claude Design 画布「Nomi P0-U1 · 回复尾状态行 + 顶栏 46 + 可拖 52 球」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的渲染（Inter Variable + PingFang SC，减弱动效下的静帧）"
+  },
+  "artboards": [
+    "B07-safe-area"
+  ],
+  "designIntent": "球的可放区 = 球所在层内缩 12 − Σ(障碍物外扩 8)。生成页球住画布格（GenerationWorkspace data-generation-agent-layer），时间轴条在格外，结构上够不到。障碍物 = data-canvas-bottom-dock（工具条、缩放簇、迷你画面窗）∪ 生成框整框（含发送键）∪ NodePointerReturnDock。球是单向让位者（data-bottom-dock-avoids），别人不让球。显示位置 = 离记忆位置最近的合法点，记忆位置不改写；生成框随平移推过来时球被推开，框走了回原位；缩窗同一个函数收回。找不到合法点时不画球（顶栏入口与 ⌘J 仍在）。非生成页须由工作区给球一层不含底栏的宿主（同生成页做法），未给的页面不放球；逐页结论见同目录 design-card.md「球宿主调用方表」（放：生成页、创作页；不放：项目库、分镜页、预览页、设置弹窗；创作 / 预览两页由协调 2026-12-20 在 #2107 裁定）。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-20 读了 docs.tapnow.ai 起始页、/zh/docs/agent/tapnow-agent、/zh/docs/agent/chat-with-agent：只写了 ⌘J / Ctrl J 或点「画布右下角的 Agent 图标」打开 Agent、追问「集中显示在输入框上方」；Agent 图标会不会盖住画布底部控件、能否挪动均未写。应用内要登录，本线没有截图（缺口）。LibTV 更新日志页（libtv.com/feature-updates）正文未渲染出，没读到。"
+    },
+    {
+      "url": "https://support.apple.com/en-us/111794",
+      "takeaway": "AssistiveTouch 浮钮停在用户放的位置（2026-12-20 读）",
+      "decisionImpact": "确认了：记忆位置归用户，系统只改「这一刻摆哪」"
+    },
+    {
+      "url": "https://github.com/aqm857886159/Nomi/blob/main/src/workbench/generation/workspaceBottomDocks.ts",
+      "takeaway": "仓内已有「工作区底部停靠区」唯一主人与单向让位声明 data-bottom-dock-avoids（读源码）",
+      "decisionImpact": "改了：不另写安全区，球接这份名单做让位者，并把生成框加进障碍物"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "700×720 画布格内生成框两侧余量",
+      "max": "画布格 684、生成框 600（NODE_COMPOSER_WIDTH），右侧扣 12 边距与 8 让位后只剩 22 < 52",
+      "source": "electron/shared/mainWindowSize.json + nodeSizing.ts",
+      "layout": "球只能去框上方（8px 间距）",
+      "board": "P0U1ShellSafeArea",
+      "element": "safe.zone-rule"
+    }
+  ],
+  "elements": [
+    {
+      "id": "safe.zone-rule",
+      "label": "可放区 = 层内缩 12 − 障碍物外扩 8；显示位 = 最近合法点",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/generation/workspaceBottomDocks.ts",
+        "action": "modify"
+      },
+      "states": [
+        "narrow"
+      ]
+    },
+    {
+      "id": "safe.composer-avoid",
+      "label": "1100×720：生成框 (300,470) 600×120，松手点 (850,540) 的最近合法位 (908,540)，横推 58、距框 8",
+      "anchor": "[data-board=\"safe.composer-avoid\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "narrow",
+        "dark"
+      ]
+    },
+    {
+      "id": "safe.timeline-structural",
+      "label": "时间轴条 y≥672 在球的容器外，结构上够不到",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/generation/GenerationWorkspace.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "narrow"
+      ]
+    },
+    {
+      "id": "safe.resize-clamp",
+      "label": "缩窗 / 框推过来：只改显示位，记忆位不改写；框走了回原位",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "narrow"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "底部控件不被入口盖住",
+      "before": "胶囊 / 小方 z-60 无安全区（12-06 方向检查 N-4 根因）",
+      "after": "safe.zone-rule",
+      "placement": "direct",
+      "ifRemoved": "球一大一能拖，就会压住生成框和发送键"
+    }
+  ],
+  "components": [
+    "src/workbench/generation/workspaceBottomDocks.ts"
+  ],
+  "appearsIn": [
+    {
+      "place": "生成页画布格（工具条、缩放簇、迷你画面窗与球）",
+      "files": [
+        "src/workbench/generationCanvas/reactFlow/useCanvasBottomDockRects.ts"
+      ],
+      "board": "P0U1ShellSafeArea",
+      "element": "safe.zone-rule"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "P0-U1 四条约束：6 态只读主进程一份执行状态、Ask/Spend 礼让由同一份状态决定；文案短到 320 不截断、截断只给工具名；右下球 52×52 拖在外壳安全区内、缩窗收回、保留按钮与 ⌘J、5px 分界；加画外壳安全区与窄窗生成框两块",
+      "source": "PR #1924 评论（Mac 协调，2026-12-20）",
+      "stillValid": "算数：本目录按此出图"
+    },
+    {
+      "what": "小的可见改动由协调自批，大的交用户",
+      "source": "协调会话 2026-12-14 决定；docs/engineering/design-pipeline.md「谁拍板」",
+      "stillValid": "算数：协调已写「小界面我当轮定」"
+    },
+    {
+      "what": "09-25：节点生成浮框钉在节点正下方，被挡就挡，不让位停靠区",
+      "source": "src/workbench/generation/workspaceBottomDocks.ts resolveUsableBottomAboveDocks 注释",
+      "stillValid": "算数：本板不让生成框让位，是球让生成框"
+    },
+    {
+      "what": "11-07 WindowNarrow：窄档只改「这一刻怎么摆」，不写回用户存下的形态",
+      "source": "docs/design/boards/2026-11-07-window-narrow/WindowNarrow.board.json designIntent",
+      "stillValid": "算数：球的记忆位置同理"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/ai/pointer/returnDockPlacement.ts",
+      "reason": "停靠区名单的读者、自己不画球；球按 data-bottom-dock-avoids 单向让位，实现前须逐个核它们是否跳过让位者（调用方表交 P0-U1b，未核前不算验证）"
+    },
+    {
+      "file": "src/workbench/ai/pointer/revealNodeFromChat.ts",
+      "reason": "停靠区名单的读者、自己不画球；球按 data-bottom-dock-avoids 单向让位，实现前须逐个核它们是否跳过让位者（调用方表交 P0-U1b，未核前不算验证）"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+      "reason": "停靠区名单的读者、自己不画球；球按 data-bottom-dock-avoids 单向让位，实现前须逐个核它们是否跳过让位者（调用方表交 P0-U1b，未核前不算验证）"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
+      "reason": "停靠区名单的读者、自己不画球；球按 data-bottom-dock-avoids 单向让位，实现前须逐个核它们是否跳过让位者（调用方表交 P0-U1b，未核前不算验证）"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/whiteboard/WhiteboardEditingToolbar.tsx",
+      "reason": "停靠区名单的读者、自己不画球；球按 data-bottom-dock-avoids 单向让位，实现前须逐个核它们是否跳过让位者（调用方表交 P0-U1b，未核前不算验证）"
+    },
+    {
+      "file": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+      "reason": "停靠区名单的读者、自己不画球；球按 data-bottom-dock-avoids 单向让位，实现前须逐个核它们是否跳过让位者（调用方表交 P0-U1b，未核前不算验证）"
+    },
+    {
+      "file": "src/workbench/generationCanvas/reactFlow/selectionToolbarPlacement.ts",
+      "reason": "停靠区名单的读者、自己不画球；球按 data-bottom-dock-avoids 单向让位，实现前须逐个核它们是否跳过让位者（调用方表交 P0-U1b，未核前不算验证）"
+    }
+  ]
+}

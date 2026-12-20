@@ -138,7 +138,7 @@ try {
   const operationId = created.json?.operation?.operationId || created.outcome?.operation?.operationId
   check(typeof operationId === 'string' && operationId.length > 0, '创建语义单镜草稿且没有触达 provider')
   const preview = parseToolResult(await mcp.callTool('nomi_operation_preview', { leaseHandle, projectId, operationId }))
-  check(preview.json?.contract?.providerId === 'apimart' && preview.json?.contract?.modelId === 'gpt-image-2', '预览显示真实目录中的 provider/model')
+  check(preview.outcome?.contract?.providerId === 'apimart' && preview.outcome?.contract?.modelId === 'gpt-image-2', '预览显示真实目录中的 provider/model')
   check(provider.hits.length === 0, '创建/预览阶段 provider 请求数保持为 0')
 
   // Let the renderer finish its normal project-persistence tick before the

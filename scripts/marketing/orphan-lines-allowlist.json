@@ -1,0 +1,12 @@
+{
+  "why": "官网短末行白名单：只收表格单元格（td / th）——列宽由整张表的布局定，换行规则救不了；别的标签写进来门岗直接红。必须带理由；条目指不到当前违例的判红。键 = 页面|宽度|标签.类名。",
+  "entries": {
+    "/en/docs/mcp/verify-and-troubleshoot.html|390|td.": "文档表格的窄栏（390px 下列宽约 5 个字）：列宽由旁边的长列决定，balance 救不了；教程正文不改字",
+    "/en/skills/director-art-design.html|1024|td.": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字",
+    "/en/skills/director-art-design.html|1440|td.": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字",
+    "/en/skills/director-art-design.html|390|td.": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字",
+    "/skills/director-art-design.html|1024|td.": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字",
+    "/skills/director-art-design.html|1440|td.": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字",
+    "/skills/director-art-design.html|390|td.": "技能正文表格的窄栏：「（Arcane 级）」里英文词不可断、列宽由旁边的长列决定，换行规则救不了；技能正文不改字"
+  }
+}

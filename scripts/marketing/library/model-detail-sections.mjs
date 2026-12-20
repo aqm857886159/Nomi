@@ -2,15 +2,20 @@
 // 负责从四节 Markdown 提取提示词要点与限制、挑选首屏最多 3 个可溯源关键数，以及渲染提示词区、价格与要注意区、FAQ、详细介绍折叠区、下载横条与一行出处。
 import { Marked } from 'marked'
 import { downloadUrls } from '../downloads.mjs'
+import { note } from '../note.mjs'
 import {
+  METASO_PRICING_BY_SLUG,
   PRICE_CHECKED,
+  apimartMaxDuration,
   estimateVideo10s1080p,
+  getMetasoPricing,
   getModelPricing,
   primaryNonVideoPriceStat,
   renderModelDetailPriceTable,
 } from '../prices.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath } from '../shell.mjs'
 import { getBenchmark } from './benchmarks.mjs'
+import { durationMaxOf, formatDurationMaxText, primaryDurationOf } from './common.mjs'
 
 export function extractMarkdownSections(body) {
   const tokens = new Marked({ gfm: true }).lexer(body)
@@ -201,10 +206,11 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
         isPrice: true,
       })
     }
-    const maxDur = facts.durationSeconds?.max ?? Math.max(0, ...(facts.durationSeconds?.options ?? []).map(Number).filter(Number.isFinite))
-    if (maxDur > 0) {
+    const maxDur = durationMaxOf(primaryDurationOf(model))
+    const durText = formatDurationMaxText(model, locale)
+    if (maxDur > 0 && durText) {
       stats.push({
-        value: isZh ? `${maxDur} 秒` : `${maxDur} s`,
+        value: durText,
         label: isZh ? '最长一条' : 'longest clip',
       })
     }
@@ -319,7 +325,7 @@ export function renderPromptsSection({ model, editorial, mdSections, locale, inc
 
   return `<section class="mp-sec" aria-labelledby="prompts" data-board="model.prompts">
   ${includeLegacyCasesAnchor ? '<span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>' : ''}
-  <div class="mp-two-col">
+  <div class="cols">
     <div class="mp-col-stack">
       <div class="mp-sec-head"><h2 id="prompts">${isZh ? '提示词怎么写' : 'How to prompt it'}</h2></div>
       <ul class="mp-tips-list">${bulletsHtml}</ul>
@@ -332,13 +338,14 @@ export function renderPromptsSection({ model, editorial, mdSections, locale, inc
 </section>`
 }
 
-export function renderPriceAndCautionsSection({ model, editorial, mdSections, locale, pricingMap }) {
+export function renderPriceAndCautionsSection({ model, editorial, mdSections, locale, pricingMap, metasoPricingMap = METASO_PRICING_BY_SLUG }) {
   const isZh = locale === 'zh-CN'
-  const maxDurationSeconds = model.facts?.durationSeconds?.max ?? null
+  const maxDurationSeconds = apimartMaxDuration(model)
   const priceTableHtml = renderModelDetailPriceTable(model.slug, locale, {
     maxDurationSeconds,
     calculatorHref: localizedPath(locale, '/tools/ai-video-cost-calculator'),
     pricingMap,
+    metasoMap: metasoPricingMap,
   })
 
   const limitsSection = mdSections[3] ?? { tokens: [] }
@@ -366,7 +373,7 @@ export function renderPriceAndCautionsSection({ model, editorial, mdSections, lo
 
   return {
     html: `<section class="mp-sec" aria-labelledby="price" data-board="model.price-section">
-  <div class="mp-two-col">
+  <div class="cols">
     ${priceTableHtml}
     ${cautionBlock}
   </div>
@@ -404,7 +411,6 @@ export function renderDetailsDisclosureSection({ editorial, articleHtml, locale,
       <div>
         <p class="spec-head">${escapeText(copy.model.specTitle)}</p>
         <dl class="spec-rows">${specs}</dl>
-        <p class="spec-note">${escapeText(copy.model.specNote)}</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
@@ -427,6 +433,7 @@ export function renderBottomBandAndSources({
   runtimeFacts,
   locale,
   pricingMap,
+  metasoPricingMap = METASO_PRICING_BY_SLUG,
 }) {
   const isZh = locale === 'zh-CN'
   const bandTitle = isZh ? `在 Nomi 里用 ${name} 做一条片子` : `Make a clip with ${name} in Nomi`
@@ -445,6 +452,8 @@ export function renderBottomBandAndSources({
   for (const s of editorial.sources ?? []) pushSource(s.title, s.url)
   const priceEntry = getModelPricing(model.slug, pricingMap)
   if (priceEntry?.page) pushSource(isZh ? 'APIMart 模型价格页' : 'APIMart model pricing', priceEntry.page)
+  const metasoEntry = getMetasoPricing(model.slug, metasoPricingMap)
+  if (metasoEntry?.page) pushSource(isZh ? '秘塔 AI 计价说明' : 'Metaso AI pricing details', metasoEntry.page)
   for (const ev of resolvedEvaluations) {
     if (ev.benchmark) {
       const b = getBenchmark(ev.benchmark)
@@ -461,11 +470,12 @@ export function renderBottomBandAndSources({
     editorial.checkedAt,
     worksSelection.checkedAt,
     priceEntry ? PRICE_CHECKED : null,
+    metasoEntry?.checkedAt,
     ...resolvedEvaluations.map((e) => e.date).filter(Boolean),
   ].filter(Boolean).sort()
   const latestDate = dates.at(-1) ?? editorial.checkedAt
 
-  const worksTail = worksSelection.items.length > 0
+  const worksTail = worksSelection.clips.length > 0
     ? (isZh ? ' · 各作品原帖' : ' · original creator posts')
     : ''
   const sourcesPrefix = isZh ? `出处（核对于 ${latestDate}）：` : `Sources (checked ${latestDate}): `
@@ -482,7 +492,7 @@ export function renderBottomBandAndSources({
       <a class="mp-pill is-quiet" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">${escapeText(sourcesPrefix)}${sourceLinks.join(' · ')}${escapeText(worksTail)}。</p>
+  <div class="mp-sources" id="sources" data-board="model.sources">${note(`${escapeText(sourcesPrefix)}${sourceLinks.join(' · ')}${escapeText(worksTail)}。`)}</div>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">${isZh ? '免费下载' : 'Free download'}</a>

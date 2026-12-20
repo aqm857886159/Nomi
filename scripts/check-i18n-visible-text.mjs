@@ -111,9 +111,9 @@ function isModelSpecDir(relative) {
   return MODEL_SPEC_PREFIXES.some((prefix) => relative.startsWith(prefix))
 }
 
-/** 测试/夹具文件:两条扫描都不该管它们(夹具里的 `label: "图"` 不是真档案标签)。 */
+/** 测试/夹具文件:两条扫描都不该管它们(夹具里的 `label: "图"` 不是真档案标签)。`.testkit.` 是仓库统一的测试辅助后缀(t8-structural-guards、goal-red-on-base 同口径)。 */
 function isTestLike(relative) {
-  return relative.includes('/__tests__/') || /\.(?:test|spec|stories)\.[cm]?[jt]sx?$/.test(relative)
+  return relative.includes('/__tests__/') || /\.(?:test|spec|stories|testkit)\.[cm]?[jt]sx?$/.test(relative)
 }
 
 function isProductSource(fileName) {
@@ -178,6 +178,17 @@ function collectExpressionLiterals(node, emit) {
     collectExpressionLiterals(node.left, emit)
     collectExpressionLiterals(node.right, emit)
   }
+}
+
+/**
+ * 「这句话的读者是模型」的**唯一**结构标记：祖先里有 `modelText\`…\``（src/workbench/ai/systemPrompt/modelText.ts）。
+ * 不按文件名、目录列例外——提示词住在哪个文件都行，标了才放行；创作者会读到的句子标它就是谎报，评审一眼可见。
+ */
+function isInsideModelText(node) {
+  for (let current = node.parent; current; current = current.parent) {
+    if (ts.isTaggedTemplateExpression(current) && ts.isIdentifier(current.tag) && current.tag.text === 'modelText') return true
+  }
+  return false
 }
 
 function callName(expression) {
@@ -285,6 +296,13 @@ function scanFile(fileName) {
     findings.push({ file: relative, kind, text: normalized, channel: 'src' })
   }
 
+  // 带 ${…} 的模板串里的汉字：与其他可见字面量一样走 src 硬零；喂模型的句子用 modelText 标签声明（见下方 isInsideModelText）。
+  function addTemplate(text) {
+    const normalized = normalizeText(text)
+    if (!hasHan(normalized)) return
+    findings.push({ file: relative, kind: 'template-literal', text: normalized, channel: 'src' })
+  }
+
   // 主进程侧的可见文案单独记账(channel:'electron'),走收缩基线而非硬零。只在 electron 可见范围内触发。
   function addElectron(kind, text) {
     const normalized = normalizeText(text)
@@ -388,6 +406,15 @@ function scanFile(fileName) {
       collectExpressionLiterals(node.expression, (text) => {
         if (hasHan(text)) add('return-literal', text)
       })
+    }
+
+    // 模板字符串里的汉字：`超过 8 个，已忽略 ${n} 个` 这种拼好再推给提示的句子，上面按属性名/调用名认的规则
+    // 一条都盖不到（reportCanvasFeedback、notes.push 都不在名单里——canvasStageDrop 的导入提示就这样在英文界面冒中文）。
+    // 渲染邻接层里带 ${…} 的模板串带汉字，本身就是在拼一句给人看的话：一律住 i18n 词典（t('…', { count })）。
+    // 例外只有一个结构：句子的读者是模型，源码里用 modelText`…` 标签声明（外层标了，里层嵌套的模板串一并算）。
+    if (ts.isTemplateExpression(node) && isRenderAdjacent(relative) && !isInsideModelText(node)) {
+      const text = literalText(node)
+      if (text !== null) addTemplate(text)
     }
 
     ts.forEachChild(node, visit)
@@ -621,7 +648,6 @@ function tallyByFile(findings) {
   return byFile
 }
 const electronByFile = tallyByFile(electronFindings)
-
 if (UPDATE_ELECTRON_BASELINE) {
   const next = Object.fromEntries([...electronByFile.entries()].sort((a, b) => a[0].localeCompare(b[0], 'en')))
   fs.writeFileSync(ELECTRON_BASELINE_FILE, `${JSON.stringify(next, null, 2)}\n`)
@@ -707,6 +733,7 @@ if (electronRegressions.length > 0) {
   console.error(`  基线文件:scripts/i18n-electron-baseline.json;重拍快照:node scripts/check-i18n-visible-text.mjs --update-electron-baseline`)
 }
 
+// src 模板字符串里的汉字：同一套棘轮——超过基线（含基线里没有的新文件）即红。
 // 基线自动收缩（2026-10-02）：某个文件的存量清掉了（或整个文件消失）就把基线往下压，只减不增，
 // 不再要人手跑 --update-electron-baseline——误报的来源是「基线要手动收缩」，不是判据。
 // 增长方向（count 超过基线）上面已经红了，这里永远不抬高任何一个数。

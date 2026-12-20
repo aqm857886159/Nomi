@@ -12,22 +12,102 @@ import { getHistoryFlags, pushUndoSnapshot } from '../events/canvasPatchHistory'
 import { buildSelectedClipboard, cloneClipboardPayload } from './canvasClipboard'
 import { assignClonedShotIndexes } from '../model/shotNumbering'
 import { createGroupId } from './canvasIds'
-import type { NodeGroup } from '../model/generationCanvasTypes'
-import type { CanvasGraphActions, CanvasSliceCreator } from './canvasStoreTypes'
+import type { GenerationCanvasNode, NodeGroup } from '../model/generationCanvasTypes'
+import type { CanvasGraphActions, CanvasNodeActions, CanvasSliceCreator } from './canvasStoreTypes'
 import i18n from '../../../i18n'
 import { appendAdmittedEdges, reportSkippedEdges, type AppendedEdges } from './canvasEdgeWrite'
 
 type CanvasGroupMoveActions = Pick<CanvasGraphActions, 'moveGroupNodes' | 'duplicateGroupForDrag'>
 
+/**
+ * 搬一整块的**唯一写手**：成员位置与框的矩形在同一个草稿里走同样远。
+ * 拖框、批量平移完整分组与整理画布（tidyCategory）都只经它写分组——
+ * 想「只动成员不动框」或「只动框不动成员」，在这里写不出来。返回有没有动到东西。
+ *
+ * 「搬这一块」要搬**两样**：成员的位置，和框自己那个矩形（frameBounds）。
+ * 2026-09-06 起 frameBounds 是框位置的真相之一，渲染出来的框 = union(它, 成员矩形) 且
+ * **只长不缩**。所以只搬成员、把矩形钉在原地，框不会跟着走——它会被**拉长**：
+ * 左上角留在出发地，右下角被跑掉的成员拽走。真机上看着不像 bug，像「框怎么越拖越大」。
+ * 另一半同样是它治的：没有成员的空框以前压根拖不动，而空框正是「先圈一块地方，再往里放东西」的第一步。
+ */
+export function translateGroupBlock(
+  state: { nodes: GenerationCanvasNode[] },
+  group: NodeGroup,
+  delta: { x: number; y: number },
+): boolean {
+  const nodeIds = new Set(group.nodeIds)
+  let moved = false
+  for (const node of state.nodes) {
+    if (!nodeIds.has(node.id) || (node.categoryId || 'shots') !== group.categoryId) continue
+    node.position = {
+      x: Math.round(node.position.x + delta.x),
+      y: Math.round(node.position.y + delta.y),
+    }
+    moved = true
+  }
+  if (group.frameBounds) {
+    // 这里**不取整**：框的矩形是用户拖出来的，带小数（screenToFlowPosition 的产物），
+    // 取整会在第一次搬家时让框整体跳半个像素——而且是只跳一次的那种，最难查。
+    // 成员位置本来就是整数、调用方给的位移也必须是整数，所以直接相加就能保证框和它装的东西走了一模一样远。
+    group.frameBounds = {
+      ...group.frameBounds,
+      x: group.frameBounds.x + delta.x,
+      y: group.frameBounds.y + delta.y,
+    }
+    moved = true
+  }
+  return moved
+}
+
+/** 整组同距移动才带框。返回的组仍属于当前草稿。 */
+export function applyBatchNodeMovesWithWholeGroups(
+  state: { nodes: GenerationCanvasNode[]; groups: NodeGroup[] },
+  updates: Parameters<CanvasNodeActions['moveNodes']>[0],
+  now = Date.now(),
+) {
+  const targets = new Map(updates.map(({ nodeId, position }) => [nodeId, position]))
+  const nodes = new Map(state.nodes.map(node => [node.id, node]))
+  const movedNodeIds = new Set<string>()
+  const updatedGroups: NodeGroup[] = []
+
+  for (const group of state.groups) {
+    const members = group.nodeIds.flatMap(id => {
+      const node = nodes.get(id)
+      return node && (node.categoryId || 'shots') === group.categoryId ? [node] : []
+    })
+    if (!members.length) continue
+    const first = members[0]
+    const target = targets.get(first.id)
+    if (!target) continue
+    const dx = target.x - first.position.x
+    const dy = target.y - first.position.y
+    if (dx === 0 && dy === 0) continue
+    const rigid = members.every(node => {
+      const next = targets.get(node.id)
+      return next && !movedNodeIds.has(node.id)
+        && Math.abs(next.x - node.position.x - dx) <= 1e-6
+        && Math.abs(next.y - node.position.y - dy) <= 1e-6
+    })
+    if (!rigid) continue
+    translateGroupBlock(state, group, { x: Math.round(dx), y: Math.round(dy) })
+    group.updatedAt = now
+    updatedGroups.push(group)
+    for (const member of members) movedNodeIds.add(member.id)
+  }
+
+  for (const [id, position] of targets) {
+    if (movedNodeIds.has(id)) continue
+    const node = nodes.get(id)
+    if (!node || (node.position.x === position.x && node.position.y === position.y)) continue
+    node.position = position
+    movedNodeIds.add(id)
+  }
+  return { movedNodeIds, updatedGroups }
+}
+
 export const createCanvasGroupMoveActions: CanvasSliceCreator<CanvasGroupMoveActions> = (set, get) => ({
   moveGroupNodes: (groupId, delta, options) => {
-    // 「搬这一块」要搬**两样**：成员的位置，和框自己那个矩形（frameBounds）。
-    //
-    // 2026-09-06 起 frameBounds 是框位置的真相之一，渲染出来的框 = union(它, 成员矩形) 且
-    // **只长不缩**。所以只搬成员、把矩形钉在原地，框不会跟着走——它会被**拉长**：
-    // 左上角留在出发地，右下角被跑掉的成员拽走。真机上看着不像 bug，像「框怎么越拖越大」。
-    // 另一半同样是它治的：没有成员的空框以前压根拖不动（守卫在 nodeIds.length 上直接返回），
-    // 而空框正是「先圈一块地方，再往里放东西」这条路的第一步。
+    // 成员与框矩形一起走——唯一写手是上面的 translateGroupBlock。
     const shouldEmit = shouldEmitCanvasMutation(options)
     const pre = shouldEmit ? get() : null
     const preGroup = pre?.groups.find((candidate) => candidate.id === groupId)
@@ -40,28 +120,7 @@ export const createCanvasGroupMoveActions: CanvasSliceCreator<CanvasGroupMoveAct
       if (delta.x === 0 && delta.y === 0) return
       const group = state.groups.find((candidate) => candidate.id === groupId)
       if (!group) return
-      const nodeIds = new Set(group.nodeIds)
-      let moved = false
-      for (const node of state.nodes) {
-        if (!nodeIds.has(node.id) || (node.categoryId || 'shots') !== group.categoryId) continue
-        node.position = {
-          x: Math.round(node.position.x + delta.x),
-          y: Math.round(node.position.y + delta.y),
-        }
-        moved = true
-      }
-      if (group.frameBounds) {
-        // 这里**不取整**：框的矩形是用户拖出来的，带小数（screenToFlowPosition 的产物），
-        // 取整会在第一次搬家时让框整体跳半个像素——而且是只跳一次的那种，最难查。
-        // 成员位置本来就是整数、上游发下来的位移也已经是整数（useCanvasSelectionDrag
-        // 把余数留在待发账上），所以直接相加就能保证框和它装的东西走了一模一样远。
-        group.frameBounds = {
-          ...group.frameBounds,
-          x: group.frameBounds.x + delta.x,
-          y: group.frameBounds.y + delta.y,
-        }
-        moved = true
-      }
+      const moved = translateGroupBlock(state, group, delta)
       if (!moved) return
       group.updatedAt = Date.now()
       if (shouldPersistCanvasMutation(options)) bumpPersistRevision(state)

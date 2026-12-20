@@ -1,18 +1,7 @@
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
-import {
-  ensureWorkspaceFolders,
-  ensureWorkspaceFoldersAsync,
-  hasWorkspaceManifest,
-  readProjectJsonFileWithEmbeddedMediaSlimming,
-  readProjectJsonTopLevelFields,
-  readWorkspaceManifestSnapshot,
-  readWorkspaceManifestSummary,
-  withWorkspaceManifestMutationSync,
-  withWorkspaceManifestStagedMutation,
-  type WorkspaceManifestMutationContext,
-} from "./workspaceManifest";
+import { ensureWorkspaceFolders, ensureWorkspaceFoldersAsync, hasWorkspaceManifest, readProjectJsonTopLevelFields, readWorkspaceManifestSnapshot, readWorkspaceManifestSummary, withWorkspaceManifestMutationSync, withWorkspaceManifestStagedMutation, type WorkspaceManifestMutationContext } from "./workspaceManifest";
 import { logWarn } from "../logging/logger";
 import { listRegisteredRootPaths } from "./workspaceRegistry";
 import { workspaceNomiDir } from "./workspacePaths";
@@ -27,18 +16,6 @@ function legacyProjectFile(rootPath: string): string {
   return path.join(path.resolve(rootPath), LEGACY_PROJECT_FILE);
 }
 
-export function readLegacyProject(rootPath: string): LegacyProjectRecord | null {
-  const filePath = legacyProjectFile(rootPath);
-  if (!fs.existsSync(filePath)) {
-    return null;
-  }
-  try {
-    const raw = readProjectJsonFileWithEmbeddedMediaSlimming(rootPath, filePath);
-    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as LegacyProjectRecord) : null;
-  } catch {
-    return null;
-  }
-}
 
 function removedFromLibraryMarkerPath(rootPath: string): string {
   return path.join(workspaceNomiDir(rootPath), REMOVED_FROM_LIBRARY_MARKER);
@@ -80,7 +57,7 @@ function toWorkspaceRecord(rootPath: string, raw: LegacyProjectRecord): Workspac
   });
 }
 
-export function readLegacyProjectSummary(rootPath: string): Omit<WorkspaceProjectRecordV2, "payload"> | null {
+function readLegacyProjectSummary(rootPath: string): Omit<WorkspaceProjectRecordV2, "payload"> | null {
   const filePath = legacyProjectFile(rootPath);
   if (!fs.existsSync(filePath)) {
     return null;

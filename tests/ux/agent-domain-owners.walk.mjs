@@ -24,7 +24,7 @@ import {
 import { lastUserText, operationIdOf, scriptTurn } from './full-walk/brain.mjs'
 import { startPlaybook } from './full-walk/launch.mjs'
 import { ensureCreationResourceTree, openStoryboardEditor } from './_creationResourceTree.mjs'
-import { backToLibrary } from './_shell.mjs'
+import { backToLibrary, closeRailDrawer } from './_shell.mjs'
 
 process.env.NOMI_WALK_UNPRICED_MODEL = '1'
 
@@ -82,12 +82,13 @@ async function pickDefault(rowLabel, spec) {
   await clickOrFail(win().locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`), 'Agent 模型选择器')
   const popover = win().locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
   await expect(popover).toBeVisible()
-  const line = popover.locator(`[data-v4-model-row="${rowLabel}"]`)
-  await clickOrFail(line.locator('button').first(), `「${rowLabel}」那一行的下拉`)
-  const option = win().locator('[data-nomi-select-dropdown] [data-nomi-select-option-label]').filter({ hasText: spec.option }).first()
-  const label = (await option.innerText()).trim()
-  await clickOrFail(option, `下拉里的「${label}」`)
-  await expect(line, `弹层那一行现在写着 ${label}`).toContainText(label.split(/\s·\s/)[0])
+  await clickOrFail(popover.locator(`[role="tab"][data-v4-model-row="${rowLabel}"]`), `「${rowLabel}」分签`)
+  const option = popover.locator('[role="listbox"] [role="option"]').filter({
+    has: win().locator('[data-v4-model-option-label]').filter({ hasText: spec.option }),
+  }).first()
+  const label = (await option.locator('[data-v4-model-option-label]').innerText()).trim()
+  await clickOrFail(option, `列表里的「${label}」`)
+  await expect(option, `列表项已选中 ${label}`).toHaveAttribute('aria-selected', 'true')
   await win().keyboard.press('Escape')
   return label
 }
@@ -283,7 +284,9 @@ try {
           : (EN ? 'Done.' : '好了。')
       } },
     ] })
-    await sendCreation(win(), EN ? 'DOM-SB: draft a three-shot storyboard: harbour, cat, gulls.' : 'DOM-SB：起草一份三镜头分镜：渔港、猫、海鸥。')
+    // 点击抽屉外会收起文稿树。先由用户明确收起，发送和等待期间仍禁止切换正在看的方案。
+    await pb.monitor.step('用户：收起文稿树', () => closeRailDrawer(win(), 'docs'), { surfaces: ['modal', 'creationSelection'] })
+    await pb.monitor.step('用户：请 Agent 起草新方案', () => sendCreation(win(), EN ? 'DOM-SB: draft a three-shot storyboard: harbour, cat, gulls.' : 'DOM-SB：起草一份三镜头分镜：渔港、猫、海鸥。'), { surfaces: [] })
     await turn.done
     await pb.monitor.step('展开左栏「文稿」树核对新方案', () => ensureCreationResourceTree(win(), '展开左栏「文稿」树核对新方案'), { surfaces: ['modal', 'creationSelection'] })
     await expect.poll(async () => (await listStoryboards()).ids.length, { message: '分镜方案已写进左栏列表（多出一份）', timeout: DEFAULT_TIMEOUT_MS }).toBe(before.ids.length + 1)

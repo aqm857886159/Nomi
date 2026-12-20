@@ -1,9 +1,11 @@
 import { type AssetsFetcher, type ExecutionContextLike, serveAssetWithRanges } from "./byteRange";
+import { type ClipsBucket, clipsFetcher } from "./clipsBucket";
+import { COMMUNITY_QR_PATH, serveCommunityQr } from "./communityQr";
 import { ACK_PATH } from "./kieSunoAck";
 
 const ACK_BODY = JSON.stringify({ status: "received" });
 
-export type WorkerEnv = { ASSETS: AssetsFetcher };
+export type WorkerEnv = { ASSETS: AssetsFetcher; CLIPS?: ClipsBucket };
 
 // Workers runtime global (not in the DOM/Node libs this repo type-checks against).
 declare const FixedLengthStream: new (length: number) => TransformStream<Uint8Array, Uint8Array>;
@@ -28,6 +30,8 @@ export default {
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
       });
     }
-    return serveAssetWithRanges(request, env.ASSETS, (length) => new FixedLengthStream(length), ctx);
+    if (url.pathname === COMMUNITY_QR_PATH) return serveCommunityQr(request, env.ASSETS, Date.now());
+    const assets = url.pathname.startsWith("/clips/") ? clipsFetcher(env.CLIPS) : env.ASSETS;
+    return serveAssetWithRanges(request, assets, (length) => new FixedLengthStream(length), ctx);
   },
 };

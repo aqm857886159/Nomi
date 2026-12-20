@@ -12,7 +12,6 @@ import {
   useConnectionStore,
   useNodesStore,
   useOptionsStore,
-  useViewportStore,
   type EdgeProps,
   type InternalNode,
   type NodeProps,
@@ -27,15 +26,19 @@ import { NodeEmptyStateProvider } from '../nodes/render/NodeEmptyStateProvider'
 import { canvasPluginRegistry } from '../plugins/defaultCanvasPluginRegistry'
 import { CARD_FIXED_WIDTH, getNodeResizeBounds, readNodeMediaAspectRatio, resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { LightweightGenerationNode } from '../components/LightweightGenerationNode'
-import { isZoomedOutForLightweight, shouldRenderFullNodeContent } from '../components/canvasNodeLevelOfDetail'
+import { shouldRenderFullNodeContent } from '../components/canvasNodeLevelOfDetail'
 import { generationNodeKindOwnsZoomTiers } from '../model/generationNodeKinds'
 import { externalHighlightShellClass, type GenerationFlowEdge, type GenerationFlowNode } from './generationCanvasReactFlowAdapter'
-import { selectFlowZoom } from './canvasViewportScale'
-import { GenerationFlowNodeScope, useGenerationFlowHandleMenu } from './generationFlowNodeContext'
+import {
+  GenerationFlowNodeScope,
+  useCanvasNodeActions,
+  useGenerationFlowHandleMenu,
+} from './generationFlowNodeContext'
+import { useNodeOutsideRowsHidden } from '../nodes/nodeOutsideRows'
 import { handleMenuAnchor } from '../quickActions/connectionMenuModel'
 import { useCanvasPickNodeState } from '../store/canvasPickMode'
 import { readGroupPort } from '../model/groupPort'
-import { sameGenerationFlowNodeRender } from '../nodes/flowNodeRenderGate'
+import { sameGenerationFlowEdgeRender, sameGenerationFlowNodeRender } from '../nodes/flowNodeRenderGate'
 import {
   MAGNETIC_HANDLE_MAX_HIT_WIDTH,
   resolveGenerationFlowConnectionAffordance,
@@ -119,6 +122,41 @@ function resolveMagneticHandleHitWidthFromLookup(
   return resolveMagneticHandleHitWidth(selfRect, side, others)
 }
 
+function MagneticHandleHitArea({
+  nodeId,
+  side,
+  homeX,
+  onClick,
+}: {
+  nodeId: string
+  side: 'left' | 'right'
+  homeX: string
+  onClick?: (event: React.MouseEvent<HTMLSpanElement>) => void
+}): JSX.Element {
+  const magneticHitWidth = useNodesStore((state) => resolveMagneticHandleHitWidthFromLookup(state.nodeLookup, nodeId, side))
+  return (
+    <span
+      className="generation-canvas-react-flow__handle-hit"
+      data-home-x={homeX}
+      data-side={side}
+      style={{
+        width: `${magneticHitWidth}px`,
+        ...(magneticHitWidth === 0 ? { pointerEvents: 'none' } : {}),
+        '--connection-handle-x': homeX,
+        '--connection-handle-y': '50%',
+      } as React.CSSProperties}
+      onPointerMove={updateMagneticHandlePosition}
+      onPointerLeave={resetMagneticHandlePosition}
+      onPointerCancel={resetMagneticHandlePosition}
+      onClick={onClick}
+    >
+      <span className="generation-canvas-react-flow__handle-icon" aria-hidden="true">
+        <IconPlus size={18} stroke={1.8} />
+      </span>
+    </span>
+  )
+}
+
 function GenerationFlowConnectionHandle({
   nodeId,
   side,
@@ -131,10 +169,6 @@ function GenerationFlowConnectionHandle({
   const position = side === 'left' ? Position.Left : Position.Right
   const id = `${type}-${side}`
   const connecting = activeHandleId !== null
-  const magneticHitWidth = useNodesStore((state) => {
-    if (type !== 'source' || affordance !== 'magnetic') return MAGNETIC_HANDLE_MAX_HIT_WIDTH
-    return resolveMagneticHandleHitWidthFromLookup(state.nodeLookup, nodeId, side)
-  })
   // 两件不同的事实，两个不同的属性。`data-active` =「有连线在进行、我是合法候选」——整段拖拽里
   // 每个候选都为真；`data-snapped` =「端点此刻就吸在我身上」——同一时刻只属于一个把手。
   // 它们曾共用 `data-active`，于是吸附不可观测：正向断言对任意候选都过（假绿），反向永远清不掉（真红）。
@@ -180,25 +214,15 @@ function GenerationFlowConnectionHandle({
         type === 'target' && (connecting ? 'after:pointer-events-auto' : 'after:pointer-events-none'),
       )}
     >
-      {type === 'source' && affordance !== 'hidden' ? (
+      {type === 'source' && affordance === 'magnetic' ? (
+        <MagneticHandleHitArea nodeId={nodeId} side={side} homeX={homeX} onClick={handleRingClick} />
+      ) : type === 'source' && affordance === 'dot' ? (
         <span
           className="generation-canvas-react-flow__handle-hit"
           data-home-x={homeX}
           data-side={side}
-          style={affordance === 'magnetic' ? {
-            width: `${magneticHitWidth}px`,
-            ...(magneticHitWidth === 0 ? { pointerEvents: 'none' } : {}),
-            '--connection-handle-x': homeX,
-            '--connection-handle-y': '50%',
-          } as React.CSSProperties : undefined}
-          onPointerMove={affordance === 'magnetic' ? updateMagneticHandlePosition : undefined}
-          onPointerLeave={affordance === 'magnetic' ? resetMagneticHandlePosition : undefined}
-          onPointerCancel={affordance === 'magnetic' ? resetMagneticHandlePosition : undefined}
-          onClick={handleRingClick}
         >
-          <span className="generation-canvas-react-flow__handle-icon" aria-hidden="true">
-            {affordance === 'magnetic' ? <IconPlus size={18} stroke={1.8} /> : null}
-          </span>
+          <span className="generation-canvas-react-flow__handle-icon" aria-hidden="true" />
         </span>
       ) : null}
     </Handle>
@@ -233,21 +257,29 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
   const bounds = getNodeResizeBounds(node)
   const whiteboardOpen = useWhiteboardSession(state => state.nodeId === node.id)
   const keepMediaAspect = !whiteboardOpen && Boolean(readNodeMediaAspectRatio(node)) && !isCardRenderKind(resolveNodeRenderKind(node))
-  const updateNode = useGenerationCanvasStore((state) => state.updateNode)
-  const captureHistory = useGenerationCanvasStore((state) => state.captureHistory)
+  const { updateNode, captureHistory } = useCanvasNodeActions()
   const resizeLease = React.useRef<CanvasDragLease | null>(null)
   React.useEffect(() => () => resizeLease.current?.cancel(), [node.id, data.readOnly])
   const resizeOrigin = React.useRef<{ x: number; y: number; width: number; height: number } | null>(null)
   const pendingConnectionSourceId = useGenerationCanvasStore((state) => state.pendingConnectionSourceId)
-  const multiSelectionActive = useOptionsStore((state) => state.multiSelectionActive && data.primarySelection)
-  // 细节准入（components/canvasNodeLevelOfDetail.ts）：只看看不看得清（缩放，只订一个布尔）和用户在不在对它做事；
+  // 选中态刚切到另一张未选中卡并直接拖动时，React Flow 的 `selected` 先变真、投影的 `data.primarySelection`
+  // 晚一帧通过 useEffect 回填；用 store 的 selectedNodeIds.length > 1 同步判定多选，避免拖卡首帧误判多选
+  // 而把 composer 延后挂载（Canvas Acceptance / Core Flow Smoke crossDrag）。未选中卡短路返回 false。
+  const storeMultiSelectActive = useGenerationCanvasStore((state) => selected && state.selectedNodeIds.length > 1)
+  const multiSelectionActive = useOptionsStore((state) => state.multiSelectionActive && selected)
+  // BaseGenerationNode 的 isMultiSelectActive 只认「真选中了多张卡」（storeMultiSelectActive），
+  // 绝不能混入 multiSelectionActive（React Flow 13 的 useKeyPress 默认 actInsideInputWithModifier=true，
+  // 在提示词框里按 Shift+方向键或 Shift 打大写也会置真——若当成多选会把 composer 卸掉并把焦点踢回 body）。
+  const isMultiSelectActive = storeMultiSelectActive
+  // 细节准入（components/canvasNodeLevelOfDetail.ts）：由外层 NodeOutsideRowsViewport 统一订阅缩放阈值，
   // 画布上一共几个节点不是输入——缩远了 60 张图和 600 张图一样都只画轻量卡。
-  const zoomedOut = useViewportStore((state) => isZoomedOutForLightweight(selectFlowZoom(state)))
-  const primarySelection = data.primarySelection && !multiSelectionActive
+  const zoomedOut = useNodeOutsideRowsHidden()
+  const singleSelected = selected ? !storeMultiSelectActive : data.primarySelection
+  const primarySelection = singleSelected && !multiSelectionActive
   const fullContent = shouldRenderFullNodeContent({
     zoomedOut,
     ownsZoomTiers: generationNodeKindOwnsZoomTiers(node.kind),
-    primarySelection,
+    primarySelection: singleSelected,
     focusFlash: data.externalHighlight === 'flash',
   })
   const leftAffordance = resolveGenerationFlowConnectionAffordance(node, 'left', primarySelection, pendingConnectionSourceId)
@@ -367,6 +399,7 @@ export function GenerationFlowNodeView({ data, selected }: NodeProps<GenerationF
               <NodeComponent
                 node={node}
                 selected={selected}
+                isMultiSelectActive={isMultiSelectActive}
                 readOnly={data.readOnly}
                 // 节点只需要知道「定位后在闪」（定预览优先级）；悬停样子画在外壳上，不进卡面。
                 focusFlash={data.externalHighlight === 'flash'}
@@ -432,14 +465,14 @@ function EdgeDisconnectLayer({ id, labelX, labelY, onPointerEnter, onPointerLeav
   )
 }
 
-export function GenerationFlowEdgeView({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected }: EdgeProps<GenerationFlowEdge>): JSX.Element {
+function GenerationFlowEdgeView({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, data, selected }: EdgeProps<GenerationFlowEdge>): JSX.Element {
   const { t } = useTranslation()
   const [path, labelX, labelY] = getBezierPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition })
   const edge = data?.generationEdge
   const readOnly = Boolean(data?.readOnly)
   const [hovered, setHovered] = React.useState(false)
   const leaveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
-  const disconnectEdge = useGenerationCanvasStore((state) => state.disconnectEdge)
+  const { disconnectEdge } = useCanvasNodeActions()
   const source = data?.sourceNode
   const target = data?.targetNode
   const incident = Boolean(data?.incident)
@@ -529,4 +562,4 @@ export function GenerationFlowEdgeView({ id, sourceX, sourceY, targetX, targetY,
 }
 
 export const nodeTypes = { generation: React.memo(GenerationFlowNodeView, sameGenerationFlowNodeRender) }
-export const edgeTypes = { generation: GenerationFlowEdgeView }
+export const edgeTypes = { generation: React.memo(GenerationFlowEdgeView, sameGenerationFlowEdgeRender) }

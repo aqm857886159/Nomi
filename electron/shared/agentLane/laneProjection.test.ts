@@ -78,6 +78,15 @@ describe('lane provider failure: transient / recovered', () => {
     expect(old).not.toHaveProperty('recovered')
   })
 
+  // 2026-12-16 真窗（429 每次都回、自动重试 4 次全失败）：这一轮收场后面板上叠着 4 张一模一样的红条。重试中前几次是灰字，
+  // 收场那一刻又全变回红条——同一件事前后说法不一。后面还接着下一次尝试的那次失败就是「已自动重试」，整轮只剩最后那次是失败。
+  it('every retry fails: only the last error stands, the earlier attempts read as retried', () => {
+    const found = errors([user('u', 1), assistant('e1', 2, { stopReason: 'error', errorMessage: '429 Rate limit reached for requests' }),
+      assistant('e2', 3, { stopReason: 'error', errorMessage: '429 Rate limit reached for requests' }),
+      assistant('e3', 4, { stopReason: 'error', errorMessage: '429 Rate limit reached for requests' })])
+    expect(found.map((failure) => Boolean(failure.kind === 'error' && failure.recovered))).toEqual([true, true, false])
+  })
+
   it('a user stop (aborted) after the error is not a recovery', () => {
     const [failure] = errors([user('u', 1), assistant('e', 2, { stopReason: 'error', errorMessage: 'Connection error.' }),
       assistant('stopped', 3, { stopReason: 'aborted' })])
@@ -173,7 +182,7 @@ describe('lane user attachments', () => {
     const projection = projectLaneSnapshot(laneWith([
       input(1, '总结这个文件', { approvalPolicy: policy, attachments: [{ assetId: 'asset-1', version: 1 }] }),
       input(2, '再来一句', { approvalPolicy: policy }),
-    ]), facts, undefined, undefined, undefined, undefined,
+    ]), facts, undefined, undefined, undefined,
     (claims) => claims.map(claim => ({ ...claim, display })))
     const users = projection.parts.filter(part => part.kind === 'user')
     expect(users.map(part => part.kind === 'user' ? part.attachments : 'x')).toEqual([[{ assetId: 'asset-1', version: 1, display }], undefined])

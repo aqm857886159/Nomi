@@ -554,15 +554,15 @@ try {
   await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: canvas.getByText('K_QC_DONE', { exact: false }).last() })
   const queueNodeIds = await canvasNodeIds()
   // 每一次读在「它还是最新那份」的请求里，模型看到的是完整画布（canvasReadCompact 的散文形状，不是 JSON 信封）；
-  // 同一份画布后来又读了一次之后，旧的那份只剩一行说明指向新的那次（应用内反馈 NF-0928-0003：回合内旧快照不再随每次请求重发）。
+  // 同一份画布后来又读了一次之后，旧的那份只剩一行稳定说明，不再随后续读取反复改写或整份重发（应用内反馈 NF-0928-0003）。
   for (const [id, wire] of [['k-queue-d-read', queueBWire], ['k-queue-b-read', queueWire]]) {
     expect(nativeResult(id), 'The scheduling boundary must also complete the real canvas read')
       .toMatchObject({ isError: false, details: { nodeCount: queueNodeIds.length } })
     for (const nodeId of queueNodeIds) expect(toolResultText(wire.body, id)).toContain(`- ${nodeId} | `)
   }
   expect(toolResultText(queueWire.body, 'k-queue-d-read'), '被后来同样的读取取代的旧画布快照不再整份重发')
-    .toContain('Earlier look_at_canvas result omitted')
-  expect(toolResultText(queueWire.body, 'k-queue-d-read')).toContain('k-queue-b-read')
+    .toBe('[Earlier look_at_canvas result omitted. Use the latest successful read of the same resource.]')
+  for (const nodeId of queueNodeIds) expect(toolResultText(queueWire.body, 'k-queue-d-read')).not.toContain(`- ${nodeId} | `)
   const stopRequest = walk.fixture.expectText({ label: 'user stops a new actual stream',
     match: (body) => flattenRequestText(body).includes('K_STOP_ONLY'), reply: { type: 'hold', text: '这一步正在继续检查。' } })
   await sendCanvas(win, 'K_STOP_ONLY：再核对一次这些镜头。')
@@ -658,7 +658,6 @@ try {
   const transcriptProof = await proveProbe(transcript.locator('[data-v4-block]'), '誊本里有真实条目')
   for (const [selector, label] of [
     [`${APPROVAL_CARD}[data-kind="spend"]`, '付费介入槽'],
-    ['[data-v4-block="task"] [data-adopted]', '任务卡候选采用态'],
     [`${APPROVAL_CARD}[data-kind="question"]`, '反问介入槽'],
   ]) {
     await expectAbsent(win.locator(selector), {
@@ -666,7 +665,7 @@ try {
       message: `${label} 在整条真实旅程里一次都没被渲染过`,
     })
   }
-  note('付费槽 / 候选采用 / 反问槽在真实旅程里确实零出现')
+  note('付费槽 / 反问槽在真实旅程里确实零出现')
 
   // ── 幕七 · 冷重启：把进程真的杀掉再起，做过的事必须还在 ─────────────────────────
   const nodesBeforeRestart = await canvasNodeIds()

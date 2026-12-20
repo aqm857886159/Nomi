@@ -19,7 +19,7 @@ import path from 'node:path'
 import fs0 from 'node:fs'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { execFileSync } from 'node:child_process'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { BRAIN } from './_agentVideoPaid.mjs'
 import { assertPaidRunAllowed, openPaidWalk } from './_paidRun.mjs'
@@ -44,7 +44,7 @@ const imageTmp = makeTempDir('real-two-images-')
 const twoImagesFor = (round) => [0, 1].map((slot) => {
   const file = path.join(imageTmp, `r${round}-${slot}.png`)
   const color = ((round * 7 + slot * 90) % 200 + 40).toString(16).padStart(2, '0')
-  execFileSync(ffmpeg.path, ['-y', '-f', 'lavfi', '-i', `color=c=0x${color}${slot ? '40' : 'c0'}${slot ? 'e0' : '30'}:s=256x256`, '-frames:v', '1', file], { stdio: 'pipe' })
+  execFileSync(ffmpegPath, ['-y', '-f', 'lavfi', '-i', `color=c=0x${color}${slot ? '40' : 'c0'}${slot ? 'e0' : '30'}:s=256x256`, '-frames:v', '1', file], { stdio: 'pipe' })
   return file
 })
 // 只为授权名单读取目录元数据；真实默认判定在隔离副本建立后，绝不在脚本里写模型 id。
@@ -70,17 +70,19 @@ try {
   await openCanvas(win)
   await chooseAssistantModel(win, paid.label(BRAIN.vendorKey, BRAIN.modelKey), CANVAS_PANEL)
 
-  // 用户的真实操作：在 Agent 面板的模型弹层里把「图片默认」选成 X。
+  // 用户的真实操作：在 Agent 面板的 M1 模型弹层切到「图片默认」分签选成 X。
   const defaultLabel = paid.label(IMAGE_DEFAULT.vendorKey, IMAGE_DEFAULT.modelKey) ?? IMAGE_DEFAULT.label
   const popover = win.locator(`${CANVAS_PANEL} ${MODEL_POPOVER}`)
   // 挑完对话模型后弹层可能还开着：开着就直接用，别再点一下把它关了。
   if (!(await popover.isVisible().catch(() => false))) await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_MODEL}`), 'Agent 模型选择器')
   await expect(popover).toBeVisible()
-  const line = popover.locator('[data-v4-model-row]').filter({ hasText: /图片默认|Image default/i })
-  await clickOrFail(line.getByRole('button', { name: /图片默认|Image default/i }), '「图片默认」那一行的下拉')
-  const option = win.locator('[data-nomi-select-dropdown]:visible').getByRole('option').filter({ hasText: defaultLabel }).first()
-  await clickOrFail(option, `下拉里的「${defaultLabel}」`)
-  await expect(line, '弹层那一行现在写着默认模型').toContainText(defaultLabel)
+  await clickOrFail(popover.locator('[role="tab"][data-v4-model-tab="image"]').first(), '「图片默认」分签')
+  const search = popover.locator('[data-v4-model-search="true"] input').first()
+  if (await search.isVisible().catch(() => false)) await search.fill(defaultLabel)
+  const option = popover.locator('[role="listbox"] [role="option"]').filter({ hasText: defaultLabel }).first()
+  await clickOrFail(option, `列表里的「${defaultLabel}」`)
+  await expect(option, '列表项已选中默认模型').toHaveAttribute('aria-selected', 'true')
+  await win.keyboard.press('Escape')
   await win.keyboard.press('Escape')
   walk.report.declaredDefault = { ...IMAGE_DEFAULT, label: defaultLabel }
 

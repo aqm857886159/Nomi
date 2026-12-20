@@ -6,13 +6,16 @@ import { useTranslation } from 'react-i18next'
 import {
   IconAlertTriangle,
   IconArrowRight,
+  IconCheck,
   IconCopy,
   IconDots,
   IconFocus2,
   IconGripVertical,
   IconLock,
   IconPlus,
+  IconRefresh,
   IconTrash,
+  type Icon,
 } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
 import { AnchoredPopover, DesignSwitch } from '../../../../design'
@@ -43,6 +46,7 @@ import PromptSkeletonSegments from './PromptSkeletonSegments'
 import type { NomiEditorSource } from '../../../common/useNomiRichTextEditor'
 import type { ShotVariant } from './shotVariants'
 import { usePromptHistoryCarry } from './promptHistoryCarry'
+import { isClickOnOwnSurface } from '../../../../design/ownSurfaceClick'
 
 /**
  * 分镜表的一行：`[行首 | 视觉列 | 内容列]`（2026-10-06 第二轮，版面由协调会话定；行网格在 `StoryboardRowShell`）。
@@ -228,12 +232,12 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
    * 可找回的行也走这里：它已经付过费了，底栏那枚「生成」是一条会重新扣费的路
    * ——这一行的正解是画面格下方那枚**免费**的「重新拉取结果」，所以这里只留标签、不留付费按钮。
    */
-  const statusTag = exec?.status === 'locked'
-    ? t('storyboardEditor.composerBar.frozenTag')
+  const statusTag: { icon: Icon; label: string } | null = exec?.status === 'locked'
+    ? { icon: IconLock, label: t('storyboardEditor.composerBar.frozenTag') }
     : exec?.status === 'done'
-      ? t('storyboardEditor.composerBar.doneTag')
+      ? { icon: IconCheck, label: t('storyboardEditor.composerBar.doneTag') }
       : exec?.status === 'recoverable'
-        ? t('storyboardEditor.frame.recoverable')
+        ? { icon: IconRefresh, label: t('storyboardEditor.frame.recoverable') }
         : null
   const missingRequired = exec?.status === 'missing-required'
   const missingRequiredTitle = missingRequired
@@ -339,7 +343,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
             selected={props.selected}
             onSelect={props.onSelect}
           />
-          <NodeGenerationStatus node={exec.node} keyframeNode={exec.keyframeNode} summaryInCard />
+          <NodeGenerationStatus node={exec.node} keyframeNode={exec.keyframeNode} summaryInCard errorInCard={!compactRow && exec.status === 'failed'} />
           <StoryboardFrameActions
             exec={exec}
             actionBusy={props.actionBusy}
@@ -520,7 +524,7 @@ export default function StoryboardShotRow(props: Props): JSX.Element {
       onDragOver={props.onDragOver}
       onDrop={props.onDrop}
       onClick={(event) => {
-        if (event.target instanceof Element && event.target.closest('button, input, textarea, select')) return
+        if (!isClickOnOwnSurface(event)) return
         props.onSelect?.(event)
       }}
       onKeyDown={(event) => {

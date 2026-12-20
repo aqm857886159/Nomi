@@ -13,30 +13,7 @@
 // 纯字符串（无 electron/DOM 依赖）→ 可裸 node 单测 serving，也可独立浏览器渲染截图验。
 import { projectGenerationRecovery, type GenerationRecoveryProjection } from './generationRecoveryProjection'
 
-/**
- * widget `<img src>` 用的安全图 URL 校验器。
- *
- * 收的三类：① `nomi-local://`（Electron 内可解，外部宿主 onerror 优雅降级为占位）；② 签名短 TTL 预览链
- *（`http://127.0.0.1/production-preview?preview=…`）；③ 一般良构 `https?://` 图链。
- * 拒的：`javascript:` / `file:` / `blob:` / `data:` 等危险或会灌爆终端的 scheme、以及畸形串。
- * ProductionRun 的服务投影通常只产出前两种形状。
- */
-function safeWidgetImageUrl(candidate: unknown): string | undefined {
-  if (typeof candidate !== 'string') return undefined
-  const url = candidate.trim()
-  if (!url) return undefined
-  if (url.startsWith('nomi-local://')) return url
-  try {
-    const parsed = new URL(url)
-    // 签名预览位（127.0.0.1/production-preview?preview=）。
-    if (parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1' && parsed.pathname === '/production-preview' && parsed.searchParams.has('preview')) return url
-    // 一般良构图链（供应商 CDN 直链）；只放 http/https，挡掉 javascript:/file:/blob:/data: 等。
-    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return url
-    return undefined
-  } catch {
-    return undefined
-  }
-}
+import { generationView, safeMediaUrl } from './mcpOperationResult'
 
 /** run 级深链严格形（`nomi://project/{id}/run/{id}[?artifact={id}]`）。 */
 const RUN_DEEP_LINK_RE = /^nomi:\/\/project\/[A-Za-z0-9._-]+\/run\/[A-Za-z0-9._-]+(?:\?artifact=[A-Za-z0-9._-]+)?$/
@@ -59,6 +36,7 @@ export type NomiDraftShot = {
   kind?: 'image' | 'video'
   /** 缩略图 URL（可能被宿主 CSP 拦；widget onerror 优雅降级为占位）。 */
   thumbnailUrl?: string
+  videoUrl?: string
 }
 /**
  * B6 · 等待中的门（widget gate 卡）。direction=方向门（候选单选，卡内可批）｜sample=样片门（上方缩略图
@@ -74,9 +52,10 @@ type NomiDraftGate = {
 export type NomiDraftState = {
   kind?: 'generation' | 'reference' | 'plan' | 'production'
   title?: string
-  status?: 'running' | 'succeeded' | 'failed' | 'available' | 'unknown'
+  status?: 'running' | 'succeeded' | 'cancelled' | 'failed' | 'available' | 'unknown'
   message?: string
   shots?: NomiDraftShot[]
+  chips?: string[]
   projectId?: string
   projectName?: string
   /** 深链：宿主支持 ui/open-link 时「在 Nomi 中打开」跳这里。 */
@@ -97,6 +76,27 @@ export function buildNomiRunFromProjection(args: {
   const value = (args.result && typeof args.result === 'object' && !Array.isArray(args.result))
     ? args.result as Record<string, unknown>
     : {}
+  if (value.kind === 'generation' || value.operation || value.operationId || value.started) {
+    const view = generationView(value, args)
+    const chips = Array.isArray(value.chips) ? value.chips.filter((chip): chip is string => typeof chip === 'string') : view.chips
+    const status = view.status === 'succeeded' || view.status === 'cancelled' ? view.status
+      : ['failed', 'needs_attention'].includes(view.status) ? 'failed'
+      : ['running', 'submitted', 'pending', 'queued'].includes(view.status) ? 'running' : 'unknown'
+    return {
+      kind: 'generation', title: view.model || 'Nomi', status, chips,
+      projectId: view.projectId, runId: view.operationId, deepLink: view.openInNomi,
+      message: typeof value.message === 'string' ? value.message : view.message || undefined,
+      shots: view.media.map((item, i) => {
+        const previewImage = item.kind === 'video' ? item.poster : (item.poster ?? item.url)
+        return {
+          index: i + 1, kind: item.kind,
+          status: status === 'succeeded' ? 'success' : status === 'running' ? 'running' : 'error',
+          ...(previewImage ? { thumbnailUrl: previewImage } : {}),
+          ...(item.kind === 'video' && item.poster !== item.url ? { videoUrl: item.url } : {}),
+        }
+      }),
+    }
+  }
   const rawStatus = String(value.status || '')
   const isArtifactProjection = typeof value.artifactId === 'string'
   const status: NomiDraftState['status'] = rawStatus === 'completed' || rawStatus === 'succeeded'
@@ -127,7 +127,7 @@ export function buildNomiRunFromProjection(args: {
       : undefined
   // run 路预览 URL 走共用校验器（0b）：artifact 预览在服务侧只出①nomi-local②签名 127.0.0.1 两形，行为与旧
   // 内联版一致（一般 https 不会出现在这条路），但改用同一把尺子后生成路也能复用、两路不再各写一份。
-  const safePreviewUrl = safeWidgetImageUrl
+  const safePreviewUrl = safeMediaUrl
   const previewArtifacts = artifacts
     .filter((artifact) => {
       const preview = artifact.preview && typeof artifact.preview === 'object' ? artifact.preview as Record<string, unknown> : {}
@@ -277,10 +277,17 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
   .badge.succeeded { background: color-mix(in srgb, var(--ok) 16%, var(--paper)); color: var(--ok); }
   .badge.failed { background: color-mix(in srgb, var(--err) 16%, var(--paper)); color: var(--err); }
   .body { padding: 12px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .chips:empty { display: none; }
+  .chips span { font-size: 11px; line-height: 18px; padding: 2px 9px; background: var(--soft); color: var(--ink-80); border-radius: 12px; overflow-wrap: anywhere; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr)); gap: 8px; }
+  .grid.hero { grid-template-columns: minmax(0, 1fr); }
+  .hero .thumb { aspect-ratio: auto; }
+  .hero .thumb :is(img,video) { height: auto; max-height: 440px; object-fit: contain; }
+  .hero .cap { display: none; }
   .shot { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--soft); }
   .thumb { position: relative; aspect-ratio: 16 / 10; background: var(--soft); display: flex; align-items: center; justify-content: center; }
-  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
   .thumb .ph { font-size: 11px; color: var(--ink-40); padding: 6px; text-align: center; }
   .dot { position: absolute; top: 6px; left: 6px; width: 8px; height: 8px; border-radius: 999px; box-shadow: 0 0 0 2px var(--paper); }
   .dot.queued { background: var(--ink-40); }
@@ -318,6 +325,7 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
   </div>
   <div class="body" id="bodyWrap">
   <div class="empty" id="empty">等待 Nomi 传入生成或制作 Run…</div>
+    <div class="chips" id="chips"></div>
     <p class="msg" id="msg" hidden></p>
     <div class="gate" id="gate" hidden></div>
     <div class="grid" id="grid"></div>
@@ -330,7 +338,7 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
 <script>
 (function () {
   "use strict";
-  var STATUS_LABEL = { running: "进行中", succeeded: "已完成", failed: "需要处理", available: "可查看", unknown: "状态未知" };
+  var STATUS_LABEL = { running: "进行中", succeeded: "已完成", cancelled: "已取消", failed: "需要处理", available: "可查看", unknown: "状态未知" };
   var SHOT_LABEL = { queued: "排队", running: "生成中", success: "已出", error: "失败" };
   // B6 gate 卡：direction/sample 卡内可批（tools/call 代理，SEP-1865）；钱与导出只读——不给一键批钱。
   var GATE_HINT = {
@@ -383,14 +391,23 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
     if (state.message) { msg.hidden = false; msg.textContent = state.message; } else { msg.hidden = true; }
     renderGate();
     var shots = Array.isArray(state.shots) ? state.shots : [];
+    document.getElementById("chips").innerHTML = (state.chips || []).map(function (chip) {
+      return "<span>" + esc(chip) + "</span>";
+    }).join("");
+    grid.classList.toggle("hero", shots.length === 1);
     grid.innerHTML = shots.map(function (s) {
       var sst = s.status || "queued";
       var cap = (s.index != null ? "镜 " + s.index + " · " : "") + (SHOT_LABEL[sst] || sst);
-      var thumb = s.thumbnailUrl
+      var thumb = s.videoUrl
+        ? '<video controls playsinline preload="metadata" src="' + esc(s.videoUrl) + '"' + (s.thumbnailUrl ? ' poster="' + esc(s.thumbnailUrl) + '"' : '') + '></video>'
+        : s.thumbnailUrl
         ? '<img src="' + esc(s.thumbnailUrl) + '" alt="" onerror="this.style.display=&quot;none&quot;;this.nextElementSibling.style.display=&quot;block&quot;" /><span class="ph" style="display:none">缩略图无法在此加载</span>'
         : '<span class="ph">' + (s.kind === "video" ? "视频" : "画面") + "</span>";
       return '<div class="shot"><div class="thumb"><span class="dot ' + sst + '"></span>' + thumb + '</div><div class="cap">' + esc(cap) + "</div></div>";
     }).join("");
+    grid.querySelectorAll("img,video").forEach(function (el) {
+      el.addEventListener(el.tagName === "VIDEO" ? "loadedmetadata" : "load", reportSize, { once: true });
+    });
     var canOpen = Boolean(state.deepLink);
     foot.hidden = !canOpen && !state.projectName;
     hint.textContent = state.projectName ? "项目：" + state.projectName : "";
@@ -432,11 +449,17 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
     reportSize();
   }
 
+  // Reuse only the handle supplied with the host's matching tool input. Never put it in the rendered Run.
+  var toolInput;
   function decideGate() {
     if (!state || !state.gate || decideInFlight) return;
     var g = state.gate;
     // 面收敛：可逆创意门表态并入 nomi_run_gate（action=decide）——卡内确认走同一条 seam。
     var args = { projectId: state.projectId, runId: state.runId, action: "decide", gateId: g.gateId, decision: "approved" };
+    if (!toolInput || toolInput.projectId !== state.projectId || !toolInput.leaseHandle) {
+      decideFailed = true; renderGate(); return;
+    }
+    args.leaseHandle = toolInput.leaseHandle;
     if (g.kind === "direction" && selectedKey) args.choiceKey = selectedKey;
     decideInFlight = true;
     decideFailed = false;
@@ -469,8 +492,11 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
       return;
     }
     switch (m.method) {
-      case "ui/notifications/tool-result":
       case "ui/notifications/tool-input":
+        toolInput = m.params && (m.params.arguments || m.params);
+        ingest(m.params);
+        break;
+      case "ui/notifications/tool-result":
         // params 可能是 CallToolResult（含 structuredContent）或直接就是数据。
         ingest(m.params && (m.params.structuredContent || m.params));
         break;
@@ -504,3 +530,15 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
 </script>
 </body>
 </html>`
+
+/**
+ * Nomi 的静态 MCP Apps 资源目录：内容写死在包里，Nomi 没开也答得出。被动发现核（mcpPassiveDiscovery.ts）从这一份
+ * 派生 resources/list 里的条目、被动帧判定用的 URI 集合和 resources/read 的回答；加一个静态面板只改这里。
+ */
+export const MCP_APP_STATIC_RESOURCES: ReadonlyArray<Readonly<{ uri: string; name: string; description: string; mimeType: string; text: string }>> = [{
+  uri: NOMI_LIVE_DRAFT_UI_URI,
+  name: 'Nomi 活生成面板',
+  description: '在支持 MCP Apps 的宿主里内嵌显示 Nomi 生成或制作 Run 的状态与安全预览。',
+  mimeType: MCP_APP_MIME_TYPE,
+  text: NOMI_LIVE_DRAFT_WIDGET_HTML,
+}]

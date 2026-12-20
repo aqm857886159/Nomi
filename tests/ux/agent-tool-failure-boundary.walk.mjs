@@ -4,7 +4,7 @@
 // 现场：用户在画布面板里让 Agent 起草镜头，模型给镜头写了一个不存在的字段（`duration`，
 // 契约里叫 `durationSec`），然后一错再错。修之前三件事一起坏：
 //   ① 模型读到的拒收正文不说哪个字段、该填什么，它只能瞎猜着重发；
-//   ② 形状错是 pi 的立即结果，跳过 after_tool，「同错三次就停」一次都数不到；
+//   ② 形状错是 pi 的立即结果，跳过 after_tool，连续失败一次都数不到；
 //   ③ 面板那一行只说「参数没填对」，用户看不出错在哪。
 //
 // 这条走查按真人的手法走（一个窗口、只点界面、模型从下拉里选），零额度：模型是 loopback 夹具，
@@ -15,7 +15,7 @@
 //
 // 修后（缺省）证：
 //   A 模型第一次就读到「shots.0.duration 没有这个字段，应写 durationSec」；
-//   B 第 3 次的拒收正文带「停」——这一轮别再发，去问用户（于是只发了 3 次）；
+//   B 同参第 2 次的拒收正文带「停」——这一轮别再发，去问用户（于是只发了 2 次）；
 //   C 面板的失败行在行内说「哪个字段 · 该填什么」，中英两轨各截一张。
 // 修前（`TOOLFAIL_REPLAY=before`，跑在合入基点的构建上）证复现了：6 次全被拒、一次都没拦、
 // 正文不点名 `durationSec`，第 7 次改对才起草出来；面板同样截 zh / en。
@@ -47,7 +47,7 @@ const ASK = 'TOOLFAIL_ASK：帮我起草一镜「窗台橘猫」，5 秒，先�
 const BAD_LIMIT = 6
 const badId = (n) => `toolfail-${n}`
 const FIXED_ID = 'toolfail-fixed'
-const ASK_USER = 'TOOLFAIL_ASKED：时长那一栏我连着填错了三次，你想要几秒？我按你说的再起草。'
+const ASK_USER = 'TOOLFAIL_ASKED：时长那一栏我用同样的写法填错了两次，你想要几秒？我按你说的再起草。'
 const DONE = 'TOOLFAIL_DONE：去掉时长那一栏后起草好了。'
 const shot = () => ({
   title: '窗台橘猫', prompt: '一只在窗台上晒太阳的橘猫', taskKind: 'text_to_image',
@@ -60,8 +60,8 @@ const badShot = () => ({
   /* walkthrough-tool-args: intentional-bad-key duration — 复现模型把 durationSec 写成 duration、一错再错 */ duration: 5,
 })
 const FIELD_LINE = /shots\.0\.duration: no such field here; did you mean "durationSec"\?/
-// 止损按工具计「自上次成功以来失败几次」（不再按同一个错法分桶），正文随之改了措辞。
-const STOP_LINE = /draft_shots has failed 3 times in a row since it last succeeded\. Do not send it again in this turn/
+// 每次 badShot() 的参数完全相同，第 2 次失败就触发同参熔断。
+const STOP_LINE = /draft_shots has failed 2 times with identical arguments since it last succeeded\. Do not send it again in this turn/
 
 const toolText = (body, id) => (body.messages ?? [])
   .filter((message) => message.role === 'tool' && message.tool_call_id === id)
@@ -136,16 +136,15 @@ try {
 
   if (MODE === 'after') {
     // ── A 模型第一次就读到哪个字段、该填什么 ──
-    expect(seen, '读到「停」就改问：只发了 3 次').toHaveLength(3)
+    expect(seen, '读到「停」就改问：同参只发了 2 次').toHaveLength(2)
     expect(seen[0], '第 1 次拒收正文点名字段并给出该填的名字').toMatch(FIELD_LINE)
     expect(seen[0], '第 1 次不带「停」').not.toMatch(STOP_LINE)
+    // ── B 同参第 2 次带「停」 ──
     expect(seen[1], '第 2 次照样点名字段').toMatch(FIELD_LINE)
-    // ── B 第 3 次带「停」 ──
-    expect(seen[2], '第 3 次仍点名字段').toMatch(FIELD_LINE)
-    expect(seen[2], '第 3 次带「停」：这一轮别再发，去问用户').toMatch(STOP_LINE)
+    expect(seen[1], '第 2 次带「停」：这一轮别再发，去问用户').toMatch(STOP_LINE)
     expect(finalText, '收尾是问用户').toBe(ASK_USER)
-    expect(nodes, '三次被拒，画布上没有任何节点').toHaveLength(0)
-    expect(results.map((message) => message.isError), '三次都是真失败、写进了 lane 转录').toEqual([true, true, true])
+    expect(nodes, '两次被拒，画布上没有任何节点').toHaveLength(0)
+    expect(results.map((message) => message.isError), '两次都是真失败、写进了 lane 转录').toEqual([true, true])
   } else {
     // ── 修前的样子：6 次全被拒、一次都没拦、正文不点名该写的字段；第 7 次改对才起草出来 ──
     expect(seen, '没人叫停：同一个错写发满 6 次').toHaveLength(BAD_LIMIT)

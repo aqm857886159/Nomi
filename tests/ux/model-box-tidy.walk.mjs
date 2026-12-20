@@ -7,7 +7,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 两家供应商各起一个 loopback 服务器，落在哪一个上是**不可辩驳**的判据。
 // 外部供应商只由隔离 loopback 代替；Electron、IPC、设置持久化、选择器、付费确认、生成走生产路径。
 //
-// 产出的截图直接落在方案的证据目录里（docs/plan/2026-09-11-model-box-tidy-evidence/after-*.png，
+// 产出的截图落在证据目录（walkEvidenceDir）里（after-*.png，
 //   含 after-settings-two-lists.png：两张表同屏，对应样张 Main.dc.html 的取景），
 // 与拍板样张 Main.dc.html / PickerAfter.dc.html 摆一起逐项对账。
 import fs from 'node:fs'
@@ -20,10 +20,10 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { DEFAULT_TIMEOUT_MS, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const shotsDir = path.join(repoRoot, 'docs/plan/2026-09-11-model-box-tidy-evidence')
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir()
 const tempRoot = makeTempDir('nomi-model-box-')
 const userDataDir = path.join(tempRoot, 'user-data')
 const settingsDir = path.join(tempRoot, 'settings')
@@ -178,9 +178,13 @@ try {
   const vendorSection = win.locator('[data-vendor-preference-order]')
   await vendorSection.waitFor({ timeout: DEFAULT_TIMEOUT_MS })
   await vendorSection.scrollIntoViewIfNeeded()
-  const twoListTitles = await win.locator('[data-vendor-preference-order] h3, [data-model-box-order] h3').allInnerTexts()
-  check(twoListTitles[0]?.trim() === '同一个模型多家都有，默认走哪家' && twoListTitles[1]?.trim() === '模型框里显示哪些、排在哪',
-    `两张表的标题与拍板样张逐字一致（${twoListTitles.map((text) => text.trim()).join(' / ')}）`)
+  // Settings Option C (PR #1846) 将模型框入口改用单行 SettingsRow（无外层 <h3>），
+  // 优先供应商保留 SettingsGroup <h3>；两处标题文案均保持不变。
+  const vendorTitle = (await win.locator('[data-vendor-preference-order] h3').innerText()).trim()
+  const modelBoxOpen = win.locator('[data-model-box-order] [data-model-box-open]')
+  const modelBoxTitleVisible = await modelBoxOpen.getByText('模型框里显示哪些、排在哪', { exact: true }).isVisible()
+  check(vendorTitle === '同一个模型多家都有，默认走哪家' && modelBoxTitleVisible,
+    `两张表的标题与拍板样张逐字一致（${vendorTitle} / ${modelBoxTitleVisible ? '模型框里显示哪些、排在哪' : (await modelBoxOpen.innerText()).trim()}）`)
   await snap(win, 'after-settings-two-lists.png', win.locator('[data-settings-dialog]'))
   section = await openImageOrder(win)
   const rowIds = async () => section.locator('[data-model-box-row]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-model-box-row')))

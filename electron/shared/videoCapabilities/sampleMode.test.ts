@@ -90,7 +90,7 @@ describe("findArchetypeMode", () => {
   });
 });
 
-describe("sampleBillingRequest：样片和出高清都按父行约价", () => {
+describe("sampleBillingRequest：仅发样片按父行约价", () => {
   const sample = SEEDANCE_2_5_APIMART_SAMPLE_ARCHETYPE;
   const draftRequest = {
     kind: "text_to_video",
@@ -104,17 +104,51 @@ describe("sampleBillingRequest：样片和出高清都按父行约价", () => {
     expect(billed.prompt).toBe(draftRequest.prompt);
   });
 
-  it("出高清：取样片当时冻结的请求，清晰度换成成片档；样片号不进约价请求", () => {
-    const frozen = { ...draftRequest, extras: { ...draftRequest.extras, draft_task_id: "should-not-price" } };
-    const billed = sampleBillingRequest(frozen, sample, "1080p")!;
-    expect(billed.extras).toMatchObject({ modelKey: "doubao-seedance-2.5", resolution: "1080p", duration: 12, generate_audio: false, archetype: { id: "seedance-2.5-apimart" } });
-    expect(billed.extras).not.toHaveProperty("draft_task_id");
+  it("计费时把档案输入里的清晰度也改为样片档，保留其他输入和原请求", () => {
+    const archetypeInput = { resolution: "1080p", generate_audio: false };
+    const extras = { ...draftRequest.extras, resolution: "1080p", archetypeInput };
+    const billed = sampleBillingRequest({ ...draftRequest, extras }, sample);
+    expect(billed?.extras).toMatchObject({ resolution: "480p", archetypeInput: { resolution: "480p", generate_audio: false } });
+    expect(extras.resolution).toBe("1080p");
+    expect(archetypeInput.resolution).toBe("1080p");
   });
 
-  it("不是样片档案、或请求记的不是这个档案、或成片清晰度不在规格里 → null（调用方照常约价）", () => {
+  it("未传 archetype 也按父行的样片档约价", () => {
+    const extras = { modelKey: draftRequest.extras.modelKey, draft: true };
+    expect(sampleBillingRequest({ ...draftRequest, extras }, sample)?.extras).toMatchObject({
+      archetype: { id: sample.sampleOf!.parentId }, resolution: "480p",
+    });
+  });
+
+  it("只传方式、未传档案 id 时保留方式", () => {
+    const extras = { ...draftRequest.extras, archetype: { modeId: "t2v" } };
+    expect(sampleBillingRequest({ ...draftRequest, extras }, sample)?.extras.archetype).toEqual({ id: sample.sampleOf!.parentId, modeId: "t2v" });
+  });
+
+  it("显式传入 null 档案 id 时不改写", () => {
+    const extras = { ...draftRequest.extras, archetype: { id: null } };
+    expect(sampleBillingRequest({ ...draftRequest, extras }, sample)).toBeNull();
+  });
+
+  it("档案方式为空字符串时沿用顶层方式", () => {
+    const extras = { ...draftRequest.extras, archetype: { modeId: "" }, modeId: "t2v" };
+    expect(sampleBillingRequest({ ...draftRequest, extras }, sample)?.extras.archetype.modeId).toBe("t2v");
+  });
+
+  it("出高清方式或携带样片号的请求不改写", () => {
+    for (const extras of [
+      { archetype: { id: sample.id, modeId: SAMPLE_FINAL_MODE_ID } },
+      { modeId: SAMPLE_FINAL_MODE_ID },
+      { draft_task_id: "draft-1" },
+      { archetypeInput: { draft_task_id: "draft-1" } },
+    ]) {
+      expect(sampleBillingRequest({ ...draftRequest, extras: { ...draftRequest.extras, ...extras } }, sample)).toBeNull();
+    }
+  });
+
+  it("不是样片档案、请求记的不是这个档案或缺参数 → null（调用方照常约价）", () => {
     expect(sampleBillingRequest(draftRequest, SEEDANCE_2_5_APIMART_ARCHETYPE)).toBeNull();
     expect(sampleBillingRequest({ ...draftRequest, extras: { ...draftRequest.extras, archetype: { id: "seedance-2.5-apimart" } } }, sample)).toBeNull();
-    expect(sampleBillingRequest(draftRequest, sample, "4k")).toBeNull();
     expect(sampleBillingRequest({ kind: "text_to_video" }, sample)).toBeNull();
   });
 });

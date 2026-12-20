@@ -12,13 +12,11 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { fileURLToPath } from 'node:url'
 import { expectCount, screenshotSettled } from './_assert.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
 import { canvasFitViewButton, ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const outDir = path.join(repoRoot, 'docs/design/mockups/2026-08-02-real-ui')
-fs.mkdirSync(outDir, { recursive: true })
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+const outDir = walkEvidenceDir()
 
 const WIN_W = 1680
 const WIN_H = 1050
@@ -35,7 +33,7 @@ const note = (name, detail = '') => { results.push({ name, detail }); console.lo
 // —— 夹具：一张真 png + 一段真 mp4，喂给「最近项目 / 画布 / 时间轴」，全程零额度 ——
 // ESM 里没有 require：Node 24 见到 `require` + top-level await 会以 ERR_AMBIGUOUS_MODULE_SYNTAX
 // 直接拒绝加载整个文件（这条走查因此在本机一行都跑不起来）。createRequire 是 .mjs 里的正解。
-const ffmpegPath = createRequire(import.meta.url)('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = createRequire(import.meta.url)('ffmpeg-static')
 function ff(args, label) {
   const run = spawnSync(ffmpegPath, ['-v', 'error', '-y', ...args], { timeout: 120_000 })
   if (run.status !== 0) throw new Error(`${label} 夹具编码失败: ${run.stderr?.toString().slice(-400)}`)

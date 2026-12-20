@@ -91,7 +91,7 @@ try {
   ok(init?.result, '真 Nomi stdio server 起来了（app 二进制 NOMI_MCP_STDIO）')
 
   // 2) tools/list —— 面收敛后挂活 widget 的是 nomi_run_start（+ nomi_read 按 target 运行时决定），
-  //    tools/list 预声明 _meta.ui.resourceUri（mcpProtocol.WIDGET_TOOL_NAMES）。
+  //    tools/list 预声明 _meta.ui.resourceUri（mcpPassiveDiscovery.WIDGET_TOOL_NAMES）。
   const tools = (await rpc('tools/list', {})).result.tools
   const gen = tools.find((t) => t.name === 'nomi_run_start')
   const uri = gen?._meta?.ui?.resourceUri
@@ -158,6 +158,7 @@ try {
         const m = e.data
         if (!m || typeof m !== 'object') return
         if (m.method === 'ui/initialize' || m.method === 'ui/notifications/initialized') {
+          f.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-input', params: { arguments: { projectId: payload.projectId, leaseHandle: 'demo-lease' } } }, '*')
           f.contentWindow.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { structuredContent: { nomiRun: payload } } }, '*')
         }
         if (m.method === 'tools/call' && m.id) {
@@ -201,6 +202,7 @@ try {
   const toolCalls = await gateCtx.page.evaluate(() => window.__toolCalls)
   // 面收敛：可逆创意门表态并入 nomi_run_gate（action=decide）——widget decideGate 发的就是它（mcpAppWidget.ts）。
   ok(toolCalls.length === 1 && toolCalls[0].name === 'nomi_run_gate', '卡内批准发出 tools/call nomi_run_gate（SEP-1865 代理）')
+  ok(toolCalls[0].arguments.leaseHandle === 'demo-lease', '卡内批准沿用当前项目租约')
   ok(toolCalls[0].arguments.action === 'decide' && toolCalls[0].arguments.choiceKey === 'kinetic' && toolCalls[0].arguments.decision === 'approved', '决议参数带 action=decide 与选中的 choiceKey')
   const afterDecide = await gateCtx.frame.evaluate(() => ({
     gateHidden: document.querySelector('#gate')?.hidden === true,

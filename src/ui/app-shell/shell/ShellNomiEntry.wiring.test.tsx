@@ -4,7 +4,7 @@
 //   2. 点开聚焦 / ⌘J：挂真实 ShellTopBar + ShellAgentHost + 真实 residentComposerFocus 接收端，
 //      测收起态点入口、展开态再点入口、⌘J / Ctrl+J、整窗模态拦 ⌘J 后焦点是否真正落进输入框；
 //   3. 窄窗临时收起：同一窗口宽度同时驱动 ShellAgentHost 的 matchMedia(NARROW_TIER_QUERY) 与
-//      ShellTopBar 的 ResizeObserver（topbarRoomy），测宽→窄临时收起、入口同步回到未按下态、
+//      ShellTopBar 的 ResizeObserver，测宽→窄临时收起、入口同步回到未按下态、
 //      窄窗下点入口临时开浮窗并聚焦、再点临时收起、窄于 900 胶囊退角标、拉宽自动停回，全程存档零写入。
 // 判据：把这三处任一入口侧接线删掉，对应测试必须真实报红。
 import { createRequire } from 'node:module'
@@ -664,7 +664,8 @@ describe('D7 收起态胶囊接线 ①：眨眼与六态（ShellAgentHost → No
     mounted.flush()
     const pendingFace = mounted.mustCapsule().querySelector('[data-nomi-agent-face]')!
     expect(pendingFace.getAttribute('data-nomi-agent-face')).toBe('needs-confirm')
-    expect(pendingFace.querySelector('[data-nomi-agent-dot="needs-confirm"]')).not.toBeNull()
+    expect(pendingFace.querySelector('[data-nomi-agent-count]')?.textContent, '待确认：槽位画数字').toBe('2')
+    expect(pendingFace.querySelector('[data-nomi-agent-dot]'), '槽位里点和数字二选一').toBeNull()
     expect(mounted.mustEntry().querySelector('[data-nomi-entry-dot="needs-confirm"]')).not.toBeNull()
     vi.advanceTimersByTime(20_000)
     expect(pendingFace.hasAttribute('data-blink')).toBe(false)
@@ -811,7 +812,7 @@ describe('顶栏入口侧接线 ③：窄窗临时收起（D7 单一活体移交
     expect(mounted.disk(), '拉宽自动停回后存档仍逐字节不变').toBe(diskBefore)
   })
 
-  it('D7 严格单一活体移交：开着时顶栏为按下 toggle 且无右下胶囊，收起时顶栏安静 toggle + 状态点、活形象住右下 48px 胶囊', () => {
+  it('D7 严格单一活体移交：开着时顶栏为按下 toggle 且无右下胶囊，收起时顶栏安静 toggle + 状态点、活形象住右下 36×36 小方', () => {
     mounted = mountTopbarAndHost({ surface: 'creation', initialForm: 'dock', initialWidth: 1200 })
     useResidentActivityStore.getState().setResidentDockBadge('needs-confirm', 'idle', 2, 2)
     mounted.flush()
@@ -824,7 +825,7 @@ describe('顶栏入口侧接线 ③：窄窗临时收起（D7 单一活体移交
     expect(mounted.mustEntry().querySelector('[data-nomi-entry-dot]')).toBeNull()
     expect(mounted.capsule()).toBeNull()
 
-    // 960px（< 1060 触发窄窗临时收起）：面板收起 → 右下胶囊接回 48px 活小人，顶栏保持安静 toggle + warning 点。
+    // 960px（< 1060 触发窄窗临时收起）：面板收起 → 右下小方接回 28 舞台的活小人，顶栏保持安静 toggle + warning 点。
     mounted.resizeWindow(960)
     expect(mounted.hostForm()).toBe('collapsed')
     expect(mounted.mustEntry().getAttribute('aria-pressed')).toBe('false')
@@ -832,8 +833,13 @@ describe('顶栏入口侧接线 ③：窄窗临时收起（D7 单一活体移交
     expect(mounted.mustEntry().querySelector('[data-nomi-agent-face]')).toBeNull()
     expect(mounted.mustEntry().querySelector('[data-nomi-entry-dot="needs-confirm"]')).not.toBeNull()
     expect(mounted.mustCapsule().querySelector('[data-nomi-agent-face]')?.getAttribute('data-nomi-agent-face')).toBe('needs-confirm')
-    expect(mounted.mustCapsule().querySelector('[data-shell-agent-capsule-status]')?.textContent).toContain('2')
-    expect(mounted.mustCapsule().querySelector('[data-shell-agent-capsule-shortcut]')?.textContent).toBe('⌘J')
+    // 右下入口只有形象：无文字、无 ⌘J 行；待确认数在槽位角标里，整句在 aria-label（悬停同一句）。
+    expect(mounted.mustCapsule().textContent).toBe('2')
+    expect(mounted.mustCapsule().querySelector('kbd')).toBeNull()
+    expect(mounted.mustCapsule().querySelector('[data-nomi-agent-count]')?.textContent).toBe('2')
+    expect(mounted.mustCapsule().querySelector('[data-nomi-agent-dot]')).toBeNull()
+    expect(mounted.mustCapsule().getAttribute('aria-label')).toMatch(/⌘J|Ctrl\+J/)
+    expect(mounted.mustCapsule().hasAttribute('title')).toBe(false)
 
     // 缩到 800px：依然保持相同结构，无压缩 28px 小人脸进顶栏。
     mounted.resizeWindow(800)

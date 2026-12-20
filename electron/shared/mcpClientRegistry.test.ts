@@ -21,6 +21,7 @@ import {
   mcpClientInstallTraces,
   mcpClientLocations,
   resolveMcpClientHostRoot,
+  MCP_CLIENT_ISOLATION_ROOT_ENV,
   resolveMcpClientPath,
   type McpClientPathContext,
 } from './mcpClientRegistry'
@@ -127,6 +128,18 @@ describe('host config location follows the host’s own variable', () => {
     // Claude Desktop / Cursor / WorkBuddy 的官方文档只给固定位置（规范链接在注册表头注释）——加变量要先有出处。
     const fixedOnly = BUILTIN_MCP_CLIENTS.filter((client) => mcpClientLocations().every((entry) => entry.client !== client || !entry.location.hostEnv))
     expect(fixedOnly).toEqual(['claude-desktop', 'cursor', 'workbuddy'])
+  })
+
+  it('isolation root moves both root kinds (home / appData) on every platform; host variables still win; empty counts as unset', () => {
+    for (const platform of ['darwin', 'win32', 'linux'] as const) {
+      const isolated = posix({ [MCP_CLIENT_ISOLATION_ROOT_ENV]: '/iso', APPDATA: '/real/appdata', XDG_CONFIG_HOME: '/real/xdg' }, platform)
+      for (const { client, platform: entryPlatform, location } of mcpClientLocations()) {
+        if (entryPlatform !== platform || location.hostEnv) continue
+        expect(resolveMcpClientPath(location, isolated), `${client}/${platform}`).toBe(path.posix.join('/iso', location.root, ...location.segments))
+      }
+    }
+    expect(mcpClientConfigFile('claude', posix({ [MCP_CLIENT_ISOLATION_ROOT_ENV]: '/iso', CLAUDE_CONFIG_DIR: '/work/claude' }))).toBe('/work/claude/.claude.json')
+    expect(mcpClientConfigFile('cursor', posix({ [MCP_CLIENT_ISOLATION_ROOT_ENV]: '' }))).toBe('/home/u/.cursor/mcp.json')
   })
 
   it('appData hosts keep the platform rule (macOS Application Support, Windows %APPDATA%)', () => {

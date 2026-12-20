@@ -1,4 +1,5 @@
 import { ignoredShotAnchors, type IgnoredAnchor } from '../../../generationCanvas/agent/storyboardAnchorPolicy'
+import { progressViewOf } from '../../../generationCanvas/model/progressView'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import type { ArchetypeMode, ArchetypeReferenceSlot } from '../../../../../electron/shared/modelArchetypes/types'
 import type { ModelOption } from '../../../../config/models'
@@ -171,7 +172,8 @@ export function deriveShotRowExec(input: {
   }
 
   const activeNode = isNodeActive(node) ? node : isNodeActive(keyframeNode) ? keyframeNode : null
-  const percent = activeNode?.progress?.percent
+  const activeProgress = progressViewOf(activeNode)
+  const percent = activeProgress?.percent
   return {
     status,
     node,
@@ -184,7 +186,7 @@ export function deriveShotRowExec(input: {
     changedRefs,
     resultUrl: resultDisplayUrl(node),
     progressPercent: typeof percent === 'number' && Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null,
-    progressMessage: activeNode?.progress?.message || null,
+    progressMessage: activeProgress?.message || null,
     errorMessage: failedNode?.error || null,
     locked,
   }
@@ -217,7 +219,8 @@ export function deriveNodeRowExec(
           : done
             ? 'done'
             : 'ready'
-  const percent = isNodeActive(node) ? node.progress?.percent : undefined
+  const activeProgress = isNodeActive(node) ? progressViewOf(node) : undefined
+  const percent = activeProgress?.percent
   return {
     status,
     node,
@@ -230,7 +233,7 @@ export function deriveNodeRowExec(
     changedRefs: [],
     resultUrl: resultDisplayUrl(node),
     progressPercent: typeof percent === 'number' && Number.isFinite(percent) ? Math.max(0, Math.min(100, percent)) : null,
-    progressMessage: isNodeActive(node) ? node.progress?.message || null : null,
+    progressMessage: activeProgress?.message || null,
     errorMessage: failedNode?.error || (externallyFailed ? external?.failedMessage ?? null : null),
     locked,
   }
@@ -299,7 +302,7 @@ export function deriveAnchorCardRuntimes(input: {
     const generating = isNodeActive(node)
     const failed = !generating && isNodeFailed(node)
     const recoverable = !generating && !failed && isNodeRecoverable(node)
-    const percent = node?.progress?.percent
+    const percent = progressViewOf(node)?.percent
     return {
       anchor,
       node,

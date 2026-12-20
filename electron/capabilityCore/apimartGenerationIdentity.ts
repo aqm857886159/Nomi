@@ -45,6 +45,7 @@ export function catalogFingerprint(selection: { vendor: Vendor; model: Model; ma
         enabled: selection.mapping.enabled,
         create: selection.mapping.create,
         query: selection.mapping.query,
+        ...(selection.mapping.abandon?.via === "cancel-operation" ? { abandon: selection.mapping.abandon } : {}),
         statusMapping: selection.mapping.statusMapping,
       },
     });

@@ -7,7 +7,8 @@ import { useGenerationFeedback } from '../../observability/useGenerationFeedback
 import { useNodeLivePreviewStore } from '../store/nodeLivePreviewStore'
 import { requestTaskCancel } from '../runner/localTaskControl'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
-import { canInterruptGenerationTask } from '../model/taskCancellation'
+import { taskCancelRoute } from '../model/taskCancelRoute'
+import { progressViewOf } from '../model/progressView'
 import { isLocalProcessingProgressPhase } from '../model/localProcessingPhase'
 import { NodeImportingOverlay } from './NodeImportingOverlay'
 import { useDeferredNodeMediaVisibility } from './deferredNodeMediaQueue'
@@ -28,8 +29,10 @@ export function NodeGeneratingOverlay({ node, reportFeedback }: { reportFeedback
   const finalUrl = node.result?.type === 'image' ? node.result.url : node.result?.thumbnailUrl || previewUrl
   const handleCancel = React.useCallback(() => requestTaskCancel(node, reportFeedback), [node, reportFeedback])
   // Local depth processing has its separately approved top bar; it is not a model generation stage.
-  if (isLocalProcessingProgressPhase(node.progress?.phase)) return <GeneratingOverlay
-    percent={node.progress?.percent} message={node.progress?.message} previewUrl={previewUrl} onCancel={handleCancel} />
+  const progress = progressViewOf(node)
+  const canCancel = taskCancelRoute(node) !== null
+  if (isLocalProcessingProgressPhase(progress?.phase)) return <GeneratingOverlay
+    percent={progress?.percent} message={progress?.message} previewUrl={previewUrl} onCancel={canCancel ? handleCancel : undefined} />
   // 导入不是生成：正在拷文件的节点交给 NodeImportingOverlay（同一个等待层组件的进度驱动形态），
   // 不套生成等待层——它会连带把生成的状态语义一起带上来。
   if (node.meta?.uploadStatus === 'uploading') return <NodeImportingOverlay node={node} />
@@ -39,6 +42,6 @@ export function NodeGeneratingOverlay({ node, reportFeedback }: { reportFeedback
   return <div ref={viewport.ref} className="absolute inset-0 z-[3] pointer-events-none" data-generating-placement="surface">
     <GenerationWaitingSurface audio={node.kind === 'audio'} previewUrl={previewUrl} previewLabel={feedback?.previewLabel ?? ''} percent={feedback?.percent} finalUrl={finalUrl} completed={completed} onComplete={finish} zoom={zoom} inViewport={viewport.visible} boardAnchor={boardAnchor} />
     {feedback?.active && node.kind === 'video' && !previewUrl ? <GenerationTimingHint node={node} /> : null}
-    {feedback?.active && canInterruptGenerationTask(node) ? <div className="absolute right-3 bottom-3"><GeneratingCancelButton onCancel={handleCancel} /></div> : null}
+    {feedback?.active && canCancel ? <div className="absolute right-3 bottom-3"><GeneratingCancelButton onCancel={handleCancel} /></div> : null}
   </div>
 }

@@ -252,6 +252,8 @@ function startLauncherWith(opts: {
   const env: Record<string, string> = {
     ...process.env,
     NOMI_CAPABILITY_DIR: opts.capabilityDir,
+    NOMI_SETTINGS_DIR: opts.capabilityDir,
+    LC_ALL: "en_US.UTF-8",
     // 默认 app 命令 = 立即退出的 no-op：冷启路走到它会「兄弟进程正常退出」，不会误产生一个真广告。
     NOMI_MCP_APP_COMMAND: opts.appCommand ?? process.execPath,
     NOMI_MCP_APP_ARGS: JSON.stringify(opts.appArgs ?? ['-e', 'process.exit(0)']),
@@ -409,7 +411,7 @@ describe('mcpNodeLauncher library fingerprint handshake', () => {
     expect(firstCall).toMatchObject({ 'x-nomi-mcp-client': 'codex' })
   })
 
-  it('fast-fails (≤10s) with BOTH library roots when a hijacker advertises a different library, and never returns its projects', async () => {
+  it('fast-fails (≤10s) without exposing either library root when a hijacker advertises a different library, and never returns its projects', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-mcp-hijack-'))
     roots.push(root)
     const capabilityDir = path.join(root, 'capability')
@@ -437,14 +439,15 @@ describe('mcpNodeLauncher library fingerprint handshake', () => {
     const serialized = JSON.stringify(response)
     // 永不串库：绝不返回走查库的项目 marker。
     expect(serialized).not.toContain('HIJACKED-fixture')
-    // 人话报错含两个库根 + 两条出路。
+    // 保留拒绝原因和两条恢复路径，任何一侧的库根都不进公开回包。
     const resultContent = Array.isArray(response.result?.content) ? response.result.content : []
     const visibleText = resultContent.find((item) => item && typeof item === 'object' && 'text' in item) as { text?: unknown } | undefined
     const message = response.error?.message || (typeof visibleText?.text === 'string' ? visibleText.text : serialized)
-    expect(message).toContain(myLibrary)
-    expect(message).toContain(hijackLibrary)
-    expect(message).toMatch(/重启 Nomi/)
-    expect(message).toMatch(/关掉/)
+    expect(message).toMatch(/项目库|different project library/)
+    expect(serialized).not.toContain(myLibrary)
+    expect(serialized).not.toContain(hijackLibrary)
+    expect(message).toMatch(/重启 Nomi|Restart Nomi/)
+    expect(message).toMatch(/关掉|close/i)
   })
 
   it('namespace isolation: a default-root reader ignores a custom-root advert entirely', async () => {
@@ -519,4 +522,28 @@ describe('mcpNodeLauncher cold start', () => {
     }
     expect(fs.readFileSync(path.join(capabilityDir, 'launch-env'), 'utf8')).toBe('1')
   })
+})
+
+it('limits boot attempts per launcher and keeps bounded redacted diagnostics in the configured language', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-mcp-crash-'))
+  roots.push(root)
+  const starts = path.join(root, 'attempts')
+  const {rpc} = startLauncherWith({ capabilityDir: root, appArgs: ['-e', `
+    require('node:fs').appendFileSync(process.argv[1], 'x')
+    console.error('fault EIO /home/private/import.raw token=leftover ' + 'noise '.repeat(2400))
+    process.exitCode = 1
+  `, starts] })
+  await rpc('initialize', {protocolVersion: '2025-11-25', capabilities:{}, clientInfo:{name:'t',version:'1'}})
+  const read = () => rpc('tools/call', { name: 'nomi_read', arguments: {target:'projects'} })
+  const results = await Promise.all([read(), read(), read()])
+  results.push(await read())
+  expect(fs.readFileSync(starts, 'utf8')).toBe('xxx')
+  for (const frame of results) {
+    expect(frame.result?.isError).toBe(true)
+    const message = JSON.stringify(frame)
+    expect(message).toContain('3 attempts')
+    expect(message).toContain('fault EIO')
+    expect(message).not.toMatch(/leftover|private|4 attempts/)
+    expect(message.length).toBeLessThan(2500)
+  }
 })

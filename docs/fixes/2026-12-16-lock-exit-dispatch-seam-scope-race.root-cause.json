@@ -1,0 +1,483 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-16-lock-exit-dispatch-seam-scope-race",
+  "problem_type": "画布派发时的生成范围与并发写入归属不一致",
+  "symptom": "#1121 第 4 项。分镜整批执行时立即单发末镜，generation-lock-exit-dispatch-seam 在生成请求发出前报 generation_reference_scope_changed。",
+  "direct_cause": "批量确认与入队之间仍可投影已被单发接管的行。上传期间落盘的中间版本既不等于初始盘态也不等于派发图。移交路径还把随整批解封而变化的 sealedContractHash 算入了候选输入。",
+  "class_root": "物化时没有沿用入队的归属判断，派发与自动保存缺少共同采集顺序，候选比较也未区分创作输入和系统封印。只比较最终内容无法确定谁在何时改了什么。",
+  "affected_population": [
+    "参考卡出图时同时执行整批和行内生成的创作者",
+    "防抖存盘与上传重叠的画布单发、重试及批次",
+    "由 Agent 制作 Run 移交给画布生成的镜头"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "electron/capabilityCore/canvasShotHandover.ts",
+    "electron/capabilityCore/gateway.ts",
+    "electron/projects/projectCanvasWrite.ts",
+    "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+    "electron/tasks/taskIpcHandlers.ts",
+    "src/desktop/bridge.ts",
+    "src/workbench/api/taskApi.ts",
+    "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+    "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+    "src/workbench/generationCanvas/runner/generationNodeExecutor.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "src/workbench/generationCanvas/store/canvasGuards.ts",
+    "src/workbench/project/projectNormalize.ts",
+    "src/workbench/project/projectRecordSchema.ts",
+    "src/workbench/project/workbenchProjectSession.ts"
+  ],
+  "entry_points": [
+    "runStoryboardBatch / generateShotRow → syncShotNodeWithRow",
+    "runGenerationNode → generationNodeExecutor → canvasRunSubmitter → submitCanvasShotRun → nomi:tasks:canvas-submit",
+    "readCurrentWorkbenchProjectPayload → normalizePayloadWithQuarantine → project.json",
+    "createCanvasShotRuns.dispatch → withCanvasScopeGuard → beforeSend"
+  ],
+  "internal_only_reason": "分镜认领、候选封印和项目自动保存的因果次序由 Nomi 的画布、项目与制作 Run 共同规定，供应商协议不参与判定。",
+  "invariants": [
+    "并发单发占用末镜后，整批仍完成其他镜，末镜不重复生成、不改写在途提示词及参考。删除节点仍可重建。",
+    "初始盘态与派发快照之外的中间版本必须与派发同 epoch、序号严格小于派发、同 epoch 时还须严格大于初始盘序号。",
+    "仅封印变化或有证据的派发前中间写盘允许一次生成。真实提示词、参考、入边、模型、参数、候选内容或版本变化及候选消失须在模拟供应商 POST 前报 generation_reference_scope_changed。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/canvasShotHandover.ts",
+    "tests": [
+      "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+      "electron/shared/canvas/canvasNodeScopeSnapshot.test.ts",
+      "src/workbench/creation/storyboard/exec/storyboardDispatchSeam.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-30",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "CanvasScopeStamp"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "CanvasScopeStamp"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "readCanvasNodeScopeFromRecord"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "readCanvasScopeStampFromRecord"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "linkCandidateSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "createCanvasScopeGuard"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+      "symbol": "CanvasScopeStamp"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+      "symbol": "canvasScopeStampSchema"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "canvasScopeStampSchema"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "CanvasScopeStamp"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "CanvasScopeStamp"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "canvasSubmit"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "isCanvasNodeActivelyGenerating"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "storyboardBatchShotUnclaimed"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts",
+      "symbol": "initializedArchetypeMeta"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "semanticCanvasNodeSnapshotFromGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskResolve.ts",
+      "symbol": "CanvasScopeStamp"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationNodeExecutor.ts",
+      "symbol": "generationNodeExecutor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "generationNodeExecutor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "semanticCanvasNodeSnapshotFromGraph"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "readCanvasScopeStamp"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
+      "symbol": "applyCanvasNodePatch"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/store/canvasGuards.ts",
+      "symbol": "CanvasScopeStamp"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/NomiStudioApp.tsx",
+      "symbol": "readCurrentWorkbenchProjectPayload"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectNormalize.ts",
+      "symbol": "normalizePayloadWithQuarantine"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectNormalize.ts",
+      "symbol": "buildPayload"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectRecordSchema.ts",
+      "symbol": "canvasScopeStampSchema"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectRecordSchema.ts",
+      "symbol": "CanvasScopeStamp"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/projectRepository.ts",
+      "symbol": "normalizePayloadWithQuarantine"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/workbenchProjectSession.ts",
+      "symbol": "readCanvasScopeStamp"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/project/workbenchProjectSession.ts",
+      "symbol": "readCurrentWorkbenchProjectPayload"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "withCanvasScopeGuard"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "createCanvasScopeGuard"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/gateway.ts",
+      "symbol": "serializeProjectCanvasWrite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/gateway.ts",
+      "symbol": "writeDiskSnapshot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/projectCanvasWrite.ts",
+      "symbol": "serializeProjectCanvasWrite"
+    },
+    {
+      "kind": "write",
+      "path": "electron/projects/projectsIpc.ts",
+      "symbol": "applyCanvasNodePatch"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "submitCanvasShot"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "canvasSubmit"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/capability/storyboardPresent.ts",
+      "symbol": "runStoryboardBatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "syncShotNodeWithRow"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "materializeShotRow"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "runStoryboardBatch"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
+      "symbol": "useNodeModelAutoSelect"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "submitCanvasShotRun"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "canvasRunSubmitter"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "runGenerationNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasDocumentCommit.ts",
+      "symbol": "bumpPersistRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasFrameReferenceMode.ts",
+      "symbol": "bumpPersistRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasFrameStoreActions.ts",
+      "symbol": "bumpPersistRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasGraphActions.ts",
+      "symbol": "bumpPersistRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+      "symbol": "bumpPersistRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
+      "symbol": "bumpPersistRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasRunActions.ts",
+      "symbol": "bumpPersistRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/canvasTidyActions.ts",
+      "symbol": "bumpPersistRevision"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/store/generationCanvasStore.ts",
+      "symbol": "bumpPersistRevision"
+    }
+  ],
+  "door_reduction": {
+    "before": 41,
+    "after": 56,
+    "why_not": "各画布动作独立修改文档，共用 bumpPersistRevision。项目保存和派发分别取图，IPC 负责传递，发送前才读到最新盘态。外部写口必须去掉旧戳。分镜和模型初始化在各自实际写入前核对占用，不能由入队时的过滤代替。"
+  },
+  "generality_proof": "每条付费画布路径在派发时一起捕获语义快照和进程内顺序。项目保存沿用同一顺序，主进程只在同一渲染进程的严格区间内认定中间态。候选独立核验，放行旧存档也不能跳过移交检查。无需猜测上传耗时、供应商、模型或批次并发度。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+      "symbol": "semanticCanvasNodeSnapshotFromGraph",
+      "responsibility": "渲染层派发和主进程读盘共用单镜语义范围快照，包含节点参考和入边的模式、目标参数、顺序。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "runGenerationNode",
+      "responsibility": "在同一次派发取图时读取渲染进程顺序标记并随语义快照携带至提交口。"
+    },
+    {
+      "path": "electron/capabilityCore/canvasShotHandover.ts",
+      "symbol": "createCanvasScopeGuard",
+      "responsibility": "发送前核验该镜画布范围与移交候选（排除系统封印 sealedContractHash），只放行可证明早于派发的同源中间存档。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "storyboardBatchShotUnclaimed",
+      "responsibility": "分镜批量物化、异步投影写回与入队共用同一整镜归属与在途保护，防止并发覆盖在途末镜。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "entry_point": "runStoryboardBatch",
+      "disposition": "enforced",
+      "evidence": "重新读取参考之后、物化之前先检查已绑定行，删除的节点仍可补建。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "entry_point": "generateShotRow",
+      "disposition": "enforced",
+      "evidence": "单行和批量最终共用 syncShotNodeWithRow，同步前重新读取节点与队列。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts",
+      "entry_point": "useNodeModelAutoSelect",
+      "disposition": "enforced",
+      "evidence": "模型档案初始化与默认模型选择都读取最新节点，排队和运行中不回写。"
+    },
+    {
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "entry_point": "createCanvasShotRuns",
+      "disposition": "enforced",
+      "evidence": "单发、批量和制作 Run 移交都使用同一发送前守卫。"
+    },
+    {
+      "path": "src/workbench/project/projectNormalize.ts",
+      "entry_point": "buildPayload",
+      "disposition": "enforced",
+      "evidence": "保存前重新组装项目字段，必须保留与文档一起采集的顺序。"
+    },
+    {
+      "path": "electron/capabilityCore/gateway.ts",
+      "entry_point": "writeDiskSnapshot",
+      "disposition": "enforced",
+      "evidence": "外部画布合并写回时清除旧的渲染进程标记。"
+    },
+    {
+      "path": "electron/projects/projectCanvasWrite.ts",
+      "entry_point": "applyCanvasNodePatch",
+      "disposition": "enforced",
+      "evidence": "直接修改磁盘画布不继承渲染进程快照的先后证明。"
+    }
+  ],
+  "recurrence_of": "2026-12-11-canvas-scope-guard-dispatch-snapshot",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "12 月 11 日的用例覆盖盘态不动或收敛至派发快照，未覆盖中间落盘、兄弟镜解封和物化等待时换主人。任意一批次都可能遇到这些顺序。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs bumpPersistRevision readCurrentWorkbenchProjectPayload runGenerationNode canvasRunSubmitter submitCanvasShotRun canvasSubmit submitCanvasShot withCanvasScopeGuard createCanvasScopeGuard syncShotNodeWithRow materializeShotRow runStoryboardBatch useNodeModelAutoSelect --read=linkCandidateSnapshot,semanticCanvasNodeSnapshotFromGraph,readCanvasNodeScopeFromRecord,storyboardBatchShotUnclaimed,initializedArchetypeMeta,readCanvasScopeStamp,readCanvasScopeStampFromRecord,isCanvasNodeActivelyGenerating writeDiskSnapshot applyCanvasNodePatch generationNodeExecutor --read=buildPayload,normalizePayloadWithQuarantine,canvasScopeStampSchema serializeProjectCanvasWrite --read=CanvasScopeStamp",
+      "rg 'scopeSnapshot|canvasRun\\??:|generation_reference_scope_changed' src electron",
+      "rg 'generationCanvasLastSeq|generationCanvas =|normalizePayloadWithQuarantine' src electron",
+      "对照 generationReferenceResolver.ts 与画布输入，核对直接参考和入边的 mode、targetParamKey、order 是否进入共享语义快照。",
+      "核对 productionGenerationPlanEdits.unsealedGenerationPlanFields、productionGenerationPresentationEdits.presentGenerationPlan 和 productionGenerationSeal.sealGenerationShots 的封印处理。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/canvasShotHandover.ts",
+    "invariant": "整批失去归属的镜不再投影。对派发快照以外的盘态变化，只有可证明早于派发的同源快照可放行。候选比较排除封印，其他字段均参与。",
+    "failure_mode": "缺失或跨进程的序号不能授权内容变化，真实输入变化在 beforeSend 终止，生成 POST 计数为零。",
+    "exception_policy": "none",
+    "strategy": "在画布唯一持久化修订口对快照排序，项目序列化与 IPC 共享校验口，所有画布提交由 createCanvasScopeGuard 核验。分镜写入沿用入队归属，异步等待后再查实时状态。复查日重跑并发矩阵，有误拒、漏拦或重复派发即重开。",
+    "artifacts": [
+      "electron/capabilityCore/canvasShotHandover.ts",
+      "electron/shared/canvas/canvasNodeScopeSnapshot.ts",
+      "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.ts",
+      "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "src/workbench/generationCanvas/store/canvasGuards.ts",
+      "src/workbench/project/projectNormalize.ts",
+      "src/workbench/project/workbenchProjectSession.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+    "electron/shared/canvas/canvasNodeScopeSnapshot.test.ts",
+    "src/workbench/creation/storyboard/exec/storyboardDispatchSeam.test.ts",
+    "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts",
+    "src/workbench/project/projectPersistenceService.test.ts",
+    "electron/capabilityCore/gatewayCanvasReadDoc.test.ts",
+    "electron/tasks/taskIpcHandlers.test.ts",
+    "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/appIntegrationCanvasShot.test.ts",
+    "electron/shared/canvas/canvasNodeScopeSnapshot.test.ts",
+    "src/workbench/creation/storyboard/exec/storyboardDispatchSeam.test.ts",
+    "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts",
+    "src/workbench/project/projectPersistenceService.test.ts",
+    "electron/capabilityCore/gatewayCanvasReadDoc.test.ts",
+    "electron/tasks/taskIpcHandlers.test.ts",
+    "src/workbench/generationCanvas/nodes/useNodeModelAutoSelect.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/canvasShotHandover.ts",
+      "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "src/workbench/generationCanvas/runner/generationNodeExecutor.ts"
+    ],
+    "rationale": "替换整份带封印的候选比较和无条件物化，执行器复用目录任务的 canvasRun 类型，消除重复声明。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "现有类型、Zod 和项目保存队列可承载该信息。跨进程快照和付费归属属于应用领域。",
+    "exit_criteria": []
+  },
+  "migration": "字段可选。旧项目及旧调用没有顺序证据时继续按原语义快照核对，下一次渲染进程保存写入新戳。事件日志游标与内容快照不变。",
+  "residual_risks": [
+    "尚未落盘的编辑在主进程发送前可能仍不可见。不同进程之间不能推断先后。",
+    "按任务边界未启动 Electron 或执行原走查。Vitest 用模拟传输统计生成 POST，未调用真实付费供应商。"
+  ]
+}

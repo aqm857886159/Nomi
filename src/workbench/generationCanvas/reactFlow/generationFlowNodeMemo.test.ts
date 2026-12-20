@@ -51,4 +51,12 @@ describe('canvas node shell does not re-render while it is only being moved', ()
     const resizer = source.slice(source.indexOf('<NodeResizer'), source.indexOf('<NodeResizer') + 200)
     expect(resizer).toMatch(/isVisible=\{data\.primarySelection && /)
   })
+
+  it('BaseGenerationNode and GenerationFlowEdgeView read actions via canvasNodeActions constant rather than store hooks', () => {
+    const nodesSource = fs.readFileSync(path.join(here, 'GenerationCanvasReactFlowNodes.tsx'), 'utf8')
+    const baseNodeSource = fs.readFileSync(path.join(here, '../nodes/BaseGenerationNode.tsx'), 'utf8')
+    const edgeBody = nodesSource.slice(nodesSource.indexOf('export function GenerationFlowEdgeView'))
+    expect(edgeBody).not.toMatch(/useGenerationCanvasStore\s*\(/)
+    expect(baseNodeSource).not.toMatch(/useGenerationCanvasStore\s*\(/)
+  })
 })

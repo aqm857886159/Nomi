@@ -1,0 +1,125 @@
+{
+  "slug": "nano-banana-3",
+  "clips": [
+    {
+      "id": "yt-yi4ocqbbyg4-32",
+      "workUrl": "https://www.youtube.com/watch?v=Yi4oCQBBYg4",
+      "start": 32,
+      "end": 40,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 1759485,
+      "sha256": "8c77f1592755b931e0fda7c24b7a8ea94900826ff801f3c95d1ebc11c2a8b6b7",
+      "posterSha256": "243e8e16e3d91da240d1d7284af6724195a7fe69f2fe287318ece3ee609b1169",
+      "previewBytes": 192942,
+      "previewSha256": "a6b8d5d372d6927797890cf7f3284d01beec20e34f34e574a3776ad0e57bbf19",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    },
+    {
+      "id": "yt-np09kwcqxzu-14",
+      "workUrl": "https://www.youtube.com/watch?v=Np09kWcQXzU",
+      "start": 14,
+      "end": 22,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 2379440,
+      "sha256": "df9f9ef88d5352c29a7058f000d22794d22dc1ffe45031228fae9fde0de8c4b2",
+      "posterSha256": "188ab73fd25a65d468f2bbae9b1a7d8f45ca3b3736b5099d202912ca2b713c05",
+      "previewBytes": 206162,
+      "previewSha256": "071ca2706ad2758e012c0d0a2dbbcb977a0e2d5d8c6c09c75b313d8061f5c84c",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    },
+    {
+      "id": "yt-np09kwcqxzu-41",
+      "workUrl": "https://www.youtube.com/watch?v=Np09kWcQXzU",
+      "start": 41,
+      "end": 49,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 500163,
+      "sha256": "6b02177f202d598db157d4c1c9074d11e4bacd001ac9e448f3b156bebe14d55c",
+      "posterSha256": "1d98cc8b76e83d8c1113dde325081036b7eba60bb338dd3e16a26baf5a600e0a",
+      "previewBytes": 176727,
+      "previewSha256": "6546299257bdf256f679ac978c764e4541d0a0eb31b63604e5625f75e2f32856",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    },
+    {
+      "id": "yt-np09kwcqxzu-68",
+      "workUrl": "https://www.youtube.com/watch?v=Np09kWcQXzU",
+      "start": 68,
+      "end": 76,
+      "crop": {
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 720
+      },
+      "width": 1280,
+      "height": 720,
+      "bytes": 1049362,
+      "sha256": "4fa27572c825a6cd1f405ba3d38f1f35a58aa828116bbd497e1e43867834636f",
+      "posterSha256": "12a0fc64f40516c2a59a1adb2e5a901047da5979103e4aa96ffe68021223f9f7",
+      "previewBytes": 236153,
+      "previewSha256": "8ee8b6ea24f0ee0bd6a5d849f757d696098ca6795f3055b900df021806d70e85",
+      "durationSec": 8,
+      "curation": {
+        "reviewer": "L-1935-curation",
+        "date": "2026-12-14",
+        "ip": "none",
+        "music": "none",
+        "sexual": "none",
+        "ui": "none",
+        "celeb": "none",
+        "weak": "none"
+      }
+    }
+  ]
+}

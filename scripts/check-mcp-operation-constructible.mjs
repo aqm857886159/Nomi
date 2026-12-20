@@ -40,6 +40,7 @@
  */
 import { importLocal } from './lib/repoPaths.mjs'
 
+const { resolveSchemaPointer } = await importLocal('electron/shared/agentCapabilities/modelVisibleJsonSchema.ts')
 const { MCP_TOOL_RESOLVER } = await importLocal('electron/capabilityCore/mcpToolCatalog.ts')
 const { validateToolArguments } = await importLocal('electron/capabilityCore/mcpProtocol.ts')
 
@@ -75,6 +76,8 @@ const MCP_INPUT_PROVENANCE = {
   'nomi_canvas_edit :: patch': 'caller-authored',
   // ── 时间轴：改动内容自己写，版本号与撤销令牌都来自上一次读/写的返回 ──
   'nomi_timeline_edit :: plan': 'caller-authored',
+  'nomi_timeline_edit :: plan.operations.[].clipId': 'from-tool:nomi_timeline_read',
+  'nomi_timeline_edit :: plan.operations.[].startFrame': 'caller-authored',
   'nomi_timeline_edit :: expectedRevision': 'from-tool:nomi_timeline_read',
   'nomi_timeline_edit :: undoToken': 'from-tool:nomi_timeline_edit',
   /**
@@ -86,6 +89,10 @@ const MCP_INPUT_PROVENANCE = {
    * 所以在这里具名写出来，而不是让门岗自动补一个谁也拿不到的值然后宣布绿。
    */
   'nomi_export_job :: jobId': 'from-user-surface:Nomi 导出任务卡上的任务号',
+  // ── 转写只读：契约操作枚举、租赁句柄与必填检索词 ──
+  'nomi_transcript_read :: leaseHandle': 'from-tool:nomi_session_open',
+  'nomi_transcript_read :: operation': 'branch-discriminator',
+  'nomi_transcript_read :: query': 'caller-authored',
 }
 
 const PROVENANCE_ARCHETYPE = /^(caller-authored|branch-discriminator|from-tool:[a-z0-9_]+|from-user-surface:.+)$/
@@ -100,21 +107,29 @@ function isRecord(value) {
 }
 
 /** 按一份 schema 造一个最小合法样本（只填必填，数组按 minItems 补足）。 */
-function sampleFor(schema) {
+function sampleFor(schema, root = schema, seen = new Set()) {
   if (!isRecord(schema)) return 'x'
+  if (seen.has(schema)) throw new Error('Required schema cycle has no finite sample')
+  const sample = child => sampleFor(child, root, new Set(seen).add(schema))
+  if (typeof schema.$ref === 'string') {
+    const target = resolveSchemaPointer(root, schema.$ref)
+    if (!isRecord(target)) throw new Error(`Unresolved schema reference: ${schema.$ref}`)
+    return sample(target)
+  }
+  if (Array.isArray(schema.anyOf)) return sample(schema.anyOf[0])
   if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum[0]
   switch (schema.type) {
     case 'object': {
       const out = {}
       const properties = isRecord(schema.properties) ? schema.properties : {}
       for (const key of Array.isArray(schema.required) ? schema.required : []) {
-        if (properties[key] !== undefined) out[key] = sampleFor(properties[key])
+        if (properties[key] !== undefined) out[key] = sample(properties[key])
       }
       return out
     }
     case 'array': {
       const count = typeof schema.minItems === 'number' ? schema.minItems : 0
-      return Array.from({ length: count }, () => sampleFor(schema.items))
+      return Array.from({ length: count }, () => sample(schema.items))
     }
     case 'integer':
     case 'number': {
@@ -139,18 +154,21 @@ function sampleFor(schema) {
 }
 
 /** 沿 issue 的 path 找到对应的 schema 节点（找不到 ⇒ 这个字段传输层根本没声明）。 */
-function schemaAtPath(schema, segments) {
-  let node = schema
-  for (const segment of segments) {
-    if (!isRecord(node)) return undefined
-    if (typeof segment === 'number') {
-      node = node.items
-      continue
+function schemaAtPath(schema, segments, root = schema, seen = new Set()) {
+  if (!isRecord(schema) || seen.has(schema)) return undefined
+  const follow = child => schemaAtPath(child, segments, root, new Set(seen).add(schema))
+  if (typeof schema.$ref === 'string') return follow(resolveSchemaPointer(root, schema.$ref))
+  if (Array.isArray(schema.anyOf)) {
+    for (const branch of schema.anyOf) {
+      const match = follow(branch)
+      if (match) return match
     }
-    const properties = isRecord(node.properties) ? node.properties : {}
-    node = properties[segment]
+    return undefined
   }
-  return isRecord(node) ? node : undefined
+  if (!segments.length) return schema
+  const [segment, ...rest] = segments
+  const child = typeof segment === 'number' ? schema.items : schema.properties?.[segment]
+  return schemaAtPath(child, rest, root)
 }
 
 function valueAtPath(root, segments) {
@@ -214,7 +232,7 @@ function repairFromIssue(issue, schema, args, toolName) {
   if (issue.code === 'invalid_type' && issue.received === 'undefined') {
     const node = schemaAtPath(schema, segments)
     if (!node) return { blocked: `校验器要 ${segments.join('.') || '<root>'}，但传输 schema 里没有这个字段` }
-    setAtPath(args, segments, sampleFor(node))
+    setAtPath(args, segments, sampleFor(node, schema))
     return { repaired: true }
   }
   if (issue.code === 'too_small') {
@@ -223,10 +241,10 @@ function repairFromIssue(issue, schema, args, toolName) {
     const current = valueAtPath(args, segments)
     if (Array.isArray(current)) {
       const want = typeof issue.minimum === 'number' ? Number(issue.minimum) : current.length + 1
-      while (current.length < want) current.push(sampleFor(node.items))
+      while (current.length < want) current.push(sampleFor(node.items, schema))
       return { repaired: true }
     }
-    setAtPath(args, segments, sampleFor(node))
+    setAtPath(args, segments, sampleFor(node, schema))
     return { repaired: true }
   }
   return null
@@ -262,9 +280,16 @@ function constructOperation(tool, operationValue, seed) {
   const schema = tool.inputSchema
   const args = seed ?? sampleFor(schema)
   args.operation = operationValue
-  for (const key of Array.isArray(schema.required) ? schema.required : []) {
+  // 只读 tools/list 的公开分支。根对象的公共要求和匹配操作的附加要求同时生效。
+  const required = new Set(schema.required ?? [])
+  for (let branch = schema; branch?.if; branch = branch.else) {
+    if (validateToolArguments(tool.name, branch.if, args)) continue
+    for (const key of branch.then.required) required.add(key)
+    break
+  }
+  for (const key of required) {
     demanded.add(`${tool.name} :: ${key}`)
-    if (args[key] === undefined) args[key] = sampleFor(schema.properties?.[key])
+    if (args[key] === undefined) args[key] = sampleFor(schema.properties?.[key], schema)
   }
 
   for (let round = 0; round < MAX_REPAIR_ROUNDS; round += 1) {
@@ -278,6 +303,10 @@ function constructOperation(tool, operationValue, seed) {
 
     let progressed = false
     for (const issue of issues) {
+      const [key] = issue.path ?? []
+      if (schema.if && issue.code === 'invalid_type' && issue.received === 'undefined' && issue.path.length === 1 && !required.has(key)) {
+        return { ok: false, reason: `运行时必填字段 ${key} 未在 tools/list 声明为本操作必填` }
+      }
       const repair = repairFromIssue(issue, schema, args, tool.name)
       if (repair?.blocked) return { ok: false, reason: repair.blocked }
       if (repair?.repaired) progressed = true
@@ -293,13 +322,13 @@ function constructOperation(tool, operationValue, seed) {
       const node = schemaAtPath(schema, [...segments, key])
       if (!node) continue
       const probe = JSON.parse(JSON.stringify(args))
-      setAtPath(probe, [...segments, key], sampleFor(node))
+      setAtPath(probe, [...segments, key], sampleFor(node, schema))
       if (validateToolArguments(tool.name, schema, probe)) continue
       if (attemptBuild(tool, probe).ok) return { ok: true, args: probe }
       // 补一个字段后如果还剩**可补**的问题，接着走主循环（例如 select 与 patch 同时缺）。
       const remaining = expandIssues(issuesOf(attemptBuild(tool, probe).error))
       if (remaining.length && remaining.every(isRepairable)) {
-        setAtPath(args, [...segments, key], sampleFor(node))
+        setAtPath(args, [...segments, key], sampleFor(node, schema))
         return constructOperation(tool, args.operation, args)
       }
     }

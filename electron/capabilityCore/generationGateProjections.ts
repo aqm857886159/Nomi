@@ -85,7 +85,6 @@ function formatProviderModelText(
  */
 export function buildMultiShotGateProjectionFor(
   deps: GenerationPlanningCallDependencies,
-  priceForCandidate: (candidate: PlanCandidate) => ShotPrice,
   operation: GenerationOperation,
   scope?: readonly string[],
 ): MultiShotGateProjection | undefined {
@@ -114,7 +113,7 @@ export function buildMultiShotGateProjectionFor(
         supportsReferenceImage: modelSupportsReferenceImage(candidate, deps.videoModelCandidates),
       };
     }),
-    resolvePricing: (providerId, modelId) => deps.resolveModelPricing?.(providerId, modelId),
+    resolveShotPrice: deps.resolveShotPrice,
     currency: "CNY",
     ...(operation.planVersion !== undefined ? { planVersion: operation.planVersion } : {}),
     ...(operation.authorization ? { planHash: operation.authorization.digest } : {}),
@@ -122,7 +121,7 @@ export function buildMultiShotGateProjectionFor(
       shotCount: includedVideo.length,
       ...(totalDurationSeconds === undefined ? {} : { durationSeconds: totalDurationSeconds }),
     },
-    anchorChips: anchors.map((anchor) => ({ label: normalized(anchor.candidate).prompt.slice(0, 40), price: priceForCandidate(normalized(anchor.candidate)) })),
+    anchorChips: anchors.map((anchor) => ({ label: normalized(anchor.candidate).prompt.slice(0, 40), price: deps.resolveShotPrice(normalized(anchor.candidate)) })),
   });
 }
 
@@ -198,6 +197,8 @@ export function buildMultiShotGateReceipt(params: {
     // A multi-shot receipt is keyed on the PLAN hash (covers the whole batch — §1).
     contractHash: sealed.authorization?.digest ?? multiShotSeal?.planHash ?? contract.contractHash,
     model: `${contract.providerId}/${contract.modelId}`,
+    mode: contract.mode,
+    parameters: contract.parameters,
     referenceCount: contract.references.length,
     costScope: sealed.authorization?.envelope.costScope ?? `generation.multi-shot:${operationId}`,
     // 一批**全部**算不出价：没有任何已知金额可报，如实回 null（不是 0）。
@@ -238,6 +239,8 @@ export function buildSingleShotGateReceipt(params: {
     projectId,
     contractHash: sealed.authorization?.digest ?? contract.contractHash,
     model: `${contract.providerId}/${contract.modelId}`,
+    mode: contract.mode,
+    parameters: contract.parameters,
     referenceCount: contract.references.length,
     costScope: sealed.authorization?.envelope.costScope ?? `generation.single-shot:${operationId}`,
     maximumCost: price.known ? sealed.authorization?.envelope.budget.maximum ?? price.amount : null,

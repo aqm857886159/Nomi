@@ -3,6 +3,7 @@ import type { ProductionGenerationAuthorizationEnvelopeV1 } from "../../producti
 import type { GenerationProviderTaskState } from "../../capabilityCore/generationRuntimeAdapter";
 import type { ExecutionContractV1, PlanCandidate } from "../../capabilityCore/executionContract";
 import type { ProjectAgentApprovalPolicy } from "../agentCapabilities/capabilityApprovalPolicy";
+import type { GenerationShotEnvelope } from "../generationShotEnvelope";
 import type { QaStageReport } from "../productionQaVerdict";
 
 export type GenerationOperationState = "draft" | "sealed" | "cancelled" | "submitted";
@@ -294,24 +295,9 @@ export type GenerationHandOverFailure = {
  * 记账降到 shot 粒度是硬要求（§3.3）：一镜 new_attempt 不得清计划级批准、不得连坐其他镜；
  * attempt 单调性只在**同一镜谱系**内比较（`attemptCount` = 该镜已发起的提交尝试数）。
  */
-export type ProductionGenerationShot = {
-  /** Stable per-shot identity; enters the sub-contract and every derived key (jobId/idempotency). */
-  shotId: string;
-  /**
-   * P4 S4 role within the batch. `"anchor"` = an identity/scene definition IMAGE that must generate
-   * BEFORE the video shots and gate them through the anchor checkpoint (§3.2); `"shot"` (or absent,
-   * backward compatible) = a video shot released only after the checkpoint passes. Anchors and shots
-   * ride the SAME Run and SAME shots[] array — the scheduler partitions by role. Enumerating anchors
-   * here is what makes "总请求数 = 锚数 + 镜数" a durable, replay-stable fact (§5 invariant).
-   */
-  role?: "anchor" | "shot";
-  /** Checkbox for 试拍/分批: a sealed contract only covers included shots. Absent → included. */
-  included?: boolean;
-  /**
-   * 模型拟的短标题（给人看，不进 provider 请求）。画布节点标签与花钱确认卡那行都读它；
-   * 缺省时由**渲染层**用带 zh/en 的 i18n 兜底，主进程不再自己合成（那份是硬编码中文）。
-   */
-  title?: string;
+// 信封字段（shotId / role / included / title / 锚种类与锚 id）只在 `generationShotEnvelope.ts` 定义一份，这里不再手抄。
+// `role: "anchor"` 的锚先生成、并经检查点 / 定妆门拦住后面的视频镜（§3.2）；锚与镜同在一个 shots[]，调度器与画布发动机按角色分。
+export type ProductionGenerationShot = GenerationShotEnvelope & {
   candidate: PlanCandidate;
   /** Sealed sub-contract for this shot; absent until the plan is sealed. */
   contract?: ExecutionContractV1;
@@ -579,6 +565,11 @@ export type ProductionRunDraftSummary = {
   shotCount: number;
 };
 
+/** deleted 表示退出列表（画布单镜核对完毕），磁盘上的 Run 仍保留。 */
+export type ProductionRunListChange =
+  | { type: "upsert"; summary: ProductionRunSummary }
+  | { type: "deleted"; projectId: string; runId: string; revision: number };
+
 export type ProductionRunSummary = Pick<
   ProductionRun,
   "runId" | "projectId" | "revision" | "status" | "stageId" | "playbook" | "origin" | "budget" | "updatedAt"
@@ -593,7 +584,7 @@ export type ProductionRunSummary = Pick<
    * Run 状态都还停在 `draft`——只看 Run 状态，它们就是任务面板里永远「等待开始」的那几行。
    * 判「算不算一个任务」的规则住在渲染层（`isProductionRunTask`），它要的只是这两格。
    */
-  /** `cardHidden` 是投影出来的：草稿还没有一次开着的出价（`draftCardHidden`）。 */
+  /** `cardHidden` 是投影出来的：草稿此刻不在等用户（`draftHiddenFromTasks`——没摆出价，或「直接生成」档正在代答 / 交给画布）。 */
   generationPlan?: Pick<ProductionGenerationPlan, "state"> & { cardHidden?: boolean };
 };
 

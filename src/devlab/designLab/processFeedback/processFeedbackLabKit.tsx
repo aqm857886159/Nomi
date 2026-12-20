@@ -10,10 +10,10 @@ import { buildTaskCenterView } from '../../../workbench/taskCenter/taskCenterEnt
 import TimelineClip from '../../../workbench/timeline/TimelineClip'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { useGenerationFeedbackClock } from '../../../workbench/observability/useGenerationFeedback'
-import type { GenerationProgressPhase } from '../../../workbench/observability/narrate'
+import type { GenerationProgressPhase, ProgressNarrationContext, VendorProgressPhase } from '../../../workbench/observability/narrate'
 import type { TimelineClip as Clip } from '../../../workbench/timeline/timelineTypes'
 
-export const PF_NODE_ID = 'process-feedback-node'
+const PF_NODE_ID = 'process-feedback-node'
 const FRAME = '/fixtures/process-feedback-frame.svg'
 // Keep elapsed copy in process-feedback captures stable across runs. This is a devlab-only
 // clock; the production observability clock remains untouched.
@@ -45,11 +45,24 @@ function installProcessFeedbackFixtureClock(): ProcessFeedbackClockRestore {
 export type ProcessFixture = { kind: 'image' | 'video' | 'audio'; stage: GenerationProgressPhase | 'failed' | 'saved'; preview?: boolean; percent?: number; zoom?: number }
 
 /** Laboratory automation drives the same mounted host without creating a second store instance. */
+/** 样张里的阶段写进它真实的那一栏：comfyui-* 是供应商报的（报数栏），其余是运行器心跳；百分比只归报数栏。 */
+const isVendorStage = (stage: GenerationProgressPhase): stage is VendorProgressPhase => stage === 'comfyui-node' || stage === 'comfyui-queued'
+/** ComfyUI 那几格照真运行的身份写：拿到回执时运行器声明按 prompt 打断（runner/catalogTaskActions 的 report('waiting', { taskId, cancel })），停止钮只读这份声明。 */
+const PF_COMFYUI_PROMPT_ID = 'pf-prompt'
+function fixtureProgress(stage: GenerationProgressPhase, percent: number | undefined, narrationContext: ProgressNarrationContext | undefined, at: number) {
+  const vendor = isVendorStage(stage)
+  return {
+    ...(vendor ? { taskId: PF_COMFYUI_PROMPT_ID, cancel: { via: 'comfyui-interrupt' as const, promptId: PF_COMFYUI_PROMPT_ID } } : {}),
+    ...(isVendorStage(stage) ? {} : { heartbeat: { phase: stage, updatedAt: at } }),
+    ...(vendor || percent !== undefined || narrationContext ? { report: { ...(vendor ? { phase: stage } : {}), percent, narrationContext, updatedAt: at } } : {}),
+  }
+}
+
 export function advanceProcessFeedback(stage: ProcessFixture['stage']): void {
   window.dispatchEvent(new CustomEvent('nomi-pf-stage', { detail: stage }))
 }
 
-export function setProcessFeedbackZoom(zoom: number): void {
+function setProcessFeedbackZoom(zoom: number): void {
   window.dispatchEvent(new CustomEvent('nomi-pf-zoom', { detail: zoom }))
 }
 
@@ -62,8 +75,8 @@ function fixtureNode(fixture: ProcessFixture): GenerationCanvasNode {
     error: fixture.stage === 'failed' ? 'model not enabled' : undefined,
     meta: { modelKey: 'fixture-model', modelVendor: 'fixture-provider' },
     progress: fixture.stage === 'saved' || fixture.stage === 'failed' ? undefined : {
-      phase: fixture.stage, updatedAt: startedAt, percent: fixture.percent,
-      narrationContext: fixture.preview ? { startedNodes: 12, totalNodes: 20 } : undefined,
+      ...fixtureProgress(fixture.stage, fixture.percent, fixture.preview ? { startedNodes: 12, totalNodes: 20 } : undefined, startedAt),
+      updatedAt: startedAt,
     },
     runs: [{ id: 'pf-run', status: fixture.stage === 'failed' ? 'error' : 'running', startedAt, updatedAt: startedAt }],
     ...(fixture.stage === 'saved' ? { result: { id: 'pf-result', type: 'image' as const, url: FRAME, createdAt: Date.now() } } : {}),
@@ -107,7 +120,7 @@ export function ProcessFeedbackStage(fixture: ProcessFixture): JSX.Element {
       }
       else {
         if (stage !== 'queued') useGenerationQueueStore.getState().markRunning(batchId.current, PF_NODE_ID)
-        store.setNodeProgress(PF_NODE_ID, { phase: stage })
+        store.setNodeProgress(PF_NODE_ID, isVendorStage(stage) ? { report: { phase: stage } } : { heartbeat: { phase: stage } })
       }
     }
     const zoom = (event: Event) => {

@@ -42,6 +42,12 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
   let disposed = false
   const singleShots = new Map<string, { target: WebContents; controller: AbortController }>()
 
+  function serializeInput<T>(operation: () => Promise<T>): Promise<T> {
+    const result = inputPreparation.then(operation)
+    inputPreparation = result.then(() => undefined, () => undefined)
+    return result
+  }
+
   function abortSingleShots(target: WebContents): void {
     for (const shot of singleShots.values()) if (shot.target === target) shot.controller.abort()
   }
@@ -159,34 +165,45 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
         dependencies.updatePolicy(event, (wire as { policy?: unknown }).policy, active.workspace)
         return { ok: true as const }
       }
+      const owner = active
+      const assertCurrentWorkspace = () => {
+        if (disposed || switching || active !== owner) throw new Error('agent_lane_workspace_stale')
+        dependencies.validate(event)
+      }
       if (kind === 'workspace-model') {
-        await dependencies.updateModel?.(event, (wire as { model?: unknown }).model, active.workspace)
+        await serializeInput(async () => {
+          assertCurrentWorkspace()
+          await dependencies.updateModel?.(event, (wire as { model?: unknown }).model, owner.workspace)
+        })
         return { ok: true as const }
       }
       if (typeof kind === 'string' && kind.startsWith('receipt-')) {
         return { ok: true as const, ...dependencies.receipt(event, wire, active.workspace) }
       }
       const command = parseLaneCommand(wire)
-      const owner = active
       const changesLane = command.kind === 'lane-select' || command.kind === 'lane-create' || command.kind === 'lane-delete'
       const address = wire as { expectedLane?: unknown; expectedSessionId?: unknown }
       const expectedConversation = !changesLane && typeof address.expectedLane === 'string' && typeof address.expectedSessionId === 'string'
         ? { laneName: address.expectedLane, sessionId: address.expectedSessionId } : undefined
       const assertCurrent = () => {
+        assertCurrentWorkspace()
         const conversation = laneConversationOf(owner.workspace.projection())
-        if (disposed || switching || active !== owner || (!changesLane && (!expectedConversation || !conversation
-          || conversation.laneName !== expectedConversation.laneName || conversation.sessionId !== expectedConversation.sessionId))) {
+        if (!changesLane && (!expectedConversation || !conversation
+          || conversation.laneName !== expectedConversation.laneName || conversation.sessionId !== expectedConversation.sessionId)) {
           throw new Error('agent_lane_workspace_stale')
         }
-        dependencies.validate(event)
       }
       assertCurrent()
+      if (command.kind === 'trace-visible-ack') {
+        await owner.workspace.execute(command, { expectedConversation })
+        return { ok: true as const }
+      }
       let execution: Promise<Awaited<ReturnType<LaneWorkspaceHandle['execute']>>>
       if (command.kind === 'prompt' || command.kind === 'steer' || command.kind === 'follow-up') {
         const admissionSignal = owner.workspace.captureInputSignal()
-        // Serialize only configure + synchronous message capture. A running prompt must never
-        // hold an approval, abort or the next queued input behind its model request.
-        const preparation = inputPreparation.then(async () => {
+        // Hold the composer until admission, never through a prompt's model request.
+        // Approval and abort bypass this queue.
+        execution = serializeInput(async () => {
           admissionSignal.throwIfAborted()
           assertCurrent()
           await dependencies.configure(event, wire, owner.workspace)
@@ -195,10 +212,9 @@ export function registerAgentLaneIpc(dependencies: LaneIpcDependencies): LaneIpc
           let acknowledge!: (value: Awaited<ReturnType<LaneWorkspaceHandle['execute']>>) => void
           const accepted = new Promise<Awaited<ReturnType<LaneWorkspaceHandle['execute']>>>((resolve) => { acknowledge = resolve })
           const settled = owner.workspace.execute(command, { expectedConversation, admissionSignal, onAccepted: () => acknowledge({}) })
-          return { execution: command.kind === 'prompt' ? Promise.race([accepted, settled]) : settled }
+          void settled.catch(() => undefined)
+          return command.kind === 'prompt' ? await Promise.race([accepted, settled]) : await settled
         })
-        inputPreparation = preparation.then(() => undefined, () => undefined)
-        execution = (await preparation).execution
       } else execution = owner.workspace.execute(command, { expectedConversation })
       const outcome = await execution
       return { ok: true as const, ...outcome,

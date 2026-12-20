@@ -3,9 +3,10 @@ import { StoryboardFailureActions } from './StoryboardFrameActions'
 import { shotPresentation } from '../shotPresentation'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconClockSearch, IconLock } from '../../../../vendor/tablerIcons'
+import { IconAlertTriangle, IconClockSearch, IconLock } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
 import { NomiImage } from '../../../../design/media'
+import { ICON_TIERS } from '../../../../design/iconTiers'
 import { DeferredNodeVideo } from '../../../generationCanvas/nodes/DeferredNodeMedia'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import { effectiveShotDurationSec } from '../../../generationCanvas/agent/storyboardPlan'
@@ -15,6 +16,7 @@ import type { ShotRowExec } from '../exec/storyboardRowStatus'
 import { storyboardFailureCopy } from '../exec/storyboardFailureCopy'
 import { containedBox, densityBox, sameAspectAsBox, type FrameMediaBox } from './shotFrameGeometry'
 import { useStoryboardRowDensity } from './storyboardRowDensity'
+import { isClickOnOwnSurface } from '../../../../design/ownSurfaceClick'
 
 /**
  * 画面格 = 视觉列顶上那只预览框（2026-10-06 第二轮）——行状态机的脸。
@@ -56,7 +58,8 @@ export default function StoryboardShotFrame({
 }: Props): JSX.Element {
   const { t } = useTranslation()
   const presentation = shotPresentation(shot, shot.index)
-  const frame = densityBox(box, useStoryboardRowDensity())
+  const density = useStoryboardRowDensity()
+  const frame = densityBox(box, density)
   const mediaStyle = { width: frame.width, height: frame.height }
   const ownAspect = !sameAspectAsBox(frame, aspect)
   // 这一镜画幅 ≠ 框：左下角标出它自己的画幅（混排时一眼看出哪镜是竖的）。
@@ -125,7 +128,7 @@ export default function StoryboardShotFrame({
         className="relative rounded-nomi overflow-hidden border border-nomi-line bg-nomi-ink-05"
         style={mediaStyle}
         onClick={(event) => {
-          if ((event.target as HTMLElement).closest('button')) return
+          if (!isClickOnOwnSurface(event)) return
           onOpenPreview?.()
         }}
         data-storyboard-frame-media={aspect || 'default'}
@@ -182,12 +185,14 @@ export default function StoryboardShotFrame({
         {renderResult('absolute inset-0 w-full h-full object-contain opacity-40', '')}
         {indexBadge(true)}
         {unknownResult ? <IconClockSearch size={14} stroke={1.6} className="shrink-0 text-nomi-warning-ink" /> : null}
+        {/* 原因在这一行只说一次：常规档说在格里（格下那条状态条不再重复，见 StoryboardShotRow），
+            紧凑档格子只有 ~70px，格里只留警示标、整句交给格外那一条。悬停都能读到下一步和技术详情。 */}
         <span
-          className={cn('relative z-[1] text-micro leading-tight', unknownResult ? 'font-bold text-nomi-ink' : 'text-workbench-danger line-clamp-3')}
+          className={cn('relative z-[1] text-micro leading-tight', unknownResult ? 'font-bold text-nomi-ink' : 'text-workbench-danger line-clamp-6')}
           title={failure.hint}
           data-storyboard-failure-reason="true"
         >
-          {failure.reason}
+          {density === 'compact' && !unknownResult ? <IconAlertTriangle size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden="true" /> : failure.reason}
         </span>
         {unknownResult ? <StoryboardFailureActions message={exec.errorMessage} node={exec.failedNode ?? exec.node} /> : null}
       </div>,

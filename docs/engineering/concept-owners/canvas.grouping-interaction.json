@@ -28,6 +28,22 @@
       "symbol": "handleGroupFramePointerDown"
     },
     {
+      "path": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+      "symbol": "translateGroupBlock"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasGroupMoveActions.ts",
+      "symbol": "applyBatchNodeMovesWithWholeGroups"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasTidyActions.ts",
+      "symbol": "createCanvasTidyActions"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/tidyCanvasLayout.ts",
+      "symbol": "tidyCanvasBlocks"
+    },
+    {
       "path": "src/workbench/generationCanvas/store/canvasNodeActions.ts",
       "symbol": "moveNodes"
     },

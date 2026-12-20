@@ -7,7 +7,6 @@
 // 用法：先 pnpm run build；node tests/ux/telemetry-scope-reconfirm.walk.mjs
 //       EVIDENCE_DIR=<目录> 指定截图落点
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { AGENT_PANEL, createBlankProject, ensureAgentPanelOpen } from './_shell.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
@@ -15,9 +14,10 @@ import { uiText } from './full-walk/invariants.mjs'
 import { expect, expectAbsent, proveProbe, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const tempRoot = makeTempDir('nomi-telemetry-scope-reconfirm-')
-const evidenceDir = process.env.EVIDENCE_DIR ? assertOutsideRepo(process.env.EVIDENCE_DIR) : path.join(tempRoot, 'evidence')
+const evidenceDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 fs.mkdirSync(evidenceDir, { recursive: true })
 process.env.EVIDENCE_DIR = evidenceDir
 

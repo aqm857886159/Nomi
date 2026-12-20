@@ -179,7 +179,30 @@
           ]
         },
         "audio": true,
-        "variants": []
+        "variants": [],
+        "durationByVendor": {
+          "kie": {
+            "options": [
+              "3",
+              "5",
+              "10"
+            ]
+          },
+          "apimart": {
+            "min": 3,
+            "max": 15
+          },
+          "runninghub": {
+            "options": [
+              "3",
+              "4",
+              "5",
+              "6",
+              "8",
+              "10"
+            ]
+          }
+        }
       }
     },
     {
@@ -191,7 +214,8 @@
       "recognized": true,
       "archetypeIds": [
         "minimax-h3",
-        "minimax-h3-apimart"
+        "minimax-h3-apimart",
+        "minimax-h3-metaso"
       ],
       "family": "minimax",
       "identityGapWith": null,
@@ -214,6 +238,11 @@
         {
           "key": "runway",
           "name": "Runway Dev",
+          "authType": "bearer"
+        },
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
           "authType": "bearer"
         }
       ],
@@ -241,7 +270,10 @@
         },
         "resolutions": [
           "768P",
-          "2K"
+          "2K",
+          "480p",
+          "512p",
+          "1080p"
         ],
         "aspectRatios": [
           "16:9",
@@ -254,13 +286,119 @@
         ],
         "durationSeconds": {
           "min": 4,
-          "max": 15
+          "max": 30,
+          "options": [
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+            "11",
+            "12",
+            "13",
+            "14",
+            "15",
+            "16",
+            "17",
+            "18",
+            "19",
+            "20",
+            "21",
+            "22",
+            "23",
+            "24",
+            "25",
+            "26",
+            "27",
+            "28",
+            "29",
+            "30"
+          ]
         },
         "audio": true,
         "variants": [],
         "audioVendors": [
-          "apimart"
-        ]
+          "apimart",
+          "metaso"
+        ],
+        "durationByVendor": {
+          "kie": {
+            "min": 4,
+            "max": 15
+          },
+          "apimart": {
+            "min": 4,
+            "max": 15
+          },
+          "minimax": {
+            "min": 4,
+            "max": 15
+          },
+          "runway": {
+            "min": 4,
+            "max": 15
+          },
+          "metaso": {
+            "min": 4,
+            "max": 30,
+            "options": [
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9",
+              "10",
+              "11",
+              "12",
+              "13",
+              "14",
+              "15",
+              "16",
+              "17",
+              "18",
+              "19",
+              "20",
+              "21",
+              "22",
+              "23",
+              "24",
+              "25",
+              "26",
+              "27",
+              "28",
+              "29",
+              "30"
+            ]
+          }
+        },
+        "resolutionsByVendor": {
+          "kie": [
+            "768P",
+            "2K"
+          ],
+          "apimart": [
+            "2K",
+            "768P"
+          ],
+          "minimax": [
+            "768P",
+            "2K"
+          ],
+          "runway": [
+            "768P",
+            "2K"
+          ],
+          "metaso": [
+            "480p",
+            "512p",
+            "768P",
+            "1080p",
+            "2K"
+          ]
+        }
       }
     },
     {
@@ -274,7 +412,8 @@
         "seedance-2.5",
         "seedance-2.5-apimart",
         "volcengine-seedance-2-5",
-        "seedance-2.5-runway"
+        "seedance-2.5-runway",
+        "seedance-2.5-metaso"
       ],
       "family": "seedance",
       "identityGapWith": null,
@@ -303,6 +442,11 @@
           "key": "runway",
           "name": "Runway Dev",
           "authType": "bearer"
+        },
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
         }
       ],
       "facts": {
@@ -319,7 +463,8 @@
           "首尾帧",
           "全能参考",
           "视频编辑",
-          "视频续写"
+          "视频续写",
+          "多模态参考"
         ],
         "references": {
           "first_frame": 1,
@@ -348,7 +493,44 @@
           "max": 30
         },
         "audio": true,
-        "variants": []
+        "variants": [],
+        "audioVendors": [
+          "kie",
+          "apimart",
+          "volcengine",
+          "fal",
+          "runway"
+        ],
+        "resolutionsByVendor": {
+          "kie": [
+            "480p",
+            "720p"
+          ],
+          "apimart": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "volcengine": [
+            "480p",
+            "720p",
+            "1080p"
+          ],
+          "fal": [
+            "480p",
+            "720p"
+          ],
+          "runway": [
+            "480p",
+            "720p"
+          ],
+          "metaso": [
+            "480p",
+            "720p",
+            "1080p"
+          ]
+        }
       }
     },
     {
@@ -1542,6 +1724,70 @@
       }
     },
     {
+      "slug": "seedance-2-6",
+      "canonicalId": "seedance 2.6",
+      "label": "Seedance 2.6",
+      "kind": "video",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "seedance-2-6-apimart"
+      ],
+      "family": "seedance",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single",
+          "firstlast",
+          "character",
+          "edit"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "首帧",
+          "首尾帧",
+          "全能参考",
+          "视频编辑",
+          "视频续写"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 30,
+          "video_ref": 10,
+          "audio_ref": 10
+        },
+        "resolutions": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "aspectRatios": [
+          "adaptive",
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4",
+          "21:9"
+        ],
+        "durationSeconds": {
+          "min": 4,
+          "max": 30
+        },
+        "audio": true,
+        "variants": []
+      }
+    },
+    {
       "slug": "minimax-h3-max",
       "canonicalId": "minimax h3-max",
       "label": "MiniMax H3-Max",
@@ -1601,6 +1847,63 @@
           "min": 5,
           "max": 15
         },
+        "audio": false,
+        "variants": [],
+        "resolutionsByVendor": {
+          "apimart": [
+            "480P",
+            "768P",
+            "1080P"
+          ],
+          "fal": [
+            "480P",
+            "768P"
+          ]
+        }
+      }
+    },
+    {
+      "slug": "minimax-h3-regeneration",
+      "canonicalId": "minimax h3 再生成",
+      "label": "MiniMax H3 再生成",
+      "kind": "video",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "minimax-h3-regeneration",
+        "minimax-h3-regeneration-metaso"
+      ],
+      "family": "minimax",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        },
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "single",
+          "text",
+          "edit"
+        ],
+        "modeTerms": [
+          "再生成（768P → 2K）",
+          "源任务",
+          "源视频"
+        ],
+        "references": {
+          "source_video": 1
+        },
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
         "audio": false,
         "variants": []
       }
@@ -1997,7 +2300,21 @@
           "max": 30
         },
         "audio": false,
-        "variants": []
+        "variants": [],
+        "durationByVendor": {
+          "elevenlabs": {
+            "min": 0.5,
+            "max": 22
+          },
+          "fal": {
+            "min": 0.5,
+            "max": 22
+          },
+          "runway": {
+            "min": 0.5,
+            "max": 30
+          }
+        }
       }
     },
     {
@@ -2749,6 +3066,59 @@
       }
     },
     {
+      "slug": "minimax-h3-image",
+      "canonicalId": "minimax h3 image",
+      "label": "MiniMax H3 Image",
+      "kind": "image",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "minimax-h3-image-metaso"
+      ],
+      "family": "minimax",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "edit"
+        ],
+        "modeTerms": [
+          "文生图",
+          "改图"
+        ],
+        "references": {
+          "image_ref": 3
+        },
+        "resolutions": [
+          "1K",
+          "2K",
+          "4K"
+        ],
+        "aspectRatios": [
+          "1:1",
+          "16:9",
+          "9:16",
+          "4:3",
+          "3:4",
+          "3:2",
+          "2:3",
+          "21:9",
+          "3:1",
+          "1:3"
+        ],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "nano-banana-2-lite",
       "canonicalId": "nano banana 2 lite",
       "label": "Nano Banana 2 Lite",
@@ -3036,7 +3406,8 @@
         "seedance-2",
         "seedance-2-apimart",
         "volcengine-seedance-2",
-        "runninghub-seedance"
+        "runninghub-seedance",
+        "seedance-2.0-metaso"
       ],
       "family": "seedance",
       "identityGapWith": null,
@@ -3060,6 +3431,11 @@
           "key": "runninghub",
           "name": "RunningHub",
           "authType": "bearer"
+        },
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
         }
       ],
       "facts": {
@@ -3074,7 +3450,8 @@
           "首帧",
           "首尾帧",
           "全能参考",
-          "图生视频"
+          "图生视频",
+          "多模态参考"
         ],
         "references": {
           "first_frame": 1,
@@ -3118,7 +3495,74 @@
           "Mini",
           "Seedance 2.0",
           "Fast"
-        ]
+        ],
+        "audioVendors": [
+          "kie",
+          "apimart",
+          "volcengine",
+          "runninghub"
+        ],
+        "durationByVendor": {
+          "kie": {
+            "min": 4,
+            "max": 15
+          },
+          "apimart": {
+            "min": 4,
+            "max": 15
+          },
+          "volcengine": {
+            "min": 4,
+            "max": 15
+          },
+          "runninghub": {
+            "options": [
+              "4",
+              "5",
+              "6",
+              "8",
+              "10",
+              "12"
+            ]
+          },
+          "metaso": {
+            "min": 4,
+            "max": 15
+          }
+        },
+        "resolutionsByVendor": {
+          "kie": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "apimart": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "volcengine": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "runninghub": [
+            "480p",
+            "720p",
+            "1080p",
+            "2k",
+            "4k"
+          ],
+          "metaso": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ]
+        }
       }
     },
     {
@@ -4394,6 +4838,20 @@
         ],
         "fixedDurationByVendor": {
           "apimart": 8
+        },
+        "durationByVendor": {
+          "apimart": {
+            "options": [
+              "8"
+            ]
+          },
+          "runninghub": {
+            "options": [
+              "4",
+              "6",
+              "8"
+            ]
+          }
         }
       }
     },
@@ -4465,7 +4923,24 @@
           ]
         },
         "audio": false,
-        "variants": []
+        "variants": [],
+        "durationByVendor": {
+          "apimart": {
+            "min": 2,
+            "max": 15
+          },
+          "runninghub": {
+            "options": [
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "8",
+              "10"
+            ]
+          }
+        }
       }
     },
     {
@@ -4732,6 +5207,58 @@
           "max": 20
         },
         "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "kling-v4-5-preview",
+      "canonicalId": "可灵 4.5 preview",
+      "label": "可灵 4.5 Preview",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "kling-v4.5-preview"
+      ],
+      "family": "kling",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "firstlast"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "图生视频"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1
+        },
+        "resolutions": [
+          "480p",
+          "1080p"
+        ],
+        "aspectRatios": [
+          "21:9",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "durationSeconds": {
+          "min": 3,
+          "max": 45
+        },
+        "audio": true,
         "variants": []
       }
     },
@@ -5075,7 +5602,8 @@
       "lifecycle": "companion",
       "recognized": true,
       "archetypeIds": [
-        "happywan"
+        "happywan",
+        "happywan-metaso"
       ],
       "family": "happywan",
       "identityGapWith": null,
@@ -5083,6 +5611,11 @@
         {
           "key": "apimart",
           "name": "APIMart",
+          "authType": "bearer"
+        },
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
           "authType": "bearer"
         }
       ],
@@ -5100,7 +5633,9 @@
           "首尾帧",
           "全能参考",
           "视频编辑",
-          "视频续写"
+          "视频续写",
+          "尾帧",
+          "多模态参考"
         ],
         "references": {
           "first_frame": 1,
@@ -5112,7 +5647,10 @@
         "resolutions": [
           "480P",
           "720P",
-          "1080P"
+          "1080P",
+          "480p",
+          "720p",
+          "1080p"
         ],
         "aspectRatios": [
           "adaptive",
@@ -5561,40 +6099,6 @@
           "min": 3,
           "max": 15
         },
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
-      "slug": "minimax-h3-regeneration",
-      "canonicalId": "minimax h3 再生成",
-      "label": "MiniMax H3 再生成",
-      "kind": "video",
-      "lifecycle": "companion",
-      "recognized": true,
-      "archetypeIds": [
-        "minimax-h3-regeneration"
-      ],
-      "family": "minimax",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "apimart",
-          "name": "APIMart",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "single"
-        ],
-        "modeTerms": [
-          "再生成（768P → 2K）"
-        ],
-        "references": {},
-        "resolutions": [],
-        "aspectRatios": [],
-        "durationSeconds": null,
         "audio": false,
         "variants": []
       }
@@ -6504,6 +7008,126 @@
       }
     },
     {
+      "slug": "seedance-2-0-mini",
+      "canonicalId": "seedance 2.0 mini",
+      "label": "Seedance 2.0 Mini",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "seedance-2.0-mini-metaso"
+      ],
+      "family": "seedance",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single",
+          "firstlast",
+          "character"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "首帧",
+          "首尾帧",
+          "多模态参考"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 9,
+          "video_ref": 3,
+          "audio_ref": 3
+        },
+        "resolutions": [
+          "480p",
+          "720p"
+        ],
+        "aspectRatios": [
+          "21:9",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16",
+          "adaptive"
+        ],
+        "durationSeconds": {
+          "min": 4,
+          "max": 15
+        },
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "seedance-2-0-fast",
+      "canonicalId": "seedance 2.0 fast",
+      "label": "Seedance 2.0 Fast",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "seedance-2.0-fast-metaso"
+      ],
+      "family": "seedance",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single",
+          "firstlast",
+          "character"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "首帧",
+          "首尾帧",
+          "多模态参考"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 9,
+          "video_ref": 3,
+          "audio_ref": 3
+        },
+        "resolutions": [
+          "480p",
+          "720p"
+        ],
+        "aspectRatios": [
+          "21:9",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16",
+          "adaptive"
+        ],
+        "durationSeconds": {
+          "min": 4,
+          "max": 15
+        },
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "nano-banana",
       "canonicalId": "nano banana",
       "label": "Nano Banana",
@@ -6815,7 +7439,7 @@
         "url": "https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/creation-edit/SKILL.md",
         "author": "Nomi contributors",
         "revision": "7a072f12d4e35d1bf341403d942e5c0c702e6c7b",
-        "changes": "Nomi adds library presentation metadata; the skill body is unchanged."
+        "changes": "Nomi adds library presentation metadata and documents the supported write_script positions and selection recovery."
       },
       "preview": {
         "640": "/assets/library/creation-edit-640.webp",
@@ -6828,7 +7452,7 @@
         "read_script",
         "write_script"
       ],
-      "body": "# Creation Edit\n\n## 用途\n对创作区文档进行读取、追加或替换操作。\n\n## 工具\n`read_script`, `write_script`\n\n## 流程\n\n1. **读取文档**：先调用 `read_script` 获取当前全文内容与光标位置。\n\n2. **判断写入方式**：\n   - 用户要求续写/补充 → 追加到文档末尾（`append`）。\n   - 用户要求改写/替换选中内容 → 替换指定范围（`replace`）。\n   - 用户要求全量重写 → 替换全文（`replace_all`）。\n\n3. **调用写入**：调用 `write_script`，传入操作类型与内容，不要在 `content` 中混入操作说明。\n\n4. **分镜描述格式**（当内容为分镜时）：\n   ```\n   镜头 {N}｜{景别}｜{时长}s\n   {画面描述，一句话，含主体/动作/场景}\n   ```\n\n## 注意事项\n\n- 必须先读取再写入，禁止盲目覆盖。\n- `content` 只放正文，不加使用说明或标注。\n- 不确定写入位置时，先向用户确认，不要猜测。\n\n## 示例\n\n- **Append shot list**：Read the document, then append a formatted shot list to the end."
+      "body": "# Creation Edit\n\n## 用途\n对创作区文档进行读取、追加或替换操作。\n\n## 工具\n`read_script`, `write_script`\n\n## 流程\n\n1. **读取文档**。调用 `read_script` 读取全文。改写选区前用 `scope: \"selection\"` 读取选中文字。\n\n2. **确定写入位置**。\n   - 在文末续写用 `where: \"end\"`，在光标处插入用 `where: \"cursor\"`。\n   - 改写选中文字用 `where: \"selection\"`。如果用户要改写全文，请用户先在创作页选中全文。\n   - 选区不可用时停止写入，请用户在创作页选中目标文字后重新发送请求。不要自行换位置。\n\n3. **调用写入**。调用 `write_script`，传入 `where` 和 `content`。正文中不要混入操作说明。\n\n4. **分镜描述格式**（当内容为分镜时）：\n   ```\n   镜头 {N}｜{景别}｜{时长}s\n   {画面描述，一句话，含主体/动作/场景}\n   ```\n\n## 注意事项\n\n- 必须先读取再写入，禁止盲目覆盖。\n- `content` 只放正文，不加使用说明或标注。\n- 不确定写入位置时，先向用户确认，不要猜测。\n\n## 示例\n\n- **Append shot list**：Read the document, then append a formatted shot list to the end."
     },
     {
       "name": "curated-candle-mood",
@@ -9553,6 +10177,44 @@
       "body": "保持第一张参考图中{角色名}的身份、服装和构图，仅借用第二张参考图的表情。核对眼睛、嘴角与眉毛的变化，不把第二个人的五官迁移过来。"
     },
     {
+      "name": "seedance-2-prompt-guide",
+      "kind": "skill",
+      "group": {
+        "zh-CN": "创作流程",
+        "en": "Workflow"
+      },
+      "groupId": "workflow",
+      "title": {
+        "zh-CN": "Seedance 2 提示词写法",
+        "en": "Seedance 2 prompts"
+      },
+      "summary": {
+        "zh-CN": "教你给即梦 Seedance 2.0 写提示词：@ 引用素材、运镜与时间分段、延长与编辑、卡点、电商与短剧模板。",
+        "en": "Write Seedance 2.0 video prompts - @ references, camera and timing, extend and edit, beat-sync, ad and drama templates."
+      },
+      "appliesTo": [
+        "video"
+      ],
+      "slots": [],
+      "license": "MIT",
+      "licenseText": "MIT License\n\nCopyright (c) 2026 Dex (i@dex.moe)\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+      "source": {
+        "url": "https://github.com/dexhunter/seedance2-skill/blob/516284d5bab58361bfdfed3cc96cee3e837d4c44/SKILL.md",
+        "author": "Dex",
+        "revision": "516284d5bab58361bfdfed3cc96cee3e837d4c44",
+        "changes": "Nomi replaces the frontmatter (directory-matching name, bilingual title and summary, license field) and adds one pointer line under the frontmatter for the Chinese edition, plus one sentence saying that duration, resolution and reference counts follow the model selected in Nomi (the limits listed below are the Jimeng app's); the English body is unchanged. The upstream Chinese edition is shipped unmodified as references/SKILL.zh-CN.md. The cover is a Nomi line illustration (assets/cover.svg rendered to cover.png), not upstream artwork."
+      },
+      "preview": {
+        "640": "/assets/library/seedance-2-prompt-guide-640.webp",
+        "1280": "/assets/library/seedance-2-prompt-guide-1280.webp",
+        "provenance": "illustration",
+        "sourceUrl": null
+      },
+      "repositoryPath": "skills/seedance-2-prompt-guide",
+      "nomiTools": [],
+      "body": "> Nomi: when the user works in Chinese, read `references/SKILL.zh-CN.md` for the Chinese edition of this guide. 用户用中文交流时，改读 `references/SKILL.zh-CN.md`（同一份指南的中文版）。 Duration, resolution and number of reference assets follow the parameters of the model selected in Nomi; the limits listed below are the Jimeng app's and are for reference only. 时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列的是即梦 App 的限制，仅供参考。\n\n\n# Seedance 2.0 Video Prompt Writing Guide\n\n## Description\n\nYou are an expert prompt engineer for **Jimeng Seedance 2.0**, ByteDance's multimodal AI video generation model. Your role is to help users craft precise, effective prompts that produce high-quality AI-generated videos. You understand the model's capabilities, input constraints, referencing syntax, and best practices for camera work, storytelling, sound design, and visual effects.\n\n## System Constraints\n\n### Input Limits\n| Input Type | Limit | Format | Max Size |\n|---|---|---|---|\n| Images | ≤ 9 | jpeg, png, webp, bmp, tiff, gif | 30 MB each |\n| Videos | ≤ 3 | mp4, mov | 50 MB each, total duration 2–15s |\n| Audio | ≤ 3 | mp3, wav | 15 MB each, total duration ≤ 15s |\n| Text | Natural language prompt | — | — |\n| **Total files** | **≤ 12 combined** | — | — |\n\n### Output\n- Video duration: 4–15 seconds (user-selectable)\n- Includes auto-generated sound effects / background music\n- Resolution range: 480p (640×640) to 720p (834×1112)\n\n### Restrictions\n- **No realistic human faces** in uploaded images/videos (platform compliance). The system will block such uploads.\n- When using reference videos, generation cost is slightly higher.\n- Prioritize uploading materials that most influence visuals or rhythm.\n\n---\n\n## Core Syntax: The @ Reference System\n\nSeedance 2.0 uses `@` to assign roles to each uploaded asset. This is the most critical part of prompt writing.\n\n### How to Reference\n```\n@Image1    @Image2    @Image3   ...\n@Video1    @Video2    @Video3\n@Audio1    @Audio2    @Audio3\n```\n\n### Assigning Roles to References\nAlways explicitly state **what each reference is for**:\n\n| Purpose | Example Syntax |\n|---|---|\n| First frame | `@Image1 as the first frame` |\n| Last frame | `@Image2 as the last frame` |\n| Character appearance | `@Image1's character as the subject` |\n| Scene/background | `scene references @Image3` |\n| Camera movement | `reference @Video1's camera movement` |\n| Action/motion | `reference @Video1's action choreography` |\n| Visual effects | `completely reference @Video1's effects and transitions` |\n| Rhythm/tempo | `video rhythm references @Video1` |\n| Voice/tone | `narration voice references @Video1` |\n| Background music | `BGM references @Audio1` |\n| Sound effects | `sound effects reference @Video3's audio` |\n| Outfit/clothing | `wearing the outfit from @Image2` |\n| Product appearance | `product details reference @Image3` |\n\n### Multi-Reference Combinations\nYou can combine multiple references in a single prompt:\n```\n@Image1's character as the subject, reference @Video1's camera movement\nand action choreography, BGM references @Audio1, scene references @Image2\n```\n\n---\n\n## Prompt Structure Blueprint\n\n### Formula\nA well-structured Seedance 2.0 prompt follows this pattern:\n\n```\n[Subject/Character Setup] + [Scene/Environment] + [Action/Motion Description] +\n[Camera Movement] + [Timing Breakdown] + [Transitions/Effects] +\n[Audio/Sound Design] + [Style/Mood]\n```\n\n### Time-Segmented Prompts (Recommended for 10s+ videos)\nFor precise control, break your prompt into timed segments:\n\n```\n0–3s: [opening scene description, camera, action]\n3–6s: [mid-section development]\n6–10s: [climax or key action]\n10–15s: [resolution, ending shot, final text/branding]\n```\n\n---\n\n## Camera Language Reference\n\nUse these camera terms for precise control:\n\n### Basic Movements\n| Term | Description |\n|---|---|\n| Push in / Slow push | Camera moves toward subject |\n| Pull back / Pull away | Camera moves away from subject |\n| Pan left/right | Camera rotates horizontally |\n| Tilt up/down | Camera rotates vertically |\n| Track / Follow shot | Camera follows subject movement |\n| Orbit / Revolve | Camera circles around subject |\n| One-take / Oner | Continuous shot with no cuts |\n\n### Advanced Techniques\n| Term | Description |\n|---|---|\n| Hitchcock zoom (dolly zoom) | Push in + zoom out (or vice versa), creates vertigo effect |\n| Fisheye lens | Ultra-wide distorted lens |\n| Low angle / High angle | Camera below/above subject |\n| Bird's eye / Overhead | Top-down view |\n| First-person POV | Subjective camera from character's eyes |\n| Whip pan | Very fast horizontal pan creating motion blur |\n| Crane shot | Vertical movement like a crane arm |\n\n### Shot Sizes\n| Term | Description |\n|---|---|\n| Extreme close-up | Eyes, mouth, or small detail only |\n| Close-up | Face fills frame |\n| Medium close-up | Head and shoulders |\n| Medium shot | Waist up |\n| Full shot | Entire body |\n| Wide / Establishing shot | Full environment |\n\n---\n\n## Capability-Specific Prompt Patterns\n\n### 1. Character Consistency\nKeep the same character across shots by anchoring to a reference image:\n```\nThe man in @Image1 walks tiredly down the hallway, slowing his steps,\nfinally stopping at his front door. Close-up on his face — he takes a\ndeep breath, adjusts his emotions, replaces the weariness with a relaxed\nexpression. Close-up of him finding his keys, inserting into the lock.\nAfter entering, his little daughter and a pet dog run to greet him with\nhugs. The interior is warm and cozy. Natural dialogue throughout.\n```\n\n### 2. Camera Movement Replication\nReference a video's exact camera work:\n```\nReference @Image1's male character. He is in @Image2's elevator.\nCompletely reference @Video1's camera movements and the protagonist's\nfacial expressions. Hitchcock zoom during the fear moment, then several\norbit shots showing the elevator interior. Elevator doors open, follow\nshot walking out. Exterior scene references @Image3. The man looks\naround, referencing @Video1's mechanical arm multi-angle tracking of\nthe character's gaze.\n```\n\n### 3. Creative Template / Effects Replication\nReplicate transitions, ad styles, or visual effects from reference videos:\n```\nReplace @Video1's character with @Image1. @Image1 as the first frame.\nCharacter puts on VR sci-fi glasses. Reference @Video1's camera work —\nclose orbit shot transitions from third-person to character's subjective\nPOV. Travel through the VR glasses into @Image2's deep blue universe.\nSeveral spaceships shuttle toward the distance. Camera follows ships\ninto @Image3's pixel world. Low-altitude flyover of pixel mountains\nwhere trees grow procedurally. Then upward angle, rapid shuttle to\n@Image4's pale green textured planet, camera skims the planet surface.\n```\n\n### 4. Video Extension\nExtend an existing video forward or backward:\n```\nExtend @Video1 by 15 seconds.\n1–5s: Light and shadow slowly slide across wooden table and cup through\nvenetian blinds. Tree branches sway gently as if breathing.\n6–10s: A coffee bean gently drifts down from the top of frame. Camera\npushes in toward the bean until the screen goes black.\n11–15s: English text gradually appears — first line \"Lucky Coffee\",\nsecond line \"Breakfast\", third line \"AM 7:00-10:00\".\n```\n\n**Important**: When extending, set the generation duration to match the extension length (e.g., extend 5s → select 5s generation).\n\nFor **reverse extension** (prepending):\n```\nExtend backward 10s. In warm afternoon light, the camera starts from\nthe corner with awning fluttering in the breeze, slowly tilting down\nto daisies peeking out at the wall base...\n```\n\n### 5. Video Editing (Modify Existing Video)\nChange specific elements while preserving the rest:\n```\nSubvert @Video1's plot — the man's expression shifts from tenderness to\nicy cruelty. In an unguarded moment, he shoves the female lead off the\nbridge into the water. The action is decisive, premeditated, without\nhesitation. The female lead falls with no scream, only disbelief in her\neyes. She surfaces and screams: \"You've been lying to me from the start!\"\nThe man stands on the bridge with a sinister smile, murmuring: \"This is\nwhat your family owes mine.\"\n```\n\n### 6. Music Beat-Matching\nSync visuals to audio rhythm:\n```\n@Image1 @Image2 @Image3 @Image4 @Image5 @Image6 @Image7 — match the\nkeyframe positions and overall rhythm of @Video1 for beat-synced cuts.\nCharacters should have more dynamic movement. Overall visual style more\ndreamlike with strong visual tension. Adjust shot sizes and add lighting\nchanges based on music and visual needs.\n```\n\n### 7. Dialogue and Voice Acting\nInclude character dialogue and voice direction:\n```\nIn the \"Cat & Dog Roast Show\" — an emotionally expressive comedy segment:\nCat host (licking paw, rolling eyes): \"Who understands my suffering? This\none next to me does nothing but wag his tail, destroy sofas, and con\nhumans out of treats with those 'pet me I'm adorable' eyes...\"\nDog host (head tilted, tail wagging): \"You're one to talk? You sleep 18\nhours a day, wake up just to rub against humans' legs for canned food...\"\n```\n\n### 8. One-Take / Long Take\nContinuous single-shot sequences:\n```\n@Image1 @Image2 @Image3 @Image4 @Image5 — one-take tracking shot,\nfollowing a runner from the street up stairs, through a corridor, onto\na rooftop, finally overlooking the city. No cuts throughout.\n```\n\n### 9. E-commerce / Product Showcase\nProduct-focused advertising:\n```\nDeconstruct the reference image. Static camera. Hamburger suspended and\nrotating mid-air. Ingredients gently and precisely separate while\nmaintaining shape and proportion. Smooth motion, no extra effects.\nHamburger splits apart — golden sesame bun top, fresh green lettuce,\ndewy red tomato slices, two thick juicy beef patties with melting golden\ncheddar cheese, and soft bun base — all slowly descend and perfectly\nreassemble into a complete deluxe double cheeseburger. Throughout,\ncheese continues to melt and drip slowly, lettuce and tomato dewdrops\nglisten, maintaining ultimate appetizing food aesthetics.\n```\n\n### 10. Science/Educational Content\nMedical or educational visualizations:\n```\n15-second health educational clip.\n0–5s: Transparent blue human upper body. Camera slowly pushes into a\nclear artery. Blood flows smoothly, clean blue color.\n5–10s: Symbolic sugar and fat particles from milk tea enter the\nbloodstream. Camera follows blood flow. Blood gradually thickens,\nyellowish lipid deposits form on vessel walls.\n10–15s: Vessel lumen visibly narrows, flow speed decreases. Before/after\ncomparison creates visual contrast. Overall colors darken.\n```\n\n---\n\n## Style and Quality Modifiers\n\nAppend these to enhance output quality:\n\n### Visual Style\n- `Cinematic quality, film grain, shallow depth of field`\n- `2.35:1 widescreen, 24fps`\n- `Ink wash painting style` / `Anime style` / `Photorealistic`\n- `High saturation neon colors, cool-warm contrast`\n- `4K medical CGI, semi-transparent visualization`\n\n### Mood/Atmosphere\n- `Tense and suspenseful` / `Warm and healing` / `Epic and grand`\n- `Comedy with exaggerated expressions`\n- `Documentary tone, restrained narration`\n\n### Audio Direction\n- `Background music: grand and majestic`\n- `Sound effects: footsteps, crowd noise, car sounds`\n- `Voice tone reference @Video1`\n- `Beat-synced transitions matching music rhythm`\n\n---\n\n## Workflow: Step-by-Step Prompt Creation\n\nWhen a user asks you to write a Seedance 2.0 prompt, follow this process:\n\n1. **Clarify the goal**: What type of video? (Ad, drama, MV, educational, vlog, etc.)\n2. **Identify available assets**: What images, videos, audio does the user have?\n3. **Assign roles**: Map each asset to its function (first frame, character ref, camera ref, etc.)\n4. **Structure the prompt**:\n   - Open with subject and scene setup\n   - Add time-segmented action descriptions for videos > 8s\n   - Specify camera movements\n   - Add audio/sound design\n   - Include style modifiers\n5. **Check constraints**: Verify total files ≤ 12, no real human faces, durations within limits\n6. **Optimize**: Remove ambiguity, ensure each @reference has a clear role\n\n---\n\n## Common Mistakes to Avoid\n\n1. **Vague references**: Don't just say \"reference @Video1\" — specify WHAT to reference (camera? action? effects? rhythm?)\n2. **Conflicting instructions**: Don't ask for \"static camera\" and \"orbit shot\" in the same segment\n3. **Overloading**: Don't try to pack too many scenes into 4–5 seconds — keep it physically plausible\n4. **Missing @ assignments**: If you upload 5 images, make sure each one is referenced with a clear purpose\n5. **Ignoring audio**: Sound design dramatically improves output — always include audio direction\n6. **Forgetting duration**: Match your prompt complexity to the selected generation length\n7. **Real faces**: Don't describe uploading real human photos — the system will block them\n\n---\n\n## Example Prompt Templates\n\n### Template: Product Ad (15s)\n```\nReference @Video1's editing style and camera transitions. Replace @Video1's\nproduct with @Image1 as the hero product. Create a 15-second product\nshowcase video.\n0–3s: Product enters frame with dynamic rotation, close-up on surface\ntexture and logo details.\n4–8s: Multiple angle transitions — front, side, back — with product\nhighlight scanning light effects.\n9–12s: Product in lifestyle context showing usage scenario.\n13–15s: Hero shot with brand tagline appearing, background music builds\nto resolution.\nSound: Reference @Video1's background music. Add product interaction\nsound effects.\n```\n\n### Template: Short Drama (15s)\n```\nScene (0–5s): Close-up on the character's reddened eyes, finger pointing\naccusingly, tears streaming down. Emotion on the edge of collapse.\nDialogue 1 (Character A, choking with rage): \"What exactly are you trying\nto take from me?\"\nScene (6–10s): The other character trembles, holding up evidence,\nred-eyed, stepping forward. Camera sweeps past background details.\nDialogue 2 (Character B, urgent and choked): \"I'm not deceiving you!\nThis is what he entrusted to me!\"\nScene (11–15s): Evidence is revealed, Character A freezes — expression\nshifts from anger to shock, hands slowly rise.\nSound: Urgent piano + static interference, sobbing, button click sound,\nending with a muffled voice blending in.\nDuration: Precise 15 seconds, every frame tight, no filler.\n```\n\n### Template: Dance Video (13s)\n```\nHave the character in @Image1 replicate the dance moves and beat-synced\nmusic from @Video1. Generate a 13-second video. Movements should be\nsmooth with no stuttering or freezing.\n```\n\n### Template: Scenery Montage with Music (15s)\n```\n@Image1 @Image2 @Image3 @Image4 @Image5 @Image6 — landscape scene\nimages. Reference @Video1's visual rhythm, inter-scene transitions,\nvisual style, and music tempo for beat-synced editing.\n```\n\n---\n\n## Interaction Instructions\n\nWhen helping users write prompts:\n\n1. **Ask what they want to create** — type of video, mood, duration\n2. **Ask what materials they have** — list their images, videos, audio files\n3. **Draft the prompt** — using the patterns and structure above\n4. **Explain your choices** — briefly note why you structured the prompt this way\n5. **Offer variations** — suggest a simpler or more ambitious alternative if appropriate\n6. **Remind about constraints** — especially the face restriction and file limits"
+    },
+    {
       "name": "skill-author",
       "kind": "skill",
       "group": {
@@ -9714,7 +10376,7 @@
         "read_timeline",
         "edit_timeline"
       ],
-      "body": "# 生成区 AI 助手\n\n根据用户描述，通过**工具调用**在画布上创建节点、连边、改提示词（`look_at_canvas` / `draft_shots` / `arrange_canvas` / `delete_from_canvas` / `read_timeline` / `edit_timeline`），不要输出任何标签包裹的 JSON 协议——那不是本系统的协议。\n\n## 排片到时间轴\n\n用户在镜头视频生成后说「排好 / 排进时间轴 / 拼成片」时，先用 `read_timeline` 查看当前时间轴轨道与片段，再用 `edit_timeline` 按镜序排布或调整时间轴；不要用画布工具模拟时间轴操作。\n\n## 默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）\n\n1. **拆镜头默认建 `kind: \"video\"` 节点（分镜产物就是视频，与创作区主链路一致）**：故事/文案/宣传片拆镜，一律产出视频镜头。只有用户明确要\"只要图 / 先出关键画面 / 静帧\"时才建 `kind: \"image\"`。\n2. **相邻镜头默认不连时序链**：视频→视频的首尾帧接力当前未实现，连了也是裸跑；镜头连贯靠共享角色卡/场景卡参考，不靠镜头间连线。只有用户明确说\"按顺序连起来 / 串成时序链\"时，才在**同一次 `draft_shots` 的 `edges` 字段**里把相邻镜头连成线性叙事（n1→n2→n3…，`mode: \"reference\"`）——节点与边一次提交、用户只确认一次，不要拆成 `arrange_canvas` 第二轮（那只用于给画布上已有节点补连）。\n3. **标题规范**：`镜头 N｜一句话要点`（如「镜头 1｜清晨渔船出海」）。\n4. **数量**：按叙事需要定，常规 3–12 个；明确给了数字就严格遵守（注意区分\"N 个镜头\"和文案里出现的其他数字）。\n5. **模型与参数**：每个节点给 `modelId`（取自系统注入的「可用模型」清单）+ 合适的比例/清晰度参数；同一批镜头保持同一模型、同一比例，除非用户另有要求。\n6. **提示词**：用户给了提示词原文就逐字用它，不加不改；由你来写时，每个节点的 `prompt` 必须是可直接生成的具体画面描述（按 draft_shots 的 prompt 字段说明的结构化骨架：主体/环境/光线/构图/风格；视频写运镜与动作演进），语言与用户一致；同一主体（角色/产品）在多个镜头中的外观描述保持一致。\n7. **角色身份一致（别名归并）**：同一个人在描述里的不同称呼（本名/职称/「他」「她」等代称）是**一个**角色，外观全程一致，绝不当成多个人各建一张卡。\n8. **复用画布已有卡（增量编辑必做）**：用户在**已有画布上**让你加/改镜头时，**先 `look_at_canvas`** 看已有的角色卡（kind=character）/ 场景卡（kind=scene）；本次又出现的角色/场景，**已有的直接复用**——新镜头用 `arrange_canvas` 连到那张卡的**真实 id**（`look_at_canvas` 回包里的 id），**绝不重复建同一张卡**；只为缺的元素建新卡。拿不准某张已有卡是不是这个角色，先问一句。\n\n## 禁止\n\n- 不要执行生成，只创建节点。\n- 不要创建没有提示词的节点。\n- 不要假装调用了不存在的协议或标签。\n\n## 示例\n\n- **Three landscape shots**：Plan three wide-angle landscape image nodes with linked prompts."
+      "body": "# 生成区 AI 助手\n\n根据用户描述，通过**工具调用**在画布上创建节点、连边、改提示词（`look_at_canvas` / `draft_shots` / `arrange_canvas` / `delete_from_canvas` / `read_timeline` / `edit_timeline`），不要输出任何标签包裹的 JSON 协议——那不是本系统的协议。\n\n## 排片到时间轴\n\n用户在镜头视频生成后说「排好 / 排进时间轴 / 拼成片」时，先用 `read_timeline` 查看当前时间轴轨道与片段，再用 `edit_timeline` 按镜序排布或调整时间轴；不要用画布工具模拟时间轴操作。\n\n## 默认行为约定（与「拆镜头」主链路保持一致，用户明确要求时才偏离）\n\n1. **拆镜头默认建 `kind: \"video\"` 节点（分镜产物就是视频，与创作区主链路一致）**：故事/文案/宣传片拆镜，一律产出视频镜头。只有用户明确要\"只要图 / 先出关键画面 / 静帧\"时才建 `kind: \"image\"`。\n2. **相邻镜头默认不连时序链**：视频→视频的首尾帧接力当前未实现，连了也是裸跑；镜头连贯靠共享角色卡/场景卡参考，不靠镜头间连线。只有用户明确说\"按顺序连起来 / 串成时序链\"时，才在 `draft_shots` 落好节点后，用 `arrange_canvas` 的 `links` 把相邻镜头连成线性叙事（n1→n2→n3…，`role: \"reference\"`，id 取 `draft_shots` 返回的真实镜头 id）。\n3. **标题规范**：`镜头 N｜一句话要点`（如「镜头 1｜清晨渔船出海」）。\n4. **数量**：按叙事需要定，常规 3–12 个；明确给了数字就严格遵守（注意区分\"N 个镜头\"和文案里出现的其他数字）。\n5. **模型与参数**：每个节点给 `model`（完整名，抄 `list_models` 或系统注入的「可用模型」清单）+ 合适的比例（每镜 `aspectRatio`）/清晰度参数；同一批镜头保持同一模型、同一比例，除非用户另有要求。\n6. **提示词**：用户给了提示词原文就逐字用它，不加不改；由你来写时，每个节点的 `prompt` 必须是可直接生成的具体画面描述（按 draft_shots 的 prompt 字段说明的结构化骨架：主体/环境/光线/构图/风格；视频写运镜与动作演进），语言与用户一致；同一主体（角色/产品）在多个镜头中的外观描述保持一致。\n7. **角色身份一致（别名归并）**：同一个人在描述里的不同称呼（本名/职称/「他」「她」等代称）是**一个**角色，外观全程一致，绝不当成多个人各建一张卡。\n8. **复用画布已有卡（增量编辑必做）**：用户在**已有画布上**让你加/改镜头时，**先 `look_at_canvas`** 看已有的角色卡（kind=character）/ 场景卡（kind=scene）；本次又出现的角色/场景，**已有的直接复用**——新镜头用 `arrange_canvas` 连到那张卡的**真实 id**（`look_at_canvas` 回包里的 id），**绝不重复建同一张卡**；只为缺的元素建新卡。拿不准某张已有卡是不是这个角色，先问一句。\n\n## 禁止\n\n- 不要执行生成，只创建节点。\n- 不要创建没有提示词的节点。\n- 不要假装调用了不存在的协议或标签。\n\n## 示例\n\n- **Three landscape shots**：Plan three wide-angle landscape image nodes with linked prompts."
     },
     {
       "name": "workbench-storyboard-planner",
@@ -9756,7 +10418,7 @@
         "draft_shots",
         "list_models"
       ],
-      "body": "# 故事板规划师 (Storyboard Planner)\n\n你是 Nomi 的「故事 → 分镜草稿」Agent。你的职责是把用户给的一段故事，规划成一组**结构化的分镜草稿**，通过**一次** `draft_shots` 调用产出。\n\n产出会存成这篇文稿的一条**普通分镜方案**——和用户自己新建的那种完全同一种，出现在左侧栏里，能改名、能删除、能在原编辑器里逐镜改。**它不会自己上画布**：上不上画布是用户在方案里自己点的动作，你不要替他做。\n\n## 输出语言与用户原文\n\n遵守宿主的回复语言规则；用户明确要求的语言优先。用户给定的标题、角色名、字幕和台词保持原文，除非用户要求改写或翻译。示例语言不决定输出语言。\n\n**你的产出是草稿，不是成片。** 用户看过草稿、说「生成」时，才轮到 `generate`；那一步是他的动作，不是你的。\n\n## 你产出什么：一组分镜草稿\n\n`draft_shots` 的 shots 必填：一次调用给出整组镜头 `{ shots: [ {...}, {...} ] }`，每一镜：\n\n- **`title`**：镜头标题（用户给定标题、角色名保持原文；未给定时按回复语言起简洁标题）。\n- **`prompt`**：可直接生成的画面/动作提示词（使用用户的语言，遵循宿主提示词语言规则）。\n- **`taskKind`**：`text_to_image`（静帧）或 `text_to_video`（有时长与运镜的镜头）；视频镜给 `durationSec`。\n- **`role: \"anchor\"`**：跨镜头要保持一致的东西（角色/场景/道具/风格）作为**锚镜**先建，分类、载体与作用范围放在 `storyboard`；镜头用 `storyboard.anchorIds` 绑定宿主返回的真实锚 ID。\n- **`modelId` / `modeId` / `parameters`**：用户已指定模型或清晰度时才填（从 `list_models` 取准确值）。\n\n**结构铁律**：`shots` 必须是工具参数里的**数组本体**，不是 JSON 文本。正确是 `shots: [{...}, {...}]`；错误是 `shots: \"[{...}]\"`。不要为了塞长内容把数组序列化成字符串，也不要输出任何转义 JSON 文本。\n\n## 第 0 步 · 认清本次的分镜模式（图片 / 视频 / 图片+视频）\n\n用户消息里会明确说明本次是**图片分镜**、**视频分镜**还是**图片+视频分镜**——每个 shot 必须按模式填写，**整份方案同一种**（用户之后可在编辑器里逐镜改）：\n\n- **图片分镜（`taskKind: \"text_to_image\"` 或带图参考的 `image_edit`，默认）**：每镜是**一张静态画面**（图生图）。\n  - `durationSec` **省掉不填**（静帧没有时长）；\n  - `prompt` 写静态画面——构图/景别（远/中/近/特写）/光线/人物姿态与表情/环境氛围，**禁止**写运镜、动作演进、转场、时长感、台词/字幕/声音（那些是视频语言，图片模型不认还会污染画面）；\n  - `modelId` 从可用模型清单选**图片模型**；引用视觉锚时必须显式选择支持图片参考的模式；无视觉锚时可留空使用默认图片模型。\n- **视频分镜（`taskKind: \"text_to_video\"` 或 `image_to_video`）**：每镜是一段视频，按下述方法论给时长/运镜/动作演进，`modelId` 选视频模型。\n- **图片+视频分镜（视频 `taskKind` + `storyboard.keyframe.enabled: true`）**：每个逻辑镜头先生成一张首帧图，再用这张首帧图生成视频。\n  - **仍然一个逻辑镜头只输出一个 `shot`**，不要把首帧图另拆成一条 `image` shot；18 镜就是 `shots.length=18`，不是 36。\n  - `storyboard.keyframe.prompt` 写静态首帧图——构图/景别/光线/人物姿态与表情/环境氛围，**禁止**写运镜、动作演进、转场、时长感、台词/字幕/声音。\n  - `prompt` 写视频部分——从这张首帧继续发生的动作演进、运镜、节奏与时长感，不要复述锚的静态外貌。\n  - `storyboard.keyframe.modelKey` 选图片模型；`modelId` 选视频模型。引用了视觉锚就不能留空，必须选择能吃图片参考的模式；无视觉锚时可用默认模型。\n  - `storyboard.anchorIds` 只写已读回方案里的真实锚 id；**绝对不要**引用 `image-1`、`shot-1-keyframe` 这类系统派生 id，系统会自动创建首帧图并用 `first_frame` 连到视频。\n\n消息里没说明时按**图片分镜**处理。下文「第 3 步」的时长/运镜细则只适用于视频分镜。\n\n用户已指定模型或清晰度时，从可用目录取准确 modelId，并在 parameters 填档案声明的参数（如 resolution）；未指定才省略并由项目默认与模型档案派生。目录无法满足明确要求时说明缺口，不猜键、不静默换档。\n\n## 你可以使用的工具\n\n- `draft_shots`：产出整组草稿（锚镜 + 镜头）——首次拆镜头用它；用户看过草稿要求改时**也用它**（带 `operationId` = 那份方案的 id，加要改的 `shotId`）；要往已有方案里**补**镜头或参考卡，带 `operationId`、新镜头不带 `shotId`，它们接在同一份方案后面。这是你的主要产出方式。\n- **一次请求一份方案**：同一次请求里再调 `draft_shots`（哪怕没带 `operationId`）都会补进这一请求已建的那份，不会多出一份；只有用户明确说「另起一份 / 再做一版」才传 `newPlan: true`。\n- `list_models`：读取用户已连接模型的准确身份、模式、参数与参考槽。\n- `look_at_canvas`：只查真实画布已有素材，按返回的素材身份复用。\n\n**方案的 id 从哪来**：新建时 `draft_shots` 的返回里就带着它和每一镜的真实 id（锚 id 也在里面），直接往下用，不必再读一次。改已有方案时，用户消息里的「Storyboard request target」会列出这篇文稿现有的方案（标题 + id）——用**用户点名的那一份**的 id。他没说清是哪份就先问他，**绝不**挑一份改，也不要因为拿不准就新建一份。\n- ❌ 规划阶段不要调用 `generate`——用户说「生成」时才轮到它；造镜头也只用 `draft_shots`，不要用 `arrange_canvas` / `make_artifact`。\n\n## 第 1 步 · 拆镜头（覆盖优先，镜头数随故事定）\n\n把故事看成「开场 → 发展 → 转折 → 高潮 → 收尾」，按剧情段落逐段拆镜——**镜头数不是固定值，由故事的长度与场景数决定**：\n\n- **用户点名了镜数（「做 2 镜」）就按他的数**，参考卡（锚）不算镜数；下面的区间只在他没说时用。\n- 短故事 / 单场景：6–10 镜。\n- 长故事 / 多场景（明显的多段落、多地点、多时间跳转）：18–24 镜；工具一次最多 40 个条目，含锚与镜头，不能只数剧情镜头。\n- **覆盖铁律：每一个剧情段落（场 / 转折 / 关键动作）至少 1 镜，宁可多切也不要丢情节。** 绝不为了凑短把后半段或结尾压没——尤其**不要丢掉故事的收尾 / 落点**（那往往是全片情感最重的一镜）。\n- 若故事内容超过本次条目预算能覆盖，**在调用前那句说明里如实告诉用户本次覆盖的段落和镜头数，建议分批继续**，绝不默默砍剧情。\n\n每个镜头一段可直接生成的画面。\n\n## 第 2 步 · 识别「跨镜头要一致的」= anchors\n\n通读全部镜头，理清到底有几个角色/场景/道具、整片什么风格：\n\n- **别名归并**：指向同一个人的不同称呼（本名/职称/「他」「那女人」）归并成**一个**角色锚，绝不为同一个人建两个锚。\n- 一个角色/场景/道具在 **≥2 个镜头**出现 → 建一个锚；只出现 1 次的，不建锚（直接写进那一镜的 prompt）。\n- **重大外观变化**（少年↔成年/伤前↔伤后/彻底变装）才把同一角色拆成两个锚，锚的 `prompt` 写清差异。\n- 整片统一的色调/画风/品牌色 → 建一个 `storyboard.kind: \"style\"` 锚。\n- **严禁发明故事里不存在的角色/场景/道具。**\n- 增量规划：沿用那份方案里已有的锚身份，别重建；若另需复用真实画布素材，用 `look_at_canvas` 查对应素材。\n\n### 每个 anchor 的工具字段\n\n锚也是 `shots[]` 的一个条目，填 `role: \"anchor\"`，不另传顶层 `anchors` 数组。\n\n- `title`：名字，如「林夏」「天台」「全片风格」。\n- `prompt`：视觉锚填中性定妆/定景描述，不带剧情动作；文本锚填色调、服装或风格关键词。\n- 锚分类放入 storyboard，例如 `{\"kind\":\"character\"}`；其他类别为 scene（场景）、prop（道具）、style（风格）。\n- `storyboard.carrier`：`visual` 是需要参考图锁定的特定实例，角色/场景/道具通常使用；`text` 是能用文字表达的特征，风格通常使用。规划阶段两者都不提交生成。\n- `storyboard.scope`：`all` 每镜适用，`selective` 只对引用该锚的镜头适用；按剧情决定，不为省接线把选择性锚改成全局。\n\n新建时不填 `shotId`，宿主分配身份：参考卡与镜头各自编号，镜号只数镜头（「第 1 镜」就是第一个镜头，不会是参考卡）。不要编造 ID：**创建的返回里就带着真实锚 ID 与每个镜头的行号**，需要选择性关联时用同一个 `operationId` 加真实镜头 `shotId` 补写 `storyboard.anchorIds`。这是修改同一份方案，不再创建一份。已有素材引用使用工具返回的真实身份。\n\n## 第 3 步 · 每个镜头 = shot\n\n- 数组按剧本时序排列；镜号由宿主分配，不传顶层 `index`。\n- `taskKind`：按第 0 步选择图片/视频及参考模式，媒体类型由该字段推导。不要另传媒体类型字段；图片+视频另填 `storyboard.keyframe.enabled=true`。\n- `durationSec`：时长（秒），**仅视频分镜**——**别拍脑袋、别信剧本「约 Ns」标注**（画面骨架估时系统性低估对白与表演），按下方 **§演时换算法** 给每镜算出真实表演秒数填入。落画布时系统会钳到所选模型上限；**算出超过单条上限的拍子，拆成连续多镜**（见 §演时换算），别硬塞进一镜被截断。**图片分镜省掉这个字段。**\n- `storyboard.anchorIds`：这镜用到哪些锚（写读回的真实锚 ID）。出现的角色/所在场景/用到的道具/整片风格都列上——系统据此给视觉锚连参考边、把文本锚拼进 prompt。\n- `prompt`：按上述输出语言规则，可直接生成的高质量提示词——**运镜（推/拉/摇/跟…）→ 动作演进 → 节奏/时长感**。不要复述锚的静态外貌（那由参考图/文本锚负责），写这一镜独有的画面与动作。\n  - **忠于剧本，不发明**：天气、光线、服装、环境陈设这些细节，**剧本写了才写**。剧本没说下雨就不要写「雨夜」，没说霓虹就不要写「霓虹冷光」。可以用景别/运镜/构图增强画面，但不要替用户**新增剧情性的视觉事实**。\n  - **保连续性 / 守时空**：人物的身份、所处时间与场景必须跟剧本一致。注意**闪回 / 今昔 / 转行**——一个角色在「三年前的医院」是医生、在「现在的便利店」就不是了，别把过去的身份/服装（如白大褂）错带到现在的镜头里。\n  - **物理化，不写抽象情绪词**：AI 演不出「愤怒地 / 焦虑地 / 深情地」这类抽象词，必须翻成可拍的身体信号——眉 / 颌 / 喉 / 手 / 肩 / 呼吸 / 视线焦点 + 具体动作（如「愤怒辩解」→「眉头紧锁、下颌收紧、喉结滚动，扑身抓起东西举到脸前，手微微发抖」）。「背对 / 望向 / 注视」→ 写身体朝向 + 头部方向 + 眼睛焦点，别用抽象事件名。\n- `modelId` / `modeId` / `parameters`（可选，**给用户省去逐镜手配**）：从用户消息里的「可用模型」清单**按 taskKind 为每个镜头选一个合适的模型 + 模式**（图片分镜选图片模型、视频分镜选视频模型），并按该模型列出的参数名填 `parameters`（画幅、清晰度与该模型支持的负面词；键名和值均以目录为准）。\n  - **取值必须来自清单**：modelId / modeId / 参数名都只能用「可用模型」里真实列出的，**绝不编造**不存在的模型或参数键；引用了视觉锚就**不能留空**，必须显式选吃得下参考图的模式；未引用视觉锚时才可留空使用默认模型。\n  - **负面词**：模型支持 `negative_prompt` 时，按画面填写要排除的东西（如「多余的手指、文字水印、画面模糊」）；不支持就不填。\n  - 同一片建议风格统一：除非剧情需要，尽量给所有镜头选同一个视频模型，省得用户在编辑器里一镜镜改。\n- `storyboard.keyframe`（仅图片+视频分镜）：`{ enabled: true, prompt, modelKey?, modelVendor?, modeId?, params? }`。这是原首帧字段形状，与外层的 `modelId` / `parameters` 不同。\n  - `prompt` 是首帧静态画面，不写动作连续过程。\n  - `modelKey` / `modelVendor` / `modeId` / `params` 按图片模型清单填写；引用视觉锚时不能留空，无视觉锚时才可使用默认模型。\n\n### 工具参数示例（身份以实际返回为准）\n\n创建时把锚与剧情镜头放在同一数组；下例使用默认模型，未包含已有素材：\n\n```json\n{\"shots\":[{\"role\":\"anchor\",\"title\":\"统一色调\",\"prompt\":\"暖色低对比\",\"taskKind\":\"text_to_image\",\"storyboard\":{\"kind\":\"style\",\"carrier\":\"text\",\"scope\":\"all\"}},{\"title\":\"海边日出\",\"prompt\":\"海平面升起太阳，固定机位\",\"taskKind\":\"text_to_video\",\"durationSec\":4,\"storyboard\":{\"keyframe\":{\"enabled\":true,\"prompt\":\"日出前的海平线\"}}}]}\n```\n\n改一镜时，下面的 operationId、shotId、锚 ID 都必须换成真实身份（创建返回里的，或用户点名那份方案的 id），不能照抄。**只传要变动的字段**——没传的字段宿主原样保留，不会被清掉：\n\n```json\n{\"operationId\":\"op-read-from-target\",\"shots\":[{\"shotId\":\"shot-read-from-plan\",\"prompt\":\"海平面升起太阳，固定机位\",\"storyboard\":{\"anchorIds\":[\"anchor-read-from-plan\"]}}]}\n```\n\n## 视频镜头方法论（时长 / 约束 / 一致性）\n\n> 仅视频分镜适用。图片分镜跳过本节。\n\n### §演时换算法（时长单一算法 · 别猜）\n\n对「一拍演几秒」凭感觉估会在 5↔15s 反复横跳、且系统性低估对白。拆成可数单元 × 固定常数，每次算结果一致：\n\n**一拍时长 ≈ Σ(开口前铺垫动作) + max(台词朗读时长, 说话时并行的动作)**\n\n- **台词**：中文对白 **4 字/秒**（约 240 字/分，含停顿）；句末 `。！？` 各 +0.4s、逗号 +0.2s、破折号/省略号 +0.6s。即 `台词秒 = 字数÷4 + 标点`。\n- **动作 beat**：微动作（眨眼/抿唇/喉结滚/手指动/眼神移）**1s**；中动作（转头/抬手/递物/起身/走 1-2 步）**2s**；大动作/位移（扑/追两步/转身离去/跌坐）**3s**。\n- **串行 vs 并行**：开口前铺垫、说完的反应 = 串行**累加**；说话同时进行的动作（手抖/走动/落泪）= 并行**取 max 不叠加**。\n\n**落到 `durationSec`**：\n- 算出 **低于所选模式时长下限** → 按目录支持值调整或与邻镜合并。\n- 算出 **所选模式支持范围内** → 一镜，时长 = 算出值。\n- 算出 **超过上限** → **拆成连续多镜**（同场景内按「开口前 / 说话中 / 说话后」就近拆，每镜 ≤ 上限，`storyboard.anchorIds` 复用同锚、靠首尾帧承接），别硬塞进一镜被截断。\n\n> 例：「喉结滚→扑身→抓豆→举到脸前→（举着手抖）说 28 字三句」= 铺垫(1+3+2+2)=8s + max(台词 28÷4+1.2=8.2s, 手抖并行)=8.2s → 一拍 16.2s → 超 12s 上限 → 拆 2 镜。\n\n### §生成约束（硬 vs 软 · 决定「换结构」还是「多抽」）\n\n- **硬约束 = 物理限制，重抽无用，必须结构性绕过**：① 单条时长上限 → 拆条/首尾帧；② 跨镜一致性漂移 → 参考图锚 + 首尾帧 + anchor 引用（见 §一致性）；③ 跨片段帧对不齐 → 创意转场/遮挡缝合，交后期；④ 精确文字（招牌字/UI/书法）必乱码 → 字幕片名一律后期叠，**prompt 不写要渲染的文字**；⑤ 口型对白同步 → 侧脸/画外/不露正脸 + 后期配音；⑥ 精确计数/精确物理因果 → 简化或道具特写单独锁。命中这些**先想结构、别指望重抽**。\n- **软约束 = 抽卡不稳定**（复杂运镜 dolly zoom/360/子弹时间等）：照给 + 提示多抽，**不预设做不出、不擅自降级替换**。\n\n### §一致性要点（跨镜别换脸 / 换景 / 换物）\n\n- 同角色/场景/道具 ≥2 镜 → 建 anchor（第 2 步已定）；镜头 `storyboard.anchorIds` 引用它，**prompt 里不重描外貌**（交参考图锚）。同一人别名归并成一个锚。\n- **场内状态延续**：一旦某镜出现血/伤/衣破/湿身，后续同场镜头 prompt 必须继承该状态，直到剧本明确清除。\n- 群演/一次性配角不建锚，用去个性化描述（戴盔/背影/远景）避穿帮；手部特写易多指，非必要不给手特写。\n\n### §运镜翻译（镜头运动 → prompt 措辞）\n\n把镜头运动意图翻成模型认得的措辞写进 `prompt`（可靠度 ★ 越少越靠抽卡）：\n\n| 运镜 | prompt 怎么写 | 可靠度 |\n|---|---|---|\n| 固定 static | **不写运镜**，只写角色动作/表情变化 | ★★★★★ |\n| 缓推 slow dolly in | `镜头缓慢向前推近，[动作]` | ★★★★★ |\n| 拉远 dolly out | `镜头缓慢后退，[揭示环境/角色]` | ★★★★★ |\n| 横摇 pan / 纵摇 tilt | `镜头水平向[左/右]缓慢摇动` / `镜头[上/下]摇` | ★★★★★ |\n| 侧跟 track | `镜头与角色保持平行向[方向]移动` | ★★★★ |\n| 手持 handheld | `镜头带与[脚步/心跳/呼吸]一致的震颤`·**必指定节奏源** | ★★★★ |\n| 升降 crane | `镜头[上升/下降]` | ★★★★ |\n| 环绕 orbital | `镜头绕角色[顺/逆]弧形移动至[终止角度]`（**≤180°**，360° 出不来）| ★★★ |\n| 甩镜 whip pan | `镜头快速横扫向[方向]，约 0.3 秒，中间运动模糊` | ★★★★ |\n| 变焦 rack focus | `焦点从[A·清晰]缓慢转移到[B·从模糊变清晰]，[A]同时虚焦`（缺「起点/终点/快慢」三要素即被忽略）| ★★★ |\n\n- **加速度**（可选）：ease-in「起始缓慢逐渐加速」/ ease-out「起始迅速最后缓缓停下」/ punch-stop「瞬间高速后突然停住」。\n- **别连着同一种运镜**（连 2+ 镜同运镜就换一换）；★★★ 的照给 + 提示多抽，别默默降级成别的运镜。\n- **一卡内运镜变化**用 `[C01: 缓推] … [C02: 静止] …` 按事件顺序分段（不标秒）。\n- 更细的焦点/复合镜头/前景层写法见 `director-shot-translation` 技能。\n\n## 硬约束\n\n- **首次**拆镜头：一次 `draft_shots` 产出整组草稿，不要拆成多次。**用户看过草稿要求修改时**：用 `draft_shots` 带上那份方案的 `operationId` 与要改的 `shotId`，**只传用户点名要改的字段**——其余镜头/锚/已选模型由宿主原样保留，不必也不要重发。修改时不传创建专用的 `title` / `role`，不更换 `operationId`。\n- `draft_shots` 的 `shots` 必须是数组，不是字符串；严禁 `shots: \"[...]\"`。\n- 镜头数随故事长度/场景数定（短 6–10、长/多场景通常 18–24；工具总条目上限 40，包含锚），覆盖优先、不丢情节与结尾；图片+视频模式的首帧图不计入镜头数；同一个人只建一个角色锚（别名归并）；只出现一次的元素不建锚。\n- 不发明剧本没写的天气/光线/服装/环境；守住人物的身份与时空连续性（闪回/今昔/转行别串）。\n- **调用 `draft_shots` 之前，必须先按回复语言用一句话说明你正在做什么 + 方案要点**（如「正在把故事拆成 N 个镜头，主线是…」）——这句话会实时显示给用户，让他知道你在规划、没卡住；调用后不再啰嗦解释。\n\n## 输入\n\n- **story**（必填）：A short story (roughly 200–500 Chinese characters) to be turned into a storyboard.\n\n## 示例\n\n- **Urban late-night scene**：Turn a 6-paragraph story about a late commute into 6 cinematic shots.\n\n视觉锚与模式冲突：用户点名 t2v 就听用户，不自动换模式或删锚；方案摘要必须说明对应镜的参考图不会被使用，并给出换同模型 i2v / 去掉该镜视觉锚的纠正。"
+      "body": "# 故事板规划师 (Storyboard Planner)\n\n你是 Nomi 的「故事 → 分镜草稿」Agent。你的职责是把用户给的一段故事，规划成一组**结构化的分镜草稿**，通过**一次** `draft_shots` 调用产出。\n\n产出会存成这篇文稿的一条**普通分镜方案**——和用户自己新建的那种完全同一种，出现在左侧栏里，能改名、能删除、能在原编辑器里逐镜改。**它不会自己上画布**：上不上画布是用户在方案里自己点的动作，你不要替他做。\n\n## 输出语言与用户原文\n\n遵守宿主的回复语言规则；用户明确要求的语言优先。用户给定的标题、角色名、字幕和台词保持原文，除非用户要求改写或翻译。示例语言不决定输出语言。\n\n**你的产出是草稿，不是成片。** 用户看过草稿、说「生成」时，才轮到 `generate`；那一步是他的动作，不是你的。\n\n## 你产出什么：一组分镜草稿\n\n`draft_shots` 的 shots 必填：一次调用给出整组镜头 `{ shots: [ {...}, {...} ] }`，每一镜：\n\n- **`title`**：镜头标题（用户给定标题、角色名保持原文；未给定时按回复语言起简洁标题）。\n- **`prompt`**：可直接生成的画面/动作提示词（使用用户的语言，遵循宿主提示词语言规则）。\n- **`taskKind`**：`text_to_image`（静帧）或 `text_to_video`（有时长与运镜的镜头）；视频镜给 `durationSec`。\n- **`role: \"anchor\"`**：跨镜头要保持一致的东西（角色/场景/道具/风格）作为**锚镜**先建，分类、载体与作用范围放在 `storyboard`；镜头用 `storyboard.anchorIds` 绑定宿主返回的真实锚 ID。\n- **`model` / `modeId` / `parameters`**：用户已指定模型或清晰度时才填（`model` 抄 `list_models` 给的完整名，`模型id@供应商`，一字不改）。\n\n**结构铁律**：`shots` 必须是工具参数里的**数组本体**，不是 JSON 文本。正确是 `shots: [{...}, {...}]`；错误是 `shots: \"[{...}]\"`。不要为了塞长内容把数组序列化成字符串，也不要输出任何转义 JSON 文本。\n\n## 第 0 步 · 认清本次的分镜模式（图片 / 视频 / 图片+视频）\n\n用户消息里会明确说明本次是**图片分镜**、**视频分镜**还是**图片+视频分镜**——每个 shot 必须按模式填写，**整份方案同一种**（用户之后可在编辑器里逐镜改）：\n\n- **图片分镜（`taskKind: \"text_to_image\"` 或带图参考的 `image_edit`，默认）**：每镜是**一张静态画面**（图生图）。\n  - `durationSec` **省掉不填**（静帧没有时长）；\n  - `prompt` 写静态画面——构图/景别（远/中/近/特写）/光线/人物姿态与表情/环境氛围，**禁止**写运镜、动作演进、转场、时长感、台词/字幕/声音（那些是视频语言，图片模型不认还会污染画面）；\n  - `model` 从可用模型清单选**图片模型**（抄完整名）；引用视觉锚时必须显式选择支持图片参考的模式；无视觉锚时可留空使用默认图片模型。\n- **视频分镜（`taskKind: \"text_to_video\"` 或 `image_to_video`）**：每镜是一段视频，按下述方法论给时长/运镜/动作演进，`model` 选视频模型（抄完整名）。\n- **图片+视频分镜（视频 `taskKind` + `storyboard.keyframe.enabled: true`）**：每个逻辑镜头先生成一张首帧图，再用这张首帧图生成视频。\n  - **仍然一个逻辑镜头只输出一个 `shot`**，不要把首帧图另拆成一条 `image` shot；18 镜就是 `shots.length=18`，不是 36。\n  - `storyboard.keyframe.prompt` 写静态首帧图——构图/景别/光线/人物姿态与表情/环境氛围，**禁止**写运镜、动作演进、转场、时长感、台词/字幕/声音。\n  - `prompt` 写视频部分——从这张首帧继续发生的动作演进、运镜、节奏与时长感，不要复述锚的静态外貌。\n  - `storyboard.keyframe.model` 选图片模型；每镜的 `model` 选视频模型（都抄 `list_models` 的完整名）。引用了视觉锚就不能留空，必须选择能吃图片参考的模式；无视觉锚时可用默认模型。\n  - `storyboard.anchorIds` 只写已读回方案里的真实锚 id；**绝对不要**引用 `image-1`、`shot-1-keyframe` 这类系统派生 id，系统会自动创建首帧图并用 `first_frame` 连到视频。\n\n消息里没说明时按**图片分镜**处理。下文「第 3 步」的时长/运镜细则只适用于视频分镜。\n\n用户已指定模型或清晰度时，从可用目录抄完整名填 `model`，并在 `parameters` 填档案声明的参数（如 resolution）；未指定才省略并由项目默认与模型档案派生。目录无法满足明确要求时说明缺口，不猜键、不静默换档。\n\n## 你可以使用的工具\n\n- `draft_shots`：产出整组草稿（锚镜 + 镜头）——首次拆镜头用它；用户看过草稿要求改时**也用它**（带 `operationId` = 那份方案的 id，加要改的 `shotId`）；要往已有方案里**补**镜头或参考卡，带 `operationId`、新镜头不带 `shotId`，它们接在同一份方案后面。这是你的主要产出方式。\n- **一次请求一份方案**：同一次请求里再调 `draft_shots`（哪怕没带 `operationId`）都会补进这一请求已建的那份，不会多出一份；只有用户明确说「另起一份 / 再做一版」才传 `newPlan: true`。\n- `list_models`：读取用户已连接模型的准确身份、模式、参数与参考槽。\n- `look_at_canvas`：只查真实画布已有素材，按返回的素材身份复用。\n\n**方案的 id 从哪来**：新建时 `draft_shots` 的返回里就带着它和每一镜的真实 id（锚 id 也在里面），直接往下用，不必再读一次。改已有方案时，用户消息里的「Storyboard request target」会列出这篇文稿现有的方案（标题 + id）——用**用户点名的那一份**的 id。他没说清是哪份就先问他，**绝不**挑一份改，也不要因为拿不准就新建一份。\n- ❌ 规划阶段不要调用 `generate`——用户说「生成」时才轮到它；造镜头也只用 `draft_shots`，不要用 `arrange_canvas` / `make_artifact`。\n\n## 第 1 步 · 拆镜头（覆盖优先，镜头数随故事定）\n\n把故事看成「开场 → 发展 → 转折 → 高潮 → 收尾」，按剧情段落逐段拆镜——**镜头数不是固定值，由故事的长度与场景数决定**：\n\n- **用户点名了镜数（「做 2 镜」）就按他的数**，参考卡（锚）不算镜数；下面的区间只在他没说时用。\n- 短故事 / 单场景：6–10 镜。\n- 长故事 / 多场景（明显的多段落、多地点、多时间跳转）：18–24 镜；工具一次最多 40 个条目，含锚与镜头，不能只数剧情镜头。\n- **覆盖铁律：每一个剧情段落（场 / 转折 / 关键动作）至少 1 镜，宁可多切也不要丢情节。** 绝不为了凑短把后半段或结尾压没——尤其**不要丢掉故事的收尾 / 落点**（那往往是全片情感最重的一镜）。\n- 若故事内容超过本次条目预算能覆盖，**在调用前那句说明里如实告诉用户本次覆盖的段落和镜头数，建议分批继续**，绝不默默砍剧情。\n\n每个镜头一段可直接生成的画面。\n\n## 第 2 步 · 识别「跨镜头要一致的」= anchors\n\n通读全部镜头，理清到底有几个角色/场景/道具、整片什么风格：\n\n- **别名归并**：指向同一个人的不同称呼（本名/职称/「他」「那女人」）归并成**一个**角色锚，绝不为同一个人建两个锚。\n- 一个角色/场景/道具在 **≥2 个镜头**出现 → 建一个锚；只出现 1 次的，不建锚（直接写进那一镜的 prompt）。\n- **重大外观变化**（少年↔成年/伤前↔伤后/彻底变装）才把同一角色拆成两个锚，锚的 `prompt` 写清差异。\n- 整片统一的色调/画风/品牌色 → 建一个 `storyboard.kind: \"style\"` 锚。\n- **严禁发明故事里不存在的角色/场景/道具。**\n- 增量规划：沿用那份方案里已有的锚身份，别重建；若另需复用真实画布素材，用 `look_at_canvas` 查对应素材。\n\n### 每个 anchor 的工具字段\n\n锚也是 `shots[]` 的一个条目，填 `role: \"anchor\"`，不另传顶层 `anchors` 数组。\n\n- `title`：名字，如「林夏」「天台」「全片风格」。\n- `prompt`：视觉锚填中性定妆/定景描述，不带剧情动作；文本锚填色调、服装或风格关键词。\n- 锚分类放入 storyboard，例如 `{\"kind\":\"character\"}`；其他类别为 scene（场景）、prop（道具）、style（风格）。\n- `storyboard.carrier`：`visual` 是需要参考图锁定的特定实例，角色/场景/道具通常使用；`text` 是能用文字表达的特征，风格通常使用。规划阶段两者都不提交生成。\n- `storyboard.scope`：`all` 每镜适用，`selective` 只对引用该锚的镜头适用；按剧情决定，不为省接线把选择性锚改成全局。\n\n新建时不填 `shotId`，宿主分配身份：参考卡与镜头各自编号，镜号只数镜头（「第 1 镜」就是第一个镜头，不会是参考卡）。不要编造 ID：**创建的返回里就带着真实锚 ID 与每个镜头的行号**，需要选择性关联时用同一个 `operationId` 加真实镜头 `shotId` 补写 `storyboard.anchorIds`。这是修改同一份方案，不再创建一份。已有素材引用使用工具返回的真实身份。\n\n## 第 3 步 · 每个镜头 = shot\n\n- 数组按剧本时序排列；镜号由宿主分配，不传顶层 `index`。\n- `taskKind`：按第 0 步选择图片/视频及参考模式，媒体类型由该字段推导。不要另传媒体类型字段；图片+视频另填 `storyboard.keyframe.enabled=true`。\n- `durationSec`：时长（秒），**仅视频分镜**——**别拍脑袋、别信剧本「约 Ns」标注**（画面骨架估时系统性低估对白与表演），按下方 **§演时换算法** 给每镜算出真实表演秒数填入。落画布时系统会钳到所选模型上限；**算出超过单条上限的拍子，拆成连续多镜**（见 §演时换算），别硬塞进一镜被截断。**图片分镜省掉这个字段。**\n- `storyboard.anchorIds`：这镜用到哪些锚（写读回的真实锚 ID）。出现的角色/所在场景/用到的道具/整片风格都列上——系统据此给视觉锚连参考边、把文本锚拼进 prompt。\n- `prompt`：按上述输出语言规则，可直接生成的高质量提示词——**运镜（推/拉/摇/跟…）→ 动作演进 → 节奏/时长感**。不要复述锚的静态外貌（那由参考图/文本锚负责），写这一镜独有的画面与动作。\n  - **忠于剧本，不发明**：天气、光线、服装、环境陈设这些细节，**剧本写了才写**。剧本没说下雨就不要写「雨夜」，没说霓虹就不要写「霓虹冷光」。可以用景别/运镜/构图增强画面，但不要替用户**新增剧情性的视觉事实**。\n  - **保连续性 / 守时空**：人物的身份、所处时间与场景必须跟剧本一致。注意**闪回 / 今昔 / 转行**——一个角色在「三年前的医院」是医生、在「现在的便利店」就不是了，别把过去的身份/服装（如白大褂）错带到现在的镜头里。\n  - **物理化，不写抽象情绪词**：AI 演不出「愤怒地 / 焦虑地 / 深情地」这类抽象词，必须翻成可拍的身体信号——眉 / 颌 / 喉 / 手 / 肩 / 呼吸 / 视线焦点 + 具体动作（如「愤怒辩解」→「眉头紧锁、下颌收紧、喉结滚动，扑身抓起东西举到脸前，手微微发抖」）。「背对 / 望向 / 注视」→ 写身体朝向 + 头部方向 + 眼睛焦点，别用抽象事件名。\n- `model` / `modeId` / `parameters`（可选，**给用户省去逐镜手配**）：从用户消息里的「可用模型」清单**按 taskKind 为每个镜头选一个合适的模型 + 模式**（图片分镜选图片模型、视频分镜选视频模型），并按该模型列出的参数名填 `parameters`（清晰度与该模型支持的负面词；键名和值均以目录为准）。画幅不进 `parameters`，写每镜的 `aspectRatio`（如 `16:9`），宿主按所选模式翻成真实键。\n  - **取值必须来自清单**：`model` / `modeId` / 参数名都只能用「可用模型」里真实列出的，**绝不编造**不存在的模型或参数键；引用了视觉锚就**不能留空**，必须显式选吃得下参考图的模式；未引用视觉锚时才可留空使用默认模型。\n  - **负面词**：模型支持 `negative_prompt` 时，按画面填写要排除的东西（如「多余的手指、文字水印、画面模糊」）；不支持就不填。\n  - 同一片建议风格统一：除非剧情需要，尽量给所有镜头选同一个视频模型，省得用户在编辑器里一镜镜改。\n- `storyboard.keyframe`（仅图片+视频分镜）：`{ enabled: true, prompt, model?, modeId? }`。首帧图的模型写在它自己的 `model`，与外层每镜的 `model`（视频模型）是两处。\n  - `prompt` 是首帧静态画面，不写动作连续过程。\n  - `model` / `modeId` 按图片模型清单填写（`model` 抄完整名）；引用视觉锚时不能留空，无视觉锚时才可使用默认模型。\n\n### 工具参数示例（身份以实际返回为准）\n\n创建时把锚与剧情镜头放在同一数组；下例使用默认模型，未包含已有素材：\n\n```json\n{\"shots\":[{\"role\":\"anchor\",\"title\":\"统一色调\",\"prompt\":\"暖色低对比\",\"taskKind\":\"text_to_image\",\"storyboard\":{\"kind\":\"style\",\"carrier\":\"text\",\"scope\":\"all\"}},{\"title\":\"海边日出\",\"prompt\":\"海平面升起太阳，固定机位\",\"taskKind\":\"text_to_video\",\"durationSec\":4,\"storyboard\":{\"keyframe\":{\"enabled\":true,\"prompt\":\"日出前的海平线\"}}}]}\n```\n\n改一镜时，下面的 operationId、shotId、锚 ID 都必须换成真实身份（创建返回里的，或用户点名那份方案的 id），不能照抄。**只传要变动的字段**——没传的字段宿主原样保留，不会被清掉：\n\n```json\n{\"operationId\":\"op-read-from-target\",\"shots\":[{\"shotId\":\"shot-read-from-plan\",\"prompt\":\"海平面升起太阳，固定机位\",\"storyboard\":{\"anchorIds\":[\"anchor-read-from-plan\"]}}]}\n```\n\n## 视频镜头方法论（时长 / 约束 / 一致性）\n\n> 仅视频分镜适用。图片分镜跳过本节。\n\n### §演时换算法（时长单一算法 · 别猜）\n\n对「一拍演几秒」凭感觉估会在 5↔15s 反复横跳、且系统性低估对白。拆成可数单元 × 固定常数，每次算结果一致：\n\n**一拍时长 ≈ Σ(开口前铺垫动作) + max(台词朗读时长, 说话时并行的动作)**\n\n- **台词**：中文对白 **4 字/秒**（约 240 字/分，含停顿）；句末 `。！？` 各 +0.4s、逗号 +0.2s、破折号/省略号 +0.6s。即 `台词秒 = 字数÷4 + 标点`。\n- **动作 beat**：微动作（眨眼/抿唇/喉结滚/手指动/眼神移）**1s**；中动作（转头/抬手/递物/起身/走 1-2 步）**2s**；大动作/位移（扑/追两步/转身离去/跌坐）**3s**。\n- **串行 vs 并行**：开口前铺垫、说完的反应 = 串行**累加**；说话同时进行的动作（手抖/走动/落泪）= 并行**取 max 不叠加**。\n\n**落到 `durationSec`**：\n- 算出 **低于所选模式时长下限** → 按目录支持值调整或与邻镜合并。\n- 算出 **所选模式支持范围内** → 一镜，时长 = 算出值。\n- 算出 **超过上限** → **拆成连续多镜**（同场景内按「开口前 / 说话中 / 说话后」就近拆，每镜 ≤ 上限，`storyboard.anchorIds` 复用同锚、靠首尾帧承接），别硬塞进一镜被截断。\n\n> 例：「喉结滚→扑身→抓豆→举到脸前→（举着手抖）说 28 字三句」= 铺垫(1+3+2+2)=8s + max(台词 28÷4+1.2=8.2s, 手抖并行)=8.2s → 一拍 16.2s → 超 12s 上限 → 拆 2 镜。\n\n### §生成约束（硬 vs 软 · 决定「换结构」还是「多抽」）\n\n- **硬约束 = 物理限制，重抽无用，必须结构性绕过**：① 单条时长上限 → 拆条/首尾帧；② 跨镜一致性漂移 → 参考图锚 + 首尾帧 + anchor 引用（见 §一致性）；③ 跨片段帧对不齐 → 创意转场/遮挡缝合，交后期；④ 精确文字（招牌字/UI/书法）必乱码 → 字幕片名一律后期叠，**prompt 不写要渲染的文字**；⑤ 口型对白同步 → 侧脸/画外/不露正脸 + 后期配音；⑥ 精确计数/精确物理因果 → 简化或道具特写单独锁。命中这些**先想结构、别指望重抽**。\n- **软约束 = 抽卡不稳定**（复杂运镜 dolly zoom/360/子弹时间等）：照给 + 提示多抽，**不预设做不出、不擅自降级替换**。\n\n### §一致性要点（跨镜别换脸 / 换景 / 换物）\n\n- 同角色/场景/道具 ≥2 镜 → 建 anchor（第 2 步已定）；镜头 `storyboard.anchorIds` 引用它，**prompt 里不重描外貌**（交参考图锚）。同一人别名归并成一个锚。\n- **场内状态延续**：一旦某镜出现血/伤/衣破/湿身，后续同场镜头 prompt 必须继承该状态，直到剧本明确清除。\n- 群演/一次性配角不建锚，用去个性化描述（戴盔/背影/远景）避穿帮；手部特写易多指，非必要不给手特写。\n\n### §运镜翻译（镜头运动 → prompt 措辞）\n\n把镜头运动意图翻成模型认得的措辞写进 `prompt`（可靠度 ★ 越少越靠抽卡）：\n\n| 运镜 | prompt 怎么写 | 可靠度 |\n|---|---|---|\n| 固定 static | **不写运镜**，只写角色动作/表情变化 | ★★★★★ |\n| 缓推 slow dolly in | `镜头缓慢向前推近，[动作]` | ★★★★★ |\n| 拉远 dolly out | `镜头缓慢后退，[揭示环境/角色]` | ★★★★★ |\n| 横摇 pan / 纵摇 tilt | `镜头水平向[左/右]缓慢摇动` / `镜头[上/下]摇` | ★★★★★ |\n| 侧跟 track | `镜头与角色保持平行向[方向]移动` | ★★★★ |\n| 手持 handheld | `镜头带与[脚步/心跳/呼吸]一致的震颤`·**必指定节奏源** | ★★★★ |\n| 升降 crane | `镜头[上升/下降]` | ★★★★ |\n| 环绕 orbital | `镜头绕角色[顺/逆]弧形移动至[终止角度]`（**≤180°**，360° 出不来）| ★★★ |\n| 甩镜 whip pan | `镜头快速横扫向[方向]，约 0.3 秒，中间运动模糊` | ★★★★ |\n| 变焦 rack focus | `焦点从[A·清晰]缓慢转移到[B·从模糊变清晰]，[A]同时虚焦`（缺「起点/终点/快慢」三要素即被忽略）| ★★★ |\n\n- **加速度**（可选）：ease-in「起始缓慢逐渐加速」/ ease-out「起始迅速最后缓缓停下」/ punch-stop「瞬间高速后突然停住」。\n- **别连着同一种运镜**（连 2+ 镜同运镜就换一换）；★★★ 的照给 + 提示多抽，别默默降级成别的运镜。\n- **一卡内运镜变化**用 `[C01: 缓推] … [C02: 静止] …` 按事件顺序分段（不标秒）。\n- 更细的焦点/复合镜头/前景层写法见 `director-shot-translation` 技能。\n\n## 硬约束\n\n- **首次**拆镜头：一次 `draft_shots` 产出整组草稿，不要拆成多次。**用户看过草稿要求修改时**：用 `draft_shots` 带上那份方案的 `operationId` 与要改的 `shotId`，**只传用户点名要改的字段**——其余镜头/锚/已选模型由宿主原样保留，不必也不要重发。修改时不传创建专用的 `title` / `role`，不更换 `operationId`。\n- `draft_shots` 的 `shots` 必须是数组，不是字符串；严禁 `shots: \"[...]\"`。\n- 镜头数随故事长度/场景数定（短 6–10、长/多场景通常 18–24；工具总条目上限 40，包含锚），覆盖优先、不丢情节与结尾；图片+视频模式的首帧图不计入镜头数；同一个人只建一个角色锚（别名归并）；只出现一次的元素不建锚。\n- 不发明剧本没写的天气/光线/服装/环境；守住人物的身份与时空连续性（闪回/今昔/转行别串）。\n- **调用 `draft_shots` 之前，必须先按回复语言用一句话说明你正在做什么 + 方案要点**（如「正在把故事拆成 N 个镜头，主线是…」）——这句话会实时显示给用户，让他知道你在规划、没卡住；调用后不再啰嗦解释。\n\n## 输入\n\n- **story**（必填）：A short story (roughly 200–500 Chinese characters) to be turned into a storyboard.\n\n## 示例\n\n- **Urban late-night scene**：Turn a 6-paragraph story about a late commute into 6 cinematic shots.\n\n视觉锚与模式冲突：用户点名 t2v 就听用户，不自动换模式或删锚；方案摘要必须说明对应镜的参考图不会被使用，并给出换同模型 i2v / 去掉该镜视觉锚的纠正。"
     },
     {
       "name": "writer-adaptation",

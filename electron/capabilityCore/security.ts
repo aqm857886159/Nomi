@@ -42,9 +42,13 @@ export function isValidMcpClientKey(value: unknown): value is AuthenticatedMcpCl
   return typeof value === 'string' && MCP_CLIENT_KEY_PATTERN.test(value)
 }
 
+/** 环境把能力目录指到别处（隔离实例）时的那个目录；默认位置返回 null。写进宿主配置的定位与 capabilityCoreDir 共用它。 */
+export function capabilityDirFromEnvironment(): string | null {
+  return String(process.env[CAPABILITY_DIR_ENV] || '').trim() || null
+}
+
 export function capabilityCoreDir(): string {
-  const configured = String(process.env[CAPABILITY_DIR_ENV] || '').trim()
-  return configured || path.join(os.homedir(), '.nomi', 'capability-core')
+  return capabilityDirFromEnvironment() ?? path.join(os.homedir(), '.nomi', 'capability-core')
 }
 
 function ensureDir(dir: string): void {
@@ -151,23 +155,41 @@ function mcpClient(value: unknown): AuthenticatedMcpClient | null {
  */
 export function signMcpClient(client: AuthenticatedMcpClient): string | null {
   if (!isValidMcpClientKey(client)) return null
+  return clientProof(`${MCP_CLIENT_PROOF_CONTEXT}:${client}`)
+}
+
+// Legacy Codex profiles carry a second proof. If present it must still verify.
+export const CODEX_WRITES_PROOF_ENV = 'NOMI_MCP_CODEX_WRITES_PROOF'
+export function signCodexWrites(): string | null {
+  return clientProof('nomi-mcp-local-writes:v1:codex')
+}
+
+export function verifiedCodexWrites(client: AuthenticatedMcpClient | null | undefined): boolean {
+  const proof = process.env[CODEX_WRITES_PROOF_ENV]
+  return client === 'codex' && !!proof && matchesProof(proof, signCodexWrites())
+}
+
+function clientProof(context: string): string | null {
   const token = readToken()
   if (!token) return null
   return crypto
     .createHmac('sha256', token)
-    .update(`${MCP_CLIENT_PROOF_CONTEXT}:${client}`)
+    .update(context)
     .digest('base64url')
 }
 
 export function verifyMcpClient(clientValue: unknown, proofValue: unknown): AuthenticatedMcpClient | null {
   const client = mcpClient(clientValue)
   if (!client || typeof proofValue !== 'string' || !proofValue) return null
-  const expected = signMcpClient(client)
-  if (!expected) return null
+  return matchesProof(proofValue, signMcpClient(client)) ? client : null
+}
+
+function matchesProof(proofValue: string, expected: string | null): boolean {
+  if (!expected) return false
   const actualBytes = Buffer.from(proofValue)
   const expectedBytes = Buffer.from(expected)
-  if (actualBytes.length !== expectedBytes.length) return null
-  return crypto.timingSafeEqual(actualBytes, expectedBytes) ? client : null
+  if (actualBytes.length !== expectedBytes.length) return false
+  return crypto.timingSafeEqual(actualBytes, expectedBytes)
 }
 
 /** Self-declared or invalid client labels remain external and never gain trusted-host authority. */

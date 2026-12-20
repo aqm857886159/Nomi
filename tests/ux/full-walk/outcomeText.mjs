@@ -25,8 +25,9 @@ const INTERNAL_ID = [
 ]
 
 /** 价格 / 预算字样词表（zh / en 各一份）。词表本身是「检测用的」，不是界面文案；单测拿整本真实词典核对：除例外键外零命中。 */
+// 「价未知」不在此列：用户 12-15 拍板（1a）发送键就印这三个字，随价目日期与原因一起说；「价格未知」那类断言句仍禁。
 export const PRICE_WORDING = Object.freeze({
-  'zh-CN': ['价格未知', '价未知', '预算已用完', '预算用完', '提额', '提高预算', '额度已用完', '未计费'],
+  'zh-CN': ['价格未知', '预算已用完', '预算用完', '提额', '提高预算', '额度已用完', '未计费'],
   en: ['price unknown', 'budget ran out', 'budget exhausted', 'raise budget', 'raise the budget', 'out of budget', 'not charged'],
 })
 

@@ -22,16 +22,13 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { createRequire } from 'node:module'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
-import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
+import { deriveRegisteredFrames, requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { backToLibrary, canvasFitViewButton, openRailDrawer, switchWorkspace } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
-const require = createRequire(import.meta.url)
-const FFMPEG = require('@ffmpeg-installer/ffmpeg').path
 
 const locale = process.argv.includes('--locale') ? process.argv[process.argv.indexOf('--locale') + 1] : 'zh-CN'
 // 两个页签的名字按键从词典取（不抄文案）。
@@ -83,7 +80,7 @@ const projectsDir = volume ? path.join(volume.mount, 'projects') : path.join(tem
 const localUrl = (projectId, relative) =>
   `nomi-local://asset/${encodeURIComponent(projectId)}/${relative.split('/').map(encodeURIComponent).join('/')}`
 
-const { assets: realMedia } = requireRealMediaAssets(['video-ai-shot-640x360', 'image-ai-shot-frame-png'])
+const { assets: realMedia } = requireRealMediaAssets(['video-ai-shot-640x360'])
 const realVideo = realMedia.get('video-ai-shot-640x360').file
 
 /**
@@ -96,9 +93,8 @@ function writeProject({ id, name, frames, withCanvasNode, onTimeline }) {
   fs.mkdirSync(path.join(root, '.nomi'), { recursive: true })
   fs.mkdirSync(importedDir, { recursive: true })
   fs.copyFileSync(realVideo, path.join(importedDir, `${id}-shot.mp4`))
-  const files = frames.map(({ name: fileName, at }) => {
-    const relative = `assets/imported/${fileName}`
-    execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-ss', at, '-i', realVideo, '-frames:v', '1', path.join(root, relative)], { stdio: 'pipe' })
+  const files = deriveRegisteredFrames('image-ai-shot-frame-png', importedDir, frames).map((file) => {
+    const relative = `assets/imported/${path.basename(file)}`
     return { relative, url: localUrl(id, relative) }
   })
   const nodes = withCanvasNode

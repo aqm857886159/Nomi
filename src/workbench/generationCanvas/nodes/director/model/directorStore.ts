@@ -11,7 +11,7 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import { createDirectorHistoryStore, type DirectorStore } from './directorHistory'
-export { HISTORY_LIMIT, type DirectorStore } from './directorHistory'
+export { type DirectorStore } from './directorHistory'
 import { freeze, produce } from 'immer'
 import type { StoreApi } from 'zustand/vanilla'
 import { cloneDirectorProject, createDefaultProject, normalizeDirectorProject, remapSceneIds } from './directorProject'
@@ -57,7 +57,7 @@ export type DirectorSelection = {
   boneClipId: string | null
 }
 
-export type TimelineEditContext = {
+type TimelineEditContext = {
   currentTime: number
   autoKey: boolean
   totalDuration: number
@@ -85,8 +85,6 @@ export type DirectorStoreState = {
   isSkeletonEditing: boolean
   // 泼溅 / 全景显现中的黑幕计数（>0 时天空盖黑），瞬态不入工程
   revealBackdropCount: number
-  // 带独立 3D 预览 Canvas 的弹窗打开计数（>0 时主视口暂停渲染循环），瞬态不入工程
-  previewModalPauseCount: number
   // 当前全景贴图的真实像素尺寸（由 PanoramaSphere 载入贴图时量出），瞬态不入工程；
   // 检查器据它常驻显示「非 2:1 可能拉伸」，提示与全景本身同生共死，不做一次性通知
   panoramaDimensions: { width: number; height: number } | null
@@ -148,8 +146,6 @@ export type DirectorStoreState = {
   setSkeletonEditing: (editing: boolean) => void
   beginRevealBackdrop: () => void
   endRevealBackdrop: () => void
-  beginPreviewModalPause: () => void
-  endPreviewModalPause: () => void
   setPanoramaDimensions: (dimensions: { width: number; height: number } | null) => void
   // ── 时间轴上下文 ──
   setTimelineContext: (patch: Partial<TimelineEditContext>) => void
@@ -166,7 +162,7 @@ export type DirectorStoreState = {
   toggleTimelineTrackFold: (entityId: string) => void
 } & DirectorEntityActions & DirectorClipActions & DirectorTimelineActions & DirectorCameraActions & DirectorCharacterActions & DirectorAssetActions & DirectorOutputActions & DirectorAiSceneActions
 
-export function emptySelection(): DirectorSelection {
+function emptySelection(): DirectorSelection {
   return {
     objectId: null,
     cameraId: null,
@@ -284,7 +280,6 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
       ikModeEnabled: true,
       isSkeletonEditing: false,
       revealBackdropCount: 0,
-      previewModalPauseCount: 0,
       panoramaDimensions: null,
       videoRecording: null,
       evaluatedPoses: {},
@@ -335,7 +330,6 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
           snapEnabled: true,
           ikModeEnabled: true,
           revealBackdropCount: 0,
-          previewModalPauseCount: 0,
           panoramaDimensions: null,
           showLeftPanel: true,
           showRightPanel: true,
@@ -437,8 +431,6 @@ export function createDirectorStore(options: CreateDirectorStoreOptions): Direct
       setSkeletonEditing: (editing) => set({ isSkeletonEditing: editing }),
       beginRevealBackdrop: () => set((state) => ({ revealBackdropCount: state.revealBackdropCount + 1 })),
       endRevealBackdrop: () => set((state) => ({ revealBackdropCount: Math.max(0, state.revealBackdropCount - 1) })),
-      beginPreviewModalPause: () => set((state) => ({ previewModalPauseCount: state.previewModalPauseCount + 1 })),
-      endPreviewModalPause: () => set((state) => ({ previewModalPauseCount: Math.max(0, state.previewModalPauseCount - 1) })),
       setPanoramaDimensions: (panoramaDimensions) => set({ panoramaDimensions }),
 
       setTimelineContext: (patch) => set((state) => ({ timeline: { ...state.timeline, ...patch } })),

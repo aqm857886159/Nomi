@@ -19,6 +19,10 @@
       "reason": "画布领域的读写能力：节点工厂、版式、画布图、读写面端口与传输适配"
     },
     {
+      "path": "electron/shared/visualAnchorKind.ts",
+      "reason": "视觉锚判定：角色 / 场景 / 道具谁算「要定妆的锚」——主进程与渲染层共用的唯一一份，按镜头花钱前的冻结门判据，Nomi 独有"
+    },
+    {
       "path": "electron/capabilityCore/anchor*",
       "reason": "锚点圣经：分镜一致性的领域模型"
     },
@@ -79,6 +83,10 @@
       "reason": "技能库读写的传输适配"
     },
     {
+      "path": "electron/capabilityCore/transcriptRead*",
+      "reason": "语音转写只读与检索能力的传输适配（transcript.read 统一契约在 Agent Lane 与 MCP 之间共享唯一执行核心；先查别人见 docs/plan/2026-12-13-e-edit-slice2b-transcript.md ★0）"
+    },
+    {
       "path": "electron/capabilityCore/nodeKind*",
       "reason": "画布节点种类的领域词表"
     },
@@ -125,6 +133,30 @@
     {
       "path": "electron/capabilityCore/assetImport*",
       "reason": "素材领域的导入路由：capability / MCP 的 asset.import 落到唯一的本地导入写路 importLocalFile（项目会话、导入请求的中止与转码收尾）；素材是 Nomi 的领域本身。从 dispatcher.ts 体外移出（体积冻结上限），不是新能力"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherCanvas.ts",
+      "reason": "画布领域写路与撤销栈（从 dispatcher.ts 拆出控体积，无新能力，属于 Nomi 画布领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherProduction.ts",
+      "reason": "制作任务（Production Run）领域派发、租约核验与锚点门控（从 dispatcher.ts 拆出控体积，属于 Nomi 制作领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/dispatcherProjectSession.ts",
+      "reason": "项目会话租约与可信宿主判定的领域派发（从 dispatcher.ts 拆出控体积，属于 Nomi 项目领域本身）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpCreativeGate.ts",
+      "reason": "制作任务创意审批门（Anchor / Checkpoint Gate）的 Nomi 领域确认路由（从 mcpProtocol.ts 拆出控体积）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "reason": "制作与生成操作结果及产物媒体投影的单一领域真源（供 MCP 工具结果与 MCP Apps Live Draft 卡片共用）"
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "reason": "Nomi 领域工具的审批门控与操作等待派发（从 mcpProtocol.ts 拆出控体积，非通用协议实现）"
     },
     {
       "path": "electron/shared/agentCapabilities/",
@@ -203,6 +235,14 @@
       "reason": "任务四态与终态判据的跨进程单一真源词表（SM-2 收敛 TASK_STATUSES）"
     },
     {
+      "path": "electron/shared/contracts/localTaskJobId*",
+      "reason": "本机生成任务的任务号格式：主进程 LocalTaskJobs 按它发号、取消通道按它验号、渲染层拿到回执时按它认出「这次运行能按任务号停」——生成任务的跨进程领域契约，和 electron/tasks/ 同一块（2026-12-18 进度按来源分栏）"
+    },
+    {
+      "path": "electron/shared/contracts/comfyuiCancelResult*",
+      "reason": "本地 ComfyUI 按 prompt 取消的结局（新服定向 / 没什么可取消 / 旧服兜底 / 失败）：主进程 comfyuiProgressSocket 产出、preload 与桌面桥转交、渲染层按它决定给创作者说哪句——和 electron/comfyui/ 同一块的跨进程契约，单列只为让三层共用一个类型（2026-12-18 #2056 验收）"
+    },
+    {
       "path": "electron/shared/contracts/providerAdapterContract*",
       "reason": "供应商适配运行阶段与终态阶段词表的跨进程单一真源（SM-2 收敛 TERMINAL_RUN_STAGES）"
     },
@@ -249,10 +289,6 @@
     {
       "path": "electron/shared/builtinVendorIdentity*",
       "reason": "内置供应商身份：我们策展过的那批供应商的稳定标识"
-    },
-    {
-      "path": "electron/shared/providerAdapterContract*",
-      "reason": "供应商适配契约：各家生成供应商 API 差异的统一声明"
     },
     {
       "path": "electron/shared/integrationContract*",
@@ -536,6 +572,10 @@
     {
       "path": "src/workbench/ai/v4/AgentPanelV4ModelTrigger*",
       "reason": "输入栏模型钮：按我们目录的模型名 + lane 投影的推理档位读作「模型 · 档」（D-1205-reasoning-in-model-button）；省略只用 CSS 现成的 text-overflow，不自写测量"
+    },
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4ModelPopover*",
+      "reason": "Agent 输入栏模型切换弹层（Option M1，从 AgentPanelV4Composer.tsx 拆出）：把 Nomi 目录的对话模型、推理档位与图片/视频默认自动选模型合在一张 328px 分签弹层里，底层搜索与图标全部复用既有 DesignSearchInput / NomiIdentityIcon / modelFamilyIcons（先查别人见 docs/plan/2026-12-13-ui-agent-model-m1-and-inline-error.md）"
     },
     {
       "path": "src/workbench/ai/v4/agentPanelV4ModelLabel*",
@@ -1060,7 +1100,7 @@
     },
     {
       "id": "lane-tool-input-boundary",
-      "capability": "工具入参失败的唯一边界：@earendil-works/pi-schema / Zod / 准入三种报错归一成一份字段清单，给模型的正文（哪个字段、该填什么、一个对的例子）与面板信封同出一处，pi 的立即失败接进连续同错止损",
+      "capability": "工具入参失败的唯一边界：@earendil-works/pi-schema、MCP SDK、Zod、准入和 RPC 共用一份字段清单，给模型的正文（哪个字段、该填什么、一个对的例子）与面板信封同出一处，pi 的立即失败接进连续同错止损",
       "status": "justified",
       "paths": [
         "electron/agentLane/laneToolInputBoundary.mts",
@@ -1247,6 +1287,8 @@
       "paths": [
         "electron/agentLane/laneTrace.mts",
         "electron/agentLane/laneTraceRecorder.mts",
+        "electron/agentLane/lanePhaseTiming.mts",
+        "electron/capabilityCore/rendererRequestObservation.ts",
         "electron/agentLane/laneTraceRedaction.mts",
         "electron/agentLane/laneReceiptAuthority.mts",
         "electron/agentLane/laneReceiptCommands.ts"
@@ -1305,11 +1347,11 @@
         "electron/agentLane/laneContextBudget.mts",
         "electron/agentLane/laneModelContext.ts",
         "electron/agentLane/laneModelProvider.mts",
+        "electron/agentLane/laneDesktopAvailableModels.ts",
         "electron/agentLane/laneDesktopModelDefaults.ts",
         "electron/agentLane/laneDesktopRuntime.ts",
         "electron/agentLane/laneDesktopInput.ts",
-        "electron/agentLane/laneDesktopAttachments.ts",
-        "electron/agentLane/laneDesktopTasks.ts"
+        "electron/agentLane/laneDesktopAttachments.ts"
       ],
       "alternativesChecked": [
         {
@@ -1477,6 +1519,7 @@
         "electron/capabilityCore/mcpProtocol.ts",
         "electron/capabilityCore/mcpStdioServer.ts",
         "electron/capabilityCore/mcpNodeLauncher.ts",
+        "electron/capabilityCore/mcpInstanceBoot.ts",
         "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
         "electron/capabilityCore/mcpHttpServer.ts",
         "electron/capabilityCore/mcpHttpBridge.ts",
@@ -1487,7 +1530,12 @@
         "electron/capabilityCore/hostConfigWrite.ts",
         "electron/capabilityCore/mcpHostEntries.ts",
         "electron/capabilityCore/mcpVerifyHttp.ts",
-        "electron/capabilityCore/mcpHttpListenState.ts"
+        "electron/capabilityCore/mcpHttpListenState.ts",
+        "electron/capabilityCore/mcpCustomProfiles.ts",
+        "electron/capabilityCore/mcpProtocolResources.ts",
+        "electron/capabilityCore/mcpPassiveDiscovery.ts",
+        "electron/capabilityCore/mcpVerify.ts",
+        "electron/capabilityCore/mcpConfig.ts"
       ],
       "alternativesChecked": [
         {
@@ -1520,7 +1568,7 @@
         }
       ],
       "whyNotIntegrated": "2026-11-23 实查校准（修正此前将 14 个文件统算成手写协议层的口径）：（1）6 个文件已直接走官方 MCP TypeScript SDK v2（f6c57c182 起）：mcpProtocol.ts（@modelcontextprotocol/server）、mcpStdioServer.ts（@modelcontextprotocol/server/stdio）、mcpNodeLauncher.ts（@modelcontextprotocol/server/stdio）、mcpHttpServer.ts（@modelcontextprotocol/node + server）、mcpHttpForwarder.ts（@modelcontextprotocol/client + server/stdio）、mcpVerifyHttp.ts（@modelcontextprotocol/client）；原名单外真正残留的手写 stdio JSON-RPC 客户端探针 mcpVerify.ts 亦已同刀换为 @modelcontextprotocol/client（Client + StdioClientTransport），删去手写 spawn/分帧/拼帧。（2）7 个文件属 Nomi 独有领域与宿主接入胶合，非 MCP 协议层：mcpTransportSchemaFromZod.ts（Zod v3 契约压平为模型兼容超集，SDK 只认 Zod v4 且字节必变）、mcpHttpDesktop.ts（桌面生命周期拉起本机 HTTP）、mcpHttpEndpoint.ts（固定回环地址与 PID 存活防凭据外泄）、mcpHttpListenState.ts（端口冲突 UI 状态）、mcpHostMigration.ts（外部宿主配置迁移与回滚）、mcpHostEntries.ts（各宿主 JSON/TOML 条目解析与所有权分类）、hostConfigWrite.ts（复用 productionRunLock 的同步原子写盘门；不接 proper-lockfile/平台锁原因见 alternativesChecked）。（3）仅剩 1 个手写传输转发桥 mcpHttpBridge.ts 暂留：它在 SDK Transport / StreamableHTTPClientTransport 之上实现协商版本透传、404 会话失效重握手、保活探活与 4 类故障文案；待社区代理 mcp-remote 实测通过或 Claude Desktop 原生支持 Streamable HTTP 后连同旧 stdio 启动器一起退役。另注：mcpAppWidget.ts（SEP-1865 UI 卡片）与 mcpElicitation.ts（2025-11-25 确认形态）不在本条目 14 路径内、本刀不动。",
-      "revisitWhen": "2026-12-13 Meta-Rules Wave A 仅对 6 处既有空 catch 接入 ignoreExpectedError（每文件 +1~2 行 import/回调，未新增协议实现）；待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
+      "revisitWhen": "2026-12-17 MCP 会话归一（docs/plan/2026-12-17-mcp-session-home.md）第一刀：被动目录（握手选项、四个列表、静态面板、被动帧判定）收进共用核 mcpPassiveDiscovery.ts，Nomi 关着时转发口每帧临时起官方 SDK Server 经 InMemoryTransport 本地答（与 SDK v2 legacyStatelessFallback 每请求一实例同法），真调用才冷启并补握手，Nomi HTTP 的后台空闲钟只认真活；净增的是这份唯一目录和冷启判定，不是第二套协议层。第二刀启动器换成转发口、第三刀删回环一跳后，mcpNodeLauncher.ts / mcpStdioServer.ts 退役、会话只在 Nomi HTTP 一处。同日 G4/G6/G9/G10 修复统一收口于官方 SDK 的 onsessioninitialized、server.onerror、onRequestStreamEnd 与 _wrapHandler 在途统计（#2027），同日 G3/G5/G11 修复（动态目录刷新、请求取消透传与资源错误规范化，#2028）继续收口于官方 SDK ResourceNotFoundError 与 AbortSignal 契约（复盘见 docs/engineering/direction-checks/2026-12-17-mcp-catalog-cancel-resources.md），均未新增自研协议层（连同 2026-12-13 MCP Real-Case Opt 与 Relaunch Race 缺陷收口）；待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
     },
     {
       "id": "network-stack",
@@ -2323,6 +2371,30 @@
       "revisitWhen": "React Flow 提供跨 ViewportPortal 的统一 z 管理接口时复查"
     },
     {
+      "id": "canvas-kernel-props",
+      "capability": "画布内核（React Flow）两格扩展口的 Nomi 内容：onError 转渲染层日志主人；ariaLabelConfig 用 Nomi 词典、按画布实际键位写读屏文案",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/reactFlow/canvasKernelProps.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React Flow 默认 onError（上游 createDevWarn：只在 development 下 console.warn，正式版静默）",
+          "source": "https://reactflow.dev/api-reference/react-flow（General Events · onError）"
+        },
+        {
+          "name": "React Flow 默认 ariaLabelConfig（defaultAriaLabelConfig：只有英文，节点说明按内核自己的删除键写，Nomi 设了 deleteKeyCode=null）",
+          "source": "https://reactflow.dev/learn/advanced-use/accessibility（ariaLabelConfig 用于定制与本地化）"
+        },
+        {
+          "name": "tldraw 的 ErrorFallback / ShapeErrorFallback 与 Excalidraw 的宿主控制 theme（同类对照，见 docs/research/2026-10-07-xyflow-reference-implementation-conformance.md）",
+          "source": "https://tldraw.dev/reference/editor/TLEditorComponents"
+        }
+      ],
+      "whyNotIntegrated": "不是自写通用能力：两格都接 React Flow 官方扩展口，本文件只放只有 Nomi 才有的那一半——报错去 Nomi 唯一的渲染层日志主人（rendererLog），读屏文案按 Nomi 画布的实际键位（删除走画布快捷键）写进 Nomi 词典。没有现成件能替代这两份内容。",
+      "revisitWhen": "React Flow 默认 onError 在正式版也上报，或 ariaLabelConfig 改由 i18n 库直接驱动时复查"
+    },
+    {
       "id": "whiteboard-canvas-document-adapter",
       "capability": "单一 Leafer 场景与 Nomi 可编辑白板文档的领域适配：提交/恢复 offsets、assetTransforms、flips，并把截图和局部键盘动作接回同一 editor lease。",
       "status": "justified",
@@ -2618,9 +2690,14 @@
         "electron/ai/onboarding/vendorPriceRequest.ts",
         "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
         "src/workbench/generationCanvas/spend/useSendCost.ts",
-        "src/workbench/generationCanvas/spend/sendCostFormat.ts"
+        "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+        "electron/shared/contracts/vendorPriceTotals.ts"
       ],
       "alternativesChecked": [
+        {
+          "name": "Dinero.js 的 add（同币种才可相加）：规则同形，但它的币种是 ISO 货币，没有「某一家的点数」这种按供应商分开的单位，也没有「估不出 / 下限」计数和「本机跑已知 0」；按单位合计只是一次分组求和，引一个金额库只为分组不值，所以 vendorPriceTotals.sumPricesByUnit 自写这一处分组、格式化仍走 formatMoney / sendCostFormat",
+          "source": "https://www.dinerojs.com/docs/api/mutations/add"
+        },
         {
           "name": "既有目录请求构造：priceQueryFromRequest 复用 selectTaskMapping、applyHeadlessParamDefaults、buildProfileHttpRequest，只从真实请求投影价格规格，不另建一份型号 / 参数目录",
           "source": "electron/ai/onboarding/vendorPriceRequest.ts:1"
@@ -2705,10 +2782,18 @@
         {
           "name": "Fluent UI @fluentui/priority-overflow",
           "source": "docs/engineering/direction-checks/2026-11-21-bar-yield-r3.md#5-p0哪些是我们独有的现成方案有哪些"
+        },
+        {
+          "name": "CSS flex-wrap（整组折行的合法性交浏览器）",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/flex-wrap"
+        },
+        {
+          "name": "CSS Container Queries（@container）",
+          "source": "https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7881958328"
         }
       ],
-      "whyNotIntegrated": "按领域裁决的重要性顺序，多控件多样子；列表溢出组件（Fluent priority-overflow、rc-overflow 等）展开到第一个放不下就停，不跳过放不下的去补放得下的，也不表达摘要整值、方式字、生成字。只自写约 10 行的清单挑法，字体排版与尺寸观察用浏览器。",
-      "revisitWhen": "外框校准一个月改两次以上，或增加另一种让位形状时回到方向复盘。2026-11-24复查。"
+      "whyNotIntegrated": "按领域裁决的重要性顺序，多控件多样子；列表溢出组件（Fluent priority-overflow、rc-overflow 等）展开到第一个放不下就停，不跳过放不下的去补放得下的，也不表达摘要整值、方式字、生成字。只自写约 10 行的清单挑法；不截字、不叠压交浏览器 flex-wrap（2026-12-20 D-1220-bar-wrap-full-name：一行放不下就整组折行，模型名不再省略），字体排版与尺寸观察用浏览器。@container 宽度查询只看容器宽度，无法按内容实宽和领域优先级逐件收起、放回以保持单行。同为 400px，文生视频 + 5s + 生成这一组合用 Seedance 需 382.16px，换成 Seedance 2.5 需 403.20px。Chromium 148 对比 #2099，20/48 组行数不一致，另测 GPT Image 2.6 Flare 在 597/598/599px 下 24/24 组均多折一行。",
+      "revisitWhen": "清单再加一步，或再出一条布局路径时回到方向复盘（docs/engineering/direction-checks/2026-12-17-composer-bar-wrap.md）。2027-01-17复查。"
     },
     {
       "id": "apimart-onboarding-balance",
@@ -2788,6 +2873,152 @@
       ],
       "whyNotIntegrated": "领域约束：用户 2026-09-25 与 2026-11-24 拍板要求生成框以固定屏幕像素宽度钉在节点正下方（反画布缩放）、单选越界时只平移画布不变形生成框，且首进与派生需同时容纳框外标题浮条与下方生成框；没有任何通用图库认识这套混合坐标系的节点外挂生成框。",
       "revisitWhen": "生成框改为标准舞台停靠层或 React Flow 原生支持混合屏幕像素锚点外接盒取景时，删除本适配并迁回内置 fitView。"
+    },
+    {
+      "id": "remote-tristate-contracts",
+      "capability": "跨主进程与渲染层共享的严格异步三态区分联合（RemoteState / CollectionRemoteState / NonEmptyReadonlyArray / assertNever），在类型层区分冷启动未知、加载中、失败保留旧值、主进程确认空目录与非空就绪",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-13-arch-w0a-remote-tristate.md",
+      "paths": [
+        "electron/shared/contracts/remoteState.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "TanStack Query / SWR 异步状态对象：默认将成功空数组与错误状态用平行布尔位表达，无法在不引入运行时库进 Electron 主进程契约层的前提下用非空元组与 EmptyCatalogReason 区分确认空与锁钥/IPC 失败",
+          "source": "https://tkdodo.eu/blog/type-safe-react-query"
+        },
+        {
+          "name": "TypeScript 官方 Narrowing 判别联合与 never 穷举检查：直接采用官方标准语言原语（41 行零依赖类型文件），无需额外第三方状态库",
+          "source": "https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking"
+        },
+        {
+          "name": "React 官方 useSyncExternalStore：用于承载渲染层单一外部 store，不重复造订阅机制",
+          "source": "https://react.dev/reference/react/useSyncExternalStore"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 的模型目录与隐私同意跨 Electron IPC 传输，需要把「主进程健康度确认空（catalog_empty / kind_empty / no_matching_mode）」「钥匙串锁住或 IPC 失败保留 stale」「冷启动未知」作为零运行时依赖的共享契约类型，任何第三方前端请求库都不能直接放进 electron/shared/contracts/ 且不包含 Nomi 的目录确认空领域原因。",
+      "revisitWhen": "若未来 W1-B 跨进程引入统一 IpcResult 与远端状态标准包并原生覆盖非空元组与确认空原因时，合并进该共享契约包。"
+    },
+    {
+      "id": "video-transcript-asset-cache",
+      "capability": "按源文件身份（contentHash 或 file:size:mtimeNs:path）落盘持久化视频语音转写片段，并在不同项目 fps 下直接重投影帧区间而不重跑付费 ASR",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-13-e-edit-slice2b-transcript.md",
+      "paths": [
+        "electron/video/transcriptCache.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "复用 Nomi 现有原子写盘与路径校验基础设施（writeJsonFileAtomic / readJsonFileIfExists / assertProjectPathInsideRoot / ProjectAssetStore）",
+          "source": "electron/jsonFile.ts"
+        },
+        {
+          "name": "复用 Nomi 现有帧率解析与视频切分语义（resolveProjectTranscriptFps 与 shotTimeline TranscriptSegment）",
+          "source": "electron/video/shotTimeline.ts"
+        },
+        {
+          "name": "参考 Descript / Premiere Pro 按源文件身份绑定秒级转写并在时间轴帧率下重投影的设计（方案文档 ★0）",
+          "source": "docs/plan/2026-12-13-e-edit-slice2b-transcript.md"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：通用 KV/HTTP 缓存不认识 Nomi 项目目录隔离边界（必须落在 .nomi/cache/transcripts/、严禁写入 assets/ 污染素材库）、不表达无音轨 no_audio / 无时间戳文本 partial / 未转写 untranscribed 诚实状态，也不负责源文件变更失效与按项目帧率 secondsToFrame 重投影；底层原子落盘、路径越界防线与状态词表已全数复用既有基础设施与单一状态 schema。",
+      "revisitWhen": "项目工程包将所有源媒体派生分析结果统一迁入 SQLite/工程清单索引存储时，合入该统一存储层并删除本模块。"
+    },
+    {
+      "id": "single-shot-model-pref-heal",
+      "capability": "单发文本入口与常驻面板共用可用对话模型偏好自愈，模型下架或停用时自动续任可用默认模型",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-13-agent-ipc-models-and-error-masking.md",
+      "paths": [
+        "src/workbench/ai/resolveUsableAssistantModelPref.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "沿用常驻面板自身目录加载与偏好对账模型列表的形态",
+          "source": "src/workbench/ai/v4/useAgentPanelV4Data.ts"
+        },
+        {
+          "name": "沿用主进程模型目录单一读源与可用性标记",
+          "source": "electron/catalog/catalogStore.ts"
+        },
+        {
+          "name": "对照 pi 的单一默认驱动模型偏好（没有按目录上下架续任与双端分离持久化约束）",
+          "source": "node_modules/@earendil-works/pi-coding-agent/docs/settings.md:30"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：Nomi 同时维护对话文本模型偏好与图片/视频默认生成模型目录；通用设置库不认识 assistantModelPref 下架或停用后的自动续任规则与单发入口静音切换，必须由 1 份薄适配收口全部 4 处单发调用。",
+      "revisitWhen": "主进程将文本模型偏好对账与自动续任下沉为统一目录读口时，删除渲染层该解析器。"
+    },
+    {
+      "id": "onboarding-provider-removal",
+      "capability": "助手提议删除指定模型或整个连接时，在 Nomi 中展示影响范围并在确认后复核目录",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-20-p0-m1-remove-provider-confirm.md",
+      "paths": [
+        "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+        "electron/capabilityCore/modelOnboarding/removalContract.ts",
+        "electron/shared/contracts/providerRemovalConfirm.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "MCP 表单询问由调用方客户端收集并回传答复",
+          "source": "https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation"
+        },
+        {
+          "name": "复用 requestRendererDecision 对收件窗口和回复来源的绑定",
+          "source": "electron/capabilityCore/rendererBridge.ts"
+        },
+        {
+          "name": "复用 confirmDialog 展示危险操作并处理取消",
+          "source": "src/design/confirmDialogStore.ts"
+        },
+        {
+          "name": "复用 mutateCatalog 在同一事务中核对和删除",
+          "source": "electron/catalog/catalogStore.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：外部助手的表单答复无法证明创作者在 Nomi 确认了这一批目标。单删模型要保留连接、密钥和其他模型，整连接删除要说明密钥损失和内置模型恢复条件。主进程须在提交前核对目标、凭据和依赖关系，确认框只接收展示所需的字段。",
+      "revisitWhen": "当目录提供可供设置页和助手共用的删除提案、受信确认及事务内复核接口时，迁入该接口并删除独立的助手删除流程。"
+    },
+    {
+      "id": "catalog-task-result-wait",
+      "capability": "画布生成任务提交之后的查结果等待：按后端时延分档的间隔与软 / 硬时限、429 退避、查询连续失败落「可找回」、每圈往这次运行的心跳栏 / 报数栏各报一次",
+      "status": "justified",
+      "paths": [
+        "src/workbench/generationCanvas/runner/catalogTaskPolling.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "TanStack Query 的 retry / retryDelay / refetchInterval",
+          "source": "https://tanstack.com/query/latest/docs/framework/react/guides/query-retries"
+        },
+        {
+          "name": "p-retry（仓库已装 4.6.2）",
+          "source": "https://github.com/sindresorhus/p-retry"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：一圈圈查的是已经付过钱的任务，等待怎么收尾是花钱语义——查不到不能重发（重发 = 再扣一次），查询连续失败超过 45 秒或到时限要落「可找回」并带上任务回执（免费续查的入口），不是「失败重试 N 次后抛错」；时限按后端分档（本机 ComfyUI / Codex 是分钟级、云图像 API 两分钟）；每一圈的进度按来源写进这次运行的心跳栏与报数栏，并能被这次运行声明的停的路打断。TanStack Query 管界面数据的缓存与重取，重试只覆盖失败、不管「等到终态」和收尾落哪；p-retry 只管失败重试与退避。2026-12-18 从 catalogTaskActions.ts 原样拆出（那边管组请求、发出去），不是这次新写的逻辑。",
+      "revisitWhen": "查结果改由主进程接管（渲染层只订阅运行状态），或供应商改成回调 / 推送时整段删掉"
+    },
+    {
+      "id": "own-surface-click",
+      "capability": "容器（行 / 卡片）onClick 判「点击是否真落在自己 DOM 里且不在行内控件上」：DOM 包含关系 + 一份控件选择器，替换五处手写标签名单",
+      "status": "justified",
+      "paths": [
+        "src/design/ownSurfaceClick.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React 官方 createPortal 说明：portal 内事件按 React 树冒泡到祖先，需用 currentTarget.contains(target) 自行区分",
+          "source": "https://react.dev/reference/react-dom/createPortal"
+        },
+        {
+          "name": "Radix / React Aria 的 Press 事件：只管控件自身的按压，不提供「容器判点击是否落在自己 DOM」",
+          "source": "https://react-spectrum.adobe.com/react-aria/usePress.html"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：分镜行同时是选中目标与一堆内嵌控件和 portal 菜单的宿主，需要一个判定入口让全仓容器共用；现成库只管单个控件的按压，没有「容器点击落点」的等价物，函数仅十来行、零依赖。",
+      "revisitWhen": "React 或 Radix 提供容器级「事件是否来自自身 DOM 子树」的原生判定时替换"
     }
   ]
 }

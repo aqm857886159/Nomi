@@ -12,6 +12,7 @@ import path from 'node:path'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { canvasResetView, switchWorkspace } from './_shell.mjs'
 import { proveProbe, screenshotSettled, waitForVisualQuiescence } from './_assert.mjs'
@@ -27,7 +28,7 @@ const locale = arg('--locale', 'zh-CN'), scheme = arg('--scheme', 'light')
 const measureOnly = process.argv.includes('--measure-only')
 const tag = `${locale === 'en' ? 'en' : 'zh'}-${scheme}`
 const tempRoot = makeTempDir('nomi-icons-f1-')
-const output = path.resolve(arg('--out', path.join(tempRoot, 'shots')))
+const output = walkEvidenceDir()
 const settingsDir = path.join(tempRoot, 'settings'), projectsDir = path.join(tempRoot, 'projects')
 const projectId = 'icons-f1', projectRoot = path.join(projectsDir, projectId)
 fs.mkdirSync(output, { recursive: true }); fs.mkdirSync(settingsDir, { recursive: true })
@@ -119,7 +120,7 @@ async function shot(name, selectors, pad = 16) {
   expect(clip, `${name}：取景的元素一个都没找到`).not.toBeNull()
   const file = path.join(output, `${name}-${tag}.png`)
   await screenshotSettled(win, { path: file, clip })
-  report.screenshots.push(path.relative(repoRoot, file))
+  report.screenshots.push(file)
   for (const entry of pendingHosts.splice(0)) {
     const { rect } = entry.rendered
     const inside = rect.x >= clip.x - 0.5 && rect.y >= clip.y - 0.5 && rect.x + rect.width <= clip.x + clip.width + 0.5 && rect.y + rect.height <= clip.y + clip.height + 0.5
@@ -174,7 +175,7 @@ try {
   empty.push(await measure('empty.states', 'image · selected (full tier)', `${article('composer-image')} [data-node-empty-state][data-empty-tier="full"] svg`, 'empty'))
   await shot('empty-full-selected', [`${article('composer-image')} [data-node-empty-state]`])
   const composer = [
-    await measure('composer.bar', 'reference add tile ＋', `${composerCard} [data-asset-add-tile] > svg`, 'bar'),
+    await measure('composer.bar', 'reference add tile ＋', `${composerCard} :is([data-reference-add-entry], [data-asset-add-tile]) > svg`, 'bar'),
     await measure('composer.bar', 'reference pointer entry', `${composerCard} [data-reference-entry] > svg`, 'bar'),
     await measure('composer.bar', 'parameter summary ▾', `${composerCard} [data-parameter-summary] > svg`, 'corner'),
     await measure('composer.bar', 'prompt tool (first)', `${composerCard} [data-prompt-tool-cluster] button > svg.tabler-icon`, 'tool'),
@@ -227,7 +228,7 @@ try {
 
   fs.writeFileSync(path.join(output, `report-${tag}.json`), `${JSON.stringify(report, null, 2)}\n`)
   if (failures.length > 0) throw new Error(`F1 渲染尺寸不符拍板值（${failures.length} 处）：\n  ${failures.join('\n  ')}`)
-  console.log(`\n${measureOnly ? '量完（不判）' : '全过'}：${report.hosts.length} 个宿主，报告 ${path.relative(repoRoot, path.join(output, `report-${tag}.json`))}`)
+  console.log(`\n${measureOnly ? '量完（不判）' : '全过'}：${report.hosts.length} 个宿主，报告 ${path.join(output, `report-${tag}.json`)}`)
 } finally {
   await run.app.close()
 }

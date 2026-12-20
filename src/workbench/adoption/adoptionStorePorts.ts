@@ -2,7 +2,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { normalizeTimeline } from '../timeline/timelineMath'
 import type { TimelineState } from '../timeline/timelineTypes'
 import type { AdoptionApplyPorts } from './adoptionTypes'
-import { matchFirstVisualAspect } from '../preview/previewAspectRatios'
+import { resolveCompositionAspect } from '../timeline/composition'
 
 export const readWorkbenchTimeline = () => useWorkbenchStore.getState().timeline
 
@@ -23,8 +23,7 @@ export function createWorkbenchAdoptionPorts(): AdoptionApplyPorts {
     commitTimeline(next, base, metadata) {
       const current = useWorkbenchStore.getState()
       if (current.timelineHistory !== history || current.timeline !== base) throw new Error('Timeline session changed')
-      const timeline = normalizeTimeline(next)
-      const previewAspect = matchFirstVisualAspect(base, timeline, current.previewAspect)
+      const timeline = resolveCompositionAspect({ kind: 'visual-commit', previous: base, next: normalizeTimeline(next) })
       const rollback = history.checkpoint(base)
       history.record(base, timeline, { metadata, target: !metadata })
       const head = history.entries.pastStates.at(-1)
@@ -33,13 +32,10 @@ export function createWorkbenchAdoptionPorts(): AdoptionApplyPorts {
         if (base !== expected || state.timelineHistory !== history || history.entries.pastStates.at(-1) !== head) return false
         compensate = undefined
         rollback()
-        useWorkbenchStore.setState({
-          timeline: base,
-          previewAspect: state.previewAspect === previewAspect ? current.previewAspect : state.previewAspect,
-        })
+        useWorkbenchStore.setState({ timeline: base })
         return readWorkbenchTimeline() === base
       }
-      useWorkbenchStore.setState(state => ({ timeline, previewAspect, persistRevision: state.persistRevision + 1 }))
+      useWorkbenchStore.setState(state => ({ timeline, persistRevision: state.persistRevision + 1 }))
     },
     restoreTimeline: base => compensate?.(base) ?? false,
   }

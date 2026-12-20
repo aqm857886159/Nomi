@@ -6,6 +6,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
+import { paidProviderKey, paidProviderKeyHint } from './_paidProviderKey.mjs'
 import { officialPlannerPrice, requestQuote, textUsageCost, CNY_PER_USD } from './g1/c0-real-budget.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { newProjectEntry, collapseAgentPanel } from './_shell.mjs'
@@ -17,7 +18,8 @@ const ANCHOR = 'anchor-xiaohe'
 const BUDGET_CNY = 1
 
 /** Loaded inside the owned Electron main process; real credentials never cross IPC. */
-export function attachAnchorPlanner({ outputDir, allowPaid }) {
+// officialKey 由宿主（付费轨 paidProviderKey）经 app.evaluate 参数交进来：被测 App 的环境里不带供应商密钥（启动器剔掉），主进程自己读不到。
+export function attachAnchorPlanner({ outputDir, allowPaid, officialKey = '' }) {
   const require = createRequire(import.meta.url)
   const { app } = require('electron')
   const compiled = path.join(app.getAppPath(), 'dist-electron')
@@ -38,7 +40,7 @@ export function attachAnchorPlanner({ outputDir, allowPaid }) {
   catalog.vendors.push({ key: VENDOR, name: 'DeepSeek Official', enabled: true, baseUrlHint: 'https://api.deepseek.com', providerKind: 'openai-compatible', authType: 'bearer', createdAt: now, updatedAt: now })
   catalog.models.push({ vendorKey: VENDOR, modelKey: MODEL, labelZh: MODEL, kind: 'text', enabled: true, published: true,
     tokenPricing: { inputPerMTokUsd: price.rates.input, outputPerMTokUsd: price.rates.output, cacheReadPerMTokUsd: price.rates.cached_input }, createdAt: now, updatedAt: now })
-  const secret = allowPaid ? process.env.DEEPSEEK_API_KEY : 'synthetic-prepare-only'
+  const secret = allowPaid ? officialKey : 'synthetic-prepare-only'
   if (!secret) throw Error('ANCHOR_OFFICIAL_CREDENTIAL_REQUIRED')
   catalog.apiKeysByVendor = {
     [VENDOR]: makeApiKeyRecordFromPlain(secret, VENDOR, true, now, now),
@@ -140,6 +142,8 @@ async function run() {
     return replayOfficialOutput(path.resolve(values['replay-output']))
   }
   if (Boolean(values.prepare) === Boolean(values['run-official'])) throw Error('Usage: node tests/ux/anchor-real-planner.mjs (--prepare | --run-official) [--output-dir /absolute/path]')
+  const officialKey = values['run-official'] ? paidProviderKey('DEEPSEEK_API_KEY') : ''
+  if (values['run-official'] && !officialKey) throw Error(paidProviderKeyHint('DEEPSEEK_API_KEY'))
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
   fs.mkdirSync(path.join(root, '.tmp'), { recursive: true })
   const outputDir = values['output-dir'] ? path.resolve(values['output-dir']) : fs.mkdtempSync(path.join(root, '.tmp/anchor-real-planner-'))
@@ -173,7 +177,7 @@ async function run() {
     await app.evaluate(async (_electron, options) => {
       const module = await process.mainModule.require(options.bridge)
       globalThis.__anchorPlanner = module.attachAnchorPlanner(options)
-    }, { bridge, outputDir, allowPaid: Boolean(values['run-official']) })
+    }, { bridge, outputDir, allowPaid: Boolean(values['run-official']), officialKey })
     fs.rmSync(bridge)
     await win.reload({ waitUntil: 'domcontentloaded' })
     expect(await win.evaluate(() => window.nomiDesktop.projects.listAsync())).toEqual([])
@@ -261,7 +265,7 @@ async function run() {
     report.result = 'passed'
   } catch (error) {
     report.result = 'failed'
-    report.error = String(error.stack ?? error).split(process.env.DEEPSEEK_API_KEY || '\0').join('[REDACTED]')
+    report.error = String(error.stack ?? error).split(officialKey || '\0').join('[REDACTED]')
     process.exitCode = 1
   } finally {
     if (launched) {
@@ -371,7 +375,7 @@ async function replayOfficialOutput(sourceDir) {
     report.result = 'passed'
   } catch (error) {
     report.result = 'failed'
-    report.error = String(error.stack ?? error).split(process.env.DEEPSEEK_API_KEY || '\0').join('[REDACTED]')
+    report.error = String(error.stack ?? error).split(paidProviderKey('DEEPSEEK_API_KEY') || '\0').join('[REDACTED]')
     process.exitCode = 1
     await launched?.win.screenshot({ path: path.join(outputDir, 'failure.png') }).catch(() => {})
   } finally {

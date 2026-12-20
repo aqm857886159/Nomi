@@ -1,4 +1,4 @@
-// 付费走查的第二个凭据来源：环境变量里的 APIMart key（2026-10-16）。
+// 付费走查的第二个凭据来源：环境变量里的 APIMart / Metaso key。
 //
 // 为什么存在：付费走查原来只有一条路——从用户**真实资料目录**拷凭据进隔离副本（_realProfile.mjs）。
 // 有些会话（协调线、云端、没有真实资料的机器）按纪律不碰真实资料，却手里有一把专给验收用的 APIMart key。
@@ -17,32 +17,31 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 
 import { expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { openModelSettings } from './_shell.mjs'
+import { closeSettings, openModelSettings } from './_shell.mjs'
 
 export const ENV_KEY_VAR = 'APIMART_API_KEY'
 export const ENV_KEY_VENDOR = 'apimart'
+export const METASO_ENV_KEY_VAR = 'METASO_API_KEY'
+export const METASO_ENV_KEY_VENDOR = 'metaso'
 export const REDACTED = '[REDACTED]'
 
 /** 把环境变量读成 key（去首尾空白）；没设 / 全空白 = ''。 */
-export function envKeyOf(env = process.env) {
-  return typeof env[ENV_KEY_VAR] === 'string' ? env[ENV_KEY_VAR].trim() : ''
+export function envKeyOf(env = process.env, variable = ENV_KEY_VAR) {
+  return typeof env[variable] === 'string' ? env[variable].trim() : ''
 }
 
-/**
- * 这一场付费走查的凭据从哪来（纯判据）。设了 APIMART_API_KEY 才走 env-key；
- * 没设时是 real-profile——和这个模块出现之前一字不差。
- */
+/** 只要提供了一把环境变量凭据，就不再从真实资料补其他供应商的凭据。 */
 export function paidCredentialSource(env = process.env) {
-  return envKeyOf(env) ? 'env-key' : 'real-profile'
+  return ENV_KEY_VENDORS.some(({ variable }) => envKeyOf(env, variable)) ? 'env-key' : 'real-profile'
 }
 
 /**
  * key 的形状检查。太短的串做「整串替换」会把正常文本一起抹掉，空白会让整串匹配失效；
  * 报错时**不回显** key 本身。
  */
-export function assertUsableEnvKey(key) {
+export function assertUsableEnvKey(key, variable = ENV_KEY_VAR) {
   if (key.length < 8 || /\s/.test(key)) {
-    throw new Error(`${ENV_KEY_VAR} 的值形状不对（至少 8 位、不含空白）——不回显它，请重新核对环境变量`)
+    throw new Error(`${variable} 的值形状不对（至少 8 位、不含空白）——不回显它，请重新核对环境变量`)
   }
   return key
 }
@@ -100,16 +99,19 @@ export function filesContainingSecret(dir, secrets) {
 /** 跑完核一遍：证据目录里不能有 key；有就抛（只说哪些文件，不说内容）。 */
 export function assertNoSecretOnDisk(dir, secrets) {
   const hits = filesContainingSecret(dir, secrets)
-  if (hits.length) throw new Error(`key 泄漏进了证据目录（${hits.length} 个文件）：${hits.join('、')}——立即删掉这些文件并更换这把 key`)
+  if (hits.length) throw new Error(`key 泄漏进了证据目录（${hits.length} 个文件）：${redact(hits.join('、'), secrets)}——立即删掉这些文件并更换这把 key`)
 }
 
-/**
- * 出网放行名单用的「目录」：env-key 路没有真实资料目录可读，APIMart 只有一个 API 源（裸 baseUrl，
- * electron/catalog/apimartVendor.ts 的 APIMART_VENDOR_SEED.baseUrl；单测核对两者一致），
- * 成品下载域名走 _paidNetwork.mjs 的 VENDOR_RESULT_DOMAINS。
- */
+// 首页的 APIMart 快捷入口只在没有账号时出现，混合接入必须先走它。名单和替身共用产品种子。
+const { APIMART_VENDOR_SEED } = tsxRequire('../../electron/catalog/apimartVendor.ts', import.meta.url)
+const { METASO_VENDOR_SEED } = tsxRequire('../../electron/catalog/metasoVendor.ts', import.meta.url)
+export const ENV_KEY_VENDORS = Object.freeze([
+  { seed: APIMART_VENDOR_SEED, variable: ENV_KEY_VAR, connect: connectApimartThroughVisibleUi },
+  { seed: METASO_VENDOR_SEED, variable: METASO_ENV_KEY_VAR, connect: connectMetasoThroughVisibleUi },
+])
+
 export const ENV_KEY_ALLOW_CATALOG = Object.freeze({
-  vendors: [{ key: ENV_KEY_VENDOR, baseUrlHint: 'https://api.apimart.ai' }],
+  vendors: ENV_KEY_VENDORS.map(({ seed }) => ({ key: seed.key, baseUrlHint: seed.baseUrl })),
   mappings: [],
 })
 
@@ -134,42 +136,50 @@ const STEP_MS = stationTimeout({ operations: 1 })
  * 返回只含事实、不含 key 的小对象，给报告用。`stopAfterSave`：只做到「保存」为止（演练用）。
  */
 export async function connectApimartThroughVisibleUi(win, { apiKey, textModelKey, requiredModels = [], stopAfterSave = false }) {
-  assertUsableEnvKey(apiKey)
+  const brain = textModelKey && !requiredModels.some(item => item.vendorKey === ENV_KEY_VENDOR && item.modelKey === textModelKey)
+    ? [{ vendorKey: ENV_KEY_VENDOR, modelKey: textModelKey }] : []
+  return connectThroughVisibleUi(win, ENV_KEY_VENDOR, apiKey, [...requiredModels, ...brain], stopAfterSave)
+}
+
+export async function connectMetasoThroughVisibleUi(win, { apiKey, requiredModels = [], stopAfterSave = false }) {
+  return connectThroughVisibleUi(win, METASO_ENV_KEY_VENDOR, apiKey, requiredModels, stopAfterSave)
+}
+
+async function connectThroughVisibleUi(win, vendorKey, apiKey, want, stopAfterSave) {
+  assertUsableEnvKey(apiKey, vendorKey === ENV_KEY_VENDOR ? ENV_KEY_VAR : METASO_ENV_KEY_VAR)
   const secrets = [apiKey]
   try {
     await openModelSettings(win, { label: '接入：打开模型设置', timeout: STEP_MS })
     const home = win.locator('[data-model-settings-page="home"]').first()
     await home.waitFor({ state: 'visible', timeout: STEP_MS })
-    const available = home.locator(`[data-model-home-available="${ENV_KEY_VENDOR}"]`).first()
-    await available.waitFor({ state: 'visible', timeout: STEP_MS })
-    await available.click()
+    const keyPage = win.locator(`[data-key-only-vendor="${vendorKey}"]`).first()
     const connectPage = win.locator('[data-apimart-connect-page]').first()
-    const legacyKeyPage = win.locator(`[data-key-only-vendor="${ENV_KEY_VENDOR}"]`).first()
-    await Promise.race([
-      connectPage.waitFor({ state: 'visible', timeout: STEP_MS }),
-      legacyKeyPage.waitFor({ state: 'visible', timeout: STEP_MS }),
-    ])
-    let usedBigConnectPage = false
-    if (await connectPage.isVisible().catch(() => false)) {
-      usedBigConnectPage = true
+    if (vendorKey === METASO_ENV_KEY_VENDOR) {
+      await home.locator('[data-model-home-action="other-ways"]').click({ timeout: STEP_MS })
+      await win.locator('[data-model-home-action="more-builtin"]').click({ timeout: STEP_MS })
+      await win.locator('[data-builtin-platform="metaso"]').click({ timeout: STEP_MS })
+      await keyPage.waitFor({ state: 'visible', timeout: STEP_MS })
+    } else {
+      await home.locator(`[data-model-home-available="${ENV_KEY_VENDOR}"]`).first().click({ timeout: STEP_MS })
+      await connectPage.or(keyPage).first().waitFor({ state: 'visible', timeout: STEP_MS })
+    }
+    if (vendorKey === ENV_KEY_VENDOR && await connectPage.isVisible()) {
       const keyInput = connectPage.locator('#apimart-connect-key-input').first()
       await keyInput.fill(apiKey)
       await keyInput.press('Enter')
       await connectPage.waitFor({ state: 'detached', timeout: STEP_MS })
     } else {
-      const keyInput = legacyKeyPage.locator(`#key-only-${ENV_KEY_VENDOR}`).first()
-      if (!(await keyInput.isDisabled().catch(() => true))) {
+      const keyInput = keyPage.locator(`#key-only-${vendorKey}`).first()
+      if (vendorKey === METASO_ENV_KEY_VENDOR || !(await keyInput.isDisabled())) {
         await keyInput.fill(apiKey)
-        await legacyKeyPage.getByRole('button', { name: /保存|Save/i }).first().click()
+        await keyPage.getByRole('button', { name: /保存|Save/i }).first().click()
       }
-      await legacyKeyPage.locator('[data-key-only-success]').waitFor({ state: 'visible', timeout: STEP_MS })
+      await keyPage.locator('[data-key-only-success]').waitFor({ state: 'visible', timeout: STEP_MS })
     }
     // 只演练「填 key → 保存」：key 已存住就停。
-    if (stopAfterSave) return { vendorKey: ENV_KEY_VENDOR, keySaved: true, viaVisibleOnboarding: true }
+    if (stopAfterSave) return { vendorKey, keySaved: true, viaVisibleOnboarding: true }
     // D-1117-delete-verification：保存只存 key，有请求格式的预置模型存下即可用，没有「继续验证 → 认证」那一半可补。
     // 被授权的模型和大脑这一刻就该都能用；不能用就在花钱前红（一分钱没花）。问被测 App 自己那份可用性投影，不猜。
-    const brain = textModelKey ? [{ vendorKey: ENV_KEY_VENDOR, modelKey: textModelKey }] : []
-    const want = [...requiredModels, ...brain.filter((item) => !requiredModels.some((model) => model.vendorKey === item.vendorKey && model.modelKey === item.modelKey))]
     // listModels 是异步 IPC（返回 Promise）：用 expect.poll 真正等它，不然 `.find` 落在 Promise 上、永远判成「不可用」。
     const usable = await expect.poll(() => win.evaluate(async (items) => {
       const rows = (await window.nomiDesktop?.modelCatalog?.listModels?.({})) || []
@@ -177,10 +187,8 @@ export async function connectApimartThroughVisibleUi(win, { apiKey, textModelKey
     }, want), { timeout: STEP_MS }).toBe(true).then(() => true, () => false)
     if (!usable) throw new Error(`保存 key 之后这些模型没有全部可用：${want.map((item) => `${item.vendorKey}/${item.modelKey}`).join('、')}（没有验证这一步可补；一分钱没花）`)
     await win.evaluate(() => window.dispatchEvent(new CustomEvent('nomi-model-catalog-changed')))
-    if (!usedBigConnectPage && await win.locator('[data-settings-close]').first().isVisible().catch(() => false)) {
-      await win.locator('[data-settings-close]').first().click()
-    }
-    return { vendorKey: ENV_KEY_VENDOR, keySaved: true, usableModels: want.map((item) => item.modelKey), viaVisibleOnboarding: true }
+    await closeSettings(win)
+    return { vendorKey, keySaved: true, usableModels: want.map((item) => item.modelKey), viaVisibleOnboarding: true }
   } catch (error) {
     throw redactedError(error, secrets)
   }

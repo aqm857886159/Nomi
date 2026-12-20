@@ -5,7 +5,7 @@
 // 住主进程这一侧，不进 `electron/shared/`：能进浏览器的只有 shared，渲染层只用转换函数，用不上判据；
 // 而校验器是 CJS 生成物，渲染层的依赖图里不许有它（`.dependency-cruiser.mjs` 的 R-B7）。
 import schemaValidator from "./modelSchemaMetaValidator.generated.cjs";
-import { escapePointer, isObject, type JsonSchemaObject } from "../shared/agentCapabilities/modelVisibleJsonSchema";
+import { escapePointer, isObject, resolveSchemaPointer, type JsonSchemaObject } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 
 // One common profile, derived from these sources, never a provider/model switch:
 // https://developers.openai.com/api/docs/guides/structured-outputs#supported-schemas
@@ -30,7 +30,7 @@ const SUPPORTED_FORMATS = new Set(["date-time", "time", "date", "duration", "ema
 // https://ajv.js.org/security.html#content-security-policy
 
 /** Standards whitelist: generation and inventory ratchet import this exact function. */
-export function collectStandardSchemaFailures(json: JsonSchemaObject, pointer: string, out: string[]): void {
+export function collectStandardSchemaFailures(json: JsonSchemaObject, pointer: string, out: string[], profile: "internal" | "mcp" = "internal"): void {
   if (!isObject(json)) { out.push(`${pointer || "(root)"} model parameters require an object schema`); return; }
   try {
     JSON.stringify(json, (_key, value: unknown) => {
@@ -42,12 +42,21 @@ export function collectStandardSchemaFailures(json: JsonSchemaObject, pointer: s
   if (!schemaValidator(json)) {
     for (const error of schemaValidator.errors ?? []) out.push(`${pointer || "(root)"}${error.instancePath} ${error.message}`);
   }
+  // JSON Schema 2020-12 §10.2.2. MCP clients can validate conditional keys
+  // beside the object signature. Model providers keep the common subset.
+  if (profile === "mcp" && json.$ref) out.push("MCP root $ref hides the tool signature from clients");
   const schemaNodes = new Set<unknown>();
   const referenceTargets: Array<{ target: unknown; at: string }> = [];
   const visit = (node: unknown, at: string): void => {
     if (!isObject(node)) return;
     schemaNodes.add(node);
     for (const key of Object.keys(node)) {
+      if (profile === "mcp" && ["if", "then", "else"].includes(key)) {
+        if (!isObject(node[key])) out.push(`${at}/${key} requires a schema object`);
+        if (!node.if || !node.then) out.push(`${at} requires both if and then`);
+        visit(node[key], `${at}/${key}`);
+        continue;
+      }
       if (!SUPPORTED_SCHEMA_KEYWORDS.has(key)) out.push(`${at || "(root)"}/${key} outside the common model schema profile (${OPENAI_SCHEMAS})`);
     }
     if (Array.isArray(node.enum) && node.enum.length === 0) out.push(`${at}/enum requires at least one documented choice`);
@@ -62,15 +71,9 @@ export function collectStandardSchemaFailures(json: JsonSchemaObject, pointer: s
     if (Array.isArray(node.anyOf) && node.anyOf.some(child => !isObject(child))) out.push(`${at}/anyOf requires schema objects`);
     if (node.format !== undefined && !SUPPORTED_FORMATS.has(String(node.format))) out.push(`${at}/format is not in the documented format list`);
     if (typeof node.$ref === "string") {
-      try {
-        if (!node.$ref.startsWith("#")) throw new Error("external reference");
-        const fragment = decodeURIComponent(node.$ref.slice(1));
-        if (fragment && !fragment.startsWith("/")) throw new Error("non-pointer reference");
-        const target = fragment ? fragment.slice(1).split("/").reduce<unknown>((value, token) =>
-          isObject(value) || Array.isArray(value) ? (value as JsonSchemaObject)[token.replace(/~1/g, "/").replace(/~0/g, "~")] : undefined, json) : json;
-        if (!isObject(target)) throw new Error("missing target");
-        referenceTargets.push({ target, at });
-      } catch { out.push(`${at}/$ref must resolve to a local schema`); }
+      const target = resolveSchemaPointer(json, node.$ref);
+      if (target) referenceTargets.push({ target, at });
+      else out.push(`${at}/$ref must resolve to a local schema`);
     }
     for (const key of ["properties", "$defs"]) {
       if (isObject(node[key])) for (const [name, child] of Object.entries(node[key])) {

@@ -29,7 +29,8 @@ type ResolvedTransitionEdge = {
   durationFrames: number
 }
 
-function collectRenderableTransitionEdges(timeline: TimelineState): ResolvedTransitionEdge[] {
+export function collectRenderableTransitionEdges(timeline: TimelineState): ResolvedTransitionEdge[] {
+  if (!timeline.transitions?.length) return []
   const visualClips = timeline.tracks.flatMap((track, trackIndex) =>
     track.type === 'audio' ? [] : track.clips.map((clip) => ({ clip, trackIndex })),
   )
@@ -38,7 +39,7 @@ function collectRenderableTransitionEdges(timeline: TimelineState): ResolvedTran
   const incoming = new Set<string>()
   const edges: ResolvedTransitionEdge[] = []
 
-  for (const transition of timeline.transitions ?? []) {
+  for (const transition of timeline.transitions) {
     if (transition.type !== 'dissolve' && transition.type !== 'fade') continue
     const from = byClipId.get(transition.fromClipId)
     const to = byClipId.get(transition.toClipId)
@@ -58,7 +59,7 @@ function collectRenderableTransitionEdges(timeline: TimelineState): ResolvedTran
   return edges
 }
 
-function resolveOpacities(
+export function resolveOpacities(
   type: TimelineTransition['type'],
   progress: number,
 ): Pick<ResolvedTimelineTransition, 'outgoingOpacity' | 'incomingOpacity' | 'backdrop'> {

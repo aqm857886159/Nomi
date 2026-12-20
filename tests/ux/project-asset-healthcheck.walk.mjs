@@ -15,23 +15,20 @@ import { createRequire } from 'node:module'
 import { spawnSync } from 'node:child_process'
 import http from 'node:http'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { switchWorkspace } from './_shell.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const root = makeTempDir('nomi-healthcheck-')
 const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
 const projectId = 'asset-healthcheck-walk'
 const projectRoot = path.join(projectsDir, `healthcheck-${projectId}`)
-const outDir = path.join(repoRoot, '.project-asset-healthcheck-lab')
+const outDir = walkEvidenceDir()
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
-fs.mkdirSync(outDir, { recursive: true })
 
 let passed = 0
 function assert(cond, label) {
@@ -41,7 +38,7 @@ function assert(cond, label) {
 }
 
 // —— 造一个真 h264 mp4，用临时 http server 供给（冒充厂商 CDN 临时直链）——
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const mp4Path = path.join(root, 'cdn-video.mp4')
 const encode = spawnSync(
   ffmpegPath,

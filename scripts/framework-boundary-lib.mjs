@@ -6,10 +6,12 @@
 //   登记表（docs/engineering/framework-boundaries.json）声明「框架提供了什么能力」→
 //   「仓库里出现哪些符号/路径就说明我们自己又写了一份」；
 //   基线（scripts/framework-boundary-baseline.json）把现存的自研版本登记成**债**，只减不增，
-//   每条债必须绑一份收敛方案文档和一个到期日——到期不清零就报红。
+//   每条债必须绑一份收敛方案文档和一个到期日——过期未清由夜跑汇总报红。
 //
 // 为什么身份要带命中数而不是只带路径：只存路径会放过「删掉这文件里的一处、同 commit 再加一处」。
 // 为什么不存行号：行号随无关改动漂移，会让基线天天要改，改多了就没人看了。
+
+import { assessDebt, debtOf } from './lib/datedDebts.mjs'
 
 const IDENTITY_SEPARATOR = '::'
 
@@ -85,6 +87,23 @@ export function validateRegistry(registry) {
         if (typeof rule.why !== 'string' || !rule.why.trim()) {
           errors.push(`${label}/${ruleId}: why 必须写清「自研它会失去框架的什么」`)
         }
+        if (rule.allow !== undefined) {
+          const nonEmpty = value => typeof value === 'string' && value.trim().length > 0
+          if (!Array.isArray(rule.allow) || !rule.allow.length) {
+            errors.push(`${label}/${ruleId}: allow 必须是非空数组`)
+          } else {
+            for (const [index, entry] of rule.allow.entries()) {
+              const key = `${label}/${ruleId}: allow[${index}]`
+              if (!nonEmpty(entry?.file)) errors.push(`${key}.file 必须是非空字符串`)
+              if (!Number.isInteger(entry?.maxHits) || entry.maxHits < 1) errors.push(`${key}.maxHits 必须是正整数`)
+              if (!nonEmpty(entry?.why)) errors.push(`${key}.why 必须是非空字符串`)
+              const names = entry?.withinFunctions
+              if (names !== undefined && (!Array.isArray(names) || !names.length || !names.every(nonEmpty))) {
+                errors.push(`${key}.withinFunctions 必须是非空字符串组成的非空数组`)
+              }
+            }
+          }
+        }
         try {
           new RegExp(rule.pattern, 'g')
         } catch {
@@ -94,6 +113,17 @@ export function validateRegistry(registry) {
     }
   }
   return errors
+}
+
+// 只认顶格具名函数和顶格闭括号，无法定位时不放行。
+function enclosingTopLevelFunction(source, index) {
+  let name = null
+  for (const line of source.slice(0, index).split('\n')) {
+    const declaration = /^(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/.exec(line)
+    if (declaration) name = declaration[1]
+    if (/^}/.test(line)) name = null
+  }
+  return name
 }
 
 /**
@@ -109,13 +139,20 @@ export function scanSources(sources, registry) {
         for (const [file, raw] of sources) {
           if (!capability.scope.some((prefix) => file.startsWith(prefix))) continue
           const source = stripComments(raw)
+          const allowEntry = rule.allow?.find(e => e.file === file)
+          let allowed = 0
           pattern.lastIndex = 0
           let match
           let count = 0
           let firstLine = 0
           while ((match = pattern.exec(source)) !== null) {
-            count += 1
-            if (count === 1) firstLine = source.slice(0, match.index).split('\n').length
+            if (allowEntry && allowed < allowEntry.maxHits
+              && (!allowEntry.withinFunctions || allowEntry.withinFunctions.includes(enclosingTopLevelFunction(source, match.index)))) {
+              allowed += 1
+            } else {
+              count += 1
+              if (count === 1) firstLine = source.slice(0, match.index).split('\n').length
+            }
             if (match[0] === '') pattern.lastIndex += 1
           }
           if (count === 0) continue
@@ -177,19 +214,19 @@ export function advisoryCapabilityHits({ files, watchWords, exemptions = new Set
   return notices
 }
 
-const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/
-
 /**
- * 棘轮比对。四种红：
+ * 棘轮比对，返回 `{ errors, dueSoon }`。四种红：
  *   ① 新增一份自研版本（命中不在债里）——这就是本门岗存在的理由；
  *   ② 同一处债变多（命中数超过登记数）——挡住「修一处、同 commit 加一处」；
  *   ③ 债已经还了/变少了，基线没跟着降——棘轮只减不增，降了必须写回来；
- *   ④ 债过期（due < today）或登记不全（缺 plan/due）——登记是有时限的收敛承诺，不是永久豁免（R28）。
+ *   ④ 登记不全或无效（plan/due）——登记是有时限的收敛承诺，不是永久豁免（R28）。
+ * 14 天内到期或已过期的债进 dueSoon（只警告、不判红）——到期判定只认 scripts/lib/datedDebts.mjs 的 assessDebt 一处。
  */
 export function evaluate({ hits, baseline, today }) {
   const errors = []
+  const dueSoon = []
   const debt = baseline?.debt
-  if (!Array.isArray(debt)) return ['基线的 debt 必须是数组']
+  if (!Array.isArray(debt)) return { errors: ['基线的 debt 必须是数组'], dueSoon }
   const byIdentity = new Map()
   for (const entry of debt) {
     const identity = entry?.identity
@@ -202,11 +239,9 @@ export function evaluate({ hits, baseline, today }) {
     if (typeof entry.plan !== 'string' || !entry.plan.trim()) {
       errors.push(`${identity}: plan 必须指向收敛方案文档（欠账没有方案 = 永久豁免）`)
     }
-    if (typeof entry.due !== 'string' || !DATE_SHAPE.test(entry.due)) {
-      errors.push(`${identity}: due 必须是 YYYY-MM-DD 到期日`)
-    } else if (entry.due < today) {
-      errors.push(`${identity}: 债已于 ${entry.due} 到期仍未清（方案 ${entry.plan}）——要么清掉，要么带理由重定到期日`)
-    }
+    const due = assessDebt(debtOf.baseline(entry), today)
+    if (due.error) errors.push(due.error)
+    if (due.warning) dueSoon.push(due.warning)
     byIdentity.set(identity, entry)
   }
   for (const hit of hits.values()) {
@@ -231,7 +266,7 @@ export function evaluate({ hits, baseline, today }) {
       errors.push(`${identity}: 命中数已降到 ${hit.hits}，基线仍写 ${entry.hits} —— 请把基线降到 ${hit.hits}`)
     }
   }
-  return errors
+  return { errors, dueSoon }
 }
 
 // ─── 第二份必交物：参考实现逐层对照（R29，2026-09-07 用户拍板）───────────────────
@@ -287,7 +322,7 @@ function debtIndex(registry) {
   return { index, errors }
 }
 
-function checkDebtEntry(entry, today, errors) {
+function checkDebtEntry(entry, today, errors, dueSoon) {
   const id = entry.id
   if (typeof entry.doc !== 'string' || !entry.doc.trim()) {
     errors.push(`${id}: 债条目的 doc 必须指向那份对照文档将要落到的路径（欠账要指得出交付物）`)
@@ -295,12 +330,9 @@ function checkDebtEntry(entry, today, errors) {
   if (typeof entry.why !== 'string' || !entry.why.trim()) {
     errors.push(`${id}: 债条目的 why 必须写清「为什么现在还没出这张表」`)
   }
-  if (typeof entry.due !== 'string' || !DATE_ONLY.test(entry.due)) {
-    errors.push(`${id}: 债条目的 due 必须是 YYYY-MM-DD 到期日（登记是有时限的承诺，不是永久豁免）`)
-  } else if (entry.due < today) {
-    errors.push(`${id}: 参考实现对照已于 ${entry.due} 到期仍未交（约定落点 ${entry.doc}）`
-      + '——要么把表交出来，要么带理由重定到期日')
-  }
+  const due = assessDebt(debtOf.reference(entry), today)
+  if (due.error) errors.push(due.error)
+  if (due.warning) dueSoon.push(due.warning)
 }
 
 /** 版本比较只做「数字段逐位比大小」，够用且不引依赖；比不动就当没落后（宁可漏报也不误报）。 */
@@ -345,14 +377,16 @@ export function checkConformanceDoc({ id, doc, layers, source }) {
  * `docExists(path) -> boolean`、`readDoc(path) -> string`、`installedVersions` = { 包名: 已装版本 }。
  * 全部由调用方注入，测试才能喂一个不存在的仓库跑完整判据（门岗自己的测试不许依赖真实存量）。
  *
- * 红：登记框架既没有 referenceConformance 又不在债里 / 债缺 doc·why·due 或已过期 /
+ * 红：登记框架既没有 referenceConformance 又不在债里 / 债缺 doc·why·due 或日期非法 /
  *     两边同时登记 / 已交的那份缺字段、文档不存在、文档缺层或缺列 / 裁剪出了九层之外的层 /
  *     capabilityInventory 里的包既没被任何框架覆盖又没登记成债。
- * 黄（advisory）：登记的 upstreamVersion 落后于 node_modules 里实装的版本。
+ * 黄（advisory）：登记的 upstreamVersion 落后于 node_modules 里实装的版本（warnings）；
+ *     债已过期或 14 天内到期（dueSoon，判定见 scripts/lib/datedDebts.mjs）。
  */
 export function evaluateReferenceConformance({ registry, today, docExists, readDoc, installedVersions = {} }) {
   const errors = []
   const warnings = []
+  const dueSoon = []
   const frameworks = Array.isArray(registry?.frameworks) ? registry.frameworks : []
   const { index: debt, errors: debtErrors } = debtIndex(registry)
   errors.push(...debtErrors)
@@ -369,7 +403,7 @@ export function evaluateReferenceConformance({ registry, today, docExists, readD
       errors.push(`${id}: 既登记成债又声称已交（referenceConformance 与 referenceConformanceDebt 只能有一边）`)
       continue
     }
-    if (owed) { checkDebtEntry(owed, today, errors); continue }
+    if (owed) { checkDebtEntry(owed, today, errors, dueSoon); continue }
     if (!declared || typeof declared !== 'object') {
       errors.push(`${id}: 缺 referenceConformance —— 接框架的第二份必交物是「参考实现逐层对照」`
         + '（把它自带的 coding agent / 官方 example 逐层拆开摆在旁边）。'
@@ -418,7 +452,7 @@ export function evaluateReferenceConformance({ registry, today, docExists, readD
         + ' —— 出表或登记进 referenceConformanceDebt 绑到期日')
       continue
     }
-    checkDebtEntry(owed, today, errors)
+    checkDebtEntry(owed, today, errors, dueSoon)
   }
 
   const known = new Set([...frameworks.map((framework) => framework?.id), ...(Array.isArray(inventory) ? inventory : [])])
@@ -428,5 +462,5 @@ export function evaluateReferenceConformance({ registry, today, docExists, readD
         + ' —— 债只能欠在真实存在的东西上（清掉的债要从这里删，棘轮只减不增）')
     }
   }
-  return { errors, warnings }
+  return { errors, warnings, dueSoon }
 }

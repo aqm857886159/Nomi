@@ -43,9 +43,7 @@ let webp: Buffer;
 beforeAll(() => {
   jpeg = encode("base.jpg", ["-q:v", "3"]);
   png = encode("base.png");
-  // 随包 ffmpeg 在 macOS arm64（@ffmpeg-installer 4.4）上没有 WebP 编码器，只有解码器——
-  // 当场编码只在 Linux CI 上成立，Mac 本机一跑就红（2026-10-18）。所以 WebP 用一张提交进仓库的
-  // 真 libwebp 产物（testsrc2 512×512，PIL/libwebp quality 75），被测的解码一侧照样走随包 ffmpeg。
+  // 固定 libwebp 样本（testsrc2 512×512，PIL/libwebp quality 75），跨平台只验证 ffmpeg-static b6.1.1 的解码。
   webp = fs.readFileSync(new URL("./__fixtures__/testsrc2-512.webp", import.meta.url));
 });
 

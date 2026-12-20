@@ -1,14 +1,13 @@
 import React from 'react'
 import { getViewportForBounds } from '@xyflow/react'
 import { useWorkbenchStore } from '../../workbenchStore'
-import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { getUndoJournalGeneration } from '../events/canvasPatchHistory'
-import { arrivalBounds, nextUnseenArrivals, resolveArrivalHint, type ArrivalHint } from '../components/canvasArrivalModel'
+import { arrivalBounds, composerOverflowSide, nextComposerWatch, nextUnseenArrivals, resolveArrivalHint, type ArrivalHint, type ComposerWatch } from '../components/canvasArrivalModel'
 import { CANVAS_MIN_ZOOM, fitPaddingFromRatio, type CanvasFitRect } from '../model/canvasFitBounds'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { resolveFreeViewRect, type FocusViewRect } from './focusViewportRecovery'
-import { fitEditingBounds, selectedEditor } from './selectionComposerViewport'
+import type { FocusViewRect } from './focusViewportRecovery'
+import { composerMounted, composerScreenRect, editingView, fitEditingBounds, selectedEditor, selectionRevealMode, stageView } from './selectionComposerViewport'
 
 type FlowViewport = { x: number; y: number; zoom: number }
 
@@ -33,27 +32,41 @@ export function resolveArrivalViewport(input: {
  * 点提示 = 用户要它动：先切到那个分类（若不在），再用定位动画把那一批框进扣掉浮层后的自由区
  * （若包含当前唯一选中的节点，一并留出其生成框与顶部浮条空位，避免底栏压住左下角缩放条 / 底部工具条）；
  * 缩放不放大（只在装不下时缩小）。这是这个画布上仅有的几条「程序移动视口」之一，且只由这一次点击触发。
+ *
+ * 同一颗胶囊还管「生成框被挡」（判据与触发时刻见 canvasArrivalModel.ts `nextComposerWatch` / `composerOverflowSide`）：
+ * 新到的节点没看见时说新节点；节点看得见、只是它的生成框伸出舞台被裁掉时说「生成面板在下方」，点了同样框过去。
  */
 export function useCanvasArrivalHint(input: {
   ready: boolean
   allNodes: readonly GenerationCanvasNode[]
   activeCategoryId: string
-  liveViewport: FlowViewport
+  getViewport: () => FlowViewport
+  viewportSettleVersion: number
   stageSize: { width: number; height: number }
   animateViewportTo: (zoom: number, offset: { x: number; y: number }, duration?: number) => void
   hostRef?: React.RefObject<HTMLDivElement | null>
 }): { hint: ArrivalHint | null; goToArrivals: () => void } {
-  const { ready, allNodes, activeCategoryId, liveViewport, stageSize, animateViewportTo, hostRef } = input
+  const { ready, allNodes, activeCategoryId, getViewport, viewportSettleVersion, stageSize, animateViewportTo, hostRef } = input
   const setActiveCategoryId = useWorkbenchStore((state) => state.setActiveCategoryId)
+  const selectedIds = useGenerationCanvasStore((state) => state.selectedNodeIds)
+  const selectedId = selectedIds.length === 1 ? selectedIds[0]! : null
+  const composerWatchRef = React.useRef<ComposerWatch | null>(null)
+  const [composerHint, setComposerHint] = React.useState<ArrivalHint | null>(null)
+  // 刚盯上时生成框往往还没挂上：等它挂上再量（有期限，同 useSelectionComposerPan 等首帧的 500ms），不拿估高去判。
+  const composerWaitRef = React.useRef(0)
+  const [composerFrame, setComposerFrame] = React.useState(0)
   const baselineRef = React.useRef<{ generation: number; ids: Set<string> } | null>(null)
   const [unseen, setUnseen] = React.useState<string[]>([])
   const unseenRef = React.useRef(unseen)
   unseenRef.current = unseen
-  const visible = React.useMemo(() => (
-    stageSize.width > 0 && stageSize.height > 0 && liveViewport.zoom > 0
+  const visible = React.useMemo(() => {
+    const liveViewport = getViewport()
+    return stageSize.width > 0 && stageSize.height > 0 && liveViewport.zoom > 0
       ? { x: -liveViewport.x / liveViewport.zoom, y: -liveViewport.y / liveViewport.zoom, width: stageSize.width / liveViewport.zoom, height: stageSize.height / liveViewport.zoom }
       : null
-  ), [liveViewport.x, liveViewport.y, liveViewport.zoom, stageSize.height, stageSize.width])
+  // viewportSettleVersion triggers recompute cleanly only after pan/zoom/animation settles.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [getViewport, stageSize.height, stageSize.width, viewportSettleVersion])
 
   React.useEffect(() => {
     if (!ready) {
@@ -64,14 +77,49 @@ export function useCanvasArrivalHint(input: {
     const generation = getUndoJournalGeneration()
     const baseline = baselineRef.current && baselineRef.current.generation === generation ? baselineRef.current.ids : null
     const next = nextUnseenArrivals({ previousIds: baseline, unseen: baseline ? unseenRef.current : [], nodes: allNodes, activeCategoryId, visible })
+    const selected = selectedId ? allNodes.find((node) => node.id === selectedId) ?? null : null
+    const arrivedUnrevealed = Boolean(selected && baseline && !baseline.has(selected.id)
+      && selectionRevealMode(selected.id, [], useGenerationCanvasStore.getState().edges) === null)
+    const previousWatch = composerWatchRef.current
+    composerWatchRef.current = nextComposerWatch(previousWatch, selected, arrivedUnrevealed)
+    if (composerWatchRef.current?.armed && !(previousWatch?.armed && previousWatch.id === composerWatchRef.current.id)) {
+      composerWaitRef.current = performance.now() + 500
+    }
     baselineRef.current = { generation, ids: new Set(allNodes.map((node) => node.id)) }
     setUnseen((previous) => (previous.length === next.length && previous.every((id, index) => id === next[index]) ? previous : next))
-  }, [activeCategoryId, allNodes, ready, visible])
+  }, [activeCategoryId, allNodes, ready, selectedId, visible])
 
-  const hint = React.useMemo(
+  // 生成框被裁：只在盯着的时候量（DOM：舞台 + 生成框真实高），看见了就放下，不再提示。
+  // 判看不看得见用舞台矩形、不用扣掉停靠条的空地：停靠条给生成框让位（useCanvasChromeOcclusion），口径跟它走同一个主人。
+  React.useEffect(() => {
+    const watch = composerWatchRef.current
+    const host = hostRef?.current ?? null
+    const node = ready && watch?.armed && host ? allNodes.find((entry) => entry.id === watch.id) : undefined
+    const viewport = getViewport()
+    const editor = node && host && (node.categoryId || 'shots') === activeCategoryId && viewport.zoom > 0
+      ? selectedEditor(host, node, viewport.zoom)
+      : null
+    if (editor && host && node && !composerMounted(host, node.id) && performance.now() < composerWaitRef.current) {
+      const frame = requestAnimationFrame(() => setComposerFrame((tick) => tick + 1))
+      return () => cancelAnimationFrame(frame)
+    }
+    const side = editor && host ? composerOverflowSide(composerScreenRect(viewport, editor), stageView(host)) : null
+    if (!side || !node) {
+      if (watch) watch.armed = false
+      setComposerHint((previous) => (previous ? null : previous))
+      return
+    }
+    setComposerHint((previous) => (previous?.kind === 'composer' && previous.direction === side && previous.nodeIds[0] === node.id
+      ? previous
+      : { kind: 'composer', direction: side, count: 1, categoryId: activeCategoryId, nodeIds: [node.id] }))
+  }, [activeCategoryId, allNodes, composerFrame, getViewport, hostRef, ready, selectedId, visible])
+
+  const arrivalHint = React.useMemo(
     () => resolveArrivalHint({ unseen, nodes: allNodes, activeCategoryId, visible }),
     [activeCategoryId, allNodes, unseen, visible],
   )
+  // 新节点没看见时先说新节点（它没看见，它的生成框自然也没看见）；一次只出一颗。
+  const hint = arrivalHint ?? composerHint
 
   // 点提示时若要先切分类：等切过去（那个分类记住的视口已由画布同步写好）再动画过去。
   const pendingGoRef = React.useRef<{ categoryId: string; nodeIds: string[] } | null>(null)
@@ -79,20 +127,20 @@ export function useCanvasArrivalHint(input: {
     const bounds = arrivalBounds(nodeIds, allNodes)
     if (!bounds || !(stageSize.width > 0 && stageSize.height > 0)) return
     const host = hostRef?.current ?? null
-    const stageRect = host?.getBoundingClientRect()
-    const free: FocusViewRect = host && stageRect
-      ? resolveFreeViewRect(stageRect, collectCanvasOverlayRects(host, stageRect))
+    const free: FocusViewRect = host
+      ? editingView(host)
       : { left: 0, top: 0, width: stageSize.width, height: stageSize.height }
-    const maxZoom = Math.max(CANVAS_MIN_ZOOM, liveViewport.zoom || 1)
+    const currentViewport = getViewport()
+    const maxZoom = Math.max(CANVAS_MIN_ZOOM, currentViewport.zoom || 1)
     const selectedIds = useGenerationCanvasStore.getState().selectedNodeIds
     const selectedArrival = selectedIds.length === 1 && nodeIds.includes(selectedIds[0]!)
       ? allNodes.find((node) => node.id === selectedIds[0])
       : undefined
-    const editor = host && selectedArrival ? selectedEditor(host, selectedArrival, liveViewport.zoom || 1) : null
+    const editor = host && selectedArrival ? selectedEditor(host, selectedArrival, currentViewport.zoom || 1) : null
     const next = resolveArrivalViewport({ bounds, free, maxZoom, editor })
     if (![next.x, next.y, next.zoom].every(Number.isFinite)) return
     animateViewportTo(next.zoom, { x: next.x, y: next.y }, 220)
-  }, [allNodes, animateViewportTo, hostRef, liveViewport.zoom, stageSize.height, stageSize.width])
+  }, [allNodes, animateViewportTo, getViewport, hostRef, stageSize.height, stageSize.width])
 
   React.useEffect(() => {
     const pending = pendingGoRef.current
@@ -103,6 +151,13 @@ export function useCanvasArrivalHint(input: {
 
   const goToArrivals = React.useCallback(() => {
     if (!hint) return
+    if (hint.kind === 'composer') {
+      // 点过就不再盯：框进来了它本来也会消失；空地窄到放不下生成框时也不留一颗点不掉的提示。
+      if (composerWatchRef.current) composerWatchRef.current.armed = false
+      setComposerHint(null)
+      animateToArrivals(hint.nodeIds)
+      return
+    }
     if (hint.categoryId !== activeCategoryId) {
       pendingGoRef.current = { categoryId: hint.categoryId, nodeIds: hint.nodeIds }
       setActiveCategoryId(hint.categoryId)

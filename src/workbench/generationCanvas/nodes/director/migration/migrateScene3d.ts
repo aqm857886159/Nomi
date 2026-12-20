@@ -29,15 +29,31 @@ import { LEGACY_PROP_SPECS, type LegacyPropPart } from './legacyPropSpecs'
 import { LEGACY_MANNEQUIN_SCALE, normalizeLegacyScene3D, type LegacyAspectRatio, type LegacyObject, type LegacyScene3DState, type LegacyVec3 } from './legacyScene3dTypes'
 import { LegacyTrajectorySampler } from './legacyTrajectorySampler'
 
-export const LEGACY_CROWD_LIMIT = 40
+const LEGACY_CROWD_LIMIT = 40
 const MAX_BAKED_WAYPOINTS = 1800
+
+/** 迁移时没能原样带过去的东西：只记结构化事实（哪类、哪个对象、什么值），没有人话——这份报告目前没有界面读者，要显示时由读者按 code 走 i18n。 */
+type MigrationDropped = {
+  code:
+    | 'aspect-2.39-to-21:9'
+    | 'editor-camera-pose'
+    | 'trajectory-groups'
+    | 'crowd-truncated'
+    | 'prop-unknown-kind'
+    | 'object-unknown-type'
+    | 'camera-lens-depth'
+    | 'camera-shake'
+  name?: string
+  value?: string | number
+  limit?: number
+}
 
 export type MigrationReport = {
   objects: number
   cameras: number
   lights: number
   waypoints: number
-  dropped: string[]
+  dropped: MigrationDropped[]
 }
 
 export type MigrateScene3DOptions = {
@@ -193,9 +209,9 @@ export function migrateScene3DState(raw: unknown, options: MigrateScene3DOptions
   }
   const firstCamera = state.cameras[0]
   if (firstCamera) project.exportRatio = ASPECT_TO_EXPORT[firstCamera.aspectRatio]
-  if (firstCamera?.aspectRatio === '2.39:1') report.dropped.push('画幅 2.39:1 → 21:9（V2 最接近的档）')
-  if (state.hasEditorCamera) report.dropped.push('编辑相机位姿（V2 自由相机归位）')
-  if (state.hasTrajectoryGroups) report.dropped.push('轨迹分组（V2 无分组，全部片段平铺进时间轴）')
+  if (firstCamera?.aspectRatio === '2.39:1') report.dropped.push({ code: 'aspect-2.39-to-21:9' })
+  if (state.hasEditorCamera) report.dropped.push({ code: 'editor-camera-pose' })
+  if (state.hasTrajectoryGroups) report.dropped.push({ code: 'trajectory-groups' })
 
   // ── 对象 ──
   const characterMeta = new Map<string, LegacyObject>()
@@ -223,7 +239,7 @@ export function migrateScene3DState(raw: unknown, options: MigrateScene3DOptions
         const columns = object.crowdColumns ?? 1
         const total = rows * columns
         const count = Math.min(LEGACY_CROWD_LIMIT, total)
-        if (total > count) report.dropped.push(`群众「${object.name}」${total} 人截到 ${count} 人`)
+        if (total > count) report.dropped.push({ code: 'crowd-truncated', name: object.name, value: total, limit: count })
         const scaleX = Math.max(0.08, Math.abs(object.scale[0] || 1))
         const scaleZ = Math.max(0.08, Math.abs(object.scale[2] || 1))
         const footRing = Math.max(0.28, Math.max(0.78 * scaleX, 0.54 * scaleZ) * 0.36)
@@ -258,7 +274,7 @@ export function migrateScene3DState(raw: unknown, options: MigrateScene3DOptions
         }
         scene.objects.push(group)
         if (!spec) {
-          report.dropped.push(`道具「${object.name}」未知种类 ${object.propKind ?? '?'}，只保留空组`)
+          report.dropped.push({ code: 'prop-unknown-kind', name: object.name, value: object.propKind ?? '?' })
         } else {
           spec.parts.forEach((part, index) => scene.objects.push(propPartObject(part, index, object.id, object.color ?? spec.defaultColor)))
         }
@@ -309,7 +325,7 @@ export function migrateScene3DState(raw: unknown, options: MigrateScene3DOptions
         break
       }
       default:
-        report.dropped.push(`对象「${object.name}」未知类型 ${String(object.type)}`)
+        report.dropped.push({ code: 'object-unknown-type', name: object.name, value: String(object.type) })
     }
   }
 
@@ -324,8 +340,8 @@ export function migrateScene3DState(raw: unknown, options: MigrateScene3DOptions
     })
     scene.cameras.push(migrated)
     report.cameras += 1
-    if (camera.lensDepth) report.dropped.push(`机位「${camera.name}」的镜头景深偏移 ${camera.lensDepth}`)
-    if (camera.shakeAmplitude) report.dropped.push(`机位「${camera.name}」的手持抖动 ${camera.shakeAmplitude}`)
+    if (camera.lensDepth) report.dropped.push({ code: 'camera-lens-depth', name: camera.name, value: camera.lensDepth })
+    if (camera.shakeAmplitude) report.dropped.push({ code: 'camera-shake', name: camera.name, value: camera.shakeAmplitude })
   }
 
   // ── 轨迹绑定 → 路标片段 ──

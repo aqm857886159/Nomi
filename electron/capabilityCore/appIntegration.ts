@@ -59,6 +59,7 @@ import { CANVAS_SHOT_SETTLED_OP } from '../shared/canvas/canvasShotSettled'
 import { createCanvasHandOver } from './canvasHandOver'
 import { canvasTransportProviders, lazyCanvasTransport } from './canvasTransportProvider'
 import { quoteSpendLine } from '../spendQuote'
+import { ledgerShotPriceOf } from '../productionRun/shotPricing'
 export { canvasOpenRuns, decideCanvasResend, consentCanvasShots, submitCanvasShot, pollCanvasShot, releaseCanvasShot, withdrawCanvasShots, releaseCanvasShotSender } from './appIntegrationCanvasShot'
 // 付费卡的四个动作住在它自己的模块里（这里只装配）。main.ts 的 IPC 经能力核门面转调，所以门面要露出这四个名字。
 export { handOverPendingSpendShots, discardPendingSpendConfirmation, removePendingSpendShot, restorePendingSpendShot } from './appIntegrationSpendConfirm'
@@ -108,17 +109,16 @@ export async function resumeProductionBatch(input: { projectId: string; runId: s
   return resumeProductionBatchHook(input)
 }
 
-/** 组装本实例的 v2 广告：projectsRoot 取自 getProjectLocationState（与 runtimePaths 同源），心跳戳 = now。 */
-function buildAdvert(port: number, token: string, projectsRoot: string): InstanceAdvertisement {
-  const now = Date.now()
+/** 组装本实例的 v2 广告：projectsRoot 取自 getProjectLocationState（与 runtimePaths 同源），startedAt 在启服时铸一次、心跳只刷 heartbeatAt。 */
+function buildAdvert(port: number, token: string, projectsRoot: string, startedAt: number): InstanceAdvertisement {
   return {
     version: 2,
     pid: process.pid,
     port,
     token,
-    startedAt: now,
+    startedAt,
     projectsRoot,
-    heartbeatAt: now,
+    heartbeatAt: Date.now(),
     appVersion: typeof app.getVersion === 'function' ? app.getVersion() : '',
   }
 }
@@ -305,7 +305,7 @@ export async function startCapabilityCore(
       buildSubmission,
       // 回包只经唯一解析认：认不得的挡住原因按挡处理（fail-closed），不再白名单过滤成「放行」
       previewBlock: async (projectId, nodeId) => parseDirectorPreviewBlockReply(await requestRenderer('director.preview-blocks', { projectId, nodeIds: [nodeId] }, 10_000)),
-      quote: (input) => { const amount = quoteSpendLine(input).amount; return amount === null ? { known: false } : { known: true, amount } },
+      quote: (input) => ledgerShotPriceOf(quoteSpendLine(input).price),
       observe: observeSingleShotRun,
       notifySettled: (notice) => requestRenderer(CANVAS_SHOT_SETTLED_OP, notice, 60_000),
     })
@@ -493,14 +493,15 @@ export async function startCapabilityCore(
       onRpcActivity: authorities.onRpcActivity,
     })
     const location = getProjectLocationState()
+    const startedAt = Date.now()
     advertisedLibrary = { projectsRoot: location.path, isDefault: location.source === 'default' }
-    writeInstanceAdvertisement(buildAdvert(handle.port, token, location.path), advertisedLibrary.isDefault)
+    writeInstanceAdvertisement(buildAdvert(handle.port, token, location.path, startedAt), advertisedLibrary.isDefault)
     // 心跳：周期重写广告（刷新 heartbeatAt），让 launcher 能把「活着但卡死/挂起」的 wedged 实例与健康实例分开，
     // 从而快速失败而非盲等 60s。unref 让它不拖住进程退出。
     heartbeatTimer = setInterval(() => {
       try {
         if (!handle) return
-        writeInstanceAdvertisement(buildAdvert(handle.port, token, location.path), advertisedLibrary!.isDefault)
+        writeInstanceAdvertisement(buildAdvert(handle.port, token, location.path, startedAt), advertisedLibrary!.isDefault)
       } catch {
         /* 心跳写失败不致命：读者的 pid 存活校验兜底 */
       }

@@ -6,7 +6,7 @@ type Effect = { deps?: readonly unknown[]; cleanup?: (() => void) | void }
 type Mesh = THREE.Object3D & { resolve: () => void; reject: () => void; dispose: ReturnType<typeof vi.fn> }
 const runtime = vi.hoisted(() => ({
   refs: [] as { current: unknown }[], effects: [] as Effect[], pending: [] as (() => void)[], refIndex: 0, effectIndex: 0,
-  meshes: [] as Mesh[], begin: vi.fn(), end: vi.fn(), toast: vi.fn(), reveal: vi.fn(),
+  meshes: [] as Mesh[], begin: vi.fn(), end: vi.fn(), toast: vi.fn(), reveal: vi.fn(), invalidate: vi.fn(),
   t: (_key: string, { name }: { name: string }) => `zh:${name}`, frame: (_state: unknown, _delta: number) => {},
 }))
 vi.mock('react', async (original) => {
@@ -19,7 +19,10 @@ vi.mock('react', async (original) => {
   }
   return { ...actual, default: { ...actual, useRef: (current: unknown) => runtime.refs[runtime.refIndex++] ??= { current }, useEffect: effect, useLayoutEffect: effect } }
 })
-vi.mock('@react-three/fiber', () => ({ useFrame: (frame: typeof runtime.frame) => { runtime.frame = frame } }))
+vi.mock('@react-three/fiber', () => ({
+  useFrame: (frame: typeof runtime.frame) => { runtime.frame = frame },
+  useThree: (select?: (state: { invalidate: () => void }) => unknown) => (select ? select({ invalidate: runtime.invalidate }) : { invalidate: runtime.invalidate }),
+}))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: runtime.t }) }))
 vi.mock('../../../../../../ui/toast', () => ({ toast: runtime.toast }))
 vi.mock('../../DirectorEditorContext', () => {
@@ -83,6 +86,12 @@ describe('splat resource identity and asynchronous lifecycle', () => {
     expect(runtime.end).toHaveBeenCalledTimes(2)
     render({ modelPath: '' }); expect(next.dispose).toHaveBeenCalledTimes(1)
     expect(runtime.end).toHaveBeenCalledTimes(2)
+  })
+  it('invalidates the demand renderer when SplatMesh.initialized resolves', async () => {
+    render(); const mesh = runtime.meshes[0]
+    expect(runtime.invalidate).not.toHaveBeenCalled()
+    mesh.resolve(); await flushLoad()
+    expect(runtime.invalidate).toHaveBeenCalledTimes(1)
   })
   it('suppresses a cancelled load failure after unmount and closes its backdrop once', async () => {
     render(); const mesh = runtime.meshes[0]

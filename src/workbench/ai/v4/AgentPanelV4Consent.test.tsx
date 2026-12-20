@@ -4,11 +4,11 @@ import { createRoot } from 'react-dom/client'
 import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { V4ConsentCard } from './AgentPanelV4Consent'
+import { resetTelemetryStoreForTests } from '../../settings/telemetryStore'
 import { hasSettledAgentConversation } from '../../onboarding/onboardingProgress'
 import {
   canAskFirstAgentConsent,
   hasAskedAgentConsent,
-  markAgentConsentAsked,
   markChecklistStep,
   markFirstAgentTurnCompleted,
   notifyTelemetrySettingsChanged,
@@ -66,11 +66,21 @@ function createBridge(initialView = makeView()) {
     return { ...current }
   })
 
+  let onChangedListener: ((view: TelemetrySettingsView) => void) | null = null
+  const telemetryOnChanged = vi.fn((listener: (view: TelemetrySettingsView) => void) => {
+    onChangedListener = listener
+    return () => { onChangedListener = null }
+  })
+
   return {
     telemetryGet,
     telemetryMigrate,
     telemetryMarkDisclosed,
     telemetrySet,
+    emitChanged: (view: TelemetrySettingsView) => {
+      current = { ...view }
+      onChangedListener?.({ ...current })
+    },
     bridge: {
       settings: {
         telemetry: {
@@ -78,6 +88,7 @@ function createBridge(initialView = makeView()) {
           migrate: telemetryMigrate,
           markDisclosed: telemetryMarkDisclosed,
           set: telemetrySet,
+          onChanged: telemetryOnChanged,
         },
       },
     },
@@ -116,6 +127,7 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
   const conversationCheckbox = () => container.querySelector<HTMLInputElement>('[data-v4-consent-conversation-checkbox]')
 
   beforeEach(() => {
+    resetTelemetryStoreForTests()
     window.localStorage.clear()
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
@@ -134,6 +146,7 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
 
   afterEach(async () => {
     await act(async () => root.unmount())
+    resetTelemetryStoreForTests()
     delete (window as unknown as { nomiDesktop?: unknown }).nomiDesktop
     container.remove()
     document.body.innerHTML = ''
@@ -168,7 +181,8 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
       await flushMicrotasks()
     })
 
-    expect(hasAskedAgentConsent()).toBe(true)
+    expect(hasAskedAgentConsent()).toBe(false)
+    expect(window.localStorage.getItem('nomi:agent-consent-asked:v1')).toBeNull()
     expect(env.telemetrySet).toHaveBeenCalledWith({ enabled: true, contentEnabled: false })
     expect(consentNode()).toBeNull()
   })
@@ -186,7 +200,8 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
       await flushMicrotasks()
     })
 
-    expect(hasAskedAgentConsent()).toBe(true)
+    expect(hasAskedAgentConsent()).toBe(false)
+    expect(window.localStorage.getItem('nomi:agent-consent-asked:v1')).toBeNull()
     expect(env.telemetrySet).toHaveBeenCalledWith({ enabled: false })
     expect(consentNode()).toBeNull()
   })
@@ -243,7 +258,7 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
   })
 
   it('0.24 同意过旧范围的老用户：立即显示 scope 再告知卡，不影响未勾时的原有范围', async () => {
-    markAgentConsentAsked()
+    window.localStorage.setItem('nomi:agent-consent-asked:v1', 'asked')
     setup(makeView({
       enabled: true,
       contentEnabled: false,
@@ -313,6 +328,23 @@ describe('V4ConsentCard 地区告知、老用户再告知与 UX-A4 时机', () =
 
     expect(consentNode()).toBeNull()
     expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+  })
+
+  it('IPC 读取失败时不弹卡、不调用 markDisclosed；主进程通过 onChanged 推送 ready 后立即响应', async () => {
+    setup(makeView({ regionMode: 'cn', enabled: true }))
+    env.telemetryGet.mockRejectedValueOnce(new Error('telemetry bridge down'))
+    markChecklistStep('generated')
+
+    await mount()
+    expect(consentNode()).toBeNull()
+    expect(env.telemetryMarkDisclosed).not.toHaveBeenCalled()
+
+    await act(async () => {
+      env.emitChanged(makeView({ regionMode: 'cn', enabled: true, disclosedAt: null, decidedAt: null }))
+      await flushMicrotasks()
+    })
+    expect(consentNode()?.getAttribute('data-v4-consent-mode')).toBe('cn')
+    expect(env.telemetryMarkDisclosed).toHaveBeenCalledTimes(1)
   })
 })
 

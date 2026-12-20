@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import ffmpeg from '@ffmpeg-installer/ffmpeg'
+import ffmpegPath from 'ffmpeg-static'
 import { clickOrFail, expectVisible } from './_assert.mjs'
 import { SPEND_DIALOG, openPaidWalk } from './_paidRun.mjs'
 import { isVendorResultHost } from './_paidNetwork.mjs'
@@ -64,7 +64,7 @@ async function main() {
     // 竖屏 9:16 本地参考图：省略 size 时上游按首张输入图比例出图，真付费后可据此验证成图竖屏。
     const assetDir = path.join(projectRoot, 'assets', 'imported')
     fs.mkdirSync(assetDir, { recursive: true })
-    execFileSync(ffmpeg.path, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=s=720x1280:r=1', '-frames:v', '1', path.join(assetDir, 'ref-9x16.png')], { stdio: 'pipe' })
+    execFileSync(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc=s=720x1280:r=1', '-frames:v', '1', path.join(assetDir, 'ref-9x16.png')], { stdio: 'pipe' })
 
     const shotId = await win.evaluate(({ url, meta }) => {
       const state = window.__nomiCanvasStore.getState()

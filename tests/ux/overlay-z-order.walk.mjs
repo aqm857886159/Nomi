@@ -42,7 +42,7 @@ const userDataDir = path.join(tempRoot, 'user-data')
 const projectsDir = path.join(tempRoot, 'projects')
 for (const dir of [settingsDir, userDataDir, projectsDir]) fs.mkdirSync(dir, { recursive: true })
 
-const ffmpegPath = require('@ffmpeg-installer/ffmpeg').path
+const ffmpegPath = require('ffmpeg-static')
 const ASSET_NAME = 'z-order-fixture.png'
 const PROJECT_ID = 'overlay-z-order'
 const PROJECT_NAME = '浮层层级验收项目'

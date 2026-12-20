@@ -11,7 +11,8 @@ import { resolveGenerationReferences } from './generationReferenceResolver'
 import { readTextProcessPreset, type TextProcessPreset } from './textProcessPresets'
 import { getTextBrain } from '../../api/promptLibraryApi'
 import { selectedModelKey, selectedVendor } from './catalogTaskResolve'
-export { docToPlainText, getTextGenMode, type TextGenMode } from './textGenerationDocument'
+import { modelText } from '../../ai/systemPrompt/modelText'
+export { docToPlainText, getTextGenMode } from './textGenerationDocument'
 
 export type GenerateTextOptions = CatalogTaskRunOptions
 
@@ -97,23 +98,23 @@ function buildTextPrompt(
   if (preset) {
     return [
       preset.instruction,
-      userPrompt ? `补充要求：${userPrompt}` : '',
+      userPrompt ? modelText`补充要求：${userPrompt}` : '',
       docText ? `"""\n${docText}\n"""` : '',
-      connectedTexts.length ? `连进来的文字（作为背景）：\n${connectedTexts.map((text) => `"""\n${text}\n"""`).join('\n')}` : '',
+      connectedTexts.length ? modelText`连进来的文字（作为背景）：\n${connectedTexts.map((text) => `"""\n${text}\n"""`).join('\n')}` : '',
     ].filter(Boolean).join('\n')
   }
   if (mode === 'rewrite') {
     return [
       '请改写下面这段文字：',
       `"""\n${selText}\n"""`,
-      `要求：${userPrompt || '保持原意，让它更通顺自然'}`,
+      modelText`要求：${userPrompt || '保持原意，让它更通顺自然'}`,
       '只输出改写后的文字本身，不要解释、不要加引号。',
     ].join('\n')
   }
   if (mode === 'replace') {
     return [
-      `请按下面的要求写一篇完整文本：${userPrompt || '自由发挥'}`,
-      docText ? `（可参考现有内容：\n"""\n${docText}\n"""）` : '',
+      modelText`请按下面的要求写一篇完整文本：${userPrompt || '自由发挥'}`,
+      docText ? modelText`（可参考现有内容：\n"""\n${docText}\n"""）` : '',
       '只输出正文本身，不要解释。',
     ].filter(Boolean).join('\n')
   }
@@ -122,12 +123,12 @@ function buildTextPrompt(
     return [
       '这是当前文档内容：',
       `"""\n${docText}\n"""`,
-      `请接着往下写${userPrompt ? `，要求：${userPrompt}` : ''}。`,
+      modelText`请接着往下写${userPrompt ? `，要求：${userPrompt}` : ''}。`,
       '只输出新增的正文内容，不要重复已有内容，不要解释。',
     ].join('\n')
   }
   return [
-    `请按要求写一段文本：${userPrompt || '自由发挥'}`,
+    modelText`请按要求写一段文本：${userPrompt || '自由发挥'}`,
     '只输出正文本身，不要解释。',
   ].join('\n')
 }

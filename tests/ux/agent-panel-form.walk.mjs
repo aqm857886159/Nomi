@@ -1,7 +1,5 @@
 import fs from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect } from './_assert.mjs'
 import { ensureAgentPanelOpen, switchWorkspace } from './_shell.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
@@ -9,12 +7,11 @@ import { uiText } from './full-walk/invariants.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import { FIXTURE_APIMART_VENDOR, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
-  CREATION_PANEL, DOCUMENT, ERROR_BAR, chooseAssistantModel,
+  CREATION_PANEL, DOCUMENT, chooseAssistantModel,
   createRuntimeWalk, hasToolResult, recorded, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 
-process.env.NOMI_WALK_OUT = makeTempDir('nomi-b2c-form-evidence-')
-process.env.EVIDENCE_DIR = path.join(process.env.NOMI_WALK_OUT, 'feel')
+const TOOL_ERROR = '[data-v4-block="tool-error"]'
 const walk = await createRuntimeWalk('b2c-form', { generationProvider: 'apimart' })
 const receipt = { frames: {} }
 let failure
@@ -77,19 +74,20 @@ try {
   }
   const modelTrigger = panel.locator('[data-v4-control="model"]')
   await modelTrigger.click()
-  // 对话 + 图片默认 + 视频默认三行；模型支持推理档位时「对话」下还会多一行推理（AgentModelThinking 板），不算在这三行里。
-  const modelRows = panel.locator('[data-v4-model-row]:not([data-board="agent.model-menu.reasoning-row"])')
-  await expect(modelRows).toHaveCount(3)
+  // M1 单层分签弹层：对话 / 图片默认 / 视频默认三个顶部分签；推理档位为对话分签顶部内联胶囊，不算在三个分签里。
+  const modelTabs = panel.locator('[data-v4-popover="model"] [role="tab"]')
+  await expect(modelTabs).toHaveCount(3)
   for (const [key, name] of [['imageDefault', 'GPT Image 2'], ['videoDefault', 'MiniMax H3']]) {
-    const select = modelRows.getByRole('button', { name: uiText('zh-CN', `agentPanelV4.${key}`), exact: true })
-    await select.click()
-    await page.getByRole('option').filter({
-      has: page.locator('[data-nomi-select-option-label]').and(page.getByText(name, { exact: true })),
-    }).click()
-    await expect(select).toContainText(name)
+    const tab = panel.locator(`[data-v4-popover="model"] [role="tab"][data-v4-model-row="${uiText('zh-CN', `agentPanelV4.${key}`)}"]`)
+    await tab.click()
+    const option = panel.locator('[data-v4-popover="model"] [role="option"]').filter({
+      has: page.locator('[data-v4-model-option-label]').and(page.getByText(name, { exact: true })),
+    }).first()
+    await option.click()
+    await expect(option).toHaveAttribute('aria-selected', 'true')
   }
   await shot('model-electron')
-  receipt.models = await modelRows.allTextContents()
+  receipt.models = await modelTabs.allTextContents()
   await modelTrigger.click()
   await expect.poll(width).toBe(390)
   const box = await handle.boundingBox()
@@ -173,7 +171,7 @@ try {
     done.release({ type: 'text', text: finalText })
     const visibleAnswer = panel.locator('[data-v4-block="assistant"]').getByText(answer, { exact: true })
     await waitForV4TurnIdle(page, { panel: CREATION_PANEL, settledBy: visibleAnswer })
-    if (fails) await expect(process.locator(ERROR_BAR)).toBeVisible()
+    if (fails) await expect(process.locator(TOOL_ERROR)).toBeVisible()
     else await expect(visibleAnswer).toBeVisible()
     await captureProcess(process, fails ? 'failed' : 'done')
   }

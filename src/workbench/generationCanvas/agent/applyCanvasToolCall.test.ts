@@ -15,6 +15,7 @@ import {
   resolveCanvasToolNodeId,
 } from './applyCanvasToolCall'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { createDefaultComposition } from '../../timeline/composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { StoryboardPlan } from './storyboardPlan'
 
@@ -321,7 +322,7 @@ describe('applyCanvasToolCall propose_storyboard_plan', () => {
 
   beforeEach(() => {
     resetCanvas()
-    useWorkbenchStore.setState({ previewAspect: undefined })
+    useWorkbenchStore.setState({ timeline: createDefaultComposition() })
     useWorkbenchStore.getState().hydrateWorkbenchDocuments(
       [{ id: 'doc-1', version: 1, title: '', contentJson: { type: 'doc', content: [] }, updatedAt: 1 }],
       'doc-1',
@@ -390,7 +391,7 @@ describe('applyCanvasToolCall propose_storyboard_plan', () => {
   })
 
   it('新建方案跟随当前项目非默认画幅（9:16）', async () => {
-    useWorkbenchStore.getState().setPreviewAspectRatio('9:16')
+    useWorkbenchStore.getState().setCompositionAspect('9:16')
     await applyCanvasToolCall('propose_storyboard_plan', PLAN, undefined, undefined, 'doc-1')
     expect(useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1']?.[0]?.plan.aspectRatio).toBe('9:16')
   })
@@ -406,7 +407,7 @@ describe('applyCanvasToolCall propose_storyboard_plan', () => {
 
   it('更新已有方案（传 storyboardId）不回填项目画幅', async () => {
     const existing = useWorkbenchStore.getState().setStoryboardPlan(PLAN, 'doc-1')!
-    useWorkbenchStore.getState().setPreviewAspectRatio('9:16')
+    useWorkbenchStore.getState().setCompositionAspect('9:16')
     await applyCanvasToolCall('propose_storyboard_plan', { ...PLAN, title: '改后' }, undefined, undefined, 'doc-1', existing.id)
     const updated = useWorkbenchStore.getState().storyboardDesignsByDocumentId['doc-1'].find(item => item.id === existing.id)
     expect(updated?.plan.title).toBe('改后')

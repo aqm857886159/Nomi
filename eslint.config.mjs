@@ -46,6 +46,7 @@ import {
   RESIDENT_SELECTION_TEST_FILES,
 } from './scripts/resident-selection-owner.mjs'
 import { t8StructuralGuardBlocks } from './scripts/t8-structural-guards.mjs'
+import { remoteTristateGuardBlocks } from './scripts/eslint-rules/remote-tristate-guards.mjs'
 import { modelFactsSingleSourceBlocks } from './scripts/eslint-rules/model-facts-single-source.mjs'
 
 // 用例 / 钩子不许单独设比 vitest 全局更短的超时（全局值见 vitest.config.ts 的 testTimeout / hookTimeout，都是 30_000；
@@ -155,6 +156,112 @@ const walkDialogLocatorSelectors = [
   { selector: 'Literal[value=/fixed[.]inset-0/]', message: WALK_DIALOG_LOCATOR_MESSAGE },
   { selector: 'TemplateElement[value.raw=/fixed[.]inset-0/]', message: WALK_DIALOG_LOCATOR_MESSAGE },
 ]
+// 分组框头「生成全部」的选择器只有一个主人 tests/ux/_groupFrame.mjs：groupFrameGenerateAll(frame) / GROUP_FRAME_GENERATE_ALL_SELECTOR。
+// 2026-12-17 夜跑：lock-exit 走查自己写 [data-frame-generate-all] 去点框头，框还选着、组工具条贴进框内压住框头，点击被挡、超时红。
+// 主人文件 10-10 起写着「不要各抄一份选择器」，没人拦，所以这里按字面量拦（字符串和模板片段，注释不算）。
+const walkGroupGeneratePlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const WALK_GROUP_GENERATE_MESSAGE = '框头「生成全部」从 tests/ux/_groupFrame.mjs 拿：groupFrameGenerateAll(frame) 或 GROUP_FRAME_GENERATE_ALL_SELECTOR，不手写 [data-frame-generate-all]。框选中时组工具条可能压住框头，这时整组生成点 _groupGenerate.mjs 的 groupGenerateButton(win)。'
+const walkGroupGenerateSelectors = [
+  { selector: 'Literal[value=/data-frame-generate-all/]', message: WALK_GROUP_GENERATE_MESSAGE },
+  { selector: 'TemplateElement[value.raw=/data-frame-generate-all/]', message: WALK_GROUP_GENERATE_MESSAGE },
+]
+// 走查不替产品写节点进度：在跑的节点，进度归产品自己的轮询 / 供应商的流写，走查直接写会被下一圈整份盖掉。
+// 2026-12-17 夜跑（run 50084827270）：generation-idle 往还在被轮询的节点里 setNodeProgress 写 75%，下一圈被盖成只剩「已等 43 秒」，断言超时红。
+// 要哪个进度就让回环替身报（tests/ux/process-feedback-real-fixture.mjs 的 job.progress），走产品真实的路。注释不算。
+const walkNodeProgressPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const WALK_NODE_PROGRESS_MESSAGE = '走查不直接写节点进度（setNodeProgress / applyRunOutcome）：在跑的节点由产品的轮询或供应商的流写进度，直接写会被下一圈盖掉。要百分比就让回环替身报：tests/ux/process-feedback-real-fixture.mjs 的 job.progress。'
+const walkNodeProgressSelectors = [
+  { selector: 'CallExpression[callee.property.name=/^(setNodeProgress|applyRunOutcome)$/]', message: WALK_NODE_PROGRESS_MESSAGE },
+  { selector: 'CallExpression[callee.name=/^(setNodeProgress|applyRunOutcome)$/]', message: WALK_NODE_PROGRESS_MESSAGE },
+]
+// 走查的证据目录只有一个主人 tests/ux/_walkEvidence.mjs：读用 walkEvidenceDir()，交给驱动或子进程用 ...walkEvidenceArgs(dir)。
+// 夜跑不带参数起每条走查；走查自己读 --out 就会各有各的默认、写法和缺值处理（2026-12-17 夜跑红：一条走查没给 --out 直接断言失败）。
+// 前四条按字面量拦，名字无关；后几条按常见取参写法的名字形状拦，换个变量名能漏过——兜底是夜跑本身（红了有截图）。
+// 性能仪器（tests/perf/scenarios 里 node-json-bench 的 --instrument）的 --out 是测量协议的结果文件，不是证据目录，由场景登记算出来放行。
+const walkEvidenceFlagPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const WALK_EVIDENCE_FLAG_MESSAGE = '走查的证据目录只从 tests/ux/_walkEvidence.mjs 拿：读用 walkEvidenceDir()，交给驱动或子进程用 ...walkEvidenceArgs(dir)；不要自己读或手写 --out（夜跑不带参数起每条走查）。'
+const walkEvidenceFlagSelectors = [
+  "Literal[value='--out']",
+  'Literal[value=/^--out=/]',
+  'TemplateElement[value.raw=/^--out(=|$)/]',
+  'Literal[regex.pattern=/--out/]',
+  "CallExpression:matches([callee.name='parseArgs'], [callee.property.name='parseArgs']) Property[key.name='out']",
+  "MemberExpression[object.name=/^(args|argv|flags|opts|options|values)$/][property.name='out']",
+  "VariableDeclarator[init.name=/^(args|argv|flags|opts|options|values)$/] > ObjectPattern > Property[key.name='out']",
+  "CallExpression[callee.name=/^(arg|args|option|options|opt|flag|argValue|argValues)$/] > Literal.arguments[value='out']",
+].map((selector) => ({ selector, message: WALK_EVIDENCE_FLAG_MESSAGE }))
+// 走查把截图和报告放哪，也只问 walkEvidenceDir()：夜跑红了收图（scripts/nightly-walk-summary.mjs）只认它的落点。
+// 2026-12-17 修前对照：放系统临时区固定名的收不到图；放检出目录隐藏目录（.tmp/、.xxx-walk/）的弄脏检出目录；放 makeTempDir 的进程一退就删、一张不剩。
+// 系统临时区整条禁：证据用 walkEvidenceDir()，资料用 makeTempDir()（带进程号，退出即删，被杀也有人收）。后几条按证据目录的名字形状
+// （out / output / shots / evidence / fail… 及 xxxDir、XXX_DIR）拦它的初值，换个名字能漏过；漏了只会在夜跑红了却收不到图时才被发现。
+// docs/ 也禁（12-17 第二轮）：走查默认往 docs/evidence、docs/plan、mockups、看板目录写，每跑一次检出目录多一堆没人跟踪的图，
+// 红了也收不到（收图不看 docs/）。要刷新留档的人跑时加 --out docs/…，走查代码里不写 docs/ 落点；读 docs/ 下的资料不受影响。
+const walkEvidenceDirPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const WALK_EVIDENCE_DIR_MESSAGE = '走查的截图和报告放 walkEvidenceDir() 给的目录（tests/ux/_walkEvidence.mjs）；资料目录用 makeTempDir()。不放系统临时区固定名、检出目录的隐藏目录或退出就删的临时目录：夜跑红了收不到图。'
+const EVIDENCE_NAME = '/^((out|output|shots?|evidence|fail[A-Za-z]*)(Dir|Root)?|[A-Za-z]+(Out|Output|Shots?|Evidence)(Dir|Root)?|[A-Z_]*(OUT|OUTPUT|SHOTS?|EVIDENCE)(_DIR|_ROOT)?)$/'
+const EVIDENCE_ENV = "AssignmentExpression[left.object.property.name='env'][left.property.name=/^(EVIDENCE_DIR|NOMI_WALK_OUT)$/]"
+// docs/ 落点：证据名字形状的变量或属性的值、截图路径、写文件 / 建目录的目标、复制的目的地里出现 docs/ 就红（'../../docs/…' 也算）。
+const DOCS_PATH = '/(^|\\/)docs\\//'
+const WRITE_TARGET = "CallExpression[callee.property.name=/^(writeFileSync|writeFile|mkdirSync|mkdir|rmSync|rm)$/] > .arguments:first-child"
+const COPY_TARGET = "CallExpression[callee.property.name=/^(copyFileSync|copyFile|cpSync|cp|renameSync|rename)$/] > .arguments:nth-child(2)"
+const WALK_DOCS_MESSAGE = '走查默认不往 docs/ 写：截图和报告放 walkEvidenceDir() 给的目录（tests/ux/_walkEvidence.mjs）。要刷新仓库里的留档，跑时加 --out docs/…；辅助文件的写函数由调用方给目录。'
+const walkDocsWriteSelectors = [
+  ...[`VariableDeclarator[id.name=${EVIDENCE_NAME}]`, `Property[key.name=${EVIDENCE_NAME}]`, "CallExpression[callee.property.name='screenshot']", WRITE_TARGET, COPY_TARGET]
+    .flatMap((scope) => [`${scope} Literal[value=${DOCS_PATH}]`, `${scope} TemplateElement[value.raw=${DOCS_PATH}]`]),
+  ...[WRITE_TARGET, COPY_TARGET].map((target) => `${target}[value=${DOCS_PATH}]`),
+].map((selector) => ({ selector, message: WALK_DOCS_MESSAGE }))
+const walkEvidenceDirSelectors = [
+  "CallExpression[callee.property.name='tmpdir']",
+  "CallExpression[callee.name='tmpdir']",
+  `VariableDeclarator[id.name=${EVIDENCE_NAME}] CallExpression[callee.name='makeTempDir']`,
+  `${EVIDENCE_ENV} CallExpression[callee.name='makeTempDir']`,
+  // 拼出来的是文件（夹具图、导出包）不算：证据目录是目录。
+  `VariableDeclarator[id.name=${EVIDENCE_NAME}] CallExpression[callee.property.name='join'][arguments.0.name=/^(temp|tmp|base|root)/i]:not([arguments.1.value=/^tests\\//]):not([arguments.1.value=/[.][a-z0-9]+$/]):not(:has(TemplateElement[tail=true][value.raw=/[.][a-z0-9]+$/]))`,
+  `VariableDeclarator[id.name=${EVIDENCE_NAME}] > LogicalExpression > Identifier[name=/^(temp|tmp|base)/i]`,
+  `${EVIDENCE_ENV} > CallExpression[callee.property.name='join'][arguments.0.name=/^(temp|tmp|base|root)/i]`,
+  `${EVIDENCE_ENV}[right.name=/^(temp|tmp|base|root)/i]`,
+  "CallExpression[callee.property.name='screenshot'] CallExpression[callee.property.name='join'][arguments.0.name=/^(temp|tmp|base)/i]",
+  `VariableDeclarator[id.name=${EVIDENCE_NAME}] Literal[value=/(^|\\/)\\.(tmp|[a-z0-9-]+-(walk|lab))(\\/|$)/]`,
+  `VariableDeclarator[id.name=${EVIDENCE_NAME}] TemplateElement[value.raw=/(^|\\/)\\.(tmp|[a-z0-9-]+-(walk|lab))(\\/|$)/]`,
+  "CallExpression[callee.property.name='screenshot'] Literal[value=/(^|\\/)\\.tmp(\\/|$)/]",
+  "CallExpression[callee.property.name='screenshot'] TemplateElement[value.raw=/(^|\\/)\\.tmp(\\/|$)/]",
+].map((selector) => ({ selector, message: WALK_EVIDENCE_DIR_MESSAGE })).concat(walkDocsWriteSelectors)
+// 测试拿真供应商密钥只有一个主人：付费轨（tests/ux/_paidProviderKey.mjs 的 paidProviderKey，要 NOMI_SPEND_OK=1、非 CI、非演练才给）。
+// 免费走查读 process.env 里名字带 KEY / TOKEN / SECRET 的变量，等于 shell 里带着真密钥的机器上每次跑批都可能真花钱
+// （2026-12-17 一次 44 条批跑里 pr619-reference-task 读到 TIKHUB_API_KEY，真调了一次第三方计费接口）。
+// 放行：*.paid.mjs（已被 openPaidWalk 或例外表的闸管着）与 _paidProviderKey.mjs / _paidRun.mjs / _paidEnvKey.mjs（主人本身）。
+// 按字面名字拦；换成变量名间接读能漏过——兜底是启动器 buildNomiLaunchEnv 不让真密钥进被测 App，和付费轨的 paidProviderKey 门。
+const walkProviderKeyPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
+const WALK_PROVIDER_KEY_MESSAGE = '测试不直接读名字带 KEY / TOKEN / SECRET 的环境变量：真供应商密钥只经付费轨拿（tests/ux/_paidProviderKey.mjs 的 paidProviderKey，要 NOMI_SPEND_OK=1）；要花钱的脚本改名 *.paid.mjs。免费走查用夹具密钥。'
+const PROCESS_ENV = "MemberExpression[object.name='process'][property.name='env']"
+const SECRET_NAME = '/(KEY|TOKEN|SECRET)/'
+const walkProviderKeySelectors = [
+  `MemberExpression[computed=false][property.name=${SECRET_NAME}] > ${PROCESS_ENV}.object`,
+  `MemberExpression[computed=true][property.value=${SECRET_NAME}] > ${PROCESS_ENV}.object`,
+  `MemberExpression[computed=true][property.name=${SECRET_NAME}] > ${PROCESS_ENV}.object`,
+  `VariableDeclarator[init.object.name='process'][init.property.name='env'] > ObjectPattern > Property[key.name=${SECRET_NAME}]`,
+].map((selector) => ({ selector, message: WALK_PROVIDER_KEY_MESSAGE }))
+// 走查顺着 import 用到的 tests/ux 里的辅助文件（逐层追）：按引用算出来，不手列；没被走查用到的手动出图脚本不在里面。
+const walkHelperFiles = (() => {
+  const found = new Set()
+  const queue = fs.readdirSync(new URL('./tests/ux/', import.meta.url)).filter((name) => name.endsWith('.walk.mjs')).map((name) => `tests/ux/${name}`)
+  while (queue.length) {
+    const file = queue.pop()
+    for (const [, spec] of fs.readFileSync(new URL(`./${file}`, import.meta.url), 'utf8').matchAll(/(?:from|import\()\s*['"](\.{1,2}\/[^'"]+\.mjs)['"]/g)) {
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), spec))
+      if (!target.startsWith('tests/ux/') || target.endsWith('.walk.mjs') || found.has(target)) continue
+      found.add(target)
+      queue.push(target)
+    }
+  }
+  return [...found]
+})()
+const PERF_SCENARIO_DIR = new URL('./tests/perf/scenarios/', import.meta.url)
+const perfInstrumentFiles = [...new Set(fs.readdirSync(PERF_SCENARIO_DIR).filter((name) => name.endsWith('.json')).flatMap((name) => {
+  const { script, args = [] } = JSON.parse(fs.readFileSync(new URL(name, PERF_SCENARIO_DIR), 'utf8'))
+  const at = args.indexOf('--instrument')
+  return script === 'tests/perf/node-json-bench.mjs' && at >= 0 ? [path.posix.normalize(args[at + 1])] : []
+}))]
 const nodeLockRemovedPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const NODE_LOCK_REMOVED_MESSAGE = '节点锁已整个删除（2026-11-17）：不要再加锁节点的按钮、字段、事件或「node_locked」拒绝。助手该碰哪个节点由它自己读画布判断，不靠创作者去锁。'
 const nodeLockRemovedSelectors = [
@@ -177,6 +284,8 @@ const COMPOSER_BAR_YIELD_IMPORTER = 'Program:has(ImportDeclaration[source.value=
 const COMPOSER_BAR_MEASURER = 'src/workbench/generationCanvas/nodes/InlineParameterBar.tsx'
 const COMPOSER_BAR_DIRECTORIES = ['src/workbench/generationCanvas/nodes/**/*.{ts,tsx}', 'src/workbench/creation/storyboard/shotRow/**/*.{ts,tsx}']
 const NON_COMPOSER_MEASUREMENTS = [
+  'src/workbench/generationCanvas/nodes/nodeScrollRegionClassName.ts', // 状态卡说明区「下面还有」提示：量自己这块滚动区放不放得下，和底栏挑样子无关
+  'src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts', // 参数浮层点开时的屏幕夹紧定位（从 InlineParameterBar 原样搬出），不是底栏挑样子
   'src/workbench/generationCanvas/nodes/NodeEffectRecommendations.tsx', // 提示词推荐只留完整的前几枚，和底栏挑样子无关
   'src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx', // 节点上方工具条的屏幕夹紧定位
   'src/workbench/generationCanvas/nodes/clipNodeEdgeScroll.ts', // 拖剪辑到滚动区边缘时滚动
@@ -618,7 +727,7 @@ export const PRODUCTION_GENERATE_NODE_HOMES = Object.freeze([
   'electron/productionRun/productionRunE2eFixture.ts',
 ])
 const BATCH_RENDERER_SUBMIT_MESSAGE =
-  '禁止在白名单外调用 runGenerationNode() 新造渲染层批量循环：新批量能力请走语义调度器 multiShotBatchScheduler。'
+  '禁止在白名单外调用 runGenerationNode() 新造渲染层批量循环：新批量能力走一台发动机：画布逐边波次（planCanvasGenerationScope → runGenerationNodesByPlan）。'
 const BATCH_DURABLE_SUBMIT_MESSAGE =
   "禁止在白名单外请求已退役的 'production.generate-node'：主进程批量提交统一经 createProductionGenerationSubmission（由 multiShotBatchScheduler 驱动）。"
 const RETIRED_SCOPE_NAMES_PATTERN =
@@ -885,6 +994,55 @@ export default tseslint.config(
     files: ['tests/**/*.{mjs,cjs,js,ts,tsx}', 'scripts/**/*.{mjs,cjs,js}'],
     plugins: { 'walk-dialog-locator': walkDialogLocatorPlugin },
     rules: { 'walk-dialog-locator/no-restricted-syntax': ['error', ...walkDialogLocatorSelectors] },
+  },
+  {
+    // 走查不手写分组框「生成全部」的选择器：只从 _groupFrame.mjs 拿。
+    files: ['tests/ux/**/*.{mjs,cjs,js}'],
+    ignores: ['tests/ux/_groupFrame.mjs'],
+    plugins: { 'walk-group-generate': walkGroupGeneratePlugin },
+    rules: { 'walk-group-generate/no-restricted-syntax': ['error', ...walkGroupGenerateSelectors] },
+  },
+  {
+    // 走查和性能场景不直接写节点进度：进度归产品的轮询 / 供应商的流。
+    files: ['tests/ux/**/*.{mjs,cjs,js}', 'tests/perf/**/*.{mjs,cjs,js}'],
+    ignores: ['**/*.test.{mjs,cjs,js}', '**/*.node-test.mjs'],
+    plugins: { 'walk-node-progress': walkNodeProgressPlugin },
+    rules: { 'walk-node-progress/no-restricted-syntax': ['error', ...walkNodeProgressSelectors] },
+  },
+  {
+    // 走查和它的辅助文件不自己读、不手写 --out：证据目录只从 _walkEvidence.mjs 拿。
+    files: ['tests/ux/**/*.walk.mjs', 'tests/ux/_*.mjs'],
+    ignores: ['tests/ux/_walkEvidence.mjs', ...perfInstrumentFiles],
+    plugins: { 'walk-evidence-flag': walkEvidenceFlagPlugin },
+    rules: { 'walk-evidence-flag/no-restricted-syntax': ['error', ...walkEvidenceFlagSelectors] },
+  },
+  {
+    // 测试拿真供应商密钥只经付费轨：免费走查、e2e、辅助脚本不直接读 process.env 里的密钥变量。
+    files: ['tests/ux/**/*.{mjs,cjs}'],
+    ignores: ['tests/ux/**/*.paid.mjs', 'tests/ux/_paidProviderKey.mjs', 'tests/ux/_paidRun.mjs', 'tests/ux/_paidEnvKey.mjs'],
+    plugins: { 'walk-provider-key': walkProviderKeyPlugin },
+    rules: { 'walk-provider-key/no-restricted-syntax': ['error', ...walkProviderKeySelectors] },
+  },
+  {
+    // 走查的截图和报告只放 walkEvidenceDir() 给的目录。
+    files: ['tests/ux/**/*.walk.mjs'],
+    plugins: { 'walk-evidence-dir': walkEvidenceDirPlugin },
+    rules: { 'walk-evidence-dir/no-restricted-syntax': ['error', ...walkEvidenceDirSelectors] },
+  },
+  {
+    // 走查用到的辅助文件也不定 docs/ 落点：辅助里的写函数由调用方给目录（走查给证据目录，付费脚本给自己的留档目录）。
+    files: walkHelperFiles,
+    plugins: { 'walk-evidence-dir': walkEvidenceDirPlugin },
+    rules: { 'walk-evidence-dir/no-restricted-syntax': ['error', ...walkDocsWriteSelectors] },
+  },
+  {
+    // 性能量具形态的走查：node-json-bench 传进来的 --out 是结果文件，证据目录不能读命令行（不然把结果文件建成目录，量具写不进去）。
+    files: perfInstrumentFiles.filter((file) => file.endsWith('.walk.mjs')),
+    plugins: { 'walk-evidence-dir': walkEvidenceDirPlugin },
+    rules: { 'walk-evidence-dir/no-restricted-syntax': ['error', ...walkEvidenceDirSelectors, {
+      selector: "CallExpression[callee.name='walkEvidenceDir']:not(:has(Property[key.name='argv']))",
+      message: '这条走查是性能量具，命令行的 --out 是量具的结果文件：证据目录写 walkEvidenceDir({ argv: [] })，不读命令行。',
+    }] },
   },
   {
     files: ['src/**/*.{ts,tsx}'],
@@ -1535,6 +1693,7 @@ export default tseslint.config(
     },
   },
   ...t8StructuralGuardBlocks,
+  ...remoteTristateGuardBlocks,
   ...modelFactsSingleSourceBlocks,
   prettier,
   {

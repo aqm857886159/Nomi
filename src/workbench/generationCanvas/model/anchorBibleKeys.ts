@@ -6,12 +6,15 @@
 // 漂移即测试红（照 nodeKindDomain 的「重复 + 等价测试守恒」先例）。这样 GUI 依赖波次（dependencyWaves）
 // 与 headless 冻结门读的是**语义等价**的同一份判据，杜绝「GUI 写 staticFeatures、headless 读 static_features」。
 
+import { ANCHOR_KIND_META_KEY, visualAnchorKindOf } from '../../../../electron/shared/visualAnchorKind'
+
 /** 锚 meta 的语义键名（镜像 electron ANCHOR_META_KEYS）。 */
 export const ANCHOR_META_KEYS = {
   referenceSheet: 'referenceSheet',
   staticFeatures: 'staticFeatures',
   dynamicFeatures: 'dynamicFeatures',
   frozen: 'frozen',
+  anchorKind: ANCHOR_KIND_META_KEY,
 } as const
 
 /** 冻结记录形态（镜像 electron AnchorFrozenMark）：定妆写它、判据读它。by 目前只有用户视觉确认一种。 */
@@ -21,9 +24,6 @@ export type AnchorFrozenMark = {
   /** 谁定的妆：只有用户视觉确认（不吃 spend/plan 会话信任的自动放行）。 */
   by: 'user'
 }
-
-/** 视觉锚 kind：只有角色/场景/道具会生成参考卡、需要冻结；style 是文本锚不走冻结门。 */
-const VISUAL_ANCHOR_KINDS: ReadonlySet<string> = new Set(['character', 'scene', 'prop'])
 
 type AnchorNodeLike = {
   kind?: string
@@ -40,7 +40,7 @@ function metaOf(node: AnchorNodeLike | undefined | null): Record<string, unknown
 export function isVisualAnchorNode(node: AnchorNodeLike | undefined | null): boolean {
   const meta = metaOf(node)
   if (!meta || meta[ANCHOR_META_KEYS.referenceSheet] !== true) return false
-  return VISUAL_ANCHOR_KINDS.has(String(node?.kind || ''))
+  return visualAnchorKindOf(node) !== null
 }
 
 /** 冻结判据（镜像 electron isAnchorFrozen）：frozen 是带正时间戳的对象才算已冻结。 */

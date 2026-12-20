@@ -9,8 +9,6 @@
 //
 // Run: pnpm run build && node tests/ux/text-tasks-pi-ai.rehearsal.walk.mjs
 // 截图：tests/ux 走查目录（walk.snap），并拷进 docs/evidence/2026-10-21-text-tasks-pi-ai/walk/。
-import fs from 'node:fs'
-import path from 'node:path'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect } from './_assert.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
@@ -27,7 +25,6 @@ const OPTIMIZED = `${MARK.translate} 雨后的水洼映着灰蓝天光，一只�
 const SHOT_JSON = JSON.stringify({ shotSize: '全景', mood: '平静', visual: '纯色画面', onScreenText: '', imagePrompt: 'solid color frame', motionPrompt: 'static shot' })
 
 const walk = await createRuntimeWalk('text-tasks-pi-ai-rehearsal')
-const evidenceDir = path.resolve('docs/evidence/2026-10-21-text-tasks-pi-ai/walk')
 const report = walk.report
 let failure
 try {
@@ -72,15 +69,5 @@ try {
   console.error('text-tasks-pi-ai 演练失败:', error instanceof Error ? error.message : String(error))
 } finally {
   await walk.finish(failure)
-  try {
-    fs.mkdirSync(evidenceDir, { recursive: true })
-    for (const shot of report.screenshots ?? []) {
-      const file = typeof shot === 'string' ? shot : shot?.path
-      if (file && fs.existsSync(file)) fs.copyFileSync(file, path.join(evidenceDir, path.basename(file)))
-    }
-    fs.writeFileSync(path.join(evidenceDir, 'calls.json'), `${JSON.stringify(report.calls ?? [], null, 2)}\n`)
-  } catch (copyError) {
-    console.error('证据拷贝失败：', copyError instanceof Error ? copyError.message : String(copyError))
-  }
   if (failure) process.exit(1)
 }

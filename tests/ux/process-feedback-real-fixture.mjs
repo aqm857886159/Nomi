@@ -50,6 +50,9 @@ export async function createProcessFixtureServer({ media = Buffer.alloc(0), vide
       job.queries++
       if (queryFault) { res.destroy(); return }
       res.end(JSON.stringify({ id: job.id, status: job.done ? 'succeeded' : 'running',
+        // 走查要「供应商报了百分比」就给这笔 job 设 progress（0–100）：和真 APIMart 的 data.progress 同一条路，经查询映射读出、由产品自己的轮询写进节点。
+        // 默认不报（job 没有 progress），其余调用方的回包不变。
+        ...(!job.done && typeof job.progress === 'number' ? { progress: job.progress } : {}),
         ...(job.done ? { url: job.body.model === 'pf-video' ? `data:video/mp4;base64,${video.toString('base64')}` : `data:image/jpeg;base64,${media.toString('base64')}` } : {}) }))
     }
   })
@@ -82,7 +85,7 @@ export async function createProcessFixture(root, settingsDir) {
     create: { method: 'POST', path: '/jobs', headers: { 'Content-Type': 'application/json' },
       body: { model: '{{model.modelKey}}', prompt: '{{request.prompt}}' },
       response_mapping: { task_id: 'id', status: 'status' }, provider_meta_mapping: { task_id: 'id' } },
-    query: { method: 'GET', path: '/jobs/{{providerMeta.task_id}}', response_mapping: { task_id: 'id', status: 'status', [taskKind === 'text_to_video' ? 'video_url' : 'image_url']: 'url' } },
+    query: { method: 'GET', path: '/jobs/{{providerMeta.task_id}}', response_mapping: { task_id: 'id', status: 'status', progress: 'progress', [taskKind === 'text_to_video' ? 'video_url' : 'image_url']: 'url' } },
   }))
   await fs.writeFile(file, JSON.stringify(catalog))
   return fixture

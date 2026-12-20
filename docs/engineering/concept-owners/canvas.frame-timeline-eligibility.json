@@ -1,0 +1,28 @@
+{
+  "name": "整组进时间轴的可用性与置灰原因",
+  "subject": "canvas.frame-timeline-eligibility",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "renderer",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/model/frameTimelinePlan.ts",
+    "symbol": "frameTimelineDisabledKind"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/model/frameTimelinePlan.ts",
+      "symbol": "frameTimelineDisabledKind"
+    },
+    {
+      "path": "src/workbench/generationCanvas/agent/sendFrameToTimeline.ts",
+      "symbol": "frameTimelineDisabledReason"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/components/groupTimelineDisabledReason.test.tsx",
+  "allowed_consumers": [],
+  "since": "2026-12-13",
+  "notes": "整组进时间轴的可用性和置灰原因从 planFrameTimelineUnits 的可用条目与跳过原因推导，组工具条、右键菜单和执行反馈共用同一份判定与文案。"
+}

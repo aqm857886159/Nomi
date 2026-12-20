@@ -7,6 +7,7 @@ import type { NomiSelectProps } from '../../../design/NomiSelect'
 import type { WorkbenchIconButtonProps } from '../../../design/actions'
 import { toCatalogModelOptions } from '../../../config/modelOptionMappers'
 import InlineParameterBar from './InlineParameterBar'
+import { seedModelCatalogForTests } from '../../../config/modelCatalogCache'
 import { summaryFitCandidates } from './composerHeadlineSummary'
 import type { DynamicModelControl } from './controls/parameterControlModel'
 
@@ -45,7 +46,7 @@ describe('InlineParameterBar 模型格（变体是菜单里的行）', () => {
     const onModelChange = vi.fn()
     const html = renderToStaticMarkup(React.createElement(InlineParameterBar, {
       modelOptions, selectedModelOption: modelOptions.find(option => option.value.endsWith(selected))!,
-      modelCatalogStatus: { message: '' }, renderedControls: [], archetype: null, meta: {},
+      modelCatalogStatus: { status: 'ready', message: '' }, renderedControls: [], archetype: null, meta: {},
       onModelChange, onCatalogControlChange: vi.fn(), onParameterControlChange: vi.fn(),
     }))
     return { html, onModelChange }
@@ -104,7 +105,7 @@ describe('InlineParameterBar 摘要 pill', () => {
   ) {
     const onParameterControlChange = vi.fn()
     const html = renderToStaticMarkup(React.createElement(InlineParameterBar, {
-      modelOptions, selectedModelOption: modelOptions[0], modelCatalogStatus: { message: '' },
+      modelOptions, selectedModelOption: modelOptions[0], modelCatalogStatus: { status: 'ready', message: '' },
       renderedControls, archetype: null, meta,
       onModelChange: vi.fn(), onCatalogControlChange: vi.fn(), onParameterControlChange,
       ...extra,
@@ -138,7 +139,7 @@ describe('InlineParameterBar 摘要 pill', () => {
   it('一行、不换行，身份行是自己的 flex 盒', () => {
     const { html } = render([ratio, duration], {})
     expect(barClass(html).split(' ')).not.toContain('flex-wrap')
-    // 身份行能缩（min-w-0）：参数退到只剩时长还放不下时，模型名末尾省略（2026-11-12 让法顺序）；量得到空间时变 shrink-0。
+    // 身份行能缩（min-w-0）：有底栏时模型格的字在格内折行、不截（D-1220-bar-wrap-full-name）；没有底栏的地方照旧末尾省略。
     expect(html).toContain('class="flex items-center gap-1.5 min-w-0"')
   })
 
@@ -203,9 +204,12 @@ describe('InlineParameterBar semantic option presentation wiring', () => {
     expect(source).not.toMatch(/Math\.min\(\s*420/)
     expect(source).not.toMatch(/\b420\b/)
     // 2026-11-14 验收条件 2：开向和限高交给共用的锚定浮层几何（上下哪边空间大开哪边），可用区域是工作区（不盖顶栏）。
-    expect(source).toContain("resolveAnchoredPopoverPlacement(rect, { width: PANEL_W, height: natural }, 'center', PANEL_GAP,")
-    expect(source).toContain("trigger.closest('[data-shell-main]')")
-    expect(source).not.toMatch(/Math\.max\(160,/)
+    // 定位代码在 parameterPanelPlacement.ts（12-16 为守文件体积从本文件原样搬出）。
+    const placement = readFileSync(fileURLToPath(new URL('./parameterPanelPlacement.ts', import.meta.url)), 'utf8')
+    expect(placement).not.toMatch(/\b420\b/)
+    expect(placement).toContain("resolveAnchoredPopoverPlacement(rect, { width: PANEL_W, height: natural }, 'center', PANEL_GAP,")
+    expect(placement).toContain("trigger.closest('[data-shell-main]')")
+    expect(placement).not.toMatch(/Math\.max\(160,/)
     for (const removed of ['soloControl', 'soloOptionControl', 'hugsContent', 'hugWidth', 'data-parameter-solo']) {
       expect(source, removed).not.toContain(removed)
     }
@@ -251,12 +255,15 @@ describe('InlineParameterBar 清单空态（走查 §4）', () => {
     expect(html).toMatch(/<button[^>]*disabled/)
   })
 
-  it('incomplete 状态（已启用但缺 key）展示连接模型，不画加载骨架', () => {
+  it('incomplete 状态（钥匙串锁住/损坏）透出失败原因并禁用发送钮，不误画「连接模型」和加载骨架', () => {
     const html = renderEmpty('incomplete', 'incomplete', {
       footer: { send: { ariaLabel: 'gen', onClick: vi.fn() } },
     })
-    expect(html).toContain('data-composer-connect="true"')
+    expect(html).not.toContain('data-composer-connect="true"')
     expect(html).not.toContain('data-model-chip-loading')
+    expect(html).toContain('data-model-catalog-error="true"')
+    expect(html).toContain('data-bar-segment="generate"')
+    expect(html).toMatch(/<button[^>]*disabled/)
   })
 
   it('确认没有清单（非加载）时不画骨架', () => {
@@ -264,19 +271,22 @@ describe('InlineParameterBar 清单空态（走查 §4）', () => {
     expect(renderEmpty('ready')).not.toContain('data-model-catalog-error')
   })
 
-  it('冷启动加载失败（空目录）时展示连接入口与失败原因，不假装旧清单', () => {
+  it('冷启动加载失败（api_unreachable）时透出失败原因并禁用发送钮，不把故障误判为「连接模型」也不假装旧清单', () => {
     const html = renderEmpty('api_unreachable', 'catalog-ipc-failed: models:list exploded', {
       footer: { send: { ariaLabel: 'gen', onClick: vi.fn() } },
     })
-    expect(html).toContain('data-composer-connect="true"')
+    expect(html).not.toContain('data-composer-connect="true"')
     expect(html).toContain('data-model-catalog-error="true"')
     expect(html).toContain('catalog-ipc-failed: models:list exploded')
+    expect(html).toContain('data-bar-segment="generate"')
+    expect(html).toMatch(/<button[^>]*disabled/)
     expect(html).not.toContain('data-model-catalog-stale="true"')
   })
 
   it('冷启动加载失败但节点持有已存模型时保留芯片与发送钮并透出失败原因', () => {
+    seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 1, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0], [], [])
     const html = renderEmpty('api_unreachable', 'catalog-ipc-failed: models:list exploded', {
-      unavailableModel: { label: 'seedance-2', retired: false },
+      savedModel: { vendorKey: 'apimart', modelKey: 'seedance-2' },
       footer: { send: { ariaLabel: 'gen', onClick: vi.fn(), attrs: { 'data-test-send': 'true' } } },
     })
     expect(html).toContain('seedance-2')
@@ -342,7 +352,7 @@ describe('InlineParameterBar 底栏的高级设置', () => {
   }])
   function render(renderedControls: DynamicModelControl[], meta: Record<string, unknown>, withFooter = true) {
     return renderToStaticMarkup(React.createElement(InlineParameterBar, {
-      modelOptions, selectedModelOption: modelOptions[0], modelCatalogStatus: { message: '' },
+      modelOptions, selectedModelOption: modelOptions[0], modelCatalogStatus: { status: 'ready', message: '' },
       renderedControls, archetype: null, meta,
       onModelChange: vi.fn(), onCatalogControlChange: vi.fn(), onParameterControlChange: vi.fn(),
       ...(withFooter ? { footer: { send: { ariaLabel: '生成', onClick: vi.fn(), attrs: { 'data-test-send': 'true' } } } } : {}),
@@ -383,19 +393,20 @@ describe('InlineParameterBar 底栏的高级设置', () => {
     expect(advancedToggles()).toHaveLength(0)
   })
 
-  it('ready 状态但选项为空时不把发送按钮替换成连接模型；只有明确为空/不可达/不完整才切', () => {
-    const withEmptyCatalog = (status?: 'loading' | 'ready' | 'kind_empty' | 'catalog_empty' | 'api_unreachable' | 'incomplete') => renderToStaticMarkup(React.createElement(InlineParameterBar, {
-      modelOptions: [], selectedModelOption: null, modelCatalogStatus: { status, message: '' },
+  it('只有明确确认空（catalog_empty / kind_empty）才切连接模型；ready / loading / api_unreachable / incomplete 绝不切连接模型', () => {
+    const withEmptyCatalog = (status: 'loading' | 'ready' | 'kind_empty' | 'catalog_empty' | 'api_unreachable' | 'incomplete') => renderToStaticMarkup(React.createElement(InlineParameterBar, {
+      modelOptions: [], selectedModelOption: null, modelCatalogStatus: { status, message: status },
       renderedControls: [], archetype: null, meta: {},
       onModelChange: vi.fn(), onCatalogControlChange: vi.fn(), onParameterControlChange: vi.fn(),
       footer: { send: { ariaLabel: '生成', onClick: vi.fn(), attrs: { 'data-test-send': 'true' } } },
     }))
     expect(withEmptyCatalog('ready')).not.toContain('data-composer-connect="true"')
-    expect(withEmptyCatalog(undefined)).not.toContain('data-composer-connect="true"')
     expect(withEmptyCatalog('loading')).not.toContain('data-composer-connect="true"')
     expect(withEmptyCatalog('kind_empty')).toContain('data-composer-connect="true"')
     expect(withEmptyCatalog('catalog_empty')).toContain('data-composer-connect="true"')
-    expect(withEmptyCatalog('incomplete')).toContain('data-composer-connect="true"')
-    expect(withEmptyCatalog('api_unreachable')).toContain('data-composer-connect="true"')
+    expect(withEmptyCatalog('incomplete')).not.toContain('data-composer-connect="true"')
+    expect(withEmptyCatalog('incomplete')).toContain('data-model-catalog-error="true"')
+    expect(withEmptyCatalog('api_unreachable')).not.toContain('data-composer-connect="true"')
+    expect(withEmptyCatalog('api_unreachable')).toContain('data-model-catalog-error="true"')
   })
 })

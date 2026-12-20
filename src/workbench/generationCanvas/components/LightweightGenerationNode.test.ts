@@ -17,7 +17,7 @@ describe('lightweight shots use the shared lifecycle feedback', () => {
     expect(render({ id: 'queued-rerun' })).not.toContain('已保存到项目')
   })
   it('keeps active elapsed time, completion and failure reason', () => {
-    expect(render({ status: 'running', progress: { phase: 'generating', updatedAt: 1000 } })).toContain('已等 12 秒')
+    expect(render({ status: 'running', progress: { heartbeat: { phase: 'generating', updatedAt: 1000 }, updatedAt: 1000 } })).toContain('已等 12 秒')
     expect(render({})).not.toContain('已保存到项目')
     // 同一个节点，窗口过完就不再挂那一条（落地回执是一次性的，不是常驻状态）。
     expect(render({ runs: [{ id: 'run-0', status: 'success', startedAt: 0, updatedAt: 1, completedAt: 1 }] })).not.toContain('已保存到项目')
@@ -105,5 +105,15 @@ describe('远看的文本卡显示正文', () => {
     const withResult = render({ kind: 'image', contentJson, result: { id: 'r', type: 'image', url: 'file:///a.png', createdAt: 1 } })
     expect(withResult).not.toContain('data-node-text-preview')
     expect(withResult).not.toContain('不该出现在别的种类上')
+  })
+
+  it('远看视频卡不挂载 <video preload="metadata">，只渲染静态占位（P1 防绕过 NodeVideoPlaybackGuard）', () => {
+    const videoMarkup = render({
+      kind: 'video',
+      result: { id: 'rv', type: 'video', url: 'nomi-local://asset/proj/clip.mp4', createdAt: 1 },
+    })
+    expect(videoMarkup).toContain('data-lightweight-video-placeholder="true"')
+    expect(videoMarkup).not.toContain('<video')
+    expect(videoMarkup).not.toContain('preload="metadata"')
   })
 })

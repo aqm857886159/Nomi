@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // Delete real native tool history, including the default lane, then cold-open.
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { clickOrFail, expect } from './_assert.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { CREATION_PANEL, DOCUMENT, HISTORY_BUTTON, THREAD_ROW, chooseAssistantModel,
@@ -13,9 +11,6 @@ const STORY = '旧故事中的红色杯子。'
 const OLD = 'DELETE_OLD_HISTORY：读一遍文稿并记住这个旧对话标记。'
 const SECOND = 'DELETE_SECOND_HISTORY：这也是稍后会删除的独立对话。'
 const FRESH = 'DELETE_FRESH：现在开始一个全新的任务。'
-const output = process.env.NOMI_WALK_OUT || process.env.EVIDENCE_DIR
-process.env.NOMI_WALK_OUT = output ? assertOutsideRepo(output) : makeTempDir('agent-lane-deletion-')
-process.env.EVIDENCE_DIR = process.env.NOMI_WALK_OUT
 const walk = await createRuntimeWalk('lane-deletion')
 let failure
 try {

@@ -108,13 +108,13 @@ async function main() {
     settleMs: 500,
   })
   try {
-    // 系统会把过远的坐标夹到它允许的最小值（Windows 上约 -16384），所以按「和任何一块屏幕都不相交」判，不按具体数字判。
+    // macOS 会把窗口夹回可见区域。_quietWalk 在此平台使用全透明、鼠标穿透并禁止抢焦点。
     const placement = await nomi.app.evaluate(({ BrowserWindow, screen }) => {
       const displays = screen.getAllDisplays().map((display) => display.bounds)
       const intersects = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
-      return BrowserWindow.getAllWindows().map((win) => ({ bounds: win.getBounds(), onScreen: displays.some((display) => intersects(win.getBounds(), display)) }))
+      return BrowserWindow.getAllWindows().map((win) => ({ bounds: win.getBounds(), invisible: process.platform === 'darwin' && win.getOpacity() === 0 && !win.isFocused(), onScreen: displays.some((display) => intersects(win.getBounds(), display)) }))
     })
-    check(placement.length > 0 && placement.every((item) => !item.onScreen), `Nomi 的窗口都不在任何一块屏幕上（${JSON.stringify(placement.map((item) => item.bounds))}），不打扰正在用电脑的人`)
+    check(placement.length > 0 && placement.every((item) => !item.onScreen || item.invisible), `Nomi 的窗口都在屏外或全透明且未抢焦点（${JSON.stringify(placement.map((item) => item.bounds))}），不打扰正在用电脑的人`)
     const endpoint = await waitForFile(path.join(capabilityDir, 'mcp-http.json'), 60_000)
     check(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/.test(endpoint.url), `Nomi 只在 127.0.0.1 上开了 MCP 端点（${endpoint.url}）`)
 
@@ -146,6 +146,7 @@ async function main() {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
       NOMI_CAPABILITY_DIR: capabilityDir,
+      NOMI_PROJECTS_DIR: nomi.projectsDir,
       NOMI_MCP_HTTP_URL: `http://127.0.0.1:${port}/mcp`,
       NOMI_MCP_HTTP_PORT: String(port),
       NOMI_MCP_CLIENT: 'claude',
@@ -160,18 +161,31 @@ async function main() {
     const forwardedClient = await exerciseClient('Desktop 转发口', forwarder, nomi.projectsDir)
     await forwardedClient.close()
 
-    // H3b · 转发口的地址被改成本机别的端口：不带身份连出去，直接回「请先打开 Nomi」
-    const strayPort = endpoint.port === 65000 ? 65001 : 65000
-    const stray = new StdioClientTransport({
-      command: require('electron'),
-      args: [path.join(repoRoot, 'dist-electron', 'capabilityCore', 'mcpHttpForwarder.js')],
-      env: forwarderEnv(strayPort),
-      stderr: 'pipe',
-    })
-    const strayClient = new Client({ name: 'stray-forwarder', version: '1' })
-    const strayError = await strayClient.connect(stray).then(() => null, (error) => error)
-    check(/open the Nomi app first|请先打开 Nomi/.test(String(strayError?.message ?? strayError)), 'Desktop 转发口: 地址不是活着的 Nomi 稳定地址 → 不连出去，回「请先打开 Nomi」')
-    await strayClient.close().catch(() => {})
+    // H3b · 转发口的地址被改成本机别的端口（那里没有活着的 Nomi）：对这个条目来说就是 Nomi 没开（docs/plan/2026-12-17-mcp-session-home.md）。
+    // 握手、列工具由转发口用共用目录本地答，一个请求都不连出去；条目没带冷启命令，真调用回「请先打开 Nomi」。
+    // 身份不出门由「那个端口一个请求都没收到」证明（#1142 复审 3）。
+    const strayHits = []
+    const strayServer = http.createServer((req, res) => { strayHits.push(req.url); req.resume(); res.writeHead(500).end() })
+    await new Promise((resolve) => strayServer.listen(0, '127.0.0.1', resolve))
+    try {
+      const strayPort = strayServer.address().port
+      const stray = new StdioClientTransport({
+        command: require('electron'),
+        args: [path.join(repoRoot, 'dist-electron', 'capabilityCore', 'mcpHttpForwarder.js')],
+        env: forwarderEnv(strayPort),
+        stderr: 'pipe',
+      })
+      const strayClient = new Client({ name: 'stray-forwarder', version: '1' })
+      await strayClient.connect(stray)
+      const strayTools = await strayClient.listTools()
+      check(strayTools.tools.length === MCP_TOOL_NAMES.length, `Desktop 转发口: 地址上没有活着的 Nomi → 握手和工具目录本地答（${strayTools.tools.length} 个工具）`)
+      const strayCall = await strayClient.callTool({ name: 'nomi_read', arguments: { target: 'models' } }).then((result) => result, (error) => error)
+      check(/open the Nomi app first|请先打开 Nomi/.test(String(strayCall?.message ?? JSON.stringify(strayCall))), 'Desktop 转发口: 没带冷启命令时真调用回「请先打开 Nomi」')
+      check(strayHits.length === 0, `Desktop 转发口: 地址不是活着的 Nomi 稳定地址 → 一个请求都不连出去（收到 ${strayHits.length} 个）`)
+      await strayClient.close().catch(() => {})
+    } finally {
+      await new Promise((resolve) => strayServer.close(() => resolve()))
+    }
 
     console.log(`MCP-HTTP PASS: ${results.length} 条断言`)
   } finally {
