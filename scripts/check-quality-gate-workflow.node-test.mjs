@@ -24,6 +24,7 @@ import { assertFullCanvasShardPartition, assertPerformanceCanvasShardPartition, 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const workflow = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/quality-gate.yml'), 'utf8'))
 const packageJson = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
+const ready = "(github.event_name != 'pull_request' || github.event.pull_request.draft != true)"
 const runCommands = (job) => job.steps?.flatMap((step) => (typeof step.run === 'string' ? [step.run] : [])) ?? []
 
 test('the unit lane provisions Chromium before either browser integration test entry', () => {
@@ -43,7 +44,7 @@ test('quality gate runs for pull requests and real main before/after pushes', ()
   assert.deepEqual(workflow.on, {
     push: { branches: ['main'] },
     merge_group: null,
-    pull_request: null,
+    pull_request: { types: ['opened', 'synchronize', 'reopened', 'ready_for_review'] },
     workflow_dispatch: {
       inputs: {
         base_ref: {
@@ -90,13 +91,14 @@ test('scope exposes every independent validation surface from the shared classif
     fail_closed: '${{ steps.profile.outputs.fail_closed }}',
     reason: '${{ steps.profile.outputs.reason }}',
     changed_count: '${{ steps.profile.outputs.changed_count }}',
+    hygiene_artifact: '${{ steps.hygiene.outputs.artifact-id }}',
   })
   assert.match(runCommands(workflow.jobs.scope).join('\n'), /select-quality-gate-profile\.mjs/)
 })
 
 test('scope bootstraps before classification with the shared Git failure policy and a step-local token', () => {
   const [checkout, profile] = workflow.jobs.scope.steps
-  assert.equal(workflow.jobs.scope.steps.length, 2)
+  assert.equal(workflow.jobs.scope.steps.length, 3)
   assert.equal(checkout.id, 'checkout')
   assert.equal(checkout.uses, undefined)
   assert.equal(checkout.if, undefined)
@@ -222,14 +224,28 @@ test('scope checkout handles empty and all-zero bases with the existing full val
   }
 })
 
+test('drafts run scope and the separate PR Body only, promotion runs the normal checks on the PR', () => {
+  assert.ok(workflow.on.pull_request.types.includes('ready_for_review'))
+  assert.equal(workflow.jobs.scope.if, undefined)
+  assert.equal(workflow.jobs.scope.env.NOMI_HEAD_SHA, '${{ github.sha }}')
+  const body = readPrBodyWorkflow().definition
+  assert.equal(body.jobs['pr-body'].if, undefined)
+  for (const event of ['opened', 'synchronize', 'reopened']) assert.ok(body.on.pull_request.types.includes(event))
+  for (const [id, job] of Object.entries(workflow.jobs)) {
+    if (id === 'scope') continue
+    if (id === 'quality') assert.equal(job.if, `\${{ !cancelled() && ${ready} }}`)
+    else assert.ok(job.if === ready || job.if?.startsWith(ready + ' && '), id)
+  }
+})
+
 test('quality gate uses Node 24-native actions without a forced runtime shim', () => {
   const actionUses = Object.values(workflow.jobs).flatMap(
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
-  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 10)
+  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 9)
   assert.equal(actionUses.filter((uses) => uses === 'pnpm/action-setup@v6').length, 9)
-  assert.equal(actionUses.filter((uses) => uses === 'actions/setup-node@v7').length, 10)
+  assert.equal(actionUses.filter((uses) => uses === 'actions/setup-node@v7').length, 9)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
   for (const job of Object.values(workflow.jobs)) {
@@ -237,10 +253,10 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
   }
 })
 
-test('contracts-hooks 是 Contracts 拆出的并行作业：每次必跑、不依赖别的作业、跑同一份清单里被 --except 的那道门', () => {
+test('contracts-hooks 是 Contracts 拆出的并行作业：非草稿必跑、不依赖别的作业、跑同一份清单里被 --except 的那道门', () => {
   const hooks = workflow.jobs['contracts-hooks']
   assert.equal(hooks.needs, undefined)
-  assert.equal(hooks.if, undefined, '必跑：不能有 if，否则风险档一变这道门就没人跑')
+  assert.equal(hooks.if, ready, '除草稿外，不能随风险档跳过')
   assert.ok(runCommands(hooks).includes('pnpm run test:system:contracts-hooks'))
   assert.equal(workflow.jobs.contracts.if, hooks.if, '各风险档里开关和 Contracts 一致')
   assert.equal(packageJson.scripts['test:system:contracts-hooks'], 'python3 scripts/with-gates-lock.py -- node scripts/test-system.mjs ci-contracts-hooks')
@@ -252,10 +268,11 @@ test('contracts-hooks 是 Contracts 拆出的并行作业：每次必跑、不�
   assert.deepEqual(hooks.env, workflow.jobs.contracts.env)
 })
 
-test('contracts always run and unit alone chooses focused or full coverage', () => {
+test('contracts run for all non-draft profiles and unit alone chooses focused or full coverage', () => {
   const contracts = workflow.jobs.contracts
   assert.equal(contracts.needs, undefined)
-  assert.equal(contracts.if, undefined)
+  assert.equal(contracts.if, ready)
+  assert.equal(workflow.jobs.unit.if, ready)
   assert.ok(runCommands(contracts).includes('node scripts/ensure-ffmpeg-binary.mjs --verify-only'))
   assert.ok(runCommands(contracts).includes('pnpm run test:system:contracts'))
   assert.equal(
@@ -305,7 +322,7 @@ test('Linux walkthrough job builds once and keeps only smoke, journey, and criti
   assert.equal(desktop.needs, 'scope')
   assert.equal(
     desktop.if,
-    "needs.scope.outputs.desktop == 'true' || needs.scope.outputs.journeys == 'true' || needs.scope.outputs.canvas == 'critical'",
+    `${ready} && (needs.scope.outputs.desktop == 'true' || needs.scope.outputs.journeys == 'true' || needs.scope.outputs.canvas == 'critical')`,
   )
 
   const selectedSteps = Object.fromEntries(
@@ -435,7 +452,7 @@ test('E2E walkthrough job is a shard matrix whose plan covers every walkthrough 
 test('full canvas acceptance runs as a fail-closed two-shard matrix that partitions every scenario', () => {
   const acceptance = workflow.jobs['canvas-acceptance']
   assert.equal(acceptance.needs, 'scope')
-  assert.equal(acceptance.if, "needs.scope.outputs.canvas == 'full'")
+  assert.equal(acceptance.if, ready + " && needs.scope.outputs.canvas == 'full'")
   assert.deepEqual(acceptance.strategy, { 'fail-fast': false, matrix: { shard: [1, 2] } })
   assert.equal(FULL_CANVAS_SHARDS.length, 2)
   assert.doesNotThrow(() => assertFullCanvasShardPartition())
@@ -453,7 +470,7 @@ test('full canvas acceptance runs as a fail-closed two-shard matrix that partiti
 test('canvas performance budget runs as its own two-shard matrix that partitions every scenario, with an untouched instrument command', () => {
   const performance = workflow.jobs['canvas-performance']
   assert.equal(performance.needs, 'scope')
-  assert.equal(performance.if, "needs.scope.outputs.performance == 'true'")
+  assert.equal(performance.if, ready + " && needs.scope.outputs.performance == 'true'")
   assert.deepEqual(performance.strategy, { 'fail-fast': false, matrix: { shard: [1, 2] } })
   // 每个场景恰好属于一片：漏分 / 重分 / 幽灵场景在这里就红，不用等到 CI 上两片启动时才抛错。
   assert.equal(PERFORMANCE_CANVAS_SHARDS.length, 2)
@@ -479,8 +496,8 @@ test('canvas performance budget runs as its own two-shard matrix that partitions
 test('core flow smoke runs on every non-docs change as a two-fixture matrix derived from the single fixture owner', () => {
   const smoke = workflow.jobs['core-smoke']
   assert.equal(smoke.needs, 'scope')
-  // 唯一开关是分类器的 core_smoke（= 非纯文档）；不许再挂任何别的路径条件。
-  assert.equal(smoke.if, "needs.scope.outputs.core_smoke == 'true'")
+  // 非草稿的唯一开关是分类器的 core_smoke（= 非纯文档）；不许再挂任何别的路径条件。
+  assert.equal(smoke.if, ready + " && needs.scope.outputs.core_smoke == 'true'")
   assert.deepEqual(smoke.strategy, { 'fail-fast': false, matrix: { fixture: [...CORE_SMOKE_FIXTURES] } })
   // check 名由 matrix 值展开；合后收据按 coreSmokeCheckName 找它们——两边字面必须对得上。
   assert.equal(smoke.name, 'Core Flow Smoke (${{ matrix.fixture }})')
@@ -520,7 +537,7 @@ test('core flow smoke runs on every non-docs change as a two-fixture matrix deri
 test('macOS package is selected independently and retains build, package, and signature checks', () => {
   const macPackage = workflow.jobs['mac-package']
   assert.equal(macPackage.needs, 'scope')
-  assert.equal(macPackage.if, "needs.scope.outputs.package == 'true'")
+  assert.equal(macPackage.if, ready + " && needs.scope.outputs.package == 'true'")
   assert.deepEqual(runCommands(macPackage), [
     'pnpm install --frozen-lockfile',
     'node scripts/ensure-ffmpeg-binary.mjs --verify-only',
@@ -534,7 +551,7 @@ test('design lab visual baselines run only on the pinned macOS runner and hand e
   const lab = workflow.jobs['design-lab-macos']
   assert.equal(lab.name, 'Design Lab (macOS) ${{ matrix.id }}')
   assert.equal(lab.needs, 'scope')
-  assert.equal(lab.if, "needs.scope.outputs.visual == 'true'")
+  assert.equal(lab.if, ready + " && needs.scope.outputs.visual == 'true'")
   // 固定镜像：macos-latest 会被 GitHub 挪到新系统，字体一变整片基线红。
   assert.equal(lab['runs-on'], 'macos-26')
   assert.deepEqual(runCommands(lab), [
@@ -623,7 +640,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
     'mac-package',
     'design-lab-macos',
   ])
-  assert.equal(quality.if, '${{ always() }}')
+  assert.equal(quality.if, `\${{ !cancelled() && ${ready} }}`)
   assert.equal(quality.name, 'Quality Gate')
 
   const hygiene = quality.steps.find((step) => step.id === 'ci-hygiene')
@@ -652,11 +669,26 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   assert.match(command, /needs\['canvas-performance'\]\.result/)
   assert.match(command, /needs\['mac-package'\]\.result/)
   assert.match(command, /needs\['design-lab-macos'\]\.result/)
-  // 从 Contracts 拆出的并行作业：和 Contracts 一样每次必跑、必须 success（没有 if，不允许 skipped 放行）。
+  // 从 Contracts 拆出的并行作业：和 Contracts 一样每次必跑、必须 success（不允许 skipped 放行）。
   assert.match(command, /test "\$\{\{ needs\['contracts-hooks'\]\.result \}\}" = "success"/)
   // 核心冒烟 fail-closed：skipped 只在 core_smoke=false 且 reason=docs_only 时放行，其余一律要 success。
   const coreSmokeBlock = /if \[ "\$\{\{ needs\.scope\.outputs\.core_smoke \}\}" = "false" \]; then\n\s*test "\$\{\{ needs\.scope\.outputs\.reason \}\}" = "docs_only"\n\s*test "\$\{\{ needs\['core-smoke'\]\.result \}\}" = "skipped"\n\s*else\n\s*test "\$\{\{ needs\['core-smoke'\]\.result \}\}" = "success"\n\s*fi/
   assert.match(command, coreSmokeBlock)
+})
+
+test('aggregate still rejects upstream failures, missing selected jobs and a failed audit', scopeFixtureOptions, () => {
+  const aggregate = workflow.jobs.quality.steps.at(-1)
+  assert.equal(aggregate.if, '${{ always() }}')
+  const verdict = overrides => {
+    const script = aggregate.run.replace(/\$\{\{ (.+?) \}\}/g, (_, key) =>
+      overrides[key] ?? (key === 'needs.scope.outputs.canvas' ? 'full' : key.includes('.outputs.') ? 'true' : 'success'))
+    return spawnSync('bash', ['-ec', script]).status
+  }
+  assert.equal(verdict({}), 0)
+  assert.equal(verdict({ 'needs.contracts.result': 'failure' }), 1)
+  assert.equal(verdict({ "needs['canvas-acceptance'].result": 'skipped' }), 1)
+  assert.equal(verdict({ 'steps.ci-hygiene.outcome': 'failure' }), 1)
+  assert.equal(verdict({ 'needs.scope.outputs.core_smoke': 'false', 'needs.scope.outputs.reason': 'docs_only', "needs['core-smoke'].result": 'skipped' }), 0)
 })
 
 /**
@@ -825,7 +857,33 @@ test('workflows delegate Chromium installation to the shared script', () => {
   assert.deepEqual(offenders, [], `workflow 中禁止直接出现 playwright install：${offenders.join('、')}`)
 })
 
-test('every workflow job that runs a repository script checks out the repository first', () => {
+test('quality imports the complete same-run audit from scope after all upstream jobs', async () => {
+  const bundle = workflow.jobs.scope.steps.at(-1)
+  assert.equal(bundle.uses, 'actions/upload-artifact@v7')
+  assert.equal(bundle.if, `\${{ !cancelled() && steps.checkout.outcome == 'success' && ${ready} }}`)
+  assert.equal(bundle.with['if-no-files-found'], 'error')
+  assert.equal(bundle.id, 'hygiene')
+  assert.equal(bundle.with.name, 'ci-hygiene-inputs-${{ github.run_attempt }}')
+  const [download, audit] = workflow.jobs.quality.steps
+  assert.equal(audit.id, 'ci-hygiene')
+  assert.equal(download.if, "needs.scope.outputs.hygiene_artifact != ''")
+  assert.deepEqual(download.with, {
+    'artifact-ids': '${{ needs.scope.outputs.hygiene_artifact }}',
+    'merge-multiple': true,
+    'github-token': '${{ github.token }}',
+  })
+  assert.equal(download.uses, 'actions/download-artifact@v7')
+  const root = makeTempDir('hygiene-inputs-')
+  for (const file of bundle.with.path.trim().split('\n')) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
+    fs.copyFileSync(path.resolve(repoRoot, file), path.join(root, file))
+  }
+  const { evaluateAnnotations } = await import(pathToFileURL(path.join(root, 'scripts/ci-annotation-hygiene.mjs')).href)
+  const allowlist = JSON.parse(fs.readFileSync(path.join(root, 'scripts/ci-annotation-allowlist.json'), 'utf8'))
+  assert.equal(evaluateAnnotations([], allowlist).unexpected.length, 0)
+})
+
+test('every workflow job has its repository scripts available before running them', () => {
   const workflowDir = path.join(repoRoot, '.github/workflows')
   const offenders = []
   for (const file of fs.readdirSync(workflowDir).filter((name) => /\.ya?ml$/.test(name))) {
@@ -840,7 +898,10 @@ test('every workflow job that runs a repository script checks out the repository
         // The scope-only bootstrap runs from an empty worktree in the checkout regression above.
         const hasScopeBootstrap = file === 'quality-gate.yml' && jobName === 'scope'
           && step.id === 'profile' && index === 1 && steps[0].id === 'checkout'
-        if (!hasCheckout && !hasScopeBootstrap) offenders.push(`${file}:${jobName}:${index}`)
+        const hasAuditBundle = file === 'quality-gate.yml' && jobName === 'quality'
+          && step.id === 'ci-hygiene' && index === 1 && steps[0].uses === 'actions/download-artifact@v7'
+          && steps[0].with['artifact-ids'] === '${{ needs.scope.outputs.hygiene_artifact }}'
+        if (!hasCheckout && !hasScopeBootstrap && !hasAuditBundle) offenders.push(`${file}:${jobName}:${index}`)
       }
     }
   }

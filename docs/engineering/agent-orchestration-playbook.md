@@ -42,12 +42,12 @@
 
 **反例**：M1 三线撞车——两个核账班 chip 都指向同一 `-r2` 分支，用户点开后互相踩掉对方的 commit。
 
-### 2.1 交工链：并最新 main → push（快检）→ PR → CI 全绿 → 合并前独立验收
+### 2.1 交工链：核对基线 → push（快检）→ 四类独立验收 → pr:open → CI 全绿
 
 **原则**：任务书里的交工链是**一条连续动作**，不许拆散、不许跳步（2026-10-02 起评审收据一环已删，用合并前独立验收代替，见 IA）：
 
-> 整合最新 `origin/main` → `git push`（git 的 pre-push 钩子自动跑快检）→ 开 PR，
-> 正文带 `## 设计卡`（四类改动 9 格全填，其余只填 ★ 格）；四类改动合并前另由一条线验收，正文带 `## 独立验收`。
+> `git fetch origin main` → 按 §6 核基线 → 每轮一次 `git push`（钩子快检）→ `pnpm run pr:open -- create --title <标题> --body-file <草稿>`，
+> 正文带 `## 设计卡`（四类改动 9 格全填，其余只填 ★ 格）；四类改动由另一条线先验收，正文带 `## 独立验收`。
 > 完整门岗以 CI 为准：CI 全绿 + 合并前扫描干净才合，合并后取 main 上的收据。
 
 **为什么推送前只跑快检**（2026-10-24 用户拍板「改成 CI 把关：推分支前本机只跑快检，完整门岗交给 CI，合并照旧只认 CI 全绿和 main 上的收据」，设计卡 `docs/plan/2026-10-24-push-gate-ci.md`）：
@@ -60,13 +60,13 @@
 `test:e2e:ci-chain` 按 CI 同序把七步一次跑完（红了继续跑，最后一张汇总表），只持一次 gates 锁。
 CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**判据**：每轮红的是不是同一条——每轮不同 = 发现被串行化了，不是「没找到根因」。
 
-**为什么写成链**：CI 验的是「分支 ∪ 最新 main」的合并树，推之前不并 main，快检验的那棵树和 CI 验的不是同一棵；PR 正文是 CI 与合并前扫描判据的输入，推完不开 PR、不写正文，等于没交。
+改正文用 `pnpm run pr:open -- edit <号> --body-file <草稿>`。创建和编辑前在对应任务分支上按当前规则验推送、合并两档。草稿 PR 只跑范围与 PR Body，转待审在当前 head 触发原风险档。
 
 ## 3. 收货三查：采纳任何分支 / 底座前的第一动作
 
 **原则**：采纳（合并 / 继承底座 / 复用产物）任何分支前，**跑三查、缺一不收**。结构断言（"我加了测试"）不作数，只认延迟数字。
 
-- **查一 · 底座 behind 数**：`git rev-list --count <branch>..origin/main`。落后就先并线（§6），别在陈旧底座上验收。
+- **查一 · 底座 behind 数**：`git rev-list --count <branch>..origin/main`。按 §6 判是否需要并线。
 - **查二 · 两点 diff 回滚检查**：`git diff --stat origin/main...<branch>` 是三点、会掩盖过期分支对 main 的大回滚。
   - **必须用两点** `git diff --stat origin/main..<branch>` 看真实增删；对 main 的删除量必须解释得通（删了门岗 / 删了别人的功能 = 立即拒收）。
 - **查三 · 全套件失败 delta vs main = 0**：在分支和 `origin/main` 上各跑全套件，失败集合逐条对比，delta 必须为 0。「结构上加了断言」≠「套件真没多红」。
@@ -102,17 +102,13 @@ CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**
 
 **反例**：一晚死六班；能救回来全靠「commit 已进分支、方案已进 docs」——凡只活在某个会话内存里的进度，随会话一起蒸发。
 
-## 6. 远落后分支：服务端并线，别在本地追平 push
+## 6. 推送前核对基线和在途检查
 
-**原则**：远落后 main（几十到近千 commit）的分支上车，用 **`gh pr update-branch` 服务端并线**，别在本地 `git merge origin/main` 后 push——追平 merge 的巨 diff 会撞本地钩子上限。
+`pnpm run check:fresh-base` 和推送钩子都以本地 `origin/main` 为准，先 fetch。仅当合并有冲突，或从 merge-base 起双方改动路径有交集，才在任务分支 merge origin/main 并重验。仅落后不追平，不点「更新分支」。CI 验合并树，合并条件见 §12。
 
-- **病因**：打捞类分支落后 main 45~944 commit 时，本地 merge 后 push 的 diff 高达 15-88MB，会撞本地钩子的体积上限（`execFileSync` 默认 buffer 也炸）→ `spawnSync git ENOBUFS` 挡 push。
-- 根因是量具错配：追平 merge 的 push 内容 99% 是 main 已有的 commit，本地钩子却要整包评审。
-- **上车流程**：`gh pr update-branch <n>`（服务端把 main 并进分支，不经本地钩子）→ CI 在 merge tree 上跑验证 → 全绿 `gh pr merge <n> --merge`。
-- 需要补小修（如 docs 索引）时：先 `update-branch` 让 remote tip ≈ main，再只 push 那个小 commit（几个文件，不撞钩子上限）。
-- **验证在 CI、并线在服务端**：推送前本机只过 git 钩子的快检（2026-10-24 起完整门岗以 CI 为准，§2.1），并线动作交给远端。合流模型注意：2026-09-02 起本仓 `strict` 已关（PR 凭自身绿即合，见 §12），`update-branch` 从「合并前强制」降级为「工具」——远落后分支要提前拿 merge tree 的 CI 结论、或本地钩子撞 ENOBUFS 时仍用它。
+同分支 Quality Gate 排队或运行时等本轮结束。确需替换时给本次推送设置 `NOMI_PUSH_SUPERSEDE_REASON="具体原因"`，钩子在 stderr 记录运行号与理由，全部快检照跑。查不到状态先修复 gh 或网络。
 
-**反例**：此前至少三个班都撞过本地钩子 ENOBUFS，反复试「本地 merge 再 push」反复被挡，直到改用服务端 `update-branch` 才通。
+用 `pnpm run ci:waste -- --since 24h` 看窗口内创建的全部工作流各次尝试的 runner 分钟，不含排队。估计浪费按作业去重，含 main 交叠批次中较早的 Quality Gate、被新 head 顶掉的运行、已绿分支的 GitHub 更新和无冲突无同改的本地并线。后两项需有本地提交和窗口内的前次绿灯。正文失败按同 head 的 PR Body 和仅 Contracts、汇总失败的首轮估算，不能排除 Contracts 内同时有别的红灯。合入次日复查，未低于 15% 就重开。
 
 ## 7. 验收锚：红灯用固定复现命令一字不改
 
@@ -176,7 +172,6 @@ CI 上一轮接一轮红在不同走查时，本机用它一次跑完七步；**
 - **为什么不是 merge queue**：官方 merge queue 只开放给组织所有的仓库，个人仓不够格；**迁组织仓 = 待拍板项**，拍板前用本节模型。
 - **strict=off 的含义**：分支保护仍在（必需 check + review 照旧），只是去掉 up-to-date 强制。PR 的绿证明「它对自己的 base 成立」；「它和最新 main 组合仍成立」交给合入后 main 的 push CI（R22 按真实 `before..after` 分类跑）。
 - **押的风险与对冲**：语义冲突（两个各自绿的 PR 组合后红）会在合入后才暴露。对冲三件：① 战役成果必须同 PR 落回归锁（§10）——组合树上锁会替你叫；② 冲突落在别人战场必跑解冲突三查（§9），禁盲选边；③ main push CI 红 = 组合树坏了，最高优先级处置（修复或 revert），不许带红挂着。
-- 远落后分支的 `update-branch`（§6）从「合并前强制」降级为「工具」：想提前拿 merge tree 的 CI 结论、或本地钩子撞 ENOBUFS 时仍用它。
 
 **实证**：M1 终装 PR #301 的六轮罚考（§11）暴露 strict=on 在单人多执行体高吞吐下的墙钟成本，权衡后落本裁决。现状可核验：`gh api repos/:owner/:repo/branches/main/protection` 应见 `required_status_checks.strict=false`。
 

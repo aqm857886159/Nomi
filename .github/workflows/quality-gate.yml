@@ -5,6 +5,8 @@ on:
     branches:
       - main
   pull_request:
+    # 草稿只跑 scope 和独立的 PR Body。转待审时对同一 PR 重新走原风险档。
+    types: [opened, synchronize, reopened, ready_for_review]
   # Merge queue builds run required checks on the speculative merge result;
   # without this trigger a queued PR waits forever for checks that never start.
   merge_group:
@@ -68,6 +70,7 @@ jobs:
       fail_closed: ${{ steps.profile.outputs.fail_closed }}
       reason: ${{ steps.profile.outputs.reason }}
       changed_count: ${{ steps.profile.outputs.changed_count }}
+      hygiene_artifact: ${{ steps.hygiene.outputs.artifact-id }}
     steps:
       # An empty runner cannot import repository code yet. The workflow test
       # executes this bootstrap and checks its Git classifier against transientRetry.mjs.
@@ -134,9 +137,24 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           NOMI_VALIDATION_MODE: ${{ inputs.validation_mode || '' }}
         run: node scripts/select-quality-gate-profile.mjs
+      # 只传本次检出的审计输入。审计仍在所有上游结束后执行，分类失败也要能取到输入。
+      - name: Share annotation audit inputs
+        id: hygiene
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-hygiene-inputs-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: |
+            scripts/ci-annotation-hygiene.mjs
+            scripts/ci-annotation-allowlist.json
+            scripts/lib/transientRetry.mjs
+            scripts/validation-policy.mjs
+            docs/engineering/test-routing.json
 
   contracts:
     name: Contracts
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -192,9 +210,10 @@ jobs:
   # 从 Contracts 里拆出来的并行作业：同一份门岗清单（package.json 的 gates:contracts）里最慢的一道
   # （check:claude-hooks-real-entry，钩子真入口测试整份，约 8 分钟）单独跑，Contracts 用 --except 跳过它。
   # 一道门都没少：profiles 里 --except / --only 成对，check:gates-chain 核对；本机 pnpm run gates 仍是全量。
-  # 它和 Contracts 一样每个 PR 必跑（没有 if / needs），也在 Quality Gate 的必过名单里。
+  # 它和 Contracts 一样非草稿必跑，也在 Quality Gate 的必过名单里。
   contracts-hooks:
     name: Contracts (hook entrypoints)
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -225,6 +244,7 @@ jobs:
 
   unit:
     name: Unit
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
     needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 50
@@ -277,9 +297,10 @@ jobs:
     name: E2E Walkthroughs (Linux)
     needs: scope
     if: >-
-      needs.scope.outputs.desktop == 'true' ||
+      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
+      (needs.scope.outputs.desktop == 'true' ||
       needs.scope.outputs.journeys == 'true' ||
-      needs.scope.outputs.canvas == 'critical'
+      needs.scope.outputs.canvas == 'critical')
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # 2026-10-09：按 4 片并行（实测此前单机串行 38.9 分钟）；2026-11-14 改 5 片，装箱数据按 11-13 的实测更新（最慢一片 20.3 → 约 15 分钟）。每片跑哪些走查、哪些普查格由
@@ -452,7 +473,7 @@ jobs:
   canvas-acceptance:
     name: Canvas Acceptance (Linux)
     needs: scope
-    if: needs.scope.outputs.canvas == 'full'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.canvas == 'full'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -505,7 +526,7 @@ jobs:
   canvas-performance:
     name: Canvas Performance (Linux)
     needs: scope
-    if: needs.scope.outputs.performance == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.performance == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -561,7 +582,7 @@ jobs:
   core-smoke:
     name: Core Flow Smoke (${{ matrix.fixture }})
     needs: scope
-    if: needs.scope.outputs.core_smoke == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.core_smoke == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # used 这一格**照跑、照传证据，但不阻断**（2026-09-22 用户拍板）：实测同一份代码连跑 5 次
@@ -617,7 +638,7 @@ jobs:
   mac-package:
     name: Mac Package
     needs: scope
-    if: needs.scope.outputs.package == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.package == 'true'
     runs-on: macos-26
     timeout-minutes: 25
     steps:
@@ -656,7 +677,7 @@ jobs:
   design-lab-macos:
     name: Design Lab (macOS) ${{ matrix.id }}
     needs: scope
-    if: needs.scope.outputs.visual == 'true'
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.visual == 'true'
     runs-on: macos-26
     timeout-minutes: 40
     strategy:
@@ -706,14 +727,17 @@ jobs:
   quality:
     name: Quality Gate
     needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos]
-    if: ${{ always() }}
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      # 锁定 scope 上传的 ID。缺 ID 时禁止下载全部产物，单独重跑汇总时仍从本次 run 取。
+      - uses: actions/download-artifact@v7
+        if: needs.scope.outputs.hygiene_artifact != ''
         with:
-          node-version: 24
+          artifact-ids: ${{ needs.scope.outputs.hygiene_artifact }}
+          merge-multiple: true
+          github-token: ${{ github.token }}
       - name: Audit CI annotations
         id: ci-hygiene
         continue-on-error: true
