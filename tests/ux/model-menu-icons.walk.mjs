@@ -110,7 +110,7 @@ const readTrigger = (page, locale) => page.evaluate((selector) => {
   const button = document.querySelector(selector)
   if (!button) return null
   const icon = button.querySelector('[data-identity-icon]')
-  const name = [...button.querySelectorAll('span')].find((node) => node.classList.contains('truncate'))
+  const name = button.querySelector('[data-nomi-select-text]') ?? [...button.querySelectorAll('span')].find((node) => node.classList.contains('truncate'))
   return { iconFace: icon?.getAttribute('data-identity-icon-face') ?? null, iconW: icon ? Math.round(icon.getBoundingClientRect().width) : 0, text: name?.textContent?.trim() ?? '', clipped: name ? name.scrollWidth > name.clientWidth + 1 : false, title: button.getAttribute('title') ?? '' }
 }, modelTrigger(locale))
 

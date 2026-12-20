@@ -214,11 +214,28 @@ function runList(runs) {
   return JSON.stringify({ total_count: runs.length, workflow_runs: runs })
 }
 
-function checkFixture({ expected, waiverFile, blockerFile = resolved, pull = mergedPull, isAncestor = () => true }, actions) {
+const previousSha = 'a'.repeat(40)
+const baseline = 'b'.repeat(40)
+const checkup = {
+  baseline,
+  layers: [{ name: 'walks', status: 'verified' }, { name: 'media', status: 'blocked', reason: 'Private assets unavailable' }],
+  findings: [
+    { severity: 'P0', disposition: 'fixed:401' },
+    { severity: 'P1', disposition: 'fixed:402' },
+    { severity: 'P2', disposition: 'deferred:next release' },
+    { severity: 'P3', disposition: 'notABug:documented behavior' },
+  ],
+}
+
+function checkFixture({ expected, waiverFile, blockerFile = resolved, pull = mergedPull, isAncestor = () => true,
+  releaseTag = 'v0.26.0', checkupFile = checkup }, actions) {
   const prefix = `repos/${repository}/pulls/`
   const gh = (args) => args[0] === 'api' && args[1].startsWith(prefix)
     ? JSON.stringify(pull(Number(args[1].slice(prefix.length)))) : actions(args)
-  return checkReleaseNightly({ candidateSha, repository, expected, gh, waiverFile, blockerFile, isAncestor })
+  return checkReleaseNightly({
+    candidateSha, repository, expected, gh, waiverFile, blockerFile, isAncestor, releaseTag,
+    checkupFile, previousRelease: () => previousSha,
+  })
 }
 
 test('GitHub lookup never falls back to a green run when the newest run is unfinished or missing', () => {
@@ -274,11 +291,76 @@ test('#1924 §1 — green Nightly still BLOCKs #2070 and every other unmerged PR
   }
 })
 
-test('green Nightly and every blocker merged into the RC — PASS after checking every merge SHA', () => {
+test('0.25 without a checkup receipt — BLOCK even on green', () => {
+  assert.throws(() => checkReleaseNightly({
+    ...fixture(), releaseTag: 'v0.25.0', blockerFile: resolved, gh: () => assert.fail('unexpected GitHub call'),
+  }), /Missing.*0\.25-checkup\.json/)
+})
+
+test('checkup rejects deferred P1, missing dispositions and unexplained blocked layers', () => {
+  for (const finding of [{ severity: 'P1', disposition: 'deferred:later' }, { severity: 'P0', disposition: 'notABug:no' },
+    { severity: 'P2', disposition: 'deferred:  ' }, { severity: 'P3' }]) {
+    assert.throws(() => replay({ ...fixture(), checkupFile: { ...checkup, findings: [finding] } }), /Invalid checkup findings/)
+  }
+  for (const reason of [undefined, '  ']) {
+    const layers = [{ name: 'media', status: 'blocked', reason }]
+    assert.throws(() => replay({ ...fixture(), checkupFile: { ...checkup, layers } }), /Invalid checkup layers/)
+  }
+})
+
+test('checkup rejects malformed or empty evidence and unsafe PR numbers', () => {
+  for (const checkupFile of [null, { ...checkup, layers: [] }, { ...checkup, baseline: 'HEAD' },
+    { ...checkup, findings: null }, { ...checkup, merged: true }]) {
+    assert.throws(() => replay({ ...fixture(), checkupFile }), /Invalid checkup/)
+  }
+  for (const disposition of ['fixed:0', 'fixed:1.5', 'fixed:9007199254740993', 'fixed:401junk']) {
+    const findings = [{ severity: 'P1', disposition }]
+    assert.throws(() => replay({ ...fixture(), checkupFile: { ...checkup, findings } }), /Invalid checkup findings/)
+  }
+})
+
+test('checkup schema accepts optional metadata and rejects duplicate layer names', () => {
+  const rich = {
+    description: '0.26 full checkup receipt',
+    issue: 'https://github.com/aqm857886159/Nomi/issues/2150',
+    baseline,
+    layers: [{ name: 'walks', status: 'verified' }],
+    findings: [
+      { id: 'R26-01', title: 'Escape closes two layers', severity: 'P1', disposition: 'fixed:401' },
+      { id: 'R26-02', title: 'Minor alignment tweak', severity: 'P2', disposition: 'deferred:0.27' },
+    ],
+  }
+  assert.equal(replay({ ...fixture(), checkupFile: rich }).ok, true)
+  const dupLayers = { ...rich, layers: [{ name: 'walks', status: 'verified' }, { name: 'walks', status: 'blocked', reason: 'dup' }] }
+  assert.throws(() => replay({ ...fixture(), checkupFile: dupLayers }), /Duplicate checkup layer name/)
+})
+
+test('checkup baseline must follow the previous release and be in the RC history', () => {
+  assert.throws(() => replay({ ...fixture(), checkupFile: { ...checkup, baseline: previousSha } }), /baseline/)
+  for (const excluded of [previousSha, baseline]) {
+    assert.throws(() => replay({ ...fixture(), isAncestor: (sha) => sha !== excluded }), /baseline/)
+  }
+})
+
+test('fixed findings at every severity require a merged PR in the RC', () => {
+  for (const severity of ['P0', 'P1', 'P2', 'P3']) {
+    const checkupFile = { ...checkup, findings: [{ severity, disposition: 'fixed:403' }] }
+    const pull = (pr) => ({ ...mergedPull(pr), merged: pr !== 403 })
+    assert.throws(() => replay({ ...fixture(), checkupFile, pull }), /#403 unmerged/)
+    const isAncestor = (sha) => sha !== mergedPull(403).merge_commit_sha
+    assert.throws(() => replay({ ...fixture(), checkupFile, isAncestor }), /#403 merge not verified/)
+    assert.equal(replay({ ...fixture(), checkupFile }).ok, true)
+  }
+})
+
+test('green Nightly, valid checkup and every blocker merged into the RC — PASS after checking every merge SHA', () => {
   const checked = []
   const isAncestor = (sha, rc) => { checked.push([sha, rc]); return true }
   assert.equal(replay({ ...fixture(), isAncestor }).ok, true)
-  assert.deepEqual(checked, resolved.blockers.map(({ pr }) => [mergedPull(pr).merge_commit_sha, candidateSha]))
+  assert.deepEqual(checked, [
+    [previousSha, baseline], [baseline, candidateSha],
+    ...[...resolved.blockers.map(({ pr }) => pr), 401, 402].map((pr) => [mergedPull(pr).merge_commit_sha, candidateSha]),
+  ])
 })
 
 test('pending work, empty, malformed or duplicate blockers and self-reported merges — BLOCK', () => {
@@ -302,7 +384,8 @@ test('missing, contradictory, unverifiable or newer-than-RC merges — BLOCK', (
   }
   const pull = () => { throw new Error('HTTP 404') }
   assert.throws(() => replay({ ...fixture(), blockerFile, pull }), /#2070.*404/)
-  assert.throws(() => replay({ ...fixture(), blockerFile, isAncestor: () => false }), /#2070.*RC/)
+  const isAncestor = (sha) => sha !== mergedPull(2070).merge_commit_sha
+  assert.throws(() => replay({ ...fixture(), blockerFile, isAncestor }), /#2070.*RC/)
 })
 
 test('real artifact layout — green passes, fetch errors and unreadable or missing evidence block', () => {
