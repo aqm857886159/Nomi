@@ -2,6 +2,7 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openModalInputLayer } from '../../../design/modalInputLayer'
 import NodeMediaPreviewDialog from './NodeMediaPreviewDialog'
 import { escapeBelongsToVersionGrid } from './versionCards/versionGridCoverage'
 
@@ -9,10 +10,10 @@ import { escapeBelongsToVersionGrid } from './versionCards/versionGridCoverage'
 
 vi.mock('react-i18next', async (importOriginal) => ({
   ...await importOriginal<typeof import('react-i18next')>(),
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string, options?: { title?: string }) => (options?.title ? `${key}:${options.title}` : key) }),
 }))
 
-describe('NodeMediaPreviewDialog · Escape ownership and ArrowRight stability', () => {
+describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and ArrowRight', () => {
   let host: HTMLDivElement
   let canvasViewport: HTMLDivElement
   let root: ReturnType<typeof createRoot>
@@ -38,81 +39,87 @@ describe('NodeMediaPreviewDialog · Escape ownership and ArrowRight stability', 
     vi.restoreAllMocks()
   })
 
-  it('Escape calls preventDefault, stops propagation, closes only the lightbox, and leaves a window Escape listener untouched', () => {
-    const onClose = vi.fn()
+  it('A8d: lightbox over version grid — single Escape closes lightbox only, second Escape after unmount closes grid', () => {
     const versionGridClosed = vi.fn()
     const onWindowKeyDown = (event: KeyboardEvent): void => {
       if (escapeBelongsToVersionGrid(event)) versionGridClosed()
     }
     window.addEventListener('keydown', onWindowKeyDown)
 
+    function Harness(): React.JSX.Element {
+      const [open, setOpen] = React.useState(true)
+      return open ? (
+        <NodeMediaPreviewDialog
+          mediaType="image"
+          url="nomi-local://v1.png"
+          title="Shot · v1"
+          onClose={() => setOpen(false)}
+        />
+      ) : <></>
+    }
+
     try {
       act(() => {
-        root.render(
-          <NodeMediaPreviewDialog
-            mediaType="image"
-            url="nomi-local://v1.png"
-            title="Shot · v1"
-            onClose={onClose}
-          />,
-        )
+        root.render(<Harness />)
       })
 
       const dialog = canvasViewport.querySelector('[role="dialog"]')
       expect(dialog).not.toBeNull()
 
-      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-      const preventDefaultSpy = vi.spyOn(event, 'preventDefault')
-      const stopPropagationSpy = vi.spyOn(event, 'stopPropagation')
+      const firstEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      const preventDefaultSpy = vi.spyOn(firstEsc, 'preventDefault')
+      const stopPropagationSpy = vi.spyOn(firstEsc, 'stopPropagation')
 
       act(() => {
-        ;(dialog?.querySelector('button') ?? document).dispatchEvent(event)
+        ;(dialog?.querySelector('button') ?? document).dispatchEvent(firstEsc)
       })
 
-      expect(onClose).toHaveBeenCalledTimes(1)
+      expect(canvasViewport.querySelector('[role="dialog"]')).toBeNull()
       expect(preventDefaultSpy).toHaveBeenCalledTimes(1)
       expect(stopPropagationSpy).toHaveBeenCalledTimes(1)
-      expect(event.defaultPrevented).toBe(true)
+      expect(firstEsc.defaultPrevented).toBe(true)
       expect(versionGridClosed).not.toHaveBeenCalled()
+
+      // 灯箱关闭后不再吞 Escape，第二次 Escape 归版本宫格。
+      const secondEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+      act(() => {
+        document.dispatchEvent(secondEsc)
+      })
+      expect(secondEsc.defaultPrevented).toBe(false)
+      expect(versionGridClosed).toHaveBeenCalledTimes(1)
     } finally {
       window.removeEventListener('keydown', onWindowKeyDown)
     }
   })
 
-  it('Escape dispatched on document outside dialog still stops propagation and does not close the version grid', () => {
-    const onClose = vi.fn()
-    const versionGridClosed = vi.fn()
-    const onWindowKeyDown = (event: KeyboardEvent): void => {
-      if (escapeBelongsToVersionGrid(event)) versionGridClosed()
-    }
-    window.addEventListener('keydown', onWindowKeyDown)
+  it('stacked layer above lightbox: single Escape dispatches only to top layer, lightbox stays open', () => {
+    const lightboxClose = vi.fn()
+    const topClose = vi.fn()
 
+    act(() => {
+      root.render(
+        <NodeMediaPreviewDialog
+          mediaType="image"
+          url="nomi-local://v1.png"
+          title="Shot · v1"
+          onClose={lightboxClose}
+        />,
+      )
+    })
+
+    const topLayer = openModalInputLayer(null, { onEscape: topClose })
     try {
       act(() => {
-        root.render(
-          <NodeMediaPreviewDialog
-            mediaType="image"
-            url="nomi-local://v1.png"
-            title="Shot · v1"
-            onClose={onClose}
-          />,
-        )
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
       })
-
-      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-      act(() => {
-        document.dispatchEvent(event)
-      })
-
-      expect(onClose).toHaveBeenCalledTimes(1)
-      expect(event.defaultPrevented).toBe(true)
-      expect(versionGridClosed).not.toHaveBeenCalled()
+      expect(topClose).toHaveBeenCalledTimes(1)
+      expect(lightboxClose).not.toHaveBeenCalled()
     } finally {
-      window.removeEventListener('keydown', onWindowKeyDown)
+      topLayer.close()
     }
   })
 
-  it('ArrowRight stepping with inline onClose does not detach/re-attach the document keydown listener or re-steal focus', () => {
+  it('ArrowRight stepping with inline onClose/onStep keeps single document listener and does not re-focus close button', () => {
     const closeHandlers: Array<() => void> = []
 
     function VersionLightboxHarness(): React.JSX.Element {
@@ -153,6 +160,7 @@ describe('NodeMediaPreviewDialog · Escape ownership and ArrowRight stability', 
     })
 
     expect(canvasViewport.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(canvasViewport.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toContain('v2')
     expect(closeHandlers.length).toBe(2)
     expect(closeHandlers[0]).not.toBe(closeHandlers[1])
 
@@ -163,7 +171,7 @@ describe('NodeMediaPreviewDialog · Escape ownership and ArrowRight stability', 
     expect(focusSpy).not.toHaveBeenCalled()
   })
 
-  it('calls the latest onClose ref when Escape is pressed after re-render', () => {
+  it('calls the latest onClose when Escape is pressed after re-render, and ignores Escape when canvas host is inactive', () => {
     const firstClose = vi.fn()
     const secondClose = vi.fn()
 
@@ -178,6 +186,15 @@ describe('NodeMediaPreviewDialog · Escape ownership and ArrowRight stability', 
       )
     })
 
+    host.setAttribute('data-workspace-input-active', 'false')
+    const inactiveEsc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    act(() => {
+      document.dispatchEvent(inactiveEsc)
+    })
+    expect(firstClose).not.toHaveBeenCalled()
+    expect(inactiveEsc.defaultPrevented).toBe(false)
+
+    host.setAttribute('data-workspace-input-active', 'true')
     act(() => {
       root.render(
         <NodeMediaPreviewDialog
@@ -195,5 +212,29 @@ describe('NodeMediaPreviewDialog · Escape ownership and ArrowRight stability', 
 
     expect(firstClose).not.toHaveBeenCalled()
     expect(secondClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('ArrowLeft/ArrowRight skips HTMLVideoElement target so video seek keys keep working', () => {
+    const onStep = vi.fn()
+    act(() => {
+      root.render(
+        <NodeMediaPreviewDialog
+          mediaType="video"
+          url="nomi-local://v1.mp4"
+          title="Shot · v1"
+          onClose={vi.fn()}
+          onStep={onStep}
+        />,
+      )
+    })
+
+    const video = canvasViewport.querySelector('video')
+    expect(video).not.toBeNull()
+    const arrow = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+    act(() => {
+      video!.dispatchEvent(arrow)
+    })
+    expect(onStep).not.toHaveBeenCalled()
+    expect(arrow.defaultPrevented).toBe(false)
   })
 })

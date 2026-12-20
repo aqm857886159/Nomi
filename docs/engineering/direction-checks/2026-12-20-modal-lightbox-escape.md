@@ -1,58 +1,77 @@
-# 画布灯箱 Escape 归属与回调 ref 稳定性（2026-12-20）
+# 模态输入层 Escape / 方向键统一派发（2026-12-20）
 
 **这一处的全图在哪**：表外。相关全图见模态输入层设计卡 [2026-10-31-modal-input-priority](../../plan/2026-10-31-modal-input-priority.md) 与概念主人 [ui.modal-input-layer](../concept-owners/ui.modal-input-layer.json)。
 
-触发：`fix-churn` 命中 `src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx`（近 14 天已有 `970b8a3b8` 与 `8eceabd64` 两个 fix，本次为第 3 个，来源为 Nightly `50607696791` 的 `modal-input-priority` `A8d` 阻断）。
+触发：`fix-churn` 命中 `src/design/modalInputLayer.ts` / `src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx`（近 14 天已有 `970b8a3b8` 与 `8eceabd64` 两个 fix，本次为第 3 个，来源为 Nightly `50607696791` 的 `modal-input-priority` `A8d` 阻断）。
 
 ### 0. 一句话根因
 
-`NodeMediaPreviewDialog` 处理 `Escape` 时没有 `preventDefault()` 与 `stopPropagation()`，且把会随翻页重造的 `onClose` 放进 `useEffect` 依赖里，导致按键未在顶层消费并让监听 / 焦点在 `ArrowRight` 翻页时反复重建。
+各个模态宿主各自挂 `document`/`window` 的 `keydown` 监听并各自判断自己是不是栈顶，导致一个 `Escape` 可以同时被两层处理或未消费穿透；且 `NodeMediaPreviewDialog` 把每次渲染新建的 `onClose` 放进监听/焦点 effect 依赖里，导致翻页时监听拆装、焦点抖动。
 
 ### 1. 归类表：bug → 直接原因 → 类
 
 | 提交 / bug | 直接原因 | 类 |
 |---|---|---|
-| Nightly `50607696791` · `modal-input-priority` `A8d`（本次） | `NodeMediaPreviewDialog.tsx:49` 只调 `onClose()`，未调 `event.preventDefault()` / `event.stopPropagation()`；`:64` 依赖 `onClose`，`NodeVersionCardsHost.tsx:232` 传内联闭包，`ArrowRight` 翻页时重建监听并重抢焦点 | 模态层按键未在自身边界完全消费；生命周期 effect 依赖易变回调 |
-| `970b8a3b8` / `8eceabd64`（2026-12-17） | 画布格 `inert` 双写与还焦点归属分散 | 同文件近 14 天热点计数来源；机制与本次不同 |
-| 抽查同构点 `NodeShotCutPanel.tsx:110`（本次仅记录未改） | 同样的裸 `if (event.key === 'Escape' && canvasLayerMayHandleInput(isTopLayer)) onClose()`，缺 `preventDefault()` / `stopPropagation()` 且依赖 `onClose` | 同类待跟进 |
+| Nightly `50607696791` · `modal-input-priority` `A8d`（本次） | 多个手写模态各自挂全局 `keydown`（`NodeMediaPreviewDialog`、`NodeShotCutPanel`、`ScreenshotCropOverlay`、`AssetPreviewDialog`、`PromptPreviewOverlay`、`ComfyuiWorkflowSettingsPage`、`NomiBrowserDialog`、`TimelineShortcutsDialog`），`NodeMediaPreviewDialog` 处理 `Escape` 时未 `preventDefault()`/`stopPropagation()` 且依赖易变的 `onClose` | 多监听器双派发 / 各自实现栈顶判断；生命周期 effect 依赖易变回调 |
+| `970b8a3b8`（2026-12-17） | 画布格 `inert` 双写，改由 `modalInputLayer` 登记表 + `GenerationWorkspace` 单处渲染 | 同一模态输入层概念缺少唯一主人 |
+| `8eceabd64`（2026-12-17） | 点名区域层关掉后还焦点分散在灯箱里，收进 `useModalInputLayer` 单处归还 | 同一模态输入层概念缺少唯一主人 |
 
 ### 2. 为什么这一类会一直出现
 
-画布上三处手写模态灯箱（`NodeMediaPreviewDialog`、`NodeShotCutPanel`、`ScreenshotCropOverlay`）各自挂全局 `keydown` 监听、各自决定是否 `preventDefault()` / `stopPropagation()`、各自决定是否把 `onClose` 放进 ref，没有统一的「消费并阻断 Escape」契约；`versionGridCoverage.ts:79` 也明确依赖 `event.defaultPrevented` 判定 Escape 是否已被上层弹层处理。
+`modalInputLayer.ts` 之前只管「谁开着、盖住哪一格、算 `inert`、还焦点」，却把 `Escape` / 方向键留给每个宿主自己挂监听。结果每个新增或修改的模态都要自己记四件事：挂哪一阶段、查不查 `isTopLayer` / `isComposing` / `defaultPrevented`、调不调 `preventDefault` / `stopPropagation`、怎么把易变回调放进 ref。漏掉任何一件就会穿透或双关。
 
-三条体验铁律里落在 ⑫「点了=以为的」：创作者在版本灯箱里按一次 `Escape` 以为只关大图，实际按键穿透 / 未标记已消费导致后面的版本宫格也被收起。⑩、⑪ 不涉及。
+三条体验铁律里落在 ⑫「点了=以为的」：创作者在版本灯箱里按一次 `Escape` 以为只关大图，实际按键穿透 / 重复处理导致后面的版本宫格也被收起。⑩、⑪ 不涉及。
 
 ### 3. 不改结构的话，接下来会冒出什么
 
 | 预测 | 怎么验证 |
 |---|---|
-| 其他手写灯箱（如 `NodeShotCutPanel.tsx:110`）在同样条件按 `Escape` 仍会放行未消费的按键 | 给 `NodeShotCutPanel` 补同样的 `Escape` 单测与修复 |
-| 若以后把 `onClose` 再次加回 `NodeMediaPreviewDialog` 的 effect 依赖，`ArrowRight` 翻页会重新触发监听拆装与焦点抢回 | `src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.test.tsx` 断言 `keydown` 监听只挂 1 次且不重调 `focus` |
+| 只要还有手写模态各自挂 `document`/`window` `keydown` 监听，下次新增或修改灯箱/弹层就会再次漏掉 `isTopLayer`、`preventDefault`、`stopPropagation` 或 ref 稳定化 | `src/workbench/modalInputLayerCensus.test.ts` 已移除 6 个旧宿主全局监听条目，只保留 `src/design/modalInputLayer.ts` 唯一派发器；新模态自挂监听会直接红 |
+| `ArrowRight` 翻页时若监听 effect 依赖内联回调，会反复拆装监听并重抢关闭钮焦点 | `src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.test.tsx` 断言翻页后 `keydown` 监听只挂 1 次、不重调 `focus` |
 
 ### 4. 靶子独立性检查
 
 - 靶子是 Nightly 真窗走查 `tests/ux/modal-input-priority.walk.mjs` `A8d`：按 `ArrowRight` 翻页后按 `Escape`，灯箱关而版本宫格仍开着。
-- 本次不改走查、不改阈值，直接修产品并补聚焦单测。
+- 本次不改走查、不改阈值，直接修产品根因并补聚焦单测。
 
-### 5. 这一整块归谁（P0）
+### 5. 这一整块归谁（P0）：现成库对比与是否切换
 
-这一整块：画布格模态灯箱的 `Escape` 按键消费与翻页期间监听生命周期稳定。
-归谁：DOM 标准 `KeyboardEvent.preventDefault()` / `stopPropagation()`（https://dom.spec.whatwg.org/#dom-event-preventdefault），层叠仲裁唯一主人是 src/design/modalInputLayer.ts:openModalInputLayer 与 src/workbench/shortcutSurface.ts:148。
-我们哪里绕开了它：src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx:49 在 `Escape` 分支未调用 `event.preventDefault()` 与 `event.stopPropagation()`，且 :63 把每次渲染新建的 `onClose` 放进 effect 依赖。
+这一整块：模态层的栈、局部覆盖（灯箱只盖画布格）、`Escape` / 方向键栈顶派发、与 `inert` 配合的还焦点。
+归谁：键盘事件标准归 DOM `KeyboardEvent.preventDefault()` / `stopPropagation()`（https://dom.spec.whatwg.org/#dom-event-preventdefault）；参考现成浮层实现为 React Aria Overlays（https://react-spectrum.adobe.com/react-aria/useOverlay.html）与 Radix `DismissableLayer`（https://github.com/radix-ui/primitives/tree/main/packages/react/dismissable-layer），Mantine `Modal` 见 https://mantine.dev/core/modal/；在 Nomi 仓内层叠与输入让路的唯一主人是 `src/design/modalInputLayer.ts:openModalInputLayer` 与 `src/workbench/shortcutSurface.ts:148`。
+我们哪里绕开了它：8 个手写模态宿主（`NodeMediaPreviewDialog.tsx`、`NodeShotCutPanel.tsx`、`ScreenshotCropOverlay.tsx`、`AssetPreviewDialog.tsx`、`PromptPreviewOverlay.tsx`、`ComfyuiWorkflowSettingsPage.tsx`、`NomiBrowserDialog.tsx`、`TimelineShortcutsDialog.tsx`）各自绕开 `modalInputLayer.ts` 自挂 `document`/`window` 的 `Escape` 监听并各自判断栈顶与消费状态，且 `NodeMediaPreviewDialog.tsx` 把易变的 `onClose` 放进 effect 依赖。
+
+**已核实 `package.json`**：
+- `@react-aria/overlays`（React Aria）：**未安装**。
+- `@radix-ui/react-dismissable-layer`：**未直接安装**（仅作为 `@radix-ui/react-context-menu` / `dropdown-menu` / `focus-scope` / `hover-card` / `tooltip` 的传递依赖存在；`@radix-ui/react-focus-scope` 1.1.16 已直接安装）。
+- `@mantine/core` `^8.3.18` / `@mantine/modals` `^8.3.18`：已安装，但 Mantine Modal 只在 `window` 捕获期自管 `Escape`，无「当前开着哪些层」读接口，也不支持局部区域覆盖。
+
+**它提供 / 我们自写了对比表**：
+
+| 维度 | React Aria Overlays (`useOverlay` / `useModalOverlay`) | Radix `DismissableLayer`（+ `FocusScope`） | 我们自写（`src/design/modalInputLayer.ts`） |
+|---|---|---|---|
+| **栈与层叠** | **它提供**：内部 `visibleOverlays` 栈记录打开顺序，只派给栈顶 | **它提供**：模块级 `layers` 集合记录打开顺序，判定 `isHighestLayer` | **我们自写了**：`layers[]` 栈 + `closedDuring` 同事件保活 + **局部覆盖 `covers`**（灯箱只盖画布格、旁边时间轴仍可用，两个库都只有整窗概念） |
+| **Escape 派发** | **它提供**：栈顶层消费 `Escape`（`stopPropagation` / `preventDefault`），`isComposing` 守卫 | **它提供**：`onEscapeKeyDown` 只派给最高层，支持 `preventDefault` 拦截 | **我们自写了（本次收口）**：唯一 `document` `keydown` 监听，一次只派给 `liveLayers().at(-1)` 并统一 `preventDefault` + `stopPropagation`，跳过 `isComposing` / `defaultPrevented`，支持 `canHandle`（切到预览页不吞键）与 `onArrow`（跳过 `<video>`） |
+| **焦点归还** | **它提供**：`FocusScope` `restoreFocus` 在卸载时归还 | **它提供**：`FocusScope` `onUnmountAutoFocus` 归还 | **我们自写了**：仅针对 `covers` 非空的画布格层，在微任务（宿主摘掉 `inert` 后）且焦点落回 `body` 时归还；整窗 `DesignModal` 仍由 Mantine 管 |
+| **与 Mantine 互通** | 不互通（Mantine Modal 不往它登记） | 不互通（Mantine Modal 不往它登记） | `DesignModal` 统一调 `useModalInputLayer`，手写模态全表由 `modalInputLayerCensus.test.ts` 钉死 |
+
+**推荐**：
+- **0.26 发行前**：保留本次在 `src/design/modalInputLayer.ts` 的唯一派发器收敛修复（改动最小、零新依赖、已把「两层处理同一个 `Escape`」变成结构上不可能）。
+- **0.26 切版后**：**暂不整套切 React Aria / Radix `DismissableLayer`**——只要产品仍以 Mantine `Modal` 为弹窗主力且保留「灯箱只盖画布格、时间轴可用」这一领域约束，强切会形成双栈分叉；只有当弹窗体系整体迁出 Mantine、并确认能表达局部覆盖与外部读栈接口时，才按 `self-written.json` 的 `revisitWhen` 替换并删除本文件。
 
 ### 6. 三条路对比表 + 推荐
 
 | 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
-| 沿原方向修 | 在 `NodeMediaPreviewDialog.tsx` 的 `Escape` 分支补 `preventDefault()` + `stopPropagation()`，把 `onClose` 放进 `onCloseRef`（与已有 `stepRef` 同构），补单测 | 改动极小，零新抽象 | 仅对 `NodeMediaPreviewDialog` 闭合；`NodeShotCutPanel.tsx:110` 仍待跟进 | 极低 | **推荐（本次 RC 最小止血）** |
-| 换一种做法 | 抽共享 `useCanvasLayerKeydown` 把三个手写灯箱的监听、ref 稳定化与 `preventDefault/stopPropagation` 收口为一处 | 跨 3 个灯箱改动面更大，不适合作为 0.26 RC 最小修复 | 不会在已接入灯箱中再出现 | 中 | 否（留作 RC 后收敛） |
-| 删掉 | 删掉灯箱 `Escape` 处理 | 破坏键盘关闭主路径 | — | 不可接受 | 否 |
+| 沿原方向修（单文件止血） | 只在 `NodeMediaPreviewDialog.tsx` 补 `preventDefault()`/`stopPropagation()` 和 `onCloseRef` | 改动最小 | **会**：其它 7 个手写模态仍各自挂监听，继续靠人记 | 中 | 否（Mac1 `#7886202874` 明确否定） |
+| **换一种做法（源头收口）** | `modalInputLayer.ts` 挂唯一 `document` `keydown` 监听，统一向 `liveLayers().at(-1)` 派发 `onEscape` / `onArrow`（含 `canHandle`、`preventDefault`、`stopPropagation`、ref 稳定化）；迁移 8 个模态宿主并删掉各自的 `Escape` 监听 | 跨 1 个内核 + 8 个调用点 + 普查测试 | **不会**：`modalInputLayerCensus` 拦住新增自挂监听，两层同时处理同一 `Escape` 在结构上造不出来 | 低 | **推荐（本次采用）** |
+| 删掉并换三方库 | 引入 React Aria Overlays 或直接依赖 Radix `DismissableLayer` 替换 `modalInputLayer.ts` | 需同时替换 Mantine Modal 并另解局部覆盖与全局快捷键让路，风险远超 0.26 RC | 取决于是否双栈 | 高 | 否（0.26 后按 `revisitWhen` 复核） |
 
 ### 7. 用户要权衡的核心
 
-零取舍：创作者按 `Escape` 只关最上层灯箱，翻页时不丢焦点、不抖监听。
+零取舍：创作者按 `Escape` 永远只关最上层弹层；版本灯箱翻页不抖监听、不抢焦点；切到预览页或焦点在 `<video>` 上时按键不被误吞。
 
 ## 特征测试清单
 
-- `src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.test.tsx`：修前 3/4 红（未调 `preventDefault`、`defaultPrevented` 为 `false`、`ArrowRight` 后监听被拆装），修后 4/4 绿。
-- 相关回归：`src/workbench/generation/canvasCellInert.test.tsx`、`src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.test.ts`、`src/workbench/modalInputLayerCensus.test.ts`。
+- `src/design/modalInputLayer.test.ts`：单层 `Escape`、多层叠放只派栈顶、栈顶无 `onEscape` 不漏给下层、`closedDuring` 同事件保活、`isComposing`/`defaultPrevented` 忽略、`canHandle() === false` 放行、`onArrow` 跳过 `<video>` 与关闭后不吞键。
+- `src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.test.tsx`：A8d（灯箱叠在版本宫格上按一次 `Escape` 只关灯箱，关闭后第二次 `Escape` 关宫格）、叠层上层抢先只关顶层、`ArrowRight` 内联回调不拆装监听且不重抢焦点、宿主失活放行、`<video>` 跳过方向键。
+- 相关回归：`src/workbench/generation/canvasCellInert.test.tsx`、`src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.test.ts`、`src/workbench/modalInputLayerCensus.test.ts`、`src/workbench/shortcutSurface.modalLayer.matrix.test.ts`。
