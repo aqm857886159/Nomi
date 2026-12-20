@@ -4,6 +4,9 @@ import fs from 'node:fs'
 import { builtinModules } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
+import vm from 'node:vm'
+import { lastGreenMainSha, selectMainBase } from './ci/mainBatchBase.mjs'
+import { resolveProfileFromEnvironment } from './select-quality-gate-profile.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { load } from 'js-yaml'
 import ts from 'typescript'
@@ -14,7 +17,7 @@ import { DEFAULT_ATTEMPTS, DEFAULT_BASE_DELAY_MS, isTransientGitFetchError } fro
 import { CI_E2E_CHAIN } from './run-ci-e2e-chain.mjs'
 import { assertPartition, E2E_UNITS, listShardItems, planShards } from './lib/e2eShardPlan.mjs'
 import { CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_CHECK_NAMES, CORE_SMOKE_FIXTURES, coreSmokeCheckName } from './validation-policy.mjs'
-import { REQUIRED_MERGED_CHECKS } from './git-delivery.mjs'
+import { mergedCheckRequirement, REQUIRED_MERGED_CHECKS } from './git-delivery.mjs'
 import { PR_BODY_CHECK_NAME, PR_BODY_WORKFLOW_FILE, PR_BODY_WORKFLOW_NAME } from './lib/prBodyCheck.mjs'
 import { CHROMIUM_INSTALL_STEP as PLAYWRIGHT_INSTALL_STEP } from './ci-browser-install.mjs'
 import { CORE_SMOKE_SCENARIOS } from '../tests/ux/core-smoke/scenarios.mjs'
@@ -64,19 +67,21 @@ test('quality gate runs for pull requests and real main before/after pushes', ()
     },
   })
   assert.deepEqual(workflow.concurrency, {
-    group: 'quality-gate-${{ github.event.pull_request.number || github.sha }}',
+    group: "quality-gate-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}",
     'cancel-in-progress': true,
   })
   // pull-requests: read 是正文侧门岗现取 PR 正文所需（2026-09-18，C 件）。
   assert.deepEqual(workflow.permissions, { actions: 'read', checks: 'read', contents: 'read', 'pull-requests': 'read' })
 
   const scopeEnvironment = workflow.jobs.scope.env
-  assert.equal(scopeEnvironment.NOMI_BASE_SHA, "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || '' }}")
+  assert.equal(scopeEnvironment.NOMI_BASE_SHA, "${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}")
   assert.equal(scopeEnvironment.NOMI_HEAD_SHA, '${{ github.sha }}')
 })
 
 test('scope exposes every independent validation surface from the shared classifier', () => {
   assert.deepEqual(workflow.jobs.scope.outputs, {
+    base_sha: '${{ steps.profile.outputs.base_sha }}',
+    contracts_base_sha: '${{ steps.batch.outputs.contracts_base_sha || steps.profile.outputs.base_sha }}',
     core_smoke: '${{ steps.profile.outputs.core_smoke }}',
     unit: '${{ steps.profile.outputs.unit }}',
     desktop: '${{ steps.profile.outputs.desktop }}',
@@ -97,14 +102,22 @@ test('scope exposes every independent validation surface from the shared classif
 })
 
 test('scope bootstraps before classification with the shared Git failure policy and a step-local token', () => {
-  const [checkout, profile] = workflow.jobs.scope.steps
-  assert.equal(workflow.jobs.scope.steps.length, 3)
+  const [checkout, batch, profile, hygiene] = workflow.jobs.scope.steps
+  assert.equal(workflow.jobs.scope.steps.length, 4)
+  assert.equal(hygiene.id, 'hygiene')
   assert.equal(checkout.id, 'checkout')
   assert.equal(checkout.uses, undefined)
   assert.equal(checkout.if, undefined)
   assert.equal(checkout['continue-on-error'], undefined)
   assert.equal(checkout.shell, 'bash')
   assert.deepEqual(checkout.env, { GITHUB_TOKEN: '${{ github.token }}' })
+  assert.equal(batch.id, 'batch')
+  assert.equal(batch.run, 'node scripts/ci/mainBatchBase.mjs')
+  assert.equal(batch.if, "github.event_name == 'push' && github.ref == 'refs/heads/main'")
+  assert.deepEqual(batch.env, { GITHUB_TOKEN: '${{ github.token }}', NOMI_BEFORE_SHA: '${{ github.event.before }}' })
+  assert.equal(batch['continue-on-error'], undefined)
+  assert.equal(profile.env.NOMI_BASE_SHA, '${{ steps.batch.outputs.base_sha || env.NOMI_BASE_SHA }}')
+  assert.equal(profile.env.NOMI_VALIDATION_MODE, "${{ steps.batch.outputs.mode || inputs.validation_mode || '' }}")
   assert.equal(profile.id, 'profile')
   assert.equal(profile.if, undefined)
   assert.equal(profile.env.GITHUB_TOKEN, undefined)
@@ -114,7 +127,7 @@ test('scope bootstraps before classification with the shared Git failure policy 
   assert.ok(checkout.run.split('\n').includes(`const DEFAULT_BASE_DELAY_MS = ${DEFAULT_BASE_DELAY_MS}`))
 })
 
-function prepareScopeCheckout(t, failures, diagnostic, { noBase, event = 'push' } = {}) {
+function prepareScopeCheckout(t, failures, diagnostic, { noBase, event = 'push', focused = false, seedHistory } = {}) {
   const checkout = workflow.jobs.scope.steps.find((step) => step.id === 'checkout')
   assert.equal(typeof checkout?.run, 'string', 'scope must bootstrap from an empty workspace')
   const root = makeTempDir('scope-checkout')
@@ -126,7 +139,7 @@ function prepareScopeCheckout(t, failures, diagnostic, { noBase, event = 'push' 
   const realGit = execFileSync('which', ['git'], { encoding: 'utf8' }).trim()
   git(remote, 'init', '-q')
   for (const file of ['scripts/select-quality-gate-profile.mjs', 'scripts/validation-policy.mjs',
-    'scripts/lib/gitPaths.mjs', 'docs/engineering/test-routing.json']) {
+    'scripts/ci/mainBatchBase.mjs', 'scripts/lib/transientRetry.mjs', 'scripts/lib/gitPaths.mjs', 'docs/engineering/test-routing.json']) {
     fs.mkdirSync(path.join(remote, path.dirname(file)), { recursive: true })
     fs.copyFileSync(path.join(repoRoot, file), path.join(remote, file))
   }
@@ -135,8 +148,20 @@ function prepareScopeCheckout(t, failures, diagnostic, { noBase, event = 'push' 
   git(remote, 'add', '.')
   git(remote, '-c', 'user.name=Scope Test', '-c', 'user.email=scope@example.invalid', 'commit', '-qm', 'base')
   const base = git(remote, 'rev-parse', 'HEAD')
-  git(remote, 'mv', '原始.md', '新文件.md')
-  fs.writeFileSync(path.join(remote, '新文件.md'), contents.replace('line 0', 'line X'))
+  let before = base
+  if (focused) {
+    fs.mkdirSync(path.join(remote, 'src'))
+    fs.writeFileSync(path.join(remote, 'src/a.ts'), 'export const value = 1')
+    seedHistory?.(remote)
+    git(remote, 'add', '.')
+    git(remote, '-c', 'user.name=Scope Test', '-c', 'user.email=scope@example.invalid', 'commit', '-qm', 'source')
+    before = git(remote, 'rev-parse', 'HEAD')
+    fs.writeFileSync(path.join(remote, 'docs/b.md'), 'docs')
+    git(remote, 'add', 'docs/b.md')
+  } else {
+    git(remote, 'mv', '原始.md', '新文件.md')
+    fs.writeFileSync(path.join(remote, '新文件.md'), contents.replace('line 0', 'line X'))
+  }
   git(remote, '-c', 'user.name=Scope Test', '-c', 'user.email=scope@example.invalid', 'commit', '-qam', 'head')
   const head = git(remote, 'rev-parse', 'HEAD')
 
@@ -169,7 +194,7 @@ execFileSync(${JSON.stringify(realGit)}, args, { stdio: 'inherit' })
   const log = result.stdout + result.stderr
   assert.ok(!log.includes(token) && !log.includes(Buffer.from(`x-access-token:${token}`).toString('base64')), 'fetch logged credentials')
   const attempts = Number(fs.readFileSync(path.join(root, 'count'), 'utf8'))
-  return { attempts, result, log, base, head, work, git, env }
+  return { attempts, result, log, base, before, head, work, remote, git, env }
 }
 
 const scopeConnectionFailure = "fatal: unable to access 'https://github.com/owner/repo.git/': Failed to connect to github.com port 443 after 133476 ms: Couldn't connect to server"
@@ -253,9 +278,9 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
   }
 })
 
-test('contracts-hooks 是 Contracts 拆出的并行作业：非草稿必跑、不依赖别的作业、跑同一份清单里被 --except 的那道门', () => {
+test('contracts-hooks 是 Contracts 拆出的并行作业：非草稿必跑、与 Contracts 共用比较基线、跑同一份清单里被 --except 的那道门', () => {
   const hooks = workflow.jobs['contracts-hooks']
-  assert.equal(hooks.needs, undefined)
+  assert.equal(hooks.needs, 'scope')
   assert.equal(hooks.if, ready, '除草稿外，不能随风险档跳过')
   assert.ok(runCommands(hooks).includes('pnpm run test:system:contracts-hooks'))
   assert.equal(workflow.jobs.contracts.if, hooks.if, '各风险档里开关和 Contracts 一致')
@@ -283,15 +308,11 @@ test('only Contracts and Unit read repository history beyond the checked-out com
 
 test('contracts run for all non-draft profiles and unit alone chooses focused or full coverage', () => {
   const contracts = workflow.jobs.contracts
-  assert.equal(contracts.needs, undefined)
+  assert.equal(contracts.needs, 'scope')
   assert.equal(contracts.if, ready)
   assert.equal(workflow.jobs.unit.if, ready)
   assert.ok(runCommands(contracts).includes('node scripts/ensure-ffmpeg-binary.mjs --verify-only'))
   assert.ok(runCommands(contracts).includes('pnpm run test:system:contracts'))
-  assert.equal(
-    contracts.env.ROOT_CAUSE_BASE_REF,
-    '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}',
-  )
   // 2026-09-18：正文**不再从事件负载里拿**。那份正文是 push 那一刻的快照，push 后补正文
   // 会被判成没写，只能空提交重推换一轮 40 分钟（PR #804）。现在由 scripts/lib/prBody.mjs
   // 用 gh 现取，所以这里钉死的是「取正文要用的三样」，并且钉死旧 env 已经消失。
@@ -301,14 +322,6 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(contracts.env.GH_REPO, '${{ github.repository }}')
   assert.equal(contracts.env.NOMI_PR_NUMBER, '${{ github.event.pull_request.number }}')
   assert.equal(contracts.env.GITHUB_EVENT_NAME, '${{ github.event_name }}')
-  assert.equal(
-    contracts.env.PRIOR_ART_BASE_REF,
-    '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}',
-  )
-  assert.equal(
-    contracts.env.DOOR_MAP_BASE_REF,
-    '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}',
-  )
 
   const unit = workflow.jobs.unit
   assert.equal(unit.needs, 'scope')
@@ -737,18 +750,29 @@ test('aggregate still rejects upstream failures, missing selected jobs and a fai
   assert.equal(verdict({ 'needs.scope.outputs.core_smoke': 'false', 'needs.scope.outputs.reason': 'docs_only', "needs['core-smoke'].result": 'skipped' }), 0)
 })
 
-/**
- * 类级不变量：**取消式并发组不能按「多个提交共用的 ref」分组**。
- *
- * 2026-09-02 实测（docs/fixes/2026-09-02-main-push-concurrency-cancels-evidence.root-cause.json）：
- * quality-gate 对 push 事件回落到 `github.ref`，而 main 的 ref 恒为 refs/heads/main——于是每个新
- * merge 都取消上一个 merge 还在跑的班。实测 10:51–10:55 连续四班里三班被取消，`delivery:verify-merged`
- * 因此在那些 merge SHA 上发不出 exact-SHA 收据（工具正确拒绝把 cancelled 当成功）。
- *
- * 判据落在「push 触发 + cancel-in-progress」这个组合上，而不是只盯 quality-gate 一个文件：
- * 谁将来给某个取消式 workflow 加上 push 触发，这里就会红。
- */
-test('取消式并发组不得按共用 ref 分组：push 触发的 workflow 必须按 commit 区分', () => {
+test('superseded pushes cancel within one PR or main and other events group by SHA', () => {
+  const group = workflow.concurrency.group.match(/\$\{\{ (.+) \}\}/)[1]
+  assert.equal(workflow.concurrency['cancel-in-progress'], true)
+  const main = 'refs/heads/main'
+  const groupFor = (event_name, ref, sha, number) => {
+    const github = { event_name, ref, sha, event: { pull_request: { number } } }
+    return vm.runInNewContext(group, { github }, { timeout: 1000 })
+  }
+  for (const sha of ['a', 'b']) {
+    assert.equal(groupFor('push', main, sha), 'main')
+    for (const number of [7, 8]) {
+      assert.equal(groupFor('pull_request', `refs/pull/${number}/merge`, sha, number), number)
+    }
+    for (const [event, ref] of [
+      ['push', 'refs/tags/v1.0'], ['push', 'refs/heads/main-fix'], ['schedule', main],
+      ['workflow_dispatch', main], ['merge_group', 'refs/heads/gh-readonly-queue/main/x'],
+    ]) {
+      assert.equal(groupFor(event, ref, sha), sha, event)
+    }
+  }
+})
+
+test('other unconditionally cancelling push workflows must still isolate each commit', () => {
   const workflowDir = path.join(repoRoot, '.github/workflows')
   const files = fs.readdirSync(workflowDir).filter((name) => name.endsWith('.yml') || name.endsWith('.yaml'))
   assert.ok(files.length > 0, '应当扫到 workflow 文件')
@@ -943,7 +967,7 @@ test('every workflow job that runs a repository script checks out the repository
         )
         // The scope-only bootstrap runs from an empty worktree in the checkout regression above.
         const hasScopeBootstrap = file === 'quality-gate.yml' && jobName === 'scope'
-          && step.id === 'profile' && index === 1 && steps[0].id === 'checkout'
+          && steps[0].id === 'checkout' && ((step.id === 'batch' && index === 1) || (step.id === 'profile' && index === 2))
         const hasAuditBundle = file === 'quality-gate.yml' && jobName === 'quality'
           && step.id === 'ci-hygiene' && index === 1 && steps[0].uses === 'actions/download-artifact@v7'
           && steps[0].with['artifact-ids'] === '${{ needs.scope.outputs.hygiene_artifact }}'
@@ -1028,4 +1052,175 @@ test('Contracts judges only the push stage; the merge stage lives in PR Body and
   // PR Body 不进 Quality Gate 的汇总：它红不该把代码检查拖进重跑。
   assert.ok(!Object.keys(workflow.jobs).some((id) => /pr-body/i.test(id)))
   assert.doesNotMatch(JSON.stringify(workflow.jobs.quality.needs), /pr-body/i)
+})
+
+test('H4b focused Unit uses the validation base and both Contracts jobs use the diff baseline', () => {
+  const { scope, unit, contracts, 'contracts-hooks': hooks } = workflow.jobs
+  assert.equal(scope.outputs.base_sha, '${{ steps.profile.outputs.base_sha }}')
+  const focused = unit.steps.find((step) => step.run === 'pnpm run test:system:focused')
+  assert.equal(focused.env.NOMI_CHANGED_BASE, '${{ needs.scope.outputs.base_sha }}')
+  for (const job of [contracts, hooks]) {
+    assert.equal(job.needs, 'scope')
+    for (const key of ['VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
+      assert.equal(job.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
+    }
+  }
+})
+
+test('H4b main baseline follows first parents past failures, rejects neutral checks, accepts skipped packaging', async () => {
+  const chain = ['a', 'b', 'c', 'd', 'e'].map((letter) => letter.repeat(40))
+  const checks = (gate, mac) => [
+    { name: 'Quality Gate', status: 'completed', conclusion: gate },
+    { name: 'Mac Package', status: 'completed', conclusion: mac },
+  ]
+  const runs = [checks('cancelled', 'cancelled'), checks('failure', 'success'), checks('success', 'neutral'),
+    checks('success', 'skipped'), checks('success', 'success')]
+  const visited = []
+  const base = await lastGreenMainSha(chain[0], (sha) => {
+    visited.push(sha)
+    return runs[chain.indexOf(sha)]
+  }, (sha) => chain[chain.indexOf(sha) + 1])
+  assert.deepEqual(visited, chain.slice(0, 4))
+  assert.equal(base, chain[3])
+  assert.equal(await lastGreenMainSha(chain[4], () => runs[4], assert.fail), chain[4])
+  assert.equal(await lastGreenMainSha(chain[0], () => [], () => null), null)
+  assert.equal(await selectMainBase('0'.repeat(40), assert.fail, assert.fail), null)
+  assert.equal(await selectMainBase(chain[0], () => { throw new Error('API unavailable') }, assert.fail), null)
+  const full = resolveProfileFromEnvironment({ GITHUB_EVENT_NAME: 'push', NOMI_VALIDATION_MODE: 'full', NOMI_BASE_SHA: chain[0] })
+  assert.equal(full.failClosed, true)
+  assert.equal(full.unit, 'full')
+  assert.ok(full.package && full.visual && full.desktop && full.coreSmoke && full.performance)
+})
+
+test('H4b real shallow checkout fetches the earlier green base and forwards it without a token to focused tests', scopeFixtureOptions, (t) => {
+  const { work, base, before, head, env, git } = prepareScopeCheckout(t, 0, '', { noBase: '', focused: true })
+  const api = `data:text/javascript,${encodeURIComponent(`
+    globalThis.fetch = async (url) => {
+      const sha = new URL(url).searchParams.get('head_sha')
+      if (sha) return Response.json({ workflow_runs: [
+        { id: sha === '${base}' ? 1 : 2, head_sha: sha, event: 'push', head_branch: 'main', status: 'completed',
+          conclusion: sha === '${base}' ? 'success' : 'cancelled' }
+      ] })
+      if (url.includes('git/commits/${before}')) return Response.json({ sha: '${before}', parents: [{ sha: '${base}' }, { sha: '${head}' }] })
+      if (url.includes('actions/runs/2/jobs')) return Response.json({ total_count: 0, jobs: [] })
+      const jobs = ['Quality Gate', 'Mac Package'].map((name) => ({
+        name, status: 'completed', conclusion: name === 'Mac Package' ? 'skipped' : 'success',
+        head_sha: '${base}', run_id: 1
+      }))
+      return Response.json({ total_count: 2, jobs })
+    }
+  `)}`
+  const result = spawnSync(process.execPath, ['--import', api, 'scripts/ci/mainBatchBase.mjs'], {
+    cwd: work, env: { ...env, GITHUB_API_URL: 'https://api.github.com', NOMI_BEFORE_SHA: before }, encoding: 'utf8',
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8'), `base_sha=${base}\ncontracts_base_sha=${base}\nmode=\n`)
+  assert.equal(git(work, 'rev-parse', '--is-shallow-repository'), 'true')
+  assert.doesNotMatch(git(work, 'config', '--local', '--list'), /extraheader|credential/)
+  fs.rmSync(env.GITHUB_OUTPUT)
+  delete env.GITHUB_TOKEN
+  execFileSync(process.execPath, ['scripts/select-quality-gate-profile.mjs'], { cwd: work, env: { ...env, NOMI_BASE_SHA: base } })
+  const resultText = fs.readFileSync(env.GITHUB_OUTPUT, 'utf8')
+  assert.match(resultText, new RegExp(`^base_sha=${base}\\n`))
+  assert.match(resultText, /changed_count=2/)
+  assert.match(resultText, /unit=focused/)
+  assert.match(resultText, /visual=true/)
+  assert.match(resultText, /core_smoke=true/)
+  assert.deepEqual(gitNameStatus(['diff', '--name-status', base, head], { cwd: work }).map((entry) => entry.path),
+    ['docs/b.md', 'src/a.ts'])
+})
+
+function seedContractsHistory(remote) {
+  const write = (file, data) => {
+    fs.mkdirSync(path.dirname(path.join(remote, file)), { recursive: true })
+    fs.writeFileSync(path.join(remote, file), JSON.stringify(data))
+  }
+  const contract = 'docs/fixes/2026-10-16-retired.root-cause.json'
+  const boundary = { path: 'electron/old.ts', symbol: 'retiredOwner' }
+  write('scripts/root-cause-contract-v1-baseline.json', {})
+  write('docs/fixes/2026-08-28-legacy.root-cause.json', { schema_version: 2 })
+  write(contract, { schema_version: 3, shared_boundaries: [boundary] })
+  write('docs/engineering/concept-owners/_meta.json', { schema_version: 2 })
+  write('scripts/concept-owners-baseline.json', {
+    version: 1, second_write_ports: [], pending_write_doors: [], unregistered_boundaries: [],
+  })
+  write('scripts/boundary-owners-ledger.json', {
+    version: 1, reanchored: [], unverified: [], unreadable_symbols: [],
+    retirements: [{ ...boundary, contract, reason: 'Retired before this push' }],
+  })
+  write('marketing/content/models/historical.md', ['T', 'QA', '123'].join('-'))
+}
+
+test('H4b double red forces full validation while real Contracts compare only with the first parent', scopeFixtureOptions, (t) => {
+  const { work, remote, base, before, head, env, git } = prepareScopeCheckout(t, 0, '', {
+    noBase: '', focused: true, seedHistory: seedContractsHistory,
+  })
+  assert.notEqual(base, before)
+  assert.equal(git(remote, 'rev-parse', 'HEAD^1'), before)
+  const api = `data:text/javascript,${encodeURIComponent(`
+    globalThis.fetch = async (url) => {
+      const sha = new URL(url).searchParams.get('head_sha')
+      if (sha) {
+        console.log('red', sha)
+        return Response.json({ workflow_runs: [{ id: sha === '${before}' ? 2 : 1, event: 'push', head_branch: 'main',
+          head_sha: sha, status: 'completed', conclusion: 'failure' }] })
+      }
+      const commit = url.split('/').at(-1)
+      return Response.json({ sha: commit, parents: commit === '${before}' ? [{ sha: '${base}' }] : [] })
+    }
+  `)}`
+  const result = spawnSync(process.execPath, ['--import', api, 'scripts/ci/mainBatchBase.mjs'], {
+    cwd: work, env: { ...env, GITHUB_API_URL: 'https://api.github.com', NOMI_BEFORE_SHA: before }, encoding: 'utf8',
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.ok(result.stdout.includes(`red ${before}\nred ${base}\n`))
+  const batch = Object.fromEntries(fs.readFileSync(env.GITHUB_OUTPUT, 'utf8').trim().split('\n').map((s) => s.split('=')))
+  assert.deepEqual(batch, { base_sha: '', contracts_base_sha: before, mode: 'full' })
+  const policy = resolveProfileFromEnvironment({
+    GITHUB_EVENT_NAME: 'push', NOMI_VALIDATION_MODE: batch.mode, NOMI_BASE_SHA: batch.base_sha, NOMI_HEAD_SHA: head,
+  }, work)
+  assert.equal(policy.unit, 'full')
+  for (const key of ['failClosed', 'desktop', 'package', 'visual', 'performance', 'coreSmoke']) assert.equal(policy[key], true, key)
+
+  // Contracts uses a full checkout. Run the real checkers there, including the two that inherit ROOT_CAUSE_BASE_REF.
+  const script = (name) => path.join(repoRoot, 'scripts', name)
+  fs.copyFileSync(script('check-root-cause-contracts.mjs'), path.join(remote, 'scripts/check-root-cause-contracts.mjs'))
+  for (const file of ['root-cause-contracts.mjs', 'door-map.mjs', 'lib/root-cause-contract-helpers.mjs']) {
+    fs.symlinkSync(script(file), path.join(remote, 'scripts', file))
+  }
+  const run = (ref, args) => spawnSync(process.execPath, args, {
+    cwd: remote, encoding: 'utf8', env: { ...process.env, ROOT_CAUSE_BASE_REF: ref, CONCEPT_OWNERS_BASE_REF: '',
+      SECRET_SCAN_BASE_REF: '', SITE_LINKS_BASE_REF: '' },
+  })
+  for (const [args, failure] of [
+    [['scripts/check-root-cause-contracts.mjs'], /new legacy contract is forbidden/],
+    [[script('check-concept-owners.mjs'), '--repo-root', remote], /unregistered-boundary/],
+    [[script('check-no-secrets.mjs'), '--all'], /私有待办编号/],
+  ]) {
+    const old = run(base, args)
+    assert.equal(old.status, 1, old.stdout + old.stderr)
+    assert.match(old.stdout + old.stderr, failure)
+    const current = run(batch.contracts_base_sha, args)
+    assert.equal(current.status, 0, current.stdout + current.stderr)
+  }
+  const links = run(batch.contracts_base_sha, [script('check-site-external-links.mjs'), '--root', remote])
+  assert.equal(links.status, 0, links.stderr)
+  assert.match(links.stdout, /本次未改动/)
+})
+
+test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (t) => {
+  const { remote, head } = prepareScopeCheckout(t, 0, '')
+
+  // The rename selects full. Receipt checks must exactly match the current workflow matrix.
+  const jobs = workflow.jobs
+  const names = [jobs.quality.name, jobs.scope.name, jobs.contracts.name, jobs['contracts-hooks'].name,
+    jobs['mac-package'].name, ...CORE_SMOKE_BLOCKING_CHECK_NAMES]
+  for (const id of ['unit', 'desktop-linux', 'canvas-acceptance', 'canvas-performance']) {
+    const job = jobs[id]
+    const shards = id === 'unit' ? [1, 2, 3] : job.strategy.matrix.shard
+    names.push(...shards.map((n) => `${job.name} (${n})`))
+  }
+  const lab = jobs['design-lab-macos']
+  names.push(...lab.strategy.matrix.include.map(({ id }) => lab.name.replace('${{ matrix.id }}', id)))
+  assert.deepEqual(mergedCheckRequirement({ cwd: remote, commitSha: head }).successOnly.toSorted(), names.toSorted())
 })
