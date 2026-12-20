@@ -14,7 +14,7 @@
     {"kind":"official-doc","url":"https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run-attempt","checked_at":"2026-12-20","purpose":"核对指定尝试的作业和失败步骤。"},
     {"kind":"official-doc","url":"https://cli.github.com/manual/gh_run_download","checked_at":"2026-12-20","purpose":"限定运行编号及批次产物名称下载证据。"}
   ],
-  "invariants": ["清单非空、每项都有已合入候选历史的 PR 且候选提交的完整夜跑全绿可发布，每条红走查都要有精确匹配、有人负责且当日有效的豁免，缺证据或其他失败一律停止。"],
+  "invariants": ["体检基线须晚于上一稳定版且在候选历史内，每层已验证或有受阻原因，P0/P1 必须修复，所有修复与挡版项共用合入核验。清单非空、每项都有已合入候选历史的 PR 且候选提交的完整夜跑全绿可发布，每条红走查都要有精确匹配、有人负责且当日有效的豁免，缺证据或其他失败一律停止。"],
   "invariant_owner_layer": {"layer":"scripts/check-release-nightly-gate.mjs","tests":["scripts/check-release-nightly-gate.node-test.mjs"]},
   "detected_by": "review",
   "context": {"kind":"not-context-related"},
@@ -27,7 +27,7 @@
   "door_reduction": {"before":2,"after":3,"why_not":"保留唯一晋级写入口，保留夜跑判定，晋级入口另需查询 GitHub 并用本地历史确认挡版项。"},
   "generality_proof": "新建和复用草稿、已有和新建标签都经过同一无条件检查。定时和手动夜跑均按清单 SHA 定位，复用夜跑的选取和汇总判据。",
   "shared_boundaries": [
-    {"path":"scripts/check-release-nightly-gate.mjs","symbol":"checkReleaseNightly","responsibility":"读取每个挡版 PR 的合入状态，核对合入提交在候选历史中，再核对夜跑。"},
+    {"path":"scripts/check-release-nightly-gate.mjs","symbol":"checkReleaseNightly","responsibility":"校验版本体检收据，读取每个修复及挡版 PR 的合入状态，核对合入提交在候选历史中，再核对夜跑。"},
     {"path":"scripts/check-release-nightly-gate.mjs","symbol":"evaluateNightlyGate","responsibility":"逐条判定夜跑证据与豁免是否足以晋级。"}
   ],
   "same_class_entry_points": [
@@ -46,10 +46,10 @@
     "poka_yoke_tier":"post-hoc-gate",
     "why_not_impossible_by_construction":"PR 合入状态来自 GitHub，可能晚于 RC，Nightly 与 RC 独立运行，外部产物会过期或被重跑，只有晋级时能核验当前证据和豁免日期。",
     "enforcement_path":"scripts/check-release-nightly-gate.mjs",
-    "invariant":"所有挡版 PR 都须合入且可从 RC 追溯。晋级只读取候选提交最近一次夜跑的同次尝试，完整性和豁免逐项核对。",
+    "invariant":"体检收据用严格 Schema 限定各级处置，所有修复和挡版 PR 都须合入且可从 RC 追溯。晋级只读取候选提交最近一次夜跑的同次尝试，完整性和豁免逐项核对。",
     "failure_mode":"缺失、身份冲突、未完成、无法解析或尚有阻断项均以非零退出，在创建标签前停止。",
     "exception_policy":"none",
-    "strategy":"复用批次清单、完成哨兵和逐条结果，禁止回退到其他运行。12 月 22 日复查晋级日志和回放，八条未豁免和 #2070 等未合项必须全部点名，挡版项全在候选历史且夜跑全绿必须可过，有一次误放或误拦就重开。",
+    "strategy":"复用批次清单、完成哨兵和逐条结果，禁止回退到其他运行。12 月 22 日复查晋级日志和回放，八条未豁免和 #2070 等未合项必须全部点名，0.25 缺收据及 P1 延期必须拦截，体检合规、修复和挡版项全在候选历史且夜跑全绿必须可过，有一次误放或误拦就重开。",
     "artifacts":["scripts/check-release-nightly-gate.mjs",".github/workflows/desktop-release.yml"]
   },
   "regression_tests":["scripts/check-release-nightly-gate.node-test.mjs"],
