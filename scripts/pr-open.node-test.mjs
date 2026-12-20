@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { makeTempDir } from './_test-temp.mjs'
+import { ROUTING_FILE } from './pr-judgement-lib.mjs'
+
+const card = [
+  '## 设计卡',
+  '- ★1 用户怎么用：协调在推送前核对分支。',
+  '- ★2 谁做得最好：复用 GitHub Actions 的运行状态。',
+  '- ★3 约束与全部的家：并行规则从 CLAUDE.md 生成。',
+  '- ★4 全状态：有冲突先合并，文件互不相干就放行。',
+  '- ★9 验收与回滚：本地运行测试，回滚用 revert。',
+  '## 碰到的规则与门岗',
+  '- CLAUDE.md：更新并行纪律',
+].join('\n')
+
+function fixture() {
+  const cwd = makeTempDir('pr-open-')
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' })
+  const commit = () => {
+    git('add', '-A')
+    git('-c', 'user.name=Test', '-c', 'user.email=fixture@example.com', 'commit', '-qm', 'fixture')
+  }
+  git('init', '-q')
+  fs.mkdirSync(path.dirname(path.join(cwd, ROUTING_FILE)), { recursive: true })
+  fs.copyFileSync(path.resolve(import.meta.dirname, '..', ROUTING_FILE), path.join(cwd, ROUTING_FILE))
+  commit()
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  fs.writeFileSync(path.join(cwd, 'CLAUDE.md'), '并行纪律')
+  commit()
+
+  const calls = path.join(cwd, 'calls')
+  fs.writeFileSync(path.join(cwd, 'gh'), `#!/usr/bin/env node
+require('node:fs').appendFileSync(process.env.GH_CALLS, JSON.stringify(process.argv.slice(2)) + '\\n')
+process.exitCode = Number(process.env.GH_EXIT)
+`, { mode: 0o755 })
+  return (body, args, exit = 0) => {
+    fs.writeFileSync(path.join(cwd, 'draft file.md'), body)
+    fs.writeFileSync(calls, '')
+    const result = spawnSync(process.execPath, [path.join(import.meta.dirname, 'pr-open.mjs'), '--', ...args, '--body-file', 'draft file.md'], {
+      cwd, encoding: 'utf8',
+      env: { ...process.env, PATH: cwd + path.delimiter + process.env.PATH, GH_CALLS: calls, GH_EXIT: String(exit),
+        PR_JUDGEMENT_REPO_ROOT: cwd, NOMI_PR_BODY: card, PR_JUDGEMENT_CREATED_AT: '2020-01-01' },
+    })
+    return { status: result.status, output: result.stdout + result.stderr,
+      calls: fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) }
+  }
+}
+
+test('pr:open replays #2134 and a merge-only rejection before any gh call', () => {
+  const run = fixture()
+  for (const args of [['create'], ['edit', '2134']]) {
+    const bad = run('## 设计卡\n短版：调整交付规则。', args)
+    assert.equal(bad.status, 1)
+    assert.deepEqual(bad.calls, [])
+    assert.match(bad.output, /设计卡缺格：1、2、3、4、9/)
+    assert.match(bad.output, /没点名：CLAUDE.md/)
+    const mergeOnly = run(card + '\n## 做了什么\n- 后续提交再补。', args)
+    assert.equal(mergeOnly.status, 1, mergeOnly.output)
+    assert.deepEqual(mergeOnly.calls, [])
+    assert.match(mergeOnly.output, /判据通过（推送档/)
+    assert.match(mergeOnly.output, /判据（合并档）没过/)
+  }
+})
+
+test('a valid body passes both judgements and gh gets exactly one create or edit, including on write failure', () => {
+  const run = fixture()
+  for (const args of [['create', '--draft', '--title', '分支规则'], ['edit', '2134']]) {
+    const result = run(card, args)
+    assert.equal(result.status, 0, result.output)
+    assert.match(result.output, /判据通过（推送档/)
+    assert.match(result.output, /判据通过（合并档/)
+    assert.deepEqual(result.calls, [['pr', ...args, '--body-file', 'draft file.md']])
+  }
+  const failed = run(card, ['--title', 'test'], 7)
+  assert.equal(failed.status, 7)
+  assert.equal(failed.calls.length, 1)
+  assert.equal(failed.calls[0][1], 'create')
+  assert.deepEqual(run(card, ['edit', '2134', '--body', 'other']).calls, [])
+})

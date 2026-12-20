@@ -180,6 +180,8 @@
     "test:system:performance": "python3 scripts/with-gates-lock.py -- node scripts/test-system.mjs ci-performance",
     "test:system:full": "python3 scripts/with-gates-lock.py -- node scripts/test-system.mjs full-local",
     "test:system:release": "python3 scripts/with-gates-lock.py -- node scripts/test-system.mjs release",
+    "pr:open": "node ./scripts/pr-open.mjs",
+    "ci:waste": "node ./scripts/ci-waste.mjs",
     "delivery:preflight": "node scripts/git-delivery.mjs preflight",
     "delivery:verify-merged": "node scripts/git-delivery.mjs verify-merged",
     "check:mockup-contracts": "node --test ./scripts/check-mockup-contracts.node-test.mjs && node ./scripts/check-mockup-contracts.mjs",
