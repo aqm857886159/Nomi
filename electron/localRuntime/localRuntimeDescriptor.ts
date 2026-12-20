@@ -1,14 +1,14 @@
-export type LocalRuntimeKind =
+type LocalRuntimeKind =
   | "localai"
   | "comfyui"
   | "sglang"
   | "vllm-omni"
   | "openai-compatible";
 
-export type LocalRuntimeHealth = "ready" | "degraded" | "offline" | "unauthorized";
+type LocalRuntimeHealth = "ready" | "degraded" | "offline" | "unauthorized";
 export type LocalRuntimeOutput = "text" | "image" | "video" | "audio" | "model3d";
 export type LocalRuntimeSupport = "stream" | "tools" | "submit" | "query" | "reconcile" | "cancel";
-export type LocalRuntimeCertification = "uncertified" | "partially_certified" | "certified";
+type LocalRuntimeCertification = "uncertified" | "partially_certified" | "certified";
 
 export type LocalRuntimeCapability = {
   modelId: string;

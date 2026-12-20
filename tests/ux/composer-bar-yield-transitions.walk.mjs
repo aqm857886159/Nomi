@@ -70,15 +70,18 @@ const readBar = (page, footerSel = FOOTER) => page.evaluate((sel) => {
   const footer = document.querySelector(sel)
   if (!footer) return null
   const bar = footer.querySelector('[data-bar-segment="model-params"] > *')
-  const right = bar.getBoundingClientRect().right
-  const items = [...bar.querySelectorAll('[data-yield-item]')]
-  const out = items.filter((el) => el.getBoundingClientRect().right > right + 0.5).map((el) => el.getAttribute('data-parameter-summary') ?? el.textContent?.trim() ?? '')
+  // 读法（2026-12-20，D-1220-bar-wrap-full-name）：摘要挪出身份段、进了后半组。让位件 = 身份段里的 + 段外摘要槽里的；出界和叶子余量按件所在那一格量
+  //   （段内按参数条，段外摘要按它的槽）。旧结构摘要槽在参数条里，这几行读出的数和旧读法相同；判据没动。
+  const items = [...bar.querySelectorAll('[data-yield-item]'), ...[...footer.querySelectorAll('[data-parameter-summary-slot] [data-yield-item]')].filter((el) => !bar.contains(el))]
+  const edgeOf = (el) => (bar.contains(el) ? bar : el.closest('[data-parameter-summary-slot]')).getBoundingClientRect().right
+  const out = items.filter((el) => el.getBoundingClientRect().right > edgeOf(el) + 0.5).map((el) => el.getAttribute('data-parameter-summary') ?? el.textContent?.trim() ?? '')
   const row = [...items, footer.querySelector('[data-bar-segment="prompt-tools"]'), footer.querySelector('[data-bar-segment="generate"]')].filter(Boolean)
     .map((el) => ({ name: el.getAttribute('data-bar-segment') ?? el.getAttribute('data-parameter-summary') ?? 'identity', box: el.getBoundingClientRect() }))
     .sort((a, b) => a.box.left - b.box.left)
-  const pressed = row.slice(1).filter((cur, index) => row[index].box.right > cur.box.left + 0.5).map((cur, index) => `${row[index].name} ⟂ ${cur.name}`)
+  // 相压 = 横竖都交叠（任两件比）。一行时和旧的「按左排序比相邻」等价；整组折成两行后上下两行不算相压。
+  const pressed = row.flatMap((a, i) => row.slice(i + 1).filter((b) => Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 0.5 && Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 0.5).map((b) => `${a.name} ⟂ ${b.name}`))
   const summary = footer.querySelector('[data-parameter-summary]')
-  const shapeOf = (footer) => { const selects = footer.querySelectorAll('[data-bar-segment="model-params"] button[aria-haspopup="listbox"]'), model = selects[0]?.querySelector('span.truncate'); return JSON.stringify([Boolean(model) && model.scrollWidth > model.clientWidth + .5, selects[1]?.querySelector('span.truncate')?.textContent ?? null, footer.querySelector('[data-parameter-summary]')?.textContent.trim() ?? null, footer.querySelector('[data-bar-segment="generate"]')?.textContent.trim() ?? null]) }
+  const shapeOf = (footer) => { const selects = footer.querySelectorAll('[data-bar-segment="model-params"] button[aria-haspopup="listbox"]'), textOf = (el) => el?.querySelector('[data-nomi-select-text]') ?? el?.querySelector('span.truncate'), model = textOf(selects[0]); return JSON.stringify([Boolean(model) && model.scrollWidth > model.clientWidth + .5, textOf(selects[1])?.textContent ?? null, footer.querySelector('[data-parameter-summary]')?.textContent.trim() ?? null, footer.querySelector('[data-bar-segment="generate"]')?.textContent.trim() ?? null, footer.hasAttribute('data-node-composer-footer-wrapped')]) }
   return {
     shape: shapeOf(footer),
     summary: summary?.getAttribute('data-parameter-summary') ?? null,
@@ -116,7 +119,7 @@ async function tightestFull(page) {
 /** 记屏上样子每一次变化（底栏里任何改写之后重读一次样子，变了就记「新<-旧」）。 */
 const startShapeLog = (page) => page.evaluate((sel) => {
   const footer = document.querySelector(sel)
-  const shapeOf = (footer) => { const selects = footer.querySelectorAll('[data-bar-segment="model-params"] button[aria-haspopup="listbox"]'), model = selects[0]?.querySelector('span.truncate'); return JSON.stringify([Boolean(model) && model.scrollWidth > model.clientWidth + .5, selects[1]?.querySelector('span.truncate')?.textContent ?? null, footer.querySelector('[data-parameter-summary]')?.textContent.trim() ?? null, footer.querySelector('[data-bar-segment="generate"]')?.textContent.trim() ?? null]) }
+  const shapeOf = (footer) => { const selects = footer.querySelectorAll('[data-bar-segment="model-params"] button[aria-haspopup="listbox"]'), textOf = (el) => el?.querySelector('[data-nomi-select-text]') ?? el?.querySelector('span.truncate'), model = textOf(selects[0]); return JSON.stringify([Boolean(model) && model.scrollWidth > model.clientWidth + .5, textOf(selects[1])?.textContent ?? null, footer.querySelector('[data-parameter-summary]')?.textContent.trim() ?? null, footer.querySelector('[data-bar-segment="generate"]')?.textContent.trim() ?? null, footer.hasAttribute('data-node-composer-footer-wrapped')]) }
   let last = shapeOf(footer)
   window.__shapeLog = []
   const observer = new MutationObserver(() => { const now = shapeOf(footer); if (now !== last) window.__shapeLog.push(`${now}<-${last}`); last = now })

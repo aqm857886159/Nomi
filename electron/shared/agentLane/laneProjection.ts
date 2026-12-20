@@ -23,7 +23,7 @@
 import type { AssistantMessage, Usage } from '@earendil-works/pi-ai';
 import type { LaneSnapshot } from './laneSnapshotTypes.js';
 
-export type { LaneEntry, LaneSnapshot } from './laneSnapshotTypes.js';
+export type { LaneSnapshot } from './laneSnapshotTypes.js';
 import { draftInputFromMessage, isLaneInputMessage } from './laneInputMessage.js';
 import type { NomiPricingBasis } from './laneModelConfig.js';
 import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE, LANE_LEGACY_TOOLS_NOTE, LANE_RETIRED_TASK_NOTE, laneLegacyFacts } from './laneLegacyNote.js';

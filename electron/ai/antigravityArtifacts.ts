@@ -6,7 +6,7 @@ import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { runBoundedProcess } from "../export/mediaProbe";
 import type { AntigravityArtifact, AntigravityToolStep } from "./antigravityProtocol";
 
-export const ANTIGRAVITY_IMAGE_LIMIT = 20 * 1024 * 1024;
+const ANTIGRAVITY_IMAGE_LIMIT = 20 * 1024 * 1024;
 const MAX_PIXELS = 16_777_216;
 
 export function imageDecoderInputArgs(mimeType: string, byteLength: number): string[] {

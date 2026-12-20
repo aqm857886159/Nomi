@@ -8,11 +8,7 @@ import {
 } from "./agentApprovalPolicyContract";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 
-export {
-  DEFAULT_AGENT_APPROVAL_POLICY_SETTINGS,
-  normalizeAgentApprovalPolicySettings,
-  type AgentApprovalPolicySettings,
-} from "./agentApprovalPolicyContract";
+
 
 const AGENT_APPROVAL_POLICY_FILE = "agent-approval-policy.json";
 

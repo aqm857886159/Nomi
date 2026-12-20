@@ -125,7 +125,7 @@ export function promoteCertifiedComfyCandidate(candidate: ComfyStagedCandidate, 
   return { vendorKey: candidate.vendor.key, modelKey: candidate.model.modelKey };
 }
 
-export function failComfyCandidate(candidate: ComfyStagedCandidate, reasonCode?: string): void {
+function failComfyCandidate(candidate: ComfyStagedCandidate, reasonCode?: string): void {
   const mode: AdapterModeResult = {
     taskKind: candidate.mapping.taskKind,
     state: "failed",

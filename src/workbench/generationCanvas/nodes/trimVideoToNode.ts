@@ -28,7 +28,7 @@ export type VideoTrimRange = { startSeconds: number; endSeconds: number }
 
 export const MIN_TRIM_SECONDS = 0.1
 
-export function normalizeTrimRange(range: VideoTrimRange): VideoTrimRange | null {
+function normalizeTrimRange(range: VideoTrimRange): VideoTrimRange | null {
   const startSeconds = roundFrameSeconds(range.startSeconds)
   const endSeconds = roundFrameSeconds(range.endSeconds)
   return endSeconds - startSeconds >= MIN_TRIM_SECONDS - 1e-9 ? { startSeconds, endSeconds } : null

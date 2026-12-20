@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 /** Job ids intentionally contain a namespace separator (`job:run:node`), but artifact ids are
  * public deep-link identifiers. Keep the mapping stable, collision-resistant, and URL-safe. */
-export function artifactIdentifierForJob(jobId: string): string {
+function artifactIdentifierForJob(jobId: string): string {
   const base = jobId.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 96) || "job";
   const suffix = crypto.createHash("sha256").update(jobId).digest("hex").slice(0, 10);
   return `artifact-job-${base}-${suffix}`;

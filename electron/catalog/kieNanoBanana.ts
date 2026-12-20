@@ -15,7 +15,7 @@ const KIE_STATUS_MAPPING: Record<string, string[]> = {
   failed: ["fail", "failed", "error", "expired"],
 };
 
-export const NANO_BANANA_QUERY_OP: HttpOperation = {
+const NANO_BANANA_QUERY_OP: HttpOperation = {
   method: "GET",
   path: "/api/v1/jobs/recordInfo",
   headers: { Authorization: "Bearer {{user_api_key}}" },
@@ -28,7 +28,7 @@ export const NANO_BANANA_QUERY_OP: HttpOperation = {
   },
 };
 
-export const NANO_BANANA_T2I_CREATE_OP: HttpOperation = {
+const NANO_BANANA_T2I_CREATE_OP: HttpOperation = {
   method: "POST",
   wireModel: ARCHETYPE_WIRE_MODEL, // 收档案所选的模式 / 变体线上名（wireModelIdentity）
   path: "/api/v1/jobs/createTask",
@@ -43,7 +43,7 @@ export const NANO_BANANA_T2I_CREATE_OP: HttpOperation = {
   },
 };
 
-export const NANO_BANANA_EDIT_CREATE_OP: HttpOperation = {
+const NANO_BANANA_EDIT_CREATE_OP: HttpOperation = {
   method: "POST",
   wireModel: ARCHETYPE_WIRE_MODEL, // 收档案所选的模式 / 变体线上名（wireModelIdentity）
   path: "/api/v1/jobs/createTask",

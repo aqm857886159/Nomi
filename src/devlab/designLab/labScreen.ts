@@ -7,7 +7,7 @@ import type React from 'react'
  * 让各屏共用同一份形状——不是给每屏各写一套（那就是同一个契约两份定义）。
  */
 
-export type LabCoverage =
+type LabCoverage =
   /** 现役界面能真实走到这个形态（数据 → 渲染整条通）。 */
   | 'shell'
   /** 组件已实现，但没有数据路径能让它出现在真机界面里——欠账。 */

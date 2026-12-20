@@ -1,6 +1,7 @@
 import type { MediaImportRejection } from "./contracts/mediaImportPolicy";
 import type { ProjectBinding } from "./projectBinding";
 import type { CanvasWriteOperation } from "./agentCapabilities/canvasWrite";
+import type { DocumentWriteMutation } from "./agentCapabilities/documentWrite";
 import type { DirectorWriteOperation } from "./agentCapabilities/directorWrite";
 import type { CanvasDeleteInput } from "./agentCapabilities/canvasDelete";
 import type { AssetReadInput } from "./agentCapabilities/assetRead";
@@ -139,12 +140,10 @@ export type DocumentReadSurfaceReplyWire = Readonly<{
   error?: SurfacePortFailure;
 }>;
 
-export type DocumentWriteSurfaceRequestWire = Readonly<{
+export type DocumentWriteSurfaceRequestWire = Readonly<DocumentWriteMutation & {
   requestId: string;
   binding: SurfacePortBindingWire;
   documentId: string;
-  operation: "insert" | "replace" | "append";
-  content: string;
   target: unknown;
   preconditions: unknown;
 }>;
@@ -294,15 +293,7 @@ export type CanvasReadSurfaceBridge = Readonly<{
   ) => () => void;
   onDocumentWrite: (
     handler: (
-      request: Readonly<{
-        binding: SurfacePortBindingWire;
-        documentId: string;
-        operation: "insert" | "replace" | "append";
-        content: string;
-        target: unknown;
-        preconditions: unknown;
-        signal: AbortSignal;
-      }>,
+      request: Readonly<Omit<DocumentWriteSurfaceRequestWire, "requestId"> & { signal: AbortSignal }>,
     ) => SurfacePortHandlerResult | Promise<SurfacePortHandlerResult>,
   ) => () => void;
   onCanvasWriteCapture: (
@@ -527,6 +518,13 @@ export function surfacePortReplyPayload(value: unknown): { result: unknown } | {
   return { error: { code: "surface_port_unavailable" } };
 }
 
+export const DOCUMENT_POSITION_UNAVAILABLE_ADVICE = Object.freeze({
+  message: "The requested script selection or cursor is unavailable (document_position_unavailable).",
+  nextAction: "For write_script, ask the user to select the text or place the cursor on the creation page and send a new request. "
+    + "Keep the requested scope. To read the full script, call read_script without scope. "
+    + "For the current page, use look_at_canvas or read_timeline.",
+});
+
 /** Model-facing recovery advice is derived only from the safe failure contract. */
 export function surfacePortFailureAdvice(failure: SurfacePortFailure): { message: string; nextAction: string } {
   switch (failure.reason) {
@@ -551,10 +549,7 @@ export function surfacePortFailureAdvice(failure: SurfacePortFailure): { message
     message: "The action was cancelled.", nextAction: "Wait for a new user instruction before starting another action.",
   };
   // 「这个面现在做不了这件事」和「目标过期」是两句不同的建议：前者重读多少次都不会变。
-  if (failure.code === "document_position_unavailable") return {
-    message: "The user is not on the creation page, so the script has no selection or cursor position right now (document_position_unavailable).",
-    nextAction: "Do not ask for it again. If the user means the script, call read_script without scope (whole script) or write_script with where append/replace; if \"this\" means something on the page they are on, read that page instead (look_at_canvas / read_timeline); if still unclear, ask the user.",
-  };
+  if (failure.code === "document_position_unavailable") return DOCUMENT_POSITION_UNAVAILABLE_ADVICE;
   if (failure.code === "capability_unsupported") return {
     message: "This action is not available from where the user is right now (capability_unsupported).",
     nextAction: "Do not repeat the same call. Use a different tool that this surface supports, or ask the user which page or object they mean.",

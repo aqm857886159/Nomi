@@ -10,7 +10,7 @@ import type {
 export type {
   ModelParameterControl,
   ModelParameterControlOption,
-  ModelParameterControlType,
+  
 } from '../../electron/shared/videoCapabilities/types'
 
 type UnknownRecord = Record<string, unknown>
