@@ -25,19 +25,9 @@ on:
         options:
           - full
 
-# PR 按 PR 号分组：PR 里 github.sha 每次推送都变，按 sha 分组就不会取消旧班、会堆积；按 PR 号才对。
-# 其余事件（push / merge_group / workflow_dispatch）按 commit SHA 分组。
-#
-# 为什么不能回落到 github.ref：main 的 ref 恒为 refs/heads/main，按它分组会让每个新 merge 取消上一个
-# merge 还在跑的班。实测 2026-09-02 10:51–10:55 连续四班里三班被取消；被取消的班留不下任何证据，
-# delivery:verify-merged 因此在那些 merge SHA 上发不出 exact-SHA 收据（它正确拒绝把 cancelled 当成功）。
-# 没有任何作者能规避——取消你的是下一个 merge。故每个 commit 各跑各的。
-#
-# 这里刻意不用 `event_name == 'push' && github.sha || github.ref` 那套三元惯用法：它依赖「&& 右侧必须
-# 是真值」这个隐式前提，写错一次就静默回落到错误分支。github.sha 在上述每种事件下都有定义且唯一，
-# 两段式就够，少一个能出错的地方。
+# 同一 PR 和 main push 各自在组内取消旧运行，手动运行与合并队列按 SHA 隔离。
 concurrency:
-  group: quality-gate-${{ github.event.pull_request.number || github.sha }}
+  group: quality-gate-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main') || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -53,9 +43,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      NOMI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || '' }}
+      NOMI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || '' }}
       NOMI_HEAD_SHA: ${{ github.sha }}
     outputs:
+      base_sha: ${{ steps.profile.outputs.base_sha }}
+      contracts_base_sha: ${{ steps.batch.outputs.contracts_base_sha || steps.profile.outputs.base_sha }}
       core_smoke: ${{ steps.profile.outputs.core_smoke }}
       unit: ${{ steps.profile.outputs.unit }}
       desktop: ${{ steps.profile.outputs.desktop }}
@@ -131,11 +123,19 @@ jobs:
           }
           execFileSync('git', ['checkout', '--quiet', '--detach', head], options)
           NODE
+      - name: Find and fetch the last green main push
+        id: batch
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NOMI_BEFORE_SHA: ${{ github.event.before }}
+        run: node scripts/ci/mainBatchBase.mjs
       - name: Select fail-closed validation profile
         id: profile
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
-          NOMI_VALIDATION_MODE: ${{ inputs.validation_mode || '' }}
+          NOMI_BASE_SHA: ${{ steps.batch.outputs.base_sha || env.NOMI_BASE_SHA }}
+          NOMI_VALIDATION_MODE: ${{ steps.batch.outputs.mode || inputs.validation_mode || '' }}
         run: node scripts/select-quality-gate-profile.mjs
       # 只传本次检出的审计输入。审计仍在所有上游结束后执行，分类失败也要能取到输入。
       - name: Share annotation audit inputs
@@ -155,11 +155,12 @@ jobs:
   contracts:
     name: Contracts
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      VOCAB_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
-      ROOT_CAUSE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      ROOT_CAUSE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
       # 正文侧判据（check:prior-art R27）不再读 `github.event.pull_request.body`。
       # 那是 **push 那一刻**的正文快照：推完再把方案链接补进正文，正在跑的这轮仍判「没引用」，
       # 只能空提交重推换一轮 40 分钟（2026-09-17 PR #804 就栽在正文比 push 晚 19 秒）。
@@ -172,8 +173,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
       NOMI_PR_NUMBER: ${{ github.event.pull_request.number }}
       GITHUB_EVENT_NAME: ${{ github.event_name }}
-      PRIOR_ART_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
-      DOOR_MAP_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      PRIOR_ART_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      DOOR_MAP_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -210,22 +211,23 @@ jobs:
   # 从 Contracts 里拆出来的并行作业：同一份门岗清单（package.json 的 gates:contracts）里最慢的一道
   # （check:claude-hooks-real-entry，钩子真入口测试整份，约 8 分钟）单独跑，Contracts 用 --except 跳过它。
   # 一道门都没少：profiles 里 --except / --only 成对，check:gates-chain 核对；本机 pnpm run gates 仍是全量。
-  # 它和 Contracts 一样非草稿必跑，也在 Quality Gate 的必过名单里。
+  # 它和 Contracts 一样非草稿必跑（共用 scope 的比较基线），也在 Quality Gate 的必过名单里。
   # 真入口测试在副本里自建 origin/main 和待推提交，merge-base 只读夹具历史。
   contracts-hooks:
     name: Contracts (hook entrypoints)
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true)
+    needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      VOCAB_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
-      ROOT_CAUSE_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      ROOT_CAUSE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       NOMI_PR_NUMBER: ${{ github.event.pull_request.number }}
       GITHUB_EVENT_NAME: ${{ github.event_name }}
-      PRIOR_ART_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
-      DOOR_MAP_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || inputs.base_ref }}
+      PRIOR_ART_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      DOOR_MAP_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -286,7 +288,7 @@ jobs:
       - name: Changed and related tests (fast lane)
         if: needs.scope.outputs.unit == 'focused'
         env:
-          NOMI_CHANGED_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || 'origin/main' }}
+          NOMI_CHANGED_BASE: ${{ needs.scope.outputs.base_sha }}
           NOMI_CHANGED_HEAD: ${{ github.sha }}
         run: pnpm run test:system:focused
 
@@ -579,7 +581,7 @@ jobs:
   # 除纯文档和 PR 的纯静态检查外都跑，main push 保留原判据。两种夹具各一片：
   # empty = 空白起点；used = 用过的项目（24 张真实卡、编组 + 空编组框、时间轴展开、Agent 面板开着、1280×800）。
   # 场景清单唯一 owner：tests/ux/core-smoke/scenarios.mjs；夹具清单与 check 名派生自 scripts/validation-policy.mjs。
-  # 合后 delivery:verify-merged 要这两份 check 在该 merge SHA 上是 success 才发收据。
+  # 合后收据要求实际覆盖整批的运行通过阻断档，非阻断档只记录结论。
   core-smoke:
     name: Core Flow Smoke (${{ matrix.fixture }})
     needs: scope
