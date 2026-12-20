@@ -1,0 +1,19 @@
+{
+  "description": "Every entry blocks 0.26 until its PR is merged into the RC history. Replace each pending id and status with a numeric pr when opened.",
+  "blockers": [
+    { "pr": 2070, "title": "Task Center gate IDs and main-process receipts" },
+    { "pr": 2073, "title": "Retry retrieval before releasing the late-result hold" },
+    { "pr": 2078, "title": "Restore onboarding demo video and fix collage playback races" },
+    { "pr": 2084, "title": "Dated price estimates and image-to-video price coverage" },
+    { "pr": 2086, "title": "Localize canvas errors and check hardcoded renderer errors" },
+    { "pr": 2087, "title": "Fix Nightly text rehearsal and long-document cursor placement" },
+    { "pr": 2088, "title": "Prevent write_script overwrites when selection is unavailable" },
+    { "pr": 2109, "title": "Verify document readback and retain long-chat turn evidence" },
+    { "pr": 2114, "title": "Confirm removal of provider connections and models" },
+    { "pr": 2119, "title": "Show bulk results inline and classify reveal state" },
+    { "id": "H5-0.26", "status": "pending", "title": "Disable packaged plaintext encryption and remove unquoted spend grants" },
+    { "id": "K5", "status": "pending", "title": "Gate promotion on Nightly and blocker PRs" },
+    { "id": "P0-M2", "status": "pending", "title": "Use shot addresses for gate decisions" },
+    { "id": "P0-M3", "status": "pending", "title": "Preserve GateVerdict choices across MCP processes" }
+  ]
+}

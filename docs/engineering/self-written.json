@@ -2995,6 +2995,26 @@
       ],
       "whyNotIntegrated": "领域约束：一圈圈查的是已经付过钱的任务，等待怎么收尾是花钱语义——查不到不能重发（重发 = 再扣一次），查询连续失败超过 45 秒或到时限要落「可找回」并带上任务回执（免费续查的入口），不是「失败重试 N 次后抛错」；时限按后端分档（本机 ComfyUI / Codex 是分钟级、云图像 API 两分钟）；每一圈的进度按来源写进这次运行的心跳栏与报数栏，并能被这次运行声明的停的路打断。TanStack Query 管界面数据的缓存与重取，重试只覆盖失败、不管「等到终态」和收尾落哪；p-retry 只管失败重试与退避。2026-12-18 从 catalogTaskActions.ts 原样拆出（那边管组请求、发出去），不是这次新写的逻辑。",
       "revisitWhen": "查结果改由主进程接管（渲染层只订阅运行状态），或供应商改成回调 / 推送时整段删掉"
+    },
+    {
+      "id": "own-surface-click",
+      "capability": "容器（行 / 卡片）onClick 判「点击是否真落在自己 DOM 里且不在行内控件上」：DOM 包含关系 + 一份控件选择器，替换五处手写标签名单",
+      "status": "justified",
+      "paths": [
+        "src/design/ownSurfaceClick.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React 官方 createPortal 说明：portal 内事件按 React 树冒泡到祖先，需用 currentTarget.contains(target) 自行区分",
+          "source": "https://react.dev/reference/react-dom/createPortal"
+        },
+        {
+          "name": "Radix / React Aria 的 Press 事件：只管控件自身的按压，不提供「容器判点击是否落在自己 DOM」",
+          "source": "https://react-spectrum.adobe.com/react-aria/usePress.html"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：分镜行同时是选中目标与一堆内嵌控件和 portal 菜单的宿主，需要一个判定入口让全仓容器共用；现成库只管单个控件的按压，没有「容器点击落点」的等价物，函数仅十来行、零依赖。",
+      "revisitWhen": "React 或 Radix 提供容器级「事件是否来自自身 DOM 子树」的原生判定时替换"
     }
   ]
 }

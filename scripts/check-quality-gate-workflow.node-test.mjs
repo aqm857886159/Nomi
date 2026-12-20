@@ -268,6 +268,19 @@ test('contracts-hooks 是 Contracts 拆出的并行作业：非草稿必跑、�
   assert.deepEqual(hooks.env, workflow.jobs.contracts.env)
 })
 
+test('only Contracts and Unit read repository history beyond the checked-out commit', () => {
+  for (const [id, job] of Object.entries(workflow.jobs)) {
+    if (id === 'scope') continue // Separate depth-1 fetch of both validation SHAs.
+    const checkouts = job.steps.filter(step => step.uses === 'actions/checkout@v7')
+    if (id === 'quality') {
+      assert.equal(checkouts.length, 0, id) // Downloads the 5-file hygiene artifact from scope instead.
+      continue
+    }
+    assert.equal(checkouts.length, 1, id)
+    assert.equal(checkouts[0].with?.['fetch-depth'], ['contracts', 'unit'].includes(id) ? 0 : 1, id)
+  }
+})
+
 test('contracts run for all non-draft profiles and unit alone chooses focused or full coverage', () => {
   const contracts = workflow.jobs.contracts
   assert.equal(contracts.needs, undefined)
@@ -403,7 +416,7 @@ test('Linux walkthrough job builds once and keeps only smoke, journey, and criti
 
 test('E2E walkthrough job is a shard matrix whose plan covers every walkthrough exactly once', () => {
   const desktop = workflow.jobs['desktop-linux']
-  assert.deepEqual(desktop.strategy, { 'fail-fast': false, matrix: { shard: [1, 2, 3, 4, 5] } })
+  assert.deepEqual(desktop.strategy, { 'fail-fast': false, matrix: { shard: [1, 2, 3] } })
   const shardTotal = desktop.strategy.matrix.shard.length
   const plan = desktop.steps.find((step) => step.id === 'plan')
   assert.equal(plan.run, 'node scripts/e2e-shards.mjs --shard ${{ matrix.shard }}/${{ strategy.job-total }} --github-output')
@@ -437,7 +450,7 @@ test('E2E walkthrough job is a shard matrix whose plan covers every walkthrough 
   assert.throws(() => assertPartition(4, [{ kind: 'unit', id: 'x', seconds: 1 }, { kind: 'unit', id: 'x', seconds: 1 }]), /不是一个划分/)
 
   // 均衡：最重一片不超过平均的 1.15 倍（按历史耗时装箱，不是按名字平分）。
-  // 片数取 yml 矩阵的真实片数（2026-11-14 起 5 片）：计划只在真要跑的那个片数下被要求均衡。
+  // 片数取 yml 矩阵的真实片数：计划只在真要跑的那个片数下被要求均衡。
   const heaviest = Math.max(...planShards(shardTotal, items).map((bin) => bin.seconds))
   const average = items.reduce((sum, item) => sum + item.seconds, 0) / shardTotal
   assert.ok(heaviest <= average * 1.15, `最重一片 ${heaviest}s，平均 ${average}s`)
@@ -493,10 +506,10 @@ test('canvas performance budget runs as its own two-shard matrix that partitions
   assert.match(evidence.with.path, /tests\/ux\/perf-results\/canvas-\*\.json/)
 })
 
-test('core flow smoke runs on every non-docs change as a two-fixture matrix derived from the single fixture owner', () => {
+test('core flow smoke follows the shared policy and runs as a two-fixture matrix derived from the single fixture owner', () => {
   const smoke = workflow.jobs['core-smoke']
   assert.equal(smoke.needs, 'scope')
-  // 非草稿的唯一开关是分类器的 core_smoke（= 非纯文档）；不许再挂任何别的路径条件。
+  // 非草稿的唯一开关是分类器的 core_smoke；不许再挂任何别的路径条件。
   assert.equal(smoke.if, ready + " && needs.scope.outputs.core_smoke == 'true'")
   assert.deepEqual(smoke.strategy, { 'fail-fast': false, matrix: { fixture: [...CORE_SMOKE_FIXTURES] } })
   // check 名由 matrix 值展开；合后收据按 coreSmokeCheckName 找它们——两边字面必须对得上。
@@ -558,22 +571,31 @@ test('design lab visual baselines run only on the pinned macOS runner and hand e
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
     'pnpm run check:design-lab ${{ matrix.args }}',
+    'pnpm run check:design-lab --lane visual',
   ])
-  // 矩阵（2026-12-14）：像素基线整道一台机器，逐格孤字检查按 Playwright 原生 --shard 切成 3 片；
+  // 逐格短末行按 Playwright 原生 --shard 切成 3 片，第一片与像素基线共用准备步骤。
   // 超时不抬（40 分钟），一片红不取消其余片（被取消的片只剩看不出原因的 cancelled）。
   assert.equal(lab['timeout-minutes'], 40)
   assert.equal(lab.strategy['fail-fast'], false)
   assert.deepEqual(lab.strategy.matrix.include, [
-    { id: 'visual', args: '--lane visual' },
-    { id: 'orphan-1of3', args: '--lane orphan --shard 1/3' },
+    { id: 'visual', args: '--lane orphan --shard 1/3' },
     { id: 'orphan-2of3', args: '--lane orphan --shard 2/3' },
     { id: 'orphan-3of3', args: '--lane orphan --shard 3/3' },
   ])
   // 检查那一步保持串行、不带任何环境变量：同机 2 个 worker 实测更慢且假红（2026-11-14，见工作流里的注释）。
-  const visualStep = lab.steps.find((step) => step.run === 'pnpm run check:design-lab ${{ matrix.args }}')
-  assert.equal(visualStep.env, undefined)
+  const orphan = lab.steps.find(step => step.id === 'orphan')
+  const visual = lab.steps.find(step => step.id === 'visual')
+  assert.equal(orphan.if, undefined)
+  assert.equal(orphan.run, 'pnpm run check:design-lab ${{ matrix.args }}')
+  assert.equal(visual.run, 'pnpm run check:design-lab --lane visual')
+  assert.equal(visual.if, "!cancelled() && matrix.id == 'visual' && (steps.orphan.outcome == 'success' || steps.orphan.outcome == 'failure')")
+  for (const step of [orphan, visual]) {
+    assert.equal(step.env, undefined)
+    assert.equal(step['continue-on-error'], undefined)
+  }
   const evidence = lab.steps.find((step) => step.uses === 'actions/upload-artifact@v7')
-  assert.equal(evidence.if, "failure() && matrix.id == 'visual'")
+  assert.ok(lab.steps.indexOf(evidence) > lab.steps.indexOf(visual))
+  assert.equal(evidence.if, "failure() && steps.visual.outcome == 'failure'")
   assert.equal(evidence.with.name, 'design-lab-evidence')
   assert.match(evidence.with.path, /test-results\/\*\*/)
   assert.match(evidence.with.path, /outputs\/design-lab\/runner\.json/)
@@ -671,9 +693,27 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   assert.match(command, /needs\['design-lab-macos'\]\.result/)
   // 从 Contracts 拆出的并行作业：和 Contracts 一样每次必跑、必须 success（不允许 skipped 放行）。
   assert.match(command, /test "\$\{\{ needs\['contracts-hooks'\]\.result \}\}" = "success"/)
-  // 核心冒烟 fail-closed：skipped 只在 core_smoke=false 且 reason=docs_only 时放行，其余一律要 success。
-  const coreSmokeBlock = /if \[ "\$\{\{ needs\.scope\.outputs\.core_smoke \}\}" = "false" \]; then\n\s*test "\$\{\{ needs\.scope\.outputs\.reason \}\}" = "docs_only"\n\s*test "\$\{\{ needs\['core-smoke'\]\.result \}\}" = "skipped"\n\s*else\n\s*test "\$\{\{ needs\['core-smoke'\]\.result \}\}" = "success"\n\s*fi/
-  assert.match(command, coreSmokeBlock)
+  const summary = quality.steps.find(step => step.name === 'Require every validation surface')
+  assert.equal(summary.env.SCOPE_REASON, '${{ needs.scope.outputs.reason }}')
+  // Exercise the actual shell verdict, including unexpected/missing outputs.
+  const block = summary.run.match(/if \[ .*core_smoke.*?\n[\s\S]*?\nfi/)?.[0]
+  assert.ok(block)
+  for (const [event, reason, smoke, result, pass] of [
+    ['pull_request', 'docs_only', 'false', 'skipped', true],
+    ['push', 'docs_only', 'false', 'skipped', true],
+    ['pull_request', 'static_checks_only', 'false', 'skipped', true],
+    ['push', 'static_checks_only', 'false', 'skipped', false],
+    ['pull_request', 'isolated_change', 'false', 'skipped', false],
+    ['pull_request', '', '', 'skipped', false],
+    ['pull_request', 'static_checks_only', 'false', 'failure', false],
+    ['pull_request', 'isolated_change', 'true', 'failure', false],
+    ['pull_request', 'isolated_change', 'true', 'success', true],
+  ]) {
+    const script = block.replace('${{ needs.scope.outputs.core_smoke }}', smoke)
+      .replaceAll("${{ needs['core-smoke'].result }}", result)
+    const run = spawnSync('bash', ['-ec', script], { env: { ...process.env, SCOPE_REASON: reason, GITHUB_EVENT_NAME: event } })
+    assert.equal(run.status, pass ? 0 : 1, [event, reason, smoke, result].join(' '))
+  }
 })
 
 test('aggregate still rejects upstream failures, missing selected jobs and a failed audit', scopeFixtureOptions, () => {
@@ -682,7 +722,13 @@ test('aggregate still rejects upstream failures, missing selected jobs and a fai
   const verdict = overrides => {
     const script = aggregate.run.replace(/\$\{\{ (.+?) \}\}/g, (_, key) =>
       overrides[key] ?? (key === 'needs.scope.outputs.canvas' ? 'full' : key.includes('.outputs.') ? 'true' : 'success'))
-    return spawnSync('bash', ['-ec', script]).status
+    return spawnSync('bash', ['-ec', script], {
+      env: {
+        ...process.env,
+        SCOPE_REASON: overrides['needs.scope.outputs.reason'] ?? 'isolated_change',
+        GITHUB_EVENT_NAME: overrides.event ?? 'pull_request',
+      },
+    }).status
   }
   assert.equal(verdict({}), 0)
   assert.equal(verdict({ 'needs.contracts.result': 'failure' }), 1)

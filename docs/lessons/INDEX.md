@@ -211,6 +211,7 @@
 - [自造 `skill.json`：标准就摆在那儿，只是没人在动手前去看一眼](self-invented-skill-json-while-the-standard-existed.md) — 碰「外部也读写」的格式前先找规范；扩展只放标准的扩展点、不许另起平行文件；症状修复（加兼容导入）会让根因活得更久
 - [一屏堆四颗文字按钮，是「规则缺席」不是「这四颗写错了」](text-buttons-pile-up-when-the-rule-is-missing.md) — 加第二颗文字按钮 / 给按钮想文案 / 纠结配什么 icon 之前；先问「它是不是主按钮的一个状态」
 - [连带面必须单独成题，不能埋在一句话里](coupled-face-must-be-its-own-question.md) — 出方案/grill 前先扫：改动会不会连带同一组件的另一个宿主；连带面单独开 Q、不许并进主题目的从句
+- [官网小字和两栏对不齐：规则只写了字、没有机器拦](site-small-print-grows-without-a-gate.md) — 给官网加说明句、新写图文两栏、被说「小字太多 / 左右排不齐」时
 
 - [判据依赖的输入在现实里不存在，判据就是废话](a-rule-is-only-as-real-as-its-inputs.md) — 评审「按某个值决定行为」的规则前；先数那个值在真实数据里有几成存在（Nomi 目前不算价格）
 - [修一个「回归」之前，先问那个行为有没有人要](restoring-a-regression-needs-a-user-reason.md) — 老走查红了、准备把它当回归恢复之前；框架默认行为或无需求出处的，先交用户拍板（方向键微调那次）

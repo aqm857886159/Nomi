@@ -366,6 +366,20 @@ export function peekVendorDisplayName(vendorKey: string): string | undefined {
   return vendorNameMapFrom(snap.vendors).get(vendorKey.trim().toLowerCase())
 }
 
+/**
+ * 目录行（含没接供应商、未启用的内置行）上的显示名——「已存模型」胶囊的唯一显示名来源。
+ * 不给供应商时按 modelKey 认第一行；认不得（真下架 / 第三方已删）返回 undefined。
+ */
+export function peekCatalogRowLabel(vendorKey: string | null | undefined, modelKey: string): string | undefined {
+  const snap = activeSnapshot()
+  if (!snap) return undefined
+  const key = modelKey.trim()
+  const vendor = (vendorKey || '').trim()
+  const rows = snap.models.filter((row) => row.modelKey === key)
+  const row = rows.find((r) => vendor && r.vendorKey === vendor) ?? rows[0]
+  return row?.labelZh?.trim() || undefined
+}
+
 export function peekChannelMappings(): ChannelMappingsSnapshot {
   return store.channelMappingsMemo
 }
@@ -656,6 +670,7 @@ export async function warmModelCatalog(): Promise<void> {
 export function seedModelCatalogForTests(
   health: ModelCatalogHealthDto,
   entries: readonly { kind: NodeKind; requiredMode: ModelQueryMode; options: readonly ModelOption[] }[],
+  rows?: readonly ModelCatalogModelDto[],
 ): void {
   const existing = currentLiveSnapshot()?.seededOptions
   const seededOptions = new Map<string, readonly ModelOption[]>(existing ?? [])
@@ -671,6 +686,7 @@ export function seedModelCatalogForTests(
     revision: Math.max(store.lastAppliedMainRevision, 1),
     health,
     seededOptions,
+    ...(rows ? { models: Object.freeze([...rows]) } : {}),
   })
 }
 

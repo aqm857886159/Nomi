@@ -7,7 +7,6 @@ import {
   addClipAtFrame,
   applyClipStartFrames,
   duplicateClipById,
-  moveClipToLegalFrame,
   nudgeClipById,
   removeClipById,
   removeClipsByIds,
@@ -40,6 +39,7 @@ import {
 import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTrackType } from './timeline/timelineTypes'
 import type { TimelineTransition } from './timeline/timelineTypes'
 import { applyTimelineOperation } from './timeline/kernel/timelineKernel'
+import { insertInOrder } from './timeline/kernel/timelineInsertInOrder'
 import { resolveTimelineFitScale } from './timeline/timelineMath'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
 import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocument } from './workbenchTypes'
@@ -183,8 +183,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   restoreProjectWorkbenchState: (payload: { workbenchDocument: WorkbenchDocument; timeline: TimelineState }) => void
   setTimelinePlaying: (playing: boolean) => void
   addTimelineClipAtFrame: (clip: TimelineClip, trackType: TimelineTrackType, startFrame: number) => void
-  /** 移到离期望起点最近的合法位（撞了滑入空位，不弹回）。拖动中传 commit:false 不触发持久化，松手时 commit:true 落盘一次。 */
-  moveTimelineClip: (clipId: string, startFrame: number, options?: { commit?: boolean }) => void
+  /** 单片拖动：永远从手势开始时的时间轴出发走内核「按序插入」，被推开的片段回拖时复位。拖动中不落盘，松手由 commitTimelineClipDrag 落盘一次。 */
+  dragTimelineClipTo: (base: TimelineState, clipId: string, desiredStart: number) => void
   /** 成组移动多选 clip（外部传期望绝对起点）。拖动中 commit:false，松手 commit:true 落盘。 */
   moveTimelineClips: (positions: Record<string, number>, options?: { commit?: boolean }) => void
   setTimelineSnapGuide: (guide: TimelineSnapGuide | null) => void
@@ -454,16 +454,11 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       }
     })
   },
-  moveTimelineClip: (clipId, startFrame, options) => {
-    const commit = options?.commit !== false
+  dragTimelineClipTo: (base, clipId, desiredStart) => {
     set((state) => {
-      const nextTimeline = moveClipToLegalFrame(state.timeline, clipId, startFrame)
-      if (nextTimeline === state.timeline) return state
-      return {
-        timeline: nextTimeline,
-        selectedTimelineClipIds: [clipId],
-        persistRevision: commit ? state.persistRevision + 1 : state.persistRevision,
-      }
+      const result = insertInOrder(base, clipId, Math.max(0, Math.floor(desiredStart)))
+      if (!result.ok) return state
+      return { timeline: { ...result.timeline, playheadFrame: state.timeline.playheadFrame }, selectedTimelineClipIds: [clipId] }
     })
   },
   moveTimelineClips: (positions, options) => {

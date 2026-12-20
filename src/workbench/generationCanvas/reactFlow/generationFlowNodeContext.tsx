@@ -45,7 +45,7 @@ export type CanvasNodeActions = {
   writeNodeBody: CanvasStoreState['writeNodeBody']
 }
 
-export const canvasNodeActions: CanvasNodeActions = {
+const canvasNodeActions: CanvasNodeActions = {
   updateNode: (...args) => useGenerationCanvasStore.getState().updateNode(...args),
   captureHistory: (...args) => useGenerationCanvasStore.getState().captureHistory(...args),
   selectNode: (...args) => useGenerationCanvasStore.getState().selectNode(...args),
