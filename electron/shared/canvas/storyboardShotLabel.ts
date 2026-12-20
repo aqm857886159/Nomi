@@ -13,7 +13,7 @@ import { stableShotId } from '../storyboard/storyboardSubjectIdentity'
 export const storyboardLabelSourceSchema = z.array(z.object({
   designId: z.string().min(1),
   title: z.string(),
-  shots: z.array(z.object({ shotId: z.string().min(1), index: z.number().int().positive() })),
+  shots: z.array(z.object({ shotId: z.string().min(1), index: z.int().positive() })),
 }))
 export type StoryboardLabelSource = z.infer<typeof storyboardLabelSourceSchema>
 

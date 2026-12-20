@@ -124,11 +124,13 @@
         "properties": {
           "endFrame": {
             "description": "Exclusive.",
+            "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
           },
           "startFrame": {
             "description": "Inclusive.",
+            "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
           }
@@ -233,6 +235,7 @@
           },
           "endFrame": {
             "description": "Exclusive source frame after startFrame.",
+            "maximum": 9007199254740991,
             "minimum": 1,
             "type": "integer"
           },
@@ -261,6 +264,7 @@
           },
           "startFrame": {
             "description": "With assetId, validate from this frame at source fps.",
+            "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
           },
@@ -503,6 +507,7 @@
         "properties": {
           "fromFrame": {
             "description": "Start frame (inclusive, >= 0) at project fps.",
+            "maximum": 9007199254740991,
             "minimum": 0,
             "type": "integer"
           },
@@ -520,6 +525,7 @@
           "toFrame": {
             "description": "End frame (exclusive, > fromFrame) at project fps.",
             "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
             "type": "integer"
           }
         },
@@ -1661,7 +1667,7 @@
                           "additionalProperties": {
                             "$ref": "#/$defs/d4"
                           },
-                          "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
+                          "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"type\":\"string\",\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
                           "type": "object"
                         },
                         "desc": {
@@ -1793,7 +1799,7 @@
                       "additionalProperties": {
                         "$ref": "#/$defs/d4"
                       },
-                      "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
+                      "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"type\":\"string\",\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
                       "type": "object"
                     },
                     "desc": {
@@ -2387,7 +2393,6 @@
                       "description": "Length",
                       "exclusiveMinimum": 0,
                       "maximum": 9007199254740991,
-                      "minimum": -9007199254740991,
                       "type": "integer"
                     },
                     "fromClipId": {

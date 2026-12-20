@@ -46,7 +46,7 @@ function echoTool(name: string, text: string): LaneToolDescriptor {
     promptSnippet: 'return a fixed body of text.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
     effect: 'read',
     execution: { timeoutMs: LANE_READ_TOOL_TIMEOUT_MS },
-    schema: z.object({}).strict(),
+    schema: z.strictObject({}),
     examples: [{ when: 'Call it with no arguments:', arguments: {} }],
     execute: async () => ({ ok: true, text, details: { source: name } }),
   };

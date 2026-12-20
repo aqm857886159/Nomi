@@ -12,7 +12,7 @@ const canvasPluginPermissionSchema = z.enum([
   'workflow.write',
 ])
 
-export const canvasPluginManifestSchema = z.object({
+export const canvasPluginManifestSchema = z.strictObject({
   id: z.string().regex(CANVAS_PLUGIN_ID_PATTERN),
   version: z.string().regex(/^\d+\.\d+\.\d+$/),
   apiVersion: z.literal(CANVAS_PLUGIN_API_VERSION),
@@ -20,10 +20,10 @@ export const canvasPluginManifestSchema = z.object({
   permissions: z.array(canvasPluginPermissionSchema).max(4),
   nodes: z.array(z.object({
     typeId: z.string().regex(CANVAS_PLUGIN_NODE_TYPE_PATTERN),
-    schemaVersion: z.number().int().positive(),
+    schemaVersion: z.int().positive(),
     defaultSize: z.object({ width: z.number().positive(), height: z.number().positive() }),
   })).min(1),
-}).strict()
+})
 
 type CanvasPluginPermission = z.infer<typeof canvasPluginPermissionSchema>
 type CanvasPluginManifest = z.infer<typeof canvasPluginManifestSchema>

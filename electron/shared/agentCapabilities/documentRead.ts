@@ -4,17 +4,15 @@ import type { CapabilityContract } from "./capabilityContract";
 
 /** The only semantic input for the document read capability. */
 export const documentReadSemanticInputSchema = z
-  .object({
+  .strictObject({
     scope: z.enum(["full", "selection"]),
-  })
-  .strict();
+  });
 
 /** Safe document projection. Document identity and editor state stay in the invocation/port. */
 export const documentReadResultSchema = z
-  .object({
+  .strictObject({
     text: z.string(),
-  })
-  .strict();
+  });
 
 export type DocumentReadInput = z.infer<typeof documentReadSemanticInputSchema>;
 export type DocumentReadResult = z.infer<typeof documentReadResultSchema>;

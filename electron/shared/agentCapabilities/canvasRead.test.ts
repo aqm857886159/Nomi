@@ -223,7 +223,7 @@ describe("canvas.read canonical contract", () => {
         code: "unrecognized_keys",
         keys: ["shotIndex"],
         path: ["nodes", 0],
-        message: "Unrecognized key(s) in object: 'shotIndex'",
+        message: 'Unrecognized key: "shotIndex"',
       });
     }
     expect(orderResult.success).toBe(false);

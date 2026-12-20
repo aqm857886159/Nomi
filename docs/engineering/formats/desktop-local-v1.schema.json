@@ -1,4 +1,5 @@
 {
+  "$schema": "http://json-schema.org/draft-07/schema#",
   "$ref": "#/definitions/NomiModelCatalogPackage",
   "definitions": {
     "NomiModelCatalogPackage": {
@@ -51,10 +52,11 @@
                   "name",
                   "enabled"
                 ],
-                "additionalProperties": true,
+                "additionalProperties": {},
                 "description": "A catalog vendor. Shape: electron/catalog/types.ts Vendor. Credential values are never part of this object."
               },
               "apiKey": {
+                "description": "Import-only: a credential supplied by whoever wrote this file. Exports never contain it. On import it is encrypted on this machine.",
                 "type": "object",
                 "properties": {
                   "apiKey": {
@@ -65,14 +67,16 @@
                   },
                   "customConfig": {
                     "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
                     "additionalProperties": {}
                   }
                 },
                 "required": [
                   "apiKey"
                 ],
-                "additionalProperties": true,
-                "description": "Import-only: a credential supplied by whoever wrote this file. Exports never contain it. On import it is encrypted on this machine."
+                "additionalProperties": {}
               },
               "models": {
                 "type": "array",
@@ -112,7 +116,7 @@
                     "kind",
                     "enabled"
                   ],
-                  "additionalProperties": true,
+                  "additionalProperties": {},
                   "description": "A catalog model. Shape: electron/catalog/types.ts Model."
                 }
               },
@@ -152,15 +156,15 @@
                         "method",
                         "path"
                       ],
-                      "additionalProperties": true
+                      "additionalProperties": {}
                     },
                     "delivery": {
+                      "description": "How this endpoint delivers results, declared by the provider contract and never inferred from the media type. 'asynchronous' requires query and statusMapping so an accepted remote task is polled to completion instead of dropped.",
                       "type": "string",
                       "enum": [
                         "synchronous",
                         "asynchronous"
-                      ],
-                      "description": "How this endpoint delivers results, declared by the provider contract and never inferred from the media type. 'asynchronous' requires query and statusMapping so an accepted remote task is polled to completion instead of dropped."
+                      ]
                     }
                   },
                   "required": [
@@ -170,7 +174,7 @@
                     "name",
                     "create"
                   ],
-                  "additionalProperties": true,
+                  "additionalProperties": {},
                   "description": "One task mapping (create/query/result HTTP declarations). Shape: electron/catalog/types.ts Mapping."
                 }
               }
@@ -178,7 +182,7 @@
             "required": [
               "vendor"
             ],
-            "additionalProperties": true
+            "additionalProperties": {}
           }
         }
       },
@@ -187,9 +191,8 @@
         "exportedAt",
         "vendors"
       ],
-      "additionalProperties": true,
+      "additionalProperties": {},
       "description": "Nomi model catalog package (desktop-local-v1): one file that carries providers, their models and task mappings between machines."
     }
-  },
-  "$schema": "http://json-schema.org/draft-07/schema#"
+  }
 }

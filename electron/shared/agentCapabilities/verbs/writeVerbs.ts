@@ -26,10 +26,10 @@ import {
 } from "./verbProjections";
 
 const shotId = z.string().trim().min(1).max(160);
-const generationParameters = z.record(z.union([z.string(), z.number(), z.boolean(), z.null()]));
+const generationParameters = z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]));
 
 /** 一镜草稿：模型填的是**语义**（提示词/模型/参数/参考），候选身份由宿主按目录合成，与单镜路径同一个解析器。 */
-export const draftShotSchema = z.object({
+export const draftShotSchema = z.strictObject({
   shotId: shotId.optional().describe("Shot id to revise; omit for a new shot."),
   storyboard: storyboardModelFaceSchema.optional().describe("Original storyboard fields; anchors require kind (character/scene/prop/style); shots may set anchorIds or keyframe."),
   title: z.string().trim().min(1).max(120).optional().describe("Short human title in the user's language, shown on the canvas node and spend card."),
@@ -59,7 +59,7 @@ export const draftShotSchema = z.object({
   // 理由还是「不在这个项目的素材库里」（run2 的 A1/A4 各一次，模型照着说明书做的）。
   // 跨镜复用走的是 `storyboard.anchorIds`，不是这里。说明书按真的那份写。
   references: z.array(z.string().trim().min(1)).max(30).optional().describe("Asset ids from look_at_media. To reuse another shot's look use storyboard.anchorIds, not a shot id."),
-}).strict();
+});
 
 /**
  * 三个画布写动词的共同前置：模型想借它们造生成类节点 → `wrong_verb` 拒绝并点名 `draft_shots`。
@@ -157,10 +157,10 @@ export function writeVerbs(): VerbDeclaration[] {
       params: "content is the exact text; where is cursor, selection or end.",
     },
     promptGuidelines: ["Write finished prose. Never send a diff, summary or plan."],
-    schema: z.object({
+    schema: z.strictObject({
       content: z.string().min(1).describe("Exact prose or Markdown. No diffs or summaries."),
       where: z.enum(["cursor", "selection", "end"]).describe("cursor inserts, selection replaces, end appends."),
-    }).strict(),
+    }),
     examples: [{ when: "Append a closing line:", arguments: { content: "The rain had not stopped for three days.", where: "end" } }],
     mcpTransportFields: DOCUMENT_ID_TRANSPORT_FIELD,
     prepareArguments: prepareWriteScriptArguments,
@@ -177,12 +177,12 @@ export function writeVerbs(): VerbDeclaration[] {
       params: "For anchor role, include storyboard with kind (character/scene/prop/style); title names the anchor and prompt describes it. Shot continuity details (anchorIds, keyframe, ffDesc, lfDesc, motionDesc) also go in storyboard. A top-level taskKind is the default for shots that omit their own; model is a full name copied from list_models. No operationId: new plan (same-request calls add to it unless newPlan). operationId + shots without shotId: append. operationId + shots with shotId: revise one or more existing shots in one call, sending only changed fields per shot (title/role are fixed).",
     },
     promptGuidelines: [...READ_GUIDELINES, ...CANVAS_NODE_PROMPT_GUIDELINES],
-    schema: z.object({
+    schema: z.strictObject({
       operationId: z.string().trim().min(1).max(160).optional().describe("Plan id from a draft_shots result."),
       newPlan: z.boolean().optional().describe("Only if the user asks for a separate plan."),
       taskKind: z.enum(["text_to_image", "image_edit", "text_to_video", "image_to_video"]).optional().describe("Default taskKind for shots that set none."),
       shots: z.array(draftShotSchema).min(1).max(40).describe("The shots to create or update."),
-    }).strict().superRefine((value, context) => {
+    }).superRefine((value, context) => {
       // `shotId` 只在「改已有草稿」时有意义。少了这条约束，模型发
       // `{shots:[{shotId:"shot-3", prompt:"…"}]}`（忘了 operationId）时会新建一份草稿、把 shot-3 悄悄丢掉——
       // 它以为改好了，用户看到的是画布上多了一个镜头（2026-09-18 扫描的 D 类：静默丢字段）。
@@ -198,20 +198,20 @@ export function writeVerbs(): VerbDeclaration[] {
       if (value.operationId === undefined || adding) {
         const missing = value.shots.findIndex((shot) => shot.prompt === undefined);
         if (missing >= 0) {
-          context.addIssue({ code: z.ZodIssueCode.custom, path: ["shots", missing, "prompt"],
+          context.addIssue({ code: "custom", path: ["shots", missing, "prompt"],
             message: "a new shot needs a prompt (only a revision may leave it out, and a revision needs operationId)" });
         }
       } else {
         // 修订一镜却一个字段都没改 = 一次没有意义的往返；当场说清，别让它以为改成功了。
         const empty = value.shots.findIndex((shot) => Object.keys(shot).filter((key) => key !== "shotId").length === 0);
         if (empty >= 0) {
-          context.addIssue({ code: z.ZodIssueCode.custom, path: ["shots", empty],
+          context.addIssue({ code: "custom", path: ["shots", empty],
             message: "this revision changes nothing — include at least one of prompt, model, modeId, parameters, references, durationSec, aspectRatio" });
         }
       }
       const stray = value.shots.findIndex((shot) => shot.shotId !== undefined);
       if (value.operationId === undefined && stray >= 0) {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["shots", stray, "shotId"], message: "shotId only addresses a shot inside an existing draft — pass operationId too, or omit shotId to create" });
+        context.addIssue({ code: "custom", path: ["shots", stray, "shotId"], message: "shotId only addresses a shot inside an existing draft — pass operationId too, or omit shotId to create" });
       }
       // 带 operationId 有两种形状——按 shotId 改已有镜头（支持一次批量改多镜，每镜都带自己的 shotId），或补新镜头（都不带 shotId）。
       // 严禁同一批混排「改已有镜头」和「补新镜头」，也严禁同一批重复同一个 shotId。
@@ -219,7 +219,7 @@ export function writeVerbs(): VerbDeclaration[] {
         const missingShotId = value.shots.findIndex((shot) => shot.shotId === undefined);
         if (missingShotId >= 0) {
           context.addIssue({
-            code: z.ZodIssueCode.custom,
+            code: "custom",
             path: ["shots", missingShotId, "shotId"],
             message: "cannot mix revising existing shots (with shotId) and adding new shots (without shotId) in one call — give every revised shot its shotId, or omit shotId on all shots to append",
           });
@@ -229,7 +229,7 @@ export function writeVerbs(): VerbDeclaration[] {
           if (!shot.shotId) continue;
           if (seenShotIds.has(shot.shotId)) {
             context.addIssue({
-              code: z.ZodIssueCode.custom,
+              code: "custom",
               path: ["shots", idx, "shotId"],
               message: `duplicate shotId "${shot.shotId}" in one revision call — merge changes for the same shot into a single entry`,
             });
@@ -238,7 +238,7 @@ export function writeVerbs(): VerbDeclaration[] {
         }
       }
       if (value.operationId !== undefined && value.newPlan === true) {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["newPlan"], message: "newPlan starts a separate plan — omit operationId" });
+        context.addIssue({ code: "custom", path: ["newPlan"], message: "newPlan starts a separate plan — omit operationId" });
       }
       // `title` 是镜头**信封**上的字段（`generationShotEnvelope.ts`），而改草稿这条路递给宿主的是
       // **候选** patch（提示词/模型/参数/参考）——信封不在那份 patch 的形状里。不拦的话模型收到的是
@@ -252,7 +252,7 @@ export function writeVerbs(): VerbDeclaration[] {
         const index = value.operationId === undefined ? -1 : value.shots.findIndex((shot) => shot.shotId !== undefined && shot[field] !== undefined);
         if (index < 0) continue;
         context.addIssue({
-          code: z.ZodIssueCode.custom, path: ["shots", index, field],
+          code: "custom", path: ["shots", index, field],
           message: `a shot's ${field} is set when the shot is created — revising a draft changes its prompt, model, parameters and references, so drop ${field} here`,
         });
       }
@@ -304,25 +304,25 @@ export function writeVerbs(): VerbDeclaration[] {
       params: "links[] (fromId, toId, role) connect existing nodes; tidy true re-lays out the canvas (optionally one categoryId). All ids from look_at_canvas.",
     },
     promptGuidelines: [...READ_GUIDELINES, ...CANVAS_WRITE_GUIDELINES],
-    schema: z.object({
-      links: z.array(z.object({
+    schema: z.strictObject({
+      links: z.array(z.strictObject({
         fromId: z.string().trim().min(1).describe("Source node id."),
         toId: z.string().trim().min(1).describe("Target node id."),
         role: plannedEdgeSchema.shape.mode,
-      }).strict()).max(48).optional().describe("Reference links between existing nodes."),
+      })).max(48).optional().describe("Reference links between existing nodes."),
       tidy: z.boolean().optional().describe("Re-lay out the canvas."),
       categoryId: z.string().trim().min(1).optional().describe("With tidy: only this canvas category."),
-    }).strict().superRefine((value, context) => {
+    }).superRefine((value, context) => {
       // 两个分支**互斥**：给了 links 就是连边，给了 tidy 就是重排。都不给的那次过去会在翻译层抛一个
       // 裸 Error（模型收到的不是一条说得清的拒绝）；两个都给时 tidy 被静默忽略。约束写在声明上，
       // 模型在调用发出之前就被告知（R17：防线建在最早能拦住的那层）。
       const connects = (value.links?.length ?? 0) > 0;
       const tidies = value.tidy === true;
       if (connects === tidies) {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["links"], message: "give exactly one of links (to connect nodes) or tidy: true (to re-lay out)" });
+        context.addIssue({ code: "custom", path: ["links"], message: "give exactly one of links (to connect nodes) or tidy: true (to re-lay out)" });
       }
       if (value.categoryId !== undefined && !tidies) {
-        context.addIssue({ code: z.ZodIssueCode.custom, path: ["categoryId"], message: "categoryId only narrows tidy: true" });
+        context.addIssue({ code: "custom", path: ["categoryId"], message: "categoryId only narrows tidy: true" });
       }
     }),
     examples: [{ when: "Use the character sheet as a reference for a shot:", arguments: { links: [{ fromId: "node-char", toId: "node-shot-2", role: "character_ref" }] } }],
@@ -340,11 +340,11 @@ export function writeVerbs(): VerbDeclaration[] {
       params: "fileType, title and content; the content is the whole file.",
     },
     promptGuidelines: CANVAS_WRITE_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       fileType: z.enum(["svg", "html", "markdown", "table", "text"]).describe("Which kind of file the content is."),
       title: z.string().trim().min(1).max(120).describe("Node title in the user's language."),
       content: z.string().min(1).describe("The whole artifact content."),
-    }).strict(),
+    }),
     examples: [{ when: "A shot comparison table:", arguments: { fileType: "table", title: "Shot comparison", content: "| Shot | Content |\n|---|---|\n| 1 | Opening |" } }],
     prepareArguments: rejectGeneratingNodes("make_artifact", modelArgumentTolerance({ fieldAliases: { content: ["text", "body"] } })),
     semanticInputOf: (args) => canvasWriteInputOf("make_artifact", args),
@@ -360,11 +360,11 @@ export function writeVerbs(): VerbDeclaration[] {
       params: "nodeId of a text node from look_at_canvas; text is the exact body; mode replace (default) or append.",
     },
     promptGuidelines: CANVAS_WRITE_GUIDELINES,
-    schema: z.object({
+    schema: z.strictObject({
       nodeId: z.string().trim().min(1).describe("Text node id (look_at_canvas)."),
       text: z.string().min(1).max(20_000).describe("Exact body; newlines become paragraphs."),
       mode: z.enum(["replace", "append"]).optional().describe("replace (default) or append."),
-    }).strict(),
+    }),
     examples: [{ when: "Rewrite a style note:", arguments: { nodeId: "node-text-1", text: "Warm film grain, soft backlight." } }],
     prepareArguments: modelArgumentTolerance({ fieldAliases: { text: ["content", "body"] } }),
     semanticInputOf: (args) => canvasWriteInputOf("write_node_text", args),

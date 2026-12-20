@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { quantizeShotSeconds } from './shotTime'
 
 const identitySchema = z.string().trim().min(1)
-const viewSchema = z.object({
+const viewSchema = z.strictObject({
   selectedRowIds: z.array(identitySchema).refine((ids) => new Set(ids).size === ids.length),
   density: z.enum(['auto', 'full', 'compact', 'card']),
   /**
@@ -10,12 +10,12 @@ const viewSchema = z.object({
    * 缺席 = 标准；只在用户动过时写，老表读回来就是标准。
    */
   rowHeight: z.enum(['compact', 'standard', 'large']).optional(),
-}).strict()
+})
 const commonShape = {
   schemaVersion: z.literal(1),
   view: viewSchema,
-  revision: z.number().int().nonnegative().safe(),
-  updatedAt: z.string().datetime(),
+  revision: z.int().nonnegative(),
+  updatedAt: z.iso.datetime(),
 }
 
 /**
@@ -28,47 +28,47 @@ const commonShape = {
  *
  * 语义：超上限时我们**抬分数阈值**（不是砍时间），所以「表变短」而「整条片子仍在表里」。
  */
-export const shotCutCoverageSchema = z.object({
+export const shotCutCoverageSchema = z.strictObject({
   /** ffmpeg 在检测下限上一共报了多少刀（已去掉「同一刀两帧」）。 */
-  detectedCuts: z.number().int().nonnegative(),
+  detectedCuts: z.int().nonnegative(),
   /** 这次实际采用了多少刀。 */
-  keptCuts: z.number().int().nonnegative(),
+  keptCuts: z.int().nonnegative(),
   /** 为压到上限而实际生效的分数阈值；没压过就是检测下限。 */
-  appliedThreshold: z.number().finite().nonnegative(),
+  appliedThreshold: z.number().nonnegative(),
   /** 是否因为上限而没给全。 */
   capped: z.boolean(),
   /** 采用的切点覆盖到第几秒。 */
-  coveredSeconds: z.number().finite().nonnegative(),
+  coveredSeconds: z.number().nonnegative(),
   /** 全片多长。 */
-  durationSeconds: z.number().finite().nonnegative(),
-}).strict()
+  durationSeconds: z.number().nonnegative(),
+})
 export type ShotCutCoverage = z.infer<typeof shotCutCoverageSchema>
 
-export const shotTableColumnSchema = z.object({
+export const shotTableColumnSchema = z.strictObject({
   columnId: identitySchema,
   kind: z.enum(['builtin', 'custom']),
   labelKey: identitySchema,
-  order: z.number().finite(),
+  order: z.number(),
   visible: z.boolean(),
   hint: z.string().optional(),
-}).strict()
+})
 
-export const shotTableFactRowSchema = z.object({
+export const shotTableFactRowSchema = z.strictObject({
   rowId: identitySchema,
-  order: z.number().finite(),
-  startSeconds: z.number().finite().nonnegative(),
-  endSeconds: z.number().finite().nonnegative(),
-  durationSeconds: z.number().finite().nonnegative(),
+  order: z.number(),
+  startSeconds: z.number().nonnegative(),
+  endSeconds: z.number().nonnegative(),
+  durationSeconds: z.number().nonnegative(),
   carriedOver: z.boolean(),
   visionFailed: z.boolean().optional(),
   /** 这一镜为什么没读出来（供应商原话 / 抽帧失败 / 模型回了非 JSON）。空格子背后总有一句能说的话（2026-10-11）。 */
   failureReason: z.string().optional(),
   keyframeRef: z.string().startsWith('nomi-local://').optional(),
-  cells: z.record(z.string()),
+  cells: z.record(z.string(), z.string()),
   imagePrompt: z.string().optional(),
   motionPrompt: z.string().optional(),
-}).strict().refine((row) => row.endSeconds >= row.startSeconds, {
-  message: 'Fact row end must not precede start',
+}).refine((row) => row.endSeconds >= row.startSeconds, {
+  error: 'Fact row end must not precede start',
 // Every read and write of a fact row goes through this schema (`readShotTable` /
 // `normalizeShotTableMeta` / `deconstructionShotTableSchema.parse`), so quantizing here is what
 // normalizes the long-decimal rows already sitting in saved projects — no display-side fallback.
@@ -80,14 +80,14 @@ export const shotTableFactRowSchema = z.object({
   return { ...row, startSeconds, endSeconds, durationSeconds: quantizeShotSeconds(endSeconds - startSeconds) }
 })
 
-export const deconstructionShotTableSchema = z.object({
+export const deconstructionShotTableSchema = z.strictObject({
   ...commonShape,
-  source: z.object({
+  source: z.strictObject({
     kind: z.literal('deconstruction'),
     sourceNodeId: identitySchema,
     sourceAssetRef: z.string().startsWith('nomi-local://').optional(),
     title: z.string(),
-    durationSeconds: z.number().finite().nonnegative().transform(quantizeShotSeconds).optional(),
+    durationSeconds: z.number().nonnegative().transform(quantizeShotSeconds).optional(),
     /**
      * 拆解这条参考片的生命周期。**终态保证（T-ED-06）**：`running` 之外每一格都是终态，
      * 而 `running` 只在**这个渲染进程真有一次在飞调用**时才成立——判据是
@@ -97,7 +97,7 @@ export const deconstructionShotTableSchema = z.object({
      */
     status: z.enum(['idle', 'running', 'ready', 'failed', 'interrupted', 'cancelled']),
     phase: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
-    failedShotIndexes: z.array(z.number().int().nonnegative()).optional(),
+    failedShotIndexes: z.array(z.int().nonnegative()).optional(),
     errorMessage: z.string().optional(),
     /**
      * 阶段内部那句更细的进度话（「首次使用本地转写，正在下载引擎与模型 120/575 MB」）。
@@ -115,12 +115,12 @@ export const deconstructionShotTableSchema = z.object({
      * 用户在分镜表底栏给**读图腿**选的模型（与转写腿的显式身份同形）。缺席 = 自动挑。
      * 整表重拆与单镜重试都带它——换了模型的人重试不会悄悄退回默认。身份必须是双段 (vendorKey, modelKey)。
      */
-    visionModel: z.object({ vendorKey: z.string().min(1), modelKey: z.string().min(1) }).strict().optional(),
+    visionModel: z.strictObject({ vendorKey: z.string().min(1), modelKey: z.string().min(1) }).optional(),
     /**
      * 用户在拆解栏给**转写腿**选的模型（与 `visionModel` 同形，2026-10-18 拆解前选模型）。缺席 = 自动挑。
      * 整表重拆带它；「改用云端重试」是另一个显式动作，不改写它。
      */
-    transcribeModel: z.object({ vendorKey: z.string().min(1), modelKey: z.string().min(1) }).strict().optional(),
+    transcribeModel: z.strictObject({ vendorKey: z.string().min(1), modelKey: z.string().min(1) }).optional(),
     /**
      * 这张表是不是整条片子（切点超上限时自动抬了阈值）。
      *
@@ -130,11 +130,11 @@ export const deconstructionShotTableSchema = z.object({
      * 这里的 optional 不是一条可以走的后路。
      */
     cutCoverage: shotCutCoverageSchema.optional(),
-  }).strict(),
+  }),
   columnSetId: z.literal('facts'),
   columns: z.array(shotTableColumnSchema).refine((columns) => new Set(columns.map((column) => column.columnId)).size === columns.length),
   rows: z.array(shotTableFactRowSchema).refine((rows) => new Set(rows.map((row) => row.rowId)).size === rows.length),
-}).strict()
+})
 
 /** Cross-process persistence owner. 现在只剩拆解（参考片）这一种表：分镜表 / Agent 分镜表在 0.24 退役（镜头只在画布节点里，列表是它的视图）。 */
 export const shotTableDocumentSchema = deconstructionShotTableSchema

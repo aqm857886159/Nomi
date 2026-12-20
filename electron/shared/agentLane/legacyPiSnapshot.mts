@@ -10,41 +10,41 @@ import { z } from 'zod';
 // Re-verified against 0.85.1 (2026-09-07): `SessionEntry` is still the same 9
 // variants (session-manager.d.ts:105) and `StopReason` the same 7 values
 // (pi-ai types.d.ts:287), so the union below needs no member change.
-const number = z.number().finite();
-const text = z.object({ type: z.literal('text'), text: z.string(), textSignature: z.string().optional() }).passthrough();
-const image = z.object({ type: z.literal('image'), data: z.string(), mimeType: z.string() }).passthrough();
+const number = z.number();
+const text = z.looseObject({ type: z.literal('text'), text: z.string(), textSignature: z.string().optional() });
+const image = z.looseObject({ type: z.literal('image'), data: z.string(), mimeType: z.string() });
 const content = z.union([z.string(), z.array(z.discriminatedUnion('type', [text, image]))]);
-const usage = z.object({
+const usage = z.looseObject({
   input: number, output: number, cacheRead: number, cacheWrite: number, totalTokens: number,
   cacheWrite1h: number.optional(), reasoning: number.optional(),
-  cost: z.object({ input: number, output: number, cacheRead: number, cacheWrite: number, total: number }).passthrough(),
-}).passthrough();
+  cost: z.looseObject({ input: number, output: number, cacheRead: number, cacheWrite: number, total: number }),
+});
 const custom = { customType: z.string(), content, display: z.boolean(), details: z.unknown().optional() };
 const summaries = { summary: z.string(), details: z.unknown().optional(), usage: usage.optional(), fromHook: z.boolean().optional() };
 const message = z.discriminatedUnion('role', [
-  z.object({ role: z.literal('user'), content, timestamp: number }).passthrough(),
-  z.object({ role: z.literal('assistant'), content: z.array(z.discriminatedUnion('type', [
+  z.looseObject({ role: z.literal('user'), content, timestamp: number }),
+  z.looseObject({ role: z.literal('assistant'), content: z.array(z.discriminatedUnion('type', [
     text,
-    z.object({ type: z.literal('thinking'), thinking: z.string(), thinkingSignature: z.string().optional(),
-      redacted: z.boolean().optional() }).passthrough(),
-    z.object({ type: z.literal('toolCall'), id: z.string(), name: z.string(), arguments: z.record(z.unknown()),
-      thoughtSignature: z.string().optional(), namespace: z.string().optional() }).passthrough(),
+    z.looseObject({ type: z.literal('thinking'), thinking: z.string(), thinkingSignature: z.string().optional(),
+      redacted: z.boolean().optional() }),
+    z.looseObject({ type: z.literal('toolCall'), id: z.string(), name: z.string(), arguments: z.record(z.string(), z.unknown()),
+      thoughtSignature: z.string().optional(), namespace: z.string().optional() }),
   ])), api: z.string(), provider: z.string(), model: z.string(), usage,
   stopReason: z.enum(['pending', 'stop', 'length', 'toolUse', 'error', 'aborted', 'deferred']), timestamp: number,
-  }).passthrough(),
-  z.object({ role: z.literal('toolResult'), toolCallId: z.string(), toolName: z.string(),
+  }),
+  z.looseObject({ role: z.literal('toolResult'), toolCallId: z.string(), toolName: z.string(),
     content: z.array(z.discriminatedUnion('type', [text, image])), isError: z.boolean(), timestamp: number,
     details: z.unknown().optional(), usage: usage.optional(), addedToolNames: z.array(z.string()).optional(),
-  }).passthrough(),
-  z.object({ role: z.literal('custom'), ...custom, timestamp: number }).passthrough(),
-  z.object({ role: z.literal('bashExecution'), command: z.string(), output: z.string(),
+  }),
+  z.looseObject({ role: z.literal('custom'), ...custom, timestamp: number }),
+  z.looseObject({ role: z.literal('bashExecution'), command: z.string(), output: z.string(),
     exitCode: number.optional(), cancelled: z.boolean(), truncated: z.boolean(), timestamp: number,
     fullOutputPath: z.string().optional(), excludeFromContext: z.boolean().optional(),
-  }).passthrough(),
+  }),
 ]);
-const base = z.object({
-  id: z.string().min(1), parentId: z.string().min(1).nullable(), timestamp: z.string().datetime(),
-}).passthrough();
+const base = z.looseObject({
+  id: z.string().min(1), parentId: z.string().min(1).nullable(), timestamp: z.iso.datetime(),
+});
 export const snapshotEntrySchema = z.discriminatedUnion('type', [
   base.extend({ type: z.literal('message'), message }),
   base.extend({ type: z.literal('model_change'), provider: z.string(), modelId: z.string() }),
@@ -57,14 +57,14 @@ export const snapshotEntrySchema = z.discriminatedUnion('type', [
   base.extend({ type: z.literal('session_info'), name: z.string().optional() }),
 ]);
 
-const dataSchema = z.object({
-  header: z.object({
+const dataSchema = z.strictObject({
+  header: z.looseObject({
     type: z.literal('session'), version: z.literal(LEGACY_PI_SESSION_VERSION),
-    id: z.string().min(1), timestamp: z.string().datetime(), cwd: z.string(),
-  }).passthrough(),
+    id: z.string().min(1), timestamp: z.iso.datetime(), cwd: z.string(),
+  }),
   entries: z.array(snapshotEntrySchema),
   leafId: z.string().min(1).nullable(),
-}).strict();
+});
 export function legacyPiDigest(data: unknown): string {
   return createHash('sha256').update(JSON.stringify(data)).digest('hex');
 }

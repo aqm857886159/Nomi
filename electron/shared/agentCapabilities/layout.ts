@@ -14,18 +14,18 @@ import type { CapabilityContract } from './capabilityContract'
 // 每一个 pi 别名都要过运行时那条正则。
 
 const bool = z.boolean()
-const layoutShape = z.object({
-  sourceWidth: z.number().int().min(240).max(520),
-  inspectorWidth: z.number().int().min(200).max(420),
-  assistantWidth: z.number().int().min(320).max(600),
-  timelineHeight: z.number().int().min(140).max(360),
-  visibility: z.object({ source: bool, inspector: bool, assistant: bool }).strict(),
+const layoutShape = z.strictObject({
+  sourceWidth: z.int().min(240).max(520),
+  inspectorWidth: z.int().min(200).max(420),
+  assistantWidth: z.int().min(320).max(600),
+  timelineHeight: z.int().min(140).max(360),
+  visibility: z.strictObject({ source: bool, inspector: bool, assistant: bool }),
   preset: z.enum(['default', 'focus', 'result', 'portrait', 'custom']),
-}).strict()
+})
 
-const layoutReadInputSchema = z.object({ operation: z.literal('read_layout') }).strict()
-const layoutWriteInputSchema = z.object({ operation: z.literal('write_layout'), layout: layoutShape }).strict()
-const layoutResultSchema = z.object({ operation: z.enum(['read_layout', 'write_layout']), ok: z.boolean(), layout: layoutShape, undoToken: z.string().optional(), receipt: z.string().optional() }).strict()
+const layoutReadInputSchema = z.strictObject({ operation: z.literal('read_layout') })
+const layoutWriteInputSchema = z.strictObject({ operation: z.literal('write_layout'), layout: layoutShape })
+const layoutResultSchema = z.strictObject({ operation: z.enum(['read_layout', 'write_layout']), ok: z.boolean(), layout: layoutShape, undoToken: z.string().optional(), receipt: z.string().optional() })
 type LayoutResult = z.infer<typeof layoutResultSchema>
 
 export const LAYOUT_READ_CAPABILITY = {

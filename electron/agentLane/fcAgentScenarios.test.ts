@@ -25,6 +25,7 @@ import { createInternalDocumentReadVerifiedInvocationFactory } from '../capabili
 import { resolveModelHandle, resolvedModelNameOf } from '../shared/agentCapabilities/modelHandle'
 import { MODEL_TOOL_READ_TIMEOUT_MS_VALUE } from '../shared/agentCapabilities/verbDeclaration'
 import { LANE_VENDOR_FAILURE_DIAGNOSTIC, laneVendorFailureText } from '../shared/agentLane/laneAssistantFault'
+import { directorStageShotModelSchema } from '../shared/agentCapabilities/verbs/directorStageShotFace'
 import { parseDirectorPlan } from '../shared/director/directorPlanSchema'
 import { applyDirectorPlanEdits, directorPlanRevision } from '../shared/director/planPatch'
 import { decideProblem } from '../shared/observability/errorTaxonomy'
@@ -133,14 +134,13 @@ describe('F-C · 场景 1–4 前序闭合防线对账', () => {
       path: '/shots/s2',
       value: { window: [3, 6], transitionIn: 'cut', subject: 'lead', size: '近景', angle: 'front', height: 'eye', move: { kind: 'static' } },
     }
-    const parsedArgs = stageShot.schema.safeParse({
+    expect(stageShot.schema).toBe(directorStageShotModelSchema)
+    const parsedArgs = directorStageShotModelSchema.parse({
       target: { directorNodeId: 'node-director' },
       baseRevision,
       edits: [moveEdit, addShotEdit],
     })
-    expect(parsedArgs.success).toBe(true)
-    if (!parsedArgs.success) return
-    const patched = applyDirectorPlanEdits(parsedPlan.data, parsedArgs.data.edits!)
+    const patched = applyDirectorPlanEdits(parsedPlan.data, parsedArgs.edits!)
     expect(patched.ok).toBe(true)
     if (patched.ok) {
       expect(patched.plan.shots[0]?.move).toMatchObject({ kind: 'pan', direction: 'left' })

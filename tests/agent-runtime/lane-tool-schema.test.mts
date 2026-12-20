@@ -10,8 +10,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
-import { NON_EMPTY_STRING_PATTERN, toStandardModelSchema } from '../../electron/shared/agentCapabilities/modelVisibleJsonSchema.js';
+import { NON_EMPTY_STRING_PATTERN, toRuntimeJsonSchema, toStandardModelSchema } from '../../electron/shared/agentCapabilities/modelVisibleJsonSchema.js';
 
 import {
   ModelSchemaInformationLoss,
@@ -19,12 +18,12 @@ import {
   toModelVisibleSchema,
 } from '../../electron/agentLane/laneToolSchema.mjs';
 
-const build = (schema: z.ZodTypeAny) =>
+const build = (schema: z.ZodType) =>
   toModelVisibleSchema(schema, { toolName: 'probe' }) as unknown as Record<string, unknown>;
 
 /** 把「作者写的契约」与「被抹平后的产物」对上，返回门岗报出的缺失清单。 */
-function lossFrom(contract: z.ZodTypeAny, flattened: z.ZodTypeAny): string[] {
-  const json = toStandardModelSchema(zodToJsonSchema(flattened, { $refStrategy: 'none' }) as Record<string, unknown>);
+function lossFrom(contract: z.ZodType, flattened: z.ZodType): string[] {
+  const json = toStandardModelSchema(toRuntimeJsonSchema(flattened));
   try {
     assertModelVisibleSchemaLossless(contract, json, { toolName: 'probe' });
   } catch (error) {
@@ -35,24 +34,24 @@ function lossFrom(contract: z.ZodTypeAny, flattened: z.ZodTypeAny): string[] {
 }
 
 test('.describe() crosses the bridge — and a stripped description is caught, not silently shipped', () => {
-  const contract = z.object({
+  const contract = z.strictObject({
     content: z.string().describe('The exact text to write. Never a diff.'),
-  }).strict();
+  });
   assert.equal((build(contract).properties as Record<string, { description?: string }>).content.description,
     'The exact text to write. Never a diff.');
 
-  assert.deepEqual(lossFrom(contract, z.object({ content: z.string() }).strict()),
+  assert.deepEqual(lossFrom(contract, z.strictObject({ content: z.string() })),
     ['probe.content 的 .describe() 文案「The exact text to write. Never a diff.」']);
 });
 
 test('enum values cross the bridge — and a widened enum is caught, value by value', () => {
-  const contract = z.object({ operation: z.enum(['insert', 'replace', 'append']) }).strict();
+  const contract = z.strictObject({ operation: z.enum(['insert', 'replace', 'append']) });
   assert.deepEqual((build(contract).properties as Record<string, { enum?: string[] }>).operation.enum,
     ['insert', 'replace', 'append']);
 
   // 阳性对照：枚举被放松成裸 string。模型看到的从「三选一」变成「随便写」——
   // 这正是真机上模型给 `modelKey` 编出一个 `"seedance"` 的形状（#547）。
-  assert.deepEqual(lossFrom(contract, z.object({ operation: z.string() }).strict()), [
+  assert.deepEqual(lossFrom(contract, z.strictObject({ operation: z.string() })), [
     'probe.operation 的枚举值「append」',
     'probe.operation 的枚举值「insert」',
     'probe.operation 的枚举值「replace」',
@@ -60,11 +59,11 @@ test('enum values cross the bridge — and a widened enum is caught, value by va
 });
 
 test('min/max cross the bridge for strings, numbers and arrays — and dropped bounds are caught', () => {
-  const contract = z.object({
+  const contract = z.strictObject({
     title: z.string().min(1).max(80),
-    count: z.number().int().min(1).max(24),
+    count: z.int().min(1).max(24),
     shots: z.array(z.string()).min(1).max(10),
-  }).strict();
+  });
   const properties = build(contract).properties as Record<string, Record<string, unknown>>;
   assert.equal(properties.title.pattern, NON_EMPTY_STRING_PATTERN);
   assert.doesNotMatch(String(properties.title.description), /minLength=1/);
@@ -77,7 +76,7 @@ test('min/max cross the bridge for strings, numbers and arrays — and dropped b
   assert.equal(properties.shots.maxItems, 10);
 
   assert.deepEqual(
-    lossFrom(contract, z.object({ title: z.string(), count: z.number(), shots: z.array(z.string()) }).strict()),
+    lossFrom(contract, z.strictObject({ title: z.string(), count: z.number(), shots: z.array(z.string()) })),
     [
       'probe.count 的 maximum=24', 'probe.count 的 minimum=1',
       'probe.shots 的 maxItems=10', 'probe.shots 的 minItems=1',
@@ -86,12 +85,12 @@ test('min/max cross the bridge for strings, numbers and arrays — and dropped b
 });
 
 test('field names and required-ness cross the bridge — a dropped field is caught by name', () => {
-  const contract = z.object({ content: z.string().min(1), note: z.string().optional() }).strict();
+  const contract = z.strictObject({ content: z.string().min(1), note: z.string().optional() });
   const json = build(contract);
   assert.deepEqual(json.required, ['content']);
   assert.deepEqual(Object.keys(json.properties as object).sort(), ['content', 'note']);
 
-  assert.deepEqual(lossFrom(contract, z.object({ note: z.string().optional() }).strict()), [
+  assert.deepEqual(lossFrom(contract, z.strictObject({ note: z.string().optional() })), [
     'probe.content 的 minLength=1',
     'probe.content 的「必填」',
     'probe.content 这个字段名',
@@ -100,16 +99,16 @@ test('field names and required-ness cross the bridge — a dropped field is caug
 
 test('a nested description deep inside an array of objects still crosses the bridge', () => {
   // 抹平最爱发生在深处：顶层看着挺全，第三层是个 `{}`。
-  const contract = z.object({
-    shots: z.array(z.object({
+  const contract = z.strictObject({
+    shots: z.array(z.strictObject({
       anchor: z.string().describe('The shot anchor id, kebab-case.'),
-    }).strict()).min(1),
-  }).strict();
+    })).min(1),
+  });
   assert.doesNotThrow(() => build(contract));
 
   // 报出来的既有「声明的东西丢了」（后三条），也有「产物本身在结构上什么都没说」（前两条）。
   // 两类都要在，因为它们各自能单独发生：字段名还在但说明没了，和整棵子树被抹成 `{}`。
-  assert.deepEqual(lossFrom(contract, z.object({ shots: z.array(z.record(z.unknown())) }).strict()), [
+  assert.deepEqual(lossFrom(contract, z.strictObject({ shots: z.array(z.record(z.string(), z.unknown())) })), [
     'probe/properties/shots/items 是一个既没有 properties、值也没有类型的 object（字段名和值一个都没告诉模型）',
     'probe/properties/shots/items/additionalProperties 是一个空 schema {}（模型看到的等于「随便填」）',
     'probe.shots 的 minItems=1',
@@ -121,24 +120,24 @@ test('a nested description deep inside an array of objects still crosses the bri
 
 test('the structural floor refuses the three shapes that told the model nothing (0/18 lived here)', () => {
   // ① `z.any()` → `{}`：模型读到的是「随便填」（`canvasWrite.ts:143-144` 的形状）。
-  assert.throws(() => build(z.object({ anchors: z.any() }).strict()), ModelSchemaInformationLoss);
+  assert.throws(() => build(z.strictObject({ anchors: z.any() })), ModelSchemaInformationLoss);
   // ② 无 items 的数组：元素长什么样一个字没说（`mcpGenerationToolCatalog.ts:33` 的形状）。
-  assert.throws(() => build(z.object({ shots: z.array(z.any()) }).strict()), ModelSchemaInformationLoss);
+  assert.throws(() => build(z.strictObject({ shots: z.array(z.any()) })), ModelSchemaInformationLoss);
   // ③ `z.record(z.unknown())`：字段名一个都没告诉模型。
-  assert.throws(() => build(z.object({ nodes: z.record(z.unknown()) }).strict()), ModelSchemaInformationLoss);
+  assert.throws(() => build(z.strictObject({ nodes: z.record(z.string(), z.unknown()) })), ModelSchemaInformationLoss);
 });
 
 test('an explicitly empty object is a true statement, not an empty schema', () => {
   // 「这个工具不收参数」和「随便你填」在 JSON Schema 里长得像，含义相反。
   // `read_script` 是前者——它的 scope 由工具名定死了，不该再让模型选一次。
-  const json = build(z.object({}).strict());
+  const json = build(z.strictObject({}));
   assert.equal(json.type, 'object');
   assert.deepEqual(json.properties, {});
   assert.equal(json.additionalProperties, false);
 });
 
 /** 门岗拒收时报出的那份清单。`assert.throws` 只回 undefined，拿不到理由。 */
-function refusal(schema: z.ZodTypeAny): string[] {
+function refusal(schema: z.ZodType): string[] {
   try {
     build(schema);
   } catch (error) {
@@ -157,30 +156,32 @@ function refusal(schema: z.ZodTypeAny): string[] {
 
 test('G-01 · a root-level union is refused: the adapters that drop it leave the model with no schema at all', () => {
   const rootUnion = z.discriminatedUnion('operation', [
-    z.object({ operation: z.literal('insert'), content: z.string() }).strict(),
-    z.object({ operation: z.literal('append'), content: z.string() }).strict(),
+    z.strictObject({ operation: z.literal('insert'), content: z.string() }),
+    z.strictObject({ operation: z.literal('append'), content: z.string() }),
   ]);
   const missing = refusal(rootUnion);
-  assert.ok(missing.some((line) => line.includes('根是一个 anyOf')),
+  assert.ok(refusal(z.union(rootUnion.options)).some(line => line.includes('根是一个 anyOf')));
+  assert.ok(missing.some((line) => line.includes('根是一个 oneOf')),
     `the refusal must name the root union; got ${JSON.stringify(missing)}`);
 
   // 阳性对照：**同样的语义**写成扁平对象就通过。少了这一半，上面那条只证明了
   // 「门岗会拒东西」，证明不了「它拒的正好是那一种」——而处方（判别字段降成 enum、
   // 分支字段设 optional）能不能落地，全靠这一半。
-  const flattened = z.object({
+  const flattened = z.strictObject({
     operation: z.enum(['insert', 'append']).describe('Which write to perform.'),
     content: z.string().min(1).describe('The exact text to write.'),
-  }).strict();
+  });
   assert.doesNotThrow(() => build(flattened));
   const json = build(flattened);
   assert.equal(json.anyOf, undefined);
+  assert.equal(json.oneOf, undefined);
   assert.deepEqual((json.properties as Record<string, { enum?: string[] }>).operation.enum, ['insert', 'append']);
 });
 
 test('G-05 · const is refused even though nothing was lost — Google’s legacy path cannot read it', () => {
-  const withLiteral = z.object({ scope: z.literal('full') }).strict();
+  const withLiteral = z.strictObject({ scope: z.literal('full') });
   // 先证明这确实是「信息没丢」的那一类：值就在产物里，`enum` 那条期望是满足的。
-  const raw = zodToJsonSchema(withLiteral, { $refStrategy: 'none' }) as Record<string, unknown>;
+  const raw = toRuntimeJsonSchema(withLiteral);
   assert.equal((raw.properties as Record<string, { const?: string }>).scope.const, 'full');
 
   assert.equal(refusal(withLiteral).filter((line) => line.includes('用了 const')).length, 1,
@@ -188,7 +189,7 @@ test('G-05 · const is refused even though nothing was lost — Google’s legac
 
   // 阳性对照：同一个值写成 `z.enum` 就通过，产物是 `{"type":"string","enum":["full"]}`
   // ——上游 `StringEnum()` 的等价物。
-  const asEnum = z.object({ scope: z.enum(['full']) }).strict();
+  const asEnum = z.strictObject({ scope: z.enum(['full']) });
   assert.doesNotThrow(() => build(asEnum));
   assert.deepEqual((build(asEnum).properties as Record<string, unknown>).scope, { type: 'string', enum: ['full'] });
 });
@@ -196,21 +197,21 @@ test('G-05 · const is refused even though nothing was lost — Google’s legac
 test('the two shipped lane schemas satisfy the vendor floor — this is the regression the slice actually carries', () => {
   // 切片今天只有两份 schema，两份都过。这条测试的价值不在今天，在阶段 2：
   // 那时 22 个能力搬进来，其中 11 个今天写的是 `z.discriminatedUnion`。
-  assert.doesNotThrow(() => build(z.object({}).strict()));
-  assert.doesNotThrow(() => build(z.object({ content: z.string().min(1).describe('Text.') }).strict()));
+  assert.doesNotThrow(() => build(z.strictObject({})));
+  assert.doesNotThrow(() => build(z.strictObject({ content: z.string().min(1).describe('Text.') })));
 });
 
 test('数值界：产物更紧算过桥，产物更松必须红', () => {
-  // 生成器会合并同向的界（`.safe().nonnegative()` 只留 `minimum: 0`），所以判据是
+  // 生成器会合并同向的界（`z.int().nonnegative()` 只留 `minimum: 0`），所以判据是
   // 「产物不比契约松」而不是「逐字相等」。但这条放宽一旦过头，门岗就再也拦不住
   // **真正的**放松——所以两个方向各钉一条。
-  const contract = z.object({ frame: z.number().int().min(0).max(100) }).strict();
+  const contract = z.strictObject({ frame: z.int().min(0).max(100) });
   // 更紧：契约说 ≥0，产物说 ≥10。模型能填的比契约允许的少，不是信息丢失。
-  const tightened = toStandardModelSchema(zodToJsonSchema(z.object({ frame: z.number().int().min(10).max(90) }).strict(), { $refStrategy: 'none' }) as Record<string, unknown>);
+  const tightened = toStandardModelSchema(toRuntimeJsonSchema(z.strictObject({ frame: z.int().min(10).max(90) })));
   assert.doesNotThrow(() => assertModelVisibleSchemaLossless(contract, tightened, { toolName: 'probe' }));
   // 更松：契约说 ≥0，产物说 ≥-100。模型会以为 -50 能填，然后在执行边界被拒——
   // 而拒绝的理由来自一个它从没被告知过的约束。这正是门岗要拦的那一族。
-  const loosened = lossFrom(contract, z.object({ frame: z.number().int().min(-100).max(1000) }).strict());
+  const loosened = lossFrom(contract, z.strictObject({ frame: z.int().min(-100).max(1000) }));
   assert.equal(loosened.length, 2, `更松的界必须两条都报：${JSON.stringify(loosened)}`);
 });
 

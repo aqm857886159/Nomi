@@ -8,28 +8,26 @@ export const transcriptStatusSchema = z.enum(["complete", "no_audio", "partial",
 export type TranscriptStatus = z.infer<typeof transcriptStatusSchema>;
 
 export const projectedTranscriptSegmentSchema = z
-  .object({
-    index: z.number().int().min(0),
-    start: z.number().finite().min(0),
-    end: z.number().finite().min(0),
-    startFrame: z.number().int().min(0),
-    endFrame: z.number().int().min(0),
+  .strictObject({
+    index: z.int().min(0),
+    start: z.number().min(0),
+    end: z.number().min(0),
+    startFrame: z.int().min(0),
+    endFrame: z.int().min(0),
     text: z.string(),
-  })
-  .strict();
+  });
 
 export const findTranscriptMatchSchema = z
-  .object({
+  .strictObject({
     sourceAssetId: canonicalIdSchema,
     assetTitle: z.string(),
-    index: z.number().int().min(0),
-    start: z.number().finite().min(0),
-    end: z.number().finite().min(0),
-    startFrame: z.number().int().min(0),
-    endFrame: z.number().int().min(0),
+    index: z.int().min(0),
+    start: z.number().min(0),
+    end: z.number().min(0),
+    startFrame: z.int().min(0),
+    endFrame: z.int().min(0),
     text: z.string(),
-  })
-  .strict();
+  });
 
 const sharedSourceAssetIdField = canonicalIdSchema
   .optional()
@@ -38,19 +36,16 @@ const sharedSourceAssetIdField = canonicalIdSchema
 const readTranscriptFields = {
   sourceAssetId: sharedSourceAssetIdField,
   fromFrame: z
-    .number()
     .int()
     .min(0)
     .optional()
     .describe("Start frame (inclusive, >= 0) at project fps."),
   toFrame: z
-    .number()
     .int()
     .positive()
     .optional()
     .describe("End frame (exclusive, > fromFrame) at project fps."),
   maxSegments: z
-    .number()
     .int()
     .min(1)
     .max(500)
@@ -64,7 +59,7 @@ function validateTranscriptRange(
 ): void {
   if (value.fromFrame !== undefined && value.toFrame !== undefined && value.toFrame <= value.fromFrame) {
     context.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       path: ["toFrame"],
       message: "toFrame must be strictly greater than fromFrame.",
     });
@@ -72,8 +67,7 @@ function validateTranscriptRange(
 }
 
 export const readTranscriptPiInputSchema = z
-  .object(readTranscriptFields)
-  .strict()
+  .strictObject(readTranscriptFields)
   .superRefine(validateTranscriptRange);
 
 const findTranscriptFields = {
@@ -85,7 +79,6 @@ const findTranscriptFields = {
     .describe("Phrase or keyword to find in spoken dialogue."),
   sourceAssetId: sharedSourceAssetIdField,
   maxMatches: z
-    .number()
     .int()
     .min(1)
     .max(50)
@@ -93,22 +86,20 @@ const findTranscriptFields = {
     .describe("Max matches to return (default 20, max 50)."),
 };
 
-export const findTranscriptPiInputSchema = z.object(findTranscriptFields).strict();
+export const findTranscriptPiInputSchema = z.strictObject(findTranscriptFields);
 
 const readTranscriptSemanticBranch = z
-  .object({
+  .strictObject({
     operation: z.literal("read_transcript"),
     ...readTranscriptFields,
   })
-  .strict()
   .superRefine(validateTranscriptRange);
 
 const findTranscriptSemanticBranch = z
-  .object({
+  .strictObject({
     operation: z.literal("find_transcript"),
     ...findTranscriptFields,
-  })
-  .strict();
+  });
 
 export const transcriptReadSemanticInputSchema = z.union([
   readTranscriptSemanticBranch,
@@ -116,43 +107,41 @@ export const transcriptReadSemanticInputSchema = z.union([
 ]);
 
 export const readTranscriptResultSchema = z
-  .object({
+  .strictObject({
     operation: z.literal("read_transcript"),
     sourceAssetId: canonicalIdSchema,
     assetTitle: z.string(),
-    fps: z.number().finite().positive(),
+    fps: z.number().positive(),
     status: transcriptStatusSchema,
     complete: z.boolean(),
     hasAudio: z.boolean().nullable(),
     language: z.string().nullable(),
-    totalSegments: z.number().int().min(0),
-    returnedSegments: z.number().int().min(0),
+    totalSegments: z.int().min(0),
+    returnedSegments: z.int().min(0),
     truncated: z.boolean(),
-    nextFromFrame: z.number().int().min(0).optional(),
+    nextFromFrame: z.int().min(0).optional(),
     segments: z.array(projectedTranscriptSegmentSchema),
     failureReason: z.string().optional(),
     note: z.string().optional(),
-  })
-  .strict();
+  });
 
 export const findTranscriptResultSchema = z
-  .object({
+  .strictObject({
     operation: z.literal("find_transcript"),
     query: z.string().min(1),
     sourceAssetId: canonicalIdSchema.optional(),
-    fps: z.number().finite().positive(),
+    fps: z.number().positive(),
     status: transcriptStatusSchema,
     complete: z.boolean(),
     hasAudio: z.boolean().nullable(),
-    searchedAssets: z.number().int().min(0),
-    untranscribedAssets: z.number().int().min(0),
-    totalMatches: z.number().int().min(0),
+    searchedAssets: z.int().min(0),
+    untranscribedAssets: z.int().min(0),
+    totalMatches: z.int().min(0),
     truncated: z.boolean(),
     matches: z.array(findTranscriptMatchSchema),
     hint: z.string().optional(),
     failureReason: z.string().optional(),
-  })
-  .strict();
+  });
 
 export const transcriptReadResultSchema = z.discriminatedUnion("operation", [
   readTranscriptResultSchema,
@@ -167,7 +156,7 @@ export const TRANSCRIPT_READ_ALIASES = Object.freeze({
   find: "find_transcript",
 });
 
-export function transcriptReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
+export function transcriptReadPiInputSchemaForAlias(alias: string) {
   if (alias === TRANSCRIPT_READ_ALIASES.read) return readTranscriptPiInputSchema;
   if (alias === TRANSCRIPT_READ_ALIASES.find) return findTranscriptPiInputSchema;
   return undefined;

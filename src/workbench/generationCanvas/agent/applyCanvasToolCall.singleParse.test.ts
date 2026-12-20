@@ -3,7 +3,8 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { canvasWriteSemanticInputSchema } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { directorWriteSemanticInputSchema } from '../../../../electron/shared/agentCapabilities/directorWrite'
-import { JSON_TEXT_BRANCH_MARKER } from '../../../../electron/shared/agentCapabilities/jsonArgTolerance'
+import { z } from 'zod'
+import { modelFacingBranch } from '../../../../electron/shared/agentCapabilities/jsonArgTolerance'
 
 // 2026-11-07：`applyCanvasToolCall` 里 director / patch_shots 两个分支原来各自再 safeParse 一次，失败只抛
 // 一句「参数无效」——Zod 说了哪个字段错，这一句全吞了。删掉它的根据是下面两条，缺一条就该把校验搬回来：
@@ -25,28 +26,15 @@ function productionSources(dir: string): string[] {
   return out
 }
 
-type ZodNode = { _def?: Record<string, unknown> & { typeName?: string; effect?: { type?: string }; schema?: { _def?: { description?: string } } } }
-const VALUE_CHANGING = new Set(['ZodCatch', 'ZodPipeline', 'ZodLazy'])
-
-/** 走遍 schema 树，收集会改值（或藏着看不见的子树）的节点类型名。 */
 function valueChangingNodes(schema: unknown, seen = new Set<unknown>()): string[] {
-  if (!schema || typeof schema !== 'object' || seen.has(schema)) return []
+  if (!(schema instanceof z.ZodType) || seen.has(schema)) return []
   seen.add(schema)
-  const def = (schema as ZodNode)._def
-  if (!def) return []
-  const jsonTextBranch = def.typeName === 'ZodEffects' && def.effect?.type === 'transform'
-    && Boolean(def.schema?._def?.description?.startsWith(JSON_TEXT_BRANCH_MARKER))
-  const changes = (def.typeName === 'ZodEffects' && def.effect?.type !== 'refinement' && !jsonTextBranch)
-    || (def.typeName !== undefined && VALUE_CHANGING.has(def.typeName))
-  const found = changes ? [`${def.typeName}${def.effect?.type ? `:${def.effect.type}` : ''}`] : []
-  const shape = typeof def.shape === 'function' ? (def.shape as () => Record<string, unknown>)() : undefined
-  const children = [...Object.values(def), ...(shape ? Object.values(shape) : [])]
-  for (const child of children) {
-    if (Array.isArray(child)) for (const item of child) found.push(...valueChangingNodes(item, seen))
-    else if (child instanceof Map) for (const item of child.values()) found.push(...valueChangingNodes(item, seen))
-    else found.push(...valueChangingNodes(child, seen))
-  }
-  return found
+  const input = modelFacingBranch(schema)
+  if (input !== schema) return valueChangingNodes(input, seen)
+  const found = ['catch', 'pipe', 'transform', 'lazy'].includes(schema.type) ? [schema.type] : []
+  const children = Object.values(schema.def)
+  if (schema instanceof z.ZodObject) children.push(...Object.values(schema.shape))
+  return [...found, ...children.flat().flatMap(child => valueChangingNodes(child, seen))]
 }
 
 describe('applyCanvasToolCall 不再做第二次校验：等价证明', () => {

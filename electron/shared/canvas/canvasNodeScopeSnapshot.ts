@@ -12,7 +12,7 @@ import { z } from "zod";
 export type CanvasScopeStamp = Readonly<{ epoch: string; seq: number }>;
 export const canvasScopeStampSchema = z.object({
   epoch: z.string().min(1),
-  seq: z.number().int().nonnegative(),
+  seq: z.int().nonnegative(),
 });
 
 export function readCanvasScopeStampFromRecord(

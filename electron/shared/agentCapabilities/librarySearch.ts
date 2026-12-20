@@ -22,17 +22,16 @@ export const MAX_SEARCH_LIBRARY_SNIPPET_BYTES = 420;
 export const MAX_SEARCH_LIBRARY_TOTAL_BYTES = 3_200;
 
 export const librarySearchSemanticInputSchema = z
-  .object({
+  .strictObject({
     operation: z.literal("query_library"),
     query: z.string().trim().min(1).max(200),
     kind: z.enum(LIBRARY_SEARCH_KINDS).optional(),
     language: z.enum(LIBRARY_SEARCH_LANGUAGES).optional(),
     model: z.string().trim().min(1).max(120).optional(),
-  })
-  .strict();
+  });
 
 export const librarySearchItemSchema = z
-  .object({
+  .strictObject({
     kind: z.enum(LIBRARY_SEARCH_KINDS),
     id: z.string().trim().min(1).max(200),
     title: z.string().trim().min(1).max(200),
@@ -41,18 +40,16 @@ export const librarySearchItemSchema = z
     source: z.string().trim().min(1).max(160),
     sourceUrl: z.string().max(500).optional(),
     license: z.string().trim().min(1).max(80),
-  })
-  .strict();
+  });
 
 export const librarySearchResultSchema = z
-  .object({
+  .strictObject({
     items: z.array(librarySearchItemSchema).max(MAX_SEARCH_LIBRARY_ITEMS),
-    totalMatches: z.number().int().nonnegative(),
+    totalMatches: z.int().nonnegative(),
     truncated: z.boolean(),
-    byteLength: z.number().int().nonnegative().max(MAX_SEARCH_LIBRARY_TOTAL_BYTES),
+    byteLength: z.int().nonnegative().max(MAX_SEARCH_LIBRARY_TOTAL_BYTES),
     message: z.string().trim().min(1).max(240).optional(),
-  })
-  .strict();
+  });
 
 export type LibrarySearchLanguage = (typeof LIBRARY_SEARCH_LANGUAGES)[number];
 export type LibrarySearchInput = z.infer<typeof librarySearchSemanticInputSchema>;

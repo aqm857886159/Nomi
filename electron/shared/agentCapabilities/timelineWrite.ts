@@ -14,16 +14,16 @@ export const undoTimelineEditInputBaseSchema = z.object({
     expectedRevision: revisionSchema.optional(),
     reason: z.string().trim().max(300).optional(),
   });
-const undoTimelineEditLegacyPiInputSchema = z.object({
+const undoTimelineEditLegacyPiInputSchema = z.strictObject({
   undoToken: canonicalIdSchema.max(160),
   expectedRevision: revisionSchema,
   reason: z.string().trim().max(300).optional(),
-}).strict();
+});
 const undoTimelineEditInputSchema = undoTimelineEditInputBaseSchema.extend({
   operation: z.literal("undo_timeline_edit"),
 }).superRefine((value, context) => {
-  if (!value.changeId && !value.undoToken) context.addIssue({ code: z.ZodIssueCode.custom, path: ["changeId"], message: "changeId is required" });
-  if (value.changeId && value.undoToken) context.addIssue({ code: z.ZodIssueCode.custom, path: ["undoToken"], message: "give changeId, not both changeId and undoToken" });
+  if (!value.changeId && !value.undoToken) context.addIssue({ code: "custom", path: ["changeId"], message: "changeId is required" });
+  if (value.changeId && value.undoToken) context.addIssue({ code: "custom", path: ["undoToken"], message: "give changeId, not both changeId and undoToken" });
 });
 
 export const timelineWriteSemanticInputSchema = z.union([
@@ -32,18 +32,17 @@ export const timelineWriteSemanticInputSchema = z.union([
 ]);
 
 const timelineDiagnosticSchema = z
-  .object({
+  .strictObject({
     code: canonicalIdSchema.max(120),
     severity: z.enum(["error", "warning"]),
     path: z.string().max(500),
     message: z.string().max(1_000),
-    operationIndex: z.number().int().safe().nonnegative().optional(),
-  })
-  .strict();
+    operationIndex: z.int().nonnegative().optional(),
+  });
 
 export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
   z
-    .object({
+    .strictObject({
       operation: z.literal("apply_edit_plan"),
       ok: z.boolean(),
       revision: revisionSchema,
@@ -54,23 +53,21 @@ export const timelineWriteResultSchema = z.discriminatedUnion("operation", [
       replayed: z.boolean().optional(),
       validateOnly: z.boolean().optional(),
       baseRevision: revisionSchema.optional(),
-      appliedOperationCount: z.number().int().safe().nonnegative().optional(),
+      appliedOperationCount: z.int().nonnegative().optional(),
       diagnostics: z.array(timelineDiagnosticSchema).optional(),
       diff: timelineDiffResultSchema.optional(),
       undoToken: canonicalIdSchema.max(160).optional(),
       changeId: changeIdSchema.optional(),
-    })
-    .strict(),
+    }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("undo_timeline_edit"),
       ok: z.boolean(),
       revision: revisionSchema,
       code: canonicalIdSchema.max(120).optional(),
       undone: z.boolean(),
       changeId: changeIdSchema.optional(),
-    })
-    .strict(),
+    }),
 ]);
 
 export type TimelineWriteInput = z.infer<typeof timelineWriteSemanticInputSchema>;
@@ -90,7 +87,7 @@ export const TIMELINE_WRITE_ALIASES = Object.freeze({
   undo: "undo_timeline_edit",
 });
 
-export function timelineWritePiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
+export function timelineWritePiInputSchemaForAlias(alias: string) {
   switch (alias) {
     case TIMELINE_WRITE_ALIASES.applyPlan:
       return timelineEditPlanSchema;
@@ -107,10 +104,10 @@ export function timelineWriteInputForAlias(alias: string, value: unknown): Timel
   }
   const schema = timelineWritePiInputSchemaForAlias(alias);
   if (!schema) return undefined;
-  const parsed = schema.parse(value) as Record<string, unknown>;
-  if (alias === TIMELINE_WRITE_ALIASES.undo && parsed.changeId === undefined && parsed.undoToken !== undefined) {
-    parsed.changeId = parsed.undoToken;
-    delete parsed.undoToken;
+  const parsed = schema.parse(value);
+  if ("undoToken" in parsed) {
+    const { undoToken, ...fields } = parsed;
+    return timelineWriteSemanticInputSchema.parse({ operation: alias, changeId: undoToken, ...fields });
   }
   return timelineWriteSemanticInputSchema.parse({ operation: alias, ...parsed });
 }

@@ -3,7 +3,7 @@ import { LEGACY_OMITTED_SHOT_KIND, type PlanShot, type StoryboardPlan } from './
 import { jsonTolerantArray } from '../agentCapabilities/jsonArgTolerance'
 import { admitNumber } from '../videoCapabilities/paramValue'
 
-const referenceBindingsSchema = z.record(z.array(z.object({
+const referenceBindingsSchema = z.record(z.string(), z.array(z.object({
   url: z.string().min(1), name: z.string().optional(), sourceNodeId: z.string().min(1).optional(),
   anchorId: z.string().min(1).optional(), ignore: z.string().optional(),
 })))
@@ -24,13 +24,13 @@ export const draftPlanAnchorSchema = z.object({
   referenceKind: z.enum(['image', 'video', 'audio']).optional(),
   referenceSourceNodeId: z.string().min(1).optional(),
   modelKey: z.string().optional(), modelVendor: z.string().optional(), modeId: z.string().optional(),
-  params: z.record(z.unknown()).optional(), referenceBindings: referenceBindingsSchema.optional(),
+  params: z.record(z.string(), z.unknown()).optional(), referenceBindings: referenceBindingsSchema.optional(),
 })
 
 const promptSegmentRangeSchema = z.object({
   key: z.string().min(1),
-  start: z.number().int().min(0),
-  end: z.number().int().min(0),
+  start: z.int().min(0),
+  end: z.int().min(0),
 })
 
 const storyboardProfileSchema = z.object({
@@ -45,11 +45,11 @@ const storyboardProfileSchema = z.object({
 })
 
 export const planShotSchema = z.object({
-  index: z.number().int(),
+  index: z.int(),
   shotId: z.string().min(1).optional().describe('Stable shot id; the host assigns one when omitted.'),
   sceneId: z.string().min(1).optional().describe('Scene id; omit when the story has no scene grouping.'),
   shotKind: z.enum(['image', 'video']).optional().describe(`Shot media kind: image or video; omitted means ${LEGACY_OMITTED_SHOT_KIND} (legacy drafts); state it explicitly.`),
-  durationSec: z.number().finite(),
+  durationSec: z.number(),
   anchorIds: z.array(z.string()),
   /** 按槽的参考绑定：键 = 槽 kind（未知键原样保留，前向兼容），值 = 有序素材。 */
   referenceBindings: referenceBindingsSchema.optional(),
@@ -60,20 +60,20 @@ export const planShotSchema = z.object({
   modelKey: z.string().optional(),
   modelVendor: z.string().optional(),
   modeId: z.string().optional(),
-  params: z.record(z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
   variationType: z.enum(['large', 'medium', 'small']).optional(),
-  camIdx: z.number().int().min(0).optional(),
+  camIdx: z.int().min(0).optional(),
   ffDesc: z.string().optional(),
   lfDesc: z.string().optional(),
   motionDesc: z.string().optional(),
-  continuity: z.union([z.string(), z.number().finite(), z.record(z.unknown())]).optional(),
+  continuity: z.union([z.string(), z.number(), z.record(z.string(), z.unknown())]).optional(),
   keyframe: z.object({
     enabled: z.boolean().optional(),
     prompt: z.string().optional(),
     modelKey: z.string().optional(),
     modelVendor: z.string().optional(),
     modeId: z.string().optional(),
-    params: z.record(z.unknown()).optional(),
+    params: z.record(z.string(), z.unknown()).optional(),
   }).optional(),
 })
 
@@ -91,7 +91,7 @@ export const storyboardDraftPlanSchema = z.object({
   profileKey: z.string().min(1).optional(),
   storyboardProfile: storyboardProfileSchema.optional(),
   sourceScriptArtifactId: z.string().min(1).optional(),
-  sourceScriptVersion: z.number().int().positive().optional(),
+  sourceScriptVersion: z.int().positive().optional(),
   sourceScriptHash: z.string().min(1).optional(),
 })
 

@@ -12,24 +12,22 @@ export const DOCUMENT_WRITE_ALIASES = Object.freeze({
 
 /** Executable only after the write has been bound to a document anchor. */
 export const documentWriteMutationSchema = z
-  .object({
+  .strictObject({
     operation: z.enum(["insert", "replace", "append"]),
     content: z.string().min(1),
-  })
-  .strict();
+  });
 
 export const documentWriteSemanticInputSchema = documentWriteMutationSchema.extend({
   operation: z.enum([...documentWriteMutationSchema.shape.operation.options, DOCUMENT_WRITE_ALIASES.replace]),
 });
 
 const selectionRange = z
-  .object({
+  .strictObject({
     kind: z.literal("range"),
-    from: z.number().int().safe().nonnegative(),
-    to: z.number().int().safe().nonnegative(),
+    from: z.int().nonnegative(),
+    to: z.int().nonnegative(),
     selectedTextHash: z.string().min(1),
   })
-  .strict()
   .refine(({ from, to }) => from < to);
 
 /** A non-document turn or disk writer has no position. Only a real range can
@@ -49,12 +47,11 @@ export function bindDocumentWrite(value: unknown, anchor: DocumentAnchorRef | nu
 
 /** Safe write receipt. Editor/provider internals never cross the capability boundary. */
 export const documentWriteResultSchema = z
-  .object({
+  .strictObject({
     applied: z.literal(true),
-    revision: z.number().int().nonnegative(),
+    revision: z.int().nonnegative(),
     contentHash: z.string().min(1),
-  })
-  .strict();
+  });
 
 export type DocumentWriteInput = z.infer<typeof documentWriteSemanticInputSchema>;
 /** Public verbs and method aliases cannot request an unscoped replacement. */

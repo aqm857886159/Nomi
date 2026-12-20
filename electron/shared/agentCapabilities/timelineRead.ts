@@ -5,9 +5,9 @@ import type { CapabilityContract } from "./capabilityContract";
 
 const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);
-const nonNegativeFrameSchema = z.number().int().safe().nonnegative();
-const positiveFrameSchema = z.number().int().safe().positive();
-const integerFrameSchema = z.number().int().safe();
+const nonNegativeFrameSchema = z.int().nonnegative();
+const positiveFrameSchema = z.int().positive();
+const integerFrameSchema = z.int();
 
 const targetClip = canonicalIdSchema.describe("Target");
 const startFrame = nonNegativeFrameSchema.describe("First frame");
@@ -16,56 +16,51 @@ const operationKind = <T extends string>(kind: T) => z.enum([kind]).describe("Ed
 const editAction = <T extends string>(action: T) => z.enum([action]).describe("Mode");
 
 const moveOperationSchema = z
-  .object({
+  .strictObject({
     kind: operationKind("move"),
     clipId: targetClip,
     startFrame,
     targetTrackId: canonicalIdSchema.optional().describe("Destination"),
-  })
-  .strict();
+  });
 
-const removeOperation = z.object({
+const removeOperation = z.strictObject({
   kind: operationKind("remove"),
   clipIds: z.array(canonicalIdSchema).min(1).describe("Targets"),
   ripple: z.boolean().optional().describe("Close gap"),
-}).strict();
+});
 
 const splitOperationSchema = z
-  .object({
+  .strictObject({
     kind: operationKind("split"),
     clipId: targetClip,
     atFrame: nonNegativeFrameSchema.describe("Cut point"),
     rightClipId: canonicalIdSchema.optional().describe("New segment"),
-  })
-  .strict();
+  });
 
 const trimOperationSchema = z
-  .object({
+  .strictObject({
     kind: operationKind("trim"),
     clipId: targetClip,
     edge: z.enum(["left", "right"]).describe("Trim side"),
     deltaFrame,
-  })
-  .strict();
+  });
 
 const sourceWindowOperationSchema = z
-  .object({
+  .strictObject({
     kind: operationKind("source-window"),
     clipId: targetClip,
     sourceStartFrame: nonNegativeFrameSchema.describe("Source in"),
     sourceEndFrame: nonNegativeFrameSchema.describe("Source out"),
-  })
-  .strict();
+  });
 
 const rippleOperationSchema = z
-  .object({
+  .strictObject({
     kind: operationKind("ripple"),
     fromFrame: nonNegativeFrameSchema.describe("Shift from"),
     deltaFrame,
     trackId: canonicalIdSchema.optional().describe("Limit to track"),
     includeText: z.boolean().optional().describe("Shift text too"),
-  })
-  .strict();
+  });
 
 const transitionEndpoints = {
   kind: operationKind("transition"),
@@ -79,28 +74,28 @@ const textStyle = z.enum(["caption", "title"]).describe("Preset");
 const textRange = { startFrame, endFrame: nonNegativeFrameSchema.describe("End frame") };
 const textContent = z.string().trim().min(1).describe("Display text");
 const textOperations = [
-  z.object({
+  z.strictObject({
     kind: textKind, action: editAction("add"), id: canonicalIdSchema.describe("New clip"),
     text: textContent, style: textStyle, ...textRange,
     sourceNodeId: canonicalIdSchema.optional().describe("Canvas source"), ...textLayoutPatchSchema.shape,
-  }).strict(),
-  z.object({ ...textTarget, action: editAction("edit"), text: textContent }).strict(),
-  z.object({ ...textTarget, action: editAction("style"), style: textStyle }).strict(),
-  z.object({ ...textTarget, action: editAction("time"), ...textRange }).strict(),
-  z.object({ ...textTarget, action: editAction("layout"), ...textLayoutPatchSchema.shape }).strict()
-    .refine(hasTextLayout, { message: "text layout requires position, scale or fontFamily" }),
-  z.object({ ...textTarget, action: editAction("remove") }).strict(),
+  }),
+  z.strictObject({ ...textTarget, action: editAction("edit"), text: textContent }),
+  z.strictObject({ ...textTarget, action: editAction("style"), style: textStyle }),
+  z.strictObject({ ...textTarget, action: editAction("time"), ...textRange }),
+  z.strictObject({ ...textTarget, action: editAction("layout"), ...textLayoutPatchSchema.shape })
+    .refine(hasTextLayout, { error: "text layout requires position, scale or fontFamily" }),
+  z.strictObject({ ...textTarget, action: editAction("remove") }),
 ] as const;
 
 export const timelineTextRequirements = textOperations.map(operation => {
-  const { action, kind: _kind, ...fields } = (operation instanceof z.ZodEffects ? operation.innerType() : operation).shape;
-  const required = Object.entries(fields).filter(([, field]) => !field.isOptional()).map(([key]) => key);
+  const { action, kind: _kind, ...fields } = operation.shape;
+  const required = Object.entries(fields).filter(([, field]) => !field.safeParse(undefined).success).map(([key]) => key);
   const name = action.options[0];
   return "text " + name + " requires " + required.join(", ") + (name === "layout" ? " and position, scale or fontFamily" : "");
 }).join(". ");
 
 const clipAudioOperationSchema = z
-  .object({
+  .strictObject({
     kind: operationKind("clip-audio"),
     clipId: targetClip,
     /**
@@ -108,18 +103,16 @@ const clipAudioOperationSchema = z
      * the timeline kernel (clip_audio_gain_invalid / clip_audio_fade_*) so the limits live in one place.
      */
     audio: z
-      .object({
-        gainDb: z.number().finite().optional().describe("Gain in dB"),
+      .strictObject({
+        gainDb: z.number().optional().describe("Gain in dB"),
         muted: z.boolean().optional().describe("Silence"),
         fadeInFrames: nonNegativeFrameSchema.optional().describe("Fade in"),
         fadeOutFrames: nonNegativeFrameSchema.optional().describe("Fade out"),
       })
-      .strict()
       .refine((value) => Object.keys(value).length > 0, {
-        message: "audio patch requires at least one field",
+        error: "audio patch requires at least one field",
       }).describe("Mix patch"),
-  })
-  .strict();
+  });
 
 export const timelineOperationSchema = z.union([
   moveOperationSchema,
@@ -129,25 +122,24 @@ export const timelineOperationSchema = z.union([
   trimOperationSchema,
   sourceWindowOperationSchema,
   rippleOperationSchema,
-  z.object({
+  z.strictObject({
     ...transitionEndpoints, action: editAction("set"),
     type: z.enum(["cut", "dissolve", "fade", "match_cut", "whip_pan"]).describe("Effect"),
     durationFrames: positiveFrameSchema.optional().describe("Length"),
-  }).strict(),
-  z.object({ ...transitionEndpoints, action: editAction("remove") }).strict(),
+  }),
+  z.strictObject({ ...transitionEndpoints, action: editAction("remove") }),
   ...textOperations,
   clipAudioOperationSchema,
-  z.object({ kind: operationKind("clip-framing"), clipId: targetClip, framing: framingPatchSchema.describe("View patch") }).strict(),
+  z.strictObject({ kind: operationKind("clip-framing"), clipId: targetClip, framing: framingPatchSchema.describe("View patch") }),
 ]);
 
 export const timelineEditPlanSchema = z
-  .object({
+  .strictObject({
     planId: canonicalIdSchema.max(120),
     baseRevision: revisionSchema,
     summary: canonicalIdSchema.max(500),
     operations: z.array(timelineOperationSchema).min(1).max(128).describe("Ordered edits"),
-  })
-  .strict();
+  });
 
 export const timelineEditPlanModelSchema = timelineEditPlanSchema;
 
@@ -161,15 +153,14 @@ const timelineRangeFields = {
   endFrame: positiveFrameSchema,
 } as const;
 const timelineRangeSchema = z
-  .object(timelineRangeFields)
-  .strict()
+  .strictObject(timelineRangeFields)
   .refine((value) => value.endFrame > value.startFrame, {
-    message: "endFrame must be greater than startFrame",
+    error: "endFrame must be greater than startFrame",
   });
 
-export const previewTimelineArgs = z.object({ frame: nonNegativeFrameSchema.describe("Zero-based.") }).strict();
+export const previewTimelineArgs = z.strictObject({ frame: nonNegativeFrameSchema.describe("Zero-based.") });
 export const PREVIEW_MAX_BASE64 = 512 * 1024;
-export const previewMetadataSchema = z.object({
+export const previewMetadataSchema = z.strictObject({
   operation: z.literal("preview_timeline"),
   frame: nonNegativeFrameSchema,
   projectId: canonicalIdSchema.max(256),
@@ -177,13 +168,13 @@ export const previewMetadataSchema = z.object({
   aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]),
   width: positiveFrameSchema.max(768),
   height: positiveFrameSchema.max(768),
-}).strict();
+});
 export const previewResultSchema = previewMetadataSchema.extend({
-  image: z.object({
+  image: z.strictObject({
     type: z.literal("image"),
     mimeType: z.literal("image/jpeg"),
     data: z.string().max(PREVIEW_MAX_BASE64).startsWith("/9j/").base64(),
-  }).strict(),
+  }),
 });
 
 export function splitPreview(result: z.infer<typeof previewResultSchema>) {
@@ -191,12 +182,11 @@ export function splitPreview(result: z.infer<typeof previewResultSchema>) {
   return { metadata, images: [image] };
 }
 
-const readTimelineInputSchema = z.object({ operation: z.literal("read_timeline") }).strict();
+const readTimelineInputSchema = z.strictObject({ operation: z.literal("read_timeline") });
 const inspectTimelineRangeInputSchema = z
-  .object({ operation: z.literal("inspect_timeline_range"), ...timelineRangeFields })
-  .strict()
+  .strictObject({ operation: z.literal("inspect_timeline_range"), ...timelineRangeFields })
   .refine((value) => value.endFrame > value.startFrame, {
-    message: "endFrame must be greater than startFrame",
+    error: "endFrame must be greater than startFrame",
   });
 const proposeEditPlanInputSchema = timelineEditPlanSchema.extend({
   operation: z.literal("propose_edit_plan"),
@@ -212,45 +202,41 @@ export type TimelineEditPlanInput = z.infer<typeof timelineEditPlanSchema>;
 export type TimelineReadInput = z.infer<typeof timelineReadSemanticInputSchema>;
 
 const timelineDiagnosticSchema = z
-  .object({
+  .strictObject({
     code: canonicalIdSchema.max(120),
     severity: z.enum(["error", "warning"]),
     path: z.string().max(500),
     message: z.string().max(1_000),
-    operationIndex: z.number().int().safe().nonnegative().optional(),
-  })
-  .strict();
+    operationIndex: z.int().nonnegative().optional(),
+  });
 
 const timelineDiffEntrySchema = z
-  .object({
+  .strictObject({
     path: z.string().max(500),
     change: z.enum(["added", "removed", "changed"]),
-  })
-  .strict();
+  });
 
 export const TIMELINE_DIFF_ENTRY_LIMIT = 4_096;
 
 export const timelineDiffResultSchema = z
-  .object({
+  .strictObject({
     changed: z.boolean(),
-    totalEntryCount: z.number().int().safe().nonnegative(),
+    totalEntryCount: z.int().nonnegative(),
     truncated: z.boolean(),
     entries: z.array(timelineDiffEntrySchema).max(TIMELINE_DIFF_ENTRY_LIMIT),
-  })
-  .strict();
+  });
 
 const sourceWindowSchema = z
-  .object({ startFrame: nonNegativeFrameSchema, endFrame: nonNegativeFrameSchema })
-  .strict()
+  .strictObject({ startFrame: nonNegativeFrameSchema, endFrame: nonNegativeFrameSchema })
   .nullable();
-const projectedClipAudioSchema = z.object({
-  gainDb: z.number().finite(),
+const projectedClipAudioSchema = z.strictObject({
+  gainDb: z.number(),
   muted: z.boolean(),
   fadeInFrames: nonNegativeFrameSchema,
   fadeOutFrames: nonNegativeFrameSchema,
-}).strict();
+});
 const projectedClipSchema = z
-  .object({
+  .strictObject({
     id: canonicalIdSchema,
     type: z.enum(["image", "video", "audio"]),
     trackId: canonicalIdSchema,
@@ -264,18 +250,16 @@ const projectedClipSchema = z
     framing: framingSchema.optional(),
     text: z.string().optional(),
     sourceAvailable: z.boolean(),
-  })
-  .strict();
+  });
 const projectedTrackSchema = z
-  .object({
+  .strictObject({
     id: canonicalIdSchema,
     type: z.enum(["image", "video", "audio"]),
     label: z.string().optional(),
     clips: z.array(projectedClipSchema),
-  })
-  .strict();
+  });
 const projectedTextClipSchema = z
-  .object({
+  .strictObject({
     id: canonicalIdSchema,
     sourceNodeId: canonicalIdSchema.optional(),
     text: z.string(),
@@ -283,20 +267,18 @@ const projectedTextClipSchema = z
     ...textLayoutSchema.shape,
     startFrame: nonNegativeFrameSchema,
     endFrame: nonNegativeFrameSchema,
-  })
-  .strict();
+  });
 const projectedTransitionSchema = z
-  .object({
+  .strictObject({
     fromClipId: canonicalIdSchema,
     toClipId: canonicalIdSchema,
     type: z.enum(["cut", "dissolve", "fade", "match_cut", "whip_pan"]),
-    durationFrames: z.number().int().safe().positive().optional(),
-  })
-  .strict();
+    durationFrames: z.int().positive().optional(),
+  });
 const projectedTimelineFields = {
   revision: revisionSchema,
-  fps: z.number().finite().positive(),
-  scale: z.number().finite().positive(),
+  fps: z.number().positive(),
+  scale: z.number().positive(),
   playheadFrame: nonNegativeFrameSchema,
   durationFrames: nonNegativeFrameSchema,
   valid: z.boolean(),
@@ -306,23 +288,22 @@ const projectedTimelineFields = {
   transitions: z.array(projectedTransitionSchema),
 } as const;
 
-const projectedTimelineSchema = z.object(projectedTimelineFields).strict();
+const projectedTimelineSchema = z.strictObject(projectedTimelineFields);
 
 export const timelineReadResultSchema = z.discriminatedUnion("operation", [
   previewResultSchema,
-  z.object({ operation: z.literal("read_timeline"), ...projectedTimelineFields }).strict(),
+  z.strictObject({ operation: z.literal("read_timeline"), ...projectedTimelineFields }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("inspect_timeline_range"),
       revision: revisionSchema,
       startFrame: nonNegativeFrameSchema,
       endFrame: nonNegativeFrameSchema,
       tracks: z.array(projectedTrackSchema),
       textClips: z.array(projectedTextClipSchema),
-    })
-    .strict(),
+    }),
   z
-    .object({
+    .strictObject({
       operation: z.literal("propose_edit_plan"),
       planId: canonicalIdSchema.max(120),
       summary: canonicalIdSchema.max(500),
@@ -330,12 +311,11 @@ export const timelineReadResultSchema = z.discriminatedUnion("operation", [
       validateOnly: z.literal(true),
       baseRevision: revisionSchema,
       revision: revisionSchema,
-      appliedOperationCount: z.number().int().safe().nonnegative(),
+      appliedOperationCount: z.int().nonnegative(),
       diagnostics: z.array(timelineDiagnosticSchema),
       diff: timelineDiffResultSchema,
       preview: projectedTimelineSchema.optional(),
-    })
-    .strict(),
+    }),
 ]);
 
 export type TimelineReadResult = z.infer<typeof timelineReadResultSchema>;
@@ -356,9 +336,9 @@ export const TIMELINE_READ_ALIASES = Object.freeze({
   proposePlan: "propose_edit_plan",
 });
 
-const readTimelinePiInputSchema = z.object({}).strict();
+const readTimelinePiInputSchema = z.strictObject({});
 
-export function timelineReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
+export function timelineReadPiInputSchemaForAlias(alias: string) {
   switch (alias) {
     case TIMELINE_READ_ALIASES.preview:
       return previewTimelineArgs;

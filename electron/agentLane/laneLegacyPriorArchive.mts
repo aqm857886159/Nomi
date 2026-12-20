@@ -6,9 +6,9 @@ import { stableProjectAgentJson } from '../shared/legacyAgentJson.js';
 import type { createLegacyFileAccess } from './laneLegacyFiles.js';
 
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-const sources = z.object({ conversationsHash: z.string().regex(/^[a-f0-9]{64}$/),
-  contextHash: z.string().regex(/^[a-f0-9]{64}$/), proposalReceiptHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
-const evidence = z.object({ schemaVersion: z.literal(1), mode: z.literal('archive-only'),
+const sources = z.strictObject({ conversationsHash: z.string().regex(/^[a-f0-9]{64}$/),
+  contextHash: z.string().regex(/^[a-f0-9]{64}$/), proposalReceiptHash: z.string().regex(/^[a-f0-9]{64}$/) });
+const evidence = z.strictObject({ schemaVersion: z.literal(1), mode: z.literal('archive-only'),
   binding: z.unknown(), sources });
 const timestamp = z.string().refine(value => Number.isFinite(Date.parse(value)));
 function fail(): never { throw new Error('legacy-prior-archive-evidence-mismatch'); }
@@ -20,8 +20,8 @@ export function readLegacyPriorArchive(access: ReturnType<typeof createLegacyFil
     const preparedBytes = access.read(join(nomi, 'project-agent-cutover-preparation.json'))?.bytes;
     if (!completeBytes && !preparedBytes) return;
     if (!completeBytes || !preparedBytes) fail();
-    const complete = evidence.extend({ completedAt: timestamp }).strict().parse(JSON.parse(completeBytes.toString()));
-    const prepared = evidence.extend({ startedAt: timestamp }).strict().parse(JSON.parse(preparedBytes.toString()));
+    const complete = evidence.extend({ completedAt: timestamp }).parse(JSON.parse(completeBytes.toString()));
+    const prepared = evidence.extend({ startedAt: timestamp }).parse(JSON.parse(preparedBytes.toString()));
     if (stableProjectAgentJson(complete.binding) !== stableProjectAgentJson(binding)
       || stableProjectAgentJson(prepared.binding) !== stableProjectAgentJson(binding)
       || stableProjectAgentJson(complete.sources) !== stableProjectAgentJson(prepared.sources)

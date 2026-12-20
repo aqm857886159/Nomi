@@ -136,7 +136,7 @@ test('G3b ① · 「本会话允许这类」按能力记：同一个能力的下
       promptSnippet: 'apply a timeline edit plan.', nextAction: 'none', describe: FIXTURE_DESCRIBE,
       effect: 'reversible_local',
       execution: { timeoutMs: LANE_WRITE_TOOL_TIMEOUT_MS },
-      schema: z.object({}).strict(),
+      schema: z.strictObject({}),
       examples: [{ when: 'Call it with no arguments:', arguments: {} }],
       execute: async () => { applied += 1; return { ok: true as const, text: 'Applied.' }; },
     }],

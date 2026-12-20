@@ -1,16 +1,16 @@
 import { z } from "zod";
 
-const assetLeaseSchema = z.object({
+const assetLeaseSchema = z.strictObject({
   assetId: z.string().trim().min(1),
   projectId: z.string().trim().min(1),
   immutableProjectUuid: z.string().trim().min(1),
-  projectGeneration: z.number().int().nonnegative(),
+  projectGeneration: z.int().nonnegative(),
   contentHash: z.string().regex(/^[a-f0-9]{64}$/),
-  version: z.number().int().positive(),
+  version: z.int().positive(),
   privacy: z.enum(["project-only", "private", "public"]),
-  issuedAt: z.string().datetime({ offset: true }),
-  expiresAt: z.string().datetime({ offset: true }),
-}).strict();
+  issuedAt: z.iso.datetime({ offset: true }),
+  expiresAt: z.iso.datetime({ offset: true }),
+});
 
 export type AssetLease = z.infer<typeof assetLeaseSchema>;
 

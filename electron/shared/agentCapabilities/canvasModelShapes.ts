@@ -52,7 +52,7 @@ const storyboardAnchorSchema = z.object({
 });
 
 const storyboardShotSchema = z.object({
-  index: z.number().int().describe("Script order from 1."),
+  index: z.int().describe("Script order from 1."),
   sceneId: z
     .string()
     .min(1)
@@ -85,7 +85,7 @@ const storyboardShotSchema = z.object({
     .optional()
     .describe("modelKey mode/variant. Omit for default."),
   params: z
-    .record(generationParamValueSchema)
+    .record(z.string(), generationParamValueSchema)
     .optional()
     .describe("Declared model keys only. Omit for defaults."),
   subtitle: z
@@ -99,7 +99,7 @@ const storyboardShotSchema = z.object({
   transition: z
     .object({
       type: z.enum(["cut", "dissolve", "fade", "match_cut", "whip_pan"]).describe("Transition type."),
-      durationFrames: z.number().int().positive().describe("Duration in frames.").optional(),
+      durationFrames: z.int().positive().describe("Duration in frames.").optional(),
     })
     .optional()
     .describe("To next shot. cut is hard. Omit if unspecified."),
@@ -122,7 +122,7 @@ const storyboardShotSchema = z.object({
         .optional()
         .describe("Image mode. Prefer reference/edit for visual anchors."),
       params: z
-        .record(generationParamValueSchema)
+        .record(z.string(), generationParamValueSchema)
         .optional()
         .describe("Declared image model parameters."),
     })
@@ -213,7 +213,7 @@ export const stagingReferenceParamsSchema = z.object({
     .optional(),
   environment: z.enum(["studio", "day", "night"]).optional(),
   crowd: z
-    .object({ rows: z.number().int().describe("Crowd row count."), columns: z.number().int().describe("Crowd column count.") })
+    .object({ rows: z.int().describe("Crowd row count."), columns: z.int().describe("Crowd column count.") })
     .optional()
     .describe("Optional background crowd grid behind the main characters."),
   // 灰模布景（走 UI 同一套 builder）：整套场景模板 + 单件语义道具，给参考图一个可读的环境/尺度背景。

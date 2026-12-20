@@ -1,3 +1,4 @@
+import { deepStrictEqual } from "node:assert/strict";
 import { describe, expect, it } from "vitest";
 import { makeStrictJsonSchema } from "@earendil-works/pi-ai/api/constrained-sampling";
 
@@ -658,12 +659,12 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
         title: "统一色调",
         prompt: "暖色低对比",
         taskKind: "text_to_image",
-        storyboard: { kind: "style", carrier: "text", scope: "all" },
+        storyboard: { kind: "style", carrier: "text", scope: "all" } as const,
       }],
     };
     const prepared = draftShotsVerb.prepareArguments ? draftShotsVerb.prepareArguments(structuredClone(textAnchorRaw)) : textAnchorRaw;
     const parsed = draftShotsVerb.schema.parse(prepared);
-    expect(parsed.shots[0]!.storyboard).toEqual({ kind: "style", carrier: "text", scope: "all" });
+    deepStrictEqual(parsed, textAnchorRaw);
     const adaptedText = storyboardSubjectFromCandidate(
       {
         shotId: "anchor-style",

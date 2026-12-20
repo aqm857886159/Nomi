@@ -4,18 +4,18 @@ import type { ProjectAgentProposalReceiptService } from '../capabilityCore/proje
 import { parseProjectAgentCommittedProposal, PROJECT_AGENT_PROPOSAL_RECEIPT_LIFECYCLES, type ProjectAgentProposalReceiptLifecycle } from '../shared/projectAgentProposalReceipt'
 
 const id = z.string().trim().min(1).max(512)
-const common = { expectedRevision: z.number().int().nonnegative(), proposalId: id, operationId: id }
+const common = { expectedRevision: z.int().nonnegative(), proposalId: id, operationId: id }
 const envelope = { workspaceId: id }
 const lifecycle = z.enum(PROJECT_AGENT_PROPOSAL_RECEIPT_LIFECYCLES)
 const receiptCommand = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('receipt-read'), ...envelope }).strict(),
-  z.object({ kind: z.literal('receipt-write'), ...envelope, input: z.object({ ...common,
+  z.strictObject({ kind: z.literal('receipt-read'), ...envelope }),
+  z.strictObject({ kind: z.literal('receipt-write'), ...envelope, input: z.strictObject({ ...common,
     lifecycle: lifecycle.refine((value): value is Extract<ProjectAgentProposalReceiptLifecycle, 'preparing' | 'committed'> => value === 'preparing' || value === 'committed'), proposal: z.unknown(),
-  }).strict() }).strict(),
-  z.object({ kind: z.literal('receipt-transition'), ...envelope, input: z.object({ ...common,
+  }) }),
+  z.strictObject({ kind: z.literal('receipt-transition'), ...envelope, input: z.strictObject({ ...common,
     lifecycle: lifecycle.refine((value): value is Extract<ProjectAgentProposalReceiptLifecycle, 'undoing' | 'undone'> => value === 'undoing' || value === 'undone'),
-  }).strict() }).strict(),
-  z.object({ kind: z.literal('receipt-clear'), ...envelope, input: z.object(common).strict() }).strict(),
+  }) }),
+  z.strictObject({ kind: z.literal('receipt-clear'), ...envelope, input: z.strictObject(common) }),
 ])
 
 /** Invoked only after the desktop IPC has checked its owner, lifetime and committed Surface. */

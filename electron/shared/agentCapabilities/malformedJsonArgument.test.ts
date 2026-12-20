@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MalformedJsonArgumentError, modelArgumentTolerance } from "./modelArgumentTolerance";
+import { toPublishedJsonSchema } from "./modelVisibleJsonSchema";
 import { VERB_DECLARATIONS } from "./verbDeclarations";
 
 const tolerate = modelArgumentTolerance({ arrayFields: ["shots"] });
@@ -67,7 +68,7 @@ describe("一镜把同一件事写了两遍", () => {
 
   it("说明书自己也只承认一个家——否则模型读到的和宿主执行的不是一回事", () => {
     const spec = VERB_DECLARATIONS.find((declaration) => declaration.name === "draft_shots")!;
-    const printed = JSON.stringify(spec.schema);
+    const printed = JSON.stringify(toPublishedJsonSchema(spec.schema));
     expect(printed).toContain("The only place for length, never parameters");
     // parameters 的说明只承认时长与比例各有自己的家（2026-10-05 为压回 schema 预算，两件并成一句）。
     expect(printed).toContain("but length/ratio; revisions change named keys only, null deletes.");
@@ -105,7 +106,7 @@ describe("draft_shots 的两种形状", () => {
     expect(spec.describe.params).toMatch(/No operationId: new plan/);
     expect(spec.describe.params).toMatch(/operationId \+ shots without shotId: append/);
     expect(spec.describe.params).toMatch(/operationId \+ shots with shotId: revise one or more/);
-    expect(JSON.stringify(spec.schema)).toContain("required for a new shot");
+    expect(JSON.stringify(toPublishedJsonSchema(spec.schema))).toContain("required for a new shot");
   });
 
   it("带 operationId 的形状不许含糊：支持一次批量改多镜，但禁同批混写补镜与改镜、禁重复 shotId，补新镜头要有 prompt", () => {
