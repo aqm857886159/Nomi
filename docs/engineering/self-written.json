@@ -1511,19 +1511,42 @@
     },
     {
       "id": "mcp-protocol",
-      "capability": "MCP 接入装配（14 路径实查口径：6 个已走官方 SDK v2、7 个 Nomi 独有胶合/宿主配置、1 个暂留转发桥 mcpHttpBridge.ts；mcpVerify.ts stdio 探针亦已改用官方 SDK Client + StdioClientTransport）",
+      "capability": "MCP 协议宿主、HTTP/stdio 传输与转发桥（7 路径：仍含 14 处生产 jsonrpc: '2.0' 字面量的协议/传输/桥接层及待退役旧 stdio 启动器与裸 Node 引导；mcpAppWidget.ts 的 3 处内嵌 widget postMessage 字面量不在本条目内，由 scripts/mcp-jsonrpc-literal-cap.json 一并封顶）",
       "status": "to-replace",
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "paths": [
-        "electron/capabilityCore/mcpInputValidationDetails.ts",
         "electron/capabilityCore/mcpProtocol.ts",
         "electron/capabilityCore/mcpStdioServer.ts",
         "electron/capabilityCore/mcpNodeLauncher.ts",
         "electron/capabilityCore/mcpInstanceBoot.ts",
-        "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
         "electron/capabilityCore/mcpHttpServer.ts",
         "electron/capabilityCore/mcpHttpBridge.ts",
-        "electron/capabilityCore/mcpHttpForwarder.ts",
+        "electron/capabilityCore/mcpHttpForwarder.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "官方 MCP TypeScript SDK v2（@modelcontextprotocol/server 2.3.0、@modelcontextprotocol/client 2.3.0、@modelcontextprotocol/node 2.1.1：Server、StdioServerTransport、Client、StdioClientTransport、StreamableHTTPClientTransport、NodeStreamableHTTPServerTransport）",
+          "source": "https://ts.sdk.modelcontextprotocol.io/v2/"
+        },
+        {
+          "name": "SDK 低层 Server 手动列工具（目录是活的、标题按语言现算时的官方用法）",
+          "source": "https://ts.sdk.modelcontextprotocol.io/v2/advanced/low-level-server.md"
+        },
+        {
+          "name": "mcp-remote 0.15.1（2026-10-14，MIT；stdio-only 宿主接远端 Streamable HTTP 的社区标准代理，支持 --header / --header-file）——可替代转发口 mcpHttpBridge / mcpHttpForwarder；评估见 docs/fixes/2026-10-18-mcp-bridge-direction-check.md",
+          "source": "https://github.com/geelen/mcp-remote"
+        }
+      ],
+      "whyNotIntegrated": "2026-12-20 从原 21 路径中拆出真正的协议/传输/桥接/旧 stdio 层（其余 14 个 Nomi 领域胶合文件已独立登记为 mcp-domain-glue，不再混标 to-replace）。本条 7 路径仍包含：（1）手写转发桥 mcpHttpBridge.ts（4 处 jsonrpc: '2.0'），在 SDK Transport 之上做协商版本透传、404 重握手与保活探活；（2）mcpHttpServer.ts（7 处）与 mcpProtocol.ts（3 处）虽已走官方 SDK v2，但仍保留少量 HTTP/鉴权/校验错误帧字面量，统一受 scripts/mcp-jsonrpc-literal-cap.json（合计 17 处，含 mcpAppWidget.ts 3 处）严格只减不增封顶；（3）旧 stdio 启动器 mcpStdioServer.ts / mcpNodeLauncher.ts 及其共用裸 Node 引导 mcpInstanceBoot.ts 与转发壳 mcpHttpForwarder.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。",
+      "revisitWhen": "2026-12-20 MCP 工具输出契约与注解齐平：mcpProtocol.ts 净增 2 行，按已发布的 outputSchema 校验成功的结构化输出（isError: true 跳过），并将同一份 schema 交给官方 SDK 的 projectCallToolResult，未新增协议层。mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts / mcpInstanceBoot.ts）按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
+    },
+    {
+      "id": "mcp-domain-glue",
+      "capability": "MCP 接入的 Nomi 领域与宿主配置胶合（14 路径：被动目录唯一主人、技能/产物资源映射、Zod v3 传输投影、本机回环端点与桌面启停、外部宿主配置迁移/原子写盘/实连探针与自定义客户端注册）",
+      "status": "justified",
+      "paths": [
+        "electron/capabilityCore/mcpInputValidationDetails.ts",
+        "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
         "electron/capabilityCore/mcpHttpDesktop.ts",
         "electron/capabilityCore/mcpHttpEndpoint.ts",
         "electron/capabilityCore/mcpHostMigration.ts",
@@ -1539,12 +1562,8 @@
       ],
       "alternativesChecked": [
         {
-          "name": "官方 MCP TypeScript SDK v2（@modelcontextprotocol/server 2.3.0、@modelcontextprotocol/client 2.3.0、@modelcontextprotocol/node 2.1.1：Server、StdioServerTransport、Client、StdioClientTransport、StreamableHTTPClientTransport、NodeStreamableHTTPServerTransport、fromJsonSchema）",
+          "name": "官方 MCP TypeScript SDK v2（@modelcontextprotocol/server 2.3.0 / @modelcontextprotocol/client 2.3.0：fromJsonSchema、ResourceNotFoundError、Client + StdioClientTransport / StreamableHTTPClientTransport）",
           "source": "https://ts.sdk.modelcontextprotocol.io/v2/"
-        },
-        {
-          "name": "SDK 低层 Server 手动列工具（目录是活的、标题按语言现算时的官方用法）",
-          "source": "https://ts.sdk.modelcontextprotocol.io/v2/advanced/low-level-server.md"
         },
         {
           "name": "各宿主官方 MCP 配置文档（Claude Code / Codex / Cursor / WorkBuddy：只有手改文件或各自 CLI，没有「第三方应用往里写一条并保证备份与恢复」的库）",
@@ -1555,20 +1574,12 @@
           "source": "https://learn.chatgpt.com/docs/extend/mcp?surface=cli"
         },
         {
-          "name": "proper-lockfile 4.1.2（mkdir 锁 + 定时刷 mtime；README「Compromised」一节自述不能发现「锁被删后他人重新拿到」，失效只在异步定时器里报，没有同步的「我还持有吗」）",
+          "name": "proper-lockfile 4.1.2（README 自述无法同步发现锁丢失，失效只在异步定时器里报）",
           "source": "https://github.com/moxystudio/node-proper-lockfile#compromised"
-        },
-        {
-          "name": "平台独占打开 / 文件锁：Node fs.constants 不暴露 UV_FS_O_EXLOCK（本机 Node 22 只有 UV_FS_O_FILEMAP），flock/LockFileEx 要 fs-ext / os-lock 这类原生模块",
-          "source": "https://nodejs.org/api/fs.html#fs-constants"
-        },
-        {
-          "name": "mcp-remote 0.15.1（2026-10-14，MIT；stdio-only 宿主接远端 Streamable HTTP 的社区标准代理，支持 --header / --header-file）——可替代转发口 mcpHttpBridge / mcpHttpForwarder；会话 404 重握手、同端口重启、错误文案区分未实测，评估见 docs/fixes/2026-10-18-mcp-bridge-direction-check.md",
-          "source": "https://github.com/geelen/mcp-remote"
         }
       ],
-      "whyNotIntegrated": "2026-11-23 实查校准（修正此前将 14 个文件统算成手写协议层的口径）：（1）6 个文件已直接走官方 MCP TypeScript SDK v2（f6c57c182 起）：mcpProtocol.ts（@modelcontextprotocol/server）、mcpStdioServer.ts（@modelcontextprotocol/server/stdio）、mcpNodeLauncher.ts（@modelcontextprotocol/server/stdio）、mcpHttpServer.ts（@modelcontextprotocol/node + server）、mcpHttpForwarder.ts（@modelcontextprotocol/client + server/stdio）、mcpVerifyHttp.ts（@modelcontextprotocol/client）；原名单外真正残留的手写 stdio JSON-RPC 客户端探针 mcpVerify.ts 亦已同刀换为 @modelcontextprotocol/client（Client + StdioClientTransport），删去手写 spawn/分帧/拼帧。（2）7 个文件属 Nomi 独有领域与宿主接入胶合，非 MCP 协议层：mcpTransportSchemaFromZod.ts（Zod v3 契约压平为模型兼容超集，SDK 只认 Zod v4 且字节必变）、mcpHttpDesktop.ts（桌面生命周期拉起本机 HTTP）、mcpHttpEndpoint.ts（固定回环地址与 PID 存活防凭据外泄）、mcpHttpListenState.ts（端口冲突 UI 状态）、mcpHostMigration.ts（外部宿主配置迁移与回滚）、mcpHostEntries.ts（各宿主 JSON/TOML 条目解析与所有权分类）、hostConfigWrite.ts（复用 productionRunLock 的同步原子写盘门；不接 proper-lockfile/平台锁原因见 alternativesChecked）。（3）仅剩 1 个手写传输转发桥 mcpHttpBridge.ts 暂留：它在 SDK Transport / StreamableHTTPClientTransport 之上实现协商版本透传、404 会话失效重握手、保活探活与 4 类故障文案；待社区代理 mcp-remote 实测通过或 Claude Desktop 原生支持 Streamable HTTP 后连同旧 stdio 启动器一起退役。另注：mcpAppWidget.ts（SEP-1865 UI 卡片）与 mcpElicitation.ts（2025-11-25 确认形态）不在本条目 14 路径内、本刀不动。",
-      "revisitWhen": "2026-12-17 MCP 会话归一（docs/plan/2026-12-17-mcp-session-home.md）第一刀：被动目录（握手选项、四个列表、静态面板、被动帧判定）收进共用核 mcpPassiveDiscovery.ts，Nomi 关着时转发口每帧临时起官方 SDK Server 经 InMemoryTransport 本地答（与 SDK v2 legacyStatelessFallback 每请求一实例同法），真调用才冷启并补握手，Nomi HTTP 的后台空闲钟只认真活；净增的是这份唯一目录和冷启判定，不是第二套协议层。第二刀启动器换成转发口、第三刀删回环一跳后，mcpNodeLauncher.ts / mcpStdioServer.ts 退役、会话只在 Nomi HTTP 一处。同日 G4/G6/G9/G10 修复统一收口于官方 SDK 的 onsessioninitialized、server.onerror、onRequestStreamEnd 与 _wrapHandler 在途统计（#2027），同日 G3/G5/G11 修复（动态目录刷新、请求取消透传与资源错误规范化，#2028）继续收口于官方 SDK ResourceNotFoundError 与 AbortSignal 契约（复盘见 docs/engineering/direction-checks/2026-12-17-mcp-catalog-cancel-resources.md），均未新增自研协议层（连同 2026-12-13 MCP Real-Case Opt 与 Relaunch Race 缺陷收口）；2026-12-20 MCP 工具输出契约与注解齐平（mcpInputValidationDetails.ts +5 / mcpPassiveDiscovery.ts +1 / mcpProtocol.ts +2 / mcpTransportSchemaFromZod.ts +15，合计净增 +23 行）：按 MCP 规范广播 outputSchema（复用 Zod 派生与校验器缓存）、配合官方 SDK projectCallToolResult 校验成功结构化输出（isError: true 跳过）并统一投影共享 idempotentHint 注解，未新增协议层；待 mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役，且两个旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts）按 2026-11-16 方向检查收口后，本条改为 justified 并仅保留 Nomi 领域胶合路径"
+      "whyNotIntegrated": "领域约束：本条 14 个文件不含手写 JSON-RPC 分帧或传输协议（零 jsonrpc: '2.0' 字面量），全部是 Nomi 独有领域与桌面宿主接入胶合，从原 mcp-protocol 21 路径中拆出以免混标 to-replace 放大热点噪音。（1）mcpPassiveDiscovery.ts 是概念 mcp.passive-discovery 的唯一主人（握手选项、四个列表、静态面板与被动帧判定）；（2）mcpProtocolResources.ts 把 Nomi 技能库与 nomi://project/... 产物映射到 SDK Server；（3）mcpInputValidationDetails.ts 把与 pi 共用的 ToolInputIssue 投影为 MCP 字段明细；（4）mcpTransportSchemaFromZod.ts 把 Zod v3 契约压平为模型兼容 JSON Schema 超集（SDK 只认 Zod v4）；（5）mcpHttpDesktop.ts / mcpHttpEndpoint.ts / mcpHttpListenState.ts 管桌面回环端点生命周期、PID 存活防凭据外泄与端口冲突状态；（6）mcpConfig.ts / mcpCustomProfiles.ts / mcpHostEntries.ts / mcpHostMigration.ts / hostConfigWrite.ts 管各外部宿主 JSON/TOML 配置所有权分类、用户同意后迁移回滚与复用 productionRunLock 的同步原子写盘；（7）mcpVerify.ts / mcpVerifyHttp.ts 已直接调用官方 @modelcontextprotocol/client 做实连探针。2026-12-20 MCP 工具输出契约与注解齐平：mcpTransportSchemaFromZod.ts（+15）从 Zod 派生 outputSchema，mcpInputValidationDetails.ts（+5）共用输入与输出校验器缓存，mcpPassiveDiscovery.ts（+1）统一投影工具输出与 idempotentHint 注解，领域胶合净增 21 行。",
+      "revisitWhen": "各宿主提供第三方应用注册/迁移 MCP 服务的官方 API、或 Nomi 整体升级 Zod v4 并改用 SDK 原生 schema 转换时，删掉对应的胶合模块"
     },
     {
       "id": "network-stack",
