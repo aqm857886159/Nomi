@@ -29,8 +29,8 @@ export type StageThing = {
   /** 朝向（yaw 度，0 = +Z 朝观众）：结构朝场景内侧，演员由关系解析定。 */
   facing: number
 }
-export type StageMark = TemplateMark
-export type StageIssue = { kind: 'nominal-size'; objectId: string; message: string }
+type StageMark = TemplateMark
+type StageIssue = { kind: 'nominal-size'; objectId: string; message: string }
 export type Stage = {
   things: StageThing[]
   marks: StageMark[]

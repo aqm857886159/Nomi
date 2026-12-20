@@ -11,9 +11,8 @@
     { "pr": 2109, "title": "Verify document readback and retain long-chat turn evidence" },
     { "pr": 2114, "title": "Confirm removal of provider connections and models" },
     { "pr": 2119, "title": "Show bulk results inline and classify reveal state" },
-    { "id": "H5-0.26", "status": "pending", "title": "Disable packaged plaintext encryption and remove unquoted spend grants" },
-    { "id": "K5", "status": "pending", "title": "Gate promotion on Nightly and blocker PRs" },
-    { "id": "P0-M2", "status": "pending", "title": "Use shot addresses for gate decisions" },
-    { "id": "P0-M3", "status": "pending", "title": "Preserve GateVerdict choices across MCP processes" }
+    { "pr": 2126, "title": "Disable packaged plaintext encryption and remove unquoted spend grants" },
+    { "pr": 2130, "title": "Gate promotion on Nightly and blocker PRs" },
+    { "pr": 2131, "title": "Use shot addresses for gate decisions" }
   ]
 }
