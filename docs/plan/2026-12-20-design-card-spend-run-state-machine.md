@@ -4,7 +4,7 @@
 改动名：统一付费派发、恢复、取消与 Gen Task / Run，纳入 D2 交接　线/负责人：H1 #1 + H2 #1 + W10 L8，Mac1 发起盲审　类别：[花钱][长跑][可打断][其他]
 ```
 
-**单向门，待 Mac1 盲审。L8「删任务卡」待用户拍板。** [H1 裁决 #7880244817](https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7880244817)、[H2 审计 #7880306800](https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7880306800)、[合卡与 L8 裁决 #7880482347](https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7880482347)。本卡只设一个执行主人。授权有效性由[Pricing / Spend 卡](2026-12-20-design-card-h2-pricing-spend-owner.md)定义。
+**单向门，按 [Mac1 裁决 #7881809564](https://github.com/aqm857886159/Nomi/pull/2133#issuecomment-7881809564) 修订，待协调复核。L8「删任务卡」已定。** [H1 裁决 #7880244817](https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7880244817)、[H2 审计 #7880306800](https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7880306800)、[合卡与 L8 裁决 #7880482347](https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7880482347)。本卡只设一个执行主人。授权有效性由[Pricing / Spend 卡](2026-12-20-design-card-h2-pricing-spend-owner.md)定义。
 
 ## ★0 先查别人
 
@@ -31,9 +31,8 @@
 
 | 目标 → 信号 → 指标 | 量具与目标，基线待原版同场回放 |
 |---|---|
-| 续作 → 原单结果能取回 → 可恢复项取回率 | `tests/ux/generation-lock-exit-late-result.walk.mjs` 加项目版本回读，100% |
+| 安全且可续作 → 仅发所批并能打开原单版本 → 同轮双指标 | `tests/ux/generation-lock-exit-dispatch-seam.walk.mjs` 记出站，`tests/ux/generation-lock-exit-late-result.walk.mjs` 加版本回读。未授权出站率 0% **且** 应取回项取回率 100%，分母为已批应交付的两镜 |
 | 一致 → 聊天、节点、任务中心同一尝试 → 状态一致率 | `tests/ux/full-walk/playbooks/pb05-pause-resume.walk.mjs` 四时刻逐镜比对，100% |
-| 安全 → 恢复、急停或双击额外提交 → 未授权出站率 | `tests/ux/generation-lock-exit-dispatch-seam.walk.mjs` 加真实发送记录，0% |
 
 ## ★1b 连带界面
 
@@ -41,46 +40,46 @@
 
 ## ★1c 老用户｜在途任务逐笔接管
 
-原项目、模型、设置、账号、版本、任务中心和画布入口原样保留。首次打开由主进程在完成初始盘点前暂停该项目新派发，取得仓库锁，读取旧版同一份项目绑定、Run 事件和快照、批准、预算、意图、运行信封、节点运行记录及索引。先核格式版本和完整性，按项目 UUID、代次、runId、jobId、attempt 对齐，保留旧 click、命令号、远端任务号、合同及收据。禁止按节点当前画面推断是否发过。
+原项目、模型、设置、账号、版本、任务中心和画布入口原样保留。主进程逐 Run 持锁盘点，先核版本、结构和完整性，再按项目 UUID、代次、runId、jobId、attempt 核对旧事件、快照、审批、预算、意图、运行信封和节点记录。保留原件、click、命令号、远端号、合同和收据。下表的正常出口只适用于已核实事实，不能凭当前画面猜是否发过。
 
 | 旧版事实 | 升级时唯一动作 | 何时可以继续 |
 |---|---|---|
 | 草稿、待批、只有窗口同意 | 草稿与选择保留，失主窗口的临时同意撤回，重读待决定项 | 人或既有策略按当前条件批准，重启不代点 |
 | 已批准、没有派发意图 | 校验同一项目代次、门、job 摘要、余额、同意期限、停机和派发证据 | 全部吻合且确证未发才续队列，否则只让该项重新确认或核对 |
-| `submit_intent_persisted`、`submitting`、`submission_unknown` | 先查受理凭据和历史，明确未写出才回到安全出口。可能发过且无任务号则保留占用，显示核对 | 允许查供应商、本人确认放弃原单跟踪或明确批准另一尝试。核对、解除均零 POST |
+| `submit_intent_persisted`、`submitting`、`submission_unknown` | 先查受理凭据和历史，明确未写出才回到安全出口。可能发过且无任务号则保留占用，显示核对 | 查到原单只续查。未知要先本人解除、再另行批准新尝试，缺一不可。核对和解除均零提交 |
 | 有可靠回执、轮询中、下载或校验中 | 受理证据先于旧快照。远端号只续查，同步响应只重做本地落地，未完成素材校验后按原 attempt 幂等入库 | 到期、无网络、无凭据时保留断点，重连原账号继续，绝不拿合成号查远端 |
 | 已请求取消、已分离或已有终态 | 禁止派余项，核远端终态。迟到结果归原版本，不覆盖新尝试或复活删除节点。已完成只重建投影 | 远端确认才标远端取消，已完成可直接打开 |
-| 索引丢失、旁账缺段、版本超前、身份冲突 | 重建可派生索引。部分批次、签名或绑定不一致保全原件、隔离该项并给核对入口，不把坏记录读成空 | 其他项目照常。旧数据可只读查看，确认修复后从上次完整提交续跑 |
+| 索引丢失、旧旁账缺段、解析失败、版本超前或身份冲突 | 可派生索引从完整事件重建。无法证实的旧记录逐项落入「旧版未证实」，保留原文和诊断 | 该项只可查单和本人解除，不续发、不补造授权、不隔离整批。其余已核实镜头照常推进 |
 
 按旧格式优先只读归一，首次写前留存原件，记录接管游标。中途退出按已提交命令号恢复。**降级**先停新派发、排空或冻结在途、保留最新凭据。原格式项目可由旧版打开，未证明旧执行器能识别新核销前只允许隔离副本查看，不得恢复旧快照重发。需要升格式时遵从[版本读闸裁决](https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7880244817)。
 
-**upgrade-path 硬门**　`electron/capabilityCore/canvasOpenRuns.test.ts:64-81` 的 v0.24.0-canvas-interrupted 和 `electron/capabilityCore/appIntegrationCanvasShot.test.ts:634-653` 的 v0.24.0-canvas-unknown 必须真盘回放。另以旧版真进程采集待批、已批未发、已受理、下载中、取消中、完成及混批，置于 `tests/fixtures/old-user-data/` 并附来源。每类连续重启两次并降级演练，核原 ID、授权、预算、实际请求、版本与回执。手写快照和只有状态断言均不通过。
+**upgrade-path 硬门**　`electron/capabilityCore/canvasOpenRuns.test.ts:64-81` 的 v0.24.0-canvas-interrupted 和 `electron/capabilityCore/appIntegrationCanvasShot.test.ts:634-654` 的 v0.24.0-canvas-unknown 必须真盘回放。另以旧版真进程采集待批、已批未发、已受理、下载中、取消中、完成及混批，置于 `tests/fixtures/old-user-data/` 并附来源。每类连续重启两次并降级演练，核原 ID、授权、预算、实际请求、版本与回执。手写快照和只有状态断言均不通过。
 
 ## ★2 谁说了算与调用方表
 
-归谁：主进程 `electron/productionRun/productionRunRepository.ts:502-530` 的命令事务是 Run 唯一写者。将 `canvas.shot-run` 登记的执行职责从 `createCanvasShotRuns` 迁入该事务。沿用 `production.run-lifecycle-settle`、`production.run-lock`、`production.batch-side-ledgers`、`production.submission-admission`、`production.submission-dispatch-evidence`。观察者负责无窗口续查，收尾随同一事务提交。`node scripts/door-map.mjs createProductionGenerationSubmission createCanvasShotRuns createSubmissionOutbox` 与基线 `fa4d76a45` 反查如下。
+主进程 Run 仓库是唯一写者。`electron/productionRun/productionRunRepository.ts:502-530` 计算命令效果与收尾，`electron/productionRun/productionRunRepository.ts:630-638` 在锁内执行命令或批次。将 `canvas.shot-run` 登记的执行职责从 `createCanvasShotRuns` 迁入该事务。沿用 `production.run-lock`、`production.submission-admission`、`production.submission-dispatch-evidence`，同步更新 `production.run-lifecycle-settle` 和 `production.batch-side-ledgers` 的写口登记。观察者负责无窗口续查，收尾随同一事务提交。`node scripts/door-map.mjs createProductionGenerationSubmission createCanvasShotRuns createSubmissionOutbox` 反查如下。全卡行号以 #2133 修订前的 `62f044299` 为准。
 
 | 来路与基线入口 | 目标边界 |
 |---|---|
-| `src/workbench/generationCanvas/runner/generationRunController.ts:126`、`src/workbench/generationCanvas/runner/generationRunController.ts:358-463`，分镜 `src/workbench/creation/storyboard/exec/storyboardRowActions.ts:445`，批量 `src/workbench/generationCanvas/components/batchPlanPreview.ts:127` | 单镜、批量、重做只交显式意图和显示投影，删除本地派发、重试与终态裁决 |
-| `src/workbench/api/taskApi.ts:279-335` → `electron/preload/runtimeBridge.ts:84-98` → `electron/tasks/taskIpcHandlers.ts:41-155` | 按身份翻译 consent、withdraw、submit、poll、open-runs、resend-decide、release、run 和 result。读口不能变相启动提交。旧 grant-spend 退役见授权卡 |
+| `src/workbench/generationCanvas/runner/generationRunController.ts:126`、`src/workbench/generationCanvas/runner/generationRunController.ts:358-463`，分镜 `src/workbench/creation/storyboard/exec/storyboardRowActions.ts:641`，批量 `src/workbench/generationCanvas/components/batchPlanPreview.ts:118-127` | 单镜、批量、重做只交显式意图和显示投影，删除本地派发、重试与终态裁决 |
+| `src/workbench/api/taskApi.ts:279-344`、`src/workbench/api/taskApi.ts:456-464` → `electron/preload/runtimeBridge.ts:84-98` → `electron/tasks/taskIpcHandlers.ts:41-158` | 按身份翻译 consent、withdraw、submit、poll、open-runs、resend-decide、release、run 和 result。读口不能变相启动提交。旧 grant-spend 退役见授权卡 |
 | `electron/tasks/taskIpcHandlers.ts:160-198` | 候选测试与本机任务取消仍走本机身份校验。现有 tasks:cancel 只取消本地任务，不可冒充供应商已撤单 |
 | `src/workbench/production/productionRunApi.ts:14-19`、`src/workbench/production/productionRunCommands.ts:28-54` → `electron/productionRun/productionRunIpc.ts:216-293` | 列表、读取、事件、订阅只看已提交版本。创建草稿、制作命令、分镜落地统一提交意图。冲突时按命令号重取原结果，不让渲染层自行换修订重发 |
 | `src/workbench/production/releaseUnknownSubmission.ts:27`、`src/workbench/production/retryProductionRetrieval.ts:27`、`src/workbench/production/useProductionStatus.ts:85` → `electron/productionRun/productionRunIpc.ts:234-245` | 解除未知仅认主进程签给当前发送者、Run 与 job 的重发决定。取回只针对已有结果，暂停、恢复、取消走显式控制事件 |
-| `electron/productionRun/productionActionIpc.ts:57`、`electron/productionRun/productionActionIpc.ts:90-127` → `electron/capabilityCore/canvasHandOver.ts:138-176` | 重做、继续批次、逐镜交接和撤销均复核目标。D2 交接用同一出价修订和镜头集合去重，确认后才把执行权交给单镜 Run |
+| `electron/productionRun/productionActionIpc.ts:57`、`electron/productionRun/productionActionIpc.ts:90-135` → `electron/capabilityCore/canvasHandOver.ts:138-176` | 重做、继续批次、逐镜交接和撤销均复核目标。D2 交接用同一出价修订和镜头集合去重，确认后才把执行权交给单镜 Run |
 | `electron/capabilityCore/appIntegration.ts:299`、`electron/capabilityCore/appIntegrationCanvasShot.ts:268`、`electron/capabilityCore/appIntegrationCanvasShot.ts:740-785`、`electron/capabilityCore/appIntegrationRunObservation.ts:44` | capabilityCore 只做命令适配与只读投影，派发、租约、失主接管与孤儿恢复移交主进程 Run 主人 |
 | `electron/capabilityCore/generationDomain.ts:127`、`electron/productionRun/productionGenerationSubmission.ts:322-403`、`electron/productionRun/submissionIntent.ts:293` → `electron/productionRun/generationSubmission.ts:14-32` | Agent、外部宿主及独立意图入口合到同一个提交转换。删两套受理回调各判结果的路径 |
 | `electron/productionRun/submissionOutbox.ts:320-349`、`electron/productionRun/submissionOutbox.ts:428-478` → `electron/capabilityCore/canvasTransportProvider.ts:172-173` → `electron/runtime.ts:334-438` | 保留预检、请求装配、协议传输和结果解码。runtime 移出准入、状态、缓存命中后的提交决策与重试，只有本次受权效果能到付费出口 `electron/vendor/vendorHttp.ts:149` |
 | `src/workbench/taskCenter/TaskCenterButton.tsx:127-128`、`src/workbench/taskCenter/TaskCenterPanel.tsx:276-283`、`src/workbench/taskCenter/TaskCenterPanel.tsx:475-478` | 保留排队、批次刹车、单件取消、取消剩余与继续。把 `src/workbench/generationCanvas/runner/generationQueueStore.ts:2-15` 的调度职责迁到主进程，队列条目只投影。由 `electron/productionRun/productionRunService.ts:285-290` 唤醒正确驱动 |
 | `src/workbench/production/ProductionCanvasLandingHost.tsx:67`、`src/workbench/production/useProductionStatus.ts:190`、`src/workbench/production/productionRunView.ts:113` | 画布落地、重发提示与任务中心按同一版本订阅，用户重发走新命令，读投影不能推进状态 |
 
-### 五个原子写盘点、三个 Zustand 缓存与三处结果声明
+### 持久记录、显示缓存与结果类型
 
-审计给出计数，以下按源码中的写入职责逐个归类。**五个文件不等于五份完整 Run**。
+下表按职责列归属。★9 的五个故障注入点专指仓库命令提交的五步。
 
 | 现写点 | 收口或保留理由 |
 |---|---|
-| `electron/productionRun/productionRunRepository.ts:603-607` | 事件是提交依据，快照、命令索引与审批、预算旁账同属一个事务。保留重建旁账所需的完整事件内容，旧事件缺证据不可补造 |
+| `electron/productionRun/productionRunRepository.ts:603-607` | 现为事件、审批、预算、命令四次追加和一次快照替换。按 ★3 只提交事件批，其余四项均可丢弃重建 |
 | `electron/productionRun/productionRunRuntimeEnvelope.ts:124-154`、`electron/productionRun/productionRunRuntimeEnvelope.ts:240-255` | 受理和结果先存的恢复证据，只有仓库私有写口能更新。证据不能独立判生命周期 |
 | `electron/productionRun/submissionIntent.ts:242-287` | 保留请求领用和 owner 绑定，归入仓库管理的去重记录。`electron/productionRun/productionRunIntentLog.ts:190-199` 是追加日志，保留核对，不另计为原子快照 |
 | `electron/productionRun/productionRunLock.ts:256-280` | 租约和 fencing epoch 只排他。过期写者不得提交，失锁不等于未发送 |
@@ -90,17 +89,30 @@
 
 ### W10 L8｜D2 交接与删功能边界
 
-**「删任务卡」待用户拍板，由 Mac1 提交用户决定。** 推荐保留节点指向与任务中心，计划 Run 不出 Agent 任务卡，老转录的 `nomi.ui.task` 不渲染、不进模型上下文，删 `draft_shots` 写任务卡端口。保留起草、出价、逐镜确认、回执、版本采用和真正等人的入口。旧转录字节原样保留。代价是没有独立计划进度卡。
+**L8「删任务卡」已定**（`D-1218-pb05-task-card`）。依据为[12-18 设计卡](2026-12-18-agent-task-card-removal.md)和已合入的 [#2057](https://github.com/aqm857886159/Nomi/pull/2057)（`ea2844975`）。计划 Run 停在草稿，D2 交接后每镜由画布单镜 Run 执行。聊天只挂节点指向，任务中心保留真待决、批次和控制。保留起草、出价、逐镜确认、回执与版本采用，不恢复计划任务卡或 `draft_shots` 写卡口。
 
-基线已体现这组三项的主要行为，不能当成本轮新删除或用户已批准。`electron/productionRun/productionPendingSpend.ts:108-120` 说明计划停在 draft、执行归画布单镜。`electron/shared/agentLane/laneProjection.ts:286` 已跳过旧记录。`electron/agentLane/laneExtendedTools.ts:172`、`electron/agentLane/laneExtendedTools.ts:238` 与 `src/workbench/ai/pointer/GenerationReceiptPointers.tsx:69` 给出回执路线。`git grep -nE 'appendTaskNote|onTaskCreated|taskCardFor' fa4d76a45 -- electron src` 无生产写卡命中。对照 `docs/plan/2026-12-18-agent-task-card-removal.md` 核原入口，未拍板不再删功能，也不重建第二份状态。
+回归锚点为 `electron/productionRun/productionPendingSpend.ts:108-120` 的待决判断、`electron/agentLane/laneExtendedTools.ts:168-176` 的回执和 `src/workbench/ai/pointer/GenerationReceiptPointers.tsx:69` 的指向。`electron/shared/agentLane/laneLegacyNote.ts:9` 定义旧 `nomi.ui.task`，`electron/shared/agentLane/laneProjection.ts:286` 跳过它。旧行原样留盘，不渲染、不进模型上下文。
 
 ## ★3 源头无错与单源演进
 
-沿用 `electron/shared/contracts/productionRunTypes.ts:105-125` 的持久状态词，升级为按阶段携带必需证据的判别联合。只接受「当前状态 + 明确事件 → 新状态 + 可执行效果」，穷尽匹配。待派发必须有 Spend 核准，已受理必须有可查任务号或同步受理凭据，未知只允许核对，已完成必须有结果引用。停止意图与远端结局分别记录，禁止任意 status 补丁跨阶段写入。
+### 唯一提交点选 A，审批和预算从事件重放
 
-拟定的转换签名为 `transition(state, event) → { next, effects }`。其中 `Submit` 只从带有效授权和持久认领的分支产出，`Poll` 只接受远端任务号，`Materialize` 只接受已取回的响应，`Reconcile` 不持有提交能力。效果完成后只能携原尝试标识回送事件。`electron/productionRun/productionRunRepository.ts:303-317` 的只读恢复不写盘，接管由显式启动命令执行。
+当前 `electron/productionRun/productionRunRepository.ts:590-607` 只在事件载荷写 `run` 和 `commandType`，预算是摘要。事件已落而预留未落时，`replayed` 按命令号直接返回（同文件 490–495、545–551），不会补账。仅凭旧摘要还原不出逐笔预留。
 
-按项目代次、Run、job、attempt 与命令号去重，以 revision 和租约代次拒绝迟到写者。发送前复查停机与同意，核销、预留、意图、提交中一次持久提交。收据先留证再推进，崩溃重读只补未完成步骤。半批记录隔离，完整事件可重放，外部 I/O 不持长锁。实际派发身份随受理尝试冻结，`src/workbench/generationCanvas/runner/catalogTaskResolve.ts:128` 的 `generation.dispatched-attempt` 改读该事实，不从现节点倒推。沿用 `electron/productionRun/productionRunLifecycle.ts:72` 收尾与 `electron/shared/productionSubmissionActions.ts:2-22` 的可行动作，随实现删除旧写口并更新归属。代价为主进程负责续查，不能依赖窗口存活。
+1. **写入完整事实。** 持仓库锁核对修订号、租约、批准范围、同意和停机状态。把 `electron/productionRun/productionRunSideLedgers.ts:42-64`、`electron/productionRun/productionRunSideLedgers.ts:138-170` 已暂存的新增 `Approval` 与 `BudgetLedgerEntry` 全文归入产生它们的事件。核销、预留与派发意图同批，收尾事件不重复入账。本人解除与相应的预留释放也同批，替掉 `electron/productionRun/productionRunService.ts:314-338` 的两次执行。删掉直接改预算摘要的路径（`electron/productionRun/productionRunReducer.ts:417-426`、`electron/productionRun/productionRunReducer.ts:772-775`），统一从分录计算。
+2. **整批可见。** 每批一条带版本、批号、连续游标、命令号、事件数和校验和的日志记录，写全、换行封尾并同步落盘后才发布和签发。崩溃后只重放完整且校验通过的批。未封尾的残片保留原件，显式接管时在锁内从最后完整边界续写，不能把残片当作已提交或未发送的证明。已封尾但损坏的记录按下节处理。
+3. **删旁账独立追加。** `electron/productionRun/productionRunRepository.ts:281-295` 的 `readApprovals`、`readBudgetLedger` 和批内读口（同文件 502–506）改读同一已提交游标。按 `approvalId`、`billingEntryId` 去重，冲突不覆盖。用 `applyBudgetEntry` 重放，`summarizeBudgetLedger` 逐批对照事件的 `run.budget`（`electron/productionRun/budgetLedger.ts:80-99`）。命令索引和快照也只作缓存。重启或重试先从事件恢复投影，再返回原命令结果，不重签、不重扣。旧旁账仅在接管时核实，齐全才把明细封入接管事件。
+
+### 读盘、转换和出站
+
+- **先解析再用。** 替换 `electron/productionRun/productionRunRepository.ts:130-146`、`electron/productionRun/productionRunRepository.ts:166-174`、`electron/productionRun/productionRunRepository.ts:245-257` 及 `electron/productionRun/productionRunRuntimeEnvelope.ts:100-108` 的直接强转。快照、事件、旧旁账、意图与信封均从 `unknown` 经版本、结构和身份校验再进入状态机。旧格式无法证实或解析失败走 ★1c「旧版未证实」，只查单和本人解除。只读恢复不回写（`electron/productionRun/productionRunRepository.ts:303-317`）。
+- **引入具名事件的同一个 PR 删除旧状态机。** 删除 `electron/productionRun/productionRunState.ts` 整个文件，同时删除 `electron/productionRun/productionRunReducer.ts:429-469` 的 `job.status`、`job.patch` 和任意 `Partial<ProductionJob>`。将 `electron/shared/contracts/productionRunTypes.ts:714-739` 的事件和命令改为判别联合，所有调用方同改。纯函数 `transition(state, event) → { next, effects }` 穷尽匹配。具名事件如「已认领」带批准和预留，「已受理」带真实任务号或同步凭据，「版本就绪」带结果引用。停止意图与远端终局分开记。
+- **未知单的重做条件。** `electron/productionRun/productionRunState.ts:25` 列出此边，当前 `electron/productionRun/submissionOutbox.ts:282-292` 会拦未知单。新状态机的 `submission_unknown → submit_intent_persisted` 只接受本人明确解除原尝试的收据 **且** 此后另行批准新尝试的收据。两份证据绑定同一目标，换新 attempt，保留原账。单独解除、超时、重启、旧批准或策略代答均不能开这条边。
+- **付费出口只收 Run 事务签发的品牌凭据。** 仿 `electron/vendor/vendorHttp.ts:130-136` 的幂等键约束（品牌定义在 `electron/shared/generationIdempotencyKey.ts:2-16`）。将 `electron/productionRun/submissionOutbox.ts:345-349` 同批写入的意图与提交中拆成两次有序转换。派发前复核批准和停机状态，持锁按预期修订号将持久意图转为 `submitting`。只有成功提交该事件的事务才签发一次性凭据，绑定作用域、Run、job、attempt、请求摘要与租约代次，不经 IPC 传递。只有持久意图且能证实未发时可接管，已进入提交且无回执则核对。重放不发凭据，外部 I/O 不持锁。启用凭据的同一 PR 删除 `electron/tasks/taskSpend.ts:37-44` 的空闸 `RUN_APPROVED_ADMISSION` 及其引用。渲染层或 capabilityCore 传普通对象、令牌或空回调绕行，`tsc` 必须报错。查单、下载和核对均无派发权。
+
+### 切换顺序
+
+纯函数状态机和穷尽测试 → 画布单镜 → 批量 → 分镜 → Agent / MCP。第一步同 PR 删旧表与通用补丁。画布单镜切换时收紧共享付费出口，与 [Spend 卡](2026-12-20-design-card-h2-pricing-spend-owner.md) 的令牌退役同步，其余入口只能经同一事务取得凭据。每个入口切换的 PR 同时删除该入口旧派发路径，任一时刻只有一条路可发。保留 `electron/productionRun/productionRunLifecycle.ts:72` 的收尾职责，`electron/shared/productionSubmissionActions.ts:2-22` 从新状态机投影动作，`src/workbench/generationCanvas/runner/catalogTaskResolve.ts:128` 的 `generation.dispatched-attempt` 读冻结的尝试身份。
 
 ## ★4 全状态与逐迁移红绿表
 
@@ -128,6 +140,36 @@
 | 窗口消失／重启 → 接管 | 漏单或双观察者重复入库 | 无窗口永远不收尾 | 旧租约失效，单一观察者补收据，已终态零发送 |
 | 全部已决 → 批次收尾 | 草稿仍转或错误重复通知 | 真待批也消失 | 终态通知一次，部分失败可逐镜处理，L8 旧行隐藏且其他消息可见 |
 
+### 防锁死矩阵｜逐状态、逐出口夜跑
+
+按 `electron/shared/contracts/productionRunTypes.ts:105-125` 的每个 job 状态分别准备场景。每个状态的每个可用出口各跑一条正向走查，格内是预期结果。`—` 表示此态不提供该动作。扩展 `tests/ux/generation-lock-exit.walk.mjs` 的 `--matrix` 并纳入夜跑，核实际请求数、回执与版本。取消不假报远端撤单，核对和解除不发新单，每次重做均须新批，恰发一次。
+
+| 状态 | 取消 | 核对 | 解除 | 重做 |
+|---|---|---|---|---|
+| `planned`、`authorization_required` | 撤回留稿，能再选 | 重开逐项报价 | — | — |
+| `authorized`、`submit_intent_persisted` | 未交即停，证实未发才冲回 | 看到批准与认领进度 | — | — |
+| `submitting` | 停余镜，本镜继续核对 | 收到原号或转待核 | — | — |
+| `submission_unknown`、`reconciling` | 停余镜，原单仍可查 | 找到号只续查 | 本人解除后可另行申请 | 解除后另批，新镜可打开 |
+| 旧版未证实 | — | 有号查单，无号核原件 | 本人解除，旧记录只读留存 | — |
+| `provider_accepted`、`polling`、`retry_wait` | 停余镜，支持撤单时收到取消回执 | 重连按原号取回 | — | — |
+| `downloading`、`validating_technical`、`validating_content` | 停余镜，保留原结果 | 断点续取或校验后打开版本 | — | — |
+| `needs_attention` | 停未交项 | 有号重取，未发可看原因 | 仍未知时本人解除 | 确证未发或拒绝后另批成功 |
+| `cancel_requested` | 重复取消只见一次请求 | 看到远端回执或太迟 | 解除等待转分离，原单仍可查 | — |
+| `cancelled_remote` | — | 查到撤单凭据 | — | 另批成功，旧单保留取消状态 |
+| `detached`、`too_late` | — | 找回迟到版本 | 仍未知时本人解除 | 另批后新旧版本分列，仍未知须先解除 |
+| `ready`、`adopted` | — | 原版可打开，采用状态保留 | — | 新版可打开，不覆盖原版 |
+
+批次按 `electron/shared/contracts/productionRunTypes.ts:65-80` 逐态扩展 `tests/ux/full-walk/playbooks/pb05-pause-resume.walk.mjs` 夜跑。批次不代替单镜解除或批准。
+
+| Run 状态 | 取消 | 核对 | 解除 | 重做 |
+|---|---|---|---|---|
+| `draft`、`awaiting_direction`、`awaiting_script_review`、`awaiting_storyboard_review`、`awaiting_contract`、`ready` | 撤回后仍能重开草稿 | 打开当前待决内容并继续 | — | — |
+| `running`、`pausing`、`paused`、`needs_attention` | 余镜停止，已交镜可取回 | 逐镜可查，暂停可继续未交项 | 进入未知镜按上表解除 | 进入可重做镜另批成功 |
+| `awaiting_rough_cut_review`、`awaiting_export` | 取消后仍能打开已有版本 | 完成审阅或继续导出 | — | — |
+| `exporting` | — | 查到导出结果或可处理的错误 | — | — |
+| `completed` | — | 逐镜打开成片版本 | — | 另批一镜，保留原版 |
+| `cancelled` | — | 查到各镜结局和已有版本 | 遗留未知镜可单独解除 | 选一镜另批，原批不复活 |
+
 ## 5 中途表
 
 各格为所见 · 花费 · 回执。「未发」无新增提交，「待核」可能已计费，「原单」按原单结算，不承诺退款。
@@ -143,22 +185,29 @@
 
 ## 6 外部数据与失败
 
-供应商空任务号、冲突回执和未知状态按 `electron/productionRun/submissionOutbox.ts:443-478` 分清拒绝、未发、落地失败和未知。磁盘撕裂按 `electron/productionRun/productionRunRepository.ts:541-549` 隔离。IPC 按受信发送者、项目代次和尝试核对。未知错误给核对或诊断，不猜密钥问题。
+供应商空任务号、冲突回执和未知状态按 `electron/productionRun/submissionOutbox.ts:443-478` 分清拒绝、未发、落地失败和未知。磁盘残片按 ★3 处理，读取失败不当作空库。IPC 按受信发送者、项目代次和尝试核对。未知错误给核对或诊断，不猜密钥问题。
 
 ## ★7 性能
 
-`tests/perf/scenarios/canvas-run-outcome-projection-200x20.json` 的 200 节点 × 20 条记录，投影中位 0.6 / p95 1.1 ms，预算 16 ms。启停、重连、迟到落地与 8 件并发按 `gen-landing-8-concurrent` 扩测。反馈 ≤100 ms、p95 ≤150 ms，交互期超过 50 ms 长任务为零，平移帧间隔 p95 ≤33 ms。`pnpm run perf:scenarios -- --id canvas-run-outcome-projection-200x20`，同法复跑并发场景，超预算不合。
+`tests/perf/scenarios/canvas-run-outcome-projection-200x20.json` 的 200 节点 × 20 条记录，投影中位 0.6 / p95 1.1 ms，提议预算 16 ms。启停、重连、迟到落地与 8 件并发按 `gen-landing-8-concurrent` 扩测。反馈 ≤100 ms、p95 ≤150 ms，交互期超过 50 ms 长任务为零，平移帧间隔 p95 ≤33 ms。`pnpm run perf:scenarios -- --id canvas-run-outcome-projection-200x20`，同法复跑并发场景，超预算不合。
 
 ## 8 真实条件
 
-Windows、英文、最小窗口、真规模、干净安装、真付费、键盘全程均为 unverified。拍板图清单：核心重构不改布局。L8 按基线回归，若拍板引出可见变更先补逐态图与清单。
+Windows、英文、最小窗口、真规模、干净安装、真付费、键盘全程均为 unverified。拍板图清单：核心重构不改布局。L8 按 #2057 回归。
 
 ## ★9 验收与回滚
 
-独立线先跑 `pnpm exec vitest run electron/productionRun/submissionOutbox.test.ts electron/productionRun/productionRunRepository.test.ts electron/capabilityCore/canvasOpenRuns.test.ts electron/capabilityCore/appIntegrationCanvasShot.test.ts electron/productionRun/productionPendingSpend.test.ts src/workbench/ai/lane/laneGenerateReceiptChat.test.ts`。在每个耐久写点前后杀进程，重放双窗口同意、失锁、旧 cursor、伪造缓存成功、旧号晚到、撤回与受理同拍。`tests/agent-runtime/lane-retired-task-note.test.mts:57-84` 验旧转录原件、可见消息和模型输入。中英 pb05 与真实两任务逐镜核 ⑩ 回执等于实际交接，⑪ 原模型仍可选，⑫ 停止、续查、另做符合手势。记逃逸及补齐提交。
+**假供应商计数，逐例独立验收。** 三镜只批两镜，在派发意图提交的五个落盘点（事件、审批、预算账本、命令、快照）前后各杀一次进程，每例连续重启两次。按原五点保留故障注入，方案 A 后四点分别在重建对应投影或刷新缓存处触发，不恢复旧写口。供应商跨重启累计实际收到的生成提交，查单另计。
+
+- **同例全满足才绿。** 恰好 `requests === 2`，获批两镜各发一次，第三镜零次。两镜的版本都能打开，账本重放结果等于事件里的预算（逐字段比较摘要）。未授权出站率 0% **且** 取回率 100%（2/2），不拆开判。
+- **双红。** 什么都不做 → 请求 ≥3 或账本缺笔。全部拦下 → 请求为 0，取回不达标。
+- **升级正例。** `v0.24.0-canvas-unknown` 升级后能找到原单，未解除时拒绝重发。本人解除仍零提交，另行批准后重做一镜成功，恰增一次提交且版本可打开。
+- **防旁路和锁死。** 混批加入一条不可解析的旧记录，只有该镜进入「旧版未证实」，同批好镜仍可取回。缺解除或缺新批准均零提交。用普通对象冒充派发凭据须在类型检查时失败，合法事务可发。★4 防锁死矩阵所有正向出口逐项交夜跑记录。
+
+独立线先跑 `pnpm exec vitest run electron/productionRun/submissionOutbox.test.ts electron/productionRun/productionRunRepository.test.ts electron/capabilityCore/canvasOpenRuns.test.ts electron/capabilityCore/appIntegrationCanvasShot.test.ts electron/productionRun/productionPendingSpend.test.ts src/workbench/ai/lane/laneGenerateReceiptChat.test.ts`。另测双窗口同意、失锁、旧 cursor、伪造缓存成功、旧号晚到、撤回与受理同拍。`tests/agent-runtime/lane-retired-task-note.test.mts:57-119` 验旧转录原件、可见消息和模型输入。中英 pb05 与真实两任务逐镜核 ⑩ 回执等于实际交接，⑪ 原模型仍可选，⑫ 停止、续查、另做符合手势。记逃逸及补齐提交。
 
 回滚先阻止新派发，保全最新日志、核销与供应商回执，逐笔对账，按 ★1c 隔离旧执行器后 revert 实现提交。不能用回退代码当远端撤单。
 
 ## 独立验收
 
-Mac1 盲审重点为受理落盘前崩溃、取消竞态和跨版本核销。实施后非作者线附编号、HEAD、报告链接、逐迁移双红与正例。专用工作树先免费演练 `tests/ux/generation-lock-exit-real.rehearsal.walk.mjs`，核拟定产物标记 `h1-run-owner-v1`，协调设单次硬上限后跑最小 `tests/ux/generation-lock-exit-real.paid.mjs`，对齐界面、收据、供应商账再扩。交 `upgrade-path`、`run-e2e-chain`、`spend-walks`、`spend-fault-injection`、`spend-paid-sample`、`agent-intent-eval`、`perf-scenario`，本卡不代签。
+实施 PR 按四类独立验收，非实现线附编号、HEAD、报告链接、逐迁移双红与正例。专用工作树先免费演练 `tests/ux/generation-lock-exit-real.rehearsal.walk.mjs`，核拟定产物标记 `h1-run-owner-v1`，协调设单次硬上限后跑最小 `tests/ux/generation-lock-exit-real.paid.mjs`，对齐界面、收据、供应商账再扩。交 `upgrade-path`、`run-e2e-chain`、`spend-walks`、`spend-fault-injection`、`spend-paid-sample`、`agent-intent-eval`、`perf-scenario`，本卡不代签。
