@@ -370,7 +370,9 @@ async function auditReducedMotion(browser) {
     viewport: { width: 1440, height: 1000 },
   })
   const page = await context.newPage()
-  await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  // 等 load 不等 networkidle：宽屏会在 load 之后再挂活演示 iframe，networkidle 偶尔等不到（本机 5 次挂 3 次，全在这一步），
+  // 而这里断言的只是循环底片不开播和各段高度，都在整页脚本跑完（load）时就定了。
+  await page.goto(`${baseUrl}/`, { waitUntil: 'load' })
   // 减少动效档下循环底片根本不开播（client.mjs），整页加载完立刻就能断言，不用等。
   const facts = await page.evaluate(() => ({
     loopPlaying: Array.from(document.querySelectorAll('video[data-film-loop]')).some((video) => !video.paused),

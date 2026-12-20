@@ -112,30 +112,12 @@ export function DemoPlayer({ script, autoplay, filmLabel }: { script: DemoScript
       await resetStage()
       if (cancelled) return
       setSettled(true)
+      // 直接打开演示页（不在官网 iframe 里）时焦点停在页面本身，画布会把第一下 Tab 当「打开加节点菜单」：
+      // 让演示自己的播放键先接住焦点，Tab 从这里走。嵌在官网里不动焦点——那会把焦点从外层页面抢进来。
+      if (window.parent === window) document.querySelector<HTMLElement>('[data-demo-control]')?.focus({ preventScroll: true })
       window.parent?.postMessage({ type: 'nomi-demo', event: 'ready', demo: script.id }, '*')
       if (autoplay) void playTrack(beats, outro)
     })()
-    // 访客按键盘（真事件才算；轨迹派发的合成事件 isTrusted=false）就交还控制权。演示自己的按钮除外。
-    // 滚轮不算：访客动手前滚轮被遮罩放行给外层页面滚动；动手后滚轮才归画布。
-    const takeOver = (event: KeyboardEvent): void => {
-      if (!event.isTrusted) return
-      // Tab 只是在控件之间走，不算接手：键盘访客要先走到「暂停演示」，路上不能把演示交掉。
-      // 焦点还在页面本身时按 Tab，应用里是「打开加节点菜单」的画布快捷键；演示里让它走浏览器默认，把焦点送进顶栏。
-      if (event.key === 'Tab') {
-        if (!document.activeElement || document.activeElement === document.body) event.stopImmediatePropagation()
-        return
-      }
-      if (event.target instanceof Element && event.target.closest('[data-demo-control]')) return
-      handOver(outro)
-    }
-    window.addEventListener('keydown', takeOver, { capture: true })
-    // 遮罩外面的真点击（顶栏里应用自己的「画布 ↔ 列表」切换等）同样算接手：轨迹不能在访客改过的画面上接着跑。
-    const takeOverByPointer = (event: PointerEvent): void => {
-      if (!event.isTrusted || !(event.target instanceof Element)) return
-      if (event.target.closest('[data-demo-control], [data-demo-shield]')) return
-      handOver(outro)
-    }
-    window.addEventListener('pointerdown', takeOverByPointer, { capture: true })
     // 外层页面：滚出视口就暂停，回来再继续（只续「滚出去」造成的暂停，不替访客续他自己按的暂停）。
     const onMessage = (event: MessageEvent): void => {
       if (event.origin !== window.location.origin || event.data?.type !== 'nomi-demo') return
@@ -143,24 +125,34 @@ export function DemoPlayer({ script, autoplay, filmLabel }: { script: DemoScript
       if (event.data.cmd === 'resume') resumeTrack('offscreen')
     }
     window.addEventListener('message', onMessage)
-    const guardDesktopOnly = (event: MouseEvent): void => {
-      const action = desktopOnlyAction(event.target)
-      if (!action) return
-      event.preventDefault()
-      event.stopPropagation()
-      const message = { spend: t('siteDemo.player.desktopOnlySpend'), local: t('siteDemo.player.desktopOnlyLocal'), elsewhere: t('siteDemo.player.desktopOnlyElsewhere') }[action.why]
-      void confirmDialog({ title: t('siteDemo.player.desktopOnlyTitle'), message, confirmLabel: t('siteDemo.player.download'), cancelLabel: t('siteDemo.player.keepExploring'), tone: 'info' })
-        .then((download) => { if (download) window.parent?.postMessage({ type: 'nomi-demo', event: 'download' }, '*') })
-    }
-    window.addEventListener('click', guardDesktopOnly, { capture: true })
     return () => {
       cancelled = true
-      window.removeEventListener('click', guardDesktopOnly, { capture: true })
-      window.removeEventListener('keydown', takeOver, { capture: true })
-      window.removeEventListener('pointerdown', takeOverByPointer, { capture: true })
       window.removeEventListener('message', onMessage)
     }
   }, [ready, beats, outro, t, autoplay, script.id])
+
+  // 接手与「只在桌面版做」都挂在演示根元素上（React 捕获阶段），不挂 window：
+  // 只有焦点或指针在演示里才算数，外层页面按空格 / PageDown 翻页不会打断演示；
+  // 菜单、弹层是 portal，但 React 事件沿组件树冒泡，照样经过这里。真事件才算（轨迹派发的合成事件 isTrusted=false）。
+  const isVisitor = (event: React.SyntheticEvent): boolean => event.nativeEvent.isTrusted && !(event.target instanceof Element && event.target.closest('[data-demo-control], [data-demo-shield]'))
+  const takeOverByKey = (event: React.KeyboardEvent): void => {
+    // Tab 只是在控件之间走，不算接手：键盘访客要先走到「暂停演示」，路上不能把演示交掉。
+    if (event.key === 'Tab' || !isVisitor(event)) return
+    handOver(outro)
+  }
+  const takeOverByPointer = (event: React.PointerEvent): void => {
+    // 遮罩外面的真点击（顶栏里应用自己的「画布 ↔ 列表」切换等）同样算接手：轨迹不能在访客改过的画面上接着跑。
+    if (isVisitor(event)) handOver(outro)
+  }
+  const guardDesktopOnly = (event: React.MouseEvent): void => {
+    const why = desktopOnlyAction(event.target)?.why
+    if (!why) return
+    event.preventDefault()
+    event.stopPropagation()
+    const message = { spend: t('siteDemo.player.desktopOnlySpend'), local: t('siteDemo.player.desktopOnlyLocal'), elsewhere: t('siteDemo.player.desktopOnlyElsewhere') }[why]
+    void confirmDialog({ title: t('siteDemo.player.desktopOnlyTitle'), message, confirmLabel: t('siteDemo.player.download'), cancelLabel: t('siteDemo.player.keepExploring'), tone: 'info' })
+      .then((download) => { if (download) window.parent?.postMessage({ type: 'nomi-demo', event: 'download' }, '*') })
+  }
 
   const action = status === 'playing'
     ? { label: t('siteDemo.player.pause'), icon: <IconPlayerPause aria-hidden />, run: () => pauseTrack('visitor') }
@@ -169,8 +161,8 @@ export function DemoPlayer({ script, autoplay, filmLabel }: { script: DemoScript
       : { label: played ? t('siteDemo.player.replay') : t('siteDemo.player.start'), icon: played ? <IconRefresh aria-hidden /> : <IconPlayerPlayFilled aria-hidden />, run: () => void start() }
 
   return (
-    <div className="flex h-full w-full flex-col bg-workbench-surface" data-demo={script.id} data-demo-kind={script.kind}>
-      {/* 演示自己的顶栏排在最前：从外层页面 Tab 进来，第一下落在「暂停演示」上（WCAG 2.2.2）。 */}
+    <div className="flex h-full w-full flex-col bg-workbench-surface" data-demo={script.id} data-demo-kind={script.kind} onKeyDownCapture={takeOverByKey} onPointerDownCapture={takeOverByPointer} onClickCapture={guardDesktopOnly}>
+      {/* 演示自己的顶栏排在最前：从外层页面 Tab 进来，先是「画布 ↔ 列表」切换，下一下就是「暂停演示」（WCAG 2.2.2）。 */}
       <div data-demo-chrome data-board="site-demo.bar" className="flex h-12 shrink-0 items-center gap-4 border-b border-workbench-border-soft px-4">
         {/* 应用顶栏里「画布 ↔ 列表」的那个切换（生产组件），在应用里也紧挨着生成页标题。 */}
         {ready ? <GenerationViewSwitcher /> : null}
