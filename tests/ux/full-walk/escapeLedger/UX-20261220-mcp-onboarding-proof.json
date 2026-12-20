@@ -8,7 +8,7 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "candidate",
+  "status": "reviewed",
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-20-mcp-onboarding-proof.root-cause.json",
   "classCheck": {
@@ -22,7 +22,9 @@
     "src/ui/onboarding/aiAssistedOnboardingContent.test.ts",
     "src/ui/onboarding/connectAssistantCard.behavior.test.tsx"
   ],
-  "completionCommits": [],
+  "completionCommits": [
+    "dbc764f7a833f4942d0ff6d6f1f0dee2310dfe9d"
+  ],
   "context": {
     "kind": "not-context-related",
     "evidence": "Copying the server entry reproduces the authentication failure before any conversation."
