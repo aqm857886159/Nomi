@@ -34,7 +34,7 @@ const mod = (rel) => require(path.join(REPO, 'dist-electron', rel))
 function ffprobeOf(file) {
   const r = spawnSync(FFPROBE, [
     '-v', 'error', '-show_entries',
-    'stream=codec_name,width,height,avg_frame_rate,nb_frames:format=duration,size',
+    'stream=codec_type,codec_name,width,height,pix_fmt,bits_per_raw_sample,avg_frame_rate,nb_frames:format=duration,size',
     '-of', 'json', file,
   ], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 })
   if (r.status !== 0) return { error: (r.stderr || '').trim().slice(-400) }
@@ -44,8 +44,9 @@ function ffprobeOf(file) {
     const a = (parsed.streams || []).find((s) => s.codec_name && !s.width) || {}
     return {
       videoCodec: v.codec_name, width: v.width, height: v.height,
+      pixFmt: v.pix_fmt, bitsPerRawSample: v.bits_per_raw_sample ?? null,
       fps: v.avg_frame_rate, frames: v.nb_frames,
-      audioCodec: a.codec_name,
+      audioCodec: a.codec_name ?? null,
       durationSeconds: parsed.format ? Number(parsed.format.duration) : null,
       sizeBytes: parsed.format ? Number(parsed.format.size) : null,
     }
@@ -60,6 +61,39 @@ function sha256(file) {
 
 function expect(cond, message) {
   if (!cond) throw new Error(message)
+}
+
+// ── 夹具规格硬门（2026-12-14 协调方要求；上一轮拿错文件却没核对，直接下了「全局刻度变了」的错结论）──
+// 每次跑任何 op 之前，先用 ffprobe 断言要用的夹具形状 + 对照 fixtures.md 的字节数与 SHA-256；
+// 任何一项不符就拒跑（退出码 1，不调用被测产品代码），绝不「先跑再说」。
+const FIXTURE_SPECS = {
+  'clipA.mp4': { videoCodec: 'h264', width: 1920, height: 1080, fps: '30/1', pixFmt: 'yuv420p', durationSeconds: 15, audioCodec: 'aac', bytes: 14225268, sha256: '250d96e08de229074153de71e3c8ccce9ee059f7e84ada2e93c68d949e418891' },
+  'clipB.mp4': { videoCodec: 'h264', width: 1920, height: 1080, fps: '30/1', pixFmt: 'yuv420p', durationSeconds: 15, audioCodec: 'aac', bytes: 16488724, sha256: 'ae619cc261845de27744fe89be8a904f1a04baae4d532a8ee19eba70188b2440' },
+  'hevc10.mp4': { videoCodec: 'hevc', width: 1920, height: 1080, fps: '30/1', pixFmt: 'yuv420p10le', durationSeconds: 10, audioCodec: 'aac', bytes: 6713301, sha256: 'c64521a8d01fda23b7327d359be86b3cbc51e71a8e2612aa142601ff64bbdf72' },
+  'cuts8.mp4': { videoCodec: 'h264', width: 1280, height: 720, fps: '30/1', pixFmt: 'yuv420p', durationSeconds: 16, audioCodec: null, bytes: 6616559, sha256: '55a255be3322a251f74caab4c3d1f42fccf81e21092ff26bd0eb27ce6731ca1d' },
+}
+const OP_FIXTURES = { export: ['clipA.mp4', 'clipB.mp4'], import: ['hevc10.mp4'], detect: ['cuts8.mp4'] }
+
+function assertFixtureShape(name, spec) {
+  const file = path.join(FIXTURES, name)
+  expect(fs.existsSync(file), `FIXTURE SHAPE ASSERT FAILED: 缺文件 ${file}`)
+  const probe = ffprobeOf(file)
+  expect(!probe.error, `FIXTURE SHAPE ASSERT FAILED: ffprobe 读不了 ${name}（${probe.error}）。ffprobe=${FFPROBE}`)
+  const bad = []
+  if (probe.videoCodec !== spec.videoCodec) bad.push(`videoCodec=${probe.videoCodec} 期望 ${spec.videoCodec}`)
+  if (probe.width !== spec.width || probe.height !== spec.height) bad.push(`尺寸=${probe.width}x${probe.height} 期望 ${spec.width}x${spec.height}`)
+  if (probe.fps !== spec.fps) bad.push(`fps=${probe.fps} 期望 ${spec.fps}`)
+  if (probe.pixFmt !== spec.pixFmt) bad.push(`pixFmt=${probe.pixFmt} 期望 ${spec.pixFmt}`)
+  if (Math.abs((probe.durationSeconds ?? NaN) - spec.durationSeconds) > 0.1) bad.push(`时长=${probe.durationSeconds}s 期望 ${spec.durationSeconds}s`)
+  if ((probe.audioCodec ?? null) !== spec.audioCodec) bad.push(`audioCodec=${probe.audioCodec} 期望 ${spec.audioCodec}`)
+  const bytes = fs.statSync(file).size
+  if (bytes !== spec.bytes) bad.push(`字节=${bytes} 期望 ${spec.bytes}（fixtures.md）`)
+  const digest = sha256(file)
+  if (digest !== spec.sha256) bad.push(`sha256=${digest} 期望 ${spec.sha256}（fixtures.md）`)
+  if (bad.length) {
+    throw new Error(`FIXTURE SHAPE ASSERT FAILED: ${name} 与 fixtures.md 不符，拒跑。${bad.join('；')}`)
+  }
+  return probe
 }
 
 // ── 30 秒、两段素材、中间一个 dissolve 转场的时间轴清单（与产品导出一致的 manifest 结构）──
@@ -189,6 +223,16 @@ async function main() {
 
   const runner = { export: runExport, import: runImport, detect: runDetect }[OP]
   expect(runner, `未知 op: ${OP}`)
+  // 先过夹具硬门再碰产品代码：不符就写拒跑记录并退出码 1
+  const fixtureProbes = {}
+  try {
+    for (const name of OP_FIXTURES[OP] || []) fixtureProbes[name] = assertFixtureShape(name, FIXTURE_SPECS[name])
+  } catch (error) {
+    const refusal = { ...meta, op: OP, rejected: true, fixtureProbes, error: String(error && error.message ? error.message : error) }
+    fs.writeFileSync(path.join(OUT, `${LABEL}-${OP}.json`), JSON.stringify(refusal, null, 2))
+    throw error
+  }
+  meta.fixtureProbes = fixtureProbes
   const rows = []
   for (let rep = 1; rep <= REPS; rep += 1) {
     try {
