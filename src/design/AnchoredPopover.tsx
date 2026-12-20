@@ -12,6 +12,7 @@ import {
 import { resolveAnchoredPopoverPlacement, type AnchoredPopoverAlign, type AnchoredPopoverSide } from './anchoredPopoverPlacement'
 
 /** 锚定浮层的唯一位置跟踪入口（禁止开启 `animationFrame` 逐帧轮询，见 `popoverTracking.structure.test.ts`）。 */
+// eslint-disable-next-line react-refresh/only-export-components -- 浮层 autoUpdate 唯一导入点由 popoverTracking.structure.test.ts 锁在本文件
 export function trackAnchoredPopover(
   anchor: Parameters<typeof autoUpdate>[0],
   floating: Parameters<typeof autoUpdate>[1],
