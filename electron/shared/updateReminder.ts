@@ -191,17 +191,39 @@ export function dialogDigest(notes: readonly VersionNotes[], locale: UpdateLocal
   };
 }
 
+const mergeFixes = (primary?: readonly string[], existing?: readonly string[]): string[] =>
+  [...new Set([...(primary ?? []), ...(existing ?? [])])];
+
 /** Attach only to the version the updater actually offered, even when Atom omitted its notes. */
 export function withReleaseShowcase(notes: VersionNotes[], version: string, input: unknown): VersionNotes[] {
   const showcase = publishedShowcase(input, version);
   if (!showcase) return notes;
   const current = notes.find((item) => item.version === version);
+  const mergedShowcase: ReleaseShowcase = {
+    ...showcase,
+    telemetryFixes: {
+      zh: mergeFixes(showcase.telemetryFixes.zh, current?.zh.telemetryFixes),
+      en: mergeFixes(showcase.telemetryFixes.en, current?.en.telemetryFixes),
+    },
+  };
   const digest = (locale: UpdateLocale): LocaleDigest => ({
-    title: showcase.hero[locale].headline, groups: showcase.improvements[locale],
-    hiddenGroups: 0, telemetryFixes: showcase.telemetryFixes[locale],
+    title: mergedShowcase.hero[locale].headline, groups: mergedShowcase.improvements[locale],
+    hiddenGroups: 0, telemetryFixes: mergedShowcase.telemetryFixes[locale],
   });
-  return [{ version, showcase, platforms: current?.platforms ?? null, zh: digest("zh"), en: digest("en") },
+  return [{ version, showcase: mergedShowcase, platforms: current?.platforms ?? null, zh: digest("zh"), en: digest("en") },
     ...notes.filter((item) => item.version !== version)];
+}
+
+/** Upgrade a version's entry to the bundled showcase while preserving telemetryFixes and skipped releases. */
+export function resolveWhatsNewReleases(
+  version: string,
+  notes: readonly VersionNotes[],
+  bundled?: VersionNotes,
+): VersionNotes[] {
+  if (!bundled || bundled.version !== version) return [...notes];
+  if (bundled.showcase) return withReleaseShowcase([...notes], version, bundled.showcase);
+  if (!notes.some((entry) => entry.version === version)) return [bundled, ...notes];
+  return [...notes];
 }
 
 /** One projection for pre-install, first run and About. Never duplicate the current Markdown digest. */
