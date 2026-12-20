@@ -61,7 +61,7 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
     expect(unknown.recoveryAction).toBe("feedback");
   });
 
-  it("guides document_position_unavailable toward reading/writing full script and preserves targetSurface inference", () => {
+  it("guides document_position_unavailable toward a fresh selection without widening edits", () => {
     const docPos = projectForModel({
       code: "document_position_unavailable",
       toolName: "insert_at_cursor",
@@ -70,6 +70,8 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
     expect(docPos.targetSurface).toBe("creation");
     expect(docPos.nextAction).toContain("read_script");
     expect(docPos.nextAction).toContain("write_script");
+    expect(docPos.nextAction).toContain("select the text");
+    expect(docPos.nextAction).not.toContain("append/replace");
 
     expect(inferTargetSurfaceForTool("edit_timeline")).toBe("preview");
     expect(inferTargetSurfaceForTool("create_canvas_nodes")).toBe("generation");
