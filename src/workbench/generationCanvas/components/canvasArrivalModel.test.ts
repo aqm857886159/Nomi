@@ -72,7 +72,7 @@ describe('seen / bounds', () => {
 // 生成框被挡（2026-12-20 #2005 第 3 轮）：程序不挪画布、生成框钉在节点下方被挡就挡；生成框不在空地里时同一颗胶囊说「生成面板在…」。
 describe('composer hint: when to watch, which side', () => {
   const square = { ...node('n', 0, 0), size: { width: 340, height: 340 } } as GenerationCanvasNode
-  const portrait = { ...square, result: { type: 'image', url: 'nomi-local://r.png' }, meta: { imageWidth: 1024, imageHeight: 1792 } } as GenerationCanvasNode
+  const portrait: GenerationCanvasNode = { ...square, result: { id: 'r', type: 'image', url: 'nomi-local://r.png', createdAt: 1 }, meta: { imageWidth: 1024, imageHeight: 1792 } }
 
   it('watches a node that was just created and selected (not revealed by the derive path)', () => {
     expect(nextComposerWatch(null, square, true)?.armed).toBe(true)

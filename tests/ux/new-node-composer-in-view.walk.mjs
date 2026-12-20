@@ -31,6 +31,8 @@ import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 import { findNodeHitPoint, readCanvasViewport, sameCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { screenshotSettled } from './_assert.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { addCanvasNode, canvasAddBar, CANVAS_ADD_BAR, newProjectEntry, switchWorkspace } from './_shell.mjs'
 
 const MEASURE_ONLY = process.env.NOMI_WALK_MEASURE_ONLY === '1'
@@ -68,11 +70,9 @@ const EDGE_HINT_BOARD = 'canvas.edge-hint'
 const EDGE_HINT_ASSERT = `board:WindowNarrow/${EDGE_HINT_BOARD}`
 const IMPORT_INPUT = 'input[type="file"][accept="image/*,video/*"]'
 const IMPORT_FIXTURE = path.join(repoRoot, 'tests/ux/fixtures/test-upload.png')
-// 「生成面板在…」的两轨文案（src/i18n/locales/generationCommon.ts canvas.arrival.composer）。
-const COMPOSER_HINT_TEXT = {
-  'zh-CN': { down: '生成面板在下方', up: '生成面板在上方', left: '生成面板在左侧', right: '生成面板在右侧' },
-  en: { down: 'Generation panel below', up: 'Generation panel above', left: 'Generation panel to the left', right: 'Generation panel to the right' },
-}
+// 「生成面板在…」的两轨文案按键从词典取（generationCommon.canvas.arrival.composer.*），走查不另抄一份。
+const COMPOSER_HINT_TEXT = Object.fromEntries(['zh-CN', 'en'].map((locale) => [locale,
+  Object.fromEntries(['down', 'up', 'left', 'right'].map((side) => [side, uiText(locale, `generationCommon.canvas.arrival.composer.${side}`)]))]))
 
 // 落点给底栏留的「刚建出来的高度」：数只在 composerCanvasPlacement.ts 里写一处，走查读源码里的常量。
 const placementSource = fs.readFileSync(path.join(repoRoot, 'src/workbench/generationCanvas/nodes/composerCanvasPlacement.ts'), 'utf8')
@@ -293,7 +293,7 @@ async function checkImport(win, tag) {
   const countBefore = await win.locator(NODE).count()
   const before = await readCanvasViewport(win)
   await win.locator(IMPORT_INPUT).first().setInputFiles(IMPORT_FIXTURE)
-  await win.waitForFunction(({ node, n }) => document.querySelectorAll(node).length > n, { node: NODE, n: countBefore }, { timeout: 15000 }).catch(() => {})
+  await win.waitForFunction(({ node, n }) => document.querySelectorAll(node).length > n, { node: NODE, n: countBefore }, { timeout: stationTimeout({ operations: 1 }) }).catch(() => {})
   await win.waitForTimeout(900)
   const after = await readCanvasViewport(win)
   const count = await win.locator(NODE).count()
