@@ -113,12 +113,13 @@ try {
     timeline.push({ t, ...snapshot })
     await win.screenshot({ path: path.join(shots, `t${String(t).padStart(6, '0')}ms.png`) })
     if (i % 8 === 0) log(`  t=${t}ms`, JSON.stringify(snapshot))
-    if (snapshot.nodes >= 2 && snapshot.waiting === 0 && snapshot.media.img + snapshot.media.video >= 2 && t > 4000) break
+    if (snapshot.nodes >= 2 && snapshot.media.img + snapshot.media.video >= 2 && !snapshot.waiting && t > 4000) break
     await win.waitForTimeout(120)
   }
 
   await win.waitForTimeout(3000)
   await win.screenshot({ path: path.join(shots, 'zz-settled.png') })
+  const mediaProof = await proveProbe(win.locator('[data-node-id] img, [data-node-id] video'), '导入节点已有图片或视频')
   const final = await probe()
   log('FINAL', JSON.stringify(final))
   const events = await win.evaluate(() => window.__importEvents || [])
@@ -145,7 +146,7 @@ try {
     revealRatioMonotonic: [...perCard.values()].every((series) => series.every((r, i) => i === 0 || r >= series[i - 1])),
     revealCellsTrackRatio: withReveal.every((f) => f.reveal.every((r) => !r.total || Math.abs(r.cells - Math.round(r.ratio * r.total)) <= 1)),
     revealReachedFull: ratios.some((r) => r >= 0.999),
-    settledHasNoOverlay: final.waiting === 0 && final.importing === 0,
+    settledHasNoOverlay: !final.waiting && !final.importing,
     settledHasRealMedia: final.media.img + final.media.video >= 2,
     skeletonFlashFrames: timeline.filter((f) => f.skeleton > 0).map((f) => f.t),
     ratios,
@@ -162,6 +163,9 @@ try {
   check(verdict.revealRatioMonotonic, '同一张卡的渐显比例回退过——马赛克必须只增不减')
   check(verdict.revealCellsTrackRatio, '画出来的格子数对不上进度比例——渐显不是由「已拷贝字节 / 总字节」驱动的')
   check(verdict.settledHasNoOverlay, '导入完成后覆盖层还挂着（媒体被遮住）')
+  await expectAbsent(win.locator('[data-generation-waiting], [data-generating-placement="import"]'), {
+    provenBy: mediaProof, message: '导入完成后等待层和导入层都应持续消失',
+  }).catch((error) => failures.push(String(error.message || error)))
   check(verdict.staticGridWithoutMotion === true, '导入中没看到静止灰格，或者灰格在动')
   // 探针活性：导入结束后那张卡上不该再有「导入中」标签。基线取自过程中——
   // timeline 里确实出现过带文本的标签，证明这个选择器测得到东西，不是空洞的「没看到」。

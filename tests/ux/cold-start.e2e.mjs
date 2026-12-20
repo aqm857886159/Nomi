@@ -6,6 +6,8 @@
 //
 // 用法：node tests/ux/cold-start.e2e.mjs
 import { launchNomiApp } from "./_launchApp.mjs";
+import { newProjectEntry } from "./_shell.mjs";
+import { expectAbsent, proveProbe } from "./_assert.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -45,6 +47,7 @@ try {
 
   // CS0：确认确实是全新安装——项目库为空、模型目录零文本模型。
   // 经主进程桥 window.nomiDesktop.modelCatalog 读（built dist 下可用；不走 dev-only 的 /src import）。
+  const libraryProof = await proveProbe(newProjectEntry(win), "冷启动项目库已有新建入口");
   const initial = await win.evaluate(async () => {
     let textModels = -1;
     try {
@@ -55,7 +58,8 @@ try {
     return { textModels, projectCards };
   });
   console.log(`\n── 冷启动初始状态 ──\n  文本模型数=${initial.textModels}，项目卡数=${initial.projectCards}`);
-  check("全新安装：项目库为空（0 张项目卡）", initial.projectCards === 0, `projectCards=${initial.projectCards}`);
+  await expectAbsent(win.locator("[data-project-card]"), { provenBy: libraryProof, message: "全新安装：项目库为空（0 张项目卡）" });
+  check("全新安装：项目库为空（0 张项目卡）", !initial.projectCards, `projectCards=${initial.projectCards}`);
   check("全新安装：模型目录查询成功", initial.textModels >= 0, `textModels=${initial.textModels}`);
 
   // CS1：空库直接落标准项目库页——动作卡片「新建空白项目 / 打开已有文件夹」可见可点。

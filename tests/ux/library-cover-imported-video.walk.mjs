@@ -12,7 +12,7 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { screenshotSettled } from './_assert.mjs'
+import { expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import ffmpegPath from 'ffmpeg-static'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 const root = makeTempDir('nomi-cover-walk-')
@@ -150,8 +150,10 @@ try {
   assert(true, '图片项目封面 <img> 正常加载（naturalWidth > 0）')
 
   // ③ 整页无「加载失败」占位
-  const failedCount = await win.getByText('加载失败', { exact: false }).count()
-  assert(failedCount === 0, '项目库页面没有任何「加载失败」字样')
+  await expectAbsent(win.getByText('加载失败', { exact: false }), {
+    provenBy: await proveProbe(imageCard, '项目库图片封面卡已挂载'),
+    message: '项目库页面没有任何「加载失败」字样',
+  })
 
   await screenshotSettled(win, { path: path.join(outDir, '1-library-covers.png') })
   console.log(`\n✅ 项目库封面走查通过（${passed} 项断言）\n   截图：${outDir}`)

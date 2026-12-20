@@ -724,7 +724,10 @@ async function runLocalePass(locale, scheme) {
           expect(quoteText, `${tag}/${scenario.id} 原话应标明是服务商说的`).toContain(uiText(locale, 'generationCommon.error.providerMessage').trim())
           expect(quoteText, `${tag}/${scenario.id} 原话应是服务商的原句`).toContain(scenario.providerQuote)
         } else {
-          expect(await quote.count(), `${tag}/${scenario.id} 这一类不在卡片正文摆原话`).toBe(0)
+          await expectAbsent(quote, {
+            provenBy: await proveProbe(errorSurface, `${tag}/${scenario.id} 错误卡已挂载`),
+            message: `${tag}/${scenario.id} 这一类不在卡片正文摆原话`,
+          })
         }
         assertNoRawProtocolOrStack(visibleErrorText, `${tag}/${scenario.id} 错误卡`)
         for (const forbidden of [...scenario.forbiddenCardTokens, String(deadPort), String(provider.port), secretPrompt]) {

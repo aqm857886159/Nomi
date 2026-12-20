@@ -692,7 +692,8 @@ try {
   // Run row by its stable task id when another production Run (such as C9b's
   // ignored baseline gate) currently owns that card, then reopen the panel.
   let productionCard = taskPanel.locator('[data-production-task-card]').filter({ hasText: text('generationCommon.production.status.roughCutReady') }).first()
-  if (await productionCard.count() === 0) {
+  await proveProbe(taskPanel, 'C12 任务中心已打开')
+  if (!(await productionCard.isVisible())) {
     const semanticRunRow = taskPanel.locator(`[data-task-id="production-run:${operationId}"]`).first()
     await semanticRunRow.waitFor({ timeout: 20_000 })
     await semanticRunRow.click()

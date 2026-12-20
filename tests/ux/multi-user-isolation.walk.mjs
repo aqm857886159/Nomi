@@ -18,7 +18,7 @@ import {
   dismissSplashIfPresent,
   createBlankProject,
 } from '../../evals/lib/isoApp.mjs'
-import { screenshotSettled } from './_assert.mjs'
+import { expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { setAppLanguage, readAppLanguage } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
@@ -82,13 +82,15 @@ try {
 
   // ② User B 切英文
   console.log('\n▶ User B 切换到 English…')
+  const zhTab = winB.getByRole('button', { name: '创作', exact: true })
+  const zhTabProof = await proveProbe(zhTab, 'B 切换语言前有中文创作入口')
   await switchToEnglish(winB)
   const bLangEn = await readAppLanguage(winB, 'B 读语言')
   const bCreateEn = await winB.getByRole('button', { name: 'Create', exact: true }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
   const bGenerateEn = await winB.getByRole('button', { name: 'Generate', exact: true }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
-  const bZhTabGone = await winB.getByRole('button', { name: '创作', exact: true }).count()
+  await expectAbsent(zhTab, { provenBy: zhTabProof, message: 'B 切换英文后创作入口不再显示中文' })
   check('B 切到英文（语言分段=en）', bLangEn === 'en', `lang=${bLangEn}`)
-  check('B 工作台 tab 翻成英文（Create/Generate 出现、创作消失）', bCreateEn && bGenerateEn && bZhTabGone === 0, `Create=${bCreateEn ? 1 : 0} Generate=${bGenerateEn ? 1 : 0} 创作=${bZhTabGone}`)
+  check('B 工作台 tab 翻成英文（Create/Generate 出现、创作消失）', bCreateEn && bGenerateEn, `Create=${bCreateEn ? 1 : 0} Generate=${bGenerateEn ? 1 : 0}`)
   await screenshotSettled(winB, { path: path.join(shotsDir, 'B-01-en-workbench.png') })
 
   // ③ 隔离交叉验证（多用户核心）

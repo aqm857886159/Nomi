@@ -104,11 +104,13 @@ const solidButtons = (locator) => locator.evaluate((root) => {
     const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data
     return { r, g, b, a: a / 255 }
   }
-  return [...root.querySelectorAll('button')].filter((button) => {
+  const buttons = [...root.querySelectorAll('button')]
+  if (!buttons.length) throw new Error('测量实心按钮时容器内没有按钮')
+  return buttons.filter((button) => {
     if (!button.getBoundingClientRect().width) return false
     const { r, g, b, a } = rgba(getComputedStyle(button).backgroundColor)
     return a > 0.5 && (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.3
-  }).length
+  }).map((button) => button.getAttribute('aria-label') || button.textContent.trim())
 })
 
 // 文字对比度（WCAG）：文字色叠在它真实落上的底色上（逐层往上找背景、按 alpha 合成）。★9 第 7 条「卡面、文字 ≥4.5」的量具。
@@ -195,7 +197,8 @@ try {
   await expect(toolbar('prompts').locator('[data-prompt-new]'), 'board:LibraryMine/mine.new').toBeEnabled()
   await expect(segment, 'board:LibraryMine/mine.type-segment').toBeVisible()
   await expect(promptSearch, 'board:LibraryMine/mine.search').toBeVisible()
-  expect(await solidButtons(libraryMain), '提示词库页上出现了实心按钮').toBe(0)
+  await proveProbe(libraryMain.locator('[data-prompt-new]'), '提示词库内有新建按钮')
+  expect(await solidButtons(libraryMain), '提示词库页上出现了实心按钮').toEqual([])
 
   // 左侧分类常驻三段：全部 / 我的；内置（表情预设、效果各组）；公开库（各来源）；都带计数。
   const nav = page.locator('[data-library-category-nav]')
@@ -293,7 +296,7 @@ try {
   await expect(copy).toHaveAttribute('aria-label', zh('libraries.prompt.preview.copyAria'))
   await clickOrFail(copy, '点复制')
   await expect(copy).toHaveAttribute('aria-label', zh('libraries.prompt.preview.copied'))
-  expect(await solidButtons(detail), '提示词详情不止一个实心主按钮').toBe(1)
+  expect(await solidButtons(detail), '提示词详情不止一个实心主按钮').toHaveLength(1)
   await shot('prompt-detail-zh-light')
   const detailProof = await proveProbe(detail, '人物三视图详情已打开')
   await clickOrFail(detail.locator('[data-prompt-detail-close]'), '关详情')
@@ -367,7 +370,8 @@ try {
   // 项目库页上没开项目：「新建」（用 AI 写）禁用并说原因（真机 J-01：以前芯片漏进下一个新建的项目）。
   await expect(newSkill).toBeDisabled()
   await expect(newSkill).toHaveAttribute('title', zh('libraries.layout.needsProject'))
-  expect(await solidButtons(libraryMain), '技能库页上出现了实心按钮').toBe(0)
+  await proveProbe(libraryMain.locator('[data-skill-new]'), '技能库内有新建按钮')
+  expect(await solidButtons(libraryMain), '技能库页上出现了实心按钮').toEqual([])
 
   const skillNav = page.locator('[data-library-category-nav]')
   await expect(skillNav, 'board:SkillLibrary/skill-lib.category-nav').toBeVisible()
@@ -497,7 +501,7 @@ try {
   await expect(addToChat).toHaveText(zh('libraries.skill.addToChat'))
   await expect(addToChat).toBeDisabled()
   await expect(addToChat).toHaveAttribute('title', zh('libraries.layout.needsProject'))
-  expect(await solidButtons(skillDetail), '技能详情不止一个实心主按钮').toBe(1)
+  expect(await solidButtons(skillDetail), '技能详情不止一个实心主按钮').toHaveLength(1)
   await shot('skill-detail-zh-light')
   // 只关详情、不关库：Esc 之后库还在。
   await dismissDetail(skillDetail, '跨镜一致性详情')

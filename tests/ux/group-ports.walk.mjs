@@ -114,13 +114,9 @@ check('点组框 = 选中全部成员（组工具条出现）', (await win.locat
 check('工具条有「生成整组」', /生成整组/.test(selectedText || ''), String(selectedText))
 
 // 反并行版断言：整屏只应有**一个**「生成」动作，组标签上不许再挂第二个。
-const generateAffordances = await win.evaluate(() => ({
-  onGroupLabel: document.querySelectorAll('[data-group-run]').length,
-}))
-console.log('  → 同屏生成动作:', JSON.stringify(generateAffordances))
-check('组标签上没有第二个运行钮（并行版已删，防复发）', generateAffordances.onGroupLabel === 0, JSON.stringify(generateAffordances))
-// 批量生成只剩组工具条上的「生成整组」：旧的框选浮条（含「生成选中 N 个」）选中整组时不出现。
 const groupToolbarProof = await proveProbe(win.locator('[data-group-toolbar="true"]'), '组工具条在屏上（证明同屏探针是活的）')
+await expectAbsent(win.locator('[data-group-run]'), { provenBy: groupToolbarProof, message: '组标签上没有第二个运行钮（并行版已删，防复发）' })
+// 批量生成只剩组工具条上的「生成整组」：旧的框选浮条（含「生成选中 N 个」）选中整组时不出现。
 await expectAbsent(win.locator('.generation-canvas-v2__selection-toolbar'), { provenBy: groupToolbarProof, message: '选中整组后不出旧的框选浮条' })
 check('同屏只有一个批量生成入口「生成整组」', (await win.getByRole('button', { name: '生成整组', exact: true }).count()) === 1)
 {

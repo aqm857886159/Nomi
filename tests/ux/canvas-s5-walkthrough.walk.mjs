@@ -16,7 +16,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, expectVisible, screenshotSettled } from './_assert.mjs'
+import { expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { findCanvasBlankPoint, findNodeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasAddBar, canvasFitViewButton, newProjectEntry, addCanvasNode, switchWorkspace } from './_shell.mjs'
 
@@ -111,9 +111,8 @@ async function addNode(kind) {
   await getWin().waitForTimeout(700)
 }
 
-async function edgeCount() {
-  return getWin().evaluate(() => document.querySelectorAll('.react-flow__edge, .generation-canvas-v2__edge-path').length)
-}
+const edges = () => getWin().locator('.react-flow__edge, .generation-canvas-v2__edge-path')
+const edgeCount = () => edges().count()
 
 const pageErrors = []
 _initialWin.on('pageerror', (error) => pageErrors.push(String(error)))
@@ -225,8 +224,10 @@ try {
   )
 
   // ── 步骤 04：再建一个节点并连线（edge 出现）──────────────────────────
+  const nodeProof = await proveProbe(getWin().locator('.generation-canvas-v2-node'), '连线前画布上已有节点')
+  await expectAbsent(edges(), { provenBy: nodeProof, message: '连线前画布上没有边' })
   const edgesBefore = await edgeCount()
-  assert(edgesBefore === 0, '连线前画布上没有边', String(edgesBefore))
+  assert(!edgesBefore, '连线前画布上没有边', String(edgesBefore))
   await addNode('video')
   await getWin().waitForTimeout(500)
   nodes = await nodeInfo()

@@ -244,8 +244,10 @@ try {
     for (const [i, id] of readyNodeIds.entries()) {
       const node = win.locator(`[data-node-id="${id}"]`)
       // The minimum zoom can leave the last row below the viewport after the timeline opens.
-      if (await node.count() === 0) {
-        const stage = await win.locator('.generation-canvas-v2__stage').boundingBox()
+      const canvas = win.locator('.generation-canvas-v2__stage')
+      await expect(canvas, '定位镜头前画布舞台可见').toBeVisible()
+      if (!(await node.isVisible())) {
+        const stage = await canvas.boundingBox()
         await win.mouse.move(stage.x + stage.width / 3, stage.y + stage.height * 0.75)
         await win.mouse.down({ button: 'middle' })
         await win.mouse.move(stage.x + stage.width / 3, stage.y + stage.height * 0.25, { steps: 12 })

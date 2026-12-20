@@ -31,7 +31,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
 import { createAgentRuntimeFixture, FIXTURE_IMAGE_MODEL } from './agent-runtime-fixture.mjs'
-import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectVisible, screenshotSettled } from './_assert.mjs'
+import { DEFAULT_TIMEOUT_MS, clickOrFail, expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 // 等待上限一律从 `_station-budget.mjs` 派生（R18/check:test-waits）：本文件不写任何硬闹钟数字，
 // 「一次本地操作 15s、一条要过 runner 的链 2×15s」是全仓共用的那一把尺子，改预算只改那一处。
 import { stationTimeout } from './_station-budget.mjs'
@@ -161,8 +161,10 @@ try {
   await expect(aspectMarker, '选完 9:16 后标题行没有把整片默认换过去')
     .toHaveAttribute('data-storyboard-aspect-default', '9:16', { timeout: DEFAULT_TIMEOUT_MS })
   // 每一行都只是"继承"——一行覆盖胶囊都不该冒出来（继承是读时算的，不是抄进每一行）。
-  const overrideChips = await win.locator('[data-storyboard-aspect-override]').count()
-  if (overrideChips !== 0) failures.push(`整片改画幅后不该出现行覆盖胶囊，实为 ${overrideChips} 枚`)
+  await expectAbsent(win.locator('[data-storyboard-aspect-override]'), {
+    provenBy: await proveProbe(win.locator('[data-storyboard-row="1"]'), '整片改画幅后镜 1 已挂载'),
+    message: '整片改画幅后不该出现行覆盖胶囊',
+  }).catch((error) => failures.push(error.message))
   await snap('02-film-aspect-set.png')
 
   // ── 3. 行内「生成」真跑（fixture 零额度）：materialize → runner ──

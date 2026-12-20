@@ -298,7 +298,11 @@ try {
   await openImage()
   await expect.poll(() => JSON.stringify(readNode('image').meta.whiteboardState.texts)).toBe(JSON.stringify(beforeSave.texts))
   check('reopen restores text and transforms', JSON.stringify(readNode('image').meta.whiteboardState.sceneTransforms) === JSON.stringify(beforeSave.sceneTransforms))
-  check('legacy annotation data is ignored and kept in the saved file', JSON.stringify(readNode('image').meta.whiteboardAnnotations) === JSON.stringify(legacyAnnotations) && await editor.getByLabel('Brighten this region').count() === 0)
+  await expectAbsent(editor.getByLabel('Brighten this region'), {
+    provenBy: await proveProbe(editor, 'inline editor is mounted after reopening'),
+    message: 'legacy annotation controls stay absent after reopening',
+  })
+  check('legacy annotation data is ignored and kept in the saved file', JSON.stringify(readNode('image').meta.whiteboardAnnotations) === JSON.stringify(legacyAnnotations))
   await action('done').click()
   await expectAbsent(editor, { provenBy: editorProbe })
   await expect.poll(() => readNode('image').history.length).toBe(2)

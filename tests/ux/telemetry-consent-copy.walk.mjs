@@ -6,7 +6,7 @@
 //       EVIDENCE_DIR=<目录> 指定截图落点
 import { launchNomiApp } from './_launchApp.mjs'
 import { createAgentRuntimeFixture } from './agent-runtime-fixture.mjs'
-import { createBlankProject, ensureAgentPanelOpen } from './_shell.mjs'
+import { AGENT_PANEL, createBlankProject, ensureAgentPanelOpen } from './_shell.mjs'
 import { expect, expectAbsent, proveProbe, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -63,7 +63,10 @@ for (const spec of LOCALES) {
     await createBlankProject(win)
     await ensureAgentPanelOpen(win)
     const card = win.locator('[data-v4-block="consent"]').first()
-    await expect(card, '全新空白首屏不该立即弹出同意卡').toHaveCount(0)
+    await expectAbsent(card, {
+      provenBy: await proveProbe(win.locator(AGENT_PANEL), '空白项目的 Agent 面板已挂载'),
+      message: '全新空白首屏不该立即弹出同意卡',
+    })
     await win.evaluate(() => {
       localStorage.setItem('nomi:checklist:v1', JSON.stringify({ model: false, storyboard: false, generated: true, exported: false }))
       window.dispatchEvent(new StorageEvent('storage', { key: 'nomi:checklist:v1' }))

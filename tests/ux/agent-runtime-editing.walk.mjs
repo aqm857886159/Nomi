@@ -86,7 +86,10 @@ try {
   // safe-auto applies reversible local edits without an extra approval; disk receipts prove authority.
   await recorded(appendFollowup.received, 'auto-applied document tool result')
   await expect(win.locator(CREATION_PANEL)).toContainText('F_DOC_DONE')
-  await expect(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"]`)).toHaveCount(0)
+  await expectAbsent(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"]`), {
+    provenBy: await proveProbe(win.locator(`${CREATION_PANEL} ${COMPOSER}`), '创作面板输入框已挂载'),
+    message: '回复落地后输入框退出运行态',
+  })
   await expect(document).toContainText(APPEND)
   expect((await document.innerText()).split(APPEND), '自动落也只能落一次，不许重放成两段').toHaveLength(2)
   await expect.poll(async () => JSON.stringify(requireCurrentPersistedWorkbenchDocument(await readProject(win, projectId))),
@@ -267,7 +270,10 @@ try {
   expect(resumedEvidence.authorities).toHaveLength(1)
   expect(readProjectAgentProposalReceipt(projectRoot)).toMatchObject({ lifecycle: 'undone', proposalId })
   await expect(win.locator(CREATION_PANEL)).toContainText('F_RESTORED')
-  await expect(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"]`)).toHaveCount(0)
+  await expectAbsent(win.locator(`${CREATION_PANEL} ${COMPOSER}[data-mode="running"]`), {
+    provenBy: await proveProbe(win.locator(`${CREATION_PANEL} ${COMPOSER}`), '创作面板输入框已挂载'),
+    message: '回复落地后输入框退出运行态',
+  })
   const assistantBubbles = win.locator(`${CREATION_PANEL} ${ASSISTANT_MESSAGE}`)
   await expect(assistantBubbles).toHaveCount(4)
   await expect(assistantBubbles.nth(0), 'A resumed reply must not overwrite an older bubble with the same ID').toContainText('F_DOC_DONE')

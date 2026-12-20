@@ -153,7 +153,8 @@ try {
   check(true, '不变量成立：elicitation 客户端确认多镜/单镜计划时 0 张 GUI 卡')
   await win.screenshot({ path: path.join(shotsDir, '02-elicitation-no-card.png') })
   const cardCount = await gateCard.count()
-  check(cardCount === 0, `确证 GUI 卡计数 = 0（实测 ${cardCount}）`)
+  check(!cardCount, `确证 GUI 卡计数 = 0（实测 ${cardCount}）`)
+  await expectAbsent(gateCard, { provenBy: probe, message: '截图后仍不应弹出 GUI 确认卡' })
 
   console.log(`\nELICITATION-FIRST PASS: ${passed} 断言；elicitation 抢先接管，0 GUI 卡，生成进入 execute。`)
   console.log('  截图 →', shotsDir)
