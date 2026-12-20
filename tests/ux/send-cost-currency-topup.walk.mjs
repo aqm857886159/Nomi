@@ -329,11 +329,12 @@ try {
       await pickModel(/^Seedance 2\.0$/, 'Seedance 2.0')
       await setParam('resolution', '1080p')
       await setParam('duration', 15)
-      const fullCost = '53.16'
+      // 积分也带「≈」（用户 12-20 拍板，同上）。
+      const fullCost = '≈53.16'
       await expect(unitBtn).toHaveText(fullCost, { timeout: stationTimeout() })
       if (locale === 'zh-CN') {
         const modeChipText = (await composer.locator('[data-bar-segment="model-params"] button[aria-haspopup="listbox"]').nth(1).innerText()).trim()
-        assert(modeChipText.length > 0, `zh-CN mode chip stays visible alongside compact 53.16 pill (got "${modeChipText}")`)
+        assert(modeChipText.length > 0, `zh-CN mode chip stays visible alongside compact ≈53.16 pill (got "${modeChipText}")`)
         rec.zhModeChipWithLongestCredits = modeChipText
       }
 
