@@ -14,10 +14,10 @@
       "rule": "只写我们独有的领域；通用能力默认接入现成的，自写进 self-written.json，理由只认领域约束；能力按通用场景做在同一份内核上，不按供应商复制第二套实现；新设计与改动第一天就走源头无错（Impossible by Construction）：在 TS 类型、Schema、UI/Agent 共用内核或组件唯一宿主上让非法状态、重复渲染与双轨分叉物理上造不出来，禁止用下游报错分支或重试代替源头同核防呆。登记不是一劳永逸：评估中（under-review）有期限，过期后再碰它的文件就拦，新登记不超过 30 天、最多续一次；已登记的自写通用能力 30 天内第 2 个 fix 就回头评估接入现成方案；已替换的条目（to-replace 的文件都没了）要删。",
       "disease": "agent 默认爱造轮子；通用能力被写成供应商专用",
       "enforcement": [
-        "gate:check:self-written(新增未认领模块 + 评估到期真拦 + 已替换要删登记)",
+        "gate:check:self-written(未登记、到期、已替换、行数上限)",
         "gate:scripts/check-direction-trailer.mjs(自写登记连修第 2 次要带点名该登记的复盘)",
         "coordinator-tool:scripts/self-written-review.mjs(排版本计划时跑，到期清单给用户看)",
-        "gate:check:pr-judgement(先查别人：新增或改动自写登记表必查 ≥3 条出处)",
+        "gate:check:pr-judgement(先查别人：改登记或通用代码净增须引开源代码)",
         "hook:self-check(先查别人块)"
       ],
       "evidence": "CI 里 check:self-written / prior-art 有红记录；用户纠正过「先接入再自写」",

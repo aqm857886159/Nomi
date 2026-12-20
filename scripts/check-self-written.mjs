@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 门岗：自写登记表（P0「只写我们独有的」）。判据住在 scripts/self-written-lib.mjs，本文件只负责读盘与报红。
+// 门岗：自写登记表（P0「只写我们独有的」）。路径与登记规则见 self-written-lib.mjs，容量上限在这里与可信 base 对比。
 //
 // 一句话：diff（merge-base..HEAD）里在 src/ 或 electron/ **新增**的代码文件，不在 domainRoots 里、
 // 也没有被任何 entry 认领，就报。`enforceFrom` 之前只出警告，之后阻断合并（日期写在登记表里，由门岗读）。
@@ -15,8 +15,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { gitPaths } from './lib/gitPaths.mjs'
-import { SELF_WRITTEN_FILE, evaluateSelfWritten, parseNumstatZ, staticPrefixOf } from './self-written-lib.mjs'
+import { countTextLines, gitPaths, trackedFiles } from './lib/gitPaths.mjs'
+import { SELF_WRITTEN_FILE, evaluateSelfWritten, isProductionCode, parseNumstatZ, selfWrittenScope, staticPrefixOf } from './self-written-lib.mjs'
 
 const repoRoot = process.env.SELF_WRITTEN_REPO_ROOT
   || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -28,6 +28,30 @@ function resolveBase() {
     try { git(['rev-parse', '--verify', `${explicit}^{commit}`]); return explicit } catch { /* 往下找 */ }
   }
   try { return git(['merge-base', 'HEAD', 'origin/main']) } catch { return null }
+}
+
+const LOC_FILE = 'scripts/self-written-loc-baseline.json'
+function readLimit(raw) {
+  const maxLoc = JSON.parse(raw)?.maxLoc
+  if (!Number.isSafeInteger(maxLoc) || maxLoc < 0) throw new Error('maxLoc 必须是非负整数')
+  return maxLoc
+}
+
+// capacity 由本门岗负责。首次引入时基线上确实没有该文件才免比较，读失败不能当成首次引入。
+function checkCapacity(registry, base, errors) {
+  const maxLoc = readLimit(fs.readFileSync(path.join(repoRoot, LOC_FILE), 'utf8'))
+  if (!base) throw new Error('拿不到可信 base，无法确认上限是否调大')
+  if (gitPaths(['ls-tree', '--name-only', base, '--', LOC_FILE], { cwd: repoRoot }).length) {
+    const previous = readLimit(git(['show', `${base}:${LOC_FILE}`]))
+    if (maxLoc > previous) errors.push(`${LOC_FILE} 的 maxLoc 从 ${previous} 调大到 ${maxLoc}，只许往下调`)
+  }
+  const { registered, inDomain } = selfWrittenScope(registry)
+  const files = trackedFiles({ cwd: repoRoot, roots: ['src', 'electron'] })
+    .filter((file) => isProductionCode(file) && registered(file) && !inDomain(file))
+  const loc = files.reduce((sum, file) => sum + countTextLines(fs.readFileSync(path.join(repoRoot, file), 'utf8')), 0)
+  const summary = `登记的非领域生产源码 ${files.length} 个文件 · ${loc} 行（上限 ${maxLoc}）`
+  if (loc > maxLoc) errors.push(`${summary}，超出 ${loc - maxLoc} 行，请接入现成实现或删减自写代码`)
+  return summary
 }
 
 const registryPath = path.join(repoRoot, SELF_WRITTEN_FILE)
@@ -45,7 +69,6 @@ try {
 
 const base = resolveBase()
 let added = []
-let baseNote = ''
 let baseRegistry = null
 let changedFiles = null
 let modifiedFiles = []
@@ -71,8 +94,6 @@ if (base) {
     console.error(`✖ 无法统计改动行数（git diff --numstat 失败，fail-closed）：${error instanceof Error ? error.message : String(error)}`)
     process.exit(1)
   }
-} else {
-  baseNote = '（拿不到可信 base，本次不判新增文件——不拿算不出来当通过；登记表形状仍然检查）'
 }
 
 const today = process.env.SELF_WRITTEN_TODAY || new Date().toISOString().slice(0, 10)
@@ -80,6 +101,12 @@ const exists = (file) => fs.existsSync(path.join(repoRoot, staticPrefixOf(file))
 const { errors, warnings, advisories, violations, enforcing } = evaluateSelfWritten({
   registry, added, today, exists, baseRegistry, changedFiles, modifiedFiles,
 })
+let capacity
+try {
+  capacity = checkCapacity(registry, base, errors)
+} catch (error) {
+  errors.push(`${LOC_FILE} 容量检查失败：${error.message}`)
+}
 
 for (const message of warnings) console.warn(`⚠️ [警告期，${registry.enforceFrom} 起阻断] ${message}`)
 for (const advisory of advisories) console.warn(advisory)
@@ -89,4 +116,4 @@ if (errors.length > 0) {
   process.exit(1)
 }
 console.log(`✅ 自写登记门岗：${registry.domainRoots.length} 个领域目录 · ${registry.entries.length} 项登记 · 新增代码文件 ${added.length} 个`
-  + `（${violations.length} 个未认领，${enforcing ? '已进入阻断期' : `警告期至 ${registry.enforceFrom}`}）${baseNote}`)
+  + `（${violations.length} 个未认领，${enforcing ? '已进入阻断期' : `警告期至 ${registry.enforceFrom}`}）· ${capacity}`)

@@ -400,7 +400,7 @@ test('大 PR（超过 300 个文件，GitHub 的 PR diff 给不了）：本地 g
   assert.deepEqual(result.calls, ONLY_PR_VIEW, '远程只剩 gh pr view 一次：不再走 gh pr diff / 文件表 / contents / compare / GraphQL')
   const changes = prChanges({ git: repo.git, base: repo.baseSha, head: repo.headSha })
   assert.equal(changes.files.length, count + 2)
-  assert.deepEqual(changes.files.at(-1), { path: LEDGER, status: 'M', additions: 1, binary: false })
+  assert.deepEqual(changes.files.at(-1), { path: LEDGER, status: 'M', additions: 1, deletions: 1, binary: false })
 })
 
 test('head 对不上：fetch 到的 pull/<n>/head 不是 gh pr view 给的 headRefOid（取数这几秒里 PR 又推了）→ 取数失败，不拿新 head 判旧正文', (t) => {
@@ -433,11 +433,11 @@ test('本地 diff 的格式用参数钉死：仓库里设了 diff.noprefix / dif
   const cleanChanges = prChanges({ git: repo.git, base: repo.baseSha, head: repo.headSha })
   // 先证明基准本身是对的（否则「不变」没有意义）
   assert.deepEqual(cleanChanges.files, [
-    { path: 'docs/中文说明.md', status: 'M', additions: 1, binary: false },
-    { path: 'package.json', status: 'M', additions: 0, binary: false },
-    { path: 'src/workbench/ai/stream.ts', status: 'M', additions: 1, binary: false },
-    { path: `${LEDGER_DIR}/FB-new.json`, status: 'A', additions: 5, binary: false },
-    { path: `${LEDGER_DIR}/FB-old.json`, status: 'D', additions: 0, binary: false },
+    { path: 'docs/中文说明.md', status: 'M', additions: 1, deletions: 0, binary: false },
+    { path: 'package.json', status: 'M', additions: 0, deletions: 1, binary: false },
+    { path: 'src/workbench/ai/stream.ts', status: 'M', additions: 1, deletions: 0, binary: false },
+    { path: `${LEDGER_DIR}/FB-new.json`, status: 'A', additions: 5, deletions: 0, binary: false },
+    { path: `${LEDGER_DIR}/FB-old.json`, status: 'D', additions: 0, deletions: 5, binary: false },
   ])
   assert.equal(cleanChanges.addedByFile.get('src/workbench/ai/stream.ts'), '+export const c = new AbortController()')
   assert.equal(cleanChanges.addedByFile.get('docs/中文说明.md'), '+二')
@@ -463,8 +463,8 @@ test('逃逸账本条目文件改名：文件表里是「旧路径 D + 新路径
   assert.equal(result.code, 1)
   // 内容几乎一样，git 默认会认成改名（R0xx）；钉死 --no-renames 后是一删一增，旧路径不会藏在改名记录里
   assert.deepEqual(prChanges({ git: repo.git, base: repo.baseSha, head: repo.headSha }).files, [
-    { path: `${LEDGER_DIR}/FB-new.json`, status: 'A', additions: 5, binary: false },
-    { path: `${LEDGER_DIR}/FB-old.json`, status: 'D', additions: 0, binary: false },
+    { path: `${LEDGER_DIR}/FB-new.json`, status: 'A', additions: 5, deletions: 0, binary: false },
+    { path: `${LEDGER_DIR}/FB-old.json`, status: 'D', additions: 0, deletions: 5, binary: false },
   ])
 })
 
@@ -881,8 +881,8 @@ test('合并扫描从 git numstat 计行：基线白名单生效、拒绝 PR 自
   assert.match(result.out, /不能在同一 PR 内自行豁免/)
   assert.doesNotMatch(result.out, /机器产出 docs\/(?:registered\.log|binary\.json)/)
   const changes = prChanges({ git: repo.git, base: repo.baseSha, head: repo.headSha })
-  assert.deepEqual(changes.files.find(f => f.path === 'docs/binary.json'), { path: 'docs/binary.json', status: 'A', additions: 0, binary: true })
-  assert.deepEqual(changes.files.find(f => f.path === name), { path: name, status: 'A', additions: 1001, binary: false })
+  assert.deepEqual(changes.files.find(f => f.path === 'docs/binary.json'), { path: 'docs/binary.json', status: 'A', additions: 0, deletions: 0, binary: true })
+  assert.deepEqual(changes.files.find(f => f.path === name), { path: name, status: 'A', additions: 1001, deletions: 0, binary: false })
 
   // 尚未合并本 PR 的旧在途分支（forkSha / headSha 上均无 generated-allowlist.json），基线 main 已有白名单时不误报缺失
   const legacyRepo = prRepo(t, { base: { 'docs/a.md': 'a\n', [allowlist]: null }, head: { 'docs/a.md': 'b\n', 'docs/registered.log': 'row\n'.repeat(1500) } })
