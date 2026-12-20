@@ -8,7 +8,7 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-20-mcp-onboarding-proof.root-cause.json",
   "classCheck": {
@@ -28,5 +28,6 @@
   "context": {
     "kind": "not-context-related",
     "evidence": "Copying the server entry reproduces the authentication failure before any conversation."
-  }
+  },
+  "fixedInPr": 2159
 }
