@@ -214,7 +214,7 @@
         "long-text"
       ],
       "assertions": ["board:ModeBar/bar.model"],
-      "anchor": "未定"
+      "anchor": "[data-board=\"bar.model\"]"
     },
     {
       "id": "bar.model.brand-icon",
@@ -275,7 +275,7 @@
         "long-text"
       ],
       "assertions": ["board:ModeBar/bar.params"],
-      "anchor": "未定"
+      "anchor": "[data-board=\"bar.params\"]"
     },
     {
       "id": "params.panel",

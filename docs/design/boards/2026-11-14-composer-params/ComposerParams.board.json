@@ -115,7 +115,7 @@
         "long-text"
       ],
       "assertions": ["board:ComposerParams/bar.model"],
-      "anchor": "未定"
+      "anchor": "[data-board=\"bar.model\"]"
     },
     {
       "id": "bar.mode",
@@ -142,7 +142,7 @@
         "long-text"
       ],
       "assertions": ["board:ComposerParams/bar.params"],
-      "anchor": "未定"
+      "anchor": "[data-board=\"bar.params\"]"
     },
     {
       "id": "bar.tools",

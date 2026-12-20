@@ -566,7 +566,7 @@ export default function InlineParameterBar({
           placeholder={t('generationCommon.parameters.selectModel')}
           triggerMaxWidth={yielding || neverTruncateModel ? undefined : wrap ? 260 : 200}
           triggerWrap={yielding}
-          boardAnchor={unavailableModel?.retired ? 'retired.node-model-chip' : modelChipBoardAnchor}
+          boardAnchor={unavailableModel?.retired ? 'retired.node-model-chip' : modelChipBoardAnchor ?? 'bar.model'}
           className={modelChipClass}
           triggerBadge={unavailableModel?.retired ? { text: retiredLabel, tone: 'danger' } : undefined}
           value={modelSelectValue}
@@ -601,7 +601,7 @@ export default function InlineParameterBar({
       // 走查锚点同摘要 pill；不是按钮（没有 role、点了什么都不开）。
       data-parameter-summary={text}
       data-parameter-summary-static="true"
-      data-board={summaryBoardAnchor}
+      data-board={summaryBoardAnchor ?? 'bar.params'}
       data-yield-item=""
       title={fullSummaryText}
       aria-label={fullSummaryText}
@@ -617,7 +617,7 @@ export default function InlineParameterBar({
       // 走查锚点：断言得能拿到那串摘要本身，
       // 不能靠中文 aria-label 去找（换个语言就断了）。
       data-parameter-summary={text}
-      data-board={summaryBoardAnchor}
+      data-board={summaryBoardAnchor ?? 'bar.params'}
       data-yield-item=""
       aria-label={t('generationCommon.parameters.generationParameters')}
       aria-expanded={panelOpen}
