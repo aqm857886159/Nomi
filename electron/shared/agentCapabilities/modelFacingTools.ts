@@ -210,14 +210,17 @@ function aliasBoundProperty(values: readonly string[], field: string): JsonSchem
 }
 
 export type McpEffectAnnotations =
-  | Readonly<{ readOnlyHint: true; destructiveHint?: never }>
-  | Readonly<{ destructiveHint: true; readOnlyHint?: never }>
-  | Readonly<{ readOnlyHint: false; destructiveHint: false; openWorldHint: false }>;
+  | (typeof READ_ONLY_ANNOTATIONS & { readonly destructiveHint?: never })
+  | (typeof DESTRUCTIVE_ANNOTATIONS & { readonly readOnlyHint?: never })
+  | typeof LOCAL_EDIT_ANNOTATIONS;
 
+// MCP ignores idempotentHint on reads. No current write guarantees that repeating
+// every supported operation (including append, confirmation and spend) is harmless.
+export const READ_ONLY_ANNOTATIONS = Object.freeze({ readOnlyHint: true, idempotentHint: true } as const);
 export const LOCAL_EDIT_ANNOTATIONS = Object.freeze({
-  readOnlyHint: false, destructiveHint: false, openWorldHint: false,
+  readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: false,
 } as const);
-export const DESTRUCTIVE_ANNOTATIONS = Object.freeze({ destructiveHint: true } as const);
+export const DESTRUCTIVE_ANNOTATIONS = Object.freeze({ destructiveHint: true, idempotentHint: false } as const);
 
 export interface McpProfileTool {
   readonly contractId: string;
@@ -241,7 +244,10 @@ export interface McpProfileTool {
  * 省略 destructiveHint 会让宿主按破坏性写入处理。先判付费和不可逆契约，
  * 再区分只读和本地可逆写入。提示只供宿主分流，租约、委托签名和付费确认仍独立校验。
  */
-export function mcpAnnotationsFor(contract: AnyCapabilityContract): McpProfileTool["annotations"] {
+export function mcpAnnotationsFor(
+  contract: AnyCapabilityContract,
+  verbs: readonly Pick<VerbDeclaration, "effect">[] = [],
+): McpEffectAnnotations {
   if (
     contract.effect === "paid"
     || contract.effect === "destructive"
@@ -250,7 +256,7 @@ export function mcpAnnotationsFor(contract: AnyCapabilityContract): McpProfileTo
   ) {
     return DESTRUCTIVE_ANNOTATIONS;
   }
-  if (contract.effect === "read") return Object.freeze({ readOnlyHint: true as const });
+  if (contract.effect === "read" && verbs.every(verb => !verbMutates(verb.effect))) return READ_ONLY_ANNOTATIONS;
   return LOCAL_EDIT_ANNOTATIONS;
 }
 
@@ -369,7 +375,7 @@ export function projectMcpTool(
   ];
 
   const runtimeInputSchema: JsonSchemaObject = { type: "object", properties, required, additionalProperties: false };
-  const annotations = mcpAnnotationsFor(contract);
+  const annotations = mcpAnnotationsFor(contract, specs);
   return Object.freeze({
     contractId: contract.id,
     name,

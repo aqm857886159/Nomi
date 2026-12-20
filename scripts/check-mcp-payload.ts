@@ -1,10 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createMcpProtocol } from '../electron/capabilityCore/mcpProtocol'
+import { answerPassiveRequest } from '../electron/capabilityCore/mcpPassiveDiscovery'
 import { MCP_TOOL_RESOLVER } from '../electron/capabilityCore/mcpToolCatalog'
-import { measureMcpToolsListPayload, measureMcpToolsListPayloadByLocale } from './mcp-payload.mjs'
 
-type Frame = { result?: unknown }
 const baselinePath = path.resolve('scripts/mcp-payload-baseline.json')
 const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as { maxBytes?: number }
 const maxBytes = baseline.maxBytes
@@ -60,29 +58,22 @@ function assertLedgerExplainsBaseline(toolNames: ReadonlySet<string>): void {
   }
 }
 
-const frames: Frame[] = []
-const protocol = createMcpProtocol({ send: (message) => frames.push(message as Frame), invoke: async () => ({}), isAppOpen: () => false })
+// Measure the entire SDK result including annotations, output schemas and widget metadata.
+async function payloadBytes(locale: 'zh-CN' | 'en'): Promise<number> {
+  const frame = await answerPassiveRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, locale)
+  if (!('result' in frame)) throw new Error('MCP tools/list returned no result')
+  return Buffer.byteLength(JSON.stringify(frame.result))
+}
 
 async function run(): Promise<void> {
-  try {
-    protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} })
-    // 协议层是官方 SDK，处理每一帧都是异步的：让事件循环转到有响应为止（最多几圈）。
-    for (let round = 0; round < 20 && !frames.some((frame) => frame.result !== undefined); round += 1) {
-      await new Promise<void>((resolve) => setImmediate(resolve))
-    }
-    if (!frames.some((frame) => frame.result !== undefined)) throw new Error('MCP tools/list returned no result')
-    const payloadBytesByLocale = measureMcpToolsListPayloadByLocale(MCP_TOOL_RESOLVER.list())
-    const actualBytes = measureMcpToolsListPayload(MCP_TOOL_RESOLVER.list())
-    console.log(`MCP tools/list payload: ${actualBytes} bytes (zh-CN ${payloadBytesByLocale['zh-CN']}, en ${payloadBytesByLocale.en}; ratchet max ${maxBytes})`)
-    assertLedgerExplainsBaseline(new Set((MCP_TOOL_RESOLVER.list() as unknown as { name?: unknown }[])
-      .map((tool) => (typeof tool.name === 'string' ? tool.name : ''))))
-    if (actualBytes > maxBytesValue) {
-      throw new Error(`MCP payload ratchet failed: ${actualBytes} > ${maxBytesValue}`)
-    }
-    console.log('MCP payload ratchet passed: baseline may only decrease')
-  } finally {
-    protocol.dispose()
+  const [zh, en] = await Promise.all([payloadBytes('zh-CN'), payloadBytes('en')])
+  const actualBytes = Math.max(zh, en)
+  console.log(`MCP tools/list payload: ${actualBytes} bytes (zh-CN ${zh}, en ${en}; ratchet max ${maxBytes})`)
+  assertLedgerExplainsBaseline(new Set(MCP_TOOL_RESOLVER.list().map(tool => tool.name)))
+  if (actualBytes > maxBytesValue) {
+    throw new Error(`MCP payload ratchet failed: ${actualBytes} > ${maxBytesValue}`)
   }
+  console.log('MCP payload ratchet passed: baseline may only decrease')
 }
 
 run().catch((error) => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1 })

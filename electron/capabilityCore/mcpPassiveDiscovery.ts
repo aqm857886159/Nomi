@@ -45,16 +45,17 @@ export function catalogServerOptions(locale: ResultLocale): ServerOptions {
 /** tools/list 预声明 _meta.ui 的工具（name 级；nomi_read 整体广告，运行时按 target 决定是否真挂 widget frame）。 */
 export const WIDGET_TOOL_NAMES: ReadonlySet<string> = new Set(['nomi_run_start', 'nomi_read', 'nomi_operation_gate', 'nomi_operation_execute'])
 
-/** 把 tools/list 投成线上形状（字节由特征测试钉死；check:mcp-payload 量的是其中四个字段）。 */
+/** 离线与在线目录共用完整投影。 */
 function projectToolsList(locale: ResultLocale) {
   return MCP_TOOL_RESOLVER.list().map((tool) => {
-    const { name, description, inputSchema } = tool
-    const title = { title: tool.titleByLocale[locale] }
-    const projectedAnnotations = 'annotations' in tool ? tool.annotations : undefined
-    const annotations = projectedAnnotations ? { annotations: projectedAnnotations } : {}
+    const { name, description, inputSchema, outputSchema, annotations } = tool
+    const entry = {
+      name, title: tool.titleByLocale[locale], description, inputSchema,
+      ...(outputSchema && { outputSchema }), annotations,
+    }
     return WIDGET_TOOL_NAMES.has(name)
       ? {
-          name, ...title, description, inputSchema, ...annotations,
+          ...entry,
           _meta: {
             ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI },
             'openai/outputTemplate': NOMI_LIVE_DRAFT_UI_URI,
@@ -62,7 +63,7 @@ function projectToolsList(locale: ResultLocale) {
             'openai/toolInvocation/invoked': locale === 'en' ? 'Nomi updated' : 'Nomi 已更新',
           },
         }
-      : { name, ...title, description, inputSchema, ...annotations }
+      : entry
   })
 }
 

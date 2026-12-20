@@ -255,9 +255,9 @@ describe('MCP surface collapse · equivalence-anchor mapping table', () => {
     // App 级能力不发租约字段：接模型不该先要求用户开一个项目。
     expect((setup.inputSchema as unknown as { properties: Record<string, unknown> }).properties.leaseHandle).toBeUndefined()
     // 撤不回的那一个带 destructiveHint（宿主的硬闸靠它）。
-    expect(MCP_TOOL_RESOLVER.resolve('nomi_remove_provider')!.annotations).toEqual({ destructiveHint: true })
+    expect(MCP_TOOL_RESOLVER.resolve('nomi_remove_provider')!.annotations).toEqual({ destructiveHint: true, idempotentHint: false })
     // 花钱的那一个也带（宿主据此停下来问用户；缺了它，一次真花钱的调用在宿主眼里和一次读一样普通）。
-    expect(MCP_TOOL_RESOLVER.resolve('nomi_try_model')!.annotations).toEqual({ destructiveHint: true })
+    expect(MCP_TOOL_RESOLVER.resolve('nomi_try_model')!.annotations).toEqual({ destructiveHint: true, idempotentHint: false })
   })
 
   it('T15 nomi_project_create ≡ nomi_create_project', () => {
