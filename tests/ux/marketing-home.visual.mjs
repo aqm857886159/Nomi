@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
+import { expectAbsent, proveProbe } from './_assert.mjs'
 
 import { isExpired } from '../../scripts/marketing/community-qr.mjs'
 import { contentByLocale, shared } from '../../scripts/marketing/content.mjs'
@@ -194,11 +195,16 @@ async function auditStandardCase(browser, testCase) {
   assert(
     facts.posterLoaded && (wide
       ? facts.liveFrames === 1 && !facts.filmPlay && !facts.filmLoop
-      : facts.liveFrames === 0 && facts.filmPlay === filmOnDisk && facts.filmLoop === loopOnDisk),
+      : facts.filmPlay === filmOnDisk && facts.filmLoop === loopOnDisk),
     wide
       ? `${testCase.name}: the live canvas demo covers the film slot; the play control and loop step aside (the film opens from the demo bar)`
       : `${testCase.name}: no live demo on small screens; poster, plus the play control / loop only when their files exist`,
   )
+  if (!wide) {
+    // 小屏不挂活演示：先证明这一页确实带着演示位（探针测得到东西），再断言 iframe 没挂上。
+    const slot = await proveProbe(page.locator('.film-frame[data-live-demo]'), `${testCase.name}: the film slot carries a live demo`)
+    await expectAbsent(page.locator('.film-frame > iframe.live-demo'), { provenBy: slot, message: `${testCase.name}: small screens never mount the live demo` })
+  }
   assert(facts.priceRows >= 3 && facts.struckOfficial, `${testCase.name}: price table lists official prices struck through`)
   assert(
     facts.downloadTriggers === 3 &&
