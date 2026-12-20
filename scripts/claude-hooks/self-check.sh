@@ -180,7 +180,7 @@ if hit_block direction-check '第 ?([3-9]|[三四五六七八九十]|[0-9]{2,}) 
 fi
 # 派工 / 子 agent（省 token，编排手册 §20）
 if hit_block dispatch-token '派工|派活|子 ?agent|任务书|并行|开 ?lane|token|额度'; then
-  echo "【派工 · 省 token】派活前先数轮次：同一处第 3 轮就停，改派复盘｜不读大文件全文，先看大小和标题再按段读，读子 agent 结论不读过程｜子 agent 同时最多 3 个（含续跑）、默认 Sonnet、不再派子 agent｜任务书写清范围 / 不碰清单 / 停点，发前跑 node scripts/check-dispatch-brief.mjs <任务书>，交货报告要短｜确定性的活用脚本｜长输出落文件、同一文件不反复读｜卡住 3 次就停下报告（编排手册 §20）"
+  echo "【派工 · 省 token】派活前先数轮次：同一处第 3 轮就停，改派复盘｜不读大文件全文，先看大小和标题再按段读，读子 agent 结论不读过程｜并行不设固定条数：开写码线前跑 node scripts/line-capacity.mjs，能派 Mac2 的先派 Mac2；默认 Sonnet、不再派子 agent｜任务书写清范围 / 不碰清单 / 停点，发前跑 node scripts/check-dispatch-brief.mjs <任务书>，交货报告要短｜确定性的活用脚本｜长输出落文件、同一文件不反复读｜卡住 3 次就停下报告（编排手册 §20）"
   echo ""
 fi
 # 命令 / 门岗（全表在 docs/engineering/commands.md）
