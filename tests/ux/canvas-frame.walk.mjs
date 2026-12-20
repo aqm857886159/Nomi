@@ -465,8 +465,10 @@ try {
   if (!clearPoint) throw new Error('找不到空白处清选择（fail-closed）')
   await win.mouse.click(clearPoint.x, clearPoint.y)
   await win.waitForTimeout(500)
-  const selectedBeforeLeave = await win.evaluate(() => document.querySelectorAll('.react-flow__node.selected').length)
-  check(selectedBeforeLeave === 0, '点空白后选择清干净了（下一步拖的是一张卡，不是一批）', `selected=${selectedBeforeLeave}`)
+  await expectAbsent(win.locator('.react-flow__node.selected'), {
+    provenBy: await proveProbe(win.locator('.react-flow__node'), '清选择后画布仍有节点'),
+    message: '点空白后选择清干净了（下一步拖的是一张卡，不是一批）',
+  })
 
   // 落点选在框的**正上方一点点**，而不是画布另一头的空白处：这一步的产物是给人看的截图
   // （R13 走查是人眼判断的素材源），而框和卡片必须同框才看得出「它正被拽出去、框说了要走」。

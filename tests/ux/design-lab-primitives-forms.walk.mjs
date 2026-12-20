@@ -21,6 +21,7 @@
 // 产出：`tests/ux/shots/design-lab-primitives-forms/<state>.png` + `_contact-sheet.png`（拍板用）。
 //
 // 用法：node tests/ux/design-lab-primitives-forms.walk.mjs （ONLY=pf-08-nomi-select-open 只跑一个）
+import { expectAbsent, proveProbe } from './_assert.mjs'
 import { walkDesignLabScreen } from './design-lab/walkScreen.mjs'
 
 /**
@@ -76,13 +77,14 @@ await walkDesignLabScreen({
       return
     }
 
+    const fields = page.locator(`[data-design-lab-shot="${state.id}"]`).locator('input, textarea, select, button')
+    const fieldsProof = await proveProbe(fields, `${state.id} 舞台已渲染表单控件`)
+
     // ① 展开态。`keepMounted` 让收起的下拉也留在 DOM 里，所以只认**可见**的那一个。
     const dropdown = page.locator('[data-nomi-select-dropdown]:visible')
     if (expected.dropdown === 'open') {
       await dropdown.first().waitFor({ state: 'visible' }).catch(() => {})
-    }
-    const openCount = await dropdown.count()
-    if (expected.dropdown === 'open') {
+      const openCount = await dropdown.count()
       if (openCount !== 1) {
         record(`${state.id} 应当有 1 个展开的下拉，实际 ${openCount} 个——自动点击那一步没落地，截的是一颗触发钮`)
         return
@@ -108,29 +110,15 @@ await walkDesignLabScreen({
       } else if (hasSearch && await search.first().isDisabled().catch(() => true)) {
         record(`${state.id} 的搜索框打不了字——长枚举那条路走不通，这一格只是张图`)
       }
-    } else if (openCount !== 0) {
-      record(`${state.id} 不该有展开的浮层，却有 ${openCount} 个——要看的收起态被自己的下拉盖住了`)
+    } else {
+      await expectAbsent(dropdown, { provenBy: fieldsProof, message: `${state.id} 收起态不应有下拉浮层` })
     }
 
     // ② 报错 / 禁用两态。按组件自陈的属性数，不按截图猜。
-    const seen = await page.evaluate((shotId) => {
-      const stage = document.querySelector(`[data-design-lab-shot="${shotId}"]`)
-      if (!stage) return null
-      const fields = [...stage.querySelectorAll('input, textarea, select, button')]
-      return {
-        fields: fields.length,
-        invalid: fields.filter((node) => node.getAttribute('aria-invalid') === 'true').length,
-        disabled: fields.filter((node) => node.disabled || node.getAttribute('aria-disabled') === 'true').length,
-      }
-    }, state.id)
-    if (!seen) {
-      record(`${state.id} 的舞台不在 DOM 里——这一格截的不是它自己`)
-      return
-    }
-    if (seen.fields === 0) {
-      record(`${state.id} 舞台里一个表单件都没有——这一格是空的`)
-      return
-    }
+    const seen = await fields.evaluateAll((controls) => ({
+      invalid: controls.filter((node) => node.getAttribute('aria-invalid') === 'true').length,
+      disabled: controls.filter((node) => node.disabled || node.getAttribute('aria-disabled') === 'true').length,
+    }))
     if (seen.invalid !== expected.invalid) {
       record(`${state.id} 许诺 ${expected.invalid} 个报错态，实际 ${seen.invalid} 个——error 没透下去，截的和默认态一样`)
     }

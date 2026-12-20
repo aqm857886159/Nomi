@@ -290,7 +290,9 @@ try {
   await expect(win.getByText('原稿 C · 产品短片修订', { exact: true }), '重载后第三篇原稿重命名丢失').toBeVisible()
   await expect(win.getByText('雨夜追凶 · 悬疑修订版', { exact: true }), '重载后分镜重命名丢失').toBeVisible()
   await expect(win.locator(`[data-storyboard-row="${duplicatedStoryboardId}"]`), '重载后分镜副本丢失').toBeVisible()
-  await expect(win.locator('[data-storyboard-row="sb-a3"]'), '重载后被删除的分镜重新出现').toHaveCount(0)
+  await expectAbsent(win.locator('[data-storyboard-row="sb-a3"]'), {
+    provenBy: obsoleteProof, message: '重载后被删除的分镜重新出现',
+  })
   await openStoryboardEditor(win, duplicatedStoryboardId)
   await expect(win.getByLabel('镜 1 提示词'), '重载后分镜副本内容丢失').toHaveText('PLAN_A1_SENTINEL：手持追拍。')
   await openStoryboardEditor(win, 'sb-a2')

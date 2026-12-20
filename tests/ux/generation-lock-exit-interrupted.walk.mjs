@@ -20,7 +20,7 @@ const { createGenerationLockExitProxy } = await import(`${ROOT}/tests/ux/_genera
 const { prepareLockExitStoryboard } = await import(`${ROOT}/tests/ux/_generationLockExitSteps.mjs`)
 const { readProject } = await import(`${ROOT}/tests/ux/agent-runtime-walk-support.mjs`)
 const { openStoryboardEditor } = await import(`${ROOT}/tests/ux/_creationResourceTree.mjs`)
-const { waitForVisualQuiescence } = await import(`${ROOT}/tests/ux/_assert.mjs`)
+const { waitForVisualQuiescence, expectAbsent, proveProbe } = await import(`${ROOT}/tests/ux/_assert.mjs`)
 const { uiText, uiTextWith } = await import(`${ROOT}/tests/ux/full-walk/invariants.mjs`)
 
 const [modeOrOut, modeOut] = process.argv.slice(2)
@@ -170,7 +170,9 @@ try {
   await page.locator('[data-storyboard-batch]').click()
   const dialog = page.locator('[data-spend-confirm-dialog]')
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('checkbox', { name: design.plan.anchors.find(value => value.id === asset.meta.anchorId).name, exact: true })).toHaveCount(0)
+  await expectAbsent(dialog.getByRole('checkbox', { name: design.plan.anchors.find(value => value.id === asset.meta.anchorId).name, exact: true }), {
+    provenBy: await proveProbe(dialog.getByRole('checkbox'), '批量确认框中有可选项'), message: '已生成的锚点不再列为勾选项',
+  })
   await expect(dialog.getByRole('checkbox')).toHaveCount(4)
   await confirmLockExitSpend(page, report, { shot, context: 'batch-interrupted' })
   await expect.poll(() => proxy.records.length).toBe(2)

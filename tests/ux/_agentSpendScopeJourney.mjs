@@ -179,7 +179,9 @@ export async function checkSpendScopeJourney(walk, win) {
   await pointerAway(win)
   facts = await cardFacts(win)
   expect(facts.pointers.map((pointer) => pointer.id), '回来的卡指着同样那三个节点').toEqual(requestedNodeIds)
-  expect(await card.locator(CARD_EDITORS).count(), '回来的卡上同样没有编辑器').toBe(0)
+  await expectAbsent(card.locator(CARD_EDITORS), {
+    provenBy: await proveProbe(card, '重新出价的确认卡'), message: '回来的卡上同样没有编辑器',
+  })
   expect(await rowTextOf(win, second), '第 2 镜在节点上的改动还在，它那一行读得到').toBe(secondHover)
   expect((await liveNode(second)).prompt, '第 2 镜节点上改的提示词还在').toBe(editedPrompt)
   await expectPlanKept('重新出价之后（镜头、参数、锚点一个字不丢）')

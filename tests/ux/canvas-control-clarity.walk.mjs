@@ -386,8 +386,11 @@ try {
   await expectVisible(seedream, '数量测试要用 Seedream 5.0 Pro')
   await seedream.getByRole('button', { name: 'Runway Dev', exact: true }).click()
   if (await menu.isVisible().catch(() => false)) {
+    const menuProof = await proveProbe(menu, '模型菜单仍展开')
     await getWin().keyboard.press('Escape')
-    await expect(menu).toHaveCount(0)
+    await expectAbsent(menu, {
+      provenBy: menuProof, message: 'Escape 后关闭模型菜单',
+    })
   }
   const quantity = composer.locator('[data-bar-segment="quantity"]')
   const countSelect = quantity.getByRole('button', { name: uiText('zh-CN', 'generationCommon.composerB3.quantity'), exact: true })

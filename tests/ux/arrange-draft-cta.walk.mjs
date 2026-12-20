@@ -1,3 +1,4 @@
+import { expectAbsent, proveProbe } from './_assert.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // R13 走查（零额度）：空态「一键拼成初稿」提示行。
 // 种一个「画布已有 3 个已出图镜头 + 空时间轴」的项目，开预览区 → 空时间轴应浮出提示行
@@ -108,11 +109,11 @@ try {
   await snap(win, 'preview-empty')
 
   // 空时间轴横幅已退场（PreviewNarrowPanels），现役一键拼片入口固定在时间轴工具条「AI 拼片」。
-  const legacyCtaCount = await win.locator('[data-testid="timeline-arrange-cta"]').count()
-  if (legacyCtaCount !== 0) throw new Error(`已退场的 timeline-arrange-cta 横幅又出现了（count=${legacyCtaCount}）`)
   const arrangeBtn = win.getByRole('button', { name: uiText('zh-CN', 'timelineEditor.aiArrange'), exact: true }).first()
   await arrangeBtn.waitFor({ state: 'visible', timeout: stationTimeout({ operations: 1 }) })
-
+  await expectAbsent(win.locator('[data-testid="timeline-arrange-cta"]'), {
+    provenBy: await proveProbe(arrangeBtn, '时间轴工具条已有 AI 拼片入口'), message: '已退场的 timeline-arrange-cta 横幅又出现了',
+  })
   // 点「AI 拼片」→ 3 个已出片镜头排进时间轴轨道
   await arrangeBtn.click({ timeout: 3000 })
   await sleep(3000)

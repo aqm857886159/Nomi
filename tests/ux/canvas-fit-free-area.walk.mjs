@@ -17,7 +17,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
-import { clickOrFail, expect } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { readCanvasViewport, sameCanvasViewport, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { buildWorld } from './_world.mjs'
@@ -155,7 +155,9 @@ for (const locale of locales) {
     await win.locator('.generation-canvas-v2__stage').waitFor()
     await collapseGenerationTimeline(win)
     await expect.poll(async () => (await readCoverage(win)).cards, { message: '三张卡都挂出来' }).toBe(3)
-    await expect(win.locator('.react-flow__node.selected'), '什么都不选').toHaveCount(0)
+    await expectAbsent(win.locator('.react-flow__node.selected'), {
+      provenBy: await proveProbe(win.locator('.react-flow__node'), '适应视图前画布卡片已挂载'), message: '什么都不选',
+    })
 
     await clickOrFail(canvasFitViewButton(win), '不选中时点底部「适应」')
     const { zoom } = await waitForCanvasViewportSettled(win)

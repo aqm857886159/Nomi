@@ -6,7 +6,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { createServer } from 'vite'
 import fs from 'node:fs'
 import path from 'node:path'
-import { screenshotSettled } from './_assert.mjs'
+import { screenshotSettled, expectAbsent, proveProbe } from './_assert.mjs'
 import { findConnectionStartPoint, findEdgeHitPoint } from './_canvasHit.mjs'
 import { canvasFitViewButton, newProjectEntry } from './_shell.mjs'
 const repoRoot = process.cwd()
@@ -243,6 +243,7 @@ try {
   await disconnectButton.waitFor({ state: 'visible', timeout: 4000 })
   check('点编组内的连线 = 选中并出「×」，中点没有任何文字（不弹模式菜单）', (await win.locator('.generation-canvas-v2__edge-control').innerText()).trim() === '')
   await screenshotSettled(win, { path: path.join(shotsDir, '04-edge-selected-x.png') })
+  const referencesProof = await proveProbe(referenceImages, '断开前目标顶部已有参考图')
   await disconnectButton.click()
   await win.waitForTimeout(500)
   const disconnected = await win.evaluate(async () => {
@@ -260,9 +261,7 @@ try {
   check('断开编组连接会撤掉全部展开边', disconnected.edgeCount === 0, JSON.stringify(disconnected))
   check('断开同时清掉编组声明，不会后续复活', disconnected.outputLinks == null, JSON.stringify(disconnected.outputLinks))
   check('生成框未挂载时断开最后参考线立即回到文生图', disconnected.modeId === 't2i', String(disconnected.modeId))
-  await referenceImages.first().waitFor({ state: 'detached', timeout: 10_000 })
-  const disconnectedReferenceImageCount = await referenceImages.count()
-  check('目标顶部参考图随断开实时清空', disconnectedReferenceImageCount === 0, String(disconnectedReferenceImageCount))
+  await expectAbsent(referenceImages, { provenBy: referencesProof, message: '目标顶部参考图随断开实时清空' }, 10_000)
   await screenshotSettled(win, { path: path.join(shotsDir, '05-after-disconnected.png') })
 
   // 复用同一 store 写口重连一张真实出图参考；生成框仍未打开，模式应立即升格。
