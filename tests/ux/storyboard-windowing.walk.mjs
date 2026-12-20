@@ -229,8 +229,9 @@ async function passZhLight() {
     // ④b 相邻那一镜不在 DOM 里（焦点行被钉住、视口早已滚远）：按下标滚过去再聚焦
     await scrollTo(win, 'top')
     await win.locator(rowSel(1)).evaluate((el) => el.focus())
+    const secondProof = await proveProbe(win.locator(rowSel(2)), '表首能找到第 2 镜')
     await scrollTo(win, 'bottom')
-    const secondMounted = await win.locator(rowSel(2)).count()
+    await expectAbsent(win.locator(rowSel(2)), { provenBy: secondProof, message: '滚到底后第 2 镜已卸载' })
     await win.keyboard.press('ArrowDown')
     for (let i = 0; i < 6; i += 1) await frames(win)
     const farFocus = await win.evaluate(() => {
@@ -239,7 +240,7 @@ async function passZhLight() {
       const rect = row?.getBoundingClientRect()
       return { row: row?.getAttribute('data-storyboard-row') ?? null, inView: Boolean(rect && rect.bottom > scroll.top && rect.top < scroll.bottom) }
     })
-    check(secondMounted === 0 && farFocus.row === '2' && farFocus.inView, '④b 焦点行滚远后按 ↓：没挂的下一镜滚回来并聚焦', JSON.stringify({ secondMounted, ...farFocus }))
+    check(farFocus.row === '2' && farFocus.inView, '④b 焦点行滚远后按 ↓：没挂的下一镜滚回来并聚焦', JSON.stringify(farFocus))
 
     // ⑤ 跨屏多选
     await scrollTo(win, 'top')
@@ -267,7 +268,10 @@ async function passZhLight() {
     // ⑦ 从表首用固定页脚加镜，末镜还未挂载。由表滚过去并聚焦，走查不代替用户滚到末尾。
     await scrollTo(win, 'top')
     await expect(win.locator(promptBox(1))).toBeInViewport({ timeout: stationTimeout() })
-    await expect(win.locator(rowSel(SHOTS))).toHaveCount(0)
+    await expectAbsent(win.locator(rowSel(SHOTS)), {
+      provenBy: await proveProbe(win.locator(promptBox(1)), '表首第 1 镜提示词已进入视口'),
+      message: '从页脚加镜前末镜尚未挂载',
+    })
     await editor(win).locator('[data-storyboard-plan-footer]').getByRole('button', { name: uiText('zh-CN', 'storyboardEditor.addShot'), exact: true }).click()
     const appendedPrompt = win.locator(promptBox(SHOTS + 1))
     await expect(appendedPrompt).toBeInViewport({ timeout: stationTimeout() })

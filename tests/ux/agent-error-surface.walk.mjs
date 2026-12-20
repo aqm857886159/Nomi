@@ -9,7 +9,7 @@
 //
 // ② 的断言写成「横幅里不许出现拉丁散句」，不是「不许出现那一句」：这一族不是某一句忘了翻译，
 // 是「主进程的任意字符串能不能成为界面文字」。只盯那一句，换一句照样漏。
-import { clickOrFail, expect } from './_assert.mjs'
+import { clickOrFail, expect, proveProbe, expectAbsent } from './_assert.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import {
   CREATION_PANEL, COMPOSER_INPUT, COMPOSER_SEND, DOCUMENT, chooseAssistantModel,
@@ -44,7 +44,10 @@ try {
   await recorded(first.received, 'first turn request')
   await waitForV4TurnIdle(win, { panel: CREATION_PANEL,
     settledBy: win.locator(CREATION_PANEL).getByText('读到了那封没寄出的信。', { exact: true }) })
-  await expect(win.locator(ERROR_BANNER)).toHaveCount(0)
+  await expectAbsent(win.locator(ERROR_BANNER), {
+    provenBy: await proveProbe(win.locator(CREATION_PANEL).getByText('读到了那封没寄出的信。', { exact: true }), '本轮回复已显示'),
+    message: '第一轮成功后没有错误横幅',
+  })
 
   // ── 报障现场 ──────────────────────────────────────────────────────────────────
   // 「新建对话」在主进程那边是一次真正的结构性替换：关掉 pi 会话、开一条新的、读盘。
@@ -95,7 +98,10 @@ try {
   }
   await waitForV4TurnIdle(win, { panel: CREATION_PANEL,
     settledBy: win.locator(CREATION_PANEL).getByText('收到了你抢着打的那句。', { exact: true }) })
-  await expect(win.locator(ERROR_BANNER)).toHaveCount(0)
+  await expectAbsent(win.locator(ERROR_BANNER), {
+    provenBy: await proveProbe(win.locator(CREATION_PANEL).getByText('收到了你抢着打的那句。', { exact: true }), '本轮回复已显示'),
+    message: '新对话送达后没有残留错误横幅',
+  })
   await walk.snap('raced-message-landed-in-the-new-conversation')
 
   walk.fixture.assertClean()

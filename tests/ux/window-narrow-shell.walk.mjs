@@ -621,8 +621,11 @@ async function runRound({ locale, scheme, tag, projectName }) {
     await drag(NARROW, ROOMY)
     await win.waitForTimeout(600)
     {
-      const dockAfter = await win.locator('[data-shell-agent-layer][data-agent-form="dock"]').count()
-      check(`${BOARD.noWriteback} 存收起 · 拉到 1280：画面上是收起、没有停靠栏`, (await collapsedEntry.first().isVisible()) && dockAfter === 0, `停靠栏 ${dockAfter}`)
+      const entry = collapsedEntry.first()
+      await expect(entry).toBeVisible()
+      await checkAbsent(`${BOARD.noWriteback} 存收起 · 拉到 1280：收起且没有停靠栏`,
+        win.locator('[data-shell-agent-layer][data-agent-form="dock"]'),
+        await proveProbe(entry, '1280 宽时顶栏仍显示收起入口'))
       check(`${BOARD.noWriteback} 存收起 · 拉到 1280：存档还是收起`, (await storedCreationForm()) === 'collapsed', String(await storedCreationForm()))
     }
     await shot(win, 'stored-collapsed-1280')
@@ -658,8 +661,11 @@ async function runRound({ locale, scheme, tag, projectName }) {
     await resize(ROOMY)
     await win.waitForTimeout(600)
     {
-      const dockAfter = await win.locator('[data-shell-agent-layer][data-agent-form="dock"]').count()
-      check(`${BOARD.noWriteback} 存收起 · 重开后拉到 1280：还是收起、没有停靠栏`, (await win.locator(NOMI_ENTRY_COLLAPSED).first().isVisible()) && dockAfter === 0, `停靠栏 ${dockAfter}`)
+      const entry = win.locator(NOMI_ENTRY_COLLAPSED).first()
+      await expect(entry).toBeVisible()
+      await checkAbsent(`${BOARD.noWriteback} 存收起 · 重开后拉到 1280：收起且没有停靠栏`,
+        win.locator('[data-shell-agent-layer][data-agent-form="dock"]'),
+        await proveProbe(entry, '1280 宽时顶栏仍显示收起入口'))
     }
   } catch (error) {
     failures.push(`${tag}: ${error.message.split('\n')[0]}`)

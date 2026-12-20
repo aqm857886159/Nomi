@@ -11,6 +11,7 @@
 //
 // 用法：node tests/ux/director-refine-tasks.walk.mjs；截图在 tests/ux/shots/director/refine-tasks/，必须人眼 Read 过。
 import { addTrack, clickOrFail, expectVisible, launchDirectorLab, openAddMenu } from './_directorLab.mjs'
+import { proveProbe, expectAbsent } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
 const lab = await launchDirectorLab({ name: 'refine-tasks', viewport: { width: 1280, height: 900 } })
@@ -49,7 +50,11 @@ try {
   // 重开导演台：3D-BOX 打开先落在导演视图，lab.reload 照真人点「精修」进来（精修顶栏出来才算到）
   await lab.reload()
   await expectVisible(page.getByTestId('director-topbar'), '精修顶栏没出来')
-  check('空闲时右边没有属性卡', (await page.getByTestId('director-context-card').count()) === 0)
+  const contextCard = page.getByTestId('director-context-card')
+  await expectAbsent(contextCard, {
+    provenBy: await proveProbe(page.getByTestId('director-topbar'), '精修顶栏已挂载'),
+    message: '空闲时右边没有属性卡',
+  })
   await lab.snap('idle')
 
   const scene0 = await lab.scene()
@@ -168,8 +173,12 @@ try {
     return Boolean(point && card) && point.x < card.x
   })())
   await lab.snap('t1-guard-moved')
+  const contextProof = await proveProbe(contextCard, '移动侍卫后属性卡仍在')
   await click('T1', page.getByTestId('director-inspector-close'), '属性卡·×')
-  check('T1·× 收卡', (await page.getByTestId('director-context-card').count()) === 0)
+  await expectAbsent(contextCard, {
+    provenBy: contextProof,
+    message: 'T1·× 收卡',
+  })
 
   // ── T2：medium 机位改 50mm，进机位视角 ──
   await pickRow('T2', 'medium')

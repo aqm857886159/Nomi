@@ -189,7 +189,10 @@ try {
   await restoredEditor.locator('[data-storyboard-row="1"] [data-storyboard-composer-bar]').getByRole('button',{name:'生成镜 1',exact:true}).click()
   // 用户自己点的单份生成不弹付费确认卡；若中间弹卡而不点，请求永远发不出去——下面 frame done + 恰好 1 次提交就是证据。
   await expect(restoredEditor.locator('[data-storyboard-frame]').first()).toHaveAttribute('data-storyboard-frame','done',{timeout:stationTimeout({operations:1})})
-  await expect(spendDialog).toHaveCount(0)
+  await expectAbsent(spendDialog, {
+    provenBy: await proveProbe(restoredEditor.locator('[data-storyboard-frame="done"]').first(), 'Single shot finished'),
+    message: 'Single-shot generation needs no confirmation',
+  })
   assert.equal(fixture.images.length,submissionsBefore+1,'Single-shot action submits exactly one loopback image request without a confirmation card')
   assert.match(fixture.images.at(-1).body.prompt,/Edited A1/)
   const generated = await canvasNodes()
@@ -209,9 +212,13 @@ try {
   // 点了才落节点、才发（ad7ae74a7 推迟到批准之后）。这里原先写「1 镜的批量不弹卡」是那之前的形状，origin/main 上同样停在卡上（#1139 验收对照）。
   await expect(spendDialog).toBeVisible({timeout:stationTimeout({operations:1})})
   assert.equal(fixture.images.length,submissionsBefore+1,'Nothing is submitted while the checklist waits')
+  const batchProof = await proveProbe(spendDialog, 'Batch generation opened the checklist')
   await spendDialog.locator('[data-spend-confirm-action="confirm"]').first().click()
   await expect(batchEditor.locator('[data-storyboard-frame]').first()).toHaveAttribute('data-storyboard-frame','done',{timeout:stationTimeout({operations:1})})
-  await expect(spendDialog).toHaveCount(0)
+  await expectAbsent(spendDialog, {
+    provenBy: batchProof,
+    message: 'Batch confirmation closes after approval',
+  })
   assert.equal(fixture.images.length,submissionsBefore+2,'One eligible shot in the batch produces one request')
   assert.match(fixture.images.at(-1).body.prompt,/Prompt a2/)
   check(true,'Original batch asks once, then creates its node on demand without requiring explicit placement')

@@ -92,7 +92,6 @@ async function resize(width, height) {
 }
 
 const guidance = () => getWin().locator('[data-testid="narrowed-mode-guidance"]').first()
-const composerCard = () => getWin().locator('.generation-canvas-v2-node__composer-card').first()
 /** 面板崩了会被这个错误边界接住；它出现 = 参数面板整块没了。 */
 const panelBoundary = () => getWin().locator('text=节点生成面板加载失败').first()
 
@@ -137,6 +136,7 @@ async function newVideoNodeWithModel(optionLabel) {
   assert(await option.waitFor({ state: 'visible' }).then(() => true, () => false), `模型下拉里找得到「${optionLabel}」`)
   await option.click()
   await getWin().waitForTimeout(1200)
+  return node
 }
 
 // 注：指路提示住在节点卡片的**参考素材区**（探针实测 note.parentElement 的 aria-label = 「参考素材」），
@@ -215,16 +215,20 @@ try {
   await canvasAddBar(getWin()).waitFor()
   await expectVisible(getWin().locator('.react-flow').first(), '生成画布已挂载')
 
-  // ① 阴性对照：先选一个**没有任何模式被藏**的模型，证明这时提示不该出现。
-  //    （直接对没提示的状态断言「不存在」= 首次采样即过的假绿，所以先在 ② 拿到阳性基线再回头断言。）
-  await newVideoNodeWithModel('Gemini Omni 1.1 FlashKie')
-  const cleanModelGuidanceCount = await guidance().count()
+  // ① 阴性对照：先确认新节点的模型芯片，再在 Gemini 仍选中时检查提示。
+  const cleanNode = await newVideoNodeWithModel('Gemini Omni 1.1 FlashKie')
+  const cleanChip = cleanNode.getByRole('button', { name: '模型', exact: true }).first()
+  await expect(cleanChip).toContainText('Gemini Omni')
+  await expectAbsent(guidance(), {
+    provenBy: await proveProbe(cleanChip, '新节点已选中 Gemini Omni'),
+    message: '没有模式被藏的模型上不出现提示（零噪音）',
+  })
 
   // ② 主用例（样张 B）：Runway 的 Seedance 2 —— 「首尾帧」在 Runway 这条线上发不出，KIE.AI 能做。
   await getWin().keyboard.press('Escape')
   await newVideoNodeWithModel('DRunway Seedance 2Runway Dev')
-  assert((await panelBoundary().count()) === 0, 'Runway Seedance 2 的参数面板正常渲染（没落进错误边界）')
   const proof = await proveProbe(guidance(), '被收窄模型上指路提示会出现')
+  await expectAbsent(panelBoundary(), { provenBy: proof, message: 'Runway Seedance 2 的参数面板没落进错误边界' })
   await expectVisible(guidance(), '被收窄的模式给出了指路提示')
   const guidanceText = (await guidance().textContent())?.trim()
   assert(/Runway/.test(guidanceText || ''), '提示里点名了当前这家（Runway）', guidanceText)
@@ -321,9 +325,6 @@ try {
   await screenshotSettled(getWin(), { path: path.join(shotsDir, '01-narrowed-guidance-runway-seedance2.png') })
   console.log(`  · 截图 01（提示原文：${guidanceText}）`)
 
-  // 回头补 ①：现在有了阳性基线，「干净模型上不出提示」这条断言才立得住。
-  assert(cleanModelGuidanceCount === 0, '没有模式被藏的模型上不出现提示（零噪音）', `count=${cleanModelGuidanceCount}`)
-
   // ③ 点「换到 KIE.AI」：模型换家 + 原本被藏的「首尾帧」应当出现在模式栏上。
   //
   // 这里**必须是真点击**（不加 force）：`force: true` 会绕过 actionability 检查，
@@ -402,19 +403,23 @@ try {
   // 是先于本功能存在的产品缺口——已写进交付报告，不在本走查里伪装成通过。
   //
   // 这里如实记录事实，不做「应该回到 Runway」的断言（那会是一条永远红的假期待）。
+  const switchedNode = getWin().locator(`.react-flow__node[data-id="${switchNodeId}"]`)
+  const composerCard = switchedNode.locator('.generation-canvas-v2-node__composer-card').first()
+  const composerProof = await proveProbe(composerCard, 'Switched node has its composer before Undo')
   await getWin().keyboard.press('Meta+z')
   // 这一步要观察的是「撤销**有没有**发生」，没有可等的正向信号；用共享的视觉静默helper
   // 等界面稳定下来，而不是拍脑袋 sleep 一个数字。
   await waitForVisualQuiescence(getWin())
-  if ((await composerCard().count()) === 0) {
-    await getWin().locator('[data-node-id]').first().click({ force: true }).catch(() => {})
-    await getWin().waitForTimeout(900)
+  await expect(switchedNode).toBeVisible()
+  if (!(await composerCard.isVisible())) {
+    await expectAbsent(composerCard, { provenBy: composerProof, message: 'Composer detached after Undo before reopening' })
+    await switchedNode.locator('[data-node-id]').first().click({ force: true })
   }
-  const afterUndo = await getWin().evaluate(() => {
-    const card = document.querySelector('.generation-canvas-v2-node__composer-card')
+  await expect(composerCard).toBeVisible()
+  const afterUndo = await composerCard.evaluate((card) => {
     return {
-      chipText: card?.querySelector('button[aria-label="模型"]')?.textContent?.trim() || null,
-      guidance: document.querySelector('[data-testid="narrowed-mode-guidance"]')?.textContent?.trim() || null,
+      chipText: card.querySelector('button[aria-label="模型"]')?.textContent?.trim() || null,
+      guidance: card.querySelector('[data-testid="narrowed-mode-guidance"]')?.textContent?.trim() || null,
     }
   })
   const undoRestoredRunway = /Runway/i.test(afterUndo.chipText || '')

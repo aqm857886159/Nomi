@@ -44,7 +44,7 @@ import { runOriginalStoryboardGolden } from './_goldenOriginalStoryboard.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { clickOrFail, expect, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
+import { clickOrFail, expect, expectVisible, proveProbe, expectAbsent, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { findCanvasBlankPoint, findNodeHitPoint, panCanvasUntilInside, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
@@ -247,7 +247,10 @@ async function stepOpenShotNodes(win, nodeIds) {
   await openCanvas(win)
   await shot('canvas-opened-after-landing')
   await bringShotNodesIntoView(win, nodeIds)
-  await expect(win.locator(SHOT_TABLE), '画布上不该有分镜表节点').toHaveCount(0)
+  await expectAbsent(win.locator(SHOT_TABLE), {
+    provenBy: await proveProbe(win.locator(nodeCard(nodeIds[1])), '第 2 镜节点已挂载'),
+    message: '画布上不该有分镜表节点',
+  })
   say('已进入画布，三个镜头节点在，没有分镜表')
   await shot('canvas-three-shot-nodes')
 }
@@ -417,7 +420,10 @@ async function stepRestartAndVerify(projectRoot, projectId, nodeIds, { resultUrl
   // 盘对了还不够：用户看得见的那一屏也得对。
   await openCanvas(win)
   await bringShotNodesIntoView(win, nodeIds)
-  await expect(win.locator(SHOT_TABLE), '重启后画布上冒出了分镜表').toHaveCount(0)
+  await expectAbsent(win.locator(SHOT_TABLE), {
+    provenBy: await proveProbe(win.locator(nodeCard(nodeIds[1])), '第 2 镜节点已挂载'),
+    message: '重启后画布上冒出了分镜表',
+  })
   // 只比 src 字符串会假绿：src 在、图挂了也照样通过。判据取 naturalWidth——它 >0 意味着这张图**真的解码出来了**。
   const restoredImage = win.locator(`${nodeCard(nodeIds[1])} img`).first()
   await expect.poll(async () => restoredImage.evaluate((el) => el.naturalWidth),
