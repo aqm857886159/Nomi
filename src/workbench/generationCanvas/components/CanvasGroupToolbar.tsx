@@ -18,7 +18,7 @@ import type { WorkbenchMenuIcon, WorkbenchMenuNode } from '../../../design/menu'
 import type { NodeGroup } from '../model/generationCanvasTypes'
 import type { GroupArrangeMode } from '../model/groupArrange'
 import { GROUP_COLOR_IDS, resolveGroupColor, groupColorClass, type GroupColorId } from '../model/groupColor'
-import { resolveGroupToolbarShiftX, type GroupToolbarPlacement } from './groupToolbarPlacement'
+import { groupToolbarMaxWidth, resolveGroupToolbarShiftX, type GroupToolbarPlacement } from './groupToolbarPlacement'
 import { ToolbarActionMenu } from '../nodes/ToolbarActionMenu'
 import { ToolbarButton, ToolbarDivider, ToolbarIconButton, TOOLBAR_ICON } from '../nodes/NodeFloatingToolbar'
 import { CANVAS_LAYER } from '../reactFlow/canvasLayerOrder'
@@ -109,6 +109,7 @@ export function CanvasGroupToolbar({
     return () => observer?.disconnect()
   }, [onSizeChange])
   const shiftX = resolveGroupToolbarShiftX({ ...horizontal, zoom: canvasZoom, toolbarWidth })
+  const maxWidth = groupToolbarMaxWidth(horizontal.stageWidth)
   const selectedColor = resolveGroupColor(group.colorToken)
   const colorItems: WorkbenchMenuNode[] = [
     {
@@ -150,39 +151,30 @@ export function CanvasGroupToolbar({
   ]
   const colorClass = groupColorClass(selectedColor)
 
-  return (
+  const toolbar = (
     <div
       ref={rootRef}
       className={cn(
-        'generation-canvas-v2__group-toolbar absolute left-1/2 -translate-x-1/2',
-        'inline-flex w-max flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1',
+        'generation-canvas-v2__group-toolbar pointer-events-auto min-w-0',
+        'inline-flex flex-wrap items-center justify-center gap-1 min-h-9 px-1.5 py-1',
+        '[&_button]:max-w-full [&_button>span]:min-w-0 [&_button>span]:truncate',
         'rounded-nomi border border-nomi-line bg-nomi-paper shadow-nomi-md',
       )}
       data-group-toolbar="true"
       aria-label={t('generationCommon.canvas.group.toolbarAria', { name: group.name })}
       role="toolbar"
       data-group-toolbar-side={placement.side}
-      style={{
-        zIndex: CANVAS_LAYER.groupToolbar,
-        left: `calc(50% + ${shiftX}px)`,
-        transform: `translateX(-50%) scale(${1 / (canvasZoom || 1)})`,
-        // 外壳（投影层里和组框同大的锚点）：above 从框上沿往上抬，below 从框下沿往下放，inside 从框上沿往下放。
-        ...(placement.side === 'above'
-          ? { bottom: `calc(100% + ${placement.offset}px)`, transformOrigin: 'bottom center' }
-          : placement.side === 'below'
-            ? { top: `calc(100% + ${placement.offset}px)`, transformOrigin: 'top center' }
-            : { top: placement.offset, transformOrigin: 'top center' }),
-      }}
+      style={{ maxWidth }}
       onPointerDown={(event) => event.stopPropagation()}
     >
       <span
-        className="inline-flex min-h-8 items-center gap-1.5 px-2 text-body-sm font-medium leading-none text-nomi-ink"
+        className="inline-flex min-h-8 min-w-0 max-w-full items-center gap-1.5 px-2 text-body-sm font-medium leading-none text-nomi-ink"
         data-group-toolbar-count="true"
       >
         <IconStack2 {...iconProps} aria-hidden="true" />
         {/* 与框头同一显示函数：分镜组「分镜 · 名 · N 镜」，普通组「名 · N 个」。 */}
-        <span>{groupLabel.title}</span>
-        <span className="text-nomi-ink-60 tabular-nums">· {groupLabel.count}</span>
+        <span className="min-w-0 truncate" title={groupLabel.title}>{groupLabel.title}</span>
+        <span className="shrink-0 text-nomi-ink-60 tabular-nums">· {groupLabel.count}</span>
       </span>
       <ToolbarActionMenu
         id="group-color"
@@ -261,5 +253,24 @@ export function CanvasGroupToolbar({
         onClick={onDelete}
       />
     </div>
+  )
+
+  // 用舞台可用宽度排版，避免绝对定位自动宽度只拿到组框中线右侧的空间。
+  // 只量、只命中居中的工具条，外层空白仍可操作画布。
+  return (
+    <div
+      className="pointer-events-none absolute flex justify-center"
+      style={{
+        width: maxWidth,
+        zIndex: CANVAS_LAYER.groupToolbar,
+        left: `calc(50% + ${shiftX}px)`,
+        transform: `translateX(-50%) scale(${1 / (canvasZoom || 1)})`,
+        ...(placement.side === 'above'
+          ? { bottom: `calc(100% + ${placement.offset}px)`, transformOrigin: 'bottom center' }
+          : placement.side === 'below'
+            ? { top: `calc(100% + ${placement.offset}px)`, transformOrigin: 'top center' }
+            : { top: placement.offset, transformOrigin: 'top center' }),
+      }}
+    >{toolbar}</div>
   )
 }

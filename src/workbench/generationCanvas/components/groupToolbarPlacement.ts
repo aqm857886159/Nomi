@@ -9,6 +9,10 @@ export const GROUP_TOOLBAR_HEIGHT = 42
 /** 工具条与组框 / 舞台边缘之间的最小间隙（屏幕 px）。 */
 export const GROUP_TOOLBAR_GAP = 8
 
+export function groupToolbarMaxWidth(stageWidth: number): number {
+  return Math.max(0, stageWidth - GROUP_TOOLBAR_GAP * 2)
+}
+
 export type GroupToolbarPlacement =
   | { side: 'above'; offset: number }
   | { side: 'below'; offset: number }
@@ -44,8 +48,9 @@ function screenGeometry(input: GroupToolbarGeometry) {
   if (toolbarWidth > 0 && frameLeft !== undefined && frameWidth !== undefined) {
     const shift = resolveGroupToolbarShiftX({ frameLeft, frameWidth, zoom, offsetX, stageWidth, toolbarWidth })
     const center = (frameLeft + frameWidth / 2 + shift) * zoom + offsetX
-    left = center - toolbarWidth / 2
-    right = center + toolbarWidth / 2
+    const half = toolbarHalfWidth(stageWidth, toolbarWidth)
+    left = center - half
+    right = center + half
   }
   return { zoom, frameTop, frameBottom, toolbarHeight, left, right }
 }
@@ -120,10 +125,14 @@ export function resolveGroupToolbarPlacement(input: GroupToolbarGeometry & {
   return candidates[0].placement
 }
 
+// 窗口变窄到 ResizeObserver 回报新尺寸之间，定位和避让都按折行后的上限算。
+function toolbarHalfWidth(stageWidth: number, toolbarWidth: number): number {
+  return (stageWidth > 0 ? Math.min(toolbarWidth, groupToolbarMaxWidth(stageWidth)) : toolbarWidth) / 2
+}
+
 /**
  * 水平方向：工具条默认以组框中线为中心；组框比视口宽、或贴着左右边时中线可能在舞台外，工具条就被裁了。
  * 返回要把工具条往里挪多少（画布 px，正 = 往右）；`toolbarWidth` 是屏幕 px（工具条反向缩放，屏上宽度就是它的 CSS 宽度）。
- * 舞台比工具条还窄时不挪（放不下就放不下，别来回抖）。
  */
 export function resolveGroupToolbarShiftX(input: {
   /** 组框左沿 / 宽度，画布 px。 */
@@ -136,9 +145,10 @@ export function resolveGroupToolbarShiftX(input: {
   toolbarWidth: number
 }): number {
   const zoom = input.zoom || 1
-  if (input.stageWidth <= 0 || input.toolbarWidth <= 0 || input.stageWidth < input.toolbarWidth + GROUP_TOOLBAR_GAP * 2) return 0
+  if (input.stageWidth <= 0 || input.toolbarWidth <= 0) return 0
   const centerScreen = (input.frameLeft + input.frameWidth / 2) * zoom + input.offsetX
-  const half = input.toolbarWidth / 2
-  const clamped = Math.min(Math.max(centerScreen, GROUP_TOOLBAR_GAP + half), input.stageWidth - GROUP_TOOLBAR_GAP - half)
+  const half = toolbarHalfWidth(input.stageWidth, input.toolbarWidth)
+  const inset = Math.min(input.stageWidth / 2, GROUP_TOOLBAR_GAP + half)
+  const clamped = Math.min(Math.max(centerScreen, inset), input.stageWidth - inset)
   return (clamped - centerScreen) / zoom
 }

@@ -87,8 +87,18 @@ describe('resolveGroupToolbarShiftX', () => {
     expect(-700 + shift * 2 - base.toolbarWidth / 2).toBeCloseTo(GROUP_TOOLBAR_GAP, 5)
   })
 
-  it('leaves it alone when the stage is narrower than the toolbar itself', () => {
-    expect(resolveGroupToolbarShiftX({ ...base, stageWidth: 380, frameLeft: 900, frameWidth: 100 })).toBe(0)
+  it.each([700, 380, 120])('clamps the wrapped bar and its collision rect to a %ipx stage', stageWidth => {
+    for (const zoom of [0.5, 1, 2]) {
+      for (const frameLeft of [-1400, 900]) {
+        const input = { ...stage, stageWidth, frameLeft, frameWidth: 100, zoom, offsetX: -80,
+          frameTop: 300, frameHeight: 200, toolbarWidth: 920, toolbarHeight: 78 }
+        const shift = resolveGroupToolbarShiftX(input)
+        expect((frameLeft + 50 + shift) * zoom + input.offsetX).toBeCloseTo(stageWidth / 2)
+        const rect = resolveGroupToolbarScreenRect({ ...input, placement: resolveGroupToolbarPlacement(input) })
+        expect(rect.left).toBeCloseTo(GROUP_TOOLBAR_GAP)
+        expect(rect.right).toBeCloseTo(stageWidth - GROUP_TOOLBAR_GAP)
+      }
+    }
   })
 })
 

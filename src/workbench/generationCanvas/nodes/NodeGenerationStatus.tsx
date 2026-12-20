@@ -16,5 +16,5 @@ export function NodeGenerationStatus({ node, keyframeNode, summaryInCard, errorI
   const feedback = useGenerationFeedback(node, keyframeNode)
   if (inCard) return null
   if (isLocalProcessingProgressPhase(progressViewOf(node)?.phase) || !feedback) return null
-  return <span className="inline-flex min-w-0 max-w-full [&_[data-generation-message]]:min-w-0 [&_[data-generation-message]]:[overflow-wrap:anywhere] [&_[data-generation-status]]:text-[length:inherit] [&_[data-generation-status]]:font-normal"><GenerationStatusBar feedback={feedback} /></span>
+  return <span className="inline-flex min-w-0 max-w-full [&_[data-generation-status]]:text-[length:inherit] [&_[data-generation-status]]:font-normal"><GenerationStatusBar feedback={feedback} /></span>
 }
