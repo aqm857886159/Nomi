@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MantineProvider } from '@mantine/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
@@ -61,6 +62,7 @@ describe('playheadFrame decoupling from state.timeline', () => {
 
   afterEach(() => {
     document.body.innerHTML = ''
+    vi.unstubAllGlobals()
   })
 
   it('updates timelinePlayheadFrame across 60fps ticks without changing state.timeline identity while syncing persistence, read_timeline, and undo', () => {
@@ -111,15 +113,16 @@ describe('playheadFrame decoupling from state.timeline', () => {
       return null
     }
 
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
     const host = document.createElement('div')
     document.body.appendChild(host)
     const root = createRoot(host)
     act(() => {
       root.render(
-        <>
+        <MantineProvider env="test">
           <TimelineObserver />
           <TimelinePanel regionLabel="Timeline" actionLabelPrefix="Timeline" />
-        </>,
+        </MantineProvider>,
       )
     })
 

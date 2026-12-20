@@ -6,6 +6,7 @@ import { createRequire } from 'node:module'
 import { AxeBuilder } from '@axe-core/playwright'
 import { chromium, type Page } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { enTimelineEditor } from '../i18n/locales/timelineEditor'
 
 // 弹窗的读屏名字由外壳给（Mantine Modal.Title → aria-labelledby），在真浏览器里用真组件量：
 // · axe-core 的 aria-dialog-name 规则：对话框必须有名字；
@@ -164,7 +165,7 @@ describe('Escape ownership', () => {
       await dialogs.nth(1).waitFor()
       await page.keyboard.press('Escape')
       await expect.poll(() => dialogs.count()).toBe(1)
-      expect(await dialogs.getByRole('heading').textContent()).toBe('Keyboard shortcuts')
+      expect(await dialogs.getByRole('heading').textContent()).toBe(enTimelineEditor.shortcuts.title)
       await page.keyboard.press('Escape')
       await dialogs.waitFor({ state: 'hidden' })
       expect(await page.locator('[data-node-pointer-return]').count()).toBe(1)
