@@ -68,7 +68,12 @@ async function boot(entry, isPackaged, e2e, synthetic = true, platform = 'linux'
         },
       },
     }, runtime)
-    lifecycle.bootMcpStdioMainProcess({ ensureArtifactPreviewSecret() {} })
+    lifecycle.runDesktopLaunchGate({
+      launchMode: { kind: 'mcp-stdio', reason: 'env' },
+      allowE2eMultiInstance: true,
+      installMainLifecycle() {},
+      installLifecycle: () => ({ ensureArtifactPreviewSecret() {}, flushPendingProductionDeepLink() {} }),
+    })
     await new Promise(setImmediate)
     assert.deepEqual(exits, logs.length ? [1] : [])
   }
