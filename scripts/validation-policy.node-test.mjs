@@ -7,6 +7,8 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { loadConceptRegistry } from './concept-registry-lib.mjs'
+import { selectJourneys } from './real-user-test-gates.mjs'
+import { REAL_USER_TEST_MANIFEST } from '../tests/system/real-user-test-gates.mjs'
 import { writeGithubOutput } from './select-quality-gate-profile.mjs'
 import { inferRoutes, requiredEvidence } from './pr-judgement-lib.mjs'
 import { SPEND_BLOCKING_WALKS, SPEND_WALK_FILES, classifyValidationPolicy, CORE_SMOKE_ADVISORY_CHECK_NAMES, CORE_SMOKE_ADVISORY_FIXTURES, CORE_SMOKE_BLOCKING_CHECK_NAMES, CORE_SMOKE_BLOCKING_FIXTURES, CORE_SMOKE_FIXTURES } from './validation-policy.mjs'
@@ -586,6 +588,34 @@ test('telemetry and update PRs require the same blocking walks that Linux runs',
   assert.equal(classifyValidationPolicy(['src/utils/unrelated.ts']).disclosureWalks, false)
   assert.equal(classifyValidationPolicy(['README.md']).disclosureWalks, false)
   assert.equal(classifyValidationPolicy([], { requestedMode: 'full' }).disclosureWalks, true)
+})
+
+// quality-gate.yml runs test:real-user-journeys:ci with the loopback manifest when journeys is set.
+function selectsTextBrainRehearsal(files) {
+  return classifyValidationPolicy(files).journeys && selectJourneys(REAL_USER_TEST_MANIFEST).some(
+    ({ command, provider }) => provider.loopback.state === 'loopback' && command.command === 'node'
+      && command.args[0] === 'tests/ux/apimart-text-brains.rehearsal.walk.mjs',
+  )
+}
+
+test('#2060 protocol, catalog and request mapping changes select the text-brain rehearsal in PR CI', () => {
+  // e44fe04774 vs its first parent, excluding docs, evidence and tests of the change.
+  const changes = [
+    'electron/catalog/apimartTexts.ts', 'electron/catalog/piOwnerMap.json', 'electron/shared/modelFacts.generated.ts',
+    'scripts/gen-model-facts.mjs', 'tests/fixtures/model-request-parity/requests.json',
+  ]
+  assert.ok(selectsTextBrainRehearsal(changes))
+  for (const file of [
+    ...changes, 'electron/ai/vendorModelConnection.ts', 'electron/agentLane/laneModelProvider.mts',
+    'electron/shared/agentLane/laneModelConfig.ts', 'electron/providerAdapter/validator.ts',
+    'tests/ux/apimart-text-brains.rehearsal.walk.mjs', 'tests/ux/agent-runtime-fixture.mjs', 'tests/ux/_apimartTextChecks.mjs',
+  ]) assert.ok(selectsTextBrainRehearsal([file]), file)
+})
+
+test('pure-copy PRs do not select the text-brain rehearsal', () => {
+  for (const file of ['src/i18n/locales/zh.json', 'docs/README.md']) {
+    assert.equal(selectsTextBrainRehearsal([file]), false, file)
+  }
 })
 
 test('spend routing is data-owned and source changes select journeys', () => {
