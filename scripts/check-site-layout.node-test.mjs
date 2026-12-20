@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
+import { makeTempDir } from './_test-temp.mjs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -10,7 +10,7 @@ const siteDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../m
 const PAGES = ['/index.html', '/en/index.html', '/features.html', '/quickstart.html']
 
 function fixtureSite(html) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-layout-'))
+  const dir = makeTempDir('site-layout-')
   fs.writeFileSync(path.join(dir, 'index.html'), `<!doctype html><meta charset="utf-8"><body style="margin:0">${html}`)
   return dir
 }

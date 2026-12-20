@@ -10,7 +10,7 @@
 // 基线本身只减不增：不得高于 merge-base 上那份，新登记的页面条数只能是 0（首发除外）。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { listHtmlFiles, readRelative, repoRoot as defaultRoot, rootFromArgs } from './marketing/html-scan.mjs'
 import { readJsonAtRevision, resolveMergeBase } from './lib/walkthroughBaselineGuard.mjs'

@@ -139,7 +139,7 @@ export const METASO_PRICING_BY_SLUG = Object.freeze(
 )
 
 function metasoPriceNotes(entry) {
-  const { checkedAt, longThresholdSeconds, longMultiplier } = entry
+  const { longThresholdSeconds, longMultiplier } = entry
   const rule = longMultiplier
     ? { 'zh-CN': `超过 ${longThresholdSeconds} 秒整条按双倍计。`, en: `Clips over ${longThresholdSeconds} s cost ${longMultiplier}× for the entire clip.` }
     : { 'zh-CN': '按输出秒数计，参考视频另计。', en: 'Based on output duration. Reference video costs extra.' }

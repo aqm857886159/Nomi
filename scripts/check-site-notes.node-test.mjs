@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import os from 'node:os'
+import { makeTempDir } from './_test-temp.mjs'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -35,7 +35,7 @@ test('反例 2：多写一条 note() 红；删了一条不降基线也红（棘�
 
 test('反例 3：生成器别处手写 class="note" 红；.note 样式多定义一处也红；现在的源码干净', () => {
   assert.deepEqual(sourceProblems(root), [])
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'site-notes-'))
+  const tmp = makeTempDir('site-notes-')
   fs.mkdirSync(path.join(tmp, 'scripts/marketing'), { recursive: true })
   fs.writeFileSync(path.join(tmp, 'scripts/marketing/a.mjs'), 'export const x = `<p class="note">手写</p>`\n.note { color: red; }\n')
   fs.writeFileSync(path.join(tmp, 'scripts/marketing/styles.mjs'), '.note { margin: 0; }\n.note { margin: 1px; }\n')
@@ -71,7 +71,7 @@ test('反例 5（旧首页回放）：清理前首页那十来句小字，换成
     ['x', '官网仅做零花费结构演示，不代扣费、不存账号。'],
     ['x', 'macOS · Windows · AGPL-3.0 · 不用注册'],
   ]
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-notes-old-'))
+  const dir = makeTempDir('site-notes-old-')
   fs.mkdirSync(path.join(dir, 'marketing'), { recursive: true })
   fs.writeFileSync(path.join(dir, 'marketing/index.html'), `<!doctype html><body style="font-size:16px"><main>${olds.map(([cls, text]) => `<p class="${cls}" style="font-size:13px">${text}</p>`).join('')}</main></body>`)
   const hits = await measureSmallText({ siteDir: path.join(dir, 'marketing'), pages: ['/index.html'] })

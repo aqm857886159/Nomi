@@ -197,6 +197,10 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
     reason: '官网短末行门岗的反例测试要起真 Chromium 排版 222 页之中的页面；单跑远超 20 秒。门岗本体 check-site-orphan-lines 在 check:site 里跑，CI 的 contracts 车道装了 Chromium',
     files: ['scripts/check-site-orphan-lines.node-test.mjs'],
   },
+  {
+    reason: '官网图文两栏门岗与说明小字门岗的反例测试要起真 Chromium 排版整站页面（layout 的正例 1440 / 1024 两宽、notes 的小字探针全站）；单跑远超 20 秒。门岗本体 check-site-layout / check-site-notes 在 check:site 里跑，CI 的 contracts 车道装了 Chromium',
+    files: ['scripts/check-site-layout.node-test.mjs', 'scripts/check-site-notes.node-test.mjs'],
+  },
 ])
 
 /**

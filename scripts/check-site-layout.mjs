@@ -7,7 +7,6 @@
 //   对齐 = 两栏各自内容块（文字行、图片、表格的并集）的竖直中线差 ≤8px，1440 和 1024 宽、中英都量。
 //   外壳 = 认出的两栏只许两种：`.pair`（图文行，量中线）和 `.cols`（各自很长的内容并排，居中会难看，量上沿 ≤4px）；styles.mjs 里各一份。自己再写一个两栏就红。
 // 外部请求一律拦掉，页面用本机后备字（同短末行门岗）。
-import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
