@@ -53,7 +53,7 @@ export async function runL1Scenario(t: TestContext, scenario: L1Scenario): Promi
   const entered = deferred(), release = deferred();
   t.after(release.resolve);
   const fixture = await createLaneFixture(t, frames.map(frame => fixtureReplyOf(frame.parts)));
-  const document = createDocumentPort(INITIAL_DOCUMENT);
+  const document = createDocumentPort(INITIAL_DOCUMENT, scenario.selection);
   const executed: string[] = [];
   const inputs: Array<{ name: string; args: unknown }> = [];
   function domainCall(id: string, args: unknown): L1Call {

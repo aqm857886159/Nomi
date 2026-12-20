@@ -39,6 +39,7 @@ import {
   type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
 import { getDocumentSessionPort } from '../project/documentSessionPort'
+import { bindDocumentWrite } from '../../../electron/shared/agentCapabilities/documentWrite'
 import {
   SurfacePortWireError,
   type CapturedCanvasReadSnapshotHandleWire,
@@ -339,19 +340,14 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
     case 'document.write': {
       // 文稿端口由项目会话层 owner 提供（基线永远在，编辑器挂载时是增强版），这里不再探「有没有编辑器」。
       const tools = getDocumentSessionPort()
-      const operation = data.operation === 'insert' || data.operation === 'replace' || data.operation === 'append'
-        ? data.operation
-        : null
-      const content = typeof data.content === 'string' ? data.content : ''
       const documentId = useWorkbenchStore.getState().activeDocumentId
-      if (!operation || !content || !documentId) {
-        throw new SurfacePortWireError('surface_port_unavailable')
-      }
+      if (!documentId) throw new SurfacePortWireError('surface_port_unavailable')
+      if (data.documentId !== undefined && data.documentId !== documentId) throw new SurfacePortWireError('capability_target_stale')
       const current = tools.readState()
+      const { input, anchor } = bindDocumentWrite({ operation: data.operation, content: data.content }, current.anchor)
       return tools.applyDocumentWrite({
-        operation,
-        content,
-        target: { kind: 'document', documentId, anchor: current.anchor },
+        ...input,
+        target: { kind: 'document', documentId, anchor },
         preconditions: { document: { revision: current.revision, contentHash: current.contentHash } },
       })
     }
