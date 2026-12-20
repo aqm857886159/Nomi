@@ -95,7 +95,10 @@ try {
   const panel = win.locator(CREATION_PANEL)
   await expect(panel.locator(COMPOSER)).toBeVisible()
   // 空会话还没有用量记录，第一轮结算后才显示上下文环。
-  await expect(panel.locator(CONTEXT_RING)).toHaveCount(0)
+  await expectAbsent(panel.locator(CONTEXT_RING), {
+    provenBy: await proveProbe(panel.locator(COMPOSER), '冷启动时输入区已渲染'),
+    message: '首轮结算前没有上下文环',
+  })
   // 空框的发送钮是真 disabled，不是「灰着但能按」。
   await expect(panel.locator(COMPOSER_SEND)).toBeDisabled()
   // 面板主体不能是一片白：一句话说清这里能干什么 + 三条**这个面真做得到**的起手。
@@ -112,9 +115,11 @@ try {
   await expectComposerFocused(win, CREATION_PANEL, '点了起手句，光标没进 Agent 输入框')
   await expect(panel.locator(COMPOSER_SEND)).toBeEnabled()
   // 「没发出去」的正面证据：真发了就会多一条用户气泡、空态也就永远消失了。
-  // 这里断言空态**还在**，而不是断言气泡不存在——后者本来就是 0，采样恒真（假绿）。
   await expect(empty).toBeVisible()
-  await expect(panel.locator(V4_FLOW).locator(USER_BUBBLE)).toHaveCount(0)
+  await expectAbsent(panel.locator(V4_FLOW).locator(USER_BUBBLE), {
+    provenBy: await proveProbe(empty, '起手句填入后仍显示空会话'),
+    message: '填入起手句不会自动发送用户气泡',
+  })
   await walk.snap('01b-starter-filled')
   await clearComposerText(panel.locator(COMPOSER_INPUT))
 
@@ -310,6 +315,7 @@ try {
 
   // 点顶栏角标展开：整条对话原样还在，收起从来没有中断过它。
   const widthBeforeCollapse = beforeCollapseWidth
+  const dockProof = await proveProbe(dock, '展开前顶栏入口处于收起态')
   await clickOrFail(dock, '点顶栏 Nomi 入口展开面板')
   await expect(win.locator(`${CANVAS_PANEL} ${V4_FLOW}`)).toBeVisible()
   await expect.poll(async () => Math.round((await win.locator(`${CANVAS_PANEL} ${V4_PANEL}`).boundingBox())?.width ?? 0),
@@ -318,10 +324,9 @@ try {
   // 展开**动画结束之后**再截：还原是不是「原宽原状态」这件事，只有停下来的那一帧看得出来
   // （动画中途的任何一帧宽度都不是最终宽，截到它等于给拍板人看一张过程图）。
   // 上面那条 `expect.poll` 已经把宽度轮询到了收起前那个数，所以到这里布局必然已经落定。
-  await expect(
-    win.locator(COLLAPSED_DOCK),
-    '展开后顶栏入口必须是按下的——「收着」和面板不能同时在',
-  ).toHaveCount(0)
+  await expectAbsent(dock, {
+    provenBy: dockProof, message: '展开后顶栏入口必须是按下的——「收着」和面板不能同时在',
+  })
   await walk.snap('11b-expanded-restored')
 
   // ── 9. 关掉重开：昨天的活儿还在 ────────────────────────────────────────
