@@ -28,7 +28,7 @@ export const OTHER_ONE_CLICK_CLIENTS: readonly AssistantClientKey[] = ASSISTANT_
   (key) => !Object.values(ASSISTED_ONBOARDING_CLIENT_KEYS).includes(key),
 )
 
-export const ASSISTED_ONBOARDING_SKILL_NAME = 'nomi-add-model'
+const ASSISTED_ONBOARDING_SKILL_NAME = 'nomi-add-model'
 export const ASSISTED_ONBOARDING_SKILL_PATH = `${ASSISTED_ONBOARDING_SKILL_NAME}/SKILL.md`
 /** 技能包原文。真相源是 agent-skills/nomi-add-model/SKILL.md，这里只是它的一个读者。 */
 export const ASSISTED_ONBOARDING_SKILL_MARKDOWN = skillMarkdown.trim()

@@ -28,7 +28,7 @@ export {
   ConnectionWorkspacePage,
   MoreBuiltinPlatformsPage,
   TikhubDataSourcePage,
-  type MoreBuiltinPlatformEntry,
+  
 } from './ModelSettingsSecondaryPages'
 
 export class ModelSettingsDetailBoundary extends React.Component<

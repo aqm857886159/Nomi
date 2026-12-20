@@ -233,7 +233,7 @@ export function catalogRowServesTask(row: ModelCatalogModelDto, taskKind: Genera
   return rowServesMode(row, taskKind)
 }
 
-export function catalogRowsToTaskModelOptions(
+function catalogRowsToTaskModelOptions(
   models: readonly ModelCatalogModelDto[],
   vendorNameOf: (vendorKey: string) => string,
   taskKind: GenerationDefaultTaskKind,

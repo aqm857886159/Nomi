@@ -75,20 +75,20 @@ export type BrowserCaptureFlyout = {
 }
 
 export const TAB_LIMIT = 30
-export const BOOKMARKS_STORAGE_KEY = 'nomi.browser.bookmarks.v1'
-export const CAPTURE_FLYOUT_MAX_WIDTH = 220
-export const CAPTURE_FLYOUT_MAX_HEIGHT = 160
-export const CAPTURE_FLYOUT_TARGET_WIDTH = 96
+const BOOKMARKS_STORAGE_KEY = 'nomi.browser.bookmarks.v1'
+const CAPTURE_FLYOUT_MAX_WIDTH = 220
+const CAPTURE_FLYOUT_MAX_HEIGHT = 160
+const CAPTURE_FLYOUT_TARGET_WIDTH = 96
 export const BROWSER_VIEW_POPOVER_GAP = 10
-export const BROWSER_ASSET_POPOVER_FALLBACK_WIDTH = 520
-export const BROWSER_ASSET_POPOVER_FALLBACK_HEIGHT = 620
-export const BROWSER_ASSET_POPOVER_FALLBACK_MARGIN = 18
+const BROWSER_ASSET_POPOVER_FALLBACK_WIDTH = 520
+const BROWSER_ASSET_POPOVER_FALLBACK_HEIGHT = 620
+const BROWSER_ASSET_POPOVER_FALLBACK_MARGIN = 18
 export const PROMPT_MODE_PICKER_WIDTH = 224
 export const PROMPT_MODE_PICKER_MARGIN = 8
 export const PROMPT_MODE_PICKER_ESTIMATED_HEIGHT = 142
 export const USE_NATIVE_BROWSER_ASSET_OVERLAY = true
 
-export const DEFAULT_BOOKMARKS: BrowserBookmark[] = [
+const DEFAULT_BOOKMARKS: BrowserBookmark[] = [
   {
     id: 'default-nomi',
     title: i18n.t('browserAssets.sites.nomiOfficial'),
@@ -130,7 +130,7 @@ export const TOOL_BUTTON_CLASS = cn(
 )
 
 export const TAB_CONTEXT_MENU_WIDTH = 176
-export const TAB_CONTEXT_MENU_MARGIN = 8
+const TAB_CONTEXT_MENU_MARGIN = 8
 export const TAB_CONTEXT_MENU_ITEM_CLASS = cn(
   'flex h-9 w-full items-center gap-2 rounded-nomi-sm border-0 bg-transparent px-2.5 text-left',
   'cursor-pointer text-body-sm text-nomi-ink transition-[background,color] duration-nomi-fast ease-nomi-fast',
@@ -138,7 +138,7 @@ export const TAB_CONTEXT_MENU_ITEM_CLASS = cn(
 )
 
 /** 浏览器浮窗贴在 40px 合一顶栏下沿（项目内与项目库同一条，10-08 外壳重设计）。 */
-export const BROWSER_DIALOG_TOP_ANCHOR_SELECTORS = ['[data-shell-topbar]']
+const BROWSER_DIALOG_TOP_ANCHOR_SELECTORS = ['[data-shell-topbar]']
 
 export function createTabId(): string {
   return `browser-tab-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -188,7 +188,7 @@ export function clampTabContextMenuPosition(x: number, y: number, itemCount: num
   }
 }
 
-export function tabContextMenuEstimatedHeight(itemCount: number): number {
+function tabContextMenuEstimatedHeight(itemCount: number): number {
   return itemCount * 36 + 16 + (itemCount > 2 ? 9 : 0)
 }
 
@@ -238,7 +238,7 @@ export function viewportRectFromEdges(left: number, top: number, right: number, 
   return { left, top, right, bottom, width, height }
 }
 
-export function intersectViewportRects(
+function intersectViewportRects(
   left: ViewportRect,
   right: Pick<ViewportRect, 'left' | 'top' | 'right' | 'bottom'>,
 ): ViewportRect | null {

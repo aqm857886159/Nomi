@@ -24,7 +24,7 @@ export type TikhubRouteStatus = {
   hosts: readonly string[]
 }
 
-export type TikhubResolvedShareVideo = {
+type TikhubResolvedShareVideo = {
   platform: 'douyin' | 'tiktok'
   /** 无水印/高画质媒体直链（http(s)）。 */
   playUrl: string
