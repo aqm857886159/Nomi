@@ -81,6 +81,8 @@ import { createDesktopLaneDependencies } from "./agentLane/laneDesktopRuntime";
 import { bootResidentSurfaceLifecycle, residentGenerationFactory } from "./capabilityCore/residentSurfaceLifecycle";
 import { createDesktopProposalReceiptResolver } from "./capabilityCore/projectAgentReceiptResolver";
 import { installContentSecurityPolicy } from "./contentSecurityPolicy";
+import { installSessionPermissionPolicy } from "./security/permissionPolicy";
+import { resolveDevRemoteDebuggingPort } from "./security/remoteDebugging";
 import { registerSkillIpc } from "./skills/skillIpc";
 import { logError, logWarn } from "./logging/logger";
 import { seedFromStableInstallAtBoot } from "./settings/sideBySideInstallSeed";
@@ -134,7 +136,12 @@ if (!isUnexpectedHelperMain)
     },
   ]);
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL || process.env.NOMI_DESKTOP_DEV);
-const devRemoteDebuggingPort = process.env.NOMI_DESKTOP_REMOTE_DEBUGGING_PORT;
+const devRemoteDebuggingPort = resolveDevRemoteDebuggingPort({
+  isPackaged: app.isPackaged,
+  isDev,
+  isE2e: isE2eModeEnabled(),
+  raw: process.env.NOMI_DESKTOP_REMOTE_DEBUGGING_PORT,
+});
 const DEV_RENDERER_LOAD_ATTEMPTS = 20;
 const DEV_RENDERER_LOAD_RETRY_MS = 500;
 const lowMemoryMode = process.env.NOMI_LOW_MEMORY_MODE === "1";
@@ -582,6 +589,7 @@ if (hasSingleInstanceLock)
       watchMcpProfiles();
       registerNomiProtocolClient(app);
       registerLocalProtocol();
+      installSessionPermissionPolicy(session.defaultSession, "default");
       installContentSecurityPolicy(session.defaultSession, {
         isDev,
         lowMemoryMode,
