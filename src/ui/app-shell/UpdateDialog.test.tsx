@@ -230,7 +230,11 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
   it('清单展示完整收益和体积，安装前不承诺未安装的动作', async () => {
     await i18n.changeLanguage('en')
     const showcase = releaseShowcaseSchema.parse(sample)
-    const html = renderToStaticMarkup(<UpdateDialogCard view="available" showcase={showcase} releaseUrl={null} sizeLabel="272 MB" canAutoInstall />)
+    const html = renderToStaticMarkup(
+      <MantineProvider env="test">
+        <UpdateDialogCard view="available" showcase={showcase} releaseUrl={null} sizeLabel="272 MB" canAutoInstall />
+      </MantineProvider>,
+    )
     expect(html).toContain(showcase.hero.en.headline)
     expect(html).toContain(showcase.highlights[1].en.headline)
     expect(html).toContain('Update now · 272 MB')

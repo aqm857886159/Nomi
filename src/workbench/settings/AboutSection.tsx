@@ -99,17 +99,19 @@ export function AboutSection({ onClose }: AboutSectionProps): JSX.Element {
               )}
             </div>
           </div>
-          {updater.appInfo && (
-            <SettingsRow
-              title={t('updateReminder.showcase.title')}
-              chevron
-              onClick={() => {
-                if (!updater.appInfo) return
-                onClose()
-                openWhatsNew(updater.appInfo.version)
-              }}
-            />
-          )}
+          {updater.appInfo && (() => {
+            const { version } = updater.appInfo
+            return (
+              <SettingsRow
+                title={t('updateReminder.showcase.title')}
+                chevron
+                onClick={() => {
+                  onClose()
+                  openWhatsNew(version)
+                }}
+              />
+            )
+          })()}
         </SettingsGroup>
 
         <SettingsGroup title={t('settings.about.groupHelp')}>

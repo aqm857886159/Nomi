@@ -67,7 +67,7 @@ export const zhUpdateReminder = {
     next: '下一个预览',
     zoom: '放大查看「{{title}}」',
     unavailable: '预览暂时无法加载',
-    chooseProject: '选择项目进入画布',
+    chooseProject: '选择项目',
     empty: '打开完整说明，查看这一版的变化。',
   },
   updated: {
@@ -139,7 +139,7 @@ export const enUpdateReminder: typeof zhUpdateReminder = {
     next: 'Next preview',
     zoom: 'Enlarge “{{title}}”',
     unavailable: 'Preview unavailable',
-    chooseProject: 'Choose a project to open its canvas',
+    chooseProject: 'Choose project',
     empty: 'Open the full release notes to see what changed.',
   },
   updated: {

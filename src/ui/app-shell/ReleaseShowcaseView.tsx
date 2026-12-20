@@ -6,8 +6,8 @@ import {
 import type { ShowcaseAction, ShowcaseContent, ShowcaseMedia } from '../../../electron/shared/releaseShowcase'
 import { DesignModal, ICON_TIERS, NomiLogoMark, WorkbenchButton, WorkbenchIconButton } from '../../design'
 import { cn } from '../../utils/cn'
-import { MediaFrame, mediaControl, ReleaseHero, useReleaseAsset } from './ReleaseShowcaseMedia'
-import { useUpdateLocale } from './useUpdateLocale'
+import { MediaFrame, ReleaseHero } from './ReleaseShowcaseMedia'
+import { mediaControl, useReleaseAsset, useUpdateLocale } from './useUpdateLocale'
 
 export function FullNotesLink({ href }: { href: string }): JSX.Element {
   const { t } = useTranslation()

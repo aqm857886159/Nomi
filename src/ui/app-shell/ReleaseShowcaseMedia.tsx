@@ -1,20 +1,12 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
+import { UnstyledButton } from '@mantine/core'
 import { useReducedMotion } from '@mantine/hooks'
 import { IconPhoto, IconPlayerPause, IconPlayerPlay, IconZoomIn } from '@tabler/icons-react'
-import { localizedAsset, showcaseAssetUrl, showcaseCover, type ShowcaseContent, type ShowcaseMedia } from '../../../electron/shared/releaseShowcase'
+import { showcaseCover, type ShowcaseContent, type ShowcaseMedia } from '../../../electron/shared/releaseShowcase'
 import { ICON_TIERS, WorkbenchIconButton } from '../../design'
 import { cn } from '../../utils/cn'
-import { useUpdateLocale } from './useUpdateLocale'
-
-export const mediaControl = 'rounded-pill bg-nomi-overlay-chip text-nomi-media-ink backdrop-blur-md hover:bg-nomi-overlay-chip-strong hover:text-nomi-media-ink'
-
-export function useReleaseAsset(version: string, localMedia?: boolean) {
-  const locale = useUpdateLocale()
-  return (path: string) => localMedia
-    ? `./docs/release-notes/${localizedAsset(path, locale)}`
-    : showcaseAssetUrl(version, path, locale)
-}
+import { mediaControl, useUpdateLocale } from './useUpdateLocale'
 
 type ZoomHandler = (trigger: HTMLButtonElement) => void
 type FrameProps = {
@@ -87,13 +79,13 @@ export function MediaFrame({ media, resolve, onZoom, suspended, compact, badge, 
         </div>
       )}
       {onZoom && !unavailable && (
-        <button type="button" aria-label={zoomLabel} className="absolute inset-0 cursor-zoom-in border-0 bg-transparent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink"
+        <UnstyledButton type="button" aria-label={zoomLabel} className="absolute inset-0 cursor-zoom-in border-0 bg-transparent focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-nomi-ink"
           onClick={(event) => onZoom(event.currentTarget)}>
           <span title={zoomLabel} className={cn(mediaControl, 'absolute right-3 top-3 grid size-7 place-items-center',
             badge && 'opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100')}>
             <IconZoomIn {...ICON_TIERS.tool} aria-hidden="true" />
           </span>
-        </button>
+        </UnstyledButton>
       )}
       {badge && (
         <span className="pointer-events-none absolute left-3 top-3 inline-flex max-w-[60%] items-center gap-1 break-words rounded-pill bg-nomi-overlay-chip px-2.5 py-1 text-caption font-medium text-nomi-media-ink backdrop-blur-md">
