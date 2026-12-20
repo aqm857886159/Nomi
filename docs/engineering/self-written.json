@@ -679,6 +679,10 @@
       "reason": "音频生成能力的领域词表与契约"
     },
     {
+      "path": "electron/shared/audioCapabilities/seedAudio15WireFacts.ts",
+      "reason": "音频生成能力的领域词表与契约"
+    },
+    {
       "path": "electron/shared/modelArchetypes/agnesImage.ts",
       "reason": "模型档案：生成模型的参数 / 模式声明槽"
     },
@@ -828,6 +832,10 @@
     },
     {
       "path": "electron/shared/modelArchetypes/runway*",
+      "reason": "模型档案：生成模型的参数 / 模式声明槽"
+    },
+    {
+      "path": "electron/shared/modelArchetypes/seedAudio15.ts",
       "reason": "模型档案：生成模型的参数 / 模式声明槽"
     },
     {
