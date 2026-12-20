@@ -1,0 +1,194 @@
+{
+  "board": "P0U1WindowNarrow",
+  "approvedOn": "2026-12-20",
+  "stage": "explored",
+  "approval": {
+    "status": "待拍板",
+    "approver": "Mac 协调（小界面当轮定，PR #1924 评论 2026-12-20）",
+    "quote": "「P0-U1 动效与右下球：属双向门，当轮判：照做，补四条约束。」（Mac 协调，PR #1924）方案 B2 由产品负责人选定（Mac2 协调转述）。本目录是按四条约束出的样张与清单草案，拍板前 stage=explored。",
+    "canvas": "Claude Design 画布「Nomi P0-U1 · 回复尾状态行 + 顶栏 46 + 可拖 52 球」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的渲染（Inter Variable + PingFang SC，减弱动效下的静帧）"
+  },
+  "artboards": [
+    "B03-narrow",
+    "Main"
+  ],
+  "designIntent": "320 = Agent 浮窗最窄宽（FLOAT_MIN.width），可用 290。6 态定稿文案中英都短到整行 ≤ 190px（实测），不截断不换行；只有工具显示名会超，截工具名、留秒数。在跑且框里有草稿时，输入栏右下 ■ 停止 与 ↑ 发送并排（各 28、间距 6）。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-20 读了 docs.tapnow.ai 起始页、/zh/docs/agent/tapnow-agent、/zh/docs/agent/chat-with-agent：只写了 ⌘J / Ctrl J 或点「画布右下角的 Agent 图标」打开 Agent、追问「集中显示在输入框上方」；窄面板下状态文案长度、有草稿时停止键与发送键怎么摆均未写。应用内要登录，本线没有截图（缺口）。LibTV 更新日志页（libtv.com/feature-updates）正文未渲染出，没读到。"
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/status_role",
+      "takeaway": "status 是礼貌播报的 live region（2026-12-20 读）",
+      "decisionImpact": "确认了：文案短才适合整句播报，所以先压短再谈截断"
+    },
+    {
+      "url": "https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html",
+      "takeaway": "（本板借它的「一个控件一种操作」思路）单指针能完成所有操作（2026-12-20 读）",
+      "decisionImpact": "确认了：■ 与 ↑ 分成两颗、各自一个意思，不再一颗钮按框里有没有字换意思"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "尾行 · 中文最长定稿态",
+      "max": "「正在重试 10/10」+「59m 59s」整行 158.3px",
+      "source": "本机 Chromium + PingFang SC 实测（Windows 微软雅黑未验证）",
+      "layout": "单行不截断",
+      "board": "P0U1WindowNarrow",
+      "element": "tail.copy-longest-zh"
+    },
+    {
+      "where": "尾行 · 英文最长定稿态",
+      "max": "「Reading results」+「59m 59s」整行 164.7px",
+      "source": "本机 Chromium + Inter Variable 实测",
+      "layout": "单行不截断",
+      "board": "P0U1WindowNarrow",
+      "element": "tail.copy-longest-en"
+    },
+    {
+      "where": "尾行 · 工具显示名",
+      "max": "英文 304.7px > 290",
+      "source": "agentResident.ts toolModelRemove 英文",
+      "layout": "截工具名，秒数保留",
+      "board": "P0U1WindowNarrow",
+      "element": "tail.tool-truncate"
+    }
+  ],
+  "elements": [
+    {
+      "id": "tail.copy-longest-zh",
+      "label": "320 中文最长定稿态（正在重试 10/10）不截断",
+      "anchor": "[data-board=\"tail.copy-longest-zh\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
+        "action": "create"
+      },
+      "states": [
+        "narrow",
+        "long-text",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "tail.copy-longest-en",
+      "label": "320 英文最长定稿态（Reading results）不截断",
+      "anchor": "[data-board=\"tail.copy-longest-en\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
+        "action": "create"
+      },
+      "states": [
+        "narrow",
+        "long-text",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "tail.tool-truncate",
+      "label": "工具显示名超宽时只截工具名，三柱与秒数不动",
+      "anchor": "[data-board=\"tail.tool-truncate\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
+        "action": "create"
+      },
+      "states": [
+        "narrow",
+        "long-text"
+      ]
+    },
+    {
+      "id": "composer.stop-send-pair",
+      "label": "在跑 + 有草稿：■ 停止（1.5 ink 描边 paper 底）与 ↑ 发送（ink 底）并排，各 28×28，间距 6；在跑 + 空：只 ■；没在跑：只 ↑",
+      "anchor": "[data-board=\"composer.stop-send-pair\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "narrow",
+        "disabled",
+        "zh-en",
+        "dark"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "在跑时随时停下这一轮",
+      "before": "一颗圆钮：框空 = 停止，有字 = 发送（09-22）；有草稿时停止键消失",
+      "after": "composer.stop-send-pair",
+      "placement": "direct",
+      "ifRemoved": "有草稿时没法停，只能先删草稿（P0-U1 原问题第二条）"
+    },
+    {
+      "function": "在跑时把一句话排进去",
+      "before": "同一颗钮有字时是发送；回车 = 发送",
+      "after": "composer.stop-send-pair",
+      "placement": "direct",
+      "ifRemoved": "想补一句只能等它跑完"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/AgentPanelV4Composer.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "Agent 面板输入栏",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+      ],
+      "board": "P0U1WindowNarrow",
+      "element": "composer.stop-send-pair"
+    },
+    {
+      "place": "设计实验室 v4 屏（同一个生产组件，同一张图覆盖）",
+      "files": [
+        "src/devlab/designLab/v4/b2cFormFixtures.tsx",
+        "src/devlab/designLab/v4/states/02-composer.tsx",
+        "src/devlab/designLab/v4/states/03-flow.tsx",
+        "src/devlab/designLab/v4/states/07-auto-mode.tsx"
+      ],
+      "board": "P0U1WindowNarrow",
+      "element": "composer.stop-send-pair"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "P0-U1 四条约束：6 态只读主进程一份执行状态、Ask/Spend 礼让由同一份状态决定；文案短到 320 不截断、截断只给工具名；右下球 52×52 拖在外壳安全区内、缩窗收回、保留按钮与 ⌘J、5px 分界；加画外壳安全区与窄窗生成框两块",
+      "source": "PR #1924 评论（Mac 协调，2026-12-20）",
+      "stillValid": "算数：本目录按此出图"
+    },
+    {
+      "what": "小的可见改动由协调自批，大的交用户",
+      "source": "协调会话 2026-12-14 决定；docs/engineering/design-pipeline.md「谁拍板」",
+      "stillValid": "算数：协调已写「小界面我当轮定」"
+    },
+    {
+      "what": "09-22：running 态「框里有字就是发送，空着才是停止」，一颗钮",
+      "source": "src/workbench/ai/v4/AgentPanelV4Composer.tsx 发送钮注释（2026-09-22）",
+      "stillValid": "部分：它要防的（有卡在等时打字点钮把回合停掉）仍成立，本板用两颗各一个意思的钮达成；「一颗钮」被替换"
+    },
+    {
+      "what": "Agent 浮窗最窄 320×360",
+      "source": "src/ui/app-shell/shell/agentFormStore.ts FLOAT_MIN",
+      "stillValid": "算数：320 按面板宽量"
+    },
+    {
+      "what": "主窗口最小 700×720",
+      "source": "electron/shared/mainWindowSize.json",
+      "stillValid": "算数：没有 320 宽的窗口，板 07/08 画 700"
+    }
+  ]
+}
