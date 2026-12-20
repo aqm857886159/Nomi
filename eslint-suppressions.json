@@ -1187,7 +1187,7 @@
   },
   "tests/ux/antigravity-cli.live.walk.mjs": {
     "no-redeclare": {
-      "count": 3
+      "count": 2
     }
   },
   "tests/ux/apimart-domestic-line.paid.mjs": {
