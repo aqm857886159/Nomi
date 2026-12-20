@@ -8,7 +8,7 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-21-onboarding-sample-robot-inconsistent.root-cause.json",
   "classCheck": {
@@ -23,5 +23,6 @@
   "notes": "独立评审两轮：首轮 6 保留 2 重出，复核 4 张全部保留；shot-1 水平翻转对齐断手一侧。花费从收据算。",
   "context": {
     "kind": "not-context-related"
-  }
+  },
+  "fixedInPr": 2170
 }
