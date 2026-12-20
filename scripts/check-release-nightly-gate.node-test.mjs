@@ -357,12 +357,12 @@ test('missing or unreadable major.minor manifest fails closed', (t) => {
     ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir,
   }), /Unreadable checkup receipt.*0\.25-checkup\.json/)
 
-  // CLI exits non-zero when versioned manifest is missing
-  const cleanEnv = { ...process.env, RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: 'v0.25.1' }
+  // CLI exits non-zero when versioned manifest is missing (use an unreleased synthetic tag so live docs/release/ never couples to this test)
+  const cleanEnv = { ...process.env, RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: 'v99.0.1' }
   delete cleanEnv.BLOCKER_MANIFEST
   const cli = spawnSync(process.execPath, [gateScript], { encoding: 'utf8', env: cleanEnv })
   assert.notEqual(cli.status, 0)
-  assert.match(cli.stderr, /Missing blocker manifest.*0\.25-blockers\.json/)
+  assert.match(cli.stderr, /Missing blocker manifest.*99\.0-blockers\.json/)
 })
 
 test('manifest filename or release tag mismatch fails closed', (t) => {
