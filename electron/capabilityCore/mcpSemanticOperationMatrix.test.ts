@@ -257,10 +257,20 @@ describe('MCP semantic operation production-path matrix', () => {
     }, fixture.deps)
     const noActiveId = await client.call(31, 'nomi_document_read', { leaseHandle, scope: 'full' })
     expect(noActiveId.result?.structuredContent).toEqual(expect.objectContaining({ text: expect.any(String) }))
-    const multiline = await client.call(26, 'nomi_document_edit', {
+    // The disk transport has no editor selection. Even a confirmed edit must leave the project intact.
+    const beforeSelection = readWorkspaceProject(PROJECT_ID, fixture.deps)
+    const selection = await client.call(26, 'nomi_document_edit', {
       leaseHandle, documentId: 'doc-1', where: 'selection', content: '第一行\n\n第三行',
     })
-    expect(multiline.result?.isError).not.toBe(true)
+    expect(selection.result?.isError).toBe(true)
+    expect(outcomeCode(selection)).toBe('document_position_unavailable')
+    expect(readWorkspaceProject(PROJECT_ID, fixture.deps)).toEqual(beforeSelection)
+
+    const multiline = await dispatch('document.write', {
+      leaseHandle, documentId: 'doc-1', operation: 'replace', content: '第一行\n第二行',
+    }, baseContext as never)
+    expect(multiline).toMatchObject({ applied: true })
+    expect(readProjectDocument(PROJECT_ID, 'doc-1', 'full')).toEqual({ text: '第一行\n第二行' })
     const inserted = await client.call(28, 'nomi_document_edit', {
       leaseHandle, documentId: 'doc-1', where: 'cursor', content: '插入到开头',
     })

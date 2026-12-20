@@ -329,6 +329,14 @@ const DOMAIN_PROBLEM_CLASSES = {
     RUN_MODELS_MISSING: 'user',
     START_FAILED: 'unknown',
   },
+  providerRemoval: {
+    stale_fingerprint: 'user',
+    not_found: 'user',
+    invalid_scope: 'user',
+    approval_required: 'user',
+    declined: 'user',
+    cancelled: 'user',
+  },
   modelList: {
     unsupported: 'vendor',
     auth: 'account',
@@ -456,6 +464,8 @@ export type VideoDepthErrorCode = DomainWireCode<'videoDepth'>
 export type TranscriptErrorCode = DomainWireCode<'transcript'>
 
 export type ExistingConnectionErrorCode = DomainWireCode<'connection'>
+
+export type RemovalFailureCode = DomainWireCode<'providerRemoval'>
 
 export type ModelListFailureKind = DomainWireCode<'modelList'>
 

@@ -103,7 +103,7 @@ function unitsFor(
  * 已经收尾的尝试（`REWORKABLE_JOB_STATUSES` 里没有 `authorized`），别的镜批过、还在排队的那份钱照样要算进去
  * ——以前重做只算账本里的三项，于是「参考卡重拍一次，等着形象放行的镜」会撞上那道墙（2026-10-01）。
  */
-export function committedLiability(run: ProductionRun): number {
+function committedLiability(run: ProductionRun): number {
   const approvedUndispatched = run.jobs
     .filter((job) => job.status === "authorized")
     .map((job) => authorizationGateForJob(run, job)?.authorizationEnvelope.jobs.find((entry) => entry.jobId === job.jobId)?.price.maximum ?? null)

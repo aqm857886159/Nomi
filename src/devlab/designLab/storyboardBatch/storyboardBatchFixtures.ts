@@ -21,7 +21,7 @@ export const BATCH_VIDEO_MODELS: ModelOption[] = [
 ]
 export const BATCH_IMAGE_MODELS: ModelOption[] = REUSE_IMAGE_MODELS
 
-export const BATCH_ANCHORS: PlanAnchor[] = REUSE_ANCHORS
+const BATCH_ANCHORS: PlanAnchor[] = REUSE_ANCHORS
 
 /** 五镜：三个视频模型 + 一镜图片 + 一镜 Hailuo。选哪几镜 = 公共集怎么变。 */
 export function batchShots(): PlanShot[] {

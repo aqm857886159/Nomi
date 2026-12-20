@@ -8,11 +8,11 @@ import {
 } from "./exportManifest";
 import type { ExportProfile } from "./exportTypes";
 
-export type ExportAuditAsset = Omit<NomiRenderAsset, "absolutePath"> & {
+type ExportAuditAsset = Omit<NomiRenderAsset, "absolutePath"> & {
   sourceDigest: string;
 };
 
-export type ExportAuditTextOverlay = {
+type ExportAuditTextOverlay = {
   id: string;
   startFrame: number;
   endFrame: number;

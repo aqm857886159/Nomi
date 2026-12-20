@@ -27,7 +27,7 @@ function currentRefUrls(shot: PlanShot): string[] {
   return Object.values(shot.referenceBindings ?? {}).flatMap((bindings) => bindings.map((binding) => binding.url))
 }
 
-export function LayoutStage({ width, children }: { width: number; children: React.ReactNode }): JSX.Element {
+function LayoutStage({ width, children }: { width: number; children: React.ReactNode }): JSX.Element {
   // 证据脚本用 ?lang=en 把同一格再截一遍英文（格子本身只登记中文一份；不带参数时原样，不动存量格的语言）。
   const english = new URL(window.location.href).searchParams.get('lang') === 'en'
   const rows = (

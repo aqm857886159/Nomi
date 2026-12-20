@@ -32,6 +32,3 @@ export function storyboardProfileForKey(key?: string): StoryboardProfile {
   return structuredClone(profile)
 }
 
-export function profileKeyForStoryboardProfile(profile: StoryboardProfile): string | undefined {
-  return Object.entries(STORYBOARD_PROFILES).find(([, candidate]) => JSON.stringify(candidate) === JSON.stringify(profile))?.[0]
-}

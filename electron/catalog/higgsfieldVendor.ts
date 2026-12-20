@@ -78,7 +78,7 @@ export const HIGGSFIELD_STATUS_MAPPING: Record<string, string[]> = {
  * 创建响应里任务 id 的路径。实测形状：
  * `{"status":"queued","request_id":"…","status_url":"…","cancel_url":"…"}`
  */
-export const HIGGSFIELD_CREATE_REQUEST_ID_PATH = "request_id" as const;
+const HIGGSFIELD_CREATE_REQUEST_ID_PATH = "request_id" as const;
 
 /** 每个 create op 都带这一份：把 request_id 存进 providerMeta.task_id（沿用全仓通用键名）。 */
 export const HIGGSFIELD_PROVIDER_META_MAPPING = { task_id: HIGGSFIELD_CREATE_REQUEST_ID_PATH } as const;

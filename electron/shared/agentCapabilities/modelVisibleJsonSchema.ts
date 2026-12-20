@@ -375,21 +375,3 @@ function collectConstFailures(node: unknown, pointer: string, out: string[]): vo
   }
 }
 
-/** 判别式 union 的分支值——给错误正文列「合法动作有哪些」用，不另抄一份名单。 */
-export function discriminatorValuesOf(schema: ZodTypeAny): readonly string[] {
-  let current: ZodTypeAny = schema;
-  for (;;) {
-    const def = current._def as { typeName?: string; schema?: ZodTypeAny };
-    if (def.typeName === z.ZodFirstPartyTypeKind.ZodDiscriminatedUnion) break;
-    if (def.typeName === z.ZodFirstPartyTypeKind.ZodEffects && def.schema) {
-      current = def.schema;
-      continue;
-    }
-    return [];
-  }
-  const union = current as unknown as z.ZodDiscriminatedUnion<string, z.ZodObject<z.ZodRawShape>[]>;
-  return union.options.map((option) => {
-    const field = option.shape[union.discriminator as string];
-    return String((field._def as { value?: unknown }).value ?? "");
-  });
-}

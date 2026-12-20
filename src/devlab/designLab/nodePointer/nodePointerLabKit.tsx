@@ -185,7 +185,7 @@ export function useLabSettled(seeded: boolean): void {
 }
 
 /** 替鼠标在某个指向元素上派一次 pointerover（React 的 onPointerEnter 就是从它来的）。 */
-export function LabHover({ target }: { target: string }): null {
+function LabHover({ target }: { target: string }): null {
   React.useEffect(() => {
     const release = holdDesignLabReady(`node-pointer:hover:${target}`)
     const frame = window.requestAnimationFrame(() => {

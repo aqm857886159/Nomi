@@ -40,7 +40,7 @@ import { VENDOR_FIELD_LOSS_NOTICE_META_KEY, vendorFieldLossNoticeAt } from "../s
  * `updatedAt` 晚于它 = 这条记录是修好之后写的，写路径已被类型闭合，不可能丢过字段，
  * 于是不打扰（给没风险的记录盖提示，是把诚实变成噪音）。
  */
-export const VENDOR_FIELD_LOSS_CUTOFF_ISO = "2026-09-18T00:00:00.000Z";
+const VENDOR_FIELD_LOSS_CUTOFF_ISO = "2026-09-18T00:00:00.000Z";
 
 /** 本次修复涉及的字段——`Vendor` 上那两项「只有种子和接入包写得了」的声明。 */
 const SEED_RESTORABLE_FIELDS = ["authScheme", "assetIngestion"] as const satisfies ReadonlyArray<keyof Vendor>;

@@ -214,7 +214,7 @@ export function requireImportedBrowserAsset(asset: DesktopAssetDto, fallbackTitl
   return mapped
 }
 
-export function browserAssetUrlKey(asset: NomiBrowserAsset): string {
+function browserAssetUrlKey(asset: NomiBrowserAsset): string {
   return asset.previewUrl || ''
 }
 

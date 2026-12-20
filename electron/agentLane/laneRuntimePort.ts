@@ -13,7 +13,7 @@ import type {
   LaneApprovalDecision, LaneAttachmentResolver, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneWorkspaceHandle,
 } from '../shared/agentLane/laneContracts'
 import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shared/agentLane/laneToolContract'
-import type { LaneToolEffect, LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract'
+import type { LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract';
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
 import type { LaneHoldOutcome } from '../shared/agentLane/laneContracts'
@@ -28,8 +28,8 @@ import type { PendingSpendRead } from '../shared/contracts/pendingSpendConfirm'
 import type { NomiProblemIdentity } from '../shared/observability/errorTaxonomy'
 import type { TelemetryResult } from '../shared/contracts/telemetry'
 
-export type { LaneHandle, LaneProjection }
-export type { LaneToolEffect, LaneToolFailureShape, LaneToolNextAction, LaneToolSpec }
+
+export type { LaneToolSpec };
 export { LaneDomainFailure }
 
 /**
@@ -135,7 +135,7 @@ export interface LaneApprovalOptions {
  * 领域端口在预检期能向宿主借的两样东西。等待的 owner 是审批闸（`laneApprovalGate.hold`）；
  * 端口只说「替我等这一次」，拿回结局——它自己不 race signal、不管关窗。
  */
-export type LaneToolPreflightHost = Readonly<{
+type LaneToolPreflightHost = Readonly<{
   signal: AbortSignal
   /** 这条 lane 此刻有没有一个能问的人（没装闸 / MCP stdio / 后台批 = false）。 */
   canAskUser: boolean
@@ -143,7 +143,7 @@ export type LaneToolPreflightHost = Readonly<{
   waitForUser(): Readonly<{ outcome: Promise<LaneHoldOutcome>; settle(outcome: Exclude<LaneHoldOutcome, { kind: 'cancelled' }>): boolean }>
 }>
 
-export type LaneProviderContentMode = 'provider' | 'compaction'
+type LaneProviderContentMode = 'provider' | 'compaction'
 
 export interface OpenLaneOptions {
   observeVisibility?: boolean

@@ -38,7 +38,7 @@ export function validateKieGptImage25Body(body: unknown, _context?: RequestTrans
 }
 
 /** 校验通过即原样放行（这条闸只拒绝，不改写 body）。 */
-export function normalizeKieGptImage25Body(body: unknown, context: RequestTransformContext): unknown {
+function normalizeKieGptImage25Body(body: unknown, context: RequestTransformContext): unknown {
   validateKieGptImage25Body(body, context);
   return body;
 }

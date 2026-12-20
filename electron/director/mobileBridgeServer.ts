@@ -26,7 +26,7 @@ import { renderMobilePage, type MobilePageText } from './mobilePage'
 import type { MobileBridgeDevice, MobileBridgeEvent, MobileBridgeStatus } from '../shared/contracts/directorMobileBridge'
 import { MOBILE_CONTROL_MAX_BYTES, MOBILE_PAIRING_TTL_MS, MOBILE_PREVIEW_MAX_BYTES, type MobileBridgeFeedback } from '../shared/contracts/directorMobileBridge'
 
-export type { MobileBridgeDevice, MobileBridgeEvent, MobileBridgeStatus } from '../shared/contracts/directorMobileBridge'
+export type { MobileBridgeEvent, MobileBridgeStatus } from '../shared/contracts/directorMobileBridge';
 
 export type MobileBridgeOptions = {
   secure?: boolean
@@ -55,7 +55,7 @@ const CERT_FILE = 'director-mobile-cert.json'
 /** 关闭畸形帧用的码：1008 = policy violation（RFC 6455 §7.4.1）。超限由 ws 自己按 1009 关。 */
 const CLOSE_POLICY_VIOLATION = 1008
 
-export function lanAddresses(): string[] {
+function lanAddresses(): string[] {
   const out: string[] = []
   for (const entries of Object.values(os.networkInterfaces())) {
     for (const entry of entries ?? []) {
@@ -66,7 +66,7 @@ export function lanAddresses(): string[] {
 }
 
 // 证书：首次生成（10 年、RSA 2048、SAN 含 localhost / 127.0.0.1 / 当前局域网 IP）存 certDir；局域网 IP 变了就重生成
-export async function loadOrCreateCert(certDir: string, ips: string[]): Promise<CertPair> {
+async function loadOrCreateCert(certDir: string, ips: string[]): Promise<CertPair> {
   const file = path.join(certDir, CERT_FILE)
   const wanted = ['127.0.0.1', ...ips].sort().join(',')
   try {
@@ -97,7 +97,7 @@ export async function loadOrCreateCert(certDir: string, ips: string[]): Promise<
 }
 
 /** 自签证书的 SHA-256 指纹，冒号分组大写（与浏览器证书详情面同一种写法，人眼能逐段比）。 */
-export function certFingerprint(certPem: string): string {
+function certFingerprint(certPem: string): string {
   return new crypto.X509Certificate(certPem).fingerprint256
 }
 
