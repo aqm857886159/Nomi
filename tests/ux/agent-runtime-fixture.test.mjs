@@ -124,6 +124,37 @@ describe('agent runtime loopback fixture', () => {
     fixture.assertClean()
   })
 
+  test.each([true, false])('records Responses input and returns text with usage (stream=%s)', async (stream) => {
+    const fixture = await startFixture()
+    fixture.expectText({
+      label: 'responses', match: (body) => flattenRequestText(body) === 'F_ASK',
+      reply: { type: 'text', text: 'F_ANSWER' },
+    })
+    const input = [{ role: 'user', content: [{ type: 'input_text', text: 'F_ASK' }] }]
+    const response = await fetch(`${fixture.baseURL}/v1/responses`, {
+      method: 'POST', body: JSON.stringify({ model: FIXTURE_TEXT_MODEL, input, stream }),
+    })
+    expect(response.status).toBe(200)
+    expect(fixture.requests).toMatchObject([{ path: '/v1/responses', body: { model: FIXTURE_TEXT_MODEL, input } }])
+    let completed
+    if (stream) {
+      expect(response.headers.get('content-type')).toContain('text/event-stream')
+      const events = (await response.text()).split('\n').filter((line) => line.startsWith('data: ')).map((line) => JSON.parse(line.slice(6)))
+      expect(events[0].type).toBe('response.created')
+      expect(events).toContainEqual(expect.objectContaining({ type: 'response.output_text.delta', delta: 'F_ANSWER' }))
+      expect(events.at(-1).type).toBe('response.completed')
+      completed = events.at(-1).response
+    } else {
+      completed = await response.json()
+    }
+    expect(completed).toMatchObject({
+      object: 'response', status: 'completed', model: FIXTURE_TEXT_MODEL,
+      output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'F_ANSWER' }] }],
+      usage: { input_tokens: 11, output_tokens: 7, total_tokens: 18, input_tokens_details: { cached_tokens: 3 } },
+    })
+    fixture.assertClean()
+  })
+
   test('drips a stream reply chunk by chunk and finishes it like a normal text reply', async () => {
     const fixture = await startFixture()
     const text = 'F_STREAM：一字一字往外吐的正文。'
