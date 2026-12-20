@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>在线试玩 Nomi · 手机</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Noto+Serif+SC:wght@700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#f2efe8}a:hover{color:#7db4ff}
+button{font:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid #7db4ff;outline-offset:3px}
+</style>
+</helmet>
+<div style="min-height: 100%; background: #0b0b0c; color: #f2efe8; font-family: Inter, 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif; font-size: 16px; line-height: 1.7">
+  <header style="padding: 14px 16px; display: flex; align-items: center; gap: 10px">
+    <a href="#" style="font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 20px; text-decoration: none">Nomi</a>
+    <a href="#" style="margin-left: auto; background: #f2efe8; color: #0b0b0c; font-weight: 600; font-size: 14px; min-height: 40px; display: inline-flex; align-items: center; padding: 0 14px; border-radius: 999px; text-decoration: none">免费下载</a>
+    <button type="button" aria-label="打开菜单" style="width: 44px; height: 44px; border-radius: 999px; border: 1px solid #3a3833; background: transparent; color: #f2efe8; cursor: pointer; display: inline-flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18"><path d="M2 5h14M2 9h14M2 13h14" stroke="#f2efe8" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </header>
+
+  <main style="padding: 8px 16px 64px; display: flex; flex-direction: column; gap: 48px">
+    <div style="display: flex; flex-direction: column; gap: 16px">
+      <p style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; color: #8e897f">在线试玩 · 不用下载 · 不花钱</p>
+      <h1 style="margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 32px; line-height: 1.2"><span style="display: inline-block">在浏览器里</span><span style="display: inline-block">打开一个真的 Nomi 项目</span></h1>
+      <p style="margin: 0; font-size: 16px; color: #b9b4aa">试玩的是 Nomi 桌面版的整个工作台，打开示例短片《黄昏拾忆》，剧本、分镜表、画布、Agent、时间轴都能点。</p>
+      <img src="/_blob/7cf502187bd62483dc019f118c1f5f23" alt="Nomi 工作台截图：示例短片《黄昏拾忆》的画布" style="display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 12px; border: 1px solid #3a3833">
+      <div style="padding: 16px; border-radius: 16px; background: #141416; border: 1px solid #3a3833; display: flex; flex-direction: column; gap: 12px">
+        <p style="margin: 0; font-size: 16px; font-weight: 600; line-height: 1.5">工作台要在电脑上打开</p>
+        <p style="margin: 0; font-size: 15px; color: #b9b4aa">它就是桌面版的界面，窗口至少要 1280 宽。把链接发到电脑上，用浏览器打开就能玩。</p>
+        <p style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 15px; user-select: all">nomiaqm.com/try</p>
+        <button type="button" onClick="{{copy}}" style="min-height: 48px; border-radius: 999px; border: 0; background: #f2efe8; color: #0b0b0c; font-weight: 600; cursor: pointer; font-size: 15px">{{copyLabel}}</button>
+        <sc-if value="{{copyFailed}}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0; font-size: 14px; color: #b9b4aa">没复制成功，长按上面的地址选中复制。</p>
+        </sc-if>
+      </div>
+    </div>
+
+    <section aria-labelledby="p-steps" style="display: flex; flex-direction: column; gap: 14px">
+      <h2 id="p-steps" style="margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 24px; line-height: 1.3">到电脑上，跟着 6 步走一遍</h2>
+      <ol style="margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; color: #b9b4aa">
+        <li><span style="color: #f2efe8">读剧本</span>：3 场戏的文稿，能直接改。</li>
+        <li><span style="color: #f2efe8">拆成分镜表</span>：每镜一行提示词、模型、时长。</li>
+        <li><span style="color: #f2efe8">在画布上铺开</span>：关键帧、视频、3D 导演台都是卡片。</li>
+        <li><span style="color: #f2efe8">点生成，先看价</span>：发送键旁边就是这一镜的预估价。</li>
+        <li><span style="color: #f2efe8">让 Agent 先问你</span>：要花钱的一步停下来等你确认（回放）。</li>
+        <li><span style="color: #f2efe8">在时间轴上顺一遍</span>：三镜接成 9 秒的片。</li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="p-have" style="display: flex; flex-direction: column; gap: 14px">
+      <h2 id="p-have" style="margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 24px; line-height: 1.3">试玩里能摸到哪些功能</h2>
+      <div style="padding: 16px; border-radius: 16px; background: #141416; border: 1px solid #24231f; display: flex; flex-direction: column; gap: 8px">
+        <h3 style="margin: 0; font-size: 16px; font-weight: 600">直接能点</h3>
+        <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #b9b4aa">
+          <li>剧本文稿：改字、标题、列表、撤销</li>
+          <li>分镜表：改提示词、换模型、改时长和画幅</li>
+          <li>画布：拖动、缩放、连线、整理、编组</li>
+          <li>画布和列表视图来回切</li>
+          <li>时间轴：拖播放头、看叠化、改画幅</li>
+          <li>图片轻编辑：裁剪、旋转翻转、切宫格、画板</li>
+          <li>加入时间轴、全屏看图</li>
+          <li>左栏：文稿、目录、Skill、提示词</li>
+          <li>Agent 面板三种摆法：收起、浮窗、靠边</li>
+        </ul>
+      </div>
+      <div style="padding: 16px; border-radius: 16px; background: #141416; border: 1px solid #24231f; display: flex; flex-direction: column; gap: 8px">
+        <h3 style="margin: 0; font-size: 16px; font-weight: 600">靠示例数据</h3>
+        <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #b9b4aa">
+          <li>跨镜头一致：小机器人、小男孩、黄昏老街三张定妆图</li>
+          <li>一镜多版：镜 01 的 3 个版本铺开挑主图</li>
+          <li>生成前约价：按 APIMart 公开价算，没公开价的不显示</li>
+          <li>素材文件夹和 @ 引用</li>
+          <li>流程模板一键套用</li>
+          <li>声音节点、剪辑节点</li>
+          <li>视频截首帧、尾帧</li>
+          <li>3D 导演台：点「进入」才加载</li>
+        </ul>
+      </div>
+      <div style="padding: 16px; border-radius: 16px; background: #141416; border: 1px solid #24231f; display: flex; flex-direction: column; gap: 8px">
+        <h3 style="margin: 0; font-size: 16px; font-weight: 600">录好的回放</h3>
+        <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #b9b4aa">
+          <li>Agent 拿不准时先问你</li>
+          <li>要花钱的一步停下来等你确认</li>
+          <li>剧本一键「拆成镜头」</li>
+        </ul>
+      </div>
+      <div style="padding: 16px; border-radius: 16px; background: #141416; border: 1px solid #24231f; display: flex; flex-direction: column; gap: 8px">
+        <h3 style="margin: 0; font-size: 16px; font-weight: 600">只在桌面版</h3>
+        <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: #b9b4aa">
+          <li>真的生成图片、视频、配乐</li>
+          <li>导出 MP4</li>
+          <li>接 APIMart Key、中转站、ComfyUI、MCP</li>
+          <li>抠图、高清、扩图、图层分离</li>
+          <li>视频按镜头拆解、提取深度、裁切</li>
+          <li>和 Agent 自由对话</li>
+        </ul>
+      </div>
+    </section>
+
+    <section aria-labelledby="p-next" style="display: flex; flex-direction: column; gap: 12px">
+      <h2 id="p-next" style="margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 24px; line-height: 1.3">装上 Nomi，接着做你自己的片</h2>
+      <a href="#" style="padding: 18px; border-radius: 16px; background: #f2efe8; color: #0b0b0c; text-decoration: none; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 17px; font-weight: 600">免费下载桌面版</span>
+        <span style="font-size: 14px">macOS · Windows。开源，不收订阅费。</span>
+      </a>
+      <a href="#" style="padding: 18px; border-radius: 16px; border: 1px solid #3a3833; text-decoration: none; display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 17px; font-weight: 600">先算算一条片多少钱</span>
+        <span style="font-size: 14px; color: #b9b4aa">AI 视频成本计算器，手机上也能用。</span>
+      </a>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":2900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { copied: 'idle' };
+  }
+  renderVals() {
+    const s = this.state;
+    return {
+      copyLabel: s.copied === 'ok' ? '已复制，到电脑上粘贴打开' : '复制试玩链接',
+      copyFailed: s.copied === 'fail',
+      copy: () => {
+        try {
+          navigator.clipboard.writeText('https://nomiaqm.com/try')
+            .then(() => this.setState({ copied: 'ok' }))
+            .catch(() => this.setState({ copied: 'fail' }));
+        } catch (e) {
+          this.setState({ copied: 'fail' });
+        }
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>
