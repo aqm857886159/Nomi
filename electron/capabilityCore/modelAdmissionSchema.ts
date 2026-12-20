@@ -56,7 +56,7 @@ function fieldShapeForControl(control: ModelParameterControl): ParameterField {
     if (values.length > 0 && values.every((value) => typeof value === "boolean")) return { type: "boolean", enum: values };
     return control.options.some((option) => typeof option.value === "number") ? { type: "number", ...bounds } : { type: "string" };
   }
-  if (control.type === "number") return { type: "number", ...bounds };
+  if (control.type === "number") return { type: "number", ...bounds, ...(control.autoValue === undefined ? {} : { autoValue: control.autoValue }) };
   if (control.type === "boolean") return { type: "boolean" };
   return { type: "string" };
 }

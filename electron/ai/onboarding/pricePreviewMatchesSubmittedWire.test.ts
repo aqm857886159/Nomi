@@ -148,6 +148,17 @@ it('detects a resolution and charge changed between preview and submission', asy
   expect(() => assertEstimatedMatchesSubmitted(estimate, submitted)).toThrow()
 })
 
+// D-1220-duration-auto：时长选「自动」（-1）走真发的整条路（发送准入 → 花钱令牌 → 供应商请求体），-1 原样发出去，
+// 不被哪一层钳回最短 / 换成默认；询价那头按最长 30 秒问（官方价目的上限口径）。
+it('sends automatic duration as -1 through admission and the spend gate; the price query asks for the longest 30 s', async () => {
+  const node = video(legacy)
+  node.meta = { ...node.meta, duration: -1 }
+  const estimate = preview(node)
+  expect(estimate.duration).toBe(30)
+  const submitted = await submit(node, estimate.price)
+  expect(submitted).toMatchObject({ model: 'seedance-2.5', duration: -1 })
+})
+
 function samplePreview() {
   const node = video({ modelVendor: vendorKey, modelKey: sampleKey }, '480p')
   node.meta = { ...node.meta, archetype: sampleArchetype }

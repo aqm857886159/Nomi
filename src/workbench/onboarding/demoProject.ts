@@ -1,8 +1,8 @@
 /**
  * 引导旅途的预置内容：「修好一个小机器人」示例片。
  *
- * 全是事先备好的数据——剧本文本（打字回放用）+ 分镜方案（落画布走真实流水线
- * storyboardPlanToCreateNodesArgs + create_canvas_nodes）。零模型、零额度、零网络。
+ * 全是事先备好的数据——剧本文本（打字回放用）+ 分镜方案（落画布走真实流水线，唯一入口
+ * demoCanvasLanding.ts：登记方案 → 绑定这份方案落画布 → 挂成图）。零模型、零额度、零网络。
  * 两个固定角色（小孩 + 小机器人）正好演「身份锁」卖点；屋顶夕阳镜演站位 + 运镜。
  */
 import type { StoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
