@@ -1118,6 +1118,7 @@ export const zhGenerationCommon = {
     // 跨槽依赖（档案 slot.requiresAnyOf）。槽名与伴随项都由档案声明 derive，不写死「音频」——
     // 换个模型声明别的依赖，这句照样说得对。
     referenceCompanionRequired: '{{slot}}不能单独使用，还需要{{companions}}',
+    referencePickOneSide: '改成只用其中一边',
     companionOr: '或',
     videoFirstFrameRequired: '需要先连接一个图片节点作为首帧',
     imageReferenceRequired: '图生图需要参考图（拖入 / 连线 / 点 +），或切回「文生图」',
@@ -3190,6 +3191,7 @@ export const enGenerationCommon = {
     replacePlaceholder: 'Describe how to rewrite the entire document…',
     videoReferenceRequired: 'Add a reference first (drag, connect, or click +)',
     referenceCompanionRequired: '{{slot}} cannot be used on its own — add {{companions}} as well',
+    referencePickOneSide: 'use only one side',
     companionOr: ' or ',
     videoFirstFrameRequired: 'Connect an image node as the first frame',
     imageReferenceRequired:

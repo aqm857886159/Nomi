@@ -296,7 +296,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .attribution dt { color: var(--ink-4); }
 .attribution dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 .attribution a { color: var(--accent); }
-.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
+aside.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
@@ -480,6 +480,8 @@ body.mp-lock { overflow: hidden; }
 .mp-band-sub { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
 .mp-band-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-start; }
 .mp-sources { max-width: 1280px; margin: 0 auto; padding: 0 32px 32px; overflow-wrap: anywhere; }
+.mp-sources .attribution { margin: 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-sources .attribution a { color: var(--ink-2); }
 
 .mp-phonebar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); opacity: 0; pointer-events: none; transform: translateY(100%); transition: opacity .18s ease, transform .18s ease; }
 .mp-phonebar.is-stuck { opacity: 1; pointer-events: auto; transform: translateY(0); }
@@ -600,12 +602,12 @@ body.mp-lock { overflow: hidden; }
 <tr><th scope="row">项目存哪</th><td>你自己电脑上的一个普通文件夹，不用 Nomi 账号</td><td class="alt-other">项目存在哪，官网没写（只写了移动端和电脑端项目互通；桌面端可直连本地或 NAS 的素材文件夹）</td></tr>
 <tr><th scope="row">开源</th><td>开源，AGPL-3.0-only</td><td class="alt-other">没有找到主平台的公开源码（官方 GitHub 组织 liblib-ai 目前只有一个公开仓库：Agent 插件和技能目录）；GitHub 上另有名为 LibTV 的 libtv-labs 组织，有一个 MIT 许可的技能仓库 libtv-skills，组织主页写的网址是 liblib.tv（会跳转到 libtv.com），但已核对的页面没有链到它，未核实是否官方</td></tr>
 <tr><th scope="row">怎么付钱</th><td>软件不收订阅费、不抽成；生成费用由你直接和接入的渠道（如 APIMart）结算，点生成前按 APIMart 公开价预估</td><td class="alt-other">创作会员分五档（入门版/标准版、进阶版、高级版、豪华版、至尊版）加积分充值，另有按席位售卖的团队版；会员协议和已核对的页面没写能不能用自己的 Key</td></tr>
-<tr><th scope="row">模型</th><td>官网模型库收录 49 个图片、视频、音频模型，可经 APIMart 等渠道或本地 ComfyUI 接入</td><td class="alt-other">官网写有聚合 50 多个模型，点名的有 Seedance、Kling、MiniMax、HappyWan、PixVerse、MAGI-2 等</td></tr>
+<tr><th scope="row">模型</th><td>官网模型库收录 50 个图片、视频、音频模型，可经 APIMart 等渠道或本地 ComfyUI 接入</td><td class="alt-other">官网写有聚合 50 多个模型，点名的有 Seedance、Kling、MiniMax、HappyWan、PixVerse、MAGI-2 等</td></tr>
 <tr><th scope="row">画布、分镜表、时间轴</th><td>都有；3D 导演台做机位预演</td><td class="alt-other">都有：无限画布（节点连线）、剧本与分镜表、时间线剪辑；另有 3D 导演台，以及跨项目复用的角色、音色和资产库</td></tr>
 <tr><th scope="row">导出</th><td>在你电脑上合成 MP4，最高 1080p</td><td class="alt-other">有导出（支持变速、转场、中文字幕烧录）；页面内置的导出设置有格式和分辨率选项，还有 Premiere 工程和剪映草稿的导出（来源是 libtv.com 页面内置的界面文案）；具体有哪些格式、最高多少分辨率，页面没写</td></tr>
 <tr><th scope="row">Agent 和 MCP</th><td>内置 Agent；本机 MCP 可接 Claude Code、Codex 等；33 个 Agent 技能</td><td class="alt-other">远程 MCP 和 CLI；插件页列了 OpenAI、Claude、Claude Code、OpenClaw、Hermes、CodeBuddy 六个页签；官网写有 100 多个 AI 导演 Skill</td></tr>
 <tr><th scope="row">团队协作</th><td>目前没有团队协作，一台电脑一个人用</td><td class="alt-other">有团队版：按席位售卖，团队空间与个人空间相互独立，团队积分由创建者统一分配</td></tr>
-<tr><th scope="row">不登录能体验什么</th><td>官网上不用登录就能看功能介绍、49 个模型的资料、提示词和技能库，还能用成本计算器估整条片的钱；要用工作台，需要下载安装</td><td class="alt-other">不登录能在官网看精选作品、成片播放、作品介绍和评论区；会员协议和已核对的页面没写能不能不登录进画布</td></tr>
+<tr><th scope="row">不登录能体验什么</th><td>官网上不用登录就能看功能介绍、50 个模型的资料、提示词和技能库，还能用成本计算器估整条片的钱；要用工作台，需要下载安装</td><td class="alt-other">不登录能在官网看精选作品、成片播放、作品介绍和评论区；会员协议和已核对的页面没写能不能不登录进画布</td></tr>
         </tbody>
       </table></div>
     </section>
