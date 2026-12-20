@@ -58,6 +58,7 @@
     { "path": "electron/ai/onboarding/vendorAccountBalance.ts", "entry_point": "readVendorAccountBalance", "disposition": "not-affected", "evidence": "Send-side pricing uses a separate credit conversion contract." }
   ],
   "recurrence_of": null,
+  "context": { "kind": "multi-source-drift", "evidence": "Verification checks, notices, Enter retry, and ModelAccountCard each projected endpoint readings independently instead of through shared stage/balance helpers." },
   "recurrence": {
     "classification": "recurring",
     "reason": "Any creator with a zero key limit, partial balance response or failed refresh can encounter these states.",
