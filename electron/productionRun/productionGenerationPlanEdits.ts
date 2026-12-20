@@ -19,7 +19,7 @@ import { withShotAnchorIds } from "../shared/generationShotEnvelope";
 import { spendAuthorizationGates, waitingAuthorizationGates } from "../shared/productionSpendAuthority";
 
 /** Update one shot inside a plan by id; throws if the plan has no such shot. */
-export function replaceShot(
+function replaceShot(
   plan: ProductionGenerationPlan,
   shotId: string,
   update: (shot: ProductionGenerationShot) => ProductionGenerationShot,

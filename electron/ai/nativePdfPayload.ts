@@ -3,7 +3,7 @@ export type NativePdf = { marker: string; fileName: string; data: string };
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
-export function assertPdfProtocol(api: string | undefined): void {
+function assertPdfProtocol(api: string | undefined): void {
   if (api !== 'anthropic-messages' && api !== 'openai-responses' && api !== 'google-generative-ai') {
     throw new Error(`Native PDF is unsupported for ${api ?? 'no model'}`);
   }
