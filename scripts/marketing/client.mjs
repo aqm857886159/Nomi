@@ -6,8 +6,7 @@ import { resolveDownloadRequest, selectDownload } from './downloads.mjs'
  * （其它页没有这两样东西，带上就是死代码——评审指出）。
  */
 export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], locale = 'zh-CN' } = {}) {
-  const homeOnly = home ? `  // 语言建议条：浏览器首选语言属于另一种语言、：存过选择时只看选择（存的不是本页语言就显示），没存过才看浏览器首选语言；点链接（由 data-locale-choice 记下）或关闭都把选择写进 localStorage，
-  // 选了本页语言之后不再出现。永远不自动跳转——爬虫以任何语言渲染首页都停在本页（2026-12-20 拍板）。
+  const homeOnly = home ? `  // 语言提示条：存过选择就只看选择，没存过才看浏览器语言；从不自动跳转。
   const localeHint = document.querySelector('[data-locale-hint]')
   if (localeHint) {
     let savedLocale = null

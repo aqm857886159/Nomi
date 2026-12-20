@@ -1,10 +1,7 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconLayoutGrid } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
 import { cn } from '../../../utils/cn'
-import { TOOLBAR_ICON as I } from './NodeFloatingToolbar'
-import { ToolbarActionMenu } from './ToolbarActionMenu'
 
 /**
  * 浮条「宫格 ▾」：等分 4 / 9 / 16 / 25 + 自定义行列点阵（2026-10-04 节点快捷动作批次 1）。
@@ -20,7 +17,7 @@ import { ToolbarActionMenu } from './ToolbarActionMenu'
 export type GridSplitSpec = Readonly<{ rows: number; cols: number }>
 
 /** 点阵边长。5×5 封顶：再细一格就小到看不清细节（未实测，按两家竞品的同一上限取）。 */
-export const GRID_PICKER_MAX = 5
+const GRID_PICKER_MAX = 5
 
 const EVEN_PRESETS: readonly GridSplitSpec[] = [
   { rows: 2, cols: 2 },
@@ -28,26 +25,6 @@ const EVEN_PRESETS: readonly GridSplitSpec[] = [
   { rows: 4, cols: 4 },
   { rows: 5, cols: 5 },
 ]
-
-export function GridSplitPicker({
-  disabled,
-  onSplit,
-}: {
-  disabled?: boolean
-  onSplit: (spec: GridSplitSpec) => void
-}): JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <ToolbarActionMenu
-      id="grid"
-      icon={<IconLayoutGrid size={I.size} stroke={I.stroke} />}
-      label={t('generationCommon.quickActions.grid')}
-      menuLabel={t('generationCommon.quickActions.gridPicker.aria')}
-      disabled={disabled}
-      panel={(close) => <GridSplitPanel onPick={(spec) => { close(); onSplit(spec) }} />}
-    />
-  )
-}
 
 export function GridSplitPanel({ onPick }: { onPick: (spec: GridSplitSpec) => void }): JSX.Element {
   const { t } = useTranslation()

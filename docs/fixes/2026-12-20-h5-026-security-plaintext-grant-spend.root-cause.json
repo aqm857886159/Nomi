@@ -1,0 +1,176 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "Both failures reproduce at startup or IPC registration with no conversation or project."
+  },
+  "id": "2026-12-20-h5-026-security-plaintext-grant-spend",
+  "problem_type": "Host privileges granted from caller-controlled context",
+  "symptom": "Packaged Linux could enable plaintext storage for a synthetic profile. A trusted renderer could mint an unquoted grant even though redemption still required confirmation.",
+  "direct_cause": "Two Linux initializers trusted synthetic mode alone. The expired task handler accepted node IDs and attempt limits without a quote.",
+  "class_root": "At implementation, the fixture decision and the spend decision were bypassed. The old walk matrix never set app.isPackaged and the spend census checked submitters, missing unused mint authority.",
+  "affected_population": [
+    "Linux stdio hosts and synthetic credential walks",
+    "Desktop task IPC clients and paid verification scripts"
+  ],
+  "scope_paths": [
+    "electron/shared/productionRunE2eFixtureGate.ts",
+    "electron/capabilityCore/mcpStdioServer.ts",
+    "electron/tasks/taskIpcHandlers.ts",
+    "electron/spendGrant.ts",
+    "electron/spendConfirmGrant.ts",
+    "electron/preload/runtimeBridge.ts",
+    "src/desktop/bridge.ts",
+    "src/workbench/api/taskApi.ts",
+    "tests/ux/_credentialStorage.cjs",
+    "tests/ux/_runQuotedTask.mjs",
+    "scripts/audio-ref-paid-smoke.mjs",
+    "scripts/spend-token-doors.mjs"
+  ],
+  "entry_points": [
+    "MCP stdio and walk ready hooks",
+    "Desktop tasks and ten Playwright drivers"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.electronjs.org/docs/latest/api/safe-storage#safestoragesetuseplaintextencryptionuseplaintext",
+      "checked_at": "2026-12-20",
+      "purpose": "Linux semantics of the safeStorage override."
+    }
+  ],
+  "invariants": [
+    "Only an explicitly unpackaged E2E session using synthetic Linux credentials can enable plaintext.",
+    "No task IPC or renderer API mints grants. Paid verification asks for the exact request once before submission."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/productionRunE2eFixtureGate.ts",
+    "tests": [
+      "scripts/h5-security.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-22",
+  "doors": [
+    { "kind": "read", "path": "src/desktop/bridge.ts", "symbol": "DesktopBridge" },
+    { "kind": "write", "path": "electron/browser/prompt/browserPromptExtractionRun.ts", "symbol": "confirmSpendAndMintGrant" },
+    { "kind": "write", "path": "electron/capabilityCore/mcpStdioServer.ts", "symbol": "enableE2ePlainTextEncryption" },
+    { "kind": "write", "path": "electron/capabilityCore/modelOnboarding/tryModel.ts", "symbol": "mintSpendGrant" },
+    { "kind": "write", "path": "electron/capabilityCore/modelOnboarding/tryModel.ts", "symbol": "confirmSpendAndMintGrant" },
+    { "kind": "write", "path": "electron/integrationCertification/integrationSession.ts", "symbol": "mintSpendGrant" },
+    { "kind": "write", "path": "electron/integrationCertification/integrationSessionRuntimeInstall.ts", "symbol": "mintSpendGrant" },
+    { "kind": "write", "path": "electron/parity/generationParityTestUtils.ts", "symbol": "mintSpendGrant" },
+    { "kind": "write", "path": "electron/preload/runtimeBridge.ts", "symbol": "invoke" },
+    { "kind": "write", "path": "electron/shared/productionRunE2eFixtureGate.ts", "symbol": "setUsePlainTextEncryption" },
+    { "kind": "write", "path": "electron/spendConfirmGrant.ts", "symbol": "mintSpendGrant" },
+    { "kind": "write", "path": "electron/spendGrant.ts", "symbol": "assertAndConsumeSpendGrant" },
+    { "kind": "write", "path": "electron/tasks/taskIpcHandlers.ts", "symbol": "submitCanvasShot" },
+    { "kind": "write", "path": "electron/video/deconstructSpend.ts", "symbol": "confirmSpendAndMintGrant" },
+    { "kind": "write", "path": "src/workbench/api/taskApi.ts", "symbol": "canvasSubmit" },
+    { "kind": "write", "path": "tests/ux/_credentialStorage.cjs", "symbol": "enableE2ePlainTextEncryption" },
+    { "kind": "write", "path": "tests/ux/_runQuotedTask.mjs", "symbol": "confirmSpendAndMintGrant" }
+  ],
+  "door_reduction": {
+    "before": 27,
+    "after": 17
+  },
+  "generality_proof": "Both Linux hosts use one guarded setter, independent of packaged fixture flags. Removing both ends of the channel denies all renderer payloads. The existing main-process confirmation path still works for approved requests.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/productionRunE2eFixtureGate.ts",
+      "symbol": "enableE2ePlainTextEncryption",
+      "responsibility": "Check Electron package state and the existing E2E mode owner before the only plaintext write."
+    },
+    {
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "registerTaskIpcHandlers",
+      "responsibility": "Expose task execution and canvas consent without a renderer grant factory."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "entry_point": "startMcpStdioServer",
+      "disposition": "enforced",
+      "evidence": "Linux synthetic startup delegates before any server starts."
+    },
+    {
+      "path": "tests/ux/_credentialStorage.cjs",
+      "entry_point": "initialize",
+      "disposition": "enforced",
+      "evidence": "The ready hook used by GUI and fixture encryption uses the same guard."
+    },
+    {
+      "path": "electron/preload/runtimeBridge.ts",
+      "entry_point": "runtimeBridge.tasks",
+      "disposition": "enforced",
+      "evidence": "The preload, bridge type and renderer wrapper lose the mint operation."
+    },
+    {
+      "path": "electron/spendConfirmGrant.ts",
+      "entry_point": "confirmSpendAndMintGrant",
+      "disposition": "not-affected",
+      "evidence": "Main still owns quote preparation, the decision and one-time redemption."
+    },
+    {
+      "path": "tests/ux/_runQuotedTask.mjs",
+      "entry_point": "runQuotedTask",
+      "disposition": "enforced",
+      "evidence": "One approval covers one quoted request and node. A negative decision prevents the task IPC call."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every inherited environment and every trusted window could reach the same authority.",
+    "same_class_scan": [
+      "git grep found two plaintext writes, one IPC pair, a dead renderer wrapper and ten executable drivers. The September legacy-spend contract assumed a trusted frame implied a gesture. The October browser-extraction review recorded this residual risk.",
+      "door-map counted setter, enable helper, grant and confirmation calls in electron, src, scripts and tests/ux excluding unit tests, plus the task bridge type, preload invoke and canvas submission at each end. Including the final assertAndConsumeSpendGrant call, the same selection returned 27 doors before and 17 after."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/tasks/taskIpcHandlers.ts",
+    "invariant": "Test configuration cannot authorize packaged plaintext or renderer grant issuance.",
+    "failure_mode": "Invalid plaintext requests throw a fixed diagnostic. Missing handlers reject old IPC calls. Declined quotes submit nothing.",
+    "exception_policy": "none",
+    "strategy": "Remove the raw task mint route and both direct Linux writes. Keep the sole setter behind the shared fixture guard.",
+    "artifacts": [
+      "electron/shared/productionRunE2eFixtureGate.ts",
+      "electron/capabilityCore/mcpStdioServer.ts",
+      "electron/tasks/taskIpcHandlers.ts",
+      "electron/preload/runtimeBridge.ts",
+      "src/workbench/api/taskApi.ts",
+      "src/desktop/bridge.ts"
+    ]
+  },
+  "regression_tests": [
+    "scripts/h5-security.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/h5-security.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpStdioServer.ts",
+      "tests/ux/_credentialStorage.cjs",
+      "electron/tasks/taskIpcHandlers.ts",
+      "electron/preload/runtimeBridge.ts",
+      "src/desktop/bridge.ts",
+      "src/workbench/api/taskApi.ts"
+    ],
+    "rationale": "No direct setter remains in either host. The task mint route expired on 2026-12-15."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Electron 43.4.1 provides the package state and storage API. Nomi owns eligibility and which IPC methods exist.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted data changes. No production renderer caller remained. Playwright drives the existing main-process quoted confirmation for each request.",
+  "residual_risks": [
+    "Node fixtures simulate Electron. Packaged Linux keyring behavior, live prompts and paid vendor submissions require independent acceptance."
+  ]
+}

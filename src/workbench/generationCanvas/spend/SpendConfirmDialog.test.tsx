@@ -1,10 +1,54 @@
+// @vitest-environment jsdom
 import i18n from '../../../i18n'
-import React from 'react'
+import React, { act } from 'react'
 import { MantineProvider } from '@mantine/core'
+import { createRoot } from 'react-dom/client'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { confirmGenerationGateForAgent } from '../../capability/generationGateConfirm'
 import { SpendConfirmDialog } from './SpendConfirmDialog'
 import { confirmGenerationResend, useSpendConfirmStore } from './spendConfirm'
+
+it.each([
+  ['zh-CN', '取消', 'single'],
+  ['en', 'Cancel', 'single'],
+  ['zh-CN', '取消', 'batch'],
+  ['en', 'Cancel', 'batch'],
+] as const)('UX-B4 %s · %s declines the pending %s generation and leaves the next decision open', async (locale, label, kind) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const previous = i18n.language
+  const container = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(container)
+  try {
+    await i18n.changeLanguage(locale)
+    const shots = [1, 2].map(index => ({
+      shotId: String(index), index, sceneOneLiner: `Shot ${index}`, providerModelText: 'Model',
+      durationSeconds: 5, price: { known: false } as const, degradations: [],
+    }))
+    const payload = kind === 'batch' ? { shots: { shots } } : {}
+    const first = confirmGenerationGateForAgent({ ...payload, challengeId: 'first' })
+    const next = confirmGenerationGateForAgent({ ...payload, challengeId: 'next' })
+    await act(() => root.render(<MantineProvider env="test"><SpendConfirmDialog /></MantineProvider>))
+    const cancel = container.querySelector<HTMLButtonElement>(kind === 'batch'
+      ? '[data-production-action="ignore"]' : '[data-spend-confirm-action="cancel"]')
+    expect(cancel?.textContent).toBe(label)
+    await act(() => cancel!.click())
+    await expect(first).resolves.toEqual({ confirmed: false, challengeId: 'first' })
+    const confirm = container.querySelector<HTMLButtonElement>(kind === 'batch'
+      ? '[data-production-action="confirm"]' : '[data-spend-confirm-action="confirm"]')
+    await act(() => confirm!.click())
+    await expect(next).resolves.toEqual({ confirmed: true, challengeId: 'next' })
+  } finally {
+    await act(() => root.unmount())
+    container.remove()
+    while (useSpendConfirmStore.getState().pending) useSpendConfirmStore.getState().resolvePending(false)
+    await i18n.changeLanguage(previous)
+    vi.unstubAllGlobals()
+  }
+})
+
 it('G1: the real spend shell preserves the two risk lines and explicit decision buttons', async () => {
  const decision=confirmGenerationResend({kind:'image',resultUnknown:true})
  const server=useSpendConfirmStore.getInitialState(),saved=server.pending

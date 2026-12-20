@@ -17,7 +17,7 @@ vi.mock('../../library/localProjectStore', () => ({
   readLocalProjectAsync: vi.fn(async () => null),
   saveLocalProject: vi.fn(async () => ({})),
 }))
-vi.mock('../../api/taskApi', () => ({ mintSpendGrant: vi.fn(async () => 'grant'), canvasOpenRuns: vi.fn(async () => []) }))
+vi.mock('../../api/taskApi', () => ({ canvasOpenRuns: vi.fn(async () => []) }))
 
 const A = { vendor: 'vendor-a', modelKey: 'image-model' }
 const B = { vendor: 'vendor-b', modelKey: 'image-model' }

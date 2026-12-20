@@ -24,6 +24,7 @@ const generationTransportSchema = generationPlanInputSchema.options[1].omit({ op
   leaseHandle: z.string(),
   projectId: z.string().optional(),
   operationId: z.string().describe("缺省新建；给出则配合 patch 编辑。").optional(),
+  shotId: generationPlanInputSchema.options[2].shape.shotId.describe("编辑多镜头草稿时必填，取自该操作 shots[].shotId。单镜头可省略。"),
   vendor: z.string().describe("providerId alias from nomi_read(target=models).").optional(),
   modelKey: z.string().describe("modelId alias from nomi_read(target=models).").optional(),
   patch: generationPlanInputSchema.options[2].shape.patch.optional(),
@@ -71,7 +72,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     name: "nomi_operation_plan",
     annotations: LOCAL_EDIT_ANNOTATIONS,
     title: "编辑生成草稿",
-    description: "创建/编辑生成草稿；不提交、不花额度。无 operationId=新建（prompt 单镜，分钟级/成片自动拟剧本分镜）；带 operationId+patch=编辑。",
+    description: "创建或编辑生成草稿，不提交、不花额度。无 operationId 时新建（prompt 单镜，分钟级或成片自动拟分镜）。编辑用 operationId 和 patch。多镜须在 patch 外传已有 shotId，单镜可省略。",
     inputSchema: generationInputSchema,
     // create（无 operationId）→ nomi_operation_create；patch（有 operationId）→ nomi_submit_generation_plan。
     method: "nomi_operation_create",
@@ -79,7 +80,10 @@ export const MCP_GENERATION_TOOL_CATALOG = [
       gstr(args.operationId) ? "nomi_submit_generation_plan" : "nomi_operation_create",
     build: (args: Record<string, unknown>) =>
       gstr(args.operationId)
-        ? { projectId: args.projectId, leaseHandle: args.leaseHandle, operationId: args.operationId, patch: args.patch }
+        ? {
+            projectId: args.projectId, leaseHandle: args.leaseHandle, operationId: args.operationId, patch: args.patch,
+            ...(args.shotId !== undefined ? { shotId: args.shotId } : {}),
+          }
         : buildOperationCreateParams(args),
   },
   {
