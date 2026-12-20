@@ -63,7 +63,6 @@
     "electron/capabilityCore/pendingSpendReferences.ts",
     "src/workbench/ai/v4/agentPanelSpendCard.ts",
     "electron/spendConfirmGrant.ts",
-    "electron/tasks/taskIpcHandlers.ts",
     "electron/tasks/taskSpend.ts",
     "electron/integrationCertification/integrationSession.ts",
     "electron/integrationCertification/integrationSessionRuntimeInstall.ts",

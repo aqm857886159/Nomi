@@ -7,7 +7,7 @@
 
 ## 项目概览
 
-Nomi：本地优先 AI 视频创作工作台。Electron + React 19 + Tailwind 3 + Zustand + React Flow (`@xyflow/react`) + `@earendil-works/pi-*`。模块：项目库 → 创作（文本）→ 生成画布（节点系统）→ 时间轴预览 → 导出 MP4。设计系统：`Design.md` + `src/design/`，token-only，光 / 暗双模式，密度优先。
+Nomi：本地优先 AI 视频创作工作台，主攻海外漫剧创作者。Electron + React 19 + Tailwind 3 + Zustand + React Flow (`@xyflow/react`) + `@earendil-works/pi-*`。模块：项目库 → 创作 → 生成画布 → 时间轴预览 → 导出 MP4。设计系统：`Design.md` + `src/design/`，token-only，光 / 暗双模式，密度优先。
 所有改动从最新 `origin/main` 建独立分支 / worktree 经 PR 交付，禁直推 `main`；操作文件用绝对路径。
 
 `pnpm run gates` 是本机完整自检（派出的线不跑，交 CI）（按风险档，与 CI 共用 `scripts/validation-policy.mjs`）；全量档 `pnpm run gates:full`；推送钩子自动快检，完整门岗以 CI 为准；其余见 `docs/engineering/commands.md`。开任务先 `pnpm run delivery:preflight`。

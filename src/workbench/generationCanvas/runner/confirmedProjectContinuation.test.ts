@@ -18,7 +18,7 @@ import type { GenerationNodeExecutor } from './generationNodeExecutor'
 import type { GenerationNodeResults } from './catalogTaskResultParse'
 import { createDefaultWorkbenchProjectPayload, type WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
 
-const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, WorkbenchProjectRecordV1>(), confirm: vi.fn(), mint: vi.fn(), consent: vi.fn() }))
+const calls = vi.hoisted(() => ({ execute: vi.fn(), disk: new Map<string, WorkbenchProjectRecordV1>(), confirm: vi.fn(), submit: vi.fn(), consent: vi.fn() }))
 const applyCanvasNodePatch = vi.hoisted(() => vi.fn())
 vi.mock('../../../desktop/bridge', () => ({
   getDesktopBridge: () => ({ projects: { applyCanvasNodePatch } }),
@@ -32,7 +32,7 @@ vi.mock('../../library/localProjectStore', () => ({
   },
 }))
 vi.mock('../../api/taskApi', () => ({
-  canvasOpenRuns: vi.fn(async () => []), mintSpendGrant: calls.mint, consentCanvasShots: calls.consent, withdrawCanvasShots: vi.fn(), releaseCanvasShotRun: vi.fn(async () => undefined) }))
+  canvasOpenRuns: vi.fn(async () => []), submitCanvasShotRun: calls.submit, consentCanvasShots: calls.consent, withdrawCanvasShots: vi.fn(), releaseCanvasShotRun: vi.fn(async () => undefined) }))
 vi.mock('./generationNodeExecutor', () => ({ generationNodeExecutor: calls.execute }))
 
 let session: ProjectSessionTestHarness
@@ -55,7 +55,7 @@ beforeEach(() => {
   calls.confirm.mockReset().mockResolvedValue(true)
   calls.execute.mockReset()
   vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockImplementation(calls.confirm)
-  calls.mint.mockReset().mockResolvedValue('approved-three')
+  calls.submit.mockReset()
   calls.consent.mockReset().mockImplementation(async (input: { shots: Array<{ runRecordId: string }> }) => input.shots.map((shot) => `canvas-${shot.runRecordId}`))
   session = createProjectSessionTestHarness()
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [], selectedNodeIds: [] })
@@ -111,7 +111,7 @@ it.each(['first-frame-video', 'batch'] as const)('original plan confirmation con
   // 一张批量卡 = 一份授权：点了确认，卡上两个要花钱的节点在主进程各开一份出价（一次），不铸令牌。
   expect(calls.consent).toHaveBeenCalledOnce()
   expect(calls.consent.mock.calls[0][0].shots.map((shot: { nodeId: string }) => shot.nodeId)).toEqual([first.id, second.id])
-  expect(calls.mint).not.toHaveBeenCalled()
+  expect(calls.submit).not.toHaveBeenCalled()
   expect(useGenerationCanvasStore.getState().nodes).toEqual([])
   expect(calls.disk.get(target.projectId)?.payload.generationCanvas.nodes.map(node => node.status)).toEqual(['success', 'success'])
 })
@@ -125,7 +125,7 @@ it('project switching during confirmation prevents the first submission', async 
   await confirmAndRunPlan(planOfWaves([[node.id, other.id]]), { placement: selectionPlacement(), initiator: 'user' as const }).catch(() => undefined)
   expect(calls.confirm).toHaveBeenCalledOnce()
   expect(calls.execute).not.toHaveBeenCalled()
-  expect(calls.mint).not.toHaveBeenCalled()
+  expect(calls.submit).not.toHaveBeenCalled()
 })
 
 // 批量卡点了确认之后、开始交之前还有一段异步：主进程为卡上每一镜开出价（一次 IPC）。这一段里换了项目 = 还没提交，
@@ -140,7 +140,7 @@ it('project switching while the batch card opens its consents prevents the first
   })
   await expect(confirmAndRunPlan(planOfWaves([[node.id, other.id]]), { placement: selectionPlacement(), initiator: 'user' as const })).resolves.toBe('unavailable')
   expect(calls.execute).not.toHaveBeenCalled()
-  expect(calls.mint).not.toHaveBeenCalled()
+  expect(calls.submit).not.toHaveBeenCalled()
 })
 
 

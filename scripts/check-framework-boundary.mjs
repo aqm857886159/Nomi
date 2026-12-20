@@ -18,7 +18,9 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   advisoryCapabilityHits,
+  countRuleHitsByFile,
   evaluate,
+  evaluateCapacity,
   evaluateReferenceConformance,
   scanSources,
   validateRegistry,
@@ -31,7 +33,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const REGISTRY_FILE = path.join(repoRoot, FRAMEWORK_REGISTRY_FILE)
 const BASELINE_FILE = path.join(repoRoot, FRAMEWORK_BASELINE_FILE)
 const SOURCE_EXTENSIONS = /\.(tsx?|mts|cts)$/
-const SKIP_DIRECTORIES = new Set(['node_modules', 'dist', 'dist-electron', '.tmp', '.git'])
+const SKIP_DIRECTORIES = new Set(['node_modules', 'dist', 'dist-electron', '.tmp', '.git', '__tests__'])
 const TEST_FILE = /\.(test|spec|node-test)\.[cm]?[jt]sx?$/
 
 const rel = (file) => path.relative(repoRoot, file).split(path.sep).join('/')
@@ -123,7 +125,43 @@ const conformance = evaluateReferenceConformance({
   installedVersions: installedVersionsOf(registry),
 })
 
-const hits = scanSources(collectedSources, registry)
+function loadCapacityMaps(registry) {
+  const maps = new Map()
+  for (const framework of registry.frameworks) {
+    for (const capability of framework.capabilities) {
+      for (const rule of capability.forbidden) {
+        if (!rule.capacityFile || maps.has(rule.capacityFile)) continue
+        const full = path.join(repoRoot, rule.capacityFile)
+        if (!fs.existsSync(full)) {
+          console.error(`✖ 容量上限文件不存在：${rule.capacityFile}`)
+          process.exit(1)
+        }
+        maps.set(rule.capacityFile, readJson(full))
+      }
+    }
+  }
+  return maps
+}
+
+function readBaseCapacity(capacityFile) {
+  const explicit = process.env.FRAMEWORK_BOUNDARY_BASE_REF?.trim() || process.env.ROOT_CAUSE_BASE_REF?.trim()
+  let base = null
+  const git = (args) => execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()
+  if (explicit && !/^0+$/.test(explicit)) {
+    try { git(['rev-parse', '--verify', `${explicit}^{commit}`]); base = explicit } catch { base = null }
+  }
+  if (!base) {
+    try { base = git(['merge-base', 'HEAD', 'origin/main']) } catch { return null }
+  }
+  try {
+    return JSON.parse(git(['show', `${base}:${capacityFile}`]))
+  } catch {
+    return null
+  }
+}
+
+const capacityMaps = loadCapacityMaps(registry)
+const hits = scanSources(collectedSources, registry, { capacityMaps })
 
 if (process.argv.includes('--update-baseline')) {
   const debt = [...hits.values()]
@@ -150,7 +188,21 @@ if (process.argv.includes('--update-baseline')) {
 
 const baseline = readJson(BASELINE_FILE)
 const ratchet = evaluate({ hits, baseline, today })
-const errors = [...ratchet.errors, ...conformance.errors]
+const capacityErrors = []
+for (const framework of registry.frameworks) {
+  for (const capability of framework.capabilities) {
+    for (const rule of capability.forbidden) {
+      if (!rule.capacityFile) continue
+      capacityErrors.push(...evaluateCapacity({
+        capacityFile: rule.capacityFile,
+        capacity: capacityMaps.get(rule.capacityFile),
+        baseCapacity: readBaseCapacity(rule.capacityFile),
+        fileCounts: countRuleHitsByFile(collectedSources, capability.scope, rule.pattern),
+      }))
+    }
+  }
+}
+const errors = [...ratchet.errors, ...capacityErrors, ...conformance.errors]
 
 for (const line of [...ratchet.dueSoon, ...conformance.dueSoon]) console.warn(`⚠️ ${line}`)
 
