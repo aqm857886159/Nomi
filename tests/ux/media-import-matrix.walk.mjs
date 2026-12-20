@@ -25,6 +25,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
+import { writeClipboardFile } from './_nativeClipboard.mjs'
 import { DEFAULT_TIMEOUT_MS, clickOrFail, expectVisible } from './_assert.mjs'
 
 import { openRailDrawer } from './_shell.mjs'
@@ -253,7 +254,7 @@ const ENTRIES = [
     id: 'library-paste', label: '素材库 Finder 粘贴 (Cmd+V)',
     act: async (m, ctx) => {
       const { win, app, panel } = ctx
-      await app.evaluate(({ clipboard }, url) => { clipboard.clear(); clipboard.writeText(url) }, pathToFileURL(m.file).href)
+      await app.evaluate(writeClipboardFile, pathToFileURL(m.file).href)
       await panel.click({ position: { x: 10, y: 10 } }).catch(() => {})
       await panel.focus().catch(() => {})
       await win.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Control+V')

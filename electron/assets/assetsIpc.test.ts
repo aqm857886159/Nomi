@@ -1,14 +1,53 @@
 import { describe, expect, it } from "vitest";
-import { parseCopyFilesPayload, parseCopyProjectAssetPayload, readClipboardFilePathsFromFormats } from "./assetsIpc";
+import { parseCopyFilesPayload, parseCopyProjectAssetPayload } from "./assetsIpc";
+import { readClipboardFilePaths } from "./clipboardFilePaths";
 
 describe("assets IPC contracts", () => {
-  it("reads the first supported clipboard file format with paths", () => {
-    const result = readClipboardFilePathsFromFormats(
-      ["text/plain", "public.file-url"],
-      (format) => Buffer.from(format === "public.file-url" ? "file:///tmp/hero.png\0" : "ignored"),
-    );
+  it("reads the first supported clipboard file format with paths", async () => {
+    const result = await readClipboardFilePaths({
+      availableFormats: () => ["text/plain", "public.file-url"],
+      readBuffer: (format) => Buffer.from(format === "public.file-url" ? "file:///tmp/hero.png\0" : "ignored"),
+      readText: () => "/tmp/wrong.png",
+    });
 
     expect(result).toEqual(["/tmp/hero.png"]);
+  });
+
+  it("prefers native file lists, deduplicates across items and never requests unrelated formats", async () => {
+    const requested: string[] = [];
+    const paths = await readClipboardFilePaths({ read: async () => [
+      {
+        types: ["image/png", "text/plain", "text/uri-list", 'electron application/osclipboard;format="public.file-url"'],
+        getType: async (type) => {
+          requested.push(type);
+          return new Blob(["file:///tmp/a%20b.png\r\nhttps://example.org/remote\r\nfile:///tmp/c.png"]);
+        },
+      },
+      { types: ["text/plain"], getType: async () => new Blob(["/tmp/c.png\nrelative.png\n/tmp/d.png"]) },
+      { types: ["electron application/bookmark"], getType: async (type) => { requested.push(type); throw Error(); } },
+    ] });
+    expect(paths).toEqual(["/tmp/a b.png", "/tmp/c.png", "/tmp/d.png"]);
+    expect(requested).toEqual(["text/uri-list"]);
+  });
+
+  it("preserves raw Windows bytes and handles a format disappearing during a read", async () => {
+    const raw = 'electron application/osclipboard;format="FileNameW"';
+    const paths = await readClipboardFilePaths({ read: async () => [{
+      types: [raw, "text/uri-list"],
+      getType: async (type) => {
+        if (type !== raw) throw new Error("clipboard changed");
+        return new Blob([new Uint8Array(Buffer.from("C:\\素材\\a.png\0\0", "utf16le"))]);
+      },
+    }] });
+    expect(paths).toEqual(["C:\\素材\\a.png"]);
+  });
+
+  it("distinguishes a failed read from an empty clipboard", async () => {
+    await expect(readClipboardFilePaths({ read: async () => [] })).resolves.toEqual([]);
+    await expect(readClipboardFilePaths({ read: async () => [{
+      types: ["text/plain"],
+      getType: async () => { throw new Error("clipboard unavailable"); },
+    }] })).rejects.toThrow("clipboard unavailable");
   });
 
   it("normalizes copy-files payloads and rejects invalid values", () => {

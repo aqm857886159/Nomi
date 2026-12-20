@@ -60,4 +60,59 @@ export function parseClipboardFilePaths(format: string, bytes: Buffer): string[]
   return paths;
 }
 
-export const CLIPBOARD_FILE_PATH_FORMATS = ["public.file-url", "text/uri-list", "text/plain", "FileNameW", "FileName"] as const;
+// Electron 44+ maps native file lists to text/uri-list. Prefer the full list over
+// a single Finder URL or a plain-text representation of the same selection.
+const FILE_FORMATS = ["text/uri-list", "public.file-url", "FileNameW", "FileName", "text/plain"] as const;
+
+type FileClipboard = {
+  availableFormats(): string[];
+  readText(): string;
+  readBuffer(format: string): Buffer;
+} | {
+  read(): Promise<readonly {
+    types: readonly string[];
+    getType(type: string): Promise<Blob | { title: string; url: string }>;
+  }[]>;
+};
+
+async function readFileItem(
+  types: readonly string[],
+  readBytes: (type: string) => Buffer | Promise<Buffer>,
+): Promise<string[]> {
+  let failure: unknown;
+  for (const format of FILE_FORMATS) {
+    const type = types.includes(format) ? format : `electron application/osclipboard;format="${format}"`;
+    if (!types.includes(type)) continue;
+    let bytes: Buffer;
+    try {
+      bytes = await readBytes(type);
+    } catch (error) {
+      // The clipboard owner may withdraw a representation after enumeration.
+      failure = error;
+      continue;
+    }
+    const paths = parseClipboardFilePaths(format, bytes);
+    if (paths.length) return paths;
+  }
+  if (failure) throw failure;
+  return [];
+}
+
+export async function readClipboardFilePaths(source: FileClipboard): Promise<string[]> {
+  // Only the currently pinned pre-44 interface exposes synchronous format reads.
+  if ("availableFormats" in source) {
+    return readFileItem(source.availableFormats(), (format) =>
+      format === "text/plain" ? Buffer.from(source.readText(), "utf8") : source.readBuffer(format),
+    );
+  }
+  const paths = new Set<string>();
+  for (const item of await source.read()) {
+    const files = await readFileItem(item.types, async (type) => {
+      const payload = await item.getType(type);
+      if (!("arrayBuffer" in payload)) throw new Error("Expected file clipboard bytes");
+      return Buffer.from(await payload.arrayBuffer());
+    });
+    for (const file of files) paths.add(file);
+  }
+  return [...paths];
+}

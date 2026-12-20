@@ -34,6 +34,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { assertForegroundAllowed, exitIfWalkSkipped, launchNomiApp, repoRoot } from './_launchApp.mjs'
+import { writeClipboardImage } from './_nativeClipboard.mjs'
 import { CANVAS_STAGE_SELECTOR, findCanvasBlankPoint, revealArrivals } from './_canvasHit.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
 import { placeCharacter } from './_directorLab.mjs'
@@ -240,7 +241,7 @@ try {
     await waitLanded(landed += 2)
   }, 3000)
   await step('复制图片 → Ctrl+V 粘贴', async () => {
-    await app.evaluate(({ clipboard, nativeImage }, file) => clipboard.writeImage(nativeImage.createFromPath(file)), images[6])
+    await app.evaluate(writeClipboardImage, images[6])
     const blank = await findCanvasBlankPoint(win)
     await win.mouse.click(blank.x, blank.y)
     await win.keyboard.press('Control+V')
