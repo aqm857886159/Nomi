@@ -1,4 +1,5 @@
-import { canvasWindowInput } from '../../shortcutSurface'
+import { canvasLayerMayHandleInput } from '../../shortcutSurface'
+import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 /**
  * 框的四个动作 + 那份菜单的开合：改名/说明、生成整框、整框进时间轴、折叠、解散。
  *
@@ -159,16 +160,10 @@ export function useCanvasFrameActions({
     onDismiss: () => setFrameMenu(null),
   })
 
-  React.useEffect(() => {
-    if (!frameMenu) return undefined
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFrameMenu(null)
-    }
-    canvasWindowInput.addEventListener('keydown', handleKeyDown)
-    return () => {
-      canvasWindowInput.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [frameMenu])
+  useModalEscapeHandler(Boolean(frameMenu), {
+    canHandle: () => canvasLayerMayHandleInput(() => true),
+    onEscape: () => setFrameMenu(null),
+  })
 
   return {
     frameMenu,

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { modalInputLayerCovers, onModalInputLayerOpened, openModalInputLayer, type ModalInputLayerHandle } from './modalInputLayer'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { modalInputLayerCovers, onModalInputLayerOpened, openModalEscapeHandler, openModalInputLayer, type ModalInputLayerHandle } from './modalInputLayer'
 
 const opened: ModalInputLayerHandle[] = []
 const open = (covers: Element | null = null): ModalInputLayerHandle => {
@@ -139,5 +139,207 @@ describe('模态输入层：打开通知', () => {
     layer.close()
     off()
     expect(listener).not.toHaveBeenCalled()
+  })
+})
+
+describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）', () => {
+  type Listener = (event: KeyboardEvent) => void
+  let listeners: Listener[]
+  let fakeDocument: Document
+  let currentEvent: Event | undefined
+
+  const makeKeyEvent = (key: string, extra: Partial<KeyboardEvent> = {}) => {
+    const event = {
+      key,
+      isComposing: false,
+      defaultPrevented: false,
+      target: null,
+      preventDefault: vi.fn(function (this: { defaultPrevented: boolean }) { this.defaultPrevented = true }),
+      stopPropagation: vi.fn(),
+      ...extra,
+    } as unknown as KeyboardEvent
+    return event
+  }
+
+  const dispatchKey = (key: string, extra: Partial<KeyboardEvent> = {}) => {
+    const event = makeKeyEvent(key, extra)
+    currentEvent = event as unknown as Event
+    for (const listener of [...listeners]) listener(event)
+    currentEvent = undefined
+    return event
+  }
+
+  const openWith = (covers: Element | null, handlers?: Parameters<typeof openModalInputLayer>[1]): ModalInputLayerHandle => {
+    const handle = openModalInputLayer(covers, handlers)
+    opened.push(handle)
+    return handle
+  }
+
+  beforeEach(() => {
+    listeners = []
+    currentEvent = undefined
+    fakeDocument = {
+      addEventListener: vi.fn((type: string, fn: Listener) => {
+        if (type === 'keydown') listeners.push(fn)
+      }),
+      removeEventListener: vi.fn((type: string, fn: Listener) => {
+        if (type === 'keydown') listeners = listeners.filter((candidate) => candidate !== fn)
+      }),
+    } as unknown as Document
+    vi.stubGlobal('document', fakeDocument)
+    vi.stubGlobal('window', {
+      get event() { return currentEvent },
+    })
+  })
+
+  afterEach(() => {
+    opened.splice(0).forEach((handle) => handle.close())
+    currentEvent = undefined
+    vi.unstubAllGlobals()
+  })
+
+  it('单层模态：只挂 1 个 document keydown，按 Escape 调 onEscape 并 preventDefault + stopPropagation', () => {
+    const onEscape = vi.fn()
+    const layer = openWith(null, { onEscape })
+    expect(listeners).toHaveLength(1)
+
+    const event = dispatchKey('Escape')
+    expect(onEscape).toHaveBeenCalledTimes(1)
+    expect(event.preventDefault).toHaveBeenCalledTimes(1)
+    expect(event.stopPropagation).toHaveBeenCalledTimes(1)
+
+    layer.close()
+    expect(listeners).toHaveLength(0)
+  })
+
+  it('多层叠放：一次 Escape 只派给栈顶层；顶层关闭后下一次 Escape 才归下层', () => {
+    const lowerEscape = vi.fn()
+    const topEscape = vi.fn()
+    openWith(cell, { onEscape: lowerEscape })
+    const top = openWith(null, { onEscape: topEscape })
+    // 多层仍只有 1 个全局监听
+    expect(listeners).toHaveLength(1)
+
+    dispatchKey('Escape')
+    expect(topEscape).toHaveBeenCalledTimes(1)
+    expect(lowerEscape).not.toHaveBeenCalled()
+
+    top.close()
+    dispatchKey('Escape')
+    expect(lowerEscape).toHaveBeenCalledTimes(1)
+  })
+
+  it('栈顶层没登记 onEscape（如 DesignModal）：不把 Escape 漏给下层，也不调用 preventDefault', () => {
+    const lowerEscape = vi.fn()
+    openWith(cell, { onEscape: lowerEscape })
+    const modal = openWith(null)
+
+    const event = dispatchKey('Escape')
+    expect(lowerEscape).not.toHaveBeenCalled()
+    expect(event.preventDefault).not.toHaveBeenCalled()
+    expect(event.stopPropagation).not.toHaveBeenCalled()
+
+    // 同一事件里顶层在捕获期关闭，仍不许漏给下层
+    const sameEvent = makeKeyEvent('Escape')
+    currentEvent = sameEvent as unknown as Event
+    modal.close()
+    for (const listener of [...listeners]) listener(sameEvent)
+    currentEvent = undefined
+    expect(lowerEscape).not.toHaveBeenCalled()
+  })
+
+  it('isComposing 或已 defaultPrevented 的事件不派发', () => {
+    const onEscape = vi.fn()
+    const onArrow = vi.fn()
+    openWith(null, { onEscape, onArrow })
+
+    dispatchKey('Escape', { isComposing: true })
+    dispatchKey('Escape', { defaultPrevented: true })
+    dispatchKey('ArrowRight', { defaultPrevented: true })
+    expect(onEscape).not.toHaveBeenCalled()
+    expect(onArrow).not.toHaveBeenCalled()
+  })
+
+  it('canHandle 返回 false 时不吞 Escape 或方向键（如切到预览页后的画布灯箱）', () => {
+    const onEscape = vi.fn()
+    const onArrow = vi.fn()
+    openWith(cell, { canHandle: () => false, onEscape, onArrow })
+
+    const esc = dispatchKey('Escape')
+    const arrow = dispatchKey('ArrowRight')
+    expect(onEscape).not.toHaveBeenCalled()
+    expect(onArrow).not.toHaveBeenCalled()
+    expect(esc.preventDefault).not.toHaveBeenCalled()
+    expect(esc.stopPropagation).not.toHaveBeenCalled()
+    expect(arrow.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('方向键只派给栈顶层；焦点在 HTMLVideoElement 上时跳过；全部关闭后不吞键', () => {
+    class FakeVideo {}
+    vi.stubGlobal('HTMLVideoElement', FakeVideo)
+    const lowerArrow = vi.fn()
+    const topArrow = vi.fn()
+    openWith(cell, { onArrow: lowerArrow })
+    const top = openWith(null, { onArrow: topArrow })
+
+    const left = dispatchKey('ArrowLeft')
+    expect(topArrow).toHaveBeenLastCalledWith(-1, left)
+    expect(left.preventDefault).toHaveBeenCalledTimes(1)
+    expect(lowerArrow).not.toHaveBeenCalled()
+
+    const onVideo = dispatchKey('ArrowRight', { target: new FakeVideo() as unknown as EventTarget })
+    expect(topArrow).toHaveBeenCalledTimes(1)
+    expect(onVideo.preventDefault).not.toHaveBeenCalled()
+
+    top.close()
+    const right = dispatchKey('ArrowRight')
+    expect(lowerArrow).toHaveBeenCalledWith(1, right)
+
+    opened.splice(0).forEach((handle) => handle.close())
+    expect(listeners).toHaveLength(0)
+    const afterClose = dispatchKey('Escape')
+    expect(afterClose.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('非模态 openModalEscapeHandler：不盖住工作区、不触发打开手势打断，但与模态共用栈顶 Escape 派发且 canHandle 收到 event', () => {
+    const openedEvents: Array<Element | null> = []
+    const off = onModalInputLayerOpened((covers) => openedEvents.push(covers))
+    const panelEscape = vi.fn()
+    const modalEscape = vi.fn()
+    const seenEvents: Array<KeyboardEvent | undefined> = []
+
+    const panel = openModalEscapeHandler({
+      canHandle: (event) => {
+        seenEvents.push(event)
+        return true
+      },
+      onEscape: panelEscape,
+    })
+    opened.push(panel)
+
+    try {
+      expect(modalInputLayerCovers(inside)).toBe(false)
+      expect(modalInputLayerCovers(outside)).toBe(false)
+      expect(openedEvents).toEqual([])
+
+      const modal = openWith(cell, { onEscape: modalEscape })
+      expect(modalInputLayerCovers(inside)).toBe(true)
+      expect(openedEvents).toEqual([cell])
+
+      const firstEsc = dispatchKey('Escape')
+      expect(modalEscape).toHaveBeenCalledTimes(1)
+      expect(panelEscape).not.toHaveBeenCalled()
+      expect(firstEsc.preventDefault).toHaveBeenCalledTimes(1)
+      expect(firstEsc.stopPropagation).toHaveBeenCalledTimes(1)
+
+      modal.close()
+      const secondEsc = dispatchKey('Escape')
+      expect(panelEscape).toHaveBeenCalledTimes(1)
+      expect(seenEvents).toEqual([secondEsc])
+      expect(secondEsc.preventDefault).toHaveBeenCalledTimes(1)
+      expect(secondEsc.stopPropagation).toHaveBeenCalledTimes(1)
+    } finally {
+      off()
+    }
   })
 })
