@@ -31,8 +31,9 @@ export const modeCell = (composer, locale) => composer.locator(`[data-node-compo
 export async function readModeCell(composer, locale) {
   const cell = modeCell(composer, locale)
   if (!(await cell.count())) return null
-  const text = ((await cell.textContent()) ?? '').trim()
-  return text || (await cell.getAttribute('aria-description'))?.trim() || ''
+  const label = (await cell.getAttribute('aria-description'))?.trim()
+  if (label) return label
+  return ((await cell.textContent()) ?? '').trim()
 }
 
 const ANY_DROPDOWN = '[data-nomi-select-dropdown]'
