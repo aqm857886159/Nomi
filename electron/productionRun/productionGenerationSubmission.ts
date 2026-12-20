@@ -87,7 +87,7 @@ export type GenerationSubmissionPollResult = {
   nextAction: "poll" | "materialize" | "attention";
 };
 
-export { GenerationMaterializationUnsupportedError, GenerationMaterializationError, GenerationOutputRetrievalFailedError } from "./productionGenerationMaterialization";
+export { GenerationMaterializationUnsupportedError, GenerationOutputRetrievalFailedError } from "./productionGenerationMaterialization";
 export type { GenerationSubmissionMaterializeResult } from "./productionGenerationMaterialization";
 
 export type ProductionGenerationSubmissionDependencies = {
