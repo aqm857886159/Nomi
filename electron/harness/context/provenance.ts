@@ -1,15 +1,12 @@
 import type { AssetSourceEvidence } from "../../connectors/connectorDefinition";
 
-const PROVENANCE_SOURCES = [
-  "user_input",
-  "project_asset",
-  "web_fetched",
-  "mcp_external",
-  "skill_content",
-  "host_derived",
-] as const;
-
-export type ProvenanceSource = (typeof PROVENANCE_SOURCES)[number];
+export type ProvenanceSource =
+  | "user_input"
+  | "project_asset"
+  | "web_fetched"
+  | "mcp_external"
+  | "skill_content"
+  | "host_derived";
 type ProvenanceTrust = "trusted" | "user" | "untrusted";
 
 /** A reference into the source-of-truth record; asset evidence is never copied into a second snapshot. */
