@@ -6,7 +6,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { loadConceptRegistry, CONCEPT_OWNERS_DIR } from './concept-registry-lib.mjs'
 import { FRONTEND_RUNTIME_PACKAGES } from './build-capability-index.mjs'
 import { isFixSubject, isRevertOfFix, loadHistory } from './fix-churn.mjs'
-import { conceptUnits, selfWrittenUnits, SELF_WRITTEN_WINDOW_DAYS } from './fix-churn-units.mjs'
+import { conceptUnits, selfWrittenUnits } from './fix-churn-units.mjs'
 import { scanSymbols, sourceStamps } from './edit-time-symbols.mjs'
 
 const architecture = 'docs/ARCHITECTURE-NOW.md'
@@ -153,7 +153,7 @@ export function buildEditTimeIndex(root = process.cwd(), { light = false, target
     ...routes.flatMap(r => r.wiring.map(anchor => anchor.split('#')[1])),
   ])
   const symbols = light ? {} : safe(() => scanSymbols(root, concepts, targets, memo), {})
-  const history = light ? [] : loadHistory(root, { days: SELF_WRITTEN_WINDOW_DAYS })
+  const history = light ? [] : loadHistory(root)
     .filter(c => isFixSubject(c.subject) || isRevertOfFix(c.subject))
   return {
     routes, table, hints, concepts, contracts, ...symbols, history,
