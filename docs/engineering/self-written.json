@@ -291,10 +291,6 @@
       "reason": "内置供应商身份：我们策展过的那批供应商的稳定标识"
     },
     {
-      "path": "electron/shared/providerAdapterContract*",
-      "reason": "供应商适配契约：各家生成供应商 API 差异的统一声明"
-    },
-    {
       "path": "electron/shared/integrationContract*",
       "reason": "接入契约：用户接入新供应商 / 模型时的领域声明"
     },

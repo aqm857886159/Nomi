@@ -60,7 +60,6 @@ type GenerationIdentity<K extends GenerationReason = GenerationReason> = {
   [R in K]: { readonly class: (typeof GENERATION)[R]['class']; readonly code: `generation.${R}` }
 }[K]
 export type NomiProblemIdentity = GenerationIdentity | DomainProblemIdentity
-export type NomiProblemCode = NomiProblemIdentity['code']
 export const GENERATION_REASONS = Object.keys(GENERATION) as readonly GenerationReason[]
 export function isVendorSideKind(kind: GenerationReason): boolean { return GENERATION[kind].vendorSide }
 export function actionsOfKind(kind: GenerationReason): GenerationErrorActions { return GENERATION[kind].actions }
