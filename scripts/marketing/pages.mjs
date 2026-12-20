@@ -17,6 +17,7 @@ import { contentHash, nextPageDates } from './page-dates.mjs'
 import { pricingPages } from './pricing-page.mjs'
 import { routeFromOutputPath } from './routes.mjs'
 import { renderHomepage, renderQuickstart } from './template.mjs'
+import { tryPages } from './try-page.mjs'
 
 /**
  * 官网全部页面：每项 `{ render(locale, runtimeFacts), output: { 'zh-CN': path, en: path } }`。
@@ -33,6 +34,7 @@ export function sitePages(siteData) {
     ...changelogPages(),
     ...faqPages(),
     ...alternativesPages(siteData),
+    ...tryPages(),
     ...featurePages(),
     ...modelPages(siteData),
     ...promptPages(siteData),
@@ -66,6 +68,7 @@ const SECOND_TIER_ROUTES = new Set([
   '/tools/ai-video-cost-calculator', '/en/tools/ai-video-cost-calculator',
   '/changelog', '/en/changelog',
   '/faq', '/en/faq',
+  '/try', '/en/try',
 ])
 const LIBRARY_INDEX_ROUTES = new Set(['/docs', '/en/docs', '/features', '/en/features', '/models', '/en/models', '/models/compare', '/en/models/compare', '/prompts', '/en/prompts', '/skills', '/en/skills'])
 

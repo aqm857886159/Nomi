@@ -89,15 +89,15 @@
     {
       "id": "topbar.try-button",
       "label": "样张中的「在线试玩」次按钮",
-      "anchor": "未定",
+      "anchor": "[data-board=\"topbar.try-button\"]",
       "component": "scripts/marketing/shell.mjs (renderNav)",
-      "status": "deferred",
+      "status": "implemented",
       "states": ["hover", "zh-en", "dark"],
       "userDecision": {
         "quote": "样张上的「在线试玩」按钮这次不加：/try 页还没上线，不能出现指向不存在页面的链接；它和 /try 同一个 PR 上（任务书第 4 条）",
         "date": "2026-12-12"
       },
-      "assertions": ["本 PR 不输出指向 /try 的死链按钮"]
+      "assertions": ["与 /try 同 PR 上线，中文链 /try、英文链 /en/try，窄屏 <=640px 隐藏防溢出"]
     },
     {
       "id": "topbar.community-in-footer",

@@ -37,13 +37,14 @@ test('页面上每一句对方事实都在中英两页里，页尾列出全部�
   assert.ok(render('en', new Set()).includes('LibTV is a trademark of its owner. This page is a factual comparison of public information and is not affiliated with LibTV.'))
 })
 
-test('路由表里没有 /try：页面没有指向 /try 的链接，只有免费下载按钮；加上 /try 后在线试玩出现', () => {
+test('路由表里没有 /try：页面主体没有指向 /try 的链接，只有免费下载按钮；加上 /try 后在线试玩出现', () => {
+  const mainOf = (html) => /<main id="main">([\s\S]*?)<\/main>/.exec(html)?.[1] ?? ''
   for (const locale of LOCALES) {
-    const without = render(locale, new Set(['/', '/faq']))
-    assert.ok(!/href="(\/en)?\/try"/.test(without), `${locale} 没有 /try 时不该链接到 /try`)
+    const without = mainOf(render(locale, new Set(['/', '/faq'])))
+    assert.ok(!/href="(\/en)?\/try"/.test(without), `${locale} 没有 /try 时主体不该链接到 /try`)
     assert.ok(!without.includes('在线试玩') && !without.includes('Try online'))
     assert.ok(without.includes('data-download-nomi'))
-    const withTry = render(locale, new Set(['/', '/try', '/en/try']))
+    const withTry = mainOf(render(locale, new Set(['/', '/try', '/en/try'])))
     assert.ok(withTry.includes(locale === 'zh-CN' ? 'href="/try"' : 'href="/en/try"'), `${locale} 有 /try 时按钮出现`)
     assert.ok(withTry.includes(locale === 'zh-CN' ? '在线试玩' : 'Try online'))
   }

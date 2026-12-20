@@ -78,6 +78,7 @@ function renderNav(content, locale, pageKey, alternateHref, runtimeRepositoryUrl
     </div>
     <div class="nav-actions" data-board="topbar.actions">
       <a class="locale" href="${escapeAttr(alternateHref)}" data-locale-choice="${otherLocale(locale)}" aria-label="${escapeAttr(content.nav.localeLabel)}">${escapeText(content.nav.locale)}</a>
+      <a class="button quiet small nav-try" data-board="topbar.try-button" href="${escapeAttr(localizedPath(locale, '/try'))}"${pageKey === 'try' ? ' aria-current="page"' : ''}>${escapeText(content.nav.try)}</a>
       <a class="button primary small" data-download-nomi href="#download-options">${escapeText(content.nav.download)}</a>
       <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav-links">${escapeText(content.nav.menu)}</button>
     </div>

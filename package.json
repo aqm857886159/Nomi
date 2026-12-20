@@ -22,6 +22,7 @@
     "build:renderer": "node scripts/package-build-stamp.mjs invalidate && node scripts/build-tailwind.mjs --minify && vite build --mode production",
     "build:electron": "node scripts/build-electron.mjs",
     "build:site": "node --import tsx scripts/site/export-site-data.mts && node scripts/build-marketing-docs.mjs && node scripts/build-marketing-site.mjs && node scripts/build-marketing-sitemap.mjs && node scripts/build-marketing-site.mjs --check",
+    "build:webdemo": "vite build --config vite.webdemo.config.ts",
     "site:clips": "node scripts/site/clips.mjs",
     "site:refresh-releases": "node scripts/site/refresh-releases.mjs",
     "build:docs": "node scripts/build-marketing-docs.mjs",

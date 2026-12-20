@@ -1,12 +1,12 @@
+import { tour as tourSteps } from './tourSteps.mjs'
+
 export type Locale = 'zh-CN' | 'en'
-export const tour = [
-  { id: 'script', mode: 'creation', 'zh-CN': '读剧本', en: 'Read the script' },
-  { id: 'storyboard', mode: 'storyboard', 'zh-CN': '拆成分镜表', en: 'Break it into shots' },
-  { id: 'canvas', mode: 'generation', 'zh-CN': '在画布上铺开', en: 'Explore the canvas' },
-  { id: 'price', mode: 'generation', 'zh-CN': '点生成，先看价', en: 'Check the estimate' },
-  { id: 'agent', mode: 'generation', 'zh-CN': '让 Agent 先问你 · 回放', en: 'Ask before spending · Replay' },
-  { id: 'timeline', mode: 'preview', 'zh-CN': '在时间轴上顺一遍', en: 'Review the timeline' },
-] as const
+export const tour = tourSteps as readonly {
+  readonly id: 'script' | 'storyboard' | 'canvas' | 'price' | 'agent' | 'timeline'
+  readonly mode: 'creation' | 'storyboard' | 'generation' | 'preview'
+  readonly 'zh-CN': string
+  readonly en: string
+}[]
 
 export type Step = typeof tour[number]['id']
 export type BlockedAction = 'generate' | 'export' | 'edit' | 'project' | 'agent' | 'settings'
