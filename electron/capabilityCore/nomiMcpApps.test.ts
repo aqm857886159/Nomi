@@ -25,8 +25,9 @@ class AppsHarness {
   private queue: RpcMessage[] = []
   private waiters: Array<(msg: RpcMessage) => void> = []
 
-  constructor() {
+  constructor(locale: 'zh-CN' | 'en' = 'zh-CN') {
     const transport: McpTransport = {
+      getLocale: () => locale,
       send: (message) => {
         const msg = message as RpcMessage
         const waiter = this.waiters.shift()
@@ -133,6 +134,22 @@ describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
     expect(ui?.mimeType).toBe('text/html;profile=mcp-app')
   })
 
+  it('serves English metadata, controls, statuses and confirmation guidance together', async () => {
+    h = new AppsHarness('en')
+    const listed = await h.call(1, 'resources/list')
+    expect(listed.result).toMatchObject({ resources: [{
+      uri: NOMI_LIVE_DRAFT_UI_URI, mimeType: MCP_APP_MIME_TYPE,
+      name: 'Nomi Live Draft', description: expect.stringContaining('previews'),
+    }] })
+    const read = await h.call(2, 'resources/read', { uri: NOMI_LIVE_DRAFT_UI_URI })
+    const html = (read.result as { contents: Array<{ text: string }> }).contents[0].text
+    for (const label of ['<html lang="en">', '<title>Nomi Live Draft</title>', '>Open in Nomi<', 'In progress',
+      'Queued', 'Approve and continue', 'Continue with batch', 'Confirm the budget', 'Decision submitted']) {
+      expect(html.includes(label), label).toBe(true)
+    }
+    expect(html).not.toMatch(/\p{Script=Han}/u)
+  })
+
   it('resources/read ui:// → 回自包含 widget HTML（含握手 + Nomi 标识）', async () => {
     h = new AppsHarness()
     await h.initUi()
@@ -166,6 +183,15 @@ describe('safePreviewUrl 接受签名 asset 预览（交付④ · 形状与 prod
 })
 
 describe('buildNomiRunFromProjection（纯函数）', () => {
+  it('localizes fallback titles, messages, artifacts and recovery while preserving supplied content', () => {
+    const project = (result: unknown) => buildNomiRunFromProjection({ result, locale: 'en' })
+    expect(project({})).toMatchObject({ title: 'Nomi · Production run', message: expect.stringContaining('status') })
+    expect(project({ status: 'draft', artifacts: [{ preview: { url: 'nomi-local://asset/p/a.png' } }] }))
+      .toMatchObject({ message: expect.stringContaining('export'), shots: [{ title: 'Artifact 1' }] })
+    expect(project({ jobs: [{ status: 'cancel_requested' }] }).message).toContain('Nomi stopped waiting')
+    expect(project({ events: [{ message: '原文' }] }).message).toBe('原文')
+  })
+
   it('只把安全 nomi-local 预览和 Nomi 深链带入 widget', () => {
     const run = buildNomiRunFromProjection({
       projectId: 'project-1',
