@@ -7539,7 +7539,7 @@
         }
       ],
       "whyNotIntegrated": "2026-12-20 从原 21 路径中拆出真正的协议/传输/桥接/旧 stdio 层（其余 14 个 Nomi 领域胶合文件已独立登记为 mcp-domain-glue，不再混标 to-replace）。本条 7 路径仍包含：（1）手写转发桥 mcpHttpBridge.ts（4 处 jsonrpc: '2.0'），在 SDK Transport 之上做协商版本透传、404 重握手与保活探活；（2）mcpHttpServer.ts（7 处）与 mcpProtocol.ts（3 处）虽已走官方 SDK v2，但仍保留少量 HTTP/鉴权/校验错误帧字面量，统一受 scripts/mcp-jsonrpc-literal-cap.json（合计 17 处，含 mcpAppWidget.ts 3 处）严格只减不增封顶；（3）旧 stdio 启动器 mcpStdioServer.ts / mcpNodeLauncher.ts 及其共用裸 Node 引导 mcpInstanceBoot.ts 与转发壳 mcpHttpForwarder.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。",
-      "revisitWhen": "mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts / mcpInstanceBoot.ts）按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
+      "revisitWhen": "2026-12-20 接入 SDK 的 onsessionclosed 和 oninitialized，两条 stdio 启动器仅向活实例报告握手。改用 HTTP 转发时，验证非探针握手只记一次、关闭应用后仍可读取中英文静态资源，再随启动器删除 nomi_mcp_client_connected 路由和上报函数；mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts / mcpInstanceBoot.ts）按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
     },
     {
       "id": "mcp-domain-glue",
