@@ -13,6 +13,7 @@
     "evals/**/*.{mjs,ts}",
     "**/*.test.{ts,tsx,mjs}",
     "**/*.node-test.mjs",
+    "infra/feedback-worker/**/*.mjs",
     "electron/capabilityCore/mcpNodeLauncher.ts"
   ],
   "project": [

@@ -71,6 +71,16 @@ export function withoutTrajectoryContent(props: TrajectorySubmissionProps): Traj
   return structure
 }
 
+export const trajectoryEnvelopeSchema = z.object({
+  schemaVersion: z.literal(1), eventName: z.literal('agent.trajectory.submitted'),
+  timestamp: z.string().datetime(), sessionId: z.string().regex(/^[A-Za-z0-9_-]{16,80}$/),
+  systemProps: z.object({
+    locale: z.enum(['zh-CN', 'en']), osFamily: z.enum(['macos', 'windows', 'linux', 'other']),
+    appMajor: z.number().int().nonnegative(), appMinor: z.number().int().nonnegative(),
+    appPatch: z.number().int().nonnegative(), automated: z.literal(true).optional(),
+  }).strict(),
+  props: trajectoryPropsSchema,
+}).strict()
 
 export function trajectoryIdentifier(value: string): string {
   const clean = redactKernel(value)

@@ -1155,6 +1155,12 @@
   ],
   "retirements": [
     {
+      "contract": "docs/fixes/2026-09-05-resident-thread-history-lossy-renarration.root-cause.json",
+      "path": "electron/shared/contracts/agentChatContracts.ts",
+      "symbol": "ProjectAgentExecutionRequest",
+      "reason": "2026-12-20 死代码清零：这个 Omit<AgentChatRequest, 'history'> 类型全仓 0 处使用（git grep -w 仅声明处），类型层防护并未被任何调用方采用；信任边界的真防护是 projectAgentIpc.ts 的 executionEnqueueField 运行时剥离，仍在位。"
+    },
+    {
       "contract": "docs/fixes/2026-09-02-m3-prompt-pipe-skill-truth.root-cause.json",
       "path": "electron/harness/context/promptPipe.ts",
       "symbol": "compilePromptPipe",
