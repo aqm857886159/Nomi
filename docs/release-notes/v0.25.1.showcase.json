@@ -4,25 +4,28 @@
   "preview": true,
   "hero": {
     "media": {
-      "kind": "image",
-      "src": "v0.24.0/{locale}/canvas-shell.png",
-      "aspectRatio": "16/10",
-      "alt": { "zh": "画布上的镜头、素材侧栏和底部工具条", "en": "Shots on the canvas, the asset sidebar and the bottom toolbar" }
+      "kind": "video",
+      "src": "v0.25.1/turn.mp4",
+      "poster": "v0.25.1/turn.webp",
+      "aspectRatio": "16/9",
+      "alt": { "zh": "剪出的三秒镜头里，黄雨衣女孩举着手电转过头", "en": "A three-second cut of a woman in a yellow raincoat turning with a flashlight" }
     },
-    "zh": { "badge": "排版预览 · 0.24.0 素材", "headline": "在画布上剪出想要的那一秒", "summary": "拖动两端，留下最有表现力的片段。把几版画面摊开来比，选中最适合这一镜的版本。" },
-    "en": { "badge": "Layout preview · 0.24.0 media", "headline": "Find the right cut on your canvas", "summary": "Drag the handles to keep the moment that matters. Compare takes side by side and pick the one that fits your shot." }
+    "zh": { "badge": "画布剪辑", "headline": "在画布上，剪出她回头的那一刻", "summary": "拖动两端留下这三秒，再把几个版本并排放，挑出最有戏的一镜。" },
+    "en": { "badge": "Canvas editing", "headline": "Cut right to the turn", "summary": "Trim the shot to these three seconds, then compare takes side by side on the canvas." },
+    "action": { "kind": "open-canvas", "target": "generation", "label": { "zh": "立即体验", "en": "Try it now" } }
   },
   "highlights": [
     {
       "media": {
-        "kind": "image",
-        "src": "v0.24.0/{locale}/video-trim.png",
+        "kind": "video",
+        "src": "v0.25.1/trim.mp4",
+        "poster": "v0.25.1/trim.webp",
         "aspectRatio": "16/9",
-        "alt": { "zh": "视频节点上的裁剪手柄和剪辑片段按钮", "en": "Trim handles and the clip button on a video node" }
+        "alt": { "zh": "移动胶片上的起点，剪掉进门的两秒", "en": "Moving the start handle past the first two seconds of the entrance" }
       },
-      "zh": { "badge": "剪辑", "headline": "留下片段，保留原片", "summary": "剪好的片段会出现在原片旁边，随时能回头调整。" },
-      "en": { "badge": "Video", "headline": "Keep the original", "summary": "Trim a clip into a new node beside the original take." },
-      "action": { "kind": "open-canvas", "target": "generation", "label": { "zh": "立即体验", "en": "Try it now" } }
+      "zh": { "badge": "剪辑演示", "headline": "剪短镜头，保留原片", "summary": "新片段就在原片旁边，随时可以重剪。" },
+      "en": { "badge": "Trim demo", "headline": "Trim without losing the original", "summary": "Your cut lands beside the original take." },
+      "action": { "kind": "open-canvas", "target": "generation", "label": { "zh": "试剪片段", "en": "Trim a clip" } }
     },
     {
       "media": {
@@ -31,8 +34,8 @@
         "aspectRatio": "16/9",
         "alt": { "zh": "同一镜头的历史版本在节点旁并排展开", "en": "Earlier takes displayed next to their original node" }
       },
-      "zh": { "badge": "版本", "headline": "几版画面并排选", "summary": "点开角标，挑一版设为主图。改了主意也可以撤销。" },
-      "en": { "badge": "Versions", "headline": "Compare takes at a glance", "summary": "Click the counter to pick a favorite. Undo to switch back." },
+      "zh": { "badge": "版本对比", "headline": "并排挑出最佳一镜", "summary": "点开版本角标，选中喜欢的画面设为主图。" },
+      "en": { "badge": "Versions", "headline": "Compare takes side by side", "summary": "Open the version badge and pick your favorite." },
       "action": { "kind": "open-docs", "target": "handbook", "label": { "zh": "打开手册", "en": "Open handbook" } }
     }
   ],

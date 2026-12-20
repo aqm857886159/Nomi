@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
 
-const { releaseShowcaseSchema, showcaseAssets, showcaseAssetUrl } = tsxRequire('../electron/shared/releaseShowcase.ts', import.meta.url)
+const { releaseShowcaseSchema, showcaseAssets, showcaseAssetUrl, showcaseCover } = tsxRequire('../electron/shared/releaseShowcase.ts', import.meta.url)
 
 const notesDir = fileURLToPath(new URL('../docs/release-notes/', import.meta.url))
 const limits = { video: 3_000_000, image: 600_000 }
@@ -42,7 +42,7 @@ export function releaseMarkdown(data) {
     const renderCard = (card) => {
       const { media, action } = card
       const alt = escapeMd(media.alt[locale])
-      const image = media.kind === 'image' ? media.src : media.poster
+      const image = showcaseCover(media)
       if (image) blocks.push(`![${alt}](${url(image)})`)
       if (media.kind === 'video') blocks.push(`[${alt}](${url(media.src)})`)
       if (action?.kind === 'open-url') blocks.push(`[${escapeMd(action.label[locale])}](<${action.target}>)`)

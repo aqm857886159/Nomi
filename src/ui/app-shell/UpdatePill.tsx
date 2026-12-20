@@ -22,7 +22,7 @@ const HOST_CLASS: Record<UpdatePillHost, string> = {
   appbar: cn(
     'inline-flex items-center gap-1.5 h-8 px-2.5',
     'border border-transparent rounded-nomi-sm',
-    'bg-transparent font-inherit text-body-sm font-medium',
+    'bg-transparent text-body-sm font-medium',
     'transition-[background,color] duration-nomi-fast ease-nomi-fast',
     'hover:bg-nomi-ink-05 active:bg-nomi-ink-05',
   ),
@@ -48,20 +48,24 @@ export function UpdatePillView({ phase, version, headline, percent = 0, failedSt
         ? t(failedStage === 'install' ? 'updateReminder.badge.installFailed' : 'updateReminder.badge.failed')
         : t('updateReminder.badge.available', { version: shortVersion(version) })
   const Icon = phase === 'error' ? IconAlertTriangle : phase === 'downloaded' ? IconRefresh : IconDownload
+  const description = phase === 'available' && headline ? t('updateReminder.badge.preview', { label, headline }) : label
   return (
     <WorkbenchButton
       size="sm"
       iconTier="tool"
+      data-board="release.pill"
       data-update-badge={phase}
-      aria-label={label}
-      title={phase === 'available' && headline ? t('updateReminder.badge.preview', { label, headline }) : label}
+      aria-label={description}
+      title={description}
       className={cn(HOST_CLASS[host], phase === 'error' ? 'text-nomi-danger' : 'text-nomi-accent', 'relative hover:text-nomi-ink')}
       onClick={onClick}
     >
-      <Icon aria-hidden="true" />
+      {compact || phase !== 'available' ? <Icon aria-hidden="true" /> : null}
+      {(compact || phase === 'available') && (
+        <span className={cn('size-1.5 shrink-0 rounded-full', compact && 'absolute right-0.5 top-0.5',
+          phase === 'error' ? 'bg-nomi-danger' : 'bg-nomi-accent')} aria-hidden="true" />
+      )}
       <span className={cn('tabular-nums', compact && 'hidden')} data-update-label>{label}</span>
-      {/* 标签收起后，靠这个点告诉人「有新东西」。 */}
-      <span className={cn('absolute right-0.5 top-0.5 size-1.5 rounded-full', compact || phase === 'available' ? 'block' : 'hidden', phase === 'error' ? 'bg-nomi-danger' : 'bg-nomi-accent')} aria-hidden="true" />
     </WorkbenchButton>
   )
 }

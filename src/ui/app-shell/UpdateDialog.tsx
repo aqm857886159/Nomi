@@ -6,8 +6,9 @@ import { DecisionBar, DesignModal, DesignProgress, ICON_TIERS, WorkbenchButton }
 import { ErrorDetailsDisclosure } from '../../workbench/observability/ErrorDetailsDisclosure'
 import { FeedbackButton } from '../community/FeedbackButton'
 import { showcaseForRelease, type UpdaterErrorStage, type UpdaterErrorReason } from '../../../electron/shared/updateReminder'
-import type { ShowcaseContent } from '../../../electron/shared/releaseShowcase'
+import { showcaseCover, type ShowcaseContent } from '../../../electron/shared/releaseShowcase'
 import { FullNotesLink, ReleaseShowcaseView } from './ReleaseShowcaseView'
+import { ReleaseHero, useReleaseAsset } from './ReleaseShowcaseMedia'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useUpdateStore } from './updateStore'
 import { useRunningTaskCount } from './useRunningTaskCount'
@@ -39,6 +40,8 @@ function failureKey(stage: UpdaterErrorStage | null | undefined, reason: Updater
 export type UpdateDialogCardProps = {
   view: UpdateDialogView
   showcase: ShowcaseContent
+  /** Design Lab can preview a release before its tagged assets exist. */
+  localMedia?: boolean
   /** 当前运行版本：传入且与目标版本不同时，在版头胶囊展示 `v{from} → v{to}`。 */
   currentVersion?: string | null
   releaseUrl: string | null
@@ -64,6 +67,7 @@ export type UpdateDialogCardProps = {
 export function UpdateDialogCard({
   view,
   showcase,
+  localMedia,
   currentVersion,
   releaseUrl,
   sizeLabel,
@@ -85,6 +89,7 @@ export function UpdateDialogCard({
   const blocked = runningTasks > 0 || installBlocked
   const locale = useUpdateLocale()
   const shown = showcase.version
+  const resolve = useReleaseAsset(shown, localMedia)
   const title = view === 'ready'
     ? t('updateReminder.dialog.readyTitle', { version: shown })
     : view === 'downloading'
@@ -101,6 +106,7 @@ export function UpdateDialogCard({
       <ReleaseShowcaseView
         title={title}
         showcase={showcase}
+        localMedia={localMedia}
         currentVersion={currentVersion}
         onClose={onClose ?? noop}
         actions={view === 'available' ? (
@@ -109,6 +115,7 @@ export function UpdateDialogCard({
             <DecisionBar
               leading={link}
               size="md"
+              primaryClassName="h-9 px-5 font-semibold"
               cancelLabel={t('updateReminder.dialog.later')}
               onCancel={onClose}
               primaryLabel={sizeLabel ? t('updateReminder.dialog.withSize', { action: download, size: sizeLabel }) : download}
@@ -121,14 +128,16 @@ export function UpdateDialogCard({
             <p role="status" className="m-0 text-caption tabular-nums text-nomi-ink-60">
               {t('updateReminder.dialog.progress', { percent })}
             </p>
-            <DecisionBar leading={link} primaryLabel={t('runtime.design.gotIt')} onPrimary={onClose ?? noop} />
+            <TrustMetaStrip />
+            <DecisionBar leading={link} size="md" primaryLabel={t('updateReminder.dialog.continue')} onPrimary={onClose ?? noop} />
           </div>
         )}
       />
     )
   }
 
-  const subtitle = view === 'failed' ? null : showcase.hero[locale].headline
+  const hasTeaser = view === 'ready' && !!showcase.hero.media && !!showcaseCover(showcase.hero.media)
+  const subtitle = view === 'failed' || hasTeaser ? null : showcase.hero[locale].headline
   const guarded = blocked && (view === 'ready' || (view === 'failed' && errorStage === 'install'))
   const macSteps = [
     t('updateReminder.dialog.macSteps.open'),
@@ -155,12 +164,13 @@ export function UpdateDialogCard({
         </span>
       )}
       actions={
-        <footer>
+        <footer data-board="release.footer">
           {guarded ? (
             <DecisionBar leading={link} primaryLabel={t('runtime.design.gotIt')} onPrimary={onClose ?? noop} />
           ) : view === 'ready' ? (
-            <DecisionBar leading={link} cancelLabel={t('common.later')} onCancel={onClose}
-              primaryLabel={t('updateReminder.dialog.restart')} onPrimary={onInstall ?? noop} />
+            <DecisionBar leading={link} size="md" primaryClassName="h-9 px-5 font-semibold"
+              cancelLabel={t('common.later')} onCancel={onClose}
+              primaryLabel={t('updateReminder.dialog.restart', { version: shown })} onPrimary={onInstall ?? noop} />
           ) : view === 'failed' ? (
             <DecisionBar cancelLabel={t('common.later')} onCancel={onClose} primaryLabel={t('common.retry')} onPrimary={onRetry ?? noop} />
           ) : (
@@ -184,6 +194,10 @@ export function UpdateDialogCard({
       }
     >
       <div className="space-y-3 pt-4">
+        {hasTeaser && (
+          <ReleaseHero compact hero={showcase.hero} resolve={resolve}
+            versionLabel={t('updateReminder.showcase.version', { version: shown })} />
+        )}
         {guarded ? (
           <div
             className="flex items-start gap-2.5 rounded-nomi-sm border border-nomi-warning-edge bg-nomi-warning-soft px-3 py-2.5 text-body-sm text-nomi-warning-ink"

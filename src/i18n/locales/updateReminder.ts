@@ -4,7 +4,7 @@
  * 写作纪律：
  * ① 只说真会发生的事。旧文案「完成后再更新 / will wait until it finishes」承诺了没有任何代码在做的等待；
  *    这里改成说清「现在重启会中断」+「退出时会自动装好」。
- * ② 「项目和素材都在你电脑上」与 Mac 三步是仅有的两处说明文字：一个是用户点更新前唯一担心的事，
+ * ② 本地数据说明与 Mac 三步是仅有的两处说明文字：一个是用户点更新前唯一担心的事，
  *    一个是未签名 Mac 换版的真实步骤。其余一律不加解释句。
  * ③ 不写钱：更新本身不花钱也不该提钱（check:i18n-no-cost-claims）。
  * 「稍后 / 重试 / 关闭 / 知道了」复用 common.* 与 runtime.design.gotIt，不另起一份。
@@ -20,7 +20,7 @@ export const zhUpdateReminder = {
   },
   dialog: {
     availableTitle: '新版本 {{version}}',
-    readyTitle: '{{version}} 已下载好',
+    readyTitle: 'Nomi {{version}} 已就绪',
     downloadingTitle: '正在下载 {{version}}',
     failedTitle: '更新没下完',
     installFailedTitle: '更新没装上',
@@ -32,13 +32,14 @@ export const zhUpdateReminder = {
     macTitle: '去官网换上 {{version}}',
     withSize: '{{action}} · {{size}}',
     later: '稍后提醒',
-    localData: '项目和素材都在你电脑上，更新只换 Nomi 本身',
+    localData: '本地项目与素材不受影响',
     moreGroups_one: '还有 {{count}} 组改动，点左下角完整说明查看',
     moreGroups_other: '还有 {{count}} 组改动，点左下角完整说明查看',
     fullNotes: '完整说明',
     download: '立即更新',
     goDownload: '去下载新版',
-    restart: '重启以更新',
+    restart: '立即重启体验 v{{version}}',
+    continue: '继续创作',
     installOnQuit: '退出 Nomi 时会自动装好。',
     running_one: '还有 {{count}} 个任务在跑，现在重启会中断它。退出 Nomi 时会自动装好。',
     running_other: '还有 {{count}} 个任务在跑，现在重启会中断它们。退出 Nomi 时会自动装好。',
@@ -62,6 +63,8 @@ export const zhUpdateReminder = {
     improvements: '更多改进与修复',
     play: '播放演示',
     pause: '暂停演示',
+    previous: '上一个预览',
+    next: '下一个预览',
     zoom: '放大查看「{{title}}」',
     unavailable: '预览暂时无法加载',
     chooseProject: '选择项目进入画布',
@@ -89,7 +92,7 @@ export const enUpdateReminder: typeof zhUpdateReminder = {
   },
   dialog: {
     availableTitle: 'Nomi {{version}} is available',
-    readyTitle: '{{version}} is downloaded',
+    readyTitle: 'Nomi {{version}} is ready',
     downloadingTitle: 'Downloading {{version}}',
     failedTitle: 'The update did not finish downloading',
     installFailedTitle: 'The update could not be installed',
@@ -101,13 +104,14 @@ export const enUpdateReminder: typeof zhUpdateReminder = {
     macTitle: 'Get {{version}} from the website',
     withSize: '{{action}} · {{size}}',
     later: 'Remind me later',
-    localData: 'Your projects and media stay on your computer. Updating only replaces Nomi itself',
+    localData: 'Your local projects and media stay intact',
     moreGroups_one: '{{count}} more section — see full release notes below',
     moreGroups_other: '{{count}} more sections — see full release notes below',
     fullNotes: 'Full release notes',
     download: 'Update now',
     goDownload: 'Download new version',
-    restart: 'Restart to update',
+    restart: 'Restart to try v{{version}}',
+    continue: 'Keep creating',
     installOnQuit: 'It installs automatically when you quit Nomi.',
     running_one: '{{count}} task is still running. Restarting now would interrupt it. The update installs automatically when you quit Nomi.',
     running_other: '{{count}} tasks are still running. Restarting now would interrupt them. The update installs automatically when you quit Nomi.',
@@ -131,6 +135,8 @@ export const enUpdateReminder: typeof zhUpdateReminder = {
     improvements: 'More improvements & fixes',
     play: 'Play demo',
     pause: 'Pause demo',
+    previous: 'Previous preview',
+    next: 'Next preview',
     zoom: 'Enlarge “{{title}}”',
     unavailable: 'Preview unavailable',
     chooseProject: 'Choose a project to open its canvas',

@@ -41,7 +41,20 @@ test('CLI exports the real bilingual release, but never promotes a layout previe
   const entry = JSON.parse(run(source, '--export-changelog-json'))
   const actual = readShowcase(source)
   assert.deepEqual(entry, changelogEntry(actual))
-  assert.equal(run('--export-markdown', source), releaseMarkdown(actual))
+  const markdown = run('--export-markdown', source)
+  assert.equal(markdown, releaseMarkdown(actual))
+  if (actual.preview) {
+    assert.equal(entry.preview, true)
+    assert.throws(() => readShowcase(source, { publishing: true }), /preview/)
+    for (const locale of ['zh', 'en']) {
+      const { hero, highlights } = entry[locale]
+      assert.equal(hero.media.kind, 'video')
+      assert.match(hero.media.poster, /\.webp$/)
+      assert.ok(markdown.includes(`![${hero.media.alt}](${hero.media.poster})`))
+      assert.ok(markdown.includes(`[${hero.media.alt}](${hero.media.src})`))
+      assert.ok(highlights.some(({ media }) => media.kind === 'image'))
+    }
+  }
   const { data, dir, save } = fixture(t)
   data.preview = true
   save()

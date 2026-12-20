@@ -25,7 +25,8 @@ import { UPDATER_INITIAL_STATE, buildReleaseNotesUrl, compareVersions, showcaseF
 import { UpdatePillView, type UpdatePillPhase } from '../../../ui/app-shell/UpdatePill'
 import { UpdateDialogCard, type UpdateDialogView } from '../../../ui/app-shell/UpdateDialog'
 import { HotfixBannerView } from '../../../ui/app-shell/HotfixBanner'
-import { WhatsNewDialog, WhatsNewDialogCard } from '../../../ui/app-shell/WhatsNewDialog'
+import { WhatsNewDialog } from '../../../ui/app-shell/WhatsNewDialog'
+import { ShowcasePreview, type ShowcasePreviewView } from './ShowcasePreview'
 import { releaseShowcaseSchema } from '../../../../electron/shared/releaseShowcase'
 
 /** 主窗口默认尺寸（electron/main.ts createWindow：1440×960）。 */
@@ -269,7 +270,7 @@ export function DialogStage({ locale = 'zh-CN', view, version, currentVersion, c
   const localeReady = useLabLocale(locale)
   const resolvedCurrent = currentVersion ?? (version === '0.25.0' ? '0.24.1' : version === '0.23.0' ? '0.22.5' : '0.23.0')
   return (
-    // 底色 = 现役 UpdaterDialog 遮罩（bg-nomi-ink/20）压在页面底色上的样子；取景含 640px 弹窗外沿留白。
+    // 底色 = 现役 UpdaterDialog 遮罩（bg-nomi-ink/20）压在页面底色上的样子；这里保留 700px 最小窗口检查自适应。
     <div data-design-lab-stage="update-dialog" className="relative h-[min(800px,100vh)] w-[min(700px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
       <div className="bg-nomi-ink/20 p-6">
         {localeReady ? (
@@ -298,11 +299,11 @@ const manifests = import.meta.glob('../../../../docs/release-notes/v*.showcase.j
 const preview = Object.values(manifests).map((raw) => releaseShowcaseSchema.parse(raw))
   .sort((a, b) => compareVersions(b.version, a.version))[0]
 
-export function ShowcaseStage({ locale }: { locale: LabLocale }): JSX.Element {
+export function ShowcaseStage({ locale, view }: { locale: LabLocale; view: ShowcasePreviewView }): JSX.Element {
   const ready = useLabLocale(locale)
   return (
-    <div className="relative h-[min(960px,100vh)] w-[min(900px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
-      {ready && <WhatsNewDialogCard showcase={preview} localMedia navigation={{ openCanvas: noop }} onClose={noop} />}
+    <div className="relative h-[min(1080px,100vh)] w-[min(1120px,100vw)] bg-nomi-bg [transform:translateZ(0)]">
+      {ready && <ShowcasePreview showcase={preview} view={view} onClose={noop} />}
     </div>
   )
 }

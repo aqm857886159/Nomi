@@ -53,6 +53,10 @@ export type ReleaseShowcase = z.infer<typeof releaseShowcaseSchema>;
 export type ShowcaseMedia = z.infer<typeof media>;
 export type ShowcaseAction = z.infer<typeof action>;
 
+export function showcaseCover(media: ShowcaseMedia): string | undefined {
+  return media.kind === "image" ? media.src : media.poster;
+}
+
 export function localizedAsset(path: string, locale: UpdateLocale): string {
   return path.replace(/\{locale\}/g, locale === "zh" ? "zh-CN" : "en");
 }

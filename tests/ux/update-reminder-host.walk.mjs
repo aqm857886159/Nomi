@@ -15,6 +15,7 @@ import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const currentVersion = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).version
@@ -78,8 +79,9 @@ try {
   check('updated-card-merged-range', /0\.22\.5/.test(cardText) && cardText.includes(currentVersion))
   check('updated-card-headline-and-items', /本次更新的标题/.test(cardText) && /本次更新的标题一/.test(cardText))
   await win.screenshot({ path: path.join(shots, '01-updated-card.png') })
-  await win.getByRole('button', { name: '开始创作', exact: true }).click()
-  await expectAbsent(win.locator(CARD), { provenBy: cardProof, message: '✕ 之后卡片消失' })
+  const locale = await win.locator('html').getAttribute('lang')
+  await win.locator(CARD).getByRole('button', { name: uiText(locale, 'updateReminder.showcase.start'), exact: true }).click()
+  await expectAbsent(win.locator(CARD), { provenBy: cardProof, message: '点击主按钮后卡片消失' })
 
   // ── 适用本平台的热修：横幅出现 ───────────────────────────────────────────────
   await sendAvailable(app, '0.99.2', [everywhere])

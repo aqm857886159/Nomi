@@ -93,7 +93,7 @@ describe('检查结束清掉过期弹窗（接真实的状态订阅）', () => {
   })
 })
 
-describe('有任务在跑时不显示「重启以更新」', () => {
+describe('任务保护与版本重启动作', () => {
   const render = (runningTasks: number): string => renderToStaticMarkup(
     <UpdateDialogCard view="ready" showcase={legacy('0.24.0')} releaseUrl={null} canAutoInstall runningTasks={runningTasks} />,
   )
@@ -103,13 +103,13 @@ describe('有任务在跑时不显示「重启以更新」', () => {
     const html = render(3)
     expect(html).toContain('还有 3 个任务在跑')
     expect(html).toContain('知道了')
-    expect(html).not.toContain(`${i18n.t('updateReminder.dialog.restart')}</button>`)
+    expect(html).not.toContain('立即重启体验')
   })
 
-  it('没有任务：给「稍后」和「重启以更新」', async () => {
+  it('没有任务：给「稍后」和对应版本重启按钮', async () => {
     await i18n.changeLanguage('zh-CN')
     const html = render(0)
-    expect(html).toContain(i18n.t('updateReminder.dialog.restart'))
+    expect(html).toContain('立即重启体验 v0.24.0')
     expect(html).toContain('稍后')
     expect(html).not.toContain('知道了')
   })
@@ -130,8 +130,8 @@ describe('主进程拒绝立即安装（有任务在跑，数量未知）后，�
   })
 
   it.each([
-    ['zh-CN', '还有任务在跑，现在重启会中断它们', '知道了', '重启以更新</button>'],
-    ['en', 'Tasks are still running', 'Got it', 'Restart to update</button>'],
+    ['zh-CN', '还有任务在跑，现在重启会中断它们', '知道了', '立即重启体验'],
+    ['en', 'Tasks are still running', 'Got it', 'Restart to try'],
   ])('%s：已下载 + installBlocked → 只有说明和确认按钮，没有重启按钮', async (language, running, gotIt, restart) => {
     await i18n.changeLanguage(language)
     const html = renderToStaticMarkup(<UpdateDialogCard view="ready" showcase={legacy('0.24.0')} releaseUrl={null} canAutoInstall runningTasks={0} installBlocked />)
@@ -150,7 +150,7 @@ describe('主进程拒绝立即安装（有任务在跑，数量未知）后，�
 })
 
 describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
-  it('大版本 available：640px 默认层级 + NomiLogoMark + v{from} → v{to} 胶囊 + 分组卡片 + 隐藏组提示 + 信任条', async () => {
+  it('大版本 available：760px 默认层级 + NomiLogoMark + v{from} → v{to} 胶囊 + 分组卡片 + 隐藏组提示 + 信任条', async () => {
     await i18n.changeLanguage('zh-CN')
     const richDigest: LocaleDigest = {
       title: '一个账户几步接好模型',
@@ -170,7 +170,7 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
         canAutoInstall
       />,
     )
-    expect(html).toContain('data-modal-size="640"')
+    expect(html).toContain('data-modal-size="760"')
     expect(html).toContain('data-modal-z-index="default"')
     expect(html).toContain('data-modal-inner-scroll="true"')
     expect(html).toContain('overflow-y-auto')
@@ -179,7 +179,7 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
     expect(html).toContain('接入模型与看清花费')
     expect(html).toContain('画布、样片与生成框')
     expect(html).toContain('还有 2 组改动')
-    expect(html).toContain('项目和素材都在你电脑上')
+    expect(html).toContain(i18n.t('updateReminder.dialog.localData'))
     expect(html).toContain('272 MB')
   })
 
@@ -217,7 +217,9 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
     )
     expect(idle).toContain(i18n.t('updateReminder.dialog.fullNotes'))
     expect(idle).toContain(i18n.t('updateReminder.dialog.localData'))
-    expect(idle).toContain(i18n.t('updateReminder.dialog.restart'))
+    expect(idle).toContain('立即重启体验 v0.25.0')
+    expect(idle).not.toContain('<img')
+    expect(idle).toContain(digest.title)
     const busy = renderToStaticMarkup(
       <UpdateDialogCard view="ready" showcase={legacy('0.25.0')} releaseUrl="https://example.com/v0.25.0" canAutoInstall runningTasks={2} />,
     )
@@ -237,6 +239,32 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
     expect(html).not.toContain(showcase.hero.zh.headline)
   })
 
+  it('在下载时保留主图与信任条，重启时只展示静态封面并执行任务保护', async () => {
+    await i18n.changeLanguage('zh-CN')
+    const showcase = releaseShowcaseSchema.parse({ ...sample, hero: { ...sample.hero, media: {
+      kind: 'video', src: 'v0.25.1/demo.mp4', poster: 'v0.25.1/demo.webp', aspectRatio: '16/9', alt: sample.hero.media.alt,
+    } } })
+    const props = { showcase, releaseUrl: null, canAutoInstall: true, localMedia: true }
+    const download = renderToStaticMarkup(<MantineProvider env="test"><UpdateDialogCard {...props} view="downloading" percent={36} /></MantineProvider>)
+    expect(download).toContain('data-showcase-media="hero"')
+    expect(download).toContain('data-update-progress="36"')
+    expect(download).toContain(i18n.t('updateReminder.dialog.localData'))
+    expect(download).not.toContain('data-showcase-action')
+    const idle = renderToStaticMarkup(<UpdateDialogCard {...props} view="ready" />)
+    expect(idle).toContain('data-showcase-media="teaser"')
+    expect(idle).toContain('src="./docs/release-notes/v0.25.1/demo.webp"')
+    expect(idle).toContain('aspect-[21/9]')
+    expect(idle.split(showcase.hero.zh.headline)).toHaveLength(2)
+    expect(idle).toContain('立即重启体验 v0.25.1')
+    expect(idle).not.toContain('<video')
+    for (const guard of [{ runningTasks: 1 }, { installBlocked: true }]) {
+      const busy = renderToStaticMarkup(<UpdateDialogCard {...props} {...guard} view="ready" />)
+      expect(busy).toContain('data-update-running')
+      expect(busy).toContain(i18n.t('runtime.design.gotIt'))
+      expect(busy).not.toContain('立即重启体验')
+    }
+  })
+
   it('install retry also respects live tasks', async () => {
     const html = renderToStaticMarkup(<UpdateDialogCard view="failed" showcase={legacy('0.25.0')} releaseUrl={null} canAutoInstall errorStage="install" runningTasks={2} />)
     expect(html).toContain('data-update-running="2"')
@@ -247,6 +275,7 @@ describe('U1 弹窗版头、分组卡片与五态展示契约', () => {
     await i18n.changeLanguage('zh-CN')
     const pill = renderToStaticMarkup(<UpdatePillView phase="available" version="0.25.0" host="appbar" headline="一句标题" />)
     expect(pill).toContain('data-update-badge="available"')
+    expect(pill).toContain('aria-label="新版本 0.25 · 一句标题"')
     expect(pill).toContain('title="新版本 0.25 · 一句标题"')
     expect(renderToStaticMarkup(<UpdatePillView phase="downloading" version="0.25.0" host="appbar" percent={56} compact />)).toContain('56%')
   })

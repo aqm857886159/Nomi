@@ -14,7 +14,7 @@ let root: Root
 // Keep the media, optional actions and card count under test when the release author replaces the preview.
 const preview = releaseShowcaseSchema.parse({
   ...sample,
-  hero: { ...sample.hero, media: { kind: 'image', src: 'v0.24.0/{locale}/canvas-shell.png', aspectRatio: '16/10', alt: sample.hero.media.alt } },
+  hero: { ...sample.hero, action: undefined, media: { kind: 'image', src: 'v0.24.0/{locale}/canvas-shell.png', aspectRatio: '16/10', alt: sample.hero.media.alt } },
   highlights: [
     { ...sample.highlights[0], action: { kind: 'open-canvas', target: 'generation', label: { zh: '立即体验', en: 'Try it now' } } },
     sample.highlights[1],
@@ -79,14 +79,64 @@ describe('What’s New', () => {
     await press('ArrowRight')
     expect(cards[1].contains(document.activeElement)).toBe(true)
     await press('ArrowLeft')
-    await click(document.activeElement as HTMLElement)
+    const trigger = document.activeElement as HTMLButtonElement
+    await click(trigger)
     expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1)
     expect(document.querySelector('header')?.textContent).toContain(preview.highlights[0].media.alt.en)
+    await press('ArrowRight')
+    expect(document.querySelector('header')?.textContent).toContain(preview.highlights[1].media.alt.en)
+    await click(document.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('updateReminder.showcase.next')}"]`)!)
+    expect(document.querySelector('header')?.textContent).toContain(preview.hero.media.alt.en)
+    await click(document.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('updateReminder.showcase.previous')}"]`)!)
+    await press('ArrowLeft')
+    expect(document.querySelector('header')?.textContent).toContain(preview.highlights[0].media.alt.en)
     await press('Escape')
+    expect(document.activeElement).toBe(trigger)
     expect(close).not.toHaveBeenCalled()
     await click(button(preview.highlights[0].action!.label.en))
     expect(close).toHaveBeenCalledOnce()
     expect(openCanvas).toHaveBeenCalledOnce()
+  })
+
+  it('omits the missing hero in the gallery, restores the clicked trigger and closes on a second Escape', async () => {
+    const showcase = { ...preview, hero: { ...preview.hero, media: undefined } }
+    await mount(<WhatsNewDialogCard showcase={showcase} navigation={{ openCanvas }} onClose={close} />)
+    expect(document.querySelector('[data-showcase-media="hero"]')).toBeNull()
+    const trigger = document.querySelector<HTMLButtonElement>('article button')!
+    await click(trigger)
+    await press('ArrowLeft')
+    expect(document.querySelector('header')?.textContent).toContain(preview.highlights[1].media.alt.en)
+    await press('Escape')
+    expect(document.activeElement).toBe(trigger)
+    await press('Escape')
+    expect(close).toHaveBeenCalledOnce()
+  })
+
+  it('crossfades only after playback starts, keeps a paused frame and suspends the gallery during zoom', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+    const media = { ...preview.hero.media, kind: 'video', src: 'v0.25.1/demo.mp4', poster: preview.hero.media.src }
+    const showcase = releaseShowcaseSchema.parse({ ...preview, hero: { ...preview.hero, media } })
+    await mount(<WhatsNewDialogCard showcase={showcase} localMedia navigation={{ openCanvas }} onClose={close} />)
+    const hero = document.querySelector('[data-showcase-media="hero"]')!
+    const video = hero.querySelector('video')!
+    expect(video.autoplay && video.muted && video.loop).toBe(true)
+    expect(video.classList.contains('opacity-0')).toBe(true)
+    expect(hero.querySelector('img')?.classList.contains('object-cover')).toBe(true)
+    await act(async () => { video.dispatchEvent(new Event('playing')) })
+    expect(video.classList.contains('opacity-100')).toBe(true)
+    await act(async () => { video.dispatchEvent(new Event('pause')) })
+    expect(video.classList.contains('opacity-100')).toBe(true)
+    await click(hero.querySelector('button')!)
+    expect(video.autoplay).toBe(false)
+    expect(document.querySelector('[data-showcase-zoom] video')).toBeTruthy()
+    const lightbox = document.querySelector('[data-showcase-zoom]')!
+    lightbox.querySelector('button')!.focus()
+    await press('ArrowRight')
+    expect(lightbox.contains(document.activeElement)).toBe(true)
+    await press('ArrowLeft')
+    expect(document.querySelector('header')?.textContent).toContain(media.alt.en)
+    await press('Escape')
+    expect(video.autoplay).toBe(true)
   })
 
   it('routes library users to the project picker without choosing a project for them', async () => {
@@ -162,7 +212,8 @@ describe('What’s New', () => {
     await click(document.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('updateReminder.showcase.play')}"]`)!)
     expect(video.play).toHaveBeenCalledOnce()
     await act(async () => { video.dispatchEvent(new Event('error')) })
-    expect(document.querySelector('video')).toBeNull()
+    expect(video.isConnected).toBe(false)
+    expect(document.querySelector('[data-showcase-media="hero"] video')).toBeNull()
     expect(document.querySelector('img')?.src).toContain('canvas-shell.png')
   })
 })
