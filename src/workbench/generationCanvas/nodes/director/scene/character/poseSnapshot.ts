@@ -12,7 +12,7 @@ import * as THREE from 'three'
 import { applyMannequinSkeletonPose } from './mannequinSkeleton'
 
 /** quaternion / position 是父局部；world 是相对骨架根（传入的 root）的累积朝向——两边骨架各自以根为原点，角色在场景里的摆放不掺进来 */
-export type BoneSnapshot = { quaternion: THREE.Quaternion; position: THREE.Vector3; world: THREE.Quaternion }
+type BoneSnapshot = { quaternion: THREE.Quaternion; position: THREE.Vector3; world: THREE.Quaternion }
 export type PoseSnapshot = Map<string, BoneSnapshot>
 
 export const HIPS_BASE_NAME = 'hips'

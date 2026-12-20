@@ -34,7 +34,7 @@ const PROFILE_KIND_ORDER = [
 
 const PROFILE_KINDS = new Set<string>(PROFILE_KIND_ORDER)
 
-export type CapabilityInputProjection = {
+type CapabilityInputProjection = {
   kind: ArchetypeReferenceSlotKind
   label: string
   mediaKind: 'image' | 'video' | 'audio'
@@ -44,7 +44,7 @@ export type CapabilityInputProjection = {
   characterIndexed: boolean
 }
 
-export type CapabilityModeProjection = {
+type CapabilityModeProjection = {
   id: string
   label: string
   hint: string
@@ -56,7 +56,7 @@ export type CapabilityModeProjection = {
   parameters: ModelParameterControl[]
 }
 
-export type TransportMappingProjection = {
+type TransportMappingProjection = {
   id: string
   taskKind: ProfileKind
   scope: 'model' | 'vendor'

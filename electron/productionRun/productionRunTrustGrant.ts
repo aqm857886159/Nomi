@@ -27,7 +27,7 @@ export class TrustGrantUnavailableError extends Error {
 }
 
 /** 一行逐镜价目（人话，客户端 elicitation 与 Nomi 卡都用它，不各写一份）。 */
-export type TrustGrantShotLine = {
+type TrustGrantShotLine = {
   index: number;
   shotId: string;
   providerModelText: string;

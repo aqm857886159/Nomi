@@ -11,7 +11,7 @@ import { ignoreExpectedError } from '../../electron/shared/expectedError'
 
 export type DownloadProgress = Readonly<{ received: number; total: number }>
 
-export type DownloadFailure = 'download-stalled' | 'download-failed'
+type DownloadFailure = 'download-stalled' | 'download-failed'
 
 /** 一次抠图失败的原因：下载卡住 / 下载失败 / 别的（解码、推理……）。界面按它说人话（localImageOpPhase.ts）。 */
 export type RemoveBackgroundFailure = DownloadFailure | 'failed'

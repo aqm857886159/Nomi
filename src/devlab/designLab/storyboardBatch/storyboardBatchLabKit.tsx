@@ -21,7 +21,7 @@ import { BATCH_IMAGE_MODELS, BATCH_VIDEO_MODELS, batchPlan, batchShots } from '.
  */
 export const BATCH_WIDE = 900
 export const BATCH_NARROW = 664
-export const BATCH_MODELS = { image: BATCH_IMAGE_MODELS, video: BATCH_VIDEO_MODELS }
+const BATCH_MODELS = { image: BATCH_IMAGE_MODELS, video: BATCH_VIDEO_MODELS }
 
 
 // ───────────────────────── B5b：行 ─────────────────────────
@@ -121,7 +121,7 @@ export function batchItems(options: { anchors?: number; shots?: number; removed?
  * 「生成剩余」确认框：**Agent 付费卡的计划行**（`V4Intervention` 的 `plan`），不是新造的一套。
  * 勾 = 这次生成，去掉的不生成；× 与「取消」一样，什么都没发生。组标题只在两组都有时出现。
  */
-export function BatchDialogCard({ items, width = 440 }: { items: readonly BatchItem[]; width?: number }): JSX.Element {
+function BatchDialogCard({ items, width = 440 }: { items: readonly BatchItem[]; width?: number }): JSX.Element {
   const { t } = useTranslation()
   const labels = useV4Labels()
   const hasAnchors = items.some((item) => item.group === 'anchor')
@@ -213,4 +213,4 @@ export function ClickFirst({ selector, children }: { selector: string; children:
   return <div ref={ref}>{children}</div>
 }
 
-export type { PlanShot }
+

@@ -92,7 +92,11 @@ describe('付费卡投影 · 等人决定', () => {
   })
 
   it('有一镜算不出价：页脚与逐镜折叠整行不印，绝不写 0（3.5）', () => {
-    for (const price of [null, { kind: 'unknown', reason: 'token', asOf: '2026-12-14' } as const]) {
+    for (const price of [
+      null,
+      { kind: 'unknown', reason: 'token', asOf: '2026-12-14' },
+      { kind: 'rough', mediaKind: 'image', origin: 'snapshot', source: 'test', sourceReason: 'token', basis: 'official-token', asOf: '2026-12-14', unit: 'credits', credits: 50 },
+    ] as const) {
       const card = project([shot(1), shot(2)], [facts(1), facts(2, { price })])
       expect(card.slot.price).toBeUndefined()
       expect(JSON.stringify(card)).not.toMatch(/¥0(?!\.\d*[1-9])/)

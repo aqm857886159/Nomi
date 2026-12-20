@@ -259,7 +259,6 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
         'diff',
         '@radix-ui/react-context-menu',
         '@radix-ui/react-hover-card',
-        '@radix-ui/react-switch',
         '@floating-ui/dom',
         '@floating-ui/react',
         '@fluentui/priority-overflow',

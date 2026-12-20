@@ -93,7 +93,7 @@ function statProjectLocation(resolved: string): ProjectLocationError | null {
  * 可写用 access(W_OK) 判：Windows 上它不看 ACL（Node 文档写明的限制），真写不进去在新建项目时报。
  * 环境变量托管的位置不判应用目录（见 workspaceLocationPolicy 文件头）。
  */
-export function inspectProjectLocationRoot(rootPath: string, source: ProjectLocationSource): ProjectLocationError | null {
+function inspectProjectLocationRoot(rootPath: string, source: ProjectLocationSource): ProjectLocationError | null {
   const resolved = path.resolve(rootPath);
   if (source !== "environment" && findAppOwnedLocation(resolved)) return "inside-app";
   const statError = statProjectLocation(resolved);

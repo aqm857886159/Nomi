@@ -17,8 +17,8 @@ import { LAB_RATIOS, ratioFrame, renderedFrame, smallRatioFrame, type FrameSize,
 export const EMPTY_NODE_RATIOS_WIDTH = 2320
 export const EMPTY_NODE_RATIOS_HEIGHT = 4300
 
-export type LabLocaleTag = 'zh-CN' | 'en'
-export function labLangFromUrl(): LabLocaleTag {
+type LabLocaleTag = 'zh-CN' | 'en'
+function labLangFromUrl(): LabLocaleTag {
   return new URLSearchParams(window.location.search).get('lang') === 'en' ? 'en' : 'zh-CN'
 }
 

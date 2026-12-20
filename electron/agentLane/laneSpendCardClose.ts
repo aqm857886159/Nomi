@@ -8,7 +8,7 @@ import { currentPresentation, presentationIsOpen } from '../shared/productionGen
  * 卡关了之后，交给画布、还在交的那几镜最多再等多久落定（D2 第③步）。回执读结局时，交到一半的镜要么已经交到（在生成）、
  * 要么确定没发出去（没花钱）——不在派发半路上报「在生成」。等满了还在交的照「在交」说（它们已经绑上画布，可能花钱）。
  */
-export const SETTLING_GRACE_MS = 15_000
+const SETTLING_GRACE_MS = 15_000
 
 function keyOf(presentation: GenerationPresentation): string {
   return `${presentation.openedAt}#${presentation.fromGate}`

@@ -39,7 +39,7 @@ const SCOPE_REGISTRY: Record<string, Transform> = {
   setShotAspectOverride: (p, a) => scope.setShotAspectOverride(p, pos(p, a), a.aspect || null),
 }
 
-const READ_ONLY_EDITS = ['planModelSelection', 'defaultCarrierForKind', 'defaultScopeForKind', 'makeAnchorId', 'makeSceneId', 'sceneGroupsOf', 'totalDurationSec', 'validatePlan', 'shotTypeOf', 'shotKindPatch']
+const READ_ONLY_EDITS = ['planModelSelection', 'defaultCarrierForKind', 'makeAnchorId', 'makeSceneId', 'sceneGroupsOf', 'totalDurationSec', 'validatePlan', 'shotTypeOf', 'shotKindPatch']
 const READ_ONLY_SCOPE = ['shotAspectOverride', 'planDefaultAspect', 'isAspectOverridden', 'effectiveShotAspect', 'overriddenAspectCount', 'resolveShotParams', 'resolveKeyframeParams', 'unsupportedFilmDefaultKeys', 'shotModeControls', 'foldRatioIntoSlot']
 const STORE_REGISTRY = ['setStoryboardPlan', 'addStoryboardDesign', 'duplicateStoryboardDesign', 'renameStoryboardDesign', 'deleteStoryboardDesign', 'restoreStoryboardDesign', 'commitStoryboardPlan', 'discardStoryboardPlan'] as const
 const registry = { ...EDIT_REGISTRY, ...SCOPE_REGISTRY }

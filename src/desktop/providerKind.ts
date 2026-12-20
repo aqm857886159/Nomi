@@ -13,5 +13,5 @@
  */
 import { AI_SDK_PROVIDER_KINDS } from '../../electron/shared/contracts/modelAccessCapabilities'
 
-export { AI_SDK_PROVIDER_KINDS as PROVIDER_KINDS }
+
 export type ProviderKind = (typeof AI_SDK_PROVIDER_KINDS)[number]

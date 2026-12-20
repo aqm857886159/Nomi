@@ -72,7 +72,7 @@ export type LogScope =
  */
 export type LogFields = Record<string, string | number | boolean | null | undefined>;
 
-export type LogLevel = "INFO" | "WARN" | "ERROR";
+type LogLevel = "INFO" | "WARN" | "ERROR";
 
 /**
  * 供应商调用的**全部**可记内容。这是一个封闭结构体而不是 `LogFields`：

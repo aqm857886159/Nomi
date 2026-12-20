@@ -3,7 +3,7 @@ import type { AntigravityResult } from "./antigravityProtocol";
 import type { runAntigravityProcess } from "./antigravityProcess";
 
 // Deterministic 64x64 red PNG, no user file or external URL is used for verification.
-export const ANTIGRAVITY_TEST_IMAGE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAb0lEQVR4nO3PAQkAAAyEwO9feoshgnABdLep8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3IPanc8OLDQitxAAAAAElFTkSuQmCC", "base64");
+const ANTIGRAVITY_TEST_IMAGE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAb0lEQVR4nO3PAQkAAAyEwO9feoshgnABdLep8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3I8QUNyPEFDcjxBQ3IPanc8OLDQitxAAAAAElFTkSuQmCC", "base64");
 
 export async function verifyAntigravityCapability(request: AntigravityTestRequest, version: string, signal: AbortSignal,
   run: (input: Parameters<typeof runAntigravityProcess>[0]) => Promise<AntigravityResult>): Promise<AntigravityResult> {

@@ -25,7 +25,7 @@ import { STORYBOARD_STATES } from './storyboard/storyboardStates'
 import { STORYBOARD_REUSE_STATES } from './storyboardReuse/storyboardReuseStates'
 import { STORYBOARD_BATCH_STATES } from './storyboardBatch/storyboardBatchStates'
 import { STAGE_HEIGHT, STAGE_WIDTH } from './storyboard/storyboardLabKit'
-import { EDITING_CELL_HEIGHT, EDITING_CELL_WIDTH } from './editing/editingLabKit'
+import { EDITING_CELL_WIDTH, INSPECTOR_CLIP_HEIGHT } from './editing/editingLabKit'
 import { HOST_CONFIG_STATES } from './hostConfig/hostConfigStates'
 import { PRIMITIVE_CELL_HEIGHT, PRIMITIVE_STAGE_WIDTH } from './primitives/primitivesLabKit'
 import { PRIMITIVES_ACTIONS_STATES } from './primitivesActions/primitivesActionsStates'
@@ -97,7 +97,7 @@ export const LAB_SCREENS: readonly LabScreen[] = [
     states: EDITING_STATES,
     // 这屏各状态取景框大小不一（浮层 300–420 宽、属性面板一条窄柱），
     // 接触表按最宽的那一格开列，免得宽件被挤成两行。
-    cell: { width: EDITING_CELL_WIDTH, height: EDITING_CELL_HEIGHT },
+    cell: { width: EDITING_CELL_WIDTH, height: INSPECTOR_CLIP_HEIGHT },
   },
   {
     id: 'storyboard',

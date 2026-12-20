@@ -14,7 +14,7 @@ import type { HttpOperation, ProfileKind } from "./types";
 // （electron/tasks/responseParsing.ts taskStatusFromResponse），故本档案与 Seedance/HappyHorse
 // 一致，不再各自声明 statusMapping（避免每家一份并行映射）。
 
-export const KLING_3_QUERY_OP: HttpOperation = {
+const KLING_3_QUERY_OP: HttpOperation = {
   method: "GET",
   path: "/api/v1/jobs/recordInfo",
   headers: { Authorization: "Bearer {{user_api_key}}" },

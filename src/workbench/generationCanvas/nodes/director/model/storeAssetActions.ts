@@ -28,7 +28,7 @@ export type DirectorAssetActions = {
 }
 
 export const createAssetId = (): string => createDirectorId('dasset')
-export const createAssetFolderId = (): string => createDirectorId('dfolder')
+const createAssetFolderId = (): string => createDirectorId('dfolder')
 
 export function createAssetActions(_set: StoreSet, get: StoreGet, commitProject: CommitProject): DirectorAssetActions {
   const save = () => get().saveState()
