@@ -102,8 +102,8 @@ export function mcpProjectedCapabilities(): readonly AnyCapabilityContract[] {
 }
 
 /**
- * 对外 MCP profile：一契约一工具，名字取自契约自己声明的 `aliases.mcp`，描述与 schema 由
- * `projectMcpTool` 从同一批说明书机械派生。
+ * 每个契约的 MCP 描述与 schema 由 `projectMcpTool` 从同一批说明书派生。
+ * 独立工具用契约的 `aliases.mcp`，时间轴读取投到 `nomi_read` 的 timeline 分支。
  */
 export function mcpProfileTools(): readonly McpProfileTool[] {
   const specs = modelFacingToolSpecs("mcp");
