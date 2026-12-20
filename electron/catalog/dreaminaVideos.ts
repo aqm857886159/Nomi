@@ -13,8 +13,8 @@
 import type { HttpOperation } from "./types";
 import { ARCHETYPE_WIRE_MODEL } from "../shared/modelArchetypes/wireModelIdentity";
 
-export const DREAMINA_VIDEO_MODEL_KEY = "dreamina-seedance-2.0";
-export const DREAMINA_ARCHETYPE_ID = "dreamina-seedance-2";
+const DREAMINA_VIDEO_MODEL_KEY = "dreamina-seedance-2.0";
+const DREAMINA_ARCHETYPE_ID = "dreamina-seedance-2";
 
 // 进程型 op 的 method/path 是惰性占位（process 分支在用到它们前就短路了）——只为满足 HttpOperation 类型。
 const PROCESS_METHOD = "PROCESS";
@@ -116,7 +116,7 @@ const DREAMINA_VIDEO_STATUS: Record<string, string[]> = {
   queued: ["queued", "pending", "in_queue"],
 };
 
-export const DREAMINA_MULTIFRAME_MODEL_KEY = "dreamina-multiframe";
+const DREAMINA_MULTIFRAME_MODEL_KEY = "dreamina-multiframe";
 
 export const DREAMINA_CURATED_MODELS = [
   // labelZh 是展示名（含 2.0 家族 + 2.5，变体经 VariantBar 切换）；modelKey 是稳定 catalog 键/迁移锚点，勿改。

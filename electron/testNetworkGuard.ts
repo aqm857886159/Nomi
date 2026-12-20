@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { URL } from "node:url";
 
-export type TestNetworkRedirect = { from: string; to: string };
+type TestNetworkRedirect = { from: string; to: string };
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 

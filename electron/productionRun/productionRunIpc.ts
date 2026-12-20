@@ -1,15 +1,20 @@
-import { resolveIndexedReferencePreview } from '../capabilityCore/pendingSpendReferences';
-import { ipcMain, type WebContents } from "electron";
+import { ipcMain, type IpcMainInvokeEvent, type WebContents } from "electron";
 
-import type { ProductionRunRepository } from "./productionRunRepository";
-import { getProductionRunService } from "./productionRunRuntime";
-import type { ProductionRunService } from "./productionRunService";
-import type { CreateProductionRunInput, RunCommand } from "./productionRunTypes";
-
-
+import { originOfUrl } from "../appWindowRegistry";
+import { HumanApprovalRequiredError, type ApprovalReceiptAuthority } from "../capabilityCore/approvalReceipt";
+import { resendDecisionCovers } from "../capabilityCore/canvasResendDecision";
+import { resolveIndexedReferencePreview } from "../capabilityCore/pendingSpendReferences";
+import { mainProcessGateApproval } from "../capabilityCore/runOwnedGenerationGateAuthority";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { isProductionRunIdentifier } from "../shared/productionRunCommandId";
-import { resendDecisionCovers } from "../capabilityCore/canvasResendDecision";
+import { productionGenerationAuthorizationDigest } from "./productionGenerationAuthorization";
+import { assertProductionPolicyReady } from "./productionPolicyReadiness";
+import { ProductionRunRevisionConflictError, type ProductionRunRepository } from "./productionRunRepository";
+import { getProductionRunService } from "./productionRunRuntime";
+import type { ProductionRunService } from "./productionRunService";
+import type { CreateProductionRunInput, ProductionGate, ProductionRun, RunCommand } from "./productionRunTypes";
+
+const MAX_GATE_ID_LENGTH = 512;
 const RENDERER_COMMAND_TYPES = new Set(["run.status", "run.control", "gate.decide", "artifact.adopt", "artifact.review", "plan.attach", "policy.refresh", "job.reconcile", "job.retry_retrieval", "plan.detach-shot-nodes", "generation.present"]);
 
 /** 标识形状只认中立层那一份（渲染层造命令号用的也是它）：两边各写一份就会各自漂，漂了的命令在这里被拒。 */
@@ -17,6 +22,48 @@ function identifier(value: unknown, label: string): string {
   const normalized = typeof value === "string" ? value.trim() : "";
   if (!isProductionRunIdentifier(normalized)) throw new Error(`Invalid ${label} id`);
   return normalized;
+}
+
+/** 门号来自 Run 的持久化记录。这里只限输入形状，归属和待批状态在受信命令入口核对。 */
+function gateDecisionId(value: unknown): string {
+  if (typeof value !== "string") throw new Error("Invalid gate id");
+  const id = value.trim();
+  if (!id || id.length > MAX_GATE_ID_LENGTH) throw new Error("Invalid gate id");
+  for (const character of value) {
+    const codePoint = character.charCodeAt(0);
+    if (codePoint <= 0x1f || codePoint === 0x7f) throw new Error("Invalid gate id");
+  }
+  return id;
+}
+
+/** 收据一经签发就会留痕，先核对封存的门和信封、当前作业及策略。 */
+function gateApprovalEnvelope(current: ProductionRun, gate: ProductionGate, nowMs: number) {
+  const envelope = gate.authorizationEnvelope;
+  const inconsistent = "Generation authorization gate is incomplete or inconsistent";
+  if (!envelope) throw new Error(inconsistent);
+  const envelopeExpiresMs = Date.parse(envelope.expiresAt);
+  if (!Number.isFinite(envelopeExpiresMs)) throw new Error(inconsistent);
+  if (nowMs >= envelopeExpiresMs) throw new Error("Production gate has expired");
+  let digest: string;
+  try {
+    digest = productionGenerationAuthorizationDigest(envelope);
+  } catch (cause) {
+    throw new Error(inconsistent, { cause });
+  }
+  if (envelope.projectId !== current.projectId || envelope.runId !== current.runId || envelope.gateId !== gate.gateId
+    || envelope.expiresAt !== gate.expiresAt || envelope.costScope !== gate.costScope
+    || digest !== gate.authorizationDigest || digest !== gate.planHash
+    || envelope.jobs.length !== gate.jobIds.length || envelope.jobs.some((job, index) => job.jobId !== gate.jobIds[index])) {
+    throw new Error(inconsistent);
+  }
+  if (!current.generationPlan) throw new Error(inconsistent);
+  const jobs = gate.jobIds.map(jobId => {
+    const job = current.jobs.find(item => item.jobId === jobId);
+    if (!job || job.authorizationDigest !== gate.authorizationDigest) throw new Error(inconsistent);
+    return job;
+  });
+  if (gate.scope === "budget_envelope" && gate.jobIds.length > 0) assertProductionPolicyReady(current.policy, jobs);
+  return envelope;
 }
 
 function objectValue(value: unknown, label: string): Record<string, unknown> {
@@ -68,7 +115,7 @@ function rendererCommandPayload(type: string, value: unknown): Record<string, un
     const rawChoice = typeof raw.choiceKey === "string" ? raw.choiceKey.trim() : "";
     const choiceKey = /^[A-Za-z0-9._-]{1,40}$/.test(rawChoice) ? rawChoice : undefined;
     return {
-      gateId: identifier(raw.gateId, "gate"),
+      gateId: gateDecisionId(raw.gateId),
       status: typeof raw.status === "string" ? raw.status.trim() : raw.status,
       ...(choiceKey ? { choiceKey } : {}),
     };
@@ -166,7 +213,7 @@ function createDraftInput(value: unknown): CreateProductionRunInput {
   };
 }
 
-function rendererCommand(value: unknown): RunCommand {
+function rendererCommand(value: unknown, now: () => string): RunCommand {
   const raw = objectValue(value, "production command");
   const type = typeof raw.type === "string" ? raw.type.trim() : "";
   if (!RENDERER_COMMAND_TYPES.has(type)) throw new Error("Production command is not available to the renderer");
@@ -178,12 +225,8 @@ function rendererCommand(value: unknown): RunCommand {
     expectedRevision: Number(raw.expectedRevision),
     type,
     payload: rendererCommandPayload(type, raw.payload),
-    issuedAt: typeof raw.issuedAt === "string" && raw.issuedAt.trim() ? raw.issuedAt.trim() : new Date().toISOString(),
-    // 真人手势章：调用方已过 assertTrustedSender（Nomi 自己的窗口），且渲染层的确认卡是这条命令的唯一来路。
-    // 章由这里**自己盖**，不看 raw——渲染层伪造不了、MCP 客户端根本进不来这个通道。付费门在没有收据时
-    // 认它当人证（productionRunApprovalReceipt.ts）。只盖在真的要它的命令上（gate.decide），别在整条渲染
-    // 通道上撒一个万能标记。注意：这只证「来自受信窗口」，不是一条带签名的手势证明；升级成
-    // createMainProcessGestureAttestation 需要确认卡先领 challenge，见 docs/fixes 合同的残留风险。
+    issuedAt: typeof raw.issuedAt === "string" && raw.issuedAt.trim() ? raw.issuedAt.trim() : now(),
+    // 只由通过 assertTrustedSender 的主窗口命令盖章。封存的生成授权还要由主进程签发收据。
     ...(type === "gate.decide" || type === "job.reconcile" ? { humanGesture: true as const } : {}),
   };
 }
@@ -197,21 +240,68 @@ function projectRunPayload(value: unknown): { projectId: string; runId: string; 
   };
 }
 
-function assertProjectRun(repository: ProductionRunRepository, projectId: string, runId: string) {
-  const run = repository.read(projectId, runId);
-  if (!run) throw new Error(`Production run not found: ${runId}`);
-  if (run.projectId !== projectId) throw new Error("Production run project mismatch");
-  return run;
-}
-
 export function registerProductionRunIpc(
   repositoryOrService: ProductionRunRepository | ProductionRunService = getProductionRunService(),
+  options?: { approvalReceiptAuthority?: ApprovalReceiptAuthority; now?: () => string },
 ): () => void {
   const service = "command" in repositoryOrService
     ? repositoryOrService
     : null;
   const repository = "command" in repositoryOrService ? repositoryOrService.repository : repositoryOrService;
+  const now = options?.now ?? (() => new Date().toISOString());
+  const receiptAuthority = options?.approvalReceiptAuthority ?? service?.approvalReceiptAuthority;
   const read = (projectId: string, runId: string) => service ? service.readFull(projectId, runId) : repository.read(projectId, runId);
+
+  function prepareGateDecision(event: IpcMainInvokeEvent, current: ProductionRun, command: RunCommand) {
+    const { projectId, runId } = current;
+    // 已落盘的命令交回原执行口重放，不能再找待批门或签第二张收据。
+    if (repository.readEvents(projectId, runId).some(e => e.commandId === command.commandId)) return;
+    const { gateId, status } = command.payload;
+    const gate = current.gates.find(item => item.gateId === gateId);
+    if (!gate) throw new Error("Invalid gate id");
+    if (command.expectedRevision !== current.revision) {
+      throw new ProductionRunRevisionConflictError(command.expectedRevision, current.revision);
+    }
+    if (gate.status !== "waiting") throw new Error("Invalid gate id");
+    if (status !== "approved") return;
+
+    // issuedAt 是渲染层记录的点击时间。有效期和收据一律取主进程的这一刻。
+    const issuedAt = now();
+    const nowMs = Date.parse(issuedAt);
+    const expiresMs = Date.parse(gate.expiresAt);
+    if (!Number.isFinite(nowMs) || !Number.isFinite(expiresMs) || nowMs >= expiresMs) throw new Error("Production gate has expired");
+    if (!gate.authorizationDigest) return;
+
+    const envelope = gateApprovalEnvelope(current, gate, nowMs);
+    if (!receiptAuthority) {
+      throw new HumanApprovalRequiredError("The main-process approval receipt authority is not assembled for this production service");
+    }
+    const senderFrame = event.senderFrame;
+    const origin = originOfUrl(senderFrame?.url);
+    if (!senderFrame || !origin) throw new HumanApprovalRequiredError();
+    const { payload } = mainProcessGateApproval({
+      receipts: receiptAuthority,
+      decision: {
+        kind: "gesture", webContentsId: event.sender.id,
+        frameId: senderFrame.routingId, origin,
+      },
+      lease: {
+        projectId: envelope.projectId, immutableProjectUuid: envelope.immutableProjectUuid,
+        projectGeneration: envelope.projectGeneration, revocationEpoch: 0,
+      },
+      operationId: runId,
+      authorization: { envelope, authorizationDigest: gate.authorizationDigest },
+      display: {
+        model: [...new Set(envelope.jobs.map(job => job.modelId))].join(", ").slice(0, 160),
+        shotSummary: envelope.jobs.map(job => job.shotId).join(", ").slice(0, 160),
+      },
+      commandPrefix: "task-center-gate",
+      issuedAt,
+    });
+    const { receiptId, authorizationDigest, projectRevision } = payload;
+    command.payload = { ...command.payload, receiptId, authorizationDigest, projectRevision };
+  }
+
   const subscriptions = new Map<WebContents, Map<string, () => void>>();
   ipcMain.handle("nomi:production-runs:list", async (event, payload: unknown) => {
     assertTrustedSender(event);
@@ -234,7 +324,7 @@ export function registerProductionRunIpc(
   ipcMain.handle("nomi:production-runs:command", async (event, payload: unknown) => {
     assertTrustedSender(event);
     const { projectId, runId, raw } = projectRunPayload(payload);
-    const command = rendererCommand(raw.command);
+    const command = rendererCommand(raw.command, now);
     // 放行一笔结果未知的作业（可能再扣一次钱）：只认主进程这一次重发判定列出的那一笔，渲染层多报一笔就拒。
     if (command.type === "job.reconcile" && command.payload.outcome === "user_checked_abandon") {
       const commandPayload = objectValue(objectValue(raw.command, "production command").payload, "production command payload");
@@ -243,21 +333,20 @@ export function registerProductionRunIpc(
         throw new Error("Release is not covered by a resend decision");
       }
     }
+    const current = read(projectId, runId);
+    if (!current) throw new Error(`Production run not found: ${runId}`);
+    if (current.projectId !== projectId) throw new Error("Production run project mismatch");
+    if (current.runId !== runId) throw new Error("Production run id mismatch");
+    if (command.type === "gate.decide") prepareGateDecision(event, current, command);
     if (command.type === "generation.present") {
-      const current = read(projectId, runId);
-      const source = current?.origin.sourceDocument;
-      if (!current || current.projectId !== projectId || current.origin.host !== "nomi"
+      const source = current.origin.sourceDocument;
+      if (current.origin.host !== "nomi"
         || !source || command.payload.sourceDocumentId !== source.documentId
         || command.payload.sourceDocumentRevision !== source.revision) throw new Error("Storyboard source mismatch");
       // The normal repository CAS and scope reducer arbitrate any subsequent change.
       // This exposes a pending card; approval remains exclusively in the spend boundary.
     }
-    if (service) {
-      if (!read(projectId, runId)) throw new Error(`Production run not found: ${runId}`);
-      return service.command(projectId, runId, command);
-    }
-    assertProjectRun(repository, projectId, runId);
-    return repository.execute(projectId, runId, command);
+    return service ? service.command(projectId, runId, command) : repository.execute(projectId, runId, command);
   });
   ipcMain.handle("nomi:production-runs:materialize-storyboard", async (event, payload: unknown) => {
     assertTrustedSender(event);

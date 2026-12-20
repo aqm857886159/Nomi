@@ -15,8 +15,6 @@
  * 改地址只有一条路：回那一页重新保存一次密钥。
  */
 import {
-  deleteModelCatalogModels,
-  deleteModelCatalogVendor,
   listModelCatalogVendors,
   readCatalog,
   upsertModelCatalogModel,
@@ -24,12 +22,13 @@ import {
   mutateCatalog,
 } from "../../catalog/catalogStore";
 import { readCredentialBinding } from "../../catalog/credentialBinding";
-import { builtinVendorSeed } from "../../catalog/builtinVendorSeeds";
 import { isJsonRecord } from "../../jsonUtils";
 import type { CapabilityOriginHost } from "../security";
 import { getIntegrationSessionService, type IntegrationSessionService } from "../../integrationCertification/integrationSession";
 import { withCredentialElicitationTicket } from "../../integrationCertification/credentialElicitation";
-import { catalogFingerprint, changeIdFor } from "./fingerprint";
+import { changeIdFor } from "./fingerprint";
+import { removeProviderWithConfirmation, type ProviderRemovalDeps } from "./providerRemoval";
+export { currentCatalogFingerprint } from "./providerRemoval";
 import { submitDeclaration } from "./submitDeclaration";
 import { tryModel, type TryModelDeps } from "./tryModel";
 import {
@@ -57,12 +56,6 @@ export type OnboardingDispatchDeps = {
 };
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
-
-/** 目录里现在有哪几行——`ifUnchanged` 与 `nomi_read target=models` 读的是同一份。 */
-export function currentCatalogFingerprint(): string {
-  const catalog = readCatalog();
-  return catalogFingerprint(catalog.models.map((model) => ({ vendor: model.vendorKey, modelKey: model.modelKey })));
-}
 
 // ── connect_provider ────────────────────────────────────────────────────────────────
 
@@ -335,67 +328,6 @@ function cancelSetup(deps: OnboardingDispatchDeps, args: Record<string, unknown>
   };
 }
 
-// ── remove ──────────────────────────────────────────────────────────────────────────
-
-export function removeProvider(args: Record<string, unknown>): OnboardingResult | OnboardingFailure {
-  const vendorKey = text(args.vendorKey);
-  const modelKeys = Array.isArray(args.modelKeys) ? args.modelKeys.map((key) => text(key)).filter(Boolean) : [];
-  const expected = text(args.ifUnchanged);
-  const actual = currentCatalogFingerprint();
-  if (expected !== actual) {
-    return {
-      ok: false, code: "stale_fingerprint",
-      message: `The model list changed since you read it (you had ${expected}, it is now ${actual}). Nothing was deleted.`,
-      nextAction: "Call nomi_read target=models again, check the rows are still the ones you meant, and retry with the fingerprint it returns.",
-    };
-  }
-  const catalog = readCatalog();
-  if (!catalog.vendors.some((vendor) => vendor.key === vendorKey)) {
-    return {
-      ok: false, code: "not_found",
-      message: `No connection called ${vendorKey}.`,
-      nextAction: "Call nomi_read target=models for the ids that exist.",
-    };
-  }
-  if (modelKeys.length > 0) {
-    deleteModelCatalogModels(modelKeys.map((modelKey) => ({ vendorKey, modelKey })));
-    return {
-      ok: true, vendorKey, state: { vendorKey, deletedModelKeys: modelKeys },
-      unverified: [],
-      changes: [{ state: "S11.6", summary: `Deleted ${modelKeys.length} model(s) from ${vendorKey}.` }],
-      blastRadius: { ...noBlast(), modelsDisappearing: modelKeys.length, recordsDeleted: modelKeys.length },
-      nextAction: { kind: "user_sees_confirm_card", userSees: `${modelKeys.length} model(s) are gone for good. The connection and its key are untouched.` },
-    };
-  }
-  // 整家删：**用户显式删的家不许下次启动再种回来**（Q12）。升级/重装不走这条路，所以它只对
-  // 「他自己按的那一下」生效。2026-11-16：内置家记一条整家删除（不再逐模型记）——这家再存一次密钥
-  // 就整家回来，单删过的模型照旧不回；连接行启动时照种，设置页那张卡还在、存得了密钥。
-  const deletedCount = catalog.models.filter((model) => model.vendorKey === vendorKey).length;
-  const seed = builtinVendorSeed(vendorKey);
-  const builtin = Boolean(seed);
-  /** 不要密钥的内置家（本地 ComfyUI 等）没有「再存一次密钥」这一步：照旧删了不回，回复也不许这样许诺。 */
-  const backWithKey = builtin && seed?.authType !== "none";
-  if (builtin) {
-    mutateCatalog((_tx, state) => {
-      const mutable = state as { suppressedBuiltinVendors?: string[] };
-      if (!mutable.suppressedBuiltinVendors?.includes(vendorKey)) mutable.suppressedBuiltinVendors = [...(mutable.suppressedBuiltinVendors ?? []), vendorKey];
-    });
-  }
-  deleteModelCatalogVendor(vendorKey);
-  return {
-    ok: true, vendorKey, state: { vendorKey, deleted: true },
-    unverified: [],
-    changes: [{ state: "S11.6", summary: `Deleted the ${vendorKey} connection, its saved key and ${deletedCount} model(s).` }],
-    blastRadius: { ...noBlast(), modelsDisappearing: deletedCount, recordsDeleted: deletedCount + 1 },
-    nextAction: {
-      kind: "user_sees_confirm_card",
-      userSees: backWithKey
-        ? `${vendorKey} is deleted, including the saved key, and stays deleted across restarts. Saving this provider's key again (Settings or set_key) brings the connection back with its built-in models.`
-        : `${vendorKey} is gone for good, including the saved key. Nomi will not seed it back on the next start.`,
-    },
-  };
-}
-
 // ── 入口 ────────────────────────────────────────────────────────────────────────────
 
 export async function dispatchModelSetup(
@@ -418,14 +350,12 @@ export async function dispatchModelSetup(
 }
 
 /**
- * dispatcher 的那两格（`model.onboarding.*`）。**依赖装配也住这里**，不住 `dispatcher.ts`：
- * 那份是已知巨壳（R9，上限 800 行），而这两格要的东西（会话服务、贴 key 页、一次性票）
- * 与它的其它 case 一个都不共享——装配写在那边只是让巨壳再长六行。
+ * 接入、试跑和永久删除在这里分别装配依赖。删除只接受宿主注入的 Nomi 决策通道。
  */
 export function dispatchModelOnboarding(
   method: string,
   params: Record<string, unknown>,
-  ctx: {
+  ctx: ProviderRemovalDeps & {
     owner: CapabilityOriginHost;
     sessions?: IntegrationSessionService;
     openCredentialsInNomi?: OnboardingDispatchDeps["openCredentialsInNomi"];
@@ -433,8 +363,10 @@ export function dispatchModelOnboarding(
     fetchTaskResult?: TryModelDeps["fetchTaskResult"];
     approvalPolicy?: TryModelDeps["approvalPolicy"];
   },
-): Promise<OnboardingResult | OnboardingFailure> | OnboardingResult | OnboardingFailure {
-  if (method === "model.onboarding.remove") return removeProvider(params);
+): Promise<OnboardingResult | OnboardingFailure> {
+  if (method === "model.onboarding.remove") {
+    return removeProviderWithConfirmation(params, { requestRendererDecision: ctx.requestRendererDecision, signal: ctx.signal });
+  }
   if (method === "model.onboarding.try") {
     if (!ctx.runTask) throw new Error("model.onboarding.try needs the task runner; it runs on the same executor as the canvas.");
     return tryModel({

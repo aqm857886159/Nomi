@@ -129,7 +129,7 @@ export async function requestInstall(update: { install: () => Promise<{ ok: bool
  * - dialogOpen / macStepsShown / installBlocked：这个窗口里更新弹窗的开合与它的小状态，活到窗口关闭；
  *   关弹窗或更新状态变化时自己清（closeUpdateDialog / 事件 reducer），也不跟项目走。
  */
-export const updateStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useUpdateStore',
   fields: { updater: 'process', memory: 'process', dialogOpen: 'window', macStepsShown: 'window', installBlocked: 'window' },
 })

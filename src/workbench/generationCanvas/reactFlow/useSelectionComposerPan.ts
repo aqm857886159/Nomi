@@ -5,9 +5,11 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { isZoomedOutForLightweight } from '../components/canvasNodeLevelOfDetail'
 import type { CanvasGroupBox } from '../components/GroupFrame'
 import { useAutoFitOnLoad } from '../components/useAutoFitOnLoad'
+import { useGenerationViewStore } from '../../generation/list/generationViewStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
+import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
 import { editingBoundsFitInView, editingView, fitEditingBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
 
 /** One reveal per selection change. Viewport motion, node edits and drag frames do not trigger reveals. */
@@ -125,22 +127,22 @@ export function useCanvasEditingFit({
   // 多节点画布若全览缩放低于 LIGHTWEIGHT_NODE_ZOOM_THRESHOLD（isZoomedOutForLightweight），
   // 或空地容不下 bounds ∪ editor，也保留 overview。
   // 单选可编辑卡时，单节点画布或全览可读且能容纳编辑器的多节点画布与首进共用 fitEditingBounds(bounds, view, editor)。
-  const fitView = React.useCallback((animate = false, opening = false) => {
+  const fitView = React.useCallback((animate = false, opening = false, frame?: CanvasGroupBox) => {
     if (!nodes.length) return
     const host = hostRef.current
     if (!host) return
     const view = editingView(host)
     if (!view.width || !view.height) return
-    const bounds = unionCanvasFitBounds([
+    const bounds = frame ? { x: frame.left, y: frame.top, width: frame.width, height: frame.height } : unionCanvasFitBounds([
       flow.getNodesBounds(flow.getNodes()),
       ...groupBoxes.map((box) => ({ x: box.left, y: box.top, width: box.width, height: box.height })),
     ])
     if (!bounds) return
-    const inView = getViewportForBounds(bounds, view.width, view.height, minZoom, maxZoom, fitPaddingFromRatio(0.12))
+    const inView = getViewportForBounds(bounds, view.width, view.height, minZoom, Math.min(maxZoom, CANVAS_FOCUS_MAX_ZOOM), fitPaddingFromRatio(0.12))
     const overview = { x: inView.x + view.left, y: inView.y + view.top, zoom: inView.zoom }
     const ids = useGenerationCanvasStore.getState().selectedNodeIds
     const editor = ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null
-    const fitEditor = Boolean(editor && (nodes.length === 1 || (!isZoomedOutForLightweight(overview.zoom) && editingBoundsFitInView(bounds, view, editor))))
+    const fitEditor = !frame && Boolean(editor && (nodes.length === 1 || (!isZoomedOutForLightweight(overview.zoom) && editingBoundsFitInView(bounds, view, editor))))
     const next = opening || fitEditor
       ? fitEditingBounds(bounds, view, editor)
       : overview
@@ -174,5 +176,13 @@ export function useCanvasEditingFit({
     offsetRef,
     hasFlowNode: (id) => flowStore.nodesStore.getState().nodeLookup.has(id),
   })
+  const reveal = useGenerationViewStore((state) => state.reveal)
+  React.useEffect(() => {
+    if (!ready || readOnly || reveal?.view !== 'canvas') return
+    const frame = groupBoxes.find((box) => box.group.id === reveal.key)
+    if (!frame || !hostRef.current?.clientWidth) return
+    fitView(true, false, frame)
+    useGenerationViewStore.setState({ reveal: null })
+  }, [fitView, groupBoxes, hostRef, readOnly, ready, reveal])
   return fitView
 }

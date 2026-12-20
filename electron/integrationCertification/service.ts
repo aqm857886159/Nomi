@@ -9,7 +9,7 @@ import {
 } from "./comfyuiConnector";
 import type { CertificationChildRunRef, CertificationContractBinding, RemoteIdempotencyCapability } from "./types";
 
-export type CertificationEntryPoint = "manual-ui" | "programmatic-session";
+type CertificationEntryPoint = "manual-ui" | "programmatic-session";
 export type CanonicalHttpCertificationRun = Omit<ProviderAdapterRun, "connectionFingerprint"> & {
   sourceVendorKey?: string;
   schemaVersion: 1;

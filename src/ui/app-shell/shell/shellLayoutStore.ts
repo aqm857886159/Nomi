@@ -7,8 +7,8 @@ import { declareStoreLifetime } from '../../../workbench/project/storeLifetime'
 
 export type ShellDrawerItem = 'docs' | 'catalog' | 'assets' | 'flows' | 'skills' | 'prompts'
 
-export const DRAWER_WIDTH_MIN = 240
-export const DRAWER_WIDTH_MAX = 720
+const DRAWER_WIDTH_MIN = 240
+const DRAWER_WIDTH_MAX = 720
 
 type ShellLayoutState = {
   railCollapsed: boolean
@@ -27,7 +27,7 @@ export const useShellLayoutStore = create<ShellLayoutState>()(persist((set) => (
   })),
 }), { name: 'nomi:shell-layout:v1', version: 1 }))
 
-export const shellLayoutStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useShellLayoutStore',
   fields: { railCollapsed: 'window', drawerWidth: 'window' },
 })

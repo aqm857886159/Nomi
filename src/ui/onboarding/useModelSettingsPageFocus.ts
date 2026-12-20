@@ -58,7 +58,7 @@ function elementPath(root: HTMLElement, element: HTMLElement): number[] {
   return current === root ? path : []
 }
 
-export function createFocusReturnLocator(root: HTMLElement, target: EventTarget | null): FocusReturnLocator | null {
+function createFocusReturnLocator(root: HTMLElement, target: EventTarget | null): FocusReturnLocator | null {
   const targetElement = target instanceof Element ? target.closest<HTMLElement>(FOCUSABLE_SELECTOR) : null
   if (!targetElement || !root.contains(targetElement)) return null
   const signature = focusSignature(targetElement)
@@ -76,7 +76,7 @@ export function createFocusReturnLocator(root: HTMLElement, target: EventTarget 
   }
 }
 
-export function resolveFocusReturnLocator(root: HTMLElement, locator: FocusReturnLocator): HTMLElement | null {
+function resolveFocusReturnLocator(root: HTMLElement, locator: FocusReturnLocator): HTMLElement | null {
   const signatureMatches = [...root.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)]
     .filter((candidate) => sameFocusSignature(candidate, locator))
   const signatureMatch = signatureMatches[locator.occurrence]

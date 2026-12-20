@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** 相对仓库根的路径清单：组装层 + 各族桥面（本文件自己不算桥面）。 */
-export function preloadSurfaceFiles(repoRoot = process.cwd()): string[] {
+function preloadSurfaceFiles(repoRoot = process.cwd()): string[] {
   const dir = path.join(repoRoot, "electron", "preload");
   const modules = fs
     .readdirSync(dir)

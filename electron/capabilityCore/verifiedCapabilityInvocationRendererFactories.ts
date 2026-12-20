@@ -23,8 +23,8 @@ import {
 } from "../shared/agentCapabilities/documentRead";
 import {
   DOCUMENT_WRITE_CAPABILITY,
-  documentWriteSemanticInputSchema,
-  type DocumentWriteInput,
+  bindDocumentWrite,
+  type DocumentWriteMutation,
 } from "../shared/agentCapabilities/documentWrite";
 import {
   EXPORT_READ_CAPABILITY,
@@ -237,13 +237,13 @@ export type RendererDocumentWriteVerifiedInvocationFactory = Readonly<{
     input: Readonly<{
       toolCallId: string;
       documentId: string;
-      anchor: DocumentAnchorRef;
+      anchor: DocumentAnchorRef | null;
       preconditions: PreconditionSet;
       input: unknown;
     }>,
   ): Promise<
     VerifiedCapabilityInvocation<
-      DocumentWriteInput,
+      DocumentWriteMutation,
       Readonly<{ kind: "document"; documentId: string; anchor: DocumentAnchorRef }>
     >
   >;
@@ -270,16 +270,14 @@ export function createRendererDocumentWriteVerifiedInvocationFactory(
     async mint({
       toolCallId: toolCallIdValue,
       documentId: documentIdValue,
-      anchor,
+      anchor: position,
       preconditions,
       input: semanticValue,
     }) {
       const toolCallId = nonEmptyString(toolCallIdValue);
       const documentId = nonEmptyString(documentIdValue);
-      const semanticInput = documentWriteSemanticInputSchema.parse(semanticValue);
-      if (!anchor || typeof anchor !== "object" || typeof (anchor as { kind?: unknown }).kind !== "string") {
-        throw new CapabilityInvocationError("capability_input_invalid");
-      }
+      const { input: semanticInput, anchor } = bindDocumentWrite(semanticValue, position);
+      const target = Object.freeze({ kind: "document" as const, documentId, anchor: deepFreeze(structuredClone(anchor)) });
       const caller = Object.freeze({ kind: "embedded-agent" as const, requestId, toolCallId });
       const verify = async (): Promise<RendererAuthorityEvidence> => rendererEvidence(await registry.verifyProjectSession(session), caller);
       const evidence = await verify();
@@ -290,7 +288,7 @@ export function createRendererDocumentWriteVerifiedInvocationFactory(
         evidence,
         revalidate: verify,
         preconditions,
-        target: Object.freeze({ kind: "document" as const, documentId, anchor: deepFreeze(structuredClone(anchor)) }),
+        target,
         executionTarget: Object.freeze({ kind: "document-write-surface" as const, session, documentId }),
       });
     },

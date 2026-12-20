@@ -33,7 +33,7 @@ export type LandShotsOnCanvas = (projectId: string, runId: string) => Promise<vo
 type AdmissionRepository = Pick<ProductionRunRepository, "read" | "execute">;
 
 /** Run 里这一镜的地址：多镜用 shotId；单镜省略时就是顶层候选 id。 */
-export function shotAddress(run: Pick<ProductionRun, "generationPlan">, shotId: string | undefined): string | undefined {
+function shotAddress(run: Pick<ProductionRun, "generationPlan">, shotId: string | undefined): string | undefined {
   return shotId ?? run.generationPlan?.candidate?.candidateId;
 }
 

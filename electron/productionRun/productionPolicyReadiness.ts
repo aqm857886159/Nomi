@@ -1,6 +1,6 @@
 import type { AutomationPolicy, ProductionJob } from './productionRunTypes'
 
-export type ProductionPolicyProviderModel = {
+type ProductionPolicyProviderModel = {
   provider: string
   model: string
 }

@@ -4,18 +4,6 @@ import {
   getGenerationNodeDefaultTitle,
 } from './generationNodeKinds'
 
-export { DEFAULT_NODE_SIZE, NODE_KIND_LABEL } from './generationNodeKinds'
-
-// 连接语义的**显示名**单源在 i18n(`generationCommon.canvas.edge.modes.*`);这里只留顺序,
-// 不再并存一份中文标签表(P1:显示名有了 i18n 这一个家,旧表同 commit 删掉)。
-export const EDGE_MODE_ORDER: GenerationCanvasEdgeMode[] = [
-  'reference',
-  'first_frame',
-  'last_frame',
-  'style_ref',
-  'character_ref',
-  'composition_ref',
-]
 
 export function createGenerationNode(input: {
   id: string
@@ -44,14 +32,6 @@ export function upsertNode(nodes: GenerationCanvasNode[], nextNode: GenerationCa
   const index = nodes.findIndex((node) => node.id === nextNode.id)
   if (index < 0) return [...nodes, nextNode]
   return nodes.map((node) => (node.id === nextNode.id ? { ...node, ...nextNode } : node))
-}
-
-export function patchNode(
-  nodes: GenerationCanvasNode[],
-  nodeId: string,
-  patch: Partial<GenerationCanvasNode>,
-): GenerationCanvasNode[] {
-  return nodes.map((node) => (node.id === nodeId ? { ...node, ...patch } : node))
 }
 
 export function removeNodes(

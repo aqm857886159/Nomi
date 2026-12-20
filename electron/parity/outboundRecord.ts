@@ -61,7 +61,7 @@ function stripVolatile(value: unknown): unknown {
   return value;
 }
 
-export function normalizeBody(body: unknown): unknown {
+function normalizeBody(body: unknown): unknown {
   return stripVolatile(body);
 }
 

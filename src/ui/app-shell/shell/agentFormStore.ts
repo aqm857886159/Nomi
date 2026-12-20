@@ -56,7 +56,7 @@ export const AGENT_FORM_DEFAULTS: Record<AgentFormSurface, Prefs> = {
 }
 
 export const FLOAT_MIN = { width: 320, height: 360 } as const
-export const FLOAT_DEFAULT = { width: 384, height: 500 } as const
+const FLOAT_DEFAULT = { width: 384, height: 500 } as const
 /** 浮窗离内容区边缘留多少（token 4 = 16px）。 */
 export const EDGE_GAP = 16
 
@@ -263,7 +263,7 @@ export function clampRect(rect: FloatRect, area: { width: number; height: number
   return { x, y, width, height }
 }
 
-export const agentFormStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useAgentFormStore',
   // 摆法、收没收起、浮窗位置是这台机器的界面偏好（每页一份）。
   fields: { bySurface: 'window' },
