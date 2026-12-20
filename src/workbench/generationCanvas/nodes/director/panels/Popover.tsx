@@ -9,7 +9,7 @@ import {
   useDismiss, useFloating, useFloatingNodeId, useFloatingParentNodeId, useInteractions,
 } from '@floating-ui/react'
 import React, { type JSX } from 'react'
-import { modalInputLayerCovers, useRegionCoveredByModalInputLayer } from '../../../../../design/modalInputLayer'
+import { modalInputLayerCovers, useModalInputLayerCovers } from '../../../../../design/modalInputLayer'
 import { NOMI_OVERLAY_Z_INDEX } from '../../../../../design/overlayLayers'
 import { cn } from '../../../../../utils/cn'
 import { useGenerationPageLayerState } from '../../../../generation/pageLayerContext'
@@ -37,7 +37,7 @@ export function Popover(props: PopoverProps): JSX.Element {
 function PopoverNode({ open, onClose, trigger, children, side = 'top', align = 'center', className, panelClassName, passEditorHotkeys = false }: PopoverProps): JSX.Element {
   const nodeId = useFloatingNodeId()
   const { host, active: pageLayerActive } = useGenerationPageLayerState()
-  const regionCovered = useRegionCoveredByModalInputLayer(host)
+  const covered = useModalInputLayerCovers(host)
   const { refs, floatingStyles, context } = useFloating({
     nodeId,
     open: open && pageLayerActive,
@@ -57,7 +57,7 @@ function PopoverNode({ open, onClose, trigger, children, side = 'top', align = '
     ],
   })
   const dismiss = useDismiss(context, {
-    enabled: open && pageLayerActive && !regionCovered,
+    enabled: open && pageLayerActive && !covered,
     outsidePress: () => !(refs.domReference.current && modalInputLayerCovers(refs.domReference.current)), outsidePressEvent: 'pointerdown',
     capture: { outsidePress: true }, escapeKey: true, bubbles: { escapeKey: false, outsidePress: false },
   })
@@ -82,7 +82,7 @@ function PopoverNode({ open, onClose, trigger, children, side = 'top', align = '
             style={{ ...floatingStyles, zIndex: NOMI_OVERLAY_Z_INDEX.popover }}
             {...getFloatingProps({
               onPointerDown: (event) => event.stopPropagation(),
-              onKeyDown: (event) => { if (!passEditorHotkeys || !historyShortcut(event.nativeEvent)) event.stopPropagation() },
+              onKeyDown: (event) => { if (!covered && (!passEditorHotkeys || !historyShortcut(event.nativeEvent))) event.stopPropagation() },
               onWheel: (event) => event.stopPropagation(),
             })}
           >

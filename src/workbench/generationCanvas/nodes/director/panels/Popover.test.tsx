@@ -96,23 +96,33 @@ it('releases the body portal and lets Escape reach the visible page while the di
 })
 
 it('does not dismiss on Escape or outside pointerdown while covered by a modal input layer', async () => {
+  await renderMenus()
+  let regionModal!: ReturnType<typeof openModalInputLayer>
+  await act(async () => { regionModal = openModalInputLayer(host) })
+  try {
+    escape(document.querySelector('[role="dialog"] button')!)
+    press(document.body)
+    expect(closeParent).not.toHaveBeenCalled()
+    expect(closeChild).not.toHaveBeenCalled()
+  } finally {
+    await act(async () => { regionModal.close() })
+  }
+  const windowEsc = vi.fn()
+  window.addEventListener('keydown', windowEsc)
+  let windowModal!: ReturnType<typeof openModalInputLayer>
+  await act(async () => { windowModal = openModalInputLayer(null) })
+  try {
+    escape(document.body)
+    escape(document.querySelector('[role="dialog"] button')!)
+    press(document.body)
+    expect(windowEsc).toHaveBeenCalledTimes(2)
+    expect(closeParent).not.toHaveBeenCalled()
+    expect(closeChild).not.toHaveBeenCalled()
+  } finally {
+    window.removeEventListener('keydown', windowEsc)
+    await act(async () => { windowModal.close() })
+  }
   await renderMenus(true, false)
-  const regionModal = openModalInputLayer(host)
-  try {
-    escape(host.querySelector('button')!)
-    press(document.body)
-    expect(closeParent).not.toHaveBeenCalled()
-  } finally {
-    regionModal.close()
-  }
-  const windowModal = openModalInputLayer(null)
-  try {
-    escape(host.querySelector('button')!)
-    press(document.body)
-    expect(closeParent).not.toHaveBeenCalled()
-  } finally {
-    windowModal.close()
-  }
   const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
   host.querySelector('button')!.dispatchEvent(esc)
   expect(esc.defaultPrevented).toBe(true)
