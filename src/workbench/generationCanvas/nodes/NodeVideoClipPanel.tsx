@@ -1,4 +1,5 @@
-import { canvasWindowInput } from '../../shortcutSurface'
+import { workspaceInputSurfaceIsActive } from '../../shortcutSurface'
+import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useViewport } from '@xyflow/react'
@@ -26,6 +27,7 @@ function CanvasNodeVideoClipPanel(props: { node: GenerationCanvasNode; onClose: 
 
 function NodeVideoClipPanelBody({ node, onClose, zoom, inline }: { node: GenerationCanvasNode; onClose: () => void; zoom: number; inline: boolean }): JSX.Element {
   const { t } = useTranslation()
+  const panelRef = React.useRef<HTMLDivElement | null>(null)
   useNodeAttachedPanel(node.id)
   const { player, setEditing, selection, seek } = useNodeVideoSession()
   const clock = useNodeVideoClock(player)
@@ -42,16 +44,13 @@ function NodeVideoClipPanelBody({ node, onClose, zoom, inline }: { node: Generat
     selection.current = next
     seek(0)
   }, [duration, selection, seek])
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
-      event.stopPropagation()
+  useModalEscapeHandler(true, {
+    canHandle: () => workspaceInputSurfaceIsActive(panelRef.current),
+    onEscape: () => {
       onClose()
       document.querySelector<HTMLButtonElement>(`[data-node-id="${CSS.escape(node.id)}"] [data-toolbar-action="trim"]`)?.focus()
-    }
-    canvasWindowInput.addEventListener('keydown', onKey)
-    return () => canvasWindowInput.removeEventListener('keydown', onKey)
-  }, [node.id, onClose])
+    },
+  })
   React.useEffect(() => {
     if (!player || !clock.playing) return
     let frame = 0
@@ -79,7 +78,7 @@ function NodeVideoClipPanelBody({ node, onClose, zoom, inline }: { node: Generat
       className={inline ? 'mt-2 flex w-full justify-center' : 'absolute left-1/2 z-[20]'}
       style={inline ? undefined : { top: `calc(100% + ${14 / zoom}px)`, transform: `translateX(-50%) scale(${1 / zoom})`, transformOrigin: 'top center' }}
     >
-      <div role="dialog" aria-label={t('generationCommon.videoTrim.panelAria')} data-video-clip-panel className="nodrag nowheel flex flex-col gap-2" style={{ width: inline ? '100%' : Math.max(260, node.size?.width ?? 340) }} onPointerDown={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}>
+      <div ref={panelRef} role="dialog" aria-label={t('generationCommon.videoTrim.panelAria')} data-video-clip-panel className="nodrag nowheel flex flex-col gap-2" style={{ width: inline ? '100%' : Math.max(260, node.size?.width ?? 340) }} onPointerDown={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key !== 'Escape') event.stopPropagation() }}>
         <VideoTrimFilmstrip duration={duration || 1} range={range} time={clock.time} disabled={!canEdit} labels={{ seek: t('generationCommon.videoTrim.seek'), start: t('generationCommon.videoTrim.tcIn'), end: t('generationCommon.videoTrim.tcOut') }} onChange={change} onSeek={seek}>
           {filmstrip?.status === 'ready' ? <NomiImage src={filmstrip.url} alt="" className="h-full w-full object-fill" /> : <span className="flex h-full w-full items-center justify-center px-3 text-micro text-nomi-ink-60">{t(filmstrip?.status === 'failed' ? 'generationCommon.videoTrim.filmstripFailed' : 'generationCommon.videoTrim.filmstripLoading')}</span>}
         </VideoTrimFilmstrip>
