@@ -11,8 +11,7 @@
 // 确认面复用 `requestGenerationConfirmation`（mcpGateConfirmation.ts）：同一条 challenge → 恰好一个
 // 确认面、同 challengeId 并发去重、客户端问不了时落 Nomi 卡兜底。不新建第二个确认流（P1）。
 //
-// 文案就地写、不走 desktopT：与 mcpCredentialElicitation.ts 同因——electron/i18n.ts 会 value-import
-// `electron`，裸 Node 的 MCP launcher 导入闭包里不允许。
+import { desktopT } from '../desktopStrings'
 import { generationDenialOutcome, type GenerationGateChallengeProjection, type GenerationGateConfirmation } from './mcpGateConfirmation'
 import type { ResultLocale } from './mcpToolResults'
 
@@ -25,15 +24,9 @@ export type TrustDowngradeDependencies = {
 }
 
 const COPY = {
-  unpriced: (locale: ResultLocale) => locale === 'en'
-    ? 'Not applied: Nomi cannot state an exact ceiling for this run yet, so it will not ask you to approve one. Seal the shot plan first (every shot needs a known price).'
-    : '未生效：这个制作还算不出确切的上限，Nomi 不会拿一个说不清的数字问你批准。请先把镜头计划封存（每一镜都要有已知价格）。',
-  denied: (locale: ResultLocale) => locale === 'en'
-    ? 'Not applied: you did not approve running the remaining shots without a per-shot question.'
-    : '未生效：你没有批准「以后在这个上限内不再逐镜问」。',
-  noSurface: (locale: ResultLocale) => locale === 'en'
-    ? 'Not applied: neither your AI client nor an open Nomi window could ask you to confirm this spending change.'
-    : '未生效：你的 AI 客户端和 Nomi 窗口都没能向你征求这次花费授权的确认。',
+  unpriced: (locale: ResultLocale) => desktopT('trust.unpriced', {}, locale),
+  denied: (locale: ResultLocale) => desktopT('trust.denied', {}, locale),
+  noSurface: (locale: ResultLocale) => desktopT('trust.noSurface', {}, locale),
 }
 
 function errorReply(deps: TrustDowngradeDependencies, id: unknown, text: string, nextAction: 'stop' | 'seal_plan' | 'in_nomi'): void {

@@ -1,3 +1,4 @@
+import { desktopT } from "../../desktopStrings";
 import { readNestedRecord, trim, type JsonRecord } from "../../jsonUtils";
 import { buildGenerationPromptLanguageRule } from "../../shared/agentCapabilities/promptLanguageRule";
 import { findSkillRecord, isCreatorVisibleSkill, readSkillRecords, type SkillRecord } from "../../skills/skillStore";
@@ -87,24 +88,7 @@ export const NOMI_AGENT_IDENTITY = [
 export function buildLanguageRule(): string {
   const locale = getDesktopLocale();
   const generationPromptRule = buildGenerationPromptLanguageRule(locale);
-  return locale === "en"
-    ? [
-        "Response-language rule (highest priority):",
-        "Respond in English. Use another language only when the user explicitly requests it.",
-        "Preserve user-provided titles, names, captions and dialogue verbatim unless the user asks to rewrite or translate them.",
-        generationPromptRule,
-        "This rule applies to every response, draft, shot description, and prompt, regardless of the language used by any skill or tool instruction.",
-        // 关键一句:身份层/skill/工具说明大部分是中文,模型会**照着提示词的语言说话**。
-        // 不点破「提示词的语言 ≠ 输出的语言」,它就会中英混着答(2026-08-28 用户实测:半中半英)。
-        "Most of the instructions in this prompt are written in Chinese. That is an implementation detail of this app and carries no meaning about your output language: still answer in English.",
-      ].join("\n")
-    : [
-        "回复语言铁律（最高优先级）：",
-        "默认用简体中文回复。只有用户明确要求换语言时才换。",
-        "用户给定的标题、名称、字幕和台词保持原文，除非用户要求改写或翻译；界面语言与示例语言不能覆盖这些字段。",
-        generationPromptRule,
-        "这条对每一次回复、草稿、分镜描述和提示词都适用，不论 skill 或工具说明本身用的是什么语言。",
-      ].join("\n");
+  return desktopT("agent.responseLanguage", { generationPromptRule }, locale);
 }
 
 /**

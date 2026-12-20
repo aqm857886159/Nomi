@@ -1,0 +1,389 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-electron-desktop-strings-single-home",
+  "problem_type": "主进程双语文案绕开桌面词典",
+  "symptom": "#2156 的 widget label 经 L 直接选中英文，凭证、工具结果和确认提示也在各自维护语言分支，词典检查无法覆盖。",
+  "direct_cause": "裸 Node 启动器不能加载 i18n.ts，调用方沿用了本地 L 和语言判断，未使用拆出的纯 desktopStrings.ts。",
+  "class_root": "实现时允许传一对字符串代替有类型的键。scripts/check-i18n-visible-text.mjs 检查可见字面量，漏掉通过参数或别名选择双语文案的路径。",
+  "affected_population": [
+    "桌面与外部 MCP 客户端的创作者和代为操作的 Agent"
+  ],
+  "scope_paths": [
+    "electron/desktopStrings.ts",
+    "electron/capabilityCore/generationRecoveryProjection.ts",
+    "electron/capabilityCore/mcpCreativeGate.ts",
+    "electron/capabilityCore/mcpCredentialElicitation.ts",
+    "electron/capabilityCore/mcpDocumentConfirmation.ts",
+    "electron/capabilityCore/mcpElicitation.ts",
+    "electron/capabilityCore/mcpGateConfirmation.ts",
+    "electron/capabilityCore/mcpInputValidationDetails.ts",
+    "electron/capabilityCore/mcpInstanceBoot.ts",
+    "electron/capabilityCore/mcpOperationResult.ts",
+    "electron/capabilityCore/mcpPassiveDiscovery.ts",
+    "electron/capabilityCore/mcpPlanTrust.ts",
+    "electron/capabilityCore/mcpProgress.ts",
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/capabilityCore/mcpProtocolResources.ts",
+    "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+    "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+    "electron/capabilityCore/mcpTimelineConfirmation.ts",
+    "electron/capabilityCore/mcpToolErrorResults.ts",
+    "electron/capabilityCore/mcpToolResults.ts",
+    "electron/capabilityCore/mcpToolResultsArtifact.ts",
+    "electron/capabilityCore/mcpToolResultsFormat.ts",
+    "electron/capabilityCore/mcpToolResultsModelList.ts",
+    "electron/capabilityCore/mcpToolResultsProgress.ts",
+    "electron/capabilityCore/mcpToolResultsRunActions.ts",
+    "electron/capabilityCore/mcpToolResultsRunHints.ts",
+    "electron/capabilityCore/mcpToolResultsRunRead.ts",
+    "electron/capabilityCore/mcpToolResultsUserStop.ts",
+    "electron/capabilityCore/mcpTrustDowngrade.ts",
+    "electron/capabilityCore/skillSearchTransportAdapters.ts",
+    "electron/catalog/agentModelEntriesFromCatalog.ts",
+    "electron/catalog/modelCatalogListing.ts",
+    "electron/harness/context/agentContext.ts",
+    "electron/productionRun/landingFailureCopy.ts",
+    "electron/productionRun/productionNotifications.ts",
+    "electron/shared/agentCapabilities/promptLanguageRule.ts",
+    "electron/video/deconstructVideo.ts",
+    "scripts/check-desktop-strings-single-home.mjs"
+  ],
+  "entry_points": [
+    "凭证确认、工具结果、生产通知和提示词通过请求语言或桌面语言取词"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "仓内文案归属，原字节与语言选择由当前实现确定，无外部协议变更。",
+  "invariants": [
+    "创作者及 Agent 收到与原来相同的中英文、标点、换行和动态值。直接取词应通过，重新引入 label → L 必须失败。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/desktopStrings.ts",
+    "tests": [
+      "scripts/check-desktop-strings-single-home.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/generationRecoveryProjection.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpCreativeGate.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpCredentialElicitation.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpDocumentConfirmation.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpElicitation.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpInstanceBoot.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpOperationResult.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpPlanTrust.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProgress.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "symbol": "DesktopTranslationKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpTimelineConfirmation.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "getDesktopTwoLetterLanguage"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolErrorResults.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResults.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsArtifact.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsFormat.ts",
+      "symbol": "DesktopTranslationKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsFormat.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsModelList.ts",
+      "symbol": "DesktopTranslationKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsModelList.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsProgress.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunActions.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunHints.ts",
+      "symbol": "DesktopTranslationKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpToolResultsUserStop.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpTrustDowngrade.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/skillSearchTransportAdapters.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/agentModelEntriesFromCatalog.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/modelCatalogListing.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/desktopStrings.ts",
+      "symbol": "desktopTranslations"
+    },
+    {
+      "kind": "read",
+      "path": "electron/desktopStrings.ts",
+      "symbol": "DesktopTranslationKey"
+    },
+    {
+      "kind": "read",
+      "path": "electron/harness/context/agentContext.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/landingFailureCopy.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionNotifications.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentCapabilities/promptLanguageRule.ts",
+      "symbol": "desktopT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/video/deconstructVideo.ts",
+      "symbol": "desktopT"
+    }
+  ],
+  "door_reduction": {
+    "before": 37,
+    "after": 42,
+    "why_not": "迁移前各文件自行选词，迁移后这些业务出口仍需各自展示原文。门表按变更范围记录共享词典及键类型的读取，增加的是对唯一主人的引用，所有局部 L 都已删除。"
+  },
+  "generality_proof": "桌面词典只由 desktopT 读取。裸 Node 与主进程按同一键和明确语言取词，所有生产 TS/TSX 文件共用零上限检查。",
+  "shared_boundaries": [
+    {
+      "path": "electron/desktopStrings.ts",
+      "symbol": "desktopT",
+      "responsibility": "用对称的桌面词典按请求语言插值，保持用户输入原样。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpCredentialElicitation.ts",
+      "entry_point": "COPY",
+      "disposition": "enforced",
+      "evidence": "密钥录入提示传请求语言和名称。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpToolResultsFormat.ts",
+      "entry_point": "trustLabel",
+      "disposition": "enforced",
+      "evidence": "信任档位由键映射后按上下文语言取词。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "不同调用方能独立添加同形选择器，已有多处独立 L 定义。",
+    "same_class_scan": [
+      "扫描 electron 下非测试 TS/TSX 的 locale 比较、布尔别名和 L 调用，核对 mcpToolResultsArtifact、mcpCredentialElicitation 与 productionNotifications。",
+      "node scripts/door-map.mjs --read=desktopT,desktopTranslations,DesktopTranslationKey,getDesktopTwoLetterLanguage，保留本次迁移范围内的读入口。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/desktopStrings.ts",
+    "invariant": "取词只传 DesktopTranslationKey、参数和语言。",
+    "failure_mode": "缺键编译失败，内联语言选择由 check:desktop-strings-single-home 报文件和行号。",
+    "exception_policy": "none",
+    "strategy": "删掉 L 和重复分支，复用 electron-free 词典。复查时该门岗应保持 0，非零重开。",
+    "artifacts": [
+      "electron/desktopStrings.ts",
+      "scripts/check-desktop-strings-single-home.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/check-desktop-strings-single-home.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/check-desktop-strings-single-home.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/generationRecoveryProjection.ts",
+      "electron/capabilityCore/mcpCreativeGate.ts",
+      "electron/capabilityCore/mcpCredentialElicitation.ts",
+      "electron/capabilityCore/mcpDocumentConfirmation.ts",
+      "electron/capabilityCore/mcpElicitation.ts",
+      "electron/capabilityCore/mcpGateConfirmation.ts",
+      "electron/capabilityCore/mcpInputValidationDetails.ts",
+      "electron/capabilityCore/mcpInstanceBoot.ts",
+      "electron/capabilityCore/mcpOperationResult.ts",
+      "electron/capabilityCore/mcpPassiveDiscovery.ts",
+      "electron/capabilityCore/mcpPlanTrust.ts",
+      "electron/capabilityCore/mcpProgress.ts",
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/capabilityCore/mcpProtocolResources.ts",
+      "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "electron/capabilityCore/mcpTimelineConfirmation.ts",
+      "electron/capabilityCore/mcpToolErrorResults.ts",
+      "electron/capabilityCore/mcpToolResults.ts",
+      "electron/capabilityCore/mcpToolResultsArtifact.ts",
+      "electron/capabilityCore/mcpToolResultsFormat.ts",
+      "electron/capabilityCore/mcpToolResultsModelList.ts",
+      "electron/capabilityCore/mcpToolResultsProgress.ts",
+      "electron/capabilityCore/mcpToolResultsRunActions.ts",
+      "electron/capabilityCore/mcpToolResultsRunHints.ts",
+      "electron/capabilityCore/mcpToolResultsRunRead.ts",
+      "electron/capabilityCore/mcpToolResultsUserStop.ts",
+      "electron/capabilityCore/mcpTrustDowngrade.ts",
+      "electron/capabilityCore/skillSearchTransportAdapters.ts",
+      "electron/catalog/agentModelEntriesFromCatalog.ts",
+      "electron/catalog/modelCatalogListing.ts",
+      "electron/harness/context/agentContext.ts",
+      "electron/productionRun/landingFailureCopy.ts",
+      "electron/productionRun/productionNotifications.ts",
+      "electron/shared/agentCapabilities/promptLanguageRule.ts",
+      "electron/video/deconstructVideo.ts"
+    ],
+    "rationale": "删除局部双语选择路径，调用方只保留业务条件与参数。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "复用仓内 desktopT 和既有 TypeScript AST，不改第三方能力。",
+    "exit_criteria": []
+  },
+  "migration": "只移动源码中的字符串，无存储结构或协议迁移。",
+  "residual_risks": [
+    "静态门岗识别直接比较、常见别名和 L 调用，无法推断任意跨函数数据流。"
+  ]
+}

@@ -1,3 +1,4 @@
+import { desktopT } from "../desktopStrings";
 import { setTimeout as delay } from "node:timers/promises";
 import { isOperationTerminal, operationState } from "./mcpOperationResult";
 import { stripInternalEnrichFields } from "./mcpResultEnrich";
@@ -88,9 +89,7 @@ export async function handleSemanticGenerationGate(
   }
   if (!confirmation.confirmed || (!confirmation.receiptId && !confirmation.receiptToken)) {
     deps.reply(id, {
-      content: [{ type: "text", text: deps.locale() === "en"
-        ? "Not started: confirm this generation in the current client or in the single Nomi fallback card."
-        : "未开始：请在当前客户端确认这次生成，或在唯一的 Nomi 兜底卡中确认。" }],
+      content: [{ type: "text", text: desktopT("spend.confirmInClient", {}, deps.locale()) }],
       isError: true,
       structuredContent: { nomiOutcome: { errorCode: "human_approval_required", nextAction: "confirm", capability: "gate_decide" } },
     });
@@ -119,9 +118,7 @@ export async function handleSemanticGenerationGate(
     // The gate already consumed its receipt. A transport failure cannot tell us whether submission ran.
     const locale = deps.locale();
     const { errorCode } = buildToolErrorOutcome(toolName, error, locale).outcome;
-    const text = locale === "en"
-      ? "Already approved. The receipt was used, but submission could not be verified. Do not approve again. Check this operation before trying to start it again."
-      : "本次生成已批准，确认凭证已使用，暂时无法确认是否已提交。不要再次批准。请先核对原任务的状态，再决定是否需要启动。";
+    const text = desktopT("spend.verifySubmission", {}, locale);
     deps.reply(id, {
       content: [{ type: "text", text }],
       isError: true,

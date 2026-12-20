@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings';
 import { describe, expect, it, vi } from "vitest";
 
 import { handleDocumentEditConfirmation } from "./mcpDocumentConfirmation";
@@ -63,7 +64,7 @@ describe("MCP document confirmation helper", () => {
     await handleDocumentEditConfirmation(input, deps);
 
     expect(deps.reply).toHaveBeenCalledWith(7, expect.objectContaining({
-      content: [{ type: "text", text: "未生效：这次文稿修改没有获得批准。" }],
+      content: [{ type: "text", text: desktopT('document.denied', {}, 'zh-CN') }],
     }));
   });
 });

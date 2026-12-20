@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -225,7 +226,7 @@ describe('production run MCP tools', () => {
     const result = response.result as { content: Array<{ text: string }> }
     expect(result.content[0].text).toContain('storyboard')
     expect(result.content[0].text).toContain('nomi://project/project-1/run/run-1/artifact/artifact-1')
-    expect(result.content[0].text).toContain('在 Nomi 打开')
+    expect(result.content[0].text).toContain(desktopT('mcp.open', {}, 'zh-CN'))
     expect(JSON.stringify(result)).not.toMatch(/providerUrl|\/Users\/|rawPrompt|approval/i)
   })
 })

@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings';
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MCP_CAPABILITY_RESOLVER } from "./mcpCapabilityProjection";
@@ -119,7 +120,7 @@ describe("M2 semantic editing surface", () => {
     const response = frames.find((frame) => (frame as { id?: number }).id === 2) as { result?: { structuredContent?: { nomiOutcome?: Record<string, unknown> } } };
     expect(response.result?.structuredContent?.nomiOutcome).toMatchObject({ operation: "document.write", applied: false, denied: true, reason: "declined" });
     expect(frames.find((frame) => (frame as { id?: number }).id === 2)).toMatchObject({
-      result: { content: [{ text: "Not applied: the document change was not approved." }] },
+      result: { content: [{ text: desktopT('document.denied', {}, 'en') }] },
     });
     expect(invoke).not.toHaveBeenCalled();
     protocol.dispose();

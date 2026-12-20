@@ -1,3 +1,4 @@
+import { desktopT } from './_desktopStrings.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // Phase C 端到端「参考宿主渲染」验证（不花额度）：证实我们这侧合规——真 Nomi MCP server
 // （app 二进制 NOMI_MCP_STDIO）吐出的 widget，在一个符合 MCP Apps 规范的宿主里真的能渲染。
@@ -135,12 +136,12 @@ try {
     }, { html: widgetHtml, data: run })
     await page.waitForTimeout(700)
     const frame = page.frames().find((candidate) => candidate !== page.mainFrame())
-    const evidence = frame ? await frame.evaluate(() => ({
+    const evidence = frame ? await frame.evaluate((openLabel) => ({
       previewCount: document.querySelectorAll('.shot').length,
       message: document.querySelector('#msg')?.textContent || '',
-      actionCount: [...document.querySelectorAll('button')].filter((button) => button.textContent?.trim() === '在 Nomi 打开').length,
+      actionCount: [...document.querySelectorAll('button')].filter((button) => button.textContent?.trim() === openLabel).length,
       status: document.querySelector('#badge')?.textContent || '',
-    })) : null
+    }), desktopT('mcp.open', {}, 'zh-CN')) : null
     await page.screenshot({ path: path.join(shotsDir, name) })
     console.log(`  · shot ${name}`)
     await page.close()

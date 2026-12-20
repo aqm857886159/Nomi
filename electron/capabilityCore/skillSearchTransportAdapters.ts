@@ -1,3 +1,4 @@
+import { desktopT } from "../desktopStrings";
 import { getDesktopLocale, type DesktopLocale } from "../desktopLocale";
 import { getPromptLibrary } from "../promptLibrary/promptLibraryStore";
 import { PROMPT_SOURCES } from "../promptLibrary/promptSources";
@@ -129,13 +130,13 @@ function promptTitleOf(prompt: LibraryPrompt, preferredLanguage: LibrarySearchLa
   const fallbackCurated = prompt.curation?.title[preferredLanguage === "en" ? "zh-CN" : "en"]?.trim();
   if (fallbackCurated) return fallbackCurated;
   if (prompt.titleEn?.trim()) return prompt.titleEn.trim();
-  return preferredLanguage === "en" ? "Untitled prompt" : "未命名提示词";
+  return desktopT("library.untitled", {}, preferredLanguage);
 }
 
 function promptSourceOf(prompt: LibraryPrompt, preferredLanguage: LibrarySearchLanguage): string {
   const author = prompt.curation?.source.author?.trim();
   if (author) return author;
-  if (prompt.origin === "user") return preferredLanguage === "en" ? "My Library" : "我的库";
+  if (prompt.origin === "user") return desktopT("library.mine", {}, preferredLanguage);
   return prompt.source.trim() || "Nomi";
 }
 
@@ -217,7 +218,7 @@ function indexSkill(record: SkillRecord, preferredLanguage: LibrarySearchLanguag
     .filter((value): value is string => Boolean(value?.trim()))
     .join("\n");
   const source = record.curation?.source.author?.trim()
-    || (record.origin === "user" ? (preferredLanguage === "en" ? "User Skill" : "用户技能") : "Nomi");
+    || (record.origin === "user" ? desktopT("library.userSkill", {}, preferredLanguage) : "Nomi");
   const sourceUrl = record.curation?.source.url?.trim();
   const group = record.curation ? `${record.curation.group["zh-CN"]} ${record.curation.group.en}` : "";
   return {
@@ -262,9 +263,7 @@ function scoreCandidate(
 
 function emptyMessageFor(preferredLanguage: LibrarySearchLanguage, query: string): string {
   const compactQuery = truncateUtf8(query, 80).text;
-  return preferredLanguage === "en"
-    ? `No matching prompts or skills found in the library for "${compactQuery}".`
-    : `未在库中找到与「${compactQuery}」匹配的提示词或技能。`;
+  return desktopT("library.noMatches", { compactQuery }, preferredLanguage);
 }
 
 export async function executeLibrarySearch(

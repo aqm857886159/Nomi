@@ -6,6 +6,7 @@
 // 两边都没有 → 如实回 surface:'none'（绝不静默放行）。同一 challengeId 的并发确认共享一个 in-flight
 // promise——客户端超时/重连铸不出第二张提示或 nonce。协议层只注入三样依赖（见依赖类型注释），
 // 不 import electron，保持纯逻辑单测边界。
+import { desktopT } from '../desktopStrings'
 import type { ResultLocale } from './mcpToolResults'
 import type { AuthenticatedMcpClient } from './security'
 import type { MultiShotGateProjection } from '../productionRun/shotPricing'
@@ -88,7 +89,7 @@ function verdictOf(value: unknown): GenerationGateVerificationResult {
 function shotPriceLines(projection: MultiShotGateProjection, locale: ResultLocale): string[] {
   const currency = projection.currency || ''
   return projection.shots.map((shot) => {
-    const price = shot.price.known ? `${currency}${shot.price.amount}` : locale === 'en' ? 'price unknown' : '价格未知'
+    const price = shot.price.known ? `${currency}${shot.price.amount}` : desktopT('spend.unknownPrice', {}, locale)
     return `#${shot.index} ${shot.sceneOneLiner || shot.shotId} · ${shot.providerModelText} · ${price}`
   })
 }
@@ -104,36 +105,24 @@ export function spendConfirmationMessage(challenge: GenerationGateChallengeProje
   const unknown = challenge.unknownShotCount ?? 0
   const lines = challenge.shots?.shots.length ? shotPriceLines(challenge.shots, locale) : [`· ${challenge.model}`]
   const limit = challenge.trustGrant && `${challenge.trustGrant.currency}${challenge.trustGrant.maximum}`
-  if (locale === 'en') {
-    const project = challenge.projectName ? `“${challenge.projectName}”` : 'the current project'
-    const head = limit
-      ? `Allow this production in ${project} to run without per-shot approval up to ${limit}?`
-      : `Generate ${challenge.shotSummary || 'this shot'} in ${project} with ${challenge.model}?`
-    const total = challenge.maximumCost === null
-      ? 'All prices are unknown. Actual charges will be available after generation.'
-      : unknown > 0
-        ? `Known subtotal up to ${currency}${challenge.maximumCost}. Prices for ${unknown} more shot(s) are unknown until after generation.`
-        : `Total up to ${currency}${challenge.maximumCost}.`
-    const scope = limit ? `This batch will run now. Nomi will ask again above ${limit}.` : ''
-    return [head, ...lines, total, scope].filter(Boolean).join('\n')
-  }
-  // 三种说法，对应三种**不同的事实**——混成一句就一定有一句是假的：
-  //   · 全部算不出价 → 根本没有合计可报；
-  //   · 一部分算不出 → 报已知那部分的合计，并明说另外几镜花多少事后才知道；
-  //   · 全部已知 → 就是那个合计。
+  const project = challenge.projectName
+    ? desktopT('spend.project', { name: challenge.projectName }, locale)
+    : desktopT('spend.current', {}, locale)
+  const head = limit
+    ? desktopT('spend.grant', { project, limit }, locale)
+    : desktopT('spend.generate', {
+        project, model: challenge.model, summary: challenge.shotSummary || desktopT('spend.shot', {}, locale),
+      }, locale)
+  // 全部未知、部分未知、全部已知分别披露，不能用已知小计代替总价。
+  const amount = `${currency}${challenge.maximumCost}`
   const total = challenge.maximumCost === null
-    ? `这批镜头目录里都没有标价，花多少事后才知道`
+    ? desktopT('spend.noPrices', {}, locale)
     : unknown > 0
-      ? `已知的部分合计最多 ${currency}${challenge.maximumCost}；另有 ${unknown} 镜目录未标价，花多少事后才知道`
-      : `合计最多 ${currency}${challenge.maximumCost}`
-  const head = challenge.trustGrant
-    ? `以后在${challenge.projectName ? `项目《${challenge.projectName}》` : '当前项目'}的这个制作里，${limit} 以内不再逐镜问你。这批镜头是：`
-    : `允许 Nomi 在${challenge.projectName ? `项目《${challenge.projectName}》` : '当前项目'}使用模型 ${challenge.model}，${challenge.shotSummary || '生成这一镜'}：`
-  const tail = challenge.trustGrant
-    ? `${total}。批准后这批镜头直接跑完，${limit} 内不再逐镜问；超出这个数仍会重新问你。`
-    : unknown > 0
-      ? `${total}。要继续就得接受「花多少事后才知道」。`
-      : `${total}。`
+      ? desktopT('spend.subtotal', { amount, unknown }, locale)
+      : desktopT('spend.total', { amount }, locale)
+  const tail = limit
+    ? desktopT('spend.scope', { total, limit }, locale)
+    : desktopT(unknown > 0 ? 'spend.acceptUnknown' : 'spend.summary', { total }, locale)
   return [head, ...lines, tail].join('\n')
 }
 
@@ -171,16 +160,15 @@ export function createGenerationGateConfirmation({ transport, clientSupportsElic
     const authenticatedClient = transport.getAuthenticatedClient?.() ?? null
     if (clientSupportsElicitation() && authenticatedClient) {
       const locale = transport.getLocale?.() ?? 'zh-CN'
-      const en = locale === 'en'
-      const useLegacyText = !en && !challenge.shots && !challenge.trustGrant && challenge.maximumCost !== null && !challenge.unknownShotCount
+      const useLegacyText = locale === 'zh-CN' && !challenge.shots && !challenge.trustGrant && challenge.maximumCost !== null && !challenge.unknownShotCount
       const elicited = await elicitBooleanConfirm({
         message: (useLegacyText && challenge.confirmationText) || spendConfirmationMessage(challenge, locale),
         title: challenge.trustGrant
-          ? (en ? 'Allow future shots within budget' : '确认以后不再逐镜问')
-          : (en ? 'Confirm this generation' : '确认这次生成'),
+          ? desktopT('spend.allowFuture', {}, locale)
+          : desktopT('spend.confirm', {}, locale),
         description: [
-          challenge.referenceCount === undefined ? '' : en ? `Reference images: ${challenge.referenceCount}` : `参考图 ${challenge.referenceCount} 张`,
-          en ? `Expires ${challenge.expiresAt}` : `有效期至 ${challenge.expiresAt}`,
+          challenge.referenceCount === undefined ? '' : desktopT('spend.references', { referenceCount: challenge.referenceCount }, locale),
+          desktopT('spend.expires', { expiresAt: challenge.expiresAt }, locale),
         ].filter(Boolean).join(' · '),
         // 花钱这一问在等人，不替人答「否」（和 Nomi 里的卡同一条：2026-09-11 拍板没有墙钟期限）。
         timeoutMs: HUMAN_DECISION_TIMEOUT_MS,
@@ -248,20 +236,13 @@ export function createGenerationGateConfirmation({ transport, clientSupportsElic
  * 结构化的 nextAction：`stop` = 结束这次、等新指令、别再发确认；`ask_user` = 没人答，先问用户本人。
  */
 export function generationDenialOutcome(denial: NonNullable<GenerationGateConfirmation['denial']>, locale: 'zh-CN' | 'en'): { text: string; structuredContent: Record<string, unknown> } {
-  const en = locale === 'en'
   const timedOut = denial === 'timeout'
-  const reason = confirmationMessage(denial, locale, en ? 'The client cannot request confirmation.' : '客户端无法发起确认。')
+  const reason = confirmationMessage(denial, locale, desktopT('spend.unsupported', {}, locale))
   const text = denial === 'declined'
-    ? en
-      ? 'Not started: the user declined this request. Nothing was spent. Stop this generation and wait for new instructions from the user; do not ask for confirmation again.'
-      : '未开始：用户拒绝了这次请求，没有花费。请结束这次生成，等用户的新指令；不要再次发起确认。'
+    ? desktopT('spend.declined', {}, locale)
     : timedOut
-      ? en
-        ? 'Not started: nobody answered the confirmation in time. Nothing was spent. Ask the user whether they still want this before requesting confirmation again.'
-        : '未开始：确认超时没有人答复，没有花费。请先问用户是否还要做，再决定要不要重新发起确认。'
-      : en
-        ? `${reason} Nothing was spent. Stop and wait for new instructions from the user.`
-        : `${reason}没有花费。请停止生成，等用户的新指令。`
+      ? desktopT('spend.timeout', {}, locale)
+      : desktopT('spend.stopped', { reason }, locale)
   return {
     text,
     structuredContent: { nomiOutcome: { denied: true, applied: false, reason: denial, nextAction: timedOut ? 'ask_user' : 'stop' } },

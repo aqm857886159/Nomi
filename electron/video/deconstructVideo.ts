@@ -37,7 +37,7 @@ import { resolveVisionLeg, type VisionLegIdentity } from "./deconstructVisionLeg
 import { runTask } from "../runtime";
 import { TOKEN_ADMISSION, stoppableAdmission, type TaskAdmission } from "../tasks/taskSpend";
 import { findExecutableModel } from "../catalog/executableModel";
-import { getDesktopLocale, desktopT } from "../i18n";
+import { desktopT } from "../i18n";
 import { isSpendAuthorizationError } from "../spendGrant";
 import type { SpendQuoteInput } from "../shared/contracts/spendQuote";
 import { logError, logInfo } from "../logging/logger";
@@ -218,9 +218,7 @@ export function buildShotAnalysisPrompt(shot: ShotBoundary, frameCount: number, 
     "特别注意：有些文字（字幕/价格/促销角标）只在部分帧出现，请把**所有帧里出现过的**屏幕文字都收进 onScreenText。",
     // 字段用界面语言写（2026-10-18 效果评测：中文界面里「运镜」一列 64%–100% 是英文；英文界面拿到的又全是中文）。
     // 景别仍从下面那六档中文里选（下游按这六个词认），imagePrompt 是喂给图片模型的，不限语言。
-    getDesktopLocale() === "en"
-      ? "Write every text field in English, except shotSize (pick one of the six Chinese labels below) and imagePrompt."
-      : "除 imagePrompt 外，所有文字字段都用中文写（包括 motionPrompt）。",
+    desktopT("deconstruct.fieldLanguage"),
     "只返回 JSON，不要 markdown、不要代码块、不要任何解释。JSON 结构：",
     "{",
     '  "shotSize": "景别，从 极特写/特写/近景/中景/全景/远景 里选一个",',

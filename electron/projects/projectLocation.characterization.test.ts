@@ -368,7 +368,7 @@ describe("问题 3 里属于「项目在哪」的媒体解析事实（画布图�
   async function currentProject(): Promise<{ id: string; lastKnownRootPath: string }> {
     await chooseDefaultLocation(path.join(base, "Documents", "Nomi Projects"));
     await listProjects();
-    const project = createAtDefault("当前项目");
+    const project = createAtDefault("本地项目 A");
     fs.mkdirSync(path.join(project.lastKnownRootPath, path.dirname(rel)), { recursive: true });
     fs.writeFileSync(path.join(project.lastKnownRootPath, rel), "png");
     return project;

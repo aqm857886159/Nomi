@@ -1,7 +1,9 @@
+import { getDesktopTwoLetterLanguage } from '../desktopLocale'
+import { desktopT } from '../desktopStrings'
 import { ProtocolError, ProtocolErrorCode, type CallToolResult } from '@modelcontextprotocol/server'
 import { readIpcFailureMessage, readStructuredIpcFailure } from '../shared/contracts/ipcInvokeFailure'
 import { MCP_READ_TOOL_NAME } from '../shared/agentCapabilities/mcpTransportNames'
-import { L, rec, type ResultLocale } from './mcpToolResultsFormat'
+import { rec, type ResultLocale } from './mcpToolResultsFormat'
 import { confirmPublicError, parseVendorErrorFromMessage, stripVendorErrorMarker } from '../shared/generationFailureWire'
 import { encodeStructuredErrorMessage, VENDOR_ERROR_IPC_MARKER } from '../shared/vendorFailure'
 import { GENERATION_INPUT_INVALID_CODE } from '../shared/agentCapabilities/admissionRejectionHints'
@@ -15,10 +17,7 @@ import { formatInvalidInputLines, normalizeInvalidInputDetails } from './mcpInpu
 import { isSecretFieldName } from '../shared/redaction/redactKernel'
 
 // The machine instruction and the text-only client hint describe the same authorized operation.
-const OPEN_SESSION = {
-  en: 'Open a new project session with nomi_session_open. For the current project use bootstrap.mode="current_project". Verify projectId before using the new leaseHandle.',
-  'zh-CN': '用 nomi_session_open 新建项目会话。当前项目可用 bootstrap.mode="current_project"。核对 projectId 后使用新的 leaseHandle。',
-} satisfies Record<ResultLocale, string>
+const OPEN_SESSION = 'mcp.openSession'
 
 // GUI RPC may carry prose from the internal lane. Project internal verb names at the external exit.
 function externalCopy(text: string): string {
@@ -107,7 +106,8 @@ export function buildToolErrorOutcome(
   error: unknown,
   locale: ResultLocale = 'zh-CN',
 ): { text: string; outcome: Record<string, unknown> & { message: string; nextAction: string; errorCode: string | null; problem?: GenerationProblem } } {
-  const ctx = { locale }
+  // 共享错误注册表提供已翻译的字段和步骤，保留它们的唯一来源。
+  const language = getDesktopTwoLetterLanguage(locale)
   const validationCode = zodIssuesOfError(error) ? 'capability_input_invalid' : undefined
   const source = validationCode ?? (error instanceof TypeError || error instanceof SyntaxError || error instanceof RangeError
     ? '' : readIpcFailureMessage(error))
@@ -128,18 +128,18 @@ export function buildToolErrorOutcome(
   const userAction = code ? toolUserActionHint(code) : null
   const headlineCode = code ?? (structuredCode && capabilityProjectionSpecFor(structuredCode) ? structuredCode : null)
   const spec = !hint ? capabilityProjectionSpecFor(headlineCode ?? undefined)?.external : undefined
-  const recover = hint ? hint.recover.map(r => externalCopy(L(ctx, r.zh, r.en)))
-    : spec ? [...(locale === 'en' ? spec.enSteps : spec.zhSteps)].map(externalCopy) : []
-  const userText = userAction ? L(ctx, userAction.zh, userAction.en) : undefined
-  const publicMessage = hint && code !== GENERATION_INPUT_INVALID_CODE ? L(ctx, hint.zh, hint.en)
-    : spec ? L(ctx, spec.zhLine, spec.enLine) : confirmed.codeOnly ? '' : rawMessage
+  const recover = hint ? hint.recover.map(r => externalCopy(r[language]))
+    : spec ? spec[`${language}Steps`].map(externalCopy) : []
+  const userText = userAction ? userAction[language] : undefined
+  const publicMessage = hint && code !== GENERATION_INPUT_INVALID_CODE ? hint[language]
+    : spec ? spec[`${language}Line`] : confirmed.codeOnly ? '' : rawMessage
   const supplied = confirmed.policy && !errorRecord.derivedAction && typeof errorRecord.nextAction === 'string'
     ? externalCopy(sanitizeCapabilityErrorText(errorRecord.nextAction, 600)) : ''
   // Direct lease failures have no RPC instruction. Keep the machine step independent of localized user copy.
-  const session = userAction?.action === 'reselect_project' ? OPEN_SESSION : undefined
+  const session = userAction?.action === 'reselect_project' ? desktopT(OPEN_SESSION, {}, locale) : undefined
   const advice = toolFailureAdvice(headlineCode ?? undefined, {
     message: publicMessage,
-    nextAction: supplied || problemAction || recover[0] || session?.en || userText,
+    nextAction: supplied || problemAction || recover[0] || (session && desktopT(OPEN_SESSION, {}, 'en')) || userText,
   }, locale)
   const nextAction = externalCopy(advice.nextAction)
   const message = confirmed.codeOnly && structuredCode ? structuredCode : externalCopy(advice.message)
@@ -152,12 +152,12 @@ export function buildToolErrorOutcome(
       `${key}=${typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join(' ').slice(0, 600)] : []
   // Only confirmed domain actions belong in the list. Generic advice stays in nextAction.
   const recoveryActions = userText ? [userText] : recover
-  if (session) recoveryActions.push(session[locale])
+  if (session) recoveryActions.push(session)
   const instructions = recoveryActions.length ? recoveryActions : [nextAction]
   const text = [
     `✗ ${userText || advice.message}`,
-    session?.[locale],
-    !userText && headlineCode ? `${L(ctx, '诊断', 'diagnostic')} ${headlineCode}` : null,
+    session,
+    !userText && headlineCode ? `${desktopT('mcp.diagnostic', {}, locale)} ${headlineCode}` : null,
     ...detailLines,
     // Plain legacy cancellation/expiry text is a stable receipt. Its action travels in the outcome.
     ...(!userText && (headlineCode || !rawMessage || advice.message !== rawMessage) ? instructions.map((line, index) => `${index + 1}. ${line}`) : []),

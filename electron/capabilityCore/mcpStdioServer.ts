@@ -244,7 +244,7 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
   // 交付5：结果/进度文案 locale 跟随系统/App 语言。stdio 进程走的是 main.ts 的 isMcpStdio 分支，**不经** GUI
   // whenReady 里那句 setDesktopLocale(app.getLocale())，故在此对齐一次——app.getLocale() 是 Electron 的 UI locale
   //（受 --lang/系统语言设定），与主 App 同一信号源。这是传输链里真实存在的语言信号，非凭空发明（transport 的
-  // getLocale 由此拿到 en/zh-CN），据它把 mcpToolResults 的 L(ctx,zh,en) 转成对的语言，不再硬编码 zh-CN。
+  // getLocale 由此拿到 en/zh-CN），据它让 desktopT 按请求语言取词，不再硬编码 zh-CN。
   try {
     setDesktopLocale(pinnedMcpLocale() ?? app.getLocale())
   } catch {

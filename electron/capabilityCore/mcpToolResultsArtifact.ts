@@ -1,7 +1,7 @@
+import { desktopT } from "../desktopStrings";
 import { isSecretFieldName, redactKernel } from '../shared/redaction/redactKernel';
 import type { ResultLocale, ToolOutcome } from "./mcpToolResults";
 type Ctx = { locale: ResultLocale };
-const L = (ctx: Ctx, zh: string, en: string): string => (ctx.locale === "en" ? en : zh);
 
 function str(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -73,26 +73,26 @@ export function buildArtifactBodyOutcome(
     toolName === "nomi_artifact_review" &&
     (str(args.action) === "approve" || str(args.action) === "request_changes" || str(args.action) === "reject");
   const head = isRevision
-    ? L(ctx, "✓ 修订候选已创建", "✓ Revision candidate created")
+    ? desktopT("artifact.revision", {}, ctx.locale)
     : isReview
       ? status === "adopted" || str(args.action) === "approve"
-        ? L(ctx, "✓ 产物版本已批准", "✓ Artifact version approved")
-        : L(ctx, "✓ 产物审阅决定已记录", "✓ Artifact review decision recorded")
+        ? desktopT("artifact.approved", {}, ctx.locale)
+        : desktopT("artifact.recorded", {}, ctx.locale)
       : `[Nomi] ${kind} · ${status}`;
   const text =
     [
       `${head} · ${artifactId}`,
-      `${L(ctx, "状态", "status")} ${status}`,
-      version !== null ? `${L(ctx, "版本", "version")} ${version}` : null,
-      contentHash ? `${L(ctx, "内容 hash", "content hash")} ${contentHash}` : null,
-      previewUrl ? `${L(ctx, "预览", "preview")} ${previewUrl}` : null,
+      `${desktopT("artifact.status", {}, ctx.locale)} ${status}`,
+      version !== null ? `${desktopT("artifact.version", {}, ctx.locale)} ${version}` : null,
+      contentHash ? `${desktopT("artifact.hash", {}, ctx.locale)} ${contentHash}` : null,
+      previewUrl ? `${desktopT("artifact.preview", {}, ctx.locale)} ${previewUrl}` : null,
       isRevision && str(value.parentArtifactId)
-        ? `${L(ctx, "基于", "based on")} ${str(value.parentArtifactId)}${value.sourceVersion ? ` @${String(value.sourceVersion)}` : ""}`
+        ? `${desktopT("artifact.basedOn", {}, ctx.locale)} ${str(value.parentArtifactId)}${value.sourceVersion ? ` @${String(value.sourceVersion)}` : ""}`
         : null,
-      bodyText ? `${L(ctx, "内容", "content")}\n${bodyText}` : null,
+      bodyText ? `${desktopT("artifact.content", {}, ctx.locale)}\n${bodyText}` : null,
     ]
       .filter(Boolean)
-      .join("\n") + (openInNomi ? `\n${L(ctx, "在 Nomi 打开", "Open in Nomi")} ${openInNomi}` : "");
+      .join("\n") + (openInNomi ? `\n${desktopT("mcp.open", {}, ctx.locale)} ${openInNomi}` : "");
   return {
     text,
     outcome: {

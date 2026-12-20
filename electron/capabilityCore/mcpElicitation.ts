@@ -1,5 +1,6 @@
 // SDK owns capability negotiation (including legacy elicitation: {}), wire frames, validation,
 // cancellation and the default 60s timeout. Nomi owns the decision and its user-facing meaning.
+import { desktopT } from '../desktopStrings'
 import { SdkError, SdkErrorCode, type ElicitResult, type Server } from '@modelcontextprotocol/server'
 import type { ResultLocale } from './mcpToolResults'
 
@@ -99,12 +100,11 @@ export function localDecisionReason(confirm: Decision) {
 export type DenialReason = ReturnType<typeof localDecisionReason>
 
 export function confirmationMessage(reason: DenialReason, locale: ResultLocale, fallback: string) {
-  const en = locale === 'en'
   switch (reason) {
-    case 'unchecked': return en ? 'The confirmation box was left unchecked.' : '未勾选确认。'
-    case 'cancelled': return en ? 'Confirmation was cancelled.' : '确认已取消。'
-    case 'timeout': return en ? 'The confirmation request timed out.' : '确认请求超时。'
-    case 'client_error': return en ? 'The client could not complete the confirmation request. Check the MCP connection and client support.' : '客户端未能完成确认请求。请检查 MCP 连接和客户端的确认功能。'
+    case 'unchecked': return desktopT('confirmation.unchecked', {}, locale)
+    case 'cancelled': return desktopT('confirmation.cancelled', {}, locale)
+    case 'timeout': return desktopT('confirmation.timeout', {}, locale)
+    case 'client_error': return desktopT('confirmation.clientError', {}, locale)
     default: return fallback
   }
 }

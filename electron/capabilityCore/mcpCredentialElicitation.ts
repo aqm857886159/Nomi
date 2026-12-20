@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { confirmationMessage, type ElicitationClient } from './mcpElicitation'
 import type { ResultLocale } from './mcpToolResults'
 
@@ -15,10 +16,7 @@ import type { ResultLocale } from './mcpToolResults'
 // What never happens in any branch: asking the model or the client for the key. `credentialEntry` is
 // stripped from every returned payload — the URL is single-use and already spent by then.
 //
-// Copy is authored here rather than through desktopT for two reasons: it is agent-facing protocol
-// prose (the capabilityCore convention, cf. mcpPlanTrust.ts), and electron/i18n.ts value-imports
-// `electron`, which the bare-Node MCP launcher's import closure forbids (mcpLauncherClosure.test.ts).
-// The credential PAGE is real UI and does go through desktopT — see credentialElicitationHttp.ts.
+// Import desktopStrings directly so the bare Node launcher never loads Electron.
 
 // The manual route names the button as it is actually labelled in the app (`modelSetup.addModel` /
 // `customApiTitle`). It used to say "添加连接" / "Add connection", which appears nowhere in the UI — an
@@ -27,50 +25,23 @@ import type { ResultLocale } from './mcpToolResults'
 const POLL_INTERVAL_MS = 1000
 const DEFAULT_WAIT_MS = 5 * 60 * 1000
 
-const L = (locale: ResultLocale, zh: string, en: string): string => (locale === 'en' ? en : zh)
-
 // 降级成「人工填 key」时，模型需要被明确告知**它这一步该做的是等**。不说清楚，它就会
 // 把「没成功」当成「再试一次」——2026-09-10 实测里同一个循环在花费确认那一关烧掉了三次白点。
-const WAIT_HINT = {
-  zh: '在人保存之前不要重复调用 connect_provider；要确认有没有存好，用 nomi_read（target=setup）看 credentialStatus 是不是 ready。',
-  en: ' Do not call connect_provider again while waiting; check nomi_read (target=setup) for credentialStatus "ready" instead.',
-}
-
 const COPY = {
-  ask: (locale: ResultLocale, name: string) => L(
-    locale,
-    `Nomi 需要「${name}」的 API 密钥。请打开这个 Nomi 本机页面填写——密钥只留在你的电脑上，不会经过这个对话。`,
-    `Nomi needs the API key for "${name}". Open this local Nomi page to enter it — the key stays on your computer and never passes through this conversation.`,
-  ),
-  declined: (locale: ResultLocale) => L(
-    locale,
-    '没拿到密钥：安全页被取消或超时了。要手动接入就打开 Nomi → 设置 → 模型 →「添加一个 AI 模型」，在那里保存 key，然后让我继续。',
-    'No key was received: the secure page was cancelled or timed out. To do it by hand, open Nomi → Settings → Models → "Add an AI model", save the key there, then ask me to continue.',
-  ),
-  manual: (locale: ResultLocale, name: string, opened: boolean) => L(
-    locale,
-    opened
-      ? `你的 AI 客户端不支持 MCP 的 URL 模式 elicitation。Nomi 窗口已经打开在接入「${name}」的页面，粘上 key 保存后让我继续。${WAIT_HINT.zh}`
-      : `Nomi 没在运行。请先打开 Nomi → 设置 → 模型 →「添加一个 AI 模型」，在那里保存「${name}」的 key，然后让我继续。${WAIT_HINT.zh}`,
-    opened
-      ? `Your AI client does not support MCP URL-mode elicitation. The Nomi window is open on the "${name}" setup page; paste the key, save it, then ask me to continue.${WAIT_HINT.en}`
-      : `Nomi is not running. Open Nomi → Settings → Models → "Add an AI model", save the key for "${name}" there, then ask me to continue.${WAIT_HINT.en}`,
-  ),
+  ask: (locale: ResultLocale, name: string) => desktopT('credential.ask', { name }, locale),
+  declined: (locale: ResultLocale) => desktopT('credential.declined', {}, locale),
+  manual: (locale: ResultLocale, name: string, opened: boolean) =>
+    desktopT(opened ? 'credential.manualOpen' : 'credential.manualClosed',
+      { name, waitHint: desktopT('credential.waitHint', {}, locale) }, locale),
   // A `decline` is NOT evidence that a human said no. Measured 2026-09-06 against Codex CLI 0.153.4,
   // which declares `elicitation:{form:{},url:{}}` and then answers url-mode requests with
   // `{"action":"decline"}` without ever showing the URL to anyone (openai/codex#11816). Reporting that
   // as "the secure page was cancelled or timed out" blamed the user for cancelling a page they never
   // saw — and it came back as a tool error, so the agent had nothing left to do. Say what is actually
   // known ("it did not open"), and keep the flow alive by handing back the same manual route.
-  notOpened: (locale: ResultLocale, name: string, opened: boolean) => L(
-    locale,
-    opened
-      ? `填写页没有在你的 AI 客户端里打开（有些客户端会直接拒掉这类链接，也可能是你取消了）。Nomi 窗口已经打开在接入「${name}」的页面，粘上 key 保存后让我继续。${WAIT_HINT.zh}`
-      : `填写页没有打开，且 Nomi 没在运行。请先打开 Nomi → 设置 → 模型 →「添加一个 AI 模型」，在那里保存「${name}」的 key，然后让我继续。${WAIT_HINT.zh}`,
-    opened
-      ? `The entry page did not open in your AI client (some clients refuse these links outright, or you may have cancelled it). The Nomi window is open on the "${name}" setup page; paste the key, save it, then ask me to continue.${WAIT_HINT.en}`
-      : `The entry page did not open and Nomi is not running. Open Nomi → Settings → Models → "Add an AI model", save the key for "${name}" there, then ask me to continue.${WAIT_HINT.en}`,
-  ),
+  notOpened: (locale: ResultLocale, name: string, opened: boolean) =>
+    desktopT(opened ? 'credential.notOpenedOpen' : 'credential.notOpenedClosed',
+      { name, waitHint: desktopT('credential.waitHint', {}, locale) }, locale),
 }
 
 type Ticket = { elicitationId: string; url: string; sessionId: string; display: { name: string } }

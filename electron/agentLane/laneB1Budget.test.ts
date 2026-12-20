@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { expect, it, vi } from 'vitest'
 import { createDesktopLaneInput } from './laneDesktopInput'
 const settings = vi.hoisted(() => ({ maxSpend: 12 as number | null }))
@@ -12,6 +13,7 @@ it('C45 · provider context carries authored prose but never projects a global s
     settings.maxSpend = limit
     const text = JSON.stringify(await input.providerContent(message))
     expect(text).toContain('文稿预算 ¥8')
-    expect(text).not.toMatch(/预算上限|¥12|¥0|来源：设置/)
+    expect(text).not.toContain(desktopT('run.budget', {}, 'zh-CN'))
+    expect(text).not.toMatch(/¥12|¥0|来源：设置/)
   }
 })

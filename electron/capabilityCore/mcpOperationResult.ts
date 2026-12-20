@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import type { ProductionDirectionCandidate } from '../productionRun/productionRunTypes'
 import { sanitizeCapabilityErrorText } from '../shared/agentCapabilities/capabilityErrorProjection'
 import { isSecretFieldName, redactKernel } from '../shared/redaction/redactKernel'
@@ -126,18 +127,17 @@ export function generationView(result: unknown, args: Row = {}, locale: ResultLo
   const maximum = 'maximumCost' in source ? source.maximumCost : challenge.maximumCost
   const amount = actual ?? maximum ?? total.knownSubtotal
   const unknown = Number(total.unknownShotCount ?? challenge.unknownShotCount ?? source.unknownShotCount) > 0
-  const en = locale === 'en'
-  const label = actual != null ? (en ? 'Spent' : '已花费') : maximum != null ? (en ? 'Max' : '上限') : (en ? 'Estimate' : '预估')
+  const label = actual != null ? desktopT('operation.spent', {}, locale) : maximum != null ? desktopT('operation.maximum', {}, locale) : desktopT('operation.estimate', {}, locale)
   const cost = typeof amount === 'number' && !(unknown && !amount)
-    ? [label, currency, amount, unknown ? (en ? '+ unpriced' : '+ 未知价') : ''].join(' ').trim()
-    : unknown || maximum === null || budget.actual === null ? (en ? 'Cost unknown' : '费用未知') : ''
+    ? [label, currency, amount, unknown ? desktopT('operation.unpriced', {}, locale) : ''].join(' ').trim()
+    : unknown || maximum === null || budget.actual === null ? desktopT('operation.unknownCost', {}, locale) : ''
   const status = operationState(source) || operationState(operation)
   const media = operationMedia(source)
   const link = str(source.openInNomi ?? value.openInNomi)
   const openInNomi = safeNomiDeepLink(link) || safeNomiDeepLink(`nomi://project/${projectId}/run/${operationId}`)
   const failed = ['failed', 'needs_attention'].includes(status)
   const message = sanitizeCapabilityErrorText(str(source.notice) || str(rec(source.recovery).message) || str(rec(source.error).message) || str(source.error))
-    || (failed ? (en ? 'Review the operation in Nomi before retrying.' : '请先在 Nomi 核查任务，再决定是否重试。') : '')
+    || (failed ? desktopT('operation.review', {}, locale) : '')
   const chips = [model, variant, mode, ratio, duration ? duration.replace(/s?$/, 's') : '', scalar(params.resolution), cost].filter(Boolean)
   return { projectId, operationId, model, mode, variant, aspectRatio: ratio, duration, cost, status, media, chips, message, openInNomi }
 }
@@ -151,10 +151,9 @@ export function operationOutcome(tool: string, args: Row, result: Row, locale: R
     data.leaseHandle = result.leaseHandle
   }
   const view = generationView(data, rec(projectData(args)), locale)
-  const en = locale === 'en'
   const preview = tool === 'nomi_operation_preview'
   const draft = tool === 'nomi_operation_plan'
-  const status = preview ? (en ? 'Preview' : '预览') : view.status || (draft ? (en ? 'Draft' : '草稿') : (en ? 'Status unknown' : '状态未知'))
+  const status = preview ? desktopT('operation.preview', {}, locale) : view.status || (draft ? desktopT('operation.draft', {}, locale) : desktopT('operation.unknownStatus', {}, locale))
   const next = view.status === 'succeeded' ? 'view_output'
     : ['failed', 'cancelled', 'needs_attention'].includes(view.status) ? 'review_in_nomi'
     : str(rec(data.started).nextAction ?? data.nextAction) || (draft ? 'preview' : preview ? 'request_gate' : args.phase === 'decide' ? 'execute' : 'observe')
@@ -163,8 +162,8 @@ export function operationOutcome(tool: string, args: Row, result: Row, locale: R
   const suggestion = [str(recommendation.label), str(recommendation.modeLabel), ...(Array.isArray(recommendation.reasons) ? recommendation.reasons : [])].filter(Boolean).join(' · ')
   const text = [
     [status, view.operationId].filter(Boolean).join(' · '), view.chips.join(' · '),
-    suggestion && (en ? 'Recommended · ' : '推荐 · ') + suggestion,
-    view.message, outputUrl, view.openInNomi, (en ? 'Next · ' : '下一步 · ') + next,
+    suggestion && desktopT('operation.recommended', {}, locale) + suggestion,
+    view.message, outputUrl, view.openInNomi, desktopT('operation.next', {}, locale) + next,
   ].filter(Boolean).join('\n')
   return { text, outcome: { ...data, ...view, kind: 'generation', outputUrl, nextActions: [next] } }
 }

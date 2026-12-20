@@ -2,6 +2,7 @@
 // 「Nomi 在后台时，等审批 / 失败 / 提交结果不明 / 完成 能被看见」——四类才打扰，其余一律不吵（样张陆幕）。
 // 本文件零 electron 依赖（可裸 node 单测）；发通知与聚焦在 productionNotificationsDesktop.ts。
 
+import { desktopT } from '../desktopStrings'
 import type { ProductionRun, RunEvent } from './productionRunTypes'
 import { projectGenerationRecovery, type GenerationRecoveryProjection } from '../capabilityCore/generationRecoveryProjection'
 
@@ -17,32 +18,20 @@ export type ProductionNotice = {
 
 type NoticeLocale = 'zh-CN' | 'en'
 
-const COPY: Record<string, { zh: [string, string]; en: [string, string] }> = {
-  attention: {
-    zh: ['Nomi · 制作需要处理', '有任务卡住了，点击查看失败原因与恢复动作'],
-    en: ['Nomi · Production needs attention', 'A job is stuck. Click to see the cause and recovery actions'],
-  },
-  submission_unknown: {
-    zh: ['Nomi · 提交结果不明', '需要你对账供应商任务，避免重复扣费'],
-    en: ['Nomi · Submission unknown', 'Reconcile the provider task to avoid double charges'],
-  },
-  gate: {
-    zh: ['Nomi · 等你确认', '制作在门前停着，点击查看并决定'],
-    en: ['Nomi · Waiting for your approval', 'Production is paused at a gate. Click to review and decide'],
-  },
-  completed: {
-    zh: ['Nomi · 制作完成', '成片与素材已保存到项目，点击查看'],
-    en: ['Nomi · Production complete', 'The final cut and assets are saved. Click to open'],
-  },
-}
+const COPY = {
+  attention: ['notice.attention.title', 'notice.attention.body'],
+  submission_unknown: ['notice.submission_unknown.title', 'notice.submission_unknown.body'],
+  gate: ['notice.gate.title', 'notice.gate.body'],
+  completed: ['notice.completed.title', 'notice.completed.body'],
+} as const
 
 function notice(kind: keyof typeof COPY, run: ProductionRun, locale: NoticeLocale, detail?: string, recovery?: GenerationRecoveryProjection): ProductionNotice {
-  const [title, fallbackBody] = locale === 'en' ? COPY[kind].en : COPY[kind].zh
+  const [title, fallbackBody] = COPY[kind]
   return {
     key: `${kind}:${run.runId}`,
     soundEvent: kind === 'completed' ? 'completed' : 'decision',
-    title,
-    body: detail?.trim() || fallbackBody,
+    title: desktopT(title, {}, locale),
+    body: detail?.trim() || desktopT(fallbackBody, {}, locale),
     target: { projectId: run.projectId, runId: run.runId },
     ...(recovery ? { recovery } : {}),
   }

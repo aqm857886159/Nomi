@@ -1,8 +1,8 @@
+import { desktopT, type DesktopTranslationKey } from "../desktopStrings";
+
 export type ResultLocale = "zh-CN" | "en";
 
 export type ResultFormatContext = { locale: ResultLocale };
-
-export const L = (ctx: ResultFormatContext, zh: string, en: string): string => (ctx.locale === "en" ? en : zh);
 
 export function str(value: unknown): string {
   return typeof value === "string" ? value : "";
@@ -24,15 +24,15 @@ export function truncate(text: string, max = 40): string {
 }
 
 /** B3：信任档位人话标签（合同/状态/改档转述都用这一处）。 */
-const TRUST_LABEL: Record<string, { zh: string; en: string }> = {
-  key_confirm: { zh: "关键确认（默认，五门全开）", en: "key confirmations (default; all gates on)" },
-  budget_only: { zh: "只管钱（跳过创意与样片门）", en: "budget only (skips creative + sample gates)" },
-  confirm_all: { zh: "全程确认（每镜提交前都停）", en: "confirm everything (stops before each shot)" },
+const TRUST_LABEL: Record<string, DesktopTranslationKey> = {
+  key_confirm: "trust.key_confirm",
+  budget_only: "trust.budget_only",
+  confirm_all: "trust.confirm_all",
 };
 
 export function trustLabel(ctx: ResultFormatContext, level: string): string {
   const hint = TRUST_LABEL[level] || TRUST_LABEL.key_confirm;
-  return L(ctx, hint.zh, hint.en);
+  return desktopT(hint, {}, ctx.locale);
 }
 
 export type ToolOutcome = {

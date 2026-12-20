@@ -208,6 +208,22 @@ function declarationName(node) {
   return `<${ts.SyntaxKind[node.kind]}>`
 }
 
+// 桌面词典与 src/i18n/locales 一样是纯数据，但与取词函数同文件。
+// 只扣除两张表内的静态文案，函数、计算属性和其它代码仍受原上限约束。
+function excludeDesktopCopy(node, codeLines, starts) {
+  if (!ts.isVariableStatement(node)) return
+  const dict = node.declarationList.declarations.find(d => d.name.getText() === 'desktopTranslations')?.initializer
+  if (!dict || !ts.isAsExpression(dict) || !ts.isObjectLiteralExpression(dict.expression)) return
+  for (const locale of dict.expression.properties) {
+    if (!ts.isPropertyAssignment(locale) || !ts.isObjectLiteralExpression(locale.initializer)) continue
+    if (!['zh-CN', 'en'].includes(locale.name.text)) continue
+    for (const entry of locale.initializer.properties) {
+      if (!ts.isPropertyAssignment(entry) || !ts.isStringLiteral(entry.name) || !ts.isStringLiteral(entry.initializer)) continue
+      for (let i = lineAt(starts, entry.getStart()); i <= lineAt(starts, entry.end); i++) codeLines.delete(i)
+    }
+  }
+}
+
 function topDeclarations(formatted, relativePath, codeLines, starts) {
   const jsx = JSX_RE.test(relativePath)
   const js = JS_RE.test(relativePath)
@@ -220,6 +236,7 @@ function topDeclarations(formatted, relativePath, codeLines, starts) {
   const declarations = []
   for (const node of sourceFile.statements) {
     if (ts.isImportDeclaration(node) || ts.isImportEqualsDeclaration(node) || ts.isExportDeclaration(node)) continue
+    if (relativePath === 'electron/desktopStrings.ts') excludeDesktopCopy(node, codeLines, starts)
     const start = lineAt(starts, node.getStart(sourceFile))
     const end = lineAt(starts, node.end)
     const lines = [...codeLines].filter((line) => line >= start && line <= end).length
