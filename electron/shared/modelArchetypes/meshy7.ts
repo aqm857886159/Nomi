@@ -1,9 +1,5 @@
-import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
 import { enumOptions } from "./enumLabels";
-
-const options = (values: Array<string | number>): ModelParameterControl["options"] =>
-  values.map((value) => ({ value, label: String(value) }));
 
 export const MESHY_7_ARCHETYPE: ModelArchetype = {
   id: "meshy-7",

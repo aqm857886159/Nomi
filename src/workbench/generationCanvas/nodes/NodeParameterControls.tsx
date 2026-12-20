@@ -34,7 +34,6 @@ import {
   isImportedComfyWorkflowModel,
   isParameterControl,
   nodeSelectedModelAddress,
-  readMeta,
   parameterControlRole,
   resultPreviewUrl,
 } from './controls/parameterControlModel'
