@@ -133,8 +133,12 @@ export function estimateFixtureTokens(text) {
   return cjk + Math.ceil((value.length - cjk) / 4)
 }
 
+function promptTokensOf(body) {
+  return estimateFixtureTokens(JSON.stringify({ messages: body?.messages ?? body?.input ?? [], tools: body?.tools ?? [] }))
+}
+
 export function measuredFixtureUsage(body, reply) {
-  const prompt = estimateFixtureTokens(JSON.stringify({ messages: body?.messages ?? [], tools: body?.tools ?? [] }))
+  const prompt = promptTokensOf(body)
   const batch = reply?.type === 'batch' ? JSON.stringify(reply.calls) : ''
   const spoken = batch + `${reply?.reasoning ?? ''}${reply?.text ?? ''}${reply?.type === 'tool' ? `${reply.name}${JSON.stringify(reply.args)}` : ''}`
   const completion = Math.max(1, estimateFixtureTokens(spoken))
@@ -145,10 +149,12 @@ const NOW = '2026-08-26T00:00:00.000Z'
 
 /** Text-only matching helper: never copies image data URLs into expectation diagnostics. */
 export function flattenRequestText(body) {
-  return (Array.isArray(body?.messages) ? body.messages : []).flatMap((message) => {
+  const messages = body?.messages ?? body?.input
+  if (typeof messages === 'string') return messages
+  return (Array.isArray(messages) ? messages : []).flatMap((message) => {
     if (typeof message?.content === 'string') return [message.content]
     return (Array.isArray(message?.content) ? message.content : [])
-      .filter((part) => part?.type === 'text' && typeof part.text === 'string')
+      .filter((part) => ['text', 'input_text', 'output_text'].includes(part?.type) && typeof part.text === 'string')
       .map((part) => part.text)
   }).filter(Boolean).join('\n')
 }
@@ -312,18 +318,52 @@ function frame(state, delta, finishReason = null, usage) {
   })}\n\n`
 }
 
+function streamHeaders(response) {
+  response.writeHead(200, {
+    'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive',
+  })
+}
+
 function beginStream(state) {
   if (state.started) return ''
   state.started = true
-  state.response.writeHead(200, {
-    'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive',
-  })
+  streamHeaders(state.response)
   return frame(state, { role: 'assistant', content: '' })
+}
+
+// 单发文本：流的终态和非流式 JSON 用同一份消息和用量，按实际请求的路径选协议。
+function sendResponsesText(state, reply) {
+  if (reply.type !== 'text' || reply.reasoning) throw new Error('Responses fixture only supports plain text replies')
+  const { response, id, model } = state
+  const usage = state.usage?.(reply) ?? FIXTURE_USAGE
+  const item = {
+    id: `msg_${id}`, type: 'message', role: 'assistant', status: 'completed',
+    content: [{ type: 'output_text', text: reply.text, annotations: [] }],
+  }
+  const base = { id, object: 'response', model }
+  const completed = {
+    ...base, status: 'completed', output: [item],
+    usage: {
+      input_tokens: usage.prompt_tokens, input_tokens_details: usage.prompt_tokens_details,
+      output_tokens: usage.completion_tokens, total_tokens: usage.total_tokens,
+    },
+  }
+  if (!state.stream) return jsonResponse(response, 200, completed)
+  streamHeaders(response)
+  let sequence = 0
+  const event = (type, fields) => response.write(`event: ${type}\ndata: ${JSON.stringify({ type, sequence_number: sequence++, ...fields })}\n\n`)
+  event('response.created', { response: { ...base, status: 'in_progress', output: [] } })
+  event('response.output_item.added', { output_index: 0, item: { ...item, status: 'in_progress', content: [] } })
+  event('response.output_text.delta', { output_index: 0, content_index: 0, item_id: item.id, delta: reply.text })
+  event('response.output_item.done', { output_index: 0, item })
+  event('response.completed', { response: completed })
+  response.end()
 }
 
 function sendReply(state, reply) {
   if (!canWrite(state.response)) return
   if (reply.type === 'http-error') { jsonResponse(state.response, reply.status, reply.json); return }
+  if (state.responses) return sendResponsesText(state, reply)
   let wire = beginStream(state)
   if (reply.reasoning) wire += frame(state, { reasoning_content: reply.reasoning })
   if (reply.type === 'hold') {
@@ -543,14 +583,16 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
           : { id: taskQuery[1], status: 'completed', result: { videos: [{ url: [`${fixtureOrigin}${videoResultPath}`] }] } } })
         return
       }
-      if (holdTasks) { jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'processing' } }); return }
+      if (holdTasks) { jsonResponse(response, 200, { code: 200, data: { id: taskQuery[1], status: 'processing', progress: task.progress } }); return }
       jsonResponse(response, 200, { code: 200, data: {
         id: taskQuery[1], status: 'completed',
         result: { images: [{ id: taskQuery[1], url: [task.behavior?.inlineResult ? `data:image/jpeg;base64,${imageBytes.toString('base64')}` : `${fixtureOrigin}/fixture/${task.behavior?.corruptResult ? 'corrupt' : 'image'}.jpg`], filename: 'fixture.jpg' }] },
       } })
       return
     }
-    if (record.path === '/v1/chat/completions') requests.push(record)
+    const responses = record.path === '/v1/responses'
+    const textRequest = responses || record.path === '/v1/chat/completions'
+    if (textRequest) requests.push(record)
     else if (record.path === '/v1/images/generations' || record.path.startsWith('/higgsfield-ai/')) {
       record.resultUrl = `${fixtureOrigin}/fixture/image.jpg`
       images.push(record)
@@ -661,21 +703,25 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       jsonResponse(response, 200, { request_id: taskId, status: 'queued' })
       return
     }
-    if (record.path !== '/v1/chat/completions') {
+    if (!textRequest) {
       rejectRequest(record, response, `Unexpected route: ${request.method} ${record.path}`)
       return
     }
     // 真供应商的上下文窗口：一次请求的输入超过它就整条回 400（与 OpenAI 兼容端点的措辞一致，pi 据此判「上下文溢出」）。
     // 用户反馈「Assistant request exceeded the context window」就是这条路；夹具不设窗口时永远不会复现它。
     if (contextLimitTokens) {
-      const promptTokens = estimateFixtureTokens(JSON.stringify({ messages: record.body?.messages ?? [], tools: record.body?.tools ?? [] }))
+      const promptTokens = promptTokensOf(record.body)
       if (promptTokens > contextLimitTokens) {
         record.contextOverflow = promptTokens
         jsonResponse(response, 400, { error: { message: `Requested token count exceeds the model's maximum context length of ${contextLimitTokens} tokens (this request: ${promptTokens}).`, code: 'context_length_exceeded', type: 'invalid_request_error' } })
         return
       }
     }
-    const measure = usage === 'measured' ? { usage: (reply) => measuredFixtureUsage(record.body, reply) } : {}
+    const state = {
+      response, started: false, responses, stream: record.body?.stream, model: record.body?.model ?? FIXTURE_TEXT_MODEL,
+      id: `${responses ? 'resp' : 'chatcmpl'}-fixture-${requests.length}`,
+      usage: usage === 'measured' ? (reply) => measuredFixtureUsage(record.body, reply) : undefined,
+    }
     const expectation = expectations.find((entry) => !entry.consumed && entry.match(record.body, record))
     if (!expectation) {
       const responder = standing.find((entry) => entry.match(record.body, record))
@@ -684,7 +730,7 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
         record.standing = responder.label
         const reply = typeof responder.reply === 'function' ? responder.reply(record.body, record) : responder.reply
         validateReply(reply, false)
-        sendReply({ response, started: false, model: record.body?.model ?? FIXTURE_TEXT_MODEL, id: `chatcmpl-fixture-${requests.length}`, ...measure }, reply)
+        sendReply(state, reply)
         return
       }
       rejectRequest(record, response, 'Unexpected text request: no unconsumed expectation matched')
@@ -692,7 +738,6 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
     }
     expectation.consumed = true
     record.expectation = expectation.label
-    const state = { response, started: false, model: record.body?.model ?? FIXTURE_TEXT_MODEL, id: `chatcmpl-fixture-${requests.length}`, ...measure }
     expectation.state = state
     response.once('close', () => { expectation.state = undefined })
     expectation.resolveReceived(record)
@@ -771,6 +816,8 @@ export async function createAgentRuntimeFixture({ rootDir, settingsDir, generati
       },
       /** 供应商那边出片了：此后每次查询都回 completed + 真 mp4 的地址。 */
       releaseVideos() { videosHeld = false },
+      taskPolls(taskId) { return tasks.get(taskId)?.polls ?? 0 },
+      setTaskProgress(taskId, progress) { tasks.get(taskId).progress = progress },
       /** 每个视频任务被查询过几次（证「宿主一直在问」而不是停手了）。 */
       videoTaskPolls() { return [...tasks.values()].filter((task) => task.kind === 'video').map((task) => task.polls ?? 0) },
       /** 设逐笔的失败注入（见 `mediaBehavior` 的注释）；传 null 回到缺省。 */
