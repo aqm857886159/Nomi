@@ -37,7 +37,7 @@ export { deriveShotPrice } from "../shared/contracts/shotPricingRule";
 export function ledgerShotPriceOf(price: VendorPricePreview | null): ShotPrice {
   // 本机跑（本地 ComfyUI）：已知不要钱，账本记 0（不是「未知」）。
   if (price?.kind === "local") return { known: true, amount: 0 };
-  if (!price || price.kind === "unknown" || price.origin !== "catalog") return { known: false };
+  if (!price || price.kind === "unknown" || price.kind === "rough" || price.origin !== "catalog") return { known: false };
   const amount = price.credits;
   return amount !== undefined && Number.isFinite(amount) ? { known: true, amount } : { known: false };
 }
