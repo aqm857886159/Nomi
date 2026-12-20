@@ -83,4 +83,3 @@ export const generationNodeExecutor: GenerationNodeExecutor = async (node, conte
   throw new Error(`${node.kind} generation is not implemented yet`)
 }
 
-export const placeholderGenerationNodeExecutor = generationNodeExecutor

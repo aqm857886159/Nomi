@@ -157,7 +157,7 @@ function displayUnderCursor(): Electron.Display {
   return screen.getDisplayNearestPoint(point);
 }
 
-export type ScreenshotCapture = {
+type ScreenshotCapture = {
   /** 整屏原图（nomi-local:// 项目素材）。选区在渲染层做（见 ScreenshotCropOverlay）。 */
   url: string;
   width: number;

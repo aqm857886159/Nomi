@@ -9,7 +9,7 @@ import type { AdapterRunStage } from "../shared/contracts/providerAdapterContrac
 import type { ProviderAdapterCompilation, ProviderAdapterDraft, ProviderAdapterRunInput } from "./types";
 import { validateProviderAdapterDraft } from "./validator";
 
-export async function compileMediaModels(input: {
+async function compileMediaModels(input: {
   connection: LoadedConnection;
   models: readonly Model[];
   docs: DiscoveredDocs;

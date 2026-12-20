@@ -16,7 +16,7 @@ type CompilerCandidate = { vendorKey: string; modelKey: string; languageModel: C
  * 阶段只需要知道「有没有」——没有就把待编译的输入交回给驱动 Agent 自己编（B 路）。
  * 两处各写一遍必然漂移成「界面说没有、跑起来又有」。
  */
-export function compilerLanguageModelCandidates(connection?: LoadedConnection): CompilerCandidate[] {
+function compilerLanguageModelCandidates(connection?: LoadedConnection): CompilerCandidate[] {
   const state = readCatalog();
   const availability = createCatalogAvailability(state);
   const candidates: CompilerCandidate[] = [];

@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { libtv } from './alternatives/libtv.mjs'
 import { contentByLocale } from './content.mjs'
+import { note } from './note.mjs'
 import { libraryGroups, publicModels } from './library/data.mjs'
 import { renderBreadcrumbs } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
@@ -187,11 +188,11 @@ function renderSources(locale, page) {
   const urls = libtvSources()
   const links = urls.map((url) => `<li><a href="${escapeAttr(url)}" ${externalAttrs}>${escapeText(pathOf(url))}</a></li>`).join('')
   const head = locale === 'zh-CN' ? `${page.sourcesLabel}（${libtv.checkedOn} 核对）` : `${page.sourcesLabel} (checked ${libtv.checkedOn})`
-  return `<footer class="alt-foot" data-board="alt.sources">
+  return `<footer class="alt-sources-box" data-board="alt.sources">
   <p class="alt-sources-head">${escapeText(head)}</p>
   <ul class="alt-sources">${links}</ul>
-  <p>${escapeText(page.staleNote)}</p>
-  <p data-board="alt.trademark">${escapeText(page.trademark)}</p>
+  ${note(escapeText(page.staleNote))}
+  ${note(escapeText(page.trademark), 'data-board="alt.trademark"')}
 </footer>`
 }
 
@@ -224,7 +225,7 @@ export function renderAlternativesPage(siteData, locale, runtimeFacts, { routes 
       ${renderBreadcrumbs(crumbs, locale)}
       <h1 class="display alt-title" data-board="alt.hero">${escapeText(page.title)}</h1>
       <div class="alt-answer" data-board="alt.answer"><p class="alt-label">${escapeText(page.answerLabel)}</p><p>${escapeText(answerText(locale, facts))}</p></div>
-      <p class="alt-checked">${escapeText(checkedLine)}</p>
+      ${note(escapeText(checkedLine))}
     </header>
     <section aria-labelledby="alt-table-title" data-board="alt.table">
       <h2 id="alt-table-title">${escapeText(page.tableTitle)}</h2>
@@ -288,7 +289,6 @@ const altCss = `
 .alt-answer { padding: 20px 24px; border-radius: var(--radius-lg); background: var(--paper); border: 1px solid var(--line-strong); display: flex; flex-direction: column; gap: 8px; }
 .alt-answer p { margin: 0; font-size: 18px; line-height: 1.75; }
 .alt-answer .alt-label { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.14em; color: var(--ink-3); }
-.alt-checked { margin: 0; font-size: 14px; color: var(--ink-3); }
 .alt-page h2 { margin: 0 0 20px; font-size: clamp(26px, 3vw, 36px); line-height: 1.25; }
 .alt-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-lg); }
 .alt-scroll table { width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px; text-align: left; }
@@ -310,8 +310,8 @@ const altCss = `
 .alt-go { border-top: 1px solid var(--line); padding-top: 40px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between; }
 .alt-go h2 { margin: 0; flex: 1 1 420px; }
 .alt-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-.alt-foot { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--ink-3); max-width: 60em; }
-.alt-foot p { margin: 0; }
+.alt-sources-box { display: flex; flex-direction: column; gap: 8px; max-width: 60em; }
+.alt-sources-box p { margin: 0; }
 .alt-sources { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; }
 .alt-sources a { color: var(--ink-3); overflow-wrap: anywhere; }
 @media (max-width: 560px) { .alt-wrap { gap: 48px; } .alt-answer { padding: 16px; } .alt-answer p { font-size: 16px; } .alt-card { padding: 18px; } }

@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      electron:
+        patterns: ["electron"]
+      minor-and-patch:
+        patterns: ["*"]
+        exclude-patterns: ["electron"]
+        update-types: ["minor", "patch"]

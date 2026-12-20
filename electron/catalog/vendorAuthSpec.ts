@@ -55,7 +55,7 @@ export function connectionAuthSpec(input: {
  * 找：root 那条优先（它就是第一条连接），没有 root 时退回族里的第一条兄弟连接。
  * 拿得到连接名的调用点该用 `resolveConnectionVendorKey`，它答得更准。
  */
-export function savedVendorForBaseUrl(baseUrl: string): Vendor | undefined {
+function savedVendorForBaseUrl(baseUrl: string): Vendor | undefined {
   if (!baseUrl) return undefined;
   const vendors = readCatalog().vendors;
   const root = resolveHostVendorKey({ baseUrl });

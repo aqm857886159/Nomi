@@ -18,7 +18,7 @@ export function laneModelReadSpec(): LaneToolSpec {
 }
 
 /** pi 工具形状（描述取首句进 schema，全文进系统提示词——与 `laneTools.mts` 同一条纪律）。 */
-export const laneModelReadDefinition = (() => {
+const laneModelReadDefinition = (() => {
   const spec = laneModelReadSpec();
   return {
     name: spec.name, label: 'Models',

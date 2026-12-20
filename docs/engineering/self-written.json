@@ -291,10 +291,6 @@
       "reason": "内置供应商身份：我们策展过的那批供应商的稳定标识"
     },
     {
-      "path": "electron/shared/providerAdapterContract*",
-      "reason": "供应商适配契约：各家生成供应商 API 差异的统一声明"
-    },
-    {
       "path": "electron/shared/integrationContract*",
       "reason": "接入契约：用户接入新供应商 / 模型时的领域声明"
     },
@@ -3024,6 +3020,26 @@
       ],
       "whyNotIntegrated": "领域约束：我们的运行时是 pi lane，不是 AI SDK 的传输层；pi 的状态指示绑在终端 Loader 上、未导出，且没有「等你确认（Ask / Spend 卡）」这一态——那是 Nomi 按镜头花钱的审批闸（不在 pi 快照里）。AI SDK 的 status 没有工具 / 看结果 / 重试 / 已停止。判据照 pi 自己的 Working / Retry 两态取同样的事实（operation 的 streamingMessage / runningTools / retry），只多出 Nomi 的等你与停止。",
       "revisitWhen": "pi 包导出与界面无关的回合状态投影时，换成直接读它"
+    },
+    {
+      "id": "own-surface-click",
+      "capability": "容器（行 / 卡片）onClick 判「点击是否真落在自己 DOM 里且不在行内控件上」：DOM 包含关系 + 一份控件选择器，替换五处手写标签名单",
+      "status": "justified",
+      "paths": [
+        "src/design/ownSurfaceClick.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React 官方 createPortal 说明：portal 内事件按 React 树冒泡到祖先，需用 currentTarget.contains(target) 自行区分",
+          "source": "https://react.dev/reference/react-dom/createPortal"
+        },
+        {
+          "name": "Radix / React Aria 的 Press 事件：只管控件自身的按压，不提供「容器判点击是否落在自己 DOM」",
+          "source": "https://react-spectrum.adobe.com/react-aria/usePress.html"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：分镜行同时是选中目标与一堆内嵌控件和 portal 菜单的宿主，需要一个判定入口让全仓容器共用；现成库只管单个控件的按压，没有「容器点击落点」的等价物，函数仅十来行、零依赖。",
+      "revisitWhen": "React 或 Radix 提供容器级「事件是否来自自身 DOM 子树」的原生判定时替换"
     }
   ]
 }

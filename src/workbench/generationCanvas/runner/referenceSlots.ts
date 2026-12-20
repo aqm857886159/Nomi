@@ -21,14 +21,14 @@ import { asUrl, findNodeResultUrl } from './referenceUrl'
 import { ARRAY_REFERENCE_SLOT_FIELD_PREFIX } from '../agent/reconcile'
 import { isImageUploadSlot, listPlacementInputs, placeUploadedImages } from '../nodes/controls/referenceList'
 
-export type ReferenceFillOrigin =
+type ReferenceFillOrigin =
   | { type: 'edge'; sourceNodeId: string; semantic?: GenerationCanvasEdgeMode }
   | { type: 'upload' }
 
 /** resolved=已可用；pending-generation=连了边但源还没出图；pending-extraction=视频源待抽帧成首帧。 */
-export type ReferenceFillStatus = 'resolved' | 'pending-generation' | 'pending-extraction'
+type ReferenceFillStatus = 'resolved' | 'pending-generation' | 'pending-extraction'
 
-export type ReferenceFill = {
+type ReferenceFill = {
   position: number
   url: string | null
   status: ReferenceFillStatus
@@ -129,7 +129,7 @@ export function firstFrameEdgeSlot(slots: readonly ArchetypeReferenceSlot[]): Ar
  * 这个节点的参考区此刻按什么摆（三臂见 nodeReferenceLayout）：认得档案 → 这张画布上现算的方式；没档案 → 通用列表格；
  * 只有平铺参数的工作流 → 零格。参考行、落格、@、连线放不放得下都从这里拿摆法，不各自解析档案。
  */
-export function referenceLayoutOf(target: Pick<GenerationCanvasNode, 'id' | 'kind' | 'meta'>, graph: ModeGraph): ReferenceLayout {
+function referenceLayoutOf(target: Pick<GenerationCanvasNode, 'id' | 'kind' | 'meta'>, graph: ModeGraph): ReferenceLayout {
   const arm = nodeReferenceArm(target.meta)
   if (arm.kind === 'archetype') return effectiveArchetypeMode(arm.archetype, target, graph).mode
   return arm.kind === 'generic' ? genericReferenceLayout(target.kind) : DECLARED_ONLY_LAYOUT

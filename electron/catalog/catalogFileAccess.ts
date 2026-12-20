@@ -50,7 +50,7 @@ export function readCatalogFileBytes(): string | null {
 }
 
 /** 盘上那份比本应用新（装过新版又装回旧版）。读得出来、但一个字都不许改。 */
-export function catalogIsNewerOnDisk(outcome: ConfigFileReadResult<CatalogState>): number | null {
+function catalogIsNewerOnDisk(outcome: ConfigFileReadResult<CatalogState>): number | null {
   if (outcome.status !== "ok") return null;
   const version = outcome.value?.version;
   return typeof version === "number" && version > CURRENT_CATALOG_VERSION ? version : null;

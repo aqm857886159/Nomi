@@ -6,7 +6,7 @@ import type { ExecutionContractV1 } from "../capabilityCore/executionContract";
 
 export const PRODUCTION_GENERATION_AUTHORIZATION_VERSION = 1 as const;
 
-export type ProductionGenerationTargetEvidence =
+type ProductionGenerationTargetEvidence =
   | Readonly<{
       kind: "canvas-node";
       nodeId: string;
@@ -20,7 +20,7 @@ export type ProductionGenerationTargetEvidence =
       candidateRevision: number;
     }>;
 
-export type ProductionGenerationAuthorizationJobV1 = Readonly<{
+type ProductionGenerationAuthorizationJobV1 = Readonly<{
   jobId: string;
   shotId: string;
   attempt: number;

@@ -18,7 +18,7 @@ import { isCodeClassName } from "../shared/contracts/ipcInvokeFailure";
  * pi 那一侧（`agentLane` 经 `logging/logger`）编进去，而 `vendorHttp` 会把整个运行时拖进那份编译；
  * 两边相等由 `diskSafeFailure.test.ts` 在类型层钉死（漂了 tsc 当场红）。
  */
-export const VENDOR_FAILURE_CATEGORIES = ["auth", "balance", "quota", "input", "server", "network", "timeout", "unknown"] as const;
+const VENDOR_FAILURE_CATEGORIES = ["auth", "balance", "quota", "input", "server", "network", "timeout", "unknown"] as const;
 export type VendorFailureCategory = (typeof VENDOR_FAILURE_CATEGORIES)[number];
 
 /** 供应商失败落盘的全部字段。**没有字符串自由文本位**：加一个就等于把原话的口子开回来。 */
@@ -86,7 +86,7 @@ function readField(value: unknown, key: string): unknown {
 }
 
 /** 错误本身或它 cause 链上的结构化供应商错误（包装层带了 cause 时，事实照样找得回来）。 */
-export function vendorFailureFactsOf(error: unknown): VendorFailureFacts | null {
+function vendorFailureFactsOf(error: unknown): VendorFailureFacts | null {
   const seen = new Set<unknown>();
   let current: unknown = error;
   for (let depth = 0; depth < 8 && current && typeof current === "object" && !seen.has(current); depth += 1) {

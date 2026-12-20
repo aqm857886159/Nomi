@@ -14,11 +14,11 @@ type ProgressIdentity = Pick<GenerationNodeProgress, 'runId' | 'taskId' | 'taskK
   updatedAt?: number
 }
 /** 运行器（含轮询）的一报：只能写心跳那一栏。类型上没有 percent、没有供应商阶段。 */
-export type HeartbeatProgressInput = ProgressIdentity & { heartbeat: Omit<GenerationProgressHeartbeat, 'updatedAt'>; report?: never }
+type HeartbeatProgressInput = ProgressIdentity & { heartbeat: Omit<GenerationProgressHeartbeat, 'updatedAt'>; report?: never }
 /** 干活一方（供应商通道 / 本机处理）的一报：只能写报数那一栏。 */
-export type ReportProgressInput = ProgressIdentity & { report: Omit<GenerationProgressReport, 'updatedAt'>; heartbeat?: never }
+type ReportProgressInput = ProgressIdentity & { report: Omit<GenerationProgressReport, 'updatedAt'>; heartbeat?: never }
 /** 只带身份的一报（拿到任务号 / 声明取消路径），两栏都不碰。 */
-export type IdentityProgressInput = ProgressIdentity & { heartbeat?: never; report?: never }
+type IdentityProgressInput = ProgressIdentity & { heartbeat?: never; report?: never }
 export type NodeProgressInput = HeartbeatProgressInput | ReportProgressInput | IdentityProgressInput
 
 export type NodeRunRecordInput = Omit<GenerationNodeRunRecord, 'id' | 'startedAt' | 'updatedAt'> & {

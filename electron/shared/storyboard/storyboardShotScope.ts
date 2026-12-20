@@ -41,8 +41,6 @@ import type { ModelParameterControl } from '../videoCapabilities/types'
  * 且两条落地路径都没有绕过 resolver 直接铺 `shot.params`。
  */
 
-/** 画幅预设（整片画幅与行级覆盖共用一份；档案声明了别的档时按并集出，不拦供应商的自定义值）。 */
-export const ASPECT_OPTIONS: readonly string[] = ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3']
 
 /**
  * 一条整片级设置的登记。

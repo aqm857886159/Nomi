@@ -130,7 +130,6 @@ export type LanePart =
       readonly data: unknown
     })
 
-export type LanePartKind = LanePart['kind']
 
 /**
  * 一个数字的**三态**。三行（花费 / 上下文 / 推理）共用它，因为三行踩的是同一个坑：

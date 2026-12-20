@@ -20,7 +20,7 @@ function id(value: unknown, name: string): string {
   return normalized;
 }
 
-export const PROPOSAL_KINDS = new Set(["text", "image", "video", "audio", "model3d"]);
+const PROPOSAL_KINDS = new Set(["text", "image", "video", "audio", "model3d"]);
 export function proposalRejected(field: string, reason: string, repair: string): never {
   throw new Error(`propose rejected: ${field} ${reason}. ${repair}`);
 }

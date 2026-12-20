@@ -69,7 +69,6 @@ const loadLaneNativeDesktop = () => import('./laneNativeDesktop.mjs');
 
 export const LANE_RETRY_POLICY = Object.freeze({ enabled: true, maxRetries: 3, baseDelayMs: 1_000 } as const);
 export const LANE_MAX_MODEL_REQUESTS: number | undefined = undefined;
-export { LANE_REPEATED_FAILURE_BLOCK } from './laneRepeatedFailure.mjs';
 
 export interface LaneHandleWithObservations extends LaneHandle {
   orderObservations(): readonly LaneOrderObservation[];
