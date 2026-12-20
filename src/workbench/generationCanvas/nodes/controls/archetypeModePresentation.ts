@@ -13,7 +13,7 @@ export function archetypeModeParams(mode: ArchetypeMode): ModelParameterControl[
   return mode.params.map(localizeModelParameterControl)
 }
 
-export function localizeModelParameterControl(control: ModelParameterControl): ModelParameterControl {
+function localizeModelParameterControl(control: ModelParameterControl): ModelParameterControl {
   return {
     ...control,
     label: translateModelDisplayText(control.label),

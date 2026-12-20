@@ -1,6 +1,6 @@
 # 交付与评审（L2）：推送前快检 · CI 分层 · 交付身份 · 合并前检查
 
-> 从 CLAUDE.md 搬来（规则体系瘦身）。**用到时怎么保证看到**：`self-check.sh` 在用户消息含「合并 / merge / 收据 / verify-merged / preflight / 开 PR / 交工 / 推送」时注入【交付】块（带合并规矩要点与本文件指针）；CLAUDE.md 的「常用命令」一节也直接指向本文件；push 时 git 的 pre-push 钩子自动跑快检。
+> 从 CLAUDE.md 搬来（规则体系瘦身）。**用到时怎么保证看到**：`self-check.sh` 在用户消息含「合并 / merge / 收据 / verify-merged / preflight / 开 PR / 交工 / 推送」时注入【交付】块（带合并规矩要点与本文件指针）。
 > 详解在 `docs/engineering-rules.md` 的 R11 / R22；编排侧见 `docs/engineering/agent-orchestration-playbook.md` §19。
 
 ## 推送前只过快检，完整门岗以 CI 为准（R11 / R22）
@@ -13,7 +13,7 @@ CI 按风险面分层：contracts 始终跑（一次跑完全部门岗再汇总�
 
 ## 交付身份只走统一命令（R11）
 
-任务开始先跑 `delivery:preflight`；PR 合并后**立即**在 Git fetch 得到的真实 merge SHA 上跑 `delivery:verify-merged`：非纯文档的 merge 必须看到该 SHA 上 `Core Flow Smoke (empty)` / `(used)` 都是 success 才发收据（skipped / 缺席一律拒绝）。**合并规矩（2026-10-01 用户拍板；只由协调会话做，其他会话开 PR 后把号发给它、不自己合）**：CI 绿 + 扫描干净就合；**最多 3 个合并在等收据**（`quality-gate.yml` 按 SHA 分组，每个合并提交各跑一套），任何一个收据红了**立刻停止再合**，交人定修还是回滚（冒烟红了不自动回滚）。任务 commit、PR head、merge commit 与 tree 分开报告；禁止用 REST compare 文件列表重建 Git tree/commit，禁止把 `same-tree-different-commit` 叫成代码不匹配。
+任务开始先跑 `delivery:preflight`；PR 合并后**立即**在 Git fetch 得到的真实 merge SHA 上跑 `delivery:verify-merged`：非纯文档的 merge 必须看到该 SHA 上 `Core Flow Smoke (empty)` / `(used)` 都是 success 才发收据（skipped / 缺席一律拒绝）。**合并规矩（2026-10-01 用户拍板；只由协调会话做，其他会话开 PR 后把号发给它、不自己合）**：CI 绿 + 扫描干净就合；**等收据的合并有上限**（个数和名额怎么数只写在编排手册 §19.3），任何一个收据红了**立刻停止再合**，交人定修还是回滚（冒烟红了不自动回滚）。任务 commit、PR head、merge commit 与 tree 分开报告；禁止用 REST compare 文件列表重建 Git tree/commit，禁止把 `same-tree-different-commit` 叫成代码不匹配。
 
 ## 合并前检查：设计卡 + 独立验收（取代旧的交工前评审，R24 由 PR #223 保留）
 
@@ -25,6 +25,7 @@ CI 按风险面分层：contracts 始终跑（一次跑完全部门岗再汇总�
   - **改界面的 PR 认领拍板图清单**：路径推出「新界面 / 改交互」的 PR，`## 拍板图` 要么认领 `- <板名>: <元素 id>`，要么写 `- 不适用：<例外 id>：<具体理由>`；例外只认 `test-routing.json` 的 `evidenceJudgement.boardClaimExceptions` 里登记的（纯 bug 修复、只改单个元素的样子、纯内部改动），新增界面文件不许用例外。生效日同上，回滚也同上（删 `evidenceJudgement` 一节）。性能证据的新口径见 `perf-scenarios.md`。
   - **协调确认记录：合同文件默认全拦（合同类数据不能由 PR 自己批准，2026-10-22 用户拍板）**：合同文件——拍板板文件 `docs/design/boards/**/*.board.json` 和性能场景文件 `tests/perf/scenarios/*.json`——按 base 与 head 的**整份规范化内容**对比；先剥掉白名单字段，剩下的**任何差异**（新增、删除、板级字段如 decor / functionCensus / 设计来源 / stage、以后新加的任何字段、整个文件被删）都要协调确认，哈希绑整份规范化后的内容。白名单（PR 可以自己改、不用确认）：板 = 元素的 `status` / `assertion` / `owner`，加板级 `stage` 的**一种**前进（base 是已拍板阶段 approved / explored、head 是 built；其余 stage 变化都要确认，尤其是改成 approved——那代表用户拍板，只能来自确认记录）；场景 = `feature` / `scale` / `group` 描述字段 + `baseline` 的 `machine` / `date` / `commit`（含 baseline 的 median / p95 / runs / noisy 在内的其余全算政策）。**要确认的集合由真实 diff 构造，不看 PR 认领了什么、也不看是不是界面改动、有没有写 `## 拍板图` 一节**；认领只用来关联实现验收。判定一律用 base 的值，PR 要用自己的值，协调会话看过 PR head 上的内容后在本机跑 `node scripts/coord-approve.mjs --pr <号> --board <板名>` 或 `--perf <场景 id> [--note 说明]`（整张板 / 整个场景被删也是一条确认），往 `NOMI_COORD_APPROVALS` 指向的本机 JSONL 追加 `{pr, kind, name, sha256, at, note}`（sha256 是 PR head 上整份规范化内容的哈希，内容之后又改了一个字就对不上）。`merge-preflight` 没有匹配记录、环境变量没设、文件读不到都红，并打出该跑的命令；CI 读不到本机文件，只提示「待协调确认」。认领还要求每条至少一个合法元素 id；新增的生产 `.tsx`（文件状态 A，含 `src/design/components/**`）不许用例外，只改令牌 / 样式可以。CI 读报告 / 原始结果 / 清单统一用 PR head（`git show <headSha>:路径`，headSha 取事件里的 `pull_request.head.sha`）。跟进（不在本 PR）：「可信运行收据自动绑定的正常基线刷新」批量确认。
   - **ESLint 批量抑制的冻结数上涨同样要协调确认（2026-10-22 协调定）**：`eslint-suppressions.json` 里任一规则的冻结总数比 base 多（新开规则 / 扩大覆盖面把存量冻进来），协调看过 diff 后跑 `node scripts/coord-approve.mjs [--pr <号>] --suppressions`（还没开 PR 时不带 `--pr`，按本地 HEAD 算），哈希绑**上涨的那部分 diff**（每个文件 × 规则冻结数比 base 多的条目），之后再多冻一处就对不上；只减少、改名搬家（总数不变）不用确认。推送前 `lint:changed` 与 `merge-preflight` 读本机记录，没有就红；CI 只提示「待协调确认」。
+- **评审方的合并条件**：发成被评审 PR 上的评论，协调把结论写进决策账本。
 - **协调会话合并前跑** `node scripts/merge-preflight.mjs <PR 号>`：按路径判是否四类、查卡格是否填全、查独立验收、修逃逸 bug 时查带 `detected_by` 的根因合同；碰到规则 / 门岗文件（CLAUDE.md、rules.json、`scripts/check-*`、门岗基线、workflow 等）时正文「碰到的规则与门岗」一节必须逐个点名、整文件删除写「删除：理由」，逃逸账本条目不许消失（#1032 用旧分支回退 #1031 后加）；**路径推出「花钱」类的 PR 还查真付费证据行**（见下文「花钱路径的真实验收」，2026-10-16 起）。脚本只打印结论，不合并。
 
 ## 用户可见改动的验收交付：一页体验成绩单 + 真截图（2026-09-29 用户拍板；2026-10-21 起入口改为成绩单）

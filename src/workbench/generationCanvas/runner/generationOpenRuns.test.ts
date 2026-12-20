@@ -5,6 +5,7 @@ import { recoverNodeResult } from './recoverTaskActions'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { confirmAndRunNode } from './generationRunController'
+import { batchPlacement } from '../components/batchPlacement'
 import { confirmAndRunPlan } from '../components/batchPlanPreview'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { useGenerationQueueStore } from './generationQueueStore'
@@ -62,7 +63,7 @@ it('F6: batch confirmation excludes every open target, including cost rows and c
  // 本地还当它空闲（可找回的本地态生成范围早就不给勾）、主进程那边它的出价还开着：这道兜底认主进程。
  const id = store().addNode({ kind: 'image', prompt: 'same shot' }).id;const other = store().addNode({ kind: 'image', prompt: 'other' }).id
  calls.open.mockImplementation(async ({ nodeId }) => nodeId === other ? [] : [{ nodeId: id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason: 'in_flight', hasTaskId: false }])
- await confirmAndRunPlan(planOfWaves([[id, other]]), { initiator: 'user' })
+ await confirmAndRunPlan(planOfWaves([[id, other]]), { placement: batchPlacement({ kind: 'selection', nodeIds: [id, other] }), initiator: 'user' })
  expect(calls.consent.mock.calls[0][0].shots.map((shot: { nodeId: string }) => shot.nodeId)).toEqual([other])
  expect(calls.execute.mock.calls.map(([node]) => node.id)).toEqual([other])
  expect(calls.notify.mock.calls.some(([note]) => note.reason === 'generation-failed')).toBe(false)

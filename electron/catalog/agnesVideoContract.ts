@@ -20,7 +20,7 @@ function urls(value: unknown, key: string): string[] {
   return value as string[];
 }
 
-export function normalizeAgnesVideo20(body: unknown): unknown {
+function normalizeAgnesVideo20(body: unknown): unknown {
   if (!isJsonRecord(body)) return body;
   const normalized = { ...body };
   for (const key of ["width", "height", "num_frames", "frame_rate", "num_inference_steps", "seed"]) {

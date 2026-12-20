@@ -14,7 +14,7 @@ const MAX_DISMISSED = 20;
 type Pending = Readonly<{ fromVersion: string; toVersion: string; notes: readonly VersionNotes[] }>;
 
 /** 同意更新且已下载好、还没装上的那一版：下次启动时据此重新设好「退出时安装」。 */
-export type PendingInstall = Readonly<{ version: string; file: string }>;
+type PendingInstall = Readonly<{ version: string; file: string }>;
 
 type Persisted = {
   version: 1;

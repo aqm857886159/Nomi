@@ -20,7 +20,7 @@ import { readConnectorPrefs, writeConnectorPrefs } from "./connectorPrefsStore";
 import { TIKHUB_CONNECTOR_ID, TIKHUB_HOST_PRIMARY, TIKHUB_HOST_ACCELERATED, TIKHUB_HOSTS } from "./tikhubHosts";
 
 // 手动线路模式的单一 owner 在中立契约层（跨进程共用）；这里只 re-export 给同目录消费者。
-export { TIKHUB_ROUTE_MODES, type TikhubRouteMode };
+export { type TikhubRouteMode };
 
 /** 免费健康探测路径（无鉴权、不计费；见文件头 R5 对账）。 */
 const HEALTH_PATH = "/api/v1/health/check";

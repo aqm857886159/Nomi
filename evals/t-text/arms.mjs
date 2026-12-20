@@ -83,9 +83,9 @@ export function measureArms() {
       if (!output.toString().trim()) throw new Error('Empty SessionStart: ' + name)
       return [name, output.length]
     }))
-    for (const file of ['scripts/gen-agents-md.mjs', 'CLAUDE.md', 'AGENTS.md']) {
+    for (const file of ['scripts/gen-agents-md.mjs', 'docs/engineering/rule-homes.json', 'CLAUDE.md', 'AGENTS.md']) {
       fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
-      fs.copyFileSync(path.join(file.startsWith('scripts/') ? root : assets, file), path.join(dir, file))
+      fs.copyFileSync(path.join(file.startsWith('scripts/') || file.startsWith('docs/') ? root : assets, file), path.join(dir, file))
     }
     run(process.execPath, [path.join(dir, 'scripts/gen-agents-md.mjs'), '--check'])
     run('bash', ['-n', path.join(assets, hook)])

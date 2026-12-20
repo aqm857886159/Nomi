@@ -1,7 +1,7 @@
 import getStroke from 'perfect-freehand'
 
 export type PointerPoint = [number, number, number]
-export type StrokeOutlinePoint = [number, number]
+type StrokeOutlinePoint = [number, number]
 
 export function normalizePointerPoint(x: number, y: number, pressure?: number): PointerPoint {
   const normalizedPressure = pressure && pressure > 0 ? pressure : 0.5
@@ -9,7 +9,7 @@ export function normalizePointerPoint(x: number, y: number, pressure?: number): 
   return [Number(x.toFixed(2)), Number(y.toFixed(2)), Number(normalizedPressure.toFixed(2))]
 }
 
-export function getSvgPathFromStroke(points: StrokeOutlinePoint[]): string {
+function getSvgPathFromStroke(points: StrokeOutlinePoint[]): string {
   if (points.length < 4) {
     return ''
   }

@@ -68,7 +68,7 @@ export type CertificationMediaEvidence = {
   }>;
 };
 
-export type CertificationMediaLimits = {
+type CertificationMediaLimits = {
   maxBytes?: number;
   fetchTimeoutMs?: number;
   decoderTimeoutMs?: number;
@@ -150,17 +150,11 @@ const DEFAULT_LIMITS: Record<CertificationMediaKind, Required<CertificationMedia
 const DEFAULT_PROCESS_STDOUT_LIMIT = 256 * 1024;
 const DEFAULT_PROCESS_STDERR_LIMIT = 64 * 1024;
 
-export function defaultCertificationMediaRoot(): string {
+function defaultCertificationMediaRoot(): string {
   const suffix = typeof process.getuid === "function" ? String(process.getuid()) : String(process.pid);
   return path.join(os.tmpdir(), `nomi-certification-media-${suffix}`);
 }
 
-export async function recoverCertificationMediaStorage(): Promise<number> {
-  const root = defaultCertificationMediaRoot();
-  await mkdir(root, { recursive: true, mode: 0o700 });
-  await assertTrustedCertificationRoot(root);
-  return retryCertificationCleanup(root);
-}
 
 function resolvedLimits(input: CertificationMediaInput): Required<CertificationMediaLimits> {
   const defaults = DEFAULT_LIMITS[input.expectedKind];

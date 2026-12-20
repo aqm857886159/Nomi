@@ -9,8 +9,8 @@ import { writeJsonFileAtomic } from "../jsonFile";
 import { classifyUpstreamTaskStatus } from "../shared/taskStatus";
 import { createProductionRunLock, ProductionRunLockBusyError, type ProductionRunLockLease } from "./productionRunLock";
 
-export const RUNTIME_ENVELOPE_SCHEMA_VERSION = 1 as const;
-export type RuntimeEnvelopeState = "sealed" | "provider_accepted" | "submitted_unknown" | "materialized";
+const RUNTIME_ENVELOPE_SCHEMA_VERSION = 1 as const;
+type RuntimeEnvelopeState = "sealed" | "provider_accepted" | "submitted_unknown" | "materialized";
 
 export type ProductionRunRuntimeEnvelope = {
   schemaVersion: typeof RUNTIME_ENVELOPE_SCHEMA_VERSION;

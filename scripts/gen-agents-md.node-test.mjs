@@ -15,7 +15,7 @@ test('当前仓库 CLAUDE.md 在 UTF-8 字节预算之内且与 AGENTS.md 同步
   assert.equal(runCli(['--check'], repoRoot), 0)
 })
 
-test('必红：CLAUDE.md 超过 10273 字节时默认生成与 --check 均报错阻断；刚好 10273 字节放行', () => {
+test('必红：CLAUDE.md 超过 rule-homes.json 登记的字节上限时默认生成与 --check 均报错阻断；刚好等于上限放行', () => {
   const dir = makeTempDir('nomi-agents-cap-')
   const writePair = (claudeText, agentsText = generate(claudeText)) => {
     fs.writeFileSync(path.join(dir, 'CLAUDE.md'), claudeText)

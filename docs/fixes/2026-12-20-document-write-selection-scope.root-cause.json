@@ -1,0 +1,180 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-document-write-selection-scope",
+  "problem_type": "An edit loses its requested scope before it has an address",
+  "symptom": "P0-A1 on f77243c5b turned three paragraphs into 'revised' on canvas and with the editor absent at capture. Creation and unmount after capture passed.",
+  "direct_cause": "The verb and method alias both emitted replace. The desktop adapter supplied whole-document for non-document turns, the baseline supplied it without an editor, and the disk writer had no range at all.",
+  "class_root": "The semantic contract allowed a selection edit to become a generic replacement before validating its range. Transport tests even accepted replace_selection with a whole-document target.",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "The selected scope came from the verb while the write address came independently from the current surface."
+  },
+  "affected_population": [
+    "Creators using Agent, live MCP or headless MCP to revise selected script text"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneDesktopTools.ts",
+    "electron/capabilityCore/capabilityExecutorRegistry.ts",
+    "electron/capabilityCore/dispatcher.ts",
+    "electron/capabilityCore/documentWriteTransportAdapters.ts",
+    "electron/capabilityCore/verifiedCapabilityInvocationRendererFactories.ts",
+    "electron/shared/agentCapabilities/capabilityErrorProjection.ts",
+    "electron/shared/agentCapabilities/documentWrite.ts",
+    "electron/shared/agentCapabilities/verbs/verbSemanticInput.ts",
+    "electron/shared/surfacePortBinding.ts",
+    "skills/creation-edit/SKILL.md",
+    "src/i18n/locales/agentPanelV4.ts",
+    "src/i18n/locales/agentToolFailure.ts",
+    "src/workbench/ai/resident/ResidentComposerContext.tsx",
+    "src/workbench/capability/capabilityApplyHandler.ts",
+    "src/workbench/project/documentSessionPort.ts"
+  ],
+  "entry_points": [
+    "write_script and replace_selection on desktop",
+    "nomi_document_edit via renderer RPC or disk dispatch"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns the translation, turn authority and project writer. Editor selection semantics are unchanged.",
+  "invariants": [
+    "Editing a valid selection changes only that range and preserves both neighbors. Without a usable range the script stays intact.",
+    "Append and explicit replace with a whole-document target remain available."
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/agentCapabilities/documentWrite.ts",
+    "tests": [
+      "electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts",
+      "electron/capabilityCore/documentWriteTransportAdapters.test.ts",
+      "src/workbench/capability/capabilityApplyHandler.documentWrite.test.ts",
+      "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-19",
+  "doors": [
+    { "kind": "read", "path": "electron/capabilityCore/capabilityExecutorRegistry.ts", "symbol": "documentWriteMutationSchema" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts", "symbol": "document_position_unavailable" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/capabilityErrorProjection.ts", "symbol": "DOCUMENT_POSITION_UNAVAILABLE_ADVICE" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/documentWrite.ts", "symbol": "documentWriteSemanticInputSchema" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/documentWrite.ts", "symbol": "documentWriteMutationSchema" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/documentWrite.ts", "symbol": "document_position_unavailable" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/verbs/verbSemanticInput.ts", "symbol": "DOCUMENT_WRITE_OPERATION_BY_WHERE" },
+    { "kind": "read", "path": "electron/shared/generationFailureCopy.ts", "symbol": "document_position_unavailable" },
+    { "kind": "read", "path": "electron/shared/surfacePortBinding.ts", "symbol": "document_position_unavailable" },
+    { "kind": "read", "path": "electron/shared/surfacePortBinding.ts", "symbol": "DOCUMENT_POSITION_UNAVAILABLE_ADVICE" },
+    { "kind": "read", "path": "src/i18n/locales/agentPanelV4.ts", "symbol": "capErrDocumentPositionSummary" },
+    { "kind": "read", "path": "src/i18n/locales/agentToolFailure.ts", "symbol": "document_position_unavailable" },
+    { "kind": "read", "path": "src/workbench/ai/lane/laneToolFailureText.ts", "symbol": "document_position_unavailable" },
+    { "kind": "read", "path": "src/workbench/ai/lane/laneToolFailureText.ts", "symbol": "capErrDocumentPositionSummary" },
+    { "kind": "read", "path": "src/workbench/ai/resident/ResidentComposerContext.tsx", "symbol": "getDocumentSessionPort" },
+    { "kind": "read", "path": "src/workbench/capability/capabilityApplyHandler.ts", "symbol": "getDocumentSessionPort" },
+    { "kind": "read", "path": "src/workbench/creation/WorkbenchEditor.tsx", "symbol": "document_position_unavailable" },
+    { "kind": "read", "path": "src/workbench/creation/WorkbenchEditor.tsx", "symbol": "resolveDocumentWriteRange" },
+    { "kind": "read", "path": "src/workbench/project/documentSessionPort.ts", "symbol": "document_position_unavailable" },
+    { "kind": "read", "path": "src/workbench/project/documentSessionPort.ts", "symbol": "getDocumentSessionPort" },
+    { "kind": "write", "path": "electron/agentLane/laneDesktopTools.ts", "symbol": "createPiDocumentWriteTransportAdapter" },
+    { "kind": "write", "path": "electron/capabilityCore/dispatcher.ts", "symbol": "bindDocumentWrite" },
+    { "kind": "write", "path": "electron/capabilityCore/dispatcher.ts", "symbol": "writeProjectDocument" },
+    { "kind": "write", "path": "electron/capabilityCore/documentWriteTransportAdapters.ts", "symbol": "createRendererDocumentWriteVerifiedInvocationFactory" },
+    { "kind": "write", "path": "electron/capabilityCore/documentWriteTransportAdapters.ts", "symbol": "documentWriteOperationForAlias" },
+    { "kind": "write", "path": "electron/capabilityCore/documentWriteTransportAdapters.ts", "symbol": "documentAnchorForTurn" },
+    { "kind": "write", "path": "electron/capabilityCore/projectAgentDocumentReceipt.ts", "symbol": "documentWriteOperationForAlias" },
+    { "kind": "write", "path": "electron/capabilityCore/verifiedCapabilityInvocationRendererFactories.ts", "symbol": "bindDocumentWrite" },
+    { "kind": "write", "path": "electron/shared/agentCapabilities/verbs/writeVerbs.ts", "symbol": "documentWriteInputOf" },
+    { "kind": "write", "path": "src/workbench/capability/capabilityApplyHandler.ts", "symbol": "bindDocumentWrite" },
+    { "kind": "write", "path": "src/workbench/capability/capabilityApplyHandler.ts", "symbol": "applyDocumentWrite" },
+    { "kind": "write", "path": "src/workbench/NomiStudioApp.tsx", "symbol": "writeDocumentThroughSessionPort" },
+    { "kind": "write", "path": "src/workbench/project/documentSessionPort.ts", "symbol": "applyWholeDocumentWrite" },
+    { "kind": "write", "path": "src/workbench/project/documentSessionPort.ts", "symbol": "applyDocumentWrite" }
+  ],
+  "door_reduction": {
+    "before": 29,
+    "after": 34,
+    "why_not": "The frozen turn, live editor and disk have different sources of authority. Each must bind at its own entry. The remaining ports, receipts and failure views deliver that decision."
+  },
+  "generality_proof": "The verb and method maps exclude bare replace. A valid selection must preserve both neighbors. NF-1001-0001 still requires actionable recovery for selection reads. Recheck on 2027-01-19 and reopen for any widened write or rejected valid edit.",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/agentCapabilities/documentWrite.ts",
+      "symbol": "bindDocumentWrite",
+      "responsibility": "Bind the requested scope before producing a mutation and its anchor."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/verifiedCapabilityInvocationRendererFactories.ts",
+      "entry_point": "createRendererDocumentWriteVerifiedInvocationFactory",
+      "disposition": "enforced",
+      "evidence": "Only the frozen document target can supply a range. The editor verifies its hash, bounds and revision before applying."
+    },
+    {
+      "path": "src/workbench/capability/capabilityApplyHandler.ts",
+      "entry_point": "handleCapabilityApply",
+      "disposition": "enforced",
+      "evidence": "Live MCP binds to the addressed editor's current selection."
+    },
+    {
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "entry_point": "dispatch",
+      "disposition": "enforced",
+      "evidence": "Disk dispatch has no editor position and cannot bind a selection."
+    }
+  ],
+  "recurrence_of": "2026-10-06-agent-feedback-batch",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any turn without a document position could repeat this loss of scope. NF-1001-0001 covered unavailable positions but missed replacement.",
+    "same_class_scan": [
+      "rg traced write_script, replace_selection, nomi_document_edit, whole-document, applyDocumentWrite and writeProjectDocument across desktop, renderer and disk. The lock restricts this census to file searches."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/agentCapabilities/documentWrite.ts",
+    "invariant": "Selection requires a verified nonempty document range.",
+    "failure_mode": "Missing positions yield document_position_unavailable before mutation. Stale ranges retain the editor's checks.",
+    "exception_policy": "none",
+    "strategy": "Separate selection intent from the three executable operations. Bind once at the first authoritative target, preserving explicit whole-document writes.",
+    "artifacts": [
+      "electron/shared/agentCapabilities/documentWrite.ts",
+      "electron/shared/agentCapabilities/verbs/verbSemanticInput.ts",
+      "electron/capabilityCore/documentWriteTransportAdapters.ts",
+      "electron/capabilityCore/verifiedCapabilityInvocationRendererFactories.ts",
+      "electron/capabilityCore/dispatcher.ts",
+      "src/workbench/capability/capabilityApplyHandler.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts",
+    "electron/capabilityCore/documentWriteTransportAdapters.test.ts",
+    "src/workbench/capability/capabilityApplyHandler.documentWrite.test.ts",
+    "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts",
+    "electron/shared/agentCapabilities/capabilityErrorProjection.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts",
+    "electron/capabilityCore/documentWriteTransportAdapters.test.ts",
+    "src/workbench/capability/capabilityApplyHandler.documentWrite.test.ts",
+    "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/agentCapabilities/verbs/verbSemanticInput.ts",
+      "electron/capabilityCore/documentWriteTransportAdapters.ts",
+      "src/workbench/capability/capabilityApplyHandler.ts"
+    ],
+    "rationale": "Removed premature translation to replace, unconditional surface fallback and independent live operation decoding."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "No library owns which document scope Nomi authorizes.",
+    "exit_criteria": []
+  },
+  "migration": "No stored document or turn format changes. Replayed verbs use the original target. Existing receipts remain historical evidence.",
+  "residual_risks": [
+    "Live MCP binds the current range at apply time, after confirmation. The public verb has no earlier selection snapshot.",
+    "Under the gates lock the census uses rg. Run the AST door map, contract checks and regression suites after release."
+  ]
+}

@@ -20,6 +20,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { buildWorld } from './_world.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { expectAbsent, proveProbe } from './_assert.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const LOCALE = process.env.NOMI_WALK_LOCALE ?? 'zh-CN'
@@ -34,6 +35,15 @@ const CLIP_COUNT = 4
 const SCRUB_ROUNDS = 10
 
 const results = []
+// 「不存在」类判据只认带基线的断言：先 proveProbe 证明这个探针在这一屏测得到东西，再 expectAbsent；红了记成假，不抛（走查要把后面几项跑完）。
+const holdsAbsent = async (locator, proof, message) => {
+  try {
+    await expectAbsent(locator, { provenBy: proof, message }, 3000)
+    return true
+  } catch {
+    return false
+  }
+}
 const record = (point, name, pass, detail = {}) => {
   const item = { point, name, pass: Boolean(pass), ...detail }
   results.push(item)
@@ -41,7 +51,7 @@ const record = (point, name, pass, detail = {}) => {
 }
 const wanted = (point) => !ONLY || ONLY.has(point)
 
-function buildTimeline(projectId) {
+function buildTimeline(projectId, point = '') {
   const clips = []
   for (let index = 0; index < CLIP_COUNT; index += 1) {
     const offsetStartFrame = index * 100
@@ -56,7 +66,7 @@ function buildTimeline(projectId) {
     { id: 'imageTrack', type: 'image', label: 'Image', clips: [] },
     { id: 'videoTrack', type: 'video', label: 'Video', clips },
     { id: 'audioTrack', type: 'audio', label: 'Audio', clips: [] },
-  ], textClips: [], transitions: [] }
+  ], textClips: [], transitions: point === 'trans-orphan' ? [{ fromClipId: 'clip-2', toClipId: 'clip-3', type: 'dissolve', durationFrames: 12 }] : [] }
 }
 
 async function withProject(point, body) {
@@ -66,7 +76,7 @@ async function withProject(point, body) {
     rootDir: root,
     projects: [{
       id: projectId, name: projectId,
-      payload: { timeline: buildTimeline(projectId), generationCanvas: { nodes: [], edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } } },
+      payload: { timeline: buildTimeline(projectId, point), generationCanvas: { nodes: [], edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } } },
     }],
   })
   const projectRoot = world.projects[0].lastKnownRootPath ?? world.projects[0].rootPath
@@ -104,7 +114,7 @@ function makeKit(win, panel, point) {
   // 每帧多少像素：用一段没动过的 150 帧片段的宽度反算（不读 store，只看屏幕上看得到的）。
   const pxPerFrame = async (index) => (await box(clipLoc(index))).width / CLIP_FRAMES
   const shot = (name) => win.screenshot({ path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-${point}-${name}.png`) })
-  return { win, panel, clipLoc, box, center, pxPerFrame, shot }
+  return { point, win, panel, clipLoc, box, center, pxPerFrame, shot }
 }
 
 // 屏幕上从左到右的片段顺序（clip id 列表）：量「顺序变没变」只看用户看得到的东西。
@@ -157,6 +167,11 @@ async function dragClip(kit, index, dxPx, { watchCapture = false, midSample = nu
   await kit.win.mouse.up()
   await kit.win.waitForTimeout(250)
   return { lostBeforeUp, draggingBeforeUp, samples }
+}
+
+async function panelShot(kit, name) {
+  const b = await kit.box(kit.panel)
+  await kit.win.screenshot({ path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-${kit.point}-${name}.png`), clip: { x: b.x, y: b.y, width: b.width, height: Math.min(b.height, 260) } })
 }
 
 async function removeClip(kit, index) {
@@ -287,6 +302,116 @@ const points = {
     const afterDrag = await kit.pxPerFrame(1)
     record('zoom', '正例：手动放大后拖播放头 / 拖片段，缩放比例不被弹回', Math.abs(afterScrub - zoomed) < 0.01 && Math.abs(afterDrag - zoomed) < 0.01, { zoomed, afterScrub, afterDrag })
   },
+  async 'seam-row'(kit) {
+    // 样张 + 判据：接缝圆钮在片段上方那一行，不再盖住里侧裁剪把手。
+    const b2 = await kit.box(kit.clipLoc(2))
+    await kit.win.mouse.move(b2.x + b2.width, b2.y + b2.height / 2)
+    await kit.win.waitForTimeout(300)
+    await panelShot(kit, 'hover-track')
+    const label = uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelineEditor.transition.addDefault')
+    const btn = await kit.box(kit.panel.locator(`button[aria-label="${label}"]`).nth(1))
+    await kit.win.mouse.move(btn.x + btn.width / 2, btn.y + btn.height / 2)
+    await kit.win.waitForTimeout(300)
+    await panelShot(kit, 'hover-button')
+    // 里侧把手命中率：每条接缝两侧的里侧把手，在把手高度范围内取 8 个竖向位置，真命中（elementFromPoint）的该是把手本身。
+    const hits = await kit.win.evaluate(() => {
+      const result = { hit: 0, total: 0 }
+      const clips = [...document.querySelectorAll('[data-shortcut-surface="timeline"] [data-testid="timeline-clip"]')].filter((el) => el.getBoundingClientRect().width > 0)
+      for (const clip of clips) {
+        for (const side of ['left', 'right']) {
+          const handle = clip.querySelector(`.workbench-timeline-clip__handle--${side}`)
+          if (!handle) continue
+          const r = handle.getBoundingClientRect()
+          for (let i = 0; i < 8; i += 1) {
+            const el = document.elementFromPoint(r.x + r.width / 2, r.y + ((i + 0.5) * r.height) / 8)
+            result.total += 1
+            if (el && handle.contains(el)) result.hit += 1
+          }
+        }
+      }
+      return result
+    })
+    record('seam-row', '每个裁剪把手（含接缝里侧的）都点得到', hits.total > 0 && hits.hit === hits.total, hits)
+  },
+  async 'trans-orphan'(kit) {
+    // S2、S3 之间有叠化，把 S2 拖到最后：松手后创作者看到什么（转场还在不在、有没有「不可用」标记）；再拖回去转场是否回来。
+    const ppf = await kit.pxPerFrame(1)
+    const count = () => kit.panel.locator('[data-timeline-transition]').count()
+    const markers = kit.panel.locator('[data-timeline-transition]')
+    const markerProof = await proveProbe(markers, 'S2/S3 间的叠化标记，拖动前在轨上')
+    const before = await count()
+    await panelShot(kit, 'before')
+    await dragClip(kit, 2, 2.5 * CLIP_FRAMES * ppf, { watchCapture: true })
+    await kit.win.waitForTimeout(400)
+    await panelShot(kit, 'after-moved')
+    const order = await visualOrder(kit)
+    const afterMoved = await count()
+    const goneAfterMoved = await holdsAbsent(markers, markerProof, '断了的转场标记随这一步删掉')
+    const markerText = await kit.panel.locator('[data-timeline-transition]').evaluateAll((nodes) => nodes.map((n) => `${n.getAttribute('aria-label') || ''}|${n.getAttribute('data-unavailable') || ''}|${n.getAttribute('aria-disabled') || ''}|${(n.textContent || '').trim()}`))
+    await dragClip(kit, 2, -2.5 * CLIP_FRAMES * ppf, { watchCapture: true })
+    await kit.win.waitForTimeout(400)
+    await panelShot(kit, 'after-back')
+    const afterBack = await count()
+    const goneAfterBack = await holdsAbsent(markers, markerProof, '拖回去转场不凭空长出来')
+    record('trans-orphan', 'S2/S3 间有叠化，把 S2 拖到最后：断了的转场随这一步删掉，轨上没有残留标记；拖回去不凭空长出来', before === 1 && goneAfterMoved && goneAfterBack, { before, order, afterMoved, markerText, orderBack: await visualOrder(kit), afterBack })
+  },
+  async 'ins-after4'(kit) {
+    // 紧排四段，把第 2 段拖到第 4 段后面：顺序 1,3,4,2、仍紧排；拖动中轨道高度不变、圆钮隐藏。
+    const ppf = await kit.pxPerFrame(1)
+    const trackBox = () => kit.box(kit.panel.locator('[data-track-type="video"]').first())
+    const h0 = (await trackBox()).height
+    let n = 0
+    const heights = []
+    let seamsDuring = 0
+    let seamsHiddenDuring = true
+    const label = uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelineEditor.transition.addDefault')
+    const seamButtons = kit.panel.locator(`button[aria-label="${label}"]`)
+    const seamProof = await proveProbe(seamButtons, '接缝圆钮在没拖动时可见')
+    const { lostBeforeUp } = await dragClip(kit, 2, 2.5 * CLIP_FRAMES * ppf, { watchCapture: true, midSample: async () => {
+      n += 1
+      heights.push((await trackBox()).height)
+      seamsDuring += await seamButtons.count()
+      seamsHiddenDuring = seamsHiddenDuring && await holdsAbsent(seamButtons, seamProof, '拖动中接缝圆钮隐藏')
+      await panelShot(kit, `f${n}`)
+    } })
+    await panelShot(kit, 'release')
+    const order = await visualOrder(kit)
+    const xs = []
+    for (const index of order) { const b = await kit.box(kit.clipLoc(index)); xs.push([b.x, b.x + b.width]) }
+    const packed = xs.every((span, i) => i === 0 || Math.abs(span[0] - xs[i - 1][1]) < 1.5)
+    record('ins-after4', '第 2 段拖到第 4 段后面：顺序 1,3,4,2、紧排、不丢 capture', order.join() === '1,3,4,2' && packed && lostBeforeUp === 0, { order, packed, lostBeforeUp })
+    record('ins-after4', '拖动中轨道高度不变（接缝行固定）、圆钮隐藏', heights.every((h) => Math.abs(h - h0) < 0.5) && seamsHiddenDuring, { h0, heights, seamsDuring })
+  },
+  async 'ins-pastend'(kit) {
+    // 紧排四段，把第 2 段拖到片尾之后：接在最后，总长不变。
+    const ppf = await kit.pxPerFrame(1)
+    const before3 = await kit.box(kit.clipLoc(3))
+    let n = 0
+    const { lostBeforeUp } = await dragClip(kit, 2, 4.4 * CLIP_FRAMES * ppf, { watchCapture: true, midSample: async () => { n += 1; await panelShot(kit, `f${n}`) } })
+    await panelShot(kit, 'release')
+    const order = await visualOrder(kit)
+    const after2 = await kit.box(kit.clipLoc(2))
+    const after4 = await kit.box(kit.clipLoc(4))
+    const tail = Math.abs(after2.x - (after4.x + after4.width)) < 1.5
+    const after3 = await kit.box(kit.clipLoc(3))
+    record('ins-pastend', '第 2 段拖到片尾之后：顺序 1,3,4,2，接在最后、紧排；缩放不变', order.join() === '1,3,4,2' && tail && Math.abs(after3.width - before3.width) < 0.5 && lostBeforeUp === 0, { order, tail, lostBeforeUp })
+  },
+  async 'ins-gap'(kit) {
+    // 删第 3 段造出空位，第 2 段右移进空位：原样放下，别的片段一帧不动。
+    await removeClip(kit, 3)
+    const ppf = await kit.pxPerFrame(1)
+    const b1 = await kit.box(kit.clipLoc(1))
+    const b4 = await kit.box(kit.clipLoc(4))
+    const b2 = await kit.box(kit.clipLoc(2))
+    let n = 0
+    await dragClip(kit, 2, 90 * ppf, { midSample: async () => { n += 1; await panelShot(kit, `f${n}`) } })
+    await panelShot(kit, 'release')
+    const a1 = await kit.box(kit.clipLoc(1))
+    const a4 = await kit.box(kit.clipLoc(4))
+    const a2 = await kit.box(kit.clipLoc(2))
+    const movedFrames = (a2.x - b2.x) / ppf
+    record('ins-gap', '第 2 段右移 90 帧进空位：只它自己动（+90±1 帧），第 1、4 段不动', Math.abs(movedFrames - 90) <= 1 && Math.abs(a1.x - b1.x) < 0.5 && Math.abs(a4.x - b4.x) < 0.5, { movedFrames })
+  },
   async switch(kit) {
     // 预览页与生成页各有一个时间轴面板、共用一份缩放：切过去必须按那边的宽度重新适配（内容占满视口，不是停在预览页那份比例）。
     const fillRatio = async (panel) => {
@@ -358,7 +483,7 @@ const points = {
   },
 }
 
-const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4']
+const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'trans-orphan']
 for (const point of order) {
   if (!wanted(point)) continue
   try {

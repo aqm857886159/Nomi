@@ -18,7 +18,7 @@ import { readWindowUrlParam } from '../../windowUrlParam'
 export type DirectionCandidate = { key: string; title: string; oneLiner: string }
 
 /** driver 透传来的 brief（形状同 ProductionBrief，这里只取组 prompt 需要的字段，容忍缺省）。 */
-export type DirectionPlannerBrief = {
+type DirectionPlannerBrief = {
   goal?: string
   audience?: string
   channel?: string

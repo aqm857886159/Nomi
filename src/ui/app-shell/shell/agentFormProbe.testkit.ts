@@ -57,7 +57,7 @@ function ProbeNomiEntry({ surface }: { surface: AgentFormSurface }): React.JSX.E
 }
 
 /** 旧版（0.24.x 到改结构之前）落盘的样子：每页 { form, float, ball }，persist version 1。 */
-export function oldBlob(forms: Partial<Record<AgentFormSurface, OldForm>>, extra: Partial<Record<AgentFormSurface, { float?: unknown; ball?: unknown }>> = {}): string {
+function oldBlob(forms: Partial<Record<AgentFormSurface, OldForm>>, extra: Partial<Record<AgentFormSurface, { float?: unknown; ball?: unknown }>> = {}): string {
   const defaults: Record<AgentFormSurface, OldForm> = { creation: 'dock', storyboard: 'dock', generation: 'ball', preview: 'dock' }
   const bySurface = Object.fromEntries(PROBE_SURFACES.map((surface) => [surface, {
     form: forms[surface] ?? defaults[surface],

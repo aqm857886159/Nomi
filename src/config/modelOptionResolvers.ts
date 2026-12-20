@@ -7,7 +7,7 @@ function normalizeModelId(value: string): string {
   return value.startsWith('models/') ? value.slice(7) : value
 }
 
-export { normalizeModelId }
+
 
 function trimModelIdentifier(value: string | null | undefined): string {
   return typeof value === 'string' ? value.trim() : ''

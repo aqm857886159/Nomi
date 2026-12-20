@@ -18,8 +18,8 @@ import type { GroupArrangeMode } from '../../../workbench/generationCanvas/model
 import type { GroupColorId } from '../../../workbench/generationCanvas/model/groupColor'
 import { cn } from '../../../utils/cn'
 
-export const CANVAS_GROUPING_CELL_WIDTH = 1060
-export const CANVAS_GROUPING_CELL_HEIGHT = 690
+const CANVAS_GROUPING_CELL_WIDTH = 1060
+const CANVAS_GROUPING_CELL_HEIGHT = 690
 
 const GROUP_ID = 'design-lab-grouping-group'
 const NODE_IDS = ['design-lab-grouping-image-a', 'design-lab-grouping-video', 'design-lab-grouping-image-b'] as const

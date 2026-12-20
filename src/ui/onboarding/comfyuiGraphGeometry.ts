@@ -17,7 +17,7 @@ const ROW_GAP = 14
 const PADDING = 20
 
 export type PositionedNode = GraphViewNode & { x: number; y: number }
-export type PositionedEdge = { key: string; from: string; to: string; path: string; endX: number; endY: number }
+type PositionedEdge = { key: string; from: string; to: string; path: string; endX: number; endY: number }
 export type GraphGeometry = {
   nodes: PositionedNode[]
   edges: PositionedEdge[]
@@ -35,10 +35,6 @@ export function workflowTopologyKey(view: Pick<GraphView, 'nodes' | 'edges' | 'c
 
 function nodeX(column: number): number {
   return PADDING + column * (NODE_WIDTH + COLUMN_GAP)
-}
-
-function nodeY(row: number): number {
-  return PADDING + row * (NODE_HEIGHT + ROW_GAP)
 }
 
 /**

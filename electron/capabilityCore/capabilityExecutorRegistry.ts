@@ -40,8 +40,9 @@ import {
 } from "../shared/agentCapabilities/documentRead";
 import {
   DOCUMENT_WRITE_CAPABILITY,
+  documentWriteMutationSchema,
   documentWriteResultSchema,
-  documentWriteSemanticInputSchema,
+  type DocumentWriteMutation,
   type DocumentWriteResult,
 } from "../shared/agentCapabilities/documentWrite";
 import {
@@ -104,9 +105,7 @@ export type DocumentReadPort = Readonly<{
 
 export type DocumentWritePort = Readonly<{
   write(
-    input: Readonly<{
-      operation: "insert" | "replace" | "append";
-      content: string;
+    input: Readonly<DocumentWriteMutation & {
       target: unknown;
       preconditions: unknown;
       signal: AbortSignal;
@@ -204,7 +203,7 @@ type CapabilityExecuteOptions = Readonly<{
 type CapabilityResult<Input> =
   Input extends AssetReadInput ? AssetReadResult
     : Input extends import("../shared/agentCapabilities/documentRead").DocumentReadInput ? DocumentReadResult
-      : Input extends import("../shared/agentCapabilities/documentWrite").DocumentWriteInput ? DocumentWriteResult
+      : Input extends DocumentWriteMutation ? DocumentWriteResult
         : Input extends CanvasDeleteInput ? CanvasDeleteResult
           : Input extends import("../shared/agentCapabilities/canvasWrite").CanvasWriteInput ? CanvasWriteResult
             : Input extends ExportReadInput ? ExportReadResult
@@ -333,7 +332,7 @@ function parseInput(invocation: AnyVerifiedInvocation) {
       : invocation.capability.id === DOCUMENT_READ_CAPABILITY.id
       ? documentReadSemanticInputSchema
       : invocation.capability.id === DOCUMENT_WRITE_CAPABILITY.id
-        ? documentWriteSemanticInputSchema
+        ? documentWriteMutationSchema
         : invocation.capability.id === CANVAS_DELETE_CAPABILITY.id
           ? canvasDeleteSemanticInputSchema
           : invocation.capability.id === CANVAS_WRITE_CAPABILITY.id
@@ -502,7 +501,7 @@ export class CapabilityExecutorRegistry {
         case DOCUMENT_WRITE_CAPABILITY.id: {
           if (!resolveDocumentWritePort) throw new CapabilityExecutionError("capability_unsupported");
           const port = await resolveDocumentWritePort(invocation);
-          const parsed = documentWriteSemanticInputSchema.parse(invocation.input);
+          const parsed = documentWriteMutationSchema.parse(invocation.input);
           return readAdapter((signal) => port.write({
             operation: parsed.operation,
             content: parsed.content,

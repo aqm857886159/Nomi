@@ -121,7 +121,7 @@ function builtinConnectionMismatches(card: ProviderAdapterDraft, seed: VendorSee
   return fields;
 }
 
-export { mappingRowFromDeclaredMode, DeclaredRouteConflictError, type DeclaredRouteConflict } from "../providerAdapter/promotionMeta";
+export { DeclaredRouteConflictError, type DeclaredRouteConflict } from "../providerAdapter/promotionMeta";
 
 const originOf = (url: string): string => new URL(url).origin;
 

@@ -3,17 +3,17 @@ import { isJsonRecord } from "../jsonUtils";
 import { isDeepStrictEqual } from "node:util";
 import type { HttpOperation, Mapping, Model } from "./types";
 
-export const ANTIGRAVITY_IMAGE_TASK_KINDS = ["text_to_image", "image_edit"] as const;
+const ANTIGRAVITY_IMAGE_TASK_KINDS = ["text_to_image", "image_edit"] as const;
 export type AntigravityImageTaskKind = typeof ANTIGRAVITY_IMAGE_TASK_KINDS[number];
 export type AntigravityProcessStage = "create" | "query";
 const ANTIGRAVITY_PROCESS_STAGES: AntigravityProcessStage[] = ["create", "query"];
 type AntigravityProcess = NonNullable<Mapping["create"]["process"]>;
 
-export function antigravityImageCreateProcess(taskKind: AntigravityImageTaskKind): AntigravityProcess {
+function antigravityImageCreateProcess(taskKind: AntigravityImageTaskKind): AntigravityProcess {
   return { bin: "agy", parser: "antigravity-cli-image", args: [taskKind] };
 }
 
-export function antigravityImageQueryProcess(): AntigravityProcess {
+function antigravityImageQueryProcess(): AntigravityProcess {
   return { bin: "agy", parser: "antigravity-cli-image", args: ["query_result"] };
 }
 
@@ -23,7 +23,7 @@ export function antigravityImageCreateOperation(taskKind: AntigravityImageTaskKi
     response_mapping: { task_id: "task_id", status: "status", image_url: "image_urls" } };
 }
 
-export function antigravityImageQueryOperation(): HttpOperation {
+function antigravityImageQueryOperation(): HttpOperation {
   return { method: "PROCESS", path: "antigravity:query", process: antigravityImageQueryProcess(),
     response_mapping: { task_id: "task_id", status: "status", image_url: "image_urls", error: "error" } };
 }

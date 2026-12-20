@@ -38,7 +38,7 @@ import { aliasBoundInputOf, modelToolCapabilityId, toSemanticInput } from "../sh
 import type { LaneToolSpec } from "../shared/agentLane/laneToolContract";
 import type { ProjectAgentApprovalPolicy, ProjectAgentWorkMode } from '../shared/agentCapabilities/capabilityApprovalPolicy';
 
-export type LaneApprovalRequest = Readonly<{
+type LaneApprovalRequest = Readonly<{
   toolCallId: string;
   toolName: string;
   args: unknown;
@@ -46,7 +46,7 @@ export type LaneApprovalRequest = Readonly<{
 }>;
 
 /** 闸对一次调用的**结局**。`allow: false` 的三种各有各的文案，不折成一个「没批准」。 */
-export type LaneApprovalOutcome = Readonly<{
+type LaneApprovalOutcome = Readonly<{
   allow: boolean;
   decision: LaneApprovalDecision;
   /** 拒绝/取消时给模型看的那句可行动的话。`granted` 那几支没有。 */

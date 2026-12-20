@@ -12,7 +12,7 @@ export function rectOf(node: GenerationCanvasNode): Rect {
   return { x: node.position.x, y: node.position.y, width: size.width, height: size.height }
 }
 
-export const intersects = (a: Rect, b: Rect) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
+const intersects = (a: Rect, b: Rect) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
 
 export function mediaNode(id: string, kind: 'image' | 'video', x: number, y: number, aspect: number, categoryId = 'shots'): GenerationCanvasNode {
   return {

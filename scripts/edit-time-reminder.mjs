@@ -11,7 +11,7 @@ export { countRecentFixes, FIX_WINDOW_DAYS, isWatchedSource, PRIOR_FIX_THRESHOLD
 
 const RULE_FILES = new Set(['CLAUDE.md', 'docs/engineering/rules.json'])
 
-export const RULE_CHANGE_MESSAGE = '【改规则】五步走了吗（docs/engineering-rules.md「改规则」）：先管眼前 → 写成一句话，不带这一次的名词 → 找家、能删哪句、谁来判 → 放回真实案例试跑 → 用户看过再定。用户定过的字不自己改。只改路径、错字的不用走。（只是提醒，不拦你。）'
+export const RULE_CHANGE_MESSAGE = '【改规则】照 docs/engineering-rules.md「规则的增、理、删」：先管眼前 → 写成一句话，不带这一次的名词 → 先并后加、同改动删等量旧话 → 放回真实案例试跑 → 协调定、事后报。只改路径、错字的不用走。（只是提醒，不拦你。）'
 
 function hotFile(root, rel, index, deadline) {
   const git = (cwd, args) => {
