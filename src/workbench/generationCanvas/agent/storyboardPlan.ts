@@ -355,7 +355,7 @@ export function renderShotKeyframePrompt(plan: StoryboardPlan, shot: PlanShot): 
  * （复用现有建节点+连边+依赖波次「参考层先生成」，零重写）。
  * - 视觉锚（character/scene/prop）→ 卡片节点；文本锚（style 等）不建节点、描述拼进镜头 prompt。
  * - 每镜经 buildShotRowNodes（与单行 materialize 同一构造器，P1 无并行版）。
- * 现役调用方：MCP production.materialize-storyboard（整方案落画布）与引导 tour；
+ * 现役调用方：MCP production.materialize-storyboard（整方案落画布）与示例项目落画布（onboarding/demoCanvasLanding，带 storyboardDesignId）；
  * 分镜表的行内/批量生成走 storyboardShotToCreateNodesArgs 按需建行。
  */
 export function storyboardPlanToCreateNodesArgs(
