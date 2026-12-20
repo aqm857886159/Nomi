@@ -20,15 +20,24 @@ const servers: http.Server[] = [];
 const now = "2026-09-12T00:00:00.000Z";
 
 afterEach(async () => {
+  vi.useRealTimers();
   for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
-  for (const server of servers.splice(0)) await new Promise((resolve) => server.close(resolve));
+  for (const server of servers.splice(0)) {
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+  }
 });
 
 /** 收下请求就不回复的供应商；连接一直开着，客户端只能等自己的超时。 */
-async function hangingProvider(): Promise<{ baseUrl: string; hits: number }> {
-  const state = { hits: 0, baseUrl: "" };
+async function hangingProvider() {
+  let received!: () => void;
+  const firstRequest = new Promise<void>((resolve) => { received = resolve; });
+  const state = { hits: 0, baseUrl: "", firstRequest };
   const server = http.createServer((_req, res) => {
     state.hits += 1;
+    received();
     // 故意什么都不写：既不结束响应也不关连接。
     res.socket?.setKeepAlive(true);
   });
@@ -36,7 +45,7 @@ async function hangingProvider(): Promise<{ baseUrl: string; hits: number }> {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   state.baseUrl = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}/v1`;
-  return state as { baseUrl: string; hits: number };
+  return state;
 }
 
 function draft(): ProviderAdapterDraft {
@@ -74,6 +83,7 @@ function catalogPort(baseUrl: string): ProviderAdapterCatalogPort {
 describe("a model that really hangs", () => {
   it("run 到 deadline 自动终态化，且 certifying 阶段的 cancel 拿得到明确结果", async () => {
     const provider = await hangingProvider();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-hanging-model-"));
     dirs.push(dir);
     const filePath = path.join(dir, "provider-adapters.json");
@@ -95,7 +105,7 @@ describe("a model that really hangs", () => {
       }),
       now: () => new Date().toISOString(),
       id: () => "run-hang",
-      batchTimeoutMs: 2_000, // 真实是 5 分钟；这里压缩墙钟，形状不变。留足余量：满载的 CI 分片上服务器收到请求可能晚几百毫秒
+      batchTimeoutMs: 2_000,
       verifyTimeoutMs: 60_000, // 刻意长过 deadline：证明收尾靠的是 deadline 而不是单步超时
       terminalErrorJournalPath: `${filePath}.errors.jsonl`,
     } as unknown as ProviderAdapterServiceDependencies;
@@ -114,7 +124,8 @@ describe("a model that really hangs", () => {
 
     const execution = service.executeRun(run.id);
     // 让它真的跑进去、真的打到那台服务器上：等可观察的状态（服务器收到请求），不等固定时长。
-    await vi.waitFor(() => expect(provider.hits).toBeGreaterThan(0), { timeout: 10_000, interval: 10 });
+    await provider.firstRequest;
+    expect(provider.hits).toBeGreaterThan(0);
     expect(isTerminalAdapterStage(store.getRun(run.id)!.stage)).toBe(false);
 
     // ① cancel 在「正在验证」阶段必须给出**明确结果**，而不是被拒或静默。
@@ -132,7 +143,8 @@ describe("a model that really hangs", () => {
     if (!isTerminalAdapterStage(afterCancel.stage)) {
       // 等到 deadline 真的过去（读 run 自己的 deadlineAt，而不是猜一个固定时长）。
       const deadlineAt = Date.parse(store.getRun(run.id)!.deadlineAt!);
-      await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(deadlineAt), { timeout: 10_000, interval: 20 });
+      vi.setSystemTime(deadlineAt + 1);
+      expect(Date.now()).toBeGreaterThan(deadlineAt);
       expect(service.sweepExpiredRuns()).toEqual([run.id]);
       await service.awaitTerminalWrites();
       expect(isTerminalAdapterStage(store.getRun(run.id)!.stage)).toBe(true);
@@ -205,6 +217,7 @@ describe("a model that really hangs", () => {
   // 各有一条用例覆盖，互不假借对方的边界。
   it("executeRun 自己把挂死的自检收成 timed_out，不用看门狗", async () => {
     const provider = await hangingProvider();
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-hanging-model-selfcollect-"));
     dirs.push(dir);
     const filePath = path.join(dir, "provider-adapters.json");
@@ -242,7 +255,10 @@ describe("a model that really hangs", () => {
       certification: { contractDigest: "0".repeat(64), idempotencyKey: "hang-test-selfcollect", remoteIdempotency: "unknown" as const },
     } as never);
 
-    await service.executeRun(run.id);
+    const execution = service.executeRun(run.id);
+    await provider.firstRequest;
+    await vi.advanceTimersByTimeAsync(Date.parse(run.deadlineAt!) - Date.now());
+    await execution;
 
     const settled = store.getRun(run.id)!;
     expect(settled.stage).toBe("timed_out");

@@ -5,6 +5,8 @@ import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { once } from 'node:events'
+import { createInterface } from 'node:readline'
 import { PassThrough } from 'node:stream'
 
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
@@ -381,17 +383,15 @@ describe('Desktop 转发口', () => {
   it('Nomi 没开（地址连不上）：宿主那个请求立刻拿到一句「请先打开 Nomi」，不干等', async () => {
     const stdin = new PassThrough()
     const stdout = new PassThrough()
-    const lines: string[] = []
-    stdout.setEncoding('utf8')
-    stdout.on('data', (chunk: string) => lines.push(...chunk.split('\n').filter(Boolean)))
+    const lines = createInterface({ input: stdout })
+    const response = once(lines, 'line')
     const upstream = new StreamableHTTPClientTransport(new URL('http://127.0.0.1:9/mcp'), { requestInit: { headers: identity('claude-desktop') } })
     const bridged = bridgeStdioToHttp(new StdioServerTransport(stdin, stdout), upstream)
     stdin.write(`${initializeBody(11)}\n`)
-    const reply = await vi.waitFor(() => {
-      const frame = lines.map((line) => JSON.parse(line) as { id?: number; error?: { message?: string } }).find((item) => item.id === 11)
-      if (!frame) throw new Error('no reply yet')
-      return frame
-    }, { timeout: 5000 })
+    const [line] = await response
+    lines.close()
+    const reply = JSON.parse(line) as { id?: number; error?: { message?: string } }
+    expect(reply.id).toBe(11)
     expect(reply.error?.message).toBe(NOMI_UNREACHABLE_MESSAGE)
     stdin.end()
     await bridged

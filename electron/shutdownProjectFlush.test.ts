@@ -22,11 +22,15 @@ type SessionListener = (event?: { preventDefault?: () => void }) => void;
 function harness(options: { renderer?: "answers" | "silent"; windows?: Array<"answers" | "silent">; platform?: NodeJS.Platform }) {
   const kinds = options.windows ?? [options.renderer ?? "answers"];
   const appListeners = new Map<string, (...args: never[]) => void>();
+  let onExit!: () => void;
+  const exited = new Promise<void>((resolve) => { onExit = resolve; });
+  let onReceipt!: () => void;
+  const firstReceipt = new Promise<void>((resolve) => { onReceipt = resolve; });
   const app = {
     on: vi.fn((event: string, listener: (...args: never[]) => void) => { appListeners.set(event, listener); return app; }),
     whenReady: vi.fn(() => Promise.resolve()),
     quit: vi.fn(),
-    exit: vi.fn(),
+    exit: vi.fn(onExit),
   };
   const sessionListeners = new Map<string, SessionListener>();
   const osWindow = { on: vi.fn((event: string, listener: SessionListener) => { sessionListeners.set(event, listener); return osWindow; }) };
@@ -42,6 +46,7 @@ function harness(options: { renderer?: "answers" | "silent"; windows?: Array<"an
         let ok = true;
         try { await rendererHandler?.(); } catch { ok = false; }
         responseListeners.forEach((listener) => listener({ requestId: payload.requestId, ok }));
+        onReceipt();
         expect(SHUTDOWN_FLUSH_RESPONSE_CHANNEL).toBeTruthy();
       })();
     }),
@@ -60,7 +65,7 @@ function harness(options: { renderer?: "answers" | "silent"; windows?: Array<"an
   installShutdownProjectFlush({ windows: () => windows, onResponse: (listener) => { responseListeners.push(listener); }, onError });
   (appListeners.get("browser-window-created") as unknown as ((event: unknown, window: unknown) => void) | undefined)?.({}, osWindow);
   const emitApp = (event: "before-quit" | "will-quit") => (appListeners.get(event) as unknown as (e: { preventDefault: () => void }) => void)({ preventDefault: vi.fn() });
-  return { app, errors, webContents, windows, emitApp, sessionEnd: () => sessionListeners.get("session-end")?.() };
+  return { app, exited, firstReceipt, errors, webContents, windows, emitApp, sessionEnd: () => sessionListeners.get("session-end")?.() };
 }
 
 describe("OS session end silently saves the project", () => {
@@ -71,6 +76,7 @@ describe("OS session end silently saves the project", () => {
   let dispose: () => Promise<void>;
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     Object.assign(globalThis, { window: { addEventListener: vi.fn(), removeEventListener: vi.fn() } });
     resetQuitTeardownForTests();
     projectsRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-shutdown-proj-"));
@@ -85,6 +91,7 @@ describe("OS session end silently saves the project", () => {
     });
   });
   afterEach(async () => {
+    vi.useRealTimers();
     await dispose().catch(() => undefined);
     bridge.current = null;
     fs.rmSync(projectsRoot, { recursive: true, force: true });
@@ -100,7 +107,8 @@ describe("OS session end silently saves the project", () => {
     expect(savedCategoryNames()).not.toContain("关机前的新分组");
 
     run.sessionEnd();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+    await run.exited;
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(savedCategoryNames()).toContain("关机前的新分组");
     expect(run.errors).toEqual([]);
   });
@@ -109,7 +117,8 @@ describe("OS session end silently saves the project", () => {
     const run = harness({ renderer: "silent" });
     useWorkbenchStore.getState().addCategory("没人回执的分组");
     run.sessionEnd();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0), { timeout: 1500 });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(run.errors).toContain("renderer-project-flush-timeout");
   });
 
@@ -117,7 +126,8 @@ describe("OS session end silently saves the project", () => {
     const run = harness({ renderer: "answers" });
     bindShutdownProjectFlush();
     run.sessionEnd();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+    await run.exited;
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(run.webContents.send).toHaveBeenCalledOnce();
     expect(saveSpy).not.toHaveBeenCalled();
   });
@@ -128,7 +138,8 @@ describe("OS session end silently saves the project", () => {
     bindShutdownProjectFlush();
     useWorkbenchStore.getState().addCategory("磁盘满的分组");
     run.sessionEnd();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+    await run.exited;
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(run.errors).toContain("renderer-project-flush-failed");
   });
 
@@ -142,14 +153,16 @@ describe("OS session end silently saves the project", () => {
     const run = harness({ renderer: "answers" });
     bindShutdownProjectFlush();
     useWorkbenchStore.getState().addCategory("在途那次的分组");
-    await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1), { timeout: 2000 }); // debounce fired, write blocked
+    await vi.advanceTimersToNextTimerAsync();
+    expect(saveSpy).toHaveBeenCalledTimes(1); // debounce fired, write blocked
     useWorkbenchStore.getState().addCategory("存盘途中新改的分组");
 
     run.sessionEnd();
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await vi.advanceTimersByTimeAsync(399); // just before the 400 ms flush deadline
     expect(run.app.exit).not.toHaveBeenCalled(); // receipt waits for the in-flight write
     release();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+    await run.exited;
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(savedCategoryNames()).toEqual(expect.arrayContaining(["在途那次的分组", "存盘途中新改的分组"]));
     expect(saveSpy).toHaveBeenCalledTimes(2); // the in-flight one + exactly one catch-up write
     expect(run.errors).toEqual([]);
@@ -166,7 +179,8 @@ describe("OS session end silently saves the project", () => {
       bindShutdownProjectFlush();
       useWorkbenchStore.getState().addCategory("两个窗口的新分组");
       run.sessionEnd();
-      await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+      await run.exited;
+      expect(run.app.exit).toHaveBeenCalledWith(0);
       const names = (id: string) => ((readProject(id)?.payload as { categories?: Array<{ name: string }> } | undefined)?.categories ?? []).map((c) => c.name);
       expect(names(projectId)).toContain("两个窗口的新分组");
       expect(names(secondId)).toContain("两个窗口的新分组");
@@ -184,8 +198,11 @@ describe("OS session end silently saves the project", () => {
     bindShutdownProjectFlush();
     useWorkbenchStore.getState().addCategory("另一个窗口没回执的分组");
     run.sessionEnd();
-    await vi.waitFor(() => expect(savedCategoryNames()).toContain("另一个窗口没回执的分组"), { timeout: 300 });
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0), { timeout: 1500 });
+    await run.firstReceipt;
+    expect(savedCategoryNames()).toContain("另一个窗口没回执的分组");
+    expect(run.app.exit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(run.errors).toContain("renderer-project-flush-timeout");
   });
 
@@ -199,14 +216,17 @@ describe("OS session end silently saves the project", () => {
     const run = harness({ renderer: "answers" });
     bindShutdownProjectFlush();
     useWorkbenchStore.getState().addCategory("首笔卡住的分组");
-    await vi.waitFor(() => expect(saveSpy).toHaveBeenCalledTimes(1), { timeout: 2000 });
+    await vi.advanceTimersToNextTimerAsync();
+    expect(saveSpy).toHaveBeenCalledTimes(1);
 
     run.sessionEnd(); // flush starts and waits on the blocked first write
-    await vi.waitFor(() => expect(run.webContents.send).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run.webContents.send).toHaveBeenCalledTimes(1);
     useWorkbenchStore.getState().addCategory("flush 开始后才产生的分组"); // re-arms saveScheduled
     expect(run.app.exit).not.toHaveBeenCalled();
     release();
-    await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+    await run.exited;
+    expect(run.app.exit).toHaveBeenCalledWith(0);
     expect(savedCategoryNames()).toEqual(expect.arrayContaining(["首笔卡住的分组", "flush 开始后才产生的分组"]));
     expect(saveSpy).toHaveBeenCalledTimes(2);
   });
@@ -218,7 +238,8 @@ describe("OS session end silently saves the project", () => {
       useWorkbenchStore.getState().addCategory("普通退出前的分组");
       run.emitApp("before-quit");
       run.emitApp("will-quit");
-      await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+      await run.exited;
+      expect(run.app.exit).toHaveBeenCalledWith(0);
       expect(run.windows.every((w) => w.send.mock.calls.length === 0)).toBe(true);
     });
 
@@ -229,7 +250,8 @@ describe("OS session end silently saves the project", () => {
       expect(run.app.quit).toHaveBeenCalled();
       run.emitApp("before-quit");
       run.emitApp("will-quit");
-      await vi.waitFor(() => expect(run.app.exit).toHaveBeenCalledWith(0));
+      await run.exited;
+      expect(run.app.exit).toHaveBeenCalledWith(0);
       expect(run.windows.every((w) => w.send.mock.calls.length === 0)).toBe(true);
     });
   });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { chmod, mkdtemp, open, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, open, readFile, rm, stat, watch, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -128,11 +128,18 @@ describe("Antigravity process ownership", () => {
   it.skipIf(process.platform === "win32").each(["success", "cancel"])("cleans silent SIGTERM-ignoring descendants on %s before returning", async (outcome) => {
     const f = await fixture("silent-descendant-" + outcome);
     const controller = new AbortController();
+    const changes = watch(f.dir, { signal: controller.signal });
     const run = runAntigravityProcess({ prompt: "test", signal: controller.signal }, { invocation: f.invocation });
     const settled = run.then((value) => ({ value, error: undefined }), (error: Error) => ({ value: undefined, error }));
     let pid = 0;
     try {
-      await vi.waitFor(async () => { pid = Number(await readFile(path.join(f.dir, "child-pid"), "utf8")); }, { timeout: 3_000 });
+      // The fixture publishes the PID only after the child has installed its SIGTERM handler.
+      for await (const { filename } of changes) {
+        if (filename !== "child-pid") continue;
+        pid = Number(await readFile(path.join(f.dir, filename), "utf8"));
+        if (Number.isSafeInteger(pid) && pid > 0) break;
+      }
+      expect(pid).toBeGreaterThan(0);
       if (outcome === "cancel") controller.abort();
       const result = await settled;
       if (outcome === "cancel") expect(result.error?.name).toBe("AbortError");

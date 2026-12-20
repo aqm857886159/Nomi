@@ -7,6 +7,7 @@
 // 有意改变的行为不在这里钉旧值，而是钉**两边都必须成立的不变量**（例如「不支持的协议版本绝不被原样协商成功」），
 // 改了什么写在设计卡「行为差异」一节。
 import crypto from 'node:crypto'
+import { EventEmitter, once } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -71,7 +72,7 @@ async function until<T>(read: () => T | undefined, label: string): Promise<T> {
     const value = read()
     if (value === undefined) throw new Error(`还没等到：${label}`)
     return value
-  }, { timeout: 3000, interval: 2 })
+  })
 }
 
 /** 让在途的微任务、setImmediate 都跑完——用来断言「什么都没发生」。 */
@@ -86,11 +87,13 @@ class WireClient {
   readonly frames: WireFrame[] = []
   answer: ServerRequestAnswer = () => undefined
   readonly connection: McpWireConnection
+  private readonly incoming = new EventEmitter()
   private nextId = 1000
 
   constructor(connector: McpWireConnector, host: McpWireHost) {
     this.connection = connector(host, (frame) => {
       this.frames.push(frame)
+      this.incoming.emit('frame')
       if (typeof frame.method === 'string' && frame.id !== undefined && frame.id !== null) {
         const result = this.answer(frame)
         if (result) this.connection.deliver({ jsonrpc: '2.0', id: frame.id, result })
@@ -102,13 +105,22 @@ class WireClient {
     return this.frames.find((frame) => frame.method === undefined && frame.id === id)
   }
 
+  async receiveResponse(id: number): Promise<WireFrame> {
+    let frame = this.responseTo(id)
+    while (!frame) {
+      await once(this.incoming, 'frame')
+      frame = this.responseTo(id)
+    }
+    return frame
+  }
+
   send(frame: WireFrame): void {
     this.connection.deliver({ jsonrpc: '2.0', ...frame })
   }
 
   async request(method: string, params: Record<string, unknown> = {}, id: number = this.nextId += 1): Promise<WireFrame> {
     this.send({ id, method, params })
-    return until(() => this.responseTo(id), `${method}#${id} 的响应`)
+    return this.receiveResponse(id)
   }
 
   async initialize(capabilities: Record<string, unknown> = {}, protocolVersion = '2025-11-25'): Promise<WireFrame> {
@@ -287,7 +299,7 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         const client = connect(host)
         await client.initialize()
         client.send({ id: 92, method: 'tools/call', params: { name: 'nomi_read', arguments: null } })
-        const frame = await until(() => client.responseTo(92), 'malformed envelope')
+        const frame = await client.receiveResponse(92)
         expect(frame.error?.code).toBe(-32602)
         expect(frame.error?.data).toMatchObject({ errorCode: 'capability_input_invalid', details: { fields: ['params.arguments'] } })
         expect(frame.error?.message).toContain('params.arguments')
@@ -309,7 +321,7 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         const client = connect(host)
         await client.initialize()
         client.send({ id: 91, method: 'tools/call', params: { name: 'nomi_document_read', arguments: JSON.stringify({ leaseHandle: 'lease-1', scope: 'full' }) } })
-        const frame = await until(() => client.responseTo(91), 'document_read 的响应')
+        const frame = await client.receiveResponse(91)
         expect(frame.error).toBeUndefined()
         expect(calls.map((call) => call.method)).toEqual(['document.read'])
         expect(calls[0].params).toMatchObject({ leaseHandle: 'lease-1' })
@@ -699,7 +711,7 @@ function wireHttpClient(host: McpWireHost, url: string) {
     requestInit: { headers: authenticated ? mcpHttpIdentityHeaders(HTTP_CLIENT, signMcpClient(HTTP_CLIENT) ?? '') : {} },
     fetch: observedFetch,
   })
-  return { transport, listening: () => vi.waitFor(() => listening, { timeout: 3000 }) }
+  return { transport, listening }
 }
 
 const httpDirect: McpWireConnector = (host, emit) => {
@@ -721,7 +733,7 @@ const httpDirect: McpWireConnector = (host, emit) => {
         return client.transport.send(frame as never)
       }).catch(() => {})
     },
-    afterInitialized: async () => { await (await ready).client.listening() },
+    afterInitialized: async () => { await (await ready).client.listening },
     close: async () => {
       const { server, client } = await ready
       await client.transport.terminateSession().catch(() => {})
@@ -752,7 +764,7 @@ const desktopForwarder: McpWireConnector = (host, emit) => {
   })
   return {
     deliver: (frame) => { void ready.then(() => stdin.write(`${JSON.stringify(frame)}\n`)) },
-    afterInitialized: async () => { await (await ready).client.listening() },
+    afterInitialized: async () => { await (await ready).client.listening },
     close: async () => {
       const { server, bridged } = await ready
       stdin.end()
