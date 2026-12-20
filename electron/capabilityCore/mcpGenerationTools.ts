@@ -558,9 +558,9 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
       : `op-${crypto.randomUUID()}`;
     if (input.capability === "create") return handleCreateOperation(ctx, input, input.lease, operationId);
     const stored = await readOperationAllowMissing(deps.operations.read, input.lease.projectId, operationId);
-    if (!stored) return dispatchOperationCapability(ctx, input, input.lease, operationId, null, []);
-    // 读盘归一（**唯一**的存量残留清理点）：所有 capability 都经这里，所以读出来的就是干净的、
-    // 而且已落盘。逐入口补会漏——上一轮就漏在 gate_request 上（预览看得见、点确认时炸）。
+    // 改稿由 resolvePlanPatch 在目标镜上合并并清理。先清整份草稿会在拒绝错误地址前写盘，还会改到旁镜。
+    if (!stored || input.capability === "plan") return dispatchOperationCapability(ctx, input, input.lease, operationId, stored, []);
+    // preview、gate_request 等读点共用存量参数清理。
     const normalizedDraft = await normalizeStoredDraft({
       operation: stored,
       projectId: input.lease.projectId,
