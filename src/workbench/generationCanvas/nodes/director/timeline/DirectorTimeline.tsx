@@ -1,6 +1,6 @@
 /**
  * [INPUT]: 依赖 react、react-i18next、../../../../../ui/toast、../DirectorEditorContext、../model/hotkeys 的 DirectorHotkeyScope、
- *          ../model/timelineTracks（buildTimelineTracks / ClipLabeler / TimelineTrack / TrackFamily）、../model/timelineClipboard 的 canPasteTo、
+ *          ../model/timelineTracks（buildTimelineTracks / ClipLabeler / DirectorTimelineTrack / TrackFamily）、../model/timelineClipboard 的 canPasteTo、
  *          ../model/timeGrid 的 quantizeToFrame、../model/directorTypes、../model/storeClipActions 的 ClipFamily、
  *          ../../../../../design（WorkbenchContextMenu / WorkbenchMenu 真触发器入口）、
  *          ./TimelineHeader、./TimelineRuler、./TimelinePlayhead、./TrackList、./TrackLanes、./timelineRows、./timelineCommands、
@@ -21,7 +21,7 @@ import { isDirectorCamera, type DirectorScene, type LookAtClip } from '../model/
 import type { DirectorHotkeyScope } from '../model/hotkeys'
 import type { ClipFamily } from '../model/storeClipActions'
 import { canPasteTo } from '../model/timelineClipboard'
-import { buildTimelineTracks, findClipView, type ClipLabeler, type TimelineTrack, type TrackFamily } from '../model/timelineTracks'
+import { buildTimelineTracks, findClipView, type ClipLabeler, type DirectorTimelineTrack, type TrackFamily } from '../model/timelineTracks'
 import { quantizeToFrame } from '../model/timeGrid'
 import { ActionSelectModal } from '../panels/dialogs/ActionSelectModal'
 import { TimelineHeader } from './TimelineHeader'
@@ -101,7 +101,7 @@ export function DirectorTimeline({
   const reject = React.useCallback((reasonKey: string) => toast(t(reasonKey as typeof NO_SPACE), 'warning'), [t])
   // 接在该轨道最后一段（含特写）之后，无片段从播放头起；4s，放不下就报
   const appendTrajectory = React.useCallback(
-    (track: TimelineTrack) => {
+    (track: DirectorTimelineTrack) => {
       const clips = [...(track.entity.trajectoryClips ?? []), ...(isDirectorCamera(track.entity) ? track.entity.closeupClips ?? [] : [])]
       const tail = clips.length ? clips.reduce((max, clip) => Math.max(max, clip.endTime), 0) : store.getState().timeline.currentTime
       if (!store.getState().addTrajectoryClip(track.entityId, tail)) reject(NO_SPACE)
@@ -117,7 +117,7 @@ export function DirectorTimeline({
   useTimelineHotkeys({ scopeRef, onReject: reject })
 
   // 菜单三层：片段级（有 clipId 时）→ 副轨级（按家族）→ 轨道级
-  const buildMenu = (track: TimelineTrack, family: TrackFamily, clipId: string | undefined, time: number): WorkbenchMenuNode[] => {
+  const buildMenu = (track: DirectorTimelineTrack, family: TrackFamily, clipId: string | undefined, time: number): WorkbenchMenuNode[] => {
     const state = store.getState()
     const entity = track.entity
     const isCamera = isDirectorCamera(entity)
@@ -227,7 +227,7 @@ export function DirectorTimeline({
   )
 
   // 主行「+」：只列「往这条轨道追加什么片段」（行内加号：内置动作 / 骨骼姿态 / 视线注视；机位轨 = 特写）
-  const addClipItems = (track: TimelineTrack): WorkbenchMenuNode[] => {
+  const addClipItems = (track: DirectorTimelineTrack): WorkbenchMenuNode[] => {
     const at = quantizeToFrame(store.getState().timeline.currentTime)
     const entity = track.entity
     const label = (key: string) => t(`director.timeline.menu.${key}`)
@@ -259,7 +259,7 @@ export function DirectorTimeline({
     return items
   }
   /** 「+」是一颗真按钮：交给 WorkbenchMenu trigger，Radix 量按钮本身、写 data-state / aria-expanded，菜单不压按钮。 */
-  const renderAddClipMenu = (track: TimelineTrack, trigger: React.ReactElement): React.ReactElement => (
+  const renderAddClipMenu = (track: DirectorTimelineTrack, trigger: React.ReactElement): React.ReactElement => (
     <WorkbenchMenu {...TIMELINE_MENU_SKIN} trigger={trigger} side="bottom" align="start" items={() => addClipItems(track)} />
   )
 
