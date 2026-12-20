@@ -18,7 +18,6 @@ vi.mock('../../../desktop/bridge', async (importOriginal) => ({
 }))
 vi.mock('../../api/taskApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/taskApi')>()),
-  mintSpendGrant: vi.fn(async () => `grant-${Math.random().toString(36).slice(2)}`),
   canvasResendDecide: (input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: vi.fn(async () => []),
 }))
 
