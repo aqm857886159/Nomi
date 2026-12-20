@@ -6,16 +6,14 @@ import React, { type JSX } from 'react'
 import i18n from '../../i18n'
 import GenerationWorkspace from '../../workbench/generation/GenerationWorkspace'
 import GenerationCanvas from '../../workbench/generationCanvas/components/GenerationCanvas'
-import { applyCanvasToolCall } from '../../workbench/generationCanvas/agent/applyCanvasToolCall'
-import { storyboardPlanToCreateNodesArgs } from '../../workbench/generationCanvas/agent/storyboardPlan'
-import { buildDemoStoryboardPlan } from '../../workbench/onboarding/demoProject'
+import { attachDemoImages, landDemoStoryboard, registerDemoStoryboard } from '../../workbench/onboarding/demoCanvasLanding'
+import { useWorkbenchStore } from '../../workbench/workbenchStore'
 import { DEMO_ASSET_FILES } from '../../../electron/shared/onboardingDemoAssets'
 import { useGenerationCanvasStore } from '../../workbench/generationCanvas/store/generationCanvasStore'
 import { useGenerationViewStore } from '../../workbench/generation/list/generationViewStore'
-import { useWorkbenchStore } from '../../workbench/workbenchStore'
 import { installCatalogBridge } from '../../devlab/designLab/nodeComposerBar/nodeComposerBarLabKit'
 
-// import.meta.glob 的类型见 ./importMetaGlob.d.ts（Vite 只认这个字面写法，不能改成别的调用形状）。
+// import.meta.glob 的类型见 ./viteGlob.d.ts（Vite 只认这个字面写法，不能改成别的调用形状）。
 const images = import.meta.glob('../../../resources/onboarding-demo/*.jpg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const imageFor = (file: string): string | undefined => Object.entries(images).find(([key]) => key.endsWith(`/${file}`))?.[1]
 
@@ -46,26 +44,19 @@ async function preloadImages(): Promise<void> {
   })))
 }
 
-/**
- * 把示例项目放上画布：和用户自己的分镜同一条路——先登记分镜方案，再 create_canvas_nodes 落画布（节点绑到这份分镜），
- * 再把方案标成已落画布，成图挂到各节点上。
- */
+/** 把示例项目放上画布：和新手引导同一个入口（demoCanvasLanding：登记分镜方案 → 绑定这份方案落画布 → 挂成图）。 */
 export async function seedDemoProject(): Promise<void> {
   installCatalogBridge()
   await preloadImages()
-  const plan = buildDemoStoryboardPlan()
-  const design = useWorkbenchStore.getState().setStoryboardPlan(plan)
+  const design = registerDemoStoryboard()
   if (!design) throw new Error('site demo: storyboard plan was not registered (no active document)')
-  // 镜头节点绑到这份分镜（storyboardDesignId），和用户自己的分镜落画布一样——列表才会按「分镜 · 标题」分组、
-  // 认出三张定妆在被引用。应用的新手引导目前没传这个 id（同一份示例项目在应用列表里会显示成「未分组」），另开线修。
-  const result = (await applyCanvasToolCall('create_canvas_nodes', storyboardPlanToCreateNodesArgs(plan, { storyboardDesignId: design.id }))) as { clientIdToNodeId?: Record<string, string> }
-  useWorkbenchStore.getState().commitStoryboardPlan(undefined, design.id)
-  nodeIdByClient = result?.clientIdToNodeId ?? {}
-  const canvas = useGenerationCanvasStore.getState()
-  for (const [clientId, nodeId] of Object.entries(nodeIdByClient)) {
+  nodeIdByClient = await landDemoStoryboard(design)
+  const imageUrlByClientId: Record<string, string> = {}
+  for (const clientId of Object.keys(nodeIdByClient)) {
     const url = imageFor(DEMO_ASSET_FILES[clientId] ?? '')
-    if (url) canvas.addNodeResult(nodeId, { id: `demo-${clientId}`, type: 'image', url, createdAt: Date.now() })
+    if (url) imageUrlByClientId[clientId] = url
   }
+  attachDemoImages(nodeIdByClient, imageUrlByClientId)
   // 成图尺寸写进节点（节点里的 <img> 加载完也写这两个键）：画布在屏幕外不渲染节点，不先写就按占位尺寸排版。
   useGenerationCanvasStore.setState((state) => ({
     selectedNodeIds: [],

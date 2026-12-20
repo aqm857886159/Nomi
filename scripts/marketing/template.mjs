@@ -69,7 +69,7 @@ function renderFilm(content, shared, locale, poster, fileExists) {
   const liveDemo = liveDemoAttrs('canvas-tour', locale, content.hero.liveDemoTitle, hasFilm ? { filmLabel: content.hero.play } : {})
   return `<section class="film-slot" id="film" aria-label="${escapeAttr(content.hero.filmLabel)}">
   <div class="wrap">
-    <div class="film-frame" data-film-frame${liveDemo}>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>
+    <div class="film-frame" data-film-frame data-board="home.film-live-demo"${liveDemo}>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>
   </div>
 </section>`
 }
@@ -134,7 +134,7 @@ function renderFlow(content, locale) {
       <h2 id="features-title">${lines(flow.titleLines)}</h2>
       <p class="body">${escapeText(flow.body)}</p>
     </div>
-    <figure class="flow-shot live-slot"${liveDemoAttrs('list-view', locale, flow.liveDemoTitle)}>${shotImg(homeShot('canvas', locale), flow.shotAlt)}</figure>
+    <figure class="flow-shot live-slot" data-board="home.flow-live-demo"${liveDemoAttrs('list-view', locale, flow.liveDemoTitle)}>${shotImg(homeShot('canvas', locale), flow.shotAlt)}</figure>
     <a class="more-link" href="${escapeAttr(localizedPath(locale, '/features'))}">${escapeText(flow.more)} →</a>
   </div>
 </section>`

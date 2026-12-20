@@ -169,7 +169,7 @@ export function DemoPlayer({ script, autoplay, filmLabel }: { script: DemoScript
   return (
     <div className="flex h-full w-full flex-col bg-workbench-surface" data-demo={script.id} data-demo-kind={script.kind}>
       {/* 演示自己的顶栏排在最前：从外层页面 Tab 进来，第一下落在「暂停演示」上（WCAG 2.2.2）。 */}
-      <div data-demo-chrome className="flex h-12 shrink-0 items-center gap-4 border-b border-workbench-border-soft px-4">
+      <div data-demo-chrome data-board="site-demo.bar" className="flex h-12 shrink-0 items-center gap-4 border-b border-workbench-border-soft px-4">
         {/* 应用顶栏里「画布 ↔ 列表」的那个切换（生产组件），在应用里也紧挨着生成页标题。 */}
         {ready ? <GenerationViewSwitcher /> : null}
         <span className="min-w-0 shrink truncate text-caption text-nomi-ink-60">{t(script.labelKey)}</span>

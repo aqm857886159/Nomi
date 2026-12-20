@@ -125,7 +125,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   // 宣传片位：海报（结尾画面）一直在，预加载的就是它；片子文件进了仓库才出对应的循环底片 / 播放键，没进就只放海报、不报错。
   const posterSrc = `/assets/home-2026-12-07/poster-${locale === 'en' ? 'en' : 'zh'}.webp`
   expect(html.includes(`<link rel="preload" as="image" href="${posterSrc}" fetchpriority="high" />`), 'the head preloads the film-slot poster')
-  expect(new RegExp(`<div class="film-frame" data-film-frame data-live-demo="[^"]+" data-live-demo-title="[^"]+"><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`).test(html), 'the film slot shows the poster with its intrinsic size')
+  expect(new RegExp(`<div class="film-frame" data-film-frame data-board="home.film-live-demo" data-live-demo="[^"]+" data-live-demo-title="[^"]+"><img src="${posterSrc}" alt="[^"]+" width="1600" height="900" fetchpriority="high"`).test(html), 'the film slot shows the poster with its intrinsic size')
   const localFilm = shared.promoFilm[locale]
   const localLoop = shared.promoLoop[locale]
   const filmOnDisk = Boolean(localFilm) && fs.existsSync(path.join(root, 'marketing', localFilm))
@@ -175,8 +175,8 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
   expect(!/qr-content|微信截图|7 天内/.test(html), 'no WeChat screenshot leftovers on the page')
   expect(html.includes('<link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />'), 'official Nomi mark stays the favicon')
   // 宣传片位与 03 段：真实 Nomi 页面的活演示（build:site 现打包；入口与演示 id 由 check-site-live-demos 守），框里的图就是海报。
-  expect(/<div class="film-frame" data-film-frame data-live-demo="\/assets\/demo\/site-demo\.html\?demo=canvas-tour&amp;lang=(?:zh|en)&amp;scheme=dark/.test(html), 'the film slot carries the live canvas demo over its poster')
-  expect(/<figure class="flow-shot live-slot" data-live-demo="\/assets\/demo\/site-demo\.html\?demo=list-view&amp;/.test(html), 'section 03 carries the live list-view demo over its still')
+  expect(/<div class="film-frame" data-film-frame data-board="home.film-live-demo" data-live-demo="\/assets\/demo\/site-demo\.html\?demo=canvas-tour&amp;lang=(?:zh|en)&amp;scheme=dark/.test(html), 'the film slot carries the live canvas demo over its poster')
+  expect(/<figure class="flow-shot live-slot" data-board="home.flow-live-demo" data-live-demo="\/assets\/demo\/site-demo\.html\?demo=list-view&amp;/.test(html), 'section 03 carries the live list-view demo over its still')
   expect(!/data-demo-canvas|class="demo-/.test(html), 'the hand-built fake canvas is gone')
   expect(html.includes(`href="${locale === 'en' ? '/en/docs' : '/docs'}"`), 'footer links to docs')
   expect(!html.includes('AI 剪辑') && !html.includes('AI editing.'), 'community copy dropped the retired AI-editing narrative')

@@ -88,7 +88,7 @@ test('the film slot only offers the promo film and loop once those files exist',
   for (const locale of ['zh-CN', 'en']) {
     const missing = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => false })
     assert.ok(!missing.includes('<a class="film-play"') && !missing.includes('<video class="film-loop"') && !missing.includes('VideoObject'), `${locale}: nothing but the poster while the films are missing`)
-    assert.ok(new RegExp(`<div class="film-frame" data-film-frame data-live-demo="[^"]*" data-live-demo-title="[^"]*"><img src="${homeShot('poster', locale).src}"`).test(missing), `${locale}: the poster is always there, under the live demo`)
+    assert.ok(new RegExp(`<div class="film-frame" data-film-frame data-board="home.film-live-demo" data-live-demo="[^"]*" data-live-demo-title="[^"]*"><img src="${homeShot('poster', locale).src}"`).test(missing), `${locale}: the poster is always there, under the live demo`)
     assert.ok(!missing.includes('filmLabel='), `${locale}: no film button in the live demo while the film is missing`)
 
     const present = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => true })
