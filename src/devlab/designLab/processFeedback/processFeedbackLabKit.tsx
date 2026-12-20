@@ -58,7 +58,7 @@ function fixtureProgress(stage: GenerationProgressPhase, percent: number | undef
   }
 }
 
-function advanceProcessFeedback(stage: ProcessFixture['stage']): void {
+export function advanceProcessFeedback(stage: ProcessFixture['stage']): void {
   window.dispatchEvent(new CustomEvent('nomi-pf-stage', { detail: stage }))
 }
 

@@ -58,6 +58,10 @@ export function markDockDragHintSeen(): void {
   }
 }
 
+export function resetDockDragHintFallbackForTest(): void {
+  dockDragHintSeenFallback = false
+}
+
 const HEADER_DRAG_THRESHOLD_PX = 4
 const HEADER_NON_DRAG_SELECTOR = 'button, a, input, textarea, select, [contenteditable="true"], [role="button"], [role="menu"], [role="menuitem"], [role="group"], [role="radiogroup"]'
 
