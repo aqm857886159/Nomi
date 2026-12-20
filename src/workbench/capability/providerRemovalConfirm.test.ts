@@ -30,7 +30,6 @@ function show(payload: unknown) {
 
 describe.each(['zh-CN', 'en'])('provider removal in %s', locale => {
   const zh = locale === 'zh-CN'
-  const t = i18n.getFixedT(locale)
   beforeEach(async () => { await i18n.changeLanguage(locale) })
 
   it.each([
@@ -42,11 +41,11 @@ describe.each(['zh-CN', 'en'])('provider removal in %s', locale => {
     expect(card.message).toContain(zh ? '全部 3 个模型' : 'all 3 models')
     if (flags.hasSavedKey) {
       expect(card.message).toMatch(zh ? /永久删除.*API 密钥.*无法恢复/ : /saved API key.*permanently deleted.*cannot be recovered/)
-      expect(card.confirmLabel).toBe(t('runtime.capability.deleteConnectionAndKey'))
+      expect(card.confirmLabel).toBe(i18n.t('runtime.capability.deleteConnectionAndKey', { lng: locale }))
     } else {
       expect(card.message).toContain(zh ? '没有保存 API 密钥' : 'No API key is saved')
       expect(card.message).not.toMatch(/无法恢复|cannot be recovered/)
-      expect(card.confirmLabel).toBe(t('runtime.capability.deleteEntireConnection'))
+      expect(card.confirmLabel).toBe(i18n.t('runtime.capability.deleteEntireConnection', { lng: locale }))
     }
     expect(card.message?.includes(zh ? '重新保存' : 'Saving a new API key')).toBe(flags.builtinBackWithKey)
     card.resolve(false)
@@ -71,7 +70,7 @@ describe.each(['zh-CN', 'en'])('provider removal in %s', locale => {
     for (const label of modelLabels.slice(0, 5)) expect(card.message).toContain(label)
     expect(card.message).not.toContain('Dream 6')
     expect(card.message?.includes('…')).toBe(count > 5)
-    expect(card.confirmLabel).toBe(t('runtime.capability.deleteModels', { count }))
+    expect(card.confirmLabel).toBe(i18n.t('runtime.capability.deleteModels', { lng: locale, count }))
     card.resolve(true)
     expect(await reply).toEqual({ confirmed: true })
   })
