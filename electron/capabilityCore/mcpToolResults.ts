@@ -92,6 +92,7 @@ export function buildToolOutcome(
   if (toolName === "nomi_run_gate" && str(args.action) === "materialize") {
     return buildStoryboardMaterializeOutcome(ctx, args, value, scope);
   }
+  if (toolName === "nomi_run_cancel") return buildRunControlOutcome(ctx, { ...args, action: "cancel" }, value, scope);
   if (toolName === "nomi_run_control") return buildRunControlOutcome(ctx, args, value, scope);
   if (toolName === "nomi_run_gate" && str(args.action) === "decide") {
     return buildGateDecisionOutcome(ctx, args, value, scope);

@@ -79,7 +79,7 @@ const MCP_INPUT_PROVENANCE = {
   'nomi_timeline_edit :: plan.operations.[].clipId': 'from-tool:nomi_timeline_read',
   'nomi_timeline_edit :: plan.operations.[].startFrame': 'caller-authored',
   'nomi_timeline_edit :: expectedRevision': 'from-tool:nomi_timeline_read',
-  'nomi_timeline_edit :: undoToken': 'from-tool:nomi_timeline_edit',
+  'nomi_timeline_edit :: changeId': 'from-tool:nomi_timeline_edit',
   /**
    * **缺口登记，不是来源。** 导出在对外面上只有「读一个任务」这一半：`export.write` 是
    * `internal_only`（`exportCapabilities.ts` 的 EXPORT_WRITE_CAPABILITY），而 `nomi_read` 的 target

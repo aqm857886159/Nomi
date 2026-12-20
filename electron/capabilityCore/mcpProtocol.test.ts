@@ -350,7 +350,7 @@ describe('published MCP edit requirements', () => {
   it.each([
     ['nomi_canvas_edit', { operation: 'tidy_canvas' }],
     ['nomi_canvas_edit', { operation: 'create_canvas_nodes', summary: 'Rain', nodes: [{ kind: 'text', clientId: 'n', title: 'Rain', prompt: 'Rain' }] }],
-    ['nomi_timeline_edit', { operation: 'undo', undoToken: 'receipt', expectedRevision: 'revision' }],
+    ['nomi_timeline_edit', { operation: 'undo', changeId: 'receipt', expectedRevision: 'revision' }],
   ] as const)('keeps unrelated requirements off %s %j', (name, args) => {
     const tool = MCP_TOOL_CATALOG.find(tool => tool.name === name)!
     const input = { leaseHandle: 'lease', ...args }
@@ -363,7 +363,7 @@ describe('published MCP edit requirements', () => {
     ['nomi_canvas_edit', { operation: 'create_canvas_nodes', nodes: [{ kind: 'text', clientId: 'n', title: 'Rain', prompt: 'Rain' }] }, 'summary'],
     ['nomi_timeline_edit', { operation: 'preview' }, 'plan'],
     ['nomi_timeline_edit', { operation: 'apply' }, 'plan'],
-    ['nomi_timeline_edit', { operation: 'undo', expectedRevision: 'r' }, 'undoToken'],
+    ['nomi_timeline_edit', { operation: 'undo', expectedRevision: 'r' }, 'changeId'],
   ] as const)('publishes and reports the missing %s branch field for %j', async (name, args, field) => {
     const frames: Array<Record<string, unknown>> = []
     const invoke = vi.fn(async () => ({}))

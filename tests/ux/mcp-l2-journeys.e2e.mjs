@@ -413,7 +413,7 @@ try {
   const stoppedGatePromise = mcp.callTool('nomi_operation_gate', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId, phase: 'request' }, { timeoutMs: 120_000 })
   await waitForGenerationCard(stoppedGatePromise, 'C9 stopped leg')
   await takeScreenshot(win, 'C9-generation-gate-stale')
-  const cancelledWhileOpen = await call(mcp, 'nomi_operation_control', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId, action: 'cancel' })
+  const cancelledWhileOpen = await call(mcp, 'nomi_operation_cancel', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId })
   const cancelledWhileOpenData = resultTextJson(cancelledWhileOpen)
   check((cancelledWhileOpenData.operation || resultData(cancelledWhileOpen).operation)?.state === 'cancelled', 'C9 卡开着时取消这次操作，计划不再可提交')
   await generationCard.locator('[data-production-action="confirm"]').click()
@@ -500,7 +500,7 @@ try {
   await c9bGenerationCard.locator('[data-production-action="ignore"]').click()
   await expectAbsent(c9bGenerationCard, { provenBy: c9bBaselineProof, message: 'C9b baseline confirmation was cancelled without generation' })
   await c9bBaselineGatePromise.catch(() => {})
-  await call(mcp, 'nomi_operation_control', { projectId: c9bProjectId, leaseHandle: c9bLease, operationId: c9bBaselineOperationId, action: 'cancel' })
+  await call(mcp, 'nomi_operation_cancel', { projectId: c9bProjectId, leaseHandle: c9bLease, operationId: c9bBaselineOperationId })
   // Phase B：c9bClient（声明 elicitation）在自己的项目上创建计划。
   // projectSelectionHandle 是 connection-bound（含 sessionId/connectionNonce），
   // 不能把 Phase A 的 mcp 句柄跨连接交给 c9bClient；这样测到的只会是

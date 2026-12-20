@@ -80,7 +80,7 @@ node scripts/nomi.mjs project create "咖啡广告"
 **③ 批量加 3 个镜头节点** —— **不走这条 CLI**
 
 画布的**写**只在 MCP 语义面上：`nomi_canvas_edit`（建节点 / 连边 / 改提示词）与
-`nomi_canvas_maintenance`（删节点，带确认与 `undoToken`）。两者都要 `leaseHandle`，
+`nomi_canvas_maintenance`（删节点，带确认与 `changeId`）。两者都要 `leaseHandle`，
 而租约只发给验证过的项目会话传输。`scripts/nomi.mjs` 拿的是裸 bearer——它只证明
 「这台机器上的某个进程读到了 token」，证不出「哪个客户端、哪次会话、哪个项目」，
 所以它读得到画布，写不了画布（2026-09-21 删掉了 `canvas add/connect/prompt/delete` 四个子命令）。
@@ -150,7 +150,7 @@ node scripts/nomi.mjs generate workspace-xxxx modelscope "Tongyi-MAI/Z-Image-Tur
 检测到 `~/.workbuddy/` 目录只表示宿主已安装，不代表已配置 Nomi。写入配置不自动授予制作权限；仍按「设置 → 自动化与权限」中的可信发起方设置执行。
 
 
-工具总数**以 `tools/list` 为准**；写在这里的数字由 `nomiMcpProductionRuns.test.ts` 钉住目录派生值（没有测试盯着的地方就别写数字——`docs/integrate-with-your-agent.md` 曾经写着「47 个工具」）。当前是 25 个工具。15 个按对象归并：`nomi_read`（读侧统一入口，整体只读）、`nomi_canvas_edit`（画布语义写，唯一的画布写工具；`operation` 枚举即全部合法动作，须持项目租约。传输 schema 由 canvasWrite.ts 的 Zod 校验器派生，不再手写第二份）、`nomi_asset_import`、`nomi_project_create`、`nomi_session_open`、`nomi_run_start` / `nomi_run_control` / `nomi_run_gate`（持久制作 Run）、`nomi_artifact_review`（剧本/分镜审阅+修订）、`nomi_model_setup`（接模型：`action`=connect_provider / submit_declaration / set_key / show_models / cancel，五步都可撤、本地、不花钱；**地址与鉴权放法一个字都不是它的入参**——密钥去哪由用户在 Nomi 的贴 key 页按下保存时绑定，`set_key` 只多收 key 本身，走的是同一扇写门）、`nomi_try_model`（**会花钱**：用刚接进来的模型真跑一次，走手动画布同一条执行器，钱闸是渲染层的报价确认卡；它是唯一能把「这个模型产出过东西吗」从 `unverified` 里消掉的证据，所以带 `destructiveHint`）、`nomi_remove_provider`（永久删除一条连接或几个模型，需 `nomi_read target=models` 给的指纹，且须本人在 Nomi 窗口确认）。单次生成的可编辑流程是 `nomi_operation_plan` → `nomi_operation_preview` → `nomi_operation_gate`（付费两相）→ `nomi_operation_execute` → `nomi_operation_control`：先展示/编辑计划，再由 rollout policy 决定何时可提交；未通过阶段检查时会明确返回下一步，不会回退到旧生成器。另外 7 个 M2 语义编辑工具：`nomi_canvas_maintenance`、`nomi_document_read`、`nomi_document_edit`（`where: cursor | selection | end` 与内部面 `write_script` 同一份声明）、`nomi_timeline_read`、`nomi_timeline_edit`、`nomi_export_job`、`nomi_media_query`，外加语音转写只读工具 `nomi_transcript_read`（Slice 2B）。（`nomi_layout_read` / `nomi_layout_write` 于 2026-09-14 随 20 动词工具面退役：42 句用户话术里没有一句要它，布局契约留给渲染层 RPC。）（`nomi_canvas_plan` 已于 2026-09-05 退役：它与 `nomi_canvas_edit` 在 `tools/list` 里 description / inputSchema / method 字节级相同，宿主没有依据选哪个。）
+工具总数**以 `tools/list` 为准**；写在这里的数字由 `nomiMcpProductionRuns.test.ts` 钉住目录派生值（没有测试盯着的地方就别写数字——`docs/integrate-with-your-agent.md` 曾经写着「47 个工具」）。当前是 27 个工具。按对象和操作风险分组。`nomi_read`（读侧统一入口，整体只读）、`nomi_canvas_edit`（画布语义写，唯一的画布写工具；`operation` 枚举即全部合法动作，须持项目租约。传输 schema 由 canvasWrite.ts 的 Zod 校验器派生，不再手写第二份）、`nomi_asset_import`、`nomi_project_create`、`nomi_session_open`、`nomi_run_start` / `nomi_run_control` / `nomi_run_gate`（持久制作 Run）、`nomi_artifact_review`（剧本/分镜审阅+修订）、`nomi_model_setup`（接模型：`action`=connect_provider / submit_declaration / set_key / show_models / cancel，五步都可撤、本地、不花钱；**地址与鉴权放法一个字都不是它的入参**——密钥去哪由用户在 Nomi 的贴 key 页按下保存时绑定，`set_key` 只多收 key 本身，走的是同一扇写门）、`nomi_try_model`（**会花钱**：用刚接进来的模型真跑一次，走手动画布同一条执行器，钱闸是渲染层的报价确认卡；它是唯一能把「这个模型产出过东西吗」从 `unverified` 里消掉的证据，所以带 `destructiveHint`）、`nomi_remove_provider`（永久删除一条连接或几个模型，需 `nomi_read target=models` 给的指纹，且须本人在 Nomi 窗口确认）。单次生成的可编辑流程是 `nomi_operation_plan` → `nomi_operation_preview` → `nomi_operation_gate`（付费两相）→ `nomi_operation_execute` → `nomi_operation_control`：先展示/编辑计划，再由 rollout policy 决定何时可提交；未通过阶段检查时会明确返回下一步，不会回退到旧生成器。另外 7 个 M2 语义编辑工具：`nomi_canvas_maintenance`、`nomi_document_read`、`nomi_document_edit`（`where: cursor | selection | end` 与内部面 `write_script` 同一份声明）、`nomi_timeline_read`、`nomi_timeline_edit`、`nomi_export_job`、`nomi_media_query`，外加语音转写只读工具 `nomi_transcript_read`（Slice 2B）。（`nomi_layout_read` / `nomi_layout_write` 于 2026-09-14 随 20 动词工具面退役：42 句用户话术里没有一句要它，布局契约留给渲染层 RPC。）（`nomi_canvas_plan` 已于 2026-09-05 退役：它与 `nomi_canvas_edit` 在 `tools/list` 里 description / inputSchema / method 字节级相同，宿主没有依据选哪个。）
 
 **③ 直接说人话**，它自己挑工具完成：
 
@@ -213,21 +213,23 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 | `nomi_session_open` | 打开当前项目的安全会话，拿一个短期项目句柄（写副作用） |
 | `nomi_read` | 读任意只读投影（`target`=canvas/projects/models/generation_context/operation/run/run_events/artifact/artifact_content/integration）；整体只读、免确认 |
 | `nomi_canvas_edit` | 画布语义写，唯一的画布写工具（`operation` 枚举即全部合法动作；须持项目租约，一批一个 undo；渲染层拥有的动作在无 GUI 时回 `capability_unsupported` 并说明下一步） |
-| `nomi_canvas_maintenance` | 删除节点或撤销删除（破坏性操作需确认，undoToken 可撤销） |
+| `nomi_canvas_maintenance` | 删除节点或撤销删除（破坏性操作需确认，changeId 可撤销） |
 | `nomi_document_read` | 读项目创作文档（只读） |
 | `nomi_document_edit` | 编辑项目创作文档（`operation`=insert/replace/append） |
 | `nomi_asset_import` | 把本机文件（手绘帧/截图/参考图）导入项目当素材，返回可直接引用的 `nomi-local://` 地址 |
-| `nomi_operation_plan` | 起/改一份可编辑的生成草稿（单镜 prompt / 多镜 shots / 剧本 scriptText 三选一）；不提交、不花额度 |
+| `nomi_operation_plan` | 从 `nomi_read target=models` 复制 `model` 完整名称到草稿、`shots[]` 或 `patch`，起/改一份可编辑的生成草稿（单镜 prompt / 多镜 shots / 剧本 scriptText 三选一）；不提交、不花额度 |
 | `nomi_operation_preview` | 预览草稿将用的模型/模式/参数/参考与不支持字段 + 定价（只读，不封存、不调用模型） |
 | `nomi_operation_gate` | 单次生成付费门（`phase`=request 发确认挑战 / decide 提交客户端确认凭据；裸 boolean 不算确认） |
 | `nomi_operation_execute` | 在计划已封存且确认有效后开始单次生成；提交只走统一 Runtime Adapter，未满足时 fail-closed |
-| `nomi_operation_control` | 控制单次生成（`action`=cancel 取消草稿 / reconcile 核对提交状态；未知结果不盲目重提） |
+| `nomi_operation_control` | 用 `action=reconcile` 和 `outcome` 核对提交状态，未知结果不盲目重提 |
+| `nomi_operation_cancel` | 按 `operationId` 取消生成草稿 |
 | `nomi_run_start` | 创建不花钱、可恢复的持久制作草稿；只记 brief + playbook（当前完整流程为 `brand.promo`） |
-| `nomi_run_control` | 控制持久制作 Run（`action`=pause/resume/cancel/set_trust）；预算门仍不会被跳过 |
+| `nomi_run_control` | 控制持久制作 Run（`action`=pause/resume/set_trust），预算门仍不会被跳过 |
+| `nomi_run_cancel` | 按 `runId` 取消制作，保留已完成产物 |
 | `nomi_artifact_review` | 审阅/修订版本化剧本或分镜（`action`=approve/request_changes/reject/revise，revise 配 `kind`=script/storyboard） |
 | `nomi_run_gate` | Run 的确认门（`action`=decide 表态可逆创意门 / materialize 把已批分镜落画布并登记 jobs+预算）；服务端会再次向真人确认，不能决定预算、逐镜头付费、导出或发布 |
 | `nomi_model_setup` | 接模型（`action`=connect_provider / submit_declaration / show_models / cancel）。`connect_provider` 打开 Nomi 的贴 key 页并开一次接入；`submit_declaration` 交一张声明卡，Nomi 一跳做完三件（形状校验 + 同源 + 免费自检）并登记，模型进模型框标「未试跑」。密钥永不经 Agent；`baseUrl / authType / authHeader / authQueryParam / authScheme / proxyUrl` 一律不是任何工具的入参（`check:credential-origin` 盯着）。 |
-| `nomi_remove_provider` | 先用 `nomi_read target=models` 读取目录。把 `vendor` 填入 `vendorKey`，把 `fingerprint` 填入 `ifUnchanged`。`target: "models"` 必须把指定的 `modelId` 填入非空 `modelKeys`，只删指定模型，保留连接和密钥。`target: "connection"` 删除整个连接、全部模型及已存的 API 密钥，不能带 `modelKeys`。助手只能提议，每次都要本人在 Nomi 窗口点击删除。窗口不可用、拒绝、取消或等待期间目标发生变化都不会执行删除。只想隐藏时用 `nomi_model_setup action=show_models visible=false`。 |
+| `nomi_remove_provider` | 先用 `nomi_read target=models` 读取目录。把 `management.vendorKey` 填入 `vendorKey`，把 `fingerprint` 填入 `ifUnchanged`。`target: "models"` 必须把指定的 `management.modelKey` 填入非空 `modelKeys`，只删指定模型，保留连接和密钥。`target: "connection"` 删除整个连接、全部模型及已存的 API 密钥，不能带 `modelKeys`。助手只能提议，每次都要本人在 Nomi 窗口点击删除。窗口不可用、拒绝、取消或等待期间目标发生变化都不会执行删除。只想隐藏时用 `nomi_model_setup action=show_models visible=false`。 |
 | `nomi_project_create` | 新建一个空白 Nomi 项目，返回项目 id |
 | `nomi_timeline_read` | 读取时间轴快照或指定范围（只读） |
 | `nomi_timeline_edit` | 预览、申请或撤销时间轴编辑；apply/undo 必须回到 Nomi 宿主确认 |

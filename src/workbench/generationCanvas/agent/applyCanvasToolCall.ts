@@ -15,6 +15,7 @@ import {
   readGenerationCanvasSnapshot,
   type CreateGenerationNodeToolInput,
 } from './generationCanvasTools'
+import { plannedNodeIdentity } from '../../../../electron/shared/agentCapabilities/canvasWrite'
 import { listAvailableModelsForAgent } from './availableModels'
 import { getVendorPreference } from '../../api/vendorPreferenceApi'
 import { buildModelEntryIndex, buildPlannedNodeMeta } from './plannedNodeMeta'
@@ -363,17 +364,14 @@ export async function applyCanvasToolCall(
   }
 
   if (operation === 'create_canvas_nodes') {
-    const requested = Array.isArray(record.nodes) ? record.nodes : []
-    // Finish all asynchronous reads before checking stamps. Lookup and creation
-    // must share one synchronous segment so concurrent retries see each other.
-    // 任一节点带 modelKey 才加载可用模型清单（校验+补全 agent 选的模型/参数，否则零 IPC）。
-    const needsModels = requested.some(
-      (raw) => raw && typeof raw === 'object' && typeof (raw as Record<string, unknown>).modelKey === 'string',
-    )
-    // 裸 modelKey（没带 vendor）落哪家：与模型框回显同一把尺，要用户排的供应商顺序（buildModelEntryIndex 注释）。
-    const entryByKey = needsModels
-      ? buildModelEntryIndex(await listAvailableModelsForAgent(), (await getVendorPreference()).orderedVendorKeys)
-      : buildModelEntryIndex([])
+    const nodes = Array.isArray(record.nodes) ? record.nodes : []
+    // Resolve every public model name before the first mutation. Internal storyboard
+    // materialization already carries catalog keys and uses the same metadata builder.
+    const needsModels = nodes.some(node => typeof node?.model === 'string' || typeof node?.modelKey === 'string')
+    const models = needsModels ? await listAvailableModelsForAgent() : []
+    const requested = nodes.map(node => typeof node?.model === 'string'
+      ? { ...node, ...plannedNodeIdentity(models, node.model) } : node)
+    const entryByKey = buildModelEntryIndex(models, needsModels ? (await getVendorPreference()).orderedVendorKeys : [])
     if (assertTargetCurrent) await assertTargetCurrent()
     assertWritable()
     // 幂等（判据的唯一 owner 在这条写边界，不在调用方）：带物化章的节点，章已经在画布上就**不再建

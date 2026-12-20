@@ -34,9 +34,11 @@ const CAPABILITY_ACTION_FAMILY: Readonly<Record<string, V4ActionFamily>> = {
   'generation.plan': 'plan',
   'generation.gate': 'spend',
   'generation.control': 'video',
+  'generation.cancel': 'video',
   'generation.run.read': 'search',
   'production.run.read': 'search',
   'production.run.write': 'video',
+  'production.run.cancel': 'video',
   'production.artifact.write': 'image',
 }
 

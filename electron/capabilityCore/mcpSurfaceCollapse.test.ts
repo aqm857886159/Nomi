@@ -25,8 +25,8 @@ const RETIRED_OLD_NAMES = [
 // 收敛后的 15 个工具名 + T14 管理补充工具 + 8 个 M2 语义编辑工具。
 const COLLAPSED_TOOL_NAMES = [
   'nomi_session_open', 'nomi_read', 'nomi_canvas_edit', 'nomi_asset_import', 'nomi_operation_plan',
-  'nomi_operation_preview', 'nomi_operation_gate', 'nomi_operation_execute', 'nomi_operation_control',
-  'nomi_run_start', 'nomi_run_control', 'nomi_artifact_review', 'nomi_run_gate',
+  'nomi_operation_preview', 'nomi_operation_gate', 'nomi_operation_execute', 'nomi_operation_control', 'nomi_operation_cancel',
+  'nomi_run_start', 'nomi_run_control', 'nomi_run_cancel', 'nomi_artifact_review', 'nomi_run_gate',
   'nomi_project_create',
 ]
 // M2 语义编辑（非本次 42→15 收敛的一员；此处只断言「原样保留、不被误删」）。并线裁定（2026-09-02）：
@@ -73,7 +73,7 @@ describe('MCP surface collapse 42→15 · P1 retirement', () => {
     expect(MCP_TOOL_RESOLVER.resolve('nomi_generate')).toBeUndefined()
   })
 
-  it('exposes exactly the 15 collapsed tools + the preserved M2 editing tools', () => {
+  it('exposes exactly the lifecycle tools + the preserved M2 editing tools', () => {
     const listed = MCP_TOOL_RESOLVER.list()
     expect(listed.map((t) => t.name)).toEqual(NEW_TOOL_NAMES)
     // 所有公开工具都必须带人读 title；M2 语义工具的中英文标题由目录层补齐。
@@ -136,7 +136,7 @@ describe('MCP surface collapse · equivalence-anchor mapping table', () => {
 
   it('T3 nomi_canvas_edit routes canvas writes through the semantic lease-scoped surface (no legacy catalog methods)', () => {
     // 并线裁定：action→canvas.addNodes/... 薄路由被 M2 语义面（根因契约）取代——leaseHandle 必填、operation 枚举、
-    // 统一 canvas.write 能力路由；删除/撤销拆去 nomi_canvas_maintenance（destructiveHint + confirmation + undoToken）。
+    // 统一 canvas.write 能力路由；删除/撤销拆去 nomi_canvas_maintenance（destructiveHint + confirmation + changeId）。
     expect(route('nomi_canvas_edit', { leaseHandle: L, projectId: P, operation: 'set_node_prompt', nodeId: 'n-1', prompt: 'x' }))
       .toEqual({ method: 'canvas.write', params: { leaseHandle: L, projectId: P, operation: 'set_node_prompt', nodeId: 'n-1', prompt: 'x' } })
     expect(route('nomi_canvas_edit', {
@@ -186,8 +186,8 @@ describe('MCP surface collapse · equivalence-anchor mapping table', () => {
       .toEqual({ method: 'nomi_start_generation', params: { projectId: P, leaseHandle: L, operationId: 'op-1', receiptId: 'rc', receiptToken: 'tk' } })
   })
 
-  it('T9 nomi_operation_control absorbs cancel + reconcile (action switches)', () => {
-    expect(route('nomi_operation_control', { action: 'cancel', leaseHandle: L, operationId: 'op-1', projectId: P }))
+  it('T9 separates cancellation from reconciliation', () => {
+    expect(route('nomi_operation_cancel', { leaseHandle: L, operationId: 'op-1', projectId: P }))
       .toEqual({ method: 'nomi_cancel_generation', params: { projectId: P, leaseHandle: L, operationId: 'op-1' } })
     expect(route('nomi_operation_control', { action: 'reconcile', leaseHandle: L, operationId: 'op-1', projectId: P, outcome: 'found' }))
       .toEqual({ method: 'nomi_reconcile_generation', params: { projectId: P, leaseHandle: L, operationId: 'op-1', outcome: 'found' } })

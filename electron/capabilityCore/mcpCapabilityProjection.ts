@@ -236,7 +236,7 @@ function editPublication(contract: z.ZodTypeAny, guidanceInput: { detail?: strin
 const timelineEditInput = <T extends z.ZodTypeAny>(plan: T) => z.discriminatedUnion("operation", [
   z.object({ ...leaseField, operation: z.literal("preview"), plan }).strict(),
   z.object({ ...leaseField, operation: z.literal("apply"), plan }).strict(),
-  contractModelSchema("undo_timeline_edit", timelineWritePiInputSchemaForAlias("undo_timeline_edit")).extend({ ...leaseField, operation: z.literal("undo") }).strict(),
+  contractModelSchema("undo_timeline_edit", timelineWritePiInputSchemaForAlias("undo_timeline_edit")).required({ expectedRevision: true }).extend({ ...leaseField, operation: z.literal("undo") }).strict(),
 ]);
 const exportJobMcpInput = contractModelSchema("inspect_export_job", exportReadPiInputSchemaForAlias("inspect_export_job"))
   .extend({ ...leaseField, operation: z.enum(["status", "verify"]) }).strict();
@@ -272,7 +272,7 @@ const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
     }
     const undo = input as Record<string, unknown>;
     return {
-      semanticInput: { operation: "undo_timeline_edit", undoToken: undo.undoToken, expectedRevision: undo.expectedRevision, ...(undo.reason ? { reason: undo.reason } : {}) },
+      semanticInput: { operation: "undo_timeline_edit", changeId: undo.changeId, expectedRevision: undo.expectedRevision, ...(undo.reason ? { reason: undo.reason } : {}) },
       transport: input,
     };
   },
@@ -420,7 +420,7 @@ export const CANVAS_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
 
 const canvasMaintenanceMcpInput = contractModelSchema("delete_canvas_nodes", canvasDeletePiInputSchema).partial().extend({
   ...leaseField, operation: z.enum(["delete_canvas_nodes", "undo_canvas_delete"]),
-  confirmation: z.boolean().optional(), undoToken: z.string().trim().min(1).optional(),
+  confirmation: z.boolean().optional(), changeId: z.string().trim().min(1).optional(),
 }).strict();
 const canvasMaintenanceTransportSchema = transportSchemaFromZod(canvasMaintenanceMcpInput, { label: "canvasMaintenance", modelVisible: false });
 const CANVAS_MAINTENANCE_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
@@ -434,7 +434,7 @@ const CANVAS_MAINTENANCE_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
     const { leaseHandle, projectId, ...transport } = input;
     const semantic = input.operation === "delete_canvas_nodes"
       ? canvasDeleteSemanticInputSchema.parse({ operation: input.operation, nodeIds: input.nodeIds, ...(input.reason ? { reason: input.reason } : {}) })
-      : { operation: input.operation, undoToken: input.undoToken };
+      : { operation: input.operation, changeId: input.changeId };
     return { semanticInput: semantic, transport: { leaseHandle, ...(projectId ? { projectId } : {}), ...transport } };
   },
 });

@@ -406,7 +406,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       const signal = new AbortController().signal
       const plan = data.plan && typeof data.plan === 'object' && !Array.isArray(data.plan) ? data.plan as Record<string, unknown> : {}
       const input = data.operation === 'undo'
-        ? { operation: 'undo_timeline_edit', undoToken: data.undoToken, expectedRevision: data.expectedRevision, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}) }
+        ? { operation: 'undo_timeline_edit', changeId: data.changeId, expectedRevision: data.expectedRevision, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}) }
         : { operation: 'apply_edit_plan', ...plan }
       const revision = data.operation === 'undo' && typeof data.expectedRevision === 'string'
         ? data.expectedRevision

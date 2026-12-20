@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { resolveModelHandle, type ModelHandleRow } from "./modelHandle";
 import type { CapabilityContract } from "./capabilityContract";
 import { jsonTolerantArray } from "./jsonArgTolerance";
 import { edgeAdmissionFactsForModels } from "../canvas/edgeAdmission";
@@ -31,6 +32,19 @@ const canvasNodeKindSchema = z.enum([
   "agent-artifact",
 ]);
 
+/** Resolve before creating any node. Persistence still uses the catalog identity. */
+export function plannedNodeIdentity(rows: readonly ModelHandleRow[], model: string) {
+  const hit = resolveModelHandle(rows, model);
+  if (!hit.ok) {
+    const ambiguous = hit.reason === "ambiguous";
+    throw Object.assign(new Error("Choose a full model name from nomi_read(target=models)."), {
+      code: ambiguous ? "ambiguous_model_vendor" : "unknown_model_identity",
+      details: { allowedValues: ambiguous ? hit.handles : hit.nearest },
+    });
+  }
+  return { modelKey: hit.row.modelId, ...(hit.row.vendor && { vendor: hit.row.vendor }) };
+}
+
 export const plannedNodeSchema = z
   .object({
     clientId: z.string().trim().min(1).describe("Stable plan-local ID."),
@@ -42,29 +56,14 @@ export const plannedNodeSchema = z
       .describe("Generation prompt in the user's language. Empty for agent-artifact."),
     position: z.object({ x: z.number().finite().describe("Canvas x."), y: z.number().finite().describe("Canvas y.") }).optional(),
     categoryId: z.string().trim().min(1).optional(),
-    modelKey: z.string().trim().min(1).describe("Catalog model key.").optional(),
-    vendor: z
-      .string()
-      .trim()
-      .min(1)
-      .optional()
-      .describe("Listed vendor for modelKey only."),
-    // Kept as a wire-compatible alias for older proposals. The renderer and
-    // execution path normalize both names to the same canonical node meta;
-    // callers must not provide conflicting values.
-    modelVendor: z
-      .string()
-      .trim()
-      .min(1)
-      .optional()
-      .describe("Legacy alias. Must match vendor."),
+    model: z.string().trim().min(1).describe("Full model name from nomi_read(target=models).").optional(),
     modeId: z.string().trim().min(1).describe("Catalog mode ID.").optional(),
     variantId: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .describe("Variant for modelKey, e.g. fast."),
+      .describe("Variant for model, e.g. fast."),
     params: z.record(canvasNodeMetaValueSchema).describe("Model parameters (scalars).").optional(),
     referenceSheet: z.boolean().describe("Reusable reference sheet.").optional(),
     storyboardKeyframe: z.boolean().describe("Storyboard keyframe.").optional(),
@@ -87,13 +86,6 @@ export const plannedNodeSchema = z
   })
   .strict()
   .superRefine((node, context) => {
-    if (node.vendor && node.modelVendor && node.vendor !== node.modelVendor) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["modelVendor"],
-        message: "vendor and modelVendor must match when both are provided",
-      });
-    }
     if (node.kind === "agent-artifact" && (!node.artifact || !node.artifact.content.trim())) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
