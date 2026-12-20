@@ -10,8 +10,8 @@ import { quantizeToFrame } from './timeGrid'
 import { distance } from './vec3'
 
 // 画得比这短就不生成路标（米）
-export const MIN_BRUSH_PATH_LENGTH = 1
-export const MAX_BRUSH_WAYPOINTS = 200
+const MIN_BRUSH_PATH_LENGTH = 1
+const MAX_BRUSH_WAYPOINTS = 200
 
 export function pathLength(points: Vec3[]): number {
   let total = 0

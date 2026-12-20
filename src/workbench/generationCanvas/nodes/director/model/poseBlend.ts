@@ -8,10 +8,10 @@
 import type { ActionClip, BoneKeyframe, Vec3 } from './directorTypes'
 import { FRAME_EPSILON } from './timeGrid'
 
-export const ACTION_FADE_SECONDS = 0.25
-export const ACTION_GAP_BLEND_SECONDS = 0.5
+const ACTION_FADE_SECONDS = 0.25
+const ACTION_GAP_BLEND_SECONDS = 0.5
 /** 上一片段结束到本片段开始的间隙小于它，才从上一片段末帧交叉淡入（否则从静止预设淡入）—— 0.2 */
-export const ACTION_PREVIOUS_CROSS_SECONDS = 0.2
+const ACTION_PREVIOUS_CROSS_SECONDS = 0.2
 
 export type ActionBlend = {
   clip: ActionClip | null
