@@ -49,6 +49,13 @@ for (const walk of ['tests/ux/missing.walk.mjs', 'tests/ux/manual.walk.mjs', 'te
   })
 }
 
+test('rejects hex-escaped calls and computed destructuring outside the owner', (t) => {
+  const code = 'ses["\\x73etPermissionRequestHandler"](fn); const { ["setPermissionRequestHandler"]: bound } = ses'
+  const errors = fixture(t, { code })
+  assert.equal(errors.length, 2)
+  assert.match(errors.join('\n'), /setPermissionRequestHandler/)
+})
+
 test('accepts a nightly allow and ignores comments and string literals', (t) => {
   const code = `// ses.setPermissionCheckHandler(fn)
     /* ses.setPermissionRequestHandler(fn) */

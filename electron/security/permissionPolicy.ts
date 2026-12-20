@@ -44,5 +44,7 @@ export function installSessionPermissionPolicy(ses: Session, sessionRole: Sessio
   ses.setPermissionRequestHandler((_contents, permission, callback, details) => {
     callback(decide(permission, details.requestingUrl));
   });
-  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin) => decide(permission, requestingOrigin));
+  ses.setPermissionCheckHandler((_contents, permission, requestingOrigin, details) => {
+    return decide(permission, requestingOrigin || details?.securityOrigin || details?.embeddingOrigin || "");
+  });
 }

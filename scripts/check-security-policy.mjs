@@ -21,7 +21,12 @@ function scanHandlers(source, errors) {
       name = node.argumentExpression.text
     }
     if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
-      name = (node.propertyName ?? node.name).text
+      const propName = node.propertyName ?? node.name
+      if (ts.isComputedPropertyName(propName)) {
+        if (ts.isStringLiteralLike(propName.expression)) name = propName.expression.text
+      } else {
+        name = propName.text
+      }
     }
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) name = node.expression.text
     if (handlers.has(name)) {
@@ -65,7 +70,7 @@ export function checkSecurityPolicy(root, files = trackedFiles({ cwd: root })) {
   for (const file of files) {
     if (file === owner || !/\.[cm]?[jt]sx?$/.test(file)) continue
     const text = fs.readFileSync(path.join(root, file), 'utf8')
-    if (text.includes('setPermission') || text.includes('\\u')) scanHandlers(parse(file, text), errors)
+    if (text.includes('setPermission') || text.includes('\\u') || text.includes('\\x')) scanHandlers(parse(file, text), errors)
   }
   return errors
 }

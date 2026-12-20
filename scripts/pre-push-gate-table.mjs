@@ -101,6 +101,12 @@ export const CI_ONLY = Object.freeze([
       'check:verb-host-conformance',
     ],
   },
+  {
+    reason: '纯 node、约 1 秒级，已在 CI 的 gates:contracts 阻断运行；暂不写进 pre-push-contracts.mjs 是因为该文件已满 800 行体积红线（待拆分后再迁入 PRE_PUSH_GATES）',
+    gates: [
+      'check:security-policy',
+    ],
+  },
 ])
 
 /** gates:contracts 脚本里的完整门列表：`run-gates-contracts.mjs` 之后所有不以 `--` 开头的词，不按名字前缀过滤。 */

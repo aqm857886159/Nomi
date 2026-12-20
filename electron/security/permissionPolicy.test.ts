@@ -26,7 +26,10 @@ function sessionFixture() {
       expect(callback).toHaveBeenCalledTimes(1);
       return callback.mock.calls[0][0];
     },
-    check: (origin: string) => setPermissionCheckHandler.mock.calls[0][0]!(null, "geolocation", origin, { isMainFrame: false }),
+    check: (
+      origin: string,
+      details: Parameters<NonNullable<Parameters<Session["setPermissionCheckHandler"]>[0]>>[3] = { isMainFrame: false },
+    ) => setPermissionCheckHandler.mock.calls[0][0]!(null, "geolocation", origin, details),
   };
 }
 
@@ -47,9 +50,21 @@ describe("session permissions", () => {
     vi.mocked(logInfo).mockClear();
     const { session, request, check } = sessionFixture();
     installSessionPermissionPolicy(session, "default");
-    expect(request("file:///private/project/index.html")).toBe(true);
-    expect(check("invalid/private")).toBe(true);
+    expect(request("file:///sample/project/index.html")).toBe(true);
+    expect(check("invalid/sample")).toBe(true);
     expect(vi.mocked(logInfo).mock.calls.map(([, , fields]) => fields?.origin)).toEqual(["file://", "null"]);
+  });
+
+  it("falls back to details.securityOrigin and details.embeddingOrigin when requestingOrigin is empty", () => {
+    vi.mocked(logInfo).mockClear();
+    const { session, check } = sessionFixture();
+    installSessionPermissionPolicy(session, "default");
+    expect(check("", { isMainFrame: false, securityOrigin: "https://media.test/path", embeddingOrigin: "https://embed.test" })).toBe(true);
+    expect(check("", { isMainFrame: false, embeddingOrigin: "https://embed.test/page" })).toBe(true);
+    expect(vi.mocked(logInfo).mock.calls.map(([, , fields]) => fields?.origin)).toEqual([
+      "https://media.test",
+      "https://embed.test",
+    ]);
   });
 
   it("completes report-only decisions even if the diagnostic sink fails", () => {
@@ -82,6 +97,13 @@ describe("resolveDevRemoteDebuggingPort", () => {
     expect(resolveDevRemoteDebuggingPort({ ...dev, raw })).toBe(raw);
   });
   it.each([undefined, "", "0", "-1", "65536", "70000", "abc", " 80", "1.5", "1e3", "0x50"])("rejects %s", (raw) => {
+    expect(resolveDevRemoteDebuggingPort({ ...dev, raw })).toBeNull();
+  });
+  it.each([
+    9222 as unknown as string,
+    ["9222"] as unknown as string,
+    { toString: () => "9222" } as unknown as string,
+  ])("rejects non-string input %j", (raw) => {
     expect(resolveDevRemoteDebuggingPort({ ...dev, raw })).toBeNull();
   });
 });
