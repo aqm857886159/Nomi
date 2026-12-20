@@ -197,7 +197,7 @@ function priorArtRequired({ registry, baseRegistry, files, registryChanged }) {
     }
     net += file.additions - file.deletions
   }
-  return touched ? net > 0 : registryChanged
+  return registryChanged || (touched && net > 0)
 }
 
 /** 正文和引用方案是两个可选的查证入口，任一个合格就通过。 */

@@ -175,7 +175,7 @@ test('H8 通用区和登记都覆盖领域，只在命中的生产文件间抵�
   for (const file of [registered, generic]) assert.match(judge([file]).join(), /先查别人/)
   assert.deepEqual(judge([both]), [])
   assert.deepEqual(judge([registered, generic, both]), [])
-  assert.deepEqual(judge([registered, both], { registryChanged: true }), [])
+  assert.match(judge([registered, both], { registryChanged: true }).join(), /## 先查别人/, '登记表变更不能被无关净删绕过')
   assert.match(judge([registered, generic, both, change('src/canvas/hooks/useNew.ts', 1)]).join(), /先查别人/)
   const irrelevant = ['src/canvas/shot.ts', 'src/canvas/hooks/a.test.ts', 'src/canvas/hooks/__fixtures__/a.ts', 'scripts/hooks/check.mjs']
   assert.deepEqual(judge(irrelevant.map((p) => change(p, 200))), [])
