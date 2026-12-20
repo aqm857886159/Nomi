@@ -1644,8 +1644,8 @@
       ],
       "alternativesChecked": [
         {
-          "name": "lru-cache 10.4.3（直接承担容量与淘汰）",
-          "source": "https://github.com/isaacs/node-lru-cache/tree/v10.4.3"
+          "name": "lru-cache 11.6.0（直接承担容量与淘汰）",
+          "source": "https://github.com/isaacs/node-lru-cache/tree/v11.6.0"
         },
         {
           "name": "SWR cache provider（React 查询作用域）",
