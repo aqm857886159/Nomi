@@ -1,0 +1,357 @@
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Editor } from '@tiptap/react'
+import i18n from '../../i18n'
+import PromptEditor, { type PromptEditorProps } from './PromptEditor'
+import { useAgentSlashMenu } from '../ai/resident/agentSlashMenu'
+import type { ComposerPopover } from '../ai/v4/agentPanelV4Types'
+import type { SkillListItemDto } from '../api/skillApi'
+import { AgentPanelV4Composer, V4SkillPopover } from '../ai/v4/AgentPanelV4Composer'
+import type { LibraryPrompt } from '../api/promptLibraryApi'
+import { AiRewriteBar } from '../creation/aiRewrite/AiRewriteBar'
+import { canvasSlashMenu, NodePromptOptimizer, useNodePromptRewrite } from '../generationCanvas/nodes/NodePromptOptimizer'
+import { runRewriteModel } from '../creation/aiRewrite/rewriteModel'
+import { TooltipProvider } from '../../design'
+
+vi.mock('../creation/aiRewrite/rewriteModel', () => ({ runRewriteModel: vi.fn() }))
+const model = vi.mocked(runRewriteModel)
+
+let root: Root
+let editor: Editor
+let draft: string
+const pick = vi.fn()
+const submit = vi.fn()
+const rows = [
+  { id: 'skill:night', section: 'Skills', name: 'Night', desc: 'Night scenes' },
+  { id: 'skill:day', section: 'Skills', name: 'Day', desc: 'Day scenes' },
+]
+const menu = () => document.querySelector('[data-board="slash.kernel.panel"]')
+const active = () => menu()?.querySelector('[aria-selected=true]')?.textContent
+const type = async (text: string) => act(async () => { editor.view.dispatch(editor.state.tr.insertText(text)) })
+const press = async (key: string, isComposing = false) => act(async () => {
+  editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, isComposing }))
+})
+
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList
+  Range.prototype.getBoundingClientRect = () => new DOMRect()
+  const el = document.createElement('div')
+  document.body.append(el)
+  root = createRoot(el)
+  draft = '开头结尾'
+  model.mockReset()
+  pick.mockReset()
+  submit.mockReset()
+  await i18n.changeLanguage('zh-CN')
+})
+afterEach(async () => {
+  await act(async () => root.unmount())
+  document.body.replaceChildren()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+const manage = vi.fn()
+function Agent({ owner, ready }: { owner: PromptEditorProps['owner']; ready(editor: Editor): void }) {
+  const [popover, setPopover] = React.useState<ComposerPopover | null>(null)
+  const source = useAgentSlashMenu({
+    popover, setPopover, onSelectSkill: pick, onSelectPrompt: pick,
+    skills: rows.map(row => ({
+      name: row.name.toLowerCase(), origin: 'builtin', description: row.desc, stageLabels: [],
+      curation: { kind: 'skill', title: { 'zh-CN': row.name, en: row.name }, summary: { 'zh-CN': row.desc, en: row.desc } },
+    } as unknown as SkillListItemDto)),
+    promptItems: [], userPromptItems: [], selectedPromptId: null, activeSkillKey: null,
+    getDraft: owner.getSnapshot, clearSlashDraft: () => { throw Error('whole draft cleared') }, focusComposer: vi.fn(),
+  })
+  return <AgentPanelV4Composer draft={{ ...owner, write(next, previous) { owner.write(next, previous); source.handleDraftWrite(next) } }}
+    onEditorReady={ready} onSubmit={submit} openPopover={popover} onTogglePopover={source.togglePopover}
+    onPopoverKeyDown={source.handleComposerKeyDown}
+    popover={popover === 'skill' && <V4SkillPopover rows={source.commandRows} loading={false} autoFocus={false}
+      pickerRef={source.pickerRef} onSelect={source.selectRow} onClose={source.dismissPopover} onManage={manage} />}
+    mentionSearch={() => [{ key: 'cat', label: 'Cat', url: 'local:cat', group: 'current' }]} onMentionSelect={() => 1} />
+}
+
+async function mount(canvas = false) {
+  const owner = { getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
+  const ready = (instance: Editor) => { editor = instance }
+  const slashMenu: NonNullable<PromptEditorProps['slashMenu']> = {
+    host: 'canvas',
+    rows: query => rows.filter(row => row.name.toLowerCase().includes(query.toLowerCase())),
+    onSelect: pick,
+  }
+  await act(async () => {
+    root.render(<TooltipProvider>{canvas
+      ? <PromptEditor owner={owner} onReady={ready} slashMenu={slashMenu} />
+      : <Agent owner={owner} ready={ready} />
+    }</TooltipProvider>)
+  })
+  await act(async () => { await vi.waitFor(() => expect(editor?.isInitialized && !editor.isDestroyed).toBe(true)) })
+  await act(async () => { editor.commands.setTextSelection(3); editor.view.focus() })
+}
+
+describe('PromptSlashMenu on live editors', () => {
+  it('filters in the middle, wraps, ignores composing Enter and selects a chip without sending', async () => {
+    await mount()
+    await type('/')
+    expect(active()).toContain('Night')
+    await press('ArrowUp')
+    expect(active()).toContain('Day')
+    await press('ArrowDown')
+    expect(active()).toContain('Night')
+    await type('da')
+    expect(menu()?.querySelectorAll('[role=option]')).toHaveLength(1)
+    expect(active()).toContain('Day')
+    expect(editor.view.dom.getAttribute('aria-activedescendant')).toBe(menu()?.querySelector('[role=option]')?.id)
+    await press('Enter', true)
+    expect(pick).not.toHaveBeenCalled()
+    await press('Enter')
+    expect(pick).toHaveBeenCalledExactlyOnceWith('day')
+    expect(submit).not.toHaveBeenCalled()
+    expect(draft).toBe('开头结尾')
+    expect(menu()).toBeNull()
+    await press('Enter')
+    expect(submit).toHaveBeenCalledOnce()
+  })
+
+  it.each(['Escape', 'Tab', 'outside'])('dismisses on %s without removing user text or reopening on continued input', async key => {
+    await mount(true)
+    await type('/da')
+    expect(menu()).toBeTruthy()
+    if (key === 'outside') await act(async () => { document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
+    else await press(key)
+    expect(menu()).toBeNull()
+    await type('y')
+    expect(menu()).toBeNull()
+    expect(draft).toBe('开头/day结尾')
+    expect(pick).not.toHaveBeenCalled()
+  })
+
+  it('the Skill button inserts / at the caret, then mouse selection preserves surrounding text', async () => {
+    await mount()
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-v4-control=skill]')!.click() })
+    expect(draft).toBe('开头/结尾')
+    await act(async () => { menu()!.querySelector<HTMLButtonElement>('[role=option]')!.click() })
+    expect(pick).toHaveBeenCalledOnce()
+    expect(draft).toBe('开头结尾')
+    expect(document.activeElement).toBe(editor.view.dom)
+  })
+
+  it('keeps selected text when opening Skill and dismisses through the library footer', async () => {
+    await mount()
+    await act(async () => { editor.commands.setTextSelection({ from: 1, to: 3 }) })
+    await click(document.querySelector('[data-v4-control=skill]'))
+    expect(draft).toBe('开头/结尾')
+    expect(active()).toContain('Night')
+    await click(board('slash.agent.footer'))
+    expect(manage).toHaveBeenCalledOnce()
+    expect(menu()).toBeNull()
+    expect(draft).toBe('开头/结尾')
+    await click(document.querySelector('[data-v4-control=skill]'))
+    expect(active()).toContain('Night')
+    await press('Enter')
+    expect(draft).toBe('开头/结尾')
+  })
+
+  it('leaves pasted and restored slash text alone', async () => {
+    await mount()
+    await act(async () => { editor.view.dispatch(editor.state.tr.insertText('/day').setMeta('paste', true)) })
+    expect(menu()).toBeNull()
+    expect(draft).toBe('开头/day结尾')
+    await act(async () => { editor.commands.setTextSelection(2); editor.commands.setTextSelection(7) })
+    expect(menu()).toBeNull()
+  })
+
+  it('keeps a large library windowed, with keyboard access to the last row and local thumbnails only', async () => {
+    const owner = { getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
+    const library = Array.from({ length: 615 }, (_, i) => ({
+      id: String(i), name: 'Preset ' + i, desc: 'Scene', section: 'Presets', cover: 'https://example.test/poster.png',
+    }))
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300)
+    await act(async () => {
+      root.render(<PromptEditor owner={owner} onReady={instance => { editor = instance }}
+        slashMenu={{ host: 'canvas', rows: () => library, onSelect: pick }} />)
+    })
+    await act(async () => { await vi.waitFor(() => expect(editor?.isInitialized && !editor.isDestroyed).toBe(true)) })
+    await type('/')
+    expect(menu()!.querySelectorAll('[role=option]').length).toBeLessThan(30)
+    expect(menu()!.querySelector('img,video')).toBeNull()
+    await press('ArrowUp')
+    expect(active()).toContain('Preset 614')
+    await press('Enter')
+    expect(pick).toHaveBeenCalledExactlyOnceWith(library[614])
+  })
+
+  it('guards empty results, and @ takes over without either Enter sending the message', async () => {
+    await mount()
+    await type('/zzz')
+    expect(menu()?.textContent).toContain('没有匹配')
+    await press('Enter')
+    expect(draft).toBe('开头/zzz结尾')
+    await type('@')
+    expect(document.querySelectorAll('[data-board="slash.kernel.panel"]')).toHaveLength(1)
+    expect(active()).toContain('Cat')
+    await press('Enter')
+    expect(draft).toContain('@[asset:')
+    expect(submit).not.toHaveBeenCalled()
+    expect(pick).not.toHaveBeenCalled()
+  })
+
+  it.each(['zh-CN', 'en'])('localizes menu hint, action and stale result in %s', async locale => {
+    await i18n.changeLanguage(locale)
+    expect(i18n.t('generationCommon.optimizer.aria')).toMatch(locale === 'zh-CN' ? /Nomi.*帮写/ : /Write.*Nomi/)
+    expect(i18n.t('generationCommon.optimizer.stale')).toMatch(locale === 'zh-CN' ? /原文.*改过/ : /prompt changed/)
+    expect(i18n.t('generationCommon.slash.hint')).toMatch(/@.*\//)
+  })
+})
+
+const prompt = {
+  id: 'fog', prompt: 'fog\nrain', title: 'Morning fog', mediaType: 'image', mediaUrl: '', origin: 'user',
+  promptType: 'image', tags: [], source: '', sourceId: 'user', sourceUrl: '', referenceImages: [{ url: 'local:rain' }],
+} satisfies LibraryPrompt
+
+function Canvas({ connected }: { connected: boolean }) {
+  const [current, setCurrent] = React.useState<Editor | null>(null)
+  const rewrite = useNodePromptRewrite(current, 'node', true)
+  return <TooltipProvider>
+    <PromptEditor
+      owner={{ subscribe: () => () => {}, getSnapshot: () => draft, write: next => { draft = next } }}
+      onReady={instance => { editor = instance; setCurrent(instance) }}
+      placeholder={i18n.t('generationCommon.slash.hint')}
+      slashMenu={canvasSlashMenu({ items: [prompt], hasTextModel: connected, rewrite, isVideo: false, getDraft: () => draft, onPrompt: pick })}
+    />
+    <AiRewriteBar editor={current} rewrite={rewrite} hasTextModel={connected} />
+    <NodePromptOptimizer rewrite={rewrite} isVideo={false} />
+  </TooltipProvider>
+}
+
+async function canvas(text: string, connected = true) {
+  draft = text
+  await act(async () => { root.render(<Canvas connected={connected} />) })
+  await act(async () => { await vi.waitFor(() => expect(editor?.isInitialized && !editor.isDestroyed).toBe(true)) })
+  await act(async () => { editor.commands.setTextSelection(1 + text.length); editor.view.focus() })
+}
+const board = (id: string) => document.querySelector<HTMLElement>('[data-board="' + id + '"]')
+const barKey = async (key: string) => act(async () => {
+  board('assist.bar')!.querySelector('input')!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+})
+const click = async (element: HTMLElement | null) => act(async () => { element!.click() })
+
+describe('PromptAssistInline and canvas slash commands', () => {
+  it('inserts a matching local preset in place, even without a model, and undoes it once', async () => {
+    await canvas('开头结尾', false)
+    await act(async () => { editor.commands.setTextSelection(3) })
+    await type('/')
+    expect(menu()?.querySelectorAll('[aria-disabled=true]')).toHaveLength(2)
+    expect(active()).toContain(prompt.title)
+    await type('morning fog')
+    await press('Enter')
+    expect(draft).toBe('开头fog\nrain结尾')
+    expect(pick).toHaveBeenCalledExactlyOnceWith(prompt)
+    expect(model).not.toHaveBeenCalled()
+    await act(async () => { editor.commands.undo() })
+    expect(draft).toBe('开头/morning fog结尾')
+    expect(menu()).toBeNull()
+  })
+
+  it.each(['zh-CN', 'en'])('shows both tools, fallback, and the localized model link in %s', async locale => {
+    await i18n.changeLanguage(locale)
+    await canvas('rain', false)
+    await type('/zzzz')
+    expect(board('slash.empty-match')?.textContent).toBe(i18n.t('libraries.prompt.noMatch'))
+    expect(board('slash.canvas.tool-assist')?.textContent).toContain(i18n.t('generationCommon.slash.connectFirst'))
+    await press('Enter')
+    expect(draft).toBe('rain/zzzz')
+    await press('Escape')
+    expect(board('assist.trigger')?.getAttribute('aria-label')).toBe(i18n.t('generationCommon.optimizer.aria'))
+    await click(board('assist.trigger'))
+    expect(board('assist.no-text-model')?.textContent).toContain(i18n.t('creationAi.rewrite.noTextModel'))
+    await barKey('Enter')
+    expect(model).not.toHaveBeenCalled()
+    await barKey('Escape')
+    expect(board('assist.bar')).toBeNull()
+    expect(draft).toBe('rain/zzzz')
+  })
+
+  it('only sends on explicit input, retries a failure and previews before Enter commits', async () => {
+    await canvas('rain')
+    await type('/')
+    await press('Enter')
+    expect(draft).toBe('rain')
+    expect(document.activeElement).toBe(board('assist.bar')?.querySelector('input'))
+    expect(model).not.toHaveBeenCalled()
+    model.mockResolvedValueOnce({ ok: false, aborted: false, reason: 'offline' })
+      .mockResolvedValueOnce({ ok: true, text: 'fog' })
+    await barKey('Enter')
+    expect(board('assist.failed')?.textContent).toContain('offline')
+    expect(draft).toBe('rain')
+    await click(board('assist.bar')!.querySelector('button'))
+    expect(model).toHaveBeenCalledTimes(2)
+    expect(board('assist.diff')?.querySelector('.nomi-ai-rewrite-del')?.textContent).toBe('rain')
+    expect(board('assist.diff')?.querySelector('[data-rewrite-add]')?.textContent).toBe('fog')
+    expect(board('assist.accept-discard')?.querySelectorAll('button')).toHaveLength(2)
+    expect(draft).toBe('rain')
+    await barKey('Enter')
+    expect(draft).toBe('fog')
+    expect(board('assist.bar')).toBeNull()
+    await act(async () => { editor.commands.undo() })
+    expect(draft).toBe('rain')
+  })
+
+  it('allows an idea over an empty prompt and never treats the accepted text as a new command', async () => {
+    await canvas('')
+    await click(board('assist.trigger'))
+    const input = board('assist.empty-prompt-idea')!
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'night')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    model.mockResolvedValueOnce({ ok: true, text: '/night/day' })
+    await barKey('Enter')
+    expect(board('assist.diff')?.querySelector('[data-rewrite-add]')?.textContent).toBe('/night/day')
+    expect(draft).toBe('')
+    await barKey('Enter')
+    expect(draft).toBe('/night/day')
+    expect(menu()).toBeNull()
+  })
+
+  it('rejects blank submissions, displays unchanged, and cancels a result without a write', async () => {
+    await canvas('')
+    await click(board('assist.trigger'))
+    expect(board('assist.empty-prompt-idea')).toBeTruthy()
+    await barKey('Enter')
+    expect(model).not.toHaveBeenCalled()
+    await barKey('Escape')
+    await type('rain')
+    await click(board('assist.trigger'))
+    model.mockResolvedValueOnce({ ok: false, aborted: false, reason: 'same', code: 'unchanged' })
+      .mockResolvedValueOnce({ ok: true, text: 'fog' })
+    await barKey('Enter')
+    expect(board('assist.unchanged')).toBeTruthy()
+    expect(board('assist.accept-discard')).toBeNull()
+    await barKey('Enter')
+    await click(document.querySelector('[data-rewrite-action=discard]'))
+    expect(draft).toBe('rain')
+    expect(board('assist.diff')).toBeNull()
+    expect(board('assist.bar')).toBeNull()
+  })
+
+  it('disarms a running request on user edit and ignores a late completion', async () => {
+    await canvas('rain')
+    let finish!: () => void
+    model.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true, text: 'late' }) }))
+    await click(board('assist.trigger'))
+    await barKey('Enter')
+    expect(board('assist.pending')).toBeTruthy()
+    await type(' today')
+    await act(async () => finish())
+    expect(model.mock.calls[0]![0].signal.aborted).toBe(true)
+    expect(board('assist.stale')?.textContent).toBe(i18n.t('generationCommon.optimizer.stale'))
+    expect(board('assist.accept-discard')).toBeNull()
+    expect(draft).toBe('rain today')
+  })
+})

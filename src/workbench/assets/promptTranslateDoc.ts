@@ -4,12 +4,12 @@
  */
 import { Fragment, Slice, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import type { EditorState, Transaction } from '@tiptap/pm/state'
-import { encodeMention, type PromptReference } from '../../assets/promptMentions'
-import { promptToContent } from '../../assets/promptEditorContent'
+import { encodeMention, type PromptReference } from './promptMentions'
+import { promptToContent } from './promptEditorContent'
 
-/** 与 PromptEditor.contentToPrompt 同一套序列化：段落 → \n，assetMention → @[asset:url]，其余叶子（硬换行）不产字。 */
+/** 与 PromptEditor.contentToPrompt 同一套序列化：段落 → \n，assetMention → @[asset:url]，硬换行 → \n。 */
 export function promptTextBetween(doc: ProseMirrorNode, from: number, to: number): string {
-  return doc.textBetween(from, to, '\n', (leaf) => (leaf.type.name === 'assetMention' ? encodeMention(String(leaf.attrs.url || '')) : ''))
+  return doc.textBetween(from, to, '\n', (leaf) => (leaf.type.name === 'assetMention' ? encodeMention(String(leaf.attrs.url || '')) : leaf.type.name === 'hardBreak' ? '\n' : ''))
 }
 
 /**
@@ -36,5 +36,5 @@ export function replacePromptRange(
   references: readonly PromptReference[],
 ): Transaction {
   const paragraphs = promptToContent(prompt, references).content ?? []
-  return state.tr.replace(range.from, range.to, new Slice(Fragment.fromJSON(state.schema, paragraphs), 1, 1))
+  return state.tr.replace(range.from, range.to, new Slice(Fragment.fromJSON(state.schema, paragraphs), 1, 1)).setMeta('promptReplacement', true)
 }
