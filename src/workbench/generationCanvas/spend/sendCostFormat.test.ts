@@ -50,16 +50,19 @@ const DICT = { 'zh-CN': zhGenerationCommon.composer.sendCost, en: enGenerationCo
 
 describe('rough display is isolated from confirmation prices', () => {
   const rough = {
-    kind: 'rough', basis: 'official-token', sourceReason: 'token', origin: 'snapshot', source: 'test',
+    kind: 'rough', mediaKind: 'image', basis: 'official-token', sourceReason: 'token', origin: 'snapshot', source: 'test',
     unit: 'usd', usd: 0.2, credits: 2, creditsConversionAsOf: '2026-11-23', asOf: '2026-12-14',
   } as const satisfies VendorPriceRough
-  it.each(['zh-CN', 'en'] as const)('%s shows each basis and a dated estimate in every available unit', async locale => {
+  async function initT(locale: 'zh-CN' | 'en') {
     const inst = i18next.createInstance()
     const generationCommon = locale === 'en' ? enGenerationCommon : zhGenerationCommon
     await inst.init({ lng: locale, resources: { [locale]: { translation: { generationCommon } } } })
-    const t = inst.t.bind(inst)
+    return inst.t.bind(inst)
+  }
+  it.each(['zh-CN', 'en'] as const)('%s shows each basis and a dated estimate in every available unit', async locale => {
+    const t = await initT(locale)
     const dict = DICT[locale]
-    const reasons = [dict.roughToken, dict.roughTier, dict.roughReserve, dict.roughDefault, dict.roughInput, dict.roughFlag]
+    const reasons = [dict.roughToken, dict.roughTier, dict.roughReserve, dict.roughDefaultImage, dict.roughInput, dict.roughFlag]
     for (const [i, basis] of ROUGH_PRICE_BASES.entries()) {
       const price = { ...rough, basis }
       expect(printableQuote(price)).toBeNull()
@@ -71,6 +74,7 @@ describe('rough display is isolated from confirmation prices', () => {
         expect(sendCostRoughPrinted(price, locale, unit)).toEqual({ unit, text: formatted })
         expect(sendCostRoughUnitSwitchAria(price, t, locale, unit)).toContain(formatted)
         const description = sendCostRoughDescription(price, t, locale, unit, 'Cloud')
+        expect(description).not.toMatch(/视频|时长|秒|video|duration|seconds/i)
         expect(description).toContain(reasons[i])
         expect(description).toContain(formatted)
         expect(description).toContain('Cloud')
@@ -78,10 +82,26 @@ describe('rough display is isolated from confirmation prices', () => {
         expect(description).not.toContain('{{')
       }
     }
-    const native: VendorPriceRough = { kind: 'rough', basis: 'flag-assumed', sourceReason: 'not-listed',
+    const native: VendorPriceRough = { kind: 'rough', mediaKind: 'video', basis: 'flag-assumed', sourceReason: 'not-listed',
       origin: 'snapshot', source: 't', unit: 'credits', credits: 3, asOf: rough.asOf }
     expect(sendCostRoughPrinted(native, locale, 'usd', t)).toEqual({ text: '≈' + dict.creditsPill.replace('{{value}}', '3'), unit: 'credits' })
     expect(sendCostRoughUnitOptions(native, t, locale)).toEqual([])
+  })
+  it.each(['zh-CN', 'en'] as const)('%s explains image count and unspecified video duration separately', async locale => {
+    const t = await initT(locale)
+    const hover = (mediaKind: 'image' | 'video') => sendCostRoughDescription({
+      ...rough, mediaKind, basis: 'auto-param-default', sourceReason: 'auto-param',
+    }, t, locale, 'credits', 'APIMart')
+    const image = hover('image')
+    expect(image).toMatch(/张|per image/i)
+    expect(image).not.toMatch(/视频|时长|秒|video|duration|seconds/i)
+    const video = hover('video')
+    expect(video).toMatch(/5 秒|5 seconds/)
+    expect(video).not.toMatch(/张|per image/i)
+    for (const text of [image, video]) {
+      expect(text.match(/≈|粗估|rough estimate/gi)).toEqual(['≈'])
+      expect(text).toContain('APIMart')
+    }
   })
   it('rejects damaged amounts, missing conversion dates and regular quotes', () => {
     expect(printableRough(amount)).toBeNull()

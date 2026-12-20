@@ -83,6 +83,9 @@ describe("committed snapshot", () => {
       ...baseVendor,
       models: { v: { ...baseVendor.models.v, ...patch } },
     });
+    expect(() => parsePriceSnapshot(wrap({ ...baseVendor, requestShape: { pricingIds: { wire: "missing" } } }))).toThrow(/missing price row/);
+    expect(() => parsePriceSnapshot(badRow({ defaultResolution: "1080p" }))).toThrow();
+    expect(() => parsePriceSnapshot(badRow({ defaultDurationSec: 0 }))).toThrow();
     expect(() => parsePriceSnapshot(badRow({ durationMultiplier: { afterSeconds: 15, multiplier: 1 } }))).toThrow();
     expect(() => parsePriceSnapshot(badRow({ durationMultiplier: { afterSeconds: 15, multiplier: 0.5 } }))).toThrow();
     expect(() => parsePriceSnapshot(badRow({ durationMultiplier: { afterSeconds: 0, multiplier: 2 } }))).toThrow();
@@ -176,8 +179,8 @@ describe("priceFromSnapshot (pure)", () => {
     const s = snapshotOf({ m: { billing: "size-quality", category: "image", defaultSizeKey: "1:1", defaultQuality: "medium",
       rateBySizeQuality: { "3:2": { medium: 1 }, "1:1": { medium: 2 }, "1:1@2k": { medium: 3, high: 4 } } } });
     const img = { ...q, kind: "image" as const, size: "auto", quality: "auto", resolution: "auto" };
-    expect(priceFromSnapshot(img, s)).toMatchObject({ kind: "rough", basis: "auto-param-default", usd: 2 });
-    expect(priceFromSnapshot({ ...img, resolution: "2K", quality: "high" }, s)).toMatchObject({ kind: "rough", usd: 4 });
+    expect(priceFromSnapshot(img, s)).toMatchObject({ kind: "rough", mediaKind: "image", basis: "official-token", usd: 2 });
+    expect(priceFromSnapshot({ ...img, resolution: "2K", quality: "high" }, s)).toMatchObject({ kind: "rough", basis: "official-token", usd: 4 });
     const explicit = { ...img, resolution: "2K", size: "1:1", quality: "medium", count: 2 };
     expect(priceFromSnapshot(explicit, s)).toMatchObject({ kind: "output-estimate", usd: 6 });
     expect(priceFromSnapshot({ ...explicit, referenceCount: 1 }, s)).toMatchObject({ kind: "rough", basis: "input-media-assumed", usd: 6 });
@@ -197,6 +200,14 @@ describe("priceFromSnapshot (pure)", () => {
     expect(r).toMatchObject({ kind: "estimate", origin: "snapshot", unit: "usd", asOf: AS_OF });
     expect(r.kind === "unknown" ? 0 : r.usd).toBeCloseTo(1, 9);
     expect(r.kind === "unknown" ? 0 : r.credits).toBeCloseTo(10, 9);
+  });
+  it("uses only verified price IDs and prefers an independent wire quote", () => {
+    const requestShape = { pricingIds: { wire: "m" } };
+    const query = { ...q, modelId: "wire" };
+    expect(priceFromSnapshot(query, { ...snap, requestShape })).toMatchObject({ kind: "estimate", usd: 1, source: "https://x/model/m" });
+    const own = snapshotOf({ ...snap.models, wire: unit({ unitRates: { "720p": 2 } }) });
+    expect(priceFromSnapshot(query, { ...own, requestShape })).toMatchObject({ kind: "estimate", usd: 10, source: "https://x/model/wire" });
+    expect(priceFromSnapshot(query, snap)).toMatchObject({ kind: "unknown", reason: "not-listed" });
   });
   it("a model missing from the snapshot is unknown/not-listed, never null and never 0", () => {
     expect(priceFromSnapshot({ ...q, modelId: "nope" }, snap)).toEqual({ kind: "unknown", reason: "not-listed", asOf: AS_OF });
@@ -496,10 +507,13 @@ describe("quoteFinalRequest (by the final request body)", () => {
     expect(priceFromSnapshot({ ...edit, resolution: undefined }, snapshot)).toMatchObject({ kind: "rough", basis: "auto-param-default", sourceReason: "auto-param" });
     expect(priceFromSnapshot({ ...edit, resolution: "8K" }, snapshot)).toMatchObject({ kind: "unknown", reason: "not-listed" });
   });
-  it("keeps input-media for an unverified per-image row in the committed snapshot", () => {
+  it("charges no reference fee for FLUX but keeps input-media for unverified per-image rows", () => {
     const snapshot = parsePriceSnapshot(priceSnapshotJson).vendors.apimart!;
-    expect(priceFromSnapshot({ vendorKey: "apimart", modelId: "flux-3-image-klein", kind: "image",
-      resolution: "1K", count: 1, referenceCount: 1 }, snapshot)).toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media" });
+    const price = (modelId: string) => priceFromSnapshot({ vendorKey: "apimart", modelId, kind: "image",
+      resolution: "1K", count: 1, referenceCount: 1 }, snapshot);
+    expect(price("flux-3-image-klein")).toMatchObject({ kind: "estimate", usd: 0.009 });
+    expect(price("flux-3-image")).toMatchObject({ kind: "estimate", usd: 0.048 });
+    expect(price("gemini-3-pro-image-preview")).toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media" });
   });
   it("Seedance 2.5 image-to-video with a reference image: lower bound (the old code returned nothing)", () => {
     const node = createGenerationNode({ id: "n", kind: "video", prompt: "go" });

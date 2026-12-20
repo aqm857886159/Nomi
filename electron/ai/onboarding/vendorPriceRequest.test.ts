@@ -197,23 +197,36 @@ describe('image output format is ignored only for verified wire models', () => {
     expect(quoteFinalRequest(request({ nsfw_check: true }), catalog)).toMatchObject({ kind: 'unknown', reason: 'not-listed' })
   })
 
-  it('does not widen the allowance to a model that carries the same keys without a checked billing page', () => {
+  it('uses the verified output tier for Seedream 5.5 without ignoring format for unrelated models', () => {
     const catalog = seeded()
     const modelKey = 'seedream-5-5'
-    expect(classifyPriceKey(modelKey, 'output_format')).toBe('unquotable')
+    expect(classifyPriceKey(modelKey, 'output_format')).toBe('ignored')
+    expect(classifyPriceKey('gemini-nano-banana-3', 'output_format')).toBe('unquotable')
     const mapping = catalog.mappings.find(m => m.vendorKey === 'apimart' && m.modelKey === modelKey && m.taskKind === 'text_to_image')!
     expect(Object.keys(mapping.create!.body as object)).toEqual(expect.arrayContaining(['output_format', 'nsfw_check']))
     const request: VendorPriceRequest = { vendorKey: 'apimart', request: { kind: 'text_to_image', prompt: 'x',
       extras: { modelKey, archetype: { id: 'seedream-5-5', modeId: 't2i' }, archetypeInput: { size: '1:1', resolution: '2K' } } } }
-    expect(priceQueryFromRequest(request, catalog)).toMatchObject({ query: { assumedOptions: true } })
-    expect(quoteFinalRequest(request, catalog)).toMatchObject({ kind: 'rough', basis: 'flag-assumed' })
+    expect(priceQueryFromRequest(request, catalog)).not.toHaveProperty('query.assumedOptions')
+    expect(quoteFinalRequest(request, catalog)).toMatchObject({ kind: 'estimate', usd: 0.028 })
+  })
+
+  it('keeps search surcharges and unknown options out of formal image quotes', () => {
+    const catalog = seeded()
+    const quote = (modelKey: string, params: Record<string, unknown>) => quoteFinalRequest({
+      vendorKey: 'apimart', request: { kind: 'text_to_image', prompt: 'x', extras: { modelKey, ...params } },
+    }, catalog)
+    expect(quote('gemini-nano-banana-3-ext', {})).toMatchObject({ kind: 'estimate', usd: 0.012 })
+    for (const key of ['google_search', 'image_search']) {
+      expect(quote('gemini-nano-banana-3-ext', { [key]: true })).toMatchObject({ kind: 'rough', basis: 'flag-assumed' })
+    }
+    expect(quote('flux-3-image', { grounding: false, resolution: '2k' })).toMatchObject({ kind: 'estimate', usd: 0.1 })
+    expect(classifyPriceKey('gemini-nano-banana-3-ext', 'grounding')).toBe('unquotable')
   })
 })
 
 // 图层分离（设计卡 docs/plan/2026-11-26-layer-split.md ★9 第 8 条）：请求从渲染层发送键那一个取数口（priceRequest）来，
 // 不手拼——节点 meta 怎么存、参考怎么解，和真发送同一条。
-// 反例：把 priceQueryFromRequest 里「改图只有图层分离能算」那一行删掉 → 普通改图也去问价（第三条红）；
-// 把层数上限的读法删掉 → 查询里没有 layerSplit（第一条红）。
+// 普通改图不能套用拆层上限，拆层没有合法上限也不能按普通改图报价。
 describe('layer split asks for the reservation quote (layer cap + input image), nothing else in image edit does', () => {
   const layerNode = (meta: Record<string, unknown>) => {
     const node = createGenerationNode({ id: 'layer-node', kind: 'image', prompt: '' })
@@ -239,8 +252,10 @@ describe('layer split asks for the reservation quote (layer cap + input image), 
     expect(query).toMatchObject({ query: { size: '1.5K', layerSplit: { maxImages: 8 } } })
   })
 
-  it('a plain edit with an input image carries no layer cap, and 5.0 Pro layer split (no layer cap in the request): not-listed, never a made-up number', () => {
-    expect(priceQueryFromRequest(layerNode({ ...seedream55, archetype: { id: 'seedream-5-5', modeId: 'edit' } }), seeded())).toEqual({ reason: 'not-listed' })
+  it('quotes only the output floor for a plain edit, and rejects a layer split without a cap', () => {
+    const edit = layerNode({ ...seedream55, archetype: { id: 'seedream-5-5', modeId: 'edit' } })
+    expect(priceQueryFromRequest(edit, seeded())).not.toHaveProperty('query.layerSplit')
+    expect(quoteFinalRequest(edit, seeded())).toMatchObject({ kind: 'lower-bound', usd: 0.028 })
     const pro = layerNode({ modelKey: 'doubao-seedream-5-0-pro', archetype: { id: 'seedream-5-pro', modeId: 'layers' } })
     expect(pro.request.kind).toBe('image_edit')
     expect(priceQueryFromRequest(pro, seeded())).toEqual({ reason: 'not-listed' })

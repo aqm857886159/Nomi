@@ -95,7 +95,7 @@ describe('付费卡投影 · 等人决定', () => {
     for (const price of [
       null,
       { kind: 'unknown', reason: 'token', asOf: '2026-12-14' },
-      { kind: 'rough', origin: 'snapshot', source: 'test', sourceReason: 'token', basis: 'official-token', asOf: '2026-12-14', unit: 'credits', credits: 50 },
+      { kind: 'rough', mediaKind: 'image', origin: 'snapshot', source: 'test', sourceReason: 'token', basis: 'official-token', asOf: '2026-12-14', unit: 'credits', credits: 50 },
     ] as const) {
       const card = project([shot(1), shot(2)], [facts(1), facts(2, { price })])
       expect(card.slot.price).toBeUndefined()

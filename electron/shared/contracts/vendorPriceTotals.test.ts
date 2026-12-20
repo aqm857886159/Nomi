@@ -15,7 +15,7 @@ const unknown: VendorPricePreview = { kind: "unknown", reason: "token", asOf: "2
 
 describe("sumPricesByUnit — 不同单位永不相加", () => {
   it("粗估与未知都只占一个未知名额，不改变任何桶或换算", () => {
-    const tag = { kind: "rough", basis: "official-token", sourceReason: "token", origin: "snapshot", asOf: "2026-12-20", source: "t" } as const;
+    const tag = { kind: "rough", mediaKind: "image", basis: "official-token", sourceReason: "token", origin: "snapshot", asOf: "2026-12-20", source: "t" } as const;
     const rough = [
       { vendorKey: "a", price: { ...tag, unit: "usd", usd: 3, credits: 30, creditsConversionAsOf: "2026-12-01" } },
       { vendorKey: "b", price: { ...tag, unit: "credits", credits: 7, usd: 2, usdConversionAsOf: "2026-12-01" } },

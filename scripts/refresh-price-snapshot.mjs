@@ -49,10 +49,11 @@ async function apimart() {
     unit: 'usd',
     creditsPerUsd: { rate: 10, asOf: '2026-11-23' },
     requestShape: {
-      allowedTransforms: ['apimart-canonical-model-id'],
-      roughOnlyTransforms: ['apimart-minimax-h3', 'apimart-omni-flash-ext-contract', 'apimart-nano-banana-3-edit', 'apimart-gpt-image-26-edit'],
-      // 旧价目名见 seedream.ts 与 grokImagine15Video.ts 的 identifierPatterns。线上名有独立价格时直接用线上名。
-      roughAliases: {
+      allowedTransforms: ['apimart-canonical-model-id', 'apimart-minimax-h3'],
+      roughOnlyTransforms: ['apimart-omni-flash-ext-contract', 'apimart-nano-banana-3-edit', 'apimart-gpt-image-26-edit'],
+      // 2026-12-20 逐项核对 /api/pricing/model 的 canonical_model_name。
+      // Seedream 两种拼法返回相同的 canonical_model_name 和按张单价，价目总表用连字符。
+      pricingIds: {
         'gemini-omni-1.1-flash-ext': 'Omni-Flash-Ext',
         'gemini-nano-banana-3-ext': 'nano-banana-3-ext', // tests/fixtures/vendor-official/apimart/gemini-nano-banana-3-ext.json
         'seedream-4.5': 'seedream-4-5',

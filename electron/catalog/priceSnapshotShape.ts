@@ -12,9 +12,10 @@ export type DurationMultiplierRule = { afterSeconds: number; multiplier: number 
 export type InputImagePricingRule = { freeCount: number; ratePerExtra: number };
 export type SnapshotRequestShape = {
   allowedTransforms?: readonly string[];
-  /** 这些变换和旧价目型号只能用于展示，不能扩大正式报价范围。 */
+  /** 未核实完整计费语义的变换只供粗估。 */
   roughOnlyTransforms?: readonly string[];
-  roughAliases?: Readonly<Record<string, string>>;
+  /** 供应商已核实的线上名 → 价目行。是否能报价仍由行的计费方式和参数决定。 */
+  pricingIds?: Readonly<Record<string, string>>;
   endpoints?: Readonly<Partial<Record<SnapshotCategory, readonly string[]>>>;
   ignoredKeys?: readonly string[];
 };
@@ -24,6 +25,9 @@ export type SnapshotUnitRow = {
   billing: "per-unit";
   category: SnapshotCategory;
   unitRates: Readonly<Record<string, number>>;
+  /** 供应商明确规定的缺省值，只在实际报文省略该字段时使用。 */
+  defaultResolution?: string;
+  defaultDurationSec?: number;
   /** 单独向预估接口核价的行保留自己的来源和核对日。 */
   quoteSource?: { url: string; asOf: string };
   /** 价目另有「带输入视频」档（`-input`）：价目只写了它存在，没写图片参考算不算它。 */
@@ -87,9 +91,9 @@ export type VendorPriceSnapshot = {
 };
 export type PriceSnapshotFile = { schema: 1; vendors: Readonly<Record<string, VendorPriceSnapshot>> };
 
-/** 线上名有独立报价时总是优先。历史价目别名只允许作参考。 */
-export function roughAliasOf(vendor: VendorPriceSnapshot, modelId: string): string | undefined {
-  return vendor.models[modelId] ? undefined : vendor.requestShape?.roughAliases?.[modelId];
+/** 同名独立报价优先，禁止猜测标点或把近似名称当作同一价目。 */
+export function snapshotModelId(vendor: VendorPriceSnapshot, modelId: string): string {
+  return vendor.models[modelId] ? modelId : vendor.requestShape?.pricingIds?.[modelId] ?? modelId;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -120,8 +124,8 @@ function validRequestShape(value: unknown): value is SnapshotRequestShape {
   if (!isJsonRecord(value)) return false;
   if (value.allowedTransforms !== undefined && !nonEmptyStrings(value.allowedTransforms)) return false;
   if (value.roughOnlyTransforms !== undefined && !nonEmptyStrings(value.roughOnlyTransforms)) return false;
-  if (value.roughAliases !== undefined && (!isJsonRecord(value.roughAliases)
-    || !Object.entries(value.roughAliases).every(([key, id]) => key.trim() && typeof id === "string" && id.trim()))) return false;
+  if (value.pricingIds !== undefined && (!isJsonRecord(value.pricingIds)
+    || !Object.entries(value.pricingIds).every(([key, id]) => key.trim() && typeof id === "string" && id.trim()))) return false;
   if (value.ignoredKeys !== undefined && !nonEmptyStrings(value.ignoredKeys)) return false;
   if (value.endpoints !== undefined) {
     if (!isJsonRecord(value.endpoints)) return false;
@@ -158,6 +162,9 @@ function validRow(row: unknown): row is SnapshotModelRow {
       if (row.quoteSource !== undefined && (!isJsonRecord(row.quoteSource) || !validDate(row.quoteSource.asOf)
           || typeof row.quoteSource.url !== "string" || !URL.canParse(row.quoteSource.url) || new URL(row.quoteSource.url).protocol !== "https:")) return false;
       if (!rateTable(row.unitRates) || typeof row.hasInputTier !== "boolean" || typeof row.imageRefKeepsTier !== "boolean") return false;
+      if (row.defaultResolution !== undefined && (typeof row.defaultResolution !== "string"
+        || !Object.prototype.hasOwnProperty.call(row.unitRates, row.defaultResolution))) return false;
+      if (row.defaultDurationSec !== undefined && (row.category !== "video" || !finitePositive(row.defaultDurationSec))) return false;
       if (!Array.isArray(row.tokenSettledTiers) || !row.tokenSettledTiers.every((t) => typeof t === "string" && t in (row.unitRates as object))) return false;
       if (row.inputImageRate !== undefined && !finiteNonNegative(row.inputImageRate)) return false;
       if (row.editWithoutSizeUsesMinTier !== undefined && typeof row.editWithoutSizeUsesMinTier !== "boolean") return false;
@@ -195,6 +202,9 @@ export function parsePriceSnapshot(raw: unknown): PriceSnapshotFile {
     }
     if (vendor.requestShape !== undefined && !validRequestShape(vendor.requestShape)) {
       throw new Error(`price snapshot: bad requestShape for ${vendorKey}`);
+    }
+    for (const [wire, id] of Object.entries(vendor.requestShape?.pricingIds ?? {})) {
+      if (!Object.prototype.hasOwnProperty.call(vendor.models, id)) throw new Error(`price snapshot: missing price row for ${vendorKey}/${wire} → ${id}`);
     }
     for (const [modelId, row] of Object.entries(vendor.models)) {
       if (!validRow(row)) throw new Error(`price snapshot: bad row ${vendorKey}/${modelId}`);

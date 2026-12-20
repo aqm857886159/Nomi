@@ -202,7 +202,7 @@ it("quotes all Metaso rates, unknown reasons, strict empty-prompt counterexample
     .toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media", credits: 27.28, asOf: "2026-12-15", vendorName: "秘塔 AI" });
   expect(quoteVideo({ modelKey: "MiniMax-H3-Regeneration", source_task_id: "job-1" }))
     .toEqual({
-      kind: "rough", origin: "snapshot", basis: "auto-param-default", sourceReason: "auto-param",
+      kind: "rough", mediaKind: "video", origin: "snapshot", basis: "auto-param-default", sourceReason: "auto-param",
       unit: "credits", credits: 34, asOf: "2026-12-20", source: "https://metaso.cn/api/h3/prices", vendorName: "秘塔 AI",
     });
 

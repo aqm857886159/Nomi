@@ -274,10 +274,13 @@ const ROUGH_HOVER_KEYS = {
   'official-token': 'generationCommon.composer.sendCost.roughToken',
   'official-tier': 'generationCommon.composer.sendCost.roughTier',
   'token-settled-reserve': 'generationCommon.composer.sendCost.roughReserve',
-  'auto-param-default': 'generationCommon.composer.sendCost.roughDefault',
+  'auto-param-default': {
+    image: 'generationCommon.composer.sendCost.roughDefaultImage',
+    video: 'generationCommon.composer.sendCost.roughDefaultVideo',
+  },
   'input-media-assumed': 'generationCommon.composer.sendCost.roughInput',
   'flag-assumed': 'generationCommon.composer.sendCost.roughFlag',
-} as const satisfies Record<RoughPriceBasis, string>
+} as const satisfies Record<RoughPriceBasis, string | Record<VendorPriceRough['mediaKind'], string>>
 
 export function sendCostRoughPrinted(rough: VendorPriceRough, locale: string, preferred: SendCostUnit, t?: PriceTranslate): SendCostPrinted {
   const unit = resolveSendCostUnit(rough, preferred)
@@ -304,11 +307,13 @@ export function sendCostRoughDescription(
 ): string {
   const vendor = resolveSendCostVendorLabel(t, vendorName ?? rough.vendorName, locale)
   const amount = roughAmountLabel(rough, t, locale, unit)
-  const parts: string[] = [t(ROUGH_HOVER_KEYS[rough.basis]), t('generationCommon.composer.sendCost.roughCharge', { vendor, amount })]
+  const key = ROUGH_HOVER_KEYS[rough.basis]
+  const basis = t(typeof key === 'string' ? key : key[rough.mediaKind])
+  const parts: string[] = [basis, t('generationCommon.composer.sendCost.roughCharge', { vendor, amount })]
   if (resolveSendCostUnit(rough, unit) === 'cny') {
     parts.push(t('generationCommon.composer.sendCost.roughCny', { date: BUILTIN_USD_TO_CNY_DATE, pair: builtinExchangeRatePair(locale) }))
   }
-  const note = durationNote(rough, t)
+  const note = rough.mediaKind === 'video' && durationNote(rough, t)
   if (note) parts.push(note)
   parts.push(t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(rough.asOf, locale) }))
   return parts.join(' ')

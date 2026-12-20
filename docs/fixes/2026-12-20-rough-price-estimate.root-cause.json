@@ -6,9 +6,9 @@
   },
   "id": "2026-12-20-rough-price-estimate",
   "problem_type": "公开价目有预扣或参考档，预览与授权缺少不同的可信度边界",
-  "symptom": "创作者无法比较三条默认视频请求及高质变体的费用。早期粗估还会高估标准档，或给样片转成片误报金额。图生视频换成首尾帧后，图片可能被当成音视频或失去报价。",
-  "direct_cause": "归一丢弃组合档和部分变体，再生成沿用父型号导致操作价缺失。询价绕开键分类单独放行音视频，混入首尾帧，漏读角色图数组和图生模式选项。",
-  "class_root": "刷新和询价未完整保留操作的计费身份、单位和输入语义。验收允许默认请求缺价，键普查漏掉图生视频，无法发现同一素材在不同报文中走了两条计价路径。",
+  "symptom": "创作者无法比较三条默认视频请求及高质变体的费用。早期粗估还会高估标准档，或给样片转成片误报金额。图生视频换成首尾帧后，图片可能被当成音视频或失去报价。默认图片和视频即使有单价也出现 ≈，图片悬停误写视频秒数。",
+  "direct_cause": "归一丢弃组合档和部分变体，再生成沿用父型号导致操作价缺失。询价绕开键分类单独放行音视频，混入首尾帧，漏读角色图数组和图生模式选项。价目别名一律降为粗估，已核字段仍被当作未知选项，部分基础档在归一时丢失，粗估未携带媒体种类。",
+  "class_root": "刷新和询价未完整保留操作的计费身份、单位和输入语义。验收允许默认请求缺价，键普查漏掉图生视频，无法发现同一素材在不同报文中走了两条计价路径。默认请求只验正数，无法区分正式报价和参考值。",
   "affected_population": [
     "用官方价目估算图片和视频、核对批量额度与发送前余额的创作者。"
   ],
@@ -81,6 +81,96 @@
       "url": "https://metaso.cn/api/h3/prices",
       "checked_at": "2026-12-20",
       "purpose": "核对再生成 2K 输出每秒 6.8 点，前五张输入图免费，之后每张 4.37 点。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/images/gpt-image-2.6/generation.md",
+      "checked_at": "2026-12-20",
+      "purpose": "自动比例由上游决定，实际按 token 结算，明确比例才有对应的输出档。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/images/flux-3-image/generation.md",
+      "checked_at": "2026-12-20",
+      "purpose": "按张，只看分辨率，grounding 不改变档价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/images/flux-3-image-klein/generation.md",
+      "checked_at": "2026-12-20",
+      "purpose": "steps 与 output_format 不改变分辨率档价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/images/seedream-5-5/generation.md",
+      "checked_at": "2026-12-20",
+      "purpose": "普通图片按输出像素档与输入张数计费，文件格式不改价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
+      "checked_at": "2026-12-20",
+      "purpose": "Ext 的两种线上名指向同一按张行，开启搜索时不承诺完整价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/kling-v4-flash/generation.md",
+      "checked_at": "2026-12-20",
+      "purpose": "省略分辨率使用 720p。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/muse-video-ext/generation.md",
+      "checked_at": "2026-12-20",
+      "purpose": "省略时长和分辨率使用 10 秒、720p。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/vidu-q4-preview/generation.md",
+      "checked_at": "2026-12-20",
+      "purpose": "按时长与分辨率计费，参考图片免费。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md",
+      "checked_at": "2026-12-20",
+      "purpose": "按时长和分辨率计费，未启用尾帧不改价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=seedream-4.5",
+      "checked_at": "2026-12-20",
+      "purpose": "点号线上名和 seedream-4-5 单价同为 0.026，canonical_model_name 相同。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=grok-imagine-1.5-video-ext",
+      "checked_at": "2026-12-20",
+      "purpose": "核对 canonical_model_name 和按 quality 匹配的秒价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=gemini-3-pro-image-preview",
+      "checked_at": "2026-12-20",
+      "purpose": "4K 外使用按张基础价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=MiniMax-Hailuo-2.3",
+      "checked_at": "2026-12-20",
+      "purpose": "1080p 外使用按秒基础价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=MiniMax-Hailuo-2.3-Fast",
+      "checked_at": "2026-12-20",
+      "purpose": "Fast 另有按秒基础价。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://api.apimart.ai/api/pricing/model?model=gpt-image-2.6-sunburst",
+      "checked_at": "2026-12-20",
+      "purpose": "tiered_token，45 个尺寸档中没有 auto。"
     }
   ],
   "invariants": [
@@ -90,7 +180,9 @@
     "组合档按次粗估，固定时长变体按所选型号的秒价计费。再生成只读操作自己的价格与日期，未给时长时按五秒粗估，显式未列的输出档仍未知。",
     "有可靠参考费率的请求给带日期和依据的正数，粗估仅能走展示分支。",
     "创作者能按实际模式、声音和尺寸比较输出费。缺省参数使用基础档，按次预扣不能标秒价，样片转成片仍显示 token 未知。",
-    "粗估按未知名额授权，不进小计、目录账本、确认金额和充值缺额。"
+    "粗估按未知名额授权，不进小计、目录账本、确认金额和充值缺额。",
+    "APIMart 内置图片和视频逐项回放真实默认请求。只有逐项注明依据的 token 计费和无完整报价行可例外，仍须核对档案计费类型和报价口径。",
+    "粗估从询价携带媒体种类，图片悬停只按张说明，视频才说明缺省秒数。"
   ],
   "invariant_owner_layer": {
     "layer": "electron/ai/onboarding/vendorPricePreview.ts",
@@ -209,11 +301,76 @@
       "kind": "read",
       "path": "src/ui/onboarding/ModelSettingsWorkspacePages.tsx",
       "symbol": "modelUnitPrices"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ModelSettingsWorkspacePages.tsx",
+      "symbol": "sendCostRoughDescription"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/useSendCost.ts",
+      "symbol": "sendCostRoughDescription"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPricePreview.ts",
+      "symbol": "snapshotModelId"
+    },
+    {
+      "kind": "read",
+      "path": "electron/ai/onboarding/vendorPriceRequest.ts",
+      "symbol": "snapshotModelId"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/priceSnapshotNormalize.ts",
+      "symbol": "roughRow"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/priceSnapshotShape.ts",
+      "symbol": "validRow"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/shotPricing.ts",
+      "symbol": "VendorPricePreview"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/contracts/vendorPricePreview.ts",
+      "symbol": "VendorPriceRough"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/contracts/vendorPriceTotals.ts",
+      "symbol": "VendorPricePreview"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+      "symbol": "VendorPricePreview"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/spend/sendCostLowBalance.ts",
+      "symbol": "printableQuote"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "roughDefaultImage"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/generationCommon.ts",
+      "symbol": "roughDefaultVideo"
     }
   ],
   "door_reduction": {
-    "before": 21,
-    "after": 21,
+    "before": 34,
+    "after": 34,
     "why_not": "刷新、最终请求、设置参考规格、逐镜授权、批量合计、发送和确认承担不同阶段的职责，保留入口，所有金额共用同一判别联合和分桶规则。"
   },
   "generality_proof": "各类图片字段共用 referenceCount，是否换档由快照决定。只有核实同价的线上型号与键组合能豁免模式选项。展示的 rough 不能赋给正式报价类型，所有令牌入口在分桶处使用未知名额。",
@@ -257,6 +414,16 @@
       "path": "electron/shared/contracts/vendorPriceTotals.ts",
       "symbol": "priceBucketAmount",
       "responsibility": "令牌与合计统一排除仅展示的参考金额。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+      "symbol": "sendCostRoughDescription",
+      "responsibility": "发送键与设置页按同一份报价中的媒体种类解释计费单位。"
+    },
+    {
+      "path": "electron/catalog/priceSnapshotShape.ts",
+      "symbol": "snapshotModelId",
+      "responsibility": "所有报价入口先核对同名行，只有供应商证实的不同名计价行可共用。"
     }
   ],
   "same_class_entry_points": [
@@ -300,7 +467,9 @@
       "核对 metasoVideos.ts 的两种来源和 metasoRequestTransforms.ts 的父型号改写，追踪 source_task_id 的分类和未传时长。",
       "核对组合档的线上别名、两个固定时长变体的映射、刷新清单和归一测试的全表计数。",
       "git grep quoteFinalRequest 核对 onboardingIpc 和 spendQuote 两个入口。",
-      "git grep priceBucketAmount、sumPricesByUnit、printableQuote 核对令牌、批量条与 Agent 逐镜消费。"
+      "git grep priceBucketAmount、sumPricesByUnit、printableQuote 核对令牌、批量条与 Agent 逐镜消费。",
+      "回放 61 条 APIMart 内置默认请求，最初 30 条未返回 estimate。door-map 核对 quoteFinalRequest、priceFromSnapshot 和 sendCostRoughDescription 的调用方。",
+      "door-map 核对快照归一、读价、分桶和展示。中英文词典键是定义，不在调用点清单内，另核对两项实写。"
     ]
   },
   "prevention": {
@@ -311,7 +480,7 @@
     "invariant": "VendorPriceRough 是 SnapshotPricePreview 的独立成员，无法赋值给 VendorPriceQuote。",
     "failure_mode": "无可用档位返回 unknown。粗估在分桶处返回 null，在发送状态中不产生 quote。",
     "exception_policy": "none",
-    "strategy": "计价身份随渲染结果传递，快照保留组合档与按次标记。删除媒体键绕过分类器的路径，所有图片归并为张数后再按档计价。独立承载六类粗估，显示与确认按判别字段分别收窄。模板键与默认请求分别普查。",
+    "strategy": "计价身份随渲染结果传递，快照保留组合档与按次标记。删除媒体键绕过分类器的路径，所有图片归并为张数后再按档计价。独立承载六类粗估，显示与确认按判别字段分别收窄。模板键与默认请求分别普查。核对过的线上名统一解析到价目行。只有该行计费方式和实发参数决定报价口径，粗估携带媒体种类，默认请求逐行核对。",
     "artifacts": [
       "scripts/refresh-price-snapshot.mjs",
       "electron/shared/contracts/vendorPricePreview.ts",
@@ -366,7 +535,7 @@
   },
   "migration": "新增字段均可选，旧快照缺参考费率仍报未知，不修改持久化目录或项目。",
   "residual_risks": [
-    "仅用文件读取、代码检索和静态脚本核对入口及模板键，计费证据沿用评审提供的原文和快照。待锁释放后用 door-map 复核。未执行测试、编译、真实窗口或付费验证。",
+    "仅跑定向单测及合约检查，未编译、未起真实窗口、未付费生成。",
     "公开预扣与实际结算可能不同，固定预扣仅按次展示。"
   ]
 }

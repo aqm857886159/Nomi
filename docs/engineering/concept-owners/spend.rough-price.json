@@ -14,6 +14,10 @@
     {
       "path": "electron/shared/contracts/vendorPricePreview.ts",
       "symbol": "VendorPriceRough"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+      "symbol": "sendCostRoughDescription"
     }
   ],
   "forbidden_derivations": [],
@@ -24,5 +28,5 @@
     "src/workbench/generationCanvas/spend/useSendCost.ts"
   ],
   "since": "2026-12-20",
-  "notes": "粗估用独立的 rough 判别值携带金额、日期、来源和依据。发送键可以展示这笔金额，确认和余额缺额计算只能接收正式报价。"
+  "notes": "粗估用独立的 rough 判别值携带媒体类型、金额、日期、来源和依据。说明按媒体类型生成。发送键可以展示这笔金额，确认和余额缺额计算只能接收正式报价。"
 }

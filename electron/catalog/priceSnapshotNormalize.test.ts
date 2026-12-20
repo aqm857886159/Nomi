@@ -67,13 +67,35 @@ describe("normalizeApimartModel", () => {
     expect(withRate(-1)).not.toHaveProperty("inputImageRate");
   });
   it("an unverified per-image model does not inherit free image inputs", () => {
-    const id = "flux-3-image-klein";
+    const id = "unverified-image";
     const list = { success: true, data: { models: { image: [{ id, specification: "image", fixed_prices: { unit: "usd_per_image" } }] } } };
     const detail = { success: true, data: { model_name: id, membership: { category: "image" }, paid_price: 0.009 } };
     const unverified = normalizeApimartModel(id, detail, list);
     expect(unverified).toMatchObject({ billing: "per-unit" });
     expect(unverified).not.toHaveProperty("inputImageRate");
+    expect(unverified).not.toHaveProperty("inputImagePricing");
     expect(unverified).not.toHaveProperty("editWithoutSizeUsesMinTier");
+  });
+  it.each([
+    ["gemini-3-pro-image-preview", "image", 0.02, { "4K": 0.03 }],
+    ["MiniMax-Hailuo-2.3", "video", 0.0488, { "1080P": 0.072 }],
+    ["MiniMax-Hailuo-2.3-Fast", "video", 0.0248, { "1080P": 0.0424 }],
+  ] as const)("retains the verified base rate alongside the upgrade for %s on refresh", (id, category, paid_price, resolution_paid_prices) => {
+    const list = { success: true, data: { models: { image: [{ id, specification: "image", fixed_prices: { unit: "usd_per_image" } }] } } };
+    const data = { model_name: id, membership: { category }, default_spec: "default", default_spec_source: "unit_price",
+      billing_type: category === "video" ? "per_second" : "per_image", paid_price, resolution_paid_prices };
+    const row = normalizeApimartModel(id, { success: true, data }, list);
+    const { unitRates } = priceSnapshot.vendors.apimart.models[id];
+    expect(row).toMatchObject({ billing: "per-unit", unitRates });
+    expect(row).not.toHaveProperty("unitRates.8k");
+  });
+  it("withdraws the free-reference rule if the supplier starts charging for inputs", () => {
+    const model_name = "viduq4-preview";
+    const data = { model_name, membership: { category: "video" }, billing_type: "per_second", paid_price: 0.0912 };
+    const normalize = (input_image_paid_price?: number) =>
+      normalizeApimartModel(model_name, { success: true, data: { ...data, input_image_paid_price } }, null);
+    expect(normalize()).toHaveProperty("inputImagePricing.ratePerExtra", 0);
+    expect(normalize(0.01)).not.toHaveProperty("inputImagePricing");
   });
   it("uses paid output tiers, flattens audio matrices and excludes token and input tariffs", () => {
     const data = { model_name: "v", membership: { category: "video" }, billing_type: "per_second",

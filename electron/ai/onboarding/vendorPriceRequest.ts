@@ -4,7 +4,7 @@ import { billingKindForTaskKind, selectExecutableModel, selectTaskMapping } from
 import { modelReferenceSelection } from '../../catalog/modelCatalogListing'
 import { applyHeadlessParamDefaults, variantFromRequestExtras } from '../../catalog/taskParams'
 import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
-import { parsePriceSnapshot, roughAliasOf, type SnapshotRequestShape, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
+import { parsePriceSnapshot, snapshotModelId, type SnapshotRequestShape, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
@@ -52,6 +52,13 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   // 2026-12-19 核对官方 URL：electron/shared/modelArchetypes/seedream5Pro.ts:47
   // /en/api-reference/images/seedream-5-0-pro/generation.md — jpeg / png 不改档价，仅关闭审核时明确无审核费。
   'seedream-5-0-pro': new Set(['output_format']),
+  // 2026-12-20 核 /images/seedream-5-5/generation.md，输出像素档和输入张数计价。
+  'seedream-5-5': new Set(['output_format']),
+  // /images/flux-3-image{,-klein}/generation.md 的 Resolution and billing：只按 resolution 逐张计费。
+  'flux-3-image': new Set(['grounding']),
+  'flux-3-image-klein': new Set(['steps', 'output_format']),
+  // /images/gemini-nano-banana-3/generation.md：Ext 按分辨率逐张计费，搜索开关单独查价。
+  'gemini-nano-banana-3-ext': new Set(['output_format', 'thinking_level']),
   // 计费说明：complexity 无单独费用；output_format (png/jpeg/webp 静态图) 与 moderation (low/auto) 不在 size_quality_token_formula 计费因子里。
   'gpt-image-2.6-flare': new Set(['complexity', 'output_format', 'moderation']),
   'gpt-image-2.6-sunburst': new Set(['complexity', 'output_format', 'moderation']),
@@ -100,7 +107,7 @@ export function classifyPriceKey(wireModel: string, key: string, snapshot?: Vend
   if (PRICE_IGNORED_KEYS.has(key)
       || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)
       || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
-  const row = snapshot?.models[wireModel]
+  const row = snapshot?.models[snapshotModelId(snapshot, wireModel)]
   if (row?.billing === 'per-unit' && (key in (row.flagSurcharges ?? {}) || row.unquotableFlags?.includes(key))) {
     return 'query'
   }
@@ -310,7 +317,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
     || (key === 'source_task_id' && rendered !== null && modelId !== body.model)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
-  const row = resolvedSnapshot && resolvedSnapshot.models[roughAliasOf(resolvedSnapshot, modelId) ?? modelId]
+  const row = resolvedSnapshot && resolvedSnapshot.models[snapshotModelId(resolvedSnapshot, modelId)]
   const roughOnly = (row?.billing === 'tiered' || row?.billing === 'token') && row.roughEstimate
   if (!rendered && !roughOnly) return { reason: 'not-listed' }
   const unsupported = Object.keys(body).filter(key => !quotable(key))
@@ -368,7 +375,11 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
     ? resolveModelArchetype(rendered.model, { variant: every => variantFromRequestExtras(every, rendered.request.extras, rendered.model.modelKey) })
     : null
   const channelFacts = archetype && rendered ? projectChannelFacts(archetype, rendered.builtinVendor) : null
-  const duration = body.duration ?? channelFacts?.fixedOutput?.durationSeconds
+  const defaults = rendered && row?.billing === 'per-unit' ? row : undefined
+  const duration = body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration
+  const resolution = body.resolution === undefined
+    ? (roughOnly ? body.mode : defaults?.defaultResolution)
+    : body.resolution
   const durationSec = duration == null || duration === 'auto' || Number(duration) === -1 ? undefined : Number(duration)
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
   const audio = body.generate_audio ?? body.audio
@@ -389,7 +400,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
       vendorKey, modelId, kind, count, durationSec,
       size: typeof body.size === 'string' ? body.size : undefined,
       quality: typeof body.quality === 'string' ? body.quality : undefined,
-      resolution: typeof body.resolution === 'string' ? body.resolution : roughOnly && typeof body.mode === 'string' ? body.mode : undefined,
+      resolution: typeof resolution === 'string' ? resolution : undefined,
       ...(assumedOptions || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),

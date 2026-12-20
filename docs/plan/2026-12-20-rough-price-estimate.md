@@ -102,7 +102,7 @@
 
 **3. 预测与复查**　只补快照，下次刷新可能丢失组合档或变体。只放行父型号，五秒会误算成 85 点。2026-12-30 用归一、真实目录询价和 20 例本地计价测试复查，任一偏差即重开。
 
-**4. 验收依据**　按裁定和上表金额独立写断言。美元快照有 122 行，其中 17 行按 token 计价、13 行按档计价。积分快照有 8 行。普查至少覆盖 69 个内置默认请求，另查高质变体。`expect(unknown).toEqual([])` 要求零缺口。空结果、本地零价、非有限值和非正数也会失败。运行结果待验。
+**4. 验收依据**　按裁定和上表金额独立写断言。美元快照有 122 行，其中 17 行按 token 计价、13 行按档计价。积分快照有 8 行。普查至少覆盖 69 个内置默认请求，另查高质变体。`expect(unknown).toEqual([])` 要求零缺口。空结果、本地零价、非有限值和非正数也会失败。默认请求复核见下。
 
 **5. 归属**　`send-cost-public-estimate` 复用 ★2 的统一请求投影和快照计价。旧 `priceSnapshotCoverage.test.ts` 允许缺价绕过正数检查。通用金额库无法从渠道档案判断变体、固定时长或再生成身份。
 
@@ -110,14 +110,22 @@
 
 **7. 创作者的取舍**　默认请求都有价格可比较，粗估仍只供展示。显式请求未列出的再生成输出档仍返回未知。老项目无需迁移。
 
-历史名只在缺独立行时供粗估。依据见 `requestShape.roughAliases` 与请求变换登记。缺省分辨率未单列而只公开一个输出档时，以该档粗估。
+### 默认报价复核 · #7877519310、#7877768121、#7878268955
+
+这一整块：创作者选择模型时要分清对应参数的报价和仅供参考的金额。默认参数普查逐行核对报价类型，保留零缺价要求。图片悬停不得出现视频秒数。
+归谁：electron/catalog/priceSnapshotNormalize.ts:136 保留基础档和供应商默认值，electron/ai/onboarding/vendorPriceRequest.ts:309 读取实际请求，electron/ai/onboarding/vendorPricePreview.ts:141 查表。两个悬停入口共用 sendCostRoughDescription。
+我们哪里绕开了它：只检查键已分类、结果为正数，线上名和价目名不同就降为粗估。修前 61 条里 30 条不是 estimate，包含 Seedream 4.5 和 FLUX 3。按表补猜测值会误导授权，去掉粗估会使 token 行无法比较。
+
+保留 `send-cost-public-estimate` 的真实请求投影，按官方单模型接口核对计价身份，优先同名行。普查中逐条登记按 token 结算或缺完整报价的依据，核实计费类型，发现登记过期也报错。自动比例由上游选择，不能把 1:1 当成实际尺寸。2026-12-30 用同一普查复核，预期未登记的非正式报价和缺价均为零。如官方返回自动比例的确定单价，移除相应例外。
+
+2026-12-20 本轮本机定向验证覆盖 22 个 Vitest 文件，共 358 条通过。普查 61 个 APIMart 默认请求，45 个按单价报价，8 个按 token 结算，8 个缺少完整报价，零缺价。Seedream 4.5 与 FLUX 3 分别印 0.26 和 0.48 积分。Sunburst 自动比例只给参考值，1K 中等质量下 1:1 和 16:9 的公开输出价分别是 0.034776 和 0.022176 美元。未跑构建、真窗和付费请求。
 
 ### 图生视频的参考图与计费选项 · #7873909836、#7874001730
 
 创作者把同一张图从参考图改成首帧时，张数应保持一致。旧普查漏掉 `image_to_video`，询价又绕开分类器，直接把帧当作音视频。沿用 `spend.price-estimate-keys` 的唯一分类器，删除单独放行分支，保留已有快照计价规则。按型号逐一补丁会让相同输入产生不同张数，全部降为粗估又会丢掉可靠下限。
 
 这一整块：沿用上节方向复盘和 ★2 链路，`send-cost-public-estimate` 要让预览里的参考素材与实际提交一致（⑩）。
-归谁：electron/ai/onboarding/vendorPriceRequest.ts:98 统一分类，electron/ai/onboarding/vendorPriceRequest.ts:302 解析最终报文，electron/ai/onboarding/vendorPricePreview.ts:141 按行计价。
+归谁：electron/ai/onboarding/vendorPriceRequest.ts:105 统一分类，electron/ai/onboarding/vendorPriceRequest.ts:309 解析最终报文，electron/ai/onboarding/vendorPricePreview.ts:141 按行计价。
 我们哪里绕开了它：5bfa360e6 的 electron/ai/onboarding/vendorPriceRequest.ts:303 额外放行媒体键，键普查与询价结果因此不一致。已有目录构造器能确定发了什么，无法决定参考是否改变计费档。2026-12-30 复查，若目录能逐键声明计费语义并覆盖下表全部组合，就改读声明并删除重复键表。
 
 **30 行参考图统一处理**　评审列出的 30 行共用 `priceQueryFromFinalRequest`。按本分支模板重数，22 条映射含这三种键，共 32 处，首帧 14、尾帧 9、角色图 9。首尾帧非空字符串各计一张，缺省、空串或 null 计零。角色图按数组长度计，缺省或 null 计零。形状错误返回 `not-listed`。17 条模板同时声明 `image_urls`，档案按方式择一投影。没有模板同时声明 `images` 或 `content`。最终报文若包含多组图片，按实发张数相加。只有音视频参考设置 `hasVideoInput`。
@@ -165,10 +173,10 @@
 
 |验收与反例|预期|证据 / 状态|
 |---|---|---|
-|不做、全拦或删掉任一默认请求所需的计价行|普查失败，正常默认请求有有限正数|priceSnapshotCoverage，待跑|
-|百万 token 混入秒表、空表、非正数、坏默认档、损坏数量|拒绝错误数据且保留有效档|priceSnapshotNormalize、vendorPricePreview，待跑|
-|显式尺寸、图层上限、真实下限、目录、本地、转发连接|原结果和单位不变|vendorPricePreview、pricePreviewMatchesSubmittedWire，待跑|
-|六种粗估含自动、媒体、布尔开关、预扣，混合原生单位|依据、日期正确，三单位均有 ≈|metaso、sendCostFormat，待跑|
-|用粗估抵金额、重复花未知名额、伪造粗估进缺额、确认或账本|无金额、二次消费重确认、无充值提示|vendorPriceTotals、spendUnknownPriceParity、useSendCost、sendCostLowBalance，待跑|
+|不做、全拦或删掉任一默认请求所需的计价行|普查失败，正常默认请求有有限正数|priceSnapshotCoverage，定向测试通过|
+|百万 token 混入秒表、空表、非正数、坏默认档、损坏数量|拒绝错误数据且保留有效档|priceSnapshotNormalize、vendorPricePreview，定向测试通过|
+|显式尺寸、图层上限、真实下限、目录、本地、转发连接|原结果和单位不变|vendorPricePreview、pricePreviewMatchesSubmittedWire，定向测试通过|
+|六种粗估含自动、媒体、布尔开关、预扣，混合原生单位|依据、日期正确，三单位均有 ≈|metaso、sendCostFormat，定向测试通过|
+|用粗估抵金额、重复花未知名额、伪造粗估进缺额、确认或账本|无金额、二次消费重确认、无充值提示|vendorPriceTotals、spendUnknownPriceParity、useSendCost、sendCostLowBalance，定向测试通过|
 
 预测 2026-12-30 复查默认缺口为零、资金路径零误用。任一未达重开，先修归一或共用消费边界。

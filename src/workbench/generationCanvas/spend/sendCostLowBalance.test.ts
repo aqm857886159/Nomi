@@ -33,7 +33,7 @@ async function initT(locale: 'zh-CN' | 'en') {
 it('rejects a rough preview even if an untyped caller sends one with credits', async () => {
   const t = await initT('en')
   const rough: VendorPriceRough = {
-    kind: 'rough', origin: 'snapshot', source: 'test', basis: 'flag-assumed', sourceReason: 'not-listed',
+    kind: 'rough', mediaKind: 'image', origin: 'snapshot', source: 'test', basis: 'flag-assumed', sourceReason: 'not-listed',
     asOf: '2026-12-20', unit: 'credits', credits: 100,
   }
   // @ts-expect-error A rough preview cannot be a shortfall quote.

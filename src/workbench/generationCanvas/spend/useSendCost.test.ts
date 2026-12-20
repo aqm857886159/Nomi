@@ -8,7 +8,7 @@ import '../../../i18n'
 import { sampleFinalCredits, sendCostState, useSendCost, type SendCost } from './useSendCost'
 
 const rough: VendorPriceRough = {
-  kind: 'rough', basis: 'official-tier', sourceReason: 'tiered', unit: 'usd', usd: 2,
+  kind: 'rough', mediaKind: 'video', basis: 'official-tier', sourceReason: 'tiered', unit: 'usd', usd: 2,
   credits: 20, creditsConversionAsOf: '2026-11-23', origin: 'snapshot', asOf: '2026-12-20', source: 'test', vendorName: 'Cloud',
 }
 vi.mock('./useNodePricePreview', () => ({

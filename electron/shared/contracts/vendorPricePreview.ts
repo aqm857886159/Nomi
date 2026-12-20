@@ -83,6 +83,7 @@ export type RoughPriceBasis = typeof ROUGH_PRICE_BASES[number];
 /** 仅供展示。金额与正式报价同形，判别值独立，不能交给要求 VendorPriceQuote 的消费者。 */
 export type VendorPriceRough = {
   kind: "rough";
+  mediaKind: VendorPriceQuery["kind"];
   origin: "snapshot";
   /** 固定预扣按次展示，不附加每秒或每张的单位。 */
   perCall?: true;

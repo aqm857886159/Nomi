@@ -87,7 +87,24 @@ function roughRow(d: Record<string, unknown>, category: SnapshotCategory, billin
   return { ...row, roughEstimate };
 }
 
-function rateTable(d: Record<string, unknown>): { table: Record<string, number>; hasInputTier: boolean } | null {
+// 2026-12-20 核对 /api/pricing/model。部分模型只列升级档，普通档用 paid_price。
+// 只展开档案明确支持的基础规格，未列的 8K 等不能套基础价。
+const BASE_RESOLUTIONS: Readonly<Record<string, readonly string[]>> = {
+  "gemini-3-pro-image-preview": ["1k", "2k"],
+  "MiniMax-Hailuo-2.3": ["768p"],
+  "MiniMax-Hailuo-2.3-Fast": ["768p"],
+};
+
+// 2026-12-20 核对各模型 generation.md。省略字段时的固定规格和开启后尚未核价的开关。
+const REQUEST_RULES: Readonly<Record<string, Pick<SnapshotUnitRow, "defaultResolution" | "defaultDurationSec" | "unquotableFlags">>> = {
+  "kling-v4-flash": { defaultResolution: "720p" },
+  "muse-video-ext": { defaultResolution: "720p", defaultDurationSec: 10 },
+  "nano-banana-3-ext": { unquotableFlags: ["google_search", "image_search"] },
+  "happywan": { unquotableFlags: ["return_last_frame"] },
+  "happywan-prime": { unquotableFlags: ["return_last_frame"] },
+};
+
+function rateTable(modelId: string, d: Record<string, unknown>): { table: Record<string, number>; hasInputTier: boolean } | null {
   if (d.resolution_enabled === true || d.resolution_paid_prices !== undefined) {
     if (!isJsonRecord(d.resolution_paid_prices)) return null;
     const table: Record<string, number> = {};
@@ -97,6 +114,9 @@ function rateTable(d: Record<string, unknown>): { table: Record<string, number>;
       if (tier.endsWith("-input")) { hasInputTier = true; continue; }
       if (!positive(value)) return null;
       table[tier] = value;
+    }
+    if (d.default_spec === "default" && d.default_spec_source === "unit_price" && positive(d.paid_price)) {
+      for (const tier of BASE_RESOLUTIONS[modelId] ?? []) table[tier] ??= d.paid_price;
     }
     return Object.keys(table).length > 0 ? { table, hasInputTier } : null;
   }
@@ -152,17 +172,22 @@ export function normalizeApimartModel(modelId: string, detail: unknown, imageLis
   if (d.precharge_billing_type || d.token_price || d.billing_type === "tiered_token") return roughRow(d, category, "token");
   if (category === "video" && d.billing_type !== "per_second") return null;
   if (category === "image" && !listedPerImage(imageList, modelId)) return null;
-  const rates = rateTable(d);
+  const rates = rateTable(modelId, d);
   if (!rates) return null;
   const editVerified = category === "image" ? VERIFIED_PER_IMAGE_EDIT[modelId] : undefined;
   const inputRate = d.input_image_paid_price === undefined ? editVerified?.inputImageRate : d.input_image_paid_price;
   const inputImageRate = typeof inputRate === "number" && Number.isFinite(inputRate) && inputRate >= 0 ? inputRate : undefined;
   const layerSplit = category === "image" ? layerSplitOf(d) : undefined;
+  // 官方文档明确的免费参考图。若刷新时价目新增输入费或输入费率异常，不再按免费报。
+  const freeImages = ["viduq4-preview", "flux-3-image", "flux-3-image-klein"].includes(modelId)
+    && (inputRate === undefined || inputRate === 0);
   return {
     billing: "per-unit", category: category as SnapshotCategory, unitRates: rates.table,
     hasInputTier: rates.hasInputTier,
     imageRefKeepsTier: verified?.imageRefKeepsTier ?? false,
     tokenSettledTiers: verified?.tokenSettledTiers.filter((tier) => tier in rates.table) ?? [],
+    ...REQUEST_RULES[modelId],
+    ...(freeImages ? { inputImagePricing: { freeCount: 0, ratePerExtra: 0 } } : {}),
     ...(inputImageRate !== undefined ? { inputImageRate } : {}),
     ...(editVerified?.editWithoutSizeUsesMinTier ? { editWithoutSizeUsesMinTier: true } : {}),
     ...(layerSplit ? { layerSplit } : {}),
