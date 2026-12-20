@@ -312,10 +312,20 @@ describe('模型框偏好', () => {
     expect(pickHealthiestProvider(nanoBanana, healthy, ['apimart', 'kie'], 'runninghub')?.vendor).toBe('apimart')
   })
 
-  it('底部「隐藏模型 N」：藏过才带数，没藏过就只是「隐藏模型」', () => {
-    const rows = new Map([['x', {} as never]])
-    expect(modelVisibilityFooterAction({ hiddenCount: 0, rows })?.label).toBe('隐藏模型')
-    expect(modelVisibilityFooterAction({ hiddenCount: 2, rows })?.label).toBe('隐藏模型 2')
+  it.each([
+    ['zh-CN', '管理显示与排序 · 已隐藏 2'],
+    ['en', 'Manage models · 2 hidden'],
+  ])('%s 管理入口只在有隐藏模型时附上数量', async (locale, counted) => {
+    const original = i18n.language
+    try {
+      await i18n.changeLanguage(locale)
+      const menu = buildModelMenu(modelBoxDeduped, healthy)
+      expect(modelVisibilityFooterAction(menu)?.label).toBe(i18n.t('generationCommon.parameters.manageModels'))
+      const hidden = preference({ hiddenModelIds: ['gpt-image-2', 'z-image-turbo'] })
+      expect(modelVisibilityFooterAction(buildModelMenu(modelBoxDeduped, healthy, [], hidden))?.label).toBe(counted)
+    } finally {
+      await i18n.changeLanguage(original)
+    }
   })
 
   it('「两家并存时变体行按哪家展开」今天复现不出：带变体的组只会有反重力一家（2026-11-14 界面问题，写明而不改）', () => {
@@ -333,12 +343,12 @@ describe('模型框偏好', () => {
     expect(deduped.length).toBe(2)
   })
 
-  it('一家都没接入（菜单只有「去接入」那一行）：没有可藏的模型，不出「隐藏模型」（2026-11-14 界面问题）', () => {
+  it('一家都没接入（菜单只有「去接入」那一行）：没有可整理的模型，不出管理入口（2026-11-14 界面问题）', () => {
     const empty = buildModelMenu([], () => false)
     expect(empty.options.map((option) => option.value)).toEqual([CONNECT_VENDOR_OPTION_VALUE])
     expect(modelVisibilityFooterAction(empty)).toBeUndefined()
-    // 全藏光了：行没了但藏过的还在，照旧给「隐藏模型 N」找回入口。
-    expect(modelVisibilityFooterAction({ hiddenCount: 3, rows: new Map() })?.label).toBe('隐藏模型 3')
+    // 全藏光了：行没了但藏过的还在，仍可从管理入口找回。
+    expect(modelVisibilityFooterAction({ hiddenCount: 3, rows: new Map() })?.label).toBe('管理显示与排序 · 已隐藏 3')
   })
 })
 

@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- 模型菜单：按类别（图片模型 / 视频模型）列出可用模型，每行带能力和清晰度上限；有模型时底部有「隐藏模型」，空状态没有这一行。
+- 模型菜单：按类别（图片模型 / 视频模型）列出可用模型，每行带能力和清晰度上限；「展开更多模型（N）」只展开当前列表。底部「管理显示与排序」直达 AI 策略的模型排序页，有隐藏模型时附数量。没有模型也没有隐藏项时省略管理入口。
 - 方式菜单：视频四项，缺参考的项是灰的、写明还缺几张；图片两项（文生图 / 改图）。方式是单独一格，视频的这一格只有图标、图片的带字。
 - 分镜行上是同一只底栏（见 storyboard.md）。
 
@@ -17,6 +17,8 @@
 ```bash
 node tests/ux/ui.mjs goto model-menu             # 图片节点的模型菜单（listbox）
 node tests/ux/ui.mjs goto model-menu video
+node tests/ux/ui.mjs click 'css:[data-nomi-select-dropdown]:visible [data-nomi-select-expand]'  # 有折叠行时
+node tests/ux/ui.mjs click 'css:[data-nomi-select-dropdown]:visible [data-board="picker.hidden-footer"]'
 node tests/ux/ui.mjs goto mode-menu              # 视频节点的方式菜单
 node tests/ux/ui.mjs press Escape
 node tests/ux/ui.mjs click 'aria:模型'            # 菜单关着时手点模型芯片（英文 aria:Model）

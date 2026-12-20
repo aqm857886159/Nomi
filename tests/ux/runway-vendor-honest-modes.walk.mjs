@@ -145,7 +145,7 @@ async function pickModel(match, humanLabel, badgeText) {
   await expect(options, `模型下拉点开了却一个选项都没有（目录空了？供应商没启用？）`).not.toHaveCount(0)
   const labels = options.locator('[data-nomi-select-option-label]')
   let texts = (await labels.allTextContents()).map((text) => text.trim())
-  const more = win.locator('[data-nomi-select-dropdown]:visible').getByRole('button', { name: '更多', exact: true })
+  const more = win.locator('[data-nomi-select-dropdown]:visible').locator('[data-nomi-select-expand]')
   if (!texts.some(match) && await more.isVisible()) {
     await clickOrFail(more, '展开更多模型')
     texts = (await labels.allTextContents()).map((text) => text.trim())

@@ -48,7 +48,7 @@ try {
     await openNodeModelMenu(win)
     const menu = win.locator('[data-nomi-select-dropdown]:visible')
     const menuProof = await proveProbe(menu, `${kind} 模型菜单已展开`)
-    const more = menu.getByRole('button', { name: '更多', exact: true })
+    const more = menu.locator('[data-nomi-select-expand]')
     if (kind === 'model3d') await more.click()
     const labels = menu.locator('[data-nomi-select-option-label]')
     await screenshotSettled(win, { path: path.join(shotsDir, `${kind}-models.png`) })

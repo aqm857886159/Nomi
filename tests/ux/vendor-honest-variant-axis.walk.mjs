@@ -116,7 +116,7 @@ async function openModelMenu() {
   await clickOrFail(composer.locator('[aria-label="模型"]'), '模型格')
   await expectVisible(menuDropdown.first(), '模型菜单打开了')
   await expect(menuOptions, '模型菜单点开了却一行都没有（目录空了？供应商没启用？）').not.toHaveCount(0)
-  const more = menuDropdown.first().locator('button', { hasText: '更多' })
+  const more = menuDropdown.first().locator('[data-nomi-select-expand]')
   if (await more.count()) {
     await more.first().click()
     await win.waitForTimeout(250)

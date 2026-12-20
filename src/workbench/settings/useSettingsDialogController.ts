@@ -26,6 +26,7 @@ export function normalizeSettingsInitialTab(tab: string | undefined): SettingsTa
 function normalizeInitialSection(section: string | undefined): SettingsInitialSection {
   return section === 'automation'
     || section === 'ai-models'
+    || section === 'model-box-subpage'
     || section === 'tikhub-connector'
     || section === 'telemetry'
     ? section
