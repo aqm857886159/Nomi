@@ -3,5 +3,5 @@
   "src/design/overlayLayers.ts": 275,
   "src/design/useOverlayEscape.ts": 41,
   "src/design/anchoredPopoverPlacement.ts": 75,
-  "src/workbench/generationCanvas/nodes/director/panels/Popover.tsx": 115
+  "src/workbench/generationCanvas/nodes/director/panels/Popover.tsx": 112
 }

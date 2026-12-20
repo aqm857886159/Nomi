@@ -1,5 +1,5 @@
 /**
- * [INPUT]: @floating-ui/react、页格可见性、导演台输入归属与设计系统层级
+ * [INPUT]: @floating-ui/react、页格可见性、模态输入层与设计系统层级
  * [OUTPUT]: Popover、PopoverItem
  * [POS]: 导演台锚定浮层。Portal 脱离分栏裁切，FloatingTree 让嵌套菜单逐层关闭。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
@@ -9,9 +9,10 @@ import {
   useDismiss, useFloating, useFloatingNodeId, useFloatingParentNodeId, useInteractions,
 } from '@floating-ui/react'
 import React, { type JSX } from 'react'
+import { modalInputLayerCovers, useRegionCoveredByModalInputLayer } from '../../../../../design/modalInputLayer'
 import { NOMI_OVERLAY_Z_INDEX } from '../../../../../design/overlayLayers'
 import { cn } from '../../../../../utils/cn'
-import { useGenerationPageLayerActive } from '../../../../generation/pageLayerContext'
+import { useGenerationPageLayerState } from '../../../../generation/pageLayerContext'
 import { historyShortcut } from '../../../../shortcutSurface'
 import { isTextTarget } from '../useDirectorHotkeys'
 
@@ -35,14 +36,16 @@ export function Popover(props: PopoverProps): JSX.Element {
 
 function PopoverNode({ open, onClose, trigger, children, side = 'top', align = 'center', className, panelClassName, passEditorHotkeys = false }: PopoverProps): JSX.Element {
   const nodeId = useFloatingNodeId()
-  const pageLayerActive = useGenerationPageLayerActive()
+  const { host, active: pageLayerActive } = useGenerationPageLayerState()
+  const regionCovered = useRegionCoveredByModalInputLayer(host)
   const { refs, floatingStyles, context } = useFloating({
     nodeId,
     open: open && pageLayerActive,
     onOpenChange(nextOpen, event, reason) {
-      if (nextOpen) return
+      if (nextOpen || (refs.domReference.current && modalInputLayerCovers(refs.domReference.current))) return
       // 大纲搜索框用 Esc 清空搜索，重命名框用它取消编辑。
       if (reason === 'escape-key' && event?.target instanceof Node && refs.floating.current?.contains(event.target) && isTextTarget(event.target)) return
+      if (reason === 'escape-key') event?.preventDefault()
       onClose()
     },
     placement: align === 'center' ? side : `${side}-${align}`,
@@ -50,19 +53,13 @@ function PopoverNode({ open, onClose, trigger, children, side = 'top', align = '
     whileElementsMounted: autoUpdate,
     middleware: [
       offset(8), flip(), shift({ padding: 8 }),
-      size({
-        apply({ elements, availableHeight }) {
-          elements.floating.style.maxHeight = `min(60vh, 420px, ${Math.max(0, availableHeight)}px)`
-        },
-      }),
+      size({ apply: ({ elements, availableHeight }) => { elements.floating.style.maxHeight = `min(60vh, 420px, ${Math.max(0, availableHeight)}px)` } }),
     ],
   })
   const dismiss = useDismiss(context, {
-    enabled: open && pageLayerActive,
-    outsidePressEvent: 'pointerdown',
-    capture: { outsidePress: true },
-    escapeKey: true,
-    bubbles: { escapeKey: false, outsidePress: false },
+    enabled: open && pageLayerActive && !regionCovered,
+    outsidePress: () => !(refs.domReference.current && modalInputLayerCovers(refs.domReference.current)), outsidePressEvent: 'pointerdown',
+    capture: { outsidePress: true }, escapeKey: true, bubbles: { escapeKey: false, outsidePress: false },
   })
   const { getReferenceProps, getFloatingProps } = useInteractions([dismiss])
 

@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { openModalInputLayer } from '../../../../../design/modalInputLayer'
 import { GenerationPageLayerProvider } from '../../../../generation/pageLayerContext'
 import { Popover } from './Popover'
 
@@ -92,4 +93,28 @@ it('releases the body portal and lets Escape reach the visible page while the di
   } finally {
     window.removeEventListener('keydown', pageKey)
   }
+})
+
+it('does not dismiss on Escape or outside pointerdown while covered by a modal input layer', async () => {
+  await renderMenus(true, false)
+  const regionModal = openModalInputLayer(host)
+  try {
+    escape(host.querySelector('button')!)
+    press(document.body)
+    expect(closeParent).not.toHaveBeenCalled()
+  } finally {
+    regionModal.close()
+  }
+  const windowModal = openModalInputLayer(null)
+  try {
+    escape(host.querySelector('button')!)
+    press(document.body)
+    expect(closeParent).not.toHaveBeenCalled()
+  } finally {
+    windowModal.close()
+  }
+  const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  host.querySelector('button')!.dispatchEvent(esc)
+  expect(esc.defaultPrevented).toBe(true)
+  expect(closeParent).toHaveBeenCalledOnce()
 })
