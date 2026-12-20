@@ -19,7 +19,7 @@ import { laneAssistantFaultOf } from '../shared/agentLane/laneAssistantFault'
 /** 单个字符串出门前的上限。轨迹是给我们看趋势的，不是给我们看全文的。 */
 const MAX_LABEL_CHARS = 120
 /** 一次上报最多带几个回合。反馈只带「这一回合」，但开关开着的定期上报可能攒几个。 */
-export const MAX_TRAJECTORY_TURNS = 20
+const MAX_TRAJECTORY_TURNS = 20
 /** 一个回合最多带几次工具调用；再多也说明不了别的。 */
 const MAX_TOOL_CALLS = TURN_STEP_LIMIT
 

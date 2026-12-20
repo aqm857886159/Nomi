@@ -37,7 +37,7 @@ export type ProjectsIpcDeps = {
  * 打开项目时顺手收上一个进程留下的生成 / 上传暂存（`.nomi-upload-*`，V-1208-6）：放到下一轮事件循环、异步做，
  * 不挡打开；扫的判据（主人进程已不在才收）在 scratchCleanup。
  */
-export function sweepProjectUploadStagingSoon(projectId: string, resolveRoot: (projectId: string) => string | null = projectDirById): void {
+function sweepProjectUploadStagingSoon(projectId: string, resolveRoot: (projectId: string) => string | null = projectDirById): void {
   setImmediate(() => {
     try {
       const root = projectId ? resolveRoot(projectId) : null;
