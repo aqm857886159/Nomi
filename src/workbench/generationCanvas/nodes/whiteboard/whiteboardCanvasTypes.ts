@@ -23,7 +23,7 @@ export type LeaferApp = InstanceType<LeaferUiModule['App']>
 export type LeaferBox = InstanceType<LeaferUiModule['Box']>
 export type LeaferBoxChild = Parameters<LeaferBox['add']>[0]
 export type LeaferGroup = InstanceType<LeaferUiModule['Group']>
-export type LeaferPath = InstanceType<LeaferUiModule['Path']>
+type LeaferPath = InstanceType<LeaferUiModule['Path']>
 export type LeaferPathCommandData = ReturnType<LeaferUiModule['PathConvert']['parse']>
 export type LeaferPathTools = Pick<LeaferUiModule, 'PathCommandMap' | 'PathConvert' | 'PathNumberCommandLengthMap'>
 /** What the scene renderer draws with: the Leafer classes and the group it fills. It never needs the App. */

@@ -2,8 +2,6 @@ import React from 'react'
 
 export type SendCostUnit = 'credits' | 'cny' | 'usd'
 
-export const SEND_COST_UNITS: readonly SendCostUnit[] = ['credits', 'cny', 'usd']
-
 const STORAGE_KEY = 'nomi.sendCostUnit'
 
 function parseUnit(raw: unknown): SendCostUnit {
@@ -44,7 +42,7 @@ export function setSendCostUnit(next: SendCostUnit): void {
   emit()
 }
 
-export function subscribeSendCostUnit(listener: () => void): () => void {
+function subscribeSendCostUnit(listener: () => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
