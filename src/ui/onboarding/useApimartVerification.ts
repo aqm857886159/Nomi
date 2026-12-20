@@ -1,4 +1,6 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
+import { showInfoToast } from '../../utils/showInfoToast'
 import { isApimartKeyCandidate, type VendorBalanceCheck, type VendorBalanceFailure, type VendorReportedBalance } from '../../../electron/shared/contracts/vendorAccountBalance'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { APIMART_CONNECTED_EVENT, persistApimartOpenedAt } from './apimartConnectRoute'
@@ -23,6 +25,7 @@ function receivedStage(result: Extract<VendorBalanceCheck, {status: 'received'}>
 }
 
 export function useApimartVerification(onSaved: () => void) {
+  const { t } = useTranslation()
   const [stage, setStage] = React.useState<Stage>('idle')
   const [suffix, setSuffix] = React.useState('')
   const [received, setReceived] = React.useState<Extract<VendorBalanceCheck, {status: 'received'}> | null>(null)
@@ -123,13 +126,20 @@ export function useApimartVerification(onSaved: () => void) {
     }
   }, [check, stage])
   React.useEffect(() => {
-    if (stage !== 'passed') return
+    if (stage !== 'passed' || !received) return
     const timer = window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent(APIMART_CONNECTED_EVENT, { detail: { remainCredits: received?.accountBalance?.remainCredits ?? null, unlimited: received?.accountBalance?.unlimited ?? null } }))
+      const { accountBalance, keyQuota } = received
+      const balanceUnavailable = accountBalance === null && keyQuota === null
+      window.dispatchEvent(new CustomEvent(APIMART_CONNECTED_EVENT, { detail: {
+        remainCredits: accountBalance?.remainCredits ?? null,
+        unlimited: accountBalance?.unlimited ?? null,
+        balanceUnavailable,
+      } }))
       onSaved()
+      if (balanceUnavailable) showInfoToast(t('modelSetup.apimartVerification.savedBalanceUnavailable'))
     }, 450)
     return () => window.clearTimeout(timer)
-  }, [stage, received, onSaved])
+  }, [stage, received, onSaved, t])
   return { stage, suffix, received, check, retry: () => check(stage === 'keychain' ? candidate.current : undefined),
     reset: () => { setStage('idle'); setSuffix(''); candidate.current = ''; verifySucceededReported.current = false } }
 }
