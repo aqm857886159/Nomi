@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { load } from 'js-yaml'
 import { WALK_SKIPPED_EXIT_CODE } from '../tests/ux/_walkSkipCode.mjs'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { evaluateNightlyGate, checkReleaseNightly } from './check-release-nightly-gate.mjs'
 
 const workflow = (file) => load(fs.readFileSync(new URL(`../.github/workflows/${file}.yml`, import.meta.url), 'utf8'))
@@ -305,8 +305,8 @@ test('0.25 without a checkup receipt — BLOCK even on green', () => {
 })
 
 test('v0.25.1 reads 0.25-blockers.json and 0.25-checkup.json from releaseDir and passes when valid', (t) => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-release-gate-'))
-  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }))
+  const tmpDir = makeTempDir('nomi-release-gate-')
+  t.after(() => cleanupTestTemp(tmpDir))
   // Exact #2139 shape: { description, blockers }, no "version" key.
   const blocker025 = {
     description: '0.25 release blockers',
@@ -329,8 +329,8 @@ test('v0.25.1 reads 0.25-blockers.json and 0.25-checkup.json from releaseDir and
 })
 
 test('missing or unreadable major.minor manifest fails closed', (t) => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-release-gate-missing-'))
-  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }))
+  const tmpDir = makeTempDir('nomi-release-gate-missing-')
+  t.after(() => cleanupTestTemp(tmpDir))
   const blocker025 = { description: '0.25 release blockers', blockers: [{ pr: 501, title: 'Patch fix' }] }
   const checkup025 = {
     baseline,
@@ -366,8 +366,8 @@ test('missing or unreadable major.minor manifest fails closed', (t) => {
 })
 
 test('manifest filename or release tag mismatch fails closed', (t) => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-release-gate-mismatch-'))
-  t.after(() => fs.rmSync(tmpDir, { recursive: true, force: true }))
+  const tmpDir = makeTempDir('nomi-release-gate-mismatch-')
+  t.after(() => cleanupTestTemp(tmpDir))
   const blocker025 = { description: '0.25 release blockers', blockers: [{ pr: 501, title: 'Patch fix' }] }
   const checkup025 = {
     baseline,
