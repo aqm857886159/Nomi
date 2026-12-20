@@ -1102,6 +1102,7 @@ export const zhGenerationCommon = {
     promptTools: '写提示词',
     effects: '提示词预设',
     seconds: '{{value}}s',
+    autoSeconds: '自动时长',
   },
   composer: {
     attachmentImage: '图片',
@@ -3160,6 +3161,7 @@ export const enGenerationCommon = {
     promptTools: 'Prompt helpers',
     effects: 'Prompt presets',
     seconds: '{{value}}s',
+    autoSeconds: 'Auto duration',
   },
   composer: {
     attachmentImage: 'Image',

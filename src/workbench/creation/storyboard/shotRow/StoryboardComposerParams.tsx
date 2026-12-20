@@ -136,6 +136,7 @@ export default function StoryboardComposerParams({
     meta,
     formatSeconds: (value) => t('generationCommon.composerBarV1.seconds', { value }),
     autoLabel: t('generationCommon.parameters.auto'),
+    autoDurationLabel: t('generationCommon.composerBarV1.autoSeconds'),
   })
 
   const route = (control: Pick<ModelParameterControl, 'key' | 'type' | 'options'>, value: string): void => {

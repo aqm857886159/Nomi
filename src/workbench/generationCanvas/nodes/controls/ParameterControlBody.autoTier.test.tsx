@@ -3,7 +3,9 @@ import { MantineProvider } from '@mantine/core'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { ModelOption } from '../../../../config/models'
-import { composerHeadlineSummary } from '../composerHeadlineSummary'
+import i18n from '../../../../i18n'
+import { composerBarSummary } from '../composerBarSummary'
+import { summaryFitCandidates } from '../composerHeadlineSummary'
 import { resolveRenderedControls } from '../nodeModelArchetype'
 import { ParameterControlBody } from './ParameterControlBody'
 import { isParameterControl, type DynamicModelControl } from './parameterControlModel'
@@ -14,12 +16,12 @@ import { isParameterControl, type DynamicModelControl } from './parameterControl
  */
 const option = (modelKey: string): ModelOption => ({ value: modelKey, label: modelKey, vendor: 'apimart', modelKey }) as ModelOption
 
-function durationOf(modelKey: string, archetypeId: string): DynamicModelControl {
+function controlsOf(modelKey: string, archetypeId: string) {
   const meta = { modelKey, modelVendor: 'apimart', archetype: { id: archetypeId, modeId: 't2v' } }
   const controls = resolveRenderedControls(option(modelKey), meta, false, true, { plannedModeId: 't2v' })
   const duration = controls.find((control) => control.key === 'duration')
   if (!duration || !isParameterControl(duration)) throw new Error(`${modelKey} 没有时长控件`)
-  return duration
+  return { controls, duration }
 }
 
 const render = (control: DynamicModelControl, meta: Record<string, unknown>): string => renderToStaticMarkup(
@@ -29,8 +31,8 @@ const render = (control: DynamicModelControl, meta: Record<string, unknown>): st
 )
 
 describe('时长控件里的「自动」档', () => {
-  const seedance = durationOf('doubao-seedance-2.5', 'seedance-2.5-apimart')
-  const kling = durationOf('kling-v4.5-preview', 'kling-v4.5-preview')
+  const { controls, duration: seedance } = controlsOf('doubao-seedance-2.5', 'seedance-2.5-apimart')
+  const { duration: kling } = controlsOf('kling-v4.5-preview', 'kling-v4.5-preview')
 
   it('Seedance 2.5（文档列了 -1）：有「自动」档；存 -1 时它是按下的、滑杆读数是「—」', () => {
     const html = render(seedance, { duration: -1 })
@@ -53,11 +55,17 @@ describe('时长控件里的「自动」档', () => {
     expect(html).not.toContain('>自动<')
   })
 
-  it('底栏摘要说「自动」，不印 -1', () => {
-    const summary = composerHeadlineSummary({
-      isImageLike: false, isVideoLike: true, controls: [seedance], meta: { duration: -1 },
-      formatSeconds: (value) => `${value}s`, autoLabel: '自动',
+  it.each([
+    ['zh-CN', '自动', '自动时长'],
+    ['en', 'Auto', 'Auto duration'],
+  ])('%s 底栏区分自动比例和自动时长，挤到只剩时长时仍能认出', (locale, ratio, duration) => {
+    const summary = composerBarSummary({
+      t: i18n.getFixedT(locale), workflowParamCount: undefined, mode: null, sendCost: null,
+      isImageLike: false, isVideoLike: true, controls, meta: { size: 'adaptive', duration: -1 },
     })
-    expect(summary).toBe('自动')
+    expect(summary.summaryOverride).toBe(`${ratio} · 720p · ${duration}`)
+    expect(summaryFitCandidates(summary.summaryParts ?? [])).toEqual([
+      `${ratio} · 720p · ${duration}`, `720p · ${duration}`, duration,
+    ])
   })
 })

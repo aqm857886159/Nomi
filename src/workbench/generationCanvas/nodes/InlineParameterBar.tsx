@@ -486,7 +486,7 @@ export default function InlineParameterBar({
       role="group"
       aria-label={t('generationCommon.parameters.panel')}
       data-agent-parameter-panel="true"
-      data-board={summaryBoardAnchor === 'layers.composer-cell' ? 'layers.params-panel' : undefined}
+      data-board={summaryBoardAnchor === 'layers.composer-cell' ? 'layers.params-panel' : 'params.panel'}
       className="nokey fixed rounded-nomi-lg border border-nomi-line bg-nomi-paper"
       style={{
         zIndex: NOMI_OVERLAY_Z_INDEX.popover,
