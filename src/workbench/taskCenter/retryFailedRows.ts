@@ -2,6 +2,7 @@
 // 普通失败 → 照节点设置重新生成（失败范围计划，走原来那张批量卡）；出高清失败 → 只带样片号再出高清，
 // 和这一行自己的「重试」同一条路，不会顺手按节点设置再出一条样片。
 import i18n from '../../i18n'
+import { batchPlacement } from '../generationCanvas/components/batchPlacement'
 import { confirmAndRunPlan } from '../generationCanvas/components/batchPlanPreview'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { sampleByTaskId, sampleFinalExecutionNode, type SampleFinalRequest } from '../generationCanvas/model/sampleFacts'
@@ -50,11 +51,12 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
   // 项目身份在点击这一刻签发（函数第一行，签发前没有任何 await）；卡开着时换了项目 = 出高清那几镜什么都不发。
   // 只有普通失败时用不到它：原来那条批量卡自己签发。
   const project = withProjectAction((issued) => issued)
+  const placement = batchPlacement({ kind: 'tasks' })
   const { regenerate, sampleFinals } = splitFailedRetries(rows)
   const graph = useGenerationCanvasStore.getState()
   const plan = planCanvasGenerationScope('retry-failed', regenerate, graph)
   if (sampleFinals.length === 0) {
-    await confirmAndRunPlan(plan, { initiator: 'user' })
+    await confirmAndRunPlan(plan, { placement, initiator: 'user' })
     return []
   }
   if (!project) return []
@@ -80,7 +82,7 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
   })
   if (!ok || !isProjectExecutionContextCurrent(project)) return []
   const sends = [
-    ...(regenerate.length ? [{ nodeIds: regenerate, send: confirmAndRunPlan(plan, { initiator: 'user', skipSpendConfirmation: true }) }] : []),
+    ...(regenerate.length ? [{ nodeIds: regenerate, send: confirmAndRunPlan(plan, { placement, initiator: 'user', skipSpendConfirmation: true }) }] : []),
     ...sampleFinals.map(({ nodeId, sampleFinal }) => ({ nodeIds: [nodeId], send: confirmAndRunNode(nodeId, { initiator: 'user', sampleFinal }) })),
   ]
   const settled = await Promise.allSettled(sends.map(({ send }) => send))
