@@ -7,7 +7,7 @@ import type { PriceAsOf, VendorPricePreview, VendorPriceQuoteAmount } from "./ve
  * 点数也只在同一家里才能加（A 家 1 点 ≠ B 家 1 点）。所以返回值里**没有标量总数**这个字段：
  * 想「把两种单位加成一个数」在类型上写不出来（`vendorPriceTotals.test.ts` 用 `@ts-expect-error` 守）。
  *
- * 估不出的（`unknown`）和这条连接根本没价目的（`null`）都只计个数，不算成 0、也不丢。
+ * 仅展示的粗估（`rough`）、估不出的（`unknown`）和这条连接根本没价目的（`null`）都只计个数，不算成 0、也不丢。
  */
 export type PricedItem = { vendorKey: string; price: VendorPricePreview | null };
 
@@ -77,12 +77,12 @@ function bucketLabel(bucket: Bucket): string {
 }
 
 /**
- * 一份报价落进哪个桶、按原生单位是多少（不换算）。估不出 / 没价目 → null。
+ * 一份报价落进哪个桶、按原生单位是多少（不换算）。粗估 / 估不出 / 没价目 → null。
  * 令牌按桶扣减（`spendGrant`）与这里的合计用同一个分桶规则。
  */
 export function priceBucketAmount(item: PricedItem): { bucket: PriceBucketKey; amount: number } | null {
   const price = item.price;
-  if (!price || price.kind === "unknown") return null;
+  if (!price || price.kind === "unknown" || price.kind === "rough") return null;
   return price.unit === "usd"
     ? { bucket: "usd", amount: price.usd }
     : { bucket: `credits:${item.vendorKey}`, amount: price.credits };
@@ -96,7 +96,7 @@ export function sumPricesByUnit(items: readonly PricedItem[]): PriceTotals {
     const price = item.price;
     // 本机跑（本地 ComfyUI）：已知不要钱——不进任何单位的桶（不让 0 美元搅乱换算），也不算「估不出」。
     if (price?.kind === "local") continue;
-    if (!price || price.kind === "unknown") {
+    if (!price || price.kind === "unknown" || price.kind === "rough") {
       unknownCount += 1;
       continue;
     }

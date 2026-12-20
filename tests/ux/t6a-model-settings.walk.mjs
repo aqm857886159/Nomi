@@ -451,8 +451,10 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
       await expect(price('gpt-image-2.6-flare')).toContainText(labelFor('imageUnit', { amount: '0.35' }))
       await expect(price('gpt-image-2.6-flare')).toContainText(labelFor('specImageQuality'))
       await expect(price('gpt-image-2')).toContainText(labelFor('imageUnit', { amount: '0.09' }))
-      // 估不出的那行和发送键同一个价目主人、同一份原因（短标签）；价读入仓快照，不联网，所以回环供应商一次价目请求都收不到。
-      await expect(price('gemini-nano-banana-2.1')).toContainText(uiText(locale, 'generationCommon.composer.sendCost.unknownShort.token') + ' —')
+      // 参考档带一个约号，悬停能读到预扣依据。与完成回执的用量分开。
+      const roughRate = price('gemini-nano-banana-2.1').locator('span[title]')
+      await expect(roughRate).toHaveText(labelFor('imageUnit', { amount: '0.27' }))
+      assert((await roughRate.getAttribute('title')).includes(uiText(locale, 'generationCommon.composer.sendCost.roughToken')))
       await expect(price('doubao-seedance-2.5')).toContainText(labelFor('videoUnit', { amount: '2.16' }))
       await expect(price('doubao-seedance-2.5')).toContainText(labelFor('specVideo'))
       assert.equal(requests.filter(([, pathname]) => pathname.startsWith('/api/pricing')).length, 0, 'the settings page never asks the network for prices')

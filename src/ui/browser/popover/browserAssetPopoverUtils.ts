@@ -206,7 +206,7 @@ export function browserAssetFromDesktopAsset(asset: DesktopAssetDto, fallbackTit
   }
 }
 
-export function browserAssetUrlKey(asset: NomiBrowserAsset): string {
+function browserAssetUrlKey(asset: NomiBrowserAsset): string {
   return asset.previewUrl || ''
 }
 

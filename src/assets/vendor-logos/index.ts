@@ -32,7 +32,7 @@ export const VENDOR_LOGOS = {
   volcengine: new URL('./volcengine.png', import.meta.url).href,
 } as const
 
-export type VendorLogoName = keyof typeof VENDOR_LOGOS
+type VendorLogoName = keyof typeof VENDOR_LOGOS
 
 /**
  * 单色标 = 图里只有一个深色笔画、**没有品牌自带底板**（官方图的浅色底已抠成透明）。
