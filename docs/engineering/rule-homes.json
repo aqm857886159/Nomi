@@ -26,7 +26,7 @@
       "maxBytes": 10047
     },
     "scripts/claude-hooks/self-check.sh": {
-      "maxBytes": 16887
+      "maxBytes": 16864
     },
     "scripts/claude-hooks/completion-check.sh": {
       "maxBytes": 5606
