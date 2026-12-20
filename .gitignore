@@ -9,7 +9,8 @@ node_modules
 dist/
 dist-electron/
 dist-local/
-release/
+# 只挡根目录的打包输出；docs/release/ 下的挡版清单、体检回执要进仓库
+/release/
 .tmp/
 .turbo/
 coverage/
