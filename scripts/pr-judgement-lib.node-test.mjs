@@ -10,7 +10,6 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
-  addedLinesByFile,
   checkProtectedScope,
   checkRouting,
   checkRoutingCard,
@@ -28,6 +27,7 @@ import {
   processTieringEnforced,
   toolGaps,
 } from './pr-judgement-lib.mjs'
+import { addedLinesByFile, removedLinesByFile } from './lib/prChanges.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const table = loadRoutingTable()
@@ -727,6 +727,23 @@ test('可打断：AbortController 只在非测试文件的新增行里认；只�
   assert.equal(judged.inferred.fourClass, false)
   // 旧用法（没有逐文件新增行、只给整段文本）保持不变
   assert.ok(inferRoutes([M('src/utils/format.ts')], '+const c = new AbortController()', table).classes.includes('可打断'))
+})
+
+test('删除行和新增行是同一份 diff 解析的两侧：文件头的 ---/+++ 不进任何一侧', () => {
+  const diff = [
+    'diff --git a/electron/catalog/a.ts b/electron/catalog/a.ts',
+    '--- a/electron/catalog/a.ts', '+++ b/electron/catalog/a.ts', '@@ -1 +1 @@',
+    '-  generation_type: GENERATION_TYPE,',
+    '+  generation_type: GENERATION_TYPE, seed: SEED,',
+    'diff --git a/electron/catalog/b.ts b/electron/catalog/b.ts',
+    'new file mode 100644',
+    '--- /dev/null', '+++ b/electron/catalog/b.ts', '@@ -0,0 +1 @@',
+    '+export const B = 1',
+  ].join('\n')
+  const removed = removedLinesByFile(diff)
+  assert.equal(removed.get('electron/catalog/a.ts'), '-  generation_type: GENERATION_TYPE,')
+  assert.equal(removed.get('electron/catalog/b.ts'), '')
+  assert.equal(addedLinesByFile(diff).get('electron/catalog/a.ts'), '+  generation_type: GENERATION_TYPE, seed: SEED,')
 })
 
 test('可打断：AbortController 只在产品代码（src / electron）里认；门岗脚本、文档里提到它不算（#1037 自己被误判）', () => {

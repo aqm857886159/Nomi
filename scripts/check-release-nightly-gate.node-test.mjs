@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { load } from 'js-yaml'
 import { WALK_SKIPPED_EXIT_CODE } from '../tests/ux/_walkSkipCode.mjs'
+import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import { evaluateNightlyGate, checkReleaseNightly } from './check-release-nightly-gate.mjs'
 
 const workflow = (file) => load(fs.readFileSync(new URL(`../.github/workflows/${file}.yml`, import.meta.url), 'utf8'))
+const gateScript = fileURLToPath(new URL('./check-release-nightly-gate.mjs', import.meta.url))
 const repository = 'example/Nomi'
 const candidateSha = 'b841fe1f26707ea1ca12f1ab470cfea28800755c'
 const evaluationDate = '2026-12-20'
@@ -90,7 +94,9 @@ test('promotion checks the validated and checked-out RC before any release write
   assert.equal(gate['continue-on-error'], undefined)
   assert.equal(gate.env.RC_SHA, '${{ steps.manifest.outputs.sha }}')
   assert.equal(gate.env.GH_TOKEN, '${{ secrets.GITHUB_TOKEN }}')
-  assert.equal(gate.env.BLOCKER_MANIFEST, manifestPath)
+  assert.equal(gate.env.BLOCKER_MANIFEST, undefined)
+  assert.equal(release.jobs.promote.env.RELEASE_TAG, '${{ inputs.tag }}')
+  assert.doesNotMatch(gate.name, /0\.26/)
   assert.equal(steps.find((step) => step.uses?.startsWith('actions/checkout@')).with['fetch-depth'], 0)
   assert.equal(gate.run, 'node scripts/check-release-nightly-gate.mjs')
   const checkout = steps.findIndex((step) => step.run?.includes('git checkout --detach "$RC_SHA"'))
@@ -227,14 +233,15 @@ const checkup = {
   ],
 }
 
-function checkFixture({ expected, waiverFile, blockerFile = resolved, pull = mergedPull, isAncestor = () => true,
-  releaseTag = 'v0.26.0', checkupFile = checkup }, actions) {
+function checkFixture({ expected, waiverFile, releaseDir, blockerPath, checkupPath,
+  blockerFile = releaseDir ? undefined : resolved, pull = mergedPull, isAncestor = () => true,
+  releaseTag = 'v0.26.0', checkupFile = releaseDir ? undefined : checkup }, actions) {
   const prefix = `repos/${repository}/pulls/`
   const gh = (args) => args[0] === 'api' && args[1].startsWith(prefix)
     ? JSON.stringify(pull(Number(args[1].slice(prefix.length)))) : actions(args)
   return checkReleaseNightly({
     candidateSha, repository, expected, gh, waiverFile, blockerFile, isAncestor, releaseTag,
-    checkupFile, previousRelease: () => previousSha,
+    checkupFile, releaseDir, blockerPath, checkupPath, previousRelease: () => previousSha,
   })
 }
 
@@ -297,25 +304,136 @@ test('0.25 without a checkup receipt — BLOCK even on green', () => {
   }), /Missing.*0\.25-checkup\.json/)
 })
 
+test('v0.25.1 reads 0.25-blockers.json and 0.25-checkup.json from releaseDir and passes when valid', (t) => {
+  const tmpDir = makeTempDir('nomi-release-gate-')
+  t.after(() => cleanupTestTemp(tmpDir))
+  // Exact #2139 shape: { description, blockers }, no "version" key.
+  const blocker025 = {
+    description: '0.25 release blockers',
+    blockers: [{ pr: 501, title: 'Patch fix' }],
+  }
+  const checkup025 = {
+    baseline,
+    layers: [{ name: 'walks', status: 'verified' }],
+    findings: [{ severity: 'P1', disposition: 'fixed:502' }],
+  }
+  fs.writeFileSync(path.join(tmpDir, '0.25-blockers.json'), JSON.stringify(blocker025))
+  fs.writeFileSync(path.join(tmpDir, '0.25-checkup.json'), JSON.stringify(checkup025))
+
+  const result = replay({
+    ...fixture(),
+    releaseTag: 'v0.25.1',
+    releaseDir: tmpDir,
+  })
+  assert.equal(result.ok, true, result.errors.join('\n'))
+})
+
+test('missing or unreadable major.minor manifest fails closed', (t) => {
+  const tmpDir = makeTempDir('nomi-release-gate-missing-')
+  t.after(() => cleanupTestTemp(tmpDir))
+  const blocker025 = { description: '0.25 release blockers', blockers: [{ pr: 501, title: 'Patch fix' }] }
+  const checkup025 = {
+    baseline,
+    layers: [{ name: 'walks', status: 'verified' }],
+    findings: [],
+  }
+
+  // Missing blockers manifest
+  fs.writeFileSync(path.join(tmpDir, '0.25-checkup.json'), JSON.stringify(checkup025))
+  assert.throws(() => replay({
+    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir,
+  }), /Missing blocker manifest.*0\.25-blockers\.json/)
+
+  // Missing checkup receipt
+  fs.unlinkSync(path.join(tmpDir, '0.25-checkup.json'))
+  fs.writeFileSync(path.join(tmpDir, '0.25-blockers.json'), JSON.stringify(blocker025))
+  assert.throws(() => replay({
+    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir,
+  }), /Missing checkup receipt.*0\.25-checkup\.json/)
+
+  // Unreadable / corrupt JSON manifest
+  fs.writeFileSync(path.join(tmpDir, '0.25-checkup.json'), '{not-json')
+  assert.throws(() => replay({
+    ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir,
+  }), /Unreadable checkup receipt.*0\.25-checkup\.json/)
+
+  // CLI exits non-zero when versioned manifest is missing
+  const cleanEnv = { ...process.env, RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: 'v0.25.1' }
+  delete cleanEnv.BLOCKER_MANIFEST
+  const cli = spawnSync(process.execPath, [gateScript], { encoding: 'utf8', env: cleanEnv })
+  assert.notEqual(cli.status, 0)
+  assert.match(cli.stderr, /Missing blocker manifest.*0\.25-blockers\.json/)
+})
+
+test('manifest filename or release tag mismatch fails closed', (t) => {
+  const tmpDir = makeTempDir('nomi-release-gate-mismatch-')
+  t.after(() => cleanupTestTemp(tmpDir))
+  const blocker025 = { description: '0.25 release blockers', blockers: [{ pr: 501, title: 'Patch fix' }] }
+  const checkup025 = {
+    baseline,
+    layers: [{ name: 'walks', status: 'verified' }],
+    findings: [],
+  }
+
+  // Wrong major.minor and patch-level filenames both fail closed for v0.25.1
+  fs.writeFileSync(path.join(tmpDir, '0.25-blockers.json'), JSON.stringify(blocker025))
+  for (const [wrongBlockerName, wrongCheckupName] of [
+    ['0.26-blockers.json', '0.26-checkup.json'],
+    ['0.25.1-blockers.json', '0.25.1-checkup.json'],
+  ]) {
+    const wrongBlockers = path.join(tmpDir, wrongBlockerName)
+    const wrongCheckup = path.join(tmpDir, wrongCheckupName)
+    fs.writeFileSync(wrongBlockers, JSON.stringify(blocker025))
+    fs.writeFileSync(wrongCheckup, JSON.stringify(checkup025))
+    assert.throws(() => replay({
+      ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir, blockerPath: wrongBlockers,
+    }), new RegExp(`blocker manifest filename mismatch: expected 0\\.25-blockers\\.json, got ${wrongBlockerName.replaceAll('.', '\\.')}`))
+    assert.throws(() => replay({
+      ...fixture(), releaseTag: 'v0.25.1', releaseDir: tmpDir, checkupPath: wrongCheckup,
+    }), new RegExp(`checkup receipt filename mismatch: expected 0\\.25-checkup\\.json, got ${wrongCheckupName.replaceAll('.', '\\.')}`))
+  }
+
+  // Non-canonical tags fail closed
+  for (const badTag of ['v0.025.1', 'v0.25', '0.25.1']) {
+    assert.throws(() => replay({ ...fixture(), releaseTag: badTag }), /Expected RELEASE_TAG vX\.Y\.Z/)
+  }
+
+  // CLI exits non-zero when BLOCKER_MANIFEST env points to a different release line's manifest
+  const cli = spawnSync(process.execPath, [gateScript], {
+    encoding: 'utf8',
+    env: { ...process.env, RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: 'v0.25.1', BLOCKER_MANIFEST: manifestPath },
+  })
+  assert.notEqual(cli.status, 0)
+  assert.match(cli.stderr, /blocker manifest mismatch.*0\.25-blockers\.json/)
+
+  // CLI exits non-zero when BLOCKER_MANIFEST env is empty string
+  const cliEmpty = spawnSync(process.execPath, [gateScript], {
+    encoding: 'utf8',
+    env: { ...process.env, RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: 'v0.25.1', BLOCKER_MANIFEST: '' },
+  })
+  assert.notEqual(cliEmpty.status, 0)
+  assert.match(cliEmpty.stderr, /blocker manifest mismatch.*<empty>/)
+})
+
 test('checkup rejects deferred P1, missing dispositions and unexplained blocked layers', () => {
   for (const finding of [{ severity: 'P1', disposition: 'deferred:later' }, { severity: 'P0', disposition: 'notABug:no' },
     { severity: 'P2', disposition: 'deferred:  ' }, { severity: 'P3' }]) {
-    assert.throws(() => replay({ ...fixture(), checkupFile: { ...checkup, findings: [finding] } }), /Invalid checkup findings/)
+    assert.throws(() => replay({ ...fixture(), checkupFile: { ...checkup, findings: [finding] } }), /Invalid checkup receipt findings/)
   }
   for (const reason of [undefined, '  ']) {
     const layers = [{ name: 'media', status: 'blocked', reason }]
-    assert.throws(() => replay({ ...fixture(), checkupFile: { ...checkup, layers } }), /Invalid checkup layers/)
+    assert.throws(() => replay({ ...fixture(), checkupFile: { ...checkup, layers } }), /Invalid checkup receipt layers/)
   }
 })
 
 test('checkup rejects malformed or empty evidence and unsafe PR numbers', () => {
   for (const checkupFile of [null, { ...checkup, layers: [] }, { ...checkup, baseline: 'HEAD' },
     { ...checkup, findings: null }, { ...checkup, merged: true }]) {
-    assert.throws(() => replay({ ...fixture(), checkupFile }), /Invalid checkup/)
+    assert.throws(() => replay({ ...fixture(), checkupFile }), /Invalid checkup receipt/)
   }
   for (const disposition of ['fixed:0', 'fixed:1.5', 'fixed:9007199254740993', 'fixed:401junk']) {
     const findings = [{ severity: 'P1', disposition }]
-    assert.throws(() => replay({ ...fixture(), checkupFile: { ...checkup, findings } }), /Invalid checkup findings/)
+    assert.throws(() => replay({ ...fixture(), checkupFile: { ...checkup, findings } }), /Invalid checkup receipt findings/)
   }
 })
 
@@ -366,7 +484,8 @@ test('green Nightly, valid checkup and every blocker merged into the RC — PASS
 test('pending work, empty, malformed or duplicate blockers and self-reported merges — BLOCK', () => {
   const item = resolved.blockers[0]
   const pending = { id: 'K5', title: 'Release gate', status: 'pending' }
-  assert.throws(() => checkReleaseNightly(fixture()), /invalid blocker manifest/i)
+  assert.throws(() => checkReleaseNightly(fixture()), /Expected RELEASE_TAG vX\.Y\.Z/)
+  assert.throws(() => checkReleaseNightly({ ...fixture(), releaseTag: 'v0.26.0', blockerFile: null }), /invalid blocker manifest/i)
   assert.throws(() => replay({ ...fixture(), blockerFile: { blockers: [item, pending] } }), /K5.*pending/i)
   for (const blockers of [null, [], [null], [item, item], [pending, pending], [{ ...item, pr: 0 }],
     [{ ...item, pr: 2.5 }], [{ ...item, pr: '2070' }], [{ ...item, title: ' ' }], [{ ...item, merged: true }],
