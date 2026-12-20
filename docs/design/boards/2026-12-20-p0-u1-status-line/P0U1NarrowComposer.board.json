@@ -1,0 +1,100 @@
+{
+  "board": "P0U1NarrowComposer",
+  "approvedOn": "2026-12-20",
+  "stage": "explored",
+  "approval": {
+    "status": "待拍板",
+    "approver": "Mac 协调（小界面当轮定，PR #1924 评论 2026-12-20）",
+    "quote": "「P0-U1 动效与右下球：属双向门，当轮判：照做，补四条约束。」（Mac 协调，PR #1924）方案 B2 由产品负责人选定（Mac2 协调转述）。本目录是按四条约束出的样张与清单草案，拍板前 stage=explored。",
+    "canvas": "Claude Design 画布「Nomi P0-U1 · 回复尾状态行 + 顶栏 46 + 可拖 52 球」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的渲染（Inter Variable + PingFang SC，减弱动效下的静帧）"
+  },
+  "artboards": [
+    "B08-narrow-composer"
+  ],
+  "designIntent": "最窄真实窗口 700×720：生成框 (50,480) 600×120 贴底（下沿 600，工具条上沿 620），球最近合法位 (628,420)：距框上沿 8、距右边 12、距发送键 (610,562) 竖向 90、距时间轴条 200。中英同一组坐标。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-20 读了 docs.tapnow.ai 起始页、/zh/docs/agent/tapnow-agent、/zh/docs/agent/chat-with-agent：只写了 ⌘J / Ctrl J 或点「画布右下角的 Agent 图标」打开 Agent、追问「集中显示在输入框上方」；窄窗下生成框与右下入口的间距均未写。应用内要登录，本线没有截图（缺口）。LibTV 更新日志页（libtv.com/feature-updates）正文未渲染出，没读到。"
+    },
+    {
+      "url": "https://github.com/aqm857886159/Nomi/blob/main/electron/shared/mainWindowSize.json",
+      "takeaway": "主窗口最小 700×720（读源码）",
+      "decisionImpact": "改了：「320 宽窗口」按真实最小 700 画，320 留给面板宽"
+    },
+    {
+      "url": "https://web.dev/articles/animations-guide",
+      "takeaway": "只动 transform / opacity（2026-12-20 读）",
+      "decisionImpact": "确认了：被生成框推开时球用 transform 过渡 220ms，不动 left/top"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "700 宽生成框右侧余量",
+      "max": "22px < 球 52",
+      "source": "本板坐标",
+      "layout": "球上移到框上方 8",
+      "board": "P0U1NarrowComposer",
+      "element": "narrow.composer-gap"
+    }
+  ],
+  "elements": [
+    {
+      "id": "narrow.composer-gap",
+      "label": "700×720 生成框贴底时球在框上方 8、右 12，不盖发送键",
+      "anchor": "[data-board=\"narrow.composer-gap\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "narrow",
+        "dark",
+        "zh-en"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "窄窗下点得到发送键",
+      "before": "36 小方固定右下，700 宽时与生成框关系未定义",
+      "after": "narrow.composer-gap",
+      "placement": "direct",
+      "ifRemoved": "球压住发送键，点不到"
+    }
+  ],
+  "components": [
+    "src/ui/app-shell/shell/ShellAgentHost.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "生成页 700×720",
+      "files": [
+        "src/workbench/WorkbenchShell.tsx"
+      ],
+      "board": "P0U1NarrowComposer",
+      "element": "narrow.composer-gap"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "P0-U1 四条约束：6 态只读主进程一份执行状态、Ask/Spend 礼让由同一份状态决定；文案短到 320 不截断、截断只给工具名；右下球 52×52 拖在外壳安全区内、缩窗收回、保留按钮与 ⌘J、5px 分界；加画外壳安全区与窄窗生成框两块",
+      "source": "PR #1924 评论（Mac 协调，2026-12-20）",
+      "stillValid": "算数：本目录按此出图"
+    },
+    {
+      "what": "小的可见改动由协调自批，大的交用户",
+      "source": "协调会话 2026-12-14 决定；docs/engineering/design-pipeline.md「谁拍板」",
+      "stillValid": "算数：协调已写「小界面我当轮定」"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/ui/app-shell/shell/agentFormProbe.testkit.ts",
+      "reason": "测试探针，不是产品里的一处"
+    }
+  ]
+}
