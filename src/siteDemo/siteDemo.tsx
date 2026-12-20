@@ -13,6 +13,8 @@ import { persistColorScheme, primeNomiColorScheme } from '../theme/colorScheme'
 import { TooltipProvider } from '../design'
 import { DemoPlayer } from './kit/player'
 import { DEFAULT_DEMO, DEMOS } from './demos'
+import i18n from '../i18n'
+import { shouldReduceMotion } from '../design/motion'
 
 const params = new URL(window.location.href).searchParams
 const locale = params.get('lang') === 'en' ? 'en' : 'zh-CN'
@@ -20,15 +22,18 @@ const schemeParam = params.get('scheme')
 const scheme = schemeParam === 'dark' || schemeParam === 'light' ? schemeParam : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
 const script = DEMOS[params.get('demo') ?? DEFAULT_DEMO]
 if (!script) throw new Error(`site demo: unknown demo "${params.get('demo')}" (known: ${Object.keys(DEMOS).join(', ')})`)
+// 嵌在首页宣传片位时，页面把「看完整宣传片」的文案传进来（见 DemoPlayer 的 filmLabel）。
+const filmLabel = params.get('filmLabel') ?? undefined
 persistColorScheme(scheme)
 primeNomiColorScheme()
+await i18n.changeLanguage(locale)
 
 createRoot(document.getElementById('site-demo-root')!).render(
   <NomiColorSchemeProvider>
     <NomiAppProviders>
       {/* 应用外壳给生成页提供的 TooltipProvider：舞台里的生产组件（顶栏切换钮等）要它。 */}
       <TooltipProvider>
-        <DemoPlayer script={script} locale={locale} autoplay={!window.matchMedia('(prefers-reduced-motion: reduce)').matches} />
+        <DemoPlayer script={script} filmLabel={filmLabel} autoplay={!shouldReduceMotion()} />
       </TooltipProvider>
     </NomiAppProviders>
   </NomiColorSchemeProvider>,

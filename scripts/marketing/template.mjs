@@ -5,6 +5,7 @@ import { renderDownloadBand } from './library/common.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { note } from './note.mjs'
 import { renderPriceTable } from './prices.mjs'
+import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions } from './shell.mjs'
 import { pageCss } from './styles.mjs'
 
@@ -45,7 +46,6 @@ function renderHero(content, shared) {
  * 不按「文件在不在」分叉：产物缺了由 build:site 最后一步 check-live-demos 大声报红，不会悄悄少一块。
  * 框里原本的图就是海报：手机、省流量、没脚本时看到的就是它；宽屏滚到这里才挂 iframe 盖住它。
  */
-export const LIVE_DEMO_ENTRY = '/assets/demo/site-demo.html'
 function liveDemoAttrs(demo, locale, title, extra = {}) {
   const query = new URLSearchParams({ demo, lang: locale === 'en' ? 'en' : 'zh', scheme: 'dark', ...extra })
   return ` data-live-demo="${escapeAttr(`${LIVE_DEMO_ENTRY}?${query}`)}" data-live-demo-title="${escapeAttr(title)}"`

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
 
 import { isExpired } from '../../scripts/marketing/community-qr.mjs'
-import { shared } from '../../scripts/marketing/content.mjs'
+import { contentByLocale, shared } from '../../scripts/marketing/content.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const marketingRoot = path.join(repoRoot, 'marketing')
@@ -32,6 +32,14 @@ const contentTypes = new Map([
   ['.jpeg', 'image/jpeg'],
   ['.mp4', 'video/mp4'],
   ['.vtt', 'text/vtt; charset=utf-8'],
+  // 活演示（打包的 Nomi 页面）：模块脚本只认 JS 的类型，给错了浏览器直接拒载。
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.mjs', 'text/javascript; charset=utf-8'],
+  ['.glb', 'model/gltf-binary'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.json', 'application/json'],
+  ['.wasm', 'application/wasm'],
+  ['.woff2', 'font/woff2'],
 ])
 
 function assert(condition, label) {
@@ -98,7 +106,12 @@ async function auditStandardCase(browser, testCase) {
   const page = await context.newPage()
   const browserErrors = []
   page.on('pageerror', (error) => browserErrors.push(String(error)))
+  // 活演示在 iframe 里：它的报错按来源地址认，算进同一份「零报错」。
+  page.on('console', (message) => { if (message.type() === 'error' && message.location().url.includes('/assets/demo/')) browserErrors.push(`live demo: ${message.text()}`) })
+  // 宽屏：宣传片位挂真实画布演示，等它准备好（淡入盖住海报）再拍首屏；窄屏不挂。
+  const wide = testCase.viewport.width >= 760
   await page.goto(`${baseUrl}${testCase.path}`, { waitUntil: 'networkidle' })
+  if (wide) await page.locator('.film-frame > iframe.live-demo.ready').waitFor({ state: 'attached', timeout: 60_000 })
   await page.waitForTimeout(650)
   await page.screenshot({ path: path.join(shotsDir, `home-${testCase.name}-first.png`) })
 
@@ -113,6 +126,7 @@ async function auditStandardCase(browser, testCase) {
     posterLoaded: (document.querySelector('.film-frame > img')?.naturalWidth || 0) > 0,
     filmPlay: Boolean(document.querySelector('.film-frame [data-film-play]')),
     filmLoop: Boolean(document.querySelector('.film-frame video[data-film-loop]')),
+    liveFrames: document.querySelectorAll('iframe.live-demo').length,
     priceRows: document.querySelectorAll('[data-price-table] tbody tr').length,
     struckOfficial: Array.from(document.querySelectorAll('[data-price-table] .price-official s')).every((cell) => getComputedStyle(cell).textDecorationLine.includes('line-through')),
     downloadTriggers: document.querySelectorAll('[data-download-nomi]').length,
@@ -178,12 +192,16 @@ async function auditStandardCase(browser, testCase) {
   const filmOnDisk = testCase.locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
   const loopOnDisk = testCase.locale === 'zh-CN' ? zhLoopOnDisk : onDisk(shared.promoLoop.en)
   assert(
-    facts.posterLoaded && facts.filmPlay === filmOnDisk && facts.filmLoop === loopOnDisk,
-    `${testCase.name}: film slot shows the poster, and the play control / loop only when their files exist`,
+    facts.posterLoaded && (wide
+      ? facts.liveFrames === 1 && !facts.filmPlay && !facts.filmLoop
+      : facts.liveFrames === 0 && facts.filmPlay === filmOnDisk && facts.filmLoop === loopOnDisk),
+    wide
+      ? `${testCase.name}: the live canvas demo covers the film slot; the play control and loop step aside (the film opens from the demo bar)`
+      : `${testCase.name}: no live demo on small screens; poster, plus the play control / loop only when their files exist`,
   )
   assert(facts.priceRows >= 3 && facts.struckOfficial, `${testCase.name}: price table lists official prices struck through`)
   assert(
-    facts.downloadTriggers === 4 &&
+    facts.downloadTriggers === 3 &&
       facts.directDownloadOptions >= 3 &&
       facts.releasesListingLinks === 0 &&
       facts.localeLink &&
@@ -222,25 +240,22 @@ async function auditStandardCase(browser, testCase) {
   assert(await expect(page.locator('[data-github-hero]')).toHaveCount(1).then(() => true, () => false), `${testCase.name}: one hero GitHub CTA exists`)
 
   if (testCase.name === 'zh-desktop' || testCase.name === 'en-desktop') {
-    const demo = page.locator('[data-demo-canvas]')
-    await demo.scrollIntoViewIfNeeded()
-    const node2 = demo.locator('[data-node-id="shot-2"]')
-    await node2.click()
-    await expect(demo.locator('[data-demo-prompt]')).toContainText(testCase.name === 'zh-desktop' ? '蹲下来' : 'crouching down')
-    const initialCapsule = await demo.locator('[data-demo-capsule]').textContent()
-    expect(initialCapsule).toMatch(/\$0\.1072/)
-    await demo.locator('[data-demo-model]').selectOption('kling-3-1080p')
-    await expect(demo.locator('[data-demo-capsule]')).toContainText('$0.0896')
-    await demo.locator('[data-demo-generate]').click()
-    await expect(demo.locator('[data-demo-open-nomi]')).toBeVisible()
-    await demo.locator('[data-demo-reset]').click()
-    await expect(demo.locator('[data-demo-open-nomi]')).toBeHidden()
+    // 03 段：真实列表视图演示，滚到才挂；挂好后自动播，顶栏字幕跟着拍子走。
+    const slot = page.locator('.flow-shot[data-live-demo]')
+    await slot.scrollIntoViewIfNeeded()
+    await slot.locator('iframe.live-demo.ready').waitFor({ state: 'attached', timeout: 60_000 })
+    const listDemo = page.frameLocator('.flow-shot > iframe.live-demo')
+    await expect(listDemo.locator('[data-demo="list-view"]')).toHaveCount(1)
+    await expect(listDemo.getByRole('status')).not.toBeEmpty({ timeout: 15_000 })
+    await slot.screenshot({ path: path.join(shotsDir, `home-${testCase.name}-list-demo.png`) })
   }
 
   if (testCase.name === 'zh-desktop') {
     // 宣传片（片子进了仓库才有）：点正中的播放键，原生播放器就地出声开播，播放键与循环底片让开。
+    // 宽屏上演示盖住了宣传片位，整片从演示顶栏那颗按钮打开。
     if (zhFilmOnDisk) {
-      await page.locator('[data-film-play]').click()
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+      await page.frameLocator('.film-frame > iframe.live-demo').getByRole('button', { name: contentByLocale['zh-CN'].hero.play }).click()
       await page.waitForFunction(() => {
         const video = document.querySelector('.film-video')
         return Boolean(video && !video.paused && video.currentTime > 0.2)
@@ -329,7 +344,7 @@ async function auditNoJavaScript(browser, pathName, locale, claim) {
   const installGuide = (await page.locator('.download-fallback [data-mac-install-guide]').textContent()) || ''
   assert(h1.includes(claim), `${locale}: no-JS H1 remains`)
   assert(
-    downloadTriggers === 4 && directDownloads >= 3 && releasesListing === 0,
+    downloadTriggers === 3 && directDownloads >= 3 && releasesListing === 0,
     `${locale}: no-JS direct downloads remain without a Releases detour`,
   )
   const filmOnDisk = locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)

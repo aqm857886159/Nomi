@@ -1,5 +1,6 @@
 // 官网活演示的「轨迹」：一只演示光标按拍子去点**真实的**生产控件（不是动画假装点了）。
 // 访客自己一碰（真指针 / 键盘 / 滚轮）就交还控制权；暂停、重播、减弱动效都在这里收口。
+import { logRendererError } from '../../desktop/rendererLog'
 import { create } from 'zustand'
 
 export type DemoBeat = {
@@ -94,7 +95,7 @@ export function pressAt(hit: Element, point: { x: number; y: number }): void {
 }
 
 function fail(message: string): void {
-  console.error(message)
+  logRendererError('site-demo.track-failed', undefined, { message })
   useDemoTrack.setState({ status: 'done', error: message, caption: null, cursor: { ...useDemoTrack.getState().cursor, visible: false } })
 }
 

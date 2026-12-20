@@ -185,6 +185,9 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .film-frame img, .film-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .film-frame video.film-video { object-fit: contain; background: #0b0b0c; }
 .film-loop { opacity: 0; transition: opacity 400ms; }
+.live-slot { position: relative; }
+[data-live-demo] > iframe.live-demo { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity 400ms; }
+[data-live-demo] > iframe.live-demo.ready { opacity: 1; }
 .film-loop.playing { opacity: 1; }
 .film-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px; border: 1px solid rgb(242 239 232 / 0.42); background: rgb(11 11 12 / 0.72); color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); transition: background 180ms ease, border-color 180ms ease, transform 180ms ease; }
 .film-play:hover { background: rgb(11 11 12 / 0.88); border-color: rgb(242 239 232 / 0.72); color: var(--ink); transform: translate(-50%, -50%) scale(1.02); }
@@ -216,33 +219,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .repo-box { display: block; margin-top: auto; padding: 18px; border: 1px dashed var(--line-strong); border-radius: 10px; font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); text-decoration: none; overflow-wrap: anywhere; }
 .flow-shot { margin: 28px 0 0; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 30px 90px rgb(0 0 0 / 0.6); }
 .flow-shot img { width: 100%; height: auto; }
-.demo-canvas { margin-top: 36px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: var(--shadow-window); overflow: hidden; }
-.demo-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 18px 22px; border-bottom: 1px solid var(--line-soft); }
-.demo-stage { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 24px 22px; background: radial-gradient(circle at 1px 1px, #24231f 1px, transparent 0) 0 0 / 22px 22px, var(--ground); overflow: hidden; }
-@media (max-width: 760px) { .demo-stage { grid-template-columns: 1fr; padding: 16px; } }
-.demo-node { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); font-family: var(--font-ui); text-align: left; cursor: grab; touch-action: none; user-select: none; transition: border-color 140ms, box-shadow 140ms; }
-.demo-node:active { cursor: grabbing; }
-.demo-node:hover { border-color: var(--line-strong); }
-.demo-node.active, .demo-node[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 14px 36px rgb(125 180 255 / 0.16); z-index: 2; }
-.demo-node-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.demo-node-tag { font-family: var(--font-mono); font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
-.demo-node-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.demo-node img { width: 100%; height: auto; border-radius: 8px; pointer-events: none; }
-.demo-node-mode { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
-.demo-composer { padding: 18px 22px 20px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 14px; }
-@media (max-width: 560px) { .demo-topbar, .demo-composer { padding: 16px; } }
-.demo-prompt-wrap { display: flex; flex-direction: column; gap: 4px; }
-.demo-prompt-label { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; color: var(--ink-3); text-transform: uppercase; }
-.demo-prompt { margin: 0; font-size: 15px; line-height: 1.6; color: var(--ink); }
-.demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.demo-select { font-family: var(--font-ui); font-size: 13px; color: var(--ink); background: var(--ground); border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 14px; max-width: 100%; cursor: pointer; }
-.demo-chip { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); background: var(--ground); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; }
-.demo-capsule { margin-left: auto; font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border: 1px solid rgb(125 180 255 / 0.35); border-radius: 999px; padding: 7px 12px; white-space: nowrap; }
-@media (max-width: 760px) { .demo-capsule { margin-left: 0; } }
-.demo-open-nomi { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); }
-.demo-open-nomi strong { display: block; font-size: 15px; color: var(--ink); }
-.demo-open-nomi .note { margin-top: 4px; max-width: 48em; color: var(--ink-2); }
-.demo-open-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .more-link { display: inline-block; margin-top: 24px; font-size: 15px; color: var(--accent); text-decoration: none; }
 .more-link:hover { text-decoration: underline; }
 .link-row { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
@@ -304,7 +280,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 </section>
 <section class="film-slot" id="film" aria-label="宣传片">
   <div class="wrap">
-    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-zh.webp" alt="Nomi 宣传片结尾画面：平台级的做片流程，APIMart 已连接，发送前显示这一镜的约价" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-zh.mp4" aria-label="观看 90 秒完整宣传片（有声）"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">观看 90 秒完整宣传片（有声）</span></a></div>
+    <div class="film-frame" data-film-frame data-live-demo="/assets/demo/site-demo.html?demo=canvas-tour&amp;lang=zh&amp;scheme=dark&amp;filmLabel=%E8%A7%82%E7%9C%8B+90+%E7%A7%92%E5%AE%8C%E6%95%B4%E5%AE%A3%E4%BC%A0%E7%89%87%EF%BC%88%E6%9C%89%E5%A3%B0%EF%BC%89" data-live-demo-title="Nomi 画布在线演示：示例项目「修好一个小机器人」，可以直接点"><img src="/assets/home-2026-12-07/poster-zh.webp" alt="Nomi 宣传片结尾画面：平台级的做片流程，APIMart 已连接，发送前显示这一镜的约价" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-zh.mp4" aria-label="观看 90 秒完整宣传片（有声）"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">观看 90 秒完整宣传片（有声）</span></a></div>
   </div>
 </section>
 <section class="block" id="price" aria-labelledby="price-title">
@@ -341,57 +317,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <h2 id="features-title"><span class="title-line">一个故事，</span><span class="title-line">拆成一镜一镜。</span></h2>
       <p class="body">文稿、分镜、画布、时间轴，一个窗口里做完，导出 MP4。</p>
     </div>
-    <div class="demo-canvas" data-demo-canvas>
-    <div class="demo-topbar">
-      <div>
-        <p class="note">点选或拖动镜头，点生成前先看预估花费</p>
-      </div>
-      <button class="button quiet small demo-reset" type="button" data-demo-reset>重置位置</button>
-    </div>
-    <div class="demo-stage" data-demo-stage>
-      <button class="demo-node active" type="button" data-demo-node data-node-id="shot-1" data-default-model="kling-3-720p" data-duration="5" data-mode="图生视频 · 5s" data-prompt="黄昏老街砖墙边，被遗弃的小机器人坐在地上，胸口指示灯微微闪烁，暖色逆光" aria-pressed="true">
-        <span class="demo-node-head"><span class="demo-node-tag">镜 01</span><span class="demo-node-title">废墟里的小机器人</span></span>
-        <img src="/assets/home-2026-12-07/shot-1.webp" alt="镜头 1：废墟里的小机器人" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-mode">图生视频 · 5s</span>
-      </button>
-      <button class="demo-node" type="button" data-demo-node data-node-id="shot-2" data-default-model="nano-banana-pro-2k" data-duration="1" data-mode="关键帧 · 1K/2K" data-prompt="背着双肩包的小男孩蹲下来，惊喜地看着地面上的小机器人，电影级柔光" aria-pressed="false">
-        <span class="demo-node-head"><span class="demo-node-tag">镜 02</span><span class="demo-node-title">男孩发现机器人</span></span>
-        <img src="/assets/home-2026-12-07/shot-2.webp" alt="镜头 2：男孩发现机器人" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-mode">关键帧 · 1K/2K</span>
-      </button>
-      <button class="demo-node" type="button" data-demo-node data-node-id="shot-3" data-default-model="kling-3-1080p" data-duration="5" data-mode="文生视频 · 5s" data-prompt="男孩抱着小机器人走过落叶铺满的石板路，背影，路灯亮起" aria-pressed="false">
-        <span class="demo-node-head"><span class="demo-node-tag">镜 03</span><span class="demo-node-title">带它回家</span></span>
-        <img src="/assets/home-2026-12-07/shot-3.webp" alt="镜头 3：带它回家" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-mode">文生视频 · 5s</span>
-      </button>
-    </div>
-    <div class="demo-composer">
-      <div class="demo-prompt-wrap">
-        <span class="demo-prompt-label">镜头提示词</span>
-        <p class="demo-prompt" data-demo-prompt>黄昏老街砖墙边，被遗弃的小机器人坐在地上，胸口指示灯微微闪烁，暖色逆光</p>
-      </div>
-      <div class="demo-bar">
-        <label class="demo-field">
-          <span class="visually-hidden">模型选择</span>
-          <select class="demo-select" data-demo-model aria-label="模型选择"><option value="kling-3-720p" selected>可灵 3.0 · 720p 无声</option><option value="kling-3-1080p">可灵 3.0 · 1080p 无声</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · 图片输出</option></select>
-        </label>
-        <span class="demo-chip" data-demo-mode>图生视频 · 5s</span>
-        <span class="demo-capsule" data-demo-capsule>点前显示预估（见 01 / 价格）</span>
-        <button class="button primary small demo-generate" type="button" data-demo-generate>生成这一镜 ↑</button>
-      </div>
-      <div class="demo-open-nomi" data-demo-open-nomi hidden>
-        <div>
-          <strong>在 Nomi 中打开这个项目</strong>
-          <p class="note">官网演示不会扣费。装好 Nomi，用你自己的 Key 一键生成，成片留在你的硬盘。</p>
-        </div>
-        <div class="demo-open-actions">
-          <a class="button primary small" data-download-nomi href="#download-options">在 Nomi 中打开</a>
-          <a class="button quiet small" href="/quickstart">4 步快速上手</a>
-        </div>
-      </div>
-    </div>
-  </div>
-    <figure class="flow-shot"><img src="/assets/home-2026-12-07/canvas-zh.webp" alt="真实界面：生成画布与六个镜头" width="2400" height="1008" loading="lazy" decoding="async" /></figure>
+    <figure class="flow-shot live-slot" data-live-demo="/assets/demo/site-demo.html?demo=list-view&amp;lang=zh&amp;scheme=dark" data-live-demo-title="Nomi 列表视图在线演示：同一个项目在画布和列表之间切换，可以直接点"><img src="/assets/home-2026-12-07/canvas-zh.webp" alt="真实界面：生成画布与六个镜头" width="2400" height="1008" loading="lazy" decoding="async" /></figure>
     <a class="more-link" href="/features">看全部功能 →</a>
   </div>
 </section>
@@ -568,8 +494,12 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   const filmLoop = filmFrame?.querySelector('video[data-film-loop]')
   const filmPlay = filmFrame?.querySelector('[data-film-play]')
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  // 活演示（宣传片位、03 段）只在宽屏挂（手机上框只有两百来像素高，画布点不动）；省流量模式不挂。宣传片位挂了就不再下循环底片。
+  const wantLiveDemos = !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches && 'IntersectionObserver' in window
+  const filmLiveDemo = wantLiveDemos && Boolean(filmFrame?.dataset.liveDemo)
   const openFilm = (focusPlayer) => {
     if (!filmFrame || !filmPlay || filmFrame.querySelector('video.film-video')) return
+    filmFrame.querySelector('iframe.live-demo')?.remove()
     const player = document.createElement('video')
     player.className = 'film-video'
     player.src = filmPlay.getAttribute('href')
@@ -591,7 +521,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     const scrollTarget = document.getElementById('film') || filmFrame
     requestAnimationFrame(() => scrollTarget.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' }))
     openFilm(false)
-  } else if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
+  } else if (filmLoop && !filmLiveDemo && !reduceMotion && !navigator.connection?.saveData) {
     const startLoop = () => {
       filmLoop.preload = 'auto'
       filmLoop.addEventListener('playing', () => filmLoop.classList.add('playing'), { once: true })
@@ -604,6 +534,45 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     event.preventDefault()
     openFilm(true)
   })
+
+  // 活演示：每个带 data-live-demo 的框都一样——整页加载完、框滚进眼前才挂 iframe（框里的图一直是海报）；准备好了再淡入盖住它。
+  // 滚出视口就让它暂停轨迹，回来再继续。演示里点「下载 Nomi」走页面自己的下载按钮；宣传片位的演示顶栏里点「看整片」，就地打开整片播放器。
+  const liveSlots = wantLiveDemos ? Array.from(document.querySelectorAll('[data-live-demo]')).filter((slot) => !(wantFilm && slot === filmFrame)) : []
+  if (liveSlots.length) {
+    const frameOf = (slot) => slot.querySelector('iframe.live-demo')
+    window.addEventListener('message', (event) => {
+      if (event.origin !== location.origin || event.data?.type !== 'nomi-demo') return
+      const slot = liveSlots.find((candidate) => frameOf(candidate)?.contentWindow === event.source)
+      if (!slot) return
+      if (event.data.event === 'ready') {
+        frameOf(slot).classList.add('ready')
+        if (slot === filmFrame) {
+          filmLoop?.remove()
+          filmPlay?.remove()
+        }
+      }
+      if (event.data.event === 'download') document.querySelector('[data-download-nomi]')?.click()
+      if (event.data.event === 'film' && slot === filmFrame && filmPlay) openFilm(true)
+    })
+    const liveObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const slot = entry.target
+        const frame = frameOf(slot)
+        if (entry.isIntersecting && !frame && !slot.querySelector('video.film-video')) {
+          const iframe = document.createElement('iframe')
+          iframe.className = 'live-demo'
+          iframe.src = slot.dataset.liveDemo
+          iframe.title = slot.dataset.liveDemoTitle || ''
+          slot.append(iframe)
+        } else {
+          frame?.contentWindow?.postMessage({ type: 'nomi-demo', cmd: entry.isIntersecting ? 'resume' : 'pause' }, location.origin)
+        }
+      }
+    }, { threshold: 0.35 })
+    const watchLiveDemos = () => liveSlots.forEach((slot) => liveObserver.observe(slot))
+    if (document.readyState === 'complete') watchLiveDemos()
+    else window.addEventListener('load', watchLiveDemos, { once: true })
+  }
   document.querySelectorAll('[data-open-dialog]').forEach((trigger) => trigger.addEventListener('click', (event) => {
     const dialog = document.querySelector('#' + trigger.dataset.openDialog)
     if (!dialog || typeof dialog.showModal !== 'function') return
@@ -624,109 +593,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     if (wait > 0 && wait < 2 ** 31 - 1) setTimeout(lapseIfDue, wait)
   }
 
-  // 首页 03 段可交互画布演示：点选或拖动节点看提示词、切换模型、实时算每镜约价胶囊，点生成引导在 Nomi 中打开。
-  const demoCanvas = document.querySelector('[data-demo-canvas]')
-  if (demoCanvas) {
-    const priceById = new Map([{"id":"kling-3-720p","label":"可灵 3.0 · 720p 无声","apimart":"$0.0672","unit":"second"},{"id":"kling-3-1080p","label":"可灵 3.0 · 1080p 无声","apimart":"$0.0896","unit":"second"},{"id":"nano-banana-pro-2k","label":"Nano Banana Pro · 1K / 2K","apimart":"$0.1072","unit":"image"},{"id":"nano-banana-pro-4k","label":"Nano Banana Pro · 4K","apimart":"$0.192","unit":"image"},{"id":"gpt-image-2-output","label":"GPT Image 2 · 图片输出","apimart":"$24.00","unit":"megatoken"}].map((item) => [item.id, item]))
-    const zh = true
-    const demoNodes = Array.from(demoCanvas.querySelectorAll('[data-demo-node]'))
-    const promptEl = demoCanvas.querySelector('[data-demo-prompt]')
-    const modeEl = demoCanvas.querySelector('[data-demo-mode]')
-    const modelSelect = demoCanvas.querySelector('[data-demo-model]')
-    const capsuleEl = demoCanvas.querySelector('[data-demo-capsule]')
-    const openNomiEl = demoCanvas.querySelector('[data-demo-open-nomi]')
-    const selectedModels = new Map(demoNodes.map((node) => [node.dataset.nodeId, node.dataset.defaultModel]))
-    let activeNode = demoNodes[0] || null
-
-    const formatEstimate = (modelId, durationSeconds) => {
-      const price = priceById.get(modelId)
-      if (!price) return ''
-      const rate = Number(String(price.apimart).replace(/[^0-9.]/g, ''))
-      if (!Number.isFinite(rate)) return price.apimart
-      if (price.unit === 'second') {
-        const secs = Math.max(1, Number(durationSeconds) || 5)
-        const total = (rate * secs).toFixed(4).replace(/0+$/, '').replace(/\.$/, '')
-        return zh ? ('预估 $' + total + '（' + secs + 's）') : ('Est. $' + total + ' (' + secs + 's)')
-      }
-      if (price.unit === 'image') {
-        return zh ? ('预估 ' + price.apimart + ' / 张') : ('Est. ' + price.apimart + ' / image')
-      }
-      return zh ? ('预估 ' + price.apimart + ' / 百万 token') : ('Est. ' + price.apimart + ' / 1M tokens')
-    }
-
-    const syncDemoInspector = () => {
-      if (!activeNode) return
-      const nodeId = activeNode.dataset.nodeId
-      const modelId = selectedModels.get(nodeId) || activeNode.dataset.defaultModel
-      for (const node of demoNodes) {
-        const selected = node === activeNode
-        node.classList.toggle('active', selected)
-        node.setAttribute('aria-pressed', String(selected))
-      }
-      if (promptEl) promptEl.textContent = activeNode.dataset.prompt || ''
-      if (modeEl) modeEl.textContent = activeNode.dataset.mode || ''
-      if (modelSelect && modelId) modelSelect.value = modelId
-      if (capsuleEl && modelId) capsuleEl.textContent = formatEstimate(modelId, activeNode.dataset.duration)
-    }
-
-    demoNodes.forEach((node) => {
-      let dragState = null
-      const offset = { x: 0, y: 0 }
-      node.dataset.dx = '0'
-      node.dataset.dy = '0'
-      node.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0 && event.pointerType === 'mouse') return
-        const dx = Number(node.dataset.dx) || 0
-        const dy = Number(node.dataset.dy) || 0
-        dragState = { id: event.pointerId, startX: event.clientX, startY: event.clientY, baseX: dx, baseY: dy, moved: false }
-        node.setPointerCapture?.(event.pointerId)
-      })
-      node.addEventListener('pointermove', (event) => {
-        if (!dragState || dragState.id !== event.pointerId) return
-        const deltaX = event.clientX - dragState.startX
-        const deltaY = event.clientY - dragState.startY
-        if (!dragState.moved && Math.hypot(deltaX, deltaY) > 5) dragState.moved = true
-        if (!dragState.moved) return
-        offset.x = Math.max(-48, Math.min(48, dragState.baseX + deltaX))
-        offset.y = Math.max(-24, Math.min(24, dragState.baseY + deltaY))
-        node.dataset.dx = String(offset.x)
-        node.dataset.dy = String(offset.y)
-        node.style.transform = 'translate3d(' + offset.x + 'px,' + offset.y + 'px,0)'
-      })
-      const finishDrag = (event) => {
-        if (!dragState || dragState.id !== event.pointerId) return
-        dragState = null
-        activeNode = node
-        syncDemoInspector()
-      }
-      node.addEventListener('pointerup', finishDrag)
-      node.addEventListener('pointercancel', finishDrag)
-      node.addEventListener('click', () => {
-        activeNode = node
-        syncDemoInspector()
-      })
-    })
-
-    modelSelect?.addEventListener('change', () => {
-      if (!activeNode) return
-      selectedModels.set(activeNode.dataset.nodeId, modelSelect.value)
-      syncDemoInspector()
-    })
-    demoCanvas.querySelector('[data-demo-reset]')?.addEventListener('click', () => {
-      demoNodes.forEach((node) => {
-        node.dataset.dx = '0'
-        node.dataset.dy = '0'
-        node.style.transform = ''
-      })
-      activeNode = demoNodes[0] || null
-      if (openNomiEl) openNomiEl.hidden = true
-      syncDemoInspector()
-    })
-    demoCanvas.querySelector('[data-demo-generate]')?.addEventListener('click', () => {
-      if (openNomiEl) openNomiEl.hidden = !openNomiEl.hidden
-    })
-    syncDemoInspector()
-  }
   document.querySelectorAll('dialog').forEach((dialog) => {
     dialog.querySelector('.dialog-close')?.addEventListener('click', () => dialog.close())
     dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close() })

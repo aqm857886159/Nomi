@@ -15,6 +15,7 @@ import { useGenerationViewStore } from '../../workbench/generation/list/generati
 import { useWorkbenchStore } from '../../workbench/workbenchStore'
 import { installCatalogBridge } from '../../devlab/designLab/nodeComposerBar/nodeComposerBarLabKit'
 
+// import.meta.glob 的类型见 ./importMetaGlob.d.ts（Vite 只认这个字面写法，不能改成别的调用形状）。
 const images = import.meta.glob('../../../resources/onboarding-demo/*.jpg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const imageFor = (file: string): string | undefined => Object.entries(images).find(([key]) => key.endsWith(`/${file}`))?.[1]
 
@@ -49,10 +50,9 @@ async function preloadImages(): Promise<void> {
  * 把示例项目放上画布：和用户自己的分镜同一条路——先登记分镜方案，再 create_canvas_nodes 落画布（节点绑到这份分镜），
  * 再把方案标成已落画布，成图挂到各节点上。
  */
-export async function seedDemoProject(locale: 'zh-CN' | 'en'): Promise<void> {
+export async function seedDemoProject(): Promise<void> {
   installCatalogBridge()
   await preloadImages()
-  await i18n.changeLanguage(locale)
   const plan = buildDemoStoryboardPlan()
   const design = useWorkbenchStore.getState().setStoryboardPlan(plan)
   if (!design) throw new Error('site demo: storyboard plan was not registered (no active document)')

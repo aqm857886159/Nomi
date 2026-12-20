@@ -1,43 +1,30 @@
 // 演示播放器：所有演示共用。顶栏（说明 + 当前一拍的字幕 + 暂停 / 继续 / 重播）、演示光标、访客动手前的遮罩、
 // 「要桌面端才能做」的按钮说明框、与外层页面的消息。每个演示只交一份脚本（DemoScript），不碰这里。
 import React, { type JSX } from 'react'
-import { IconPlayerPause, IconPlayerPlayFilled, IconRefresh } from '@tabler/icons-react'
+import { IconMovie, IconPlayerPause, IconPlayerPlayFilled, IconRefresh } from '@tabler/icons-react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
+import type { TranslationKey } from '../../i18n/translationKey'
 import i18n from '../../i18n'
+import { logRendererError } from '../../desktop/rendererLog'
 import { ConfirmDialogHost, WorkbenchButton, confirmDialog } from '../../design'
 import { DEMO_SHIELD_ATTR, handOver, hitAt, pauseTrack, playTrack, pressAt, resumeTrack, useDemoTrack, type DemoBeat } from './demoTrack'
 import { GenerationViewSwitcher } from '../../workbench/generation/list/GenerationViewSwitcher'
 import { DemoStage, resetStage, seedDemoProject, stageReady, wait } from './stage'
 
-export type DemoLocale = 'zh-CN' | 'en'
 /** 卖点演示：讲「为什么用 Nomi」，短、开头抓人、结尾落在价值上；功能演示：讲「这个功能怎么用」。 */
 export type DemoKind = 'selling' | 'feature'
-export type DemoCopy = { label: string; beats: string[]; outro: string }
+/**
+ * 一条演示 = 一份脚本。文案全在 i18n 词典 `siteDemo.*` 下，脚本里只放整键（类型挡住拼错的键）：
+ * 说明、结束语、各拍字幕；其余是拍子本身——点哪里、停多久、点完怎么核对。
+ */
 export type DemoScript = {
   id: string
   kind: DemoKind
-  copy: Record<DemoLocale, DemoCopy>
-  /** 这一条的拍子。字幕按下标取 copy.beats。 */
-  beats: (captions: string[]) => DemoBeat[]
+  labelKey: TranslationKey
+  outroKey: TranslationKey
+  beats: (t: TFunction) => DemoBeat[]
 }
-
-const COMMON = {
-  'zh-CN': {
-    pause: '暂停演示', play: '继续演示', replay: '重播演示', start: '自动演示',
-    desktopTitle: '这一步要在 Nomi 桌面版里做',
-    desktopSpendBody: '演示里不会真的调用模型，也不花钱。在 Nomi 里点它，会先列出这一镜用哪个模型、大概花多少钱，你确认了才发出去。',
-    desktopLocalBody: '这一步要用到你电脑上的 Nomi：读写你的文件、调用你自己接入的模型。演示里不会真的执行，下载后就能用。',
-    desktopElsewhereBody: '在 Nomi 里，这一下会带你去另一页（比如分镜方案页）。演示里只放了生成页这一面，下载后就能用。',
-    desktopCta: '下载 Nomi', desktopDismiss: '接着看',
-  },
-  en: {
-    pause: 'Pause demo', play: 'Resume demo', replay: 'Replay demo', start: 'Play demo',
-    desktopTitle: 'This step runs in the Nomi desktop app',
-    desktopSpendBody: 'The demo never calls a model or spends money. In Nomi, this button first shows which model the shot uses and roughly what it costs, and only sends once you confirm.',
-    desktopLocalBody: 'This step needs Nomi on your computer: it works with your files and the models you connect. The demo doesn’t run it — download Nomi to use it.',
-    desktopElsewhereBody: 'In Nomi, this takes you to another page (like the storyboard plan). The demo only includes the generation page — download Nomi to use it.',
-    desktopCta: 'Download Nomi', desktopDismiss: 'Keep exploring',
-  },
-} as const
 
 /**
  * 要桌面端（主进程、模型、密钥、本机文件）才能做的按钮：演示里点了不能悄悄没反应。在捕获阶段先接住，弹应用自己的
@@ -96,18 +83,22 @@ function Shield({ outro }: { outro: string }): JSX.Element | null {
   return <div {...{ [DEMO_SHIELD_ATTR]: '' }} onClick={passThrough} className="absolute inset-0 z-[2147481000] cursor-pointer touch-pan-y" />
 }
 
-export function DemoPlayer({ script, locale, autoplay }: { script: DemoScript; locale: DemoLocale; autoplay: boolean }): JSX.Element {
-  const copy = script.copy[locale]
-  const common = COMMON[locale]
-  const beats = React.useMemo(() => script.beats(copy.beats), [script, copy])
-  const start = React.useCallback(async () => { await resetStage(); await playTrack(beats, copy.outro) }, [beats, copy])
+/**
+ * filmLabel：嵌在首页宣传片位时，页面把「看完整宣传片」那句文案传进来（文案只有页面那一份）。演示挂好后宣传片位
+ * 正中的播放键会让开，这颗按钮就是宽屏上看整片的入口：点了告诉页面打开它自己的播放器。
+ */
+export function DemoPlayer({ script, autoplay, filmLabel }: { script: DemoScript; autoplay: boolean; filmLabel?: string }): JSX.Element {
+  const { t } = useTranslation()
+  const outro = t(script.outroKey)
+  const beats = React.useMemo(() => script.beats(t), [script, t])
+  const start = React.useCallback(async () => { await resetStage(); await playTrack(beats, outro) }, [beats, outro])
   const [ready, setReady] = React.useState(false)
   const [settled, setSettled] = React.useState(false)
   const { status, caption, played } = useDemoTrack()
 
   React.useEffect(() => {
-    void seedDemoProject(locale).then(() => setReady(true), (error) => console.error('[site-demo] seed failed', error))
-  }, [locale])
+    void seedDemoProject().then(() => setReady(true), (error) => logRendererError('site-demo.seed-failed', error))
+  }, [])
 
   React.useEffect(() => {
     if (!ready) return undefined
@@ -120,7 +111,7 @@ export function DemoPlayer({ script, locale, autoplay }: { script: DemoScript; l
       if (cancelled) return
       setSettled(true)
       window.parent?.postMessage({ type: 'nomi-demo', event: 'ready', demo: script.id }, '*')
-      if (autoplay) void playTrack(beats, copy.outro)
+      if (autoplay) void playTrack(beats, outro)
     })()
     // 访客按键盘（真事件才算；轨迹派发的合成事件 isTrusted=false）就交还控制权。演示自己的按钮除外。
     // 滚轮不算：访客动手前滚轮被遮罩放行给外层页面滚动；动手后滚轮才归画布。
@@ -133,14 +124,14 @@ export function DemoPlayer({ script, locale, autoplay }: { script: DemoScript; l
         return
       }
       if (event.target instanceof Element && event.target.closest('[data-demo-control]')) return
-      handOver(copy.outro)
+      handOver(outro)
     }
     window.addEventListener('keydown', takeOver, { capture: true })
     // 遮罩外面的真点击（顶栏里应用自己的「画布 ↔ 列表」切换等）同样算接手：轨迹不能在访客改过的画面上接着跑。
     const takeOverByPointer = (event: PointerEvent): void => {
       if (!event.isTrusted || !(event.target instanceof Element)) return
       if (event.target.closest('[data-demo-control], [data-demo-shield]')) return
-      handOver(copy.outro)
+      handOver(outro)
     }
     window.addEventListener('pointerdown', takeOverByPointer, { capture: true })
     // 外层页面：滚出视口就暂停，回来再继续（只续「滚出去」造成的暂停，不替访客续他自己按的暂停）。
@@ -155,7 +146,8 @@ export function DemoPlayer({ script, locale, autoplay }: { script: DemoScript; l
       if (!action) return
       event.preventDefault()
       event.stopPropagation()
-      void confirmDialog({ title: common.desktopTitle, message: action.why === 'spend' ? common.desktopSpendBody : action.why === 'elsewhere' ? common.desktopElsewhereBody : common.desktopLocalBody, confirmLabel: common.desktopCta, cancelLabel: common.desktopDismiss, tone: 'info' })
+      const message = { spend: t('siteDemo.player.desktopOnlySpend'), local: t('siteDemo.player.desktopOnlyLocal'), elsewhere: t('siteDemo.player.desktopOnlyElsewhere') }[action.why]
+      void confirmDialog({ title: t('siteDemo.player.desktopOnlyTitle'), message, confirmLabel: t('siteDemo.player.download'), cancelLabel: t('siteDemo.player.keepExploring'), tone: 'info' })
         .then((download) => { if (download) window.parent?.postMessage({ type: 'nomi-demo', event: 'download' }, '*') })
     }
     window.addEventListener('click', guardDesktopOnly, { capture: true })
@@ -166,13 +158,13 @@ export function DemoPlayer({ script, locale, autoplay }: { script: DemoScript; l
       window.removeEventListener('pointerdown', takeOverByPointer, { capture: true })
       window.removeEventListener('message', onMessage)
     }
-  }, [ready, beats, copy, common, autoplay, script.id])
+  }, [ready, beats, outro, t, autoplay, script.id])
 
   const action = status === 'playing'
-    ? { label: common.pause, icon: <IconPlayerPause aria-hidden />, run: () => pauseTrack('visitor') }
+    ? { label: t('siteDemo.player.pause'), icon: <IconPlayerPause aria-hidden />, run: () => pauseTrack('visitor') }
     : status === 'paused'
-      ? { label: common.play, icon: <IconPlayerPlayFilled aria-hidden />, run: () => resumeTrack('visitor') }
-      : { label: played ? common.replay : common.start, icon: played ? <IconRefresh aria-hidden /> : <IconPlayerPlayFilled aria-hidden />, run: () => void start() }
+      ? { label: t('siteDemo.player.resume'), icon: <IconPlayerPlayFilled aria-hidden />, run: () => resumeTrack('visitor') }
+      : { label: played ? t('siteDemo.player.replay') : t('siteDemo.player.start'), icon: played ? <IconRefresh aria-hidden /> : <IconPlayerPlayFilled aria-hidden />, run: () => void start() }
 
   return (
     <div className="flex h-full w-full flex-col bg-workbench-surface" data-demo={script.id} data-demo-kind={script.kind}>
@@ -180,13 +172,14 @@ export function DemoPlayer({ script, locale, autoplay }: { script: DemoScript; l
       <div data-demo-chrome className="flex h-12 shrink-0 items-center gap-4 border-b border-workbench-border-soft px-4">
         {/* 应用顶栏里「画布 ↔ 列表」的那个切换（生产组件），在应用里也紧挨着生成页标题。 */}
         {ready ? <GenerationViewSwitcher /> : null}
-        <span className="min-w-0 shrink truncate text-caption text-nomi-ink-60">{copy.label}</span>
+        <span className="min-w-0 shrink truncate text-caption text-nomi-ink-60">{t(script.labelKey)}</span>
         <span role="status" aria-live="polite" className="min-w-0 flex-1 truncate text-center text-title font-medium text-nomi-ink">{caption ?? ''}</span>
         <WorkbenchButton data-demo-control size="sm" onClick={action.run}>{action.icon}{action.label}</WorkbenchButton>
+        {filmLabel ? <WorkbenchButton data-demo-control size="sm" onClick={() => window.parent?.postMessage({ type: 'nomi-demo', event: 'film' }, '*')}><IconMovie aria-hidden />{filmLabel}</WorkbenchButton> : null}
       </div>
-      <div className="relative min-h-0 flex-1 transition-opacity duration-300" style={{ opacity: settled ? 1 : 0 }}>
+      <div className="relative min-h-0 flex-1 transition-opacity duration-nomi-spatial" style={{ opacity: settled ? 1 : 0 }}>
         {ready ? <DemoStage /> : null}
-        {settled ? <Shield outro={copy.outro} /> : null}
+        {settled ? <Shield outro={outro} /> : null}
       </div>
       <ConfirmDialogHost />
       <Cursor />
