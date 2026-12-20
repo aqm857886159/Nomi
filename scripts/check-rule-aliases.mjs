@@ -176,11 +176,11 @@ export function checkRuleHomes({ homes, baseHomes = null, sizeOf }) {
   return errors
 }
 
-/** ⑧ 已知问题清单。trackedFiles 是仓库里的全部文件路径。baseDebt 为 merge-base 上的同一份清单（没有就 null）。 */
-export function checkDebtLists({ debt, baseDebt = null, trackedFiles }) {
+/** ⑧ 已知问题清单。files 是仓库里的全部文件路径。baseDebt 为 merge-base 上的同一份清单（没有就 null）。 */
+export function checkDebtLists({ debt, baseDebt = null, files }) {
   if (!debt || !Array.isArray(debt.entries)) return [`缺 ${DEBT_LISTS}（基线 / 白名单 / 已知红文件的登记总账）`]
   const errors = []
-  const tracked = new Set(trackedFiles)
+  const tracked = new Set(files)
   const registered = new Set()
   for (const e of debt.entries) {
     if (!e || typeof e.file !== 'string' || !e.file || typeof e.gate !== 'string' || !e.gate || !DEBT_KINDS.has(e.kind)) {
@@ -191,7 +191,7 @@ export function checkDebtLists({ debt, baseDebt = null, trackedFiles }) {
     registered.add(e.file)
     if (!tracked.has(e.file)) errors.push(`${DEBT_LISTS}：${e.file} 已不存在——清零了就同一提交删掉这一项和读它的门岗代码`)
   }
-  for (const f of trackedFiles) {
+  for (const f of files) {
     if (f === DEBT_LISTS || !f.endsWith('.json') || DEBT_SCAN_EXCLUDED.test(f) || !DEBT_NAME.test(f.split('/').pop())) continue
     if (!registered.has(f)) errors.push(`${f} 是基线 / 白名单 / 已知红类文件，没登记进 ${DEBT_LISTS}（新门岗先清零再上线；确属合法名单就登记为 registry）`)
   }
@@ -321,7 +321,7 @@ function main() {
   const errors = [
     ...evaluate({ data, baseData, viewText: read(RULES_VIEW) ?? '', references, checkExists, today: new Date().toISOString().slice(0, 10) }),
     ...checkRuleHomes({ homes: parse(RULE_HOMES), baseHomes: readBaseJson(repoRoot, mergeBase, RULE_HOMES), sizeOf }),
-    ...checkDebtLists({ debt: parse(DEBT_LISTS), baseDebt: readBaseJson(repoRoot, mergeBase, DEBT_LISTS), trackedFiles: tracked.filter((f) => fs.existsSync(path.join(repoRoot, f))) }),
+    ...checkDebtLists({ debt: parse(DEBT_LISTS), baseDebt: readBaseJson(repoRoot, mergeBase, DEBT_LISTS), files: tracked.filter((f) => fs.existsSync(path.join(repoRoot, f))) }),
   ]
   if (errors.length > 0) {
     console.error(`\n✖ check:rule-aliases 红了（${errors.length} 条）：`)

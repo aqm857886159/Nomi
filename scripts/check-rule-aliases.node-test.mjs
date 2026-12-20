@@ -146,38 +146,38 @@ const entry = (file, kind = 'debt') => ({ file, gate: 'check:x', kind })
 
 test('已知问题清单：没登记的 baseline / allowlist / known-red / debt / freeze .json → 红；登记了 → 绿', () => {
   const tracked = ['scripts/foo-baseline.json', 'docs/engineering/x-allowlist.json', 'a/b.known-red.json', 'src/x.ts', 'docs/engineering/debt-lists.json']
-  const errs = checkDebtLists({ debt: { entries: [] }, trackedFiles: tracked }).join('\n')
+  const errs = checkDebtLists({ debt: { entries: [] }, files: tracked }).join('\n')
   for (const f of ['scripts/foo-baseline.json', 'docs/engineering/x-allowlist.json', 'a/b.known-red.json']) assert.match(errs, new RegExp(f.replace(/[.]/g, '\\.') + ' 是基线'))
   assert.doesNotMatch(errs, /debt-lists\.json 是基线/)
   const all = { entries: ['scripts/foo-baseline.json', 'docs/engineering/x-allowlist.json', 'a/b.known-red.json'].map((f) => entry(f)) }
-  assert.deepEqual(checkDebtLists({ debt: all, trackedFiles: tracked }), [])
+  assert.deepEqual(checkDebtLists({ debt: all, files: tracked }), [])
 })
 
 test('已知问题清单：历史与证据目录里撞名的文件不要求登记；非 .json 不管；清单缺失 → 红；清空清单 → 红', () => {
   const tracked = ['docs/fixes/2026-09-02-x-baseline.root-cause.json', 'docs/evidence/w1/baseline.json', 'tests/ux/perf-results/canvas-baseline-hot.json', 'src/walkAllowlist.cjs']
-  assert.deepEqual(checkDebtLists({ debt: { entries: [] }, trackedFiles: tracked }), [])
-  assert.match(checkDebtLists({ debt: null, trackedFiles: tracked }).join('\n'), /缺 docs\/engineering\/debt-lists\.json/)
-  assert.notEqual(checkDebtLists({ debt: { entries: [] }, trackedFiles: ['scripts/a-baseline.json'] }).length, 0)
+  assert.deepEqual(checkDebtLists({ debt: { entries: [] }, files: tracked }), [])
+  assert.match(checkDebtLists({ debt: null, files: tracked }).join('\n'), /缺 docs\/engineering\/debt-lists\.json/)
+  assert.notEqual(checkDebtLists({ debt: { entries: [] }, files: ['scripts/a-baseline.json'] }).length, 0)
 })
 
 test('已知问题清单：kind:debt 比 merge-base 多 → 红；持平或减少 → 绿；登记的文件没了 → 红；删条目但文件还在 → 红', () => {
   const tracked = ['a-baseline.json', 'b-baseline.json', 'c-allowlist.json']
   const base = { entries: [entry('a-baseline.json'), entry('b-baseline.json')] }
-  assert.deepEqual(checkDebtLists({ debt: base, baseDebt: base, trackedFiles: ['a-baseline.json', 'b-baseline.json'] }), [])
+  assert.deepEqual(checkDebtLists({ debt: base, baseDebt: base, files: ['a-baseline.json', 'b-baseline.json'] }), [])
   const more = { entries: [...base.entries, entry('c-allowlist.json')] }
-  assert.match(checkDebtLists({ debt: more, baseDebt: base, trackedFiles: tracked }).join('\n'), /从 2 项增到 3 项/)
-  assert.deepEqual(checkDebtLists({ debt: { entries: [...base.entries, entry('c-allowlist.json', 'registry')] }, baseDebt: base, trackedFiles: tracked }), [])
-  assert.match(checkDebtLists({ debt: { entries: [entry('a-baseline.json'), entry('gone.json')] }, baseDebt: base, trackedFiles: ['a-baseline.json', 'b-baseline.json'] }).join('\n'), /gone\.json 已不存在/)
-  assert.match(checkDebtLists({ debt: { entries: [entry('a-baseline.json')] }, baseDebt: base, trackedFiles: ['a-baseline.json', 'b-baseline.json'] }).join('\n'), /b-baseline\.json 文件还在，条目却被删掉了/)
+  assert.match(checkDebtLists({ debt: more, baseDebt: base, files: tracked }).join('\n'), /从 2 项增到 3 项/)
+  assert.deepEqual(checkDebtLists({ debt: { entries: [...base.entries, entry('c-allowlist.json', 'registry')] }, baseDebt: base, files: tracked }), [])
+  assert.match(checkDebtLists({ debt: { entries: [entry('a-baseline.json'), entry('gone.json')] }, baseDebt: base, files: ['a-baseline.json', 'b-baseline.json'] }).join('\n'), /gone\.json 已不存在/)
+  assert.match(checkDebtLists({ debt: { entries: [entry('a-baseline.json')] }, baseDebt: base, files: ['a-baseline.json', 'b-baseline.json'] }).join('\n'), /b-baseline\.json 文件还在，条目却被删掉了/)
   // 清零的正路：删文件 + 删条目 → 绿
-  assert.deepEqual(checkDebtLists({ debt: { entries: [entry('a-baseline.json')] }, baseDebt: base, trackedFiles: ['a-baseline.json'] }), [])
-  assert.match(checkDebtLists({ debt: { entries: [{ file: 'x' }] }, trackedFiles: [] }).join('\n'), /必须是 \{file, gate, kind/)
+  assert.deepEqual(checkDebtLists({ debt: { entries: [entry('a-baseline.json')] }, baseDebt: base, files: ['a-baseline.json'] }), [])
+  assert.match(checkDebtLists({ debt: { entries: [{ file: 'x' }] }, files: [] }).join('\n'), /必须是 \{file, gate, kind/)
 })
 
 test('真仓库：已知问题清单与仓库文件对得上', () => {
   const real = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/engineering/debt-lists.json'), 'utf8'))
   const tracked = trackedFiles({ cwd: repoRoot }).filter((f) => f && fs.existsSync(path.join(repoRoot, f)))
-  assert.deepEqual(checkDebtLists({ debt: real, trackedFiles: tracked }), [])
+  assert.deepEqual(checkDebtLists({ debt: real, files: tracked }), [])
 })
 
 test('体检三个数：过了复查日的条数、相对 base 增删的号', () => {
