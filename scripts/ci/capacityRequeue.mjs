@@ -142,7 +142,7 @@ async function scanMain(repo, gh, write, now) {
   }
 }
 
-export function main({ env = process.env, gh = defaultGh, write = (s) => fs.appendFileSync(env.GITHUB_STEP_SUMMARY ?? '/dev/null', s), now = Date.now() } = {}) {
+export function runCapacityRequeue({ env = process.env, gh = defaultGh, write = (s) => fs.appendFileSync(env.GITHUB_STEP_SUMMARY ?? '/dev/null', s), now = Date.now() } = {}) {
   const repo = env.GITHUB_REPOSITORY
   if (env.GITHUB_EVENT_NAME === 'schedule') return scanMain(repo, gh, write, now)
   const run = JSON.parse(env.NOMI_WORKFLOW_RUN)
@@ -168,4 +168,4 @@ export function main({ env = process.env, gh = defaultGh, write = (s) => fs.appe
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main()
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await runCapacityRequeue()

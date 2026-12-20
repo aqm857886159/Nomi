@@ -26,7 +26,7 @@
   ],
   "door_reduction": {"before":2,"after":2,"why_not":"读取调度状态可重试，取消与重跑是一次性写入，两者必须分开。"},
   "generality_proof": "按每轮 job 的创建时间、状态与实际领机记录判定，跨 workflow 取证，不绑定出事的 SHA、job 名或 PR 号。",
-  "shared_boundaries": [{"path":"scripts/ci/capacityRequeue.mjs","symbol":"main","responsibility":"按触发事件隔离排队恢复和已取消任务的注解判定。"}],
+  "shared_boundaries": [{"path":"scripts/ci/capacityRequeue.mjs","symbol":"runCapacityRequeue","responsibility":"按触发事件隔离排队恢复和已取消任务的注解判定。"}],
   "same_class_entry_points": [
     {"path":".github/workflows/capacity-requeue.yml","entry_point":"schedule","disposition":"enforced","evidence":"定时触发同一脚本，能看到尚未完成的主线运行。"},
     {"path":"scripts/ci/capacityRequeue.mjs","entry_point":"decideRequeue","disposition":"not-affected","evidence":"已结束的 49587931895 仍走原注解判定和 rerun-failed-jobs。"}

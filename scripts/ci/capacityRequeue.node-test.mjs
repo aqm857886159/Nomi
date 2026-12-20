@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
-import { decideRequeue, main } from './capacityRequeue.mjs'
+import { decideRequeue, runCapacityRequeue } from './capacityRequeue.mjs'
 
 import { load } from 'js-yaml'
 
@@ -116,7 +116,7 @@ const prRun = (over = {}) => ({ ...real.run, pull_requests: [{ number: 7 }], ...
 const runMain = (opts, r = prRun()) => {
   const out = []
   const { gh, calls } = fakeGh(opts)
-  const result = main({ env: { GITHUB_REPOSITORY: 'o/r', NOMI_WORKFLOW_RUN: JSON.stringify(r) }, gh, write: (s) => out.push(s) })
+  const result = runCapacityRequeue({ env: { GITHUB_REPOSITORY: 'o/r', NOMI_WORKFLOW_RUN: JSON.stringify(r) }, gh, write: (s) => out.push(s) })
   return { result, calls, out: out.join('') }
 }
 
@@ -166,7 +166,7 @@ async function scan({ attempt = 1, event = 'push', evidence = [later], minutes =
     if (url === target) return posts.length ? { ...run, status: 'completed', conclusion: 'cancelled' } : run
     throw new Error(`unexpected GET ${url}`)
   }
-  await main({
+  await runCapacityRequeue({
     env: { GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_NAME: 'schedule', GITHUB_RUN_ID: '99', NOMI_WORKFLOW_RUN: 'null' },
     now: Date.parse(queued.created_at) + minutes * 60_000, gh, write: (s) => out.push(s),
   })
