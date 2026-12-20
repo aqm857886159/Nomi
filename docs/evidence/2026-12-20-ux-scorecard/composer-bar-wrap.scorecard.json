@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "change": {
+    "title": "窄窗下模型名写全：生成底栏一行放不下就整组折成两行（D-1220-bar-wrap-full-name）",
+    "headSha": "d198a7c3e8cdf0da0beab9c241a55024ba032e68",
+    "headNote": "走查跑在这个提交；之后的 0d6f54407 只改两处注释（量具写明 16:9），产品代码相同",
+    "userCan": "窗口拉到最窄 700，在分镜表每一行看清完整的模型名，点模型、点参数、用 Tab 走到「生成」",
+    "added": ["底栏一行放不下时整组折成两行：模型与方式在上，参数摘要、工具和生成钮在下一行靠右"],
+    "changed": ["窄窗下模型名不再加省略号"],
+    "removed": ["底栏外框校准走查 composer-bar-yield-calibration（量的是已删的单行让位路径）"]
+  },
+  "scenarioId": "storyboard-row-narrow-window-full-model-name",
+  "verifier": { "line": "L-bar-wrap（实现线自走；独立验收由 V-barwrap 另做）", "kind": "实现线真窗走查" },
+  "date": "2026-12-20",
+  "machine": {
+    "source": "walk-log",
+    "env": {
+      "device": "macOS arm64（Apple M5），Electron 开发构建，隔离资料库",
+      "window": "700×720（最小宽）与 1280×800",
+      "language": "zh-CN 与 en 各跑一遍",
+      "theme": "light",
+      "boundary": "占位 key + 回环假供应商（只回 GET 401/404），真模型调用 0、花费 0"
+    },
+    "attempts": [
+      {
+        "label": "第 1 次：没给 key",
+        "result": "fail",
+        "note": "分镜行显示原始模型 id、顶上「还没连视频模型」，测的不是本 PR 的路；作废，截图留作「能力不可用」证据"
+      },
+      {
+        "label": "第 2 次：占位 key，整片画幅按模型默认（六镜都出竖缩略图）",
+        "result": "fail",
+        "note": "名字全写全、不截；但底栏宽 419（不是实验室的 342），一行都没折，折行行上的点击 / Tab 没走到"
+      },
+      {
+        "label": "第 3 次（终轮）：16:9，第 1、2 行换成真目录里像素最宽的名字，窗口 700",
+        "result": "pass",
+        "evidence": "docs/evidence/2026-12-20-composer-bar-wrap/walk-summary.json 的 finalRun"
+      }
+    ],
+    "metrics": [
+      {
+        "name": "名字被截的行（窗口 700、16:9、最宽名；中英各 6 行）",
+        "unit": "行",
+        "baseline": null,
+        "current": 0,
+        "n": 12,
+        "basis": "script-count",
+        "note": "main 没在真窗跑；实验室同宽同画幅 main 每张表截 2 行（sbl-wrap-table-598 左栏）"
+      },
+      {
+        "name": "折成两行的行（同上）",
+        "unit": "行",
+        "baseline": 0,
+        "current": 8,
+        "n": 12,
+        "basis": "script-count",
+        "note": "main 不折、截字；默认画幅下同样六镜折 0 行"
+      },
+      {
+        "name": "从模型格 Tab 到生成钮的按键",
+        "unit": "次",
+        "baseline": null,
+        "current": 3,
+        "n": 2,
+        "basis": "script-count",
+        "note": "模型 → 方式 → 参数（第 2 行）→ 生成，中英一样；没有 main 的对照"
+      }
+    ]
+  },
+  "human": {
+    "seq": null,
+    "events": { "misclicks": null, "backtracks": null, "helpRequests": null, "firstAttemptSuccess": null },
+    "note": "没有真人做过这个任务"
+  },
+  "guardrails": [
+    { "name": "不花钱：假供应商只收到 GET", "result": "pass", "evidence": "walk-summary.json：providerCalls 6，nonGet 0" },
+    { "name": "宽窗不变：1280 下六行都只有一行", "result": "pass", "evidence": "walk-summary.json 的 at1280" },
+    { "name": "生成钮在最后一行最右、可点件中心点都点得到自己", "result": "pass", "evidence": "walk-summary.json 的 rows.genLastRight 与 census.hit" },
+    { "name": "Windows 字体下同样不截", "result": "unverified", "evidence": "本机没有 Windows，没跑" }
+  ],
+  "friction": {
+    "moment": "在分镜行的模型菜单里选完模型，这一行被选中，「已选 1 镜」浮条盖住下一行底栏（老问题，不是本 PR 引起的）",
+    "decision": "不在本 PR 修；带原因推断（行 onClick 被菜单 portal 里的选项冒泡触发）和修法报协调另派"
+  },
+  "unverified": [
+    { "item": "真人 SEQ 与误点 / 回退", "owner": "协调", "recheck": "有真人试用时补" },
+    { "item": "Windows 真窗", "owner": "V-barwrap 或 Windows 线", "recheck": "独立验收时在 Windows 跑一次 700 宽 16:9" }
+  ],
+  "evidence": [
+    "docs/evidence/2026-12-20-composer-bar-wrap/walk-summary.json",
+    "docs/evidence/2026-12-20-composer-bar-wrap/zh-CN-700-16x9-widest-top.png",
+    "docs/evidence/2026-12-20-composer-bar-wrap/en-700-16x9-widest-top.png",
+    "docs/evidence/2026-12-20-composer-bar-wrap/zh-CN-700-default-aspect-bottom.png",
+    "docs/evidence/2026-12-20-composer-bar-wrap/en-700-default-aspect-bottom.png"
+  ]
+}
