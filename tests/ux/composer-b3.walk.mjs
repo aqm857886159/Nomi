@@ -143,8 +143,9 @@ try {
     const shownParts = summary.shown.split(' · ')
     check('board:ComposerB3/bar.params', /^16:9 · \d{3,4}p · 5s$/.test(summary.full) && shownParts.length >= 1 && shownParts.join(' · ') === fullParts.slice(fullParts.length - shownParts.length).join(' · ') && shownParts.at(-1) === '5s' && !/参考|首尾帧|首帧|全能|文生/.test(summary.full), JSON.stringify(summary))
     // D5 / MB-08：变体合并进模型菜单，底栏模型格直接显示已选变体（如「Seedance 2.0 快速」），不再占一颗单独的「变体」钮。
+    // 2026-12-20 整组折行（D-1220-bar-wrap-full-name）：身份段只剩模型 + 方式两颗，摘要挪进后半组、和它一起折。
     const variant = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} [data-bar-segment="model-params"] button`)].map((b) => b.textContent?.trim()), FOOTER)
-    check('board:ComposerB3/params.group.variant', variant.length === 3 && /快速/.test(variant[0] ?? '') && !variant.some((label) => label === '变体'), JSON.stringify(variant))
+    check('board:ComposerB3/params.group.variant', variant.length === 2 && /快速/.test(variant[0] ?? '') && !variant.some((label) => label === '变体'), JSON.stringify(variant))
     const tools = await page.evaluate(() => [...document.querySelectorAll('[data-prompt-tool]')].map((el) => el.getAttribute('data-prompt-tool')))
     check('board:ComposerB3/bar.tool.presets', tools.length === 3 && tools.includes('effects'), JSON.stringify(tools))
     check('board:ComposerB3/bar.tool.translate', tools.includes('translate'), JSON.stringify(tools))
@@ -496,6 +497,7 @@ try {
   }
   // E1a 三档宽（样张：宽 640 / 窄 400 / 最窄 320）× 中英：参考在提示词上一行、小图带名字、底栏「生成 ↑」
   for (const width of [640, 400, 320]) {
+    const barTexts = {}
     for (const [lang, langParam] of [['zh', ''], ['en', '&lang=en']]) {
       const { page, context } = await open('storyboard-reuse', `sbl-e1a-${width}`, langParam)
       const facts = await page.evaluate(() => {
@@ -522,14 +524,16 @@ try {
             return Boolean(v && c && v.bottom <= c.top + 1)
           })(),
           // 2026-11-14 让法（协调裁决顺序 B）：窄时摘要按整值减（可能只剩「5s」），所以不再要求 ≥60px，改为「整值、不被挤、不溢出」
-          paramsReadable: [...(bar?.querySelectorAll('[data-parameter-summary]') ?? [])].every((el) => el.scrollWidth <= el.clientWidth + 1 && !el.closest('[data-parameter-summary-cramped]')),
+          paramsReadable: [...(bar?.querySelectorAll('[data-parameter-summary]') ?? [])].every((el) => el.scrollWidth <= el.clientWidth + 1),
           generateAria: generate?.getAttribute('aria-label') ?? '',
           generateIconOnly: generate?.hasAttribute('data-icon-only') ?? false,
           // 字不截断（样张 E1a 320 档原注）：条里没有任何被省略号截掉的字
           truncated: [...(bar?.querySelectorAll('*') ?? [])].filter((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth).map((el) => el.textContent?.trim()),
           generateText: generate?.textContent?.trim() ?? '',
+          barText: bar?.innerText.replace(/\s+/g, ' ').trim() ?? '',
         }
       })
+      barTexts[lang] = facts.barText
       check(`board:ComposerB3/host.storyboard-row.refs-above.${width}.${lang}`, facts.above && facts.chips.length >= 1 && facts.chips.every((c) => c.h === 28 && c.name) && facts.arrow && facts.generateInsideBar && !facts.clipped && facts.paramsReadable && !facts.truncated.length && (width >= 520 || (facts.density === 'compact' && facts.thumbAbove)), JSON.stringify(facts))
       // 英文图真是英文（此前分镜实验室屏不认 ?lang=en，英文图和中文图逐字节相同，几条「英文」断言是空跑）
       // 让法第一步生成钮只剩 ↑：这时字在提示和读屏名字里，按读屏名字认语言
@@ -538,9 +542,11 @@ try {
         ? facts.generateText === '' && facts.generateAria === uiTextWith(locale, 'storyboardEditor.frame.generateAria', { index: 1 })
         : facts.generateText === uiText(locale, 'storyboardEditor.frame.generate'), JSON.stringify({ text: facts.generateText, aria: facts.generateAria, iconOnly: facts.generateIconOnly }))
       await shot(page, 'storyboard-reuse', `sbl-e1a-${width}`, `E1a-${width}-${lang}-light`)
-      if (lang === 'en' && WITH_EVIDENCE) {
+      // 底栏上有界面字时英文图必须和中文图不同；让到方式格、生成钮都只剩图标时（如 400 宽一行），两种语言底栏上的字逐字相同、
+      // 图本来就该相同，这时语言只由上面那条读屏名字断言判（2026-12-20 整组折行，最窄档也走让位清单）。
+      if (lang === 'en' && WITH_EVIDENCE && barTexts.zh !== barTexts.en) {
         const hash = (name) => createHash('sha256').update(fs.readFileSync(path.join(EVIDENCE_DIR, name))).digest('hex')
-        check(`board:ComposerB3/host.storyboard-row.en-differs.${width}`, hash(`E1a-${width}-en-light.png`) !== hash(`E1a-${width}-zh-light.png`), '英文图不许和中文图逐字节相同')
+        check(`board:ComposerB3/host.storyboard-row.en-differs.${width}`, hash(`E1a-${width}-en-light.png`) !== hash(`E1a-${width}-zh-light.png`), '底栏上有界面字时英文图不许和中文图逐字节相同')
       }
       await context.close()
     }
@@ -574,16 +580,11 @@ try {
             if (/params|menu/.test(id)) await page.screenshot({ path: out, clip: { x: 0, y: 0, width: 900, height: 720 }, animations: 'disabled' })
             else await page.locator(`[data-design-lab-shot="${id}"]`).screenshot({ path: out, animations: 'disabled' })
           }
-          // 2026-11-12 让法顺序（协调拍板，ModeBar 清单 bar.fit）：参数先按整值退到只剩时长；还放不下才轮到模型名末尾省略，
-          // 且那颗模型钮的 title 是全名。除此之外底栏任何字都不许截。
-          const clipped = await page.evaluate(() => {
-            const summary = document.querySelector('.generation-canvas-v2-node__composer [data-parameter-summary]')
-            const paramsAtLast = Boolean(summary) && summary.getAttribute('data-parameter-summary-cramped') === 'true' && (summary.getAttribute('data-parameter-summary') ?? '').split(' · ').length === 1
-            return [...document.querySelectorAll('.generation-canvas-v2-node__composer [data-node-composer-footer] *')]
-              .filter((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)
-              .filter((el) => !(paramsAtLast && el.closest('button[title]')?.getAttribute('title') === el.textContent?.trim()))
-              .map((el) => el.textContent?.trim())
-          })
+          // 底栏任何字都不许截，模型名也一样：一行放不下就整组折行，不省略（2026-12-20 D-1220-bar-wrap-full-name，
+          // 替掉 2026-11-12「退到只剩时长再省略模型名」那一步）。
+          const clipped = await page.evaluate(() => [...document.querySelectorAll('.generation-canvas-v2-node__composer [data-node-composer-footer] *')]
+            .filter((el) => getComputedStyle(el).textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth)
+            .map((el) => el.textContent?.trim()))
           check(`board:ComposerB3/bar.no-truncation.${id}.${lang}.${scheme}`, !clipped.length, JSON.stringify(clipped))
           // ⑩（用户 10-22 拍板）：参考行格下的字（首帧 / 尾帧 / 未用到）互不重叠——英文「Last frame」「Unused」最长。
           const overlaps = await page.evaluate(() => {

@@ -23,6 +23,5 @@ export const aiSceneSchema = z.object({
 })
 
 export type AiSceneSpec = z.infer<typeof aiSceneSchema>
-export type AiSceneElement = z.infer<typeof aiSceneElementSchema>
 export type AiSceneGroup = AiSceneSpec['groups'][number]
 

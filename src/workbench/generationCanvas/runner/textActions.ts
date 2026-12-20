@@ -12,7 +12,7 @@ import { readTextProcessPreset, type TextProcessPreset } from './textProcessPres
 import { getTextBrain } from '../../api/promptLibraryApi'
 import { selectedModelKey, selectedVendor } from './catalogTaskResolve'
 import { modelText } from '../../ai/systemPrompt/modelText'
-export { docToPlainText, getTextGenMode, type TextGenMode } from './textGenerationDocument'
+export { docToPlainText, getTextGenMode } from './textGenerationDocument'
 
 export type GenerateTextOptions = CatalogTaskRunOptions
 

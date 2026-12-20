@@ -1,4 +1,5 @@
 import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { getViewportForBounds, type Viewport } from '@xyflow/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } from '../components/canvasNodeLevelOfDetail'
@@ -43,7 +44,6 @@ vi.mock('./selectionComposerViewport', async (importOriginal) => {
   }
 })
 const mount = useSelectionComposerPan
-const mountFit = useCanvasEditingFit
 afterEach(() => {
   viewportMockState.useRealHelpers = false
   vi.mocked(fitEditingBounds).mockClear()
@@ -137,12 +137,19 @@ const imageNode = {
 const stage = { left: 0, top: 0, width: 1280, height: 933, right: 1280, bottom: 933 }
 const dockTop = 845
 
+function renderFit(props: Parameters<typeof useCanvasEditingFit>[0]) {
+  let fitView!: ReturnType<typeof useCanvasEditingFit>
+  function Probe() {
+    fitView = useCanvasEditingFit(props)
+    return null
+  }
+  renderToStaticMarkup(React.createElement(Probe))
+  return fitView
+}
+
 function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLeft?: number) {
   viewportMockState.useRealHelpers = true
   vi.stubGlobal('CSS', { escape: (value: string) => value })
-  vi.spyOn(React, 'useRef').mockImplementation(current => ({ current }))
-  vi.spyOn(React, 'useCallback').mockImplementation(cb => cb)
-  vi.spyOn(React, 'useEffect').mockImplementation(() => undefined)
   const dock = {
     dataset: { canvasBottomDock: '' },
     getBoundingClientRect: () => ({ ...stage, top: dockTop, height: stage.bottom - dockTop }),
@@ -165,7 +172,7 @@ function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLef
     querySelectorAll: () => [],
   } as unknown as HTMLDivElement
   useGenerationCanvasStore.setState({ nodes, edges: [], selectedNodeIds })
-  const fitView = mountFit({
+  const fitView = renderFit({
     hostRef: { current: host },
     nodes,
     nodeById: new Map(nodes.map(node => [node.id, node])),
@@ -192,9 +199,21 @@ const largeNodes = [
 
 /** 全览 = 在现量空地里按留白 0.12 框住内容（getViewportForBounds 算的是空地自己的坐标，再平移到空地所在处）。 */
 function overviewIn(view: ReturnType<typeof editingView>, bounds: typeof largeBounds) {
-  const inView = getViewportForBounds(bounds, view.width, view.height, 0.2, 3, fitPaddingFromRatio(0.12))
+  const inView = getViewportForBounds(bounds, view.width, view.height, 0.2, 1, fitPaddingFromRatio(0.12))
   return { x: inView.x + view.left, y: inView.y + view.top, zoom: inView.zoom }
 }
+
+it('caps Fit View at 100% for a single unselected node in overview', () => {
+  const bounds = { ...imageNode.position, ...imageNode.size }
+  vi.spyOn(flowMock, 'getNodesBounds').mockReturnValue(bounds)
+  const { fitView, host } = setupFit([imageNode], [])
+  fitView(false, false)
+
+  expect(fitEditingBounds).not.toHaveBeenCalled()
+  const { zoom } = flowMock.setViewport.mock.calls[0]![0] as Viewport
+  expect(zoom).toBeLessThanOrEqual(1)
+  expect(flowMock.setViewport).toHaveBeenCalledExactlyOnceWith(overviewIn(editingView(host), bounds), { duration: 0 })
+})
 
 it('frames unselected manual fit with 0.12 padding inside the free view, and uses editing bounds on open', () => {
   const { fitView, host } = setupFit(largeNodes, [])

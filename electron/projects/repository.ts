@@ -190,7 +190,7 @@ function prepareDefaultProjectTarget(input: unknown): { root: string; rootPath: 
   return { root, rootPath: path.join(root, unique) };
 }
 
-export function createDefaultProject(input: unknown): ProjectRecord {
+function createDefaultProject(input: unknown): ProjectRecord {
   const { root, rootPath } = prepareDefaultProjectTarget(input);
   ensureDir(root);
   return createWorkspaceProject(
@@ -203,7 +203,7 @@ export function createDefaultProject(input: unknown): ProjectRecord {
   );
 }
 
-export async function createDefaultProjectAsync(input: unknown): Promise<ProjectRecord> {
+async function createDefaultProjectAsync(input: unknown): Promise<ProjectRecord> {
   const { root, rootPath } = prepareDefaultProjectTarget(input);
   await fs.promises.mkdir(root, { recursive: true });
   return createWorkspaceProjectAsync(

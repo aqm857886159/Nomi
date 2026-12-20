@@ -19,7 +19,7 @@ export type { TranscriptStatus } from "../shared/agentCapabilities/transcriptRea
 export type { TranscriptErrorCode } from "../shared/observability/errorTaxonomyDomains";
 export type { TranscriptSegment } from "./shotTimeline";
 
-export const DEFAULT_TRANSCRIPT_FPS = 30;
+const DEFAULT_TRANSCRIPT_FPS = 30;
 export const DEFAULT_READ_MAX_SEGMENTS = 200;
 export const MAX_READ_SEGMENTS_LIMIT = 500;
 export const DEFAULT_FIND_MAX_MATCHES = 20;
@@ -77,12 +77,12 @@ export type ProjectMediaAsset = {
   data: Record<string, unknown>;
 };
 
-export function roundSeconds(seconds: number): number {
+function roundSeconds(seconds: number): number {
   return Math.round(seconds * 1000) / 1000;
 }
 
 /** Canonical fps normalization shared across transcript projection and range queries. */
-export function normalizeTranscriptFps(fps?: number): number {
+function normalizeTranscriptFps(fps?: number): number {
   return typeof fps === "number" && Number.isFinite(fps) && fps > 0 ? fps : DEFAULT_TRANSCRIPT_FPS;
 }
 

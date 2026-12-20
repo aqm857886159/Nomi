@@ -71,7 +71,7 @@ export function stableAssetId(projectId: string, relativePath: string): string {
 }
 
 // 浏览器捕捞/上传的 kind 族（单一真相源：workspaceFileIndex 等消费方从这里 import，别再抄本地副本）。
-export const BROWSER_CAPTURE_ASSET_KINDS: ReadonlySet<string> = new Set(["browser-capture", "browser-upload"]);
+const BROWSER_CAPTURE_ASSET_KINDS: ReadonlySet<string> = new Set(["browser-capture", "browser-upload"]);
 
 export function isBrowserCaptureAssetKind(kind: unknown): boolean {
   return BROWSER_CAPTURE_ASSET_KINDS.has(String(kind || "").toLowerCase());

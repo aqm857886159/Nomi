@@ -8,7 +8,7 @@
  * side-effect (the observer does this at each provider/renderer boundary).
  */
 
-export type SingleShotObservationWorkerContext = {
+type SingleShotObservationWorkerContext = {
   signal: AbortSignal;
   epoch: number;
   isCurrent: () => boolean;
@@ -65,4 +65,3 @@ export function createSingleShotObservationLifecycle() {
   };
 }
 
-export type SingleShotObservationLifecycle = ReturnType<typeof createSingleShotObservationLifecycle>;

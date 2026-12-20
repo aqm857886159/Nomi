@@ -77,7 +77,7 @@ export function countApimartCatalogModels(
   }
 }
 
-export function buildVendorMetaMap(
+function buildVendorMetaMap(
   storedVendors: ReadonlyArray<Record<string, unknown>>,
 ): Map<string, OnboardingVendorMeta> {
   const metaMap = new Map<string, OnboardingVendorMeta>()

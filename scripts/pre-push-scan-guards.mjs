@@ -165,6 +165,7 @@ export const SCAN_GUARDS = Object.freeze([
   { file: 'src/workbench/creation/storyboard/storyboardTableReach.structure.test.ts', roots: ['src/workbench/creation/storyboard'] },
   { file: 'src/workbench/timeline/timelineGesture.structure.test.ts', roots: ['src/workbench/timeline', 'src/workbench/generationCanvas/nodes', 'src/workbench/preview'] },
   // ── 脚本 / 走查 / 站点 / 测试清单 ──
+  { file: 'scripts/packaging/onboarding-demo.test.ts', roots: ['resources/onboarding-demo'], exts: '*' },
   { file: 'scripts/agent-runtime-wiring.test.mjs', roots: ['tests/agent-runtime'], files: ['electron/tsconfig.json', 'tests/agent-runtime/tsconfig.json'] }, // 11 秒
   { file: 'scripts/marketing/serving-contract.test.mjs', roots: ['marketing'], exts: '*', files: ['wrangler.json', 'worker/mediaAssetSizes.ts'] },
   { file: 'scripts/marketing/docs-site.node-test.mjs', roots: ['marketing', 'marketing-docs'], exts: '*', files: ['scripts/marketing/content.mjs', 'scripts/marketing/metadata.mjs', 'scripts/seo/seo-audit.mjs'] }, // 全站 12 个教程构建页静态 SEO/OG 与本地化社会化标签对账（<1 秒）
@@ -196,6 +197,10 @@ export const SCAN_GUARD_CI_ONLY = Object.freeze([
   {
     reason: '官网短末行门岗的反例测试要起真 Chromium 排版 222 页之中的页面；单跑远超 20 秒。门岗本体 check-site-orphan-lines 在 check:site 里跑，CI 的 contracts 车道装了 Chromium',
     files: ['scripts/check-site-orphan-lines.node-test.mjs'],
+  },
+  {
+    reason: '官网图文两栏门岗与说明小字门岗的反例测试要起真 Chromium 排版整站页面（layout 的正例 1440 / 1024 两宽、notes 的小字探针全站）；单跑远超 20 秒。门岗本体 check-site-layout / check-site-notes 在 check:site 里跑，CI 的 contracts 车道装了 Chromium',
+    files: ['scripts/check-site-layout.node-test.mjs', 'scripts/check-site-notes.node-test.mjs'],
   },
 ])
 

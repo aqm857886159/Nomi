@@ -335,7 +335,7 @@ function prepareOnboardedModel(
   };
 }
 
-export function commitOnboardedModelsToCatalog(payload: { entries: OnboardedModelCommit[] }): Model[] {
+function commitOnboardedModelsToCatalog(payload: { entries: OnboardedModelCommit[] }): Model[] {
   const entries = Array.isArray(payload?.entries) ? payload.entries : [];
   if (entries.length === 0) throw new Error("at least one onboarding model is required");
   const before = readCatalog();

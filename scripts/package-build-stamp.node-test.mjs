@@ -6,7 +6,7 @@ import path from 'node:path'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { assertFreshBuild, invalidateBuild, sourceIdentity, stampedBuild, verifyBuild } from './package-build-stamp.mjs'
+import { GitCommandError, assertFreshBuild, invalidateBuild, sourceIdentity, stampedBuild, verifyBuild } from './package-build-stamp.mjs'
 
 const cli = fileURLToPath(new URL('./package-build-stamp.mjs', import.meta.url))
 function fixture(t) {
@@ -89,6 +89,29 @@ test('both packaging scripts verify before electron-builder; partial builds inva
   assert.match(scripts.build, /package-build-stamp\.mjs build/)
   assert.match(scripts['build:renderer'], /package-build-stamp\.mjs invalidate &&/)
   assert.match(fs.readFileSync(new URL('./build-electron.mjs', import.meta.url), 'utf8'), /invalidateBuild\(repoRoot\)/)
+})
+
+test('assertFreshBuild: a failed git command reports stderr and exit details without a stale build hint', t => {
+  const { root } = fixture(t)
+  fs.appendFileSync(path.join(root, '.git', 'config'), '\n[broken\n')
+  assert.throws(() => assertFreshBuild(root), error => {
+    assert.doesNotMatch(error.message, /构建产物比源码旧/)
+    assert.ok(error instanceof GitCommandError)
+    assert.match(error.stderr, /config/)
+    assert.equal(error.stderr, error.cause.stderr.trim())
+    assert.ok(error.message.includes(error.stderr))
+    assert.ok(error.status > 0)
+    assert.equal(error.status, error.cause.status)
+    assert.equal(error.signal, null)
+    assert.ok(error.message.includes(`status=${error.status}, signal=${error.signal}`))
+    return true
+  })
+})
+
+test('assertFreshBuild: stamp read errors retain their filesystem error code', t => {
+  const { root } = fixture(t)
+  fs.mkdirSync(path.join(root, 'dist', 'build-stamp.json'))
+  assert.throws(() => assertFreshBuild(root), { code: 'EISDIR' })
 })
 
 // G-walk-build：走查 / e2e / perf 起跑前的统一核对。旧戳、没有戳都拒跑并给出「先 pnpm run build」，戳一致才放行。

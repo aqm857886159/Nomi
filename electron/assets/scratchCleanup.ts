@@ -18,7 +18,7 @@ import { logWarn } from "../logging/logger";
  * `retryOnSharingViolation`；仍失败只记日志。留下的暂存目录由下一次导入按年龄回收。
  */
 const RM_RETRY = { maxRetries: 5, retryDelay: 100 } as const;
-export const UPLOAD_STAGING_PREFIX = ".nomi-upload-";
+const UPLOAD_STAGING_PREFIX = ".nomi-upload-";
 const ABANDONED_STAGING_AGE_MS = 10 * 60_000;
 
 // 暂存目录的主人（2026-10-16，独立验收 V-1208-6）：目录名带上创建它的进程号（`.nomi-upload-p<pid>-xxxxxx`），

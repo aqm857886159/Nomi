@@ -22,7 +22,7 @@ import {
 } from "./docsDiscovery";
 
 /** 与 `nomi_integration.docs` 的 MCP 上限同一个数（electron/capabilityCore/mcpIntegrationTools.ts）。 */
-export const MAX_PROVIDED_DOCS_BYTES = 64 * 1024;
+const MAX_PROVIDED_DOCS_BYTES = 64 * 1024;
 /** 一次最多替用户抓这么多篇文档页；超出的 URL 原样报错，不静默丢。 */
 export const MAX_PROVIDED_DOCS_URLS = 16;
 
@@ -101,7 +101,7 @@ async function fetchProvidedDocUrls(input: {
   }
 }
 
-export function providedDocsFromText(raw: string, maxCorpusBytes = MAX_PROVIDED_DOCS_BYTES): DiscoveredDocs {
+function providedDocsFromText(raw: string, maxCorpusBytes = MAX_PROVIDED_DOCS_BYTES): DiscoveredDocs {
   const text = truncateUtf8(raw, maxCorpusBytes);
   if (!text.trim()) return { sources: [], corpus: "" };
   const url = providedDocsUrn(text);

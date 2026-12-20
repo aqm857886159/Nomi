@@ -12,7 +12,7 @@ import type { Vec3 } from '../../model/directorTypes'
 import { frameTransform, invertFrame, localFrame, multiplyFrames, sceneFrame } from '../../model/sceneObjectGraph'
 import { useViewportApi } from '../ViewportApiContext'
 
-export type BoxDrawStep = 'idle' | 'dragging_base' | 'extruding_height'
+type BoxDrawStep = 'idle' | 'dragging_base' | 'extruding_height'
 
 export type BoxDrawGhostState = {
   visible: boolean

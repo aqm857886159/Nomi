@@ -4,7 +4,7 @@ import type { CustomCallScriptMode } from './customCallScriptModes'
 
 export type CustomCallTestReferences = Partial<Record<ArchetypeReferenceSlotKind, string[]>>
 
-export type MissingCustomCallTestReference = {
+type MissingCustomCallTestReference = {
   kind: ArchetypeReferenceSlotKind
   label: string
   required: number

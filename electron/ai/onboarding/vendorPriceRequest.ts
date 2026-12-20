@@ -4,7 +4,7 @@ import { billingKindForTaskKind, selectExecutableModel, selectTaskMapping } from
 import { modelReferenceSelection } from '../../catalog/modelCatalogListing'
 import { applyHeadlessParamDefaults, variantFromRequestExtras } from '../../catalog/taskParams'
 import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
-import { parsePriceSnapshot, type SnapshotRequestShape, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
+import { parsePriceSnapshot, snapshotModelId, type SnapshotRequestShape, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
@@ -23,41 +23,69 @@ function resolveSnapshot(vendorKey: string, snapshot?: VendorPriceSnapshot | nul
 
 /**
  * 请求体里会进约价查询的键：它们的值改变价格，由下面 priceQueryFromFinalRequest 逐个读出来。
- * `image_urls` / `images` / `content` 读成输入图张数与输入媒体标记；
+ * 首尾帧、角色图和普通参考图统一计张，`content` 还可能包含音视频；
  * `layer_decomposition` / `layer_decomposition_options` 读成图层分离的开关与层数上限。
  */
 export const PRICE_QUERY_KEYS: ReadonlySet<string> = new Set([
   'model', 'n', 'count', 'quality', 'resolution', 'duration', 'size', 'audio', 'generate_audio',
-  'image_urls', 'images', 'content', 'layer_decomposition', 'layer_decomposition_options',
+  'image_urls', 'images', 'content', 'first_frame_image', 'last_frame_image', 'image_with_roles',
+  'layer_decomposition', 'layer_decomposition_options',
 ])
 /** 任何模型上都不改价、约价时直接忽略的键（内容本身、随机种子、水印、比例）。 */
 export const PRICE_IGNORED_KEYS: ReadonlySet<string> = new Set(['prompt', 'negative_prompt', 'aspect_ratio', 'seed', 'watermark'])
 /**
  * 只在核过该模型官方计费段之后才忽略的键：计费公式没列它、或明说不计费。
  * 按发给供应商的线上模型名登记（规范化之后的 body.model），不按目录里的 modelKey。
- * 别的模型带同名键（文档没核或说不清）仍整体不报价，所以不放进全局名单。
+ * 别的模型带同名键时仍按该键的常规分类处理。
  */
 export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlySet<string>>> = {
+  // wan3.0-video/generation.md: "Billing remains based on duration and resolution."
+  'wan3.0-video': new Set(['generation_type']),
+  // wan3.0-video/generation.md: "Both models accept exactly the same request parameters."
+  'wan3.0-video-prime': new Set(['generation_type']),
+  // magi-2/generation.md: "All three generation modes use the same per-second rate."
+  'magi-2': new Set(['omni_reference_task_type']),
   // HappyWan：model_parameters（generate_audio / seed / output_format）不改 credits 单价。
   'happywan': new Set(['model_parameters']),
+  // 可灵 4.0：2026-12-20 核官方文档 /en/api-reference/videos/kling-v4/generation.md Billing ——
+  // 「Text-to-video, image-to-video … | Output seconds」「Other modes use the standard generation rate」：首帧 / 尾帧不换档、不另收。
+  'kling-v4': new Set(['first_frame_image', 'last_frame_image']),
+  // 可灵 4.5 Preview：2026-12-20 核官方模型页 /zh/model/kling-v4-5-preview ——「按输出秒数 × 分辨率档位单价计费 …… 文生与图生同价」。
+  'kling-v4.5-preview': new Set(['first_frame_image', 'last_frame_image']),
   // Seedance 2.5：seconds × resolution tier；nsfw_check 审核接口不计费；output_format / return_last_frame 不在计费因素里。
   'seedance-2.5': new Set(['output_format', 'return_last_frame', 'nsfw_check']),
+  // Seedance 2.6：2026-12-20 核官方文档 /en/api-reference/videos/seedance-2-6/generation.md Billing ——
+  // 「reserves an amount using the per-second rate for the resolution; requests with reference videos use the input tier」，成功后按
+  // completion_tokens（输出）结算：计费因素只有清晰度、秒数、参考视频。首帧 / 尾帧（image_with_roles）、output_format、return_last_frame、
+  // 子任务类型 omni_reference_task_type 都不在其中（edit / extend 必带参考视频，已按 input 档走 input-media）。
+  // nsfw_check 只写了 false 不产生审核费，不登记（false 已单独放行）；web_search 由价目行 unquotableFlags 管（开了不报价）。
+  'seedance-2-6': new Set(['image_with_roles', 'output_format', 'return_last_frame', 'omni_reference_task_type']),
   // 2026-12-19 核对官方 URL：electron/shared/modelArchetypes/seedream5Pro.ts:47
   // /en/api-reference/images/seedream-5-0-pro/generation.md — jpeg / png 不改档价，仅关闭审核时明确无审核费。
   'seedream-5-0-pro': new Set(['output_format']),
+  // 2026-12-20 核 /images/seedream-5-5/generation.md，输出像素档和输入张数计价。
+  'seedream-5-5': new Set(['output_format']),
+  // /images/flux-3-image{,-klein}/generation.md 的 Resolution and billing：只按 resolution 逐张计费。
+  'flux-3-image': new Set(['grounding']),
+  'flux-3-image-klein': new Set(['steps', 'output_format']),
+  // /images/gemini-nano-banana-3/generation.md：Ext 按分辨率逐张计费，搜索开关单独查价。
+  'gemini-nano-banana-3-ext': new Set(['output_format', 'thinking_level']),
   // 计费说明：complexity 无单独费用；output_format (png/jpeg/webp 静态图) 与 moderation (low/auto) 不在 size_quality_token_formula 计费因子里。
   'gpt-image-2.6-flare': new Set(['complexity', 'output_format', 'moderation']),
   'gpt-image-2.6-sunburst': new Set(['complexity', 'output_format', 'moderation']),
 }
-/** 已知键里「可能改价或文档没说清、约价还不会处理」的：带它就不报价（保守，宁可不报也不报错价）。每个键写理由。 */
+/** 尚未核清计费方式的键。禁止常规报价，能确认基础输出档的请求只供粗估。 */
 export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
+  generation_type: '除已核官方计费说明的模型外，未明写是否影响计费（仅作粗估）',
+  omni_reference_task_type: '改变计费秒数或触发输入档（edit / extend / reference），除已明写同价模型外仅作粗估',
+  audio_setting: '声音来源选项，文档未明写是否改价（origin 需带参考视频），仅作粗估',
   output_format: '除已核计费页的模型外未核过各模型输出格式是否改价',
   nsfw_check: '计费文档说不清开启后审核费：只有 false 不调用审核接口（priceQueryFromFinalRequest 里单独放行）；已核模型已按模型登记',
   return_last_frame: '除已核模型外未核过计费页',
-  mode: 'std / pro 档位，约价查询不会读它，计费页未核过',
+  mode: 'std / pro 档位仅用于匹配公开参考价',
   grounding: '联网检索开关，计费页未核过',
   steps: '采样步数，计费页未核过',
-  source_task_id: '重生成来源任务，按来源任务计费，约价不会处理',
+  source_task_id: '来源任务未说明时长。再生成变换有独立计价行时只用它定位来源',
   background: '图片只有 auto 才不改价（priceQueryFromFinalRequest 里单独放行），其余值会改价',
   draft: '已声明的样片由 sampleBillingRequest 投影到父行，其他带 draft 的请求体不报价',
   draft_task_id: '样片转成片：按 token 单价结算（priceQueryFromFinalRequest 单独认这个键，给 token 原因），不进约价查询',
@@ -73,7 +101,7 @@ export const PRICE_UNQUOTABLE_KEYS: Readonly<Record<string, string>> = {
   markup_url: '涂抹标注叠加层可能额外产生文本 token 消耗',
 }
 
-/** 请求体里带视频 / 音频参考的键（带了就是「带参考媒体」：价目只公开输出部分，不进查询的数）。 */
+/** 视频和音频参考只设置 hasVideoInput，不计入图片张数。 */
 const PRICE_MEDIA_INPUT_KEYS: ReadonlySet<string> = new Set([
   'video_url', 'video_urls', 'reference_video', 'reference_video_urls',
   'audio_url', 'audio_urls', 'reference_audio', 'reference_audio_url', 'reference_audio_urls',
@@ -86,11 +114,11 @@ const CONTENT_MEDIA_TYPES = new Set(['video_url', 'input_video', 'video', 'audio
 /** 约价怎么对待一个请求体的键。unclassified = 没人登记过，目录新加了键会落到这里。 */
 export type PriceKeyClass = 'query' | 'ignored' | 'unquotable' | 'unclassified'
 export function classifyPriceKey(wireModel: string, key: string, snapshot?: VendorPriceSnapshot | null): PriceKeyClass {
-  if (PRICE_QUERY_KEYS.has(key)) return 'query'
+  if (PRICE_QUERY_KEYS.has(key) || PRICE_MEDIA_INPUT_KEYS.has(key)) return 'query'
   if (PRICE_IGNORED_KEYS.has(key)
       || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)
       || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
-  const row = snapshot?.models[wireModel]
+  const row = snapshot?.models[snapshotModelId(snapshot, wireModel)]
   if (row?.billing === 'per-unit' && (key in (row.flagSurcharges ?? {}) || row.unquotableFlags?.includes(key))) {
     return 'query'
   }
@@ -135,9 +163,12 @@ export type FinalPriceRequest = {
   builtinVendor: string
   kind: 'image' | 'video'
   model: Model
+  /** 计价身份通常为线上型号。再生成的报文沿用父型号，计价仍认操作自己的行。 */
+  modelId: string
   request: TaskRequest
   /** 渲染好、并经 `requestShape.allowedTransforms` 允许的变换规范化后的请求体。 */
   body: Record<string, unknown>
+  roughOnlyTransform?: true
 }
 
 /**
@@ -226,7 +257,8 @@ export function renderSelectionForSnapshot(
   if (!selection.filled) return { reason: 'auto-param' }
   const shape: SnapshotRequestShape = snapshot.requestShape ?? {}
   const transform = operation.request_transform
-  if (transform && !(shape.allowedTransforms ?? []).includes(transform)) return null
+  const roughOnlyTransform = transform && shape.roughOnlyTransforms?.includes(transform)
+  if (transform && !roughOnlyTransform && !shape.allowedTransforms?.includes(transform)) return null
   if (!URL.canParse(vendor.baseUrlHint || '')) return null
   const rendered = renderSelection(selection)
   // 模板渲染不出来：这次的选项还凑不成一次可问价的请求。
@@ -243,7 +275,10 @@ export function renderSelectionForSnapshot(
       ? applyRequestTransformSync(transform, rendered.body, { baseUrl: vendor.baseUrlHint ?? '', request })
       : rendered.body
     if (!isJsonRecord(body) || typeof body.model !== 'string' || !body.model.trim()) return { reason: 'not-listed' }
-    return { vendorKey, builtinVendor, kind, model, request, body }
+    // 两种来源共用模板。按源文件提交时，最终报文里已经没有任务号。
+    const modelId = isJsonRecord(operation.body) && 'source_task_id' in operation.body ? model.modelKey : body.model
+    if (modelId !== body.model && (!transform || !snapshot.models[modelId])) return { reason: 'not-listed' }
+    return { vendorKey, builtinVendor, kind, model, modelId, request, body, ...(roughOnlyTransform ? { roughOnlyTransform: true } : {}) }
   } catch {
     // 模板渲染不出来：这次的选项还凑不成一次可问价的请求。
     return { reason: 'auto-param' }
@@ -268,28 +303,54 @@ export function renderFinalPriceRequest(
   return renderSelectionForSnapshot(selection, resolvedSnapshot)
 }
 
+/** 只有省略数量才表示一份。损坏的数量在常规和粗估路径都不得转成一。 */
+function priceOutputCount(body: Record<string, unknown>): number {
+  const raw = body.n === undefined ? body.count : body.n
+  if (raw === undefined) return 1
+  return typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN
+}
+
+/** 未渲染的参数只可用于有明确粗估档的行，不能据此生成正式报价。 */
+type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'modelId' | 'kind' | 'body'>
+
 /**
  * 能报价的请求：文生图 / 文生视频、图生视频（带参考图）、改图（带输入图），以及图层分离。
- * 带输入媒体的请求照样去问价目（价目主人按模型决定是「下限」还是 `input-media`），这里只负责把最终请求体读成询价；
- * 读不成询价的（带了没核过计费的键、模板认不出）给 `not-listed`，草稿没填全给 `auto-param`。
+ * 输入图张数和音视频标记交给快照决定档位。仅可粗估的选项随询价标记，无法解析的字段给 `not-listed`。
  */
-export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
-  const { vendorKey, builtinVendor, kind, model, request, body } = final
+export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
+  const { vendorKey, modelId, kind, body } = final
+  const rendered = 'model' in final ? final : null
   const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
-  // 只有「会进查询」或「核过不改价」的键放行；没登记的键（含 unquotable / unclassified）价目里没有对应项。
+  // 常规报价只允许「会进查询」或「核过不改价」的键。
   // 样片转成片（请求体带样片号）：按 token 单价结算，用量出完才知道。
   if (typeof body.draft_task_id === 'string' && body.draft_task_id.trim()) return { reason: 'token' }
-  const wireModel = body.model as string
-  const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(wireModel, key, resolvedSnapshot))
-    || PRICE_MEDIA_INPUT_KEYS.has(key)
+  const quotable = (key: string) => ['query', 'ignored'].includes(classifyPriceKey(modelId, key, resolvedSnapshot))
+    || (key === 'source_task_id' && rendered !== null && modelId !== body.model)
     || (key === 'background' && kind === 'image' && body.background === 'auto')
     || (key === 'nsfw_check' && body.nsfw_check === false)
-  if (!Object.keys(body).every(quotable)) return { reason: 'not-listed' }
+  const row = resolvedSnapshot && resolvedSnapshot.models[snapshotModelId(resolvedSnapshot, modelId)]
+  const roughOnly = (row?.billing === 'tiered' || row?.billing === 'token') && row.roughEstimate
+  if (!rendered && !roughOnly) return { reason: 'not-listed' }
+  const unsupported = Object.keys(body).filter(key => !quotable(key))
+  // 仅识别过的输出选项可以按基础档粗估，未知键、审核费和无法解析的输入仍不进入常规报价。
+  const assumedOptions = unsupported.length > 0 && row?.billing === 'per-unit'
+    && (rendered?.request.kind === 'text_to_image' || rendered?.request.kind === 'text_to_video' || rendered?.request.kind === 'image_to_video')
+    && unsupported.every(key => key !== 'nsfw_check' && key !== 'draft' && classifyPriceKey(modelId, key, resolvedSnapshot) === 'unquotable')
+  if (unsupported.length && !assumedOptions && !roughOnly) return { reason: 'not-listed' }
 
   const imageUrls = body.image_urls
   if (imageUrls !== undefined && !Array.isArray(imageUrls)) return { reason: 'not-listed' }
   const images = body.images
   if (images !== undefined && !Array.isArray(images)) return { reason: 'not-listed' }
+  // apimartVideos 的共用模板按模式择一发送帧、角色图或 image_urls。最终报文若有多组，按实发张数累加。
+  let frameCount = 0
+  for (const frame of [body.first_frame_image, body.last_frame_image]) {
+    if (frame == null || frame === '') continue
+    if (typeof frame !== 'string') return { reason: 'not-listed' }
+    frameCount += 1
+  }
+  const roleImages = body.image_with_roles
+  if (roleImages != null && !Array.isArray(roleImages)) return { reason: 'not-listed' }
 
   let contentImages = 0
   let contentMedia = false
@@ -313,23 +374,28 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: 
   }
   const referenceCount = (Array.isArray(imageUrls) ? imageUrls.length : 0)
     + (Array.isArray(images) ? images.length : 0)
+    + frameCount
+    + (Array.isArray(roleImages) ? roleImages.length : 0)
     + contentImages
 
   const layerMax = layerSplitMaxImages(body)
   if (layerMax === null) return { reason: 'not-listed' }
-  const count = Number(body.n ?? body.count ?? 1)
+  const count = priceOutputCount(body)
   if (!Number.isSafeInteger(count) || count < 1) return { reason: 'auto-param' }
-  const archetype = kind === 'video' && body.duration == null
-    ? resolveModelArchetype(model, { variant: every => variantFromRequestExtras(every, request.extras, model.modelKey) })
+  const archetype = rendered && kind === 'video' && body.duration == null
+    ? resolveModelArchetype(rendered.model, { variant: every => variantFromRequestExtras(every, rendered.request.extras, rendered.model.modelKey) })
     : null
-  const channelFacts = archetype ? projectChannelFacts(archetype, builtinVendor) : null
-  const duration = body.duration ?? channelFacts?.fixedOutput?.durationSeconds
-  const durationSec = duration == null ? undefined : Number(duration)
+  const channelFacts = archetype && rendered ? projectChannelFacts(archetype, rendered.builtinVendor) : null
+  const defaults = rendered && row?.billing === 'per-unit' ? row : undefined
+  const duration = body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration
+  const resolution = body.resolution === undefined
+    ? (roughOnly ? body.mode : defaults?.defaultResolution)
+    : body.resolution
+  const durationSec = duration == null || duration === 'auto' || Number(duration) === -1 ? undefined : Number(duration)
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
   const audio = body.generate_audio ?? body.audio
   if (audio != null && typeof audio !== 'boolean') return { reason: 'not-listed' }
 
-  const row = resolvedSnapshot?.models[wireModel]
   const declaredFlagKeys = row?.billing === 'per-unit'
     ? new Set([...Object.keys(row.flagSurcharges ?? {}), ...(row.unquotableFlags ?? [])])
     : new Set<string>()
@@ -342,10 +408,11 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: 
 
   return {
     query: {
-      vendorKey, modelId: wireModel, kind, count, durationSec,
+      vendorKey, modelId, kind, count, durationSec,
       size: typeof body.size === 'string' ? body.size : undefined,
       quality: typeof body.quality === 'string' ? body.quality : undefined,
-      resolution: typeof body.resolution === 'string' ? body.resolution : undefined,
+      resolution: typeof resolution === 'string' ? resolution : undefined,
+      ...(assumedOptions || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
       hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
       ...(Object.keys(flags).length > 0 ? { flags } : {}),

@@ -7,9 +7,9 @@
 import React from 'react'
 
 /** disabled + disabledReason：此刻点不了、为什么（例如窄窗档里的「停靠」）。 */
-export type AgentPanelHeaderSlotMenuItem = { id: string; label: string; onSelect: () => void; disabled?: boolean; disabledReason?: string }
+type AgentPanelHeaderSlotMenuItem = { id: string; label: string; onSelect: () => void; disabled?: boolean; disabledReason?: string }
 
-export type AgentPanelDockDragHint = {
+type AgentPanelDockDragHint = {
   text: string
   dismissLabel: string
   onDismiss: () => void
@@ -35,7 +35,7 @@ export const AgentPanelHeaderSlotContext = React.createContext<AgentPanelHeaderS
 /** 头部宽度低于这个数，历史与形态切换收进「⋯」（品牌 + Context 环 + ⋯ 仍放得下）。 */
 export const AGENT_HEADER_COMPACT_WIDTH = 340
 
-export const DOCK_HEADER_DRAG_HINT_SEEN_KEY = 'nomi:shell-agent-dock-drag-hint-seen:v1'
+const DOCK_HEADER_DRAG_HINT_SEEN_KEY = 'nomi:shell-agent-dock-drag-hint-seen:v1'
 let dockDragHintSeenFallback = false
 
 export function hasSeenDockDragHint(): boolean {

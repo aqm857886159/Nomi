@@ -45,7 +45,7 @@ export type WorkspaceRepositoryDeps = {
   defaultProjectsRoot: string;
 };
 
-export type WorkspaceProjectDiagnosticStatus =
+type WorkspaceProjectDiagnosticStatus =
   | "ok"
   | "not-registered"
   | "missing-folder"
@@ -109,7 +109,7 @@ export function recoverWorkspaceProject(projectId: string, deps: WorkspaceReposi
   return normalizeWorkspaceProjectRecord({ ...recovered, lastKnownRootPath: diagnostic.rootPath });
 }
 
-export type { WorkspaceProjectSource } from "./workspaceTypes";
+
 
 export type WorkspaceProjectSummary = Omit<WorkspaceProjectRecordV2, "payload"> & {
   rootPath: string;
@@ -129,7 +129,7 @@ export type WorkspaceProjectSummary = Omit<WorkspaceProjectRecordV2, "payload"> 
   unreadableReason?: WorkspaceProjectUnreadableReason;
 };
 
-export type WorkspaceProjectUnreadableReason = "outside-workspace" | "unreadable";
+type WorkspaceProjectUnreadableReason = "outside-workspace" | "unreadable";
 
 function persistedProjectSource(entry: RecentWorkspaceEntry): WorkspaceProjectSource {
   return entry.source === "native" && entry.nativeRootPath ? "native" : "folder";

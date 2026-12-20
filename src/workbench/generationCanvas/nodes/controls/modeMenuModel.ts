@@ -219,7 +219,7 @@ function resolveClashes(listed: readonly ArchetypeMode[], shapes: readonly ModeD
 }
 
 /** 全产品四个统一叫法的 i18n key（方式格、菜单、行尾「已改成…」、空节点快捷入口共用）。 */
-export function modeKindNameKey(kind: Exclude<ModeDisplayKind, 'other'>): string {
+function modeKindNameKey(kind: Exclude<ModeDisplayKind, 'other'>): string {
   return `${KEY}.name.${kind}`
 }
 

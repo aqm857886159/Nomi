@@ -90,6 +90,11 @@ const H3_REGENERATION_CREATE_OP: HttpOperation = {
 const SEEDANCE_2_5_EXTRA_BODY = { return_last_frame: RETURN_LAST_FRAME, watermark: WATERMARK, output_format: "{{request.params.output_format}}", nsfw_check: "{{request.params.nsfw_check}}" };
 const SEEDANCE_2_5_T2V_BODY = { ...SEEDANCE_T2V_BODY, ...SEEDANCE_2_5_EXTRA_BODY };
 const SEEDANCE_2_5_I2V_BODY = { ...SEEDANCE_I2V_BODY, ...SEEDANCE_2_5_EXTRA_BODY, omni_reference_task_type: "{{request.params.omni_reference_task_type}}" };
+// Seedance 2.6（docs.apimart.ai/en/api-reference/videos/seedance-2-6/generation.md，2026-12-20 取）：键和 2.5 相同，多一个 web_search 布尔。
+// 另起常量，不往 2.5 共用的那份里加键（2.5 发了 web_search 是没核过的键）。
+const SEEDANCE_2_6_EXTRA_BODY = { ...SEEDANCE_2_5_EXTRA_BODY, web_search: "{{request.params.web_search}}" };
+const SEEDANCE_2_6_T2V_BODY = { ...SEEDANCE_T2V_BODY, ...SEEDANCE_2_6_EXTRA_BODY };
+const SEEDANCE_2_6_I2V_BODY = { ...SEEDANCE_I2V_BODY, ...SEEDANCE_2_6_EXTRA_BODY, omni_reference_task_type: "{{request.params.omni_reference_task_type}}" };
 
 // Seedance 2.5 样片转成片（docs.apimart.ai/en/api-reference/videos/seedance-2-5/generation，2026-11-26 取）：
 // 「draft_task_id: Generate a 1080p final video from a completed draft」，继承字段「do not resend」「even identical values return 400」
@@ -227,6 +232,13 @@ export const APIMART_VIDEO_MODELS: ApimartVideoModel[] = [
     }),
     { id: "seed-apimart-seedance-2.5-apimart-sample-final-text_to_video", taskKind: "text_to_video", modeId: SAMPLE_FINAL_MODE_ID, name: "Seedance 2.5（样片模式） · 出高清", create: SEEDANCE_2_5_SAMPLE_FINAL_CREATE_OP },
   ),
+  // Seedance 2.6（2026-12-20 整页对齐官方页，能力表 docs/models/capabilities/seedance-2-6.md）：方式与参考同 2.5；
+  // 目录键 = 线上名 seedance-2-6（文档：带点的 seedance-2.6 不支持），不经名字转换；没有样片行（文档：draft 400）。
+  videoModel({
+    modelKey: "seedance-2-6", labelZh: "Seedance 2.6", archetypeId: "seedance-2-6-apimart",
+    t2vBody: SEEDANCE_2_6_T2V_BODY,
+    i2vBody: SEEDANCE_2_6_I2V_BODY,
+  }),
   videoModel({
     modelKey: "MiniMax-H3", labelZh: "MiniMax H3", archetypeId: "minimax-h3-apimart",
     requestTransform: "apimart-minimax-h3",
@@ -305,6 +317,16 @@ export const APIMART_VIDEO_MODELS: ApimartVideoModel[] = [
       omni_reference_task_type: "{{request.params.omni_reference_task_type}}", audio_setting: "{{request.params.audio_setting}}", nsfw_check: "{{request.params.nsfw_check}}",
     },
     paramMap: OPTIONAL_ASPECT_PARAM_MAP,
+  }),
+  // 可灵 4.5 Preview（2026-12-20 整页对齐官方页，能力表 docs/models/capabilities/kling-v4-5-preview.md）：文生 + 图生（首帧，可带尾帧）。
+  // 比例只文生发（6 档无 auto，图生传了 400）；首帧 / 尾帧用 first_frame_image / last_frame_image（image_urls、image_with_roles 是同一件事，不混发）。
+  videoModel({
+    modelKey: "kling-v4.5-preview", labelZh: "可灵 4.5 Preview", archetypeId: "kling-v4.5-preview",
+    t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, nsfw_check: "{{request.params.nsfw_check}}" },
+    i2vBody: {
+      resolution: RESOLUTION, duration: DURATION, first_frame_image: FIRST_FRAME_IMAGE, last_frame_image: LAST_FRAME_IMAGE,
+      nsfw_check: "{{request.params.nsfw_check}}",
+    },
   }),
   // MiniMax H3-Max（2026-11-12 照官方页 videos/minimax-h3/max 整页对账，含多模态参考方式 ref）：与 fal 共用 minimax-h3-max 档案（槽键就是标准帧键
   // first_frame_image / last_frame_image，fal 那边的 mapping 把它们写进自己的 image_url / end_image_url）；清晰度 480P / 768P / 1080P，水印不声明（1080P 必须不发）。

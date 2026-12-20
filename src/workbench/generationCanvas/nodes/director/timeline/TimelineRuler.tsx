@@ -10,7 +10,7 @@ import React, { type JSX } from 'react'
 import { DIRECTOR_FPS, DIRECTOR_MAX_DURATION_SECONDS } from '../model/timeGrid'
 import type { TimelineViewport } from './useTimelineViewport'
 
-export const RULER_HEIGHT = 28
+const RULER_HEIGHT = 28
 const FRAME = 1 / DIRECTOR_FPS
 // 步长表
 const TICK_STEPS = [FRAME / 4, FRAME / 2, FRAME, 2 * FRAME, 3 * FRAME, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60]

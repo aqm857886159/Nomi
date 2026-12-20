@@ -235,8 +235,20 @@ describe('MCP surface collapse · equivalence-anchor mapping table', () => {
       .toEqual({ method: 'model.onboarding.setup', params: { action: 'submit_declaration', declaration: '{}' } })
     expect(route('nomi_try_model', { vendorKey: 'relay', modelKey: 'm-1' }))
       .toEqual({ method: 'model.onboarding.try', params: { vendorKey: 'relay', modelKey: 'm-1' } })
-    expect(route('nomi_remove_provider', { vendorKey: 'relay', ifUnchanged: 'models-0' }))
-      .toEqual({ method: 'model.onboarding.remove', params: { vendorKey: 'relay', ifUnchanged: 'models-0' } })
+    const removal = tool('nomi_remove_provider')
+    const base = { vendorKey: 'relay', ifUnchanged: 'models-0' }
+    expect(removal.inputSchema).toMatchObject({
+      type: 'object', properties: { target: { enum: ['models', 'connection'] } },
+      required: expect.arrayContaining(['target', 'vendorKey', 'ifUnchanged']), additionalProperties: false,
+    })
+    expect(removal.inputSchema).not.toHaveProperty('anyOf')
+    for (const params of [{ ...base, target: 'connection' }, { ...base, target: 'models', modelKeys: ['demo'] }]) {
+      expect(route(removal.name, params)).toEqual({ method: 'model.onboarding.remove', params })
+    }
+    for (const invalid of [base, { ...base, target: 'models' }, { ...base, target: 'connection', modelKeys: ['demo'] },
+      { ...base, target: 'models', modelKeys: ['demo', 'bad\n'] }, { ...base, target: 'connection', vendorKey: '\trelay' }]) {
+      expect(() => removal.build(invalid)).toThrow()
+    }
     const setup = MCP_TOOL_RESOLVER.resolve('nomi_model_setup')!
     expect((setup.inputSchema as unknown as { properties: { action: { enum: string[] } } }).properties.action.enum)
       .toEqual(['cancel', 'connect_provider', 'set_key', 'show_models', 'submit_declaration'])

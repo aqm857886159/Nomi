@@ -9,7 +9,7 @@ import {
 } from './core'
 import { dispatchAssetImport } from './assetImportRoute'
 import { readProjectDocument, writeProjectDocument } from './documentSurface'
-import { documentWriteSemanticInputSchema } from '../shared/agentCapabilities/documentWrite'
+import { bindDocumentWrite } from '../shared/agentCapabilities/documentWrite'
 import { listSkillSummariesForMcp, readSkillContentForMcp, readSkillRecords, type SkillMcpAccess } from '../skills/skillStore'
 import type { ProductionRunService } from '../productionRun/productionRunService'
 import type { ProjectGateway } from './gateway'
@@ -51,6 +51,8 @@ const readIntegrationSession = (sessions: IntegrationSessionService, sessionId: 
  */
 export type DispatchContext = {
   signal?: AbortSignal
+  /** Only the GUI host supplies a trusted, untimed decision channel. */
+  requestRendererDecision?: (op: string, payload: unknown) => Promise<unknown>
   runTask: RunTaskFn
   fetchTaskResult?: FetchTaskResultFn
   makeGateway: (projectId: string) => ProjectGateway
@@ -187,7 +189,7 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     case 'document.write': {
       const lease = await leasedProject(effectiveCtx, params, 'document:write')
       throwIfRequestAborted(signal)
-      const input = documentWriteSemanticInputSchema.parse({ operation: params.operation, content: params.content })
+      const { input } = bindDocumentWrite({ operation: params.operation, content: params.content }, null)
       return writeProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, input.operation, input.content)
     }
     case 'transcript.read': {
@@ -237,6 +239,8 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
       if (ctx.origin?.host === 'external' || !ctx.origin?.host) throw new RpcError('Signed client identity is required', 403)
       return dispatchModelOnboarding(method, params, {
         owner: ctx.origin.host,
+        requestRendererDecision: ctx.requestRendererDecision,
+        signal,
         ...(ctx.integrationSessions ? { sessions: ctx.integrationSessions } : {}),
         ...(ctx.openCredentialsInNomi ? { openCredentialsInNomi: ctx.openCredentialsInNomi } : {}),
         runTask: ctx.runTask,
