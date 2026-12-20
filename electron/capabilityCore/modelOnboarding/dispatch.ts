@@ -337,7 +337,7 @@ function cancelSetup(deps: OnboardingDispatchDeps, args: Record<string, unknown>
 
 // ── remove ──────────────────────────────────────────────────────────────────────────
 
-export function removeProvider(args: Record<string, unknown>): OnboardingResult | OnboardingFailure {
+function removeProvider(args: Record<string, unknown>): OnboardingResult | OnboardingFailure {
   const vendorKey = text(args.vendorKey);
   const modelKeys = Array.isArray(args.modelKeys) ? args.modelKeys.map((key) => text(key)).filter(Boolean) : [];
   const expected = text(args.ifUnchanged);

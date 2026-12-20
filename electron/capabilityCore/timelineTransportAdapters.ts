@@ -90,7 +90,7 @@ export type PreparedTimelineWrite = Readonly<{
   invocation: VerifiedCapabilityInvocation<TimelineWriteInput, TimelineTarget>;
 }>;
 
-export type TimelineWriteApprovalAuthority = Readonly<{
+type TimelineWriteApprovalAuthority = Readonly<{
   receiptProposalId: string;
   approvalId: string;
   actionHash: string;

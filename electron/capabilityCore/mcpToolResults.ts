@@ -31,7 +31,7 @@ import {
 
 export { sanitizeArtifactResource } from "./mcpToolResultsArtifact";
 export { buildToolErrorOutcome } from "./mcpToolErrorResults";
-export { buildCanonicalMcpToolResult, type CanonicalMcpToolResult } from "./mcpCanonicalToolResult";
+export { buildCanonicalMcpToolResult } from "./mcpCanonicalToolResult";
 export { buildProgressStartMessage } from "./mcpToolResultsProgress";
 export type { ResultLocale, ToolOutcome } from "./mcpToolResultsFormat";
 

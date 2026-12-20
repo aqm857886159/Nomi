@@ -35,17 +35,17 @@ import { buildCanonicalMcpToolResult, type CanonicalMcpToolResult } from "./mcpC
 import { emitMcpToolCatalogChanged } from "./mcpToolCatalogChanges";
 
 type AnyCapabilityContract = CapabilityContract<unknown, unknown>;
-export type McpCapabilityAuthority = {
+type McpCapabilityAuthority = {
   readonly kind: "project_session";
   readonly requiredScope: string;
 };
 
-export type McpCapabilityPortBinding = {
+type McpCapabilityPortBinding = {
   readonly kind: AnyCapabilityContract["execution"]["port"];
   readonly access: "read" | "write" | "paid";
 };
 
-export type McpCapabilityCall = {
+type McpCapabilityCall = {
   readonly semanticInput: unknown;
   readonly transport: Record<string, unknown>;
 };

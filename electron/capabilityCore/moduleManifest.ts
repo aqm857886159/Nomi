@@ -49,7 +49,7 @@ const providerProfileSchema = z.object({
   models: z.array(modelProfileSchema).min(1),
 }).strict();
 
-export const moduleManifestSchema = z.object({
+const moduleManifestSchema = z.object({
   moduleId: z.string().trim().min(1),
   version: z.string().trim().min(1),
   inputKinds: z.array(z.string().trim().min(1)).min(1),
@@ -65,7 +65,6 @@ export const moduleManifestSchema = z.object({
 }).strict();
 
 export type ParameterField = z.infer<typeof parameterFieldSchema>;
-export type ProviderRecoveryCapabilities = z.infer<typeof recoveryCapabilitiesSchema>;
 export type ModelProfile = z.infer<typeof modelProfileSchema>;
 export type ProviderProfile = z.infer<typeof providerProfileSchema>;
 export type ModuleManifest = z.infer<typeof moduleManifestSchema>;

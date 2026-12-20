@@ -66,7 +66,7 @@ function projectToolsList(locale: ResultLocale) {
   })
 }
 
-export function buildSkillResources(skills: readonly SkillSummaryFrame[]): Array<Record<string, string>> {
+function buildSkillResources(skills: readonly SkillSummaryFrame[]): Array<Record<string, string>> {
   return skills.flatMap(skill => {
     const uri = skillResourceUri(skill)
     return uri ? [{ uri, name: skill.name, description: skill.description, mimeType: skillFileMimeType('SKILL.md') }] : []
