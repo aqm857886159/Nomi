@@ -1,47 +1,140 @@
 {
   "version": "0.25.1",
   "releasedAt": "2026-12-21",
-  "preview": true,
   "hero": {
     "media": {
       "kind": "video",
-      "src": "v0.25.1/turn.mp4",
-      "poster": "v0.25.1/turn.webp",
+      "src": "v0.25.1/hero.mp4",
+      "poster": "v0.25.1/hero.webp",
       "aspectRatio": "16/9",
-      "alt": { "zh": "剪出的三秒镜头里，黄雨衣女孩举着手电转过头", "en": "A three-second cut of a woman in a yellow raincoat turning with a flashlight" }
+      "alt": {
+        "zh": "Nomi 生成画布演示：从故事分镜一路排布到节点生成与预览时间轴",
+        "en": "Nomi canvas walkthrough from storyboard to node generation and preview timeline"
+      }
     },
-    "zh": { "badge": "画布剪辑", "headline": "在画布上，剪出她回头的那一刻", "summary": "拖动两端留下这三秒，再把几个版本并排放，挑出最有戏的一镜。" },
-    "en": { "badge": "Canvas editing", "headline": "Cut right to the turn", "summary": "Trim the shot to these three seconds, then compare takes side by side on the canvas." },
-    "action": { "kind": "open-canvas", "target": "generation", "label": { "zh": "立即体验", "en": "Try it now" } }
+    "zh": {
+      "badge": "v0.25.1",
+      "headline": "升级体验焕新，首屏出图更快更稳",
+      "summary": "新增可灵 4.5 Preview、Seedance 2.6 与自动时长约价，解除首次生图冷启动阻塞，并重做了更新与新版本亮点展示。"
+    },
+    "en": {
+      "badge": "v0.25.1",
+      "headline": "A fresher update flow and faster first generation",
+      "summary": "Adds Kling 4.5 Preview, Seedance 2.6 and auto-duration estimates, removes cold-path first-generation stalls, and upgrades What's New."
+    },
+    "action": {
+      "kind": "open-canvas",
+      "target": "generation",
+      "label": { "zh": "打开画布体验", "en": "Try on canvas" }
+    }
   },
   "highlights": [
     {
       "media": {
-        "kind": "video",
-        "src": "v0.25.1/trim.mp4",
-        "poster": "v0.25.1/trim.webp",
-        "aspectRatio": "16/9",
-        "alt": { "zh": "移动胶片上的起点，剪掉进门的两秒", "en": "Moving the start handle past the first two seconds of the entrance" }
+        "kind": "image",
+        "src": "v0.25.1/{locale}/models-video.webp",
+        "aspectRatio": "16/10",
+        "alt": {
+          "zh": "Nomi 画布视频节点展示新视频模型与发送键旁约价",
+          "en": "Nomi canvas video node showing new video models and send-button estimates"
+        }
       },
-      "zh": { "badge": "剪辑演示", "headline": "剪短镜头，保留原片", "summary": "新片段就在原片旁边，随时可以重剪。" },
-      "en": { "badge": "Trim demo", "headline": "Trim without losing the original", "summary": "Your cut lands beside the original take." },
-      "action": { "kind": "open-canvas", "target": "generation", "label": { "zh": "试剪片段", "en": "Trim a clip" } }
+      "zh": {
+        "badge": "新模型",
+        "headline": "可灵 4.5 Preview、Seedance 2.6 与自动时长",
+        "summary": "新视频模型按公开价目给出约价；支持自动时长的模型按官方上限清晰标注估算，带首尾帧的可灵 4.0 也能估价。"
+      },
+      "en": {
+        "badge": "Models",
+        "headline": "Kling 4.5 Preview, Seedance 2.6 & auto-duration",
+        "summary": "New video models display live estimates beside Send; auto-duration models show clear upper-bound pricing, and framed Kling 4.0 now quotes too."
+      },
+      "action": {
+        "kind": "open-canvas",
+        "target": "generation",
+        "label": { "zh": "去画布选用", "en": "Open canvas" }
+      }
     },
     {
       "media": {
         "kind": "image",
-        "src": "v0.24.0/{locale}/node-versions.png",
-        "aspectRatio": "16/9",
-        "alt": { "zh": "同一镜头的历史版本在节点旁并排展开", "en": "Earlier takes displayed next to their original node" }
+        "src": "v0.25.1/{locale}/canvas-stability.webp",
+        "aspectRatio": "16/10",
+        "alt": {
+          "zh": "Nomi 创作画布与多镜头工作区，界面清爽无遮挡",
+          "en": "Nomi creation canvas and multi-shot workspace with clear bottom docks"
+        }
       },
-      "zh": { "badge": "版本对比", "headline": "并排挑出最佳一镜", "summary": "点开版本角标，选中喜欢的画面设为主图。" },
-      "en": { "badge": "Versions", "headline": "Compare takes side by side", "summary": "Open the version badge and pick your favorite." },
-      "action": { "kind": "open-docs", "target": "handbook", "label": { "zh": "打开手册", "en": "Open handbook" } }
+      "zh": {
+        "badge": "更快更稳",
+        "headline": "首次出图即时有反馈，画布预览更跟手",
+        "summary": "解除首次生图冷启动阻塞并即时呈现排队进度；媒体预览按 Esc 只关顶层弹层，画布拖拽零抖动，分镜与导演台弹层互不遮挡。"
+      },
+      "en": {
+        "badge": "Faster & steadier",
+        "headline": "Instant first-gen progress and smoother canvas",
+        "summary": "Eliminates cold-path startup blocking with live queued progress; Escape unwinds only the top preview layer, panning stays steady, and toolbars clear docks."
+      },
+      "action": {
+        "kind": "open-docs",
+        "target": "handbook",
+        "label": { "zh": "打开手册", "en": "Open handbook" }
+      }
     }
   ],
   "improvements": {
-    "zh": [{ "heading": "画布", "items": ["从视频里截取首帧或尾帧", "编组框带着组内镜头一起移动"] }],
-    "en": [{ "heading": "Canvas", "items": ["Capture the first or last frame of a video", "Move every shot in a group together"] }]
+    "zh": [
+      {
+        "heading": "更新展示与体验",
+        "items": [
+          "更新提示、下载中、就绪待重启与升级重开共用全新亮点展示视图，支持封面到静音循环视频、放大灯箱与「关于」重播",
+          "完整保留运行中任务防误重启保护，旧版纯文字更新说明继续兼容"
+        ]
+      },
+      {
+        "heading": "新模型与首次出图",
+        "items": [
+          "接入可灵 4.5 Preview 与 Seedance 2.6（含联网搜索开关），并补齐带首尾帧的可灵 4.0 约价",
+          "视频模型支持官方自动时长并按上限清晰标注估算",
+          "解除首次生图冷启动阻塞，点击生成立刻显示排队态与进度条"
+        ]
+      },
+      {
+        "heading": "稳定性、安全与外部助手",
+        "items": [
+          "媒体预览按 Esc 只关闭最顶层弹层不再误关版本网格，画布拖拽平移不再触发悬停抖动",
+          "分镜底部选中条自动让开停靠区，导演台弹出菜单层级更稳",
+          "优化外部助手接入指引与连接兼容性，修复示例片分镜绑定与上下文用量显示",
+          "收紧授权凭据花钱链路并统一「取消」按钮及报错文案"
+        ]
+      }
+    ],
+    "en": [
+      {
+        "heading": "Update showcase",
+        "items": [
+          "Unified showcase view across update available, downloading, ready-to-restart and post-upgrade replay with poster-to-video hero, lightbox and About replay",
+          "Preserves active-job restart guards and backward compatibility with plain feed digests"
+        ]
+      },
+      {
+        "heading": "Models & first generation",
+        "items": [
+          "Added Kling 4.5 Preview and Seedance 2.6 (with web search toggle), plus pricing estimates for framed Kling 4.0 requests",
+          "Added auto-duration video support with explicit upper-bound estimates beside Send",
+          "Removed cold-path startup blocking on first generation and added instant queued progress"
+        ]
+      },
+      {
+        "heading": "Stability, security & external assistants",
+        "items": [
+          "Escape in media preview closes only the top layer instead of the version grid, and canvas panning stays steady without hover jitter",
+          "Storyboard selection toolbars clear live bottom docks, and Director popovers stay reliably layered above modals",
+          "Improved external assistant setup guides and compatibility, plus fixed demo storyboard binding and unreported usage replies",
+          "Hardened spend-grant handling and unified cancel labels and error copy"
+        ]
+      }
+    ]
   },
   "telemetryFixes": { "zh": [], "en": [] }
 }

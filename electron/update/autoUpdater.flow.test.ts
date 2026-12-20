@@ -103,7 +103,7 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
   it("亮点元数据无 Atom 说明也会跟随同意下载的版本，首次升级后可以离线读取", async () => {
     const { call, updater } = await load();
     await call("nomi:update:check");
-    const { preview: _preview, ...showcase } = sample;
+    const showcase = sample;
     updater.emit("update-available", { version: sample.version, releaseShowcase: showcase });
     const snapshot = await call("nomi:update:snapshot");
     expect(snapshot).toMatchObject({ state: { notes: [{ showcase }] } });
