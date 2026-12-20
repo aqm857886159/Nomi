@@ -25,7 +25,7 @@ export type ExistingConnectionModel = {
   kind: BillingModelKind;
 };
 
-export type ExistingConnectionSummary = {
+type ExistingConnectionSummary = {
   vendorKey: string;
   vendorName: string;
   baseUrl: string;
@@ -53,7 +53,7 @@ export type ExistingConnectionAdapterStartInput = {
   certification: CertificationContractBinding;
 };
 
-export type PublicProviderAdapterRun = Omit<ProviderAdapterRun, "connectionFingerprint">;
+type PublicProviderAdapterRun = Omit<ProviderAdapterRun, "connectionFingerprint">;
 
 type PublicFailure = {
   ok: false;
@@ -64,7 +64,7 @@ type PublicFailure = {
   connection?: ExistingConnectionSummary;
 };
 
-export type ExistingConnectionListResult =
+type ExistingConnectionListResult =
   | { ok: true; connection: ExistingConnectionSummary; models: string[]; partial?: boolean }
   | PublicFailure;
 

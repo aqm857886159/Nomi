@@ -4,7 +4,7 @@ import { MEDIA_TYPES, resolveContentType, type MediaKind } from "../assets/media
 import { isBrowserCaptureAssetKind } from "../assets/assetPaths";
 import { isStoredAssetPreviewPath } from "../assets/assetPreview";
 
-export type WorkspaceFileKind = "directory" | "text" | "image" | "video" | "audio" | "document" | "file";
+type WorkspaceFileKind = "directory" | "text" | "image" | "video" | "audio" | "document" | "file";
 
 export type WorkspaceFileNode = {
   id: string;

@@ -484,13 +484,6 @@ export function hasWorkspaceManifest(rootPath: string): boolean {
   return fs.existsSync(workspaceProjectFile(canonicalRootPath));
 }
 
-export function readProjectJsonFileWithEmbeddedMediaSlimming(rootPath: string, filePath: string): unknown {
-  return withWorkspaceManifestTransactionSync(rootPath, (transaction) => {
-    const value = readProjectJsonInTransaction(transaction, filePath);
-    if (value === null) throw new Error(`Project JSON file does not exist: ${filePath}`);
-    return value;
-  });
-}
 
 export function readProjectJsonTopLevelFields(
   filePath: string,

@@ -91,10 +91,10 @@ function routeConflictFailure(error: DeclaredRouteConflictError): OnboardingFail
       {
         id: "replace_model",
         needsUserConfirmation: true,
-        summary: `Delete ${modelKeys.join(", ")} from ${vendorKey}, then submit this same card. The connection, its saved key and its other models stay. Every route and capability listed in conflicts is deleted for good, including anything the user edited by hand, so show them and get a yes first.`,
+        summary: `Delete ${modelKeys.join(", ")} from ${vendorKey}, then submit this same card. The connection, its saved key and its other models stay. Every route and capability listed in conflicts is deleted for good, including anything the user edited by hand, so explain the changes and wait for confirmation in Nomi before resubmitting.`,
         steps: [
           { tool: "nomi_read", arguments: { target: "models" } },
-          { tool: "nomi_remove_provider", arguments: { vendorKey, modelKeys, ifUnchanged: "<the fingerprint that read returned>" } },
+          { tool: "nomi_remove_provider", arguments: { target: "models", vendorKey, modelKeys, ifUnchanged: "<the fingerprint that read returned>" } },
           { tool: "nomi_model_setup", arguments: { action: "submit_declaration", vendorKey, declaration } },
         ],
       },
@@ -107,7 +107,7 @@ function routeConflictFailure(error: DeclaredRouteConflictError): OnboardingFail
         ],
       },
     ],
-    nextAction: "Do not edit the card: the card is not what is wrong and no change to it can pass. Tell the user what conflicts and take one of the exits, in the order its steps are listed. replace_model deletes things for good, so it needs their yes first.",
+    nextAction: "Do not edit the card: the card is not what is wrong and no change to it can pass. Tell the user what conflicts and take one of the exits, in the order its steps are listed. replace_model deletes things for good, so proceed only after the user confirms in Nomi and removal succeeds.",
   };
 }
 

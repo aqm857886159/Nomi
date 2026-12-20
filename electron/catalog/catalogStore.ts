@@ -14,6 +14,7 @@ import {
 export { modelCatalogReadOnlyStatus, type ModelCatalogReadOnlyStatus } from "./catalogFileAccess";
 import { apiKeyDecryptStatus, credentialMaterialSaved, decryptApiKeyRecord, makeApiKeyRecordFromPlain } from "./secrets";
 import { humanizeModelKey } from "./modelLabel";
+import { applyModelDeletion } from "./modelDeletion";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { liftWholeVendorDeletion, vendorDeletedUntilKeySaved } from "./builtinOwnedFields";
 import { extractVendorExtraHeaders } from "./vendorExtraHeaders";
@@ -387,11 +388,7 @@ export function upsertModelCatalogVendor(payload: unknown): Vendor {
   });
 }
 export function deleteModelCatalogVendor(key: string): void {
-  const state = readCatalog();
-  const deleting = vendorLineageClosure(state, String(key || "").trim());
-  deleteVendorLineageAndRestore(state, key);
-  commitCatalogChange(state);
-  invalidateProviderAdapterRunsForVendors(deleting);
+  mutateCatalog((tx) => tx.deleteConnection(key, false));
 }
 /** 纯函数:把一次 apiKey upsert 应用到内存 state(原地改 state.apiKeysByVendor)。见 applyVendorUpsert 同理。 */
 function applyApiKeyUpsert(state: CatalogState, vendorKey: string, payload: unknown): void {
@@ -534,23 +531,7 @@ export function deleteModelCatalogModel(vendorKey: string, modelKey: string): vo
  * 逐行调 deleteModelCatalogModel 会是 N 次同步 read+writeAtomic 循环；这里合成一次，避免大目录时卡顿。
  */
 export function deleteModelCatalogModels(targets: Array<{ vendorKey: string; modelKey: string }>): void {
-  const list = Array.isArray(targets) ? targets : [];
-  if (list.length === 0) return;
-  const keySet = new Set(list.map((t) => `${String(t?.vendorKey ?? "")}\0${String(t?.modelKey ?? "")}`));
-  const state = readCatalog();
-  const suppressed = [...(state.suppressedBuiltinModels || [])];
-  for (const model of state.models) {
-    if (keySet.has(`${model.vendorKey}\0${model.modelKey}`) && isJsonRecord(model.meta) && typeof model.meta.catalogLifecycle === "string"
-      && !suppressed.some((row) => row.vendorKey === model.vendorKey && row.modelKey === model.modelKey)) {
-      suppressed.push({ vendorKey: model.vendorKey, modelKey: model.modelKey });
-    }
-  }
-  state.suppressedBuiltinModels = suppressed;
-  state.models = state.models.filter((model) => !keySet.has(`${model.vendorKey}\0${model.modelKey}`));
-  state.mappings = state.mappings.filter(
-    (mapping) => !mapping.modelKey || !keySet.has(`${mapping.vendorKey}\0${mapping.modelKey}`),
-  );
-  commitCatalogChange(state);
+  if (Array.isArray(targets) && targets.length) mutateCatalog((tx) => tx.deleteModels(targets));
 }
 /** 纯函数:把一次 mapping upsert 应用到内存 state(原地改 state.mappings)。见 applyVendorUpsert 同理。 */
 function applyMappingUpsert(state: CatalogState, payload: unknown): Mapping {
@@ -743,6 +724,8 @@ export type CatalogMutation = {
   upsertApiKey: (vendorKey: string, payload: unknown) => void;
   deleteApiKey: (vendorKey: string) => void;
   deleteVendor: (vendorKey: string) => void;
+  deleteConnection: (vendorKey: string, suppressBuiltin: boolean) => void;
+  deleteModels: typeof deleteModelCatalogModels;
   upsertModel: (payload: unknown) => Model;
   upsertMapping: (payload: unknown) => Mapping;
   deleteModelMappings: (vendorKey: string, modelKey: string) => void;
@@ -769,6 +752,15 @@ export function mutateCatalog<T>(fn: (tx: CatalogMutation, state: Readonly<Catal
       delete state.apiKeysByVendor[key];
       invalidateVendorValidation(state, key);
       invalidatedVendors.add(key);
+    },
+    deleteModels: (targets) => applyModelDeletion(state, targets),
+    deleteConnection: (key, suppressBuiltin) => {
+      const trimmed = String(key || "").trim();
+      vendorLineageClosure(state, trimmed).forEach((candidate) => invalidatedVendors.add(candidate));
+      if (suppressBuiltin && !state.suppressedBuiltinVendors?.includes(trimmed)) {
+        state.suppressedBuiltinVendors = [...(state.suppressedBuiltinVendors ?? []), trimmed];
+      }
+      deleteVendorLineageAndRestore(state, trimmed);
     },
     deleteVendor: (vendorKey) => {
       const key = String(vendorKey || "").trim();

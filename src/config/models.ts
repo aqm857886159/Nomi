@@ -7,7 +7,7 @@ import type { BillingModelKind } from '../workbench/api/modelCatalogApi'
 // 主进程封印合同、付费确认卡本地重算、画布确认条预估，三处必须报同一个数，
 // 所以形状与算式都只留一份（2026-09-11 收敛；此前渲染层另有一份只累加基价的算法，
 // 有规格加价时比真正要扣的少报——少报比不报更坏）。
-export type { ModelPricingSpec as ModelOptionPricingSpec, ModelPricing as ModelOptionPricing } from '../../electron/shared/contracts/shotPricingRule'
+export type {  ModelPricing as ModelOptionPricing } from '../../electron/shared/contracts/shotPricingRule'
 import type { ModelPricing as ModelOptionPricing } from '../../electron/shared/contracts/shotPricingRule'
 import type { ModelNameSource } from '../../electron/shared/modelArchetypes/modelNameSource'
 
@@ -69,7 +69,7 @@ const IMAGE_MODELS: ModelOption[] = [
   { value: 'qwen-image-plus', label: 'Qwen Image Plus', vendor: 'qwen' },
 ]
 
-export const VIDEO_MODELS: ModelOption[] = [
+const VIDEO_MODELS: ModelOption[] = [
   { value: 'veo3.1-pro', label: 'Veo 3.1 Pro', vendor: 'veo' },
   { value: 'veo3.1-fast', label: 'Veo 3.1 Fast', vendor: 'veo' },
   { value: 'veo_3_1_i2v_s_fast_fl_landscape', label: 'Veo 3.1 i2v (Fast, FL, Landscape)', vendor: 'veo' },
@@ -77,7 +77,7 @@ export const VIDEO_MODELS: ModelOption[] = [
 
 // 声音模型（apimart 同步族）：合 1 个 catalog 条目，档案两模式（配音 TTS / 转写 Whisper）经 modelEnum
 // 注入真实模型名。meta.archetypeId 指针让档案驱动模式切换 + 参数/槽（仿 HappyHorse）。
-export const AUDIO_MODELS: ModelOption[] = [
+const AUDIO_MODELS: ModelOption[] = [
   { value: 'nomi-audio', label: '声音', vendor: 'apimart', modelKey: 'nomi-audio', meta: { archetypeId: 'nomi-audio' } },
 ]
 

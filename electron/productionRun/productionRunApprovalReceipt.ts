@@ -12,7 +12,7 @@ import { isTrustDowngrade } from './productionRunTrustAuthority'
 
 export type ProjectRevisionResolver = (projectId: string) => number | undefined
 
-export type GateApprovalReceipt = { token: string; receipt: HumanApprovalReceiptV1 }
+type GateApprovalReceipt = { token: string; receipt: HumanApprovalReceiptV1 }
 
 /** A receipt is only usable while the project document it describes is current. */
 export function assertCurrentProjectRevision(

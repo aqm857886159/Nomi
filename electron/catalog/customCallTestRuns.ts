@@ -23,7 +23,7 @@ export type CustomCallTestRunInput = {
   params?: JsonRecord
 }
 
-export type CustomCallTestRunState = 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled'
+type CustomCallTestRunState = 'running' | 'cancelling' | 'succeeded' | 'failed' | 'cancelled'
 
 export type CustomCallTestRunSnapshot = {
   id: string

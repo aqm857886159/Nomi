@@ -48,7 +48,7 @@ export type NomiRenderTrack = {
   clips: NomiRenderClip[];
 };
 
-export type NomiRenderClipAudio = {
+type NomiRenderClipAudio = {
   gainDb: number;
   muted: boolean;
   fadeInFrames: number;

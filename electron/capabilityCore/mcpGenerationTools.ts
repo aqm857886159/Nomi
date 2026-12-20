@@ -64,7 +64,7 @@ export { coldstartEtaForGate, gateRowsFor };
  * resolveMethod(args)→内部路由键（SEMANTIC_GENERATION_ROUTES 据此选 capability）。
  */
 
-export type { StoryboardPlanResult } from "./mcpGenerationMultiShot";
+export type { GenerationOperationDraftShot, StoryboardPlanResult } from "./mcpGenerationMultiShot";
 export type { GenerationOperation, GenerationOperationStore } from "./generationOperationTypes";
 import type { GenerationAuthorizationPreparation, GenerationOperation } from "./generationOperationTypes";
 

@@ -16,7 +16,7 @@
 /** 上游/下游都按 API 格式的连线值判定：[nodeId, slot]。 */
 type LinkValue = [string, number]
 
-export type GraphNodeInput = {
+type GraphNodeInput = {
   class_type?: string
   inputs?: Record<string, unknown>
   _meta?: { title?: string }
@@ -24,7 +24,7 @@ export type GraphNodeInput = {
 export type GraphInput = Record<string, GraphNodeInput>
 
 /** 角色占位（与 electron 侧 WorkflowBinding 的角色字段一一对应）。 */
-export type GraphRole = 'prompt' | 'firstFrame' | 'lastFrame' | 'sourceVideo' | 'output'
+type GraphRole = 'prompt' | 'firstFrame' | 'lastFrame' | 'sourceVideo' | 'output'
 
 export type GraphBinding = {
   promptNodeId?: string
@@ -49,7 +49,7 @@ export type GraphViewNode = {
   row: number
 }
 
-export type GraphViewEdge = { from: string; to: string }
+type GraphViewEdge = { from: string; to: string }
 
 export type GraphView = {
   nodes: GraphViewNode[]

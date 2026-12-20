@@ -41,7 +41,7 @@ export function parseAntigravityModels(stdout: string): AntigravityConnectionSta
   });
 }
 
-export async function antigravityEnvironment(): Promise<NodeJS.ProcessEnv> {
+async function antigravityEnvironment(): Promise<NodeJS.ProcessEnv> {
   const [{ getProxyStatus }, { readProxyPrefs }] = await Promise.all([import("../systemProxy"), import("../proxySettings")]);
   const status = getProxyStatus(readProxyPrefs());
   const env = buildAntigravityEnv();

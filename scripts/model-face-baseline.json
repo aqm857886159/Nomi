@@ -3738,16 +3738,28 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "model.onboarding.remove",
-      "description": "Permanently delete models or a connection and its key. The user asks to remove a provider or models they no longer want. This cannot be undone and it is not how you tidy a crowded picker: use show_provider_models with visible=false to hide instead. It does not connect anything; that is connect_model_provider. vendorKey and modelKeys come from nomi_read target=models. Leave modelKeys out to delete the whole connection. ifUnchanged is the fingerprint that same read returned, so a stale plan cannot delete something else. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+      "description": "Propose deletion in Nomi. The user wants to delete specific models or an entire connection. To tidy the picker, hide models with show_provider_models. Copy vendor to vendorKey and fingerprint to ifUnchanged from nomi_read target=models. target=\"models\" requires nonempty modelKeys and keeps the connection and key. target=\"connection\" deletes the entire connection, all models and any saved key. Nothing is deleted if Nomi is closed or the user cancels or declines. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
       "effect": "irreversible",
       "effectGroups": null,
       "examples": [
         {
           "arguments": {
             "ifUnchanged": "models-7f3a",
-            "vendorKey": "old-relay"
+            "modelKeys": [
+              "demo"
+            ],
+            "target": "models",
+            "vendorKey": "relay"
           },
-          "when": "Delete a connection the user is done with:"
+          "when": "Keep the connection and key:"
+        },
+        {
+          "arguments": {
+            "ifUnchanged": "models-7f3a",
+            "target": "connection",
+            "vendorKey": "relay"
+          },
+          "when": "Delete the entire connection and saved key:"
         }
       ],
       "execution": {
@@ -3762,20 +3774,20 @@
         "mcp"
       ],
       "promptGuidelines": [
-        "Read first. Pass {\"vendorKey\":\"old-relay\",\"ifUnchanged\":\"returned fingerprint\"}. Omit modelKeys to remove the entire connection and key permanently. Nomi will not restore it.",
-        "No undo. Hide models to shorten the list."
+        "Use nomi_read target=models. target=models needs nonempty modelKeys. target=connection deletes all models and key.",
+        "Nomi asks in-app. No deletion if closed, cancelled or declined."
       ],
-      "promptSnippet": "Permanently delete models or a connection and its key.",
+      "promptSnippet": "Propose deletion in Nomi.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "ifUnchanged": {
-            "description": "Fingerprint from nomi_read. Changes block deletion.\nmaxLength=200.",
+            "description": "[for models, connection] Required. fingerprint.\nmaxLength=200.",
             "pattern": "\\S",
             "type": "string"
           },
           "modelKeys": {
-            "description": "Exact IDs. Omit to delete connection and saved key.",
+            "description": "[for models] Required. modelId[]",
             "items": {
               "description": "maxLength=160.",
               "pattern": "\\S",
@@ -3785,13 +3797,22 @@
             "minItems": 1,
             "type": "array"
           },
+          "target": {
+            "description": "Scope.",
+            "enum": [
+              "models",
+              "connection"
+            ],
+            "type": "string"
+          },
           "vendorKey": {
-            "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+            "description": "[for models, connection] Required. vendor.\nmaxLength=160.",
             "pattern": "\\S",
             "type": "string"
           }
         },
         "required": [
+          "target",
           "vendorKey",
           "ifUnchanged"
         ],

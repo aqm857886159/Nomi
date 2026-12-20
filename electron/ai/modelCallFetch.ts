@@ -37,7 +37,6 @@ export type ModelCallAttempt =
   | { kind: "http"; status: number; url: string; body: string }
   | { kind: "thrown"; reason: string }
   | { kind: "refused"; failure: VendorRequestError };
-export type ModelHttpFailure = Extract<ModelCallAttempt, { kind: "http" }>;
 
 const MAX_BODY_CHARS = 2000;
 /** SDK 自己生成的系统头（版本、平台、重试计数之类），不是凭据：不收进秘密集合（否则 "0"、"600" 这类值会把错误原话抹花）。 */
