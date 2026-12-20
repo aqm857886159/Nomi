@@ -29,7 +29,7 @@ type SubmitInput = Parameters<typeof import('../../api/taskApi').submitCanvasSho
 
 const calls = vi.hoisted(() => ({
   disk: new Map<string, unknown>(),
-  mint: vi.fn(),
+  directTask: vi.fn(),
   runTask: vi.fn(),
   submitScopeSnapshots: [] as Array<string | undefined>,
   submitScopeStamps: [] as Array<CanvasScopeStamp | undefined>,
@@ -48,7 +48,7 @@ vi.mock('../../library/localProjectStore', () => ({
 vi.mock('../../api/taskApi', async (original) => ({
   ...await original<typeof import('../../api/taskApi')>(),
   canvasResendDecide: (input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: vi.fn(async () => []),
-  mintSpendGrant: calls.mint,
+  runWorkbenchTaskByVendor: calls.directTask,
   submitCanvasShotRun: (input: SubmitInput) => {
     calls.submitScopeSnapshots.push(input.scopeSnapshot)
     calls.submitScopeStamps.push(input.scopeStamp)
@@ -83,7 +83,7 @@ function structuredIpcError(structured: Record<string, unknown>, message: string
 let session: ProjectSessionTestHarness
 beforeEach(async () => {
   calls.disk.clear()
-  calls.mint.mockReset().mockImplementation(async () => `grant-${calls.mint.mock.calls.length}`)
+  calls.directTask.mockReset()
   calls.runTask.mockReset()
   calls.submitScopeSnapshots.length = 0
   calls.submitScopeStamps.length = 0
@@ -126,7 +126,7 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     expect(vendor).toBe('acme')
     expect(projectId).toBe('project-a')
     // 收敛后：不再铸令牌——批准就是这一下点击，记在主进程的单镜 Run 里。
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(request.extras).toMatchObject({ nodeId: id })
     expect(request.extras?.grantId).toBeUndefined()
     // 同一次意图 = 节点这一次的运行记录号：幂等键与单镜 Run 号都认它（重试不二次下单靠它）。
@@ -180,7 +180,7 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     useGenerationCanvasStore.getState().updateNode(id, { prompt: 'a blue cube' })
     await confirmAndRunNode(id, { initiator: 'user' })
 
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(calls.runTask).toHaveBeenCalledTimes(2)
     // 再点一次 = 新的一次运行、新的单镜 Run。
     expect(submitted(1).extras?.runRecordId).not.toBe(submitted(0).extras?.runRecordId)
@@ -319,7 +319,7 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     await expect(regenerateNodeInPlace(id, { initiator: 'user' })).resolves.toBe('started')
 
     expect(calls.confirm).not.toHaveBeenCalled()
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(submitted(1).extras?.nodeId).toBe(id)
     expect(useGenerationCanvasStore.getState().nodes).toHaveLength(1)
     // 派发必须携带发起那一刻渲染层 store 算出的语义范围快照（与主进程共核），不靠主进程读盘重算。
@@ -337,7 +337,7 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     await expect(confirmAndRunNode(id, { initiator: 'agent' })).resolves.toBe('declined')
 
     expect(calls.confirm).toHaveBeenCalledOnce()
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(calls.runTask).not.toHaveBeenCalled()
     expect(nodeOf(id).status ?? 'idle').toBe('idle')
   })

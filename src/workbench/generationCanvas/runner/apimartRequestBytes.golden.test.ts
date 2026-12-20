@@ -12,8 +12,11 @@ import { APIMART_VIDEO_MODELS } from '../../../../electron/catalog/apimartVideos
 import { APIMART_IMAGE_MODELS } from '../../../../electron/catalog/apimartImages'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { createGenerationNode } from '../model/graphOps'
+import { applyBuiltinSeeds } from '../../../../electron/catalog/seedBuiltins'
+import { renderFinalPriceRequest } from '../../../../electron/ai/onboarding/vendorPriceRequest'
 import { buildCatalogTaskRequest } from './catalogTaskActions'
 import { resolveGenerationReferences } from './generationReferenceResolver'
+import { parameterControlChangePatch } from '../nodes/controls/parameterControlModel'
 
 const url = (name: string) => `nomi-local://asset/p/${name}.png`
 const source = (id: string): GenerationCanvasNode => ({ id, kind: 'image', title: id, position: { x: 0, y: 0 }, meta: {}, result: { type: 'image', url: url(id) } as never })
@@ -64,5 +67,34 @@ describe('APIMart 档案模型：渲染层请求逐字节不变（改前录的�
   it('每格请求的哈希和改前一致', () => {
     const golden = JSON.parse(fs.readFileSync(new URL('./apimartRequestBytes.golden.json', import.meta.url), 'utf8')) as { hashes: Record<string, string> }
     expect(hashes).toEqual(golden.hashes)
+  })
+})
+
+// D-1220-duration-auto：时长控件点「自动」→ 发出去的请求体 duration 是数字 -1（文档：交给模型自选）。
+// 存的值从点击那一下来（parameterControlChangePatch(控件, 控件.autoValue)），再走真发的同一条路：
+// 节点 → buildCatalogTaskRequest（方式参数 / 修下拉）→ 供应商模板渲染（buildProfileHttpRequest）。
+// 改坏法：档案没声明「自动」档（什么都不做）→ 点不出 -1，红；发送前把 -1 当越界钳回 / 丢掉 / 落回默认 5 → 红；发成字符串 "-1" → 红。
+describe('时长「自动」档：选中就发 -1', () => {
+  const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, 'seed').state
+  // 参数控件的值存在节点 meta 顶层（archetypeInput 只放槽位键），和面板里点「自动」写下的同一处。
+  function wireBody(modelKey: string, archetypeId: string, params: Record<string, unknown>) {
+    const base = createGenerationNode({ id: 'n', kind: 'video', prompt: '一个镜头' })
+    const node: GenerationCanvasNode = { ...base, meta: { modelKey, modelVendor: 'apimart', vendor: 'apimart', archetype: { id: archetypeId, modeId: 't2v' }, ...params } }
+    const { vendor, request } = buildCatalogTaskRequest(node, { references: resolveGenerationReferences(node, { nodes: [node], edges: [] }) })
+    const final = renderFinalPriceRequest({ vendorKey: vendor, request }, catalog)
+    if (!final || !('body' in final)) throw new Error(`渲染不出请求体：${JSON.stringify(final)}`)
+    return final.body
+  }
+
+  it.each([
+    ['doubao-seedance-2.5', 'seedance-2.5-apimart', { resolution: '720p', generate_audio: true }],
+    ['seedance-2-6', 'seedance-2-6-apimart', { resolution: '720p', generate_audio: true }],
+    ['wan3.0-video', 'wan-3.0-apimart', { resolution: '720P', audio: true }],
+  ] as const)('%s：点「自动」→ 请求体 duration: -1；拖到 8 秒 → 8', (modelKey, archetypeId, input) => {
+    const archetype = resolveModelArchetype({ modelKey, vendorKey: 'apimart', meta: {} }, { variant: EVERY_VARIANT })!
+    const duration = archetype.modes.find((mode) => mode.id === 't2v')!.params.find((control) => control.key === 'duration')!
+    const clicked = parameterControlChangePatch(duration, String(duration.autoValue))
+    expect(wireBody(modelKey, archetypeId, { ...input, ...clicked })).toHaveProperty('duration', -1)
+    expect(wireBody(modelKey, archetypeId, { ...input, ...parameterControlChangePatch(duration, '8') })).toHaveProperty('duration', 8)
   })
 })

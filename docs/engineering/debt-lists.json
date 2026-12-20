@@ -7,6 +7,11 @@
       "kind": "capacity"
     },
     {
+      "file": "scripts/keydown-listener-baseline.json",
+      "gate": "src/workbench/modalInputLayerCensus.test.ts",
+      "kind": "capacity"
+    },
+    {
       "file": "docs/audit/2026-09-09-ux-experience-merge-baseline.json",
       "gate": "无读者（历史记录）",
       "kind": "debt"
@@ -170,6 +175,11 @@
       "file": "scripts/marketing/orphan-lines-allowlist.json",
       "gate": "scripts/check-site-orphan-lines.mjs",
       "kind": "registry"
+    },
+    {
+      "file": "scripts/mcp-jsonrpc-literal-cap.json",
+      "gate": "check:framework-boundary",
+      "kind": "capacity"
     },
     {
       "file": "scripts/mcp-payload-baseline.json",

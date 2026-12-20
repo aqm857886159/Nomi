@@ -219,7 +219,15 @@ describe('页内全屏层普查：页格内的层只经 GenerationPageLayer 挂�
       const inRoot = SOURCES.filter(({ rel }) => rel === entry.keyboardRoot || rel.startsWith(`${entry.keyboardRoot}/`))
       expect(inRoot.length, `${file} 的键盘扫描根不存在`).toBeGreaterThan(0)
       const ownership = keyboardListenerOwnership(inRoot)
-      expect(Object.keys(ownership).length, `${entry.keyboardRoot} 没扫到监听，不能空集合报绿`).toBeGreaterThan(0)
+      const usesModalEscape = inRoot.some((sourceEntry) =>
+        sourceEntry.source.statements.some((statement) =>
+          ts.isImportDeclaration(statement)
+          && ts.isStringLiteral(statement.moduleSpecifier)
+          && path.posix.normalize(path.posix.join(path.posix.dirname(sourceEntry.rel), statement.moduleSpecifier.text.replace(/\.tsx?$/, ''))) === 'src/design/modalInputLayer'
+          && statement.importClause?.namedBindings !== undefined
+          && ts.isNamedImports(statement.importClause.namedBindings)
+          && statement.importClause.namedBindings.elements.some((el) => (el.propertyName ?? el.name).text === 'useModalEscapeHandler')))
+      expect(Object.keys(ownership).length > 0 || usesModalEscape, `${entry.keyboardRoot} 没扫到监听也没经 modalInputLayer，不能空集合报绿`).toBe(true)
       expect(Object.entries(ownership).filter(([, guarded]) => !guarded).map(([rel]) => rel),
         '页格内全局键盘监听必须使用 shortcutSurface 导出的受控目标；原始监听或同名伪 owner 都拒绝',
       ).toEqual([])

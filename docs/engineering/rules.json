@@ -243,7 +243,7 @@
         "S-PAR",
         "H-PUSH"
       ],
-      "rule": "并行纪律：独立 sibling worktree，先 delivery:preflight、先 pnpm install；不在共享主仓切分支 / 提交；推送前整合最新 origin/main（merge，不 reset 不压缩）；只推任务分支；不 force-push。",
+      "rule": "独立 sibling worktree 先 pnpm install、delivery:preflight。主仓禁切分支、提交。仅冲突或同改文件才 merge origin/main。每轮只推一次任务分支，禁 reset、压缩、force-push。",
       "disease": "多会话踩同一工作树、推送丢提交",
       "enforcement": [
         "gate:check:fresh-base",
@@ -280,7 +280,7 @@
         "R19",
         "S-VIO"
       ],
-      "rule": "交付与状态：实现线本地提交，获授权才推任务分支、开 PR；推送前过 git 的 pre-push 快检（钩子自动跑，按改动选门），完整门岗以 CI 为准；合并只认 CI 全绿 + 合并前扫描 + main 上的收据。状态词只有四档：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（已解决需 merge SHA 上的 delivery:verify-merged 收据）。",
+      "rule": "交付与状态：实现线本地提交，获授权才推任务分支、开 PR；pre-push 钩子按改动自动快检，完整门岗以 CI 为准。合并只认 CI 全绿 + 合并前扫描 + main 收据。状态词只有四档：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（需覆盖 merge SHA 的 delivery:verify-merged 单笔或批收据）。",
       "disease": "把「写了」说成「解决了」",
       "enforcement": [
         "gate:scripts/pre-push-contracts.mjs(git 的 pre-push 钩子在推送那一刻自动跑的快检)",
