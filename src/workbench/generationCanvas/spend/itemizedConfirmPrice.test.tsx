@@ -112,8 +112,27 @@ async function openCard(prices: ReadonlyArray<VendorPricePreview | null>): Promi
   const host = mountCard()
   const ids = threeNodes(prices)
   expect(runGroupGenerate(ids)).toBe('started')
-  await vi.waitFor(() => expect(host.querySelector('[data-spend-confirm-dialog]')).not.toBeNull())
+  await cardShows(host, () => host.querySelector('[data-spend-confirm-dialog]') !== null)
   return { host, ids }
+}
+
+/**
+ * 等卡上的字到位：卡里的 DOM 每变一次就重查（问价回来 → 费用块重渲、勾选 → 按钮置灰），不设墙钟上限；
+ * 永远不到位由 testTimeout 兜底。条件只读 DOM，所以「到位」一定伴随一次 DOM 变动，不会漏醒。
+ */
+function cardShows(host: HTMLElement, check: () => boolean): Promise<void> {
+  return new Promise((resolve) => {
+    const observer = new MutationObserver(() => {
+      if (!check()) return
+      observer.disconnect()
+      resolve()
+    })
+    observer.observe(host, { subtree: true, childList: true, characterData: true, attributes: true })
+    if (check()) {
+      observer.disconnect()
+      resolve()
+    }
+  })
 }
 
 /** 卡本身的字（不含 Mantine 注入的样式文本——那里面有 @media 数字，会让「含 20」假绿）。 */
@@ -140,17 +159,17 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const withoutC = expectedAmount([4, 6].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
     expect(all).not.toBeNull()
     expect(withoutC).not.toBe(all)
-    await vi.waitFor(() => expect(costText(host), '卡上印着三项的合计').toContain(all!), { timeout: 2000 })
+    await cardShows(host, () => costText(host).includes(all!)) // 卡上印着三项的合计
 
     untick(host, 'C')
-    await vi.waitFor(() => expect(costText(host), '勾掉 C 之后合计只剩 A + B').toContain(withoutC!))
+    await cardShows(host, () => costText(host).includes(withoutC!)) // 勾掉 C 之后合计只剩 A + B
     expect(costText(host)).not.toContain(all!)
   })
 
   it('有一项估不出：写明几项估不出，不当成 0；全估不出：只说估不出，不印任何数', async () => {
     const { host } = await openCard([quote(4), null, quote(10)])
     const known = expectedAmount([4, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
-    await vi.waitFor(() => expect(costText(host)).toContain(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 1 })), { timeout: 2000 })
+    await cardShows(host, () => costText(host).includes(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 1 })))
     // 有估不出的那一项时，合计前面是「≥」（下限口径）——数还是那两项的和，没把未知算成 0 混进去。
     const atLeast = priceTotalsText(sumPricesByUnit([{ vendorKey: 'apimart', price: quote(4) }, { vendorKey: 'apimart', price: null }, { vendorKey: 'apimart', price: quote(10) }]), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
     expect(atLeast).not.toBe(known)
@@ -159,7 +178,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
 
   it('全估不出：卡上写「价未知」，不写 0', async () => {
     const { host } = await openCard([null, null, null])
-    await vi.waitFor(() => expect(costText(host)).toContain(sendCostUnknownPill(i18n.t.bind(i18n))), { timeout: 2000 })
+    await cardShows(host, () => costText(host).includes(sendCostUnknownPill(i18n.t.bind(i18n))))
     expect(dialogText(host)).not.toMatch(/(^|[^\d])0([^\d.]|$)/)
   })
 
@@ -171,22 +190,22 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     store.updateNode(done, { status: 'success', result: { id: 'r-D', type: 'image', url: 'https://fixture.invalid/D.png', createdAt: 1 } })
     bridge.prices.set(done, quote(20))
     expect(runGroupGenerate([...ids, done])).toBe('started')
-    await vi.waitFor(() => expect(host.querySelector('[data-spend-confirm-dialog]')).not.toBeNull())
+    await cardShows(host, () => host.querySelector('[data-spend-confirm-dialog]') !== null)
     const three = expectedAmount([4, 6, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
     const four = expectedAmount([4, 6, 10, 20].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
     expect(four).not.toBe(three)
-    await vi.waitFor(() => expect(costText(host), '出过图的 D 默认没勾，不算进去').toContain(three!), { timeout: 2000 })
+    await cardShows(host, () => costText(host).includes(three!)) // 出过图的 D 默认没勾，不算进去
     tick(host, 'D')
-    await vi.waitFor(() => expect(costText(host), '勾上 D 之后四项合计').toContain(four!))
+    await cardShows(host, () => costText(host).includes(four!)) // 勾上 D 之后四项合计
   })
 
   it('不逐项的卡（Agent 发起整批）也印同一份合计', async () => {
     const host = mountCard()
     const ids = threeNodes([quote(4), quote(6), quote(10)])
     void confirmAndRunPlan(planCanvasGenerationScope('group', ids, useGenerationCanvasStore.getState()), { initiator: 'agent' })
-    await vi.waitFor(() => expect(host.querySelector('[data-spend-confirm-dialog]')).not.toBeNull())
+    await cardShows(host, () => host.querySelector('[data-spend-confirm-dialog]') !== null)
     const all = expectedAmount([4, 6, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
-    await vi.waitFor(() => expect(costText(host)).toContain(all!), { timeout: 2000 })
+    await cardShows(host, () => costText(host).includes(all!))
     expect(host.querySelector('[data-spend-confirm-dialog] input[type="checkbox"]'), '这张卡没有勾选清单').toBeNull()
   })
 
@@ -194,14 +213,14 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const { host } = await openCard([quote(4), quote(6), quote(10)])
     for (const label of ['A', 'B', 'C']) untick(host, label)
     const confirm = host.querySelector<HTMLButtonElement>('[data-spend-confirm-action="confirm"]')
-    await vi.waitFor(() => expect(confirm?.disabled, '一项都没勾，「生成」键置灰').toBe(true))
+    await cardShows(host, () => confirm?.disabled === true) // 一项都没勾，「生成」键置灰
     const dialog = host.querySelector<HTMLElement>('[data-spend-confirm-dialog]')!
     flushSync(() => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
     expect(useSpendConfirmStore.getState().pending, '回车没把卡确认掉').not.toBeNull()
     tick(host, 'B')
-    await vi.waitFor(() => expect(confirm?.disabled, '勾回一项，「生成」键又能点').toBe(false))
+    await cardShows(host, () => confirm?.disabled === false) // 勾回一项，「生成」键又能点
     const onlyB = expectedAmount([{ vendorKey: 'apimart', price: quote(6) }])
-    await vi.waitFor(() => expect(costText(host), '合计只剩 B').toContain(onlyB!))
+    await cardShows(host, () => costText(host).includes(onlyB!)) // 合计只剩 B
   })
 
   it('勾掉 C 再点「生成」：只发 A、B——卡上的合计就是这次真发的那几项', async () => {
@@ -209,8 +228,15 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const { host, ids } = await openCard([quote(4), quote(6), quote(10)])
     untick(host, 'C')
     const confirm = host.querySelector<HTMLButtonElement>('[data-spend-confirm-action="confirm"]')!
+    // 派发那一下就是信号：替身被调到时放行，不按墙钟等。
+    const dispatched = new Promise<void>((resolve) => {
+      vi.mocked(runGenerationNodesByPlan).mockImplementationOnce(async () => {
+        resolve()
+        return { totalCount: 0, skipped: [], successes: [], failures: [] } as unknown as Awaited<ReturnType<typeof runGenerationNodesByPlan>>
+      })
+    })
     flushSync(() => confirm.click())
-    await vi.waitFor(() => expect(vi.mocked(runGenerationNodesByPlan)).toHaveBeenCalled(), { timeout: 2000 })
+    await dispatched
     const sent = vi.mocked(runGenerationNodesByPlan).mock.calls.flatMap(([plan]) => plan.waves.flat())
     expect(sent.slice().sort()).toEqual([ids[0], ids[1]].sort())
   })
@@ -224,7 +250,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
       planRows: ['a', 'b', 'c'].map((id) => ({ id, label: id, checked: true })),
       price: [{ rowId: 'a', request: request('a') }, { rowId: 'b', request: null }],
     })
-    await vi.waitFor(() => expect(costText(host)).toContain(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 2 })), { timeout: 2000 })
+    await cardShows(host, () => costText(host).includes(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 2 })))
     const atLeast = priceTotalsText(sumPricesByUnit([{ vendorKey: 'apimart', price: quote(4) }, { vendorKey: '', price: null }, { vendorKey: '', price: null }]), i18n.language, getSendCostUnit(), i18n.t.bind(i18n)).amount
     expect(costText(host)).toContain(atLeast!)
   })
@@ -235,7 +261,7 @@ describe('同一张卡的英文', () => {
     await i18n.changeLanguage('en')
     const { host } = await openCard([quote(4), quote(6), null])
     const total = priceTotalsText(sumPricesByUnit([{ vendorKey: 'apimart', price: quote(4) }, { vendorKey: 'apimart', price: quote(6) }, { vendorKey: 'apimart', price: null }]), 'en', getSendCostUnit(), i18n.t.bind(i18n)).amount
-    await vi.waitFor(() => expect(costText(host)).toContain(total!), { timeout: 2000 })
+    await cardShows(host, () => costText(host).includes(total!))
     expect(costText(host)).toContain(i18n.t('generationCommon.batchPlan.estCostUnknownCount', { count: 1 }))
   })
 })
