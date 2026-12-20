@@ -50,7 +50,7 @@ import { ProductionRunLockBusyError } from "./productionRunLock";
  * Waiting rounds do NOT consume `maxTicks` — only state-advancing ticks do.
  */
 
-export type BatchSchedulerOptions = {
+type BatchSchedulerOptions = {
   /** Safety cap on how many NEW shots this run dispatches (test hook for partial batches). */
   maxShotsPerRun?: number;
   /** Safety cap on scheduler ticks before giving up (default 64). A healthy batch needs a few. */

@@ -24,6 +24,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { readLedger, moveResolver } from './boundary-owners.mjs'
 import { loadEscapeLedger } from './escape-ledger-lib.mjs'
 import {
   CONTEXT_ATTRIBUTION_KINDS,
@@ -67,10 +68,21 @@ function parseRecurrenceOfField(data) {
   return { declared: true, refs }
 }
 
-function parseContractRecord(fileName, data) {
+/** 搬家跟随只走 boundary-owners.mjs 的唯一读法；台账读不了就当没有搬家记录（这里只是度量，不是门）。 */
+function readMoves(repo) {
+  try { return moveResolver(readLedger(repo)) } catch { return { follow: () => [] } }
+}
+
+function parseContractRecord(fileName, data, moves = { follow: () => [] }) {
   const slug = fileName.replace(/\.root-cause\.json$/, '')
+  const contract = `docs/fixes/${fileName}`
+  const scope = Array.isArray(data.scope_paths) ? data.scope_paths : []
   const paths = [...new Set(
-    (Array.isArray(data.scope_paths) ? data.scope_paths : [])
+    [
+      ...scope,
+      // 范围只跟 scope_paths 的整文件搬家（follow 不带符号 = 只命中没写 symbols 的 moved 行）
+      ...scope.flatMap((file) => (typeof file === 'string' ? moves.follow({ contract, path: file }) : [])),
+    ]
       .filter((p) => typeof p === 'string' && !NOT_PROD.test(p))
       .map(normalizeRel),
   )]
@@ -104,6 +116,7 @@ function dateInWindow(date, from, to) {
 function readContractsWithMeta(repo, { from = null, to = null, datedOnly = false } = {}) {
   const dir = path.join(repo, 'docs', 'fixes')
   const contracts = []
+  const moves = readMoves(repo)
   let parseErrors = 0
   if (!fs.existsSync(dir)) return { contracts, parseErrors }
   for (const name of fs.readdirSync(dir)) {
@@ -118,7 +131,7 @@ function readContractsWithMeta(repo, { from = null, to = null, datedOnly = false
       continue
     }
     if (!data || typeof data !== 'object' || Array.isArray(data)) parseErrors++
-    else contracts.push(parseContractRecord(name, data))
+    else contracts.push(parseContractRecord(name, data, moves))
   }
   contracts.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.file.localeCompare(b.file))
   return { contracts, parseErrors }
@@ -540,7 +553,7 @@ export function buildReport({ repo = repoRoot, today = localToday(), fixesCsv = 
 function runCandidatesMode(contractPath, repo = repoRoot) {
   const resolved = path.resolve(contractPath)
   const data = JSON.parse(fs.readFileSync(resolved, 'utf8'))
-  const target = parseContractRecord(path.basename(resolved), data)
+  const target = parseContractRecord(path.basename(resolved), data, readMoves(repo))
   const contracts = readContracts(repo)
   const candidates = findRecurrenceCandidates(target, contracts)
   return formatCandidates(candidates, target.slug)

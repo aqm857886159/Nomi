@@ -33,16 +33,3 @@ export type PreconditionSet = Readonly<{
   run?: Readonly<{ runId: string; revision: number }>;
 }>;
 
-export type TaskRef =
-  | Readonly<{
-      kind: "production-run";
-      runId: string;
-      expectedRunRevision?: number;
-      stageId?: string;
-      jobId?: string;
-      shotId?: string;
-    }>
-  | Readonly<{
-      kind: "export-job";
-      jobId: string;
-    }>;

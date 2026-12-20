@@ -40,7 +40,7 @@ export class SubmissionReconciliationRequiredError extends Error {
   }
 }
 
-export class SubmissionAuthorizationError extends Error {
+class SubmissionAuthorizationError extends Error {
   constructor(reason: string) {
     super(`Production submission is not authorized: ${reason}`);
     this.name = "SubmissionAuthorizationError";
@@ -505,4 +505,3 @@ export function createSubmissionOutbox(deps: SubmissionOutboxDependencies) {
   return { submit };
 }
 
-export type SubmissionOutbox = ReturnType<typeof createSubmissionOutbox>;

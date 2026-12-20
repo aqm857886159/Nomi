@@ -18,7 +18,7 @@ export type MultipartFileResolver = (url: string) => Promise<{ bytes: Buffer; co
 export type MultipartImageResolver = MultipartFileResolver;
 
 /** 具体参考图取字节实现（runtime 注入 executeMultipartOperation）：nomi-local 直读本地字节；data: 解码；http(s) 取回。 */
-export const resolveReferenceMediaBytes: MultipartFileResolver = async (url) => {
+const resolveReferenceMediaBytes: MultipartFileResolver = async (url) => {
   const local = readNomiLocalAsset(url);
   if (local) return { bytes: local.bytes, contentType: local.contentType, fileName: local.fileName };
   if (/^data:/i.test(url)) {
@@ -38,7 +38,6 @@ export const resolveReferenceMediaBytes: MultipartFileResolver = async (url) => 
   }
   return null;
 };
-export const resolveReferenceImageBytes = resolveReferenceMediaBytes;
 /** 把组好的 FormData 发出去（runtime 注入 requestMultipart 闭包，带 vendor/apiKey/url/headers）。 */
 export type MultipartSender = (form: FormData) => Promise<unknown>;
 

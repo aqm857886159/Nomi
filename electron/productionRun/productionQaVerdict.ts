@@ -58,7 +58,7 @@ export type QaVerifyResponse = {
 }
 
 /** 一条要写进 run 的 qa 事件（driver 据此发 executeInternal('qa.verdict', {summary})）。 */
-export type QaVerdictEvent = { summary: string }
+type QaVerdictEvent = { summary: string }
 
 /** qa 阶段塑形结果：per-shot 事件序列 + 一句话阶段摘要 + 结构化三态报告（供 UI 国际化展示）。 */
 export type QaStageOutcome = {
@@ -76,7 +76,7 @@ const UNVERIFIED_REASON_ZH: Readonly<Record<QaShotUnverifiedReason, string>> = {
 }
 
 /** 唯一三态解析器：显式 status 优先；兼容老盘上仅带 passed 布尔的历史记录。 */
-export function resolveQaVerdictStatus(verdict: QaShotVerdict): QaShotVerdictStatus {
+function resolveQaVerdictStatus(verdict: QaShotVerdict): QaShotVerdictStatus {
   if (verdict.status === 'passed' || verdict.status === 'flagged' || verdict.status === 'unverified') {
     return verdict.status
   }

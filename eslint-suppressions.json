@@ -311,7 +311,7 @@
   },
   "electron/workspace/legacyProjectMigration.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 9
+      "count": 8
     }
   },
   "electron/workspace/workspaceFileDelete.ts": {
@@ -1090,14 +1090,6 @@
   },
   "tests/ux/agent-lane-models-block.e2e.mjs": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "tests/ux/agent-long-chat-real.paid.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-irregular-whitespace": {
       "count": 1
     }
   },

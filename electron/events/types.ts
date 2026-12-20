@@ -4,7 +4,7 @@
 // 演进:v 字段 + 载入 upcast 链(仿 projectRecordSchema 先例);历史永不回写。
 
 /** 链路键三层:causeId=事件级因果;txnId/proposalId=事务分组;runId 是 vendor 域 payload 内的配对键。 */
-export type NomiEventSource = "user" | "agent" | "runtime" | "system";
+type NomiEventSource = "user" | "agent" | "runtime" | "system";
 
 export type NomiEvent = {
   v: 1;
@@ -25,39 +25,13 @@ export type NomiEvent = {
 /** append 入参:seq/ts 由仓库统一补,其余调用方给。 */
 export type NewNomiEvent = Omit<NomiEvent, "v" | "seq" | "ts">;
 
-// ---------------------------------------------------------------------------
-// 事件域(v1 首批)。字符串联合而非 enum:载入老日志时未知 type 原样保留不丢。
-// ---------------------------------------------------------------------------
+ //  { proposalId, ops } —— S6-5 整笔撤销(用户发起的补偿事务,source:user,期间用户工作保留)
 
-/** agent 域 —— 投影:计划卡 / 查看步骤 / 轮次 footer / 对账。 */
-export type AgentEventType =
-  | "agent.turn.started" //   { sessionId, skillKey, promptHead }
-  | "agent.turn.finished" //  { sessionId, status: "ok"|"error"|"aborted", finalTextHead, finalTextSha256?, stepCount?, usage? }
-  | "agent.tool.proposed" //  { toolCallId, toolName, args }
-  | "agent.tool.completed" // { toolCallId, toolName, ok, resultHead }
-  | "agent.proposal.approved" // { toolCallId, effectiveArgs?, overridesDelta? } —— S6-0 起携对账快照+偏好增量
-  | "agent.proposal.rejected" // { toolCallId, message }
-  | "agent.turn.error" //     { sessionId, message } —— 投影:人话错误卡
-  | "agent.gate.denied" //    { toolCallId, reason(人话) } —— intent 经 causeId→tool.proposed 还原
-  // S6-2 提议事务回执(渲染层经 events bridge 入账,事件级 proposalId/txnId 同批画布事件)。
-  | "agent.txn.committed" //  { proposalId, steps[{toolCallId,toolName}], clientIdToNodeId? } —— S6-3 加 reconciliation
-  | "agent.txn.aborted" //    { proposalId, reason, failedToolCallId, failedIndex, stepCount, compensatedNodeIds } —— 中途失败补偿回滚,零半截(I3)
-  | "agent.txn.reverted"; //  { proposalId, ops } —— S6-5 整笔撤销(用户发起的补偿事务,source:user,期间用户工作保留)
+ // { sessionKey, droppedCount, keptCount }
 
-/** context 域 —— 投影:对话内"已不再记得最早 N 轮"提示 + C1 触发器观测。 */
-export type ContextEventType = "context.capped"; // { sessionKey, droppedCount, keptCount }
+ //  { factId } —— 用户删除(墓碑:删除点之前的旧事件不再重提炼它)
 
-/** memory 域(S9) —— 投影:记忆卡「AI 记得 N 条」+ 纠正审计。 */
-export type MemoryEventType =
-  | "memory.fact.added" //     { fact: MemoryFact } —— 提炼器规则命中(source:system)或用户手动(source:user)
-  | "memory.fact.corrected" // { factId, text, origin } —— 用户改文本=纠正(origin:user,自动提炼永不静默覆盖)
-  | "memory.fact.removed"; //  { factId } —— 用户删除(墓碑:删除点之前的旧事件不再重提炼它)
-
-/** experience 域 —— 对话闭环的候选/复用/状态投影；正文经过本地脱敏和长度限制。 */
-export type ExperienceEventType =
-  | "experience.candidate.created" // { candidate }
-  | "experience.candidate.updated" // { candidate }
-  | "experience.reuse.recorded"; // { candidate, reuse }
+ // { candidate, reuse }
 
 /** canvas / vendor / review / undo 域在 S4/S5/S6 落地;类型占位见总方案 §1.1。 */
 

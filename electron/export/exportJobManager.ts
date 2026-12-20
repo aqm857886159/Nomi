@@ -15,7 +15,7 @@ import { assertProjectExportRelativePath, createExportTempDir } from "./exportPa
 import type { ExportJobStatus } from "./exportTypes";
 import { ExportJobStore } from "./exportJobStore";
 
-export type ExportJobProgress = {
+type ExportJobProgress = {
   ratio: number;
   stage: ExportJobStatus;
   message: string;
@@ -47,7 +47,7 @@ export type ExportJobVerification = Readonly<{
   code?: string;
 }>;
 
-export type ExportJobError = {
+type ExportJobError = {
   code?: string;
   message: string;
   name?: string;

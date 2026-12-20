@@ -1,6 +1,5 @@
 import React, { type JSX } from 'react'
 import { PasswordInput } from '@mantine/core'
-import { IconCode } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { DesignButton, DesignSwitch, DesignTextInput, NomiSelect } from '../../design'
 import { getDesktopBridge } from '../../desktop/bridge'
@@ -9,22 +8,6 @@ import { Field } from './onboardingWizardSupport'
 
 type ModelKind = CustomCallDraftIdentity['kind']
 const KINDS: ModelKind[] = ['image', 'video', 'audio', 'model3d', 'text']
-
-export function DirectScriptDraftEntry({ onOpen }: { onOpen: () => void }): JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <div data-direct-script-entry className="flex flex-col gap-3 border-y border-nomi-line-soft py-3 sm:flex-row sm:items-center">
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <IconCode size={18} stroke={1.7} className="mt-0.5 shrink-0 text-nomi-ink-40" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <div className="text-body-sm font-semibold text-nomi-ink">{t('onboardingProviders.customCall.directDraft.entryTitle')}</div>
-          <div className="mt-0.5 text-caption text-nomi-ink-60">{t('onboardingProviders.customCall.directDraft.entryHint')}</div>
-        </div>
-      </div>
-      <DesignButton className="w-full sm:w-auto" variant="light" onClick={onOpen}>{t('onboardingProviders.customCall.directDraft.entryAction')}</DesignButton>
-    </div>
-  )
-}
 
 export function DirectScriptDraftForm({
   onBack,

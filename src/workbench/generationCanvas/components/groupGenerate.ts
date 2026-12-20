@@ -12,12 +12,16 @@ import { useWorkbenchStore } from '../../workbenchStore'
 import { storyboardLabelSource } from '../../generation/list/storyboardLabels'
 import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/storyboardShotLabel'
 import type { GenerationScopePlan, ScopeRowReason } from '../../../../electron/shared/agentCapabilities/generationShotScope'
+import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { PlanRow } from '../../shared/PlanRows'
 import i18n from '../../../i18n'
 import { nodeNamesInOrder } from '../../generation/list/nodeFallbackName'
 import { canvasScopeUnselectableReasons, hasSelectableCanvasScope, planCanvasGenerationScope } from '../runner/generationScopeFacts'
+import type { BatchPlacement } from './batchPlacement'
+import { offersPaidRerun } from '../../../../electron/shared/generationFailureCopy'
+import { generationFailureActions } from '../../observability/generationFailureActions'
 import { confirmAndRunPlan } from './batchPlanPreview'
 import { reportCanvasFeedback } from './canvasFeedback'
 import { isProjectImportCancellation, withProjectAction } from '../../project/projectCanvasReadSurface'
@@ -96,21 +100,26 @@ export function useGroupGenerateDisabledReason(nodeIds: readonly string[] | unde
   return useGenerationCanvasStore((state) => (nodeIds ? groupGenerateDisabledReason(nodeIds, state.nodes, runs) : undefined))
 }
 
+export function canRetryNode(node: GenerationCanvasNode | undefined): boolean {
+  return node?.status === 'error' && offersPaidRerun(generationFailureActions(node.error ?? '', node.runs?.[0]))
+}
+
 /** 确认卡还开着（或刚确认、还在开出价）的批：同一批再点一次不再开第二张卡（两张卡各确认一次 = 同一批花两份钱）。 */
 const openBatches = new Set<string>()
 
 /** 派发这批节点；一个都没得勾 = 'empty'（调用方说一句话），否则弹确认（逐项勾选）并返回 'started'。 */
-export function runGroupGenerate(nodeIds: readonly string[]): 'empty' | 'started' {
-  if (!hasGroupGenerateCandidates(nodeIds)) return 'empty'
+export function runGroupGenerate(nodeIds: readonly string[], placement: BatchPlacement, intent: 'group' | 'retry-failed' = 'group'): 'empty' | 'started' {
+  const live = useGenerationCanvasStore.getState()
+  const ids = intent === 'group' ? nodeIds : nodeIds.filter(id => canRetryNode(selectCanvasNodeById(live, id)))
+  if (!hasGroupGenerateCandidates(ids)) return 'empty'
   // 点「生成」即动作起点：签发此刻打开的项目，失败说明挂在它名下（不在失败时再去读「当前项目」）。
   const project = withProjectAction((issued) => issued)
-  const live = useGenerationCanvasStore.getState()
-  const plan = planCanvasGenerationScope('group', nodeIds, live)
+  const plan = planCanvasGenerationScope(intent, ids, live)
   const batchKey = nodeIds.slice().sort().join('|')
   if (openBatches.has(batchKey)) return 'started'
   openBatches.add(batchKey)
   // plan 的成员是默认勾上的那几个；确认后按卡上勾的再问一次主人（见 confirmAndRunPlan 的 itemized）。
-  void confirmAndRunPlan(plan, { initiator: 'user', itemized: { rows: groupGenerateRows(plan) } })
+  void confirmAndRunPlan(plan, { placement, initiator: 'user', itemized: intent === 'group' ? { rows: groupGenerateRows(plan) } : undefined })
     // 确认 / 开出价阶段抛错（跑起来之后的失败由 runPlanWithToasts 自己报）：此前整个吞掉，点了「生成」毫无反应。
     .catch((error: unknown) => {
       // 换项目 / 项目失效是取消，不是失败，不说话。
