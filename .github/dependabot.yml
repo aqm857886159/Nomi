@@ -9,6 +9,10 @@ updates:
     # 不随 main 自动变基：每次变基都会重跑一整轮 CI，挤占合并收据的排队名额。
     # 要合时由接手的线在 PR 里评论「@dependabot rebase」。
     rebase-strategy: "disabled"
+    ignore:
+      # tailwind-merge 3 面向 Tailwind 4，会改变 class 合并语义；仓库仍是 Tailwind 3，跟 Tailwind 4 迁移一起升
+      - dependency-name: "tailwind-merge"
+        update-types: ["version-update:semver-major"]
     groups:
       electron:
         patterns: ["electron"]
