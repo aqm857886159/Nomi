@@ -480,6 +480,8 @@ body.mp-lock { overflow: hidden; }
 .mp-band-sub { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
 .mp-band-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-start; }
 .mp-sources { max-width: 1280px; margin: 0 auto; padding: 0 32px 32px; overflow-wrap: anywhere; }
+.mp-sources .attribution { margin: 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-sources .attribution a { color: var(--ink-2); }
 
 .mp-phonebar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); opacity: 0; pointer-events: none; transform: translateY(100%); transition: opacity .18s ease, transform .18s ease; }
 .mp-phonebar.is-stuck { opacity: 1; pointer-events: auto; transform: translateY(0); }
@@ -666,7 +668,7 @@ body.mp-lock { overflow: hidden; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <div class="mp-sources" id="sources" data-board="model.sources"><p class="note">出处（核对于 2026-12-14）：<a href="https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md" target="_blank" rel="noreferrer">Seed Audio 1.5 生成接口（APIMart）</a> · <a href="https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/voices" target="_blank" rel="noreferrer">Seed Audio 1.5 自定义音色接口（APIMart）</a> · <a href="https://apimart.ai/zh/model/seed-audio-1-5" target="_blank" rel="noreferrer">Seed Audio 1.5 产品页（APIMart）</a>。</p></div>
+  <div class="mp-sources" id="sources" data-board="model.sources"><p class="attribution">出处（核对于 2026-12-14）：<a href="https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/generation.md" target="_blank" rel="noreferrer">Seed Audio 1.5 生成接口（APIMart）</a> · <a href="https://docs.apimart.ai/en/api-reference/audios/seed-audio-1-5/voices" target="_blank" rel="noreferrer">Seed Audio 1.5 自定义音色接口（APIMart）</a> · <a href="https://apimart.ai/zh/model/seed-audio-1-5" target="_blank" rel="noreferrer">Seed Audio 1.5 产品页（APIMart）</a>。</p></div>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>

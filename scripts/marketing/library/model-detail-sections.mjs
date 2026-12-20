@@ -2,7 +2,6 @@
 // 负责从四节 Markdown 提取提示词要点与限制、挑选首屏最多 3 个可溯源关键数，以及渲染提示词区、价格与要注意区、FAQ、详细介绍折叠区、下载横条与一行出处。
 import { Marked } from 'marked'
 import { downloadUrls } from '../downloads.mjs'
-import { note } from '../note.mjs'
 import {
   METASO_PRICING_BY_SLUG,
   PRICE_CHECKED,
@@ -497,7 +496,7 @@ export function renderBottomBandAndSources({
       <a class="mp-pill is-quiet" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>
     </div>
   </div>
-  <div class="mp-sources" id="sources" data-board="model.sources">${note(`${escapeText(sourcesPrefix)}${sourceLinks.join(' · ')}${escapeText(worksTail)}。`)}</div>
+  <div class="mp-sources" id="sources" data-board="model.sources"><p class="attribution">${escapeText(sourcesPrefix)}${sourceLinks.join(' · ')}${escapeText(worksTail)}。</p></div>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">${isZh ? '免费下载' : 'Free download'}</a>
