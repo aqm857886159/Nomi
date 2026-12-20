@@ -4,7 +4,6 @@ import type { GenerationCallCatalog, LiveGenerationRegistry } from "./liveGenera
 import type { AssertReferencesResolvable, GenerationSealMultiShot, StoryboardPlanResult } from "./mcpGenerationMultiShot";
 import type { ProjectLeaseV2 } from "./projectLease";
 import type { AssetReferenceIdentity } from "./semanticGenerationCandidate";
-import type { ModelPricing } from "../productionRun/shotPricing";
 import type { GenerationDefaultTaskKind } from "../shared/contracts/generationModelDefaultsContract";
 import type {
   VideoGenerationRecommendationInput,
@@ -62,9 +61,8 @@ export type GenerationPlanningCoreDependencies = {
     input: VideoGenerationRecommendationInput,
     candidates: readonly VideoModelCandidate[],
   ) => VideoGenerationRecommendationResult;
-  /** 预览与授权共用入口目录的逐镜查价。仅提供模型行的静态目录仍按行算价。 */
-  resolveShotPrice?: GenerationCallCatalog["resolveShotPrice"];
-  resolveModelPricing?: (providerId: string, modelId: string) => ModelPricing | undefined;
+  /** 预览与授权共用入口目录的逐镜查价。 */
+  resolveShotPrice: GenerationCallCatalog["resolveShotPrice"];
   /**
    * P4 S6.5 `scriptText` 入口: turn a script into a shot list (the storyboard planner — an LLM拟稿). Called
    * only when `create` is given `scriptText` instead of `shots`. Returns per-shot declarations the handler

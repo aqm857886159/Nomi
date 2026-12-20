@@ -599,13 +599,30 @@ async function documentTyping(page, ctx, size) {
   }))
   assertDocumentTypingSize(size, { paragraphs, chars })
   const tail = editor.locator(':scope > p').last()
-  await editor.focus()
-  await tail.evaluate((p) => getSelection().collapse(p.lastChild, p.lastChild.length))
+  await editor.evaluate((root) => {
+    // 用 TipTap 挂在编辑器 DOM 上的实例，事务和选区都来自页面内同一份 ProseMirror。
+    const view = root.editor.view
+    view.focus()
+    const { state } = view
+    const TextSelection = state.selection.constructor
+    view.dispatch(state.tr.setSelection(TextSelection.atEnd(state.doc)).scrollIntoView())
+  })
   await tail.scrollIntoViewIfNeeded()
   const previousTail = await tail.textContent()
   await sleep(page, 300)
-  await page.evaluate(() => {
-    const root = document.querySelector('.workbench-creation .ProseMirror')
+  await editor.evaluate((root) => {
+    // 滚动、焦点事件落定后再核对。末段结束标记前一位必须同时是编辑器和浏览器的光标。
+    const view = root.editor.view
+    const { doc, selection } = view.state
+    const end = doc.content.size - 1
+    const dom = root.ownerDocument.getSelection()
+    const domPos = dom?.isCollapsed && dom.rangeCount === 1 && root.contains(dom.anchorNode)
+      ? view.posAtDOM(dom.anchorNode, dom.anchorOffset) : null
+    const focused = view.hasFocus() && root.ownerDocument.activeElement === root
+    if (!focused || selection.$cursor?.pos !== end || domPos !== end
+      || !root.querySelector(':scope > p:last-child')?.contains(dom.anchorNode)) {
+      throw new Error(`打字前光标不在末段末尾：预期 ${end}，ProseMirror ${selection.from}–${selection.to}，DOM ${domPos}，焦点 ${focused}`)
+    }
     if (!PerformanceObserver.supportedEntryTypes.includes('longtask')) throw new Error('无法采集打字期间的长任务')
     const rec = { keys: [], pending: null }
     let tailLength = root.lastElementChild.textContent.length

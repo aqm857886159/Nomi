@@ -218,17 +218,17 @@ export async function reconcileTextList({ app, settingsDir, origin, declared, ou
 
 // ── 第 ② 步：一问一个 ─────────────────────────────────────────────────────────────────────
 
-/** 主进程出站计数：数 /chat/completions 的 POST 与它们的 HTTP 状态（appFetch 走 undici，订 diagnostics_channel 就看得到）。 */
+/** 主进程出站计数：两种文字协议的 POST 与 HTTP 状态（appFetch 走 undici）。 */
 async function installWireRecorder(app) {
   await app.evaluate(() => {
     if (globalThis.__textCheckWire) return
     const wire = { posts: 0, statuses: [], errors: [] }
     globalThis.__textCheckWire = wire
     const channels = process.getBuiltinModule('node:diagnostics_channel')
-    const isChat = (request) => request?.method === 'POST' && /\/chat\/completions/.test(String(request.path ?? ''))
-    channels.subscribe('undici:request:create', ({ request }) => { if (isChat(request)) wire.posts += 1 })
-    channels.subscribe('undici:request:headers', ({ request, response }) => { if (isChat(request)) wire.statuses.push(response?.statusCode ?? null) })
-    channels.subscribe('undici:request:error', ({ request, error }) => { if (isChat(request)) wire.errors.push(String(error?.code ?? error?.name ?? 'error')) })
+    const isText = (request) => request?.method === 'POST' && /\/(?:chat\/completions|responses)(?:\?|$)/.test(request.path)
+    channels.subscribe('undici:request:create', ({ request }) => { if (isText(request)) wire.posts += 1 })
+    channels.subscribe('undici:request:headers', ({ request, response }) => { if (isText(request)) wire.statuses.push(response?.statusCode ?? null) })
+    channels.subscribe('undici:request:error', ({ request, error }) => { if (isText(request)) wire.errors.push(String(error?.code ?? error?.name ?? 'error')) })
   })
 }
 

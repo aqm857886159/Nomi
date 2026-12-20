@@ -23,6 +23,22 @@ export const REAL_USER_TEST_MANIFEST = Object.freeze({
   dimensions: ['H', 'B', 'E', 'T', 'N'],
   journeys: [
     journey(
+      'apimart-text-brains',
+      'agent-lane.text-protocol',
+      'tests/ux/apimart-text-brains.rehearsal.walk.mjs',
+      {
+        H: ready('named and automatic text models answer through the real single-shot lane'),
+        B: ready('image turns carry the image on both protocols and require the code word'),
+        E: ready('a missing model returns one 404 and the next sample still runs'),
+        T: ready('resuming at a named sample does not repeat earlier requests'),
+        N: ready('the loopback server checks the actual request path and credential for each model'),
+      },
+      { status: 'required', evidence: 'the rehearsal reads back one JSONL receipt per sample' },
+      { status: 'not-applicable', reason: 'sample resumption runs in the same process' },
+      { status: 'not-applicable', reason: 'this walk checks HTTP requests and replies' },
+      'model HTTP loopback only',
+    ),
+    journey(
       'resident-composer-receipt',
       'resident-composer.receipt',
       'tests/ux/resident-composer-receipt-fix.e2e.mjs',

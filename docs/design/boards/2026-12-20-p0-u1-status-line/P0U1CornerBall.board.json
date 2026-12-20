@@ -1,0 +1,166 @@
+{
+  "board": "P0U1CornerBall",
+  "approvedOn": "2026-12-20",
+  "stage": "explored",
+  "approval": {
+    "status": "待拍板",
+    "approver": "Mac 协调（小界面当轮定，PR #1924 评论 2026-12-20）",
+    "quote": "「P0-U1 动效与右下球：属双向门，当轮判：照做，补四条约束。」（Mac 协调，PR #1924）方案 B2 由产品负责人选定（Mac2 协调转述）。本目录是按四条约束出的样张与清单草案，拍板前 stage=explored。",
+    "canvas": "Claude Design 画布「Nomi P0-U1 · 回复尾状态行 + 顶栏 46 + 可拖 52 球」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的渲染（Inter Variable + PingFang SC，减弱动效下的静帧）"
+  },
+  "artboards": [
+    "B06-ball"
+  ],
+  "designIntent": "收起态右下入口 36×36 圆角小方 → 52×52 圆，脸舞台 28 → 40（同比例），可拖：位移 ≤5px 算轻点打开，>5px 算拖动；松手 220ms 吸到最近合法位（P0U1ShellSafeArea）。仍是 button、⌘J；右键菜单「放回右下角」给不拖的人复位（WCAG 2.5.7）。等确认角标 9+ 照旧。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-20 读了 docs.tapnow.ai 起始页、/zh/docs/agent/tapnow-agent、/zh/docs/agent/chat-with-agent：只写了 ⌘J / Ctrl J 或点「画布右下角的 Agent 图标」打开 Agent、追问「集中显示在输入框上方」；入口能不能拖、尺寸均未写。应用内要登录，本线没有截图（缺口）。LibTV 更新日志页（libtv.com/feature-updates）正文未渲染出，没读到。"
+    },
+    {
+      "url": "https://support.apple.com/en-us/111794",
+      "takeaway": "iPhone AssistiveTouch 浮钮可拖到屏幕任一边，停在那儿直到再挪（2026-12-20 读）",
+      "decisionImpact": "确认了「可拖 + 记住位置」；没学吸边：产品负责人要的是自由拖（板上记为候选，见 prior-art-candidates）"
+    },
+    {
+      "url": "https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html",
+      "takeaway": "SC 2.5.7：用拖动完成的功能必须也能单指针不拖完成，键盘不算（2026-12-20 读）",
+      "decisionImpact": "改了：加右键菜单「放回右下角」"
+    },
+    {
+      "url": "https://www.intercom.com",
+      "takeaway": "启动器无字，数字角标外探右上（12-16 NomiCornerEntry 板已取证）",
+      "decisionImpact": "确认了：角标位置与封顶 9+ 不变"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "球角标 · 待确认条数",
+      "max": "封顶 9+（NOMI_ENTRY_BADGE_MAX）",
+      "source": "src/ui/app-shell/shell/nomiEntryLook.ts",
+      "layout": "高 21.4（15u）外探右上 10，不撑大球",
+      "board": "P0U1CornerBall",
+      "element": "corner.badge-cap"
+    }
+  ],
+  "elements": [
+    {
+      "id": "corner.ball-52",
+      "label": "52×52 圆，纸底 line 边 shadow-md，脸舞台 40；等确认 warning 底与边",
+      "anchor": "[data-board=\"corner.ball-52\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "hover",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "corner.drag",
+      "label": "拖动：>5px 进拖动（shadow-lg、scale 1.04、grabbing），松手吸到最近合法位；≤5px 轻点打开",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "selected",
+        "narrow"
+      ]
+    },
+    {
+      "id": "corner.badge-cap",
+      "label": "待确认数字槽，封顶 9+",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/design/identity.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "max-count",
+        "dark"
+      ]
+    },
+    {
+      "id": "corner.reset-menu",
+      "label": "右键菜单「放回右下角 / Move back to corner」（WorkbenchMenu）",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/ui/app-shell/shell/ShellAgentHost.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "zh-en"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "收起后叫回 Nomi",
+      "before": "右下 36×36 圆角小方，固定位置",
+      "after": "corner.ball-52",
+      "placement": "direct",
+      "ifRemoved": "收起后只能靠顶栏开关或 ⌘J"
+    },
+    {
+      "function": "把入口挪开、别挡我正在看的地方",
+      "before": "没有（固定在右下）",
+      "after": "corner.drag",
+      "placement": "direct",
+      "ifRemoved": "入口挡住画布右下的节点时没办法"
+    }
+  ],
+  "components": [
+    "src/ui/app-shell/shell/ShellAgentHost.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "外壳（生成页 portal 进画布格，其余非分镜页右下）",
+      "files": [
+        "src/workbench/WorkbenchShell.tsx"
+      ],
+      "board": "P0U1CornerBall",
+      "element": "corner.ball-52"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "P0-U1 四条约束：6 态只读主进程一份执行状态、Ask/Spend 礼让由同一份状态决定；文案短到 320 不截断、截断只给工具名；右下球 52×52 拖在外壳安全区内、缩窗收回、保留按钮与 ⌘J、5px 分界；加画外壳安全区与窄窗生成框两块",
+      "source": "PR #1924 评论（Mac 协调，2026-12-20）",
+      "stillValid": "算数：本目录按此出图"
+    },
+    {
+      "what": "小的可见改动由协调自批，大的交用户",
+      "source": "协调会话 2026-12-14 决定；docs/engineering/design-pipeline.md「谁拍板」",
+      "stillValid": "算数：协调已写「小界面我当轮定」"
+    },
+    {
+      "what": "12-16 方案 A：右下只留 36×36 形象小方",
+      "source": "docs/design/boards/2026-12-16-nomi-corner-entry/NomiCornerEntry.board.json",
+      "stillValid": "被本板替换（36 → 52、可拖）；PR #1924 协调写明「替代 12-16 我自批的 36×36 方案 A」"
+    },
+    {
+      "what": "12-16 用户：保留右下入口，盖住底部控件由外壳安全区根治",
+      "source": "docs/engineering/direction-checks/2026-12-06-window-shell-layout.md 结论",
+      "stillValid": "算数：安全区见 P0U1ShellSafeArea"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/ui/app-shell/shell/agentFormProbe.testkit.ts",
+      "reason": "测试探针，不是产品里的一处"
+    }
+  ]
+}
