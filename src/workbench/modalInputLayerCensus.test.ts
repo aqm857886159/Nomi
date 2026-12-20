@@ -372,3 +372,70 @@ describe('模态输入层普查：inert 只由渲染写', () => {
     expect(writes, '谁该点不动由宿主在渲染里算（画布格见 GenerationWorkspace + useRegionCoveredByModalInputLayer），别在事件或 effect 里改 inert').toEqual([])
   })
 })
+
+// ── ③ addEventListener('keydown', ...) 只减不增门岗（2026-12-20）──────────────────
+
+const KEYDOWN_BASELINE_URL = new URL('../../scripts/keydown-listener-baseline.json', import.meta.url)
+
+function keydownListenerCounts(sources: readonly SourceEntry[]): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const entry of sources) {
+    if (entry.rel === 'src/design/modalInputLayer.ts') continue
+    let count = 0
+    visit(entry.source, (node) => {
+      if (!ts.isCallExpression(node)) return
+      const callee = node.expression
+      const arg0 = node.arguments[0]
+      if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'addEventListener' && arg0 && ts.isStringLiteralLike(arg0) && arg0.text === 'keydown') {
+        count += 1
+      }
+    })
+    if (count > 0) counts[entry.rel] = count
+  }
+  return Object.fromEntries(Object.keys(counts).sort().map((key) => [key, counts[key]]))
+}
+
+function checkKeydownListenerBaseline(actual: Record<string, number>, maxPerFile: Record<string, number>): string[] {
+  const errors: string[] = []
+  const allFiles = [...new Set([...Object.keys(actual), ...Object.keys(maxPerFile)])].sort()
+  for (const file of allFiles) {
+    const now = actual[file] ?? 0
+    const limit = maxPerFile[file]
+    if (limit === undefined) {
+      errors.push(`新增 addEventListener('keydown', ...)：${file}（${now} 处）。请改为向 src/design/modalInputLayer.ts 登记 onEscape`)
+    } else if (now > limit) {
+      errors.push(`addEventListener('keydown', ...) 数量增加：${file}（${limit} → ${now}）。请改为向 src/design/modalInputLayer.ts 登记 onEscape`)
+    } else if (now < limit) {
+      errors.push(`基线可下调：${file}（基线 ${limit}，实际 ${now}）。请同步下调 scripts/keydown-listener-baseline.json`)
+    }
+  }
+  return errors
+}
+
+describe("模态输入层普查：addEventListener('keydown') 只减不增", () => {
+  const baseline = JSON.parse(fs.readFileSync(KEYDOWN_BASELINE_URL, 'utf8')) as { maxPerFile: Record<string, number> }
+
+  it('反例：新增一处 addEventListener(keydown) 会判红（新文件、存量文件增量、未下调基线）', () => {
+    const base = { 'src/a.tsx': 1 }
+    expect(checkKeydownListenerBaseline({ 'src/a.tsx': 1, 'src/new.tsx': 1 }, base)).toHaveLength(1)
+    expect(checkKeydownListenerBaseline({ 'src/a.tsx': 2 }, base)).toHaveLength(1)
+    expect(checkKeydownListenerBaseline({}, base)).toHaveLength(1)
+    const parsed = ts.createSourceFile('src/new.tsx', "el.addEventListener('keydown', onKey)", ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    expect(checkKeydownListenerBaseline(keydownListenerCounts([{ rel: 'src/new.tsx', source: parsed }]), {})).toHaveLength(1)
+  })
+
+  it('正例：存量不变通过，modalInputLayer.ts 自身与注释/字符串除外', () => {
+    const dispatcher = ts.createSourceFile('src/design/modalInputLayer.ts', "document.addEventListener('keydown', fn)", ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    const commentOnly = ts.createSourceFile('src/b.tsx', "// el.addEventListener('keydown', fn)\nconst s = \"window.addEventListener('keydown', fn)\"", ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    const existing = ts.createSourceFile('src/a.tsx', "window.addEventListener('keydown', fn)", ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    expect(checkKeydownListenerBaseline(keydownListenerCounts([
+      { rel: 'src/design/modalInputLayer.ts', source: dispatcher },
+      { rel: 'src/b.tsx', source: commentOnly },
+      { rel: 'src/a.tsx', source: existing },
+    ]), { 'src/a.tsx': 1 })).toEqual([])
+  })
+
+  it('生产代码 addEventListener(keydown) 与基线严格一致（只许下调、不许新增）', () => {
+    expect(checkKeydownListenerBaseline(keydownListenerCounts(SOURCES), baseline.maxPerFile)).toEqual([])
+  })
+})

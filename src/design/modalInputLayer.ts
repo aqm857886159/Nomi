@@ -21,12 +21,14 @@ import React from 'react'
 type ModalInputLayer = {
   readonly covers: Element | null
   readonly handlers: ModalInputLayerHandlers | undefined
+  /** false = 非模态 Esc 登记（不拦工作区快捷键、不写 inert、不打断手势），只参与栈顶 Escape 派发。 */
+  readonly blocksInput: boolean
   /** 关掉它的那个事件；还在派发时这层继续算数。 */
   closedDuring: Event | null
 }
 export type ModalInputLayerHandlers = {
   /** 这一层此刻能不能接键（例如画布格灯箱：切到预览页时宿主不在前台，让路，不吞别的页的 Esc）。不传 = 始终能接。 */
-  canHandle?: () => boolean
+  canHandle?: (event?: KeyboardEvent) => boolean
   /** 按 Escape 时调用：只在自己是栈顶层且可接键时由本模块统一派发，并 preventDefault + stopPropagation。 */
   onEscape?: (event: KeyboardEvent) => void
   /** 按 ArrowLeft(-1) / ArrowRight(1) 时调用：只在自己是栈顶层且可接键、焦点不在 `<video>` 上时派发，并 preventDefault。 */
@@ -69,7 +71,7 @@ function handleModalLayerKeydown(event: KeyboardEvent): void {
   if (!top) return
   const handlers = top.handlers
   if (!handlers) return
-  if (handlers.canHandle && !handlers.canHandle()) return
+  if (handlers.canHandle && !handlers.canHandle(event)) return
   if (event.key === 'Escape') {
     if (!handlers.onEscape) return
     event.preventDefault()
@@ -107,14 +109,17 @@ function liveLayers(): readonly ModalInputLayer[] {
   return layers
 }
 
-export function openModalInputLayer(
-  covers: Element | null = null,
-  handlers?: ModalInputLayerHandlers,
+function pushLayer(
+  covers: Element | null,
+  handlers: ModalInputLayerHandlers | undefined,
+  blocksInput: boolean,
 ): ModalInputLayerHandle {
-  const layer: ModalInputLayer = { covers, handlers, closedDuring: null }
+  const layer: ModalInputLayer = { covers, handlers, blocksInput, closedDuring: null }
   layers = [...liveLayers(), layer]
   syncKeydownListener()
-  for (const listener of [...openedListeners]) listener(covers)
+  if (blocksInput) {
+    for (const listener of [...openedListeners]) listener(covers)
+  }
   notifyLayersChanged()
   let closed = false
   return {
@@ -132,9 +137,25 @@ export function openModalInputLayer(
   }
 }
 
+export function openModalInputLayer(
+  covers: Element | null = null,
+  handlers?: ModalInputLayerHandlers,
+): ModalInputLayerHandle {
+  return pushLayer(covers, handlers, true)
+}
+
+/**
+ * 登记一个非模态的 Escape / 方向键处理层（如挂在节点下的裁剪条、版本宫格、右键菜单、参数浮层）。
+ * 它不盖住工作区快捷键、不让宿主写 inert、不打断正在进行的手势，但和模态层共用同一个栈与唯一
+ * document keydown 派发器：上面叠着模态时 Esc 只关模态；它自己关掉的那一拍也受 closedDuring 保护。
+ */
+export function openModalEscapeHandler(handlers: ModalInputLayerHandlers): ModalInputLayerHandle {
+  return pushLayer(null, handlers, false)
+}
+
 /** 这个元素现在是不是被某个开着的模态盖住了。 */
 export function modalInputLayerCovers(element: Element): boolean {
-  return liveLayers().some((layer) => !layer.covers || layer.covers.contains(element))
+  return liveLayers().some((layer) => layer.blocksInput && (!layer.covers || layer.covers.contains(element)))
 }
 
 /**
@@ -148,7 +169,7 @@ export function useRegionCoveredByModalInputLayer(region: Element | null): boole
   const covered = (): boolean => {
     if (!region) return false
     const target: Element = region
-    return layers.some((layer) => !layer.closedDuring && layer.covers !== null && layer.covers.contains(target))
+    return layers.some((layer) => layer.blocksInput && !layer.closedDuring && layer.covers !== null && layer.covers.contains(target))
   }
   return React.useSyncExternalStore(subscribeLayersChanged, covered, covered)
 }
@@ -200,4 +221,22 @@ export function useModalInputLayer(
     }
   }, [opened, covers])
   return React.useCallback(() => handleRef.current?.isTop() ?? false, [])
+}
+
+/**
+ * 非模态宿主登记 Escape / 方向键处理（引用存在 ref 里，内联回调不会重跑 effect）。
+ * 不阻断工作区快捷键、不写 inert、不打断手势；只在自己位于栈顶时由本模块唯一监听派发。
+ */
+export function useModalEscapeHandler(active: boolean, handlers: ModalInputLayerHandlers): void {
+  const handlersRef = React.useRef<ModalInputLayerHandlers>(handlers)
+  handlersRef.current = handlers
+  React.useLayoutEffect(() => {
+    if (!active) return undefined
+    const handle = openModalEscapeHandler({
+      get canHandle() { return handlersRef.current.canHandle },
+      get onEscape() { return handlersRef.current.onEscape },
+      get onArrow() { return handlersRef.current.onArrow },
+    })
+    return () => { handle.close() }
+  }, [active])
 }

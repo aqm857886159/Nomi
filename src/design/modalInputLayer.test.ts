@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { modalInputLayerCovers, onModalInputLayerOpened, openModalInputLayer, type ModalInputLayerHandle } from './modalInputLayer'
+import { modalInputLayerCovers, onModalInputLayerOpened, openModalEscapeHandler, openModalInputLayer, type ModalInputLayerHandle } from './modalInputLayer'
 
 const opened: ModalInputLayerHandle[] = []
 const open = (covers: Element | null = null): ModalInputLayerHandle => {
@@ -299,5 +299,47 @@ describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）',
     expect(listeners).toHaveLength(0)
     const afterClose = dispatchKey('Escape')
     expect(afterClose.preventDefault).not.toHaveBeenCalled()
+  })
+
+  it('非模态 openModalEscapeHandler：不盖住工作区、不触发打开手势打断，但与模态共用栈顶 Escape 派发且 canHandle 收到 event', () => {
+    const openedEvents: Array<Element | null> = []
+    const off = onModalInputLayerOpened((covers) => openedEvents.push(covers))
+    const panelEscape = vi.fn()
+    const modalEscape = vi.fn()
+    const seenEvents: Array<KeyboardEvent | undefined> = []
+
+    const panel = openModalEscapeHandler({
+      canHandle: (event) => {
+        seenEvents.push(event)
+        return true
+      },
+      onEscape: panelEscape,
+    })
+    opened.push(panel)
+
+    try {
+      expect(modalInputLayerCovers(inside)).toBe(false)
+      expect(modalInputLayerCovers(outside)).toBe(false)
+      expect(openedEvents).toEqual([])
+
+      const modal = openWith(cell, { onEscape: modalEscape })
+      expect(modalInputLayerCovers(inside)).toBe(true)
+      expect(openedEvents).toEqual([cell])
+
+      const firstEsc = dispatchKey('Escape')
+      expect(modalEscape).toHaveBeenCalledTimes(1)
+      expect(panelEscape).not.toHaveBeenCalled()
+      expect(firstEsc.preventDefault).toHaveBeenCalledTimes(1)
+      expect(firstEsc.stopPropagation).toHaveBeenCalledTimes(1)
+
+      modal.close()
+      const secondEsc = dispatchKey('Escape')
+      expect(panelEscape).toHaveBeenCalledTimes(1)
+      expect(seenEvents).toEqual([secondEsc])
+      expect(secondEsc.preventDefault).toHaveBeenCalledTimes(1)
+      expect(secondEsc.stopPropagation).toHaveBeenCalledTimes(1)
+    } finally {
+      off()
+    }
   })
 })

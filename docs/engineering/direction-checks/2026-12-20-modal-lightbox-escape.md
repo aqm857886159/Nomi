@@ -72,6 +72,35 @@
 
 ## 特征测试清单
 
-- `src/design/modalInputLayer.test.ts`：单层 `Escape`、多层叠放只派栈顶、栈顶无 `onEscape` 不漏给下层、`closedDuring` 同事件保活、`isComposing`/`defaultPrevented` 忽略、`canHandle() === false` 放行、`onArrow` 跳过 `<video>` 与关闭后不吞键。
+- `src/design/modalInputLayer.test.ts`：单层 `Escape`、多层叠放只派栈顶、栈顶无 `onEscape` 不漏给下层、`closedDuring` 同事件保活、`isComposing`/`defaultPrevented` 忽略、`canHandle(event) === false` 放行、`onArrow` 跳过 `<video>` 与关闭后不吞键、非模态 `openModalEscapeHandler` 不阻断工作区且与模态共用栈顶 `Escape` 派发。
 - `src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.test.tsx`：A8d（灯箱叠在版本宫格上按一次 `Escape` 只关灯箱，关闭后第二次 `Escape` 关宫格）、叠层上层抢先只关顶层、`ArrowRight` 内联回调不拆装监听且不重抢焦点、宿主失活放行、`<video>` 跳过方向键。
-- 相关回归：`src/workbench/generation/canvasCellInert.test.tsx`、`src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.test.ts`、`src/workbench/modalInputLayerCensus.test.ts`、`src/workbench/shortcutSurface.modalLayer.matrix.test.ts`。
+- 相关回归：`src/workbench/generation/canvasCellInert.test.tsx`、`src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.test.ts`、`src/workbench/modalInputLayerCensus.test.ts`（含 `addEventListener('keydown')` 只减不增基线反例/正例）、`src/workbench/shortcutSurface.modalLayer.matrix.test.ts`。
+
+## 后续项（明确拆分）
+
+### 本 PR 范围（#2141）
+
+- 已完成：8 个手写模态宿主的 `Escape` / 方向键统一迁入 `src/design/modalInputLayer.ts` 唯一派发器（`NodeMediaPreviewDialog`、`NodeShotCutPanel`、`ScreenshotCropOverlay`、`AssetPreviewDialog`、`PromptPreviewOverlay`、`ComfyuiWorkflowSettingsPage`、`NomiBrowserDialog/View`、`TimelineShortcutsDialog` 的 Esc）。
+- 已完成：补齐非模态 `openModalEscapeHandler` / `useModalEscapeHandler`（不拦工作区快捷键、不写 `inert`、不打断手势，共用栈顶 Esc 派发），并迁入 7 个可与画布格模态叠放的面板/浮层/菜单 Esc 监听：
+  - `src/workbench/generationCanvas/nodes/NodeVideoClipPanel.tsx`
+  - `src/workbench/generationCanvas/nodes/PanoramaViewer.tsx`
+  - `src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx`（仅 Esc 监听；`useAltHeld` 保留在基线）
+  - `src/workbench/generationCanvas/components/useCanvasFrameActions.ts`
+  - `src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.ts`
+  - `src/workbench/generationCanvas/nodes/whiteboard/useWhiteboardSelectionActions.ts`
+  - `src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts`
+- 已完成：新增只减不增门岗 `scripts/keydown-listener-baseline.json`（在 `docs/engineering/debt-lists.json` 登记为 `kind: "capacity"`），接进既有门岗链 `src/workbench/modalInputLayerCensus.test.ts`（反例：新增监听 / 未下调基线判红；正例：存量不变且排除 `modalInputLayer.ts` 自身通过）。存量计数：46 → 39 处（35 文件，不含 `modalInputLayer.ts`、测试与 `src/devlab`）。
+
+### `0.26` `U-overlay-adopt`（不在本 PR 修改，已记入基线存量）
+
+- `src/design/useOverlayEscape.ts`（手写浮层 Esc 原语，有 `hasOpenDialogAbove` 仲裁）
+- `src/workbench/settings/SettingsDialog.tsx`（2 处：捕获期标记 + 冒泡期 Esc）
+- `src/ui/onboarding/ModelSettingsDetailDialog.tsx`（2 处：捕获期标记 + 冒泡期 Esc）
+- `src/workbench/generationCanvas/nodes/director/panels/Popover.tsx`（导演台捕获期浮层 Esc；与之联动的 `DirectorEditor.tsx` / `useDismissOnEscape.ts` / `DirectorViewport.tsx` 因导演台外壳 `stopPropagation` 依赖捕获期，一并留给导演台 Esc 链与 `U-overlay-adopt` 收口）
+- `src/workbench/timeline/TimelineShortcutsDialog.tsx`（Esc 已在本 PR 迁走，剩余 1 处为 `?` 帮助切换键）
+- `UpdateDialog`（当前无 `addEventListener('keydown')`）
+
+### 其它留在基线存量的非 Esc / 独立作用域监听
+
+- 多键快捷键 / 移动 / 修饰键状态监听：`useCanvasShortcuts.ts`、`useCanvasFrameTool.ts`、`ClipNode.tsx`、`NodeVersionCardsHost.tsx`（`useAltHeld`）、`useGenerationCanvasReactFlowPointer.ts`（Space 平移）、`ViewCamera.tsx`、`useDirectorHotkeys.ts`、`TimelinePanel.tsx`、`ShellAgentHost.tsx`、`shortcutSurface.ts`、`canvasDropActiveFlag.ts`、`useProjectWindowLifecycle.ts`、`timelineGesture.ts`。
+- 独立窗口 / 非画布模态：`NomiBrowserDialog.tsx`、`BrowserAssetOverlayApp.tsx`、`NomiBrowserAssetPopover.tsx`、`useBrowserAssetActions.ts`、`ApimartConnectPage.tsx`、`WorkflowNodeMenu.tsx`、`AssetLibraryPanel.tsx`、`GenerationListView.tsx`、`HandbookPanel.tsx`、`OnboardingSpotlight.tsx`、`EditingLayoutMenu.tsx`、`TaskCenterPanel.tsx`、`AnchoredPopover.tsx`、`CanvasPickModeLayer.tsx`（捕获期点选取消）。
