@@ -7,7 +7,7 @@ import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
 import { modelKindForTaskKind } from "../../shared/capabilityModeManifest";
 import type {
   DurationMultiplierNotice,
-  PriceQuoteKind,
+  PriceQuoteKindFields,
   PriceUnknownReason,
   SnapshotPricePreview,
   VendorPricePreview,
@@ -40,7 +40,7 @@ const LAYER_SPLIT_RESERVE_TIER: Readonly<Record<string, Readonly<Record<string, 
 };
 
 function buildSnapshotQuote(
-  kind: PriceQuoteKind,
+  kind: PriceQuoteKindFields,
   amount: number,
   vendor: VendorPriceSnapshot,
   source: string,
@@ -49,7 +49,7 @@ function buildSnapshotQuote(
 ): SnapshotPricePreview | null {
   if (!Number.isFinite(amount) || amount <= 0) return null;
   const base = {
-    kind,
+    ...kind,
     origin: "snapshot" as const,
     ...(durationMultiplier ? { durationMultiplier } : {}),
     ...(vendorName ? { vendorName } : {}),
@@ -102,7 +102,7 @@ function layerSplitPrice(
       || query.count !== 1 || query.referenceCount !== 1 || query.hasVideoInput === true) return null;
   const rate = split.rateByTier[tier];
   if (rate === undefined) return null;
-  return buildSnapshotQuote("upper-bound", maxImages * rate + (split.inputFirstFree ? 0 : 1) * row.inputImageRate, vendor, source, undefined, vendorName);
+  return buildSnapshotQuote({ kind: "upper-bound", bound: { by: "layers" } }, maxImages * rate + (split.inputFirstFree ? 0 : 1) * row.inputImageRate, vendor, source, undefined, vendorName);
 }
 
 /**
@@ -110,7 +110,7 @@ function layerSplitPrice(
  * 口径：
  * - `estimate`：公开价 × 数量 × 时长（含声明的时长倍率、超出免费张数的输入图费用与布尔标志加价）；
  * - `output-estimate`：只有显式尺寸 + 质量时的官方 token 估算；
- * - `upper-bound`：图层分离按层数上限预扣；
+ * - `upper-bound`：图层分离按层数上限预扣；时长「自动」档按最长秒数估（`durationAuto`）；
  * - `lower-bound`：带**图片**参考且无完整 `inputImagePricing` 时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。
  */
 function snapshotAsOf(vendor: VendorPriceSnapshot, modelId?: string): string {
@@ -141,7 +141,7 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     if (hasImageRefs || hasVideoInput) return none("input-media");
     const resolution = query.resolution.toLowerCase();
     const estimate = row.rateBySizeQuality[query.size + (resolution === "1k" ? "" : "@" + resolution)]?.[query.quality];
-    return (estimate === undefined ? null : buildSnapshotQuote("output-estimate", estimate * query.count, vendor, source, undefined, vendorName)) ?? none("not-listed");
+    return (estimate === undefined ? null : buildSnapshotQuote({ kind: "output-estimate" }, estimate * query.count, vendor, source, undefined, vendorName)) ?? none("not-listed");
   }
   if (query.layerSplit) return layerSplitPrice(query, row, vendor, source, vendorName) ?? none("not-listed");
   if (row.unquotableFlags?.some((flag) => query.flags?.[flag] === true)) return none("not-listed");
@@ -166,7 +166,9 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     if (maxDuration !== undefined && seconds > maxDuration) return none("not-listed");
   }
   if (hasVideoInput) return none("input-media");
-  let quoteKind: "estimate" | "lower-bound" = "estimate";
+  // 时长「自动」：按最长秒数给上限（≤），出完按模型选的时长结算。
+  const autoDuration = video && query.durationAuto === true;
+  let quoteKind: PriceQuoteKindFields = autoDuration ? { kind: "upper-bound", bound: { by: "auto-duration", seconds } } : { kind: "estimate" };
   let extraImageCost = 0;
   if (row.inputImagePricing) {
     if (hasImageRefs && video && row.hasInputTier && !row.imageRefKeepsTier) return none("input-media");
@@ -174,7 +176,9 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
   } else if (hasImageRefs) {
     const floorHolds = video ? !row.hasInputTier || row.imageRefKeepsTier : row.inputImageRate !== undefined;
     if (!floorHolds) return none("input-media");
-    quoteKind = "lower-bound";
+    // 参考图另计只加不减（下限）撞上自动时长（上限）：哪头都定不住，诚实说时长选了自动、估不出。
+    if (autoDuration) return none("auto-param");
+    quoteKind = { kind: "lower-bound" };
   }
   let durationMultiplierNotice: DurationMultiplierNotice | undefined;
   let durationFactor = 1;

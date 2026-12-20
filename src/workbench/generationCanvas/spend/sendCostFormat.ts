@@ -319,6 +319,18 @@ const CREDITS_HOVER_KEYS = {
   'lower-bound': 'generationCommon.composer.sendCost.creditsLowerBound',
 } as const satisfies Record<PriceQuoteKind, string>
 
+/** 「≤」那一句里的依据两词（估的上限、实际按什么结算）；其余口径没有，返回空参数。 */
+function upperBoundBasisParams(quote: VendorPriceQuote, t: TFunction): { bound?: string; settle?: string } {
+  if (quote.kind !== 'upper-bound') return {}
+  const basis = quote.bound.by === 'layers'
+    ? { bound: t('generationCommon.composer.sendCost.upperBoundBasis.layers.bound'), settle: t('generationCommon.composer.sendCost.upperBoundBasis.layers.settle') }
+    : {
+        bound: t('generationCommon.composer.sendCost.upperBoundBasis.autoDuration.bound', { seconds: quote.bound.seconds }),
+        settle: t('generationCommon.composer.sendCost.upperBoundBasis.autoDuration.settle'),
+      }
+  return basis
+}
+
 /** 悬停 / 读屏那一句（有价的几种口径）：snapshot 来源的价句尾带价目日期，用户在目录里填的价写「按你填的价」；若带 `durationMultiplier` 则附加翻倍说明。 */
 export function sendCostDescription(
   quote: VendorPriceQuote,
@@ -346,9 +358,10 @@ export function sendCostDescription(
         })
     : null
   const asOf = t('generationCommon.composer.sendCost.asOf', { date: formatPriceAsOf(quote.asOf, locale) })
+  const basis = upperBoundBasisParams(quote, t)
   if (quote.unit === 'credits') {
     const value = formatCreditValue(quote.credits, locale)
-    const parts = [t(CREDITS_HOVER_KEYS[quote.kind], { value, vendor })]
+    const parts = [t(CREDITS_HOVER_KEYS[quote.kind], { value, vendor, ...basis })]
     if (hasConvertedUsd(quote)) {
       parts.push(t('generationCommon.composer.sendCost.creditsUsdConversion', {
         usd: publicEstimateUsd(quote, locale),
@@ -366,14 +379,14 @@ export function sendCostDescription(
     const usdOnlyUnit: 'cny' | 'usd' = effectiveUnit === 'cny' ? 'cny' : 'usd'
     const key = USD_ONLY_HOVER_KEYS[quote.kind][usdOnlyUnit]
     const sentence = usdOnlyUnit === 'cny'
-      ? t(key, { cny, usd, vendor, date: BUILTIN_USD_TO_CNY_DATE, pair: builtinExchangeRatePair(locale) })
-      : t(key, { usd, vendor })
+      ? t(key, { cny, usd, vendor, date: BUILTIN_USD_TO_CNY_DATE, pair: builtinExchangeRatePair(locale), ...basis })
+      : t(key, { usd, vendor, ...basis })
     return multiplierNote ? `${sentence} ${multiplierNote} ${asOf}` : `${sentence} ${asOf}`
   }
   const value = formatCreditValue(quote.credits, locale)
   const key = QUOTE_HOVER_KEYS[quote.kind][effectiveUnit]
   const sentence = effectiveUnit === 'cny'
-    ? t(key, { cny, value, vendor, date: BUILTIN_USD_TO_CNY_DATE, pair: builtinExchangeRatePair(locale) })
-    : t(key, { usd, value, vendor })
+    ? t(key, { cny, value, vendor, date: BUILTIN_USD_TO_CNY_DATE, pair: builtinExchangeRatePair(locale), ...basis })
+    : t(key, { usd, value, vendor, ...basis })
   return multiplierNote ? `${sentence} ${multiplierNote} ${asOf}` : `${sentence} ${asOf}`
 }

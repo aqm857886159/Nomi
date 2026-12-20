@@ -14,6 +14,7 @@ import {
   catalogControlInitialValue,
   controlInitialValue,
   controlValueToString,
+  isAutoTierValue,
   isParameterControl,
   optionLabel,
   optionValue,
@@ -44,6 +45,7 @@ export function controlDisplayValue(control: DynamicModelControl, meta: Record<s
     return localizeAutoOption(value, matched ? optionLabel(matched) : value, autoLabel).text
   }
   const value = controlInitialValue(control, meta)
+  if (isAutoTierValue(control, value)) return autoLabel
   const matched = control.options.find((option) => controlValueToString(option.value) === value)
   return localizeAutoOption(value, matched ? matched.label : value, autoLabel).text
 }
@@ -151,6 +153,7 @@ function summaryPart(control: DynamicModelControl, meta: Record<string, unknown>
   }
   const value = controlInitialValue(control, meta)
   if (!value) return ''
+  if (isAutoTierValue(control, value)) return autoLabel
   const matched = control.options.find((o) => controlValueToString(o.value) === value)
   return localizeAutoOption(value, matched ? matched.label : value, autoLabel).text
 }

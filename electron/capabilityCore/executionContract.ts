@@ -271,7 +271,7 @@ function compileParameters(candidate: PlanCandidate, module: ResolvedModule, all
         { code: "parameter_not_in_enum", path: `parameters.${key}`, allowedValues: [...field.enum], allowedKeys },
       );
     }
-    if (isFiniteNumber(admitted)
+    if (isFiniteNumber(admitted) && !Object.is(admitted, field.autoValue)
       && ((field.min !== undefined && admitted < field.min) || (field.max !== undefined && admitted > field.max))) {
       throw new ContractCompilationError(
         `参数 parameters.${key} 的取值 ${admitted} 超出 ${model} 声明的范围`

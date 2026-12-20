@@ -11,6 +11,7 @@ import { isJsonRecord } from '../../jsonUtils'
 import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
 import { sampleBillingRequest } from '../../shared/videoCapabilities/sampleMode'
+import { autoTierCeiling } from '../../shared/videoCapabilities/paramConstraints'
 import { modelKindForTaskKind } from '../../shared/capabilityModeManifest'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 
@@ -330,11 +331,13 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: 
   if (layerMax === null) return { reason: 'not-listed' }
   const count = Number(body.n ?? body.count ?? 1)
   if (!Number.isSafeInteger(count) || count < 1) return { reason: 'auto-param' }
-  const archetype = kind === 'video' && body.duration == null
+  // 不发时长 → 档案的固定出片时长；发了负数 → 看是不是档案声明的「自动」档（-1 = 模型自选），是就按最长秒数给上限。
+  const archetype = kind === 'video' && (body.duration == null || (typeof body.duration === 'number' && body.duration < 0))
     ? resolveModelArchetype(model, { variant: every => variantFromRequestExtras(every, request.extras, model.modelKey) })
     : null
-  const channelFacts = archetype ? projectChannelFacts(archetype, builtinVendor) : null
-  const duration = body.duration ?? channelFacts?.fixedOutput?.durationSeconds
+  const channelFacts = archetype && body.duration == null ? projectChannelFacts(archetype, builtinVendor) : null
+  const autoCeiling = archetype && body.duration != null ? autoTierCeiling(archetype.modes, 'duration', body.duration) : undefined
+  const duration = autoCeiling ?? body.duration ?? channelFacts?.fixedOutput?.durationSeconds
   const durationSec = duration == null ? undefined : Number(duration)
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
   const audio = body.generate_audio ?? body.audio
@@ -354,6 +357,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest, snapshot?: 
   return {
     query: {
       vendorKey, modelId: wireModel, kind, count, durationSec,
+      ...(autoCeiling === undefined ? {} : { durationAuto: true as const }),
       size: typeof body.size === 'string' ? body.size : undefined,
       quality: typeof body.quality === 'string' ? body.quality : undefined,
       resolution: typeof body.resolution === 'string' ? body.resolution : undefined,

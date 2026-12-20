@@ -88,13 +88,15 @@ const SECONDS_KEYS = ["duration", "durationSeconds"] as const;
 
 /**
  * 从参数袋里读出秒数的**唯一取值函数**（节点 meta、候选 parameters、分镜 params 都用它）：`duration` 优先、
- * 其次 `durationSeconds`，经值门；读不出 → undefined。正负、是否大于 0 是调用方各自的语义，这里不判。
+ * 其次 `durationSeconds`，经值门；读不出 → undefined。
+ * 负数不是秒数：它是「交给模型自选」的报文值（时长控件的「自动」档发 -1），片长出完才知道 → undefined，
+ * 也不往下一个键回落（自动就是没定秒数）。是否大于 0 仍是调用方各自的语义。
  */
 export function paramSeconds(bag: Readonly<Record<string, unknown>> | null | undefined): number | undefined {
   if (!bag) return undefined;
   for (const key of SECONDS_KEYS) {
     const seconds = admitNumber(bag[key]);
-    if (seconds !== undefined) return seconds;
+    if (seconds !== undefined) return seconds < 0 ? undefined : seconds;
   }
   return undefined;
 }

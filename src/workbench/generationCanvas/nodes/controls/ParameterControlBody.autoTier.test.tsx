@@ -1,0 +1,63 @@
+import React from 'react'
+import { MantineProvider } from '@mantine/core'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import type { ModelOption } from '../../../../config/models'
+import { composerHeadlineSummary } from '../composerHeadlineSummary'
+import { resolveRenderedControls } from '../nodeModelArchetype'
+import { ParameterControlBody } from './ParameterControlBody'
+import { isParameterControl, type DynamicModelControl } from './parameterControlModel'
+
+/**
+ * D-1220-duration-auto：文档列了「交给模型自选」（-1）的型号，时长控件里多一档「自动」；没列的型号不出。
+ * 控件从真档案经画布同一个投影（resolveRenderedControls）拿，证明 autoValue 一路带到面板，不是手搭的假控件。
+ */
+const option = (modelKey: string): ModelOption => ({ value: modelKey, label: modelKey, vendor: 'apimart', modelKey }) as ModelOption
+
+function durationOf(modelKey: string, archetypeId: string): DynamicModelControl {
+  const meta = { modelKey, modelVendor: 'apimart', archetype: { id: archetypeId, modeId: 't2v' } }
+  const controls = resolveRenderedControls(option(modelKey), meta, false, true, { plannedModeId: 't2v' })
+  const duration = controls.find((control) => control.key === 'duration')
+  if (!duration || !isParameterControl(duration)) throw new Error(`${modelKey} 没有时长控件`)
+  return duration
+}
+
+const render = (control: DynamicModelControl, meta: Record<string, unknown>): string => renderToStaticMarkup(
+  <MantineProvider env="test">
+    <ParameterControlBody control={control} meta={meta} onCatalogControlChange={() => undefined} onParameterControlChange={() => undefined} />
+  </MantineProvider>,
+)
+
+describe('时长控件里的「自动」档', () => {
+  const seedance = durationOf('doubao-seedance-2.5', 'seedance-2.5-apimart')
+  const kling = durationOf('kling-v4.5-preview', 'kling-v4.5-preview')
+
+  it('Seedance 2.5（文档列了 -1）：有「自动」档；存 -1 时它是按下的、滑杆读数是「—」', () => {
+    const html = render(seedance, { duration: -1 })
+    expect(html).toContain('data-parameter-auto-tier="duration"')
+    expect(html).toContain('data-auto-selected="true"')
+    expect(html).toMatch(/aria-pressed="true"[^>]*>自动</)
+    expect(html).toContain('>—</span>')
+  })
+
+  it('Seedance 2.5 定了 8 秒：「自动」没按下，读数是 8', () => {
+    const html = render(seedance, { duration: 8 })
+    expect(html).toContain('data-auto-selected="false"')
+    expect(html).toMatch(/aria-pressed="false"[^>]*>自动</)
+    expect(html).toContain('>8</span>')
+  })
+
+  it('可灵 4.5 Preview（文档没列 -1）：没有「自动」档', () => {
+    const html = render(kling, { duration: 5 })
+    expect(html).not.toContain('data-parameter-auto-tier')
+    expect(html).not.toContain('>自动<')
+  })
+
+  it('底栏摘要说「自动」，不印 -1', () => {
+    const summary = composerHeadlineSummary({
+      isImageLike: false, isVideoLike: true, controls: [seedance], meta: { duration: -1 },
+      formatSeconds: (value) => `${value}s`, autoLabel: '自动',
+    })
+    expect(summary).toBe('自动')
+  })
+})

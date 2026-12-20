@@ -62,6 +62,9 @@ describe("paramSeconds：从参数袋读秒数的唯一取值函数", () => {
     expect(paramSeconds({ duration: 8, durationSeconds: 5 })).toBe(8);
     expect(paramSeconds({ duration: "5s", durationSeconds: 6 })).toBe(6);
     expect(paramSeconds({ duration: "05" })).toBeUndefined();
+    // 「自动」档（-1 = 模型自选）不是秒数：读不出，也不回落到旧的 durationSeconds。
+    expect(paramSeconds({ duration: -1, durationSeconds: 6 })).toBeUndefined();
+    expect(paramSeconds({ duration: 0 })).toBe(0);
     expect(paramSeconds(undefined)).toBeUndefined();
   });
 });
