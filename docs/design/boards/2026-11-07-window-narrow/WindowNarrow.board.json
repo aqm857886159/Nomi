@@ -574,7 +574,7 @@
    "stateNotes": "1100×720 / 1280×720 / 1280×800；中文浅色 + 英文深色",
    "component": "src/workbench/generationCanvas/components/CanvasArrivalHint.tsx",
    "anchor": "[data-board=\"canvas.edge-hint\"]",
-   "status": "in-progress",
+   "status": "implemented",
    "owner": "#2005",
    "assertions": [
     "board:WindowNarrow/canvas.edge-hint"
