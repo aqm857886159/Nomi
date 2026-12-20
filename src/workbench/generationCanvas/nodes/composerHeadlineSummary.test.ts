@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import { composerHeadlineParts, composerHeadlineSummary } from './composerHeadlineSummary'
 import type { DynamicModelControl } from './controls/parameterControlModel'
 
@@ -25,7 +26,7 @@ const audio: DynamicModelControl = {
 }
 
 const seconds = (value: string): string => `${value}s`
-const autoLabels = { autoLabel: '自动', autoDurationLabel: '自动时长' }
+const autoLabels = { autoLabel: zhGenerationCommon.parameters.auto, autoDurationLabel: zhGenerationCommon.composerBarV1.autoSeconds }
 const summary = (args: Partial<Parameters<typeof composerHeadlineSummary>[0]> & {
   controls: DynamicModelControl[]
   meta: Record<string, unknown>

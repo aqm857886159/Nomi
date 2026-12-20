@@ -55,12 +55,12 @@ describe('时长控件里的「自动」档', () => {
     expect(html).not.toContain('>自动<')
   })
 
-  it.each([
-    ['zh-CN', '自动', '自动时长'],
-    ['en', 'Auto', 'Auto duration'],
-  ])('%s 底栏区分自动比例和自动时长，挤到只剩时长时仍能认出', (locale, ratio, duration) => {
+  it.each(['zh-CN', 'en'] as const)('%s 底栏区分自动比例和自动时长，挤到只剩时长时仍能认出', (locale) => {
+    const t = i18n.getFixedT(locale)
+    const ratio = t('generationCommon.parameters.auto')
+    const duration = t('generationCommon.composerBarV1.autoSeconds')
     const summary = composerBarSummary({
-      t: i18n.getFixedT(locale), workflowParamCount: undefined, mode: null, sendCost: null,
+      t, workflowParamCount: undefined, mode: null, sendCost: null,
       isImageLike: false, isVideoLike: true, controls, meta: { size: 'adaptive', duration: -1 },
     })
     expect(summary.summaryOverride).toBe(`${ratio} · 720p · ${duration}`)
