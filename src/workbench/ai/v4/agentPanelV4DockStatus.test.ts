@@ -6,6 +6,7 @@ const facts = (over: Partial<Parameters<typeof resolveDockStatus>[0]> = {}) => (
   pendingCount: 0,
   failed: false,
   justFinished: false,
+  stopped: false,
   ...over,
 })
 
@@ -33,6 +34,11 @@ describe('⑦ 收起坞 · logo 上叠的那一格', () => {
   it('刚跑完的那几秒是勾号，之后掉回空闲', () => {
     expect(resolveDockStatus(facts({ justFinished: true }))).toBe('done')
     expect(resolveDockStatus(facts({ justFinished: false }))).toBe('idle')
+  })
+
+  it('叫停不是做完：主进程说这一轮被停了，就不报「刚做完」（尾行同时在说「已停止」）', () => {
+    expect(resolveDockStatus(facts({ justFinished: true, stopped: true }))).toBe('idle')
+    expect(resolveDockStatus(facts({ justFinished: true, stopped: true, failed: true }))).toBe('failed')
   })
 
   it('还在跑的时候不提前报完成', () => {

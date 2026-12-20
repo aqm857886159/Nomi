@@ -373,6 +373,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
     running: data.running,
     pendingCount: dockPendingCount,
     failed: dockFailed,
+    stopped: data.tail.activity.kind === 'stopped',
   })
 
   /**

@@ -71,8 +71,8 @@ try {
   assert.ok(frames.includes('synthesizing'), `采样里没见到「正在看结果」：${[...new Set(frames)].join(',')}`)
   await walk.snap(`${tag}-tail-synthesizing`)
 
-  // ③ 正在回复：放出半句话（不收尾）。
-  afterTool.release({ type: 'hold', text: PARTIAL })
+  // ③ 正在回复：慢慢吐字（每 250ms 三个字，约 20 秒才说完），够在说话途中看 ■/↑ 并排、再点 ■。
+  afterTool.release({ type: 'stream', text: `${PARTIAL} ${'.'.repeat(240)}`, chunkChars: 3, intervalMs: 250 })
   await expect(panel).toContainText(PARTIAL)
   await expect(panel.locator(tailOf('streaming'))).toContainText(uiText(locale, 'agentPanelV4.tailStatus.streaming'))
   await walk.snap(`${tag}-tail-streaming`)
@@ -100,9 +100,11 @@ try {
   await win.waitForTimeout(1500)
   await expect(stopped.locator('[data-v4-tail-elapsed]')).toHaveText(frozen ?? '')
   await expect(panel.locator(TAIL)).toHaveCount(1)
+  // 叫停不是做完：顶栏不能在尾行说「已停止」的同时说「刚做完」（同读主进程那份 activity）。
+  await expect(panel.locator('[data-v4-header-status="done"]')).toHaveCount(0)
   await walk.snap(`${tag}-tail-stopped`)
 
   walk.report.verified = ['tail-thinking-live-mark', 'every-frame-between-tool-and-first-token-has-tail',
-    'tail-synthesizing', 'tail-streaming', 'stop-send-pair-28-gap-6', 'stop-keeps-draft', 'stopped-tail-frozen-time-continue']
+    'tail-synthesizing', 'tail-streaming', 'stop-send-pair-28-gap-6', 'stop-keeps-draft', 'stopped-tail-frozen-time-continue', 'header-not-done-after-stop']
 } catch (error) { failure = error; process.exitCode = 1 }
 finally { await walk.finish(failure) }

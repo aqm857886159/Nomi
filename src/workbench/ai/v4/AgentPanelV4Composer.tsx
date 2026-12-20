@@ -371,6 +371,8 @@ export function AgentPanelV4Composer({
             09-22 那次防的「打了字点钮、话没发出去回合反被停掉」照样防住：有字时 ↑ 一直在，点 ↑ 就是发。
             ↑ 空框时 `disabled`——灰只是长相，钮还能按就还是在假装能发（2026-09-06 拍板）。
             两颗钮都挂 `data-v4-control="send"`，靠 `data-v4-send-intent` 分（走查一直按这对选择器找停止钮）。 */}
+        {/* 间距归这一对自己管（gap-1.5 = 6），不靠外层 V4Row 的 gap 去凑——外层改了间距这里也不会跟着歪。 */}
+        <span className="flex shrink-0 items-center gap-1.5" data-board={running && canSend ? 'composer.stop-send-pair' : undefined}>
         {running ? (
           <button
             type="button"
@@ -392,16 +394,15 @@ export function AgentPanelV4Composer({
             aria-label={t('agentPanelV4.send')}
             className={cn(
               'grid size-7 shrink-0 place-items-center rounded-pill',
-              running && 'ml-1.5',
               canSend ? 'bg-nomi-ink text-nomi-paper' : 'bg-nomi-ink-10 text-nomi-ink-40',
             )}
             data-v4-control="send"
             data-v4-send-intent="send"
-            data-board={running ? 'composer.stop-send-pair' : undefined}
           >
             <IconArrowUp size={16} />
           </button>
         ) : null}
+        </span>
       </V4Row>
       </div>
     </div>
