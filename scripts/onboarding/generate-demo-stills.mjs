@@ -20,7 +20,6 @@ import { writeFileAtomicSync } from '../lib/atomicFile.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const MODEL = 'gemini-nano-banana-3'
 const CONTRACT_URL = 'https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md'
-const PRICE_URL = 'https://apimart.ai/api/marketplace/models?keyword=nano-banana-3&page_size=10'
 const CNY_PER_USD_CEILING = 8
 /** 单次运行硬上限（人民币）：每次提交前按上限价预留，超了直接拒绝。 */
 const MAX_CNY = 40

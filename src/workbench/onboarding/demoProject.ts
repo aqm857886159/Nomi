@@ -80,7 +80,7 @@ export function buildDemoStoryboardPlan(): StoryboardPlan {
         { index: 4, durationSec: 4, anchorIds: ['kid', 'robot'], prompt: 'Medium close-up under a desk lamp: the robot sits on the desk with its chest panel open as the child tightens a screw.' },
         { index: 5, durationSec: 3, anchorIds: ['robot'], prompt: 'Close-up as the robot’s chest lamp and eyes flicker to life with a warm amber glow.' },
         { index: 6, durationSec: 3, anchorIds: ['kid', 'robot'], prompt: 'Two-shot at the desk: the child and robot look at each other, and the robot tilts its head.' },
-        { index: 7, durationSec: 4, anchorIds: ['kid', 'robot', 'rooftop'], prompt: 'Medium rear shot of the child and robot sitting side by side on the rooftop ledge by the water tank, looking at the skyline.' },
+        { index: 7, durationSec: 4, anchorIds: ['kid', 'robot', 'rooftop'], prompt: 'Medium rear shot by the rooftop water tank: the child sits by the low wall looking at the skyline, the little robot standing beside him.' },
         { index: 8, durationSec: 5, anchorIds: ['kid', 'robot', 'rooftop'], prompt: 'The camera slowly pulls far back: two small figures side by side on the rooftop beneath a vast orange-gold sky.' },
       ],
     }
@@ -117,7 +117,7 @@ export function buildDemoStoryboardPlan(): StoryboardPlan {
       { index: 4, durationSec: 4, anchorIds: ['kid', 'robot'], prompt: '台灯下，小机器人坐在书桌上、胸口面板打开，小孩专注地拧螺丝，中近景。' },
       { index: 5, durationSec: 3, anchorIds: ['robot'], prompt: '小机器人胸口的圆灯「叮」地亮起，眼睛也亮成暖琥珀色，特写。' },
       { index: 6, durationSec: 3, anchorIds: ['kid', 'robot'], prompt: '书桌前，小孩与小机器人对视，机器人歪头，双人中景。' },
-      { index: 7, durationSec: 4, anchorIds: ['kid', 'robot', 'rooftop'], prompt: '屋顶水箱旁，两个并排坐在矮墙上，背对镜头看远处楼群，中景。' },
+      { index: 7, durationSec: 4, anchorIds: ['kid', 'robot', 'rooftop'], prompt: '屋顶水箱旁，小孩背对镜头坐在矮墙边看远处楼群，小机器人站在他身旁，中景。' },
       { index: 8, durationSec: 5, anchorIds: ['kid', 'robot', 'rooftop'], prompt: '相机缓缓拉远，屋顶上并排坐着的两个小小身影，头顶是大片橘金色天空。' },
     ],
   }
