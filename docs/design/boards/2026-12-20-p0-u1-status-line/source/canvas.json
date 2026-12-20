@@ -1,0 +1,90 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-19T20:09:40Z"
+ },
+ "title": "Nomi P0-U1 · 回复尾状态行 + 顶栏 46 + 可拖 52 球",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1600,
+   "h": 1180,
+   "title": "00 · 规格总览（文案定稿 / B2 / ★7）"
+  },
+  "B01-topbar.dc.html": {
+   "x": 1680,
+   "y": 0,
+   "w": 1900,
+   "h": 1120,
+   "title": "01 · UxU1AgentTopbar（顶栏 52 + 头像 46 + 尾行）"
+  },
+  "B02-states.dc.html": {
+   "x": 0,
+   "y": 1300,
+   "w": 2200,
+   "h": 1270,
+   "title": "02 · 6 态一览（亮中 / 暗英，320 宽）"
+  },
+  "B03-narrow.dc.html": {
+   "x": 2280,
+   "y": 1300,
+   "w": 1560,
+   "h": 960,
+   "title": "03 · WindowNarrow（320 最长文案 + ■/↑ 并排）"
+  },
+  "B04-jump.dc.html": {
+   "x": 0,
+   "y": 2620,
+   "w": 1820,
+   "h": 760,
+   "title": "04 · ConversationJumpToLatest（呼吸蓝点）"
+  },
+  "B05-failure.dc.html": {
+   "x": 1900,
+   "y": 2620,
+   "w": 1560,
+   "h": 1370,
+   "title": "05 · FailureActionsOneTable（停止 / 重试 / 礼让）"
+  },
+  "B06-ball.dc.html": {
+   "x": 3660,
+   "y": 0,
+   "w": 1100,
+   "h": 820,
+   "title": "06 · NomiCornerEntry（52 球各态）"
+  },
+  "B07-safe-area.dc.html": {
+   "x": 0,
+   "y": 4020,
+   "w": 2780,
+   "h": 1000,
+   "title": "07 · 外壳安全区（1100×720 / 700×720）"
+  },
+  "B08-narrow-composer.dc.html": {
+   "x": 2860,
+   "y": 4020,
+   "w": 1600,
+   "h": 1000,
+   "title": "08 · 窄窗生成框（700×720 安全间距）"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "B01-topbar.dc.html",
+  "B02-states.dc.html",
+  "B03-narrow.dc.html",
+  "B04-jump.dc.html",
+  "B05-failure.dc.html",
+  "B06-ball.dc.html",
+  "B07-safe-area.dc.html",
+  "B08-narrow-composer.dc.html"
+ ],
+ "notes": {},
+ "designSystems": []
+}
