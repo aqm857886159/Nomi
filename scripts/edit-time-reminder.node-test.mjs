@@ -109,7 +109,7 @@ describe('(b) 同一文件反复修', () => {
 })
 
 describe('(c) 改规则正文', () => {
-  test('CLAUDE.md、rules.json → 提醒五步，文件新建还是已有都一样；别的文档不提醒', () => {
+  test('CLAUDE.md、rules.json → 提醒增理删，文件新建还是已有都一样；别的文档不提醒', () => {
     for (const file of ['CLAUDE.md', 'docs/engineering/rules.json']) {
       for (const exists of [true, false]) {
         const hit = decideEditTimeReminder(write(file, 'Edit'), env({ exists: () => exists }))
@@ -117,14 +117,14 @@ describe('(c) 改规则正文', () => {
         assert.equal(hit.message, RULE_CHANGE_MESSAGE)
       }
     }
-    assert.match(RULE_CHANGE_MESSAGE, /docs\/engineering-rules\.md「改规则」/)
+    assert.match(RULE_CHANGE_MESSAGE, /docs\/engineering-rules\.md「规则的增、理、删」/)
     for (const file of ['AGENTS.md', 'docs/engineering/rules.md', 'docs/engineering-rules.md', 'docs/CLAUDE.md']) {
       assert.equal(decideEditTimeReminder(write(file, 'Edit'), env({ exists: () => true })), null, file)
     }
   })
 
   test('提醒指向的那一节真的在文档里（指向不存在的东西等于没提醒）', () => {
-    assert.match(fs.readFileSync(path.join(repo, 'docs/engineering-rules.md'), 'utf8'), /^## 改规则（五步）$/m)
+    assert.match(fs.readFileSync(path.join(repo, 'docs/engineering-rules.md'), 'utf8'), /^## 规则的增、理、删$/m)
   })
 })
 

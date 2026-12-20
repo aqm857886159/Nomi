@@ -17,8 +17,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE = 'CLAUDE.md'
 const TARGET = 'AGENTS.md'
-/** CLAUDE.md UTF-8 字节硬上限（C locale `wc -m` 与 `Buffer.byteLength(s, 'utf8')` 同口径，见 CLAUDE.md:4）。 */
-export const CLAUDE_MAX_UTF8_BYTES = 10273
+/** CLAUDE.md UTF-8 字节硬上限：唯一登记处是 docs/engineering/rule-homes.json（只许往下调），这里只读它，不另存一份。 */
+export const CLAUDE_MAX_UTF8_BYTES = JSON.parse(fs.readFileSync(path.join(repoRoot, 'docs/engineering/rule-homes.json'), 'utf8')).files['CLAUDE.md'].maxBytes
 
 // 封闭替换集：Codex 侧与 Claude 侧**仅有的**合法差异。
 // 加第三条前先问「这真是两侧的固有差异，还是我在拿它掩盖一次漂移」。
