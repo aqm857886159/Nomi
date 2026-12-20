@@ -111,7 +111,7 @@ async function auditStandardCase(browser, testCase) {
   // 宽屏：宣传片位挂真实画布演示，等它准备好（淡入盖住海报）再拍首屏；窄屏不挂。
   const wide = testCase.viewport.width >= 760
   await page.goto(`${baseUrl}${testCase.path}`, { waitUntil: 'networkidle' })
-  if (wide) await page.locator('.film-frame > iframe.live-demo.ready').waitFor({ state: 'attached', timeout: 60_000 })
+  if (wide) await page.locator('.film-frame > iframe.live-demo.ready').waitFor({ state: 'attached' })
   await page.waitForTimeout(650)
   await page.screenshot({ path: path.join(shotsDir, `home-${testCase.name}-first.png`) })
 
@@ -243,10 +243,10 @@ async function auditStandardCase(browser, testCase) {
     // 03 段：真实列表视图演示，滚到才挂；挂好后自动播，顶栏字幕跟着拍子走。
     const slot = page.locator('.flow-shot[data-live-demo]')
     await slot.scrollIntoViewIfNeeded()
-    await slot.locator('iframe.live-demo.ready').waitFor({ state: 'attached', timeout: 60_000 })
+    await slot.locator('iframe.live-demo.ready').waitFor({ state: 'attached' })
     const listDemo = page.frameLocator('.flow-shot > iframe.live-demo')
     await expect(listDemo.locator('[data-demo="list-view"]')).toHaveCount(1)
-    await expect(listDemo.getByRole('status')).not.toBeEmpty({ timeout: 15_000 })
+    await expect(listDemo.getByRole('status')).not.toBeEmpty()
     await slot.screenshot({ path: path.join(shotsDir, `home-${testCase.name}-list-demo.png`) })
   }
 

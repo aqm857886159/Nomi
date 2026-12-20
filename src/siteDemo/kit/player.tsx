@@ -8,9 +8,11 @@ import type { TranslationKey } from '../../i18n/translationKey'
 import i18n from '../../i18n'
 import { logRendererError } from '../../desktop/rendererLog'
 import { ConfirmDialogHost, WorkbenchButton, confirmDialog } from '../../design'
+import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
 import { DEMO_SHIELD_ATTR, handOver, hitAt, pauseTrack, playTrack, pressAt, resumeTrack, useDemoTrack, type DemoBeat } from './demoTrack'
 import { GenerationViewSwitcher } from '../../workbench/generation/list/GenerationViewSwitcher'
-import { DemoStage, resetStage, seedDemoProject, stageReady, wait } from './stage'
+import { resetStage, seedDemoProject, stageReady, wait } from './stage'
+import { DemoStage } from './DemoStage'
 
 /** 卖点演示：讲「为什么用 Nomi」，短、开头抓人、结尾落在价值上；功能演示：讲「这个功能怎么用」。 */
 export type DemoKind = 'selling' | 'feature'
@@ -61,7 +63,7 @@ function Cursor(): JSX.Element | null {
   const cursor = useDemoTrack((state) => state.cursor)
   if (!cursor.visible) return null
   return (
-    <div aria-hidden style={{ position: 'fixed', left: cursor.x, top: cursor.y, pointerEvents: 'none', zIndex: 2147483000 }}>
+    <div aria-hidden style={{ position: 'fixed', left: cursor.x, top: cursor.y, pointerEvents: 'none', zIndex: NOMI_OVERLAY_Z_INDEX.feedback }}>
       <div style={{ position: 'absolute', left: -22, top: -22, width: 44, height: 44, borderRadius: 999, background: 'rgba(37,99,235,.16)', border: '2px solid rgba(37,99,235,.5)', transform: `scale(${cursor.pressing ? 0.7 : 1})`, transition: 'transform 120ms' }} />
       <svg width="30" height="30" viewBox="0 0 24 24" style={{ position: 'absolute', left: -4, top: -3, filter: 'drop-shadow(0 2px 3px rgba(0,0,0,.35))' }}>
         <path d="M5 3l14 8-6.5 1.5L9 19z" fill="#111" stroke="#fff" strokeWidth="1.4" strokeLinejoin="round" />
@@ -80,7 +82,7 @@ function Shield({ outro }: { outro: string }): JSX.Element | null {
     const hit = hitAt(point)
     if (hit) pressAt(hit, point)
   }
-  return <div {...{ [DEMO_SHIELD_ATTR]: '' }} onClick={passThrough} className="absolute inset-0 z-[2147481000] cursor-pointer touch-pan-y" />
+  return <div {...{ [DEMO_SHIELD_ATTR]: '' }} onClick={passThrough} className="absolute inset-0 z-[90] cursor-pointer touch-pan-y" />
 }
 
 /**

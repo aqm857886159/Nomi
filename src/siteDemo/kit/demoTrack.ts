@@ -2,6 +2,7 @@
 // 访客自己一碰（真指针 / 键盘 / 滚轮）就交还控制权；暂停、重播、减弱动效都在这里收口。
 import { logRendererError } from '../../desktop/rendererLog'
 import { create } from 'zustand'
+import { declareStoreLifetime } from '../../workbench/project/storeLifetime'
 
 export type DemoBeat = {
   /** 每一拍要点的控件；找不到就大声报错——界面改了而轨迹没跟上，不许悄悄跳过。 */
@@ -38,6 +39,12 @@ export const useDemoTrack = create<TrackState>(() => ({
   error: null,
   played: false,
 }))
+
+// 演示页就是一个窗口、一个固定的示例项目：轨迹状态活到页面关掉，没有「换项目」这回事。
+declareStoreLifetime({
+  store: 'useDemoTrack',
+  fields: { status: 'window', caption: 'window', cursor: 'window', error: 'window', played: 'window' },
+})
 
 let runId = 0
 let resumeWaiter: (() => void) | null = null

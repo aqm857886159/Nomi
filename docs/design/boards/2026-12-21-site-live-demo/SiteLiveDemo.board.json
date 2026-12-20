@@ -56,7 +56,7 @@
   ],
   "components": [
     "src/siteDemo/kit/player.tsx",
-    "src/siteDemo/kit/stage.tsx"
+    "src/siteDemo/kit/DemoStage.tsx"
   ],
   "appearsIn": [
     {

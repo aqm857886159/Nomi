@@ -2,16 +2,13 @@
 // 单一真源：界面是生产组件本身（GenerationWorkspace 包着 GenerationCanvas，列表 / 时间轴窄条都是它自己挂的）；
 // 数据是应用引导用的同一份 demoProject 与 resources/onboarding-demo；模型目录用设计实验室的同一个只读桥。
 // 不接主进程、不发网络、不调模型。新演示只写一份脚本（demos/*.ts），不再造舞台。
-import React, { type JSX } from 'react'
 import i18n from '../../i18n'
-import GenerationWorkspace from '../../workbench/generation/GenerationWorkspace'
-import GenerationCanvas from '../../workbench/generationCanvas/components/GenerationCanvas'
 import { attachDemoImages, landDemoStoryboard, registerDemoStoryboard } from '../../workbench/onboarding/demoCanvasLanding'
 import { useWorkbenchStore } from '../../workbench/workbenchStore'
 import { DEMO_ASSET_FILES } from '../../../electron/shared/onboardingDemoAssets'
 import { useGenerationCanvasStore } from '../../workbench/generationCanvas/store/generationCanvasStore'
 import { useGenerationViewStore } from '../../workbench/generation/list/generationViewStore'
-import { installCatalogBridge } from '../../devlab/designLab/nodeComposerBar/nodeComposerBarLabKit'
+import { installCatalogBridge } from '../../config/offlineCatalogBridge'
 
 // import.meta.glob 的类型见 ./viteGlob.d.ts（Vite 只认这个字面写法，不能改成别的调用形状）。
 const images = import.meta.glob('../../../resources/onboarding-demo/*.jpg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
@@ -20,6 +17,9 @@ const imageFor = (file: string): string | undefined => Object.entries(images).fi
 export const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms))
 
 let nodeIdByClient: Record<string, string> = {}
+type CanvasState = ReturnType<typeof useGenerationCanvasStore.getState>
+/** 示例项目刚落好时的内容原样（resetStage 换回它）：只存内容，不存一次性信号的计数（适应视图、播放头跳转之类）。 */
+let seeded: { canvas: Pick<CanvasState, 'nodes' | 'edges' | 'groups' | 'workflowTemplates'>; timeline: ReturnType<typeof useWorkbenchStore.getState>['timeline'] } | null = null
 /** 示例项目里的节点：按计划里的 clientId（shot-1…shot-8、kid、robot、rooftop）换成画布上的真实 id。 */
 export const nodeIdOf = (clientId: string): string | undefined => nodeIdByClient[clientId]
 
@@ -65,6 +65,8 @@ export async function seedDemoProject(): Promise<void> {
       return size ? { ...item, meta: { ...item.meta, imageWidth: size.width, imageHeight: size.height } } : item
     }),
   }))
+  const { nodes, edges, groups, workflowTemplates } = useGenerationCanvasStore.getState()
+  seeded = { canvas: { nodes, edges, groups, workflowTemplates }, timeline: useWorkbenchStore.getState().timeline }
 }
 
 /**
@@ -73,6 +75,14 @@ export async function seedDemoProject(): Promise<void> {
  * 「隐藏」、或访客拖远了镜头、或停在列表里，第二遍就会找不到目标。
  */
 export async function resetStage(): Promise<void> {
+  // 先把示例项目的内容换回刚落好时的样子（zustand 的状态不可变，存下来的那份就是开场原样）：
+  // 演示或访客建过的分组、送进时间轴的片段、加的节点、改过的提示词都撤掉，第二遍和第一遍一样。
+  // 走画布自己「打开项目」那条路（restoreSnapshot）：撤销记录和剪贴板跟着清掉，重播后按撤销不会撤回访客的旧操作。
+  // 不整份替换 store：里面的一次性信号是递增计数（适应视图的 nonce 等），退回旧值会让下一次请求被当成「已处理」。
+  if (seeded) {
+    useGenerationCanvasStore.getState().restoreSnapshot(seeded.canvas)
+    useWorkbenchStore.getState().setTimeline(seeded.timeline)
+  }
   useGenerationViewStore.setState({ view: 'canvas', inspectorKey: null })
   useWorkbenchStore.getState().setTimelinePanelCollapsed(true)
   await wait(100)
@@ -89,12 +99,4 @@ export async function resetStage(): Promise<void> {
 /** 画布控件和成图都出现了，舞台才算搭好。 */
 export function stageReady(): boolean {
   return Boolean(byLabel('generationCommon.navigation.tidy')() && document.querySelector('[data-node-id] img'))
-}
-
-/** 舞台本体：应用生成页的工作区（画布 / 列表 / 时间轴窄条都是它自己的），不拼装、不复刻。 */
-export function DemoStage(): JSX.Element {
-  React.useLayoutEffect(() => {
-    useWorkbenchStore.getState().setTimelinePanelCollapsed(true)
-  }, [])
-  return <GenerationWorkspace canvas={<GenerationCanvas />} active />
 }
