@@ -1,0 +1,223 @@
+// 审计一次性脚手架：预览播放 CPU 基线（A/B/C 三场景各播 60 秒）。不进产品。
+// 用法：NOMI_WALK_FOREGROUND_OK=1 node tests/ux/.audit-gpu-baseline.mjs --scenario A --out <dir> --src <dir>
+import { require as tsxRequire } from 'tsx/cjs/api'
+import fs from 'node:fs'
+import path from 'node:path'
+import { launchNomiApp } from './_launchApp.mjs'
+import { switchWorkspace } from './_shell.mjs'
+import { buildWorld } from './_world.mjs'
+
+const args = Object.fromEntries(process.argv.slice(2).reduce((pairs, arg, i, all) => (arg.startsWith('--') ? [...pairs, [arg.slice(2), all[i + 1]]] : pairs), []))
+const scenario = String(args.scenario || 'A').toUpperCase()
+const outDir = path.resolve(String(args.out))
+const srcDir = path.resolve(String(args.src))
+const repoRoot = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '../..')
+fs.mkdirSync(outDir, { recursive: true })
+void tsxRequire
+void repoRoot
+
+const PROJECT_NAME = '预览卡顿基线'
+const FILES = ['srcA.mp4', 'srcB.mp4', 'srcC.mp4']
+const CLIPS = [
+  ['c1', 'v1', 'srcA.mp4', '片段1 A'], ['c2', 'v2', 'srcB.mp4', '片段2 B'], ['c3', 'v3', 'srcC.mp4', '片段3 C'],
+  ['c4', 'v4', 'srcA.mp4', '片段4 A'], ['c5', 'v5', 'srcB.mp4', '片段5 B'], ['c6', 'v6', 'srcC.mp4', '片段6 C'],
+]
+
+// 固定每段 300 帧 @30fps = 10s；6 段 = 60s；第 3/4 段之间一个 15 帧 dissolve 转场（第 30 秒处）。
+function buildPayload(assetUrl) {
+  const timeline = {
+    version: 1, fps: 30, scale: 1, playheadFrame: 0,
+    tracks: [
+      { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
+      {
+        id: 'videoTrack', type: 'video', label: '视频轨',
+        clips: CLIPS.map(([id, nodeId, file, label], i) => ({
+          id, type: 'video', sourceNodeId: nodeId, label, url: assetUrl(file),
+          startFrame: i * 300, endFrame: (i + 1) * 300, frameCount: 300, offsetStartFrame: 0, offsetEndFrame: 0,
+        })),
+      },
+      { id: 'audioTrack', type: 'audio', label: '音频轨', clips: [] },
+    ],
+    textClips: [],
+    transitions: [{ fromClipId: 'c3', toClipId: 'c4', type: 'dissolve', durationFrames: 15 }],
+  }
+  const nodes = CLIPS.map(([, nodeId, file, label], i) => ({
+    id: nodeId, kind: 'video', categoryId: 'shots', title: label, position: { x: 80 + i * 260, y: 160 }, exactPosition: true,
+    size: { width: 240, height: 150 }, status: 'success',
+    result: { id: `${nodeId}-r1`, type: 'video', url: assetUrl(file), createdAt: 1 },
+    meta: { videoWidth: 1920, videoHeight: 1080 },
+  }))
+  return {
+    workbenchDocument: null, timeline,
+    generationCanvas: { nodes, edges: [], selectedNodeIds: [], groups: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } },
+    storyboardPlan: null, storyboardPlanCommitted: false,
+  }
+}
+
+const tempRoot = fs.mkdtempSync(path.join(process.env.TEMP || process.env.TMP || '.', 'nomi-gpu-baseline-'))
+const world = buildWorld({ rootDir: tempRoot, projects: [] })
+const projectId = `gpu-baseline-${scenario.toLowerCase()}`
+const projectRoot = path.join(world.projectsDir, projectId)
+const assetUrl = (file) => `nomi-local://asset/${encodeURIComponent(projectId)}/assets/imported/${encodeURIComponent(file)}`
+const importedDir = path.join(projectRoot, 'assets', 'imported')
+fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
+fs.mkdirSync(importedDir, { recursive: true })
+for (const file of FILES) fs.copyFileSync(path.join(srcDir, file), path.join(importedDir, file))
+const payload = buildPayload(assetUrl)
+const record = {
+  id: projectId, name: PROJECT_NAME, version: 2, createdAt: 1, updatedAt: 1, savedAt: 1, revision: 1,
+  lastKnownRootPath: projectRoot, ...payload, payload,
+}
+const serialized = JSON.stringify(record, null, 2)
+fs.writeFileSync(path.join(projectRoot, 'project.json'), serialized)
+fs.writeFileSync(path.join(projectRoot, '.nomi', 'project.json'), serialized)
+
+const probeSource = `(() => {
+  if (window.__playProbe) return 'exists';
+  const t0 = performance.now();
+  const rec = { t0, rafFrames: 0, maxGap: 0, gaps50: 0, gaps100: 0, gaps: [], longtasks: [], dropped: 0, totalFrames: 0, seen: new WeakMap(), events: [] };
+  window.__playProbe = rec;
+  let last = performance.now();
+  const loop = (now) => {
+    rec.rafFrames += 1;
+    const gap = now - last; last = now;
+    if (gap > rec.maxGap) rec.maxGap = gap;
+    if (gap > 50) { rec.gaps50 += 1; if (rec.gaps.length < 400) rec.gaps.push({ at: Math.round(now - rec.t0), gap: Math.round(gap) }); }
+    if (gap > 100) rec.gaps100 += 1;
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  try {
+    const po = new PerformanceObserver((list) => { for (const e of list.getEntries()) { if (rec.longtasks.length < 400) rec.longtasks.push({ at: Math.round(e.startTime - rec.t0), d: Math.round(e.duration) }); } });
+    po.observe({ entryTypes: ['longtask'] });
+  } catch {}
+  for (const name of ['waiting', 'stalled', 'error', 'ended', 'seeking', 'playing']) {
+    document.addEventListener(name, (ev) => {
+      const el = ev.target;
+      if (el && el.tagName === 'VIDEO') rec.events.push({ at: Math.round(performance.now() - rec.t0), ev: name, src: String(el.currentSrc || el.src || '').split('/').slice(-1)[0].slice(0, 44) });
+    }, true);
+  }
+  window.__playProbeSample = () => {
+    const videos = Array.from(document.querySelectorAll('video'));
+    const info = { videos: videos.length, playing: 0, times: [], srcs: [] };
+    for (const v of videos) {
+      if (!v.paused) info.playing += 1;
+      info.times.push(Math.round(v.currentTime * 100) / 100);
+      const src = String(v.currentSrc || v.src || '').split('/').slice(-1)[0];
+      if (src) info.srcs.push(src.slice(0, 44));
+      let q = null; try { q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null; } catch {}
+      if (q) {
+        const prev = rec.seen.get(v) || { total: 0, dropped: 0 };
+        const dt = Math.max(0, q.totalVideoFrames - prev.total);
+        const dd = Math.max(0, q.droppedVideoFrames - prev.dropped);
+        rec.totalFrames += dt; rec.dropped += dd;
+        rec.seen.set(v, { total: q.totalVideoFrames, dropped: q.droppedVideoFrames });
+      }
+    }
+    return info;
+  };
+  window.__playProbeSummary = () => {
+    const clickAt = rec.clickAt == null ? null : Math.round(rec.clickAt);
+    const after = clickAt == null ? rec.longtasks : rec.longtasks.filter((t) => t.at >= clickAt - 2);
+    return {
+      elapsedMs: Math.round(performance.now() - rec.t0), clickAtMs: clickAt,
+      rafFrames: rec.rafFrames, rafFps: Math.round(rec.rafFrames / ((performance.now() - rec.t0) / 1000) * 10) / 10,
+      maxGapMs: Math.round(rec.maxGap), gapsOver50: rec.gaps50, gapsOver100: rec.gaps100, gapSamples: rec.gaps.slice(0, 120),
+      totalVideoFrames: rec.totalFrames, droppedVideoFrames: rec.dropped,
+      videoEvents: rec.events, longtasks: after, longtaskMaxMs: after.reduce((m, t) => Math.max(m, t.d), 0),
+    };
+  };
+  window.addEventListener('pointerdown', () => { if (rec.clickAt == null) rec.clickAt = performance.now() - rec.t0; }, true);
+  return 'ready';
+})()`
+
+const launched = await launchNomiApp({
+  name: `gpu-baseline-${scenario}`,
+  world,
+  foreground: '预览播放 CPU 基线需要在真实可见窗口里播放（屏外窗口会被节流，量不准）',
+  viewportSize: { width: 1440, height: 900 },
+  settleMs: 1200,
+  env: { NOMI_WALK_FOREGROUND_OK: '1' },
+  initialLocalStorage: {
+    'nomi:locale:v1': 'zh-CN', 'nomi-color-scheme': 'light',
+    'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi:canvas-gesture-hint:v1': 'seen',
+  },
+})
+const { app, win } = launched
+const errors = []
+win.on('pageerror', (e) => errors.push(String(e)))
+let summary = null
+const meta = { scenario, projectId, projectRoot, machine: {}, noShotDuringPlayback: true }
+const goFile = path.join(outDir, 'go.txt')
+try {
+  await win.waitForTimeout(800)
+  const card = win.locator('[data-project-card]', { hasText: PROJECT_NAME }).first()
+  await card.waitFor({ state: 'visible', timeout: 30000 })
+  await card.click()
+  await win.waitForFunction(() => /projectId=/.test(location.href), undefined, { timeout: 30000 })
+  await win.waitForTimeout(2000)
+
+  meta.gpu = await win.evaluate(() => {
+    const c = document.createElement('canvas'); const gl = c.getContext('webgl')
+    if (!gl) return { webgl: false }
+    const ext = gl.getExtension('WEBGL_debug_renderer_info')
+    return { vendor: ext ? gl.getParameter(ext.UNMASKED_VENDOR_WEBGL) : '', renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '', cores: navigator.hardwareConcurrency, dpr: devicePixelRatio }
+  })
+
+  if (scenario === 'B' || scenario === 'C') {
+    await switchWorkspace(win, 'generation')
+    await win.waitForTimeout(1200)
+    const strip = win.locator('[data-timeline-strip]')
+    if (await strip.isVisible().catch(() => false)) { await strip.click(); await win.waitForTimeout(1000) }
+    meta.timelinePanelVisible = await win.locator('.workbench-generation__timeline').isVisible().catch(() => false)
+    if (scenario === 'B') {
+      const pill = win.locator('.workbench-timeline-minipreview__pill')
+      if (await pill.isVisible().catch(() => false)) { await pill.click(); await win.waitForTimeout(1000) }
+      meta.miniPreviewBeforeSwitch = await win.locator('.workbench-timeline-minipreview').isVisible().catch(() => false)
+    } else {
+      meta.miniPreviewBeforeSwitch = await win.locator('.workbench-timeline-minipreview').isVisible().catch(() => false)
+      meta.miniPreviewPillVisible = await win.locator('.workbench-timeline-minipreview__pill').isVisible().catch(() => false)
+    }
+    await win.screenshot({ path: path.join(outDir, '01-generation-before-switch.png') })
+    await switchWorkspace(win, 'preview')
+    await win.waitForTimeout(1500)
+    meta.miniPreviewAfterSwitch = await win.locator('.workbench-timeline-minipreview').count()
+    meta.miniPreviewPillAfterSwitch = await win.locator('.workbench-timeline-minipreview__pill').count()
+  } else {
+    await switchWorkspace(win, 'preview')
+    await win.waitForTimeout(1500)
+  }
+
+  await win.locator('.workbench-preview-player__play').first().waitFor({ state: 'visible', timeout: 30000 })
+  await win.evaluate(probeSource)
+  meta.appPid = app.process().pid
+  fs.writeFileSync(path.join(outDir, 'rootpid.txt'), String(meta.appPid))
+  fs.writeFileSync(path.join(outDir, 'ready.txt'), String(Date.now()))
+  const deadline = Date.now() + 90000
+  while (!fs.existsSync(goFile) && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100))
+  if (!fs.existsSync(goFile)) throw new Error('go.txt not created by orchestrator')
+  meta.playMs = Date.now()
+  await win.locator('.workbench-preview-player__play').first().click()
+  await win.waitForTimeout(1500)
+  meta.started = await win.evaluate(() => window.__playProbeSample())
+  const samples = []
+  for (let i = 0; i < 60; i += 1) {
+    await win.waitForTimeout(1000)
+    const s = await win.evaluate(() => ({ t: Math.round(performance.now()), info: window.__playProbeSample() }))
+    samples.push({ sec: i + 2, ...s })
+  }
+  await win.screenshot({ path: path.join(outDir, '04-preview-after-60s.png') })
+  summary = await win.evaluate(() => window.__playProbeSummary())
+  fs.writeFileSync(path.join(outDir, `page-samples-${scenario}.json`), JSON.stringify(samples, null, 2))
+  meta.playEndMs = Date.now()
+  await win.waitForTimeout(1200)
+  await app.close().catch(() => {})
+  await new Promise((r) => setTimeout(r, 5000))
+} catch (error) {
+  meta.error = String(error && error.stack || error)
+  await win.screenshot({ path: path.join(outDir, '99-error.png') }).catch(() => {})
+  await app.close().catch(() => {})
+} finally {
+  fs.writeFileSync(path.join(outDir, `result-${scenario}.json`), JSON.stringify({ meta, summary, errors }, null, 2))
+}
+console.log('HARNESS_DONE ' + JSON.stringify({ scenario, error: meta.error || null, summary: summary ? { dropped: summary.droppedVideoFrames, total: summary.totalVideoFrames, rafFps: summary.rafFps, maxGapMs: summary.maxGapMs, gapsOver50: summary.gapsOver50, gapsOver100: summary.gapsOver100, events: summary.videoEvents.length } : null }))

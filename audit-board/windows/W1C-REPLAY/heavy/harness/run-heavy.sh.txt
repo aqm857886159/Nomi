@@ -1,0 +1,43 @@
+#!/bin/bash
+# usage: run-heavy.sh <worktree> <outdir>
+set -u
+WT="$1"; OUT="$2"
+EV=/c/Users/23732/AppData/Local/Temp/nomi-audit/20261220/W1C-heavy
+cd "$WT" || exit 9
+node tests/ux/ui.mjs down >/dev/null 2>&1
+rm -rf "$OUT"; mkdir -p "$OUT"
+T0=$(date +%s%3N)
+node tests/ux/ui.mjs up --locale zh --theme light --size 1440x900 --vendor fake-apimart --out "$OUT" > "$OUT/up.log" 2>&1
+UP_RC=$?
+T1=$(date +%s%3N)
+echo "up_rc=$UP_RC up_ms=$((T1-T0))"
+node tests/ux/ui.mjs doctor > "$OUT/doctor.txt" 2>&1
+ROOT=$(python - "$OUT/doctor.txt" <<'PY'
+import sys,re
+raw=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+m=re.search(r'"profile":\s*"isolated \(([^)]*)\)"', raw)
+print((m.group(1).replace('\\','/').replace('\','/') if m else ''))
+PY
+)
+node -e "const fs=require('fs');const p=process.argv[1]+'/settings/model-catalog.json'; const c=JSON.parse(fs.readFileSync(p,'utf8')); console.log(JSON.stringify({vendors:c.vendors.length,models:c.models.length,mappings:c.mappings.length,apimartModels:c.models.filter(m=>m.vendorKey==='apimart').length,bytes:fs.statSync(p).size,keyVendors:Object.keys(c.apiKeysByVendor||{})}))" "$ROOT" > "$OUT/catalog-stats.json"
+echo "catalog: $(cat "$OUT/catalog-stats.json")"
+node tests/ux/ui.mjs goto canvas-node image >/dev/null 2>&1
+node tests/ux/ui.mjs click "xy:525,637" >/dev/null 2>&1
+node tests/ux/ui.mjs fill "css::focus" "清晨的咖啡馆，木桌上放着一杯拿铁，阳光从窗外斜射进来，暖色调，电影感" >/dev/null 2>&1
+node tests/ux/ui.mjs shot 00-before-click >/dev/null 2>&1
+node tests/ux/ui.mjs read "$(cat $EV/probe-inject.js)" > "$OUT/probe-inject.out" 2>&1
+node tests/ux/ui.mjs probe-latency "aria:生成素材" 01-after-click > "$OUT/probe-latency.json" 2>&1
+node tests/ux/ui.mjs read "$(cat $EV/probe-read.js)" 2>&1 | python -c "import sys,json; print(json.load(sys.stdin)['value'])" > "$OUT/probe-result.json"
+sleep 12
+node tests/ux/ui.mjs shot 02-after-done >/dev/null 2>&1
+node tests/ux/ui.mjs read "JSON.stringify({busy:document.querySelectorAll('[aria-busy=true]').length,progress:document.querySelectorAll('[role=progressbar]').length})" > "$OUT/after-state.txt" 2>&1
+node tests/ux/ui.mjs doctor >/dev/null 2>&1
+WINOUT=$(cygpath -m "$OUT")
+python - "$WINOUT" <<'PY' | tee "$OUT/vendor-summary.txt"
+import sys,json
+a=json.load(open(sys.argv[1]+'/vendor-requests.json'))
+print('hits',len(a),'posts',sum(1 for x in a if x['method']=='POST'),'post_at',[x['at'] for x in a if x['method']=='POST'])
+PY
+node tests/ux/ui.mjs down >/dev/null 2>&1
+echo "--- probe-latency:"; tail -1 "$OUT/probe-latency.json"
+echo "--- probe-result:"; cat "$OUT/probe-result.json"; echo

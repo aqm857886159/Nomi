@@ -1,0 +1,32 @@
+(() => {
+  const t0 = performance.now();
+  const rec = { t0, clickAtMs: null, firstProgressMs: null, firstBusyMs: null, firstWaitingTextMs: null, ariaLabel: null, ariaBusy: null, rect: null, mutations: 0, longtasks: [], progressSeenBeforeClick: document.querySelectorAll('[role="progressbar"]').length };
+  window.__auditProbe = rec;
+  window.addEventListener('pointerdown', () => { if (rec.clickAtMs == null) rec.clickAtMs = performance.now() - t0; }, true);
+  const check = () => {
+    const el = document.querySelector('[role="progressbar"]');
+    if (el && rec.firstProgressMs == null) {
+      rec.firstProgressMs = performance.now() - t0;
+      rec.ariaBusy = el.getAttribute('aria-busy');
+      rec.ariaLabel = el.getAttribute('aria-label');
+      const r = el.getBoundingClientRect();
+      rec.rect = [Math.round(r.width), Math.round(r.height)];
+      if (rec.ariaBusy === 'true' && rec.firstBusyMs == null) rec.firstBusyMs = rec.firstProgressMs;
+    }
+    if (rec.firstWaitingTextMs == null) {
+      const text = document.body.innerText || '';
+      const m = text.match(/排队中|正在存到你电脑上|生成中|Queued|Saving to your computer|Generating/);
+      if (m) rec.firstWaitingTextMs = performance.now() - t0;
+    }
+  };
+  rec.mo = new MutationObserver(() => { rec.mutations += 1; check(); });
+  rec.mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  try {
+    rec.po = new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) rec.longtasks.push({ start: Math.round(e.startTime - t0), duration: Math.round(e.duration) });
+    });
+    rec.po.observe({ entryTypes: ['longtask'] });
+  } catch (e) { rec.longtaskError = String(e); }
+  check();
+  return JSON.stringify({ ready: true, progressBefore: rec.progressSeenBeforeClick });
+})()

@@ -1,0 +1,86 @@
+{
+  "meta": {
+    "scenario": "A",
+    "projectId": "gpu-baseline-a",
+    "projectRoot": "C:\\Users\\23732\\AppData\\Local\\Temp\\nomi-gpu-baseline-AekHdR\\projects\\gpu-baseline-a",
+    "machine": {},
+    "noShotDuringPlayback": true,
+    "gpu": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "cores": 20,
+      "dpr": 1
+    },
+    "appPid": 5256,
+    "playMs": 1797774073925,
+    "started": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        1.49,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    },
+    "playEndMs": 1797774136639
+  },
+  "summary": {
+    "elapsedMs": 71471,
+    "clickAtMs": 8786,
+    "rafFrames": 11634,
+    "rafFps": 162.8,
+    "maxGapMs": 218,
+    "gapsOver50": 2,
+    "gapsOver100": 2,
+    "gapSamples": [
+      {
+        "at": 71127,
+        "gap": 122
+      },
+      {
+        "at": 71442,
+        "gap": 218
+      }
+    ],
+    "totalVideoFrames": 1756,
+    "droppedVideoFrames": 0,
+    "videoEvents": [
+      {
+        "at": 8799,
+        "ev": "playing",
+        "src": "srcA.mp4"
+      },
+      {
+        "at": 18837,
+        "ev": "playing",
+        "src": "srcB.mp4"
+      },
+      {
+        "at": 28920,
+        "ev": "playing",
+        "src": "srcC.mp4"
+      },
+      {
+        "at": 38928,
+        "ev": "playing",
+        "src": "srcA.mp4"
+      },
+      {
+        "at": 48934,
+        "ev": "playing",
+        "src": "srcB.mp4"
+      },
+      {
+        "at": 58938,
+        "ev": "playing",
+        "src": "srcC.mp4"
+      }
+    ],
+    "longtasks": [],
+    "longtaskMaxMs": 0
+  },
+  "errors": []
+}

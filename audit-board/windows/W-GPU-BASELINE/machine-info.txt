@@ -1,0 +1,10 @@
+﻿OS: Microsoft Windows 11 家庭版 中文版 | Version 10.0.26200 | Build 26200 | 64 位 | RAM_kb 66826104
+CPU: 13th Gen Intel(R) Core(TM) i9-13900H (14C/20T)
+PC: LENOVO 21J8 | SystemType x64-based PC | PhysicalMem_GB 63.7
+GPU: OrayIddDriver Device | Driver 17.1.58.818 | VRAM_MB 0 | 
+GPU: AskLinkIddDriver Device | Driver 18.36.3.757 | VRAM_MB 0 | 
+GPU: GameViewer Virtual Display Adapter | Driver 15.6.5.199 | VRAM_MB 0 | 
+GPU: Intel(R) Iris(R) Xe Graphics | Driver 32.0.101.6129 | VRAM_MB 2048 | Intel(R) Iris(R) Xe Graphics Family
+GPU: NVIDIA GeForce RTX 4060 Laptop GPU | Driver 32.0.15.6626 | VRAM_MB 4095 | NVIDIA GeForce RTX 4060 Laptop GPU
+PowerShell: 5.1.26100.9818
+Display: 默认监视器 x ; 默认监视器 3200x2000 ; 默认监视器 x ; 通用即插即用监视器 x ; 通用即插即用监视器 3200x2000

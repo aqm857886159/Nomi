@@ -1,0 +1,38 @@
+[
+  {
+    "method": "GET",
+    "url": "/models",
+    "body": "",
+    "at": "2026-12-20T13:19:38.621Z"
+  },
+  {
+    "method": "GET",
+    "url": "/v1/models",
+    "body": "",
+    "at": "2026-12-20T13:19:38.633Z"
+  },
+  {
+    "method": "GET",
+    "url": "/v1/user/balance",
+    "body": "",
+    "at": "2026-12-20T13:19:51.195Z"
+  },
+  {
+    "method": "POST",
+    "url": "/v1/images/generations",
+    "body": "{\"model\":\"gpt-image-2.6-sunburst\",\"prompt\":\"清晨的咖啡馆，木桌上放着一杯拿铁，阳光从窗外斜射进来，暖色调，电影感\",\"size\":\"auto\",\"resolution\":\"1k\",\"quality\":\"medium\",\"background\":\"auto\",\"complexity\":\"high\",\"n\":1,\"output_format\":\"png\",\"moderation\":\"low\",\"nsfw_check\":false}",
+    "at": "2026-12-20T13:20:10.490Z"
+  },
+  {
+    "method": "GET",
+    "url": "/v1/tasks/mcp-l2-1?language=zh",
+    "body": "",
+    "at": "2026-12-20T13:20:12.517Z"
+  },
+  {
+    "method": "GET",
+    "url": "/fixture/image.png",
+    "body": "",
+    "at": "2026-12-20T13:20:12.577Z"
+  }
+]

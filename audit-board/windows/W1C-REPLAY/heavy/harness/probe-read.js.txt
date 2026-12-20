@@ -1,0 +1,19 @@
+(() => {
+  const rec = window.__auditProbe;
+  const click = rec.clickAtMs;
+  const after = rec.longtasks.filter((t) => click != null && t.start + t.duration >= click - 2);
+  const maxAfter = after.reduce((m, t) => Math.max(m, t.duration), 0);
+  return JSON.stringify({
+    clickAtMs: Math.round(click),
+    firstProgressMs: rec.firstProgressMs == null ? null : Math.round(rec.firstProgressMs),
+    firstProgressFromClickMs: rec.firstProgressMs == null || click == null ? null : Math.round(rec.firstProgressMs - click),
+    firstBusyMs: rec.firstBusyMs == null ? null : Math.round(rec.firstBusyMs),
+    firstBusyFromClickMs: rec.firstBusyMs == null || click == null ? null : Math.round(rec.firstBusyMs - click),
+    firstWaitingTextMs: rec.firstWaitingTextMs == null ? null : Math.round(rec.firstWaitingTextMs),
+    firstWaitingTextFromClickMs: rec.firstWaitingTextMs == null || click == null ? null : Math.round(rec.firstWaitingTextMs - click),
+    ariaLabel: rec.ariaLabel, ariaBusy: rec.ariaBusy, rect: rec.rect, mutations: rec.mutations,
+    longtasksAfterClick: after, longestAfterClickMs: maxAfter,
+    progressNow: document.querySelectorAll('[role="progressbar"]').length,
+    progressBefore: rec.progressSeenBeforeClick,
+  });
+})()

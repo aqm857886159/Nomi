@@ -1,0 +1,76 @@
+// Summarize one GPU-baseline scenario (CPU CSV + page samples + result JSON).
+// Usage: node analyze.mjs <outDir> <scenario>
+import fs from 'node:fs'
+import path from 'node:path'
+
+const outDir = path.resolve(process.argv[2])
+const S = String(process.argv[3] || 'A').toUpperCase()
+const res = JSON.parse(fs.readFileSync(path.join(outDir, `result-${S}.json`), 'utf8'))
+const samples = JSON.parse(fs.readFileSync(path.join(outDir, `page-samples-${S}.json`), 'utf8'))
+const csvRaw = fs.readFileSync(path.join(outDir, `cpu-${S}.csv`), 'utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/)
+const head = csvRaw[0].split(',')
+const rows = csvRaw.slice(1).map((l) => {
+  const [unixMs, elapsed, procCount, totalCpu, pct] = l.split(',')
+  return { unixMs: +unixMs, elapsed: +elapsed, procCount: +procCount, totalCpu: +totalCpu, pct: pct === '' ? null : +pct }
+}).filter((r) => r.pct !== null)
+const playMs = res.meta.playMs
+const playT = (playMs - rows[0].unixMs) / 1000 // approx elapsed at play (first row is elapsed ~0)
+for (const r of rows) r.t = +((r.unixMs - playMs) / 1000).toFixed(2)
+
+const pre = rows.filter((r) => r.t < -0.3)
+const mean = (a) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN
+const r1 = (x) => Math.round(x * 100) / 100
+const seg = (a, b) => rows.filter((r) => r.t >= a && r.t < b)
+const segMean = (a, b) => r1(mean(seg(a, b).map((r) => r.pct)))
+const nearest = (t) => rows.reduce((best, r) => (Math.abs(r.t - t) < Math.abs(best.t - t) ? r : best), rows[0])
+const maxRow = rows.filter((r) => r.t >= -0.2 && r.t <= 61).reduce((m, r) => (r.pct > m.pct ? r : m), { pct: -1, t: 0 })
+
+// CPU-seconds consumed from play to play+60s via interpolation of totalCpu
+function cpuAt(t) {
+  const a = [...rows].sort((x, y) => Math.abs(x.t - t) - Math.abs(y.t - t))[0]
+  return a.totalCpu
+}
+const cpuConsumed60 = r1(cpuAt(60) - cpuAt(0))
+const cpuAvgPct60 = r1(cpuConsumed60 / 60 / 20 * 100)
+// linear slope over 0..60 pct (per 10 s)
+const pts = rows.filter((r) => r.t >= 0 && r.t <= 60)
+const n = pts.length
+const mx = mean(pts.map((r) => r.t))
+const my = mean(pts.map((r) => r.pct))
+const slope = pts.reduce((s, r) => s + (r.t - mx) * (r.pct - my), 0) / pts.reduce((s, r) => s + (r.t - mx) ** 2, 0)
+
+console.log(`=== ${S} ===`)
+console.log('meta.playMs', playMs, 'playT_elapsed', r1(playT), 'rows', rows.length, 'csv elapsed range', rows[0].elapsed, '..', rows[rows.length - 1].elapsed)
+console.log('CPU baseline (t<0, n=' + pre.length + '): mean', r1(mean(pre.map((r) => r.pct))), 'min', Math.min(...pre.map((r) => r.pct)), 'max', Math.max(...pre.map((r) => r.pct)))
+console.log('CPU t=1s', nearest(1).pct, '| t=5s', nearest(5).pct, '| t=10s', nearest(10).pct, '| t=20s', nearest(20).pct, '| t=30s', nearest(30).pct, '| t=40s', nearest(40).pct, '| t=50s', nearest(50).pct, '| t=59s', nearest(59).pct, '| t=60s', nearest(60).pct)
+console.log('CPU max in [0,60]:', maxRow.pct, '% at t=' + maxRow.t + 's')
+console.log('CPU means: [0,5)', segMean(0, 5), '[5,10)', segMean(5, 10), '[10,30)', segMean(10, 30), '[29,32)', segMean(29, 32), '[30,60)', segMean(30, 60), 'all[0,60]', segMean(0, 60.1))
+console.log('CPU >2.5% rows:', rows.filter((r) => r.t >= 0 && r.t <= 61 && r.pct >= 2.5).map((r) => `${r.t}s=${r.pct}%`).join(' '))
+console.log('CPU >3.5% rows:', rows.filter((r) => r.t >= 0 && r.t <= 61 && r.pct >= 3.5).map((r) => `${r.t}s=${r.pct}%`).join(' '))
+console.log('CPU consumed 0..60s:', cpuConsumed60, 'CPU-s -> avg', cpuAvgPct60, '% of 20 cores; slope', r1(slope * 10), 'pct-pts per 10s')
+console.log('--- probe summary ---')
+console.log(JSON.stringify(res.summary, null, 1).slice(0, 4000))
+console.log('--- page samples (sec | t_page | wall_dt | videos | playing | srcs+times | global timeline pos) ---')
+let prev = null
+for (const x of samples) {
+  const i = x.info
+  const first = (i.srcs || []).map((src, k) => `${src}@${i.times[k]}`).join(' ')
+  // global timeline position: which clip by src? clips: 1=A,2=B,3=C,4=A,5=B,6=C (each 10s)
+  console.log([String(x.sec).padStart(2), x.t, prev ? x.t - prev.t : '', i.videos, i.playing, first].join(' | '))
+  prev = x
+}
+// stalls: consecutive samples where playing==1 and first time did not advance as much as wall dt
+const stalls = []
+for (let k = 1; k < samples.length; k++) {
+  const a = samples[k - 1], b = samples[k]
+  if (a.info.playing === 1 && b.info.playing === 1 && a.info.srcs[0] === b.info.srcs[0]) {
+    const dtWall = (b.t - a.t) / 1000
+    const dtVid = b.info.times[0] - a.info.times[0]
+    if (dtWall > 0.2 && Math.abs(dtVid - dtWall) > 0.15) stalls.push({ sec: b.sec, wall: +dtWall.toFixed(2), vid: +dtVid.toFixed(2) })
+  }
+}
+console.log('stall/catchup samples (|dv-dt|>0.15s):', JSON.stringify(stalls))
+if (res.meta && (res.meta.scenario === 'B' || res.meta.scenario === 'C')) {
+  console.log('B/C meta:', JSON.stringify({ timelinePanelVisible: res.meta.timelinePanelVisible, miniPreviewBeforeSwitch: res.meta.miniPreviewBeforeSwitch, miniPreviewPillVisible: res.meta.miniPreviewPillVisible, miniPreviewAfterSwitch: res.meta.miniPreviewAfterSwitch, miniPreviewPillAfterSwitch: res.meta.miniPreviewPillAfterSwitch }))
+}
+if (res.errors && res.errors.length) console.log('errors:', res.errors)

@@ -1,0 +1,1 @@
+{"clickAtMs":339,"firstProgressMs":387,"firstProgressFromClickMs":48,"firstBusyMs":387,"firstBusyFromClickMs":48,"firstWaitingTextMs":387,"firstWaitingTextFromClickMs":48,"ariaLabel":"排队中","ariaBusy":"true","rect":[340,340],"mutations":35,"longtasksAfterClick":[{"start":396,"duration":56},{"start":2450,"duration":137}],"longestAfterClickMs":137,"progressNow":0,"progressBefore":0}

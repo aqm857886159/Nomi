@@ -1,0 +1,6 @@
+Catalog source: tests/world buildWorld() default seed -> settings/model-catalog.json (temp root)
+Unseeded: bytes 850051 | vendors 21 | models 221 | mappings 339 | apimart models 92
+Seeded with encrypted apimart key (what fake-vendor instances use): bytes 852515 | vendors 21 | models 221 | mappings 339 | apimart models 92
+Note: earlier dir listing during the run showed bytes 852628; byte count shifts slightly with the encrypted field IV (base64 tail varies). Structure counts are constant: 21 / 221 / 339 / 92.
+byKind: video 80, image 79, audio 24, text 33, model3d 5
+byVendor: kie 24, apimart 92, agnes 10, modelscope 10, volcengine 6, volcengine-speech 1, dreamina 4, runninghub 12, comfyui-local 1, codex-local 1, minimax 4, elevenlabs 4, meshy 1, fal 10, runway 27, local-speech 1, higgsfield 4, metaso 9

@@ -1,0 +1,28 @@
+param([int]$RootPid,[string]$OutCsv,[int]$Seconds)
+$cores = [Environment]::ProcessorCount
+"cores=$cores" | Out-File -FilePath ($OutCsv + '.meta') -Encoding utf8
+$sw = [Diagnostics.Stopwatch]::StartNew()
+$prevCpu = $null; $prevMs = $null
+"unix_ms,elapsed_s,proc_count,total_cpu_s,cpu_pct_all_cores" | Set-Content -Path $OutCsv -Encoding utf8
+while ($sw.Elapsed.TotalSeconds -lt $Seconds) {
+  $tick = $sw.Elapsed.TotalSeconds
+  $nowMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+  $all = Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | Select-Object ProcessId,ParentProcessId
+  $pids = @($RootPid)
+  $changed = $true
+  while ($changed) {
+    $changed = $false
+    foreach ($p in $all) {
+      if (($pids -contains [int]$p.ParentProcessId) -and -not ($pids -contains [int]$p.ProcessId)) { $pids += [int]$p.ProcessId; $changed = $true }
+    }
+  }
+  $procs = Get-Process -Id $pids -ErrorAction SilentlyContinue
+  $cpu = 0.0
+  foreach ($pr in $procs) { try { $cpu += [double]$pr.CPU } catch {} }
+  if ($null -eq $prevCpu) { $pct = '' } else { $dt = ($nowMs - $prevMs) / 1000.0; $pct = [math]::Round((($cpu - $prevCpu) / $dt) / $cores * 100, 2) }
+  Add-Content -Path $OutCsv -Value ("$nowMs," + [math]::Round($tick, 2) + "," + $pids.Count + "," + [math]::Round($cpu, 3) + "," + $pct) -Encoding utf8
+  $prevCpu = $cpu; $prevMs = $nowMs
+  $wait = 1.0 - ($sw.Elapsed.TotalSeconds - $tick)
+  if ($wait -lt 0.05) { $wait = 0.05 }
+  Start-Sleep -Milliseconds ([int]($wait * 1000))
+}

@@ -1,0 +1,17 @@
+Timeline clips: 6 x 300 frames @30fps = 60s; dissolve 15f at 30.0s (between clip3 and clip4); hard cuts at 10/20/40/50s.
+Sources (each copied into project assets/imported):
+--- srcA.mp4 ---
+bytes: 4237636
+sha256: 1771cc4f6f959a59bc6902ec3716ea3ed5ad3b36ba0f192bfebfdf500953660d
+Duration: 00:00:12.00, start: 0.000000, bitrate: 2825 kb/s
+Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1920x1080 [SAR 1:1 DAR 16:9], 2821 kb/s, 30 fps, 30 tbr, 15360 tbn (default)
+--- srcB.mp4 ---
+bytes: 2365993
+sha256: a854c0be5bddb80c03dad7005a5bc8fead0f565e8d1b264b0992b03a9036baeb
+Duration: 00:00:12.00, start: 0.000000, bitrate: 1577 kb/s
+Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1920x1080 [SAR 1:1 DAR 16:9], 1574 kb/s, 30 fps, 30 tbr, 15360 tbn (default)
+--- srcC.mp4 ---
+bytes: 9467465
+sha256: f10b5e5b14093410024fe115ffef88ac15c9ced90899b2a7e9286fefac2c7829
+Duration: 00:00:12.00, start: 0.000000, bitrate: 6311 kb/s
+Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1920x1080 [SAR 1:1 DAR 16:9], 6308 kb/s, 30 fps, 30 tbr, 15360 tbn (default)

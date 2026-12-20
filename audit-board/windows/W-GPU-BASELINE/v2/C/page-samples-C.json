@@ -1,0 +1,930 @@
+[
+  {
+    "sec": 2,
+    "t": 22224,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        2.49,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 3,
+    "t": 23238,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        3.5,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 4,
+    "t": 24246,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        4.51,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 5,
+    "t": 25250,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        5.51,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 6,
+    "t": 26257,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        6.52,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 7,
+    "t": 27268,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        7.53,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 8,
+    "t": 28279,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        8.54,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 9,
+    "t": 29293,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        9.56,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 10,
+    "t": 30298,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        0.53,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 11,
+    "t": 31315,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        1.54,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 12,
+    "t": 32323,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        2.55,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 13,
+    "t": 33335,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        3.56,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 14,
+    "t": 34353,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        4.58,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 15,
+    "t": 35369,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        5.6,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 16,
+    "t": 36383,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        6.61,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 17,
+    "t": 37385,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        7.61,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 18,
+    "t": 38389,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        8.62,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 19,
+    "t": 39396,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        9.63,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 20,
+    "t": 40410,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        0.63,
+        0
+      ],
+      "srcs": [
+        "srcC.mp4",
+        "srcA.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 21,
+    "t": 41414,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        1.64,
+        0
+      ],
+      "srcs": [
+        "srcC.mp4",
+        "srcA.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 22,
+    "t": 42426,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        2.65,
+        0
+      ],
+      "srcs": [
+        "srcC.mp4",
+        "srcA.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 23,
+    "t": 43429,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        3.65,
+        0
+      ],
+      "srcs": [
+        "srcC.mp4",
+        "srcA.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 24,
+    "t": 44445,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        4.67,
+        0
+      ],
+      "srcs": [
+        "srcC.mp4",
+        "srcA.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 25,
+    "t": 45461,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        5.69,
+        0
+      ],
+      "srcs": [
+        "srcC.mp4",
+        "srcA.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 26,
+    "t": 46466,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        6.69,
+        0
+      ],
+      "srcs": [
+        "srcC.mp4",
+        "srcA.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 27,
+    "t": 47472,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        7.7,
+        0
+      ],
+      "srcs": [
+        "srcC.mp4",
+        "srcA.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 28,
+    "t": 48476,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        8.7,
+        0
+      ],
+      "srcs": [
+        "srcC.mp4",
+        "srcA.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 29,
+    "t": 49490,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        9.71,
+        0
+      ],
+      "srcs": [
+        "srcC.mp4",
+        "srcA.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 30,
+    "t": 50496,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        0.71,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 31,
+    "t": 51500,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        1.72,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 32,
+    "t": 52504,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        2.72,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 33,
+    "t": 53521,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        3.74,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 34,
+    "t": 54540,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        4.76,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 35,
+    "t": 55556,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        5.77,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 36,
+    "t": 56574,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        6.79,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 37,
+    "t": 57579,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        7.79,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 38,
+    "t": 58595,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        8.81,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 39,
+    "t": 59603,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        9.82,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 40,
+    "t": 60620,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        0.83,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 41,
+    "t": 61635,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        1.85,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 42,
+    "t": 62648,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        2.86,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 43,
+    "t": 63665,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        3.88,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 44,
+    "t": 64668,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        4.88,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 45,
+    "t": 65674,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        5.89,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 46,
+    "t": 66681,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        6.89,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 47,
+    "t": 67696,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        7.91,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 48,
+    "t": 68703,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        8.92,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 49,
+    "t": 69719,
+    "info": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        9.93,
+        0
+      ],
+      "srcs": [
+        "srcB.mp4",
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 50,
+    "t": 70725,
+    "info": {
+      "videos": 1,
+      "playing": 1,
+      "times": [
+        0.93
+      ],
+      "srcs": [
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 51,
+    "t": 71728,
+    "info": {
+      "videos": 1,
+      "playing": 1,
+      "times": [
+        1.93
+      ],
+      "srcs": [
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 52,
+    "t": 72731,
+    "info": {
+      "videos": 1,
+      "playing": 1,
+      "times": [
+        2.94
+      ],
+      "srcs": [
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 53,
+    "t": 73735,
+    "info": {
+      "videos": 1,
+      "playing": 1,
+      "times": [
+        3.94
+      ],
+      "srcs": [
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 54,
+    "t": 74737,
+    "info": {
+      "videos": 1,
+      "playing": 1,
+      "times": [
+        4.94
+      ],
+      "srcs": [
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 55,
+    "t": 75741,
+    "info": {
+      "videos": 1,
+      "playing": 1,
+      "times": [
+        5.95
+      ],
+      "srcs": [
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 56,
+    "t": 76746,
+    "info": {
+      "videos": 1,
+      "playing": 1,
+      "times": [
+        6.95
+      ],
+      "srcs": [
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 57,
+    "t": 77749,
+    "info": {
+      "videos": 1,
+      "playing": 1,
+      "times": [
+        7.96
+      ],
+      "srcs": [
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 58,
+    "t": 78757,
+    "info": {
+      "videos": 1,
+      "playing": 1,
+      "times": [
+        8.96
+      ],
+      "srcs": [
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 59,
+    "t": 79773,
+    "info": {
+      "videos": 1,
+      "playing": 1,
+      "times": [
+        9.98
+      ],
+      "srcs": [
+        "srcC.mp4"
+      ]
+    }
+  },
+  {
+    "sec": 60,
+    "t": 80788,
+    "info": {
+      "videos": 0,
+      "playing": 0,
+      "times": [],
+      "srcs": []
+    }
+  },
+  {
+    "sec": 61,
+    "t": 81792,
+    "info": {
+      "videos": 0,
+      "playing": 0,
+      "times": [],
+      "srcs": []
+    }
+  }
+]

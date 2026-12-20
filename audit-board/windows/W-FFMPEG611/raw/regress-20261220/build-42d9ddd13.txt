@@ -1,0 +1,7 @@
+Git worktree: D:\Nomi-win-audit-main (separate worktree, does not touch main checkout)
+HEAD: 42d9ddd13 Merge pull request #2150 from aqm857886159/fix/nightly-composer-b3-speed (2026-12-20 21:49:16 +0800)
+Command: pnpm run build (previous dist/ and dist-electron/ moved out of the tree first)
+Exit code: 0
+Vite: ✓ built in 40.05s (5160 modules transformed)
+Then: node scripts/build-electron.mjs ran and exited normally.
+Full log (98 KB) kept in temp dir along this run; not committed.

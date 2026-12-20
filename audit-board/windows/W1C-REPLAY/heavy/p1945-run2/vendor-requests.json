@@ -1,0 +1,68 @@
+[
+  {
+    "method": "GET",
+    "url": "/models",
+    "body": "",
+    "at": "2026-12-20T13:29:11.825Z"
+  },
+  {
+    "method": "GET",
+    "url": "/v1/models",
+    "body": "",
+    "at": "2026-12-20T13:29:11.947Z"
+  },
+  {
+    "method": "GET",
+    "url": "/v1/user/balance",
+    "body": "",
+    "at": "2026-12-20T13:29:19.062Z"
+  },
+  {
+    "method": "GET",
+    "url": "/v1/pricing/model?model=gpt-image-2.6-sunburst&n=1&quality=medium&resolution=1k&size=auto",
+    "body": "",
+    "at": "2026-12-20T13:29:19.179Z"
+  },
+  {
+    "method": "GET",
+    "url": "/api/pricing/model?model=gpt-image-2.6-sunburst",
+    "body": "",
+    "at": "2026-12-20T13:29:19.182Z"
+  },
+  {
+    "method": "GET",
+    "url": "/api/pricing/models/all",
+    "body": "",
+    "at": "2026-12-20T13:29:19.183Z"
+  },
+  {
+    "method": "POST",
+    "url": "/v1/images/generations",
+    "body": "{\"model\":\"gpt-image-2.6-sunburst\",\"prompt\":\"清晨的咖啡馆，木桌上放着一杯拿铁，阳光从窗外斜射进来，暖色调，电影感\",\"size\":\"auto\",\"resolution\":\"1k\",\"quality\":\"medium\",\"background\":\"auto\",\"complexity\":\"high\",\"n\":1,\"output_format\":\"png\",\"moderation\":\"low\",\"nsfw_check\":false}",
+    "at": "2026-12-20T13:29:24.155Z"
+  },
+  {
+    "method": "GET",
+    "url": "/v1/tasks/mcp-l2-1?language=zh",
+    "body": "",
+    "at": "2026-12-20T13:29:26.004Z"
+  },
+  {
+    "method": "GET",
+    "url": "/fixture/image.png",
+    "body": "",
+    "at": "2026-12-20T13:29:26.073Z"
+  },
+  {
+    "method": "GET",
+    "url": "/v1/pricing/model?model=gpt-image-2.6-sunburst&n=1&quality=medium&resolution=1k&size=auto",
+    "body": "",
+    "at": "2026-12-20T13:29:27.026Z"
+  },
+  {
+    "method": "GET",
+    "url": "/api/pricing/model?model=gpt-image-2.6-sunburst",
+    "body": "",
+    "at": "2026-12-20T13:29:27.028Z"
+  }
+]

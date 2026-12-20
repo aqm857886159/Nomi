@@ -1,0 +1,103 @@
+{
+  "meta": {
+    "scenario": "A",
+    "projectId": "gpu-baseline-a",
+    "projectRoot": "C:\\Users\\23732\\AppData\\Local\\Temp\\nomi-gpu-baseline-2EMMKa\\projects\\gpu-baseline-a",
+    "machine": {},
+    "gpu": {
+      "vendor": "Google Inc. (NVIDIA)",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "cores": 20,
+      "dpr": 1
+    },
+    "appPid": 4340,
+    "playMs": 1797773812246,
+    "started": {
+      "videos": 2,
+      "playing": 1,
+      "times": [
+        1.5,
+        0
+      ],
+      "srcs": [
+        "srcA.mp4",
+        "srcB.mp4"
+      ]
+    },
+    "playEndMs": 1797773875838
+  },
+  "summary": {
+    "elapsedMs": 73394,
+    "clickAtMs": 9830,
+    "rafFrames": 11868,
+    "rafFps": 161.7,
+    "maxGapMs": 242,
+    "gapsOver50": 4,
+    "gapsOver100": 4,
+    "gapSamples": [
+      {
+        "at": 11531,
+        "gap": 139
+      },
+      {
+        "at": 11901,
+        "gap": 236
+      },
+      {
+        "at": 39688,
+        "gap": 242
+      },
+      {
+        "at": 73366,
+        "gap": 212
+      }
+    ],
+    "totalVideoFrames": 1729,
+    "droppedVideoFrames": 4,
+    "videoEvents": [
+      {
+        "at": 9843,
+        "ev": "playing",
+        "src": "srcA.mp4"
+      },
+      {
+        "at": 11535,
+        "ev": "waiting",
+        "src": "srcA.mp4"
+      },
+      {
+        "at": 11535,
+        "ev": "playing",
+        "src": "srcA.mp4"
+      },
+      {
+        "at": 19876,
+        "ev": "playing",
+        "src": "srcB.mp4"
+      },
+      {
+        "at": 29906,
+        "ev": "playing",
+        "src": "srcC.mp4"
+      },
+      {
+        "at": 39912,
+        "ev": "playing",
+        "src": "srcA.mp4"
+      },
+      {
+        "at": 49917,
+        "ev": "playing",
+        "src": "srcB.mp4"
+      },
+      {
+        "at": 59923,
+        "ev": "playing",
+        "src": "srcC.mp4"
+      }
+    ],
+    "longtasks": [],
+    "longtaskMaxMs": 0
+  },
+  "errors": []
+}
