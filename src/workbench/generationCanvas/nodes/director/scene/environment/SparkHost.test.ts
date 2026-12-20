@@ -88,8 +88,9 @@ describe('SparkHost retirement', () => {
     const { spark, unmount } = mount()
     const update = vi.fn()
     const sort = vi.fn()
-    spark.updateTimeoutId = setTimeout(update, 1)
-    spark.sortTimeoutId = setTimeout(sort, 1)
+    // tsconfig.test.json 同时加载 DOM 与 @types/node：ReturnType<typeof setTimeout> 取末重载（Timeout），直接调用取首重载（number）。
+    spark.updateTimeoutId = setTimeout(update, 1) as unknown as SparkRenderer['updateTimeoutId']
+    spark.sortTimeoutId = setTimeout(sort, 1) as unknown as SparkRenderer['sortTimeoutId']
 
     unmount()
     expect(spark.updateTimeoutId).toBeUndefined()

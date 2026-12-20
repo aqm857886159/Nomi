@@ -41,7 +41,7 @@ afterEach(() => {
 })
 
 /**
- * electron-builder 26.15.3 的 NSIS 模板指纹。build/installer.nsh 依赖的东西都在这几个文件里：钩子的插入点与顺序
+ * electron-builder 26.18.0 的 NSIS 模板指纹。build/installer.nsh 依赖的东西都在这几个文件里：钩子的插入点与顺序
  * （customHeader / customInit / customRemoveFiles / customInstall）、
  * 登记卸载器的定位与执行（installUtil.nsh 的 GetInQuotes / uninstallOldVersion）、清单卸载所保留的原子语义。
  * 这里红了：逐个重读变了的文件，确认上面每一条还成立，必要时改 installer.nsh；再更新这张表——
@@ -58,7 +58,7 @@ const TEMPLATE_FINGERPRINTS = Object.freeze({
   'include/installUtil.nsh': '97bd546b5cd2aaf16b77bc9e2be8a18962dd74ab5c4d23b35b163ca89bf4dd2a',
   'include/installer.nsh': '0e319437dd01dcbf911f3f48f664fde0cefbaef704f1cdb1739f63d563f5d4a0',
   'include/extractAppPackage.nsh': 'e4174388a0f7a1df0b85a0742aa1ea7a4b2b18f9f29dccd6ef10a66212f68148',
-  'include/allowOnlyOneInstallerInstance.nsh': '0d4ae12cf0bd177cb85cb77680add3135108ddd21ab5730426e4600e2aaad18f',
+  'include/allowOnlyOneInstallerInstance.nsh': '23af250b7a6d29890b1b51432f8c718d5c2e1bdfce412cfaf97f5c1a72f7f74b',
   'include/getProcessInfo.nsh': '1aa6bd7afc8b82534c26c878d2716fd12b7e215b11e2d5becd0d605085b88590',
 })
 
@@ -388,7 +388,7 @@ describe('packaging configuration the installer customization depends on', () =>
 })
 
 describe('electron-builder NSIS templates', () => {
-  it('are byte-for-byte the 26.15.3 files build/installer.nsh was written against', () => {
+  it('are byte-for-byte the 26.18.0 files build/installer.nsh was written against', () => {
     expect(fingerprintProblems(templateDir())).toEqual([])
   })
 
