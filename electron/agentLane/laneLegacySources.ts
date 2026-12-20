@@ -2,7 +2,7 @@
 // Decoding is NOT integrity validation or permission to import: retain the raw
 // envelope/binding for the migration boundary's checksum and ownership checks.
 export type LegacySourceKind = 'pi-snapshot' | 'agent-chat-v2' | 'host-snapshot'
-export type LegacyFormat = 'pi' | 'ai-sdk' | 'host' | 'unknown'
+type LegacyFormat = 'pi' | 'ai-sdk' | 'host' | 'unknown'
 export interface LegacyItem {
   readonly sourceIndex: number
   readonly raw: unknown

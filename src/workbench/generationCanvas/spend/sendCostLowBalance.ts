@@ -1,7 +1,7 @@
 import type { TFunction } from 'i18next'
 import type { VendorAccountBalance } from '../../../../electron/shared/contracts/vendorAccountBalance'
 import type { VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
-import { formatCreditValue, resolveSendCostVendorLabel } from './sendCostFormat'
+import { formatCreditValue, printableQuote, resolveSendCostVendorLabel } from './sendCostFormat'
 
 export type SendCostLowBalance = {
   shortfallCredits: number
@@ -24,7 +24,8 @@ export function resolveSendCostLowBalance(
   locale: string,
   vendorName?: string,
 ): SendCostLowBalance | null {
-  if (!quote || typeof quote.credits !== 'number' || !Number.isFinite(quote.credits) || quote.credits <= 0) return null
+  // 即使未收窄的 IPC 值越过类型边界，也只接受正式报价。
+  if (!quote || !printableQuote(quote) || quote.credits === undefined) return null
   if (!balance || balance.unlimited || balance.remainCredits === null || !Number.isFinite(balance.remainCredits)) return null
   if (!balance.topUpUrl) return null
   const rawShortfall = quote.credits - balance.remainCredits

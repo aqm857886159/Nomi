@@ -43,7 +43,7 @@ type McpLoopbackRpcCallInput = Readonly<{
  * 外部同理），所以这一跳不设兜底超时，HTTP 层（undici 默认 300s 等响应头 / 响应体）也不替人答「否」。
  * 调用方走了（取消信号）照样立刻断开，主进程那边随之不再等、晚到的那一下不签。
  */
-const WAITS_FOR_A_PERSON = new Set(['nomi_confirm_generation_gate'])
+const WAITS_FOR_A_PERSON = new Set(['nomi_confirm_generation_gate', 'model.onboarding.remove'])
 
 /** 本机回环短连接：每次 RPC 独立建连并在结束后销毁，避免复用已死 Nomi 的空闲 keep-alive socket 误抛 UND_ERR_SOCKET 阻断重拉。 */
 async function createFreshLoopbackDispatcher() {

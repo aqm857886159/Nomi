@@ -1,0 +1,31 @@
+{
+  "name": "制作操作草稿的镜头身份与候选写入",
+  "subject": "production.generation-draft-shots",
+  "lifecycle": "author",
+  "authority_kind": "writer",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/productionRun/productionGenerationOperationStore.ts",
+    "symbol": "createProductionGenerationOperationStore"
+  },
+  "write_api": [
+    {
+      "path": "electron/productionRun/productionGenerationOperationStore.ts",
+      "symbol": "createProductionGenerationOperationStore"
+    },
+    {
+      "path": "electron/productionRun/productionGenerationPlanEdits.ts",
+      "symbol": "applyGenerationCandidatePatch"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/productionRun/productionGenerationOperationStore.test.ts",
+  "allowed_consumers": [
+    "electron/capabilityCore/generationDomain.ts",
+    "electron/productionRun/productionRunReducer.ts"
+  ],
+  "since": "2026-12-19",
+  "notes": "两个宿主的制作操作在创建 Run 前写入非空镜表。只传候选时沿用 candidateId 作为唯一 shotId。单镜改稿有无 shotId 都写同一镜，顶层预览跟随执行候选。补丁内容仍由 generation.candidate-patch-merge 决定。画布直接派发与提交意图各自创建的平铺 Run 不经过制作操作存储。"
+}

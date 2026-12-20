@@ -1,4 +1,4 @@
-export type FeedbackIntent = 'problem' | 'suggestion'
+type FeedbackIntent = 'problem' | 'suggestion'
 
 export type FeedbackStage = 'model' | 'upload' | 'generation' | 'export' | 'other'
 

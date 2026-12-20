@@ -1,0 +1,33 @@
+{
+  "id": "USER-20261219-task-center-gate-decision",
+  "since": "2026-12-19",
+  "source": "任务 8 用户反馈，b841fe1f2 上以新建多镜 Run 和 v0.24.1 存量事件复现。V-2070 在 ca4886284 复现平铺单镜，第二轮经真实外部 MCP 派发复现。",
+  "category": "interaction-semantics",
+  "problem": "任务中心点击「批准并继续」后，主进程拒绝带冒号的待批门号，镜头仍等授权，拿不到供应商任务号。 第一轮遗漏外部平铺单镜。nomi_operation_create 不传 shots，nomi_request_generation_gate 后按界面顺序 policy.refresh → gate.decide，门已批但计划 sealed、作业 authorized，0 次唤醒、0 个请求，无 providerTaskId。",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "Run 封存的生成授权门号包含冒号，IPC 按不允许冒号的普通命令号规则拒收。 制作操作存储只在调用方传入非空 shots 时写镜表，导致单镜进入只观察、不提交的平铺分支。原验收直接构造了带 shots 的批次。"
+  },
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "fixedInPr": 2070,
+  "manualReview": "reviewed",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "electron/productionRun/productionGateDecideIpc.e2e.test.ts"
+  },
+  "rootCauseContract": "docs/fixes/2026-12-19-gate-decide-colon-id.root-cause.json",
+  "evidence": [
+    "electron/productionRun/productionGateDecideIpc.e2e.test.ts",
+    "electron/productionRun/productionRunIpc.test.ts",
+    "electron/productionRun/productionGenerationOperationStore.test.ts",
+    "electron/capabilityCore/mcpMultiShotCreateEntrance.e2e.test.ts"
+  ],
+  "completionCommits": [
+    "d566dc8131256df715e8652a1ea4fb62f06605b8",
+    "b651aa2d36f780fc2b2282cd4acdf71fd89b77f1"
+  ]
+}

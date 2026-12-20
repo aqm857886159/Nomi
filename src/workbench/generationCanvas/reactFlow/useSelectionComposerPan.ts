@@ -8,6 +8,7 @@ import { useAutoFitOnLoad } from '../components/useAutoFitOnLoad'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
+import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
 import { editingBoundsFitInView, editingView, fitEditingBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
 
 /** One reveal per selection change. Viewport motion, node edits and drag frames do not trigger reveals. */
@@ -136,7 +137,7 @@ export function useCanvasEditingFit({
       ...groupBoxes.map((box) => ({ x: box.left, y: box.top, width: box.width, height: box.height })),
     ])
     if (!bounds) return
-    const inView = getViewportForBounds(bounds, view.width, view.height, minZoom, maxZoom, fitPaddingFromRatio(0.12))
+    const inView = getViewportForBounds(bounds, view.width, view.height, minZoom, Math.min(maxZoom, CANVAS_FOCUS_MAX_ZOOM), fitPaddingFromRatio(0.12))
     const overview = { x: inView.x + view.left, y: inView.y + view.top, zoom: inView.zoom }
     const ids = useGenerationCanvasStore.getState().selectedNodeIds
     const editor = ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null

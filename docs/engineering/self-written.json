@@ -291,10 +291,6 @@
       "reason": "内置供应商身份：我们策展过的那批供应商的稳定标识"
     },
     {
-      "path": "electron/shared/providerAdapterContract*",
-      "reason": "供应商适配契约：各家生成供应商 API 差异的统一声明"
-    },
-    {
       "path": "electron/shared/integrationContract*",
       "reason": "接入契约：用户接入新供应商 / 模型时的领域声明"
     },
@@ -2786,10 +2782,14 @@
         {
           "name": "Fluent UI @fluentui/priority-overflow",
           "source": "docs/engineering/direction-checks/2026-11-21-bar-yield-r3.md#5-p0哪些是我们独有的现成方案有哪些"
+        },
+        {
+          "name": "CSS flex-wrap（整组折行的合法性交浏览器）",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/flex-wrap"
         }
       ],
-      "whyNotIntegrated": "按领域裁决的重要性顺序，多控件多样子；列表溢出组件（Fluent priority-overflow、rc-overflow 等）展开到第一个放不下就停，不跳过放不下的去补放得下的，也不表达摘要整值、方式字、生成字。只自写约 10 行的清单挑法，字体排版与尺寸观察用浏览器。",
-      "revisitWhen": "外框校准一个月改两次以上，或增加另一种让位形状时回到方向复盘。2026-11-24复查。"
+      "whyNotIntegrated": "按领域裁决的重要性顺序，多控件多样子；列表溢出组件（Fluent priority-overflow、rc-overflow 等）展开到第一个放不下就停，不跳过放不下的去补放得下的，也不表达摘要整值、方式字、生成字。只自写约 10 行的清单挑法；不截字、不叠压交浏览器 flex-wrap（2026-12-20 D-1220-bar-wrap-full-name：一行放不下就整组折行，模型名不再省略），字体排版与尺寸观察用浏览器。",
+      "revisitWhen": "清单再加一步，或再出一条布局路径时回到方向复盘（docs/engineering/direction-checks/2026-12-17-composer-bar-wrap.md）。2027-01-17复查。"
     },
     {
       "id": "apimart-onboarding-balance",
@@ -2944,6 +2944,37 @@
       ],
       "whyNotIntegrated": "领域约束：Nomi 同时维护对话文本模型偏好与图片/视频默认生成模型目录；通用设置库不认识 assistantModelPref 下架或停用后的自动续任规则与单发入口静音切换，必须由 1 份薄适配收口全部 4 处单发调用。",
       "revisitWhen": "主进程将文本模型偏好对账与自动续任下沉为统一目录读口时，删除渲染层该解析器。"
+    },
+    {
+      "id": "onboarding-provider-removal",
+      "capability": "助手提议删除指定模型或整个连接时，在 Nomi 中展示影响范围并在确认后复核目录",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-20-p0-m1-remove-provider-confirm.md",
+      "paths": [
+        "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+        "electron/capabilityCore/modelOnboarding/removalContract.ts",
+        "electron/shared/contracts/providerRemovalConfirm.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "MCP 表单询问由调用方客户端收集并回传答复",
+          "source": "https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation"
+        },
+        {
+          "name": "复用 requestRendererDecision 对收件窗口和回复来源的绑定",
+          "source": "electron/capabilityCore/rendererBridge.ts"
+        },
+        {
+          "name": "复用 confirmDialog 展示危险操作并处理取消",
+          "source": "src/design/confirmDialogStore.ts"
+        },
+        {
+          "name": "复用 mutateCatalog 在同一事务中核对和删除",
+          "source": "electron/catalog/catalogStore.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：外部助手的表单答复无法证明创作者在 Nomi 确认了这一批目标。单删模型要保留连接、密钥和其他模型，整连接删除要说明密钥损失和内置模型恢复条件。主进程须在提交前核对目标、凭据和依赖关系，确认框只接收展示所需的字段。",
+      "revisitWhen": "当目录提供可供设置页和助手共用的删除提案、受信确认及事务内复核接口时，迁入该接口并删除独立的助手删除流程。"
     },
     {
       "id": "catalog-task-result-wait",

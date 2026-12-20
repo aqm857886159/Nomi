@@ -41,7 +41,7 @@ export type RetypeModelResult = {
 };
 
 /** 这个模型能不能改类型（纯判断，UI 据此决定给不给那个控件；理由见文件头）。 */
-export function canRetypeModel(model: Pick<Model, "onboarding"> | undefined | null): boolean {
+function canRetypeModel(model: Pick<Model, "onboarding"> | undefined | null): boolean {
   return model?.onboarding?.addedVia === "manual";
 }
 

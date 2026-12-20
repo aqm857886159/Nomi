@@ -15,24 +15,24 @@ import type { FfmpegFiltergraphPlan } from "./ffmpegFiltergraph";
 
 export { ExportCancelledError };
 
-export type FfmpegProcessResult = {
+type FfmpegProcessResult = {
   code: number | null;
   stderr: string;
 };
 
-export type FfmpegProgressEvent = {
+type FfmpegProgressEvent = {
   ratio: number;
   outTimeMs?: number;
   stage?: string;
   message?: string;
 };
 
-export type RunFfmpegProcessOptions = {
+type RunFfmpegProcessOptions = {
   signal?: AbortSignal;
   onStderr?: (chunk: string) => void;
 };
 
-export type RunFfmpegProcess = (command: string, args: string[], options?: RunFfmpegProcessOptions) => Promise<FfmpegProcessResult>;
+type RunFfmpegProcess = (command: string, args: string[], options?: RunFfmpegProcessOptions) => Promise<FfmpegProcessResult>;
 
 export type TranscodeWebmToMp4Options = {
   projectDir: string;

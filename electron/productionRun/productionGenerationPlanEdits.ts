@@ -19,7 +19,7 @@ import { withShotAnchorIds } from "../shared/generationShotEnvelope";
 import { spendAuthorizationGates, waitingAuthorizationGates } from "../shared/productionSpendAuthority";
 
 /** Update one shot inside a plan by id; throws if the plan has no such shot. */
-export function replaceShot(
+function replaceShot(
   plan: ProductionGenerationPlan,
   shotId: string,
   update: (shot: ProductionGenerationShot) => ProductionGenerationShot,
@@ -102,7 +102,9 @@ export function applyGenerationCandidatePatch(
 ): ProductionGenerationPlan {
   const patch = record(command.payload, "patch") as Partial<ProductionGenerationShot["candidate"]>;
   const rawShotId = typeof command.payload.shotId === "string" ? command.payload.shotId.trim() : "";
-  const shotId = rawShotId || undefined;
+  // A lone shot and the top-level preview describe the same candidate. External edits may omit shotId.
+  const soleShot = plan.shots?.length === 1 ? plan.shots[0] : undefined;
+  const shotId = rawShotId || soleShot?.shotId;
   if (shotId) {
     const hasIncluded = typeof command.payload.included === "boolean";
     const envelope = command.payload.envelope && typeof command.payload.envelope === "object" ? command.payload.envelope as { anchorIds?: unknown } : undefined;
@@ -119,7 +121,7 @@ export function applyGenerationCandidatePatch(
       ...(hasIncluded ? { included: command.payload.included as boolean } : {}),
       updatedAt: now,
     }, anchorEnvelope));
-    return { ...plan, shots, updatedAt: now };
+    return { ...plan, shots, ...(soleShot ? { candidate: shots[0].candidate } : {}), updatedAt: now };
   }
   const candidate = {
     ...plan.candidate,

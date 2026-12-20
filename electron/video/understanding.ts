@@ -37,26 +37,7 @@ import {
   type TranscriptStatus,
 } from "./transcriptCache";
 
-export {
-  DEFAULT_FIND_MAX_MATCHES,
-  DEFAULT_READ_MAX_SEGMENTS,
-  DEFAULT_TRANSCRIPT_FPS,
-  MAX_FIND_MATCHES_LIMIT,
-  MAX_READ_SEGMENTS_LIMIT,
-  TranscriptCancelledError,
-  TranscriptServiceError,
-  computeSourceFingerprint,
-  frameToSeconds,
-  normalizeTranscriptFps,
-  projectTranscriptSegments,
-  resolveProjectTranscriptFps,
-  secondsToFrame,
-  type ProjectedTranscriptSegment,
-  type TranscriptAsset,
-  type TranscriptErrorCode,
-  type TranscriptSegment,
-  type TranscriptStatus,
-} from "./transcriptCache";
+export { TranscriptServiceError, frameToSeconds, projectTranscriptSegments, secondsToFrame } from "./transcriptCache";
 
 export type TranscribeLegResolution =
   | { ok: true; vendorKey: string; modelKey: string }
@@ -119,7 +100,7 @@ export type FindTranscriptInput = {
   maxMatches?: number;
 };
 
-export type FindTranscriptMatch = {
+type FindTranscriptMatch = {
   sourceAssetId: string;
   assetTitle: string;
   index: number;
@@ -157,7 +138,7 @@ export function transcribeLanguage(): string {
 }
 
 /** Checks whether a transcribe model mapping uses a local engine (`localEngine`) rather than cloud API. */
-export function servesTranscribeLocally(model: { vendorKey: string; modelKey: string }): boolean {
+function servesTranscribeLocally(model: { vendorKey: string; modelKey: string }): boolean {
   return readCatalog().mappings.some(
     (mapping) =>
       mapping.enabled &&

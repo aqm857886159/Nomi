@@ -44,7 +44,7 @@ export class WorkspaceProjectIdentityUnavailableError extends Error {
 export type WorkspaceProjectSource = "native" | "folder";
 export type WorkspaceOrigin = { source: "native"; nativeRootPath: string } | { source: "folder" };
 
-export const recentWorkspaceEntrySchema = z.object({
+const recentWorkspaceEntrySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   rootPath: z.string().min(1),

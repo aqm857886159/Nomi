@@ -157,7 +157,7 @@ async function smokeClient(client, { signed = true } = {}) {
       assert(openCredentials.error?.code === -32001 && openCredentials.error?.data?.code === 'mcp_connection_unauthenticated', `${client} unsigned credential handoff is rejected`)
       const start = await rpc('tools/call', {
         name: 'nomi_remove_provider',
-        arguments: { vendorKey: 'unsigned-vendor', ifUnchanged: 'models-000000000000' },
+        arguments: { target: 'connection', vendorKey: 'unsigned-vendor', ifUnchanged: 'models-000000000000' },
       })
       assert(start.error?.code === -32001 && start.error?.data?.code === 'mcp_connection_unauthenticated', `${client} unsigned provider removal is rejected`)
       return { tools: 0, resources: 0, body: 0, origin: 'external' }

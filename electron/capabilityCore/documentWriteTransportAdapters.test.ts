@@ -37,22 +37,25 @@ async function setup(write = vi.fn(async (_input: unknown) => ({ applied: true, 
 }
 
 describe("document.write Pi transport", () => {
+  const range = { kind: "range", from: 1, to: 5, selectedTextHash: "fnv1a-text" } as const;
+
   it.each([
-    [DOCUMENT_WRITE_ALIASES.insert, "insert"],
-    [DOCUMENT_WRITE_ALIASES.replace, "replace"],
-    [DOCUMENT_WRITE_ALIASES.append, "append"],
-  ] as const)("prepares and executes %s through one canonical capability", async (toolName, operation) => {
+    [DOCUMENT_WRITE_ALIASES.insert, "insert", { kind: "cursor", position: 1, beforeHash: "a", afterHash: "b" }],
+    [DOCUMENT_WRITE_ALIASES.replace, "replace", range],
+    [DOCUMENT_WRITE_ALIASES.append, "append", { kind: "whole-document" }],
+  ] as const)("prepares and executes %s through one canonical capability", async (toolName, operation, anchor) => {
     const test = await setup();
     const prepared = await test.adapter.prepare(
       { toolCallId: `tool-${operation}`, toolName, args: { content: "new text" } },
       {
         documentId: "document-a",
-        target: { kind: "document", documentId: "document-a", anchor: { kind: "whole-document" } },
+        target: { kind: "document", documentId: "document-a", anchor },
         preconditions: { document: { revision: 1, contentHash: "fnv1a-old" } },
       },
       new AbortController().signal,
     );
     expect(prepared?.invocation.input).toEqual({ operation, content: "new text" });
+    expect(prepared?.invocation.target.anchor).toEqual(anchor);
     await expect(test.adapter.execute(prepared!, new AbortController().signal)).resolves.toEqual({
       ok: true,
       result: { applied: true, revision: 2, contentHash: "fnv1a-next" },
@@ -61,7 +64,28 @@ describe("document.write Pi transport", () => {
     expect(test.write).toHaveBeenCalledWith(expect.objectContaining({ operation, content: "new text" }));
   });
 
-  // 用户站在画布上（回合 target 是 canvas）：文稿写落到整篇，不再当成「目标陈旧」拒掉。
+  it.each([
+    { kind: "whole-document" },
+    { kind: "cursor", position: 1, beforeHash: "a", afterHash: "b" },
+    { kind: "document-end", trailingTextHash: "a" },
+    { ...range, to: range.from },
+    { ...range, from: -1 },
+    { ...range, selectedTextHash: "" },
+  ] as const)("refuses replace_selection without a valid range (%j) before dispatch", async (anchor) => {
+    const test = await setup();
+    await expect(test.adapter.prepare(
+      { toolCallId: "tool", toolName: DOCUMENT_WRITE_ALIASES.replace, args: { content: "x" } },
+      {
+        documentId: "document-a",
+        target: { kind: "document", documentId: "document-a", anchor },
+        preconditions: { document: { revision: 1 } },
+      },
+      new AbortController().signal,
+    )).rejects.toMatchObject({ code: "document_position_unavailable" });
+    expect(test.write).not.toHaveBeenCalled();
+  });
+
+  // 画布回合仍可整篇追加。
   it("addresses the whole document when the turn's target is another surface", async () => {
     const test = await setup();
     const prepared = await test.adapter.prepare(
@@ -91,7 +115,7 @@ describe("document.write Pi transport", () => {
   // 过去执行器另有 15 秒缺省，写已经开始就掐，报「结果没对上账」而稿子其实写进去了。改回 15 秒这条就红。
   describe("one owner for how long a write may take", () => {
     const prepare = async (test: Awaited<ReturnType<typeof setup>>) => test.adapter.prepare(
-      { toolCallId: "tool-slow", toolName: DOCUMENT_WRITE_ALIASES.replace, args: { content: "a long script" } },
+      { toolCallId: "tool-slow", toolName: "nomi_document_edit", args: { operation: "replace", content: "a long script" } },
       { documentId: "document-a", target: { kind: "document", documentId: "document-a", anchor: { kind: "whole-document" } },
         preconditions: { document: { revision: 1, contentHash: "fnv1a-old" } } },
       new AbortController().signal,

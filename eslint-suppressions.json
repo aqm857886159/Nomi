@@ -311,7 +311,7 @@
   },
   "electron/workspace/legacyProjectMigration.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 9
+      "count": 8
     }
   },
   "electron/workspace/workspaceFileDelete.ts": {

@@ -13,7 +13,7 @@
  * ## 重叠与去重：为什么不按「固定重叠 + 丢掉前 N 秒」
  *
  * 固定重叠的老问题是**跨边界的那句话两头都不完整**：丢前 N 秒会把它腰斩，不丢就重复一遍。
- * 这里改成「按模型自己给出的句子边界续接」——多喂一段 `TAIL_SECONDS` 的尾巴当上下文，
+ * 这里改成「按模型自己给出的句子边界续接」——多喂一个 `WINDOW_SECONDS` 窗口的尾巴当上下文，让跨边界那句话在本段里就是完整的，
  * 但只**采纳名义段内开始的句子**，然后把游标推到**最后一句被采纳的句子的结尾**。
  * whisper 的段边界落在自然停顿上，所以下一段正好从一句话的开头起跑，既不重也不断。
  *
@@ -27,8 +27,6 @@ export const WINDOW_SECONDS = 30;
 /** 一段 = 10 个窗口 = 5 分钟。够长（模型不用反复热身）、够短（进度看得见、重试代价可接受）。 */
 const CHUNK_WINDOWS = 10;
 export const CHUNK_SECONDS = WINDOW_SECONDS * CHUNK_WINDOWS;
-/** 多喂一个窗口当上下文，让跨边界那句话在本段里就是完整的。 */
-export const TAIL_SECONDS = WINDOW_SECONDS;
 /** 游标每段至少前进这么多，否则强制按名义段长推进（防死循环，见文件头）。 */
 export const MIN_ADVANCE_SECONDS = 1;
 
@@ -62,7 +60,7 @@ export function planNextChunk(cursorSeconds: number, durationSeconds: number): L
   if (start >= durationSeconds) return null;
   const nominalEnd = Math.min(start + CHUNK_SECONDS, durationSeconds);
   const isLast = nominalEnd >= durationSeconds;
-  const fedEnd = Math.min(isLast ? nominalEnd : nominalEnd + TAIL_SECONDS, durationSeconds);
+  const fedEnd = Math.min(isLast ? nominalEnd : nominalEnd + WINDOW_SECONDS, durationSeconds);
   return {
     index: Math.floor(start / CHUNK_SECONDS),
     startSeconds: start,

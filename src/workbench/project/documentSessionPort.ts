@@ -18,6 +18,7 @@
 import StarterKit from '@tiptap/starter-kit'
 import { generateText, type JSONContent } from '@tiptap/core'
 import type { DocumentAnchorRef, PreconditionSet, TargetRef } from '../../../electron/shared/capabilityTargeting'
+import type { DocumentWriteMutation } from '../../../electron/shared/agentCapabilities/documentWrite'
 import { SurfacePortWireError } from '../../../electron/shared/surfacePortBinding'
 import { RICH_TEXT_FEATURE_EXTENSIONS } from '../common/useNomiRichTextEditor'
 import { markdownToTiptapContent } from '../creation/markdownToTiptap'
@@ -25,13 +26,11 @@ import { assertDocumentWritePreconditions, documentContentHash } from '../creati
 import { normalizeWorkbenchContentJson, type WorkbenchDocument } from '../workbenchTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 
-type DocumentWriteOperation = 'insert' | 'replace' | 'append'
+type DocumentWriteOperation = DocumentWriteMutation['operation']
 
 export type DocumentSessionState = Readonly<{ revision: number; contentHash: string; anchor: DocumentAnchorRef }>
 
-export type DocumentSessionWriteInput = Readonly<{
-  operation: DocumentWriteOperation
-  content: string
+export type DocumentSessionWriteInput = Readonly<DocumentWriteMutation & {
   target: TargetRef
   preconditions: PreconditionSet
 }>
@@ -76,7 +75,7 @@ function activeDocument(): WorkbenchDocument {
 
 /**
  * whole-document 写：不需要编辑器，直接改 store 里的 contentJson。
- * `insert` 需要一个位置，整篇文档没有位置——回 `document_position_unavailable`，让模型改用 append/replace。
+ * `insert` 需要明确位置。整篇文档没有光标，回 `document_position_unavailable` 请用户重新定位。
  */
 function applyWholeDocumentWrite(
   document: WorkbenchDocument,

@@ -585,16 +585,16 @@ body.mp-lock { overflow: hidden; }
 <p><code>read_script</code>, <code>write_script</code></p>
 <h2 id="流程">流程</h2>
 <ol>
-<li><p><strong>读取文档</strong>：先调用 <code>read_script</code> 获取当前全文内容与光标位置。</p>
+<li><p><strong>读取文档</strong>。调用 <code>read_script</code> 读取全文。改写选区前用 <code>scope: &quot;selection&quot;</code> 读取选中文字。</p>
 </li>
-<li><p><strong>判断写入方式</strong>：</p>
+<li><p><strong>确定写入位置</strong>。</p>
 <ul>
-<li>用户要求续写/补充 → 追加到文档末尾（<code>append</code>）。</li>
-<li>用户要求改写/替换选中内容 → 替换指定范围（<code>replace</code>）。</li>
-<li>用户要求全量重写 → 替换全文（<code>replace_all</code>）。</li>
+<li>在文末续写用 <code>where: &quot;end&quot;</code>，在光标处插入用 <code>where: &quot;cursor&quot;</code>。</li>
+<li>改写选中文字用 <code>where: &quot;selection&quot;</code>。如果用户要改写全文，请用户先在创作页选中全文。</li>
+<li>选区不可用时停止写入，请用户在创作页选中目标文字后重新发送请求。不要自行换位置。</li>
 </ul>
 </li>
-<li><p><strong>调用写入</strong>：调用 <code>write_script</code>，传入操作类型与内容，不要在 <code>content</code> 中混入操作说明。</p>
+<li><p><strong>调用写入</strong>。调用 <code>write_script</code>，传入 <code>where</code> 和 <code>content</code>。正文中不要混入操作说明。</p>
 </li>
 <li><p><strong>分镜描述格式</strong>（当内容为分镜时）：</p>
 <pre><code>镜头 {N}｜{景别}｜{时长}s
@@ -618,7 +618,7 @@ body.mp-lock { overflow: hidden; }
     <div><dt>Source</dt><dd><a href="https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/creation-edit/SKILL.md" target="_blank" rel="noreferrer">Nomi contributors</a> · <code>7a072f1</code></dd></div>
     
     <div><dt>License</dt><dd>AGPL-3.0-only</dd></div>
-    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata; the skill body is unchanged.</dd></div>
+    <div><dt>Changes made by Nomi</dt><dd>Nomi adds library presentation metadata and documents the supported write_script positions and selection recovery.</dd></div>
   </dl>
   <a href="https://github.com/aqm857886159/Nomi/tree/main/skills/creation-edit" target="_blank" rel="noreferrer">View the file on GitHub ↗</a>
   

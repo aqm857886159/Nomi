@@ -12,7 +12,7 @@ export const KIE_SUNO_MUSIC_MODEL_SEED = {
   kind: "audio" as const,
 };
 
-export const KIE_SUNO_STATUS_MAPPING: Record<string, string[]> = {
+const KIE_SUNO_STATUS_MAPPING: Record<string, string[]> = {
   queued: ["PENDING", "TEXT_SUCCESS", "pending", "queued"],
   running: ["FIRST_SUCCESS", "processing", "running"],
   succeeded: ["SUCCESS", "success", "completed"],
@@ -27,7 +27,7 @@ export const KIE_SUNO_STATUS_MAPPING: Record<string, string[]> = {
   ],
 };
 
-export const KIE_SUNO_QUERY_OP: HttpOperation = {
+const KIE_SUNO_QUERY_OP: HttpOperation = {
   method: "GET",
   path: "/api/v1/generate/record-info",
   headers: { Authorization: "Bearer {{user_api_key}}" },
@@ -40,7 +40,7 @@ export const KIE_SUNO_QUERY_OP: HttpOperation = {
   },
 };
 
-export const KIE_SUNO_SFX_CREATE_OP: HttpOperation = {
+const KIE_SUNO_SFX_CREATE_OP: HttpOperation = {
   method: "POST",
   path: "/api/v1/generate/sounds",
   headers: { Authorization: "Bearer {{user_api_key}}", "Content-Type": "application/json" },
@@ -73,7 +73,7 @@ const kieSunoMusicCreate = (path: string, body: Record<string, unknown>): HttpOp
   provider_meta_mapping: { task_id: "data.taskId" },
 });
 
-export const KIE_SUNO_MUSIC_CREATE_OP = kieSunoMusicCreate("/api/v1/generate", {
+const KIE_SUNO_MUSIC_CREATE_OP = kieSunoMusicCreate("/api/v1/generate", {
   prompt: "{{request.prompt}}",
   customMode: "{{request.params.customMode}}",
   instrumental: "{{request.params.instrumental}}",

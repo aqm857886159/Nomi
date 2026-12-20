@@ -214,7 +214,7 @@
         "long-text"
       ],
       "assertions": ["board:ModeBar/bar.model"],
-      "anchor": "未定"
+      "anchor": "[data-board=\"bar.model\"]"
     },
     {
       "id": "bar.model.brand-icon",
@@ -265,7 +265,7 @@
     },
     {
       "id": "bar.params",
-      "label": "底栏第三格：参数摘要（比例 · 清晰度 · 时长），点开参数面板；挤的时候先退这一格、整值地退：比例 → 有声 → 清晰度 → 时长留到最后；只剩时长还放不下，才让模型名末尾省略（title 写全名）（K4）",
+      "label": "底栏第三格：参数摘要（比例 · 清晰度 · 时长），点开参数面板；挤的时候先退这一格、整值地退：比例 → 有声 → 清晰度 → 时长留到最后；全收了一行还放不下，整组折成两行，模型名永远写全（K4；D-1220-bar-wrap-full-name）",
       "change": "kept",
       "status": "implemented",
       "states": [
@@ -275,7 +275,7 @@
         "long-text"
       ],
       "assertions": ["board:ModeBar/bar.params"],
-      "anchor": "未定"
+      "anchor": "[data-board=\"bar.params\"]"
     },
     {
       "id": "params.panel",
@@ -368,7 +368,7 @@
       "where": "K4 · 底栏（最窄 560 宽的生成框）（样张 K4-bar-longest）",
       "max": "中文「Seedance 2.0 Fast + 全能参考 + 21:9 · 1080p · 15s」，英文「Seedance 2.0 Fast + First & last frame」",
       "source": "NODE_COMPOSER_WIDTH = 560；最长模型名 / 方式名 / 参数值来自模型目录与 i18n",
-      "layout": "永远一行；让法顺序：① 参数那一格整值地退（比例 → 有声 → 清晰度 → 时长留到最后）→ ② 退到只剩时长还放不下，才让模型名末尾省略（title 写全名）；品牌图标 / 方式 / 右边四颗永远不缩；「变体」格已并进模型菜单、底栏不再有它（2026-11-12 协调拍板，依据原则第 4 条「名字和影响花钱的最后让」）",
+      "layout": "一行放得下就一行；让法顺序：① 参数那一格整值地退（比例 → 有声 → 清晰度 → 时长留到最后）→ ② 全收了一行还放不下，整组折成两行：第一行模型 + 方式，摘要和右边几颗整组掉到第二行靠右，生成钮在最后一行最右；模型名永远写全、不截（D-1220-bar-wrap-full-name，替换 2026-11-12 的「永远一行、模型名末尾省略」）。四处底栏的完整让法以 ComposerParams 的 bar.params 为准（composerBarYield.ts）；「变体」格已并进模型菜单、底栏不再有它（2026-11-12 协调拍板，依据原则第 4 条「名字和影响花钱的最后让」）",
       "board": "ModeBar",
       "element": "bar.params"
     },

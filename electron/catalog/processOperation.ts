@@ -27,7 +27,7 @@ export { prepareAntigravityCreateOperation } from "./antigravityCreatePreflight"
 
 /** runtime 注入的写资产原语（写本地字节进项目素材，返回含 data.url 的记录）。expectedKind = 这份产物该是哪一类，落盘关口按字节核。 */
 export type WriteAsset = (projectId: string, bytes: Buffer, fileName: string, contentType: string, meta: JsonRecord, expectedKind: LocalizedAssetType) => Promise<unknown>;
-export type WriteDeterministicAsset = (...args: [...Parameters<WriteAsset>, materializationKey: string]) => Promise<unknown>;
+type WriteDeterministicAsset = (...args: [...Parameters<WriteAsset>, materializationKey: string]) => Promise<unknown>;
 
 export type ProcessOperationInput = {
   process: NonNullable<HttpOperation["process"]>;

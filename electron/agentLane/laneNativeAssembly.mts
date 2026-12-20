@@ -33,7 +33,7 @@ export interface LaneActiveToolsController {
   appendCustomEntry(customType: string, data?: JsonValue): Promise<string>;
 }
 
-export const LANE_CODING_ACCESS_NOTE = 'nomi.coding-access';
+const LANE_CODING_ACCESS_NOTE = 'nomi.coding-access';
 
 export async function createLaneNativeAssembly(input: Omit<LaneCodingToolsInput, 'factories'> & {
   factories?: LaneCodingToolsInput['factories'];

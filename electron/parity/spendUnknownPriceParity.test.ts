@@ -25,6 +25,8 @@ import { seedParityCatalog } from "./generationParityTestUtils";
 
 import { electronStub } from "./parityElectronMock";
 import { quoteSpendLine } from "../spendQuote";
+import { __resetSpendGrantsForTests, assertAndConsumeQuotedSpend, mintSpendGrant, SpendNotAuthorizedError } from "../spendGrant";
+import { ledgerShotPriceOf } from "../productionRun/shotPricing";
 import * as store from "../catalog/catalogStore";
 import { createLiveGenerationRuntime } from "../capabilityCore/liveGenerationRuntime";
 import type { GenerationProviderBootstrap } from "../capabilityCore/generationProviderBootstrap";
@@ -32,7 +34,7 @@ import { countUnknownJobPrices } from "../productionRun/productionGenerationAuth
 import { sumPricesByUnit } from "../shared/contracts/vendorPriceTotals";
 import type { VendorPricePreview } from "../shared/contracts/vendorPricePreview";
 
-const UNPRICED = { vendorKey: "apimart", modelKey: "gpt-image-2-official" };
+const ROUGH = { vendorKey: "apimart", modelKey: "gpt-image-2-official" };
 const PRICED = { vendorKey: "apimart", modelKey: "gpt-image-2", cost: 0.3 };
 const SNAPSHOT_ONLY = { vendorKey: "apimart", modelKey: "z-image-turbo" };
 const stubBootstrap = (): GenerationProviderBootstrap => ({ providers: [], readinessByProvider: {} });
@@ -50,7 +52,7 @@ beforeAll(async () => {
 
   const { resolveShotPrice } = runtime.current();
 
-  for (const row of [UNPRICED, PRICED, SNAPSHOT_ONLY]) {
+  for (const row of [ROUGH, PRICED, SNAPSHOT_ONLY]) {
     const line = quoteSpendLine({ vendorKey: row.vendorKey, modelKey: row.modelKey, request: { kind: "text_to_image", prompt: "", extras: {} } });
     const shot = resolveShotPrice({
       providerId: row.vendorKey, modelId: row.modelKey, mode: "text_to_image", prompt: "", parameters: {},
@@ -79,11 +81,21 @@ describe("钱那一轴 · 令牌闸 vs 信封闸", () => {
     })).toEqual({ known: true, amount: 5 });
   });
 
-  it("算不出价的模型：两把闸都记「未知」，且都不是 0", () => {
-    const answer = answers.get(UNPRICED.modelKey)!;
-    expect(answer.token).toMatchObject({ kind: "unknown" });
-    expect(sumPricesByUnit([{ vendorKey: UNPRICED.vendorKey, price: answer.token }])).toMatchObject({ subtotals: [], unknownCount: 1 });
+  it("只供展示的预扣参考只用一个未知名额，不能充当预算或入账", async () => {
+    const answer = answers.get(ROUGH.modelKey)!;
+    expect(answer.token).toMatchObject({ kind: "rough", basis: "official-token", sourceReason: "token" });
+    const line = { ...ROUGH, price: answer.token };
+    const totals = sumPricesByUnit([line]);
+    expect(totals).toMatchObject({ subtotals: [], unknownCount: 1 });
+    expect(ledgerShotPriceOf(answer.token)).toEqual({ known: false });
     expect(answer.envelope).toEqual({ amount: null, unknown: 1 });
+    const grant = mintSpendGrant({ nodeIds: ["node"], maxAttemptsPerNode: 2, quote: { lines: [line], totals } });
+    const confirm = vi.fn(async () => false);
+    await assertAndConsumeQuotedSpend(grant, "node", line, confirm);
+    expect(confirm).not.toHaveBeenCalled();
+    await expect(assertAndConsumeQuotedSpend(grant, "node", line, confirm)).rejects.toThrow(SpendNotAuthorizedError);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    __resetSpendGrantsForTests();
   });
 
   it("目录里填了价的模型：两把闸给同一个数（令牌闸按原单位），未知计数都是 0", () => {

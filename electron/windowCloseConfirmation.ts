@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { beginMainWindowClose, cancelMainWindowClose, noteCloseConfirmationInstalled, revealMainWindow, settleConfirmedClose } from "./mainWindowPresence";
 import { resetQuitRequest } from "./quitTeardown";
 
-export const CLOSE_ACK_DEADLINE_MS = 1500;
+const CLOSE_ACK_DEADLINE_MS = 1500;
 const pendingCloseRequests = new WeakMap<BrowserWindow, { requestId: string; acked: boolean }>();
 const pendingCloseTimers = new WeakMap<BrowserWindow, ReturnType<typeof setTimeout>>();
 const pendingCloseDialogs = new WeakMap<BrowserWindow, Promise<void>>();
