@@ -207,7 +207,7 @@ export function newapiImageEditProfileForModel(
 }
 
 /** 按模型族猜协议（无探测/手动时的默认）。 */
-export function smartDefaultImageEditProtocol(modelKey: string, modelAlias?: string | null): NewapiImageEditProtocol {
+function smartDefaultImageEditProtocol(modelKey: string, modelAlias?: string | null): NewapiImageEditProtocol {
   const identities = [modelKey, modelAlias].filter((v): v is string => Boolean(v));
   if (identities.some((value) => XAI_JSON_EDIT_MODEL_IDS.has(normalizedModelId(value)))) return "xai-json-edits";
   if (identities.some((value) => OPENAI_MULTIPART_EDIT_MODEL_RE.test(value))) return "openai-multipart-edits";
@@ -286,17 +286,6 @@ export const NEWAPI_VIDEO_QUERY_OP: HttpOperation = {
   },
 };
 
-/**
- * 存量目录里的旧版通用视频查询（落盘时抄的是当时的常量，常量改了它不会跟着变）。只认**我们自己
- * 发过的那两版**原样（`data[*].url` / 更早的 `data.0.url`），用户手改过的 query 一律不碰。
- * 启动体检（relayNativeWireUpgrade）据此把存量刷成上面的 canonical op。
- */
-export function isLegacyNewapiVideoQuery(op: HttpOperation | undefined): boolean {
-  if (!op || op.method !== "GET" || op.path !== NEWAPI_VIDEO_QUERY_OP.path) return false;
-  const mapping = op.response_mapping as Record<string, unknown> | undefined;
-  const videoUrl = mapping?.video_url;
-  return typeof videoUrl === "string" && (videoUrl === "data[*].url" || videoUrl === "data.0.url");
-}
 
 // ── 标准参数（落 model.meta.parameters，节点 UI 渲染；key 与上方 body 模板对齐）──
 type ParamControl = {
@@ -350,7 +339,7 @@ export const NEWAPI_AUDIO_TTS_OP: HttpOperation = {
 
 // 通用中转配音参数（裸 relay 模型的兜底；模型若命中 seed-tts 档案，UI 由档案给火山音色下拉）。
 // voice 用 freeform——各中转 TTS 模型音色 ID 不同，不写死枚举。speed 是 OpenAI 标准语速。
-export const NEWAPI_STANDARD_AUDIO_PARAMS: ParamControl[] = [
+const NEWAPI_STANDARD_AUDIO_PARAMS: ParamControl[] = [
   { key: "voice", label: "音色 ID", type: "text", options: [] },
   { key: "speed", label: "语速", type: "number", options: [], min: 0.25, max: 4, defaultValue: 1 },
 ];

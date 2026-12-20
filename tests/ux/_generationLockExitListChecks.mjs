@@ -43,13 +43,23 @@ export async function listEntryLockExitJourney(input) {
     await expect(page.locator(`[data-list-card="${failedNode.id}"] [data-list-media-failed]`)).toBeVisible()
     await expect(page.locator(`[data-list-card="${failedNode.id}"]`)).toContainText(t('generationCommon.observability.error.quota.reason'))
     await shot('list-small-classified-429')
-    await expect.poll(async () => (await nodes()).filter(n => n.status === 'success').length).toBe(2)
+    await expect.poll(async () => (await nodes()).filter(n => n.status === 'success').length, { timeout: stationTimeout({ operations: 3 }) }).toBe(2)
     assert.equal(new Set(proxy.records.map(r => r.prompt)).size, 3)
     report.checks.listHeaderOncePerNode = true
     report.checks.classifiedSmallCard = true
 
+    const header = page.locator('[data-section-header]').first()
+    const failedToast = page.locator('[data-notification-reason="generation-failed"]')
+    const started = Date.now()
+    await expect(header).toContainText(locale === 'en' ? 'Done 2 · 1 failed' : '已完成 2 · 失败 1', { timeout: 1000 })
+    await expect(failedToast).toHaveCount(0, { timeout: 250 })
+    await header.locator('[data-section-generate]').click({ timeout: 2000 })
+    await expect(dialog).toBeVisible({ timeout: 2000 })
+    report.checks.secondClickMs = Date.now() - started
+    assert.ok(report.checks.secondClickMs < 3000)
+    await expect(failedToast).toHaveCount(0)
+    await expect(dialog.locator('input[type="checkbox"]:checked')).toHaveCount(1)
     await page.evaluate(() => window.__nomiSetBatchConcurrency(1))
-    await page.locator('[data-section-generate]').first().click(); await expect(dialog).toBeVisible()
     for (const checkbox of await dialog.locator('input[type="checkbox"]').all()) if (!(await checkbox.isDisabled())) await checkbox.check()
     await shot('list-queue-confirm')
     await confirmLockExitSpend(page, report, { shot })

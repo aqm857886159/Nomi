@@ -83,10 +83,10 @@ const MODELS: Record<B3Model, { option: ModelOption; archetype: string; variantI
 }
 
 /** 按档案 id 现拼一行目录（参数面板样张 U / L / Q 和全目录矩阵用）：名字、种类都读档案本身。 */
-function archetypeSpec(archetypeId: string): { option: ModelOption; archetype: string } {
+function archetypeSpec(archetypeId: string, label?: string): { option: ModelOption; archetype: string } {
   const archetype = MODEL_ARCHETYPES.find((candidate) => candidate.id === archetypeId)
   if (!archetype) throw new Error(`实验室：档案 ${archetypeId} 不存在`)
-  return { option: { value: archetype.id, modelKey: archetype.id, vendor: 'apimart', vendorName: 'APIMart', label: archetype.label, kind: archetype.kind }, archetype: archetype.id }
+  return { option: { value: archetype.id, modelKey: archetype.id, vendor: 'apimart', vendorName: 'APIMart', label: label ?? archetype.label, kind: archetype.kind }, archetype: archetype.id }
 }
 
 /** 每种节点要种的目录档（节点按当前方式取清单，种全了换方式也取得到）。 */
@@ -150,6 +150,8 @@ export type B3Scenario = {
   archetypeId?: string
   /** 档案里的方式 id（seedance-2：t2v / first / firstlast / omni）。缺省 = 档案默认。 */
   modeId?: string
+  /** 按档案拼时把这一个模型在目录里的名字换掉（量「目录里来了一个更长的名字」，让位代码不动）。 */
+  modelLabel?: string
   prompt?: string
   /** 连线进来的参考：画布上另有一张图节点，标题 = 素材名。 */
   edgeRefs?: readonly { name: string; mode?: GenerationCanvasEdgeMode }[]
@@ -190,7 +192,7 @@ export type B3Scenario = {
 }
 
 function buildNodes(scenario: B3Scenario): { nodes: GenerationCanvasNode[]; edges: GenerationCanvasEdge[]; targetId: string } {
-  const spec = scenario.archetypeId ? archetypeSpec(scenario.archetypeId) : MODELS[scenario.model]
+  const spec = scenario.archetypeId ? archetypeSpec(scenario.archetypeId, scenario.modelLabel) : MODELS[scenario.model]
   const targetId = 'b3-target'
   const meta: Record<string, unknown> = {
     modelKey: spec.option.modelKey,
@@ -301,7 +303,7 @@ export function ComposerB3Stage({ scenario }: { scenario: B3Scenario }): JSX.Ele
     if (scenario.archetypeId) {
       // 按档案拼的格：目录 = 这一种节点的全部档案（真数据），每种方式档都种上。
       const kind = scenario.kind
-      const options = MODEL_ARCHETYPES.filter((archetype) => archetype.kind === kind).map((archetype) => archetypeSpec(archetype.id).option)
+      const options = MODEL_ARCHETYPES.filter((archetype) => archetype.kind === kind).map((archetype) => archetypeSpec(archetype.id, archetype.id === scenario.archetypeId ? scenario.modelLabel : undefined).option)
       const withMeta = options.map((option) => ({ ...option, meta: { archetypeId: option.value } }))
       seedModelCatalogForTests(HEALTH, REQUIRED_MODES[kind].map((requiredMode) => ({ kind, requiredMode, options: withMeta })))
       useWorkbenchStore.setState({ activeCategoryId: 'shots' })

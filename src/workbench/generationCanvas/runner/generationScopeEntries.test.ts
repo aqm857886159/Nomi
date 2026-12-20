@@ -1,6 +1,7 @@
 // 五个入口对拍：同一张画布、同一组事实，「生成这一组」在每个入口给出同一种结论——生成中 / 可找回的谁都不发，能发的谁都发。
 // 每个入口都走它真实的函数，只替换付费边界（确认卡、真正派发）；任务中心「重试失败」是组件里的一行调用，这里照那一行问。
 // 修复前：组生成卡把可找回的行列成可勾（已经付过钱、再付一次），分镜批量的参考卡也会列进来；交接与分镜表各自判一遍。
+import { batchPlacement } from '../components/batchPlacement'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { GenerationScopePlan } from '../../../../electron/shared/agentCapabilities/generationShotScope'
@@ -55,7 +56,7 @@ afterEach(() => vi.clearAllMocks())
 describe('五个入口对同一组事实给同一种结论', () => {
   it('① 画布「生成整组」：能发的进卡、可勾；生成中 / 可找回的灰着、勾不上', () => {
     seed(FACTS())
-    expect(runGroupGenerate(IDS)).toBe('started')
+    expect(runGroupGenerate(IDS, batchPlacement({ kind: 'frame', groupId: 'group' }))).toBe('started')
     const plan = lastPlan()
     expect([...sendable(plan)]).toEqual(['ready'])
     expect(plan.rows.filter((row) => row.state === 'disabled').map((row) => [row.id, row.reason])).toEqual([['running', 'generating'], ['recoverable', 'recoverable']])

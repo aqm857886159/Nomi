@@ -8,7 +8,7 @@ import { ipcRenderer } from "electron";
 import type { RendererLogEntry } from "../shared/contracts/rendererLog";
 
 import { unwrapIpcResult, type IpcResult } from '../shared/contracts/ipcResult'
-export { unwrapIpcResult, type IpcResult } from '../shared/contracts/ipcResult'
+export { unwrapIpcResult } from '../shared/contracts/ipcResult';
 
 export function invokeSync<T>(channel: string, ...args: unknown[]): T {
   return unwrapIpcResult(ipcRenderer.sendSync(channel, ...args) as IpcResult<T>, channel);

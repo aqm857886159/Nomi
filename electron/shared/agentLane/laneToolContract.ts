@@ -29,7 +29,7 @@ import type { MediaImportRejection } from '../contracts/mediaImportPolicy';
  * 这里只保留 lane profile 自己的叫法。**不是第二份定义**——是同一份的别名：
  * 阶段 5a 之前 lane 与对外 MCP 各写各的描述符，那才是并行版（P1），现在两边 import 同一个类型。
  */
-export type { VerbEffect as LaneToolEffect, VerbNextAction, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools"
+export type { VerbEffect as LaneToolEffect, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools"
 export { verbMutates as laneToolMutates, verbBillable as laneToolBillable, approvalFacetsOf as laneToolApprovalFacets } from "../agentCapabilities/modelFacingTools";
 
 import type { ModelFacingToolExample as LaneToolExample, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools";
@@ -166,7 +166,7 @@ export function wrongVerbFailure(input: { readonly attempted: string; readonly u
  * 这里只把它**再导出**一次，`laneToolContract` 的既有调用方一个字都不用改（P1：不是第二份定义）。
  */
 export type { LaneToolNextAction } from "./laneToolNextAction";
-export { renderLaneToolNextAction, laneToolNextActionOf } from "./laneToolNextAction";
+export { renderLaneToolNextAction } from "./laneToolNextAction";
 
 /**
  * 失败 → 模型看到的那段正文。**内外同源**：内部 lane 与对外 MCP 从同一个描述符派生

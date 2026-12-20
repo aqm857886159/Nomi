@@ -91,7 +91,7 @@ export type WorkbenchMenuCheckbox = WorkbenchMenuItemBase & {
   onCheckedChange: (checked: boolean) => void
 }
 
-export type WorkbenchMenuRadioGroup = {
+type WorkbenchMenuRadioGroup = {
   kind: 'radio'
   id: string
   /** 分组标题（可选）。 */
@@ -101,10 +101,10 @@ export type WorkbenchMenuRadioGroup = {
   options: readonly (WorkbenchMenuItemBase & { value: string })[]
 }
 
-export type WorkbenchMenuSeparator = { kind: 'separator'; id: string }
+type WorkbenchMenuSeparator = { kind: 'separator'; id: string }
 
 /** 有名字的一段（现役靠 `role="group"` + 一行标题实现，如画布「添加节点」的三段）。 */
-export type WorkbenchMenuGroup = {
+type WorkbenchMenuGroup = {
   kind: 'group'
   id: string
   label?: string
@@ -122,7 +122,7 @@ export type WorkbenchMenuNode =
  * 菜单项：直接给一组，或给一个工厂。工厂只在菜单**真打开时**才调——分类树 200 行、每行挂一个右键菜单，
  * 闭合态零构建、零 i18n 拼接；也让「打开那一刻的播放头时间」这类值在打开时才读。
  */
-export type WorkbenchMenuItems = readonly WorkbenchMenuNode[] | (() => readonly WorkbenchMenuNode[])
+type WorkbenchMenuItems = readonly WorkbenchMenuNode[] | (() => readonly WorkbenchMenuNode[])
 
 /**
  * 右键目标行 / 下拉触发钮在菜单开着时的**唯一**视觉态。由 Radix 原生写在真实触发元素上的 `data-state="open"` 驱动，

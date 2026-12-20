@@ -74,7 +74,7 @@ export type GenerationOperationStore = {
   // P4 S6.5: `shots` seeds a multi-shot draft (anchor + video shots). Absent → single-shot (unchanged).
   create(input: { operationId: string; projectId: string; candidate: PlanCandidate; now: string; origin?: { host: string; actorId?: string; sourceDocument?: { documentId: string; revision: number; contentHash: string } }; shots?: ReadonlyArray<GenerationOperationDraftShot>; cardHidden?: boolean; policySnapshot?: ProjectAgentApprovalPolicy }): GenerationOperation | Promise<GenerationOperation>;
   read(projectId: string, operationId: string): GenerationOperation | null | Promise<GenerationOperation | null>;
-  /** `shotId`：改多镜草稿里的一镜（那一镜的候选 revision +1，其它镜一字不动）；缺省 = 顶层候选。 */
+  /** 多镜草稿必传已有 shotId，只给目标镜的候选 revision +1。单镜可省略，顶层预览跟随对应镜头。 */
   patch(projectId: string, operationId: string, patch: Partial<Omit<PlanCandidate, "candidateId" | "revision">>, now: string, shotId?: string, target?: GenerationInvocationContext['storyboardTarget'], envelope?: PlanPatchEnvelope): GenerationOperation | Promise<GenerationOperation>;
   /**
    * `generate` 动词：摆出这一次出价，报价卡从这一刻起可投影。`requested` 是模型给的 `shotIds` 原样（`undefined` = 没点名）：

@@ -44,7 +44,7 @@ export function projectConnectedTextInputs(
 }
 
 /** 把投影拼成最终提示词（节点自己的提示词在前，文字按投影顺序接在后面，空行分隔）。 */
-export function composeConnectedTextPrompt(prompt: string | undefined, inputs: readonly ConnectedTextInput[]): string {
+function composeConnectedTextPrompt(prompt: string | undefined, inputs: readonly ConnectedTextInput[]): string {
   return [(prompt || '').trim(), ...inputs.map((input) => input.text)].filter(Boolean).join('\n\n')
 }
 

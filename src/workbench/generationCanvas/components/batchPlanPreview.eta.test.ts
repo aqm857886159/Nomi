@@ -2,6 +2,7 @@
 // 走真实 confirmAndRunPlan + 真实 spendConfirm，只替换边界（桥、出价 IPC、付费卡的弹出、真正派发）。
 // 设计卡 docs/plan/2026-11-12-gen-landing-stall-cut1.md ★9 第 5 条（批量卡那一半）。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { batchPlacement } from './batchPlacement'
 import { confirmAndRunPlan } from './batchPlanPreview'
 import { planOfWaves } from '../runner/generationScopeTestPlans.testkit'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -59,7 +60,8 @@ describe('batch spend card ETA over the async channel', () => {
     let answer!: (value: unknown) => void
     etaBridge.generationEtaStats.mockImplementation(() => new Promise((resolve) => { answer = resolve }))
 
-    const run = confirmAndRunPlan(twoImagePlan(), { initiator: 'user' })
+    const plan = twoImagePlan()
+    const run = confirmAndRunPlan(plan, { placement: batchPlacement({ kind: 'selection', nodeIds: plan.members }), initiator: 'user' })
     await vi.waitFor(() => expect(etaBridge.generationEtaStats).toHaveBeenCalledTimes(1))
     // 回话还没到：卡不许先出来。
     expect(confirmMessages).toEqual([])
@@ -72,7 +74,8 @@ describe('batch spend card ETA over the async channel', () => {
 
   it('a rejected channel shows the cold-start estimate', async () => {
     etaBridge.generationEtaStats.mockRejectedValue(new Error('ipc closed'))
-    await confirmAndRunPlan(twoImagePlan(), { initiator: 'user' })
+    const plan = twoImagePlan()
+    await confirmAndRunPlan(plan, { placement: batchPlacement({ kind: 'selection', nodeIds: plan.members }), initiator: 'user' })
     expect(confirmMessages).toHaveLength(1)
     expect(confirmMessages[0]).toContain('预计约 1–3 分钟')
   })

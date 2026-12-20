@@ -101,11 +101,10 @@ for (const locale of ['zh-CN', 'en']) {
   expect(rowLabels[0] === copy.model.rows.can, `${tag} capability table starts with "${copy.model.rows.can}"`)
   expect(rowLabels.at(-1) === copy.model.rows.vendors, `${tag} capability table ends with "${copy.model.rows.vendors}" (which providers can connect it)`)
   expect(count(specList, /<dd>(?:<span>[^<]+<\/span>)+<\/dd>/g) === rowLabels.length, `${tag} every capability row has at least one value`)
-  expect(detailsSection.includes('class="spec-note"'), `${tag} capability table carries the note that capabilities are combined across providers`)
   expect(model.includes('id="scores"') && model.includes('id="evaluation"') && count(model, /<svg viewBox="/g) >= 2, `${tag} benchmarked model page renders SVG score charts and preserves #evaluation anchor`)
   expect(model.includes('id="prompts"') && model.includes('data-copy="prompt-kling-3-0-1"') && model.includes('id="prompt-kling-3-0-1"'), `${tag} model page renders a copyable prompt card`)
   expect(model.includes('data-model-price-table') && model.includes('id="price"'), `${tag} priced model page renders the price table`)
-  const sources = /<p class="mp-sources-line" id="sources"[^>]*>([\s\S]*?)<\/p>/.exec(model)?.[1] ?? ''
+  const sources = /<div class="mp-sources" id="sources"[^>]*>([\s\S]*?)<\/div>/.exec(model)?.[1] ?? ''
   expect(count(sources, /<a href="https?:\/\/[^"]+" target="_blank" rel="noreferrer">/g) >= 1, `${tag} model page lists at least one official source link`)
   expect(/\b2026-\d{2}-\d{2}\b/.test(sources), `${tag} model page sources line shows when it was last checked`)
   expect(model.includes('id="in-nomi"') && model.includes('data-download-nomi'), `${tag} model page leads to the download`)

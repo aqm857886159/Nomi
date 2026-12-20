@@ -1,8 +1,5 @@
 import { createHash } from 'node:crypto';
-import {
-  ProjectAgentContextBindingError,
-  assertProjectAgentContextBinding,
-} from '../../shared/contracts/projectAgentContextBinding';
+import { assertProjectAgentContextBinding } from '../../shared/contracts/projectAgentContextBinding';
 import type { ProjectAgentContextBinding } from '../../shared/contracts/projectAgentContextBinding';
 
 /**
@@ -34,4 +31,4 @@ export function contextBindingKey(binding: AgentContextBinding): string {
     .digest('hex');
 }
 
-export { ProjectAgentContextBindingError };
+

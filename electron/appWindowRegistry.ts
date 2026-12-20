@@ -46,7 +46,7 @@ const recordsByWindowId = new Map<number, AppWindowRecord>();
 let mainWindowId: number | null = null;
 
 export const DEFAULT_DEV_RENDERER_URL = "http://127.0.0.1:5273";
-export const PACKAGED_RENDERER_ORIGIN = "file://";
+const PACKAGED_RENDERER_ORIGIN = "file://";
 
 export function resolveExplicitRendererUrl(env: NodeJS.ProcessEnv = process.env): string | null {
   return env.VITE_DEV_SERVER_URL || env.NOMI_RENDERER_URL || null;

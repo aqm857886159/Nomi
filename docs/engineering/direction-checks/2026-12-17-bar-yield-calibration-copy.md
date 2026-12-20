@@ -29,6 +29,8 @@
 
 **复查日 2027-01-17**：这一个月里改到 `composerBarYield.ts` / `InlineParameterBar.tsx` 量具的 PR 合入后，夜跑上 calibration 没有因为「走查过时」转红。如果转红了，就重新打开这份复盘，改成按源文件路由走查。
 
+**2026-12-20 更新**：校准走查已整条删除（D-1220-bar-wrap-full-name：模型名不再省略，底栏放不下就整组折行）。量具对不对改由两头夹住：量具偏乐观（浏览器真折了、底栏却说没折）→ `tests/ux/composer-bar-wrap-goals.walk.mjs`「折行都由底栏自己挑」红；偏保守（放得下却收着）→ `composer-bar-fit-goals` G6 / `composer-bar-yield-goals` G3 红。量层结构（闭根、只有纯文字 span）的检查搬进了 wrap-goals。上面的复查日随之作废。
+
 ### 4. 靶子独立性检查
 
 - 「算出来的宽」现在从主人取：走查调 `composerRulerSlots` 拆尺子、`modeCollapseDelta` 算方式省宽、`composerBarWidth` 算整条宽。「真画出来的宽」（`drawn`）仍由走查逐件量 DOM 自己加起来，不经过主人。两者差超过 0.5px 就红。判据（`≤ .5`、「最省地方的样子」、「模型名只在别的都收完才省略」、两侧到达形状一致、三帧不抖）一条没松。

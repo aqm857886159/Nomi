@@ -1,13 +1,13 @@
 import { assertValidManifest, type NomiRenderAsset, type NomiRenderClip, type NomiRenderManifestV1, type NomiRenderTrack } from "./exportManifest";
 
-export type ExportBackend =
+type ExportBackend =
   | "ffmpeg-webm-transcode"
   | "ffmpeg-direct"
   | "ffmpeg-filtergraph"
   | "remotion-frame-render"
   | "webm-fallback";
 
-export type ExportPlanCapabilities = {
+type ExportPlanCapabilities = {
   directCopy?: boolean;
   filtergraph?: boolean;
   frameRendering?: boolean;

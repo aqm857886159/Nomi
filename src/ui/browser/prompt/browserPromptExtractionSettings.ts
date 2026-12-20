@@ -113,7 +113,7 @@ export function browserPromptExtractionTemplatesForMode(
   ]
 }
 
-export function selectedBrowserPromptExtractionTemplate(
+function selectedBrowserPromptExtractionTemplate(
   settings: BrowserPromptExtractionTemplateSettings,
   mode: BrowserPromptExtractionMode,
 ): BrowserPromptExtractionTemplate {
