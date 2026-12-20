@@ -140,3 +140,63 @@ test('main：API 出错不抛、不重排', () => {
   assert.ok(!calls.some(([m]) => m === 'POST'))
   assert.match(out, /出错/)
 })
+
+// 50633967394 首轮与后来的 PR Body 50634631635。没领到机器的 job 也有 started_at，runner_id 为 0。
+const queued = { id: 156238905775, name: 'Validation Scope', status: 'queued', created_at: '2026-12-20T13:54:42Z', started_at: '2026-12-20T13:54:42Z', runner_id: 0 }
+const later = { id: 156240959515, name: 'PR Body', status: 'completed', created_at: '2026-12-20T14:01:11Z', started_at: '2026-12-20T14:02:53Z', runner_id: 1000076598 }
+const actions = 'repos/o/r/actions'
+const target = `${actions}/runs/50633967394`
+async function scan({ attempt = 1, event = 'push', evidence = [later], minutes = 35, status = 'queued' } = {}) {
+  const run = { id: 50633967394, event, head_branch: 'main', run_attempt: attempt, status }
+  const posts = []
+  const out = []
+  const gh = ([url], method = 'GET') => {
+    if (method === 'POST') return posts.push(url)
+    if (url.startsWith(`${actions}/workflows/quality-gate.yml/runs?`)) {
+      return url.includes(`status=${status}`) ? [run] : []
+    }
+    if (url.startsWith(`${target}/jobs?`)) return { jobs: [queued, { ...queued, id: 156238905974, name: 'Contracts' }] }
+    if (url.startsWith(`${actions}/runs?`)) return [
+      { id: 99, path: '.github/workflows/capacity-requeue.yml', status: 'in_progress' },
+      { id: 50634631635, status: 'completed', updated_at: '2026-12-20T14:03:00Z' },
+    ]
+    if (url.startsWith(`${actions}/runs/99/jobs?`)) return { jobs: [later] }
+    if (url.startsWith(`${actions}/runs/50634631635/jobs?`)) return { jobs: evidence }
+    if (url === `${actions}/jobs/${queued.id}`) return { ...queued, run_attempt: attempt }
+    if (url === target) return posts.length ? { ...run, status: 'completed', conclusion: 'cancelled' } : run
+    throw new Error(`unexpected GET ${url}`)
+  }
+  await main({
+    env: { GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_NAME: 'schedule', GITHUB_RUN_ID: '99', NOMI_WORKFLOW_RUN: 'null' },
+    now: Date.parse(queued.created_at) + minutes * 60_000, gh, write: (s) => out.push(s),
+  })
+  assert.doesNotMatch(out.join(''), /出错/)
+  return { posts, summary: out.join('') }
+}
+
+test('main 排队超过 15 分钟且后来入队的 job 已领机 → 强制取消再整轮重排，最多两次', async () => {
+  const workflow = load(fs.readFileSync(path.join(import.meta.dirname, '../../.github/workflows/capacity-requeue.yml'), 'utf8'))
+  for (const attempt of [1, 2]) {
+    const { posts, summary } = await scan({ attempt, status: attempt === 1 ? 'queued' : 'in_progress' })
+    assert.deepEqual(posts, [`${target}/force-cancel`, `${target}/rerun`])
+    for (const marker of ['50633967394', queued.name, '35', String(later.id), `${attempt}/2`]) assert.ok(summary.includes(marker), summary)
+  }
+  assert.deepEqual((await scan({ attempt: 3 })).posts, [])
+  assert.deepEqual((await scan({ minutes: 15 })).posts, [])
+  assert.ok(workflow.on.schedule.length)
+  assert.match(workflow.jobs.requeue.if, /schedule/)
+})
+
+test('队列饱和 → 仅有更早入队、仍在排队或没领到机器的 job，不发 POST', async () => {
+  const { posts } = await scan({ evidence: [
+    { ...later, created_at: '2026-12-20T13:50:00Z' },
+    { ...later, status: 'queued', runner_id: 0 },
+    { ...later, conclusion: 'cancelled', runner_id: 0 },
+    { ...later, started_at: null },
+  ] })
+  assert.deepEqual(posts, [])
+})
+
+test('PR 即使分支名是 main、排队 35 分钟且后来的 job 已领机，也不发 POST', async () => {
+  assert.deepEqual((await scan({ event: 'pull_request' })).posts, [])
+})
