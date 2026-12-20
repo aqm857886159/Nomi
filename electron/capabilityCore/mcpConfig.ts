@@ -50,12 +50,7 @@ import {
   type AuthenticatedMcpClient,
 } from './security'
 import { builtinMcpClientConfigPath, isMcpClientAppInstalled } from './mcpDetectedClients'
-import {
-  listCustomMcpProfiles,
-  registerCustomMcpProfile,
-  removeCustomMcpProfile,
-  type McpClientProfile,
-} from './mcpCustomProfiles'
+import { listCustomMcpProfiles, registerCustomMcpProfile, removeCustomMcpProfile } from './mcpCustomProfiles';
 import { readAutomationPolicySettings } from '../settings/automationPolicySettings'
 import { SETTINGS_ROOT_ENV, getSettingsRoot } from '../settings/settingsRoot'
 import { PROJECT_ROOT_ENV, projectsRootFromEnvironment } from '../runtimePaths'
@@ -63,14 +58,14 @@ import { MCP_CLIENT_REGISTRY, isBuiltinMcpClient, type BuiltinMcpClient } from '
 import { GENERIC_MCP_CLIENT, type McpConfigState, type McpOnboarding, type McpOnboardingClient } from '../shared/mcpConnectionContract'
 
 // 写盘门与读写工具住在 hostConfigWrite；这里转出，老的导入点（协议登记、迁移）不用改。
-export { HostConfigWriteRefused, atomicWrite, isolatedInstanceMarker, readJsonConfig, readText }
-export type { McpWriteRefusal }
-export const SERVER_NAME = 'nomi'
+export { isolatedInstanceMarker };
+
+const SERVER_NAME = 'nomi'
 export const MCP_CONFIG_VERSION_ENV = 'NOMI_MCP_CONFIG_VERSION'
 export const MCP_CONFIG_KIND_ENV = 'NOMI_MCP_CONFIG_KIND'
 export const MCP_CONFIG_VERSION = '4'
 
-export type McpLauncherKind = 'packaged' | 'development'
+type McpLauncherKind = 'packaged' | 'development'
 export type { McpConfigState }
 
 export type McpClientKey = AuthenticatedMcpClient
@@ -92,7 +87,7 @@ function builtinClientSpec(key: BuiltinMcpClient): ClientSpec | null {
 
 // 自定义 MCP 客户端 profile 持久化住在 mcpCustomProfiles.ts；此处转出保持既有导入点不变。
 export { listCustomMcpProfiles, registerCustomMcpProfile, removeCustomMcpProfile }
-export type { McpClientProfile }
+
 
 /** 内置 + 自定义的合并 spec。内置优先；查不到返回 null。 */
 function resolveClientSpec(key: string): ClientSpec | null {
@@ -323,7 +318,7 @@ const CODEX_HEADER_RE = /^\s*\[\s*mcp_servers\s*\.\s*(?:nomi|"nomi"|'nomi')\s*\]
 const CODEX_TABLE_HEADER_RE = /^\s*(?:\[[^\]]+\]|\[\[[^\]]+\]\])\s*(?:#.*)?$/
 const CODEX_FAMILY_HEADER_RE = /^\s*\[\s*mcp_servers\s*\.\s*(?:nomi|"nomi"|'nomi')\s*(?:\.\s*[^\]]+)?\]\s*(?:#.*)?$/
 
-export const tomlEscape = tomlEscapeValue
+const tomlEscape = tomlEscapeValue
 
 /**
  * Codex 的三个默认值对 Nomi 全都不成立，不显式写就是三种「看着接上了其实用不了」（官方文档核实：
@@ -335,8 +330,8 @@ export const tomlEscape = tomlEscapeValue
  *    = 用户看到的「发消息之后没反应」。
  * ③ auto 让 Codex 按明确的效果注解分流。可逆编辑的委托仍须独立验签，付费仍走确认门。
  */
-export const CODEX_STARTUP_TIMEOUT_SEC = 60
-export const CODEX_TOOL_TIMEOUT_SEC = 600
+const CODEX_STARTUP_TIMEOUT_SEC = 60
+const CODEX_TOOL_TIMEOUT_SEC = 600
 
 function codexBlock(server: McpServerEntry): string {
   const args = server.args.map((arg) => `"${tomlEscape(arg)}"`).join(', ')
@@ -362,7 +357,7 @@ function codexInstalled(target: string): boolean {
  * Codex 也接受 `[mcp_servers.nomi.env]`。如果只删父表、留下 env 子表，再写
  * `env = { ... }`，整个 config.toml 会因重复 env 键而无法解析。
  */
-export function removeCodexBlock(text: string): string {
+function removeCodexBlock(text: string): string {
   const out: string[] = []
   let skipping = false
   for (const line of text.split('\n')) {
@@ -393,7 +388,7 @@ function codexUninstall(target: string): void {
 
 // ── 对外 API ───────────────────────────────────────────────────────────
 
-export type McpClientInfo = {
+type McpClientInfo = {
   installed: boolean
   /** 宿主应用本机有安装痕迹（注册表 installMarkers）；与 Nomi 是否写入独立。未安装的不进一键列表。 */
   appInstalled: boolean
@@ -711,7 +706,7 @@ export function uninstallMcp(client?: string): McpUninstallResult {
   return { ok: true, client: key }
 }
 
-export function hasCurrentMcpIdentity(client: McpClientKey, entry: McpServerEntry, expected: McpServerEntry): boolean {
+function hasCurrentMcpIdentity(client: McpClientKey, entry: McpServerEntry, expected: McpServerEntry): boolean {
   return verifyMcpClient(entry.env?.[MCP_CLIENT_ENV], entry.env?.[MCP_CLIENT_PROOF_ENV]) === client
     && entry.env?.[MCP_CONFIG_VERSION_ENV] === MCP_CONFIG_VERSION
     && (client !== 'codex' || (!!expected.env?.[CODEX_WRITES_PROOF_ENV] && entry.env?.[CODEX_WRITES_PROOF_ENV] === expected.env[CODEX_WRITES_PROOF_ENV]))
