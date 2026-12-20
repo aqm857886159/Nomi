@@ -333,7 +333,8 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
   const hasPromptTools = showPromptPicker || showOptimizer
   const hasTextModel = React.useContext(TextModelAvailability)
   const rewrite = useNodePromptRewrite(promptEditor, node.id, showOptimizer && !readOnly)
-  const slashMenu = showOptimizer && !readOnly ? canvasSlashMenu({
+  // The host selects editor extensions for the node. Locking only changes editability.
+  const slashMenu = showOptimizer ? canvasSlashMenu({
     items: effects.compatible, hasTextModel, rewrite, isVideo: nodeExecutionKind === 'video',
     getDraft: promptOwner.getSnapshot, onPrompt: attachPromptReferences,
   }) : undefined
@@ -460,7 +461,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
             ])}
             owner={promptOwner}
             slashMenu={slashMenu}
-            placeholder={layerSplit ? t('generationCommon.layerSplitComposer.placeholder') : slashMenu ? t('generationCommon.slash.hint') : appendMentionHint(getGenerationNodePromptPlaceholder(node.kind))}
+            placeholder={layerSplit ? t('generationCommon.layerSplitComposer.placeholder') : slashMenu && !readOnly ? t('generationCommon.slash.hint') : appendMentionHint(getGenerationNodePromptPlaceholder(node.kind))}
             editable={!readOnly}
             onBlur={() => { if (!readOnlyRef.current) void persistActiveWorkbenchProjectNow().catch((error) => logRendererWarn('composer-blur-persist-failed', { nodeId: node.id }, error)) }}
             onReady={setPromptEditor}

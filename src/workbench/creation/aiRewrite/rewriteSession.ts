@@ -494,7 +494,7 @@ export function createRewritePlugin(): Plugin<RewritePluginState> {
       },
       handleKeyDown(view, event) {
         const session = getRewriteSession(view.state)
-        if (!session || event.isComposing || event.keyCode === 229) return false
+        if (!session || event.isComposing || event.keyCode === 229 || view.composing) return false
         if (event.key === 'Escape') {
           if (session.promptIntent) event.stopPropagation()
           view.dispatch(closeRewriteTransaction(view.state))

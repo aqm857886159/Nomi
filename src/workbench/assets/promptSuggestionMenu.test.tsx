@@ -12,10 +12,14 @@ import { AgentPanelV4Composer, V4SkillPopover } from '../ai/v4/AgentPanelV4Compo
 import type { LibraryPrompt } from '../api/promptLibraryApi'
 import { AiRewriteBar } from '../creation/aiRewrite/AiRewriteBar'
 import { canvasSlashMenu, NodePromptOptimizer, useNodePromptRewrite } from '../generationCanvas/nodes/NodePromptOptimizer'
+import NodeGenerationComposer from '../generationCanvas/nodes/NodeGenerationComposer'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import type { MentionSuggestionItem } from './AssetMentionSuggestionList'
 import { runRewriteModel } from '../creation/aiRewrite/rewriteModel'
 import { TooltipProvider } from '../../design'
 
 vi.mock('../creation/aiRewrite/rewriteModel', () => ({ runRewriteModel: vi.fn() }))
+vi.mock('../generationCanvas/nodes/NodeParameterControls', () => ({ default: () => null }))
 const model = vi.mocked(runRewriteModel)
 
 let root: Root
@@ -95,6 +99,53 @@ async function mount(canvas = false) {
 }
 
 describe('PromptSlashMenu on live editors', () => {
+  it('keeps the canvas editor, caret and undo history across readOnly changes', async () => {
+    const node = { id: 'shot', kind: 'image' as const, title: 'shot', position: { x: 0, y: 0 }, prompt: draft }
+    useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [node.id] })
+    const render = async (readOnly: boolean) => act(async () => {
+      root.render(<TooltipProvider><NodeGenerationComposer host="inline" node={node} readOnly={readOnly}
+        visualSize={{ width: 340, height: 192 }} onFeedback={vi.fn()} /></TooltipProvider>)
+    })
+    const current = () => document.querySelector<HTMLElement & { editor: Editor }>('[data-node-composer-prompt] .ProseMirror')!.editor
+    await render(false)
+    editor = current()
+    await act(async () => { editor.commands.setTextSelection(3) })
+    await type('雨')
+    expect(editor.getText()).toBe('开头雨结尾')
+    await render(true)
+    expect(current() === editor).toBe(true)
+    expect(editor.isEditable).toBe(false)
+    await render(false)
+    expect(current() === editor).toBe(true)
+    expect(editor.isEditable).toBe(true)
+    expect(editor.state.selection.from).toBe(4)
+    await act(async () => { editor.commands.undo() })
+    expect(editor.getText()).toBe('开头结尾')
+  })
+
+  it('refreshes an open @ when assets arrive and ignores the previous search finishing late', async () => {
+    const owner = { getSnapshot: () => draft, subscribe: () => () => {}, write: (next: string) => { draft = next } }
+    const item: MentionSuggestionItem = { key: 'cat', label: 'Cat', url: 'local:cat', group: 'library' }
+    const upload = { openFilePicker: vi.fn(), inputRef: React.createRef<HTMLInputElement>(), onInputChange: vi.fn(), isDragging: false }
+    const render = (mentionSearch: PromptEditorProps['mentionSearch']) =>
+      root.render(<PromptEditor owner={owner} onReady={instance => { editor = instance }} mentionSearch={mentionSearch} mentionUpload={upload} />)
+    let finish!: (items: MentionSuggestionItem[]) => void
+    await act(async () => render(() => new Promise(resolve => { finish = resolve })))
+    await act(async () => { await vi.waitFor(() => expect(editor?.isInitialized && !editor.isDestroyed).toBe(true)) })
+    await type('@ca')
+    const refreshed = vi.fn(async () => [item])
+    await act(async () => render(refreshed))
+    expect(refreshed).toHaveBeenCalledWith('ca')
+    expect(active()).toContain('Cat')
+    await act(async () => finish([]))
+    expect(active()).toContain('Cat')
+    await act(async () => render(() => []))
+    expect(menu()?.querySelector('[role=status]')?.textContent).toBe(i18n.t('assetLibrary.mentionEmpty'))
+    expect(menu()?.textContent).toContain(i18n.t('assetLibrary.mentionUpload'))
+    act(() => render(() => [item]))
+    expect(active()).toContain('Cat')
+  })
+
   it('filters in the middle, wraps, ignores composing Enter and selects a chip without sending', async () => {
     await mount()
     await type('/')

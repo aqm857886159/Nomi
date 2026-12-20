@@ -225,7 +225,7 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
         onBlur={onBlur}
         onFocus={onFocus}
         onKeyDownCapture={event => {
-          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || editor.view.composing) {
+          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || editor?.view.composing) {
             // Leave the native default to the IME. Neither the editor keymap nor a host action owns this key.
             event.stopPropagation()
             return
@@ -235,13 +235,13 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
         data-prompt-box="true"
         data-board={slashMenu?.host === 'canvas' ? 'slash.placeholder-hint' : undefined}
         onCompositionEnd={() => queueMicrotask(() => {
-          if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('promptCompositionEnd', true))
+          if (editor && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta('promptCompositionEnd', true))
         })}
         aria-readonly={editable === false}
         data-placeholder={placeholder}
         className={cn('text-nomi-ink text-body-sm leading-[1.7] [&_.ProseMirror]:outline-0 [&_.ProseMirror]:min-h-[38px] [&_.ProseMirror_p]:m-0', TIPTAP_PLACEHOLDER_CLASSES, '[&_.storyboard-prompt-segment]:border-b [&_.storyboard-prompt-segment]:border-dashed [&_.storyboard-prompt-segment]:border-nomi-ink-30 [&_.storyboard-prompt-segment]:cursor-pointer [&_.storyboard-prompt-segment:hover]:border-nomi-ink-60 [&_.storyboard-prompt-segment:hover]:text-nomi-ink', className)}
       />
-      {editor && (slashMenu || mentionSearch) && <PromptSuggestionPanel editor={editor} listRef={listRef} slashMenu={slashMenu} mentionReferences={mentionReferences}
+      {editor && editable !== false && (slashMenu || mentionSearch) && <PromptSuggestionPanel editor={editor} listRef={listRef} slashMenu={slashMenu} mentionReferences={mentionReferences}
         mentionSearch={mentionSearch} mentionUpload={mentionUpload} onMentionSelect={onMentionSelect} />}
     </>
   )

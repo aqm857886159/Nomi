@@ -249,7 +249,7 @@
       "ifRemoved": "结果不满意只能关掉重开"
     },
     {
-      "function": "旧弹层词级高亮比较（promptDiff.ts）",
+      "function": "旧弹层词级高亮比较",
       "before": "弹层里自写 LCS 高亮",
       "after": "assist.diff",
       "placement": "direct",

@@ -133,7 +133,7 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
         {windowed ? <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
           {virtualizer.getVirtualItems().map(item => renderRow(item.index, item.start))}
         </div> : rows.map((_, index) => renderRow(index))}
-        {empty && !upload && <div role="status" data-board={mention ? undefined : 'slash.empty-match'} className="px-1.5 py-2 text-caption text-nomi-ink-40">
+        {empty && <div role="status" data-board={mention ? undefined : 'slash.empty-match'} className="px-1.5 py-2 text-caption text-nomi-ink-40">
           {t(loading ? 'common.loading' : mention ? 'assetLibrary.mentionEmpty' : agent ? 'agentPanelV4.skillNoMatch' : 'libraries.prompt.noMatch')}
         </div>}
       </div>
@@ -176,17 +176,22 @@ function FloatingList({ editor, listRef, match, mentionSearch, mentionUpload, on
 }) {
   const { t } = useTranslation()
   const { char, range, query } = match
-  const search = React.useRef(mentionSearch)
-  search.current = mentionSearch
-  const [mentions, setMentions] = React.useState<{ query: string; items: MentionSuggestionItem[] } | null>(null)
-  React.useEffect(() => {
-    if (char !== '@') return
+  const [mentions, setMentions] = React.useState<MentionSuggestionItem[] | null>(null)
+  React.useLayoutEffect(() => {
+    if (char !== '@' || !mentionSearch) return
+    const result = mentionSearch(query)
+    // Cached matches must be visible before the first paint. Only a pending search shows loading.
+    if (Array.isArray(result)) {
+      setMentions(result)
+      return
+    }
+    setMentions(null)
     let live = true
-    void Promise.resolve(search.current?.(query) ?? []).then(items => {
-      if (live) setMentions({ query, items })
-    }, () => { if (live) setMentions(null) })
+    void result.then(items => {
+      if (live) setMentions(items)
+    }, () => { if (live) setMentions([]) })
     return () => { live = false }
-  }, [char, query])
+  }, [char, query, mentionSearch])
 
   const reference = React.useMemo(() => ({
     contextElement: editor.view.dom,
@@ -208,7 +213,7 @@ function FloatingList({ editor, listRef, match, mentionSearch, mentionUpload, on
   })
   const canvas = slashMenu?.host === 'canvas' ? slashMenu : null
   const rows = char === '/' ? canvas?.rows(query) ?? [] :
-    (mentions?.query === query ? mentions.items : []).map(item => ({
+    (mentions ?? []).map(item => ({
       id: item.key, name: item.label, desc: '', section: t(item.groupLabelKey ?? GROUP_LABEL_KEY[item.group]), mention: item,
     }))
   const select = (row: Row) => {
@@ -225,7 +230,7 @@ function FloatingList({ editor, listRef, match, mentionSearch, mentionUpload, on
         ? <AgentSuggestionContext value={{ editor, match }}>{slashMenu.content}</AgentSuggestionContext>
         : <PromptSuggestionList key={char + query} ref={listRef} editor={editor} rows={rows} onSelect={select}
             host={char === '@' ? 'mention' : 'canvas'} upload={char === '@' ? mentionUpload : undefined}
-            assistIcon={canvas?.assistIcon} />}
+            loading={char === '@' && mentions === null} assistIcon={canvas?.assistIcon} />}
     </div>
   </BodyPortal>
 }

@@ -485,11 +485,20 @@ describe('就地显示：删掉的划线、新加的标出来、段尾两个小�
 
 describe('键盘：Enter 接受、Esc 放弃（焦点在文档里时由插件处理）', () => {
   const plugin = createRewritePlugin()
-  const press = (key: string, init: Partial<KeyboardEvent> = {}): boolean => {
+  const press = (key: string, init: Partial<KeyboardEvent> = {}, composing = false): boolean => {
     const handler = plugin.props.handleKeyDown!
-    const view = { get state() { return host.state }, dispatch: (transaction: Transaction) => host.dispatch(transaction) }
+    const view = { composing, get state() { return host.state }, dispatch: (transaction: Transaction) => host.dispatch(transaction) }
     return Boolean(handler.call(plugin, view as never, { key, isComposing: false, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...init } as KeyboardEvent))
   }
+
+  it.each(['Enter', 'Escape'])('视图还在组字时，即使键盘事件没标记也把 %s 留给输入法', async key => {
+    await runToResult()
+    expect(press(key, {}, true)).toBe(false)
+    expect(getRewriteSession(host.state)?.status).toBe('result')
+    expect(host.text()).toBe([P1, P2, P3].join('\n'))
+    expect(press(key)).toBe(true)
+    expect(getRewriteSession(host.state)).toBeNull()
+  })
 
   it('结果态 Enter = 接受', async () => {
     await runToResult()
