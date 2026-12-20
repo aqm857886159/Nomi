@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { enGenerationCommon, zhGenerationCommon } from '../../src/i18n/locales/generationCommon'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
 import {
   NOMI_LIVE_DRAFT_UI_URI,
@@ -144,7 +145,7 @@ describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
     const read = await h.call(2, 'resources/read', { uri: NOMI_LIVE_DRAFT_UI_URI })
     const html = (read.result as { contents: Array<{ text: string }> }).contents[0].text
     for (const label of ['<html lang="en">', '<title>Nomi Live Draft</title>', '>Open in Nomi<', 'In progress',
-      'Queued', 'Approve and continue', 'Continue with batch', 'Confirm the budget', 'Decision submitted']) {
+      'Queued', enGenerationCommon.production.gate.approve, 'Continue with batch', 'Confirm the budget', 'Decision submitted']) {
       expect(html.includes(label), label).toBe(true)
     }
     expect(html).not.toMatch(/\p{Script=Han}/u)
@@ -302,7 +303,7 @@ describe('buildNomiRunFromProjection · B6 gate 卡映射', () => {
   it('widget HTML 含 gate 容器与卡内决议通道（nomi_decide_gate via tools/call），钱门只读提示在', () => {
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('id="gate"')
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('nomi_run_gate')
-    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('批准并继续')
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain(zhGenerationCommon.production.gate.approve)
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('满意，继续批量')
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('金额不做卡内一键批')
   })
