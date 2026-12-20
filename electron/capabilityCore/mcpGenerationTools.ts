@@ -558,9 +558,8 @@ function planningForCall(deps: GenerationPlanningCallDependencies, documentPlans
       : `op-${crypto.randomUUID()}`;
     if (input.capability === "create") return handleCreateOperation(ctx, input, input.lease, operationId);
     const stored = await readOperationAllowMissing(deps.operations.read, input.lease.projectId, operationId);
-    // 改稿由 resolvePlanPatch 在目标镜上合并并清理。先清整份草稿会在拒绝错误地址前写盘，还会改到旁镜。
+    // 改稿由 resolvePlanPatch 验址后只清理目标镜，preview、gate_request 等读点共用整稿清理。
     if (!stored || input.capability === "plan") return dispatchOperationCapability(ctx, input, input.lease, operationId, stored, []);
-    // preview、gate_request 等读点共用存量参数清理。
     const normalizedDraft = await normalizeStoredDraft({
       operation: stored,
       projectId: input.lease.projectId,
