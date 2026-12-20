@@ -18,6 +18,7 @@ import type { JSONRPCMessage, JSONRPCRequest, Transport } from '@modelcontextpro
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { isTransportLevelFailure, outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
 import { ignoreExpectedError } from '../shared/expectedError'
+import { jsonRpcErrorResponse } from './mcpProtocol'
 
 export const NOMI_UNREACHABLE_MESSAGE =
   '连不上 Nomi：请先打开 Nomi 再试。 / Cannot reach Nomi: open the Nomi app first, then try again.'
@@ -185,7 +186,7 @@ export async function bridgeStdioToHttp(
   }
 
   const replyError = (id: string | number, message: string) => {
-    if (!closing) void downstream.send({ jsonrpc: '2.0', id, error: { code: -32000, message } }).catch(report)
+    if (!closing) void downstream.send(jsonRpcErrorResponse(id, -32000, message)).catch(report)
   }
 
   const answerLocally = async (discovery: OfflineDiscovery, request: JSONRPCRequest): Promise<void> => {

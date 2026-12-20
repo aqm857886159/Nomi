@@ -1,0 +1,57 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-ci-stuck-queued-main",
+  "problem_type": "主线验收依赖的任务一直排队，完成事件无法触发恢复",
+  "symptom": "Quality Gate 50633967394 首轮三个 Ubuntu job 排队约 35 分钟，后入队的 PR Body 已完成，合并收据仍在等。",
+  "direct_cause": "capacity-requeue 只在 completed 后处理 not acquired。一直 queued 的任务没有完成事件，always() 汇总又会阻碍普通取消。",
+  "class_root": "值守只观察终态，缺少用同仓后入队任务的实际领机记录区分停滞与容量不足的检查。",
+  "affected_population": ["等待 main 每个合并 SHA 的 Quality Gate 收据的交付者"],
+  "scope_paths": [".github/workflows/capacity-requeue.yml", "scripts/ci/capacityRequeue.mjs"],
+  "entry_points": ["Capacity Requeue 定时检查 main 与原有 workflow_run.completed 处理"],
+  "external_sources": [
+    {"kind":"official-doc","url":"https://docs.github.com/en/rest/actions/workflow-runs","checked_at":"2026-12-20","purpose":"核对强制取消的异步受理和整轮重跑接口"},
+    {"kind":"official-doc","url":"https://docs.github.com/en/rest/actions/workflow-jobs","checked_at":"2026-12-20","purpose":"核对 job 状态、开始时间与 runner_id"}
+  ],
+  "invariants": [
+    "main 排队严格超过 15 分钟且后来入队的 job 已领机才强制取消并重跑，最多两次。PR 与无领机证据的队列零写入。",
+    "复查前两次符合条件的扫描应各有一次成对操作，第三次及负例零操作。按 summary 和 run_attempt 核对，任一不符重开。"
+  ],
+  "invariant_owner_layer": {"layer":"scripts/ci/capacityRequeue.mjs","tests":["scripts/ci/capacityRequeue.node-test.mjs"]},
+  "detected_by": "ci",
+  "context": {"kind":"not-context-related"},
+  "recurrence_check_on": "2026-12-27",
+  "doors": [
+    {"kind":"read","path":"scripts/ci/capacityRequeue.mjs","symbol":"execGhReadSync"},
+    {"kind":"write","path":"scripts/ci/capacityRequeue.mjs","symbol":"execGhWriteSync"}
+  ],
+  "door_reduction": {"before":2,"after":2,"why_not":"读取调度状态可重试，取消与重跑是一次性写入，两者必须分开。"},
+  "generality_proof": "按每轮 job 的创建时间、状态与实际领机记录判定，跨 workflow 取证，不绑定出事的 SHA、job 名或 PR 号。",
+  "shared_boundaries": [{"path":"scripts/ci/capacityRequeue.mjs","symbol":"runCapacityRequeue","responsibility":"按触发事件隔离排队恢复和已取消任务的注解判定。"}],
+  "same_class_entry_points": [
+    {"path":".github/workflows/capacity-requeue.yml","entry_point":"schedule","disposition":"enforced","evidence":"定时触发同一脚本，能看到尚未完成的主线运行。"},
+    {"path":"scripts/ci/capacityRequeue.mjs","entry_point":"decideRequeue","disposition":"not-affected","evidence":"已结束的 49587931895 仍走原注解判定和 rerun-failed-jobs。"}
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification":"recurring",
+    "reason":"任一合并的托管任务都可能一直 queued，留下无法触发 completed 的相同缺口。",
+    "same_class_scan":["检索 workflow_run 和 rerun-failed-jobs，只有 capacity-requeue 处理此类恢复。","核对 quality-gate.yml 的 always() 汇总和按 SHA 并发分组，逐轮恢复可保留每个合并收据。"]
+  },
+  "prevention": {
+    "kind":"runtime-assertion",
+    "poka_yoke_tier":"post-hoc-gate",
+    "why_not_impossible_by_construction":"GitHub 托管调度器独立分配 runner，仓库无法控制排队顺序或保证任务一定开始。",
+    "enforcement_path":"scripts/ci/capacityRequeue.mjs",
+    "invariant":"只有超过时限且被后来领机任务越过的 main 运行可走强制取消。",
+    "failure_mode":"证据不足、任务已启动或次数用完时不取消，取消未确认时不提交重跑。",
+    "exception_policy":"none",
+    "strategy":"定时读取 GitHub 的运行与 job 记录，写前复查，按同一 run_attempt 限次并记录领机证据。",
+    "artifacts":["scripts/ci/capacityRequeue.mjs"]
+  },
+  "regression_tests":["scripts/ci/capacityRequeue.node-test.mjs"],
+  "class_regression_tests":["scripts/ci/capacityRequeue.node-test.mjs"],
+  "legacy_paths":{"status":"not-applicable","removed_paths":[],"rationale":"未完成任务此前没有恢复路径，已取消任务的注解规则独立保留。"},
+  "dependency_lifecycle":{"decision":"not-applicable","rationale":"沿用现有 gh api 读写入口，触发时机和恢复策略由本仓库决定，无依赖变更。","exit_criteria":[]},
+  "migration":"无持久化状态，直接读取 GitHub 当前的 run_attempt。",
+  "residual_risks":["定时任务可能延迟，检查与取消之间仍有竞态。未在真实仓库执行取消和重跑。"]
+}

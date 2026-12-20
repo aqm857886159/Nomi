@@ -17,8 +17,9 @@ import { RpcError, throwIfRequestAborted } from './rpcError'
 import { isCanvasWriteLiveRendererOperation } from '../shared/agentCapabilities/canvasWrite'
 import { createDiskGateway, createHybridGateway, createRendererGateway, type ProjectGateway } from './gateway'
 import { isRendererAvailable, requestRenderer, requestRendererDecision } from './rendererBridge'
-import { resolveMcpOrigin, verifyMcpClient, verifyToken } from './security'
+import { resolveMcpOrigin, verifyToken } from './security'
 import { MCP_CALL_ID_HEADER, MCP_CALL_TOOL_HEADER } from './mcpLoopbackRpcRequest'
+import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { mcpUsageRegistry } from './mcpUsageRegistry'
 import { getProductionRunService } from '../productionRun/productionRunRuntime'
 import { handleArtifactPreviewHttpRequest, withAssetPreview } from '../productionRun/artifactPreviewHttpServer'
@@ -189,7 +190,6 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
         if (await handleArtifactPreviewHttpRequest(req, res, previewService)) return
         if (req.method !== 'POST' || req.url !== '/rpc') throw new RpcError('仅支持 POST /rpc', 404)
         if (!verifyToken(bearerToken(req))) throw new RpcError('鉴权失败：token 无效', 401)
-        options.onRpcActivity?.()
         const raw = await readBody(req)
         throwIfRequestAborted(requestController.signal)
         let parsed: { method?: unknown; params?: unknown; planConfirmed?: unknown; documentConfirmed?: unknown }
@@ -215,9 +215,6 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
         if (hasMcpTransportClaims && origin === 'external') {
           throw new RpcError('A verified MCP client connection is required', 403, { code: 'mcp_connection_unauthenticated' })
         }
-        // 「AI 助手连接」卡的使用情况：三条传输（HTTP / Electron stdio / 裸 Node 启动器）汇合后的第一个主进程边界。
-        // 只记身份已验证的客户端；工具名与调用号是传输随请求头带来的记账标签，不参与授权。
-        recordMcpToolCall(res, verifyMcpClient(client, clientProof), firstHeader(req.headers[MCP_CALL_TOOL_HEADER]), firstHeader(req.headers[MCP_CALL_ID_HEADER]))
         let projectSessionConnection
         if (connectionAttestation) {
           try {
@@ -231,6 +228,18 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
             throw error
           }
         }
+        // 握手只更新连接状态，不计作工具调用，也不延长后台空闲时间。
+        const verifiedClient = origin === 'external' || origin === 'nomi' ? null : origin
+        if (method === 'nomi_mcp_client_connected') {
+          if (!verifiedClient) throw new RpcError('Registered MCP client proof is required', 403, { code: 'mcp_connection_unauthenticated' })
+          const reportedName = typeof params.reportedName === 'string' ? params.reportedName.trim() : undefined
+          if (reportedName !== MCP_VERIFY_PROBE_NAME) mcpUsageRegistry().connected(verifiedClient, reportedName)
+          send(200, { ok: true, result: {} })
+          return
+        }
+        options.onRpcActivity?.()
+        // 只记身份已验证的客户端；工具名与调用号是传输随请求头带来的记账标签，不参与授权。
+        recordMcpToolCall(res, verifiedClient, firstHeader(req.headers[MCP_CALL_TOOL_HEADER]), firstHeader(req.headers[MCP_CALL_ID_HEADER]))
         if (!projectSessionConnection && !isCanvasRead && !isEditing && !isLiveRendererCanvasWrite) assertLocalBearerProjectSessionRoute(method)
         if (method === 'nomi_confirm_generation_gate') {
           if (origin === 'external' || origin === 'nomi') throw new RpcError('Registered MCP client proof is required', 403, { code: 'mcp_connection_unauthenticated' })

@@ -1,5 +1,6 @@
 import React from 'react'
 import { resolveAnchoredPopoverPlacement } from '../../../design/anchoredPopoverPlacement'
+import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import { workspaceInputSurfaceIsActive } from '../../shortcutSurface'
 
 export const PANEL_W = 320
@@ -54,6 +55,12 @@ export function useParameterPanelPlacement() {
     setPanelOpen(false)
     setPanelInit(null)
   }, [])
+  useModalEscapeHandler(panelOpen, {
+    canHandle: (event) =>
+      workspaceInputSurfaceIsActive(triggerRef.current)
+      && !(event?.target instanceof Element && event.target.closest('[data-nomi-select-dropdown], [data-mantine-stop-propagation="true"]')),
+    onEscape: closePanel,
+  })
   React.useEffect(() => {
     if (!panelOpen) return
     const onPointerDown = (event: PointerEvent): void => {
@@ -62,17 +69,9 @@ export function useParameterPanelPlacement() {
       if (panelRef.current.contains(target) || triggerRef.current?.contains(target)) return
       closePanel()
     }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (!workspaceInputSurfaceIsActive(triggerRef.current) || event.key !== 'Escape') return
-      if (event.target instanceof Element && event.target.closest('[data-nomi-select-dropdown], [data-mantine-stop-propagation="true"]')) return
-      event.stopPropagation()
-      closePanel()
-    }
     document.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('keydown', onKeyDown, true)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('keydown', onKeyDown, true)
     }
   }, [panelOpen, closePanel])
   return { panelOpen, panelInit, triggerRef, panelRef, openPanel, closePanel }

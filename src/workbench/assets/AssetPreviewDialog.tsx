@@ -37,9 +37,14 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
   sequence?: readonly AssetPreviewSequenceItem[]
   initialIndex?: number
 }): JSX.Element {
-  useModalInputLayer(true)
   const { t } = useTranslation()
   const [sequenceIndex, setSequenceIndex] = React.useState(() => Math.max(0, Math.min(initialIndex, (sequence?.length ?? 1) - 1)))
+  useModalInputLayer(true, null, {
+    onEscape: onClose,
+    ...(sequence && sequence.length > 0 ? {
+      onArrow: (delta) => setSequenceIndex((index) => Math.max(0, Math.min(sequence.length - 1, index + delta))),
+    } : {}),
+  })
   const currentItem = sequence?.[sequenceIndex]
   const current = currentItem?.asset ?? asset
   const currentPlayable = currentItem?.playable ?? true
@@ -69,33 +74,6 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
       .catch(() => report(t('assetLibrary.downloadModel3dFailed'), true))
       .finally(() => setDownloading(false))
   }, [current.id, current.renderUrl, downloading, t, title])
-
-  React.useEffect(() => {
-    // capture 阶段拦 Esc：素材库/画布也监听 window keydown，先于它们关预览（不误删节点等）。
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        onClose()
-      }
-    }
-    window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
-  }, [onClose])
-
-  React.useEffect(() => {
-    if (!sequence || sequence.length === 0) return
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault()
-        setSequenceIndex((index) => Math.max(0, index - 1))
-      } else if (event.key === 'ArrowRight') {
-        event.preventDefault()
-        setSequenceIndex((index) => Math.min(sequence.length - 1, index + 1))
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [sequence])
 
   React.useEffect(() => {
     if (!sequence || sequence.length === 0 || !currentPlayable || current.kind !== 'image' || currentDuration <= 0) return
