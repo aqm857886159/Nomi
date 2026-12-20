@@ -5882,7 +5882,19 @@
       "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
     },
     {
+      "path": "src/ui/app-shell/ReleaseShowcaseMedia.tsx",
+      "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
+    },
+    {
+      "path": "src/ui/app-shell/ReleaseShowcaseView.tsx",
+      "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
+    },
+    {
       "path": "src/ui/app-shell/Update*",
+      "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
+    },
+    {
+      "path": "src/ui/app-shell/WhatsNewDialog.tsx",
       "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
     },
     {
@@ -6619,6 +6631,10 @@
     },
     {
       "path": "src/devlab/designLab/storyboardReuse/storyboardReuseStates.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
+      "path": "src/devlab/designLab/updateReminder/ShowcasePreview.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
