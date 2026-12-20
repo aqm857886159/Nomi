@@ -245,6 +245,8 @@ try {
   }), { message: '受限参数卡能滚到完整的生成按钮' }).toBe(true)
 
   // 版本卡片：点角标原地铺开（10-06 替换浮动小窗，10-07 入口改成角标）。最新一版贴着节点；悬停才出「设为主图 / 下载 / 删除」；点卡 = 预览。
+  const nodeComposer = imageNode.locator('[data-composer-host="canvas"]')
+  const composerProof = await proveProbe(nodeComposer, '铺开版本前选中的图片节点挂着生成框')
   await clickOrFail(imageNode.locator('[data-version-badge]'), '点右上角的数字角标铺开版本')
   const grid = win.locator('[data-version-grid="image-versions"]')
   await grid.waitFor({ state: 'visible' })
@@ -255,8 +257,8 @@ try {
   await screenshotSettled(win, { path: path.join(outputDir, '02-real-version-cards-light.png') })
   const card = (identity) => grid.locator(`[data-version-identity="${identity}"]`)
   // 节点此刻是选中的：宫格铺开时不挂生成浮框（它钉在节点正下方、定宽 NODE_COMPOSER_WIDTH，会盖住宫格下面几行；V-1054）。
-  await expect.poll(() => imageNode.locator('[data-composer-host="canvas"]').count(), { message: '铺开时选中节点不挂生成浮框', timeout: stationTimeout() }).toBe(0)
-  check('铺开时选中节点不挂生成浮框（不盖宫格）', true)
+  await expectAbsent(nodeComposer, { provenBy: composerProof, message: '铺开时选中节点不挂生成浮框' }, stationTimeout())
+  check('铺开时选中节点不挂生成浮框（不盖宫格）', await grid.isVisible())
   // 再点空白取消选中：铺开是持久的，取消选中不收起。
   const blank = await findCanvasBlankPoint(win, { inset: 40 })
   expect(blank, '画布上找不到空白处').not.toBeNull()
@@ -267,7 +269,9 @@ try {
   await expect(card('image-v1'), '第一版成为主图').toHaveAttribute('data-primary', 'true')
   check('第一版成为主图', true)
   // 点卡上的动作不选中节点：一选中就浮出生成框，正好压住下面一排版本卡。
-  check('点「设为主图」不选中节点（不浮出生成框压住卡片）', await win.locator('[data-composer-host="canvas"]').count() === 0 && await imageNode.evaluate((node) => !node.closest('.react-flow__node')?.classList.contains('selected')))
+  const canvasComposer = win.locator('[data-composer-host="canvas"]')
+  await expectAbsent(canvasComposer, { provenBy: await proveProbe(card('image-v1'), '第一版已设为主图'), message: '设为主图不浮出生成框' })
+  check('点「设为主图」不选中节点（不浮出生成框压住卡片）', await imageNode.evaluate((node) => !node.closest('.react-flow__node')?.classList.contains('selected')))
   check('换主图不重排版本', (await cardOrder()).join(',') === beforeOrder.join(','), (await cardOrder()).join(','))
   await imageNode.locator('[data-node-media-state="ready"]').first().waitFor({ state: 'attached', timeout: stationTimeout() })
 
@@ -279,7 +283,8 @@ try {
   await clickOrFail(imagePreview.getByRole('button', { name: '关闭预览' }), '关闭版本预览')
   await expectAbsent(imagePreview, { provenBy: imagePreviewProof, message: '关闭后版本预览应从画布移除' })
   check('点卡片只是预览，主图没变', await card('image-v1').getAttribute('data-primary') === 'true')
-  check('预览开关不选中节点（弹层是挂在节点里的门户，点击不冒回节点）', await win.locator('[data-composer-host="canvas"]').count() === 0)
+  await expectAbsent(canvasComposer, { provenBy: await proveProbe(card('image-v2'), '关闭预览后第二版仍在宫格里'), message: '预览开关不浮出生成框' })
+  check('预览开关不选中节点（弹层是挂在节点里的门户，点击不冒回节点）', await imageNode.evaluate((node) => !node.closest('.react-flow__node')?.classList.contains('selected')))
 
   const downloadPath = path.join(root, 'downloads', '雨夜入场.png')
   await launched.app.evaluate(({ dialog }, filePath) => {
@@ -298,8 +303,10 @@ try {
   await clickOrFail(deleteCard.locator('[data-toolbar-action="delete"]'), '删除第 2 版（不弹确认框）')
   await expectAbsent(deleteCard, { provenBy: deleteCardProof, message: '删除后第 2 版从宫格里消失' })
   check('删除版本后其他版本保留', await grid.locator('[data-version-identity]').count() === 2)
-  await expectVisible(win.locator('[data-toast-action]', { hasText: '撤销' }).first(), '删除后提示条给「撤销」')
-  check('删除不弹确认框、提示条给撤销', await win.locator('[data-confirm-dialog-surface="confirm"]').count() === 0)
+  const undoAction = win.locator('[data-toast-action]', { hasText: '撤销' }).first()
+  await expectVisible(undoAction, '删除后提示条给「撤销」')
+  await expectAbsent(win.locator('[data-confirm-dialog-surface="confirm"]'), { provenBy: await proveProbe(undoAction, '删除版本后出现撤销按钮'), message: '删除版本不弹确认框' })
+  check('删除不弹确认框、提示条给撤销', await undoAction.isVisible())
 
   // 按住 Alt 把一张版本卡拖到空白处 = 复制成一张只含那一版的独立素材卡（真鼠标：down / move / up，不是合成 dragstart）。
   // V-1054 真鼠标复现过：画布内核的「Alt 拖节点 = 复制整个节点」先吃掉了这一下，落出的是带全部版本的节点副本。
@@ -321,7 +328,9 @@ try {
   await expect.poll(async () => (await nodeIdsOnCanvas()).length, { message: 'Alt 拖版本卡：画布上多出一张卡', timeout: stationTimeout() }).toBe(idsBeforeCopy.length + 1)
   const copiedId = (await nodeIdsOnCanvas()).find((id) => !idsBeforeCopy.includes(id))
   const copied = win.locator(`.react-flow__node[data-id="${copiedId}"]`)
-  check('Alt 拖版本卡：多出来的不是节点副本（没有带版本角标）', await copied.locator('[data-version-badge]').count() === 0, String(copiedId))
+  const badgeProof = await proveProbe(imageNode.locator('[data-version-badge]'), '原节点仍带版本角标')
+  await expectAbsent(copied.locator('[data-version-badge]'), { provenBy: badgeProof, message: 'Alt 拖出的单版素材不带版本角标' })
+  check('Alt 拖版本卡：多出来的不是节点副本（没有带版本角标）', await copied.isVisible(), String(copiedId))
   check('Alt 拖版本卡：多出来的就是被拖的那一版', (await copied.locator('img').first().getAttribute('src') || '').includes('rain-1.svg'))
   check('Alt 拖版本卡：原节点没被复制、版本一张不少', !(await nodeIdsOnCanvas()).some((id) => id !== 'image-versions' && id.startsWith('image-versions')) && await grid.locator('[data-version-identity]').count() === 2)
   await win.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z')
@@ -549,11 +558,13 @@ try {
   const assetLibraryPanel = win.locator('[data-shell-drawer="assets"] section[aria-label="素材库"]')
   await expectVisible(assetLibraryPanel, '切换标签后素材库面板应完成渲染')
   check('展开后素材库面板可见', true)
+  const drawer = win.locator('[data-shell-drawer]')
+  const drawerProof = await proveProbe(drawer, '切换项目前素材抽屉已打开')
   await returnToLibrary()
   await openProjectCanvas('第二个项目 · F8 切换验收')
   // 换项目时抽屉自动关上（ShellRail 跟着 projectId 关抽屉），不把上一个项目的素材抽屉开着带过来。
-  check('切换项目后左栏抽屉自动关上', (await win.locator('[data-shell-drawer]').count()) === 0
-    && await win.locator('[data-shell-rail-item="assets"]').first().getAttribute('aria-pressed') === 'false')
+  await expectAbsent(drawer, { provenBy: drawerProof, message: '切换项目后左栏抽屉自动关上' })
+  check('切换项目后左栏抽屉自动关上', await assetLibraryTab.getAttribute('aria-pressed') === 'false')
   await screenshotSettled(win, { path: path.join(outputDir, '06-real-project-switch-sidebar-collapsed.png') })
   fs.writeFileSync(path.join(outputDir, 'walk-report.json'), JSON.stringify({ checks, projectRoot }, null, 2))
   console.log(JSON.stringify({ ok: true, checks }, null, 2))

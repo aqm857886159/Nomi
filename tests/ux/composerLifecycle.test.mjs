@@ -52,10 +52,11 @@ async function focusFlowNode(node) {
 async function openEscapePopover() {
   await page.locator('[data-escape-anchor]').click()
   await expect.poll(() => page.locator('[data-escape-popover]').count()).toBe(1)
+  return proveProbe(page.locator('[data-escape-popover]'), 'anchor opened the parent popover')
 }
 
-async function expectPopoverClosedWithSelectedNode() {
-  await expect.poll(() => page.locator('[data-escape-popover]').count()).toBe(0)
+async function expectPopoverClosedWithSelectedNode(popoverProof) {
+  await expectAbsent(page.locator('[data-escape-popover]'), { provenBy: popoverProof, message: 'Escape closes the popover' })
   expect(await page.locator('[data-escape-node]').getAttribute('data-selected')).toBe('true')
   await pwExpect(page.locator('[data-escape-composer]')).toHaveCount(1)
   expect(await page.locator('[data-host-escapes]').textContent()).toBe('0')
@@ -68,10 +69,10 @@ it.each([
   ['a portal input', '[data-escape-input]'],
 ])('closes an anchored popover from %s without forwarding Escape to React Flow', async (_label, selector) => {
   await page.reload()
-  await openEscapePopover()
+  const popoverProof = await openEscapePopover()
   await page.locator(selector).focus()
   await page.keyboard.press('Escape')
-  await expectPopoverClosedWithSelectedNode()
+  await expectPopoverClosedWithSelectedNode(popoverProof)
 })
 
 it('keeps child-prevented and composing Escape inside the open popover', async () => {
@@ -93,15 +94,17 @@ it('keeps child-prevented and composing Escape inside the open popover', async (
 
 it('lets nested NomiSelect consume the first Escape and closes the parent on the second', async () => {
   await page.reload()
-  await openEscapePopover()
+  const popoverProof = await openEscapePopover()
   await page.getByRole('button', { name: 'nested select' }).click()
   await expect.poll(() => page.locator('[data-nomi-select-dropdown]:visible').count()).toBe(1)
+  const dropdown = page.locator('[data-nomi-select-dropdown]:visible')
+  const dropdownProof = await proveProbe(dropdown, 'dropdown is mounted before Escape')
   await page.keyboard.press('Escape')
-  await expect.poll(() => page.locator('[data-nomi-select-dropdown]:visible').count()).toBe(0)
+  await expectAbsent(dropdown, { provenBy: dropdownProof, message: 'Escape closes the dropdown' })
   await pwExpect(page.locator('[data-escape-popover]')).toHaveCount(1)
   expect(await page.locator('[data-escape-node]').getAttribute('data-selected')).toBe('true')
   await page.keyboard.press('Escape')
-  await expectPopoverClosedWithSelectedNode()
+  await expectPopoverClosedWithSelectedNode(popoverProof)
 })
 
 it('lets a nested document-bubble owner consume Escape without reaching React Flow', async () => {
@@ -109,8 +112,10 @@ it('lets a nested document-bubble owner consume Escape without reaching React Fl
   await openEscapePopover()
   await page.locator('[data-open-document-menu]').click()
   await page.locator('[data-escape-button]').focus()
+  const menu = page.locator('[data-document-child="menu"]')
+  const menuProof = await proveProbe(menu, 'menu is mounted before Escape')
   await page.keyboard.press('Escape')
-  await expect.poll(() => page.locator('[data-document-child="menu"]').count()).toBe(0)
+  await expectAbsent(menu, { provenBy: menuProof, message: 'Escape closes the menu' })
   await pwExpect(page.locator('[data-escape-popover]')).toHaveCount(1)
   expect(await page.locator('[data-escape-node]').getAttribute('data-selected')).toBe('true')
 })
@@ -120,8 +125,10 @@ it('yields focus-outside Escape to a higher dialog before closing the parent', a
   await openEscapePopover()
   await page.locator('[data-open-higher-dialog]').click()
   await page.locator('[data-escape-outside]').focus()
+  const dialog = page.locator('[data-document-child="dialog"]')
+  const dialogProof = await proveProbe(dialog, 'dialog is mounted before Escape')
   await page.keyboard.press('Escape')
-  await expect.poll(() => page.locator('[data-document-child="dialog"]').count()).toBe(0)
+  await expectAbsent(dialog, { provenBy: dialogProof, message: 'Escape closes the dialog' })
   await pwExpect(page.locator('[data-escape-popover]')).toHaveCount(1)
   expect(await page.locator('[data-escape-node]').getAttribute('data-selected')).toBe('true')
 })
@@ -130,19 +137,23 @@ it('preserves React Flow Escape deselection when no anchored popover owns the ke
   await page.reload()
   const flowNode = page.locator('.react-flow__node[data-id="escape-node"]')
   await focusFlowNode(flowNode)
+  const composer = page.locator('[data-escape-composer]')
+  const composerProof = await proveProbe(composer, 'composer is mounted before Escape')
   await page.keyboard.press('Escape')
-  await expect.poll(() => page.locator('[data-escape-composer]').count()).toBe(0)
+  await expectAbsent(composer, { provenBy: composerProof, message: 'Escape closes the composer' })
   expect(await page.locator('[data-escape-node]').getAttribute('data-selected')).toBe('false')
 })
 
 it('retains focus-outside fallback and releases the anchor after closing', async () => {
   await page.reload()
-  await openEscapePopover()
+  const popoverProof = await openEscapePopover()
   await page.locator('[data-escape-outside]').focus()
   await page.keyboard.press('Escape')
-  await expectPopoverClosedWithSelectedNode()
+  await expectPopoverClosedWithSelectedNode(popoverProof)
+  const composer = page.locator('[data-escape-composer]')
+  const composerProof = await proveProbe(composer, 'composer is mounted before Escape')
   await page.keyboard.press('Escape')
-  await expect.poll(() => page.locator('[data-escape-composer]').count()).toBe(0)
+  await expectAbsent(composer, { provenBy: composerProof, message: 'Escape closes the composer' })
   expect(await page.locator('[data-escape-node]').getAttribute('data-selected')).toBe('false')
 })
 
