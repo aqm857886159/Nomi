@@ -64,19 +64,25 @@ describe("ProductionRun-owned generation operation store", () => {
   });
 
 
-  it("persists create, edit, seal and restart reads through the Run event log", async () => {
+  it.each([{ shots: undefined }, { shots: [] }])("persists a candidate through edit, seal and restart with shots=$shots", async ({ shots }) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-generation-run-store-"));
     roots.push(root);
     const repository = createProductionRunRepository({ projectDirResolver: () => root, now: () => "2026-08-23T00:00:00.000Z" });
     const service = createProductionRunService({ repository, projectRootResolver: () => root, sleep: async () => {} });
     const operations = createProductionGenerationOperationStore(service);
-    const created = await operations.create({ operationId: "op-1", projectId: "project-1", candidate: candidate(), now: "2026-08-23T00:00:00.000Z" });
+    const created = await operations.create({ operationId: "op-1", projectId: "project-1", candidate: candidate(), shots, now: "2026-08-23T00:00:00.000Z" });
     expect(created).toMatchObject({ operationId: "op-1", state: "draft", candidate: { revision: 1 } });
+    const shotId = created.candidate.candidateId;
+    expect(created.shots).toMatchObject([{ shotId, candidate: created.candidate }]);
 
     const edited = await operations.patch("project-1", "op-1", { mode: "text-to-image", prompt: "A red paper boat" }, "2026-08-23T00:00:01.000Z");
     expect(edited).toMatchObject({ candidate: { revision: 2, prompt: "A red paper boat" } });
+    expect(edited.shots?.[0].candidate).toEqual(edited.candidate);
     const contract = compileExecutionContract(edited.candidate, registry);
-    const sealed = await operations.seal("project-1", "op-1", contract, "2026-08-23T00:00:02.000Z");
+    const sealed = await operations.seal("project-1", "op-1", contract, "2026-08-23T00:00:02.000Z", {
+      shots: [{ shotId, candidate: { ...edited.candidate, sealedContractHash: contract.contractHash }, contract }],
+      scope: [shotId], planHash: "one-shot-plan",
+    });
     expect(sealed).toMatchObject({ state: "sealed", contract: { contractHash: contract.contractHash } });
     // 批准住在「批这一份的那道门」上（gate.decide），不在草稿存储里另记一份，所以这里只验封印能跨重启读回。
 
@@ -85,7 +91,9 @@ describe("ProductionRun-owned generation operation store", () => {
       projectRootResolver: () => root,
       sleep: async () => {},
     });
-    expect(createProductionGenerationOperationStore(restartedService).read("project-1", "op-1")).toMatchObject({ state: "sealed", contract: { contractHash: contract.contractHash } });
+    expect(await createProductionGenerationOperationStore(restartedService).read("project-1", "op-1")).toMatchObject({
+      state: "sealed", contract, shots: [{ shotId, contract }],
+    });
   });
 
   it("persists the authenticated transport origin instead of replacing it with a semantic default", async () => {
