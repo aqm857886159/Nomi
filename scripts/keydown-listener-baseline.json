@@ -19,7 +19,6 @@
     "src/workbench/generationCanvas/components/useCanvasShortcuts.ts": 1,
     "src/workbench/generationCanvas/nodes/ClipNode.tsx": 1,
     "src/workbench/generationCanvas/nodes/director/DirectorEditor.tsx": 1,
-    "src/workbench/generationCanvas/nodes/director/panels/Popover.tsx": 1,
     "src/workbench/generationCanvas/nodes/director/panels/context/useDismissOnEscape.ts": 1,
     "src/workbench/generationCanvas/nodes/director/panels/viewport/DirectorViewport.tsx": 1,
     "src/workbench/generationCanvas/nodes/director/scene/ViewCamera.tsx": 1,
