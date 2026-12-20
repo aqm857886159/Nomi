@@ -18,7 +18,7 @@ import { resolveFfmpegPath } from "../export/ffmpegRunner";
 import { ensureExecutable } from "../export/ensureExecutable";
 import { probeMediaMetadata } from "../export/mediaProbe";
 import { logInfo } from "../logging/logger";
-import { localSpeechFailure, LocalSpeechError } from "./localSpeechErrors";
+import { localSpeechFailure } from "./localSpeechErrors";
 import { ensureLocalSpeechReady } from "./localSpeechInstall";
 import { LocalSpeechServer } from "./localSpeechServer";
 import {
@@ -28,7 +28,6 @@ import {
   planNextChunk,
   type LocalSpeechSegment,
 } from "./localSpeechSegments";
-import { WINDOW_SECONDS } from "./localSpeechSegments";
 import { localSpeechEngineForPlatform, type LocalSpeechTier } from "../shared/localSpeech/localSpeechAssets";
 
 export type LocalSpeechProgress =
@@ -209,4 +208,4 @@ export async function transcribeLocally(input: LocalSpeechTranscribeInput): Prom
   };
 }
 
-export { LocalSpeechError, WINDOW_SECONDS };
+

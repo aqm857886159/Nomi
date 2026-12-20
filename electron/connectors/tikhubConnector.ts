@@ -26,9 +26,7 @@ import {
 } from "../shared/contracts/referenceSearch";
 
 /** 主域基址（sticky 未定/兜底时用；实际出站 host 由 tikhubRoute 实测选路决定）。 */
-export const TIKHUB_BASE_URL = `https://${TIKHUB_HOST_PRIMARY}`;
-/** @deprecated 单域名遗留常量，保留仅为兼容既有 import；候选域清单以 TIKHUB_HOSTS 为准。 */
-export const TIKHUB_HOST = TIKHUB_HOST_PRIMARY;
+const TIKHUB_BASE_URL = `https://${TIKHUB_HOST_PRIMARY}`;
 export { TIKHUB_CONNECTOR_ID, TIKHUB_HOSTS } from "./tikhubHosts";
 
 /** connector 形态定义（§5.5 ConnectorDefinition）。 */
@@ -267,7 +265,7 @@ async function fetchTikhubJson(
  * 顶层读不到时用户只会看到「TikHub 请求失败（401）」这种废话。
  * （docs.tikhub.io 并未规定统一 error envelope——见 docs/plan/2026-09-07-find-reference-connector.md。）
  */
-export function extractTikhubErrorMessage(body: JsonRecord): string {
+function extractTikhubErrorMessage(body: JsonRecord): string {
   const top = firstString(body.message_zh, body.message);
   if (top) return top;
   const detail = body.detail;

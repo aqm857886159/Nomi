@@ -25,7 +25,3 @@ export function catalogSecretsProvider(): readonly string[] {
   }
 }
 
-/** 测试/密钥变更后强制刷新。 */
-export function resetSecretsProviderCache(): void {
-  cache = null;
-}

@@ -27,7 +27,7 @@ import { parseSkillFrontmatter } from "./skillFrontmatter";
 type MigrationOutcome = { migrated: boolean; message?: string };
 
 /** 旧 JSON 清单（camelCase）→ 新 `metadata.nomi` 块（kebab-case）。 */
-export function nomiBlockFromLegacyManifest(manifest: Record<string, unknown>): Record<string, unknown> {
+function nomiBlockFromLegacyManifest(manifest: Record<string, unknown>): Record<string, unknown> {
   const block: Record<string, unknown> = {};
   const copy = (from: string, to = from): void => {
     if (manifest[from] !== undefined) block[to] = manifest[from];
