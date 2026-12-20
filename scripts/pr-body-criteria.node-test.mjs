@@ -16,6 +16,68 @@ const STAR = [
 
 const docsChange = [{ path: 'docs/engineering/x.md', status: 'M' }]
 
+const ownerResult = (title, path, declaration = '', options = {}) => evaluatePrBody({
+  title, files: [{ path, status: 'M' }], body: [STAR, declaration].join('\n'), evidence: {}, ...options,
+})
+
+test('归谁 · 旧案：产品 feat / fix 缺主人、拿占位符或示例充数均红，旧 PR 也要补', () => {
+  for (const [title, path] of [['feat(canvas): 缩放', 'src/utils/scale.ts'], ['fix!: 读盘', 'electron/parse.ts']]) {
+    for (const line of ['', '归谁：', '归谁:\n下一行', '归谁：无', '归谁：待定', '归谁：不适用', '归谁：自行实现',
+      '归谁：现成库（无）', '归谁：唯一主人（待定）', '归谁：唯一主人（../outside.ts）', '归谁：唯一主人（/outside.ts）',
+      '归谁：现成库（src/a.ts）', '归谁：唯一主人（zod）', '归谁：现成库 / 唯一主人（文件）',
+      '<!--\n归谁：现成库（zod）\n-->', '```md\n归谁：现成库（zod）\n```']) {
+      const result = ownerResult(title, path, line)
+      assert.equal(result.blocked, true, line)
+      assert.match(result.lines.join('\n'), /✖ .*归谁/, line)
+    }
+    const old = ownerResult(title, path, '', { createdAt: '2026-09-01T00:00:00Z', stage: 'push' })
+    assert.equal(old.blocked, true)
+    assert.match(old.lines.join('\n'), /✖ .*归谁/)
+  }
+})
+
+test('归谁 · 正例：现成库包名、唯一主人文件和两种冒号均绿', () => {
+  for (const line of ['归谁：现成库（zod）', '- 归谁: 现成库(@xyflow/react)', '归谁：唯一主人（path/to/file.ts）', '归谁: 唯一主人（`src/utils/scale.ts`）']) {
+    const result = ownerResult('feat(canvas): 缩放', 'src/utils/scale.ts', line)
+    assert.equal(result.blocked, false, result.lines.join('\n'))
+    assert.match(result.lines.join('\n'), /✅ .*归谁/, line)
+  }
+})
+
+test('归谁 · 正例：非 feat / fix 或仅改文档、脚本均绿', () => {
+  for (const [title, path] of [['docs: 示例', 'src/utils/scale.ts'], ['chore: 同步', 'electron/parse.ts'],
+    ['refactor(fix): 整理', 'src/utils/scale.ts'], ['feat: 方案', 'docs/plan/a.md'], ['fix: 脚本', 'scripts/helper.mjs']]) {
+    const result = ownerResult(title, path)
+    assert.equal(result.blocked, false, result.lines.join('\n'))
+    assert.doesNotMatch(result.lines.join('\n'), /归谁/)
+  }
+})
+
+const review = (verifier) => checkIndependentAcceptance(
+  `实现线：I-x\n## 独立验收\n验收线：${verifier}\n报告：docs/evidence/r.md\n报告首行：通过\n验收 HEAD：abcdef1`,
+  { strict: true, headSha: 'abcdef1', readReport: () => `通过\n验收 HEAD：abcdef1\n验收线：${verifier}` },
+)
+
+test('写审分离 · 旧案：同线，或改大小写、空白、标点伪装成另一条线，均红', () => {
+  for (const verifier of ['I-x', '  i-X  ', ' i - X。', '**@I-x**（复验）', 'Ｉ－ｘ']) {
+    const result = review(verifier)
+    assert.equal(result.ok, false, verifier)
+    assert.match(result.lines.join('\n'), /✖ 验收线编号 .*和实现线相同/, verifier)
+  }
+})
+
+test('写审分离 · 正例：不同的验收线和匹配的报告均绿，不按子串判断', () => {
+  for (const verifier of ['V-x', 'I-x-2']) assert.equal(review(verifier).ok, true, verifier)
+})
+
+test('写审分离 · 空白和纯标点不算编号，不能吃进下一行的报告地址', () => {
+  for (const verifier of ['', '   ', '**@**']) {
+    const result = checkIndependentAcceptance(`实现线：I-x\n## 独立验收\n验收线：${verifier}\n报告：docs/evidence/r.md`)
+    assert.equal(result.ok, false)
+    assert.match(result.lines.join('\n'), /没写验收线编号/)
+  }
+})
+
 const acceptanceResult = (first) => checkIndependentAcceptance(
   `实现线：I-x\n## 独立验收\n验收线：V-x\n报告：docs/evidence/r.md\n报告首行：${first}\n验收 HEAD：abcdef1`,
   { strict: true, headSha: 'abcdef1' },

@@ -226,7 +226,8 @@ function run(argv, exec, git, root) {
     console.error('用法：node scripts/merge-preflight.mjs <PR 号> [--repo owner/name]')
     return 2
   }
-  const view = must('PR 基本信息', () => JSON.parse(gh(['pr', 'view', prArg, '--json', 'body,headRefOid,baseRefName,createdAt,statusCheckRollup'], { repo })))
+  const view = must('PR 基本信息', () => JSON.parse(gh(['pr', 'view', prArg, '--json', 'title,body,headRefOid,baseRefName,createdAt,statusCheckRollup'], { repo })))
+  if (typeof view.title !== 'string' || !view.title.trim()) throw new PreflightDataError('PR 标题')
   const body = view.body ?? ''
   // 检查列表和正文 / head 同一次取：下面核过 fetch 到的 head 就是 headRefOid，所以这份列表就是这个 head 上的。
   // 取不到（字段缺失、不是列表）= 取数失败，不当「没有检查」，更不当绿。
@@ -328,6 +329,7 @@ function run(argv, exec, git, root) {
   const sameRepo = originRepo && repo && originRepo.toLowerCase() !== repo.toLowerCase() ? null : (originRepo ?? repo ?? null)
   const readComment = (endpoint, expectedPath) => extractSameRepoCommentBody(JSON.parse(gh(['api', endpoint])), expectedPath)
   const judged = evaluatePrBody({
+    title: view.title,
     table,
     baseAllowlist,
     headAllowlist,

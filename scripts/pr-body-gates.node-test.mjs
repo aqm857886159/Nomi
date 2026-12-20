@@ -14,13 +14,22 @@ test('正文不再来自事件负载：pull_request 事件里也是现取', () =
     argv: ['node', 'check-pr-judgement.mjs'],
     fetchBody: (args) => {
       calls.push(args)
-      return '现在的正文 docs/fixes/2026-09-18-x.root-cause.json'
+      return JSON.stringify({ title: 'fix: 现在的标题', body: '现在的正文 docs/fixes/2026-09-18-x.root-cause.json', createdAt: '2026-09-18T00:00:00Z' })
     },
   })
   assert.equal(result.available, true)
+  assert.equal(result.title, 'fix: 现在的标题')
+  assert.equal(result.createdAt, '2026-09-18T00:00:00Z')
   assert.match(result.body, /现在的正文/)
   assert.doesNotMatch(result.body, /旧快照/, '事件负载里的那份正文不许再被读到')
-  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'body', '--jq', '.body']])
+  assert.deepEqual(calls, [['pr', 'view', '812', '--json', 'title,body,createdAt']])
+})
+
+test('取不到 PR 标题时不能假设非 feat / fix', () => {
+  const result = resolvePullRequestBody({ env: { GITHUB_EVENT_NAME: 'pull_request' }, fetchBody: () => '{"body":"正文"}' })
+  assert.equal(result.available, false)
+  assert.equal(result.required, true)
+  assert.match(result.reason, /标题/)
 })
 
 test('pull_request 事件里取不到正文 = 红，不是跳过（拿不到证据就说拿不到）', () => {
@@ -62,10 +71,10 @@ test('本地默认跳过；加 --pr 才查：没有 PR 且没有草稿只是「�
   const found = resolvePullRequestBody({
     env: {},
     argv: ['node', 'check-pr-judgement.mjs', '--pr'],
-    fetchBody: (args) => { calls.push(args); return 'body' },
+    fetchBody: (args) => { calls.push(args); return '{"title":"feat: 示例","body":"body"}' },
   })
   assert.equal(found.available, true)
-  assert.deepEqual(calls, [['pr', 'view', '--json', 'body', '--jq', '.body']])
+  assert.deepEqual(calls, [['pr', 'view', '--json', 'title,body,createdAt']])
 })
 
 test('空正文是「查过了而且是空的」，不是「没查成」', () => {
@@ -89,7 +98,7 @@ test('还没有 PR：本地 --pr 取不到时读 .tmp-pr-body.md 草稿，按合
 
 test('本地 --body-file 只读指定草稿，漏路径或读不到必须失败，CI 仍然现取', () => {
   const argv = ['node', 'check-pr-judgement.mjs', '--pr', '--stage=push', '--body-file', 'review draft.md']
-  const options = { argv, env: {}, readFile: file => file, fetchBody: () => 'remote' }
+  const options = { argv, env: {}, readFile: file => file, fetchBody: () => '{"title":"docs: 示例","body":"remote"}' }
   assert.deepEqual(resolvePullRequestBody(options), { available: true, body: 'review draft.md', source: '--body-file' })
   for (const input of [{ argv: argv.slice(0, -1) }, { readFile: () => { throw new Error('ENOENT') } }]) {
     const result = resolvePullRequestBody({ ...options, ...input })
