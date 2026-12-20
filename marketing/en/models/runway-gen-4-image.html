@@ -296,7 +296,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .attribution dt { color: var(--ink-4); }
 .attribution dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 .attribution a { color: var(--accent); }
-.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
+aside.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
@@ -480,6 +480,8 @@ body.mp-lock { overflow: hidden; }
 .mp-band-sub { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
 .mp-band-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-start; }
 .mp-sources { max-width: 1280px; margin: 0 auto; padding: 0 32px 32px; overflow-wrap: anywhere; }
+.mp-sources .attribution { margin: 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-sources .attribution a { color: var(--ink-2); }
 
 .mp-phonebar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); opacity: 0; pointer-events: none; transform: translateY(100%); transition: opacity .18s ease, transform .18s ease; }
 .mp-phonebar.is-stuck { opacity: 1; pointer-events: auto; transform: translateY(0); }
@@ -568,7 +570,7 @@ body.mp-lock { overflow: hidden; }
       <a class="mp-pill is-quiet" href="#prompts">Copy a prompt</a>
     </div>
   </div>
-  
+
 </section>
 <section class="mp-works" aria-labelledby="cases" data-board="model.works-wall" data-works-count="3"><h2 id="cases">What people made with it</h2><div class="mp-wall" data-wall><button type="button" class="mp-clip is-span-2" data-clip data-index="0" data-w="1280" data-h="720" data-author="Runway" data-meta="YouTube · 27K views · 2025-06-16" data-range="Clipped from the post at 0:11–0:19" data-url="https://www.youtube.com/watch?v=V_DSZ38kN8o" data-src="/clips/yt-v_dsz38kn8o-11.mp4" data-poster="/clips/yt-v_dsz38kn8o-11.webp" aria-label="Play larger: Runway"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-v_dsz38kn8o-11.webp" src="/clips/yt-v_dsz38kn8o-11.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Runway</span></button><button type="button" class="mp-clip is-span-2" data-clip data-index="1" data-w="1280" data-h="720" data-author="Runway" data-meta="YouTube · 27K views · 2025-06-16" data-range="Clipped from the post at 0:56–1:04" data-url="https://www.youtube.com/watch?v=V_DSZ38kN8o" data-src="/clips/yt-v_dsz38kn8o-56.mp4" data-poster="/clips/yt-v_dsz38kn8o-56.webp" aria-label="Play larger: Runway"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-v_dsz38kn8o-56.webp" src="/clips/yt-v_dsz38kn8o-56.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Runway</span></button><button type="button" class="mp-clip is-span-2" data-clip data-index="2" data-w="640" data-h="360" data-author="Runway" data-meta="YouTube · 55K views · 2025-05-23" data-range="Clipped from the post at 0:29–0:37" data-url="https://www.youtube.com/watch?v=erNSx-wOuPs" data-src="/clips/yt-ernsx-woups-29.mp4" data-poster="/clips/yt-ernsx-woups-29.webp" aria-label="Play larger: Runway"><video muted loop playsinline preload="none" width="640" height="360" poster="/clips/yt-ernsx-woups-29.webp" src="/clips/yt-ernsx-woups-29.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Runway</span></button></div><p class="note">Clipped from the original posts · © the creators</p><dialog class="mp-clip-dialog" id="mp-clip-dialog" data-board="model.work-open" aria-label="What people made with it">
   <div class="mp-clip-stage"><video loop playsinline muted data-dialog-video></video></div>
@@ -603,7 +605,7 @@ walking through a rain-soaked city street at dusk, neon reflections on the wet p
     <a class="mp-btn-open" data-download-nomi href="#download-options">Open in Nomi</a>
   </div>
 </div>
-      
+
     </div>
   </div>
 </section>
@@ -672,7 +674,7 @@ walking through a rain-soaked city street at dusk, neon reflections on the wet p
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <div class="mp-sources" id="sources" data-board="model.sources"><p class="note">Sources (checked 2026-12-12): <a href="https://x.com/runwayml/status/1917628723903463526" target="_blank" rel="noreferrer">Runway official X/Twitter announcement, Gen-4 References rolled out to all paid plans (2025-04-30)</a> · <a href="https://runway.com/news/introducing-runway-api-for-gen-4-images" target="_blank" rel="noreferrer">Introducing the Gen-4 Image API (Runway news, 2025-05-16)</a> · <a href="https://help.runwayml.com/hc/en-us/articles/35694045317139-Gen-4-Image-Prompting-Guide" target="_blank" rel="noreferrer">Gen-4 Image Prompting Guide (Runway Help Center)</a> · <a href="https://help.runwayml.com/hc/en-us/articles/40042718905875-Creating-with-Gen-4-Image-References" target="_blank" rel="noreferrer">Creating with Gen-4 Image References (Runway Help Center)</a> · original creator posts。</p></div>
+  <div class="mp-sources" id="sources" data-board="model.sources"><p class="attribution">Sources (checked 2026-12-12): <a href="https://x.com/runwayml/status/1917628723903463526" target="_blank" rel="noreferrer">Runway official X/Twitter announcement, Gen-4 References rolled out to all paid plans (2025-04-30)</a> · <a href="https://runway.com/news/introducing-runway-api-for-gen-4-images" target="_blank" rel="noreferrer">Introducing the Gen-4 Image API (Runway news, 2025-05-16)</a> · <a href="https://help.runwayml.com/hc/en-us/articles/35694045317139-Gen-4-Image-Prompting-Guide" target="_blank" rel="noreferrer">Gen-4 Image Prompting Guide (Runway Help Center)</a> · <a href="https://help.runwayml.com/hc/en-us/articles/40042718905875-Creating-with-Gen-4-Image-References" target="_blank" rel="noreferrer">Creating with Gen-4 Image References (Runway Help Center)</a> · original creator posts。</p></div>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">Free download</a>

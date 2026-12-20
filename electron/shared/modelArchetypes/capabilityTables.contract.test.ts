@@ -246,6 +246,7 @@ const FIXTURE_BY_ARCHETYPE: Record<string, string> = {
   'kling-3.0': 'kling-v3', 'veo-3.1': 'veo3.1-fast', 'wan-3.0-apimart': 'wan3.0-video',
   'veo3.1-fast-official': 'request-fields/veo3.1-official', 'veo3.1-quality-official': 'request-fields/veo3.1-official',
   'seedream-5-5': 'seedream-5-5', 'seedream-5-pro': 'doubao-seedream-5-0-pro',
+  'seed-audio-1.5': 'request-fields/seed-audio-1-5',
   'minimax-h3-metaso': '../metaso/MiniMax-H3',
   'seedance-2.0-mini-metaso': '../metaso/seedance-2.0',
   'seedance-2.0-fast-metaso': '../metaso/seedance-2.0',

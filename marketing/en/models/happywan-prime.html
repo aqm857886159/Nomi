@@ -296,7 +296,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .attribution dt { color: var(--ink-4); }
 .attribution dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 .attribution a { color: var(--accent); }
-.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
+aside.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
@@ -480,6 +480,8 @@ body.mp-lock { overflow: hidden; }
 .mp-band-sub { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
 .mp-band-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-start; }
 .mp-sources { max-width: 1280px; margin: 0 auto; padding: 0 32px 32px; overflow-wrap: anywhere; }
+.mp-sources .attribution { margin: 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-sources .attribution a { color: var(--ink-2); }
 
 .mp-phonebar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); opacity: 0; pointer-events: none; transform: translateY(100%); transition: opacity .18s ease, transform .18s ease; }
 .mp-phonebar.is-stuck { opacity: 1; pointer-events: auto; transform: translateY(0); }
@@ -568,7 +570,7 @@ body.mp-lock { overflow: hidden; }
       <a class="mp-pill is-quiet" href="#prompts">Copy a prompt</a>
     </div>
   </div>
-  
+
 </section>
 <section class="mp-works" aria-labelledby="cases" data-board="model.works-wall" data-works-count="3"><h2 id="cases">What people made with HappyWan</h2><div class="mp-wall" data-wall><button type="button" class="mp-clip is-span-2" data-clip data-index="0" data-w="1280" data-h="720" data-author="HappyWan AI" data-meta="YouTube · 85K views · 2026-12-07" data-range="Clipped from the post at 2:11–2:19" data-url="https://www.youtube.com/watch?v=bXCyc3V1hOw" data-src="/clips/yt-bxcyc3v1how-131.mp4" data-poster="/clips/yt-bxcyc3v1how-131.webp" aria-label="Play larger: HappyWan AI"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-bxcyc3v1how-131.webp" src="/clips/yt-bxcyc3v1how-131.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">HappyWan AI</span></button><button type="button" class="mp-clip is-span-2" data-clip data-index="1" data-w="1280" data-h="720" data-author="HappyWan AI" data-meta="YouTube · 85K views · 2026-12-07" data-range="Clipped from the post at 0:30–0:38" data-url="https://www.youtube.com/watch?v=bXCyc3V1hOw" data-src="/clips/yt-bxcyc3v1how-30.mp4" data-poster="/clips/yt-bxcyc3v1how-30.webp" aria-label="Play larger: HappyWan AI"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-bxcyc3v1how-30.webp" src="/clips/yt-bxcyc3v1how-30.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">HappyWan AI</span></button><button type="button" class="mp-clip is-span-2" data-clip data-index="2" data-w="1280" data-h="720" data-author="HappyWan AI" data-meta="YouTube · 85K views · 2026-12-07" data-range="Clipped from the post at 1:20–1:28" data-url="https://www.youtube.com/watch?v=bXCyc3V1hOw" data-src="/clips/yt-bxcyc3v1how-80.mp4" data-poster="/clips/yt-bxcyc3v1how-80.webp" aria-label="Play larger: HappyWan AI"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-bxcyc3v1how-80.webp" src="/clips/yt-bxcyc3v1how-80.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">HappyWan AI</span></button></div><p class="note">Works made with HappyWan · clipped from the original posts · © the creators</p><dialog class="mp-clip-dialog" id="mp-clip-dialog" data-board="model.work-open" aria-label="What people made with it">
   <div class="mp-clip-stage"><video loop playsinline muted data-dialog-video></video></div>
@@ -730,7 +732,7 @@ body.mp-lock { overflow: hidden; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <div class="mp-sources" id="sources" data-board="model.sources"><p class="note">Sources (checked 2026-12-12): <a href="https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md" target="_blank" rel="noreferrer">HappyWan &amp; HappyWan Prime API Reference (APIMart, checked 2026-12-12)</a> · <a href="https://www.alibabacloud.com/en/product/modelstudio" target="_blank" rel="noreferrer">Alibaba Cloud Model Studio</a> · <a href="https://github.com/AlibabaCloud-Official/HappyWan" target="_blank" rel="noreferrer">HappyWan Official Repository (AlibabaCloud-Official GitHub)</a> · <a href="https://higgsfield.ai/arena/video" target="_blank" rel="noreferrer">Higgsfield Video Arena Leaderboard</a> · <a href="https://apimart.ai/zh/model/happywan-prime" target="_blank" rel="noreferrer">APIMart model pricing</a> · <a href="https://artificialanalysis.ai/video/leaderboard/text-to-video" target="_blank" rel="noreferrer">AA-Video-T2V v2.1</a> · <a href="https://github.com/EvoLinkAI/awesome-happywan-video-use-cases" target="_blank" rel="noreferrer">EvoLinkAI/awesome-happywan-video-use-cases</a> · original creator posts。</p></div>
+  <div class="mp-sources" id="sources" data-board="model.sources"><p class="attribution">Sources (checked 2026-12-12): <a href="https://docs.apimart.ai/en/api-reference/videos/happywan/generation.md" target="_blank" rel="noreferrer">HappyWan &amp; HappyWan Prime API Reference (APIMart, checked 2026-12-12)</a> · <a href="https://www.alibabacloud.com/en/product/modelstudio" target="_blank" rel="noreferrer">Alibaba Cloud Model Studio</a> · <a href="https://github.com/AlibabaCloud-Official/HappyWan" target="_blank" rel="noreferrer">HappyWan Official Repository (AlibabaCloud-Official GitHub)</a> · <a href="https://higgsfield.ai/arena/video" target="_blank" rel="noreferrer">Higgsfield Video Arena Leaderboard</a> · <a href="https://apimart.ai/zh/model/happywan-prime" target="_blank" rel="noreferrer">APIMart model pricing</a> · <a href="https://artificialanalysis.ai/video/leaderboard/text-to-video" target="_blank" rel="noreferrer">AA-Video-T2V v2.1</a> · <a href="https://github.com/EvoLinkAI/awesome-happywan-video-use-cases" target="_blank" rel="noreferrer">EvoLinkAI/awesome-happywan-video-use-cases</a> · original creator posts。</p></div>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">Free download</a>
