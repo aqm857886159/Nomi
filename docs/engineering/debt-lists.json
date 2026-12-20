@@ -172,6 +172,11 @@
       "kind": "registry"
     },
     {
+      "file": "scripts/mcp-jsonrpc-literal-cap.json",
+      "gate": "check:framework-boundary",
+      "kind": "capacity"
+    },
+    {
       "file": "scripts/mcp-payload-baseline.json",
       "gate": "tests/ux/mcp-l1-handshake.e2e.mjs",
       "kind": "debt"
