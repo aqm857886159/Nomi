@@ -2090,6 +2090,10 @@ export const zhGenerationCommon = {
   },
   // 生成 / 导入 / 采纳路径上抛给创作者看的失败原因（逐字沿用原中文；英文界面走对应英文）。
   runner: {
+    sampleModelUnknown: '这条样片的模型认不出来了，出不了高清。',
+    vendorRequired: '请先在模型管理里选择一个可用模型',
+    modelRequired: '请先选择模型',
+    promptRequired: '请先写点提示词再生成。',
     unsupportedNodeKind: '暂不支持「{{kind}}」类型节点的生成',
     upstreamFailed: '上游「{{title}}」本批生成失败,本节点未执行',
     relayFrameFailed: '视频接力抽帧失败：{{reason}}',
@@ -4154,6 +4158,10 @@ export const enGenerationCommon = {
     webMediaDownloadFailed: 'Web media download failed: the site may block cross-origin requests or hotlinking. Download it locally first, then copy or drag it into the canvas.',
   },
   runner: {
+    sampleModelUnknown: 'Nomi can’t identify the model used for this draft, so it can’t generate an HD version.',
+    vendorRequired: 'Choose an available model in Settings › Models first.',
+    modelRequired: 'Choose a model first.',
+    promptRequired: 'Enter a prompt before generating.',
     unsupportedNodeKind: 'Generation isn\'t supported for "{{kind}}" nodes yet',
     upstreamFailed: 'Upstream "{{title}}" failed in this batch, so this node was not run',
     relayFrameFailed: 'Couldn\'t extract the last frame for video relay: {{reason}}',

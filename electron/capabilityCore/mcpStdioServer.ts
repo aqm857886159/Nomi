@@ -41,7 +41,7 @@ import { installCatalogRowLookup } from './modelSpecRead'
 import type { McpConnectionContext } from './mcpConnectionContext'
 import { createMcpStdioProjectSessionRouter } from './mcpStdioProjectSessionRouter'
 import { createProductionMcpStdioProjectSessionBinding } from './mcpStdioProjectSessionBinding'
-import { callMcpLoopbackRpc, createLoopbackGenerationConfirmation, createStdioClientGateVerifier } from './mcpLoopbackRpcCall'
+import { callMcpLoopbackRpc, createLoopbackClientConnected, createLoopbackGenerationConfirmation, createStdioClientGateVerifier } from './mcpLoopbackRpcCall'
 import { createHeadlessCanvasReadExecutionRuntime, type CanvasReadExecutionRuntime } from './canvasReadExecutionRuntime'
 import { createMcpCanvasReadTransportAdapter } from './canvasReadTransportAdapters'
 import type { VerifiedProjectSessionBinding } from './projectSessionRuntime'
@@ -318,11 +318,12 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
     projectSession(),
     canvasReadExecutionRuntime,
   )
+  const rpcIfOpen = (method: string, params: Record<string, unknown>) => {
+    const instance = readLiveInstance(currentLibrary())
+    return instance ? callViaRpc(instance, method, params, projectSession().connection) : undefined
+  }
   const generationConfirmation = createLoopbackGenerationConfirmation({
-    rpcIfOpen: (method, params) => {
-      const instance = readLiveInstance(currentLibrary())
-      return instance ? callViaRpc(instance, method, params, projectSession().connection) : undefined
-    },
+    rpcIfOpen,
     authenticatedClient: () => projectSession().connection.authenticatedClient,
   })
   const inProcessGateAnswers = authorities.approvalReceiptAuthority && approvalReceiptAuthority
@@ -359,6 +360,7 @@ export async function startMcpStdioServer(authorities: McpStdioServerOptions = {
     isAppOpen: () => Boolean(readLiveInstance(currentLibrary())),
     getAuthenticatedClient: () => projectSession().connection.authenticatedClient,
     onClientDetected: (name) => { recordDetectedMcpClient(name) },
+    onClientConnected: createLoopbackClientConnected(rpcIfOpen),
     // GUI 开着时回环交主进程；headless 无窗口时用本进程权威验证客户端确认并铸收据。
     confirmGenerationInNomi: generationConfirmation.confirmGenerationInNomi,
     verifyClientGenerationConfirmation,
