@@ -102,7 +102,7 @@ function migrationDeferredFor(): string | null {
 }
 
 // 桥类型单一真相源在 desktop/mcpBridgeTypes（此前这里手抄过一份，两处会各自漂移）。
-export type { McpInfo }
+
 
 type ConnectAssistantCardProps = {
   /** MCP 接入状态由设置宿主统一读取后下传；null = 不显（加载中/老 preload）。 */

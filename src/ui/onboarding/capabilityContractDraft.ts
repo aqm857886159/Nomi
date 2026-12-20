@@ -124,7 +124,7 @@ const MAX_ABS_NUMBER = 1_000_000_000_000
 const RESERVED_KEY_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor'])
 const SINGLE_REFERENCE_KINDS = new Set<ArchetypeReferenceSlotKind>(['first_frame', 'last_frame', 'source_video'])
 
-export function isCapabilityContractKind(kind: ModelChipKind): kind is CapabilityContractKind {
+function isCapabilityContractKind(kind: ModelChipKind): kind is CapabilityContractKind {
   return kind === 'video' || kind === 'image' || kind === 'audio' || kind === 'model3d'
 }
 
