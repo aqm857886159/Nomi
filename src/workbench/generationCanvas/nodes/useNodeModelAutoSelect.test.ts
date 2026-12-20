@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { ModelOption } from '../../../config/models'
+import i18n from '../../../i18n'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import { useNodeModelAutoSelect } from './useNodeModelAutoSelect'
 import { nodeRecoveryToastId } from './nodeRecoveryNotice'
@@ -131,7 +132,7 @@ it('a failure the catalog says is on our side (result arrived but could not be r
 })
 
 it('a local guard that fired before the request left (the pair was only where it was going) names nobody', () => {
-  const error = '请先写点提示词再生成。'
+  const error = i18n.t('generationCommon.runner.promptRequired')
   mount(failedCard({ error, runs: [{ id: 'run-1', status: 'error', startedAt: 1, updatedAt: 10, attempt: ATTEMPT, error }] }))
   expect(mocks.push).not.toHaveBeenCalled()
 })
