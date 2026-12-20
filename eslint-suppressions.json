@@ -1096,14 +1096,6 @@
       "count": 1
     }
   },
-  "tests/ux/agent-long-chat-real.paid.mjs": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "no-irregular-whitespace": {
-      "count": 1
-    }
-  },
   "tests/ux/agent-permission-two-tiers-paid.rehearsal.walk.mjs": {
     "@typescript-eslint/no-unused-vars": {
       "count": 1
