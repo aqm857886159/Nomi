@@ -151,6 +151,8 @@ const homeCss = `
 .film-frame img, .film-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .film-frame video.film-video { object-fit: contain; background: #0b0b0c; }
 .film-loop { opacity: 0; transition: opacity 400ms; }
+.film-frame iframe.film-live { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity 400ms; }
+.film-frame iframe.film-live.ready { opacity: 1; }
 .film-loop.playing { opacity: 1; }
 .film-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px; border: 1px solid rgb(242 239 232 / 0.42); background: rgb(11 11 12 / 0.72); color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); transition: background 180ms ease, border-color 180ms ease, transform 180ms ease; }
 .film-play:hover { background: rgb(11 11 12 / 0.88); border-color: rgb(242 239 232 / 0.72); color: var(--ink); transform: translate(-50%, -50%) scale(1.02); }

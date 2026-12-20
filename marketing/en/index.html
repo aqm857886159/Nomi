@@ -177,6 +177,8 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .film-frame img, .film-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .film-frame video.film-video { object-fit: contain; background: #0b0b0c; }
 .film-loop { opacity: 0; transition: opacity 400ms; }
+.film-frame iframe.film-live { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity 400ms; }
+.film-frame iframe.film-live.ready { opacity: 1; }
 .film-loop.playing { opacity: 1; }
 .film-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px; border: 1px solid rgb(242 239 232 / 0.42); background: rgb(11 11 12 / 0.72); color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); transition: background 180ms ease, border-color 180ms ease, transform 180ms ease; }
 .film-play:hover { background: rgb(11 11 12 / 0.88); border-color: rgb(242 239 232 / 0.72); color: var(--ink); transform: translate(-50%, -50%) scale(1.02); }
@@ -308,7 +310,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 </section>
 <section class="film-slot" id="film" aria-label="Film">
   <div class="wrap">
-    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-en.webp" alt="The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop-en.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-en.mp4" aria-label="Watch 90s full film (with sound)"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">Watch 90s full film (with sound)</span></a></div><div class="film-bar" data-film-bar><span class="film-bar-meta">01:30 · Full sound</span><a class="film-direct" href="/assets/video/nomi-promo-en.mp4">Open MP4 directly ↗</a></div>
+    <div class="film-frame" data-film-frame data-live-demo="/assets/demo/site-demo.html?lang=en&amp;scheme=dark" data-live-demo-title="Live Nomi canvas demo: the example project “Fixing a Little Robot”, ready to click"><img src="/assets/home-2026-12-07/poster-en.webp" alt="The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop-en.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-en.mp4" aria-label="Watch 90s full film (with sound)"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">Watch 90s full film (with sound)</span></a></div><div class="film-bar" data-film-bar><span class="film-bar-meta">01:30 · Full sound</span><a class="film-direct" href="/assets/video/nomi-promo-en.mp4">Open MP4 directly ↗</a></div>
   </div>
 </section>
 <section class="block" id="price" aria-labelledby="price-title">
@@ -577,8 +579,12 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   const filmLoop = filmFrame?.querySelector('video[data-film-loop]')
   const filmPlay = filmFrame?.querySelector('[data-film-play]')
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  // 活演示只在宽屏挂（手机上 16:9 的框只有两百来像素高，画布点不动）；省流量模式不挂。挂了就不再下循环底片。
+  const liveDemoSrc = filmFrame?.dataset.liveDemo
+  const wantLiveDemo = Boolean(liveDemoSrc) && !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches && 'IntersectionObserver' in window
   const openFilm = (focusPlayer) => {
     if (!filmFrame || !filmPlay || filmFrame.querySelector('video.film-video')) return
+    filmFrame.querySelector('iframe.film-live')?.remove()
     const player = document.createElement('video')
     player.className = 'film-video'
     player.src = filmPlay.getAttribute('href')
@@ -600,7 +606,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     const scrollTarget = document.getElementById('film') || filmFrame
     requestAnimationFrame(() => scrollTarget.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' }))
     openFilm(false)
-  } else if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
+  } else if (filmLoop && !wantLiveDemo && !reduceMotion && !navigator.connection?.saveData) {
     const startLoop = () => {
       filmLoop.preload = 'auto'
       filmLoop.addEventListener('playing', () => filmLoop.classList.add('playing'), { once: true })
@@ -613,6 +619,37 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     event.preventDefault()
     openFilm(true)
   })
+
+  // 宣传片位的活演示：整页加载完、框滚进眼前才挂 iframe（海报一直是首屏那张图）；准备好了再淡入盖住海报。
+  // 滚出视口就让它暂停轨迹，回来再继续；演示里点「下载 Nomi」走页面自己的下载按钮。
+  if (filmFrame && wantLiveDemo && !wantFilm) {
+    let liveFrame = null
+    const tellDemo = (cmd) => liveFrame?.contentWindow?.postMessage({ type: 'nomi-demo', cmd }, location.origin)
+    window.addEventListener('message', (event) => {
+      if (event.origin !== location.origin || !liveFrame || event.source !== liveFrame.contentWindow || event.data?.type !== 'nomi-demo') return
+      if (event.data.event === 'ready') {
+        liveFrame.classList.add('ready')
+        filmLoop?.remove()
+        filmPlay?.remove()
+      }
+      if (event.data.event === 'download') document.querySelector('[data-download-nomi]')?.click()
+    })
+    const liveObserver = new IntersectionObserver((entries) => {
+      const visible = entries.some((entry) => entry.isIntersecting)
+      if (visible && !liveFrame && !filmFrame.querySelector('video.film-video')) {
+        liveFrame = document.createElement('iframe')
+        liveFrame.className = 'film-live'
+        liveFrame.src = liveDemoSrc
+        liveFrame.title = filmFrame.dataset.liveDemoTitle || ''
+        filmFrame.append(liveFrame)
+      } else {
+        tellDemo(visible ? 'resume' : 'pause')
+      }
+    }, { threshold: 0.35 })
+    const watchLiveDemo = () => liveObserver.observe(filmFrame)
+    if (document.readyState === 'complete') watchLiveDemo()
+    else window.addEventListener('load', watchLiveDemo, { once: true })
+  }
   document.querySelectorAll('[data-open-dialog]').forEach((trigger) => trigger.addEventListener('click', (event) => {
     const dialog = document.querySelector('#' + trigger.dataset.openDialog)
     if (!dialog || typeof dialog.showModal !== 'function') return

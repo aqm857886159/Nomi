@@ -55,9 +55,14 @@ function renderFilm(content, shared, locale, poster, fileExists) {
   const bar = hasFilm
     ? `<div class="film-bar" data-film-bar><span class="film-bar-meta">${escapeText(content.hero.filmMetaBadge)}</span><a class="film-direct" href="${escapeAttr(film)}">${escapeText(content.hero.filmDirect)}</a></div>`
     : ''
+  // 活演示：真实的 Nomi 画布（生产组件 + 应用自带示例项目），构建产物在 /assets/demo/（嵌入件，和它替掉的视频一样算素材，不算页面）。产物不在就不挂，只留海报和整片。
+  const liveDemoSrc = '/assets/demo/site-demo.html'
+  const liveDemo = fileExists(liveDemoSrc)
+    ? ` data-live-demo="${escapeAttr(`${liveDemoSrc}?lang=${locale === 'en' ? 'en' : 'zh'}&scheme=dark`)}" data-live-demo-title="${escapeAttr(content.hero.liveDemoTitle)}"`
+    : ''
   return `<section class="film-slot" id="film" aria-label="${escapeAttr(content.hero.filmLabel)}">
   <div class="wrap">
-    <div class="film-frame" data-film-frame>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>${bar}
+    <div class="film-frame" data-film-frame${liveDemo}>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>${bar}
   </div>
 </section>`
 }

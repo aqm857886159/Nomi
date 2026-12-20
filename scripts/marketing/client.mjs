@@ -27,8 +27,12 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
   const filmLoop = filmFrame?.querySelector('video[data-film-loop]')
   const filmPlay = filmFrame?.querySelector('[data-film-play]')
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  // 活演示只在宽屏挂（手机上 16:9 的框只有两百来像素高，画布点不动）；省流量模式不挂。挂了就不再下循环底片。
+  const liveDemoSrc = filmFrame?.dataset.liveDemo
+  const wantLiveDemo = Boolean(liveDemoSrc) && !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches && 'IntersectionObserver' in window
   const openFilm = (focusPlayer) => {
     if (!filmFrame || !filmPlay || filmFrame.querySelector('video.film-video')) return
+    filmFrame.querySelector('iframe.film-live')?.remove()
     const player = document.createElement('video')
     player.className = 'film-video'
     player.src = filmPlay.getAttribute('href')
@@ -50,7 +54,7 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
     const scrollTarget = document.getElementById('film') || filmFrame
     requestAnimationFrame(() => scrollTarget.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' }))
     openFilm(false)
-  } else if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
+  } else if (filmLoop && !wantLiveDemo && !reduceMotion && !navigator.connection?.saveData) {
     const startLoop = () => {
       filmLoop.preload = 'auto'
       filmLoop.addEventListener('playing', () => filmLoop.classList.add('playing'), { once: true })
@@ -63,6 +67,37 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
     event.preventDefault()
     openFilm(true)
   })
+
+  // 宣传片位的活演示：整页加载完、框滚进眼前才挂 iframe（海报一直是首屏那张图）；准备好了再淡入盖住海报。
+  // 滚出视口就让它暂停轨迹，回来再继续；演示里点「下载 Nomi」走页面自己的下载按钮。
+  if (filmFrame && wantLiveDemo && !wantFilm) {
+    let liveFrame = null
+    const tellDemo = (cmd) => liveFrame?.contentWindow?.postMessage({ type: 'nomi-demo', cmd }, location.origin)
+    window.addEventListener('message', (event) => {
+      if (event.origin !== location.origin || !liveFrame || event.source !== liveFrame.contentWindow || event.data?.type !== 'nomi-demo') return
+      if (event.data.event === 'ready') {
+        liveFrame.classList.add('ready')
+        filmLoop?.remove()
+        filmPlay?.remove()
+      }
+      if (event.data.event === 'download') document.querySelector('[data-download-nomi]')?.click()
+    })
+    const liveObserver = new IntersectionObserver((entries) => {
+      const visible = entries.some((entry) => entry.isIntersecting)
+      if (visible && !liveFrame && !filmFrame.querySelector('video.film-video')) {
+        liveFrame = document.createElement('iframe')
+        liveFrame.className = 'film-live'
+        liveFrame.src = liveDemoSrc
+        liveFrame.title = filmFrame.dataset.liveDemoTitle || ''
+        filmFrame.append(liveFrame)
+      } else {
+        tellDemo(visible ? 'resume' : 'pause')
+      }
+    }, { threshold: 0.35 })
+    const watchLiveDemo = () => liveObserver.observe(filmFrame)
+    if (document.readyState === 'complete') watchLiveDemo()
+    else window.addEventListener('load', watchLiveDemo, { once: true })
+  }
   document.querySelectorAll('[data-open-dialog]').forEach((trigger) => trigger.addEventListener('click', (event) => {
     const dialog = document.querySelector('#' + trigger.dataset.openDialog)
     if (!dialog || typeof dialog.showModal !== 'function') return
