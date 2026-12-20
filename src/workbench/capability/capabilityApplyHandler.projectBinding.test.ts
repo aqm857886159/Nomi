@@ -8,7 +8,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
+import { exportTimelineToWebm } from '../export/timelineWebmExport'
 import { handleCapabilityApply } from './capabilityApplyHandler'
+
+vi.mock('../export/timelineWebmExport', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../export/timelineWebmExport')>(),
+  exportTimelineToWebm: vi.fn(),
+}))
 
 vi.mock('../timeline/agent/phase4CapabilityTargets', () => ({
   executeAssetReadTarget: vi.fn(async (request: { projectId?: string; input?: unknown }) => ({ forwardedProjectId: request.projectId ?? null, forwardedInput: request.input })),
@@ -55,6 +61,10 @@ describe('MCP lease project binding at the renderer capability boundary', () => 
     [{ operation: 'search_media', limit: 5 }, { operation: 'search_media', query: '', limit: 5 }],
     [{ operation: 'get_media', assetId: 'asset-1' }, { operation: 'get_media', assetId: 'asset-1' }],
     [{ operation: 'read_waveform', assetId: 'asset-1', buckets: 8 }, { operation: 'read_waveform', assetId: 'asset-1', buckets: 8 }],
+    [{ operation: 'read_waveform', assetId: 'a', startSeconds: 0, endSeconds: 2, query: 'ignored' },
+      { operation: 'read_waveform', assetId: 'a', startSeconds: 0, endSeconds: 2 }],
+    [{ operation: 'inspect_source_range', assetId: 'a', startFrame: 0, endFrame: 30, buckets: 3 },
+      { operation: 'inspect_source_range', assetId: 'a', startFrame: 0, endFrame: 30 }],
   ])('builds a strict semantic asset.read input from the transport payload (%o)', async (payload, expected) => {
     await openProject('project-P')
     const result = await handleCapabilityApply('asset.read', {
@@ -87,6 +97,46 @@ describe('MCP lease project binding at the renderer capability boundary', () => 
     await expect(handleCapabilityApply('timeline.write', {
       projectId: 'project-P', operation: 'apply', plan: { planId: 'plan-1', baseRevision: 'rev-1' },
     })).resolves.toEqual({ applied: true })
-    expect(executeTimelineWriteTarget).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-P' }))
+    expect(executeTimelineWriteTarget).toHaveBeenCalledWith(expect.objectContaining({
+      projectId: 'project-P',
+      input: { operation: 'apply_edit_plan', planId: 'plan-1', baseRevision: 'rev-1' },
+      preconditions: { timeline: { revision: 'rev-1' } },
+      receiptProposalId: 'mcp-edit:renderer', approvalId: 'mcp-host:renderer', actionHash: 'mcp-action:renderer',
+    }))
+  })
+
+  it('keeps preview read-only and binds undo to the expected revision and original session', async () => {
+    await openProject('project-P')
+    const plan = { planId: 'plan-1', baseRevision: 'old' }
+    await handleCapabilityApply('timeline.write', { projectId: 'project-P', operation: 'preview', plan })
+    expect(executeTimelineReadTarget).toHaveBeenCalledWith({ operation: 'propose_edit_plan', ...plan })
+    expect(executeTimelineWriteTarget).not.toHaveBeenCalled()
+
+    await handleCapabilityApply('timeline.write', {
+      projectId: 'project-P', operation: 'undo', plan, expectedRevision: 'new', undoToken: 'token', reason: 'revise',
+      receiptProposalId: 'proposal', approvalId: 'approval', actionHash: 'hash',
+    })
+    const [request] = vi.mocked(executeTimelineWriteTarget).mock.calls[0]!
+    expect(request).toMatchObject({
+      input: { operation: 'undo_timeline_edit', expectedRevision: 'new', undoToken: 'token', reason: 'revise' },
+      preconditions: { timeline: { revision: 'new' } },
+      receiptProposalId: 'proposal', approvalId: 'approval', actionHash: 'hash',
+    })
+    expect(request.assertCurrent).not.toThrow()
+    await openProject('project-Q')
+    expect(request.assertCurrent).toThrow('surface_port_stale')
+  })
+
+  it('checks film readiness for both production exports and captures bytes only on request', async () => {
+    await openProject('project-P')
+    for (const op of ['production.export', 'production.capture-export']) {
+      await expect(handleCapabilityApply(op, { runId: 'run-1' })).rejects.toThrow('durationFrames')
+    }
+    const { manifest } = await handleCapabilityApply('production.export', {}) as { manifest: { profile: { width: number } } }
+    expect(exportTimelineToWebm).not.toHaveBeenCalled()
+    const bytes = new Uint8Array([1, 2, 3])
+    vi.mocked(exportTimelineToWebm).mockResolvedValueOnce(new Blob([bytes]))
+    await expect(handleCapabilityApply('production.capture-export', {})).resolves.toEqual({ webmBytes: bytes.buffer })
+    expect(exportTimelineToWebm).toHaveBeenCalledWith(expect.objectContaining({ width: manifest.profile.width, autoDownload: false }))
   })
 })

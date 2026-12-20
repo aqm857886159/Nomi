@@ -16,11 +16,12 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import ts from 'typescript'
 
 import { checkSuppressionContracts, pushApprovals, SUPPRESSIONS_FILE } from './lib/coordApprovals.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const LINTABLE = /\.(?:tsx?|jsx?|[cm]js)$/
+const LINTABLE = /\.(?:tsx?|jsx?|[cm][jt]s)$/
 const PRUNE_COMMAND = 'pnpm exec eslint --prune-suppressions'
 
 function git(args) {
@@ -57,6 +58,51 @@ export function evaluateSuppressionGrowth(baseSuppressions, headSuppressions, ap
 export function judgeSuppressionGrowth(baseSuppressions, headSuppressions, approvals = null) {
   const verdict = evaluateSuppressionGrowth(baseSuppressions, headSuppressions, approvals)
   return verdict.ok ? [] : verdict.lines
+}
+
+// ESLint 的文件 × 规则计数认不出同文件里「旧函数降到 50、新函数升到 51」。
+// 只给 ESLint 已报的超限点定位，复杂度仍全由原生规则算。用声明路径而非行号，允许移动和减枝。
+function complexityOwners(result, violations) {
+  const source = ts.createSourceFile(result.filePath, result.source, ts.ScriptTarget.Latest)
+  const positions = violations.map(({ line, column }) => source.getPositionOfLineAndCharacter(line - 1, column - 1))
+  const owners = positions.map(() => '')
+  const anonymous = new Map()
+  function visit(node, scope) {
+    if (node.name) scope += '/' + node.name.getText(source)
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression
+      if (ts.isIdentifier(callee)) scope += '/' + callee.text + '()'
+      if (ts.isPropertyAccessExpression(callee)) scope += '/' + callee.name.text + '()'
+    }
+    if (ts.isFunctionLike(node) && node.body) {
+      if (!node.name) {
+        const index = (anonymous.get(scope) ?? 0) + 1
+        anonymous.set(scope, index)
+        scope += '#' + index
+      }
+      for (const [i, position] of positions.entries()) {
+        if (node.pos <= position && position < node.end) owners[i] = scope
+      }
+    }
+    ts.forEachChild(node, (child) => visit(child, scope))
+  }
+  visit(source, '')
+  return owners
+}
+
+export function judgeComplexityReplacements(file, base, head) {
+  const complexity = (message) => message.ruleId === 'complexity'
+  const frozen = head.suppressedMessages.filter(complexity)
+  if (!frozen.length) return []
+  if (frozen.some((message) => message.suppressions.some(({ kind }) => kind === 'directive'))) {
+    return [`✖ ${file}：不能用 eslint-disable 跳过 complexity，请拆分超限函数`]
+  }
+  const previous = base?.source ? [...base.messages, ...base.suppressedMessages].filter(complexity) : []
+  const owners = new Set(previous.length ? complexityOwners(base, previous) : [])
+  const current = complexityOwners(head, frozen)
+  return frozen.flatMap((message, i) => current[i] && owners.delete(current[i])
+    ? []
+    : [`✖ ${file}：新增超限函数不能占用旧函数的冻结数\n    ${describe(message)}`])
 }
 
 /** 纯函数：文件里实际被抑制的条数 < 冻结条数 = 存量变少了但没收紧（CLI 判 unused suppressions，退出码 2）。 */
@@ -133,7 +179,7 @@ export async function main() {
   }
   const headResults = await eslint.lintFiles(lintable.map((file) => file.path))
   const relative = (result) => path.relative(repoRoot, result.filePath).split(path.sep).join('/')
-  const byFile = new Map(headResults.map((result) => [relative(result), result.messages]))
+  const byFile = new Map(headResults.map((result) => [relative(result), result]))
   // 被批量抑制的条数（suppressions 里 kind === 'file'；行内 eslint-disable 是 'directive'，不算）。
   const suppressedByFile = new Map(headResults.map((result) => {
     const counts = {}
@@ -143,22 +189,25 @@ export async function main() {
     return [relative(result), counts]
   }))
   const entries = []
+  const replacements = []
   for (const file of lintable) {
-    const head = byFile.get(file.path) ?? []
-    let base_ = []
+    const head = byFile.get(file.path)
+    let baseResult
     if (file.status !== 'A') {
       let text = null
       try { text = git(['show', `${base}:${file.path}`]) } catch { text = null }
       if (text !== null) {
         const [result] = await eslint.lintText(text, { filePath: path.join(repoRoot, file.path) })
-        base_ = result?.messages ?? []
+        baseResult = result
       }
     }
-    entries.push({ file: file.path, head, base: base_ })
+    if (head) replacements.push(...judgeComplexityReplacements(file.path, baseResult, head))
+    entries.push({ file: file.path, head: head?.messages ?? [], base: baseResult?.messages ?? [] })
   }
   const problems = [
     ...judgeLint(entries, headSuppressions),
-    ...judgeUnprunedSuppressions(lintable.map((file) => ({ file: file.path, suppressedByRule: suppressedByFile.get(file.path), head: byFile.get(file.path) ?? [] })), headSuppressions),
+    ...judgeUnprunedSuppressions(entries.map((entry) => ({ ...entry, suppressedByRule: suppressedByFile.get(entry.file) })), headSuppressions),
+    ...replacements,
     ...growth,
   ]
   if (problems.length) {

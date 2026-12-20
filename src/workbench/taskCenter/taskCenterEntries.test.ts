@@ -250,6 +250,28 @@ describe('settled attempts retain their own outcome during regeneration', () => 
 describe('出高清那一行按样片号认（D-1126-sd-hd-retry-route）', () => {
   const HOUR = 3_600_000
   const T0 = 1_800_000_000_000
+
+  it('同一笔运行从队列切到持久化记录后，仍以运行进度为准，且只有最新一笔能中断', () => {
+    const nodes = [node('local', {
+      status: 'running',
+      progress: { taskId: LOCAL_JOB, cancel: { via: 'local-job', jobId: LOCAL_JOB }, report: { percent: 80, updatedAt: T0 }, updatedAt: T0 },
+      runs: [
+        { id: 'current', status: 'running', startedAt: T0, updatedAt: T0, progress: { report: { percent: 40, updatedAt: T0 }, updatedAt: T0 } },
+        { id: 'older', status: 'running', startedAt: T0 - 500, updatedAt: T0 - 500 },
+      ],
+    })]
+    const live = entry({ nodeId: 'local', state: 'running', startedAt: T0 })
+    for (const entries of [[live], []]) {
+      const view = buildTaskCenterView({ entries, batches, nodes, fallbackTitle: 'Shot', now: T0 + 1000 })
+      expect(view.rows).toHaveLength(1)
+      expect(view.rows[0]).toMatchObject({
+        id: entries.length ? live.id : 'run:current', percent: 40, elapsedMs: 1000, cancel: 'interrupt',
+        action: { kind: 'interrupt_generation', nodeId: 'local' }, attemptCount: 2,
+        historyAttempts: [{ id: 'run:older', action: null }],
+      })
+      expect(view.summary).toMatchObject({ running: 1, overallProgressPercent: 40 })
+    }
+  })
   const sample = {
     id: 's1', type: 'video', url: 'nomi-local://asset/p/s1.mp4', taskId: 'draft-1', model: 'doubao-seedance-2.5-sample', createdAt: T0,
     provenance: { provider: 'apimart', timestamp: T0, params: { extras: { archetype: { id: 'seedance-2.5-apimart-sample', modeId: 'text_to_video' }, modelKey: 'doubao-seedance-2.5-sample', modelVendor: 'apimart' } } },

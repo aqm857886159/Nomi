@@ -1,0 +1,153 @@
+import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
+import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { useWorkbenchStore } from '../workbenchStore'
+import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
+import { createTimelineExportManifest } from '../export/exportApi'
+import { exportTimelineToWebm } from '../export/timelineWebmExport'
+import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/agent/shotVerify'
+import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
+import { assertDraftFilmReady, draftFilmTimelineFromState } from '../preview/timelineSubtitleTransitionContract'
+import { storyboardPlanToCreateNodesArgs } from '../generationCanvas/agent/storyboardPlan'
+import { projectPlanShotsOntoCreatedNodes } from '../creation/storyboard/exec/storyboardProjection'
+import { parseStoryboardPlan } from '../generationCanvas/agent/storyboardPlanSchema'
+import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../generationCanvas/agent/availableModels'
+import { applyCanvasToolCall, resolveCanvasToolNodeId } from '../generationCanvas/agent/applyCanvasToolCall'
+import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
+
+function shotNodeIdsOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.trim().length > 0) : []
+}
+
+/** W1.5 路径②审片：复用 verifyShotsAndReport 并将三态报告原样回传（passed / flagged / unverified）。 */
+export async function verifyShotsForProduction(ids: unknown, loaded: ProjectExecutionContext | null): Promise<unknown> {
+  const shotNodeIds = shotNodeIdsOf(ids)
+  if (!isShotVerifyEnabled()) return { skipped: true, skipReason: '画面审片已在设置中关闭' }
+  if (!loaded) return { skipped: true, skipReason: '当前项目里找不到本次生成的镜头节点' }
+  const nodes = useGenerationCanvasStore.getState().nodes
+  const knownNodeIds = new Set(nodes.map((node) => node.id))
+  const reviewedShotIds = shotNodeIds.filter((id) => knownNodeIds.has(id))
+  if (reviewedShotIds.length === 0) return { skipped: true, skipReason: '当前项目里找不到本次生成的镜头节点' }
+  const report = await verifyShotsAndReport(reviewedShotIds, loaded)
+  const titleByShotId = new Map(useGenerationCanvasStore.getState().nodes.map((node) => [node.id, node.title || '']))
+  return { reviewedShotIds, verdicts: mapShotVerifyReportToProductionVerdicts(reviewedShotIds, report.shotOutcomes, titleByShotId) }
+}
+
+function createdNodeMap(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+  const ids: Record<string, string> = {}
+  for (const [clientId, nodeId] of Object.entries(value)) {
+    if (typeof nodeId === 'string' && nodeId.trim()) ids[clientId] = nodeId
+  }
+  return ids
+}
+
+// External MCP and the in-app StoryboardPlanEditor deliberately share
+// this callable path: parse the approved IR, convert it to the canonical
+// create_canvas_nodes payload, then let applyCanvasToolCall perform the
+// real Zustand mutation/edge wiring/layout. The service performs all
+// project/run/version/provenance checks before this operation is reached.
+export async function materializeProductionStoryboard(data: Record<string, unknown>) {
+  const plan = parseStoryboardPlan(data.plan)
+  const materializationOperationId =
+    typeof data.materializationOperationId === 'string' &&
+    /^[A-Za-z0-9._:-]{1,240}$/.test(data.materializationOperationId)
+      ? data.materializationOperationId
+      : undefined
+  const [imageDefault, videoDefault] = await Promise.all([
+    resolveStoryboardImageDefault(),
+    resolveStoryboardVideoDefault(),
+  ])
+  const args = storyboardPlanToCreateNodesArgs(plan, {
+    ...(imageDefault.modelKey ? { defaultImageModelKey: imageDefault.modelKey } : {}),
+    ...(imageDefault.modelVendor ? { defaultImageModelVendor: imageDefault.modelVendor } : {}),
+    ...(imageDefault.modeId ? { defaultImageModeId: imageDefault.modeId } : {}),
+    ...(imageDefault.refModeId ? { defaultImageRefModeId: imageDefault.refModeId } : {}),
+    ...(videoDefault.modelKey ? { defaultVideoModelKey: videoDefault.modelKey } : {}),
+    ...(videoDefault.modelVendor ? { defaultVideoModelVendor: videoDefault.modelVendor } : {}),
+    ...(videoDefault.modeId ? { defaultVideoModeId: videoDefault.modeId } : {}),
+    ...(materializationOperationId ? { materializationOperationId } : {}),
+  })
+  // 幂等归写边界所有（applyCanvasToolCall 的 create_canvas_nodes 认物化章）：进程在画布已提交、
+  // Production 合同还没挂上时挂掉，下一次重放会复用带章的旧节点而不是再建一份分镜。
+  // 这里**不再手写第二份去重**（P1）——边也一并由写边界解析，不需要另调 connect_nodes。
+  const applied = (await applyCanvasToolCall('create_canvas_nodes', args)) as {
+    createdNodeIds?: unknown
+    clientIdToNodeId?: unknown
+    connectedCount?: unknown
+  }
+  const clientIdToNodeId = createdNodeMap(applied?.clientIdToNodeId)
+  // 落地后按各镜当前模式投影「行上的提示词 + 参考图」进节点：与分镜表点生成同一个投影（对等测试 shotOutbound.parity）。
+  projectPlanShotsOntoCreatedNodes(plan, (id) => clientIdToNodeId[id] || resolveCanvasToolNodeId(id), useGenerationCanvasStore.getState())
+  const nodeById = new Map(useGenerationCanvasStore.getState().nodes.map((node) => [node.id, node]))
+  const bindings = args.nodes
+    .map((created) => {
+      const mapped = clientIdToNodeId[created.clientId]
+      const nodeId =
+        typeof mapped === 'string' && mapped.trim() ? mapped : resolveCanvasToolNodeId(created.clientId)
+      const node = nodeById.get(nodeId)
+      const meta = node?.meta as Record<string, unknown> | undefined
+      return {
+        nodeId,
+        stageId: 'generate',
+        provider:
+          typeof meta?.modelVendor === 'string'
+            ? meta.modelVendor
+            : typeof meta?.vendor === 'string'
+              ? meta.vendor
+              : '',
+        model: typeof meta?.modelKey === 'string' ? meta.modelKey : '',
+        ...(created.metadata ? { metadata: created.metadata } : {}),
+      }
+    })
+    .filter((binding) => binding.nodeId && binding.provider && binding.model)
+  return {
+    createdNodeIds: args.nodes
+      .map((created) => clientIdToNodeId[created.clientId])
+      .filter((value): value is string => typeof value === 'string' && Boolean(value.trim())),
+    connectedCount: typeof applied?.connectedCount === 'number' ? applied.connectedCount : 0,
+    bindings,
+  }
+}
+
+export async function arrangeProductionShots(ids: unknown) {
+  const shotNodeIds = shotNodeIdsOf(ids)
+  const result = await arrangeStoryboardToTimeline(shotNodeIds.length ? { nodeIds: shotNodeIds } : {})
+  if (result.scopeError) throw new Error(result.scopeError)
+  if (!result.ok && result.total === 0) throw new Error('没有可排片的镜头')
+  const timelineContract = draftFilmTimelineFromState(useWorkbenchStore.getState().timeline)
+  return {
+    arranged: result.sent.length,
+    total: result.total,
+    placed: result.sent.map((item) => ({ nodeId: item.nodeId, role: item.role, startFrame: item.startFrame })),
+    skipped: result.skipped,
+    timelineContract,
+  }
+}
+
+export async function exportProductionTimeline(projectId: string, runId: unknown, capture: boolean) {
+  const state = useWorkbenchStore.getState()
+  // Production Run exports are the final quality gate: a rough cut without
+  // captions or a complete shot sequence must stop with an actionable
+  // message instead of being reported as a finished film. Manual exports
+  // without a runId retain the existing flexible editor behavior.
+  if (typeof runId === 'string' && runId.trim()) {
+    assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
+  }
+  const aspectRatio = selectCompositionAspectRatio(state)
+  const { timeline, manifest } = createTimelineExportManifest({
+    projectId,
+    timeline: state.timeline,
+    aspectRatio,
+    resolution: selectCompositionResolution(state),
+    quality: selectCompositionQuality(state),
+    generationNodes: useGenerationCanvasStore.getState().nodes,
+  })
+  if (!capture) return { manifest }
+  const webm = await exportTimelineToWebm({
+    timeline,
+    aspectRatio,
+    width: manifest.profile.width,
+    autoDownload: false,
+  })
+  return { webmBytes: await webm.arrayBuffer() }
+}
