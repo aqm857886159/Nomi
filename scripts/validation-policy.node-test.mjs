@@ -618,7 +618,8 @@ test('telemetry and update PRs require the same blocking walks that Linux runs',
   for (const file of [
     'electron/telemetry/telemetryOutbox.ts', 'electron/settings/telemetryIpc.ts', 'electron/shared/contracts/trajectorySubmission.ts',
     'src/workbench/ai/v4/AgentPanelV4Consent.tsx', 'src/workbench/settings/TelemetrySection.tsx',
-    'electron/update/updateReminderStore.ts', 'electron/shared/releaseNotesDigest.ts', 'src/ui/app-shell/UpdatedCard.tsx',
+    'electron/update/updateReminderStore.ts', 'electron/shared/releaseNotesDigest.ts', 'src/ui/app-shell/WhatsNewDialog.tsx',
+    'src/ui/app-shell/ReleaseShowcaseView.tsx', 'electron/shared/releaseShowcase.ts',
   ]) {
     const { categories } = inferRoutes([{ path: file, status: 'M' }])
     const evidence = requiredEvidence(categories.map(({ id }) => id)).find(({ id }) => id === 'disclosure-walks')

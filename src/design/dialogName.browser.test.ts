@@ -32,6 +32,7 @@ import { DesignModal } from './src/design/overlays';
 import { SkillDetail } from './src/workbench/skillLibrary/SkillDetail';
 import { SpendConfirmDialog } from './src/workbench/generationCanvas/spend/SpendConfirmDialog';
 import { useSpendConfirmStore } from './src/workbench/generationCanvas/spend/spendConfirm';
+import { showcaseFromVersionNotes } from './electron/shared/releaseShowcase'
 import { UpdateDialogCard } from './src/ui/app-shell/UpdateDialog';
 const nop = () => undefined;
 const skill = { id: 'skill:name-census', title: ${JSON.stringify(SKILL_TITLE)}, description: 'Cut on action, keep the axis.', source: 'https://example.com/skill',
@@ -44,7 +45,7 @@ function Scene({ scene }) {
   if (scene === 'slot') return <DesignModal opened onClose={nop} title="Slot title"
     header={(title) => <span className="flex items-center gap-2"><span aria-hidden="true">*</span><span>{title}<span>Subtitle beside the name</span></span></span>}><p>Body</p></DesignModal>;
   if (scene === 'skill') return <SkillDetail entry={skill} onClose={nop} onAddToChat={nop} onExport={nop} onDelete={nop} />;
-  if (scene === 'update') return <UpdateDialogCard view="available" version="0.25.0" digest={digest} releaseUrl={null} canAutoInstall onClose={nop} />;
+  if (scene === 'update') return <UpdateDialogCard view="available" showcase={showcaseFromVersionNotes({ version: '0.25.0', zh: digest, en: digest, platforms: null })} releaseUrl={null} canAutoInstall onClose={nop} />;
   if (scene.startsWith('spend-')) return <SpendConfirmDialog />;
   if (scene === 'nameless') return <div role="dialog" aria-modal="true"><p>No name at all</p></div>;
   return null;

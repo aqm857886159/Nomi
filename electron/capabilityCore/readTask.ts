@@ -15,9 +15,9 @@ import { isTerminalTaskStatus } from "../shared/taskStatus";
 import { redactAdapterSecrets, sanitizedAdapterJson } from "../providerAdapter/redaction";
 
 /** 单次查询的上限：留足余量给宿主的 60 秒工具超时。 */
-export const READ_TASK_QUERY_BUDGET_MS = 20_000;
+const READ_TASK_QUERY_BUDGET_MS = 20_000;
 
-export type ReadTaskState = "queued" | "processing" | "succeeded" | "failed" | "unknown_task" | "not_tracked" | "query_failed";
+type ReadTaskState = "queued" | "processing" | "succeeded" | "failed" | "unknown_task" | "not_tracked" | "query_failed";
 
 export type ReadTaskResult = {
   taskId: string;

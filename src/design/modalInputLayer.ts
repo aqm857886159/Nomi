@@ -46,14 +46,8 @@ const openedListeners = new Set<(covers: Element | null) => void>()
 const changeListeners = new Set<() => void>()
 let installedOnDocument: Document | null = null
 
-function notifyLayersChanged(): void {
-  for (const listener of [...changeListeners]) listener()
-}
-
-function subscribeLayersChanged(listener: () => void): () => void {
-  changeListeners.add(listener)
-  return () => { changeListeners.delete(listener) }
-}
+function notifyLayersChanged(): void { for (const listener of [...changeListeners]) listener() }
+function subscribeLayersChanged(listener: () => void): () => void { changeListeners.add(listener); return () => { changeListeners.delete(listener) } }
 
 /** 正在派发的事件：派发器自己记的（React 定更新优先级读的也是它），提交发生在派发途中的微任务里，所以这时还读得到。 */
 const dispatchingEvent = (): Event | null => (typeof window === 'undefined' ? null : window.event ?? null)
@@ -137,6 +131,8 @@ function pushLayer(
   }
 }
 
+const layerCovers = (layer: ModalInputLayer, target: Element | null): boolean => !layer.covers || Boolean(target && layer.covers.contains(target))
+
 export function openModalInputLayer(
   covers: Element | null = null,
   handlers?: ModalInputLayerHandlers,
@@ -155,7 +151,7 @@ export function openModalEscapeHandler(handlers: ModalInputLayerHandlers): Modal
 
 /** 这个元素现在是不是被某个开着的模态盖住了。 */
 export function modalInputLayerCovers(element: Element): boolean {
-  return liveLayers().some((layer) => layer.blocksInput && (!layer.covers || layer.covers.contains(element)))
+  return liveLayers().some((layer) => layer.blocksInput && layerCovers(layer, element))
 }
 
 /**
@@ -166,11 +162,13 @@ export function modalInputLayerCovers(element: Element): boolean {
  * 层一关就不算，不等上面那一拍：那一拍是让同一个按键别再落到下面；inert 要在关的那一刻摘，关闭只通知这一次。
  */
 export function useRegionCoveredByModalInputLayer(region: Element | null): boolean {
-  const covered = (): boolean => {
-    if (!region) return false
-    const target: Element = region
-    return layers.some((layer) => layer.blocksInput && !layer.closedDuring && layer.covers !== null && layer.covers.contains(target))
-  }
+  const covered = (): boolean => Boolean(region) && layers.some((layer) => layer.blocksInput && !layer.closedDuring && layer.covers !== null && layerCovers(layer, region))
+  return React.useSyncExternalStore(subscribeLayersChanged, covered, covered)
+}
+
+/** 响应式覆盖判定（整窗层或区域层盖住 target 即为真；target 为 null 仍响应整窗层），供需要解绑监听的原语用。 */
+export function useModalInputLayerCovers(target: Element | null): boolean {
+  const covered = (): boolean => layers.some((layer) => layer.blocksInput && !layer.closedDuring && layerCovers(layer, target))
   return React.useSyncExternalStore(subscribeLayersChanged, covered, covered)
 }
 
