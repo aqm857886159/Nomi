@@ -4,10 +4,7 @@
  * [POS]: 导演台锚定浮层。Portal 脱离分栏裁切，FloatingTree 让嵌套菜单逐层关闭。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import {
-  flip, FloatingNode, FloatingPortal, FloatingTree, offset, shift, size,
-  useDismiss, useFloating, useFloatingNodeId, useFloatingParentNodeId, useInteractions,
-} from '@floating-ui/react'
+import { flip, FloatingNode, FloatingPortal, FloatingTree, offset, shift, size, useDismiss, useFloating, useFloatingNodeId, useFloatingParentNodeId, useInteractions } from '@floating-ui/react'
 import React, { type JSX } from 'react'
 import { trackAnchoredPopover } from '../../../../../design/AnchoredPopover'
 import { modalInputLayerCovers, useModalInputLayerCovers } from '../../../../../design/modalInputLayer'
