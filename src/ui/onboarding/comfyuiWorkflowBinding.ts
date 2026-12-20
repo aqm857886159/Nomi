@@ -21,7 +21,7 @@ export type WorkflowParam = {
   type: WorkflowParamType
   default: string | number | boolean
 }
-export type NumericParam = { nodeId: string; inputKey: string; paramKey: string; label: string; default: number }
+type NumericParam = { nodeId: string; inputKey: string; paramKey: string; label: string; default: number }
 
 /** ⚠️ electron/catalog/comfyuiWorkflowImport.ts 里 WorkflowBinding 的**渲染层镜像**（IPC 两侧各一份，
  *  改一侧必须同步另一侧——3D 产物那次就是只改了后端，这里的 outputKind 还停在 image|video）。 */
@@ -128,18 +128,18 @@ export function mediaBindingsFromAnalysis(analysis: WorkflowAnalysis): WorkflowI
   })
 }
 
-export function inferParamType(value: WorkflowCandidate['value']): WorkflowParamType {
+function inferParamType(value: WorkflowCandidate['value']): WorkflowParamType {
   if (typeof value === 'number') return 'number'
   if (typeof value === 'boolean') return 'boolean'
   return 'text'
 }
 
-export function sanitizeParamKey(raw: string, fallback: string): string {
+function sanitizeParamKey(raw: string, fallback: string): string {
   const cleaned = raw.trim().replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
   return cleaned || fallback
 }
 
-export function fallbackParamLabel(candidate: Pick<WorkflowCandidate, 'title' | 'inputKey' | 'nodeId'>): string {
+function fallbackParamLabel(candidate: Pick<WorkflowCandidate, 'title' | 'inputKey' | 'nodeId'>): string {
   return candidate.title?.trim() || `${candidate.inputKey} #${candidate.nodeId}`
 }
 
@@ -196,7 +196,7 @@ export function paramKeyProblem(params: readonly WorkflowParam[], images: readon
 }
 
 /** 全部标量 widget 候选（新版分析给 widgetInputs，老版只有 numericInputs）。 */
-export function allWidgetInputs(analysis: WorkflowAnalysis | null): WorkflowCandidate[] {
+function allWidgetInputs(analysis: WorkflowAnalysis | null): WorkflowCandidate[] {
   if (!analysis) return []
   return analysis.widgetInputs?.length ? analysis.widgetInputs : analysis.numericInputs
 }

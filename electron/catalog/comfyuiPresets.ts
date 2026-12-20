@@ -14,7 +14,7 @@
 import { NUMERIC_LABEL, type WorkflowBinding } from "./comfyuiWorkflowImport";
 import { COMFY_NEGATIVE_LABEL } from "./comfyuiLocal";
 
-export type ComfyPresetModelFile = {
+type ComfyPresetModelFile = {
   /** ComfyUI 里的文件名（= 图中 combo 值，缺件对账的对账键）。 */
   file: string;
   /** 相对 ComfyUI/models/ 的目标目录。 */

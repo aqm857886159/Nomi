@@ -321,7 +321,7 @@ test('答上了的 ask_user 以成功形状回给模型，正文就是他的原�
     assert.equal(result.isError, false, '「他答上了」不是一次工具失败——错误形状会让模型重试、进熔断、向用户报「出错了」');
     assert.equal(result.text, ANSWERS[index], '正文一字不改就是他的原话');
   }
-  // 熔断计数不动的机器形式：阈值是 3（`LANE_REPEATED_FAILURE_BLOCK`）。旧行为下第三次提问会被
+  // 熔断计数不动的机器形式：阈值是 `LANE_PROGRESSIVE_FAILURE_BLOCK`。旧行为下第三次提问会被
   // 宿主自己拦下来，模型读到的是「ask_user has failed 3 times in a row since it last succeeded」。
   assert.ok(!results.some((result) => /failed 3 times in a row|tool_retry_stopped/.test(result.text)),
     '连答三次，没有一次被熔断拦下');

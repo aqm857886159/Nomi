@@ -40,7 +40,7 @@ export type SelectOption = string | {
   priceLabel?: string
 }
 
-export type DurationOption = string | {
+type DurationOption = string | {
   value: string | number
   label: string
   priceLabel?: string
@@ -62,11 +62,6 @@ export type DynamicParameterControl = ModelParameterControl & {
 }
 
 export type DynamicModelControl = DynamicParameterControl | DynamicCatalogControl
-
-export type FrameSlotLabels = {
-  firstFrame: string
-  lastFrame: string
-}
 
 /**
  * 这个模型是不是「用户导入的 ComfyUI 工作流」。
@@ -279,10 +274,6 @@ export function assetUrl(asset: WorkbenchAssetDto): string {
   const imageUrl = typeof data.imageUrl === 'string' ? data.imageUrl.trim() : ''
   if (imageUrl) return imageUrl
   return typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : ''
-}
-
-export function optionKey(option: SelectOption): string {
-  return typeof option === 'string' ? option || 'auto' : String(option.value)
 }
 
 export function optionValue(option: SelectOption): string {

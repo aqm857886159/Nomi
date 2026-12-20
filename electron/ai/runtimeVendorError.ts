@@ -20,7 +20,7 @@ import type { ModelCallAttempt } from './modelCallFetch';
  * JSON 取消息字段（统一复用 jsonUtils.pickUpstreamMessage，不再维护私有副本），纯文本取片段。网页只保留在传输诊断中。
  * 中转常把真原因（如「官方算力限制，请等待一段时间后再进行使用」）只放在 body 里，状态行只有一句裸状态文本。
  */
-export function upstreamMessageFromBody(body: string): string {
+function upstreamMessageFromBody(body: string): string {
   const trimmed = body.trim();
   if (!trimmed) return '';
   try {

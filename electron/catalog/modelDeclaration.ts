@@ -1,20 +1,15 @@
 import { isJsonRecord } from "../jsonUtils";
 import type { NomiModelConfig } from "../shared/agentLane/laneModelConfig";
-import {
-  GENERATED_THINKING_LEVELS,
-  type CapabilityFlag,
-  type ThinkingLevel,
-  type ThinkingLevelMap,
-} from "../shared/modelFacts.generated";
+import { GENERATED_THINKING_LEVELS, type ThinkingLevelMap } from "../shared/modelFacts.generated";
 
-export type { CapabilityFlag, ThinkingLevel, ThinkingLevelMap };
+
 
 /**
  * 一行文本模型在 `model.meta` 里的能力声明（设计卡 docs/plan/2026-11-22-model-meta-declaration.md）。
  * Agent 文本请求走哪条协议、会不会推理、能收哪些输入、请求体要固定哪几格，全从这里读——运行时不再按模型名猜。
  * 推理三格（`reasoning` / `thinkingLevelMap` / `compat`）就是 pi 的 Model 上那三格的形状，原样递给 pi。
  */
-export type ModelInputModality = "pdf" | "audio" | "video";
+type ModelInputModality = "pdf" | "audio" | "video";
 /** 白名单：只收这几个键。`enable_thinking` 本质是推理开关，开档位那一刀并进推理声明。 */
 export type ModelRequestBodyOverrides = { temperature?: number; enable_thinking?: boolean };
 export type ModelDeclaration = {

@@ -12,7 +12,7 @@ export type FramesToVideoArgsInput = {
   fps: number;
 };
 
-export function assertPositiveFiniteNumber(value: number, name: string): void {
+function assertPositiveFiniteNumber(value: number, name: string): void {
   if (!Number.isFinite(value) || value <= 0) {
     throw new Error(`Invalid frames-to-video ${name}: ${value}`);
   }

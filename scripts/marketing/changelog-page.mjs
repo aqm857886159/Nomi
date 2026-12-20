@@ -275,7 +275,6 @@ const zhCN = {
   fullNotes: '看这一版完整说明 →',
   githubRelease: 'GitHub 发布页 ↗',
   earlierTitle: (count) => `更早 ${count} 个版本`,
-  earlierDesc: '点击版本号查看该版完整发版说明，或直达 GitHub 发布页下载对应安装包。',
   archiveNotesLink: '完整说明 →',
   archiveReleaseLink: 'GitHub ↗',
 }
@@ -297,7 +296,6 @@ const english = {
   fullNotes: 'Read full notes →',
   githubRelease: 'GitHub release ↗',
   earlierTitle: (count) => `${count} earlier releases`,
-  earlierDesc: 'Earlier releases were published with Chinese release notes only. Open any release on GitHub for its full changelog and installers.',
   chineseOnlyBadge: 'Chinese notes only',
   archiveNotesLink: 'Notes (ZH) →',
   archiveReleaseLink: 'GitHub release ↗',
@@ -337,7 +335,7 @@ function renderEarlierList(entries, locale, page, repositoryUrl) {
     const tagUrl = `${repositoryUrl}/releases/tag/${entry.version}`
     const summary = locale === 'zh-CN'
       ? `<span class="cl-archive-title">${escapeText(entry.zh.title)}</span>`
-      : `<span class="cl-archive-note">${escapeText(page.chineseOnlyBadge)}</span>`
+      : `<span class="cl-archive-tag">${escapeText(page.chineseOnlyBadge)}</span>`
     return `<li class="cl-archive-row" id="${escapeAttr(entry.anchorId)}">
       <div class="cl-archive-main">
         <span class="cl-ver">${escapeText(entry.version)}</span>
@@ -353,7 +351,6 @@ function renderEarlierList(entries, locale, page, repositoryUrl) {
   return `<section class="cl-archive" id="earlier-releases" aria-labelledby="earlier-releases-title" data-board="changelog.earlier-archive">
   <div class="cl-archive-head">
     <h2 id="earlier-releases-title">${escapeText(page.earlierTitle(entries.length))}</h2>
-    <p>${escapeText(page.earlierDesc)}</p>
   </div>
   <ol class="cl-archive-list">${rows}</ol>
 </section>`
@@ -476,7 +473,7 @@ const changelogCss = `
 .cl-archive-row:last-child { border-bottom: 0; padding-bottom: 0; }
 .cl-archive-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; min-width: 0; flex: 1 1 280px; }
 .cl-archive-title { font-size: 15px; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
-.cl-archive-note {
+.cl-archive-tag {
   font-family: var(--font-mono); font-size: 12px; color: var(--ink-3);
   padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line);
 }

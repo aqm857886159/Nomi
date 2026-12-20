@@ -103,8 +103,6 @@ export function paramSeconds(bag: Readonly<Record<string, unknown>> | null | und
 
 // ── 声明门 ──
 
-/** 报文写法：声明门把规范数字串档换成数字时记下，出口按它编回去。没有 = 报文就是内部类型本身。 */
-export type ParamWireEncoding = "numeric-string";
 
 function hasOnlyCanonicalNumericStrings(options: readonly ModelParameterControlOption[]): boolean {
   return options.length > 0 && options.every((option) => isCanonicalNumericString(option.value));

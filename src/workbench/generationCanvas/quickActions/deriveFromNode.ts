@@ -147,7 +147,7 @@ export function findUpscaleModelOption(options: readonly ModelOption[]): ModelOp
 }
 
 /** 模型为「图层分离」挂了自定义调用脚本时，脚本只返回裸地址、带不回图层坐标与顺序，能力准入与发送口一致排除。 */
-export function hasLayerSplitCustomScript(option: Pick<ModelOption, 'customCallScriptModes'>): boolean {
+function hasLayerSplitCustomScript(option: Pick<ModelOption, 'customCallScriptModes'>): boolean {
   return Boolean(option.customCallScriptModes?.includes(LAYER_SPLIT_MODE_ID))
 }
 
@@ -156,7 +156,7 @@ export function hasLayerSplitCustomScript(option: Pick<ModelOption, 'customCallS
  * （与发送口同一句话，见 shared/modelArchetypes/modeForInputs.ts 的图层分离段）。渠道查不到（还没载 / 无 bridge）就当不能——
  * 入口点了要花一次钱，宁可说「没有」，也不派生出一个发出去只是普通改图的节点。
  */
-export function canLayerSplit(option: ModelOption, readMappings: VendorMappingsReader): boolean {
+function canLayerSplit(option: ModelOption, readMappings: VendorMappingsReader): boolean {
   const mode = layerSplitModeOf(resolveArchetypeForOption(option, { variantId: undefined, modelId: option.modelKey }))
   if (!mode || !option.vendor || hasLayerSplitCustomScript(option)) return false
   const wire = readModeChannelBody(option.vendor, option.modelKey || option.value, 'image_edit', mode.id, readMappings)

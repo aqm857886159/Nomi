@@ -26,7 +26,7 @@ import { comparableReferenceUrl } from "../catalog/outboundReferenceUrl";
 export type ExpectedMediaKind = "image" | "video" | "audio" | "model3d";
 
 /** 用了哪条规则取到地址：`contract` = 通道声明的位置；`generic:<路径>` = 通用规则在那个位置找到；`none` = 没取到。 */
-export type ResultReadRule = "contract" | `generic:${string}` | "none";
+type ResultReadRule = "contract" | `generic:${string}` | "none";
 
 /** 跨供应商中立的原生进度、结算成本、耗时与远端链接过期时间（毫秒）。 */
 export type TaskTelemetryFields = {
@@ -238,7 +238,7 @@ function normalizeEpochMs(value: number | undefined): number | undefined {
 }
 
 /** 唯一原生状态遥测与结算元数据读取：先按 mapping 声明键，再兜底标准 data.* 路径（兼容升级前已封存的旧回执）。 */
-export function readTaskTelemetry(response: unknown, responseMapping: JsonRecord | null): TaskTelemetryFields {
+function readTaskTelemetry(response: unknown, responseMapping: JsonRecord | null): TaskTelemetryFields {
   const rawProgress = readMappedOrFallbackNumber(response, responseMapping, "progress", ["data.progress"]);
   const progressPercent = rawProgress !== undefined && rawProgress >= 0 && rawProgress <= 100 ? rawProgress : undefined;
   const rawCredits = readMappedOrFallbackNumber(response, responseMapping, "credits_cost", ["data.credits_cost", "data.creditsConsumed"]);

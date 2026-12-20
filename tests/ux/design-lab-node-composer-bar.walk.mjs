@@ -18,32 +18,43 @@ import { walkDesignLabScreen } from './design-lab/walkScreen.mjs'
 import { expectAbsent, proveProbe } from './_assert.mjs'
 
 /**
- * v1.1 底栏必须是**一行三段**：
- *   ① 所有分段的中心 y 落在同一行内（换行 = 立刻拉开一整行高度）；
+ * v1.1 底栏是**三段**，一行放得下就一行：
+ *   ① 所有分段的中心 y 落在同一行内；只有底栏自己挑了「整组折行」（全收了一行还放不下，`data-node-composer-footer-wrapped`）
+ *      才许折，而且只折两行、生成钮在最后一行最右（D-1220-bar-wrap-full-name，2026-12-20 替换「单行不换行」的旧承诺：
+ *      旧承诺放不下时只能省略模型名）。浏览器自己折了、底栏却说没折 = 量具比浏览器乐观，红；
  *   ② 段序就是拍板那句话——模型/参数 → B 簇 → ×N/生成。
  * 顺序按 `data-bar-segment` 读，不按下标猜：中间夹着两根分隔线，下标会跟着分隔线一起飘。
  */
 // 数量（quantity）只在模型声明了数量参数时才有：段序是这四个的子序列，必有第一段与最后一段。
 const BAR_SEGMENT_ORDER = ['model-params', 'prompt-tools', 'quantity', 'generate']
 
-async function assertSingleRow(page, record, stateId) {
+async function assertBarRows(page, record, stateId) {
   const rows = await page.evaluate(() => {
     const bar = document.querySelector('.generation-canvas-v2-node__composer-card [data-node-composer-footer]')
     if (!bar) return null
     const segments = [...bar.querySelectorAll('[data-bar-segment]')]
-    const centers = segments.map((element) => {
-      const rect = element.getBoundingClientRect()
-      return rect.height > 0 ? rect.top + rect.height / 2 : null
-    }).filter((value) => value !== null)
+    const boxes = segments.map((element) => ({ name: element.getAttribute('data-bar-segment'), rect: element.getBoundingClientRect() })).filter(({ rect }) => rect.height > 0)
+    const centers = boxes.map(({ rect }) => rect.top + rect.height / 2)
+    const lines = []
+    for (const center of centers) if (!lines.some((y) => Math.abs(y - center) <= 8)) lines.push(center)
+    const generate = boxes.find(({ name }) => name === 'generate')?.rect
+    const generateCenter = generate ? generate.top + generate.height / 2 : null
     return {
       count: centers.length,
       spread: centers.length ? Math.max(...centers) - Math.min(...centers) : 0,
+      lines: lines.length,
+      wrapped: bar.getAttribute('data-node-composer-footer-wrapped') === 'true',
+      // 生成钮在最后一行、这一行里最右。
+      generateLastRight: generate ? generateCenter >= Math.max(...centers) - 8
+        && boxes.every(({ rect }) => Math.abs(rect.top + rect.height / 2 - generateCenter) > 8 || rect.right <= generate.right + 0.5) : true,
       segments: segments.map((element) => element.getAttribute('data-bar-segment')),
     }
   })
   if (!rows) { record(`${stateId} 找不到现役底栏 [data-node-composer-footer]`); return }
   if (rows.count < 3 || rows.count > 4) record(`${stateId} 底栏应有 3–4 段（模型/参数 · B 簇 · [数量] · 生成），实际量到 ${rows.count} 段`)
-  if (rows.spread > 8) record(`${stateId} 底栏换行了：分段中心 y 相差 ${Math.round(rows.spread)}px（单行不换行是这条改造的硬承诺）`)
+  if (rows.spread > 8 && !rows.wrapped) record(`${stateId} 底栏折行了，底栏自己却没挑折行（分段中心 y 相差 ${Math.round(rows.spread)}px）：一行放得下就一行，放不下由底栏挑整组折行`)
+  if (rows.wrapped && rows.lines > 2) record(`${stateId} 底栏整组折行只许两行，实际 ${rows.lines} 行`)
+  if (!rows.generateLastRight) record(`${stateId} 生成钮不在最后一行最右`)
   const order = rows.segments.join(' → ')
   const expected = BAR_SEGMENT_ORDER.filter((name) => rows.segments.includes(name)).join(' → ')
   if (order !== expected) {
@@ -180,7 +191,7 @@ await walkDesignLabScreen({
     await page.locator('.generation-canvas-v2-node__composer-card').first().waitFor({ state: 'visible' }).catch(() => {})
     const card = await page.locator('.generation-canvas-v2-node__composer-card').count()
     if (card !== 1) { record(`${state.id} 现役 composer 卡应有 1 张，实际 ${card} —— 这一格没渲染出真身`); return }
-    await assertSingleRow(page, record, state.id)
+    await assertBarRows(page, record, state.id)
     await assertClusterIsSmaller(page, record, state.id)
     // 节点锁已撤掉：浮条和浮框里都不该有 data-node-lock。
     const lockAnywhere = await page.locator('[data-node-lock]').count()

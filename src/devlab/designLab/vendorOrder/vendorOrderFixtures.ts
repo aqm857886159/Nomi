@@ -13,8 +13,8 @@ import type { ModelBoxPreferenceSettings } from '../../../../electron/shared/con
 /** 内置中转两家 + 官方一家 + 一家没接入的。够覆盖偏好、分级、未接入三种来源。 */
 export const VENDOR_APIMART = 'apimart'
 export const VENDOR_KIE = 'kie'
-export const VENDOR_VOLCENGINE = 'volcengine'
-export const VENDOR_RUNNINGHUB = 'runninghub'
+const VENDOR_VOLCENGINE = 'volcengine'
+const VENDOR_RUNNINGHUB = 'runninghub'
 
 /** 这批夹具里「已接入」的那几家。 */
 export const RUNNABLE_VENDORS: ReadonlySet<string> = new Set([VENDOR_APIMART, VENDOR_KIE, VENDOR_VOLCENGINE])

@@ -10,16 +10,9 @@ import { getSettingsRoot } from "./settingsRoot";
 
 const SYSTEM_PROMPTS_FILE = "system-prompts.json";
 
-export {
-  DEFAULT_SYSTEM_PROMPT_OVERRIDES,
-  normalizeSystemPromptOverrides,
-  SYSTEM_PROMPT_MAX_LENGTH,
-  SYSTEM_PROMPT_MODE_IDS,
-  type SystemPromptModeId,
-  type SystemPromptOverrides,
-} from "../shared/contracts/systemPromptsContract";
+export { type SystemPromptOverrides } from "../shared/contracts/systemPromptsContract";
 
-export function systemPromptsSettingsPath(): string {
+function systemPromptsSettingsPath(): string {
   return path.join(getSettingsRoot(), SYSTEM_PROMPTS_FILE);
 }
 

@@ -9,6 +9,8 @@ export type VendorPriceQuery = {
   vendorKey: string; modelId: string; kind: "image" | "video"; resolution?: string; size?: string; quality?: string;
   durationSec?: number; count: number; referenceCount: number; hasAudio?: boolean; hasVideoInput?: boolean;
   flags?: Readonly<Record<string, boolean>>;
+  /** 已知有未计价的输出选项，只允许显示基础档。 */
+  assumedOptions?: true;
   /**
    * 图层分离（一张输入图 → 底图 + 透明图层）：`maxImages` 是请求里的层数上限（含底图），`size` 是清晰度档。
    * 供应商按「上限 × 档位单价 + 输入图费」预扣、按实际层数结算，所以这里给的是预扣口径的约数，不是实际扣费。
@@ -77,7 +79,32 @@ export type VendorPriceLocal = {
   kind: "local"; origin: "local"; source: string; vendorName?: string;
   unit: "usd"; usd: 0;
 };
-/** 按入仓价目快照问出来的答案（设置页「用量与单价」就只有这一种）：有价或估不出，没有「本机跑」。 */
-export type SnapshotPricePreview = VendorPriceQuote | VendorPriceUnknown;
-/** 价目主人唯一的出口：有价（四种口径都带日期）、本机跑已知 0、或估不出（必带原因）。 */
+
+export const ROUGH_PRICE_BASES = [
+  "official-token",
+  "official-tier",
+  "token-settled-reserve",
+  "auto-param-default",
+  "input-media-assumed",
+  "flag-assumed",
+] as const;
+export type RoughPriceBasis = typeof ROUGH_PRICE_BASES[number];
+
+/** 仅供展示。金额与正式报价同形，判别值独立，不能交给要求 VendorPriceQuote 的消费者。 */
+export type VendorPriceRough = {
+  kind: "rough";
+  mediaKind: VendorPriceQuery["kind"];
+  origin: "snapshot";
+  /** 固定预扣按次展示，不附加每秒或每张的单位。 */
+  perCall?: true;
+  basis: RoughPriceBasis;
+  sourceReason: PriceUnknownReason;
+  asOf: PriceAsOf;
+  vendorName?: string;
+  source: string;
+  durationMultiplier?: DurationMultiplierNotice;
+} & VendorPriceQuoteAmount;
+
+export type SnapshotPricePreview = VendorPriceQuote | VendorPriceRough | VendorPriceUnknown;
+/** 价目主人唯一的出口：正式报价、仅展示的粗估、本机跑已知 0、或估不出（必带原因）。 */
 export type VendorPricePreview = SnapshotPricePreview | VendorPriceLocal;

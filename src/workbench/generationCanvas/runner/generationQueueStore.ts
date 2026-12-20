@@ -19,7 +19,7 @@ import { withdrawCanvasShots } from '../../api/taskApi'
 import { notify, revealNotificationTarget } from '../../../ui/notificationPolicy'
 import i18n from '../../../i18n'
 
-export type QueueEntryState = 'queued' | 'running' | 'success' | 'error' | 'cancelled'
+type QueueEntryState = 'queued' | 'running' | 'success' | 'error' | 'cancelled'
 
 export type GenerationQueueEntry = {
   /** 复合主键：同一节点可跨批次出现（重试/变体），单靠 nodeId 会撞。 */
@@ -72,7 +72,7 @@ const SETTLED_KEEP = 60
 
 const SETTLED_STATES: readonly QueueEntryState[] = ['success', 'error', 'cancelled']
 
-export function isSettledState(state: QueueEntryState): boolean {
+function isSettledState(state: QueueEntryState): boolean {
   return SETTLED_STATES.includes(state)
 }
 
@@ -316,7 +316,7 @@ export function selectIsNodeQueued(state: GenerationQueueState, nodeId: string):
  * 清空队列等于把它们从界面上抹掉，任务却还在花钱。身份轴已经解决了串扰，
  * 寿命轴在这里的正确答案就是「活到进程结束」。
  */
-export const generationQueueStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useGenerationQueueStore',
   fields: { entries: 'process', batches: 'process' },
 })

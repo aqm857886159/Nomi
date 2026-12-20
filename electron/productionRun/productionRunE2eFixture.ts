@@ -6,13 +6,7 @@ import path from 'node:path'
 
 export const PRODUCTION_E2E_FIXTURE_PROVIDER = 'nomi-e2e-fixture'
 
-export {
-  isProductionRunE2eFixtureEnabled,
-  productionFixtureBaseOrigin,
-  productionFixtureBaseOriginFromEnv,
-  setProductionRunE2eFixturePackagedState,
-  type ProductionRunE2eFixtureEnvironment,
-} from '../shared/productionRunE2eFixtureGate'
+export { isProductionRunE2eFixtureEnabled, setProductionRunE2eFixturePackagedState } from '../shared/productionRunE2eFixtureGate';
 
 /**
  * 夹具模式下的花费上限（单位与账本一致）。

@@ -291,10 +291,6 @@
       "reason": "内置供应商身份：我们策展过的那批供应商的稳定标识"
     },
     {
-      "path": "electron/shared/providerAdapterContract*",
-      "reason": "供应商适配契约：各家生成供应商 API 差异的统一声明"
-    },
-    {
       "path": "electron/shared/integrationContract*",
       "reason": "接入契约：用户接入新供应商 / 模型时的领域声明"
     },
@@ -2786,10 +2782,18 @@
         {
           "name": "Fluent UI @fluentui/priority-overflow",
           "source": "docs/engineering/direction-checks/2026-11-21-bar-yield-r3.md#5-p0哪些是我们独有的现成方案有哪些"
+        },
+        {
+          "name": "CSS flex-wrap（整组折行的合法性交浏览器）",
+          "source": "https://developer.mozilla.org/en-US/docs/Web/CSS/flex-wrap"
+        },
+        {
+          "name": "CSS Container Queries（@container）",
+          "source": "https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7881958328"
         }
       ],
-      "whyNotIntegrated": "按领域裁决的重要性顺序，多控件多样子；列表溢出组件（Fluent priority-overflow、rc-overflow 等）展开到第一个放不下就停，不跳过放不下的去补放得下的，也不表达摘要整值、方式字、生成字。只自写约 10 行的清单挑法，字体排版与尺寸观察用浏览器。",
-      "revisitWhen": "外框校准一个月改两次以上，或增加另一种让位形状时回到方向复盘。2026-11-24复查。"
+      "whyNotIntegrated": "按领域裁决的重要性顺序，多控件多样子；列表溢出组件（Fluent priority-overflow、rc-overflow 等）展开到第一个放不下就停，不跳过放不下的去补放得下的，也不表达摘要整值、方式字、生成字。只自写约 10 行的清单挑法；不截字、不叠压交浏览器 flex-wrap（2026-12-20 D-1220-bar-wrap-full-name：一行放不下就整组折行，模型名不再省略），字体排版与尺寸观察用浏览器。@container 宽度查询只看容器宽度，无法按内容实宽和领域优先级逐件收起、放回以保持单行。同为 400px，文生视频 + 5s + 生成这一组合用 Seedance 需 382.16px，换成 Seedance 2.5 需 403.20px。Chromium 148 对比 #2099，20/48 组行数不一致，另测 GPT Image 2.6 Flare 在 597/598/599px 下 24/24 组均多折一行。",
+      "revisitWhen": "清单再加一步，或再出一条布局路径时回到方向复盘（docs/engineering/direction-checks/2026-12-17-composer-bar-wrap.md）。2027-01-17复查。"
     },
     {
       "id": "apimart-onboarding-balance",
@@ -2946,6 +2950,37 @@
       "revisitWhen": "主进程将文本模型偏好对账与自动续任下沉为统一目录读口时，删除渲染层该解析器。"
     },
     {
+      "id": "onboarding-provider-removal",
+      "capability": "助手提议删除指定模型或整个连接时，在 Nomi 中展示影响范围并在确认后复核目录",
+      "status": "justified",
+      "plan": "docs/plan/2026-12-20-p0-m1-remove-provider-confirm.md",
+      "paths": [
+        "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+        "electron/capabilityCore/modelOnboarding/removalContract.ts",
+        "electron/shared/contracts/providerRemovalConfirm.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "MCP 表单询问由调用方客户端收集并回传答复",
+          "source": "https://modelcontextprotocol.io/specification/2025-11-25/client/elicitation"
+        },
+        {
+          "name": "复用 requestRendererDecision 对收件窗口和回复来源的绑定",
+          "source": "electron/capabilityCore/rendererBridge.ts"
+        },
+        {
+          "name": "复用 confirmDialog 展示危险操作并处理取消",
+          "source": "src/design/confirmDialogStore.ts"
+        },
+        {
+          "name": "复用 mutateCatalog 在同一事务中核对和删除",
+          "source": "electron/catalog/catalogStore.ts"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：外部助手的表单答复无法证明创作者在 Nomi 确认了这一批目标。单删模型要保留连接、密钥和其他模型，整连接删除要说明密钥损失和内置模型恢复条件。主进程须在提交前核对目标、凭据和依赖关系，确认框只接收展示所需的字段。",
+      "revisitWhen": "当目录提供可供设置页和助手共用的删除提案、受信确认及事务内复核接口时，迁入该接口并删除独立的助手删除流程。"
+    },
+    {
       "id": "catalog-task-result-wait",
       "capability": "画布生成任务提交之后的查结果等待：按后端时延分档的间隔与软 / 硬时限、429 退避、查询连续失败落「可找回」、每圈往这次运行的心跳栏 / 报数栏各报一次",
       "status": "justified",
@@ -2964,6 +2999,26 @@
       ],
       "whyNotIntegrated": "领域约束：一圈圈查的是已经付过钱的任务，等待怎么收尾是花钱语义——查不到不能重发（重发 = 再扣一次），查询连续失败超过 45 秒或到时限要落「可找回」并带上任务回执（免费续查的入口），不是「失败重试 N 次后抛错」；时限按后端分档（本机 ComfyUI / Codex 是分钟级、云图像 API 两分钟）；每一圈的进度按来源写进这次运行的心跳栏与报数栏，并能被这次运行声明的停的路打断。TanStack Query 管界面数据的缓存与重取，重试只覆盖失败、不管「等到终态」和收尾落哪；p-retry 只管失败重试与退避。2026-12-18 从 catalogTaskActions.ts 原样拆出（那边管组请求、发出去），不是这次新写的逻辑。",
       "revisitWhen": "查结果改由主进程接管（渲染层只订阅运行状态），或供应商改成回调 / 推送时整段删掉"
+    },
+    {
+      "id": "own-surface-click",
+      "capability": "容器（行 / 卡片）onClick 判「点击是否真落在自己 DOM 里且不在行内控件上」：DOM 包含关系 + 一份控件选择器，替换五处手写标签名单",
+      "status": "justified",
+      "paths": [
+        "src/design/ownSurfaceClick.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "React 官方 createPortal 说明：portal 内事件按 React 树冒泡到祖先，需用 currentTarget.contains(target) 自行区分",
+          "source": "https://react.dev/reference/react-dom/createPortal"
+        },
+        {
+          "name": "Radix / React Aria 的 Press 事件：只管控件自身的按压，不提供「容器判点击是否落在自己 DOM」",
+          "source": "https://react-spectrum.adobe.com/react-aria/usePress.html"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：分镜行同时是选中目标与一堆内嵌控件和 portal 菜单的宿主，需要一个判定入口让全仓容器共用；现成库只管单个控件的按压，没有「容器点击落点」的等价物，函数仅十来行、零依赖。",
+      "revisitWhen": "React 或 Radix 提供容器级「事件是否来自自身 DOM 子树」的原生判定时替换"
     }
   ]
 }

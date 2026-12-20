@@ -1,0 +1,32 @@
+{
+  "name": "仅供展示的粗估金额",
+  "subject": "spend.rough-price",
+  "lifecycle": "spend-authority",
+  "authority_kind": "schema",
+  "trust_domain": "shared",
+  "fact_kind": "value-object",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/contracts/vendorPricePreview.ts",
+    "symbol": "VendorPriceRough"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/contracts/vendorPricePreview.ts",
+      "symbol": "VendorPriceRough"
+    },
+    {
+      "path": "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+      "symbol": "sendCostRoughDescription"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/spend/useSendCost.test.ts",
+  "allowed_consumers": [
+    "electron/ai/onboarding/vendorPricePreview.ts",
+    "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+    "src/workbench/generationCanvas/spend/useSendCost.ts"
+  ],
+  "since": "2026-12-20",
+  "notes": "粗估用独立的 rough 判别值携带媒体类型、金额、日期、来源和依据。说明按媒体类型生成。发送键可以展示这笔金额，确认和余额缺额计算只能接收正式报价。"
+}

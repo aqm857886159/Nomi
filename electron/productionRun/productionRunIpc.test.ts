@@ -62,6 +62,12 @@ function fakeRun(projectId = "project-1") {
     revision: 2,
     status: "running",
     snapshotCursor: 3,
+    gates: [{
+      gateId: "gate-contract", scope: "budget_envelope", status: "waiting",
+      title: "Approve production contract", summary: "Review the shot and its budget",
+      planHash: "plan-1", jobIds: ["job-1"],
+      createdAt: "2026-08-08T07:00:00.000Z", expiresAt: "2099-01-01T00:00:00.000Z",
+    }],
   };
 }
 
@@ -292,6 +298,60 @@ describe("production run IPC", () => {
     expect(repo.readEvents).toHaveBeenCalledWith("project-1", "run-1", 3);
   });
 
+  it.each([
+    "", "   ", null, 123, "gate\u0000id", "gate\u001fid", "gate\u007fid", "\tgate-contract", "gate-contract\n", "g".repeat(513),
+  ])("rejects malformed gate IDs before looking up the Run (%#)", async gateId => {
+    const repo = repository();
+    registerProductionRunIpc(repo as never);
+    await expect(handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+      projectId: "project-1", runId: "run-1",
+      command: { commandId: "cmd-gate", expectedRevision: 2, type: "gate.decide", payload: { gateId, status: "approved" } },
+    })).rejects.toThrow("Invalid gate id");
+    expect(repo.read).not.toHaveBeenCalled();
+    expect(repo.execute).not.toHaveBeenCalled();
+  });
+
+  it.each(["invalid", "2026-12-19T00:00:00.000Z"])("enforces the expiry of a gate without a digest (%s)", async expiresAt => {
+    const repo = repository();
+    const run = fakeRun();
+    run.gates[0].expiresAt = expiresAt;
+    repo.read.mockReturnValue(run);
+    registerProductionRunIpc(repo as never, { now: () => "2026-12-19T00:00:00.000Z" });
+    await expect(handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+      projectId: run.projectId, runId: run.runId,
+      command: {
+        commandId: "cmd-gate", expectedRevision: run.revision, type: "gate.decide",
+        payload: { gateId: "gate-contract", status: "approved" }, issuedAt: "2026-12-18T12:00:00.000Z",
+      },
+    })).rejects.toThrow("Production gate has expired");
+    expect(repo.execute).not.toHaveBeenCalled();
+  });
+
+  it("matches a trimmed 512-character gate ID against the waiting gate", async () => {
+    const repo = repository();
+    const run = fakeRun();
+    const gateId = "gate:".padEnd(512, "x");
+    run.gates[0].gateId = gateId;
+    repo.read.mockReturnValue(run);
+    registerProductionRunIpc(repo as never);
+    await handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+      projectId: "project-1", runId: "run-1",
+      command: { commandId: "cmd-gate", expectedRevision: 2, type: "gate.decide", payload: { gateId: " " + gateId + " ", status: "rejected" } },
+    });
+    expect(repo.execute.mock.calls[0][2]).toMatchObject({ payload: { gateId, status: "rejected" } });
+  });
+
+  it.each(["project", "run", "command"])("keeps colons out of %s IDs", async field => {
+    const repo = repository();
+    registerProductionRunIpc(repo as never);
+    await expect(handlers.get("nomi:production-runs:command")!(trustedEvent(), {
+      projectId: field === "project" ? "project:1" : "project-1",
+      runId: field === "run" ? "run:1" : "run-1",
+      command: { commandId: field === "command" ? "cmd:1" : "cmd-1", expectedRevision: 2, type: "run.status", payload: { status: "pausing" } },
+    })).rejects.toThrow("Invalid " + field + " id");
+    expect(repo.execute).not.toHaveBeenCalled();
+  });
+
   it("reduces a gate decision to its decision fields before crossing into the repository", async () => {
     const repo = repository();
     registerProductionRunIpc(repo as never);
@@ -306,6 +366,7 @@ describe("production run IPC", () => {
         payload: {
           gateId: "gate-contract",
           status: "approved",
+          receiptId: "forged", authorizationDigest: "forged", projectRevision: 999,
           approval: { maxSpend: 999999, allowedProviders: ["attacker"] },
         },
         issuedAt: "2026-08-08T08:00:00.000Z",
