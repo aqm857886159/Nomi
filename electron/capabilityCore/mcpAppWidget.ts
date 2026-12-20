@@ -13,8 +13,9 @@
 // 纯字符串（无 electron/DOM 依赖）→ 可裸 node 单测 serving，也可独立浏览器渲染截图验。
 import { projectGenerationRecovery, type GenerationRecoveryProjection } from './generationRecoveryProjection'
 
+import { desktopT, type DesktopTranslationKey } from '../desktopStrings'
 import { generationView, safeMediaUrl } from './mcpOperationResult'
-import { L, type ResultLocale } from './mcpToolResultsFormat'
+import type { ResultLocale } from './mcpToolResultsFormat'
 
 /** run 级深链严格形（`nomi://project/{id}/run/{id}[?artifact={id}]`）。 */
 const RUN_DEEP_LINK_RE = /^nomi:\/\/project\/[A-Za-z0-9._-]+\/run\/[A-Za-z0-9._-]+(?:\?artifact=[A-Za-z0-9._-]+)?$/
@@ -75,7 +76,7 @@ export function buildNomiRunFromProjection(args: {
   result: unknown
   locale?: ResultLocale
 }): NomiDraftState {
-  const en = args.locale === 'en'
+  const locale: ResultLocale = args.locale ?? 'zh-CN'
   const value = (args.result && typeof args.result === 'object' && !Array.isArray(args.result))
     ? args.result as Record<string, unknown>
     : {}
@@ -143,7 +144,7 @@ export function buildNomiRunFromProjection(args: {
     const previewUrl = safePreviewUrl(preview.url)
     return {
       index: index + 1,
-      title: typeof artifact.kind === 'string' ? artifact.kind : `${en ? 'Artifact' : '产物'} ${index + 1}`,
+      title: typeof artifact.kind === 'string' ? artifact.kind : desktopT('mcpWidget.artifactFallback', { index: index + 1 }, locale),
       status: artifact.status === 'ready' || artifact.status === 'adopted' ? 'success' as const : 'queued' as const,
       kind: artifact.kind === 'video' ? 'video' as const : 'image' as const,
       ...(previewUrl ? { thumbnailUrl: previewUrl } : {}),
@@ -190,13 +191,13 @@ export function buildNomiRunFromProjection(args: {
     ? candidateDeepLink
     : (projectId && runId ? `nomi://project/${encodeURIComponent(projectId)}/run/${encodeURIComponent(runId)}` : undefined)
   const fallbackMessage = recovery?.message || (status === 'unknown'
-    ? (en ? 'Nomi returned no status for this run.' : '已查询 Nomi，当前结果未提供运行状态。')
+    ? desktopT('mcpWidget.noStatus', {}, locale)
     : status === 'available'
-      ? (en ? 'The result is ready. No spending or export was approved automatically.' : 'Nomi 已准备好当前结果，未自动批准付费或导出。')
+      ? desktopT('mcpWidget.resultReady', {}, locale)
       : undefined)
   return {
     kind: 'production',
-    title: `Nomi · ${typeof playbook.name === 'string' ? playbook.name : en ? 'Production run' : '制作 Run'}`,
+    title: `Nomi · ${typeof playbook.name === 'string' ? playbook.name : desktopT('mcpWidget.productionRun', {}, locale)}`,
     status,
     ...(typeof latestEvent?.message === 'string' && latestEvent.message
       ? { message: latestEvent.message }
@@ -215,36 +216,25 @@ export function buildNomiRunFromProjection(args: {
  * 光/暗双模（与 tailwind.config 一致），亦响应宿主 ui/notifications/host-context-changed 的主题。
  */
 function liveDraftWidgetHtml(locale: ResultLocale): string {
-  const label = (zh: string, en: string) => L({ locale }, zh, en)
-  const title = label('Nomi 活生成', 'Nomi Live Draft')
+  const t = (key: DesktopTranslationKey) => desktopT(key, {}, locale)
+  const title = t('mcpWidget.title')
   const labels = {
-    title,
-    production: label('Nomi 制作 Run', 'Nomi Production Run'),
-    waiting: label('等你确认', 'Awaiting approval'),
-    shot: label('镜', 'Shot'),
-    video: label('视频', 'Video'),
-    image: label('画面', 'Image'),
-    unavailable: label('缩略图无法在此加载', 'Preview unavailable here'),
-    project: label('项目：', 'Project: '),
-    unsupported: label('这个宿主暂不支持卡内确认——去 Nomi 或在对话里说即可。', 'This host cannot confirm here. Continue in Nomi or in the chat.'),
-    submitting: label('提交中…', 'Submitting…'),
-    batch: label('满意，继续批量', 'Continue with batch'),
-    approve: label('批准并继续', 'Approve and continue'),
-    submitted: label('已提交决定，等待 Nomi 状态刷新…', 'Decision submitted. Waiting for an update from Nomi…'),
+    title, production: t('mcpWidget.production'), waiting: t('mcpWidget.waiting'), shot: t('mcpWidget.shot'),
+    video: t('mcpWidget.video'), image: t('mcpWidget.image'), unavailable: t('mcpWidget.unavailable'),
+    project: t('mcpWidget.project'), unsupported: t('mcpWidget.unsupported'), submitting: t('mcpWidget.submitting'),
+    batch: t('mcpWidget.batch'), approve: t('mcpWidget.approve'), submitted: t('mcpWidget.submitted'),
   }
   const statusLabels = {
-    running: label('进行中', 'In progress'), succeeded: label('已完成', 'Completed'), cancelled: label('已取消', 'Cancelled'),
-    failed: label('需要处理', 'Needs attention'), available: label('可查看', 'Available'), unknown: label('状态未知', 'Status unknown'),
+    running: t('mcpWidget.status.running'), succeeded: t('mcpWidget.status.succeeded'), cancelled: t('mcpWidget.status.cancelled'),
+    failed: t('mcpWidget.status.failed'), available: t('mcpWidget.status.available'), unknown: t('mcpWidget.status.unknown'),
   } satisfies Record<NonNullable<NomiDraftState['status']>, string>
   const shotLabels = {
-    queued: label('排队', 'Queued'), running: label('生成中', 'Generating'), success: label('已出', 'Ready'), error: label('失败', 'Failed'),
+    queued: t('mcpWidget.shotStatus.queued'), running: t('mcpWidget.shotStatus.running'),
+    success: t('mcpWidget.shotStatus.success'), error: t('mcpWidget.shotStatus.error'),
   } satisfies Record<NonNullable<NomiDraftShot['status']>, string>
   const gateHints = {
-    direction: label('选一个方向；批准前不会调用付费模型。', 'Choose a direction. Paid models will only run after approval.'),
-    sample: label('上方就是样片；满意就继续批量，不满意去 Nomi 调整。', 'Review the sample above. Continue with the batch or adjust it in Nomi.'),
-    contract: label('预算确认在 Nomi 弹窗或对话里完成（金额不做卡内一键批）。', 'Confirm the budget in Nomi or in the chat. This panel cannot approve spending.'),
-    export: label('导出确认在 Nomi 或对话里完成。', 'Confirm the export in Nomi or in the chat.'),
-    stage: label('这一步确认在 Nomi 或对话里完成。', 'Confirm this step in Nomi or in the chat.'),
+    direction: t('mcpWidget.gateHint.direction'), sample: t('mcpWidget.gateHint.sample'),
+    contract: t('mcpWidget.gateHint.contract'), export: t('mcpWidget.gateHint.export'), stage: t('mcpWidget.gateHint.stage'),
   } satisfies Record<NomiDraftGate['kind'], string>
   return `<!DOCTYPE html>
 <html lang="${locale}">
@@ -354,17 +344,17 @@ function liveDraftWidgetHtml(locale: ResultLocale): string {
   <div class="head">
     <span class="mark">N</span>
     <span class="title" id="title">${title}</span>
-    <span class="badge" id="badge">${label('等待中', 'Waiting')}</span>
+    <span class="badge" id="badge">${t('mcpWidget.badgeWaiting')}</span>
   </div>
   <div class="body" id="bodyWrap">
-  <div class="empty" id="empty">${label('等待 Nomi 传入生成或制作 Run…', 'Waiting for generation or production details from Nomi…')}</div>
+  <div class="empty" id="empty">${t('mcpWidget.emptyWaiting')}</div>
     <div class="chips" id="chips"></div>
     <p class="msg" id="msg" hidden></p>
     <div class="gate" id="gate" hidden></div>
     <div class="grid" id="grid"></div>
   </div>
   <div class="foot" id="foot" hidden>
-    <button class="btn primary" id="openBtn" type="button">${label('在 Nomi 打开', 'Open in Nomi')}</button>
+    <button class="btn primary" id="openBtn" type="button">${t('mcpWidget.openInNomi')}</button>
     <span class="hint" id="hint"></span>
   </div>
 </div>
@@ -557,6 +547,12 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = liveDraftWidgetHtml('zh-CN')
 
 type WidgetContent = Readonly<{ name: string; description: string; text: string }>
 
+const widgetResource = (locale: ResultLocale, text = liveDraftWidgetHtml(locale)): WidgetContent => ({
+  name: desktopT('mcpWidget.resource.name', {}, locale),
+  description: desktopT('mcpWidget.resource.description', {}, locale),
+  text,
+})
+
 /**
  * Nomi 的静态 MCP Apps 资源目录：内容写死在包里，Nomi 没开也答得出。被动发现核（mcpPassiveDiscovery.ts）从这一份
  * 派生 resources/list 里的条目、被动帧判定用的 URI 集合和 resources/read 的回答；加一个静态面板只改这里。
@@ -569,15 +565,7 @@ export const MCP_APP_STATIC_RESOURCES: ReadonlyArray<Readonly<{
   uri: NOMI_LIVE_DRAFT_UI_URI,
   mimeType: MCP_APP_MIME_TYPE,
   localized: {
-    'zh-CN': {
-      name: 'Nomi 活生成面板',
-      description: '在支持 MCP Apps 的宿主里内嵌显示 Nomi 生成或制作 Run 的状态与安全预览。',
-      text: NOMI_LIVE_DRAFT_WIDGET_HTML,
-    },
-    en: {
-      name: 'Nomi Live Draft',
-      description: 'Show the status and safe previews of Nomi generation tasks and production runs in hosts that support MCP Apps.',
-      text: liveDraftWidgetHtml('en'),
-    },
+    'zh-CN': widgetResource('zh-CN', NOMI_LIVE_DRAFT_WIDGET_HTML),
+    en: widgetResource('en'),
   },
 }]

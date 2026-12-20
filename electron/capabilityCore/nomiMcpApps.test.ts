@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { enGenerationCommon, zhGenerationCommon } from '../../src/i18n/locales/generationCommon'
+import { desktopT } from '../desktopStrings'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
 import {
   NOMI_LIVE_DRAFT_UI_URI,
@@ -140,12 +140,22 @@ describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
     const listed = await h.call(1, 'resources/list')
     expect(listed.result).toMatchObject({ resources: [{
       uri: NOMI_LIVE_DRAFT_UI_URI, mimeType: MCP_APP_MIME_TYPE,
-      name: 'Nomi Live Draft', description: expect.stringContaining('previews'),
+      name: desktopT('mcpWidget.resource.name', {}, 'en'),
+      description: desktopT('mcpWidget.resource.description', {}, 'en'),
     }] })
     const read = await h.call(2, 'resources/read', { uri: NOMI_LIVE_DRAFT_UI_URI })
     const html = (read.result as { contents: Array<{ text: string }> }).contents[0].text
-    for (const label of ['<html lang="en">', '<title>Nomi Live Draft</title>', '>Open in Nomi<', 'In progress',
-      'Queued', enGenerationCommon.production.gate.approve, 'Continue with batch', 'Confirm the budget', 'Decision submitted']) {
+    for (const label of [
+      '<html lang="en">',
+      `<title>${desktopT('mcpWidget.title', {}, 'en')}</title>`,
+      `>${desktopT('mcpWidget.openInNomi', {}, 'en')}<`,
+      desktopT('mcpWidget.status.running', {}, 'en'),
+      desktopT('mcpWidget.shotStatus.queued', {}, 'en'),
+      desktopT('mcpWidget.approve', {}, 'en'),
+      desktopT('mcpWidget.batch', {}, 'en'),
+      desktopT('mcpWidget.gateHint.contract', {}, 'en'),
+      desktopT('mcpWidget.submitted', {}, 'en'),
+    ]) {
       expect(html.includes(label), label).toBe(true)
     }
     expect(html).not.toMatch(/\p{Script=Han}/u)
@@ -163,7 +173,7 @@ describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
     expect(contents[0].text).toContain('ui/initialize') // 视图↔宿主握手
     expect(contents[0].text).toContain('window.openai') // ChatGPT 桥（双桥并存）
     expect(contents[0].text).toContain('openai:set_globals') // ChatGPT 数据更新事件
-    expect(contents[0].text).toContain('Nomi 活生成')
+    expect(contents[0].text).toContain(desktopT('mcpWidget.title', {}, 'zh-CN'))
   })
 
 })
@@ -186,9 +196,14 @@ describe('safePreviewUrl 接受签名 asset 预览（交付④ · 形状与 prod
 describe('buildNomiRunFromProjection（纯函数）', () => {
   it('localizes fallback titles, messages, artifacts and recovery while preserving supplied content', () => {
     const project = (result: unknown) => buildNomiRunFromProjection({ result, locale: 'en' })
-    expect(project({})).toMatchObject({ title: 'Nomi · Production run', message: expect.stringContaining('status') })
-    expect(project({ status: 'draft', artifacts: [{ preview: { url: 'nomi-local://asset/p/a.png' } }] }))
-      .toMatchObject({ message: expect.stringContaining('export'), shots: [{ title: 'Artifact 1' }] })
+    expect(project({})).toMatchObject({
+      title: `Nomi · ${desktopT('mcpWidget.productionRun', {}, 'en')}`,
+      message: desktopT('mcpWidget.noStatus', {}, 'en'),
+    })
+    expect(project({ status: 'draft', artifacts: [{ preview: { url: 'nomi-local://asset/p/a.png' } }] })).toMatchObject({
+      message: desktopT('mcpWidget.resultReady', {}, 'en'),
+      shots: [{ title: desktopT('mcpWidget.artifactFallback', { index: 1 }, 'en') }],
+    })
     expect(project({ jobs: [{ status: 'cancel_requested' }] }).message).toContain('Nomi stopped waiting')
     expect(project({ events: [{ message: '原文' }] }).message).toBe('原文')
   })
@@ -214,7 +229,7 @@ describe('buildNomiRunFromProjection（纯函数）', () => {
   it('production widget consumes the canonical nomiRun frame and exposes one exact Nomi action', () => {
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('sc.nomiRun')
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('structuredContent.nomiRun')
-    expect(NOMI_LIVE_DRAFT_WIDGET_HTML.match(/>在 Nomi 打开</g)).toHaveLength(1)
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML.match(new RegExp(`>${desktopT('mcpWidget.openInNomi', {}, 'zh-CN')}<`, 'g'))).toHaveLength(1)
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).not.toContain('>在 Nomi 中打开<')
   })
 
@@ -303,9 +318,9 @@ describe('buildNomiRunFromProjection · B6 gate 卡映射', () => {
   it('widget HTML 含 gate 容器与卡内决议通道（nomi_decide_gate via tools/call），钱门只读提示在', () => {
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('id="gate"')
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('nomi_run_gate')
-    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain(zhGenerationCommon.production.gate.approve)
-    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('满意，继续批量')
-    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('金额不做卡内一键批')
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain(desktopT('mcpWidget.approve', {}, 'zh-CN'))
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain(desktopT('mcpWidget.batch', {}, 'zh-CN'))
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain(desktopT('mcpWidget.gateHint.contract', {}, 'zh-CN'))
   })
 })
 
