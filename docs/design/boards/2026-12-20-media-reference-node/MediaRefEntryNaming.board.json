@@ -6,7 +6,7 @@
     "status": "待拍板",
     "approver": "Mac 协调（小界面当轮定）",
     "quote": "「1a、1b 动码前出拍板图，属于小界面改动，我来批。」（Mac 协调，PR #2080 评论，2026-12-20）本目录是按社区三需求设计卡切片 1a / 1b 出的样张与清单草案，拍板前 stage=explored。",
-    "canvas": "设计画布「Nomi 1a/1b · 上传入口改名 + 视频卡「用我的图」」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的静帧渲染（Inter Variable + PingFang SC）"
+    "canvas": "设计画布「Nomi 1a/1b · 上传入口改名 + 视频卡「添加图片」」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的静帧渲染（Inter Variable + PingFang SC）"
   },
   "artboards": [
     "B01-entry",
@@ -72,7 +72,7 @@
   "elements": [
     {
       "id": "entry.dock.import-tooltip",
-      "label": "底部加节点条上传钮：悬停与读屏名「上传图片或视频 / Upload image or video」（今天「导入文件 / Import file」）",
+      "label": "底部加节点条上传钮：悬停与读屏名「上传图片或视频 / Upload image or video」（今天「导入文件 / Import file」）；字串在 i18n canvas.importFileAction（src/i18n/resources.ts 中英两处）",
       "anchor": "[data-board=\"entry.dock.import-tooltip\"]",
       "status": "missing",
       "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
@@ -88,7 +88,7 @@
     },
     {
       "id": "entry.dock.generate-tooltips",
-      "label": "底部加节点条图片 / 视频钮悬停与读屏名「生成图片 / 生成视频」（今天「图片节点 / 视频节点」）；声音、文字、剪辑不动",
+      "label": "底部加节点条图片 / 视频钮：悬停（canvas.nodeName，今天「图片节点」）与读屏名（canvas.addNode，今天「添加图片节点」）一起改成「生成图片 / 生成视频」；声音、文字、剪辑不动",
       "anchor": "[data-board=\"entry.dock.generate-tooltips\"]",
       "status": "missing",
       "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
@@ -104,7 +104,7 @@
     },
     {
       "id": "entry.menu.import-item",
-      "label": "右键 / Tab 菜单「导入」段下：「上传图片或视频… / Upload image or video…」（今天「文件… / File…」）",
+      "label": "右键 / Tab 菜单「导入」段下：「上传图片或视频… / Upload image or video…」（今天「文件… / File…」）；字串在 canvas.importFile；段名「导入」不改（段名说东西从哪来，项名说动作）",
       "anchor": "[data-board=\"entry.menu.import-item\"]",
       "status": "missing",
       "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
@@ -121,7 +121,7 @@
     },
     {
       "id": "entry.list.import-item",
-      "label": "列表视图「+ 新建」菜单导入项：同一个字串「上传图片或视频…」，删掉行尾「图 · 视频 · 音频」",
+      "label": "列表视图「+ 新建」菜单导入项：同一个字串「上传图片或视频…」，删掉行尾「图 · 视频 · 音频」；行尾提示键 generationList.createMenu.importHint 删掉（src/i18n/locales/generationList.ts）",
       "anchor": "[data-board=\"entry.list.import-item\"]",
       "status": "missing",
       "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
@@ -137,7 +137,7 @@
     },
     {
       "id": "entry.empty-canvas.import-tile",
-      "label": "空画布起步格与空列表起步卡导入格：「上传 / Upload」（今天「导入文件 / Import file」）",
+      "label": "空画布起步格导入格：「上传 / Upload」（今天「导入文件 / Import file」）；读 intentCardLabel",
       "anchor": "[data-board=\"entry.empty-canvas.import-tile\"]",
       "status": "missing",
       "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
@@ -150,6 +150,22 @@
         "dark",
         "zh-en",
         "narrow"
+      ]
+    },
+    {
+      "id": "entry.list.empty-bar",
+      "label": "空列表起步卡导入格：「上传 / Upload」（和空画布起步格同读 intentCardLabel）",
+      "anchor": "[data-board=\"entry.list.empty-bar\"]",
+      "status": "missing",
+      "owner": "社区需求 1 实现线（PR #2080 协调裁决：排在 2a、3a 之后，0.26 切分支后由 Mac2 派线）",
+      "component": {
+        "file": "src/workbench/generation/list/GenerationListParts.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "empty",
+        "dark",
+        "zh-en"
       ]
     }
   ],
@@ -229,6 +245,14 @@
       ],
       "board": "MediaRefEntryNaming",
       "element": "entry.dock.import-tooltip"
+    },
+    {
+      "place": "列表视图空列表起步卡（ListCreateBar）",
+      "files": [
+        "src/workbench/generation/list/GenerationListView.tsx"
+      ],
+      "board": "MediaRefEntryNaming",
+      "element": "entry.list.empty-bar"
     }
   ],
   "priorDecisions": [
@@ -256,6 +280,11 @@
       "what": "画布选择器只收图片 / 视频，音频的家是素材库 → 时间轴",
       "source": "canvasAddIntentActions.tsx useLocalFilePicker 注释",
       "stillValid": "算数：所以名字不写声音"
+    },
+    {
+      "what": "按钮 / 菜单动作词全 app 一个词，规范词进 GLOSSARY「动作词」表",
+      "source": "docs/design/nomi-design-system.md §1.8.1 规则 3；docs/GLOSSARY.md 动作词表",
+      "stillValid": "算数；表里还没有「上传 / 导入」，建议实现线把「上传」（Upload）登记为把本机文件放进项目的规范动词，段名「导入」是分组名不是按钮文案"
     }
   ],
   "appearsInExcluded": [
