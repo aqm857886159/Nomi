@@ -61,8 +61,8 @@
       "id": "tail.copy-longest-zh",
       "label": "320 中文最长定稿态（正在重试 10/10）不截断",
       "anchor": "[data-board=\"tail.copy-longest-zh\"]",
-      "status": "missing",
-      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "status": "in-progress",
+      "owner": "P0-U1b 状态行 PR（分支 feat/p0-u1b-status-tail-ball，0.26 切分支后合；独立线验收后翻 implemented）",
       "component": {
         "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
         "action": "create"
@@ -77,8 +77,8 @@
       "id": "tail.copy-longest-en",
       "label": "320 英文最长定稿态（Reading results）不截断",
       "anchor": "[data-board=\"tail.copy-longest-en\"]",
-      "status": "missing",
-      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "status": "in-progress",
+      "owner": "P0-U1b 状态行 PR（分支 feat/p0-u1b-status-tail-ball，0.26 切分支后合；独立线验收后翻 implemented）",
       "component": {
         "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
         "action": "create"
@@ -94,8 +94,8 @@
       "id": "tail.tool-truncate",
       "label": "工具显示名超宽时只截工具名，三柱与秒数不动",
       "anchor": "[data-board=\"tail.tool-truncate\"]",
-      "status": "missing",
-      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "status": "in-progress",
+      "owner": "P0-U1b 状态行 PR（分支 feat/p0-u1b-status-tail-ball，0.26 切分支后合；独立线验收后翻 implemented）",
       "component": {
         "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
         "action": "create"
@@ -109,8 +109,8 @@
       "id": "composer.stop-send-pair",
       "label": "在跑 + 有草稿：■ 停止（1.5 ink 描边 paper 底）与 ↑ 发送（ink 底）并排，各 28×28，间距 6；在跑 + 空：只 ■；没在跑：只 ↑",
       "anchor": "[data-board=\"composer.stop-send-pair\"]",
-      "status": "missing",
-      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "status": "in-progress",
+      "owner": "P0-U1b 状态行 PR（分支 feat/p0-u1b-status-tail-ball，0.26 切分支后合；独立线验收后翻 implemented）",
       "component": {
         "file": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
         "action": "modify"

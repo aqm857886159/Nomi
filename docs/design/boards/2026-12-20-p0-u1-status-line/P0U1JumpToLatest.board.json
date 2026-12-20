@@ -37,8 +37,8 @@
       "id": "jump.breathing-dot",
       "label": "「回到最新」圆钮右上 8×8 accent 点，1.5 paper 环，在跑 + 没贴底时 2s 呼吸",
       "anchor": "[data-board=\"jump.breathing-dot\"]",
-      "status": "missing",
-      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "status": "in-progress",
+      "owner": "P0-U1b 状态行 PR（分支 feat/p0-u1b-status-tail-ball，0.26 切分支后合；独立线验收后翻 implemented）",
       "component": {
         "file": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
         "action": "modify"

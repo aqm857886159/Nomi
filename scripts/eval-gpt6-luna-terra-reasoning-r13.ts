@@ -99,8 +99,8 @@ async function sample({ modelId, effort }: Cell, tier: Tier, credential: string,
     onTurnCompleted: turn => { ended = turn.result === 'success' && turn.retryCount === 0; },
   });
   let abortRetry: Promise<unknown> | undefined;
-  const stop = lane.subscribe(({ retry }) => {
-    if (retry) {
+  const stop = lane.subscribe(({ activity }) => {
+    if (activity.kind === 'retrying') {
       stop();
       abortRetry = lane.execute({ kind: 'abort' });
     }

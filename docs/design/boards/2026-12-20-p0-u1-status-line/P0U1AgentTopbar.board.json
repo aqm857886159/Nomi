@@ -59,8 +59,8 @@
       "id": "agent.header.face-46",
       "label": "面板顶栏 52px，左上 NomiAgentFace 46（u=46/28），字标与状态字间距 8，右侧三钮 28×28 不变",
       "anchor": "[data-board=\"agent.header.face-46\"]",
-      "status": "missing",
-      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "status": "in-progress",
+      "owner": "P0-U1b 状态行 PR（分支 feat/p0-u1b-status-tail-ball，0.26 切分支后合；独立线验收后翻 implemented）",
       "component": {
         "file": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
         "action": "modify"
@@ -75,8 +75,8 @@
       "id": "tail.status-line",
       "label": "回复尾状态行：B2 三柱 14 + 间距 8 + 状态词（caption ink-60）+ 间距 6 + 本轮用时（mono micro ink-40），min-h 28，无边框无底色；6 态",
       "anchor": "[data-board=\"tail.status-line\"]",
-      "status": "missing",
-      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "status": "in-progress",
+      "owner": "P0-U1b 状态行 PR（分支 feat/p0-u1b-status-tail-ball，0.26 切分支后合；独立线验收后翻 implemented）",
       "component": {
         "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
         "action": "create"
@@ -92,9 +92,9 @@
     {
       "id": "tail.b2-mark",
       "label": "B2 三柱：NomiMarkShapes 去底块，两竖 4×17 rx1.2 + 斜柱，viewBox 28 画 14；scaleY 1→.45 + opacity 1→.5，1250ms，错开 0/160/320ms；stopped / 减弱动效 / 隐藏 / 收起时不挂动画",
-      "anchor": "未定",
-      "status": "missing",
-      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "anchor": "[data-board=\"tail.b2-mark\"]",
+      "status": "in-progress",
+      "owner": "P0-U1b 状态行 PR（分支 feat/p0-u1b-status-tail-ball，0.26 切分支后合；独立线验收后翻 implemented）",
       "component": {
         "file": "src/design/identity.tsx",
         "action": "modify"

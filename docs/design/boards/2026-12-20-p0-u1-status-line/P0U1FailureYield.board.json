@@ -38,8 +38,8 @@
       "id": "tail.retrying",
       "label": "retrying：warning 三柱 + warning-ink「正在重试 a/n」+ 用时",
       "anchor": "[data-board=\"tail.retrying\"]",
-      "status": "missing",
-      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "status": "in-progress",
+      "owner": "P0-U1b 状态行 PR（分支 feat/p0-u1b-status-tail-ball，0.26 切分支后合；独立线验收后翻 implemented）",
       "component": {
         "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
         "action": "create"
@@ -54,8 +54,8 @@
       "id": "tail.stopped-continue",
       "label": "stopped：静止三柱 +「已停止」+ 冻结用时 + · 继续 ›",
       "anchor": "[data-board=\"tail.stopped-continue\"]",
-      "status": "missing",
-      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "status": "in-progress",
+      "owner": "P0-U1b 状态行 PR（分支 feat/p0-u1b-status-tail-ball，0.26 切分支后合；独立线验收后翻 implemented）",
       "component": {
         "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
         "action": "create"
@@ -69,8 +69,8 @@
       "id": "tail.yield-ask-spend",
       "label": "Ask / Spend 卡在输入框上方时，尾行不渲染",
       "anchor": "未定",
-      "status": "missing",
-      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "status": "in-progress",
+      "owner": "P0-U1b 状态行 PR（分支 feat/p0-u1b-status-tail-ball，0.26 切分支后合；独立线验收后翻 implemented）",
       "component": {
         "file": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
         "action": "modify"

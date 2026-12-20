@@ -49,7 +49,7 @@ import type { OpenLaneOptions } from './laneRuntimePort.js';
 import type { LaneSession } from './laneSession.mjs';
 import { checkedExecutableTools, type LaneExecutableTool } from './laneTools.mjs';
 import { beforeToolRefusal, type createLaneToolInputBoundary } from './laneToolInputBoundary.mjs';
-import type { LaneTraceRun } from './laneTrace.mjs';
+import type { LaneRunOutcome } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { attachLaneTrace } from './laneTraceRecorder.mjs';
 import type { createLaneTurnBudget } from './laneTurnBudget.mjs';
 
@@ -122,6 +122,8 @@ export function createLaneHostDrive(deps: {
 
   const executableTools = wrapTimedExecutableTools(() => checkedExecutableTools(deps.executableTools()), trace);
   let liveOperation: LiveLaneOperation | null = null;
+  // 上一轮的终局，只给「本轮活动」认停止与冻结用时（laneActivity.ts）。内存里，不落盘。
+  let lastRun: LaneRunOutcome | undefined;
   let activeDrivePromise: Promise<void> | null = null;
   let consumedContext: LaneComposerContext | undefined;
   const directlyApplied = new Set<string>();
@@ -552,7 +554,7 @@ export function createLaneHostDrive(deps: {
     };
     liveOperation = op;
     let retryAttempt = 0;
-    let status: LaneTraceRun['status'] = 'completed';
+    let status: LaneRunOutcome['status'] = 'completed';
     try {
       turn.onRunStart(runId);
       const turnId = initialPromptEntryIds.at(-1) ?? continuationTurnId((id) => session.getEntry(id), fromTipId) ?? runId;
@@ -657,6 +659,7 @@ export function createLaneHostDrive(deps: {
       }
     } finally {
       const endedAt = Date.now();
+      lastRun = { startedAt, endedAt, status };
       liveOperation = null;
       await flushDeferredNotes();
       for (const item of turn.drainUnconsumed()) {
@@ -705,6 +708,7 @@ export function createLaneHostDrive(deps: {
       agent.state.thinkingLevel = next;
     },
     getLiveOperation: () => liveOperation,
+    getLastRun: () => lastRun,
     isRestartRecovery: () => liveOperation?.isRestartRecovery === true,
     hasActiveDrive: () => activeDrivePromise !== null,
     waitActiveDrive: async () => {

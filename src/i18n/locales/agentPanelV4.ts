@@ -293,9 +293,17 @@ export const zhAgentPanelV4 = {
 
   // 「这一轮真的按这套方法做了」的凭据。挂在助手气泡头上，不是第九个积木。
   skillUsed: '已载入技能：{{name}}',
-  thinkingLabel: '正在想…',
+  thinkingLabel: '正在想',
   thinkingDone: '思考过程',
-  thinkingSeconds: '{{count}}s',
+  // 回复尾状态行（P0-U1 板）：其余几态复用 thinkingLabel / retrying / stoppedNotice / continue。
+  tailStatus: {
+    synthesizing: '正在看结果',
+    streaming: '正在回复',
+    toolFallback: '正在用工具',
+    elapsedSeconds: '{{s}}s',
+    elapsedMinutes: '{{m}}m {{ss}}s',
+    elapsedHours: '{{h}}h {{mm}}m',
+  },
   // 撤回一条排队插话的三态。中间那条**必须**是另一句话：用户点了撤回，而它刚好已经被听见了。
   laneQueueCancelled: '已撤回',
   laneQueueAlreadyConsumed: '晚了一步，它已经听见了',
@@ -394,8 +402,7 @@ export const zhAgentPanelV4 = {
   fixtureAssistantTrim: '结尾 0.4 秒是静止的，我把它裁掉并让后一镜前移，叠化跟着走。已在时间轴上标出来。',
   fixtureAssistantLongest: '最长的是第二段「她把红色杯子放在白色桌面上…」，共 61 字。已在文稿里标出来。',
   fixtureAssistantPlan: '按导演方法论拆成开场、发展、转折、收尾四镜，总时长保持 15 秒',
-  fixtureThinking: '正在想…',
-  fixtureThinkingMeta: '4s · esc 打断',
+  fixtureThinking: '先读第三镜的文稿，再看画面里人物站位。',
   fixtureReadTimeline: '读取时间轴',
   fixtureReadTimelineSummary: '3 段 · 9.0s',
   fixtureReadTimelineOutput: 'clips: 3 · duration: 9.0s · selected: clip-2 (0:03–0:06)',
@@ -944,9 +951,16 @@ export const enAgentPanelV4 = {
   fixtureProcessTwo: 'I serialized the JSON twice; sending the array directly this time.',
 
   skillUsed: 'Skill loaded: {{name}}',
-  thinkingLabel: 'Thinking…',
+  thinkingLabel: 'Thinking',
   thinkingDone: 'Thought process',
-  thinkingSeconds: '{{count}}s',
+  tailStatus: {
+    synthesizing: 'Reading results',
+    streaming: 'Replying',
+    toolFallback: 'Using a tool',
+    elapsedSeconds: '{{s}}s',
+    elapsedMinutes: '{{m}}m {{ss}}s',
+    elapsedHours: '{{h}}h {{mm}}m',
+  },
   laneQueueCancelled: 'Withdrawn',
   laneQueueAlreadyConsumed: 'Too late — it already heard that',
   laneQueueNotFound: 'That message is no longer queued',
@@ -1031,8 +1045,7 @@ export const enAgentPanelV4 = {
   fixtureAssistantTrim: 'The last 0.4 seconds are static, so I trimmed them and pulled the next shot forward with the dissolve. It is marked on the timeline.',
   fixtureAssistantLongest: 'The longest is the second paragraph, “she put the red cup on the white table…”, 61 characters. It is highlighted in the document.',
   fixtureAssistantPlan: 'Split into opening, development, turn and outro — four shots, still 15 seconds total',
-  fixtureThinking: 'Thinking…',
-  fixtureThinkingMeta: '4s · esc to interrupt',
+  fixtureThinking: 'Read shot 3 in the script first, then check where the characters stand.',
   fixtureReadTimeline: 'Read timeline',
   fixtureReadTimelineSummary: '3 clips · 9.0s',
   fixtureReadTimelineOutput: 'clips: 3 · duration: 9.0s · selected: clip-2 (0:03–0:06)',

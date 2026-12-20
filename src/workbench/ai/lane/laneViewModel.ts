@@ -34,6 +34,7 @@ import {
   laneApprovalWasRefused,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
+import type { LaneActivity } from '../../../../electron/shared/agentLane/laneActivity'
 import type { AssistantFailureFacts } from './laneCommandFailure'
 import type { V4InterventionSource } from '../v4/agentPanelV4Intervention'
 import { resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
@@ -78,16 +79,6 @@ export interface LaneViewModelLabels {
   /** 数字格式化：token 数、金额。缺省不印，不是印 0。 */
   formatTokens(value: number): string
   formatCost(usd: number): string
-  /**
-   * 「正在重试 2/4」。**两个数都由调用方填**（R15）——它是这一族里唯一带变量的可见文字，
-   * 而 zh-CN 与 en 的语序不同，在这一层拼字符串就等于把语序钉死成中文的。
-   *
-   * 词条**故意还没进 `src/i18n/locales/agentPanelV4.ts`**：影子期这一族标签一个生产调用方
-   * 都还没有（`useAgentPanelV4Data.ts` 喂的是旧那份投影），先落一个 `agentPanelV4.retrying`
-   * 就是一个到不了的死键，`check:i18n-dead-keys` 会当场红——它红得对。词条和它的消费者
-   * 同一个 commit 出现，就在把面板接到 lane 的那次切换 PR 里。
-   */
-  retryLabel(attempt: number, maxAttempts: number): string
   /**
    * 「这个数我们没有」的占位（面板上那个 `—`）。三态里的 `unknown` 走它——
    * **整行留着、数字位写占位符**，让用户看见「这一项存在但拿不到」，而不是看见一个 0，
@@ -150,11 +141,8 @@ export interface LaneViewModel {
    * 原样带出 `entryId`：撤回那一条要靠它，而「队里最后一条」是猜（队列随时会被消费）。
    */
   queues: readonly LaneQueuedMessage[]
-  /**
-   * 只在真的在退避时存在。**缺失 = 没在重试**，不是重试了 0 次——面板据此决定画不画那一行，
-   * 而一个恒存在的「重试 0/4」会把「一切正常」说成「它在挣扎」。
-   */
-  retry?: string
+  /** 这一轮此刻在干什么：主进程那一份（laneActivity.ts）原样带过来，这一层不改写。 */
+  activity: LaneActivity
   /**
    * 有一张审批卡在等用户。**它不是流里的一行**——它住在 composer 上方那个介入槽里
    * （v4 定稿的积木 ⑤），所以它不进 `items`；进了就会在滚上去之后消失，而用户正等着答它。
@@ -379,7 +367,6 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
     }
     if (part.kind === 'assistant-text') {
       push({ kind: 'assistant', text: part.text, status: part.interrupted ? 'interrupted' : part.streaming ? 'streaming' : 'complete',
-        ...(part.continuationEntryId ? { continuationEntryId: part.continuationEntryId } : {}),
         ...(part.retryInputEntryId ? { retryInputEntryId: part.retryInputEntryId } : {}) })
       continue
     }
@@ -474,9 +461,7 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
     running: projection.running,
     // 队列原样带出去：这一层不合并、不去重、不改顺序——pi 的 FIFO 就是用户打字的顺序。
     queues: projection.queues,
-    ...(projection.retry
-      ? { retry: labels.retryLabel(projection.retry.attempt, projection.retry.maxAttempts) }
-      : {}),
+    activity: projection.activity,
     ...(projection.pending ? { pending: projection.pending } : {}),
     usage: {
       // 环的分子是「现在上下文里装了多少」，不是累计用量——累计会画出一个 300% 的环。

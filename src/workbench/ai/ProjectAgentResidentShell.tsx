@@ -572,6 +572,7 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
           await data.loadOlder!()
           return laneClient.projection().history?.before
         } : undefined}
+        tail={data.tail}
         flowTail={hasTextModel === false && flow.length > 0 ? <>{shotVerifyFeedback}<NoTextModelRecoveryCard /></> : shotVerifyFeedback}
         {...(hasTextModel === false ? { emptyOverride: <NoTextModelRecoveryCard /> } : {})}
         surface={surface}
@@ -600,10 +601,9 @@ export default function ProjectAgentResidentShell({ surface }: { surface: Reside
             if (target?.kind !== 'assistant' || !target.retryInputEntryId) return
             void actions.send(t('agentPanelV4.retry'), { retryFromEntryId: target.retryInputEntryId })
           },
-          onContinue: (index) => {
-            const item = data.flow[index]
-            if (item?.kind !== 'assistant' || !item.continuationEntryId) return
-            void actions.send(t('agentPanelV4.continue'), { continueFromEntryId: item.continuationEntryId })
+          // 回复尾「已停止 · 继续 ›」：那条被叫停的回复由主进程 activity 指名（有半句话才有）。
+          onContinue: (continuationEntryId) => {
+            void actions.send(t('agentPanelV4.continue'), { continueFromEntryId: continuationEntryId })
           },
           onUndoTool: actions.undoTool,
           onErrorAction: recoverFromFailure,

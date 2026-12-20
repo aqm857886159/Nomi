@@ -12,7 +12,10 @@ import type { LaneToolDescriptor } from '../../electron/agentLane/laneRuntimePor
 import { bindLaneTool } from '../../electron/agentLane/laneRuntimePort.js';
 import { projectLaneSnapshot, type LaneModelFacts } from '../../electron/shared/agentLane/laneProjection.js';
 import { normalizeProviderErrorText } from '../../electron/agentLane/laneProviderGuard.mjs';
-import type { LaneProjection, LaneRetry } from '../../electron/shared/agentLane/laneContracts.js';
+import type { LaneProjection } from '../../electron/shared/agentLane/laneContracts.js';
+import type { LaneActivity } from '../../electron/shared/agentLane/laneActivity.js';
+
+type LaneRetry = Extract<LaneActivity, { kind: 'retrying' }>;
 import { LANE_READ_TOOL_TIMEOUT_MS } from '../../electron/shared/agentLane/laneToolContract.js';
 import { createLaneFixture, FIXTURE_DESCRIBE, mustConfirm, readFixtureNativeEntries } from './laneFixture.mjs';
 import { decideProblem } from '../../electron/shared/observability/errorTaxonomy.js';
@@ -31,7 +34,7 @@ const MAX_ATTEMPTS = LANE_RETRY_POLICY.maxRetries + 1;
 
 function collectRetries(lane: { subscribe(listener: (next: LaneProjection) => void): () => void }): LaneRetry[] {
   const seen: LaneRetry[] = [];
-  lane.subscribe((projection) => { if (projection.retry) seen.push(projection.retry); });
+  lane.subscribe((projection) => { if (projection.activity.kind === 'retrying') seen.push(projection.activity); });
   return seen;
 }
 
@@ -587,7 +590,7 @@ test('a suspended (deferred) operation projects as still running, and claims not
   const facts: LaneModelFacts = { supportedThinkingLevels: ['off'], pricing: 'unpriced' };
   const projection = projectLaneSnapshot(snapshot, facts);
   assert.equal(projection.running, true, 'a suspended run has not finished');
-  assert.equal(projection.retry, undefined, 'suspended is not retrying — two different things, two different lines on screen');
+  assert.notEqual(projection.activity.kind, 'retrying', 'suspended is not retrying — two different things, two different lines on screen');
   assert.deepEqual(projection.parts, []);
 });
 

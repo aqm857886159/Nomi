@@ -8,6 +8,8 @@ import { CANVAS_PANEL, THINKING_LINE, TOOL_RECEIPT, ASSISTANT_MESSAGE, V4_FLOW,
   PROCESS, chooseAssistantModel, createRuntimeWalk, expandResidentPanel, hasToolResult, openCanvas, recorded, sendCanvas,
   waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
 
+const TAIL_THINKING = '[data-v4-tail="thinking"]'
+
 // Measure painted text as well as row boxes: a fixed-height row can have disjoint boxes
 // while its overflowing text paints over every neighbouring message (the original bug).
 export async function flowOverlaps(flow) {
@@ -83,11 +85,14 @@ try {
     match: (body) => hasToolResult(body, 'overlap-project'), reply: { type: 'hold', text: reply } })
   await sendCanvas(win, '检查当前画布和时间轴，再告诉我下一步怎么做。')
   await recorded(thinking.received, 'actual thinking request')
-  await expect(panel.locator(THINKING_LINE)).toContainText(uiText(locale, 'agentPanelV4.thinkingLabel'))
+  // P0-U1：推理原文只住「思考过程」折叠；「正在想 + 本轮用时」归回复尾状态行（主进程 activity）。
+  await expect(panel.locator(THINKING_LINE)).toContainText(uiText(locale, 'agentPanelV4.thinkingDone'))
   await expect.poll(() => panel.locator(THINKING_LINE).textContent()).toContain(reasoning.slice(0, 80))
   await expect(panel.locator(THINKING_LINE)).toHaveCount(1)
-  await expect(panel.locator(THINKING_LINE).locator('summary')).toContainText(/[1-9]\d*s/)
-  const streamingProof = await proveProbe(panel.locator(`${THINKING_LINE}[data-streaming="true"]`), 'real reasoning stream is visible')
+  await expect(panel.locator(THINKING_LINE).locator('summary')).not.toContainText(/\d+s/)
+  await expect(panel.locator(TAIL_THINKING)).toContainText(uiText(locale, 'agentPanelV4.thinkingLabel'))
+  await expect(panel.locator(`${TAIL_THINKING} [data-v4-tail-elapsed]`)).toContainText(/[1-9]\d*s/)
+  const streamingProof = await proveProbe(panel.locator(TAIL_THINKING), 'real reasoning stream is visible on the tail line')
   const early = await flowOverlaps(flow)
   await walk.snap('reasoning-before-tools')
   thinking.release({ type: 'tool', id: 'overlap-read', name: 'look_at_canvas', args: {} })
@@ -100,7 +105,7 @@ try {
   await walk.snap('generating')
   final.release({ type: 'text', text: '\n检查结束。' })
   await waitForV4TurnIdle(win, { panel: CANVAS_PANEL, settledBy: panel.locator(ASSISTANT_MESSAGE).last() })
-  await expectAbsent(panel.locator(`${THINKING_LINE}[data-streaming="true"]`), { provenBy: streamingProof, message: 'settled reasoning cannot still report thinking' })
+  await expectAbsent(panel.locator(TAIL_THINKING), { provenBy: streamingProof, message: 'settled reasoning cannot still report thinking' })
   const complete = await flowOverlaps(flow)
   await flow.evaluate((node) => { node.scrollTop = 0 })
   await walk.snap('complete')

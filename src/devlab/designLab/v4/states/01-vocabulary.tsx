@@ -14,6 +14,7 @@ import { NomiEntryPreview } from '../../../../ui/app-shell/shell/ShellNomiEntry'
 import { TooltipProvider } from '../../../../design'
 import type { V4DockStatus } from '../../../../workbench/ai/v4/agentPanelV4DockStatus'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from '../../../../workbench/ai/v4/AgentPanelV4Message'
+import { V4TailStatus } from '../../../../workbench/ai/v4/AgentPanelV4Tail'
 import { VENDOR_ERROR_IPC_MARKER } from '../../../../../electron/shared/vendorFailure'
 import { V4ErrorBar, V4ToolFailureRow, V4ToolReceipt } from '../../../../workbench/ai/v4/AgentPanelV4Receipt'
 import { V4FlowRow } from '../../../../workbench/ai/v4/AgentPanelV4Panel'
@@ -57,7 +58,6 @@ function AssistantCell({ status }: { status: V4AssistantStatus }): JSX.Element {
         labels={labels.assistant}
         onCopy={() => undefined}
         onRetry={() => undefined}
-        onContinue={() => undefined}
       />
     </Piece>
   )
@@ -67,7 +67,8 @@ function ThinkingCell(): JSX.Element {
   const fx = useV4Fixtures()
   return (
     <Piece>
-      <V4Thinking label={fx.t('agentPanelV4.fixtureThinking')} meta={fx.t('agentPanelV4.fixtureThinkingMeta')} />
+      <V4TailStatus view={{ activity: { kind: 'thinking', startedAt: Date.now() - 4000 } }} />
+      <V4Thinking text={fx.t('agentPanelV4.fixtureThinking')} />
     </Piece>
   )
 }

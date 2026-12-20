@@ -30,6 +30,7 @@ import { LANE_STREAM_WATCHDOG } from './laneProviderGuard.mjs';
 import type {
   LaneOperationSnapshot,
   LaneQueueItem,
+  LaneRunOutcome,
   LaneSnapshot,
 } from '../shared/agentLane/laneSnapshotTypes.js';
 import {
@@ -253,9 +254,11 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     const deferredCustomNotes: Array<{ entryId: string; customType: string; data?: JsonValue }> = [];
     let closed = false;
     let readLiveOperation: () => LiveLaneOperation | null = () => null;
+    let readLastRun: () => LaneRunOutcome | undefined = () => undefined;
 
     const buildSnapshot = (): LaneSnapshot => {
       const liveOp = readLiveOperation();
+      const lastRun = readLastRun();
       const queues: LaneQueueItem[] = [
         ...pendingSteer.map((item) => ({
           entryId: item.entryId,
@@ -302,6 +305,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
         operation,
         queues,
         faulted: false,
+        ...(lastRun ? { lastRun } : {}),
       };
     };
 
@@ -416,6 +420,7 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
       interrupted,
     });
     readLiveOperation = drive.getLiveOperation;
+    readLastRun = drive.getLastRun;
 
     async function inputMessage(text: string): Promise<AgentMessage> {
       if (!options.input) {

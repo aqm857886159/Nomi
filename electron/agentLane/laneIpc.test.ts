@@ -39,7 +39,7 @@ describe('desktop lane lifecycle', () => {
     const unsubscribe = vi.fn()
     const unknownMetric = { state: 'unknown', reason: 'no-settled-turn' } as const
     const initial: LaneWorkspaceProjection = { lanes: [], active: {
-      lane: 'main', parts: [], running: false, queues: [],
+      lane: 'main', parts: [], running: false, activity: { kind: 'idle' }, queues: [],
       usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0,
         cost: unknownMetric, contextTokens: unknownMetric, reasoningTokens: unknownMetric },
       thinking: { supportedLevels: ['off'], level: 'off', canTurnOff: true },
@@ -129,6 +129,7 @@ describe('desktop lane lifecycle', () => {
       lanes: [{ laneName: 'main', sessionId: 's1', createdAt: 1700000000000, updatedAt: 1700000001000 }],
       active: {
         lane: 'main',
+        activity: { kind: 'idle' },
         parts: [
           { sequence: 0, entryId: 'e1', entrySeq: 1, contentIndex: 0, kind: 'tool-result', toolCallId: 'ok-call', toolName: 'look_at_canvas',
             text: hugeJson, isError: false, nextAction: { kind: 'none', userSees: 'canvas read', operationId: 'op-42' } },

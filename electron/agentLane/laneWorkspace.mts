@@ -117,7 +117,7 @@ export async function openLaneWorkspace(
         running: false,
         pending: undefined,
         awaitingDecisionToolCallIds: undefined,
-        retry: undefined,
+        activity: { kind: 'idle' },
         queues: [],
       },
     };

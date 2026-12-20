@@ -15,6 +15,7 @@ import { zhLibraries } from '../../../i18n/locales/libraries'
 import { V4Intervention, V4Queue } from './AgentPanelV4Cards'
 import { V4ContextRing } from './AgentPanelV4Context'
 import { V4AssistantMessage, V4Thinking, V4UserBubble } from './AgentPanelV4Message'
+import { V4TailStatus } from './AgentPanelV4Tail'
 import { V4ErrorBar, V4ToolReceipt } from './AgentPanelV4Receipt'
 import { AgentPanelV4Panel, V4FlowRow } from './AgentPanelV4Panel'
 import ReconcileDeviationCard from '../../generationCanvas/components/ReconcileDeviationCard'
@@ -93,7 +94,7 @@ describe('① 用户气泡', () => {
 
 describe('② 助手文本', () => {
   const labels = { copy: '复制回复', retry: '重来', continue: '继续', stopped: '已停止' }
-  const wired = { onCopy: () => undefined, onRetry: () => undefined, onContinue: () => undefined }
+  const wired = { onCopy: () => undefined, onRetry: () => undefined }
   it('流式带光标、完成不带', () => {
     expect(html(el(V4AssistantMessage, { text: 'x', status: 'streaming', labels }))).toContain('style="--streamdown-caret:')
     expect(html(el(V4AssistantMessage, { text: 'x', status: 'complete', labels }))).not.toContain('style="--streamdown-caret:')
@@ -128,30 +129,33 @@ describe('② 助手文本', () => {
       .not.toContain('data-v4-copied')
   })
 
-  it('中断态出「继续」，且不出复制/重来', () => {
+  // 「已停止 · 继续 ›」归回复尾状态行（P0-U1 板 tail.stopped-continue），消息里不再另画一行。
+  it('中断态只留那半句话：不出复制/重来，也不另画「继续」', () => {
     const markup = html(el(V4AssistantMessage, { text: 'x', status: 'interrupted', labels, ...wired }))
-    expect(markup).toContain('继续')
+    expect(markup).not.toContain(zhAgentPanelV4.continue)
     expect(markup).not.toContain('data-ai-element="actions"')
+    expect(html(el(V4AssistantMessage, { text: '', status: 'interrupted', labels, ...wired }))).toBe('')
   })
 
-  // 一次在模型吐出第一个字之前就被叫停的回合正文是空的。从前这一格整条不渲染，
-  // 于是「停止」在界面上不留任何痕迹——用户唯一能得到的结论就是「没停下来」。
-  it('一个字都没说就被停掉的回合，仍要留下「已停止」这张回执', () => {
-    const markup = html(el(V4AssistantMessage, { text: '', status: 'interrupted', labels }))
-    expect(markup).toContain('data-v4-stopped="true"')
-    expect(markup).toContain('已停止')
+  // 一次在模型吐出第一个字之前就被叫停的回合正文是空的。从前这种停止在界面上不留任何痕迹——
+  // 用户唯一能得到的结论就是「没停下来」。回执现在是尾行（主进程 activity = stopped）。
+  it('一个字都没说就被停掉的回合，尾行仍说「已停止」，但没有半句话可接就不给「继续」', () => {
+    const mute = html(el(V4TailStatus, { view: { activity: { kind: 'stopped', elapsedMs: 3000 } }, onContinue: () => undefined }))
+    expect(mute).toContain(zhAgentPanelV4.stoppedNotice)
+    expect(mute).toContain('3s')
+    expect(mute).not.toContain(zhAgentPanelV4.continue)
+    const spoke = html(el(V4TailStatus, { view: { activity: { kind: 'stopped', continuationEntryId: 'e1' } }, onContinue: () => undefined }))
+    expect(spoke).toContain(zhAgentPanelV4.continue)
+    expect(spoke).not.toContain('data-v4-tail-elapsed')
   })
 
-  it('空正文的中断态不画「继续」——没有半句话可接', () => {
-    const markup = html(el(V4AssistantMessage, { text: '', status: 'interrupted', labels, ...wired }))
-    expect(markup).not.toContain('继续')
-  })
-
-  it('思考行带秒数、不带纯转圈', () => {
-    const markup = html(el(V4Thinking, { label: '正在想…', meta: '4s · esc 打断' }))
+  it('思考段只剩「思考过程」折叠：不闪字、不掐表；还没有推理原文时整行不画（「正在想」归尾行）', () => {
+    const markup = html(el(V4Thinking, { text: '先读第三镜' }))
     expect(markup).toContain('data-v4-block="thinking"')
-    expect(markup).toContain('4s · esc 打断')
+    expect(markup).toContain(zhAgentPanelV4.thinkingDone)
+    expect(markup).not.toMatch(/\d+s/)
     expect(markup).not.toContain('animate-spin')
+    expect(html(el(V4Thinking, {}))).toBe('')
   })
 })
 
@@ -618,20 +622,21 @@ describe('⑧ Context 环', () => {
 describe('⑧ composer 底栏逐件', () => {
   it('发送和停止只用普通按钮，草稿与运行状态决定动作', () => {
     for (const [mode, text, intent, disabled] of [
-      ['idle', '', 'send', true],
-      ['idle', '生成', 'send', false],
-      ['running', '', 'stop', false],
-      ['running', '继续', 'send', false],
+      ['idle', '', ['send'], true],
+      ['idle', '生成', ['send'], false],
+      ['running', '', ['stop'], false],
+      // 在跑 + 有草稿：■ 与 ↑ 并排（P0-U1 板 composer.stop-send-pair）。
+      ['running', '继续', ['stop', 'send'], false],
     ] as const) {
       const markup = html(el(AgentPanelV4Composer, { mode, draft: fixedEditorOwner<string>(text) }))
       expect(markup).not.toContain('<form')
       expect(markup).not.toContain('</form>')
       expect(markup).not.toContain('type="submit"')
       expect(markup).toMatch(/<div\b[^>]*data-v4-block="composer"/)
-      const button = markup.match(/<button\b[^>]*data-v4-control="send"[^>]*>/)?.[0] ?? ''
-      expect(button).toContain('type="button"')
-      expect(button).toContain(`data-v4-send-intent="${intent}"`)
-      expect(button.includes('disabled=""')).toBe(disabled)
+      const buttons = [...markup.matchAll(/<button\b[^>]*data-v4-control="send"[^>]*>/g)].map(match => match[0])
+      expect(buttons.map(button => button.match(/data-v4-send-intent="(\w+)"/)?.[1])).toEqual([...intent])
+      for (const button of buttons) expect(button).toContain('type="button"')
+      expect(buttons[0]!.includes('disabled=""')).toBe(disabled)
     }
   })
 
@@ -743,7 +748,7 @@ it('the real panel mounts the approved domain deviation card at the end of its f
 describe('thinking disclosure boundary', () => {
   it('keeps the long body outside the summary and closed by default', () => {
     const text = 'reasoning body '.repeat(80)
-    const markup = html(el(V4Thinking, { label: 'Thinking', meta: '', text, streaming: false }))
+    const markup = html(el(V4Thinking, { text }))
     expect(markup).toContain('<details')
     expect(markup).not.toMatch(/<details[^>]* open/)
     expect(markup.split('</summary>')[0]).not.toContain(text)

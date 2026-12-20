@@ -80,14 +80,46 @@ export function NomiWordmark({ fontSize, className, ...rest }: NomiWordmarkProps
  */
 const NOMI_MARK_VIEWBOX = '0 0 28 28'
 
+/**
+ * 标的三笔（左竖、斜柱、右竖），按从左到右的顺序。品牌标和回复尾状态行的三柱共用这一份几何，
+ * 改一处两处一起变。`classNames` 给每一笔单独挂动画（三柱错峰）。
+ */
+function NomiMarkStrokes({ fill, classNames }: { fill: string; classNames?: readonly [string, string, string] }): JSX.Element {
+  return (
+    <>
+      <rect x="5.5" y="5.5" width="4" height="17" rx="1.2" fill={fill} className={classNames?.[0]} />
+      <polygon points="9.5,5.5 13.5,5.5 18.5,22.5 14.5,22.5" fill={fill} className={classNames?.[1]} />
+      <rect x="18.5" y="5.5" width="4" height="17" rx="1.2" fill={fill} className={classNames?.[2]} />
+    </>
+  )
+}
+
 function NomiMarkShapes(): JSX.Element {
   return (
     <>
       <rect width="28" height="28" rx="7" fill="var(--nomi-logo-ground)" />
-      <rect x="5.5" y="5.5" width="4" height="17" rx="1.2" fill="white" />
-      <rect x="18.5" y="5.5" width="4" height="17" rx="1.2" fill="white" />
-      <polygon points="9.5,5.5 13.5,5.5 18.5,22.5 14.5,22.5" fill="white" />
+      <NomiMarkStrokes fill="white" />
     </>
+  )
+}
+
+const PULSE_STROKE = 'origin-center [transform-box:fill-box] motion-reduce:animate-none'
+const PULSE_LIVE: readonly [string, string, string] = [
+  `${PULSE_STROKE} animate-nomi-pulse-stroke`,
+  `${PULSE_STROKE} animate-nomi-pulse-stroke-2`,
+  `${PULSE_STROKE} animate-nomi-pulse-stroke-3`,
+]
+
+/**
+ * 回复尾状态行的三柱（P0-U1 板 `tail.b2-mark`）：品牌标去掉底块，颜色跟 `currentColor`。
+ * `live` 时三笔错峰律动（只动 scaleY + opacity，走合成层）；不 live（已停止）、减弱动效时静止。
+ * 面板收起时整棵树挪进 `hidden` 容器，动画随 display:none 自然不跑。
+ */
+export function NomiPulseMark({ live, size = 14, className }: { live: boolean; size?: number; className?: string }): JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox={NOMI_MARK_VIEWBOX} aria-hidden="true" className={cn('shrink-0', className)} data-nomi-pulse-mark={live ? 'live' : 'still'}>
+      <NomiMarkStrokes fill="currentColor" {...(live ? { classNames: PULSE_LIVE } : {})} />
+    </svg>
   )
 }
 

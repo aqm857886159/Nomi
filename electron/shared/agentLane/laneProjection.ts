@@ -22,6 +22,7 @@
 // 是因为宿主那边的记录本来就没有可信顺序。那个 `sort` 在阶段 4 会被整个删掉。
 import type { AssistantMessage, Usage } from '@earendil-works/pi-ai';
 import type { LaneSnapshot } from './laneSnapshotTypes.js';
+import { projectLaneActivity } from './laneActivity.js';
 
 export type { LaneEntry, LaneSnapshot } from './laneSnapshotTypes.js';
 import { draftInputFromMessage, isLaneInputMessage } from './laneInputMessage.js';
@@ -57,8 +58,8 @@ function pushAssistantParts(
     if (part.type === 'text') {
       out.push({ ...identity, kind: 'assistant-text', text: part.text, streaming,
         ...(inputEntryId ? { retryInputEntryId: inputEntryId } : {}),
-        ...(message.stopReason === 'aborted' ? { interrupted: true as const,
-          ...(entryId && part.text.trim() ? { continuationEntryId: entryId } : {}) } : {}) });
+        // 「继续」接哪一条归本轮活动（laneActivity.ts 的 stopped.continuationEntryId），段上只记「被叫停」。
+        ...(message.stopReason === 'aborted' ? { interrupted: true as const } : {}) });
       return;
     }
     if (part.type === 'thinking') {
@@ -76,7 +77,7 @@ function pushAssistantParts(
   // 真实会话 2026-09-12 的 5 次停止全是这个形状（`nomi.ui.trace` 记的停止时延是 3–11ms，
   // 停是真停了，只是**没人看见**）。缺席的是回执，不是取消。
   //
-  // 空正文不给 `continuationEntryId`：没有半句话可接，「继续」在那里就是一颗按下去没有去处的钮。
+  // 「已停止 · 继续 ›」那一行归回复尾状态行（本轮活动 stopped），这一段只是转录上的回执。
   if (!streaming && message.stopReason === 'aborted'
     && !message.content.some((part) => part.type === 'text')) {
     out.push({ sequence: out.length, entrySeq, ...(entryId ? { entryId } : {}), contentIndex: message.content.length,
@@ -353,9 +354,6 @@ export function projectLaneSnapshot(
   }
   const usage = snapshot.stats.usage;
   const walk = walkUsage(snapshot);
-  // 重试三元组原样带出来。**不换算成百分比、不算倒计时**：那两件事各有一个更靠近用户的
-  // 归宿（渲染层每帧自己算），在这里先算一遍就是第二个真相，而它会和屏幕差半秒。
-  const retry = snapshot.operation?.retry;
   return {
     ...(legacy ? { legacy } : {}),
     lane: snapshot.lane,
@@ -363,8 +361,7 @@ export function projectLaneSnapshot(
       ? { model: { ...snapshot.configuration.model } } : {}),
     parts,
     running: snapshot.operation !== null,
-    ...(retry ? { retry: { attempt: retry.attempt, maxAttempts: retry.maxAttempts,
-      nextAttemptAt: retry.nextAttemptAt } } : {}),
+    activity: projectLaneActivity(snapshot, pending !== undefined),
     ...(pending ? { pending } : {}),
     queues: projectQueues(snapshot),
     usage: {

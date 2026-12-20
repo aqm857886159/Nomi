@@ -12,7 +12,7 @@ const PENDING: LanePendingApproval = {
 };
 
 const projection = (overrides: Partial<LaneProjection> = {}): LaneProjection => ({
-  lane: "main", parts: [], running: false, queues: [],
+  lane: "main", parts: [], running: false, activity: { kind: "idle" }, queues: [],
   usage: {
     inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0,
     cost: { state: "unknown", reason: "no-settled-turn" },

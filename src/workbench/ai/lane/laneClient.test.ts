@@ -29,7 +29,7 @@ const workspace = (active: LaneProjection): LaneWorkspaceProjection => ({
 })
 
 const projection = (text: string): LaneProjection => ({
-  lane: 'main', running: false,
+  lane: 'main', running: false, activity: { kind: 'idle' },
   parts: [{ sequence: 0, entrySeq: 0, contentIndex: 0, kind: 'user', text }],
   usage: {
     inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 2,

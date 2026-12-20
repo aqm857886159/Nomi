@@ -31,9 +31,7 @@ function buildV4Labels(t: TFunction) {
     assistant: {
       copy: t('agentPanelV4.copyReply'),
       retry: t('agentPanelV4.retry'),
-      continue: t('agentPanelV4.continue'),
       feedback: t('agentPanelV4.feedback'),
-      stopped: t('agentPanelV4.stoppedNotice'),
     },
     task: { undo: t('agentPanelV4.undo') },
     intervention: {

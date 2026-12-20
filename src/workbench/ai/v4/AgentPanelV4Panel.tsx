@@ -40,6 +40,7 @@ import { IconArrowDown, IconDots } from '@tabler/icons-react'
 import type { V4QuestionReply } from './agentPanelV4Question'
 import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import { useV4Labels } from './agentPanelV4Labels'
+import { V4TailStatus, tailIsLive, type V4TailView } from './AgentPanelV4Tail'
 import type { ResidentSurface } from '../resident/residentShellDisplay'
 import {
   type ContextUsage,
@@ -57,7 +58,8 @@ export type { V4FlowItem }
 export type V4FlowHandlers = Readonly<{
   onCopy?: (text: string) => void
   onRetry?: (index: number) => void
-  onContinue?: (index: number) => void
+  /** 回复尾状态行「已停止 · 继续 ›」：接着那半句话往下说。参数是主进程给的那条被叫停的回复。 */
+  onContinue?: (continuationEntryId: string) => void
   onUndoTool?: (toolCallId: string) => void
   onErrorAction?: (index: number) => void
   /** 失败行上的「反馈」。宿主接了才画那颗钮（#789 的规矩：画出来的必须接得上）。 */
@@ -88,6 +90,11 @@ export type AgentPanelV4PanelProps = {
   legacy?: LaneLegacyFacts
   /** Live domain feedback remains outside the conversation transcript. */
   flowTail?: React.ReactNode
+  /**
+   * 这一轮此刻在干什么（主进程 activity）。画成回复尾状态行，「回到最新」上的呼吸点也读它。
+   * 不给（设计实验室单件）= 不画尾行。
+   */
+  tail?: V4TailView
   /** 未连文本模型时替代默认起手 chip 的指路 / 一键自愈卡（O1c-agent）。 */
   emptyOverride?: React.ReactNode
   /** 空态从这里派生它那三条起手（哪个面能做什么）。 */
@@ -175,8 +182,7 @@ function V4FlowRowImpl({
   if (item.kind === 'user') return <V4UserBubble text={item.text} chips={item.chips} darkMode={darkMode} />
   if (item.kind === 'assistant') {
     // 每个动作**接了才画钮**：没有 handler 的钮和能用的钮长得一模一样，而按下去一个有事、
-    // 一个没事（2026-09-14 用户报的「重试点了没反应」）。「继续」还要多一个条件——
-    // 没有 `continuationEntryId` 就是没有半句话可接，宿主那边本来也会原地返回。
+    // 一个没事（2026-09-14 用户报的「重试点了没反应」）。「继续」归回复尾状态行。
     return (
       <V4AssistantMessage
         text={item.text}
@@ -185,12 +191,10 @@ function V4FlowRowImpl({
         labels={labels.assistant}
         {...(handlers?.onCopy ? { onCopy: handlers.onCopy } : {})}
         {...(handlers?.onRetry ? { onRetry: () => handlers.onRetry?.(at) } : {})}
-        {...(handlers?.onContinue && item.continuationEntryId
-          ? { onContinue: () => handlers.onContinue?.(at) } : {})}
       />
     )
   }
-  if (item.kind === 'thinking') return <V4Thinking label={item.label} meta={item.meta} text={item.text} streaming={item.streaming} />
+  if (item.kind === 'thinking') return <V4Thinking text={item.text} />
   if (item.kind === 'tool') {
     return (
       <V4ToolReceipt
@@ -243,6 +247,7 @@ export function AgentPanelV4Panel({
   flow,
   legacy,
   flowTail,
+  tail,
   emptyOverride,
   surface = 'creation',
   onStarter,
@@ -477,16 +482,16 @@ export function AgentPanelV4Panel({
         data-v4-panel="true"
       >
         <header
-          className={cn('flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-12 border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
+          className={cn('flex shrink-0 select-none items-center gap-2 text-body-sm font-semibold', workspaceFrame ? workspacePanelHeader : 'h-[52px] border-b border-nomi-line-soft px-3', headerSlot?.dragHandleClassName)}
           data-board="agent.header.crisp-single-tier"
           {...dockedHeaderDragProps}
         >
           <span className="inline-flex shrink-0 items-center gap-2" data-v4-header-identity="">
             {showLivePersona ? (
-              <span className="relative block size-[38px] shrink-0" aria-hidden="true">
+              <span className="relative block size-[46px] shrink-0" aria-hidden="true" data-board="agent.header.face-46">
                 <NomiAgentFace
                   pose={personaFace}
-                  size={38}
+                  size={46}
                   className="[&_[data-nomi-agent-body]]:shadow-none"
                   ringProps={{ 'data-v4-header-progress': true }}
                 />
@@ -572,6 +577,7 @@ export function AgentPanelV4Panel({
                   {flowItemGenerations(item).map((operationId) => <GenerationReceiptPointers key={operationId} operationId={operationId} />)}
                 </React.Fragment>
               ))}
+              {tail ? <V4TailStatus view={tail} {...(stableFlowHandlers?.onContinue ? { onContinue: stableFlowHandlers.onContinue } : {})} /> : null}
               <SpendOfferRowsWithoutRecord recorded={recordedGenerations} />
               {flowTail}
             </div>
@@ -580,7 +586,19 @@ export function AgentPanelV4Panel({
           {stick.isAtBottom ? null : (
             <WorkbenchIconButton
               size="sm"
-              icon={<IconArrowDown />}
+              icon={(
+                <>
+                  <IconArrowDown />
+                  {/* 往上翻着读、这一轮还在跑：右上一颗呼吸点（P0-U1 板 jump.breathing-dot），读同一份 activity，不另判。 */}
+                  {tail && tailIsLive(tail.activity) ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-nomi-accent ring-[1.5px] ring-nomi-paper motion-safe:animate-nomi-breathe"
+                      data-board="jump.breathing-dot"
+                    />
+                  ) : null}
+                </>
+              )}
               label={t('agentPanelV4.jumpToLatest')}
               onClick={() => void scrollToBottom('instant')}
               className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-nomi-line bg-nomi-paper text-nomi-ink-60 shadow-nomi-sm hover:bg-nomi-paper hover:text-nomi-ink"
