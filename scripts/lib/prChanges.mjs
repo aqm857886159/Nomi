@@ -20,7 +20,7 @@
 //   --diff-algorithm=myers           diff.algorithm；
 //   --ignore-submodules=none --submodule=short   diff.ignoreSubmodules / diff.submodule；
 //   -c core.quotePath=false          非 ASCII 路径在 diff 头里被转成八进制，对不上文件表（文件表用 -z，本来就不转义）。
-import { addedLinesByFile, isGeneratedArtifact } from '../pr-judgement-lib.mjs'
+import { addedLinesByFile, isGeneratedArtifact, removedLinesByFile } from '../pr-judgement-lib.mjs'
 
 export const PINNED_DIFF_ARGS = Object.freeze([
   '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-relative',
@@ -34,7 +34,8 @@ const SINGLE_STATUS = /^[ADMTUX]$/
 /**
  * git(args) → 标准输出（失败抛错）。base / head：提交号或引用。
  * 返回 { files: [{ path, status, additions, binary }]（status 是 git 的一个字母：A 新增 / D 删除 / M 修改 / T 类型变了），
- *        addedByFile: Map(路径 → 该文件的新增行), packageRemovedLines: package.json 被删的行（去掉 diff 的「-」前缀） }。
+ *        addedByFile: Map(路径 → 该文件的新增行), removedByFile: Map(路径 → 该文件的删除行),
+ *        packageRemovedLines: package.json 被删的行（去掉 diff 的「-」前缀，取自 removedByFile） }。
  */
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 const countTextLines = (text) => (!text ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0))
@@ -88,10 +89,12 @@ export function prChanges({ git, base, head, contentScope }) {
     patches.push(diff(['-U0']))
   }
   const patch = patches.join('')
-  const packageBlock = patch.split(/^diff --git /m).find((block) => block.startsWith('a/package.json b/package.json')) ?? ''
+  const removedByFile = removedLinesByFile(patch)
+  const packageRemoved = removedByFile.get('package.json') ?? ''
   return {
     files,
     addedByFile: addedLinesByFile(patch),
-    packageRemovedLines: packageBlock.split('\n').filter((line) => line.startsWith('-') && !line.startsWith('---')).map((line) => line.slice(1)),
+    removedByFile,
+    packageRemovedLines: packageRemoved ? packageRemoved.split('\n').map((line) => line.slice(1)) : [],
   }
 }

@@ -248,7 +248,7 @@ function run(argv, exec, git, root) {
   }
   const forkSha = must('merge-base', () => git(['merge-base', baseSha, headSha]).trim())
   const table = loadRoutingTable()
-  const { files, addedByFile, packageRemovedLines } = must('PR 改动（本地 git diff）', () => prChanges({ git, base: forkSha, head: headSha, contentScope: table.abortSignal?.scope }))
+  const { files, addedByFile, removedByFile, packageRemovedLines } = must('PR 改动（本地 git diff）', () => prChanges({ git, base: forkSha, head: headSha, contentScope: table.abortSignal?.scope }))
 
   /** 某个提交上的文件内容：这个提交上确实没有这个路径 → null；别的失败（对象缺失、是目录、读不出来）一律抛出，不当作「没有」。 */
   const showAt = (sha, file) => {
@@ -334,6 +334,7 @@ function run(argv, exec, git, root) {
     body,
     files,
     addedByFile,
+    removedByFile,
     packageRemovedLines,
     contracts,
     ledger,

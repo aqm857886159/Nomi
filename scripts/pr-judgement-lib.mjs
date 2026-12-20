@@ -218,17 +218,24 @@ export function evaluateProcessTier({ body, files = [], inferred, ledgerTransiti
 const TEST_FILE = /\.(?:test|spec)\.[^.]+$|\.node-test\.[cm]?js$|(?:^|\/)(?:tests?|__tests__)\//
 const norm = (value) => String(value || '').split('\\').join('/')
 
-/** unified diff 文本 → Map(文件路径 → 该文件的新增行文本)。AbortController 这类「看内容」的判据要按文件排除测试，不能整个 diff 一起扫。 */
-export function addedLinesByFile(diffText) {
+/** unified diff 文本 → Map(文件路径 → 该文件一侧的行文本，行首保留 diff 的「+」或「-」)。新增、删除两侧共用这一份解析。 */
+function diffSideByFile(diffText, mark) {
+  const header = mark.repeat(3)
   const out = new Map()
   for (const block of String(diffText || '').split(/^diff --git /m).slice(1)) {
     const lines = block.split(/\r?\n/)
-    const header = /^a\/(.+?) b\/(.+)$/.exec(lines[0] ?? '')
-    if (!header) continue
-    out.set(header[2], lines.filter((line) => line.startsWith('+') && !line.startsWith('+++')).join('\n'))
+    const paths = /^a\/(.+?) b\/(.+)$/.exec(lines[0] ?? '')
+    if (!paths) continue
+    out.set(paths[2], lines.filter((line) => line.startsWith(mark) && !line.startsWith(header)).join('\n'))
   }
   return out
 }
+
+/** unified diff 文本 → Map(文件路径 → 该文件的新增行文本)。AbortController 这类「看内容」的判据要按文件排除测试，不能整个 diff 一起扫。 */
+export const addedLinesByFile = (diffText) => diffSideByFile(diffText, '+')
+
+/** unified diff 文本 → Map(文件路径 → 该文件的删除行文本)。模型接入矩阵拿它和新增行对账：搬家、收窄 re-export 两边相抵，不算新增能力。 */
+export const removedLinesByFile = (diffText) => diffSideByFile(diffText, '-')
 
 /**
  * 路径 + diff 新增行 → 类别（下限）与四类。files: [{ path, status, added? }]，status 'A' 表示新增；
