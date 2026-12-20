@@ -8,7 +8,7 @@ import {
 } from '../adapters/clipboardImagePaste'
 import type { CanvasPlacement } from '../model/canvasPlacement'
 import { requestNodePromptFocus } from '../nodes/nodePromptFocus'
-import { nodeHasGenerationComposer } from '../nodes/resolveRenderKind'
+import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
 import { hasClipboardContent, markNativeCanvasCopy, ownsNativeCanvasPaste } from '../store/canvasClipboard'
 import { logRendererError } from '../../../desktop/rendererLog'
 import { platformModifier } from '../../../design/platformShortcut'
@@ -189,7 +189,7 @@ export function createCanvasKeydownHandler(opts: CanvasKeydownHandlerOptions): (
         if (selectedNodeCount === 1) {
           const { nodes, selectedNodeIds } = useGenerationCanvasStore.getState()
           const node = nodes.find(candidate => candidate.id === selectedNodeIds[0])
-          if (node && nodeHasGenerationComposer(node.kind)) {
+          if (node && shouldMountGenerationComposer(node)) {
             requestNodePromptFocus(node.id)
             return
           }

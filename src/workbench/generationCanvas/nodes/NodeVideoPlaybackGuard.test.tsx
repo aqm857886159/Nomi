@@ -99,6 +99,7 @@ describe('NodeVideoPlaybackGuard', () => {
       expect(video?.parentElement?.matches('.absolute.inset-0')).toBe(true)
       expect(video?.matches('.h-full.w-full.object-contain.object-center')).toBe(true)
       expect(Boolean(container.querySelector('[data-node-video-poster]'))).toBe(hasPoster)
+      if (hasPoster) expect(container.querySelector('[data-node-video-poster]')?.classList.contains('object-center')).toBe(true)
     } finally {
       act(() => root.unmount())
     }

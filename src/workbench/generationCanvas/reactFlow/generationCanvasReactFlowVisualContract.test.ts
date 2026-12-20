@@ -31,7 +31,7 @@ describe('React Flow canvas connection affordance contract', () => {
       expect(rule).toContain(`transform: translate(-50%, -50%) scale(${scale})`)
     }
     expect(css).toMatch(/__handle--dot\.connecting [^{]*__handle-icon\s*\{[^}]*scale\(1\.25\) scale\(1\.08\)/)
-    expect(css).not.toMatch(/__handle(?:--[\w-]+|-hit)?\s*\{[^}]*scale\(/)
+    expect(css).not.toMatch(/__handle(?:--[\w-]+|-hit)?(?:\[[^\]]+\])*\s*\{[^}]*scale\(/)
     expect(css).toMatch(/\[data-dragging='true'\] [^{]*__handle-icon\s*\{[^}]*visibility: hidden !important/)
   })
 

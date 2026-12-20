@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
+import { act, createElement } from 'react'
+import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createGenerationNode } from '../model/graphOps'
+import { useNodeAttachedPanel } from '../nodes/nodeAttachedPanel'
 import { useNodePromptFocusStore } from '../nodes/nodePromptFocus'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { createCanvasKeydownHandler } from './useCanvasShortcuts'
@@ -17,8 +20,13 @@ afterEach(() => {
   useNodePromptFocusStore.setState({ request: null })
 })
 
-function pressTab(selectedNodeIds: string[], editor?: HTMLElement) {
-  useGenerationCanvasStore.setState({ nodes, selectedNodeIds })
+function pressTab(selectedNodeIds: string[], options: {
+  editor?: HTMLElement
+  shiftKey?: boolean
+  canvasNodes?: typeof nodes
+} = {}) {
+  const { editor, shiftKey = false, canvasNodes = nodes } = options
+  useGenerationCanvasStore.setState({ nodes: canvasNodes, selectedNodeIds })
   const stage = document.createElement('div')
   stage.dataset.workspaceInputActive = 'true'
   document.body.append(stage)
@@ -36,7 +44,7 @@ function pressTab(selectedNodeIds: string[], editor?: HTMLElement) {
     editor.focus()
     expect(document.activeElement).toBe(editor)
   }
-  const event = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true, cancelable: true })
+  const event = new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', shiftKey, bubbles: true, cancelable: true })
   ;(editor ?? stage).dispatchEvent(event)
   return { event, openAddNodeMenu, request: useNodePromptFocusStore.getState().request }
 }
@@ -56,10 +64,50 @@ describe('canvas Tab', () => {
     expect(event.defaultPrevented).toBe(true)
   })
 
+  it('still focuses when the open flag has no version cards to display', () => {
+    const { request } = pressTab(['a'], { canvasNodes: [{ ...nodes[0], resultStackOpen: true }] })
+    expect(request?.nodeId).toBe('a')
+  })
+
+  it('opens the menu without queuing focus while the version grid is open', () => {
+    const history = ['first', 'second'].map(id => ({
+      id, type: 'image' as const, url: `nomi-local://asset/${id}.png`, createdAt: 1,
+    }))
+    const canvasNodes = [{ ...nodes[0], result: history[0], history, resultStackOpen: true }]
+    const { openAddNodeMenu, request } = pressTab(['a'], { canvasNodes })
+    expect(request).toBeNull()
+    expect(openAddNodeMenu).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the menu without queuing focus while an attached panel is open', () => {
+    function Panel() {
+      useNodeAttachedPanel('b')
+      return null
+    }
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const root = createRoot(document.createElement('div'))
+    try {
+      act(() => root.render(createElement(Panel)))
+      const { openAddNodeMenu, request } = pressTab(['b'])
+      expect(request).toBeNull()
+      expect(openAddNodeMenu).toHaveBeenCalledTimes(1)
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('leaves Shift+Tab to native focus navigation', () => {
+    const { event, openAddNodeMenu, request } = pressTab(['b'], { shiftKey: true })
+    expect(event.defaultPrevented).toBe(false)
+    expect(openAddNodeMenu).not.toHaveBeenCalled()
+    expect(request).toBeNull()
+  })
+
   it.each(['input', 'textarea', 'div'])('leaves Tab in a focused %s editor alone', tag => {
     const editor = document.createElement(tag)
     if (tag === 'div') editor.setAttribute('contenteditable', 'true')
-    const { event, openAddNodeMenu, request } = pressTab(['b'], editor)
+    const { event, openAddNodeMenu, request } = pressTab(['b'], { editor })
     expect(event.defaultPrevented).toBe(false)
     expect(openAddNodeMenu).not.toHaveBeenCalled()
     expect(request).toBeNull()
