@@ -5,10 +5,11 @@
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
 import {
-  autoUpdate, flip, FloatingNode, FloatingPortal, FloatingTree, offset, shift, size,
+  flip, FloatingNode, FloatingPortal, FloatingTree, offset, shift, size,
   useDismiss, useFloating, useFloatingNodeId, useFloatingParentNodeId, useInteractions,
 } from '@floating-ui/react'
 import React, { type JSX } from 'react'
+import { trackAnchoredPopover } from '../../../../../design/AnchoredPopover'
 import { modalInputLayerCovers, useModalInputLayerCovers } from '../../../../../design/modalInputLayer'
 import { NOMI_OVERLAY_Z_INDEX } from '../../../../../design/overlayLayers'
 import { cn } from '../../../../../utils/cn'
@@ -50,7 +51,7 @@ function PopoverNode({ open, onClose, trigger, children, side = 'top', align = '
     },
     placement: align === 'center' ? side : `${side}-${align}`,
     strategy: 'fixed',
-    whileElementsMounted: autoUpdate,
+    whileElementsMounted: trackAnchoredPopover,
     middleware: [
       offset(8), flip(), shift({ padding: 8 }),
       size({ apply: ({ elements, availableHeight }) => { elements.floating.style.maxHeight = `min(60vh, 420px, ${Math.max(0, availableHeight)}px)` } }),

@@ -11,6 +11,15 @@ import {
 } from './overlayLayers'
 import { resolveAnchoredPopoverPlacement, type AnchoredPopoverAlign, type AnchoredPopoverSide } from './anchoredPopoverPlacement'
 
+/** 锚定浮层的唯一位置跟踪入口（禁止开启 `animationFrame` 逐帧轮询，见 `popoverTracking.structure.test.ts`）。 */
+export function trackAnchoredPopover(
+  anchor: Parameters<typeof autoUpdate>[0],
+  floating: Parameters<typeof autoUpdate>[1],
+  update: () => void,
+): () => void {
+  return autoUpdate(anchor, floating, update)
+}
+
 /**
  * 锚点浮层：Portal 到 body + fixed 贴锚点，**逃出祖先 overflow 的裁切**。
  *
