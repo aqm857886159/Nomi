@@ -9,7 +9,7 @@ export const MESHY_VENDOR_SEED = {
   assetIngestion: { strategy: "inline-base64" as const, accepts: ["image" as const] },
 };
 
-export const MESHY_7_CREATE: HttpOperation = {
+const MESHY_7_CREATE: HttpOperation = {
   method: "POST",
   path: "/openapi/v1/image-to-3d",
   headers: { "Content-Type": "application/json" },
@@ -27,7 +27,7 @@ export const MESHY_7_CREATE: HttpOperation = {
   provider_meta_mapping: { task_id: "result" },
 };
 
-export const MESHY_7_QUERY: HttpOperation = {
+const MESHY_7_QUERY: HttpOperation = {
   method: "GET",
   path: "/openapi/v1/image-to-3d/{{providerMeta.task_id}}",
   response_mapping: {
@@ -38,7 +38,7 @@ export const MESHY_7_QUERY: HttpOperation = {
   },
 };
 
-export const MESHY_STATUS: Record<string, string[]> = {
+const MESHY_STATUS: Record<string, string[]> = {
   queued: ["PENDING"],
   running: ["IN_PROGRESS"],
   succeeded: ["SUCCEEDED"],

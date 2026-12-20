@@ -18,7 +18,7 @@ const KIE_STATUS_MAPPING: Record<string, string[]> = {
   failed: ["fail", "failed", "error", "expired"],
 };
 
-export const SEEDREAM_QUERY_OP: HttpOperation = {
+const SEEDREAM_QUERY_OP: HttpOperation = {
   method: "GET",
   path: "/api/v1/jobs/recordInfo",
   headers: { Authorization: "Bearer {{user_api_key}}" },
@@ -32,7 +32,7 @@ export const SEEDREAM_QUERY_OP: HttpOperation = {
 };
 
 /** 文生图 createTask（seedream/4.5-text-to-image）。 */
-export const SEEDREAM_T2I_CREATE_OP: HttpOperation = {
+const SEEDREAM_T2I_CREATE_OP: HttpOperation = {
   method: "POST",
   wireModel: ARCHETYPE_WIRE_MODEL, // 收档案所选的模式 / 变体线上名（wireModelIdentity）
   path: "/api/v1/jobs/createTask",
@@ -49,7 +49,7 @@ export const SEEDREAM_T2I_CREATE_OP: HttpOperation = {
 
 /** 改图 createTask（seedream/4.5-edit）：image_urls 取档案改图模式的输入图数组（slot inputKey=image_urls）；
  *  4.5-edit 标量与文生图同形（aspect_ratio + quality），不再发旧版 image_size/image_resolution/max_images。 */
-export const SEEDREAM_EDIT_CREATE_OP: HttpOperation = {
+const SEEDREAM_EDIT_CREATE_OP: HttpOperation = {
   method: "POST",
   wireModel: ARCHETYPE_WIRE_MODEL, // 收档案所选的模式 / 变体线上名（wireModelIdentity）
   path: "/api/v1/jobs/createTask",

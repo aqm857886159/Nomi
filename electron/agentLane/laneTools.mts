@@ -57,7 +57,7 @@ export function takeLaneToolFailure(toolCallId: string): LaneToolPublicFailure |
   return failure;
 }
 
-export interface LaneOutputTruncation {
+interface LaneOutputTruncation {
   readonly truncatedBy: 'lines' | 'bytes';
   readonly shownLines: number;
   readonly totalLines: number;

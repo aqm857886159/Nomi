@@ -16,9 +16,9 @@ type ActionName = {
  *   document 层的动作恰好是 CanvasDocumentActions 的键，fact 层的动作恰好是 CanvasRunActions 的键——
  *   新写手不归类、归错层、或把整写塞进编辑切片，都编译不过。
  */
-export type CanvasActionLayer = 'session' | 'edit' | 'fact:landing' | 'fact:run' | 'document'
+type CanvasActionLayer = 'session' | 'edit' | 'fact:landing' | 'fact:run' | 'document'
 
-export const CANVAS_ACTION_LAYERS = {
+const CANVAS_ACTION_LAYERS = {
   captureHistory: 'edit',
   setGenerationAiDraft: 'session', setGenerationAiMessages: 'session', setGenerationAiCollapsed: 'session',
   resetGenerationAiConversation: 'session', copySelectedNodes: 'session', cutSelectedNodes: 'edit',

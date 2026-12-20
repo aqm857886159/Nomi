@@ -63,7 +63,7 @@ export interface LaneSandboxPolicy {
  * 诊断（平台名、上游异常正文），只进主进程日志：把它直接印到面板上，就是把
  * `Sandbox initialization failed: EACCES …` 丢给一个正在做视频的人看。
  */
-export interface LaneSandboxInactive {
+interface LaneSandboxInactive {
   readonly code: LaneSandboxInactiveCode
   /** 排错正文。**只进日志，不进界面**。 */
   readonly detail: string

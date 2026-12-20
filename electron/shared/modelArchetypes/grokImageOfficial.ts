@@ -1,5 +1,6 @@
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
+import { enumOptions } from "./enumLabels";
 
 // Grok Imagine Image 2.0 官方通道（APIMart 官方页 docs.apimart.ai/en/api-reference/images/grok-imagine-2.0-ext/official.md，
 // 2026-11-07 核）。model `grok-imagine-image-2.0`，与 `grok-imagine-2.0-ext`（grok-imagine-image-2 档案，只有文生图）是两个不同的
@@ -23,7 +24,7 @@ const SHARED: ModelParameterControl[] = [
 
 const T2I_PARAMS: ModelParameterControl[] = [
   ...SHARED,
-  { key: "quality", label: "质量", type: "select", options: opt(["low", "medium"]), defaultValue: "medium" },
+  { key: "quality", label: "质量", type: "select", options: enumOptions(["low", "medium"]), defaultValue: "medium" },
 ];
 
 export const GROK_IMAGINE_IMAGE_20_OFFICIAL_ARCHETYPE: ModelArchetype = {

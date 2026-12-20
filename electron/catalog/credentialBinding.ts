@@ -20,15 +20,6 @@
  */
 import type { CredentialBinding, Vendor } from "./types";
 
-/** 「key 去哪、怎么放」的全部字段。改动它们 = 必须重走一次贴 key 页。 */
-export const CREDENTIAL_DESTINATION_FIELDS = Object.freeze([
-  "baseUrlHint",
-  "authType",
-  "authHeader",
-  "authQueryParam",
-  "authScheme",
-  "proxyUrl",
-] as const);
 
 /**
  * 绑定里**真正被判据用到**的那几个字段（Ponytail 2026-09-18）。
@@ -40,11 +31,6 @@ export const CREDENTIAL_DESTINATION_FIELDS = Object.freeze([
  */
 export const ENFORCED_BINDING_FIELDS = Object.freeze(["origin", "authType", "authHeader", "authQueryParam", "authScheme"] as const);
 
-/** MCP 工具面上一律不许出现的入参名（`check:credential-origin` 判据 ②）。 */
-export const CREDENTIAL_DESTINATION_TOOL_FIELDS = Object.freeze([
-  "baseUrl",
-  ...CREDENTIAL_DESTINATION_FIELDS,
-] as const);
 
 export type { CredentialBinding };
 
@@ -101,7 +87,7 @@ export function readCredentialBinding(vendor: Pick<Vendor, "credentialBinding"> 
  * key 写入事务据此决定要不要落盘：同一条连接重存一次同一把 key，不该把 `updatedAt` 抖一下
  * （「vendor 本就停用时不重写它」那条不变量靠的就是没有无谓写入）。
  */
-export function sameCredentialDestination(left: CredentialBinding | undefined, right: CredentialBinding): boolean {
+function sameCredentialDestination(left: CredentialBinding | undefined, right: CredentialBinding): boolean {
   if (!left) return false;
   return ENFORCED_BINDING_FIELDS.every((field) => (left[field] ?? "") === (right[field] ?? ""));
 }

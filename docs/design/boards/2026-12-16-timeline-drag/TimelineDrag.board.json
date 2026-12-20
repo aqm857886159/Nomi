@@ -1,0 +1,173 @@
+{
+  "$comment": "预览页时间轴拖片段的三个可见状态（2026-12-16）：接缝圆钮挪到片段上方一行、拖动中实时让位、拖到片尾之后接在最后。小的可见改动：没走 Claude Design 画布，用生产组件真窗截图交协调审（zh / en × 亮 / 暗，走查 tests/ux/timeline-drag-real-shape.walk.mjs 的 seam-row / ins-after4 / ins-pastend / ins-gap 出图）。料取自本板所在 PR 正文的设计卡与验收证据，不另写一份。",
+  "board": "TimelineDrag",
+  "approvedOn": "2026-12-16",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "已拍板",
+    "date": "2026-12-16",
+    "approver": "Mac 协调（小的可见改动由协调自批，2026-12-14 决定）",
+    "quote": "「PR-B 样张我看过了（zh 亮的 ins-after4、seam，en 暗的 seam），方向点头，可以实现。」「行高不能随『有没有紧挨的两段』变……能加转场的轨道固定留这一行。」「拖动中圆钮隐藏：照你的推荐做。」",
+    "canvas": "生产组件真窗截图（不进仓库）：走查 tests/ux/timeline-drag-real-shape.walk.mjs 的 seam-row（悬停轨道 / 悬停圆钮）、ins-after4、ins-pastend、ins-gap 逐帧图 × zh 亮 / zh 暗 / en 亮 / en 暗，1280×933，改前改后同屏对照",
+    "source": "协调会话派工 L-timeline-drag-fixes（用户 12-16：「时间轴甚至都不能拖动」）"
+  },
+  "designIntent": "拖片段换位置要成立：落点在空位就原样放下；压到别的片段或拖过片尾，就按顺序插入，片段在拖动中实时让位、松手紧排，不留洞。接缝圆钮不再盖在片段上抢裁剪把手，挪到片段上方、和转场块同一行；这一行对能加转场的轨道固定存在，拖动中行高不跳、圆钮隐藏。落位规则只由内核 insert-in-order 一处决定，补位与后推复用 remove(ripple) / ripple。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "剪映",
+      "url": "https://www.capcut.cn/",
+      "absent": "2026-12-16 本线没有装剪映实测主轨拖动（缺口）；Clipchamp 的帮助中心也没查到「拖到另一段上」的说明，只查到 iOS 版换序页，同样记缺口。"
+    },
+    {
+      "url": "https://support.apple.com/en-nz/guide/final-cut-pro/ver4e2eff6/mac",
+      "takeaway": "Final Cut Pro 把片段插在编辑点上时，插入点之后的片段整体向后推（ripple forward）。",
+      "decisionImpact": "确认「压到别的片段 = 插入，之后整体后推」的方向；只推被插入片段自己那段长度。"
+    },
+    {
+      "url": "https://community.adobe.com/questions-729/drag-and-drop-clips-on-the-timeline-without-overwriting-1404859",
+      "takeaway": "Premiere Pro 里直接拖放默认覆盖已有片段，要按修饰键才是插入。",
+      "decisionImpact": "我们不留「覆盖」这条路：Nomi 的片段不该被拖没，压到别的片段一律插入，落在空位才原样放下。"
+    },
+    {
+      "url": "https://github.com/0xsline/OpenChatCut",
+      "takeaway": "OpenChatCut（同样是 Remotion + Electron 的本地 AI 剪辑）把 ripple edits 列为时间轴的基本操作（README 功能表；具体插入 / 删除命令细节本线没读源码，缺口）。",
+      "decisionImpact": "我们内核已有 remove(ripple) 与 ripple，insertInOrder 直接组合它们，不另写后推逻辑。"
+    },
+    {
+      "url": "https://docs.dndkit.com/presets/sortable",
+      "takeaway": "dnd-kit sortable 的排序策略面向等宽、连续排列的列表项，按相邻项交换。",
+      "decisionImpact": "不采用：我们的轨道有空位、按时间定位，不是等宽列表；只借「中心过邻居中点才换位」的判定习惯。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "视频轨 · 接缝行",
+      "max": "走查用 4 段；行高与段数无关（≥2 段固定一行 20px，段数再多也是这一行）",
+      "source": "tests/ux/timeline-drag-real-shape.walk.mjs 的 ins-after4（拖动中取 4 次轨道高度，必须全等）",
+      "layout": "能加转场的轨道（图片 / 视频、≥2 段）固定留一行 20px，圆钮和转场块都在这一行，片段在行下面；拖动中不随紧挨关系变高，圆钮隐藏",
+      "board": "TimelineDrag",
+      "element": "drag.seam-lane"
+    }
+  ],
+  "components": [
+    "src/workbench/timeline/TimelineSeamHandle.tsx",
+    "src/workbench/timeline/TimelineTrack.tsx",
+    "src/workbench/timeline/TimelineClip.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "预览页全局时间轴（视频 / 图片轨）",
+      "files": [
+        "src/workbench/timeline/TimelineTrack.tsx",
+        "src/workbench/timeline/TimelinePanel.tsx"
+      ],
+      "board": "TimelineDrag",
+      "element": "drag.seam-lane"
+    },
+    {
+      "place": "设计实验室「过程反馈」屏里摆的一个片段（不摆接缝，不拖动）",
+      "files": [
+        "src/devlab/designLab/processFeedback/processFeedbackLabKit.tsx"
+      ],
+      "board": "TimelineDrag",
+      "element": "drag.seam-lane"
+    }
+  ],
+  "functionCensus": [
+    {
+      "censusId": "TD-1",
+      "function": "加转场",
+      "before": "接缝圆钮盖在两段正中，悬停才现",
+      "after": "drag.seam-lane",
+      "placement": "direct",
+      "ifRemoved": "创作者只能靠右键或 Agent 加转场，找不到快捷入口"
+    },
+    {
+      "censusId": "TD-2",
+      "function": "拖一段换位置",
+      "before": "压到别的片段就滑到最近空位，紧排时留洞、顺序错乱",
+      "after": "drag.insert-live",
+      "placement": "direct",
+      "ifRemoved": "紧排的轨道根本换不了顺序"
+    },
+    {
+      "censusId": "TD-3",
+      "function": "拖到最后",
+      "before": "越过片尾留一段空洞并拉长总时长",
+      "after": "drag.append-end",
+      "placement": "direct",
+      "ifRemoved": "想把一段放到最后只能靠反复挪别的片段"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "小的可见改动由协调自批，大的（新页面 / 主路径 / 删功能 / 花钱 / 对外）交用户",
+      "source": "协调会话 2026-12-14 决定",
+      "stillValid": "算数：本板只动时间轴接缝圆钮位置与拖动落位"
+    },
+    {
+      "what": "拖动撞到别的片段时滑入最近空位（nearestLegalStart），不弹回",
+      "source": "src/workbench/timeline/timelineEdit.ts 里 moveClipToLegalFrame 的旧注释（拖动实时落位）",
+      "stillValid": "部分撤回：预览页时间轴拖动改走内核按序插入；画布剪辑节点与微调按钮仍用它"
+    }
+  ],
+  "elements": [
+    {
+      "id": "drag.seam-lane",
+      "region": "时间轴视频 / 图片轨 · 片段上方一行",
+      "label": "接缝圆钮挪到片段上方这一行（与转场块同一行，不叠 z-index）；该行对能加转场的轨道固定存在；进轨道时淡显、悬停变实、拖动中隐藏",
+      "change": "changed",
+      "states": [
+        "hover",
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/TimelineSeamHandle.tsx + TimelineTrack.tsx（transitionLaneRows 固定、useTimelineGestureActive 隐藏）",
+      "status": "implemented",
+      "owner": "L-timeline-drag-fixes（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 seam-row：每个裁剪把手（含接缝里侧）的 8 个竖向取点全部命中把手本身",
+        "走查 ins-after4：拖动中轨道高度不变、圆钮数为 0"
+      ]
+    },
+    {
+      "id": "drag.insert-live",
+      "region": "时间轴轨道 · 拖动中",
+      "label": "压到别的片段就按顺序插入：被拖片段中心过邻居中点才换位，其余片段在拖动中实时让位，回拖复位，松手紧排",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/kernel/timelineInsertInOrder.ts（insertInOrder）经 workbenchStore.dragTimelineClipTo 由 TimelineClip 拖动手势调用",
+      "status": "implemented",
+      "owner": "L-timeline-drag-fixes（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 ins-after4：第 2 段拖到第 4 段后，顺序 1,3,4,2 且首尾相接",
+        "单测：补位只补被拖片段自己的长度，别处空位一帧不动；一次拖动一步撤销、撤销完全复原"
+      ]
+    },
+    {
+      "id": "drag.append-end",
+      "region": "时间轴轨道 · 片尾",
+      "label": "拖过片尾之后：接在最后一段后面，不留洞、总时长不变（被拖的是最后一段时，向右挪进尾部空地照旧放下）",
+      "change": "added",
+      "states": [
+        "zh-en",
+        "dark"
+      ],
+      "component": "src/workbench/timeline/kernel/timelineInsertInOrder.ts（insertInOrder）",
+      "status": "implemented",
+      "owner": "L-timeline-drag-fixes（本 PR）",
+      "anchor": "未定",
+      "assertions": [
+        "走查 ins-pastend：顺序 1,3,4,2、紧排、其余片段宽度不变",
+        "走查 ins-gap：落点在空位时只被拖片段动，别的片段不动"
+      ]
+    }
+  ]
+}

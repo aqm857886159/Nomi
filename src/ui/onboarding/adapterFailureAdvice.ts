@@ -8,7 +8,7 @@
 // 唯一例外是 404/405：它们不在 vendorHttp 的查表里（会落 unknown），但恰恰是最常见的一种
 // ——地址少写/多写一段。用 httpStatus 数值判定，仍然是确定性的，不是猜措辞。
 
-export type AdapterFailureAction = 'fixUrl' | 'fixKey' | 'retry' | 'selfConnect' | 'topUp'
+type AdapterFailureAction = 'fixUrl' | 'fixKey' | 'retry' | 'selfConnect' | 'topUp'
 
 export type AdapterFailureAdvice = {
   /** i18n key 后缀，落在 onboardingProviders.adapterVerification.why.* */

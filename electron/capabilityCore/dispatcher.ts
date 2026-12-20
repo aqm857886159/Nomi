@@ -51,6 +51,8 @@ const readIntegrationSession = (sessions: IntegrationSessionService, sessionId: 
  */
 export type DispatchContext = {
   signal?: AbortSignal
+  /** Only the GUI host supplies a trusted, untimed decision channel. */
+  requestRendererDecision?: (op: string, payload: unknown) => Promise<unknown>
   runTask: RunTaskFn
   fetchTaskResult?: FetchTaskResultFn
   makeGateway: (projectId: string) => ProjectGateway
@@ -237,6 +239,8 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
       if (ctx.origin?.host === 'external' || !ctx.origin?.host) throw new RpcError('Signed client identity is required', 403)
       return dispatchModelOnboarding(method, params, {
         owner: ctx.origin.host,
+        requestRendererDecision: ctx.requestRendererDecision,
+        signal,
         ...(ctx.integrationSessions ? { sessions: ctx.integrationSessions } : {}),
         ...(ctx.openCredentialsInNomi ? { openCredentialsInNomi: ctx.openCredentialsInNomi } : {}),
         runTask: ctx.runTask,

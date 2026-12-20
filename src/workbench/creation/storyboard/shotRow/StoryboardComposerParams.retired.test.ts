@@ -1,10 +1,12 @@
 import React from 'react'
 import { MantineProvider } from '@mantine/core'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { ModelOption } from '../../../../config/models'
 import type { PlanShot } from '../../../generationCanvas/agent/storyboardPlan'
 import ShotComposerBar from './ShotComposerBar'
+import { seedModelCatalogForTests } from '../../../../config/modelCatalogCache'
+import type { ModelCatalogModelDto } from '../../../api/modelCatalogApi'
 
 /**
  * 分镜镜头行记着的模型已下架（2026-12-06 用户拍板 RetiredModels 板）：模型格和画布节点同一个说法——原名 +「已下线」，
@@ -38,6 +40,9 @@ function renderShot(modelKey: string, modelOptions: ModelOption[] = [GPT_IMAGE])
   if (!select) throw new Error('分镜行没有模型格')
   return { select, html }
 }
+
+const row = (vendorKey: string, modelKey: string, labelZh: string, kind: 'image' | 'video' = 'image') => ({ vendorKey, modelKey, labelZh, kind, enabled: false, createdAt: '', updatedAt: '' }) as unknown as ModelCatalogModelDto
+beforeAll(() => seedModelCatalogForTests({ ok: true, counts: { vendors: 1, enabledVendors: 0, models: 1, enabledModels: 0, mappings: 0, enabledMappings: 0, enabledApiKeys: 0 }, byKind: [], issues: [] } as Parameters<typeof seedModelCatalogForTests>[0], [], [row('apimart', 'doubao-seedance-2.5', 'Seedance 2.5', 'video')]))
 
 describe('分镜行：记着的模型已下架 → 原名 +「已下线」', () => {
   it('正例：Nano Banana 第一代（下架表登记、目录已无）→ 格子印原名带小标，下拉顶上一行置灰', () => {
@@ -75,5 +80,25 @@ describe('分镜行：记着的模型已下架 → 原名 +「已下线」', () 
     expect(row?.boardAnchor).toBe(retired ? 'retired.node-model-row' : undefined)
     expect(html).toContain('data-storyboard-generate-state="idle"')
     expect(html).not.toContain('data-composer-connect')
+  })
+})
+
+describe('分镜行：模型胶囊只显示目录显示名（没接供应商也一样）', () => {
+  it('目标：镜头存的是内置 key、没有任何已接模型 → 胶囊文字是目录显示名，不是原始 id，也不是空', () => {
+    const { select } = renderShot('doubao-seedance-2.5', [])
+    const row = select.options.find((option) => option.value === select.value)
+    expect(row?.label).toBe('Seedance 2.5')
+    expect(row?.label).not.toBe('doubao-seedance-2.5')
+    expect(select.triggerBadge).toBeUndefined()
+  })
+
+  it('还有别家候选、但这个模型那家没接 → 仍看得见是哪个模型（不退成「选择模型」）', () => {
+    const { select } = renderShot('doubao-seedance-2.5', [GPT_IMAGE])
+    expect(select.options.find((option) => option.value === select.value)?.label).toBe('Seedance 2.5')
+  })
+
+  it('目录里找不到（真下架 / 第三方已删）才显示 id', () => {
+    const { select } = renderShot('some-removed-third-party-model', [])
+    expect(select.options.find((option) => option.value === select.value)?.label).toBe('some-removed-third-party-model')
   })
 })

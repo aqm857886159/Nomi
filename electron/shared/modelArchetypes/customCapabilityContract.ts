@@ -6,8 +6,6 @@ import {
 import type { ModelArchetype } from './types'
 
 export {
-  CUSTOM_CAPABILITY_CONTRACT_META_KEY,
-  CUSTOM_CAPABILITY_CONTRACT_VERSION,
   normalizeCustomCapabilityContract,
   parseCustomCapabilityContract,
 } from '../customCapabilityContract'

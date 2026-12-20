@@ -20,8 +20,8 @@ const POSIX_HOME_PATH_RE = /\/(?:Users|home)\/[^\s"'`):,]+/g;
 const WINDOWS_HOME_PATH_RE = /[A-Za-z]:\\Users\\[^\s"'`):,]+/g;
 const CREDENTIAL_URL_RE = /(https?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi;
 
-export type RendererCatalogVendor = ReturnType<typeof projectRendererCatalogVendor>;
-export type RendererCatalogModel = Omit<
+type RendererCatalogVendor = ReturnType<typeof projectRendererCatalogVendor>;
+type RendererCatalogModel = Omit<
   Model & {
     published: boolean;
     publishedModes: ProfileKind[];
@@ -32,7 +32,7 @@ export type RendererCatalogModel = Omit<
   "meta"
 > & Pick<Model, "meta">;
 
-export type RendererCatalogHealthIssue = {
+type RendererCatalogHealthIssue = {
   code: string;
   severity: "error" | "warning";
   message: string;

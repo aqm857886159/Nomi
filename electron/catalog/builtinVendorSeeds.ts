@@ -168,7 +168,7 @@ export function isBuiltinDirectKeyVendor(vendorKey: string): boolean {
 /**
  * 这家的凭据判据是不是**代码拥有**的（= 有内置种子）。
  *
- * 2026-09-22（T-MO-10）：原来这里叫 `credentialValidationStrategy`，既回答「怎么验」也被
+ * 2026-09-22：原来这里叫 `credentialValidationStrategy`，既回答「怎么验」也被
  * 当成「有没有内置判据」用。「怎么验、验它花不花钱」已经收进唯一 owner
  * `credentialProbePolicy.ts`——判据只该在那一处成立，这里如果再派发一次就是第二份判断，
  * 而两份判断里会漂的那一份正好是**钱**。所以这里只剩下发布侧真正要问的那个是非题。

@@ -6,7 +6,7 @@
 // 造生成类节点的入口**不在这里**——那只归 `draft_shots`；三个画布写动词的 `prepareArguments` 已在 ajv 之前
 // 把这种意图按 `wrong_verb` 拒掉。
 import { canvasReadResultSchema, type CanvasReadResult } from "../shared/agentCapabilities/canvasRead";
-import { canvasWriteSemanticInputSchema, type CanvasWriteInput, type CanvasWriteResult } from "../shared/agentCapabilities/canvasWrite";
+import { type CanvasWriteInput, type CanvasWriteResult } from "../shared/agentCapabilities/canvasWrite";
 import { specsForCapability } from "../shared/agentCapabilities/modelFacingToolRegistry";
 import { projectsToProfile } from "../shared/agentCapabilities/modelFacingTools";
 import { projectCanvasForAgent } from "../shared/agentCapabilities/canvasReadCompact";
@@ -88,7 +88,7 @@ function canvasWriteReceiptText(input: CanvasWriteInput, receipt: CanvasWriteRes
   return lines.join("\n");
 }
 
-export { canvasWriteSemanticInputSchema };
+
 
 type DirectorRejected = Extract<DirectorWriteResult, { applied: false }>;
 type DirectorApplied = Extract<DirectorWriteResult, { applied: true }>;

@@ -62,8 +62,6 @@ export const BROWSER_IMAGE_REPLICATE_PROMPT_EXTRACTION_PROMPT = [
   '}',
 ].join('\n')
 
-export const BROWSER_IMAGE_PROMPT_EXTRACTION_PROMPT = BROWSER_IMAGE_REPLICATE_PROMPT_EXTRACTION_PROMPT
-
 export const BROWSER_IMAGE_STYLE_PROMPT_EXTRACTION_PROMPT = [
   '你是 Nomi 的资深视觉风格分析师，擅长把参考图拆解为可迁移、可复用的视觉风格规格。',
   '目标：将这张图的视觉风格提取为 JSON 结构数据：配色、字体、构图、效果等。',
