@@ -20,6 +20,7 @@ import { stationTimeout } from './_station-budget.mjs'
 import { buildWorld } from './_world.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { expectAbsent, proveProbe } from './_assert.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const LOCALE = process.env.NOMI_WALK_LOCALE ?? 'zh-CN'
@@ -34,6 +35,15 @@ const CLIP_COUNT = 4
 const SCRUB_ROUNDS = 10
 
 const results = []
+// 「不存在」类判据只认带基线的断言：先 proveProbe 证明这个探针在这一屏测得到东西，再 expectAbsent；红了记成假，不抛（走查要把后面几项跑完）。
+const holdsAbsent = async (locator, proof, message) => {
+  try {
+    await expectAbsent(locator, { provenBy: proof, message }, 3000)
+    return true
+  } catch {
+    return false
+  }
+}
 const record = (point, name, pass, detail = {}) => {
   const item = { point, name, pass: Boolean(pass), ...detail }
   results.push(item)
@@ -327,6 +337,8 @@ const points = {
     // S2、S3 之间有叠化，把 S2 拖到最后：松手后创作者看到什么（转场还在不在、有没有「不可用」标记）；再拖回去转场是否回来。
     const ppf = await kit.pxPerFrame(1)
     const count = () => kit.panel.locator('[data-timeline-transition]').count()
+    const markers = kit.panel.locator('[data-timeline-transition]')
+    const markerProof = await proveProbe(markers, 'S2/S3 间的叠化标记，拖动前在轨上')
     const before = await count()
     await panelShot(kit, 'before')
     await dragClip(kit, 2, 2.5 * CLIP_FRAMES * ppf, { watchCapture: true })
@@ -334,12 +346,14 @@ const points = {
     await panelShot(kit, 'after-moved')
     const order = await visualOrder(kit)
     const afterMoved = await count()
+    const goneAfterMoved = await holdsAbsent(markers, markerProof, '断了的转场标记随这一步删掉')
     const markerText = await kit.panel.locator('[data-timeline-transition]').evaluateAll((nodes) => nodes.map((n) => `${n.getAttribute('aria-label') || ''}|${n.getAttribute('data-unavailable') || ''}|${n.getAttribute('aria-disabled') || ''}|${(n.textContent || '').trim()}`))
     await dragClip(kit, 2, -2.5 * CLIP_FRAMES * ppf, { watchCapture: true })
     await kit.win.waitForTimeout(400)
     await panelShot(kit, 'after-back')
     const afterBack = await count()
-    record('trans-orphan', 'S2/S3 间有叠化，把 S2 拖到最后：断了的转场随这一步删掉，轨上没有残留标记；拖回去不凭空长出来', before === 1 && afterMoved === 0 && afterBack === 0, { before, order, afterMoved, markerText, orderBack: await visualOrder(kit), afterBack })
+    const goneAfterBack = await holdsAbsent(markers, markerProof, '拖回去转场不凭空长出来')
+    record('trans-orphan', 'S2/S3 间有叠化，把 S2 拖到最后：断了的转场随这一步删掉，轨上没有残留标记；拖回去不凭空长出来', before === 1 && goneAfterMoved && goneAfterBack, { before, order, afterMoved, markerText, orderBack: await visualOrder(kit), afterBack })
   },
   async 'ins-after4'(kit) {
     // 紧排四段，把第 2 段拖到第 4 段后面：顺序 1,3,4,2、仍紧排；拖动中轨道高度不变、圆钮隐藏。
@@ -349,11 +363,15 @@ const points = {
     let n = 0
     const heights = []
     let seamsDuring = 0
+    let seamsHiddenDuring = true
     const label = uiText(LOCALE === 'en' ? 'en' : 'zh-CN', 'timelineEditor.transition.addDefault')
+    const seamButtons = kit.panel.locator(`button[aria-label="${label}"]`)
+    const seamProof = await proveProbe(seamButtons, '接缝圆钮在没拖动时可见')
     const { lostBeforeUp } = await dragClip(kit, 2, 2.5 * CLIP_FRAMES * ppf, { watchCapture: true, midSample: async () => {
       n += 1
       heights.push((await trackBox()).height)
-      seamsDuring += await kit.panel.locator(`button[aria-label="${label}"]`).count()
+      seamsDuring += await seamButtons.count()
+      seamsHiddenDuring = seamsHiddenDuring && await holdsAbsent(seamButtons, seamProof, '拖动中接缝圆钮隐藏')
       await panelShot(kit, `f${n}`)
     } })
     await panelShot(kit, 'release')
@@ -362,7 +380,7 @@ const points = {
     for (const index of order) { const b = await kit.box(kit.clipLoc(index)); xs.push([b.x, b.x + b.width]) }
     const packed = xs.every((span, i) => i === 0 || Math.abs(span[0] - xs[i - 1][1]) < 1.5)
     record('ins-after4', '第 2 段拖到第 4 段后面：顺序 1,3,4,2、紧排、不丢 capture', order.join() === '1,3,4,2' && packed && lostBeforeUp === 0, { order, packed, lostBeforeUp })
-    record('ins-after4', '拖动中轨道高度不变（接缝行固定）、圆钮隐藏', heights.every((h) => Math.abs(h - h0) < 0.5) && seamsDuring === 0, { h0, heights, seamsDuring })
+    record('ins-after4', '拖动中轨道高度不变（接缝行固定）、圆钮隐藏', heights.every((h) => Math.abs(h - h0) < 0.5) && seamsHiddenDuring, { h0, heights, seamsDuring })
   },
   async 'ins-pastend'(kit) {
     // 紧排四段，把第 2 段拖到片尾之后：接在最后，总长不变。
