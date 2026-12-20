@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Promotion runs after the verified RC checkout. Use its inventory and exact batch
 // receipts, never the rolling Nightly issue or a green run from another commit.
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -52,9 +53,51 @@ function validWaivers(file, date, expected, errors) {
 }
 
 const positiveId = (id) => Number.isSafeInteger(id) && id > 0
+const title = z.string().trim().min(1)
+const mergeTime = z.string().datetime()
+const commitSha = z.string().regex(/^[a-f0-9]{40}$/)
+const blockerSchema = z.object({
+  description: z.string().optional(),
+  blockers: z.array(z.union([
+    z.object({ pr: z.number().refine(positiveId), title }).strict(),
+    z.object({ id: z.string().regex(/^[\w.-]+$/), status: z.literal('pending'), title }).strict(),
+  ])).min(1).refine((items) => new Set(items.map((item) => item.pr ?? item.id)).size === items.length,
+    'Duplicate blocker PR or pending ID'),
+}).strict()
+
+function isGitAncestor(sha, rc) {
+  return spawnSync('git', ['merge-base', '--is-ancestor', sha, rc]).status === 0
+}
+
+function requireMergedBlockers(file, repository, candidateSha, gh, isAncestor) {
+  const result = blockerSchema.safeParse(file)
+  if (!result.success) throw new Error(`Invalid blocker manifest: ${result.error.message}`)
+  const errors = []
+  for (const item of result.data.blockers) {
+    if ('id' in item) {
+      errors.push(`${item.id} pending: assign a PR for ${item.title}`)
+      continue
+    }
+    const { pr } = item
+    try {
+      // Open PRs can have a synthetic merge_commit_sha. Only trust it after merge.
+      const pull = JSON.parse(gh(['api', `repos/${repository}/pulls/${pr}`]))
+      if (pull?.number !== pr) errors.push(`#${pr} missing or mismatched PR`)
+      else if (pull.merged !== true || !mergeTime.safeParse(pull.merged_at).success) {
+        errors.push(`#${pr} unmerged or missing merge evidence`)
+      } else if (!commitSha.safeParse(pull.merge_commit_sha).success || !isAncestor(pull.merge_commit_sha, candidateSha)) {
+        errors.push(`#${pr} merge not verified in RC ${candidateSha}`)
+      }
+    } catch (error) {
+      errors.push(`#${pr} verification failed: ${error.message}`)
+    }
+  }
+  if (errors.length) throw new Error(errors.join('\n'))
+}
+
 function runProblem(run, candidateSha, repository) {
   if (!run) return `Missing Nightly for ${candidateSha}`
-  if (!/^[a-f0-9]{40}$/.test(candidateSha) || run.head_sha !== candidateSha ||
+  if (!commitSha.safeParse(candidateSha).success || run.head_sha !== candidateSha ||
       !repository || run.head_repository?.full_name !== repository || run.path !== `.github/workflows/${workflow}` ||
       !['schedule', 'workflow_dispatch'].includes(run.event) || !positiveId(run.id) || !positiveId(run.run_attempt)) {
     return `Invalid Nightly identity for ${repository}@${candidateSha}`
@@ -176,8 +219,10 @@ function latestNightly(api, candidateSha, repository) {
 
 export function checkReleaseNightly({
   candidateSha, repository, gh = execGhReadSync, expected = expectedBatches(), waiverFile = readJson(waiverPath),
+  blockerFile, isAncestor = isGitAncestor,
 }) {
-  if (!/^[a-f0-9]{40}$/.test(candidateSha) || !repository) throw new Error('Expected repository and full RC SHA')
+  if (!commitSha.safeParse(candidateSha).success || !repository) throw new Error('Expected repository and full RC SHA')
+  requireMergedBlockers(blockerFile, repository, candidateSha, gh, isAncestor)
   const api = (route) => JSON.parse(gh(['api', `repos/${repository}/actions/${route}`]))
   const run = latestNightly(api, candidateSha, repository)
   const attempt = `runs/${run.id}/attempts/${run.run_attempt}`
@@ -204,14 +249,15 @@ export function checkReleaseNightly({
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const { RC_SHA: candidateSha, REPOSITORY: repository } = process.env
-    const result = checkReleaseNightly({ candidateSha, repository })
+    const { RC_SHA: candidateSha, REPOSITORY: repository, BLOCKER_MANIFEST } = process.env
+    if (!BLOCKER_MANIFEST) throw new Error('Missing BLOCKER_MANIFEST')
+    const result = checkReleaseNightly({ candidateSha, repository, blockerFile: readJson(BLOCKER_MANIFEST) })
     for (const warning of result.warnings) console.warn(warning)
     for (const error of result.errors) console.error(`BLOCK ${error}`)
     console.log(`${result.ok ? 'PASS' : 'BLOCK'} Nightly ${result.run.id} attempt ${result.run.run_attempt} for ${candidateSha}`)
     if (!result.ok) process.exitCode = 1
   } catch (error) {
-    console.error(`BLOCK Nightly: ${error.message}`)
+    console.error(`BLOCK Release: ${error.message}`)
     process.exitCode = 1
   }
 }

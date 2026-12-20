@@ -85,9 +85,10 @@ jobs:
         run: |
           git checkout --detach "$RC_SHA"
           node scripts/release-contract.mjs validate-version --root . --version "${RELEASE_TAG#v}"
-      - name: Require complete Nightly evidence and waivers for every red RC walk
+      - name: Require merged 0.26 blockers and complete Nightly evidence for the RC
         env:
           RC_SHA: ${{ steps.manifest.outputs.sha }}
+          BLOCKER_MANIFEST: docs/release/0.26-blockers.json
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/check-release-nightly-gate.mjs
       - name: Prepare and checksum public assets

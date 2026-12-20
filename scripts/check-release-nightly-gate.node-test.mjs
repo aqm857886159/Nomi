@@ -10,6 +10,13 @@ const workflow = (file) => load(fs.readFileSync(new URL(`../.github/workflows/${
 const repository = 'example/Nomi'
 const candidateSha = 'b841fe1f26707ea1ca12f1ab470cfea28800755c'
 const evaluationDate = '2026-12-20'
+const manifestPath = 'docs/release/0.26-blockers.json'
+const manifest = JSON.parse(fs.readFileSync(new URL(`../${manifestPath}`, import.meta.url), 'utf8'))
+// Only the fixture assigns PRs to pending work. Never trust a local "merged" flag.
+const resolved = { blockers: manifest.blockers.map(({ pr, title }, i) => ({ pr: pr ?? 90000 + i, title })) }
+const mergedPull = (number) => ({
+  number, merged: true, merged_at: '2026-12-20T04:59:06Z', merge_commit_sha: number.toString(16).padStart(40, '0'),
+})
 
 // PR #1924, issuecomment-7879418307 and #1121: the eight new reds as of Dec 19,
 // first observed on Dec 17 (4), Dec 18 (3), Dec 19 (1). Replay together, not a single run.
@@ -83,6 +90,8 @@ test('promotion checks the validated and checked-out RC before any release write
   assert.equal(gate['continue-on-error'], undefined)
   assert.equal(gate.env.RC_SHA, '${{ steps.manifest.outputs.sha }}')
   assert.equal(gate.env.GH_TOKEN, '${{ secrets.GITHUB_TOKEN }}')
+  assert.equal(gate.env.BLOCKER_MANIFEST, manifestPath)
+  assert.equal(steps.find((step) => step.uses?.startsWith('actions/checkout@')).with['fetch-depth'], 0)
   assert.equal(gate.run, 'node scripts/check-release-nightly-gate.mjs')
   const checkout = steps.findIndex((step) => step.run?.includes('git checkout --detach "$RC_SHA"'))
   assert.ok(checkout >= 0 && checkout < steps.indexOf(gate))
@@ -205,25 +214,33 @@ function runList(runs) {
   return JSON.stringify({ total_count: runs.length, workflow_runs: runs })
 }
 
+function checkFixture({ expected, waiverFile, blockerFile = resolved, pull = mergedPull, isAncestor = () => true }, actions) {
+  const prefix = `repos/${repository}/pulls/`
+  const gh = (args) => args[0] === 'api' && args[1].startsWith(prefix)
+    ? JSON.stringify(pull(Number(args[1].slice(prefix.length)))) : actions(args)
+  return checkReleaseNightly({ candidateSha, repository, expected, gh, waiverFile, blockerFile, isAncestor })
+}
+
 test('GitHub lookup never falls back to a green run when the newest run is unfinished or missing', () => {
-  const { run, expected } = fixture()
+  const input = fixture()
+  const { run } = input
   const newer = { ...run, id: run.id + 1, run_number: 87, status: 'in_progress' }
   for (const response of [runList([]), runList([run, newer]), runList([newer, run]), runList([{ ...run, head_sha: 'f'.repeat(40) }]),
     'broken JSON', '{"total_count":2,"workflow_runs":[]}']) {
     const calls = []
     const gh = (args) => { calls.push(args); return response }
-    assert.throws(() => checkReleaseNightly({ candidateSha, repository, expected, gh }))
+    assert.throws(() => checkFixture(input, gh))
     assert.deepEqual(calls, [['api', `repos/${repository}/actions/workflows/nightly-walkthroughs.yml/runs?head_sha=${candidateSha}&per_page=100`]])
   }
   const gh = () => { throw new Error('GitHub unavailable') }
-  assert.throws(() => checkReleaseNightly({ candidateSha, repository, expected, gh }), /GitHub unavailable/)
+  assert.throws(() => checkFixture(input, gh), /GitHub unavailable/)
 })
 
 // Actual gh run download --pattern layout. Exercise disk parsing and the same
 // Actions routes used by the release job without requiring any live API access.
 function replay(input, alter = () => {}) {
   const { run, expected, jobs, manifests, sentinels, rows } = input
-  const gh = (args) => {
+  return checkFixture(input, (args) => {
     if (args[0] === 'api') {
       if (args[1].includes('/workflows/')) return runList([run])
       assert.equal(args[1], `repos/${repository}/actions/runs/${run.id}/attempts/1/jobs?per_page=100`)
@@ -240,9 +257,53 @@ function replay(input, alter = () => {}) {
       fs.writeFileSync(path.join(dir, `results-${batch}.tsv`), lines.join('\n') + '\n')
     }
     alter(path.join(root, 'nightly-walks-0'))
-  }
-  return checkReleaseNightly({ candidateSha, repository, expected, gh, waiverFile: input.waiverFile })
+  })
 }
+
+test('#1924 §1 — green Nightly still BLOCKs #2070 and every other unmerged PR', () => {
+  const unmerged = [2070, 2119]
+  const pull = (pr) => unmerged.includes(pr)
+    ? { ...mergedPull(pr), merged: false, merged_at: null }
+    : mergedPull(pr)
+  for (const blockerFile of [resolved, manifest]) {
+    assert.throws(() => replay({ ...fixture(), pull, blockerFile }), (error) => {
+      for (const pr of unmerged) assert.ok(error.message.includes(`#${pr} unmerged`))
+      for (const { id } of blockerFile.blockers) if (id) assert.ok(error.message.includes(`${id} pending`))
+      return true
+    })
+  }
+})
+
+test('green Nightly and every blocker merged into the RC — PASS after checking every merge SHA', () => {
+  const checked = []
+  const isAncestor = (sha, rc) => { checked.push([sha, rc]); return true }
+  assert.equal(replay({ ...fixture(), isAncestor }).ok, true)
+  assert.deepEqual(checked, resolved.blockers.map(({ pr }) => [mergedPull(pr).merge_commit_sha, candidateSha]))
+})
+
+test('pending work, empty, malformed or duplicate blockers and self-reported merges — BLOCK', () => {
+  const item = resolved.blockers[0]
+  const pending = { id: 'K5', title: 'Release gate', status: 'pending' }
+  assert.throws(() => checkReleaseNightly(fixture()), /invalid blocker manifest/i)
+  assert.throws(() => replay({ ...fixture(), blockerFile: { blockers: [item, pending] } }), /K5.*pending/i)
+  for (const blockers of [null, [], [null], [item, item], [pending, pending], [{ ...item, pr: 0 }],
+    [{ ...item, pr: 2.5 }], [{ ...item, pr: '2070' }], [{ ...item, title: ' ' }], [{ ...item, merged: true }],
+    [{ ...pending, status: 'merged' }], [{ ...pending, pr: 2070 }]]) {
+    assert.throws(() => replay({ ...fixture(), blockerFile: { blockers } }), /invalid blocker manifest/i)
+  }
+})
+
+test('missing, contradictory, unverifiable or newer-than-RC merges — BLOCK', () => {
+  const blockerFile = { blockers: [{ pr: 2070, title: 'Gate IDs' }] }
+  for (const changes of [null, { number: 2071 }, { merged: false }, { merged_at: null }, { merge_commit_sha: null },
+    { merge_commit_sha: 'HEAD' }, { merge_commit_sha: [candidateSha] }]) {
+    const pull = (pr) => changes && { ...mergedPull(pr), ...changes }
+    assert.throws(() => replay({ ...fixture(), blockerFile, pull }), /#2070/)
+  }
+  const pull = () => { throw new Error('HTTP 404') }
+  assert.throws(() => replay({ ...fixture(), blockerFile, pull }), /#2070.*404/)
+  assert.throws(() => replay({ ...fixture(), blockerFile, isAncestor: () => false }), /#2070.*RC/)
+})
 
 test('real artifact layout — green passes, fetch errors and unreadable or missing evidence block', () => {
   assert.equal(replay(fixture()).ok, true)
