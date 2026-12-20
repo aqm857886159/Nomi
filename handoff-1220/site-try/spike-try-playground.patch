@@ -1,0 +1,1907 @@
+From 90e6166f59d05dd495c74104aaca93d2473e356d Mon Sep 17 00:00:00 2001
+From: aqm857886159 <jost.oel4@proton.me>
+Date: Fri, 11 Dec 2026 22:02:52 +0800
+Subject: [PATCH 1/2] =?UTF-8?q?spike:=20=E5=AE=98=E7=BD=91=E8=AF=95?=
+ =?UTF-8?q?=E7=8E=A9=E5=8F=AF=E8=A1=8C=E6=80=A7=E8=AF=95=E9=AA=8C=EF=BC=88?=
+ =?UTF-8?q?=E6=B5=8F=E8=A7=88=E5=99=A8=E6=8C=82=E7=9C=9F=E5=B7=A5=E4=BD=9C?=
+ =?UTF-8?q?=E5=8F=B0=20+=20=E5=8F=AA=E8=AF=BB=E5=81=87=E6=A1=A5=20+=20?=
+ =?UTF-8?q?=E7=A4=BA=E4=BE=8B=E6=95=B0=E6=8D=AE=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+不合入，仅留档：/try 实现线以此为起点。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ spike-playground.html                 |  13 +
+ src/devlab/spikePlayground.tsx        | 146 +++++
+ src/devlab/spikePlaygroundBridge.ts   | 751 ++++++++++++++++++++++++++
+ src/devlab/spikePlaygroundFixtures.ts | 567 +++++++++++++++++++
+ vite.spike-playground.config.ts       | 231 ++++++++
+ 5 files changed, 1708 insertions(+)
+ create mode 100644 spike-playground.html
+ create mode 100644 src/devlab/spikePlayground.tsx
+ create mode 100644 src/devlab/spikePlaygroundBridge.ts
+ create mode 100644 src/devlab/spikePlaygroundFixtures.ts
+ create mode 100644 vite.spike-playground.config.ts
+
+diff --git a/spike-playground.html b/spike-playground.html
+new file mode 100644
+index 000000000..42ba25871
+--- /dev/null
++++ b/spike-playground.html
+@@ -0,0 +1,13 @@
++<!doctype html>
++<html lang="zh-CN">
++  <head>
++    <meta charset="utf-8" />
++    <meta name="viewport" content="width=device-width, initial-scale=1" />
++    <link rel="stylesheet" href="./tailwind.generated.css" />
++    <title>Nomi · 在线试玩画布（Spike）</title>
++  </head>
++  <body>
++    <div id="root"></div>
++    <script type="module" src="/src/devlab/spikePlayground.tsx"></script>
++  </body>
++</html>
+diff --git a/src/devlab/spikePlayground.tsx b/src/devlab/spikePlayground.tsx
+new file mode 100644
+index 000000000..41812dc84
+--- /dev/null
++++ b/src/devlab/spikePlayground.tsx
+@@ -0,0 +1,146 @@
++// Spike-only entry (Round 2): mounts the REAL Nomi desktop WorkbenchShell
++// (ShellTopBar + ShellRail + ShellAgentHost + Creation/Storyboard/Generation/Preview)
++// purely in the browser on an in-memory read-only demo bridge, with zero network calls and zero API key inputs.
++import './spikePlaygroundBridge'
++import React, { type JSX } from 'react'
++import { createRoot } from 'react-dom/client'
++import '@fontsource-variable/inter/wght.css'
++import '@fontsource-variable/fraunces/wght.css'
++import '@mantine/notifications/styles.css'
++import '../styles/index.css'
++import '../workbench/workbench.css'
++import '../workbench/generationCanvas/styles/generationCanvas.css'
++import { ConfirmDialogHost } from '../design'
++import i18n from '../i18n'
++import { NomiAppProviders } from '../NomiAppProviders'
++import { NomiColorSchemeProvider } from '../theme/NomiColorSchemeProvider'
++import { chooseAgentPlacement, collapseAgent, openAgent } from '../ui/app-shell/shell/agentFormStore'
++import { toast } from '../ui/toast'
++import { useGenerationViewStore } from '../workbench/generation/list/generationViewStore'
++import GenerationCanvas from '../workbench/generationCanvas/components/GenerationCanvas'
++import { useComposerResidentData } from '../workbench/generationCanvas/nodes/composerResidentData'
++import { useGenerationCanvasStore } from '../workbench/generationCanvas/store/generationCanvasStore'
++import WorkbenchShell from '../workbench/WorkbenchShell'
++import { useWorkbenchStore, type WorkspaceMode } from '../workbench/workbenchStore'
++import { installSpikePlaygroundBridge } from './spikePlaygroundBridge'
++import { seedSpikePlaygroundStores } from './spikePlaygroundFixtures'
++
++const params = new URLSearchParams(window.location.search)
++const initialLang = params.get('lang') === 'en' ? 'en' : 'zh-CN'
++const stepParam = params.get('step')
++const initialMode: WorkspaceMode =
++  stepParam === 'create' || stepParam === 'creation'
++    ? 'creation'
++    : stepParam === 'storyboard'
++      ? 'storyboard'
++      : stepParam === 'preview'
++        ? 'preview'
++        : 'generation'
++
++installSpikePlaygroundBridge()
++seedSpikePlaygroundStores(initialMode)
++void i18n.changeLanguage(initialLang)
++
++// Control initial Agent form via ?agent=dock|float|collapsed
++const agentParam = params.get('agent')
++if (agentParam === 'dock' || agentParam === 'float') {
++  openAgent(initialMode)
++  chooseAgentPlacement(initialMode, agentParam)
++} else if (agentParam === 'collapsed' || agentParam === 'closed') {
++  collapseAgent(initialMode)
++}
++
++function SpikeWorkbenchApp(): JSX.Element {
++  useComposerResidentData()
++
++  const showDesktopOnlyNotice = React.useCallback((actionZh: string, actionEn: string) => {
++    const isEn = i18n.language === 'en'
++    toast(
++      isEn
++        ? `Zero-cost web playground: ${actionEn} runs locally in Nomi Desktop with your own API key or local ComfyUI.`
++        : `官网零花费试玩：${actionZh} 需在桌面端 Nomi 中使用你自己的 Key 或本地 ComfyUI 执行，当前已拦截外部请求。`,
++      'info',
++    )
++  }, [])
++
++  // Intercept browser button & preview export events cleanly with demo notice (no real IPC/network).
++  React.useEffect(() => {
++    const onBrowser = () => showDesktopOnlyNotice('内置浏览器采集素材', 'the built-in asset browser')
++    const onExport = () => showDesktopOnlyNotice('导出本地 MP4', 'local MP4 export')
++    window.addEventListener('nomi-open-browser', onBrowser)
++    window.addEventListener('nomi-preview-export-request', onExport)
++    return () => {
++      window.removeEventListener('nomi-open-browser', onBrowser)
++      window.removeEventListener('nomi-preview-export-request', onExport)
++    }
++  }, [showDesktopOnlyNotice])
++
++  // Expose minimal inspection hooks for Playwright verification only.
++  React.useEffect(() => {
++    ;(window as unknown as { __spikePlayground?: unknown }).__spikePlayground = {
++      setMode: (mode: WorkspaceMode) => useWorkbenchStore.getState().setWorkspaceMode(mode),
++      setGenerationView: (view: 'canvas' | 'list') => useGenerationViewStore.getState().setView(view),
++      setAgentForm: (surface: WorkspaceMode, form: 'collapsed' | 'float' | 'dock') => {
++        if (form === 'collapsed') collapseAgent(surface)
++        else {
++          openAgent(surface)
++          chooseAgentPlacement(surface, form)
++        }
++      },
++      selectNode: (id: string) => useGenerationCanvasStore.getState().selectNode(id),
++      clearSelection: () => useGenerationCanvasStore.getState().clearSelection(),
++      getCanvasNodes: () =>
++        useGenerationCanvasStore.getState().nodes.map((n) => ({
++          id: n.id,
++          kind: n.kind,
++          x: n.position.x,
++          y: n.position.y,
++          status: n.status,
++          meta: n.meta,
++        })),
++      getTimelineClips: () => useWorkbenchStore.getState().timeline.tracks.flatMap((t) => t.clips),
++      getPlayheadFrame: () => useWorkbenchStore.getState().timeline.playheadFrame,
++    }
++  }, [])
++
++  return (
++    <div
++      className="h-screen w-screen overflow-hidden"
++      data-spike-playground="ready"
++      onClickCapture={(event) => {
++        const target = event.target as HTMLElement | null
++        const sendBtn = target?.closest<HTMLElement>(
++          '[data-composer-host="canvas"] button[aria-label="生成素材"], [data-composer-host="canvas"] button[aria-label="重新生成"], [data-composer-host="canvas"] button[aria-label="Generate asset"], [data-composer-host="canvas"] button[aria-label="Regenerate"], [data-storyboard-batch="true"], [data-shot-generate="true"], [data-shell-export]',
++        )
++        if (sendBtn) {
++          showDesktopOnlyNotice('发起生成 / 导出', 'generation and export')
++        }
++      }}
++    >
++      <WorkbenchShell
++        projectId="spike-demo"
++        projectName={initialLang === 'en' ? 'Dusk Memory' : '黄昏拾忆'}
++        generation={<GenerationCanvas />}
++        onBackToLibrary={() => showDesktopOnlyNotice('返回本地项目库', 'returning to local project library')}
++        onNewProject={() => showDesktopOnlyNotice('新建本地项目文件夹', 'creating a local project folder')}
++        // Intentionally pass a read-only demo notice callback instead of mounting SettingsModal,
++        // guaranteeing zero API key input fields exist anywhere in the playground DOM.
++        onOpenSettings={() =>
++          showDesktopOnlyNotice('配置 API Key / 中转站 / 本地 ComfyUI / MCP', 'configuring API keys, relays, local ComfyUI or MCP')
++        }
++      />
++      <ConfirmDialogHost />
++    </div>
++  )
++}
++
++const root = document.getElementById('root')
++if (root) {
++  createRoot(root).render(
++    <NomiColorSchemeProvider>
++      <NomiAppProviders>
++        <SpikeWorkbenchApp />
++      </NomiAppProviders>
++    </NomiColorSchemeProvider>,
++  )
++}
+diff --git a/src/devlab/spikePlaygroundBridge.ts b/src/devlab/spikePlaygroundBridge.ts
+new file mode 100644
+index 000000000..8c2ecf8aa
+--- /dev/null
++++ b/src/devlab/spikePlaygroundBridge.ts
+@@ -0,0 +1,751 @@
++import {
++  PRICE_CHECKED,
++  REFERENCE_ONLY_ROWS,
++  VERIFIED_PRICING_ROWS,
++} from '../../scripts/marketing/prices.mjs'
++import {
++  LANE_APPROVAL_NOTE_TYPE,
++  type LanePart,
++  type LanePendingApproval,
++  type LaneWorkspaceProjection,
++} from '../../electron/shared/agentLane/laneContracts'
++import type { LaneDesktopCommand } from '../../electron/shared/agentLane/laneDesktopContracts'
++import type { VendorPricePreview, VendorPriceRequest } from '../../electron/shared/contracts/vendorPricePreview'
++import { seedModelCatalogForTests } from '../config/modelCatalogCache'
++import { toCatalogModelOptions } from '../config/modelOptionMappers'
++import { EMPTY_LANE_PROJECTION, laneClient, type LaneBridge } from '../workbench/ai/lane/laneClient'
++import type {
++  ModelCatalogHealthDto,
++  ModelCatalogModelDto,
++  ModelCatalogVendorDto,
++} from '../workbench/api/modelCatalogApi'
++import { markAgentConsentAsked } from '../workbench/onboarding/onboardingState'
++import anchorAlleyUrl from '../../.tmp/spike-crops/anchor-alley.webp'
++import anchorBoyUrl from '../../.tmp/spike-crops/anchor-boy.webp'
++import anchorRobotUrl from '../../.tmp/spike-crops/anchor-robot.webp'
++import shot1Url from '../../marketing/assets/home-2026-12-07/shot-1.webp'
++import shot2Url from '../../marketing/assets/home-2026-12-07/shot-2.webp'
++import shot3Url from '../../marketing/assets/home-2026-12-07/shot-3.webp'
++
++// ── 1. Structural Zero-Outbound Network Guard ─────────────────────────────────
++type BlockedRequest = { api: string; url: string; timestamp: number }
++const blockedExternalRequests: BlockedRequest[] = []
++
++function isAllowedSameOriginUrl(rawUrl: string): boolean {
++  if (!rawUrl) return true
++  if (rawUrl.startsWith('data:') || rawUrl.startsWith('blob:') || rawUrl.startsWith('about:')) return true
++  try {
++    const resolved = new URL(rawUrl, window.location.href)
++    return resolved.origin === window.location.origin
++  } catch {
++    return false
++  }
++}
++
++export function installZeroOutboundNetworkGuard(): void {
++  const host = window as unknown as {
++    __spikeNetworkGuard?: { installed: boolean; getBlocked: () => BlockedRequest[] }
++  }
++  if (host.__spikeNetworkGuard?.installed) return
++
++  const recordBlock = (api: string, url: string) => {
++    blockedExternalRequests.push({ api, url, timestamp: Date.now() })
++  }
++
++  const origFetch = window.fetch.bind(window)
++  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
++    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
++    if (!isAllowedSameOriginUrl(url)) {
++      recordBlock('fetch', url)
++      return Promise.reject(new Error(`[spike-playground] Blocked non-same-origin fetch: ${url}`))
++    }
++    return origFetch(input, init)
++  }) as typeof window.fetch
++
++  const origXhrOpen = XMLHttpRequest.prototype.open
++  XMLHttpRequest.prototype.open = function (method: string, url: string | URL, ...rest: unknown[]) {
++    const href = typeof url === 'string' ? url : url.href
++    if (!isAllowedSameOriginUrl(href)) {
++      recordBlock('xhr', href)
++      throw new Error(`[spike-playground] Blocked non-same-origin XHR: ${href}`)
++    }
++    return origXhrOpen.apply(this, [method, url, ...rest] as Parameters<typeof origXhrOpen>)
++  }
++
++  if (typeof navigator.sendBeacon === 'function') {
++    const origBeacon = navigator.sendBeacon.bind(navigator)
++    navigator.sendBeacon = (url: string | URL, data?: BodyInit | null) => {
++      const href = typeof url === 'string' ? url : url.href
++      if (!isAllowedSameOriginUrl(href)) {
++        recordBlock('sendBeacon', href)
++        return false
++      }
++      return origBeacon(url, data)
++    }
++  }
++
++  const OrigWebSocket = window.WebSocket
++  window.WebSocket = new Proxy(OrigWebSocket, {
++    construct(target, args) {
++      const href = String(args[0] ?? '')
++      if (!isAllowedSameOriginUrl(href)) {
++        recordBlock('WebSocket', href)
++        throw new Error(`[spike-playground] Blocked non-same-origin WebSocket: ${href}`)
++      }
++      return new target(...(args as ConstructorParameters<typeof WebSocket>))
++    },
++  })
++
++  host.__spikeNetworkGuard = {
++    installed: true,
++    getBlocked: () => [...blockedExternalRequests],
++  }
++}
++
++installZeroOutboundNetworkGuard()
++
++// ── 2. Strict Single-Source Price Table (scripts/marketing/prices.mjs ONLY) ──
++type PriceRow = { id: string; apimart: string; unit: string }
++const ALL_OFFICIAL_PRICE_ROWS: readonly PriceRow[] = [
++  ...(VERIFIED_PRICING_ROWS as readonly PriceRow[]),
++  ...(REFERENCE_ONLY_ROWS as readonly PriceRow[]),
++]
++const PRICE_ROW_BY_ID = new Map(ALL_OFFICIAL_PRICE_ROWS.map((row) => [row.id, row]))
++
++function parseUsdRate(rowId: string): { rate: number; unit: string } | null {
++  const row = PRICE_ROW_BY_ID.get(rowId)
++  if (!row) return null
++  const rate = Number(String(row.apimart).replace(/[^0-9.]/g, ''))
++  if (!Number.isFinite(rate) || rate <= 0) return null
++  return { rate, unit: row.unit }
++}
++
++function asPositiveNumber(value: unknown, fallback: number): number {
++  const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN
++  return Number.isFinite(n) && n > 0 ? n : fallback
++}
++
++function asLower(value: unknown): string {
++  return typeof value === 'string' ? value.trim().toLowerCase() : ''
++}
++
++/**
++ * Strictly derives estimates ONLY from rows present in scripts/marketing/prices.mjs.
++ * Any model / resolution / audio combination NOT listed in prices.mjs (or billed per megatoken,
++ * such as GPT Image 2) MUST return null so the UI honestly renders its real "no public price" state.
++ */
++export function computeDemoPricePreview(payload: VendorPriceRequest): VendorPricePreview | null {
++  const extras = (payload?.request?.extras ?? {}) as Record<string, unknown>
++  const modelKey = asLower(extras.modelKey || extras.modelAlias)
++  const count = Math.max(1, Math.round(asPositiveNumber(extras.n ?? extras.count, 1)))
++  const source = `apimart-prices-mjs-${PRICE_CHECKED}`
++
++  // Kling 3.0: only 720p(std) / 1080p(pro), silent or audio, exist in prices.mjs; 4k returns null.
++  if (modelKey.includes('kling-3')) {
++    const mode = asLower(extras.mode) || 'pro'
++    if (mode !== 'std' && mode !== 'pro') return null
++    const audio = extras.audio === true || extras.sound === true
++    const rowId = mode === 'std'
++      ? (audio ? 'kling-3-720p-audio' : 'kling-3-720p')
++      : (audio ? 'kling-3-1080p-audio' : 'kling-3-1080p')
++    const parsed = parseUsdRate(rowId)
++    if (!parsed || parsed.unit !== 'second') return null
++    const duration = asPositiveNumber(extras.duration, 5)
++    const usd = Number((parsed.rate * duration * count).toFixed(4))
++    return { usd, credits: Number((usd * 10).toFixed(4)), source }
++  }
++
++  // Seedance 2.5: only 720p exists in prices.mjs (480p / 1080p / 4k return null).
++  if (modelKey.includes('seedance-2.5') || modelKey.includes('seedance-2-5')) {
++    const res = asLower(extras.resolution) || '720p'
++    if (res !== '720p') return null
++    const parsed = parseUsdRate('seedance-2-5-720p')
++    if (!parsed || parsed.unit !== 'second') return null
++    const duration = asPositiveNumber(extras.duration, 5)
++    const usd = Number((parsed.rate * duration * count).toFixed(4))
++    return { usd, credits: Number((usd * 10).toFixed(4)), source }
++  }
++
++  // Seedance 2.0: only 720p exists in prices.mjs.
++  if (modelKey.includes('seedance-2')) {
++    const res = asLower(extras.resolution) || '720p'
++    if (res !== '720p') return null
++    const parsed = parseUsdRate('seedance-2-0-720p')
++    if (!parsed || parsed.unit !== 'second') return null
++    const duration = asPositiveNumber(extras.duration, 5)
++    const usd = Number((parsed.rate * duration * count).toFixed(4))
++    return { usd, credits: Number((usd * 10).toFixed(4)), source }
++  }
++
++  // Veo 3.1 Fast: only 720p silent / audio exist in prices.mjs (1080p / 4K return null).
++  if (modelKey.includes('veo3.1') || modelKey.includes('veo-3.1')) {
++    const res = asLower(extras.resolution) || '720p'
++    if (res !== '720p') return null
++    const audio = extras.generate_audio === true
++    const parsed = parseUsdRate(audio ? 'veo3-1-fast-audio' : 'veo3-1-fast-silent')
++    if (!parsed || parsed.unit !== 'second') return null
++    const duration = asPositiveNumber(extras.duration, 8)
++    const usd = Number((parsed.rate * duration * count).toFixed(4))
++    return { usd, credits: Number((usd * 10).toFixed(4)), source }
++  }
++
++  // Nano Banana Pro (gemini-image-3-pro): 1K / 2K and 4K exist in prices.mjs.
++  if (modelKey.includes('gemini-image-3-pro') || modelKey.includes('nano-banana-pro')) {
++    const res = asLower(extras.resolution) || '2k'
++    const rowId = res === '4k' ? 'nano-banana-pro-4k' : (res === '1k' || res === '2k') ? 'nano-banana-pro-2k' : null
++    if (!rowId) return null
++    const parsed = parseUsdRate(rowId)
++    if (!parsed || parsed.unit !== 'image') return null
++    const usd = Number((parsed.rate * count).toFixed(4))
++    return { usd, credits: Number((usd * 10).toFixed(4)), source }
++  }
++
++  // Seedream 5.0 lite: 2K-4K per image in prices.mjs.
++  if (modelKey.includes('seedream-5-0-lite') || modelKey.includes('seedream/5-lite')) {
++    const parsed = parseUsdRate('seedream-5-0-lite')
++    if (!parsed || parsed.unit !== 'image') return null
++    const usd = Number((parsed.rate * count).toFixed(4))
++    return { usd, credits: Number((usd * 10).toFixed(4)), source }
++  }
++
++  // GPT Image 2 (billed per megatoken in prices.mjs) & any other model not in prices.mjs -> null!
++  return null
++}
++
++// ── 3. Read-Only Demo Model Catalog ──────────────────────────────────────────
++export const SPIKE_CATALOG_VENDORS: ModelCatalogVendorDto[] = [
++  {
++    key: 'apimart',
++    name: 'APIMart',
++    enabled: true,
++    hasApiKey: true,
++    authType: 'bearer',
++    createdAt: '2026-12-07',
++    updatedAt: '2026-12-07',
++  },
++]
++
++export const SPIKE_CATALOG_MODELS: ModelCatalogModelDto[] = [
++  {
++    modelKey: 'kling-3.0',
++    modelAlias: 'kling-3.0/video',
++    vendorKey: 'apimart',
++    labelZh: '可灵 3.0',
++    kind: 'video',
++    meta: { archetypeId: 'kling-3.0' },
++    enabled: true,
++    published: true,
++    publishedModes: ['text_to_video', 'image_to_video'],
++    availability: { usable: true },
++    createdAt: '2026-12-07',
++    updatedAt: '2026-12-07',
++  },
++  {
++    modelKey: 'doubao-seedance-2.5',
++    modelAlias: 'doubao-seedance-2.5',
++    vendorKey: 'apimart',
++    labelZh: 'Seedance 2.5',
++    kind: 'video',
++    meta: { archetypeId: 'seedance-2.5-apimart' },
++    enabled: true,
++    published: true,
++    publishedModes: ['text_to_video', 'image_to_video'],
++    availability: { usable: true },
++    createdAt: '2026-12-07',
++    updatedAt: '2026-12-07',
++  },
++  {
++    modelKey: 'doubao-seedance-2.0',
++    modelAlias: 'doubao-seedance-2.0',
++    vendorKey: 'apimart',
++    labelZh: 'Seedance 2.0',
++    kind: 'video',
++    meta: { archetypeId: 'seedance-2-apimart' },
++    enabled: true,
++    published: true,
++    publishedModes: ['text_to_video', 'image_to_video'],
++    availability: { usable: true },
++    createdAt: '2026-12-07',
++    updatedAt: '2026-12-07',
++  },
++  {
++    modelKey: 'veo3.1-fast-official',
++    modelAlias: 'veo3.1-fast-official',
++    vendorKey: 'apimart',
++    labelZh: 'Veo 3.1 Fast 官方',
++    kind: 'video',
++    meta: { archetypeId: 'veo3.1-fast-official' },
++    enabled: true,
++    published: true,
++    publishedModes: ['text_to_video', 'image_to_video'],
++    availability: { usable: true },
++    createdAt: '2026-12-07',
++    updatedAt: '2026-12-07',
++  },
++  {
++    modelKey: 'gemini-image-3-pro',
++    modelAlias: 'gemini-image-3-pro',
++    vendorKey: 'apimart',
++    labelZh: 'Nano Banana Pro',
++    kind: 'image',
++    meta: { archetypeId: 'gemini-image-3-pro' },
++    enabled: true,
++    published: true,
++    publishedModes: ['text_to_image', 'image_edit'],
++    availability: { usable: true },
++    createdAt: '2026-12-07',
++    updatedAt: '2026-12-07',
++  },
++  {
++    modelKey: 'seedream/5-lite-text-to-image',
++    modelAlias: 'seedream-5-0-lite',
++    vendorKey: 'apimart',
++    labelZh: 'Seedream 5.0 lite',
++    kind: 'image',
++    meta: { archetypeId: 'kie-seedream-5-lite' },
++    enabled: true,
++    published: true,
++    publishedModes: ['text_to_image', 'image_edit'],
++    availability: { usable: true },
++    createdAt: '2026-12-07',
++    updatedAt: '2026-12-07',
++  },
++  {
++    // Intentionally included as a model billed per megatoken in prices.mjs (no fixed per-image rate)
++    // so visitors can verify the honest "暂时估不出这次用量" state when switching to it.
++    modelKey: 'gpt-image-2',
++    modelAlias: 'gpt-image-2',
++    vendorKey: 'apimart',
++    labelZh: 'GPT Image 2',
++    kind: 'image',
++    meta: { archetypeId: 'gpt-image-2' },
++    enabled: true,
++    published: true,
++    publishedModes: ['text_to_image', 'image_edit'],
++    availability: { usable: true },
++    createdAt: '2026-12-07',
++    updatedAt: '2026-12-07',
++  },
++  {
++    // Text model entry so Agent panel shows a clean demo model name instead of "connect a model".
++    modelKey: 'demo-director-replay',
++    modelAlias: 'demo-director-replay',
++    vendorKey: 'apimart',
++    labelZh: 'Nomi 演示回放',
++    kind: 'text',
++    meta: { contextWindow: 128000 },
++    enabled: true,
++    published: true,
++    publishedModes: ['chat'],
++    availability: { usable: true },
++    createdAt: '2026-12-07',
++    updatedAt: '2026-12-07',
++  },
++]
++
++const CATALOG_HEALTH: ModelCatalogHealthDto = {
++  ok: true,
++  counts: {
++    vendors: SPIKE_CATALOG_VENDORS.length,
++    enabledVendors: SPIKE_CATALOG_VENDORS.length,
++    models: SPIKE_CATALOG_MODELS.length,
++    enabledModels: SPIKE_CATALOG_MODELS.length,
++    mappings: 0,
++    enabledMappings: 0,
++    enabledApiKeys: 1,
++  },
++  byKind: [
++    { kind: 'video', enabledModels: 4, executableModels: 4 },
++    { kind: 'image', enabledModels: 3, executableModels: 3 },
++    { kind: 'text', enabledModels: 1, executableModels: 1 },
++  ],
++  issues: [],
++}
++
++// ── 4. Interactive Pre-Recorded Agent Replay Bridge (Zero LLM) ────────────────
++const REPLAY_WORKSPACE_ID = 'spike-agent-ws-1'
++const REPLAY_CLOCK = Date.parse('2026-12-10T09:00:00.000Z')
++const ASK_TOOL_CALL_ID = 'spike-ask-1'
++const SPEND_TOOL_CALL_ID = 'spike-spend-2'
++
++const ASK_ARGS = {
++  questions: [
++    {
++      question: '镜 01 和镜 03 的视频想先用哪种方案试跑？',
++      options: [
++        { id: 'kling-720p', label: '先用可灵 3.0 · 720p 无声试跑（约 $0.336 / 镜）' },
++        { id: 'seedance-720p', label: '用 Seedance 2.5 · 720p 一步到位（约 $1.08 / 镜）' },
++        { id: 'veo-fast', label: '先用 Veo 3.1 Fast · 720p 无声看节奏（约 $0.512 / 8s）' },
++      ],
++    },
++  ],
++}
++
++function makePart(sequence: number, part: Omit<LanePart, 'sequence' | 'entrySeq' | 'contentIndex'>): LanePart {
++  return { ...part, sequence, entrySeq: sequence + 1, contentIndex: 0 } as LanePart
++}
++
++function buildReplayProjection(
++  parts: readonly LanePart[],
++  pending?: LanePendingApproval,
++): LaneWorkspaceProjection {
++  return {
++    workspaceId: REPLAY_WORKSPACE_ID,
++    lanes: [{ laneName: 'main', sessionId: 'spike-demo-session', createdAt: REPLAY_CLOCK, updatedAt: REPLAY_CLOCK }],
++    active: {
++      ...EMPTY_LANE_PROJECTION,
++      parts,
++      running: false,
++      ...(pending ? { pending } : {}),
++      usage: {
++        inputTokens: 1840,
++        outputTokens: 320,
++        cacheReadTokens: 0,
++        cacheWriteTokens: 0,
++        totalTokens: 2160,
++        cost: { state: 'known', value: 0 },
++        contextTokens: { state: 'known', value: 2160 },
++        reasoningTokens: { state: 'known', value: 0 },
++      },
++    },
++  }
++}
++
++function createScriptedAgentReplayBridge(): LaneBridge {
++  let stage: 'ask' | 'spend' | 'done' = 'ask'
++  let chosenOption = ''
++  const listeners = new Set<(projection: LaneWorkspaceProjection) => void>()
++
++  const makeInitialParts = (): LanePart[] => [
++    makePart(0, { kind: 'user', text: '帮我检查《黄昏拾忆》这 3 个镜头，挑个稳妥又省钱的视频模型方案。' }),
++    makePart(1, {
++      kind: 'assistant-text',
++      text: '已读取项目文稿、3 张定妆锚点（小机器人 / 小男孩 / 黄昏老街）与画布上的 5 个镜头节点。目前 3 张关键帧都已出图，镜 01 和镜 03 两个视频节点待生成。动手前先确认一下你的偏好：',
++      streaming: false,
++    }),
++    makePart(2, {
++      kind: 'tool-call',
++      toolCallId: ASK_TOOL_CALL_ID,
++      toolName: 'nomi_ask_user',
++      args: ASK_ARGS,
++      running: false,
++    }),
++  ]
++
++  let parts: LanePart[] = makeInitialParts()
++  let pending: LanePendingApproval | undefined = {
++    toolCallId: ASK_TOOL_CALL_ID,
++    toolName: 'nomi_ask_user',
++    args: ASK_ARGS,
++    effectClass: 'reversible_local',
++    grantable: false,
++    pendingCount: 1,
++  }
++
++  let currentProjection = buildReplayProjection(parts, pending)
++
++  const emit = () => {
++    currentProjection = buildReplayProjection(parts, pending)
++    for (const listener of listeners) listener(currentProjection)
++  }
++
++  return {
++    onProjection(listener) {
++      listeners.add(listener)
++      listener(currentProjection)
++      return () => {
++        listeners.delete(listener)
++      }
++    },
++    async send(command: LaneDesktopCommand) {
++      if (command.kind === 'workspace-open') {
++        emit()
++        return { ok: true as const, workspaceId: REPLAY_WORKSPACE_ID, projection: currentProjection }
++      }
++      if (command.kind === 'workspace-close') {
++        return { ok: true as const }
++      }
++      if (command.kind === 'workspace-policy' || command.kind === 'workspace-model' || command.kind === 'thinking-level') {
++        return { ok: true as const }
++      }
++      if (command.kind === 'approval') {
++        if (stage === 'ask' && command.toolCallId === ASK_TOOL_CALL_ID) {
++          chosenOption = (command.reason || '先用可灵 3.0 · 720p 无声试跑（约 $0.336 / 镜）').trim()
++          const spendArgs = {
++            nodeIds: ['spike-shot-1-video', 'spike-shot-3-video'],
++            summary: `按「${chosenOption}」批量生成 2 个视频镜头`,
++          }
++          parts = [
++            ...parts,
++            makePart(parts.length, {
++              kind: 'host-note',
++              noteType: LANE_APPROVAL_NOTE_TYPE,
++              data: { toolCallId: ASK_TOOL_CALL_ID, toolName: 'nomi_ask_user', decision: 'answered', reason: chosenOption },
++            }),
++            makePart(parts.length + 1, {
++              kind: 'tool-result',
++              toolCallId: ASK_TOOL_CALL_ID,
++              toolName: 'nomi_ask_user',
++              text: chosenOption,
++              isError: false,
++            }),
++            makePart(parts.length + 2, {
++              kind: 'assistant-text',
++              text: `明白，按「${chosenOption}」排好镜 01 和镜 03。因为生成视频会调用付费模型，按当前「每次先问我」权限，发出去前先请你确认：`,
++              streaming: false,
++            }),
++            makePart(parts.length + 3, {
++              kind: 'tool-call',
++              toolCallId: SPEND_TOOL_CALL_ID,
++              toolName: 'nomi_canvas_generate_nodes',
++              args: spendArgs,
++              running: false,
++            }),
++          ]
++          pending = {
++            toolCallId: SPEND_TOOL_CALL_ID,
++            toolName: 'nomi_canvas_generate_nodes',
++            args: spendArgs,
++            effectClass: 'spend',
++            grantable: false,
++            pendingCount: 1,
++          }
++          stage = 'spend'
++          emit()
++          return { ok: true as const }
++        }
++        if (stage === 'spend' && command.toolCallId === SPEND_TOOL_CALL_ID) {
++          const allowed = command.action === 'allow-once' || command.action === 'allow-session'
++          const reply = allowed
++            ? '已收到确认（官网零花费试玩回放已拦截真实扣费）。安装桌面端 Nomi 后，接入你自己的 Key 或本地 ComfyUI 即可直接生成到硬盘。'
++            : '已取消本次生成，画布节点和花费均为 0 变化。你可以随时在画布上手动调参或下载桌面端运行。'
++          parts = [
++            ...parts,
++            makePart(parts.length, {
++              kind: 'host-note',
++              noteType: LANE_APPROVAL_NOTE_TYPE,
++              data: {
++                toolCallId: SPEND_TOOL_CALL_ID,
++                toolName: 'nomi_canvas_generate_nodes',
++                decision: allowed ? 'approved' : 'denied',
++                reason: command.reason || '',
++              },
++            }),
++            makePart(parts.length + 1, {
++              kind: 'tool-result',
++              toolCallId: SPEND_TOOL_CALL_ID,
++              toolName: 'nomi_canvas_generate_nodes',
++              text: reply,
++              isError: false,
++            }),
++            makePart(parts.length + 2, {
++              kind: 'assistant-text',
++              text: reply,
++              streaming: false,
++            }),
++          ]
++          pending = undefined
++          stage = 'done'
++          emit()
++          return { ok: true as const }
++        }
++        return { ok: true as const }
++      }
++      if (command.kind === 'prompt') {
++        parts = [
++          ...parts,
++          makePart(parts.length, { kind: 'user', text: command.text }),
++          makePart(parts.length + 1, {
++            kind: 'assistant-text',
++            text: '当前为官网零花费试玩回放，未连接真实推理模型。安装桌面端 Nomi 后即可用自己的 Key 或通过 MCP 接入 Claude Code / Codex 实时操控画布。',
++            streaming: false,
++          }),
++        ]
++        emit()
++        return { ok: true as const }
++      }
++      return { ok: true as const }
++    },
++  }
++}
++
++// ── 5. Read-Only Assets / Prompts / Skills Demo Data ─────────────────────────
++const DEMO_PROJECT_ASSETS = [
++  { id: 'asset-anchor-robot', name: '角色定妆 · 小机器人.webp', kind: 'image', renderUrl: anchorRobotUrl, relativePath: 'assets/anchors/robot.webp', sizeBytes: 4920, createdAt: REPLAY_CLOCK },
++  { id: 'asset-anchor-boy', name: '角色定妆 · 小男孩.webp', kind: 'image', renderUrl: anchorBoyUrl, relativePath: 'assets/anchors/boy.webp', sizeBytes: 5938, createdAt: REPLAY_CLOCK + 1000 },
++  { id: 'asset-anchor-alley', name: '场景定妆 · 黄昏老街.webp', kind: 'image', renderUrl: anchorAlleyUrl, relativePath: 'assets/anchors/alley.webp', sizeBytes: 6800, createdAt: REPLAY_CLOCK + 2000 },
++  { id: 'asset-shot-1', name: '镜 01 · 废墟里的小机器人.webp', kind: 'image', renderUrl: shot1Url, relativePath: 'assets/shots/shot-1.webp', sizeBytes: 8522, createdAt: REPLAY_CLOCK + 3000 },
++  { id: 'asset-shot-2', name: '镜 02 · 男孩发现机器人.webp', kind: 'image', renderUrl: shot2Url, relativePath: 'assets/shots/shot-2.webp', sizeBytes: 10042, createdAt: REPLAY_CLOCK + 4000 },
++  { id: 'asset-shot-3', name: '镜 03 · 带它回家.webp', kind: 'image', renderUrl: shot3Url, relativePath: 'assets/shots/shot-3.webp', sizeBytes: 10076, createdAt: REPLAY_CLOCK + 5000 },
++]
++
++let demoAssetFoldersState = {
++  version: 1,
++  folders: [
++    { id: 'folder-anchors', name: '角色与场景定妆', createdAt: REPLAY_CLOCK },
++    { id: 'folder-shots', name: '分镜关键帧', createdAt: REPLAY_CLOCK + 1000 },
++  ],
++  assignments: {
++    [anchorRobotUrl]: 'folder-anchors',
++    [anchorBoyUrl]: 'folder-anchors',
++    [anchorAlleyUrl]: 'folder-anchors',
++    [shot1Url]: 'folder-shots',
++    [shot2Url]: 'folder-shots',
++    [shot3Url]: 'folder-shots',
++  } as Record<string, string>,
++}
++
++const DEMO_SKILLS = [
++  {
++    directoryName: 'nomi-storyboard-director',
++    name: 'nomi-storyboard-director',
++    label: '分镜导演与镜头拆解',
++    description: '把故事文稿拆成含景别、运镜、定妆锚点与模型参数的可执行分镜表。',
++    author: 'Nomi',
++    stageLabels: ['创作', '分镜'],
++    isPlaybook: true,
++    neededProviders: ['text', 'image', 'video'],
++    manifestError: null,
++    origin: 'builtin' as const,
++    packageVersion: '1.0.0',
++    contentHash: 'demo-skill-1',
++    cover: shot1Url,
++  },
++  {
++    directoryName: 'nomi-character-consistency',
++    name: 'nomi-character-consistency',
++    label: '角色与场景定妆一致性',
++    description: '先锁角色三视图与场景定场图，再通过 @ 引用绑定到后续镜头。',
++    author: 'Nomi',
++    stageLabels: ['分镜', '画布'],
++    isPlaybook: true,
++    neededProviders: ['image'],
++    manifestError: null,
++    origin: 'builtin' as const,
++    packageVersion: '1.0.0',
++    contentHash: 'demo-skill-2',
++    cover: shot2Url,
++  },
++]
++
++const DEMO_PROMPTS = [
++  {
++    id: 'demo-prompt-dusk',
++    title: '黄昏暖金逆光 · 电影氛围',
++    titleEn: 'Warm Golden Dusk Backlight',
++    prompt: '黄昏老街红砖墙与落叶石板路，低角度暖金逆光，轻微丁达尔光束，浅景深电影感',
++    mediaUrl: shot1Url,
++    mediaType: 'image',
++    promptType: 'image',
++    tags: ['氛围', '光影'],
++    source: 'Nomi Demo',
++    sourceId: 'demo-1',
++    sourceUrl: '',
++    origin: 'public',
++  },
++  {
++    id: 'demo-prompt-pushin',
++    title: '缓慢推近 · 情绪特写运镜',
++    titleEn: 'Slow Push-In Emotional Camera',
++    prompt: '镜头从全景平稳缓慢推近至主角微表情，背景虚化，无抖动，电影 24fps 质感',
++    mediaUrl: shot2Url,
++    mediaType: 'video',
++    promptType: 'video',
++    tags: ['运镜', '视频'],
++    source: 'Nomi Demo',
++    sourceId: 'demo-2',
++    sourceUrl: '',
++    origin: 'public',
++  },
++]
++
++let installed = false
++
++export function installSpikePlaygroundBridge(): void {
++  if (installed) return
++  installed = true
++
++  markAgentConsentAsked()
++
++  const videoOptions = toCatalogModelOptions(SPIKE_CATALOG_MODELS.filter((m) => m.kind === 'video'))
++  const imageOptions = toCatalogModelOptions(SPIKE_CATALOG_MODELS.filter((m) => m.kind === 'image'))
++  const textOptions = toCatalogModelOptions(SPIKE_CATALOG_MODELS.filter((m) => m.kind === 'text'))
++  seedModelCatalogForTests(CATALOG_HEALTH, [
++    { kind: 'video', requiredMode: 'text_to_video', options: videoOptions },
++    { kind: 'video', requiredMode: 'image_to_video', options: videoOptions },
++    { kind: 'video', requiredMode: 'any-published', options: videoOptions },
++    { kind: 'image', requiredMode: 'text_to_image', options: imageOptions },
++    { kind: 'image', requiredMode: 'image_edit', options: imageOptions },
++    { kind: 'image', requiredMode: 'any-published', options: imageOptions },
++    { kind: 'text', requiredMode: 'chat', options: textOptions },
++    { kind: 'text', requiredMode: 'any-published', options: textOptions },
++  ])
++
++  const agentLane = createScriptedAgentReplayBridge()
++
++  const bridge = {
++    platform: 'darwin',
++    agentLane,
++    modelCatalog: {
++      listVendors: async () => structuredClone(SPIKE_CATALOG_VENDORS),
++      listModels: async (params?: { kind?: string; enabled?: boolean }) =>
++        structuredClone(
++          SPIKE_CATALOG_MODELS.filter(
++            (model) =>
++              (!params?.kind || model.kind === params.kind) &&
++              (params?.enabled === undefined || model.enabled === params.enabled),
++          ),
++        ),
++      listMappings: async () => [],
++      health: async () => structuredClone(CATALOG_HEALTH),
++    },
++    onboarding: {
++      vendorPricePreview: async (payload: VendorPriceRequest): Promise<VendorPricePreview | null> =>
++        computeDemoPricePreview(payload),
++    },
++    assets: {
++      list: async () => ({ items: structuredClone(DEMO_PROJECT_ASSETS), cursor: null }),
++      foldersGet: async () => ({ ok: true, state: structuredClone(demoAssetFoldersState) }),
++      foldersSave: async (payload: { state: typeof demoAssetFoldersState }) => {
++        demoAssetFoldersState = structuredClone(payload.state)
++        return { ok: true, state: structuredClone(demoAssetFoldersState) }
++      },
++      onUpdated: () => () => undefined,
++      onLocalizationStarted: () => () => undefined,
++    },
++    skill: {
++      list: async () => structuredClone(DEMO_SKILLS),
++    },
++    promptLibrary: {
++      list: async () => ({ ok: true, prompts: structuredClone(DEMO_PROMPTS) }),
++      listUserPrompts: async () => ({ ok: true, prompts: [] }),
++      getTextBrain: async () => ({
++        vendorKey: 'apimart',
++        modelKey: 'demo-director-replay',
++        labelZh: 'Nomi 演示回放',
++      }),
++    },
++    settings: {
++      canvasMenuPreference: {
++        get: async () => null,
++        set: async () => undefined,
++      },
++      generationModelDefaults: {
++        get: async () => null,
++        set: async () => undefined,
++      },
++    },
++    // Intentionally omitted (hard zero-spend / zero-disk boundary):
++    // tasks, projects, exports, video, videoDepth, onboarding.vendorAccountBalance,
++    // promptLibrary.textBrain, generationStrategy, clipboard, browser.
++  }
++
++  ;(window as unknown as { nomiDesktop: unknown }).nomiDesktop = bridge
++
++  laneClient.connect(agentLane)
++  void laneClient.open({
++    projectId: 'spike-demo',
++    immutableProjectUuid: 'spike-demo-uuid',
++    projectPath: '/demo/dusk-memory',
++  })
++}
+diff --git a/src/devlab/spikePlaygroundFixtures.ts b/src/devlab/spikePlaygroundFixtures.ts
+new file mode 100644
+index 000000000..10be41d45
+--- /dev/null
++++ b/src/devlab/spikePlaygroundFixtures.ts
+@@ -0,0 +1,567 @@
++import anchorAlleyUrl from '../../.tmp/spike-crops/anchor-alley.webp'
++import anchorBoyUrl from '../../.tmp/spike-crops/anchor-boy.webp'
++import anchorRobotUrl from '../../.tmp/spike-crops/anchor-robot.webp'
++import shot1Url from '../../marketing/assets/home-2026-12-07/shot-1.webp'
++import shot2Url from '../../marketing/assets/home-2026-12-07/shot-2.webp'
++import shot3Url from '../../marketing/assets/home-2026-12-07/shot-3.webp'
++import type { StoryboardPlan } from '../workbench/generationCanvas/agent/storyboardPlan'
++import type { GenerationCanvasEdge, GenerationCanvasNode } from '../workbench/generationCanvas/model/generationCanvasTypes'
++import { DIRECTOR_PROJECT_META_KEY } from '../workbench/generationCanvas/nodes/director/model/directorNodeMeta'
++import { createDefaultProject } from '../workbench/generationCanvas/nodes/director/model/directorProject'
++import { useGenerationCanvasStore } from '../workbench/generationCanvas/store/generationCanvasStore'
++import { saveWorkflowToLibrary } from '../workbench/library/workflowLibrary'
++import type { TimelineState } from '../workbench/timeline/timelineTypes'
++import { useWorkbenchStore } from '../workbench/workbenchStore'
++
++export const SPIKE_DESIGN_ID = 'spike-demo-design'
++
++function buildDemoDirectorProject() {
++  const project = createDefaultProject('黄昏老街 · 机位预演')
++  const scene = project.scenes[0]!
++  scene.cameras.push({
++    id: 'cam-demo-1',
++    name: '主推近机位',
++    position: { x: 0, y: 1.5, z: 4.5 },
++    target: { x: 0, y: 0.9, z: 0 },
++    fov: 42,
++    near: 0.1,
++    far: 120,
++    color: '#e8a849',
++    visible: true,
++    locked: false,
++    keyframes: [],
++  })
++  scene.objects.push(
++    {
++      id: 'obj-demo-robot',
++      kind: 'primitive',
++      shape: 'cylinder',
++      name: '小机器人站位',
++      position: { x: -0.6, y: 0.45, z: 0 },
++      rotation: { x: 0, y: 0.3, z: 0 },
++      scale: { x: 0.5, y: 0.9, z: 0.5 },
++      color: '#d49a52',
++      visible: true,
++      locked: false,
++    },
++    {
++      id: 'obj-demo-boy',
++      kind: 'primitive',
++      shape: 'box',
++      name: '小男孩蹲姿站位',
++      position: { x: 0.85, y: 0.6, z: 0.4 },
++      rotation: { x: 0, y: -0.45, z: 0 },
++      scale: { x: 0.6, y: 1.2, z: 0.5 },
++      color: '#5b8fb9',
++      visible: true,
++      locked: false,
++    },
++  )
++  return project
++}
++
++// 3 locked anchor nodes (cast & scene categories) cropped from existing marketing shot-*.webp assets.
++const SPIKE_ANCHOR_NODES: GenerationCanvasNode[] = [
++  {
++    id: 'spike-anchor-robot',
++    kind: 'character',
++    title: '小机器人',
++    categoryId: 'cast',
++    position: { x: 80, y: 120 },
++    size: { width: 220, height: 220 },
++    status: 'success',
++    prompt: '旧黄铜与米白漆面小机器人，胸口暖黄圆形指示灯，轻微磕碰痕迹',
++    meta: {
++      modelVendor: 'apimart',
++      modelKey: 'gemini-image-3-pro',
++      resolution: '2K',
++      storyboardDesignId: SPIKE_DESIGN_ID,
++      anchorId: 'anchor-robot',
++      referenceSheet: true,
++      frozen: true,
++    },
++    result: {
++      id: 'res-anchor-robot',
++      type: 'image',
++      url: anchorRobotUrl,
++      previewState: 'source',
++      createdAt: 1733800000100,
++    },
++  },
++  {
++    id: 'spike-anchor-boy',
++    kind: 'character',
++    title: '小男孩',
++    categoryId: 'cast',
++    position: { x: 360, y: 120 },
++    size: { width: 220, height: 220 },
++    status: 'success',
++    prompt: '8 岁小男孩，背旧帆布双肩包，姜黄外套，眼神温暖好奇',
++    meta: {
++      modelVendor: 'apimart',
++      modelKey: 'gemini-image-3-pro',
++      resolution: '2K',
++      storyboardDesignId: SPIKE_DESIGN_ID,
++      anchorId: 'anchor-boy',
++      referenceSheet: true,
++      frozen: true,
++    },
++    result: {
++      id: 'res-anchor-boy',
++      type: 'image',
++      url: anchorBoyUrl,
++      previewState: 'source',
++      createdAt: 1733800000200,
++    },
++  },
++  {
++    id: 'spike-anchor-alley',
++    kind: 'scene',
++    title: '黄昏老街',
++    categoryId: 'scene',
++    position: { x: 80, y: 120 },
++    size: { width: 260, height: 180 },
++    status: 'success',
++    prompt: '秋日黄昏红砖老街与落叶石板路，低角度暖金逆光，远处路灯亮起',
++    meta: {
++      modelVendor: 'apimart',
++      modelKey: 'seedream/5-lite-text-to-image',
++      storyboardDesignId: SPIKE_DESIGN_ID,
++      anchorId: 'anchor-alley',
++      referenceSheet: true,
++      frozen: true,
++    },
++    result: {
++      id: 'res-anchor-alley',
++      type: 'image',
++      url: anchorAlleyUrl,
++      previewState: 'source',
++      createdAt: 1733800000300,
++    },
++  },
++]
++
++// Main shots canvas: zero unrelated mp4 fixtures.
++// - 3 generated keyframes (shot 1 carries 3 real versions in history for multi-version grid!)
++// - 2 idle video shots wired to their upstream keyframes (ready to inspect quote & test zero-spend send)
++// - 1 3D Director node (lazy-loads 3D DirectorEditor on click)
++// - 1 Text note node
++export const SPIKE_CANVAS_NODES: GenerationCanvasNode[] = [
++  ...SPIKE_ANCHOR_NODES,
++  {
++    id: 'spike-shot-1-keyframe',
++    kind: 'image',
++    title: '镜 01 · 废墟里的小机器人（关键帧）',
++    categoryId: 'shots',
++    position: { x: 80, y: 110 },
++    size: { width: 300, height: 169 },
++    status: 'success',
++    prompt: '黄昏老街砖墙边，被遗弃的小机器人坐在地上，胸口指示灯微微闪烁，暖色逆光，电影质感',
++    meta: {
++      modelVendor: 'apimart',
++      modelKey: 'gemini-image-3-pro',
++      modelAlias: 'gemini-image-3-pro',
++      aspect_ratio: '16:9',
++      resolution: '2K',
++      imageWidth: 480,
++      imageHeight: 270,
++      imageAspectRatio: 16 / 9,
++      storyboardDesignId: SPIKE_DESIGN_ID,
++      shotId: 'shot-1-keyframe',
++    },
++    result: {
++      id: 'res-shot-1-v3',
++      versionNo: 3,
++      type: 'image',
++      url: shot1Url,
++      previewState: 'source',
++      createdAt: 1733800003000,
++    },
++    resultVersionMax: 3,
++    history: [
++      { id: 'res-shot-1-v3', versionNo: 3, type: 'image', url: shot1Url, previewState: 'source', createdAt: 1733800003000 },
++      { id: 'res-shot-1-v2', versionNo: 2, type: 'image', url: anchorRobotUrl, previewState: 'source', createdAt: 1733800002000 },
++      { id: 'res-shot-1-v1', versionNo: 1, type: 'image', url: anchorAlleyUrl, previewState: 'source', createdAt: 1733800001000 },
++    ],
++  },
++  {
++    id: 'spike-shot-1-video',
++    kind: 'video',
++    title: '镜 01 · 废墟里的小机器人（待生成）',
++    categoryId: 'shots',
++    position: { x: 450, y: 110 },
++    size: { width: 300, height: 169 },
++    status: 'idle',
++    prompt: '黄昏老街砖墙边，被遗弃的小机器人坐在地上，胸口指示灯微微闪烁，缓慢推近，暖色逆光',
++    meta: {
++      modelVendor: 'apimart',
++      modelKey: 'kling-3.0',
++      modelAlias: 'kling-3.0/video',
++      mode: 'std',
++      duration: 5,
++      aspect_ratio: '16:9',
++      audio: false,
++      storyboardDesignId: SPIKE_DESIGN_ID,
++      shotId: 'shot-1-video',
++    },
++  },
++  {
++    id: 'spike-shot-2-keyframe',
++    kind: 'image',
++    title: '镜 02 · 男孩发现机器人',
++    categoryId: 'shots',
++    position: { x: 80, y: 345 },
++    size: { width: 300, height: 169 },
++    status: 'success',
++    prompt: '背着双肩包的小男孩蹲下来，惊喜地看着地面上的小机器人，电影级柔光，浅景深',
++    meta: {
++      modelVendor: 'apimart',
++      modelKey: 'gemini-image-3-pro',
++      modelAlias: 'gemini-image-3-pro',
++      aspect_ratio: '16:9',
++      resolution: '2K',
++      imageWidth: 480,
++      imageHeight: 270,
++      imageAspectRatio: 16 / 9,
++      storyboardDesignId: SPIKE_DESIGN_ID,
++      shotId: 'shot-2',
++    },
++    result: {
++      id: 'res-shot-2-img',
++      versionNo: 1,
++      type: 'image',
++      url: shot2Url,
++      previewState: 'source',
++      createdAt: 1733800004000,
++    },
++  },
++  {
++    id: 'spike-shot-3-keyframe',
++    kind: 'image',
++    title: '镜 03 · 带它回家（定场图）',
++    categoryId: 'shots',
++    position: { x: 450, y: 345 },
++    size: { width: 300, height: 169 },
++    status: 'success',
++    prompt: '男孩抱着小机器人走过落叶铺满的石板路，背影，路灯亮起，黄昏余晖',
++    meta: {
++      modelVendor: 'apimart',
++      modelKey: 'seedream/5-lite-text-to-image',
++      modelAlias: 'seedream-5-0-lite',
++      aspect_ratio: '16:9',
++      imageWidth: 480,
++      imageHeight: 270,
++      imageAspectRatio: 16 / 9,
++      storyboardDesignId: SPIKE_DESIGN_ID,
++      shotId: 'shot-3-keyframe',
++    },
++    result: {
++      id: 'res-shot-3-img',
++      versionNo: 1,
++      type: 'image',
++      url: shot3Url,
++      previewState: 'source',
++      createdAt: 1733800005000,
++    },
++  },
++  {
++    id: 'spike-shot-3-video',
++    kind: 'video',
++    title: '镜 03 · 带它回家（待生成）',
++    categoryId: 'shots',
++    position: { x: 820, y: 345 },
++    size: { width: 300, height: 169 },
++    status: 'idle',
++    prompt: '男孩抱着小机器人走过落叶铺满的石板路，跟拍背影，远处暖黄路灯依次亮起，微风吹动落叶',
++    meta: {
++      modelVendor: 'apimart',
++      modelKey: 'doubao-seedance-2.5',
++      modelAlias: 'doubao-seedance-2.5',
++      size: '16:9',
++      resolution: '720p',
++      duration: 5,
++      generate_audio: true,
++      storyboardDesignId: SPIKE_DESIGN_ID,
++      shotId: 'shot-3',
++    },
++  },
++  {
++    id: 'spike-director-scene',
++    kind: 'director',
++    title: '3D 导演台 · 巷口机位预演',
++    categoryId: 'shots',
++    position: { x: 820, y: 110 },
++    size: { width: 300, height: 169 },
++    status: 'idle',
++    meta: {
++      [DIRECTOR_PROJECT_META_KEY]: buildDemoDirectorProject(),
++    },
++  },
++  {
++    id: 'spike-note-text',
++    kind: 'text',
++    title: '导演备注 · 光影与情绪',
++    categoryId: 'shots',
++    position: { x: 80, y: 565 },
++    size: { width: 300, height: 130 },
++    status: 'success',
++    prompt: '整片基调保持低角度暖金逆光，镜 01 慢推建立孤独感，镜 02 浅景深特写建立相遇，镜 03 跟拍背影收尾。',
++    result: {
++      id: 'res-note-text',
++      type: 'text',
++      text: '整片基调保持低角度暖金逆光，镜 01 慢推建立孤独感，镜 02 浅景深特写建立相遇，镜 03 跟拍背影收尾。',
++      createdAt: 1733800000500,
++    },
++  },
++]
++
++export const SPIKE_CANVAS_EDGES: GenerationCanvasEdge[] = [
++  {
++    id: 'edge-shot1-k2v',
++    source: 'spike-shot-1-keyframe',
++    target: 'spike-shot-1-video',
++    mode: 'reference',
++  },
++  {
++    id: 'edge-shot3-k2v',
++    source: 'spike-shot-3-keyframe',
++    target: 'spike-shot-3-video',
++    mode: 'reference',
++  },
++]
++
++// Self-consistent storyboard:
++// - 3/3 anchors generated & locked (linked to SPIKE_ANCHOR_NODES)
++// - 3 shots: Shot 01 (video, ready/idle), Shot 02 (image, done/success), Shot 03 (video, ready/idle)
++//   -> Footer honestly reports "已生成 1/3 镜" and "生成剩余 (2)".
++export const SPIKE_STORYBOARD_PLAN: StoryboardPlan = {
++  title: '黄昏拾忆 · 3 镜分镜方案',
++  aspectRatio: '16:9',
++  anchors: [
++    {
++      id: 'anchor-robot',
++      kind: 'character',
++      name: '小机器人',
++      description: '旧黄铜与米白漆面，胸口一枚暖黄色圆形指示灯，轻微磕碰痕迹。',
++      carrier: 'visual',
++      modelKey: 'gemini-image-3-pro',
++    },
++    {
++      id: 'anchor-boy',
++      kind: 'character',
++      name: '小男孩',
++      description: '8 岁，背着旧帆布双肩包，姜黄外套，眼神好奇温暖。',
++      carrier: 'visual',
++      modelKey: 'gemini-image-3-pro',
++    },
++    {
++      id: 'anchor-alley',
++      kind: 'scene',
++      name: '黄昏老街',
++      description: '红砖墙与石板路，秋日落叶，低角度暖金逆光与渐亮的路灯。',
++      carrier: 'visual',
++      modelKey: 'seedream/5-lite-text-to-image',
++    },
++  ],
++  shots: [
++    {
++      index: 1,
++      shotId: 'shot-1-video',
++      shotKind: 'video',
++      durationSec: 5,
++      anchorIds: ['anchor-robot', 'anchor-alley'],
++      prompt: '黄昏老街砖墙边，被遗弃的 @小机器人 坐在地上，胸口指示灯微微闪烁，缓慢推近，暖色逆光',
++      modelVendor: 'apimart',
++      modelKey: 'kling-3.0',
++      modeId: 'i2v',
++      params: { mode: 'std', duration: 5, audio: false },
++      referenceBindings: {
++        image_ref: [{ url: shot1Url, name: '镜 01 关键帧', anchorId: 'anchor-robot' }],
++      },
++    },
++    {
++      index: 2,
++      shotId: 'shot-2',
++      shotKind: 'image',
++      durationSec: 3,
++      anchorIds: ['anchor-boy', 'anchor-robot'],
++      prompt: '背着双肩包的 @小男孩 蹲下来，惊喜地看着地面上的 @小机器人，电影级柔光，浅景深',
++      modelVendor: 'apimart',
++      modelKey: 'gemini-image-3-pro',
++      modeId: 't2i',
++      params: { aspect_ratio: '16:9', resolution: '2K' },
++    },
++    {
++      index: 3,
++      shotId: 'shot-3',
++      shotKind: 'video',
++      durationSec: 5,
++      anchorIds: ['anchor-boy', 'anchor-robot', 'anchor-alley'],
++      prompt: '@小男孩 抱着 @小机器人 走过落叶铺满的 @黄昏老街 石板路，跟拍背影，路灯亮起',
++      modelVendor: 'apimart',
++      modelKey: 'doubao-seedance-2.5',
++      modeId: 'first',
++      params: { resolution: '720p', duration: 5, generate_audio: true },
++      referenceBindings: {
++        first_frame: [{ url: shot3Url, name: '镜 03 定场图', anchorId: 'anchor-alley' }],
++      },
++    },
++  ],
++}
++
++// Self-consistent timeline: 3 image shots × 3s = 9.0s (270 frames @ 30fps) everywhere, zero unrelated mp4.
++export const SPIKE_TIMELINE: TimelineState = {
++  version: 1,
++  fps: 30,
++  scale: 1,
++  playheadFrame: 45,
++  tracks: [
++    {
++      id: 'imageTrack',
++      type: 'image',
++      label: '图片轨',
++      clips: [
++        {
++          id: 'spike-clip-1',
++          type: 'image',
++          sourceNodeId: 'spike-shot-1-keyframe',
++          label: '镜 01 · 废墟里的小机器人',
++          url: shot1Url,
++          startFrame: 0,
++          endFrame: 90,
++          frameCount: 90,
++          offsetStartFrame: 0,
++          offsetEndFrame: 0,
++        },
++        {
++          id: 'spike-clip-2',
++          type: 'image',
++          sourceNodeId: 'spike-shot-2-keyframe',
++          label: '镜 02 · 男孩发现机器人',
++          url: shot2Url,
++          startFrame: 90,
++          endFrame: 180,
++          frameCount: 90,
++          offsetStartFrame: 0,
++          offsetEndFrame: 0,
++        },
++        {
++          id: 'spike-clip-3',
++          type: 'image',
++          sourceNodeId: 'spike-shot-3-keyframe',
++          label: '镜 03 · 带它回家',
++          url: shot3Url,
++          startFrame: 180,
++          endFrame: 270,
++          frameCount: 90,
++          offsetStartFrame: 0,
++          offsetEndFrame: 0,
++        },
++      ],
++    },
++    {
++      id: 'videoTrack',
++      type: 'video',
++      label: '视频轨',
++      clips: [],
++    },
++    {
++      id: 'audioTrack',
++      type: 'audio',
++      label: '音频轨',
++      clips: [],
++    },
++  ],
++  textClips: [
++    {
++      id: 'spike-text-1',
++      text: '黄昏拾忆 · 镜 01',
++      style: 'caption',
++      startFrame: 12,
++      endFrame: 78,
++    },
++  ],
++  transitions: [
++    {
++      fromClipId: 'spike-clip-1',
++      toClipId: 'spike-clip-2',
++      type: 'dissolve',
++      durationFrames: 12,
++    },
++  ],
++}
++
++const SPIKE_SCRIPT_DOC = {
++  id: 'spike-doc',
++  title: '黄昏拾忆 · 剧本',
++  version: 1,
++  updatedAt: 1733800000000,
++  contentJson: {
++    type: 'doc',
++    content: [
++      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: '黄昏拾忆（示例短片 · 3 镜）' }] },
++      { type: 'paragraph', content: [{ type: 'text', text: '【场 1 · 外 · 黄昏老街 · 夕阳逆光】' }] },
++      { type: 'paragraph', content: [{ type: 'text', text: '秋风卷过落叶铺满的红砖巷口。墙角里，一只旧黄铜漆面的小机器人独自坐着，胸口那枚暖黄色指示灯微弱地一明一暗。' }] },
++      { type: 'paragraph', content: [{ type: 'text', text: '【场 2 · 外 · 巷口近景】' }] },
++      { type: 'paragraph', content: [{ type: 'text', text: '放学路过的小男孩停下脚步，背着旧帆布双肩包蹲到它面前。男孩轻轻伸出手，眼中映出指示灯温暖的光。' }] },
++      { type: 'paragraph', content: [{ type: 'text', text: '【场 3 · 外 · 归途石板路 · 路灯渐亮】' }] },
++      { type: 'paragraph', content: [{ type: 'text', text: '小男孩把小机器人稳稳抱在怀里，沿着暖黄路灯依次亮起的石板路走向街尾。机器人胸口的灯稳定地亮了起来。' }] },
++    ],
++  },
++}
++
++let seeded = false
++
++export function seedSpikePlaygroundStores(initialMode: 'creation' | 'storyboard' | 'generation' | 'preview' = 'generation'): void {
++  if (seeded) return
++  seeded = true
++
++  const wb = useWorkbenchStore.getState()
++  wb.hydrateWorkbenchDocuments([SPIKE_SCRIPT_DOC], 'spike-doc')
++  wb.addStoryboardDesign({
++    initiator: 'user',
++    documentId: 'spike-doc',
++    source: SPIKE_STORYBOARD_PLAN,
++    identity: { id: SPIKE_DESIGN_ID, title: SPIKE_STORYBOARD_PLAN.title },
++  })
++  wb.setActiveStoryboardId(SPIKE_DESIGN_ID, 'spike-doc')
++
++  useWorkbenchStore.setState({
++    activeCategoryId: 'shots',
++    workspaceMode: initialMode,
++    projectAgentDockCollapsed: false,
++    timeline: SPIKE_TIMELINE,
++    timelinePanelCollapsed: true,
++    timelinePanelHeight: 220,
++    selectedTimelineClipIds: [],
++    selectedTextClipId: '',
++    previewAspect: '16:9',
++  })
++
++  useGenerationCanvasStore.getState().restoreSnapshot({
++    nodes: SPIKE_CANVAS_NODES,
++    edges: SPIKE_CANVAS_EDGES,
++    selectedNodeIds: [],
++    groups: [],
++  })
++
++  // Seed 1 example workflow template in localStorage so left rail「流程」drawer shows real content.
++  try {
++    saveWorkflowToLibrary({
++      name: '关键帧 → 图生视频（2 节点流程）',
++      description: '先用生图模型出定场关键帧，再连线喂给可灵 3.0 / Seedance 2.5 做图生视频。',
++      tags: ['图生视频', '示例'],
++      template: {
++        version: 1,
++        name: '关键帧 → 图生视频',
++        nodes: [
++          { localId: 'n1', kind: 'image', title: '定场关键帧', offset: { x: 0, y: 0 }, size: { width: 300, height: 169 } },
++          { localId: 'n2', kind: 'video', title: '图生视频', offset: { x: 370, y: 0 }, size: { width: 300, height: 169 } },
++        ],
++        edges: [{ sourceLocalId: 'n1', targetLocalId: 'n2', mode: 'reference' }],
++      },
++    })
++  } catch {
++    /* ignore storage errors in restricted contexts */
++  }
++}
+diff --git a/vite.spike-playground.config.ts b/vite.spike-playground.config.ts
+new file mode 100644
+index 000000000..04dca170a
+--- /dev/null
++++ b/vite.spike-playground.config.ts
+@@ -0,0 +1,231 @@
++import fs from 'node:fs'
++import { resolve } from 'node:path'
++import { defineConfig, type Plugin } from 'vite'
++
++const ORT_DEAD_WASM_FALLBACK = 'new URL("ort-wasm-simd-threaded.jsep.wasm",import.meta.url).href'
++
++function nomiDropDeadOrtWasmAsset(): Plugin {
++  return {
++    name: 'nomi-drop-dead-ort-wasm-asset',
++    apply: 'build',
++    enforce: 'pre',
++    transform(code: string, id: string) {
++      if (!id.includes('onnxruntime-web')) return null
++      if (!code.includes(ORT_DEAD_WASM_FALLBACK)) return null
++      return {
++        code: code.split(ORT_DEAD_WASM_FALLBACK).join('"ort-wasm-simd-threaded.jsep.wasm"'),
++        map: null,
++      }
++    },
++  }
++}
++
++function createManualChunks(id: string): string | undefined {
++  const normalizedId = id.replace(/\\/g, '/')
++  if (
++    normalizedId.includes('vite/preload-helper') ||
++    normalizedId.includes('commonjsHelpers') ||
++    normalizedId.includes('/node_modules/@babel/runtime/helpers/') ||
++    normalizedId.includes('/node_modules/@babel/helpers/') ||
++    normalizedId.includes('/node_modules/tslib/')
++  ) {
++    return 'runtime-vendor'
++  }
++  if (
++    normalizedId.includes('/node_modules/react/') ||
++    normalizedId.includes('/node_modules/react-dom/') ||
++    normalizedId.includes('/node_modules/scheduler/') ||
++    normalizedId.includes('/node_modules/use-sync-external-store/')
++  ) {
++    return 'react-vendor'
++  }
++  if (
++    normalizedId.includes('/node_modules/zustand/') ||
++    normalizedId.includes('/node_modules/immer/') ||
++    normalizedId.includes('/node_modules/zundo/')
++  ) {
++    return 'state-vendor'
++  }
++  if (normalizedId.includes('/node_modules/clsx/') || normalizedId.includes('/node_modules/tailwind-merge/')) {
++    return 'ui-vendor'
++  }
++  if (normalizedId.includes('/node_modules/@photo-sphere-viewer/core/')) return 'panorama-vendor'
++  if (
++    normalizedId.includes('/node_modules/prosemirror-') ||
++    normalizedId.includes('/node_modules/orderedmap/') ||
++    normalizedId.includes('/node_modules/w3c-keyname/')
++  ) {
++    return 'prosemirror-vendor'
++  }
++  if (normalizedId.includes('/node_modules/@tiptap/') || normalizedId.includes('/node_modules/@prosemirror')) {
++    return 'tiptap-vendor'
++  }
++  if (
++    normalizedId.includes('/node_modules/streamdown/') ||
++    normalizedId.includes('/node_modules/remark-') ||
++    normalizedId.includes('/node_modules/rehype-') ||
++    normalizedId.includes('/node_modules/unified/') ||
++    normalizedId.includes('/node_modules/mdast-') ||
++    normalizedId.includes('/node_modules/hast-')
++  ) {
++    return 'markdown-vendor'
++  }
++  if (normalizedId.includes('/node_modules/@sparkjsdev/spark/')) return 'spark-vendor'
++  if (normalizedId.includes('/node_modules/three/')) return 'three-vendor'
++  if (
++    normalizedId.includes('/node_modules/@react-three/') ||
++    normalizedId.includes('/node_modules/three-stdlib/') ||
++    normalizedId.includes('/node_modules/tunnel-rat/') ||
++    normalizedId.includes('/node_modules/suspend-react/')
++  ) {
++    return 'r3f-vendor'
++  }
++  return undefined
++}
++
++const DEFERRED_MODULE_PRELOAD_PATTERNS: RegExp[] = [
++  /^AssetLibraryPanel-/,
++  /^BaseGenerationNode-/,
++  /^BatchPlanOverlay-/,
++  /^CameraMoveCaptureHost-/,
++  /^DirectorEditor-/,
++  /^Model3DViewer-/,
++  /^NodeGenerationComposer-/,
++  /^PanoramaViewer-/,
++  /^PromptLibraryPanel-/,
++  /^PreviewWorkspace-/,
++  /^SkillLibraryPanel-/,
++  /^SpendConfirmDialog-/,
++  /^StagingCaptureHost-/,
++  /^StoryboardPlanEditor-/,
++  /^TextDocumentNode-/,
++  /^WhiteboardCardBody-/,
++  /^applyCanvasToolCall-/,
++  /^cameraMove/,
++  /^generationRunController-/,
++  /^markdown-vendor-/,
++  /^panorama-vendor-/,
++  /^prosemirror-vendor-/,
++  /^r3f-vendor-/,
++  /^spark-vendor-/,
++  /^three-vendor-/,
++  /^tiptap-vendor-/,
++]
++
++function shouldDeferModulePreload(dep: string): boolean {
++  const fileName = dep.split('/').pop() ?? dep
++  if (!fileName.endsWith('.js')) return false
++  return DEFERRED_MODULE_PRELOAD_PATTERNS.some((pattern) => pattern.test(fileName))
++}
++
++function spikeBundleReportPlugin(reportPath: string): Plugin {
++  return {
++    name: 'spike-bundle-report',
++    apply: 'build',
++    generateBundle(_options, bundle) {
++      const moduleSizes = new Map<string, { renderedBytes: number; chunks: Set<string> }>()
++      const chunks: Array<{
++        fileName: string
++        type: string
++        bytes: number
++        isEntry?: boolean
++        imports?: string[]
++        dynamicImports?: string[]
++      }> = []
++      const rootPrefix = resolve(__dirname) + '/'
++      for (const [fileName, item] of Object.entries(bundle)) {
++        if (item.type === 'chunk') {
++          chunks.push({
++            fileName,
++            type: 'chunk',
++            bytes: Buffer.byteLength(item.code, 'utf8'),
++            isEntry: item.isEntry,
++            imports: item.imports,
++            dynamicImports: item.dynamicImports,
++          })
++          for (const [modId, modInfo] of Object.entries(item.modules)) {
++            const clean = modId.replace(rootPrefix, '')
++            const entry = moduleSizes.get(clean) ?? { renderedBytes: 0, chunks: new Set<string>() }
++            entry.renderedBytes += modInfo.renderedLength || 0
++            entry.chunks.add(fileName)
++            moduleSizes.set(clean, entry)
++          }
++        } else {
++          const raw = typeof item.source === 'string' ? Buffer.byteLength(item.source, 'utf8') : item.source.byteLength
++          chunks.push({ fileName, type: 'asset', bytes: raw })
++        }
++      }
++      const topModules = Array.from(moduleSizes.entries())
++        .map(([id, info]) => ({ id, renderedBytes: info.renderedBytes, chunks: Array.from(info.chunks) }))
++        .sort((a, b) => b.renderedBytes - a.renderedBytes)
++        .slice(0, 50)
++
++      fs.mkdirSync(resolve(reportPath, '..'), { recursive: true })
++      fs.writeFileSync(reportPath, JSON.stringify({ chunks, topModules }, null, 2))
++    },
++  }
++}
++
++export default defineConfig(async () => {
++  const react = (await import('@vitejs/plugin-react')).default
++  const outDir = resolve(__dirname, '.tmp/spike-playground-dist')
++  const reportPath = resolve(__dirname, '.tmp/spike-playground-bundle-stats.json')
++
++  return {
++    base: './',
++    cacheDir: resolve(__dirname, '.tmp/vite-spike'),
++    publicDir: false,
++    plugins: [
++      nomiDropDeadOrtWasmAsset(),
++      react(),
++      spikeBundleReportPlugin(reportPath),
++      {
++        name: 'spike-copy-tailwind-css',
++        apply: 'build',
++        closeBundle() {
++          const src = resolve(__dirname, 'public/tailwind.generated.css')
++          const dest = resolve(outDir, 'tailwind.generated.css')
++          if (fs.existsSync(src)) {
++            fs.mkdirSync(outDir, { recursive: true })
++            fs.copyFileSync(src, dest)
++          }
++        },
++      },
++    ],
++    resolve: {
++      dedupe: ['react', 'react-dom', 'scheduler', 'use-sync-external-store', 'three'],
++      alias: [
++        { find: /^react$/, replacement: resolve(__dirname, 'node_modules/react/index.js') },
++        { find: /^react\/jsx-runtime$/, replacement: resolve(__dirname, 'node_modules/react/jsx-runtime.js') },
++        { find: /^react\/jsx-dev-runtime$/, replacement: resolve(__dirname, 'node_modules/react/jsx-dev-runtime.js') },
++        { find: /^react-dom$/, replacement: resolve(__dirname, 'node_modules/react-dom/index.js') },
++        { find: /^react-dom\/client$/, replacement: resolve(__dirname, 'node_modules/react-dom/client.js') },
++        { find: /^three$/, replacement: resolve(__dirname, 'node_modules/three') },
++        { find: /^@tabler\/icons-react$/, replacement: resolve(__dirname, 'src/vendor/tablerIcons.ts') },
++      ],
++    },
++    build: {
++      outDir,
++      emptyOutDir: true,
++      modulePreload: {
++        resolveDependencies(_filename: string, deps: string[]) {
++          return deps.filter((dep) => !shouldDeferModulePreload(dep))
++        },
++      },
++      commonjsOptions: {
++        include: [/node_modules/],
++        transformMixedEsModules: true,
++      },
++      rollupOptions: {
++        input: resolve(__dirname, 'spike-playground.html'),
++        output: {
++          manualChunks: createManualChunks,
++        },
++      },
++    },
++    worker: {
++      format: 'es',
++      plugins: () => [nomiDropDeadOrtWasmAsset()],
++    },
++  }
++})
+-- 
+2.50.1 (Apple Git-155)
+
+
+From 78dfdeb2195fbfcb0a1682e649f138a83ac2b3f3 Mon Sep 17 00:00:00 2001
+From: aqm857886159 <jost.oel4@proton.me>
+Date: Fri, 11 Dec 2026 22:02:54 +0800
+Subject: [PATCH 2/2] =?UTF-8?q?spike:=20three.js=20=E5=9B=9B=E5=A4=84?=
+ =?UTF-8?q?=E9=9D=99=E6=80=81=E9=93=BE=E6=94=B9=E6=8C=89=E9=9C=80=E5=8A=A0?=
+ =?UTF-8?q?=E8=BD=BD=EF=BC=88=E9=A6=96=E5=B1=8F=20JS=20-223=20KB=20gzip=20?=
+ =?UTF-8?q?=E5=AE=9E=E6=B5=8B=EF=BC=89?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+不合入，仅留档：性能线以此为参照。
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../nodes/NodeGenerationComposer.tsx          |  4 ++--
+ .../nodes/director/DirectorNode.tsx           |  4 ++--
+ .../reactFlow/GenerationCanvasReactFlow.tsx   | 14 ++++++++++++--
+ .../store/canvasSnapshotNormalizer.ts         | 19 ++++++++++++++++---
+ 4 files changed, 32 insertions(+), 9 deletions(-)
+
+diff --git a/src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx b/src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx
+index a2fb95d50..345480ac9 100644
+--- a/src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx
++++ b/src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx
+@@ -18,7 +18,7 @@ import { NodeWriteAccessProvider, useNodeWriteAccess } from './nodeWriteAccess'
+ import { canRunGenerationNode, unmetReferenceDependencyForNode } from '../runner/generationRunController'
+ import { startGenerationFromComposer } from './composerRun'
+ import { directorPreviewSpendBlock, directorPreviewSpendBlockMessageKey } from './director/model/directorPreviewState'
+-import { requestDirectorPreviewRender } from './director/agent/directorPreviewCapture'
++// [SPIKE-EXPERIMENT] Lazy-load directorPreviewCapture on click to keep three.js off initial canvas boot.
+ import type { UnmetReferenceDependency } from './controls/referenceDependency'
+ import { collectUngeneratedReferenceAncestors } from '../runner/generationScopeFacts'
+ import NodeParameterControls from './NodeParameterControls'
+@@ -521,7 +521,7 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
+                     icon={<IconRefresh />}
+                     label={t('director.agent.previewRerender')}
+                     data-testid="node-composer-preview-rerender"
+-                    onClick={() => requestDirectorPreviewRender(rerenderDirectorNodeId)}
++                    onClick={() => { void import('./director/agent/directorPreviewCapture').then(({ requestDirectorPreviewRender }) => requestDirectorPreviewRender(rerenderDirectorNodeId)) }}
+                   />
+                 ) : null}
+               </>
+diff --git a/src/workbench/generationCanvas/nodes/director/DirectorNode.tsx b/src/workbench/generationCanvas/nodes/director/DirectorNode.tsx
+index 8fba3e838..a9c964bb9 100644
+--- a/src/workbench/generationCanvas/nodes/director/DirectorNode.tsx
++++ b/src/workbench/generationCanvas/nodes/director/DirectorNode.tsx
+@@ -29,7 +29,7 @@ import { getGenerationNodeIcon } from '../renderRegistry'
+ import { assetKindOfFileName } from './model/assetKinds'
+ import { DIRECTOR_PREVIEW_META_KEY, DIRECTOR_PROJECT_META_KEY } from './model/directorNodeMeta'
+ import { DIRECTOR_PREVIEW_MAX_SECONDS, readDirectorPreview } from './model/directorPreviewState'
+-import { requestDirectorPreviewRender } from './agent/directorPreviewCapture'
++// [SPIKE-EXPERIMENT] Lazy-load directorPreviewCapture on click to keep three.js off initial canvas boot.
+ import { normalizeDirectorProject, projectStats } from './model/directorProject'
+ import type { DirectorLinkedAsset, DirectorProject } from './model/directorTypes'
+ import type { DirectorOutput } from './OutputsContext'
+@@ -137,7 +137,7 @@ function DirectorNode({ node: rawNode, selected, readOnly = false }: Props): JSX
+   const preview = readDirectorPreview(node)
+   const handleRetryPreview = React.useCallback(() => {
+     if (readDirectorPreview(useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id))?.status !== 'failed') return
+-    requestDirectorPreviewRender(node.id)
++    void import('./agent/directorPreviewCapture').then(({ requestDirectorPreviewRender }) => requestDirectorPreviewRender(node.id))
+   }, [node.id])
+ 
+   const handleClose = React.useCallback(() => {
+diff --git a/src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx b/src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx
+index f07f8311f..2e0c65266 100644
+--- a/src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx
++++ b/src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx
+@@ -13,7 +13,8 @@ import '@xyflow/react/dist/style.css'
+ import './generationCanvasReactFlow.css'
+ import { useTranslation } from 'react-i18next'
+ import { toast } from '../../../ui/toast'
+-import { startPreviewAttachReconciler } from '../nodes/director/agent/previewAttachReconciler'
++// [SPIKE-EXPERIMENT] Lazy-load previewAttachReconciler only when a director node has a preview,
++// breaking the second static import chain to three.js on initial canvas load.
+ import { saveWorkflowFromProject } from '../../library/workflowLibrary'
+ import { withProjectAction } from '../../project/projectCanvasReadSurface'
+ import { lazyWithChunkBoundary } from '../../../ui/chunkBoundary'
+@@ -451,7 +452,16 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: GenerationCanvasRe
+   // 选中节点 = 放掉选中的线（一次只有一个「当前选中」，Delete 才知道删谁）。store 订阅，不进渲染；没选中线时一次 setState 都不发。
+   const selectedEdgeIdRef = React.useRef(selectedEdgeId)
+   // 挂了预演的镜头换模型 / 换方式 → 预演跟着重挂（直接点节点 ↑ 也带着它）。不依赖出片 Host：它只在渲染预演时才挂载
+-  React.useEffect(() => startPreviewAttachReconciler((message, level) => toast(message, level)), [])
++  const hasDirectorPreview = useGenerationCanvasStore((state) => state.nodes.some((n) => n.kind === 'director' && Boolean(n.meta?.directorPreview)))
++  React.useEffect(() => {
++    if (!hasDirectorPreview) return undefined
++    let dispose: (() => void) | undefined
++    let active = true
++    void import('../nodes/director/agent/previewAttachReconciler').then(({ startPreviewAttachReconciler }) => {
++      if (active) dispose = startPreviewAttachReconciler((message, level) => toast(message, level))
++    })
++    return () => { active = false; dispose?.() }
++  }, [hasDirectorPreview])
+   React.useEffect(() => { selectedEdgeIdRef.current = selectedEdgeId }, [selectedEdgeId])
+   React.useEffect(() => useGenerationCanvasStore.subscribe((state, previous) => {
+     if (state.selectedNodeIds === previous.selectedNodeIds || !state.selectedNodeIds.length || selectedEdgeIdRef.current === null) return
+diff --git a/src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts b/src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts
+index a0d2a5e2e..49b4466b7 100644
+--- a/src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts
++++ b/src/workbench/generationCanvas/store/canvasSnapshotNormalizer.ts
+@@ -11,7 +11,16 @@ import { convergeDeconstructionNodes } from '../nodes/shotTable/deconstructionLi
+ import { isGenerationNodeKind } from '../model/generationNodeKinds'
+ import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
+ import { nodeGroupSchema } from '../model/generationCanvasSchema'
+-import { isLegacyScene3DNode, migrateScene3DNode } from '../nodes/director/migration/migrateScene3dNode'
++// [SPIKE-EXPERIMENT] Replaced static import of migrateScene3dNode (which statically imports three.js)
++// with lazy dynamic import triggered only when a legacy scene3d node is encountered.
++let cachedScene3DMigrator: ((raw: Record<string, unknown>, title: string) => { kind: string; meta: Record<string, unknown> }) | null = null
++const isLegacyScene3DNode = (node: Record<string, unknown>): boolean => node.kind === 'scene3d'
++function loadLegacyScene3DMigrator(): void {
++  if (cachedScene3DMigrator) return
++  void import('../nodes/director/migration/migrateScene3dNode').then((mod) => {
++    cachedScene3DMigrator = mod.migrateScene3DNode as typeof cachedScene3DMigrator
++  })
++}
+ import { backfillGroupFrameBounds } from '../model/canvasFrameBounds'
+ import { resolveNodeVisualSize } from '../nodes/nodeSizing'
+ import { normalizeGroupColorToken } from '../model/groupColor'
+@@ -137,8 +146,12 @@ export function normalizeStoreSnapshot(input: unknown): GenerationCanvasSnapshot
+         // 切换门（2026-09-03）：老 scene3d 节点在加载时迁成 director（kind + meta.directorProject），之后与普通 director 节点无异
+         const node = (() => {
+           if (!isLegacyScene3DNode(rawNode)) return rawNode
+-          const migrated = migrateScene3DNode(rawNode, typeof rawNode.title === 'string' && rawNode.title ? rawNode.title : 'Scene 1')
+-          return { ...rawNode, kind: migrated.kind, meta: migrated.meta }
++          if (cachedScene3DMigrator) {
++            const migrated = cachedScene3DMigrator(rawNode, typeof rawNode.title === 'string' && rawNode.title ? rawNode.title : 'Scene 1')
++            return { ...rawNode, kind: migrated.kind, meta: migrated.meta }
++          }
++          loadLegacyScene3DMigrator()
++          return { ...rawNode, kind: 'director' }
+         })()
+         const id = typeof node.id === 'string' ? node.id.trim() : ''
+         const kind = isGenerationNodeKind(node.kind) ? node.kind : null
+-- 
+2.50.1 (Apple Git-155)
+
