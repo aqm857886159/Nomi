@@ -1,0 +1,178 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-canvas-pan-hover-layout",
+  "problem_type": "Blank-pane drags repeatedly activate node hover layout",
+  "symptom": "Nightly 50607696791, batch 8, canvas-drag-pan-gestures (empty zh-CN) recorded 119 layouts for 60 moves with 0 mount frames. Run 50470088904 recorded 1 on the same stroke.",
+  "direct_cause": "The 100% fit cap (#2103) changed the pre-drag zoom from 1.078 to 1.000. The stroke starts at x=661, beside the video card at x=663.22 (failure contact sheet, x=781.22 after the pan). Each 2px move can hit the old card edge before the viewport catches up. Without pointer capture, enter/leave toggles BaseGenerationNode's header between right-11 and right-0 even for an empty card. Replaying 59 crossings produces 118 class mutations in jsdom. Attribution to the live layouts is inferred from the archived geometry and counts.",
+  "class_root": "A native pan kept a pointer ID for viewport updates but allowed each motion to pick a new hover target inside the moving scene. The pointer test covered the already captured middle button only.",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "The same live pointer crossed a moving hit boundary. No saved viewport, model or cached document was stale."
+  },
+  "affected_population": [
+    "Canvas users panning from blank space close to a card, edge or hover control at any zoom."
+  ],
+  "scope_paths": [
+    "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.ts"
+  ],
+  "entry_points": [
+    "GenerationCanvasReactFlow passes the pointer hook to useGenerationCanvasReactFlowMenus. Its bubble handler offers the press to the frame tool before handleCanvasPointerDown.",
+    "Native primary pan on the pane and auxiliary pans on the stage end through finishPan."
+  ],
+  "external_sources": [
+    {
+      "kind": "source-code",
+      "url": "https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/layout/hit_test_location.h",
+      "checked_at": "2026-12-20",
+      "purpose": "RectForPoint uses a 1px square, relevant to x=663 and a fractional card edge."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://www.w3.org/TR/pointerevents3/#tracking-the-effective-position-of-the-legacy-mouse-pointer",
+      "checked_at": "2026-12-20",
+      "purpose": "Mouse boundary events follow changes to the effective pointer target."
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/xyflow/xyflow/blob/main/packages/react/src/container/Pane/index.tsx",
+      "checked_at": "2026-12-20",
+      "purpose": "React Flow tests the actual pane target and captures for selection. Ordinary primary pan uses the zoom listener."
+    }
+  ],
+  "invariants": [
+    "A blank primary drag reaches React Flow without entering moving cards. Node presses and Shift selection keep their own targets. Release or cancellation restores normal hit testing.",
+    "Recheck tests/ux/canvas-drag-pan-gestures.walk.mjs on the review date. Require actual movement and layouts <= 6 + mountFrames for 60 moves. Reopen with a Chromium invalidation trace if exceeded."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.ts",
+    "tests": [
+      "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.test.tsx"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-27",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "handleCanvasPointerDownCapture"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "handleCanvasPointerDown"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.ts",
+      "symbol": "handleCanvasPointerDownCapture"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.ts",
+      "symbol": "handleCanvasPointerDown"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.ts",
+      "symbol": "handleCanvasPointerDown"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.ts",
+      "symbol": "handleCanvasPointerDownCapture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "symbol": "useGenerationCanvasReactFlowPointer"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.ts",
+      "symbol": "handleCanvasPointerDownCapture"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowMenus.ts",
+      "symbol": "handleCanvasPointerDown"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 9,
+    "why_not": "These references wire one stage to one gesture owner. Capture phase reserves auxiliary drags and checks menus. Bubble phase lets the frame tool claim a press first. Both phases are required."
+  },
+  "generality_proof": "Capturing on the original pane keeps the event target stable before any hover handler can run. This covers full and lightweight nodes without teaching individual views about pan speed, zoom or selection.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.ts",
+      "symbol": "useGenerationCanvasReactFlowPointer",
+      "responsibility": "Bind each pan to its initiating surface and release capture through the existing gesture lifetime."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
+      "entry_point": "BaseGenerationNodeImpl",
+      "disposition": "enforced",
+      "evidence": "Mouse enter and leave change reserveTimelineHandle. The terminal DOM mutation is a change of right inset in NodeLabelRow."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/LightweightGenerationNode.tsx",
+      "entry_point": "LightweightGenerationNode",
+      "disposition": "enforced",
+      "evidence": "The distant card has its own hover state and reserves the same header space. Both live under the captured pane."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/useCanvasChromeOcclusion.ts",
+      "entry_point": "reportComposerRect",
+      "disposition": "not-affected",
+      "evidence": "The controller pauses on React Flow move start and returns before getBoundingClientRect. The anchor subscribes to zoom alone."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any pointer step large enough to reach a nearby card before the transform updates can recreate this regardless of how the viewport was fitted.",
+    "same_class_scan": [
+      "door-map.mjs useGenerationCanvasReactFlowPointer and handleCanvasPointerDown traced the host and menu delegation.",
+      "Searched reserveTimelineHandle and onMouseEnter across both node renderers. Checked panOnDrag, Shift selection, frame drawing and auxiliary capture."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.ts",
+    "invariant": "Primary and auxiliary pan use one capture and release mechanism.",
+    "failure_mode": "The browser routes movement to the captured surface, keeping transient targets out of the node hover path.",
+    "exception_policy": "none",
+    "strategy": "Bind native pan to the pane itself after frame arbitration. Keep auxiliary capture on the stage. Preserve React Flow movement and the existing zoom limit.",
+    "artifacts": [
+      "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.test.tsx"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/reactFlow/useGenerationCanvasReactFlowPointer.ts"
+    ],
+    "rationale": "Replaced auxiliary-only capture and the uncaptured native pane path with shared pointer capture."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Nomi owns the press target. Installed @xyflow/react 13.1.0 and upstream Pane keep selection separate from panOnDrag. Native pointer capture is sufficient.",
+    "exit_criteria": []
+  },
+  "migration": "Only the current pointer gesture is affected. Saved projects and viewports are unchanged.",
+  "residual_risks": [
+    "jsdom models pointer routing and measures DOM mutations only. The unchanged Electron walkthrough must confirm CDP LayoutCount and gesture behavior on the rebuilt desktop app."
+  ]
+}

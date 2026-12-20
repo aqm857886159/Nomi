@@ -155,6 +155,11 @@ const VIDEO_CASES: Record<string, { t2v?: Expected; i2v: Expected }> = {
     t2v: { model: "kling-v4", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration"], values: { duration: 5 } },
     i2v: { model: "kling-v4", fields: ["model", "prompt", "resolution", "duration", "first_frame_image"] },
   },
+  // 可灵 4.5 Preview（videos/kling-v4.5-preview/generation，2026-12-20）：比例「text-to-video only」，图生不发；默认 1080p、5 秒、16:9；nsfw_check 默认 false。
+  "kling-v4.5-preview": {
+    t2v: { model: "kling-v4.5-preview", fields: ["model", "prompt", "aspect_ratio", "resolution", "duration", "nsfw_check"], values: { duration: 5, resolution: "1080p", aspect_ratio: "16:9", nsfw_check: false } },
+    i2v: { model: "kling-v4.5-preview", fields: ["model", "prompt", "resolution", "duration", "nsfw_check", "first_frame_image"], values: { duration: 5, resolution: "1080p", nsfw_check: false } },
+  },
   // MAGI-2：不发 resolution（只有 1080p）；enhance_prompt 默认省略（auto）以防强制路由 SandBase；nsfw_check 默认 false；文生默认 16:9；图生默认 auto；声音默认开。
   "magi-2": {
     t2v: { model: "magi-2", fields: ["model", "prompt", "aspect_ratio", "duration", "generate_audio", "nsfw_check"], values: { duration: 5, aspect_ratio: "16:9", generate_audio: true, nsfw_check: false } },

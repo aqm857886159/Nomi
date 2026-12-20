@@ -41,6 +41,25 @@ describe("normalizeApimartModel", () => {
     expect(normalizeApimartModel("seedance-2.5", detail, null))
       .toMatchObject({ billing: "per-unit", category: "video", hasInputTier: true, imageRefKeepsTier: true, tokenSettledTiers: ["4k"] });
   });
+  it("Seedance 2.6: per-second tiers quoted as the reservation (all tiers settle by tokens, per-second = token rate × 16:9 frame), web_search unquotable", () => {
+    // 形状取自 2026-12-20 的真实响应（api.apimart.ai/api/pricing/model?model=seedance-2-6）。
+    const detail = { success: true, data: { model_name: "seedance-2-6", canonical_model_name: "doubao-seedance-2-6", membership: { category: "video" },
+      billing_type: "per_second", resolution_enabled: true,
+      billing_tiers: { token: 11.7, "token-1080P": 12.8, "token-1080P-input": 7.7, "token-4K": 5.2, "token-4K-input": 3.2, "token-input": 7 },
+      resolution_paid_prices: { "720P": 0.25272, "1080P": 0.62208, "4K": 1.01088, "1080P-input": 0.37424, "4K-input": 0.62208, "720P-input": 0.1512 } } };
+    const normalized = normalizeApimartModel("seedance-2-6", detail, null);
+    expect(normalized).toEqual({ billing: "per-unit", category: "video", unitRates: { "720p": 0.25272, "1080p": 0.62208, "4k": 1.01088 },
+      hasInputTier: true, imageRefKeepsTier: true, tokenSettledTiers: [], unquotableFlags: ["web_search"] });
+    // 每秒价 = token 单价 × 16:9 标准画幅每秒 token 数（宽 × 高 × 24 帧 / 1024）：约数等于预扣额，也等于标准画幅的结算额。
+    const tokensPerSecond = (w: number, h: number) => (w * h * 24) / 1024;
+    expect(tokensPerSecond(1280, 720) * 11.7e-6).toBeCloseTo(0.25272, 8);
+    expect(tokensPerSecond(1920, 1080) * 12.8e-6).toBeCloseTo(0.62208, 8);
+    expect(tokensPerSecond(3840, 2160) * 5.2e-6).toBeCloseTo(1.01088, 8);
+    // 入仓快照行 = 归一结果（只多一个单行取价日期）。
+    const { quoteSource, ...committed } = priceSnapshot.vendors.apimart.models["seedance-2-6"] as Record<string, unknown>;
+    expect(quoteSource).toMatchObject({ asOf: "2026-12-20" });
+    expect(committed).toEqual(normalized);
+  });
   it("a tiered video model that is not doc-verified stays tiered (never guessed into a per-second price)", () => {
     const source = recorded.models["doubao-seedance-2.5"];
     const detail = { ...source, data: { ...source.data, model_name: "some-other-tiered-video" } };
