@@ -13,6 +13,7 @@
     { "pr": 2119, "title": "Show bulk results inline and classify reveal state" },
     { "pr": 2126, "title": "Disable packaged plaintext encryption and remove unquoted spend grants" },
     { "pr": 2130, "title": "Gate promotion on Nightly and blocker PRs" },
-    { "pr": 2131, "title": "Use shot addresses for gate decisions" }
+    { "pr": 2131, "title": "Use shot addresses for gate decisions" },
+    { "id": "K6-checkup", "status": "pending", "title": "Require the full interaction checkup receipt before promotion" }
   ]
 }
