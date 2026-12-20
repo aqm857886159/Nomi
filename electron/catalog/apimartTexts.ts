@@ -33,7 +33,7 @@ type ApimartTextEvidence = {
   protocolDoc: string;
   /** 模型 id 在官方文档里逐字出现的那一页（有才写；id 的写法以它为准）。 */
   modelDoc?: string;
-  /** 公开价目接口（不用 Key）；`tokenPricing` 的数按它的有效值取，取法见 `APIMART_TEXT_PRICING_RULE`。 */
+  /** 公开价目接口（不用 Key）；`tokenPricing` 的数按它的有效值取，取法见 `apimartLatestContracts.test.ts` 的价目重算（列表价 × price_factor；分档取最高、峰谷取峰、缓存读取取高、缓存写入取 1 小时）。 */
   pricingApi: string;
   /** 是否已真跑：「未」，或有记录的那次真调用（日期 + 记录在哪）。 */
   liveCall: "未" | { checkedAt: string; record: string };
