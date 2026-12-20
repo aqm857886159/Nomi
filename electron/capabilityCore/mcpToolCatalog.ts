@@ -332,7 +332,7 @@ function buildRunStartTool(playbookNames: string[]) {
 const runControl = productionRunToolDescriptors.control_production_run.parameters
 const controlAction = runControl.shape.action.exclude(['cancel'])
 const runControlFields = toRuntimeJsonSchema(runControl.extend({ action: controlAction })).properties as Record<string, JsonSchemaObject>
-const RUN_CONTROL_TOOL = {
+export const RUN_CONTROL_TOOL = {
   name: 'nomi_run_control',
   annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '控制制作任务',
