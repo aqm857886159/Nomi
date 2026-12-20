@@ -57,7 +57,7 @@ a{color:var(--nomi-accent)}a:hover{color:var(--nomi-ink)}
 <tr><td>4</td><td>1b 按钮叫什么、点了做什么（板 03 / 04）</td><td><span class="tag rec">添加图片</span> / Add image：打开左「+」那个素材选择器（库里选或上传），建素材卡并接到这张卡；作参考还是作首帧由方式的唯一主人按模型能力算；然后聚焦提示词，能 @ 就插入 @。这是已有入口的加速器，不是新的家。</td><td>「全能参考」：守 11-12「按钮 = 方式名」，但只在支持参考的模型出现，只能图生视频的模型就没有这条路。「用我的图」：违反 §1.8.1 规则 3（不带「我的」）。</td></tr>
 <tr><td>5</td><td>英文窄卡放不下第三项（板 03）</td><td>「试试」行放不下时折行：第二行居中，行首不出「·」。这会推翻 10-08「永远单行」那条。</td><td>B：「添加图片」替换「图生视频」，只剩两项，英文单行放得下；但这是删功能，按 P1 交用户。C：一直竖排。D：窄卡只列两项（要用 JS 量宽）。</td></tr>
 </table>
-<p class="cap" style="margin:0">实测量具：本机设计实验室（生产组件，Inter 12px），260 宽视频卡里「试试」行可用 236px。中文三项共 222px，单行放得下。英文三项共 310px；只看前两项就已经 228px。</p>
+<p class="cap" style="margin:0">实测量具：本机设计实验室（生产组件，Inter 12px），260 宽视频卡里「试试」行可用 236px。中文三项共 210px，单行放得下。英文三项共 315px；只看前两项就已经 228px。</p>
 </div>
 
 <div style="display:flex;flex-direction:column;gap:24px">
@@ -74,7 +74,7 @@ a{color:var(--nomi-accent)}a:hover{color:var(--nomi-ink)}
 <h2 class="h2">不变的</h2>
 <ul class="cap" style="margin:0;padding-left:18px;font-size:12.5px;line-height:20px;color:var(--nomi-ink-80)">
 <li>不新建节点种类，素材卡不加「描述」字段。描述只放在下游：卡自己的提示词、连进来的文本卡，或者 @ 这张图。</li>
-<li>1b 复用视频卡左「+」上传那条核心（addUploadedInput）：一步撤销；上传途中关掉选择器，就留下素材卡、不连线；失败沿用导入原有的提示。</li>
+<li>1b 复用左「+」那个素材选择器（AssetPicker，accept 只给图片），库里选走 addAssetInput、上传走 addUploadedInput：一步撤销；没选就关掉选择器什么都不变；失败沿用「素材导入失败，请重试」。</li>
 <li>不生成，不派发，不花钱（noMoneyDoor 扫整个 quickActions 目录）。</li>
 </ul>
 </div>

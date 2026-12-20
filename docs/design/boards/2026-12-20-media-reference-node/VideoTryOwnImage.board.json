@@ -38,7 +38,7 @@
   "boundarySheet": [
     {
       "where": "空视频卡「试试」行",
-      "max": "最窄卡 260 宽（9:16），可用 236px；英文三项 310px，中文三项 222px",
+      "max": "最窄卡 260 宽（9:16），可用 236px；英文三项 315px，中文三项 210px",
       "source": "设计实验室 empty-node-ratios 生产组件 NodeTryList 实测（Inter 12px，按钮左右各 10px，分隔点 3.6px + 2×2px 间距）",
       "layout": "放得下单行；放不下折行，第二行居中，行首不出「·」；不许挤出卡、不许截字",
       "board": "VideoTryOwnImage",
@@ -46,7 +46,7 @@
     },
     {
       "where": "「试试」行折行",
-      "max": "英文三项 310px，236px 可用宽内折成两行（Image to video · First & last frame / Add image）",
+      "max": "英文三项 315px，236px 可用宽内折成两行（Image to video · First & last frame / Add image）",
       "source": "同上一行实测",
       "layout": "flex 折行，行间无额外间距，第二行居中；分隔点只放在同一行的两项之间",
       "board": "VideoTryOwnImage",
