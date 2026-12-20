@@ -89,9 +89,9 @@ test('被取消但没有注解 / 全绿 -> 不重排', () => {
 })
 
 // 契约：判定靠「汇总 job 的显示名 == workflow 名」归因它的红；谁改了名，这里先红，不会悄悄失效。
-test('契约：quality-gate.yml 里 needs 含 design-lab-macos 且 if: always() 的汇总 job，显示名等于 workflow 的 name', () => {
+test('契约：quality-gate.yml 里 needs 含 design-lab-macos 且 if: !cancelled() 的汇总 job，显示名等于 workflow 的 name', () => {
   const wf = load(fs.readFileSync(path.join(import.meta.dirname, '../../.github/workflows/quality-gate.yml'), 'utf8'))
-  const summaries = Object.values(wf.jobs).filter((j) => (j.needs ?? []).includes('design-lab-macos') && /always\(\)/.test(String(j.if)))
+  const summaries = Object.values(wf.jobs).filter((j) => (j.needs ?? []).includes('design-lab-macos') && /!cancelled\(\)/.test(String(j.if)))
   assert.equal(summaries.length, 1)
   assert.equal(summaries[0].name, wf.name)
 })
