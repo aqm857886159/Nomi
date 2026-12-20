@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
-import { closeNomiApp, launchNomiApp, repoRoot } from '../../tests/ux/_launchApp.mjs'
+import { launchNomiApp, repoRoot } from '../../tests/ux/_launchApp.mjs'
+import { buildWorld } from '../../tests/ux/_world.mjs'
 import { createAgentRuntimeFixture, FIXTURE_APIMART_API_KEY, FIXTURE_TEXT_MODEL, FIXTURE_TEXT_MODEL_LABEL,
   FIXTURE_VENDOR } from '../../tests/ux/agent-runtime-fixture.mjs'
 import { APPROVAL_CARD, COMPOSER, COMPOSER_PERMISSION, INTERVENTION_CONFIRM, INTERVENTION_ESCALATE,
@@ -145,10 +146,11 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
 
 export async function desktop(context) {
   const { tempRoot, project, mode, id, model } = context
-  const settingsDir = path.join(tempRoot, 'settings')
-  const userDataDir = path.join(tempRoot, 'user-data')
+  // The trial already seeded its project. The runtime fixture creates the catalog exclusively.
+  const world = buildWorld({ rootDir: tempRoot, builtinSeeds: false, projects: [] })
+  const { settingsDir, userDataDir } = world
   const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir, userDataDir, appName: 'nomi', generationProvider: 'apimart' })
-  let app, relay
+  let launch, relay
   try {
     fixture.releaseVideos()
     const label = model ? 'A0 ' + model.label : FIXTURE_TEXT_MODEL_LABEL
@@ -166,8 +168,8 @@ export async function desktop(context) {
     } else {
       fixture.respond({ label: id, match: () => true, reply: body => loopback(id, body) })
     }
-    const launch = await launchNomiApp({
-      name: 'a0-editing', tempRoot, userDataDir, settingsDir,
+    launch = await launchNomiApp({
+      name: 'a0-editing', world,
       mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
       initialLocalStorage: { 'nomi:locale:v1': 'zh-CN', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen',
         'nomi.assistantModel': JSON.stringify({ vendorKey: FIXTURE_VENDOR, modelKey: model?.modelKey ?? FIXTURE_TEXT_MODEL }) },
@@ -176,14 +178,13 @@ export async function desktop(context) {
         NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: fixture.baseURL, NOMI_E2E_PRODUCTION_FIXTURE: '1',
         NOMI_E2E_FIXTURE_BASE_URL: fixture.baseURL, NOMI_E2E_FIXTURE_API_KEY: FIXTURE_APIMART_API_KEY },
     })
-    app = launch.app
-    const ui = await openPreview(app, launch.win, project, mode, label)
+    const ui = await openPreview(launch.app, launch.win, project, mode, label)
     const result = await observe({ ...context, ...ui, relay, fixture })
     if (!model && !fixture.requests.length) throw Error('No loopback dialogue')
     fixture.assertClean()
     return result
   } finally {
-    try { await closeNomiApp(app) }
+    try { await launch?.close() }
     finally { await Promise.all([fixture.close(), relay?.close()]) }
   }
 }
