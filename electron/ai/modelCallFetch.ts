@@ -23,18 +23,20 @@
 import { appFetch } from "../appFetch";
 import { logVendorCall, logWarn } from "../logging/logger";
 import { markPublicSystemRequestHeaders, redactRequestSecrets, sensitiveRequestHeaderValues } from "./requestPipeline";
+import type { VendorRequestError } from "../shared/vendorFailure";
 
 /**
  * 一次尝试（一次真正发出去的 HTTP 请求）的事实：
  *   · response：拿到了 2xx 响应头；`bodyBroken` = 之后读响应体时连接断了（停止 / 看门狗由核心先认，轮不到它）；
  *   · http：服务商回了非 2xx——状态码、去查询串的地址、抹过密钥的原话；
- *   · thrown：压根没拿到响应（连不上 / 被掐 / DNS）——抹过密钥的原因。
+ *   · thrown：压根没拿到响应（连不上 / 被掐 / DNS）——抹过密钥的原因；
+ *   · refused：出门前就被本机守卫拦下（请求头有发不出去的字符），一个字节都没出去——守卫给的结构化失败原样留着。
  */
 export type ModelCallAttempt =
   | { kind: "response"; status: number; bodyBroken: boolean; url?: string; sseErrorBody?: string }
   | { kind: "http"; status: number; url: string; body: string }
-  | { kind: "thrown"; reason: string };
-export type ModelHttpFailure = Extract<ModelCallAttempt, { kind: "http" }>;
+  | { kind: "thrown"; reason: string }
+  | { kind: "refused"; failure: VendorRequestError };
 
 const MAX_BODY_CHARS = 2000;
 /** SDK 自己生成的系统头（版本、平台、重试计数之类），不是凭据：不收进秘密集合（否则 "0"、"600" 这类值会把错误原话抹花）。 */
@@ -228,6 +230,8 @@ export type ModelCallRecorder = {
   fetch: typeof globalThis.fetch;
   lastAttempt: () => ModelCallAttempt | null;
   redact: (text: string, maximumLength?: number) => string;
+  /** 出门前守卫拦下：记成这次调用最后的事实（provider 装配点调；文本任务 / 编译器读 lastAttempt 拿到同一份）。 */
+  refuse: (failure: VendorRequestError) => void;
 };
 
 /** 已经包过的传输 → 它的那份留证（见 observeModelFetch 的「包过就复用」）。 */
@@ -290,7 +294,12 @@ export function observeModelFetch(base: typeof globalThis.fetch, context: { mode
       throw error;
     }
   };
-  const recorder: ModelCallRecorder = { fetch: observedFetch, lastAttempt: (): ModelCallAttempt | null => lastAttempt, redact };
+  const recorder: ModelCallRecorder = {
+    fetch: observedFetch,
+    lastAttempt: (): ModelCallAttempt | null => lastAttempt,
+    redact,
+    refuse: (failure) => { lastAttempt = { kind: "refused", failure }; },
+  };
   recorders.set(observedFetch, { recorder, remember: (known) => { for (const secret of known) if (secret) secrets.add(secret); } });
   return recorder;
 }

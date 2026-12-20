@@ -10,16 +10,9 @@ import { getSettingsRoot } from "./settingsRoot";
 
 const GENERATION_MODEL_DEFAULTS_FILE = "generation-model-defaults.json";
 
-export {
-  DEFAULT_GENERATION_MODEL_DEFAULTS,
-  GENERATION_DEFAULT_TASK_KINDS,
-  normalizeGenerationModelDefaults,
-  type GenerationDefaultTaskKind,
-  type GenerationModelDefault,
-  type GenerationModelDefaults,
-} from "../shared/contracts/generationModelDefaultsContract";
+export { type GenerationDefaultTaskKind, type GenerationModelDefaults } from "../shared/contracts/generationModelDefaultsContract";
 
-export function generationModelDefaultsSettingsPath(): string {
+function generationModelDefaultsSettingsPath(): string {
   return path.join(getSettingsRoot(), GENERATION_MODEL_DEFAULTS_FILE);
 }
 

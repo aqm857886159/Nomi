@@ -130,7 +130,7 @@ describe('nodeRunOutcomePatch keeps the reason a node landed recoverable (#1213)
   it('retains a legacy node-only reply through transient progress without a run record', () => {
     let current: GenerationCanvasNode = { ...node(), status: 'recoverable', error: savedReply }
     current = { ...current, ...nodeRunOutcomePatch(current, { kind: 'status', status: 'running', transient: true }) }
-    current = { ...current, ...nodeRunOutcomePatch(current, { kind: 'progress', transient: true, progress: { phase: 'still-generating', taskId: 'paid-1' } }) }
+    current = { ...current, ...nodeRunOutcomePatch(current, { kind: 'progress', transient: true, progress: { taskId: 'paid-1', heartbeat: { phase: 'still-generating' } } }) }
     expect(nodeRunOutcomePatch(current, { kind: 'status', status: 'recoverable', error: timeout }).error).toBe(savedReply)
   })
 

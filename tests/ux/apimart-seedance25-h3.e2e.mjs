@@ -1,21 +1,23 @@
+import { runQuotedTask } from './_runQuotedTask.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // APIMart Seedance 2.5 / MiniMax-H3 真实异步链路验收（R13）。
 // 覆盖：Seedance 2.5 文生视频、MiniMax-H3 768P 文生视频、H3 Context-IR 提示词增强，
 // 以及用同一 H3 768P task_id 调 MiniMax-H3-Regeneration 再生成。
 // 会消耗真实额度，默认跳过；显式 APIMART_E2E=1（使用 app 已保存的 key）或
-// APIMART_API_KEY=... 才执行。用法：pnpm run build && APIMART_E2E=1 node tests/ux/apimart-seedance25-h3.e2e.mjs
+// NOMI_SPEND_OK=1 APIMART_API_KEY=... 才执行。用法：pnpm run build && APIMART_E2E=1 node tests/ux/apimart-seedance25-h3.e2e.mjs
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey } from "./_paidProviderKey.mjs";
 import { realNomiProfile, seedRealCredentials } from "./_realProfile.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-if (!process.env.APIMART_E2E && !process.env.APIMART_API_KEY) {
+if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP apimart-seedance25-h3.e2e: 会花额度。显式 APIMART_E2E=1 或 APIMART_API_KEY 才跑。");
   process.exit(0);
 }
 
-const ENV_KEY = process.env.APIMART_API_KEY;
+const ENV_KEY = paidProviderKey("APIMART_API_KEY");
 const ONLY = new Set((process.env.ONLY || "").split(",").map((value) => value.trim()).filter(Boolean));
 const REGEN_TASK_ID = (process.env.APIMART_REGEN_TASK_ID || "").trim();
 const userDataDir = makeTempDir("nomi-apimart-seedance25-h3-");
@@ -61,11 +63,8 @@ async function pollTask(win, initial, taskKind, modelKey, prompt) {
 }
 
 async function runTask(win, { kind, modelKey, prompt, extras }) {
-  const grant = await win.evaluate(() => window.nomiDesktop.tasks.grantSpend({ nodeIds: [] }));
-  assert(Boolean(grant?.grantId), `${modelKey} 取得付费确认令牌`);
-  const initial = await win.evaluate(async (payload) => window.nomiDesktop.tasks.run(payload), {
-    vendor: "apimart",
-    request: { kind, prompt, extras: { ...extras, modelKey, grantId: grant.grantId } },
+  const initial = await runQuotedTask({ app, win }, "apimart", {
+    kind, prompt, extras: { ...extras, modelKey },
   });
   assert(Boolean(initial?.id), `${modelKey} createTask 接受（${initial?.status}）`);
   console.log(`    taskId=${initial.id}`);

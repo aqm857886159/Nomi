@@ -1,0 +1,32 @@
+{
+  "name": "测试拿真供应商密钥的口",
+  "subject": "test-harness.provider-key",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "test",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "tests/ux/_paidProviderKey.mjs",
+    "symbol": "paidProviderKey"
+  },
+  "write_api": [
+    {
+      "path": "tests/ux/_paidProviderKey.mjs",
+      "symbol": "paidProviderKey"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "tests/ux/pr619-reference-task.paid.mjs",
+    "tests/ux/find-reference.paid.mjs",
+    "tests/ux/prompt-translate.paid.mjs",
+    "tests/ux/director-3dbox-3b-agent.paid.mjs",
+    "tests/ux/credential-connect-honesty.walk.mjs",
+    "tests/ux/runninghub-onboarding.walk.mjs",
+    "tests/ux/anchor-real-planner.mjs",
+    "tests/ux/g1/c0-real-scheduler.mjs"
+  ],
+  "since": "2026-12-17",
+  "notes": "禁止项由 eslint walk-provider-key 规则守（tests/ux 里不许直接读名字带 KEY / TOKEN / SECRET 的 process.env，只放行 *.paid.mjs 与 _paidProviderKey / _paidRun / _paidEnvKey）：免费走查直接读 shell 里的真密钥，批跑时会真调第三方计费接口（2026-12-17 pr619-reference-task 读 TIKHUB_API_KEY 真调一次）。真密钥只在 NOMI_SPEND_OK=1、非 CI、非演练时给，其余返回空串，调用方原有的「没 key 就用夹具 / 跳过」分支照走。启动器 tests/ux/_launchApp.mjs#buildNomiLaunchEnv 另把 shell 继承来的密钥变量从被测 App 环境里剔掉（NOMI_ 开头的 App 自有变量与调用方显式给的夹具值不动）；要把真密钥交给 App 主进程的付费脚本，经 app.evaluate 参数传（anchor-real-planner / c0-real-scheduler），不靠环境继承。"
+}

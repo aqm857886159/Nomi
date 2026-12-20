@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findPriceMentions, pageText, priceBlockProblems } from './check-site-pricing.mjs'
 import {
-  MODEL_HERO_PRICE_NOTES,
   PRICE_CHECKED,
   estimateVideo10s1080p,
   renderModelDetailPriceTable,
@@ -93,8 +92,11 @@ test('red: a price table with a stale date, no note or an amount not in PRICE_RO
   const table = renderPriceTable('en')
   const stale = table.replace(`data-checked="${PRICE_CHECKED}"`, 'data-checked="2026-01-01"')
   assert.ok(priceBlockProblems(page(stale)).some((problem) => problem.includes('2026-01-01')))
-  const noNote = table.replace(/amounts are estimates\./, '')
-  assert.ok(priceBlockProblems(page(noNote)).some((problem) => problem.includes('说明')))
+  // 2026-12-20：「预估」标在金额列名上、日期写一次；不再逐块要整句说明。
+  const noEstimate = table.replace('APIMart price (est.)', 'APIMart price')
+  assert.ok(priceBlockProblems(page(noEstimate)).some((problem) => problem.includes('预估')))
+  const noDate = table.replace(`APIMart pricing page · ${PRICE_CHECKED}`, 'APIMart pricing page')
+  assert.ok(priceBlockProblems(page(noDate)).some((problem) => problem.includes('核对日期')))
   const madeUp = table.replace('$0.0672', '$9.99')
   assert.ok(priceBlockProblems(page(madeUp)).some((problem) => problem.includes('$9.99')))
 })
@@ -137,7 +139,7 @@ test('green: model detail price table and hero 10s 1080P estimate block pass whe
   const est = estimateVideo10s1080p('happywan')
   assert.equal(est?.formatted, '$1.71')
   for (const locale of ['zh-CN', 'en']) {
-    const hero = `<section data-model-hero-price data-checked="${PRICE_CHECKED}"><div data-hero-price-stat>${est.formatted}</div><p class="mp-hero-note">${MODEL_HERO_PRICE_NOTES[locale]}</p></section>`
+    const hero = `<section data-model-hero-price data-checked="${PRICE_CHECKED}"><div data-hero-price-stat><span>${est.formatted}</span><span>${locale === 'zh-CN' ? '10 秒 1080P 预估' : '10 s · 1080p, estimated'}</span></div></section>`
     const table = renderModelDetailPriceTable('happywan', locale)
     const html = page(`${hero}${table}`)
     assert.deepEqual(priceBlockProblems(html), [], locale)
@@ -148,7 +150,9 @@ test('green: model detail price table and hero 10s 1080P estimate block pass whe
 test('red: model detail price block fails on stale date, missing estimate note, or fabricated $99.99', () => {
   const table = renderModelDetailPriceTable('happywan', 'zh-CN')
   assert.ok(priceBlockProblems(page(table.replace(`data-checked="${PRICE_CHECKED}"`, 'data-checked="2026-01-01"'))).some((p) => p.includes('2026-01-01')))
-  assert.ok(priceBlockProblems(page(table.replace('预估', '扣费'))).some((p) => p.includes('声明')))
+  assert.ok(priceBlockProblems(page(table.replace('预估', '扣费'))).some((p) => p.includes('预估') || p.includes('核对')))
+  const hero = `<section data-model-hero-price data-checked="${PRICE_CHECKED}"><div data-hero-price-stat><span>$1.71</span><span>10 秒 1080P</span></div></section>`
+  assert.ok(priceBlockProblems(page(hero)).some((p) => p.includes('预估')), 'hero price without 预估 label turns red')
   assert.ok(priceBlockProblems(page(table.replace('$1.71', '$99.99'))).some((p) => p.includes('$99.99')))
 })
 
@@ -168,4 +172,63 @@ test('red: single-decimal price amounts like $0.1 fail check-site-pricing; vidu-
     priceBlockProblems(page(tamperedOneDecimal)).some((p) => p.includes('$0.1') && p.includes('小数')),
     'single-decimal $0.1 in a price block must turn check-site-pricing red',
   )
+})
+
+test('green & red: minimax-h3 keeps APIMart USD table at 15s and checks Metaso credits block date, amounts, and decimals', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    const table = renderModelDetailPriceTable('minimax-h3', locale)
+    assert.ok(table.includes('$0.86') && table.includes('$1.37'))
+    assert.ok(!table.includes('$1.71') && !table.includes('$2.74'))
+    assert.ok(table.includes('data-vendor-price-table="metaso"'))
+    const html = page(table)
+    assert.deepEqual(priceBlockProblems(html), [], locale)
+    assert.deepEqual(findPriceMentions(pageText(html)), [], locale)
+  }
+
+  const zhTable = renderModelDetailPriceTable('minimax-h3', 'zh-CN')
+  assert.ok(
+    priceBlockProblems(page(zhTable.replace('6.82\u00a0点', '99.99\u00a0点'))).some((p) => p.includes('99.99')),
+    'tampered Metaso amount must turn check-site-pricing red',
+  )
+  assert.ok(
+    priceBlockProblems(page(zhTable.replace('6.82\u00a0点', '6.8\u00a0点'))).some((p) => p.includes('6.8') && p.includes('小数')),
+    'single-decimal Metaso amount must turn check-site-pricing red',
+  )
+  assert.ok(
+    priceBlockProblems(page(zhTable.replace('data-vendor-price-table="metaso" data-checked="2026-12-15"', 'data-vendor-price-table="metaso" data-checked="2026-01-01"'))).some((p) => p.includes('2026-01-01')),
+    'stale Metaso checkedAt date must turn check-site-pricing red',
+  )
+})
+
+test('Metaso tables use the model duration, price and billing rule in both languages', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    for (const [slug, range, rate, total] of [
+      ['happywan', '2–45', '51.01', '2295.45'],
+      ['seedance-2-0-mini', '4–15', '25.50', '382.50'],
+      ['seedance-2-0-fast', '4–15', '103.32', '1549.80'],
+      ['seedance-2-0', '4–15', '871.48', '13072.20'],
+      ['seedance-2-5', '4–30', '645.28', '19358.40'],
+    ]) {
+      const table = renderModelDetailPriceTable(slug, locale)
+      const block = [...table.matchAll(/<details [^>]*data-price-model="([^"]+)"[^>]*>[\s\S]*?<\/details>/g)]
+        .find(match => match[1] === slug)?.[0]
+      assert.ok(block?.includes(range) && block.includes(rate) && block.includes(total), slug)
+      assert.doesNotMatch(block, /双倍|2×|\$/)
+      if (range === '4–15') assert.doesNotMatch(block, /30 (秒|s)/)
+      assert.deepEqual(priceBlockProblems(page(table)), [], slug)
+      assert.ok(priceBlockProblems(page(table.replace(total, '6.82'))).length > 0)
+      assert.ok(priceBlockProblems(page(table.replace(range, '4–30（双倍）'))).length > 0)
+    }
+    const family = renderModelDetailPriceTable('seedance-2-0', locale)
+    assert.match(family, /Seedance 2\.0 Mini/)
+    assert.match(family, /Seedance 2\.0 Fast/)
+  }
+})
+
+test('green: the price table is clean with only the column mark and one source line (no long disclaimer sentence)', () => {
+  for (const locale of ['zh-CN', 'en']) {
+    const table = renderPriceTable(locale)
+    assert.deepEqual(priceBlockProblems(page(table)), [], locale)
+    assert.equal((table.match(new RegExp(PRICE_CHECKED, 'g')) ?? []).length, 2, `${locale}: 日期只在 data-checked 与出处一行各出现一次`)
+  }
 })

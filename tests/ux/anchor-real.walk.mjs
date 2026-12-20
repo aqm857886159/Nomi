@@ -10,9 +10,10 @@ import { switchWorkspace, collapseAgentPanel } from './_shell.mjs'
 import { clickOrFail, expect, expectAbsent, expectCount, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const outDir = path.join(repoRoot, 'docs/plan/anchor-real-evidence/screenshots')
+const outDir = walkEvidenceDir()
 const tempRoot = makeTempDir('nomi-anchor-real-')
 const settingsDir = path.join(tempRoot, 'settings')
 const userDataDir = path.join(tempRoot, 'user-data')
@@ -22,7 +23,6 @@ const projectRoot = path.join(projectsDir, projectId)
 const designId = 'phase-c-design'
 fs.mkdirSync(path.join(projectRoot, '.nomi'), { recursive: true })
 fs.mkdirSync(path.join(projectRoot, 'assets'), { recursive: true })
-fs.mkdirSync(outDir, { recursive: true })
 fs.mkdirSync(settingsDir, { recursive: true })
 fs.mkdirSync(userDataDir, { recursive: true })
 

@@ -9,6 +9,7 @@ import {
   type DomainProblemIdentity,
   type GenerationErrorActions,
   type NomiWireCode,
+  type ProviderQuotePlacement,
 } from './errorTaxonomyDomains'
 
 export {
@@ -36,6 +37,7 @@ export type {
   BrowserCaptureErrorCode,
   VideoDepthErrorCode,
   ExistingConnectionErrorCode,
+  RemovalFailureCode,
   ModelListFailureKind,
   LocalSpeechFailureReason,
   AdapterCompileFailureReason,
@@ -58,7 +60,6 @@ type GenerationIdentity<K extends GenerationReason = GenerationReason> = {
   [R in K]: { readonly class: (typeof GENERATION)[R]['class']; readonly code: `generation.${R}` }
 }[K]
 export type NomiProblemIdentity = GenerationIdentity | DomainProblemIdentity
-export type NomiProblemCode = NomiProblemIdentity['code']
 export const GENERATION_REASONS = Object.keys(GENERATION) as readonly GenerationReason[]
 export function isVendorSideKind(kind: GenerationReason): boolean { return GENERATION[kind].vendorSide }
 export function actionsOfKind(kind: GenerationReason): GenerationErrorActions { return GENERATION[kind].actions }
@@ -94,6 +95,16 @@ type GenerationPresentation = {
   hint: FailureText
   /** 清洗过的供应商原话（有来源证据才有）；与 reason 相同的情况由投影按翻译后的 reason 去掉。 */
   providerMessage?: string
+  /** 有原话时它放哪（GENERATION 表的 quote 列）：正文露出，或只进技术详情。投影据此二选一，同一句原话只出现一处。 */
+  providerMessagePlacement?: ProviderQuotePlacement
+  /**
+   * 说明里提到的东西必须在同一个界面上找得到。request-rejected 的说明全靠原话撑，所以按「原话在哪」分三句，各跟各的界面走：
+   * - `hint`：不提任何界面元素，哪儿都成立（toast、悬停）；
+   * - `quoteHint`：紧挨正文原话那句，可以叫人照原话改——投影只把它和原话捆在一起交出去（`bodyQuote.hint`）；
+   * - `detailsHint`：原话只在「技术详情」里的界面（`describeSurfaceFailure` 的调用方都带 ErrorDetailsDisclosure）指过去。
+   */
+  quoteHint?: FailureText
+  detailsHint?: FailureText
   /** 只有通用未知原因，无可展示的具体说明。 */
   unknownWithoutDetail?: true
   modelKindFix?: { modelKey: string; registered: string; requested: string }
@@ -130,9 +141,16 @@ export function failureCopyOf(kind: GenerationReason, params?: Record<string, Fa
 type Draft = Omit<GenerationPresentation, 'publicCode'>
 
 function reportFor(kind: GenerationReason, raw: string, providerMessage?: string, params?: Record<string, FailureCopyParam>): Draft {
+  const copy = failureCopyOf(kind, params)
+  // request-rejected 的说明全靠原话撑（见 GenerationPresentation.quoteHint）：没有能读的原话（空回包 / 整页 HTML /
+  // 只有我们的占位）→ 不提原话；有原话 → 顶层那句不提界面，紧挨原话 / 指向技术详情的两句各跟各的界面走。
+  if (kind === 'request-rejected' && !providerMessage) copy.hint = { key: keyOf(kind, 'hintNoDetail') }
+  const placedHints = kind === 'request-rejected' && providerMessage
+    ? { quoteHint: { key: keyOf(kind, 'hintBesideQuote') }, detailsHint: { key: keyOf(kind, 'hintDetails') } }
+    : {}
   return {
-    kind, raw, ...failureCopyOf(kind, params), ...actionsOfKind(kind), vendorSide: isVendorSideKind(kind),
-    ...(providerMessage ? { providerMessage } : {}),
+    kind, raw, ...copy, ...actionsOfKind(kind), vendorSide: isVendorSideKind(kind),
+    ...(providerMessage ? { providerMessage, providerMessagePlacement: GENERATION[kind].quote, ...placedHints } : {}),
     ...(kind === 'unknown' && !providerMessage ? { unknownWithoutDetail: true } : {}),
   }
 }
@@ -162,10 +180,11 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       kind: 'input',
       reason: { key: missingImageReference === 'image_edit' ? 'generationCommon.composer.imageConnectionRequired' : 'generationCommon.composer.videoFirstFrameRequired' },
       hint: { text: '' },
-      // 本机在发请求前的护栏：请求没出门，说不上是哪家供应商拒了什么。
+      // 本机在发请求前的护栏：请求没出门，说不上是哪家供应商拒了什么。连好图再点「重试」就能走，所以主动作仍是重试。
       vendorSide: false,
       raw,
-      ...actionsOfKind('input'),
+      primary: 'retry',
+      secondary: 'switch-model',
     }
   }
   switch (outboundCode) {
@@ -287,7 +306,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
   const category = transport.category
   if (category && Object.prototype.hasOwnProperty.call(TRANSPORT_REASON, category)) {
     const kind = TRANSPORT_REASON[category as VendorErrorCategory]
-    if (kind) return reportFor(kind, facts.fullDisplayRaw, providerMessage)
+    if (kind) return reportFor(kind === 'input' ? inputReason(facts) : kind, facts.fullDisplayRaw, providerMessage)
   }
   if (facts.webMediaDownloadFailed) {
     return {
@@ -313,6 +332,19 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
   }
 }
 
+/**
+ * 传输层的 `input` 只说「请求被拒了」（400 / 422 / 409 / 业务码一律落这里），不说是谁拒的、为什么。这里按证据说实话：
+ * - 服务商根本没回过话（没有状态码、也没有业务码）：请求停在了这台电脑上（发送前的请求头守卫拦下），
+ *   不能说「服务商不接受」→ submission-not-sent（12-16 协调第 4 点）；
+ * - 回了话、上游码点名了参数 → input（参数不被接受）；
+ * - 回了话、没点名参数 → request-rejected：如实说被拒并把原话摆出来。把每个 400 都说成参数问题就是猜
+ *   （2026-12-15 秘塔：真原因是我们发的 Idempotency-Key 超长，卡上却叫创作者去查比例 / 尺寸）。
+ */
+function inputReason(facts: GenerationFailureEvidence): 'input' | 'request-rejected' | 'submission-not-sent' {
+  if (!facts.vendorAnswered) return 'submission-not-sent'
+  return facts.parameterNamed ? 'input' : 'request-rejected'
+}
+
 function assetFailure(kind: 'asset-too-large' | 'asset-upload-failed', facts: GenerationFailureEvidence): Draft {
   const draft = reportFor(kind, facts.displayRaw)
   const hint = facts.assetHint
@@ -322,6 +354,12 @@ function assetFailure(kind: 'asset-too-large' | 'asset-upload-failed', facts: Ge
 /** The class and stable code are derived together from one registered reason. */
 export function generationIdentity<K extends GenerationReason>(kind: K): GenerationIdentity<K> {
   return { class: GENERATION[kind].class, code: `generation.${kind}` } as GenerationIdentity<K>
+}
+
+/** 这个问题是不是生成类（动作表 GENERATION 登记过的那一类）。出口按它决定套不套主次表，不自己认码的写法。 */
+export function isGenerationIdentity(identity: NomiProblemIdentity): boolean {
+  const { code } = identity
+  return code.startsWith('generation.') && Object.prototype.hasOwnProperty.call(GENERATION, code.slice('generation.'.length))
 }
 
 export function isProblemIdentity(value: unknown): value is NomiProblemIdentity {

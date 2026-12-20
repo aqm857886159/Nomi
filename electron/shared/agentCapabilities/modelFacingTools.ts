@@ -31,7 +31,7 @@
 // 手改任何一边当场红（R17 的阳性对照在 `check-model-schema.node-test.mjs`）。
 import type { CapabilityContract } from "./capabilityContract";
 import { unwrapWholeArguments } from "./modelArgumentTolerance";
-import { toPublishedJsonSchema, toRuntimeJsonSchema, toStandardModelSchema, type JsonSchemaObject } from "./modelVisibleJsonSchema";
+import { stableStringify, toPublishedJsonSchema, toRuntimeJsonSchema, toStandardModelSchema, type JsonSchemaObject } from "./modelVisibleJsonSchema";
 import {
   MODEL_TOOL_READ_TIMEOUT_MS_VALUE,
   MODEL_TOOL_WRITE_TIMEOUT_MS_VALUE,
@@ -46,12 +46,11 @@ type AnyCapabilityContract = CapabilityContract<unknown, unknown>;
 // 让 lane / MCP / 门岗继续从 `modelFacingTools` 这个名字 import（不是第二份定义）。
 export type {
   ToolProfile,
-  LaneDomainToolGroup,
   VerbEffect,
   VerbNextAction,
   VerbExample as ModelFacingToolExample,
 } from "./verbDeclaration";
-export { NO_ARGUMENTS_SCHEMA, verbMutates, verbBillable, approvalFacetsOf } from "./verbDeclaration";
+export { verbMutates, verbBillable, approvalFacetsOf } from "./verbDeclaration";
 import type { ToolProfile } from "./verbDeclaration";
 
 /**
@@ -157,15 +156,6 @@ class ConflictingProfileField extends Error {
     );
     this.name = "ConflictingProfileField";
   }
-}
-
-function stableStringify(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
-    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableStringify(v)}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
 }
 
 function propertiesOf(schema: JsonSchemaObject): Record<string, JsonSchemaObject> {

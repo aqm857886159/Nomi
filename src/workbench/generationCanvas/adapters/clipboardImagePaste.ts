@@ -413,8 +413,7 @@ function createPendingClipboardMediaNode(candidate: ClipboardMediaUrlCandidate, 
   store.updateNode(nodeId, {
     error: undefined,
     progress: {
-      phase: 'clipboard-import',
-        message: i18n.t('generationCommon.clipboard.downloading'),
+      report: { phase: 'clipboard-import', message: i18n.t('generationCommon.clipboard.downloading'), updatedAt: Date.now() },
       updatedAt: Date.now(),
     },
     status: 'running',

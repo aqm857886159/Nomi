@@ -12,7 +12,7 @@ import { openLane } from '../../electron/agentLane/laneHost.mjs';
 
 import { createDocumentLaneTools, type DocumentLanePort } from '../../electron/agentLane/laneDocumentTools.js';
 import type { LaneApprovalOptions, OpenLaneOptions } from '../../electron/agentLane/laneRuntimePort.js';
-import type { DocumentWriteInput, DocumentWriteResult } from '../../electron/shared/agentCapabilities/documentWrite.js';
+import { bindDocumentWrite, type DocumentWriteInput, type DocumentWriteResult } from '../../electron/shared/agentCapabilities/documentWrite.js';
 import { createHttpFixture, type FixtureReply } from './httpFixture.mjs';
 
 // One after hook per test also closes sibling fixtures if one fixture fails.
@@ -66,17 +66,24 @@ export function mustConfirm(input: { toolNames?: readonly string[]; hasUserInter
 }
 
 /** 一个最小但**真**的文稿端口：写进去的东西读得回来，revision 会涨。 */
-export function createDocumentPort(initial = 'The opening scene.') {
+export function createDocumentPort(initial = 'The opening scene.', selection?: { from: number; to: number }) {
   let text = initial;
-  let selection = '';
   let revision = 0;
   return {
     text: () => text,
-    read: async (scope: Parameters<DocumentLanePort['read']>[0]) => (scope === 'full' ? { text } : { text: selection }),
-    write: async (input: DocumentWriteInput): Promise<DocumentWriteResult> => {
+    read: async (scope: Parameters<DocumentLanePort['read']>[0]) => ({
+      text: scope === 'full' ? text : selection ? text.slice(selection.from, selection.to) : '',
+    }),
+    write: async (intent: DocumentWriteInput): Promise<DocumentWriteResult> => {
+      const { input, anchor } = bindDocumentWrite(
+        intent,
+        selection ? { kind: 'range', ...selection, selectedTextHash: `hash-${revision}` } : null,
+      );
       if (input.operation === 'append') text = `${text}${input.content}`;
       else if (input.operation === 'insert') text = `${input.content}${text}`;
-      else { selection = input.content; text = input.content; }
+      else if (anchor.kind === 'range') text = text.slice(0, anchor.from) + input.content + text.slice(anchor.to);
+      else text = input.content;
+      selection = undefined;
       revision += 1;
       return { applied: true, revision, contentHash: `hash-${revision}` };
     },

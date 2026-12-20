@@ -208,8 +208,13 @@ Script → Generate → Edit → Preview → Export
    被挡就挡（owner：`nodes/composerCanvasPlacement.ts`，宽度常量 `NODE_COMPOSER_WIDTH`）。
    这条豁免只管这张卡；卡里的参数面板等浮层仍按本条「由内容派生」。
 
-5. 界面上的每个字都过一遍删减：删掉它创作者不会做错的，就删。对每一行都一样的信息，只说一次或不说。能用位置、分组、状态、交互表达的，不用文字。花钱、不可逆、第一次把文件发给第三方这三处的原因和后果除外，必须写全。（2026-11-14 用户拍板）
-   控件也过一遍：删掉它创作者不会做错的，就删。（2026-11-14 用户拍板）
+5. 说明文字默认删，产品和官网用同一把尺（2026-11-14 用户拍板；2026-12-20 扩到官网，并加门岗）。
+   - 删不删：每一句说明、提示、注释、脚注、副标题都先问：删掉它，用户会做错一步、白花钱、丢东西或卡住吗？不会就删。
+   - 留下的怎么写：只说一次，写在出事的那一处、那一刻。对每一行都成立的事，只说一次或不说。能用位置、分组、状态、图标或按钮名说清的，不写字。
+   - 必须写全的三处：花钱、不可逆、第一次把文件发给第三方，原因和后果都要写全；这三处也只写在发生的那一刻。
+   - 控件同理：删掉它用户不会做错的，就删。
+   - 门岗：官网由 `check:site` 的 `check-site-notes` 逐页数「字号比正文小的整句」：只能经 `scripts/marketing/note.mjs` 的 `note()` 写出，每页条数登记在 `scripts/marketing/note-baseline.json`，只减不增，新增一句就要同时删掉一句；版面另有 `check-site-layout`：图文两栏只用 `.pair`，左右内容块竖直中线差 ≤8px。产品数说明类文案，同样按登记的存量只减不增。
+   - 首屏保留：macOS 未签名的首次打开提示。创作者在点下载那一刻最需要它，删了会卡在系统拦截上。价格的「预估」标注与「出处 + 核对日期」也保留，日期每页只写一次。
    官方文档写明、且没有别处能完成的模型能力，不适用这条删除：删掉它创作者就用不了该能力。它仍按频次进 L1–L4，不因为「对齐已有型号的参数面」进 L0（R5.1）。
    落到清单上：旧功能普查里留下来的每一项写一句「删掉它创作者会做错什么」（`functionCensus` 的 `ifRemoved`，格式见 `docs/engineering/design-pipeline.md`）。
 
@@ -905,7 +910,7 @@ mark 是 **28×28 viewBox 的圆角方块**：深色底（`oklch(0.22 0.01 80)` 
 | `NomiAILabel` | mark +「Nomi {suffix}」，suffix 灰字 | `markSize=22 wordSize=14`，`suffix='AI'` | 标注「这是 Nomi 的某个 AI 助手」，suffix 传 `生成`/`创作` |
 | `NomiLoadingMark` | **全仓唯一的加载动画**：旋转的 logo mark | `size=18` | 一切 loading/spinner——别自己用 `IconLoader2`+`animate-spin`（`check:icon-semantics` 规则五拦新增，存量在 `design-bypass-baseline.json` 的 `loadingSpinners`）|
 | `NomiStepper` | 创作/生成/预览 三段 pill 切换器 | — | 顶栏工作区切换，唯一处 |
-| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：logo 同一块底色（`--nomi-logo-ground`）、同一个圆角比例（25%）的形 + 两只眼。`variant="live"` 是顶栏入口的活形象（五种姿态之间按形变 token 连续变形、空闲 / 有新消息时约 20 秒眨一次、在跑转弧；眼睛不跟鼠标；「等你确认」不是一副脸，胶囊 / 角标由入口自己画）；`variant="mark"` 是静态脸，不动、不带状态 | live `size=26`（舞台边长，顶栏 28px 按钮里）；mark `size=16` | 只有两处：顶栏最右的 Nomi 入口（`ShellNomiEntry`，2026-11-22 NomiEntryTopbar 板取代右下小球）、聊天身份行（`NomiIdentityRow`）。App 图标、营销字标、加载标照旧用 logo（拍板 `docs/design/boards/2026-10-27-agent-persona/`）|
+| `NomiAgentFace` | **Agent 形象（Nomi 这个角色）**：logo 同一块底色（`--nomi-logo-ground`）、同一个圆角比例（25%）的形 + 两只眼。`variant="live"` 是顶栏入口的活形象（五种姿态之间按形变 token 连续变形、空闲 / 有新消息时约 20 秒眨一次、在跑转弧；眼睛不跟鼠标；状态槽位归它：待确认条数传 `count`（画数字、封顶 9+），其余点 / 色由姿态定，点和数字同一时刻只一个；点色表在 `src/design/NomiAgentSlot.ts`，入口不自画）；`variant="mark"` 是静态脸，不动、不带状态 | live `size=28`（舞台边长，右下 36×36 圆角方里，2026-12-16 NomiCornerEntry 板：只留形象，整句只在悬停 / 读屏）；mark `size=16` | 右下收起入口（`ShellAgentHost`）、面板头形象、聊天身份行（`NomiIdentityRow`）。App 图标、营销字标、加载标照旧用 logo（拍板 `docs/design/boards/2026-10-27-agent-persona/`）|
 
 #### 3.9.2 调用点地图（「logo 在哪里调用」——做新东西照这些抄）
 

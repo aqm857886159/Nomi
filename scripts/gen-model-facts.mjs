@@ -25,12 +25,6 @@ export const GENERATED_FILE_REL = 'electron/shared/modelFacts.generated.ts'
 export const GENERATED_BUILTINS_FILE_REL = 'electron/shared/activeBuiltinCatalog.generated.ts'
 
 const EXTRA_INPUT_MODALITIES = ['pdf', 'audio', 'video']
-const VALID_TEXT_PROTOCOLS = new Set([
-  'openai-compatible',
-  'openai-responses',
-  'anthropic',
-  'google-generative-ai',
-])
 const ALLOWED_RELAY_OVERRIDE_KEYS = new Set([
   'evidence',
   'checkedAt',
@@ -105,8 +99,8 @@ export function resolveTextModelFact(
   if (typeof entry.declareReasoning !== 'boolean') {
     errors.push(`${modelKey}: declareReasoning must be a boolean`)
   }
-  if (entry.textProtocol !== undefined && !VALID_TEXT_PROTOCOLS.has(entry.textProtocol)) {
-    errors.push(`${modelKey}: invalid textProtocol "${String(entry.textProtocol)}"`)
+  if (Object.hasOwn(entry, 'textProtocol')) {
+    errors.push(`${modelKey}: textProtocol is derived from file and api, remove the duplicate field`)
   }
   if (!piRow) {
     errors.push(`${modelKey}: upstream pi-ai row not found in ${String(entry.file)}#${String(entry.api)}`)
@@ -216,6 +210,10 @@ export function resolveTextModelFact(
   const inputModalities = [...new Set(rawInput)].filter((m) => validModalities.has(m))
   const piProvider = entry.file.replace(/\.json$/, '')
   const piModelId = entry.id ?? modelKey
+  // 只有出品方自己的 Responses 组决定中转协议。其他提供方也可借用同一接口组（如 xai.json）。
+  const textProtocol = entry.api === 'openai-responses' && entry.api === `${piProvider}-responses`
+    ? entry.api
+    : null
 
   return {
     fact: {
@@ -223,7 +221,7 @@ export function resolveTextModelFact(
       piApi: entry.api,
       piModelId,
       declareReasoning: entry.declareReasoning,
-      textProtocol: entry.textProtocol ?? null,
+      textProtocol,
       reasoning: effectiveReasoning,
       reasoningLevels,
       offToken: offToken === undefined ? undefined : offToken,

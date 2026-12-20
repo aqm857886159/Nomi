@@ -1,4 +1,4 @@
-export const BACKGROUND_IDLE_EXIT_MS = 10 * 60 * 1000
+const BACKGROUND_IDLE_EXIT_MS = 10 * 60 * 1000
 
 export type BackgroundIdleExit = {
   touch: (now?: number) => void

@@ -30,6 +30,12 @@ export type GenerationErrorReport = {
    * 只在它与 reason 不同、且有信息量时给（unknown 类的 reason 本身就是原话，不重复）。
    */
   providerMessage?: string
+  /**
+   * 同一句原话，但这一类要在**卡片正文**里标明「服务商原话」露出来（服务商回了 4xx、我们说不出更准原因的两类）。
+   * 与 `providerMessage` 二选一（投影只给其中一个）：正文露了，技术详情里就不再重复。
+   * `hint` 是紧挨原话那句说明（可以叫人照原话改）——和原话捆在一起交出去，不摆原话的界面读顶层 `hint`，拿不到这句。
+   */
+  bodyQuote?: { text: string; hint: string }
   unknownWithoutDetail?: NomiProblemDetails['unknownWithoutDetail']
   /**
    * 仅 model-kind-mismatch：一键改对所需的三个事实。让 UI **直接读**，不从文案里反解——
@@ -61,7 +67,11 @@ export function projectGenerationFailure(decision: NomiProblemDetails): Generati
     secondary: decision.secondary,
     reason,
     hint,
-    ...(decision.providerMessage && decision.providerMessage !== reason ? { providerMessage: decision.providerMessage } : {}),
+    ...(decision.providerMessage && decision.providerMessage !== reason
+      ? decision.providerMessagePlacement === 'body'
+        ? { bodyQuote: { text: decision.providerMessage, hint: decision.quoteHint ? narrateFailureText(decision.quoteHint) : hint } }
+        : { providerMessage: decision.providerMessage }
+      : {}),
     ...(decision.modelKindFix ? { modelKindFix: decision.modelKindFix } : {}),
     ...(decision.unknownWithoutDetail ? { unknownWithoutDetail: true } : {}),
     vendorSide: decision.vendorSide,
@@ -75,20 +85,25 @@ export function classifyGenerationError(message: string, facts: { transient?: bo
   return projectGenerationFailure(decideProblem(evidence))
 }
 
-/** Keep decoded evidence local. Only the taxonomy's localized copy goes above the disclosure. */
+/**
+ * Keep decoded evidence local. Only the taxonomy's localized copy goes above the disclosure.
+ * 只给**带 ErrorDetailsDisclosure 的界面**（Agent 错误条、SurfaceFailure）：原文在技术详情里，所以说明可以指过去（`detailsHint`）。
+ * 没有技术详情的界面（toast、悬停）用 `classifyGenerationError`，拿不提界面元素的那句。
+ */
 export function describeSurfaceFailure(message: string, transient?: boolean) {
   const problem = decideProblem(readGenerationFailureEvidence({ message, locale: uiFailureLocale(), transient }))
   const defaults = narrateGenerationError(problem.kind)
   const reason = 'key' in problem.reason && !problem.reason.params?.detail ? narrateFailureText(problem.reason) : defaults.reason
-  const hint = 'key' in problem.hint ? narrateFailureText(problem.hint) : defaults.hint
+  const hintText = problem.detailsHint ?? problem.hint
+  const hint = 'key' in hintText ? narrateFailureText(hintText) : defaults.hint
   return {
     identity: { class: problem.class, code: problem.code } as NomiProblemIdentity,
     kind: problem.kind,
     reason,
     hint: hint || i18n.t('agentPanelV4.errorCheckStatus'),
+    /** 动作表给这一类的主次（与节点卡同一份）；错误条按自己接得上的动作用 pickFailureButtons 退让，不在出口再认一遍。 */
     primary: problem.primary,
-    /** 这一类失败的主动作是不是「去模型设置核对 / 换接入」——错误条据此把主按钮接到设置页，不在出口再认一遍 primary。 */
-    opensModelSettings: (['switch-model', 'switch-same-capability', 'open-model-access', 'fix-model-kind'] as const).some(action => action === problem.primary),
+    secondary: problem.secondary,
     raw: problem.raw || message,
   }
 }

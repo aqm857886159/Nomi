@@ -121,7 +121,7 @@ function makeRepo({ files = {}, concepts = [concept()], base = baseline() } = {}
 
 function run(repo, args = [], { baseRef = repo.baseRef, today } = {}) {
   const env = { ...process.env, CONCEPT_OWNERS_BASE_REF: baseRef }
-  if (today) env.CONCEPT_OWNERS_TODAY = today
+  if (today) env.DATED_DEBT_TODAY = today
   delete env.ROOT_CAUSE_BASE_REF
   const result = spawnSync(process.execPath, [checker, '--repo-root', repo.root, ...args], { encoding: 'utf8', env })
   return { status: result.status, output: `${result.stdout}\n${result.stderr}` }
@@ -148,15 +148,44 @@ test('干净的登记表与代码是绿的', () => {
   }
 })
 
-test('例外登记到期后红，到期当天仍绿', () => {
+test('例外登记跨日保持通过，提醒从临期变为过期', () => {
   const repo = makeRepo({ concepts: [concept({
     exception_deadlines: [{ id: 'legacy', due: '2026-12-15', paths: ['electron/shared/landing.ts'], reason: '等待迁移到统一执行入口' }],
   })] })
   try {
-    assert.equal(run(repo, [], { today: '2026-12-15' }).status, 0)
+    const dueDay = run(repo, [], { today: '2026-12-15' })
+    assert.equal(dueDay.status, 0, dueDay.output)
+    assert.match(dueDay.output, /⚠️ \[14 天内到期\] 概念例外.*#legacy：今天（2026-12-15）到期/)
     const expired = run(repo, [], { today: '2026-12-16' })
-    assert.equal(expired.status, 1, expired.output)
-    assert.match(expired.output, /exception-expired|例外登记已到期/)
+    assert.equal(expired.status, 0, expired.output)
+    assert.match(expired.output, /⚠️ \[已过期\] 概念例外.*#legacy：已于 2026-12-15 到期.*等待迁移.*catalog.landing.json/)
+  } finally {
+    cleanup(repo)
+  }
+})
+
+test('例外登记非法日历日仍是结构错误', () => {
+  const repo = makeRepo({ concepts: [concept({
+    exception_deadlines: [{ id: 'legacy', due: '2026-02-30', paths: ['electron/shared/landing.ts'], reason: '等待迁移' }],
+  })] })
+  try {
+    const invalid = run(repo, [], { today: '2026-12-16' })
+    assert.equal(invalid.status, 1, invalid.output)
+    assert.match(invalid.output, /YYYY-MM-DD/)
+  } finally { cleanup(repo) }
+})
+
+test('例外登记 14 天内到期：门岗仍绿但打 ⚠️ 警告（12-01 就该看见 12-15 的 legacy-spend-ports）；30 天外不出声', () => {
+  const repo = makeRepo({ concepts: [concept({
+    exception_deadlines: [{ id: 'legacy', due: '2026-12-15', paths: ['electron/shared/landing.ts'], reason: '等待迁移到统一执行入口' }],
+  })] })
+  try {
+    const early = run(repo, [], { today: '2026-12-01' })
+    assert.equal(early.status, 0, early.output)
+    assert.match(early.output, /⚠️ \[14 天内到期\] 概念例外.*#legacy：14 天后（2026-12-15）到期/)
+    const far = run(repo, [], { today: '2026-11-15' })
+    assert.equal(far.status, 0, far.output)
+    assert.doesNotMatch(far.output, /14 天内到期/)
   } finally {
     cleanup(repo)
   }
@@ -211,6 +240,32 @@ test('反向控制：选择器别名不算定义；同一处改成自己实现�
     const red = run(repo)
     assert.equal(red.status, 1, red.output)
     assert.match(red.output, /src\/consumer\.ts:2 · compareLanding/)
+  } finally {
+    cleanup(repo)
+  }
+})
+
+test('误报回放（2026-12-20 #2082）：参数、解构、对象里「键: 数据」叫写接口的名字不算第二写口；真的在主人之外 export function 还是红', () => {
+  const repo = makeRepo()
+  try {
+    // 旧扫描器把下面三种都当「又定义了一份」（对象键 `compareLanding: x.filter(...)` 判红），新的只认声明
+    write(repo.root, {
+      'src/consumer.ts': [
+        'export function check({ compareLanding }: { compareLanding: string[] }, compareLandingArg: string) {',
+        '  return compareLanding.concat(compareLandingArg)',
+        '}',
+        "export const call = check({ compareLanding: ['a'].filter(Boolean) }, 'b')",
+        'export function other(compareLanding: string) { return { compareLanding: compareLanding.trim() } }',
+      ].join('\n'),
+    })
+    const green = run(repo)
+    assert.equal(green.status, 0, green.output)
+    write(repo.root, {
+      'src/consumer.ts': "export function compareLanding(left: string, right: string): number { return left.localeCompare(right) }\n",
+    })
+    const red = run(repo)
+    assert.equal(red.status, 1, red.output)
+    assert.match(red.output, /src\/consumer\.ts:1 · compareLanding/)
   } finally {
     cleanup(repo)
   }

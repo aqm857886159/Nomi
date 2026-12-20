@@ -145,7 +145,7 @@ describe('pi 1.7.0 runtime regression (fauxProvider + SessionManager v3 + Google
       expect(secondRequestContextText).toContain('SCENE_SNAPSHOT_V1_')
       expect(thirdRequestContextText).not.toContain('SCENE_SNAPSHOT_V1_')
       expect(thirdRequestContextText).toContain('SCENE_SNAPSHOT_V2_')
-      expect(thirdRequestContextText).toContain(supersededReadNote('read_script', 'call-read-2'))
+      expect(thirdRequestContextText).toContain(supersededReadNote('read_script'))
 
       // Raw branch entries remain untouched while SessionManager projection carries the context_edit replacement.
       const rawTexts = session.branchEntries().flatMap((entry) =>

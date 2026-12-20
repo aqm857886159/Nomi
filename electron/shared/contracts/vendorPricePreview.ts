@@ -1,11 +1,17 @@
 import type { TaskRequest } from '../../taskTypes'
 
+export type PriceAmountUnit = "usd" | "credits";
+export type DurationMultiplierNotice = { afterSeconds: number; multiplier: number };
+
 export type VendorPriceRequest = { vendorKey: string; request: TaskRequest };
 /** Preview of a public rate, never a consumable approval or a record of actual billing. */
 export type VendorPriceQuery = {
   vendorKey: string; modelId: string; kind: "image" | "video" | "audio"; resolution?: string; size?: string; quality?: string;
   audioTier?: "text" | "reference" | "reference-video" | "separate" | "dubbing";
   durationSec?: number; count: number; referenceCount: number; hasAudio?: boolean; hasVideoInput?: boolean;
+  flags?: Readonly<Record<string, boolean>>;
+  /** 已知有未计价的输出选项，只允许显示基础档。 */
+  assumedOptions?: true;
   /**
    * 图层分离（一张输入图 → 底图 + 透明图层）：`maxImages` 是请求里的层数上限（含底图），`size` 是清晰度档。
    * 供应商按「上限 × 档位单价 + 输入图费」预扣、按实际层数结算，所以这里给的是预扣口径的约数，不是实际扣费。
@@ -33,12 +39,63 @@ export type PriceUnknownReason = typeof PRICE_UNKNOWN_REASONS[number];
  */
 export const PRICE_QUOTE_KINDS = ["estimate", "output-estimate", "upper-bound", "lower-bound"] as const;
 export type PriceQuoteKind = typeof PRICE_QUOTE_KINDS[number];
+export type VendorPriceQuoteAmount =
+  | { unit: "usd"; usd: number; credits?: undefined; creditsConversionAsOf?: undefined; usdConversionAsOf?: undefined }
+  | { unit: "usd"; usd: number; credits: number; creditsConversionAsOf: PriceAsOf; usdConversionAsOf?: undefined }
+  | { unit: "credits"; credits: number; usd?: undefined; usdConversionAsOf?: undefined; creditsConversionAsOf?: undefined }
+  | { unit: "credits"; credits: number; usd: number; usdConversionAsOf: PriceAsOf; creditsConversionAsOf?: undefined };
+
 /**
  * 价从哪来：`snapshot` = 入仓价目快照（必带日期）；`catalog` = 用户自己在目录里给这个模型填的价（`model.pricing`，用户填的优先，
  * 没有「价目日期」可言——悬停说「按你填的价」）。两支都由主进程那一个报价函数出，渲染层只读。
  */
-export type VendorPriceQuote = { kind: PriceQuoteKind; usd: number; credits: number; source: string }
-  & ({ origin: "snapshot"; asOf: PriceAsOf } | { origin: "catalog"; asOf?: undefined });
-export type VendorPriceUnknown = { kind: "unknown"; reason: PriceUnknownReason; asOf: PriceAsOf };
-/** 价目主人唯一的出口：有价（四种口径都带日期）或估不出（必带原因）。 */
-export type VendorPricePreview = VendorPriceQuote | VendorPriceUnknown;
+export type VendorPriceQuote = {
+  kind: PriceQuoteKind;
+  durationMultiplier?: DurationMultiplierNotice;
+  vendorName?: string;
+  source: string;
+} & VendorPriceQuoteAmount & (
+  | { origin: "snapshot"; asOf: PriceAsOf; partialSelection?: undefined }
+  /** `partialSelection`：草稿参数还没选全（渲染不出一次请求），按已选的参数估——悬停要说出来，不只印一个数。 */
+  | { origin: "catalog"; asOf?: undefined; partialSelection?: true }
+);
+
+export type VendorPriceUnknown = { kind: "unknown"; reason: PriceUnknownReason; asOf: PriceAsOf; vendorName?: string };
+/**
+ * 跑在创作者自己机器上的供应商（本地 ComfyUI）：不花供应商的钱，已知是 0（`unit: "usd"`、`usd: 0`）。
+ * 不是 `VendorPriceQuote`——印价的函数只收 `VendorPriceQuote`，所以它印不成「0」（和以前一样键上不印）；
+ * 合计时不进任何单位的桶，也不算「估不出」；账本记已知 0；付费闸认它不核令牌。
+ */
+export type VendorPriceLocal = {
+  kind: "local"; origin: "local"; source: string; vendorName?: string;
+  unit: "usd"; usd: 0;
+};
+
+export const ROUGH_PRICE_BASES = [
+  "official-token",
+  "official-tier",
+  "token-settled-reserve",
+  "auto-param-default",
+  "input-media-assumed",
+  "flag-assumed",
+] as const;
+export type RoughPriceBasis = typeof ROUGH_PRICE_BASES[number];
+
+/** 仅供展示。金额与正式报价同形，判别值独立，不能交给要求 VendorPriceQuote 的消费者。 */
+export type VendorPriceRough = {
+  kind: "rough";
+  mediaKind: "image" | "video";
+  origin: "snapshot";
+  /** 固定预扣按次展示，不附加每秒或每张的单位。 */
+  perCall?: true;
+  basis: RoughPriceBasis;
+  sourceReason: PriceUnknownReason;
+  asOf: PriceAsOf;
+  vendorName?: string;
+  source: string;
+  durationMultiplier?: DurationMultiplierNotice;
+} & VendorPriceQuoteAmount;
+
+export type SnapshotPricePreview = VendorPriceQuote | VendorPriceRough | VendorPriceUnknown;
+/** 价目主人唯一的出口：正式报价、仅展示的粗估、本机跑已知 0、或估不出（必带原因）。 */
+export type VendorPricePreview = SnapshotPricePreview | VendorPriceLocal;

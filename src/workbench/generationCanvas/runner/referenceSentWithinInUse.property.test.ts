@@ -233,6 +233,7 @@ const UNDECLARED_SCALAR_BODY_KEYS: Readonly<Record<string, string>> = {
   end_user_id: 'fal Seedance 2.5 的终端用户标识（供应商侧风控用的 id，不是素材）',
   export_format: 'fal hitem3d 的导出格式（枚举）',
   face_count: 'fal hitem3d 的面数（整数）',
+  model_parameters: '秘塔 HappyWan 的嵌套非参考参数对象（generate_audio / seed / output_format）',
   prompt_expansion_mode: 'fal MiniMax H3-Max 的提示词扩写档位（枚举）',
   shading: 'fal hitem3d 的着色方式（枚举）',
   shot_type: 'fal Kling V3 Pro 的镜头类型（枚举）',

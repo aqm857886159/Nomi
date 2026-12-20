@@ -1,10 +1,26 @@
 /**
  * 画布单镜语义范围快照的唯一跨进程纯函数（渲染层派发起点与主进程 `beforeSend` 守卫共核）。
  *
- * 只包含影响生成意图与参考范围的语义字段（kind / prompt / contentJson / 去除 UI 运行态戳后的 meta / 入边），
+ * 只包含影响生成意图与参考范围的语义字段（kind / prompt / contentJson / references / 去除 UI 运行态戳后的 meta / 入边），
  * 并保证内存对象与 `JSON.parse(JSON.stringify(...))` 落盘回读产生逐字节一致的规范串。
  * 不 import Electron / React / fs / i18n，遵循 `electron/shared/canvas/` 约定。
  */
+
+import { z } from "zod";
+
+/** Autosave and dispatch share the renderer's capture order, independent of disk revision. */
+export type CanvasScopeStamp = Readonly<{ epoch: string; seq: number }>;
+export const canvasScopeStampSchema = z.object({
+  epoch: z.string().min(1),
+  seq: z.number().int().nonnegative(),
+});
+
+export function readCanvasScopeStampFromRecord(
+  record: { payload?: unknown } | null | undefined,
+): CanvasScopeStamp | null {
+  const stamp = (record?.payload as { generationCanvasScopeStamp?: unknown } | null)?.generationCanvasScopeStamp;
+  return canvasScopeStampSchema.safeParse(stamp).data ?? null;
+}
 
 export type CanvasNodeScopeRead =
   | Readonly<{ status: "unavailable" }>
@@ -50,6 +66,9 @@ function incomingEdgesOf(edges: readonly unknown[] | undefined, nodeId: string) 
       return {
         source: recordEdge.source ?? null,
         target: recordEdge.target ?? null,
+        mode: recordEdge.mode ?? null,
+        targetParamKey: recordEdge.targetParamKey ?? null,
+        order: recordEdge.order ?? null,
         sourceHandle: recordEdge.sourceHandle ?? null,
         targetHandle: recordEdge.targetHandle ?? null,
       };
@@ -85,6 +104,7 @@ export function readCanvasNodeScopeFromGraph(
       kind: target.kind ?? null,
       prompt: target.prompt ?? null,
       contentJson: target.contentJson ?? null,
+      references: target.references ?? [],
       meta: stripUiRuntimeMeta(target.meta),
       edges: incomingEdgesOf(graph?.edges, nodeId),
     }),

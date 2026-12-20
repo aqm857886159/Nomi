@@ -1,6 +1,6 @@
 {
   "id": "spend-card-node-edit-refresh",
-  "feature": "付费卡读节点（D2）：点卡上一镜去画布、在它的生成框里换比例那一样的另一个选项，到卡上组下方那一行摘要换了字再过两帧；最坏 200 个节点的画布、一张卡 12 个指向元素，每次采样换一镜",
+  "feature": "付费卡读节点（D2）：固定点卡上第一镜去画布、在它的生成框里把比例换成另一个选项（每次采样都换到另一个值），到对话里那一组中这一镜自己那一行的第二行换了字再过两帧；最坏 200 个节点的画布、一张卡 12 个指向元素",
   "script": "tests/perf/canvas-scale-bench.mjs",
   "args": [
     "--scales",
@@ -17,13 +17,13 @@
   ],
   "budget": 100,
   "budgetStatus": "proposed",
-  "budgetBasis": "人对「改了就看见」的感知阈值约 100ms（RAIL / Nielsen）；仓库默认「操作到可见反馈 ≤100ms，p95 ≤150ms」（docs/engineering/perf-scenarios.md）。卡上的摘要从节点现算（useAgentPanelSpendCard 只订卡上那几镜的节点，agentPanelSpendCard.test 钉住），改一个节点只重算这一张卡，和画布总节点数无关；同类的「选中出生成框」200 节点基线 37ms",
+  "budgetBasis": "人对「改了就看见」的感知阈值约 100ms（RAIL / Nielsen）；仓库默认「操作到可见反馈 ≤100ms，p95 ≤150ms」（docs/engineering/perf-scenarios.md）。卡上这一镜那一行的第二行从节点现算（useAgentPanelSpendCard 只订卡上那几镜的节点，agentPanelSpendCard.test 钉住），改一个节点只重算这一张卡，和画布总节点数无关；同类的「选中出生成框」200 节点基线 37ms",
   "baseline": {
-    "median": 22.7,
-    "p95": 23,
+    "median": 39.5,
+    "p95": 39.7,
     "runs": 5,
     "machine": "darwin arm64 Apple M5 x10 / 24GB",
-    "date": "2026-10-25",
-    "commit": "2df2d0ca2"
+    "date": "2026-12-15",
+    "commit": "3efef041d6"
   }
 }

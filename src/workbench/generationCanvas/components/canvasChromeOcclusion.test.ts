@@ -11,7 +11,9 @@ import {
   createCanvasChromeOcclusionController,
   createFrameCoalescer,
   occludedHoles,
+  reportComposerRect,
   useCanvasChromeOcclusion,
+  useComposerOcclusionReport,
 } from './useCanvasChromeOcclusion'
 
 const dock = { left: 100, top: 700, right: 300, bottom: 740 }
@@ -246,5 +248,91 @@ describe('useCanvasChromeOcclusion · 框架生命周期与零手势重排守卫
     } finally {
       renderer.close()
     }
+  })
+})
+
+describe('生成框锚点报位置（按真实矩形，变了才报）', () => {
+  const box = (left: number, top: number, width = 600, height = 216) => ({ left, top, width, height, right: left + width, bottom: top + height })
+  const spy = (paused = false) => {
+    let notified = 0
+    let paused_ = paused
+    return {
+      controller: { isPaused: () => paused_, notifyComposerChange: () => { notified += 1 } },
+      notified: () => notified,
+      setPaused: (value: boolean) => { paused_ = value },
+    }
+  }
+
+  it('矩形变了就报（出图只挪位置、大小不变也算）；没变不报', () => {
+    const s = spy()
+    let rect = box(390, 468)
+    const el = { getBoundingClientRect: () => rect as DOMRect }
+    const reported = { current: null as string | null }
+    reportComposerRect(s.controller, el, reported)
+    expect(s.notified()).toBe(1) // 挂上第一次必报
+    reportComposerRect(s.controller, el, reported)
+    reportComposerRect(s.controller, el, reported)
+    expect(s.notified()).toBe(1) // 没挪：打字之类的重渲不报
+    rect = box(390, 519.8) // 1280×800 出了 1024×1180：生成框往下挪 51.8，宽高不变
+    reportComposerRect(s.controller, el, reported)
+    expect(s.notified()).toBe(2)
+    rect = box(390, 519.8, 600, 246) // 底栏折成两行：只变高
+    reportComposerRect(s.controller, el, reported)
+    expect(s.notified()).toBe(3)
+  })
+
+  it('手势暂停期间一次都不读矩形、不报；松开后下一次提交矩形不同照报', () => {
+    const s = spy(true)
+    let reads = 0
+    let rect = box(390, 468)
+    const el = { getBoundingClientRect: () => { reads += 1; return rect as DOMRect } }
+    const reported = { current: null as string | null }
+    for (let i = 0; i < 30; i += 1) {
+      rect = box(390 + i, 468 + i)
+      reportComposerRect(s.controller, el, reported)
+    }
+    expect(reads).toBe(0)
+    expect(s.notified()).toBe(0)
+    s.setPaused(false)
+    reportComposerRect(s.controller, el, reported)
+    expect(reads).toBe(1)
+    expect(s.notified()).toBe(1)
+  })
+
+  it('锚点挂的 hook：挂上报一次；重渲矩形没变不报、挪了报；卸下报一次', () => {
+    const controller = createCanvasChromeOcclusionController()
+    let emits = 0
+    controller.subscribe(() => { emits += 1 })
+    let rect = box(390, 468)
+    const el = { getBoundingClientRect: () => rect as DOMRect } as unknown as HTMLElement
+    function Anchor({ tick }: { tick: number }) {
+      const ref = React.useRef<HTMLElement | null>(el)
+      useComposerOcclusionReport(ref)
+      return React.createElement('div', { tick })
+    }
+    const view = (tick: number) => React.createElement(CanvasChromeOcclusionProvider, { controller, children: React.createElement(Anchor, { tick }) })
+    const renderer = createReactTestRenderer()
+    try {
+      renderer.render(view(0))
+      expect(emits).toBe(1)
+      renderer.render(view(1))
+      expect(emits).toBe(1)
+      rect = box(390, 519.8)
+      renderer.render(view(2))
+      expect(emits).toBe(2)
+      renderer.render(null)
+      expect(emits).toBe(3)
+    } finally {
+      renderer.close()
+    }
+  })
+
+  it('没有控制器（面板宿主）或元素还没挂上：什么都不做', () => {
+    const reported = { current: null as string | null }
+    let reads = 0
+    reportComposerRect(null, { getBoundingClientRect: () => { reads += 1; return box(0, 0) as DOMRect } }, reported)
+    reportComposerRect(spy().controller, null, reported)
+    expect(reads).toBe(0)
+    expect(reported.current).toBeNull()
   })
 })

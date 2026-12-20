@@ -1,6 +1,6 @@
 // 共享驱动的目标走查：真界面生成、打开图/视频、读回落盘、退出后端口关闭。
 // 无真实账号或素材依赖；顶层 .walk.mjs 按现有清单进入夜跑。
-// node tests/ux/ui-fake-vendor.walk.mjs --out /仓库外目录 [--locale en]
+// node tests/ux/ui-fake-vendor.walk.mjs [--out /仓库外目录] [--locale en]
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -10,10 +10,11 @@ import { fileURLToPath } from 'node:url'
 import { expect } from '@playwright/test'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { parseDriverArgs } from './uiDriverOptions.mjs'
+import { walkEvidenceArgs, walkEvidenceDir } from './_walkEvidence.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
-const options = parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-pending', '1', ...process.argv.slice(2)])
-const out = options.out
+const out = walkEvidenceDir()
+const options = parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-pending', '1', ...process.argv.slice(2), ...walkEvidenceArgs(out)])
 const client = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui.mjs')
 const env = { ...process.env, NOMI_TEST_NETWORK_GUARD: '1', NOMI_UI_DIR: path.join(makeTempDir('nomi-fake-vendor-walk-'), 'ipc') }
 const en = options.locale === 'en'
@@ -48,7 +49,7 @@ function portOpen(origin) {
 
 let origin
 try {
-  console.log(ui('up', '--vendor', 'fake-apimart', '--vendor-pending', String(options.vendorPending), '--out', out, '--locale', options.locale, '--theme', options.theme, '--size', options.sizeName))
+  console.log(ui('up', '--vendor', 'fake-apimart', '--vendor-pending', String(options.vendorPending), ...walkEvidenceArgs(out), '--locale', options.locale, '--theme', options.theme, '--size', options.sizeName))
   const doctor = ui('doctor').doctor
   assert.equal(doctor.ok, true)
   origin = doctor.fakeVendor?.origin
@@ -94,7 +95,13 @@ try {
   fs.writeFileSync(path.join(out, 'project-readback.json'), JSON.stringify(persisted, null, 2))
   for (const kind of ['image', 'video']) assert.ok(persisted.payload.generationCanvas.nodes.some(node => node.result?.type === kind && node.result.url), `${kind} persisted on node`)
   assert.ok(persisted.payload.generationCanvas.nodes.some(node => node.meta?.shotId === 'shot-1' && node.prompt.includes('FAKE_VENDOR_storyboard') && node.result?.type === 'image' && node.result.url), 'storyboard shot 1 image persisted with its shot identity')
+  // 视频预览后原图可能只剩右半截在舞台内。先看全画布，再回到同一张已生成的图片。
+  const original = persisted.payload.generationCanvas.nodes.find(node => node.result?.type === 'image' && node.prompt?.includes('FAKE_VENDOR_image'))
+  assert.ok(original?.result.url, 'generated canvas image has its original prompt')
+  ui('goto', 'canvas', 'fit')
+  ui('click', `css:.generation-canvas-v2-node[data-node-id="${original.id}"]`)
   ui('goto', 'canvas-node', 'image')
+  assert.equal(read('document.querySelector(\'.generation-canvas-v2-node[data-kind="image"][data-selected="true"]\')?.dataset.nodeId'), original.id)
   ui('goto', 'storyboard')
   await generated(imageReady('[data-storyboard-row="1"] [data-storyboard-frame="done"] img'), 'storyboard image survives reopening')
   shot('storyboard-reopened')

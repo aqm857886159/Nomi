@@ -23,15 +23,14 @@
 import type { AssistantMessage, Usage } from '@earendil-works/pi-ai';
 import type { LaneSnapshot } from './laneSnapshotTypes.js';
 
-export type { LaneEntry, LaneSnapshot } from './laneSnapshotTypes.js';
+export type { LaneSnapshot } from './laneSnapshotTypes.js';
 import { draftInputFromMessage, isLaneInputMessage } from './laneInputMessage.js';
 import type { NomiPricingBasis } from './laneModelConfig.js';
-import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE, LANE_LEGACY_TOOLS_NOTE, laneLegacyFacts } from './laneLegacyNote.js';
+import { LANE_LEGACY_NOTE, LANE_LEGACY_COMPLETE_NOTE, LANE_LEGACY_TOOLS_NOTE, LANE_RETIRED_TASK_NOTE, laneLegacyFacts } from './laneLegacyNote.js';
 import {
-  LANE_TASK_NOTE_TYPE, isLaneTaskNote,
   type LaneAttachmentResolver, type LaneMetric, type LanePart, type LanePendingApproval, type LaneProjection,
   type LaneWorkspaceProjection,
-  type LaneQueueKind, type LaneQueuedMessage, type LaneTaskFacts, type LaneThinking, type LaneThinkingLevel,
+  type LaneQueueKind, type LaneQueuedMessage, type LaneThinking, type LaneThinkingLevel,
 } from './laneContracts.js';
 import { laneToolNextActionOf } from './laneToolNextAction.js';
 import { laneToolFailureOf, type LaneToolPublicFailure } from './laneToolFailureEnvelope.js';
@@ -129,21 +128,22 @@ export interface LaneModelFacts {
 }
 
 /**
- * 哪些出错的助手消息「后来好了」：同一回合里（用户下一条输入之前）、它后面又接上了一条非 error 的助手消息。
- * pi 自动重试时会把那条错误从状态里删掉、却留在转录里，所以转录里的 error 并不等于「这一回合失败了」。
- * `aborted` 不算接上（用户自己按了停止）。流式中的那条助手消息算接上（重试正在进行）。
+ * 哪些出错的助手消息「已自动重试」：同一回合里（用户下一条输入之前）、它后面又接上了一次助手尝试——成功的、
+ * 又失败的、或正在流式的都算（宿主自动重试时会把那条错误从上下文里删掉、却留在转录里）。所以一回合里只有最后那次
+ * 失败是「这一轮没跑完」，前面的都是被重试掉的那几次；重试中和收场后说法一致。
+ * `aborted` 不算接上（用户自己按了停止）。
  */
 function recoveredErrorEntryIds(entries: readonly LaneSnapshot['transcript'][number][], streaming: boolean): ReadonlySet<string> {
   const recovered = new Set<string>();
-  let laterSettled = streaming;
+  let laterAttempt = streaming;
   for (let index = entries.length - 1; index >= 0; index--) {
     const entry = entries[index]!;
     if (entry.type !== 'message') continue;
     const message = entry.message;
-    if (message.role === 'user' || isLaneInputMessage(message)) { laterSettled = false; continue; }
+    if (message.role === 'user' || isLaneInputMessage(message)) { laterAttempt = false; continue; }
     if (message.role !== 'assistant') continue;
-    if (message.stopReason === 'error') { if (laterSettled) recovered.add(entry.id); continue; }
-    if (message.stopReason !== 'aborted') laterSettled = true;
+    if (message.stopReason === 'error') { if (laterAttempt) recovered.add(entry.id); laterAttempt = true; continue; }
+    if (message.stopReason !== 'aborted') laterAttempt = true;
   }
   return recovered;
 }
@@ -160,6 +160,17 @@ const KNOWN = (value: number): LaneMetric => ({ state: 'known', value });
  * 「刚压缩完」的判据是**位置**不是内容：压缩条目出现在最后一条结算助手消息之后，就说明那条消息
  * 的 prompt 描述的是压缩前的上下文——数字还在，但它已经不回答「现在装了多少」这个问题了。
  */
+/**
+ * 这条回复的用量是不是供应商**报过**的。pi-ai 每条回复的 usage 先填四个 0，收到供应商的用量报文才改写
+ * （`pi-ai/dist/api/openai-completions.js` 初值与 `parseChunkUsage` 两处）；OpenAI 系在流的最后才报，
+ * 半路叫停、请求失败、或供应商根本不报用量时，留下的就是那四个 0。真发出去的请求 prompt 不可能是空的，
+ * 所以四列全 0 = 「没量过」，不是「装了 0 个」——把它当测量值，「已用」就会在叫停后从 11 掉到 0。
+ * 有的供应商开头就报输入（Anthropic 的 message_start），那种叫停照样算一次测量。
+ */
+function usageReported(usage: Usage): boolean {
+  return usage.input + usage.output + usage.cacheRead + usage.cacheWrite > 0;
+}
+
 function walkUsage(snapshot: LaneSnapshot): {
   lastPrompt?: number; compactedAfterLastTurn: boolean; reasoning?: number; sawSettledTurn: boolean;
 } {
@@ -171,6 +182,8 @@ function walkUsage(snapshot: LaneSnapshot): {
     if (entry.type === 'compaction') { compactedAfterLastTurn = true; continue; }
     if (entry.type !== 'message' || entry.message.role !== 'assistant') continue;
     const usage: Usage = entry.message.usage;
+    // 没报过用量的回复不是一次测量：跳过，不覆盖上一次真量到的数（理由见 `usageReported`）。
+    if (!usageReported(usage)) continue;
     sawSettledTurn = true;
     compactedAfterLastTurn = false;
     // pi 自己对「输入」的定义就是这三列之和（`calculateCost` 第一行），照抄，不另立一份。
@@ -261,17 +274,11 @@ export function projectLaneSnapshot(
    * 探针 §2.1）。想从快照里把它推出来，只能靠猜。
    */
   pending?: LanePendingApproval,
-  /**
-   * 任务卡的领域读口。**每次投影都重问一遍**：任务卡上的进度和候选是领域侧的活数字，
-   * 缓存一份就会出现「转录说 37%、任务中心说完成」这种两份真相（K4）。
-   * 不传 = 卡上只有标题，那是诚实的「这一刻没 join 到」。
-   */
-  tasks?: (productionRunId: string) => LaneTaskFacts | undefined,
   history?: readonly LaneSnapshot['transcript'][number][],
   previousInputId?: string,
   /**
    * 用户消息上的附件 claim → 展示快照。claim 是转录里已有的事实，文件名要按 assetId 现查，
-   * 而查询只有主进程做得了（项目素材索引在那边），所以和 `tasks` 一样从参数进来。
+   * 而查询只有主进程做得了（项目素材索引在那边），所以从参数进来。
    */
   attachments?: LaneAttachmentResolver,
 ): LaneProjection {
@@ -288,17 +295,8 @@ export function projectLaneSnapshot(
         const facts = laneLegacyFacts(entry.data);
         if (facts) { legacy = facts; continue; }
       }
-      if (entry.customType === LANE_LEGACY_COMPLETE_NOTE || entry.customType === LANE_LEGACY_TOOLS_NOTE) continue;
-      // 任务卡是**一种**宿主记录，但它在流里占一行（用户看得见的一张卡），所以它有自己的段。
-      // 其余宿主记录仍是 `host-note`：它们不占行，只用来修正别的行的状态（审批那条）。
-      if (entry.customType === LANE_TASK_NOTE_TYPE && isLaneTaskNote(entry.data)) {
-        const facts = tasks?.(entry.data.productionRunId);
-        parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0, kind: 'task',
-          productionRunId: entry.data.productionRunId,
-          ...(entry.data.operationId === undefined ? {} : { operationId: entry.data.operationId }),
-          ...(facts === undefined ? {} : { facts }) });
-        continue;
-      }
+      if (entry.customType === LANE_LEGACY_COMPLETE_NOTE || entry.customType === LANE_LEGACY_TOOLS_NOTE
+        || entry.customType === LANE_RETIRED_TASK_NOTE) continue;
       parts.push({ sequence: parts.length, entryId: entry.id, entrySeq: entry.seq, contentIndex: 0,
         kind: 'host-note', noteType: entry.customType, data: entry.data });
       continue;

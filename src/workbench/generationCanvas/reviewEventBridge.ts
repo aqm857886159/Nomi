@@ -4,7 +4,7 @@
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useGenerationCanvasStore } from './store/generationCanvasStore'
 
-export type NodeTechnicalReview = {
+type NodeTechnicalReview = {
   verdict: 'ok' | 'suspect'
   checks: { id: string; suspect: boolean; detail: string }[]
   checkedAt: number

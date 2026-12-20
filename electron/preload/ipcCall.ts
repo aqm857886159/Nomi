@@ -1,13 +1,14 @@
 /**
- * preload 侧的三个 IPC 小工具：同步调用、信封拆封、读写成对的设置项。
+ * preload 侧共用的 IPC 工具。
  *
  * 从 electron/preload.ts 抽出来（R9：preload.ts 顶着 800 行硬上限）。
  * 拆封实现在 shared/contracts/ipcResult，preload 与渲染层共读，不保留第二份实现。
  */
 import { ipcRenderer } from "electron";
+import type { RendererLogEntry } from "../shared/contracts/rendererLog";
 
 import { unwrapIpcResult, type IpcResult } from '../shared/contracts/ipcResult'
-export { unwrapIpcResult, type IpcResult } from '../shared/contracts/ipcResult'
+export { unwrapIpcResult } from '../shared/contracts/ipcResult';
 
 export function invokeSync<T>(channel: string, ...args: unknown[]): T {
   return unwrapIpcResult(ipcRenderer.sendSync(channel, ...args) as IpcResult<T>, channel);
@@ -23,5 +24,43 @@ export function getSetChannels(getChannel: string, setChannel: string) {
   return {
     get: () => ipcRenderer.invoke(getChannel),
     set: (payload: unknown) => ipcRenderer.invoke(setChannel, payload),
+  };
+}
+
+/** 同一窗口的多个消费者共享一份主进程订阅。先装本地监听，再登记，以免漏掉首个事件。 */
+export function taskEventSubscription<T>(
+  channel: string,
+  subscribe: (enabled: boolean, projectId: string) => Promise<unknown>,
+  projectOf?: (event: T) => string,
+) {
+  const counts = new Map<string, number>();
+  function toggle(enabled: boolean, projectId: string) {
+    void subscribe(enabled, projectId).catch(error => {
+      ipcRenderer.send("nomi:log:renderer", {
+        level: "warn", event: "task-subscription-failed", fields: { channel, enabled },
+        error: { name: "Error", message: String(error) },
+      } satisfies RendererLogEntry);
+    });
+  }
+  return (callback: (event: T) => void, projectId = "") => {
+    const listener = (_event: unknown, payload: T) => {
+      if (!projectOf || projectOf(payload) === projectId) callback(payload);
+    };
+    ipcRenderer.on(channel, listener);
+    const count = counts.get(projectId) ?? 0;
+    counts.set(projectId, count + 1);
+    if (count === 0) toggle(true, projectId);
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      ipcRenderer.removeListener(channel, listener);
+      const remaining = counts.get(projectId)! - 1;
+      if (remaining) counts.set(projectId, remaining);
+      else {
+        counts.delete(projectId);
+        toggle(false, projectId);
+      }
+    };
   };
 }

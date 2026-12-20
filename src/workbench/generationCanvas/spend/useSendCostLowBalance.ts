@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { VendorPriceQuote } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { resolveSendCostLowBalance } from './sendCostLowBalance'
+import { resolveQuoteVendorDisplayName } from './useSendCost'
 import { markTopUpOpened, useVendorBalance } from './useVendorBalance'
 
 export type ComposerLowBalanceAction = {
@@ -24,9 +25,10 @@ export function useSendCostLowBalance(
 ): ComposerLowBalanceAction | undefined {
   const { t, i18n } = useTranslation()
   const balance = useVendorBalance(idle ? vendorKey : undefined)
+  const vendorName = resolveQuoteVendorDisplayName(vendorKey, quote?.vendorName)
   const lowBalance = React.useMemo(
-    () => (idle ? resolveSendCostLowBalance(quote, balance, t, i18n.language) : null),
-    [idle, quote, balance, t, i18n.language],
+    () => (idle ? resolveSendCostLowBalance(quote, balance, t, i18n.language, vendorName) : null),
+    [idle, quote, balance, t, i18n.language, vendorName],
   )
   const onTopUp = React.useCallback(() => {
     if (!lowBalance) return

@@ -1,0 +1,206 @@
+import React, { type JSX } from 'react'
+import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
+import { recordVideoPlaybackState, type VideoPlaybackTelemetryInput } from '../../media/videoPlaybackTelemetry'
+import { cn } from '../../utils/cn'
+import { buildClipPlaybackSyncKey } from '../player/timelinePlayback'
+import { withProjectAction } from '../project/projectCanvasReadSurface'
+import { resolveClipFraming } from '../timeline/clipFraming'
+import { PreviewVideoHost } from './PreviewMediaHost'
+import { framingToMediaStyle, hasNonIdentityFramingTransform, mediaFitClass } from './previewMediaFraming'
+import { createPreviewVideoMediaClockBridge, isPlayInterruption, type PreviewVideoMediaClockBridge } from './previewMediaSync'
+import type { PreviewVideoSlot, PreviewVideoStagePlan } from './previewVideoStagePlan'
+import { PreviewStageLayer } from './TimelineTransitionLayer'
+import { usePreviewVideoPlayheadSync } from './usePreviewVideoPlayheadSync'
+
+type StageProps = {
+  fps: number
+  seekEpoch: number
+  mediaClockRef?: React.MutableRefObject<PreviewVideoMediaClockBridge>
+  stageSize: { width: number; height: number } | null
+  volume: number
+  muted: boolean
+  onPlaybackStop: () => void
+  renderPlaybackFailure?: (raw: string) => React.ReactNode
+}
+
+function PreviewStageSlot({
+  slot, transition, stagePlaying, fps, seekEpoch, mediaClockRef, stageSize, volume, muted, onPlaybackStop,
+  renderPlaybackFailure = raw => raw,
+}: StageProps & { slot: PreviewVideoSlot; transition: PreviewVideoStagePlan['transition']; stagePlaying: boolean }): JSX.Element {
+  const wrapperRef = React.useRef<HTMLDivElement>(null)
+  const videoRef = React.useRef<HTMLVideoElement>(null)
+  const stillRef = React.useRef<HTMLCanvasElement>(null)
+  const { clip, url, playing, playheadFrame, stageRole, opacity } = slot
+  const visible = stageRole === 'visible'
+  const outgoing = clip.id === transition?.fromClip.id
+  const holdOutgoingFrame = outgoing && stagePlaying
+  const framing = resolveClipFraming(clip)
+  const mediaClass = cn(
+    'absolute inset-0 w-full h-full bg-transparent select-none',
+    hasNonIdentityFramingTransform(framing) && 'will-change-transform',
+    mediaFitClass(framing),
+  )
+  const mediaStyle = framingToMediaStyle(framing, stageSize)
+  const heal = useVideoPlaybackHeal({ rawUrl: url })
+  const [playbackError, setPlaybackError] = React.useState('')
+  const clock = slot.bindMediaClock ? mediaClockRef : undefined
+  const clipKey = buildClipPlaybackSyncKey(clip, heal.playbackUrl)
+
+  // 仅交出时钟或卸载时清空定位记录。转场进出不改变入片的时钟。
+  React.useLayoutEffect(() => {
+    if (!clock) return
+    const bridge = clock.current
+    return () => { Object.assign(bridge, createPreviewVideoMediaClockBridge()) }
+  }, [clock])
+  React.useLayoutEffect(() => {
+    if (!clock) return
+    clock.current.clip = clip
+    clock.current.clipKey = clipKey
+  }, [clock, clip, clipKey])
+
+  React.useLayoutEffect(() => {
+    if (!outgoing && wrapperRef.current) wrapperRef.current.style.opacity = String(opacity)
+  }, [outgoing, opacity])
+
+  // 待命时的加载失败只在该段成为当前画面时报告，避免等待不会到达的元数据。
+  React.useEffect(() => {
+    if (playing && heal.failureText) onPlaybackStop()
+  }, [playing, heal.failureText, onPlaybackStop])
+  React.useEffect(() => { setPlaybackError('') }, [heal.playbackUrl])
+  const playRequest = React.useRef<Promise<void> | null>(null)
+  React.useLayoutEffect(() => () => { playRequest.current = null }, [playing, heal.playbackUrl])
+  const syncPlayback = React.useCallback((video: HTMLMediaElement) => {
+    if (!playing) {
+      if (!video.paused) video.pause()
+      return
+    }
+    setPlaybackError('')
+    const request = video.play()
+    playRequest.current = request
+    void request.catch((error: unknown) => {
+      if (playRequest.current !== request) return
+      if (isPlayInterruption(error)) return
+      setPlaybackError(error instanceof Error && error.message ? error.message : 'video play failed')
+      onPlaybackStop()
+    })
+  }, [playing, onPlaybackStop])
+
+  usePreviewVideoPlayheadSync(videoRef, {
+    videoClip: clip, videoUrl: heal.playbackUrl, playheadFrame, fps, playing, seekEpoch,
+    mediaClockRef: clock, syncPlayback, preserveCurrentFrameOnPause: holdOutgoingFrame,
+  })
+
+  // 出片暂停后仍是独立视频合成面。只取一次已解码画面，随后只混合静帧。
+  // 从别处跳入转场时，等出片完成定位再取帧。
+  React.useLayoutEffect(() => {
+    const video = videoRef.current
+    const still = stillRef.current
+    if (!video || !still) return
+    const capture = () => {
+      if (video.seeking || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) return
+      still.width = video.videoWidth
+      still.height = video.videoHeight
+      still.getContext('2d')?.drawImage(video, 0, 0)
+      detach()
+    }
+    const detach = () => {
+      video.removeEventListener('loadeddata', capture)
+      video.removeEventListener('seeked', capture)
+    }
+    video.addEventListener('loadeddata', capture)
+    video.addEventListener('seeked', capture)
+    capture()
+    return detach
+  }, [holdOutgoingFrame, clipKey, seekEpoch])
+
+  // 回调只提供源帧和预计显示时间，仍由同一个播放时钟推进播放头。退出转场不重订阅。
+  React.useLayoutEffect(() => {
+    const video = videoRef.current
+    if (!playing || !clock || !video?.requestVideoFrameCallback) return
+    const bridge = clock.current
+    let active = true
+    const onFrame: VideoFrameRequestCallback = (_, metadata) => {
+      if (!active) return
+      if (!video.seeking && !bridge.pendingMetadataSeek) bridge.presentedFrame = metadata
+      id = video.requestVideoFrameCallback(onFrame)
+    }
+    let id = video.requestVideoFrameCallback(onFrame)
+    return () => {
+      active = false
+      video.cancelVideoFrameCallback(id)
+      bridge.presentedFrame = null
+    }
+  }, [clock, clipKey, playing, seekEpoch])
+
+  const record = (phase: VideoPlaybackTelemetryInput['phase'], video: HTMLVideoElement) => {
+    recordVideoPlaybackState(withProjectAction(project => project.binding.projectId) ?? '', {
+      phase, rawUrl: url, readyState: video.readyState, networkState: video.networkState,
+      mediaErrorCode: video.error?.code,
+    })
+  }
+
+  return (
+    <>
+      <div ref={wrapperRef} className={cn(
+        'absolute inset-0',
+        (outgoing || (visible && transition?.backdrop === 'black')) && 'bg-[var(--nomi-paper)]',
+        outgoing && 'z-[2]',
+      )} style={{ opacity }}>
+        {heal.playbackUrl && (
+          <PreviewVideoHost
+            ref={videoRef}
+            clip={clip}
+            stageRole={stageRole}
+            playing={playing}
+            playheadFrame={playheadFrame}
+            volume={volume}
+            muted={muted}
+            className={cn(mediaClass, visible && 'workbench-preview-player__video', holdOutgoingFrame && 'hidden')}
+            src={heal.playbackUrl}
+            playsInline
+            preload="auto"
+            style={mediaStyle}
+            onError={(event) => {
+              record('error', event.currentTarget)
+              heal.onError(event)
+              if (visible) onPlaybackStop()
+            }}
+            onLoadedMetadata={(event) => {
+              record('metadata', event.currentTarget)
+              heal.onLoadedMetadata(event)
+            }}
+            onCanPlay={(event) => record('canplay', event.currentTarget)}
+          />
+        )}
+        {holdOutgoingFrame && <canvas ref={stillRef} className={mediaClass} style={mediaStyle} aria-hidden="true" />}
+      </div>
+      {visible && (heal.healingText || heal.failureText || playbackError) ? (
+        <div className={cn(
+          'workbench-preview-player__media-error absolute left-3 right-3 bottom-3 z-[4] pointer-events-auto',
+          'py-2 px-2 bg-[color-mix(in_srgb,var(--nomi-paper)_90%,transparent)]',
+          'text-[var(--workbench-danger)] text-caption leading-snug',
+        )} role="alert">
+          {heal.healingText || renderPlaybackFailure(heal.failureText || playbackError)}
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+export function PreviewVideoStage({ plan, ...props }: StageProps & { plan: PreviewVideoStagePlan }): JSX.Element {
+  const { transition, slots, activeVideoSlot } = plan
+  const playing = activeVideoSlot?.playing ?? false
+  return (
+    <PreviewStageLayer resolved={transition} playing={playing} zIndex={2} outgoingOnTop>
+      {slots.map(slot => (
+        <PreviewStageSlot
+          key={slot.segKey}
+          slot={slot}
+          transition={transition}
+          stagePlaying={playing}
+          {...props}
+        />
+      ))}
+    </PreviewStageLayer>
+  )
+}

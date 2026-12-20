@@ -11,17 +11,14 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { screenshotSettled } from './_assert.mjs'
 import ffmpegPath from 'ffmpeg-static'
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 const root = makeTempDir('nomi-cover-walk-')
 const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
-const outDir = path.join(repoRoot, '.library-cover-walk-lab')
-fs.mkdirSync(outDir, { recursive: true })
+const outDir = walkEvidenceDir()
 
 let passed = 0
 function assert(cond, label) {

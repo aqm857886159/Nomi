@@ -27,6 +27,17 @@ function productionSources(dir: URL, base: string): SourceEntry[] {
 
 const SOURCES = productionSources(SRC, 'src')
 
+/** tests/ux/fixtures 下的夹具（走查直接渲染的页面），用来查它们有没有绕开真宿主渲染灯箱。 */
+function fixtureSources(dir: URL, base: string): SourceEntry[] {
+  return (fs.readdirSync(dir, { withFileTypes: true }) as fs.Dirent[]).flatMap((entry) => {
+    const rel = `${base}/${entry.name}`
+    if (entry.isDirectory()) return fixtureSources(new URL(`${entry.name}/`, dir), rel)
+    if (!/\.tsx?$/.test(entry.name)) return []
+    const text = fs.readFileSync(new URL(entry.name, dir), 'utf8')
+    return [{ rel, source: ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, entry.name.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS) }]
+  })
+}
+
 function visit(source: ts.SourceFile, onNode: (node: ts.Node) => void): void {
   const walk = (node: ts.Node): void => {
     onNode(node)
@@ -48,6 +59,17 @@ function namedImports(entry: SourceEntry, ownerModule: string): Map<string, stri
     for (const binding of bindings.elements) imported.set(binding.name.text, (binding.propertyName ?? binding.name).text)
   }
   return imported
+}
+
+/** 这个文件导入的模块（相对路径解析成仓库内路径、去掉扩展名），默认导入、具名导入都算。 */
+function importedModules(entry: SourceEntry): Set<string> {
+  const modules = new Set<string>()
+  for (const statement of entry.source.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue
+    const specifier = statement.moduleSpecifier.text.replace(/\.tsx?$/, '')
+    modules.add(specifier.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(entry.rel), specifier)) : specifier)
+  }
+  return modules
 }
 
 function callsImported(entry: SourceEntry, ownerModule: string, symbols: readonly string[]): boolean {
@@ -155,6 +177,20 @@ describe('模态输入层普查：模态的宿主', () => {
     }
   })
 
+  it('只盖画布格的层离不开真宿主：夹具渲染它，就得挂 GenerationWorkspace，不手写一份画布格', () => {
+    // 格子点不点得动（inert）只由 GenerationWorkspace 读 useRegionCoveredByModalInputLayer 写（12-17 #2036）；夹具手写一个
+    // .workbench-generation__canvas 再直接渲染灯箱，灯箱盖着时格子永远点得动，走查量到的是夹具，不是产品（agent-panel-mechanics 12-17 夜跑红）。
+    const cellLayers = Object.entries(LAYER_HOSTS).filter(([, scope]) => scope === 'canvas-cell').map(([file]) => file.replace(/\.tsx?$/, ''))
+    const fixtures = fixtureSources(new URL('../../tests/ux/fixtures/', import.meta.url), 'tests/ux/fixtures')
+    expect(cellLayers.length).toBeGreaterThan(0)
+    expect(fixtures.length).toBeGreaterThan(0)
+    const bypassing = fixtures.filter((entry) => {
+      const modules = importedModules(entry)
+      return cellLayers.some((layer) => modules.has(layer)) && !modules.has('src/workbench/generation/GenerationWorkspace')
+    }).map(({ rel }) => rel)
+    expect(bypassing, '夹具里渲染了只盖画布格的灯箱却没挂 GenerationWorkspace：挂真宿主，删手写的画布格').toEqual([])
+  })
+
   it('NOT_A_LAYER 没有过期：文件还长得像模态，也没有其实已经登记', () => {
     const stale = Object.keys(NOT_A_LAYER).filter((file) => {
       const entry = SOURCES.find((candidate) => candidate.rel === file)
@@ -240,7 +276,7 @@ const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: strin
   'src/workbench/generationCanvas/components/ScreenshotCropOverlay.tsx': { role: 'boundary', why: '灯箱自己的 Esc：画布宿主活动且自己在最上面才接' },
   'src/workbench/generationCanvas/components/canvasDropActiveFlag.ts': { role: 'state', why: '记拖放进行中，不执行命令' },
   'src/workbench/generationCanvas/components/useCanvasContextNodeMenu.ts': { role: 'state', why: '指针被系统取消时清掉待开的菜单状态' },
-  'src/workbench/generationCanvas/nodes/InlineParameterBar.tsx': { role: 'boundary', why: '参数面板的外点和 Esc' },
+  'src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts': { role: 'boundary', why: '参数面板的外点和 Esc' },
   'src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx': { role: 'boundary', why: '灯箱自己的 Esc 和方向键：画布宿主活动且自己在最上面才接' },
   'src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx': { role: 'boundary', why: '灯箱自己的 Esc：画布宿主活动且自己在最上面才接' },
   'src/workbench/onboarding/HandbookPanel.tsx': { role: 'own-layer', why: '手册自己的 Esc' },
@@ -286,5 +322,49 @@ describe('模态输入层普查：全局键盘、粘贴、指针监听', () => {
       return declares
     }).map(({ rel }) => rel)
     expect(fakes).toEqual([])
+  })
+})
+
+/**
+ * 「点不点得动」（inert）只写在 JSX 上，由渲染算出来（2026-12-17）。
+ * 旧案：大图灯箱打开时把画布格每个孩子 `child.inert = true`、关闭时写回打开那一刻的旧值；从列表开、在画布关，
+ * 写回的是「列表开着」时的 true，画布看得见、整块点不动。命令式写 inert 就是第二个写入方，和 React 渲染各写各的。
+ * 判据按机制：赋值给 `.inert` / `['inert']`，或调 setAttribute / toggleAttribute / removeAttribute 改 'inert'。读它不算。
+ */
+function imperativeInertWrites(source: ts.SourceFile): string[] {
+  const hits: string[] = []
+  const isInertName = (node: ts.Expression): boolean => ts.isStringLiteralLike(node) && node.text === 'inert'
+  visit(source, (node) => {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      const left = node.left
+      if ((ts.isPropertyAccessExpression(left) && left.name.text === 'inert') || (ts.isElementAccessExpression(left) && isInertName(left.argumentExpression))) {
+        hits.push(node.getText(source).slice(0, 80))
+      }
+    }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+      && ['setAttribute', 'toggleAttribute', 'removeAttribute'].includes(node.expression.name.text)
+      && node.arguments[0] && isInertName(node.arguments[0])) {
+      hits.push(node.getText(source).slice(0, 80))
+    }
+  })
+  return hits
+}
+
+describe('模态输入层普查：inert 只由渲染写', () => {
+  const parse = (text: string) => ts.createSourceFile('fixture.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+
+  it('判据会红：灯箱那段命令式写法、改属性的几种写法都认得出', () => {
+    expect(imperativeInertWrites(parse('for (const child of Array.from(cell.children)) { previous.set(child, child.inert); child.inert = true }'))).toHaveLength(1)
+    expect(imperativeInertWrites(parse("for (const [child, inert] of previous) child.inert = inert; el['inert'] = false"))).toHaveLength(2)
+    expect(imperativeInertWrites(parse("el.setAttribute('inert', ''); el.toggleAttribute('inert', on); el.removeAttribute('inert')"))).toHaveLength(3)
+  })
+
+  it('判据不误伤：JSX 上的 inert 和只读它都放行', () => {
+    expect(imperativeInertWrites(parse('const a = <div inert={listOpen} />; const b = <div inert={covered} data-x />; const c = el.inert; const d = el.closest("[inert]")'))).toEqual([])
+  })
+
+  it('生产代码里没有命令式写 inert 的地方', () => {
+    const writes = SOURCES.flatMap((entry) => imperativeInertWrites(entry.source).map((hit) => `${entry.rel}: ${hit}`))
+    expect(writes, '谁该点不动由宿主在渲染里算（画布格见 GenerationWorkspace + useRegionCoveredByModalInputLayer），别在事件或 effect 里改 inert').toEqual([])
   })
 })

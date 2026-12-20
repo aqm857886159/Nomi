@@ -1,0 +1,183 @@
+{
+  "script": "scripts/eval-strict-sampling-r13.ts",
+  "tier": "batch",
+  "countsAsR13RealModel": true,
+  "providerId": "apimart",
+  "modelId": "gpt-6-luna",
+  "recordedAt": "2026-12-18T19:20:29.132Z",
+  "totalScenarios": 6,
+  "totalRequests": 12,
+  "toolWriteCorrect": "6/6",
+  "turnSuccess": "6/6",
+  "passed": true,
+  "results": [
+    {
+      "id": "search_library",
+      "countsAsR13RealModel": true,
+      "requestCount": 2,
+      "status": 200,
+      "statuses": [
+        200,
+        200
+      ],
+      "path": "/v1/responses",
+      "strictPatternToolCount": 11,
+      "strictPatternToolNames": [
+        "check_job",
+        "search_library",
+        "write_script",
+        "make_artifact",
+        "write_node_text",
+        "undo",
+        "export_video",
+        "cancel_job",
+        "save_skill",
+        "start_model_setup",
+        "ask_user"
+      ],
+      "replayed": true,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true
+    },
+    {
+      "id": "write_script",
+      "countsAsR13RealModel": true,
+      "requestCount": 2,
+      "status": 200,
+      "statuses": [
+        200,
+        200
+      ],
+      "path": "/v1/responses",
+      "strictPatternToolCount": 11,
+      "strictPatternToolNames": [
+        "check_job",
+        "search_library",
+        "write_script",
+        "make_artifact",
+        "write_node_text",
+        "undo",
+        "export_video",
+        "cancel_job",
+        "save_skill",
+        "start_model_setup",
+        "ask_user"
+      ],
+      "replayed": true,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true
+    },
+    {
+      "id": "make_artifact",
+      "countsAsR13RealModel": true,
+      "requestCount": 2,
+      "status": 200,
+      "statuses": [
+        200,
+        200
+      ],
+      "path": "/v1/responses",
+      "strictPatternToolCount": 11,
+      "strictPatternToolNames": [
+        "check_job",
+        "search_library",
+        "write_script",
+        "make_artifact",
+        "write_node_text",
+        "undo",
+        "export_video",
+        "cancel_job",
+        "save_skill",
+        "start_model_setup",
+        "ask_user"
+      ],
+      "replayed": true,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true
+    },
+    {
+      "id": "export_video",
+      "countsAsR13RealModel": true,
+      "requestCount": 2,
+      "status": 200,
+      "statuses": [
+        200,
+        200
+      ],
+      "path": "/v1/responses",
+      "strictPatternToolCount": 11,
+      "strictPatternToolNames": [
+        "check_job",
+        "search_library",
+        "write_script",
+        "make_artifact",
+        "write_node_text",
+        "undo",
+        "export_video",
+        "cancel_job",
+        "save_skill",
+        "start_model_setup",
+        "ask_user"
+      ],
+      "replayed": true,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true
+    },
+    {
+      "id": "save_skill",
+      "countsAsR13RealModel": true,
+      "requestCount": 2,
+      "status": 200,
+      "statuses": [
+        200,
+        200
+      ],
+      "path": "/v1/responses",
+      "strictPatternToolCount": 11,
+      "strictPatternToolNames": [
+        "check_job",
+        "search_library",
+        "write_script",
+        "make_artifact",
+        "write_node_text",
+        "undo",
+        "export_video",
+        "cancel_job",
+        "save_skill",
+        "start_model_setup",
+        "ask_user"
+      ],
+      "replayed": true,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true
+    },
+    {
+      "id": "ask_user",
+      "countsAsR13RealModel": true,
+      "requestCount": 2,
+      "status": 200,
+      "statuses": [
+        200,
+        200
+      ],
+      "path": "/v1/responses",
+      "strictPatternToolCount": 11,
+      "strictPatternToolNames": [
+        "check_job",
+        "search_library",
+        "write_script",
+        "make_artifact",
+        "write_node_text",
+        "undo",
+        "export_video",
+        "cancel_job",
+        "save_skill",
+        "start_model_setup",
+        "ask_user"
+      ],
+      "replayed": true,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true
+    }
+  ]
+}

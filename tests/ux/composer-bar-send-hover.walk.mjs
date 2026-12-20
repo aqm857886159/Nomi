@@ -16,7 +16,7 @@
 // 分镜行的带字发送键没有约价、也不接共用提示（原生 title），没有弹出的提示可读；这里不判它，报告里照实写。
 // 免费：APIMart 地址经测试出网重定向指到本机回环假服务，非 GET 一律 405，不产出媒体、不花钱。
 // 用法：先 pnpm run build；NOMI_TEST_NETWORK_GUARD=1 node tests/ux/composer-bar-send-hover.walk.mjs
-//   NOMI_SEND_HOVER_EVIDENCE=<目录> 截图和报告目录（缺省 .tmp/send-hover-goals）；NOMI_SEND_HOVER_LOCALE=en|zh-CN 只跑一种语言。
+//   --out <目录> 截图和报告目录（--out 点名的，不给就在系统临时区新建 nomi-walk-*）；NOMI_SEND_HOVER_LOCALE=en|zh-CN 只跑一种语言。
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -28,16 +28,19 @@ import { launchNomiApp, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { badBreaks } from './_sentenceBreaks.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const output = path.resolve(process.env.NOMI_SEND_HOVER_EVIDENCE || '.tmp/send-hover-goals')
-fs.mkdirSync(output, { recursive: true })
+const { formatSendCostVendorName } = tsxRequire('../../src/workbench/generationCanvas/spend/sendCostFormat.ts', import.meta.url)
+
+const output = walkEvidenceDir()
 const only = process.env.NOMI_SEND_HOVER_LOCALE
 const LOCALES = only ? [only] : ['zh-CN', 'en']
 // 价读入仓的带日期快照（和主进程同一份文件），不联网：假服务只在，为的是数「价目端点 0 次」。
 const snapshot = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
-const FIVE_SECONDS_USD = snapshot.models['seedance-2.0-mini'].usdPerUnit['720p'] * 5
+const FIVE_SECONDS_USD = snapshot.models['seedance-2.0-mini'].unitRates['720p'] * 5
 const calls = []
 const server = http.createServer((req, res) => {
   const target = new URL(req.url, 'http://127.0.0.1')
@@ -98,11 +101,15 @@ const readTip = tip => tip.evaluate(el => {
 const readSummaryFit = composer => composer.evaluate(owner => {
   const footer = owner.querySelector('[data-node-composer-footer]')
   const bar = footer.querySelector('[data-bar-segment="model-params"] > *')
-  const last = [...bar.querySelectorAll('[data-yield-item]')].at(-1)
+  // 读法（2026-12-20，D-1220-bar-wrap-full-name）：摘要挪出身份段、进了后半组。让位件 = 身份段里的 + 段外摘要槽里的；出界和叶子余量按件所在那一格量
+  //   （段内按参数条，段外摘要按它的槽）。旧结构摘要槽在参数条里，这几行读出的数和旧读法相同；判据没动。
+  const items = [...bar.querySelectorAll('[data-yield-item]'), ...[...footer.querySelectorAll('[data-parameter-summary-slot] [data-yield-item]')].filter((el) => !bar.contains(el))]
+  const edgeOf = (el) => (bar.contains(el) ? bar : el.closest('[data-parameter-summary-slot]')).getBoundingClientRect().right
+  const last = items.at(-1)
   const summary = footer.querySelector('[data-parameter-summary]')
   const sel = [...bar.querySelectorAll('button[aria-haspopup="listbox"]')]
-  const slack = bar.getBoundingClientRect().right - last.getBoundingClientRect().right
-  const base = { row: footer.getBoundingClientRect().width, slack, mode: sel[1]?.textContent.trim() ?? '', summary: summary?.textContent.trim() ?? '', title: summary?.title ?? '', html: summary?.outerHTML.slice(0, 400) ?? '' }
+  const slack = edgeOf(last) - last.getBoundingClientRect().right
+  const base = { row: footer.getBoundingClientRect().width, slack, wrapped: footer.hasAttribute('data-node-composer-footer-wrapped'), mode: sel[1]?.textContent.trim() ?? '', summary: summary?.textContent.trim() ?? '', title: summary?.title ?? '', html: summary?.outerHTML.slice(0, 400) ?? '' }
   if (!summary || base.summary === '') return { ...base, next: null, hidden: true }
   const parts = base.title.split(' · ')
   const candidates = parts.map((_, i) => parts.slice(parts.length - 1 - i).join(' · '))
@@ -191,6 +198,7 @@ try {
       // 量具坏了不能当判决：现在的字量出来和屏上摘要差超过 0.5px，记加载红。
       if (fit.calibration !== undefined && Math.abs(fit.calibration) > .5) throw new Error(`summary probe is off by ${fit.calibration}px; cannot judge: ${fit.html}`)
       const g6Problems = []
+      if (fit.wrapped) g6Problems.push('the bar wrapped onto two rows at the default 600 width (wide windows must stay one row; the one-row slack reading does not apply)')
       if (fit.hidden) g6Problems.push('the parameter summary is hidden (empty) at the default width although values are set: the full value always fits somewhere')
       if (fit.notACandidate) g6Problems.push(`summary text "${fit.summary}" is not a tail of its own full value "${fit.title}"`)
       if (fit.title !== '16:9 · 720p · 5s') g6Problems.push(`full value is "${fit.title}", expected "16:9 · 720p · 5s" (5 s, 720p set by the walk)`)
@@ -202,7 +210,7 @@ try {
       // —— G7 悬停提示 ——
       const asOf = uiTextWith(locale, 'generationCommon.composer.sendCost.asOf', {
         date: new Date(`${snapshot.asOf}T00:00:00Z`).toLocaleDateString(locale, { month: 'long', day: 'numeric', timeZone: 'UTC' }) })
-      const expected = `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(FIVE_SECONDS_USD), usd: `$${Math.round(FIVE_SECONDS_USD * 1000) / 1000}` })} ${asOf}`
+      const expected = `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimate', { value: credits(FIVE_SECONDS_USD), usd: `$${Math.round(FIVE_SECONDS_USD * 1000) / 1000}`, vendor: formatSendCostVendorName('APIMart', locale) })} ${asOf}`
       await send.hover()
       const tip = win.locator('[data-send-cost-hover]').first()
       const problems = []

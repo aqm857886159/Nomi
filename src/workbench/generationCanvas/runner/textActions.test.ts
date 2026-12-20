@@ -301,11 +301,21 @@ describe('generateText — 「停止」真的掐断流', () => {
         opts.signal?.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true })
       })
     }
-    const running = generateText(node, { projectTarget, onTextDelta: () => {}, runTextStream: streamRun })
+    // 和运行控制器一样：先立这次的运行记录、排队那一报就声明文本的停的路，进度按这次的号原样落进 store——停止钮读的就是这份。
+    const runId = useGenerationCanvasStore.getState().appendNodeRun(node.id, { status: 'running' }).id
+    useGenerationCanvasStore.getState().setNodeProgress(node.id, { runId, cancel: { via: 'text-stream' } })
+    const running = generateText(node, {
+      projectTarget, onTextDelta: () => {}, runTextStream: streamRun,
+      onProgress: (progress) => useGenerationCanvasStore.getState().setNodeProgress(node.id, { ...progress, runId }),
+    })
     const outcome = running.then(() => 'resolved', (error: unknown) => error)
     await vi.waitFor(() => expect(seenSignal).toBeDefined())
     const { requestTaskCancel, clearTaskCancel } = await import('./localTaskControl')
-    requestTaskCancel({ id: node.id }, () => {})
+    const { taskCancelRoute } = await import('../model/taskCancelRoute')
+    const live = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)!
+    // 流开着、写了一半，停的路还在（运行器没有半路收回它）。
+    expect(taskCancelRoute(live)).toEqual({ via: 'text-stream' })
+    requestTaskCancel(live, () => {})
     const error = await outcome
     clearTaskCancel(node.id)
     expect(seenSignal?.aborted).toBe(true)

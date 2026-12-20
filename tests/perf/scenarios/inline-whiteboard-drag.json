@@ -17,5 +17,6 @@
     "date": "2026-10-11",
     "commit": "696bf56ae5",
     "noisy": true
-  }
+  },
+  "needsRealMedia": "量最坏口径：本机登记的 3840x2160 真素材（NOMI_REAL_MEDIA_DIR），不进仓库；换成仓库自带的 640x360 就量不到它要量的东西"
 }

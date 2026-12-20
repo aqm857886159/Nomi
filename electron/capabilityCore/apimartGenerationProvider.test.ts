@@ -1,4 +1,5 @@
 import { createGenerationRuntimeAdapter } from "./generationRuntimeAdapter";
+import { deriveWireIdempotencyKey, bindIdempotencyKey as bindWire } from "../shared/generationIdempotencyKey";
 import { withPaidReceiptWriter, type PaidSubmissionReceipt } from "../productionRun/paidSubmissionReceipt";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CatalogGenerationProviderError, createCatalogGenerationProvider as createProvider } from "./apimartGenerationProvider";
@@ -406,7 +407,7 @@ describe("catalog operation declarations", () => {
       await withPaidReceiptWriter(receipt => receipts.push(receipt), () =>
         provider.submit(provider.buildRequest(prepare()), " bound "));
       expect(calls).toHaveLength(2);
-      expect(calls[0]).toMatchObject({ headers: { "idempotency-key": "bound" }, body: '{"prompt":"a red paper crane"}' });
+      expect(calls[0]).toMatchObject({ headers: { "idempotency-key": deriveWireIdempotencyKey(bindWire("bound")) }, body: '{"prompt":"a red paper crane"}' });
       expect(calls[1]).toEqual(calls[0]);
       expect(receipts).toMatchObject([{ taskId: "remote", idempotencyKey: "bound" }]);
     });
@@ -422,7 +423,7 @@ describe("catalog operation declarations", () => {
       await expect(provider.submitWithContext(body, "", request)).rejects.toMatchObject({
         cause: { structured: { httpStatus: 409, retryable: false } },
       });
-      expect(calls).toMatchObject([{ headers: { "x-request-identity": request.idempotencyKey } }]);
+      expect(calls).toMatchObject([{ headers: { "x-request-identity": deriveWireIdempotencyKey(bindWire(request.idempotencyKey)) } }]);
       expect(calls[0].headers).not.toHaveProperty("idempotency-key");
     });
   });
@@ -450,7 +451,7 @@ describe("catalog operation declarations", () => {
       provider.submit(provider.buildRequest(prepare()), "paid-identity"));
     const bound = receipts[0].idempotencyKey;
     expect(bound).toBe("paid-identity");
-    for (const [, init] of fetchImpl.mock.calls) expect(new Headers(init?.headers).get("Idempotency-Key")).toBe(bound);
+    for (const [, init] of fetchImpl.mock.calls) expect(new Headers(init?.headers).get("Idempotency-Key")).toBe(deriveWireIdempotencyKey(bindWire(String(bound))));
     await expect(provider.cancel!("remote")).resolves.toMatchObject({ disposition: "confirmed" });
     const restarted = makeProvider(catalog, fetchImpl);
     await expect(restarted.cancel!("remote", { acceptance: receipts[0] })).resolves.toMatchObject({ disposition: "confirmed" });

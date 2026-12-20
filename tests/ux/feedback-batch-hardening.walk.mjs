@@ -8,11 +8,11 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { findCanvasBlankPoint, findEdgeHitPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { canvasAddBar, canvasSetZoomPercent, createBlankProject, leaveProjectIfOpen, switchWorkspace, openRailDrawer } from './_shell.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const outDir = assertOutsideRepo(makeTempDir('nomi-feedback-batch-shots-'))
+const outDir = walkEvidenceDir({ checkouts: [repoRoot] })
 process.env.EVIDENCE_DIR = outDir
 const fixtureDir = makeTempDir('nomi-feedback-batch-profile-')
 const settingsDir = path.join(fixtureDir, 'settings')

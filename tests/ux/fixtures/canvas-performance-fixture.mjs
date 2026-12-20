@@ -11,7 +11,7 @@ const require = createRequire(import.meta.url)
 const bundledFfmpegPath = require('ffmpeg-static')
 const fixtureDir = path.dirname(fileURLToPath(import.meta.url))
 const snapshotPath = path.join(fixtureDir, 'perf-heavy.project.json')
-const DEFAULT_ASSET_CACHE = path.join(os.tmpdir(), 'nomi-canvas-performance-assets-v2')
+const DEFAULT_ASSET_CACHE = path.join(os.tmpdir(), 'nomi-canvas-performance-assets-v3')
 
 export const CANVAS_PERF_SCALES = Object.freeze({
   empty: { imageCount: 0, videoCount: 0, edgeCount: 0, clipCount: 0 },
@@ -154,7 +154,7 @@ function ensureSyntheticAssets(projectRoot) {
         '-f', 'lavfi',
         '-i', `testsrc2=size=${asset.width}x${asset.height}:rate=24`,
         '-vf', `drawbox=x=0:y=0:w=iw:h=ih:color=${asset.color}@0.20:t=fill`,
-        '-t', '2',
+        '-t', '3',
         '-an',
         '-c:v', 'libx264',
         '-preset', 'ultrafast',

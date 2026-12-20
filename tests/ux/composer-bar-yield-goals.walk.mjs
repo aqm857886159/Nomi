@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { openDesignLabScreen } from './uiDriverLab.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const out = path.resolve(process.env.SHOTS_DIR || '.tmp/bar-yield-goals')
-fs.mkdirSync(out, { recursive: true })
+const out = walkEvidenceDir()
 const surface = {}, results = [], errors = []
 const settle = p => p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))))
 const shape = f => JSON.stringify([f.model, f.modelClipped, f.mode, f.summary, f.send])
@@ -13,7 +13,10 @@ const read = p => p.evaluate(() => {
   const root = document.querySelector('[data-yield-history]')
   const footer = root.querySelector('[data-node-composer-footer]')
   const bar = footer.querySelector('[data-bar-segment="model-params"] > *')
-  const items = [...bar.querySelectorAll('[data-yield-item]')]
+  // 读法（2026-12-20，D-1220-bar-wrap-full-name）：摘要挪出身份段、进了后半组。让位件 = 身份段里的 + 段外摘要槽里的；出界和叶子余量按件所在那一格量
+  //   （段内按参数条，段外摘要按它的槽）。旧结构摘要槽在参数条里，这几行读出的数和旧读法相同；判据没动。
+  const items = [...bar.querySelectorAll('[data-yield-item]'), ...[...footer.querySelectorAll('[data-parameter-summary-slot] [data-yield-item]')].filter((el) => !bar.contains(el))]
+  const edgeOf = (el) => (bar.contains(el) ? bar : el.closest('[data-parameter-summary-slot]')).getBoundingClientRect().right
   const selects = [...bar.querySelectorAll('button[aria-haspopup="listbox"]')]
   const model = selects[0], mode = selects[1]
   const summary = footer.querySelector('[data-parameter-summary]')
@@ -38,7 +41,9 @@ const read = p => p.evaluate(() => {
     model: model?.textContent.trim() || '', modelClipped: clipped(model),
     mode: mode?.textContent.trim() || '', summary: summary?.textContent.trim() || '', full: summary?.title || '',
     send: send?.textContent.trim() || '',
-    slack: bar.getBoundingClientRect().right - items.at(-1).getBoundingClientRect().right,
+    slack: edgeOf(items.at(-1)) - items.at(-1).getBoundingClientRect().right,
+    // 叶子余量是一行的读法；折成两行的样子由 composer-bar-wrap-goals 判，这里出现就红（见扫宽后的断言），不让余量读成 0 空绿。
+    wrapped: footer.hasAttribute('data-node-composer-footer-wrapped'),
     counts, dropdowns: document.querySelectorAll('[data-nomi-select-dropdown]').length,
     selects: [...document.querySelectorAll('button[aria-haspopup="listbox"]')].filter(visible).length,
   }
@@ -97,8 +102,10 @@ try {
     await check('G3', label, async () => {
       const transitions = []
       let previous = await width(400), previousWidth = 400
+      const wrappedAt = previous.wrapped ? [400] : []
       for (let w = 408; w <= 1200; w += 8) {
         const next = await width(w)
+        if (next.wrapped) wrappedAt.push(w)
         let start = previous, startWidth = previousWidth
         // 一档采样里可能有多个换点，逐个找最早变样子的宽，不漏掉窄档。
         while (shape(start) !== shape(next)) {
@@ -118,6 +125,8 @@ try {
         }
         previous = next; previousWidth = w
       }
+      // 余量是一行的读法：这条夹具在 400–1200 不该折行；真折了就红（逐行余量另判），不让 0 余量空绿。
+      assert.deepEqual([...wrappedAt, ...transitions.filter(({ narrower, tight }) => narrower.wrapped || tight.wrapped).map(({ low }) => low)], [], 'samples wrapped onto two rows; the one-row leaf slack reading does not apply there')
       // 模型名自然解除裁切不算恢复了被藏的值；本夹具必须覆盖至少一次字的恢复。
       assert.ok(transitions.some(({ narrower, tight }) => ['mode', 'summary', 'send'].some(key => narrower[key] !== tight[key])), '400–1200 never restores a mode, summary value or send label; model unclipping alone cannot prove minimal yielding')
       return transitions

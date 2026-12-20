@@ -39,6 +39,7 @@ import { syncCanvasNodeProjection } from './canvasNodeProjectionSync'
 import { ProjectOpenFlowProbe } from '../../project/projectOpenFlowProbe'
 import { CanvasPickModeDim } from '../components/CanvasPickModeLayer'
 import { CANVAS_LAYER_CSS_VARS } from './canvasLayerOrder'
+import { reportCanvasKernelError, useCanvasKernelAriaLabels } from './canvasKernelProps'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { selectSelectedContactSheetCount } from '../components/useCanvasGroupActions'
@@ -250,9 +251,14 @@ export function GenerationCanvasReactFlowViewport({
   // 翻译成内核开关的那一步住在 canvasViewportGestureProps（真值表仍归 resolveWheelIntent）。
   const wheelGestures = canvasWheelGestureProps(useCanvasGestureScheme())
   const occlusion = useCanvasChromeOcclusionController()
+  const kernelAriaLabels = useCanvasKernelAriaLabels()
   return (
     <ReactFlow
           style={CANVAS_LAYER_CSS_VARS}
+          // 内核报错进渲染层日志主人、读屏文案跟界面语言走（canvasKernelProps.ts）。
+          // 光暗不传 forceColorMode：13.1.0 内核按 <html data-theme> 跟随主题主人 applyNomiColorScheme（登记 upstream-default）。
+          onError={reportCanvasKernelError}
+          ariaLabelConfig={kernelAriaLabels}
           defaultNodes={flowNodes}
           edges={flowEdges}
           nodeTypes={nodeTypes}

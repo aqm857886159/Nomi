@@ -272,8 +272,8 @@ export function RetiredFailureAfterStage({ caseId, locale = 'zh-CN', nodeWidth, 
 }
 
 /** 设置页取景宽 = 设置弹窗内容区（同 settingsLabKit.SETTINGS_CELL_WIDTH）。 */
-export const RETIRED_SETTINGS_WIDTH = 516
-export const RETIRED_SETTINGS_HEIGHT = 360
+const RETIRED_SETTINGS_WIDTH = 516
+const RETIRED_SETTINGS_HEIGHT = 360
 
 const SETTINGS_MODELS: readonly ModelCatalogModelDto[] = [
   ...labCatalogRows(APIMART_IMAGE_LAB_ROWS, 'image'),

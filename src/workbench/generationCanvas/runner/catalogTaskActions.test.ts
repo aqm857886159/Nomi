@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   buildCatalogTaskRequest,
+  normalizeCatalogTaskResults,
+  runCatalogGenerationTask,
+} from './catalogTaskActions'
+import {
   isRateLimitedPollError,
   isSlowLaneBackend,
   nextPollDelayMs,
-  normalizeCatalogTaskResults,
   resolvePollBudget,
   resolvePollIntervalMs,
-  runCatalogGenerationTask,
-} from './catalogTaskActions'
+} from './catalogTaskPolling'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { resolveTaskKind } from './catalogTaskResolve'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
@@ -604,7 +606,7 @@ describe('runCatalogGenerationTask — 轮询硬超时抛 RecoverableTimeoutErro
       fetchTaskResult: async () => ({ vendor: 'asyncv', result: { id: 'up-task-9', kind: 'text_to_video' as const, status: 'queued' as const, assets: [], raw: {} } }),
       pollIntervalMs: 1,
       pollTimeoutMs: 4,
-      onProgress: (p) => { if (p.phase) phases.push(p.phase) },
+      onProgress: (p) => { if (p.heartbeat) phases.push(p.heartbeat.phase) },
     }).catch((e) => e)
     await vi.advanceTimersByTimeAsync(6)
     const error = await pending

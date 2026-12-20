@@ -18,19 +18,21 @@ import { useSpendConfirmStore } from '../spend/spendConfirm'
 import { requestTaskCancel } from './localTaskControl'
 import { classifyGenerationError } from '../../observability/classifyError'
 import { matchNomiErrorCode, RETRIEVAL_UNAVAILABLE_MESSAGE } from '../../../../electron/shared/nomiErrorCodes'
-import { semanticCanvasNodeSnapshotFromGraph } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import { semanticCanvasNodeSnapshotFromGraph, type CanvasScopeStamp } from '../../../../electron/shared/canvas/canvasNodeScopeSnapshot'
+import { readCanvasScopeStamp } from '../store/canvasGuards'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { WorkbenchProjectRecordV1 } from '../../project/projectRecordSchema'
 import type { TaskRequestDto, TaskResultDto } from '../../api/taskApi'
 
 /** 主进程那一侧（单镜 Run）的假样子：交 = (vendor, request)，查 = (taskId, taskKind)。 */
-type SubmitInput = { projectId: string; nodeId: string; runRecordId: string; vendor: string; request: TaskRequestDto; scopeSnapshot?: string }
+type SubmitInput = Parameters<typeof import('../../api/taskApi').submitCanvasShotRun>[0]
 
 const calls = vi.hoisted(() => ({
   disk: new Map<string, unknown>(),
-  mint: vi.fn(),
+  directTask: vi.fn(),
   runTask: vi.fn(),
   submitScopeSnapshots: [] as Array<string | undefined>,
+  submitScopeStamps: [] as Array<CanvasScopeStamp | undefined>,
   fetchResult: vi.fn(),
   release: vi.fn(),
   confirm: vi.fn(),
@@ -46,9 +48,10 @@ vi.mock('../../library/localProjectStore', () => ({
 vi.mock('../../api/taskApi', async (original) => ({
   ...await original<typeof import('../../api/taskApi')>(),
   canvasResendDecide: (input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: vi.fn(async () => []),
-  mintSpendGrant: calls.mint,
+  runWorkbenchTaskByVendor: calls.directTask,
   submitCanvasShotRun: (input: SubmitInput) => {
     calls.submitScopeSnapshots.push(input.scopeSnapshot)
+    calls.submitScopeStamps.push(input.scopeStamp)
     return calls.runTask(input.vendor, { ...input.request, extras: { ...input.request.extras, runRecordId: input.runRecordId } }, input.projectId)
   },
   pollCanvasShotRun: async (input: { projectId: string; runRecordId: string }) => {
@@ -80,9 +83,10 @@ function structuredIpcError(structured: Record<string, unknown>, message: string
 let session: ProjectSessionTestHarness
 beforeEach(async () => {
   calls.disk.clear()
-  calls.mint.mockReset().mockImplementation(async () => `grant-${calls.mint.mock.calls.length}`)
+  calls.directTask.mockReset()
   calls.runTask.mockReset()
   calls.submitScopeSnapshots.length = 0
+  calls.submitScopeStamps.length = 0
   calls.fetchResult.mockReset()
   calls.release.mockReset().mockResolvedValue(undefined)
   calls.confirm.mockReset().mockResolvedValue(true)
@@ -107,7 +111,12 @@ const submitted = (index: number) => calls.runTask.mock.calls[index]?.[1] as Tas
 describe('画布单节点 ↑ —— 用户看得见的样子', () => {
   it('用户点 ↑：不弹卡，只发一笔，结果落在节点上，任务队列记成功', async () => {
     const id = addImageNode()
-    calls.runTask.mockImplementation(async (_vendor: string, request: TaskRequestDto) => succeeded(request))
+    const before = readCanvasScopeStamp()
+    let atSubmit: CanvasScopeStamp | undefined
+    calls.runTask.mockImplementation(async (_vendor: string, request: TaskRequestDto) => {
+      atSubmit = readCanvasScopeStamp()
+      return succeeded(request)
+    })
 
     await expect(confirmAndRunNode(id, { initiator: 'user' })).resolves.toBe('started')
 
@@ -117,7 +126,7 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     expect(vendor).toBe('acme')
     expect(projectId).toBe('project-a')
     // 收敛后：不再铸令牌——批准就是这一下点击，记在主进程的单镜 Run 里。
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(request.extras).toMatchObject({ nodeId: id })
     expect(request.extras?.grantId).toBeUndefined()
     // 同一次意图 = 节点这一次的运行记录号：幂等键与单镜 Run 号都认它（重试不二次下单靠它）。
@@ -126,6 +135,9 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     // 派发必须携带发起那一刻渲染层 store 算出的语义范围快照（与主进程共核），不靠主进程读盘重算。
     const expectedSnapshot = semanticCanvasNodeSnapshotFromGraph(useGenerationCanvasStore.getState(), id)
     expect(calls.submitScopeSnapshots[0]).toBe(expectedSnapshot)
+    expect(calls.submitScopeStamps[0]?.epoch).toBe(before.epoch)
+    expect(calls.submitScopeStamps[0]?.seq).toBeGreaterThanOrEqual(before.seq)
+    expect(calls.submitScopeStamps[0]?.seq).toBeLessThanOrEqual(atSubmit!.seq)
     const node = nodeOf(id)
     expect(node.status).toBe('success')
     expect(node.result).toMatchObject({ type: 'image', url: LOCAL_URL })
@@ -168,7 +180,7 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     useGenerationCanvasStore.getState().updateNode(id, { prompt: 'a blue cube' })
     await confirmAndRunNode(id, { initiator: 'user' })
 
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(calls.runTask).toHaveBeenCalledTimes(2)
     // 再点一次 = 新的一次运行、新的单镜 Run。
     expect(submitted(1).extras?.runRecordId).not.toBe(submitted(0).extras?.runRecordId)
@@ -220,22 +232,24 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     expect(nodeOf(id).result).toBeUndefined()
   })
 
-  it('等结果时用户点停：节点回空闲，任务队列记取消，不再查结果，结果不落', async () => {
+  // 2026-12-18 改钉（docs/plan/2026-12-18-progress-by-source.md ★1c/★4）：停止钮由这次运行声明的停的路推出。
+  // 这家只能轮询的云端供应商停不下上游（停了钱照花、上游照跑），main 上画布和任务中心本来就不给它停止钮；
+  // 以前这两条测试是在产品里没有入口的地方直接调停止。现在钉的是「没声明 → 点了不动作，这次运行照常走完」。
+  it('等结果时对没声明停的路的云端运行点停：不动作，结果照常落，任务队列记成功', async () => {
     const id = addImageNode()
+    const present = vi.fn()
     calls.runTask.mockImplementation(async (_vendor: string, request: TaskRequestDto) => ({ id: 'task-async', kind: request.kind, status: 'queued', assets: [], raw: {} }))
     calls.fetchResult.mockImplementation(async (input: { taskId: string; taskKind: TaskRequestDto['kind'] }) => {
-      requestTaskCancel(nodeOf(id), () => undefined)
+      requestTaskCancel(nodeOf(id), present)
       return { vendor: 'acme', result: succeeded({ kind: input.taskKind }, input.taskId) }
     })
 
     await confirmAndRunNode(id, { initiator: 'user' })
 
+    expect(present).not.toHaveBeenCalled()
     expect(calls.fetchResult).toHaveBeenCalledOnce()
-    expect(nodeOf(id).status).toBe('idle')
-    expect(nodeOf(id).result).toBeUndefined()
-    expect(queueOf(id).map((entry) => entry.state)).toEqual(['cancelled'])
-    // 收敛后：渲染层不等了，那一笔交给主进程观察者收完（钱花了的结果照样进项目，节点不落）。
-    expect(calls.release).toHaveBeenCalledWith({ projectId: 'project-a', runRecordId: submitted(0).extras?.runRecordId })
+    expect(nodeOf(id)).toMatchObject({ status: 'success', result: { url: LOCAL_URL } })
+    expect(queueOf(id).map((entry) => entry.state)).toEqual(['success'])
   })
 
   it('查询连着失败、等够宽限：节点可找回，说这次失败的原因，交给主进程观察者接着查；不重发', async () => {
@@ -276,18 +290,24 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     }
   })
 
-  it('提交还在路上时用户点停：节点回空闲，不进轮询，任务队列记取消', async () => {
+  // 同上（2026-12-18 改钉）：图片运行拿到回执之前，产品里没有任何停的入口（没有回执就没有能停的路）。
+  it('提交还在路上时点停：没声明停的路，不动作，拿到回执后照常去查，结果照常落', async () => {
     const id = addImageNode()
+    const present = vi.fn()
     calls.runTask.mockImplementation(async (_vendor: string, request: TaskRequestDto) => {
-      requestTaskCancel(nodeOf(id), () => undefined)
+      requestTaskCancel(nodeOf(id), present)
       return { id: 'task-async', kind: request.kind, status: 'queued', assets: [], raw: {} }
     })
+    calls.fetchResult.mockImplementation(async (input: { taskId: string; taskKind: TaskRequestDto['kind'] }) => (
+      { vendor: 'acme', result: succeeded({ kind: input.taskKind }, input.taskId) }
+    ))
 
     await confirmAndRunNode(id, { initiator: 'user' })
 
-    expect(calls.fetchResult).not.toHaveBeenCalled()
-    expect(nodeOf(id).status).toBe('idle')
-    expect(queueOf(id).map((entry) => entry.state)).toEqual(['cancelled'])
+    expect(present).not.toHaveBeenCalled()
+    expect(calls.fetchResult).toHaveBeenCalledOnce()
+    expect(nodeOf(id)).toMatchObject({ status: 'success', result: { url: LOCAL_URL } })
+    expect(queueOf(id).map((entry) => entry.state)).toEqual(['success'])
   })
 
   it('原地重新生成：同一个节点、结果进版本历史，旧结果不丢', async () => {
@@ -299,7 +319,7 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     await expect(regenerateNodeInPlace(id, { initiator: 'user' })).resolves.toBe('started')
 
     expect(calls.confirm).not.toHaveBeenCalled()
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(submitted(1).extras?.nodeId).toBe(id)
     expect(useGenerationCanvasStore.getState().nodes).toHaveLength(1)
     // 派发必须携带发起那一刻渲染层 store 算出的语义范围快照（与主进程共核），不靠主进程读盘重算。
@@ -317,7 +337,7 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
     await expect(confirmAndRunNode(id, { initiator: 'agent' })).resolves.toBe('declined')
 
     expect(calls.confirm).toHaveBeenCalledOnce()
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(calls.runTask).not.toHaveBeenCalled()
     expect(nodeOf(id).status ?? 'idle').toBe('idle')
   })

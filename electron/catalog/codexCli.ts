@@ -105,7 +105,7 @@ export function candidateCodexBins(platform: NodeJS.Platform = process.platform,
   return [...codexInstallDirs(platform, home).map((dir) => path.join(dir, "codex")), "codex"];
 }
 
-export function resolveCodexBin(): string {
+function resolveCodexBin(): string {
   const override = (process.env.CODEX_BIN || "").trim();
   if (override && existsSync(override)) return override;
   for (const candidate of candidateCodexBins()) {

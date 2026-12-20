@@ -100,7 +100,7 @@ export async function runCustomCallTask(input: CustomCallDispatchInput): Promise
     readNomiLocalAsset,
     localizationOptions,
   );
-  await spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, parameters: request.extras }); // 付费守卫：本地资产/上传策略预检通过后才消费
+  await spendGate({ grantId, nodeId, projectId, vendorKey: vendor.key, modelKey: model.modelKey, request }); // 付费守卫：本地资产/上传策略预检通过后才消费
   traceVendorRequested(projectId, { runId: taskId, nodeId, recipe });
   const localized = await localizeForSend(
     request.extras,

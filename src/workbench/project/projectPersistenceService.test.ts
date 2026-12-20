@@ -12,6 +12,7 @@ import { openFixtureWorld } from '../../../tests/fixtures/readonlyOpenProjects'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readWorkspaceProject, saveWorkspaceProject } from '../../../electron/workspace/workspaceRepository'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { readCanvasScopeStamp } from '../generationCanvas/store/canvasGuards'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
 import { saveProjectRecord } from './projectRepository'
@@ -147,6 +148,21 @@ describe('v0.24.1 project persistence', () => {
     expect(readDisk().revision).toBe((original.revision ?? 0) + 1)
   })
 
+  it('persists the renderer stamp with its canvas and invalidates it on a direct disk edit', async () => {
+    const { original, readDisk } = await open('A')
+    const nodeId = canvas().nodes[0].id
+    const before = readCanvasScopeStamp()
+    canvas().updateNodePrompt(nodeId, 'renderer edit')
+    const captured = readCanvasScopeStamp()
+    expect(captured.epoch).toBe(before.epoch)
+    expect(captured.seq).toBeGreaterThan(before.seq)
+    await persistActiveWorkbenchProjectNow()
+    expect(readDisk().payload.generationCanvasScopeStamp).toEqual(captured)
+    await applyCanvasNodePatch({ projectId: original.id, nodeId, patch: { prompt: 'external edit' } })
+    expect(readDisk().payload.generationCanvasScopeStamp).toBeUndefined()
+    expect(readDisk().payload.generationCanvas.nodes[0].prompt).toBe('external edit')
+  })
+
   it('reopens a success written to a closed project after its first edit', async () => {
     const { original, readDisk, events, reopen } = await open('B')
     const live = canvas().nodes.find(node => node.status === 'recoverable')!
@@ -213,6 +229,13 @@ describe('v0.24.1 project persistence', () => {
     })
   })
 
+  const dragClipTo = (clip: { id: string; startFrame: number; endFrame: number }, start: number): void => {
+    const token = workbench().captureTimelineUndo()
+    workbench().dragTimelineClipTo(workbench().timeline, clip.id, start)
+    workbench().commitTimelineClipDrag([{ id: clip.id, startFrame: clip.startFrame, endFrame: clip.endFrame }], token)
+    workbench().timelineHistory.finishGesture(token)
+  }
+
   it('selects and seeks on A without a save, then persists one changed clip position', async () => {
     const { readDisk, save } = await open('A')
     const clip = workbench().timeline.tracks.flatMap(track => track.clips)[0]
@@ -220,12 +243,12 @@ describe('v0.24.1 project persistence', () => {
     const history = workbench().timelineHistory.entries.pastStates.length
     workbench().selectTimelineClip(clip.id)
     workbench().setTimelinePlayhead(clip.startFrame + 1)
-    workbench().moveTimelineClip(clip.id, clip.startFrame, { commit: true })
+    dragClipTo(clip, clip.startFrame)
     await persistActiveWorkbenchProjectNow()
     expect(workbench().persistRevision).toBe(revision)
     expect(workbench().timelineHistory.entries.pastStates).toHaveLength(history)
     expect(save).not.toHaveBeenCalled()
-    workbench().moveTimelineClip(clip.id, clip.startFrame + 5, { commit: true })
+    dragClipTo(clip, clip.startFrame + 5)
     await persistActiveWorkbenchProjectNow()
     expect(workbench().persistRevision).toBe(revision + 1)
     expect(save).toHaveBeenCalledOnce()

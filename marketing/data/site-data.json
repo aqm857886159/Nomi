@@ -179,7 +179,30 @@
           ]
         },
         "audio": true,
-        "variants": []
+        "variants": [],
+        "durationByVendor": {
+          "kie": {
+            "options": [
+              "3",
+              "5",
+              "10"
+            ]
+          },
+          "apimart": {
+            "min": 3,
+            "max": 15
+          },
+          "runninghub": {
+            "options": [
+              "3",
+              "4",
+              "5",
+              "6",
+              "8",
+              "10"
+            ]
+          }
+        }
       }
     },
     {
@@ -191,7 +214,8 @@
       "recognized": true,
       "archetypeIds": [
         "minimax-h3",
-        "minimax-h3-apimart"
+        "minimax-h3-apimart",
+        "minimax-h3-metaso"
       ],
       "family": "minimax",
       "identityGapWith": null,
@@ -214,6 +238,11 @@
         {
           "key": "runway",
           "name": "Runway Dev",
+          "authType": "bearer"
+        },
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
           "authType": "bearer"
         }
       ],
@@ -241,7 +270,10 @@
         },
         "resolutions": [
           "768P",
-          "2K"
+          "2K",
+          "480p",
+          "512p",
+          "1080p"
         ],
         "aspectRatios": [
           "16:9",
@@ -254,13 +286,119 @@
         ],
         "durationSeconds": {
           "min": 4,
-          "max": 15
+          "max": 30,
+          "options": [
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+            "11",
+            "12",
+            "13",
+            "14",
+            "15",
+            "16",
+            "17",
+            "18",
+            "19",
+            "20",
+            "21",
+            "22",
+            "23",
+            "24",
+            "25",
+            "26",
+            "27",
+            "28",
+            "29",
+            "30"
+          ]
         },
         "audio": true,
         "variants": [],
         "audioVendors": [
-          "apimart"
-        ]
+          "apimart",
+          "metaso"
+        ],
+        "durationByVendor": {
+          "kie": {
+            "min": 4,
+            "max": 15
+          },
+          "apimart": {
+            "min": 4,
+            "max": 15
+          },
+          "minimax": {
+            "min": 4,
+            "max": 15
+          },
+          "runway": {
+            "min": 4,
+            "max": 15
+          },
+          "metaso": {
+            "min": 4,
+            "max": 30,
+            "options": [
+              "4",
+              "5",
+              "6",
+              "7",
+              "8",
+              "9",
+              "10",
+              "11",
+              "12",
+              "13",
+              "14",
+              "15",
+              "16",
+              "17",
+              "18",
+              "19",
+              "20",
+              "21",
+              "22",
+              "23",
+              "24",
+              "25",
+              "26",
+              "27",
+              "28",
+              "29",
+              "30"
+            ]
+          }
+        },
+        "resolutionsByVendor": {
+          "kie": [
+            "768P",
+            "2K"
+          ],
+          "apimart": [
+            "2K",
+            "768P"
+          ],
+          "minimax": [
+            "768P",
+            "2K"
+          ],
+          "runway": [
+            "768P",
+            "2K"
+          ],
+          "metaso": [
+            "480p",
+            "512p",
+            "768P",
+            "1080p",
+            "2K"
+          ]
+        }
       }
     },
     {
@@ -274,7 +412,8 @@
         "seedance-2.5",
         "seedance-2.5-apimart",
         "volcengine-seedance-2-5",
-        "seedance-2.5-runway"
+        "seedance-2.5-runway",
+        "seedance-2.5-metaso"
       ],
       "family": "seedance",
       "identityGapWith": null,
@@ -303,6 +442,11 @@
           "key": "runway",
           "name": "Runway Dev",
           "authType": "bearer"
+        },
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
         }
       ],
       "facts": {
@@ -319,7 +463,8 @@
           "首尾帧",
           "全能参考",
           "视频编辑",
-          "视频续写"
+          "视频续写",
+          "多模态参考"
         ],
         "references": {
           "first_frame": 1,
@@ -348,7 +493,44 @@
           "max": 30
         },
         "audio": true,
-        "variants": []
+        "variants": [],
+        "audioVendors": [
+          "kie",
+          "apimart",
+          "volcengine",
+          "fal",
+          "runway"
+        ],
+        "resolutionsByVendor": {
+          "kie": [
+            "480p",
+            "720p"
+          ],
+          "apimart": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "volcengine": [
+            "480p",
+            "720p",
+            "1080p"
+          ],
+          "fal": [
+            "480p",
+            "720p"
+          ],
+          "runway": [
+            "480p",
+            "720p"
+          ],
+          "metaso": [
+            "480p",
+            "720p",
+            "1080p"
+          ]
+        }
       }
     },
     {
@@ -1542,6 +1724,70 @@
       }
     },
     {
+      "slug": "seedance-2-6",
+      "canonicalId": "seedance 2.6",
+      "label": "Seedance 2.6",
+      "kind": "video",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "seedance-2-6-apimart"
+      ],
+      "family": "seedance",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single",
+          "firstlast",
+          "character",
+          "edit"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "首帧",
+          "首尾帧",
+          "全能参考",
+          "视频编辑",
+          "视频续写"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 30,
+          "video_ref": 10,
+          "audio_ref": 10
+        },
+        "resolutions": [
+          "720p",
+          "1080p",
+          "4k"
+        ],
+        "aspectRatios": [
+          "adaptive",
+          "16:9",
+          "9:16",
+          "1:1",
+          "4:3",
+          "3:4",
+          "21:9"
+        ],
+        "durationSeconds": {
+          "min": 4,
+          "max": 30
+        },
+        "audio": true,
+        "variants": []
+      }
+    },
+    {
       "slug": "minimax-h3-max",
       "canonicalId": "minimax h3-max",
       "label": "MiniMax H3-Max",
@@ -1601,6 +1847,63 @@
           "min": 5,
           "max": 15
         },
+        "audio": false,
+        "variants": [],
+        "resolutionsByVendor": {
+          "apimart": [
+            "480P",
+            "768P",
+            "1080P"
+          ],
+          "fal": [
+            "480P",
+            "768P"
+          ]
+        }
+      }
+    },
+    {
+      "slug": "minimax-h3-regeneration",
+      "canonicalId": "minimax h3 再生成",
+      "label": "MiniMax H3 再生成",
+      "kind": "video",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "minimax-h3-regeneration",
+        "minimax-h3-regeneration-metaso"
+      ],
+      "family": "minimax",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        },
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "single",
+          "text",
+          "edit"
+        ],
+        "modeTerms": [
+          "再生成（768P → 2K）",
+          "源任务",
+          "源视频"
+        ],
+        "references": {
+          "source_video": 1
+        },
+        "resolutions": [],
+        "aspectRatios": [],
+        "durationSeconds": null,
         "audio": false,
         "variants": []
       }
@@ -1997,7 +2300,21 @@
           "max": 30
         },
         "audio": false,
-        "variants": []
+        "variants": [],
+        "durationByVendor": {
+          "elevenlabs": {
+            "min": 0.5,
+            "max": 22
+          },
+          "fal": {
+            "min": 0.5,
+            "max": 22
+          },
+          "runway": {
+            "min": 0.5,
+            "max": 30
+          }
+        }
       }
     },
     {
@@ -2749,6 +3066,59 @@
       }
     },
     {
+      "slug": "minimax-h3-image",
+      "canonicalId": "minimax h3 image",
+      "label": "MiniMax H3 Image",
+      "kind": "image",
+      "lifecycle": "flagship",
+      "recognized": true,
+      "archetypeIds": [
+        "minimax-h3-image-metaso"
+      ],
+      "family": "minimax",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "edit"
+        ],
+        "modeTerms": [
+          "文生图",
+          "改图"
+        ],
+        "references": {
+          "image_ref": 3
+        },
+        "resolutions": [
+          "1K",
+          "2K",
+          "4K"
+        ],
+        "aspectRatios": [
+          "1:1",
+          "16:9",
+          "9:16",
+          "4:3",
+          "3:4",
+          "3:2",
+          "2:3",
+          "21:9",
+          "3:1",
+          "1:3"
+        ],
+        "durationSeconds": null,
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "nano-banana-2-lite",
       "canonicalId": "nano banana 2 lite",
       "label": "Nano Banana 2 Lite",
@@ -3036,7 +3406,8 @@
         "seedance-2",
         "seedance-2-apimart",
         "volcengine-seedance-2",
-        "runninghub-seedance"
+        "runninghub-seedance",
+        "seedance-2.0-metaso"
       ],
       "family": "seedance",
       "identityGapWith": null,
@@ -3060,6 +3431,11 @@
           "key": "runninghub",
           "name": "RunningHub",
           "authType": "bearer"
+        },
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
         }
       ],
       "facts": {
@@ -3074,7 +3450,8 @@
           "首帧",
           "首尾帧",
           "全能参考",
-          "图生视频"
+          "图生视频",
+          "多模态参考"
         ],
         "references": {
           "first_frame": 1,
@@ -3118,7 +3495,74 @@
           "Mini",
           "Seedance 2.0",
           "Fast"
-        ]
+        ],
+        "audioVendors": [
+          "kie",
+          "apimart",
+          "volcengine",
+          "runninghub"
+        ],
+        "durationByVendor": {
+          "kie": {
+            "min": 4,
+            "max": 15
+          },
+          "apimart": {
+            "min": 4,
+            "max": 15
+          },
+          "volcengine": {
+            "min": 4,
+            "max": 15
+          },
+          "runninghub": {
+            "options": [
+              "4",
+              "5",
+              "6",
+              "8",
+              "10",
+              "12"
+            ]
+          },
+          "metaso": {
+            "min": 4,
+            "max": 15
+          }
+        },
+        "resolutionsByVendor": {
+          "kie": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "apimart": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "volcengine": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ],
+          "runninghub": [
+            "480p",
+            "720p",
+            "1080p",
+            "2k",
+            "4k"
+          ],
+          "metaso": [
+            "480p",
+            "720p",
+            "1080p",
+            "4k"
+          ]
+        }
       }
     },
     {
@@ -4394,6 +4838,20 @@
         ],
         "fixedDurationByVendor": {
           "apimart": 8
+        },
+        "durationByVendor": {
+          "apimart": {
+            "options": [
+              "8"
+            ]
+          },
+          "runninghub": {
+            "options": [
+              "4",
+              "6",
+              "8"
+            ]
+          }
         }
       }
     },
@@ -4465,7 +4923,24 @@
           ]
         },
         "audio": false,
-        "variants": []
+        "variants": [],
+        "durationByVendor": {
+          "apimart": {
+            "min": 2,
+            "max": 15
+          },
+          "runninghub": {
+            "options": [
+              "2",
+              "3",
+              "4",
+              "5",
+              "6",
+              "8",
+              "10"
+            ]
+          }
+        }
       }
     },
     {
@@ -4732,6 +5207,58 @@
           "max": 20
         },
         "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "kling-v4-5-preview",
+      "canonicalId": "可灵 4.5 preview",
+      "label": "可灵 4.5 Preview",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "kling-v4.5-preview"
+      ],
+      "family": "kling",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "apimart",
+          "name": "APIMart",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "firstlast"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "图生视频"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1
+        },
+        "resolutions": [
+          "480p",
+          "1080p"
+        ],
+        "aspectRatios": [
+          "21:9",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16"
+        ],
+        "durationSeconds": {
+          "min": 3,
+          "max": 45
+        },
+        "audio": true,
         "variants": []
       }
     },
@@ -5075,7 +5602,8 @@
       "lifecycle": "companion",
       "recognized": true,
       "archetypeIds": [
-        "happywan"
+        "happywan",
+        "happywan-metaso"
       ],
       "family": "happywan",
       "identityGapWith": null,
@@ -5083,6 +5611,11 @@
         {
           "key": "apimart",
           "name": "APIMart",
+          "authType": "bearer"
+        },
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
           "authType": "bearer"
         }
       ],
@@ -5100,7 +5633,9 @@
           "首尾帧",
           "全能参考",
           "视频编辑",
-          "视频续写"
+          "视频续写",
+          "尾帧",
+          "多模态参考"
         ],
         "references": {
           "first_frame": 1,
@@ -5112,7 +5647,10 @@
         "resolutions": [
           "480P",
           "720P",
-          "1080P"
+          "1080P",
+          "480p",
+          "720p",
+          "1080p"
         ],
         "aspectRatios": [
           "adaptive",
@@ -5561,40 +6099,6 @@
           "min": 3,
           "max": 15
         },
-        "audio": false,
-        "variants": []
-      }
-    },
-    {
-      "slug": "minimax-h3-regeneration",
-      "canonicalId": "minimax h3 再生成",
-      "label": "MiniMax H3 再生成",
-      "kind": "video",
-      "lifecycle": "companion",
-      "recognized": true,
-      "archetypeIds": [
-        "minimax-h3-regeneration"
-      ],
-      "family": "minimax",
-      "identityGapWith": null,
-      "vendors": [
-        {
-          "key": "apimart",
-          "name": "APIMart",
-          "authType": "bearer"
-        }
-      ],
-      "facts": {
-        "intents": [
-          "single"
-        ],
-        "modeTerms": [
-          "再生成（768P → 2K）"
-        ],
-        "references": {},
-        "resolutions": [],
-        "aspectRatios": [],
-        "durationSeconds": null,
         "audio": false,
         "variants": []
       }
@@ -6545,6 +7049,126 @@
       }
     },
     {
+      "slug": "seedance-2-0-mini",
+      "canonicalId": "seedance 2.0 mini",
+      "label": "Seedance 2.0 Mini",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "seedance-2.0-mini-metaso"
+      ],
+      "family": "seedance",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single",
+          "firstlast",
+          "character"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "首帧",
+          "首尾帧",
+          "多模态参考"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 9,
+          "video_ref": 3,
+          "audio_ref": 3
+        },
+        "resolutions": [
+          "480p",
+          "720p"
+        ],
+        "aspectRatios": [
+          "21:9",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16",
+          "adaptive"
+        ],
+        "durationSeconds": {
+          "min": 4,
+          "max": 15
+        },
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
+      "slug": "seedance-2-0-fast",
+      "canonicalId": "seedance 2.0 fast",
+      "label": "Seedance 2.0 Fast",
+      "kind": "video",
+      "lifecycle": "companion",
+      "recognized": true,
+      "archetypeIds": [
+        "seedance-2.0-fast-metaso"
+      ],
+      "family": "seedance",
+      "identityGapWith": null,
+      "vendors": [
+        {
+          "key": "metaso",
+          "name": "秘塔 AI",
+          "authType": "bearer"
+        }
+      ],
+      "facts": {
+        "intents": [
+          "text",
+          "single",
+          "firstlast",
+          "character"
+        ],
+        "modeTerms": [
+          "文生视频",
+          "首帧",
+          "首尾帧",
+          "多模态参考"
+        ],
+        "references": {
+          "first_frame": 1,
+          "last_frame": 1,
+          "image_ref": 9,
+          "video_ref": 3,
+          "audio_ref": 3
+        },
+        "resolutions": [
+          "480p",
+          "720p"
+        ],
+        "aspectRatios": [
+          "21:9",
+          "16:9",
+          "4:3",
+          "1:1",
+          "3:4",
+          "9:16",
+          "adaptive"
+        ],
+        "durationSeconds": {
+          "min": 4,
+          "max": 15
+        },
+        "audio": false,
+        "variants": []
+      }
+    },
+    {
       "slug": "nano-banana",
       "canonicalId": "nano banana",
       "label": "Nano Banana",
@@ -6856,7 +7480,7 @@
         "url": "https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/creation-edit/SKILL.md",
         "author": "Nomi contributors",
         "revision": "7a072f12d4e35d1bf341403d942e5c0c702e6c7b",
-        "changes": "Nomi adds library presentation metadata; the skill body is unchanged."
+        "changes": "Nomi adds library presentation metadata and documents the supported write_script positions and selection recovery."
       },
       "preview": {
         "640": "/assets/library/creation-edit-640.webp",
@@ -6869,7 +7493,7 @@
         "read_script",
         "write_script"
       ],
-      "body": "# Creation Edit\n\n## 用途\n对创作区文档进行读取、追加或替换操作。\n\n## 工具\n`read_script`, `write_script`\n\n## 流程\n\n1. **读取文档**：先调用 `read_script` 获取当前全文内容与光标位置。\n\n2. **判断写入方式**：\n   - 用户要求续写/补充 → 追加到文档末尾（`append`）。\n   - 用户要求改写/替换选中内容 → 替换指定范围（`replace`）。\n   - 用户要求全量重写 → 替换全文（`replace_all`）。\n\n3. **调用写入**：调用 `write_script`，传入操作类型与内容，不要在 `content` 中混入操作说明。\n\n4. **分镜描述格式**（当内容为分镜时）：\n   ```\n   镜头 {N}｜{景别}｜{时长}s\n   {画面描述，一句话，含主体/动作/场景}\n   ```\n\n## 注意事项\n\n- 必须先读取再写入，禁止盲目覆盖。\n- `content` 只放正文，不加使用说明或标注。\n- 不确定写入位置时，先向用户确认，不要猜测。\n\n## 示例\n\n- **Append shot list**：Read the document, then append a formatted shot list to the end."
+      "body": "# Creation Edit\n\n## 用途\n对创作区文档进行读取、追加或替换操作。\n\n## 工具\n`read_script`, `write_script`\n\n## 流程\n\n1. **读取文档**。调用 `read_script` 读取全文。改写选区前用 `scope: \"selection\"` 读取选中文字。\n\n2. **确定写入位置**。\n   - 在文末续写用 `where: \"end\"`，在光标处插入用 `where: \"cursor\"`。\n   - 改写选中文字用 `where: \"selection\"`。如果用户要改写全文，请用户先在创作页选中全文。\n   - 选区不可用时停止写入，请用户在创作页选中目标文字后重新发送请求。不要自行换位置。\n\n3. **调用写入**。调用 `write_script`，传入 `where` 和 `content`。正文中不要混入操作说明。\n\n4. **分镜描述格式**（当内容为分镜时）：\n   ```\n   镜头 {N}｜{景别}｜{时长}s\n   {画面描述，一句话，含主体/动作/场景}\n   ```\n\n## 注意事项\n\n- 必须先读取再写入，禁止盲目覆盖。\n- `content` 只放正文，不加使用说明或标注。\n- 不确定写入位置时，先向用户确认，不要猜测。\n\n## 示例\n\n- **Append shot list**：Read the document, then append a formatted shot list to the end."
     },
     {
       "name": "curated-candle-mood",

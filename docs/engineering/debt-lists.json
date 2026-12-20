@@ -1,0 +1,420 @@
+{
+  "$comment": "已知问题清单与登记表的总账（2026-12-20，用户：发现的问题当下处理，不冻结存量）。kind：debt=已知问题清单（是债，只许减、清零后同一提交删清单文件和读它的门岗代码）；registry=合法名单（不是债）；capacity=容量上限（字节、行数，只许往下调）。判据在 scripts/check-rule-aliases.mjs：文件名带 baseline / allowlist / known-red / debt / freeze 的 .json 没登记 → 红；kind:debt 的项数比 merge-base 多 → 红；merge-base 上登记过、文件还在、条目却被删掉 → 红。",
+  "entries": [
+    {
+      "file": "scripts/marketing/note-baseline.json",
+      "gate": "check:site（check-site-notes）",
+      "kind": "capacity"
+    },
+    {
+      "file": "docs/audit/2026-09-09-ux-experience-merge-baseline.json",
+      "gate": "无读者（历史记录）",
+      "kind": "debt"
+    },
+    {
+      "file": "docs/engineering/concept-owners/delivery.renderer-sync-ipc-freeze.json",
+      "gate": "check:concept-owners",
+      "kind": "registry"
+    },
+    {
+      "file": "docs/engineering/concept-owners/delivery.vocabulary-gate-baseline.json",
+      "gate": "check:concept-owners",
+      "kind": "registry"
+    },
+    {
+      "file": "docs/engineering/concept-owners/site.orphan-line-allowlist.json",
+      "gate": "check:concept-owners",
+      "kind": "registry"
+    },
+    {
+      "file": "docs/engineering/generated-allowlist.json",
+      "gate": "check:pr-judgement",
+      "kind": "registry"
+    },
+    {
+      "file": "docs/engineering/real-media-debt.json",
+      "gate": "check:real-media-fixture",
+      "kind": "debt"
+    },
+    {
+      "file": "docs/engineering/test-cold-import-baseline.json",
+      "gate": "lint:ci",
+      "kind": "debt"
+    },
+    {
+      "file": "electron/capabilityCore/fixtures/live-generation-runtime.baseline-33.json",
+      "gate": "无读者（夹具）",
+      "kind": "debt"
+    },
+    {
+      "file": "electron/catalog/apimartShownEqualsSent.known-red.json",
+      "gate": "vitest electron/catalog/apimartShownEqualsSent.test.ts",
+      "kind": "debt"
+    },
+    {
+      "file": "electron/parity/known-splits.json",
+      "gate": "electron/parity/knownSplits.ts",
+      "kind": "registry"
+    },
+    {
+      "file": "electron/parity/officialWire.known-red.json",
+      "gate": "vitest electron/parity/officialWire.matrix.test.ts",
+      "kind": "debt"
+    },
+    {
+      "file": "eslint-suppressions.json",
+      "gate": "lint:ci",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/accent-outline-baseline.json",
+      "gate": "check:tokens",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/agent-facing-tool-names-baseline.json",
+      "gate": "check:agent-facing-tool-names",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/announced-card-rendered-baseline.json",
+      "gate": "check:announced-card",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/boundaries-baseline.json",
+      "gate": "check:boundaries",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/ci-annotation-allowlist.json",
+      "gate": "scripts/ci-annotation-hygiene.mjs",
+      "kind": "registry"
+    },
+    {
+      "file": "scripts/concept-owners-baseline.json",
+      "gate": "check:concept-owners",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/control-copy-baseline.json",
+      "gate": "check:controls",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/dangling-tailwind-baseline.json",
+      "gate": "check:dangling-tailwind",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/design-bypass-baseline.json",
+      "gate": "check:controls",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/design-row-edge-baseline.json",
+      "gate": "check:tokens",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/doc-status-baseline.json",
+      "gate": "check:doc-status",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/docs-index-baseline.json",
+      "gate": "check:docs-index",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/error-surface-baseline.json",
+      "gate": "check:error-surface",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/framework-boundary-advisory-exemptions.json",
+      "gate": "check:framework-boundary",
+      "kind": "registry"
+    },
+    {
+      "file": "scripts/framework-boundary-baseline.json",
+      "gate": "scripts/framework-boundary-lib.mjs",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/heavy-path-baseline.json",
+      "gate": "check:heavy-path",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/i18n-electron-baseline.json",
+      "gate": "check:i18n-visible-text",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/i18n-fragile-match-baseline.json",
+      "gate": "check:i18n",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/icon-semantics-baseline.json",
+      "gate": "check:icon-semantics",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/ipc-sender-binding-baseline.json",
+      "gate": "check:ipc-sender-binding",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/marketing/orphan-lines-allowlist.json",
+      "gate": "scripts/check-site-orphan-lines.mjs",
+      "kind": "registry"
+    },
+    {
+      "file": "scripts/mcp-jsonrpc-literal-cap.json",
+      "gate": "check:framework-boundary",
+      "kind": "capacity"
+    },
+    {
+      "file": "scripts/mcp-payload-baseline.json",
+      "gate": "tests/ux/mcp-l1-handshake.e2e.mjs",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/media-import-owner-baseline.json",
+      "gate": "check:media-import-owner",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/mockup-contracts-baseline.json",
+      "gate": "check:mockup-contracts",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/mockup-contracts-html-baseline.json",
+      "gate": "check:mockup-contracts",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/model-face-baseline.json",
+      "gate": "scripts/check-model-face-frozen.mjs",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/model-schema-baseline.json",
+      "gate": "check:model-schema",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/motion-token-baseline.json",
+      "gate": "check:tokens",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/no-default-overwrite-baseline.json",
+      "gate": "check:no-default-overwrite",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/overlay-z-baseline.json",
+      "gate": "check:tokens",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/platform-archetypes-baseline.json",
+      "gate": "check:platform-archetypes",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/provenance-unverifiable-baseline.json",
+      "gate": "scripts/check-verb-host-conformance.mjs",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/read-path-writes-baseline.json",
+      "gate": "check:read-path-writes",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/real-media-fixture-baseline.json",
+      "gate": "check:real-media-fixture",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/root-cause-contract-v1-baseline.json",
+      "gate": "check:root-cause-contracts",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/semantic-soft-tint-baseline.json",
+      "gate": "check:tokens",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/station-waits-baseline.json",
+      "gate": "check:test-waits",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/test-copy-literals-baseline.json",
+      "gate": "check:test-copy-literals",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/test-temp-bypass-baseline.json",
+      "gate": "scripts/lib/systemTempScan.mjs",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/test-types-baseline.json",
+      "gate": "check:test-types",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/tool-face-baseline.json",
+      "gate": "check:tool-face",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/unmapped-token-baseline.json",
+      "gate": "check:dangling-tailwind",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/vi-waitfor-timeout-baseline.json",
+      "gate": "check:test-waits",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/vocabularies-baseline.json",
+      "gate": "scripts/check-vocabularies-test-helpers.mjs",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/walkthrough-baseline.json",
+      "gate": "check:walkthroughs",
+      "kind": "debt"
+    },
+    {
+      "file": "tests/ux/experience/experience-baseline.json",
+      "gate": "tests/ux/experience/report.mjs",
+      "kind": "debt"
+    },
+    {
+      "file": "tests/ux/feel-baseline.json",
+      "gate": "check:feel",
+      "kind": "debt"
+    },
+    {
+      "file": "tests/ux/feel-exemptions.json",
+      "gate": "check:feel",
+      "kind": "registry"
+    },
+    {
+      "file": "tests/ux/full-walk/escapeLedger/USER-20261016-main-process-decode-freeze.json",
+      "gate": "check:escape-ledger",
+      "kind": "registry"
+    },
+    {
+      "file": "tests/ux/full-walk/outcomeDebts.json",
+      "gate": "tests/ux/full-walk/monitor.mjs",
+      "kind": "debt"
+    },
+    {
+      "file": "electron/integrationCertification/integrationSession.ts",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/check-board-parity.mjs",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "electron/productionRun/productionRunDriverOps.ts",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "electron/integrationCertification/operationLedger.ts",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/concept-owners-lib.mjs",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "electron/productionRun/productionRunService.ts",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "electron/catalog/seedBuiltins.ts",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/whiteboard/WhiteboardDrawingTool.tsx",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/ClipNode.tsx",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "src/ui/onboarding/OnboardingDrawer.tsx",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "src/workbench/assets/AssetLibraryPanel.tsx",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "src/ui/onboarding/CustomCallEditor.tsx",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "electron/capabilityCore/mcpGenerationTools.ts",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "electron/catalog/assetLocalization.ts",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "scripts/census-ui-rules.mjs",
+      "gate": "check:filesize",
+      "kind": "debt"
+    },
+    {
+      "file": "src/devlab/designLab/videoNodeNext/VideoEditStage.tsx",
+      "gate": "check:filesize",
+      "kind": "debt"
+    }
+  ]
+}

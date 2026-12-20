@@ -29,8 +29,8 @@ function seededContext(mapping: ReturnType<typeof seededMapping>) {
 describe("reference-key projection census — declared reference behavior", () => {
   it("has no false positives in real seeded creation bodies", () => {
     const census = buildReferenceKeyCensus();
-    expect(census.summary.seededMappings).toBe(325); // 2026-12-14 +3：Seed Audio 1.5 生成 / 分离 / 配音；之前 322
-    expect(census.summary.rowsWithClassifiedKeys).toBe(164); // 2026-12-14 +3：Seed Audio 1.5 三条 mapping 都带参考键；之前 161
+    expect(census.summary.seededMappings).toBe(346); // 主线 343 + Seed Audio 1.5 生成 / 分离 / 配音
+    expect(census.summary.rowsWithClassifiedKeys).toBe(183); // Seed Audio 1.5 三条映射都有参考键（+3）；2026-12-20 +2：两款新型号的图生映射收首帧 / 尾帧与参考；此前十条映射都接受帧与参考输入
     expect(census.summary.falsePositiveRows).toBe(0);
     expect(census.summary.falsePositiveKeys).toBe(0);
     expect(census.summary.falsePositiveKeyNames).toEqual([]);

@@ -40,14 +40,14 @@ export function hasLegacyCustomConfigField(vendor: Vendor | undefined): boolean 
   );
 }
 
-export function credentialRecord(state: CatalogState, vendorKey: string): ApiKeyRecord {
+function credentialRecord(state: CatalogState, vendorKey: string): ApiKeyRecord {
   const existing = state.apiKeysByVendor[vendorKey];
   if (existing) return existing;
   const t = nowIso();
   return { vendorKey, apiKey: "", enc: "plain", enabled: false, createdAt: t, updatedAt: t };
 }
 
-export function applyPlainCustomConfig(
+function applyPlainCustomConfig(
   state: CatalogState,
   vendorKey: string,
   config: Record<string, string>,

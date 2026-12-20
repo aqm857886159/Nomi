@@ -1,0 +1,190 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related"
+  },
+  "id": "2026-12-16-vendor-400-honest-reason",
+  "problem_type": "服务商拒绝了请求却没点名原因时，原因层把传输层的「被拒」读成「参数错」",
+  "symptom": "秘塔真付费样片回 400「Idempotency-Key 不能超过 128 个字符 (2013)」，节点卡说「参数不被接受 · 请检查比例/尺寸」，主按钮是重试；服务商原话只在技术详情里。",
+  "direct_cause": "errorTaxonomy 的 TRANSPORT_REASON 把传输类别 input 原样映成原因 input；传输层的 input 覆盖 400 / 422 / 409 / 业务码 / 本机请求头守卫，只说「被拒了」，不说为什么。",
+  "class_root": "原因层直接继承了传输层的粗类别，没有按证据（服务商回没回过话、码有没有点名参数）再分；另有 laneTraceRecorder 自写一张状态码表给 Agent 轨迹定身份，卡片与轨迹分叉。",
+  "affected_population": [
+    "所有在服务商回 400 / 422 / 409 却没给参数码时的生成节点、Agent 错误条与轨迹身份",
+    "已存进 node.error、带结构化标记、类别 input 而没带参数码的老失败"
+  ],
+  "scope_paths": [
+    "electron/shared/observability/errorTaxonomy.ts",
+    "electron/shared/generationFailureDetect.ts",
+    "electron/shared/vendorFailure.ts",
+    "electron/shared/observability/errorTaxonomyDomains.ts",
+    "electron/agentLane/laneTraceRecorder.mts",
+    "src/workbench/observability/classifyError.ts",
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+    "electron/vendor/vendorHttp.ts"
+  ],
+  "entry_points": [
+    "画布节点生成失败卡（NodeErrorReport / NodeRecoverableReport）",
+    "Agent 面板错误条（describeSurfaceFailure）",
+    "Agent 大脑轨迹的失败身份（laneTraceRecorder.assistantProblem）",
+    "样片行与浏览器取提示词的 toast"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.rfc-editor.org/rfc/rfc9457.html",
+      "checked_at": "2026-12-16",
+      "purpose": "about:blank 类型只等于状态码本身的语义，title 不该被我们补成更具体的原因；detail 是这次发生的具体说明"
+    }
+  ],
+  "invariants": [
+    "传输类别 input 只有在服务商回过话且上游码点名参数（PARAMETER_REJECTION_CODES，传输层与原因层共读一份）时才说参数不被接受；回过话没点名 → request-rejected；没回过话 → submission-not-sent。",
+    "服务商原话只出现在一个位置：GENERATION 表的 quote 列决定正文或技术详情，投影只给 bodyQuote 或 providerMessage 其一。",
+    "说明里提到的界面元素必须在同一界面上找得到：照原话改的那句只随 bodyQuote 交出去，指向技术详情的那句只给 describeSurfaceFailure 的调用方。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/shared/observability/errorTaxonomy.ts",
+    "tests": [
+      "electron/shared/observability/errorTaxonomy.test.ts",
+      "src/workbench/generationCanvas/runner/classifyGenerationError.test.ts",
+      "src/workbench/generationCanvas/nodes/NodeErrorReport.providerQuote.test.tsx",
+      "src/workbench/ai/v4/agentPanelV4ErrorBar.requestRejected.test.tsx"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-16",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "symbol": "decideProblem"
+    },
+    {
+      "kind": "write",
+      "path": "electron/shared/generationFailureDetect.ts",
+      "symbol": "readGenerationFailureEvidence"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/observability/errorTaxonomyDomains.ts",
+      "symbol": "PARAMETER_REJECTION_CODES"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/vendorFailure.ts",
+      "symbol": "categorizeVendorFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/vendor/vendorHttp.ts",
+      "symbol": "requestVendor"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/observability/classifyError.ts",
+      "symbol": "projectGenerationFailure"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "NodeErrorReport"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "assistantProblem"
+    }
+  ],
+  "door_reduction": {
+    "before": 9,
+    "after": 8,
+    "why_not": "原先 laneTraceRecorder.assistantProblem 自写一张「4xx → input」表，算第二个写门；现在它只读 decideProblem 的投影。剩下两个写门各管一件事（证据读取 / 原因判定），六个读门是码表、传输层归类（vendorFailure 按码表归 input 类）、传输层记原话（vendorHttp.requestVendor 截到 256 字带「…」）、投影、卡片与轨迹，无法再少。"
+  },
+  "generality_proof": "判据只读结构化证据（有没有状态码 / 业务码、上游码是否在参数码表里），不读供应商名，也不按某家的原话写特例；任何供应商的同形状 400 都走同一行。",
+  "shared_boundaries": [
+    {
+      "path": "electron/shared/observability/errorTaxonomy.ts",
+      "symbol": "decideProblem",
+      "responsibility": "失败原因、说明、主次动作与原话位置的唯一主人"
+    },
+    {
+      "path": "electron/shared/observability/errorTaxonomyDomains.ts",
+      "symbol": "PARAMETER_REJECTION_CODES",
+      "responsibility": "点名参数的上游码表，传输层与原因层共读一份"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "entry_point": "assistantProblem",
+      "disposition": "enforced",
+      "evidence": "服务商分支改成 decideProblem(readGenerationFailureEvidence(...)) 的 { class, code } 投影，自写状态码表已删"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "entry_point": "sample row failure toast",
+      "disposition": "enforced",
+      "evidence": "没有技术详情的 toast 改读 classifyGenerationError 的中性说明，拿不到指向原话或技术详情的句子"
+    },
+    {
+      "path": "src/workbench/observability/classifyError.ts",
+      "entry_point": "describeSurfaceFailure",
+      "disposition": "enforced",
+      "evidence": "带技术详情的界面读 detailsHint，Agent 错误条渲染测试守着不出现「照原话改」"
+    }
+  ],
+  "recurrence_of": "2026-12-06-error-taxonomy-one-owner",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "同一交接处（上游错误 → 创作者看见的原因）14 天内第 9 次修；这次是 Slice 1 收表时原样继承的一处猜。",
+    "same_class_scan": [
+      "git grep \"category: \\\"input\\\"\" 核到产出 input 的只有 vendorFailure.categorizeVendorFailure 与 vendorHttp 请求头守卫两处；守卫没有状态码也没有业务码，归 submission-not-sent。",
+      "git grep \"'input'\" 核到按 input 分支的读方只有 errorTaxonomy、generationTelemetry（client-4xx 遥测桶，不变）、laneTrace（只记 upstream-4xx 传输事实，不猜参数）与接入向导的 adapterFailureAdvice（接入探测，不走生成卡）。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/shared/observability/errorTaxonomy.ts",
+    "invariant": "input 原因只由 inputReason(facts) 按 vendorAnswered / parameterNamed 两个证据字段给出，TRANSPORT_REASON 里不再有 input → input 的直映。",
+    "failure_mode": "没有参数码的 400 走到 input 时，classifyGenerationError 与 NodeErrorReport 的秘塔夹具测试红；Agent 错误条出现「照原话改」时渲染测试红。",
+    "exception_policy": "none",
+    "strategy": "在唯一主人里按证据拆原因，新增 request-rejected 原因而不增传输类别（老载荷升级后自动换说法）；原话位置做成分类表的一列；第二个家删掉改投影。",
+    "artifacts": [
+      "electron/shared/observability/errorTaxonomy.ts",
+      "electron/agentLane/laneTraceRecorder.mts",
+      "src/workbench/observability/classifyError.ts",
+      "tests/ux/vendor-rejected-honest-reason.walk.mjs"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generationCanvas/runner/classifyGenerationError.test.ts",
+    "src/workbench/generationCanvas/nodes/NodeErrorReport.providerQuote.test.tsx",
+    "src/workbench/ai/v4/agentPanelV4ErrorBar.requestRejected.test.tsx",
+    "electron/shared/observability/errorTaxonomy.test.ts",
+    "electron/vendor/vendorHttp.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/shared/observability/errorTaxonomy.test.ts",
+    "src/workbench/generationCanvas/runner/classifyGenerationError.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/shared/observability/errorTaxonomy.ts",
+      "electron/agentLane/laneTraceRecorder.mts",
+      "src/i18n/locales/generationCommon.ts"
+    ],
+    "rationale": "删掉 TRANSPORT_REASON 的 input 直映、laneTraceRecorder 的自写状态码表，以及 input 说明里没有证据的「请检查比例/尺寸」。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "不引入依赖。",
+    "exit_criteria": []
+  },
+  "migration": "不迁数据：节点只存原始报错串，渲染时重新分类。带结构化标记、类别 input、没参数码的老失败升级后自动显示「服务商拒绝了这次请求」，主按钮换模型；不带标记的老串改前改后都是 unknown，不受影响。",
+  "residual_risks": [
+    "上游用 param 字段而非 code 点名参数（OpenAI 式 code 为空、param 为 size）时仍会落 request-rejected；jsonUtils 读 param 的那一刀由协调另派。",
+    "local-processing / submissionNotSent 等其余类的说明也写着「见下方技术详情」，在没有技术详情的 toast 上不成立；这刀只把 request-rejected 做成按界面分句。"
+  ]
+}

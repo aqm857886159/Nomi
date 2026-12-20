@@ -2,6 +2,7 @@ import type { GenerationNodeRunRecord } from '../model/generationCanvasTypes'
 import { narrateProgress } from '../../observability/narrate'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import type { NodeProgressInput } from '../store/runRecordHelpers'
+import type { TaskCancelRoute } from '../model/taskCancelRoute'
 import { deliverRunOutcome, whenRunTargetLoaded, type RunProjectTarget } from './runProjectDelivery'
 
 type RunOutcome = Parameters<typeof deliverRunOutcome>[2]
@@ -57,8 +58,9 @@ export function createRunOwnOutcomes(target: RunProjectTarget, nodeId: string, r
   return {
     reportProgress,
     deliverOwn,
-    async start(): Promise<void> {
-      const queuedProgress = { runId: run.id, phase: 'queued', message: narrateProgress('queued'), ...(draftTaskId ? { draftTaskId } : {}) } as const
+    /** `cancel`：这次从排队起就能停的那条路（文本运行，见 generationRunController）；不给 = 等干活的一方拿到任务号再声明。 */
+    async start(cancel?: TaskCancelRoute): Promise<void> {
+      const queuedProgress = { runId: run.id, phase: 'queued', message: narrateProgress('queued'), ...(draftTaskId ? { draftTaskId } : {}), ...(cancel ? { cancel } : {}) } as const
       if (paidRun) await deliverRunOutcome(target, nodeId, { kind: 'attempt-started', runId: run.id, progress: queuedProgress })
       else {
         await deliverRunOutcome(target, nodeId, { kind: 'run-started', run })

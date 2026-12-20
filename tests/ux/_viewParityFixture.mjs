@@ -8,15 +8,16 @@ import { expect, expectVisible, screenshotSettled } from './_assert.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { switchGenerationView, canvasFitViewButton } from './_shell.mjs'
 import { findNodeHitPoint } from './_canvasHit.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..')
 
-export async function launchParityFixture(name) {
- const base=process.env.NOMI_WALK_TEMP_ROOT||path.join(os.tmpdir(),'nomi-view-parity-cut1')
- fs.mkdirSync(base,{recursive:true})
+/** evidence：走查的证据目录，归 walkEvidenceDir 管（夜跑红了按它的落点收图）；走查自己先要目录的（比如给感受观察器）就把同一个传进来，免得一次跑出两个。 */
+export async function launchParityFixture(name,{evidence=walkEvidenceDir()}={}) {
  const locale=process.env.WALK_LOCALE==='en'?'en':'zh-CN'
- const out=path.join(base,`${name}-${locale}`)
+ const out=path.join(evidence,`${name}-${locale}`)
  fs.mkdirSync(out,{recursive:true})
+ console.log('Evidence',out)
 const tempRoot=makeTempDir('view-parity-cut1-profile-')
 const projectId='view-parity-cut1'
 const projectRoot=path.join(tempRoot,'projects',projectId)

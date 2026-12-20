@@ -10,7 +10,7 @@ import { TEXT_BUTTON_PRESS } from '../../../../design/motion'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../../design/tooltip'
 import { cn } from '../../../../utils/cn'
 import { sampleFinalResolution } from '../../../../../electron/shared/videoCapabilities/sampleMode'
-import { describeSurfaceFailure } from '../../../observability/classifyError'
+import { classifyGenerationError } from '../../../observability/classifyError'
 import { SurfaceFailure } from '../../../observability/ErrorDetailsDisclosure'
 import { useGenerationFeedbackClockValue } from '../../../observability/useGenerationFeedback'
 import type { GenerationCanvasNode } from '../../model/generationCanvasTypes'
@@ -46,7 +46,8 @@ function SampleRowBody({ node, facts, onFeedback, flowWidth, readOnly, onSpace }
   const [actionError, setActionError] = React.useState('')
   const reportActionError = (message: string) => {
     setActionError(message)
-    const report = describeSurfaceFailure(message)
+    // 这句进的是节点上的一闪提示，没有「技术详情」可点：用不提界面元素的那版说明（describeSurfaceFailure 只给带技术详情的界面）。
+    const report = classifyGenerationError(message)
     onFeedback(`${report.reason} ${report.hint}`)
   }
   const failure = run?.phase === 'failed' && !actionError ? run.error : actionError

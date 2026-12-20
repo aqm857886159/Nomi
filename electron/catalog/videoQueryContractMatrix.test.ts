@@ -83,6 +83,11 @@ const FIXTURES: Record<string, ShapeFixture> = {
     success: { task: { id: "mm-1", status: "succeeded", content: { url: MP4 } } },
     running: { task: { id: "mm-1", status: "running" } },
   },
+  [`metaso|Q={"task_id":"task.id","status":"task.status","error_message":"task.error.message","video_url":"task.content.url","result_prompt":"task.result_prompt"}|R=null`]: {
+    source: "Metaso GET /api/minimax/v2/query/video_generation/{task_id}（https://metaso.cn/minimax-h3/api-docs/llms.txt）",
+    success: { task: { id: "metaso-1", status: "succeeded", content: { url: MP4 }, result_prompt: "refined prompt" } },
+    running: { task: { id: "metaso-1", status: "processing" } },
+  },
   [`fal|Q={"task_id":"request_id","status":"status"}|R={"assets":"video.url"}`]: {
     source: "fal 队列 API：GET .../requests/{id}/status 只给状态，GET .../requests/{id} 给 {video:{url}}（docs.fal.ai/model-endpoints/queue）",
     success: { request_id: "fal-1", status: "COMPLETED" },

@@ -22,13 +22,13 @@ import {
   chooseAssistantModel, hasToolResult, recorded,
 } from './agent-runtime-walk-support.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const locale = process.env.WALK_LOCALE === 'en' ? 'en' : 'zh-CN'
 const copy = key => uiText(locale, key)
 const planLine = (key, values) => uiTextWith(locale, 'timelineEditor.agentPlan.' + key, values)
-const shotsDir = process.env.EVIDENCE_DIR || makeTempDir('nomi-agent-timeline-ops-shots-')
-fs.mkdirSync(shotsDir, { recursive: true })
-process.env.EVIDENCE_DIR ||= shotsDir
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
+process.env.EVIDENCE_DIR = shotsDir
 
 const root = makeTempDir('nomi-agent-timeline-ops-')
 const userDataDir = path.join(root, 'user-data')

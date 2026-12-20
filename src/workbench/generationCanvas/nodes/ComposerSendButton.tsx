@@ -1,11 +1,11 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { IconArrowUp, IconExternalLink, IconLoader2 } from '../../../vendor/tablerIcons'
+import { IconArrowUp, IconExternalLink, IconLoader2, type Icon } from '../../../vendor/tablerIcons'
 import { TEXT_BUTTON_PRESS } from '../../../design/motion'
 import { cn } from '../../../utils/cn'
 import { ICON_TIERS, WorkbenchButton } from '../../../design'
 import { GENERATE_BUTTON_CLASS } from './nodeComposerStyles'
-import { ComposerBarYieldContext } from './composerBarYield'
+import { ComposerBarYieldContext, STATUS_GLYPH_SIZE } from './composerBarYield'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../design/tooltip'
 import { SendCostUnitMenuButton, type SendCostUnitMenuOption } from '../spend/SendCostUnitMenuButton'
 import { SendCostAmount } from '../spend/SendCostAmount'
@@ -16,7 +16,7 @@ const sendPress = cn('transition-[transform,background-color,opacity]', TEXT_BUT
 // eslint-disable-next-line react-refresh/only-export-components -- 量宽必须复用绘制组件的定义，校准测试防止两者漂移。
 export const COMPOSER_SEND_FRAME = { label: 36, icon: 28 } as const
 
-export type ComposerSendCostUnit = 'credits' | 'cny' | 'usd'
+type ComposerSendCostUnit = 'credits' | 'cny' | 'usd'
 
 export type ComposerSendCostProp = {
   /** 键上印的约数（已按当前单位格式化并标「约」）；没有 = 只剩 ↑。 */
@@ -307,4 +307,32 @@ export function ComposerSendButton({
     </TooltipProvider>
   )
   return label && title ? <span title={title} style={{ display: 'contents' }}>{button}</span> : button
+}
+
+/**
+ * 分镜行底栏「生成」钮位置上的状态小标（已生成 / 已定稿 / 可找回，图标由宿主按状态给）。宽的时候就是一枚字标（和从前逐像素相同）；底栏挤、模型名放不下时（composerBarYield ⑤）只剩图标，
+ * 全文在悬停（title）和读屏名里。展开宽在收起态读不到 DOM，所以用小标自己的字体量一次字宽存在 `data-yield-text-width`
+ * （画布文字测量，和 DOM 排版同一份字体），量具加上小标的左右内边距即得展开宽；图标宽是常量。
+ */
+export function ComposerStatusTag({ icon: Glyph, label }: { icon: Icon; label: string }): React.JSX.Element {
+  const { statusIconOnly } = React.useContext(ComposerBarYieldContext)
+  const ref = React.useRef<HTMLSpanElement | null>(null)
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    const context = el ? document.createElement('canvas').getContext('2d') : null
+    if (!el || !context) return
+    context.font = getComputedStyle(el).font
+    el.dataset.yieldTextWidth = String(context.measureText(label).width)
+  }, [label])
+  return (
+    <span
+      ref={ref}
+      data-yield-status-tag
+      aria-label={label}
+      {...(statusIconOnly ? { title: label } : {})}
+      className="inline-flex shrink-0 items-center rounded-pill bg-nomi-ink-05 px-2 py-0.5 text-micro text-nomi-ink-60"
+    >
+      {statusIconOnly ? <Glyph size={STATUS_GLYPH_SIZE} stroke={1.8} aria-hidden /> : label}
+    </span>
+  )
 }

@@ -25,6 +25,7 @@ import type { ProductionGenerationPlan, ProductionRun } from "./productionRunTyp
 import type { PendingSpendConfirm, PendingSpendShot } from "../shared/contracts/pendingSpendConfirm";
 import {
   currentPresentation,
+  draftCardHidden,
   everyShotRemoved,
   IN_APP_AGENT_ORIGIN_HOST,
   offerShots,
@@ -78,7 +79,8 @@ function needsTheCard(shot: OfferShot): boolean {
 }
 
 /**
- * 「这份计划此刻**正摆在用户面前等他**吗」——这条判据只有这一份，读者只有 `projectPendingSpendConfirm`。
+ * 「这份计划此刻**正摆在用户面前等他**吗」——这条判据只有这一份，读者只有 `projectPendingSpendConfirm` 与
+ * `draftHiddenFromTasks`（任务中心的列表投影）：卡上问不问、任务中心算不算「等你处理」，说的是同一件事。
  * 启动清扫（`stalePresentationSweep`）不读它：上一个进程开着的出价不管还等不等人一律收回（重启后不出卡）。
  */
 function awaitingSpendDecision(
@@ -101,6 +103,21 @@ function awaitingSpendDecision(
   const manualDecisionRequired = presentation?.policySnapshot?.mode === "direct"
     && (presentation.policyDecisionState === "failed" || projectPolicyPending);
   return { plan, shots, ...(manualDecisionRequired ? { manualDecisionRequired: true as const } : {}) };
+}
+
+/**
+ * 列表投影的「这份草稿不算任务」（`ProductionRunSummary.generationPlan.cardHidden`，任务中心据此不把它排进「等你处理」）。
+ *
+ * 应用内 Agent 的草稿只认上面那一条判据：出价开着却没在等人——「直接生成」档正在代答、或正把镜头交给画布——也不算任务。
+ * D2 以后计划 Run 永远停在草稿，真正在跑的是画布单镜 Run，它们自己进任务中心（批次组）；此前这里只看「出价开没开」，
+ * 交接那一段计划 Run 就挂在「等你处理」里，和画布上正在生成的三镜说两件事（pb05-b）。
+ * 外部宿主的草稿不经这张卡，照旧只看出价开没开（`draftCardHidden`）。
+ */
+export function draftHiddenFromTasks(run: ProductionRun): boolean {
+  const plan = run.generationPlan;
+  if (!plan || plan.state !== "draft") return false;
+  if (run.origin.host !== IN_APP_AGENT_ORIGIN_HOST) return draftCardHidden(plan);
+  return awaitingSpendDecision(run) === undefined;
 }
 
 function shotsOf(plan: ProductionGenerationPlan, shots: readonly OfferShot[]): PendingSpendShot[] {

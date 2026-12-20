@@ -17,6 +17,7 @@ import type { TimelineTrack as TimelineTrackData } from './timelineTypes'
 import { notify } from '../../ui/notificationPolicy'
 import TimelineTransitionMarker from './TimelineTransitionMarker'
 import TimelineSeamHandle from './TimelineSeamHandle'
+import { useTimelineGestureActive } from './timelineGesture'
 import type { TimelineTransitionFeedback } from './timelineVisualFeedback'
 import { IconVolume, IconVolumeOff } from '@tabler/icons-react'
 
@@ -40,13 +41,23 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
   const secondary = variant === 'secondary'
   const setTimelineTrackMuted = useWorkbenchStore((state) => state.setTimelineTrackMuted)
   const trackMuted = track.type !== 'image' && track.clips.length > 0 && track.clips.every((clip) => clip.audio?.muted === true)
+  // DOM 顺序按稳定 id、不跟时间顺序走：片段位置本来就是 absolute，而被拖片段正被指针捕获——
+  // 时间顺序一变 React 就会挪它的 DOM 节点，浏览器随即丢捕获、手势被当成打断回滚。
+  const clipsInDomOrder = React.useMemo(
+    () => [...track.clips].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+    [track.clips],
+  )
   const transitionRowsAtBoundary = new Map<number, number>()
   const laidOutTransitionFeedback = transitionFeedback.map((feedback) => {
     const stackRow = transitionRowsAtBoundary.get(feedback.boundaryFrame) ?? 0
     transitionRowsAtBoundary.set(feedback.boundaryFrame, stackRow + 1)
     return { feedback, stackRow }
   })
-  const transitionLaneRows = Math.max(0, ...transitionRowsAtBoundary.values())
+  // 接缝圆钮与转场块同住片段上方这一行。能加转场的轨（图片 / 视频、≥2 段）固定留这一行，
+  // 不看当前有没有紧挨的两段——拖动中邻接关系实时在变，行高跟着变整轨（连同下面的轨）就会跳。
+  const canTransition = track.type !== 'audio' && track.clips.length >= 2
+  const transitionLaneRows = Math.max(canTransition ? 1 : 0, ...transitionRowsAtBoundary.values())
+  const gestureActive = useTimelineGestureActive()
   // 只订阅渲染真正用到的 scale/fps，**不订阅整条 timeline**：播放推进每帧换 timeline 引用，
   // 订阅整条会让本轨道（连同所有 clip）每帧重渲；playhead 由独立 overlay 订阅 playheadFrame。
   const scale = useWorkbenchStore((state) => state.timeline.scale)
@@ -253,7 +264,7 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
       <div
         ref={clipsRef}
         className={cn(
-          'workbench-timeline-track__clips',
+          'workbench-timeline-track__clips group/clips',
           secondary ? 'min-h-[30px]' : 'min-h-[46px]',
           'relative overflow-hidden cursor-crosshair',
           'border border-[var(--nomi-line-soft)] rounded-[var(--nomi-radius-sm)]',
@@ -352,13 +363,13 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
             </span>
           </div>
         ) : null}
-        {track.clips.slice(0, -1).map((clip, index) => {
+        {gestureActive ? null : track.clips.slice(0, -1).map((clip, index) => {
           const next = track.clips[index + 1]
           return next && clip.endFrame === next.startFrame ? (
             <TimelineSeamHandle key={`seam:${clip.id}:${next.id}`} track={track} from={clip} to={next} scale={scale} />
           ) : null
         })}
-        {track.clips.map((clip) => (
+        {clipsInDomOrder.map((clip) => (
           <TimelineClip key={clip.id} clip={clip} transitionLaneRows={transitionLaneRows} />
         ))}
         {/* key 只认接缝身份（哪两段之间），**不能**带上转场类型：标记自己揣着选择器的开合状态，

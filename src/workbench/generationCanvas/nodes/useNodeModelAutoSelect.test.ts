@@ -59,6 +59,18 @@ const failedCard = (overrides: Partial<GenerationCanvasNode> = {}): GenerationCa
 // 「在 mount 这个普通函数里调用」当成组件外调用——基线里各条用例是在 it 回调里直接调它的，这里抽成一个 mount 助手。
 const driveHook = useNodeModelAutoSelect
 
+it.each(['queued', 'running'] as const)('skips model initialization when the node becomes %s before the effect runs', status => {
+  const node = failedCard({ status: 'idle', error: undefined, runs: [] })
+  const archetype = resolveArchetypeForOption(current, { variantId: undefined, modelId: current.modelKey })
+  const updateNode = vi.fn()
+  mocks.nodes = [node]
+  driveHook({ node, modelOptions: [current], selectedModelValue: current.value, selectedModelOption: current,
+    archetype, isGenerationNode: true, isImageLike: true, isVideoLike: false, updateNode })
+  mocks.nodes = [{ ...node, status }]
+  for (const effect of mocks.effects) effect()
+  expect(updateNode).not.toHaveBeenCalled()
+})
+
 function mount(node: GenerationCanvasNode, options: { selectedModelOption?: ModelOption | null; modelOptions?: ModelOption[] } = {}) {
   mocks.nodes = [node]
   const updateNode = vi.fn()

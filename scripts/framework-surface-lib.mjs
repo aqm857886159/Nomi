@@ -16,10 +16,10 @@
 // 哪些锚点，全部来自 `docs/engineering/framework-boundaries.json` 的 `surface` 登记。
 // 换框架 = 加一条登记，不改一行判据。
 
+import { assessDebt, debtOf, isDueDate } from './lib/datedDebts.mjs'
+
 /** 五种裁决。只有这五种——「先不管」不是裁决，它必须写成带到期日的 debt。 */
 export const VERDICTS = Object.freeze(['derived', 'constant', 'unused', 'upstream-default', 'debt'])
-
-const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
  * `constant` 的理由必须是领域约束，不是偏好（R29 逐层对照那条规矩的字段版）。
@@ -159,7 +159,7 @@ function validateVerdict(label, verdict) {
   if (kind === 'debt') {
     if (!isNonEmptyString(verdict.owner)) errors.push(`${label}: debt 必须写 owner（谁在哪个阶段还）`)
     if (!isNonEmptyString(verdict.why)) errors.push(`${label}: debt 必须写 why（为什么现在裁不了）`)
-    if (!isNonEmptyString(verdict.due) || !DATE_SHAPE.test(verdict.due)) {
+    if (!isDueDate(verdict.due)) {
       errors.push(`${label}: debt 必须写 due（YYYY-MM-DD）——登记是有时限的承诺，不是永久豁免（R28）`)
     }
   }
@@ -177,12 +177,15 @@ function validateVerdict(label, verdict) {
  *   ① `.d.ts` 有、登记没有 —— 升级加了字段就会红，这正是要的那声警报；
  *   ② 登记 `derived`，代码里却是字面量（或压根没人赋值）—— 就是 executionMode 那条；
  *   ③ 登记有、`.d.ts` 已无 —— 陈旧登记，上游删了字段而我们还在对着空气裁决；
- *   ④ `debt` 过期。
+ *   ④ `debt` 的到期日非法。
  * 外加两条同族的：`constant` 的值和代码对不上、`unused`/`upstream-default` 其实被赋值了。
+ * 返回 `{ errors, warnings, dueSoon, stats }`：warnings = 常年在册的「待裁」debt；dueSoon = 14 天内到期或已过期的 debt
+ * （只警告、不判红，到期判定只认 scripts/lib/datedDebts.mjs 的 assessDebt 一处）。
  */
 export function evaluateSurface({ registry, declared, assignments, today, fileExists = () => true, readFile = () => null }) {
   const errors = []
   const warnings = []
+  const dueSoon = []
   const stats = { fields: 0, byVerdict: Object.fromEntries(VERDICTS.map((v) => [v, 0])) }
   for (const framework of Array.isArray(registry?.frameworks) ? registry.frameworks : []) {
     const surface = framework?.surface
@@ -234,10 +237,10 @@ export function evaluateSurface({ registry, declared, assignments, today, fileEx
           const sites = anchoredType ? assignments.get(fieldKey(framework.id, type.name, name)) ?? [] : null
           if (sites) errors.push(...checkAgainstCode({ label, verdict, sites }))
           if (verdict.verdict === 'debt') {
-            if (typeof verdict.due === 'string' && DATE_SHAPE.test(verdict.due) && verdict.due < today) {
-              errors.push(`${typeKey}.${name}: debt 已于 ${verdict.due} 到期仍未裁（owner ${verdict.owner}）`
-                + ' —— 要么下真裁决，要么带理由重定到期日')
-            } else {
+            const due = assessDebt(debtOf.surface(framework, type, name), today)
+            if (due.error) errors.push(due.error)
+            if (due.warning) dueSoon.push(due.warning)
+            if (due.state === 'ok') {
               warnings.push(`${typeKey}.${name}: 待裁（debt，${verdict.due} 到期，owner ${verdict.owner}）：${verdict.why}`)
             }
           }
@@ -245,7 +248,7 @@ export function evaluateSurface({ registry, declared, assignments, today, fileEx
       }
     }
   }
-  return { errors, warnings, stats }
+  return { errors, warnings, dueSoon, stats }
 }
 
 function renderSites(sites) {

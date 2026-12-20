@@ -1,10 +1,1 @@
-export {
-  parameterReferenceModelIdentity,
-  readParameterReferenceContract,
-  readParameterReferenceSlotsContract,
-  readSelectedComfyReferenceContract,
-  type ParameterReferenceContract,
-  type ParameterReferenceGroup,
-  type ParameterReferenceSelection,
-  type ParameterReferenceSlot,
-} from "../shared/contracts/parameterReferenceContract";
+export { readParameterReferenceContract, type ParameterReferenceSelection } from "../shared/contracts/parameterReferenceContract";

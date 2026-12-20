@@ -144,7 +144,7 @@ export const rendererSyncIpcSelectors = [
 ]
 
 // ── 9. 迁自 check:builtin-vendor-literals：内置供应商身份只经 builtinVendorIdentity ──────────────────
-const BUILTIN_VENDOR_KEYS = '/^(?:apimart|kie|newapi|volcengine|volcengine-speech|agnes|modelscope|minimax|elevenlabs|meshy|higgsfield|fal|runway|replicate|runninghub)$/'
+const BUILTIN_VENDOR_KEYS = '/^(?:apimart|kie|newapi|volcengine|volcengine-speech|agnes|modelscope|metaso|minimax|elevenlabs|meshy|higgsfield|fal|runway|replicate|runninghub)$/'
 const VENDOR_IDENT_NAME = '/^(?:vendor|vendorKey|providerId|targetVendor|modelVendor)$/'
 const VENDOR_PROP_NAME = '/^(?:key|vendorKey|providerId|targetVendor|modelVendor|vendor)$/'
 export const BUILTIN_VENDOR_LITERALS_MESSAGE =
@@ -494,7 +494,57 @@ export const mjsCjsNodeSyntaxRule = {
   },
 }
 
+const previewHostFiles = [
+  'src/workbench/preview/**/*.{ts,tsx,mts,cts}',
+  'src/workbench/timeline/**/*.{ts,tsx,mts,cts}',
+]
+
+const dynamicCreateElement = '[callee.computed=false][callee.property.name="createElement"][arguments.0][arguments.0.type!="Literal"]'
+const previewMediaHostSelectors = [
+  'JSXOpeningElement[name.name=/^(video|audio)$/]',
+  'CallExpression[callee.name="createElement"][arguments.0.value=/^(video|audio)$/]',
+  'CallExpression[callee.property.name="createElement"][arguments.0.value=/^(video|audio)$/]',
+  `CallExpression[callee.object.name="document"]${dynamicCreateElement}`,
+  `CallExpression[callee.object.object.name="window"][callee.object.computed=false][callee.object.property.name="document"]${dynamicCreateElement}`,
+  'NewExpression[callee.name="Audio"]',
+].map(selector => ({
+  selector,
+  message: '预览媒体统一使用 PreviewMediaHost.tsx 的 PreviewVideoHost 或 PreviewAudioHost，由宿主设置跨源模式并连接音频输出。',
+}))
+
+const previewAudioContextSelectors = [
+  'NewExpression[callee.name=/^(?:webkit)?AudioContext$/]',
+  'NewExpression[callee.property.name=/^(?:webkit)?AudioContext$/]',
+  'MemberExpression[property.name=/^(?:webkit)?AudioContext$/]',
+  'CallExpression[callee.name="createMediaElementSource"]',
+  'CallExpression[callee.computed=false][callee.property.name="createMediaElementSource"]',
+].map(selector => ({
+  selector,
+  message: '预览音频输出统一由 previewAudioOutput.ts 管理唯一的 AudioContext 并调用 createMediaElementSource。',
+}))
+
 export const t8StructuralGuardBlocks = [
+  {
+    files: previewHostFiles,
+    ignores: [
+      ...TEST_IGNORES,
+      'src/workbench/preview/PreviewMediaHost.tsx',
+      'src/workbench/timeline/TimelineMiniPreview.tsx', // 静音的拖动缩略图，不出声，不是播放宿主。
+      'src/workbench/timeline/agent/mediaToolCall.ts', // off-DOM preload="metadata" 读取技术元信息后立即清除 src，不是播放宿主。
+    ],
+    plugins: { 'preview-media-host': syntaxPlugin() },
+    rules: { 'preview-media-host/no-restricted-syntax': ['error', ...previewMediaHostSelectors] },
+  },
+  {
+    files: previewHostFiles,
+    ignores: [
+      ...TEST_IGNORES,
+      'src/workbench/preview/previewAudioOutput.ts',
+      'src/workbench/timeline/agent/mediaToolCall.ts', // agent read_waveform 离线 decodeAudioData 后即 close，不创建播放音频图，不调用 createMediaElementSource。
+    ],
+    plugins: { 'preview-audio-context': syntaxPlugin() },
+    rules: { 'preview-audio-context/no-restricted-syntax': ['error', ...previewAudioContextSelectors] },
+  },
   {
     files: ['src/**/*.{ts,tsx,mts,cts}', 'electron/**/*.{ts,tsx,mts,cts}'],
     ignores: TEST_IGNORES,

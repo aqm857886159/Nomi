@@ -6,11 +6,10 @@ import { findModelOptionByIdentifier } from '../../../../config/modelOptionResol
 import { useModelOptionsState } from '../../../../config/useModelOptions'
 import { useVendorPreferenceOrder } from '../../../common/useVendorPreference'
 import InlineParameterBar, { type ComposerFooterSlots } from '../../../generationCanvas/nodes/InlineParameterBar'
-import { resolveUnavailableModelChip } from '../../../generationCanvas/nodes/retiredModelChip'
 import { modelOptionIdentity } from '../../../common/useDedupedModelSelect'
 import { resolveStoryboardImageDefault, resolveStoryboardVideoDefault } from '../../../generationCanvas/agent/availableModels'
 import { buildModeMenu } from '../../../generationCanvas/nodes/controls/modeMenuModel'
-import { modeMenuOptions } from '../../../generationCanvas/nodes/controls/modeMenuOptions'
+import { imageModeOptions, modeMenuOptions } from '../../../generationCanvas/nodes/controls/modeMenuOptions'
 import { useStoryboardRowDensity } from './storyboardRowDensity'
 import { composerHeadlineParts } from '../../../generationCanvas/nodes/composerHeadlineSummary'
 import { resolveArchetypeForOption } from '../../../generationCanvas/nodes/nodeModelArchetype'
@@ -93,13 +92,6 @@ export default function StoryboardComposerParams({
   const { t } = useTranslation()
   const orderedVendorKeys = useVendorPreferenceOrder()
   const option = findModelOptionByIdentifier(modelOptions, target.modelKey, target.modelVendor, orderedVendorKeys)
-  const unavailableModel = resolveUnavailableModelChip({
-    selectedOption: option,
-    vendorKey: target.modelVendor,
-    modelKey: target.modelKey,
-    explicitLabel: target.modelKey,
-    candidateCount: modelOptions.length,
-  })
   const meta = React.useMemo(
     () => ({ ...storyboardComposerMeta(target, composerEntryIndex(option)), ...(metaOverrides ?? {}) }),
     [target, option, metaOverrides],
@@ -126,7 +118,7 @@ export default function StoryboardComposerParams({
     const menu = kind === 'video' ? buildModeMenu({ nodeKind: 'video', archetype, visible, inputs: [], resolvedModeId: modeId || archetype.modes[0]!.id }) : null
     return menu
       ? modeMenuOptions(t, menu.rows.map((row) => ({ ...row, disabled: false })))
-      : visible.map((choice) => ({ value: choice.id, label: choice.vendorTerm }))
+      : imageModeOptions(visible.map((choice) => ({ ...choice, needsImage: archetype.modes.find((mode) => mode.id === choice.id)?.slots.some((slot) => slot.kind === 'image_ref') ?? false })))
   }, [archetype, kind, modeId, t])
   // 摘要按整值给（和画布节点同一个 composerHeadlineParts），窄了由底栏从后往前整值地减，不截半截。
   const headlineParts = composerHeadlineParts({
@@ -185,7 +177,7 @@ export default function StoryboardComposerParams({
         {...(headlineParts.length ? { summaryParts: headlineParts } : {})}
         wrap={compact}
         leadingModelOption={leadingModelOption}
-        unavailableModel={unavailableModel}
+        savedModel={{ vendorKey: target.modelVendor, modelKey: target.modelKey }}
         {...(modeOptions.length ? {
           modeMenu: {
             value: modeId,

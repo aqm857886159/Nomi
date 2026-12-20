@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { V4Intervention } from '../../../workbench/ai/v4/AgentPanelV4Cards'
 import { useV4Labels } from '../../../workbench/ai/v4/agentPanelV4Labels'
 import type { InterventionData, PlanRow } from '../../../workbench/ai/v4/agentPanelV4Types'
-import { StoryboardPlanEditorFooter } from '../../../workbench/creation/storyboard/StoryboardPlanEditor'
+import { StoryboardPlanEditorFooter } from '../../../workbench/creation/storyboard/StoryboardPlanEditorFooter'
 import StoryboardSelectionToolbar from '../../../workbench/creation/storyboard/StoryboardSelectionToolbar'
 import StoryboardFilmAspect from '../../../workbench/creation/storyboard/StoryboardFilmAspect'
 import type { PlanShot, StoryboardPlan } from '../../../workbench/generationCanvas/agent/storyboardPlan'
@@ -21,7 +21,7 @@ import { BATCH_IMAGE_MODELS, BATCH_VIDEO_MODELS, batchPlan, batchShots } from '.
  */
 export const BATCH_WIDE = 900
 export const BATCH_NARROW = 664
-export const BATCH_MODELS = { image: BATCH_IMAGE_MODELS, video: BATCH_VIDEO_MODELS }
+const BATCH_MODELS = { image: BATCH_IMAGE_MODELS, video: BATCH_VIDEO_MODELS }
 
 
 // ───────────────────────── B5b：行 ─────────────────────────
@@ -121,7 +121,7 @@ export function batchItems(options: { anchors?: number; shots?: number; removed?
  * 「生成剩余」确认框：**Agent 付费卡的计划行**（`V4Intervention` 的 `plan`），不是新造的一套。
  * 勾 = 这次生成，去掉的不生成；× 与「取消」一样，什么都没发生。组标题只在两组都有时出现。
  */
-export function BatchDialogCard({ items, width = 440 }: { items: readonly BatchItem[]; width?: number }): JSX.Element {
+function BatchDialogCard({ items, width = 440 }: { items: readonly BatchItem[]; width?: number }): JSX.Element {
   const { t } = useTranslation()
   const labels = useV4Labels()
   const hasAnchors = items.some((item) => item.group === 'anchor')
@@ -173,21 +173,23 @@ export type FooterPhase = 'idle' | 'anchors' | 'shots' | 'stopped' | 'done'
 
 /**
  * 表格页脚的主按钮区（与 `StoryboardPlanEditor` 页脚同一排版：左进度、右主动作）。
- * 页脚本体住在要读 store 的编辑器壳里，这里只复刻它的**这一行**。
+ * 复用真实页脚，样例提供各阶段的镜头数量。
  */
 export function BatchFooter({ phase, width }: { phase: FooterPhase; width: number }): JSX.Element {
   const { t } = useTranslation()
   const progress = {
-    idle: t('storyboardEditor.footer.progress', { done: 2, total: 6 }),
+    idle: '',
     anchors: t('storyboardEditor.batch.progressAnchors', { done: 1, total: 2 }),
     shots: t('storyboardEditor.batch.progressShots', { done: 2, total: 4 }),
     stopped: t('storyboardEditor.batch.stoppedByAnchor'),
-    done: t('storyboardEditor.footer.progress', { done: 6, total: 6 }),
+    done: '',
   }[phase]
   return (
     <ReuseStage width={width}>
       <StoryboardPlanEditorFooter
         progress={progress}
+        done={phase === 'done' ? 6 : phase === 'shots' ? 4 : 2}
+        failed={0}
         issueLabel={phase === 'stopped' ? progress : undefined}
         onBack={NOOP}
         onGenerate={NOOP}
@@ -213,4 +215,4 @@ export function ClickFirst({ selector, children }: { selector: string; children:
   return <div ref={ref}>{children}</div>
 }
 
-export type { PlanShot }
+

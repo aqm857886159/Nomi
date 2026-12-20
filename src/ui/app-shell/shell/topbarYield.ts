@@ -9,7 +9,7 @@
 /** 分段离两簇至少留这么宽。 */
 export const TOPBAR_YIELD_GAP = 12
 /** 「新版本」带字、Nomi 胶囊放得下的最窄顶栏宽（窄于它：「新版本」一律只留点，入口只出角标）。 */
-export const TOPBAR_ROOMY_WIDTH = 900
+const TOPBAR_ROOMY_WIDTH = 900
 
 export type TopbarYieldStep = 0 | 1 | 2 | 3 | 4
 
@@ -47,11 +47,6 @@ export const TOPBAR_YIELD_NONE: TopbarYield = { step: 0, shift: 0 }
 /** 「新版本」此刻收没收成点：窄于 900 一律收；900 起只有走到第 ④ 步才收。 */
 export function topbarUpdateCompact(barWidth: number, step: TopbarYieldStep): boolean {
   return barWidth < TOPBAR_ROOMY_WIDTH || step >= 4
-}
-
-/** Nomi 胶囊放不放得下（和让位步数无关：胶囊不在让位顺序里，C3）。 */
-export function topbarRoomy(barWidth: number): boolean {
-  return barWidth >= TOPBAR_ROOMY_WIDTH
 }
 
 /**

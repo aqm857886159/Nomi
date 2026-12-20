@@ -1,0 +1,32 @@
+{
+  "name": "Agent lane 工具严格采样关键字准入",
+  "subject": "agent-lane.strict-constrained-sampling",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/agentLane/laneTools.mts",
+    "symbol": "deriveConstrainedSampling"
+  },
+  "write_api": [
+    {
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "deriveConstrainedSampling"
+    },
+    {
+      "path": "electron/agentLane/laneTools.mts",
+      "symbol": "hasStrictCompilerUnsupportedKeywords"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/agentLane/laneOutboundWireEvidence.test.ts",
+  "allowed_consumers": [
+    "electron/agentLane/laneTools.mts",
+    "electron/agentLane/laneHost.mts",
+    "electron/agentLane/agentSameKernelPokaYoke.test.ts"
+  ],
+  "since": "2026-12-19",
+  "notes": "按 OpenAI（Supported schemas / strict mode）与 Anthropic（JSON Schema limitations）官方文档三态收口严格语法采样资格：`pattern`（校验正则子集）、9 种共同 `format` 与 `minItems`（`0 | 1`）保留 `constrainedSampling: { type: 'json_schema', strict: 'prefer' }`，其余数值界限、字符串长度、数组上限与不支持组合键显式关闭。复查条件（#2063 评审）：当前仅 OpenAI Responses 连接默认启用严格模式；后续若为任意 Anthropic（`supportsStrictTools`）或 `openai-completions` 连接声明启用严格模式，开放前必须先各用带 `pattern` 约束的工具跑通至少一条真实上游调用验证后再开启。"
+}

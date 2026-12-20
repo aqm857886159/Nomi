@@ -32,7 +32,7 @@
 // 两者不重叠：前者是形状，后者是组合。**不是**两个互不认识的验证器各判一遍
 // （那正是 #547 §2.2③「8 行报错只有 1 行是真的」的成因）。
 import { z } from "zod";
-import { toPublishedJsonSchema } from "./modelVisibleJsonSchema";
+import { stableStringify, toPublishedJsonSchema } from "./modelVisibleJsonSchema";
 
 import { modelFacingBranch } from "./jsonArgTolerance";
 
@@ -128,15 +128,6 @@ function inferDiscriminator(branches: readonly AnyBranch[]): string {
 /** 结构指纹与键序无关，否则「同一个 schema」会因为构造顺序不同被误判成冲突。 */
 function fingerprint(schema: z.ZodTypeAny): string {
   return stableStringify(toPublishedJsonSchema(schema));
-}
-
-function stableStringify(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  if (value && typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
-    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${stableStringify(item)}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
 }
 
 /**

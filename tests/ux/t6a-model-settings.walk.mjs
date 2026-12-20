@@ -19,9 +19,11 @@ import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { renderScorecard } from './experience/scorecard.mjs'
 import { writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
 import { initialPreferences } from './uiDriverOptions.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
-const output = path.resolve(root, process.env.NOMI_WALK_OUT || 'docs/evidence/2026-11-24-t6a-model-settings')
+// 命令行的 --out 是性能量具的结果文件（下面 perf.out），证据目录不读命令行；要刷新留档用 NOMI_WALK_OUT。
+const output = walkEvidenceDir({ argv: [], configured: process.env.NOMI_WALK_OUT })
 const board = path.join(root, 'docs/design/boards/2026-11-07-model-surfaces/preview')
 const m1EnBoardHtml = fs.readFileSync(path.join(root, 'docs/design/boards/2026-11-07-model-surfaces/source/M1-en.dc.html'), 'utf8')
 const oldFixture = path.join(root, 'tests/fixtures/old-user-data/catalogs/v0.24.1-wizard')
@@ -45,7 +47,6 @@ const server = http.createServer((req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const origin = 'http://127.0.0.1:' + server.address().port
 const { buildWorld } = requireTs('../world/index.ts', import.meta.url)
-fs.mkdirSync(output, { recursive: true })
 
 // 期望字号 = 字号令牌类名的计算值（页面里放一个探针量出来），断言走 Playwright 的 toHaveCSS；每个匹配到的元素都量，匹配不到算失败。
 async function expectFontSizes(win, rows) {
@@ -450,8 +451,10 @@ async function scenario(kind, locale = 'zh-CN', theme = 'light', width = 1280) {
       await expect(price('gpt-image-2.6-flare')).toContainText(labelFor('imageUnit', { amount: '0.35' }))
       await expect(price('gpt-image-2.6-flare')).toContainText(labelFor('specImageQuality'))
       await expect(price('gpt-image-2')).toContainText(labelFor('imageUnit', { amount: '0.09' }))
-      // 估不出的那行和发送键同一个价目主人、同一份原因（短标签）；价读入仓快照，不联网，所以回环供应商一次价目请求都收不到。
-      await expect(price('gemini-nano-banana-2.1')).toContainText(uiText(locale, 'generationCommon.composer.sendCost.unknownShort.token') + ' —')
+      // 参考档带一个约号，悬停能读到预扣依据。与完成回执的用量分开。
+      const roughRate = price('gemini-nano-banana-2.1').locator('span[title]')
+      await expect(roughRate).toHaveText(labelFor('imageUnit', { amount: '0.27' }))
+      assert((await roughRate.getAttribute('title')).includes(uiText(locale, 'generationCommon.composer.sendCost.roughToken')))
       await expect(price('doubao-seedance-2.5')).toContainText(labelFor('videoUnit', { amount: '2.16' }))
       await expect(price('doubao-seedance-2.5')).toContainText(labelFor('specVideo'))
       assert.equal(requests.filter(([, pathname]) => pathname.startsWith('/api/pricing')).length, 0, 'the settings page never asks the network for prices')

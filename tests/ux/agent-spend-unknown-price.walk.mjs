@@ -12,7 +12,7 @@
 // 只有远端供应商是 loopback 夹具（零额度）；SDK、IPC、ProductionRun、渲染层、落盘全是真的。
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
+import { FIXTURE_APIMART_TOKEN_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import {
   CARD_PER_SHOT, CARD_PRIMARY, armCanvasBridges, canvasRunsOf, createPresenter, offerFacts, pressPrimary, primaryLabel, readRun, shotNodes,
 } from './_spendCardWalk.mjs'
@@ -26,7 +26,7 @@ const ZERO = /[¥￥$]\s?0(?!\d)|0\.00/
 const present = createPresenter('S_UNPRICED')
 const prism = (line) => (tag) => [{
   title: `${tag} 六棱柱`, prompt: `${tag} ${line}`, taskKind: 'text_to_image',
-  model: `${FIXTURE_APIMART_MODEL}@${FIXTURE_APIMART_VENDOR}`, parameters: {},
+  model: `${FIXTURE_APIMART_TOKEN_MODEL}@${FIXTURE_APIMART_VENDOR}`, parameters: {},
 }]
 
 /** ① 卡上一句价格的话都没有，主按钮「生成」可点，没有任何 0。 */
@@ -64,7 +64,7 @@ try {
   await recorded(turnDone.received, 'generate returns once the user pressed generate')
   const submitted = JSON.stringify(walk.fixture.images[0].body)
   expect(submitted, '发给供应商的就是卡上那一镜的提示词').toContain('六棱柱')
-  expect(submitted, '发给供应商的就是那个算不出价的模型').toContain(FIXTURE_APIMART_MODEL)
+  expect(submitted, '发给供应商的就是那个算不出价的模型').toContain(FIXTURE_APIMART_TOKEN_MODEL)
   await expect.poll(async () => (await offerFacts(win, projectId, operationId)).handOvers.map((entry) => entry.outcome),
     { message: '这一镜交到了', timeout: stationTimeout({ operations: 6 }) }).toEqual(['accepted'])
   // 画布那一镜冻住的授权：为一个算不出价的镜头铸出的授权，金额位是 null（不是 0），账本如实记下价格未知。

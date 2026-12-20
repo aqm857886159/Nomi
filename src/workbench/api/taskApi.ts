@@ -10,6 +10,7 @@ import { trackNodeSubmit } from '../generationCanvas/runner/nodeSubmitInFlight'
 import { tryConsumeFirstGenerationTelemetry } from '../onboarding/onboardingState'
 import { describeSurfaceFailure } from '../observability/classifyError'
 import type { CanvasOpenRunEntry, CanvasResendDecidePayload, CanvasResendDecision } from '../../../electron/shared/canvas/canvasResendDecide'
+import type { CanvasScopeStamp } from '../../../electron/shared/canvas/canvasNodeScopeSnapshot'
 import type { TaskResultLayer } from '../../../electron/shared/contracts/taskResultLayer'
 
 export type TaskKind =
@@ -145,19 +146,6 @@ function requireDesktopRuntime(feature: string): DesktopBridge {
   return desktop
 }
 
-/**
- * 付费守卫：真人确认后铸一次性令牌（绑 nodeIds），返回 grantId。画布已不用它（批准住在各自的单镜 Run 上）；
- * 只剩登记的附属付费口（例外到期 2026-12-15，见 concept-owners 的 spend.pending-identity）。
- */
-export async function mintSpendGrant(nodeIds: string[], maxAttemptsPerNode?: number): Promise<string> {
-  const desktop = requireDesktopRuntime('spend authorization')
-  const { grantId } = await desktop.tasks.grantSpend({
-    nodeIds,
-    ...(maxAttemptsPerNode ? { maxAttemptsPerNode } : {}),
-  })
-  return grantId
-}
-
 function telemetryCapability(kind: TaskKind): CapabilitySlot | null {
   if (kind === 'text_to_image') return 'image'
   if (kind === 'image_edit') return 'image-edit'
@@ -268,6 +256,7 @@ export async function submitCanvasShotRun(input: {
   request: TaskRequestDto
   resendDecisionId?: string
   scopeSnapshot?: string
+  scopeStamp?: CanvasScopeStamp
 }): Promise<TaskResultDto> {
   const desktop = requireDesktopRuntime('canvas generation')
   if (!desktop.tasks.canvasSubmit) throw new Error('canvas generation requires a newer desktop runtime')
@@ -280,6 +269,7 @@ export async function submitCanvasShotRun(input: {
       runRecordId: input.runRecordId,
       ...(input.resendDecisionId ? { resendDecisionId: input.resendDecisionId } : {}),
       ...(input.scopeSnapshot ? { scopeSnapshot: input.scopeSnapshot } : {}),
+      ...(input.scopeStamp ? { scopeStamp: input.scopeStamp } : {}),
       vendor: String(input.vendor || '').trim(),
       request: withTaskProjectIdentity(input.request, input.projectId),
     }) as TaskResultDto

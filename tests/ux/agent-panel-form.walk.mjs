@@ -1,7 +1,5 @@
 import fs from 'node:fs/promises'
-import os from 'node:os'
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect } from './_assert.mjs'
 import { ensureAgentPanelOpen, switchWorkspace } from './_shell.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
@@ -13,8 +11,6 @@ import {
   createRuntimeWalk, hasToolResult, recorded, sendCreation, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 
-process.env.NOMI_WALK_OUT = makeTempDir('nomi-b2c-form-evidence-')
-process.env.EVIDENCE_DIR = path.join(process.env.NOMI_WALK_OUT, 'feel')
 const TOOL_ERROR = '[data-v4-block="tool-error"]'
 const walk = await createRuntimeWalk('b2c-form', { generationProvider: 'apimart' })
 const receipt = { frames: {} }

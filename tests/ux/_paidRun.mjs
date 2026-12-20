@@ -20,18 +20,24 @@ import { require as tsxRequire } from 'tsx/cjs/api'
 import { verifyBuild } from '../../scripts/package-build-stamp.mjs'
 
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
-import { decideSyntheticCredentialStorage } from './_launchApp.mjs'
+import { decideSyntheticCredentialStorage, waitForProcessTreeExit } from './_launchApp.mjs'
 import { createRuntimeWalk } from './agent-runtime-walk-support.mjs'
 import { PAID_UNVERIFIED_EXIT_CODE, blockedError, guardLoadedError, hostedUploadRelayOrigin, newNetLogFile, paidRunVerdict, paidWalkAllowlist, readNetLog, REHEARSAL_STOPS, rehearsalLedgerRequests, rehearsalShouldStop, rehearsalVerdict, scriptErrorText, standInLaunchEnv, startRehearsalStandIn, watchNetLog } from './_paidNetwork.mjs'
 import {
-  ENV_KEY_ALLOW_CATALOG, ENV_KEY_VAR, ENV_KEY_VENDOR, assertNoSecretOnDisk, assertUsableEnvKey, connectApimartThroughVisibleUi,
+  ENV_KEY_ALLOW_CATALOG, ENV_KEY_VENDOR, ENV_KEY_VENDORS, METASO_ENV_KEY_VENDOR, assertNoSecretOnDisk, assertUsableEnvKey,
   APIMART_TEXT_MODEL_KEYS, collectAppLogs, envKeyOf, filesContainingSecret, paidCredentialSource, readAuthorizedRows, redact, redactNetLogEntry, redactedError,
 } from './_paidEnvKey.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { REHEARSAL_ENV, SPEND_OPT_IN_ENV, paidProviderKey, paidProviderKeyHint, paidSpendOpenedBy } from './_paidProviderKey.mjs'
 import { readRealCatalog, realNomiIsRunning, realNomiProfile, realProfileFingerprint, removeRealCredentials, seedRealModels } from './_realProfile.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-export const SPEND_OPT_IN_ENV = 'NOMI_SPEND_OK'
+/**
+ * 收尾删隔离副本前，等 App 进程树退干净的上限。主进程那一次关由 stopApp 等完（优雅关最多 15 秒，过了强杀），
+ * 到这里只剩子孙进程收尾，正常是毫秒级。
+ */
+const APP_TREE_EXIT_BOUND_MS = 10_000
+export { SPEND_OPT_IN_ENV, REHEARSAL_ENV, paidProviderKey, paidProviderKeyHint, paidSpendOpenedBy }
 /** 付费走查缺省的 Agent 大脑（单源）：各脚本都从这里拿，不各写一个 key——写死的 deepseek-v3.2 在 10-27 退役后，Agent 生图付费走查就跑不起来了。它必须在 APIMART_TEXT_MODEL_KEYS 里（单测守）。 */
 export const DEFAULT_PAID_BRAIN = Object.freeze({ vendorKey: ENV_KEY_VENDOR, modelKey: 'deepseek-v4-pro' })
 
@@ -43,41 +49,42 @@ export const DEFAULT_PAID_BRAIN = Object.freeze({ vendorKey: ENV_KEY_VENDOR, mod
 // 落一张收据（脚本及其本地辅助模块的内容指纹 + 构建戳）。真付费入口开跑前把上次演练的情况打印出来——**只提醒、不拦**（第三版，11-15）：
 // 两次事故里钱一分没花，硬闸买到的只是「少白等一轮」，它自己却会误拦真付费（有钥匙那档、跨版本对比），又能被一份手写文件绕过。
 // 指纹只用来判「是不是同一个版本」，不当安全手段；真付费原有的拒跑（CI、NOMI_SPEND_OK、用户的 App 开着、新鲜构建）一条不动。
-export const REHEARSAL_ENV = 'NOMI_PAID_REHEARSAL'
 /** 两档。不要 Key 的那档能进夜间；要真 Key 的那档只在本机、花钱前跑。 */
 export const REHEARSAL_TIERS = Object.freeze({
-  'no-key': '不要 Key：一把假钥匙经可见接入页装进隔离副本，真实资料目录和环境变量里的真 Key 一概不读；只覆盖 APIMart 的模型',
+  'no-key': '不要 Key：一把假钥匙经可见接入页装进隔离副本，真实资料目录和环境变量里的真 Key 一概不读；只覆盖 APIMart 和 Metaso 的模型',
   'real-key': '要真 Key、出不了网：凭据照真付费那样装（真实资料副本或环境变量 Key），放行名单是空的',
 })
 /** 不要 Key 那档的假钥匙：形状过得了接入页（单测直接拿产品的 isApimartKeyCandidate 判它），值一眼看得出是假的，不是秘密。 */
 export const REHEARSAL_FAKE_KEY = 'sk-nomi-rehearsal-fake-key-not-a-secret'
 
 /**
- * 替身供应商要答的免费探测：全部从产品种子（`APIMART_VENDOR_SEED`）代码拥有的声明派生，不手抄第二份：
+ * 替身供应商要答的免费探测：全部从产品种子声明派生，不手抄第二份：
  *   · `credentialProbe` 与 `accountBalance`（`GET /v1/balance`、`GET /v1/user/balance`）：可见接入页同时查账户余额与 Key 额度，
  *     且 `remainCredits === 0` 会停在充值提示页（stage = 'topup'）不放行；成功字段答 `1` 让接入页通过并自动收起；
  *   · `publicPricing`（`GET /api/pricing/models/all`、`GET /api/pricing/model`）：画布发送键公开询价只读请求，答空列表。
  */
 export function rehearsalFreeAnswers(seedOrProbe) {
   const probe = seedOrProbe?.credentialProbe ?? seedOrProbe
-  const makeBody = (successPath, leaf = 1) => {
+  // Metaso / APIMart 返回的是积分。只答 1 能通过凭据探测，但默认报价（H3、Seedance 2.5 1080p 约 16.7 积分）会让单节点的生成按钮
+  // 变成「还差 N 积分 · 去充值」（12-15 起发送键按余额判，sendCostLowBalance.ts），演练点了没有请求也没有确认框。
+  const balance = [METASO_ENV_KEY_VENDOR, ENV_KEY_VENDOR].includes(seedOrProbe?.key) ? 1000 : 1
+  const makeBody = (successPath) => {
     const body = {}
     let node = body
     const keys = String(successPath).split('.')
-    keys.forEach((key, index) => { node[key] = index === keys.length - 1 ? leaf : {}; node = node[key] })
+    keys.forEach((key, index) => { node[key] = index === keys.length - 1 ? balance : {}; node = node[key] })
     return body
   }
-  const probeBody = makeBody(probe.successPath, 1)
+  const probeBody = makeBody(probe.successPath)
   const answers = { [`${String(probe.request.method).toUpperCase()} ${probe.request.path}`]: probeBody }
   const accountBalance = seedOrProbe?.accountBalance
-  if (accountBalance?.userBalancePath) answers[`GET ${accountBalance.userBalancePath}`] = makeBody(probe.successPath, 1)
-  if (accountBalance?.path) answers[`GET ${accountBalance.path}`] = makeBody(probe.successPath, 1)
+  if (accountBalance?.userBalancePath) answers[`GET ${accountBalance.userBalancePath}`] = probeBody
+  if (accountBalance?.path) answers[`GET ${accountBalance.path}`] = probeBody
   const publicPricing = seedOrProbe?.publicPricing
   if (publicPricing?.listPath) answers[`GET ${publicPricing.listPath}`] = { data: [] }
   if (publicPricing?.modelPath) answers[`GET ${publicPricing.modelPath}`] = { data: [] }
   return answers
 }
-const apimartVendorSeed = () => tsxRequire('../../electron/catalog/apimartVendor.ts', import.meta.url).APIMART_VENDOR_SEED
 
 /**
  * 替身要答的上传（r2）：供应商自己的上传口、App 的托管上传中转，都从产品代码拥有的声明派生（不手抄第二份）：
@@ -135,7 +142,7 @@ export function paidRehearsalTier(env = process.env) {
 
 /**
  * 纯判据（单测钉它）：返回拒跑理由，null = 放行。
- * env-key 路（设了 APIMART_API_KEY）不碰真实资料目录，所以「用户的 Nomi 开着」不构成拒跑理由；
+ * env-key 路不碰真实资料目录，所以「用户的 Nomi 开着」不构成拒跑理由；
  * CI 拒跑与显式 NOMI_SPEND_OK 两道闸两条路一样。
  * 演练：不要 NOMI_SPEND_OK；和 NOMI_SPEND_OK=1 同时开 = 说不清要不要花钱，拒。不要 Key 那档可以在 CI 里跑（它不读任何 Key）。
  */
@@ -263,7 +270,7 @@ const STATUS_WORDS = { passed: '过', failed: '不过', 'brain-only': '只到大
  * 指纹只用来判「是不是同一个版本」，不是安全手段（收据是一份没签名的本地文件，本来就挡不住手写）。
  */
 export function rehearsalReminder(receipt, { script, fingerprint, build, now = Date.now() }) {
-  const redo = `想先免费走一遍：${REHEARSAL_ENV}=no-key node tests/ux/${path.basename(script)}（只授权非 APIMart 模型的用 ${REHEARSAL_ENV}=real-key）`
+  const redo = `想先免费走一遍：${REHEARSAL_ENV}=no-key node tests/ux/${path.basename(script)}（含 APIMart 和 Metaso 以外供应商的用 ${REHEARSAL_ENV}=real-key）`
   const head = `[paid] 上次演练（只提醒，不拦）：${script}`
   if (!receipt || receipt.script !== script) return [head, '  没演练过这个版本：没有这份脚本的演练收据——照跑', `  ${redo}`]
   const hours = Number.isFinite(Date.parse(receipt.at)) ? Math.round((now - Date.parse(receipt.at)) / 36e5 * 10) / 10 : null
@@ -350,13 +357,13 @@ export async function lockSpendToModels(win, seeded) {
  *
  * 凭据有两个来源（`paidCredentialSource`，唯一判据）：
  *   · real-profile（缺省）：从用户真实资料目录拷密文进隔离副本，跑完删凭据副本、比对原库指纹；
- *   · env-key（设了 APIMART_API_KEY）：不碰真实资料。`lockToAuthorizedModels(win)` 里走可见的接入页把 key 装进去，
+ *   · env-key（APIMART_API_KEY / METASO_API_KEY）：不碰真实资料。`lockToAuthorizedModels(win)` 里走可见的接入页把 key 装进去，
  *     再收窄花钱面；跑完整个隔离副本删除并断言已删，key 不进日志 / 报告 / 账本落盘 / 异常信息。
  * `deps` 只给单测换掉重的那几个零件（真起 App、真走界面）；脚本里不传。
  */
 export async function openPaidWalk(script, name, models, deps = {}) {
   const {
-    env = process.env, createWalk = createRuntimeWalk, connect = connectApimartThroughVisibleUi, isNomiRunning = realNomiIsRunning, lockSpendTo = lockSpendToModels, readRows = readAuthorizedRows,
+    env = process.env, createWalk = createRuntimeWalk, connect, isNomiRunning = realNomiIsRunning, lockSpendTo = lockSpendToModels, readRows = readAuthorizedRows,
     // 验某个修复的走查传 buildMarkers：会原样进产物的字面量（界面文案 / 错误码），见 assertPaidBuildReady。
     buildMarkers = [], argv = process.argv.slice(2), assertBuild = assertPaidBuildReady,
     // 带本地参考素材的生成要先经应用的托管上传中转：按需把**当前配置的那一个**中转源加进放行名单（缺省关，别的付费走查行为不变）。
@@ -382,6 +389,8 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     // 演练兜底：收窄之后替身 / 闸最后一条记录过了这么久脚本还没收尾，就关 App（判不过）。
     // 取一个模型回合的站预算（stationTimeout({ turns: 1 })）：两发之间脚本合法地要调画布、等确认框，60 秒不够（样片 B 调视口就被截过）。
     rehearsalGraceMs = stationTimeout({ turns: 1 }),
+    // 收尾删隔离副本前等 App 进程树退干净的上限（单测换短）。
+    appTreeExitBoundMs = APP_TREE_EXIT_BOUND_MS,
   } = deps
   const holdForScript = recordAllowedBodies && judgesBodyInRehearsal
   if (!Number.isInteger(rehearsalShots) || rehearsalShots < 1) throw new Error(`rehearsalShots 要是 ≥1 的整数，收到 ${JSON.stringify(rehearsalShots)}（一分钱没花）`)
@@ -391,7 +400,7 @@ export async function openPaidWalk(script, name, models, deps = {}) {
   const guard = assertPaidRunAllowed(script, env, isNomiRunning, profile)
   const rehearsal = paidRehearsalTier(env)
   // 不要 Key 的演练：凭据换成一把假钥匙走 env-key 路（可见接入页）。真实资料目录、环境变量里的真 Key 一概不读。
-  const credentialEnv = rehearsal === 'no-key' ? { ...env, [ENV_KEY_VAR]: REHEARSAL_FAKE_KEY } : env
+  const useEnvKeys = rehearsal === 'no-key' || paidCredentialSource(env) === 'env-key'
   // 产物比源码新 + 产物里有被验修复的标记：不满足就拒跑，必须在建隔离副本、装凭据之前（一分钱没花、什么都没拷）。
   const build = argv.includes('--packaged') ? packagedBuild(argv) : assertBuild(REPO_ROOT, { markers: buildMarkers })?.tree
   const receiptScript = entry ? path.relative(REPO_ROOT, path.resolve(entry)).split(path.sep).join('/') : script
@@ -400,17 +409,24 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     try { remindRehearsal({ script: receiptScript, entry, build }) }
     catch (error) { console.log(`[paid] 上次演练的情况读不出来（只提醒，不拦）：${String(error?.message ?? error).slice(0, 200)}`) }
   }
-  const envKey = paidCredentialSource(credentialEnv) === 'env-key' ? assertUsableEnvKey(envKeyOf(credentialEnv)) : ''
-  const secrets = envKey ? [envKey] : []
-  if (envKey) {
+  if (useEnvKeys) {
     try { assertEnvKeyModels(models) }
-    catch (error) { throw rehearsal === 'no-key' ? new Error(`不要 Key 的演练只覆盖 APIMart 的模型：${error.message}——这份脚本在本机用 ${REHEARSAL_ENV}=real-key 演练`) : error }
+    catch (error) { throw rehearsal === 'no-key' ? new Error(`不要 Key 的演练只覆盖 APIMart 和 Metaso 的模型：${error.message}——这份脚本在本机用 ${REHEARSAL_ENV}=real-key 演练`) : error }
   }
+  // 每家只取自己的模型和凭据。混合场缺一把也必须在起替身、建副本之前拒绝。
+  const vendors = useEnvKeys ? ENV_KEY_VENDORS.flatMap(({ seed, variable, connect: connectVendor }) => {
+    const requiredModels = models.filter(model => model.vendorKey === seed.key)
+    if (!requiredModels.length) return []
+    const apiKey = rehearsal === 'no-key' ? REHEARSAL_FAKE_KEY : assertUsableEnvKey(envKeyOf(env, variable), variable)
+    return [{ seed, variable, apiKey, requiredModels, connectVendor }]
+  }) : []
+  const secrets = [...new Set(vendors.map(vendor => vendor.apiKey))].sort((a, b) => b.length - a.length)
+  const variables = vendors.map(vendor => vendor.variable).join('、')
   // 出网名单按本场授权的供应商自动算（见 _paidNetwork.mjs），连同账本路径一起交给被测 App 的闸；调用方什么都不用配。
   // 演练：交给闸的名单是空的（一个源都不放）；同一份算出来的名单只拿来判「挡下的是不是授权供应商」（judgedAllow）。
   const hostedUploadOrigin = hostedUploads ? hostedUploadRelayOrigin(env) : null
-  const vendorAllow = !vendorNetwork && !rehearsal ? [] : envKey
-    ? paidWalkAllowlist(ENV_KEY_ALLOW_CATALOG, [ENV_KEY_VENDOR])
+  const vendorAllow = !vendorNetwork && !rehearsal ? [] : useEnvKeys
+    ? paidWalkAllowlist(ENV_KEY_ALLOW_CATALOG, vendors.map(({ seed }) => seed.key))
     : paidWalkAllowlist(readRealCatalog(profile), models.map((model) => model.vendorKey))
   const relayAllow = hostedUploadOrigin ? [hostedUploadOrigin] : []
   const judgedAllow = vendorAllow
@@ -423,18 +439,29 @@ export async function openPaidWalk(script, name, models, deps = {}) {
   const closeStandIns = () => Promise.all(standIns.map((item) => item.close()))
   if (rehearsal === 'no-key') {
     try {
-      const apimartUpload = apimartUploadIngestion()
-      standIns.push(await startStandIn({ origin: ENV_KEY_ALLOW_CATALOG.vendors[0].baseUrlHint, netLog, role: 'vendor', freeAnswers: rehearsalFreeAnswers(apimartVendorSeed()), uploadAnswers: rehearsalUploadAnswers(apimartUpload) }))
+      for (const { seed } of vendors) {
+        const ingestion = seed.key === ENV_KEY_VENDOR ? apimartUploadIngestion() : seed.assetIngestion
+        standIns.push(await startStandIn({
+          origin: seed.baseUrl, netLog, role: 'vendor',
+          freeAnswers: rehearsalFreeAnswers(seed), uploadAnswers: rehearsalUploadAnswers(ingestion),
+        }))
+      }
       if (hostedUploadOrigin) standIns.push(await startStandIn({ origin: hostedUploadOrigin, netLog, role: 'relay', uploadAnswers: rehearsalUploadAnswers(relayUploadIngestion(hostedUploadOrigin, env)) }))
     } catch (error) { await closeStandIns(); throw error }
   }
   const standIn = standIns.length ? { env: standInLaunchEnv(standIns), close: closeStandIns } : null
   // env-key 路：被测 App 的环境里把 key 这一项清成空串——key 只留在本进程的闭包里，子进程（含它的崩溃转储、诊断包）拿不到。
-  const walk = await Promise.resolve().then(() => createWalk(name, { env: { NOMI_WALK_ALLOW_ORIGINS: allow.join(','), NOMI_WALK_NET_LOG: netLog, ...(recordAllowedBodies ? { NOMI_WALK_NET_BODIES: '1' } : {}), ...(envKey ? { [ENV_KEY_VAR]: '' } : {}), ...(standIn?.env ?? {}) } }))
+  const childEnv = {
+    NOMI_WALK_ALLOW_ORIGINS: allow.join(','), NOMI_WALK_NET_LOG: netLog,
+    ...(recordAllowedBodies ? { NOMI_WALK_NET_BODIES: '1' } : {}),
+    ...Object.fromEntries(ENV_KEY_VENDORS.map(({ variable }) => [variable, ''])),
+    ...standIn?.env,
+  }
+  const walk = await Promise.resolve().then(() => createWalk(name, { env: childEnv }))
     .catch(async (error) => { await standIn?.close(); throw error })
   walk.report.networkAllowlist = allow
   if (hostedUploadOrigin) walk.report.hostedUploadRelayAllowed = hostedUploadOrigin
-  walk.report.credentialSource = rehearsal === 'no-key' ? `rehearsal-fake-key（${REHEARSAL_TIERS['no-key']}）` : envKey ? `env-key（${ENV_KEY_VAR}，只记变量名）` : 'real-profile'
+  walk.report.credentialSource = rehearsal === 'no-key' ? `rehearsal-fake-key（${REHEARSAL_TIERS['no-key']}）` : useEnvKeys ? `env-key（${variables}，只记变量名）` : 'real-profile'
   // 报告里的 rehearsal 一节归 openPaidWalk：拿本地引用写，收尾再挂回去（有的老脚本自己往 report.rehearsal 写一个布尔开关，会把它盖掉）。
   const rehearsalReport = rehearsal ? { tier: rehearsal, judgedAgainst: judgedAllow, relay: relayAllow, endsAt, shotsDeclared: rehearsalShots, ...(standIn ? { standIn: `改道到本机替身的源：${standIns.map((item) => item.redirect.from).join('、')}——只答免费探测和上传（回本机假地址），别的请求记成被挡行（方法、路径、脱敏后的请求体），从不转发` } : {}) } : null
   if (rehearsalReport) walk.report.rehearsal = rehearsalReport
@@ -458,7 +485,7 @@ export async function openPaidWalk(script, name, models, deps = {}) {
   }, rehearsal ? { shouldFire: (entries) => (pendingStop = rehearsalShouldStop(entries, { lockedAtEntry, judgedAllow, relayAllow, holdForScript, graceMs: rehearsalGraceMs, endsAt })) } : {})
   const removeCredentialCopy = () => removeRealCredentials({ settingsDir: walk.settingsDir, userDataDir: walk.userDataDir, profile })
   let seeded = []
-  if (!envKey) {
+  if (!useEnvKeys) {
     try {
       seeded = seedRealModels({ settingsDir: walk.settingsDir, userDataDir: walk.userDataDir, models, profile })
       if (decideSyntheticCredentialStorage({ isolate: true, settingsDir: walk.settingsDir, userDataDir: walk.userDataDir })) throw new Error('real credential copy is missing its source marker')
@@ -468,7 +495,7 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     walk.report.realProfileBefore = guard.realProfileBefore
     console.log(`[paid] 隔离副本装了：${walk.report.seededModels.join(' · ')}`)
   } else {
-    console.log(`[paid] 凭据来源：环境变量 ${ENV_KEY_VAR}（走可见接入页，不读真实资料）；授权模型：${models.map((model) => `${model.vendorKey}/${model.modelKey}`).join(' · ')}`)
+    console.log(`[paid] 凭据来源：${walk.report.credentialSource}（走可见接入页，不读真实资料）；授权模型：${models.map((model) => `${model.vendorKey}/${model.modelKey}`).join(' · ')}`)
   }
   const label = (vendorKey, modelKey) => seeded.find((row) => row.vendorKey === vendorKey && row.modelKey === modelKey)?.labelZh
   // 接入 / 收窄花钱面只做一次：走查里谁先谁后不靠作者记——开项目（walk.newProject）之前一定先走到这里（见下面的包装）。
@@ -478,14 +505,20 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     // 花第一分钱之前先确认闸装上了、账本写得进（否则被挡也没人知道）。
     const unguarded = guardLoadedError(readNetLog(netLog))
     if (unguarded) throw unguarded
-    if (envKey) {
-      // 接入页上的验证会真的打一次大脑模型（几个 token）——这是真人第一次接入时同样会发生的事，记进报告。
-      walk.report.envKeyConnect = await connect(win, { apiKey: envKey, textModelKey: envKeyBrainOf(models), requiredModels: models })
-      seeded = await readRows(win, models)
-      walk.report.seededModels = seeded.map((row) => `${row.vendorKey}/${row.modelKey}`)
-    }
-    try { walk.report.disabledUnauthorizedModels = await lockSpendTo(win, seeded) }
-    catch (error) { throw envKey ? redactedError(error, secrets) : error }
+    try {
+      if (useEnvKeys) {
+        const connected = []
+        for (const { seed, connectVendor, apiKey, requiredModels } of vendors) {
+          const brain = seed.key === ENV_KEY_VENDOR ? { textModelKey: envKeyBrainOf(requiredModels) } : {}
+          connected.push(await (connect ?? connectVendor)(win, { apiKey, requiredModels, ...brain }))
+        }
+        if (connected.length === 1) walk.report.envKeyConnect = connected[0]
+        else walk.report.envKeyConnections = connected
+        seeded = await readRows(win, models)
+        walk.report.seededModels = seeded.map((row) => `${row.vendorKey}/${row.modelKey}`)
+      }
+      walk.report.disabledUnauthorizedModels = await lockSpendTo(win, seeded)
+    } catch (error) { throw useEnvKeys ? redactedError(error, secrets) : error }
     locked = true
     lockedAtEntry = readNetLog(netLog).length
     return walk.report.disabledUnauthorizedModels
@@ -501,23 +534,41 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     await lockToAuthorizedModels(currentWin)
     return openProject(...args)
   }
-  /** env-key 路收尾：网络账本打码留一份、原件连同临时目录删掉；整个隔离副本删除并断言。 */
-  function envKeyTeardown() {
+  /**
+   * env-key 路收尾：网络账本打码留一份、原件连同临时目录删掉；整个隔离副本删除并断言。
+   * 先等 App 整棵进程树退干净再动目录：还有进程在往副本里写，删了也会被写回来（12-17 两晚演练「隔离副本没删干净」）。
+   * 到上限还活着的判红，报出 pid 和它开着的文件；但照样强杀再删——副本里有凭据密文，不能因为判红就留在盘上。
+   */
+  async function envKeyTeardown() {
+    const lingering = await waitForProcessTreeExit(walk.appProcessTrees.flat(), { boundMs: appTreeExitBoundMs, watchDir: walk.report.tempRoot })
+    for (const { pid } of lingering) { try { process.kill(pid, 'SIGKILL') } catch { /* 已经没了 */ } }
+    if (lingering.length > 0) {
+      walk.report.appTreeLingering = lingering
+      await waitForProcessTreeExit(lingering.map(({ pid }) => pid), { boundMs: 2_000 })
+    }
     const entries = readNetLog(netLog).map((entry) => redactNetLogEntry(entry, secrets))
     fs.writeFileSync(path.join(walk.outputDir, 'net-log.redacted.jsonl'), entries.map((entry) => `${JSON.stringify(entry)}
 `).join(''))
     fs.rmSync(path.dirname(netLog), { recursive: true, force: true })
     // 副本一删日志就没了：先把主进程日志与 Agent lane 记录（key 打码）拷进证据目录。
     walk.report.appLogsCopied = collectAppLogs({ tempRoot: walk.report.tempRoot, projectRoot: walk.report.projectRoot, outDir: walk.outputDir, secrets })
-    fs.rmSync(walk.report.tempRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
-    if (fs.existsSync(walk.report.tempRoot)) throw new Error(`隔离副本没删干净：${walk.report.tempRoot}`)
+    fs.rmSync(walk.report.tempRoot, { recursive: true, force: true })
+    if (fs.existsSync(walk.report.tempRoot)) {
+      const left = fs.readdirSync(walk.report.tempRoot, { recursive: true }).slice(0, 8).join('、')
+      throw new Error(`隔离副本删完又被写回：${walk.report.tempRoot}（拍下的进程树都已退出，写它的是树外的进程；剩 ${left}）`)
+    }
     if (fs.existsSync(path.dirname(netLog))) throw new Error('网络账本原件没删干净')
     walk.report.isolatedCopyRemoved = true
     // 报告落盘与打印之前最后一道：内存里的报告不含 key。含了就原地抹掉再红，落盘的是抹过的那份。
-    if (JSON.stringify(walk.report).includes(envKey)) {
-      const scrubbed = JSON.parse(redact(JSON.stringify(walk.report), secrets))
+    const report = JSON.stringify(walk.report)
+    if (secrets.some(secret => report.includes(secret))) {
+      const scrubbed = JSON.parse(redact(report, secrets))
       for (const name of Object.keys(walk.report)) walk.report[name] = scrubbed[name]
       throw new Error('key 出现在报告内容里（已从落盘的报告里抹掉）——请更换这把 key')
+    }
+    if (lingering.length > 0) {
+      const named = lingering.map(({ pid, command, files }) => `pid ${pid}（${command}）${files.length ? `开着 ${files.join('、')}` : '此刻没开着副本里的文件'}`)
+      throw new Error(`App 进程树 ${appTreeExitBoundMs}ms 内没退干净，已强杀后删副本：${named.join('；')}`)
     }
   }
   async function finish(error) {
@@ -565,7 +616,7 @@ export async function openPaidWalk(script, name, models, deps = {}) {
       : paidVerdict?.status === 'unverified'
         ? undefined
         : (blocked ?? error)
-    await walk.finish(envKey && failure ? redactedError(failure, secrets) : failure, {
+    await walk.finish(useEnvKeys && failure ? redactedError(failure, secrets) : failure, {
       ...(paidVerdict?.status === 'unverified' ? { result: 'unverified' } : {}),
       unscriptedFixture: true,
       collect: async () => {
@@ -573,25 +624,23 @@ export async function openPaidWalk(script, name, models, deps = {}) {
         // env-key 路：收据读不出来（转录坏了等）也不许挡住收尾——副本里还躺着凭据密文，必须删。
         let spend
         try { spend = spendReceipt(receiptRoot(walk)) }
-        catch (error) { if (!envKey) throw error; spend = { media: [], text: null, readError: redact(String(error?.message ?? error), secrets).slice(0, 300) } }
-        // 演练绊线：供应商从没收到过请求，就不可能有供应商任务号；有了 = 出网闸漏了，判红。
-        const tripped = rehearsal ? spend.media.filter((entry) => entry.taskId) : []
-        if (tripped.length) throw new Error(`演练里出现了供应商任务号（${tripped.map((entry) => entry.taskId).join('、')}）——请求到了供应商，立即查出网闸`)
-        if (envKey) {
-          envKeyTeardown()
-          return { spend, paidCalls: spend.media.length, credentialCopyRemoved: true }
-        }
+        catch (error) { if (!useEnvKeys) throw error; spend = { media: [], text: null, readError: redact(String(error?.message ?? error), secrets).slice(0, 300) } }
+        // 替身拒绝的尝试保留在 spend.media。演练出现供应商任务号或费用就判红，真付费仍按全部提交计数。
+        const calls = rehearsal ? spend.media.filter(entry => entry.taskId || entry.providerCost != null) : spend.media
+        if (useEnvKeys) await envKeyTeardown()
+        if (rehearsal && calls.length) throw new Error('演练里出现了供应商任务号或费用，立即查出网闸')
+        if (useEnvKeys) return { spend, paidCalls: calls.length, credentialCopyRemoved: true }
         const credentialCopyRemoved = removeCredentialCopy()
         const after = guard.assertRealProfileUntouched()
-        return { spend, paidCalls: spend.media.length, realProfileAfter: after, credentialCopyRemoved }
+        return { spend, paidCalls: calls.length, realProfileAfter: after, credentialCopyRemoved }
       },
     })
     // 报告 / 日志 / 截图都落盘之后再核一遍证据目录：发现 key 就删掉那些文件并红。
-    if (envKey) {
+    if (useEnvKeys) {
       const hits = filesContainingSecret(walk.outputDir, secrets)
       for (const hit of hits) fs.rmSync(path.join(walk.outputDir, hit), { force: true })
       assertNoSecretOnDisk(walk.outputDir, secrets)
-      if (hits.length) throw new Error(`key 泄漏进了证据目录（${hits.join('、')}）——文件已删，请立即更换这把 key`)
+      if (hits.length) throw new Error(`key 泄漏进了证据目录（${redact(hits.join('、'), secrets)}）——文件已删，请立即更换这把 key`)
     }
     if (verdict) {
       // 证据全落盘之后才算数：walk.finish 判红（收尾、收据、绊线任何一样）也是不过。
@@ -629,7 +678,7 @@ export async function openPaidWalk(script, name, models, deps = {}) {
   // 演练时读回替身记下的供应商请求（同一个形状，见 _paidNetwork.mjs#rehearsalLedgerRequests）：脚本读账本判请求体的那段演练时照样判（r2 裁决 2）。
   const readAllowedRequests = () => (rehearsal === 'no-key' ? rehearsalLedgerRequests(readNetLog(netLog)) : readNetLog(netLog)
     .filter((entry) => entry.kind === 'allowed-request' || entry.kind === 'allowed-response'))
-    .map((entry) => (envKey ? redactNetLogEntry(entry, secrets) : entry))
+    .map((entry) => (useEnvKeys ? redactNetLogEntry(entry, secrets) : entry))
   // `rehearsal`：这一场是不是演练（null / 'no-key' / 'real-key'）。脚本不需要为演练多写任何东西，想跳过只在真付费时才有意义的核对时可以读它。
   /**
    * 自带转发代理的脚本（在测试进程里压住 / 改写回包）从这里拿上游，不自己读放行名单：
@@ -657,10 +706,10 @@ function blockedRequestPath(url) {
   try { return new URL(String(url)).pathname } catch { return null }
 }
 
-/** env-key 路只认 APIMart：别家的 key 这条路不管；点名了别家模型就在花钱前拒。 */
+/** 凭据、可见接入页与本机替身共用同一份供应商登记。 */
 export function assertEnvKeyModels(models) {
-  const foreign = models.filter((model) => model.vendorKey !== ENV_KEY_VENDOR)
-  if (foreign.length) throw new Error(`${ENV_KEY_VAR} 只能授权 ${ENV_KEY_VENDOR} 的模型，这一场还点名了：${foreign.map((model) => `${model.vendorKey}/${model.modelKey}`).join('、')}（一分钱没花）`)
+  const foreign = models.filter(model => !ENV_KEY_VENDORS.some(({ seed }) => seed.key === model.vendorKey))
+  if (foreign.length) throw new Error(`环境变量凭据不支持这些模型：${foreign.map((model) => `${model.vendorKey}/${model.modelKey}`).join('、')}（一分钱没花）`)
 }
 
 /** 接入页里要验证的文本模型：授权名单里点名的那个 APIMart 文本模型；没点名就用缺省的 DEFAULT_PAID_BRAIN。 */
@@ -798,6 +847,26 @@ export const PAID_WALKS_WITHOUT_OPEN_PAID_WALK = Object.freeze([
     file: 'tests/ux/core-a-storyboard.paid.mjs',
     why: '分镜表整条真旅程（可从上一场续跑、可在安装包上跑），整份真实目录按字节拷进隔离副本，自己管理凭据副本的生灭。',
     networkGuard: '没有出网闸：不挂 walkthrough-network-guard，也不开 NOMI_TEST_NETWORK_GUARD，真网直连。护栏只有 assertPaidRunAllowed（CI 拒跑、NOMI_SPEND_OK、用户 Nomi 开着拒跑、原库指纹）、确认框观察（watchSpendDialogs）与收据（spendReceipt）。这是已知缺口：不会自动配名单，也不会因被挡当场失败（因为根本不拦）。',
+  },
+  {
+    file: 'tests/ux/director-3dbox-3b-agent.paid.mjs',
+    why: '真 DeepSeek Agent 模型驱动 stage_shot 白盒预演的真实任务脚本（Agent 面板真对话，不许 mock）；只花文字模型的钱，不走 APIMart / Metaso 的 env-key 接入页，没有 openPaidWalk 的演练档。',
+    networkGuard: '真 key 只经 paidProviderKey 拿（NOMI_SPEND_OK=1、非 CI、非演练才给），拿不到就整条不跑、一分钱没花；key 经隔离目录里的加密凭据存储交给被测 App，启动器不把 shell 里的供应商密钥带进 App。没有出网闸：真网直连文字模型是这条的目的，只有这一把 key 的文字请求。',
+  },
+  {
+    file: 'tests/ux/find-reference.paid.mjs',
+    why: '找参考（TikHub 抖音 / 小红书 / TikTok 广告库）真接口走查：价值全在真实数据上，没有夹具版；TikHub 不在 openPaidWalk 的 env-key 供应商名单里。',
+    networkGuard: '真 key 只经 paidProviderKey 拿（NOMI_SPEND_OK=1、非 CI、非演练才给），拿不到就整条不跑、一分钱没花；被测 App 在隔离资料里起，启动器不把 shell 里的供应商密钥带进 App。没有出网闸：真网直连是这条的目的，花钱面只有这一把 key 的那几个接口。',
+  },
+  {
+    file: 'tests/ux/pr619-reference-task.paid.mjs',
+    why: '抖音链接导入与关键词找参考的真实任务探针（真 TikHub，每次真调一次计费接口）；TikHub 不在 openPaidWalk 的 env-key 供应商名单里。',
+    networkGuard: '真 key 只经 paidProviderKey 拿（NOMI_SPEND_OK=1、非 CI、非演练才给），拿不到就整条不跑、一分钱没花；被测 App 在隔离资料里起，启动器不把 shell 里的供应商密钥带进 App。没有出网闸：真网直连是这条的目的，花钱面只有这一把 key 的那几个接口。',
+  },
+  {
+    file: 'tests/ux/prompt-translate.paid.mjs',
+    why: '提示词翻译钮的真实文本模型走查（真 DeepSeek，zh/en 各真调）；只花文字模型的钱，不在 openPaidWalk 的 env-key 供应商名单里。',
+    networkGuard: '真 key 只经 paidProviderKey 拿（NOMI_SPEND_OK=1、非 CI、非演练才给），拿不到就整条不跑、一分钱没花；key 经隔离目录里的加密凭据存储交给被测 App，启动器不把 shell 里的供应商密钥带进 App。没有出网闸：真网直连文字模型是这条的目的，只有这一把 key 的文字请求。',
   },
 ])
 

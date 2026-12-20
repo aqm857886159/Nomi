@@ -404,7 +404,7 @@ test('the actual lane execution boundary rejects deferred constraints with struc
   const { z } = await import('zod')
   const { createLaneTools, takeLaneToolFailure } = await import('../electron/agentLane/laneTools.mts')
   let executions = 0
-  const [tool] = createLaneTools([{ name: 'runtime_probe', description: 'Validate the original input.', effect: 'read', execution: { timeoutMs: 1000 },
+  const [tool] = createLaneTools([{ name: 'runtime_probe', description: 'Validate the original input.', effect: 'read', nextAction: 'none', execution: { timeoutMs: 1000 },
     schema: z.object({ tuple: z.tuple([z.string().min(2), z.number()]), keys: z.record(z.string().regex(/^a/), z.string()) }),
     examples: [], execute: async () => { executions++; return { ok: true, text: 'accepted' } },
   }])

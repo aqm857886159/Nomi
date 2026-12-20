@@ -12,6 +12,9 @@
  *
  * 关掉这层的那个事件派发完之前，这层还算数：Mantine 在 window 捕获期关弹层，React 紧接着在微任务里提交，同一个 Esc 再走到
  * 下面的灯箱和画布时层已经摘了。不留这一拍，按一下 Esc 就会关两层，还顺手取消后面的画框工具。
+ *
+ * 被盖住的那一格「点不点得动」（inert）也从这里读：useRegionCoveredByModalInputLayer。宿主在渲染里算一次、写在 JSX 上，
+ * 灯箱自己不碰 inert（2026-12-17：灯箱打开时记下、关闭时写回，从列表开、在画布关，把画布写死成点不动）。
  */
 import React from 'react'
 
@@ -29,6 +32,16 @@ export type ModalInputLayerHandle = {
 
 let layers: ModalInputLayer[] = []
 const openedListeners = new Set<(covers: Element | null) => void>()
+const changeListeners = new Set<() => void>()
+
+function notifyLayersChanged(): void {
+  for (const listener of [...changeListeners]) listener()
+}
+
+function subscribeLayersChanged(listener: () => void): () => void {
+  changeListeners.add(listener)
+  return () => { changeListeners.delete(listener) }
+}
 
 /** 正在派发的事件：派发器自己记的（React 定更新优先级读的也是它），提交发生在派发途中的微任务里，所以这时还读得到。 */
 const dispatchingEvent = (): Event | null => (typeof window === 'undefined' ? null : window.event ?? null)
@@ -44,12 +57,16 @@ export function openModalInputLayer(covers: Element | null = null): ModalInputLa
   const layer: ModalInputLayer = { covers, closedDuring: null }
   layers = [...liveLayers(), layer]
   for (const listener of [...openedListeners]) listener(covers)
+  notifyLayersChanged()
+  let closed = false
   return {
     isTop: () => liveLayers().at(-1) === layer,
     close: () => {
-      if (layer.closedDuring) return
+      if (closed) return
+      closed = true
       layer.closedDuring = dispatchingEvent()
       if (!layer.closedDuring) layers = layers.filter((candidate) => candidate !== layer)
+      notifyLayersChanged()
     },
   }
 }
@@ -57,6 +74,22 @@ export function openModalInputLayer(covers: Element | null = null): ModalInputLa
 /** 这个元素现在是不是被某个开着的模态盖住了。 */
 export function modalInputLayerCovers(element: Element): boolean {
   return liveLayers().some((layer) => !layer.covers || layer.covers.contains(element))
+}
+
+/**
+ * 这一块此刻有没有被一层「点名盖住某一格」的模态盖着：给那一格的宿主算 inert 用，宿主写在 JSX 上，全仓只此一处来源。
+ *
+ * 只认点名了区域的层（covers 非空，今天是画布格上的三个灯箱）：它们 portal 进那一格、没有焦点陷阱，下面的东西得由宿主变成不可交互。
+ * 整窗层（covers = null）是自带遮罩和焦点陷阱的弹层，不靠宿主 inert，这里不算。
+ * 层一关就不算，不等上面那一拍：那一拍是让同一个按键别再落到下面；inert 要在关的那一刻摘，关闭只通知这一次。
+ */
+export function useRegionCoveredByModalInputLayer(region: Element | null): boolean {
+  const covered = (): boolean => {
+    if (!region) return false
+    const target: Element = region
+    return layers.some((layer) => !layer.closedDuring && layer.covers !== null && layer.covers.contains(target))
+  }
+  return React.useSyncExternalStore(subscribeLayersChanged, covered, covered)
 }
 
 /** 有新层打开的那一刻（层已经在栈里）：给「盖住了就打断手势」用。 */
@@ -68,16 +101,27 @@ export function onModalInputLayerOpened(listener: (covers: Element | null) => vo
 /**
  * 宿主登记：opened 为真时这一层在栈里。返回的函数引用稳定，回答「我是不是最上面那层」。
  * 用 layout effect：提交的同一拍生效，弹层画出来之后的第一个按键就不会漏下去。
+ *
+ * 点名盖住一格的层还管还焦点：那一格的宿主按 useRegionCoveredByModalInputLayer 写 inert，格里原来有焦点的元素（打开它的那个按钮）
+ * 随之失焦。层一关就还回去——只在焦点掉到了 body 时还，不抢用户已经挪走的焦点；放进微任务，等宿主重渲摘掉 inert 之后，
+ * 不然焦点打在还 inert 的原处又落回 body。三个灯箱都走这里，不各写一份。整窗层自带焦点陷阱和归还，这里不管。
  */
 export function useModalInputLayer(opened: boolean, covers: Element | null = null): () => boolean {
   const handleRef = React.useRef<ModalInputLayerHandle | null>(null)
   React.useLayoutEffect(() => {
     if (!opened) return undefined
+    const returnFocusTo = covers && document.activeElement instanceof HTMLElement ? document.activeElement : null
     const handle = openModalInputLayer(covers)
     handleRef.current = handle
     return () => {
       handle.close()
       if (handleRef.current === handle) handleRef.current = null
+      if (returnFocusTo) {
+        queueMicrotask(() => {
+          const active = document.activeElement
+          if (!active || active === document.body) returnFocusTo.focus()
+        })
+      }
     }
   }, [opened, covers])
   return React.useCallback(() => handleRef.current?.isTop() ?? false, [])

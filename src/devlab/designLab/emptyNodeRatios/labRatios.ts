@@ -25,7 +25,7 @@ export function ratioFrame(ratio: LabRatio): FrameSize {
 }
 
 /** 名义尺寸：小尺寸（宽 240，按 1:1 实际像素）。 */
-export const SMALL_NODE_WIDTH = 240
+const SMALL_NODE_WIDTH = 240
 export function smallRatioFrame(ratio: LabRatio): FrameSize {
   return { width: SMALL_NODE_WIDTH, height: Math.round(SMALL_NODE_WIDTH / ratio.value) }
 }

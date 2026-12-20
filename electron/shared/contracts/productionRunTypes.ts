@@ -565,6 +565,11 @@ export type ProductionRunDraftSummary = {
   shotCount: number;
 };
 
+/** deleted 表示退出列表（画布单镜核对完毕），磁盘上的 Run 仍保留。 */
+export type ProductionRunListChange =
+  | { type: "upsert"; summary: ProductionRunSummary }
+  | { type: "deleted"; projectId: string; runId: string; revision: number };
+
 export type ProductionRunSummary = Pick<
   ProductionRun,
   "runId" | "projectId" | "revision" | "status" | "stageId" | "playbook" | "origin" | "budget" | "updatedAt"
@@ -579,7 +584,7 @@ export type ProductionRunSummary = Pick<
    * Run 状态都还停在 `draft`——只看 Run 状态，它们就是任务面板里永远「等待开始」的那几行。
    * 判「算不算一个任务」的规则住在渲染层（`isProductionRunTask`），它要的只是这两格。
    */
-  /** `cardHidden` 是投影出来的：草稿还没有一次开着的出价（`draftCardHidden`）。 */
+  /** `cardHidden` 是投影出来的：草稿此刻不在等用户（`draftHiddenFromTasks`——没摆出价，或「直接生成」档正在代答 / 交给画布）。 */
   generationPlan?: Pick<ProductionGenerationPlan, "state"> & { cardHidden?: boolean };
 };
 

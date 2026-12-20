@@ -57,7 +57,7 @@ export const STREET_FRAME = svg(`
   <ellipse cx="320" cy="222" rx="11" ry="13" fill="#e2c39b"/><path d="M306 240 q14 -8 28 0 l5 42 h-38 z" fill="#2f3a52"/>`)
 
 /** 宫格类预设派生出来的图：3×3 机位联系表（每格同一个人，换机位）。 */
-export const GRID_FRAME = svg(Array.from({ length: 9 }, (_, i) => {
+const GRID_FRAME = svg(Array.from({ length: 9 }, (_, i) => {
   const x = (i % 3) * 213 + 2
   const y = Math.floor(i / 3) * 120 + 2
   const shift = (i % 3) * 18 - 18

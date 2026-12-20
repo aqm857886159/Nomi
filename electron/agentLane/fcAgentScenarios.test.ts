@@ -467,7 +467,9 @@ describe('F-C · 场景 6、7、8 流内报错与通用协议级错误码收口�
     }
   })
 
-  it('场景 7：通用协议 invalid_request_error 在 HTTP 400 与 HTTP 200 SSE 下统一归入 input（对话侧与生成侧同源，401 invalid_api_key 反例不误伤）', async () => {
+  // 2026-12-16：通用协议的 invalid_request_error 只说「请求有问题」，没有点名参数的码 → 如实说「服务商拒绝了这次请求」，
+  // 不再猜成「参数不被接受」（对话侧与生成侧同一个判定，见 errorTaxonomy 的 inputReason）。
+  it('场景 7：通用协议 invalid_request_error 在 HTTP 400 与 HTTP 200 SSE 下统一归入 request-rejected（对话侧与生成侧同源，401 invalid_api_key 反例不误伤）', async () => {
     const protocols: Array<{
       protocol: 'openai-compatible' | 'openai-responses' | 'anthropic'
       sseFrame: string
@@ -500,11 +502,11 @@ describe('F-C · 场景 6、7、8 流内报错与通用协议级错误码收口�
       })
       const payload = laneVendorFailureText(message)!
       expect(payload, entry.protocol).toBeTruthy()
-      expect(decideProblem(readGenerationFailureEvidence({ message: payload, locale: 'zh-CN' })).kind, entry.protocol).toBe('input')
+      expect(decideProblem(readGenerationFailureEvidence({ message: payload, locale: 'zh-CN' })).kind, entry.protocol).toBe('request-rejected')
       expect(providerFailureIsUnclassified(payload), entry.protocol).toBe(false)
       const rendered = await renderBothLocales(payload)
-      expect(rendered.zh, entry.protocol).toContain(zhGenerationCommon.observability.error.input.reason)
-      expect(rendered.en, entry.protocol).toContain(enGenerationCommon.observability.error.input.reason)
+      expect(rendered.zh, entry.protocol).toContain(zhGenerationCommon.observability.error.requestRejected.reason)
+      expect(rendered.en, entry.protocol).toContain(enGenerationCommon.observability.error.requestRejected.reason)
     }
 
     // 反例防误伤：HTTP 401 虽然 type 也是 invalid_request_error，但必须保留为 auth

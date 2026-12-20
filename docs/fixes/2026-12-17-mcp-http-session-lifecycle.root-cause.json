@@ -1,0 +1,419 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-mcp-http-session-lifecycle",
+  "problem_type": "MCP HTTP 会话和单次请求的状态变更缺少 SDK 事件依据",
+  "symptom": "被拒的握手会刷新助手连接记录、挤掉工作会话。读取技能时也能被驱逐。转发口收到 HTTP 200 后若 SSE 空流结束，助手一直等不到结果。传输错误缺少会话上下文。",
+  "direct_cause": "openSession 在校验前驱逐、在会话建立前记账，已有会话收到坏请求也续期。协议只数工具调用。桥只处理 send 拒绝，遗漏成功发送后断流。HTTP 装配没有接入 server.onerror。",
+  "class_root": "实现时把发起动作当成完成证据。握手、在途处理和上游每次发送均需由实际处理它的 SDK 事件决定状态，原有 404 与拒连用例没有覆盖已受理后断流、无效握手和非工具在途请求。",
+  "affected_population": [
+    "经本机 HTTP 直连的助手和使用 stdio 转发口的宿主，尤其在会话满载、请求断流或服务重启时"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpHttpServer.ts",
+    "electron/capabilityCore/mcpHttpBridge.ts",
+    "electron/capabilityCore/mcpProtocol.ts",
+    "electron/capabilityCore/mcpHttpDesktop.ts"
+  ],
+  "entry_points": [
+    "main 启停桌面 HTTP 服务，经 startMcpHttpServer 装配每个会话",
+    "mcpHttpForwarder 经 bridgeStdioToHttp 转发宿主请求和内部探活",
+    "HTTP、stdio 和内存传输共用 createNomiMcpServer 注册处理器"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/transports",
+      "checked_at": "2026-12-17",
+      "purpose": "核对 Streamable HTTP 的 Accept、SSE 断流和 404 后重新初始化语义。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://ts.sdk.modelcontextprotocol.io/v2/",
+      "checked_at": "2026-12-17",
+      "purpose": "核对本地 @modelcontextprotocol/server 2.3.0 的 handlePostRequest、_wrapHandler 和 client 2.3.0 的 onRequestStreamEnd 回调。"
+    }
+  ],
+  "invariants": [
+    "只有合法握手能替换空闲会话，SDK 建立会话后非探针才记一次连接。被拒请求不续期，SDK 错误携带已验证身份和已分配的会话号。",
+    "工具、资源和提示处理期间会话不可驱逐，结束或失败后释放计数。",
+    "每次发送只有一次终态。断流后探活，结果不明时不重放写入，可重复请求至多重试一次。正常响应后的流结束无副作用。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpHttpServer.ts",
+    "tests": [
+      "electron/capabilityCore/mcpHttpServer.test.ts",
+      "electron/capabilityCore/mcpHttpServer.usage.test.ts",
+      "electron/capabilityCore/mcpHttpBridge.test.ts",
+      "electron/capabilityCore/mcpProtocol.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": { "kind": "not-context-related" },
+  "recurrence_check_on": "2027-01-17",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/assetImportRoute.ts",
+      "symbol": "MCP_REQUEST_SIGNAL"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "GenerationGateConfirmation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "GenerationGateChallengeProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGateConfirmation.ts",
+      "symbol": "GenerationGateVerificationResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpBridge.ts",
+      "symbol": "NOMI_UNREACHABLE_MESSAGE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpBridge.ts",
+      "symbol": "NOMI_SESSION_LOST_MESSAGE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpBridge.ts",
+      "symbol": "NOMI_AUTH_MESSAGE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpBridge.ts",
+      "symbol": "NOMI_INTERRUPTED_MESSAGE"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpDesktop.ts",
+      "symbol": "McpHttpServerHandle"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "NomiMcpServer"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "McpHttpServerHandle"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "SUPPORTED_PROTOCOL_VERSIONS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "McpInvokeOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "MCP_REQUEST_SIGNAL"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpLoopbackRpcCall.ts",
+      "symbol": "McpInvokeOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpLoopbackRpcCall.ts",
+      "symbol": "MCP_REQUEST_SIGNAL"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "McpInvokeOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "MCP_REQUEST_SIGNAL"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "MCP_REQUEST_SIGNAL"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "McpInvokeOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "GenerationGateChallengeProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "GenerationGateVerificationResult"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "McpHost"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "SUPPORTED_PROTOCOL_VERSIONS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "McpTransport"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "symbol": "McpHost"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "symbol": "McpHost"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpProtocolToolDispatch.ts",
+      "symbol": "McpInvokeOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "symbol": "GenerationGateChallengeProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpSemanticGenerationFlow.ts",
+      "symbol": "GenerationGateConfirmation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "symbol": "McpInvokeOptions"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "symbol": "MCP_REQUEST_SIGNAL"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpTrustDowngrade.ts",
+      "symbol": "GenerationGateChallengeProjection"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpTrustDowngrade.ts",
+      "symbol": "GenerationGateConfirmation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "validateToolArguments"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/externalAgentGateTestUtils.ts",
+      "symbol": "validateToolArguments"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpDesktop.ts",
+      "symbol": "startMcpHttpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpDesktop.ts",
+      "symbol": "createLoopbackMcpHttpSession"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "symbol": "bridgeStdioToHttp"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "mcpUnauthenticatedResponse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpNodeLauncher.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "mcpUnauthenticatedResponse"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "buildMcpInstructions"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "validateToolArguments"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "guardMcpTransport"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpStdioServer.ts",
+      "symbol": "createNomiMcpServer"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "startDesktopMcpHttp"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "stopDesktopMcpHttp"
+    }
+  ],
+  "door_reduction": {
+    "before": 51,
+    "after": 51,
+    "why_not": "保留主进程启停、HTTP 和 stdio 装配、转发口及内存协议入口。其余为共享认证、工具参数校验、审批、信号和类型的使用点，承担独立的调用或读取职责。统一的是各入口之后的会话状态判断。"
+  },
+  "generality_proof": "所有助手共用一个握手准入条件。所有传输经同一个 SDK 处理器注册钩子计数。转发口以请求号和本次发送的身份关联结束事件，直接发送失败与断流共用恢复策略，探活和重握手也监听各自的流结束。",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "symbol": "openSession",
+      "responsibility": "准入、握手记账、会话错误绑定与清理。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocol.ts",
+      "symbol": "trackInFlight",
+      "responsibility": "覆盖工具调用、资源读取和提示获取的完整处理期。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpHttpBridge.ts",
+      "symbol": "bridgeStdioToHttp",
+      "responsibility": "按发送尝试关联结果和断流，共享探活与重握手。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpHttpDesktop.ts",
+      "symbol": "startDesktopMcpHttp",
+      "responsibility": "把传输错误接到桌面诊断日志。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpHttpServer.ts",
+      "entry_point": "evictIfFull",
+      "disposition": "enforced",
+      "evidence": "合法握手保留探针优先策略，有在途请求的会话不参与驱逐。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpProtocolResources.ts",
+      "entry_point": "registerMcpResourceAndPromptHandlers",
+      "disposition": "enforced",
+      "evidence": "资源与提示经同一 Server 注册，正常和异常退出都由 trackInFlight 释放。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "entry_point": "bridgeStdioToHttp",
+      "disposition": "enforced",
+      "evidence": "生产 stdio 转发口使用同一个上游请求恢复逻辑。"
+    }
+  ],
+  "recurrence_of": "2026-10-17-mcp-host-reliability",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "此前主机可靠性修复覆盖探针优先和 404 恢复，同一批会话在被拒握手、资源读取或 HTTP 已接受但无终帧时仍会丢失状态。",
+    "same_class_scan": [
+      "rg 'startMcpHttpServer|inFlightCount' electron 定位桌面装配和唯一驱逐点。",
+      "rg 'setRequestHandler' electron/capabilityCore 核对 tools/call、resources/read、prompts/get 的两处注册文件。",
+      "rg 'bridgeStdioToHttp|upstream.send' electron 核对宿主转发、探活、重握手和重试。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/capabilityCore/mcpHttpServer.ts",
+    "invariant": "准入读取 SDK 校验结果，驱逐读取共享在途计数，桥仅允许仍在等待该次响应的尝试触发恢复。",
+    "failure_mode": "无效握手保留原会话，全忙时合法握手返回 503。已受理的写入中断后只告知状态，内部请求断流立即拒绝。",
+    "exception_policy": "none",
+    "strategy": "移除提前记账、工具专属计数和单独重发分支，改用 SDK 握手回调、统一的处理器包装和按尝试结算的恢复入口。复查日重跑四个回归文件和 mcpHostReliability.test.ts，要求拒绝后原会话可用、正常握手可替换、断流无重复写入，任一失败即重开。",
+    "artifacts": [
+      "electron/capabilityCore/mcpHttpServer.ts",
+      "electron/capabilityCore/mcpHttpBridge.ts",
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/capabilityCore/mcpHttpDesktop.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpHttpServer.test.ts",
+    "electron/capabilityCore/mcpHttpServer.usage.test.ts",
+    "electron/capabilityCore/mcpHttpBridge.test.ts",
+    "electron/capabilityCore/mcpProtocol.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpHttpServer.test.ts",
+    "electron/capabilityCore/mcpHttpServer.usage.test.ts",
+    "electron/capabilityCore/mcpHttpBridge.test.ts",
+    "electron/capabilityCore/mcpProtocol.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpHttpServer.ts",
+      "electron/capabilityCore/mcpProtocol.ts",
+      "electron/capabilityCore/mcpHttpBridge.ts"
+    ],
+    "rationale": "删除握手前记账、仅统计工具的计数和绕过断流监听的直接重发。"
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "rationale": "现有 SDK 提供所需的解析、注册钩子与流结束通知。Nomi 的会话容量、使用记录和禁止盲重放写入由宿主负责。",
+    "current": "@modelcontextprotocol/server 和 client 2.3.0，@modelcontextprotocol/node 2.1.1",
+    "target": "下一次 mcp-protocol SDK 升级时在 mcpHttpServer 与 mcpHttpBridge 复核原生准入及转发接口",
+    "exit_criteria": [
+      "原生接口可在驱逐前分辨无效请求、在断流时区分已回帧与未完成请求，能删除对应本地逻辑。",
+      "新版本通过本合同的四个测试文件、mcpWireContract 和 mcpHostReliability。"
+    ]
+  },
+  "migration": "会话和请求状态只在进程内存里，重连按同一协议建新会话，无存量数据迁移。",
+  "residual_risks": [
+    "未在真实 Claude Desktop 进程中进行长时间断网和睡眠恢复验证。SDK 更新时需核对其 Accept 处理与握手前置判断。"
+  ]
+}

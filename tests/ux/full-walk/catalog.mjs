@@ -202,7 +202,7 @@ export const FULL_WALK_PLAYBOOKS = Object.freeze([
   }),
   Object.freeze({
     id: 'pb05-pause-resume', script: 'tests/ux/full-walk/playbooks/pb05-pause-resume.walk.mjs', paid: false,
-    title: Object.freeze({ 'zh-CN': '全自动起草三镜视频，中途暂停、继续剩余、在 Agent 里按停止', en: 'Full-auto three video shots, pause, resume, stop the Agent' }),
+    title: Object.freeze({ 'zh-CN': '全自动起草三镜视频：交接中、三镜在飞、全部完成时聊天 / 画布 / 任务中心说同一件事；在 Agent 里按停止', en: 'Full-auto three video shots: chat, canvas and task center agree while handing over, in flight and done; stop the Agent' }),
     variants: Object.freeze([Object.freeze({ id: 'base', locale: 'zh-CN' })]),
   }),
   Object.freeze({
@@ -255,10 +255,10 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     states: Object.freeze([
       { id: 'composing', kind: 'user', visibleText: ['generationCommon.nodeTry.label', 'generationCommon.nodeTry.image.reference'], actions: ['输入提示词', '选模型', '点 ↑ 生成'], owner: 'src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx#NodeGenerationComposer', deadline: USER },
       { id: 'confirming-spend', kind: 'user', visibleText: ['generationCommon.spend.confirm', 'generationCommon.spend.cancel'], actions: ['确认生成', '取消'], owner: 'src/workbench/generationCanvas/spend/spendConfirm.ts#spendConfirmationRequirement', deadline: USER },
-      { id: 'queued', kind: 'system', visibleText: ['generationCommon.observability.progress.queued'], actions: ['停止'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'queued' } },
-      { id: 'requesting', kind: 'system', visibleText: ['generationCommon.observability.progress.submitting'], actions: ['停止'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'requesting' } },
-      { id: 'generating', kind: 'system', visibleText: ['generationCommon.observability.progress.generating', 'generationCommon.observability.progress.generatingElapsed'], actions: ['停止'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'generating' } },
-      { id: 'still-generating', kind: 'system', visibleText: ['generationCommon.observability.progress.stillGenerating'], actions: ['停止'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'still-generating' } },
+      { id: 'queued', kind: 'system', visibleText: ['generationCommon.observability.progress.queued'], actions: ['在任务中心取消排队'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'queued' } },
+      { id: 'requesting', kind: 'system', visibleText: ['generationCommon.observability.progress.submitting'], actions: [], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'requesting' } },
+      { id: 'generating', kind: 'system', visibleText: ['generationCommon.observability.progress.generating', 'generationCommon.observability.progress.generatingElapsed'], actions: ['停止（这次运行声明了停的路才有：ComfyUI、本机任务；只能轮询的云端没有）'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'generating' } },
+      { id: 'still-generating', kind: 'system', visibleText: ['generationCommon.observability.progress.stillGenerating'], actions: ['停止（这次运行声明了停的路才有：ComfyUI、本机任务；只能轮询的云端没有）'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'still-generating' } },
       { id: 'finalizing', kind: 'system', visibleText: ['generationCommon.observability.progress.finalizing'], actions: [], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'finalizing' } },
       { id: 'success', kind: 'terminal', visibleText: ['generationCommon.versionCards.expandAria'], actions: ['下载', '加入时间轴', '再生成一版'], owner: 'src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx#NodeVersionCardsHost' },
       { id: 'error', kind: 'terminal', visibleText: ['generationCommon.observability.action.retry.main', 'generationCommon.observability.action.switchModel.main', 'generationCommon.node.providerFailed', 'generationCommon.node.switchProvider', 'generationCommon.observability.error.outputUnreadable.reason', 'generationCommon.observability.error.outputUnreadable.hint'], actions: ['重试', '换个模型', '切到另一家'], owner: 'src/workbench/observability/classifyError.ts#classifyGenerationError' },
@@ -274,8 +274,8 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     states: Object.freeze([
       { id: 'connecting', kind: 'user', visibleText: ['generationCommon.nodeTry.label', 'generationCommon.nodeTry.video.firstFrame'], actions: ['把图连到视频卡', '点「转视频」'], owner: 'src/workbench/generationCanvas/nodes/completeNodeConnection.ts#completeNodeConnection', deadline: USER },
       { id: 'mode-picked', kind: 'user', visibleText: ['generationCommon.parameters.model', 'generationCommon.shotConversion.firstFrame'], actions: ['换模式', '改参数', '点 ↑ 生成'], owner: 'src/workbench/generationCanvas/nodes/buildNodeModelChangePatch.ts#buildNodeModelChangePatch', deadline: USER },
-      { id: 'resolving', kind: 'system', visibleText: ['generationCommon.observability.progress.submitting'], actions: ['停止'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'resolving' } },
-      { id: 'generating', kind: 'system', visibleText: ['generationCommon.observability.progress.generating', 'generationCommon.observability.progress.stillGenerating'], actions: ['停止'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'generating' } },
+      { id: 'resolving', kind: 'system', visibleText: ['generationCommon.observability.progress.submitting'], actions: [], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'resolving' } },
+      { id: 'generating', kind: 'system', visibleText: ['generationCommon.observability.progress.generating', 'generationCommon.observability.progress.stillGenerating'], actions: ['停止（这次运行声明了停的路才有：ComfyUI、本机任务；只能轮询的云端没有）'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'generating' } },
       { id: 'finalizing', kind: 'system', visibleText: ['generationCommon.observability.progress.finalizing'], actions: [], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'finalizing' } },
       { id: 'success', kind: 'terminal', visibleText: ['generationCommon.versionCards.expandAria'], actions: ['播放', '拖进时间轴'], owner: 'src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx#NodeVersionCardsHost' },
       { id: 'error', kind: 'terminal', visibleText: ['generationCommon.observability.action.retry.main'], actions: ['重试', '换个模型'], owner: 'src/workbench/observability/classifyError.ts#classifyGenerationError' },
@@ -289,13 +289,13 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
     title: Object.freeze({ 'zh-CN': '连参考图生成', en: 'Generate with a reference image' }),
     states: Object.freeze([
       { id: 'reference-connected', kind: 'user', visibleText: ['generationCommon.parameters.referencesAria'], actions: ['拖线连参考', '@ 引用素材', '断开'], owner: 'src/workbench/generationCanvas/runner/referenceSlots.ts#assignEdgeToSlot', deadline: USER },
-      { id: 'uploading-reference', kind: 'system', visibleText: ['generationCommon.observability.progress.submitting'], actions: ['停止'], owner: 'electron/catalog/assetLocalization.ts#resolveAssetIngestionWithFallback', deadline: { ref: PHASE, key: 'requesting' } },
+      { id: 'uploading-reference', kind: 'system', visibleText: ['generationCommon.observability.progress.submitting'], actions: [], owner: 'electron/catalog/assetLocalization.ts#resolveAssetIngestionWithFallback', deadline: { ref: PHASE, key: 'requesting' } },
       { id: 'agent-card-waiting', kind: 'user', visibleText: ['agentPanelV4.spendCard.generate'], actions: ['点对话里那一行到节点上看参考 / 改参数', '生成', '取消'], owner: 'src/workbench/ai/v4/agentPanelSpendCard.ts#projectSpendCard', deadline: USER },
-      { id: 'generating', kind: 'system', visibleText: ['generationCommon.observability.progress.generating'], actions: ['停止'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'generating' } },
+      { id: 'generating', kind: 'system', visibleText: ['generationCommon.observability.progress.generating'], actions: ['停止（这次运行声明了停的路才有：ComfyUI、本机任务；只能轮询的云端没有）'], owner: 'src/workbench/observability/narrate.ts#narrateProgress', deadline: { ref: PHASE, key: 'generating' } },
       { id: 'success', kind: 'terminal', visibleText: ['generationCommon.versionCards.expandAria'], actions: ['下载', '设为首帧'], owner: 'src/workbench/generationCanvas/nodes/versionCards/NodeVersionCardsHost.tsx#NodeVersionCardsHost' },
       { id: 'error', kind: 'terminal', visibleText: ['generationCommon.observability.action.retry.main'], actions: ['重试'], owner: 'src/workbench/observability/classifyError.ts#classifyGenerationError' },
     ].map(Object.freeze)),
-    scripts: Object.freeze(['tests/ux/full-walk/playbooks/pb02-reference-image.walk.mjs', 'tests/ux/full-walk/playbooks/pb07-storyboard-prompt-truth.walk.mjs', 'tests/ux/full-walk/playbooks/pb91-storyboard-dragon.paid.mjs', 'tests/ux/pr619-reference-task.walk.mjs']),
+    scripts: Object.freeze(['tests/ux/full-walk/playbooks/pb02-reference-image.walk.mjs', 'tests/ux/full-walk/playbooks/pb07-storyboard-prompt-truth.walk.mjs', 'tests/ux/full-walk/playbooks/pb91-storyboard-dragon.paid.mjs', 'tests/ux/pr619-reference-task.paid.mjs']),
     invariants: Object.freeze([1, 3, 5]),
     metric: Object.freeze({ success: 'generation.completed{capability=image-edit,result=success}', failure: 'generation.completed{capability=image-edit,result=failure}', owner: 'src/workbench/api/taskApi.ts' }),
   }),
@@ -314,7 +314,7 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
       { id: 'done', kind: 'terminal', visibleText: ['agentPanelV4.spendCard.receiptGeneratedImage_other', 'generationCommon.composer.regenerate'], actions: ['点回执上的组指向到画布', '再出一版（选中节点后按 ↑）', '下载'], owner: 'src/workbench/ai/pointer/GenerationReceiptPointers.tsx#GenerationReceiptPointers' },
       { id: 'failed', kind: 'terminal', visibleText: ['generationCommon.observability.action.retry.main'], actions: ['重试（节点上）', '换个模型（节点上）'], owner: 'src/workbench/observability/classifyError.ts#classifyGenerationError' },
     ].map(Object.freeze)),
-    scripts: Object.freeze(['tests/ux/full-walk/playbooks/pb01-two-page-card.walk.mjs', 'tests/ux/full-walk/playbooks/pb03-default-models.walk.mjs', 'tests/ux/full-walk/playbooks/pb08-cover-card-kind.walk.mjs', 'tests/ux/core-smoke-spend-confirm.walk.mjs']),
+    scripts: Object.freeze(['tests/ux/full-walk/playbooks/pb01-two-page-card.walk.mjs', 'tests/ux/full-walk/playbooks/pb03-default-models.walk.mjs', 'tests/ux/full-walk/playbooks/pb05-pause-resume.walk.mjs', 'tests/ux/full-walk/playbooks/pb08-cover-card-kind.walk.mjs', 'tests/ux/core-smoke-spend-confirm.walk.mjs']),
     invariants: Object.freeze([1, 2, 3, 4, 6, 9]),
     metric: Object.freeze({ gap: '付费卡的「生成 / 取消 / 不生成」没有任何上报；Agent 回合也没有上报事件（声明了没发射点的 agent.turn.completed 已删）' }),
   }),
@@ -328,7 +328,10 @@ export const FULL_WALK_JOURNEYS = Object.freeze([
       { id: 'resume-refused', kind: 'terminal', visibleText: ['generationCommon.production.canvasLanding.actionFailure.runChanged', 'generationCommon.production.canvasLanding.actionFailure.providerUnavailable', 'generationCommon.production.canvasLanding.actionFailure.runFinished'], actions: [], owner: 'electron/capabilityCore/appIntegrationProductionActions.ts#productionShotActionFailureOf' },
       { id: 'completed', kind: 'terminal', visibleText: ['generationCommon.production.status.completed'], actions: [], owner: 'src/workbench/production/productionRunView.ts#buildProductionRunView' },
     ].map(Object.freeze)),
-    scripts: Object.freeze(['tests/ux/full-walk/playbooks/pb05-pause-resume.walk.mjs']),
+    // pb05 自 2026-12-18 不再走暂停 / 继续剩余（D2 之后 Agent 的计划 Run 停在 draft，没有可暂停的批次）；外部语义批次那条路由 production-flow-fixes 走。
+    // 只认它的两场（默认场 checkpoint 不按暂停）：NOMI_PFF_SCENARIO=pause-settle（暂停 → 已暂停 → 继续剩余 → 出片）、
+    // NOMI_PFF_SCENARIO=pause-resume-early（暂停后第 1 镜没回来就继续剩余）。两场都在任务中心的制作卡上按暂停（P32 批次、P33 任务中心）。
+    scripts: Object.freeze(['tests/ux/production-flow-fixes.walk.mjs']),
     invariants: Object.freeze([1, 4, 5, 6]),
     metric: Object.freeze({ gap: '暂停 / 继续剩余 / 取消制作都没有上报；只有产品日志' }),
   }),

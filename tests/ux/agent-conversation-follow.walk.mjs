@@ -120,16 +120,34 @@ try {
     await clickOrFail(rows.nth(inactive).locator('button').first(), `切到 ${toMarkerPrefix} 那条对话`)
     await expect(panel.locator(USER_BUBBLE).filter({ hasText: toMarkerPrefix }).first()).toBeAttached({ timeout: stationTimeout({ operations: 2 }) })
   }
-  /** 切换之后 0 / 250 / 1000ms 三个时刻距底多少。 */
+  /** 挂载时可能还没执行滚到底的 RAF。保留初值，逐帧检查 250ms 内落底且不回弹，1 秒时复核。 */
   const landing = async () => {
-    const at0 = (await geometry()).gap
-    await win.waitForTimeout(250)
-    const at250 = (await geometry()).gap
-    await win.waitForTimeout(750)
+    const frames = await flow.evaluate(async (node) => {
+      const gap = () => Math.round(node.scrollHeight - node.scrollTop - node.clientHeight)
+      const start = performance.now()
+      const samples = [{ t: 0, gap: gap() }]
+      while (samples.at(-1).t < 250) {
+        await new Promise(requestAnimationFrame)
+        samples.push({ t: performance.now() - start, gap: gap() })
+      }
+      return samples
+    })
+    const elapsed = frames.at(-1).t
+    await win.waitForTimeout(Math.max(0, 1000 - elapsed))
     const after = await geometry()
-    return { at0, at250, at1000: after.gap, height: after.height, client: after.client }
+    const settled = frames.findIndex((f) => f.t <= 250 && f.gap <= AT_BOTTOM_PX)
+    const later = settled < 0 ? [] : frames.slice(settled + 1)
+    const maxAfterSettleGap = later.length ? Math.max(...later.map((f) => f.gap)) : null
+    const bounced = (maxAfterSettleGap !== null && maxAfterSettleGap > AT_BOTTOM_PX)
+      || frames.some((f, i) => i > 0 && f.gap > frames[i - 1].gap + AT_BOTTOM_PX)
+    return {
+      at0: frames[0].gap, at250: (frames.find((f) => f.t >= 250) ?? frames.at(-1)).gap, at1000: after.gap,
+      settledAtMs: frames[settled]?.t ?? null, maxAfterSettleGap, bounced, framesCount: frames.length,
+      height: after.height, client: after.client,
+    }
   }
-  const landedAtBottom = (sample) => sample.at0 <= AT_BOTTOM_PX && sample.at250 <= AT_BOTTOM_PX && sample.at1000 <= AT_BOTTOM_PX
+  const landedAtBottom = (sample) => sample.at250 <= AT_BOTTOM_PX && sample.at1000 <= AT_BOTTOM_PX
+    && sample.settledAtMs !== null && sample.settledAtMs <= 250 && !sample.bounced
   const jumpVisible = () => win.locator(JUMP).isVisible().catch(() => false)
 
   // ── 种两条长对话：A、B 各 5 轮 ───────────────────────────────────────────

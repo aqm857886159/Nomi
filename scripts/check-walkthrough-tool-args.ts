@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { MODEL_FACING_TOOL_SPECS } from "../electron/shared/agentCapabilities/modelFacingToolRegistry";
-import { toPublishedJsonSchema } from "../electron/shared/agentCapabilities/modelVisibleJsonSchema";
+import { resolveSchemaPointer, toPublishedJsonSchema } from "../electron/shared/agentCapabilities/modelVisibleJsonSchema";
 import { collectWalkthroughToolArgViolations } from "./walkthrough-tool-args-lib.mjs";
 
 import { repoRoot } from "./lib/repoPaths.mjs";
@@ -31,7 +31,7 @@ const files = collectFiles(walkthroughRoot).map((full) => ({
   text: fs.readFileSync(full, "utf8"),
 }));
 
-const result = collectWalkthroughToolArgViolations(files, schemasByVerb);
+const result = collectWalkthroughToolArgViolations(files, schemasByVerb, resolveSchemaPointer);
 
 // 空转守卫（2026-09-18 的教训：一道扫不到东西的门岗，绿得和真绿一模一样）。
 if (result.sites === 0 || result.checked === 0) {

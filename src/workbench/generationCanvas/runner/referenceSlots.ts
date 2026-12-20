@@ -11,23 +11,24 @@ import { remainingReferenceCapacity } from '../../../../electron/shared/videoCap
 //   故 fills 即使 url 为 null 也保留，显示画「已连接·待生成」占位 → 不再「连线没用」。
 // - **来源判别**：每个 fill 标明来自边（带源节点 id + 语义）还是上传。
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../model/generationCanvasTypes'
+import { isVideoLikeGenerationNodeKind } from '../model/generationNodeKinds'
 import type { ArchetypeReferenceSlot, ArchetypeReferenceSlotKind } from '../../../../electron/shared/modelArchetypes'
 import { effectiveArchetypeMode, referenceSlotStorage, type ModeGraph } from '../nodes/controls/archetypeMeta'
-import { referenceAssetKindForNode, SLOT_ACCEPTS, preferredSlotKinds, type ReferenceAssetKind } from '../agent/referenceEdgeCapability'
+import { referenceAssetKindForNode, SLOT_ACCEPTS, preferredSlotKinds, validateReferenceEdge, type ReferenceAssetKind } from '../agent/referenceEdgeCapability'
 import { DECLARED_ONLY_LAYOUT, genericReferenceLayout, nodeReferenceArm, type ReferenceLayout } from './nodeReferenceLayout'
 import { sortEdgesByOrder } from '../model/graphOps'
 import { asUrl, findNodeResultUrl } from './referenceUrl'
 import { ARRAY_REFERENCE_SLOT_FIELD_PREFIX } from '../agent/reconcile'
 import { isImageUploadSlot, listPlacementInputs, placeUploadedImages } from '../nodes/controls/referenceList'
 
-export type ReferenceFillOrigin =
+type ReferenceFillOrigin =
   | { type: 'edge'; sourceNodeId: string; semantic?: GenerationCanvasEdgeMode }
   | { type: 'upload' }
 
 /** resolved=已可用；pending-generation=连了边但源还没出图；pending-extraction=视频源待抽帧成首帧。 */
-export type ReferenceFillStatus = 'resolved' | 'pending-generation' | 'pending-extraction'
+type ReferenceFillStatus = 'resolved' | 'pending-generation' | 'pending-extraction'
 
-export type ReferenceFill = {
+type ReferenceFill = {
   position: number
   url: string | null
   status: ReferenceFillStatus
@@ -58,9 +59,11 @@ function assignEdgeToSlot(
   if (mode === 'first_frame') {
     const ff = findKind('first_frame'); if (ff >= 0) return { slotIndex: ff, preferredPosition: 0 }
     const ir = findKind('image_ref'); if (ir >= 0) return { slotIndex: ir, preferredPosition: 0 } // Kling/Sora 首帧 = image_ref[0]
+    return null
   } else if (mode === 'last_frame') {
     const lf = findKind('last_frame'); if (lf >= 0) return { slotIndex: lf, preferredPosition: 0 }
     const ir = findKind('image_ref'); if (ir >= 0) return { slotIndex: ir, preferredPosition: 1 } // 尾帧 = image_ref[1]
+    return null
   }
   // 通用 reference / style_ref / character_ref / composition_ref / 未知：按源资产挑第一个能吃的槽
   return genericSlotCandidates(assetKind, slots)[0] ?? null
@@ -124,9 +127,9 @@ export function firstFrameEdgeSlot(slots: readonly ArchetypeReferenceSlot[]): Ar
 
 /**
  * 这个节点的参考区此刻按什么摆（三臂见 nodeReferenceLayout）：认得档案 → 这张画布上现算的方式；没档案 → 通用列表格；
- * ComfyUI → 零格。参考行、落格、@、连线放不放得下都从这里拿摆法，不各自解析档案。
+ * 只有平铺参数的工作流 → 零格。参考行、落格、@、连线放不放得下都从这里拿摆法，不各自解析档案。
  */
-export function referenceLayoutOf(target: Pick<GenerationCanvasNode, 'id' | 'kind' | 'meta'>, graph: ModeGraph): ReferenceLayout {
+function referenceLayoutOf(target: Pick<GenerationCanvasNode, 'id' | 'kind' | 'meta'>, graph: ModeGraph): ReferenceLayout {
   const arm = nodeReferenceArm(target.meta)
   if (arm.kind === 'archetype') return effectiveArchetypeMode(arm.archetype, target, graph).mode
   return arm.kind === 'generic' ? genericReferenceLayout(target.kind) : DECLARED_ONLY_LAYOUT
@@ -342,8 +345,14 @@ export function decideArrayReferenceRemoval(
 /** Same slot placement and aggregate budget for uploads and pending connections. */
 export function canFitReferenceEdge(source: GenerationCanvasNode, target: GenerationCanvasNode, nodes: readonly GenerationCanvasNode[], edges: readonly GenerationCanvasEdge[], semantic: GenerationCanvasEdgeMode): boolean {
   const asset = referenceAssetKindForNode(source)
-  // ComfyUI 的连线走它声明的参数槽（canvasReferenceConnection 先按参数槽判），不进这一份列表格。
-  if (!asset || nodeReferenceArm(target.meta).kind === 'declared-only') return true
+  // 平铺参数槽由 canvasReferenceConnection 先按参数键判，不进这一份列表格。
+  const arm = nodeReferenceArm(target.meta)
+  if (!asset || arm.kind === 'declared-only') return true
+  // 通用视频的首帧接力由 pickGenericFrames 单独显示为待抽帧，不占参考视频或参考图列表。
+  if (arm.kind === 'generic' && semantic === 'first_frame' && asset === 'video') {
+    return isVideoLikeGenerationNodeKind(target.kind) && validateReferenceEdge(source, target, semantic).ok
+      && !edges.some(edge => edge.target === target.id && edge.mode === semantic)
+  }
   // 连上之后这一格按什么摆，由连上之后的输入现算（不再先把方式写进节点）；已有的东西按那个摆法排一遍再看有没有空位。
   const pending: GenerationCanvasEdge = { id: `pending-${source.id}-${target.id}`, source: source.id, target: target.id, mode: semantic }
   const mode = referenceLayoutOf(target, { nodes, edges: [...edges, pending] })

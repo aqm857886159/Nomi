@@ -3,7 +3,6 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // loopback 只替代外部 HTTP 传输；所有项目写入、媒体探针、时间轴、导出和持久化均走生产路径。
 import fs from 'node:fs'
 import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import ffmpegPath from 'ffmpeg-static'
@@ -13,10 +12,10 @@ import { expect, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = process.cwd()
-const shotsDir = path.resolve(process.env.EVIDENCE_DIR || path.join(repoRoot, '.tmp/agent-runtime-video-export'))
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR })
 const tempRoot = makeTempDir('nomi-agent-video-export-')
 const userDataDir = path.join(tempRoot, 'user-data')
 const settingsDir = path.join(tempRoot, 'settings')

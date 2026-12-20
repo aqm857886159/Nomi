@@ -105,7 +105,7 @@ function captureStoryboardTarget(input: CanvasWriteInput): CanvasWriteBatchRawEv
     contentHash: canvasWriteEvidenceHash('storyboard', { document, design: design ?? null }) }
 }
 
-export function captureCanvasWriteBatchRawEvidence(
+function captureCanvasWriteBatchRawEvidence(
   snapshot: GenerationCanvasSnapshot,
   input?: Exclude<CanvasWriteInput, { operation: NodeTargetedWriteOperation }>,
 ): CanvasWriteBatchRawEvidence {

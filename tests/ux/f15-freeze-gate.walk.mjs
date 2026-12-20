@@ -13,14 +13,11 @@
 //   ⑤ 顺带核确认条 F11 价格块存在（价格未知也要显，未知≠¥0）。
 //
 // 跑：pnpm run build && node tests/ux/f15-freeze-gate.walk.mjs
-import os from 'node:os'
-import path from 'node:path'
 import { launchNomiApp, closeNomiApp } from './_launchApp.mjs'
 import { proveProbe, expectAbsent } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 
-const CAP_DIR = path.join(os.tmpdir(), 'nomi-f15-freeze-capdir') // 防与用户真 Nomi 经 loopback RPC 串库（memory 记）
 
 // 在页面内用暴露的画布 store 种下死锁现场并读依赖计划。__nomiCanvasStore 由 ProductionCanvasLandingHost
 // 在 __nomiE2E==='1' 时挂上（跟着画布常驻的稳宿主）。
@@ -61,7 +58,7 @@ async function shotBlockedReason(win, shotId) {
 let handle = null
 try {
   console.log('═══ F15 冻结门操作者走查（零额度）═══')
-  handle = await launchNomiApp({ name: 'f15-freeze', env: { NOMI_CAPABILITY_DIR: CAP_DIR } })
+  handle = await launchNomiApp({ name: 'f15-freeze' })
   const win = handle.win
 
   // 置 E2E 闸 → 画布挂载时 ProductionCanvasLandingHost 把 store 挂到 window。切到「生成」工作区让画布挂上。

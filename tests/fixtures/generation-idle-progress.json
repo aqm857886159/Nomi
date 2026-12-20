@@ -7,11 +7,11 @@
     "src/workbench/generationCanvas/videoDepth/startVideoDepthDerivation.ts"
   ],
   "events": [
-    { "name": "percent", "patch": { "percent": 42 }, "dirty": false },
+    { "name": "percent", "patch": { "report": { "percent": 42 } }, "dirty": false },
     { "name": "observation time", "patch": { "updatedAt": 99 }, "dirty": false },
-    { "name": "phase and narration", "patch": { "phase": "still-generating", "message": "waiting" }, "dirty": false },
+    { "name": "phase and narration", "patch": { "heartbeat": { "phase": "still-generating", "message": "waiting" } }, "dirty": false },
     { "name": "first taskId", "patch": { "taskId": "provider-task" }, "dirty": true },
     { "name": "task kind", "patch": { "taskKind": "video" }, "dirty": true },
-    { "name": "queued takeover", "patch": { "percent": 1 }, "queued": true, "dirty": true }
+    { "name": "queued takeover", "patch": { "report": { "percent": 1 } }, "queued": true, "dirty": true }
   ]
 }

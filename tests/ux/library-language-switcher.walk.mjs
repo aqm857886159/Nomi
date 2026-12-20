@@ -1,18 +1,16 @@
 #!/usr/bin/env node
 // 项目库起始页语言切换走查（#1b）—— 验证：不必先建项目进工作台，起始页第一屏就能切语言。
 // 全新隔离实例（默认中文）→ 停在项目库页 → 断言设置里的语言分段在（顶栏已没有独立语言钮，语言归位到设置「通用」）→ 切英文 → 库整页翻英文。
-import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { prepareIsolation, launchIsolatedApp, dismissSplashIfPresent } from '../../evals/lib/isoApp.mjs'
 import { screenshotSettled } from './_assert.mjs'
 import { openSettings, closeSettings, readAppLanguage, setAppLanguage } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const shotsDir = path.join(repoRoot, '.library-lang-walk')
-fs.rmSync(shotsDir, { recursive: true, force: true })
-fs.mkdirSync(shotsDir, { recursive: true })
+const shotsDir = walkEvidenceDir()
 
 const results = []
 const check = (name, ok, detail = '') => {
@@ -20,7 +18,7 @@ const check = (name, ok, detail = '') => {
   console.log(`  ${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`)
 }
 
-const iso = prepareIsolation(path.join(os.tmpdir(), 'nomi-libswitch'), { requireCatalog: false })
+const iso = prepareIsolation(makeTempDir('nomi-libswitch-'), { requireCatalog: false })
 const { app, win } = await launchIsolatedApp(repoRoot, iso)
 
 try {

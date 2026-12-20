@@ -335,19 +335,24 @@ describe("P4 S6.5 — semantic multi-shot create entrance (plan) over a real loo
     }
   });
 
-  it("keeps single-shot create byte-identical (no shots persisted, flat gate card, single-shot cost scope)", async () => {
+  it("keeps the single candidate's identity, edits and price through the one-shot gate", async () => {
     const vendor = await startLoopbackVendor();
-      const { handler, repository, generationAuthority } = harness(vendor.origin, []);
+    const { handler, repository, generationAuthority } = harness(vendor.origin, []);
     try {
       const created = await handler({ capability: "create", lease, params: { candidate: shotCandidate("solo", "单镜", "shot") } }) as { operation: { operationId: string; shots?: unknown[] } };
       const operationId = created.operation.operationId;
-      expect(created.operation.shots).toBeUndefined(); // single-shot draft has no shots
-      expect(repository.read("project-1", operationId)!.generationPlan?.shots).toBeUndefined();
+      expect(created.operation.shots).toMatchObject([{ shotId: "cand-solo", candidate: { prompt: "单镜" } }]);
+      expect(repository.read("project-1", operationId)!.generationPlan?.shots).toMatchObject(created.operation.shots!);
+      // Existing external clients patch the draft without supplying a shotId.
+      await handler({ capability: "plan", lease, params: { operationId, patch: { prompt: "改稿" } } });
       await handler({ capability: "preview", lease, params: { operationId } });
       const gate = await generationAuthority.requestGenerationGate({ lease, params: { operationId } }) as { shots?: unknown; costScope: string; maximumCost: number };
-      expect(gate.shots).toBeUndefined(); // flat single-shot card (no display.shots)
-      expect(gate.costScope).toBe(`generation.single-shot:${operationId}`);
+      expect(gate.shots).toMatchObject({ shots: [{ shotId: "cand-solo" }] });
+      expect(gate.costScope).toBe(`generation.multi-shot:${operationId}`);
       expect(gate.maximumCost).toBe(6); // one shot's derived price
+      const sealed = repository.read("project-1", operationId)!.generationPlan!;
+      expect(sealed.contract?.prompt).toBe("改稿");
+      expect(sealed.shots?.[0].contract).toEqual(sealed.contract);
     } finally {
       await vendor.close();
     }

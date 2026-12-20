@@ -31,7 +31,7 @@ it.each(['error', 'recoverable'])('keeps expanded %s details in the compact card
     await act(async () => toggle.click())
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(body.querySelector('pre')?.textContent).toContain(message)
-    const footer = kind === 'error' ? card.querySelector('[data-board="retired.fail-footer-overflow"]') : toggle.parentElement
+    const footer = kind === 'error' ? card.querySelector('[data-board="retired.fail-footer-overflow"]') : card.lastElementChild
     expect(footer?.parentElement).toBe(card)
     expect(body.contains(footer)).toBe(false)
     await act(async () => toggle.click())

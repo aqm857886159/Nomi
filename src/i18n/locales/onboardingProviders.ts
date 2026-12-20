@@ -502,6 +502,15 @@ export const zhOnboardingProviders = {
       promoText: '如果你愿意，可以用我们的链接注册；不愿意也可以直接去官方注册。',
       promoCta: '用我们的链接',
     },
+    metaso: {
+      tagline: 'MiniMax-H3、HappyWan、Seedance 2.0 / 2.5 视频与生图',
+      credentialPlaceholder: '粘贴秘塔 AI H3 API Key',
+      credentialHint:
+        '在秘塔 H3 控制台获取 API Key，保存时只验证凭据并读取可用余额，不发起生成请求。凭证本地加密存储。',
+      promoText:
+        '秘塔 AI 提供 MiniMax-H3、HappyWan、Seedance 2.0 / 2.5 视频与 MiniMax-H3-Image 生图接口。',
+      promoCta: '打开秘塔 H3 页面',
+    },
     agnes: {
       tagline: '文本、图片与视频 · 可用模型以当前账户为准',
       credentialPlaceholder: '粘贴 Agnes API Key',
@@ -1871,6 +1880,15 @@ export const enOnboardingProviders = {
       tagline: 'One key unlocks every preset model',
       promoText: 'You can register with our link if you like, or go directly to the official website.',
       promoCta: 'Use our link',
+    },
+    metaso: {
+      tagline: 'MiniMax-H3, HappyWan, Seedance 2.0 / 2.5 video & image generation',
+      credentialPlaceholder: 'Paste your Metaso AI H3 API Key',
+      credentialHint:
+        'Create an API Key in the Metaso H3 console. Saving only verifies credentials and reads your account balance without starting a generation. Credentials are encrypted locally.',
+      promoText:
+        'Metaso AI provides MiniMax-H3, HappyWan, Seedance 2.0 / 2.5 video and MiniMax-H3-Image APIs.',
+      promoCta: 'Open Metaso H3',
     },
     agnes: {
       tagline: 'Text, image and video · Availability depends on your account',

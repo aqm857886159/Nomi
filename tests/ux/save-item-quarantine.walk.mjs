@@ -13,11 +13,12 @@ import { expect } from '@playwright/test'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { createWorkspaceProject } = tsxRequire('../../electron/workspace/workspaceRepository.ts', import.meta.url)
 const tempRoot = makeTempDir('nomi-save-quarantine-')
 const settingsDir = path.join(tempRoot, 'settings'), projectsDir = path.join(tempRoot, 'projects')
-const outputDir = process.env.NOMI_SAVE_QUARANTINE_EVIDENCE_DIR || path.join(tempRoot, 'evidence')
+const outputDir = walkEvidenceDir()
 fs.mkdirSync(outputDir, { recursive: true })
 fs.mkdirSync(settingsDir, { recursive: true })
 const projectId = 'save-quarantine', projectRoot = path.join(projectsDir, projectId)

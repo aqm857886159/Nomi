@@ -255,7 +255,9 @@ async function runOnce() {
     const editor = page.locator('[data-nomi-inline-whiteboard="true"]')
     const node = page.locator('[data-node-id="image"]')
     const action = (name) => page.locator(`[data-toolbar-action="whiteboard-${name}"]`)
-    const whiteboardButton = () => page.getByRole('button', { name: t('generationCommon.imageToolbar.whiteboard'), exact: true })
+    // 画板入口在图片浮条的「微调」菜单里（#1768 起不再是浮条上的独立按钮）：先开菜单（不进计时），再按菜单项开始计时。
+    const whiteboardButton = () => page.locator('[data-menu-item="whiteboard-open"]').first()
+    const openRefineMenu = async () => { await node.locator('[data-toolbar-action-menu="refine"]').click() }
 
     if (manyImages) {
       await canvasResetView(page)
@@ -269,6 +271,7 @@ async function runOnce() {
 
     // ── open: click on the image toolbar's whiteboard button -> editor usable (initial image imported, tools enabled) ──
     await node.click()
+    await openRefineMenu()
     await expect(whiteboardButton()).toBeVisible()
     await armResponse(page, { trigger: 'pointerdown', predicate: 'whiteboardEditorReady', timeoutMs: 30_000 })
     await whiteboardButton().click()

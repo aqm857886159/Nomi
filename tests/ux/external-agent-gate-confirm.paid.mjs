@@ -44,6 +44,7 @@ const { walk } = paid
 const evidence = { script: SCRIPT, startedAt: new Date().toISOString(), model: `${MODEL.vendorKey}/${MODEL.modelKey}` }
 let mcp
 let failure
+let terminatingMcp = false
 try {
   const started = await walk.start({ first: true })
   const { win } = started
@@ -97,7 +98,8 @@ try {
 
   const preview = parseToolResult(await mcp.callTool('nomi_operation_preview', { leaseHandle, projectId, operationId }))
   if (preview.isError) throw new Error(`nomi_operation_preview 失败：${JSON.stringify(preview.json ?? preview.text)}`)
-  const contract = preview.json?.contract ?? {}
+  // contract 在结构化结果 nomiOutcome 里（electron/capabilityCore/mcpOperationResult.ts）；文本块 12-13 起是给人看的散文，不解析。
+  const contract = preview.outcome?.contract ?? {}
   if (contract.providerId !== MODEL.vendorKey || contract.modelId !== MODEL.modelKey) {
     throw new Error(`预览目录对不上：实际 ${contract.providerId}/${contract.modelId}，应是 ${MODEL.vendorKey}/${MODEL.modelKey}`)
   }
@@ -108,6 +110,12 @@ try {
   // 等项目首次持久化落稳后再过门，避免确认卡与开项目写盘竞态。
   await sleep(1000)
   const gatePromise = mcp.callTool('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: LANDS_MS })
+  // 演练分支或确认前抛错都不会 await gatePromise；先挂 catch 接住拒绝，
+  // 避免 finally 里 mcp.terminate() 关掉 stdin 后触发 Node unhandledRejection，吞掉真正 failure 与收据。
+  // 真付费分支下面仍 await gatePromise，原样抛错不减弱断言。
+  gatePromise.catch((error) => {
+    if (!terminatingMcp) evidence.gateError = String(error?.message ?? error).slice(0, 300)
+  })
   const gateCard = win.locator(SPEND_DIALOG).first()
   await expectVisible(gateCard, '外部助手过门弹出 Nomi 语义确认卡', stationTimeout({ operations: 2 }))
   const cardText = await gateCard.innerText()
@@ -151,7 +159,9 @@ try {
   failure = error
   process.exitCode = 1
 } finally {
+  terminatingMcp = true
   await mcp?.terminate().catch(() => {})
+  if (failure) console.error(`[${SCRIPT}] 失败：`, failure.stack ?? failure)
   await paid.finish(failure)
   const report = {
     ...evidence,

@@ -6,8 +6,7 @@ import {
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from './generationCanvasTypes'
 import { getGenerationNodeDefinition, getGenerationNodeExecutionKind } from './generationNodeKinds'
 import { sortEdgesByOrder } from './graphOps'
-import { isComfyuiVendorKey } from './comfyuiVendor'
-import { parseCustomCapabilityContract } from '../../../../electron/shared/modelArchetypes'
+import { isComfyuiDeclaredOnlyMeta, isComfyuiVendorKey } from './comfyuiVendor'
 import {
   parameterReferenceModelIdentity,
   readParameterReferenceSlotsContract,
@@ -28,7 +27,7 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
-export function looksLikeImageUrlControl(control: ModelParameterControl): boolean {
+function looksLikeImageUrlControl(control: ModelParameterControl): boolean {
   if (control.mediaKind === 'image' || control.mediaKind === 'video' || control.mediaKind === 'audio') return true
   if (control.type === 'image-url') return true
   if (control.type !== 'text') return false
@@ -103,7 +102,7 @@ export function projectParameterReferenceSlots(meta: Record<string, unknown>, ca
     }
   }
   delete next[DECLARATION_KEY]
-  const explicitEmptyComfyContract = isComfyuiVendorKey(identity.vendorKey) && atomicControls !== null && !parseCustomCapabilityContract(catalogMeta)
+  const explicitEmptyComfyContract = atomicControls !== null && isComfyuiDeclaredOnlyMeta(catalogMeta, identity.vendorKey)
   if (identity.modelKey && (slots.length || explicitEmptyComfyContract)) next[DECLARATION_KEY] = { ...identity, slots }
   return next
 }

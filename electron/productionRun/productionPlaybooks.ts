@@ -12,7 +12,7 @@
 import type { ProductionStage } from "./productionRunTypes";
 import { emitMcpToolCatalogChanged } from "../capabilityCore/mcpToolCatalogChanges";
 
-export type ProductionPlaybookStageTemplate = {
+type ProductionPlaybookStageTemplate = {
   readonly stageId: string;
   readonly title: string;
 };
@@ -76,10 +76,10 @@ export function registerProductionPlaybook(definition: ProductionPlaybookDefinit
 
 /** 可用 playbook 名单（MCP 工具 enum / 错误提示都从这里 derive，不另写一份）。 */
 export function listProductionPlaybookNames(): string[] {
-  return REGISTRY.map((definition) => definition.name);
+  return [...REGISTRY].map((definition) => definition.name).sort();
 }
 
-export function findProductionPlaybook(name: string): ProductionPlaybookDefinition | null {
+function findProductionPlaybook(name: string): ProductionPlaybookDefinition | null {
   const clean = String(name || "").trim();
   return REGISTRY.find((definition) => definition.name === clean) ?? null;
 }

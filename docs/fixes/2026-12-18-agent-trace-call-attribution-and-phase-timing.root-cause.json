@@ -1,0 +1,424 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-18-agent-trace-call-attribution-and-phase-timing",
+  "problem_type": "跨层调用身份丢失",
+  "symptom": "同名读调用逆序结算时取消和入参错误的码及字段互换。审批前拒绝被误报缺失，零时间戳通过；重启续跑漏记回合，启动前失败产生空标识记录，面板释放后仍回执。",
+  "direct_cause": "输入边界未传调用标识，记录器按名称排队消费。原测试只看单次错误，漏掉逆序结算。阶段校验混用时刻和时长，假定所有拒绝都进入审批；记录器假定每次启动有新输入、每次失败有活动运行；释放时未取消帧。原验收漏测这些生命周期边界。",
+  "class_root": "产生失败时已有调用身份，交接时仍允许按名称重建关联。运行、回合与回执没有始终按真实生命周期限定归属。",
+  "affected_population": [
+    "重复调用同一工具或取消工具的会话和轨迹读者"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneCommandCodec.ts",
+    "electron/agentLane/laneDesktopRuntime.ts",
+    "electron/agentLane/laneHost.mts",
+    "electron/agentLane/laneHostDrive.mts",
+    "electron/agentLane/laneHostRecovery.mts",
+    "electron/agentLane/laneIpc.ts",
+    "electron/agentLane/lanePhaseTiming.mts",
+    "electron/agentLane/laneRuntimePort.ts",
+    "electron/agentLane/laneTimelineTools.ts",
+    "electron/agentLane/laneToolInputBoundary.mts",
+    "electron/agentLane/laneTrace.mts",
+    "electron/agentLane/laneTraceRecorder.mts",
+    "electron/agentLane/laneWorkspace.mts",
+    "electron/capabilityCore/canvasReadSurfacePort.ts",
+    "electron/capabilityCore/rendererBridge.ts",
+    "electron/capabilityCore/rendererRequestObservation.ts",
+    "electron/shared/agentLane/laneContracts.ts",
+    "scripts/measure-w1-1-a4-desktop-baseline.mjs",
+    "src/workbench/ai/lane/laneClient.ts",
+    "tests/ux/agent-runtime-fixture.mjs"
+  ],
+  "entry_points": [
+    "参数预处理与熔断",
+    "领域预检与结果结算",
+    "原生会话派生轨迹及桌面回执"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "安装包 1.10.0 原生事件提供调用标识，转发和派生关联均归本仓库控制。",
+  "invariants": [
+    "轨迹读者按标识看到各自的错误码及字段，缺标识只计数。",
+    "桌面必须实际完成读写并收到绘制回执，串行执行峰值为一。",
+    "轨迹读者能按原输入核对续跑的请求和工具，启动前失败不写空运行，面板释放后无回执。",
+    "审批前拒绝可缺审批，执行必须有审批。时间戳必须为正，同一时刻的零时长有效。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneTraceRecorder.mts",
+    "tests": [
+      "tests/agent-runtime/lane-trace.test.mts",
+      "electron/agentLane/laneToolInputBoundary.test.ts",
+      "electron/agentLane/lanePhaseTiming.test.ts",
+      "src/workbench/ai/lane/laneClient.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-18",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneCommandCodec.ts",
+      "symbol": "LaneCommand"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneCommandCodec.ts",
+      "symbol": "submittedAt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "tracePublish"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "observeVisibility"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "LaneCommand"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "submittedAt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "LaneTracePublish"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "submittedAt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "LaneTraceRun"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/lanePhaseTiming.mts",
+      "symbol": "LaneTurnTiming"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/lanePhaseTiming.mts",
+      "symbol": "submittedAt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/lanePhaseTiming.mts",
+      "symbol": "LaneTracePublish"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/lanePhaseTiming.mts",
+      "symbol": "rendererRequestObservation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneRuntimePort.ts",
+      "symbol": "LaneToolFailureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "symbol": "LaneToolFailureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTrace.mts",
+      "symbol": "LaneTurnTiming"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTrace.mts",
+      "symbol": "LaneTraceRun"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "LaneToolFailureEvent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "LaneTraceRun"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "createLanePhaseTiming"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "noteToolFailure"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "observeVisibility"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "submittedAt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneWorkspace.mts",
+      "symbol": "LaneCommand"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/rendererBridge.ts",
+      "symbol": "captureRendererObserver"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/rendererRequestObservation.ts",
+      "symbol": "rendererRequestObservation"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneContracts.ts",
+      "symbol": "LaneTracePublish"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/agentLane/laneContracts.ts",
+      "symbol": "LaneCommand"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/lane/laneClient.ts",
+      "symbol": "tracePublish"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneDesktopRuntime.ts",
+      "symbol": "parseLaneCommand"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "createLaneToolInputBoundary"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "onVisibleAck"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "settleLaneToolResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "beginPreparingCall"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneIpc.ts",
+      "symbol": "parseLaneCommand"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTimelineTools.ts",
+      "symbol": "projectTimelineReadResult"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "noteToolFailure"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "createLanePhaseTiming"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasReadSurfacePort.ts",
+      "symbol": "captureRendererObserver"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/rendererBridge.ts",
+      "symbol": "captureRendererObserver"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/measure-w1-1-a4-desktop-baseline.mjs",
+      "symbol": "validateLaneTimingCompleteness"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/agent-runtime-fixture.mjs",
+      "symbol": "validateReply"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/lanePhaseTiming.mts",
+      "symbol": "startTurn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "startTurn"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "replayInterruptedToolCalls"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "startTurn"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/ai/lane/laneClient.ts",
+      "symbol": "cancelFrames"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "driveOperation"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "symbol": "driveOperation"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 51,
+    "why_not": "原来只有记录器内的读写。现沿命令、准备、审批、执行、桌面回执及持久化各层传递真实观测。每个阶段只能由其实际入口提供事实，归属仍由一个记录器决定。"
+  },
+  "generality_proof": "运行内同步拒绝、预检和执行结算均按原始身份关联。续跑沿父链定位输入，阶段校验只要求实际应有的观测，释放和关闭共用帧清理。",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "noteToolFailure",
+      "responsibility": "仅在运行期间关联失败码和字段，按运行统计缺少调用标识的失败。"
+    },
+    {
+      "path": "electron/agentLane/lanePhaseTiming.mts",
+      "symbol": "validateLaneTimingCompleteness",
+      "responsibility": "统一校验正时间戳、审批条件及阶段顺序。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneToolInputBoundary.mts",
+      "entry_point": "createLaneToolInputBoundary",
+      "disposition": "enforced",
+      "evidence": "同步解析及异步预检均传入标识。"
+    },
+    {
+      "path": "electron/agentLane/laneHostRecovery.mts",
+      "entry_point": "settleLaneToolResult",
+      "disposition": "enforced",
+      "evidence": "执行结果沿用原始调用标识。"
+    },
+    {
+      "path": "electron/agentLane/lanePhaseTiming.mts",
+      "entry_point": "validateLaneTimingCompleteness",
+      "disposition": "enforced",
+      "evidence": "统一校验正时间戳、审批条件及阶段顺序。"
+    },
+    {
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "entry_point": "driveOperation",
+      "disposition": "enforced",
+      "evidence": "在新输入与重启续跑时都传入所属回合标识。"
+    },
+    {
+      "path": "src/workbench/ai/lane/laneClient.ts",
+      "entry_point": "cancelFrames",
+      "disposition": "enforced",
+      "evidence": "关闭和释放时撤销未完成的绘制回执。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "同名工具重复调用或取消均可能改变完成顺序。",
+    "same_class_scan": [
+      "检索 LaneToolFailureEvent 和 onFailure，核对拒绝与熔断。",
+      "检索 toolInput.settle 与 noteToolFailure，核对执行结算与桥接。",
+      "核对 replayInterruptedToolCalls 与 driveOperation 的先后顺序，检查 startTurn、noteToolFailure、cancelFrames 和桌面校验调用。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/agentLane/laneTraceRecorder.mts",
+    "invariant": "工具名无法决定失败归属，码与字段使用同一标识。",
+    "failure_mode": "无标识时计数并阻止基线验收。",
+    "exception_policy": "none",
+    "strategy": "移除名称队列，每个失败入口直接交付调用身份。执行函数独立于审批计时。移除空运行写入；续跑先绑定输入，释放复用帧清理。持久化时间数据在共用校验器区分时刻与时长、审批前与审批后拒绝。",
+    "artifacts": [
+      "electron/agentLane/laneTraceRecorder.mts",
+      "electron/agentLane/laneToolInputBoundary.mts",
+      "electron/agentLane/laneHostRecovery.mts",
+      "electron/agentLane/lanePhaseTiming.mts",
+      "electron/agentLane/laneHostDrive.mts",
+      "src/workbench/ai/lane/laneClient.ts"
+    ]
+  },
+  "regression_tests": [
+    "tests/agent-runtime/lane-trace.test.mts",
+    "electron/agentLane/laneToolInputBoundary.test.ts",
+    "electron/agentLane/lanePhaseTiming.test.ts",
+    "src/workbench/ai/lane/laneClient.test.ts"
+  ],
+  "class_regression_tests": [
+    "tests/agent-runtime/lane-trace.test.mts",
+    "electron/agentLane/laneToolInputBoundary.test.ts",
+    "electron/agentLane/lanePhaseTiming.test.ts",
+    "src/workbench/ai/lane/laneClient.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneTraceRecorder.mts"
+    ],
+    "rationale": "删除按同名队列取首项的路径。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "原生运行库已经交付身份，缺失发生在本地转发层。",
+    "exit_criteria": []
+  },
+  "migration": "旧轨迹保持缺省，新记录附加阶段数据。",
+  "residual_risks": [
+    "复查逆序取消、既有参数拒绝和成功读写。任一错配、未归属数非零或十五组桌面验收缺失即重开。全局并行未试。",
+    "复查时重跑子进程中断续跑、审批前拒绝、零时刻与释放测试。空回合、空运行写入、释放后回执或误判任一出现即重开。"
+  ]
+}

@@ -10,10 +10,10 @@
 // 「先说什么后做什么」在数据里就不存在了；这道门送出去的是 `LaneProjection`，
 // 一串**有序的段**，顺序是记下来的不是推出来的。
 import type {
-  LaneApprovalDecision, LaneAttachmentResolver, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneTaskFacts, LaneWorkspaceHandle,
+  LaneApprovalDecision, LaneAttachmentResolver, LaneHandle, LanePendingApproval, LaneProjection, LaneSkillIndexEntry, LaneWorkspaceHandle,
 } from '../shared/agentLane/laneContracts'
-import { LaneDomainFailure, laneFailureOfThrown } from '../shared/agentLane/laneToolContract'
-import type { LaneToolEffect, LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract'
+import { LaneDomainFailure, laneFailureOfThrown, safeLaneFailure } from '../shared/agentLane/laneToolContract'
+import type { LaneToolFailureShape, LaneToolNextAction, LaneToolSpec } from '../shared/agentLane/laneToolContract';
 import type { RuntimeToolCall } from '../shared/agentCapabilities/transportContracts'
 import type { LaneComposerContext, LaneInputMessage } from '../shared/agentLane/laneDesktopContracts'
 import type { LaneHoldOutcome } from '../shared/agentLane/laneContracts'
@@ -28,8 +28,8 @@ import type { PendingSpendRead } from '../shared/contracts/pendingSpendConfirm'
 import type { NomiProblemIdentity } from '../shared/observability/errorTaxonomy'
 import type { TelemetryResult } from '../shared/contracts/telemetry'
 
-export type { LaneHandle, LaneProjection }
-export type { LaneToolEffect, LaneToolFailureShape, LaneToolNextAction, LaneToolSpec }
+
+export type { LaneToolSpec };
 export { LaneDomainFailure }
 
 /**
@@ -101,23 +101,11 @@ export function bindLaneTool(
     ...spec,
     execute: async (args, context) => {
       try {
-        return await execute(args, context)
+        const outcome = await execute(args, context)
+        return outcome.ok ? outcome : { ok: false, failure: safeLaneFailure(outcome.failure) }
       } catch (cause) {
-        // 领域写好的失败，以及契约 parse 抛出的 ZodError（动词 → 契约语义输入那一步）——后者原来落进下面的兜底，
-        // 模型读到的是 `could not complete: [ { "code": "invalid_type", … } ]` 这一整段 JSON。
-        const known = laneFailureOfThrown(spec.name, cause)
-        if (known) return { ok: false, failure: known }
-        // 中断不是失败：它是用户按了停，兜成一条「下一步怎么做」反而会让模型接着试。
         if (context.signal.aborted) throw cause
-        return {
-          ok: false,
-          failure: {
-            code: 'tool_execution_failed',
-            message: `${spec.name} could not complete: ${cause instanceof Error ? cause.message : String(cause)}`,
-            nextAction: 'Re-read the current state with the matching read tool, then retry with values taken from what you just read. '
-              + 'Do not resend the identical call — it will fail the same way.',
-          },
-        }
+        return { ok: false, failure: laneFailureOfThrown(spec.name, cause) }
       }
     },
   }
@@ -147,7 +135,7 @@ export interface LaneApprovalOptions {
  * 领域端口在预检期能向宿主借的两样东西。等待的 owner 是审批闸（`laneApprovalGate.hold`）；
  * 端口只说「替我等这一次」，拿回结局——它自己不 race signal、不管关窗。
  */
-export type LaneToolPreflightHost = Readonly<{
+type LaneToolPreflightHost = Readonly<{
   signal: AbortSignal
   /** 这条 lane 此刻有没有一个能问的人（没装闸 / MCP stdio / 后台批 = false）。 */
   canAskUser: boolean
@@ -155,14 +143,15 @@ export type LaneToolPreflightHost = Readonly<{
   waitForUser(): Readonly<{ outcome: Promise<LaneHoldOutcome>; settle(outcome: Exclude<LaneHoldOutcome, { kind: 'cancelled' }>): boolean }>
 }>
 
-export type LaneProviderContentMode = 'provider' | 'compaction'
+type LaneProviderContentMode = 'provider' | 'compaction'
 
 export interface OpenLaneOptions {
+  observeVisibility?: boolean
   fetch: typeof globalThis.fetch
   /**
    * 桌面原生资源（沙箱、coding 工具、技能索引）。
    *
-   * **`skills` 想跟着技能库变，就给函数不给快照**（与 `systemPrompt` / `tasks` 同一条纪律）：
+   * **`skills` 想跟着技能库变，就给函数不给快照**（与 `systemPrompt` / `attachments` 同一条纪律）：
    * 用户在 Agent 面板旁边导入一个技能包、或者让 Agent 自己写一个落盘，都发生在这条 lane
    * 活着的时候。2026-09-11 走查实锤：传数组时那条技能要关掉项目重开才出现在索引里。
    * 给函数时每个回合重读一次（`laneInstalledSkills.mts` 的 `LaneSkillIndexSource`），
@@ -194,7 +183,7 @@ export interface OpenLaneOptions {
   /**
    * 宿主的身份提示词。`Available tools` / `Guidelines` 两段由 `openLane` 按 `tools` 自己拼，别在这里手写。
    *
-   * **想跟着设置变的，给函数不给快照**（与下面 `tasks` 同一条纪律）：一条 lane 会跨很多回合活着，
+   * **想跟着设置变的，给函数不给快照**（与下面 `attachments` 同一条纪律）：一条 lane 会跨很多回合活着，
    * 传字符串就等于把「这段提示词该说什么」冻在开 lane 那一刻。2026-09-11 走查实锤：回复语言规则
    * 是快照传进来的，用户中途在设置里把界面切成英文后，这条 lane 里连开新对话都还在说中文，
    * 只有冷启动才生效。给函数时 `openLane` 每个回合重新求值（`transform_context`）。
@@ -241,15 +230,7 @@ export interface OpenLaneOptions {
   /** 审批闸。**不传 = 不装闸**（阶段 1 的影子夹具就是这样跑的）；装了就是 fail-closed 的那一套。 */
   approval?: LaneApprovalOptions
   /**
-   * 任务卡的领域读口（方案 §2.2 G13）。**给函数，不给快照**：任务卡上的进度和金额每秒都在变，
-   * 传一份快照进来就等于把「这张卡现在什么样」冻在开 lane 那一刻。
-   *
-   * 不传 = 任务卡只画标题（`LanePart.facts` 缺席）。这是诚实的降级：join 不到就说 join 不到，
-   * 不给一个「排队中」——那会让用户以为有东西在跑。
-   */
-  tasks?: LaneTaskFactsResolver
-  /**
-   * 用户消息上的附件 claim → 展示快照（文件名 / 类型 / 大小）。给函数不给快照，理由同 `tasks`：
+   * 用户消息上的附件 claim → 展示快照（文件名 / 类型 / 大小）。给函数不给快照：
    * 素材索引在主进程、每一刻都可能变。不传 = 历史里的附件只有 claim，渲染层画「附件不可用」。
    */
   attachments?: LaneAttachmentResolver
@@ -283,6 +264,7 @@ export interface OpenLaneOptions {
 
 /** 一次工具失败交给宿主的事实。见 `OpenLaneOptions.onToolFailure`。 */
 export type LaneToolFailureEvent = Readonly<{
+  readonly toolCallId?: string
   toolName: string
   /** 失败码；执行里抛出、没有信封的那种记 `unknown`。 */
   code: string
@@ -305,15 +287,12 @@ export type LaneTurnCompletedEvent = Readonly<{
   problem?: NomiProblemIdentity
 }>
 
-/** `productionRunId` → 领域投影出的那一份事实。解不出来返回 `undefined`，**不返回空对象**。 */
-export type LaneTaskFactsResolver = (productionRunId: string) => LaneTaskFacts | undefined
-
 export type OpenLane = (options: OpenLaneOptions) => Promise<LaneHandle>
 
 export type OpenDesktopLaneWorkspace = (options: Omit<OpenLaneOptions, 'model'> & {
   model?: NomiModelConfig
   modelPreview?: NomiModelConfig
-  /** 项目级的待决出价读口（见 `LaneWorkspaceProjection.spend`）。给函数不给快照，理由同 `tasks`。 */
+  /** 项目级的待决出价读口（见 `LaneWorkspaceProjection.spend`）。给函数不给快照，理由同 `attachments`。 */
   spend?: () => PendingSpendRead
   approval: LaneApprovalOptions
   toolLifecycle: NonNullable<OpenLaneOptions['toolLifecycle']>

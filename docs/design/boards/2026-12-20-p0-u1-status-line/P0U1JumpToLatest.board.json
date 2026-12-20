@@ -1,0 +1,103 @@
+{
+  "board": "P0U1JumpToLatest",
+  "approvedOn": "2026-12-20",
+  "stage": "explored",
+  "approval": {
+    "status": "待拍板",
+    "approver": "Mac 协调（小界面当轮定，PR #1924 评论 2026-12-20）",
+    "quote": "「P0-U1 动效与右下球：属双向门，当轮判：照做，补四条约束。」（Mac 协调，PR #1924）方案 B2 由产品负责人选定（Mac2 协调转述）。本目录是按四条约束出的样张与清单草案，拍板前 stage=explored。",
+    "canvas": "Claude Design 画布「Nomi P0-U1 · 回复尾状态行 + 顶栏 46 + 可拖 52 球」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的渲染（Inter Variable + PingFang SC，减弱动效下的静帧）"
+  },
+  "artboards": [
+    "B04-jump"
+  ],
+  "designIntent": "往上翻着读、这一轮还在跑时，「回到最新」圆钮右上加 8×8 accent 呼吸点（2s，opacity+scale）；没在跑只有圆钮。点读同一份执行状态，不另判。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-20 读了 docs.tapnow.ai 起始页、/zh/docs/agent/tapnow-agent、/zh/docs/agent/chat-with-agent：只写了 ⌘J / Ctrl J 或点「画布右下角的 Agent 图标」打开 Agent、追问「集中显示在输入框上方」；对话上翻时的回到底部入口与新内容提示均未写。应用内要登录，本线没有截图（缺口）。LibTV 更新日志页（libtv.com/feature-updates）正文未渲染出，没读到。"
+    },
+    {
+      "url": "https://github.com/samdenty/use-stick-to-bottom#readme",
+      "takeaway": "按钮只在 !isAtBottom 时出现，点了 scrollToBottom()（11-09 板已读，沿用）",
+      "decisionImpact": "确认了：点只加在已有圆钮上，出现条件不变"
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion",
+      "takeaway": "reduce 时去掉、减弱或替换动效（2026-12-20 读）",
+      "decisionImpact": "确认了：减弱动效时点静止常亮，不闪"
+    }
+  ],
+  "boundarySheet": {
+    "none": "只多一个 8×8 点，没有会被数据撑开的地方"
+  },
+  "elements": [
+    {
+      "id": "jump.breathing-dot",
+      "label": "「回到最新」圆钮右上 8×8 accent 点，1.5 paper 环，在跑 + 没贴底时 2s 呼吸",
+      "anchor": "[data-board=\"jump.breathing-dot\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "loading",
+        "dark",
+        "zh-en"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "上翻时知道下面还在出新东西",
+      "before": "圆钮只说「回到最新」，看不出还在跑",
+      "after": "jump.breathing-dot",
+      "placement": "direct",
+      "ifRemoved": "翻着读旧话时以为这一轮早结束了"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "Agent 面板对话流底部正中",
+      "files": [
+        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+      ],
+      "board": "P0U1JumpToLatest",
+      "element": "jump.breathing-dot"
+    },
+    {
+      "place": "设计实验室 v4 屏（同一个生产组件，同一张图覆盖）",
+      "files": [
+        "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+        "src/devlab/designLab/v4/b2cFormFixtures.tsx",
+        "src/devlab/designLab/v4/states/01-vocabulary.tsx",
+        "src/devlab/designLab/v4/states/03-flow.tsx"
+      ],
+      "board": "P0U1JumpToLatest",
+      "element": "jump.breathing-dot"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "P0-U1 四条约束：6 态只读主进程一份执行状态、Ask/Spend 礼让由同一份状态决定；文案短到 320 不截断、截断只给工具名；右下球 52×52 拖在外壳安全区内、缩窗收回、保留按钮与 ⌘J、5px 分界；加画外壳安全区与窄窗生成框两块",
+      "source": "PR #1924 评论（Mac 协调，2026-12-20）",
+      "stillValid": "算数：本目录按此出图"
+    },
+    {
+      "what": "小的可见改动由协调自批，大的交用户",
+      "source": "协调会话 2026-12-14 决定；docs/engineering/design-pipeline.md「谁拍板」",
+      "stillValid": "算数：协调已写「小界面我当轮定」"
+    },
+    {
+      "what": "11-09：加「回到最新」圆钮，底部正中、不贴底才出现",
+      "source": "docs/design/boards/2026-11-09-conversation-jump-to-latest/ConversationJumpToLatest.board.json",
+      "stillValid": "算数：本板只加点"
+    }
+  ]
+}

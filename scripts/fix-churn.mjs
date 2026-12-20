@@ -367,8 +367,11 @@ export function rangeReport(root, range, git = defaultGit, units = loadUnits(roo
     hits.push(...evaluateUnits(history, idx, c.ms, c.files, units))
     if (!hits.length) return
     const trailer = parseDirectionTrailer(git(root, ['log', '-1', '--format=%B', c.sha]))
+    // trailer 是提交那一刻立的证据：按提交自己的版本判那份复盘在不在（commit-msg 当时也是这么判的）。
+    // 按 HEAD 判会把「复盘后来并进别的文档、旧路径删了」的老提交判成无效——惩罚照规矩合并文档的人；
+    // 指向一份从来没存在过的路径，在提交自己的版本里也找不到，照样无效。
     let docOk = false
-    if (trailer) { try { git(root, ['cat-file', '-e', `${head}:${trailer}`]); docOk = true } catch { docOk = false } }
+    if (trailer) { try { git(root, ['cat-file', '-e', `${c.sha}:${trailer}`]); docOk = true } catch { docOk = false } }
     rows.push({ sha: c.sha.slice(0, 9), subject: c.subject, hits, trailer, docOk })
   })
   return rows

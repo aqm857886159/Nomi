@@ -6,7 +6,7 @@ import { isJsonRecord } from '../../jsonUtils'
 import { getWorkspaceRepositoryDeps } from '../../runtimePaths'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 import type { ModelUnitPrice, ModelUsagePeriod, ModelUsagePeriods, ModelUsageRow } from '../../shared/contracts/modelSettingsAccount'
-import type { VendorPricePreview, VendorPriceQuery } from '../../shared/contracts/vendorPricePreview'
+import type { SnapshotPricePreview, VendorPriceQuery } from '../../shared/contracts/vendorPricePreview'
 import { connectionWireModel } from '../../shared/modelArchetypes/wireModelIdentity'
 import { listRegisteredProjectIds } from '../../workspace/workspaceRegistry'
 
@@ -62,7 +62,7 @@ export function readModelSettingsUsage(vendor: string) {
 /** Quote the board's reference specs only for models present in this connection's catalog. */
 export function readModelUnitPrices(
   vendor: string,
-  readQuote: (query: VendorPriceQuery) => VendorPricePreview | null,
+  readQuote: (query: VendorPriceQuery) => SnapshotPricePreview | null,
 ): ModelUnitPrice[] {
   if (typeof vendor !== 'string' || builtinVendorKeyOfKey(vendor) !== 'apimart') return []
   const models = readCatalog().models.filter(m => m.vendorKey === vendor)

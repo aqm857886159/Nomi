@@ -9,7 +9,8 @@ node_modules
 dist/
 dist-electron/
 dist-local/
-release/
+# 只挡根目录的打包输出；docs/release/ 下的挡版清单、体检回执要进仓库
+/release/
 .tmp/
 .turbo/
 coverage/
@@ -83,8 +84,6 @@ tests/system/runs/
 .viewfinder-marker-lab/
 .onboarding-demo-lab/
 .video-playback-heal-lab/
-.library-cover-walk-lab/
-.project-asset-healthcheck-lab/
 .toolbar-order-lab/
 .text-error-lab/
 # nomi-local 协议走查/压测的 fixture 与产出（里面躺着 ~500MB 的 mp4，一次 `git add -A` 就能进库）

@@ -584,7 +584,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     <section
       ref={hostRef}
       className={cn('generation-canvas-react-flow', 'generation-canvas-v2__stage', 'group/canvas', CANVAS_DROP_ACTIVE_CLASS_NAME, 'relative w-full h-full min-w-0 min-h-0 bg-workbench-bg text-workbench-ink')}
-      aria-label={t('generationCommon.canvas.aria')}
+      aria-label={t('generationCommon.canvas.aria.label')}
       data-shortcut-surface="canvas"
       data-ready={isReady ? 'true' : undefined}
       data-tidying={isTidying ? 'true' : undefined}

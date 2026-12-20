@@ -4,8 +4,8 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { libraryContentTruth } from './_libraryTruth.mjs'
-const out = path.resolve('docs/design/verification/2026-09-09-skill-ui-b')
-fs.mkdirSync(out, { recursive: true })
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+const out = walkEvidenceDir()
 const run = await launchNomiApp({ name: 'skill-cover-wall', settleMs: 0,
   initialLocalStorage: { 'nomi-color-scheme': 'light', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen' },
 })

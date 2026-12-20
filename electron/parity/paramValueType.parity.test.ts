@@ -9,7 +9,7 @@
  * 期望值不拿门自己的输出比：秒数 = 创作者点的那一档；报文写法 = 从档案源文件读出来、过声明门之前的那份声明
  * （`specializeArchetypeForVendor(getArchetypeById(...))`，测试可以直接读档案表）。每一格都走真函数、不花钱：
  *   显示 = 真 `resolveRenderedControls` + `parameterChipValue` / `composerHeadlineParts`（底栏、⚙ 面板、分镜行读的同一条链）；
- *   约价 = 真 `estimateNodePrice`（发送键约价、批量确认条、付费卡逐镜价读的同一份节点参数）；
+ *   约价 = 真 `priceRequest` → 价目主人 `quoteFinalRequest`（发送键约价、批量确认条、付费卡逐镜价同一条）；
  *   发出 = 画布那条 `buildCatalogTaskRequest` → `runTask`；外部助手那条走真宿主的编译口（`videoCompileOptions` 给的参数表）。
  * 出站全部被 installFetchCapture 接走（第一格先证明这一点），不连任何供应商。
  */
@@ -50,7 +50,8 @@ import { parameterChipOptions, parameterChipValue } from "../../src/workbench/ge
 import { composerHeadlineParts } from "../../src/workbench/generationCanvas/nodes/composerHeadlineSummary";
 import { ensureArchetypeNodeMeta, referenceSlotStorage } from "../../src/workbench/generationCanvas/nodes/controls/archetypeMeta";
 import { isParameterControl, type DynamicModelControl } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
-import { estimateNodePrice } from "../../src/workbench/generationCanvas/spend/planCostEstimate";
+import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
+import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
 import { createEmptyStoryboardPlan, storyboardShotToCreateNodesArgs } from "../../src/workbench/generationCanvas/agent/storyboardPlan";
 import { buildPlannedNodeMeta } from "../../src/workbench/generationCanvas/agent/plannedNodeMeta";
 import { projectShotOntoNodeByPlanMode } from "../../src/workbench/creation/storyboard/exec/storyboardProjection";
@@ -186,9 +187,17 @@ function pricingFor(key: string, declared: ModelParameterControl): ModelPricing 
   };
 }
 
+/**
+ * 创作者看到的约价（发送键、批量条、Agent 卡逐镜价同一条）：节点 → `priceRequest` → 价目主人 `quoteFinalRequest`，
+ * 这一行在目录里填上 `pricing`（用户填的价优先）。返回加价部分；主人报不出用户填的价 → undefined。
+ */
 function priceOnNode(row: Row, node: GenerationCanvasNode, pricing: ModelPricing): number | undefined {
-  const price = estimateNodePrice(node, { ...row.option, pricing });
-  return price.known ? price.amount - 100 : undefined;
+  const payload = priceRequest(node, { nodes: [node], edges: [] });
+  if (!payload) return undefined;
+  const now = store.readCatalog();
+  const priced = { ...now, models: now.models.map((model) => model.vendorKey === row.vendor && model.modelKey === row.modelKey ? { ...model, pricing: { ...pricing, specCosts: [...pricing.specCosts] } } : model) };
+  const price = quoteFinalRequest(payload, priced);
+  return price && price.kind !== "unknown" && price.origin === "catalog" && price.credits !== undefined ? price.credits - 100 : undefined;
 }
 
 type Sent = { body: Record<string, unknown>; failure?: string };

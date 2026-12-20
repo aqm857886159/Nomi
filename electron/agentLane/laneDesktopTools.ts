@@ -94,7 +94,6 @@ export function createDesktopLaneTools(input: {
    * 用户就不会遇到「档位在一处生效、在另一处没生效」。
    */
   approvalPolicy(): ProjectAgentApprovalPolicy
-  onTaskCreated(call: RuntimeToolCall, result: unknown): Promise<void>
   /** 用户给每一种任务设的默认（与系统提示词里那一段同一个来源）；`draft_shots` 同名多家时只多看它（U1）。 */
   modelDefaults: LaneExtendedDesktopPortsInput['modelDefaults']
   /** 主进程目录投影的可用模型读源；当本轮消息省略 `availableModels` 时由这里直接提供。 */
@@ -193,9 +192,8 @@ export function createDesktopLaneTools(input: {
         const context = input.context()
         // 没带文稿身份/前提的回合（不是从项目面板发出的）写不了文稿：这是「不支持」，不是「陈旧」。
         if (!context.documentId || !context.target || !context.preconditions) throw new Error('capability_unsupported')
-        // 传输层按方法词表（insert/replace/append）认路；动词参数 → 契约输入的翻译住在声明上（`toSemanticInput`）。
-        const { operation, content } = toSemanticInput(tool, verbArgs as Record<string, unknown>) as { operation: string; content: string }
-        const prepared = await documentWrite.prepare({ ...call, toolName: 'nomi_document_edit', args: { operation, content } }, {
+        const args = toSemanticInput(tool, verbArgs as Record<string, unknown>)
+        const prepared = await documentWrite.prepare({ ...call, toolName: 'nomi_document_edit', args }, {
           documentId: context.documentId, target: context.target, preconditions: context.preconditions,
         }, signal)
         if (!prepared) throw new Error('capability_unsupported')
@@ -249,7 +247,7 @@ export function createDesktopLaneTools(input: {
         generation = factory?.(input.binding, input.approvalPolicy)
       }
       return generation
-    }, onTaskCreated: input.onTaskCreated, context: input.context, modelDefaults: input.modelDefaults, availableModels: input.availableModels,
+    }, context: input.context, modelDefaults: input.modelDefaults, availableModels: input.availableModels,
     // 3D-BOX 花钱闸：generate 出卡前问渲染端唯一判据。
     directorPreviewBlocks: async (operationId: string, shotIds: readonly string[] | undefined, candidate: ShotCandidateFacts) => {
       const reply = await requestRenderer("director.preview-blocks", { projectId: input.binding.projectId, operationId, ...(shotIds ? { shotIds } : {}), candidateReferences: candidate.references, candidateDurations: candidate.durationSeconds }, 10_000) as { blocks?: unknown } | null

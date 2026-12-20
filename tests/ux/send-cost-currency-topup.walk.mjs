@@ -23,8 +23,12 @@ import { buildWorld } from './_world.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { badBreaks } from './_sentenceBreaks.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
+
+const { formatSendCostVendorName } = tsxRequire('../../src/workbench/generationCanvas/spend/sendCostFormat.ts', import.meta.url)
 
 // 参考汇率与日期的唯一一份在 sendCostFormat.ts；走查只从那里读，不另抄一个数。
 const FX_OWNER = fs.readFileSync(path.resolve('src/workbench/generationCanvas/spend/sendCostFormat.ts'), 'utf8')
@@ -32,8 +36,7 @@ const FX_RATE = Number(FX_OWNER.match(/BUILTIN_USD_TO_CNY_RATE = ([\d.]+)/)?.[1]
 const FX_DATE = FX_OWNER.match(/BUILTIN_USD_TO_CNY_DATE = '([\d-]+)'/)?.[1]
 assert(Number.isFinite(FX_RATE) && FX_DATE, 'read FX rate/date from sendCostFormat.ts')
 
-const output = path.resolve(process.env.NOMI_SEND_COST_T1_EVIDENCE || 'docs/evidence/2026-11-22-send-cost-currency-topup')
-fs.mkdirSync(output, { recursive: true })
+const output = walkEvidenceDir({ configured: process.env.NOMI_SEND_COST_T1_EVIDENCE })
 const onlyLocale = process.env.NOMI_SEND_COST_T1_LOCALE
 const RUNS = onlyLocale
   ? [{ locale: onlyLocale, scheme: process.env.NOMI_SURFACE_SCHEME === 'dark' ? 'dark' : 'light' }]
@@ -295,6 +298,7 @@ try {
         `${uiTextWith(locale, 'generationCommon.composer.sendCost.estimateCny', {
           cny: cnyPure,
           value: '1.95',
+          vendor: formatSendCostVendorName('APIMart', locale),
           date: FX_DATE,
           pair: ratePair,
         })} ${asOfSentence}`,

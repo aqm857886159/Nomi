@@ -1,0 +1,28 @@
+{
+  "id": "UX-20261216-timeline-drag-stuck",
+  "since": "2026-12-16",
+  "source": "用户2026-12-16：「时间轴甚至都不能拖动」；复现线在用户真实项目拷贝上证实 0.25.0 与 main 同样坏",
+  "category": "interaction-semantics",
+  "problem": "预览页时间轴上拖片段越过邻居会被回滚、拖末段时比例在拖动中被改、拖完播放头跳到松手处、边播边拖刻度会停播，紧排轨道换不了序、相邻片段间的裁剪把手按不到。",
+  "existingInvariants": [],
+  "ironLaws": [],
+  "useCases": [],
+  "fullWalkJourneys": [],
+  "status": "fixed",
+  "manualReview": "reviewed",
+  "evidence": [
+    "tests/ux/timeline-drag-real-shape.walk.mjs"
+  ],
+  "completionCommits": [],
+  "notes": "分两个 PR：#1998 修越过邻居回滚 / 拖动中冻结自动适配 / 播放头跳 / 停播；#2000 修圆钮盖住把手与紧排按序插入换序。本条 manualReview 仍为实现线自写，未经独立线复核。",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "纯指针手势与 React 节点顺序问题，与上下文无关"
+  },
+  "rootCauseContract": "docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json",
+  "classCheck": {
+    "kind": "matrix",
+    "file": "src/workbench/timeline/kernel/timelineKernel.insertInOrder.test.ts"
+  },
+  "fixedInPr": 2000
+}

@@ -1,4 +1,5 @@
-// O-loop §6 T2 真 App 诱发失败走查：覆盖 6 类（account / network / vendor / content / user / ours）
+// O-loop §6 T2 真 App 诱发失败走查：覆盖 6 类（account / network / vendor / content / user / ours），
+// 加两条不计入 6 类的：服务商 400 却没点名参数（rejected，如实说被拒、原话进正文）、服务商 503（vendor-5xx），
 // 以及真实用户点取消（user-cancel）。中英双轨（zh-CN 浅色 / en 深色），零额度（全部本机回环）。
 //
 // 每类失败断言三处一致 + 隐私零泄漏 + 反例可区分：
@@ -76,6 +77,19 @@ const RECORDED_CONTENT_MODERATION_BODY = Object.freeze({
     param: 'content[1]',
     type: 'BadRequest',
   },
+})
+
+/** OpenAI 形状的参数错：码点名了参数（invalid_value）。 */
+const USER_PARAM_MESSAGE = "Invalid value for 'size': 4096x4096 is not supported by this model."
+
+/**
+ * 秘塔 2026-12-15 付费样片里真实回的 400（request_id 换成占位）：只说请求被拒、为什么，没有任何点名参数的码。
+ * 真原因是我们发的 Idempotency-Key 超长，旧卡片却叫创作者去查比例 / 尺寸。
+ */
+const RECORDED_REJECTION_BODY = Object.freeze({
+  type: 'error',
+  error: { type: 'bad_request_error', message: 'Idempotency-Key 不能超过 128 个字符 (2013)', http_code: '400' },
+  request_id: '00000000-0000-4000-8000-000000000000',
 })
 
 // 与 tests/ux/agent-runtime-fixture.mjs:18 一致：JPEG 魔数后接不可解码字节 → 本机解码抛出 output-unreadable（class=ours）
@@ -206,12 +220,17 @@ async function startLoopbackProvider() {
         if (state.mode === 'user') {
           jsonReply(res, 400, {
             error: {
-              message: "Invalid value for 'size': 4096x4096 is not supported by this model.",
+              message: USER_PARAM_MESSAGE,
               type: 'invalid_request_error',
               param: 'size',
-              code: null,
+              // 码点名了参数，才算「参数不被接受」的证据（见 errorTaxonomy 的 inputReason）。
+              code: 'invalid_value',
             },
           })
+          return
+        }
+        if (state.mode === 'rejected') {
+          jsonReply(res, 400, RECORDED_REJECTION_BODY)
           return
         }
         if (state.mode === 'ours') {
@@ -306,7 +325,23 @@ const SCENARIOS = Object.freeze([
     expectedRole: 'alert',
     copyKey: 'input',
     inSixClasses: true,
-    forbiddenCardTokens: ['invalid_request_error', '4096x4096', 'HTTP 400', 'generation.input'],
+    // 服务商的原话（含 4096x4096）这一类要摆在卡片正文里，所以不在禁词里；遥测 / 反馈里照旧不许出现。
+    providerQuote: USER_PARAM_MESSAGE,
+    forbiddenCardTokens: ['invalid_request_error', 'HTTP 400', 'generation.input'],
+  },
+  {
+    // 服务商回了 400 却没点名参数（真实回包：秘塔 2026-12-15 付费样片）：卡片如实说被拒，不猜比例 / 尺寸。
+    id: 'rejected',
+    nodeId: LIVE_NODE_ID,
+    expectedClass: 'unknown',
+    expectedCode: 'generation.request-rejected',
+    expectedRole: 'alert',
+    copyKey: 'requestRejected',
+    inSixClasses: false,
+    providerQuote: RECORDED_REJECTION_BODY.error.message,
+    // 原话就摆在卡片正文：说明用紧挨原话的那句（不摆原话的界面用 hint，指向技术详情）。
+    hintPart: 'hintBesideQuote',
+    forbiddenCardTokens: ['bad_request_error', 'HTTP 400', 'request_id', 'generation.request-rejected', '比例', '尺寸', /\bratio\b/i, /\bsize\b/i],
   },
   {
     id: 'ours',
@@ -604,7 +639,7 @@ async function runLocalePass(locale, scheme) {
         const surfaceRole = await errorSurface.getAttribute('role')
 
         const expectedReason = uiText(locale, `generationCommon.observability.error.${scenario.copyKey}.reason`)
-        const expectedHint = uiText(locale, `generationCommon.observability.error.${scenario.copyKey}.hint`)
+        const expectedHint = uiText(locale, `generationCommon.observability.error.${scenario.copyKey}.${scenario.hintPart ?? 'hint'}`)
 
         // 截图：把整张卡拉进视口后拍安定图（无论是否命中产品 bug，都先留真图证据）
         await zoomOutUntilVisible(win, card)
@@ -680,14 +715,29 @@ async function runLocalePass(locale, scheme) {
           await expect(techToggle, `${tag}/${scenario.id} 技术详情默认收起`).toHaveAttribute('aria-expanded', 'false')
         }
 
+        // 服务商原话：只有它说了、我们又说不出更准原因的两类摆在正文（标明「服务商原话」）；别的类一律不在正文露原话。
+        const quote = errorSurface.locator('[data-provider-quote]')
+        let quoteText = ''
+        if (scenario.providerQuote) {
+          await expectVisible(quote.first(), `${tag}/${scenario.id} 卡片正文应摆出服务商原话`)
+          quoteText = await scopedText(quote.first())
+          expect(quoteText, `${tag}/${scenario.id} 原话应标明是服务商说的`).toContain(uiText(locale, 'generationCommon.error.providerMessage').trim())
+          expect(quoteText, `${tag}/${scenario.id} 原话应是服务商的原句`).toContain(scenario.providerQuote)
+        } else {
+          expect(await quote.count(), `${tag}/${scenario.id} 这一类不在卡片正文摆原话`).toBe(0)
+        }
         assertNoRawProtocolOrStack(visibleErrorText, `${tag}/${scenario.id} 错误卡`)
         for (const forbidden of [...scenario.forbiddenCardTokens, String(deadPort), String(provider.port), secretPrompt]) {
-          expect(visibleErrorText, `${tag}/${scenario.id} 错误卡不得露出 ${forbidden}`).not.toContain(forbidden)
+          // 英文单词按词边界查（'ratio' 是 'generation' 的子串，按子串查会误红）。
+          if (forbidden instanceof RegExp) expect(visibleErrorText, `${tag}/${scenario.id} 错误卡不得露出 ${forbidden}`).not.toMatch(forbidden)
+          else expect(visibleErrorText, `${tag}/${scenario.id} 错误卡不得露出 ${forbidden}`).not.toContain(forbidden)
         }
+        // 语言纯度只管我们自己的话：标明了的服务商原话是它的原句，哪种语言都照登（中文界面配英文原话、英文界面配中文原话）。
+        const ourText = quoteText ? visibleErrorText.replace(quoteText, ' ') : visibleErrorText
         if (locale === 'en') {
-          expect(/[㐀-鿿]/.test(visibleErrorText), `en/${scenario.id} 英文错误卡不得混入中文：${visibleErrorText}`).toBe(false)
+          expect(/[㐀-鿿]/.test(ourText), `en/${scenario.id} 英文错误卡不得混入中文：${ourText}`).toBe(false)
         } else {
-          expect(/[㐀-鿿]/.test(visibleErrorText), `zh/${scenario.id} 中文错误卡应显示中文人话：${visibleErrorText}`).toBe(true)
+          expect(/[㐀-鿿]/.test(ourText), `zh/${scenario.id} 中文错误卡应显示中文人话：${ourText}`).toBe(true)
         }
         if (scenario.id === 'account') {
           expect(provider.state.lastAuthHeader, `${tag}/account 应真实发出错误的 Bearer Key`).toBe(`Bearer ${WRONG_API_KEY}`)
@@ -766,7 +816,7 @@ async function runLocalePass(locale, scheme) {
         .toBeGreaterThan(prevCancelTurn)
       const cancelSettled = intake.parsedEvents().filter((e) => e.eventName === 'task.settled' && e.props?.task === 'agent.turn' && e.props?.result === 'cancelled').at(-1)
       expect(cancelSettled.systemProps.automated, `${tag}/user-cancel automated`).toBe(true)
-      cancelShot = path.join(evidenceDir, `${tag}-${scheme}-08-user-cancel.png`)
+      cancelShot = path.join(evidenceDir, `${tag}-${scheme}-${String(SCENARIOS.length + 1).padStart(2, '0')}-user-cancel.png`)
       await screenshotSettled(win, { path: cancelShot })
       console.log(`  ✓ [${tag}/${scheme}] user-cancel: 真点停止 → task.settled(cancelled) + agent.turn.completed(cancel) + 无误报错误卡`)
     } catch (cancelError) {
@@ -793,6 +843,7 @@ async function runLocalePass(locale, scheme) {
       'Upstream cluster overloaded',
       'InputImageSensitiveContentDetected',
       '4096x4096',
+      'Idempotency-Key',
     ]
     for (const leak of telemetryForbidden) {
       if (rawTelemetryBytes.includes(leak)) {
@@ -815,6 +866,7 @@ async function runLocalePass(locale, scheme) {
       'Upstream cluster overloaded',
       'InputImageSensitiveContentDetected',
       '4096x4096',
+      'Idempotency-Key',
     ]
     for (const leak of feedbackForbidden) {
       if (rawFeedbackBytes.includes(leak)) {

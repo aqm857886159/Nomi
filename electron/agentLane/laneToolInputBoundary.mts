@@ -14,12 +14,10 @@ import { compile, type CoercingValidator, type JsonSchema } from '@earendil-work
 import { formats } from '@earendil-works/pi-schema/formats';
 import {
   issuesFromPiSchema,
-  issuesFromZod,
-  zodIssuesOfError,
   type ToolInputIssue,
 } from '../shared/agentLane/toolInputIssues.js';
 import {
-  LaneDomainFailure,
+  laneFailureOfThrown,
   laneToolPublicFailure,
   renderLaneToolFailure,
   toolArgumentsRejected,
@@ -30,12 +28,11 @@ import type { LaneToolOwnFailureCode } from '../shared/observability/errorTaxono
 import {
   inferTargetSurfaceForTool,
   normalizeCapabilityTargetSurface,
-  projectForModel,
   sanitizeCapabilityErrorText,
+  toolField,
 } from '../shared/agentCapabilities/capabilityErrorProjection.js';
 import {
   LANE_IDENTICAL_FAILURE_BLOCK,
-  LANE_REPEATED_FAILURE_BLOCK,
   type LaneFailureIdentity,
   type LaneRepeatedFailureTracker,
 } from './laneRepeatedFailure.mjs';
@@ -43,7 +40,15 @@ import { MalformedJsonArgumentError } from '../shared/agentCapabilities/modelArg
 import type { LaneToolFailureEvent } from './laneRuntimePort.js';
 
 /** 被熔断拦下的那一次调用的码（立即结果没有 `details`，码写在正文首行）。 */
-export const LANE_TOOL_RETRY_STOPPED_CODE = 'tool_retry_stopped' satisfies LaneToolOwnFailureCode;
+const LANE_TOOL_RETRY_STOPPED_CODE = 'tool_retry_stopped' satisfies LaneToolOwnFailureCode;
+
+/** before_tool may reject with a plain instruction. Typed failures keep their own projection. */
+export function beforeToolRefusal(error: unknown): string | undefined {
+  if (!(error instanceof Error) || error.constructor !== Error || 'code' in error || 'errorCode' in error) return;
+  const text = error.message;
+  if (!text.trim() || toolField(text)) return;
+  return sanitizeCapabilityErrorText(text) === text ? text : undefined;
+}
 
 /** 两种立即结果的首行头。`Validation failed for tool "X"` 也是走查脚本数「参数被拒」的那个头。 */
 const rejectedHead = (toolName: string): string => `Validation failed for tool "${toolName}"`;
@@ -64,9 +69,11 @@ type ContractSpec = Readonly<{
 }>;
 
 export type LaneToolInputBoundary = Readonly<{
+  beginPreparingCall(toolCallId: string): void;
+  endPreparingCall(toolCallId: string): void;
   wrap<T extends BoundaryTool>(tools: readonly T[]): T[];
   prepare(toolName: string, args: unknown, run: () => unknown, toolCallId?: string): Promise<string | undefined>;
-  settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown): { consecutive: number; stop?: string };
+  settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown, toolCallId?: string): { consecutive: number; stop?: string };
   failureOf(input: Readonly<{ toolName: string; toolCallId?: string; args: unknown; text: string }>): LaneToolPublicFailure | undefined;
 }>;
 
@@ -76,6 +83,8 @@ export function createLaneToolInputBoundary(options: Readonly<{
   specs: readonly ContractSpec[];
   onFailure?: (event: LaneToolFailureEvent) => void;
 }>): LaneToolInputBoundary {
+  // Argument parsing is synchronous between the start event and preflight.
+  let preparing: string | undefined;
   const validators = new WeakMap<object, CoercingValidator>();
   const originals = new Map<string, BoundaryTool>();
   const specByName = new Map(options.specs.map((spec) => [spec.name, spec]));
@@ -109,13 +118,13 @@ export function createLaneToolInputBoundary(options: Readonly<{
     }
   }
 
-  function settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown): { consecutive: number; stop?: string } {
+  function settle(toolName: string, isError: boolean, failure: LaneFailureIdentity | undefined, args?: unknown, toolCallId?: string): { consecutive: number; stop?: string } {
     const wasBlocked = options.failures.block(toolName) !== null;
     const consecutive = options.failures.note(toolName, isError, failure, args);
     if (!isError) return { consecutive };
     const wall = options.failures.block(toolName);
     options.onFailure?.({
-      toolName,
+      toolName, toolCallId,
       code: failure?.code ?? 'unknown',
       ...(failure?.issues?.length ? { issues: failure.issues.map(issue => issue.path) } : {}),
       attempt: consecutive,
@@ -125,16 +134,16 @@ export function createLaneToolInputBoundary(options: Readonly<{
     return !wasBlocked && wall ? { consecutive, stop: wall.reason } : { consecutive };
   }
 
-  function reject(toolName: string, failure: LaneToolFailureShape, args?: unknown): string {
-    const { stop } = settle(toolName, true, failure, args);
+  function reject(toolName: string, failure: LaneToolFailureShape, args?: unknown, toolCallId?: string): string {
+    const { stop } = settle(toolName, true, failure, args, toolCallId);
     const text = renderLaneToolFailure(failure);
     return stop ? `${text}\n${stop}` : text;
   }
 
-  function turnOver(toolName: string): never {
+  function turnOver(toolName: string, toolCallId?: string): never {
     options.turn.end();
     const attempt = options.failures.exhausted()?.attempts ?? LANE_IDENTICAL_FAILURE_BLOCK;
-    options.onFailure?.({ toolName, code: LANE_TOOL_RETRY_STOPPED_CODE, attempt, breakerTripped: true });
+    options.onFailure?.({ toolName, toolCallId, code: LANE_TOOL_RETRY_STOPPED_CODE, attempt, breakerTripped: true });
     throw new Error(`${stoppedHead(toolName)}${TURN_OVER_REASON}`);
   }
 
@@ -142,60 +151,18 @@ export function createLaneToolInputBoundary(options: Readonly<{
     try {
       return { ok: true, args: tool.prepareArguments ? tool.prepareArguments(args) : args };
     } catch (error) {
-      if (error instanceof LaneDomainFailure) return { ok: false, failure: error.failure };
       if (error instanceof MalformedJsonArgumentError) {
         const base = toolArgumentsRejected(
           tool.name,
           [{ path: error.field || '(root)', kind: 'invalid', expected: 'valid JSON' }],
           exampleOf(tool.name),
         );
-        return { ok: false, failure: { ...base, message: `${base.message} ${error.detail}` } };
+        return { ok: false, failure: { ...base, message: `${base.message} This field is not valid JSON. Send a JSON value directly.` } };
       }
-      throw error;
+      return { ok: false, failure: laneFailureOfThrown(tool.name, error, {
+        args, schema: tool.parameters, example: exampleOf(tool.name),
+      }) };
     }
-  }
-
-  function inputInvalidFailure(toolName: string, detail?: string, issues?: readonly ToolInputIssue[]): LaneToolFailureShape {
-    const projected = projectForModel({ code: 'capability_input_invalid', toolName });
-    const cleanDetail = sanitizeCapabilityErrorText(detail, 320);
-    const issueList = issues && issues.length > 0 ? issues : undefined;
-    const base = issueList ? toolArgumentsRejected(toolName, issueList, exampleOf(toolName)) : undefined;
-    const message = cleanDetail
-      ? `Validation failed for tool "${toolName}" (capability_input_invalid): ${cleanDetail}`
-      : `Validation failed for tool "${toolName}" (capability_input_invalid): nothing ran.`;
-    return {
-      code: 'capability_input_invalid',
-      message,
-      nextAction: projected?.nextAction ?? base?.nextAction ?? 'Fix the highlighted fields and retry.',
-      ...(base?.allowed ? { allowed: base.allowed } : {}),
-      ...(issueList ? { issues: issueList } : {}),
-      ...(exampleOf(toolName) !== undefined ? { example: exampleOf(toolName) } : {}),
-      recoveryAction: 'retry-turn',
-    };
-  }
-
-  function rejectPreparation(toolName: string, args: unknown, error: unknown, toolCallId?: string): string | undefined {
-    if (error instanceof LaneDomainFailure) {
-      if (toolCallId) settledFailures.set(toolCallId, laneToolPublicFailure(error.failure));
-      return reject(toolName, error.failure, args);
-    }
-    if (error && typeof error === 'object' && (error as { code?: unknown }).code === 'capability_input_invalid') {
-      const rawIssues = (error as { issues?: unknown }).issues;
-      const issues = Array.isArray(rawIssues)
-        ? rawIssues.filter((entry): entry is ToolInputIssue =>
-          Boolean(entry && typeof entry === 'object' && typeof (entry as { path?: unknown }).path === 'string' && typeof (entry as { kind?: unknown }).kind === 'string'))
-        : undefined;
-      const detail = typeof (error as { detail?: unknown }).detail === 'string' ? (error as { detail: string }).detail : undefined;
-      const failure = inputInvalidFailure(toolName, detail, issues);
-      if (toolCallId) settledFailures.set(toolCallId, laneToolPublicFailure(failure));
-      return reject(toolName, failure, args);
-    }
-    const zodIssues = zodIssuesOfError(error);
-    if (!zodIssues) return undefined;
-    const failure = toolArgumentsRejected(toolName,
-      issuesFromZod(zodIssues, args, originals.get(toolName)?.parameters), exampleOf(toolName));
-    if (toolCallId) settledFailures.set(toolCallId, laneToolPublicFailure(failure));
-    return reject(toolName, failure, args);
   }
 
   function contractFailure(toolName: string, args: unknown): LaneToolFailureShape | undefined {
@@ -203,8 +170,9 @@ export function createLaneToolInputBoundary(options: Readonly<{
     if (!spec) return undefined;
     const parsed = spec.schema.safeParse(args);
     if (parsed.success) return undefined;
-    const issues = zodIssuesOfError(parsed.error);
-    return issues ? toolArgumentsRejected(toolName, issuesFromZod(issues, args, originals.get(toolName)?.parameters), exampleOf(toolName)) : undefined;
+    return laneFailureOfThrown(toolName, parsed.error, {
+      args, schema: originals.get(toolName)?.parameters, example: exampleOf(toolName),
+    });
   }
 
   function derivedFailure({ toolName, args, text }: Readonly<{ toolName: string; args: unknown; text: string }>): LaneToolPublicFailure | undefined {
@@ -236,16 +204,24 @@ export function createLaneToolInputBoundary(options: Readonly<{
   }
 
   return Object.freeze({
+    beginPreparingCall(id) { preparing = id; },
+    endPreparingCall(id) { if (preparing === id) preparing = undefined; },
     wrap<T extends BoundaryTool>(tools: readonly T[]): T[] {
       return tools.map((tool) => {
         originals.set(tool.name, tool);
         const prepareArguments = (args: unknown): never => {
-          if (options.turn.isOver() || options.failures.block(tool.name)) turnOver(tool.name);
+          const toolCallId = preparing;
+          if (options.turn.isOver() || options.failures.block(tool.name)) turnOver(tool.name, toolCallId);
           const own = prepared(tool, args);
-          if (!own.ok) throw new Error(reject(tool.name, own.failure, args));
-          const verdict = piVerdict(tool, own.args);
+          if (!own.ok) throw new Error(reject(tool.name, own.failure, args, toolCallId));
+          let verdict: ReturnType<typeof piVerdict>;
+          try { verdict = piVerdict(tool, own.args); }
+          catch (error) {
+            // eslint-disable-next-line preserve-caught-error -- pi publishes the error; the validator cause is private.
+            throw new Error(reject(tool.name, laneFailureOfThrown(tool.name, error), args, toolCallId));
+          }
           if (!verdict.ok) {
-            throw new Error(reject(tool.name, toolArgumentsRejected(tool.name, verdict.issues, exampleOf(tool.name)), args));
+            throw new Error(reject(tool.name, toolArgumentsRejected(tool.name, verdict.issues, exampleOf(tool.name)), args, toolCallId));
           }
           return own.args as never;
         };
@@ -257,9 +233,13 @@ export function createLaneToolInputBoundary(options: Readonly<{
         await run();
         return undefined;
       } catch (error) {
-        const rejected = rejectPreparation(toolName, args, error, toolCallId);
-        if (rejected === undefined) throw error;
-        return rejected;
+        const refusal = beforeToolRefusal(error);
+        if (refusal) return refusal;
+        const failure = laneFailureOfThrown(toolName, error, {
+          args, schema: originals.get(toolName)?.parameters, example: exampleOf(toolName),
+        });
+        if (toolCallId) settledFailures.set(toolCallId, laneToolPublicFailure(failure));
+        return reject(toolName, failure, args, toolCallId);
       }
     },
     settle,

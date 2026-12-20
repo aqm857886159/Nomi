@@ -1,12 +1,21 @@
+import i18next from 'i18next'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { VendorPricePreview, VendorPriceQuote, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
+import type { VendorPricePreview, VendorPriceQuote, VendorPriceRough, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
+import { peekVendorDisplayName } from '../../../config/modelCatalogCache'
+import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { SampleFacts } from '../model/sampleFacts'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import {
+  printableQuote,
+  printableRough,
+  sendCostRoughDescription,
+  sendCostRoughPrinted,
+  sendCostRoughUnitOptions,
+  sendCostRoughUnitSwitchAria,
   sendCostDescription,
-  sendCostPillText,
+  sendCostPrinted,
   sendCostUnknownDescription,
   sendCostUnknownPill,
   sendCostUnitMenuAria,
@@ -35,7 +44,7 @@ export type SendCost = {
   description?: string
   /** 估价从哪来（走查锚点）。 */
   source?: string
-  /** 已就绪的估价原值（仅在有价时提供，供下游独立模块只读消费；估不出时没有）。 */
+  /** 只传可供下游使用的正式报价。粗估仅有展示字段。 */
   quote?: VendorPriceQuote
   /** 这次请求走的是有公开价目的那家时才有。 */
   vendorKey?: string
@@ -55,14 +64,22 @@ export function useSampleFinalCost(sample: SampleFacts | null, resolution: strin
   return useCostOf(usePricePreview(input), { idle })
 }
 
+export function resolveQuoteVendorDisplayName(vendorKey: string | undefined, payloadVendorName: string | undefined): string | undefined {
+  const raw = (typeof payloadVendorName === 'string' && payloadVendorName.trim())
+    || (vendorKey ? peekVendorDisplayName(vendorKey)?.trim() : '')
+  if (!raw) return undefined
+  const translated = translateModelDisplayText(raw).trim()
+  return translated || undefined
+}
+
 /** 第二次出高清确认框主按钮上的价（一次性读，单位同发送键）：估不出 / 不走公开价 → undefined（按钮只写字，不印数、不写 0）。 */
 export async function sampleFinalCredits(sample: SampleFacts, resolution: string, locale: string): Promise<{ text: string; unit: SendCostUnit } | undefined> {
   const input = sampleFinalPriceRequest(sample, resolution)
   const quote = await readPricePreviewOnce(input)
   const state = sendCostState({ vendorKey: input?.vendorKey, quote, pending: false }, { idle: true })
   if (state.kind !== 'quote') return undefined
-  const unit = getSendCostUnit()
-  return { text: sendCostPillText(state.quote, locale, unit), unit }
+  const t = i18next.isInitialized ? i18next.t.bind(i18next) : undefined
+  return sendCostPrinted(state.quote, locale, getSendCostUnit(), t)
 }
 
 function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): SendCost {
@@ -71,24 +88,37 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
   const state = sendCostState(preview, { idle })
   if (state.kind === 'none') return { vendorKey: preview.vendorKey }
   if (state.kind === 'unknown') {
+    const vendorName = resolveQuoteVendorDisplayName(preview.vendorKey, state.unknown.vendorName)
     return {
       vendorKey: preview.vendorKey,
       credits: sendCostUnknownPill(t),
       unit: 'none',
-      description: sendCostUnknownDescription(state.unknown, t, i18n.language),
+      description: sendCostUnknownDescription(state.unknown, t, i18n.language, vendorName),
     }
   }
+  const { language } = i18n
+  const price = state.kind === 'rough' ? state.rough : state.quote
+  const vendorName = resolveQuoteVendorDisplayName(preview.vendorKey, price.vendorName)
+  const unitOptions = price.kind === 'rough' ? sendCostRoughUnitOptions(price, t, language) : sendCostUnitOptions(price, t, language)
+  const printed = price.kind === 'rough' ? sendCostRoughPrinted(price, language, unit, t) : sendCostPrinted(price, language, unit, t)
+  const effectiveUnit = printed.unit
   return {
-    credits: sendCostPillText(state.quote, i18n.language, unit, t),
-    unit,
-    unitOptions: sendCostUnitOptions(state.quote, t, i18n.language),
-    unitMenuHeading: sendCostUnitMenuHeading(t),
-    unitMenuAriaLabel: sendCostUnitMenuAria(t),
-    unitSwitchAriaLabel: sendCostUnitSwitchAria(state.quote, t, i18n.language, unit),
-    onUnitChange: setUnit,
-    description: sendCostDescription(state.quote, t, i18n.language, unit),
-    source: state.quote.source,
-    quote: state.quote,
+    credits: printed.text,
+    unit: effectiveUnit,
+    ...(unitOptions.length > 0 ? {
+      unitOptions,
+      unitMenuHeading: sendCostUnitMenuHeading(t),
+      unitMenuAriaLabel: sendCostUnitMenuAria(t),
+      unitSwitchAriaLabel: price.kind === 'rough'
+        ? sendCostRoughUnitSwitchAria(price, t, language, effectiveUnit)
+        : sendCostUnitSwitchAria(price, t, language, effectiveUnit),
+      onUnitChange: setUnit,
+    } : {}),
+    description: price.kind === 'rough'
+      ? sendCostRoughDescription(price, t, language, effectiveUnit, vendorName)
+      : sendCostDescription(price, t, language, effectiveUnit, vendorName),
+    source: price.source,
+    ...(state.kind === 'quote' ? { quote: state.quote } : {}),
     vendorKey: preview.vendorKey,
   }
 }
@@ -97,14 +127,20 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
  * 发送键那一格该是哪一态（纯函数，单测钉住）：
  * - `none`：不走公开价的那家 / 忙着 / 要先备齐参考 / 新价没回来又没旧数可留 —— 钮原样，不多说一句；
  * - `unknown`：价目主人说这次估不出，**带着原因和价目日期** —— 钮上写「价未知」，悬停按原因说；
- * - `quote`：有价（约价 / 仅输出 / 上限 / 下限），按当前单位展示并允许在发送键旁切换。
+ * - `rough`：只显示带依据的 ≈ 数字，确认入口拿不到正式价；
+ * - `quote`：有价（约价 / 仅输出 / 上限 / 下限），按 `quote.unit` 严格收窄后允许在发送键旁切换（能不能印的判据是 `printableQuote`，Agent 卡逐镜同一个）。
  */
 export function sendCostState(
   preview: { vendorKey?: string; quote: VendorPricePreview | null; pending: boolean },
   { idle }: { idle: boolean },
-): { kind: 'none' } | { kind: 'unknown'; unknown: VendorPriceUnknown } | { kind: 'quote'; quote: VendorPriceQuote } {
+): { kind: 'none' } | { kind: 'unknown'; unknown: VendorPriceUnknown } | { kind: 'rough'; rough: VendorPriceRough } | { kind: 'quote'; quote: VendorPriceQuote } {
   if (!idle || !preview.vendorKey || !preview.quote) return { kind: 'none' }
   const { quote } = preview
   if (quote.kind === 'unknown') return { kind: 'unknown', unknown: quote }
-  return Number.isFinite(quote.credits) && quote.credits > 0 ? { kind: 'quote', quote } : { kind: 'none' }
+  if (quote.kind === 'rough') {
+    const rough = printableRough(quote)
+    return rough ? { kind: 'rough', rough } : { kind: 'none' }
+  }
+  const printable = printableQuote(quote)
+  return printable ? { kind: 'quote', quote: printable } : { kind: 'none' }
 }

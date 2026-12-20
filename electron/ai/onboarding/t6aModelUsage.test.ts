@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NomiEvent } from '../../events/types'
-import { readModelSettingsAccount } from './vendorAccountBalance'
+import { readModelSettingsAccount, readVendorAccountBalance } from './vendorAccountBalance'
 import { readModelUnitPrices, summarizeModelUsage, UNIT_PRICE_MODEL_KEYS } from './modelSettingsUsage'
 import { quoteReferenceSpec } from './vendorPricePreview'
 import { applyBuiltinSeeds } from '../../catalog/seedBuiltins'
 
 import { buildWorld } from '../../../tests/world'
+import { readCatalog } from '../../catalog/catalogStore'
+import { probeDirectKeyCredential } from '../../catalog/directKeyCredential'
 import * as secrets from '../../catalog/secrets'
 import * as transport from '../../vendor/vendorBaseFallback'
 
@@ -53,7 +55,7 @@ describe('local generation receipts', () => {
       const byKey = Object.fromEntries(rows.map(r => [r.modelKey, r.preview]))
       expect(byKey['gpt-image-2.6-flare']).toMatchObject({ kind: 'output-estimate' })
       expect(byKey['gpt-image-2']).toMatchObject({ kind: 'estimate' })
-      expect(byKey['gemini-nano-banana-2.1']).toMatchObject({ kind: 'unknown', reason: 'token' })
+      expect(byKey['gemini-nano-banana-2.1']).toMatchObject({ kind: 'rough', basis: 'official-token', sourceReason: 'token' })
       // 目录键 doubao-seedance-2.5 与真请求同一规范化成价目里的 seedance-2.5；没规范化会落成「价目未收录」。
       expect(byKey['doubao-seedance-2.5']).toMatchObject({ kind: 'estimate', credits: 2.16 })
     } finally { restore(); world.cleanup() }
@@ -63,6 +65,28 @@ describe('local generation receipts', () => {
     expect(await readModelSettingsAccount('kie', true)).toBeNull()
     expect(request).not.toHaveBeenCalled()
   })
+})
+
+it('shares a single bare balance read across settings, credential save and send without inferring a key quota', async () => {
+  const vendorKey = 'metaso'
+  const key = { vendorKey, apiKey: 'fixture-only', enc: 'safeStorage', enabled: true }
+  const world = buildWorld({ encryptedApiKeys: { [vendorKey]: key }, projects: [] })
+  const restore = world.activate()
+  try {
+    const apiKey = 'metaso-loopback-test-key'
+    const vendor = readCatalog().vendors.find(row => row.key === vendorKey)!
+    vi.mocked(secrets.decryptApiKeyRecord).mockReturnValue(apiKey)
+    const reads = vi.mocked(transport.fetchVendorWithBaseFallback).mockClear().mockResolvedValue(Response.json({ balance: 0 }))
+    const [settings, account, probe] = await Promise.all([
+      readModelSettingsAccount(vendorKey, true), readVendorAccountBalance({ vendorKey }),
+      probeDirectKeyCredential(vendor, apiKey, { fetchImpl: (url, init) => reads(String(url), init ?? {}) }),
+    ])
+    expect(probe).toBe('saved')
+    expect(reads).toHaveBeenCalledTimes(1)
+    expect(settings).toMatchObject({ accountCredits: 0, keyCredits: null, unlimited: false, quotaStaleSince: null })
+    expect(account).toMatchObject({ remainCredits: 0 })
+    expect(await probeDirectKeyCredential(vendor, apiKey, { fetchImpl: async () => new Response(null, { status: 401 }) })).toBe('invalid-key')
+  } finally { restore(); world.cleanup(); vi.mocked(transport.fetchVendorWithBaseFallback).mockReset() }
 })
 
 describe('APIMart account snapshot', () => {

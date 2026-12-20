@@ -40,10 +40,30 @@ export type PointerSession = {
   cancel: (reason?: Exclude<PointerSessionEndReason, 'release'>) => void
 }
 
+// 有几条手势正按着：面板据此在拖动中冻结自动适配缩放（比例一变，同样的鼠标位移就折成不同帧数、
+// 片段也在鼠标底下挪走）。松手 / 被打断后再适配一次。
+let activeSessionCount = 0
+const activeListeners = new Set<() => void>()
+function bumpActiveSessions(delta: 1 | -1): void {
+  activeSessionCount += delta
+  activeListeners.forEach((listener) => listener())
+}
+function subscribeActiveSessions(listener: () => void): () => void {
+  activeListeners.add(listener)
+  return () => { activeListeners.delete(listener) }
+}
+export function isTimelineGestureActive(): boolean {
+  return activeSessionCount > 0
+}
+export function useTimelineGestureActive(): boolean {
+  return React.useSyncExternalStore(subscribeActiveSessions, isTimelineGestureActive, () => false)
+}
+
 export function beginPointerSession(input: PointerSessionInput): PointerSession {
   const { pointerId } = input.event
   const target = input.event.currentTarget instanceof Element ? input.event.currentTarget : null
   let finished = false
+  bumpActiveSessions(1)
 
   try { target?.setPointerCapture(pointerId) } catch { /* 元素已离开文档：没有 capture 也能靠 window 监听收尾 */ }
 
@@ -72,6 +92,7 @@ export function beginPointerSession(input: PointerSessionInput): PointerSession 
   function finish(reason: PointerSessionEndReason, upEvent: PointerEvent | null): void {
     if (finished) return
     finished = true
+    bumpActiveSessions(-1)
     window.removeEventListener('pointermove', handleMove)
     window.removeEventListener('pointerup', handleUp)
     window.removeEventListener('keydown', handleKeyDown, true)

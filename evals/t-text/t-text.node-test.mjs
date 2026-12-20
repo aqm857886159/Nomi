@@ -4,8 +4,9 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { execFileSync } from 'node:child_process'
-import { armOverlay, measureArms, root } from './arms.mjs'
-import { gateSupport, runFixtures } from './fixtures/cases.mjs'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
+import { armOverlay, hookEnvironment, measureArms, root } from './arms.mjs'
+import { gateSupport, put, runFixtures } from './fixtures/cases.mjs'
 import { collectLocalScriptClosure, collectRelativeDeps } from './scriptClosure.mjs'
 import './stats.node-test.mjs'
 
@@ -18,6 +19,42 @@ test('H0 totals include one shared, executed SessionStart and UTF-8 prompt stdou
     assert.equal(arm.fiveTurns, arm.claude + session + arm.promptBytes.reduce((a, b) => a + b))
     assert.equal(arm.oneTurn, arm.claude + session + arm.mean)
   }
+})
+
+test('H0 keeps the cached radar identical even with debt overdue before the cache date', () => {
+  const radar = env => execFileSync('bash', ['scripts/claude-hooks/daily-radar.sh'], {
+    cwd: root, encoding: 'utf8', env: { ...process.env, ...env },
+  })
+  const hooks = hookEnvironment(makeTempDir('t-text-calendar-'), root)
+  assert.equal(hooks.NOMI_RADAR_NOW, '2026-12-16T09:00:00Z')
+  assert.equal(hooks.TZ, 'UTC')
+  const baseline = radar(hooks)
+  assert.match(baseline, /intake fixture status line 1:/)
+  assert.doesNotMatch(baseline, /【已过期欠账】/)
+
+  const tempRepo = makeTempDir('t-text-overdue-')
+  put(tempRepo, 'docs/engineering/framework-boundaries.json', JSON.stringify({
+    frameworks: [{ id: 'demo' }],
+    referenceConformanceDebt: [{ id: 'fixture-ref', due: '2026-12-15', doc: 'demo.md' }],
+  }))
+  put(tempRepo, 'scripts/framework-boundary-baseline.json', JSON.stringify({ debt: [] }))
+  put(tempRepo, 'docs/engineering/concept-owners/_meta.json', '{}')
+  put(tempRepo, 'docs/engineering/concept-owners/demo.owner.json', JSON.stringify({ subject: 'demo.owner' }))
+  // The hook resolves its entry under CLAUDE_PROJECT_DIR. A symlink would fail its import.meta.url check.
+  const entry = 'scripts/daily-radar-session.mjs'
+  fs.copyFileSync(path.join(root, entry), path.join(tempRepo, entry))
+  for (const file of ['scripts/lib', 'scripts/check-community-qr.mjs', 'agent-skills']) {
+    fs.symlinkSync(path.join(root, file), path.join(tempRepo, file))
+  }
+  const fixtureHooks = hookEnvironment(makeTempDir('t-text-calendar-'), tempRepo)
+  assert.match(radar({ ...fixtureHooks, DATED_DEBT_TODAY: '2026-12-16' }), /【已过期欠账】.*fixture-ref.*2026-12-15/)
+  for (const env of [hooks, fixtureHooks]) {
+    for (const today of ['2026-12-31', '2099-01-01']) {
+      assert.equal(radar({ DATED_DEBT_TODAY: today, ...env }), baseline)
+    }
+  }
+  assert.equal(hooks.DATED_DEBT_TODAY, '1970-01-01')
+  assert.equal(measureArms().sessionBytes['daily-radar.sh'], Buffer.byteLength(baseline))
 })
 
 test('overlay retains completion and dispatch verbatim and folds eight keyword families into one pointer', () => {
@@ -60,9 +97,11 @@ test('each rubric has a passing fixture and a failing empty submission', async t
 })
 
 test('script closure follows real transitive helpers and multi-layer relative imports', () => {
-  const realClosure = collectLocalScriptClosure(root, ['scripts/check-root-cause-contracts.mjs'])
+  const realClosure = collectLocalScriptClosure(root, ['scripts/check-root-cause-contracts.mjs', 'scripts/check-i18n-key-parity.ts'])
   for (const dep of [
     'scripts/check-root-cause-contracts.mjs',
+    'scripts/check-i18n-key-parity.ts',
+    'scripts/check-i18n-count-plural-lib.mjs',
     'scripts/root-cause-contracts.mjs',
     'scripts/door-map.mjs',
     'scripts/lib/gitPaths.mjs',

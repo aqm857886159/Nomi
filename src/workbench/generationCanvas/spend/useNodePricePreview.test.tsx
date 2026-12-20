@@ -31,9 +31,10 @@ vi.mock('../../../desktop/bridge', () => ({
   }),
 }))
 
-import { PRICE_DEBOUNCE_MS, PRICE_HOLD_MS, useNodePricePreview } from './useNodePricePreview'
+import { PRICE_DEBOUNCE_MS, PRICE_HOLD_MS, useNodePricePreview, useNodesPricePreview } from './useNodePricePreview'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 
-const price = (credits: number): VendorPricePreview => ({ credits, usd: credits / 10, source: 'fake' })
+const price = (credits: number): VendorPricePreview => ({ kind: 'estimate', origin: 'snapshot', asOf: '2026-12-14', unit: 'usd', credits, usd: credits / 10, creditsConversionAsOf: '2026-11-23', source: 'fake' })
 const node = (duration: number, vendor = 'apimart') => ({ id: 'n', kind: 'video', prompt: 'p', meta: { duration, vendor } }) as unknown as GenerationCanvasNode
 const graph = { nodes: [], edges: [] }
 
@@ -41,7 +42,7 @@ function mount() {
   const frames: Array<number | null> = []
   function Probe({ target }: { target: GenerationCanvasNode }) {
     const { quote } = useNodePricePreview(target, graph)
-    frames.push(quote ? quote.credits : null)
+    frames.push(quote && quote.kind !== 'unknown' ? (quote.credits ?? null) : null)
     return null
   }
   const renderer = createReactTestRenderer()
@@ -125,12 +126,79 @@ describe('useNodePricePreview 时序', () => {
     view.close()
   })
 
-  it('不走公开价的那家：不问价', async () => {
+  it('由后端快照决定是否走公开价：任意供应商都经 IPC 问价，后端回 null 则保持无价', async () => {
     const view = mount()
     await view.show(node(5, 'kie'))
-    await view.advance(PRICE_HOLD_MS)
-    expect(harness.reads).toEqual([])
+    await view.advance(PRICE_DEBOUNCE_MS)
+    expect(harness.reads.map(read => read.duration)).toEqual([5])
+    await view.answer(5, null)
     expect(view.frames.every(frame => frame === null)).toBe(true)
+    view.close()
+  })
+})
+
+/**
+ * 一组节点的约价（Agent 卡逐镜、批量条）和发送键同一条暂留规则：某一镜改了参数、新价还没回来时，整组上一次的价先留着，
+ * 卡上逐镜明细不先消失一下（展开的也不被收起）；过了 PRICE_HOLD_MS 还没回来才收成「还没全回来」。
+ */
+describe('useNodesPricePreview 时序', () => {
+  const seed = (durations: readonly number[]) => useGenerationCanvasStore.setState({
+    nodes: durations.map((duration, index) => ({ ...node(duration), id: `n${index + 1}` })),
+    edges: [],
+  })
+  function mountMany() {
+    const frames: Array<string> = []
+    function Probe() {
+      const items = useNodesPricePreview(['n1', 'n2'])
+      frames.push(items ? items.map((item) => (item.price && item.price.kind !== 'unknown' && item.price.kind !== 'local' ? String(item.price.credits) : '-')).join(',') : 'none')
+      return null
+    }
+    const renderer = createReactTestRenderer()
+    const flush = async () => { for (let i = 0; i < 4; i++) { await Promise.resolve(); renderer.flushPassiveEffects() } }
+    return {
+      frames,
+      async show() { renderer.render(<Probe />); await flush() },
+      async set(durations: readonly number[]) { seed(durations); await flush() },
+      async advance(ms: number) { vi.advanceTimersByTime(ms); await flush() },
+      async answer(duration: number, credits: number) {
+        const index = harness.reads.findIndex(read => read.duration === duration)
+        expect(index, 'asked for ' + duration).toBeGreaterThanOrEqual(0)
+        harness.reads.splice(index, 1)[0].resolve(price(credits))
+        await flush()
+      },
+      close: () => renderer.close(),
+    }
+  }
+
+  it('一镜改参数、新价 300 毫秒内回来：整组从旧价直接换成新价，中间不出现「还没全回来」', async () => {
+    seed([5, 8])
+    const view = mountMany()
+    await view.show()
+    await view.answer(5, 1)
+    await view.answer(8, 2)
+    expect(view.frames.at(-1)).toBe('1,2')
+    const settled = view.frames.length
+    await view.set([5, 10])
+    expect(view.frames.at(-1), '新价还没回来：旧的整组留着').toBe('1,2')
+    await view.answer(5, 1)
+    await view.answer(10, 3)
+    expect(view.frames.at(-1)).toBe('1,3')
+    expect(view.frames.slice(settled)).not.toContain('none')
+    view.close()
+  })
+
+  it('超过 300 毫秒没回来：收成「还没全回来」；回来后是新价', async () => {
+    seed([5, 8])
+    const view = mountMany()
+    await view.show()
+    await view.answer(5, 1)
+    await view.answer(8, 2)
+    await view.set([5, 10])
+    await view.advance(PRICE_HOLD_MS)
+    expect(view.frames.at(-1)).toBe('none')
+    await view.answer(5, 1)
+    await view.answer(10, 3)
+    expect(view.frames.at(-1)).toBe('1,3')
     view.close()
   })
 })

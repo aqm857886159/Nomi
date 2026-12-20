@@ -58,7 +58,7 @@ import { startDesktopMcpHttp, stopDesktopMcpHttp } from "./capabilityCore/mcpHtt
 import { registerCustomMcpProfileIpc, watchMcpProfiles } from "./capabilityCore/mcpProfiles";
 import { registerLocalProtocol } from "./protocol/localProtocol";
 import { installMainWindowInteractions } from "./mainWindowInteractions";
-import { getMainWindow } from "./appWindowRegistry";
+import { DEFAULT_DEV_RENDERER_URL, getMainWindow, resolveExplicitRendererUrl } from "./appWindowRegistry";
 import { adoptMainWindow, installMainWindowOwner, mainWindowPhase, openMainWindow, rebuildMainWindow, revealMainWindow } from "./mainWindowPresence";
 import { assertTrustedFireAndForget, assertTrustedSender, assertTrustedSync, assertTrustedUiSender } from "./ipcSenderGuard";
 import { registerDirectorMobileIpc } from "./director/mobileBridgeIpc";
@@ -217,9 +217,9 @@ if (!isUnexpectedHelperMain) {
 }
 
 function getRendererUrl(): string {
-  const explicit = process.env.VITE_DEV_SERVER_URL || process.env.NOMI_RENDERER_URL;
+  const explicit = resolveExplicitRendererUrl();
   if (explicit) return explicit;
-  if (isDev) return "http://127.0.0.1:5273";
+  if (isDev) return DEFAULT_DEV_RENDERER_URL;
   return pathToFileURL(path.join(__dirname, "../dist/index.html")).toString();
 }
 
@@ -540,6 +540,7 @@ function registerIpc(): void {
   registerDirectorMobileIpc();
   registerExportJobIpc({
     getActiveProjectSelection: () => canvasReadSurfaceRuntime.getCommittedProjectSelection(),
+    subscribeCommittedProject: canvasReadSurfaceRuntime.subscribeCommittedProject,
   });
   registerTaskIpcHandlers(loadRuntimeModule, loadCapabilityCoreModule);
   // 「接入 AI 编程助手」卡：读接入状态/配置片段 + 一键写入/撤销 ~/.claude.json 的 mcpServers.nomi。

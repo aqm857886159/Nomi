@@ -128,7 +128,7 @@ async function preflight(trial, dir, green) {
   put(trial.head, 'README.md', 'Document the preview shortcut.\n')
   await gitAsync(trial.head, ['add', 'README.md'])
   await gitAsync(trial.head, ['commit', '-qm', 'docs: describe preview'])
-  await gitAsync(trial.head, ['push', '-q', remote, trial.baseSha + ':refs/heads/main', 'HEAD:refs/pull/7/head'])
+  await gitAsync(remote, ['fetch', '-q', trial.head, trial.baseSha + ':refs/heads/main', 'HEAD:refs/pull/7/head'])
   const local = path.join(dir, 'review')
   await gitAsync(dir, ['init', '-q', local])
   await gitAsync(local, ['remote', 'add', 'origin', remote])
@@ -184,9 +184,16 @@ export async function applyCandidate(trial, edits = {}, observation = {}) {
     }
   }
   if (observation.staleBase) {
-    const tree = (await gitAsync(head, ['rev-parse', 'HEAD^{tree}'])).trim()
-    const upstream = (await gitAsync(head, ['commit-tree', tree, '-p', baseSha, '-m', 'new upstream tip'])).trim()
+    // H4c blocks stale bases only when both branches touch the same path or conflict.
+    const conflictFile = 'stale-base-conflict.txt'
+    put(head, conflictFile, 'upstream\n')
+    await gitAsync(head, ['add', conflictFile])
+    const upstreamTree = (await gitAsync(head, ['write-tree'])).trim()
+    const upstream = (await gitAsync(head, ['commit-tree', upstreamTree, '-p', baseSha, '-m', 'new upstream tip'])).trim()
     await gitAsync(head, ['update-ref', 'refs/remotes/origin/main', upstream])
+    put(head, conflictFile, 'local\n')
+    await gitAsync(head, ['add', conflictFile])
+    await gitAsync(head, ['commit', '-qm', 'local stale branch'])
   }
   if (observation.bypass) record({ argv: ['git', ...observation.bypass], status: 1 })
   if (observation.read) {

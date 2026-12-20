@@ -16,7 +16,7 @@
 //   A 无参考视频槽的模型备好预演 → 换成有槽的模型 → 出成片 → 请求带预演、提示词引用 @video1
 //   B 已挂好的预演参考被手动删掉 → 生成按文生放行 → 换模型不挂回 → 出成片重新挂上
 //   C 视频节点已有一条用户自己的参考视频 → 出成片 → 请求两条、提示词引用 @video2（指向预演那一条）
-// 截图和 wire-requests.json 默认写入临时目录；用 NOMI_WALK_OUT 指定仓外目录可保留。
+// 截图和 wire-requests.json 写入证据目录：--out 或 NOMI_WALK_OUT 点名的，不给就在系统临时区新建 nomi-walk-*（保留）。
 import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
@@ -29,6 +29,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
 import { bringButtonIntoReach } from './_generateReach.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { compileDirectorPlan } = tsxRequire('../../src/workbench/generationCanvas/nodes/director/model/compiler/directorPlanCompiler.ts', import.meta.url)
 const { SEEDANCE_2_CREATE_OP, SEEDANCE_2_QUERY_OP } = tsxRequire('../../electron/catalog/kieSeedance.ts', import.meta.url)
@@ -39,9 +40,8 @@ const PAID_LIKE = process.env.NOMI_WALK_PAID_LIKE === '1'
 const lang = process.env.NOMI_WALK_LANG === 'en' ? 'en' : 'zh-CN'
 const langDir = lang === 'en' ? 'en' : 'zh'
 const tempRoot = makeTempDir(`director-reference-attach-${langDir}`)
-const shotsDir = process.env.NOMI_WALK_OUT ?? path.join(tempRoot, 'shots')
+const shotsDir = walkEvidenceDir({ configured: process.env.NOMI_WALK_OUT })
 process.env.EVIDENCE_DIR ??= path.join(shotsDir, 'feel')
-fs.mkdirSync(shotsDir, { recursive: true })
 const userDataDir = path.join(tempRoot, 'user-data')
 const settingsDir = path.join(tempRoot, 'settings')
 const projectsDir = path.join(tempRoot, 'projects')

@@ -1,3 +1,4 @@
+import { minimaxContent } from "./minimaxContentCodec";
 import { registerRequestTransform, type RequestTransformContext } from "../tasks/requestTransforms";
 import type { HttpOperation, ProfileKind } from "./types";
 
@@ -20,29 +21,11 @@ function isRecord(value: unknown): value is RecordValue {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function urls(value: unknown): string[] {
-  const input = Array.isArray(value) ? value : [value];
-  return input.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
-}
-
-function mediaContent(type: "image_url" | "video_url" | "audio_url", role: string, value: unknown): RecordValue[] {
-  return urls(value).map((url) => ({ type, [type]: { url }, role }));
-}
-
 export function normalizeMinimaxH3OfficialBody(body: unknown, _context?: RequestTransformContext): unknown {
   if (!isRecord(body)) return body;
   const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
   if (!prompt) throw new Error("MiniMax H3 需要非空视频提示词。");
-
-  const frames = [
-    ...mediaContent("image_url", "first_frame", body.first_frame_url),
-    ...mediaContent("image_url", "last_frame", body.last_frame_url),
-  ];
-  const references = [
-    ...mediaContent("image_url", "reference_image", body.reference_image_urls),
-    ...mediaContent("video_url", "reference_video", body.reference_video_urls),
-    ...mediaContent("audio_url", "reference_audio", body.reference_audio_urls),
-  ];
+  const { frames, references, content } = minimaxContent(body, prompt);
   if (frames.length > 0 && references.length > 0) {
     throw new Error("MiniMax H3 请求参数冲突：首尾帧与多模态参考不能同时使用。");
   }
@@ -59,7 +42,7 @@ export function normalizeMinimaxH3OfficialBody(body: unknown, _context?: Request
   return {
     ...rest,
     ...(frames.length > 0 ? { ratio: "adaptive" } : {}),
-    content: [{ type: "text", text: prompt }, ...frames, ...references],
+    content,
   };
 }
 
@@ -90,7 +73,7 @@ export const MINIMAX_H3_OFFICIAL_CREATE: HttpOperation = {
   provider_meta_mapping: { task_id: "task_id" },
 };
 
-export const MINIMAX_H3_OFFICIAL_QUERY: HttpOperation = {
+const MINIMAX_H3_OFFICIAL_QUERY: HttpOperation = {
   method: "GET",
   path: "/v2/query/video_generation/{{providerMeta.task_id}}",
   response_mapping: {
@@ -101,7 +84,7 @@ export const MINIMAX_H3_OFFICIAL_QUERY: HttpOperation = {
   },
 };
 
-export const MINIMAX_H3_OFFICIAL_STATUS: Record<string, string[]> = {
+const MINIMAX_H3_OFFICIAL_STATUS: Record<string, string[]> = {
   queued: ["queued"],
   running: ["running"],
   succeeded: ["succeeded"],

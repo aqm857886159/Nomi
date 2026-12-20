@@ -9,7 +9,8 @@
 //
 // ── 这里只做三件事 ──
 //
-//   ① 读：出价（对话投影推过来）+ 每一镜节点此刻的事实（模型名、比例、时长、清晰度、价、分镜号、本机预检）→ 纯投影
+//   ① 读：出价（对话投影推过来）+ 每一镜节点此刻的事实（模型名、比例、时长、清晰度、分镜号、本机预检）+ 每一镜要发的那份请求的约价
+//      （价目主人，和发送键同一条 IPC）→ 纯投影
 //      `projectSpendCard`；读不到出价时是一张会说话的缺卡（`missingInterventionCard`），不是「没有」；
 //   ② 主按钮那一下：生成 / 再试一次（交给画布）、去改 / 去看（定位到节点）；
 //   ③ 「取消」/「先不发了」：任何时候立刻送到宿主，不排在卡上别的动作后面（正在发出时它就是「停下剩下的」）。
@@ -25,7 +26,8 @@ import type { GenerationCanvasState } from '../../generationCanvas/store/canvasS
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
-import { estimateNodePrice } from '../../generationCanvas/spend/planCostEstimate'
+import { useNodesPricePreview } from '../../generationCanvas/spend/useNodePricePreview'
+import { useSendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import { nodeSelectedModelAddress } from '../../generationCanvas/nodes/controls/parameterControlModel'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { formatStoryboardShotLabel, storyboardLabelSource } from '../../generation/list/storyboardLabels'
@@ -106,6 +108,9 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
   const blocked = React.useMemo(() => new Map<string, GenerationHandOverFailure>(precheckKey ? JSON.parse(precheckKey) as Array<[string, GenerationHandOverFailure]> : []), [precheckKey])
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const optionOf = useNodeModelOption()
+  // 逐镜价：每一镜问的就是它发送键问的那一份请求（同一条 IPC、同一个价目主人），印法也跟着键上选的单位走。
+  const priced = useNodesPricePreview(nodeIds)
+  const [priceUnit] = useSendCostUnit()
 
   const facts = React.useMemo<readonly SpendCardShotFacts[]>(() => (shots ?? []).map((shot, index) => {
     const node = nodes[index]
@@ -123,10 +128,10 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
       durationSec: summary.durationSec,
       resolution: summary.resolution,
       selected: address?.modelKey ? { providerId: address.vendorKey, modelId: address.modelKey } : null,
-      price: node ? estimateNodePrice(node, option) : { known: false },
+      price: node ? priced?.[index]?.price ?? null : null,
       ...(precheck ? { blocked: precheck } : {}),
     }
-  }), [shots, nodes, canvasReady, designs, optionOf, blocked, t])
+  }), [shots, nodes, canvasReady, designs, optionOf, blocked, priced, t])
 
   // ── 卡上这一下的状态（只有「在路上」与「正在停」两样，其余全读宿主与节点）──
   const [busy, setBusy] = React.useState(false)
@@ -143,8 +148,8 @@ export function useAgentPanelSpendCard(read: PendingSpendRead | undefined): Agen
     ? projectSpendCard(readable, facts, {
       busy,
       stopping: stoppingFor === readable.operationId && sendingNow,
-    }, t, { locale: i18n.language })
-    : undefined), [readable, facts, busy, stoppingFor, sendingNow, t, i18n.language])
+    }, t, { locale: i18n.language, unit: priceUnit })
+    : undefined), [readable, facts, busy, stoppingFor, sendingNow, t, i18n.language, priceUnit])
 
   // 「完成时各亮一下」（SpendCardQ1 板 card.done）：卡自己关掉（每一镜都定了）那一刻，交出去的那几镜在画布上一起闪一下。
   // 用户点「取消」关掉的不闪（那是停下，不是完成）；卡换成了另一笔也不闪。只认这个会话里亲眼看着关掉的那一次，重开不补闪。

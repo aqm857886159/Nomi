@@ -75,7 +75,7 @@ try {
   process.exitCode = 1
 } finally {
   await paid.finish(failure)
-  const written = writeImageInputEvidence('rehearsal/report.json', imageInputEvidence({
+  const written = writeImageInputEvidence(walk.outputDir, 'rehearsal/report.json', imageInputEvidence({
     script: SCRIPT, mode: 'rehearsal（夹具大脑按请求体里的像素作答，不是模型分数）', startedAt, journey, walk, failure, images, buildMarker: BUILD_MARKER,
     model: `apimart/${MODEL_ID}（地址重定向到本机夹具）`, requireWire: true,
   }), { secrets: [FAKE_KEY] })

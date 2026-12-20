@@ -1,0 +1,59 @@
+{
+  "modelKeys": [
+    "seedance-2.0-mini",
+    "seedance-2.0-fast",
+    "seedance-2.0"
+  ],
+  "vendorKey": "metaso",
+  "fetchedAt": "2026-12-16",
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "Seedance 模型 ID。",
+      "source": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "fetchedAt": "2026-12-16"
+    },
+    {
+      "name": "content",
+      "quote": "多模态对象数组，至少包含 1 条非空 text 项，可组合首尾帧图片，或参考图/视频/音频（首尾帧不可与参考图混用）。",
+      "source": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "fetchedAt": "2026-12-16"
+    },
+    {
+      "name": "resolution",
+      "quote": "输出分辨率，全部小写（4k 仅 seedance-2.0 支持，1080p 仅 seedance-2.0 / 2.5 支持）。",
+      "source": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "fetchedAt": "2026-12-16"
+    },
+    {
+      "name": "duration",
+      "quote": "4–15（2.5 为 4–30）",
+      "source": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "fetchedAt": "2026-12-16"
+    },
+    {
+      "name": "ratio",
+      "quote": "纯文生视频请传明确比例（如 16:9），图生/参考生视频推荐 adaptive。",
+      "source": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "fetchedAt": "2026-12-16"
+    },
+    {
+      "name": "generate_tail_frame",
+      "quote": "为 true 时任务完成后额外生成尾帧 JPEG。",
+      "source": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "fetchedAt": "2026-12-16"
+    },
+    {
+      "name": "callback_url",
+      "quote": "异步完成回调地址（需响应首次 challenge 握手校验）。",
+      "source": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "fetchedAt": "2026-12-16"
+    },
+    {
+      "name": "aigc_watermark",
+      "quote": "aigc_watermark 请省略或传 false。",
+      "source": "https://metaso.cn/minimax-h3/api-docs/llms.txt",
+      "fetchedAt": "2026-12-16"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+# pb05-b 反例日志：改坏 → 红，还原 → 绿（本机 macOS，零花费）
+
+== R0 什么都不做：origin/main 77d70f23d 原样（任务卡 + 读不到事实兜底 queued），跑本分支的 laneGenerateReceiptChat.test.ts
+× 直接生成档（策略代答，没出卡）：收据带出价身份，下面挂得上那几镜；面板上没有一处在「排队 / 进行中」 4ms
+× 请求批准档（整卡批准）：收据带出价身份，下面挂得上那几镜；面板上没有一处在「排队 / 进行中」 0ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: 收据下面要挂那一次出价的几镜: expected [] to deeply equal [ 'op-7' ]
+Tests  2 failed (2)
+AssertionError: expected [ 'queued' ] to deeply equal []
+
+== R1 收据不带 operationId（generateReceipt 末行改成恒回 action）
+     × 全自动档代答的 generate 已经开跑：不许再把模型停在一张不存在的报价卡上 3ms
+     × 用户在报价卡上 approved → 成功形状的回执，照实说 0ms
+     × 直接生成档（策略代答，没出卡）：收据带出价身份，下面挂得上那几镜；面板上没有一处在「排队 / 进行中」 4ms
+     × 请求批准档（整卡批准）：收据带出价身份，下面挂得上那几镜；面板上没有一处在「排队 / 进行中」 0ms
+      Tests  4 failed | 37 passed (41)
+-- 还原后
+      Tests  41 passed (41)
+== R2 全部拦下：draftHiddenFromTasks 恒 true
+     × 请求批准档还有镜没决定：真在等人，算任务（「全部藏掉」过不了这条） 2ms
+     × 外部宿主的草稿不经这张卡：照旧只看出价开没开 0ms
+     × 不是草稿（已封存 / 没计划）的 Run 不归这条判据 0ms
+      Tests  3 failed | 19 passed (22)
+-- 还原后
+      Tests  22 passed (22)
+== R3 什么都不做：应用内 Agent 草稿也照旧只看出价开没开（main 的判据）
+     × 直接生成档正把三镜交给画布：计划 Run 不在等人，不进「等你处理」（在跑的是画布单镜 Run） 2ms
+      Tests  1 failed | 21 passed (22)
+-- 还原后
+      Tests  22 passed (22)
+== R4 老会话：投影不再跳过 nomi.ui.task
+✖ 旧会话里的 nomi.ui.task：重开后不投出任何段，也不进模型上下文 (74.154875ms)
+ℹ pass 0
+ℹ fail 1
+✖ failing tests:
+✖ 旧会话里的 nomi.ui.task：重开后不投出任何段，也不进模型上下文 (74.154875ms)
+-- 还原后
+✔ 旧会话里的 nomi.ui.task：重开后不投出任何段，也不进模型上下文 (77.569375ms)
+ℹ pass 1
+ℹ fail 0
+（R0 原样放回任务卡：main 上 laneGenerateReceiptChat.test.ts 两条红——直接生成 / 请求批准两档收据挂不上镜头，面板上有 ['queued']；见本文件开头 R0）
+== R5 指向不读节点状态（nodePointerModel.ts 把 feedback / productionState 置空，nodePointerFace.ts 不动；HEAD 02c787ab5 上改坏 → 构建 → pb05 中文轨）
+[full-walk] ✖ 铁律 4（chat-pointers-miss-generating）@ 看聊天：那一次生成下面三镜各一行、都在生成中：三镜已经交给供应商在生成，聊天里那一次生成下面应当三行都是「生成中」，实际：empty / empty / empty
+[full-walk] pb05-pause-resume/base：1 条违反，步骤 15/15 走通
+-- 还原：git checkout 后工作树干净 → 重建 → pb05 中文轨 0 条违反，步骤 15/15 走通
+
+== R4（真实旧会话，HEAD 6cc91732c）：投影不再跳过 nomi.ui.task（laneProjection.ts 跳过条件改成永不命中）
+AssertionError [ERR_ASSERTION]: 和「从来没写过这条记录」的同一份会话投出一模一样的段：不多出卡，也不少后面的对话
+AssertionError [ERR_ASSERTION]: 旧记录不多出任何一段
+-- 还原后
+✔ 真实旧会话里的两条 nomi.ui.task（挂在对话链中间）：重开不多不少一段，旧行原样留在盘上 (31.152084ms)
+✔ 旧会话里的 nomi.ui.task：重开后不投出任何段，也不进模型上下文 (58.577ms)
+ℹ tests 2
+ℹ pass 2
+ℹ fail 0

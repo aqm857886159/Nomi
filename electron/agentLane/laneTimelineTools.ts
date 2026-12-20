@@ -33,7 +33,7 @@ export function createTimelineLaneTools(port: TimelineLanePort): LaneToolDescrip
         const { metadata, images } = splitPreview(result);
         return { ok: true, text: JSON.stringify(metadata), details: metadata, images };
       }
-      return { ok: true, text: JSON.stringify(result), details: { operation: input.operation } };
+      return { ok: true, text: JSON.stringify(result), details: { operation: input.operation, ...("revision" in result ? { revision: result.revision } : {}) } };
     }),
   );
 }

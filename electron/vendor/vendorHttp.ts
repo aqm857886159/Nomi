@@ -9,13 +9,13 @@ import {
   looksLikeLogicalError,
   redactRequestSecrets,
 } from "../ai/requestPipeline";
-import { describeIllegalHeader, findIllegalHeader, isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
+import { illegalHeaderRequestError, isJsonRecord, pickUpstreamCode, pickUpstreamMessage, pickUpstreamType } from "../jsonUtils";
 import { fetchVendorWithBaseFallback } from "./vendorBaseFallback";
 import { appFetch } from "../appFetch";
 import type { Vendor } from "../catalog/types";
 import { vendorAuthSpec } from "../catalog/vendorAuthSpec";
 import { isRedirectRefusal, networkFailureDetails, redactNetworkMessage, safeNetworkUrl } from "../networkErrorDetails";
-import { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
+import { deriveWireIdempotencyKey, requireBoundIdempotencyKey, type BoundIdempotencyKey, type WireIdempotencyKey } from "../shared/generationIdempotencyKey";
 export { requireBoundIdempotencyKey, type BoundIdempotencyKey } from "../shared/generationIdempotencyKey";
 import { tagNomiError } from "../shared/nomiErrorCodes";
 import { extractTaskId } from "../ai/requestPipeline";
@@ -132,6 +132,15 @@ export type VendorRequestOptions = VendorRequestBaseOptions & (
   | { retryOnIdempotentFailure?: false; idempotencyKey?: string }
 );
 
+/** 幂等头的唯一写入口：参数类型是 WireIdempotencyKey，内部身份键 / 普通字符串在类型上塞不进来。 */
+function setWireIdempotencyHeader(headers: Record<string, string>, name: string, value: WireIdempotencyKey): void {
+  // Fetch combines differently cased duplicates into a single comma-separated value.
+  for (const existing of Object.keys(headers)) {
+    if (existing.toLowerCase() === name.toLowerCase()) delete headers[existing];
+  }
+  headers[name] = value;
+}
+
 /**
  * 付费生成提交的共享传输核（JSON 与 multipart 两条 wire 同源，P1 不建并行版）：请求头守卫 → 超时 fetch →
  * 读体 → 逻辑错误信封识别 → 分诊抛 VendorRequestError。`bodyInit` 已是 fetch 可直发的形态
@@ -156,16 +165,11 @@ async function requestVendor(
   const upperMethod = method.toUpperCase();
   const requestHeaders = { ...headers };
   const keyHeader = options.idempotencyHeader?.trim() || "Idempotency-Key";
-  if (options.retryOnIdempotentFailure) {
-    const boundKey = requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`);
-    // Fetch combines differently cased duplicates into a single comma-separated value.
-    for (const name of Object.keys(requestHeaders)) {
-      if (name.toLowerCase() === keyHeader.toLowerCase()) delete requestHeaders[name];
-    }
-    requestHeaders[keyHeader] = boundKey;
-  } else if (options.retryOnNotWritten && options.idempotencyKey) {
-    requestHeaders[keyHeader] = options.idempotencyKey;
-  }
+  const keyed = options.retryOnIdempotentFailure || (options.retryOnNotWritten && options.idempotencyKey);
+  const wireKey: WireIdempotencyKey | undefined = keyed
+    ? deriveWireIdempotencyKey(requireBoundIdempotencyKey(options.idempotencyKey, `${vendor.key} ${upperMethod} ${diagnosticUrl}`))
+    : undefined;
+  if (wireKey) setWireIdempotencyHeader(requestHeaders, keyHeader, wireKey);
   const requestAuthQuery = vendorAuthQueryParams(vendor, apiKey);
   const finalUrl = appendQueryParams(url, { ...requestAuthQuery, ...query });
   const hasBody = bodyInit != null;
@@ -184,18 +188,8 @@ async function requestVendor(
   // 发送前请求头守卫：fetch 遇到码点 > 255 的头值会同步抛 ByteString 错，被下面 catch
   // 误判成「网络超时」让用户白查网络（最常见来源=密钥混进中文/全角字符）。在这里先识别，
   // 抛 auth 类（不可重试）+ 说人话的 upstreamMsg，让错误卡指向「重新粘贴密钥」而非网络。
-  const headerProblem = findIllegalHeader(requestHeaders);
-  if (headerProblem) {
-    const { isAuth, message: upstreamMsg } = describeIllegalHeader(headerProblem);
-    throw new VendorRequestError(`Provider request rejected (invalid header) at ${vendor.key} ${upperMethod} ${diagnosticUrl}: ${upstreamMsg}`, {
-      vendorKey: vendor.key,
-      method: upperMethod,
-      url: diagnosticUrl,
-      upstreamMsg,
-      category: isAuth ? "auth" : "input",
-      retryable: false,
-    });
-  }
+  const headerFailure = illegalHeaderRequestError(requestHeaders, { vendorKey: vendor.key, method: upperMethod, url: diagnosticUrl });
+  if (headerFailure) throw headerFailure;
   const timeoutMs = vendorHttpTimeoutMs();
   const networkMessage = (error: unknown) => redactRequestMessage(
     networkFailureDetails(error)?.message ?? (error instanceof Error ? error.message : String(error)),
@@ -433,7 +427,8 @@ async function requestVendor(
       url: diagnosticUrl,
       ...(response.ok ? {} : { httpStatus: response.status }),
       ...(logicalCode != null ? { logicalCode } : {}),
-      upstreamMsg: detail.slice(0, 256),
+      // 截了就带「…」如实说明后面还有（全文在 message 里，界面的技术详情看得到）；上限仍是 256 个字。
+      upstreamMsg: detail.length > 256 ? `${detail.slice(0, 255)}…` : detail,
       ...(upstreamCode ? { upstreamCode } : {}),
       category,
       retryable,

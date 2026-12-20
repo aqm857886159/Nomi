@@ -102,6 +102,7 @@ describe('MCP stdio direct document receipt boundary', () => {
 
   it('routes a real headless document.write through the same durable prepare/commit helper', async () => {
     const { root, service } = makeService()
+    const signal = new AbortController().signal
     const dispatch = vi.fn(async () => ({ applied: true, revision: 2, contentHash: 'stdio-hash' }))
     const proposalReceiptFor = vi.fn(() => service)
     const invokeDirect = createMcpStdioDirectInvoker(
@@ -114,10 +115,11 @@ describe('MCP stdio direct document receipt boundary', () => {
       'document.write',
       { projectId: 'project-stdio-document', operation: 'append', content: 'headless content' },
       session,
-      { documentConfirmed: true },
+      { documentConfirmed: true, signal },
     )).resolves.toMatchObject({ applied: true })
 
     expect(dispatch).toHaveBeenCalledOnce()
+    expect(dispatch).toHaveBeenCalledWith('document.write', expect.anything(), expect.objectContaining({ signal }))
     expect(proposalReceiptFor).toHaveBeenCalledWith('project-stdio-document')
     expect(fs.existsSync(projectAgentProposalReceiptPath(root))).toBe(true)
     expect(service.read()).toMatchObject({ revision: 2, lifecycle: 'committed' })

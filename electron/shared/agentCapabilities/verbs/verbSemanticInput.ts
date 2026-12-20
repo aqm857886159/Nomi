@@ -7,7 +7,11 @@
 // `capability_input_invalid`。返回值再过一次契约 parse，跨字段约束（连边至少一条等）照旧生效。
 import { ASSET_READ_ALIASES, type AssetReadInput } from "../assetRead";
 import { canvasWriteSemanticInputSchema, type CanvasWriteInput } from "../canvasWrite";
-import type { DocumentWriteInput } from "../documentWrite";
+import {
+  DOCUMENT_WRITE_ALIASES,
+  type DocumentWriteInput,
+  type DocumentWriteVerbOperation,
+} from "../documentWrite";
 import { TIMELINE_READ_ALIASES, type TimelineReadInput } from "../timelineRead";
 
 /**
@@ -48,9 +52,9 @@ export function assetReadInputOf(args: unknown): AssetReadInput {
 /** `write_script.where` → `document.write.operation`。三个 `where` 是同一格里的三个分支（拍板一.3）。 */
 export const DOCUMENT_WRITE_OPERATION_BY_WHERE = Object.freeze({
   cursor: "insert",
-  selection: "replace",
+  selection: DOCUMENT_WRITE_ALIASES.replace,
   end: "append",
-} as const);
+} as const satisfies Record<string, DocumentWriteVerbOperation>);
 
 export function documentWriteInputOf(args: unknown): DocumentWriteInput {
   const { content, where } = args as { content: string; where: keyof typeof DOCUMENT_WRITE_OPERATION_BY_WHERE };

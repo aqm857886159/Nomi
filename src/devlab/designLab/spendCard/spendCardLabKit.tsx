@@ -28,8 +28,7 @@ import { V4AutoModeBanner } from '../../../workbench/ai/v4/AgentPanelV4AutoMode'
 import { useAgentPanelSpendCard } from '../../../workbench/ai/v4/useAgentPanelSpendCard'
 import type { V4FlowItem } from '../../../workbench/ai/v4/agentPanelV4Types'
 import { readableToolName, readableToolSummary } from '../../../workbench/ai/resident/residentToolDisplay'
-import type { ModelOptionPricing } from '../../../config/models'
-import { peekCatalogHealth, peekCatalogModelOptions, seedModelCatalogForTests } from '../../../config/modelCatalogCache'
+import type { VendorPricePreview, VendorPriceRequest } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { LabLocaleGate } from '../labLocaleGate'
 import { holdDesignLabReady } from '../labReadyHold'
 import { DESIGN_ID, DOCUMENT_ID, L, design, installPointerCatalog, useLabSettled, type Locale } from '../nodePointer/nodePointerLabKit'
@@ -51,18 +50,21 @@ const DRAFTED = Object.freeze({ providerId: 'apimart', modelId: 'seedance-2' })
 /** 「节点里换过模型」那一格：Agent 起草时选的是另一个，节点上现在是 Seedance。 */
 const DRAFTED_OTHER = Object.freeze({ providerId: 'apimart', modelId: 'kling-3.0' })
 /**
- * 价目只来自目录（`shotPricingRule` 不变量 ①），挂在 Seedance 那一行上，走生产估价函数 `estimateNodePrice`：
+ * 用户在目录里给 Seedance 那一行填的价（点数）。卡上的价从桌面桥 `vendorPricePreview` 来（和生产同一个取数口，
+ * 主进程价目主人 `quoteFinalRequest` 按用户填的价报），实验室只替主人回这一份：
  *   · flat：只有基价——每段同价，页脚印「N 段」、不出逐镜明细（板 ②）；
- *   · by-duration：5 秒档加价——各段价格不同，出「逐镜 · N 镜」明细（板 ⑧，样张上的 ¥0.70 / ¥0.88）。
+ *   · by-duration：5 秒档加价——各段价格不同，出「逐镜 · N 镜」明细（板 ⑧，0.7 / 0.88 积分，和发送键同一种写法）。
  * 缺席 = 目录里没有价目（多数模型的常态）：合计整行不印（板 ⑦）。
  */
-const PRICING: Record<'flat' | 'by-duration', ModelOptionPricing> = {
-  flat: { cost: 0.7, enabled: true, specCosts: [] },
-  'by-duration': { cost: 0.7, enabled: true, specCosts: [{ specKey: 'duration:5', cost: 0.18, enabled: true }] },
+const PRICING: Record<'flat' | 'by-duration', Readonly<{ base: number; perDuration?: Readonly<Record<number, number>> }>> = {
+  flat: { base: 0.7 },
+  'by-duration': { base: 0.7, perDuration: { 5: 0.18 } },
 }
+/** APIMart 的点数换美元（入仓快照 `creditsPerUsd`），主人报目录价时一并带上。 */
+const CREDITS_PER_USD = 10
 
 /** 夹具最多摆几镜（板 SpendAskSplit 的 12 镜样张；宿主一次出价上限 40 由性能场景量）。 */
-export const SPEND_LAB_MAX_SHOTS = 12
+const SPEND_LAB_MAX_SHOTS = 12
 
 export type SpendLabShot = Readonly<{
   /** 分镜里第几镜（1–SPEND_LAB_MAX_SHOTS）：节点标题、「镜 NN」都从这里来。 */
@@ -160,7 +162,7 @@ function labNode(shot: SpendLabShot, locale: Locale): GenerationCanvasNode {
     size: portrait ? { width: 192, height: 340 } : { width: 340, height: 192 },
     status: shot.node === 'done' ? 'success' : shot.node ? 'running' : 'idle',
     // 「提交中」= 节点自己的运行记录走到把任务发给模型那一步（状态条读的就是这一格）；不带开始时间，截图不随墙钟变。
-    ...(shot.node === 'submitting' ? { progress: { phase: 'requesting', updatedAt: 1 } } : {}),
+    ...(shot.node === 'submitting' ? { progress: { heartbeat: { phase: 'requesting' as const, updatedAt: 1 }, updatedAt: 1 } } : {}),
     // 无头 Chromium 不解 H.264：结果给成首帧图（指向元素读的也正是这一张）。
     ...(shot.node === 'done' ? { result: { id: `lab-spend-art-${shot.shot}`, type: 'image' as const, url: shotArt(shot.shot, ratio, toneOf(shot.shot)), createdAt: 1 } } : {}),
     meta: {
@@ -241,21 +243,23 @@ function labRead(scenario: SpendLabScenario): PendingSpendRead {
 }
 
 /**
- * 只读目录桥（沿用指向元素那一屏：共用夹具的行 + 主进程投影会给的「能用」）；要价目的格子再把 Seedance 那一行的价目
- * 种进同一份缓存（只替最外面那次取数，认档案 / 估价仍是现役代码）。
+ * 只读目录桥（沿用指向元素那一屏：共用夹具的行 + 主进程投影会给的「能用」），再挂上约价那一个方法：
+ * 有价目的格子替价目主人按这一镜的请求回用户填的价（只有 Seedance / 图片默认模型那一行填了价），其余回 null（键上什么都不印）。
  */
-function installSpendCatalog(pricing: ModelOptionPricing | undefined): void {
+function installSpendCatalog(pricing: (typeof PRICING)[keyof typeof PRICING] | undefined): void {
   installPointerCatalog()
-  const health = peekCatalogHealth()
-  if (!pricing || !health) return
-  const priced = (kind: 'image' | 'video', mode: 'text_to_video' | 'image_to_video' | 'text_to_image' | 'image_edit', modelId: string) => (peekCatalogModelOptions(kind, mode) ?? [])
-    .map((option) => ((option.modelKey ?? option.value) === modelId ? { ...option, pricing } : option))
-  seedModelCatalogForTests(health, [
-    { kind: 'video', requiredMode: 'text_to_video', options: priced('video', 'text_to_video', DRAFTED.modelId) },
-    { kind: 'video', requiredMode: 'image_to_video', options: priced('video', 'image_to_video', DRAFTED.modelId) },
-    { kind: 'image', requiredMode: 'text_to_image', options: priced('image', 'text_to_image', IMAGE_MODEL.modelId) },
-    { kind: 'image', requiredMode: 'image_edit', options: priced('image', 'image_edit', IMAGE_MODEL.modelId) },
-  ])
+  const bridge = (window as unknown as { nomiDesktop: Record<string, unknown> }).nomiDesktop
+  const vendorPricePreview = async (payload: VendorPriceRequest): Promise<VendorPricePreview | null> => {
+    const extras = payload.request.extras ?? {}
+    const modelKey = extras.modelKey
+    if (!pricing || (modelKey !== DRAFTED.modelId && modelKey !== IMAGE_MODEL.modelId)) return null
+    const credits = pricing.base + (pricing.perDuration?.[Number(extras.duration)] ?? 0)
+    return {
+      kind: 'estimate', origin: 'catalog', unit: 'usd', usd: credits / CREDITS_PER_USD, credits,
+      creditsConversionAsOf: '2026-11-23', source: `catalog:${payload.vendorKey}/${String(modelKey)}`,
+    }
+  }
+  bridge.onboarding = { vendorPricePreview }
 }
 
 /**
@@ -275,15 +279,28 @@ export type SpendLabScene = Readonly<{
   unfold?: boolean
 }>
 
-/** 替手点一下「逐镜 · N 镜」：原生 `<details>` 没有受控的开关，实验室只把它打开，长相由组件自己画。 */
+/**
+ * 替手点一下「逐镜 · N 镜」：原生 `<details>` 没有受控的开关，实验室只把它打开，长相由组件自己画。
+ * 逐镜价是经桌面桥异步问来的（和生产同一个取数口），折叠口要等价回来才出现：逐帧等它出现再打开，
+ * 走就绪旗的持有登记，不靠墙钟；最多等约 10 秒（600 帧），等不到就照实截（走查会记「应展开」）。
+ */
 function LabOpenPerShot(): null {
   React.useEffect(() => {
     const release = holdDesignLabReady('spend-card:open-per-shot')
-    const frame = window.requestAnimationFrame(() => {
+    let frames = 0
+    let frame = 0
+    const tick = () => {
+      frames += 1
       const fold = document.querySelector('[data-v4-block="price-per-item"]')
-      if (fold instanceof HTMLDetailsElement) fold.open = true
-      window.requestAnimationFrame(release)
-    })
+      if (fold instanceof HTMLDetailsElement) {
+        fold.open = true
+        frame = window.requestAnimationFrame(release)
+        return
+      }
+      if (frames > 600) { release(); return }
+      frame = window.requestAnimationFrame(tick)
+    }
+    frame = window.requestAnimationFrame(tick)
     return () => { window.cancelAnimationFrame(frame); release() }
   }, [])
   return null

@@ -32,6 +32,7 @@ import { removeBinding } from '../shotRow/shotReferenceSlots'
 import { containedBox, densityBox, frameMediaBox, isPortraitBox, sameAspectAsBox, visualColumnWidth } from '../shotRow/shotFrameGeometry'
 import { useStoryboardRowNarrow } from '../shotRow/storyboardRowDensity'
 import { resolveShotArchetypeMode } from '../shotRow/shotRowModel'
+import { isClickOnOwnSurface } from '../../../../design/ownSurfaceClick'
 
 /**
  * 参考卡（锚）的**展开态**——与镜头行同一套解剖（`StoryboardRowShell`：画面格 / 提示词框）。
@@ -335,7 +336,7 @@ function AnchorFace({
           className="relative overflow-hidden rounded-nomi border border-nomi-line bg-nomi-ink-05"
           style={style}
           onClick={(event) => {
-            if ((event.target as HTMLElement).closest('button')) return
+            if (!isClickOnOwnSurface(event)) return
             onOpenPreview?.()
           }}
           data-anchor-face={runtime.locked ? 'locked' : 'done'}
@@ -383,7 +384,7 @@ function AnchorFace({
           data-anchor-face="failed"
         >
           {unknownResult ? <IconClockSearch size={14} stroke={1.6} className="shrink-0 text-nomi-warning-ink" /> : null}
-          <span className={cn('text-micro leading-tight', unknownResult ? 'font-bold text-nomi-ink' : 'line-clamp-3 text-workbench-danger')} title={failure.hint} data-anchor-failure-reason="true">
+          <span className={cn('text-micro leading-tight', unknownResult ? 'font-bold text-nomi-ink' : 'line-clamp-6 text-workbench-danger')} title={failure.hint} data-anchor-failure-reason="true">
             {failure.reason}
           </span>
           <StoryboardFailureActions message={runtime.errorMessage} node={runtime.node} busy={actionBusy} onRetry={onGenerate} />

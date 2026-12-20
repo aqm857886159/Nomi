@@ -1,5 +1,7 @@
 import { generationFailureActions } from '../../../observability/generationFailureActions'
-import { narrateErrorActionLabel } from '../../../observability/narrate'
+import { pickFailureButtons } from '../../../../../electron/shared/generationFailureCopy'
+import { FAILURE_ACTION_ICON, openModelAccess, openModelPickerIn } from '../../../observability/failureActionPorts'
+import { narrateErrorActionLabel, type GenerationErrorAction } from '../../../observability/narrate'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { productionMetaOf } from '../../../generationCanvas/model/productionMeta'
 import { withProjectAction } from '../../../project/projectCanvasReadSurface'
@@ -13,6 +15,7 @@ import {
   IconRefresh,
 } from '../../../../vendor/tablerIcons'
 import { cn } from '../../../../utils/cn'
+import { WorkbenchButton } from '../../../../design/actions'
 import type { ShotRowExec } from '../exec/storyboardRowStatus'
 import type { ShotVariant } from './shotVariants'
 
@@ -145,6 +148,7 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
   onRecover?: (() => void) | undefined
 }) {
   const { t } = useTranslation()
+  const rootRef = React.useRef<HTMLDivElement | null>(null)
   const [recovering, setRecovering] = React.useState(false)
   const runId = productionMetaOf({ meta: node?.meta })?.runId
   const waiting = node?.status === 'recoverable'
@@ -152,19 +156,22 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
   const viewTask = () => {
     withProjectAction((project) => { void revealNotificationTarget({ projectId: project.binding.projectId, ...(runId ? { runId } : {}), taskCenter: true }) })
   }
+  // 画面格接得上的动作：重试（这一镜的生成口）、换个模型（这一行底栏的模型下拉）、去模型接入。主次照表，接不上的退让照节点卡同一处规则；
+  // 都接不上（结果不明 / 已提交待取回那几类）走下面「再发一次 / 去任务中心」那一支，和今天一样。
+  const handlers: Partial<Record<GenerationErrorAction, () => void>> = {
+    ...(onRetry ? { retry: onRetry } : {}),
+    'switch-model': () => { openModelPickerIn(rootRef.current?.closest('[data-storyboard-row], [data-storyboard-anchor-row]')) },
+    'open-model-access': openModelAccess,
+  }
+  const buttons = pickFailureButtons(decision, (action) => Boolean(handlers[action]), null)
   const canRelease = Boolean(node && (decision.primary === 'release-regenerate' || decision.secondary === 'release-regenerate'))
-  return <div className="flex min-w-0 max-w-full flex-col items-center gap-1" data-storyboard-failure-actions>
+  return <div ref={rootRef} className="flex min-w-0 max-w-full flex-col items-center gap-1" data-storyboard-failure-actions>
     {waiting && onRecover ? <button type="button" onClick={() => { if (recovering) return; setRecovering(true); onRecover() }} disabled={recovering}
       data-storyboard-recover="true" className="inline-flex min-h-6 max-w-full items-center justify-center gap-1 rounded-nomi-sm border-0 bg-nomi-ink px-2 text-micro leading-tight text-nomi-paper hover:bg-nomi-accent disabled:opacity-50">
       <IconRefresh size={12} stroke={1.6} className={cn(recovering && 'animate-spin')} />
       {t(recovering ? 'storyboardEditor.frame.recoverableRefetching' : 'generationCommon.production.runAction.retry-retrieval')}
     </button> : null}
-    {decision.canRetry && onRetry ? <button type="button" onClick={onRetry} disabled={busy}
-      aria-busy={busy} data-storyboard-retry-state={busy ? 'busy' : 'idle'}
-      title={t('storyboardEditor.frame.retryHint')} aria-label={t('storyboardEditor.frame.retryHint')}
-      className="min-h-6 max-w-full rounded-nomi-sm border border-workbench-danger px-1 text-micro leading-tight text-workbench-danger disabled:opacity-50">
-      {busy ? t('storyboardEditor.frame.generating') : t('storyboardEditor.frame.retry')}
-    </button> : <>
+    {buttons.primary ? <FailureButtonPair primary={buttons.primary} secondary={buttons.secondary} handlers={handlers} busy={busy} /> : <>
       {canRelease && node ? <button type="button" onClick={() => { withProjectAction(project => { void confirmAndRunNode(node.id, { initiator: 'user', resend: true }).catch(() => reportCanvasFeedback(t('generationCommon.observability.releaseConfirm.failed'), 'error', { identity: `node:${node.id}`, reason: 'release-failed', projectId: project.binding.projectId, nodeIds: [node.id] })) }) }}
         className={cn('inline-flex min-h-6 max-w-full items-center justify-center gap-1 rounded-nomi-sm px-2 text-micro leading-tight', waiting ? 'border border-nomi-line bg-nomi-paper text-nomi-ink hover:border-nomi-ink-30' : 'border-0 bg-nomi-ink text-nomi-paper hover:bg-nomi-accent')}>
         {!waiting ? <IconRefresh size={12} stroke={1.6} /> : null}{t('generationCommon.observability.action.releaseRegenerate.main')}
@@ -173,5 +180,32 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
         {canRelease ? t('generationCommon.observability.action.reconcile.main') : narrateErrorActionLabel('view-task', 'primary')}
       </button>
     </>}
+  </div>
+}
+
+/**
+ * 主 = 实心红底（与节点卡主按钮同一副长相），次 = 无框文字钮紧跟其后；画面格只有 76–136px 宽，放不下就换行，不收进「⋯」（藏起来等于没有）。
+ * 付费重跑那一颗（不论主次）带忙态：按下去要再扣一次费，忙时不让点第二下（2026-09-11 用户实测点了没变化）。
+ */
+function FailureButtonPair({ primary, secondary, handlers, busy }: {
+  primary: GenerationErrorAction
+  secondary: GenerationErrorAction | null
+  handlers: Partial<Record<GenerationErrorAction, () => void>>
+  busy: boolean
+}): JSX.Element {
+  const { t } = useTranslation()
+  const rerun = (action: GenerationErrorAction) => action === 'retry'
+    ? { disabled: busy, 'aria-busy': busy, 'data-storyboard-retry-state': busy ? 'busy' : 'idle' }
+    : {}
+  const label = (action: GenerationErrorAction, slot: 'primary' | 'secondary') => action === 'retry' && busy ? t('storyboardEditor.frame.generating') : narrateErrorActionLabel(action, slot)
+  const PrimaryIcon = FAILURE_ACTION_ICON[primary]
+  return <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1" data-storyboard-failure-primary={primary}>
+    <WorkbenchButton size="xs" variant="danger" iconTier="corner" onClick={handlers[primary]} {...rerun(primary)} className="shrink-0 gap-1">
+      <PrimaryIcon />
+      {label(primary, 'primary')}
+    </WorkbenchButton>
+    {secondary ? <WorkbenchButton size="xs" variant="text" onClick={handlers[secondary]} {...rerun(secondary)} data-storyboard-failure-secondary={secondary} className="shrink-0">
+      {label(secondary, 'secondary')}
+    </WorkbenchButton> : null}
   </div>
 }

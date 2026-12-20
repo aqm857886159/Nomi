@@ -42,7 +42,7 @@ export async function httpEightLockExitJourney({ page, projectId, proxy, fixture
     proxy.setLimit(5)
     const rowIndex = design.plan.shots.find(s => s.shotId === failed.meta.shotId).index
     await page.locator('[data-storyboard-scroll]').evaluate(element => { element.scrollTop = element.scrollHeight })
-    await page.locator(`[data-storyboard-row="${rowIndex}"]`).getByRole('button', { name: t('storyboardEditor.frame.retryHint'), exact: true }).dblclick()
+    await page.locator(`[data-storyboard-row="${rowIndex}"] [data-storyboard-retry-state]`).dblclick()
     await confirmLockExitSpend(page, report, { shot, until: () => proxy.records.length === 9 })
     await shot('eight-single-retry-running'); fixture.holdTasks(false)
     await expect.poll(async () => (await nodes()).filter(n => n.status === 'running').length, { timeout: stationTimeout({ operations: 8 }) }).toBe(0)

@@ -188,8 +188,6 @@ const V4_REQUIRED_STATES = [
   'v4-tool-input-streaming', 'v4-tool-input-available', 'v4-tool-approval-requested',
   'v4-tool-approval-responded', 'v4-tool-output-available', 'v4-tool-output-denied',
   'v4-tool-output-error',
-  // ④ 任务卡 · 五态
-  'v4-task-queued', 'v4-task-running', 'v4-task-complete', 'v4-task-failed', 'v4-task-stopped',
   // ⑤ 介入槽 · 八 kind
   'v4-intervention-irreversible', 'v4-intervention-reversible', 'v4-intervention-reject-reason',
   'v4-intervention-spend', 'v4-intervention-question', 'v4-intervention-plan',

@@ -7,7 +7,6 @@ import {
   addClipAtFrame,
   applyClipStartFrames,
   duplicateClipById,
-  moveClipToLegalFrame,
   nudgeClipById,
   removeClipById,
   removeClipsByIds,
@@ -40,6 +39,8 @@ import {
 import type { TimelineClip, TimelineState, TimelineTextStyle, TimelineTrackType } from './timeline/timelineTypes'
 import type { TimelineTransition } from './timeline/timelineTypes'
 import { applyTimelineOperation } from './timeline/kernel/timelineKernel'
+import { insertInOrder } from './timeline/kernel/timelineInsertInOrder'
+import { resolveTimelineFitScale } from './timeline/timelineMath'
 import { createTimelineHistory, type HistoryDirection } from './history/historyMiddleware'
 import { normalizeWorkbenchDocument, type PreviewAspectRatio, type WorkbenchDocument } from './workbenchTypes'
 import type { ComposerAttachment } from './ai/composer/composerAttachmentTypes'
@@ -121,6 +122,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   /** Monotonic epoch incremented only by explicit seeks (scrub/click/step/jump/restore), never by steady playback clock ticks. */
   timelinePlayheadSeekEpoch: number
   persistedTimelineScale: number
+  /** 当前 timeline.scale 上一次是按哪个「时长 × 视口宽度」适配出来的（与 scale 同放一处，两个时间轴面板共读；'' = 还没适配过）。 */
+  timelineFitKey: string
   timelinePlaying: boolean
   /** 多选：选中 clip id 集合（单一真相源）。单片工具取末位为 primary。 */
   selectedTimelineClipIds: string[]
@@ -180,8 +183,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   restoreProjectWorkbenchState: (payload: { workbenchDocument: WorkbenchDocument; timeline: TimelineState }) => void
   setTimelinePlaying: (playing: boolean) => void
   addTimelineClipAtFrame: (clip: TimelineClip, trackType: TimelineTrackType, startFrame: number) => void
-  /** 移到离期望起点最近的合法位（撞了滑入空位，不弹回）。拖动中传 commit:false 不触发持久化，松手时 commit:true 落盘一次。 */
-  moveTimelineClip: (clipId: string, startFrame: number, options?: { commit?: boolean }) => void
+  /** 单片拖动：永远从手势开始时的时间轴出发走内核「按序插入」，被推开的片段回拖时复位。拖动中不落盘，松手由 commitTimelineClipDrag 落盘一次。 */
+  dragTimelineClipTo: (base: TimelineState, clipId: string, desiredStart: number) => void
   /** 成组移动多选 clip（外部传期望绝对起点）。拖动中 commit:false，松手 commit:true 落盘。 */
   moveTimelineClips: (positions: Record<string, number>, options?: { commit?: boolean }) => void
   setTimelineSnapGuide: (guide: TimelineSnapGuide | null) => void
@@ -215,6 +218,8 @@ type WorkbenchState = WorkbenchDocumentSlice & EditingPanelLayoutSlice & Timelin
   setTimelineSelection: (clipIds: string[]) => void
   setTimelinePlayhead: (frame: number, source?: PlayheadUpdateSource) => void
   setTimelineZoom: (scale: number, source?: 'user' | 'viewport') => void
+  /** 按面板自己的时长与视口宽度适配：与 timelineFitKey 一致就跳过；宽度 / 时长不是正数（面板隐藏）不写。 */
+  fitTimelineToViewport: (durationFrame: number, viewportWidth: number) => void
   restoreTimeline: (timeline: unknown) => void
   /** 文字轨（字幕/标题卡）。在 playhead 处加一条，选中并返回 id。 */
   addTimelineTextClip: (style: TimelineTextStyle, startFrame: number) => string
@@ -361,6 +366,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   })),
   setProjectAgentApprovalPolicy: (projectAgentApprovalPolicy) => set({ projectAgentApprovalPolicy: Object.freeze({ mode: projectAgentApprovalPolicy.mode }) }),
   ...projectTimeline(createDefaultComposition()),
+  timelineFitKey: '',
   timelinePlayheadSeekEpoch: 0,
   timelinePlaying: false,
   selectedTimelineClipIds: [],
@@ -448,16 +454,11 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       }
     })
   },
-  moveTimelineClip: (clipId, startFrame, options) => {
-    const commit = options?.commit !== false
+  dragTimelineClipTo: (base, clipId, desiredStart) => {
     set((state) => {
-      const nextTimeline = moveClipToLegalFrame(state.timeline, clipId, startFrame)
-      if (nextTimeline === state.timeline) return state
-      return {
-        timeline: nextTimeline,
-        selectedTimelineClipIds: [clipId],
-        persistRevision: commit ? state.persistRevision + 1 : state.persistRevision,
-      }
+      const result = insertInOrder(base, clipId, Math.max(0, Math.floor(desiredStart)))
+      if (!result.ok) return state
+      return { timeline: { ...result.timeline, playheadFrame: state.timeline.playheadFrame }, selectedTimelineClipIds: [clipId] }
     })
   },
   moveTimelineClips: (positions, options) => {
@@ -688,6 +689,13 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
       if (source === 'viewport' || timeline.scale === state.persistedTimelineScale) return { timeline }
       return { ...projectTimeline(timeline), persistRevision: state.persistRevision + 1 }
     })
+  },
+  fitTimelineToViewport: (durationFrame, viewportWidth) => {
+    if (durationFrame <= 0 || viewportWidth <= 0) return
+    const key = `${durationFrame}x${viewportWidth}`
+    set((state) => (state.timelineFitKey === key
+      ? state
+      : { timeline: setTimelineScale(state.timeline, resolveTimelineFitScale(durationFrame, viewportWidth)), timelineFitKey: key }))
   },
   restoreTimeline: (timeline) => {
     set((state) => ({

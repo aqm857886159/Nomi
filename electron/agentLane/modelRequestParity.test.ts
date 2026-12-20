@@ -115,7 +115,7 @@ function catalogRows(prefix: string, fixture: string | null): Row[] {
   const world = fixture ? seedOldUserData(`text-quirks/${fixture}`) : buildWorld({ builtinSeeds: true, projects: [] });
   worlds.push(world);
   const state = worldRows(world) as { vendors: Vendor[]; models: Model[] };
-  return state.models.filter((model) => model.kind === "text" && model.vendorKey !== ANTIGRAVITY_VENDOR_KEY).map((model) => {
+  return state.models.filter((model) => model.kind === "text" && model.vendorKey !== ANTIGRAVITY_VENDOR_KEY && (model.meta as { promptRefineOnly?: unknown } | undefined)?.promptRefineOnly !== true).map((model) => {
     const vendor = state.vendors.find((item) => item.key === model.vendorKey);
     if (!vendor) throw new Error(`fixture row without its vendor: ${model.vendorKey}/${model.modelKey}`);
     return { id: `${prefix}/${model.vendorKey}/${model.modelKey}`, vendor, model };

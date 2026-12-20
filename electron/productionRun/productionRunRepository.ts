@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { fsyncIfDurable } from "../durability";
-import { productionJobOpenAs } from "../shared/productionJobOpenAs";
+import { createRunListPublisher, inProductionRunList } from "./productionRunEventTap";
 import { writeJsonFileAtomic } from "../jsonFile";
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { resolveWorkspaceProjectDir } from "../workspace/workspaceRepository";
@@ -14,7 +14,8 @@ import { applyProductionCommand, type ProductionCommandEffect } from "./producti
 import { settleRunLifecycle } from "./productionRunLifecycle";
 import { settlePresentation } from "./productionGenerationPresentationEdits";
 import { normalizeLegacySpendAuthority } from "../shared/productionSpendAuthority";
-import { draftCardHidden, normalizeLegacyPresentation, projectPolicyDecisionDeadlineFromOwnerClock } from "../shared/productionGenerationPresentation";
+import { normalizeLegacyPresentation, projectPolicyDecisionDeadlineFromOwnerClock } from "../shared/productionGenerationPresentation";
+import { draftHiddenFromTasks } from "./productionPendingSpend";
 import { normalizeLegacyStopReason } from "../shared/productionRunStop";
 import {
   applyBudgetEntry,
@@ -181,7 +182,7 @@ function summarize(run: ProductionRun): ProductionRunSummary {
     ...(run.generationPlan ? {
       generationPlan: {
         state: run.generationPlan.state,
-        ...(draftCardHidden(run.generationPlan) ? { cardHidden: true } : {}),
+        ...(draftHiddenFromTasks(run) ? { cardHidden: true } : {}),
       },
     } : {}),
     runId: run.runId,
@@ -202,6 +203,16 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
   const now = deps.now ?? (() => new Date().toISOString());
   const randomId = deps.randomId ?? (() => crypto.randomUUID());
   const repositoryOwnerId = `production-repository-${process.pid}-${randomId()}`;
+  const { onListChange, publish } = createRunListPublisher(summarize);
+
+  function commitSnapshot(file: string, run: ProductionRun, previous?: ProductionRun, batch?: RunCommandResult[]) {
+    writeJsonFileAtomic(file, envelopeFor(run));
+    if (!batch) return publish(run);
+    for (const result of batch) {
+      publish(result.run, previous);
+      previous = result.run;
+    }
+  }
 
   function projectDir(projectId: string): string {
     const dir = resolveProjectDir(String(projectId || "").trim());
@@ -370,7 +381,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
       payload: { run },
     } satisfies RunEvent);
     fs.writeFileSync(paths.commands, "", { encoding: "utf8", flag: "a" });
-    writeJsonFileAtomic(paths.snapshot, envelopeFor(run));
+    commitSnapshot(paths.snapshot, run);
     return run;
   }
 
@@ -471,7 +482,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     };
     appendDurableJsonLine(paths.events, event);
     fs.writeFileSync(paths.commands, "", { encoding: "utf8", flag: "a" });
-    writeJsonFileAtomic(paths.snapshot, envelopeFor(run));
+    commitSnapshot(paths.snapshot, run);
     return run;
   }
 
@@ -545,6 +556,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     if (current.revision !== expectedRevision) {
       throw new ProductionRunRevisionConflictError(expectedRevision, current.revision);
     }
+    const previous = current;
     const timestamp = now();
     let cursor = latestEvent?.cursor ?? 0;
     const sideLedgers: BatchSideLedgers = { newApprovals: [], newBudgetEntries: [] };
@@ -592,7 +604,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     appendDurableJsonLines(paths.approvals, sideLedgers.newApprovals);
     appendDurableJsonLines(paths.budgetLedger, sideLedgers.newBudgetEntries);
     appendDurableJsonLines(paths.commands, records);
-    writeJsonFileAtomic(paths.snapshot, envelopeFor(current));
+    commitSnapshot(paths.snapshot, current, previous, results);
     return results;
   }
 
@@ -641,7 +653,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     // 画布单镜 Run 里**等人核对**的那几笔（结果未知）要进任务中心「要你处理」：节点上指去核对，核对 / 放行的入口在那里。
     // 只看还挂着「没收尾」标记的（通常 0–几个），不打开别的画布 Run。
     for (const run of openCanvasRuns(dir).map((open) => read(projectId, open.runId))) {
-      if (run?.jobs.some((job) => productionJobOpenAs(job.status) === "needs_reconcile")) runs.push(run);
+      if (run && inProductionRunList(run)) runs.push(run);
     }
     return runs.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
@@ -650,7 +662,7 @@ export function createProductionRunRepository(deps: ProductionRunRepositoryDeps 
     return listRuns(projectId).map(summarize);
   }
 
-  return withHostSubmissions({ create, createGenerationDraft, read, list, listRuns, execute, executeBatch, readEvents, readEventsReverse, readApprovals, readBudgetLedger, rebuild });
+  return withHostSubmissions({ create, createGenerationDraft, read, list, listRuns, onListChange, execute, executeBatch, readEvents, readEventsReverse, readApprovals, readBudgetLedger, rebuild });
 }
 
 export type ProductionRunRepository = ReturnType<typeof createProductionRunRepository>;

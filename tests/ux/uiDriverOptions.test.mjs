@@ -29,6 +29,15 @@ describe('ui-driver defaults', () => {
     expect(parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-fail-task', '1'], {})).toMatchObject({ vendorFailTask: 1 })
     expect(() => parseDriverArgs(['--vendor-fail-task', '1'], {})).toThrow(/--vendor/)
     expect(() => parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-fail-task', '1.5'], {})).toThrow(/非负整数/)
+    const rejectDir = makeTempDir('ui-driver-reject-')
+    const rejectFile = path.join(rejectDir, 'reject.json')
+    fs.writeFileSync(rejectFile, JSON.stringify({ status: 400, body: { error: { message: 'Idempotency-Key 不能超过 128 个字符 (2013)' } } }))
+    expect(parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-reject-submit', rejectFile], {})).toMatchObject({ vendorRejectSubmit: { status: 400, body: { error: { message: 'Idempotency-Key 不能超过 128 个字符 (2013)' } } } })
+    expect(() => parseDriverArgs(['--vendor-reject-submit', rejectFile], {})).toThrow(/--vendor/)
+    expect(() => parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-reject-submit', 'reject.json'], {})).toThrow(/绝对路径/)
+    fs.writeFileSync(rejectFile, JSON.stringify({ status: 503, body: {} }))
+    expect(() => parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-reject-submit', rejectFile], {})).toThrow(/400–499/)
+    cleanupTestTemp(rejectDir)
     for (const value of ['-1', '1.5', 'NaN', 'Infinity', '9007199254740992']) {
       expect(() => parseDriverArgs(['--vendor', 'fake-apimart', '--vendor-pending', value], {})).toThrow(/非负整数/)
     }

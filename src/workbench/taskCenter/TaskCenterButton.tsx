@@ -1,12 +1,11 @@
 // 顶栏「任务」入口（D2b 拍板稿）。住 40px 合一顶栏右簇（src/ui/app-shell/shell/ShellTopBar.tsx） —— 唯一跨创作/画布/列表/预览四区常驻的任务入口。
 // 形态：图标按钮 + 有活跃任务时的环形进度环（SVG 圆环）+ 有未解决失败/等你处理时的右上小红点；去除了旧纯数字徽标。
-import React, { type JSX } from 'react'
+import React, { type JSX, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconListCheck } from '@tabler/icons-react'
 import type { ProductionRunSummary } from '../../../electron/shared/contracts/productionRunTypes'
-import type { ExportJobSnapshot } from '../../../electron/shared/contracts/exportJobManager'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchButton } from '../../design'
-import { getDesktopBridge } from '../../desktop/bridge'
+import { getDesktopBridge, type ExportJobSnapshot } from '../../desktop/bridge'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import { cn } from '../../utils/cn'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
@@ -24,6 +23,98 @@ import { useTaskCenterOverlayStore } from './taskCenterOverlayStore'
 const RING_RADIUS = 13
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS
 
+type Snapshots = {
+  projectId?: string | null
+  productionRuns: ProductionRunSummary[]
+  removedRuns: ReadonlySet<string>
+  exportJobs: ExportJobSnapshot[]
+}
+
+const EMPTY_SNAPSHOTS: Snapshots = { productionRuns: [], removedRuns: new Set(), exportJobs: [] }
+
+/** 先订阅，再读一次基线。两个请求独立完成，期间收到的变更立即可见。 */
+function useTaskCenterSnapshots(projectId?: string | null): Snapshots {
+  const [snapshots, setSnapshots] = useState(EMPTY_SNAPSHOTS)
+
+  useEffect(() => {
+    const desktop = getDesktopBridge()
+    setSnapshots(EMPTY_SNAPSHOTS)
+    if (!projectId || !desktop) return
+    let active = true
+    const runs = new Map<string, ProductionRunSummary>()
+    const removed = new Map<string, number>()
+    const jobs = new Map<string, ExportJobSnapshot>()
+    let productionRuns: ProductionRunSummary[] = []
+    let removedRuns = EMPTY_SNAPSHOTS.removedRuns
+    let exportJobs: ExportJobSnapshot[] = []
+
+    function showRuns() {
+      productionRuns = [...runs.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      removedRuns = removed.size ? new Set(removed.keys()) : EMPTY_SNAPSHOTS.removedRuns
+      setSnapshots({ projectId, productionRuns, removedRuns, exportJobs })
+    }
+    function showJobs() {
+      exportJobs = [...jobs.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      setSnapshots({ projectId, productionRuns, removedRuns, exportJobs })
+    }
+    function acceptRun(run: ProductionRunSummary) {
+      if (run.projectId !== projectId) return false
+      if (run.revision <= (runs.get(run.runId)?.revision ?? removed.get(run.runId) ?? -1)) return false
+      removed.delete(run.runId)
+      runs.set(run.runId, run)
+      return true
+    }
+
+    const stopRuns = desktop.productionRuns?.onChange(projectId, change => {
+      if (!active) return
+      if (change.type === 'upsert') {
+        if (acceptRun(change.summary)) showRuns()
+        return
+      }
+      if (change.projectId !== projectId) return
+      const { runId, revision } = change
+      if (revision < (runs.get(runId)?.revision ?? removed.get(runId) ?? -1)) return
+      removed.set(runId, revision)
+      runs.delete(runId)
+      showRuns()
+    })
+    const stopJobs = desktop.exports?.onEvent(event => {
+      const { snapshot } = event
+      if (!active || event.projectId !== projectId || snapshot.projectId !== projectId) return
+      const previous = jobs.get(snapshot.id)
+      if (previous && previous.updatedAt > snapshot.updatedAt) return
+      jobs.set(snapshot.id, snapshot)
+      showJobs()
+    })
+
+    void desktop.productionRuns?.list(projectId).then(rows => {
+      if (!active) return
+      for (const row of rows) acceptRun(row)
+      showRuns()
+    }).catch(error => {
+      if (active) logRendererWarn('task-center-runs-refresh-failed', { projectId }, error)
+    })
+    void desktop.exports?.list().then(rows => {
+      if (!active) return
+      // 导出没有修订号，同毫秒内的多次更新以推送顺序为准。
+      for (const row of rows) {
+        if (row.projectId === projectId && !jobs.has(row.id)) jobs.set(row.id, row)
+      }
+      showJobs()
+    }).catch(error => {
+      if (active) logRendererWarn('task-center-exports-refresh-failed', { projectId }, error)
+    })
+
+    return () => {
+      active = false
+      stopRuns?.()
+      stopJobs?.()
+    }
+  }, [projectId])
+
+  return snapshots.projectId === projectId ? snapshots : EMPTY_SNAPSHOTS
+}
+
 type Props = {
   projectId?: string | null
   /** 点任务行时把用户带到画布上那个节点。 */
@@ -37,58 +128,14 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
   const batches = useGenerationQueueStore((state) => state.batches)
   // 任务中心只按 id 取标题/状态/进度合成任务行，不读 position → 位置稳定投影（suspect #1）。
   const nodes = useGenerationCanvasStore(selectStableCanvasNodes)
-  const [productionRuns, setProductionRuns] = React.useState<ProductionRunSummary[]>([])
-  const [exportJobs, setExportJobs] = React.useState<ExportJobSnapshot[]>([])
+  const { productionRuns, removedRuns, exportJobs } = useTaskCenterSnapshots(projectId)
   const detailedProductionRun = useProductionRunStore((state) => (
-    state.projectId === projectId ? state.run : null
+    state.run && state.run.projectId === projectId && !removedRuns.has(state.run.runId) ? state.run : null
   ))
   const resolvedProductionRuns = React.useMemo(
     () => mergeProductionRunSummaries(productionRuns, detailedProductionRun),
     [detailedProductionRun, productionRuns],
   )
-  const resolvedExportJobs = React.useMemo(
-    () => exportJobs.filter((job) => job.projectId === projectId),
-    [exportJobs, projectId],
-  )
-
-  const refreshProductionRuns = React.useCallback(async (): Promise<void> => {
-    if (!projectId) {
-      setProductionRuns([])
-      return
-    }
-    const bridge = getDesktopBridge()?.productionRuns
-    if (!bridge) return
-    try {
-      setProductionRuns(await bridge.list(projectId))
-    } catch (error) {
-      // Preserve the last durable snapshot while a transient IPC refresh fails.
-      logRendererWarn('task-center-runs-refresh-failed', { projectId }, error)
-    }
-  }, [projectId])
-
-  const refreshExportJobs = React.useCallback(async (): Promise<void> => {
-    if (!projectId) {
-      setExportJobs([])
-      return
-    }
-    const bridge = getDesktopBridge()?.exports
-    if (!bridge?.list) return
-    try {
-      const jobs = await bridge.list()
-      setExportJobs(jobs.filter((job) => job.projectId === projectId))
-    } catch (error) {
-      // Preserve the last exact project snapshot while a transient IPC refresh fails.
-      logRendererWarn('task-center-exports-refresh-failed', { projectId }, error)
-    }
-  }, [projectId])
-
-  React.useEffect(() => {
-    setExportJobs([])
-    void Promise.all([refreshProductionRuns(), refreshExportJobs()])
-    if (!projectId) return
-    const id = window.setInterval(() => void Promise.all([refreshProductionRuns(), refreshExportJobs()]), 1_500)
-    return () => window.clearInterval(id)
-  }, [projectId, refreshExportJobs, refreshProductionRuns])
 
   // 失焦提醒的订阅住这里：本按钮全程挂载（跟着顶栏），是最稳的宿主。
   useBatchFinishNotifier()
@@ -124,7 +171,7 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
     const generation = summarizeTaskCenterGeneration({ projectId, entries, batches, nodes })
     const extra = [
       ...buildProductionRunTaskRows(resolvedProductionRuns, productionRunTaskLabels((key, options) => t(key, options))),
-      ...buildExportJobTaskRows(resolvedExportJobs, exportJobTaskLabels((key) => t(key))),
+      ...buildExportJobTaskRows(exportJobs, exportJobTaskLabels((key) => t(key))),
     ]
     if (extra.length === 0) return generation
     const extraSummary = summarizeTaskCenterRows(extra)
@@ -144,7 +191,7 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
       ...(overallProgressPercent !== undefined ? { overallProgressPercent } : {}),
       ...(generation.pausedBatchId ? { pausedBatchId: generation.pausedBatchId } : {}),
     }
-  }, [projectId, entries, batches, nodes, resolvedExportJobs, resolvedProductionRuns, t])
+  }, [projectId, entries, batches, nodes, exportJobs, resolvedProductionRuns, t])
 
   const tone = resolveTaskButtonTone(summary)
   const pending = pendingTaskCount(summary)
@@ -229,7 +276,7 @@ export function TaskCenterButton({ projectId, onRevealNode }: Props): JSX.Elemen
         opened={opened}
         onClose={() => setOpened(false)}
         productionRuns={resolvedProductionRuns}
-        exportJobs={resolvedExportJobs}
+        exportJobs={exportJobs}
         onRevealProductionRun={(targetProjectId, runId) => {
           useWorkbenchStore.getState().setWorkspaceMode('generation')
           useWorkbenchStore.getState().setProjectAgentDockCollapsed(false)

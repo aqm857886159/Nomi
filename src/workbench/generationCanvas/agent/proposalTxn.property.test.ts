@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import { applyProposalBatch } from './proposalTxn'
+import { validateReferenceEdge } from './referenceEdgeCapability'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
@@ -34,17 +35,19 @@ const planArb = fc
         }),
       ),
     )
-    // 边:在 clientId 间随机取非自环对(connect 对自环静默 no-op,合法计划不含它)。
-    const edgesArb = count < 2
-      ? fc.constant([] as { sourceClientId: string; targetClientId: string }[])
-      : fc.array(
-          fc
-            .tuple(fc.nat({ max: count - 1 }), fc.nat({ max: count - 1 }))
-            .filter(([a, b]) => a !== b)
-            .map(([a, b]) => ({ sourceClientId: clientIds[a], targetClientId: clientIds[b] })),
-          { maxLength: 8 },
-        )
-    return fc.record({ nodes: nodesArb, edges: edgesArb })
+    // 合法计划不含自环，也不含目标节点种类不支持的参考边。
+    return nodesArb.chain((nodes) => {
+      const edgesArb = count < 2
+        ? fc.constant([] as { sourceClientId: string; targetClientId: string }[])
+        : fc.array(
+            fc
+              .tuple(fc.nat({ max: count - 1 }), fc.nat({ max: count - 1 }))
+              .filter(([a, b]) => a !== b && validateReferenceEdge({ kind: nodes[a].kind }, { kind: nodes[b].kind }, 'reference').ok)
+              .map(([a, b]) => ({ sourceClientId: clientIds[a], targetClientId: clientIds[b] })),
+            { maxLength: 8 },
+          )
+      return edgesArb.map((edges) => ({ nodes, edges }))
+    })
   })
 
 describe('S6-3 property:任意批准重放 → reconciliation 必 ok', () => {

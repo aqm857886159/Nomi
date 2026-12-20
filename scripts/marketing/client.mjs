@@ -1,27 +1,26 @@
 import { EXPIRES_AT_SUFFIX } from './community-qr.mjs'
 import { resolveDownloadRequest, selectDownload } from './downloads.mjs'
 
-export function localeBootstrapJs() {
-  return `(() => {
-  if (location.pathname !== '/') return
-  const localeKey = 'nomi_locale'
-  const preferred = (() => { try { return localStorage.getItem(localeKey) } catch { return null } })()
-  const browserLanguages = navigator.languages || [navigator.language || '']
-  const browserLocale = browserLanguages
-    .map((value) => String(value).toLowerCase())
-    .map((value) => value.startsWith('zh') ? 'zh-CN' : value.startsWith('en') ? 'en' : null)
-    .find(Boolean)
-  const resolvedLocale = preferred === 'en' || preferred === 'zh-CN' ? preferred : browserLocale
-  if (resolvedLocale === 'en') location.replace('/en/' + location.search + location.hash)
-})()`
-}
-
 /**
  * 页面脚本。home 为真时才带上首页独有的两段：宣传片位、「点一下打开弹窗」的触发器
  * （其它页没有这两样东西，带上就是死代码——评审指出）。
  */
 export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], locale = 'zh-CN' } = {}) {
-  const homeOnly = home ? `  // 宣传片位：海报一直在（它是首屏最大的那张图）。循环底片等整页加载完才开始下、播起来再淡入；
+  const homeOnly = home ? `  // 语言提示条：存过选择就只看选择，没存过才看浏览器语言；从不自动跳转。
+  const localeHint = document.querySelector('[data-locale-hint]')
+  if (localeHint) {
+    let savedLocale = null
+    try { savedLocale = localStorage.getItem(localeKey) } catch {}
+    const firstLanguage = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase()
+    // 存过选择就只看选择（存的不是本页语言就提示，是本页语言就不提示）；没存过才看浏览器首选语言
+    localeHint.hidden = savedLocale ? savedLocale === localeHint.dataset.currentLocale : !firstLanguage.startsWith(localeHint.dataset.hintPrefix)
+    localeHint.querySelector('[data-locale-hint-close]')?.addEventListener('click', () => {
+      try { localStorage.setItem(localeKey, localeHint.dataset.currentLocale) } catch {}
+      localeHint.hidden = true
+    })
+  }
+
+  // 宣传片位：海报一直在（它是首屏最大的那张图）。循环底片等整页加载完才开始下、播起来再淡入；
   // 减少动效偏好或省流量模式下不播。播放键不开脚本时就是一个指向片子文件的链接，开了脚本就地换成播放器。
   const filmFrame = document.querySelector('[data-film-frame]')
   const filmLoop = filmFrame?.querySelector('video[data-film-loop]')

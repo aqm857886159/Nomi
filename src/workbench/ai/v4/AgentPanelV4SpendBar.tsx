@@ -18,16 +18,18 @@ import { IconAlertTriangle, IconChevronRight, IconFocus2, StatusSpinner } from '
 import { V4Row } from './AgentPanelV4Row'
 import { SlotContent, SlotRejectActions, slotTitle, useSlotReject, V4SlotShell } from './AgentPanelV4SlotShell'
 import type { InterventionData } from './agentPanelV4Types'
+import { SendCostAmount } from '../../generationCanvas/spend/SendCostAmount'
 
 /**
  * 逐镜价格折叠（SpendCardQ1 板 card.per-shot，D5）。
  *
  * 只在各镜价格不同时出现（投影定的）：折叠口一句「逐镜」，展开每镜一行「镜号 · 模型 · 比例 · 时长」+ 那一镜的价。
+ * 那一镜的价就是它发送键上那一格（同一个 `SendCostAmount` 写法：积分带硬币，人民币 / 美元写 ≈ 数）。
  * 合计金额哪里都不印（10-08「界面不谈钱」）；算不出价的那一档投影根本不给这一块——不是印 `¥0`。
  */
 function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }): JSX.Element {
   return (
-    <details className="group" data-v4-block="price-per-item">
+    <details className="group" data-v4-block="price-per-item" data-board="card.per-shot">
       <summary className="flex cursor-pointer list-none items-center gap-1 text-micro text-nomi-ink-40">
         <IconChevronRight size={12} className="group-open:rotate-90" aria-hidden="true" />
         {price.perItemLabel}
@@ -36,7 +38,7 @@ function V4PriceRow({ price }: { price: NonNullable<InterventionData['price']> }
         {price.perItem.map((item) => (
           <V4Row as="div" key={item.label} className="text-micro text-nomi-ink-60">
             <span className="min-w-0 truncate">{item.label}</span>
-            <span className="shrink-0 tabular-nums">{item.amount}</span>
+            <span className="inline-flex shrink-0 items-center gap-0.5 tabular-nums" data-v4-price-amount={item.unit}><SendCostAmount text={item.amount} unit={item.unit} /></span>
           </V4Row>
         ))}
       </div>

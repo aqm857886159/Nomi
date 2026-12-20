@@ -2,7 +2,7 @@ import { markStoryboardOverrides, overriddenShotFields } from '../model/storyboa
 import { createEdgeId, createGenerationNode, removeNodes, upsertNode } from '../model/graphOps'
 import { normalizeParameterEdges } from '../model/parameterReferenceSlots'
 import { occupiedSize, resolveInsertionPosition } from './resolveInsertionPosition'
-import { stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
+import { readCanvasView, stageCanvasRect, visibleCanvasRect, visibleInsertionBounds, visibleInsertionPoint } from './canvasVisibleArea'
 import { createCanvasTidyActions } from './canvasTidyActions'
 import { applyBatchNodeMovesWithWholeGroups } from './canvasGroupMoveActions'
 import { getDefaultCategoryForNodeKind, type GenerationCanvasNode, type NodeGroup, type TiptapDocJson } from '../model/generationCanvasTypes'
@@ -106,18 +106,20 @@ export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (s
       currentState.nodes,
       RENDERER_NODE_FACTORY_DEPS,
     ) as GenerationCanvasNode
-    const requested = input.position ?? visibleInsertionPoint(categoryId, nextNode) ?? { x: 120, y: 360 }
+    // 这一次落点只量一回：落点、可见区、舞台三处用同一份此刻的量。
+    const view = readCanvasView()
+    const requested = input.position ?? visibleInsertionPoint(categoryId, nextNode, view) ?? { x: 120, y: 360 }
     if (!input.position) nextNode.position = requested
     // 没给落点 = 调用方不关心具体位置：落在用户此刻看得见的地方（2026-09-25 拍板：新建尽量直接落在可见区，
     // 程序不再为了「露出」去挪画布）。画布从没挂载过（没有可见区）才退回固定原点。
     // exactPosition：调用方已算好成组紧凑布局（切图瓦片），信任原值、不避让——否则会被逐张推散。
     if (!(input.exactPosition && input.position)) {
       const size = occupiedSize(nextNode)
-      const area = visibleCanvasRect(categoryId)
+      const area = visibleCanvasRect(categoryId, view)
       const bounds = !input.position && input.select !== false
         ? visibleInsertionBounds(categoryId, nextNode, size, area)
         : { area, areaSize: undefined }
-      const stageArea = !input.position && input.select !== false ? stageCanvasRect(categoryId) : null
+      const stageArea = !input.position && input.select !== false ? stageCanvasRect(categoryId, view) : null
       nextNode.position = resolveInsertionPosition(input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area)
     }
     if (input.typeId) nextNode.typeId = input.typeId

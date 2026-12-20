@@ -311,6 +311,22 @@
       "modeId": "first"
     }
   },
+  "seedance-2-6-apimart/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2-6",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "seedance-2-6-apimart/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2-6",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
   "seedance-2.5-runway/kie": {
     "image": {},
     "video": {
@@ -687,6 +703,22 @@
       "modeId": "i2v"
     }
   },
+  "kling-v4.5-preview/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "kling-v4.5-preview",
+      "modelVendor": "kie",
+      "modeId": "i2v"
+    }
+  },
+  "kling-v4.5-preview/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "kling-v4.5-preview",
+      "modelVendor": "apimart",
+      "modeId": "i2v"
+    }
+  },
   "grok-imagine-video-1.5-official/kie": {
     "image": {},
     "video": {
@@ -939,6 +971,118 @@
     "image": {},
     "video": {
       "modelKey": "happywan-prime",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "minimax-h3-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "minimax-h3-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "minimax-h3-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "minimax-h3-metaso",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "minimax-h3-regeneration-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "minimax-h3-regeneration-metaso",
+      "modelVendor": "kie",
+      "modeId": "source_task"
+    }
+  },
+  "minimax-h3-regeneration-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "minimax-h3-regeneration-metaso",
+      "modelVendor": "apimart",
+      "modeId": "source_task"
+    }
+  },
+  "happywan-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "happywan-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "happywan-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "happywan-metaso",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-mini-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-mini-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-mini-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-mini-metaso",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-fast-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-fast-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-fast-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-fast-metaso",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.0-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.0-metaso",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.5-metaso/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.5-metaso",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "seedance-2.5-metaso/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "seedance-2.5-metaso",
       "modelVendor": "apimart",
       "modeId": "first"
     }
@@ -2204,6 +2348,24 @@
       "modelKey": "google/imagen4-ultra",
       "modelVendor": "apimart",
       "modeId": "t2i"
+    },
+    "video": {}
+  },
+  "minimax-h3-image-metaso/kie": {
+    "image": {
+      "modelKey": "MiniMax-H3-Image",
+      "modelVendor": "kie",
+      "modeId": "t2i",
+      "refModeId": "edit"
+    },
+    "video": {}
+  },
+  "minimax-h3-image-metaso/apimart": {
+    "image": {
+      "modelKey": "MiniMax-H3-Image",
+      "modelVendor": "apimart",
+      "modeId": "t2i",
+      "refModeId": "edit"
     },
     "video": {}
   },

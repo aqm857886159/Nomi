@@ -1,0 +1,360 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-walk-evidence-own-flag-read",
+  "problem_type": "Nightly walkthrough parses its own evidence-directory flag instead of using the shared allocator",
+  "symptom": "In nightly run 49820308325, tests/ux/agent-errorbar-failure-table.walk.mjs failed at startup with the assertion '--out 要仓库外的绝对路径' because the nightly runner invokes every walkthrough without arguments.",
+  "direct_cause": "tests/ux/agent-errorbar-failure-table.walk.mjs:24-25 reduced process.argv into an args map, asserted args.out was present and absolute, then used it as the evidence directory, so an argument-free launch could not start.",
+  "class_root": "Each walkthrough is a standalone Node entry that can read process.argv itself. The 2026-11-24 migration moved seven walkthroughs to tests/ux/_walkEvidence.mjs walkEvidenceDir but added no check, so new walkthroughs kept copying private --out parsing with their own defaults, grammar, and missing-value behavior.",
+  "affected_population": [
+    "Nightly Linux batches that launch every selected walkthrough without arguments",
+    "Maintainers running the eight migrated walkthroughs locally without --out"
+  ],
+  "scope_paths": [
+    "eslint.config.mjs",
+    "scripts/nightly-walk-selection.node-test.mjs",
+    "tests/ux/_walkEvidence.mjs",
+    "tests/ux/_paidRehearsalBatch.mjs",
+    "tests/ux/agent-errorbar-failure-table.walk.mjs",
+    "tests/ux/failure-actions-one-table.walk.mjs",
+    "tests/ux/layer-split.walk.mjs",
+    "tests/ux/ui-fake-vendor.walk.mjs",
+    "tests/ux/vendor-rejected-honest-reason.walk.mjs",
+    "tests/ux/icons-f1.walk.mjs",
+    "tests/ux/storyboard-prompt-reentry.walk.mjs",
+    "tests/ux/director-layer-in-page.walk.mjs",
+    "tests/ux/remove-node-lock.walk.mjs",
+    "tests/ux/generation-scope-old-project.walk.mjs",
+    "tests/ux/verify-features.walk.mjs"
+  ],
+  "entry_points": [
+    "Direct walkthrough startup via node tests/ux/<name>.walk.mjs",
+    "Nightly batch loop in .github/workflows/nightly-walkthroughs.yml that runs each inventory entry without arguments"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://nodejs.org/api/util.html#utilparseargsconfig",
+      "checked_at": "2026-12-17",
+      "purpose": "walkEvidenceDir now reads --out with util.parseArgs (strict: false, allowPositionals: true), which accepts both '--out x' and '--out=x', keeps the last of repeated options, and leaves the walkthrough's other flags alone."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://eslint.org/docs/latest/rules/no-restricted-syntax",
+      "checked_at": "2026-12-17",
+      "purpose": "The gate is ESLint's built-in no-restricted-syntax rule registered under its own plugin id, so no hand-written scanner is needed."
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://eslint.org/docs/latest/extend/selectors",
+      "checked_at": "2026-12-17",
+      "purpose": "Attribute, regex and child selectors used to match '--out' literals, template parts, regex literals and the name-shaped reads (args.out, option('out'), a parseArgs option named out)."
+    }
+  ],
+  "detected_by": "ci",
+  "recurrence_check_on": "2026-12-31",
+  "invariants": [
+    "The literal command-line spelling of the evidence flag and its parsing each have one owner, tests/ux/_walkEvidence.mjs. Walkthroughs and tests/ux helper files read the evidence directory only through walkEvidenceDir and hand it to a driver or child process only through ...walkEvidenceArgs(dir).",
+    "Within that lint scope no file spells '--out' or '--out=' in a string, template or regex literal, declares a parseArgs option named out, or reads .out or option('out') from an argument object with a conventional name. node-json-bench instruments registered in tests/perf/scenarios are exempt because their --out is the benchmark result file."
+  ],
+  "invariant_owner_layer": {
+    "layer": "tests/ux/_walkEvidence.mjs",
+    "tests": [
+      "scripts/nightly-walk-selection.node-test.mjs"
+    ]
+  },
+  "context": {
+    "kind": "not-context-related"
+  },
+  "doors": [
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-selection.node-test.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/_paidRehearsalBatch.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/agent-errorbar-failure-table.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/archetype-batch1-samples.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/control-hierarchy-u2.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/director-layer-in-page.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/failure-actions-one-table.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/generation-idle.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/generation-lock-exit-interrupted.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/generation-scope-old-project.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/icons-f1.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/layer-split.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/preview-control-scope.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/relay-capability-projection.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/remove-node-lock.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/storyboard-prompt-reentry.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/ui-fake-vendor.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/vendor-rejected-honest-reason.walk.mjs",
+      "symbol": "walkEvidenceDir"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/nightly-walk-selection.node-test.mjs",
+      "symbol": "walkEvidenceArgs"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/failure-actions-one-table.walk.mjs",
+      "symbol": "walkEvidenceArgs"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/generation-scope-old-project.walk.mjs",
+      "symbol": "walkEvidenceArgs"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/layer-split.walk.mjs",
+      "symbol": "walkEvidenceArgs"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/remove-node-lock.walk.mjs",
+      "symbol": "walkEvidenceArgs"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/ui-fake-vendor.walk.mjs",
+      "symbol": "walkEvidenceArgs"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/vendor-rejected-honest-reason.walk.mjs",
+      "symbol": "walkEvidenceArgs"
+    },
+    {
+      "kind": "write",
+      "path": "tests/ux/verify-features.walk.mjs",
+      "symbol": "walkEvidenceArgs"
+    }
+  ],
+  "door_reduction": {
+    "before": 19,
+    "after": 26,
+    "why_not": "Before the fix 9 walkthroughs called the shared allocator and 10 places decided an evidence directory on their own (nine reads in eight walkthroughs and the paid rehearsal batch). After it every door goes through the one owner: 18 walkEvidenceDir calls (17 callers plus its unit test) and 8 walkEvidenceArgs hand-offs (7 walkthroughs plus the test). The count grows because hand-offs that used to spell '--out' by hand now call the owner; no door is a second parser."
+  },
+  "generality_proof": "The lint block covers every tests/ux/**/*.walk.mjs (a superset of the 445-entry nightly inventory) and every tests/ux/_*.mjs helper, so a new walkthrough or helper is judged the moment it is linted. The literal selectors are name-independent; the name-shaped selectors cover the conventional spellings found in the nine historical reads. The perf-instrument exemption is computed from the scenario registry when eslint.config.mjs loads, not hand-listed.",
+  "shared_boundaries": [
+    {
+      "path": "tests/ux/_walkEvidence.mjs",
+      "symbol": "walkEvidenceDir",
+      "responsibility": "Read --out with util.parseArgs (both spellings, last one wins, missing value stops) or allocate a fresh retained temporary directory, so an argument-free walkthrough always has evidence storage."
+    },
+    {
+      "path": "tests/ux/_walkEvidence.mjs",
+      "symbol": "walkEvidenceArgs",
+      "responsibility": "The only place that spells the evidence flag on a command line; walkthroughs spread it to hand their directory to a driver or child process."
+    },
+    {
+      "path": "eslint.config.mjs",
+      "symbol": "walkEvidenceFlagSelectors",
+      "responsibility": "Static gate: ESLint built-in no-restricted-syntax under the walk-evidence-flag plugin id rejects --out literals and conventional --out reads in walkthroughs and tests/ux helpers, exempting the owner and registered perf instruments."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "tests/ux/agent-errorbar-failure-table.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Lines 24-25 read args.out and asserted it was present. They now call walkEvidenceDir({ absolute: true, checkouts: [ROOT] })."
+    },
+    {
+      "path": "tests/ux/failure-actions-one-table.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 23 read parseDriverArgs(...).out. The directory now comes from walkEvidenceDir and is forwarded to the driver parser as the last --out."
+    },
+    {
+      "path": "tests/ux/layer-split.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 20 read options.out from parseDriverArgs. The directory is now allocated by walkEvidenceDir and forwarded."
+    },
+    {
+      "path": "tests/ux/ui-fake-vendor.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 16 read options.out from parseDriverArgs. The directory is now allocated by walkEvidenceDir and forwarded."
+    },
+    {
+      "path": "tests/ux/vendor-rejected-honest-reason.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 19 read options.out from parseDriverArgs. The directory is now allocated by walkEvidenceDir and forwarded."
+    },
+    {
+      "path": "tests/ux/icons-f1.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 30 called a local arg('--out') reader whose default was deleted at exit. It now calls walkEvidenceDir()."
+    },
+    {
+      "path": "tests/ux/storyboard-prompt-reentry.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 46 called a local argValues('--out') reader and skipped screenshots without it. It now calls walkEvidenceDir()."
+    },
+    {
+      "path": "tests/ux/director-layer-in-page.walk.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 47 read option('out') with an in-checkout default under tests/ux/shots that was wiped first. It now calls walkEvidenceDir()."
+    },
+    {
+      "path": "tests/ux/_paidRehearsalBatch.mjs",
+      "entry_point": "walkEvidenceDir",
+      "disposition": "enforced",
+      "evidence": "Line 54 read its batch directory with option('--out'). The nightly workflow runs it with '--out nightly-walks/paid-rehearsal'. It now calls walkEvidenceDir with its old in-checkout default as configured, so the relative nightly path and the default resolve exactly as before."
+    },
+    {
+      "path": "tests/ux/t6a-model-settings.walk.mjs",
+      "entry_point": "--out result file",
+      "disposition": "not-affected",
+      "evidence": "Registered as a node-json-bench --instrument in tests/perf/scenarios. Its --out is the benchmark result file required by scripts/perf-scenarios-drivers.mjs, not an evidence directory, and the exemption is derived from that registry."
+    },
+    {
+      "path": "tests/ux/remove-node-lock.walk.mjs",
+      "entry_point": "walkEvidenceArgs",
+      "disposition": "enforced",
+      "evidence": "Already allocated with walkEvidenceDir; its hand-off to the driver spelled '--out' and now uses walkEvidenceArgs."
+    },
+    {
+      "path": "tests/ux/generation-scope-old-project.walk.mjs",
+      "entry_point": "walkEvidenceArgs",
+      "disposition": "enforced",
+      "evidence": "Already allocated with walkEvidenceDir; its hand-off to the driver spelled '--out' and now uses walkEvidenceArgs."
+    },
+    {
+      "path": "tests/ux/verify-features.walk.mjs",
+      "entry_point": "walkEvidenceArgs",
+      "disposition": "enforced",
+      "evidence": "Its evidence directory comes from the driver's defaultEvidenceDir; the hand-off to ui.mjs up spelled '--out' and now uses walkEvidenceArgs, still ahead of the user's own arguments so a user --out keeps winning at the driver."
+    }
+  ],
+  "recurrence_of": "2026-11-24-nightly-walk-prerequisites",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The 2026-11-24 contract centralized allocation for seven walkthroughs, but nothing stopped a new walkthrough from parsing --out on its own. Agent-errorbar-failure-table, added 2026-12-16, repeated the pattern and failed the next nightly run.",
+    "same_class_scan": [
+      "Linted the origin/main tree at 6095c4c2e (656 files: every tests/ux/**/*.walk.mjs and tests/ux/_*.mjs) with this branch's eslint.config.mjs: 21 errors in 12 files. All nine historical reads are red: agent-errorbar-failure-table:24,25 args.out; director-layer-in-page:47 option('out'); failure-actions-one-table:23, layer-split:20, ui-fake-vendor:16, vendor-rejected-honest-reason:19 options.out; icons-f1:30 arg('--out'); storyboard-prompt-reentry:46 argValues('--out'). The rest are hand-written '--out' hand-offs and _paidRehearsalBatch.mjs:54. After migration the same 656 files report 0.",
+      "Measured a looser MemberExpression[property.name='out'] selector on top of the real eslint.config.mjs: 22 hits in 8 walkthroughs, all with other meanings (clip in/out points, overflow lists, parity-fixture output folders, a check of the driver's state file), so the conventional argument-object names were kept instead.",
+      "node scripts/door-map.mjs walkEvidenceDir and walkEvidenceArgs --roots=scripts,tests/ux --include-tests listed the doors recorded above."
+    ]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "Walkthroughs are about 500 independent Node entry scripts that can always read the global process.argv, so a private --out read cannot be made unwritable without launching every walkthrough through one runner that injects parsed arguments. What this change does instead: the literal spelling and the parser each have exactly one owner (walkEvidenceArgs, walkEvidenceDir), and ESLint blocks every other spelling inside walkthroughs and their helpers. It is a lint gate, not impossible by construction: a read through an unconventional variable name slips past it, and the backstop is the nightly argument-free run itself, which keeps failure screenshots.",
+    "enforcement_path": "eslint.config.mjs",
+    "invariant": "Inside tests/ux/**/*.walk.mjs and tests/ux/_*.mjs (except the owner and registered perf instruments) nobody reads or spells --out; the evidence directory comes from walkEvidenceDir and is handed on with walkEvidenceArgs.",
+    "failure_mode": "lint:ci and lint:changed report walk-evidence-flag/no-restricted-syntax (error) at each offending line, pointing to walkEvidenceDir and walkEvidenceArgs. scripts/nightly-walk-selection.node-test.mjs runs the real config on the historical shapes and on the allowed ones.",
+    "exception_policy": "none",
+    "strategy": "Delete the hand-written AST scanner. Gate with ESLint's built-in no-restricted-syntax under its own plugin id, scoped by files to walkthroughs and tests/ux helpers, with ignores for the owner file and the perf instruments computed from tests/perf/scenarios. Give hand-offs a helper so the literal is never needed, and read the flag with util.parseArgs.",
+    "artifacts": [
+      "eslint.config.mjs",
+      "tests/ux/_walkEvidence.mjs",
+      "scripts/nightly-walk-selection.node-test.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/nightly-walk-selection.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/nightly-walk-selection.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "tests/ux/agent-errorbar-failure-table.walk.mjs",
+      "tests/ux/failure-actions-one-table.walk.mjs",
+      "tests/ux/layer-split.walk.mjs",
+      "tests/ux/ui-fake-vendor.walk.mjs",
+      "tests/ux/vendor-rejected-honest-reason.walk.mjs",
+      "tests/ux/icons-f1.walk.mjs",
+      "tests/ux/storyboard-prompt-reentry.walk.mjs",
+      "tests/ux/director-layer-in-page.walk.mjs",
+      "tests/ux/_paidRehearsalBatch.mjs"
+    ],
+    "rationale": "Each private --out parser and default (args.out assertion, options.out, arg/argValues/option readers, the in-checkout tests/ux/shots default, the paid batch's option('--out')) and the hand-written AST gate from the first round are deleted in this diff, with no fallback."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses ESLint's built-in no-restricted-syntax rule (already a dependency) and Node's util.parseArgs. The typescript-based scanner from the first round is deleted. No dependency changes.",
+    "exit_criteria": []
+  },
+  "migration": "Explicit --out keeps working for every migrated script, and both '--out <dir>' and '--out=<dir>' are honored now (director-layer-in-page used to take only the '=' form). Repeated --out keeps the last one, like the driver parser. A bare '--out', '--out=' or '--out' followed by another flag stops with '--out requires a directory'. Without --out, evidence lands in a fresh retained temporary directory instead of failing (agent-errorbar-failure-table), being discarded (icons-f1), being skipped (storyboard-prompt-reentry) or being written into the checkout (director-layer-in-page). The paid rehearsal batch keeps its in-checkout default and the nightly relative path. No production data is involved.",
+  "residual_risks": [
+    "The name-shaped selectors guess conventional names (args, argv, flags, opts, options, values; arg, option, opt, flag, argValue, argValues). A read through another name, for example parsed.out, slips past lint. The backstop is the nightly argument-free run itself, and since the failure-screenshot collector landed a red run keeps its screenshots.",
+    "Files outside tests/ux/**/*.walk.mjs and tests/ux/_*.mjs (the driver CLI and its parser, fullcheck tools, perf scripts, tests) still spell --out for their own command lines; the one-owner claim holds only inside the lint scope.",
+    "Linux nightly replay of the migrated scripts is verified only by the next scheduled run; the paid rehearsal batch was not run (it is a paid-path script)."
+  ]
+}

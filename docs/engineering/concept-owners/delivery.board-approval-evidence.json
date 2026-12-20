@@ -1,0 +1,28 @@
+{
+  "name": "指定提交中每张拍板图的审批证据",
+  "subject": "delivery.board-approval-evidence",
+  "lifecycle": "delivery",
+  "authority_kind": "projection",
+  "trust_domain": "tooling",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/lib/prEvidenceInputs.mjs",
+    "symbol": "boardsAtHead"
+  },
+  "write_api": [
+    {
+      "path": "scripts/lib/prEvidenceInputs.mjs",
+      "symbol": "boardsAtHead"
+    },
+    {
+      "path": "scripts/lib/coordApprovals.mjs",
+      "symbol": "collectArtboardBlobs"
+    }
+  ],
+  "parity_test": "scripts/gates-evidence-approvals.node-test.mjs",
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "since": "2026-12-20",
+  "notes": "签发与核验共用 boardsAtHead 读取指定提交的清单。collectArtboardBlobs 收集每张板的源图、预览与静态依赖，共享画布只计该板直接认领的布局。"
+}

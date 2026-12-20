@@ -10,6 +10,7 @@ import { PROJECT_LEASE_ALGORITHM, PROJECT_LEASE_AUDIENCE, PROJECT_LEASE_VERSION,
 import { buildVideoModelCandidates } from "../shared/videoCapabilities";
 import { installModelNameSourceLookup } from "../shared/modelArchetypes";
 import type { ProjectBinding } from "../shared/projectBinding";
+import { toModelFacingToolSpec } from "../shared/agentCapabilities/modelFacingTools";
 import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations";
 import { toPublishedJsonSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 import { summarizeDraftedShotsForModel } from "../shared/agentLane/draftCanvasLanding";
@@ -29,6 +30,72 @@ import { createHttpFixture } from "../../tests/agent-runtime/httpFixture.mjs";
 import { cleanupTestTemp, makeTempDir } from "../../scripts/_test-temp.mjs";
 
 const INTERNAL_VERBS = VERB_DECLARATIONS.filter((verb) => (verb.profiles ?? ["internal", "mcp"]).includes("internal"));
+const STRICT_VERBS = [
+  "look_at_canvas", "read_script", "list_models", "check_job", "search_library", "write_script",
+  "make_artifact", "write_node_text", "undo", "export_video", "cancel_job", "save_skill", "start_model_setup", "ask_user",
+];
+const BLOCKED_KEYWORDS = [
+  "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "minLength", "maxLength",
+  "maxItems", "uniqueItems", "minContains", "maxContains", "minProperties", "maxProperties", "dependentRequired",
+];
+
+describe("strict compiler keyword intersection", () => {
+  it("leaves structural restrictions to pi-ai's strict converter", () => {
+    const structural = [
+      "$ref", "$defs", "definitions", "allOf", "oneOf", "patternProperties", "dependentSchemas", "dependencies",
+      "unevaluatedProperties", "propertyNames", "contains", "prefixItems", "not", "if", "then", "else",
+    ];
+    for (const key of structural) {
+      const schema = { type: "object", [key]: {} };
+      expect(hasStrictCompilerUnsupportedKeywords(schema), key).toBe(false);
+      expect(() => makeStrictJsonSchema(schema), key).toThrow(key);
+    }
+    for (const field of [
+      {}, { type: "object", additionalProperties: true }, { type: "object", additionalProperties: { type: "string" } },
+      { type: "array", items: [{ type: "string" }] }, { anyOf: [{ type: "array" }] }, { anyOf: [{ type: "object" }] },
+    ]) {
+      expect(() => makeStrictJsonSchema({ type: "object", properties: { field } })).toThrow();
+    }
+  });
+
+  it("accepts shared regexes and distinguishes escaped literals and class members from assertions", () => {
+    for (const pattern of [
+      "\\S", "[\\s\\S]", "^[a-zA-Z0-9][a-zA-Z0-9._-]*$", "^(\\d{1,3}\\w+\\s?.*)$",
+      "[\\b]", "[\\](?=)]", "\\\\b", "\\\\1", "\\(\\?=a\\)", "[(?=)]",
+    ]) expect(hasStrictCompilerUnsupportedKeywords({ pattern }), pattern).toBe(false);
+  });
+
+  it("rejects malformed patterns, backreferences, lookaround and word boundaries", () => {
+    for (const pattern of [
+      null, 1, "[", "\\1", "(a)\\1", "\\9", "(?<id>a)\\k<id>", "(?=a)", "(?!a)", "(?<=a)", "(?<!a)",
+      "\\b", "\\B", "\\\\\\b", "[\\b]\\B", "\\[(?=a)",
+    ]) expect(hasStrictCompilerUnsupportedKeywords({ pattern }), String(pattern)).toBe(true);
+  });
+
+  it("only accepts the nine common string formats and numeric minItems 0 or 1", () => {
+    for (const format of ["date-time", "time", "date", "duration", "email", "hostname", "ipv4", "ipv6", "uuid"]) {
+      expect(hasStrictCompilerUnsupportedKeywords({ format }), format).toBe(false);
+    }
+    for (const format of ["uri", "custom", "", 0, null, ["email"]]) {
+      expect(hasStrictCompilerUnsupportedKeywords({ format }), String(format)).toBe(true);
+    }
+    for (const minItems of [0, 1]) expect(hasStrictCompilerUnsupportedKeywords({ minItems })).toBe(false);
+    for (const minItems of [2, -1, "1", false, null]) expect(hasStrictCompilerUnsupportedKeywords({ minItems })).toBe(true);
+  });
+
+  it("checks nested schemas without interpreting property names as keywords", () => {
+    const fields = { format: { format: "uuid" }, pattern: { pattern: "\\S" }, minimum: { type: "number" } };
+    const nested = (schema: unknown) => ({ items: { anyOf: [{ properties: fields }, { properties: { format: schema } }] } });
+    expect(hasStrictCompilerUnsupportedKeywords(nested({ minItems: 1 }))).toBe(false);
+    expect(hasStrictCompilerUnsupportedKeywords(nested({ minimum: undefined, pattern: undefined, format: undefined, minItems: undefined }))).toBe(false);
+    for (const key of BLOCKED_KEYWORDS) {
+      expect(hasStrictCompilerUnsupportedKeywords(nested({ [key]: 0 })), key).toBe(true);
+    }
+    for (const schema of [{ pattern: "\\b" }, { format: "uri" }, { minItems: 2 }]) {
+      expect(hasStrictCompilerUnsupportedKeywords(nested(schema))).toBe(true);
+    }
+  });
+});
 
 installModelNameSourceLookup(() => undefined);
 setCatalogRowLookup(() => undefined);
@@ -713,19 +780,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
 
   it("createLaneTools 仅为纯严格语法子集工具开启 constrainedSampling，且第三方 openai-compatible 默认不强发 strict: true", async () => {
     const descriptors = INTERNAL_VERBS.map((verb) =>
-      bindLaneTool(
-        {
-          name: verb.name,
-          contractId: verb.contractId,
-          effect: verb.effect,
-          description: verb.describe.does,
-          schema: verb.schema,
-          examples: verb.examples,
-          execution: { timeoutMs: 5_000 },
-          ...(verb.prepareArguments ? { prepareArguments: verb.prepareArguments } : {}),
-        } as never,
-        async () => ({ ok: true, text: "ok" }),
-      ),
+      bindLaneTool(toModelFacingToolSpec(verb), async () => ({ ok: true, text: "ok" })),
     );
     const tools = createLaneTools(descriptors);
     const strictEnabled = tools.filter((t) =>
@@ -733,7 +788,7 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       && t.constrainedSampling !== null
       && t.constrainedSampling.type === "json_schema",
     );
-    expect(strictEnabled.length).toBeGreaterThanOrEqual(10);
+    expect(strictEnabled.map(tool => tool.name)).toEqual(STRICT_VERBS);
     for (const tool of tools) {
       let canStrict = !hasStrictCompilerUnsupportedKeywords(tool.parameters);
       if (canStrict) {
@@ -745,7 +800,8 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
           strict: "prefer",
         });
         const strictSchemaJson = JSON.stringify(makeStrictJsonSchema(tool.parameters as never));
-        expect(strictSchemaJson).not.toMatch(/"(minimum|maximum|exclusiveMinimum|exclusiveMaximum|minItems|maxItems|pattern|minLength|maxLength)"/);
+        for (const key of BLOCKED_KEYWORDS) expect(strictSchemaJson).not.toContain('"' + key + '":');
+        expect(strictSchemaJson).not.toMatch(/"minItems":(?![01][,}])/);
       } else {
         expect(tool.constrainedSampling, `${tool.name} should disable constrainedSampling when schema has open records or value bounds`).toBe(false);
       }
@@ -762,9 +818,10 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
     });
     expect((relayDescriptor.compat as Record<string, unknown> | undefined)?.supportsStrictMode).toBe(false);
 
-    const server = await createHttpFixture([{ type: "text", text: "done" }, { type: "text", text: "done" }]);
+    const server = await createHttpFixture(Array.from({ length: 3 }, () => ({ type: "text" as const, text: "done" })));
     const tempDir1 = makeTempDir("nomi-strict-relay-");
     const tempDir2 = makeTempDir("nomi-strict-declared-");
+    const responsesDir = makeTempDir("nomi-strict-responses-");
     try {
       const relayLane = await openLane({
         fetch: globalThis.fetch,
@@ -802,10 +859,40 @@ describe("Slice 3 · Schema 防呆瘦身 + 工具说明与 Schema 一致性锁 +
       for (const wt of strictWireTools) {
         expect(hasStrictCompilerUnsupportedKeywords(wt.function.parameters)).toBe(false);
       }
+
+      // Responses uses top-level function fields. Compare every pattern with its published value, including nested options.
+      const responsesLane = await openLane({
+        fetch: globalThis.fetch,
+        projectDir: responsesDir,
+        model: {
+          kind: "openai-responses", providerId: "official", modelId: "strict-model", baseURL: server.baseURL,
+          authType: "api-key", apiKey: "fixture", compat: { supportsStrictMode: true },
+        },
+        systemPrompt: "Test",
+        tools: descriptors,
+      });
+      try {
+        await responsesLane.execute({ kind: "prompt", text: "hi" });
+      } finally {
+        await responsesLane.close();
+      }
+      expect(server.requests).toHaveLength(3);
+      const request = server.requests[2]!;
+      expect(request).toMatchObject({ method: "POST", path: "/v1/responses" });
+      const responses = request.body.tools as Array<{ name: string; strict?: boolean; parameters: unknown }>;
+      expect(responses.filter(t => t.strict === true).map(t => t.name)).toEqual(STRICT_VERBS);
+      for (const tool of strictEnabled) {
+        const wire = responses.find(t => t.name === tool.name)!;
+        expect(wire.parameters, tool.name).toStrictEqual(makeStrictJsonSchema(tool.parameters));
+        if (tool.name !== "look_at_canvas" && tool.name !== "read_script") {
+          expect(JSON.stringify(wire.parameters), tool.name).toContain('"pattern":');
+        }
+      }
     } finally {
       await server.close();
       cleanupTestTemp(tempDir1);
       cleanupTestTemp(tempDir2);
+      cleanupTestTemp(responsesDir);
     }
   });
 });

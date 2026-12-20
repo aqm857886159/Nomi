@@ -1,4 +1,5 @@
 import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { getViewportForBounds, type Viewport } from '@xyflow/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } from '../components/canvasNodeLevelOfDetail'
@@ -43,7 +44,6 @@ vi.mock('./selectionComposerViewport', async (importOriginal) => {
   }
 })
 const mount = useSelectionComposerPan
-const mountFit = useCanvasEditingFit
 afterEach(() => {
   viewportMockState.useRealHelpers = false
   vi.mocked(fitEditingBounds).mockClear()
@@ -137,12 +137,19 @@ const imageNode = {
 const stage = { left: 0, top: 0, width: 1280, height: 933, right: 1280, bottom: 933 }
 const dockTop = 845
 
+function renderFit(props: Parameters<typeof useCanvasEditingFit>[0]) {
+  let fitView!: ReturnType<typeof useCanvasEditingFit>
+  function Probe() {
+    fitView = useCanvasEditingFit(props)
+    return null
+  }
+  renderToStaticMarkup(React.createElement(Probe))
+  return fitView
+}
+
 function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLeft?: number) {
   viewportMockState.useRealHelpers = true
   vi.stubGlobal('CSS', { escape: (value: string) => value })
-  vi.spyOn(React, 'useRef').mockImplementation(current => ({ current }))
-  vi.spyOn(React, 'useCallback').mockImplementation(cb => cb)
-  vi.spyOn(React, 'useEffect').mockImplementation(() => undefined)
   const dock = {
     dataset: { canvasBottomDock: '' },
     getBoundingClientRect: () => ({ ...stage, top: dockTop, height: stage.bottom - dockTop }),
@@ -165,7 +172,7 @@ function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLef
     querySelectorAll: () => [],
   } as unknown as HTMLDivElement
   useGenerationCanvasStore.setState({ nodes, edges: [], selectedNodeIds })
-  const fitView = mountFit({
+  const fitView = renderFit({
     hostRef: { current: host },
     nodes,
     nodeById: new Map(nodes.map(node => [node.id, node])),
@@ -190,19 +197,53 @@ const largeNodes = [
   { ...imageNode, id: 'bottom-right', position: { x: 3540, y: 2340 } },
 ]
 
-it('uses full-stage 0.12 padding for unselected manual fit and editing bounds on open', () => {
+/** 全览 = 在现量空地里按留白 0.12 框住内容（getViewportForBounds 算的是空地自己的坐标，再平移到空地所在处）。 */
+function overviewIn(view: ReturnType<typeof editingView>, bounds: typeof largeBounds) {
+  const inView = getViewportForBounds(bounds, view.width, view.height, 0.2, 1, fitPaddingFromRatio(0.12))
+  return { x: inView.x + view.left, y: inView.y + view.top, zoom: inView.zoom }
+}
+
+it('caps Fit View at 100% for a single unselected node in overview', () => {
+  const bounds = { ...imageNode.position, ...imageNode.size }
+  vi.spyOn(flowMock, 'getNodesBounds').mockReturnValue(bounds)
+  const { fitView, host } = setupFit([imageNode], [])
+  fitView(false, false)
+
+  expect(fitEditingBounds).not.toHaveBeenCalled()
+  const { zoom } = flowMock.setViewport.mock.calls[0]![0] as Viewport
+  expect(zoom).toBeLessThanOrEqual(1)
+  expect(flowMock.setViewport).toHaveBeenCalledExactlyOnceWith(overviewIn(editingView(host), bounds), { duration: 0 })
+})
+
+it('frames unselected manual fit with 0.12 padding inside the free view, and uses editing bounds on open', () => {
   const { fitView, host } = setupFit(largeNodes, [])
   fitView(false, false)
   expect(fitEditingBounds).not.toHaveBeenCalled()
-  expect(flowMock.setViewport).toHaveBeenCalledWith(
-    getViewportForBounds(largeBounds, stage.width, stage.height, 0.2, 3, fitPaddingFromRatio(0.12)),
-    { duration: 0 },
-  )
+  const view = editingView(host)
+  expect(flowMock.setViewport).toHaveBeenCalledWith(overviewIn(view, largeBounds), { duration: 0 })
 
   fitView(false, true)
   expect(fitEditingBounds).toHaveBeenCalledExactlyOnceWith(largeBounds, editingView(host), null)
   expect(flowMock.setViewport).toHaveBeenCalledTimes(2)
   expect(flowMock.setViewport).toHaveBeenLastCalledWith(vi.mocked(fitEditingBounds).mock.results[0]!.value, { duration: 0 })
+})
+
+it('keeps every unselected card above the bottom dock and clear of the floating Agent window on manual fit', () => {
+  // 12-17：三张竖排编组的卡不选中点「适应」，全览按整块舞台算，最下面那张压到底部停靠条下面。
+  // 判据只用舞台、停靠条、浮窗这三个矩形，不经过 editingView。
+  const bounds = { x: 400, y: 60, width: 420, height: 1460 }
+  vi.spyOn(flowMock, 'getNodesBounds').mockReturnValue(bounds)
+  const column = [0, 1, 2].map((index) => ({ ...imageNode, id: `card-${index}`, position: { x: 400, y: 120 + index * 460 } }))
+  for (const agentLeft of [undefined, 900]) {
+    flowMock.setViewport.mockClear()
+    const { fitView } = setupFit(column, [], agentLeft)
+    fitView(false, false)
+    const { x, y, zoom } = flowMock.setViewport.mock.calls[0]![0] as Viewport
+    expect(y + (bounds.y + bounds.height) * zoom).toBeLessThanOrEqual(dockTop)
+    expect(y + bounds.y * zoom).toBeGreaterThanOrEqual(stage.top)
+    expect(x + bounds.x * zoom).toBeGreaterThanOrEqual(stage.left)
+    expect(x + (bounds.x + bounds.width) * zoom).toBeLessThanOrEqual(agentLeft ?? stage.right)
+  }
 })
 
 it('fits a single selected image and its composer above the bottom dock on manual fit', () => {
@@ -230,7 +271,7 @@ it('fits a readable multi-node cluster and its selected composer above the botto
   const first = { ...imageNode, id: 'top-left', position: { x: 80, y: 80 } }
   const selected = { ...imageNode, position: { x: 640, y: 140 } }
   const { fitView, host } = setupFit([first, selected], [selected.id])
-  const overview = getViewportForBounds(bounds, stage.width, stage.height, 0.2, 3, fitPaddingFromRatio(0.12))
+  const overview = overviewIn(editingView(host), bounds)
   expect(overview.zoom).toBeGreaterThanOrEqual(LIGHTWEIGHT_NODE_ZOOM_THRESHOLD)
   fitView(false, false)
 
@@ -267,7 +308,7 @@ it('keeps the zoomed-out 0.12 overview even when the top-left editor fits with t
   const editor = selectedEditor(host, selected, flowMock.getViewport().zoom)
   expect(editor).not.toBeNull()
   expect(editingBoundsFitInView(bounds, view, editor)).toBe(true)
-  const overview = getViewportForBounds(bounds, stage.width, stage.height, 0.2, 3, fitPaddingFromRatio(0.12))
+  const overview = overviewIn(view, bounds)
   expect(overview.zoom).toBeLessThan(LIGHTWEIGHT_NODE_ZOOM_THRESHOLD)
 
   fitView(false, false)

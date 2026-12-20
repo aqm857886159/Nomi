@@ -14,7 +14,9 @@ function assertLauncherAcquisitionBoundary(file: string, source: string) {
     expect(source, file).not.toMatch(/fs\.writeFileSync\s*\(\s*instancePath\(/)
     return
   }
-  expect(source, file).toContain('runWithLiveInstance(')
+  // 转发口只在真调用时冷启（桥的 offline.boot → ensureLiveInstance），「能证明没写出去才冷启后重发」由桥按
+  // outboundRequestWasNeverWritten 判（docs/plan/2026-12-17-mcp-session-home.md）；stdio 启动器每次转发都走 runWithLiveInstance。
+  expect(source, file).toContain(file === 'mcpHttpForwarder.ts' ? 'ensureLiveInstance(' : 'runWithLiveInstance(')
   expect(source, file).not.toContain('isConnectionRefused(')
   expect(source, file).not.toMatch(/\battempt\s*>\s*0\b/)
 }
@@ -81,6 +83,32 @@ describe('shared MCP loopback RPC call (both launchers go through it)', () => {
     await callMcpLoopbackRpc({ ...base, fetchImpl: capturingFetch(viaApp) })
     const strip = (entry: { url: string; init: RequestInit }) => ({ url: entry.url, headers: entry.init.headers, body: entry.init.body, redirect: entry.init.redirect })
     expect(strip(viaNative[0])).toEqual(strip(viaApp[0]))
+  })
+
+  it.each(['nomi_confirm_generation_gate', 'model.onboarding.remove'])('waits without an RPC deadline for %s but relays cancellation', async method => {
+    const identity = connection()
+    const controller = new AbortController()
+    const reason = new Error('caller left')
+    const timeout = vi.spyOn(globalThis, 'setTimeout')
+    vi.stubEnv('NOMI_RPC_TIMEOUT_MS', '17319')
+    try {
+      let forwarded: AbortSignal | null | undefined
+      const fetchImpl: typeof fetch = async (_url, init) => {
+        forwarded = init?.signal
+        expect(forwarded?.aborted).toBe(false)
+        controller.abort(reason)
+        throw forwarded?.reason
+      }
+      await expect(callMcpLoopbackRpc({
+        instance: { port: 4242, token: 'tok' }, clientProof: identity.proof, connection: identity.connection,
+        fetchImpl, method, params: {}, options: { signal: controller.signal },
+      })).rejects.toBe(reason)
+      expect(forwarded).toMatchObject({ aborted: true, reason })
+      expect(timeout).not.toHaveBeenCalledWith(expect.any(Function), 17319)
+    } finally {
+      timeout.mockRestore()
+      vi.unstubAllEnvs()
+    }
   })
 
   it('has one timeout message (zh) for both launchers', () => {

@@ -21,6 +21,7 @@ export function usePreviewVideoPlayheadSync(
     fps,
     playing,
     seekEpoch = 0,
+    preserveCurrentFrameOnPause,
     mediaClockRef,
     syncPlayback,
   }: {
@@ -30,13 +31,15 @@ export function usePreviewVideoPlayheadSync(
     fps: number
     playing: boolean
     seekEpoch?: number
+    preserveCurrentFrameOnPause?: boolean
     syncPlayback?: (media: HTMLMediaElement) => void
     mediaClockRef?: React.MutableRefObject<PreviewVideoMediaClockBridge>
   },
 ): void {
   const trackerRef = React.useRef(createMediaPlayheadSyncTracker())
 
-  React.useEffect(() => syncMediaElementPlayhead({
+  // 与舞台的时钟绑定和透明度更新在同一次绘制前完成暂停、定位和起播请求。
+  React.useLayoutEffect(() => syncMediaElementPlayhead({
     media: videoRef.current,
     clip: videoClip,
     mediaUrl: videoUrl,
@@ -44,8 +47,9 @@ export function usePreviewVideoPlayheadSync(
     fps,
     playing,
     seekEpoch,
+    preserveCurrentFrameOnPause,
     tracker: trackerRef.current,
     bridge: mediaClockRef?.current,
     syncPlayback,
-  }), [videoRef, fps, playheadFrame, videoClip, videoUrl, playing, seekEpoch, mediaClockRef, syncPlayback])
+  }), [videoRef, fps, playheadFrame, videoClip, videoUrl, playing, seekEpoch, preserveCurrentFrameOnPause, mediaClockRef, syncPlayback])
 }
