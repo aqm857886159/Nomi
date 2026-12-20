@@ -2139,10 +2139,11 @@
     },
     {
       "id": "update-reminder-state",
-      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出时安装的排空项与「有没有活」判忙、跨重启记忆（横幅 ✕、已更新卡、上次没装上）、发版说明摘要、显示用小钩子",
+      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出时安装的排空项与「有没有活」判忙、跨重启记忆（横幅 ✕、首次版本亮点、上次没装上）、版本亮点清单和旧发版说明摘要、显示用小钩子",
       "status": "justified",
       "paths": [
         "electron/shared/updateReminder.ts",
+        "electron/shared/releaseShowcase.ts",
         "electron/shared/releaseNotesDigest.ts",
         "electron/update/updateHub.ts",
         "electron/update/installOnQuit.ts",
@@ -2178,7 +2179,7 @@
           "source": "docs/plan/2026-10-08-update-reminder.md"
         }
       ],
-      "whyNotIntegrated": "Domain constraint: 「有没有活」要按镜头 / 制作流程 Run / 导出 / 画布排队节点这些 Nomi 独有的在途工作判断，不能打断用户按镜头付费的生成；退出时安装必须挂在 Nomi 的退出唯一 owner 上。横幅 ✕ 记忆、已更新卡、跨进程待装记录是产品层的提醒记忆，electron-updater 没有这些能力（见 alternativesChecked 首条），所以才自写；更新检查、下载、安装、缓存校验本身没有自写。",
+      "whyNotIntegrated": "Domain constraint: 「有没有活」要按镜头 / 制作流程 Run / 导出 / 画布排队节点这些 Nomi 独有的在途工作判断，不能打断用户按镜头付费的生成；退出时安装必须挂在 Nomi 的退出唯一 owner 上。横幅 ✕ 记忆、首次版本亮点、跨进程待装记录是产品层的提醒记忆，electron-updater 没有这些能力（见 alternativesChecked 首条），所以才自写；更新检查、下载、安装、缓存校验本身没有自写。",
       "revisitWhen": "electron-updater 提供按外部在途工作阻止安装的钩子，或 Nomi 的在途工作判断收敛成单一服务后，重新评估 updateBusyGate 与 installOnQuit。"
     },
     {

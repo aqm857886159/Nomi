@@ -1,0 +1,188 @@
+{
+  "board": "ReleaseShowcase",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "指定实现，尚未验图",
+    "quote": "Add a Design Lab preview state under `src/devlab/designLab/` if straightforward",
+    "date": "2026-12-21",
+    "canvas": "Design Lab / update-reminder / release-showcase-{zh,en}-{light,dark}"
+  },
+  "designIntent": "创作者在更新前判断收益和重启时机，升级后立即试用，任何时候可在关于重看。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "absent": "公开更新日志可见版本和图片，没有可核对的桌面应用内升级前后弹窗截图。",
+      "product": "Raycast",
+      "url": "https://www.raycast.com/changelog",
+      "takeaway": "版本、图片和可执行的命令放在一起",
+      "decisionImpact": "已安装版本提供直达动作",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmarked against Linear, Raycast, Arc, Cursor, and Figma"
+      }
+    },
+    {
+      "product": "Linear",
+      "url": "https://linear.app/changelog",
+      "takeaway": "按重要变化组织内容",
+      "decisionImpact": "主图优先，改进列表折叠",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmarked against Linear, Raycast, Arc, Cursor, and Figma"
+      }
+    },
+    {
+      "product": "Arc",
+      "url": "https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes",
+      "takeaway": "按平台和版本回查",
+      "decisionImpact": "保留完整说明和平台判断",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmarked against Linear, Raycast, Arc, Cursor, and Figma"
+      }
+    },
+    {
+      "product": "Cursor",
+      "url": "https://cursor.com/changelog",
+      "takeaway": "用工作场景解释变化",
+      "decisionImpact": "在主图上方用两句讲清创作收益",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmarked against Linear, Raycast, Arc, Cursor, and Figma"
+      }
+    },
+    {
+      "product": "Figma",
+      "url": "https://www.figma.com/release-notes/",
+      "takeaway": "发布项能打开深入说明",
+      "decisionImpact": "手册入口沿用应用内已有路由",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmarked against Linear, Raycast, Arc, Cursor, and Figma"
+      }
+    }
+  ],
+  "components": [
+    "src/ui/app-shell/ReleaseShowcaseView.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "更新前与下载时",
+      "board": "ReleaseShowcase",
+      "element": "release.footer",
+      "files": [
+        "src/ui/app-shell/UpdateDialog.tsx"
+      ]
+    },
+    {
+      "place": "首次打开和关于重看",
+      "board": "ReleaseShowcase",
+      "element": "release.content",
+      "files": [
+        "src/ui/app-shell/WhatsNewDialog.tsx"
+      ]
+    },
+    {
+      "place": "设计实验室",
+      "board": "ReleaseShowcase",
+      "element": "release.content",
+      "files": [
+        "src/devlab/designLab/updateReminder/updateReminderLabKit.tsx"
+      ]
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "后台检查不打断、用户确认后下载，任务进行中不可立即重启",
+      "source": "docs/plan/2026-10-08-update-reminder.md",
+      "stillValid": "沿用。只替换一次性的升级完成横幅，保留主进程的版本记录和安装判断。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "更新下载与安装",
+      "before": "更新弹窗",
+      "after": "release.footer",
+      "placement": "direct",
+      "ifRemoved": "创作者不能选择何时更新"
+    },
+    {
+      "function": "更新后查看跨版本摘要和数据反馈修复",
+      "before": "项目库一次性横幅",
+      "after": "release.content",
+      "placement": "direct",
+      "ifRemoved": "升级后找不到新操作和反馈修复条目"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "主图与双列亮点",
+      "max": "主图加四张亮点，最小窗口 700×720",
+      "source": "electron/shared/releaseShowcase.ts 和 electron/shared/mainWindowSize.json",
+      "layout": "固定比例完整展示，文字换行。中间滚动，底栏独立保留。",
+      "board": "ReleaseShowcase",
+      "element": "release.content"
+    }
+  ],
+  "elements": [
+    {
+      "id": "release.pill",
+      "label": "未读点与悬停收益",
+      "component": "src/ui/app-shell/UpdatePill.tsx",
+      "anchor": "未定",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "hover",
+        "loading"
+      ]
+    },
+    {
+      "id": "release.content",
+      "label": "主图、放大、键盘、改进和反馈",
+      "component": "src/ui/app-shell/ReleaseShowcaseView.tsx",
+      "anchor": "未定",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "max-count",
+        "long-text",
+        "empty",
+        "error",
+        "selected"
+      ]
+    },
+    {
+      "id": "release.footer",
+      "label": "安装、大小、进度、稍后提醒和重启保护",
+      "component": "src/ui/app-shell/UpdateDialog.tsx",
+      "anchor": "未定",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "loading",
+        "disabled",
+        "error"
+      ]
+    },
+    {
+      "id": "release.about",
+      "label": "重看当前版",
+      "component": "src/workbench/settings/AboutSection.tsx",
+      "anchor": "未定",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ]
+    }
+  ]
+}
