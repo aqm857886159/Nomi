@@ -25,7 +25,9 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
   // 此前这里的 <video> 连 onError 都没有：点开大图播不了 = 纯黑 + 零提示，用户无从判断也无从修。
   const heal = useVideoPlaybackHeal({ rawUrl: url })
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null)
-  // 翻页回调每次渲染都是新的：放进 ref，不让挂遮罩 / 还焦点的那个 effect 跟着重跑。
+  // 关闭与翻页回调每次渲染都是新的：放进 ref，不让挂遮罩 / 监听 / 还焦点的那个 effect 跟着重跑。
+  const onCloseRef = React.useRef(onClose)
+  onCloseRef.current = onClose
   const stepRef = React.useRef(onStep)
   stepRef.current = onStep
   const canvasViewport =
@@ -46,8 +48,11 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (!canvasLayerMayHandleInput(isTopLayer)) return
-      if (event.key === 'Escape') onClose()
-      else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && stepRef.current && !(event.target instanceof HTMLVideoElement)) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        onCloseRef.current()
+      } else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && stepRef.current && !(event.target instanceof HTMLVideoElement)) {
         event.preventDefault()
         stepRef.current(event.key === 'ArrowLeft' ? -1 : 1)
       }
@@ -60,7 +65,7 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
         else canvasViewport.setAttribute('data-media-preview-open', previousPreviewState)
       }
     }
-  }, [canvasViewport, isTopLayer, onClose])
+  }, [canvasViewport, isTopLayer])
 
   const mediaTypeLabel =
     mediaType === 'video' ? t('generationCommon.imagePreview.video') : t('generationCommon.imagePreview.image')
