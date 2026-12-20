@@ -170,6 +170,10 @@
     {
       "file": "src/workbench/generationCanvas/reactFlow/selectionToolbarPlacement.ts",
       "reason": "停靠区名单的读者、自己不画球；球按 data-bottom-dock-avoids 单向让位，实现前须逐个核它们是否跳过让位者（调用方表交 P0-U1b，未核前不算验证）"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "reason": "分镜列表滚动容器读取自身作用域内底部选中工具条高度并让位、自己不画球；已复用 observeBottomDockClearance 跳过 data-bottom-dock-avoids 单向让位者"
     }
   ]
 }
