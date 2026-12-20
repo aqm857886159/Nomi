@@ -15,6 +15,7 @@ import { REPO_ROOT } from './check-board-parity.mjs'
 import { buildApproval } from './coord-approve.mjs'
 import { checkIndependentAcceptance, evaluatePrBody } from './pr-body-criteria.mjs'
 import { boardApprovalSubject, checkSuppressionContracts, ciApprovals, localApprovals, pushApprovals, suppressionApprovalSubject } from './lib/coordApprovals.mjs'
+import { gitPaths } from './lib/gitPaths.mjs'
 import { boardsAtHead, checkHeadAncestry, isRepoRelativeRef } from './lib/prEvidenceInputs.mjs'
 import { knownScenarios, scenarioPolicyHash } from './perf-scenarios-lib.mjs'
 import { evidenceJudgementEnforced } from './pr-judgement-lib.mjs'
@@ -404,6 +405,7 @@ function expectedArtboards(dir, name, files) {
   const light = `preview/${name}.html`
   const dark = `preview/${name}-dark.html`
   const canvas = 'source/canvas.json'
+  const pngFrames = (...ids) => [canvas, ...ids.flatMap((id) => [`source/${id}.dc.html`, `preview/${id}.png`])]
   if (dir === '2026-10-08') return [light, dark, ...sources(name)]
   const libraries = {
     LibraryDrawers: 'DrawerSkill DrawerSkill-Dark DrawerPrompt DrawerPrompt-En-Dark',
@@ -444,6 +446,13 @@ function expectedArtboards(dir, name, files) {
     ModelPageV2: [...sources('ModelPageV2 ModelPageCard'), 'preview/happywan-zh-1440.jpg', 'preview/design-card-1440.jpg'],
     ModelPageV2Phone: [...sources(name), 'preview/happywan-zh-390.jpg'],
     ModelPageVariants: [...sources(name), 'preview/variants-1440.jpg'],
+    P0U1AgentTopbar: pngFrames('B01-topbar', 'B02-states', 'Main'),
+    P0U1WindowNarrow: pngFrames('B03-narrow', 'Main'),
+    P0U1JumpToLatest: pngFrames('B04-jump'),
+    P0U1FailureYield: pngFrames('B05-failure', 'B02-states'),
+    P0U1CornerBall: pngFrames('B06-ball'),
+    P0U1ShellSafeArea: pngFrames('B07-safe-area'),
+    P0U1NarrowComposer: pngFrames('B08-narrow-composer'),
   }
   if (Object.hasOwn(sharedDirs, name)) return sharedDirs[name]
   // 其余各板独占一份归档，走查结果不属于样张。
@@ -458,9 +467,9 @@ test('artboardChanged · 逐板核对仓库所有已提交清单与实际归档�
   }
   const sha = git(['rev-parse', 'HEAD']).trim()
   const head = boardsAtHead({ git, sha })
-  const paths = git(['ls-tree', '-rz', '--name-only', sha, 'docs/design/boards/']).split('\0')
+  const paths = gitPaths(['ls-tree', '-r', '--name-only', sha, 'docs/design/boards/'], { cwd: REPO_ROOT })
   const manifests = paths.filter((file) => file.endsWith('.board.json'))
-  assert.ok(manifests.length >= 79)
+  assert.ok(manifests.length >= 86)
   for (const file of manifests) {
     const dir = path.posix.dirname(file)
     const name = path.posix.basename(file, '.board.json')
