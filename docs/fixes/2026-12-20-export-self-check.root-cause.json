@@ -58,6 +58,9 @@
   },
   "detected_by": "review",
   "recurrence_check_on": "2027-01-19",
+  "context": {
+    "kind": "not-context-related"
+  },
   "doors": [
     {
       "kind": "read",
