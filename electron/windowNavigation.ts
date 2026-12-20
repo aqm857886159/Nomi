@@ -29,7 +29,7 @@ function isAllowedNavigation(url: string, entryUrl: string, mode: WindowNavigati
     if (actual.protocol !== expected.protocol) return false
     // Chrome menu data URLs share an opaque origin. Even the query must match.
     if (actual.protocol === 'data:') return url === entryUrl
-    if (actual.protocol === 'file:') return actual.pathname === expected.pathname
+    if (actual.protocol === 'file:') return actual.host === expected.host && actual.pathname === expected.pathname
     if (actual.protocol !== 'http:' && actual.protocol !== 'https:') return false
     if (actual.origin !== expected.origin) return false
     if (actual.pathname === expected.pathname) return true

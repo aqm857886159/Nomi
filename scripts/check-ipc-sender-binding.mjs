@@ -98,7 +98,7 @@ function scanWindowRegistrations(files) {
     const relative = path.relative(repoRoot, file).split(path.sep).join('/')
     // Match by variable, even when two windows are created before either is configured.
     const install = /\binstallWindowNavigation\s*\(\s*(?<installed>[\w$]+)\s*,/
-    const loadOrReassign = /(?<used>[\w$]+)\s*(?:\.\s*load(?:URL|File)\s*\(|=\s*new\s+BrowserWindow\s*\()/
+    const loadOrReassign = /(?<used>[\w$]+)\s*(?:\.\s*(?:webContents\s*\.\s*)?load(?:URL|File)\s*\(|=\s*new\s+BrowserWindow\s*\()/
     const actions = [...source.matchAll(new RegExp(install.source + '|' + loadOrReassign.source, 'g'))]
     for (const creation of creations) {
       const name = source.slice(0, creation.index).match(/([\w$]+)\s*=\s*$/)?.[1]

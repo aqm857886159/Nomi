@@ -66,6 +66,7 @@ describe('BrowserWindow navigation', () => {
   it('matches the packaged entry by file pathname and keeps main window popup behavior', () => {
     const { navigate, popup } = windowAt('file:///app/index.html', 'open')
     expect(navigate('file:///app/index.html?project=1#/editor')).not.toHaveBeenCalled()
+    expect(navigate('file://evil.example/app/index.html')).toHaveBeenCalledOnce()
     expect(navigate('file:///other/index.html')).toHaveBeenCalledOnce()
     expect(navigate('data:text/html,other')).toHaveBeenCalledOnce()
     expect(navigate('invalid')).toHaveBeenCalledOnce()

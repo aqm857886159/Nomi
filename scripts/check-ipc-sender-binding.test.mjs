@@ -33,6 +33,8 @@ describe('IPC sender scanner', () => {
     expect(run).toThrow(/windows\.mts:4.*installWindowNavigation/)
     fs.writeFileSync(target, fixture + '\nsecond.loadURL(base)\n' + install)
     expect(run).toThrow(/windows\.mts:4.*installWindowNavigation/)
+    fs.writeFileSync(target, fixture + '\nsecond.webContents.loadURL(base)\n' + install)
+    expect(run).toThrow(/windows\.mts:4.*installWindowNavigation/)
     fs.writeFileSync(target, fixture + '\n' + install)
     expect(run()).toMatch(/IPC sender binding/)
   })
