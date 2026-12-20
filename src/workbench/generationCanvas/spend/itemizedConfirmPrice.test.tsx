@@ -43,6 +43,7 @@ import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { runGroupGenerate } from '../components/groupGenerate'
+import { batchPlacement } from '../components/batchPlacement'
 import { confirmAndRunPlan } from '../components/batchPlanPreview'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import { SpendConfirmHost } from './SpendConfirmDialog'
@@ -111,7 +112,7 @@ function expectedAmount(items: readonly PricedItem[]): string | null {
 async function openCard(prices: ReadonlyArray<VendorPricePreview | null>): Promise<{ host: HTMLElement; ids: string[] }> {
   const host = mountCard()
   const ids = threeNodes(prices)
-  expect(runGroupGenerate(ids)).toBe('started')
+  expect(runGroupGenerate(ids, batchPlacement({ kind: 'frame', groupId: 'group' }))).toBe('started')
   await cardShows(host, () => host.querySelector('[data-spend-confirm-dialog]') !== null)
   return { host, ids }
 }
@@ -195,7 +196,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
     const done = store.addNode({ kind: 'image', title: 'D', prompt: '镜头 D', meta: { modelVendor: 'apimart', modelKey: 'm' } }).id
     store.updateNode(done, { status: 'success', result: { id: 'r-D', type: 'image', url: 'https://fixture.invalid/D.png', createdAt: 1 } })
     bridge.prices.set(done, quote(20))
-    expect(runGroupGenerate([...ids, done])).toBe('started')
+    expect(runGroupGenerate([...ids, done], batchPlacement({ kind: 'frame', groupId: 'group' }))).toBe('started')
     await cardShows(host, () => host.querySelector('[data-spend-confirm-dialog]') !== null)
     const three = expectedAmount([4, 6, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
     const four = expectedAmount([4, 6, 10, 20].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
@@ -208,7 +209,7 @@ describe('逐项勾选的「开始生成」卡上有价，跟着勾选变', () =
   it('不逐项的卡（Agent 发起整批）也印同一份合计', async () => {
     const host = mountCard()
     const ids = threeNodes([quote(4), quote(6), quote(10)])
-    void confirmAndRunPlan(planCanvasGenerationScope('group', ids, useGenerationCanvasStore.getState()), { initiator: 'agent' })
+    void confirmAndRunPlan(planCanvasGenerationScope('group', ids, useGenerationCanvasStore.getState()), { placement: batchPlacement({ kind: 'selection', nodeIds: ids }), initiator: 'agent' })
     await cardShows(host, () => host.querySelector('[data-spend-confirm-dialog]') !== null)
     const all = expectedAmount([4, 6, 10].map((credits) => ({ vendorKey: 'apimart', price: quote(credits) })))
     await cardShows(host, () => costText(host).includes(all!))
