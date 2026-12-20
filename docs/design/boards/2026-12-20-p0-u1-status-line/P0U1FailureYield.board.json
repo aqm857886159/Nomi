@@ -1,0 +1,131 @@
+{
+  "board": "P0U1FailureYield",
+  "approvedOn": "2026-12-20",
+  "stage": "explored",
+  "approval": {
+    "status": "待拍板",
+    "approver": "Mac 协调（小界面当轮定，PR #1924 评论 2026-12-20）",
+    "quote": "「P0-U1 动效与右下球：属双向门，当轮判：照做，补四条约束。」（Mac 协调，PR #1924）方案 B2 由产品负责人选定（Mac2 协调转述）。本目录是按四条约束出的样张与清单草案，拍板前 stage=explored。",
+    "canvas": "Claude Design 画布「Nomi P0-U1 · 回复尾状态行 + 顶栏 46 + 可拖 52 球」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的渲染（Inter Variable + PingFang SC，减弱动效下的静帧）"
+  },
+  "artboards": [
+    "B05-failure",
+    "B02-states"
+  ],
+  "designIntent": "retrying：warning 色三柱 +「正在重试 a/n」；stopped：静止 ink-40 三柱 +「已停止 · 继续 ›」，把 Message 里原来的 data-v4-stopped 那一行并进来；Ask / Spend 卡打开 = 主进程 activity 为 awaiting-user，尾行整行不画。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "absent": "2026-12-20 读了 docs.tapnow.ai 起始页、/zh/docs/agent/tapnow-agent、/zh/docs/agent/chat-with-agent：只写了 ⌘J / Ctrl J 或点「画布右下角的 Agent 图标」打开 Agent、追问「集中显示在输入框上方」；重试、停止与等你确认时的状态展示均未写。应用内要登录，本线没有截图（缺口）。LibTV 更新日志页（libtv.com/feature-updates）正文未渲染出，没读到。"
+    },
+    {
+      "url": "https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Roles/status_role",
+      "takeaway": "status 礼貌播报（2026-12-20 读）",
+      "decisionImpact": "确认了：礼让时整行不渲染（不是 visibility:hidden），读屏只听到卡里那一句"
+    },
+    {
+      "url": "https://higgsfield.ai/creator-hub/help-center/troubleshooting/generation-is-stuck-or-failed",
+      "takeaway": "按原因给下一步（12-16 FailureActionsOneTable 板已读）",
+      "decisionImpact": "确认了：尾行只说状态，失败的主次按钮仍归 FailureActionsOneTable 那张表，不在尾行另放按钮（「继续」是停下后的唯一动作，原本就在这一处）"
+    }
+  ],
+  "boundarySheet": {
+    "none": "文案为定稿短句，最长见 P0U1WindowNarrow 边界表"
+  },
+  "elements": [
+    {
+      "id": "tail.retrying",
+      "label": "retrying：warning 三柱 + warning-ink「正在重试 a/n」+ 用时",
+      "anchor": "[data-board=\"tail.retrying\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
+        "action": "create"
+      },
+      "states": [
+        "error",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "tail.stopped-continue",
+      "label": "stopped：静止三柱 +「已停止」+ 冻结用时 + · 继续 ›",
+      "anchor": "[data-board=\"tail.stopped-continue\"]",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4TailStatus.tsx",
+        "action": "create"
+      },
+      "states": [
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "tail.yield-ask-spend",
+      "label": "Ask / Spend 卡在输入框上方时，尾行不渲染",
+      "anchor": "未定",
+      "status": "missing",
+      "owner": "P0-U1b（PR #1924 协调排期：等任务 2 第 1、2 项合入后动码）",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "zh-en",
+        "dark"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "停下后接着做",
+      "before": "AgentPanelV4Message：interrupted 且无正文时一行「已停止」，有正文时「继续 ›」按钮另起一行",
+      "after": "tail.stopped-continue",
+      "placement": "direct",
+      "ifRemoved": "停下后不知道能接着做"
+    }
+  ],
+  "components": [
+    "src/workbench/ai/v4/AgentPanelV4Message.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "Agent 面板助手消息",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+      ],
+      "board": "P0U1FailureYield",
+      "element": "tail.stopped-continue"
+    },
+    {
+      "place": "设计实验室 v4 屏（同一个生产组件，同一张图覆盖）",
+      "files": [
+        "src/devlab/designLab/v4/states/01-vocabulary.tsx"
+      ],
+      "board": "P0U1FailureYield",
+      "element": "tail.stopped-continue"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "P0-U1 四条约束：6 态只读主进程一份执行状态、Ask/Spend 礼让由同一份状态决定；文案短到 320 不截断、截断只给工具名；右下球 52×52 拖在外壳安全区内、缩窗收回、保留按钮与 ⌘J、5px 分界；加画外壳安全区与窄窗生成框两块",
+      "source": "PR #1924 评论（Mac 协调，2026-12-20）",
+      "stillValid": "算数：本目录按此出图"
+    },
+    {
+      "what": "小的可见改动由协调自批，大的交用户",
+      "source": "协调会话 2026-12-14 决定；docs/engineering/design-pipeline.md「谁拍板」",
+      "stillValid": "算数：协调已写「小界面我当轮定」"
+    },
+    {
+      "what": "12-16：失败动作只读一张表",
+      "source": "docs/design/boards/2026-12-16-failure-actions-one-table/FailureActionsOneTable.board.json",
+      "stillValid": "算数：尾行不加失败按钮"
+    }
+  ]
+}

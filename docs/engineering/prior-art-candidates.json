@@ -71,6 +71,16 @@
       "target_area": "scripts/lib/datedDebts.mjs + scripts/nightly-walk-summary.mjs + scripts/merge-preflight.mjs + scripts/daily-radar-session.mjs + scripts/pre-push-contracts.mjs",
       "added_on": "2026-12-16",
       "status": "adopted"
+    },
+    {
+      "id": "agent-ball-snap-to-edge",
+      "practice": "收起态 Nomi 球松手后吸到最近的窗口边（iPhone AssistiveTouch 的做法），而不是停在任意位置：球永远贴边，盖住画布内容的面积最小，可放区计算只剩一条边轨。P0-U1 按产品负责人要求做自由拖 + 吸离障碍物，本条未采纳。",
+      "evidence_tier": "official-spec",
+      "source": "https://support.apple.com/en-us/111794（2026-12-20 读：可拖到屏幕任一边并停在那儿）",
+      "how_to_trial": "P0-U1b 合入后两周，用走查在 1100×720 与 700×720 各放 20 个真实项目画布，统计球（自由位）盖住节点的帧占比；>10% 时出吸边样张交协调比较。",
+      "target_area": "src/ui/app-shell/shell/ShellAgentHost.tsx + src/workbench/generation/workspaceBottomDocks.ts",
+      "added_on": "2026-12-20",
+      "status": "candidate"
     }
   ]
 }

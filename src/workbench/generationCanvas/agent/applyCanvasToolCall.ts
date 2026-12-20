@@ -437,7 +437,7 @@ export async function applyCanvasToolCall(
           const occupied = existingCanvasNodes
             .filter((node) => (node.categoryId || 'shots') === categoryId && node.position)
             .map((node) => ({ ...node.position!, ...resolveNodeVisualSize(node) }))
-          return placeBlockInVisibleArea(categoryId, plannedLayout.map((point, index) => ({ ...point, ...sizes[index] })), occupied)
+          return placeBlockInVisibleArea(categoryId, plannedLayout.map((point, index) => ({ ...point, ...sizes[index], kind: plannedKinds[index] })), occupied)
         })()
       : plannedLayout
     // agent-artifact 交付：Agent 手写的内容必须先落盘为项目资产（nomi-local://）才能建节点——
