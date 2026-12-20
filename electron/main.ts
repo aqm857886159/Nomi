@@ -287,11 +287,11 @@ async function buildMainWindow(
   installMainWindowInteractions(mainWindow);
 
   const rendererUrl = options.rendererUrl || getRendererUrl();
-  installWindowNavigation(mainWindow, rendererUrl);
-
   // 纵深防御：setWindowOpenHandler 只拦新窗口，拦不住顶层框架自身被诱导导航
   // （window.location = 'http://evil'）。一旦发生，整个 app 会变成加载远端页面的浏览器。
   // 这里把任何「离开本地渲染入口」的顶层导航一律拦下；外链改走系统浏览器。
+  installWindowNavigation(mainWindow, rendererUrl, { externalLinks: "open" });
+
   // 能力核 A 模式实时桥：登记当前窗口 webContents，让主进程把外部 MCP 的画布改动/付费确认
   // 转发进运行中的渲染层（所见即所得）。窗口销毁即清除，避免向死窗口发送。
   setRendererTarget(mainWindow.webContents);
