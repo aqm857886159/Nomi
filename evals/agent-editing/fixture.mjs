@@ -8,6 +8,7 @@ const { require: load } = require('tsx/cjs/api')
 export const kernel = load('../../src/workbench/timeline/kernel/timelineKernel.ts', import.meta.url)
 const { normalizeTimeline } = load('../../src/workbench/timeline/timelineMath.ts', import.meta.url)
 const { APIMART_TEXT_MODELS } = load('../../electron/catalog/apimartTexts.ts', import.meta.url)
+const { UPSTREAM_TEXT_MODEL_FACTS } = load('../../electron/shared/modelFacts.generated.ts', import.meta.url)
 const { modelSupportsToolCalls } = load('../../electron/shared/textModelCapabilities.ts', import.meta.url)
 const { TIMELINE_WRITE_CAPABILITY: write, TIMELINE_WRITE_ALIASES, timelineWriteInputForAlias } =
   load('../../electron/shared/agentCapabilities/timelineWrite.ts', import.meta.url)
@@ -28,18 +29,35 @@ export const parsePlan = plan => timelineWriteInputForAlias(TIMELINE_WRITE_ALIAS
 
 const chat = APIMART_TEXT_MODELS.filter(row => !row.meta?.promptRefineOnly && modelSupportsToolCalls(row.meta))
 const defaults = chat.filter(row => row.meta?.autoTextPriority).sort((a, b) => b.meta.autoTextPriority - a.meta.autoTextPriority)
-const latest = chat.filter(row => /^deepseek-v\d/.test(row.modelKey))
-  .sort((a, b) => b.modelKey.localeCompare(a.modelKey, 'en', { numeric: true }))
-function candidate(provider, row, fallback) {
+function apimart(row, fallback) {
   if (!row || !fallback || row === fallback) throw Error('A0 chat catalog changed, recheck candidates')
-  return { provider, modelKey: row.modelKey, label: row.labelZh, fallback: fallback.modelKey, fallbackLabel: fallback.labelZh }
+  return { provider: 'apimart', modelKey: row.modelKey, label: row.labelZh, fallback: fallback.modelKey, fallbackLabel: fallback.labelZh }
 }
+
+// Only the upstream registry authorizes a direct wire id. The desktop fixture
+// also needs a tool-capable catalog row for its display label and metadata.
+export function directDeepSeek(facts = UPSTREAM_TEXT_MODEL_FACTS) {
+  const key = 'deepseek-v4-pro'
+  const fact = facts[key]
+  if (fact?.piProvider !== 'deepseek' || fact.piModelId !== key) throw Error('Missing registered upstream deepseek/' + key)
+  const row = chat.find(m => m.modelKey === fact.piModelId)
+  if (!row) throw Error('Missing desktop chat metadata for ' + key)
+  return { provider: fact.piProvider, modelKey: fact.piModelId, label: row.labelZh }
+}
+
 export const models = [
-  candidate('apimart', defaults[0], defaults[1]),
-  // The custom connection uses the catalog wire id. Its availability needs a live probe.
-  candidate('deepseek', latest[0], latest[1]),
-  candidate('apimart', chat.find(m => m.modelKey === 'claude-sonnet-5-5'), chat.find(m => m.modelKey === 'claude-opus-5-5')),
+  apimart(defaults[0], defaults[1]),
+  directDeepSeek(),
+  apimart(chat.find(m => m.modelKey === 'claude-sonnet-5-5'), chat.find(m => m.modelKey === 'claude-opus-5-5')),
 ]
+
+export function selectModels(stage, fallback) {
+  const selected = stage === 'smoke' ? models.slice(0, 1) : models
+  if (fallback === undefined) return selected
+  const target = selected.find(m => m.modelKey === fallback && m.fallback)
+  if (!target) throw Error('No registered fallback for ' + fallback + ' in ' + stage)
+  return selected.map(m => m === target ? { ...m, modelKey: m.fallback, label: m.fallbackLabel, replaced: m.modelKey } : m)
+}
 
 export const tasks = {
   T01: '把画布上还没上轨的「备选」前 3 秒紧接片尾，其他不动。',

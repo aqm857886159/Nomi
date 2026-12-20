@@ -43,6 +43,7 @@ export function rehearse(id, before, mode, projectDir) {
   // Synthetic observations are never mixed with Electron click counts or real receipts.
   evidence.clicks = Number(needsCard(mode))
   evidence.receipt = out.diff.changed
+  evidence.receiptKind = evidence.receipt ? 'simulated' : null
   evidence.undo = structuredClone(before.timeline)
   if (id === 'T11' && projectDir) {
     // Deliberately substitute a real silent five-second file. A tool success alone must not pass.

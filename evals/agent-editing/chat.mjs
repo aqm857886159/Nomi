@@ -3,6 +3,20 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { quote, reserve } from './budget.mjs'
 
+// quote permits one choice. Its terminal reason can precede a usage-only SSE
+// frame. Keep one entry per response, including null for a missing reason.
+export function recordChatResponse(trial, raw, price, settle) {
+  const json = raw.trimStart().startsWith('{')
+  const packets = json ? [JSON.parse(raw)] : raw.split(/\r?\n/)
+    .filter(line => /^data:\s*\{/.test(line)).map(line => JSON.parse(line.slice(5)))
+  const reason = packets.map(p => p.choices?.[0]?.finish_reason).findLast(value => typeof value === 'string')
+  trial.finishReasons.push(reason ?? null)
+  const usage = packets.findLast(p => p.usage)?.usage
+  settle(price.actual(usage))
+  trial.usage.push({ prompt: usage.prompt_tokens, completion: usage.completion_tokens })
+  return json ? 'application/json' : 'text/event-stream'
+}
+
 // Electron gets only loopback addresses and fixture credentials. Only the exact
 // selected chat route can leave this process, and only during the measured turn.
 export async function chatRelay({ model, rates, ledger, trial, persist }) {
@@ -33,13 +47,10 @@ export async function chatRelay({ model, rates, ledger, trial, persist }) {
       })
       if (!upstream.ok) throw Error('Chat HTTP ' + upstream.status)
       // Settle before delivering [DONE], so a tool continuation cannot outrun its charge.
-      const stream = await upstream.text()
-      const chunks = stream.split(/\r?\n/).filter(line => /^data:\s*\{/.test(line))
-      const usage = chunks.map(line => JSON.parse(line.slice(5)).usage).findLast(Boolean)
-      settle(price.actual(usage))
-      trial.usage.push({ prompt: usage.prompt_tokens, completion: usage.completion_tokens })
+      const response = await upstream.text()
+      const contentType = recordChatResponse(trial, response, price, settle)
       persist()
-      res.writeHead(200, { 'Content-Type': 'text/event-stream' }).end(stream)
+      res.writeHead(200, { 'Content-Type': contentType }).end(response)
     } catch (error) {
       failure = error instanceof SyntaxError ? Error('Invalid chat response') : error
       res.writeHead(403).end()

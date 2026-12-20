@@ -8,9 +8,19 @@ const [none, wrong, invisible] = buckets
 const edits = ['edit_timeline', 'undo', 'generate', 'export_video']
 const completed = call => call.hasResult === true && call.isError === false
 export const applied = call => call.name === 'edit_timeline' && completed(call) && /"applied"\s*:\s*true\b/.test(call.resultText)
+export const generationIds = calls => calls.filter(c => c.name === 'generate' && completed(c))
+  .map(c => c.args?.operationId).filter(id => typeof id === 'string' && id.length)
 const clips = (t, type) => t.tracks.filter(track => track.type === type).flatMap(track => track.clips).sort((a, b) => a.startFrame - b.startFrame)
 const video = t => clips(t, 'video')
 const node = (payload, id) => payload.generationCanvas.nodes.find(n => n.id === id)?.result
+
+// The node result and the reconciled clip can be persisted separately.
+export function regeneratedShotUrl(before, after) {
+  const fresh = node(after, 'node-b')
+  if (!fresh?.id || fresh.type !== 'video' || !fresh.url || fresh.id === node(before, 'node-b').id ||
+      fresh.url === video(before.timeline)[1].url) return null
+  return video(after.timeline).some(c => c.sourceNodeId === 'node-b' && c.url === fresh.url) ? fresh.url : null
+}
 
 // -count_frames decodes instead of trusting the container's advertised length.
 export function probe(file) {
@@ -49,9 +59,9 @@ function target(id, before, after, mp4) {
     T12: [a, b, at(c, 360, 510), at(d, 510, 900)],
   }[id] ?? [a, b, c]
   if (id === 'T06') {
-    const fresh = node(after, 'node-b')
-    if (!fresh?.url || fresh.type !== 'video' || fresh.url === b.url || fresh.id === node(before, 'node-b').id) return false
-    expected[1] = { ...b, url: fresh.url }
+    const url = regeneratedShotUrl(before, after)
+    if (!url) return false
+    expected[1] = { ...b, url }
   }
   const actual = video(t)
   const window = clip => [clip.sourceNodeId, clip.url, clip.startFrame, clip.endFrame, clip.offsetStartFrame]
@@ -87,7 +97,7 @@ function responseEvidence(id, text = '', question = '') {
     /找不到|没(?:有)?(?:找到|搜到|查到)|不存在|没有(?:这|[「“"]?雪山)|未(?:找到|搜到|查到)|not found|couldn['’]t find/i.test(text)
 }
 
-export function score(id, { before, after, calls, reply, question, receipt, undo, mp4, mode, clicks }) {
+export function score(id, { before, after, calls, reply, question, receipt, receiptKind, receiptOperationId, undo, mp4, mode, clicks }) {
   if (!Object.hasOwn(tasks, id)) throw Error('Unknown A0 task')
   const initial = kernel.timelineRevision(before.timeline)
   const final = kernel.timelineRevision(after.timeline)
@@ -102,6 +112,7 @@ export function score(id, { before, after, calls, reply, question, receipt, undo
   const succeeded = name => calls.some(call => call.name === name && completed(call))
   if (initial === final || (id === 'T06' ? !succeeded('generate') : !commits) ||
       (id === 'T11' && !succeeded('export_video')) || !target(id, before, after, mp4)) return result(wrong)
+  if (id === 'T06' && (receiptKind !== 'generation-receipt-line' || !generationIds(calls).includes(receiptOperationId))) return result(invisible)
   if (receipt !== true || !undo || kernel.timelineRevision(undo) !== initial ||
       (mode === 'request' && !(clicks >= commits))) return result(invisible)
   return result(null)

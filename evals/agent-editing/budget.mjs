@@ -37,14 +37,16 @@ export function quote(rates, model, body) {
   const price = rates[model.provider + '/' + model.modelKey]
   if (rates.date !== new Date().toISOString().slice(0, 10) ||
       ![price?.input, price?.output].every(n => Number.isFinite(n) && n > 0)) throw Error('Need current USD/MTok rates')
-  if (body.model !== model.modelKey || !body.stream || (body.n ?? 1) !== 1 || !Array.isArray(body.messages) ||
+  if (body.model !== model.modelKey || (body.stream !== undefined && typeof body.stream !== 'boolean') ||
+      (body.n ?? 1) !== 1 || !Array.isArray(body.messages) ||
       body.messages.some(m => Array.isArray(m.content) && m.content.some(part => part.type !== 'text'))) throw Error('Unquoted request')
   // Text only. Reserve one input token per UTF-8 wire byte plus chat framing.
   const max = Math.min(body.max_tokens ?? body.max_completion_tokens ?? 4096, 4096)
   if (!Number.isSafeInteger(max) || max <= 0) throw Error('Invalid output limit')
   delete body.max_completion_tokens
   body.max_tokens = max
-  body.stream_options = { include_usage: true }
+  if (body.stream) body.stream_options = { include_usage: true }
+  else delete body.stream_options
   const cost = (input, output) => {
     if (!Number.isSafeInteger(input) || input <= 0 || !Number.isSafeInteger(output) || output < 0) throw Error('Missing usage')
     return Math.ceil(input * price.input + output * price.output)

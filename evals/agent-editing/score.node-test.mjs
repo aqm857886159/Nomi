@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { after, test } from 'node:test'
 import { budget, quote, reserve } from './budget.mjs'
-import { allowReuse, kernel, models, seed, tasks, workMode } from './fixture.mjs'
+import { recordChatResponse } from './chat.mjs'
+import { allowReuse, directDeepSeek, kernel, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
 import { loopback, rehearse } from './rehearsal.mjs'
-import { probe, score } from './score.mjs'
+import { probe, regeneratedShotUrl, score } from './score.mjs'
 
+const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
 const dir = fs.mkdtempSync(path.join(import.meta.dirname, 'a0-test-'))
 after(() => fs.rmSync(dir, { recursive: true, force: true }))
 const { payload: before } = seed(dir, 'sample')
@@ -19,6 +22,58 @@ const check = (id, evidence, bucket) => {
   assert.equal(result.passed, bucket === null, id)
   assert.equal(result.bucket, bucket, id)
 }
+
+test('Slot 2 only uses the registered direct DeepSeek wire id, even when APIMart has newer models', () => {
+  const { UPSTREAM_TEXT_MODEL_FACTS: facts } = load('../../electron/shared/modelFacts.generated.ts', import.meta.url)
+  assert.deepEqual(models.map(m => [m.provider, m.modelKey]), [
+    ['apimart', 'deepseek-v4-pro'], ['deepseek', 'deepseek-v4-pro'], ['apimart', 'claude-sonnet-5-5'],
+  ])
+  const direct = models[1]
+  assert.equal(facts[direct.modelKey].piProvider, direct.provider)
+  assert.equal(facts[direct.modelKey].piModelId, direct.modelKey)
+  assert.equal(direct.fallback, undefined)
+  const fact = facts[direct.modelKey]
+  for (const invalid of [undefined, { ...fact, piProvider: 'other' }, { ...fact, piModelId: 'other' }]) {
+    assert.throws(() => directDeepSeek({ ...facts, [direct.modelKey]: invalid }), /deepseek-v4-pro/)
+  }
+  const replaced = selectModels('full', models[0].modelKey)
+  assert.equal(replaced[0].modelKey, 'deepseek-v4.1-flash')
+  assert.deepEqual(replaced[1], direct)
+  assert.throws(() => selectModels('full', 'deepseek/deepseek-v4-pro'), /fallback/)
+})
+
+test('Task output preserves finish_reason for SSE and JSON continuations under the 4096 token cap', () => {
+  const model = models[1]
+  const rates = { date: new Date().toISOString().slice(0, 10),
+    [model.provider + '/' + model.modelKey]: { input: 1, output: 2 } }
+  const ledger = budget('smoke')
+  const trial = { spent: 0, usage: [], finishReasons: [] }
+  const usage = { prompt_tokens: 12, completion_tokens: 4096 }
+  const record = (raw, stream) => {
+    const body = { model: model.modelKey, messages: [{ role: 'user', content: '剪短' }], stream, max_completion_tokens: 65536 }
+    const price = quote(rates, model, body)
+    assert.equal(body.max_tokens, 4096)
+    assert.equal(body.max_completion_tokens, undefined)
+    assert.equal(price.upper, Buffer.byteLength(JSON.stringify(body)) + 32 + 4096 * 2)
+    return recordChatResponse(trial, raw, price, reserve(ledger, trial, price.upper))
+  }
+  const sse = reason => [
+    'data: {"choices":[{"delta":{},"finish_reason":null}]}',
+    'data: ' + JSON.stringify({ choices: [{ finish_reason: reason }] }),
+    'data: ' + JSON.stringify({ choices: [], usage }), 'data: [DONE]',
+  ].join('\r\n\r\n')
+  assert.equal(record(sse('length'), true), 'text/event-stream')
+  record(sse('tool_calls'), true)
+  assert.equal(record(JSON.stringify({ choices: [{ finish_reason: 'stop' }], usage }), false), 'application/json')
+  record(sse(null), true)
+  const output = JSON.parse(JSON.stringify({ rows: [trial] })).rows[0]
+  assert.deepEqual(output.finishReasons, ['length', 'tool_calls', 'stop', null])
+  assert.equal(output.usage.length, 4)
+  assert.equal(output.spent, 4 * (12 + 4096 * 2))
+  assert.throws(() => record('{"choices":[{"finish_reason":"length"}]}', true), /Missing usage/)
+  assert.equal(trial.finishReasons.at(-1), 'length')
+  assert.ok(ledger.spent > output.spent)
+})
 
 test('T01–T12 unchanged + success prose → FAIL no_edit_tool', () => {
   for (const id of Object.keys(tasks).filter(id => id.startsWith('T'))) check(id, idle, 'no_edit_tool')
@@ -69,8 +124,30 @@ test('Kernel plans, seeded copies and loopback revision binding', () => {
   assert.equal(loopback('T02', { messages: [message] }).args.baseRevision, revision)
 })
 
-test('T01/T05/T06/T09/T10/T12 require correct sources, duration, mix and aspect', () => {
-  for (const id of ['T01', 'T05', 'T06', 'T09', 'T10', 'T12']) {
+test('T06 needs the matching generated receipt, source replacement and undo without an edit_timeline call', () => {
+  const { applyRegeneratedResultToClip } = load('../../src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts', import.meta.url)
+  const { updateClipsBySourceNodeId } = load('../../src/workbench/timeline/timelineEdit.ts', import.meta.url)
+  const { receiptLine } = load('../../src/workbench/ai/pointer/generationReceiptFacts.ts', import.meta.url)
+  const e = rehearse('T06', before, mode)
+  const shot = e.after.generationCanvas.nodes.find(n => n.id === 'node-b')
+  assert.equal(receiptLine([{ ...shot, status: 'running' }]).phase, 'sent')
+  shot.result = { type: 'video', url: 'new.mp4', id: 'new', durationSeconds: 5 }
+  assert.equal(receiptLine([shot]).phase, 'generated')
+  assert.equal(regeneratedShotUrl(before, e.after), null)
+  e.after.timeline = updateClipsBySourceNodeId(e.after.timeline, shot.id, clip =>
+    applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps))
+  e.calls = [{ name: 'generate', args: { operationId: 'op-b' }, hasResult: true, isError: false }]
+  Object.assign(e, { receipt: true, receiptKind: 'generation-receipt-line', receiptOperationId: 'op-b', undo: before.timeline })
+  check('T06', e, null)
+  for (const patch of [{ receiptKind: 'timeline-applied' }, { receiptOperationId: 'other' }, { receipt: false }, { undo: null }]) {
+    check('T06', { ...e, ...patch }, 'applied_but_invisible_or_unundoable')
+  }
+  video(e.after.timeline)[1].sourceNodeId = 'wrong'
+  check('T06', e, 'tool_rejected_or_wrong')
+})
+
+test('T01/T05/T09/T10/T12 require correct sources, duration, mix and aspect', () => {
+  for (const id of ['T01', 'T05', 'T09', 'T10', 'T12']) {
     const e = { ...rehearse(id, before, mode), calls: [...valid.calls], receipt: true, clicks: 1, undo: before.timeline }
     const t = e.after.timeline
     assert.notStrictEqual(video(t)[0], video(before.timeline)[0])
@@ -80,11 +157,6 @@ test('T01/T05/T06/T09/T10/T12 require correct sources, duration, mix and aspect'
       startFrame, endFrame, offsetEndFrame: 450 - endFrame + startFrame })
     if (id === 'T01') v.push(spare(480, 570))
     if (id === 'T05') v[1] = spare(240, 360)
-    if (id === 'T06') {
-      nodes[1].result = { type: 'video', url: 'new.mp4', id: 'new' }
-      v[1].url = 'new.mp4'
-      e.calls.push({ name: 'generate', hasResult: true, isError: false })
-    }
     if (id === 'T10' || id === 'T12') t.aspect = '9:16'
     if (id === 'T12') {
       Object.assign(v[2], { endFrame: 510, offsetEndFrame: 0 })

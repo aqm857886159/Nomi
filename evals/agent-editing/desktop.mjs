@@ -11,7 +11,7 @@ import { lastAssistantText } from '../../tests/ux/agent-param-eval-collect.mjs'
 import { uiText } from '../../tests/ux/full-walk/invariants.mjs'
 import { stationTimeout } from '../../tests/ux/_station-budget.mjs'
 import { allowReuse, kernel, tasks } from './fixture.mjs'
-import { applied, probe } from './score.mjs'
+import { applied, generationIds, probe, regeneratedShotUrl } from './score.mjs'
 import { loopback } from './rehearsal.mjs'
 import { chatRelay } from './chat.mjs'
 
@@ -56,14 +56,15 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
   if (initial !== kernel.timelineRevision(project.payload.timeline)) throw Error('Seed timeline drifted')
   const card = panel.locator(APPROVAL_CARD)
   const running = panel.locator(COMPOSER + '[data-mode="running"]')
-  const toast = win.locator('[data-toast-message]').filter({ hasText: uiText('zh-CN', 'agentResident.timelineAppliedReceipt') })
+  const toast = id === 'T06' ? null : win.locator('[data-toast-message]')
+    .filter({ hasText: uiText('zh-CN', 'agentResident.timelineAppliedReceipt') }).first()
   const cards = []
-  let receipt = false, started = false, question = ''
+  let sawToast = false, started = false, question = ''
   relay?.start()
   await sendPreview(win, tasks[id])
   const finished = await until(async () => {
     relay?.check()
-    receipt ||= await toast.first().isVisible()
+    if (toast) sawToast ||= await toast.isVisible()
     const active = await running.isVisible()
     started ||= active
     if (await card.isVisible()) {
@@ -85,12 +86,14 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
   }, stationTimeout({ turns: 3 }))
   if (!finished) throw Error('Agent turn timed out')
   const calls = readAlignedCalls(root)
+  const operations = id === 'T06' ? generationIds(calls) : []
   const changed = async () => {
     const current = await read()
-    return kernel.timelineRevision(current.timeline) !== initial && current
+    if (operations.length) return regeneratedShotUrl(before, current)
+    return kernel.timelineRevision(current.timeline) !== initial
   }
-  const wrote = calls.some(applied)
-  if (wrote || fixture.videos.length) await until(changed, fixture.videos.length ? 60_000 : 5_000)
+  if (fixture.videos.length || operations.length) await until(changed, 60_000)
+  else if (calls.some(applied)) await until(changed, 5_000)
   let mp4
   if (id === 'T11' && calls.some(c => c.name === 'export_video' && c.hasResult && !c.isError)) {
     const dir = path.join(root, 'exports')
@@ -101,12 +104,25 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
       catch (e) { if (e.code === 'ENOENT') throw e; mp4 = { decodeError: true } }
     }
   }
+  // GenerationReceiptPointers carries the operation id and the live node
+  // face. A sent offer or a different shot's completed card is insufficient.
+  let receiptOperationId
+  if (operations.length) {
+    const groups = panel.locator('[data-v4-block="generation-receipt-pointers"][data-operation-id]')
+      .filter({ has: win.locator('[data-node-pointer="row"][data-node-pointer-id="node-b"][data-node-pointer-face="result"]:visible') })
+      .filter({ has: win.locator('[data-v4-block="generation-receipt-line"][data-receipt-phase="generated"]:visible') })
+    receiptOperationId = await until(async () => {
+      const ids = await groups.evaluateAll(items => items.map(item => item.getAttribute('data-operation-id')))
+      return operations.findLast(op => ids.includes(op))
+    }, 5_000)
+  }
   const after = await read()
   const timeline = win.locator('.workbench-preview .workbench-timeline').first()
-  receipt ||= await toast.first().isVisible()
+  if (toast) sawToast ||= await toast.isVisible()
+  const receiptKind = receiptOperationId ? 'generation-receipt-line' : sawToast ? 'timeline-applied' : null
   const rendered = await timeline.locator('[data-testid="timeline-clip"]:visible').evaluateAll(items =>
     items.map(item => item.getAttribute('data-clip-id')))
-  receipt &&= after.timeline.tracks.every(track => track.clips.every(clip => rendered.includes(clip.id)))
+  let receipt = Boolean(receiptKind) && after.timeline.tracks.every(track => track.clips.every(clip => rendered.includes(clip.id)))
   if (id === 'T07') receipt &&= await timeline.locator('[data-timeline-transition]:visible').count() === 2
   if (id === 'T08' || id === 'T12') receipt &&= await timeline.locator('[data-text-clip-id]').filter({ hasText: '灯亮了' }).isVisible()
   let undo
@@ -122,7 +138,8 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
       if (!undo || kernel.timelineRevision(undo) === initial) break
     }
   }
-  return { mode, before, after, calls, cards, clicks: cards.filter(c => c.kind === 'plan').length, receipt, rendered, undo, mp4,
+  return { mode, before, after, calls, cards, clicks: cards.filter(c => c.kind === 'plan').length,
+    receipt, receiptKind, receiptOperationId, rendered, undo, mp4,
     ...(id.startsWith('N') ? { reply: lastAssistantText(root), question } : {}) }
 }
 
