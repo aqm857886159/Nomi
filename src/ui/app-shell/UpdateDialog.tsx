@@ -26,7 +26,6 @@ import {
   DesignProgress,
   ICON_TIERS,
   NomiLogoMark,
-  useOverlayEscape,
   WorkbenchButton,
 } from '../../design'
 import {
@@ -189,8 +188,7 @@ export type UpdateDialogCardProps = {
   onOpenDownload?: () => void
   onInstall?: () => void
   onRetry?: () => void
-  /** 生产里给 Esc 关闭原语定位用；夹具不需要。 */
-  dialogRef?: React.Ref<HTMLElement>
+  opened?: boolean
 }
 
 /** 弹窗身体（`role=dialog` 的那块 section）。纯展示：设计实验室用夹具直接渲染它，生产由 UpdateDialog 接状态。 */
@@ -213,7 +211,7 @@ export function UpdateDialogCard({
   onOpenDownload,
   onInstall,
   onRetry,
-  dialogRef,
+  opened = true,
 }: UpdateDialogCardProps): JSX.Element {
   const { t } = useTranslation()
   const noop = (): void => undefined
@@ -243,16 +241,13 @@ export function UpdateDialogCard({
 
   return (
     <DesignModal
-      opened
+      opened={opened}
       onClose={onClose ?? noop}
       centered
       size={540}
       innerScroll
       withinPortal={false}
       closeOnClickOutside={false}
-      closeOnEscape={false}
-      trapFocus={false}
-      returnFocus={false}
       closeButtonProps={{ 'aria-label': t('common.close') }}
       // 对话框的名字 = 标题一句（外壳放进 Modal.Title）；标志、版本胶囊和副标走标题栏插槽，摆在名字旁边、不进名字。
       title={title}
@@ -354,14 +349,7 @@ export function UpdateDialogCard({
         </footer>
       }
     >
-      <div
-        className="flex min-h-0 flex-1 flex-col pt-4"
-        ref={(element) => {
-          const dialog = element?.closest<HTMLElement>('[role="dialog"]') ?? null
-          if (typeof dialogRef === 'function') dialogRef(dialog)
-          else if (dialogRef) dialogRef.current = dialog
-        }}
-      >
+      <div className="flex min-h-0 flex-1 flex-col pt-4">
         {view === 'available' ? (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
@@ -452,16 +440,12 @@ export function UpdateDialog(): JSX.Element | null {
   // 把「画布这边还有几个排队 / 生成中的任务」报给主进程；能不能立刻重启安装由主进程判（这里只负责提示）。
   const reportBusy = getDesktopBridge()?.update?.reportBusy
   React.useEffect(() => { void reportBusy?.(runningTasks)?.catch(() => undefined) }, [reportBusy, runningTasks])
-  const dialogRef = React.useRef<HTMLElement | null>(null)
-  const view = deriveDialogView({ dialogOpen: updater.dialogOpen, phase: updater.phase, errorStage: updater.errorStage, canAutoInstall: updater.canAutoInstall, macStepsShown })
-  const visible = view !== null
-  // Esc = 右上角「关闭」（更新提示是可推迟的，不是不可逆动作），让位规则走共用原语。
-  useOverlayEscape(dialogRef, visible, updater.closeDialog)
+  const view = deriveDialogView({ phase: updater.phase, errorStage: updater.errorStage, canAutoInstall: updater.canAutoInstall, macStepsShown })
   if (!view || !updater.latestVersion) return null
 
   return (
     <UpdateDialogCard
-      dialogRef={dialogRef}
+      opened={updater.dialogOpen}
       view={view}
       version={updater.latestVersion}
       currentVersion={updater.appInfo?.version ?? null}

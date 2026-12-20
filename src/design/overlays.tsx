@@ -98,7 +98,11 @@ export function DesignModal(designProps: DesignModalProps): JSX.Element {
     ...rootProps
   } = props
   // 所有走 DesignModal 的弹层在这里一次登记：开着时工作区面不接键盘、粘贴、指针手势。
-  useModalInputLayer(Boolean(rootProps.opened))
+  const isTopLayer = useModalInputLayer(Boolean(rootProps.opened))
+  // 每个 Modal.Root 都会在 window 捕获 Escape，只有最上层能响应这次关闭请求。
+  const closeTopLayer = (): void => {
+    if (isTopLayer()) rootProps.onClose()
+  }
   const scrollRef = React.useRef<HTMLDivElement | null>(null)
   // 标题栏还可能有副标或封面，不能用整栏高度判断名字是否折行。
   const [titleWrapped, setTitleWrapped] = React.useState(false)
@@ -155,7 +159,7 @@ export function DesignModal(designProps: DesignModalProps): JSX.Element {
 
   const titleElement = title ? <Modal.Title ref={observeTitle}>{title}</Modal.Title> : null
   return (
-    <Modal.Root {...rootProps} className={rootClassName} classNames={mergedClassNames} styles={mergedStyles} radius={radius} zIndex={zIndex}>
+    <Modal.Root {...rootProps} onClose={closeTopLayer} className={rootClassName} classNames={mergedClassNames} styles={mergedStyles} radius={radius} zIndex={zIndex}>
       {withOverlay ? <Modal.Overlay {...overlayProps} /> : null}
       <Modal.Content radius={radius} data-testid={testId} {...frozenAnchors}>
         {title || withCloseButton ? (

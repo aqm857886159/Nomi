@@ -120,11 +120,9 @@ export function hasOpenDialogAbove(dialog: HTMLElement): boolean {
  * Snapshot the owner before React/Mantine handles Escape. Popup state can disappear
  * synchronously during the target handler, so Settings must not decide from the later DOM.
  */
-export function getSettingsEscapeOwnership(
-  dialog: HTMLElement,
-  target: EventTarget | null,
-  targetWasRemoved = false,
-): SettingsEscapeOwnership {
+type EscapeSnapshot = Omit<SettingsEscapeOwnership, 'targetWasRemoved'>
+
+function getSettingsEscapeOwnership(dialog: HTMLElement, target: EventTarget | null): EscapeSnapshot {
   const targetElement = target instanceof Element ? target : null
   return {
     dialogAbove: hasOpenDialogAbove(dialog),
@@ -132,12 +130,44 @@ export function getSettingsEscapeOwnership(
     openPopup: [...document.querySelectorAll<HTMLElement>(OPEN_ESCAPE_POPUP_SELECTOR)].some(
       (candidate) => isVisiblyOpen(candidate) && isPopupAtOrAboveDialog(candidate, dialog),
     ),
-    targetWasRemoved,
   }
 }
 
-export function settingsEscapeTargetWasRemoved(target: EventTarget | null): boolean {
-  return target instanceof Node && !target.isConnected
+/** Capture before a control can unmount, then let it handle the key before the settings page does. */
+export function useSettingsEscape(
+  ref: React.RefObject<HTMLElement | null>,
+  onEscape: (dialog: HTMLElement) => void,
+): void {
+  // Returning from a subpage changes the next Escape from Back to Close in the same commit.
+  const handleEscape = React.useEffectEvent(onEscape)
+  React.useEffect(() => {
+    const owners = new WeakMap<KeyboardEvent, EscapeSnapshot>()
+    const activeDialog = () => ref.current?.closest<HTMLElement>('[role="dialog"]')
+    const capture = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      const dialog = activeDialog()
+      if (dialog) owners.set(event, getSettingsEscapeOwnership(dialog, event.target))
+    }
+    const bubble = (event: KeyboardEvent): void => {
+      const owner = owners.get(event)
+      if (!owner || owner.dialogAbove) return
+      const dialog = activeDialog()
+      if (!dialog || hasOpenDialogAbove(dialog)) return
+      event.stopPropagation()
+      if (event.isComposing || event.defaultPrevented || shouldYieldSettingsEscape({
+        ...owner,
+        targetWasRemoved: event.target instanceof Node && !event.target.isConnected,
+      })) return
+      event.preventDefault()
+      handleEscape(dialog)
+    }
+    window.addEventListener('keydown', capture, true)
+    document.addEventListener('keydown', bubble)
+    return () => {
+      window.removeEventListener('keydown', capture, true)
+      document.removeEventListener('keydown', bubble)
+    }
+  }, [ref])
 }
 
 /**

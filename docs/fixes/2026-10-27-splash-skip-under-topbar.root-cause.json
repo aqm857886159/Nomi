@@ -150,9 +150,9 @@
   "legacy_paths": {
     "status": "removed",
     "removed_paths": [
-      "src/design/portalLayer.structure.test.ts"
+      "src/design/overlayLayers.ts"
     ],
-    "rationale": "窄的 portal 专用层级测试（只认 createPortal 文件里同一行的 fixed + z-数字，一个存量）在同分支 ce20ff220 里被覆盖五种写法的 check:tokens 第 9 类取代并删除；开屏的手写 z-[60] 与 top-7 在本次提交里换成刻度与行内 top，没有并行的旧写法；基线里开屏那一条同提交删除。"
+    "rationale": "窄的 portal 专用层级测试 src/design/portalLayer.structure.test.ts（只认 createPortal 文件里同一行的 fixed + z-数字，一个存量）在同分支 ce20ff220 里被覆盖五种写法的 check:tokens 第 9 类取代并删除；开屏的手写 z-[60] 与 top-7 在本次提交里换成刻度与行内 top，没有并行的旧写法；基线里开屏那一条同提交删除。 2026-12-20 更新入口表时，overlayLayers.ts 收回由各弹窗分别调用的 Esc 归属判断，统一经 useSettingsEscape 处理。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -242,11 +242,6 @@
     },
     {
       "kind": "read",
-      "path": "src/ui/onboarding/ModelSettingsDetailDialog.tsx",
-      "symbol": "getSettingsEscapeOwnership"
-    },
-    {
-      "kind": "read",
       "path": "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
       "symbol": "NOMI_OVERLAY_Z_INDEX"
     },
@@ -274,11 +269,6 @@
       "kind": "read",
       "path": "src/workbench/NomiStudioApp.tsx",
       "symbol": "SplashIntro"
-    },
-    {
-      "kind": "read",
-      "path": "src/workbench/settings/SettingsDialog.tsx",
-      "symbol": "getSettingsEscapeOwnership"
     },
     {
       "kind": "read",
@@ -317,11 +307,6 @@
     },
     {
       "kind": "write",
-      "path": "src/design/useOverlayEscape.ts",
-      "symbol": "hasOpenDialogAbove"
-    },
-    {
-      "kind": "write",
       "path": "src/NomiAppProviders.tsx",
       "symbol": "buildNomiTheme"
     },
@@ -343,12 +328,7 @@
     {
       "kind": "write",
       "path": "src/ui/onboarding/ModelSettingsDetailDialog.tsx",
-      "symbol": "shouldYieldSettingsEscape"
-    },
-    {
-      "kind": "write",
-      "path": "src/ui/onboarding/ModelSettingsDetailDialog.tsx",
-      "symbol": "settingsEscapeTargetWasRemoved"
+      "symbol": "useSettingsEscape"
     },
     {
       "kind": "write",
@@ -378,12 +358,7 @@
     {
       "kind": "write",
       "path": "src/workbench/settings/SettingsDialog.tsx",
-      "symbol": "shouldYieldSettingsEscape"
-    },
-    {
-      "kind": "write",
-      "path": "src/workbench/settings/SettingsDialog.tsx",
-      "symbol": "settingsEscapeTargetWasRemoved"
+      "symbol": "useSettingsEscape"
     },
     {
       "kind": "write",
@@ -393,7 +368,7 @@
   ],
   "door_reduction": {
     "before": 44,
-    "after": 44,
-    "why_not": "这些门是被改动的四个文件（overlayLayers.ts、nomiTheme.ts、SplashIntro.tsx、windowChrome.ts）导出符号的读 / 写入口，不是同一份可变状态的多个写入口：NOMI_OVERLAY_Z_INDEX 是常量，14 个消费者读同一份刻度，这正是「唯一来源」的样子；windowChrome 的几个偏移函数是各浮层读同一个口；SplashIntro 只有公共根一个读门；其余（Esc 键归属那组函数、主题的变量解析器与设计 token）不是本单改的行为，只因同在被改的文件里被数进来。本单没有新增或合并任何写入口，所以没有可以合并的门。"
+    "after": 39,
+    "why_not": "原修复的 44 个入口分别读取层级、顶栏偏移、开屏和主题。2026-12-20 移除手写弹层 Esc 入口，两个设置弹窗各自的三个判断合并为一次 useSettingsEscape 调用。"
   }
 }
