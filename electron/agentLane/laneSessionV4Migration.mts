@@ -58,7 +58,7 @@ function toIsoTimestamp(value: unknown, fallbackMs: number): string {
   return new Date(fallbackMs).toISOString();
 }
 
-export function normalizeLaneHeaderCwd(rawCwd: string): string {
+function normalizeLaneHeaderCwd(rawCwd: string): string {
   const forward = rawCwd.replace(/\\/g, '/');
   return forward.replace(/^[A-Za-z]:(?=\/nomi-lane\/)/, '');
 }

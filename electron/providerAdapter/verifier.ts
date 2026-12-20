@@ -18,7 +18,7 @@ import type { AdapterModeDraft } from "./types";
 import type { CertificationSubmissionState } from "../integrationCertification/types";
 import { checkAdapterModeContract, type AdapterSelfCheckReason } from "./selfCheck";
 
-export type { AdapterSelfCheckReason } from "./selfCheck";
+
 
 export type AdapterVerificationResult =
   | {

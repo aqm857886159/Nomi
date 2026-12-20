@@ -29,17 +29,17 @@ import { deriveProductionShotState, productionRunRecordId } from "../shared/prod
  *
  * `runRecordId` = 节点运行记录的身份，取自这一镜那次任务的 jobId（同一任务反复投影幂等，返工 = 新任务 = 新记录）。
  */
-export type MaterializeShotGenerationWire =
+type MaterializeShotGenerationWire =
   | { state: "running"; runRecordId: string; startedAt: number }
   | { state: "failed"; runRecordId: string; startedAt: number; message?: string }
   | { state: "recoverable"; runRecordId: string; startedAt: number; message?: string }
   | { state: "ended" };
 
 /** 一镜落到节点上的一份结果（跨 RPC 序列化形状）。 */
-export type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; providerUrl?: string; model?: string };
+type MaterializeShotResultWire = { id: string; type: "image" | "video"; url: string; createdAt: number; thumbnailUrl?: string; previewState?: CanvasPreviewState; providerUrl?: string; model?: string };
 
 /** 渲染层 materialize-shots 载荷里的一镜（与渲染层 MaterializeShotInput 对齐，跨 RPC 序列化形状）。 */
-export type MaterializeShotWire = {
+type MaterializeShotWire = {
   shotId: string;
   role?: "anchor" | "shot";
   kind?: "image" | "video";

@@ -113,7 +113,7 @@ export interface LaneCodingToolsInput {
   readonly fileSystem?: LaneCodingFileSystem;
 }
 
-export interface LaneCodingFileSystem {
+interface LaneCodingFileSystem {
   readFile(absolutePath: string): Promise<Buffer>;
   writeFile(absolutePath: string, content: string): Promise<void>;
   access(absolutePath: string): Promise<void>;

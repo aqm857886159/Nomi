@@ -5,18 +5,13 @@ import { getSettingsRoot } from './settings/settingsRoot'
 // locale 归一是纯逻辑，住在 electron-free 的 desktopLocale.ts（打包裸 Node launcher 也要 require 它，
 // 不能碰 electron）。本地引来给 setDesktopLocale 用，再原样导出——保持 i18n 对既有消费者的公开面不变
 //（P1：函数只此一处定义，i18n 只是转口）。
-import {
-  normalizeDesktopLocale,
-  getDesktopLocale,
-  setDesktopLocale,
-  type DesktopLocale,
-} from "./desktopLocale";
-export { normalizeDesktopLocale, getDesktopLocale, setDesktopLocale, type DesktopLocale };
+import { getDesktopLocale, setDesktopLocale } from "./desktopLocale";
+export { getDesktopLocale, setDesktopLocale };
 
 // 文案表与取词函数住在 electron-free 的 desktopStrings.ts（渲染层够得到的 catalog 模块也要用它，
 // 不能碰 electron）。这里引来原样导出——保持 i18n 对既有消费者的公开面不变。
-import { desktopT, type DesktopTranslationKey } from "./desktopStrings";
-export { desktopT, type DesktopTranslationKey };
+import { desktopT } from "./desktopStrings";
+export { desktopT };
 
 
 // i18n 相关 IPC 一处收口（避免主进程巨壳继续膨胀，R9）：

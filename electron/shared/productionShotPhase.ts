@@ -15,9 +15,8 @@
 import { OUTPUT_RETRIEVAL_FAILED, type ProductionJob, type ProductionJobStatus, type ProductionRun, type ProductionRunStopReason } from "../productionRun/productionRunTypes";
 import { runStopReason } from "./productionRunStop";
 import { tagNomiError } from "./nomiErrorCodes";
-export { decideShotClaim } from "./decideShotClaim";
 export { productionShotIdForNode } from "./productionShotJobs";
-export { productionJobOpenAs, type ProductionJobOpenAs } from "./productionJobOpenAs";
+export { productionJobOpenAs } from "./productionJobOpenAs";
 import { productionJobOpenAs } from "./productionJobOpenAs";
 import { currentShotAttempt, latestJobForShot, shotCountsTowardBatch, shotIncluded } from "./productionShotJobs";
 import { handingOverShotIds, removedShotIds, undecidedShotIds } from "./productionGenerationPresentation";

@@ -16,7 +16,7 @@ import type { FetchTaskResultFn, RunTaskFn } from './core'
 import { RpcError, throwIfRequestAborted } from './rpcError'
 import { isCanvasWriteLiveRendererOperation } from '../shared/agentCapabilities/canvasWrite'
 import { createDiskGateway, createHybridGateway, createRendererGateway, type ProjectGateway } from './gateway'
-import { isRendererAvailable, requestRenderer } from './rendererBridge'
+import { isRendererAvailable, requestRenderer, requestRendererDecision } from './rendererBridge'
 import { resolveMcpOrigin, verifyMcpClient, verifyToken } from './security'
 import { MCP_CALL_ID_HEADER, MCP_CALL_TOOL_HEADER } from './mcpLoopbackRpcRequest'
 import { mcpUsageRegistry } from './mcpUsageRegistry'
@@ -51,6 +51,7 @@ import { getDesktopLocale } from '../desktopLocale'
 export type RpcServerOptions = {
   /** Called after an authenticated MCP RPC reaches the desktop boundary. */
   onRpcActivity?: () => void
+  requestRendererDecision?: typeof requestRendererDecision
   /** 真实生成入口（runtime.runTask）。注入式：headless host 与 app 各自传同一份。 */
   runTask: RunTaskFn
   /** 异步任务轮询入口（runtime.fetchTaskResult）。图/视频异步生成等终态用。 */
@@ -400,6 +401,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
         throwIfRequestAborted(requestController.signal)
         const result = await dispatchAndEnrich(method, params, {
           signal: requestController.signal,
+          requestRendererDecision: options.requestRendererDecision ?? requestRendererDecision,
           runTask: options.runTask,
           fetchTaskResult: options.fetchTaskResult,
           makeGateway,

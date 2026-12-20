@@ -16,7 +16,7 @@ export const LANE_IDENTITY_ROOT = '/nomi-lane/';
 /** 会话目录：只有属主能进。目录不设防的话，里面的文件设了也只是挡了一半。 */
 export const LANE_DIR_MODE = 0o700;
 
-export class LaneSessionPermissionError extends Error {
+class LaneSessionPermissionError extends Error {
   readonly code = 'permission_denied';
   constructor(readonly path: string, cause: unknown) {
     super(

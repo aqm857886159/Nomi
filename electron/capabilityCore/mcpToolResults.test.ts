@@ -139,10 +139,11 @@ describe('nomi_read target=models 转述（交付1：只有 usable=true 说可�
     expect(outcome).toMatchObject({ usable: 0, nextActions: ['configure_api_key'] })
   })
 
-  it('空清单：明说没有已启用模型', () => {
-    const { text, outcome } = buildToolOutcome('nomi_read', { target: 'models' }, { models: [] })
+  it('空清单仍返回指纹，允许提议删除已经没有模型的连接', () => {
+    const fingerprint = 'models-abcdef123456'
+    const { text, outcome } = buildToolOutcome('nomi_read', { target: 'models' }, { models: [], fingerprint })
     expect(text).toContain('没有已启用的模型')
-    expect(outcome).toMatchObject({ kind: 'model_list', total: 0, usable: 0 })
+    expect(outcome).toMatchObject({ kind: 'model_list', total: 0, usable: 0, fingerprint })
   })
 })
 

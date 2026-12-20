@@ -295,4 +295,3 @@ export function createProductionGenerationOperationStore(
   };
 }
 
-export type ProductionGenerationOperationStore = ReturnType<typeof createProductionGenerationOperationStore>;

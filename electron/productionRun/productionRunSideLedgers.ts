@@ -1,4 +1,4 @@
-import { applyBudgetEntry, createBudgetLedger, summarizeBudgetLedger, type BudgetLedger, type BudgetLedgerEntry } from "./budgetLedger";
+import { applyBudgetEntry, summarizeBudgetLedger, type BudgetLedger, type BudgetLedgerEntry } from "./budgetLedger";
 import { assertProductionPolicyReady } from "./productionPolicyReadiness";
 import type { Approval, ProductionRun, RunCommand } from "./productionRunTypes";
 
@@ -35,9 +35,6 @@ function budgetEntryFromPayload(value: unknown): BudgetLedgerEntry {
   return record as BudgetLedgerEntry;
 }
 
-export function replayBudgetLedgerEntries(entries: readonly BudgetLedgerEntry[], currency: string): BudgetLedger {
-  return entries.reduce((ledger, entry) => applyBudgetEntry(ledger, entry), createBudgetLedger(currency));
-}
 
 function stageApproval(sideLedgers: BatchSideLedgers, readApprovals: () => Approval[], approval: Approval): void {
   const approvals = (sideLedgers.approvals ??= readApprovals());

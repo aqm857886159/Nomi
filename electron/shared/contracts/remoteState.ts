@@ -26,9 +26,6 @@ export type CollectionRemoteState<T, E = Error, R extends string = EmptyCatalogR
   | { readonly status: 'confirmed_empty'; readonly reason: R; readonly revision: number }
   | { readonly status: 'ready'; readonly items: NonEmptyReadonlyArray<T>; readonly revision: number }
 
-export function isNonEmptyReadonlyArray<T>(items: readonly T[]): items is NonEmptyReadonlyArray<T> {
-  return items.length > 0
-}
 
 export function toNonEmptyReadonlyArray<T>(
   items: readonly T[] | undefined | null,

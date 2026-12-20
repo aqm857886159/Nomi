@@ -60,13 +60,6 @@ export const RUNWAY_AUDIO_ENDPOINTS: Record<RunwayAudioModelKey, { soundEffect: 
   eleven_v3: { soundEffect: false, textToSpeech: true },
 };
 
-/** `promptText.maxLength`（逐字抄自各变体；同一模型两端点一致）。 */
-export const RUNWAY_AUDIO_PROMPT_MAX_LENGTH: Record<RunwayAudioModelKey, number> = {
-  seed_audio: 2048,
-  eleven_text_to_sound_v2: 3000,
-  eleven_multilingual_v2: 1000,
-  eleven_v3: 5000,
-};
 
 /**
  * `seed_audio` 的 `referenceAudios.maxItems`（spec: 3）。

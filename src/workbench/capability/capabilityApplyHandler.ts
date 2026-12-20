@@ -10,6 +10,7 @@ import {
 } from './capabilityProjectBinding'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
 import { peekCatalogModelOptions } from '../../config/modelCatalogCache'
+import { confirmProviderRemovalForAgent } from './providerRemovalConfirm'
 import { confirmGenerationGateForAgent, type GenerationGateConfirmPayload } from './generationGateConfirm'
 import { getDesktopBridge } from '../../desktop/bridge'
 import i18n from '../../i18n'
@@ -285,6 +286,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   if (op === CANVAS_SHOT_SETTLED_OP) return landObservedCanvasRun(parseCanvasShotSettledNotice(payload))
 
   // 画布读写**只能**作用于当前打开的项目（动 store → 必须是活动项目，否则串台）；目标≠活动 → 拒。
+  // 连接与模型属于整个应用，删除确认不要求打开项目。
   // 确认门（spend.confirm / plan.confirm）不在此限：AI 想在「非当前项目」生成/落方案时也弹全局卡，
   // 卡里标明项目名，确认后走盘落地（不动非活动 store）。这正是治静默黑洞的关键放开。
   //
@@ -294,7 +296,8 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   // · 实时面（timeline.read / timeline.write）——真相在打开的那个项目的 store 里，
   //   **没打开任何项目也算不匹配**（旧闸在这种情况放行，然后适配器抛没有下一步的 project_scope_required）。
   // · 其余 op 维持原来的「目标≠活动 → 拒」，只是错误换成了会点名的那一句。
-  if (!MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS.has(op) && op !== 'spend.confirm' && op !== 'plan.confirm' && projectId) {
+  if (!MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS.has(op) && op !== 'spend.confirm' && op !== 'plan.confirm'
+    && op !== 'provider.remove.confirm' && projectId) {
     const mismatched = MCP_REALTIME_SURFACE_CAPABILITY_OPS.has(op)
       ? projectId !== (activeId ?? '')
       : Boolean(activeId) && projectId !== activeId
@@ -375,6 +378,8 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       return confirmGenerationGateForAgent(data as GenerationGateConfirmPayload)
     case 'plan.confirm':
       return confirmPlanForAgent(data as PlanConfirmPayload)
+    case 'provider.remove.confirm':
+      return confirmProviderRemovalForAgent(data)
     case 'timeline.read': {
       if (data.operation === 'preview_timeline') {
         if (!loaded || loaded.binding.projectId !== projectId) throw new SurfacePortWireError('project_binding_stale')
