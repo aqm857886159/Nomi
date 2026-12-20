@@ -267,6 +267,7 @@ const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: strin
   'src/design/AnchoredPopover.tsx': { role: 'own-layer', why: '浮层自己的 Esc' },
   'src/design/modalInputLayer.ts': { role: 'own-layer', why: '模态输入层唯一的 document keydown 派发器：Escape / Arrow 只派给栈顶层' },
   'src/design/useOverlayEscape.ts': { role: 'own-layer', why: '手写弹层的 Esc 原语，有 hasOpenDialogAbove 仲裁' },
+  'src/siteDemo/kit/player.tsx': { role: 'window-command', why: '官网活演示页（不是桌面应用窗口）自己的接手判定：访客任意真按键 / 真点击 = 把画布交给他，只观察不执行工作区命令；唯一拦的是焦点停在页面本身时的 Tab，让它走浏览器默认、把焦点送进演示顶栏（WCAG 2.2.2 暂停键要键盘够得着）' },
   'src/ui/app-shell/shell/ShellAgentHost.tsx': { role: 'boundary', why: 'Mod+J / Mod+\\ 是整窗命令，整窗模态开着时不响应' },
   'src/ui/app-shell/shell/ShellRail.tsx': { role: 'own-layer', why: '抽屉自己的 Esc；抽屉是非模态，上面有弹层时按 DOM 让路（含菜单和非模态对话框，比输入层宽）' },
   'src/ui/browser/dialog/NomiBrowserDialog.tsx': { role: 'browser', why: '浏览器对话框自己的键；对话框本身已登记输入层' },

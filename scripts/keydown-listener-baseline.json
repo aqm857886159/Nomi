@@ -3,6 +3,7 @@
   "maxPerFile": {
     "src/design/AnchoredPopover.tsx": 1,
     "src/design/useOverlayEscape.ts": 1,
+    "src/siteDemo/kit/player.tsx": 1,
     "src/ui/app-shell/shell/ShellAgentHost.tsx": 1,
     "src/ui/browser/dialog/NomiBrowserDialog.tsx": 1,
     "src/ui/browser/overlay/BrowserAssetOverlayApp.tsx": 1,
