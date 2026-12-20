@@ -12,7 +12,9 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "candidate",
+  "status": "fixed",
+  "fixedInPr": 2131,
+  "manualReview": "reviewed",
   "classCheck": {
     "kind": "matrix",
     "file": "electron/productionRun/productionGenerationOperationStore.test.ts"
@@ -21,5 +23,7 @@
   "evidence": [
     "electron/productionRun/productionGenerationOperationStore.test.ts"
   ],
-  "completionCommits": []
+  "completionCommits": [
+    "96772a0e47726ce9c74ac49eda1fd4b1321cbdb9"
+  ]
 }
