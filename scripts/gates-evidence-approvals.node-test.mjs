@@ -453,6 +453,8 @@ function expectedArtboards(dir, name, files) {
     P0U1CornerBall: pngFrames('B06-ball'),
     P0U1ShellSafeArea: pngFrames('B07-safe-area'),
     P0U1NarrowComposer: pngFrames('B08-narrow-composer'),
+    PromptAssistInline: pngFrames('Main', 'B1-assist-canvas', 'S1-states'),
+    PromptSlashMenu: pngFrames('Main', 'A1-slash-canvas', 'A2-slash-agent', 'S1-states'),
   }
   if (Object.hasOwn(sharedDirs, name)) return sharedDirs[name]
   // 其余各板独占一份归档，走查结果不属于样张。
