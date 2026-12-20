@@ -6848,6 +6848,10 @@
     {
       "path": "src/siteDemo/kit/DemoStage.tsx",
       "reason": "官网活演示舞台的界面：只挂生产的 GenerationWorkspace / GenerationCanvas"
+    },
+    {
+      "path": "src/config/offlineCatalogBridge.ts",
+      "reason": "Nomi 模型目录（档案模型 seedance-2 / gpt-image-2 与供应商行）的离线只读夹具：从设计实验室 nodeComposerBarLabKit 原样搬出，供实验室与官网活演示共用；内容是 Nomi 自己的目录契约，不是通用能力"
     }
   ],
   "genericZones": [
