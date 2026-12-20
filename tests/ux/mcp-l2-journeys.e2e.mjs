@@ -498,7 +498,7 @@ try {
   await takeScreenshot(win, 'C9b-phase-a-baseline-gui-card')
   // 关闭基线卡（不确认，避免实际启动生成），并取消这条仅作探针的 Phase A 计划，避免留在 awaiting_contract 抢走 C12 任务中心当前卡
   await c9bGenerationCard.locator('[data-production-action="ignore"]').click()
-  await expectAbsent(c9bGenerationCard, { provenBy: c9bBaselineProof, message: 'C9b baseline confirmation was ignored without generation' })
+  await expectAbsent(c9bGenerationCard, { provenBy: c9bBaselineProof, message: 'C9b baseline confirmation was cancelled without generation' })
   await c9bBaselineGatePromise.catch(() => {})
   await call(mcp, 'nomi_operation_control', { projectId: c9bProjectId, leaseHandle: c9bLease, operationId: c9bBaselineOperationId, action: 'cancel' })
   // Phase B：c9bClient（声明 elicitation）在自己的项目上创建计划。
@@ -690,7 +690,7 @@ try {
   console.log('  C12 task cards=', JSON.stringify(cardTexts))
   // The task center keeps the last opened Run card mounted; select the semantic
   // Run row by its stable task id when another production Run (such as C9b's
-  // ignored baseline gate) currently owns that card, then reopen the panel.
+  // cancelled baseline gate) currently owns that card, then reopen the panel.
   let productionCard = taskPanel.locator('[data-production-task-card]').filter({ hasText: text('generationCommon.production.status.roughCutReady') }).first()
   if (await productionCard.count() === 0) {
     const semanticRunRow = taskPanel.locator(`[data-task-id="production-run:${operationId}"]`).first()
