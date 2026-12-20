@@ -20,9 +20,9 @@ import type { VendorSeed } from "./builtinVendorSeeds";
 import { LOCAL_SPEECH_DEFAULT_TIER, LOCAL_SPEECH_TIERS } from "../shared/localSpeech/localSpeechAssets";
 
 /** 稳定契约：UI、设置与后端种子共用同一个 key，避免并行定义漂移。 */
-export const LOCAL_SPEECH_VENDOR_KEY = "local-speech";
+const LOCAL_SPEECH_VENDOR_KEY = "local-speech";
 /** 稳定契约：这一行模型的 key。进用户设置与节点，改名等于换模型身份。 */
-export const LOCAL_SPEECH_MODEL_KEY = "whisper-cpp-local";
+const LOCAL_SPEECH_MODEL_KEY = "whisper-cpp-local";
 
 export const LOCAL_SPEECH_VENDOR_SEED: VendorSeed = {
   key: LOCAL_SPEECH_VENDOR_KEY,
@@ -70,4 +70,3 @@ export function resolveLocalSpeechTierId(requested: unknown): string {
   return LOCAL_SPEECH_TIERS.some((tier) => tier.id === value) ? value : LOCAL_SPEECH_DEFAULT_TIER;
 }
 
-export const LOCAL_SPEECH_OPERATIONS = { transcribe: LOCAL_TRANSCRIBE_CREATE } as const;

@@ -28,12 +28,12 @@ import { declaredTextModelMeta, UPSTREAM_TEXT_MODEL_FACTS, type UpstreamTextMode
  * 官方只给协议页和 `/v1/models` 列表接口，不逐个出模型页；所以「文档出处」认协议页，「能不能调」只认真调用——
  * 列表里有 ≠ 能调（`deepseek-v3.2` 列着却确定性 404），价目里有也 ≠ 能调。字段必填：新加一条声明就得写清这几样。
  */
-export type ApimartTextEvidence = {
+type ApimartTextEvidence = {
   /** 我们发请求走的那一份通用协议页。 */
   protocolDoc: string;
   /** 模型 id 在官方文档里逐字出现的那一页（有才写；id 的写法以它为准）。 */
   modelDoc?: string;
-  /** 公开价目接口（不用 Key）；`tokenPricing` 的数按它的有效值取，取法见 `APIMART_TEXT_PRICING_RULE`。 */
+  /** 公开价目接口（不用 Key）；`tokenPricing` 的数按它的有效值取，取法见 `apimartLatestContracts.test.ts` 的价目重算（列表价 × price_factor；分档取最高、峰谷取峰、缓存读取取高、缓存写入取 1 小时）。 */
   pricingApi: string;
   /** 是否已真跑：「未」，或有记录的那次真调用（日期 + 记录在哪）。 */
   liveCall: "未" | { checkedAt: string; record: string };
@@ -42,7 +42,7 @@ export type ApimartTextEvidence = {
 };
 
 /** 一个 apimart 文本模型的 curated 定义（无 archetype / 无 mapping；modelKey = chat model id）。 */
-export type ApimartTextModel = {
+type ApimartTextModel = {
   modelKey: string;
   labelZh: string;
   /** 合并进 Model.meta；`supportsImageInput` 供 chooseTextModel 的 imageInputRank 选型（显式声明优先于名字正则）。 */
@@ -55,18 +55,6 @@ export type ApimartTextModel = {
   evidence: ApimartTextEvidence;
 };
 
-/**
- * 价目取值（2026-11-07 起统一按 APIMart 公开价目接口；以前「中转价查不到就记一手厂商价」那条作废——
- * 现在中转价查得到，用户付的就是它）：
- *   有效值 = 列表价 `rates` × `price_factor`（现在是 0.8），就是接口里 `effective_rates` 的算法；
- *   ① 按输入量分档（`tiers[]`）取最高档：`Model.tokenPricing` 只有一个价，宁可高估长请求，不低估；
- *   ② 峰谷分时取峰价，理由同上（2026-09-07 定的老纪律：面板上偏高只是保守，偏低会让用户按它做决定）；
- *   ③ 缓存读取有隐式 / 显式两价时取高的；缓存写入有 5 分钟 / 1 小时两价时取 1 小时那个；
- *   ④ 接口里整个没有的字段 = 不适用，不填（缓存读取缺省按输入价算）。
- * 契约测试（apimartLatestContracts.test.ts）按同一条规则从接口原始快照重算，和这里逐项对。会员档、
- * 分时折扣、真实扣费以 APIMart 账单为准，这里只是保守估计，不许当成账单。
- */
-export const APIMART_TEXT_PRICING_RULE = "rates × price_factor；分档取最高档；峰谷取峰；缓存读取取高、缓存写入取 1 小时" as const;
 
 const PRICING_CHECKED_AT = "2026-11-07";
 const CHAT_PROTOCOL_DOC = "https://docs.apimart.ai/en/api-reference/texts/general/chat-completions";

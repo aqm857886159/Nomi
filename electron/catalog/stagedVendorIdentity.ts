@@ -16,21 +16,7 @@ import {
 import type { CatalogState, Vendor } from "./types";
 import { vendorLineageClosure } from "./vendorLineageLifecycle";
 
-export {
-  ADAPTER_CANDIDATE_MODEL_PREDECESSORS,
-  ADAPTER_CANDIDATE_PROMOTION_PREDECESSORS,
-  ADAPTER_CANDIDATE_REVISION_ID,
-  ADAPTER_CANDIDATE_ROOT_VENDOR_KEY,
-  ADAPTER_CANDIDATE_SOURCE_VENDOR_KEY,
-  candidateModelPredecessors,
-  candidatePromotionPredecessors,
-  candidateRevisionId,
-  candidateRootVendorKey,
-  candidateSourceVendorKey,
-  isCandidateVendor,
-  type CandidateModelPredecessor,
-  type CandidateModelPredecessors,
-} from "../shared/vendorLineage";
+export { ADAPTER_CANDIDATE_MODEL_PREDECESSORS, candidateModelPredecessors, candidateRevisionId, candidateSourceVendorKey, isCandidateVendor, type CandidateModelPredecessors } from "../shared/vendorLineage";
 
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
@@ -55,9 +41,6 @@ export function newCandidateRevisionId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;
 }
 
-export function resolvedCandidateRootVendorKey(state: CatalogState, vendorKey: string): string {
-  return resolvedVendorLineageRoot(state.vendors, vendorKey);
-}
 
 function modelPublished(state: CatalogState, vendorKey: string, selected: ReadonlySet<string>): boolean {
   // A disabled vendor is not an active execution predecessor. This matters for
