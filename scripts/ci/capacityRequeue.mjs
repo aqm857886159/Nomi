@@ -27,7 +27,7 @@ const isNotAcquired = (job, annotationsByJob) => (
  * @returns {{ requeue: boolean, reason: string, jobs: string[] }}
  * 只有四条同时成立才重排：
  *  1. 有 job 被取消、没跑过任何 step、注解是「排不上托管机」；
- *  2. 汇总 job（名字等于 workflow 名 run.name，quality-gate.yml 里 `if: always()` 的那个）之外，
+ *  2. 汇总 job（名字等于 workflow 名 run.name，quality-gate.yml 里 `if: !cancelled()` 的那个）之外，
  *     其余每个非 success、非 skipped 的 job 都必须是上面那种「排不上」——有 failure / timed_out / 别的取消就不重排。
  *     汇总 job 自己的 failure 是下游：「Require every validation surface」见到被取消的 Design Lab 就跟着红，
  *     真实 run 49587931895 里 visual 被取消、汇总 job 同时 failure，所以它的红由第 2 条的「其余」来归因，不能一刀切算真红；
