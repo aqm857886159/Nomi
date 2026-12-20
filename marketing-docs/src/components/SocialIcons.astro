@@ -5,7 +5,7 @@
 import { contentByLocale } from '../../../scripts/marketing/content.mjs'
 import { NAV_ITEMS, localizedPath } from '../../../scripts/marketing/shell.mjs'
 
-const locale = Astro.locals.starlightRoute.lang === 'en' ? 'en' : 'zh-CN'
+const locale = Astro.locals.starlightRoute.lang
 const nav = contentByLocale[locale].nav
 const links = NAV_ITEMS.map(({ key, path, hash }) => ({
   label: nav[key],

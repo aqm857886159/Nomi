@@ -3,19 +3,19 @@ import { contentByLocale, shared as siteShared } from './content.mjs'
 const localizedImage = {
   'zh-CN': '/assets/social-preview-zh.jpg',
   en: '/assets/social-preview-en.jpg',
+  ja: '/assets/social-preview-en.jpg',
 }
 
-/** 每页的 hreflang：中英互指，x-default 指中文那一版。页面 <head> 与 sitemap 都读这一份。 */
+/** 每页的 hreflang：已发布的各语言互指，x-default 指中文那一版。页面 <head> 与 sitemap 都读这一份。 */
 export const alternateLinks = (alternates) => [
-  { lang: 'zh-CN', path: alternates['zh-CN'] },
-  { lang: 'en', path: alternates.en },
+  ...Object.entries(alternates).map(([lang, path]) => ({ lang, path })),
   { lang: 'x-default', path: alternates['zh-CN'] },
 ]
 
 /**
  * 一个公开页面的 SEO / 分享 / 结构化数据。
  * page = { path, htmlLang, ogLocale, meta, alternates: { 'zh-CN': path, en: path }, breadcrumbs?, graph?, image? }——
- * 每页都有一对中英互为 hreflang 的地址，x-default 指中文那一版。
+ * 每页都有各语言互为 hreflang 的地址，x-default 指中文那一版。
  * `breadcrumbs` 是 [{ name, path }]（最后一项就是本页）；`graph` 是本页独有的结构化数据节点
  * （库首页的 ItemList、配方的 CreativeWork、技能的 SoftwareSourceCode）——只写页面上真有的东西。
  */
@@ -58,7 +58,7 @@ export function buildMetadata(locale, page, shared) {
           '@id': websiteId,
           name: 'Nomi',
           url: `${shared.siteUrl}/`,
-          inLanguage: ['zh-CN', 'en'],
+          inLanguage: Object.keys(page.alternates),
           publisher: { '@id': organizationId },
         },
         // 谁做的、官方账号在哪：搜索引擎和 AI 靠 sameAs 把 GitHub、X 上的 Nomi 认成同一个东西，

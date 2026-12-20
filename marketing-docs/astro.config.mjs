@@ -17,12 +17,14 @@ export default defineConfig({
   build: { format: 'file' },
   integrations: [
     starlight({
-      title: { 'zh-CN': 'Nomi 教程', en: 'Nomi Docs' },
+      title: { 'zh-CN': 'Nomi 教程', en: 'Nomi Docs', ja: 'Nomi ガイド' },
       defaultLocale: 'root',
       locales: {
         root: { label: '简体中文', lang: 'zh-CN' },
         en: { label: 'English', lang: 'en' },
+        ja: { label: '日本語', lang: 'ja' },
       },
+      routeMiddleware: './src/docs-routes.mjs',
       favicon: '/assets/nomi-logo.svg',
       customCss: ['./src/styles/nomi.css'],
       components: {

@@ -1,3 +1,4 @@
+import { localizedRoutes } from './routes.mjs'
 import fs from 'node:fs'
 import { formatExpiry, fillTemplate, versionedAsset } from './community-qr.mjs'
 import { contentByLocale, homeShot } from './content.mjs'
@@ -73,7 +74,7 @@ function videoGraph(content, shared, locale, poster, pageUrl) {
     embedUrl: `${pageUrl}#film`,
     uploadDate: '2026-12-09T00:00:00Z',
     duration: 'PT1M30S',
-    inLanguage: locale,
+    inLanguage: locale === 'ja' ? 'en' : locale,
   }
 }
 
@@ -294,7 +295,7 @@ function renderPage(locale, runtimeFacts, pageKey) {
     htmlLang: content.htmlLang,
     ogLocale: content.ogLocale,
     meta: pageKey === 'home' ? content.meta : content.quickstart.meta,
-    alternates: { 'zh-CN': pagePath(pageKey, 'zh-CN'), en: pagePath(pageKey, 'en') },
+    alternates: localizedRoutes(pagePath(pageKey, locale)),
     // 快速上手页上看得见的「常见问题」，原样标成 FAQPage；首页宣传片存在时附带 VideoObject 供搜索索引。
     graph: pageKey === 'quickstart'
       ? [faqGraph(content.quickstart.faq, pageUrl)]

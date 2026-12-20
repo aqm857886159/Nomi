@@ -1,7 +1,7 @@
 {
   "/": {
-    "hash": "25e8f0e8c5ee4a03",
-    "date": "2026-12-19"
+    "hash": "882af68050682590",
+    "date": "2026-12-20"
   },
   "/alternatives/libtv": {
     "hash": "834627fdbee33ce4",
@@ -12,32 +12,32 @@
     "date": "2026-12-19"
   },
   "/docs": {
-    "hash": "d05c98241fc05b46",
-    "date": "2026-12-14"
+    "hash": "c497382f9c0dcdb0",
+    "date": "2026-12-20"
   },
   "/docs/mcp/before-you-connect": {
-    "hash": "7bb3081b19696607",
-    "date": "2026-12-14"
+    "hash": "e73f1955df5b7895",
+    "date": "2026-12-20"
   },
   "/docs/mcp/connect-clients": {
-    "hash": "a4e3ed896554d699",
-    "date": "2026-12-14"
+    "hash": "bfd13f9b6bd6e7a4",
+    "date": "2026-12-20"
   },
   "/docs/mcp/verify-and-troubleshoot": {
-    "hash": "930bc727f3c0e68e",
-    "date": "2026-12-14"
+    "hash": "417c75cab8eb2776",
+    "date": "2026-12-20"
   },
   "/docs/start/first-project": {
-    "hash": "5cd7470db7405daa",
-    "date": "2026-12-14"
+    "hash": "13a1a03f717830a4",
+    "date": "2026-12-20"
   },
   "/docs/start/what-is-nomi": {
-    "hash": "3dac5cb2b593db40",
-    "date": "2026-12-14"
+    "hash": "9798903d42c7e9c5",
+    "date": "2026-12-20"
   },
   "/en/": {
-    "hash": "f51e481801fe0747",
-    "date": "2026-12-19"
+    "hash": "eea4da681ed9e4ec",
+    "date": "2026-12-20"
   },
   "/en/alternatives/libtv": {
     "hash": "127b1944dbc60599",
@@ -48,40 +48,40 @@
     "date": "2026-12-19"
   },
   "/en/docs": {
-    "hash": "d619fc7b0cff35a8",
-    "date": "2026-12-14"
+    "hash": "85dacae19ee32a71",
+    "date": "2026-12-20"
   },
   "/en/docs/mcp/before-you-connect": {
-    "hash": "a31b85f99c7cf04b",
-    "date": "2026-12-14"
+    "hash": "d8cfb6f8df824049",
+    "date": "2026-12-20"
   },
   "/en/docs/mcp/connect-clients": {
-    "hash": "c9482e9bb1e9b9a3",
-    "date": "2026-12-14"
+    "hash": "92e8ac2463c2e62a",
+    "date": "2026-12-20"
   },
   "/en/docs/mcp/verify-and-troubleshoot": {
-    "hash": "55d665bdf98c2d4c",
-    "date": "2026-12-14"
+    "hash": "19c80b17b8857db3",
+    "date": "2026-12-20"
   },
   "/en/docs/start/first-project": {
-    "hash": "58f2f800e6284c77",
-    "date": "2026-12-14"
+    "hash": "0eeddeca4e0d80cb",
+    "date": "2026-12-20"
   },
   "/en/docs/start/what-is-nomi": {
-    "hash": "137d55e4d366be30",
-    "date": "2026-12-14"
+    "hash": "5223248d10b8b9da",
+    "date": "2026-12-20"
   },
   "/en/faq": {
-    "hash": "fb6e7e2452a13787",
-    "date": "2026-12-19"
+    "hash": "439dfe76e8682edb",
+    "date": "2026-12-20"
   },
   "/en/features": {
-    "hash": "ca9bf0322e666105",
-    "date": "2026-12-19"
+    "hash": "65ab82bb8c6c61f1",
+    "date": "2026-12-20"
   },
   "/en/models": {
-    "hash": "3ee6d4f9fee80f09",
-    "date": "2026-12-19"
+    "hash": "48c689802e540528",
+    "date": "2026-12-20"
   },
   "/en/models/agnes-image-2-1": {
     "hash": "bf5a087dc9b2da62",
@@ -284,8 +284,8 @@
     "date": "2026-12-19"
   },
   "/en/pricing": {
-    "hash": "b6b76ace1efd5cce",
-    "date": "2026-12-19"
+    "hash": "c25016f9b37811ad",
+    "date": "2026-12-20"
   },
   "/en/prompts": {
     "hash": "18e901ea6d0b025e",
@@ -340,8 +340,8 @@
     "date": "2026-12-19"
   },
   "/en/quickstart": {
-    "hash": "13c87290f6214357",
-    "date": "2026-12-19"
+    "hash": "d380b80b7c9a6aac",
+    "date": "2026-12-20"
   },
   "/en/skills": {
     "hash": "62add17498a0a0f7",
@@ -484,16 +484,44 @@
     "date": "2026-12-19"
   },
   "/faq": {
-    "hash": "9ee52aa8da9f8335",
-    "date": "2026-12-19"
+    "hash": "0b3cbd66fc02fd42",
+    "date": "2026-12-20"
   },
   "/features": {
-    "hash": "112b37a340bf2145",
-    "date": "2026-12-19"
+    "hash": "493e1a1f8e1adc5c",
+    "date": "2026-12-20"
+  },
+  "/ja/": {
+    "hash": "03c4f699e7a5c3ac",
+    "date": "2026-12-20"
+  },
+  "/ja/docs": {
+    "hash": "fcded01105afc54d",
+    "date": "2026-12-20"
+  },
+  "/ja/faq": {
+    "hash": "3d548963b0300365",
+    "date": "2026-12-20"
+  },
+  "/ja/features": {
+    "hash": "3a7264da583f8951",
+    "date": "2026-12-20"
+  },
+  "/ja/models": {
+    "hash": "07dcb02e633e97ac",
+    "date": "2026-12-20"
+  },
+  "/ja/pricing": {
+    "hash": "76b260b122775775",
+    "date": "2026-12-20"
+  },
+  "/ja/quickstart": {
+    "hash": "e1bf719fcac5cbc8",
+    "date": "2026-12-20"
   },
   "/models": {
-    "hash": "6b85ed3d4c800e74",
-    "date": "2026-12-19"
+    "hash": "cc0ff73f550e6a89",
+    "date": "2026-12-20"
   },
   "/models/agnes-image-2-1": {
     "hash": "2754d0294a85955e",
@@ -696,8 +724,8 @@
     "date": "2026-12-19"
   },
   "/pricing": {
-    "hash": "bfeaae1af995e708",
-    "date": "2026-12-19"
+    "hash": "3d346a5d42bd6e58",
+    "date": "2026-12-20"
   },
   "/prompts": {
     "hash": "be1847eb0788b2cb",
@@ -752,8 +780,8 @@
     "date": "2026-12-19"
   },
   "/quickstart": {
-    "hash": "d9b65b8aad9c6c86",
-    "date": "2026-12-19"
+    "hash": "b1dfd4eac14a54e3",
+    "date": "2026-12-20"
   },
   "/skills": {
     "hash": "f70e20326ea9eb7d",

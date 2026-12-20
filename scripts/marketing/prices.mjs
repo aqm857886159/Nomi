@@ -37,10 +37,10 @@ const escapeHtml = (value) => String(value)
   .replaceAll("'", '&#39;')
 
 const UNITS = Object.freeze({
-  second: { 'zh-CN': '每秒', en: 'per second' },
-  image: { 'zh-CN': '每张', en: 'per image' },
-  megatoken: { 'zh-CN': '每百万 token', en: 'per 1M tokens' },
-  generation: { 'zh-CN': '每次生成', en: 'per generation' },
+  second: { 'zh-CN': '每秒', en: 'per second', ja: '1秒あたり' },
+  image: { 'zh-CN': '每张', en: 'per image', ja: '1枚あたり' },
+  megatoken: { 'zh-CN': '每百万 token', en: 'per 1M tokens', ja: '100万トークンあたり' },
+  generation: { 'zh-CN': '每次生成', en: 'per generation', ja: '1回あたり' },
 })
 
 /** 首页「01 / 价格」精选 5 行（官方价与厂商官网公开价一致）。 */
@@ -48,7 +48,7 @@ export const PRICE_ROWS = Object.freeze([
   {
     id: 'kling-3-720p',
     slug: 'kling-3-0',
-    label: { 'zh-CN': '可灵 3.0 · 720p 无声', en: 'Kling 3.0 · 720p silent' },
+    label: { 'zh-CN': '可灵 3.0 · 720p 无声', en: 'Kling 3.0 · 720p silent', ja: 'Kling 3.0 · 720p 音声なし' },
     official: '$0.084',
     apimart: '$0.0672',
     unit: 'second',
@@ -57,7 +57,7 @@ export const PRICE_ROWS = Object.freeze([
   {
     id: 'kling-3-1080p',
     slug: 'kling-3-0',
-    label: { 'zh-CN': '可灵 3.0 · 1080p 无声', en: 'Kling 3.0 · 1080p silent' },
+    label: { 'zh-CN': '可灵 3.0 · 1080p 无声', en: 'Kling 3.0 · 1080p silent', ja: 'Kling 3.0 · 1080p 音声なし' },
     official: '$0.112',
     apimart: '$0.0896',
     unit: 'second',
@@ -66,7 +66,7 @@ export const PRICE_ROWS = Object.freeze([
   {
     id: 'nano-banana-pro-2k',
     slug: 'gemini-image-3-pro',
-    label: { 'zh-CN': 'Nano Banana Pro · 1K / 2K', en: 'Nano Banana Pro · 1K / 2K' },
+    label: { 'zh-CN': 'Nano Banana Pro · 1K / 2K', en: 'Nano Banana Pro · 1K / 2K', ja: 'Nano Banana Pro · 1K / 2K' },
     official: '$0.134',
     apimart: '$0.1072',
     unit: 'image',
@@ -75,7 +75,7 @@ export const PRICE_ROWS = Object.freeze([
   {
     id: 'nano-banana-pro-4k',
     slug: 'gemini-image-3-pro',
-    label: { 'zh-CN': 'Nano Banana Pro · 4K', en: 'Nano Banana Pro · 4K' },
+    label: { 'zh-CN': 'Nano Banana Pro · 4K', en: 'Nano Banana Pro · 4K', ja: 'Nano Banana Pro · 4K' },
     official: '$0.24',
     apimart: '$0.192',
     unit: 'image',
@@ -84,7 +84,7 @@ export const PRICE_ROWS = Object.freeze([
   {
     id: 'gpt-image-2-output',
     slug: 'gpt-image-2',
-    label: { 'zh-CN': 'GPT Image 2 · 图片输出', en: 'GPT Image 2 · image output' },
+    label: { 'zh-CN': 'GPT Image 2 · 图片输出', en: 'GPT Image 2 · image output', ja: 'GPT Image 2 · 画像出力' },
     official: '$30.00',
     apimart: '$24.00',
     unit: 'megatoken',
@@ -98,7 +98,7 @@ export const VERIFIED_PRICING_ROWS = Object.freeze([
   {
     id: 'kling-3-720p-audio',
     slug: 'kling-3-0',
-    label: { 'zh-CN': '可灵 3.0 · 720p 带声', en: 'Kling 3.0 · 720p with audio' },
+    label: { 'zh-CN': '可灵 3.0 · 720p 带声', en: 'Kling 3.0 · 720p with audio', ja: 'Kling 3.0 · 720p 音声あり' },
     official: '$0.126',
     apimart: '$0.1008',
     unit: 'second',
@@ -107,7 +107,7 @@ export const VERIFIED_PRICING_ROWS = Object.freeze([
   {
     id: 'kling-3-1080p-audio',
     slug: 'kling-3-0',
-    label: { 'zh-CN': '可灵 3.0 · 1080p 带声', en: 'Kling 3.0 · 1080p with audio' },
+    label: { 'zh-CN': '可灵 3.0 · 1080p 带声', en: 'Kling 3.0 · 1080p with audio', ja: 'Kling 3.0 · 1080p 音声あり' },
     official: '$0.168',
     apimart: '$0.1344',
     unit: 'second',
@@ -121,7 +121,7 @@ export const REFERENCE_ONLY_ROWS = Object.freeze([
   {
     id: 'seedance-2-0-720p',
     slug: 'seedance-2-0',
-    label: { 'zh-CN': 'Seedance 2.0 · 720p', en: 'Seedance 2.0 · 720p' },
+    label: { 'zh-CN': 'Seedance 2.0 · 720p', en: 'Seedance 2.0 · 720p', ja: 'Seedance 2.0 · 720p' },
     apimart: '$0.142',
     unit: 'second',
     sources: ['https://apimart.ai/zh/model/doubao-seedance-2-0'],
@@ -129,7 +129,7 @@ export const REFERENCE_ONLY_ROWS = Object.freeze([
   {
     id: 'seedance-2-5-720p',
     slug: 'seedance-2-5',
-    label: { 'zh-CN': 'Seedance 2.5 · 720p', en: 'Seedance 2.5 · 720p' },
+    label: { 'zh-CN': 'Seedance 2.5 · 720p', en: 'Seedance 2.5 · 720p', ja: 'Seedance 2.5 · 720p' },
     apimart: '$0.216',
     unit: 'second',
     sources: ['https://apimart.ai/zh/model/doubao-seedance-2-5'],
@@ -137,7 +137,7 @@ export const REFERENCE_ONLY_ROWS = Object.freeze([
   {
     id: 'veo3-1-fast-silent',
     slug: 'veo3-1-fast-official',
-    label: { 'zh-CN': 'Veo 3.1 Fast · 720p 无声', en: 'Veo 3.1 Fast · 720p silent' },
+    label: { 'zh-CN': 'Veo 3.1 Fast · 720p 无声', en: 'Veo 3.1 Fast · 720p silent', ja: 'Veo 3.1 Fast · 720p 音声なし' },
     apimart: '$0.064',
     unit: 'second',
     sources: ['https://apimart.ai/zh/model/veo-3-1'],
@@ -145,7 +145,7 @@ export const REFERENCE_ONLY_ROWS = Object.freeze([
   {
     id: 'veo3-1-fast-audio',
     slug: 'veo3-1-fast-official',
-    label: { 'zh-CN': 'Veo 3.1 Fast · 720p 带声', en: 'Veo 3.1 Fast · 720p with audio' },
+    label: { 'zh-CN': 'Veo 3.1 Fast · 720p 带声', en: 'Veo 3.1 Fast · 720p with audio', ja: 'Veo 3.1 Fast · 720p 音声あり' },
     apimart: '$0.08',
     unit: 'second',
     sources: ['https://apimart.ai/zh/model/veo-3-1'],
@@ -153,7 +153,7 @@ export const REFERENCE_ONLY_ROWS = Object.freeze([
   {
     id: 'seedream-5-0-lite',
     slug: 'seedream-5-0-lite',
-    label: { 'zh-CN': 'Seedream 5.0 lite · 2K–4K', en: 'Seedream 5.0 lite · 2K–4K' },
+    label: { 'zh-CN': 'Seedream 5.0 lite · 2K–4K', en: 'Seedream 5.0 lite · 2K–4K', ja: 'Seedream 5.0 lite · 2K–4K' },
     apimart: '$0.028',
     unit: 'image',
     sources: ['https://apimart.ai/zh/model/seedream-5-0-lite'],
@@ -161,7 +161,7 @@ export const REFERENCE_ONLY_ROWS = Object.freeze([
   {
     id: 'suno-v6-music',
     slug: 'suno-v6',
-    label: { 'zh-CN': 'Suno V6 · 音乐生成', en: 'Suno V6 · music generation' },
+    label: { 'zh-CN': 'Suno V6 · 音乐生成', en: 'Suno V6 · music generation', ja: 'Suno V6 · 楽曲生成' },
     apimart: '$0.05',
     unit: 'generation',
     sources: ['https://apimart.ai/zh/model/music-api'],
@@ -192,6 +192,14 @@ const COPY = {
     note: `APIMart 价格页 · ${PRICE_CHECKED} · 官方价已对照厂商公开价；金额为预估。`,
     refNote: `APIMart 价格页 · ${PRICE_CHECKED} · 厂商未公布可对照单价，仅列 APIMart 参考价；金额为预估。`,
   },
+  ja: {
+    caption: 'モデル別の公式料金とAPIMart料金の比較',
+    refCaption: `主要モデルのAPIMart参考料金（${PRICE_CHECKED}時点）`,
+    model: 'モデル', official: '公式料金', apimart: 'APIMart料金',
+    note: `APIMart料金表 · ${PRICE_CHECKED}確認 · 各社の公式料金と照合済みです。表示額は目安です。`,
+    refNote: `APIMart料金表 · ${PRICE_CHECKED}確認 · 比較できる公式単価が公開されていないため、APIMartの参考料金のみ掲載しています。`,
+  },
+
   en: {
     caption: 'The same models: official price vs APIMart price',
     refCaption: `More flagship models: APIMart reference rates (as of ${PRICE_CHECKED})`,

@@ -18,6 +18,9 @@
 /en/index.html
   Cache-Control: public, max-age=0, must-revalidate
 
+/ja/index.html
+  Cache-Control: public, max-age=0, must-revalidate
+
 /assets/demo.mp4
   ! Cache-Control
   Cache-Control: public, max-age=3600, must-revalidate

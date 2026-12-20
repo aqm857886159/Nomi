@@ -5,7 +5,7 @@
 // 抓的是页面改名、模型下线、素材被清理之后**悄悄留下的死链**——页面照样生成、构建照样绿，
 // 读者点过去才是 404。外链和页内锚点（#download-options）不在这里管。
 // 同时钉死两条写法规矩（2026-09-03 干净地址漂移的教训，见 docs/fixes/2026-09-03-seo-clean-route-drift）：
-//   · 站内链接用干净地址：不带 .html，也不带结尾斜杠（只有 `/` 与 `/en/` 例外）；
+//   · 站内链接用干净地址：不带 .html，也不带结尾斜杠（只有各语言首页例外）；
 //   · 带 #锚点 指向别的页面时，那一页上必须真有这个 id（例：/skills#character-and-scene）。
 // 地址 ↔ 文件的换算只有一份：scripts/marketing/routes.mjs。
 //
@@ -47,7 +47,7 @@ export function findLinkProblems({ pages, fileExists, clipIds = new Set() }) {
       const isLink = reference.tag === 'a'
 
       if (isLink && pathname.endsWith('.html')) problems.push(`${where} 站内链接要用干净地址，不带 .html`)
-      if (isLink && pathname.length > 1 && pathname.endsWith('/') && !TRAILING_SLASH_ROUTES.has(pathname)) problems.push(`${where} 站内链接不带结尾斜杠（只有 / 与 /en/ 例外）`)
+      if (isLink && pathname.length > 1 && pathname.endsWith('/') && !TRAILING_SLASH_ROUTES.has(pathname)) problems.push(`${where} 站内链接不带结尾斜杠（只有各语言首页例外）`)
 
       // 转存片段不在仓库里（放 R2、由 worker 读），只认清单里登记过的 id
       const clip = /^\/clips\/([^/.]+)(?:\.preview)?\.(?:mp4|webp)$/.exec(pathname)

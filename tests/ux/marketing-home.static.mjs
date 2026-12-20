@@ -234,7 +234,7 @@ for (const { locale, home, quickstart, names, monterey, rightClick } of macFirst
 }
 
 for (const html of [zh, en, zhQuickstart, enQuickstart]) {
-  expect((html.match(/hreflang=/g) || []).length === 3, 'three reciprocal hreflang links')
+  expect((html.match(/hreflang=/g) || []).length === 4 && html.includes('hreflang="ja"'), 'four reciprocal hreflang links')
   expect(html.includes('https://www.gnu.org/licenses/agpl-3.0.html'), 'AGPL metadata URL')
   expect(!html.includes('https://www.apache.org/licenses/LICENSE-2.0'), 'no current Apache metadata')
   expect((html.match(/<meta property="og:locale"/g) || []).length === 1, 'one OG locale')
@@ -284,6 +284,7 @@ expect(!sitemap.includes('/quickstart.html') && !sitemap.includes('/handbook.htm
 expect(zh.includes('social-preview-zh.jpg') && zhQuickstart.includes('social-preview-zh.jpg'), 'Chinese social card')
 expect(en.includes('social-preview-en.jpg') && enQuickstart.includes('social-preview-en.jpg'), 'English social card')
 expect(headers.includes('/en/index.html'), 'English HTML cache rule')
+expect(headers.includes('/ja/index.html'), 'Japanese HTML cache rule')
 expect(headers.includes('/assets/video/*') && headers.includes('max-age=3600, must-revalidate'), 'stable media filenames revalidate')
 
 // README：中文保留夸克镜像与转化入口；英文保留社区与团队服务；两边都如实披露签名状态。

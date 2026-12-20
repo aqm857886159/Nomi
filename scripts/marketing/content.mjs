@@ -1,7 +1,5 @@
 import { agentPermissions } from './agent-permissions.mjs'
 
-export const locales = ['zh-CN', 'en']
-
 const { 'zh-CN': zhPermissions, en: enPermissions } = agentPermissions
 const zhPermissionSummary = `${zhPermissions.defaultLabel}：${zhPermissions.requestWhy}${zhPermissions.direct}：${zhPermissions.directWhy}`
 const enPermissionSummary = `${enPermissions.defaultLabel} — ${enPermissions.requestWhy} ${enPermissions.direct} — ${enPermissions.directWhy}`
@@ -26,8 +24,8 @@ export const shared = Object.freeze({
   mcpGuideUrl: 'https://github.com/aqm857886159/Nomi/blob/main/docs/guide/capability-core-cli-mcp.md',
   // 首屏宣传片位：文件到了才出播放键 / 循环底片，没到只放海报，页面不缺东西、不报 404。
   // 中英文站分别对应各自语言 90 秒完整宣传片与 15 秒无声循环底片。
-  promoFilm: { 'zh-CN': '/assets/video/nomi-promo-zh.mp4', en: '/assets/video/nomi-promo-en.mp4' },
-  promoLoop: { 'zh-CN': '/assets/video/nomi-promo-loop.mp4', en: '/assets/video/nomi-promo-loop-en.mp4' },
+  promoFilm: { 'zh-CN': '/assets/video/nomi-promo-zh.mp4', en: '/assets/video/nomi-promo-en.mp4', ja: '/assets/video/nomi-promo-en.mp4' },
+  promoLoop: { 'zh-CN': '/assets/video/nomi-promo-loop.mp4', en: '/assets/video/nomi-promo-loop-en.mp4', ja: '/assets/video/nomi-promo-loop-en.mp4' },
 })
 
 export const promoStill = (id) => `/assets/promo-0.22/still-${id}.webp`
@@ -43,7 +41,7 @@ const HOME_SHOT_SIZES = Object.freeze({
 export const homeShot = (name, locale) => {
   const size = HOME_SHOT_SIZES[name]
   if (!size) throw new Error(`Unknown homepage shot: ${name}`)
-  return { src: `/assets/home-2026-12-07/${name}-${locale === 'en' ? 'en' : 'zh'}.webp`, ...size }
+  return { src: `/assets/home-2026-12-07/${name}-${locale === 'zh-CN' ? 'zh' : 'en'}.webp`, ...size }
 }
 
 const zhCN = {
@@ -495,7 +493,152 @@ const english = {
   },
 }
 
-export const contentByLocale = Object.freeze({ 'zh-CN': zhCN, en: english })
+const japanese = {
+  path: '/ja/', htmlLang: 'ja', ogLocale: 'ja_JP',
+  meta: {
+    title: 'Nomi | サブスク不要のAI映像制作ツール',
+    description: '脚本から絵コンテ、カットの生成、MP4の書き出しまで、Nomiひとつで。手持ちのAPIキーやローカルのComfyUIを使えて、生成前にカットごとの概算料金も確認できます。',
+    imageAlt: 'Nomiの映像制作キャンバス（英語版）',
+  },
+  nav: {
+    ariaLabel: 'メインメニュー', features: '機能', models: 'モデル', prompts: 'プロンプト（英語）', skills: 'スキル（英語）',
+    pricing: '料金', quickstart: '使い方', github: 'GitHub', download: '無料で入手', menu: 'メニュー',
+    locale: '中文', localeLabel: '中国語に切り替える',
+    localeHint: { text: '查看中文版 →', close: '关闭', lang: 'zh-CN', prefix: 'zh' },
+  },
+  hero: {
+    eyebrow: 'オープンソース · AGPL-3.0 · Mac / Windows',
+    titleLines: ['AIで映像をつくる。', 'サブスクなしで。'],
+    lede: '脚本を書いて、カットをつないで、一本の作品に。手持ちのAPIキーや中継サービス、ローカルのComfyUIが使えます。生成料金は利用先に直接お支払いください。',
+    download: '無料ダウンロード', github: 'GitHubでソースを見る',
+    macNotice: 'Mac版は署名・公証前のため、初回起動時に警告が出ることがあります。', macInstallHelp: '開き方を確認する',
+    filmLabel: '紹介映像', posterAlt: 'キャンバス上のカットと生成前の概算料金（英語版）',
+    play: '紹介映像を再生（90秒・英語音声）', filmMetaBadge: '01:30 · 英語音声', filmDirect: 'MP4で開く ↗',
+    filmMetaTitle: '90秒でわかるNomiの映像制作（英語）', filmMetaDesc: '脚本を絵コンテに起こし、カットを生成してタイムラインで仕上げるまでの流れを紹介します。',
+  },
+  price: {
+    label: '01 / 料金', titleLines: ['同じモデルでも、', '料金に差が出ます。'],
+    body: 'APIMartのキーがひとつあれば、動画・画像・音楽の主要モデルを使えます。生成する前に、カットごとに費用の目安がわかります。',
+    more: '料金表と出典を見る', shotAlt: '送信ボタンの横に表示される概算料金',
+  },
+  yours: {
+    label: '02 / 接続先', titleLines: ['月額料金は不要。', '接続先も自由です。'],
+    body: 'APIキーを使うか、中継サービスを通すか、手元でComfyUIを動かすか。作品に合わせて選べます。プロジェクトも完成映像も自分のパソコンに残ります。',
+    ways: [
+      { id: 'apimart', title: 'APIMartに接続', body: 'キーはひとつ。パソコン上で暗号化して保存します。', shotAlt: 'APIMartの接続設定' },
+      { id: 'custom', title: '中継サービスや独自のAPI', body: 'OpenAI互換の接続先なら、URLとキーを入力するだけです。', shotAlt: 'ローカル環境と独自APIの接続設定' },
+      { id: 'comfyui', title: 'ComfyUI', body: 'ローカルでもクラウドでも、使い慣れたワークフローを読み込めます。', shotAlt: '' },
+    ],
+    repoLabel: 'GitHubでNomiを見る',
+  },
+  flow: {
+    label: '03 / 制作の流れ', titleLines: ['カットを重ねて、', 'ひとつの物語に。'],
+    body: '脚本、絵コンテ、キャンバス、タイムラインをひとつの画面で行き来しながら、最後はMP4に書き出せます。',
+    shotAlt: '6カットを並べた生成キャンバス', more: 'すべての機能を見る',
+    demo: {
+      eyebrow: '無料で試せるキャンバス',
+      title: 'カットを選んでプロンプトを確認。ノードを動かしたり、モデルを切り替えて概算料金を比べたりできます。',
+      reset: '配置を戻す', promptLabel: 'カットのプロンプト', modelLabel: 'モデル',
+      capsuleFallback: '生成前に概算を表示', capsuleNote: 'APIMartの公開料金（{date}）に基づく概算です。実際の請求額は接続先によって異なります。',
+      generateLabel: 'カットを生成', openTitle: 'このプロジェクトをNomiで開く',
+      openBody: 'プレビューは登録も料金も不要です。実際に生成するには、デスクトップ版にAPIキーや中継サービス、ローカルのComfyUIを接続してください。素材は手元に保存されます。',
+      openCta: 'Nomiで開く', openGuide: '使い方を見る',
+      nodes: [
+        { tag: 'カット01', title: '路地裏のロボット', mode: '画像から動画 · 5秒',
+          prompt: '夕暮れの路地裏。れんがの壁にもたれた小さなロボットの胸で、暖かな光がゆっくりと明滅している。', alt: '路地裏に置き去りにされたロボット' },
+        { tag: 'カット02', title: '少年との出会い', mode: 'キーフレーム · 1K/2K',
+          prompt: 'リュックを背負った少年がしゃがみ込み、足元のロボットにほほ笑む。映画のワンシーンのような柔らかい逆光。', alt: 'ロボットを見つけた少年' },
+        { tag: 'カット03', title: '一緒に帰ろう', mode: '文章から動画 · 5秒',
+          prompt: '日暮れの石畳に落ち葉が積もる。小さなロボットを抱えて歩く少年を背後から追うと、街灯が一つずつともる。', alt: 'ロボットを抱えて家路につく少年' },
+      ].map((copy, i) => {
+        const { id, durationSeconds, defaultModel, shot } = english.flow.demo.nodes[i]
+        return { id, durationSeconds, defaultModel, shot, ...copy }
+      }),
+    },
+  },
+  community: {
+    label: 'コミュニティ', title: '手元でつくる、オープンソースの映像制作ツール。',
+    description: 'Nomiは一人の開発者から始まりました。制作中に困ったことがあれば、ぜひお知らせください。新しいモデルの接続や開発に参加したい方も歓迎します。',
+    discussion: '意見交換', issues: '不具合を報告', bilibili: 'Bilibili',
+    authorAlt: '開発者のWeChatのQRコード', groupAlt: 'NomiユーザーグループのWeChatのQRコード',
+    groupTitle: 'Nomiユーザーグループ', groupScan: 'WeChatでスキャン', groupValid: '{date}まで有効',
+    authorTitle: '開発者のWeChat', authorAdd: '友だちに追加すると招待を受け取れます',
+    expiredTitle: '開発者に招待を依頼する', expiredSub: 'グループのQRコードを更新中 · {wechatId}', teamsWechat: 'WeChat {wechatId}',
+    teamsTitle: '制作現場への導入をご検討中の方へ', teamsDescription: 'カスタマイズや他のツールとの連携、AGPLに沿った導入、運用後の改善もご相談ください。',
+    submit: 'プロジェクトについて相談する',
+  },
+  footer: {
+    sitemapLabel: 'サイト内のリンク', pricing: '料金', calculator: '費用計算（英語）', changelog: '更新履歴（英語）',
+    faq: 'よくある質問', alternatives: 'LibTVとの比較（英語）', docs: 'ガイド', community: 'コミュニティ',
+    openSource: 'GitHubでソースを見る', license: 'オープンソース · AGPL-3.0', locale: '简体中文',
+  },
+  quickstart: {
+    path: '/ja/quickstart',
+    meta: {
+      title: 'Nomiの使い方 | インストールから最初のカットまで',
+      description: 'Nomiをインストールしてモデルを接続し、つくりたい映像を伝えてMP4に書き出すまでの4ステップ。人物の顔をそろえるコツや、生成できないときの確認方法も紹介します。',
+      imageAlt: 'Nomiの使い方',
+    },
+    eyebrow: 'クイックスタート', titleLead: 'ダウンロードから', titleEmphasis: '最初のカットまで。',
+    lede: '4つのステップで短い映像をつくりましょう。クラウドで生成するためのAPIキーは、ステップ2で用意できます。',
+    steps: [
+      { id: 'install', label: 'インストール', title: 'パソコンに合った版をダウンロード', description: 'インストーラーは署名前のため、初回は警告が出ることがあります。公式の配布元から入手したことを確認してから進めてください。' },
+      { id: 'connect', label: '接続', title: 'APIキーでモデルをつなぐ', description: '設定のモデル一覧でAPIMartかKie.aiを選び、各社のサイトで発行したキーを貼り付けます。中継サービスやローカルのComfyUIも使えます。接続作業はClaude CodeやCodexにも頼めます。', image: promoStill('newmodel'), imageAlt: '外部のAIに接続作業を依頼する設定画面' },
+      { id: 'ask', label: '指示', title: 'つくりたい映像を伝える', description: '新規プロジェクトを開き、右のエージェントに「夕暮れの路地で少年がロボットを拾う場面を、3カットで15秒に」のように伝えます。初期設定では生成前に確認が入ります。自動実行に切り替えても、取り消せない操作は毎回確認します。', image: promoStill('agent'), imageAlt: 'エージェントがキャンバスに並べた4枚のキーフレーム' },
+      { id: 'export', label: '書き出し', title: 'テイクを選び、順番を整えて書き出す', description: '気になるカットだけ、絵コンテでプロンプトやモデルを変えて撮り直せます。人物の顔をそろえるには参照カードを固定します。タイムラインで順番と尺を整え、MP4に書き出しましょう。', image: promoStill('storyboard'), imageAlt: '4カットの生成が完了した絵コンテ' },
+    ],
+    installTip: 'Macでは「システム設定」→「プライバシーとセキュリティ」→「このまま開く」を選びます。WindowsでSmartScreenが表示されたら「詳細情報」→「実行」を選びます。',
+    faqTitle: 'よくある質問',
+    faq: [
+      { question: '料金はいくらですか？', answer: 'Nomi本体は無料です。生成料金は接続先に直接支払います。ModelScopeなどの無料枠や手元のComfyUIも使えます。' },
+      { question: '高性能なGPUは必要ですか？', answer: 'クラウドAPIを使う場合は一般的なノートパソコンで十分です。GPUをお持ちなら、ローカルのComfyUIで生成することもできます。' },
+      { question: '素材はアップロードされますか？', answer: 'プロジェクトは手元に保存されます。外部モデルを呼び出すときは、その生成に必要な素材や指示が接続先に送られます。' },
+      { question: '仕上げまでエージェントに任せられますか？', answer: '人物やキーフレーム、動画の生成からタイムラインへの配置まで頼めます。最後の書き出しは自分で行います。途中で確認が入ったら内容を読んで返答してください。' },
+    ],
+    routesTitle: 'こんな映像をつくるには',
+    routes: [
+      { id: 'same-face', title: 'どのカットにも同じ人物を出したい', body: '人物の参照カードを固定し、登場するカットにつなげます。毎回同じ画像をモデルに渡せます。', link: '/prompts/character', linkLabel: '人物のプロンプト（英語）' },
+      { id: 'blocking', title: '同じカットの別テイクを比べたい', body: 'キャンバスで同じノードから再生成すると、前のテイクも残ります。並べて見比べてから動画化や編集に進めます。', link: '/features#canvas-versions', linkLabel: 'テイクの管理方法' },
+      { id: 'camera', title: 'カメラを動かしたい', body: 'プロンプト集から寄り、引き、パン、追従、回り込みなどの動きを選び、カットに適用します。', link: '/prompts/camera', linkLabel: 'カメラワークの例（英語）' },
+      { id: 'pick-model', title: 'どのモデルを使うか迷っている', body: 'モデル一覧で生成方法、尺、対応サービスを見比べてみましょう。', link: '/models', linkLabel: 'モデル一覧' },
+      { id: 'sound', title: '字幕と音楽を入れたい', body: 'プレビューに切り替え、タイムラインの下から字幕や音楽を追加してMP4に書き出します。', link: null, linkLabel: null },
+      { id: 'lip-sync', title: '口の動きをセリフに合わせたい', body: '正確なリップシンクにはまだ対応していません。専用ツールで処理した映像を読み込んでください。', link: null, linkLabel: null },
+    ],
+    gotchasTitle: '困ったときは',
+    gotchas: [
+      { id: 'no-generate', title: 'モデルを接続しても生成できない', body: 'モデル選択欄で利用できない理由を確認してください。キーが正しいか、接続先でそのモデルが有効になっているかを確認します。' },
+      { id: 'faces-differ', title: 'カットごとに顔が変わる', body: '人物の参照カードがそれぞれのカットにつながっているか確認し、気になるカットだけ再生成します。' },
+      { id: 'agent-stops', title: 'エージェントが途中で止まった', body: '長い作業や料金が発生する処理の前に、確認を待っていることがあります。質問を読み、問題がなければ続行を指示してください。' },
+    ],
+    nextTitle: '次に試すこと',
+    next: [
+      { path: '/features', label: '機能一覧' }, { path: '/models', label: 'モデル一覧' },
+      { path: '/prompts', label: 'プロンプト集（英語）' }, { path: '/skills', label: 'スキル集（英語）' },
+    ],
+    mcpGuide: 'MCPガイド（中国語）',
+  },
+  download: {
+    meta: 'macOS · Windows · AGPL-3.0 · アカウント不要',
+    title: 'パソコンに合った版を選んでください',
+    description: '機種を判別できた場合はそのままダウンロードが始まります。Macのチップを判別できない場合は、対応するインストーラーを選んでください。',
+    windows: 'Windows x64', windowsHint: 'Windows 10 / 11 · .exe形式',
+    macArm: 'Appleシリコン搭載Mac', macArmHint: 'macOS 12以降 · M1 / M2 / M3 / M4 · .dmg形式',
+    macIntel: 'Intel搭載Mac', macIntelHint: 'macOS 12以降 · Intelプロセッサ · .dmg形式',
+    macGuideTitle: 'Macで初めて起動するとき',
+    macGuideSummary: 'Mac版はAppleのDeveloper IDによる署名と公証をまだ受けていません。このサイトかNomi公式のGitHubから入手した場合にのみ、次の手順で開いてください。',
+    macSteps: [
+      '機種に合ったDMGを開き、Nomiを「アプリケーション」にドラッグします。',
+      '「アプリケーション」からNomiを開きます。警告が出たらゴミ箱に移さず、いったん閉じます。',
+      '「システム設定」→「プライバシーとセキュリティ」でNomiの「このまま開く」を選び、確認します。macOS 12では「システム環境設定」→「セキュリティとプライバシー」→「一般」を開きます。',
+    ],
+    macDamaged: '「壊れている」と表示された場合に限り、公式の配布元から入手したことを再確認し、ターミナルで次のコマンドを実行します。',
+    macCommand: english.download.macCommand,
+    macSafety: 'Gatekeeperをシステム全体で無効にする必要はありません。有効のままお使いください。',
+  },
+  a11y: { skip: '本文へ移動', close: '閉じる' },
+}
+
+export const contentByLocale = Object.freeze({ 'zh-CN': zhCN, en: english, ja: japanese })
 
 function compareParity(left, right, path = '') {
   const location = path || 'root'
@@ -529,6 +672,7 @@ function compareParity(left, right, path = '') {
 
 export function assertLocaleParity() {
   compareParity(zhCN, english)
+  compareParity(zhCN, japanese)
   const wayIds = (content) => content.yours.ways.map(({ id }) => id).join('\0')
   if (wayIds(zhCN) !== wayIds(english)) throw new Error('Locale parity error at yours.ways')
   const stepIds = zhCN.quickstart.steps.map(({ id }) => id)

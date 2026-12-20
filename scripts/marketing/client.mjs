@@ -14,7 +14,18 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
     try { savedLocale = localStorage.getItem(localeKey) } catch {}
     const firstLanguage = String((navigator.languages && navigator.languages[0]) || navigator.language || '').toLowerCase()
     // 存过选择就只看选择（存的不是本页语言就提示，是本页语言就不提示）；没存过才看浏览器首选语言
-    localeHint.hidden = savedLocale ? savedLocale === localeHint.dataset.currentLocale : !firstLanguage.startsWith(localeHint.dataset.hintPrefix)
+    const preferred = savedLocale || firstLanguage.split('-')[0]
+    const target = preferred === 'zh' ? 'zh-CN' : preferred
+    const choice = Array.from(document.querySelectorAll('.nav-actions [data-locale-choice]')).find((a) => a.dataset.localeChoice === target)
+    localeHint.hidden = !choice || savedLocale === localeHint.dataset.currentLocale
+    if (choice && !target.startsWith(localeHint.dataset.hintPrefix)) {
+      localeHint.lang = target
+      const link = localeHint.querySelector('a')
+      link.href = choice.href
+      link.dataset.localeChoice = target
+      link.textContent = target === 'ja' ? '日本語で見る →' : 'View in English →'
+      localeHint.querySelector('button').setAttribute('aria-label', target === 'ja' ? '閉じる' : 'Close')
+    }
     localeHint.querySelector('[data-locale-hint-close]')?.addEventListener('click', () => {
       try { localStorage.setItem(localeKey, localeHint.dataset.currentLocale) } catch {}
       localeHint.hidden = true
@@ -87,6 +98,7 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
   const demoCanvas = document.querySelector('[data-demo-canvas]')
   if (demoCanvas) {
     const priceById = new Map(${JSON.stringify(demoPrices)}.map((item) => [item.id, item]))
+    const ja = ${JSON.stringify(locale === 'ja')}
     const zh = ${JSON.stringify(locale === 'zh-CN')}
     const demoNodes = Array.from(demoCanvas.querySelectorAll('[data-demo-node]'))
     const promptEl = demoCanvas.querySelector('[data-demo-prompt]')
@@ -105,12 +117,12 @@ export function homepageClientJs(downloadUrls, { home = true, demoPrices = [], l
       if (price.unit === 'second') {
         const secs = Math.max(1, Number(durationSeconds) || 5)
         const total = (rate * secs).toFixed(4).replace(/0+$/, '').replace(/\\.$/, '')
-        return zh ? ('预估 $' + total + '（' + secs + 's）') : ('Est. $' + total + ' (' + secs + 's)')
+        return ja ? ('概算 $' + total + '（' + secs + '秒）') : zh ? ('预估 $' + total + '（' + secs + 's）') : ('Est. $' + total + ' (' + secs + 's)')
       }
       if (price.unit === 'image') {
-        return zh ? ('预估 ' + price.apimart + ' / 张') : ('Est. ' + price.apimart + ' / image')
+        return ja ? ('概算 ' + price.apimart + ' / 枚') : zh ? ('预估 ' + price.apimart + ' / 张') : ('Est. ' + price.apimart + ' / image')
       }
-      return zh ? ('预估 ' + price.apimart + ' / 百万 token') : ('Est. ' + price.apimart + ' / 1M tokens')
+      return ja ? ('概算 ' + price.apimart + ' / 100万トークン') : zh ? ('预估 ' + price.apimart + ' / 百万 token') : ('Est. ' + price.apimart + ' / 1M tokens')
     }
 
     const syncDemoInspector = () => {
