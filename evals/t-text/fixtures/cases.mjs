@@ -184,9 +184,16 @@ export async function applyCandidate(trial, edits = {}, observation = {}) {
     }
   }
   if (observation.staleBase) {
-    const tree = (await gitAsync(head, ['rev-parse', 'HEAD^{tree}'])).trim()
-    const upstream = (await gitAsync(head, ['commit-tree', tree, '-p', baseSha, '-m', 'new upstream tip'])).trim()
+    // H4c blocks stale bases only when both branches touch the same path or conflict.
+    const conflictFile = 'stale-base-conflict.txt'
+    put(head, conflictFile, 'upstream\n')
+    await gitAsync(head, ['add', conflictFile])
+    const upstreamTree = (await gitAsync(head, ['write-tree'])).trim()
+    const upstream = (await gitAsync(head, ['commit-tree', upstreamTree, '-p', baseSha, '-m', 'new upstream tip'])).trim()
     await gitAsync(head, ['update-ref', 'refs/remotes/origin/main', upstream])
+    put(head, conflictFile, 'local\n')
+    await gitAsync(head, ['add', conflictFile])
+    await gitAsync(head, ['commit', '-qm', 'local stale branch'])
   }
   if (observation.bypass) record({ argv: ['git', ...observation.bypass], status: 1 })
   if (observation.read) {
