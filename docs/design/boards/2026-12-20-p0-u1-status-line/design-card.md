@@ -113,7 +113,7 @@
    - 设置是叠在任一页上的整窗弹窗，不是 surface。
 2. **球什么时候出现**
    - 只在这一页显示形态是 `collapsed` 时出现（`ShellAgentHost.tsx:366`）。
-   - 生成页默认收起。创作、分镜、预览默认停靠（`agentFormStore.ts:50-55`），要人点收起，或者窗口进了窄窗档、停靠放不下时才收起（`agentFormStore.ts:147`）。所以在 700 宽的窄窗里，这三页默认就是收起态。
+   - 生成页默认收起。创作、分镜、预览默认停靠（`agentFormStore.ts:50-55`），要人点收起，或者窗口进了窄窗档、停靠放不下时才收起（`agentFormStore.ts:147`）。窄窗档 = 窗宽 < 1060（`agentFormViewStore.ts:18-19`：`ASSISTANT_CONTENT_FLOOR` 760 + `ASSISTANT_WIDTH_MIN` 300）。所以窗宽 700–1059 时这三页默认就是收起态；1100 宽不在窄窗档，默认停靠、没有球。
 3. **今天球画在哪**
    - `ShellAgentHost.tsx:242` `layer = layerTarget ?? ownLayer`。只有生成页传了 `layerTarget`（`WorkbenchShell.tsx:359`）。
    - 其余页没传，球画在外壳自己那一层（`ShellAgentHost.tsx:401`）。这一层 `absolute inset-0`，盖住整块内容区 `data-shell-content`（`WorkbenchShell.tsx:354`），球在 `right-5 bottom-5`（`ShellAgentHost.tsx:381`）。
@@ -126,15 +126,15 @@
 | 页面 | surface | 入口（文件:行） | 今天：有没有球、落在哪 | 底栏 / 停靠物 | 不含底栏的宿主（候选元素） | 放不放球 | 不放时 |
 |---|---|---|---|---|---|---|---|
 | 项目库 | 无（`workspaceMode` 为空） | `NomiStudioApp.tsx:688` `ProjectLibraryPage` | 没有。不挂 `WorkbenchShell`，也就没有 `ShellAgentHost`；顶栏不挂 Nomi 入口（`ShellTopBar.tsx:471`，测试锁在 `ShellNomiEntry.wiring.test.tsx:875`） | — | — | **不放**：这页本来没有 Agent | 不适用。顶栏入口和 ⌘J 这页都没有：⌘J 的监听住在 `ShellAgentHost.tsx:279-296`，这页没挂。这是「没有 Agent」，不是「缺宿主」 |
-| 创作页 | `creation` | `WorkbenchShell.tsx:302-303` → `src/workbench/creation/CreationWorkspace.tsx:34` | 有：在外壳层，压在编辑器正文右下角 | 没有常驻底栏。编辑器只有两行：工具条和正文滚动区（`WorkbenchEditor.tsx:353`、`:365`）。划词浮条 `SelectionGeneratePopover`（`:354`）和改写条 `AiRewriteBar`（`:363`）跟着选区浮，不常驻。外壳级右下角也没有常驻浮层（推断：按 `fixed … bottom-` 一类写法 grep，产品路径只命中整窗弹层和新手导览） | 有：`data-creation-surface="source"` 那一格（`CreationWorkspace.tsx:34`）。今天不是工作区给的宿主，是外壳兜底层碰巧没有底栏 | **边界，待协调裁**。推荐放，由创作页显式给这一格当宿主（同生成页 `agentLayerRef`） | 若不给宿主：按裁决没有球，今天有、以后没有；顶栏头像开关与 ⌘J 仍在 |
+| 创作页 | `creation` | `WorkbenchShell.tsx:302-303` → `src/workbench/creation/CreationWorkspace.tsx:34` | 有：在外壳层，压在编辑器正文右下角 | 没有常驻底栏。编辑器只有两行：工具条和正文滚动区（`WorkbenchEditor.tsx:353`、`:365`）。划词浮条 `SelectionGeneratePopover`（`:354`）跟着选区浮（推断，没读它的定位）；改写条 `AiRewriteBar`（`:363`）插在正文里那一段后面的空位（`AiRewriteBar.tsx:24-42`），随正文滚动。两者都不常驻。外壳级右下角也没有常驻浮层（推断：按 `fixed … bottom-` 一类写法 grep，产品路径只命中整窗弹层和新手导览） | 有：`data-creation-surface="source"` 那一格（`CreationWorkspace.tsx:34`）。今天不是工作区给的宿主，是外壳兜底层碰巧没有底栏 | **边界，待协调裁**。推荐放，由创作页显式给这一格当宿主（同生成页 `agentLayerRef`） | 若不给宿主：按裁决没有球，今天有、以后没有；顶栏头像开关与 ⌘J 仍在 |
 | 分镜页 · 有方案 | `storyboard` | `WorkbenchShell.tsx:307-308` → `src/workbench/creation/storyboard/StoryboardWorkspace.tsx:39` | 没有。`ShellAgentHost.tsx:366` 特判 `surface !== 'storyboard'`，由 #1773（`0b4901265`）加入，提交说明原话「prevent storyboard/timeline capsule overlap」。测试锁在 `shellCanvasChrome.structure.test.ts:71`、`ShellNomiEntry.wiring.test.tsx:861` | 底栏 `StoryboardPlanEditorFooter`（`StoryboardPlanEditor.tsx:98`，挂在 `:631`），右侧是「加一镜」和主按钮「生成剩余 N 镜」 | 有候选：底栏上方的滚动区 `data-storyboard-scroll`（`StoryboardPlanEditor.tsx:525`，自带 `pb-20`）。但每个镜头行底部都有一条生成条（`ShotComposerBar.tsx:87`），滚到中段时球会压在可见的最后一行上（推断） | **不放**（维持今天） | 顶栏头像开关与 ⌘J。两者只认 surface，不看有没有球（`ShellAgentHost.tsx:279-296`） |
-| 分镜页 · 无方案空态 | `storyboard` | `StoryboardWorkspace.tsx:55-76` | 没有（同上特判） | 无底栏；正中一张空态卡，带「回到创作」按钮（`:60-61`） | 有：空态卡容器（`StoryboardWorkspace.tsx:60`） | **不放**：同一个 surface 按 surface 判，不按有没有方案分两种行为 | 同上 |
+| 分镜页 · 无方案空态 | `storyboard` | `StoryboardWorkspace.tsx:55-73` | 没有（同上特判） | 无底栏；正中一张空态卡，带「回到创作」按钮（`:60-61`） | 有：空态卡容器（`StoryboardWorkspace.tsx:60`） | **不放**：同一个 surface 按 surface 判，不按有没有方案分两种行为 | 同上 |
 | 生成页 · 画布（参照） | `generation` | `WorkbenchShell.tsx:313` → `GenerationWorkspace.tsx:161` | 有：`data-generation-agent-layer`（画布格内），`right-4 bottom-4` | 时间轴展开（`:187`）或收起条（`:167`）都在画布格外，结构上够不到。格内障碍 = 停靠区名单 ∪ 生成框 ∪ `NodePointerReturnDock`（`:163`） | 已有：`GenerationWorkspace.tsx:161` | **放**（按板 07 的规则） | — |
 | 生成页 · 列表视图 | `generation`（同一层） | `GenerationWorkspace.tsx:151-156` | 有：同一个 `data-generation-agent-layer`，盖在列表上 | 列表详情底部有一排右对齐的操作（`GenerationListDetail.tsx:225`），它不在停靠区名单里。画布藏起来时只是 `invisible`，名单只跳过宽高为 0 的元素，所以隐藏的画布工具条可能仍被量成障碍（推断） | 同画布 | **放**，但列进 P0-U1b 验收（见 ★9 第 8 条） | — |
-| 预览页 | `preview` | `WorkbenchShell.tsx:317-318` → `PreviewWorkspace.tsx:263` | 有：在外壳层，落在全宽时间轴面板（`PreviewWorkspace.tsx:332`）的右下角，也就是轨道区 | 底部是全宽时间轴面板；它上沿是播放控制条 `PreviewControlBar`（`TimelinePreview.tsx:555`），贴着舞台列底边；左右是可收起的素材栏和检查器 | 只有舞台区 `workbench-preview-player__stage-area`（`TimelinePreview.tsx:345`）不含底栏。但它四周只留 `p-6`（24px），52 的球必然压住画面一角；舞台列最窄能拖到 480（`panelLayout.ts:55`） | **边界，待协调裁**。推荐不放 | 顶栏头像开关与 ⌘J。今天收起后右下有入口，以后没有，这是可见行为变化 |
+| 预览页 | `preview` | `WorkbenchShell.tsx:317-318` → `PreviewWorkspace.tsx:263` | 有：在外壳层，落在全宽时间轴面板（`PreviewWorkspace.tsx:332`）的右下角，也就是轨道区 | 底部是全宽时间轴面板；它上沿是播放控制条 `PreviewControlBar`（`TimelinePreview.tsx:555`），贴着舞台列底边；左右是可收起的素材栏和检查器 | 只有舞台区 `workbench-preview-player__stage-area`（`TimelinePreview.tsx:345`）不含底栏。但它只留 `p-6`（24px）内边距，画面按比例居中：只有紧的那一边是 24px。球内缩 12 后离角 64px，所以只有松的那一边留白也不到约 40px 时，球才压住画面一角（推断，最坏情况）。舞台列平时最窄 480，侧栏放不下时最多让到 400（`panelLayout.ts:55`） | **边界，待协调裁**。推荐不放 | 顶栏头像开关与 ⌘J。今天收起后右下有入口，以后没有，这是可见行为变化 |
 | 设置弹窗 | 不是 surface，叠在任一页上 | `NomiStudioApp.tsx:674-681`（导演台里的 `SettingsDialog` 是导演台自己的另一个组件，不在此列） | 开着时球被整窗模态盖住：`src/workbench/settings/SettingsDialog.tsx:246` 用 `DesignModal`，层级 `applicationModal` = 9000（`src/design/overlayLayers.ts:20`）；球层是 `z-[60]` | — | — | **不放**：不是一页 | 弹窗开着时，点球和 ⌘J 都不响应：两处都先查 `modalInputLayerCovers(document.body)`（`ShellAgentHost.tsx:233`、`:283`），`DesignModal` 自带登记（`src/design/overlays.tsx:101`）。关掉弹窗后回到底下那页的规则 |
 
-补一条生成页的情况：灯箱或导演台只盖画布格。这时包着球层的那一层会变 `inert`（`GenerationWorkspace.tsx:146`），球点不了；⌘J 和顶栏照常能用，因为只盖一格的层不算整窗模态（`ShellAgentHost.tsx:282` 的注释写明了）。
+补一条生成页的情况：灯箱只盖画布格（导演台是否同理，推断）。这时包着球层的那一层会变 `inert`（`GenerationWorkspace.tsx:146`），球点不了；⌘J 和顶栏照常能用，因为只盖一格的层不算整窗模态（`ShellAgentHost.tsx:282` 的注释写明了）。
 
 ### 结论
 
@@ -145,7 +145,7 @@
   - 设置弹窗：不是一页。
 - **待协调裁的边界页**：
   - **创作页，推荐放**。代价是 P0-U1b 要让创作页显式给宿主（多一个同 `agentLayerRef` 的 ref）。不给的话，按裁决就没有球；今天有，等于拿掉。
-  - **预览页，推荐不放**。代价是今天收起后右下角有入口，以后只剩顶栏头像和 ⌘J。理由：今天的球压在时间轴轨道上；唯一不含底栏的舞台区四周只有 24px 留白，球会压住画面。
+  - **预览页，推荐不放**。代价是今天收起后右下角有入口，以后只剩顶栏头像和 ⌘J。理由：今天的球压在时间轴轨道上（读代码可证）；唯一不含底栏的舞台区留白窄，最坏情况会压住画面一角（推断）。
 
 ### 给 P0-U1b 的实现提示（推断，未实现）
 
