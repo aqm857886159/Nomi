@@ -30,7 +30,7 @@ import { readPricePreviewOnce, sampleFinalPriceRequest, useNodePricePreview, use
 
 /** 发送键那一格要说的：键上的约数、当前单位与切换菜单数据、悬停那一句、估价从哪来。 */
 export type SendCost = {
-  /** 键上印的约数（积分恢复纯数字、货币用紧凑 ≈ / ≥ / ≤）；估不出时印「价未知」（`unit` 为 `none`）；不走公开价 / 忙着 / 新价没回来 = undefined（钮上只剩 ↑）。 */
+  /** 键上印的约数（积分与货币一样带 ≈ / ≥ / ≤，用户 12-20 拍板）；估不出时印「价未知」（`unit` 为 `none`）；不走公开价 / 忙着 / 新价没回来 = undefined（钮上只剩 ↑）。 */
   credits?: string
   /** 当前展示单位（积分 / 人民币 / 美元；估不出的「价未知」没有单位 = `none`）。 */
   unit?: SendCostAmountUnit
