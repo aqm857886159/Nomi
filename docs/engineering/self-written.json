@@ -5546,6 +5546,10 @@
       "reason": "产品引导页面：首次使用的旅程与示例"
     },
     {
+      "path": "src/ui/onboarding/useIntegrationHandoffs.ts",
+      "reason": "产品引导页面：首次使用的旅程与示例"
+    },
+    {
       "path": "src/ui/onboarding/KnownVendor*",
       "reason": "产品引导页面：首次使用的旅程与示例"
     },

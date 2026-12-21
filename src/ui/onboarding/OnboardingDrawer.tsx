@@ -131,7 +131,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     selfCheckReturnOriginRef.current = null
     void reloadIntegrationHandoffs()
     refresh()
-  }, [models, vendorMeta, reloadIntegrationHandoffs, refresh])
+  }, [models, vendorMeta, setIntegrationHandoffs, reloadIntegrationHandoffs, refresh])
   const [selectedVariants, setSelectedVariants] = React.useState<Record<string, string>>({})
   const antigravitySession = useAntigravitySettings(
     'vendorKey' in page && page.vendorKey === ANTIGRAVITY_VENDOR_KEY,
