@@ -351,6 +351,10 @@
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
     {
+      "path": "electron/shared/agentCapabilities/cancellation.ts",
+      "reason": "生成草稿与持久制作的取消契约，沿用各自的执行权限和目标身份，单独声明不可逆效果。"
+    },
+    {
       "path": "electron/shared/agentCapabilities/canvasDelete.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
     },
@@ -505,6 +509,10 @@
     {
       "path": "electron/shared/agentCapabilities/verbs/askVerbs.ts",
       "reason": "能力契约与动词：画布 / 文稿 / 时间轴 / 生成的领域读写、审批语义"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/verbs/cancellationVerbs.ts",
+      "reason": "将生成草稿与持久制作的取消契约投影为两个独立的 MCP 动词，区分暂停、核对与取消。"
     },
     {
       "path": "electron/shared/agentCapabilities/verbs/directorStageShotFace.ts",

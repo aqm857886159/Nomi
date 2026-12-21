@@ -59,3 +59,11 @@ Nomi 已经接入官方 `@modelcontextprotocol/server` v2，但适配边界各�
 - `electron/capabilityCore/rpcServerCancel.test.ts`：正常 RPC 请求照常通过且收非中止信号；HTTP 中止经 `dispatchAndEnrich`、`dispatch`、`asset.import`、`production.events`、`generationDispatcher` 立即收敛为 `capability_cancelled`。
 - `electron/capabilityCore/mcpProtocolResources.test.ts`：缺失技能/产物返回 `ResourceNotFoundError`（含 `{ uri }` 与 `isInstance` 还原），非法 URI 与服务不可用保留 `ProtocolError(InvalidParams)`。
 - `electron/capabilityCore/mcpWireContract.test.ts`、`electron/capabilityCore/mcpProtocol.test.ts`、`electron/capabilityCore/rpcServer.test.ts`：全量特征回归。
+
+## 2026-12-21 复查工具目录的发布结果
+
+外部助手需要从清单直接起草、修改指定镜头并安全核对未知提交。主线将时间轴读取并入 `nomi_read` 后，分支新增的两个取消工具仍须单列。合并时只看两侧工具数会漏掉说明重复和字段变动。首次实测英文清单 48,074 字节，超过 47,174 字节的预算。压缩说明又让 `reconcile` 丢了必填 `outcome` 的提示。
+
+沿用 `MCP_TOOL_RESOLVER` 统一发布。草稿的嵌套参数引用顶层 `parameters`，将模型选取和编辑地址写在工具说明里，给出包含租约的起草示例。保留核对的必填提示与专用取消入口。提高上限会让每次发现都携带重复信息，合回控制工具又会让暂停和取消共享风险标记。
+
+2027-01-03 用 `check:mcp-payload` 和 `mcpWireContract.test.ts` 复核双语清单，用 `mcpToolResults.test.ts` 与 `mcpModelIdentityVocabulary.test.ts` 复核可执行示例、缺失结果的拒绝和取消隔离。任一语言超预算、合法起草失败或普通控制能取消时重开。

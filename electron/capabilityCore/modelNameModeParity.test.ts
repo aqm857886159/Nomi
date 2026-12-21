@@ -431,6 +431,6 @@ describe("外部读详情：按完整名字取模型（读的是名字主人认�
 describe("外部生成工具表逐字节不变", () => {
   it("nomi_operation_plan 等外部生成工具的名字、标题、描述、入参表", () => {
     const face = MCP_GENERATION_TOOL_CATALOG.map((tool) => ({ name: tool.name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema }));
-    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("aded4e1adacf7055d92290b2a524efbb06ef98f5ac257cd7eebef2b5d8ecaf8d");
+    expect(createHash("sha256").update(JSON.stringify(face)).digest("hex")).toBe("1f0e488e5e7bdceebcaf18bd9022aa0b970a2374eb62e833577db2a7455ef849");
   });
 });

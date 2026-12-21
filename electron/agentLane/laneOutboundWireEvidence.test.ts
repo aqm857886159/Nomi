@@ -365,7 +365,7 @@ it('captures tools/list and reconciles every frozen finding by identity', async 
     const missing = identities(listed.filter(t => Object.keys(t.inputSchema.properties as object).length >= 10
       && !/\{[\s\S]*"[\w-]+"\s*:/.test(t.description)))
     expect([thin, missing]).toEqual([baseline['thin-description'], baseline['missing-example']])
-    expect([thin.length, missing.length, new Set([...thin, ...missing]).size]).toEqual([10, 1, 10])
+    expect([thin.length, missing.length, new Set([...thin, ...missing]).size]).toEqual([9, 0, 9])
   } finally {
     await protocol.cancelAllInFlight('done')
   }
