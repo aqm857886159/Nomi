@@ -6848,6 +6848,34 @@
     {
       "path": "electron/ai/onboarding/catalogReconciliation.ts",
       "reason": "已有健康探测中保留的 Nomi 目录对账：把供应商清单与本地加密凭据、连接开关及模型生命期对齐，不再判断健康或可用性；沿用 modelListProbe 拉清单，非另造网络框架。查证见 docs/plan/2026-11-17-unverified-usable.md 的先查别人。"
+    },
+    {
+      "path": "src/i18n/locales/siteDemo.ts",
+      "reason": "官网活演示的界面文案（演示条、旁白），与其他 locales 同为 Nomi 自己的词典分片"
+    },
+    {
+      "path": "src/siteDemo/demos/canvasTour.ts",
+      "reason": "官网活演示脚本：在 Nomi 画布上点哪几镜、核对什么，是 Nomi 分镜 / 画布领域本身"
+    },
+    {
+      "path": "src/siteDemo/demos/listView.ts",
+      "reason": "官网活演示脚本：分镜列表与画布互切，Nomi 分镜领域本身"
+    },
+    {
+      "path": "src/siteDemo/demos/index.ts",
+      "reason": "官网活演示脚本清单（门岗 check-site-live-demos 从这里认 id）"
+    },
+    {
+      "path": "src/siteDemo/kit/stage.ts",
+      "reason": "官网活演示舞台：把示例项目「修好一个小机器人」落到生产画布（复用 demoCanvasLanding，引导与官网共用一份）"
+    },
+    {
+      "path": "src/siteDemo/kit/DemoStage.tsx",
+      "reason": "官网活演示舞台的界面：只挂生产的 GenerationWorkspace / GenerationCanvas"
+    },
+    {
+      "path": "src/config/offlineCatalogBridge.ts",
+      "reason": "Nomi 模型目录（档案模型 seedance-2 / gpt-image-2 与供应商行）的离线只读夹具：从设计实验室 nodeComposerBarLabKit 原样搬出，供实验室与官网活演示共用；内容是 Nomi 自己的目录契约，不是通用能力"
     }
   ],
   "genericZones": [
@@ -9481,6 +9509,37 @@
       ],
       "whyNotIntegrated": "领域约束：分镜行同时是选中目标与一堆内嵌控件和 portal 菜单的宿主，需要一个判定入口让全仓容器共用；现成库只管单个控件的按压，没有「容器点击落点」的等价物，函数仅十来行、零依赖。",
       "revisitWhen": "React 或 Radix 提供容器级「事件是否来自自身 DOM 子树」的原生判定时替换"
+    },
+    {
+      "id": "site-live-demo-track",
+      "capability": "官网活演示轨迹与播放条：一只演示光标按拍子去点生产界面里的真实控件（合成指针 / 键盘事件、点后核对状态、目标缺失或被挡就报错），访客一碰就交还控制权；外加演示页的内存版 Storage，让生产代码在官网同源里跑而不落存储",
+      "status": "justified",
+      "paths": [
+        "src/siteDemo/kit/demoTrack.ts",
+        "src/siteDemo/kit/player.tsx",
+        "src/siteDemo/kit/memoryStorage.ts",
+        "src/siteDemo/siteDemo.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Arcade / Storylane / Navattic 交互式演示：录制页面快照回放，访客点的是截图或 DOM 快照，不是在跑的软件——用户要的正是「真组件、可接手」",
+          "source": "https://www.storylane.io/"
+        },
+        {
+          "name": "driver.js / Shepherd.js 产品导览：只高亮元素加气泡，不替人点、不核对点后状态，也没有「访客接手」",
+          "source": "https://driverjs.com/docs/api"
+        },
+        {
+          "name": "Playwright / Puppeteer：能合成点击，但跑在 Node 侧控制浏览器，不能嵌进访客自己的网页里",
+          "source": "https://playwright.dev/docs/api/class-mouse"
+        },
+        {
+          "name": "localstorage-memory（npm）：内存版 localStorage；这里只需实现 WHATWG Storage 标准接口七个成员，不另加依赖",
+          "source": "https://html.spec.whatwg.org/multipage/webstorage.html#the-storage-interface"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：官网演示必须跑 Nomi 生产组件本身（画布、分镜、时间轴），每一拍要按 Nomi 的状态核对结果（选中了哪镜、时间轴进了几段），现成演示工具只有录屏回放或高亮导览两类，都做不到「真软件 + 点后核对 + 访客接手」；存储只实现标准 Storage 接口。",
+      "revisitWhen": "出现能嵌进网页、驱动在跑的应用并可交还控制的开源演示库，或浏览器原生提供页面内合成输入时"
     }
   ]
 }
