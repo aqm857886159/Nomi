@@ -8,15 +8,9 @@ import type {
   WorkbenchCatalogModelDto as ModelCatalogModelDto,
 } from '../../api/desktopClient'
 
-export type {
-  BillingModelKind,
-  ModelCatalogModelDto,
-  ModelCatalogVendorAuthType,
-  ModelCatalogVendorCredentialMode,
-  ProfileKind,
-}
+export type { BillingModelKind, ModelCatalogModelDto, ProfileKind }
 
-export type ModelCatalogHealthIssueCode =
+type ModelCatalogHealthIssueCode =
   | 'catalog_empty'
   | 'vendor_disabled'
   | 'vendor_api_key_missing'
@@ -24,7 +18,7 @@ export type ModelCatalogHealthIssueCode =
   | 'vendor_api_key_needs_resave'
   | 'model_mapping_missing'
 
-export type ModelCatalogHealthIssueDto = {
+type ModelCatalogHealthIssueDto = {
   code: ModelCatalogHealthIssueCode
   severity: 'error' | 'warning'
   message: string

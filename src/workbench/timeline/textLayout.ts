@@ -9,7 +9,7 @@ import { resolveFontStack } from './textFonts'
  * 几何全用「占画布宽/高的比例」表达 → 不同分辨率/不同渲染器下字号位置一致（杜绝漂移）。
  * 中心锚点：position 即元素中心；style 只给「默认中心 + 基准字号」，拖动/缩放后用 clip 的 transform。
  */
-export type TextLayoutSpec = {
+type TextLayoutSpec = {
   /** 基准字号 = 画布宽 × 此比例（再乘 scale）*/
   fontSizeFrac: number
   /** 文本框最大宽 = 画布宽 × 此比例（再乘 scale）*/
@@ -22,7 +22,7 @@ export type TextLayoutSpec = {
   lineHeight: number
 }
 
-export function getTextLayoutSpec(style: TimelineTextStyle): TextLayoutSpec {
+function getTextLayoutSpec(style: TimelineTextStyle): TextLayoutSpec {
   if (style === 'title') {
     return { fontSizeFrac: 0.062, maxWidthFrac: 0.86, defaultCenter: { x: 0.5, y: 0.5 }, hasBackdrop: true, fontWeight: 600, lineHeight: 1.2 }
   }

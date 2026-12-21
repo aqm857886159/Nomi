@@ -87,15 +87,3 @@ export function actionFamilyForCapability(capabilityId: string, args?: unknown):
   }
   return CAPABILITY_ACTION_FAMILY[canonical] ?? FALLBACK
 }
-
-/** 介入槽的 icon 家族：付费 / 缺凭证 / 反问三种自己有家，其余跟着能力走。 */
-export function actionFamilyForIntervention(
-  kind: 'spend' | 'credential' | 'question' | 'capability',
-  capabilityId: string,
-  args?: unknown,
-): V4ActionFamily {
-  if (kind === 'spend') return 'spend'
-  if (kind === 'credential') return 'credential'
-  if (kind === 'question') return 'question'
-  return actionFamilyForCapability(capabilityId, args)
-}

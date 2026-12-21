@@ -21,7 +21,7 @@ export function getDemoProjectName(): string {
 export const DEMO_PROJECT_SEED_KEY = 'example:robot-rescue'
 
 /** 打字回放的剧本（无台词暖系微叙事，逐字敲进创作编辑器）。 */
-export const DEMO_STORY = [
+const DEMO_STORY = [
   '黄昏的小巷，一个坏掉的小机器人歪在墙角，零件散落一地。',
   '放学路过的小孩蹲下来，好奇地看着它。',
   '他把小机器人抱回家，在台灯下一颗螺丝一颗螺丝地修。',

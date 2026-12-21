@@ -187,7 +187,7 @@ export const useJourneyTourStore = create<JourneyTourState>((set) => {
  * C1 寿命声明：新手引导是**这个窗口**这一次的一段流程（它自己按 localStorage 记「看过了」）。
  * 切项目把它清掉，正在走的引导会从中间断掉——那不是隔离，是打断。
  */
-export const journeyTourStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useJourneyTourStore',
   fields: { active: 'window', phase: 'window', beat: 'window', teachIndex: 'window', selectors: 'window' },
 })

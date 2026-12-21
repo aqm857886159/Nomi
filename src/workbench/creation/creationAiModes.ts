@@ -1,4 +1,4 @@
-import type { WorkbenchDocument } from '../workbenchTypes'
+
 import i18n from '../../i18n'
 import { ASSET_MASTER_PROMPT } from './assetMasterPrompt'
 import { ASSET_MASTER_PROMPT_EN } from './assetMasterPrompt.en'
@@ -9,15 +9,6 @@ import {
   resolveEffectivePrompt,
 } from './systemPromptOverrides'
 import type { CustomSystemPrompt } from '../../../electron/shared/contracts/systemPromptsContract'
-
-export type CreationAiModeId =
-  | 'general'
-  | 'story'
-  | 'script'
-  | 'assets'
-  | 'storyboard'
-  | 'seedance'
-  | 'review'
 
 export type CreationAiMode = {
   /**
@@ -287,18 +278,4 @@ export function modeAllowsWriteTools(mode: CreationAiMode): boolean {
  */
 export function modeAllowsIntentRouting(mode: CreationAiMode): boolean {
   return !mode.dedicatedJob
-}
-
-export function extractWorkbenchDocumentText(document: WorkbenchDocument | null | undefined): string {
-  return extractTextFromTiptapNode(document?.contentJson).trim()
-}
-
-function extractTextFromTiptapNode(node: unknown): string {
-  if (!node || typeof node !== 'object') return ''
-  const record = node as { text?: unknown; content?: unknown }
-  const ownText = typeof record.text === 'string' ? record.text : ''
-  const children = Array.isArray(record.content)
-    ? record.content.map(extractTextFromTiptapNode).filter(Boolean).join('\n')
-    : ''
-  return [ownText, children].filter(Boolean).join(ownText && children ? '\n' : '')
 }
