@@ -57,7 +57,7 @@ type ComfyuiWorkflowSettingsPageProps = {
   /** 保存/删除后冒泡，让底下的模型面重查。 */
   onChanged: () => void
   /** Navigate to the trusted verification handoff after save prepares a session. */
-  onVerificationRequested?: () => void
+  onVerificationRequested?: (modelKey?: string) => void
 }
 
 type LoadedWorkflowDraft = { owner: string; text: string; bindingSignature: string }
@@ -288,7 +288,7 @@ export function ComfyuiWorkflowSettingsPage({
       onChanged()
       if (onVerificationRequested) {
         onClose()
-        onVerificationRequested()
+        onVerificationRequested(selectedModelKey)
       } else {
         setVerificationPending(true)
       }
