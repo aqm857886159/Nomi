@@ -8,7 +8,7 @@
   "ironLaws": ["12"],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-21-self-check-back-navigation.root-cause.json",
   "classCheck": {
@@ -25,5 +25,6 @@
   "context": {
     "kind": "runtime-stale",
     "evidence": "自检完成后面板仍持有旧 ready_to_certify 版本，且队列删除未广播给消费者。"
-  }
+  },
+  "fixedInPr": 2179
 }
