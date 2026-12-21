@@ -1,3 +1,4 @@
+// 普查清单：通过 TypeScript AST 动态枚举 OnboardingDrawer 返回的所有非首页子页并校验共享退出页壳。
 import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
@@ -117,19 +118,19 @@ function returnedPages(body: ts.Node): Tag[] {
 }
 
 const drawer = source(path.join(directory, 'OnboardingDrawer.tsx'))
-const pages = returnedPages(component(drawer, 'OnboardingDrawer'))
+const pageRegistry = returnedPages(component(drawer, 'OnboardingDrawer'))
 const shells = new Set(['ModelSettingsPageSurface', 'ModelSettingsPageHeader', 'SettingsPageHeader', 'ModelWorkspaceRecovery'])
 
 describe('OnboardingDrawer exits', () => {
   it('covers direct, dialog, connection helper and recovery returns', () => {
-    const names = pages.map((tag) => tag.tagName.getText())
+    const names = pageRegistry.map((tag) => tag.tagName.getText())
     expect(names).toEqual(expect.arrayContaining([
       'IntegrationSelfCheckPanel', 'AdapterTaskWorkspace', 'ConnectionWorkspacePage', 'ModelWorkspacePage',
     ]))
     expect(names.filter((name) => name === 'ModelWorkspaceRecovery').length).toBeGreaterThanOrEqual(2)
   })
 
-  for (const tag of pages) {
+  for (const tag of pageRegistry) {
     const name = tag.tagName.getText()
     const line = drawer.getLineAndCharacterOfPosition(tag.getStart()).line + 1
     it(name + ' at drawer line ' + line + ' supplies an exit through a shared header', () => {

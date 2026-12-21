@@ -4,7 +4,7 @@
   "lifecycle": "projection",
   "authority_kind": "decision",
   "trust_domain": "renderer",
-  "fact_kind": "state",
+  "fact_kind": "state-machine",
   "migration_status": "converged",
   "owner": {
     "path": "src/ui/onboarding/ModelSettingsPageSurface.tsx",
@@ -28,7 +28,7 @@
       "symbol": "notifyHandoffSubscribers"
     },
     {
-      "path": "src/ui/onboarding/useIntegrationHandoffs.ts",
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
       "symbol": "useIntegrationHandoffs"
     }
   ],

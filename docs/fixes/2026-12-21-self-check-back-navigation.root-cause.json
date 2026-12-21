@@ -23,7 +23,6 @@
     "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
     "electron/integrationCertification/handoffQueue.ts",
     "src/i18n/locales/modelSetup.ts",
-    "src/ui/onboarding/useIntegrationHandoffs.ts",
     "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
     "src/workbench/capability/useIntegrationSelfCheckNotice.ts"
   ],
@@ -62,7 +61,7 @@
     },
     {
       "kind": "read",
-      "path": "src/ui/onboarding/useIntegrationHandoffs.ts",
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
       "symbol": "integrationHandoffList"
     },
     {
@@ -119,7 +118,7 @@
       "responsibility": "仅在队列内容持久变更后广播。"
     },
     {
-      "path": "src/ui/onboarding/useIntegrationHandoffs.ts",
+      "path": "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
       "symbol": "useIntegrationHandoffs",
       "responsibility": "统一抽屉的队列读取、订阅和轮询。确认后的新读取使先前的请求失效，防止旧列表覆盖退出结果。"
     }
@@ -202,7 +201,7 @@
       "src/ui/onboarding/ComfyuiLocalCard.tsx",
       "src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx",
       "electron/integrationCertification/handoffQueue.ts",
-      "src/ui/onboarding/useIntegrationHandoffs.ts",
+      "src/ui/onboarding/useOnboardingDrawerCatalog.ts",
       "src/workbench/capability/useIntegrationSelfCheckNotice.ts"
     ]
   },
