@@ -161,7 +161,7 @@ for (const [head, id, expected] of [
 }
 
 const scope = {
-  domainRoots: [{ path: 'src/canvas/' }],
+  domainRoots: [{ path: 'src/canvas/layer.ts' }, { path: 'src/canvas/shot.ts' }, { path: 'src/canvas/hooks/other.ts' }],
   genericZones: [{ path: '**/hooks/' }],
   entries: [{ paths: ['src/canvas/layer.ts', 'src/canvas/hooks/use*.ts'] }],
 }
