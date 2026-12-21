@@ -55,7 +55,7 @@ const dispatchingEvent = (): Event | null => (typeof window === 'undefined' ? nu
 // 只判断按键是否属于控件。弹层是否打开、谁在上面始终看登记表。
 const KEYBOARD_CONTROL_SELECTOR = [
   'input', 'textarea', 'select', '[contenteditable]:not([contenteditable="false"])', '[role="textbox"]',
-  '[role="combobox"]', '[role="menu"]', '[role="listbox"]', '[aria-haspopup][aria-expanded="true"]',
+  '[role="combobox"]', '[role="menu"]', '[role="listbox"]', '[aria-haspopup]:not([aria-haspopup="dialog"]):not([aria-haspopup="false"])[aria-expanded="true"]',
   '[data-nomi-select-dropdown]', '[data-mantine-stop-propagation="true"]',
 ].join(',')
 

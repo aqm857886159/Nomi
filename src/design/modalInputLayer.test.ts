@@ -272,6 +272,16 @@ describe('模态输入层：从焦点元素派发', () => {
     press(dialog, 'Escape')
     expect(onEscape).not.toHaveBeenCalled()
   })
+
+  it('aria-haspopup="dialog" 的触发按钮展开时仍把 Esc 交给模态宿主（如浏览器「素材网站」浮层）', () => {
+    const onEscape = vi.fn()
+    opened.push(openModalInputLayer(dialog, { onEscape }))
+    dialog.innerHTML = '<button aria-haspopup="dialog" aria-expanded="true"></button>'
+    const trigger = dialog.firstElementChild!
+    const event = press(trigger, 'Escape')
+    expect(onEscape).toHaveBeenCalledOnce()
+    expect(event.defaultPrevented).toBe(true)
+  })
 })
 
 describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）', () => {
