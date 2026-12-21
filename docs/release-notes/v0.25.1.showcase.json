@@ -13,12 +13,12 @@
       }
     },
     "zh": {
-      "badge": "v0.25.1",
+      "badge": "新版本亮点",
       "headline": "升级体验焕新，首屏出图更快更稳",
       "summary": "新增可灵 4.5 Preview、Seedance 2.6 与自动时长约价，解除首次生图冷启动阻塞，并重做了更新与新版本亮点展示。"
     },
     "en": {
-      "badge": "v0.25.1",
+      "badge": "What's new",
       "headline": "A fresher update flow and faster first generation",
       "summary": "Adds Kling 4.5 Preview, Seedance 2.6 and auto-duration estimates, removes cold-path first-generation stalls, and upgrades What's New."
     },
