@@ -21,7 +21,6 @@
     "mcp/nomi_session_open"
   ],
   "missing-example": [
-    "mcp/nomi_operation_plan",
-    "mcp/nomi_read"
+    "mcp/nomi_operation_plan"
   ]
 }
