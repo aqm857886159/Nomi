@@ -248,7 +248,12 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
       label: isZh ? '最高清晰度' : 'max resolution',
     })
   }
-  if (multiRefSum > 0 && stats.length < 3) {
+  if (model.kind === 'audio' && Number.isInteger(refs.audio_ref) && refs.audio_ref > 0 && stats.length < 3) {
+    stats.push({
+      value: isZh ? `${refs.audio_ref} 段` : `${refs.audio_ref}`,
+      label: isZh ? '最多参考音频' : 'reference audio',
+    })
+  } else if (multiRefSum > 0 && stats.length < 3) {
     stats.push({
       value: isZh ? `${multiRefSum} 张` : `${multiRefSum}`,
       label: isZh ? '最多参考图' : 'reference images',
@@ -324,14 +329,14 @@ export function renderPromptsSection({ model, editorial, mdSections, locale, inc
 
   return `<section class="mp-sec" aria-labelledby="prompts" data-board="model.prompts">
   ${includeLegacyCasesAnchor ? '<span id="cases" class="mp-anchor-alias" aria-hidden="true"></span>' : ''}
-  <div class="mp-two-col">
+  <div class="cols">
     <div class="mp-col-stack">
       <div class="mp-sec-head"><h2 id="prompts">${isZh ? '提示词怎么写' : 'How to prompt it'}</h2></div>
       <ul class="mp-tips-list">${bulletsHtml}</ul>
     </div>
     <div class="mp-col-stack">
       ${primaryCardHtml}
-      ${moreHtml}
+${moreHtml ? '      ' + moreHtml : ''}
     </div>
   </div>
 </section>`
@@ -372,7 +377,7 @@ export function renderPriceAndCautionsSection({ model, editorial, mdSections, lo
 
   return {
     html: `<section class="mp-sec" aria-labelledby="price" data-board="model.price-section">
-  <div class="mp-two-col">
+  <div class="cols">
     ${priceTableHtml}
     ${cautionBlock}
   </div>
@@ -410,7 +415,6 @@ export function renderDetailsDisclosureSection({ editorial, articleHtml, locale,
       <div>
         <p class="spec-head">${escapeText(copy.model.specTitle)}</p>
         <dl class="spec-rows">${specs}</dl>
-        <p class="spec-note">${escapeText(copy.model.specNote)}</p>
       </div>
       <div class="prose-wrap">
         <article class="prose">
@@ -492,7 +496,7 @@ export function renderBottomBandAndSources({
       <a class="mp-pill is-quiet" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>
     </div>
   </div>
-  <p class="mp-sources-line" id="sources" data-board="model.sources">${escapeText(sourcesPrefix)}${sourceLinks.join(' · ')}${escapeText(worksTail)}。</p>
+  <div class="mp-sources" id="sources" data-board="model.sources"><p class="attribution">${escapeText(sourcesPrefix)}${sourceLinks.join(' · ')}${escapeText(worksTail)}。</p></div>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">${isZh ? '免费下载' : 'Free download'}</a>

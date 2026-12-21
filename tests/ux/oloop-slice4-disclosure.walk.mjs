@@ -101,11 +101,11 @@ async function runLocale(locale) {
     }
 
     // 1. 更新完成卡「靠你开着的数据反馈修好的」专节（项目库首页）
-    const updatedCard = win.locator('[data-update-updated-card]').first()
+    const updatedCard = win.getByTestId('whats-new-dialog')
     await expectVisible(updatedCard, `${locale} 更新完成卡应当出现`)
     const telemetryFixes = updatedCard.locator('[data-updated-telemetry-fixes]').first()
     await expectVisible(telemetryFixes, `${locale} 更新完成卡应展示靠数据反馈修好的专节`)
-    await expect(updatedCard).toHaveAttribute('data-update-updated-card', currentVersion)
+    await expect(updatedCard).toContainText(currentVersion)
     await expect(telemetryFixes).toContainText(isEn ? 'Keep the window height stable' : '切换设置页时保持窗口高度')
     const fixesTitle = uiText(locale, 'updateReminder.updated.telemetryFixesTitle')
     const telemetryHint = uiText(locale, 'updateReminder.updated.telemetrySettingsHint')

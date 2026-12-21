@@ -1,3 +1,4 @@
+import { runQuotedTask } from './_runQuotedTask.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 出站策略修复的**真实付费**验收：证明「提交 → 轮询 → 取回产物 → 落盘」这条核心链路
 // 在本机真实网络下走得通（R13 真机走查 / P3 全绿≠完成）。
@@ -66,12 +67,9 @@ async function pollUntilTerminal(taskId, taskKind, modelKey, prompt, projectId, 
 }
 
 async function generateAndRetrieve({ kind, modelKey, prompt, extras, projectId, maxPolls }) {
-  const grant = await win.evaluate(() => window.nomiDesktop.tasks.grantSpend({ nodeIds: [] }));
-  assert(Boolean(grant?.grantId), `${modelKey} 取得付费令牌`);
-  let result = await win.evaluate(
-    async (payload) => window.nomiDesktop.tasks.run(payload),
-    { vendor: "apimart", request: { kind, prompt, extras: { ...extras, modelKey, projectId, grantId: grant.grantId } } },
-  );
+  let result = await runQuotedTask({ app, win }, "apimart", {
+    kind, prompt, extras: { ...extras, modelKey, projectId },
+  });
   assert(Boolean(result?.id), `${modelKey} 提交被受理（${result?.status}）`);
   console.log(`    taskId=${result.id}`);
   if (result.status !== "succeeded") {

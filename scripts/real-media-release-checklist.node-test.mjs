@@ -231,6 +231,28 @@ test('同一个付费入口按演练与真跑分列，授权不会进入免费�
   assert.ok(rows.every(row => row.command.startsWith('test -d "$NOMI_REAL_MEDIA_DIR" && ')))
 })
 
+test('A0 区分内核演练、桌面回环和付费小样，只有小样带授权和当日费率', () => {
+  const input = fixture()
+  const source = 'evals/agent-editing/run.mjs'
+  input.files.set(source, "import { seed } from './fixture.mjs'; seed()")
+  input.files.set('evals/agent-editing/fixture.mjs', "export function seed() { return requireRealMediaAssets(['small']) }")
+  const rows = buildChecklist(input).items.filter(row => row.source === source)
+  assert.deepEqual(rows.map(row => [row.category, row.mode, row.build, row.paid]), [
+    ['eval-rehearsal', 'fixture', false, false],
+    ['eval-rehearsal', 'loopback', true, false],
+    ['eval-live', 'smoke', true, true],
+  ])
+  const [kernel, ui, smoke] = rows
+  const caps = ' --stage smoke --approval-mode request --single-cap-usd .38 --stage-cap-usd .50'
+  assert.equal(kernel.command, 'node ' + source + ' --dry-run')
+  assert.equal(ui.command, 'node ' + source + ' --dry-run --ui' + caps)
+  assert.equal(smoke.command, 'NOMI_SPEND_OK=1 node ' + source + caps + ' --rates "${A0_RATES:?}"')
+  for (const row of rows) {
+    assert.equal(row.media, 'repository')
+    assert.match(row.evidence, /artifacts\/agent-editing\/.*report\.json.*complete=true/)
+  }
+})
+
 test('共享步骤改取私有素材后，性能场景和夜跑分流必须一致', () => {
   const input = fixture()
   input.files.set('tests/ux/steps/media.mjs', "export function go(){return requireRealMediaAssets(['small'])}")

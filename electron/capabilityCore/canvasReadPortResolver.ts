@@ -49,7 +49,7 @@ async function assertDiskIdentity(target: VerifiedDiskTarget, deps: DiskCanvasRe
   if (!sameIdentity(identity, target)) throw new ProjectBindingStaleError();
 }
 
-export function createDiskCanvasReadPort(target: VerifiedDiskTarget, deps: DiskCanvasReadPortDeps): CanvasReadPort {
+function createDiskCanvasReadPort(target: VerifiedDiskTarget, deps: DiskCanvasReadPortDeps): CanvasReadPort {
   const frozenTarget = Object.freeze({
     binding: target.binding,
     canonicalRootDigest: target.canonicalRootDigest,

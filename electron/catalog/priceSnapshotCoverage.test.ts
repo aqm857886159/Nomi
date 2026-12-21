@@ -66,7 +66,11 @@ describe("default media price coverage", () => {
     for (const [vendorKey, vendor] of Object.entries(vendors)) {
       for (const [modelId, row] of Object.entries(vendor.models)) {
         const id = vendorKey + "/" + modelId;
-        const preview = priceFromSnapshot({ vendorKey, modelId, kind: row.category, count: 1, referenceCount: 0 }, vendor);
+        // 按分钟的档位和时长上限来自实际生成请求，不能只凭型号猜。
+        const preview = row.billing === "per-minute"
+          ? quoteFinalRequest({ vendorKey, request: { kind: "text_to_audio", prompt: "Waves", extras: { modelKey: modelId, modeId: "generate" } } }, catalog)
+          : priceFromSnapshot({ vendorKey, modelId, kind: row.category, count: 1, referenceCount: 0 }, vendor);
+        if (row.billing === "per-minute") expect(preview, id).toMatchObject({ kind: "upper-bound", origin: "snapshot" });
         numeric(preview, id);
         if (row.billing === "tiered" || row.billing === "token") {
           expect(preview, id).toMatchObject({ kind: "rough", sourceReason: row.billing, basis: row.roughEstimate?.basis });

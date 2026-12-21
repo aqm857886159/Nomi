@@ -1,0 +1,28 @@
+{
+  "name": "画布节点生成请求的组装与本地校验",
+  "subject": "generation.catalog-task-request",
+  "lifecycle": "frozen-execution",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+    "symbol": "buildCatalogTaskRequest"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/generationCanvas/runner/catalogTaskActions.ts",
+      "symbol": "buildCatalogTaskRequest"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/generationCanvas/runner/catalogTaskActions.test.ts",
+  "allowed_consumers": [
+    "src/workbench/generationCanvas/runner/imageActions.ts",
+    "src/workbench/generationCanvas/runner/videoActions.ts",
+    "src/workbench/generationCanvas/spend/useNodePricePreview.ts"
+  ],
+  "since": "2026-12-20",
+  "notes": "价格预览、单次生成与批量提交共用节点请求构造器。缺少必填项时按当前界面语言报错。请求组装完成后，runCatalogGenerationTask 根据任务种类选择执行通道。"
+}

@@ -7,10 +7,10 @@
 
 ## 项目概览
 
-Nomi：本地优先 AI 视频创作工作台。Electron + React 19 + Tailwind 3 + Zustand + React Flow (`@xyflow/react`) + `@earendil-works/pi-*`。模块：项目库 → 创作（文本）→ 生成画布（节点系统）→ 时间轴预览 → 导出 MP4。设计系统：`Design.md` + `src/design/`，token-only，光 / 暗双模式，密度优先。
+Nomi：本地优先 AI 视频创作工作台，主攻海外漫剧创作者。Electron + React 19 + Tailwind 3 + Zustand + React Flow (`@xyflow/react`) + `@earendil-works/pi-*`。模块：项目库 → 创作 → 生成画布 → 时间轴预览 → 导出 MP4。设计系统：`Design.md` + `src/design/`，token-only，光 / 暗双模式，密度优先。
 所有改动从最新 `origin/main` 建独立分支 / worktree 经 PR 交付，禁直推 `main`；操作文件用绝对路径。
 
-`pnpm run gates` 是本机完整自检（派出的线不跑，交 CI）（按风险档，与 CI 共用 `scripts/validation-policy.mjs`）；全量档 `pnpm run gates:full`；推送钩子自动快检，完整门岗以 CI 为准；其余见 `docs/engineering/commands.md`。开任务先 `pnpm run delivery:preflight`。
+开工先 `pnpm run delivery:preflight`。推送钩子快检，完整门岗看 CI。派出的线不跑本机自检 `pnpm run gates`（与 CI 共用 `scripts/validation-policy.mjs` 分档），全量档 `pnpm run gates:full`。详见 `docs/engineering/commands.md`。
 
 ## 核心原则
 
@@ -28,11 +28,11 @@ Nomi：本地优先 AI 视频创作工作台。Electron + React 19 + Tailwind 3 
 
 规则正本是 `docs/engineering/rules.json`（视图 `rules.md`，旧 R# 见 aliases）。模型接入绑定 R5.1：官方能力全接，对齐旧型号不算理由。
 
-**状态词只有四档**：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（「已解决」需 merge SHA 上的 `delivery:verify-merged` 收据）。
+**状态词只有四档**：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（「已解决」需覆盖 merge SHA 的 `delivery:verify-merged` 收据）。
 
-**并行纪律**：独立 sibling worktree 干净分支先 `delivery:preflight`，新 worktree 先 `pnpm install`；不在共享主仓切分支 / 提交 / 解冲突；推送前 merge 最新 `origin/main`（不 reset、不压缩），只推任务分支开 PR；禁 force-push；评审 / 打捞分支先算 merge-base。
+**并行纪律**：用干净 sibling worktree，新建先 `pnpm install`。禁在共享主仓切分支、提交或解冲突。每轮只推一次任务分支。推前仅冲突或自 merge-base 起双方改过同一文件才 merge `origin/main`，仅落后不并。禁 reset、压缩、force-push。评审或打捞先算 merge-base。
 
-**多会话与独立评审**：同时段仅一个协调会话与用户对话；其他会话先报概念避冲突，做完只开 PR 发号、不自合，新问题与待拍板项带推荐及代价发协调（不建卡、不直问用户）。独立审只给四类改动与单向门方案、只审一次，写的人不评自己；评审建议与仓库原则（极简、无 fallback、P0、源头同核）冲突时以原则为准，不照加特例分支。合并只由协调做：CI 绿 + `scripts/merge-preflight.mjs` 干净即合，最多 3 个等收据，任一收据红立停交人定修或回滚。
+**多会话与独立评审**：同时段仅一个协调会话与用户对话；其他会话先报概念避冲突，做完只开 PR 发号、不自合，新问题与待拍板项带推荐及代价发协调（不建卡、不直问用户）。独立审只给四类改动与单向门方案、只审一次，写的人不评自己；评审建议与仓库原则（极简、无 fallback、P0、源头同核）冲突时以原则为准，不照加特例分支。合并只由协调做：CI 绿 + `scripts/merge-preflight.mjs` 干净即合，等收据有上限，可批验，任一收据红立停交人定修或回滚。
 
 ## 决策自治
 
