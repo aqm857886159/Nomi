@@ -1,17 +1,19 @@
-/* global window, document, crypto */
+/* global window, document */
+import { runQuotedTask } from './_runQuotedTask.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import process from 'node:process'
 import console from 'node:console'
 import readline from 'node:readline'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { launchNomiApp } from './_launchApp.mjs'
 
 // Explicit opt-in: this driver invokes the signed-in official CLI and may consume account quota.
 if (process.env.NOMI_LIVE_ANTIGRAVITY !== '1') throw new Error('Set NOMI_LIVE_ANTIGRAVITY=1 to run the authenticated walkthrough')
 const out = path.join(process.cwd(), 'outputs/antigravity-authenticated-20260827/application')
-const tempRoot = '/tmp/nomi-antigravity-application-20260827'
+const tempRoot = makeTempDir('nomi-antigravity-application-')
 fs.mkdirSync(out, { recursive: true })
 const report = { tempRoot, build: createHash('sha256').update(fs.readFileSync('dist-electron/ai/antigravityProcess.js')).digest('hex'), actions: [], errors: [] }
 if (fs.existsSync(path.join(out, 'report.json'))) fs.copyFileSync(path.join(out, 'report.json'), path.join(out, `report-${Date.now()}.json`))
@@ -116,12 +118,14 @@ try {
       },command.modelKey)
       else if (command.action === 'projects') result = await win.evaluate(async () => (await window.nomiDesktop.projects.listAsync()).map((p) => ({id:p.id,name:p.name})))
       else if (command.action === 'assets') result = await win.evaluate(async (projectId) => window.nomiDesktop.assets.list({projectId}),command.projectId)
-      else if (command.action === 'task') result = await win.evaluate(async (value) => {
-        const b = window.nomiDesktop; const nodeId = 'agy-walk-' + crypto.randomUUID()
-        const {grantId} = await b.tasks.grantSpend({nodeIds:[nodeId],maxAttemptsPerNode:1})
-        return b.tasks.run({vendor:'antigravity-cli',request:{kind:value.kind,prompt:value.prompt,
-          extras:{projectId:value.projectId,modelKey:value.modelKey,nodeId,spendGrantId:grantId,idempotencyKey:nodeId,...(value.refs?{reference_images:value.refs}:{})}}})
-      },command)
+      else if (command.action === 'task') {
+        const nodeId = 'agy-walk-' + randomUUID()
+        result = await runQuotedTask({ app, win }, 'antigravity-cli', {
+          kind: command.kind, prompt: command.prompt,
+          extras: { projectId: command.projectId, modelKey: command.modelKey, nodeId, idempotencyKey: nodeId,
+            ...(command.refs ? { reference_images: command.refs } : {}) },
+        })
+      }
       else if (command.action === 'result') result = await win.evaluate((payload) => window.nomiDesktop.tasks.result(payload),command.payload)
       else if (command.action === 'cancel') result = await win.evaluate((taskId) => window.nomiDesktop.tasks.cancel(taskId),command.taskId)
       else if (command.action === 'matrix') {

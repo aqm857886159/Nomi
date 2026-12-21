@@ -8,7 +8,9 @@ import fs from 'node:fs'
 import {
   REFERENCE_CONFORMANCE_LAYERS,
   advisoryCapabilityHits,
+  countRuleHitsByFile,
   evaluate,
+  evaluateCapacity,
   evaluateReferenceConformance,
   isVersionBehind,
   scanSources,
@@ -353,4 +355,59 @@ test('legacy envelope comparisons are readers; declarations remain forbidden', (
     const hits = scanSources(new Map([[file, source]]), real)
     assert.equal(evaluate({ hits, baseline: { debt: [] }, today: '2026-09-08' }).errors.length, 1)
   }
+})
+
+const mcpCapFile = 'scripts/mcp-jsonrpc-literal-cap.json'
+const mcpCap = JSON.parse(fs.readFileSync(new URL(`../${mcpCapFile}`, import.meta.url), 'utf8'))
+const mcpCapacityMaps = new Map([[mcpCapFile, mcpCap]])
+const mcpJsonrpcRule = real.frameworks
+  .find((framework) => framework.id === 'mcp-server')
+  .capabilities.find((capability) => capability.id === 'protocol-and-jsonrpc-framing')
+const mcpJsonrpcPattern = mcpJsonrpcRule.forbidden.find((rule) => rule.id === 'raw-custom-jsonrpc-framing').pattern
+
+function loadRealMcpSources() {
+  const files = [...Object.keys(mcpCap.files), 'electron/capabilityCore/mcpProgress.ts']
+  return new Map(files.map((file) => [file, fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')]))
+}
+
+test('mcp jsonrpc capacity negative: extra literal or raised/new cap fails the gate', () => {
+  const [sampleFile, sampleCap] = Object.entries(mcpCap.files)[0]
+  const withExtraInExisting = loadRealMcpSources()
+  withExtraInExisting.set(
+    sampleFile,
+    `${withExtraInExisting.get(sampleFile)}\nsendJson(res, 403, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'extra' } })\n`,
+  )
+  const extraHits = scanSources(withExtraInExisting, real, { capacityMaps: mcpCapacityMaps })
+  const extraEval = evaluate({ hits: extraHits, baseline: { debt: [] }, today: '2026-12-20' })
+  assert.equal(extraEval.errors.length, 1)
+  assert.match(extraEval.errors[0], new RegExp(`新增自研版本.*${sampleFile.split('/').pop().replace('.', '\\.')}.*raw-custom-jsonrpc-framing`))
+
+  const withNewFile = loadRealMcpSources()
+  withNewFile.set('electron/capabilityCore/mcpExtraBridge.ts', "upstream.send({ jsonrpc: '2.0', id: 1, method: 'ping' })\n")
+  const newFileHits = scanSources(withNewFile, real, { capacityMaps: mcpCapacityMaps })
+  const newFileEval = evaluate({ hits: newFileHits, baseline: { debt: [] }, today: '2026-12-20' })
+  assert.equal(newFileEval.errors.length, 1)
+  assert.match(newFileEval.errors[0], /新增自研版本.*mcpExtraBridge\.ts:1.*raw-custom-jsonrpc-framing/)
+
+  const counts = countRuleHitsByFile(loadRealMcpSources(), mcpJsonrpcRule.scope, mcpJsonrpcPattern)
+  const bumpedCap = structuredClone(mcpCap)
+  bumpedCap.files[sampleFile] = sampleCap + 1
+  assert.ok(evaluateCapacity({ capacityFile: mcpCapFile, capacity: bumpedCap, baseCapacity: mcpCap, fileCounts: counts })
+    .some((error) => error.includes(`调大到 ${sampleCap + 1}`)))
+  const loweredCounts = new Map(counts)
+  loweredCounts.set(sampleFile, sampleCap - 1)
+  assert.ok(evaluateCapacity({ capacityFile: mcpCapFile, capacity: mcpCap, baseCapacity: mcpCap, fileCounts: loweredCounts })
+    .some((error) => error.includes(`低于上限 ${sampleCap}`)))
+})
+
+test('mcp jsonrpc capacity positive: live literals match cap plus comment-only mcpProgress.ts pass', () => {
+  const sources = loadRealMcpSources()
+  const hits = scanSources(sources, real, { capacityMaps: mcpCapacityMaps })
+  assert.equal(hits.size, 0)
+  assert.deepEqual(evaluate({ hits, baseline: { debt: [] }, today: '2026-12-20' }), { errors: [], dueSoon: [] })
+  const counts = countRuleHitsByFile(sources, mcpJsonrpcRule.scope, mcpJsonrpcPattern)
+  const expectedTotal = Object.values(mcpCap.files).reduce((sum, count) => sum + count, 0)
+  assert.equal([...counts.values()].reduce((sum, count) => sum + count, 0), expectedTotal)
+  assert.equal(counts.has('electron/capabilityCore/mcpProgress.ts'), false)
+  assert.deepEqual(evaluateCapacity({ capacityFile: mcpCapFile, capacity: mcpCap, baseCapacity: mcpCap, fileCounts: counts }), [])
 })

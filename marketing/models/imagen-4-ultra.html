@@ -296,7 +296,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .attribution dt { color: var(--ink-4); }
 .attribution dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 .attribution a { color: var(--accent); }
-.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
+aside.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
@@ -480,6 +480,8 @@ body.mp-lock { overflow: hidden; }
 .mp-band-sub { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
 .mp-band-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-start; }
 .mp-sources { max-width: 1280px; margin: 0 auto; padding: 0 32px 32px; overflow-wrap: anywhere; }
+.mp-sources .attribution { margin: 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-sources .attribution a { color: var(--ink-2); }
 
 .mp-phonebar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); opacity: 0; pointer-events: none; transform: translateY(100%); transition: opacity .18s ease, transform .18s ease; }
 .mp-phonebar.is-stuck { opacity: 1; pointer-events: auto; transform: translateY(0); }
@@ -568,7 +570,7 @@ body.mp-lock { overflow: hidden; }
       <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
     </div>
   </div>
-  
+
 </section>
 </div>
 <nav class="mp-toc" aria-label="本页目录" data-board="model.sticky-toc"><a href="#prompts">提示词</a><a href="#details">详细介绍</a></nav>
@@ -589,7 +591,7 @@ body.mp-lock { overflow: hidden; }
     <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
   </div>
 </div>
-      
+
     </div>
   </div>
 </section>
@@ -659,7 +661,7 @@ body.mp-lock { overflow: hidden; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <div class="mp-sources" id="sources" data-board="model.sources"><p class="note">出处（核对于 2026-12-12）：<a href="https://developers.googleblog.com/announcing-imagen-4-fast-and-imagen-4-family-generally-available-in-the-gemini-api/" target="_blank" rel="noreferrer">官方公告：Imagen 4 Fast 上线 + Imagen 4 全系正式开放（Google Developers Blog，2025-08-15）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/overview" target="_blank" rel="noreferrer">Imagen 4 概览（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/generate-images" target="_blank" rel="noreferrer">Imagen 生成图像参数文档（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/img-gen-prompt-guide" target="_blank" rel="noreferrer">Imagen 提示词与图像属性指南（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.kie.ai/market/google/imagen4-ultra.md" target="_blank" rel="noreferrer">Imagen 4 Ultra 接口文档（Kie.ai）</a>。</p></div>
+  <div class="mp-sources" id="sources" data-board="model.sources"><p class="attribution">出处（核对于 2026-12-12）：<a href="https://developers.googleblog.com/announcing-imagen-4-fast-and-imagen-4-family-generally-available-in-the-gemini-api/" target="_blank" rel="noreferrer">官方公告：Imagen 4 Fast 上线 + Imagen 4 全系正式开放（Google Developers Blog，2025-08-15）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/overview" target="_blank" rel="noreferrer">Imagen 4 概览（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/generate-images" target="_blank" rel="noreferrer">Imagen 生成图像参数文档（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.cloud.google.com/vertex-ai/generative-ai/docs/image/img-gen-prompt-guide" target="_blank" rel="noreferrer">Imagen 提示词与图像属性指南（Google Cloud Vertex AI 官方文档）</a> · <a href="https://docs.kie.ai/market/google/imagen4-ultra.md" target="_blank" rel="noreferrer">Imagen 4 Ultra 接口文档（Kie.ai）</a>。</p></div>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>

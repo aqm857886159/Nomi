@@ -530,9 +530,41 @@ describe("quoteFinalRequest (by the final request body)", () => {
     mapping.create!.body = { ...(mapping.create!.body as object), reference_video_urls: ["clip.mp4"] };
     expect(quoteFinalRequest(t2v, catalog)).toMatchObject({ kind: "rough", basis: "input-media-assumed", sourceReason: "input-media" });
   });
-  it("Seedance 2.5 on automatic duration uses a rough default", () => {
-    const auto = { ...t2v, request: { ...t2v.request, extras: { ...t2v.request.extras, archetypeInput: { resolution: "720p", duration: -1, generate_audio: true } } } };
-    expect(quoteFinalRequest(auto, seeded())).toMatchObject({ kind: "rough", basis: "auto-param-default", sourceReason: "auto-param" });
+  // D-1220-duration-auto：时长「自动」（-1）按这个型号的最长时长（控件 max 30 秒）给上限「≤」，不再「估不出」。
+  // 判据：金额 = 同一请求选 30 秒的约价；口径 upper-bound、依据是自动时长 30 秒。什么都不做（旧的 auto-param）→ 红。
+  const withInput = (base: VendorPriceRequest, input: Record<string, unknown>): VendorPriceRequest =>
+    ({ ...base, request: { ...base.request, extras: { ...base.request.extras, archetypeInput: input } } });
+  it("Seedance 2.5 on automatic duration is an upper bound at its longest 30 s", () => {
+    const auto = quoteFinalRequest(withInput(t2v, { resolution: "720p", duration: -1, generate_audio: true }), seeded());
+    const longest = quoteFinalRequest(withInput(t2v, { resolution: "720p", duration: 30, generate_audio: true }), seeded());
+    expect(auto).toMatchObject({ kind: "upper-bound", bound: { by: "auto-duration", seconds: 30 }, origin: "snapshot", unit: "usd" });
+    expect(longest).toMatchObject({ kind: "estimate" });
+    const usd = (quote: typeof auto) => (quote && quote.kind !== "unknown" && quote.kind !== "local" ? quote.usd ?? -1 : -1);
+    expect(usd(auto)).toBeCloseTo(usd(longest), 9);
+    expect(usd(auto)).toBeCloseTo(0.216 * 30, 9);
+  });
+  it("Wan 3.0 on automatic duration is an upper bound at its longest 30 s; Seedance auto with a reference image stays unknown", () => {
+    const wan: VendorPriceRequest = { vendorKey: "apimart", request: { kind: "text_to_video", prompt: "",
+      extras: { modelKey: "wan3.0-video", archetype: { id: "wan-3.0-apimart", modeId: "t2v" }, archetypeInput: { resolution: "720P", duration: -1, audio: true } } } };
+    expect(quoteFinalRequest(wan, seeded())).toMatchObject({ kind: "upper-bound", bound: { by: "auto-duration", seconds: 30 } });
+    // 参考图另计只加不减（下限）撞上自动时长（上限）：哪头都定不住 → 诚实说估不出。
+    const node = createGenerationNode({ id: "n", kind: "video", prompt: "go" });
+    node.meta = { modelVendor: "apimart", vendor: "apimart", modelKey: "doubao-seedance-2.5", referenceImageUrls: ["nomi-local://asset/first.png"],
+      archetype: { id: "seedance-2.5-apimart", modeId: "i2v" }, resolution: "720p", duration: -1, generate_audio: true };
+    expect(quoteFinalRequest(priceRequest(node, { nodes: [node], edges: [] })!, seeded())).toMatchObject({ kind: "unknown", reason: "auto-param" });
+    // 同一镜改回定秒数：照旧是参考图的下限（反面：不是凡带图都估不出）。
+    node.meta = { ...node.meta, duration: 5 };
+    expect(quoteFinalRequest(priceRequest(node, { nodes: [node], edges: [] })!, seeded())).toMatchObject({ kind: "lower-bound" });
+  });
+  it("a model whose doc lists no automatic duration (Kling 4.5 Preview) never turns -1 into an upper bound", () => {
+    // 全部拦下的反面：上限只给档案声明了「自动」档的控件；没声明的型号存了 -1 仍是「估不出」，不会印出按 max 算的数。
+    const node = createGenerationNode({ id: "k45", kind: "video", prompt: "go" });
+    node.meta = { modelVendor: "apimart", vendor: "apimart", modelKey: "kling-v4.5-preview", archetype: { id: "kling-v4.5-preview", modeId: "t2v" },
+      resolution: "720p", duration: -1 };
+    const auto = quoteFinalRequest(priceRequest(node, { nodes: [node], edges: [] })!, seeded());
+    expect(auto).toMatchObject({ kind: "unknown", reason: "auto-param" });
+    node.meta = { ...node.meta, duration: 5 };
+    expect(quoteFinalRequest(priceRequest(node, { nodes: [node], edges: [] })!, seeded())).not.toMatchObject({ kind: "unknown" });
   });
   it("can project a snapshot-only reserve but never invents an output count for a malformed request", () => {
     const catalog = seeded();

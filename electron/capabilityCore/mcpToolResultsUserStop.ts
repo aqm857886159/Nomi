@@ -1,4 +1,4 @@
-export type ResultLocale = "zh-CN" | "en";
+type ResultLocale = "zh-CN" | "en";
 
 type Ctx = { locale: ResultLocale };
 type LandingRef = { index?: unknown; title?: unknown };
@@ -8,7 +8,7 @@ const L = (ctx: Ctx, zh: string, en: string): string => (ctx.locale === "en" ? e
 export type UserStopFacts = { sent: LandingRef[]; notSent: LandingRef[] };
 
 /** 用户停下（暂停 / 取消）的这一批的逐镜事实（投影 `stopped`，和落地失败同一份逐镜分类）。没有 = 不是用户停的 / 不是一批生成。 */
-export function userStopFacts(value: Record<string, unknown>): UserStopFacts | null {
+function userStopFacts(value: Record<string, unknown>): UserStopFacts | null {
   const stopped =
     value.stopped && typeof value.stopped === "object" && !Array.isArray(value.stopped)
       ? (value.stopped as Record<string, unknown>)
@@ -29,7 +29,7 @@ const stopShotLabel = (ref: LandingRef, en: boolean) =>
       : `第 ${String(ref.index ?? "?")} 镜`;
 
 /** 用户停下这一批之后那一句（债 b：按真实段数说）。 */
-export function userStopLine(ctx: Ctx, facts: UserStopFacts): string {
+function userStopLine(ctx: Ctx, facts: UserStopFacts): string {
   const en = ctx.locale === "en";
   const list = (refs: LandingRef[]) => refs.map((ref) => stopShotLabel(ref, en)).join(en ? ", " : "、");
   if (facts.notSent.length === 0) {
@@ -46,7 +46,7 @@ export function userStopLine(ctx: Ctx, facts: UserStopFacts): string {
   );
 }
 
-export function userStopContinuation(ctx: Ctx, action: string, facts: UserStopFacts): string | null {
+function userStopContinuation(ctx: Ctx, action: string, facts: UserStopFacts): string | null {
   return action === "pause" && facts.notSent.length > 0
     ? L(
         ctx,
@@ -56,7 +56,7 @@ export function userStopContinuation(ctx: Ctx, action: string, facts: UserStopFa
     : null;
 }
 
-export function userStopNextActions(hintAction: string | undefined, facts: UserStopFacts | null): string[] {
+function userStopNextActions(hintAction: string | undefined, facts: UserStopFacts | null): string[] {
   return hintAction && !(facts && facts.notSent.length === 0) ? [hintAction] : [];
 }
 
@@ -79,7 +79,7 @@ export function userStopDetails(
   };
 }
 
-export function userStopDetailsForValue(
+function userStopDetailsForValue(
   ctx: Ctx,
   value: Record<string, unknown>,
   enabled: boolean,

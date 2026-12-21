@@ -1,0 +1,253 @@
+{
+  "board": "ReleaseShowcase",
+  "stage": "built",
+  "manifestOnly": true,
+  "approval": {
+    "status": "指定实现，尚未验图",
+    "quote": "Pass 2 — TapNow / LibTV Visual Wow & Conversion Elevation for Release Showcase",
+    "date": "2026-12-21",
+    "canvas": "Design Lab / update-reminder / release-showcase-{zh,en}-{light,dark}, release-showcase-ready-zh-dark"
+  },
+  "designIntent": "先用真实成片和剪辑演示让创作者看懂变化，下载后延续同一封面，任务允许时重启。安装后可从画布或手册立即试用，并能从关于重看。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "absent": "公开更新日志可见版本和图片，没有可核对的桌面应用内升级前后弹窗截图。",
+      "product": "Raycast",
+      "url": "https://www.raycast.com/changelog",
+      "takeaway": "版本、图片和可执行的命令放在一起",
+      "decisionImpact": "已安装版本提供直达动作",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmarked against Linear, Raycast, Arc, Cursor, and Figma"
+      }
+    },
+    {
+      "product": "TapNow",
+      "url": "https://docs.tapnow.ai/en/docs/new-canvas/view-and-edit-media",
+      "takeaway": "在放大预览里用方向键切换作品，Esc 返回画布",
+      "decisionImpact": "主图与亮点共用单层放大预览，保留入口焦点。",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmark **TapNow** (`tapnow.ai`) & **LibTV** (`liblib.tv` / AI video studio)"
+      }
+    },
+    {
+      "product": "LibTV",
+      "url": "https://www.liblib.tv/",
+      "takeaway": "创作精选用作品封面和短标题展示成片",
+      "decisionImpact": "主图直接播放成片，亮点卡顶部铺满画面，下载后用同一封面承接重启。",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmark **TapNow** (`tapnow.ai`) & **LibTV** (`liblib.tv` / AI video studio)"
+      }
+    },
+    {
+      "product": "Linear",
+      "url": "https://linear.app/changelog",
+      "takeaway": "按重要变化组织内容",
+      "decisionImpact": "主图优先，改进列表折叠",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmarked against Linear, Raycast, Arc, Cursor, and Figma"
+      }
+    },
+    {
+      "product": "Arc",
+      "url": "https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes",
+      "takeaway": "按平台和版本回查",
+      "decisionImpact": "保留完整说明和平台判断",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmarked against Linear, Raycast, Arc, Cursor, and Figma"
+      }
+    },
+    {
+      "product": "Cursor",
+      "url": "https://cursor.com/changelog",
+      "takeaway": "用工作场景解释变化",
+      "decisionImpact": "主图底部只放标题和一句创作收益",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmarked against Linear, Raycast, Arc, Cursor, and Figma"
+      }
+    },
+    {
+      "product": "Figma",
+      "url": "https://www.figma.com/release-notes/",
+      "takeaway": "发布项能打开深入说明",
+      "decisionImpact": "手册入口沿用应用内已有路由",
+      "userApproved": {
+        "date": "2026-12-21",
+        "quote": "benchmarked against Linear, Raycast, Arc, Cursor, and Figma"
+      }
+    }
+  ],
+  "components": [
+    "src/ui/app-shell/ReleaseShowcaseView.tsx",
+    "src/ui/app-shell/ReleaseShowcaseMedia.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "更新前、下载中和下载就绪",
+      "board": "ReleaseShowcase",
+      "element": "release.footer",
+      "files": [
+        "src/ui/app-shell/UpdateDialog.tsx"
+      ]
+    },
+    {
+      "place": "首次打开和关于重看",
+      "board": "ReleaseShowcase",
+      "element": "release.content",
+      "files": [
+        "src/ui/app-shell/WhatsNewDialog.tsx"
+      ]
+    },
+    {
+      "place": "设计实验室",
+      "board": "ReleaseShowcase",
+      "element": "release.content",
+      "files": [
+        "src/devlab/designLab/updateReminder/updateReminderLabKit.tsx",
+        "src/devlab/designLab/updateReminder/ShowcasePreview.tsx",
+        "src/devlab/designLab/updateReminder/states/03-after.tsx"
+      ]
+    },
+    {
+      "place": "版本亮点主图、双列卡片和放大预览",
+      "board": "ReleaseShowcase",
+      "element": "release.media",
+      "files": [
+        "src/ui/app-shell/ReleaseShowcaseView.tsx"
+      ]
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "后台检查不打断、用户确认后下载，任务进行中不可立即重启",
+      "source": "docs/plan/2026-10-08-update-reminder.md",
+      "stillValid": "沿用。只替换一次性的升级完成横幅，保留主进程的版本记录和安装判断。"
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "更新下载与安装",
+      "before": "更新弹窗",
+      "after": "release.footer",
+      "placement": "direct",
+      "ifRemoved": "创作者不能选择何时更新"
+    },
+    {
+      "function": "更新后查看跨版本摘要和数据反馈修复",
+      "before": "项目库一次性横幅",
+      "after": "release.content",
+      "placement": "direct",
+      "ifRemoved": "升级后找不到新操作和反馈修复条目"
+    },
+    {
+      "function": "播放、暂停和切换预览",
+      "before": "单张放大",
+      "after": "release.media",
+      "placement": "direct",
+      "ifRemoved": "无法对比成片和剪辑操作，也不能暂停演示"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "主图与双列亮点",
+      "max": "主图加四张亮点，最小窗口 700×720",
+      "source": "electron/shared/releaseShowcase.ts 和 electron/shared/mainWindowSize.json",
+      "layout": "760px 弹窗随窄窗收缩。主图和卡片以 16:9 或 16:10 满幅裁切，长文换行，窄屏改一列。中间滚动，底栏常驻。",
+      "board": "ReleaseShowcase",
+      "element": "release.content"
+    },
+    {
+      "where": "演示、放大与重启封面",
+      "max": "主图加四卡，放大宽度 1040px，就绪弹窗 540px",
+      "source": "src/ui/app-shell/ReleaseShowcaseView.tsx 和 UpdateDialog.tsx",
+      "layout": "未播放先显示封面，播放后淡入，减弱动态时手动播放。放大时暂停底层，方向键和按钮循环切换。就绪时仅取 21:9 静态封面，媒体失败保留文字。",
+      "board": "ReleaseShowcase",
+      "element": "release.media"
+    }
+  ],
+  "elements": [
+    {
+      "id": "release.pill",
+      "label": "强调点与版本号，悬停和读屏带亮点标题",
+      "component": "src/ui/app-shell/UpdatePill.tsx",
+      "anchor": "[data-board=\"release.pill\"]",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "hover",
+        "loading"
+      ]
+    },
+    {
+      "id": "release.content",
+      "label": "首屏主图、双列亮点、安装后直达、改进和反馈",
+      "component": "src/ui/app-shell/ReleaseShowcaseView.tsx",
+      "anchor": "[data-board=\"release.content\"]",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "max-count",
+        "long-text",
+        "empty",
+        "error",
+        "selected"
+      ]
+    },
+    {
+      "id": "release.footer",
+      "label": "本地数据说明、下载与进度、稍后提醒、带版本号的重启与任务保护",
+      "component": "src/ui/app-shell/UpdateDialog.tsx",
+      "anchor": "[data-board=\"release.footer\"]",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "loading",
+        "disabled",
+        "error"
+      ]
+    },
+    {
+      "id": "release.about",
+      "label": "重看当前版",
+      "component": "src/workbench/settings/AboutSection.tsx",
+      "anchor": "未定",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow"
+      ]
+    },
+    {
+      "id": "release.media",
+      "label": "封面与静音循环、放大切换、就绪静态预告",
+      "component": "src/ui/app-shell/ReleaseShowcaseMedia.tsx",
+      "anchor": "[data-board=\"release.media\"]",
+      "status": "implemented",
+      "states": [
+        "zh-en",
+        "dark",
+        "narrow",
+        "max-count",
+        "long-text",
+        "hover",
+        "loading",
+        "selected",
+        "error",
+        "empty"
+      ]
+    }
+  ]
+}

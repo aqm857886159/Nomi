@@ -13,6 +13,7 @@
 //    出图要写「同类产品：」；方向复盘 / 碰热点的「同类产品：」不许写不适用；界面验收要真点；起真窗要提 verify-nomi；
 //    登记自写要提先查别人；照板做界面要写对照表；本机回环要写 NO_PROXY 与改道；Claude 子线要写临时文件去处与独立工作树。
 //    报错文字直接写「补哪一句」；「证据目录」由任务书自己写，检查只认句式不认路径。
+// ⑫ 实现线和设计线派工前用「归谁：」点名一个现成库或唯一主人文件，避免同一判断各写一份。
 // 另查范围内存在文件的热点（复用原计数器；文件热点缺方向文档拦，目录 / 概念只提示）。
 // 界面任务还须引用设计系统。声明用关键词判，热点只读 Git，不调模型；退出码 1 = 缺项（派工前补齐）。
 import fs from 'node:fs'
@@ -40,6 +41,11 @@ const MODEL_FACING_TOOL_CHANGE = /模型可见工具|读动词|新动词|动词�
 const MODEL_FACING_TOOL_CHECKLIST = /model-facing-tool-checklist\.md/i
 // ⑥ 一行答案，形如「删掉：选。上游已下线…」或「删掉：不选，…」。
 const DELETE_ANSWER = /^\s*[-*]?\s*\**删掉\**\s*[：:]\s*\S/m
+// ⑫ 只查声明结构。设计阶段可指定待建文件，不能用范围里的路径或自动发现的提示代答。
+const OWNER_LINE = /^[ \t]*(?:[-*][ \t]*)?\**归谁\**[ \t]*[：:][ \t]*(?:(现成库|唯一主人)[：:]?)?(.*)$/gm
+const OWNER_PACKAGE = /^(?:@[\w-][\w.-]*\/)?[a-z][\w-]*(?:\.[\w-]+)*(?:@\d[\w.-]*)?$/i
+const OWNER_FILE = /^(?:\.\/)?(?:[\w@-][\w@.-]*\/)*[\w-][\w.-]*\.[a-z]\w*(?::\d+)?$/i
+const OWNER_HINT = '缺「归谁：」有效作答。单独写一行，填现成库的包名或唯一主人的仓库相对文件路径，例如「归谁：现成库（@xyflow/react）」或「归谁：唯一主人（electron/shared/canvas/edgeAdmission.ts）」。'
 // ⑧ 实现类和设计类要有一行「调用方：」：不改已有函数的行为，或写清改哪个函数 + 数法 + 文件数 + 后果表。
 const CALLER_LINE = /^\s*[-*]?\s*\**调用方\**\s*[：:]\s*(\S.*)$/m
 const CALLER_UNCHANGED = /^不改已有函数的行为/
@@ -89,6 +95,17 @@ export function roundNumber(text) {
 export function isDesignBrief(text, file = '') {
   const first = text.split('\n', 1)[0]
   return /^D-/.test(path.basename(file)) || (/设计线/.test(first) && !/调研线|验收线/.test(first))
+}
+
+function hasConcreteOwner(instructions) {
+  const lines = [...instructions.matchAll(OWNER_LINE)]
+  if (lines.length !== 1) return false
+  const [, kind, answer] = lines[0]
+  const target = answer.trim().replace(/。$/, '')
+    .replace(/^[（(](.*)[）)]$/, '$1').trim()
+    .replace(/^`(.*)`$/, '$1')
+  if (kind !== '现成库' && OWNER_FILE.test(target)) return true
+  return kind !== '唯一主人' && OWNER_PACKAGE.test(target) && !/^(?:none|na|tbd|todo|unknown|null)$/i.test(target)
 }
 
 /** 有没有一张表：表头三列意思都在（调用方 / 靠它什么 / 改后会怎样），表头后至少一行有内容。 */
@@ -330,14 +347,25 @@ export function orchestrationProblems(text, { name = '', hotspot = false } = {})
 }
 
 /** 返回缺项说明数组（空 = 通过）；热点只读 Git，提示写入 warnings。 */
-export function checkDispatchBrief(text, { name = '', implementation = false, design = false, acceptance = false, root = REPO_ROOT, ref = 'origin/main', warnings = [], seamOptions = {} } = {}) {
+export function checkDispatchBrief(text, {
+  name = '',
+  implementation = isImplementationBrief(text, name),
+  design = isDesignBrief(text, name),
+  acceptance = false,
+  root = REPO_ROOT, ref = 'origin/main', warnings = [], seamOptions = {},
+} = {}) {
   const problems = []
   for (const c of CHECKS) if (!c.re.test(text)) problems.push(`缺${c.key}：${c.hint}`)
   const n = roundNumber(text)
   if (n >= 3 && !REVIEW_REF.test(text)) problems.push(`这是第 ${n} 轮修补：同一处第 3 轮就停，改派类根因复盘（docs/engineering/direction-check-template.md），任务书里要引用复盘文档`)
   if (MODEL_FACING_TOOL_CHANGE.test(text) && !MODEL_FACING_TOOL_CHECKLIST.test(text)) problems.push('讲到模型可见工具改动：任务书必须引用 docs/engineering/model-facing-tool-checklist.md（先调研再动代码）')
   if (implementation && !DELETE_ANSWER.test(text)) problems.push('缺「删掉：」一行：先答这件事能不能直接删（选 / 不选，加一句理由），再写怎么修或怎么做（CLAUDE.md P5 三条路）')
-  if (implementation || design) problems.push(...callerAnswerProblems(text))
+  // 「」引号里、代码块里的是举例（讲反面例子、测试样本），不是指令。
+  const instructions = text.replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
+  if (implementation || design) {
+    if (!hasConcreteOwner(instructions)) problems.push(OWNER_HINT)
+    problems.push(...callerAnswerProblems(text))
+  }
   if (implementation || acceptance) problems.push(...goalContractProblems(text, { implementation }))
   const formatInstruction = '报告第一行以『通过』或『不通过』开头'
   const acceptanceTitle = /^\s*(?:#{1,6}\s+)?V-/.test(text.split('\n', 1)[0])
@@ -362,8 +390,6 @@ export function checkDispatchBrief(text, { name = '', implementation = false, de
   }
   problems.push(...seamProblems(text, { root, ref, ...seamOptions }))
   problems.push(...orchestrationProblems(text, { name, hotspot: fileHits.length > 0 }))
-  // 「」引号里、代码块里的是举例（讲反面例子、测试样本），不是指令。
-  const instructions = text.replace(/```[\s\S]*?```/g, '').replace(/「[^」\n]*」/g, '')
   const wide = WHOLE_REPO_DELETE.exec(instructions)
   if (wide) problems.push(`删除范围写成了「搜到就删」（${wide[0].slice(0, 40)}）：按归属列出只许改的文件，搜索只用来最后核对剩下什么`)
   return problems
@@ -461,7 +487,7 @@ async function main() {
   if (!file || !fs.existsSync(file)) { console.error('用法：node scripts/check-dispatch-brief.mjs <任务书.md>'); return 2 }
   const text = fs.readFileSync(file, 'utf8')
   const warnings = []
-  const problems = checkDispatchBrief(text, { name: path.basename(file), implementation: isImplementationBrief(text, file), design: isDesignBrief(text, file), acceptance: isAcceptanceBrief(text, file), warnings })
+  const problems = checkDispatchBrief(text, { name: path.basename(file), acceptance: isAcceptanceBrief(text, file), warnings })
   for (const warning of warnings) console.warn(warning)
   if (problems.length) {
     console.error(`派工书检查：${problems.length} 项缺失\n${problems.map((p) => `  · ${p}`).join('\n')}`)
@@ -471,7 +497,7 @@ async function main() {
   if (hints) console.log(hints)
   const impact = await briefImpactSummary(text)
   if (impact) console.log(impact)
-  console.log('派工书检查：范围、不碰清单、停点、删不删、调用方、删除范围齐全，第 3 轮复盘、模型可见工具清单、目标合同、热点方向检查与设计系统引用检查通过。')
+  console.log('派工书检查：范围、不碰清单、停点、删不删、归谁、调用方、删除范围齐全，第 3 轮复盘、模型可见工具清单、目标合同、热点方向检查与设计系统引用检查通过。')
   return 0
 }
 

@@ -103,7 +103,7 @@ function transitionFromNode(
 }
 
 /** 每镜落点明细：供 Agent 向用户复述「镜 N 用视频 / 用关键帧占位、落在第几帧」。 */
-export type BatchPlacedItem = {
+type BatchPlacedItem = {
   nodeId: string
   clipId: string
   trackType: string

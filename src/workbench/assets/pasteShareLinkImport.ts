@@ -25,7 +25,7 @@ const ERROR_KIND_KEY: Partial<Record<TikhubErrorKind, string>> = {
 }
 
 /** 把任意错误翻成一句人话（带三段式的「为什么 + 下一步」）。 */
-export function describeShareLinkError(error: unknown, t: TFunction): string {
+function describeShareLinkError(error: unknown, t: TFunction): string {
   const kind = tikhubErrorKindOf(error)
   const key = kind ? ERROR_KIND_KEY[kind] : undefined
   return t(key ?? 'assetLibrary.pasteLink.errBadResponse')

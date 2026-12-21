@@ -12,6 +12,7 @@ import { execGhReadSync } from './lib/transientRetry.mjs'
 import { expectedBatches, readRows, summarizeRows } from './nightly-walk-summary.mjs'
 
 const workflow = 'nightly-walkthroughs.yml'
+const defaultReleaseDir = fileURLToPath(new URL('../docs/release', import.meta.url))
 const waiverPath = new URL('../docs/release/nightly-waivers.json', import.meta.url)
 const link = z.string().url().regex(/^https?:\/\//).optional()
 const waiverSchema = z.object({
@@ -65,20 +66,116 @@ const blockerSchema = z.object({
     'Duplicate blocker PR or pending ID'),
 }).strict()
 
+const fixed = z.string().regex(/^fixed:[1-9]\d*$/, 'expected fixed:<PR>')
+  .transform((value) => Number(value.slice('fixed:'.length))).refine(positiveId, 'invalid PR number')
+const checkupSchema = z.object({
+  description: z.string().optional(),
+  issue: link,
+  baseline: commitSha,
+  layers: z.array(z.discriminatedUnion('status', [
+    z.object({ name: title, status: z.literal('verified') }).strict(),
+    z.object({ name: title, status: z.literal('blocked'), reason: z.string().trim().min(1) }).strict(),
+  ])).min(1).refine((items) => new Set(items.map((item) => item.name)).size === items.length,
+    'Duplicate checkup layer name'),
+  findings: z.array(z.discriminatedUnion('severity', [
+    z.object({ id: title.optional(), title: title.optional(), severity: z.enum(['P0', 'P1']), disposition: fixed }).strict(),
+    z.object({
+      id: title.optional(),
+      title: title.optional(),
+      severity: z.enum(['P2', 'P3']),
+      disposition: z.union([fixed, z.string().regex(/^(deferred|notABug):\s*\S/, 'expected a reason')]),
+    }).strict(),
+  ])),
+}).strict()
+
+const stableTag = /^v(\d+)\.(\d+)\.(\d+)$/
+
+function parseStableTag(tag) {
+  const match = stableTag.exec(tag)
+  if (!match) return null
+  return [Number(match[1]), Number(match[2]), Number(match[3])]
+}
+
+function compareStableTags(a, b) {
+  const left = parseStableTag(a)
+  const right = parseStableTag(b)
+  if (!left || !right) return 0
+  for (let i = 0; i < 3; i += 1) {
+    if (left[i] !== right[i]) return left[i] - right[i]
+  }
+  return 0
+}
+
+function previousReleaseSha(releaseTag) {
+  const tags = spawnSync('git', ['tag', '--list', 'v*', '--sort=-version:refname'], { encoding: 'utf8' })
+  if (tags.status !== 0) throw new Error('Cannot list release tags')
+  // A promotion retry can already have its own annotated tag.
+  const previous = tags.stdout.split('\n')
+    .filter((tag) => parseStableTag(tag) && compareStableTags(tag, releaseTag) < 0)
+    .sort((a, b) => compareStableTags(b, a))[0]
+  if (!previous) throw new Error(`Missing previous release tag for ${releaseTag}`)
+  const commit = spawnSync('git', ['rev-parse', '--verify', `refs/tags/${previous}^{commit}`], { encoding: 'utf8' })
+  if (commit.status !== 0) throw new Error(`Cannot resolve release tag ${previous}`)
+  return commit.stdout.trim()
+}
+
+function parseReleaseLine(releaseTag) {
+  const parts = parseStableTag(releaseTag)
+  if (!parts || `v${parts.join('.')}` !== releaseTag) throw new Error('Expected RELEASE_TAG vX.Y.Z')
+  return `${parts[0]}.${parts[1]}`
+}
+
+function manifestFileName(majorMinor, kind) {
+  return `${majorMinor}-${kind}.json`
+}
+
+function readReleaseManifest({ releaseDir = defaultReleaseDir, majorMinor, kind, file, filePath, schema, label }) {
+  const expectedName = manifestFileName(majorMinor, kind)
+  const targetPath = filePath ?? path.join(releaseDir, expectedName)
+  if (filePath !== undefined && path.basename(filePath) !== expectedName) {
+    throw new Error(`${label} filename mismatch: expected ${expectedName}, got ${path.basename(filePath)}`)
+  }
+  if (file === undefined) {
+    const display = path.resolve(releaseDir) === path.resolve(defaultReleaseDir) && filePath === undefined
+      ? `docs/release/${expectedName}`
+      : targetPath
+    try {
+      file = readJson(targetPath)
+    } catch (error) {
+      if (error?.code === 'ENOENT') throw new Error(`Missing ${label} ${display}`, { cause: error })
+      throw new Error(`Unreadable ${label} ${display}: ${error.message}`, { cause: error })
+    }
+  }
+  const result = schema.safeParse(file)
+  if (!result.success) {
+    throw new Error(result.error.issues.map((issue) => `Invalid ${label} ${issue.path.join('.')}: ${issue.message}`).join('\n'))
+  }
+  return result.data
+}
+
+function verifyCheckup(releaseTag, checkup, candidateSha, previousRelease, isAncestor) {
+  const { baseline, findings } = checkup
+  const previous = previousRelease(releaseTag)
+  if (baseline === previous || !isAncestor(previous, baseline) || !isAncestor(baseline, candidateSha)) {
+    throw new Error(`Checkup baseline ${baseline} must follow ${previous} and be in RC ${candidateSha}`)
+  }
+  return findings.map(({ disposition }) => disposition).filter(positiveId)
+}
+
 function isGitAncestor(sha, rc) {
   return spawnSync('git', ['merge-base', '--is-ancestor', sha, rc]).status === 0
 }
 
-function requireMergedBlockers(file, repository, candidateSha, gh, isAncestor) {
-  const result = blockerSchema.safeParse(file)
-  if (!result.success) throw new Error(`Invalid blocker manifest: ${result.error.message}`)
+function requireMergedBlockers(blockers, fixes, repository, candidateSha, gh, isAncestor) {
   const errors = []
-  for (const item of result.data.blockers) {
+  const prs = new Set()
+  for (const item of blockers) {
     if ('id' in item) {
       errors.push(`${item.id} pending: assign a PR for ${item.title}`)
-      continue
-    }
-    const { pr } = item
+    } else prs.add(item.pr)
+  }
+  for (const pr of fixes) prs.add(pr)
+  for (const pr of prs) {
     try {
       // Open PRs can have a synthetic merge_commit_sha. Only trust it after merge.
       const pull = JSON.parse(gh(['api', `repos/${repository}/pulls/${pr}`]))
@@ -219,10 +316,21 @@ function latestNightly(api, candidateSha, repository) {
 
 export function checkReleaseNightly({
   candidateSha, repository, gh = execGhReadSync, expected = expectedBatches(), waiverFile = readJson(waiverPath),
-  blockerFile, isAncestor = isGitAncestor,
+  releaseDir = defaultReleaseDir, blockerPath, checkupPath,
+  blockerFile, releaseTag, checkupFile, previousRelease = previousReleaseSha, isAncestor = isGitAncestor,
 }) {
   if (!commitSha.safeParse(candidateSha).success || !repository) throw new Error('Expected repository and full RC SHA')
-  requireMergedBlockers(blockerFile, repository, candidateSha, gh, isAncestor)
+  const majorMinor = parseReleaseLine(releaseTag)
+  const blockers = readReleaseManifest({
+    releaseDir, majorMinor, kind: 'blockers', file: blockerFile, filePath: blockerPath,
+    schema: blockerSchema, label: 'blocker manifest',
+  })
+  const checkup = readReleaseManifest({
+    releaseDir, majorMinor, kind: 'checkup', file: checkupFile, filePath: checkupPath,
+    schema: checkupSchema, label: 'checkup receipt',
+  })
+  const fixes = verifyCheckup(releaseTag, checkup, candidateSha, previousRelease, isAncestor)
+  requireMergedBlockers(blockers.blockers, fixes, repository, candidateSha, gh, isAncestor)
   const api = (route) => JSON.parse(gh(['api', `repos/${repository}/actions/${route}`]))
   const run = latestNightly(api, candidateSha, repository)
   const attempt = `runs/${run.id}/attempts/${run.run_attempt}`
@@ -249,9 +357,16 @@ export function checkReleaseNightly({
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const { RC_SHA: candidateSha, REPOSITORY: repository, BLOCKER_MANIFEST } = process.env
-    if (!BLOCKER_MANIFEST) throw new Error('Missing BLOCKER_MANIFEST')
-    const result = checkReleaseNightly({ candidateSha, repository, blockerFile: readJson(BLOCKER_MANIFEST) })
+    const { RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: releaseTag, BLOCKER_MANIFEST } = process.env
+    const majorMinor = parseReleaseLine(releaseTag)
+    if (BLOCKER_MANIFEST !== undefined) {
+      const expectedName = manifestFileName(majorMinor, 'blockers')
+      const expectedPath = path.join(defaultReleaseDir, expectedName)
+      if (!BLOCKER_MANIFEST || path.resolve(BLOCKER_MANIFEST) !== path.resolve(expectedPath)) {
+        throw new Error(`blocker manifest mismatch: expected docs/release/${expectedName}, got ${BLOCKER_MANIFEST || '<empty>'}`)
+      }
+    }
+    const result = checkReleaseNightly({ candidateSha, repository, releaseTag, blockerPath: BLOCKER_MANIFEST })
     for (const warning of result.warnings) console.warn(warning)
     for (const error of result.errors) console.error(`BLOCK ${error}`)
     console.log(`${result.ok ? 'PASS' : 'BLOCK'} Nightly ${result.run.id} attempt ${result.run.run_attempt} for ${candidateSha}`)

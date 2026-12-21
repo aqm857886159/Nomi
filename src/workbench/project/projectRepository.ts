@@ -46,7 +46,7 @@ import { invalidateAllProjectAssets } from '../assets/useAllProjectAssets'
 
 // 重导出：实现已拆到 projectStorage（localStorage 原语 + 配额错误），
 // 但 projectRepository 对外公共导出面保持不变。
-export { ProjectStorageQuotaError } from './projectStorage'
+
 
 function createProjectId(): string {
   return `project-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`

@@ -185,6 +185,9 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .film-frame img, .film-frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .film-frame video.film-video { object-fit: contain; background: #0b0b0c; }
 .film-loop { opacity: 0; transition: opacity 400ms; }
+.live-slot { position: relative; }
+[data-live-demo] > iframe.live-demo { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; opacity: 0; transition: opacity 400ms; }
+[data-live-demo] > iframe.live-demo.ready { opacity: 1; }
 .film-loop.playing { opacity: 1; }
 .film-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 10px; padding: 14px 24px; border-radius: 999px; border: 1px solid rgb(242 239 232 / 0.42); background: rgb(11 11 12 / 0.72); color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: 0.01em; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); transition: background 180ms ease, border-color 180ms ease, transform 180ms ease; }
 .film-play:hover { background: rgb(11 11 12 / 0.88); border-color: rgb(242 239 232 / 0.72); color: var(--ink); transform: translate(-50%, -50%) scale(1.02); }
@@ -216,33 +219,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 .repo-box { display: block; margin-top: auto; padding: 18px; border: 1px dashed var(--line-strong); border-radius: 10px; font-family: var(--font-mono); font-size: 13px; color: var(--ink-2); text-decoration: none; overflow-wrap: anywhere; }
 .flow-shot { margin: 28px 0 0; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 30px 90px rgb(0 0 0 / 0.6); }
 .flow-shot img { width: 100%; height: auto; }
-.demo-canvas { margin-top: 36px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); box-shadow: var(--shadow-window); overflow: hidden; }
-.demo-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 18px 22px; border-bottom: 1px solid var(--line-soft); }
-.demo-stage { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 24px 22px; background: radial-gradient(circle at 1px 1px, #24231f 1px, transparent 0) 0 0 / 22px 22px, var(--ground); overflow: hidden; }
-@media (max-width: 760px) { .demo-stage { grid-template-columns: 1fr; padding: 16px; } }
-.demo-node { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--ink); font-family: var(--font-ui); text-align: left; cursor: grab; touch-action: none; user-select: none; transition: border-color 140ms, box-shadow 140ms; }
-.demo-node:active { cursor: grabbing; }
-.demo-node:hover { border-color: var(--line-strong); }
-.demo-node.active, .demo-node[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 14px 36px rgb(125 180 255 / 0.16); z-index: 2; }
-.demo-node-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.demo-node-tag { font-family: var(--font-mono); font-size: 11px; color: var(--accent); background: var(--accent-soft); padding: 2px 7px; border-radius: 6px; white-space: nowrap; }
-.demo-node-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.demo-node img { width: 100%; height: auto; border-radius: 8px; pointer-events: none; }
-.demo-node-mode { font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
-.demo-composer { padding: 18px 22px 20px; border-top: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 14px; }
-@media (max-width: 560px) { .demo-topbar, .demo-composer { padding: 16px; } }
-.demo-prompt-wrap { display: flex; flex-direction: column; gap: 4px; }
-.demo-prompt-label { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; color: var(--ink-3); text-transform: uppercase; }
-.demo-prompt { margin: 0; font-size: 15px; line-height: 1.6; color: var(--ink); }
-.demo-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.demo-select { font-family: var(--font-ui); font-size: 13px; color: var(--ink); background: var(--ground); border: 1px solid var(--line-strong); border-radius: 999px; padding: 8px 14px; max-width: 100%; cursor: pointer; }
-.demo-chip { font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); background: var(--ground); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; }
-.demo-capsule { margin-left: auto; font-family: var(--font-mono); font-size: 12px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border: 1px solid rgb(125 180 255 / 0.35); border-radius: 999px; padding: 7px 12px; white-space: nowrap; }
-@media (max-width: 760px) { .demo-capsule { margin-left: 0; } }
-.demo-open-nomi { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; padding: 14px 16px; border: 1px solid var(--accent); border-radius: 12px; background: var(--accent-soft); }
-.demo-open-nomi strong { display: block; font-size: 15px; color: var(--ink); }
-.demo-open-nomi .note { margin-top: 4px; max-width: 48em; color: var(--ink-2); }
-.demo-open-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .more-link { display: inline-block; margin-top: 24px; font-size: 15px; color: var(--accent); text-decoration: none; }
 .more-link:hover { text-decoration: underline; }
 .link-row { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; }
@@ -304,7 +280,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
 </section>
 <section class="film-slot" id="film" aria-label="Film">
   <div class="wrap">
-    <div class="film-frame" data-film-frame><img src="/assets/home-2026-12-07/poster-en.webp" alt="The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop-en.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-en.mp4" aria-label="Watch 90s full film (with sound)"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">Watch 90s full film (with sound)</span></a></div>
+    <div class="film-frame" data-film-frame data-board="home.film-live-demo" data-live-demo="/assets/demo/site-demo.html?demo=canvas-tour&amp;lang=en&amp;scheme=dark&amp;filmLabel=Watch+90s+full+film+%28with+sound%29" data-live-demo-title="Live Nomi canvas demo: the example project “Fixing a Little Robot”, ready to click"><img src="/assets/home-2026-12-07/poster-en.webp" alt="The Nomi generation view: a shot on the canvas, with the cost estimate shown before sending" width="1600" height="900" fetchpriority="high" decoding="async" /><video class="film-loop" data-film-loop src="/assets/video/nomi-promo-loop-en.mp4" muted loop playsinline preload="none" width="1600" height="900" aria-hidden="true"></video><a class="film-play" data-film-play href="/assets/video/nomi-promo-en.mp4" aria-label="Watch 90s full film (with sound)"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">Watch 90s full film (with sound)</span></a></div>
   </div>
 </section>
 <section class="block" id="price" aria-labelledby="price-title">
@@ -341,57 +317,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
       <h2 id="features-title"><span class="title-line">One story,</span><span class="title-line">shot by shot.</span></h2>
       <p class="body">Script, storyboard, canvas and timeline in one window, exported as MP4.</p>
     </div>
-    <div class="demo-canvas" data-demo-canvas>
-    <div class="demo-topbar">
-      <div>
-        <p class="note">Select or drag a shot to see its prompt; the estimate shows before you run</p>
-      </div>
-      <button class="button quiet small demo-reset" type="button" data-demo-reset>Reset layout</button>
-    </div>
-    <div class="demo-stage" data-demo-stage>
-      <button class="demo-node active" type="button" data-demo-node data-node-id="shot-1" data-default-model="kling-3-720p" data-duration="5" data-mode="Image to video · 5s" data-prompt="Dusk brick alley, an abandoned little robot leaning by the wall, warm chest light pulsing gently" aria-pressed="true">
-        <span class="demo-node-head"><span class="demo-node-tag">Shot 01</span><span class="demo-node-title">Robot in the alley</span></span>
-        <img src="/assets/home-2026-12-07/shot-1.webp" alt="Shot 1: Robot in the alley" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-mode">Image to video · 5s</span>
-      </button>
-      <button class="demo-node" type="button" data-demo-node data-node-id="shot-2" data-default-model="nano-banana-pro-2k" data-duration="1" data-mode="Keyframe · 1K/2K" data-prompt="A boy with a backpack crouching down, smiling at the small robot on the ground, soft cinematic backlight" aria-pressed="false">
-        <span class="demo-node-head"><span class="demo-node-tag">Shot 02</span><span class="demo-node-title">Boy finds the robot</span></span>
-        <img src="/assets/home-2026-12-07/shot-2.webp" alt="Shot 2: Boy finds the robot" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-mode">Keyframe · 1K/2K</span>
-      </button>
-      <button class="demo-node" type="button" data-demo-node data-node-id="shot-3" data-default-model="kling-3-1080p" data-duration="5" data-mode="Text to video · 5s" data-prompt="Boy carrying the small robot down a leaf-covered cobblestone street at sunset, back view, streetlamps lighting up" aria-pressed="false">
-        <span class="demo-node-head"><span class="demo-node-tag">Shot 03</span><span class="demo-node-title">Carrying it home</span></span>
-        <img src="/assets/home-2026-12-07/shot-3.webp" alt="Shot 3: Carrying it home" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-mode">Text to video · 5s</span>
-      </button>
-    </div>
-    <div class="demo-composer">
-      <div class="demo-prompt-wrap">
-        <span class="demo-prompt-label">Shot prompt</span>
-        <p class="demo-prompt" data-demo-prompt>Dusk brick alley, an abandoned little robot leaning by the wall, warm chest light pulsing gently</p>
-      </div>
-      <div class="demo-bar">
-        <label class="demo-field">
-          <span class="visually-hidden">Model</span>
-          <select class="demo-select" data-demo-model aria-label="Model"><option value="kling-3-720p" selected>Kling 3.0 · 720p silent</option><option value="kling-3-1080p">Kling 3.0 · 1080p silent</option><option value="nano-banana-pro-2k">Nano Banana Pro · 1K / 2K</option><option value="nano-banana-pro-4k">Nano Banana Pro · 4K</option><option value="gpt-image-2-output">GPT Image 2 · image output</option></select>
-        </label>
-        <span class="demo-chip" data-demo-mode>Image to video · 5s</span>
-        <span class="demo-capsule" data-demo-capsule>Est. shown before run (see 01 / Price)</span>
-        <button class="button primary small demo-generate" type="button" data-demo-generate>Generate shot ↑</button>
-      </div>
-      <div class="demo-open-nomi" data-demo-open-nomi hidden>
-        <div>
-          <strong>Open this project in Nomi</strong>
-          <p class="note">This demo never charges you. Install Nomi to generate with your own key; files stay on your disk.</p>
-        </div>
-        <div class="demo-open-actions">
-          <a class="button primary small" data-download-nomi href="#download-options">Open in Nomi</a>
-          <a class="button quiet small" href="/en/quickstart">Quick start guide</a>
-        </div>
-      </div>
-    </div>
-  </div>
-    <figure class="flow-shot"><img src="/assets/home-2026-12-07/canvas-en.webp" alt="Real UI: the generation canvas with six shots" width="2400" height="1008" loading="lazy" decoding="async" /></figure>
+    <figure class="flow-shot live-slot" data-board="home.flow-live-demo" data-live-demo="/assets/demo/site-demo.html?demo=list-view&amp;lang=en&amp;scheme=dark" data-live-demo-title="Live Nomi list view demo: one project, switching between canvas and list, ready to click"><img src="/assets/home-2026-12-07/canvas-en.webp" alt="Real UI: the generation canvas with six shots" width="2400" height="1008" loading="lazy" decoding="async" /></figure>
     <a class="more-link" href="/en/features">See all features →</a>
   </div>
 </section>
@@ -568,8 +494,12 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
   const filmLoop = filmFrame?.querySelector('video[data-film-loop]')
   const filmPlay = filmFrame?.querySelector('[data-film-play]')
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  // 活演示（宣传片位、03 段）只在宽屏挂（手机上框只有两百来像素高，画布点不动）；省流量模式不挂。宣传片位挂了就不再下循环底片。
+  const wantLiveDemos = !navigator.connection?.saveData && window.matchMedia('(min-width: 760px)').matches && 'IntersectionObserver' in window
+  const filmLiveDemo = wantLiveDemos && Boolean(filmFrame?.dataset.liveDemo)
   const openFilm = (focusPlayer) => {
     if (!filmFrame || !filmPlay || filmFrame.querySelector('video.film-video')) return
+    filmFrame.querySelector('iframe.live-demo')?.remove()
     const player = document.createElement('video')
     player.className = 'film-video'
     player.src = filmPlay.getAttribute('href')
@@ -591,7 +521,7 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     const scrollTarget = document.getElementById('film') || filmFrame
     requestAnimationFrame(() => scrollTarget.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' }))
     openFilm(false)
-  } else if (filmLoop && !reduceMotion && !navigator.connection?.saveData) {
+  } else if (filmLoop && !filmLiveDemo && !reduceMotion && !navigator.connection?.saveData) {
     const startLoop = () => {
       filmLoop.preload = 'auto'
       filmLoop.addEventListener('playing', () => filmLoop.classList.add('playing'), { once: true })
@@ -604,6 +534,45 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     event.preventDefault()
     openFilm(true)
   })
+
+  // 活演示：每个带 data-live-demo 的框都一样——整页加载完、框滚进眼前才挂 iframe（框里的图一直是海报）；准备好了再淡入盖住它。
+  // 滚出视口就让它暂停轨迹，回来再继续。演示里点「下载 Nomi」走页面自己的下载按钮；宣传片位的演示顶栏里点「看整片」，就地打开整片播放器。
+  const liveSlots = wantLiveDemos ? Array.from(document.querySelectorAll('[data-live-demo]')).filter((slot) => !(wantFilm && slot === filmFrame)) : []
+  if (liveSlots.length) {
+    const frameOf = (slot) => slot.querySelector('iframe.live-demo')
+    window.addEventListener('message', (event) => {
+      if (event.origin !== location.origin || event.data?.type !== 'nomi-demo') return
+      const slot = liveSlots.find((candidate) => frameOf(candidate)?.contentWindow === event.source)
+      if (!slot) return
+      if (event.data.event === 'ready') {
+        frameOf(slot).classList.add('ready')
+        if (slot === filmFrame) {
+          filmLoop?.remove()
+          filmPlay?.remove()
+        }
+      }
+      if (event.data.event === 'download') document.querySelector('[data-download-nomi]')?.click()
+      if (event.data.event === 'film' && slot === filmFrame && filmPlay) openFilm(true)
+    })
+    const liveObserver = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const slot = entry.target
+        const frame = frameOf(slot)
+        if (entry.isIntersecting && !frame && !slot.querySelector('video.film-video')) {
+          const iframe = document.createElement('iframe')
+          iframe.className = 'live-demo'
+          iframe.src = slot.dataset.liveDemo
+          iframe.title = slot.dataset.liveDemoTitle || ''
+          slot.append(iframe)
+        } else {
+          frame?.contentWindow?.postMessage({ type: 'nomi-demo', cmd: entry.isIntersecting ? 'resume' : 'pause' }, location.origin)
+        }
+      }
+    }, { threshold: 0.35 })
+    const watchLiveDemos = () => liveSlots.forEach((slot) => liveObserver.observe(slot))
+    if (document.readyState === 'complete') watchLiveDemos()
+    else window.addEventListener('load', watchLiveDemos, { once: true })
+  }
   document.querySelectorAll('[data-open-dialog]').forEach((trigger) => trigger.addEventListener('click', (event) => {
     const dialog = document.querySelector('#' + trigger.dataset.openDialog)
     if (!dialog || typeof dialog.showModal !== 'function') return
@@ -624,109 +593,6 @@ dialog::backdrop { background: rgb(0 0 0 / 0.6); }
     if (wait > 0 && wait < 2 ** 31 - 1) setTimeout(lapseIfDue, wait)
   }
 
-  // 首页 03 段可交互画布演示：点选或拖动节点看提示词、切换模型、实时算每镜约价胶囊，点生成引导在 Nomi 中打开。
-  const demoCanvas = document.querySelector('[data-demo-canvas]')
-  if (demoCanvas) {
-    const priceById = new Map([{"id":"kling-3-720p","label":"Kling 3.0 · 720p silent","apimart":"$0.0672","unit":"second"},{"id":"kling-3-1080p","label":"Kling 3.0 · 1080p silent","apimart":"$0.0896","unit":"second"},{"id":"nano-banana-pro-2k","label":"Nano Banana Pro · 1K / 2K","apimart":"$0.1072","unit":"image"},{"id":"nano-banana-pro-4k","label":"Nano Banana Pro · 4K","apimart":"$0.192","unit":"image"},{"id":"gpt-image-2-output","label":"GPT Image 2 · image output","apimart":"$24.00","unit":"megatoken"}].map((item) => [item.id, item]))
-    const zh = false
-    const demoNodes = Array.from(demoCanvas.querySelectorAll('[data-demo-node]'))
-    const promptEl = demoCanvas.querySelector('[data-demo-prompt]')
-    const modeEl = demoCanvas.querySelector('[data-demo-mode]')
-    const modelSelect = demoCanvas.querySelector('[data-demo-model]')
-    const capsuleEl = demoCanvas.querySelector('[data-demo-capsule]')
-    const openNomiEl = demoCanvas.querySelector('[data-demo-open-nomi]')
-    const selectedModels = new Map(demoNodes.map((node) => [node.dataset.nodeId, node.dataset.defaultModel]))
-    let activeNode = demoNodes[0] || null
-
-    const formatEstimate = (modelId, durationSeconds) => {
-      const price = priceById.get(modelId)
-      if (!price) return ''
-      const rate = Number(String(price.apimart).replace(/[^0-9.]/g, ''))
-      if (!Number.isFinite(rate)) return price.apimart
-      if (price.unit === 'second') {
-        const secs = Math.max(1, Number(durationSeconds) || 5)
-        const total = (rate * secs).toFixed(4).replace(/0+$/, '').replace(/\.$/, '')
-        return zh ? ('预估 $' + total + '（' + secs + 's）') : ('Est. $' + total + ' (' + secs + 's)')
-      }
-      if (price.unit === 'image') {
-        return zh ? ('预估 ' + price.apimart + ' / 张') : ('Est. ' + price.apimart + ' / image')
-      }
-      return zh ? ('预估 ' + price.apimart + ' / 百万 token') : ('Est. ' + price.apimart + ' / 1M tokens')
-    }
-
-    const syncDemoInspector = () => {
-      if (!activeNode) return
-      const nodeId = activeNode.dataset.nodeId
-      const modelId = selectedModels.get(nodeId) || activeNode.dataset.defaultModel
-      for (const node of demoNodes) {
-        const selected = node === activeNode
-        node.classList.toggle('active', selected)
-        node.setAttribute('aria-pressed', String(selected))
-      }
-      if (promptEl) promptEl.textContent = activeNode.dataset.prompt || ''
-      if (modeEl) modeEl.textContent = activeNode.dataset.mode || ''
-      if (modelSelect && modelId) modelSelect.value = modelId
-      if (capsuleEl && modelId) capsuleEl.textContent = formatEstimate(modelId, activeNode.dataset.duration)
-    }
-
-    demoNodes.forEach((node) => {
-      let dragState = null
-      const offset = { x: 0, y: 0 }
-      node.dataset.dx = '0'
-      node.dataset.dy = '0'
-      node.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0 && event.pointerType === 'mouse') return
-        const dx = Number(node.dataset.dx) || 0
-        const dy = Number(node.dataset.dy) || 0
-        dragState = { id: event.pointerId, startX: event.clientX, startY: event.clientY, baseX: dx, baseY: dy, moved: false }
-        node.setPointerCapture?.(event.pointerId)
-      })
-      node.addEventListener('pointermove', (event) => {
-        if (!dragState || dragState.id !== event.pointerId) return
-        const deltaX = event.clientX - dragState.startX
-        const deltaY = event.clientY - dragState.startY
-        if (!dragState.moved && Math.hypot(deltaX, deltaY) > 5) dragState.moved = true
-        if (!dragState.moved) return
-        offset.x = Math.max(-48, Math.min(48, dragState.baseX + deltaX))
-        offset.y = Math.max(-24, Math.min(24, dragState.baseY + deltaY))
-        node.dataset.dx = String(offset.x)
-        node.dataset.dy = String(offset.y)
-        node.style.transform = 'translate3d(' + offset.x + 'px,' + offset.y + 'px,0)'
-      })
-      const finishDrag = (event) => {
-        if (!dragState || dragState.id !== event.pointerId) return
-        dragState = null
-        activeNode = node
-        syncDemoInspector()
-      }
-      node.addEventListener('pointerup', finishDrag)
-      node.addEventListener('pointercancel', finishDrag)
-      node.addEventListener('click', () => {
-        activeNode = node
-        syncDemoInspector()
-      })
-    })
-
-    modelSelect?.addEventListener('change', () => {
-      if (!activeNode) return
-      selectedModels.set(activeNode.dataset.nodeId, modelSelect.value)
-      syncDemoInspector()
-    })
-    demoCanvas.querySelector('[data-demo-reset]')?.addEventListener('click', () => {
-      demoNodes.forEach((node) => {
-        node.dataset.dx = '0'
-        node.dataset.dy = '0'
-        node.style.transform = ''
-      })
-      activeNode = demoNodes[0] || null
-      if (openNomiEl) openNomiEl.hidden = true
-      syncDemoInspector()
-    })
-    demoCanvas.querySelector('[data-demo-generate]')?.addEventListener('click', () => {
-      if (openNomiEl) openNomiEl.hidden = !openNomiEl.hidden
-    })
-    syncDemoInspector()
-  }
   document.querySelectorAll('dialog').forEach((dialog) => {
     dialog.querySelector('.dialog-close')?.addEventListener('click', () => dialog.close())
     dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close() })

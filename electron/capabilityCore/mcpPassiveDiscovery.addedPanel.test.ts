@@ -6,7 +6,13 @@ import { answerPassiveRequest, isPassiveRequest } from './mcpPassiveDiscovery'
 import { createMcpProtocol } from './mcpProtocol'
 import { askLiveNomi } from './__tests__/mcpHostTestUtils'
 
-const ADDED = vi.hoisted(() => ({ uri: 'ui://nomi/added-panel.html', name: 'added panel', description: 'added', mimeType: 'text/html;profile=mcp-app', text: '<p>added</p>' }))
+const ADDED = vi.hoisted(() => ({
+  uri: 'ui://nomi/added-panel.html', mimeType: 'text/html;profile=mcp-app',
+  localized: {
+    en: { name: 'added panel', description: 'added', text: '<p>added</p>' },
+    'zh-CN': { name: '新面板', description: '新增', text: '<p>新增</p>' },
+  },
+}))
 vi.mock('./mcpAppWidget', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./mcpAppWidget')>()
   return { ...actual, MCP_APP_STATIC_RESOURCES: [...actual.MCP_APP_STATIC_RESOURCES, ADDED] }
@@ -19,7 +25,7 @@ describe('静态资源目录加一项：判定、本地列表、本地读、活�
     expect(isPassiveRequest(read)).toBe(true)
     const localRead = await answerPassiveRequest(read, 'en') as { result?: unknown }
     const localList = await answerPassiveRequest(list, 'en') as { result?: { resources?: Array<{ uri: string }> } }
-    expect(JSON.stringify(localRead.result)).toContain(ADDED.text)
+    expect(JSON.stringify(localRead.result)).toContain(ADDED.localized.en.text)
     expect(localList.result?.resources?.map((resource) => resource.uri)).toContain(ADDED.uri)
     const [liveRead, liveList] = await askLiveNomi(createMcpProtocol, 'en', [read, list])
     expect(JSON.stringify(localRead)).toBe(JSON.stringify(liveRead))
