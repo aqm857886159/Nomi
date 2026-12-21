@@ -169,6 +169,7 @@ export function SpendConfirmDialog() {
       />
     )
   }
+  const cancelLabel = t('generationCommon.spend.cancel')
   if (isMultiShot && pending.contract?.shotList) {
     const parts = multiShotCardParts({
       view: pending.contract,
@@ -185,7 +186,8 @@ export function SpendConfirmDialog() {
         resolvePending(false)
         cb?.()
       },
-      onIgnore: () => resolvePending(false),
+      cancelLabel,
+      onCancel: close,
       onConfirm: () => resolvePending(true),
       t,
     })
@@ -269,8 +271,8 @@ export function SpendConfirmDialog() {
     </>,
     <DecisionBar
       leading={pending.price ? <SpendConfirmEstimate price={pending.price} planRows={pending.planRows} /> : undefined}
-      cancelLabel={pending.cancelLabel || (isAgent ? t('generationCommon.spend.ignore') : t('generationCommon.spend.cancel'))}
-      onCancel={() => resolvePending(false)}
+      cancelLabel={pending.cancelLabel || cancelLabel}
+      onCancel={close}
       cancelProps={{ 'data-spend-confirm-action': 'cancel' }}
       primaryLabel={incompletePolicy
         ? t('generationCommon.production.gate.openProductionPolicy')
@@ -328,7 +330,8 @@ function multiShotCardParts(props: {
   confirmLabel?: string
   onBackToEdit: () => void
   onTrialFirst: () => void
-  onIgnore: () => void
+  cancelLabel: string
+  onCancel: () => void
   onConfirm: () => void
   t: (key: string, opts?: Record<string, unknown>) => string
 }): { content: JSX.Element; footer: JSX.Element } {
@@ -385,7 +388,7 @@ function multiShotCardParts(props: {
         </div>
       ) : null}
 
-      {/* 按钮区：左「返回修改」「先试拍第 1 镜」文字链 | 右「忽略」次按钮 +「确认生成 N 镜」主按钮。 */}
+      {/* 按钮区：左「返回修改」「先试拍第 1 镜」文字链 | 右「取消」次按钮 +「确认生成 N 镜」主按钮。 */}
       <div className={cn('flex items-center justify-between gap-2')}>
         <div className={cn('flex items-center gap-3 min-w-0')}>
           <button
@@ -409,9 +412,9 @@ function multiShotCardParts(props: {
           <WorkbenchButton
             className={cn('h-8 px-4 cursor-pointer')}
             data-production-action="ignore"
-            onClick={props.onIgnore}
+            onClick={props.onCancel}
           >
-            {t('generationCommon.production.batch.ignore')}
+            {props.cancelLabel}
           </WorkbenchButton>
           <WorkbenchButton
             className={cn('h-8 px-4 cursor-pointer bg-nomi-ink text-nomi-paper border-nomi-ink hover:bg-nomi-accent hover:text-nomi-paper')}

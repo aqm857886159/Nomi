@@ -3,6 +3,11 @@
   "board": "ModelPageV2",
   "approvedOn": "2026-12-12",
   "stage": "built",
+  "artboardFiles": [
+    "source/ModelPageCard.dc.html",
+    "preview/design-card-1440.jpg",
+    "preview/happywan-zh-1440.jpg"
+  ],
   "approval": {
     "status": "已拍板",
     "date": "2026-12-12",

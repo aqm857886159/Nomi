@@ -15,6 +15,7 @@
 // 的实际生成判 task_failed。换成一张真实照片（resources/onboarding-demo/kid.jpg，720×720）后，
 // 同一条链路——图生视频、以及本脚本这种图+音频 omni 参考——均真实出片成功。详见
 // docs/lessons/paid-smoke-apimart-only.md。
+import { runQuotedTask } from '../tests/ux/_runQuotedTask.mjs'
 import { exitIfWalkSkipped, launchNomiApp } from '../tests/ux/_launchApp.mjs'
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
@@ -45,17 +46,6 @@ try {
   }
   if (!projectId) { const href = await win.evaluate(() => window.location.href); console.log(`✗ projectId 解析失败, href=${href}`); await app.close(); process.exit(1) }
 
-  // 09-09 起「钱的闸」要求先报价再铸令牌（每次提交看报价确认，见 docs 记录）：
-  // quoteSpend(vendorKey+modelKey) → quoteId，grantSpend 带上 quoteId 才会把这条 quote 塞进
-  // grant.quote.lines，assertAndConsumeQuotedSpend 的 identityApproved 判定才对得上，
-  // 否则会报 SpendNotAuthorizedError（先前手搭的 grantSpend without quoteId 已实测撞到这个）。
-  const quote = await win.evaluate((v) => window.nomiDesktop.tasks.quoteSpend([{ vendorKey: v.vendorKey, modelKey: v.modelKey }]), { vendorKey: 'apimart', modelKey: MODEL_KEY })
-  console.log(`quote=${JSON.stringify(quote)}`)
-  const grant = await win.evaluate((a) => window.nomiDesktop.tasks.grantSpend({ nodeIds: [a.nodeId], maxAttemptsPerNode: 2, quoteId: a.quoteId }), { nodeId: 'audio-ref-omni', quoteId: quote?.quoteId })
-  const grantId = grant?.grantId
-  console.log(`projectId=${projectId} grant=${grantId ? 'ok' : 'FAIL'}`)
-  if (!grantId) { console.log(`✗ grantSpend 失败: ${JSON.stringify(grant)}`); await app.close(); process.exit(1) }
-
   const audioDataUrl = `data:audio/mpeg;base64,${readFileSync(AUDIO_FIXTURE).toString('base64')}`
   const imageDataUrl = `data:image/jpeg;base64,${readFileSync(IMAGE_FIXTURE).toString('base64')}`
   const audioAsset = await win.evaluate(async (a) => window.nomiDesktop.assets.importRemoteUrl({ projectId: a.pid, url: a.d, kind: 'generated', fileName: 'ref-voice.mp3' }), { pid: projectId, d: audioDataUrl })
@@ -72,27 +62,24 @@ try {
   // 「audio 一等参考」根因修复只影响画布侧的门岗与展示，不改任何供应商传输键名（P4：不为某个
   // 供应商另写特例），这里直接用它已有的键名发真实请求。480p/5s = 本模型最低档，控制花费。
   console.log('— omni（图 + 音频参考）生成中 —')
-  const start = await win.evaluate(async (a) => window.nomiDesktop.tasks.run({
-    vendor: 'apimart',
-    request: {
-      kind: 'image_to_video',
-      prompt: '镜头缓慢推进，人物安静地聆听一段旁白',
-      extras: {
-        modelKey: a.mk, model: a.mk,
-        image_urls: [a.imageUrl],
-        audio_urls: [a.audioUrl],
-        // referenceImages：generic 第三闸（electron/catalog/taskParams.ts firstReferenceImage）
-        // 读的是这个通用键，不是 image_urls（那是 APIMart 传输层自己的 body 字段名）——
-        // 画布正常走 buildArchetypeInputParams 时两者都会填，这里手搭请求得自己补上。
-        referenceImages: [a.imageUrl],
-        // size 是必填字段（electron/shared/videoCapabilities/seedanceApimart.ts 的比例控件，
-        // 16:9/9:16/1:1/4:3/3:4/21:9/adaptive）——手搭请求漏了它，真实探针复现：连最简单的
-        // image-only 请求都被 APIMart 判 task_failed（¥0 未扣费）；补上后本地址才算完整。
-        size: '16:9', resolution: '720p', duration: 5, generate_audio: true,
-        grantId: a.grantId, nodeId: 'audio-ref-omni',
-      },
+  const start = await runQuotedTask({ app, win }, 'apimart', {
+    kind: 'image_to_video',
+    prompt: '镜头缓慢推进，人物安静地聆听一段旁白',
+    extras: {
+      modelKey: MODEL_KEY, model: MODEL_KEY,
+      image_urls: [imageUrl],
+      audio_urls: [audioUrl],
+      // referenceImages：generic 第三闸（electron/catalog/taskParams.ts firstReferenceImage）
+      // 读的是这个通用键，不是 image_urls（那是 APIMart 传输层自己的 body 字段名）——
+      // 画布正常走 buildArchetypeInputParams 时两者都会填，这里手搭请求得自己补上。
+      referenceImages: [imageUrl],
+      // size 是必填字段（electron/shared/videoCapabilities/seedanceApimart.ts 的比例控件，
+      // 16:9/9:16/1:1/4:3/3:4/21:9/adaptive）——手搭请求漏了它，真实探针复现：连最简单的
+      // image-only 请求都被 APIMart 判 task_failed（¥0 未扣费）；补上后本地址才算完整。
+      size: '16:9', resolution: '720p', duration: 5, generate_audio: true,
+      projectId, nodeId: 'audio-ref-omni',
     },
-  }), { mk: MODEL_KEY, imageUrl, audioUrl, grantId })
+  })
   if (!start?.id) { console.log(`✗ no taskId: ${JSON.stringify(start)?.slice(0, 300)}`); await app.close(); process.exit(1) }
   console.log(`taskId=${start.id} status=${start.status}`)
 

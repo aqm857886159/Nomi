@@ -93,6 +93,12 @@ await walkDesignLabScreen({
   role: 'walk-node-composer-bar',
   cellWidth: 900,
   columns: 2,
+  // 「-hover」格：截图前真鼠标停到发送键上，等悬停那句出来（约价口径的悬停说明只有停上去才看得见）。
+  async beforeCapture(page, state) {
+    if (!state.id.endsWith('-hover')) return
+    await page.locator('[data-node-composer-footer] [data-send-cost-group]').first().hover()
+    await page.locator('[data-send-cost-hover]').first().waitFor({ state: 'visible' })
+  },
   async assertState(page, state, record) {
     // ── v1.2 两格：点开之后那一层（用户 2026-09-11 13:00 真机拍板「点好几次」）。
     // 它们证的是两句话，而这两句都不是截图看得出来的：

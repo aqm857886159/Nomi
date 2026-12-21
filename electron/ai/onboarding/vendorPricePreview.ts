@@ -7,7 +7,7 @@ import { builtinVendorKeyOfKey } from "../../shared/builtinVendorIdentity";
 import { modelKindForTaskKind } from "../../shared/capabilityModeManifest";
 import type {
   DurationMultiplierNotice,
-  PriceQuoteKind,
+  PriceQuoteKindFields,
   PriceUnknownReason,
   RoughPriceBasis,
   VendorPriceQuote,
@@ -72,12 +72,12 @@ function snapshotAmount(amount: number, vendor: VendorPriceSnapshot): VendorPric
 }
 
 function buildSnapshotQuote(
-  kind: PriceQuoteKind, amount: number, vendor: VendorPriceSnapshot, source: string,
+  kind: PriceQuoteKindFields, amount: number, vendor: VendorPriceSnapshot, source: string,
   durationMultiplier?: DurationMultiplierNotice, vendorName?: string,
 ): VendorPriceQuote | null {
   const value = snapshotAmount(amount, vendor);
   return value && {
-    ...value, kind, origin: "snapshot", source, asOf: vendor.asOf,
+    ...value, ...kind, origin: "snapshot", source, asOf: vendor.asOf,
     ...(durationMultiplier ? { durationMultiplier } : {}),
     ...(vendorName ? { vendorName } : {}),
   };
@@ -93,7 +93,7 @@ const ROUGH_REASONS = {
 } as const satisfies Record<RoughPriceBasis, PriceUnknownReason>;
 
 function buildSnapshotRoughQuote(
-  mediaKind: VendorPriceQuery["kind"], basis: RoughPriceBasis, amount: number, vendor: VendorPriceSnapshot, source: string,
+  mediaKind: VendorPriceRough["mediaKind"], basis: RoughPriceBasis, amount: number, vendor: VendorPriceSnapshot, source: string,
   durationMultiplier?: DurationMultiplierNotice, vendorName?: string,
 ): VendorPriceRough | null {
   const value = snapshotAmount(amount, vendor);
@@ -122,7 +122,7 @@ function layerSplitPrice(
       || query.count !== 1 || query.referenceCount !== 1 || query.hasVideoInput === true) return null;
   const rate = split.rateByTier[tier];
   if (rate === undefined) return null;
-  return buildSnapshotQuote("upper-bound", maxImages * rate + (split.inputFirstFree ? 0 : 1) * row.inputImageRate, vendor, source, undefined, vendorName);
+  return buildSnapshotQuote({ kind: "upper-bound", bound: { by: "layers" } }, maxImages * rate + (split.inputFirstFree ? 0 : 1) * row.inputImageRate, vendor, source, undefined, vendorName);
 }
 
 /**
@@ -130,7 +130,7 @@ function layerSplitPrice(
  * 口径：
  * - `estimate`：公开价 × 数量 × 时长（含声明的时长倍率、超出免费张数的输入图费用与布尔标志加价）；
  * - `output-estimate`：只有显式尺寸 + 质量时的官方 token 估算；
- * - `upper-bound`：图层分离按层数上限预扣；
+ * - `upper-bound`：图层分离按层数上限预扣；时长「自动」档 / Seed Audio 生成按最长秒数上限估（`auto-duration`）；
  * - `lower-bound`：带**图片**参考且无完整 `inputImagePricing` 时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。
  */
 function snapshotAsOf(vendor: VendorPriceSnapshot, modelId?: string): string {
@@ -149,12 +149,19 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     asOf,
     ...(vendorName ? { vendorName } : {}),
   });
-  if (!modelId || !row || (query.kind !== "image" && query.kind !== "video") || row.category !== query.kind) return none("not-listed");
+  if (!modelId || !row || row.category !== query.kind) return none("not-listed");
   const source = quoteSource?.url ?? vendor.source.model.replace("<id>", encodeURIComponent(modelId));
   if (!Number.isSafeInteger(query.count) || query.count <= 0) return none("auto-param");
   const video = query.kind === "video";
   const duration = query.durationSec;
   const validDuration = typeof duration === "number" && Number.isFinite(duration) && duration > 0;
+  if (row.billing === "per-minute") {
+    if (query.count !== 1) return none("auto-param");
+    const rate = query.audioTier ? row.usdPerMinute[query.audioTier] : undefined;
+    // 生成档的 durationSec 来自 seedAudioReserveSeconds，未公布上限的档不推算时长。
+    if (vendor.unit !== "usd" || rate === undefined || !validDuration) return none("not-listed");
+    return buildSnapshotQuote({ kind: "upper-bound", bound: { by: "auto-duration", seconds: duration } }, (duration / 60) * rate, vendor, source, undefined, vendorName) ?? none("not-listed");
+  }
   const seconds = video ? (validDuration ? duration : 5) : 1;
   const selectedResolution = query.resolution ?? (video ? query.quality : undefined);
   const resolution = typeof selectedResolution === "string" ? selectedResolution.trim().toLowerCase() : "";
@@ -162,7 +169,7 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
   const hasImageRefs = query.referenceCount > 0;
   const hasVideoInput = query.hasVideoInput === true;
   const rough = (basis: RoughPriceBasis, amount: number, multiplier?: DurationMultiplierNotice) =>
-    buildSnapshotRoughQuote(query.kind, basis, amount, { ...vendor, asOf }, source, multiplier, vendorName) ?? none(ROUGH_REASONS[basis]);
+    buildSnapshotRoughQuote(row.category, basis, amount, { ...vendor, asOf }, source, multiplier, vendorName) ?? none(ROUGH_REASONS[basis]);
 
   if (row.billing === "token" || row.billing === "tiered") {
     if (!row.roughEstimate) return none(row.billing);
@@ -196,7 +203,7 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     // size-quality 是按 token 结算的输出表。auto 比例由上游决定，不能把参考比例当成实发尺寸。
     if (query.size === "auto") return rough("official-token", amount);
     if (query.assumedOptions || autoSize || autoQuality || autoResolution) return rough("auto-param-default", amount);
-    return buildSnapshotQuote("output-estimate", amount, vendor, source, undefined, vendorName) ?? none("not-listed");
+    return buildSnapshotQuote({ kind: "output-estimate" }, amount, vendor, source, undefined, vendorName) ?? none("not-listed");
   }
   if (query.layerSplit) {
     if (query.assumedOptions) return none("not-listed");
@@ -223,7 +230,9 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     if (maxDuration !== undefined && seconds > maxDuration) return none("not-listed");
   }
   let assumedMedia = hasVideoInput;
-  let quoteKind: "estimate" | "lower-bound" = "estimate";
+  // 时长「自动」：按最长秒数给上限（≤），出完按模型选的时长结算。
+  const autoDuration = video && query.durationAuto === true;
+  let quoteKind: PriceQuoteKindFields = autoDuration ? { kind: "upper-bound", bound: { by: "auto-duration", seconds } } : { kind: "estimate" };
   let extraImageCost = 0;
   if (row.inputImagePricing) {
     if (hasImageRefs && video && row.hasInputTier && !row.imageRefKeepsTier) assumedMedia = true;
@@ -231,7 +240,9 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
   } else if (hasImageRefs) {
     const floorHolds = video ? !row.hasInputTier || row.imageRefKeepsTier : row.inputImageRate !== undefined;
     if (!floorHolds) assumedMedia = true;
-    quoteKind = "lower-bound";
+    // 参考图另计只加不减（下限）撞上自动时长（上限）：哪头都定不住，诚实说时长选了自动、估不出。
+    else if (autoDuration) return none("auto-param");
+    quoteKind = { kind: "lower-bound" };
   }
   let durationMultiplierNotice: DurationMultiplierNotice | undefined;
   let durationFactor = 1;
@@ -256,7 +267,7 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
   if (assumedFlag) return rough("flag-assumed", amount, durationMultiplierNotice);
   if (row.tokenSettledTiers.includes(tier)) return rough("token-settled-reserve", amount, durationMultiplierNotice);
   if (assumedParam) return rough("auto-param-default", amount, durationMultiplierNotice);
-  if (assumedMedia) return rough("input-media-assumed", amount, durationMultiplierNotice);
+  if (assumedMedia) return autoDuration ? none("auto-param") : rough("input-media-assumed", amount, durationMultiplierNotice);
   return buildSnapshotQuote(quoteKind, amount, { ...vendor, asOf }, source, durationMultiplierNotice, vendorName) ?? none("not-listed");
 }
 
@@ -345,10 +356,10 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   if (pricingModel && price.known && price.amount > 0 && Number.isFinite(price.amount)) {
     return quoteUserCatalogPrice(payload.vendorKey, pricingModel, price.amount, selection ? !selectionRenders(selection) : false, snapshot, vendorName);
   }
-  // 官方价目只覆盖图片 / 视频：别的类别（音频、转写……）用户没填价就是「不走公开价目」，键上什么都不印。
-  // 按这次请求的类别判（选不中目录行也一样），不按选中结果判——音频草稿没填全也不会变成「估不出」。
+  // 音频只对快照已收录的目录行查公开价。其余音频仍只用用户填价。
   const requestKind = typeof payload?.request?.kind === "string" ? modelKindForTaskKind(payload.request.kind) : undefined;
-  if (!snapshot || (requestKind !== "image" && requestKind !== "video")) return null;
+  if (!snapshot || (requestKind !== "image" && requestKind !== "video" && requestKind !== "audio")) return null;
+  if (requestKind === "audio" && (!model || snapshot.models[snapshotModelId(snapshot, model.modelKey)]?.category !== "audio")) return null;
   const final = selection ? renderSelectionForSnapshot(selection, snapshot) : null;
   // 仅有快照行、未种入目录的型号也可显示预扣参考。已选映射若不符合地址或变换约束，仍拒绝套用。
   if (!final && (selection || model?.customCall)) return unknown("not-listed", model?.modelKey);

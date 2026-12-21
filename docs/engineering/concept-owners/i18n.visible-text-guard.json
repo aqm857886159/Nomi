@@ -1,0 +1,24 @@
+{
+  "name": "可见文案与错误消息的硬编码检查",
+  "subject": "i18n.visible-text-guard",
+  "lifecycle": "delivery",
+  "authority_kind": "gateway",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/check-i18n-visible-text.mjs",
+    "symbol": "scanFile"
+  },
+  "write_api": [
+    {
+      "path": "scripts/check-i18n-visible-text.mjs",
+      "symbol": "scanFile"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/check-i18n-visible-text.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-20",
+  "notes": "check:i18n-visible-text 逐文件检查可见文案。渲染层在构造 Error 时检查消息里的中文，即使文件豁免了普通文案检查也一样。主进程的发现单独对照存量基线。"
+}

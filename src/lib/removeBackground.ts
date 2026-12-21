@@ -176,7 +176,7 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(reader.result as string)
-    reader.onerror = () => reject(new Error('读取结果失败'))
+    reader.onerror = () => reject(new Error('Failed to read the image as a data URL.'))
     reader.readAsDataURL(blob)
   })
 }
