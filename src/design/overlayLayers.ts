@@ -116,71 +116,35 @@ export function hasOpenDialogAbove(dialog: HTMLElement): boolean {
   })
 }
 
-/**
- * Snapshot the owner before React/Mantine handles Escape. Popup state can disappear
- * synchronously during the target handler, so Settings must not decide from the later DOM.
- */
-type EscapeSnapshot = Omit<SettingsEscapeOwnership, 'targetWasRemoved'>
-
-function getSettingsEscapeOwnership(dialog: HTMLElement, target: EventTarget | null): EscapeSnapshot {
-  const targetElement = target instanceof Element ? target : null
-  return {
+// React 捕获时记住编辑器和菜单，避免目标处理按键、卸载后误关设置。失焦时由栈顶派发器直接在冒泡期判断。
+export function useSettingsEscape(ref: React.RefObject<HTMLElement | null>, onEscape: (dialog: HTMLElement) => void) {
+  const delegated = React.useRef(new WeakSet<KeyboardEvent>())
+  const activeDialog = () => ref.current?.closest<HTMLElement>('[role="dialog"]')
+  const shouldYield = (dialog: HTMLElement, target: EventTarget | null): boolean => shouldYieldSettingsEscape({
     dialogAbove: hasOpenDialogAbove(dialog),
-    targetOwnsEscape: Boolean(targetElement?.closest(ESCAPE_OWNING_TARGET_SELECTOR)),
+    targetOwnsEscape: target instanceof Element && Boolean(target.closest(ESCAPE_OWNING_TARGET_SELECTOR)),
+    targetWasRemoved: target instanceof Node && !target.isConnected,
     openPopup: [...document.querySelectorAll<HTMLElement>(OPEN_ESCAPE_POPUP_SELECTOR)].some(
       (candidate) => isVisiblyOpen(candidate) && isPopupAtOrAboveDialog(candidate, dialog),
     ),
+  })
+  return {
+    onKeyDownCapture(event: React.KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      const dialog = activeDialog()
+      if (dialog && shouldYield(dialog, event.target)) delegated.current.add(event.nativeEvent)
+    },
+    onEscapeBubble(event: KeyboardEvent) {
+      const dialog = activeDialog()
+      if (!dialog || delegated.current.has(event) || shouldYield(dialog, event.target)) return
+      event.stopPropagation()
+      event.preventDefault()
+      onEscape(dialog)
+    },
   }
 }
 
-/** Capture before a control can unmount, then let it handle the key before the settings page does. */
-export function useSettingsEscape(
-  ref: React.RefObject<HTMLElement | null>,
-  onEscape: (dialog: HTMLElement) => void,
-): void {
-  // Returning from a subpage changes the next Escape from Back to Close in the same commit.
-  const handleEscape = React.useEffectEvent(onEscape)
-  React.useEffect(() => {
-    const owners = new WeakMap<KeyboardEvent, EscapeSnapshot>()
-    const activeDialog = () => ref.current?.closest<HTMLElement>('[role="dialog"]')
-    const capture = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
-      const dialog = activeDialog()
-      if (dialog) owners.set(event, getSettingsEscapeOwnership(dialog, event.target))
-    }
-    const bubble = (event: KeyboardEvent): void => {
-      const owner = owners.get(event)
-      if (!owner || owner.dialogAbove) return
-      const dialog = activeDialog()
-      if (!dialog || hasOpenDialogAbove(dialog)) return
-      event.stopPropagation()
-      if (event.isComposing || event.defaultPrevented || shouldYieldSettingsEscape({
-        ...owner,
-        targetWasRemoved: event.target instanceof Node && !event.target.isConnected,
-      })) return
-      event.preventDefault()
-      handleEscape(dialog)
-    }
-    window.addEventListener('keydown', capture, true)
-    document.addEventListener('keydown', bubble)
-    return () => {
-      window.removeEventListener('keydown', capture, true)
-      document.removeEventListener('keydown', bubble)
-    }
-  }, [ref])
-}
-
-/**
- * 这个下拉/菜单是**我自己弹出来的**吗？
- *
- * 不能只用 z-index + 文档顺序去判（`isPopupAtOrAboveDialog` 那套）：两边都是
- * `NOMI_OVERLAY_Z_INDEX.popover`，于是判据落到文档顺序上，而 Mantine 的 Combobox
- * **在挂载时就把 portal 节点插进 body**（`keepMounted`），位置反而排在后开的浮层**前面**。
- * 2026-09-17 实测：`docOrderFollowing=false`，于是「点自己里面那枚下拉的选项」被判成点外面。
- *
- * 真正的判据是**从属关系**，不是层号也不是先后：浮层里有没有一个正展开着的触发器。
- * 两条都认（框架各写各的）：`aria-expanded="true"`，或 `aria-controls` 指着这张 popup 的 id。
- */
+// Mantine 在挂载时就插入 portal，文档顺序不代表归属。展开的触发器或 aria-controls 才能认出自己的下拉。
 function ownsOpenPopup(surface: HTMLElement, popup: HTMLElement): boolean {
   if (surface.contains(popup)) return true
   if (surface.querySelector('[aria-expanded="true"]')) return true
@@ -188,17 +152,7 @@ function ownsOpenPopup(surface: HTMLElement, popup: HTMLElement): boolean {
   return Boolean(id && surface.querySelector(`[aria-controls="${CSS.escape(id)}"]`))
 }
 
-/**
- * 这一下事件是落在「我自己弹出来的那一层」里吗？
- *
- * 为什么需要：下拉 / 菜单被 Portal 到 `document.body`，**DOM 上根本不在浮层里面**。
- * 于是「点外面就关」这条规则会把「点开我里面那枚下拉的选项」也算成点外面——
- * 浮层先关、`onOptionSubmit` 再也跑不到，结果就是**浮层里的选择器改不了值**
- * （2026-09-17 实测：分镜行尾 ⋯ 里的尺寸下拉，点哪个选项都没反应）。
- *
- * Escape 那条路早就有让位规则（`getSettingsEscapeOwnership().openPopup`），
- * mousedown 这条对偶路径一直没有——这里把缺的那一半补上，两条路共用同一个选择器名单。
- */
+/** Portal 菜单不在浮层 DOM 里。点自己的菜单或更高的弹层时，不能先卸载浮层、丢掉选项提交。 */
 export function isInsidePopupAbove(surface: HTMLElement, target: EventTarget | null): boolean {
   const element = target instanceof Element ? target : null
   if (!element) return false

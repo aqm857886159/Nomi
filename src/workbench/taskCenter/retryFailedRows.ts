@@ -10,6 +10,7 @@ import { confirmAndRunNode } from '../generationCanvas/runner/generationRunContr
 import { planCanvasGenerationScope } from '../generationCanvas/runner/generationScopeFacts'
 import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, spendCostKind, withGenerationEtaStats } from '../generationCanvas/spend/spendConfirm'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { priceCandidateOf } from '../generationCanvas/spend/useNodePricePreview'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../project/projectCanvasReadSurface'
 import type { TaskCenterProjection } from './taskCenterProjection'
 
@@ -67,8 +68,14 @@ export async function retryFailedGenerationRows(rows: readonly TaskCenterProject
   })
   const spendNodes = [...plan.waves.flat().map((id) => nodesById.get(id)), ...finalNodes]
   const kinds = new Set(spendNodes.flatMap((node) => (node ? [spendCostKind(node.kind)] : [])))
+  // 卡上的预估：普通那几镜问发送键那一份，出高清那几镜问出高清钮那一份（按样片号，传原节点）。读不到节点的那一笔计「价未知」，不丢。
+  const price = [
+    ...plan.waves.flat().map((id) => { const node = nodesById.get(id); return node ? priceCandidateOf(node, graph) : { rowId: id, request: null } }),
+    ...sampleFinals.map(({ nodeId, sampleFinal }) => { const node = nodesById.get(nodeId); return node ? priceCandidateOf(node, graph, { sampleFinal }) : { rowId: nodeId, request: null } }),
+  ]
   const ok = await confirmGenerationSpend(spendNodes, {
     initiator: 'user',
+    price,
     title: i18n.t('generationCommon.batchPlan.startTitle'),
     message: describeGenerationCost(spendNodes.length, kinds.size === 1 ? [...kinds][0] : 'mixed', await withGenerationEtaStats(generationCostContextForNodes(spendNodes, project.binding.projectId))),
     confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),

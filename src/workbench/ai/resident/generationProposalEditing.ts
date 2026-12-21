@@ -1,6 +1,6 @@
-import type { ModelParameterControl } from '../../../config/modelCatalogMeta'
 
-export type GenerationProposalNode = {
+
+type GenerationProposalNode = {
   clientId?: string
   kind?: string
   title?: string
@@ -138,16 +138,6 @@ export function updateSemanticGenerationParameters(
   return { ...args, parameters: { ...nestedRecord(args, 'parameters'), ...patch } }
 }
 
-export function updateSemanticGenerationReferences(
-  args: SemanticGenerationProposalArgs,
-  references: readonly unknown[],
-): SemanticGenerationProposalArgs {
-  const target = semanticEditTarget(args)
-  if (target === 'patch') return { ...args, patch: { ...(args.patch || {}), references: [...references] } }
-  if (target === 'candidate') return { ...args, candidate: { ...(args.candidate || {}), references: [...references] } }
-  return { ...args, references: [...references] }
-}
-
 /** Update a shot's semantic fields without mutating the original approval payload. */
 export function updateSemanticGenerationShot(
   args: SemanticGenerationProposalArgs,
@@ -166,7 +156,7 @@ export function updateSemanticGenerationShot(
   return { ...args, shots }
 }
 
-export function updateGenerationProposalNode(
+function updateGenerationProposalNode(
   args: GenerationProposalArgs,
   index: number,
   patch: Partial<GenerationProposalNode>,
@@ -189,20 +179,6 @@ export function updateGenerationProposalParams(
     else params[key] = value
   }
   return updateGenerationProposalNode(args, index, { params })
-}
-
-export function parseProposalControlValue(
-  control: ModelParameterControl,
-  value: string,
-): string | number | boolean | null {
-  if (control.type === 'boolean') return value === 'true'
-  if (control.type === 'number') {
-    if (!value.trim()) return null
-    const numberValue = Number(value)
-    return Number.isFinite(numberValue) ? numberValue : null
-  }
-  const option = control.options.find((candidate) => String(candidate.value) === value)
-  return option ? option.value : value
 }
 
 function sameValue(left: unknown, right: unknown): boolean {

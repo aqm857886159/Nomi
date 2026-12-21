@@ -1,4 +1,5 @@
-import { canvasWindowInput } from '../../shortcutSurface'
+import { canvasLayerMayHandleInput, canvasWindowInput } from '../../shortcutSurface'
+import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 import React from 'react'
 import type { OnConnectEnd, OnConnectStart } from '@xyflow/react'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -225,23 +226,24 @@ export function useGenerationCanvasReactFlowMenus({
     finishContextMenuPointerUp(event, suppressContextMenu)
   }, [finishContextMenuPointerUp, handleCanvasPointerEnd, shouldSuppressContextMenu])
 
+  const closeMenus = React.useCallback(() => {
+    setContextNodeMenu(null)
+    setConnectionCreateMenu(null)
+    cancelConnection()
+  }, [cancelConnection, setContextNodeMenu])
+
   React.useEffect(() => {
     if (!contextNodeMenu && !connectionCreateMenu) return undefined
-    const closeMenus = () => {
-      setContextNodeMenu(null)
-      setConnectionCreateMenu(null)
-      cancelConnection()
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeMenus()
-    }
     canvasWindowInput.addEventListener('pointerdown', closeMenus)
-    canvasWindowInput.addEventListener('keydown', handleKeyDown)
     return () => {
       canvasWindowInput.removeEventListener('pointerdown', closeMenus)
-      canvasWindowInput.removeEventListener('keydown', handleKeyDown)
     }
-  }, [cancelConnection, connectionCreateMenu, contextNodeMenu, setContextNodeMenu])
+  }, [closeMenus, connectionCreateMenu, contextNodeMenu])
+
+  useModalEscapeHandler(Boolean(contextNodeMenu || connectionCreateMenu), {
+    canHandle: () => canvasLayerMayHandleInput(() => true),
+    onEscape: closeMenus,
+  })
 
   // 拖线松手出的菜单挂在那条待连的线上：线没了（别处取消）菜单跟着关。点「+」出的菜单不挂线（见 openHandleMenu）。
   React.useEffect(() => {

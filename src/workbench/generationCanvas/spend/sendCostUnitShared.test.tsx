@@ -1,6 +1,6 @@
 // 约价单位只有一份偏好、一个格式化函数（D-1126-sd-cost-unit）：发送键、节点下方「出高清」「重拍样片」、
 // 第二次出高清确认框主钮四处都从 sendCostPillText + 发送键那份单位偏好出数，记号都由 SendCostAmount 画。
-// 切一次单位，四处一起变；积分带硬币，人民币 / 美元写「≈」、不带硬币。价是钉住的替身（不走真价目）。
+// 切一次单位，四处一起变；积分带硬币，人民币 / 美元不带硬币；三种单位都是估价、都写「≈」（用户 12-20 拍板）。价是钉住的替身（不走真价目）。
 import i18n from '../../../i18n'
 import React from 'react'
 import { MantineProvider } from '@mantine/core'
@@ -106,7 +106,7 @@ beforeEach(() => resetSendCostUnitForTest('credits'))
 afterEach(() => resetSendCostUnitForTest('credits'))
 
 describe('约价单位：发送键、出高清、重拍样片、确认框主钮同一份偏好、同一个格式化函数', () => {
-  it('切一次单位，四处一起变；积分带硬币，人民币 / 美元写 ≈、不带硬币', async () => {
+  it('切一次单位，四处一起变；积分带硬币，人民币 / 美元不带硬币；都写 ≈', async () => {
     const seen: Record<SendCostUnit, Awaited<ReturnType<typeof fourPlaces>>> = {} as never
     for (const unit of ['credits', 'cny', 'usd'] as const) {
       setSendCostUnit(unit)
@@ -114,8 +114,8 @@ describe('约价单位：发送键、出高清、重拍样片、确认框主钮�
       const expected = sendCostPillText(QUOTE, i18n.language, unit)
       for (const [place, amount] of Object.entries(seen[unit])) {
         expect({ place, ...amount }).toEqual({ place, unit, text: expected, coin: unit === 'credits' })
-        if (unit === 'credits') expect(amount.text, place).not.toContain('≈')
-        else expect(amount.text.startsWith('≈'), place).toBe(true)
+        // 积分也是估价：纯数字看着像实扣（用户 12-20 拍板，推翻 M4 原稿）。
+        expect(amount.text.startsWith('≈'), place).toBe(true)
       }
     }
     // 三种单位印出来的字互不相同：四处确实跟着切了，不是碰巧一样。

@@ -277,7 +277,7 @@ export function ListCreateMenuButton({
   )
 }
 
-export function ListCreateBar({
+function ListCreateBar({
   onCreatedNode,
 }: {
   onCreatedNode?: (created: { id: string; kind: GenerationNodeKind }) => void

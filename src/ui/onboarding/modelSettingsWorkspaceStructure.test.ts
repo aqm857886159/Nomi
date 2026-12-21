@@ -285,7 +285,7 @@ describe('model settings workspace structure', () => {
     const drawer = read('src/ui/onboarding/OnboardingDrawer.tsx')
     expect(settings).toContain('useSettingsEscape(dialogRef,')
     expect(drawer).toContain('escapeAction={modelSettingsDialogEscapeAction(navigation)}')
-    expect(dialog).toContain('closeOnEscape={false}')
+    expect(dialog).toContain('{...escape}')
     expect(dialog).toContain('useSettingsEscape(contentRef,')
     expect(dialog).toContain("if (escapeAction === 'back') window.dispatchEvent(new CustomEvent('nomi-model-settings-back'))")
     expect(dialog).toContain("if (escapeAction === 'close') void requestClose()")

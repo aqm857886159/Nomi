@@ -41,7 +41,7 @@ export function ModelSettingsDetailDialog({
     }
   }, [onClose, t])
 
-  useSettingsEscape(contentRef, () => {
+  const escape = useSettingsEscape(contentRef, () => {
     if (escapeAction === 'back') window.dispatchEvent(new CustomEvent('nomi-model-settings-back'))
     if (escapeAction === 'close') void requestClose()
   })
@@ -55,7 +55,7 @@ export function ModelSettingsDetailDialog({
       size={880}
       padding={0}
       withCloseButton={false}
-      closeOnEscape={false}
+      {...escape}
       closeOnClickOutside
       returnFocus
       // 高度上限和滚动归属归外壳（设计系统 §3.5）：这里只给工作台的固定高度 640（翻页时弹窗不跳），

@@ -1,4 +1,4 @@
-// 发版说明门岗：应用内更新弹窗 / 「已更新」卡 / 热修横幅都从 docs/release-notes/vX.md 摘要，
+// 新版从亮点清单生成 Markdown。保留摘要结构检查，旧客户端继续从 GitHub 读取。
 // 结构不对界面就只剩一个空壳（0.23.0 缺英文段，英文用户的更新弹窗什么都没有）。
 // 从 0.23.0 起每份说明必须有：中文标题句（H1「—」后）、英文标题句（「What changed」下第一段）、
 // 至少一条加粗开头的中文条目和英文条目；写了「适用平台：…」就必须认得出是哪个平台。
@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { marked } from "marked";
 import { digestReleaseNotesHtml } from "../electron/shared/releaseNotesDigest";
+import { readShowcase, releaseManifest } from "./prepare-release-showcase.mjs";
 import { compareVersions } from "../electron/shared/updateReminder";
 
 const FIRST_GATED_VERSION = "0.23.0";
@@ -17,6 +18,12 @@ const root = path.resolve(process.cwd(), "docs/release-notes");
 const problems: string[] = [];
 
 for (const file of fs.readdirSync(root).sort()) {
+  if (file.endsWith(".showcase.json")) {
+    const showcase = readShowcase(path.join(root, file));
+    const tag = `v${showcase.version}`;
+    if (!showcase.preview || fs.existsSync(path.join(root, tag + ".md"))) releaseManifest(tag, root);
+    continue;
+  }
   const match = /^v(\d+\.\d+\.\d+)\.md$/.exec(file);
   if (!match || compareVersions(match[1], FIRST_GATED_VERSION) < 0) continue;
   const markdown = fs.readFileSync(path.join(root, file), "utf8");

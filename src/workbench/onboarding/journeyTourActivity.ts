@@ -15,11 +15,11 @@ export function setJourneyTourActive(nextActive: boolean): void {
   emit()
 }
 
-export function getJourneyTourActive(): boolean {
+function getJourneyTourActive(): boolean {
   return active
 }
 
-export function subscribeJourneyTourActive(listener: Listener): () => void {
+function subscribeJourneyTourActive(listener: Listener): () => void {
   listeners.add(listener)
   return () => {
     listeners.delete(listener)

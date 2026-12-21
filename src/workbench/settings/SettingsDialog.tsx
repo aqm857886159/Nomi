@@ -174,7 +174,7 @@ export function SettingsDialog({
     }
   }, [])
 
-  useSettingsEscape(dialogRef, (dialog) => {
+  const escape = useSettingsEscape(dialogRef, (dialog) => {
     // 模型子页先返回一层，首页和其余页签走原有的未保存确认。
     if (tab === 'models' && dialog.querySelector('[data-model-settings-page]:not([data-model-settings-page="home"])')) {
       window.dispatchEvent(new CustomEvent('nomi-model-settings-back'))
@@ -200,7 +200,7 @@ export function SettingsDialog({
       size={800}
       padding={0}
       innerScroll
-      closeOnEscape={false}
+      {...escape}
       trapFocus={false}
       returnFocus={false}
       zIndex={NOMI_OVERLAY_Z_INDEX.applicationModal}

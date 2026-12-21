@@ -45,6 +45,8 @@ export type DesignModalProps = Omit<ModalProps, 'title' | 'stackId' | '__staticS
    * `'dialog'` = 落在对话框本体上（读屏先念标题，回车也不会顺手按掉某颗按钮——花钱确认要这样）。
    */
   initialFocus?: 'first-control' | 'dialog'
+  /** 设置页需要等编辑控件先处理 Escape。传入时由栈顶冒泡派发，禁用 Mantine 的捕获关闭。 */
+  onEscapeBubble?: (event: KeyboardEvent) => void
   /**
    * 中间区的高度交给内容分（§3.5）：中间区成一列，内容根写 `flex min-h-0 flex-col`、里面那段长清单写
    * `min-h-0 overflow-y-auto`——清单先缩、单独滚，清单下面的东西（留言框、说明行）一直看得见。
@@ -93,12 +95,13 @@ export function DesignModal(designProps: DesignModalProps): JSX.Element {
     closeButtonProps,
     actions,
     initialFocus = 'first-control',
+    onEscapeBubble,
     innerScroll = false,
     children,
     ...rootProps
   } = props
   // 所有走 DesignModal 的弹层在这里一次登记：开着时工作区面不接键盘、粘贴、指针手势。
-  const isTopLayer = useModalInputLayer(Boolean(rootProps.opened))
+  const isTopLayer = useModalInputLayer(Boolean(rootProps.opened), null, { onEscapeBubble })
   // 每个 Modal.Root 都会在 window 捕获 Escape，只有最上层能响应这次关闭请求。
   const closeTopLayer = (): void => {
     if (isTopLayer()) rootProps.onClose()
@@ -159,7 +162,12 @@ export function DesignModal(designProps: DesignModalProps): JSX.Element {
 
   const titleElement = title ? <Modal.Title ref={observeTitle}>{title}</Modal.Title> : null
   return (
-    <Modal.Root {...rootProps} onClose={closeTopLayer} className={rootClassName} classNames={mergedClassNames} styles={mergedStyles} radius={radius} zIndex={zIndex}>
+    <Modal.Root
+      {...rootProps}
+      closeOnEscape={onEscapeBubble ? false : rootProps.closeOnEscape}
+      onClose={closeTopLayer}
+      className={rootClassName} classNames={mergedClassNames} styles={mergedStyles} radius={radius} zIndex={zIndex}
+    >
       {withOverlay ? <Modal.Overlay {...overlayProps} /> : null}
       <Modal.Content radius={radius} data-testid={testId} {...frozenAnchors}>
         {title || withCloseButton ? (

@@ -1,6 +1,6 @@
 {
   "id": "generation-scope-plan-40",
-  "feature": "「生成这一组」的范围只在共用主人里算：300 个节点的画布上框 40 个点「生成整组」，主人分行、定默认勾、分波的耗时；卡上取消一半再问主人；浮条判断还有没有能勾的",
+  "feature": "「生成这一组」的范围只在共用主人里算：300 个节点的画布上框 40 个点「生成整组」，主人分行、定默认勾、分波的耗时；卡上取消一半再问主人；浮条判断还有没有能勾的；开卡时给每一行备一张问价单（卡上的预估）",
   "script": "tests/perf/node-json-bench.mjs",
   "args": [
     "--instrument",
@@ -11,11 +11,12 @@
   "metrics": [
     "scopePlanMs",
     "scopeNarrowMs",
-    "scopeToolbarMs"
+    "scopeToolbarMs",
+    "scopePriceMs"
   ],
   "budget": 5,
   "budgetStatus": "proposed",
-  "budgetBasis": "主指标 scopePlanMs = 一次 group 规划的平均耗时。点「生成整组」到确认卡出现要在 100ms 感知阈值内（docs/engineering/perf-scenarios.md），规划只是其中一步，设计卡给它 ≤5ms（p95 ≤10ms）；scopeNarrowMs 同一预算只打印；scopeToolbarMs 是浮条每次选区变化都要算的，设计卡给 ≤1ms，只打印。",
+  "budgetBasis": "主指标 scopePlanMs = 一次 group 规划的平均耗时。点「生成整组」到确认卡出现要在 100ms 感知阈值内（docs/engineering/perf-scenarios.md），规划只是其中一步，设计卡给它 ≤5ms（p95 ≤10ms）；scopeNarrowMs 同一预算只打印；scopeToolbarMs 是浮条每次选区变化都要算的，设计卡给 ≤1ms，只打印；scopePriceMs 是开卡时给卡上每一行装问价单（解析参考 + 装请求体，和发送键同一个出口，0.26 M2 起卡上印预估），和规划一起在点击到卡出现之间同步跑，设计卡给 40 行 ≤20ms，只打印（2026-12-20 负载 120 时实测 13–17ms）。",
   "group": "生成范围",
   "baseline": {
     "median": 0,
