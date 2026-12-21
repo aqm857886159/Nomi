@@ -44,6 +44,7 @@ describe('laneViewModel against a projection a real pi lane produced', () => {
     expect(read.kind === 'tool' && read.receipt.output).toBeUndefined()
     expect(write.kind === 'tool' && write.receipt.output).toBeUndefined()
     expect(closing.kind === 'assistant' && closing.status).toBe('complete')
+    expect(model.activity).toEqual({ kind: 'idle' })
   })
 
   it('shows the receipt as one line per call, not one line per event', () => {
