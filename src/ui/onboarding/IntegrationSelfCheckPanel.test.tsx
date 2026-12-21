@@ -2,7 +2,7 @@ import React from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../i18n'
 import { createReactTestRenderer } from '../../workbench/ai/v4/testReactRenderer'
-import { useIntegrationHandoffs } from './useIntegrationHandoffs'
+import { useIntegrationHandoffs } from './useOnboardingDrawerCatalog'
 import { IntegrationSelfCheckPanel } from './IntegrationSelfCheckPanel'
 
 // Keep the real page shell and observe the design buttons' public props before Mantine styling.
