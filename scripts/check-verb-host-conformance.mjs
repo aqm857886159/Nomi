@@ -591,9 +591,9 @@ async function envelopeRebuildFailures() {
 
 /** R5 的具名登记：**有意**只搬一部分的地方，以及为什么。同样是声明，不是豁免。 */
 const ENVELOPE_REBUILD_ALLOWED = {
-  'src/devlab/designLab/generationList/generationListLabKit.tsx:60': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/devlab/designLab/generationList/generationListLabKit.tsx:61': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'src/devlab/designLab/generationList/generationListLabKit.tsx:62': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
+  'src/devlab/designLab/generationList/generationListLabKit.tsx:63': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'electron/shared/storyboard/storyboardSubjectAdapter.ts:58': '这不是信封重建：对象里的 anchorIds 是分镜计划自己的字段（PlanShot.anchorIds，镜头引用的锚 id），与计划信封的 anchorIds 同名不同物，信封走 generationShotEnvelopeOf',
   'electron/agentLane/laneVerbTransport.ts:94': '这不是重建而是**剥离**：改草稿走的是候选 patch，宿主那份 patch 的形状里没有信封，信封字段在动词那层已经被拒绝',
 }
