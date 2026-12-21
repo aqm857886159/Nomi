@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -171,30 +172,115 @@ describe('模态输入层：响应式覆盖判定', () => {
   })
 })
 
-describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）', () => {
-  type Listener = (event: KeyboardEvent) => void
-  let listeners: Listener[]
-  let fakeDocument: Document
-  let currentEvent: Event | undefined
+describe('模态输入层：从焦点元素派发', () => {
+  let dialog: HTMLElement
+  beforeEach(() => {
+    dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.append(dialog)
+  })
+  afterEach(() => { dialog.remove() })
 
-  const makeKeyEvent = (key: string, extra: Partial<KeyboardEvent> = {}) => {
-    const event = {
-      key,
-      isComposing: false,
-      defaultPrevented: false,
-      target: null,
-      preventDefault: vi.fn(function (this: { defaultPrevented: boolean }) { this.defaultPrevented = true }),
-      stopPropagation: vi.fn(),
-      ...extra,
-    } as unknown as KeyboardEvent
+  function press(target: Element, key: string, init: KeyboardEventInit = {}) {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    target.dispatchEvent(event)
     return event
   }
 
-  const dispatchKey = (key: string, extra: Partial<KeyboardEvent> = {}) => {
-    const event = makeKeyEvent(key, extra)
-    currentEvent = event as unknown as Event
-    for (const listener of [...listeners]) listener(event)
-    currentEvent = undefined
+  it('灯箱先开、宫格后挂载，ArrowRight 翻页，第一次 Esc 只关灯箱，第二次才收宫格', () => {
+    const step = vi.fn()
+    const collapse = vi.fn()
+    const lightbox = openModalInputLayer(cell, { onArrow: step, onEscape: () => lightbox.close() })
+    const grid = openModalEscapeHandler({ onEscape: collapse })
+    opened.push(lightbox, grid)
+    expect(lightbox.isTop()).toBe(true)
+    expect(grid.isTop()).toBe(false)
+    const arrow = press(dialog, 'ArrowRight')
+    expect(step).toHaveBeenCalledExactlyOnceWith(1, arrow)
+    expect(arrow.defaultPrevented).toBe(true)
+    press(dialog, 'Escape')
+    expect(collapse).not.toHaveBeenCalled()
+    expect(grid.isTop()).toBe(true)
+    press(document.body, 'Escape')
+    expect(collapse).toHaveBeenCalledOnce()
+  })
+
+  it('焦点宿主在冒泡时取消并截断 Escape / 方向键，模态先收到，背后的宿主不动', () => {
+    const button = dialog.appendChild(document.createElement('button'))
+    button.focus()
+    const host = vi.fn((event: KeyboardEvent) => { event.preventDefault(); event.stopPropagation() })
+    button.addEventListener('keydown', host)
+    const onEscape = vi.fn()
+    const onArrow = vi.fn()
+    opened.push(openModalInputLayer(null, { onEscape, onArrow }))
+    const arrow = press(document.activeElement!, 'ArrowRight')
+    const esc = press(document.activeElement!, 'Escape')
+    expect(onArrow).toHaveBeenCalledExactlyOnceWith(1, arrow)
+    expect(onEscape).toHaveBeenCalledExactlyOnceWith(esc)
+    expect(host).not.toHaveBeenCalled()
+    expect(esc.defaultPrevented).toBe(true)
+  })
+
+  it('失活的画布层让给可接键的模态，不能将捕获期按键发给非模态', () => {
+    const close = vi.fn()
+    const collapse = vi.fn()
+    const active = openModalInputLayer(null, { onEscape: close })
+    const inactive = openModalInputLayer(cell, { canHandle: () => false, onEscape: vi.fn() })
+    opened.push(active, inactive, openModalEscapeHandler({ onEscape: collapse }))
+    expect(active.isTop()).toBe(true)
+    press(dialog, 'Escape')
+    expect(close).toHaveBeenCalledOnce()
+    active.close()
+    expect(press(dialog, 'Escape').defaultPrevented).toBe(false)
+    expect(collapse).not.toHaveBeenCalled()
+  })
+
+  it('视频快进、IME、模态里的文本编辑和下拉菜单保留自己的按键', () => {
+    const onEscape = vi.fn()
+    const onArrow = vi.fn()
+    opened.push(openModalInputLayer(null, { onEscape, onArrow }))
+    const received = vi.fn()
+    dialog.addEventListener('keydown', received)
+    function expectNative(target: Element, key: string, init?: KeyboardEventInit) {
+      const event = press(target, key, init)
+      expect(event.defaultPrevented, target.outerHTML).toBe(false)
+      expect(received).toHaveBeenLastCalledWith(event)
+    }
+    expectNative(dialog.appendChild(document.createElement('video')), 'ArrowRight')
+    for (const key of ['ArrowLeft', 'Escape']) {
+      expectNative(dialog, key, { isComposing: true })
+      expectNative(dialog, key, { keyCode: 229 })
+      for (const control of [
+        '<input>', '<textarea></textarea>', '<select></select>', '<div contenteditable="true"><span></span></div>',
+        '<div role="menu"><button></button></div>', '<div role="listbox"><div role="option"></div></div>',
+        '<button role="combobox"></button>', '<button aria-haspopup="menu" aria-expanded="true"></button>',
+        '<button data-mantine-stop-propagation="true"></button>',
+      ]) {
+        dialog.innerHTML = control
+        const target = dialog.firstElementChild!
+        expectNative(target.firstElementChild ?? target, key)
+      }
+    }
+    expect(onEscape).not.toHaveBeenCalled()
+    expect(onArrow).not.toHaveBeenCalled()
+  })
+
+  it('非模态仍然等控件处理完，不能抢走控件已经消费的 Esc', () => {
+    const onEscape = vi.fn()
+    opened.push(openModalEscapeHandler({ onEscape }))
+    dialog.addEventListener('keydown', (event) => event.preventDefault())
+    press(dialog, 'Escape')
+    expect(onEscape).not.toHaveBeenCalled()
+  })
+})
+
+describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）', () => {
+  function dispatchKey(key: string, init: KeyboardEventInit & { defaultPrevented?: boolean } = {}) {
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
+    if (init.defaultPrevented) event.preventDefault()
+    vi.spyOn(event, 'preventDefault')
+    vi.spyOn(event, 'stopPropagation')
+    document.body.dispatchEvent(event)
     return event
   }
 
@@ -204,33 +290,15 @@ describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）',
     return handle
   }
 
-  beforeEach(() => {
-    listeners = []
-    currentEvent = undefined
-    fakeDocument = {
-      addEventListener: vi.fn((type: string, fn: Listener) => {
-        if (type === 'keydown') listeners.push(fn)
-      }),
-      removeEventListener: vi.fn((type: string, fn: Listener) => {
-        if (type === 'keydown') listeners = listeners.filter((candidate) => candidate !== fn)
-      }),
-    } as unknown as Document
-    vi.stubGlobal('document', fakeDocument)
-    vi.stubGlobal('window', {
-      get event() { return currentEvent },
-    })
-  })
-
-  afterEach(() => {
-    opened.splice(0).forEach((handle) => handle.close())
-    currentEvent = undefined
-    vi.unstubAllGlobals()
-  })
+  afterEach(() => { vi.restoreAllMocks() })
 
   it('单层模态：只挂 1 个 document keydown，按 Escape 调 onEscape 并 preventDefault + stopPropagation', () => {
     const onEscape = vi.fn()
+    const add = vi.spyOn(document, 'addEventListener')
+    const remove = vi.spyOn(document, 'removeEventListener')
     const layer = openWith(null, { onEscape })
-    expect(listeners).toHaveLength(1)
+    const registered = add.mock.calls.filter(([type]) => type === 'keydown')
+    expect(registered).toHaveLength(1)
 
     const event = dispatchKey('Escape')
     expect(onEscape).toHaveBeenCalledTimes(1)
@@ -238,16 +306,17 @@ describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）',
     expect(event.stopPropagation).toHaveBeenCalledTimes(1)
 
     layer.close()
-    expect(listeners).toHaveLength(0)
+    expect(remove).toHaveBeenCalledWith(...registered[0])
   })
 
   it('多层叠放：一次 Escape 只派给栈顶层；顶层关闭后下一次 Escape 才归下层', () => {
+    const add = vi.spyOn(document, 'addEventListener')
     const lowerEscape = vi.fn()
     const topEscape = vi.fn()
     openWith(cell, { onEscape: lowerEscape })
     const top = openWith(null, { onEscape: topEscape })
     // 多层仍只有 1 个全局监听
-    expect(listeners).toHaveLength(1)
+    expect(add.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1)
 
     dispatchKey('Escape')
     expect(topEscape).toHaveBeenCalledTimes(1)
@@ -269,12 +338,11 @@ describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）',
     expect(event.stopPropagation).not.toHaveBeenCalled()
 
     // 同一事件里顶层在捕获期关闭，仍不许漏给下层
-    const sameEvent = makeKeyEvent('Escape')
-    currentEvent = sameEvent as unknown as Event
-    modal.close()
-    for (const listener of [...listeners]) listener(sameEvent)
-    currentEvent = undefined
+    window.addEventListener('keydown', modal.close, { once: true, capture: true })
+    dispatchKey('Escape')
     expect(lowerEscape).not.toHaveBeenCalled()
+    dispatchKey('Escape')
+    expect(lowerEscape).toHaveBeenCalledOnce()
   })
 
   it('isComposing 或已 defaultPrevented 的事件不派发', () => {
@@ -303,9 +371,7 @@ describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）',
     expect(arrow.preventDefault).not.toHaveBeenCalled()
   })
 
-  it('方向键只派给栈顶层；焦点在 HTMLVideoElement 上时跳过；全部关闭后不吞键', () => {
-    class FakeVideo {}
-    vi.stubGlobal('HTMLVideoElement', FakeVideo)
+  it('方向键只派给栈顶层，全部关闭后不吞键', () => {
     const lowerArrow = vi.fn()
     const topArrow = vi.fn()
     openWith(cell, { onArrow: lowerArrow })
@@ -316,16 +382,11 @@ describe('模态输入层：唯一 document keydown 派发（Escape / Arrow）',
     expect(left.preventDefault).toHaveBeenCalledTimes(1)
     expect(lowerArrow).not.toHaveBeenCalled()
 
-    const onVideo = dispatchKey('ArrowRight', { target: new FakeVideo() as unknown as EventTarget })
-    expect(topArrow).toHaveBeenCalledTimes(1)
-    expect(onVideo.preventDefault).not.toHaveBeenCalled()
-
     top.close()
     const right = dispatchKey('ArrowRight')
     expect(lowerArrow).toHaveBeenCalledWith(1, right)
 
     opened.splice(0).forEach((handle) => handle.close())
-    expect(listeners).toHaveLength(0)
     const afterClose = dispatchKey('Escape')
     expect(afterClose.preventDefault).not.toHaveBeenCalled()
   })

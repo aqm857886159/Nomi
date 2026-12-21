@@ -113,6 +113,7 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
     >
       <button
         type="button"
+        autoFocus
         className={cn(
           'absolute right-4 top-4 z-[3] grid size-9 place-items-center rounded-full cursor-pointer',
           // 边框 + 强 scrim：预览背景是 bg-black/60，无边框的深色徽标钮会和暗背景融为一体（用户反馈
