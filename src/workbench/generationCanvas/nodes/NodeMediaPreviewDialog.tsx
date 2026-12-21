@@ -64,7 +64,8 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
     <div
       className={cn(
         // z-application-modal（9000）：接管画布工作区的预览层，仍在所有 dialog/confirmation 之下。
-        'absolute inset-0 z-application-modal flex h-full w-full items-center justify-center overflow-hidden overscroll-contain p-6 pt-16',
+        // portal 的按键会沿 React 树回到选中节点。nokey 让 React Flow 也放行视频快进和输入法。
+        'nokey absolute inset-0 z-application-modal flex h-full w-full items-center justify-center overflow-hidden overscroll-contain p-6 pt-16',
         'bg-black/40',
       )}
       role="dialog"

@@ -5,7 +5,7 @@
 // 只读 zoom 做反向缩放,徽标不随缩放变大。
 //
 // F15 三缺补齐：
-//   F11 价格——顶条显本波预估额度（解不出标「价格未知」，未知≠0）。
+//   F11 价格——顶条显本波预估（共用费用块 PriceTotalsEstimate；解不出写「价未知」，未知≠0）。
 //   F10/F12 被拦可点下一步——⚠ 不再是裸符号：等待类（等定妆/等上游）走中性色 + 一句人话原因 + 点击聚焦
 //     那张要处理的卡（去定妆/去生成上游）；真失败/环走 danger 色。
 import React from 'react'
@@ -19,9 +19,7 @@ import { waveIndexByNode, type GenerationScopeBlockReason } from '../../../../el
 import { FOCUS_GENERATION_NODE_EVENT } from '../nodes/nodeSizing'
 import { useBatchPlanPreviewStore } from './batchPlanPreview'
 import { useBatchPlanCost } from './useBatchPlanCost'
-import { priceTotalsText } from '../spend/sendCostFormat'
-import { SendCostTotalsAmount } from '../spend/SendCostAmount'
-import { useSendCostUnit } from '../spend/sendCostUnitStore'
+import { PriceTotalsEstimate } from '../spend/PriceTotalsEstimate'
 
 /** 等待类 blocked（在等一个还没做的前置，非失败）→ 中性/accent-soft 徽标；结构错误（环）→ danger。 */
 function isWaitingReason(reason: GenerationScopeBlockReason): boolean {
@@ -45,8 +43,7 @@ function anchorToFreezeForBlocked(
 }
 
 export function BatchPlanOverlay() {
-  const { t, i18n } = useTranslation()
-  const [costUnit] = useSendCostUnit()
+  const { t } = useTranslation()
   const plan = useBatchPlanPreviewStore((state) => state.plan)
   const cancel = useBatchPlanPreviewStore((state) => state.cancel)
   const confirm = useBatchPlanPreviewStore((state) => state.confirm)
@@ -75,13 +72,6 @@ export function BatchPlanOverlay() {
       window.dispatchEvent(new CustomEvent(FOCUS_GENERATION_NODE_EVENT, { detail: { nodeId: target } }))
     }
   }
-
-  // 合计怎么印只有一处（`priceTotalsText`：单一单位同发送键、多单位「 + 」连、有估不出或下限前加「≥」），
-  // 怎么画也只有一处（`SendCostTotalsAmount`：每段同发送键那一格，积分带硬币）。
-  const costText = cost === null ? null : priceTotalsText(cost, i18n.language, costUnit, t)
-  const costUnknownLine = costText?.amount && costText.unknownCount > 0
-    ? t('generationCommon.batchPlan.estCostUnknownCount', { count: costText.unknownCount })
-    : ''
 
   const detailLabel =
     t('generationCommon.batchPlan.firstWave', { count: firstWaveCount }) +
@@ -137,34 +127,8 @@ export function BatchPlanOverlay() {
         <span className={cn('min-w-[10rem] flex-auto line-clamp-2 text-caption text-nomi-ink-60')} title={detailLabel} data-batch-plan-detail>
           {detailLabel}
         </span>
-        {costText ? (
-          // 价格那一格不被挤（#1982）：整格 shrink-0；里面是合计一行 + 估不出小字一行。
-          <span className={cn('flex shrink-0 flex-col')}>
-            <span
-              className={cn(
-                'inline-flex items-center gap-1 text-caption whitespace-nowrap',
-                costText.amount ? 'text-nomi-ink-60' : 'text-nomi-ink-40',
-              )}
-              data-batch-plan-cost
-            >
-              {costText.amount !== null ? (
-                <>
-                  {t('generationCommon.batchPlan.estCost')}
-                  <span className={cn('inline-flex items-center gap-1')} data-batch-plan-cost-amount>
-                    <SendCostTotalsAmount parts={costText.parts} />
-                  </span>
-                </>
-              ) : (
-                t('generationCommon.batchPlan.estCostUnknown')
-              )}
-            </span>
-            {costUnknownLine ? (
-              <span className={cn('text-micro text-nomi-ink-40 whitespace-nowrap')} data-batch-plan-cost-unknown>
-                {costUnknownLine}
-              </span>
-            ) : null}
-          </span>
-        ) : null}
+        {/* 价格那一格：和「开始生成」确认卡同一个费用块（合计怎么印、估不出怎么说只有一处）。 */}
+        <PriceTotalsEstimate totals={cost} />
         <DecisionBar
           inline
           className="shrink-0"

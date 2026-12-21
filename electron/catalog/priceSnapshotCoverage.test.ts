@@ -83,9 +83,9 @@ describe("default media price coverage", () => {
   });
 
   it.each([
-    ["doubao-seedream-4.5", "seedream-4.5", { size: "1:1", resolution: "2K" }, 0.026, "0.26"],
-    ["flux-3-image", "flux-3-image", { aspect_ratio: "auto", resolution: "1k", grounding: true }, 0.048, "0.48"],
-  ] as const)("prints the default %s credit quote without ≈", (modelKey, model, fields, usd, credits) => {
+    ["doubao-seedream-4.5", "seedream-4.5", { size: "1:1", resolution: "2K" }, 0.026, "≈0.26"],
+    ["flux-3-image", "flux-3-image", { aspect_ratio: "auto", resolution: "1k", grounding: true }, 0.048, "≈0.48"],
+  ] as const)("prints the default %s credit quote with ≈", (modelKey, model, fields, usd, credits) => {
     const payload = imageNodeRequest(modelKey, modelKey === "doubao-seedream-4.5" ? "seedream" : modelKey);
     expect(renderFinalPriceRequest(payload, catalog)).toMatchObject({ body: { model, ...fields } });
     const price = quoteFinalRequest(payload, catalog);

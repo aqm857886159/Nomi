@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React, { act } from 'react'
+import { ReactFlow } from '@xyflow/react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openModalInputLayer } from '../../../design/modalInputLayer'
@@ -37,6 +38,37 @@ describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and Arrow
     act(() => root.unmount())
     host.remove()
     vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  // A8d 的灯箱 portal 在画布格，合成键盘事件仍然会传回选中节点的 NodeWrapper。
+  function renderSelectedNode(Preview: () => React.JSX.Element) {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
+    const onNodesChange = vi.fn()
+    act(() => {
+      root.render(<ReactFlow
+        nodes={[{ id: 'shared-node', type: 'preview', selected: true, position: { x: 0, y: 0 }, data: {} }]}
+        nodeTypes={{ preview: Preview }}
+        edges={[]}
+        onNodesChange={onNodesChange}
+      />)
+    })
+    onNodesChange.mockClear()
+    return onNodesChange
+  }
+
+  it('A8d: ArrowRight from the focused portal button steps the version without moving the selected node', () => {
+    const step = vi.fn()
+    const change = renderSelectedNode(() => (
+      <NodeMediaPreviewDialog mediaType="image" url="nomi-local://v2.png" title="Shot · v2" onClose={vi.fn()} onStep={step} />
+    ))
+    const button = canvasViewport.querySelector('button')
+    expect(document.activeElement).toBe(button)
+    const arrow = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+    act(() => { button!.dispatchEvent(arrow) })
+    expect(arrow.defaultPrevented).toBe(true)
+    expect(step).toHaveBeenCalledWith(1, arrow)
+    expect(change).not.toHaveBeenCalled()
   })
 
   it('A8d: lightbox over version grid — single Escape closes lightbox only, second Escape after unmount closes grid', () => {
@@ -216,17 +248,9 @@ describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and Arrow
 
   it('ArrowLeft/ArrowRight skips HTMLVideoElement target so video seek keys keep working', () => {
     const onStep = vi.fn()
-    act(() => {
-      root.render(
-        <NodeMediaPreviewDialog
-          mediaType="video"
-          url="nomi-local://v1.mp4"
-          title="Shot · v1"
-          onClose={vi.fn()}
-          onStep={onStep}
-        />,
-      )
-    })
+    const change = renderSelectedNode(() => (
+      <NodeMediaPreviewDialog mediaType="video" url="nomi-local://v1.mp4" title="Shot · v1" onClose={vi.fn()} onStep={onStep} />
+    ))
 
     const video = canvasViewport.querySelector('video')
     expect(video).not.toBeNull()
@@ -236,5 +260,6 @@ describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and Arrow
     })
     expect(onStep).not.toHaveBeenCalled()
     expect(arrow.defaultPrevented).toBe(false)
+    expect(change).not.toHaveBeenCalled()
   })
 })

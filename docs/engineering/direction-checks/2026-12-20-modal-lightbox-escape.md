@@ -1,5 +1,24 @@
 # 模态输入层 Escape / 方向键统一派发（2026-12-20）
 
+## 2026-12-21 复查 · Nightly 50694832702
+
+目标取自原走查。选中节点后从版本宫格打开灯箱，右键翻一版，节点不动，第一次 Esc 关灯箱，第二次才收宫格。分镜行 6 的 @ 胶囊放大后一次 Esc 关预览，随后能悬停行间插入线。视频快进、输入法和模态内编辑、下拉操作都要留给控件。
+
+| 修前从焦点元素按键 | 到 document 冒泡前发生的事 | 修前 jsdom 证据 |
+|---|---|---|
+| A8d，选中节点的灯箱关闭钮 | [React portal](https://react.dev/reference/react-dom/createPortal) 沿组件树冒泡到 React Flow 13.1.0 的 [NodeWrapper](https://github.com/xyflow/xyflow/blob/main/packages/react/src/components/NodeWrapper/index.tsx)，节点方向键先调用 preventDefault | 真 ReactFlow 内翻页回调 0 次，视频方向键也被取消 |
+| 分镜 @ 胶囊放大 | 素材预览没接焦点，[ProseMirror](https://github.com/ProseMirror/prosemirror-view/blob/master/src/capturekeys.ts) 1.41.8 在编辑器取消键码 27 | 真 EditorView 聚焦后打开 AssetPreviewDialog，关窗回调 0 次 |
+
+两处都在 #2141 新增的 defaultPrevented 检查处退出。A8d 先开宫格再点预览，NodeVersionCardsHost 的 effect 只依赖 expanded。反向挂载是单独的漏洞，先登记灯箱后登记宫格时旧 isTop() 返回 false。Mantine 在 window 捕获期自己关窗，无回调的模态必须继续挡住下层。
+
+最早漏在派发设计。仅按挂载时间排栈并在冒泡阶段判断消费情况，混淆了前台控件和后台宿主。原单测直接发给 document 或手调监听，跳过了焦点元素。忽略 defaultPrevented 会误伤下拉框，也拦不住节点移动。恢复各自监听则重开双关路径。
+
+沿用 `modal-input-layer` 唯一登记表，模态恒在非模态以上，同类保留打开顺序。唯一 document 监听在有模态时捕获，只有非模态时冒泡。已处理的事件、IME、编辑和菜单按键让路。关闭钮接住素材预览的焦点。画布灯箱用 [React Flow 的 nokey](https://github.com/xyflow/xyflow/blob/main/packages/system/src/utils/dom.ts) 隔离节点快捷键，连灯箱放行的视频键也不会被节点拦截。局部覆盖和工作区的共享读口仍由本仓负责，替换条件见 §5。
+
+2026-12-28 复查两条原走查，预期上述两处失败均为 0，旧案「确认框上按 Esc 不关灯箱」和视频快进仍通过。任一失败重开。原走查未改，真窗由宿主协调复验。
+
+## 2026-12-20 初查 · #2141
+
 **这一处的全图在哪**：表外。相关全图见模态输入层设计卡 [2026-10-31-modal-input-priority](../../plan/2026-10-31-modal-input-priority.md) 与概念主人 [ui.modal-input-layer](../concept-owners/ui.modal-input-layer.json)。
 
 触发：`fix-churn` 命中 `src/design/modalInputLayer.ts` / `src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx`（近 14 天已有 `970b8a3b8` 与 `8eceabd64` 两个 fix，本次为第 3 个，来源为 Nightly `50607696791` 的 `modal-input-priority` `A8d` 阻断）。
@@ -72,7 +91,8 @@
 
 ## 特征测试清单
 
-- `src/design/modalInputLayer.test.ts`：单层 `Escape`、多层叠放只派栈顶、栈顶无 `onEscape` 不漏给下层、`closedDuring` 同事件保活、`isComposing`/`defaultPrevented` 忽略、`canHandle(event) === false` 放行、`onArrow` 跳过 `<video>` 与关闭后不吞键、非模态 `openModalEscapeHandler` 不阻断工作区且与模态共用栈顶 `Escape` 派发。
+- `src/design/modalInputLayer.test.ts` 使用 DOM 派发，覆盖模态与宫格两种打开顺序、冒泡阻断、无回调的模态、同事件关闭、失活让路、视频、IME、输入框、下拉及非模态消费顺序。
+- `src/workbench/assets/AssetPreviewDialog.test.tsx` 从聚焦的 ProseMirror 打开预览，验证 Esc 只交给预览。
 - `src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.test.tsx`：A8d（灯箱叠在版本宫格上按一次 `Escape` 只关灯箱，关闭后第二次 `Escape` 关宫格）、叠层上层抢先只关顶层、`ArrowRight` 内联回调不拆装监听且不重抢焦点、宿主失活放行、`<video>` 跳过方向键。
 - 相关回归：`src/workbench/generation/canvasCellInert.test.tsx`、`src/workbench/generationCanvas/nodes/versionCards/NodeVersionCards.test.ts`、`src/workbench/modalInputLayerCensus.test.ts`（含 `addEventListener('keydown')` 只减不增基线反例/正例）、`src/workbench/shortcutSurface.modalLayer.matrix.test.ts`。
 

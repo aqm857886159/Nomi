@@ -4,7 +4,6 @@
 import { homepageClientJs } from './client.mjs'
 import { contentByLocale } from './content.mjs'
 import { downloadUrls } from './downloads.mjs'
-import { demoPriceOptions } from './prices.mjs'
 
 export const escapeText = (value) => String(value)
   .replaceAll('&', '&amp;')
@@ -224,7 +223,7 @@ ${main}
 ${renderFooter(content, runtimeFacts, locale, alternateHref, pageKey)}
 ${renderDialogs(content)}
 ${renderNoScriptDownload(content)}
-<script>${homepageClientJs(downloadUrls, { home, demoPrices: home ? demoPriceOptions(locale) : undefined, locale })}</script>${extraScriptTags}`
+<script>${homepageClientJs(downloadUrls, { home })}</script>${extraScriptTags}`
   return `<!doctype html>
 <html lang="${escapeAttr(content.htmlLang)}">
 <head>
