@@ -10,6 +10,7 @@ import i18n from '../../../i18n'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { canvasOpenRuns, canvasResendDecide } from '../../api/taskApi'
 import { confirmAndRunNode, regenerateNodeInPlace } from './generationRunController'
+import { startGenerationFromComposer } from '../nodes/composerRun'
 import { recoverNodeResult } from './recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
@@ -346,6 +347,47 @@ describe('画布单节点 ↑ —— 用户看得见的样子', () => {
 })
 
 describe('single-click preparation owns only its queued display', () => {
+  it.each(['composer', 'resend'] as const)('asks once without republishing a recoverable node before or after cancellation (%s)', async entry => {
+    const id = addImageNode()
+    const store = useGenerationCanvasStore.getState()
+    store.appendNodeRun(id, { id: 'original', status: 'recoverable', taskId: 'slow', projectId: 'project-a' })
+    store.setNodeStatus(id, 'recoverable', 'still waiting')
+    const beforePersistRevision = useGenerationCanvasStore.getState().persistRevision
+    vi.mocked(canvasOpenRuns).mockResolvedValueOnce([{ nodeId: id, runId: 'canvas-original', runRecordId: 'original', startedAt: 1, reason: 'in_flight', hasTaskId: true }])
+    calls.confirm.mockResolvedValueOnce(false)
+    const changes: string[] = []
+    const unsubscribe = useGenerationCanvasStore.subscribe((next, prev) => {
+      if (next.nodes !== prev.nodes) changes.push(nodeOf(id).status ?? 'idle')
+    })
+    try {
+      if (entry === 'composer') await startGenerationFromComposer(nodeOf(id), false)
+      else await expect(confirmAndRunNode(id, { initiator: 'user', resend: true })).resolves.toBe('declined')
+    } finally { unsubscribe() }
+    expect(calls.confirm).toHaveBeenCalledOnce()
+    expect(calls.runTask).not.toHaveBeenCalled()
+    expect(changes).toEqual([])
+    expect(useGenerationCanvasStore.getState().persistRevision).toBe(beforePersistRevision)
+    expect(nodeOf(id)).toMatchObject({ status: 'recoverable', runs: [{ id: 'original', taskId: 'slow' }] })
+  })
+
+  it('keeps a free retrieval and a subsequent provider refusal on separate runs', async () => {
+    const id = addImageNode()
+    const store = useGenerationCanvasStore.getState()
+    store.appendNodeRun(id, { id: 'original', status: 'recoverable', taskId: 'slow', projectId: 'project-a', startedAt: 1 })
+    store.setNodeStatus(id, 'recoverable')
+    calls.fetchResult.mockResolvedValueOnce({ result: succeeded({ kind: 'text_to_image' }, 'slow') })
+    await withProjectAction(project => recoverNodeResult(id, project))
+    expect(nodeOf(id)).toMatchObject({ status: 'success', result: { taskId: 'slow' } })
+    expect(calls.runTask).not.toHaveBeenCalled()
+    calls.runTask.mockRejectedValue(new Error('HTTP 429: concurrency limit exceeded; too many simultaneous requests'))
+    await startGenerationFromComposer(nodeOf(id), true)
+    expect(calls.runTask).toHaveBeenCalledOnce()
+    expect(nodeOf(id)).toMatchObject({
+      status: 'error', error: expect.stringContaining('429'), result: { taskId: 'slow' },
+      runs: [{ status: 'error', id: submitted(0).extras?.runRecordId }, { status: 'success', id: 'original', taskId: 'slow' }],
+    })
+  })
+
   it('queues synchronously before the resend reply and hands the same ID to the paid run', async () => {
     const id = addImageNode()
     let send!: () => void

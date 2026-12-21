@@ -467,8 +467,10 @@ export async function confirmAndRunNode(nodeId: string, opts: SingleNodeRunOptio
       : captureApprovedGenerationInputs([nodeId])
     const graph = useGenerationCanvasStore.getState()
     const node = opts.deferredMaterialization?.draftNode ?? graph.nodes.find(n => n.id === nodeId)
-    const inPlace = !opts.rerun && !opts.deferredMaterialization && !opts.sampleFinal
-    if (inPlace && node && !isGenerationNodeBusy(node) && canRunGenerationNode(node, graph)) {
+    // 直发才需要抢先显示排队。取回和失败卡在裁决期间仍归原运行，确认后由 own.start 接手。
+    const direct = !opts.rerun && !opts.deferredMaterialization && !opts.sampleFinal && !opts.resend
+    const available = (node?.status ?? 'idle') === 'idle' || node?.status === 'success'
+    if (direct && available && node && !isGenerationNodeBusy(node) && canRunGenerationNode(node, graph)) {
       const runId = createRunId(nodeId)
       optimisticRunId = runId
       await deliverRunOutcome(project.binding, nodeId, {
