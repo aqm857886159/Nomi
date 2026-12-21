@@ -104,8 +104,4 @@ export type RendererRenderManifestRequest = {
   diagnostics: { warnings: string[] }
 }
 
-export type DesktopMp4ExportResult = {
-  absolutePath: string
-  relativePath: string
-  size: number
-}
+export type { DesktopMp4ExportResult } from '../../../electron/shared/contracts/exportTypes'

@@ -1,4 +1,5 @@
 import type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification } from '../../electron/export/exportJobManager'
+import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exportTypes'
 import type { UpdateEvent, UpdateReminderMemory, UpdateSnapshot } from '../../electron/shared/updateReminder'
 import type { WorkspaceFileListResult } from '../../electron/workspace/workspaceFileIndex'
 import type { WorkspaceSyncInspection } from '../../electron/shared/workspaceSyncContracts'
@@ -67,11 +68,7 @@ export type DesktopProxyProbe = {
   tried: DesktopProxyProbeAttempt[]
 }
 
-export type DesktopMp4ExportResult = {
-  absolutePath: string
-  relativePath: string
-  size: number
-}
+export type { DesktopMp4ExportResult }
 
 export type DesktopExportJobStartPayload = {
   projectId: string
