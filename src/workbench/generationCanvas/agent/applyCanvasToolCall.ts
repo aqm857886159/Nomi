@@ -526,6 +526,7 @@ export async function applyCanvasToolCall(
             ? node.title.trim()
             : i18n.t('runtime.nodeRegistry.agent-artifact.indexedTitle', { index: index + 1 }),
           position,
+          ...(total > 1 ? { exactPosition: true } : {}),
           meta: { artifact: { fileType: artifact.fileType, url: artifact.url } },
         }
       }
@@ -541,6 +542,7 @@ export async function applyCanvasToolCall(
             : `${getGenerationNodeDefaultTitle(kind)} ${index + 1}`,
         prompt: typeof node.prompt === 'string' ? node.prompt : '',
         position,
+        ...(total > 1 ? { exactPosition: true } : {}),
         ...(meta ? { meta } : {}),
       }
     })

@@ -119,11 +119,13 @@ try {
   const gateCard = win.locator(SPEND_DIALOG).first()
   await expectVisible(gateCard, '外部助手过门弹出 Nomi 语义确认卡', stationTimeout({ operations: 2 }))
   const cardText = await gateCard.innerText()
-  if (!cardText.includes(`${MODEL.vendorKey}/${MODEL.modelKey}`) || !cardText.includes('纸船')) {
+  // 66c879bb9 起外部单镜草稿统一归为 shots[1]，确认卡经 formatProviderModelText 展示「vendor · model（mode）」。
+  const expectedModelText = `${MODEL.vendorKey} · ${MODEL.modelKey}`
+  if (!cardText.includes(expectedModelText) || !cardText.includes('纸船')) {
     throw new Error(`确认卡缺少模型或提示词：${cardText.slice(0, 300)}`)
   }
   await walk.snap('before-confirm')
-  await clickOrFail(gateCard.locator('[data-spend-confirm-action="confirm"]'), '确认卡主确认按钮', { noWaitAfter: true })
+  await clickOrFail(gateCard.locator('[data-production-action="confirm"]'), '确认卡主确认按钮', { noWaitAfter: true })
 
   if (paid.rehearsal) {
     const deadline = Date.now() + stationTimeout({ operations: 3 })
