@@ -7,6 +7,11 @@
       "kind": "capacity"
     },
     {
+      "file": "scripts/keydown-listener-baseline.json",
+      "gate": "src/workbench/modalInputLayerCensus.test.ts",
+      "kind": "capacity"
+    },
+    {
       "file": "docs/audit/2026-09-09-ux-experience-merge-baseline.json",
       "gate": "无读者（历史记录）",
       "kind": "debt"
@@ -215,6 +220,11 @@
       "file": "scripts/no-default-overwrite-baseline.json",
       "gate": "check:no-default-overwrite",
       "kind": "debt"
+    },
+    {
+      "file": "scripts/overlay-loc-baseline.json",
+      "gate": "check:tokens",
+      "kind": "capacity"
     },
     {
       "file": "scripts/overlay-z-baseline.json",

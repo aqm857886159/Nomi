@@ -15,6 +15,8 @@ import { GenerationListCardView } from '../generation/list/GenerationListCard'
 import { GenerationListDetail, DetailRail } from '../generation/list/GenerationListDetail'
 import { deriveGenerationList } from '../generation/list/generationListModel'
 import { GenerationStatusBar } from '../generationCanvas/nodes/GenerationStatusBar'
+import { NodeGenerationStatus } from '../generationCanvas/nodes/NodeGenerationStatus'
+import { buildCatalogTaskRequest } from '../generationCanvas/runner/catalogTaskActions'
 import { generationFeedback } from './generationFeedback'
 import { TaskRow } from '../taskCenter/TaskCenterRow'
 import { buildTaskCenterView } from '../taskCenter/taskCenterEntries'
@@ -34,6 +36,21 @@ beforeEach(async () => { await i18n.changeLanguage('en'); useGenerationQueueStor
 afterEach(() => vi.restoreAllMocks())
 
 describe('published generation error-kind matrix × all five failure surfaces', () => {
+  it.each(['zh-CN', 'en'])('shows the missing prompt on the canvas node in %s', async locale => {
+    await i18n.changeLanguage(locale)
+    const node = { ...createGenerationNode({ id: 'empty-prompt', kind: 'image' }), meta: { modelVendor: 'kie', modelKey: 'sd' } }
+    let failure: unknown
+    try {
+      buildCatalogTaskRequest(node)
+    } catch (error) {
+      failure = error
+    }
+    if (!(failure instanceof Error)) throw new Error('Expected a missing prompt error')
+    const html = render(<NodeGenerationStatus node={{ ...node, status: 'error', error: failure.message }} />)
+    expect(html).toContain(i18n.t('generationCommon.runner.promptRequired'))
+    expect(html).not.toContain(i18n.t('generationCommon.runner.promptRequired', { lng: locale === 'en' ? 'zh-CN' : 'en' }))
+  })
+
   it.each(GENERATION_REASONS)('%s has one reason/retry answer and no dead end', (kind) => {
     const raw = 'Error invoking remote method: fixture'
     const decide = taxonomy.decideProblem

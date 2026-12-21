@@ -296,7 +296,7 @@ html[lang="en"] .card-body h3 { font-family: var(--font-ui); font-weight: 600; }
 .attribution dt { color: var(--ink-4); }
 .attribution dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; }
 .attribution a { color: var(--accent); }
-.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
+aside.attribution > a { display: inline-block; margin-top: 10px; font-family: var(--font-ui); font-size: 13px; }
 .license-text { margin-top: 10px; }
 .license-text summary { cursor: pointer; font-family: var(--font-ui); font-size: 13px; color: var(--ink-3); }
 .license-text pre { margin: 8px 0 0; max-height: 240px; overflow: auto; font-size: 12px; white-space: pre-wrap; background: var(--ground); padding: 10px 12px; border-radius: 8px; }
@@ -480,6 +480,8 @@ body.mp-lock { overflow: hidden; }
 .mp-band-sub { margin: 0; color: var(--ink-2); font-size: 16px; line-height: 1.6; }
 .mp-band-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-start; }
 .mp-sources { max-width: 1280px; margin: 0 auto; padding: 0 32px 32px; overflow-wrap: anywhere; }
+.mp-sources .attribution { margin: 0; background: none; border: 0; border-radius: 0; padding: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
+.mp-sources .attribution a { color: var(--ink-2); }
 
 .mp-phonebar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); background: rgba(11, 11, 12, 0.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line); opacity: 0; pointer-events: none; transform: translateY(100%); transition: opacity .18s ease, transform .18s ease; }
 .mp-phonebar.is-stuck { opacity: 1; pointer-events: auto; transform: translateY(0); }
@@ -568,7 +570,7 @@ body.mp-lock { overflow: hidden; }
       <a class="mp-pill is-quiet" href="#prompts">抄一条提示词</a>
     </div>
   </div>
-  
+
 </section>
 <section class="mp-works" aria-labelledby="cases" data-board="model.works-wall" data-works-count="3"><h2 id="cases">大家用它做了什么</h2><div class="mp-wall" data-wall><button type="button" class="mp-clip is-span-2" data-clip data-index="0" data-w="1280" data-h="720" data-author="Qwen" data-meta="YouTube · 5,572 播放 · 2026-07-30" data-range="截自原帖 0:19–0:27" data-url="https://www.youtube.com/watch?v=K-Ff1z1-QoE" data-src="/clips/yt-k-ff1z1-qoe-19.mp4" data-poster="/clips/yt-k-ff1z1-qoe-19.webp" aria-label="放大播放：Qwen"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-k-ff1z1-qoe-19.webp" src="/clips/yt-k-ff1z1-qoe-19.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Qwen</span></button><button type="button" class="mp-clip is-span-2" data-clip data-index="1" data-w="1280" data-h="720" data-author="Qwen" data-meta="YouTube · 5,572 播放 · 2026-07-30" data-range="截自原帖 0:33–0:41" data-url="https://www.youtube.com/watch?v=K-Ff1z1-QoE" data-src="/clips/yt-k-ff1z1-qoe-33.mp4" data-poster="/clips/yt-k-ff1z1-qoe-33.webp" aria-label="放大播放：Qwen"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-k-ff1z1-qoe-33.webp" src="/clips/yt-k-ff1z1-qoe-33.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Qwen</span></button><button type="button" class="mp-clip is-span-2" data-clip data-index="2" data-w="1280" data-h="720" data-author="Qwen" data-meta="YouTube · 5,572 播放 · 2026-07-30" data-range="截自原帖 0:05–0:13" data-url="https://www.youtube.com/watch?v=K-Ff1z1-QoE" data-src="/clips/yt-k-ff1z1-qoe-5.mp4" data-poster="/clips/yt-k-ff1z1-qoe-5.webp" aria-label="放大播放：Qwen"><video muted loop playsinline preload="none" width="1280" height="720" poster="/clips/yt-k-ff1z1-qoe-5.webp" src="/clips/yt-k-ff1z1-qoe-5.preview.mp4" tabindex="-1" aria-hidden="true"></video><span class="mp-clip-chip">Qwen</span></button></div><p class="note">截自原帖 · 版权归作者</p><dialog class="mp-clip-dialog" id="mp-clip-dialog" data-board="model.work-open" aria-label="大家用它做了什么">
   <div class="mp-clip-stage"><video loop playsinline muted data-dialog-video></video></div>
@@ -641,7 +643,7 @@ body.mp-lock { overflow: hidden; }
     <a class="mp-btn-open" data-download-nomi href="#download-options">在 Nomi 里打开</a>
   </div>
 </div>
-      
+
     </div>
   </div>
 </section>
@@ -720,7 +722,7 @@ body.mp-lock { overflow: hidden; }
       <a class="mp-pill is-quiet" href="https://github.com/aqm857886159/Nomi" target="_blank" rel="noreferrer">★ GitHub</a>
     </div>
   </div>
-  <div class="mp-sources" id="sources" data-board="model.sources"><p class="note">出处（核对于 2026-12-12）：<a href="https://www.alibabacloud.com/blog/qwen-image-3-0-rich-content-authentic-details-deep-knowledge_603385" target="_blank" rel="noreferrer">Qwen-Image-3.0：Rich Content, Authentic Details, Deep Knowledge（阿里云社区博客）</a> · <a href="https://docs.apimart.ai/en/api-reference/images/qwen-image-3.0/generation.md" target="_blank" rel="noreferrer">Qwen-Image-3.0 接口文档（apimart）</a> · <a href="https://apimart.ai/zh/model/qwen-image-3-0" target="_blank" rel="noreferrer">APIMart 模型价格页</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · <a href="https://artificialanalysis.ai/image/leaderboard/editing" target="_blank" rel="noreferrer">AA-Image-Editing v2.1</a> · 各作品原帖。</p></div>
+  <div class="mp-sources" id="sources" data-board="model.sources"><p class="attribution">出处（核对于 2026-12-12）：<a href="https://www.alibabacloud.com/blog/qwen-image-3-0-rich-content-authentic-details-deep-knowledge_603385" target="_blank" rel="noreferrer">Qwen-Image-3.0：Rich Content, Authentic Details, Deep Knowledge（阿里云社区博客）</a> · <a href="https://docs.apimart.ai/en/api-reference/images/qwen-image-3.0/generation.md" target="_blank" rel="noreferrer">Qwen-Image-3.0 接口文档（apimart）</a> · <a href="https://apimart.ai/zh/model/qwen-image-3-0" target="_blank" rel="noreferrer">APIMart 模型价格页</a> · <a href="https://artificialanalysis.ai/image/leaderboard/text-to-image" target="_blank" rel="noreferrer">AA-Image-T2I v2.1</a> · <a href="https://artificialanalysis.ai/image/leaderboard/editing" target="_blank" rel="noreferrer">AA-Image-Editing v2.1</a> · 各作品原帖。</p></div>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">免费下载</a>

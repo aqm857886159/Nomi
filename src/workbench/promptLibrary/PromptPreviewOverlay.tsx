@@ -35,7 +35,6 @@ const EXIT_MS = exitDurationMs(NOMI_DURATION_MS.spatial)
  * 底栏左边是「来源 ↗」（我的条目是删除），右边（我的）编辑、复制图标、唯一主按钮「放上画布」。
  */
 export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanvas, addToCanvasBlockedReason, onEdit, onDelete }: Props): JSX.Element {
-  useModalInputLayer(true)
   const { t, i18n } = useTranslation()
   const boxRef = React.useRef<HTMLDivElement>(null)
   const [closing, setClosing] = React.useState(false)
@@ -91,13 +90,7 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
     window.setTimeout(onClose, EXIT_MS)
   }, [closing, mapToOrigin, onClose])
 
-  React.useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close()
-    }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [close])
+  useModalInputLayer(true, null, { onEscape: close })
 
   const handleAdd = () => {
     onAddToCanvas(prompt)

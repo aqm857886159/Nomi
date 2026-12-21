@@ -21,9 +21,9 @@ import type {
  */
 type ProjectSelectionSource = 'current_project' | 'created_project' | 'listed_project' | 'server_allowlist'
 
-export type ProjectSelectionResolution = Readonly<Omit<ProjectSelectionInput, 'scopeSet' | 'ttlMs'>>
+type ProjectSelectionResolution = Readonly<Omit<ProjectSelectionInput, 'scopeSet' | 'ttlMs'>>
 
-export type ProjectSelectionRequest = Readonly<{
+type ProjectSelectionRequest = Readonly<{
   source: ProjectSelectionSource
   connection: McpConnectionContext
   projectHint: string | undefined

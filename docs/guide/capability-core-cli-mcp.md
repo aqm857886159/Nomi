@@ -117,17 +117,22 @@ node scripts/nomi.mjs generate workspace-xxxx modelscope "Tongyi-MAI/Z-Image-Tur
 
 **① 一键接入（推荐）**
 
-打开 Nomi 的「模型接入」→「接入 AI 编程助手」，选择 Claude Code、Claude Desktop、Codex、Cursor 或 WorkBuddy，点击接入。其他客户端（Cline、Windsurf、Pi 等）没有一键接入，见下面的「其他客户端」。Nomi 会只合并自己的 `nomi` 条目、保留其它 MCP server，并在改写前留下 `.nomi-backup`。接入卡会真正启动配置中的命令做握手，不会只凭“配置里有一行”显示成功。
+打开 Nomi「设置 → 自动化与权限 → AI 助手连接」，选择 Claude Code、Claude Desktop、Codex、Cursor 或 WorkBuddy，点击接入。其他客户端（Cline、Windsurf、Pi 等）没有一键接入，见下面的「其他客户端」。Nomi 会只合并自己的 `nomi` 条目、保留其它 MCP server，并在改写前留下 `.nomi-backup`。接入卡会真正启动配置中的命令做握手，不会只凭“配置里有一行”显示成功。
 
 如果你改过宿主自己的配置位置，Nomi 跟着宿主走：设了 `CLAUDE_CONFIG_DIR`，Claude Code 的配置读写在 `$CLAUDE_CONFIG_DIR/.claude.json`；设了 `CODEX_HOME`，Codex 的配置读写在 `$CODEX_HOME/config.toml`。这两个变量要在启动 Nomi 的那个环境里也设着（从程序坞 / 访达打开的 Nomi 看不到只写在终端配置文件里的变量）。
 
-不要照文档手写一份只有 `NOMI_MCP_STDIO=1` 的配置。当前版本还会为 Claude Code、Claude Desktop、Codex、Cursor、WorkBuddy 分别生成本机签名的 `NOMI_MCP_CLIENT` 与 `NOMI_MCP_CLIENT_PROOF`；证明绑定当前电脑和具体客户端，不能写死在公开文档，也不能跨客户端复用。缺少证明的配置可以列工具，但正式 Production Run 会被安全地视为 `external`，无法越过 Nomi 的可信宿主门。
+**连接需要本机签发的客户端凭证。** stdio 配置必须保留 `NOMI_MCP_CLIENT` 和 `NOMI_MCP_CLIENT_PROOF`，只写 `NOMI_MCP_STDIO=1` 无法连接。HTTP 直连使用对应的 `x-nomi-mcp-client` 和 `x-nomi-mcp-client-proof` 请求头。身份或证明缺失、无效或互不匹配时，Nomi 会拒绝请求并返回 `-32001`（`mcp_connection_unauthenticated`）。这也适用于握手 `initialize` 和列工具 `tools/list`。
 
-需要手工接入时，先在卡片里选择目标客户端，再点「复制配置」，把 **Nomi 当机生成的完整片段** 合并到对应客户端。不要使用旧版 `scripts/nomi-mcp.mjs`，也不要从另一个客户端复制 proof。Codex 的生成片段已经包含 Electron 冷启动、长视频任务和写操作审批所需的超时与审批配置。
+手工接入时，选择目标客户端，把本机生成的完整配置合并到该客户端。Codex 的 TOML 片段包含冷启动和长任务超时、工具审批设置。请勿使用已停用的 `scripts/nomi-mcp.mjs`。
+
+也可展开「手动接入命令和安装链接」。命令和链接都含专属凭证，可能留在终端或浏览器历史中，请勿公开分享。
+
+- 在本机 Bash 或 Zsh 运行 [Claude Code 命令](https://code.claude.com/docs/en/mcp) 或 [Codex 命令](https://developers.openai.com/codex/mcp/)。`codex mcp add` 只配置启动命令、参数和环境变量，需要上述超时和审批设置时请使用完整 TOML 片段。
+- 在本机浏览器打开 [Cursor 安装链接](https://cursor.com/docs/context/mcp/install-links) 或 [VS Code 安装链接](https://github.com/microsoft/vscode-docs/blob/main/api/extension-guides/ai/mcp.md)，在对应编辑器中核对并确认安装。
 
 从旧版升级后，Nomi 会先备份并自动升级能明确识别的旧 `nomi` 配置；自定义启动命令不会被静默覆盖，卡片会明确要求你手动修复。
 
-当前配置版本是 v3。客户端启动的是 Nomi 包内的 `Nomi Helper` Node runtime 和 `mcpNodeLauncher.js`，不是第二个 Electron GUI。Helper 先读取本机实例广告；Nomi 已打开时直接走 loopback RPC，未打开时只启动一个正常 Nomi 并等待 RPC 就绪。Claude Code、Codex 和 Cursor 同时冷启动时也会汇合到同一个 Nomi 实例，不会各自注册一份 macOS 应用。
+当前 stdio 配置版本是 v4。macOS 客户端用 Nomi 包内的 `Nomi Helper` 运行 `mcpNodeLauncher.js`。Helper 先读取本机实例广告；Nomi 已打开时直接走 loopback RPC，未打开时只启动一个正常 Nomi 并等待 RPC 就绪。Claude Code、Codex 和 Cursor 同时冷启动时也会汇合到同一个 Nomi 实例，不会各自注册一份 macOS 应用。
 
 **② 完成两侧权限并重启对应客户端**：
 
@@ -137,7 +142,9 @@ node scripts/nomi.mjs generate workspace-xxxx modelscope "Tongyi-MAI/Z-Image-Tur
 
 ### 其他客户端（Cline、Windsurf、Pi 等，手工接入）
 
-这些客户端不在 Nomi 的一键接入名单里，Nomi 不会替它们写任何配置文件，也不会替它们装插件。做法：在接入卡末尾的「其他客户端」里点「复制配置」，粘进该客户端自己的 MCP 配置。这份通用配置**不带客户端身份**，Nomi 会把它当作 `external`：能列工具，但正式制作（Production Run）按 `external` 处理，越不过可信宿主门。
+在接入卡末尾的「其他客户端」点「复制配置」，把完整的 `mcpServers.nomi` 条目合并到客户端自己的 MCP 配置，重启客户端。旧版无签名条目需要重新复制。Nomi 不会替这些客户端写文件或装插件。
+
+通用配置和「用 AI 帮我接入 → 其它」的指引使用同一个独立签名的 `generic` 身份。它默认不在可信发起方列表中，也不继承当前选中助手的权限。指引包含本机连接凭证，只粘贴给你信任的助手。
 
 以 Pi 为例：pi coding agent 自己不带 MCP（官方 usage.md 明写），要靠社区适配器 `pi-mcp-adapter`（`pi install npm:pi-mcp-adapter`，需要你自己装一次）。装好后把复制的通用配置粘进适配器读取的配置文件，重开 pi，用 `/mcp` 查看 `nomi` 的工具。Nomi 不会写 `~/.config/mcp/mcp.json`，也不会写 `~/.pi/agent/mcp.json`，那两个文件归适配器和你自己管。
 
@@ -246,7 +253,8 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 | `headless host 未构建` | dev 下没 build | 先 `pnpm run build:electron` |
 | `vendor and request are required` | 命令参数不全 | 对照 §5 补齐 vendor / modelKey / intent / 提示词 |
 | `旧配置缺少客户端身份凭据` | 升级前配置只有 stdio 开关，没有本机客户端签名 | 在 Nomi 接入卡对该客户端点「重新接入」 |
-| `untrusted-host` | 当前客户端没有有效签名，或尚未在 Nomi 设置中获准发起草稿 | 重新接入对应客户端，再到「自动化与权限」开启该客户端 |
+| `-32001` / `mcp_connection_unauthenticated` | 缺少有效的客户端身份或证明 | 重新复制该客户端的完整配置并重启客户端 |
+| `untrusted-host` | 当前客户端尚未获准发起制作 | 在「自动化与权限」核对可信发起方设置 |
 | `CONNECTION_CLOSED`（客户端里 nomi 直接连不上，日志无一字提到 Nomi） | 宿主配置还指着旧入口 `scripts/nomi-mcp.mjs`。旧入口在换成「Nomi 二进制 + `NOMI_MCP_STDIO=1`」时被删净，老配置于是启动即退出 | 在 Nomi →「模型接入」→「接入 AI 编程助手」对该客户端重新接一次，再重启客户端。（旧路径现在会在 stderr 打一行中英迁移提示并以退出码 2 结束，不再静默死掉） |
 | `找不到 Nomi 的钥匙串` | 当前启动的是另一份应用身份、隔离测试配置或搬动后的 app，系统钥匙串不会把原凭据交给它 | 关闭该实例并从 `/Applications/Nomi.app` 打开平时使用的 Nomi；除非你明确要新建独立配置，否则不要重新录入或删除原钥匙 |
 
@@ -255,7 +263,7 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 ## 7. 安全
 
 - 本地服务**只监听 `127.0.0.1`**（外网 / 局域网够不着）+ **token 校验**。
-- Nomi 生成的 MCP 客户端证明按 Claude Code / Claude Desktop / Codex / Cursor / WorkBuddy 隔离；自报客户端名、伪造证明和跨客户端复用都只获得 `external` 权限。
+- 客户端证明绑定本机和签发时的身份。自报客户端名无法代替证明，篡改身份或使用其他身份的证明都会被拒绝。
 - **付费生成不能只凭 token 启动**——方向/样片可由 Nomi 服务端向支持 elicitation 的客户端再次询问真人；预算、逐镜头提交、粗剪采用和导出仍在 Nomi。支出上限、模型和任务集合绑定本次授权，外部 MCP 客户端不能伪造批准。
 - 外部调用只能做 Nomi 的领域操作（建工程 / 改画布 / 生成），**不是**任意文件读写。
 - 项目、素材、提示词、密钥和编排状态保存在本机。使用外部模型 API 时，完成任务所需的输入仍会发送给你配置的供应商；“本地优先”不等于“所有推理都离线”。
