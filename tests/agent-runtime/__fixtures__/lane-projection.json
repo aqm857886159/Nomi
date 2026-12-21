@@ -76,6 +76,9 @@
     }
   ],
   "running": false,
+  "activity": {
+    "kind": "idle"
+  },
   "queues": [],
   "usage": {
     "inputTokens": 30,
