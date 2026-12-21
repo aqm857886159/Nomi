@@ -1,0 +1,144 @@
+#!/usr/bin/env node
+import fs from 'node:fs'
+import path from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { require as tsxRequire } from 'tsx/cjs/api'
+
+const { releaseShowcaseSchema, showcaseAssets, showcaseAssetUrl, showcaseCover } = tsxRequire('../electron/shared/releaseShowcase.ts', import.meta.url)
+
+const notesDir = fileURLToPath(new URL('../docs/release-notes/', import.meta.url))
+const limits = { video: 3_000_000, image: 600_000 }
+
+function checkAsset(file) {
+  const stats = fs.statSync(file)
+  const limit = file.endsWith('.mp4') ? limits.video : limits.image
+  if (!stats.isFile() || !stats.size || stats.size >= limit) throw new Error(`${file} must be a non-empty file below ${limit} bytes`)
+}
+
+export function readShowcase(file, { publishing = false } = {}) {
+  const data = releaseShowcaseSchema.parse(JSON.parse(fs.readFileSync(file, 'utf8')))
+  const tag = `v${data.version}`
+  if (path.basename(file) !== `${tag}.showcase.json`) throw new Error('Manifest filename/version mismatch')
+  if (publishing && data.preview) throw new Error('Layout preview cannot be released')
+  const root = fs.realpathSync(path.dirname(file))
+  for (const name of showcaseAssets(data)) {
+    const asset = fs.realpathSync(path.join(root, name))
+    if (!asset.startsWith(root + path.sep)) throw new Error('Media outside release notes')
+    checkAsset(asset)
+  }
+  return data
+}
+
+const escapeMd = (value) => value.replace(/[\\`*_[\]~|]/g, '\\$&')
+
+export function releaseMarkdown(data) {
+  const blocks = []
+  for (const locale of ['zh', 'en']) {
+    const zh = locale === 'zh'
+    const title = escapeMd(data.hero[locale].headline)
+    const url = (src) => showcaseAssetUrl(data.version, src, locale)
+    const renderCard = (card) => {
+      const { media, action } = card
+      const alt = escapeMd(media.alt[locale])
+      const image = showcaseCover(media)
+      if (image) blocks.push(`![${alt}](${url(image)})`)
+      if (media.kind === 'video') blocks.push(`[${alt}](${url(media.src)})`)
+      if (action?.kind === 'open-url') blocks.push(`[${escapeMd(action.label[locale])}](<${action.target}>)`)
+    }
+    if (zh) blocks.push(`# Nomi v${data.version} — ${title}`)
+    else blocks.push('## What changed', title)
+    blocks.push(escapeMd(data.hero[locale].summary))
+    renderCard(data.hero)
+    blocks.push(zh ? '## 版本亮点' : '### Highlights')
+    for (const card of data.highlights) {
+      const copy = card[locale]
+      blocks.push(`- **${escapeMd(copy.headline)}**${zh ? '：' : ': '}${escapeMd(copy.summary)}`)
+      renderCard(card)
+    }
+    for (const { heading, items } of data.improvements[locale]) {
+      blocks.push(`${zh ? '##' : '###'} ${escapeMd(heading)}`, items.map((s) => `- **${escapeMd(s)}**`).join('\n'))
+    }
+    const fixes = data.telemetryFixes[locale]
+    if (fixes.length) blocks.push(zh ? '## 靠你开着的数据反馈修好的' : '### Fixed thanks to your usage data', fixes.map((s) => `- ${escapeMd(s)}`).join('\n'))
+  }
+  return blocks.join('\n\n') + '\n'
+}
+
+// Preserve the website's existing card contract and include locale-specific, tag-pinned media.
+export function changelogEntry(data) {
+  const entry = (locale) => {
+    const card = ({ media, action, [locale]: copy }) => ({
+      ...copy,
+      media: {
+        kind: media.kind, aspectRatio: media.aspectRatio, alt: media.alt[locale],
+        src: showcaseAssetUrl(data.version, media.src, locale),
+        ...(media.poster && { poster: showcaseAssetUrl(data.version, media.poster, locale) }),
+      },
+      ...(action && { action: { ...action, label: action.label[locale] } }),
+    })
+    return {
+      title: data.hero[locale].headline,
+      points: data.highlights.map((item) => ({ head: item[locale].headline, body: item[locale].summary })),
+      hero: card(data.hero), highlights: data.highlights.map(card),
+      improvements: data.improvements[locale], telemetryFixes: data.telemetryFixes[locale],
+    }
+  }
+  return {
+    version: `v${data.version}`, anchorId: `release-v${data.version.replaceAll('.', '-')}`,
+    date: data.releasedAt, hasEnglish: true, ...(data.preview && { preview: true }),
+    zh: entry('zh'), en: entry('en'),
+  }
+}
+
+/** No manifest means a pre-showcase release. For rich releases enforce one authoring source. */
+export function releaseManifest(tag, dir = notesDir) {
+  const file = path.join(dir, `${tag}.showcase.json`)
+  if (!fs.existsSync(file)) return undefined
+  const data = readShowcase(file, { publishing: true })
+  if (fs.readFileSync(path.join(dir, `${tag}.md`), 'utf8') !== releaseMarkdown(data)) {
+    throw new Error(`Regenerate ${tag}.md with --export-markdown`)
+  }
+  return data
+}
+
+export function compress(input, prefix) {
+  if (!input || !prefix) throw new Error('Usage: --compress recording.mov output/stem')
+  const ffmpeg = process.env.FFMPEG_PATH || createRequire(import.meta.url)('ffmpeg-static') || 'ffmpeg'
+  const run = (...args) => execFileSync(ffmpeg, ['-v', 'error', '-nostdin', '-n', ...args], { stdio: 'inherit' })
+  const mp4 = prefix + '.mp4'
+  const poster = prefix + '.webp'
+  if (fs.existsSync(mp4) || fs.existsSync(poster)) throw new Error('Choose a new output stem')
+  fs.mkdirSync(path.dirname(prefix), { recursive: true })
+  try {
+    run('-i', input, '-map', '0:v:0', '-an', '-map_metadata', '-1', '-vf',
+      "fps=24,scale='min(1280,iw)':-2:force_original_aspect_ratio=decrease:force_divisible_by=2",
+      '-c:v', 'libx264', '-crf', '24', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', mp4)
+    checkAsset(mp4)
+    run('-i', mp4, '-frames:v', '1', '-c:v', 'libwebp', '-quality', '80', poster)
+    checkAsset(poster)
+  } catch (error) {
+    for (const file of [mp4, poster]) fs.rmSync(file, { force: true })
+    throw error
+  }
+}
+
+function main(args) {
+  if (args[0] === '--compress') return compress(args[1], args[2])
+  const [input, output] = args.filter((arg) => !arg.startsWith('--'))
+  const modes = args.filter((arg) => arg.startsWith('--'))
+  if (!input || modes.length > 1 || (modes.length && !['--export-markdown', '--export-changelog-json'].includes(modes[0]))) {
+    throw new Error('Usage: prepare-release-showcase.mjs vX.Y.Z|file.showcase.json [--export-markdown|--export-changelog-json] [output]')
+  }
+  const file = /^v?\d+\.\d+\.\d+$/.test(input) ? path.join(notesDir, `v${input.replace(/^v/, '')}.showcase.json`) : path.resolve(input)
+  const data = readShowcase(file)
+  if (!modes.length) return console.log(`v${data.version} OK · ${showcaseAssets(data).length} assets${data.preview ? ' (layout preview only)' : ''}`)
+  const text = modes[0] === '--export-markdown' ? releaseMarkdown(data) : JSON.stringify(changelogEntry(data), null, 2) + '\n'
+  if (!output) return process.stdout.write(text)
+  if (path.resolve(output) === file || !output.endsWith(modes[0] === '--export-markdown' ? '.md' : '.json')) throw new Error('Invalid output path')
+  fs.writeFileSync(output, text)
+}
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try { main(process.argv.slice(2)) } catch (error) { console.error(error.message); process.exitCode = 1 }
+}

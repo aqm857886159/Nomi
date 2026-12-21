@@ -30,7 +30,8 @@
   "external_sources": [],
   "internal_only_reason": "Nomi owns its model handle, receipt vocabulary and the grouping of commands into MCP tools. No SDK behavior changes.",
   "invariants": [
-    "The listed model can be used for a draft and the changeId from a write can undo it. Only a destructive tool can cancel."
+    "The listed model can be used for a draft and the changeId from a write can undo it. Only a destructive tool can cancel.",
+    "Keep both localized tools/list payloads within the existing byte budget while retaining nested draft parameters and both cancellation tools."
   ],
   "invariant_owner_layer": {
     "layer": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
@@ -184,7 +185,7 @@
     "invariant": "A non-destructive tool has no cancellation route and public receipts need only the shared identifier.",
     "failure_mode": "Old keys and cancel on a control tool fail before dispatch. Valid handle, pause, reconcile and explicit cancel calls remain usable.",
     "exception_policy": "none",
-    "strategy": "Remove the alias table and legacy undo schema. Give destructive calls separate closed inputs and fixed dispatch.",
+    "strategy": "Remove the alias table and legacy undo schema. Give destructive calls separate closed inputs and fixed dispatch. Publish recursive parameters at the draft root so all nested copies share a short reference. Describe model selection once for the entire draft.",
     "artifacts": [
       "electron/capabilityCore/mcpGenerationToolCatalog.ts",
       "electron/capabilityCore/mcpToolCatalog.ts",

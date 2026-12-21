@@ -46,7 +46,7 @@ export function registerCustomMcpProfileIpc(): void {
 }
 
 /** 广播给所有窗口（fire-and-forget；测试环境无 electron → no-op，仿 assetEvents）。 */
-export function broadcastMcpProfilesChanged(): void {
+function broadcastMcpProfilesChanged(): void {
   void import('electron')
     .then(({ BrowserWindow }) => {
       for (const win of BrowserWindow.getAllWindows()) {

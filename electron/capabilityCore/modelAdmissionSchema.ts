@@ -56,13 +56,13 @@ function fieldShapeForControl(control: ModelParameterControl): ParameterField {
     if (values.length > 0 && values.every((value) => typeof value === "boolean")) return { type: "boolean", enum: values };
     return control.options.some((option) => typeof option.value === "number") ? { type: "number", ...bounds } : { type: "string" };
   }
-  if (control.type === "number") return { type: "number", ...bounds };
+  if (control.type === "number") return { type: "number", ...bounds, ...(control.autoValue === undefined ? {} : { autoValue: control.autoValue }) };
   if (control.type === "boolean") return { type: "boolean" };
   return { type: "string" };
 }
 
 /** 档案声明过的全部变体 id（含别名指向的 id，去重、保声明序）。 */
-export function archetypeVariantIds(archetype: ModelArchetype): string[] {
+function archetypeVariantIds(archetype: ModelArchetype): string[] {
   return [...new Set([
     ...(archetype.variants ?? []).map((variant) => variant.id),
     ...Object.values(archetype.variantIdAliases ?? {}),
@@ -78,7 +78,7 @@ export function archetypeVariantIds(archetype: ModelArchetype): string[] {
  * 这里挑的是「拿哪张参数表来校验」，不是发送用的方式；非视频候选在准入这一层拿不到这次的真实输入，
  * 没法交给按输入挑方式的主人。并进去要先让准入拿到输入，是另一刀。
  */
-export function archetypeModeForCandidate(archetype: ModelArchetype, candidate: PlanCandidate): ArchetypeMode | null {
+function archetypeModeForCandidate(archetype: ModelArchetype, candidate: PlanCandidate): ArchetypeMode | null {
   const modes = archetype.modes;
   const requestedModeId = normalized(candidate.modeId);
   if (requestedModeId) return modes.find((mode) => normalized(mode.id) === requestedModeId) ?? null;

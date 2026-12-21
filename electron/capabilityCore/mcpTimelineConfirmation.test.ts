@@ -97,7 +97,7 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
       ...applyRequest, args: { operation: 'preview' }, built: { operation: 'preview', leaseHandle: 'lease-a' },
     }, dependencies)).toBe(false)
     expect(await handleTimelineEditConfirmation({
-      ...applyRequest, toolName: 'nomi_timeline_read', built: { operation: 'apply' },
+      ...applyRequest, toolName: 'nomi_read', args: { target: 'timeline' }, built: { operation: 'apply' },
     }, dependencies)).toBe(false)
     expect(dependencies.elicitBooleanConfirm).not.toHaveBeenCalled()
     expect(replies).toEqual([])

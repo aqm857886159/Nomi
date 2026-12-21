@@ -54,7 +54,7 @@ export const plannedNodeSchema = z
       .string()
       .max(CANVAS_WRITE_MAX_PROMPT_CHARS)
       .describe("Generation prompt in the user's language. Empty for agent-artifact."),
-    position: z.object({ x: z.number().finite().describe("Canvas x."), y: z.number().finite().describe("Canvas y.") }).optional(),
+    position: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
     categoryId: z.string().trim().min(1).optional(),
     model: z.string().trim().min(1).describe("Full model name from nomi_read(target=models).").optional(),
     modeId: z.string().trim().min(1).describe("Catalog mode ID.").optional(),
@@ -64,9 +64,9 @@ export const plannedNodeSchema = z
       .min(1)
       .optional()
       .describe("Variant for model, e.g. fast."),
-    params: z.record(canvasNodeMetaValueSchema).describe("Model parameters (scalars).").optional(),
+    params: z.record(canvasNodeMetaValueSchema).optional(),
     referenceSheet: z.boolean().describe("Reusable reference sheet.").optional(),
-    storyboardKeyframe: z.boolean().describe("Storyboard keyframe.").optional(),
+    storyboardKeyframe: z.boolean().optional(),
     staticFeatures: z.string().describe("Preserve these features.").optional(),
     dynamicFeatures: z.string().describe("Motion over time.").optional(),
     // 值有类型，键名开放。`z.record(z.unknown())` 发布出去是 `{"additionalProperties":{}}`
@@ -111,8 +111,8 @@ const EDGE_ADMISSION_NOTE =
 
 export const plannedEdgeSchema = z
   .object({
-    sourceClientId: z.string().trim().min(1).describe("Source node client id."),
-    targetClientId: z.string().trim().min(1).describe("Target node client id."),
+    sourceClientId: z.string().trim().min(1),
+    targetClientId: z.string().trim().min(1),
     mode: z
       .enum(["reference", "first_frame", "last_frame", "style_ref", "character_ref", "composition_ref"])
       .optional()
@@ -279,9 +279,9 @@ const cameraMoveActionInputSchema = z
     shotClientId: canonicalIdSchema.describe("Shot/keyframe/video client ID.").optional(),
     move: z.string().trim().min(1).describe("Canonical camera move.").optional(),
     customMove: z.string().trim().min(1).describe("Free-form camera move.").optional(),
-    speed: z.string().trim().min(1).describe("Camera move speed.").optional(),
+    speed: z.string().trim().min(1).optional(),
     shot: z.string().trim().min(1).describe("Camera framing.").optional(),
-    subjectPose: z.string().trim().min(1).describe("Subject pose.").optional(),
+    subjectPose: z.string().trim().min(1).optional(),
     sceneTemplate: z.string().trim().min(1).describe("Gray-model scene template.").optional(),
     props: cameraMoveParamsObjectSchema.shape.props.describe("Gray-model props.").optional(),
   })

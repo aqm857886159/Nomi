@@ -25,7 +25,7 @@ export type AgentTurnState = {
 // turn store (which would recreate a second semantic owner).
 const turnInvalidators = new Set<() => void>()
 
-export function registerAgentTurnInvalidator(invalidate: () => void): () => void {
+function registerAgentTurnInvalidator(invalidate: () => void): () => void {
   turnInvalidators.add(invalidate)
   return () => turnInvalidators.delete(invalidate)
 }

@@ -30,6 +30,7 @@ const WIRED_KEYS = [
   'browserAssets.selectedPrompt',
   'browserAssets.selectedStyle',
   'browserAssets.sourceSessionExpired',
+  'browserAssets.capture.error.unrecognizedMedia',
   'browserAssets.webImage',
   'browserAssets.webVideo',
   'browserAssets.extraction.replicate',

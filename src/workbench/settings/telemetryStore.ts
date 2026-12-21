@@ -202,7 +202,7 @@ async function refreshTelemetrySummaryOnly(): Promise<void> {
   }
 }
 
-export function subscribeTelemetryStore(listener: () => void): () => void {
+function subscribeTelemetryStore(listener: () => void): () => void {
   syncApiIdentity()
   const wasEmpty = store.listeners.size === 0
   store.listeners.add(listener)
@@ -219,12 +219,12 @@ export function subscribeTelemetryStore(listener: () => void): () => void {
   }
 }
 
-export function getTelemetryStoreSnapshot(): TelemetryStoreSnapshot {
+function getTelemetryStoreSnapshot(): TelemetryStoreSnapshot {
   syncApiIdentity()
   return store.snapshotMemo
 }
 
-export async function hydrateTelemetryStore(
+async function hydrateTelemetryStore(
   options: { force?: boolean; includeSummary?: boolean } = {},
 ): Promise<void> {
   syncApiIdentity()

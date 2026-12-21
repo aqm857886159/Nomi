@@ -26,8 +26,3 @@ const INTERNAL_SHAPES: readonly RegExp[] = [
 export function leaksInternals(text: string): boolean {
   return INTERNAL_SHAPES.some((shape) => shape.test(text))
 }
-
-/** 我们自己加在服务商报文后面的分类标记（`laneProviderGuard` 追加，给重试判据读的）。界面上永远不印。 */
-export function stripClassificationMarkers(text: string): string {
-  return text.replace(/\s*\[nomi-classified:[^\]]*\]/g, '').trim()
-}

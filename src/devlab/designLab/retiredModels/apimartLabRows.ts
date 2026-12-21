@@ -45,6 +45,7 @@ export const APIMART_AUDIO_LAB_ROWS: readonly Row[] = [
   ["suno-v6-mini", "Suno V6 MINI", "suno-v6-mini", ["text_to_audio"]],
   ["suno-sounds-v6-mini", "Suno Sounds V6 MINI", "suno-sfx-v6-mini", ["text_to_audio"]],
   ["flowmusic-lyria-3.5", "Lyria 3.5", "lyria-3.5", ["text_to_audio"]],
+  ["seed-audio-1.5", "Seed Audio 1.5", "seed-audio-1.5", ["text_to_audio"]],
 ]
 
 export const APIMART_VIDEO_LAB_ROWS: readonly Row[] = [

@@ -22,7 +22,7 @@ import {
  */
 // Connection management addresses catalog records, including hidden or unavailable models.
 // Give it exact keys so callers never have to split an opaque model name.
-export function listModelSpecRows(locale?: DesktopLocale) {
+function listModelSpecRows(locale?: DesktopLocale) {
   return agentModelEntriesFromCatalog(readCatalog(), { locale }).map(({ entry, availability }) => ({
     ...modelSpecRow(entry, availability),
     management: { vendorKey: entry.vendor, modelKey: entry.modelId },

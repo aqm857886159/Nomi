@@ -395,7 +395,7 @@ describe('MCP semantic operation production-path matrix', () => {
   })
 
   it('records renderer-only semantic operations as blocked gaps, never as headless success', async () => {
-    expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_read')).toBeDefined()
+    expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_read')).toBeUndefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_edit')).toBeDefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_media_query')).toBeDefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_export_job')).toBeDefined()
@@ -412,7 +412,7 @@ describe('MCP semantic operation production-path matrix', () => {
     await client.initialize()
     const leaseHandle = await openLease(client)
     const blockedCalls = [
-      ['nomi_timeline_read', { leaseHandle, projectId: PROJECT_ID }],
+      ['nomi_read', { target: 'timeline', leaseHandle, projectId: PROJECT_ID }],
       ['nomi_timeline_edit', {
         leaseHandle,
         projectId: PROJECT_ID,

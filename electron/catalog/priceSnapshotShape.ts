@@ -16,7 +16,7 @@ export type SnapshotRequestShape = {
   roughOnlyTransforms?: readonly string[];
   /** 供应商已核实的线上名 → 价目行。是否能报价仍由行的计费方式和参数决定。 */
   pricingIds?: Readonly<Record<string, string>>;
-  endpoints?: Readonly<Partial<Record<SnapshotCategory, readonly string[]>>>;
+  endpoints?: Readonly<Partial<Record<SnapshotCategory | "audio", readonly string[]>>>;
   ignoredKeys?: readonly string[];
 };
 
@@ -70,7 +70,13 @@ export type RoughEstimateSpec = {
 };
 export type SnapshotTokenRow = { billing: "token"; category: SnapshotCategory; roughEstimate?: RoughEstimateSpec };
 export type SnapshotTieredRow = { billing: "tiered"; category: SnapshotCategory; roughEstimate?: RoughEstimateSpec };
-export type SnapshotModelRow = SnapshotUnitRow | SnapshotSizeQualityRow | SnapshotTokenRow | SnapshotTieredRow;
+/** 按分钟的公开档（Seed Audio）：生成档的一次预扣由产品页时长上限乘这一档，不在这行里另编时长。 */
+export type SnapshotAudioMinuteRow = {
+  billing: "per-minute";
+  category: "audio";
+  usdPerMinute: Readonly<Record<string, number>>;
+};
+export type SnapshotModelRow = SnapshotUnitRow | SnapshotSizeQualityRow | SnapshotTokenRow | SnapshotTieredRow | SnapshotAudioMinuteRow;
 
 export type VendorPriceSnapshot = {
   /** 快照日期 `YYYY-MM-DD`：这家的价目哪天取的。 */
@@ -130,7 +136,7 @@ function validRequestShape(value: unknown): value is SnapshotRequestShape {
   if (value.endpoints !== undefined) {
     if (!isJsonRecord(value.endpoints)) return false;
     for (const [category, paths] of Object.entries(value.endpoints)) {
-      if (category !== "image" && category !== "video") return false;
+      if (category !== "image" && category !== "video" && category !== "audio") return false;
       if (!nonEmptyStrings(paths) || !paths.every((p) => p.startsWith("/"))) return false;
     }
   }
@@ -146,7 +152,9 @@ function validRoughEstimate(value: unknown, billing: "token" | "tiered"): boolea
 }
 
 function validRow(row: unknown): row is SnapshotModelRow {
-  if (!isJsonRecord(row) || (row.category !== "image" && row.category !== "video")) return false;
+  if (!isJsonRecord(row)) return false;
+  if (row.billing === "per-minute") return row.category === "audio" && rateTable(row.usdPerMinute);
+  if (row.category !== "image" && row.category !== "video") return false;
   switch (row.billing) {
     case "token": case "tiered":
       return row.roughEstimate === undefined || validRoughEstimate(row.roughEstimate, row.billing);

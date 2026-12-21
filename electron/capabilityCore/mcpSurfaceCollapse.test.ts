@@ -22,7 +22,7 @@ const RETIRED_OLD_NAMES = [
   // session_open 保留原名（唯一 1→1），不在退役表。
 ]
 
-// 收敛后的 15 个工具名 + T14 管理补充工具 + 8 个 M2 语义编辑工具。
+// 按对象归并的工具（时间轴读取并入 nomi_read）。
 const COLLAPSED_TOOL_NAMES = [
   'nomi_session_open', 'nomi_read', 'nomi_canvas_edit', 'nomi_asset_import', 'nomi_operation_plan',
   'nomi_operation_preview', 'nomi_operation_gate', 'nomi_operation_execute', 'nomi_operation_control', 'nomi_operation_cancel',
@@ -37,7 +37,7 @@ const COLLAPSED_TOOL_NAMES = [
 // 即全部合法动作（含原先只在 plan 上放行的 5 个分镜/站位/运镜动作）。
 const M2_EDITING_TOOL_NAMES = [
   'nomi_canvas_maintenance', 'nomi_document_read', 'nomi_document_edit',
-  'nomi_timeline_read', 'nomi_timeline_edit', 'nomi_export_job', 'nomi_media_query', 'nomi_transcript_read',
+  'nomi_timeline_edit', 'nomi_export_job', 'nomi_media_query', 'nomi_transcript_read',
   // 2026-09-18（#754）：接模型两口与它们走同一条路（从动词声明派生的能力适配器），
   // 所以在 tools/list 上也排在同一段——顺序是 prompt/KV-cache 的前缀合同，不是审美。
   // 2026-09-21：试跑（`nomi_try_model`）是**付费**能力，所以它有自己的名字与 destructiveHint，
@@ -69,11 +69,12 @@ describe('MCP surface collapse 42→15 · P1 retirement', () => {
       expect(listed, `${oldName} must not appear in tools/list`).not.toContain(oldName)
       expect(MCP_TOOL_NAMES, `${oldName} must not appear in MCP_TOOL_NAMES`).not.toContain(oldName)
     }
+    expect(MCP_TOOL_RESOLVER.resolve('nomi_timeline_read')).toBeUndefined()
     // nomi_generate stays retired too (pre-existing tombstone).
     expect(MCP_TOOL_RESOLVER.resolve('nomi_generate')).toBeUndefined()
   })
 
-  it('exposes exactly the lifecycle tools + the preserved M2 editing tools', () => {
+  it('exposes exactly the collapsed tools and standalone capability tools', () => {
     const listed = MCP_TOOL_RESOLVER.list()
     expect(listed.map((t) => t.name)).toEqual(NEW_TOOL_NAMES)
     // 所有公开工具都必须带人读 title；M2 语义工具的中英文标题由目录层补齐。
@@ -85,11 +86,8 @@ describe('MCP surface collapse 42→15 · P1 retirement', () => {
 
   it('marks read-only via annotations (not a name set): nomi_read + nomi_operation_preview + M2 read tools', () => {
     const readOnly = MCP_TOOL_RESOLVER.list().filter((t) => (t as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint).map((t) => t.name)
-    // timeline_edit 是写（reversible_write），不在只读集；timeline_read/export_job/media_query 是读。
-    // 阶段 5a：注解**全量派生**自契约的 effect/effectClass（`mcpAnnotationsFor`），不再是一张
-    // 手写的 4 个适配器名单。名单漏掉的两个（document_read / layout_read）因此第一次带上
-    // readOnlyHint —— 它们的契约本来就是 `effect:"read"`，漏标的后果是宿主对一次读也去问用户。
-    expect(readOnly).toEqual(['nomi_read', 'nomi_operation_preview', 'nomi_document_read', 'nomi_timeline_read', 'nomi_export_job', 'nomi_media_query', 'nomi_transcript_read'])
+    // 时间轴读取并入只读的 nomi_read，编辑仍需确认。
+    expect(readOnly).toEqual(['nomi_read', 'nomi_operation_preview', 'nomi_document_read', 'nomi_export_job', 'nomi_media_query', 'nomi_transcript_read'])
   })
 })
 

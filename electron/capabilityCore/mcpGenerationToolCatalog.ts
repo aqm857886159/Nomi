@@ -24,16 +24,18 @@ const gstr = (value: unknown): string => (typeof value === "string" ? value : ""
 const create = generationPlanInputSchema.options[1].omit({ operation: true, newPlan: true });
 const edit = generationPlanInputSchema.options[2].shape;
 const identity = { providerId: true, modelId: true } as const;
-const selection = { model: create.shape.modelId.describe("Full model name from nomi_read(target=models).") };
-export const generationCreateMcpSchema = create.omit(identity).extend({
+const selection = { model: create.shape.modelId };
+// Emit recursive JSON parameters here first so shots, patches and storyboard
+// fields reference #/properties/parameters instead of a nested continuity path.
+export const generationCreateMcpSchema = create.pick({ parameters: true }).merge(create.omit(identity)).extend({
   ...selection,
   shots: z.array(create.shape.shots.unwrap().element.omit(identity).extend(selection)).optional(),
 });
 const generationTransportSchema = generationCreateMcpSchema.extend({
   leaseHandle: z.string(),
   projectId: z.string().optional(),
-  operationId: edit.operationId.describe("缺省新建；给出则配合 patch 编辑。").optional(),
-  shotId: edit.shotId.describe("编辑多镜头草稿时必填，取自该操作 shots[].shotId。单镜头可省略。"),
+  operationId: edit.operationId.optional(),
+  shotId: edit.shotId,
   patch: edit.patch.unwrap().omit(identity).extend(selection).optional(),
 });
 const { $schema: _dialect, ...generationInputSchema } = toRuntimeJsonSchema(generationTransportSchema);
@@ -66,7 +68,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     name: "nomi_operation_plan",
     annotations: LOCAL_EDIT_ANNOTATIONS,
     title: "编辑生成草稿",
-    description: "创建或编辑生成草稿，不提交、不花额度。无 operationId 时新建（prompt 单镜，分钟级或成片自动拟分镜）。编辑用 operationId 和 patch。多镜须在 patch 外传已有 shotId，单镜可省略。",
+    description: "Draft only, no charge. Copy model from nomi_read(target=models). Use prompt for one shot, shots or scriptText for a sequence. Long briefs auto-plan shots. Edit with operationId and patch. For multiple shots pass shots[].shotId outside patch.",
     inputSchema: generationInputSchema,
     // create（无 operationId）→ nomi_operation_create；patch（有 operationId）→ nomi_submit_generation_plan。
     method: "nomi_operation_create",
@@ -140,7 +142,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
     name: "nomi_operation_control",
     annotations: LOCAL_EDIT_ANNOTATIONS,
     title: "核对生成任务",
-    description: "Record a submission check. reconcile requires outcome (found or not_found). Never resubmit an unknown result. Use nomi_operation_cancel to cancel a draft.",
+    description: "Reconcile a submission with its observed outcome. Never resubmit an unknown result. To discard a draft use nomi_operation_cancel.",
     inputSchema: {
       type: "object",
       properties: {

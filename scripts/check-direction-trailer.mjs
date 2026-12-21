@@ -3,14 +3,14 @@
 // `Direction-Check: <复盘文档路径>`，且那份文档真实存在、不是空壳。Claude、Codex、人都会经过 git，所以执行点放这里。
 // 按内容判，不看任何环境变量（没有「设个变量就跳过」的口子）。
 // 文件名日期 ≥ 2026-11-23 的新复盘还要在 §5 写出「这一整块 / 归谁 / 我们哪里绕开了它」（老复盘不追溯）。
-// 放行：非 fix 提交（merge / revert 的标题本来就不是 fix，回滚不该被拦）；碰的不是 src/ electron/ 的源码；没命中热点。
+// 复盘满 30 天且仍在修补的热点须重开。非 fix 提交（含 merge / revert）和没命中热点的提交放行。
 // 判不了（git 报错）一律放行——这道门拦的是方向，不是 git 故障。
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gitPaths } from './lib/gitPaths.mjs'
-import { directionMessage, findHotspots, isFixSubject, parseDirectionTrailer, stagedNamespaces, TRAILER_KEY } from './fix-churn.mjs'
+import { directionMessage, findHotspots, isFixSubject, needsReopen, parseDirectionTrailer, REVIEW_DAYS, REVIEW_EDIT, reviewTime, stagedNamespaces, TRAILER_KEY } from './fix-churn.mjs'
 
 const MIN_DOC_BYTES = 400
 // 复盘模板 §5「这一整块归谁」：文件名日期 ≥ 这天的新复盘必须写全三项；更早的老复盘不追溯。
@@ -35,6 +35,10 @@ export function decideDirectionTrailer(message, deps) {
   const missing = deps.docMentions ? ids.filter((id) => !deps.docMentions(trailer, id)) : []
   if (missing.length) return { ok: false, hits, reason: `${TRAILER_KEY} 指向的复盘文档没有写到这些自写登记条目（id）：${missing.join('、')}——要写清为什么现在换不了现成方案、哪天换` }
   if (needsWholeBlock(trailer) && !wholeBlockOk(deps.docText ? deps.docText(trailer) : '')) return { ok: false, hits, reason: `${TRAILER_KEY} 指向的复盘（${trailer}）：${WHOLE_BLOCK_REASON}` }
+  const rel = trailer.split('\\').join('/')
+  if (needsReopen(hits, deps.reviewedAt(rel)) && !deps.revised(rel)) {
+    return { ok: false, hits, reason: `${TRAILER_KEY} 复盘 ${trailer} 已满 ${REVIEW_DAYS} 天，热点仍在修补，请重开复盘并暂存更新。` }
+  }
   return { ok: true, trailer }
 }
 
@@ -82,6 +86,10 @@ function main() {
     },
     hotspots: (files) => findHotspots(root, files, { touched: stagedNamespaces(root, files) }),
     docOk: (rel) => docLooksReal(root, rel),
+    // 只有未入库的新文档没有 Git 时间。已入库的文档必须暂存修订，单改工作树不算重开。
+    reviewedAt: (rel) => reviewTime(root, rel) ?? fs.statSync(path.join(root, rel)).mtimeMs,
+    // 删除、只改权限、只加空行都没有修订复盘正文。
+    revised: (rel) => gitPaths(['diff', '--cached', '--name-only', '--diff-filter=AM', REVIEW_EDIT, '--', `:(literal)${rel}`], { cwd: root }).length > 0,
     docMentions: (rel, id) => docMentions(root, rel, id),
     docText: (rel) => docText(root, rel),
   })

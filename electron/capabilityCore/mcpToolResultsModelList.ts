@@ -114,7 +114,8 @@ function controlChoices(value: unknown): string {
     const row = rec(option);
     return [row.value ?? option, row.outputResolution, row.priceLabel].filter(part => part != null).join(" ");
   }) : [];
-  const range = field.min != null && field.max != null ? `${field.min}–${field.max}` : "";
+  const auto = typeof field.autoValue === "number" ? ` / ${field.autoValue} = auto` : "";
+  const range = field.min != null && field.max != null ? `${field.min}–${field.max}${auto}` : "";
   const options = choices.join(" / ") || range || str(field.type);
   return `${field.key} · ${options}${field.defaultValue != null ? " (" + field.defaultValue + " ★)" : ""}`;
 }
