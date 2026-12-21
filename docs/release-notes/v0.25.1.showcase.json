@@ -4,12 +4,12 @@
   "hero": {
     "media": {
       "kind": "video",
-      "src": "v0.25.1/hero.mp4",
-      "poster": "v0.25.1/hero.webp",
+      "src": "v0.25.1/{locale}/hero.mp4",
+      "poster": "v0.25.1/{locale}/hero.webp",
       "aspectRatio": "16/9",
       "alt": {
-        "zh": "Nomi 生成画布演示：从故事分镜一路排布到节点生成与预览时间轴",
-        "en": "Nomi canvas walkthrough from storyboard to node generation and preview timeline"
+        "zh": "Nomi v0.25.1 版本宣传片：可灵 4.5 Preview 与 Seedance 2.6 实拍成片、发送键自动时长约价与生成画布实景",
+        "en": "Nomi v0.25.1 showcase film featuring Kling 4.5 Preview and Seedance 2.6 outputs, auto-duration Send estimates, and the live creation canvas"
       }
     },
     "zh": {
@@ -35,8 +35,8 @@
         "src": "v0.25.1/{locale}/models-video.webp",
         "aspectRatio": "16/10",
         "alt": {
-          "zh": "Nomi 画布视频节点展示新视频模型与发送键旁约价",
-          "en": "Nomi canvas video node showing new video models and send-button estimates"
+          "zh": "可灵 4.5 Preview 与 Seedance 2.6 实拍画面及画布节点发送键自动时长约价",
+          "en": "Kling 4.5 Preview and Seedance 2.6 showcase outputs paired with auto-duration Send pricing on canvas"
         }
       },
       "zh": {
@@ -61,8 +61,8 @@
         "src": "v0.25.1/{locale}/canvas-stability.webp",
         "aspectRatio": "16/10",
         "alt": {
-          "zh": "Nomi 创作画布与多镜头工作区，界面清爽无遮挡",
-          "en": "Nomi creation canvas and multi-shot workspace with clear bottom docks"
+          "zh": "Nomi 生成画布多节点实景与首次出图即时排队进度卡片",
+          "en": "Nomi multi-node creation canvas with instant queued progress feedback"
         }
       },
       "zh": {
@@ -105,7 +105,8 @@
           "媒体预览按 Esc 只关闭最顶层弹层不再误关版本网格，画布拖拽平移不再触发悬停抖动",
           "分镜底部选中条自动让开停靠区，导演台弹出菜单层级更稳",
           "优化外部助手接入指引与连接兼容性，修复示例片分镜绑定与上下文用量显示",
-          "收紧授权凭据花钱链路并统一「取消」按钮及报错文案"
+          "收紧授权凭据花钱链路并统一「取消」按钮及报错文案",
+          "模型接入自检失败后可直接返回原设置页修改配置，不再误锁返回按钮，返回后同步清除旧提示"
         ]
       }
     ],
@@ -131,7 +132,8 @@
           "Escape in media preview closes only the top layer instead of the version grid, and canvas panning stays steady without hover jitter",
           "Storyboard selection toolbars clear live bottom docks, and Director popovers stay reliably layered above modals",
           "Improved external assistant setup guides and compatibility, plus fixed demo storyboard binding and unreported usage replies",
-          "Hardened spend-grant handling and unified cancel labels and error copy"
+          "Hardened spend-grant handling and unified cancel labels and error copy",
+          "Failed model setup self-checks now let you return directly to the originating settings page to edit credentials and clear the resolved notice"
         ]
       }
     ]

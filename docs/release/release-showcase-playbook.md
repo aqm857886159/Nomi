@@ -14,4 +14,4 @@ pnpm run check:release-notes
 
 ## 已发布样例
 
-[0.25.1 清单](../release-notes/v0.25.1.showcase.json) 已随 `v0.25.1` 切版转为正式清单（无 `preview` 标记）：主图 `hero.mp4` 由官网 `marketing/assets/video/hero-loop.mp4` 经 `--compress` 压缩并选取第 6 秒高对比画布帧作 `hero.webp`；两张双语亮点卡截图存放在 `docs/release-notes/v0.25.1/{zh-CN,en}/`。后续新版本继续按上方第 1–4 步准备真机录屏、文案与日期。
+[0.25.1 清单](../release-notes/v0.25.1.showcase.json) 已随 `v0.25.1` 切版转为正式清单（无 `preview` 标记）：中英文主宣传片 `hero.mp4`、封面 `hero.webp` 与两张双语亮点卡均按语言存放在 `docs/release-notes/v0.25.1/{zh-CN,en}/`（在安全区内合成本版实机界面与新模型实拍片段）。后续新版本继续按上方第 1–4 步准备真机录屏、文案与日期。
