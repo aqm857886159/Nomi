@@ -32,7 +32,7 @@ const REMEMBERED_REQUESTS = 64;
  * Creation adapter only: execution remains owned by the original renderer runner.
  * 方案名取**模型自己写的标题**（第一个非锚镜头的 `title`）；模型一个标题都没给时才退回提示词首行。
  */
-export function storyboardPlanFromDraftSubjects(
+function storyboardPlanFromDraftSubjects(
   subjects: readonly GenerationOperationDraftShot[],
   projectId: string,
   resolveUrl?: ResolveUrl,
@@ -48,7 +48,7 @@ export function storyboardPlanFromDraftSubjects(
 }
 
 /** 已准入的草稿主体 → 编辑器契约的主体（参考图换成可预览的地址）。首建与补镜头共用这一处。 */
-export function storyboardSubjectsFromDrafts(
+function storyboardSubjectsFromDrafts(
   subjects: readonly GenerationOperationDraftShot[],
   projectId: string,
   resolveUrl?: ResolveUrl,
@@ -71,7 +71,7 @@ export type StoryboardSavedFact = Readonly<{
   addShots: string;
 }>;
 
-export function storyboardSavedFact(designId: string, plan: StoryboardPlan, opened: boolean): StoryboardSavedFact {
+function storyboardSavedFact(designId: string, plan: StoryboardPlan, opened: boolean): StoryboardSavedFact {
   return {
     designId,
     title: plan.title,
@@ -114,7 +114,7 @@ export type StoryboardExtendedFact = Readonly<{
   addShots: string;
 }>;
 
-export async function extendStoryboardDesign(
+async function extendStoryboardDesign(
   request: RequestRenderer,
   input: { projectId: string; documentId: string; designId: string; subjects: ReadonlyArray<PlanAnchor | PlanShot> },
 ): Promise<StoryboardExtendedFact> {
@@ -127,7 +127,7 @@ export async function extendStoryboardDesign(
   return { designId: input.designId, added: reply.added as AppendedStoryboardSubject[], addShots: addShotsGuidance(input.designId) };
 }
 
-export async function upsertStoryboardDesign(
+async function upsertStoryboardDesign(
   request: RequestRenderer,
   input: { projectId: string; documentId: string; designId: string; plan: StoryboardPlan; initiator: 'user' | 'agent' },
 ): Promise<void> {

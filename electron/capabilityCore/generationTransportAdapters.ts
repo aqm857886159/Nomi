@@ -63,7 +63,7 @@ export type ShotCandidateFacts = Readonly<{
   durationSeconds: Readonly<Record<string, number>>;
 }>;
 
-export type GenerationLeaseFactory = (binding: ProjectBinding) => ProjectLeaseV2 | Promise<ProjectLeaseV2>;
+type GenerationLeaseFactory = (binding: ProjectBinding) => ProjectLeaseV2 | Promise<ProjectLeaseV2>;
 
 export type GenerationTransportAdapterDependencies = Readonly<{
   planning: NonNullable<DispatchContext["generationPlanning"]>;

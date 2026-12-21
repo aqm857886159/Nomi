@@ -29,7 +29,7 @@ let cachedCardSchema: Record<string, unknown> | undefined;
  * 所以卡自己带着它，而「已经绑过 key 的连接不许被卡改地址」那条判据落在登记门上
  * （`catalog/declaredProviderRegistration.ts`），不落在 schema 上——schema 拦不住第二次提交。
  */
-export function declarationCardJsonSchema(): Record<string, unknown> {
+function declarationCardJsonSchema(): Record<string, unknown> {
   cachedCardSchema ||= z.toJSONSchema(adapterDraftSchema.meta({ id: "NomiProviderDeclarationCard" }), {
     io: "input",
     target: "draft-07",

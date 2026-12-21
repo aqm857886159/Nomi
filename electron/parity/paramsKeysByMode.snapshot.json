@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 816,
-  "archetypes": 111,
+  "samples": 822,
+  "archetypes": 112,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -15,7 +15,7 @@
    "run": 0,
    "emptyValue": 0
   },
-  "pathsDiffer": 137
+  "pathsDiffer": 143
  },
  "pathDifferences": [
   {
@@ -452,6 +452,42 @@
   },
   {
    "id": "runway-seed-audio|runway|seed_audio|speech->sfx",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->generate",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->separate",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|generate->dubbing",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|generate->separate",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|separate->dubbing",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|separate->generate",
    "kind": "one-refused",
    "canvasStatus": "sent",
    "runStatus": "refused:apimart_provider_error"
@@ -1272,6 +1308,12 @@
   "runway-muse-image|runway|muse_image|t2i->i2i",
   "runway-seed-audio|runway|seed_audio|sfx->speech",
   "runway-seed-audio|runway|seed_audio|speech->sfx",
+  "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->generate",
+  "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->separate",
+  "seed-audio-1.5|apimart|seed-audio-1.5|generate->dubbing",
+  "seed-audio-1.5|apimart|seed-audio-1.5|generate->separate",
+  "seed-audio-1.5|apimart|seed-audio-1.5|separate->dubbing",
+  "seed-audio-1.5|apimart|seed-audio-1.5|separate->generate",
   "seedance-2-6-apimart|apimart|seedance-2-6|edit->extend",
   "seedance-2-6-apimart|apimart|seedance-2-6|edit->first",
   "seedance-2-6-apimart|apimart|seedance-2-6|edit->firstlast",
@@ -3855,6 +3897,108 @@
   },
   {
    "id": "runway-seed-audio|runway|seed_audio|speech->sfx",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->generate",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->separate",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|generate->dubbing",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|generate->separate",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|separate->dubbing",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|separate->generate",
    "canvas": {
     "status": "sent",
     "statusWithParams": "sent",

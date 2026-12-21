@@ -20,7 +20,7 @@ import type { ProductionRun } from "../productionRun/productionRunTypes";
 
 export const CANVAS_TEST_PROJECT = "project-1";
 
-export type CanvasTestVendor = {
+type CanvasTestVendor = {
   executes: Array<{ vendor: string; request: CanvasShotRequest }>;
   fetches: string[];
   answer: (call: number) => Promise<CanvasTaskResult>;

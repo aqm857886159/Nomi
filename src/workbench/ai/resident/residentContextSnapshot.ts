@@ -11,7 +11,7 @@ import type { DocumentAnchorRef } from '../../../../electron/shared/capabilityTa
 import type { TimelineClipType } from '../../timeline/timelineTypes'
 import type { ResidentSurface } from './residentShellDisplay'
 
-export type ResidentDocumentSelection = Readonly<{
+type ResidentDocumentSelection = Readonly<{
   id: string
   revision: string | number
   anchor: DocumentAnchorRef
@@ -20,7 +20,7 @@ export type ResidentDocumentSelection = Readonly<{
   posterUrl?: string
 }>
 
-export type ResidentCanvasNodeSelection = Readonly<{
+type ResidentCanvasNodeSelection = Readonly<{
   id: string
   title?: string
   kind?: string
@@ -28,7 +28,7 @@ export type ResidentCanvasNodeSelection = Readonly<{
   posterUrl?: string
 }>
 
-export type ResidentTimelineClipSelection = Readonly<{
+type ResidentTimelineClipSelection = Readonly<{
   id: string
   type: TimelineClipType
   label?: string
@@ -37,7 +37,7 @@ export type ResidentTimelineClipSelection = Readonly<{
   thumbnailUrl?: string
 }>
 
-export type ResidentTimelineTextSelection = Readonly<{
+type ResidentTimelineTextSelection = Readonly<{
   id: string
   text: string
   startFrame: number

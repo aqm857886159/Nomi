@@ -142,13 +142,13 @@ test('Markdown fences retain line numbers and do not share host identity', (t) =
 // 改成派生形状，单测都改了、五个调用点漏了（四个在本 PR、一个在 main 上躺着），而名字门岗全绿。
 test('reads the top-level argument keys of a literal call, shorthand included', () => {
   const calls = scanCallArgumentKeys(`
-    await mcp.callTool('nomi_timeline_read', { leaseHandle, projectId, operation: 'read_timeline' })
+    await mcp.callTool('nomi_read', { leaseHandle, projectId, target: 'timeline' })
     await call(mcp, 'nomi_read', { target: 'artifact', nested: { deep: 1 }, 'quoted': 2 })
   `)
   assert.deepEqual(
     calls.map((call) => [call.name, call.keys.map((entry) => entry.key)]),
     [
-      ['nomi_timeline_read', ['leaseHandle', 'projectId', 'operation']],
+      ['nomi_read', ['leaseHandle', 'projectId', 'target']],
       ['nomi_read', ['target', 'nested', 'quoted']],
     ],
   )

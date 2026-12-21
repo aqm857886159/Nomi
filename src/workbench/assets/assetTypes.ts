@@ -18,7 +18,7 @@ export type AssetKind = 'image' | 'video' | 'audio' | 'model3d'
 export function assetKindOf(value: unknown): AssetKind | null {
   return value === 'image' || value === 'video' || value === 'audio' || value === 'model3d' ? value : null
 }
-export type AssetSource = 'canvas' | 'project'
+type AssetSource = 'canvas' | 'project'
 
 /**
  * Optional intrinsic media dimensions.  They are display metadata only: the

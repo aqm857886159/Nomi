@@ -13,7 +13,9 @@
 // 纯字符串（无 electron/DOM 依赖）→ 可裸 node 单测 serving，也可独立浏览器渲染截图验。
 import { projectGenerationRecovery, type GenerationRecoveryProjection } from './generationRecoveryProjection'
 
+import { desktopT, type DesktopTranslationKey } from '../desktopStrings'
 import { generationView, safeMediaUrl } from './mcpOperationResult'
+import type { ResultLocale } from './mcpToolResultsFormat'
 
 /** run 级深链严格形（`nomi://project/{id}/run/{id}[?artifact={id}]`）。 */
 const RUN_DEEP_LINK_RE = /^nomi:\/\/project\/[A-Za-z0-9._-]+\/run\/[A-Za-z0-9._-]+(?:\?artifact=[A-Za-z0-9._-]+)?$/
@@ -28,7 +30,7 @@ export const MCP_UI_EXTENSION_ID = 'io.modelcontextprotocol/ui'
 /**
  * widget 要渲染的数据形状（tool 经 structuredContent.nomiRun 下发；widget 读它渲染）。
  */
-export type NomiDraftShot = {
+type NomiDraftShot = {
   index?: number
   title?: string
   /** queued=排队｜running=生成中｜success=已出｜error=失败。 */
@@ -72,12 +74,14 @@ export function buildNomiRunFromProjection(args: {
   projectId?: string
   runId?: string
   result: unknown
+  locale?: ResultLocale
 }): NomiDraftState {
+  const locale: ResultLocale = args.locale ?? 'zh-CN'
   const value = (args.result && typeof args.result === 'object' && !Array.isArray(args.result))
     ? args.result as Record<string, unknown>
     : {}
   if (value.kind === 'generation' || value.operation || value.operationId || value.started) {
-    const view = generationView(value, args)
+    const view = generationView(value, args, args.locale)
     const chips = Array.isArray(value.chips) ? value.chips.filter((chip): chip is string => typeof chip === 'string') : view.chips
     const status = view.status === 'succeeded' || view.status === 'cancelled' ? view.status
       : ['failed', 'needs_attention'].includes(view.status) ? 'failed'
@@ -121,9 +125,9 @@ export function buildNomiRunFromProjection(args: {
     ? value.providerCapabilityProfile
     : 'submit_only'
   const recovery = unknownJob
-    ? projectGenerationRecovery({ state: 'submission_unknown', profile: recoveryProfile })
+    ? projectGenerationRecovery({ state: 'submission_unknown', profile: recoveryProfile, locale: args.locale })
     : cancelRequestedJob
-      ? projectGenerationRecovery({ state: 'cancel_requested', profile: recoveryProfile })
+      ? projectGenerationRecovery({ state: 'cancel_requested', profile: recoveryProfile, locale: args.locale })
       : undefined
   // run 路预览 URL 走共用校验器（0b）：artifact 预览在服务侧只出①nomi-local②签名 127.0.0.1 两形，行为与旧
   // 内联版一致（一般 https 不会出现在这条路），但改用同一把尺子后生成路也能复用、两路不再各写一份。
@@ -140,7 +144,7 @@ export function buildNomiRunFromProjection(args: {
     const previewUrl = safePreviewUrl(preview.url)
     return {
       index: index + 1,
-      title: typeof artifact.kind === 'string' ? artifact.kind : `产物 ${index + 1}`,
+      title: typeof artifact.kind === 'string' ? artifact.kind : desktopT('mcpWidget.artifactFallback', { index: index + 1 }, locale),
       status: artifact.status === 'ready' || artifact.status === 'adopted' ? 'success' as const : 'queued' as const,
       kind: artifact.kind === 'video' ? 'video' as const : 'image' as const,
       ...(previewUrl ? { thumbnailUrl: previewUrl } : {}),
@@ -187,13 +191,13 @@ export function buildNomiRunFromProjection(args: {
     ? candidateDeepLink
     : (projectId && runId ? `nomi://project/${encodeURIComponent(projectId)}/run/${encodeURIComponent(runId)}` : undefined)
   const fallbackMessage = recovery?.message || (status === 'unknown'
-    ? '已查询 Nomi，当前结果未提供运行状态。'
+    ? desktopT('mcpWidget.noStatus', {}, locale)
     : status === 'available'
-      ? 'Nomi 已准备好当前结果，未自动批准付费或导出。'
+      ? desktopT('mcpWidget.resultReady', {}, locale)
       : undefined)
   return {
     kind: 'production',
-    title: `Nomi · ${typeof playbook.name === 'string' ? playbook.name : '制作 Run'}`,
+    title: `Nomi · ${typeof playbook.name === 'string' ? playbook.name : desktopT('mcpWidget.productionRun', {}, locale)}`,
     status,
     ...(typeof latestEvent?.message === 'string' && latestEvent.message
       ? { message: latestEvent.message }
@@ -211,12 +215,33 @@ export function buildNomiRunFromProjection(args: {
  * 自包含 widget HTML（inline CSS/JS，CSP 下无外部依赖）。Nomi 调色板经 oklch + prefers-color-scheme
  * 光/暗双模（与 tailwind.config 一致），亦响应宿主 ui/notifications/host-context-changed 的主题。
  */
-export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
-<html lang="zh-CN">
+function liveDraftWidgetHtml(locale: ResultLocale): string {
+  const t = (key: DesktopTranslationKey) => desktopT(key, {}, locale)
+  const title = t('mcpWidget.title')
+  const labels = {
+    title, production: t('mcpWidget.production'), waiting: t('mcpWidget.waiting'), shot: t('mcpWidget.shot'),
+    video: t('mcpWidget.video'), image: t('mcpWidget.image'), unavailable: t('mcpWidget.unavailable'),
+    project: t('mcpWidget.project'), unsupported: t('mcpWidget.unsupported'), submitting: t('mcpWidget.submitting'),
+    batch: t('mcpWidget.batch'), approve: t('mcpWidget.approve'), submitted: t('mcpWidget.submitted'),
+  }
+  const statusLabels = {
+    running: t('mcpWidget.status.running'), succeeded: t('mcpWidget.status.succeeded'), cancelled: t('mcpWidget.status.cancelled'),
+    failed: t('mcpWidget.status.failed'), available: t('mcpWidget.status.available'), unknown: t('mcpWidget.status.unknown'),
+  } satisfies Record<NonNullable<NomiDraftState['status']>, string>
+  const shotLabels = {
+    queued: t('mcpWidget.shotStatus.queued'), running: t('mcpWidget.shotStatus.running'),
+    success: t('mcpWidget.shotStatus.success'), error: t('mcpWidget.shotStatus.error'),
+  } satisfies Record<NonNullable<NomiDraftShot['status']>, string>
+  const gateHints = {
+    direction: t('mcpWidget.gateHint.direction'), sample: t('mcpWidget.gateHint.sample'),
+    contract: t('mcpWidget.gateHint.contract'), export: t('mcpWidget.gateHint.export'), stage: t('mcpWidget.gateHint.stage'),
+  } satisfies Record<NomiDraftGate['kind'], string>
+  return `<!DOCTYPE html>
+<html lang="${locale}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Nomi 活生成</title>
+<title>${title}</title>
 <style>
   :root {
     --paper: oklch(1 0 0);
@@ -227,10 +252,8 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
     --line: oklch(0.90 0.005 80);
     --soft: oklch(0.97 0.003 80);
     --accent: oklch(0.55 0.13 250);
-    /* ⚠️ 语义色 × paper 的混合一律 in srgb，别改回 in oklch：oklch 对色相走最短弧插值，而 --paper 显式钉了
-       色相（浅 h=0 / 暗 h=80）→ 混出来的是 paper 的色相不是语义色的。实测 accent(h250) 浅色落 h≈347(粉)、
-       暗色落 h≈124(橄榄绿)；ok(h150) 浅色落 h≈24(橙) —— 成功徽章变橙、失败徽章暗色落 h≈71(橄榄)。
-       完整原委见 tailwind.config.ts 的 --nomi-accent-soft（同一 bug 的主 App 侧）。 */
+    /* Mix with paper in sRGB. In OKLCH the paper hue turns the success badge orange.
+       See --nomi-accent-soft in tailwind.config.ts. */
     --accent-soft: color-mix(in srgb, var(--accent) 12%, var(--paper));
     --ok: oklch(0.60 0.13 150);
     --err: oklch(0.58 0.18 25);
@@ -320,34 +343,28 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
 <div class="card" id="root">
   <div class="head">
     <span class="mark">N</span>
-    <span class="title" id="title">Nomi 活生成</span>
-    <span class="badge" id="badge">等待中</span>
+    <span class="title" id="title">${title}</span>
+    <span class="badge" id="badge">${t('mcpWidget.badgeWaiting')}</span>
   </div>
   <div class="body" id="bodyWrap">
-  <div class="empty" id="empty">等待 Nomi 传入生成或制作 Run…</div>
+  <div class="empty" id="empty">${t('mcpWidget.emptyWaiting')}</div>
     <div class="chips" id="chips"></div>
     <p class="msg" id="msg" hidden></p>
     <div class="gate" id="gate" hidden></div>
     <div class="grid" id="grid"></div>
   </div>
   <div class="foot" id="foot" hidden>
-    <button class="btn primary" id="openBtn" type="button">在 Nomi 打开</button>
+    <button class="btn primary" id="openBtn" type="button">${t('mcpWidget.openInNomi')}</button>
     <span class="hint" id="hint"></span>
   </div>
 </div>
 <script>
 (function () {
   "use strict";
-  var STATUS_LABEL = { running: "进行中", succeeded: "已完成", cancelled: "已取消", failed: "需要处理", available: "可查看", unknown: "状态未知" };
-  var SHOT_LABEL = { queued: "排队", running: "生成中", success: "已出", error: "失败" };
-  // B6 gate 卡：direction/sample 卡内可批（tools/call 代理，SEP-1865）；钱与导出只读——不给一键批钱。
-  var GATE_HINT = {
-    direction: "选一个方向；批准前不会调用付费模型。",
-    sample: "上方就是样片；满意就继续批量，不满意去 Nomi 调整。",
-    contract: "预算确认在 Nomi 弹窗或对话里完成（金额不做卡内一键批）。",
-    export: "导出确认在 Nomi 或对话里完成。",
-    stage: "这一步确认在 Nomi 或对话里完成。"
-  };
+  var labels = ${JSON.stringify(labels)};
+  var STATUS_LABEL = ${JSON.stringify(statusLabels)};
+  var SHOT_LABEL = ${JSON.stringify(shotLabels)};
+  var GATE_HINT = ${JSON.stringify(gateHints)};
   var state = null;
   var rpcId = 0;
   var selectedKey = null;
@@ -383,11 +400,11 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
     var hint = document.getElementById("hint");
     if (!state) { empty.hidden = false; grid.innerHTML = ""; foot.hidden = true; reportSize(); return; }
     empty.hidden = true;
-    title.textContent = state.title || (state.kind === "production" ? "Nomi 制作 Run" : "Nomi 活生成");
+    title.textContent = state.title || (state.kind === "production" ? labels.production : labels.title);
     var st = state.status || "unknown";
     badge.textContent = STATUS_LABEL[st] || st;
     badge.className = "badge " + st;
-    if (state.gate) { badge.textContent = "等你确认"; badge.className = "badge running"; }
+    if (state.gate) { badge.textContent = labels.waiting; badge.className = "badge running"; }
     if (state.message) { msg.hidden = false; msg.textContent = state.message; } else { msg.hidden = true; }
     renderGate();
     var shots = Array.isArray(state.shots) ? state.shots : [];
@@ -397,12 +414,12 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
     grid.classList.toggle("hero", shots.length === 1);
     grid.innerHTML = shots.map(function (s) {
       var sst = s.status || "queued";
-      var cap = (s.index != null ? "镜 " + s.index + " · " : "") + (SHOT_LABEL[sst] || sst);
+      var cap = (s.index != null ? labels.shot + " " + s.index + " · " : "") + (SHOT_LABEL[sst] || sst);
       var thumb = s.videoUrl
         ? '<video controls playsinline preload="metadata" src="' + esc(s.videoUrl) + '"' + (s.thumbnailUrl ? ' poster="' + esc(s.thumbnailUrl) + '"' : '') + '></video>'
         : s.thumbnailUrl
-        ? '<img src="' + esc(s.thumbnailUrl) + '" alt="" onerror="this.style.display=&quot;none&quot;;this.nextElementSibling.style.display=&quot;block&quot;" /><span class="ph" style="display:none">缩略图无法在此加载</span>'
-        : '<span class="ph">' + (s.kind === "video" ? "视频" : "画面") + "</span>";
+        ? '<img src="' + esc(s.thumbnailUrl) + '" alt="" onerror="this.style.display=&quot;none&quot;;this.nextElementSibling.style.display=&quot;block&quot;" /><span class="ph" style="display:none">' + labels.unavailable + '</span>'
+        : '<span class="ph">' + (s.kind === "video" ? labels.video : labels.image) + "</span>";
       return '<div class="shot"><div class="thumb"><span class="dot ' + sst + '"></span>' + thumb + '</div><div class="cap">' + esc(cap) + "</div></div>";
     }).join("");
     grid.querySelectorAll("img,video").forEach(function (el) {
@@ -410,7 +427,7 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
     });
     var canOpen = Boolean(state.deepLink);
     foot.hidden = !canOpen && !state.projectName;
-    hint.textContent = state.projectName ? "项目：" + state.projectName : "";
+    hint.textContent = state.projectName ? labels.project + state.projectName : "";
     document.getElementById("openBtn").style.display = canOpen ? "" : "none";
     reportSize();
   }
@@ -422,7 +439,7 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
     var cands = Array.isArray(g.candidates) ? g.candidates : [];
     if (selectedKey === null && cands.length) selectedKey = cands[0].key;
     var canDecide = (g.kind === "direction" || g.kind === "sample") && state.projectId && state.runId;
-    var html = '<div class="gate-head">' + esc(g.title || "等你确认") + "</div>";
+    var html = '<div class="gate-head">' + esc(g.title || labels.waiting) + "</div>";
     if (g.summary) html += '<div class="gate-sum">' + esc(g.summary) + "</div>";
     html += cands.map(function (c) {
       var sel = c.key === selectedKey;
@@ -431,13 +448,13 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
         + (c.oneLiner ? '<span class="cand-o">' + esc(c.oneLiner) + "</span>" : "")
         + "</button>";
     }).join("");
-    // 可批的门（direction/sample）summary 已把话说清 → 不再重复 kind 提示（R2）；钱/导出门的只读边界恒显。
+    // Always explain where to approve spending or export, even when the gate has a summary.
     var hintText = decideFailed
-      ? "这个宿主暂不支持卡内确认——去 Nomi 或在对话里说即可。"
+      ? labels.unsupported
       : (canDecide && g.summary ? "" : (GATE_HINT[g.kind] || GATE_HINT.stage));
     html += '<div class="gate-foot">'
       + (canDecide ? '<button type="button" class="btn primary" id="decideBtn"' + (decideInFlight ? " disabled" : "") + ">"
-          + (decideInFlight ? "提交中…" : g.kind === "sample" ? "满意，继续批量" : "批准并继续") + "</button>" : "")
+          + (decideInFlight ? labels.submitting : g.kind === "sample" ? labels.batch : labels.approve) + "</button>" : "")
       + (hintText ? '<span class="gate-hint">' + esc(hintText) + "</span>" : "") + "</div>";
     wrap.innerHTML = html;
     wrap.hidden = false;
@@ -454,7 +471,6 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
   function decideGate() {
     if (!state || !state.gate || decideInFlight) return;
     var g = state.gate;
-    // 面收敛：可逆创意门表态并入 nomi_run_gate（action=decide）——卡内确认走同一条 seam。
     var args = { projectId: state.projectId, runId: state.runId, action: "decide", gateId: g.gateId, decision: "approved" };
     if (!toolInput || toolInput.projectId !== state.projectId || !toolInput.leaseHandle) {
       decideFailed = true; renderGate(); return;
@@ -467,12 +483,11 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
     decideReqId = "view-" + rpcId;
     post({ jsonrpc: "2.0", id: decideReqId, method: "tools/call", params: { name: "nomi_run_gate", arguments: args } });
     renderGate();
-    // 宿主不支持 tools/call 代理时不会回帧：8s 后按失败降级（按钮复活 + 指路 Nomi/对话）。
+    // Hosts without tools/call support may never reply. Restore the button after eight seconds.
     setTimeout(function () { if (decideInFlight) { decideInFlight = false; decideFailed = true; renderGate(); } }, 8000);
   }
 
   function ingest(sc) {
-    // 宿主注入的 ProductionRun tool result / tool input。
     if (sc && typeof sc === "object") {
       var draft = sc.nomiRun || (sc.structuredContent && sc.structuredContent.nomiRun);
       if (draft) { state = draft; render(); }
@@ -482,12 +497,12 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
   window.addEventListener("message", function (ev) {
     var m = ev && ev.data;
     if (!m || typeof m !== "object") return;
-    // B6：卡内决议（tools/call nomi_run_gate action=decide）的响应——成功即收起门等宿主推新状态；失败降级指路。
+    // Hide the gate after approval until the host sends the updated run.
     if (m.id && m.id === decideReqId && m.method === undefined) {
       decideInFlight = false;
       decideReqId = null;
       if (m.error || (m.result && m.result.isError)) { decideFailed = true; }
-      else if (state) { state.gate = undefined; state.message = "已提交决定，等待 Nomi 状态刷新…"; }
+      else if (state) { state.gate = undefined; state.message = labels.submitted; }
       render();
       return;
     }
@@ -497,14 +512,12 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
         ingest(m.params);
         break;
       case "ui/notifications/tool-result":
-        // params 可能是 CallToolResult（含 structuredContent）或直接就是数据。
         ingest(m.params && (m.params.structuredContent || m.params));
         break;
       case "ui/notifications/host-context-changed":
         if (m.params && m.params.theme) applyTheme(m.params.theme);
         break;
       default:
-        // ui/initialize 的响应（带 id）——目前不需读宿主能力，忽略。
         break;
     }
   });
@@ -513,15 +526,13 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
     if (state && state.deepLink) request("ui/open-link", { url: state.deepLink });
   });
 
-  // ChatGPT（OpenAI Apps SDK）桥：数据不走标准 postMessage，而是 window.openai.toolOutput（= structuredContent）
-  // + openai:set_globals 事件下发。双桥并存 → 同一份 widget 在 Claude/参考宿主(postMessage)与 ChatGPT(window.openai)都活（P4 通用）。
+  // ChatGPT supplies structured content through window.openai and openai:set_globals.
   try { if (window.openai && window.openai.toolOutput) ingest(window.openai.toolOutput); } catch (e) {}
   window.addEventListener("openai:set_globals", function (ev) {
     var o = ev && ev.detail && ev.detail.globals && ev.detail.globals.toolOutput;
     if (o) ingest(o);
   }, { passive: true });
 
-  // 视图↔宿主握手：先 ui/initialize，再 initialized 通知（规范 2026-01-26）。
   request("ui/initialize", { appInfo: { name: "nomi-live-draft", version: "1.0.0" } });
   notify("ui/notifications/initialized", {});
   render();
@@ -530,15 +541,31 @@ export const NOMI_LIVE_DRAFT_WIDGET_HTML = `<!DOCTYPE html>
 </script>
 </body>
 </html>`
+}
+
+export const NOMI_LIVE_DRAFT_WIDGET_HTML = liveDraftWidgetHtml('zh-CN')
+
+type WidgetContent = Readonly<{ name: string; description: string; text: string }>
+
+const widgetResource = (locale: ResultLocale, text = liveDraftWidgetHtml(locale)): WidgetContent => ({
+  name: desktopT('mcpWidget.resource.name', {}, locale),
+  description: desktopT('mcpWidget.resource.description', {}, locale),
+  text,
+})
 
 /**
  * Nomi 的静态 MCP Apps 资源目录：内容写死在包里，Nomi 没开也答得出。被动发现核（mcpPassiveDiscovery.ts）从这一份
  * 派生 resources/list 里的条目、被动帧判定用的 URI 集合和 resources/read 的回答；加一个静态面板只改这里。
  */
-export const MCP_APP_STATIC_RESOURCES: ReadonlyArray<Readonly<{ uri: string; name: string; description: string; mimeType: string; text: string }>> = [{
+export const MCP_APP_STATIC_RESOURCES: ReadonlyArray<Readonly<{
+  uri: string
+  mimeType: string
+  localized: Record<ResultLocale, WidgetContent>
+}>> = [{
   uri: NOMI_LIVE_DRAFT_UI_URI,
-  name: 'Nomi 活生成面板',
-  description: '在支持 MCP Apps 的宿主里内嵌显示 Nomi 生成或制作 Run 的状态与安全预览。',
   mimeType: MCP_APP_MIME_TYPE,
-  text: NOMI_LIVE_DRAFT_WIDGET_HTML,
+  localized: {
+    'zh-CN': widgetResource('zh-CN', NOMI_LIVE_DRAFT_WIDGET_HTML),
+    en: widgetResource('en'),
+  },
 }]
