@@ -285,9 +285,16 @@ export function createNomiMcpServer(host: Required<McpHost>) {
 
   async function callTool(params: { name: string; arguments?: unknown; _meta?: unknown }, ctx: ServerContext): Promise<CallToolResult> {
     const tool = MCP_TOOL_RESOLVER.resolve(params.name)
-    if (!tool) throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${toolField(params.name) || '?'}`, {
-      nextAction: locale() === 'en' ? 'Check tools/list for a supported name.' : '请先用 tools/list 查询可用工具。',
-    })
+    if (!tool) {
+      const en = locale() === 'en'
+      if (params.name === 'nomi_timeline_read') {
+        const hint = en ? 'Use `nomi_read` with target="timeline"' : '改用 `nomi_read`，target=timeline'
+        throw new ProtocolError(ProtocolErrorCode.InvalidParams, `${params.name}: ${hint}`, { nextAction: hint })
+      }
+      throw new ProtocolError(ProtocolErrorCode.InvalidParams, `未知工具: ${toolField(params.name) || '?'}`, {
+        nextAction: en ? 'Check tools/list for a supported name.' : '请先用 tools/list 查询可用工具。',
+      })
+    }
     const rawArgs = params.arguments
     const invalid = validateToolArguments(tool.name, tool.runtimeInputSchema, rawArgs === undefined ? {} : rawArgs)
     if (invalid) return toolErrorResult(tool.name, invalid, locale())
