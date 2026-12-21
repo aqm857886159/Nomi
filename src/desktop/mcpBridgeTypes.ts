@@ -2,8 +2,8 @@
 // 免得渲染层再手抄一遍枚举——那正是「两处定义各自漂移」的老坑）。
 // 主进程侧的实现见 electron/capabilityCore/mcpConfig.ts 与 mcpVerify.ts。
 
-export type McpClientKey = string
-export type McpLauncherKind = 'packaged' | 'development'
+type McpClientKey = string
+type McpLauncherKind = 'packaged' | 'development'
 
 /** 自定义 MCP 客户端 profile（方案 A：任意支持 MCP stdio 的工具接入）。 */
 export type McpClientProfile = {
@@ -18,7 +18,7 @@ export type McpClientProfile = {
   sourceName?: string
 }
 // 状态/诊断词表的唯一 owner 是中立契约层 electron/shared/mcpConnectionContract.ts（主进程与渲染层同源）。
-import type { McpClientUsage, McpConfigState, McpVerifyReason } from '../../electron/shared/mcpConnectionContract'
+import type { McpClientUsage, McpConfigState, McpOnboarding, McpVerifyReason } from '../../electron/shared/mcpConnectionContract'
 export type { McpClientUsage, McpConfigState, McpVerifyReason }
 
 export type McpClientInfo = {
@@ -60,6 +60,7 @@ export type McpMigrationResult =
 export type McpInfo = {
   tokenReady: boolean
   rpcRunning: boolean
+  onboarding?: McpOnboarding
   server: { command: string; args: string[]; env?: Record<string, string> }
   trustedHosts: string[]
   clients: Record<McpClientKey, McpClientInfo>

@@ -2,7 +2,7 @@ import { directorPlanSchema, normalizeDirectorPlan, type DirectorPlan } from '..
 import { PLANNER_ACTION_IDS } from '../actionLibrary'
 import { modelText } from '../../../../../ai/systemPrompt/modelText'
 
-export type PlannerUsage = { inputTokens?: number; outputTokens?: number; totalTokens?: number; estimatedUsd?: number }
+type PlannerUsage = { inputTokens?: number; outputTokens?: number; totalTokens?: number; estimatedUsd?: number }
 export type PlannerResult =
   | {
       ok: true

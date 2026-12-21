@@ -11,9 +11,9 @@ import type { DirectorScene } from '../model/directorTypes'
 import type { CaptureFrameRequest, CaptureFrameResult } from './ViewportApiContext'
 
 export const DIRECTOR_ENTITY_ID_KEY = 'directorEntityId'
-export const DIRECTOR_ENTITY_KIND_KEY = 'directorEntityKind'
+const DIRECTOR_ENTITY_KIND_KEY = 'directorEntityKind'
 export const DIRECTOR_EDITOR_ONLY_KEY = 'directorEditorOnly'
-export const DIRECTOR_REFERENCE_HELPER_KEY = 'directorReferenceHelper'
+const DIRECTOR_REFERENCE_HELPER_KEY = 'directorReferenceHelper'
 
 export type DirectorEntityKind = 'object' | 'camera' | 'light' | 'ikHandle'
 
@@ -31,7 +31,7 @@ export type SceneRefRegistry = {
   captureFrame: FrameCapturer
 }
 
-export type FrameCapturer = (request: CaptureFrameRequest) => Promise<CaptureFrameResult | null>
+type FrameCapturer = (request: CaptureFrameRequest) => Promise<CaptureFrameResult | null>
 
 export function createSceneRefRegistry(): SceneRefRegistry {
   const map = new Map<string, THREE.Object3D>()

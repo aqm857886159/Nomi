@@ -1,0 +1,61 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/main.tsx!",
+    "src/dev/optimizeDepsEntry.ts",
+    "src/devlab/*.tsx",
+    "electron/main.ts!",
+    "electron/preload.ts!",
+    "electron/mcpServerEntry.ts!",
+    "worker/index.ts!",
+    "scripts/**/*.{mjs,ts,cjs}",
+    "tests/**/*.{mjs,ts,tsx}",
+    "evals/**/*.{mjs,ts}",
+    "**/*.test.{ts,tsx,mjs}",
+    "**/*.node-test.mjs",
+    "infra/feedback-worker/**/*.mjs",
+    "electron/capabilityCore/mcpNodeLauncher.ts"
+  ],
+  "project": [
+    "src/**/*.{ts,tsx}!",
+    "electron/**/*.{ts,mts}!",
+    "worker/**/*.ts!"
+  ],
+  "ignore": [
+    "**/__fixtures__/**",
+    "tests/fixtures/**"
+  ],
+  "ignoreDependencies": [
+    "hono",
+    // 理由（以下 5 项 knip 看不见真实引用）：
+    // @vitejs/plugin-react 在 vite.config.ts 动态 import（vite 插件关闭，见下）；
+    // @sinonjs/fake-timers 被 tests/ux/_walkMainClock.cjs 用 module.require 引入；
+    // onnxruntime-common 只被 src/types/onnxruntime-web.d.ts 的类型声明引用；
+    // scheduler、use-sync-external-store 是 vite.config.ts resolve.dedupe 与 optimizeDeps 钉住的传递依赖。
+    "@vitejs/plugin-react",
+    "@sinonjs/fake-timers",
+    "onnxruntime-common",
+    "scheduler",
+    "use-sync-external-store"
+  ],
+  // vite 插件会真加载 vite.config.ts，而它在非 production 模式主动抛错，所以关掉。
+  "vite": false,
+  "ignoreExportsUsedInFile": true,
+  // 理由：vite.config.ts 把 '@tabler/icons-react' 别名到这个白名单文件，knip 不认别名
+  // （paths 映射与 vite 插件都试过无效），产品代码的引用它看不见，所以只豁免这一个文件的导出；
+  // 没人引用的白名单项已删，新增条目靠构建期 "is not exported" 报错守住（docs/lessons/typecheck-green-does-not-mean-build-green.md）。
+  "ignoreIssues": {
+    "src/vendor/tablerIcons.ts": ["exports", "types"],
+    // 理由：生成物，导出面由 scripts/gen-model-facts.mjs 一次性产出，手删会被 check:model-facts 打回，改符号要改生成器。
+    "electron/shared/*.generated.ts": ["exports", "types"],
+    // 理由：有意保留的别名——同一个 schema 按「模型面名」与「内部名」各有一批调用方（见 git grep），合并要改十几个文件、收益只是少一个别名。
+    "electron/shared/agentCapabilities/timelineRead.ts": ["duplicates"],
+    "electron/shared/canvas/shotTable.ts": ["duplicates"],
+    // 理由：用 @ts-expect-error 断言「这个模块已被删除」，导入解析不了正是测试想要的。
+    "src/workbench/project/projectActionIssuance.contract.test.ts": ["unresolved"],
+    // 理由：探针被复制进 git archive 解出的旧发布版源码树里运行，相对路径指向那棵树。
+    "scripts/fixtures/storyboardTableReleaseWriter.probe.ts": ["unresolved"],
+    // 理由：Vite 页面里的 URL 路径，对应走查运行时生成的 .baseline 目录，不是磁盘模块。
+    "tests/ux/fixtures/b5-density/main.tsx": ["unresolved"]
+  }
+}

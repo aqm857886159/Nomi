@@ -1,0 +1,26 @@
+{
+  "name": "接入页演示视频的播放与暂停",
+  "subject": "onboarding.demo-playback",
+  "lifecycle": "live-interaction",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/ui/onboarding/ApimartWorksCollage.tsx",
+    "symbol": "SeedanceMotionTile"
+  },
+  "write_api": [
+    {
+      "path": "src/ui/onboarding/ApimartWorksCollage.tsx",
+      "symbol": "SeedanceMotionTile"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "src/ui/onboarding/ApimartWorksCollage.tsx"
+  ],
+  "parity_test": "src/ui/onboarding/ApimartWorksCollage.test.tsx",
+  "since": "2026-12-20",
+  "notes": "宽页视频格统一判断焦点、页面与视口可见性、动效偏好和手动暂停。只有当前播放周期可以显示视频或安排重播。项目库主卡和窄页只展示图片。"
+}

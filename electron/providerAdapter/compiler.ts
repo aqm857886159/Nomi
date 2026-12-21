@@ -141,7 +141,7 @@ export function repairAdapterJsonText(raw: string): string | null {
   return null;
 }
 
-export function parseAdapterContractText(raw: string): ReturnType<typeof adapterModelContractSchema.parse> {
+function parseAdapterContractText(raw: string): ReturnType<typeof adapterModelContractSchema.parse> {
   const json = repairAdapterJsonText(raw);
   if (!json) throw new Error("Generated adapter contract did not contain a complete JSON object");
   let decoded: unknown;

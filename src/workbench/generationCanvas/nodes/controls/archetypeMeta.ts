@@ -35,13 +35,13 @@ import { EDGE_MODE_SLOTS, isTextPromptEdge, referenceAssetKindForNode } from '..
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../../model/generationCanvasTypes'
 import { findNodeResultUrl } from '../../runner/referenceUrl'
 import { readArchetypeArray } from './archetypeArrayValues'
-export { appendArchetypeArrayValue, archetypeArrayWrite, readArchetypeArray, readArchetypeArrayForWrite, type ArchetypeArrayAppend } from './archetypeArrayValues'
+export { appendArchetypeArrayValue, archetypeArrayWrite, readArchetypeArray, readArchetypeArrayForWrite } from './archetypeArrayValues'
 import {
   modeSlotReach,
   wireReferencedParamKeys,
   type SlotReach,
 } from '../../../../../electron/catalog/referenceReachability'
-export { archetypeModeParams, archetypeModeSourceVideoSlot, localizeModelParameterControl } from './archetypeModePresentation'
+export { archetypeModeParams, archetypeModeSourceVideoSlot } from './archetypeModePresentation'
 import { lowerGenerationIntent, loweringAsArray, type IntentReference } from '../../../../../electron/shared/generationLowering/lowerGenerationIntent'
 import { declarationForMode } from '../../../../../electron/shared/generationLowering/declarationForMode'
 
@@ -263,7 +263,7 @@ export function effectiveArchetypeModeWithInputs(
 }
 
 /** 只有一个节点、没有画布时的输入（节点自己的上传）。 */
-export function lonelyNodeGraph(node: GenerationCanvasNode): ModeGraph {
+function lonelyNodeGraph(node: GenerationCanvasNode): ModeGraph {
   return { nodes: [node], edges: [] }
 }
 

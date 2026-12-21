@@ -14,7 +14,7 @@
 import { sanitizeCapabilityErrorText, toolField } from "../agentCapabilities/capabilityErrorProjection";
 import { isToolInputIssueKind, type LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
-export type { LaneToolPublicIssue, ToolInputIssueKind } from "./laneToolFailureEnvelope";
+export type { LaneToolPublicIssue } from "./laneToolFailureEnvelope";
 
 /** 进模型那一份：公开投影 + 两样只给模型的东西（收到的短值、我们自己写的约束原话）。 */
 export interface ToolInputIssue extends LaneToolPublicIssue {

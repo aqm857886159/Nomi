@@ -93,9 +93,6 @@ export const runtimeBridge = {
     canvasWithdraw: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:canvas-withdraw", payload),
     runComfyCandidateTest: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:comfy-candidate-test", payload),
     cancelComfyCandidateTest: (payload: unknown) => ipcRenderer.invoke("nomi:tasks:comfy-candidate-cancel", payload),
-    // 付费守卫令牌：只剩附属付费口（新手页工作流试生成）在用；画布不再铸令牌。
-    grantSpend: (payload: unknown) =>
-      ipcRenderer.invoke("nomi:tasks:grant-spend", payload) as Promise<{ grantId: string }>,
     // 文本任务流式（逐 token）：start 返回 streamId，onTextEvent 收 delta/done/error。
     runTextStream: (payload: unknown) =>
       ipcRenderer.invoke("nomi:tasks:text:stream", payload) as Promise<{ streamId: string }>,

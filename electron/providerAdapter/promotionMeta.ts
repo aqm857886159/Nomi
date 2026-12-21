@@ -17,13 +17,13 @@ function asRecord(value: unknown): Record<string, unknown> {
 export function capabilityFactDigest(value: unknown): string {
   return createHash('sha256').update(stableProjectAgentJson(JSON.parse(JSON.stringify(value ?? null)))).digest('hex');
 }
-export function declaredWireFact(row: Partial<Mapping>): Record<string, unknown> {
+function declaredWireFact(row: Partial<Mapping>): Record<string, unknown> {
   return { taskKind: row.taskKind, modeId: row.modeId, enabled: row.enabled, create: row.create, query: row.query, result: row.result, delivery: row.delivery, abandon: row.abandon, statusMapping: row.statusMapping };
 }
-export type DeclaredMapping = Pick<Mapping, 'vendorKey' | 'modelKey' | 'taskKind' | 'name' | 'enabled' | 'create' | 'query' | 'result' | 'delivery' | 'abandon' | 'statusMapping'>;
+type DeclaredMapping = Pick<Mapping, 'vendorKey' | 'modelKey' | 'taskKind' | 'name' | 'enabled' | 'create' | 'query' | 'result' | 'delivery' | 'abandon' | 'statusMapping'>;
 
 /** Full replacement: no spread of old operations, which would keep removed result/query fields. */
-export function mappingRowFromDeclaredMode(input: {
+function mappingRowFromDeclaredMode(input: {
   vendorKey: string; modelKey: string; label: string; mode: AdapterModeDraft; enabled: boolean;
 }): DeclaredMapping {
   const { mode } = input;
@@ -201,7 +201,7 @@ export function projectDeclaredModel(candidate: CapabilityModelDraft, vendorKey:
   return { kind: candidate.kind, contract, mappings, taskKinds: candidate.kind === 'text' && !published ? [...new Set<ProfileKind>(['chat', ...modes.map((m) => m.taskKind)])] : modes.map((m) => m.taskKind), meta: { customCapabilityContract: contract || undefined, parameters: candidate.parameters || params.map(({ defaultValue, options, ...p }) => ({ ...p, default: defaultValue, ...(options.length ? { options: options.map((o) => o.value) } : {}) })), declarationProjection: ownership } };
 }
 
-export type DeclaredRouteConflictReason = 'unowned' | 'edited' | 'independent_mode' | 'capability_edited' | 'capability_authored';
+type DeclaredRouteConflictReason = 'unowned' | 'edited' | 'independent_mode' | 'capability_edited' | 'capability_authored';
 type RouteEndpoint = { method: string; path: string };
 export type DeclaredRouteConflict = { modelKey: string; reason: DeclaredRouteConflictReason; taskKind?: ProfileKind; modeId?: string; current?: RouteEndpoint; declared?: RouteEndpoint };
 

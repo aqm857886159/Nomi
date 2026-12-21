@@ -66,7 +66,14 @@ export function storyboardComposerControls(
 ): DynamicModelControl[] {
   if (!option) return []
   const plannedModeId = (meta.archetype as { modeId?: unknown } | undefined)?.modeId
-  return resolveRenderedControls(option, meta, kind === 'image', kind === 'video', { plannedModeId: typeof plannedModeId === 'string' ? plannedModeId : undefined })
+  const controls = resolveRenderedControls(option, meta, kind === 'image', kind === 'video', { plannedModeId: typeof plannedModeId === 'string' ? plannedModeId : undefined })
+  // 分镜行的时长住 durationSec（合计时长、时间轴都按它排，只收正秒数）：时长的「自动」档（-1）只在画布节点上出，
+  // 分镜行的时长控件里没有这一档——点不出来，durationSec 就写不进 -1（D-1220-duration-auto）。
+  return controls.map((control) => {
+    if (!isParameterControl(control) || control.key !== 'duration' || control.autoValue === undefined) return control
+    const { autoValue: _auto, ...plain } = control
+    return plain
+  })
 }
 
 /** 面板里改了一个控件之后，分镜要写的那一处。 */

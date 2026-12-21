@@ -274,6 +274,17 @@ function commands(file, fact, input, problems, handedOff) {
     if (!id || !journey?.realMedia?.length || !/^[\w-]+$/.test(id) || journey.realMedia.some(asset => !fact.ids.has(asset))) problems.push(file + ' 未在 JOURNEYS 登记 realMedia 或 id')
     add('eval-journey', 'pnpm run eval:journey --only ' + id,
       '核对 real-media-cold-open.json 里程碑、output.jsonl 与 scores.json，整条通过', { paid: !!journey?.needsAgent })
+  } else if (file === 'evals/agent-editing/run.mjs') {
+    const smoke = ' --stage smoke --approval-mode request --single-cap-usd .38 --stage-cap-usd .50'
+    add('eval-rehearsal', node + ' --dry-run',
+      '核对 artifacts/agent-editing/fixture-full-*/report.json 的 complete=true、零调用和零花费，request 与 direct 各 14 项符合预期分桶，回执与撤销均为模拟',
+      { mode: 'fixture', build: false })
+    add('eval-rehearsal', node + ' --dry-run --ui' + smoke,
+      '核对 artifacts/agent-editing/loopback-smoke-*/report.json 的 complete=true 和零花费，逐项查 T02、T07 的审批点击、可见回执与撤销，N01 追问且时间轴不变',
+      { mode: 'loopback' })
+    add('eval-live', node + smoke + ' --rates "${A0_RATES:?}"',
+      '从受保护环境读取 APIMART_API_KEY，A0_RATES 指向当日费率文件。核对 artifacts/agent-editing/live-smoke-*/report.json 的 complete=true、当前 SHA、T02 审批通过及 T02、T07、N01 各项 usage、spent 与总账',
+      { mode: 'smoke', paid: true })
   } else if (file.startsWith('evals/') && text.includes("'--vision-model'") && text.includes("'--max-calls'")) {
     result.push(entry(file, { needsDir: false, ids: fact.repoIds }, {
       category: 'eval-rehearsal', command: node + ' --fixture', evidence: '核对 evals/runs 下本轮拆解 JSON', mode: 'fixture',

@@ -58,7 +58,6 @@ export const zhStoryboardEditor = {
     refChangedBadge: '参考已变',
   },
   footer: {
-    progress: '已生成 {{done}}/{{total}} 镜',
     reasonMissing_one: '{{count}} 缺参考',
     reasonMissing_other: '{{count}} 缺参考',
     reasonGenerating: '{{count}} 生成中',
@@ -392,7 +391,6 @@ export const enStoryboardEditor = {
     refChangedBadge: 'Refs changed',
   },
   footer: {
-    progress: '{{done}}/{{total}} shots generated',
     reasonMissing_one: '1 missing required ref',
     reasonMissing_other: '{{count}} missing required refs',
     reasonGenerating: '{{count}} generating',

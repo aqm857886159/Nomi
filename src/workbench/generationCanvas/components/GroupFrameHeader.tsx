@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { WorkbenchButton } from '../../../design'
 import { groupFrameLabel } from './groupFrameLabel'
+import { GroupBatchCounts } from './BatchCounts'
 import { useGroupGenerateDisabledReason } from './groupGenerate'
 
 export type FrameMembershipPreview = 'join' | 'leave' | null
@@ -179,12 +180,14 @@ export function GroupFrameHeader({
         {countLabel}
       </span>
       <span className="flex-1" aria-hidden="true" />
+      {showGenerate ? <GroupBatchCounts ids={memberNodeIds} origin={{ kind: 'frame', groupId }} /> : null}
       {showGenerate ? (
         // 禁用的 <button> 自己不触发 title（浏览器行为）→ 外层包一层承载原因（§1.6 C1）；原因与组工具条、框右键、列表分区头同一句。
         <span title={generateDisabledReason} className="contents" data-frame-generate-reason={generateDisabledReason ? 'true' : undefined}>
         <WorkbenchButton
           size="sm"
           disabled={memberCount === 0 || generateDisabledReason !== undefined}
+          className="shrink-0 whitespace-nowrap"
           data-frame-generate-all="true"
           onPointerDown={(event) => {
             event.preventDefault()

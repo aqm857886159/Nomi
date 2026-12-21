@@ -15,8 +15,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { gitPaths } from './lib/gitPaths.mjs'
-import { SELF_WRITTEN_FILE, evaluateSelfWritten, parseNumstatZ, staticPrefixOf } from './self-written-lib.mjs'
+import { gitPaths, trackedFiles } from './lib/gitPaths.mjs'
+import {
+  SELF_WRITTEN_FILE, evaluateSelfWritten, isGatedCodeFile, isTestFilePath, parseNumstatZ, pathMatches, staticPrefixOf,
+} from './self-written-lib.mjs'
 
 const repoRoot = process.env.SELF_WRITTEN_REPO_ROOT
   || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -76,9 +78,22 @@ if (base) {
 }
 
 const today = process.env.SELF_WRITTEN_TODAY || new Date().toISOString().slice(0, 10)
-const exists = (file) => fs.existsSync(path.join(repoRoot, staticPrefixOf(file)))
+const isDirectory = (file) => fs.statSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isDirectory() ?? false
+// 词干必须命中同目录下可提交的非测试源码，忽略的产物和符号链接都不算。
+const filesByDirectory = Map.groupBy(
+  trackedFiles({ cwd: repoRoot, roots: ['src', 'electron'] })
+    .filter((name) => isGatedCodeFile(name) && !isTestFilePath(name)),
+  path.posix.dirname,
+)
+function exists(file, section) {
+  const prefix = staticPrefixOf(file)
+  if (section !== 'domainRoots' || prefix === file.replaceAll('\\', '/')) return fs.existsSync(path.join(repoRoot, prefix))
+  return filesByDirectory.get(prefix)?.some((name) =>
+    pathMatches(file, name) && fs.lstatSync(path.join(repoRoot, name), { throwIfNoEntry: false })?.isFile()
+  ) ?? false
+}
 const { errors, warnings, advisories, violations, enforcing } = evaluateSelfWritten({
-  registry, added, today, exists, baseRegistry, changedFiles, modifiedFiles,
+  registry, added, today, exists, isDirectory, baseRegistry, changedFiles, modifiedFiles,
 })
 
 for (const message of warnings) console.warn(`⚠️ [警告期，${registry.enforceFrom} 起阻断] ${message}`)
@@ -88,5 +103,5 @@ if (errors.length > 0) {
   for (const message of errors) console.error(`  - ${message}`)
   process.exit(1)
 }
-console.log(`✅ 自写登记门岗：${registry.domainRoots.length} 个领域目录 · ${registry.entries.length} 项登记 · 新增代码文件 ${added.length} 个`
+console.log(`✅ 自写登记门岗：${registry.domainRoots.length} 条领域豁免 · ${registry.entries.length} 项登记 · 新增代码文件 ${added.length} 个`
   + `（${violations.length} 个未认领，${enforcing ? '已进入阻断期' : `警告期至 ${registry.enforceFrom}`}）${baseNote}`)

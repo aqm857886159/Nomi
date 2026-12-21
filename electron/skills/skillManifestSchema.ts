@@ -32,7 +32,7 @@ import { CAPABILITY_CONTRACTS } from "../shared/agentCapabilities/registry";
 
 import { skillProviderKindSchema, type SkillProviderKind } from "../shared/skillProvider";
 import type { SkillFrontmatter } from "./skillFrontmatter";
-export { skillProviderKindSchema, type SkillProviderKind } from "../shared/skillProvider";
+export { type SkillProviderKind } from "../shared/skillProvider";
 
 const skillAudienceSchema = z.enum(["internal", "mcp"]);
 export type SkillAudience = z.infer<typeof skillAudienceSchema>;

@@ -8,7 +8,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-export const BRIDGE_SURFACE_FILES = [
+const BRIDGE_SURFACE_FILES = [
   'src/desktop/bridge.ts',
   'src/desktop/bridgeAssetsSurface.ts',
   'src/desktop/bridgeBrowserTypes.ts',

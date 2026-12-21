@@ -29,7 +29,9 @@ const ROW = 'src/workbench/creation/storyboard/shotRow/StoryboardShotRow.tsx:169
 const BAR = 'src/workbench/creation/storyboard/StoryboardSelectionToolbar.tsx:45'
 const BULK = 'src/workbench/creation/storyboard/StoryboardFilmAspect.tsx:32'
 const CARD = 'src/workbench/ai/v4/AgentPanelV4Cards.tsx:208'
-const FOOTER = 'src/workbench/creation/storyboard/StoryboardPlanEditor.tsx:630'
+const FOOTER_LABEL = 'src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx:52'
+const FOOTER_PROGRESS = 'src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx:40'
+const FOOTER_ISSUE = 'src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx:38'
 
 export const BATCH_STATES: readonly LabState[] = [
   // ───── B2 ─────
@@ -94,7 +96,7 @@ export const BATCH_STATES: readonly LabState[] = [
     id: 'sbb-b2-08-footer-idle',
     name: 'B2 · 页脚 · 平时（按钮带数）',
     source: SOURCE_B2,
-    mirrors: FOOTER,
+    mirrors: FOOTER_LABEL,
     coverage: 'component-only',
     render: () => <BatchFooter phase="idle" width={BATCH_WIDE} />,
   },
@@ -102,7 +104,7 @@ export const BATCH_STATES: readonly LabState[] = [
     id: 'sbb-b2-09-footer-anchors',
     name: 'B2 · 页脚 · 确认后先出参考卡',
     source: SOURCE_B2,
-    mirrors: FOOTER,
+    mirrors: FOOTER_PROGRESS,
     coverage: 'component-only',
     render: () => <BatchFooter phase="anchors" width={BATCH_WIDE} />,
   },
@@ -110,7 +112,7 @@ export const BATCH_STATES: readonly LabState[] = [
     id: 'sbb-b2-10-footer-shots',
     name: 'B2 · 页脚 · 参考卡好了，镜头在跑',
     source: SOURCE_B2,
-    mirrors: FOOTER,
+    mirrors: FOOTER_PROGRESS,
     coverage: 'component-only',
     render: () => <BatchFooter phase="shots" width={BATCH_WIDE} />,
   },
@@ -118,7 +120,7 @@ export const BATCH_STATES: readonly LabState[] = [
     id: 'sbb-b2-11-footer-stopped',
     name: 'B2 · 页脚 · 参考卡失败：镜头没发出',
     source: SOURCE_B2,
-    mirrors: FOOTER,
+    mirrors: FOOTER_ISSUE,
     coverage: 'component-only',
     render: () => <BatchFooter phase="stopped" width={BATCH_WIDE} />,
   },
@@ -126,7 +128,7 @@ export const BATCH_STATES: readonly LabState[] = [
     id: 'sbb-b2-12-footer-done',
     name: 'B2 · 页脚 · 边界 · 全部已生成',
     source: SOURCE_B2,
-    mirrors: FOOTER,
+    mirrors: FOOTER_LABEL,
     coverage: 'component-only',
     render: () => <BatchFooter phase="done" width={BATCH_WIDE} />,
   },
