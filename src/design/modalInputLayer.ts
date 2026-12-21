@@ -31,7 +31,7 @@ export type ModalInputLayerHandlers = {
   canHandle?: (event?: KeyboardEvent) => boolean
   /** 按 Escape 时调用：只在自己是栈顶层且可接键时由本模块统一派发，并 preventDefault + stopPropagation。 */
   onEscape?: (event: KeyboardEvent) => void
-  /** 按 ArrowLeft(-1) / ArrowRight(1) 时调用：只在自己是栈顶层且可接键、焦点不在 `<video>` 上时派发，并 preventDefault。 */
+  /** ← / → 翻页。视频保留原生快进、快退。 */
   onArrow?: (delta: -1 | 1, event: KeyboardEvent) => void
 }
 export type ModalInputLayerHandle = {
@@ -44,7 +44,7 @@ export type ModalInputLayerHandle = {
 let layers: ModalInputLayer[] = []
 const openedListeners = new Set<(covers: Element | null) => void>()
 const changeListeners = new Set<() => void>()
-let installedOnDocument: Document | null = null
+let installed: { target: Document; capture: boolean } | null = null
 
 function notifyLayersChanged(): void { for (const listener of [...changeListeners]) listener() }
 function subscribeLayersChanged(listener: () => void): () => void { changeListeners.add(listener); return () => { changeListeners.delete(listener) } }
@@ -52,54 +52,53 @@ function subscribeLayersChanged(listener: () => void): () => void { changeListen
 /** 正在派发的事件：派发器自己记的（React 定更新优先级读的也是它），提交发生在派发途中的微任务里，所以这时还读得到。 */
 const dispatchingEvent = (): Event | null => (typeof window === 'undefined' ? null : window.event ?? null)
 
-const isVideoElement = (target: EventTarget | null): boolean =>
-  typeof HTMLVideoElement !== 'undefined' && target instanceof HTMLVideoElement
+// 只判断按键是否属于控件。弹层是否打开、谁在上面始终看登记表。
+const KEYBOARD_CONTROL_SELECTOR = [
+  'input', 'textarea', 'select', '[contenteditable]:not([contenteditable="false"])', '[role="textbox"]',
+  '[role="combobox"]', '[role="menu"]', '[role="listbox"]', '[aria-haspopup][aria-expanded="true"]',
+  '[data-nomi-select-dropdown]', '[data-mantine-stop-propagation="true"]',
+].join(',')
 
-/**
- * 全仓唯一一份模态层 Escape / 方向键派发器：一个按键只找一次栈顶层（liveLayers().at(-1)），
- * 不可能同时把同一个 Escape 派给两层。
- */
-function handleModalLayerKeydown(event: KeyboardEvent): void {
-  if (event.isComposing || event.defaultPrevented) return
-  const top = liveLayers().at(-1)
-  if (!top) return
-  const handlers = top.handlers
-  if (!handlers) return
-  if (handlers.canHandle && !handlers.canHandle(event)) return
-  if (event.key === 'Escape') {
-    if (!handlers.onEscape) return
-    event.preventDefault()
-    event.stopPropagation()
-    handlers.onEscape(event)
-    return
-  }
-  if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && handlers.onArrow) {
-    if (isVideoElement(event.target)) return
-    event.preventDefault()
-    handlers.onArrow(event.key === 'ArrowLeft' ? -1 : 1, event)
+function topLayer(event?: KeyboardEvent): ModalInputLayer | undefined {
+  const stack = liveLayers()
+  for (let i = stack.length - 1; i >= 0; i--) {
+    const layer = stack[i]
+    if (!layer.blocksInput && stack.at(-1)?.blocksInput) return
+    // 失活的宿主让路。正在关闭、或没有对应回调的层（Mantine）仍隔开下层。
+    if (layer.closedDuring || layer.handlers?.canHandle?.(event) !== false) return layer
   }
 }
 
+function handleModalLayerKeydown(event: KeyboardEvent): void {
+  const { key, target } = event
+  if (key !== 'Escape' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
+  if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return
+  const top = topLayer(event)
+  if (!top?.handlers || top.closedDuring) return
+  if (top.blocksInput && target instanceof Element && target.closest(KEYBOARD_CONTROL_SELECTOR)) return
+  if (key !== 'Escape' && target instanceof HTMLMediaElement) return
+  const { onEscape, onArrow } = top.handlers
+  if (key === 'Escape' ? !onEscape : !onArrow) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (key === 'Escape') onEscape?.(event)
+  else onArrow?.(key === 'ArrowLeft' ? -1 : 1, event)
+}
+
+// 模态先于焦点宿主和 React portal 的祖先接键。只剩非模态时仍等控件冒泡后再处理。
 function syncKeydownListener(): void {
   if (typeof document === 'undefined') return
-  if (layers.length > 0 && installedOnDocument !== document) {
-    installedOnDocument?.removeEventListener('keydown', handleModalLayerKeydown)
-    document.addEventListener('keydown', handleModalLayerKeydown)
-    installedOnDocument = document
-  } else if (layers.length === 0 && installedOnDocument) {
-    installedOnDocument.removeEventListener('keydown', handleModalLayerKeydown)
-    installedOnDocument = null
-  }
+  const top = layers.filter((layer) => !layer.closedDuring).at(-1)
+  if (installed?.target === document && installed.capture === top?.blocksInput) return
+  installed?.target.removeEventListener('keydown', handleModalLayerKeydown, installed.capture)
+  installed = top ? { target: document, capture: top.blocksInput } : null
+  if (installed) document.addEventListener('keydown', handleModalLayerKeydown, installed.capture)
 }
 
 function liveLayers(): readonly ModalInputLayer[] {
   if (layers.length === 0) return layers
   const event = dispatchingEvent()
-  const next = layers.filter((layer) => !layer.closedDuring || layer.closedDuring === event)
-  if (next.length !== layers.length) {
-    layers = next
-    syncKeydownListener()
-  }
+  layers = layers.filter((layer) => !layer.closedDuring || layer.closedDuring === event)
   return layers
 }
 
@@ -109,7 +108,8 @@ function pushLayer(
   blocksInput: boolean,
 ): ModalInputLayerHandle {
   const layer: ModalInputLayer = { covers, handlers, blocksInput, closedDuring: null }
-  layers = [...liveLayers(), layer]
+  // 稳定排序保留各自的打开顺序。父组件的 layout effect 晚于子组件也不能把宫格压到灯箱上。
+  layers = [...liveLayers(), layer].sort((a, b) => Number(a.blocksInput) - Number(b.blocksInput))
   syncKeydownListener()
   if (blocksInput) {
     for (const listener of [...openedListeners]) listener(covers)
@@ -117,15 +117,13 @@ function pushLayer(
   notifyLayersChanged()
   let closed = false
   return {
-    isTop: () => liveLayers().at(-1) === layer,
+    isTop: () => topLayer() === layer,
     close: () => {
       if (closed) return
       closed = true
       layer.closedDuring = dispatchingEvent()
-      if (!layer.closedDuring) {
-        layers = layers.filter((candidate) => candidate !== layer)
-        syncKeydownListener()
-      }
+      if (!layer.closedDuring) layers = layers.filter((candidate) => candidate !== layer)
+      syncKeydownListener()
       notifyLayersChanged()
     },
   }
