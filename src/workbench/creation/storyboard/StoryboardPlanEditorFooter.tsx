@@ -37,7 +37,9 @@ export function StoryboardPlanEditorFooter({
             <IconAlertTriangle size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} className="shrink-0" aria-hidden />
             <span className="truncate">{issueLabel}</span>
           </span>
-        ) : <span className="text-caption text-nomi-ink-60 min-w-0 truncate" data-storyboard-progress="true">{progress}</span>}
+        ) : progress ? (
+          <span className="text-caption text-nomi-ink-60 min-w-0 truncate" data-storyboard-progress="true">{progress}</span>
+        ) : null}
       </div>
       <div className="flex grow flex-wrap items-center justify-end gap-2.5">
         {onAddShot ? (
