@@ -32,4 +32,15 @@ describe('manual onboarding certification boundary', () => {
       expect(source).not.toContain('importComfyWorkflow(')
     }
   })
+
+  it('lets a failed local ComfyUI self-check return to the original workflow settings', () => {
+    const panel = read('src/ui/onboarding/IntegrationSelfCheckPanel.tsx')
+    const drawer = read('src/ui/onboarding/OnboardingDrawer.tsx')
+    const card = read('src/ui/onboarding/ComfyuiLocalCard.tsx')
+    expect(panel).toContain('integrationSelfCheckBack')
+    expect(panel).toContain('integrationHandoffAck')
+    expect(drawer).toContain('onBack={reopenWorkflowSettings}')
+    expect(drawer).toContain('workflowModelKey')
+    expect(card).toContain('initialWorkflowModelKey')
+  })
 })

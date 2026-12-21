@@ -9,6 +9,8 @@ export type ModelSettingsPage =
       type: 'connection'
       vendorKey: string
       focus?: ModelSettingsConnectionFocus
+      /** 自检失败回退时，连接页打开后直接重开这条工作流设置。 */
+      workflowModelKey?: string
     }
   | { type: 'model'; vendorKey: string; modelKey: string }
   | { type: 'capability'; vendorKey: string; modelKey: string }
@@ -63,6 +65,7 @@ export function openModelSettingsConnectionPage(
   navigation: ModelSettingsNavigation,
   vendorKey: string,
   focus?: ModelSettingsConnectionFocus,
+  workflowModelKey?: string,
 ): ModelSettingsNavigation {
   let connectionIndex = -1
   for (let index = navigation.stack.length - 1; index >= 0; index -= 1) {
@@ -76,6 +79,7 @@ export function openModelSettingsConnectionPage(
     type: 'connection',
     vendorKey,
     ...(focus ? { focus } : {}),
+    ...(workflowModelKey ? { workflowModelKey } : {}),
   }
   if (connectionIndex >= 0) {
     return { stack: [...navigation.stack.slice(0, connectionIndex), connection] }

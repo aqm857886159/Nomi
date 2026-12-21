@@ -379,3 +379,19 @@ describe('finish format task at its promoted identity', () => {
     expect(finishAdapterRunNavigation(old, { stage: 'completed', vendorKey: 'old', selectedModelKeys: ['image'] }, () => true)).toEqual(backModelSettingsPage(old))
   })
 })
+
+describe('self-check failure handoff returns to the exact workflow', () => {
+  it('carries the workflow model key on the connection page', () => {
+    const navigation = openModelSettingsConnectionPage(
+      createModelSettingsNavigation(),
+      'comfyui-local',
+      undefined,
+      'h3-dualpass',
+    )
+    expect(currentModelSettingsPage(navigation)).toEqual({
+      type: 'connection',
+      vendorKey: 'comfyui-local',
+      workflowModelKey: 'h3-dualpass',
+    })
+  })
+})

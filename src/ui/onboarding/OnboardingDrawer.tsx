@@ -126,6 +126,21 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     setNavigation({ stack: [{ type: 'home' }] })
     void reloadIntegrationHandoffs()
   }, [reloadIntegrationHandoffs])
+  // 自检失败后的回退：撤掉 handoff 后回到那台 ComfyUI 的连接页，
+  // 并让卡片直接重开这条工作流设置，不用用户再点一次工作流行。
+  const reopenWorkflowSettings = React.useCallback((modelKey?: string) => {
+    const key = String(modelKey || '').trim()
+    const match = key ? models.find((model) => model.modelKey === key) : undefined
+    const vendorKey = match?.vendorKey
+    if (vendorKey) {
+      setNavigation((current) => openModelSettingsConnectionPage(current, vendorKey, undefined, key))
+    } else {
+      setNavigation({ stack: [{ type: 'home' }] })
+    }
+    void reloadIntegrationHandoffs()
+    refresh()
+  }, [models, reloadIntegrationHandoffs, refresh])
+
   const refreshAfterIntegrationVerification = React.useCallback(() => {
     if (verificationRefreshTimer.current !== null) {
       window.clearTimeout(verificationRefreshTimer.current)
@@ -412,6 +427,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
   const renderConnectionDetails = (
     vendorKey: string,
     focus?: Extract<ModelSettingsPage, { type: 'connection' }>['focus'],
+    workflowModelKey?: string,
   ): JSX.Element | null => {
     const card = knownCards.find((item) => item.directory.vendorKey === vendorKey)
     if (card) return <VendorOnboardCard key={card.directory.vendorKey} directory={card.directory} vendorName={translateModelDisplayText(card.meta.name)} baseUrl={card.meta.baseUrl} hasApiKey={card.meta.hasApiKey} models={card.vendorModels} onToggleModel={(model, enabled) => handleSetEnabled([model], enabled)} onDeleteModel={(model) => void handleDelete([model])} onChanged={refresh} detailMode focus={focus} onOpenModel={openModelPage} />
@@ -429,6 +445,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
           mappings={mappings}
           onChanged={refresh}
           onVerificationRequested={openVerificationHandoff}
+          initialWorkflowModelKey={workflowModelKey}
           detailMode
         />
       )
@@ -462,7 +479,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
       <ConnectionWorkspacePage
         vendorKey={vendorKey}
         title={connectionTitle(vendorKey)}
-        details={<>{page.type === 'connection' ? feedback : null}{renderConnectionDetails(vendorKey, focus)}</>}
+        details={<>{page.type === 'connection' ? feedback : null}{renderConnectionDetails(vendorKey, focus, page.type === 'connection' ? page.workflowModelKey : undefined)}</>}
         canAddModels={canAddModelsToConnection(vendorKey, vendorMeta)}
         onAddModels={() => openWizard(undefined, vendorKey)}
         onBack={goBack}
@@ -515,6 +532,7 @@ export function OnboardingDrawer({ pageRequest = null, dataSourceRequested = fal
     return (
       <IntegrationSelfCheckPanel
         handoff={verificationHandoff as IntegrationVerificationHandoff}
+        onBack={reopenWorkflowSettings}
         onDone={() => {
           void reloadIntegrationHandoffs()
           refreshAfterIntegrationVerification()

@@ -17,15 +17,18 @@ export type IntegrationVerificationHandoff = {
 type Props = {
   handoff: IntegrationVerificationHandoff
   onDone: () => void
+  /** 失败或改主意时回到原工作流设置；参数是这条会话要重开的 modelKey。 */
+  onBack: (modelKey?: string) => void
 }
 
 /** 模型页的「开始自检」那一屏。自检是一次**不花钱**的检查（密钥能不能用、模型清单拉不拉得到、
  * 调用方式全不全），所以这里没有报价、没有挑战、没有收据——只是让用户知道要检查什么，
  * 并亲手按下开始。钱的闸只有一处：画布每次提交时的报价卡。 */
-export function IntegrationSelfCheckPanel({ handoff, onDone }: Props): JSX.Element {
+export function IntegrationSelfCheckPanel({ handoff, onDone, onBack }: Props): JSX.Element {
   const { t } = useTranslation()
   const [session, setSession] = React.useState<Record<string, unknown> | null>(null)
   const [busy, setBusy] = React.useState(false)
+  const [backBusy, setBackBusy] = React.useState(false)
   const [error, setError] = React.useState('')
   const bridge = getDesktopBridge()
 
@@ -79,6 +82,19 @@ export function IntegrationSelfCheckPanel({ handoff, onDone }: Props): JSX.Eleme
     }
   }, [bridge, handoff, onDone, session, t])
 
+  // 自检失败不能把用户钉死在这一屏：撤掉交接单，把 modelKey 交回抽屉层重开原工作流设置。
+  // ack 只移除 handoff，不写认证状态——失败的那条工作流仍然是未认证候选。
+  const backToSettings = React.useCallback(async () => {
+    setBackBusy(true)
+    try {
+      await bridge?.onboarding?.integrationHandoffAck?.(handoff.requestId)
+    } finally {
+      setBackBusy(false)
+      const modelKey = String((session?.config as Record<string, unknown> | undefined)?.modelKey || '').trim()
+      onBack(modelKey || undefined)
+    }
+  }, [bridge, handoff.requestId, onBack, session])
+
   const config =
     session?.config && typeof session.config === 'object' ? (session.config as Record<string, unknown>) : {}
   const selections = Array.isArray(session?.selections) ? (session.selections as Array<Record<string, unknown>>) : []
@@ -124,7 +140,24 @@ export function IntegrationSelfCheckPanel({ handoff, onDone }: Props): JSX.Eleme
         </div>
       ) : null}
       <div className="flex justify-end gap-2">
-        <DesignButton size="xs" variant="filled" onClick={() => void startSelfCheck()} loading={busy} disabled={!session || busy}>
+        <DesignButton
+          size="xs"
+          variant="subtle"
+          onClick={() => void backToSettings()}
+          loading={backBusy}
+          disabled={!session || busy || backBusy}
+          data-self-check-back
+        >
+          {t('modelSetup.integrationSelfCheckBack')}
+        </DesignButton>
+        <DesignButton
+          size="xs"
+          variant="filled"
+          onClick={() => void startSelfCheck()}
+          loading={busy}
+          disabled={!session || busy || backBusy}
+          data-self-check-start
+        >
           {t('modelSetup.integrationSelfCheckAction')}
         </DesignButton>
       </div>
