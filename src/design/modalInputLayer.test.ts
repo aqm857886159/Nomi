@@ -1,5 +1,7 @@
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { modalInputLayerCovers, onModalInputLayerOpened, openModalEscapeHandler, openModalInputLayer, type ModalInputLayerHandle } from './modalInputLayer'
+import { modalInputLayerCovers, onModalInputLayerOpened, openModalEscapeHandler, openModalInputLayer, useModalInputLayerCovers, useRegionCoveredByModalInputLayer, type ModalInputLayerHandle } from './modalInputLayer'
 
 const opened: ModalInputLayerHandle[] = []
 const open = (covers: Element | null = null): ModalInputLayerHandle => {
@@ -139,6 +141,33 @@ describe('模态输入层：打开通知', () => {
     layer.close()
     off()
     expect(listener).not.toHaveBeenCalled()
+  })
+})
+
+describe('模态输入层：响应式覆盖判定', () => {
+  const probe = (hook: (el: Element | null) => boolean, el: Element | null) =>
+    renderToStaticMarkup(React.createElement(() => React.createElement('i', null, String(hook(el)))))
+
+  it('useModalInputLayerCovers 认整窗层和区域层，target 为 null 仍响应整窗层；useRegionCoveredByModalInputLayer 不认整窗层', () => {
+    const region = open(cell)
+    expect(probe(useModalInputLayerCovers, inside)).toContain('true')
+    expect(probe(useModalInputLayerCovers, outside)).toContain('false')
+    expect(probe(useModalInputLayerCovers, null)).toContain('false')
+    expect(probe(useRegionCoveredByModalInputLayer, inside)).toContain('true')
+    region.close()
+    const whole = open(null)
+    expect(probe(useModalInputLayerCovers, null)).toContain('true')
+    expect(probe(useModalInputLayerCovers, outside)).toContain('true')
+    expect(probe(useRegionCoveredByModalInputLayer, inside)).toContain('false')
+    whole.close()
+    expect(probe(useModalInputLayerCovers, null)).toContain('false')
+  })
+
+  it('非模态 Escape 层（blocksInput=false）不触发 useModalInputLayerCovers', () => {
+    const nonModal = openModalEscapeHandler({ onEscape: () => {} })
+    expect(probe(useModalInputLayerCovers, null)).toContain('false')
+    expect(probe(useModalInputLayerCovers, inside)).toContain('false')
+    nonModal.close()
   })
 })
 

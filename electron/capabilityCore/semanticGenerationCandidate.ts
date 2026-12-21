@@ -20,7 +20,7 @@ import { builtinVendorDeletedUntilKeySaved } from "../catalog/catalogStore";
 
 export type SemanticGenerationCandidateParams = Readonly<Record<string, unknown>>;
 
-export type SemanticGenerationDefault = Readonly<{
+type SemanticGenerationDefault = Readonly<{
   moduleId: string;
   providerId: string;
   modelId: string;

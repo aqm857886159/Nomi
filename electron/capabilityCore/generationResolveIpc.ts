@@ -7,7 +7,7 @@ import { type GenerationResolvePlanEnvelope, type GenerationResolvePlanValue } f
 import { GenerationResolveErrorCode } from "../shared/observability/errorTaxonomy";
 
 /** GUI 审阅预览用的窄 IPC resolve 通道（切片 2：主进程接 planning seam，候选集同源）。 */
-export const GENERATION_RESOLVE_PLAN_CHANNEL = "nomi:generation:resolve-plan";
+const GENERATION_RESOLVE_PLAN_CHANNEL = "nomi:generation:resolve-plan";
 
 /** 带结构化 code 的通道错误（信封 ok=false 时原样携带）。 */
 export class GenerationResolveError extends Error {
@@ -112,7 +112,7 @@ export function toResolveEnvelopeError(error: unknown): { code: string; message:
  * assertTrustedSender 只放行 Nomi 自己的渲染层；非法/串项目/未就绪一律返回 ok=false，不抛裸异常。
  * 返回反注册函数。
  */
-export function registerGenerationResolveIpc(deps: GenerationResolveIpcDependencies): () => void {
+function registerGenerationResolveIpc(deps: GenerationResolveIpcDependencies): () => void {
   ipcMain.removeHandler(GENERATION_RESOLVE_PLAN_CHANNEL);
   ipcMain.handle(GENERATION_RESOLVE_PLAN_CHANNEL, async (event, request: unknown): Promise<GenerationResolvePlanEnvelope> => {
     try {
@@ -135,10 +135,6 @@ export function registerGenerationResolveIpc(deps: GenerationResolveIpcDependenc
 let installedPlanningSeam: GenerationPlanningHandler | null = null;
 let unregisterNarrowIpc: (() => void) | null = null;
 
-/** 已装配的 planning seam（能力核未启动 = null）。 */
-export function getInstalledGenerationPlanning(): GenerationPlanningHandler | null {
-  return installedPlanningSeam;
-}
 
 /**
  * 装配/卸载 GUI resolve 窄 IPC。seam 就绪即注册；重启（stop→start）先卸载再重注册（幂等）。

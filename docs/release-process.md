@@ -67,6 +67,8 @@ macOS 上密钥的钥匙串条目名随 app 名走，所以密钥要在 Preview 
 
 ## 3. 选择正式版内容
 
+新版按[版本亮点四步发布手册](release/release-showcase-playbook.md)准备清单、素材和生成的 Markdown。晋级时沿用原有发布比例与校验和步骤，将清单写入两个平台的更新元数据。
+
 选择单位是完整 PR，不是某几个文件。
 
 1. 从 `origin/main` 创建 `release/0.20.0`。

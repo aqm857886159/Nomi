@@ -69,6 +69,7 @@ const FAMILY_ICON: Readonly<Record<string, string>> = {
   veo: google,
   imagen: google,
   lyria: google,
+  'seed-audio': doubao,
   'gemini-omni': gemini,
   'gemini-image-3': gemini,
   omni: gemini,

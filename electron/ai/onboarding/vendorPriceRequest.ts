@@ -10,6 +10,7 @@ import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
 import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
+import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { sampleBillingRequest } from '../../shared/videoCapabilities/sampleMode'
 import { autoTierCeiling } from '../../shared/videoCapabilities/paramConstraints'
 import { modelKindForTaskKind } from '../../shared/capabilityModeManifest'
@@ -162,7 +163,7 @@ export type PriceSelection = {
 export type FinalPriceRequest = {
   vendorKey: string
   builtinVendor: string
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'audio'
   model: Model
   /** 计价身份通常为线上型号。再生成的报文沿用父型号，计价仍认操作自己的行。 */
   modelId: string
@@ -170,6 +171,24 @@ export type FinalPriceRequest = {
   /** 渲染好、并经 `requestShape.allowedTransforms` 允许的变换规范化后的请求体。 */
   body: Record<string, unknown>
   roughOnlyTransform?: true
+}
+
+const SEED_AUDIO_QUOTE_KEYS = new Set([
+  'model', 'task_type', 'prompt', 'output_format', 'watermark', 'audio_urls', 'image_urls', 'video_urls', 'audio_config', 'include', 'dubbing_config',
+])
+
+/** 生成档用产品页六分钟上限做预扣。分离和配音没有公布时长上限，不编一个时长，答「价目里没有这组选项」。 */
+function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>): PriceQueryOutcome {
+  if (body.model !== SEED_AUDIO_15_MODEL || !Object.keys(body).every(key => SEED_AUDIO_QUOTE_KEYS.has(key))) return { reason: 'not-listed' }
+  const audioTier = seedAudioBillingTier(body)
+  const durationSec = seedAudioReserveSeconds(audioTier)
+  if (!audioTier || durationSec == null) return { reason: 'not-listed' }
+  return {
+    query: {
+      vendorKey, modelId: SEED_AUDIO_15_MODEL, kind: 'audio', count: 1, referenceCount: 0,
+      audioTier, durationSec, hasVideoInput: Array.isArray(body.video_urls) && body.video_urls.length > 0,
+    },
+  }
 }
 
 /**
@@ -247,14 +266,15 @@ export function selectionRenders(selection: PriceSelection): boolean {
 /**
  * 把选中的参数渲染成发给供应商的最终请求体（和真发同一条渲染路径 `buildProfileHttpRequest`，不另拼一份、不再补默认值），
  * 并按入仓快照对请求形状的要求核对：允许的变换、声明的端点、同源 POST、`body.model` 是线上型号名。
- * 过不了（非声明端点 / 非允许变换 / 非图片视频）→ null：官方价目套不上；模板渲染不出来 → `auto-param`。
+ * 过不了（非声明端点 / 非允许变换 / 非受支持的媒体类别）→ null：官方价目套不上；模板渲染不出来 → `auto-param`。
  */
 export function renderSelectionForSnapshot(
   selection: PriceSelection,
   snapshot: VendorPriceSnapshot,
 ): FinalPriceRequest | { reason: PriceUnknownReason } | null {
   const { vendorKey, builtinVendor, kind, vendor, model, operation, request } = selection
-  if (kind !== 'image' && kind !== 'video') return null
+  if (kind !== 'image' && kind !== 'video' && kind !== 'audio') return null
+  if (kind === 'audio' && !snapshot.requestShape?.endpoints?.audio) return null
   if (!selection.filled) return { reason: 'auto-param' }
   const shape: SnapshotRequestShape = snapshot.requestShape ?? {}
   const transform = operation.request_transform
@@ -321,6 +341,10 @@ type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'modelId' 
 export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
   const { vendorKey, modelId, kind, body } = final
   const rendered = 'model' in final ? final : null
+  if (kind === 'audio') {
+    return rendered && !rendered.roughOnlyTransform && modelId === body.model
+      ? seedAudioPriceOutcome(vendorKey, body) : { reason: 'not-listed' }
+  }
   const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 常规报价只允许「会进查询」或「核过不改价」的键。
   // 样片转成片（请求体带样片号）：按 token 单价结算，用量出完才知道。

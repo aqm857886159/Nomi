@@ -25,7 +25,7 @@ export const NOMI_UNREACHABLE_MESSAGE =
 
 export const NOMI_SESSION_LOST_MESSAGE =
   'Nomi 这边的会话已失效，自动重连没成功：请在助手里重新连接 Nomi（或重启这个助手）。 / The Nomi session expired and automatic reconnect failed: reconnect Nomi in your assistant (or restart it).'
-export const NOMI_AUTH_MESSAGE =
+const NOMI_AUTH_MESSAGE =
   'Nomi 没认出这个助手的身份：请在 Nomi 设置里重新接入这个助手。 / Nomi did not accept this assistant identity: reconnect it from Nomi settings.'
 
 export const NOMI_INTERRUPTED_MESSAGE =

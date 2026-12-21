@@ -93,7 +93,7 @@ const ROUGH_REASONS = {
 } as const satisfies Record<RoughPriceBasis, PriceUnknownReason>;
 
 function buildSnapshotRoughQuote(
-  mediaKind: VendorPriceQuery["kind"], basis: RoughPriceBasis, amount: number, vendor: VendorPriceSnapshot, source: string,
+  mediaKind: VendorPriceRough["mediaKind"], basis: RoughPriceBasis, amount: number, vendor: VendorPriceSnapshot, source: string,
   durationMultiplier?: DurationMultiplierNotice, vendorName?: string,
 ): VendorPriceRough | null {
   const value = snapshotAmount(amount, vendor);
@@ -130,7 +130,7 @@ function layerSplitPrice(
  * 口径：
  * - `estimate`：公开价 × 数量 × 时长（含声明的时长倍率、超出免费张数的输入图费用与布尔标志加价）；
  * - `output-estimate`：只有显式尺寸 + 质量时的官方 token 估算；
- * - `upper-bound`：图层分离按层数上限预扣；时长「自动」档按最长秒数估（`durationAuto`）；
+ * - `upper-bound`：图层分离按层数上限预扣；时长「自动」档 / Seed Audio 生成按最长秒数上限估（`auto-duration`）；
  * - `lower-bound`：带**图片**参考且无完整 `inputImagePricing` 时只算出片部分——出片按秒 / 按张恒计费、图片参考只加不减，所以出片价是下限。
  */
 function snapshotAsOf(vendor: VendorPriceSnapshot, modelId?: string): string {
@@ -149,12 +149,19 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
     asOf,
     ...(vendorName ? { vendorName } : {}),
   });
-  if (!modelId || !row || (query.kind !== "image" && query.kind !== "video") || row.category !== query.kind) return none("not-listed");
+  if (!modelId || !row || row.category !== query.kind) return none("not-listed");
   const source = quoteSource?.url ?? vendor.source.model.replace("<id>", encodeURIComponent(modelId));
   if (!Number.isSafeInteger(query.count) || query.count <= 0) return none("auto-param");
   const video = query.kind === "video";
   const duration = query.durationSec;
   const validDuration = typeof duration === "number" && Number.isFinite(duration) && duration > 0;
+  if (row.billing === "per-minute") {
+    if (query.count !== 1) return none("auto-param");
+    const rate = query.audioTier ? row.usdPerMinute[query.audioTier] : undefined;
+    // 生成档的 durationSec 来自 seedAudioReserveSeconds，未公布上限的档不推算时长。
+    if (vendor.unit !== "usd" || rate === undefined || !validDuration) return none("not-listed");
+    return buildSnapshotQuote({ kind: "upper-bound", bound: { by: "auto-duration", seconds: duration } }, (duration / 60) * rate, vendor, source, undefined, vendorName) ?? none("not-listed");
+  }
   const seconds = video ? (validDuration ? duration : 5) : 1;
   const selectedResolution = query.resolution ?? (video ? query.quality : undefined);
   const resolution = typeof selectedResolution === "string" ? selectedResolution.trim().toLowerCase() : "";
@@ -162,7 +169,7 @@ export function priceFromSnapshot(query: VendorPriceQuery, vendor: VendorPriceSn
   const hasImageRefs = query.referenceCount > 0;
   const hasVideoInput = query.hasVideoInput === true;
   const rough = (basis: RoughPriceBasis, amount: number, multiplier?: DurationMultiplierNotice) =>
-    buildSnapshotRoughQuote(query.kind, basis, amount, { ...vendor, asOf }, source, multiplier, vendorName) ?? none(ROUGH_REASONS[basis]);
+    buildSnapshotRoughQuote(row.category, basis, amount, { ...vendor, asOf }, source, multiplier, vendorName) ?? none(ROUGH_REASONS[basis]);
 
   if (row.billing === "token" || row.billing === "tiered") {
     if (!row.roughEstimate) return none(row.billing);
@@ -349,10 +356,10 @@ export function quoteFinalRequest(payload: VendorPriceRequest, catalog: CatalogS
   if (pricingModel && price.known && price.amount > 0 && Number.isFinite(price.amount)) {
     return quoteUserCatalogPrice(payload.vendorKey, pricingModel, price.amount, selection ? !selectionRenders(selection) : false, snapshot, vendorName);
   }
-  // 官方价目只覆盖图片 / 视频：别的类别（音频、转写……）用户没填价就是「不走公开价目」，键上什么都不印。
-  // 按这次请求的类别判（选不中目录行也一样），不按选中结果判——音频草稿没填全也不会变成「估不出」。
+  // 音频只对快照已收录的目录行查公开价。其余音频仍只用用户填价。
   const requestKind = typeof payload?.request?.kind === "string" ? modelKindForTaskKind(payload.request.kind) : undefined;
-  if (!snapshot || (requestKind !== "image" && requestKind !== "video")) return null;
+  if (!snapshot || (requestKind !== "image" && requestKind !== "video" && requestKind !== "audio")) return null;
+  if (requestKind === "audio" && (!model || snapshot.models[snapshotModelId(snapshot, model.modelKey)]?.category !== "audio")) return null;
   const final = selection ? renderSelectionForSnapshot(selection, snapshot) : null;
   // 仅有快照行、未种入目录的型号也可显示预扣参考。已选映射若不符合地址或变换约束，仍拒绝套用。
   if (!final && (selection || model?.customCall)) return unknown("not-listed", model?.modelKey);

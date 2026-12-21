@@ -15,6 +15,7 @@ import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const currentVersion = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).version
@@ -65,7 +66,7 @@ const sendAvailable = (app, version, noteList) => app.evaluate(({ BrowserWindow 
 
 const results = []
 const check = (name, ok) => { results.push({ name, ok }); assert.ok(ok, name) }
-const CARD = '[data-update-updated-card]'
+const CARD = '[data-testid="whats-new-dialog"]'
 const BANNER = '[data-update-hotfix-banner]'
 const PILL = '[data-update-badge]'
 
@@ -78,8 +79,9 @@ try {
   check('updated-card-merged-range', /0\.22\.5/.test(cardText) && cardText.includes(currentVersion))
   check('updated-card-headline-and-items', /本次更新的标题/.test(cardText) && /本次更新的标题一/.test(cardText))
   await win.screenshot({ path: path.join(shots, '01-updated-card.png') })
-  await win.locator(`${CARD} button[aria-label]`).first().click()
-  await expectAbsent(win.locator(CARD), { provenBy: cardProof, message: '✕ 之后卡片消失' })
+  const locale = await win.locator('html').getAttribute('lang')
+  await win.locator(CARD).getByRole('button', { name: uiText(locale, 'updateReminder.showcase.start'), exact: true }).click()
+  await expectAbsent(win.locator(CARD), { provenBy: cardProof, message: '点击主按钮后卡片消失' })
 
   // ── 适用本平台的热修：横幅出现 ───────────────────────────────────────────────
   await sendAvailable(app, '0.99.2', [everywhere])
