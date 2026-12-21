@@ -249,9 +249,8 @@ export function createGenerationOutputMaterializer(deps: GenerationOutputMateria
   return { materialize };
 }
 
-export type GenerationOutputMaterializer = ReturnType<typeof createGenerationOutputMaterializer>;
 
-export const RELAY_VIDEO_ARTIFACT_VERSION = "relay-video-artifact-v1";
+const RELAY_VIDEO_ARTIFACT_VERSION = "relay-video-artifact-v1";
 
 /**
  * Backpressure and abort are owned by Node streams; no whole-file JS buffer. `progress` is called once per received
@@ -280,7 +279,7 @@ export async function streamProfileMediaToFile(response: Response, filePath: str
 }
 
 /** The authenticated response is consumed before transport resources close, then decoded and published. */
-export async function materializeProfileMediaResult(input: {
+async function materializeProfileMediaResult(input: {
   projectId: string; providerTaskId: string; vendor: Vendor; apiKey: string; url: string;
   headers: Record<string, string>; query: Record<string, unknown>; signal?: AbortSignal; nodeId?: string;
 }): Promise<{ kind: "materialized-media"; asset: TaskResult["assets"][number] }> {

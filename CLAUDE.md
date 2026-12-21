@@ -8,11 +8,11 @@
 Nomi：本地优先 AI 视频创作工作台，主攻海外漫剧创作者。Electron + React 19 + Tailwind 3 + Zustand + React Flow (`@xyflow/react`) + `@earendil-works/pi-*`。模块：项目库 → 创作 → 生成画布 → 时间轴预览 → 导出 MP4。设计系统：`Design.md` + `src/design/`，token-only，光 / 暗双模式，密度优先。
 所有改动从最新 `origin/main` 建独立分支 / worktree 经 PR 交付，禁直推 `main`；操作文件用绝对路径。
 
-`pnpm run gates` 是本机完整自检（派出的线不跑，交 CI）（按风险档，与 CI 共用 `scripts/validation-policy.mjs`）；全量档 `pnpm run gates:full`；推送钩子自动快检，完整门岗以 CI 为准；其余见 `docs/engineering/commands.md`。开任务先 `pnpm run delivery:preflight`。
+开工先 `pnpm run delivery:preflight`。推送钩子快检，完整门岗看 CI。派出的线不跑本机自检 `pnpm run gates`（与 CI 共用 `scripts/validation-policy.mjs` 分档），全量档 `pnpm run gates:full`。详见 `docs/engineering/commands.md`。
 
 ## 核心原则
 
-**P0 只写我们独有的，源头无错优先** — 只自写领域能力（分镜、镜头与制作流程、画布、素材、按镜头花钱，见 `docs/engineering/self-written.json`）。通用能力与改前先查现成框架 / 库 / 标准及 2–3 家同类再决定，默认接入，自写必登记、理由只认领域约束。与供应商解耦，官方模型能力按 R5.1 全露。未接的做法记入 `docs/engineering/prior-art-candidates.json`（做法、证据、怎么试）。设计与改动先做**源头无错（Impossible by Construction）**，明确整块归谁（现成库或唯一主人），用 TS 类型、Schema、组件唯一宿主或 UI / Agent 共用内核消除非法状态、重复渲染与双轨分叉，禁用下游报错分支或重试代替源头同核防呆。
+**P0 只写我们独有的，源头无错优先** — 领域本身（分镜、镜头与制作流程、画布、素材、按镜头的花钱语义，以 `docs/engineering/self-written.json` 为准）才自写；通用能力默认接入现成框架 / 库 / 标准，自写必登记、理由只认领域约束；与供应商解耦，官方模型能力按 R5.1 全露。学到但未接的做法记入 `docs/engineering/prior-art-candidates.json`（做法、证据、怎么试），只留报告正文等于没学。新设计与改动都先做**源头无错（Impossible by Construction）**：先明晰整块归谁（现成库或唯一主人），在 TS 类型、Schema、组件唯一宿主或 UI / Agent 共用内核上让非法状态、重复渲染与双轨分叉物理造不出来，禁拿下游报错分支或重试代替源头同核防呆。
 
 **P1 加新必删旧，仓库内单源演进** — 新实现同 commit 删旧，无并行版与 fallback；删旧前先答老用户怎么过（设计卡 ★1c）；CSS 只写组件 `className`，全局 CSS 只减不增。**决定服务于软件长期价值**：旧拍板或概念边界一旦损害顺滑体验或逼系统不断打补丁，直接在仓库真源（`concept-owners/`、`framework-boundaries.json`、`boards/*.board.json`）同 commit 替换删旧，不留双轨、不写仓外账。每周按量具清零无人引用的代码与依赖、多处重复规则、无用功能 / 测试 / 门岗 / 规则（只减不增；机械删除走 PR，删功能交用户）。同文件或概念 14 天第 3 个 fix、revert fix、评测掉分回滚、同线第 3 轮修补（同 PR 验收第 2 次不过同算）、第 3 个特例分支，任一出现即先写类根因复盘（`docs/engineering/direction-check-template.md`），热点 fix 带 `Direction-Check:`。用户看得到的坏结果（主按钮被换成别的动作、能力被收掉、走查只改点击才绿）同一次修进产品，不停下只改测试；只有沿原方向再加特例才交用户拍板（RW）。
 
@@ -26,11 +26,11 @@ Nomi：本地优先 AI 视频创作工作台，主攻海外漫剧创作者。Ele
 
 规则正本是 `docs/engineering/rules.json`（视图 `rules.md`，旧 R# 见 aliases）。模型接入绑定 R5.1：官方能力全接，对齐旧型号不算理由。
 
-**状态词只有四档**：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（「已解决」需 merge SHA 上的 `delivery:verify-merged` 收据）。
+**状态词只有四档**：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（「已解决」需覆盖 merge SHA 的 `delivery:verify-merged` 收据）。
 
-**并行纪律**：独立 sibling worktree 干净分支先 `delivery:preflight`，新 worktree 先 `pnpm install`；不在共享主仓切分支 / 提交 / 解冲突；推送前 merge 最新 `origin/main`（不 reset、不压缩），只推任务分支开 PR；禁 force-push；评审 / 打捞分支先算 merge-base。
+**并行纪律**：用干净 sibling worktree，新建先 `pnpm install`。禁在共享主仓切分支、提交或解冲突。每轮只推一次任务分支。推前仅冲突或自 merge-base 起双方改过同一文件才 merge `origin/main`，仅落后不并。禁 reset、压缩、force-push。评审或打捞先算 merge-base。
 
-**多会话与独立评审**：同时段仅一个协调会话与用户对话；其他会话先报概念避冲突，做完只开 PR 发号、不自合，新问题与待拍板项带推荐及代价发协调（不建卡、不直问用户）。独立审只给四类改动与单向门方案、只审一次，写的人不评自己；评审建议与仓库原则（极简、无 fallback、P0、源头同核）冲突时以原则为准，不照加特例分支。合并只由协调做：CI 绿 + `scripts/merge-preflight.mjs` 干净即合，等收据有上限，任一收据红立停交人定修或回滚。
+**多会话与独立评审**：同时段仅一个协调会话与用户对话；其他会话先报概念避冲突，做完只开 PR 发号、不自合，新问题与待拍板项带推荐及代价发协调（不建卡、不直问用户）。独立审只给四类改动与单向门方案、只审一次，写的人不评自己；评审建议与仓库原则（极简、无 fallback、P0、源头同核）冲突时以原则为准，不照加特例分支。合并只由协调做：CI 绿 + `scripts/merge-preflight.mjs` 干净即合，等收据有上限，可批验，任一收据红立停交人定修或回滚。
 
 ## 决策自治
 

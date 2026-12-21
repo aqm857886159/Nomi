@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DesignModal, useOverlayEscape } from '../../design'
+import { DesignModal } from '../../design'
 import { useModalInputLayer } from '../../design/modalInputLayer'
 import { isTimelineShortcutsHelpKey } from './timelineShortcuts'
 
@@ -16,10 +16,8 @@ import { isTimelineShortcutsHelpKey } from './timelineShortcuts'
 export function TimelineShortcutsDialog({ onClose }: { onClose: () => void }): JSX.Element {
   const { t } = useTranslation()
   // 快捷键说明框自己不支持 Esc 曾经格外反讽：它就是那张教键盘的卡。
-  const dialogRef = React.useRef<HTMLDivElement | null>(null)
-  useOverlayEscape(dialogRef, true, onClose)
-  // 它是模态：开着时时间轴的面收不到键，所以「再按一下 ? 关掉」也归它自己。
-  const isTopLayer = useModalInputLayer(true)
+  // Esc 经 modalInputLayer 唯一派发器关闭；开着时时间轴的面收不到键，所以「再按一下 ? 关掉」仍归它自己。
+  const isTopLayer = useModalInputLayer(true, null, { onEscape: onClose })
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (!isTopLayer() || event.defaultPrevented || !isTimelineShortcutsHelpKey(event)) return
@@ -34,7 +32,7 @@ export function TimelineShortcutsDialog({ onClose }: { onClose: () => void }): J
       withinPortal={false} closeOnEscape={false} trapFocus={false} returnFocus={false}
       closeButtonProps={{ 'aria-label': t('common.close') }}
     >
-      <div ref={(element) => { dialogRef.current = element?.closest<HTMLDivElement>('[role="dialog"]') ?? null }}>
+      <div>
         <div className="grid grid-cols-[1fr_auto] gap-y-2 text-micro">
           <span>{t('timelineEditor.context.split')}</span><kbd>{t('timelineEditor.shortcuts.splitKey')}</kbd><span>{t('timelineEditor.context.duplicate')}</span><kbd>{t('timelineEditor.shortcuts.duplicateKey')}</kbd><span>{t('timelineEditor.context.delete')}</span><kbd>{t('timelineEditor.shortcuts.deleteKey')}</kbd><span>{t('timelineEditor.context.rippleDelete')}</span><kbd>{t('timelineEditor.shortcuts.rippleKey')}</kbd><span>{t('timelineEditor.context.deleteLeft')}</span><kbd>{t('timelineEditor.shortcuts.leftKey')}</kbd><span>{t('timelineEditor.context.deleteRight')}</span><kbd>{t('timelineEditor.shortcuts.rightKey')}</kbd><span>{t('timelineEditor.undo')}</span><kbd>{t('timelineEditor.shortcuts.undoKey')}</kbd><span>{t('timelineEditor.redo')}</span><kbd>{t('timelineEditor.shortcuts.redoKey')}</kbd><span>{t('timelineEditor.shortcuts.toggleSnap')}</span><kbd>{t('timelineEditor.shortcuts.snapKey')}</kbd><span>{t('timelineEditor.shortcuts.zoom')}</span><kbd>{t('timelineEditor.shortcuts.zoomKey')}</kbd><span>{t('timelineEditor.shortcuts.toggleAssistant')}</span><kbd>{t('timelineEditor.shortcuts.assistantKey')}</kbd>
         </div>

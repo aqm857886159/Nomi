@@ -16,7 +16,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { countTextLines, gitPaths, trackedFiles } from './lib/gitPaths.mjs'
-import { SELF_WRITTEN_FILE, evaluateSelfWritten, isProductionCode, parseNumstatZ, selfWrittenScope, staticPrefixOf } from './self-written-lib.mjs'
+import {
+  SELF_WRITTEN_FILE, evaluateSelfWritten, isGatedCodeFile, isProductionCode, isTestFilePath, parseNumstatZ,
+  pathMatches, selfWrittenScope, staticPrefixOf,
+} from './self-written-lib.mjs'
 
 const repoRoot = process.env.SELF_WRITTEN_REPO_ROOT
   || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -38,7 +41,7 @@ function readLimit(raw) {
 }
 
 // capacity 由本门岗负责。首次引入时基线上确实没有该文件才免比较，读失败不能当成首次引入。
-function checkCapacity(registry, base, errors) {
+function checkCapacity(registry, base, errors, sourceFiles) {
   const maxLoc = readLimit(fs.readFileSync(path.join(repoRoot, LOC_FILE), 'utf8'))
   if (!base) throw new Error('拿不到可信 base，无法确认上限是否调大')
   if (gitPaths(['ls-tree', '--name-only', base, '--', LOC_FILE], { cwd: repoRoot }).length) {
@@ -46,7 +49,7 @@ function checkCapacity(registry, base, errors) {
     if (maxLoc > previous) errors.push(`${LOC_FILE} 的 maxLoc 从 ${previous} 调大到 ${maxLoc}，只许往下调`)
   }
   const { registered, inDomain } = selfWrittenScope(registry)
-  const files = trackedFiles({ cwd: repoRoot, roots: ['src', 'electron'] })
+  const files = sourceFiles
     .filter((file) => isProductionCode(file) && registered(file) && !inDomain(file))
   const loc = files.reduce((sum, file) => sum + countTextLines(fs.readFileSync(path.join(repoRoot, file), 'utf8')), 0)
   const summary = `登记的非领域生产源码 ${files.length} 个文件 · ${loc} 行（上限 ${maxLoc}）`
@@ -97,13 +100,26 @@ if (base) {
 }
 
 const today = process.env.SELF_WRITTEN_TODAY || new Date().toISOString().slice(0, 10)
-const exists = (file) => fs.existsSync(path.join(repoRoot, staticPrefixOf(file)))
+const isDirectory = (file) => fs.statSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isDirectory() ?? false
+// 词干必须命中同目录下可提交的非测试源码，忽略的产物和符号链接都不算。
+const sourceFiles = trackedFiles({ cwd: repoRoot, roots: ['src', 'electron'] })
+const filesByDirectory = Map.groupBy(
+  sourceFiles.filter((name) => isGatedCodeFile(name) && !isTestFilePath(name)),
+  path.posix.dirname,
+)
+function exists(file, section) {
+  const prefix = staticPrefixOf(file)
+  if (section !== 'domainRoots' || prefix === file.replaceAll('\\', '/')) return fs.existsSync(path.join(repoRoot, prefix))
+  return filesByDirectory.get(prefix)?.some((name) =>
+    pathMatches(file, name) && fs.lstatSync(path.join(repoRoot, name), { throwIfNoEntry: false })?.isFile()
+  ) ?? false
+}
 const { errors, warnings, advisories, violations, enforcing } = evaluateSelfWritten({
-  registry, added, today, exists, baseRegistry, changedFiles, modifiedFiles,
+  registry, added, today, exists, isDirectory, baseRegistry, changedFiles, modifiedFiles,
 })
 let capacity
 try {
-  capacity = checkCapacity(registry, base, errors)
+  capacity = checkCapacity(registry, base, errors, sourceFiles)
 } catch (error) {
   errors.push(`${LOC_FILE} 容量检查失败：${error.message}`)
 }
@@ -115,5 +131,5 @@ if (errors.length > 0) {
   for (const message of errors) console.error(`  - ${message}`)
   process.exit(1)
 }
-console.log(`✅ 自写登记门岗：${registry.domainRoots.length} 个领域目录 · ${registry.entries.length} 项登记 · 新增代码文件 ${added.length} 个`
+console.log(`✅ 自写登记门岗：${registry.domainRoots.length} 条领域豁免 · ${registry.entries.length} 项登记 · 新增代码文件 ${added.length} 个`
   + `（${violations.length} 个未认领，${enforcing ? '已进入阻断期' : `警告期至 ${registry.enforceFrom}`}）· ${capacity}`)

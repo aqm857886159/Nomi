@@ -56,10 +56,7 @@ import { spendReferenceKey } from "../shared/contracts/pendingSpendConfirm";
 import { ApimartGenerationProviderError as CatalogGenerationProviderError } from "./apimartGenerationErrors";
 import { catalogFingerprint, strictBaseUrl, preparedForSelection, findPrepared, type CatalogSelection, type PreparedRequest } from "./apimartGenerationIdentity";
 
-export type {
-  ApimartImageReferenceWithRole,
-  ApimartReferenceProjection,
-} from "./apimartGenerationProjection";
+
 export { ApimartGenerationProviderError as CatalogGenerationProviderError } from "./apimartGenerationErrors";
 
 export type CatalogGenerationProviderOptions = {

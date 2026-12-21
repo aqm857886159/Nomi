@@ -21,7 +21,7 @@ import {
  * 对外模型面的**薄名单**：每行只留选型需要的最少字段。与应用内 Agent 的薄名单
  * 是同一个 `modelSpecRow` 投影，不是第二份（用户拍板：MCP 不能重造一套，而是复用）。
  */
-export function listModelSpecRows(locale?: DesktopLocale): ModelSpecRow[] {
+function listModelSpecRows(locale?: DesktopLocale): ModelSpecRow[] {
   return agentModelEntriesFromCatalog(readCatalog(), { locale }).map((row) => modelSpecRow(row.entry, "mcp", row.availability))
 }
 
