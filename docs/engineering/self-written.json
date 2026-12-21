@@ -8747,7 +8747,7 @@
     },
     {
       "id": "send-cost-public-estimate",
-      "capability": "画布节点发送键上的约价：把节点这次发送的最终请求投影成公开价询价、读 APIMart 公开价目、按格式化一处印成积分数和悬停那一句；算不出就不印数",
+      "capability": "画布发送键、批量条和确认卡共用的约价。按节点最终请求询价，发送键显示单项估价，批量条和确认卡按单位展示所选项的合计及未计入的未知项数。",
       "status": "justified",
       "plan": "docs/plan/2026-11-17-cost-step1-estimate.md",
       "paths": [
@@ -8756,6 +8756,7 @@
         "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
         "src/workbench/generationCanvas/spend/useSendCost.ts",
         "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+        "src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx",
         "electron/shared/contracts/vendorPriceTotals.ts"
       ],
       "alternativesChecked": [
