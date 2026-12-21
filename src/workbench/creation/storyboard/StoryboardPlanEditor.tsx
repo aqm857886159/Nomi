@@ -4,8 +4,9 @@ import { deleteStoryboardRows, restoreStoryboardDeletion, useStoryboardDeletionF
 import { isCanvasTextEditingContext } from '../../generationCanvas/components/useCanvasShortcuts'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { IconAlertTriangle, IconMovie, IconPlayerPlay, IconPlus, IconX } from '@tabler/icons-react'
+import { IconMovie, IconPlayerPlay, IconX } from '@tabler/icons-react'
 import { WorkbenchButton } from '../../../design'
+import { StoryboardPlanEditorFooter } from './StoryboardPlanEditorFooter'
 import { notify } from '../../../ui/notificationPolicy'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -73,53 +74,6 @@ import { autoReferenceFromCanvas } from './exec/storyboardAutoReference'
 
 /** 还没有方案时喂给执行计划 hook 的空方案（hook 顺序不能因方案有无而变；空方案 → idle，不发 IPC）。 */
 const EMPTY_STRATEGY_PLAN: StoryboardPlan = { title: '', anchors: [], shots: [] }
-
-export function StoryboardPlanEditorFooter({
-  progress,
-  issueLabel,
-  onBack,
-  onAddShot,
-  onGenerate,
-  busy,
-  runnableCount,
-  generateLabel,
-}: {
-  progress: string
-  issueLabel?: string
-  onBack: () => void
-  onAddShot?: () => void
-  onGenerate: () => void
-  busy: boolean
-  runnableCount: number
-  generateLabel?: string
-}): JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <footer className="flex items-center justify-between gap-3 px-4 py-2.5 border-t border-nomi-line bg-nomi-paper" data-storyboard-plan-footer="true">
-      <div className="flex items-center gap-2 min-w-0">
-        <WorkbenchButton variant="default" size="sm" onClick={onBack}>{t('storyboardEditor.backToCreation')}</WorkbenchButton>
-        {issueLabel ? (
-          <span className="text-caption text-workbench-danger inline-flex items-center gap-[5px] min-w-0">
-            <IconAlertTriangle size={14} stroke={1.8} className="shrink-0" />
-            <span className="truncate">{issueLabel}</span>
-          </span>
-        ) : <span className="text-caption text-nomi-ink-60 min-w-0 truncate" data-storyboard-progress="true">{progress}</span>}
-      </div>
-      <div className="flex items-center gap-2.5 shrink-0">
-        {onAddShot ? (
-          <WorkbenchButton size="sm" onClick={onAddShot} data-storyboard-add-shot="true">
-            <IconPlus />
-            {t('storyboardEditor.addShot')}
-          </WorkbenchButton>
-        ) : null}
-        <WorkbenchButton variant="primary" onClick={onGenerate} disabled={busy || runnableCount === 0} data-storyboard-batch="true">
-          <IconPlayerPlay size={15} stroke={1.8} />
-          {generateLabel ?? t('storyboardEditor.footer.generateRemaining', { count: runnableCount })}
-        </WorkbenchButton>
-      </div>
-    </footer>
-  )
-}
 
 export default function StoryboardPlanEditor({ projectId }: { projectId?: string | null }): JSX.Element | null {
   const { t } = useTranslation()
@@ -499,6 +453,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       onKeyDown={onUndo}
       onFocusCapture={onFocusCapture}
       data-storyboard-editor="true"
+      data-storyboard-design={designId}
     >
       <header className="flex items-center justify-between gap-3 h-12 px-4 border-b border-nomi-line">
         <div className="flex items-center gap-2 min-w-0">
@@ -522,7 +477,7 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       {/* 分镜行按**这块**的可用宽度分档（容器查询），不按视口宽——Agent 面板开/关才是真正的变量，
           视口宽只是它的一个远因。`container-type:inline-size` 同时把"内容反过来撑宽容器"这条路堵死，
           于是上面那条 `grid-cols-1` 有了第二道保险。容器起名 `storyboard`，免得被别处的容器截胡。 */}
-      <div ref={scrollRef} className="overflow-y-auto px-4 pt-4 pb-20 flex flex-col gap-4 [container-name:storyboard] [container-type:inline-size]" data-storyboard-scroll="true">
+      <div ref={scrollRef} className="overflow-y-auto p-4 flex flex-col gap-4 [container-name:storyboard] [container-type:inline-size]" data-storyboard-scroll="true">
         {/* 执行计划审阅条（切片 3）：主进程同源 resolve 的合并/拆条建议 + 阻断问题，逐条采纳即改方案。
             同一份 resolve 结果还喂给表格行的行内警示（D1：摩擦在行上，提示就在行上）。 */}
         <StoryboardPlanStrategyPanel plan={plan} state={strategyState} onChange={setStoryboardPlan} />
@@ -629,7 +584,9 @@ export default function StoryboardPlanEditor({ projectId }: { projectId?: string
       </div>
 
       <StoryboardPlanEditorFooter
-        progress={`${t('storyboardEditor.footer.progress', { done: batch.doneCount + batch.excluded.locked, total: plan.shots.length })}${excludedReasons.length > 0 ? ` ${excludedReasons.join(t('storyboardEditor.footer.reasonSeparator'))}${t('storyboardEditor.footer.excludedSuffix')}` : ''}`}
+        done={batch.countByStatus.done + batch.countByStatus.locked}
+        failed={batch.countByStatus.failed}
+        progress={excludedReasons.length > 0 ? `${excludedReasons.join(t('storyboardEditor.footer.reasonSeparator'))}${t('storyboardEditor.footer.excludedSuffix')}` : ''}
         issueLabel={visibleIssues.length > 0 ? t('storyboardEditor.issuesSummary', { count: visibleIssues.length, issue: firstIssueLabel(visibleIssues[0]) }) : undefined}
         onBack={() => { setActiveStoryboardId(null); setWorkspaceMode('creation') }}
         onAddShot={onAddShot}

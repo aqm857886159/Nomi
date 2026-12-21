@@ -2,7 +2,7 @@ import { precedingLaneInput } from './laneOriginalInput.mjs';
 import type { LaneBranchQuery, LaneEntry } from '../shared/agentLane/laneSnapshotTypes.js';
 import type { LaneSession } from './laneSession.mjs';
 
-export const LANE_HISTORY_PAGE_SIZE = 80;
+const LANE_HISTORY_PAGE_SIZE = 80;
 
 /** Disposable UI page cache. Every row comes from the current pi branch; never used by the model. */
 export async function openLaneHistoryPage(session: LaneSession, initialTip?: string | null) {

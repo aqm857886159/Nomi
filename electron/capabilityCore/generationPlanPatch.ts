@@ -18,6 +18,7 @@ import { generationTaskReference } from "../shared/agentCapabilities/taskReferen
 import { mergeNamedParameters, parameterChanges } from "../shared/generationParameterPatch";
 import type { ReferenceDemand } from "../shared/canvas/edgeAdmission";
 import { resolveAnchorIds } from "../shared/visualAnchorKind";
+import { resolveGenerationPatchTarget } from "../productionRun/productionGenerationPlanEdits";
 
 /** 读盘归一只需要草稿的这几样（避免把 handler 的大类型拖进来）。 */
 type GenerationOperationLike = {
@@ -208,8 +209,8 @@ export async function normalizeStoredDraft(input: {
   if (operation.state !== "draft") return { operation, clearedParameters: [] };
   const cleared = new Set<string>();
   let current = operation;
-  // 顶层候选与每一镜是同一段逻辑，走同一个循环（`shotId` 缺省 = 顶层）。
-  const units = [{ candidate: operation.candidate, shotId: undefined as string | undefined }, ...(operation.shots ?? [])];
+  // 有镜表时逐镜清理，顶层预览由镜头写口同步，避免重复改同一镜。
+  const units = operation.shots?.length ? operation.shots : [{ candidate: operation.candidate, shotId: undefined }];
   for (const unit of units) {
     const stripped = stripParametersNotAccepted(unit.candidate, registry, videoModelCandidates);
     if (stripped.cleared.length === 0) continue;
@@ -253,28 +254,22 @@ export async function executeCanvasPlanPatchBatch<Op extends {
         return { shotId: entryShotId, rawPatch: recordObject(rec.patch, `generation patches[${idx}].patch`) };
       })
     : [{
-        shotId: typeof params.shotId === "string" && params.shotId.trim() ? params.shotId.trim() : undefined,
+        shotId: params.shotId,
         rawPatch: recordObject(params.patch, "generation patch"),
       }];
 
   const resolvedBatch: Array<{ shotId?: string; envelope?: PlanPatchEnvelope } & PlanPatchResolution> = [];
   const failures: Array<{ index: number; shotId?: string; error: unknown }> = [];
-  const validShotIds = (current.shots ?? []).map((shot) => shot.shotId);
 
   for (const [index, entry] of batchEntries.entries()) {
     try {
+      const { shot: targetShot, baseCandidate } = resolveGenerationPatchTarget(current, entry.shotId);
       // `storyboard` 是作者字段（锚 id 等），不是候选：从候选补丁里摘出来，锚 id 走信封那条线（见下）。
       const { references: patchedReferences, storyboard: patchedStoryboard, ...patchRest } = entry.rawPatch as
         Partial<Omit<PlanCandidate, "candidateId" | "revision">> & { references?: unknown; storyboard?: { anchorIds?: unknown } };
       const userPatch: Partial<Omit<PlanCandidate, "candidateId" | "revision">> = patchedReferences === undefined
         ? patchRest
         : { ...patchRest, references: input.resolvePatchReferences(projectId, patchedReferences) };
-      const targetShot = entry.shotId ? current.shots?.find((shot) => shot.shotId === entry.shotId) : undefined;
-      if (entry.shotId && !targetShot) {
-        const available = validShotIds.length ? ` Available shotIds: ${validShotIds.join(", ")}.` : "";
-        refuseArgument(`Generation shot not found: ${entry.shotId}.${available} Read the draft again and copy a shotId it actually lists.`);
-      }
-      const baseCandidate = targetShot?.candidate ?? current.candidate;
       const resolved = resolvePlanPatch({
         baseCandidate,
         userPatch,
@@ -286,9 +281,9 @@ export async function executeCanvasPlanPatchBatch<Op extends {
       const envelope: PlanPatchEnvelope | undefined = targetShot && targetShot.role !== "anchor" && patchedStoryboard && Array.isArray(patchedStoryboard.anchorIds)
         ? { anchorIds: resolveAnchorIds(patchedStoryboard.anchorIds, targetShot.shotId, current.shots ?? []) }
         : undefined;
-      resolvedBatch.push({ shotId: entry.shotId, ...resolved, ...(envelope ? { envelope } : {}) });
+      resolvedBatch.push({ shotId: targetShot?.shotId, ...resolved, ...(envelope ? { envelope } : {}) });
     } catch (error) {
-      failures.push({ index, shotId: entry.shotId, error });
+      failures.push({ index, shotId: typeof entry.shotId === "string" ? entry.shotId : undefined, error });
     }
   }
 

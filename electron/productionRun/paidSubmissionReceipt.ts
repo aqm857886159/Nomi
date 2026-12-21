@@ -6,7 +6,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { HttpOperation, Mapping, Model, Vendor } from "../catalog/types";
 
 /** Transport identity is frozen on acceptance. Observation resolves credentials separately. */
-export type ReceiptRoute = {
+type ReceiptRoute = {
   vendorKey: string;
   modelKey: string;
   modeId: string;

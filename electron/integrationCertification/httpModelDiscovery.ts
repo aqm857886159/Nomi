@@ -61,7 +61,7 @@ export async function discoverHttpCandidates(input: {
   }
 }
 
-export function applyDiscoveredCandidates(session: IntegrationSession, candidates: IntegrationCandidate[]): void {
+function applyDiscoveredCandidates(session: IntegrationSession, candidates: IntegrationCandidate[]): void {
   session.candidates = structuredClone(candidates);
   session.selections = [];
   session.unresolvedFields = candidates.length ? [] : [{ key: "models", reasonCode: "no_models_returned" }];

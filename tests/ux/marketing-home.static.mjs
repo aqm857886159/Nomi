@@ -6,7 +6,7 @@ import { findPriceMentions, pageText, priceBlockProblems } from '../../scripts/c
 import { tagAttributes } from '../../scripts/marketing/html-scan.mjs'
 import { formatExpiry, groupQrExpiredForBuild } from '../../scripts/marketing/community-qr.mjs'
 import { contentByLocale, shared } from '../../scripts/marketing/content.mjs'
-import { PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
+import { PRICE_ESTIMATE_LABELS, PRICE_NOTES } from '../../scripts/marketing/prices.mjs'
 import { serifSubset } from '../../scripts/marketing/shell.mjs'
 import { renderHomepage } from '../../scripts/marketing/template.mjs'
 
@@ -137,7 +137,7 @@ for (const [locale, html] of [['zh-CN', zh], ['en', en]]) {
 
   // 价格：只有 prices.mjs 那张对照表能写价（D-1207-site-style-a），表里带核对日期和「金额为预估」；块外一个报价都没有。
   expect((html.match(/data-price-table/g) || []).length === 1, 'one price table on the homepage')
-  expect(html.includes(PRICE_NOTES[locale]), 'the price table carries the checked date and the estimate note')
+  expect(html.includes(PRICE_NOTES[locale]) && html.includes(PRICE_ESTIMATE_LABELS[locale]), 'the price table carries the source + checked date once and marks the amount column as an estimate')
   expect(priceBlockProblems(html).length === 0, `price table is clean: ${priceBlockProblems(html).join('; ')}`)
   expect(findPriceMentions(pageText(html)).length === 0, 'no price outside the price table')
   expect(/<td class="price-official"><s>\$[\d.]+<\/s><\/td>/.test(html), 'the official price is struck through')
@@ -221,7 +221,7 @@ const macFirstOpen = [
 ]
 for (const { locale, home, quickstart, names, monterey, rightClick } of macFirstOpen) {
   const guides = [...home.matchAll(/<section class="mac-install-guide" data-mac-install-guide>([\s\S]*?)<\/section>/g)].map((match) => match[1])
-  const tip = /<p class="tip">([\s\S]*?)<\/p>/.exec(quickstart)?.[1] ?? ''
+  const tip = (quickstart.match(/<p class="note"[^>]*>[\s\S]*?<\/p>/g) ?? []).find((item) => names.every((name) => item.includes(name))) ?? ''
   expect(guides.length === 2, `${locale} macOS guide renders in the dialog and the no-JS fallback`)
   for (const [where, text] of [...guides.map((guide) => ['guide', guide]), ['quickstart tip', tip]]) {
     expect(names.every((name) => text.includes(name)), `${locale} ${where} sends a blocked first launch to ${names.join(' → ')}`)

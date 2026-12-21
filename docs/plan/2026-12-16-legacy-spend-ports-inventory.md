@@ -21,13 +21,9 @@
 | 认证的令牌注入 | `electron/integrationCertification/integrationSessionRuntimeInstall.ts:42` 把 `mintSpendGrant` 转递给上面那一口 | 同上（不是独立入口） | 随上一口删 |
 | 视频拆解 / 转写 | `electron/video/deconstructSpend.ts:38`、`:54` 经 `confirmSpendAndMintGrant` 确认整批（调用数不超过免问门槛时，用户点「拆解」那一下即算确认、不弹卡；超过才弹卡）；`electron/video/deconstructVideo.ts:413`、`electron/video/understanding.ts:413` 用 `TOKEN_ADMISSION` 逐次核销 | 素材里拆一条参考视频（分镜拆解）、给视频做转写 | 一批拆解 = 一个 Run，逐次调用挂在 Run 的批准额度下；两处 `TOKEN_ADMISSION` 换成 Run 的准入；免问门槛（`DECONSTRUCT_ASK_ABOVE_CALLS` = 30 次调用，`electron/shared/canvas/shotTable.ts:186`）该不该留，迁移时一起定 |
 | 浏览器读图提示词 | `electron/browser/prompt/browserPromptExtractionRun.ts:89` 经 `confirmSpendAndMintGrant` 弹卡后发一次读图 | 内置浏览器里对一张图「提取提示词」 | 一次提取 = 一个 Run；弹卡改读 Run 的待批花费 |
-| 渲染层铸令牌口 | `electron/tasks/taskIpcHandlers.ts:29` 的 `nomi:tasks:grant-spend`（预加载 `electron/preload/runtimeBridge.ts:52`，渲染层 `src/workbench/api/taskApi.ts:152`） | 无：渲染层的 `mintSpendGrant` 在生产代码里**没有调用方**（只剩测试替身） | 不算无确认花钱：这里铸的令牌不带报价，核销时必走 `assertAndConsumeQuotedSpend` 的问人分支。A3 里随迁移整口删除（IPC、预加载、渲染层三处同删） |
 | 令牌本体 | `electron/spendConfirmGrant.ts`、`electron/spendGrant.ts`、`electron/spendQuote.ts`、`electron/tasks/taskSpend.ts`；`electron/runtime.ts:289` 的 `runTask` 缺省准入 | — | 上面各口迁完后整条删；`runTask` 的准入改成必填（不再有缺省令牌路），让漏迁的口编译不过 |
 
 ## 已从例外里删掉
 
+- 2026-12-20（H5 0.26）：删除主进程任务铸令牌处理器、预加载暴露、桌面类型和渲染层封装，撤销处理器的例外。生产界面没有调用方。付费走查统一经主进程 `confirmSpendAndMintGrant` 报价并确认，每次只提交一笔。
 - `electron/catalog/directKeyCredential.ts`：不再引用旧路的任何一个符号（提交 `4fb7792da` 删了它的付费路），同时从 `allowed_consumers` 删去。
-
-## 留给 A3 线的三处陈旧注释
-
-`electron/tasks/taskSpend.ts:34`、`electron/tasks/taskIpcHandlers.ts:28`、`src/workbench/api/taskApi.ts:150` 的注释里抄了旧到期日。本次盘点只读、不碰付费文件，迁移时随代码一起删。

@@ -7,12 +7,12 @@
   "fact_kind": "rule",
   "migration_status": "converged",
   "owner": {
-    "path": "src/workbench/export/exportCheckReceipt.ts",
+    "path": "src/workbench/export/exportCopy.ts",
     "symbol": "exportCheckReceipt"
   },
   "write_api": [
     {
-      "path": "src/workbench/export/exportCheckReceipt.ts",
+      "path": "src/workbench/export/exportCopy.ts",
       "symbol": "exportCheckReceipt"
     }
   ],

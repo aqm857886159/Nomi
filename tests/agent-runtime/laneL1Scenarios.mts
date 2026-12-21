@@ -9,6 +9,7 @@ export interface L1Turn { prompt: string; frames: L1Frame[] }
 export interface L1Scenario {
   id: string; family: 'document' | 'canvas' | 'timeline' | 'generation' | 'interaction';
   title: string; turns: L1Turn[]; finalDocument: string;
+  selection?: { from: number; to: number };
   queue?: { messages: string[]; cancelIndex?: number };
   refusal?: string; restartBetweenTurns?: boolean;
 }
@@ -23,9 +24,9 @@ const calls = (...items: L1Call[]): L1Frame => ({
 const read = (id: string, value = INITIAL_DOCUMENT): L1Call => ({ id, name: 'read_script', args: {},
   domainArgs: { scope: 'full' }, resultText: value });
 /** `write_script(where)`：三个 `where` 是同一格里的三个分支（拍板一.3）；契约 operation 由声明上的翻译表派生。 */
-const WHERE_BY_OPERATION = { append: 'end', insert: 'cursor', replace: 'selection' } as const;
+const WHERE_BY_OPERATION = { append: 'end', insert: 'cursor', replace_selection: 'selection' } as const;
 const DOCUMENT_USER_SEES = (operation: string) => `User sees: The document now contains the new text (${operation}); the user can undo it with Cmd+Z.`;
-const write = (id: string, operation: 'append' | 'insert' | 'replace', content: string, revision: number): L1Call => ({
+const write = (id: string, operation: keyof typeof WHERE_BY_OPERATION, content: string, revision: number): L1Call => ({
   id, name: 'write_script', args: { content, where: WHERE_BY_OPERATION[operation] }, domainArgs: { operation, content },
   resultText: `Applied ${operation} to the document. New revision ${revision}.\n${DOCUMENT_USER_SEES(operation)}`,
 });
@@ -83,7 +84,8 @@ export const L1_SCENARIOS: readonly L1Scenario[] = [
   scenario('D1', 'document', 'Read a draft and append its ending', [turn('Read and finish the draft.',
     calls(read('read-d1')), calls(write('write-d1', 'append', ' End.', 1)), say('The ending is appended.'))], { finalDocument: 'Opening. End.' }),
   scenario('D2', 'document', 'Replace selected prose then insert a heading', [turn('Replace the selection and add a heading.',
-    calls(write('replace-d2', 'replace', 'Scene.', 1)), calls(write('insert-d2', 'insert', 'Title: ', 2)), say('The scene has a heading.'))], { finalDocument: 'Title: Scene.' }),
+    calls(write('replace-d2', 'replace_selection', 'Scene', 1)), calls(write('insert-d2', 'insert', 'Title: ', 2)), say('The scene has a heading.'))],
+    { selection: { from: 0, to: 'Opening'.length }, finalDocument: 'Title: Scene.' }),
   scenario('D3', 'document', 'Think, explain and issue two writes in one reply', [turn('Add two closing beats.', {
     ...calls(write('first-d3', 'append', ' One.', 1), write('second-d3', 'append', ' Two.', 2)),
     parts: [thinking('Keep the beats in order.'), text('I will add both beats.'),

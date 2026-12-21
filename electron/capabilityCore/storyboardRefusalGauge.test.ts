@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createLaneRepeatedFailureTracker, LANE_REPEATED_FAILURE_BLOCK } from "../agentLane/laneRepeatedFailure.mjs";
+import { createLaneRepeatedFailureTracker, LANE_PROGRESSIVE_FAILURE_BLOCK } from "../agentLane/laneRepeatedFailure.mjs";
 import { refuseIfStoryboardRejected } from "./mcpGenerationMultiShot";
 import { GenerationRefusal } from "./transportFailure";
 
@@ -27,7 +27,7 @@ describe("what the model reads when a storyboard write is refused", () => {
     const tracker = createLaneRepeatedFailureTracker();
     const error = refusal();
     const identity = { code: error.code, problem: error.problem };
-    for (let attempt = 1; attempt < LANE_REPEATED_FAILURE_BLOCK; attempt += 1) {
+    for (let attempt = 1; attempt < LANE_PROGRESSIVE_FAILURE_BLOCK; attempt += 1) {
       tracker.note("nomi_storyboard_patch", true, identity);
       expect(tracker.block("nomi_storyboard_patch")).toBeNull();
     }

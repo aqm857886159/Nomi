@@ -16,7 +16,7 @@ import type { ExportJobStatus } from "./exportTypes";
 import { ExportJobStore } from "./exportJobStore";
 import type { ExportSelfCheck } from "../shared/contracts/exportTypes";
 
-export type ExportJobProgress = {
+type ExportJobProgress = {
   ratio: number;
   stage: ExportJobStatus;
   message: string;
@@ -52,7 +52,7 @@ export type ExportJobVerification = Readonly<{
   code?: string;
 }>;
 
-export type ExportJobError = {
+type ExportJobError = {
   code?: string;
   message: string;
   name?: string;

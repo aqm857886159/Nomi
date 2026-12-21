@@ -19,12 +19,14 @@ import type { DedupedModel } from './modelIdentity'
 /** 默认显示，按这个顺序（视频在前、图片在后；菜单一次只放一种，互不干扰）。 */
 const DEFAULT_ORDER: readonly string[] = [
   // 视频
+  'seedance-2-6',
   'doubao-seedance-2.5',
   // 样片模式紧跟 2.5（LibTV 同位置；协调 11-26 裁定 C-D5）。
   'doubao-seedance-2.5-sample',
   'doubao-seedance-2.0#standard',
   'wan3.0-video',
   'happywan',
+  'kling-v4.5-preview',
   'kling-v4',
   'magi-2',
   'MiniMax-H3',

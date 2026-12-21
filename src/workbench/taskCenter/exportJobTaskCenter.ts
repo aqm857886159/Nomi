@@ -3,7 +3,7 @@ import type { ExportJobStatus } from '../../../electron/shared/contracts/exportT
 import { isExportJobTerminalStatus } from '../../../electron/shared/contracts/exportTypes'
 import type { ExportJobTaskCenterProjection } from './taskCenterProjection'
 import type { TranslationKey } from '../../i18n/translationKey'
-import { exportCheckReceipt } from '../export/exportCheckReceipt'
+import { exportCheckReceipt } from '../export/exportCopy'
 
 type Labels = {
   title: string

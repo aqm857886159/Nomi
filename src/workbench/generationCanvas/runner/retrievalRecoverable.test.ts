@@ -17,14 +17,14 @@ import { resetModelHealthMemory } from './modelHealthMemory'
 import { tagNomiError } from '../../../../electron/shared/nomiErrorCodes'
 import { recoverNodeResult } from './recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
-import { fetchWorkbenchTaskResultByVendor, mintSpendGrant } from '../../api/taskApi'
+import { fetchWorkbenchTaskResultByVendor, submitCanvasShotRun } from '../../api/taskApi'
 import { RecoverableTimeoutError } from './recoverableTimeout'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []),
-  mintSpendGrant: vi.fn(async () => 'grant-test'),
+  submitCanvasShotRun: vi.fn(),
   fetchWorkbenchTaskResultByVendor: vi.fn(),
   // 这里是令牌路交出去的旧记录（没有单镜 Run）：Run 那一侧回 null。
   pollCanvasShotRun: vi.fn(async () => null),
@@ -140,10 +140,10 @@ describe('取回没成之后：免费重取片可达（零额度夹具）', () =
     setCanvasEventSinkForTests(() => {})
     resetModelHealthMemory()
     vi.mocked(fetchWorkbenchTaskResultByVendor).mockReset()
-    vi.mocked(mintSpendGrant).mockClear()
+    vi.mocked(submitCanvasShotRun).mockClear()
   })
 
-  it('取回没成 → recoverable → recoverNodeResult 走查询拿回成片，全程不铸付费令牌', async () => {
+  it('取回没成 → recoverable → recoverNodeResult 走查询拿回成片，全程不提交新的付费任务', async () => {
     const id = useGenerationCanvasStore.getState().addNode({
       kind: 'image',
       prompt: '镜头 1',
@@ -173,8 +173,8 @@ describe('取回没成之后：免费重取片可达（零额度夹具）', () =
     const node = useGenerationCanvasStore.getState().nodes.find((n) => n.id === id)
     expect(node?.status).toBe('success')
     expect(node?.result?.url).toBe('https://cdn.example.com/shot-1.png')
-    // 「免费」这两个字的机器判据：找回全程一次付费令牌都没有铸过。
-    expect(vi.mocked(mintSpendGrant)).not.toHaveBeenCalled()
+    // 「免费」这两个字的机器判据：找回全程一次新任务都没有提交。
+    expect(vi.mocked(submitCanvasShotRun)).not.toHaveBeenCalled()
   })
 
   it('【阳性对照】节点上没有 taskId 时，同一颗按钮报「找不到任务」而不是假装拉到了', async () => {
@@ -232,7 +232,7 @@ describe('结果取回族（#1213）：带阶段码的取回失败一律可找�
     setCanvasEventSinkForTests(() => {})
     resetModelHealthMemory()
     vi.mocked(fetchWorkbenchTaskResultByVendor).mockReset()
-    vi.mocked(mintSpendGrant).mockClear()
+    vi.mocked(submitCanvasShotRun).mockClear()
   })
 
   it.each([
@@ -272,7 +272,7 @@ describe('结果取回族（#1213）：带阶段码的取回失败一律可找�
     const node = useGenerationCanvasStore.getState().nodes.find((n) => n.id === id)
     expect(node?.status).toBe('recoverable')
     expect(node?.error).toMatch(/NOMI_ERR::retrieval-parse::/)
-    expect(vi.mocked(mintSpendGrant)).not.toHaveBeenCalled()
+    expect(vi.mocked(submitCanvasShotRun)).not.toHaveBeenCalled()
   })
 
   it('纯等待超时带 retrieval-timeout 阶段码（失败看得见：每次取回失败都说清卡在哪一步）', () => {

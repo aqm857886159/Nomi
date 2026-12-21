@@ -27,6 +27,8 @@ function acceptsTag(ctx: Ctx, accepts: Record<string, unknown>): string {
 /** Model-list presentation consumes the canonical usable flag without re-deriving it from credentials. */
 export function buildListModelsOutcome(ctx: Ctx, value: Record<string, unknown>): ToolOutcome {
   const models = Array.isArray(value.models) ? (value.models as Array<Record<string, unknown>>) : [];
+  // A connection can still hold a saved key after its last model has been removed.
+  const fingerprint = typeof value.fingerprint === "string" ? { fingerprint: value.fingerprint } : {};
   if (models.length === 0) {
     return {
       text: L(
@@ -34,7 +36,7 @@ export function buildListModelsOutcome(ctx: Ctx, value: Record<string, unknown>)
         "没有已启用的模型。请先在 Nomi 应用的模型接入里添加并配置 API Key。",
         "No enabled models. Add and configure one in Nomi settings first.",
       ),
-      outcome: { kind: "model_list", total: 0, usable: 0, models: [] },
+      outcome: { kind: "model_list", ...fingerprint, total: 0, usable: 0, models: [] },
     };
   }
   const line = (m: Record<string, unknown>): string => {
@@ -94,7 +96,7 @@ export function buildListModelsOutcome(ctx: Ctx, value: Record<string, unknown>)
     text,
     outcome: {
       kind: "model_list",
-      ...(typeof value.fingerprint === "string" ? { fingerprint: value.fingerprint } : {}),
+      ...fingerprint,
       total: models.length,
       usable: usable.length,
       // 结构化原样透传逐模型真话字段（模型精确读，不必从文本抠）。
@@ -112,7 +114,8 @@ function controlChoices(value: unknown): string {
     const row = rec(option);
     return [row.value ?? option, row.outputResolution, row.priceLabel].filter(part => part != null).join(" ");
   }) : [];
-  const range = field.min != null && field.max != null ? `${field.min}–${field.max}` : "";
+  const auto = typeof field.autoValue === "number" ? ` / ${field.autoValue} = auto` : "";
+  const range = field.min != null && field.max != null ? `${field.min}–${field.max}${auto}` : "";
   const options = choices.join(" / ") || range || str(field.type);
   return `${field.key} · ${options}${field.defaultValue != null ? " (" + field.defaultValue + " ★)" : ""}`;
 }

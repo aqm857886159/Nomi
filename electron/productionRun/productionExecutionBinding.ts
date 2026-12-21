@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const hashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 
-export const productionExecutionBindingSchema = z.object({
+const productionExecutionBindingSchema = z.object({
   immutableProjectUuid: z.string().trim().min(1),
   projectGeneration: z.number().int().nonnegative(),
   runId: z.string().trim().min(1),

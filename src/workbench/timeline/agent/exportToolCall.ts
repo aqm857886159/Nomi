@@ -8,7 +8,7 @@ import { EXPORT_STAGES, type ExportStage } from '../../../../electron/export/exp
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { exportTimelineToMp4 } from '../../export/exportApi'
-import { exportCheckReceipt } from '../../export/exportCheckReceipt'
+import { exportCheckReceipt } from '../../export/exportCopy'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { PreviewAspectRatio } from '../../workbenchTypes'

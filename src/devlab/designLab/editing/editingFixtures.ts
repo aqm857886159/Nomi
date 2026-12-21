@@ -11,7 +11,7 @@
 //   · 一条 dissolve 转场  → 才有转场右键菜单与选择器的当前值。
 import type { TimelineState, TimelineTransition } from '../../../workbench/timeline/timelineTypes'
 
-export const LAB_FPS = 30
+const LAB_FPS = 30
 
 export const LAB_VIDEO_A_ID = 'lab-clip-v1'
 export const LAB_VIDEO_B_ID = 'lab-clip-v2'

@@ -245,6 +245,32 @@ test('反向控制：选择器别名不算定义；同一处改成自己实现�
   }
 })
 
+test('误报回放（2026-12-20 #2082）：参数、解构、对象里「键: 数据」叫写接口的名字不算第二写口；真的在主人之外 export function 还是红', () => {
+  const repo = makeRepo()
+  try {
+    // 旧扫描器把下面三种都当「又定义了一份」（对象键 `compareLanding: x.filter(...)` 判红），新的只认声明
+    write(repo.root, {
+      'src/consumer.ts': [
+        'export function check({ compareLanding }: { compareLanding: string[] }, compareLandingArg: string) {',
+        '  return compareLanding.concat(compareLandingArg)',
+        '}',
+        "export const call = check({ compareLanding: ['a'].filter(Boolean) }, 'b')",
+        'export function other(compareLanding: string) { return { compareLanding: compareLanding.trim() } }',
+      ].join('\n'),
+    })
+    const green = run(repo)
+    assert.equal(green.status, 0, green.output)
+    write(repo.root, {
+      'src/consumer.ts': "export function compareLanding(left: string, right: string): number { return left.localeCompare(right) }\n",
+    })
+    const red = run(repo)
+    assert.equal(red.status, 1, red.output)
+    assert.match(red.output, /src\/consumer\.ts:1 · compareLanding/)
+  } finally {
+    cleanup(repo)
+  }
+})
+
 test('反向控制：另一个概念明确认领的同名定义是账上写明的判断；撤掉那条登记就红', () => {
   const homonym = concept({
     name: '出站模型名归一',

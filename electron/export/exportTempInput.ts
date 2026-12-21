@@ -10,7 +10,7 @@ export type ExportTempInputWriteResult = { ok: true; size: number };
 export type ExportTempInputFinishResult = { inputPath: string; size: number; sha256: string };
 
 export const EXPORT_TEMP_INPUT_MAX_CHUNK_BYTES = 1024 * 1024;
-export const EXPORT_TEMP_INPUT_MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024;
+const EXPORT_TEMP_INPUT_MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024;
 
 function chunkToBuffer(input: ExportTempInputChunk): Buffer {
   const value = typeof input === "object" && input !== null && "chunk" in input ? (input as { chunk?: unknown }).chunk : input;

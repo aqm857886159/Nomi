@@ -66,7 +66,7 @@ export function shotOmni(): PlanShot {
 }
 
 /** 镜 2：Agent 起草的默认模式（文生视频，不带参考槽）。 */
-export function shotTextToVideo(): PlanShot {
+function shotTextToVideo(): PlanShot {
   return labShot({
     index: 2,
     modelKey: 'seedance-2-5',

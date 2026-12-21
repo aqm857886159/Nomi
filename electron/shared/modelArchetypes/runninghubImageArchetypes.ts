@@ -1,5 +1,6 @@
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype, ArchetypeMode } from "./types";
+import { enumOptions } from "./enumLabels";
 
 // RunningHub 图片模型档案（apimart 兼容集：Seedream4.5 / NanoBanana / GPT Image2 / Qwen-Image2.0）。
 // RunningHub 专属档案；参数+options 逐字照官方注册表。改图(image_edit)源图字段统一 imageUrls（数组），
@@ -32,7 +33,7 @@ export const RH_NANO_BANANA_ARCHETYPE: ModelArchetype = {
   modes: [t2iMode(NANO_PARAMS), editMode(NANO_PARAMS)],
 };
 
-const GPT_PARAMS = [sel("resolution", "清晰度", ["1k", "2k", "4k"], "2k"), sel("quality", "质量", ["low", "medium", "high"], "medium"), sel("aspectRatio", "比例", ["1:1", "3:2", "2:3", "3:4", "4:3", "16:9", "9:16"], "16:9")];
+const GPT_PARAMS = [sel("resolution", "清晰度", ["1k", "2k", "4k"], "2k"), { key: "quality", label: "质量", type: "select" as const, options: enumOptions(["low", "medium", "high"]), defaultValue: "medium" }, sel("aspectRatio", "比例", ["1:1", "3:2", "2:3", "3:4", "4:3", "16:9", "9:16"], "16:9")];
 export const RH_GPT_IMAGE_2_ARCHETYPE: ModelArchetype = {
   id: "rh-gpt-image-2", family: "gpt-image", label: "GPT Image 2 (RunningHub)", kind: "image", defaultModeId: "text", transportTaskKind: "text_to_image",
   identifierPatterns: ["rhart-image-g-2-official", "gpt-image-2-rh"],

@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { fsyncDirectoryIfDurable, fsyncIfDurable } from "../durability";
 
-export const PRODUCTION_RUN_INTENT_LOG_SCHEMA_VERSION = 1;
+const PRODUCTION_RUN_INTENT_LOG_SCHEMA_VERSION = 1;
 
 export type ProductionRunIntentStatus = "prepared" | "committed" | "aborted";
 
@@ -51,7 +51,7 @@ export class IntentLogIntegrityError extends Error {
   }
 }
 
-export class IntentLogFencingError extends Error {
+class IntentLogFencingError extends Error {
   readonly code = "stale_fencing_epoch";
 
   constructor(message: string) {

@@ -22,8 +22,8 @@ export const CODEX_LOCAL_VENDOR_SEED = {
   enabled: false,
 } as const;
 
-export const CODEX_IMAGE_MODEL_KEY = "codex-imagegen";
-export const CODEX_IMAGE_MODEL_LABEL = "Codex 生图（登录额度）";
+const CODEX_IMAGE_MODEL_KEY = "codex-imagegen";
+const CODEX_IMAGE_MODEL_LABEL = "Codex 生图（登录额度）";
 
 const TEXT_TO_IMAGE: HttpOperation = {
   method: PROCESS_METHOD,

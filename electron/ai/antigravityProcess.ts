@@ -14,7 +14,7 @@ import { assertAntigravityMediaInput, assertPreparedAntigravityMediaInput, prepa
   type PreparedAntigravityImageInput } from "./antigravityMedia";
 
 export type AntigravityInvocation = { command: string; args: string[] };
-export type AntigravityExecutableIdentity = {
+type AntigravityExecutableIdentity = {
   realpath: string; dev: string; ino: string; size: string; mtimeNs: string; ctimeNs: string;
 };
 export type PreparedAntigravityInvocation = {
@@ -141,7 +141,7 @@ export function assertAntigravityPlatform(platform: NodeJS.Platform = process.pl
   if (platform === "win32") throw new Error("ANTIGRAVITY_WINDOWS_UNSUPPORTED");
 }
 
-export function antigravityRuntimeBudget(capability: AntigravityCapability): { workMs: number; drainMs: number } {
+function antigravityRuntimeBudget(capability: AntigravityCapability): { workMs: number; drainMs: number } {
   return capability === "text" ? { workMs: 120_000, drainMs: 2_000 } : { workMs: 240_000, drainMs: 30_000 };
 }
 

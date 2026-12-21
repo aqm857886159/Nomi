@@ -205,7 +205,7 @@ export type HardenedFetchResult = {
 };
 
 /** 这次取回走的是哪条路：直连 / 应用的系统代理 / 这家供应商单配的线路。 */
-export type RetrievalRoute = "direct" | "system-proxy" | "provider-route";
+type RetrievalRoute = "direct" | "system-proxy" | "provider-route";
 
 /**
  * 一次失败取回的形状（挂在抛出的错误上，`hardenedFetchDiagnostics` 读）。

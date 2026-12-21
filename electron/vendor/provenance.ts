@@ -61,7 +61,7 @@ const ROUTING_EXTRA_KEYS = new Set(["projectId", "nodeId", "forceRerun"]);
  * 摘要必须是**内容身份**（sha256 整串）：指纹缓存拿它当「同配方」判据，弱哈希碰撞 = 秒回一张
  * 别人的图，还看不出来。同字节恒同摘要（缓存命中不丢）、异字节恒异摘要（不串图）。
  */
-export function inlineAssetDigest(value: string): string {
+function inlineAssetDigest(value: string): string {
   const sha = crypto.createHash("sha256").update(value).digest("hex").slice(0, 16);
   return `nomi-inline-asset:sha256-${sha};${inlineAssetMime(value)};${humanSize(inlineAssetByteLength(value))}`;
 }

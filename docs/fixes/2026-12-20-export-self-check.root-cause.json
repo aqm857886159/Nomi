@@ -17,7 +17,7 @@
     "electron/shared/contracts/exportTypes.ts",
     "src/desktop/bridge.ts",
     "src/i18n/locales/timelinePreview.ts",
-    "src/workbench/export/exportCheckReceipt.ts",
+    "src/workbench/export/exportCopy.ts",
     "src/workbench/export/exportTypes.ts",
     "src/workbench/preview/TimelinePreview.tsx",
     "src/workbench/preview/previewExportFeedback.ts",
@@ -111,7 +111,7 @@
       "responsibility": "视频解码、黑屏和静音检测"
     },
     {
-      "path": "src/workbench/export/exportCheckReceipt.ts",
+      "path": "src/workbench/export/exportCopy.ts",
       "symbol": "exportCheckReceipt",
       "responsibility": "完成通知、任务中心与 Agent 共用的导出事实行和告警数"
     }
@@ -152,7 +152,7 @@
       "electron/review/technicalCheck.ts",
       "electron/export/exportJobs.ts",
       "electron/export/exportJobManager.ts",
-      "src/workbench/export/exportCheckReceipt.ts"
+      "src/workbench/export/exportCopy.ts"
     ]
   },
   "regression_tests": [

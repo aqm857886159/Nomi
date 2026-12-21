@@ -8,6 +8,7 @@ import { MCP_REQUEST_SIGNAL, type McpInvokeOptions } from './mcpProtocol'
 import { createMcpLoopbackRpcRequest } from './mcpLoopbackRpcRequest'
 import { rpcErrorFromPayload } from './mcpRpcError'
 import { outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
+import { ignoreExpectedError } from '../shared/expectedError'
 
 // 传输兜底超时：须 ≥ 服务端最长合法耗时（core.ts 视频轮询 300s）才不误杀真生成；默认 360s，可经 env 调。
 function mcpRpcTimeoutMs(): number {
@@ -43,7 +44,7 @@ type McpLoopbackRpcCallInput = Readonly<{
  * 外部同理），所以这一跳不设兜底超时，HTTP 层（undici 默认 300s 等响应头 / 响应体）也不替人答「否」。
  * 调用方走了（取消信号）照样立刻断开，主进程那边随之不再等、晚到的那一下不签。
  */
-const WAITS_FOR_A_PERSON = new Set(['nomi_confirm_generation_gate'])
+const WAITS_FOR_A_PERSON = new Set(['nomi_confirm_generation_gate', 'model.onboarding.remove'])
 
 /** 本机回环短连接：每次 RPC 独立建连并在结束后销毁，避免复用已死 Nomi 的空闲 keep-alive socket 误抛 UND_ERR_SOCKET 阻断重拉。 */
 async function createFreshLoopbackDispatcher() {
@@ -107,6 +108,19 @@ export async function callMcpLoopbackRpc(input: McpLoopbackRpcCallInput): Promis
   }
 }
 
+type RpcIfOpen = (method: string, params: Record<string, unknown>) => Promise<unknown> | undefined
+
+/** 只转展示名。主进程从回环请求的签名头认人，实例退出不影响 stdio 握手。 */
+export function createLoopbackClientConnected(rpcIfOpen: RpcIfOpen) {
+  return async (_client: string, reportedName: string | undefined): Promise<void> => {
+    try {
+      await rpcIfOpen('nomi_mcp_client_connected', { reportedName })
+    } catch (error) {
+      ignoreExpectedError('mcp-stdio-connection-report', error)
+    }
+  }
+}
+
 type GateVerdict = { confirmed: boolean; receiptId?: string; receiptToken?: string }
 type GateChallenge = { handoff?: Record<string, unknown> }
 /** 客户端确认框里人的原话：elicitation 的 action，与表单里「是否确认」那一格。 */
@@ -127,7 +141,7 @@ function gateVerdict(result: unknown): GateVerdict {
  * `rpcIfOpen` 在没有活 Nomi 时返回 undefined——确认绝不为了问一句而冷启动 Nomi。
  */
 export function createLoopbackGenerationConfirmation(deps: {
-  rpcIfOpen: (method: string, params: Record<string, unknown>) => Promise<unknown> | undefined
+  rpcIfOpen: RpcIfOpen
   authenticatedClient: () => string | null
 }) {
   const challengeTokenOf = (challenge: GateChallenge) =>

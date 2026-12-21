@@ -2,7 +2,7 @@ import { notify, revealNotificationTarget } from '../../ui/notificationPolicy'
 import { isProjectOpen } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
 import { getDesktopBridge, type DesktopMp4ExportResult } from '../../desktop/bridge'
-import { exportCheckReceipt } from '../export/exportCheckReceipt'
+import { exportCheckReceipt } from '../export/exportCopy'
 
 export function reportPreviewExportSuccess(input: Pick<DesktopMp4ExportResult, 'relativePath' | 'selfCheck'> & {
   projectId: string
