@@ -18,6 +18,7 @@ import { zipSync, strToU8 } from 'fflate'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const base = makeTempDir('nomi-skill-import-')
 const userDataDir = path.join(base, 'user-data')
@@ -170,7 +171,7 @@ try {
   )
 
   // 眼见链（P3/R13）：断言全绿 ≠ 界面对。产一张真截图给人眼判断卡片长什么样、说明有没有被截断。
-  const shotDir = process.env.NOMI_WALK_SHOT_DIR || base
+  const shotDir = process.env.NOMI_WALK_SHOT_DIR || walkEvidenceDir()
   fs.mkdirSync(shotDir, { recursive: true })
   const shot = path.join(shotDir, 'skill-import-panel.png')
   await win.screenshot({ path: shot })

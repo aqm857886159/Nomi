@@ -8,47 +8,15 @@ import type { TimelineClip, TimelineClipAudio, TimelineState, TimelineTextClip, 
 import { MAX_CLIP_GAIN_DB, MIN_CLIP_GAIN_DB, resolveClipAudio } from '../clipAudio'
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
 
-// Most operations are already fully discriminated on the wire. The kernel
-// also accepts readonly media selections and narrows text by its action.
+// The kernel also accepts readonly media selections.
 type WireOperation = TimelineEditPlanInput['operations'][number]
 export type TimelineOperation =
-  | Exclude<WireOperation, { kind: 'text' | 'remove' }>
+  | Exclude<WireOperation, { kind: 'remove' }>
   | { kind: 'remove'; clipId?: string; clipIds?: readonly string[]; ripple?: boolean }
-  | (TextLayoutPatch & {
-      kind: 'text'
-      action: 'add'
-      id: string
-      sourceNodeId?: string
-      text: string
-      style: TimelineTextClip['style']
-      startFrame: number
-      endFrame: number
-    })
-  | (TextLayoutPatch & { kind: 'text'; action: 'layout'; clipId: string })
-  | { kind: 'text'; action: 'remove'; clipId: string }
-  | {
-      kind: 'text'
-      action: 'edit'
-      clipId: string
-      text: string
-    }
-  | {
-      kind: 'text'
-      action: 'style'
-      clipId: string
-      style: TimelineTextClip['style']
-    }
-  | {
-      kind: 'text'
-      action: 'time'
-      clipId: string
-      startFrame: number
-      endFrame: number
-    }
 
-export type TimelineDiagnosticSeverity = 'error' | 'warning'
+type TimelineDiagnosticSeverity = 'error' | 'warning'
 
-export type TimelineDiagnostic = {
+type TimelineDiagnostic = {
   code: string
   severity: TimelineDiagnosticSeverity
   path: string
@@ -61,7 +29,7 @@ export type TimelineValidationResult = {
   diagnostics: TimelineDiagnostic[]
 }
 
-export type TimelineDiffEntry = {
+type TimelineDiffEntry = {
   path: string
   before: unknown
   after: unknown

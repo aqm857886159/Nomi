@@ -5,9 +5,11 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { isZoomedOutForLightweight } from '../components/canvasNodeLevelOfDetail'
 import type { CanvasGroupBox } from '../components/GroupFrame'
 import { useAutoFitOnLoad } from '../components/useAutoFitOnLoad'
+import { useGenerationViewStore } from '../../generation/list/generationViewStore'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { nodeSelectedModelAddress } from '../nodes/controls/parameterControlModel'
+import { CANVAS_FOCUS_MAX_ZOOM } from './focusViewportRecovery'
 import { editingBoundsFitInView, editingView, fitEditingBounds, revealEditor, selectedEditor, selectionRevealMode } from './selectionComposerViewport'
 
 /** One reveal per selection change. Viewport motion, node edits and drag frames do not trigger reveals. */
@@ -120,28 +122,29 @@ export function useCanvasEditingFit({
   const flowStore = useReactFlowStoreApi()
   // 「适应视图」框住的是**节点 ∪ 框**，不只是节点：框的标签带比成员外接盒高 52px，
   // 只按节点 fit 会把用户刚起的框名切在舞台外（裁决与理由见 model/canvasFitBounds.ts）。
-  // 手动适应时，先用 getViewportForBounds 按整幅舞台留白 0.12 算出 overview。无单选编辑器时保留全览。
+  // 「适应」= 让我看全（09-07），所以每一支都框进同一块现量空地 editingView(host)：舞台扣掉此刻的底部停靠条和浮动 Agent 窗。
+  // 手动适应时，先用 getViewportForBounds 在这块空地里按留白 0.12 算出 overview。无单选编辑器时保留全览。
   // 多节点画布若全览缩放低于 LIGHTWEIGHT_NODE_ZOOM_THRESHOLD（isZoomedOutForLightweight），
-  // 或 editingView(host) 容不下 bounds ∪ editor，也保留 overview。
+  // 或空地容不下 bounds ∪ editor，也保留 overview。
   // 单选可编辑卡时，单节点画布或全览可读且能容纳编辑器的多节点画布与首进共用 fitEditingBounds(bounds, view, editor)。
-  const fitView = React.useCallback((animate = false, opening = false) => {
+  const fitView = React.useCallback((animate = false, opening = false, frame?: CanvasGroupBox) => {
     if (!nodes.length) return
     const host = hostRef.current
     if (!host) return
-    const stage = host.getBoundingClientRect()
-    if (!stage.width || !stage.height) return
-    const bounds = unionCanvasFitBounds([
+    const view = editingView(host)
+    if (!view.width || !view.height) return
+    const bounds = frame ? { x: frame.left, y: frame.top, width: frame.width, height: frame.height } : unionCanvasFitBounds([
       flow.getNodesBounds(flow.getNodes()),
       ...groupBoxes.map((box) => ({ x: box.left, y: box.top, width: box.width, height: box.height })),
     ])
     if (!bounds) return
-    const overview = getViewportForBounds(bounds, stage.width, stage.height, minZoom, maxZoom, fitPaddingFromRatio(0.12))
+    const inView = getViewportForBounds(bounds, view.width, view.height, minZoom, Math.min(maxZoom, CANVAS_FOCUS_MAX_ZOOM), fitPaddingFromRatio(0.12))
+    const overview = { x: inView.x + view.left, y: inView.y + view.top, zoom: inView.zoom }
     const ids = useGenerationCanvasStore.getState().selectedNodeIds
     const editor = ids.length === 1 ? selectedEditor(host, nodeById.get(ids[0]!), flow.getViewport().zoom) : null
-    const view = opening || editor ? editingView(host) : null
-    const fitEditor = Boolean(editor && view && (nodes.length === 1 || (!isZoomedOutForLightweight(overview.zoom) && editingBoundsFitInView(bounds, view, editor))))
+    const fitEditor = !frame && Boolean(editor && (nodes.length === 1 || (!isZoomedOutForLightweight(overview.zoom) && editingBoundsFitInView(bounds, view, editor))))
     const next = opening || fitEditor
-      ? fitEditingBounds(bounds, view!, opening || fitEditor ? editor : null)
+      ? fitEditingBounds(bounds, view, editor)
       : overview
     if (![next.x, next.y, next.zoom].every((value) => Number.isFinite(value))) return
     cancelViewportAnimation()
@@ -173,5 +176,13 @@ export function useCanvasEditingFit({
     offsetRef,
     hasFlowNode: (id) => flowStore.nodesStore.getState().nodeLookup.has(id),
   })
+  const reveal = useGenerationViewStore((state) => state.reveal)
+  React.useEffect(() => {
+    if (!ready || readOnly || reveal?.view !== 'canvas') return
+    const frame = groupBoxes.find((box) => box.group.id === reveal.key)
+    if (!frame || !hostRef.current?.clientWidth) return
+    fitView(true, false, frame)
+    useGenerationViewStore.setState({ reveal: null })
+  }, [fitView, groupBoxes, hostRef, readOnly, ready, reveal])
   return fitView
 }

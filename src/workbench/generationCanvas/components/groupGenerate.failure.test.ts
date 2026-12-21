@@ -1,3 +1,4 @@
+import { batchPlacement } from './batchPlacement'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../../../i18n'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
@@ -25,7 +26,7 @@ describe('runGroupGenerate 失败说明', () => {
 
   it('确认 / 开出价阶段抛错：返回值不变，但报一条错误', async () => {
     confirmMock.mockRejectedValue(new Error('consent ipc failed'))
-    expect(runGroupGenerate(['a', 'b'])).toBe('started')
+    expect(runGroupGenerate(['a', 'b'], batchPlacement({ kind: 'frame', groupId: 'group' }))).toBe('started')
     await flush()
     expect(feedback).toHaveBeenCalledTimes(1)
     expect(feedback.mock.calls[0]?.[0]).toBe(i18n.t('generationCommon.batchPlan.exception'))
@@ -34,14 +35,14 @@ describe('runGroupGenerate 失败说明', () => {
 
   it('提交前换了项目（project_binding_stale）= 取消，不报失败', async () => {
     confirmMock.mockRejectedValue(new SurfacePortWireError('project_binding_stale'))
-    runGroupGenerate(['e', 'f'])
+    runGroupGenerate(['e', 'f'], batchPlacement({ kind: 'frame', groupId: 'group' }))
     await flush()
     expect(feedback).not.toHaveBeenCalled()
   })
 
   it('正常启动：不出失败说明', async () => {
     confirmMock.mockResolvedValue('started')
-    expect(runGroupGenerate(['c', 'd'])).toBe('started')
+    expect(runGroupGenerate(['c', 'd'], batchPlacement({ kind: 'frame', groupId: 'group' }))).toBe('started')
     await flush()
     expect(feedback).not.toHaveBeenCalled()
   })

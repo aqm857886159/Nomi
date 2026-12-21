@@ -1,7 +1,7 @@
 import React from 'react'
 import { CENTER_PLACEMENT_ANCHOR, type CanvasPlacement, type PasteViewportBounds } from '../model/canvasPlacement'
-import { resolveFreeViewRect, type FocusViewRect } from './focusViewportRecovery'
-import { collectCanvasOverlayRects } from '../../generation/workspaceBottomDocks'
+import type { FocusViewRect } from './focusViewportRecovery'
+import { editingView } from './selectionComposerViewport'
 
 type ClientPoint = { x: number; y: number }
 type StageRect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom' | 'width' | 'height'>
@@ -38,7 +38,7 @@ export function resolvePastePlacement(input: {
  * 「键盘动作落在哪」的视口坐标：鼠标在舞台里 → 那一点；否则舞台中央；舞台没量到 → null。
  * 粘贴（Cmd+V）与新建（Tab 打开添加菜单）共用这一个判据，不各记一份指针。
  */
-export function resolveStageClientPoint(lastPointer: ClientPoint | null, stageRect: StageRect | null): ClientPoint | null {
+function resolveStageClientPoint(lastPointer: ClientPoint | null, stageRect: StageRect | null): ClientPoint | null {
   if (!stageRect || stageRect.width <= 0 || stageRect.height <= 0) return null
   const pointerInStage = lastPointer
     && lastPointer.x >= stageRect.left && lastPointer.x <= stageRect.right
@@ -75,7 +75,7 @@ export function useCanvasPastePlacement(
     const stageRect = host.getBoundingClientRect()
     return resolvePastePlacement({
       lastPointer: client ?? lastPointerRef.current, stageRect, toCanvasPoint,
-      freeRect: resolveFreeViewRect(stageRect, collectCanvasOverlayRects(host, stageRect)),
+      freeRect: editingView(host),
     })
   }, [hostRef, toCanvasPoint])
   const pasteAtClientPoint = React.useCallback((client?: ClientPoint) => {

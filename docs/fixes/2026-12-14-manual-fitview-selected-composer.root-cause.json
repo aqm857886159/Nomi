@@ -25,7 +25,7 @@
     }
   ],
   "invariants": [
-    "useCanvasEditingFit computes one full-stage overview with getViewportForBounds and fitPaddingFromRatio(0.12). Manual fit keeps it unchanged without a single selected editor, or on multi-node canvases when isZoomedOutForLightweight(overview.zoom) is true or editingBoundsFitInView rejects bounds ∪ editor.",
+    "useCanvasEditingFit computes one overview with getViewportForBounds and fitPaddingFromRatio(0.12) inside the free view editingView(host) (2026-12-17: was the full stage, which framed content under the bottom docks; Fit means 'let me see everything' per the 2026-09-07 decision in canvasFitBounds.ts, superseded by docs/fixes/2026-12-17-canvas-fit-free-area.root-cause.json). Manual fit keeps it unchanged without a single selected editor, or on multi-node canvases when isZoomedOutForLightweight(overview.zoom) is true or editingBoundsFitInView rejects bounds ∪ editor.",
     "A single selected editor on a one-node canvas, or on a readable multi-node overview that fits the editor, uses fitEditingBounds(bounds, view, editor) with editingView(host) to account for docks. Opening always uses fitEditingBounds, including when editor is null."
   ],
   "invariant_owner_layer": {
@@ -110,7 +110,7 @@
     "after": 13,
     "why_not": "useSelectionComposerPan, useCanvasEditingFit, and useCanvasArrivalHint are distinct React Flow viewport-entry callers (selection reveal, explicit/open fitView, and arrival hint) that must remain separate triggers while sharing the single selectionComposerViewport.ts geometry core (editingView, selectedEditor, editingBoundsFitInView, fitEditingBounds, revealEditor)."
   },
-  "generality_proof": "Every manual fit uses the proposed full-stage zoom, independent of current zoom, card positions and panel state. The shared readability check preserves distant overviews even when closing a panel makes the editor fit. For readable clusters the shared footprint check still accounts for overlays. Single-node editing and opening keep their existing framing.",
+  "generality_proof": "Every manual fit uses the proposed free-view overview zoom, independent of current zoom, card positions and panel state. The shared readability check preserves distant overviews even when closing a panel makes the editor fit. For readable clusters the shared footprint check still accounts for overlays. Single-node editing and opening keep their existing framing.",
   "shared_boundaries": [
     {
       "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
@@ -139,7 +139,7 @@
       "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
       "entry_point": "useSelectionComposerPan",
       "disposition": "not-affected",
-      "evidence": "Selection changes pass the current viewport and selectedEditor to revealEditor. They do not request a full-stage manual overview."
+      "evidence": "Selection changes pass the current viewport and selectedEditor to revealEditor. They do not request a manual overview."
     },
     {
       "path": "src/workbench/generationCanvas/reactFlow/useCanvasArrivalHint.ts",
@@ -193,6 +193,6 @@
   },
   "migration": "No persisted schema or state migration required; existing projects and saved viewports remain unchanged.",
   "residual_risks": [
-    "Linux CI Canvas Acceptance and Core Flow Smoke matrix awaits PR checks after push; at zoomed-out multi-node overview (< 0.40) full-stage 0.12 overview takes priority so a selected composer is not framed over opposite-side nodes."
+    "Linux CI Canvas Acceptance and Core Flow Smoke matrix awaits PR checks after push; at zoomed-out multi-node overview (< 0.40) free-view 0.12 overview takes priority so a selected composer is not framed over opposite-side nodes."
   ]
 }

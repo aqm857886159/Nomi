@@ -10,11 +10,11 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const root = makeTempDir('nomi-timeline-toolbar-')
-const shotsDir = path.join(root, 'shots')
-fs.mkdirSync(shotsDir)
-process.env.EVIDENCE_DIR ??= path.join(root, 'feel')
+const shotsDir = walkEvidenceDir()
+process.env.EVIDENCE_DIR ??= shotsDir
 
 /** 生产侧的下限真相源是 workbenchStore.TIMELINE_PANEL_MIN；这里写死同一个数当**独立**对账。 */
 const EXPECTED_MIN_HEIGHT = 95

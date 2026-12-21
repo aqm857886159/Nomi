@@ -1,0 +1,149 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-canvas-cell-inert-single-writer",
+  "problem_type": "Two writers for the same DOM attribute: an imperative snapshot-and-restore overwrote the value React had rendered",
+  "symptom": "Open a media lightbox from the list view's detail panel, do not close it, click the topbar view switch to go back to the canvas: the canvas is visible but nothing in it responds to pointer or keyboard ([data-generation-canvas-surface] keeps inert while the view is canvas). Found on 2026-12-17 while verifying #2035 locally: the single-actions lock-exit journey (generation-lock-exit.walk.mjs --single-actions, not in the nightly) went red at findCanvasBlankPoint returning null on both the #2035 branch and main, because its retry double-click had opened the lightbox in the list.",
+  "direct_cause": "GenerationWorkspace rendered inert={listOpen} on the canvas surface. NodeMediaPreviewDialog, on open, recorded every child of .workbench-generation__canvas's inert value, set all of them to true, re-covered new children with a MutationObserver, and on cleanup wrote the recorded values back. Opened while the list was showing, it recorded true for the surface; switching to canvas made React remove inert, then the list unmounted the dialog and its passive cleanup wrote true back. React had nothing new to commit, so it never corrected it.",
+  "class_root": "Who covers the canvas cell already had one owner, the modal input layer registry (openModalInputLayer with covers = the cell), and keyboard yielding read it; pointer and focus yielding were a second, imperative copy inside one lightbox. Any other writer of inert on the cell between open and close got overwritten.",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "画布格的 inert 有两个写入方：React 按「列表开着」写，大图灯箱打开时快照、关闭时写回；从列表开、在画布关，写回的是旧的 true，画布看得见却点不动。"
+  },
+  "affected_population": [
+    "Creators who open a media lightbox from the list view's detail panel and switch to the canvas with the topbar view switch before closing it (all platforms, zh-CN and en)",
+    "Free walks that double-click media in the list as a retry (generation-lock-exit.walk.mjs --single-actions)"
+  ],
+  "scope_paths": [
+    "src/design/modalInputLayer.ts",
+    "src/workbench/generation/GenerationWorkspace.tsx",
+    "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx"
+  ],
+  "entry_points": [
+    "Topbar view switch ([data-shell-topbar] [data-generation-view-switcher]) to canvas while a lightbox opened from the list is still showing",
+    "Any lightbox that registers a modal input layer covering the canvas cell: NodeMediaPreviewDialog, NodeShotCutPanel, ScreenshotCropOverlay"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://html.spec.whatwg.org/multipage/interaction.html#the-inert-attribute",
+      "checked_at": "2026-12-17",
+      "purpose": "inert makes the element and all its flat tree descendants inert; it is defined on the tree, not on boxes, so a display: contents wrapper carries it to every child while the children keep the cell as their containing block."
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/facebook/react/blob/v19.2.0/packages/react-dom-bindings/src/client/ReactDOMComponent.js",
+      "checked_at": "2026-12-17",
+      "purpose": "React 19 treats inert as a boolean attribute (installed react-dom 19.3.0, react-dom-client.development.js case \"inert\" falls through to the boolean branch), so inert={bool} in JSX sets and removes the attribute on every commit; no imperative write is needed."
+    }
+  ],
+  "invariants": [
+    "Every child of .workbench-generation__canvas except the lightboxes sits inside one display: contents wrapper ([data-generation-canvas-content]) whose inert is rendered by GenerationWorkspace from useRegionCoveredByModalInputLayer(cell); the canvas surface additionally renders inert={listOpen}. No production code writes inert imperatively.",
+    "useRegionCoveredByModalInputLayer counts only live layers (closedDuring not set) whose covers is a region that contains the given element; whole-window layers (covers null) do not count. The registry notifies subscribers on every open and close."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/design/modalInputLayer.ts",
+    "tests": [
+      "src/workbench/generation/canvasCellInert.test.tsx",
+      "src/workbench/modalInputLayerCensus.test.ts",
+      "tests/ux/modal-input-priority.walk.mjs"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-17",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/GenerationWorkspace.tsx",
+      "symbol": "inert"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 1
+  },
+  "generality_proof": "inert on the cell content is now a pure function of two rendered facts (list open, a region layer covering the cell), recomputed by React on every change of either. A new lightbox that registers covers = cell is covered automatically; a new child of the cell sits inside the wrapper and is covered automatically; a new imperative write of inert anywhere in the census SOURCES turns modalInputLayerCensus red.",
+  "shared_boundaries": [
+    {
+      "path": "src/design/modalInputLayer.ts",
+      "symbol": "useRegionCoveredByModalInputLayer",
+      "responsibility": "Answer, from the one registry, whether a live region layer covers the given element; subscribe React to registry changes."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx",
+      "entry_point": "NodeMediaPreviewDialog",
+      "disposition": "enforced",
+      "evidence": "The snapshot loop, MutationObserver and restore are deleted; it only registers useModalInputLayer(open, canvasViewport). Focus restore moved to a microtask because the wrapper's inert is removed by the host's re-render after the layer closes. canvasCellInert.test.tsx: old case red on main, both original-purpose cases (Esc, close button) green before and after."
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx",
+      "entry_point": "NodeShotCutPanel",
+      "disposition": "enforced",
+      "evidence": "Registers useModalInputLayer(Boolean(canvasViewport), canvasViewport) and portals into the cell; it now also makes the cell content inert while open, which is what registering covers = cell already declared for keys."
+    },
+    {
+      "path": "src/workbench/generationCanvas/components/ScreenshotCropOverlay.tsx",
+      "entry_point": "ScreenshotCropOverlay",
+      "disposition": "enforced",
+      "evidence": "Same registration and portal as NodeShotCutPanel; same widening."
+    },
+    {
+      "path": "src/design/overlays.tsx",
+      "entry_point": "DesignModal",
+      "disposition": "not-affected",
+      "evidence": "Window-wide layers (covers null: DesignModal, asset / prompt previews, browser dialog, ComfyUI settings, timeline shortcuts, tour finale) are Mantine or portal overlays above the whole window with their own focus handling; useRegionCoveredByModalInputLayer ignores covers null by design, so the canvas content is not made inert by them (same as main, where only NodeMediaPreviewDialog wrote inert)."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Any future entry that changes the cell's inert while a lightbox is open (a new view, the director layer, a new list form) would have been overwritten by the snapshot restore the same way.",
+    "same_class_scan": [
+      "node scripts/door-map.mjs inert --roots=src: 2 doors on origin/main 90af843e9 (GenerationWorkspace, NodeMediaPreviewDialog), 1 after (GenerationWorkspace).",
+      "rg -n \"useModalInputLayer\\(\" src --glob '!**/*.test.*' with a non-null covers: NodeMediaPreviewDialog, NodeShotCutPanel, ScreenshotCropOverlay, all portal into .workbench-generation__canvas."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "src/workbench/generation/GenerationWorkspace.tsx",
+    "invariant": "The canvas cell content's inert is rendered by one component from the modal input layer registry; nothing writes it imperatively.",
+    "failure_mode": "With the imperative writer deleted there is no stored value to write back; React re-renders inert whenever the registry or listOpen changes. A new imperative inert write in production SOURCES fails modalInputLayerCensus.",
+    "exception_policy": "none",
+    "strategy": "Delete the second writer (snapshot loop, MutationObserver, restore) in the same commit and derive inert from the registry that already owns 'who covers which region'.",
+    "artifacts": [
+      "src/design/modalInputLayer.ts",
+      "src/workbench/generation/GenerationWorkspace.tsx",
+      "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx",
+      "src/workbench/modalInputLayerCensus.test.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generation/canvasCellInert.test.tsx",
+    "tests/ux/modal-input-priority.walk.mjs",
+    "src/workbench/modalInputLayerCensus.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/modalInputLayerCensus.test.ts",
+    "src/workbench/generation/canvasCellInert.test.tsx"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx"
+    ],
+    "rationale": "The previousInert map, coverChildren, the MutationObserver and the restore loop are deleted; the dead dialogRef goes with them."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "inert is an HTML standard attribute rendered by React 19 as a boolean; the registry is Nomi's existing ui.modal-input-layer owner.",
+    "exit_criteria": []
+  },
+  "migration": "No persisted state. The attribute is recomputed on every render.",
+  "residual_risks": [
+    "NodeShotCutPanel and ScreenshotCropOverlay now also make the canvas content inert while open (they already blocked canvas keys through the same registry); a creator who expected to Tab into the canvas behind them can no longer. The element that had focus is pushed to body while they are open; useModalInputLayer returns it on close for every layer that names a region (unit: canvasCellInert.test.tsx, red without it). Their real-window walks (shot-cuts, shot-cut-empty-states, screenshot-hotkey, project-switch-background-run) were run on the fixed build; see the PR.",
+    "jsdom 27 has no inert IDL property; the unit test polyfills spec reflection, so pointer and focus blocking is proven only by the real-window walk (A15, A15b)."
+  ]
+}

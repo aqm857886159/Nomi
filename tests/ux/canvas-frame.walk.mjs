@@ -13,7 +13,6 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // UI / IPC / 队列 / HTTP 传输 / 持久化 / 时间轴全是真的，只有远端供应商换成 loopback fixture。
 import fs from 'node:fs'
 import http from 'node:http'
-import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { launchNomiApp } from './_launchApp.mjs'
@@ -25,9 +24,10 @@ import { stationTimeout } from './_station-budget.mjs'
 import { clickFrameToolbarAction, frameBlankPosition, selectFrameByBlankClick } from './_groupFrame.mjs'
 import { GROUP_TOOLBAR } from './_groupGenerate.mjs'
 import { uiText } from './full-walk/invariants.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const shotsDir = makeTempDir('nomi-canvas-frame-evidence-')
+const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = shotsDir
 const tempRoot = makeTempDir('nomi-canvas-frame-')
 const userDataDir = path.join(tempRoot, 'user-data')
@@ -299,7 +299,7 @@ try {
     await mockOption.waitFor({ timeout: 8000 })
     await mockOption.click()
     await expect(bulkModel).toHaveAttribute('title', '框走查视频')
-    await expect(bulkModel.locator('span.truncate')).toHaveText('框走查视频')
+    await expect(bulkModel.locator('[data-nomi-select-text]')).toHaveText('框走查视频')
   }
   await fitView(win)
   await snap(win, 'before-frame')

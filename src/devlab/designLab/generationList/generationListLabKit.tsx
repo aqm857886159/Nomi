@@ -10,7 +10,8 @@ import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { useGenerationViewStore } from '../../../workbench/generation/list/generationViewStore'
 import { GenerationListView } from '../../../workbench/generation/list/GenerationListView'
 import { holdDesignLabReady } from '../labReadyHold'
-import { COMPOSER_CHUNK, installCatalogBridge } from '../nodeComposerBar/nodeComposerBarLabKit'
+import { COMPOSER_CHUNK } from '../nodeComposerBar/nodeComposerBarLabKit'
+import { installCatalogBridge } from '../../../config/offlineCatalogBridge'
 import { ART_LIN_WEI, ART_PENDING, ART_STORE_NEON, ART_WATCH, shotArt } from './generationListArt'
 
 export const GENERATION_LIST_CELL_WIDTH = 1440
@@ -38,7 +39,7 @@ const videoResult = (id: string, poster: string) => ({ result: { id: `${id}-r`, 
 
 const TEXT_DOC = (lines: string[]) => ({ type: 'doc', content: lines.map((text) => ({ type: 'paragraph', content: [{ type: 'text', text }] })) })
 
-export type GenerationListFixture = {
+type GenerationListFixture = {
   nodes: GenerationCanvasNode[]
   edges: GenerationCanvasEdge[]
   groups: NodeGroup[]
@@ -46,7 +47,7 @@ export type GenerationListFixture = {
 }
 
 /** 每一种画布节点都在：分镜 3 镜（一镜生成中、一镜还没生成）、一个画布分组、未分组里每种生成节点与工具节点，加素材。 */
-export function kindsFixture(locale: Locale): GenerationListFixture {
+function kindsFixture(locale: Locale): GenerationListFixture {
   const design: StoryboardDesign = {
     id: DESIGN_ID, documentId: DOCUMENT_ID, title: L(locale, '雨夜便利店', 'Rainy convenience store'), committed: true, status: 'draft',
     createdAt: 1, updatedAt: 1, sourceDocumentUpdatedAt: 1,
@@ -69,7 +70,7 @@ export function kindsFixture(locale: Locale): GenerationListFixture {
     node({ id: 'ref-look', kind: 'character', title: L(locale, '雨夜妆造', 'Rain look'), meta: { referenceSheet: true, storyboardDesignId: DESIGN_ID, anchorId: 'look' } }),
     // 分镜镜头（前两镜落了画布）
     node({ id: 'shot-1', kind: 'video', title: '', prompt: design.plan.shots[0].prompt, status: 'success', meta: { ...videoMeta('16:9'), storyboardDesignId: DESIGN_ID, shotId: 's1' }, ...videoResult('shot-1', shotArt(1, '16:9', '#384d67|#111827')) }),
-    node({ id: 'shot-2', kind: 'video', title: '', prompt: design.plan.shots[1].prompt, status: 'running', progress: { percent: 40 } as never, meta: { ...videoMeta('9:16'), storyboardDesignId: DESIGN_ID, shotId: 's2' } }),
+    node({ id: 'shot-2', kind: 'video', title: '', prompt: design.plan.shots[1].prompt, status: 'running', progress: { report: { percent: 40, updatedAt: 1 }, updatedAt: 1 }, meta: { ...videoMeta('9:16'), storyboardDesignId: DESIGN_ID, shotId: 's2' } }),
     // 第 3 镜落了画布、还没生成：列表里是草稿卡（画面区放提示词文字）。
     node({ id: 'shot-3', kind: 'video', title: '', prompt: design.plan.shots[2].prompt, meta: { ...videoMeta('16:9'), storyboardDesignId: DESIGN_ID, shotId: 's3' } }),
     // 画布分组：海报试稿
@@ -108,7 +109,7 @@ export function kindsFixture(locale: Locale): GenerationListFixture {
 }
 
 /** 30 镜分镜（长列表 / 虚拟化取景）。 */
-export function longFixture(locale: Locale): GenerationListFixture {
+function longFixture(locale: Locale): GenerationListFixture {
   const ratios = ['16:9', '9:16', '1:1']
   const tones = ['#384d67|#111827', '#704b45|#201312', '#5d526f|#1b1726', '#506a63|#162622', '#87613e|#2b1c12', '#476274|#121c26']
   const shots = Array.from({ length: 30 }, (_, index) => ({ shotId: `l${index + 1}`, index: index + 1, shotKind: 'image' as const, durationSec: 3, anchorIds: [], prompt: L(locale, `第 ${index + 1} 镜：雨夜街景，霓虹倒影`, `Shot ${index + 1}: rainy street, neon reflections`) }))

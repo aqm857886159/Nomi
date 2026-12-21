@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '../../../i18n'
+import { batchPlacement } from './batchPlacement'
 import { BATCH_RUN_TOAST_ID, describeBlockedNotice, runPlanWithToasts } from './batchPlanPreview'
 import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
@@ -85,6 +87,7 @@ describe('describeBlockedNotice — 批量「缺啥提示啥」', () => {
 describe('runPlanWithToasts concurrency', () => {
   let projectSession: ProjectSessionTestHarness
   // 批量运行属于发起它的项目：测试里用真实签发点拿到 project-a 的上下文。
+  const origin = () => batchPlacement({ kind: 'list', key: 'storyboard:example' })
   const openProject = (): ProjectExecutionContext => withProjectAction((project) => project)!
   afterEach(() => { vi.unstubAllGlobals(); projectSession.dispose() })
   beforeEach(async () => {
@@ -99,10 +102,10 @@ describe('runPlanWithToasts concurrency', () => {
 
   it('F6: an admission refusal is an informational skip with no retry action', async () => {
     vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({ totalCount: 1, skipped: [], successes: [], failures: [{ nodeId: 'a', error: new Error('node_generation_in_flight') }] })
-    await runPlanWithToasts(planOf(['a']), { project: openProject() })
+    await runPlanWithToasts(planOf(['a']), { placement: origin(), project: openProject() })
     expect(mocks.toastPush).toHaveBeenCalledOnce()
     expect(mocks.toastPush.mock.calls[0][0]).toMatchObject({ type: 'info', message: '1 张上一次还没结束，这次跳过了。' })
-    expect(mocks.toastPush.mock.calls[0][0].actionLabel).toBe('生成区')
+    expect(mocks.toastPush.mock.calls[0][0].actionLabel).toBe(i18n.t('generationCommon.batchPlan.viewResults'))
   })
 
   // 2026-09-26 用户拍板（T-QA-36）：点「生成全部」只花生成的钱，跑完不再自动调文本模型审片。
@@ -120,7 +123,7 @@ describe('runPlanWithToasts concurrency', () => {
       failures: [],
     })
     const project = openProject()
-    await runPlanWithToasts(planOf(['frame', 'anchor']), { project })
+    await runPlanWithToasts(planOf(['frame', 'anchor']), { placement: origin(), project })
     // 阳性对照：这一批确实跑了、有成功的镜头；在这个前提下审片一次都没被调。
     expect(runGenerationNodesByPlan).toHaveBeenCalledTimes(1)
     expect(verifyShotsAndReport).not.toHaveBeenCalled()
@@ -130,7 +133,7 @@ describe('runPlanWithToasts concurrency', () => {
     const dependencyPlan = planOf(['a'])
 
     const canvasRunRecordIds = new Map([['a', 'run-a-1']])
-    await runPlanWithToasts(dependencyPlan, { canvasRunRecordIds, concurrency: 4, project: openProject() })
+    await runPlanWithToasts(dependencyPlan, { canvasRunRecordIds, concurrency: 4, placement: origin(), project: openProject() })
 
     expect(runGenerationNodesByPlan).toHaveBeenCalledWith(dependencyPlan, {
       target: testProjectBinding('project-a'),
@@ -147,7 +150,17 @@ describe('runPlanWithToasts concurrency', () => {
       failures: [],
     })
 
-    await runPlanWithToasts(planOf(['a']), { project: openProject() })
+    const placement = origin()
+    vi.spyOn(placement, 'isVisible').mockReturnValue(true)
+    await runPlanWithToasts(planOf(['a']), { placement, project: openProject() })
+
+    expect(mocks.toastPush).not.toHaveBeenCalled()
+  })
+
+  it('keeps an off-screen batch silent when there are no results, skips or notices', async () => {
+    const placement = origin()
+    vi.spyOn(placement, 'isVisible').mockReturnValue(false)
+    await runPlanWithToasts(planOf(['a']), { placement, project: openProject() })
 
     expect(mocks.toastPush).not.toHaveBeenCalled()
   })
@@ -156,7 +169,7 @@ describe('runPlanWithToasts concurrency', () => {
     vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({
       totalCount: 1, skipped: [], successes: [], failures: [{ nodeId: 'a', error: new Error('failed') }],
     })
-    await runPlanWithToasts(planOf(['a']), { project: openProject() })
+    await runPlanWithToasts(planOf(['a']), { placement: origin(), project: openProject() })
     await projectSession.open('project-b')
     const dispatchEvent = vi.fn((_event: Event) => true) // No application navigation handler accepted this request.
     vi.stubGlobal('window', { dispatchEvent })
@@ -168,9 +181,9 @@ describe('runPlanWithToasts concurrency', () => {
 
   it('does not replace another project recovery action when node IDs match and no grant is supplied', async () => {
     vi.mocked(runGenerationNodesByPlan).mockResolvedValue({ totalCount: 1, skipped: [], successes: [], failures: [{ nodeId: 'a', error: new Error('offline') }] })
-    await runPlanWithToasts(planOf(['a']), { project: openProject() })
+    await runPlanWithToasts(planOf(['a']), { placement: origin(), project: openProject() })
     await projectSession.open('project-b')
-    await runPlanWithToasts(planOf(['a']), { project: openProject() })
+    await runPlanWithToasts(planOf(['a']), { placement: origin(), project: openProject() })
     const [first, second] = mocks.toastPush.mock.calls.map(([notice]) => notice)
     expect(first.id).not.toBe(second.id)
     expect(first.id).toContain('project-a')
@@ -182,46 +195,39 @@ describe('runPlanWithToasts concurrency', () => {
     expect(mocks.confirmGenerationSpend).not.toHaveBeenCalled()
   })
 
-  it('keeps the selected concurrency when the explicit retry action reruns failures', async () => {
-    vi.mocked(runGenerationNodesByPlan)
-      .mockResolvedValueOnce({
-        totalCount: 1, skipped: [],
-        successes: [],
-        failures: [{ nodeId: 'a', error: new Error('mock failure') }],
-      })
-      .mockResolvedValueOnce({
-        totalCount: 1, skipped: [],
-        successes: [{ nodeId: 'a', result: { id: 'result-a', type: 'image', url: 'data:image/png;base64,a', createdAt: 1 } }],
-        failures: [],
-      })
-
-    const staleAuthorGuard = vi.fn(async () => { throw new Error('Storyboard target changed') })
-    await runPlanWithToasts(planOf(['a']), { concurrency: 4, project: openProject(), assertAuthorCurrent: staleAuthorGuard })
-    const failedToast = mocks.toastPush.mock.calls[0][0]
-    expect(failedToast).toMatchObject({
-      id: `${BATCH_RUN_TOAST_ID}:project-a:a`,
-      type: 'error',
-      actionLabel: expect.any(String),
-      onAction: expect.any(Function),
+  it.each([true, false])('reads visibility at settlement, including mixed failures and skips (visible=%s)', async visible => {
+    const placement = origin()
+    let onScreen = !visible
+    vi.spyOn(placement, 'isVisible').mockImplementation(() => onScreen)
+    const viewResults = vi.spyOn(placement, 'viewResults')
+    vi.mocked(runGenerationNodesByPlan).mockImplementationOnce(async () => {
+      onScreen = visible
+      return { totalCount: 2, successes: [], skipped: [], failures: [
+        { nodeId: 'a', error: new Error('mock failure') },
+        { nodeId: 'b', error: new Error('node_generation_in_flight') },
+      ] }
     })
+    await runPlanWithToasts(planOf(['a']), { placement, project: openProject() })
+    expect(placement.isVisible).toHaveBeenCalledOnce()
+    expect(mocks.toastPush).toHaveBeenCalledTimes(visible ? 0 : 1)
+    if (!visible) {
+      expect(mocks.toastPush.mock.calls[0][0]).toMatchObject({
+        id: `${BATCH_RUN_TOAST_ID}:project-a:a`, type: 'error', actionLabel: i18n.t('generationCommon.batchPlan.viewResults'), onAction: viewResults,
+      })
+    }
+  })
 
-    failedToast.onAction()
-    await vi.waitFor(() => expect(runGenerationNodesByPlan).toHaveBeenCalledTimes(2))
-
-    // 重试也是一张新卡：点了确认，失败的那几个在主进程重新各开一份出价（新的运行记录号，不复用上一轮的）。
-    expect(mocks.consentCanvasShots).toHaveBeenCalledTimes(1)
-    const retried = vi.mocked(runGenerationNodesByPlan).mock.calls.at(-1)![1].canvasRunRecordIds!
-    expect([...retried.keys()]).toEqual(['a'])
-    expect(mocks.consentCanvasShots.mock.calls[0][0]).toMatchObject({ projectId: 'project-a', shots: [{ nodeId: 'a', runRecordId: retried.get('a'), vendor: 'relay', modelKey: 'image-model', kind: 'image' }] })
-    expect(runGenerationNodesByPlan).toHaveBeenLastCalledWith(expect.any(Object), {
-      target: testProjectBinding('project-a'),
-      canvasRunRecordIds: retried,
-      assertAuthorCurrent: undefined,
-      assertApprovedInputs: expect.any(Function),
-      concurrency: 4,
-      // 重试走 confirmAndRunPlan → 重新解析托管（不是把上一轮的决定翻出来复用）。
-      // 本用例的节点没有本地素材，所以正确答案是 not-needed：压根不碰公共托管。
-    })
-    expect(mocks.toastPush).toHaveBeenCalledTimes(1)
+  it('offers a single way back even for a background success or runner exception', async () => {
+    const placement = origin()
+    vi.mocked(runGenerationNodesByPlan).mockResolvedValueOnce({
+      totalCount: 1, skipped: [], failures: [],
+      successes: [{ nodeId: 'a', result: { id: 'result-a', type: 'image', url: 'local', createdAt: 1 } }],
+    }).mockRejectedValueOnce(new Error('interrupted'))
+    for (const type of ['success', 'error']) {
+      mocks.toastPush.mockClear()
+      await runPlanWithToasts(planOf(['a']), { project: openProject(), placement })
+      expect(mocks.toastPush).toHaveBeenCalledOnce()
+      expect(mocks.toastPush.mock.calls[0][0]).toMatchObject({ type, onAction: placement.viewResults })
+    }
   })
 })

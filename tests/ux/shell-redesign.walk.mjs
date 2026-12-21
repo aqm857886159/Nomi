@@ -13,7 +13,7 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { clickOrFail, expect, expectAbsent, proveProbe, DEFAULT_TIMEOUT_MS, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { addCanvasNodeFromRail } from './_canvasRail.mjs'
-import { findCanvasBlankPoint } from './_canvasHit.mjs'
+import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import { walkAgentPersona } from './_agentPersonaWalk.mjs'
 import fs from 'node:fs'
@@ -301,6 +301,8 @@ try {
     // 生成框永远在外框控件之上（协调会话 10-10 验收规则）：适应视图后选中底行的节点，生成框与加节点条 / 缩放簇相交的地方，
     // 最顶层必须是生成框。相交面积为 0 不算过——那说明复现场景没了、断言空转。
     await canvasFitViewButton(win).click()
+    // 适应视图是动画：等视口停稳再选节点、再量（夜跑 2026-12-17 红在量得太早，面积 0/0）。
+    await waitForCanvasViewportSettled(win)
     await expect.poll(async () => win.evaluate(() => document.querySelectorAll('.generation-canvas-v2-node').length), { message: '画布上没有节点', timeout: DEFAULT_TIMEOUT_MS }).toBeGreaterThan(3)
     const lowNode = await win.evaluate(() => {
       const cards = [...document.querySelectorAll('.generation-canvas-v2-node')].map((el) => { const b = el.getBoundingClientRect(); return { id: el.getAttribute('data-node-id'), left: b.left, top: b.top } })
@@ -325,6 +327,7 @@ try {
       })
     }, { composerSel: composerSelector, docks: [CANVAS_ADD_BAR, CANVAS_ZOOM_BAR] })
     // 外框控件的裁剪按帧更新：若 fitView 留够了底部安全余量使默认位置未相交，先平移视口让生成框正压在加节点条上，拒绝断言空转。
+    await waitForCanvasViewportSettled(win)
     if ((await measureOverlaps()).every((o) => o.area === 0)) {
       const panForOverlap = await findCanvasBlankPoint(win)
       expect(panForOverlap, '找不到画布空白处，没法把生成框移到外框控件上方验证遮挡').not.toBeNull()
@@ -336,10 +339,21 @@ try {
       await win.mouse.down()
       await win.mouse.move(panForOverlap.x + dx, panForOverlap.y + dy, { steps: 10 })
       await win.mouse.up()
+      await waitForCanvasViewportSettled(win)
     }
-    await expect.poll(async () => (await measureOverlaps()).every((o) => o.area === 0 || o.inComposer), { message: `生成框与外框控件相交处最顶层始终不是生成框：${JSON.stringify(await measureOverlaps())}`, timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
-    const overlaps = await measureOverlaps()
-    expect(overlaps.some((o) => o.area > 0), `生成框没有和任何外框控件相交，断言空转：${JSON.stringify(overlaps)}`).toBe(true)
+    // 一次 poll 里同时要求：量到真实相交（面积 > 0 的外框控件至少一个）且这些相交处最顶层都是生成框。面积全为 0 不放行，红在「没量到」；
+    // 判据与后面的断言用同一份最后一次的样本，不再另量。
+    let overlaps = []
+    try {
+      await expect.poll(async () => {
+        overlaps = await measureOverlaps()
+        const hit = overlaps.filter((o) => o.area > 0)
+        return hit.length > 0 && hit.every((o) => o.inComposer)
+      }, { timeout: DEFAULT_TIMEOUT_MS }).toBe(true)
+    } catch (error) {
+      // 红在哪一步说清：面积全 0 = 没量到（断言空转）；量到了却不是生成框 = 遮挡真坏。样本是 poll 里最后一次量的。
+      throw new Error(`${overlaps.some((o) => o.area > 0) ? '生成框与外框控件相交处最顶层始终不是生成框' : '视口静止后没量到生成框与任何外框控件的相交面积（没量到，断言空转）'}：${JSON.stringify(overlaps)}`, { cause: error })
+    }
     for (const o of overlaps.filter((x) => x.area > 0)) expect(o.inComposer, `生成框与 ${o.sel} 相交处（${o.x},${o.y}）最顶层是 ${o.hit}，不是生成框`).toBe(true)
     await shoot(win, 'check-composer-over-docks')
     // 静止时不再每帧量：给两块外框控件的 getBoundingClientRect 装计数器，选中状态下静置 600ms 必须是 0 次；
@@ -886,7 +900,7 @@ try {
     // 抽屉「选中即收」：双击行标题的第一下就是选中，抽屉会让开、改名框出不来；走查改用行菜单的「重命名」（现役的另一条改名入口）。
     await newDoc.locator('[data-document-id]').first().click({ button: 'right' })
     await clickOrFail(win.locator('[data-creation-resource-menu="document"] [data-resource-action="rename"]'), '#22 右键 · 重命名文稿')
-    const docRename = docs.locator('input[aria-label="原稿标题"]').first()
+    const docRename = newDoc.getByRole('textbox', { name: uiText(locale, 'creationAi.documentList.renameAria'), exact: true })
     await docRename.fill('走查文稿')
     await docRename.press('Enter')
     await expect(newDoc, '#22 文稿改名没生效').toContainText('走查文稿', { timeout: stationTimeout() })

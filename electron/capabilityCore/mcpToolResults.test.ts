@@ -139,10 +139,11 @@ describe('nomi_read target=models 转述（交付1：只有 usable=true 说可�
     expect(outcome).toMatchObject({ usable: 0, nextActions: ['configure_api_key'] })
   })
 
-  it('空清单：明说没有已启用模型', () => {
-    const { text, outcome } = buildToolOutcome('nomi_read', { target: 'models' }, { models: [] })
+  it('空清单仍返回指纹，允许提议删除已经没有模型的连接', () => {
+    const fingerprint = 'models-abcdef123456'
+    const { text, outcome } = buildToolOutcome('nomi_read', { target: 'models' }, { models: [], fingerprint })
     expect(text).toContain('没有已启用的模型')
-    expect(outcome).toMatchObject({ kind: 'model_list', total: 0, usable: 0 })
+    expect(outcome).toMatchObject({ kind: 'model_list', total: 0, usable: 0, fingerprint })
   })
 })
 
@@ -475,7 +476,7 @@ describe('nomi_read / nomi_run_control：预算只报知道的数', () => {
 })
 
 describe('MCP domain recovery', () => {
-  it.each(['nomi_read', 'nomi_canvas_edit', 'nomi_timeline_edit', 'nomi_timeline_read', 'nomi_document_edit'])('never suggests a generation tool to %s', (tool) => {
+  it.each(['nomi_read', 'nomi_canvas_edit', 'nomi_timeline_edit', 'nomi_document_edit'])('never suggests a generation tool to %s', (tool) => {
     const invalid = validateToolArguments(tool, MCP_TOOL_RESOLVER.resolve(tool)!.runtimeInputSchema, { bogus: true })
     for (const locale of ['zh-CN', 'en'] as const) {
       const projected = buildToolErrorOutcome(tool, invalid, locale)

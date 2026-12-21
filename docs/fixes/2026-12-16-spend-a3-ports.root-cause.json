@@ -305,11 +305,11 @@
     }
   ],
   "door_reduction": {
-    "before": 39,
+    "before": 37,
     "after": 49,
-    "why_not": "对同一组符号取 scope_paths 内的门。新增 Run 准入类型、运行视图和认领、待批身份的读写引用。浏览器和认证用 claimAppTask，试模型还需按 scope 重读原单。另按派发与铸币五个符号全仓统计，35 扇减至 26 扇。"
+    "why_not": "对同一组符号取 scope_paths 内的门。新增 Run 准入类型、运行视图和认领、待批身份的读写引用。浏览器和认证用 claimAppTask，试模型还需按 scope 重读原单。另按派发与铸币五个符号全仓统计，主线 df2d8f92f 的 33 扇减至 26 扇。"
   },
-  "generality_proof": "三个付费入口都要认领并通过同一待批投影和版本检查才能进入单次 outbox，移除渲染层铸令牌通道。",
+  "generality_proof": "三个付费入口都要认领并通过同一待批投影和版本检查才能进入单次 outbox，渲染层无铸令牌通道。",
   "shared_boundaries": [
     {
       "path": "electron/productionRun/submissionIntent.ts",
@@ -404,13 +404,9 @@
       "electron/capabilityCore/modelOnboarding/tryModel.ts",
       "electron/integrationCertification/integrationSession.ts",
       "electron/integrationCertification/integrationSessionRuntimeInstall.ts",
-      "electron/integrationCertification/types.ts",
-      "electron/preload/runtimeBridge.ts",
-      "electron/tasks/taskIpcHandlers.ts",
-      "src/desktop/bridge.ts",
-      "src/workbench/api/taskApi.ts"
+      "electron/integrationCertification/types.ts"
     ],
-    "rationale": "删除死 IPC 和三处令牌授权。视频拆解由 PR2 处理。"
+    "rationale": "本次删除读图、模型试跑和接入认证的旧令牌授权。主线 5c9e65a44 已删除 grant-spend 的 IPC、preload 和渲染层入口，本次保留回归测试。视频拆解由 PR2 处理。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",

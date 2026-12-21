@@ -21,7 +21,6 @@
       "@earendil-works/pi-ai",
       "@earendil-works/pi-schema",
       "@xyflow/react",
-      "ai",
       "@mantine/core",
       "@anthropic-ai/sandbox-runtime",
       "use-stick-to-bottom",
@@ -66,30 +65,7 @@
       ]
     }
   },
-  "referenceConformanceDebt": [
-    {
-      "_comment": "参考实现逐层对照的**债**（R29 第二份必交物）。登记的是欠账不是豁免：每条绑一个到期日，到期不交门岗就红。清掉一条 = 从这里删一行并在框架条目上写 referenceConformance。id = 框架 id 或 capabilityInventory 里的包名。",
-      "id": "ai",
-      "doc": "docs/research/2026-10-07-vercel-ai-sdk-reference-implementation-conformance.md",
-      "due": "2026-12-31",
-      "plan": "docs/plan/2026-10-01-tech-stack-line-0.24.md",
-      "why": "Vercel AI SDK 是模型调用与流式转录那条线的底座，AI Elements demo 是它的参考实现。工具、转录渲染、控制流三层我们各写了一份宿主侧的版本，没有对照过它的分层。 2026-10-01 顺延：技术栈线推到 0.24，本笔跟 S5（AI SDK 主版本裁决），新到期日 2026-11-30，见 plan 字段。 2026-12-01 顺延：原定 2026-11-30 到期，因 S4（两台发动机收敛）尚未合入且当前聚焦 v0.25.0 体验收敛（Issue #1762），S5（AI SDK 主版本裁决）与 S6（@mantine/core / Tailwind 4 / AI Elements 评估）合并至 post-v0.25.0 窗口一并处理，新到期日 2026-12-31。"
-    },
-    {
-      "id": "@mantine/core",
-      "doc": "docs/research/2026-10-31-mantine-reference-implementation-conformance.md",
-      "due": "2026-12-31",
-      "plan": "docs/plan/2026-10-01-tech-stack-line-0.24.md",
-      "why": "组件层。排在最后是因为它离「重造框架能力」最远（我们的设计系统是 token-only 自持的，D2 意义上的护城河在别处），但扩展 API 与安全两层仍值得并排看一次，尤其是 Mantine 官方 demo 怎么处理受控/非受控与可访问性。 2026-10-01 顺延：技术栈线推到 0.24，本笔跟 S6（Tailwind 4 与 AI Elements 评估），新到期日 2026-12-31，见 plan 字段。"
-    },
-    {
-      "id": "mcp-server",
-      "doc": "docs/research/2026-12-12-mcp-server-reference-conformance.md",
-      "due": "2026-12-31",
-      "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
-      "why": "2026-10-05 已按 docs/plan/2026-10-05-mcp-official-sdk.md 接入 @modelcontextprotocol/server@2.3.0（Server / StdioServerTransport / NodeStreamableHTTPServerTransport / Elicitation / Server Instructions），但尚未把 9 层逐层对照表与 2.5.0 新能力（无状态 Streamable HTTP、SEP-2640 Skills）独立落盘对照，记账并在到期前收口。"
-    }
-  ],
+  "referenceConformanceDebt": [],
   "frameworks": [
     {
       "id": "whisper-cpp",
@@ -123,7 +99,12 @@
       "version": "1.10.0",
       "fourColumnTable": "docs/plan/2026-09-07-agent-runtime-rebuild.md",
       "historyContextConformance": "docs/research/2026-09-19-pi-history-read-side/prior-art.md",
-      "referenceConformance": {"doc": "docs/research/2026-10-01-pi-coding-agent-reference-conformance/report.md", "upstreamVersion": "1.7.0", "verifiedAt": "2026-11-28", "note": "逐层对照核在 1.7.0 上；2026-12-12 升到 1.10.0 时只做了 1.7.0→1.10.0 的上游差异审计（agent-core / schema / 工具与压缩源码零差异，仅 pi-ai 目录与重试规则有改动），九层逐层对照未在 1.10.0 上重跑，待下次复核后同改 verifiedAt 与 upstreamVersion。参考实现 = pi coding agent 1.7.0（Agent + SessionManager v3 + pi-schema + coding tools 含 Windows PowerShell + @google/genai@3.6.1 自定义 fetch）。九层全在、未裁剪；已同提交删掉 laneSupersededReads、TypeBox 工具校验双轨、BomTolerantExecutionEnv 与 6 参 adaptPiTool 胶水。"},
+      "referenceConformance": {
+        "doc": "docs/research/2026-12-17-pi-1-10-reference-conformance.md",
+        "upstreamVersion": "1.10.0",
+        "verifiedAt": "2026-12-17",
+        "note": "1.7.0 → 1.10.0 发布包 dist 下 JS 与类型声明逐文件对照。pi-agent-core、pi-schema、pi-telemetry 在此范围相同。pi-coding-agent 改变默认会话目录与分支摘要目标，pi-ai 更新重试、溢出识别与图像接口，pi-codemode 增加待接入命名空间查找，pi-mcp 增加无状态协议与订阅，pi-tui 更新按键和长文本渲染。只读会话用公开 inMemory，持久化显式指定项目目录。公开 runToolCall 不执行安全重放筛选，参数校验早于审批钩子，重启取消仍归宿主。九层按源码复核，未做全平台端到端复验。"
+      },
       "why": "2026-09-06 #546 架构评审：接入时只接了最底层的 agent loop，pi 已提供的会话持久化、有序转录、重试、价格与 steer/followUp 各被我们重写了一份，而且更差。这张表把那次评审的结论钉成机器判据。",
       "surface": {
         "why": "2026-09-07 真实事故：electron/agentLane/laneTools.mts 给所有 lane 工具硬写 executionMode:'sequential'，而 pi 的 AgentTool.executionMode 逐工具可选；同一个对象字面量里 replay 已经改成从 mutates 派生。四列表与逐层对照都看的是「层」，看不见「字段」，所以两份都没拦住。",
@@ -194,7 +175,7 @@
             "types": [
               {
                 "name": "AgentOptions",
-                "why": "pi 1.7.0 Agent 的完整运行装配面：初始状态、流式驱动、请求前注入、工具前后钩子、回合结束判停、steer/followUp 排队模式与身份头全在这张表上。",
+                "why": "pi 1.10.0 Agent 的完整运行装配面：初始状态、流式驱动、请求前注入、工具前后钩子、回合结束判停、steer/followUp 排队模式与身份头全在这张表上。",
                 "declaredIn": ["node_modules/@earendil-works/"],
                 "anchors": [
                   {
@@ -439,13 +420,24 @@
         {
           "id": "session-persistence",
           "provides": "SessionManager v3 owns append-only JSONL persistence, parentId branch trees, compaction/context_edit projection, and version migration; UI page caches never feed model context.",
-          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/session-manager.d.ts `export declare class SessionManager` / `buildSessionProjection` / `appendContextEdit`",
+          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/core/session-manager.d.ts `create / open / inMemory(cwd?, options?, entries?)` / `buildSessionProjection` / `appendContextEdit`",
           "scope": ["electron/agentLane/"],
           "forbidden": [
             {
+              "id": "private-session-constructor",
+              "pattern": "new\\s+SessionManager\\s*\\(",
+              "why": "构造器是私有实现。只读空会话和旧档投影用公开 inMemory，首次写入用 create，已落盘会话用 open。会话装配归属由 agent-lane.readonly-session-materialization 约束。"
+            },
+            {
               "id": "opt-out-of-session-store",
               "pattern": "SessionManager\\.inMemory\\(",
-              "why": "选 inMemory 就等于放弃 pi 的落盘与恢复语义，宿主必须自己补一套持久化——那套是 2026-09-06 评审里「更差的自研版本」的源头。"
+              "why": "可写会话若绕过项目持久化，重启后会丢失历史。",
+              "allow": [{
+                "file": "electron/agentLane/laneSession.mts",
+                "maxHits": 2,
+                "withinFunctions": ["openReadonlyV4InMemory", "createInMemorySession"],
+                "why": "只读打开旧 V4 历史和空预览须保留会话身份，且不能改写旧档或新建文件。"
+              }]
             },
             {
               "id": "private-session-snapshot-envelope",
@@ -457,7 +449,7 @@
         {
           "id": "retry-policy",
           "provides": "RetryPolicy + isRetryableAssistantError + retryDelayMs：模型请求的重试判定与指数退避，由 LANE_RETRY_POLICY 与 provider 重试驱动",
-          "evidence": "@earendil-works/pi-ai@1.7.0 dist/utils/retry.d.ts `RetryPolicy` / `retryDelayMs` / `isRetryableAssistantError`；pi-coding-agent@1.7.0 dist/core/compaction/compaction.d.ts:107 `completeSummarization(..., retry?: RetryPolicy)`",
+          "evidence": "@earendil-works/pi-ai@1.10.0 dist/utils/retry.d.ts `RetryPolicy` / `retryDelayMs` / `isRetryableAssistantError`；pi-coding-agent@1.10.0 dist/core/compaction/compaction.d.ts:107 `completeSummarization(..., retry?: RetryPolicy)`",
           "scope": ["electron/agentLane/"],
           "forbidden": [
             {
@@ -475,7 +467,7 @@
         {
           "id": "context-compaction",
           "provides": "自动压缩 compaction（reserveTokens / keepRecentTokens）+ appendContextEdit：超阈值时用 prepareCompaction + compact 摘要旧消息、保留尾巴、落可回放条目；重复读经 appendContextEdit 原生替换模型投影",
-          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/compaction/compaction.d.ts:55 `estimateProjectedContextTokens` / :59 `shouldCompact` / :135 `prepareCompaction` / :144 `compact`；我们的唯一设置入口 electron/agentLane/laneContextBudget.mts `laneCompactionSettings`",
+          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/core/compaction/compaction.d.ts:55 `estimateProjectedContextTokens` / :59 `shouldCompact` / :135 `prepareCompaction` / :144 `compact`；我们的唯一设置入口 electron/agentLane/laneContextBudget.mts `laneCompactionSettings`",
           "scope": ["electron/agentLane/"],
           "forbidden": [
             {
@@ -493,7 +485,7 @@
         {
           "id": "steering",
           "provides": "Agent.steer() / followUp()：把用户的新指令按流式状态排进当前回合或下一回合",
-          "evidence": "@earendil-works/pi-agent-core@1.7.0 dist/agent.d.ts:97 `steer(message)` / :99 `followUp(message)`",
+          "evidence": "@earendil-works/pi-agent-core@1.10.0 dist/agent.d.ts:97 `steer(message)` / :99 `followUp(message)`",
           "scope": ["electron/agentLane/"],
           "forbidden": [
             {
@@ -511,7 +503,7 @@
         {
           "id": "resource-loading",
           "provides": "DefaultResourceLoader & loadSkillsFromDir：扩展 / skills / prompts / themes / AGENTS 文件的发现、加载与系统提示词装配",
-          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/core/resource-loader.d.ts `DefaultResourceLoader`；dist/core/skills.d.ts `loadSkillsFromDir`",
+          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/core/resource-loader.d.ts `DefaultResourceLoader`；dist/core/skills.d.ts `loadSkillsFromDir`",
           "scope": ["electron/agentLane/"],
           "forbidden": [
             {
@@ -534,7 +526,7 @@
         {
           "id": "ordered-transcript",
           "provides": "Agent.subscribe + SessionManager branch entries own ordered runtime and persisted transcript state; projectLaneSnapshot reduces neutral LaneSnapshot without re-ordering.",
-          "evidence": "@earendil-works/pi-agent-core@1.7.0 dist/agent.d.ts:83 `subscribe`；@earendil-works/pi-coding-agent@1.7.0 dist/core/session-manager.d.ts `getBranch`",
+          "evidence": "@earendil-works/pi-agent-core@1.10.0 dist/agent.d.ts:83 `subscribe`；@earendil-works/pi-coding-agent@1.10.0 dist/core/session-manager.d.ts `getBranch`",
           "scope": ["electron/agentLane/", "electron/shared/agentLane/"],
           "forbidden": [
             {
@@ -547,7 +539,7 @@
         {
           "id": "coding-tools",
           "provides": "pi 自带 8 个 coding 工具定义（read/grep/find/ls/edit/write/bash 及 Windows powershell）与它们的 operations 插槽、BashSpawnHook、输出截断、promptSnippet/promptGuidelines。工具的执行、schema、渲染全部由 pi 提供；宿主只出范围、沙箱、审批三样策略。",
-          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/index.d.ts `createBashToolDefinition / createPowerShellToolDefinition / createReadToolDefinition / createEditToolDefinition / createWriteToolDefinition / createGrepToolDefinition / createFindToolDefinition / createLsToolDefinition`",
+          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/index.d.ts `createBashToolDefinition / createPowerShellToolDefinition / createReadToolDefinition / createEditToolDefinition / createWriteToolDefinition / createGrepToolDefinition / createFindToolDefinition / createLsToolDefinition`",
           "scope": [
             "electron/agentLane/"
           ],
@@ -567,7 +559,7 @@
         {
           "id": "skill-prompt-format",
           "provides": "pi 出 formatSkillsForPrompt：把技能列表渲染成 Agent Skills 标准的 <available_skills> 段（XML 转义、disableModelInvocation 过滤、相对路径解析说明与 read 取正文指令）。",
-          "evidence": "@earendil-works/pi-coding-agent@1.7.0 dist/index.d.ts `export { formatSkillsForPrompt, … }`；dist/core/skills.d.ts `formatSkillsForPrompt`",
+          "evidence": "@earendil-works/pi-coding-agent@1.10.0 dist/index.d.ts `export { formatSkillsForPrompt, … }`；dist/core/skills.d.ts `formatSkillsForPrompt`",
           "scope": [
             "electron/agentLane/"
           ],
@@ -1572,6 +1564,22 @@
       ],
       "version": "2.3.0",
       "fourColumnTable": "docs/plan/2026-10-05-mcp-official-sdk.md",
+      "referenceConformance": {
+        "doc": "docs/research/2026-12-12-mcp-server-reference-conformance.md",
+        "verifiedAt": "2026-12-17",
+        "upstreamVersion": "2.3.0",
+        "layers": [
+          "工具",
+          "会话",
+          "上下文",
+          "模型与花费",
+          "控制流",
+          "扩展 API",
+          "观测与测试",
+          "安全"
+        ],
+        "note": "参考实现 = @modelcontextprotocol/server@2.3.0（Server / McpServer / StdioServerTransport / createMcpHandler / serveStdio / fromJsonSchema / validateHostHeader）+ @modelcontextprotocol/node@2.1.1（NodeStreamableHTTPServerTransport / localhostHostValidation / localhostOriginValidation）+ @modelcontextprotocol/client@2.3.0。九层裁掉「转录渲染」（服务端 SDK 只定义协议消息与结果契约，不负责 UI/终端转录渲染；MCP App HTML widget 归「扩展 API」与「上下文」资源）；「模型与花费」聚焦服务端采样、elicitation 与付费授权边界。另单节实核 2.3.0 已内含 2026-07-28 无状态 Streamable HTTP 而 SEP-2640 Skills 为 2.4.0 新增、OTel/outputSchema 自动序列化为 2.5.0 新增，并检出 12 类「没想到」缺口绑定后续阶段前置门。"
+      },
       "why": "2026-10-05 MCP 协议重做（docs/plan/2026-10-05-mcp-official-sdk.md）：协议握手、版本协商、JSON-RPC 路由/分帧、StdioServerTransport / StreamableHTTPServerTransport、Server Instructions 与 Elicitation 均归官方 TypeScript SDK（@modelcontextprotocol/server@2.3.0）；Skills (SEP-2640) 等 2.5.0+ 新能力记入升级债与 prior-art-candidates.json。Nomi 只写工具目录投影、审批闸与领域投影，禁止在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧；除边界正则外，跨文件底层协议导出限制以 TS 边界与 mcpProtocol.ts 唯一宿主为准。",
       "capabilities": [
         {
@@ -1584,8 +1592,9 @@
           "forbidden": [
             {
               "id": "raw-custom-jsonrpc-framing",
-              "pattern": "(?:Content-Length:|createInterface\\([^)]*stdin|mcpStdioLine|mcpArgValidation|mcpRequestRegistry|JSON\\.stringify\\(\\{\\s*jsonrpc)",
-              "why": "在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧、Content-Length 解析或自研请求账本，会绕过 SDK Server / Transport 的版本协商、取消传播与读缓冲上限。"
+              "pattern": "(?:Content-Length:|createInterface\\([^)]*stdin|mcpStdioLine|mcpArgValidation|mcpRequestRegistry|JSON\\.stringify\\(\\{\\s*jsonrpc|\\bjsonrpc\\s*:\\s*['\"]2\\.0['\"])",
+              "capacityFile": "scripts/mcp-jsonrpc-literal-cap.json",
+              "why": "在官方 SDK 之外手写原始 JSON-RPC 分帧、Content-Length 解析、自研请求账本或新增 jsonrpc: '2.0' 字面量，会绕过 SDK Server / Transport 的版本协商、取消传播与读缓冲上限。存量 17 处生产字面量受 scripts/mcp-jsonrpc-literal-cap.json 容量上限严格只减不增约束。"
             },
             {
               "id": "hand-rolled-jsonrpc-method-dispatch",
@@ -1626,6 +1635,121 @@
               "id": "custom-mcp-elicitation-method",
               "pattern": "sendServerRequest\\(\\s*['\"](?!elicitation/create)[^'\"]+['\"]",
               "why": "服务端向客户端发起确认或表单交互必须走官方 elicitation/create（form / url 模式），自造私有服务端请求会导致标准 MCP 客户端静默拒收。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mantine",
+      "packages": [
+        "@mantine/core"
+      ],
+      "version": "8.3.18",
+      "fourColumnTable": "docs/research/2026-10-31-mantine-reference-implementation-conformance.md",
+      "why": "渲染层 UI 原语与组件基础设施（8.3.18，配套 @mantine/hooks / @mantine/modals / @mantine/notifications 同版）：Mantine 提供主题变量合并、Modal/Drawer 焦点陷阱与 Portal、Combobox 状态机、Notifications 全局队列与通用 hooks；Nomi 在此之上做 token-only 语义收口与桌面级快捷键/层序隔离，禁止再长第二套配色控制器、第二套下拉状态机、第二套通用 hooks、第二套焦点管理或第二套命令式弹窗/通知容器。",
+      "referenceConformance": {
+        "doc": "docs/research/2026-10-31-mantine-reference-implementation-conformance.md",
+        "verifiedAt": "2026-12-17",
+        "upstreamVersion": "8.3.18",
+        "layers": [
+          "转录渲染",
+          "上下文",
+          "控制流",
+          "扩展 API",
+          "观测与测试",
+          "安全"
+        ],
+        "note": "参考实现 = @mantine/core@8.3.18（配套 @mantine/hooks / @mantine/modals / @mantine/notifications 8.3.18）源码、类型声明与 Mantine v8 官方文档。九层裁剪「工具」「会话」「模型与花费」三层（UI 组件库不承担模型工具执行、持久化会话或花钱审批授权）。实测发现 1 条「没想到」缺口：ShellRail 非模态 Drawer 继承了 ModalBaseContent 的 role=\"dialog\" + aria-modal=\"true\" 且内层无 accessible name（已入前置门清单）。"
+      },
+      "capabilities": [
+        {
+          "id": "scheme",
+          "provides": "MantineProvider 通过 forceColorScheme 与 useProviderColorScheme 驱动文档根节点的 data-mantine-color-scheme。",
+          "evidence": "node_modules/@mantine/core/esm/core/MantineProvider/use-mantine-color-scheme/use-provider-color-scheme.mjs:18-49",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "forced-scheme",
+              "pattern": "\\b(?:useMantineColorScheme|localStorageColorSchemeManager)\\s*\\(",
+              "why": "另接 Mantine 自己的配色读写 hook 或 localStorage 管理器会与 Nomi 的「天黑自动暗」定时策略及导演台暗锁（NomiColorSchemeProvider）打架。"
+            }
+          ]
+        },
+        {
+          "id": "selection",
+          "provides": "useCombobox 管理下拉展开态、键盘高亮索引与选项选择状态。",
+          "evidence": "node_modules/@mantine/core/esm/components/Combobox/use-combobox/use-combobox.mjs:18-48",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "local-combobox",
+              "pattern": "\\b(?:function\\s+useCombobox\\b|(?:const|let|var)\\s+useCombobox\\s*=)",
+              "why": "在渲染层重定义同名 useCombobox 状态机会把下拉展开、键盘导航与选择面板拆成两份。"
+            }
+          ]
+        },
+        {
+          "id": "hooks",
+          "provides": "@mantine/hooks 提供事件监听清理（useWindowEvent）、可取消防抖（useDebouncedCallback）与编辑历史游标（useStateHistory）。",
+          "evidence": "node_modules/@mantine/hooks/esm/use-debounced-callback/use-debounced-callback.mjs:63-85; node_modules/@mantine/hooks/esm/use-window-event/use-window-event.mjs:4-7; node_modules/@mantine/hooks/esm/use-state-history/use-state-history.mjs:4-37",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "local-hooks",
+              "pattern": "\\b(?:function\\s+|(?:const|let|var)\\s+)(?:useDebouncedCallback|useWindowEvent|useStateHistory)\\b",
+              "why": "自写同名通用 hook 会丢掉框架共用的清理、取消与历史边界语义。"
+            }
+          ]
+        },
+        {
+          "id": "modal-focus",
+          "provides": "ModalBaseContent 与 useModal 统一负责模态弹窗的 FocusTrap 捕获与关闭后焦点返回。",
+          "evidence": "node_modules/@mantine/core/esm/components/ModalBase/ModalBaseContent.mjs:34-49; node_modules/@mantine/core/esm/components/ModalBase/use-modal.mjs:20-30",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "local-focus",
+              "pattern": "\\b(?:function\\s+|(?:const|let|var)\\s+)(?:useFocusTrap|useFocusReturn)\\b",
+              "why": "在组件层再造本地焦点陷阱或焦点返回管理器，会在桌面弹窗叠层时抢走或弄丢焦点。"
+            }
+          ]
+        },
+        {
+          "id": "confirm",
+          "provides": "ModalsProvider 提供命令式确认流（openConfirmModal）；Nomi 已由唯一 confirmDialogStore + DesignModal 承接全仓确认契约。",
+          "evidence": "node_modules/@mantine/modals/esm/ModalsProvider.mjs:75-85",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "second-confirm",
+              "pattern": "\\b(?:modals\\s*\\.\\s*openConfirmModal|openConfirmModal)\\s*\\(",
+              "why": "直接调用 Mantine 命令式确认流会绕开 Nomi 的挂载前请求队列、三态返回契约与模态输入层拦截（useModalInputLayer）。"
+            }
+          ]
+        },
+        {
+          "id": "feedback",
+          "provides": "Notifications 通过默认 notificationsStore 与全局队列渲染桌面通知；Nomi 的 occurrence 去重与 validWhile 撤回全部收口在单一 store 上。",
+          "evidence": "node_modules/@mantine/notifications/esm/notifications.store.mjs:21-38",
+          "scope": [
+            "src/"
+          ],
+          "forbidden": [
+            {
+              "id": "second-store",
+              "pattern": "\\bcreateNotificationsStore\\s*\\(",
+              "why": "另建第二个通知 store 会绕开全仓唯一的右上角容器、限流（limit=2）与 occurrence 去重/失效撤回机制。"
             }
           ]
         }

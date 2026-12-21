@@ -17,7 +17,7 @@ export type ProductionRunTone = 'working' | 'attention' | 'danger' | 'success' |
 /** 门类：决定文案与「在哪决定」。方向/样片/形象检查点不花钱，预算/导出才是钱与不可逆。 */
 export type ProductionGateKind = 'direction' | 'sample' | 'shot' | 'checkpoint' | 'contract' | 'export' | 'stage'
 /** 决定的家：origin=发起端（CLI）主决策、Nomi 只指路兜底；nomi=用户自主发起，门在 Nomi 是主路径。 */
-export type ProductionDecisionHome = 'origin' | 'nomi'
+type ProductionDecisionHome = 'origin' | 'nomi'
 
 /** gateId/scope → 门类（gateId 前缀是 driver 侧的既有约定，scope 兜底）。 */
 export function gateKindOf(gate: { gateId: string; scope: string }): ProductionGateKind {
@@ -32,7 +32,7 @@ export function gateKindOf(gate: { gateId: string; scope: string }): ProductionG
 }
 export type ProductionRunPrimaryAction = 'open-stage' | 'open-gate' | 'review-script' | 'review-storyboard' | 'reconcile' | 'release-unknown' | 'retry-retrieval' | 'review-rough-cut' | 'open-export' | 'resume-run' | null
 /** A4 情境控制（§1.5 L2：进行中才出现，不占常驻预算）。 */
-export type ProductionRunControl = 'pause' | 'cancel'
+type ProductionRunControl = 'pause' | 'cancel'
 
 export type ProductionRunView = {
   /**
@@ -107,7 +107,8 @@ export function productionRunStatusGroup(status: ProductionRunStatus): TaskCente
  * 生成计划还是 Agent 手里的草稿（没摆出报价卡），或者用户已经丢掉了这份计划——两种情况下 Run 状态都停在
  * `draft`，但什么都没在跑、也没有任何东西在等用户：它们不是任务。此前它们各占一行「等待开始」，
  * 跟真正在跑的那张卡并排，看上去就是同一次制作重复了三遍（2026-09-25 用户截图）。
- * 草稿本身仍在画布上（占位节点）和 Agent 面板里；摆出报价卡的那一刻它才进任务面板。
+ * 草稿本身仍在画布上（占位节点）和 Agent 面板里；摆出报价卡、真在等用户的那一刻它才进任务面板
+ * （「直接生成」档代答 / 交给画布的那一段不算，判据在主进程 `draftHiddenFromTasks`）。
  */
 export function isProductionRunTask(run: Pick<ProductionRunSummary, 'generationPlan'>): boolean {
   const plan = run.generationPlan

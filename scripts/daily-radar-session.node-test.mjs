@@ -14,6 +14,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
 import { RADARS, communityQrLinesOrWhy, fetchNightlyWalk, localDate, nightlyWalkLine, radarStateFile, runDailyRadar, runSession, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
+import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
 import { buildIntakeReport } from './lib/intake-radar/aggregate.mjs'
 import { writeInbox } from './lib/intake-radar/inbox.mjs'
 import { renderTerminalSummary } from './lib/intake-radar/render.mjs'
@@ -551,7 +552,7 @@ describe('模型文档漂移（第三个雷达）', () => {
 const NIGHT_NOW = new Date('2026-11-16T01:00:00Z')
 const nightBody = (head = '## 【夜跑整体红】：失败率 32.5% > 20%\n\n') => `<!-- nightly-report:start -->\n${head}本夜：[run 555](https://github.com/o/r/actions/runs/555)；SHA 556bc33880528c20535665899d8d1fae399b5f97；2026-11-15T12:34:57.404Z\nNightly walkthroughs: 212/403 passed; 102 failed; 4 skipped.\n应跑 403，实收有效 318；绿 212，跳过 4，缺失 85。\n<!-- nightly-report:end -->`
 const redLine = (walk, red, green) => `- tests/ux/${walk}.walk.mjs：首次观测红、基线未知；FAIL x；[日志 a.log][logs-1-1]；首红 SHA ${red} / [run 1][run-1] / 2026-11-14T12:00:00.000Z；上次绿 SHA ${green}；建议主人：协调分诊`
-const redComment = (createdAt, ...lines) => ({ createdAt, body: `新增红项（首次观测点，不声明致因提交）：\n${lines.join('\n')}\n\n[run-1]: https://x` })
+const redComment = (createdAt, ...lines) => ({ createdAt, body: `新增红项（首次观测点，不声明致因提交）：\n${lines.join('\n')}\n\n[run-1]: https://x\n\n${nightlyCommentMark('f'.repeat(64))}` })
 const fakeGh = (number, issue) => (args) => (args[1] === 'list' ? JSON.stringify([{ number, title: '【夜跑整体红】夜跑走查失败' }]) : JSON.stringify(issue))
 
 describe('夜跑走查', () => {
@@ -630,6 +631,44 @@ describe('夜跑走查', () => {
     const retry = await runDailyRadar({ root: '/x', now: LATER, run: okRun(), hasSkill: allSkills, state: failed.state, fetchNightly: ok })
     assert.equal(calls, 2)
     assert.match(retry.text, /夜跑摘要行/)
+  })
+})
+
+describe('夜跑走查：只认机器写的评论（带隐藏标记），人写的评论提到「新增红项」不算', () => {
+  // 两条都是 #1121 上的原文。旧案：12-15 18:29 人写的说明评论引用了「新增红项」、没有「首红 SHA」，开场雷达整段报「对不上」。
+  const human = { createdAt: '2026-12-15T18:29:04Z', body: '说明：上面 12-15 18:17 那条「新增红项」（评论 7745196033，性能场景 74 条）来自 PR #1986 分支上的手动试跑，不是 main 的红项，不算新转红。原因：有个老量具在干净检出里重建 electron 时把 dist 的构建戳抹掉了，后面真 Electron 场景全被「构建产物比源码旧」拒跑；已在 #1986 修掉。#1986 同时改成只有 main 上的定时夜跑才写这张问题单，分支试跑只写本次 run 的汇总。原评论不删。' }
+  // 正例：12-16 15:45 机器评论（夜跑汇总写的，末尾带标记），2 条新红。
+  const machine = { createdAt: '2026-12-16T15:45:40Z', body: [
+    '新增红项（首次观测点，不声明致因提交）：',
+    '- tests/ux/agent-errorbar-failure-table.walk.mjs：首次观测红、基线未知；AssertionError [ERR_ASSERTION]: --out 要仓库外的绝对路径；[日志 agent-errorbar-failure-table.walk.mjs.log][logs-49820308325-1]；首红 SHA ed8abd762da97731cc78af56697c3fe50304bbb3 / [run 49820308325][run-49820308325] / 2026-12-16T15:45:34.384Z；上次绿 SHA unknown；建议主人：协调分诊',
+    '- tests/ux/generation-lock-exit-late-resend.walk.mjs：首次观测红、基线未知；ExpectError: expect(received).toBe(expected) // Object.is equality；[日志 generation-lock-exit-late-resend.walk.mjs.log][logs-49820308325-1]；首红 SHA ed8abd762da97731cc78af56697c3fe50304bbb3 / [run 49820308325][run-49820308325] / 2026-12-16T15:45:34.384Z；上次绿 SHA 13f1457a322d6ec7087103b36a70a3dc113f4e36；建议主人：协调分诊',
+    '',
+    '[logs-49820308325-1]: https://github.com/aqm857886159/Nomi/actions/runs/49820308325#artifacts',
+    '[run-49820308325]: https://github.com/aqm857886159/Nomi/actions/runs/49820308325',
+    '',
+    '<!-- nightly-notification:7934b4e9af452d2633ca96a360e8d32a4db08557b209788003ed60cfb1d8b4bd -->',
+  ].join('\n') }
+  const now = new Date('2026-12-17T01:00:00Z')
+
+  test('旧案：人写的说明评论引用「新增红项」，不再把整段弄成「对不上」；同窗口的机器评论照样读出 2 条新红', () => {
+    const got = nightlyWalkLine({ number: 1121, body: nightBody(), comments: [human, machine], now })
+    assert.equal(got.ok, true, got.why)
+    assert.match(got.text, /最近 3 晚新转红 2 条/)
+    assert.match(got.text, /- tests\/ux\/agent-errorbar-failure-table\.walk\.mjs · ed8abd762 · 未知/)
+    assert.match(got.text, /- tests\/ux\/generation-lock-exit-late-resend\.walk\.mjs · ed8abd762 · 13f1457a3/)
+  })
+
+  test('只有人写评论：是「0 条」，不是「读不懂」', () => {
+    const got = nightlyWalkLine({ number: 1121, body: nightBody(), comments: [human], now })
+    assert.equal(got.ok, true, got.why)
+    assert.match(got.text, /最近 3 晚新转红：0 条/)
+  })
+
+  test('带标记但读不出的机器评论照旧报「读不懂」，不说成「没有新红」', () => {
+    const broken = { createdAt: '2026-12-16T15:45:40Z', body: `新增红项（首次观测点，不声明致因提交）：\n- 乱了：没有约定的字段\n\n${nightlyCommentMark('a'.repeat(64))}` }
+    const got = nightlyWalkLine({ number: 1121, body: nightBody(), comments: [human, broken], now })
+    assert.equal(got.ok, false)
+    assert.match(got.why, /对不上/)
   })
 })
 

@@ -37,10 +37,10 @@ import type {
 
 export type {
   BrowserAssetCaptureRequest,
-  BrowserAssetPopoverDockMode,
+  
   BrowserAssetPromptCaptureRequest,
-  BrowserAssetPromptCaptureRect,
-  BrowserAssetPromptReference,
+  
+  
   BrowserAssetRemoteImportInput,
 } from './browserAssetPopoverTypes'
 

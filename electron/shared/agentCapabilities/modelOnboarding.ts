@@ -16,6 +16,7 @@
  */
 import { z } from "zod";
 
+import { hasUnsafeRemovalCharacters } from "../contracts/providerRemovalConfirm";
 import type { CapabilityContract } from "./capabilityContract";
 
 /** 一张声明卡最大 512KB（与旧 `proposal.adapterDraft` 同一上限，传输层用字符串承载）。 */
@@ -123,13 +124,29 @@ export const modelTryInputSchema = z.object({
     .describe("Declared keys only, with string, number or boolean values."),
 }).strict();
 
-export const modelRemoveInputSchema = z.object({
-  vendorKey: vendorKeyField,
-  modelKeys: z.array(z.string().trim().min(1).max(160)).min(1).max(200).optional()
-    .describe("Exact IDs. Omit to delete connection and saved key."),
-  ifUnchanged: z.string().trim().min(1).max(200)
-    .describe("Fingerprint from nomi_read. Changes block deletion."),
-}).strict();
+const ifUnchangedField = z.string().trim().min(1).max(200)
+  .describe("fingerprint.");
+
+// Check raw IDs before trim can turn a tab or newline into a different, valid ID.
+// MCP parses the flattened verb before dispatch, so both boundaries need this rule.
+const removalId = (field: z.ZodString) => z.preprocess(
+  value => typeof value === "string" && hasUnsafeRemovalCharacters(value) ? undefined : value,
+  field,
+);
+const removalVendorKey = removalId(vendorKeyField).describe("vendor.");
+export const MODEL_REMOVE_TARGET_FIELDS = {
+  models: z.object({
+    vendorKey: removalVendorKey,
+    modelKeys: z.array(removalId(z.string().trim().min(1).max(160))).min(1).max(200).describe("modelId[]"),
+    ifUnchanged: ifUnchangedField,
+  }).strict(),
+  connection: z.object({ vendorKey: removalVendorKey, ifUnchanged: ifUnchangedField }).strict(),
+} as const;
+
+export const modelRemoveInputSchema = z.discriminatedUnion("target", [
+  MODEL_REMOVE_TARGET_FIELDS.models.extend({ target: z.literal("models") }),
+  MODEL_REMOVE_TARGET_FIELDS.connection.extend({ target: z.literal("connection") }),
+]);
 
 export type ModelSetupInput = z.infer<typeof modelSetupInputSchema>;
 export type ModelTryInput = z.infer<typeof modelTryInputSchema>;

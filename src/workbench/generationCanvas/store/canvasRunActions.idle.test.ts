@@ -12,7 +12,7 @@ function fixture(queued = false) {
   let state = {
     persistRevision: 0,
     nodes: [{ id: 'node', kind: 'video', status: queued ? 'queued' : 'running',
-      progress: { runId: 'run-1', phase: 'generating', updatedAt: 1 },
+      progress: { runId: 'run-1', heartbeat: { phase: 'generating' as const, updatedAt: 1 }, updatedAt: 1 },
       runs: [{ id: 'run-1', status: queued ? 'queued' : 'running', startedAt: 1, updatedAt: 1 }] } as GenerationCanvasNode],
   } as GenerationCanvasState
   let dirtySignals = 0
@@ -36,7 +36,7 @@ describe('progress persistence boundary across every direct door', () => {
     describe(door, () => {
       it.each(matrix.events)('$name dirty=$dirty', ({ patch, dirty, queued }) => {
         const f = fixture(queued)
-        f.actions.setNodeProgress('node', { runId: 'run-1', phase: 'generating', ...patch } as NodeProgressInput)
+        f.actions.setNodeProgress('node', { runId: 'run-1', ...patch } as NodeProgressInput)
         expect(f.dirtySignals()).toBe(dirty ? 1 : 0)
         expect(f.read().nodes[0].progress).toMatchObject(patch)
       })
@@ -44,15 +44,15 @@ describe('progress persistence boundary across every direct door', () => {
   }
   it('30 seconds of pure percent ticks produce zero autosave dirty signals', () => {
     const f = fixture()
-    for (let second = 0; second < 30; second++) f.actions.setNodeProgress('node', { runId: 'run-1', phase: 'generating', percent: second, updatedAt: second + 2 })
-    expect(f.read().nodes[0].progress?.percent).toBe(29)
+    for (let second = 0; second < 30; second++) f.actions.setNodeProgress('node', { runId: 'run-1', updatedAt: second + 2, report: { percent: second } })
+    expect(f.read().nodes[0].progress?.report?.percent).toBe(29)
     expect(f.dirtySignals()).toBe(0)
   })
   it('persists taskId once and retains it after serialization, then still persists terminal states', () => {
     const f = fixture()
     f.actions.setNodeProgress('node', { runId: 'run-1', taskId: 'provider-1', taskKind: 'video' })
     expect(f.dirtySignals()).toBe(1)
-    for (let percent = 0; percent < 10; percent++) f.actions.setNodeProgress('node', { runId: 'run-1', taskId: 'provider-1', taskKind: 'video', percent })
+    for (let percent = 0; percent < 10; percent++) f.actions.setNodeProgress('node', { runId: 'run-1', taskId: 'provider-1', taskKind: 'video', report: { percent } })
     expect(f.dirtySignals()).toBe(1)
     expect(JSON.parse(JSON.stringify(f.read())).nodes[0].runs[0].taskId).toBe('provider-1')
     f.actions.setNodeProgress('node', { runId: 'run-1', taskId: 'provider-2', taskKind: 'video' })

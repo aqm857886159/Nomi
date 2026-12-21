@@ -2,17 +2,21 @@
 //
 // 文稿来源的分镜方案只有一个家：渲染层项目记录里的 `storyboardDesign`（和用户手建的那种同一份）。
 // 主进程是**唯一铸方案 id 的地方**（方案 id = 草稿 id），所有文稿方案的落盘、补镜、呈现与批量改镜都在本模块收口。
+import { z } from 'zod';
 import { BoundedCache } from '../shared/boundedCache';
+import { generationResolveInputSchema } from '../shared/agentCapabilities/generation';
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext';
 import { generationTaskReference } from '../shared/agentCapabilities/taskReference';
-import { GENERATE_USER_DECISION_KEY, type GenerateUserDecision } from '../shared/agentLane/generateUserDecision';
+import { GENERATE_USER_DECISION_KEY, generateUserDecisionOfRunOutcome, type StoryboardPresentResult } from '../shared/agentLane/generateUserDecision';
+import type { GenerationProblemInput } from '../shared/generationProblem';
+import { PLAN_ISSUE_CODES, type ResolveBlocker } from '../shared/videoCapabilities/planResolver';
 import type { PlanAnchor, PlanShot, StoryboardPlan } from '../shared/storyboard/storyboardPlan';
 import { appendStoryboardSubjects, type AppendedStoryboardSubject } from '../shared/storyboard/storyboardSubjectIdentity';
 import { storyboardReferenceSlot, storyboardSubjectFromCandidate } from '../shared/storyboard/storyboardSubjectAdapter';
 import { GenerationOperationNotFoundError } from '../productionRun/productionRunErrors';
 import type { PlanCandidate } from './executionContract';
 import type { GenerationOperationDraftShot } from './mcpGenerationMultiShot';
-import { refuseArgument } from './transportFailure';
+import { refuseArgument, refuseGeneration } from './transportFailure';
 
 type RequestRenderer = (op: string, payload: unknown, timeoutMs: number) => Promise<unknown>;
 type SourceDocument = Readonly<{ documentId: string; revision: number; contentHash: string }>;
@@ -28,7 +32,7 @@ const REMEMBERED_REQUESTS = 64;
  * Creation adapter only: execution remains owned by the original renderer runner.
  * 方案名取**模型自己写的标题**（第一个非锚镜头的 `title`）；模型一个标题都没给时才退回提示词首行。
  */
-export function storyboardPlanFromDraftSubjects(
+function storyboardPlanFromDraftSubjects(
   subjects: readonly GenerationOperationDraftShot[],
   projectId: string,
   resolveUrl?: ResolveUrl,
@@ -44,7 +48,7 @@ export function storyboardPlanFromDraftSubjects(
 }
 
 /** 已准入的草稿主体 → 编辑器契约的主体（参考图换成可预览的地址）。首建与补镜头共用这一处。 */
-export function storyboardSubjectsFromDrafts(
+function storyboardSubjectsFromDrafts(
   subjects: readonly GenerationOperationDraftShot[],
   projectId: string,
   resolveUrl?: ResolveUrl,
@@ -67,7 +71,7 @@ export type StoryboardSavedFact = Readonly<{
   addShots: string;
 }>;
 
-export function storyboardSavedFact(designId: string, plan: StoryboardPlan, opened: boolean): StoryboardSavedFact {
+function storyboardSavedFact(designId: string, plan: StoryboardPlan, opened: boolean): StoryboardSavedFact {
   return {
     designId,
     title: plan.title,
@@ -110,7 +114,7 @@ export type StoryboardExtendedFact = Readonly<{
   addShots: string;
 }>;
 
-export async function extendStoryboardDesign(
+async function extendStoryboardDesign(
   request: RequestRenderer,
   input: { projectId: string; documentId: string; designId: string; subjects: ReadonlyArray<PlanAnchor | PlanShot> },
 ): Promise<StoryboardExtendedFact> {
@@ -123,7 +127,7 @@ export async function extendStoryboardDesign(
   return { designId: input.designId, added: reply.added as AppendedStoryboardSubject[], addShots: addShotsGuidance(input.designId) };
 }
 
-export async function upsertStoryboardDesign(
+async function upsertStoryboardDesign(
   request: RequestRenderer,
   input: { projectId: string; documentId: string; designId: string; plan: StoryboardPlan; initiator: 'user' | 'agent' },
 ): Promise<void> {
@@ -133,10 +137,78 @@ export async function upsertStoryboardDesign(
   if (!reply || reply.status !== 'saved' || reply.designId !== input.designId) throw new Error('storyboard_design_save_rejected');
 }
 
-function storyboardUserDecision(value: unknown): GenerateUserDecision | undefined {
-  if (value === 'started') return { outcome: 'approved' };
-  if (value === 'declined') return { outcome: 'declined' };
-  return undefined;
+// 未填时长的分镜以 0 秒参与解析，合并建议也可能合计为 0 秒。
+const { id: identifier, durationSec: seconds } = generationResolveInputSchema.shape.shots.element.shape;
+const positiveSeconds = seconds.positive();
+const proposalFacts = { modelLabel: identifier, modeLabel: z.string(), durationMax: positiveSeconds };
+const blockerSchema: z.ZodType<ResolveBlocker> = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('split'), proposal: z.object({
+    ...proposalFacts, shotId: identifier, durationSec: positiveSeconds, suggestFirstLast: z.boolean(),
+    pieces: z.array(z.object({ durationSec: positiveSeconds })).min(2),
+  }) }),
+  z.object({ kind: z.literal('merge'), proposal: z.object({
+    ...proposalFacts, id: identifier, modelKey: identifier, modeId: identifier, advisory: z.literal(false),
+    durationMin: positiveSeconds, durationSec: seconds, totalSec: seconds, shotIds: z.array(identifier).min(2), shotDurations: z.array(seconds),
+  }).refine(p => p.shotIds.length === p.shotDurations.length && p.durationMin <= p.durationMax) }),
+  z.object({ kind: z.literal('issue'), issue: z.object({
+    code: z.enum(PLAN_ISSUE_CODES), shotId: identifier.optional(), params: z.record(z.union([z.string(), z.number()])),
+  }).refine(({ code, params }) => {
+    if (params.modelLabel !== undefined && !identifier.safeParse(params.modelLabel).success) return false;
+    if (code === 'param.unknown' || code === 'param.clamped' || code === 'param.value') return identifier.safeParse(params.key).success;
+    if (code === 'model.missing' || code === 'mode.fallback') return identifier.safeParse(params.requested).success;
+    if (code === 'mode.missing') return identifier.safeParse(params.modelLabel).success;
+    if (code === 'duration.underflow' || code === 'duration.overflow') {
+      return seconds.safeParse(params.wanted).success && positiveSeconds.safeParse(code === 'duration.underflow' ? params.min : params.max).success;
+    }
+    return true;
+  }) }),
+]);
+
+function resolveBlockerOf(raw: unknown): ResolveBlocker | null {
+  const result = blockerSchema.safeParse(raw);
+  return result.success ? result.data : null;
+}
+
+function storyboardBlockerToProblemInput(blocker: ResolveBlocker): GenerationProblemInput {
+  if (blocker.kind === 'split') {
+    const { shotId, modelLabel, durationSec, durationMax, pieces } = blocker.proposal;
+    return { code: 'duration_not_in_mode', field: `shots.${shotId}.durationSec`, max: durationMax, model: modelLabel, value: durationSec,
+      storyboardAction: { kind: 'split', shotId, pieces: pieces.map(p => p.durationSec) } };
+  }
+  if (blocker.kind === 'merge') {
+    const { shotIds, shotDurations, modelLabel, durationSec, durationMin, durationMax } = blocker.proposal;
+    return { code: 'duration_not_in_mode', field: `shots.${shotIds[0] ?? 'shot'}.durationSec`, min: durationMin, max: durationMax,
+      model: modelLabel, value: shotDurations[0], storyboardAction: { kind: 'merge', shotIds, shotDurations, mergedDurationSec: durationSec } };
+  }
+  const { code, params, shotId } = blocker.issue;
+  const path = shotId ? `shots.${shotId}` : 'shots';
+  const model = typeof params.modelLabel === 'string' ? params.modelLabel : undefined;
+  const duration = { code: 'duration_not_in_mode', field: `${path}.durationSec`, model } as const;
+  switch (code) {
+    case 'duration.underflow':
+      return { ...duration, value: Number(params.wanted), min: Number(params.min),
+        ...(Number.isFinite(params.max) ? { max: Number(params.max) } : {}), storyboardAction: { kind: 'underflow', shotId } };
+    case 'duration.overflow':
+      return { ...duration, value: params.wanted, max: Number(params.max) };
+    case 'duration.unsupported':
+      return duration;
+    case 'model.missing':
+      return { code: 'unknown_model', field: `${path}.modelKey`, model: String(params.requested) };
+    case 'no.candidates':
+      return { code: 'no_default_model', field: `${path}.modelKey`, media: 'video' };
+    case 'mode.missing':
+    case 'mode.fallback':
+      return { code: 'mode_not_in_model', field: `${path}.modeId`, model, value: params.requested };
+    case 'param.unknown':
+    case 'param.clamped':
+    case 'param.value':
+    case 'duration.clamped': {
+      const field = code === 'duration.clamped' ? duration.field : `${path}.params.${params.key}`;
+      const limit = params.allowed ?? params.clamped;
+      return { code: 'parameter_not_allowed', field,
+        detail: `The storyboard plan cannot use ${field} (${code}). ${limit !== undefined ? `Use ${limit}` : 'Remove this parameter'}, then call generate again.` };
+    }
+  }
 }
 
 export async function presentStoryboardAuthoring(
@@ -153,14 +225,20 @@ export async function presentStoryboardAuthoring(
     sourceDocumentId,
     ...(requested === undefined ? {} : { shotIds: requested }),
   });
-  const receipt = reply as { status?: unknown; designId?: unknown; shotIds?: unknown; decision?: unknown; operations?: unknown } | null;
-  if (!receipt || receipt.status !== 'presented' || receipt.designId !== designId || !Array.isArray(receipt.shotIds)) {
+  const receipt = reply as StoryboardPresentResult | null;
+  if (!receipt || receipt.designId !== designId || !Array.isArray(receipt.shotIds) || !receipt.shotIds.every(id => typeof id === 'string')) {
     throw new Error('storyboard_presentation_receipt_mismatch');
   }
-  const shots = receipt.shotIds as string[];
-  const decision = storyboardUserDecision(receipt.decision);
+  if (receipt.status === 'blocked') {
+    const blocker = resolveBlockerOf(receipt.blocker);
+    if (!blocker) throw new Error('storyboard_presentation_receipt_mismatch');
+    refuseGeneration(storyboardBlockerToProblemInput(blocker));
+  }
+  if (receipt.status !== 'presented') throw new Error('storyboard_presentation_receipt_mismatch');
+  const shots = receipt.shotIds;
+  const decision = generateUserDecisionOfRunOutcome(receipt.decision);
   const operations = Array.isArray(receipt.operations)
-    ? (receipt.operations as unknown[]).filter((value): value is string => typeof value === 'string')
+    ? receipt.operations.filter(value => typeof value === 'string')
     : [];
   if (!decision) {
     return {

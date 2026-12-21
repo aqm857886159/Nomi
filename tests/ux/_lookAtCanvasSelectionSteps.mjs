@@ -10,7 +10,6 @@
 // 只读、不花钱、不改画布：问的是「哪几个是视频节点」，不起草、不生成。
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 import { require as tsxRequire } from 'tsx/cjs/api'
 
@@ -27,15 +26,12 @@ import {
   scoreSelectionRound, selectionLinesOf, selectionSceneSpec, summarizeSelectionRounds,
 } from './_lookAtCanvasSelectionScore.mjs'
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-
 /**
  * 构建标记：本 PR 新代码里选区行的固定字面量（electron/shared/agentCapabilities/canvasReadCompact.ts）。
  * 产物里找不到它 = 跑的不是这次要验的修复，openPaidWalk 当场拒跑（一分钱不花）。单测核对它确实在源码里。
  */
 export const SELECTION_MARKER = '节点行里标了「选中」'
 export const OMITTED_CANVAS_MARKER = 'call look_at_canvas with no arguments'
-export const SELECTION_EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-10-22-look-at-canvas-selection-truncation/paid')
 
 /** 量具数字的定义（写进证据，PR 正文照抄）。 */
 export const SELECTION_METRICS = Object.freeze({
@@ -303,19 +299,19 @@ export async function runSelectionJourney(journey, { walk, modelLabel, expectedM
 }
 
 /**
- * 证据摘要写进仓库（docs/evidence/…/paid/<fileName>）。落盘前最后一道：内容里不许有 key 原串（环境变量里那把 + 调用方给的），
- * 也不许有形如 key 的串（真实资料那条路不读 key，原串无从比对，就按形状拦）。命中就不写、抛错。返回写下的相对路径。
+ * 证据摘要写进 `dir`（调用方给：演练给自己的证据目录，付费脚本给仓库里的留档目录）下的 <fileName>。落盘前最后一道：内容里不许有 key 原串
+ * （环境变量里那把 + 调用方给的），也不许有形如 key 的串（真实资料那条路不读 key，原串无从比对，就按形状拦）。命中就不写、抛错。返回写下的文件。
  */
-export function writeSelectionEvidence(fileName, report, { secrets = [] } = {}) {
+export function writeSelectionEvidence(dir, fileName, report, { secrets = [] } = {}) {
   const text = `${JSON.stringify(report, null, 2)}\n`
   for (const secret of [envKeyOf(process.env), ...secrets]) {
     if (secret && secret.length >= 8 && text.includes(secret)) throw new Error('证据里出现了 key 原串，拒绝写入仓库——请更换这把 key')
   }
   if (KEY_SHAPED.test(text)) throw new Error('证据里有形如 key 的串（sk-… / Bearer …），拒绝写入仓库')
-  fs.mkdirSync(SELECTION_EVIDENCE_DIR, { recursive: true })
-  const file = path.join(SELECTION_EVIDENCE_DIR, fileName)
+  fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, fileName)
   fs.writeFileSync(file, text)
-  return path.relative(REPO_ROOT, file)
+  return file
 }
 
 /** 证据摘要的公共部分（两边同一份形状）。 */

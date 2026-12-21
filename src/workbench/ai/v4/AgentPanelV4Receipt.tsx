@@ -6,7 +6,6 @@ import { ErrorDetailsDisclosure } from '../../observability/ErrorDetailsDisclosu
 import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
 import { openFeedbackFor } from '../../../ui/community/FeedbackButton'
-import { requestTaskCenterOpen } from '../../taskCenter/taskCenterOverlayStore'
 import {
   isDomainWireCode,
   isGenerationIdentity,
@@ -31,7 +30,7 @@ import { V4Row, V4Shimmer } from './AgentPanelV4Row'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../utils/cn'
 import { ActionIcon, IconCheck, IconChevronRight, IconX, ToolStatusIcon } from './AgentPanelV4Icons'
-import { TaskFailureContext, type ToolReceipt, type V4FlowItem } from './agentPanelV4Types'
+import type { ToolReceipt, V4FlowItem } from './agentPanelV4Types'
 
 // The base :root :focus-visible selector is more specific than a utility class.
 // Only these summaries use the requested full accent; keyboard focus stays native.
@@ -280,11 +279,6 @@ function problemIdentityForToolFailure(failure: LaneToolPublicFailure): NomiProb
 
 type AgentFailure =
   | {
-      readonly kind: 'task'
-      readonly raw: string
-      readonly identity?: NomiProblemIdentity
-    }
-  | {
       readonly kind: 'tool'
       readonly reason: string
       readonly raw: string
@@ -306,7 +300,7 @@ type FailureView = {
   readonly hint: string
   readonly detail: string
   readonly problem: NomiProblemIdentity
-  readonly primary: 'task-center' | 'open-settings' | 'retry' | 'feedback' | 'switch-model'
+  readonly primary: 'open-settings' | 'retry' | 'feedback' | 'switch-model'
   readonly actionLabel: string
   /** 动作表给的次动作（只有生成类失败才有），紧跟主钮、文字钮。 */
   readonly secondary?: { readonly action: 'retry' | 'switch-model' | 'open-settings'; readonly label: string }
@@ -326,7 +320,6 @@ const AGENT_TABLE_ACTION: Partial<Record<GenerationErrorAction, 'retry' | 'switc
 type FailureTranslate = (key: string, options?: Record<string, unknown>) => string
 
 function toAgentFailure(input: {
-  readonly missingTaskReason?: boolean
   readonly reason: string
   readonly raw: string
   readonly transient?: boolean
@@ -334,9 +327,6 @@ function toAgentFailure(input: {
   readonly failure?: LaneToolPublicFailure
   readonly identity?: NomiProblemIdentity
 }): AgentFailure {
-  if (input.missingTaskReason) {
-    return { kind: 'task', raw: input.raw, identity: input.identity }
-  }
   if (input.failure) {
     return {
       kind: 'tool',
@@ -362,16 +352,6 @@ function projectFailureView(
   options: { readonly action?: string; readonly hasOnAction: boolean },
   t: FailureTranslate,
 ): FailureView {
-  if (input.kind === 'task') {
-    return {
-      summary: t('agentPanelV4.errorTaskFailed'),
-      hint: t('agentPanelV4.errorTaskHint'),
-      detail: input.raw,
-      problem: input.identity ?? projectDomainProblem('laneTool', 'tool_execution_failed'),
-      primary: 'task-center',
-      actionLabel: t('generationCommon.observability.action.viewTask.main'),
-    }
-  }
   if (input.kind === 'tool') {
     const { failure } = input
     const spec = capabilityProjectionSpecFor(failure.code)
@@ -445,21 +425,15 @@ function useFailureActions({
   runSecondary: () => void
   runFeedback: () => void
 } {
-  const task = React.useContext(TaskFailureContext)
   const runFeedback = React.useCallback(() => {
-    const sendFeedback = onFeedback ?? task?.onFeedback
-    if (sendFeedback) sendFeedback(view.problem, view.summary)
+    if (onFeedback) onFeedback(view.problem, view.summary)
     else {
       const request = { surface: 'agent' as const, stage: 'generation' as const, summary: view.summary, errorKind: view.problem.code, problem: view.problem }
       openFeedbackFor(request)
     }
-  }, [onFeedback, task, view.problem, view.summary])
+  }, [onFeedback, view.problem, view.summary])
 
   const run = React.useCallback((action: FailureView['primary']) => {
-    if (action === 'task-center') {
-      requestTaskCenterOpen()
-      return
-    }
     if (action === 'open-settings') {
       openModelSettingsHome()
       return
@@ -553,10 +527,8 @@ export function V4ErrorBar({ reason, raw = reason, transient, localizedReason, f
   onDismiss?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
-  const task = React.useContext(TaskFailureContext)
   const view = projectFailureView(
     toAgentFailure({
-      missingTaskReason: task?.missingReason,
       reason,
       raw,
       transient,

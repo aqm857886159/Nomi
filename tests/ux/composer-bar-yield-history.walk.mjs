@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import assert from 'node:assert/strict'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 const nativeFetch = globalThis.fetch
 globalThis.fetch = (input, init) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url)
@@ -11,8 +12,7 @@ globalThis.fetch = (input, init) => {
 assert.throws(() => fetch('https://probe.invalid'), /NON_LOOPBACK_BLOCKED/)
 console.log('CANARY PASS: globalThis.fetch blocks non-loopback')
 const { openDesignLabScreen } = await import('./uiDriverLab.mjs')
-const out = path.resolve(process.env.SHOTS_DIR || '.tmp/bar-yield-history')
-fs.mkdirSync(out, { recursive: true })
+const out = walkEvidenceDir()
 const surfaces = [{}, {}], results = [], failures = [], errors = []
 const initialSeed = Number(process.env.YIELD_HISTORY_SEED || 20261117) >>> 0
 let seed = initialSeed
@@ -44,12 +44,16 @@ const facts = p => p.evaluate(() => {
   const controls = [...f.querySelectorAll('button, input, [role=slider], [role=combobox]')].filter(el => !el.disabled && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden')
   const blocked = controls.filter(el => { const b = el.getBoundingClientRect(), hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return !hit || (hit !== el && !el.contains(hit)) }).map(el => el.getAttribute('aria-label') ?? el.textContent)
   const truncated = summary && [...summary.querySelectorAll('span')].some(el => el.scrollWidth > el.clientWidth + 1)
-  const bar = f.querySelector('[data-bar-segment="model-params"] > *')
-  const out = [...bar.querySelectorAll('[data-yield-item]')].filter(el => el.getBoundingClientRect().right > bar.getBoundingClientRect().right + .5).map(el => el.textContent)
+  const bar = f.querySelector('[data-bar-segment="model-params"] > *'), footer = f
+  // 读法（2026-12-20，D-1220-bar-wrap-full-name）：摘要挪出身份段、进了后半组。让位件 = 身份段里的 + 段外摘要槽里的；出界和叶子余量按件所在那一格量
+  //   （段内按参数条，段外摘要按它的槽）。旧结构摘要槽在参数条里，这几行读出的数和旧读法相同；判据没动。
+  const items = [...bar.querySelectorAll('[data-yield-item]'), ...[...footer.querySelectorAll('[data-parameter-summary-slot] [data-yield-item]')].filter((el) => !bar.contains(el))]
+  const edgeOf = (el) => (bar.contains(el) ? bar : el.closest('[data-parameter-summary-slot]')).getBoundingClientRect().right
+  const out = items.filter(el => el.getBoundingClientRect().right > edgeOf(el) + .5).map(el => el.textContent)
   // 屏上的样子本身：模型名（截没截）、方式格的字、摘要、钮上的字。
   const selects = [...bar.querySelectorAll('button[aria-haspopup="listbox"]')]
   const clipped = el => Boolean(el) && [el, ...el.querySelectorAll('*')].some(n => n.scrollWidth > n.clientWidth + .5)
-  const shape = JSON.stringify([selects[0]?.textContent.trim() ?? '', clipped(selects[0]), selects[1]?.textContent.trim() ?? '', summary?.textContent.trim() ?? '', f.querySelector('[data-bar-segment="generate"]')?.textContent.trim() ?? ''])
+  const shape = JSON.stringify([selects[0]?.textContent.trim() ?? '', clipped(selects[0]), selects[1]?.textContent.trim() ?? '', summary?.textContent.trim() ?? '', f.querySelector('[data-bar-segment="generate"]')?.textContent.trim() ?? '', f.hasAttribute('data-node-composer-footer-wrapped')])
   return { busy: f.querySelector('[data-bar-segment="generate"]')?.getAttribute('aria-busy') === 'true', shape, width: f.getBoundingClientRect().width, text, full, blocked, out, truncated: Boolean(truncated), wholeCurrent: tokens.every(token => current.includes(token)) && summary?.textContent.trim() === text, controls: controls.length }
 })
 try {

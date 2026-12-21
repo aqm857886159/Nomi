@@ -163,7 +163,7 @@ export function carriedReferences(extras: JsonRecord, selected?: ParameterRefere
  * 而那份真相源就是 `referenceInputParams`（wire 铺的就是它）。另写一份 = 编号与实际发送顺序
  * 慢慢对不上，而那种错**不报错**：供应商收到 `@image2` 却只拿到一张图。
  */
-export function carriedPromptReferences(
+function carriedPromptReferences(
   extras: JsonRecord,
   selected?: ParameterReferenceSelection,
 ): Array<{ url: string; kind: ReferenceFamily }> {

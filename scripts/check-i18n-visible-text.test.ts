@@ -147,6 +147,44 @@ const mustReplace = (from: string, to: string) => (source: string): string => {
   return next
 }
 
+describe('src Error messages', () => {
+  it('rejects the catalog prompt guard and reports its source', () => {
+    const file = 'src/workbench/generationCanvas/runner/catalogTaskActions.ts'
+    const { code, output } = runGate({ files: { [file]: "throw new Error('请先写点提示词再生成。')" } })
+    expect(code, output).toBe(1)
+    expect(output).toContain(`${file} [throw-error] "请先写点提示词再生成。"`)
+  })
+
+  it('checks wrapped tool errors and rejected promises even outside render-adjacent files', () => {
+    const { code, output } = runGate({
+      files: {
+        'src/workbench/generationCanvas/agent/applyCanvasToolCall.ts':
+          "throw Object.assign(new Error('目标分镜方案已不存在，未应用修改。'), { code: 'capability_target_stale' })",
+        'src/lib/read.ts': 'reject(reader.error || new Error(`读取 ${name} 失败`))',
+        'src/ui/Context.tsx': 'throw new Error(("请先配置 Provider"))',
+      },
+    })
+    expect(code, output).toBe(1)
+    expect(output).toContain('[throw-error] "目标分镜方案已不存在，未应用修改。"')
+    expect(output).toContain('[throw-error] "读取 ${…} 失败"')
+    expect(output).toContain('[throw-error] "请先配置 Provider"')
+  })
+
+  it('allows devlab, test helpers, hook invariants, translations and English protocol messages', () => {
+    const { code, output } = runGate({
+      files: {
+        'src/devlab/designLab/stage.tsx': 'throw new Error(`实验室舞台等不到：${what}`)',
+        'src/ui/probe.testkit.ts': "throw new Error('探针失败')",
+        'src/lib/read.test.ts': "throw new Error('测试失败')",
+        'src/ui/Context.tsx': "if (!value) throw new Error('useCreationMode 必须在 CreationModeContext.Provider 内使用')",
+        'src/workbench/run.ts': "throw new Error(i18n.t('generationCommon.runner.promptRequired'))",
+        'src/tools/plan.ts': "throw new Error('No storyboard plan')",
+      },
+    })
+    expect(code, output).toBe(0)
+  })
+})
+
 describe('vendor 展示名翻译契约（check:i18n）', () => {
   // 阳性对照：不改任何东西必须绿。没有它，下面每条「红」都证明不了是被改动触发的
   // （门岗要是恒红，四条负例照样全过）。语料版的阳性对照还多守一件事：语料本身是齐的

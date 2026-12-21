@@ -2,7 +2,6 @@ import type { Edge as FlowEdge, Node as FlowNode, NodeChange, Viewport } from '@
 import type {
   GenerationCanvasEdge,
   GenerationCanvasNode,
-  GenerationNodeKind,
 } from '../model/generationCanvasTypes'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
 import { readGroupPort } from '../model/groupPort'
@@ -12,7 +11,7 @@ import { CANVAS_LAYER } from './canvasLayerOrder'
  * React Flow is a rendering adapter. The persisted canvas model remains the
  * source of truth and is deliberately kept out of Flow's internal store.
  */
-export type GenerationFlowNodeData = {
+type GenerationFlowNodeData = {
   generationNode: GenerationCanvasNode
   readOnly: boolean
   primarySelection: boolean
@@ -43,7 +42,7 @@ export function externalHighlightShellClass(highlight: ExternalNodeHighlight | n
 
 export type GenerationFlowNode = FlowNode<GenerationFlowNodeData, 'generation'>
 
-export type GenerationFlowEdgeData = {
+type GenerationFlowEdgeData = {
   generationEdge: GenerationCanvasEdge
   sourceNode: GenerationCanvasNode
   targetNode: GenerationCanvasNode
@@ -128,7 +127,7 @@ type FlowNodeVisualState = {
 }
 
 /** 闪一下压过悬停：刚定位过去 / 刚开始生成的那一下最要紧。 */
-export function externalHighlightOf(nodeId: string, visualState: FlowNodeVisualState): ExternalNodeHighlight | null {
+function externalHighlightOf(nodeId: string, visualState: FlowNodeVisualState): ExternalNodeHighlight | null {
   if (visualState.focusFlashNodeId === nodeId || visualState.pointerFlashNodeIds?.includes(nodeId)) return 'flash'
   if (visualState.pointerHoverNodeId === nodeId) return 'hover'
   return null
@@ -174,7 +173,7 @@ export function toGenerationFlowNodes(
     : nextNodes
 }
 
-export function toGenerationFlowEdge(
+function toGenerationFlowEdge(
   edge: GenerationCanvasEdge,
   nodeById: ReadonlyMap<string, GenerationCanvasNode>,
   options: {
@@ -468,6 +467,3 @@ export function isFiniteFlowViewport(viewport: Viewport): boolean {
   return Number.isFinite(viewport.x) && Number.isFinite(viewport.y) && Number.isFinite(viewport.zoom) && viewport.zoom > 0
 }
 
-export function getFlowNodeKind(node: GenerationFlowNode): GenerationNodeKind {
-  return node.data.generationNode.kind
-}

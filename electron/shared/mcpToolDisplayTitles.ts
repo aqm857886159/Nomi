@@ -24,7 +24,6 @@ const TITLES: Readonly<Record<string, Readonly<Record<McpDisplayLocale, string>>
   nomi_canvas_maintenance: { 'zh-CN': '删除或撤销画布节点', en: 'Delete or undo canvas nodes' },
   nomi_document_read: { 'zh-CN': '读取文稿', en: 'Read document' },
   nomi_document_edit: { 'zh-CN': '编辑文稿', en: 'Edit document' },
-  nomi_timeline_read: { 'zh-CN': '读取时间轴', en: 'Read timeline' },
   nomi_timeline_edit: { 'zh-CN': '修改时间轴', en: 'Edit timeline' },
   nomi_export_job: { 'zh-CN': '查看导出', en: 'Check export' },
   nomi_media_query: { 'zh-CN': '查询媒体', en: 'Query media' },

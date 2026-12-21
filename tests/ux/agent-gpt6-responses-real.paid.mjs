@@ -9,7 +9,7 @@
 //   R1 每次大脑请求都去 /v1/responses      R2 请求恰好 3 次
 //   R3 第 1 次响应返回了推理条目            R4 第 2 次响应返回了推理条目
 //   R5 第 2 次请求原样带回（id + 内容 + 顺序）  R6 第 3 次请求原样带回
-//   R7 第 2、3 次请求都没有 include         R8 中转站收了回放（第 2、3 次请求之后回合没出错）
+//   R7 每次请求都带 include（取回加密推理条目）  R8 中转站收了回放（第 2、3 次请求之后回合没出错）
 //   R9 两个工具结果都不是错误                R10 最后一句话到了
 // 上游一条推理条目都没返回时，R3–R7 记「未验证」、总览是「部分」，不算过。
 //
@@ -24,6 +24,8 @@
 //     NOMI_SPEND_OK=1 node tests/ux/agent-gpt6-responses-real.paid.mjs
 //   预计 3 次大脑请求（每次输出上限由应用自己定；GPT-6.1 Sol 的价目约一两分钱以内）。
 //
+// 没选档时期望「发 reasoning.effort=medium 并带 include」：用户 2026-12-05 拍板新对话默认档统一从中起（D-1205-reasoning-default-medium，
+// docs/plan/2026-12-05-agent-model-thinking.md；pi 默认推理档也是 medium）。以前按「没选档就不带 include」判，产品早不是那样了（12-12 夜起每晚红）。
 // 选档抽检（2d-cat：内置 Astra / Sol 声明了推理以后）：NOMI_GPT6_WALK_THINKING=high 时，发送前在模型菜单「推理」那一行选这一档，
 // 另判三条（R7 换成「选档时带 include」，那是 pi 的 Responses 协议行为，全文由请求层测试钉）：
 //   R11 每次请求都带所选档位 reasoning.effort（读本机转发点收到的全文，演练和真付费同一条路，不再受账本 64KB 截断）
@@ -58,6 +60,8 @@ const SCRIPT = ['第1场 · 海港', '清晨的渔港，雾还没散。老渔民
 const ASK = '先在心里把这道题想清楚，不要用任何工具算：一个四位数，千位数字是个位数字的 2 倍，百位数字比十位数字大 3，四个数字之和是 18，而且这个数能被 11 整除，求这个数。想清楚以后，再用 read_script 读一遍文稿全文（scope 填 full），等结果回来后再读一遍，两次都读完以后用一句话回答「读完了，答案是某某」。每次只调用一个工具，不要同时调用多个。'
 
 const THINKING = String(process.env.NOMI_GPT6_WALK_THINKING ?? '').trim()
+/** 没选档时请求该带的档位：D-1205-reasoning-default-medium。 */
+export const DEFAULT_REASONING_EFFORT = 'medium'
 const REJECT_EFFORT = process.env.NOMI_GPT6_WALK_FAKE_REJECT_EFFORT === '1'
 const IGNORE_EFFORT = process.env.NOMI_GPT6_WALK_FAKE_IGNORE_EFFORT === '1'
 const CAP_OUTPUT = Number(process.env.NOMI_GPT6_WALK_CAP_OUTPUT ?? '') || null
@@ -65,7 +69,6 @@ const CAP_OUTPUT = Number(process.env.NOMI_GPT6_WALK_CAP_OUTPUT ?? '') || null
 if (REJECT_REPLAY && !paidRehearsalTier()) throw new Error('NOMI_GPT6_WALK_FAKE_REJECT_REPLAY 只在演练里认（NOMI_PAID_REHEARSAL=no-key）；真付费不许带假上游开关（一分钱没花）')
 if (REJECT_EFFORT && !paidRehearsalTier()) throw new Error('NOMI_GPT6_WALK_FAKE_REJECT_EFFORT 只在演练里认（NOMI_PAID_REHEARSAL=no-key）；真付费不许带假上游开关（一分钱没花）')
 if (IGNORE_EFFORT && !paidRehearsalTier()) throw new Error('NOMI_GPT6_WALK_FAKE_IGNORE_EFFORT 只在演练里认（NOMI_PAID_REHEARSAL=no-key）；真付费不许带假上游开关（一分钱没花）')
-if (REJECT_EFFORT && !THINKING) throw new Error('NOMI_GPT6_WALK_FAKE_REJECT_EFFORT 要和 NOMI_GPT6_WALK_THINKING 一起用：不选档就没有 effort 可拒（一分钱没花）')
 
 // ── 演练专用的本机假上游（真付费不起）──────────────────────────────────────────────
 // 应用 → 它 → 本机替身（只为让闸的账本记下这一发：大脑请求）；大脑请求的响应由假的 Responses 夹具回。
@@ -219,16 +222,11 @@ export function judgeGpt6Responses({ ledger, messages, thinking = '', terminals 
   replay(2)
   replay(3)
 
-  // include：转发点读的是请求全文，看得见就判得了。
-  const laterBodies = bodies.slice(1, 3)
-  if (thinking) {
-    // 选了档：pi 的 Responses 协议在带 effort 时一并带 include（取回加密推理条目），这是协议行为，不是我们拼的。
-    const includes = requests.map((row) => row.parsed?.include ?? null)
-    add('R7', '选档时带 include', includes.length && includes.every((entry) => entry?.includes('reasoning.encrypted_content')) ? PASS : FAIL,
-      `转发点收到的全文：${includes.map((entry) => (entry ?? ['（没带）']).join('+')).join(' · ') || '（没有请求）'}`)
-  } else if (laterBodies.length < 2) add('R7', '第 2、3 次请求都没有 include', UNVERIFIED, '没有第 2 / 3 次请求')
-  else add('R7', '第 2、3 次请求都没有 include', laterBodies.some((entry) => entry.keys.includes('include')) ? FAIL : PASS,
-    laterBodies.some((entry) => entry.keys.includes('include')) ? '回放请求里带了 include' : '请求体全文里没有')
+  // include：转发点读的是请求全文，看得见就判得了。pi 的 Responses 协议在带 effort 时一并带 include（取回加密推理条目）；
+  // 选没选档都带 effort（没选就是默认档），所以每次请求都该带。
+  const includes = requests.map((row) => row.parsed?.include ?? null)
+  add('R7', '每次请求都带 include', includes.length && includes.every((entry) => entry?.includes('reasoning.encrypted_content')) ? PASS : FAIL,
+    `转发点收到的全文：${includes.map((entry) => (entry ?? ['（没带）']).join('+')).join(' · ') || '（没有请求）'}`)
 
   // 中转站收没收：第 k 次请求带着推理条目、之后回合出错（那一条回复是错误、或根本没有回复）= 回放被拒。
   const rejected = []
@@ -249,12 +247,16 @@ export function judgeGpt6Responses({ ledger, messages, thinking = '', terminals 
   add('R10', '最后一句话到了', last && last.stopReason !== 'error' && textOf(last) && callsOf(last).length === 0 ? PASS : FAIL,
     last && textOf(last) ? `「${textOf(last).slice(0, 40)}」` : '最后一条回复没有文字')
 
-  if (thinking) {
+  const expectedEffort = thinking || DEFAULT_REASONING_EFFORT
+  const effortSource = thinking ? '' : '（没选档，默认档）'
+  {
     const seen = requests.map(effortOf)
-    const wrongEffort = seen.map((effort, i) => ({ effort, i })).filter((entry) => entry.effort !== thinking)
-    if (!seen.length) add('R11', `每次请求都带 reasoning.effort=${thinking}`, FAIL, '一次请求都没有')
-    else add('R11', `每次请求都带 reasoning.effort=${thinking}`, wrongEffort.length ? FAIL : PASS,
-      wrongEffort.length ? `第 ${wrongEffort[0].i + 1} 次请求的 effort 是 ${wrongEffort[0].effort ?? '（没带）'}` : `${seen.length} 次请求都是 ${thinking}（转发点收到的全文）`)
+    const wrongEffort = seen.map((effort, i) => ({ effort, i })).filter((entry) => entry.effort !== expectedEffort)
+    if (!seen.length) add('R11', `每次请求都带 reasoning.effort=${expectedEffort}${effortSource}`, FAIL, '一次请求都没有')
+    else add('R11', `每次请求都带 reasoning.effort=${expectedEffort}${effortSource}`, wrongEffort.length ? FAIL : PASS,
+      wrongEffort.length ? `第 ${wrongEffort[0].i + 1} 次请求的 effort 是 ${wrongEffort[0].effort ?? '（没带）'}` : `${seen.length} 次请求都是 ${expectedEffort}（转发点收到的全文）`)
+  }
+  if (thinking) {
     // R12：模型真按档位推理了——看上游终态帧报的推理 token。回合出错直接红；终态帧没报这一项才退回看推理摘要。
     const errored = assistants.find((message) => message.stopReason === 'error')
     const frames = (terminals ?? []).filter(Boolean)

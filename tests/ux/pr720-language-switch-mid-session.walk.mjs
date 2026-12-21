@@ -35,7 +35,7 @@ import {
 } from './_assert.mjs'
 import {
   CANVAS_PANEL, ASSISTANT_MESSAGE, USER_BUBBLE, COMPOSER_INPUT,
-  THINKING_LINE, SUGGESTION, TOOL_RECEIPT, TASK_CARD, ERROR_BAR,
+  THINKING_LINE, SUGGESTION, TOOL_RECEIPT, ERROR_BAR,
   openCanvas, sendCanvas, chooseAssistantModel, waitForV4TurnIdle, composerText } from './agent-runtime-walk-support.mjs'
 
 import { fileURLToPath } from 'node:url'
@@ -101,7 +101,6 @@ const USER_CONTENT_ALLOW = [
   `${CANVAS_PANEL} ${THINKING_LINE}`,
   `${CANVAS_PANEL} ${SUGGESTION}`,
   `${CANVAS_PANEL} ${TOOL_RECEIPT}`,
-  `${CANVAS_PANEL} ${TASK_CARD}`,
   `${CANVAS_PANEL} ${ERROR_BAR}`,
   `${CANVAS_PANEL} ${COMPOSER_INPUT}`,
   '[data-settings-locale]',

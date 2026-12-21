@@ -52,13 +52,13 @@ export function hasLegacyNetworkConfigField(vendor: Vendor | undefined): boolean
 }
 
 /** 把整串 proxyUrl 加密成载荷（空串 = 清除，返回 undefined）。安全存储不可用时 fail-closed（抛错）。 */
-export function encryptProxyUrl(plain: string): EncryptedSecretValue | undefined {
+function encryptProxyUrl(plain: string): EncryptedSecretValue | undefined {
   const trimmed = plain.trim();
   return trimmed ? encryptCustomSecretValue(trimmed) : undefined;
 }
 
 /** 把 extraHeaders（明文 map）逐值加密（保留头名，只加密值）。空 map = undefined。fail-closed。 */
-export function encryptExtraHeaders(plain: Record<string, string>): Record<string, EncryptedSecretValue> | undefined {
+function encryptExtraHeaders(plain: Record<string, string>): Record<string, EncryptedSecretValue> | undefined {
   const out: Record<string, EncryptedSecretValue> = {};
   for (const [rawName, rawValue] of Object.entries(plain)) {
     const name = String(rawName || "").trim();
@@ -92,7 +92,7 @@ export function decryptExtraHeaders(record: EncryptedNetworkConfig | undefined):
  * 供 readCatalog 在唯一读 choke point 把明文 proxyUrl/extraHeaders 回填到**内部** vendor（供出站消费者
  * 同步读取），DTO 侧由 publicVendor 剥离。加密值优先、旧明文兜底——保证迁移前后读到的值一致。
  */
-export function resolveNetworkConfigForRead(
+function resolveNetworkConfigForRead(
   vendor: Vendor,
   record: ApiKeyRecord | undefined,
 ): { proxyUrl?: string; proxyEnabled?: boolean; extraHeaders?: Record<string, string> } {
@@ -182,7 +182,7 @@ export function metaWithoutExtraHeaders(meta: unknown): unknown {
 }
 
 /** string→string, trimmed, dropping empty keys/values (matches extractVendorExtraHeaders shape). */
-export function normalizedExtraHeaders(raw: unknown): Record<string, string> {
+function normalizedExtraHeaders(raw: unknown): Record<string, string> {
   if (!isJsonRecord(raw)) return {};
   const out: Record<string, string> = {};
   for (const [rawName, rawValue] of Object.entries(raw)) {

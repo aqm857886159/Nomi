@@ -53,6 +53,28 @@ const previewModel: NomiModelConfig = {
 }
 
 describe('agentLane read-only project open writes zero files until real user interaction (#1713)', () => {
+  it('keeps an explicit ID in memory without binding storage until the first writable open', async () => {
+    const projectDir = makeTempDir('nomi-lane-readonly-id-')
+    tempDirs.push(projectDir)
+    const options = { projectDir, createSessionId: '08510000-0000-4000-8000-000000000002' }
+    const preview = await openLaneSession({ ...options, readOnly: true })
+    try {
+      expect(preview.session.manager.getCustomSessionDir()).toBeUndefined()
+      expect(preview.sessionId).toBe(options.createSessionId)
+      expect(await listRelativeFiles(projectDir)).toEqual([])
+    } finally {
+      await preview.release()
+    }
+    const live = await openLaneSession(options)
+    try {
+      expect(live.sessionId).toBe(preview.sessionId)
+      expect(live.session.manager.getSessionFile()).toBe(live.session.metadata.path)
+      expect(await fs.readFile(live.session.metadata.path, 'utf8')).toContain(preview.sessionId)
+    } finally {
+      await live.release()
+    }
+  })
+
   it('cold read-only open, model preview, and thinking-level preview write nothing to .nomi/, then first prompt persists the exact pre-minted sessionId', async () => {
     const projectDir = makeTempDir('nomi-lane-readonly-cold-')
     tempDirs.push(projectDir)

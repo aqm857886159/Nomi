@@ -76,15 +76,7 @@ export const generationCanvasTools = {
     return state.nodes.filter((node) => selected.has(node.id))
   },
   create_nodes(nodes: CreateGenerationNodeToolInput[]): GenerationCanvasNode[] {
-    return nodes.map((node) => {
-      const created = useGenerationCanvasStore.getState().addNode(node)
-      // agent 建议的模型/参数：addNode 走 createGenerationNode 不接 meta，这里用现有 updateNode
-      // 补写（初始 meta 为空，整体写入安全）——避开 871 满基线的 store 巨壳。
-      if (node.meta && Object.keys(node.meta).length > 0) {
-        useGenerationCanvasStore.getState().updateNode(created.id, { meta: node.meta })
-      }
-      return created
-    })
+    return useGenerationCanvasStore.getState().addNodes(nodes)
   },
   connect_nodes(edges: Array<Pick<GenerationCanvasEdge, 'source' | 'target' | 'mode' | 'order'>>) {
     // 两道校验,放不行的边都带 reason 进 skipped——applyCanvasToolCall 原样回报给 LLM,它据此纠正:

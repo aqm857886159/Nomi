@@ -12,7 +12,7 @@ import { buildWorld, type WorldSpec } from "../tests/world";
 import { setMainWindow } from "./appWindowRegistry";
 import { registerBrowserPromptExtractionIpc } from "./browser/prompt/browserPromptExtractionRun";
 import { tryModel } from "./capabilityCore/modelOnboarding/tryModel";
-import { CAPABILITY_APPLY_CHANNEL, CAPABILITY_APPLY_REPLY_CHANNEL, RendererUnavailableError, setRendererTarget } from "./capabilityCore/rendererBridge";
+import { CAPABILITY_APPLY_READY_CHANNEL, CAPABILITY_APPLY_REPLY_CHANNEL, RendererUnavailableError, setRendererTarget } from "./capabilityCore/rendererBridge";
 import { readCatalog } from "./catalog/catalogStore";
 import { COMFYUI_VENDOR_KEY } from "./catalog/types";
 import { stagedVendorKey } from "./catalog/stagedVendorIdentity";
@@ -57,7 +57,7 @@ const frame = { routingId: 1, url: "file:///app/index.html" };
 const sender = {
   id: 42, mainFrame: frame, getURL: () => frame.url, isDestroyed: () => false,
   send(channel: string, message: { id: number; op: string; payload: { intent: string } }) {
-    expect([channel, message.op]).toEqual([CAPABILITY_APPLY_CHANNEL, "spend.confirm"]);
+    expect([channel, message.op]).toEqual(["nomi:capability:apply", "spend.confirm"]);
     expect(upstream.requests, "确认前已派发").toHaveLength(0);
     cards.push(message.payload.intent);
     queueMicrotask(() => {
@@ -126,6 +126,7 @@ beforeEach(() => {
 
   setMainWindow(mainWindow as never);
   setRendererTarget(sender as never);
+  ipc.listeners.get(CAPABILITY_APPLY_READY_CHANNEL)!({ sender, senderFrame: frame }, { ready: true });
   expectedOrigin = upstream.origin;
   answer = "yes";
   disconnect = false;

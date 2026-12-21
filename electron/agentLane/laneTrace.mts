@@ -15,20 +15,25 @@ import { parseVendorErrorFromMessage } from '../shared/generationFailureWire.js'
 import type { NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
 import { LANE_DIR_MODE, LANE_FILE_MODE } from './laneFileSystem.mjs';
 
+import type { LaneRunTiming, LaneTurnTiming } from './lanePhaseTiming.mjs';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 
 type SettledRun = { id: string; submit: NonNullable<OpenLaneOptions['onTrajectory']> };
 
 export const LANE_TRACE_NOTE = 'nomi.ui.trace';
 export interface LaneTraceRun {
+  timing?: LaneRunTiming;
   runId: string; fromTipId: string | null; tipId: string | null;
   startedAt: number | null; endedAt: number; status: string;
   pricing: NomiPricingBasis; error: string | null;
   model: { provider: string; model: string };
   retryCount?: number; stopped?: boolean;
+  unattributedFailureCount?: number;
   tools: { toolCallId: string; durationMs?: number; failureCode?: string; issues?: readonly string[] }[];
 }
 export interface LaneTraceTurn {
+  timing?: LaneTurnTiming;
+  unattributedFailureCount?: number;
   schemaVersion: 1; sessionId: string; turnId: string; timestamp: number;
   spanName: string; prompt: string; response: string;
   models: { provider: string; model: string }[];
@@ -38,7 +43,7 @@ export interface LaneTraceTurn {
   estimatedCostUsd: number | null; pricing: NomiPricingBasis | null;
   durationMs: number | null; status: string;
   tools: { toolCallId: string; name: string; spanName: string; arguments: unknown;
-    resultSummary: string | null; durationMs: number | null; failed: boolean | null; failureCode: string | null }[];
+    resultSummary: string | null; durationMs: number | null; failed: boolean | null; failureCode: string | null; issues?: readonly string[] }[];
   approvals: unknown[]; errors: string[];
 }
 
@@ -221,11 +226,15 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
       turn.pricing = run.pricing;
       turn.estimatedCostUsd = run.pricing === 'unpriced' ? null : rawCosts.get(turn.turnId) ?? 0;
       turn.status = run.status;
+      const timing = run.timing?.turns.find(t => t.turnId === turn.turnId);
+      if (timing) turn.timing = timing;
+      if (run.unattributedFailureCount !== undefined) turn.unattributedFailureCount = run.unattributedFailureCount;
       turn.durationMs = run.startedAt === null ? null : Math.max(0, run.endedAt - Math.max(run.startedAt, turn.timestamp));
       if (run.error) turn.errors.push(LANE_RUN_FAILED);
       for (const tool of turn.tools) {
         const recorded = run.tools.find((item) => item.toolCallId === tool.toolCallId);
         tool.durationMs = recorded?.durationMs ?? null;
+        if (recorded?.issues?.length) tool.issues = recorded.issues;
       }
       if (settled && run.runId === settled.id) {
         const input = byId.get(turn.turnId);
@@ -240,7 +249,7 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
           return { ...tool,
             resultSummary: result?.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n'),
             issues: failure?.issues?.map(issue => issue.path)
-              ?? run.tools.find(item => item.toolCallId === tool.toolCallId)?.issues,
+              ?? tool.issues,
             issueKinds: failure?.issues?.flatMap(issue => issue.kind ? [issue.kind] : []),
             refusalCode: failure?.problem?.code,
           };
@@ -252,7 +261,7 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
 }
 
 const readable = (value: unknown) => JSON.stringify(value, null, 2);
-export function laneTraceMarkdown(turns: readonly LaneTraceTurn[], sessionId: string): string {
+function laneTraceMarkdown(turns: readonly LaneTraceTurn[], sessionId: string): string {
   const total = turns.every((turn) => turn.estimatedCostUsd !== null)
     ? turns.reduce((sum, turn) => sum + (turn.estimatedCostUsd ?? 0), 0)
     : null;

@@ -16,11 +16,9 @@
 // 对外广播的关键字白名单在这里做发布期检查（名单本身住 modelSchemaStandardCheck.ts）：运行时校验引擎是官方 SDK 的
 // JSON Schema 校验器（mcpProtocol.ts 的 validateToolArguments），它对不认识的关键字是放行的——所以「广播出去的 schema
 // 只用宿主普遍认得的那几种关键字」这条约束必须在发布时卡住，而不是指望运行时报错。
-import { zodToJsonSchema } from "zod-to-json-schema";
-import { toStandardModelSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
+import type { ZodTypeAny } from "zod";
+import { toRuntimeJsonSchema, toStandardModelSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 import { collectStandardSchemaFailures } from "./modelSchemaStandardCheck";
-
-import { JSON_TEXT_BRANCH_MARKER } from "../shared/agentCapabilities/jsonArgTolerance";
 
 type JsonRecord = Record<string, unknown>;
 export type SchemaLike = Record<string, unknown>;
@@ -31,8 +29,6 @@ export function findUnsupportedSchemaFeatures(schema: unknown, path = ""): strin
   collectStandardSchemaFailures(schema as JsonRecord, path, found, "mcp");
   return found;
 }
-
-const convert = zodToJsonSchema as unknown as (schema: unknown, options: JsonRecord) => unknown;
 
 /** The existing aggregate profile flattens alternative operation branches. */
 const UNION_KEYS = ["anyOf", "oneOf"] as const;
@@ -45,15 +41,7 @@ function branchesOf(node: JsonRecord): JsonRecord[] | null {
   for (const key of UNION_KEYS) {
     const value = node[key];
     if (!Array.isArray(value) || value.length === 0) continue;
-    const branches = value.filter(isRecord);
-    // `jsonTolerantArray` 给的「同一个数组的 JSON 文本」那一支**不进传输层**。
-    // 本聚合投影的扁平化会把「数组 ∪ 字符串」并成一个没有 `type`、
-    // 描述被拼成两段的四不像——广播出去是一份「像在校验其实没有」的 schema，
-    // 而 `check:mcp-operation-constructible` 会照着它造出一个字符串样本当场红。
-    // 丢掉它不削弱容错：执行边界仍是同一份 Zod，二次序列化的写法照样收得下，
-    // 只是**不对外宣传**那种写法——外部宿主看到的是干净的数组契约。
-    const structured = branches.filter((branch) => typeof branch.description !== "string" || !branch.description.startsWith(JSON_TEXT_BRANCH_MARKER));
-    return structured.length ? structured : branches;
+    return value.filter(isRecord);
   }
   return null;
 }
@@ -86,6 +74,7 @@ function mergeSchema(left: JsonRecord, right: JsonRecord): JsonRecord {
 
   if (left.type === right.type && typeof left.type === "string") merged.type = left.type;
 
+  if (typeof left.pattern === "string" && left.pattern === right.pattern) merged.pattern = left.pattern;
   if (Array.isArray(left.enum) && Array.isArray(right.enum)) {
     merged.enum = [...new Set([...left.enum, ...right.enum])];
   }
@@ -188,14 +177,8 @@ export type TransportSchemaOptions = Readonly<{
  * 从一份 Zod schema 派生传输层 JSON Schema（校验器子集内的扁平超集）。
  * 派生失败（出现校验器不认的关键字）**当场抛**：宁可启动时红，也不要广播一份「像在校验其实没有」的 schema。
  */
-export function transportSchemaFromZod(schema: unknown, options: TransportSchemaOptions): SchemaLike {
-  const converted = convert(schema, {
-    $refStrategy: "none",
-    target: "jsonSchema7",
-    effectStrategy: "input",
-    removeAdditionalStrategy: "strict",
-  });
-  const flattened = flatten(converted as JsonRecord);
+export function transportSchemaFromZod(schema: ZodTypeAny, options: TransportSchemaOptions): SchemaLike {
+  const flattened = flatten(toRuntimeJsonSchema(schema));
   const properties: JsonRecord = {
     ...(isRecord(flattened.properties) ? flattened.properties : {}),
     ...(options.extraProperties ?? {}),

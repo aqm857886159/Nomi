@@ -29,7 +29,7 @@ export function makeGroup(id: string, partial: Omit<Partial<NodeGroup>, 'id'> & 
 /** 分镜组（多镜物化章）：生产里判断「分镜」只看这一个字段。 */
 export const STORYBOARD_STAMP = { materializationOperationId: 'op-lab-storyboard' } as const
 
-export function makeMember(id: string, position: { x: number; y: number }): GenerationCanvasNode {
+function makeMember(id: string, position: { x: number; y: number }): GenerationCanvasNode {
   return { id, kind: 'image', title: id, position, size: { width: 240, height: 120 }, categoryId: 'shots' } as GenerationCanvasNode
 }
 
@@ -46,7 +46,7 @@ export const SIX_MEMBERS: readonly GenerationCanvasNode[] = [
 export const FRAME_BOUNDS = { x: 24, y: 64, w: 872, h: 400 }
 
 /** 把 locale 钉到实验室的 i18n，生产组件随之切语言。 */
-export function useLabLocale(locale: AppLocale): void {
+function useLabLocale(locale: AppLocale): void {
   React.useMemo(() => {
     void i18n.changeLanguage(locale)
   }, [locale])

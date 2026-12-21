@@ -1,6 +1,5 @@
 // Real isolated App: retain the approved controls at minimum size, then exclude two shots before any POST.
 import path from 'node:path'
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { createRuntimeWalk, readProject } from './agent-runtime-walk-support.mjs'
 import { FIXTURE_APIMART_MODEL, FIXTURE_APIMART_VENDOR } from './agent-runtime-fixture.mjs'
 import { openStoryboardEditor } from './_creationResourceTree.mjs'
@@ -8,8 +7,6 @@ import { collapseAgentPanel } from './_shell.mjs'
 import { DEFAULT_TIMEOUT_MS, expect, screenshotSettled } from './_assert.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
-process.env.NOMI_WALK_OUT ??= makeTempDir('storyboard-confirm-selection-evidence')
-process.env.EVIDENCE_DIR ??= path.join(process.env.NOMI_WALK_OUT, 'feel')
 const walk = await createRuntimeWalk('storyboard-confirm-selection', { generationProvider: 'apimart', trustFixtureOrigin: true })
 const designId = 'storyboard-selection-contract'
 let failure

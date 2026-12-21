@@ -21,7 +21,7 @@ const shot = labShot({ index: 1, shotId: 'media-shot', anchorIds: [], params: { 
 const phase = params.get('phase') || 'success'
 const node: GenerationCanvasNode = {
   id: 'media-node', kind: 'video', title: '镜头 1', position: { x: 0, y: 0 }, status: phase === 'queued' ? 'idle' : phase === 'running' ? 'running' : phase === 'error' ? 'error' : 'success',
-  ...(phase === 'running' ? { progress: { phase: 'generating', updatedAt: Date.now() - 12000 } } : {}),
+  ...(phase === 'running' ? { progress: { heartbeat: { phase: 'generating' as const, updatedAt: Date.now() - 12000 }, updatedAt: Date.now() - 12000 } } : {}),
   ...(phase === 'error' ? { error: '镜头服务暂时不可用' } : {}),
   meta: { storyboardDesignId: 'media-design', shotId: 'media-shot' },
   ...(phase === 'success' ? { result: { id: 'media-result', type: 'video' as const, url, createdAt: 1 } } : {}),

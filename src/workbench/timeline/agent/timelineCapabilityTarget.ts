@@ -17,7 +17,6 @@ import {
   normalizeKernelTimeline,
   timelineRevision,
   validateTimeline,
-  type TimelineOperation,
 } from '../kernel/timelineKernel'
 import type { TimelineState, TimelineTextClip, TimelineTrack } from '../timelineTypes'
 import { resolveClipFraming } from '../clipFraming'
@@ -30,8 +29,8 @@ import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposal
 
 type JsonRecord = Record<string, unknown>
 
-export type TimelineCapabilityTarget = Readonly<{ kind: 'timeline'; clipIds: readonly string[] }>
-export type TimelineCapabilityPreconditions = Readonly<{ timeline: Readonly<{ revision: string }> }>
+type TimelineCapabilityTarget = Readonly<{ kind: 'timeline'; clipIds: readonly string[] }>
+type TimelineCapabilityPreconditions = Readonly<{ timeline: Readonly<{ revision: string }> }>
 export type TimelineWriteTargetExecution = Readonly<{
   /**
    * 已校验的 lease 项目（MCP 路）。到得了这里就说明它**已经**是 Nomi 打开的那个项目
@@ -169,7 +168,7 @@ function projectTimelineDiff(diff: Readonly<{
 }
 
 function previewPlan(plan: TimelineEditPlanInput, base: TimelineState) {
-  const result = applyTimelineOperations(base, plan.operations as TimelineOperation[], {
+  const result = applyTimelineOperations(base, plan.operations, {
     expectedRevision: plan.baseRevision,
     validateOnly: true,
   })
@@ -282,7 +281,7 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
     }
   }
 
-  const result = applyTimelineOperations(base, input.operations as TimelineOperation[], {
+  const result = applyTimelineOperations(base, input.operations, {
     expectedRevision: input.baseRevision,
   })
   if (!result.ok) {

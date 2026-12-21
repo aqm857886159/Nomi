@@ -29,19 +29,64 @@ import type { MediaImportRejection } from '../contracts/mediaImportPolicy';
  * 这里只保留 lane profile 自己的叫法。**不是第二份定义**——是同一份的别名：
  * 阶段 5a 之前 lane 与对外 MCP 各写各的描述符，那才是并行版（P1），现在两边 import 同一个类型。
  */
-export type { VerbEffect as LaneToolEffect, VerbNextAction, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools"
+export type { VerbEffect as LaneToolEffect, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools"
 export { verbMutates as laneToolMutates, verbBillable as laneToolBillable, approvalFacetsOf as laneToolApprovalFacets } from "../agentCapabilities/modelFacingTools";
 
 import type { ModelFacingToolExample as LaneToolExample, ModelFacingToolSpec as LaneToolSpec } from "../agentCapabilities/modelFacingTools";
+import { VERB_EFFECTS, VERB_NEXT_ACTIONS, verbMaySubmitGeneration } from "../agentCapabilities/verbDeclaration";
 import { issuesFromToolError, publicToolInputIssues, renderToolInputIssue, safeToolIssue, zodIssuesOfError, type ToolInputIssue } from "./toolInputIssues";
 import type { LaneToolPublicFailure } from "./laneToolFailureEnvelope";
-import { generationProblemOf, type GenerationProblem } from "../generationProblem";
-import { capabilityProjectionSpecFor, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
+import type { GenerationProblem } from "../generationProblem";
+import { capabilityProjectionSpecFor, safeGenerationProblem, sanitizeCapabilityErrorText, toolFailureAdvice, toolField, type CapabilityRecoveryAction, type CapabilityTargetSurface } from "../agentCapabilities/capabilityErrorProjection";
 
 export {
   MODEL_TOOL_READ_TIMEOUT_MS as LANE_READ_TOOL_TIMEOUT_MS,
   MODEL_TOOL_WRITE_TIMEOUT_MS as LANE_WRITE_TOOL_TIMEOUT_MS,
 } from "../agentCapabilities/modelFacingTools";
+
+export type ExecutionPolicy =
+  | Readonly<{ kind: "pure_read"; executionMode: "parallel"; replay: "safe" | "never" }>
+  | Readonly<{
+      kind: "reversible_write" | "user_gate" | "paid_or_external";
+      executionMode: "sequential";
+      replay: "never";
+    }>;
+
+type ExecutionSource = Pick<LaneToolSpec, "name" | "effect" | "nextAction"> & {
+  readonly changesAccess?: true;
+};
+
+export function isLaneCommand(name: string): boolean {
+  return name === "bash" || name === "powershell";
+}
+
+/** 按整个工具的后果上界授权。动词装配已将 alwaysAsksUser 与提问卡双向绑定。 */
+export function laneExecutionPolicy({ name, effect, nextAction, changesAccess }: ExecutionSource): ExecutionPolicy {
+  if (!VERB_EFFECTS.includes(effect)) throw new Error(`Lane tool ${name} declares effect "${String(effect)}"`);
+  if (!VERB_NEXT_ACTIONS.includes(nextAction)) throw new Error(`Lane tool ${name} declares nextAction "${String(nextAction)}"`);
+  if (verbMaySubmitGeneration(effect, nextAction) || effect === "irreversible" || isLaneCommand(name)) {
+    return { kind: "paid_or_external", executionMode: "sequential", replay: "never" };
+  }
+  if (changesAccess || nextAction !== "none") {
+    return { kind: "user_gate", executionMode: "sequential", replay: "never" };
+  }
+  if (effect === "reversible_local") {
+    return { kind: "reversible_write", executionMode: "sequential", replay: "never" };
+  }
+  if (effect === "read") return { kind: "pure_read", executionMode: "parallel", replay: "safe" };
+  throw new Error(`Lane tool ${name} has no execution policy`);
+}
+
+/** 保留原始声明供宿主在包装后核对。运行时的两个字段只投影同一份策略。 */
+export function laneExecutionFields(source: ExecutionSource) {
+  const executionPolicy = laneExecutionPolicy(source);
+  return {
+    effect: source.effect, nextAction: source.nextAction, changesAccess: source.changesAccess,
+    executionPolicy, executionMode: executionPolicy.executionMode, replay: executionPolicy.replay,
+  };
+}
+
+export type LaneExecutionFields = ReturnType<typeof laneExecutionFields>;
 
 /**
  * 一次工具失败。**它是 throw 出去的那个 Error 的正文格式，不是 return 的形状**（G-02）。
@@ -121,7 +166,7 @@ export function wrongVerbFailure(input: { readonly attempted: string; readonly u
  * 这里只把它**再导出**一次，`laneToolContract` 的既有调用方一个字都不用改（P1：不是第二份定义）。
  */
 export type { LaneToolNextAction } from "./laneToolNextAction";
-export { renderLaneToolNextAction, laneToolNextActionOf } from "./laneToolNextAction";
+export { renderLaneToolNextAction } from "./laneToolNextAction";
 
 /**
  * 失败 → 模型看到的那段正文。**内外同源**：内部 lane 与对外 MCP 从同一个描述符派生
@@ -196,7 +241,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
             && entry.allowed?.every((v, i) => v === original.allowed?.[i]) : entry[key] === original[key]);
     }) ? input.issues : normalized;
   const allowed = input.allowed?.map(value => sanitizeCapabilityErrorText(value, 160)).filter(Boolean);
-  const problem = generationProblemOf(input.problem);
+  const problem = safeGenerationProblem(input.problem);
   const useInstead = toolField(input.useInstead);
   return {
     code, ...toolFailureAdvice(code, input),
@@ -207,11 +252,7 @@ export function safeLaneFailure(input: LaneToolFailureShape): LaneToolFailureSha
     ...(toolField(input.reason) ? { reason: input.reason } : {}),
     ...(input.recoveryAction ? { recoveryAction: input.recoveryAction } : {}),
     ...(input.targetSurface ? { targetSurface: input.targetSurface } : {}),
-    ...(problem ? { problem: {
-      ...problem, ...(problem.field ? { field: toolField(problem.field) || "(root)" } : {}),
-      ...(problem.nearest ? { nearest: sanitizeCapabilityErrorText(problem.nearest) } : {}),
-      ...(problem.allowed ? { allowed: problem.allowed.map(value => sanitizeCapabilityErrorText(value)).filter(Boolean) } : {}),
-    } } : {}),
+    ...(problem ? { problem } : {}),
   };
 }
 

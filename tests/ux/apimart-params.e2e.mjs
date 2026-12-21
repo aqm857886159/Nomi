@@ -11,16 +11,17 @@
 // 用法：pnpm run build && APIMART_E2E=1 node tests/ux/apimart-params.e2e.mjs
 //   可选 ONLY=sora-pro,veo-frame,... 只跑指定用例省额度。全 720p / 最短时长 / 无音频省额度。
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey } from "./_paidProviderKey.mjs";
 
 
-if (!process.env.APIMART_E2E && !process.env.APIMART_API_KEY) {
+if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP apimart-params.e2e: 会花额度。APIMART_E2E=1 node tests/ux/apimart-params.e2e.mjs 才跑（用 app 已配 apimart key）。");
   process.exit(0);
 }
 
 const REF = process.env.APIMART_REF_IMG || "https://picsum.photos/seed/nomi-ref/1280/720";
 const REF2 = process.env.APIMART_REF_IMG2 || "https://picsum.photos/seed/nomi-ref2/1280/720";
-const ENV_KEY = process.env.APIMART_API_KEY;
+const ENV_KEY = paidProviderKey("APIMART_API_KEY");
 const ONLY = (process.env.ONLY || "").split(",").map((s) => s.trim()).filter(Boolean);
 
 // 每条用例：mimic 真实渲染层的产出——节点只存选择（extras.archetype.variantId），出站 model 由主进程

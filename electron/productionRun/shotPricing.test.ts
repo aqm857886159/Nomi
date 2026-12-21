@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlanCandidate } from "../capabilityCore/executionContract";
+import { fixedShotPriceResolver } from "../capabilityCore/generationFixedCatalog.testkit";
 import {
   buildMultiShotGateProjection,
   checkSealAffordability,
@@ -156,10 +157,10 @@ describe("deriveShotPrice", () => {
 });
 
 describe("projectMultiShotPreview", () => {
-  const resolvePricing = (_providerId: string, modelId: string) =>
+  const resolveShotPrice = fixedShotPriceResolver((_providerId, modelId) =>
     modelId === "seedance-2.5"
       ? { cost: 10, enabled: true, specCosts: [{ specKey: "720p", cost: 4, enabled: true }] }
-      : undefined;
+      : undefined);
 
   it("returns per-shot price + a known-subtotal and an unknown-shot count", () => {
     const projection = projectMultiShotPreview({
@@ -167,7 +168,7 @@ describe("projectMultiShotPreview", () => {
         { shotId: "shot-a", candidate: candidate({ candidateId: "a", parameters: { resolution: "720p" } }) },
         { shotId: "shot-b", candidate: candidate({ candidateId: "b", modelId: "no-price-model", parameters: {} }) },
       ],
-      resolvePricing,
+      resolveShotPrice,
       durationSeconds: (c) => (typeof c.parameters.duration === "number" ? c.parameters.duration : undefined),
     });
     expect(projection.shots.map((shot) => shot.shotId)).toEqual(["shot-a", "shot-b"]);
@@ -179,7 +180,7 @@ describe("projectMultiShotPreview", () => {
   it("marks durationEstimate unknown when it cannot be estimated", () => {
     const projection = projectMultiShotPreview({
       shots: [{ shotId: "shot-a", candidate: candidate({ parameters: {} }) }],
-      resolvePricing,
+      resolveShotPrice,
       durationSeconds: () => undefined,
     });
     expect(projection.shots[0].durationEstimate).toEqual({ known: false });
@@ -188,7 +189,7 @@ describe("projectMultiShotPreview", () => {
   it("reports a known durationEstimate when the shot carries a duration", () => {
     const projection = projectMultiShotPreview({
       shots: [{ shotId: "shot-a", candidate: candidate({ parameters: { resolution: "720p", duration: 8 } }) }],
-      resolvePricing,
+      resolveShotPrice,
       durationSeconds: (c) => (typeof c.parameters.duration === "number" ? c.parameters.duration : undefined),
     });
     expect(projection.shots[0].durationEstimate).toEqual({ known: true, seconds: 8 });
@@ -204,7 +205,7 @@ describe("projectMultiShotPreview", () => {
           supportsReferenceImage: false,
         },
       ],
-      resolvePricing,
+      resolveShotPrice,
       durationSeconds: () => 5,
     });
     expect(projection.shots[0].degradations).toEqual([
@@ -222,7 +223,7 @@ describe("projectMultiShotPreview", () => {
           supportsReferenceImage: true,
         },
       ],
-      resolvePricing,
+      resolveShotPrice,
       durationSeconds: () => 5,
     });
     expect(projection.shots[0].degradations).toEqual([]);
@@ -311,8 +312,8 @@ describe("checkSealAffordability", () => {
 });
 
 describe("P4 S4 buildMultiShotGateProjection (the real display.shots for the confirmation card)", () => {
-  const resolve = (providerId: string, modelId: string) =>
-    modelId === "unpriced-model" ? undefined : { cost: 6, enabled: true, specCosts: [] };
+  const resolveShotPrice = fixedShotPriceResolver((_providerId, modelId) =>
+    modelId === "unpriced-model" ? undefined : { cost: 6, enabled: true, specCosts: [] });
 
   it("builds serializable per-shot rows with index, human model text, and honest prices", () => {
     const projection = buildMultiShotGateProjection({
@@ -320,7 +321,7 @@ describe("P4 S4 buildMultiShotGateProjection (the real display.shots for the con
         { shotId: "shot-1", sceneOneLiner: "雨夜推门", providerModelText: "APIMart · 即梦（文生图）", candidate: { providerId: "apimart", modelId: "video-model", parameters: {}, references: [] }, durationSeconds: 5 },
         { shotId: "shot-2", sceneOneLiner: "货架对视", providerModelText: "APIMart · 未定价模型", candidate: { providerId: "apimart", modelId: "unpriced-model", parameters: {}, references: [] } },
       ],
-      resolvePricing: resolve,
+      resolveShotPrice,
       currency: "CNY",
       planVersion: 3,
       planHash: "sha256:x",
@@ -345,7 +346,7 @@ describe("P4 S4 buildMultiShotGateProjection (the real display.shots for the con
   it("flags the 'model_cannot_take_character_reference' degradation as a STRUCTURED code (not a string)", () => {
     const projection = buildMultiShotGateProjection({
       shots: [{ shotId: "s", sceneOneLiner: "x", providerModelText: "m", candidate: { providerId: "apimart", modelId: "no-ref", parameters: {}, references: [] }, hasCharacter: true, supportsReferenceImage: false }],
-      resolvePricing: resolve,
+      resolveShotPrice,
     });
     expect(projection.shots[0].degradations).toEqual([{ code: "model_cannot_take_character_reference", params: { modelId: "no-ref" } }]);
   });

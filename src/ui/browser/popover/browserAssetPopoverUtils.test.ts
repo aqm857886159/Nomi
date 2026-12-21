@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import i18n from '../../../i18n'
 import type { DesktopAssetDto } from '../../../desktop/bridge'
 import type { NomiBrowserAsset } from '../assets/browserAssetData'
 import {
@@ -7,6 +8,7 @@ import {
   browserAssetImportErrorMessage,
   isBrowserAssetDraggable,
   readBrowserImageDragPayload,
+  requireImportedBrowserAsset,
 } from './browserAssetPopoverUtils'
 
 function asset(input: Partial<NomiBrowserAsset> = {}): NomiBrowserAsset {
@@ -87,6 +89,28 @@ describe('browser asset tile status', () => {
 // （browserAssetImportErrorMessage 已在文件顶部 import，这里不再重复导入。）
 
 describe('browserAssetImportErrorMessage 结构化错误码', () => {
+  it('translates an unrecognized import at display time, even for blob URLs', async () => {
+    const valid = desktopAsset({ data: { mediaType: 'image' } })
+    expect(requireImportedBrowserAsset(valid, 'photo').title).toBe('photo')
+    let failure: unknown
+    try {
+      requireImportedBrowserAsset(desktopAsset({ name: 'note.txt', data: { contentType: 'text/plain', url: '' } }), 'note')
+    } catch (error) {
+      failure = error
+    }
+    if (!(failure instanceof Error)) throw new Error('Expected an unrecognized media error')
+    const previous = i18n.language
+    try {
+      for (const locale of ['zh-CN', 'en']) {
+        await i18n.changeLanguage(locale)
+        expect(browserAssetImportErrorMessage(failure.message, 'blob:https://example.com/id'))
+          .toBe(i18n.t('browserAssets.capture.error.unrecognizedMedia'))
+      }
+    } finally {
+      await i18n.changeLanguage(previous)
+    }
+  })
+
   it('IPC 包裹后的 code 前缀仍能解析（不锚行首）', () => {
     const wrapped = "Error invoking remote method 'browser:view:import-media': Error: [nomi-capture:mse-stream] 流媒体视频（MediaSource）没有可下载的原件"
     expect(browserAssetImportErrorMessage(wrapped, 'blob:https://www.bilibili.com/x')).toContain('流媒体视频')

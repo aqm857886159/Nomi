@@ -23,6 +23,7 @@ import { readInbox, untriagedItems } from './lib/intake-radar/inbox.mjs'
 import { resolveCacheDir } from './lib/intake-radar/store.mjs'
 import { killProcessTree, processTreeSpawnOptions } from './lib/processTree.mjs'
 import { execGhReadSync } from './lib/transientRetry.mjs'
+import { isNightlyMachineComment } from './lib/nightlyIssueComment.mjs'
 
 const TRIAGE = '分诊只由协调会话做；其他会话看到不动手、不写待办。'
 const MODEL_TRIAGE_DOC = 'docs/engineering/daily-radars.md'
@@ -137,6 +138,7 @@ function safeReason(error) {
 /**
  * 夜跑走查段的纯逻辑：issue = gh issue view 的 { body, comments }。返回 { ok: true, text } 或 { ok: false, why }。
  * 格式和 scripts/nightly-walk-summary.mjs 写的对齐：正文「本夜 / Nightly walkthroughs / 应跑」三行，评论里「新增红项」逐条。
+ * 只读机器写的评论（带 lib/nightlyIssueComment.mjs 的隐藏标记）；人写的说明评论里提到「新增红项」不算。
  * 任何一处对不上都返回 ok:false——绝不把「读不懂」说成「没有新红」。
  */
 export function nightlyWalkLine({ number, body, comments, now = new Date() }) {
@@ -148,9 +150,9 @@ export function nightlyWalkLine({ number, body, comments, now = new Date() }) {
   const runAt = new Date(tonight[4])
   const ageDays = Math.floor((now.getTime() - runAt.getTime()) / DAY_MS)
   const windowStart = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - (NIGHTLY_NIGHTS - 1) * DAY_MS
+  const newRedComments = comments.filter((c) => Date.parse(c?.createdAt) >= windowStart && isNightlyMachineComment(c?.body) && c.body.includes('新增红项'))
   const seen = new Map()
-  for (const comment of comments) {
-    if (!(Date.parse(comment?.createdAt) >= windowStart) || !String(comment.body).includes('新增红项')) continue
+  for (const comment of newRedComments) {
     for (const line of String(comment.body).split('\n')) {
       const m = /^- (\S+?)：.*首红 SHA ([0-9a-f]{7,40}) \/.*上次绿 SHA (\S+?)；/.exec(line)
       if (m) seen.set(m[1], { walk: m[1], red: m[2].slice(0, 9), green: m[3] === 'unknown' ? '未知' : m[3].slice(0, 9) })
@@ -158,22 +160,21 @@ export function nightlyWalkLine({ number, body, comments, now = new Date() }) {
   }
   // 性能场景冒烟的红单列：评论里 `- 性能场景 <id>：…`（走查那条正则要求名字后紧跟冒号，认不到这种，两边不会串）。
   const perfSeen = new Map()
-  for (const comment of comments) {
-    if (!(Date.parse(comment?.createdAt) >= windowStart) || !String(comment.body).includes('新增红项')) continue
+  for (const comment of newRedComments) {
     for (const line of String(comment.body).split('\n')) {
       const m = /^- 性能场景 (\S+?)：.*首红 SHA ([0-9a-f]{7,40}) \/.*上次绿 SHA (\S+?)；/.exec(line)
       if (m) perfSeen.set(m[1], { walk: m[1], red: m[2].slice(0, 9), green: m[3] === 'unknown' ? '未知' : m[3].slice(0, 9) })
     }
   }
   const perfCounts = /Perf scenario smoke: (\d+)\/(\d+) have data; (\d+) no-data; (\d+) missing; (\d+) need real media/.exec(String(body ?? ''))
-  const unparsed = comments.some((c) => Date.parse(c?.createdAt) >= windowStart && String(c.body).includes('新增红项') && !/首红 SHA/.test(String(c.body)))
+  const unparsed = newRedComments.some((c) => !/首红 SHA/.test(c.body))
   if (unparsed) return { ok: false, why: `问题单 #${number} 的「新增红项」评论格式和 nightly-walk-summary 写的对不上` }
   const list = [...seen.values()]
   const lines = [
     `最近一次跑完：${runAt.toISOString().slice(0, 10)}${ageDays >= 2 ? `（已是 ${ageDays} 天前，这两晚没有新结果）` : ''}，提交 ${tonight[3].slice(0, 9)}，结论：${verdict ? `红（${verdict[1]}）` : '绿'}（问题单 #${number}，run ${tonight[1]}）。`,
     `应跑 ${planned[1]}、绿 ${counts[1]}、红 ${counts[3]}、缺 ${planned[5]}（另跳过 ${planned[4]}）。`,
     list.length === 0
-      ? `最近 ${NIGHTLY_NIGHTS} 晚新转红：0 条（问题单评论里没有「新增红项」）。`
+      ? `最近 ${NIGHTLY_NIGHTS} 晚新转红：0 条（夜跑写的评论里没有「新增红项」）。`
       : `最近 ${NIGHTLY_NIGHTS} 晚新转红 ${list.length} 条（名字 · 首红提交 · 上次绿提交）：`,
     ...list.slice(0, NIGHTLY_MAX_LISTED).map((e) => `- ${e.walk} · ${e.red} · ${e.green}`),
     ...(list.length > NIGHTLY_MAX_LISTED ? [`另有 ${list.length - NIGHTLY_MAX_LISTED} 条（全部见问题单 #${number} 的评论）`] : []),

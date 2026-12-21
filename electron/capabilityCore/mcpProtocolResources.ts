@@ -1,7 +1,6 @@
-import { ProtocolError, ProtocolErrorCode, type Prompt, type Server } from '@modelcontextprotocol/server'
+import { ProtocolError, ProtocolErrorCode, ResourceNotFoundError, type Server } from '@modelcontextprotocol/server'
 import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection'
 import {
-  skillFileTemplate,
   SKILL_URI_PREFIX,
   skillResourceUri,
   parseSkillResourceUri,
@@ -10,12 +9,20 @@ import {
   type SkillContentFrame,
 } from './mcpSkillResources'
 import { readDiscovery } from './mcpToolErrorResults'
-import { buildSkillPrompts } from './mcpPassiveDiscovery'
-import { NOMI_LIVE_DRAFT_UI_URI, MCP_APP_MIME_TYPE, NOMI_LIVE_DRAFT_WIDGET_HTML } from './mcpAppWidget'
+import { readStaticResource } from './mcpPassiveDiscovery'
 import { sanitizeArtifactResource } from './mcpToolResults'
 import type { McpHost } from './mcpProtocol'
 
 const PRODUCTION_ARTIFACT_URI_PREFIX = 'nomi://project/'
+
+function isResourceNotFound(error: unknown): boolean {
+  if (ResourceNotFoundError.isInstance(error)) return true
+  const failure = error && typeof error === 'object' ? error as Record<string, unknown> : undefined
+  const message = typeof error === 'string' ? error : failure?.message
+  return failure?.httpStatus === 404 || failure?.status === 404
+    || failure?.code === 'ENOENT' || failure?.code === 'not_found' || failure?.code === 'resource_not_found'
+    || (typeof message === 'string' && /\bnot found\b|未找到/i.test(message))
+}
 
 /** Parse the only production artifact resource shape we expose. IDs are validated again in dispatch/service. */
 function productionArtifactResource(uri: string): Record<string, string> {
@@ -39,47 +46,37 @@ export function registerMcpResourceAndPromptHandlers(
     new ProtocolError(ProtocolErrorCode.InvalidParams, host.getLocale?.() === 'en' ? en : zh)
   const resourceError = (zh: string, en: string) =>
     invalidParams(`${zh}，请刷新 resources/list 后重试。`, `${en}. Refresh resources/list and use the published URI.`)
-  server.setRequestHandler('resources/templates/list', () => ({
-    resourceTemplates: [{
-      uriTemplate: skillFileTemplate.uriTemplate.toString(),
-      name: 'Nomi skill file',
-      description: 'Append a package-relative file path from the skill to its versioned URI.',
-    }, {
-      uriTemplate: 'nomi://project/{projectId}/run/{runId}/artifact/{artifactId}',
-      name: 'Nomi production artifact',
-      description: 'Versioned script, storyboard, or production artifact content scoped to one local project and run.',
-      mimeType: 'application/json',
-    }],
-  }))
-
   server.setRequestHandler('resources/read', async (request, ctx) => {
     const uri = request.params.uri
     const invoke = (method: string, params: Record<string, unknown>) =>
       host.invoke(method, withRequestSignal(params, ctx.mcpReq.signal))
-    if (uri === NOMI_LIVE_DRAFT_UI_URI) {
-      return { contents: [{ uri, mimeType: MCP_APP_MIME_TYPE, text: NOMI_LIVE_DRAFT_WIDGET_HTML }] }
-    }
+    const fixed = readStaticResource(uri, host.getLocale?.() ?? 'zh-CN')
+    if (fixed) return fixed
     const artifact = uri.startsWith(PRODUCTION_ARTIFACT_URI_PREFIX)
     if (!artifact && !uri.startsWith(SKILL_URI_PREFIX)) throw resourceError('未知资源', 'Unknown resource')
     let identity
     try { identity = artifact ? productionArtifactResource(uri) : parseSkillResourceUri(uri) }
     catch { throw resourceError('资源 URI 无效', 'Invalid resource URI') }
-    let content: SkillContentFrame | null
+    const missing = () => {
+      const en = host.getLocale?.() === 'en'
+      return new ResourceNotFoundError(uri, artifact
+        ? (en ? 'Artifact resource not found' : '未找到产物资源')
+        : (en ? 'Skill resource not found' : '未找到技能资源'))
+    }
+    let result: unknown
     try {
-      if (artifact) {
-        const result = await invoke('production.artifact.read', identity)
-        return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(sanitizeArtifactResource(result), null, 2) }] }
-      }
-      content = (await invoke('skills.read', identity)) as SkillContentFrame | null
-    } catch { throw resourceError('资源不可用', 'Resource unavailable') }
-    if (typeof content?.body !== 'string') throw resourceError('未找到技能资源', 'Skill resource not found')
+      result = await invoke(artifact ? 'production.artifact.read' : 'skills.read', identity)
+    } catch (error) {
+      if (isResourceNotFound(error)) throw missing()
+      throw resourceError('资源不可用', 'Resource unavailable')
+    }
+    if (result == null) throw missing()
+    if (artifact) {
+      return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(sanitizeArtifactResource(result), null, 2) }] }
+    }
+    const content = result as SkillContentFrame
+    if (typeof content.body !== 'string') throw missing()
     return { contents: [{ uri, mimeType: skillFileMimeType(identity.filePath ?? 'SKILL.md'), text: content.body }] }
-  })
-
-  // name 用 directoryName（斜杠命令友好）；版本 / hash 一并返回，get 时显式传入就严格校验，避免列表与正文漂移。
-  server.setRequestHandler('prompts/list', async () => {
-    const res = (await readDiscovery(async () => host.invokeIfOpen?.('skills.list', {}))) as { skills?: SkillSummaryFrame[] } | null | undefined
-    return { prompts: buildSkillPrompts(res?.skills || []) as unknown as Prompt[] }
   })
 
   server.setRequestHandler('prompts/get', async (request, ctx) => {

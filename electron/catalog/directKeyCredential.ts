@@ -10,7 +10,7 @@ import type { Vendor } from './types'
 
 export type DirectKeyProbeOutcome = 'invalid-key' | 'saved'
 
-export function directKeyProbeModelId(state: ReturnType<typeof readCatalog>, vendorKey: string): string | null {
+function directKeyProbeModelId(state: ReturnType<typeof readCatalog>, vendorKey: string): string | null {
   const models = state.models.filter((model) => model.vendorKey === vendorKey && model.enabled)
   const text = models.find((model) => model.kind === 'text')
   return (text ?? models[0])?.modelKey ?? null

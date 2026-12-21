@@ -6,6 +6,7 @@ import { runTaskWithIdempotency } from "../submissionLedger";
 import { runTaskIpcGuard } from "./taskIpcGuard";
 import { withTaskOwner } from "./localTaskJobs";
 import { antigravityImageJobs } from "../catalog/antigravityImageOperation";
+import { isLocalTaskJobId } from "../shared/contracts/localTaskJobId";
 import { cancelComfyCandidateTest, failComfyCandidateEnvelope, runComfyCandidateTest } from "./comfyCandidateTest";
 import { registerQuitDrain } from "../quitTeardown";
 
@@ -15,7 +16,7 @@ type CoreLoader = () => Promise<CanvasShotCore>;
 
 const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
-/** Register the renderer task boundary, including canvas Run consent. */
+/** Register the renderer task boundary, with canvas approvals owned by single-shot Runs. */
 export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCore: CoreLoader): void {
   const owners = new Set<number>();
   registerQuitDrain("antigravity-image-jobs", () => antigravityImageJobs.cancelAll(), { required: true, timeoutMs: 2500 });
@@ -25,6 +26,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     const owner = sender.id; owners.add(owner);
     sender.once("destroyed", () => { owners.delete(owner); void antigravityImageJobs.cancelOwner(owner); void loadCore().then((core) => core.releaseCanvasShotSender(owner)).catch(() => undefined); });
   };
+
   // 不花钱的渲染层调用（本地 ComfyUI、文本）：同 idempotencyKey 的提交内核在进程内只执行一次。
   // 画布的付费生成不走这里（走 canvas-submit，钱只从制作流程那一个口子出去）。
   ipcMain.handle("nomi:tasks:run", (event, payload) => {
@@ -182,7 +184,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
   });
   ipcMain.handle("nomi:tasks:cancel", (event, taskId: unknown) => {
     assertTrustedSender(event);
-    if (typeof taskId !== "string" || !/^local-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(taskId)) throw new Error("LOCAL_TASK_INVALID_ID");
+    if (!isLocalTaskJobId(taskId)) throw new Error("LOCAL_TASK_INVALID_ID");
     return antigravityImageJobs.cancel(taskId, event.sender.id);
   });
 }

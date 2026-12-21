@@ -67,7 +67,6 @@ export interface LaneExtendedDesktopPortsInput {
    * 卡上每一镜都决定了、点了 ×、计划被取消……哪条路关的都一样：关了就去问宿主逐镜结局。
    */
   spendCard: Readonly<{ whenCardCloses(operationId: string, signal: AbortSignal): ReturnType<typeof watchSpendCardClose> }>
-  onTaskCreated?(call: RuntimeToolCall, result: unknown): Promise<void>
   context?(): LaneComposerContext
   /** 主进程目录投影的可用模型读源；当 `context().availableModels` 省略时由这里补齐。 */
   availableModels?(): readonly AgentModelEntry[]
@@ -387,9 +386,6 @@ export function createLaneExtendedDesktopPorts(input: LaneExtendedDesktopPortsIn
           return failure('capability_receipt_unresolved')
         }
       }
-    }
-    if (result.ok && normalizedCall.toolName === 'draft_shots' && !(normalizedCall.args as { operationId?: unknown }).operationId) {
-      await input.onTaskCreated?.(normalizedCall, result.result)
     }
     return result
   }

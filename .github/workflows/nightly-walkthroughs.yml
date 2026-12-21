@@ -24,7 +24,12 @@ jobs:
         # 批次数只在 scripts/nightly-walk-selection.mjs 定（NIGHTLY_WALK_BATCH_COUNT）；这里的列表由结构测试核对与它一致。
         batch: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
+      # 走查要能算 merge-base(HEAD, origin/main)（拍板稿锚点读基准版的稿，tests/ux/_boardAnchorAssert.mjs）。默认深度 1 只取被派跑的那条分支：
+      # 在 main 上 origin/main 碰巧就是自己，分支派跑时根本没有 origin/main（run 50084827270：t5-onboarding-s7a 报「Not a valid object name origin/main」）。
+      # 取全部历史与分支（同 quality-gate / pr-body 的检出），每条走查不必各自去找 main。结构测试：scripts/nightly-walk-selection.node-test.mjs。
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
         with:
           version: 10.8.1
@@ -57,41 +62,38 @@ jobs:
       - name: Run non-paid walkthrough batch
         env:
           BATCH: ${{ matrix.batch }}
+          # 夜里的虚拟屏（xvfb）上没有人在用电脑，声明了前台的走查（attention-sound、mcp-key-window、windows-freeze-sweep）显式放行真跑；
+          # 不放行它们每晚按 125 跳过，而「跳过」让问题单永远不算 recovered。同 quality-gate 的画布性能量具。
+          NOMI_WALK_FOREGROUND_OK: '1'
         run: |
           set -o pipefail
           mkdir -p nightly-walks
           : > "nightly-walks/results-${BATCH}.tsv"
           # 先落文件再读：选择脚本出错时这一步当场失败，不会拿到空清单当成「这一批没有走查」。
-          node scripts/nightly-walk-selection.mjs tests/ux --batch "$BATCH" --include-skips > "$RUNNER_TEMP/nightly-walks-${BATCH}.txt"
+          node scripts/nightly-walk-selection.mjs tests/ux --batch "$BATCH" > "$RUNNER_TEMP/nightly-walks-${BATCH}.txt"
           mapfile -t walks < "$RUNNER_TEMP/nightly-walks-${BATCH}.txt"
-          failed=0
           for entry in "${walks[@]}"; do
-            IFS=$'\t' read -r walk skip_reason <<< "$entry"
+            walk="$entry"
             name=$(basename "$walk")
             log="nightly-walks/${name}.log"
             started=$(date +%s)
-            if [ -n "$skip_reason" ]; then
-              printf 'Skipped: %s\n' "$skip_reason" | tee "$log"
-              status=125
-            else
-              set +e
-              timeout 600 xvfb-run -a node "$walk" >"$log" 2>&1
-              status=$?
-              # 走查改了构建输入（源码树）：这一条判红（96）并点名写了什么，按它之前的树还原，后面的照常跑。
-              # 不核的话，后面每条都被构建戳拒跑、日志里找不到真凶（run 40035294026 b3 连坐 23 条）。
-              node scripts/nightly-walk-tree-guard.mjs --walk "$walk" --state "nightly-walks/tree-guard-${BATCH}.state" --restore >>"$log" 2>&1
-              guard=$?
-              if [ "$guard" -ne 0 ]; then status=$guard; fi
-              # 红了的这条：把它这段时间写进 artifacts/feel、tests/ux/shots 和临时区证据目录（nomi-walk-*、nomi-verify/）的截图、观察器记下的失败帧归档（绿的不收），下面单独上传；归档出错只进它的日志，不改这条的结论。
-              node scripts/nightly-walk-summary.mjs --failure-shots "$RUNNER_TEMP/nightly-failure-shots" "$walk" "$status" "$((started * 1000))" >>"$log" 2>&1
-              set -e
-              if [ "$status" -ne 0 ]; then failed=1; fi
-            fi
+            set +e
+            timeout 600 xvfb-run -a node "$walk" >"$log" 2>&1
+            status=$?
+            # 走查改了构建输入（源码树）：这一条判红（96）并点名写了什么，按它之前的树还原，后面的照常跑。
+            # 不核的话，后面每条都被构建戳拒跑、日志里找不到真凶（run 40035294026 b3 连坐 23 条）。
+            node scripts/nightly-walk-tree-guard.mjs --walk "$walk" --state "nightly-walks/tree-guard-${BATCH}.state" --restore >>"$log" 2>&1
+            guard=$?
+            if [ "$guard" -ne 0 ]; then status=$guard; fi
+            # 红了的这条：把它这段时间写进 artifacts/feel、tests/ux/shots 和临时区证据目录（nomi-walk-*、nomi-verify/）的截图、观察器记下的失败帧归档（绿的不收），下面单独上传；归档出错只进它的日志，不改这条的结论。
+            node scripts/nightly-walk-summary.mjs --failure-shots "$RUNNER_TEMP/nightly-failure-shots" "$walk" "$status" "$((started * 1000))" >>"$log" 2>&1
+            set -e
             ended=$(date +%s)
             duration=$((ended - started))
             printf '%s\t%s\t%s\t%s\n' "$walk" "$status" "$duration" "$log" >> "nightly-walks/results-${BATCH}.tsv"
           done
-          exit "$failed"
+          # job 成败只认汇总的结论（跳过不算红，任何一条真红才非 0）；bash 不再自己比对退出码。
+          node scripts/nightly-walk-summary.mjs --verdict "nightly-walks/results-${BATCH}.tsv"
       # 付费走查的免费演练（不要 Key：放行名单为空、供应商与中转改道到本机替身，结构上花不了钱）。只在第 0 批跑一次；
       # 按「今天不过」红名单判（tests/ux/_paidRehearsalList.mjs）：名单外的不过红、名单里的今天过了也红。表格不用 .tsv（汇总会当免费走查结果读）。
       - name: Run paid-walk rehearsals (no key, zero spend)
@@ -224,20 +226,20 @@ jobs:
           # 先落文件再读：清单脚本出错时这一步当场失败，不会把空清单当成「没有场景」。
           node scripts/nightly-perf-smoke.mjs --ids > "$RUNNER_TEMP/perf-smoke-ids.txt"
           mapfile -t ids < "$RUNNER_TEMP/perf-smoke-ids.txt"
-          failed=0
           for id in "${ids[@]}"; do
             log="nightly-walks/perf-smoke-${id}.log"
             started=$(date +%s)
             set +e
             timeout 300 xvfb-run -a node scripts/perf-scenarios.mjs --smoke --id "$id" --out "nightly-walks/perf-smoke-${id}.json" >"$log" 2>&1
             status=$?
+            # 红了的这一条：把它这段时间写进系统临时区证据目录（nomi-verify/）的失败截图与状态快照归档（绿的不收），下面单独上传；归档出错只进它的日志，不改这条的结论。
+            node scripts/nightly-walk-summary.mjs --failure-shots "$RUNNER_TEMP/nightly-failure-shots" "$id" "$status" "$((started * 1000))" >>"$log" 2>&1
             set -e
-            if [ "$status" -ne 0 ]; then failed=1; fi
             ended=$(date +%s)
             printf '%s\t%s\t%s\t%s\n' "$id" "$status" "$((ended - started))" "$log" >> nightly-walks/results-perf-smoke.tsv
           done
-          # 任何一条没数，这一步就以非 0 结束（冒烟不许把 no-data 吞掉）。
-          exit "$failed"
+          # 任何一条没数，这一步就以非 0 结束（冒烟不许把 no-data 吞掉）；结论同样只认汇总的 --verdict。
+          node scripts/nightly-walk-summary.mjs --verdict nightly-walks/results-perf-smoke.tsv strict
       - name: Record batch conclusion
         if: always()
         env:
@@ -252,6 +254,15 @@ jobs:
           path: nightly-walks/**
           if-no-files-found: warn
           retention-days: 14
+      # 性能场景红了要有图和状态可看（2026-12-17，generation-idle-60 红在等供应商收单、日志里没有现场）；做法同批量作业的失败截图。
+      - name: Upload failed perf scenario screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: nightly-walk-failure-shots-perf-smoke
+          path: ${{ runner.temp }}/nightly-failure-shots/**
+          if-no-files-found: ignore
+          retention-days: 7
 
   report:
     name: Summarize nightly walkthroughs

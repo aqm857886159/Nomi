@@ -5,10 +5,15 @@
 //
 // 判卷方式（和 G2–G4 一样，只读屏上看到的，不读产品的梯子 / 清单 / 层宽当答案）：
 //   · 空位 = 底栏叶子余量（bar 右缘 − 最后一个让位件右缘），每个样子都读。
-//   · 放回一级要的宽 = 走查自己看到的：在换点上（宽度只差 0.125px，只有这一个件变了）窄的一边余量 − 紧的一边余量。
+//   · 放回一级要的宽 = 走查自己看到的：在换点上（宽度只差 0.125px，只有这一个件变了）窄的一边余量 − 紧的一边余量 + 两边底栏宽之差。
 //     换点由二分找出，所以「要的宽」是屏上的两次读数之差，包含件之间的空隙。
+//     （2026-12-20 补上「+ 两边底栏宽之差」：紧的一边底栏本身宽了 0.125px，不加就少算这一截。）
 //   · 缩过的东西 = 这个样子里：方式名为空（别处有）、钮上的字为空（别处有）、摘要比最宽那档短。
-//     其中任何一个「要的宽 ≤ 空位」就红。要的宽没在走查里见过的（一直没单独放回过）标 unknown，只有最宽处仍缩着才红。
+//     其中任何一个「要的宽 + 主人每行留的余量 ≤ 空位」就红。余量是 composerBarYield.ts 的 COMPOSER_FIT_MARGIN（从主人模块读，不另抄）。
+//     （2026-12-20 判据改正，D-1220-bar-wrap-full-name：旧判据「要的宽 ≤ 空位」等于要求每个换点上放回后必须溢出；旧主人每个换点溢出约 0.42px、
+//      被 min-w-0 藏住才绿。底栏改成 flex-wrap 以后溢出一点浏览器就自己折行，所以放得下 = 放回后还留着主人那半像素余量。）
+//     要的宽没在走查里见过的（一直没单独放回过）标 unknown，只有最宽处仍缩着才红。
+//   · 底栏放不下时的退路（旧：模型名省略；新：整组折成两行）不判一行余量；折行对不对由 composer-bar-wrap-goals 判。
 //   · 最宽（1200）还有东西缩着 = 红（空位无限大，什么都放得下；「全部缩着」靠这条也过不了）。
 //
 // 格子：四宿主（画布节点 / 列表详情 / 分镜行 / 锚点）× 中英 × 宽 400–1200（步长 8，换点二分）；
@@ -16,25 +21,30 @@
 //       以及底栏行 574 这一格单独判一次（实验室夹具的模型名和真窗口的 Seedance 2.0 Mini 不一样宽，所以这一格不是任务书的「约价 600 宽」；
 //       那一格在真窗口里判：composer-bar-send-hover.walk.mjs）。
 //       分镜行 / 锚点发送键是带字钮，不接约价，约价那一遍它们和无价一样，不重复。
-// 用法：node tests/ux/composer-bar-fit-goals.walk.mjs   （SHOTS_DIR=<目录> 放报告和红格截图；HOSTS=canvas,list 只跑部分宿主）
+// 用法：node tests/ux/composer-bar-fit-goals.walk.mjs   （--out <目录> 放报告和红格截图（--out 点名的，不给就在系统临时区新建 nomi-walk-*）；HOSTS=canvas,list 只跑部分宿主）
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { stationTimeout } from './_station-budget.mjs'
 import { openDesignLabScreen } from './uiDriverLab.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
-const out = path.resolve(process.env.SHOTS_DIR || '.tmp/bar-fit-goals')
-fs.mkdirSync(out, { recursive: true })
+const out = walkEvidenceDir()
 const HOSTS = (process.env.HOSTS || 'canvas,list,shot,anchor').split(',')
 const surface = {}, results = [], errors = []
 const DEFAULT_ROW = 574 // 画布节点默认 600 宽时底栏行宽（约价胶囊在行右端、已算进右侧固定宽）
 const settle = p => p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))))
-const shape = f => JSON.stringify([f.model, f.modelClipped, f.mode, f.summary, f.label])
+const shape = f => JSON.stringify([f.model, f.modelClipped, f.wrapped, f.mode, f.summary, f.label])
+const YIELD_OWNER = '/src/workbench/generationCanvas/nodes/composerBarYield.ts'
+let fitMargin = null // 主人每行留的余量（COMPOSER_FIT_MARGIN），页面开好后从主人模块读
 const read = p => p.evaluate(() => {
   const root = document.querySelector('[data-yield-history]')
   const footer = root.querySelector('[data-node-composer-footer]')
   const bar = footer.querySelector('[data-bar-segment="model-params"] > *')
-  const items = [...bar.querySelectorAll('[data-yield-item]')]
+  // 读法（2026-12-20，D-1220-bar-wrap-full-name）：摘要挪出身份段、进了后半组。让位件 = 身份段里的 + 段外摘要槽里的；出界和叶子余量按件所在那一格量
+  //   （段内按参数条，段外摘要按它的槽）。旧结构摘要槽在参数条里，这几行读出的数和旧读法相同；判据没动。
+  const items = [...bar.querySelectorAll('[data-yield-item]'), ...[...footer.querySelectorAll('[data-parameter-summary-slot] [data-yield-item]')].filter((el) => !bar.contains(el))]
+  const edgeOf = (el) => (bar.contains(el) ? bar : el.closest('[data-parameter-summary-slot]')).getBoundingClientRect().right
   const selects = [...bar.querySelectorAll('button[aria-haspopup="listbox"]')]
   const model = selects[0], mode = selects[1]
   const summary = footer.querySelector('[data-parameter-summary]')
@@ -48,7 +58,9 @@ const read = p => p.evaluate(() => {
     mode: mode?.textContent.trim() || '', summary: summary?.textContent.trim() || '',
     label: copy?.textContent.trim() || '',
     pill: send?.querySelector('[data-send-cost]')?.textContent.trim() || '',
-    slack: bar.getBoundingClientRect().right - items.at(-1).getBoundingClientRect().right,
+    slack: edgeOf(items.at(-1)) - items.at(-1).getBoundingClientRect().right,
+    // 叶子余量是一行的读法；折成两行的样子不判余量（和旧代码模型名省略同样跳过），由 composer-bar-wrap-goals 判；只许出现在最窄一头（见扫宽后的断言）。
+    wrapped: footer.hasAttribute('data-node-composer-footer-wrapped'),
     // 叶子宽：方式钮、摘要、发送钮（去掉胶囊）自己的宽——放回一级要多宽，从这几次读数的差里取。
     mw: mode?.getBoundingClientRect().width ?? 0, sw: summary?.getBoundingClientRect().width ?? 0, lw: send?.getBoundingClientRect().width ?? 0,
   }
@@ -74,9 +86,9 @@ function restoreCosts(samples, transitions) {
   if (noSummary && widths.length) cost.summary[''] = widths[0][1] - noSummary.sw
   for (let i = 0; i + 1 < widths.length; i++) cost.summary[widths[i][0]] = widths[i + 1][1] - widths[i][1]
   const direct = { mode: {}, label: {}, summary: {} }
-  for (const { narrower: n, tight: t } of transitions) {
+  for (const { low, high, narrower: n, tight: t } of transitions) {
     const changed = ['mode', 'summary', 'label'].filter(k => n[k] !== t[k])
-    if (changed.length === 1) direct[changed[0]][n[changed[0]]] = n.slack - t.slack
+    if (changed.length === 1 && n.wrapped === t.wrapped) direct[changed[0]][n[changed[0]]] = n.slack - t.slack + (high - low)
   }
   for (const k of Object.keys(direct)) for (const [v, c] of Object.entries(direct[k])) cost[k][v] = c
   return cost
@@ -84,7 +96,7 @@ function restoreCosts(samples, transitions) {
 
 /** 一个样子里：哪些件缩着（和夹具输入定的「全放出来」比）、它们放回要多宽、和空位比。 */
 function wastes(f, full, cost) {
-  if (f.modelClipped) return { wastes: [], unknown: [] }
+  if (f.modelClipped || f.wrapped) return { wastes: [], unknown: [] }
   const yielded = []
   if (f.mode === '') yielded.push(['mode', ''])
   if (f.label === '' && full.label) yielded.push(['label', ''])
@@ -93,7 +105,7 @@ function wastes(f, full, cost) {
   for (const [key, from] of yielded) {
     const need = cost[key][from]
     if (need === undefined || Number.isNaN(need)) unknown.push({ key, from })
-    else if (need <= f.slack) bad.push({ key, from, need: +need.toFixed(1), slack: +f.slack.toFixed(1) })
+    else if (need + fitMargin <= f.slack) bad.push({ key, from, need: +need.toFixed(2), margin: fitMargin, slack: +f.slack.toFixed(2) })
   }
   return { wastes: bad, unknown }
 }
@@ -122,6 +134,9 @@ try {
   await p.goto(surface.lab.url + '&yield-history=1')
   await p.waitForFunction(() => window.__yieldHistory)
   await p.evaluate(() => document.fonts.ready)
+  // main 上的旧主人没有这个常数（零余量），读不到按 0 算：判据只会更严，不会空绿。
+  fitMargin = await p.evaluate(async owner => (await import(owner)).COMPOSER_FIT_MARGIN ?? 0, YIELD_OWNER)
+  assert.ok(Number.isFinite(fitMargin) && fitMargin >= 0 && fitMargin < 2, `owner fit margin: ${fitMargin}`)
   let priced = false
   const width = async value => {
     await p.evaluate(width => window.__yieldHistory.set({ width }), value)
@@ -172,7 +187,11 @@ try {
         }
         previous = next; previousWidth = w
       }
-      return { samples: samples.length, transitions: transitions.length }
+      // 折行是放不下时的退路，只许出现在最窄那一头（和旧代码模型名省略的那几个宽一样），而且必须还有一行的样子可判：
+      // 不让「全折了、一行余量一个都没判」空绿。
+      const wrappedAt = samples.filter(s => s.wrapped).map(s => s.w), oneRowAt = samples.filter(s => !s.wrapped).map(s => s.w)
+      assert.ok(oneRowAt.length > 0 && (!wrappedAt.length || Math.max(...wrappedAt) < Math.min(...oneRowAt)), `wrapping only at the narrow end, one-row samples above it: ${JSON.stringify({ wrapped: wrappedAt.length ? [Math.min(...wrappedAt), Math.max(...wrappedAt)] : [], oneRowFrom: Math.min(...oneRowAt) })}`)
+      return { samples: samples.length, transitions: transitions.length, wrapped: wrappedAt.length, margin: fitMargin }
     })
     if (!full) continue
     const cost = restoreCosts(samples, transitions)

@@ -1,18 +1,20 @@
 // B1c: all registered schemas are resident under the unchanged 10k ceiling.
 // Groups describe task intent; requesting them never retires another group.
 // Execution approval and coding file access remain separate from schema visibility.
+import type { LaneNativeTool } from './laneTools.mjs';
+import { laneExecutionFields } from '../shared/agentLane/laneToolContract.js';
 import { LANE_MODEL_TOOL_CATALOG, LANE_TOOL_BUDGET } from './laneToolCatalog.js';
 import { LANE_CODING_TOOL_NAMES } from './laneCodingTools.mjs';
 import { LANE_CODING_TOOL_GROUP } from '../shared/agentLane/laneToolGroupNames.js';
 
 /** 一个可按需点亮的领域组。`coding` 由装配层注册，其余来自 `LANE_DEFERRED_TOOL_GROUPS`。 */
-export interface LaneToolGroupDefinition {
+interface LaneToolGroupDefinition {
   readonly name: string;
   readonly toolNames: readonly string[];
 }
 
 /** 组名住中立层 `laneToolGroupNames.ts`（叶子模块）；这里只是再导出，避免与 `laneToolCatalog.ts` 成环。 */
-export { LANE_CODING_TOOL_GROUP, LANE_MODELS_TOOL_GROUP, LANE_NATIVE_TOOL_GROUPS } from '../shared/agentLane/laneToolGroupNames.js';
+export { LANE_CODING_TOOL_GROUP } from '../shared/agentLane/laneToolGroupNames.js';
 
 /** 找工具的那个工具。**唯一一个 always-on 的解锁入口**，schema 极小。 */
 export const LANE_TOOL_REQUEST_TOOL_NAME = 'nomi_request_tools';
@@ -39,8 +41,10 @@ export function laneRequestToolDefinition(groups: readonly { name: string }[]) {
       required: ['group'] as const,
       additionalProperties: false as const,
     },
-    replay: 'safe' as const,
-  };
+    ...laneExecutionFields({
+      name: LANE_TOOL_REQUEST_TOOL_NAME, effect: 'reversible_local', nextAction: 'none', changesAccess: true,
+    }),
+  } satisfies Omit<LaneNativeTool, 'execute'>;
 }
 
 /** 解锁 coding 组的三个条件。任一满足即亮。 */

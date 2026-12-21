@@ -3,6 +3,7 @@
 // 所有首屏 10 秒 1080P 预估价、散点图价格、对比表价格与「多少钱」表格均由此唯一真源现算，不手写金额。
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { note } from './note.mjs'
 import { fileURLToPath } from 'node:url'
 
 export const MODEL_PRICE_CHECKED = '2026-12-12'
@@ -104,19 +105,17 @@ const UNIT_SHORT = Object.freeze({
   generation: { 'zh-CN': '次', en: 'generation' },
 })
 
-export const MODEL_HERO_PRICE_NOTES = Object.freeze({
-  'zh-CN': `价格为公开价预估 · 核对于 ${MODEL_PRICE_CHECKED}`,
-  en: `public list price, estimated · checked ${MODEL_PRICE_CHECKED}`,
-})
+/** 价格数字旁的「预估」标注（每个价格块都要有）；核对日期整页只在价格表那一条 note 里写一次。 */
+export const MODEL_PRICE_ESTIMATE_PATTERN = /预估|\best(?:imated?|\.)/i
 
 export const MODEL_SCORES_PRICE_NOTES = Object.freeze({
-  'zh-CN': `10 秒 1080P 预估价 · 核对于 ${MODEL_PRICE_CHECKED}`,
-  en: `10 s · 1080p estimated price · checked ${MODEL_PRICE_CHECKED}`,
+  'zh-CN': '10 秒 1080P 预估价',
+  en: '10 s · 1080p est.',
 })
 
 export const MODEL_TABLE_PRICE_NOTES = Object.freeze({
-  'zh-CN': `APIMart 公开价，预估，核对于 ${MODEL_PRICE_CHECKED}。`,
-  en: `APIMart public list price, estimated, checked ${MODEL_PRICE_CHECKED}.`,
+  'zh-CN': `APIMart 公开价 · 预估 · 核对于 ${MODEL_PRICE_CHECKED}`,
+  en: `APIMart public list price · est. · checked ${MODEL_PRICE_CHECKED}`,
 })
 
 export const METASO_PRICING_BY_SLUG = Object.freeze(
@@ -140,13 +139,13 @@ export const METASO_PRICING_BY_SLUG = Object.freeze(
 )
 
 function metasoPriceNotes(entry) {
-  const { checkedAt, longThresholdSeconds, longMultiplier } = entry
+  const { longThresholdSeconds, longMultiplier } = entry
   const rule = longMultiplier
     ? { 'zh-CN': `超过 ${longThresholdSeconds} 秒整条按双倍计。`, en: `Clips over ${longThresholdSeconds} s cost ${longMultiplier}× for the entire clip.` }
     : { 'zh-CN': '按输出秒数计，参考视频另计。', en: 'Based on output duration. Reference video costs extra.' }
   return {
-    'zh-CN': `秘塔 AI 点数预估，核对于 ${checkedAt}。${rule['zh-CN']}`,
-    en: `Metaso AI credit estimates, checked ${checkedAt}. ${rule.en}`,
+    'zh-CN': `点数预估 · ${rule['zh-CN']}`,
+    en: `Credit estimates · ${rule.en}`,
   }
 }
 
@@ -304,7 +303,7 @@ function renderMetasoPriceDisclosure(slug, locale, metasoMap = METASO_PRICING_BY
     <summary>${escapeHtml(summary)}</summary>
     <div class="mp-price-col" style="padding: 4px 0 18px;">
       ${parts.join('\n      ')}
-      <p class="mp-price-note">${escapeHtml(metasoPriceNotes(metaso)[locale])}</p>
+      ${note(escapeHtml(metasoPriceNotes(metaso)[locale]))}
     </div>
   </details>`
 }
@@ -377,11 +376,11 @@ export function renderModelDetailPriceTable(
   }
 
   const vendorSubhead = entry && metasoHtml
-    ? `<p class="mp-price-note" data-vendor-price-subhead><strong>${escapeHtml(isZh ? `APIMart（默认展示 · 最长 ${maxColSeconds} 秒）` : `APIMart (default · up to ${maxColSeconds} s)`)}</strong></p>`
+    ? `<h3 class="mp-vendor-head" data-vendor-price-subhead>${escapeHtml(isZh ? `APIMart（默认展示 · 最长 ${maxColSeconds} 秒）` : `APIMart (default · up to ${maxColSeconds} s)`)}</h3>`
     : ''
   const calcText = isZh ? '算一整条片子 →' : 'Estimate a full video →'
   const apimartNote = entry
-    ? `<p class="mp-price-note">${escapeHtml(MODEL_TABLE_PRICE_NOTES[locale])} <a href="${escapeHtml(calculatorHref)}">${escapeHtml(calcText)}</a></p>`
+    ? note(`${escapeHtml(MODEL_TABLE_PRICE_NOTES[locale])} · <a href="${escapeHtml(calculatorHref)}">${escapeHtml(calcText)}</a>`)
     : ''
   const inner = [vendorSubhead, ...tablesHtml, apimartNote, metasoHtml].filter(Boolean).join('\n  ')
   return `<article class="mp-price-col" data-model-price-table data-checked="${MODEL_PRICE_CHECKED}" data-board="model.price-table">

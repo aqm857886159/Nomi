@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Nomi 和 LibTV 有什么不同</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;family=Noto+Serif+SC:wght@700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0c}
+a{color:#f2efe8}a:hover{color:#7db4ff}
+a:focus-visible{outline:2px solid #7db4ff;outline-offset:3px}
+</style>
+</helmet>
+<div style="min-height: 100%; background: #0b0b0c; color: #f2efe8; font-family: Inter, 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif; font-size: 16px; line-height: 1.7">
+  <header style="max-width: 1280px; margin: 0 auto; padding: 24px 32px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap">
+    <a href="#" style="font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 22px; text-decoration: none">Nomi</a>
+    <nav aria-label="主导航" style="display: flex; gap: 24px; margin-left: auto; font-size: 15px; flex-wrap: wrap">
+      <a href="#" style="color: #b9b4aa; text-decoration: none">功能</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">模型</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">提示词</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">技能</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">价格</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">上手</a>
+      <a href="#" style="color: #b9b4aa; text-decoration: none">GitHub</a>
+    </nav>
+    <a href="#" style="font-size: 14px; color: #8e897f; text-decoration: none">EN</a>
+    <div style="display: flex; gap: 10px">
+      <a href="#" style="border: 1px solid #3a3833; color: #f2efe8; font-weight: 500; font-size: 15px; padding: 9px 17px; border-radius: 999px; text-decoration: none">在线试玩</a>
+      <a href="#" style="background: #f2efe8; color: #0b0b0c; font-weight: 600; font-size: 15px; padding: 10px 18px; border-radius: 999px; text-decoration: none">免费下载</a>
+    </div>
+  </header>
+
+  <main style="max-width: 1280px; margin: 0 auto; padding: 16px 32px 96px; display: flex; flex-direction: column; gap: 72px">
+    <div style="display: flex; flex-direction: column; gap: 18px; max-width: 52em">
+      <p style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 13px; letter-spacing: 0.14em; color: #8e897f">首页 / 对比 / LibTV</p>
+      <h1 style="margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 56px; line-height: 1.15; letter-spacing: -0.01em; text-wrap: balance">Nomi 和 LibTV 有什么不同</h1>
+      <div style="padding: 20px 24px; border-radius: 16px; background: #141416; border: 1px solid #3a3833; display: flex; flex-direction: column; gap: 8px">
+        <p style="margin: 0; font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.14em; color: #8e897f">简短回答</p>
+        <p style="margin: 0; font-size: 18px; line-height: 1.75">LibTV 是云端平台：一个账号直接用 50 多个模型，有团队空间和作品社区。Nomi 是开源桌面应用：项目存在你自己的电脑上，用你自己的 APIMart Key 按服务商公开价付费，每一镜点生成之前先看到预估价。要团队协作、开箱即用，选 LibTV；要数据在本地、不交订阅、看清每一镜的钱，选 Nomi。</p>
+      </div>
+      <p style="margin: 0; font-size: 14px; color: #8e897f">LibTV 的资料核对于 2026-12-10，全部来自它的官网和官方仓库，出处列在页尾。</p>
+    </div>
+
+    <section aria-labelledby="table-title" style="display: flex; flex-direction: column; gap: 20px">
+      <h2 id="table-title" style="margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 36px; line-height: 1.25">逐项对比</h2>
+      <div style="overflow-x: auto; border: 1px solid #24231f; border-radius: 16px">
+        <table style="width: 100%; min-width: 760px; border-collapse: collapse; font-size: 15px">
+          <thead>
+            <tr style="background: #141416; text-align: left">
+              <th scope="col" style="padding: 14px 20px; width: 18%; font-weight: 500; color: #8e897f; border-bottom: 1px solid #24231f"></th>
+              <th scope="col" style="padding: 14px 20px; width: 41%; font-weight: 600; border-bottom: 1px solid #24231f">Nomi</th>
+              <th scope="col" style="padding: 14px 20px; width: 41%; font-weight: 600; border-bottom: 1px solid #24231f">LibTV</th>
+            </tr>
+          </thead>
+          <tbody style="vertical-align: top">
+            <tr><th scope="row" style="padding: 14px 20px; text-align: left; font-weight: 500; color: #b9b4aa; border-bottom: 1px solid #24231f">用在哪</th><td style="padding: 14px 20px; border-bottom: 1px solid #24231f">macOS、Windows 桌面应用</td><td style="padding: 14px 20px; color: #b9b4aa; border-bottom: 1px solid #24231f">网页为主，另有手机 App 和 Windows 客户端</td></tr>
+            <tr><th scope="row" style="padding: 14px 20px; text-align: left; font-weight: 500; color: #b9b4aa; border-bottom: 1px solid #24231f">项目存哪</th><td style="padding: 14px 20px; border-bottom: 1px solid #24231f">你自己的电脑</td><td style="padding: 14px 20px; color: #b9b4aa; border-bottom: 1px solid #24231f">云端</td></tr>
+            <tr><th scope="row" style="padding: 14px 20px; text-align: left; font-weight: 500; color: #b9b4aa; border-bottom: 1px solid #24231f">开源</th><td style="padding: 14px 20px; border-bottom: 1px solid #24231f">开源，AGPL-3.0</td><td style="padding: 14px 20px; color: #b9b4aa; border-bottom: 1px solid #24231f">主平台闭源，Agent 插件和技能仓库开源</td></tr>
+            <tr><th scope="row" style="padding: 14px 20px; text-align: left; font-weight: 500; color: #b9b4aa; border-bottom: 1px solid #24231f">怎么付钱</th><td style="padding: 14px 20px; border-bottom: 1px solid #24231f">软件不收订阅费；生成用你自己的 APIMart Key，按服务商公开价付</td><td style="padding: 14px 20px; color: #b9b4aa; border-bottom: 1px solid #24231f">会员分档加积分充值，有按席位的团队版；不能用自己的 Key</td></tr>
+            <tr><th scope="row" style="padding: 14px 20px; text-align: left; font-weight: 500; color: #b9b4aa; border-bottom: 1px solid #24231f">模型</th><td style="padding: 14px 20px; border-bottom: 1px solid #24231f">APIMart 上的图片、视频、音频模型，官网模型库收录 42 个</td><td style="padding: 14px 20px; color: #b9b4aa; border-bottom: 1px solid #24231f">宣称 50 多个，含 Seedance、可灵、MiniMax、Veo 等，另有自研星流</td></tr>
+            <tr><th scope="row" style="padding: 14px 20px; text-align: left; font-weight: 500; color: #b9b4aa; border-bottom: 1px solid #24231f">画布、分镜表、时间轴</th><td style="padding: 14px 20px; border-bottom: 1px solid #24231f">都有；另有 3D 导演台做机位预演</td><td style="padding: 14px 20px; color: #b9b4aa; border-bottom: 1px solid #24231f">都有；另有角色三视图、九宫格和跨项目角色、音色库</td></tr>
+            <tr><th scope="row" style="padding: 14px 20px; text-align: left; font-weight: 500; color: #b9b4aa; border-bottom: 1px solid #24231f">导出</th><td style="padding: 14px 20px; border-bottom: 1px solid #24231f">在你电脑上合成 MP4，最高 1080p</td><td style="padding: 14px 20px; color: #b9b4aa; border-bottom: 1px solid #24231f">云端合成 MP4，最高分辨率官网没写</td></tr>
+            <tr><th scope="row" style="padding: 14px 20px; text-align: left; font-weight: 500; color: #b9b4aa; border-bottom: 1px solid #24231f">Agent 和 MCP</th><td style="padding: 14px 20px; border-bottom: 1px solid #24231f">内置 Agent；本机 MCP 可接 Claude、Codex 等；49 个导演技能</td><td style="padding: 14px 20px; color: #b9b4aa; border-bottom: 1px solid #24231f">远程 MCP 和官方命令行，适配 6 类 Agent；宣称 100 多个导演技能</td></tr>
+            <tr><th scope="row" style="padding: 14px 20px; text-align: left; font-weight: 500; color: #b9b4aa; border-bottom: 1px solid #24231f">团队协作</th><td style="padding: 14px 20px; border-bottom: 1px solid #24231f">没有，一台电脑一个人用</td><td style="padding: 14px 20px; color: #b9b4aa; border-bottom: 1px solid #24231f">团队空间、共享资产、统一分配积分</td></tr>
+            <tr><th scope="row" style="padding: 14px 20px; text-align: left; font-weight: 500; color: #b9b4aa">不登录能体验什么</th><td style="padding: 14px 20px">在浏览器里打开完整工作台，改剧本、排分镜、看预估价</td><td style="padding: 14px 20px; color: #b9b4aa">能看成片和作品介绍；进画布要登录</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="pick-title" style="display: flex; flex-direction: column; gap: 20px">
+      <h2 id="pick-title" style="margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 36px; line-height: 1.25">该选哪个</h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 20px">
+        <div style="flex: 1 1 420px; min-width: 0; padding: 24px; border-radius: 16px; border: 1px solid #3a3833; display: flex; flex-direction: column; gap: 10px">
+          <h3 style="margin: 0; font-size: 20px; font-weight: 600">这些情况，LibTV 更合适</h3>
+          <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: #b9b4aa">
+            <li>不想配 Key，一个账号就想把 50 多个模型都试一遍</li>
+            <li>团队几个人一起做，要共享素材、统一管积分</li>
+            <li>经常在手机上看片、改片，要网页和 App 互通</li>
+            <li>想逛作品社区，找别人的工作流照着做</li>
+          </ul>
+        </div>
+        <div style="flex: 1 1 420px; min-width: 0; padding: 24px; border-radius: 16px; background: #141416; border: 1px solid #3a3833; display: flex; flex-direction: column; gap: 10px">
+          <h3 style="margin: 0; font-size: 20px; font-weight: 600">这些情况，Nomi 更合适</h3>
+          <ul style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: #b9b4aa">
+            <li>素材和项目不想放在别人的云上</li>
+            <li>不想按月交会员费，生成花多少就付服务商多少</li>
+            <li>想在每一镜点生成之前就知道这一镜大概多少钱</li>
+            <li>想看源码、自己改，或者让 Claude、Codex 通过 MCP 直接操作项目</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="faq-title" style="display: flex; flex-direction: column; gap: 16px; max-width: 52em">
+      <h2 id="faq-title" style="margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 36px; line-height: 1.25">常见问题</h2>
+      <h3 style="margin: 8px 0 0; font-size: 18px; font-weight: 600">LibTV 的项目能搬进 Nomi 吗？</h3>
+      <p style="margin: 0; color: #b9b4aa">项目文件不能直接导入。已经下载到电脑上的图片和视频，可以拖进 Nomi 的素材里接着用。</p>
+      <h3 style="margin: 8px 0 0; font-size: 18px; font-weight: 600">用 Nomi 一条片要花多少钱？</h3>
+      <p style="margin: 0; color: #b9b4aa">软件本身不收费，钱花在模型上。可以先用 <a href="#">AI 视频成本计算器</a> 按公开价估一下整条片。</p>
+      <h3 style="margin: 8px 0 0; font-size: 18px; font-weight: 600">Nomi 有手机版吗？</h3>
+      <p style="margin: 0; color: #b9b4aa">没有。Nomi 只有 macOS 和 Windows 桌面版。</p>
+    </section>
+
+    <section aria-labelledby="go-title" style="border-top: 1px solid #24231f; padding-top: 40px; display: flex; flex-wrap: wrap; gap: 20px; align-items: center">
+      <h2 id="go-title" style="flex: 1 1 420px; margin: 0; font-family: 'Noto Serif SC', serif; font-weight: 700; font-size: 32px; line-height: 1.3">不用下载，先在浏览器里摸一遍 Nomi</h2>
+      <div style="display: flex; gap: 10px; flex-wrap: wrap">
+        <a href="#" style="min-height: 48px; display: inline-flex; align-items: center; background: #f2efe8; color: #0b0b0c; font-weight: 600; font-size: 16px; padding: 0 22px; border-radius: 999px; text-decoration: none">在线试玩</a>
+        <a href="#" style="min-height: 48px; display: inline-flex; align-items: center; border: 1px solid #3a3833; font-size: 16px; padding: 0 22px; border-radius: 999px; text-decoration: none">免费下载</a>
+      </div>
+    </section>
+
+    <footer style="display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #8e897f; max-width: 60em">
+      <p style="margin: 0">出处（2026-12-10 核对）：libtv.com 首页、/wappro、/download、/plugin、/lp/ai-video；liblib.art 会员协议与 API 页；GitHub liblib-ai/marketplace。LibTV 改了价格或功能，以它的官网为准。</p>
+      <p style="margin: 0">LibTV 是其所有者的商标。本页只做公开信息的事实对比，和 LibTV 没有合作关系。</p>
+    </footer>
+  </main>
+</div>
+</x-dc>
+</body>
+</html>

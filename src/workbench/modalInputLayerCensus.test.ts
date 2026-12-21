@@ -27,6 +27,17 @@ function productionSources(dir: URL, base: string): SourceEntry[] {
 
 const SOURCES = productionSources(SRC, 'src')
 
+/** tests/ux/fixtures 下的夹具（走查直接渲染的页面），用来查它们有没有绕开真宿主渲染灯箱。 */
+function fixtureSources(dir: URL, base: string): SourceEntry[] {
+  return (fs.readdirSync(dir, { withFileTypes: true }) as fs.Dirent[]).flatMap((entry) => {
+    const rel = `${base}/${entry.name}`
+    if (entry.isDirectory()) return fixtureSources(new URL(`${entry.name}/`, dir), rel)
+    if (!/\.tsx?$/.test(entry.name)) return []
+    const text = fs.readFileSync(new URL(entry.name, dir), 'utf8')
+    return [{ rel, source: ts.createSourceFile(rel, text, ts.ScriptTarget.Latest, true, entry.name.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS) }]
+  })
+}
+
 function visit(source: ts.SourceFile, onNode: (node: ts.Node) => void): void {
   const walk = (node: ts.Node): void => {
     onNode(node)
@@ -48,6 +59,17 @@ function namedImports(entry: SourceEntry, ownerModule: string): Map<string, stri
     for (const binding of bindings.elements) imported.set(binding.name.text, (binding.propertyName ?? binding.name).text)
   }
   return imported
+}
+
+/** 这个文件导入的模块（相对路径解析成仓库内路径、去掉扩展名），默认导入、具名导入都算。 */
+function importedModules(entry: SourceEntry): Set<string> {
+  const modules = new Set<string>()
+  for (const statement of entry.source.statements) {
+    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue
+    const specifier = statement.moduleSpecifier.text.replace(/\.tsx?$/, '')
+    modules.add(specifier.startsWith('.') ? path.posix.normalize(path.posix.join(path.posix.dirname(entry.rel), specifier)) : specifier)
+  }
+  return modules
 }
 
 function callsImported(entry: SourceEntry, ownerModule: string, symbols: readonly string[]): boolean {
@@ -143,16 +165,39 @@ describe('模态输入层普查：模态的宿主', () => {
     expect(missing).toEqual([])
   })
 
-  it('只盖画布格的宿主把盖住的那一格传给 covers；整窗宿主不传', () => {
+  it('只盖画布格的宿主把盖住的那一格传给 covers；整窗宿主不传（或传 null 以登记 handlers）', () => {
     for (const [file, scope] of Object.entries(LAYER_HOSTS)) {
       const entry = SOURCES.find((candidate) => candidate.rel === file)
       if (!entry) continue
       const imported = namedImports(entry, 'src/design/modalInputLayer')
       visit(entry.source, (node) => {
         if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || imported.get(node.expression.text) !== 'useModalInputLayer') return
-        expect(node.arguments.length, `${file} 的 covers`).toBe(scope === 'canvas-cell' ? 2 : 1)
+        const coversArg = node.arguments[1]
+        const isNullish = !coversArg || coversArg.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(coversArg) && coversArg.text === 'undefined')
+        if (scope === 'canvas-cell') {
+          expect(node.arguments.length, `${file} 的参数个数`).toBeGreaterThanOrEqual(2)
+          expect(node.arguments.length, `${file} 的参数个数`).toBeLessThanOrEqual(3)
+          expect(isNullish, `${file} 必须传 covers`).toBe(false)
+        } else {
+          expect([1, 3], `${file} 的参数个数`).toContain(node.arguments.length)
+          expect(isNullish, `${file} 的 covers 必须为 null/省略`).toBe(true)
+        }
       })
     }
+  })
+
+  it('只盖画布格的层离不开真宿主：夹具渲染它，就得挂 GenerationWorkspace，不手写一份画布格', () => {
+    // 格子点不点得动（inert）只由 GenerationWorkspace 读 useRegionCoveredByModalInputLayer 写（12-17 #2036）；夹具手写一个
+    // .workbench-generation__canvas 再直接渲染灯箱，灯箱盖着时格子永远点得动，走查量到的是夹具，不是产品（agent-panel-mechanics 12-17 夜跑红）。
+    const cellLayers = Object.entries(LAYER_HOSTS).filter(([, scope]) => scope === 'canvas-cell').map(([file]) => file.replace(/\.tsx?$/, ''))
+    const fixtures = fixtureSources(new URL('../../tests/ux/fixtures/', import.meta.url), 'tests/ux/fixtures')
+    expect(cellLayers.length).toBeGreaterThan(0)
+    expect(fixtures.length).toBeGreaterThan(0)
+    const bypassing = fixtures.filter((entry) => {
+      const modules = importedModules(entry)
+      return cellLayers.some((layer) => modules.has(layer)) && !modules.has('src/workbench/generation/GenerationWorkspace')
+    }).map(({ rel }) => rel)
+    expect(bypassing, '夹具里渲染了只盖画布格的灯箱却没挂 GenerationWorkspace：挂真宿主，删手写的画布格').toEqual([])
   })
 
   it('NOT_A_LAYER 没有过期：文件还长得像模态，也没有其实已经登记', () => {
@@ -220,6 +265,7 @@ type ListenerRole =
 
 const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: string }>> = {
   'src/design/AnchoredPopover.tsx': { role: 'own-layer', why: '浮层自己的 Esc' },
+  'src/design/modalInputLayer.ts': { role: 'own-layer', why: '模态输入层唯一的 document keydown 派发器：Escape / Arrow 只派给栈顶层' },
   'src/design/useOverlayEscape.ts': { role: 'own-layer', why: '手写弹层的 Esc 原语，有 hasOpenDialogAbove 仲裁' },
   'src/ui/app-shell/shell/ShellAgentHost.tsx': { role: 'boundary', why: 'Mod+J / Mod+\\ 是整窗命令，整窗模态开着时不响应' },
   'src/ui/app-shell/shell/ShellRail.tsx': { role: 'own-layer', why: '抽屉自己的 Esc；抽屉是非模态，上面有弹层时按 DOM 让路（含菜单和非模态对话框，比输入层宽）' },
@@ -231,23 +277,17 @@ const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: strin
   'src/ui/onboarding/ApimartConnectPage.tsx': { role: 'boundary', why: '连接 APIMart 整窗平级页的 Esc 返回来处（模态覆盖时让位）' },
   'src/ui/onboarding/ModelSettingsDetailDialog.tsx': { role: 'own-layer', why: '模型详情对话框自己的 Esc' },
   'src/ui/onboarding/useModelSettingsPageFocus.ts': { role: 'state', why: '记打开页面的触发元素，用来还焦点' },
-  'src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx': { role: 'own-layer', why: '工作流设置页自己的 Esc' },
   'src/ui/onboarding/workflowPage/WorkflowNodeMenu.tsx': { role: 'own-layer', why: '菜单自己的 Esc' },
   'src/workbench/ai/ProjectAgentResidentShell.tsx': { role: 'own-layer', why: 'Agent 面板弹层点外面收起' },
   'src/workbench/assets/AssetLibraryPanel.tsx': { role: 'own-layer', why: '素材库筛选菜单自己的 Esc' },
-  'src/workbench/assets/AssetPreviewDialog.tsx': { role: 'own-layer', why: '素材预览自己的 Esc 和翻页' },
   'src/workbench/generation/list/GenerationListView.tsx': { role: 'boundary', why: '列表详情的 Esc' },
-  'src/workbench/generationCanvas/components/ScreenshotCropOverlay.tsx': { role: 'boundary', why: '灯箱自己的 Esc：画布宿主活动且自己在最上面才接' },
   'src/workbench/generationCanvas/components/canvasDropActiveFlag.ts': { role: 'state', why: '记拖放进行中，不执行命令' },
   'src/workbench/generationCanvas/components/useCanvasContextNodeMenu.ts': { role: 'state', why: '指针被系统取消时清掉待开的菜单状态' },
   'src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts': { role: 'boundary', why: '参数面板的外点和 Esc' },
-  'src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx': { role: 'boundary', why: '灯箱自己的 Esc 和方向键：画布宿主活动且自己在最上面才接' },
-  'src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx': { role: 'boundary', why: '灯箱自己的 Esc：画布宿主活动且自己在最上面才接' },
   'src/workbench/onboarding/HandbookPanel.tsx': { role: 'own-layer', why: '手册自己的 Esc' },
   'src/workbench/onboarding/OnboardingSpotlight.tsx': { role: 'own-layer', why: '教学聚光灯自己的 Esc / 外点' },
   'src/workbench/preview/EditingLayoutMenu.tsx': { role: 'own-layer', why: '布局菜单自己的 Esc' },
   'src/workbench/project/useProjectWindowLifecycle.ts': { role: 'window-command', why: '窗口硬刷新前先存盘，和有没有弹层无关' },
-  'src/workbench/promptLibrary/PromptPreviewOverlay.tsx': { role: 'own-layer', why: '提示词预览自己的 Esc' },
   'src/workbench/settings/SettingsDialog.tsx': { role: 'own-layer', why: '设置对话框自己的 Esc' },
   'src/workbench/taskCenter/TaskCenterPanel.tsx': { role: 'own-layer', why: '任务中心自己的 Esc' },
   'src/workbench/timeline/TimelinePanel.tsx': { role: 'boundary', why: '时间轴快捷键和帮助键' },
@@ -286,5 +326,116 @@ describe('模态输入层普查：全局键盘、粘贴、指针监听', () => {
       return declares
     }).map(({ rel }) => rel)
     expect(fakes).toEqual([])
+  })
+})
+
+/**
+ * 「点不点得动」（inert）只写在 JSX 上，由渲染算出来（2026-12-17）。
+ * 旧案：大图灯箱打开时把画布格每个孩子 `child.inert = true`、关闭时写回打开那一刻的旧值；从列表开、在画布关，
+ * 写回的是「列表开着」时的 true，画布看得见、整块点不动。命令式写 inert 就是第二个写入方，和 React 渲染各写各的。
+ * 判据按机制：赋值给 `.inert` / `['inert']`，或调 setAttribute / toggleAttribute / removeAttribute 改 'inert'。读它不算。
+ */
+function imperativeInertWrites(source: ts.SourceFile): string[] {
+  const hits: string[] = []
+  const isInertName = (node: ts.Expression): boolean => ts.isStringLiteralLike(node) && node.text === 'inert'
+  visit(source, (node) => {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      const left = node.left
+      if ((ts.isPropertyAccessExpression(left) && left.name.text === 'inert') || (ts.isElementAccessExpression(left) && isInertName(left.argumentExpression))) {
+        hits.push(node.getText(source).slice(0, 80))
+      }
+    }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression)
+      && ['setAttribute', 'toggleAttribute', 'removeAttribute'].includes(node.expression.name.text)
+      && node.arguments[0] && isInertName(node.arguments[0])) {
+      hits.push(node.getText(source).slice(0, 80))
+    }
+  })
+  return hits
+}
+
+describe('模态输入层普查：inert 只由渲染写', () => {
+  const parse = (text: string) => ts.createSourceFile('fixture.tsx', text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+
+  it('判据会红：灯箱那段命令式写法、改属性的几种写法都认得出', () => {
+    expect(imperativeInertWrites(parse('for (const child of Array.from(cell.children)) { previous.set(child, child.inert); child.inert = true }'))).toHaveLength(1)
+    expect(imperativeInertWrites(parse("for (const [child, inert] of previous) child.inert = inert; el['inert'] = false"))).toHaveLength(2)
+    expect(imperativeInertWrites(parse("el.setAttribute('inert', ''); el.toggleAttribute('inert', on); el.removeAttribute('inert')"))).toHaveLength(3)
+  })
+
+  it('判据不误伤：JSX 上的 inert 和只读它都放行', () => {
+    expect(imperativeInertWrites(parse('const a = <div inert={listOpen} />; const b = <div inert={covered} data-x />; const c = el.inert; const d = el.closest("[inert]")'))).toEqual([])
+  })
+
+  it('生产代码里没有命令式写 inert 的地方', () => {
+    const writes = SOURCES.flatMap((entry) => imperativeInertWrites(entry.source).map((hit) => `${entry.rel}: ${hit}`))
+    expect(writes, '谁该点不动由宿主在渲染里算（画布格见 GenerationWorkspace + useRegionCoveredByModalInputLayer），别在事件或 effect 里改 inert').toEqual([])
+  })
+})
+
+// ── ③ addEventListener('keydown', ...) 只减不增门岗（2026-12-20）──────────────────
+
+const KEYDOWN_BASELINE_URL = new URL('../../scripts/keydown-listener-baseline.json', import.meta.url)
+
+function keydownListenerCounts(sources: readonly SourceEntry[]): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const entry of sources) {
+    if (entry.rel === 'src/design/modalInputLayer.ts') continue
+    let count = 0
+    visit(entry.source, (node) => {
+      if (!ts.isCallExpression(node)) return
+      const callee = node.expression
+      const arg0 = node.arguments[0]
+      if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'addEventListener' && arg0 && ts.isStringLiteralLike(arg0) && arg0.text === 'keydown') {
+        count += 1
+      }
+    })
+    if (count > 0) counts[entry.rel] = count
+  }
+  return Object.fromEntries(Object.keys(counts).sort().map((key) => [key, counts[key]]))
+}
+
+function checkKeydownListenerBaseline(actual: Record<string, number>, maxPerFile: Record<string, number>): string[] {
+  const errors: string[] = []
+  const allFiles = [...new Set([...Object.keys(actual), ...Object.keys(maxPerFile)])].sort()
+  for (const file of allFiles) {
+    const now = actual[file] ?? 0
+    const limit = maxPerFile[file]
+    if (limit === undefined) {
+      errors.push(`新增 addEventListener('keydown', ...)：${file}（${now} 处）。请改为向 src/design/modalInputLayer.ts 登记 onEscape`)
+    } else if (now > limit) {
+      errors.push(`addEventListener('keydown', ...) 数量增加：${file}（${limit} → ${now}）。请改为向 src/design/modalInputLayer.ts 登记 onEscape`)
+    } else if (now < limit) {
+      errors.push(`基线可下调：${file}（基线 ${limit}，实际 ${now}）。请同步下调 scripts/keydown-listener-baseline.json`)
+    }
+  }
+  return errors
+}
+
+describe("模态输入层普查：addEventListener('keydown') 只减不增", () => {
+  const baseline = JSON.parse(fs.readFileSync(KEYDOWN_BASELINE_URL, 'utf8')) as { maxPerFile: Record<string, number> }
+
+  it('反例：新增一处 addEventListener(keydown) 会判红（新文件、存量文件增量、未下调基线）', () => {
+    const base = { 'src/a.tsx': 1 }
+    expect(checkKeydownListenerBaseline({ 'src/a.tsx': 1, 'src/new.tsx': 1 }, base)).toHaveLength(1)
+    expect(checkKeydownListenerBaseline({ 'src/a.tsx': 2 }, base)).toHaveLength(1)
+    expect(checkKeydownListenerBaseline({}, base)).toHaveLength(1)
+    const parsed = ts.createSourceFile('src/new.tsx', "el.addEventListener('keydown', onKey)", ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    expect(checkKeydownListenerBaseline(keydownListenerCounts([{ rel: 'src/new.tsx', source: parsed }]), {})).toHaveLength(1)
+  })
+
+  it('正例：存量不变通过，modalInputLayer.ts 自身与注释/字符串除外', () => {
+    const dispatcher = ts.createSourceFile('src/design/modalInputLayer.ts', "document.addEventListener('keydown', fn)", ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    const commentOnly = ts.createSourceFile('src/b.tsx', "// el.addEventListener('keydown', fn)\nconst s = \"window.addEventListener('keydown', fn)\"", ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    const existing = ts.createSourceFile('src/a.tsx', "window.addEventListener('keydown', fn)", ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    expect(checkKeydownListenerBaseline(keydownListenerCounts([
+      { rel: 'src/design/modalInputLayer.ts', source: dispatcher },
+      { rel: 'src/b.tsx', source: commentOnly },
+      { rel: 'src/a.tsx', source: existing },
+    ]), { 'src/a.tsx': 1 })).toEqual([])
+  })
+
+  it('生产代码 addEventListener(keydown) 与基线严格一致（只许下调、不许新增）', () => {
+    expect(checkKeydownListenerBaseline(keydownListenerCounts(SOURCES), baseline.maxPerFile)).toEqual([])
   })
 })

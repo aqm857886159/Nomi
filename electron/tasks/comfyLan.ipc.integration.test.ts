@@ -51,7 +51,7 @@ vi.mock("electron", () => ({
 import "../preload";
 import * as runtime from "../runtime";
 import { setMainWindow } from "../appWindowRegistry";
-import { setRendererTarget } from "../capabilityCore/rendererBridge";
+import { CAPABILITY_APPLY_READY_CHANNEL, setRendererTarget } from "../capabilityCore/rendererBridge";
 import { registerTaskIpcHandlers } from "./taskIpcHandlers";
 import { registerOnboardingIpc } from "../ai/onboarding/onboardingIpc";
 import { buildWorld } from "../../tests/world";
@@ -95,6 +95,7 @@ beforeAll(async () => {
   await once(server, "listening");
   setMainWindow(ipc.window as unknown as Electron.BrowserWindow);
   setRendererTarget(ipc.event.sender as unknown as Electron.WebContents);
+  ipc.listeners.emit(CAPABILITY_APPLY_READY_CHANNEL, ipc.event, { ready: true });
   registerTaskIpcHandlers(async () => runtime, async () => { throw new Error("Unexpected canvas submission"); });
   registerOnboardingIpc();
 });
@@ -182,7 +183,7 @@ describe("LAN ComfyUI", () => {
       priceTotalsText(totals, lng, "credits", i18n.getFixedT(lng) as unknown as Parameters<typeof priceTotalsText>[3]));
     console.info(JSON.stringify({ local, paid, totals, printed }));
 
-    // 以下为 origin/main fef4244f3 同一目录、询价 IPC 和两套词典的实测结果。
+    // 主线的估价统一带 ≈，本地工作流不计入 Relay 点数。
     expect(ipc.invoked).toEqual(["nomi:onboarding:vendor-price-preview", "nomi:onboarding:vendor-price-preview"]);
     expect(JSON.stringify(local.price)).toBe('{"kind":"local","origin":"local","unit":"usd","usd":0,"source":"local:comfyui-local-studio","vendorName":"Studio"}');
     expect(printableQuote(local.price)).toBeNull();
@@ -191,8 +192,8 @@ describe("LAN ComfyUI", () => {
       unknownCount: 0, includesLowerBound: false, itemCount: 2,
     });
     expect(printed).toEqual([
-      { parts: [{ text: "12 点", unit: "credits" }], amount: "12 点", unknownCount: 0 },
-      { parts: [{ text: "12 credits", unit: "credits" }], amount: "12 credits", unknownCount: 0 },
+      { parts: [{ text: "≈12 点", unit: "credits" }], amount: "≈12 点", unknownCount: 0 },
+      { parts: [{ text: "≈12 credits", unit: "credits" }], amount: "≈12 credits", unknownCount: 0 },
     ]);
     expect(ipc.cards).toEqual([]);
     expect(requests).toEqual([]);

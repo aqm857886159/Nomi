@@ -1,7 +1,8 @@
 import type { DeclaredRouteConflict } from "../../catalog/declaredProviderRegistration";
+import type { RemovalFailureCode } from "../../shared/observability/errorTaxonomy";
 
 /**
- * 接模型两个工具共用的返回信封（方案 §4.3）。
+ * 接入、试跑和删除共用的返回信封（方案 §4.3）。
  *
  * 这份信封里最重要的一格是 `unverified`：它把「接好了吗」从一个模型要靠语气拿捏的问题，
  * 变成一个它手里有答案的问题。只要里面还有 `model_produces_output`，它就**不能**说「接好了」。
@@ -24,7 +25,7 @@ export type UnverifiedClaim =
 
 export type UnverifiedEntry = { claim: UnverifiedClaim; reason: string; evidenceWouldBe: string };
 
-export type OnboardingStateId = "S11.0" | "S11.1" | "S11.3" | "S11.4" | "S11.5" | "S11.6";
+type OnboardingStateId = "S11.0" | "S11.1" | "S11.3" | "S11.4" | "S11.5" | "S11.6";
 type OnboardingChange = { state: OnboardingStateId; summary: string };
 
 export type BlastRadius = {
@@ -42,8 +43,9 @@ export type BlastRadius = {
   outboundRequests: Array<{ origin: string; count: number; billable: boolean }>;
 };
 
+/** 删除的确认框在写入前等待。成功回包时已执行完毕，nextAction.kind 为 none。 */
 type OnboardingNextActionKind =
-  | "none" | "user_sees_key_page" | "user_sees_confirm_card" | "user_sees_spend_card" | "waiting_for_user" | "working";
+  | "none" | "user_sees_key_page" | "user_sees_spend_card" | "waiting_for_user" | "working";
 
 type OnboardingNextAction = {
   kind: OnboardingNextActionKind;
@@ -81,7 +83,7 @@ export type OnboardingRejection = {
 /** 一个走得通的下一步：每步都是现有工具 + 参数，尖括号里的是调用方要填的占位。 */
 export type OnboardingExit = {
   id: string;
-  /** 这条出口有不可逆的一步，要先给用户看、等一句同意。 */
+  /** 这条出口有不可逆的一步，必须等创作者在 Nomi 窗口确认。 */
   needsUserConfirmation: boolean;
   summary: string;
   steps: Array<{ tool: string; arguments: Record<string, unknown> }>;
@@ -90,7 +92,7 @@ export type OnboardingExit = {
 export type OnboardingFailure = {
   ok: false;
   code:
-    | "wrong_verb" | "needs_input" | "not_found" | "invalid_args" | "stale_fingerprint"
+    | "wrong_verb" | "needs_input" | "invalid_args" | RemovalFailureCode
     | "declaration_rejected" | "credential_origin_mismatch" | "no_generic_contract" | "provider_failed"
     /** 这张卡会盖掉不属于它的路由。卡本身没错，改卡改不好；出路在 `exits`。 */
     | "route_conflict"

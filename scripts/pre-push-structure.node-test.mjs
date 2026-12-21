@@ -88,6 +88,9 @@ const SCANNER_READS = {
   'check:vocabularies': ['src/a.ts', 'src/a.tsx', 'src/a.mts', 'src/a.cts', 'electron/b.cts', 'electron/b.mts', 'scripts/check-vocabularies.mjs', 'scripts/check-vocabularies-scan.mjs', 'scripts/vocabularies-baseline.json'],
   'check:controls': ['src/ui/B.tsx', 'scripts/check-control-contract.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/control-copy-baseline.json', 'scripts/design-bypass-baseline.json', 'scripts/lib/designBypassScan.mjs', 'src/design/iconTiers.ts'],
   'test:temp-helper': ['scripts/x.node-test.mjs', 'tests/ux/y.walk.mjs', 'tests/ux/z.probe.mjs', 'tests/ux/_helper.mjs', 'tests/agent-runtime/a.test.mts', 'scripts/b.test.cjs', 'tests/ux/c.tsx', 'scripts/check-test-temp-static.node-test.mjs', 'scripts/_test-temp.node-test.mjs', 'scripts/_test-temp.mjs', 'scripts/lib/systemTempScan.mjs', 'scripts/test-temp-bypass-baseline.json'],
+  'check:i18n-visible-text': ['src/ui/A.tsx', 'src/i18n/locales/zh.ts', 'electron/b.ts', 'scripts/i18n-electron-baseline.json', 'scripts/check-i18n-visible-text.mjs'],
+  'check:root-cause-contracts': ['docs/fixes/2026-12-17-x.root-cause.json', 'scripts/check-root-cause-contracts.mjs'],
+  'check:concept-owners': ['docs/fixes/2026-12-17-x.root-cause.json', 'docs/engineering/concept-owners/canvas.view.json', 'scripts/check-concept-owners.mjs', 'scripts/check-rule-aliases.mjs', 'src/a.ts', 'electron/x.mts'],
   'check:test-copy-literals': ['src/a.test.ts', 'electron/b.test.ts', 'scripts/c.node-test.mjs', 'tests/ux/d.walk.mjs', 'tests/ux/exempt.json', 'evals/e.test.mjs', 'packages/p/f.test.ts', 'src/i18n/locales/zh.ts', 'electron/desktopStrings.ts', 'scripts/check-test-copy-literals.mjs'],
   'test:control-contract': ['scripts/check-control-contract.test.mjs', 'scripts/control-contract-copy.mjs', 'scripts/control-contract-discarded-commands.mjs', 'scripts/_test-temp.mjs'],
   'test:pre-push-structure': ['scripts/x.mjs', 'package.json', 'scripts/git-hooks.json', 'scripts/pre-push-structure.node-test.mjs', 'scripts/pre-push-gate-table.mjs', 'scripts/pre-push-gate-inputs.mjs', 'scripts/pre-push-contracts.mjs', 'scripts/pre-push-related-tests.mjs'],
@@ -525,6 +528,21 @@ test('慢测试不进相关单测：pre-push-contracts 与重 parity 矩阵被�
   assert.ok(paritySelection.vitest.some((file) => file.startsWith('electron/parity/') && !file.endsWith('.matrix.test.ts')), '快 parity 单测必须留在 test:related')
 
   for (const file of Object.keys(SLOW_TEST_FILES)) assert.ok(fs.existsSync(path.join(repoRoot, file)), `SLOW_TEST_FILES 里的 ${file} 已不存在`)
+})
+
+test('慢变异门岗自检不进相关单测，且仍由 gates:contracts 执行', () => {
+  const contractTokens = new Set(pkg.scripts['gates:contracts'].split(/\s+/))
+  const cases = [
+    ['scripts/check-mcp-operation-constructible.mjs', 'scripts/check-mcp-operation-constructible.node-test.mjs', 'check:mcp-operation-constructible'],
+    ['scripts/check-verb-host-conformance.mjs', 'scripts/check-verb-host-conformance.node-test.mjs', 'check:verb-host-conformance'],
+    ['scripts/check-model-face-frozen.mjs', 'scripts/check-model-face-frozen.node-test.mjs', 'check:model-face-frozen'],
+  ]
+  for (const [gateFile, testFile, scriptName] of cases) {
+    const selection = relatedTests([gateFile], { root: repoRoot })
+    assert.ok(!selection.node.includes(testFile), `${testFile} 不应进入 test:related`)
+    assert.ok(selection.skipped.some((item) => item.file === testFile && item.reason.includes(scriptName)), `skipped 原因应注明 ${scriptName}`)
+    assert.ok(contractTokens.has(scriptName), `package.json gates:contracts 必须继续包含 ${scriptName}`)
+  }
 })
 
 test('必红：假慢测试（永不退出）→ 到上限被终止、**非零**、note 照实写「超时，结果未知」并点名文件；真红的测试照样红', async (t) => {
@@ -1082,4 +1100,27 @@ test('官网数据过期核对：旧案（#1922 只改两份 SKILL.md、没重�
   // 命令与 package.json 里 build:site 的第一段同一条（导出器的 --check），不另抄一份判据
   assert.match(pkg.scripts['build:site'], /node --import tsx scripts\/site\/export-site-data\.mts && /)
   assert.deepEqual(site.argv, ['--import', 'tsx', 'scripts/site/export-site-data.mts', '--check'])
+})
+
+test('便宜检查本体按改动碰到的输入进推送前：可见文案扫描 / 根因合同 schema / 概念主人登记；只改 tests/ 一个都不跑（2026-12-17 #2020 #2021 #2026）', () => {
+  const cheap = ['check:i18n-visible-text', 'check:root-cause-contracts', 'check:concept-owners']
+  for (const name of cheap) assert.ok(PRE_PUSH_GATES.some((gate) => gate.name === name), `PRE_PUSH_GATES 缺 ${name}`)
+  for (const name of ['check:root-cause-contracts', 'check:concept-owners']) assert.ok(PRE_PUSH_GATES.find((gate) => gate.name === name).docsToo, `${name} 要 docsToo`)
+  // 单测套件照 gateCommands 的规矩：平时只跑检查本体，改到合同检查自己的单测才连它一起跑
+  assert.ok(selectGates(['scripts/check-root-cause-contracts.node-test.mjs']).includes('check:root-cause-contracts'))
+  assert.equal(gateCommands(pkg.scripts['check:root-cause-contracts'], ['docs/fixes/x.root-cause.json']).length, 1)
+  assert.equal(gateCommands(pkg.scripts['check:root-cause-contracts'], ['scripts/check-root-cause-contracts.node-test.mjs']).length, 2)
+  const src = selectGates(['src/workbench/x/Y.tsx'])
+  assert.ok(src.includes('check:i18n-visible-text') && !src.includes('check:root-cause-contracts') && src.includes('check:concept-owners'))
+  // 2026-12-20 回放：#2082 只改了 scripts/check-rule-aliases.mjs 与测试，旧触发条件不跑它、CI 才红；现在改到 scripts / src / electron 的源码都跑
+  for (const file of ['scripts/check-rule-aliases.mjs', 'scripts/check-rule-aliases.node-test.mjs', 'scripts/rules-x.mjs']) {
+    assert.ok(selectGates([file]).includes('check:concept-owners'), `${file} 要触发 check:concept-owners`)
+  }
+  const contract = selectGates(['docs/fixes/2026-12-17-x.root-cause.json'])
+  assert.ok(contract.includes('check:root-cause-contracts') && contract.includes('check:concept-owners') && !contract.includes('check:i18n-visible-text'))
+  const owner = selectGates(['docs/engineering/concept-owners/canvas.view.json'])
+  assert.ok(owner.includes('check:concept-owners') && !owner.includes('check:root-cause-contracts'))
+  const testsOnly = selectGates(['tests/ux/a.walk.mjs', 'tests/agent-runtime/b.test.mts'])
+  for (const name of cheap) assert.ok(!testsOnly.includes(name), `${name} 不该被只改 tests/ 选中`)
+  assert.equal(selectGates(null).filter((name) => cheap.includes(name)).length, 3, '算不出改动 = 全跑')
 })

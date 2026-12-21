@@ -17,13 +17,13 @@ import type { CatalogState, Mapping, Model, Vendor } from "./types";
 
 export const CATALOG_PACKAGE_VERSION = "desktop-local-v1";
 
-export type CatalogPackageApiKey = {
+type CatalogPackageApiKey = {
   apiKey: string;
   enabled?: boolean;
   customConfig?: Record<string, unknown>;
 };
 
-export type CatalogPackageVendorBundle = {
+type CatalogPackageVendorBundle = {
   vendor: Vendor;
   apiKey?: CatalogPackageApiKey;
   models: Model[];

@@ -16,7 +16,7 @@ export const SYNC_INSPECT_BATCH_CONCURRENCY = 2;
 /**
  * 查一个项目的同步状态；单个「重新检查」与批量共用这一份（含「首次检查记下基线 / 用户确认时采纳新版本」）。
  */
-export async function inspectProjectSync(
+async function inspectProjectSync(
   settingsRoot: string,
   id: string,
   rootPath: string,

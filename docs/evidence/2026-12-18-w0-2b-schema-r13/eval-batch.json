@@ -1,0 +1,247 @@
+{
+  "script": "scripts/eval-w02b-schema-r13.ts",
+  "mode": "real-model",
+  "countsAsR13RealModel": true,
+  "tier": "batch",
+  "providerId": "apimart",
+  "modelId": "deepseek-v4-pro",
+  "recordedAt": "2026-12-17T23:58:52.592Z",
+  "totalScenarios": 6,
+  "totalRequests": 12,
+  "toolWriteCorrect": "6/6",
+  "toolWriteCorrectRate": 100,
+  "turnSuccess": "6/6",
+  "turnSuccessRate": 100,
+  "results": [
+    {
+      "id": "single-edit-timeline-move",
+      "expectedTool": "edit_timeline",
+      "expectedAction": "move",
+      "requestCount": 2,
+      "firstCallTool": "edit_timeline",
+      "firstCallArgs": {
+        "baseRevision": "rev-1",
+        "summary": "移动片段 clip-a 到第 60 帧",
+        "operations": [
+          {
+            "kind": "move",
+            "clipId": "clip-a",
+            "startFrame": 60
+          }
+        ]
+      },
+      "executedCount": 1,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "errorParts": [],
+      "outboundSchemaFeatures": [
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        },
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        }
+      ]
+    },
+    {
+      "id": "batch-timeline-transition-set",
+      "expectedTool": "edit_timeline",
+      "expectedAction": "transition:set",
+      "requestCount": 2,
+      "firstCallTool": "edit_timeline",
+      "firstCallArgs": {
+        "baseRevision": "rev-1",
+        "summary": "添加叠化转场",
+        "operations": [
+          {
+            "kind": "transition",
+            "fromClipId": "clip-a",
+            "toClipId": "clip-b",
+            "action": "set",
+            "type": "dissolve",
+            "durationFrames": 15
+          }
+        ]
+      },
+      "executedCount": 1,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "errorParts": [],
+      "outboundSchemaFeatures": [
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        },
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        }
+      ]
+    },
+    {
+      "id": "batch-timeline-transition-remove",
+      "expectedTool": "edit_timeline",
+      "expectedAction": "transition:remove",
+      "requestCount": 2,
+      "firstCallTool": "edit_timeline",
+      "firstCallArgs": {
+        "baseRevision": "rev-1",
+        "operations": [
+          {
+            "action": "remove",
+            "fromClipId": "clip-a",
+            "kind": "transition",
+            "toClipId": "clip-b"
+          }
+        ],
+        "summary": "移除转场"
+      },
+      "executedCount": 1,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "errorParts": [],
+      "outboundSchemaFeatures": [
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        },
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        }
+      ]
+    },
+    {
+      "id": "batch-timeline-text-edit",
+      "expectedTool": "edit_timeline",
+      "expectedAction": "text:edit",
+      "requestCount": 2,
+      "firstCallTool": "edit_timeline",
+      "firstCallArgs": {
+        "baseRevision": "rev-1",
+        "summary": "修改字幕正文",
+        "operations": [
+          {
+            "kind": "text",
+            "clipId": "caption-1",
+            "action": "edit",
+            "text": "雨夜码头"
+          }
+        ]
+      },
+      "executedCount": 1,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "errorParts": [],
+      "outboundSchemaFeatures": [
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        },
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        }
+      ]
+    },
+    {
+      "id": "batch-timeline-remove-clip",
+      "expectedTool": "edit_timeline",
+      "expectedAction": "remove",
+      "requestCount": 2,
+      "firstCallTool": "edit_timeline",
+      "firstCallArgs": {
+        "baseRevision": "rev-1",
+        "summary": "移除片段 clip-b",
+        "operations": [
+          {
+            "kind": "remove",
+            "clipId": "clip-b"
+          }
+        ]
+      },
+      "executedCount": 1,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "errorParts": [],
+      "outboundSchemaFeatures": [
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        },
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        }
+      ]
+    },
+    {
+      "id": "batch-write-script-append",
+      "expectedTool": "write_script",
+      "requestCount": 2,
+      "firstCallTool": "write_script",
+      "firstCallArgs": {
+        "content": "第一场：清晨码头。",
+        "where": "end"
+      },
+      "executedCount": 1,
+      "schemaFailureCount": 0,
+      "toolWriteCorrect": true,
+      "turnSucceeded": true,
+      "errorParts": [],
+      "outboundSchemaFeatures": [
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        },
+        {
+          "status": 200,
+          "hasEditTimelineDefs": true,
+          "hasStageShotDefs": true,
+          "hasEditTimelinePattern": true,
+          "hasAnyOf": true
+        }
+      ]
+    }
+  ]
+}

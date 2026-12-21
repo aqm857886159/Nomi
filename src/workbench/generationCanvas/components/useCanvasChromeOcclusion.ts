@@ -72,6 +72,36 @@ export function useCanvasChromeOcclusionController(): CanvasChromeOcclusionContr
   return React.useContext(CanvasChromeOcclusionContext)
 }
 
+/**
+ * 生成框锚点（ComposerAnchor）报位置：挂上、卸下、以及每次渲染提交后**真实矩形**和上次报的不同，才叫让位重量。
+ * 按结果判、不列「哪些输入会挪位置」：出图变高、换比例、下方样片行……哪个引起的都一样抓到
+ * （#2005 第 3 轮：出图只挪位置、大小不变，选中节点几何的 store 键先变、生成框 DOM 后挪，量早了一拍，停靠条盖住生成框）。
+ * 手势期间（平移 / 缩放 / 拖节点 / 动画，控制器暂停）一次都不读：缩放每帧都重渲锚点那一层；松手由控制器自己补量。
+ */
+export function useComposerOcclusionReport(ref: React.RefObject<HTMLElement | null>): void {
+  const controller = useCanvasChromeOcclusionController()
+  const reported = React.useRef<string | null>(null)
+  React.useLayoutEffect(() => {
+    reported.current = null // 挂上（或换了控制器）：下面那条必报一次
+    return () => controller?.notifyComposerChange()
+  }, [controller])
+  React.useLayoutEffect(() => reportComposerRect(controller, ref.current, reported))
+}
+
+/** 上面那个 hook 每次提交后做的事（纯函数，单测钉「变了才报、没变不报、暂停不读」）。 */
+export function reportComposerRect(
+  controller: Pick<CanvasChromeOcclusionController, 'isPaused' | 'notifyComposerChange'> | null,
+  el: Pick<HTMLElement, 'getBoundingClientRect'> | null,
+  reported: { current: string | null },
+): void {
+  if (!controller || !el || controller.isPaused()) return
+  const r = el.getBoundingClientRect()
+  const key = `${r.left},${r.top},${r.width},${r.height}`
+  if (key === reported.current) return
+  reported.current = key
+  controller.notifyComposerChange()
+}
+
 /** 外框控件（含投影外扩范围）被一组生成框压住的部分（相对外框控件自己的左上角）。纯函数，便于单测。 */
 export function occludedHoles(dock: Rect, composers: readonly Rect[]): Rect[] {
   const holes: Rect[] = []
@@ -128,7 +158,7 @@ export function createFrameCoalescer(measure: () => void, requestFrame: (cb: () 
  * 层级做不到（见 canvasLayerOrder.ts 里 chromeDock 的说明），所以把外框控件被生成框压住的那一块用 clip-path 裁掉：
  * 视觉与命中都等同于「生成框在上」。
  * 只在「静止且可能变了」的节点/视口事件上量一次（合并到一帧）：选中变化、选中节点坐标/尺寸变化（键盘微调等）、
- * 生成框挂上/卸下（ComposerAnchor 回调）、视口移动/缩放/拖动结束（onMoveEnd / onNodeDragStop / 滑杆松手）、生成框或外框控件自身变大小（去重 ResizeObserver）、窗口缩放。
+ * 生成框挂上/卸下或挪了位置（ComposerAnchor 每次提交后比真实矩形，见 useComposerOcclusionReport）、视口移动/缩放/拖动结束（onMoveEnd / onNodeDragStop / 滑杆松手）、生成框或外框控件自身变大小（去重 ResizeObserver）、窗口缩放。
  * 静止与平移/缩放手势期间零开销——不再挂 stage subtree / viewport style 监听器，也不在手势中读 getBoundingClientRect()。值没变不写 DOM。
  */
 export function useCanvasChromeOcclusion(ref: React.RefObject<HTMLElement | null>): void {

@@ -152,6 +152,7 @@ try {
   for (const [index, sample] of chosen.entries()) {
     const record = { id: sample.id, label: sample.label, model: `${sample.model.vendorKey}/${sample.model.modelKey}` }
     evidence.samples.push(record)
+    const sampleStarted = Date.now()
     try {
       await runSample(win, projectRoot, projectId, sources, sample, index, record)
       record.result = 'passed'
@@ -160,6 +161,9 @@ try {
       record.error = String(error?.message ?? error).slice(0, 600)
       await walk.snap(`${sample.id}-failed`).catch(() => {})
     }
+    // 每个样各自的用时：夜间演练的时限按它声明（见 _paidRehearsalList.mjs 的 REHEARSAL_TIMEOUTS），量不到就定不了。
+    record.seconds = Math.round((Date.now() - sampleStarted) / 1000)
+    console.log(`[archetype-batch1] 样 ${sample.id} 用时 ${record.seconds} 秒（${record.result}）`)
   }
   const red = evidence.samples.filter((item) => item.result !== 'passed')
   if (red.length) throw new Error(`样片没过：${red.map((item) => `${item.id}：${item.error}`).join(' | ')}`)

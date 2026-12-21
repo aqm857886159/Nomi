@@ -14,7 +14,7 @@
  *                  （`canvasTransportProvider`）→ 同一个 `runtime.runTask`，只是批准不再是令牌。
  */
 
-export type ParityEngine = "runtime" | "provider" | "canvas-run";
+type ParityEngine = "runtime" | "provider" | "canvas-run";
 
 export type GenerationEntrance = {
   id: string;
@@ -167,8 +167,3 @@ export const GENERATION_ENTRANCES: readonly GenerationEntrance[] = [
 /** 矩阵的基准入口：用户最常走、也是今天唯一把提示词投影做完的那一条。 */
 export const BASELINE_ENTRANCE_ID = "canvas-node";
 
-export function entranceById(id: string): GenerationEntrance {
-  const hit = GENERATION_ENTRANCES.find((entrance) => entrance.id === id);
-  if (!hit) throw new Error(`unregistered generation entrance: ${id}`);
-  return hit;
-}

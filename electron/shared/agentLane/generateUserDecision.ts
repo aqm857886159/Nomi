@@ -1,4 +1,18 @@
 import type { GeneratePresentationOutcome } from "../productionGenerationPresentation";
+import type { ResolveBlocker } from "../videoCapabilities/planResolver";
+
+export type GenerationRunOutcome = "started" | "declined" | "nothing-to-run" | "unavailable";
+
+export type StoryboardPresentResult =
+  | { status: "presented"; designId: string; shotIds: readonly string[]; decision: GenerationRunOutcome; operations?: string[] }
+  | { status: "blocked"; designId: string; shotIds: readonly string[]; blocker: ResolveBlocker };
+
+export function generateUserDecisionOfRunOutcome(outcome: GenerationRunOutcome): GenerateUserDecision | undefined {
+  if (outcome === "started") return { outcome: "approved" };
+  if (outcome === "declined") return { outcome: "declined" };
+  return undefined;
+}
+
 // `generate` 的结果里「用户在那张报价卡上到底做了什么」这一格——端口写、回执读，形状只有这一份。
 //
 // 三种都是**成功形状**（2026-09-22 裁决 A）：没有任何东西坏了。错误形状会让模型重试、进熔断、

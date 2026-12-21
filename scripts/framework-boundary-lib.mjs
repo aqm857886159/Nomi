@@ -87,6 +87,31 @@ export function validateRegistry(registry) {
         if (typeof rule.why !== 'string' || !rule.why.trim()) {
           errors.push(`${label}/${ruleId}: why 必须写清「自研它会失去框架的什么」`)
         }
+        if (rule.allow !== undefined) {
+          const nonEmpty = value => typeof value === 'string' && value.trim().length > 0
+          if (!Array.isArray(rule.allow) || !rule.allow.length) {
+            errors.push(`${label}/${ruleId}: allow 必须是非空数组`)
+          } else {
+            for (const [index, entry] of rule.allow.entries()) {
+              const key = `${label}/${ruleId}: allow[${index}]`
+              if (!nonEmpty(entry?.file)) errors.push(`${key}.file 必须是非空字符串`)
+              if (!Number.isInteger(entry?.maxHits) || entry.maxHits < 1) errors.push(`${key}.maxHits 必须是正整数`)
+              if (!nonEmpty(entry?.why)) errors.push(`${key}.why 必须是非空字符串`)
+              const names = entry?.withinFunctions
+              if (names !== undefined && (!Array.isArray(names) || !names.length || !names.every(nonEmpty))) {
+                errors.push(`${key}.withinFunctions 必须是非空字符串组成的非空数组`)
+              }
+            }
+          }
+        }
+        if (rule.capacityFile !== undefined) {
+          if (typeof rule.capacityFile !== 'string' || !rule.capacityFile.trim()) {
+            errors.push(`${label}/${ruleId}: capacityFile 必须是非空字符串路径`)
+          }
+          if (rule.allow !== undefined) {
+            errors.push(`${label}/${ruleId}: capacityFile 与 allow 只能二选一`)
+          }
+        }
         try {
           new RegExp(rule.pattern, 'g')
         } catch {
@@ -98,26 +123,103 @@ export function validateRegistry(registry) {
   return errors
 }
 
+// 只认顶格具名函数和顶格闭括号，无法定位时不放行。
+function enclosingTopLevelFunction(source, index) {
+  let name = null
+  for (const line of source.slice(0, index).split('\n')) {
+    const declaration = /^(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s+([A-Za-z_$][A-Za-z0-9_$]*)\b/.exec(line)
+    if (declaration) name = declaration[1]
+    if (/^}/.test(line)) name = null
+  }
+  return name
+}
+
+/** 校验容量上限 JSON 形状（{ files: { [path]: nonNegativeInt } }）。 */
+export function validateCapacity(capacity, label) {
+  const errors = []
+  const files = capacity?.files
+  if (!files || typeof files !== 'object' || Array.isArray(files)) {
+    return [`${label}: files 必须是对象 { 文件路径: 非负整数 }`]
+  }
+  for (const [file, max] of Object.entries(files)) {
+    if (!file.trim()) errors.push(`${label}: files 存在空文件路径`)
+    if (!Number.isInteger(max) || max < 0) errors.push(`${label}: ${file} 的上限必须是非负整数`)
+  }
+  return errors
+}
+
+/** 扫描单条规则在给定 scope 下每个文件的原始命中次数（抹注释后）。 */
+export function countRuleHitsByFile(sources, scope, pattern) {
+  const regex = new RegExp(pattern, 'g')
+  const counts = new Map()
+  for (const [file, raw] of sources) {
+    if (!scope.some((prefix) => file.startsWith(prefix))) continue
+    const source = stripComments(raw)
+    regex.lastIndex = 0
+    let match
+    let count = 0
+    while ((match = regex.exec(source)) !== null) {
+      count += 1
+      if (match[0] === '') regex.lastIndex += 1
+    }
+    if (count > 0) counts.set(file, count)
+  }
+  return counts
+}
+
+/** 容量上限严格只减不增：相对 merge-base 禁止新增文件或调大上限；实际命中低于上限也报红提示下调。 */
+export function evaluateCapacity({ capacityFile, capacity, baseCapacity = null, fileCounts }) {
+  const shapeErrors = validateCapacity(capacity, capacityFile)
+  if (shapeErrors.length > 0) return shapeErrors
+  const errors = []
+  for (const [file, max] of Object.entries(capacity.files)) {
+    const actual = fileCounts.get(file) ?? 0
+    if (actual < max) {
+      errors.push(`${capacityFile}: ${file} 实际命中 ${actual} 次，低于上限 ${max} —— 请下调上限${actual === 0 ? '并删掉该条目' : ''}（严格只减不增）`)
+    }
+  }
+  const baseFiles = baseCapacity?.files
+  if (baseFiles && typeof baseFiles === 'object' && !Array.isArray(baseFiles)) {
+    for (const [file, max] of Object.entries(capacity.files)) {
+      if (!Object.hasOwn(baseFiles, file)) {
+        errors.push(`${capacityFile}: 比 merge-base 新增了 ${file}（容量上限严格只减不增，禁止新增文件）`)
+      } else if (Number.isInteger(baseFiles[file]) && max > baseFiles[file]) {
+        errors.push(`${capacityFile}: ${file} 上限从 ${baseFiles[file]} 调大到 ${max}（容量上限严格只减不增）`)
+      }
+    }
+  }
+  return errors
+}
+
 /**
  * 扫描。`sources` 是 Map<相对路径, 源码>，由调用方决定读哪些文件——
  * 这样测试可以喂一个三文件的假仓库，跑得比真扫描快，也不依赖真实代码长什么样。
  */
-export function scanSources(sources, registry) {
+export function scanSources(sources, registry, { capacityMaps } = {}) {
   const hits = new Map()
   for (const framework of registry.frameworks) {
     for (const capability of framework.capabilities) {
       for (const rule of capability.forbidden) {
         const pattern = new RegExp(rule.pattern, 'g')
+        const capFiles = rule.capacityFile ? capacityMaps?.get(rule.capacityFile)?.files : undefined
         for (const [file, raw] of sources) {
           if (!capability.scope.some((prefix) => file.startsWith(prefix))) continue
           const source = stripComments(raw)
+          const allowEntry = rule.allow?.find(e => e.file === file)
+            ?? (capFiles && Object.hasOwn(capFiles, file) ? { file, maxHits: capFiles[file], why: rule.capacityFile } : undefined)
+          let allowed = 0
           pattern.lastIndex = 0
           let match
           let count = 0
           let firstLine = 0
           while ((match = pattern.exec(source)) !== null) {
-            count += 1
-            if (count === 1) firstLine = source.slice(0, match.index).split('\n').length
+            if (allowEntry && allowed < allowEntry.maxHits
+              && (!allowEntry.withinFunctions || allowEntry.withinFunctions.includes(enclosingTopLevelFunction(source, match.index)))) {
+              allowed += 1
+            } else {
+              count += 1
+              if (count === 1) firstLine = source.slice(0, match.index).split('\n').length
+            }
             if (match[0] === '') pattern.lastIndex += 1
           }
           if (count === 0) continue

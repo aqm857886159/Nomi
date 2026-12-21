@@ -19,7 +19,6 @@ import type {
 import type { ProjectBinding } from '../../../../electron/shared/projectBinding'
 import type { LaneComposerContext, LaneConversationAddress, LaneDesktopCommand, LaneDesktopResult, LaneReceiptCommand, LaneSingleShotRequest } from '../../../../electron/shared/agentLane/laneDesktopContracts'
 import { laneConversationOf } from '../../../../electron/shared/agentLane/laneConversation'
-import { LANE_IPC_CHANNELS } from '../../../../electron/shared/agentLane/laneContracts'
 import { laneComposerIntent, type LaneComposerIntent } from '../../../../electron/shared/agentLane/laneComposerIntent'
 import { LaneCommandFailure, laneCommandFailureAsResult } from './laneCommandFailure'
 
@@ -158,6 +157,13 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
   // `useSyncExternalStore` 的 getter 必须**引用稳定**：只在真收到新投影时换对象。
   // 这条不是风格问题——仓库里 6 个手写 store 之一因为每次 getter 新建对象，
   // 在「有待决工具」时把整页打成「工作台加载失败」（G6 判据②）。
+  const frames = new Set<number>()
+  let lastStamp: LaneProjection['tracePublish']
+  const cancelFrames = () => {
+    for (const frame of frames) cancelAnimationFrame(frame)
+    frames.clear()
+    lastStamp = undefined
+  }
   const publish = (projection: LaneWorkspaceProjection) => {
     if (projection.workspaceId && !current) {
       if (openingEpoch === epoch) openingProjections.set(projection.workspaceId, projection)
@@ -172,6 +178,18 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     }
     latest = projection
     for (const listener of listeners) listener(projection)
+    if (projection.closed || !current) return cancelFrames()
+    const stamp = projection.active.tracePublish
+    if (!stamp || (lastStamp?.runId === stamp.runId && stamp.seq <= lastStamp.seq)) return
+    const address = conversation()
+    if (!address || !stamp.settledToolCallIds.every(id =>
+      projection.active.parts.some(part => part.kind === 'tool-result' && part.toolCallId === id))) return
+    lastStamp = stamp
+    const frame = requestAnimationFrame(() => {
+      frames.delete(frame)
+      void send({ kind: 'trace-visible-ack', runId: stamp.runId, seq: stamp.seq }, address)
+    })
+    frames.add(frame)
   }
   let unsubscribe: (() => void) | undefined
   const connect = (next: LaneBridge | undefined) => {
@@ -234,7 +252,9 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     if (!bridge) return NO_BRIDGE
     const startedBridge = bridge
     const startedEpoch = epoch
-    const scoped = command.kind === 'prompt' || command.kind === 'steer' || command.kind === 'follow-up'
+    const input = command.kind === 'prompt' || command.kind === 'steer' || command.kind === 'follow-up'
+    const submission = input ? { submittedAt: Date.now() } : {}
+    const scoped = input || command.kind === 'trace-visible-ack'
       || command.kind === 'abort' || command.kind === 'approval' || command.kind === 'cancel-queued'
       || command.kind === 'history-older' || command.kind === 'thinking-level'
     let address = scoped ? expected ?? conversation() : null
@@ -257,7 +277,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
       const now = conversation()
       if (!now || address.workspaceId !== now.workspaceId || address.laneName !== now.laneName || address.sessionId !== now.sessionId) return stale()
     }
-    return bridge.send({ ...command, ...(current ? { workspaceId: current.subscriptionId } : {}),
+    return bridge.send({ ...command, ...submission, ...(current ? { workspaceId: current.subscriptionId } : {}),
       ...(address ? { expectedLane: address.laneName, expectedSessionId: address.sessionId } : {}) })
   }
 
@@ -303,6 +323,7 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
     subscribeConnection: (listener) => { connectionListeners.add(listener); return () => connectionListeners.delete(listener) },
     connectionFailure: () => connectionFailure,
     close: async () => {
+      cancelFrames()
       const closing = ++epoch
       reopen = null
       const result = await send({ kind: 'workspace-close' })
@@ -358,14 +379,12 @@ export function createLaneClient(bridge: LaneBridge | undefined = resolveLaneBri
         : Promise.resolve({ ok: true })
     },
     dispose: () => {
+      cancelFrames()
       unsubscribe?.()
       listeners.clear()
     },
   }
 }
-
-/** 通道名从中立契约层来，两侧永远同一个字面量。 */
-export const LANE_CHANNELS = LANE_IPC_CHANNELS
 
 /** One subscription owner for the persistent panel and collapsed dock. */
 export const laneClient = createLaneClient()

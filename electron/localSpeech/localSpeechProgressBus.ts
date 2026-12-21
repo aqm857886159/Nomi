@@ -38,7 +38,3 @@ export function emitLocalSpeechProgress(key: string, progress: LocalSpeechProgre
   }
 }
 
-/** 测试用：清空登记表，避免用例之间互相串。 */
-export function resetLocalSpeechProgressSinksForTests(): void {
-  sinks.clear();
-}

@@ -7,16 +7,15 @@
 //   ② 抓屏落地链路 → 直接调主进程的 captureScreenToCanvas（热键回调调的就是它），验「抓到 → 选区面板 → 落节点」。
 // 热键那一下真按下去的手感，留给用户在真机上试——这里不假装验过。
 import { launchNomiApp } from './_launchApp.mjs'
-import fs from 'node:fs'
 import path from 'node:path'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { clickOrFail, screenshotSettled } from './_assert.mjs'
 import { newProjectEntry, openSettings, switchWorkspace } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const tempRoot = makeTempDir('nomi-screenshot-hotkey-')
-const shotsDir = path.join(tempRoot, 'shots')
-fs.mkdirSync(shotsDir)
-process.env.EVIDENCE_DIR ??= path.join(tempRoot, 'feel')
+const shotsDir = walkEvidenceDir()
+process.env.EVIDENCE_DIR ??= shotsDir
 
 let n = 0
 const fail = []

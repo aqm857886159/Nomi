@@ -1046,3 +1046,6 @@
 - [2026-12-15-keyframe-anchor-edges-design-card](2026-12-15-keyframe-anchor-edges-design-card.md)
 - [2026-12-15-spend-price-single-owner](2026-12-15-spend-price-single-owner.md)
 - [2026-12-16-legacy-spend-ports-inventory](2026-12-16-legacy-spend-ports-inventory.md)
+- [2026-12-17-mcp-session-home](2026-12-17-mcp-session-home.md)
+- [2026-12-18-agent-task-card-removal](2026-12-18-agent-task-card-removal.md)
+- [2026-12-18-progress-by-source](2026-12-18-progress-by-source.md)

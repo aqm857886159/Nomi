@@ -1,0 +1,184 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-17-mcp-verify-forwarder-env",
+  "problem_type": "MCP 连接验证使用了与宿主配置不一致的传输、进程身份和环境",
+  "symptom": "连接卡在 HTTP 服务可用、转发口脚本已删除时仍报成功。stdio 探针能读取父进程私有变量，HTTP 探针在端点记录属于其他进程时仍尝试发送凭据。",
+  "direct_cause": "verifyMcp 将转发口目标交给 verifyHttpEntry 直接握手，跳过命令、脚本、设置目录和子进程。buildSpawnEnv 展开了 process.env。直连只看稳定地址、签名和启动错误，未读端点记录。",
+  "class_root": "设计时把上游可达当作宿主可用，探针没有沿用宿主实际的启动边界。mcpHostMigration.realHost.test.ts 的空启动器也能通过，旧验收缺少子进程参与和凭据去向的证据。",
+  "affected_population": [
+    "通过 Claude、Cursor 等迁移条目或普通 stdio 命令接入的助手，以及使用旧 HTTP 直连配置的用户。"
+  ],
+  "scope_paths": [
+    "electron/capabilityCore/mcpVerify.ts",
+    "electron/capabilityCore/mcpVerifyHttp.ts",
+    "electron/capabilityCore/mcpHostEntries.ts"
+  ],
+  "entry_points": [
+    "ConnectAssistantCard 经 preload 和 electron/main.ts 的 nomi:capability:mcp-verify 调用 verifyMcp",
+    "旧 HTTP 直连经 verifyHttpEntry 建立并终止探针会话"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/transports",
+      "checked_at": "2026-12-17",
+      "purpose": "核对 stdio 要求客户端启动子进程并在其标准流交换 JSON-RPC 消息。"
+    },
+    {
+      "kind": "source-code",
+      "url": "https://github.com/modelcontextprotocol/typescript-sdk/blob/main/packages/client/CHANGELOG.md",
+      "checked_at": "2026-12-17",
+      "purpose": "对照客户端 2.5.0 变更及本机 client 2.3.0 dist/stdio.cjs 的 getDefaultEnvironment、start 与 close。"
+    }
+  ],
+  "invariants": [
+    "创作者测试连接后，助手应能以配置中的真实命令完成 initialize 和 tools/list。启动、超时、握手失败须分别报告，探针负责关闭。",
+    "身份、地址、设置根或监听状态不合要求时转发口零启动。可启动条目仅继承 SDK 默认环境和宿主显式环境。",
+    "直连遇到与本进程或配置地址冲突的端点记录时零请求。没有端点记录时保留已鉴权本机直连检查。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/capabilityCore/mcpVerify.ts",
+    "tests": [
+      "electron/capabilityCore/mcpVerify.test.ts",
+      "electron/capabilityCore/mcpVerify.stdinError.test.ts",
+      "electron/capabilityCore/mcpHostMigration.realHost.test.ts",
+      "electron/capabilityCore/mcpHttpPortConflict.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "recurrence_check_on": "2027-01-17",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/hostConfig/statusStage.tsx",
+      "symbol": "verifyMcp"
+    },
+    {
+      "kind": "read",
+      "path": "src/ui/onboarding/ConnectAssistantCard.tsx",
+      "symbol": "verifyMcp"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpHostEntries.ts",
+      "symbol": "isStableLocalMcpUrl"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpVerify.ts",
+      "symbol": "verifyHttpEntry"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpVerify.ts",
+      "symbol": "isStableLocalMcpUrl"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/mcpVerifyHttp.ts",
+      "symbol": "isStableLocalMcpUrl"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "verifyMcp"
+    }
+  ],
+  "door_reduction": {
+    "before": 7,
+    "after": 7,
+    "why_not": "保留设计样例、连接卡、可信 IPC、旧 HTTP 直连以及条目分类、命令探针、直连探针对同一稳定地址判据的调用。数门按文件与符号去重，verifyHttpEntry 两次调用收成一次仍计一扇门。"
+  },
+  "generality_proof": "所有命令型条目共享一次 SDK 启动与收尾，脚本判据与宿主所有权分类共用。只有直连配置能走 HTTP 探针，URL 与进程归属在带身份请求之前核对。",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/mcpVerify.ts",
+      "symbol": "probeMcpCommand",
+      "responsibility": "只接受 verifyMcp 核过的命令，统一构造受限环境、执行和回收命令型探针，映射诊断结果。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpVerifyHttp.ts",
+      "symbol": "verifyHttpEntry",
+      "responsibility": "仅对本机稳定地址及当前实例允许的直连条目建立会话，结束时 DELETE 并关闭客户端。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/capabilityCore/mcpHostEntries.ts",
+      "entry_point": "nomiEntryTransport",
+      "disposition": "enforced",
+      "evidence": "解析、所有权和探针复用转发脚本识别，缺少凭据可诊断，混合形状没有执行权限。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpConfig.ts",
+      "entry_point": "configuredMcpEntry",
+      "disposition": "enforced",
+      "evidence": "JSON 与 TOML 读回的可执行条目都经 verifyMcp，原有所有权过滤继续约束修复和迁移。"
+    },
+    {
+      "path": "electron/capabilityCore/mcpHttpForwarder.ts",
+      "entry_point": "forwarderFetch",
+      "disposition": "not-affected",
+      "evidence": "生产桥已在每次请求前通过 liveForwarderUrl 核对实例心跳和端点，实连测试直接加载该入口。"
+    }
+  ],
+  "recurrence_of": "2026-09-14-mcp-connection-truthfulness",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "旧案在目录已失效时仍报可用，迁移后同一假绿机制可在不同宿主、安装路径、进程重启后重现。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs verifyMcp verifyHttpEntry isStableLocalMcpUrl configuredMcpHttpEntry，追至 preload/runtimeBridge.ts 和 tests/ux/mcp-client-activation.walk.mjs 的工具数断言。",
+      "rg 'forwarderTarget|isOwnedForwarderEntry|nomiEntryTransport' electron 核对读回、修复和迁移。",
+      "rg 'readMcpHttpEndpoint|liveForwarderUrl|StdioClientTransport' electron 核对直连、生产桥和命令探针。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/capabilityCore/mcpVerify.ts",
+    "invariant": "转发口成功必须来自所配置子进程的工具清单，进程环境不含隐式私有变量。",
+    "failure_mode": "校验失败返回具体原因，不启动无效转发口，不向冲突端点发送请求。握手异常仍关闭探针。",
+    "exception_policy": "none",
+    "strategy": "删除代替转发口的直连成功路径及完整父环境合并。2027-01-17 复跑本合同测试及 mcpHostReliability、mcpHostMigration，要求删除脚本必失败、拒绝项零启动或零请求、合法转发口返回非空工具和 stale=false，任一不满足即重开。",
+    "artifacts": [
+      "electron/capabilityCore/mcpVerify.ts",
+      "electron/capabilityCore/mcpVerifyHttp.ts",
+      "electron/capabilityCore/mcpHostEntries.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/capabilityCore/mcpVerify.test.ts",
+    "electron/capabilityCore/mcpVerify.stdinError.test.ts",
+    "electron/capabilityCore/mcpHostMigration.realHost.test.ts",
+    "electron/capabilityCore/mcpHttpPortConflict.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/capabilityCore/mcpVerify.test.ts",
+    "electron/capabilityCore/mcpHostMigration.realHost.test.ts",
+    "electron/capabilityCore/mcpHttpPortConflict.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/capabilityCore/mcpVerify.ts"
+    ],
+    "rationale": "移除转发口提前返回 HTTP 结果的分支和 buildSpawnEnv 整体继承。"
+  },
+  "dependency_lifecycle": {
+    "decision": "retain-with-exit",
+    "rationale": "已装客户端支持启动、默认环境和超时。实例文件、签名与宿主配置归 Nomi 管理，升级客户端无法代替这些判断。",
+    "current": "@modelcontextprotocol/client 2.3.0",
+    "target": "下次 MCP SDK 联动升级时复核 client 2.5.0 或更新兼容版本",
+    "exit_criteria": [
+      "真实转发口、环境隔离、错误归类与会话清理回归通过，打包 Helper 在目标平台能加载 SDK。"
+    ]
+  },
+  "migration": "不改写宿主配置。旧直连继续实测，旧转发口未声明设置根时沿用原有行为，显式错误目录可由重新接入修正。",
+  "residual_risks": [
+    "测试用临时宿主目录和 Node 代替打包运行时，未覆盖签名应用包、真实外部助手 GUI。无端点文件时无法仅凭静态地址证明监听进程。"
+  ]
+}

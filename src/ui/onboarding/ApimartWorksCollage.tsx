@@ -38,29 +38,13 @@ function SeedanceMotionTile(): JSX.Element {
   const reducedMotion = usePrefersReducedMotion()
   const tileRef = React.useRef<HTMLDivElement | null>(null)
   const videoRef = React.useRef<HTMLVideoElement | null>(null)
-  const holdTimerRef = React.useRef<number | null>(null)
-  const decodeTimerRef = React.useRef<number | null>(null)
 
   const [videoFailed, setVideoFailed] = React.useState(false)
   const [videoReady, setVideoReady] = React.useState(false)
   const [showingVideo, setShowingVideo] = React.useState(false)
   const [userPaused, setUserPaused] = React.useState(false)
-  const [inView, setInView] = React.useState(true)
-  const [windowActive, setWindowActive] = React.useState<boolean>(() => {
-    if (typeof document === 'undefined') return true
-    return document.visibilityState !== 'hidden'
-  })
-
-  const clearTimers = React.useCallback(() => {
-    if (holdTimerRef.current !== null) {
-      window.clearTimeout(holdTimerRef.current)
-      holdTimerRef.current = null
-    }
-    if (decodeTimerRef.current !== null) {
-      window.clearTimeout(decodeTimerRef.current)
-      decodeTimerRef.current = null
-    }
-  }, [])
+  const [inView, setInView] = React.useState(false)
+  const [windowActive, setWindowActive] = React.useState(false)
 
   React.useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return undefined
@@ -68,87 +52,71 @@ function SeedanceMotionTile(): JSX.Element {
       setWindowActive(document.visibilityState !== 'hidden' && document.hasFocus())
     }
     const onBlur = (): void => setWindowActive(false)
-    const onFocus = (): void => setWindowActive(document.visibilityState !== 'hidden')
+    syncVisibility()
     document.addEventListener('visibilitychange', syncVisibility)
     window.addEventListener('blur', onBlur)
-    window.addEventListener('focus', onFocus)
+    window.addEventListener('focus', syncVisibility)
     return () => {
       document.removeEventListener('visibilitychange', syncVisibility)
       window.removeEventListener('blur', onBlur)
-      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('focus', syncVisibility)
     }
   }, [])
 
   React.useEffect(() => {
     const node = tileRef.current
     if (!node || typeof IntersectionObserver === 'undefined') return undefined
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0]
-        if (entry) setInView(entry.isIntersecting)
-      },
-      { threshold: 0.2 },
-    )
+    const observer = new IntersectionObserver((entries) => {
+      const latest = entries[entries.length - 1]
+      if (latest) setInView(latest.isIntersecting)
+    })
     observer.observe(node)
     return () => observer.disconnect()
   }, [])
 
-  const shouldPlay = !reducedMotion && !videoFailed && !userPaused && inView && windowActive
+  const canLoadVideo = !reducedMotion && !videoFailed
+  const shouldPlay = canLoadVideo && !userPaused && inView && windowActive
 
-  const startPlaybackCycle = React.useCallback(() => {
-    const video = videoRef.current
-    if (!video) return
-    clearTimers()
-    if (!videoReady) {
-      decodeTimerRef.current = window.setTimeout(() => {
-        setVideoFailed(true)
-        setShowingVideo(false)
-      }, 1000)
-    }
-    video.currentTime = 0
-    const attempt = video.play()
-    if (attempt && typeof attempt.then === 'function') {
-      attempt
-        .then(() => {
-          setShowingVideo(true)
-        })
-        .catch(() => {
-          setShowingVideo(false)
-        })
-    } else {
-      setShowingVideo(true)
-    }
-  }, [clearTimers, videoReady])
+  // 首帧就绪只解除超时，不重新启动播放。
+  React.useEffect(() => {
+    if (!canLoadVideo) setVideoReady(false)
+    if (!shouldPlay || videoReady) return
+    const timeout = window.setTimeout(() => setVideoFailed(true), 1000)
+    return () => window.clearTimeout(timeout)
+  }, [canLoadVideo, shouldPlay, videoReady])
 
   React.useEffect(() => {
     const video = videoRef.current
-    if (!shouldPlay) {
-      clearTimers()
+    if (!shouldPlay || !video) {
       setShowingVideo(false)
-      if (video) video.pause()
-      return undefined
+      return
     }
-    startPlaybackCycle()
+
+    let active = true
+    let replayTimer: number | undefined
+    const play = (): void => {
+      video.currentTime = 0
+      video.play().then(
+        () => { if (active) setShowingVideo(true) },
+        () => { if (active) setShowingVideo(false) },
+      )
+    }
+    const holdPoster = (): void => {
+      setShowingVideo(false)
+      replayTimer = window.setTimeout(play, 2000)
+    }
+    video.addEventListener('ended', holdPoster)
+    play()
     return () => {
-      clearTimers()
-      if (video) video.pause()
+      active = false
+      window.clearTimeout(replayTimer)
+      video.removeEventListener('ended', holdPoster)
+      video.pause()
     }
-  }, [clearTimers, shouldPlay, startPlaybackCycle])
+  }, [shouldPlay])
 
-  const handleEnded = React.useCallback(() => {
-    setShowingVideo(false)
-    if (!shouldPlay) return
-    holdTimerRef.current = window.setTimeout(() => {
-      startPlaybackCycle()
-    }, 2000)
-  }, [shouldPlay, startPlaybackCycle])
-
-  const togglePause = React.useCallback(() => {
-    if (reducedMotion || videoFailed) return
-    setUserPaused((prev) => !prev)
-  }, [reducedMotion, videoFailed])
-
-  const canToggleVideo = !reducedMotion && !videoFailed && videoReady
+  const togglePause = (): void => setUserPaused((prev) => !prev)
+  const canToggleVideo = canLoadVideo && videoReady
   const seedanceLabel = translateModelDisplayText(ONBOARDING_DEMO_WORKS[0].modelLabel)
   const toggleLabel = userPaused
     ? t('onboardingProviders.apimartConnect.motion.play')
@@ -189,7 +157,7 @@ function SeedanceMotionTile(): JSX.Element {
         className="block h-full w-full object-cover"
         data-apimart-poster="seedance-2.0"
       />
-      {!reducedMotion && !videoFailed ? (
+      {canLoadVideo ? (
         <video
           ref={videoRef}
           src={ONBOARDING_DEMO_RUNTIME_URLS.seedanceVideo}
@@ -197,21 +165,10 @@ function SeedanceMotionTile(): JSX.Element {
           muted
           playsInline
           preload="metadata"
-          onLoadedData={() => {
-            if (decodeTimerRef.current !== null) {
-              window.clearTimeout(decodeTimerRef.current)
-              decodeTimerRef.current = null
-            }
-            setVideoReady(true)
-          }}
-          onError={() => {
-            clearTimers()
-            setVideoFailed(true)
-            setShowingVideo(false)
-          }}
-          onEnded={handleEnded}
+          onLoadedData={() => setVideoReady(true)}
+          onError={() => setVideoFailed(true)}
           className={cn(
-            'pointer-events-none absolute inset-0 block h-full w-full object-cover transition-opacity duration-nomi-fast ease-nomi-fast',
+            'pointer-events-none absolute inset-0 block h-full w-full object-cover transition-opacity duration-nomi-spatial-exit ease-nomi-fast',
             showingVideo && videoReady ? 'opacity-100' : 'opacity-0',
           )}
           data-apimart-motion-video

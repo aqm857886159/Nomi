@@ -3,7 +3,6 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // Real production UI: import three media inputs, connect three canvas assets, restart, submit.
 // Local HTTP emulates ComfyUI upload/history only; this is NOT a GPU inference test.
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import http from 'node:http'
 import { createRequire } from 'node:module'
@@ -11,6 +10,7 @@ import { spawnSync } from 'node:child_process'
 import { launchNomiApp, repoRoot } from './_launchApp.mjs'
 import { expect, clickOrFail, screenshotSettled } from './_assert.mjs'
 import { backToLibrary, canvasFitViewButton, openModelSettings } from './_shell.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const require = createRequire(import.meta.url)
 const withVideo = process.argv.includes('--with-video')
@@ -18,12 +18,12 @@ const projectName = withVideo ? 'ComfyUI 三图与视频闭环' : 'ComfyUI 三�
 const root = makeTempDir('nomi-comfy-multiref-')
 const settingsDir = path.join(root, 'settings')
 const projectsDir = path.join(root, 'projects')
-const shotsDir = path.join(root, 'shots')
+const shotsDir = walkEvidenceDir()
 const projectId = 'comfy-three-reference-walk'
 const projectRoot = path.join(projectsDir, projectId)
 const assetsDir = path.join(projectRoot, 'assets/generated')
-for (const dir of [settingsDir, shotsDir, assetsDir]) fs.mkdirSync(dir, { recursive: true })
-console.log(`Evidence: ${root}`)
+for (const dir of [settingsDir, assetsDir]) fs.mkdirSync(dir, { recursive: true })
+console.log(`Evidence: ${shotsDir}`)
 const ffmpegPath = require('ffmpeg-static')
 const references = ['red', 'green', 'blue'].map((color, index) => {
   const file = path.join(assetsDir, `${color}.png`)

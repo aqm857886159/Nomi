@@ -18,10 +18,10 @@ import { fileURLToPath } from 'node:url'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { prepareIsolation, launchIsolatedApp, dismissSplashIfPresent } from '../../evals/lib/isoApp.mjs'
 import { screenshotSettled, expectVisible, expectHidden, proveProbe, expectAbsent, clickOrFail } from './_assert.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-const shotsDir = assertOutsideRepo(makeTempDir('nomi-library-load-error-shots-'))
+const shotsDir = walkEvidenceDir({ checkouts: [repoRoot] })
 process.env.EVIDENCE_DIR = shotsDir
 
 const results = []

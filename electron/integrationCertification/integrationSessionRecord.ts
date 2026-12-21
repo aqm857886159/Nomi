@@ -165,7 +165,7 @@ function capReport(
  * 写得回、也读得起」。分开写就会长出第二个裁剪器，两边迟早对同一份状态给出不同答案，
  * 而那正是本次根因（上限只在读侧断言、写侧无人执行）的同一个形状。
  */
-export function capIntegrationSessions(
+function capIntegrationSessions(
   sessions: readonly IntegrationSession[],
 ): { sessions: IntegrationSession[]; overCapacity: boolean; report?: IntegrationSessionCapReport } {
   const overCount = Math.max(0, sessions.length - MAX_INTEGRATION_SESSIONS);

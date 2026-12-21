@@ -229,6 +229,13 @@ describe('v0.24.1 project persistence', () => {
     })
   })
 
+  const dragClipTo = (clip: { id: string; startFrame: number; endFrame: number }, start: number): void => {
+    const token = workbench().captureTimelineUndo()
+    workbench().dragTimelineClipTo(workbench().timeline, clip.id, start)
+    workbench().commitTimelineClipDrag([{ id: clip.id, startFrame: clip.startFrame, endFrame: clip.endFrame }], token)
+    workbench().timelineHistory.finishGesture(token)
+  }
+
   it('selects and seeks on A without a save, then persists one changed clip position', async () => {
     const { readDisk, save } = await open('A')
     const clip = workbench().timeline.tracks.flatMap(track => track.clips)[0]
@@ -236,12 +243,12 @@ describe('v0.24.1 project persistence', () => {
     const history = workbench().timelineHistory.entries.pastStates.length
     workbench().selectTimelineClip(clip.id)
     workbench().setTimelinePlayhead(clip.startFrame + 1)
-    workbench().moveTimelineClip(clip.id, clip.startFrame, { commit: true })
+    dragClipTo(clip, clip.startFrame)
     await persistActiveWorkbenchProjectNow()
     expect(workbench().persistRevision).toBe(revision)
     expect(workbench().timelineHistory.entries.pastStates).toHaveLength(history)
     expect(save).not.toHaveBeenCalled()
-    workbench().moveTimelineClip(clip.id, clip.startFrame + 5, { commit: true })
+    dragClipTo(clip, clip.startFrame + 5)
     await persistActiveWorkbenchProjectNow()
     expect(workbench().persistRevision).toBe(revision + 1)
     expect(save).toHaveBeenCalledOnce()

@@ -1,0 +1,157 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related"
+  },
+  "id": "2026-12-17-real-media-release-checklist",
+  "problem_type": "发布前未接管普通验证机无法运行的素材测试",
+  "symptom": "发版维护者生成清单时导入失败，无法从绿色 CI 判断还缺哪些本机演练和证据。",
+  "direct_cause": "清单依赖夜跑已删除的私有素材集合，且只从取材代码发现入口，漏掉使用固定输入的版本对比。",
+  "class_root": "scripts/check-real-media-fixture.mjs 原先只核对素材覆盖，未要求发版清单逐项承接夜跑排除登记中的责任归属。",
+  "affected_population": [
+    "依赖私有素材做候选版验证的维护者和使用真实媒体的创作者"
+  ],
+  "scope_paths": [
+    "scripts/real-media-release-checklist.mjs",
+    "scripts/check-real-media-fixture.mjs"
+  ],
+  "entry_points": [
+    "维护者生成发版清单",
+    "合约门岗校验清单完整性"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "清单的范围与运行方式由仓内私有素材登记、测试入口和机器分工决定。",
+  "invariants": [
+    "维护者能按候选提交找全演练、按机器复跑并逐项核对证据。漏项、空清单和把随仓素材都判为私有均不能通过。",
+    "每条 owner 为 release-checklist 的夜跑排除项必须有可运行的清单行，取材来源、机器、参数、费用和证据符合实际入口。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/real-media-release-checklist.mjs",
+    "tests": [
+      "scripts/real-media-release-checklist.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-16",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/local-speech-live-check.ts",
+      "symbol": "readRealMediaRegistry"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/nightly-walk-selection.mjs",
+      "symbol": "loadNightlyExclusions"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/nightly-walk-selection.node-test.mjs",
+      "symbol": "loadNightlyExclusions"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "loadNightlyExclusions"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/real-media-release-checklist.mjs",
+      "symbol": "readRealMediaRegistry"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/real-media-release-checklist.mjs",
+      "symbol": "loadNightlyExclusions"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/real-media-release-checklist.node-test.mjs",
+      "symbol": "loadNightlyExclusions"
+    },
+    {
+      "kind": "read",
+      "path": "tests/ux/fixtures/realMedia.mjs",
+      "symbol": "readRealMediaRegistry"
+    }
+  ],
+  "door_reduction": {
+    "before": 5,
+    "after": 8,
+    "why_not": "夜跑选择、汇总和登记测试共用排除表，转写与取材共用素材登记。清单读取两者，独立回归测试再从排除表核对实际交付。"
+  },
+  "generality_proof": "夜跑与清单共用 loadNightlyExclusions，按 owner 逐条对账，覆盖不取私有素材的运行入口。其他演练继续从源码和共享步骤追溯。所有输出与门岗共用同一结果。",
+  "shared_boundaries": [
+    {
+      "path": "scripts/real-media-release-checklist.mjs",
+      "symbol": "buildChecklist",
+      "responsibility": "从源文件与现有登记推导入口、机器、命令与判据并拒绝漏登。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/nightly-perf-smoke.mjs",
+      "entry_point": "perfSmokePlan",
+      "disposition": "enforced",
+      "evidence": "检查 needsRealMedia 场景，包括通过共享白板夹具取素材的入口。"
+    },
+    {
+      "path": "scripts/eval-journey-selection.mjs",
+      "entry_point": "selectJourneys",
+      "disposition": "enforced",
+      "evidence": "旅程按声明和实际取用对账，零额度不代表不需要私有素材。"
+    },
+    {
+      "path": "scripts/nightly-walk-selection.mjs",
+      "entry_point": "loadNightlyExclusions",
+      "disposition": "enforced",
+      "evidence": "夜跑按路径排除，发版按同一登记的 owner 接管。素材扫描独立识别私有目录与随仓素材。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何新增入口或抽取共享步骤都有可能绕过仅校验登记项的门岗。",
+    "same_class_scan": [
+      "door-map 覆盖 tests、electron、scripts、evals 的 requireRealMediaAssets 调用，另查夜跑排除、付费演练和专用 Vitest 车道。",
+      "白板由共享步骤取私有素材，预览帧率基准用随仓成品，两者不能按同一种目录要求处理。",
+      "对照夜跑登记、共享取图步骤与隔离版本对比驱动，前者经多跳读取私有图片，后者只用随仓输入和本机夹具。"
+    ]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "独立进程的 JS、TS、JSON 与发版 Markdown 共用不了一个编译期入口类型，需在合约门岗核对源码和文档。",
+    "enforcement_path": "scripts/real-media-release-checklist.mjs",
+    "invariant": "夜跑移交与取材入口均须有可核查的发布责任、运行方式与明确判据。",
+    "failure_mode": "未识别、未登记、缺引用或归属不明时非零退出并点名来源。",
+    "exception_policy": "none",
+    "strategy": "移交只读夜跑登记的 owner。check:real-media-fixture 与清单共用校验，复查日重跑真实登记、删行、缺入口和缺参数用例，预期零漏报、零误报，否则重开。",
+    "artifacts": [
+      "scripts/real-media-release-checklist.mjs",
+      "scripts/check-real-media-fixture.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/real-media-release-checklist.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/real-media-release-checklist.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/real-media-release-checklist.mjs"
+    ],
+    "rationale": "删除对独立夜跑私有集合的依赖，直接消费夜跑排除登记。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "复用仓内扫描器和登记表，不引入依赖或更改执行器。",
+    "exit_criteria": []
+  },
+  "migration": "只新增发版核查，不读用户素材、凭据或项目，无需迁移。",
+  "residual_risks": [
+    "清单检查无法证明已在真机复跑，候选版仍须维护者核对当次证据。"
+  ]
+}

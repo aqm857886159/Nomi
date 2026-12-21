@@ -51,21 +51,33 @@ const SCAN_RATIOS = {
  * （见 tests/ux/canvas-perf/gestureGeometry.mjs 的完整根因注释）。
  * 默认 0 = 保持原行为，只有需要「起点必须可复现」的调用方才传。
  *
+ * `within`（屏幕坐标 { left, top, right, bottom }）把扫描范围收进这块再和 stage 取交，
+ * 例如 `readCanvasFreeArea` 读出的可见空地里再扣掉一笔手势的长度：起点在里面，整笔就出不了这块。
+ *
  * @param {import('@playwright/test').Page} page
- * @param {{ preference?: 'default' | 'bottom' | 'top-left', inset?: number }} [options]
+ * @param {{ preference?: 'default' | 'bottom' | 'top-left', inset?: number, within?: { left: number, top: number, right: number, bottom: number } }} [options]
  * @returns {Promise<{ x: number, y: number } | null>} 屏幕坐标；找不到返回 null（调用方须 fail-closed）
  */
-export async function findCanvasBlankPoint(page, { preference = 'default', inset = 0 } = {}) {
+export async function findCanvasBlankPoint(page, { preference = 'default', inset = 0, within = null } = {}) {
   const ratios = SCAN_RATIOS[preference]
   if (!ratios) throw new Error(`findCanvasBlankPoint: 未知 preference「${preference}」`)
   if (!Number.isFinite(inset) || inset < 0) {
     throw new Error(`findCanvasBlankPoint: inset 必须是非负有限数，收到 ${JSON.stringify(inset)}`)
   }
   return page.evaluate(
-    ({ rows, columns, stageSelector, paneSelector, inset: insetPx }) => {
+    ({ rows, columns, stageSelector, paneSelector, inset: insetPx, within: area }) => {
       const stage = document.querySelector(stageSelector)
       if (!stage) return null
-      const full = stage.getBoundingClientRect()
+      const stageRect = stage.getBoundingClientRect()
+      const full = area
+        ? (() => {
+          const left = Math.max(stageRect.left, area.left)
+          const top = Math.max(stageRect.top, area.top)
+          const right = Math.min(stageRect.right, area.right)
+          const bottom = Math.min(stageRect.bottom, area.bottom)
+          return { left, top, right, bottom, width: right - left, height: bottom - top }
+        })()
+        : stageRect
       // 缩到装不下就直接返回 null，让调用方 fail-closed——缩过头再扫等于扫了个空矩形，
       // 却会安静地退化成「这一屏没有空白」，把配置错误伪装成环境问题。
       if (full.width - insetPx * 2 <= 0 || full.height - insetPx * 2 <= 0) return null
@@ -106,8 +118,36 @@ export async function findCanvasBlankPoint(page, { preference = 'default', inset
       stageSelector: CANVAS_STAGE_SELECTOR,
       paneSelector: CANVAS_PANE_SELECTOR,
       inset,
+      within,
     },
   )
+}
+
+/**
+ * 用户此刻看得见的那块空地（屏幕坐标）：舞台扣掉底部停靠条和浮窗后最大的一块。
+ * 读的是落点、「适应」用的同一个主人（canvasVisibleArea.readCanvasView，经 E2E 桥 `__nomiReadCanvasView`），
+ * 走查不另算一份。桥没挂（没打 `__nomiE2E`）或空地为空时直接抛错，不退回整块舞台。
+ *
+ * @param {import('@playwright/test').Page} page
+ * @returns {Promise<{ left: number, top: number, right: number, bottom: number }>}
+ */
+export async function readCanvasFreeArea(page) {
+  const area = await page.evaluate((stageSelector) => {
+    const read = window.__nomiReadCanvasView
+    const stage = document.querySelector(stageSelector)
+    if (typeof read !== 'function' || !stage) return { error: typeof read !== 'function' ? '没有 E2E 桥 __nomiReadCanvasView' : '画布没挂载' }
+    const view = read()
+    const origin = stage.getBoundingClientRect()
+    if (!view || !(view.free.width > 0 && view.free.height > 0)) return { error: `可见空地为空：${JSON.stringify(view)}` }
+    return {
+      left: origin.left + view.free.left,
+      top: origin.top + view.free.top,
+      right: origin.left + view.free.left + view.free.width,
+      bottom: origin.top + view.free.top + view.free.height,
+    }
+  }, CANVAS_STAGE_SELECTOR)
+  if (area.error) throw new Error(`WALK FAIL: 读不到可见空地（${area.error}）`)
+  return area
 }
 
 /**
@@ -794,4 +834,38 @@ export async function revealArrivals(page, { timeout = DEFAULT_TIMEOUT_MS } = {}
   await expect(hint, '点了边缘提示之后，新卡进了视野，提示应自己消失').toHaveCount(0, { timeout })
   await waitForCanvasViewportSettled(page)
   return true
+}
+
+/**
+ * 把一张卡挪进舞台可见区正中（和用户平移画布同一个手势：中键拖空白）。**点节点里的控件之前先调它**，
+ * 不依赖上一步留下的视口：画布开着 `onlyRenderVisibleElements`，卡离开视野就从 DOM 里卸载，
+ * 上一步（例如放大拍特写）把视口留在 300% 时，后面的 clickOrFail 就「点不到」。
+ *
+ * 卡已被卸载（boundingBox 为空）时，调用方传 `refit`（点「适应视图」之类）让它先回到渲染范围；没传就 fail-closed 报错。
+ * 返回挪完后的卡 box。
+ */
+export async function bringNodeIntoView(page, locator, { refit = null, label = '目标节点' } = {}) {
+  const target = locator.first()
+  let bounds = await target.boundingBox().catch(() => null)
+  if (!bounds && refit) {
+    await refit()
+    bounds = await target.boundingBox().catch(() => null)
+  }
+  if (!bounds) throw new Error(`${label}不在画布渲染范围内，挪不进视野`)
+  const stage = await page.locator(CANVAS_STAGE_SELECTOR).first().boundingBox()
+  if (!stage) throw new Error('找不到画布舞台')
+  const dx = stage.x + stage.width * 0.45 - (bounds.x + bounds.width / 2)
+  const dy = stage.y + stage.height * 0.4 - (bounds.y + bounds.height / 2)
+  if (Math.abs(dx) >= 4 || Math.abs(dy) >= 4) {
+    const start = await findCanvasBlankPoint(page)
+    if (!start) throw new Error(`找不到画布空白点，${label}挪不进视野`)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down({ button: 'middle' })
+    await page.mouse.move(start.x + dx, start.y + dy, { steps: 8 })
+    await page.mouse.up({ button: 'middle' })
+    await waitForCanvasViewportSettled(page)
+  }
+  const after = await target.boundingBox().catch(() => null)
+  if (!after) throw new Error(`${label}挪动后不在画布渲染范围内`)
+  return after
 }

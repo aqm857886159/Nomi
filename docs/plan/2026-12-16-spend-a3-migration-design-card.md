@@ -35,7 +35,7 @@
 
 ## ★2 谁说了算
 
-- `node scripts/door-map.mjs runTask runWorkbenchTaskByVendor mintSpendGrant confirmSpendAndMintGrant grantSpend` 基线 22 写、13 读。按符号追一跳到 GUI、RPC、stdio、CLI、浏览器、认证、视频和 preload。生产 renderer 铸币调用为零，历史开发走查仍有直接调用。同一命令改后 15 写、11 读，合计从 35 降至 26。根因合同另按相同符号集与 scope_paths 统计准入、投影、类型等引用，主线 39 扇（23 写、16 读），改后 49 扇（26 写、23 读）。
+- `node scripts/door-map.mjs runTask runWorkbenchTaskByVendor mintSpendGrant confirmSpendAndMintGrant grantSpend` 在主线 `df2d8f92f` 上为 20 写、13 读。按符号追一跳到 GUI、RPC、stdio、CLI、浏览器、认证、视频和 preload。改后 15 写、11 读，合计从 33 降至 26。根因合同另按相同符号集与 scope_paths 统计准入、投影、类型等引用，主线 37 扇（21 写、16 读），改后 49 扇（26 写、23 读）。
 - `spend.pending-identity` 由 ProductionRun 持有 projectId + operationId，`productionPendingSpend.ts` 投影并复核卡版本。应用级任务用 app-executions，浏览器项目号只用于追踪。以 `cardHidden: true` 建草稿后，`presentations` 始终为空。项目面板仍只认打开的出价。附属任务由 `projectAppPendingSpendConfirm` 从唯一待批作业读取候选，同一内核生成 `PendingSpendConfirm`。回答前后用 `assertPendingSpendIdentity` 与修订号复核，决定时不撤回从未打开的出价。任务中心从仓库摘要读到隐藏草稿，列表和徽标均不计入。候选绑定执行模型。出价摘要只校验这一版，不能兑换令牌。渲染层只答本次请求。
 - `spend.approval-decision` 既有生成门收据和信任档不变。`appSpendDecision.ts` 统一决定是否询问。浏览器读图、上一单未知或需确认的显式新单必问。其余由价目主人给出 `local` 即免问，不限来源，再看全自动策略，其余问一次。沿用 `spend.confirmation-card-mount`，不改画布 `spend.confirmation-requirement`。计价只问 `quoteFinalRequest`，估不出与本机分开。
 - 问人无空闲超时。试跑 40 秒只结束等待，后台出站箱记受理，凭任务号轮询。认证由会话看门狗结束等待，已有远端号由 comfyOperationLedger 查历史，重放同一操作不再提交。浏览器由主进程结束请求，提示词库由原 runner 保存。未知保持未知。
@@ -51,7 +51,7 @@
 - RunTaskFn 的后两参强制带 RunApprovedAdmission 与绑定幂等键。运行时发出前核对节点号、供应商、模型、任务类型并只准通过一次。认证只在派发时推进 prepared，取消后不得再发。认证沿用价目主人给出的 ComfyUI 整体 local 判定。网页不能决定是否问人。试跑 params 中的授权、路由与候选身份字段不采信。
 - 三处均无令牌注入。其余登记为 Run 的入口若重新铸币，或抽出一个无 runTask 的铸币函数，普查都报错。历史测试工具只在测试使用，PR2 删除令牌前还须处理它。
 
-- **A3-PR1** 删除 `nomi:tasks:grant-spend` 全链。浏览器每次提取主进程生成新号，必问。认证使用账本原有 canonical runId，认证不按地址另判花费。试跑以原单认领尝试为单位，明确新单和上一笔未知均不得由策略代答。三口不用铸币函数或缺省准入，保留视频唯一旧路。
+- **A3-PR1** 保留主线 `5c9e65a44` 对 `nomi:tasks:grant-spend` 全链的删除并验证入口未恢复。浏览器每次提取主进程生成新号，必问。认证使用账本原有 canonical runId，认证不按地址另判花费。试跑以原单认领尝试为单位，明确新单和上一笔未知均不得由策略代答。三口不用铸币函数或缺省准入，保留视频唯一旧路。
 - **A3-PR2** 迁 `deconstructSpend.ts`、`deconstructVideo.ts`、`understanding.ts`，一批一个 Run，读图每镜与可选转写逐项绑定，每项只派一次，缓存先查，取消后不发剩余项。随后整包删除 `spendConfirmGrant.ts`、`spendGrant.ts`、`spendQuote.ts`、`tasks/taskSpend.ts`，迁出仍需的停止语义和准入类型，`runTask` 准入改必填，删缺省、旧类型与例外。到期日只认概念登记。
 - 2026-11-28 的 6c233486e 已删除独立 check-run-task-grant 脚本。以 `taskTypes.ts`、`runtime.ts`、ESLint 的 run-task-grant 选择器和门表普查核查，禁止伪填 grantId。
 

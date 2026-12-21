@@ -2,11 +2,12 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconClockSearch, IconRefresh } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
-import { WorkbenchButton } from '../../../design'
+import { NomiOverflowRow, TooltipProvider, WorkbenchButton, type NomiOverflowRowItem } from '../../../design'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { recoverableCopyKeys } from '../model/recoverableCopy'
 import { classifyGenerationError } from '../runner/generationRunController'
-import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
+import { NODE_SCROLL_REGION_CLASS_NAME, useNodeScrollMore } from './nodeScrollRegionClassName'
+import { copyFailureDetails } from './copyFailureDetails'
 import { CopyDetailsButton, TechnicalDetailsBlock, TechnicalDetailsToggle } from '../../observability/ErrorDetailsDisclosure'
 
 /**
@@ -36,6 +37,7 @@ export function NodeRecoverableReport({
   const copy = recoverableCopyKeys(node)
   const [pending, setPending] = React.useState(false)
   const [showRaw, setShowRaw] = React.useState(false)
+  const { className: scrollClassName, ...scrollProps } = useNodeScrollMore()
   const lastFailure = typeof node.error === 'string' && node.error.trim() ? node.error : ''
   const report = React.useMemo(() => (lastFailure ? classifyGenerationError(lastFailure) : null), [lastFailure])
 
@@ -57,6 +59,44 @@ export function NodeRecoverableReport({
     [onDismiss],
   )
 
+  const regenerateLabel = t('generationCommon.observability.action.releaseRegenerate.main')
+  const handleRegenerate = React.useCallback(
+    (event?: { stopPropagation: () => void }) => {
+      event?.stopPropagation()
+      onReleaseRegenerate?.()
+    },
+    [onReleaseRegenerate],
+  )
+  const dismissLabel = t('generationCommon.recoverable.dismiss')
+  const textButton = 'shrink-0 whitespace-nowrap text-caption text-nomi-ink-40 hover:text-nomi-ink'
+  const detailItems: NomiOverflowRowItem[] = [
+    ...(onReleaseRegenerate ? [{
+      id: 'regenerate',
+      node: (
+        <WorkbenchButton size="sm" variant="default" onClick={handleRegenerate} aria-label={regenerateLabel} className="shrink-0 whitespace-nowrap">
+          {regenerateLabel}
+        </WorkbenchButton>
+      ),
+      menuItem: { label: regenerateLabel, onSelect: () => handleRegenerate() },
+    }] : []),
+    ...(report ? [{
+      id: 'copy',
+      node: <CopyDetailsButton raw={report.raw} />,
+      menuItem: { label: t('generationCommon.error.copyDetails'), onSelect: () => { void copyFailureDetails(report.raw) } },
+    }] : []),
+    ...(onDismiss ? [{
+      id: 'dismiss',
+      node: <button type="button" onClick={handleDismiss} className={textButton}>{dismissLabel}</button>,
+      menuItem: { label: dismissLabel, onSelect: () => onDismiss() },
+    }] : []),
+    ...(report ? [{
+      id: 'technical',
+      pushToEnd: true,
+      node: <TechnicalDetailsToggle open={showRaw} onToggle={() => setShowRaw((value) => !value)} />,
+      menuItem: { kind: 'checkbox' as const, label: t('generationCommon.error.technicalDetails'), checked: showRaw, onCheckedChange: () => setShowRaw((value) => !value) },
+    }] : []),
+  ]
+
   return (
     <div
       role="status"
@@ -73,7 +113,7 @@ export function NodeRecoverableReport({
           {t(copy.title)}
         </span>
       </div>
-      <div className={cn(NODE_SCROLL_REGION_CLASS_NAME, 'min-h-0 flex-1 overflow-y-auto')}>
+      <div {...scrollProps} className={cn(NODE_SCROLL_REGION_CLASS_NAME, scrollClassName, 'min-h-0 flex-1 overflow-y-auto')}>
         <p className="mt-2 select-text cursor-text text-caption leading-relaxed text-nomi-ink-60">
           {t(copy.description)}
         </p>
@@ -85,40 +125,29 @@ export function NodeRecoverableReport({
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      {/* 一行、永不出卡：主操作「重新取回」任何宽度都露在外面，其余收进设计系统唯一的 NomiOverflowRow（和失败卡同一套，
+          量出来放不下才从右往左收进「⋯」；「再发一次」排第一，所以最后才收，进菜单后走同一个确认流程）。 */}
+      <div data-board="retired.fail-footer-overflow" className="flex items-center gap-2">
         {onRecover ? (
           <WorkbenchButton
+            size="sm"
             onClick={handleRecover}
             disabled={pending}
             aria-label={t('generationCommon.production.runAction.retry-retrieval')}
-            className="bg-nomi-ink text-nomi-paper border-0 hover:bg-nomi-accent disabled:opacity-50"
+            className="shrink-0 whitespace-nowrap bg-nomi-ink text-nomi-paper border-0 hover:bg-nomi-accent disabled:opacity-50"
           >
             <IconRefresh size={13} stroke={1.6} className={cn(pending && 'animate-spin')} />
             {pending ? t('generationCommon.recoverable.recovering') : t('generationCommon.production.runAction.retry-retrieval')}
           </WorkbenchButton>
         ) : null}
-        {onReleaseRegenerate ? (
-          <WorkbenchButton
-            size="sm"
-            variant="default"
-            onClick={(event) => {
-              event.stopPropagation()
-              onReleaseRegenerate()
-            }}
-            aria-label={t('generationCommon.observability.action.releaseRegenerate.main')}
-            className="shrink-0 whitespace-nowrap"
-          >
-            {t('generationCommon.observability.action.releaseRegenerate.main')}
-          </WorkbenchButton>
-        ) : null}
-        {report ? <CopyDetailsButton raw={report.raw} /> : null}
-        <div className="min-w-0 flex-1" />
-        {report ? <TechnicalDetailsToggle open={showRaw} onToggle={() => setShowRaw((value) => !value)} /> : null}
-        {onDismiss ? (
-          <button type="button" onClick={handleDismiss} className="shrink-0 whitespace-nowrap text-caption text-nomi-ink-40 hover:text-nomi-ink">
-            {t('generationCommon.recoverable.dismiss')}
-          </button>
-        ) : null}
+        <TooltipProvider delayDuration={120}>
+          <NomiOverflowRow
+            groups={[{ id: 'recoverable-actions', items: detailItems }]}
+            overflowLabel={t('generationCommon.error.moreActions')}
+            overflowButtonClassName="size-6"
+            className="[&>[data-overflow-item]>*]:mr-1 [&>[data-overflow-item=technical]]:pr-0"
+          />
+        </TooltipProvider>
       </div>
     </div>
   )

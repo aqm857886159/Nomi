@@ -18,6 +18,7 @@ import { readCatalog } from "./catalog/catalogStore";
 import { COMFYUI_VENDOR_KEY, isComfyuiVendor } from "./catalog/types";
 import { COMFYUI_CLIENT_FEATURE_FLAGS, getComfyuiClientId } from "./comfyui/clientSession";
 import { comfyuiEndpoint, comfyuiJobCancelEndpoint, comfyuiWebSocketUrl } from "./comfyui/endpointResolver";
+import type { ComfyuiCancelResult } from "./shared/contracts/comfyuiCancelResult";
 
 const COMFYUI_PROGRESS_CHANNEL = "nomi:tasks:comfyui:progress";
 
@@ -393,7 +394,6 @@ export function unwatchComfyuiTask(promptId: unknown): void {
  *    所以旧服兜底改成**两条都发**：/interrupt 管运行中、/queue delete 管排队中，
  *    各自不适用时都是 no-op，谁成了都算取消成功。
  */
-type ComfyuiCancelResult = { ok: boolean; mode: "targeted" | "nothing-to-cancel" | "legacy" | "failed" };
 
 export async function cancelComfyuiPrompt(
   baseUrl: string,
@@ -423,7 +423,7 @@ export async function cancelComfyuiPrompt(
     postJson(comfyuiEndpoint(baseUrl, "queue"), { delete: [promptId] }),
   ]);
   const ok = Boolean(interrupted?.ok) || Boolean(dequeued?.ok);
-  return { ok, mode: ok ? "legacy" : "failed" };
+  return ok ? { ok: true, mode: "legacy" } : { ok: false, mode: "failed" };
 }
 
 export async function interruptComfyuiTask(promptId: unknown): Promise<ComfyuiCancelResult> {

@@ -3,7 +3,7 @@ import {
   type CanvasReadResult,
 } from '../../../../electron/shared/agentCapabilities/canvasRead'
 
-export const CANVAS_TARGET_STALE = 'canvas_target_stale' as const
+const CANVAS_TARGET_STALE = 'canvas_target_stale' as const
 const issuedCanvasReadResults = new WeakSet<object>()
 
 function deepFreeze<T>(value: T): T {

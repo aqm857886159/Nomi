@@ -26,6 +26,7 @@ import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 import { badBreaks } from './_sentenceBreaks.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { formatSendCostVendorName } = tsxRequire('../../src/workbench/generationCanvas/spend/sendCostFormat.ts', import.meta.url)
 
@@ -35,8 +36,7 @@ const FX_RATE = Number(FX_OWNER.match(/BUILTIN_USD_TO_CNY_RATE = ([\d.]+)/)?.[1]
 const FX_DATE = FX_OWNER.match(/BUILTIN_USD_TO_CNY_DATE = '([\d-]+)'/)?.[1]
 assert(Number.isFinite(FX_RATE) && FX_DATE, 'read FX rate/date from sendCostFormat.ts')
 
-const output = path.resolve(process.env.NOMI_SEND_COST_T1_EVIDENCE || 'docs/evidence/2026-11-22-send-cost-currency-topup')
-fs.mkdirSync(output, { recursive: true })
+const output = walkEvidenceDir({ configured: process.env.NOMI_SEND_COST_T1_EVIDENCE })
 const onlyLocale = process.env.NOMI_SEND_COST_T1_LOCALE
 const RUNS = onlyLocale
   ? [{ locale: onlyLocale, scheme: process.env.NOMI_SURFACE_SCHEME === 'dark' ? 'dark' : 'light' }]
@@ -196,13 +196,14 @@ try {
         await win.keyboard.press('Escape')
       }
 
-      // 1) Seedance 2.0 Mini · 5s 720p → 1.95 积分 / ¥(0.195 × 参考汇率) / $0.195
+      // 1) Seedance 2.0 Mini · 5s 720p → ≈1.95 积分 / ≈¥(0.195 × 参考汇率) / ≈$0.195
       await pickModel(/^Seedance 2\.0 Mini$/, 'Seedance 2.0 Mini')
       await setParam('duration', 5)
       await setParam('resolution', '720p')
 
       const unitBtn = composer.locator('[data-send-cost="credits"]')
-      const expectedCredits = '1.95'
+      // 积分也是估价：带「≈」（用户 12-20 拍板，推翻 M4 原稿「积分印纯数字」）。
+      const expectedCredits = '≈1.95'
       const cnyPure = `¥${(0.195 * FX_RATE).toFixed(2)}`
       const ratePair = `$1 ≈ ¥${FX_RATE}`
       await expect(unitBtn, 'board:ModelSurfaces/cost.send-pill').toHaveText(expectedCredits, { timeout: stationTimeout() })
@@ -328,11 +329,12 @@ try {
       await pickModel(/^Seedance 2\.0$/, 'Seedance 2.0')
       await setParam('resolution', '1080p')
       await setParam('duration', 15)
-      const fullCost = '53.16'
+      // 积分也带「≈」（用户 12-20 拍板，同上）。
+      const fullCost = '≈53.16'
       await expect(unitBtn).toHaveText(fullCost, { timeout: stationTimeout() })
       if (locale === 'zh-CN') {
         const modeChipText = (await composer.locator('[data-bar-segment="model-params"] button[aria-haspopup="listbox"]').nth(1).innerText()).trim()
-        assert(modeChipText.length > 0, `zh-CN mode chip stays visible alongside compact 53.16 pill (got "${modeChipText}")`)
+        assert(modeChipText.length > 0, `zh-CN mode chip stays visible alongside compact ≈53.16 pill (got "${modeChipText}")`)
         rec.zhModeChipWithLongestCredits = modeChipText
       }
 

@@ -1,14 +1,51 @@
 import { z } from "zod";
 
+import type { DocumentAnchorRef } from "../capabilityTargeting";
+import { SurfacePortWireError } from "../surfacePortBinding";
 import type { CapabilityContract } from "./capabilityContract";
 
-/** One semantic write operation; surface aliases only choose the operation. */
-export const documentWriteSemanticInputSchema = z
+export const DOCUMENT_WRITE_ALIASES = Object.freeze({
+  insert: "insert_at_cursor",
+  replace: "replace_selection",
+  append: "append_to_end",
+} as const);
+
+/** Executable only after the write has been bound to a document anchor. */
+export const documentWriteMutationSchema = z
   .object({
     operation: z.enum(["insert", "replace", "append"]),
     content: z.string().min(1),
   })
   .strict();
+
+export const documentWriteSemanticInputSchema = documentWriteMutationSchema.extend({
+  operation: z.enum([...documentWriteMutationSchema.shape.operation.options, DOCUMENT_WRITE_ALIASES.replace]),
+});
+
+const selectionRange = z
+  .object({
+    kind: z.literal("range"),
+    from: z.number().int().safe().nonnegative(),
+    to: z.number().int().safe().nonnegative(),
+    selectedTextHash: z.string().min(1),
+  })
+  .strict()
+  .refine(({ from, to }) => from < to);
+
+/** A non-document turn or disk writer has no position. Only a real range can
+ * turn selection intent into a replace mutation. The editor checks its text
+ * and revision against the live document at execution. */
+export function bindDocumentWrite(value: unknown, anchor: DocumentAnchorRef | null) {
+  const { operation, content } = documentWriteSemanticInputSchema.parse(value);
+  if (operation === DOCUMENT_WRITE_ALIASES.replace) {
+    const range = selectionRange.safeParse(anchor);
+    if (!range.success) throw new SurfacePortWireError("document_position_unavailable");
+    return { input: { operation: "replace", content }, anchor: range.data } as const;
+  }
+  const target: DocumentAnchorRef = anchor === null ? { kind: "whole-document" } : anchor;
+  if (!target || typeof target.kind !== "string") throw new SurfacePortWireError("capability_input_invalid");
+  return { input: { operation, content }, anchor: target } as const;
+}
 
 /** Safe write receipt. Editor/provider internals never cross the capability boundary. */
 export const documentWriteResultSchema = z
@@ -20,17 +57,14 @@ export const documentWriteResultSchema = z
   .strict();
 
 export type DocumentWriteInput = z.infer<typeof documentWriteSemanticInputSchema>;
+/** Public verbs and method aliases cannot request an unscoped replacement. */
+export type DocumentWriteVerbOperation = Exclude<DocumentWriteInput["operation"], "replace">;
+export type DocumentWriteMutation = z.infer<typeof documentWriteMutationSchema>;
 export type DocumentWriteResult = z.infer<typeof documentWriteResultSchema>;
 
-export const DOCUMENT_WRITE_ALIASES = Object.freeze({
-  insert: "insert_at_cursor",
-  replace: "replace_selection",
-  append: "append_to_end",
-});
-
-export function documentWriteOperationForAlias(alias: string): DocumentWriteInput["operation"] | undefined {
+export function documentWriteOperationForAlias(alias: string): DocumentWriteVerbOperation | undefined {
   if (alias === DOCUMENT_WRITE_ALIASES.insert) return "insert";
-  if (alias === DOCUMENT_WRITE_ALIASES.replace) return "replace";
+  if (alias === DOCUMENT_WRITE_ALIASES.replace) return DOCUMENT_WRITE_ALIASES.replace;
   if (alias === DOCUMENT_WRITE_ALIASES.append) return "append";
   return undefined;
 }
@@ -38,7 +72,7 @@ export function documentWriteOperationForAlias(alias: string): DocumentWriteInpu
 export const DOCUMENT_WRITE_CAPABILITY = {
   id: "document.write",
   version: 1,
-  // 模型可见动词只有 `write_script(where)`；insert/replace/append 三个名字是传输层的方法词表。
+  // 两个模型入口共用 where，方法别名也保留选区意图，直到绑定目标。
   aliases: {
     pi: "write_script",
     mcp: "nomi_document_edit",

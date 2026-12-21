@@ -35,7 +35,6 @@ import {
 } from './_agentShotScopeScore.mjs'
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
-export const SHOT_SCOPE_EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-10-27-shot-scope-undecided')
 const KEY_SHAPED = /\bsk-[A-Za-z0-9_-]{16,}|\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/i
 
 /** T8 之后再等多久、看供应商任务数还是不是 1。 */
@@ -49,7 +48,6 @@ function loadPresentationReaders() {
 }
 
 const presentationIdOf = (run, presentation, index) => presentation.presentationId ?? `${run.runId}:presentation:${index + 1}`
-const relativeToRepo = (file) => (file ? path.relative(REPO_ROOT, file) : null)
 
 /** 证据文本落进仓库前最后一道：不许有 key 原串（环境变量里那把 + 调用方给的），也不许有形如 key 的串。命中就抛错。 */
 export function assertEvidenceHasNoKey(text, secrets = []) {
@@ -59,15 +57,15 @@ export function assertEvidenceHasNoKey(text, secrets = []) {
   if (KEY_SHAPED.test(text)) throw new Error('证据里有形如 key 的串（sk-… / Bearer …），拒绝写入仓库')
 }
 
-/** 证据摘要写进仓库（docs/evidence/…/<paid|rehearsal>/report.json）。落盘前过 assertEvidenceHasNoKey。返回写下的相对路径。 */
-export function writeShotScopeEvidence(relativeFile, report, { secrets = [] } = {}) {
+/** 证据摘要写进 `dir`（调用方给：演练给自己的证据目录，付费脚本给仓库里的留档目录）下的 <paid|rehearsal>/report.json。落盘前过 assertEvidenceHasNoKey。返回写下的文件。 */
+export function writeShotScopeEvidence(dir, relativeFile, report, { secrets = [] } = {}) {
   // 公开仓库：证据里不留本机路径（错误信息里偶尔带着工作树 / 家目录的绝对路径）。
   const text = `${JSON.stringify(report, null, 2)}\n`.split(REPO_ROOT).join('<repo>').split(os.homedir()).join('~')
   assertEvidenceHasNoKey(text, secrets)
-  const file = path.join(SHOT_SCOPE_EVIDENCE_DIR, relativeFile)
+  const file = path.join(dir, relativeFile)
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, text)
-  return path.relative(REPO_ROOT, file)
+  return file
 }
 
 /** 证据摘要的公共部分（两边同一份形状）。 */
@@ -86,7 +84,7 @@ export function shotScopeEvidence({ script, mode, startedAt, journey, walk, fail
     notes: journey.notes ?? [],
     brain: { text: walk.report.spend?.text ?? null, mediaCalls: walk.report.spend?.media?.length ?? null },
     networkBlocked: walk.report.networkBlocked ?? [],
-    walkOutputDir: relativeToRepo(walk.report.outputDir),
+    walkOutputDir: walk.report.outputDir ? path.basename(walk.report.outputDir) : null,
   }
 }
 
@@ -381,9 +379,10 @@ export async function runShotScopeJourney(journey, { walk, paid, brainLabel, exp
       if (outcome.kind === 'card') {
         cardRead = await readVisibleCard(outcome.fresh.at(-1))
         if (turn.id === 'T1') await afterFirstCard(record, cardRead)
-        record.screenshot = relativeToRepo(await walk.snap(`${turn.id.toLowerCase()}-card`).catch(() => null))
-        if (record.screenshot && await card.isVisible().catch(() => false)) {
-          await card.screenshot({ path: path.join(REPO_ROOT, record.screenshot.replace(/\.png$/, '-card.png')) }).catch(() => undefined)
+        const shot = await walk.snap(`${turn.id.toLowerCase()}-card`).catch(() => null)
+        record.screenshot = shot ? path.basename(shot) : null
+        if (shot && await card.isVisible().catch(() => false)) {
+          await card.screenshot({ path: shot.replace(/\.png$/, '-card.png') }).catch(() => undefined)
         }
         if (turn.id === 'T4') {
           const pressed = await spendOnlyOne(record, cardRead)

@@ -5,9 +5,11 @@
 import { describe, expect, it } from 'vitest'
 
 import type {
-  LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneTaskFacts, LaneUsage,
+  LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneUsage,
 } from '../../../../electron/shared/agentLane/laneContracts'
-import { LANE_APPROVAL_NOTE_TYPE, LANE_TASK_STATUSES } from '../../../../electron/shared/agentLane/laneContracts'
+import { LANE_APPROVAL_NOTE_TYPE } from '../../../../electron/shared/agentLane/laneContracts'
+import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneProjection'
+import type { LaneToolNextAction } from '../../../../electron/shared/agentLane/laneToolNextAction'
 import { laneInterventionSource, laneViewModel, type LaneViewModelLabels } from './laneViewModel'
 import { readableToolName, readableToolSummary } from '../resident/residentToolDisplay'
 import { laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
@@ -195,72 +197,6 @@ describe('laneViewModel', () => {
     expect(item.receipt.output).not.toContain('provider prose')
   })
 
-  /**
-   * 删字段之前主进程会往任务卡事实里填的三样（币种 / 已结算 / 已预留）。下面几条故意把它们混进喂进来的事实：
-   * 卡不许读它们——把 `taskCardFor` 里 money 那几行放回去，这几条必红。
-   */
-  const LEGACY_MONEY = { currency: 'CNY', spent: 0.24, estimated: 0.48 }
-  /** 货币符号或货币码。卡上任何一个字串里出现它 = 卡在谈钱。 */
-  const MONEY_TEXT = /[¥￥$€£]|\b(?:CNY|USD|RMB|EUR|JPY|GBP)\b/
-
-  it('任务卡：状态 / 阶段 / 进度 / 候选全部来自 join 出来的领域事实，卡本身只有两个 id；卡上不印金额', () => {
-    next = 0
-    const model = laneViewModel(projection([
-      part({
-        kind: 'task', productionRunId: 'run-7', operationId: 'call-1',
-        facts: {
-          status: 'running', progress: 33, stagesDone: 1, stagesTotal: 3,
-          candidates: ['a1', 'a2'].map(artifactId => ({
-            artifactId, projectId: 'project-a', productionRunId: 'run-7', thumbnailUrl: `nomi-local://asset/project-a/${artifactId}.png`, adopted: false, canAdopt: true,
-          })),
-          ...LEGACY_MONEY,
-        } as LaneTaskFacts,
-      }),
-    ]), labels)
-
-    // 整卡相等：多出一个金额位（预估胶囊 `cost`、卡尾 `footnoteTrailing`）就红。
-    expect(model.items).toEqual([{
-      kind: 'task',
-      task: {
-        title: '[task]', action: 'video', status: 'running',
-        trailing: '1/3 stages', progress: 33,
-        candidates: ['a1', 'a2'].map((artifactId, index) => ({
-          artifactId, projectId: 'project-a', productionRunId: 'run-7', thumbnailUrl: `nomi-local://asset/project-a/${artifactId}.png`, adopted: false, canAdopt: true, tag: String(index + 1),
-        })),
-      },
-    }])
-  })
-
-  it('任务卡 join 不到领域事实：只画标题 + 一句「详情在别处」，不给一个假的「排队中」', () => {
-    next = 0
-    const model = laneViewModel(projection([
-      part({ kind: 'task', productionRunId: 'run-7' }),
-    ]), labels)
-    const [item] = model.items
-    expect(item.kind === 'task' && item.task).toEqual({
-      title: '[task]', action: 'video', status: 'queued', footnote: '[task-unknown]',
-    })
-    // 阳性对照：上一条 join 到了的卡**带着阶段和进度**。join 不到的卡状态字面是「排队」、
-    // 意思却是「不知道」，区别只在有没有 footnote —— 所以这条断言查的是整张卡。
-    expect(item.kind === 'task' && item.task.progress).toBeUndefined()
-  })
-
-  it('任务卡哪一态都不印金额：没有金额位，卡上任何字串都不含货币符号或货币码', () => {
-    for (const status of LANE_TASK_STATUSES) {
-      next = 0
-      const model = laneViewModel(projection([
-        part({ kind: 'task', productionRunId: 'run-7', facts: { status, progress: 50, stagesDone: 1, stagesTotal: 2, ...LEGACY_MONEY } as LaneTaskFacts }),
-      ]), labels)
-      const [item] = model.items
-      if (item?.kind !== 'task') throw new Error(`missing task card for ${status}`)
-      expect(item.task, status).not.toHaveProperty('cost')
-      expect(item.task, status).not.toHaveProperty('footnoteTrailing')
-      expect(JSON.stringify(item.task), status).not.toMatch(MONEY_TEXT)
-      // 阳性对照：同一张卡上阶段计数照旧在（删的只是金额，不是卡头那串字）。
-      expect(item.task.trailing, status).toBe('1/2 stages')
-    }
-  })
-
   it('队列原样带出去：不合并、不去重、不改顺序——pi 的 FIFO 就是用户打字的顺序', () => {
     next = 0
     const queues = [
@@ -318,7 +254,7 @@ describe('laneViewModel', () => {
     }
   })
 
-  // SpendCardQ1 板 card.done：卡关掉以后，`generate` 那一行收据下挂那几镜的组指向。哪一次出价只读信封里的 operationId。
+  // SpendCardQ1 板 card.done：卡关掉以后，`generate` 那一行收据下挂那几镜的组指向。哪一次出价只读结果信封。
   it('generate 成功的收据带上那一次出价（信封里的 operationId）；失败、别的动词不带', () => {
     next = 0
     const model = laneViewModel(projection([
@@ -333,6 +269,57 @@ describe('laneViewModel', () => {
     ]), labels)
     const receipts = model.items.flatMap((item) => (item.kind === 'tool' ? [item.receipt] : []))
     expect(receipts.map((receipt) => receipt.generation?.operationId)).toEqual(['op-7', undefined, undefined])
+  })
+
+  describe('重开项目时从落盘的 toolResult 恢复生成收据', () => {
+    function reopenedReceipt(toolName: string, isError: boolean, nextAction: LaneToolNextAction) {
+      const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
+      const projected = projectLaneSnapshot({
+        lane: 'main', tipId: 'result', operation: null, queues: [], faulted: false,
+        configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
+        stats: { messageCount: 3, usage },
+        transcript: [
+          { id: 'user', parentId: null, seq: 1, timestamp: 1, type: 'message',
+            message: { role: 'user', content: '开始吧。', timestamp: 1 } },
+          { id: 'call', parentId: 'user', seq: 2, timestamp: 2, type: 'message', message: {
+            role: 'assistant', api: 'fixture', provider: 'fixture', model: 'fixture', usage, stopReason: 'toolUse', timestamp: 2,
+            content: [{ type: 'toolCall', id: 'c1', name: toolName, arguments: {} }],
+          } },
+          { id: 'result', parentId: 'call', seq: 3, timestamp: 3, type: 'message', message: {
+            role: 'toolResult', toolCallId: 'c1', toolName, isError, timestamp: 3, details: { nextAction: { ...nextAction } },
+            content: [{ type: 'text', text: isError ? 'Failed.' : 'Done.' }],
+          } },
+        ],
+      }, { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
+      const tool = laneViewModel(projected, labels).items.find(item => item.kind === 'tool')
+      if (!tool) throw new Error('missing reopened receipt')
+      expect(tool.receipt.status).toBe(isError ? 'output-error' : 'output-available')
+      return tool.receipt
+    }
+
+    const legacy = { kind: 'job_running', jobId: 'op-legacy', userSees: 'Started.' } as const
+
+    it('旧版全自动或整卡批准的 generate 只留下 jobId，也能找到这一次出价', () => {
+      expect(reopenedReceipt('generate', false, legacy).generation).toEqual({ operationId: 'op-legacy' })
+    })
+
+    it('新转录优先读明确的 operationId；空串时退回 jobId', () => {
+      expect(reopenedReceipt('generate', false, { ...legacy, operationId: 'op-current' }).generation)
+        .toEqual({ operationId: 'op-current' })
+      expect(reopenedReceipt('generate', false, { ...legacy, operationId: '' }).generation)
+        .toEqual({ operationId: 'op-legacy' })
+    })
+
+    it.each([
+      ['generate', true, legacy],
+      ['generate', false, { ...legacy, kind: 'none' }],
+      ['generate', false, { ...legacy, jobId: '   ' }],
+      ['generate', false, { ...legacy, operationId: '   ', jobId: '   ' }],
+      ['export_video', false, legacy],
+    ] as const)('%s (isError=%s, %o) 不把 jobId 当成生成出价', (toolName, isError, action) => {
+      expect(reopenedReceipt(toolName, isError, action)).not.toHaveProperty('generation')
+    })
   })
 
   it('回合以用户消息为界：上一轮的文本绝不并进下一轮的气泡', () => {

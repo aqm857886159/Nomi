@@ -7,6 +7,7 @@ import path from 'node:path'
 import { launchNomiApp } from './_launchApp.mjs'
 import { screenshotSettled, expectVisible, clickOrFail } from './_assert.mjs'
 import { settingsDialog } from './_shell.mjs'
+import { fillAdapterContract, klingVideoDocAnswers } from './_agentAdapterContract.mjs'
 
 import { fileURLToPath } from 'node:url'
 const repoRoot = path.resolve(fileURLToPath(new URL('.', import.meta.url)), '../..')
@@ -100,6 +101,15 @@ async function main() {
       expectedRevision: begun.revision,
     })
 
+    // 主进程只有在渲染层真的接下这条请求后才回 credentialUiOpened=true；false 就是界面没接到，不必再等弹窗。
+    // 主进程把渲染层的真错吞成了 false，所以这里把窗口状态和主进程日志尾一起带出来，红了不用再猜是哪一步。
+    if (opened.credentialUiOpened !== true) {
+      const windowState = await app.evaluate(({ BrowserWindow }) => {
+        const window = BrowserWindow.getAllWindows().find((candidate) => !candidate.isDestroyed())
+        return window ? { visible: window.isVisible(), minimized: window.isMinimized(), focused: window.isFocused(), url: window.webContents.getURL() } : null
+      })
+      throw new Error(`MCP key-window walk: Nomi did not report the credential page as opened: ${JSON.stringify({ credentialUiOpened: opened.credentialUiOpened, windowState })}\n${launched.mainLogTail().slice(-40).join('\n')}`)
+    }
     const settings = settingsDialog(win)
     await expectVisible(settings, 'MCP open_credentials should bring Settings to the front')
     await expectVisible(settings.locator('[data-settings-tab-id="models"]'), '模型 tab should be selected')
@@ -146,13 +156,31 @@ async function main() {
 
     const ready = await rpc(advert, connectionAttestation, 'integration.get', { sessionId: begun.id })
     if (ready.credentialStatus !== 'ready') throw new Error(`credential did not persist: ${JSON.stringify(ready)}`)
-    const proposed = await rpc(advert, connectionAttestation, 'integration.propose', {
+    // 「同一个会话在存好 key 之后接着走」：视频模型、隔离 profile 里没有能读文档的文本模型，
+    // 产品把写说明卡交回给驱动 Agent（needs_input + compileRequest）。走查就是那个 Agent：
+    // 照回包里的 contractSchema 写卡，带回包的 revision 再交——和真 Agent 同一条路，合同一改就红在「填」这一步。
+    const proposal = { candidates: [{ modelKey: 'kling-video-v1', kind: 'video' }], selections: [{ modelKey: 'kling-video-v1' }] }
+    const stateOf = (projection) => JSON.stringify({
+      stage: projection.stage,
+      credentialStatus: projection.credentialStatus,
+      unresolvedFields: projection.unresolvedFields,
+      reasonCode: projection.compileRequest?.reasonCode,
+    })
+    const asked = await rpc(advert, connectionAttestation, 'integration.propose', {
       sessionId: begun.id,
       expectedRevision: ready.revision,
-      proposal: { candidates: [{ modelKey: 'kling-video-v1', kind: 'video' }], selections: [{ modelKey: 'kling-video-v1' }] },
+      proposal,
+    })
+    if (asked.credentialStatus !== 'ready' || asked.stage !== 'needs_input' || asked.compileRequest?.reasonCode !== 'adapter_contract_required')
+      throw new Error(`MCP key-window walk: first propose should hand the adapter contract to the agent, got ${stateOf(asked)}`)
+    const adapterDraft = fillAdapterContract(asked.compileRequest.contractSchema, klingVideoDocAnswers(asked.compileRequest))
+    const proposed = await rpc(advert, connectionAttestation, 'integration.propose', {
+      sessionId: begun.id,
+      expectedRevision: asked.revision,
+      proposal: { ...proposal, adapterDraft: JSON.stringify(adapterDraft) },
     })
     if (proposed.credentialStatus !== 'ready' || proposed.stage !== 'ready_to_certify')
-      throw new Error(`propose regressed to credential state: ${JSON.stringify(proposed)}`)
+      throw new Error(`MCP key-window walk: propose with the agent-written contract did not reach ready_to_certify: ${stateOf(proposed)}`)
 
     console.log(`MCP KEY WINDOW PASS: ${path.join(shotsDir, '01-provider-page.png')}`)
     // 阳性对照的判读放在旅程末尾：中间这些真实交互（填 key、保存、三次 RPC）本身就是

@@ -8,10 +8,7 @@
 // `ProjectAgentApprovalPolicy.mode` 的三个值，spend 由 mode derive（定稿表 §2）。
 // 早先那版把三档做成中文字面量 union（'每步问' | '自动改' | '全自动'），
 // 既违反 R15（可见文字必须走 i18n），又凭空多了一份要和合同对齐的词表。
-import { createContext } from 'react'
-import type { NomiProblemIdentity } from '../../../../electron/shared/observability/errorTaxonomy'
 import type { ProjectAgentApprovalPolicy } from '../../../../electron/shared/agentCapabilities/capabilityApprovalPolicy';
-import type { LaneTaskCandidate, LaneTaskStatus } from '../../../../electron/shared/agentLane/laneContracts'
 import type { PlanRow } from '../../shared/PlanRows'
 import type { LaneAssistantFault } from '../../../../electron/shared/agentLane/laneAssistantFault'
 import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLane/laneToolFailureEnvelope'
@@ -31,17 +28,6 @@ export type V4ToolStatus =
 
 /** 助手文本三态（定稿 Vocabulary 板 ②）：流式光标 · 完成（hover 出动作）· 已中断。 */
 export type V4AssistantStatus = 'streaming' | 'complete' | 'interrupted'
-
-/**
- * 任务卡五态（定稿 Vocabulary 板 ④）。**owner 在中立契约层**，这里只是它在 v4 词表里的名字。
- *
- * 为什么 owner 在那边而不是这边：这五个词现在是**跨进程**的——主进程从 ProductionRun 领域
- * join 出来的事实里就带着它（`LaneTaskFacts.status`），渲染层照着画。两侧各写一份字面量
- * union，就得再写一张两份之间的映射表，而那张表正是 R14.1 要横扫的「同一语义两份定义」；
- * 而且 `electron/` 不许 import `src/`（`check:boundaries`），所以能容下这个 owner 的只有
- * `electron/shared/`。名字留在这里，是因为 v4 的组件按 `V4*` 这套词表读。
- */
-export type V4TaskStatus = LaneTaskStatus
 
 /** 介入槽的内容体（定稿 Vocabulary 板 ⑤）：一个组件，kind 不同。 */
 export type V4InterventionKind =
@@ -97,7 +83,7 @@ export type PermissionTier = ProjectAgentApprovalPolicy['mode']
 /** composer 底栏可弹的三个层，一次只开一个（推理档位 2026-12-05 并进模型菜单，不再单开一层）。 */
 export type ComposerPopover = 'model' | 'skill' | 'permission'
 
-export type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip'
+type V4ChipKind = 'file' | 'skill' | 'prompt' | 'clip'
 export type V4Chip = Readonly<{ reference?: { url: string; kind:'image'|'video'|'audio'; index:number }; id?: string; kind: V4ChipKind; label: string; description?: string; cover?: string; preview?: { url: string; type: 'image' | 'video' }; illustration?: boolean }>
 
 /** 当前引用绑定主人动作；历史 V4Chip 只读，不携带取消选中。 */
@@ -144,38 +130,6 @@ export type ToolReceipt = Readonly<{
    * 画在流水行外面、不随过程行收起：出价开着时是等确认的那一批，关了以后同一组下面加一行「✓ 已发出 N 段」。
    */
   generation?: Readonly<{ operationId: string }>
-}>
-
-export type TaskCandidate = Readonly<{ tag: string; pending?: boolean } & Partial<LaneTaskCandidate>>
-
-/**
- * 任务卡。**没有金额位**（2026-10-27）：设计系统「钱只印一处」，界面不印合计数量或金额。
- * 定稿板上卡头的「预估」胶囊和卡尾的「已花」两个字段随之删了——车道这一路印出来的是账本合计，
- * 只加已知价、实付从不回写，卡尾那个数恒为零。
- */
-export type TaskCardData = Readonly<{
-  title: string
-  action: V4ActionFamily
-  status: V4TaskStatus
-  /** 卡头右端的计数 / 用时。 */
-  trailing?: string
-  /** 提示词摘录，最多 2 行。 */
-  excerpt?: string
-  /** 参数 chip（模型 / 画幅 / 分辨率）。 */
-  params?: readonly string[]
-  progress?: number
-  candidates?: readonly TaskCandidate[]
-  /** 失败时的一句话原因 + 一个动作。 */
-  error?: string
-  /** 已经过 Nomi 本地化的任务失败摘要；在时透传给 V4ErrorBar 作 localizedReason，不交给 describeSurfaceFailure 重猜。 */
-  errorLocalizedReason?: string
-  /** 任务失败原始技术报文（可选；缺席时回落到 error）。 */
-  errorRaw?: string
-  /** 任务失败结构化身份（可选；反馈时保留真实 problem 而不落成 generation.unknown）。 */
-  errorIdentity?: NomiProblemIdentity
-  errorAction?: string
-  footnote?: string
-  undoable?: boolean
 }>
 
 /**
@@ -311,7 +265,6 @@ export type V4FlowItem = { readonly identity?: string } & (
       retryNote?: string
       details?: readonly { item: V4FlowItem; index: number }[]
     }
-  | { kind: 'task'; task: TaskCardData; productionRunId?: string; turnId?: string }
   | {
       kind: 'error'; reason: string; action?: string; turnId?: string
       /** 错误已被自动重试化解：画成一行灰字，不是红卡。 */
@@ -373,9 +326,3 @@ export const PERMISSION_TIERS: readonly PermissionTier[] = ['request', 'direct']
 
 /** 默认「请求批准」。 */
 export const DEFAULT_PERMISSION_TIER: PermissionTier = 'request'
-
-// Task cards in older projects may carry a failed run ID without a diagnostic.
-export const TaskFailureContext = createContext<{
-  missingReason: boolean
-  onFeedback?: (problem: NomiProblemIdentity, summary: string) => void
-} | null>(null)

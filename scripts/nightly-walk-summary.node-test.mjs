@@ -10,6 +10,9 @@ import { BUILD_GATE_STATUS, BUILD_GATE_WALK } from './nightly-build-gate.mjs'
 import * as summary from './nightly-walk-summary.mjs'
 import { DRIVER_EVIDENCE_ROOT, WALK_EVIDENCE_PREFIX } from '../tests/ux/_walkEvidence.mjs'
 import { defaultEvidenceDir } from '../tests/ux/uiDriverOptions.mjs'
+import { nightlyWalkLine } from './daily-radar-session.mjs'
+import { nightlyWalkInventory } from './nightly-walk-selection.mjs'
+import { perfSmokePlanFor } from './nightly-perf-smoke.mjs'
 
 const { classifyRow, summarizeRows, updateIssue, mayWriteIssue, makeLogReader, readRows, wakeVerdict } = summary
 const row = (walk, status = 1, log = `${walk}.log`) => ({ walk, status, seconds: 3, log })
@@ -19,6 +22,9 @@ function evidence(rows, current = receipt()) {
   const batches = ids.map((batch, i) => ({ batch, walks: rows.filter((r, n) => n % ids.length === i && r.walk !== BUILD_GATE_WALK).map((r) => r.walk) }))
   return { debts: [], receipt: current, expectedBatches: batches, manifests: batches.map((b) => ({ ...b, ...current })), sentinels: batches.map((b) => ({ batch: b.batch, ...current, result: 'success' })), needs: { walks: { result: 'success' }, 'packaged-mac': { result: 'success' } } }
 }
+// 状态账按「主人在不在」清旧红（mergeState）：要演「旧红照留」，键得真有主人——仓里真在的走查、登记表里真有的性能场景。
+const STILL_IN_REPO = nightlyWalkInventory()[0]
+const REGISTERED_SCENARIO = perfSmokePlanFor(process.cwd(), {}).runnable[0]
 const summarize = (rows, options = evidence(rows)) => summarizeRows(rows, () => 'AssertionError: expected one, received zero', options)
 function fakeGh(body = '', exists = true, acceptedComments = []) {
   const calls = []
@@ -94,6 +100,19 @@ test('A3 exit125 is skipped, never green or recovery', () => {
   assert.match(result.markdown, /b\.walk\.mjs \| Skipped: NOMI_REAL_MEDIA_DIR is unset/)
   const gh = publish([row('skip.walk.mjs', 125)])
   assert.doesNotMatch(gh.body + gh.comments.join(''), /已恢复/)
+})
+
+test('radar round trip: the comment this script writes is what the opening radar reads (shared hidden mark); a human note quoting 新增红项 is ignored', () => {
+  const first = publish([row('tests/ux/new.walk.mjs', 0)])
+  const rows = [row('tests/ux/new.walk.mjs')]
+  const next = publish(rows, first.body, evidence(rows, receipt('3', 'c'.repeat(40))))
+  assert.equal(next.comments.length, 1)
+  const at = '2026-11-09T03:20:00Z'
+  const comments = [...next.comments.map((body) => ({ createdAt: at, body })), { createdAt: at, body: '说明：上面那条「新增红项」是分支试跑，不算新转红。' }]
+  const got = nightlyWalkLine({ number: 1121, body: next.body, comments, now: new Date('2026-11-09T05:00:00Z') })
+  assert.equal(got.ok, true, got.why)
+  assert.match(got.text, /新转红 1 条/)
+  assert.match(got.text, /- tests\/ux\/new\.walk\.mjs · c{9} · b{9}/)
 })
 
 test('A4 merge cross-night state: missing/skip preserve red; green to red records episode and prior green', () => {
@@ -197,10 +216,10 @@ test('invalid/duplicate/unexpected rows and stale manifests/sentinels fail close
 })
 
 test('retained red outside current selection blocks recovery; integrity regression comments once', () => {
-  const first = publish([row('old.walk.mjs'), row('a.walk.mjs', 0)])
+  const first = publish([row(STILL_IN_REPO), row('a.walk.mjs', 0)])
   const next = publish([row('a.walk.mjs', 0)], first.body)
   assert.doesNotMatch(next.comments.join(''), /已恢复/)
-  assert.equal(summary.readState(next.body).state.walks['old.walk.mjs'].lastKnownStatus, 'red')
+  assert.equal(summary.readState(next.body).state.walks[STILL_IN_REPO].lastKnownStatus, 'red')
   const options = evidence([row('a.walk.mjs', 0)]); options.sentinels = []
   const broken = publish([row('a.walk.mjs', 0)], next.body, options)
   assert.equal(broken.comments.length, 1)
@@ -459,4 +478,129 @@ test('工作流在每条走查定了结论之后归档、出错不打断后面�
   assert.equal(upload.with['retention-days'], 7)
   const pattern = workflow.jobs.report.steps.find((s) => s.uses?.startsWith('actions/download-artifact')).with.pattern
   assert.equal(upload.with.name.startsWith(pattern.replace('*', '')), false, '汇总只下载日志，不下载截图')
+})
+
+test('性能冒烟作业同样在每条场景定了结论之后归档失败截图 / 状态快照并上传（generation-idle-60 红过却没有现场）', () => {
+  const workflow = load(fs.readFileSync('.github/workflows/nightly-walkthroughs.yml', 'utf8'))
+  const steps = workflow.jobs['perf-smoke'].steps
+  const script = steps.find((s) => s.name?.startsWith('Run perf scenario smoke')).run
+  const at = (text) => { const index = script.indexOf(text); assert.ok(index >= 0, `工作流里没有：${text}`); return index }
+  const collect = at('node scripts/nightly-walk-summary.mjs --failure-shots "$RUNNER_TEMP/nightly-failure-shots" "$id" "$status" "$((started * 1000))"')
+  assert.ok(at('started=$(date +%s)') < at('timeout 300 xvfb-run') && at('status=$?') < collect, '开跑时间在启动前取、退出码在归档前拿到')
+  assert.ok(at('set +e') < collect && collect < script.indexOf('set -e', collect), '归档出错不能让 set -e 打断这一批')
+  const upload = steps.find((s) => s.name === 'Upload failed perf scenario screenshots')
+  assert.equal(upload.if, 'always()')
+  assert.equal(upload.with.path, '${{ runner.temp }}/nightly-failure-shots/**')
+  assert.equal(upload.with['if-no-files-found'], 'ignore')
+})
+
+// 「未跑」只有一个判官（2026-12-17，批 0 三晚都红：mcp-key-window 退出 125，工作流 bash 当红、汇总当跳过）。
+test('walkVerdict：125 跳过、0 绿、1 与读不出的红；码只出自 tests/ux/_walkSkipCode.mjs', async () => {
+  const { WALK_SKIPPED_EXIT_CODE } = await import('../tests/ux/_walkSkipCode.mjs')
+  assert.equal(WALK_SKIPPED_EXIT_CODE, 125)
+  assert.equal(summary.walkVerdict(125), 'skipped')
+  assert.equal(summary.walkVerdict('125'), 'skipped')
+  assert.equal(summary.walkVerdict(0), 'green')
+  assert.equal(summary.walkVerdict(1), 'red')
+  assert.equal(summary.walkVerdict(124), 'red')
+  assert.equal(summary.walkVerdict(NaN), 'red')
+  assert.equal(summary.walkVerdict(undefined), 'red')
+  const launcher = await import('../tests/ux/_launchApp.mjs')
+  assert.equal(launcher.WALK_SKIPPED_EXIT_CODE, WALK_SKIPPED_EXIT_CODE, '启动器沿用同一个码，不另立')
+})
+
+test('--verdict：只有 125 与 0 的批不红；任何一条真退出 1 仍红；表读不到按红', (t) => {
+  const dir = makeTempDir('nightly-verdict-')
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const table = (name, lines) => { const file = path.join(dir, name); fs.writeFileSync(file, lines.map((l) => l.join('\t')).join('\n') + '\n'); return file }
+  const run = (file) => spawnSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--verdict', file], { encoding: 'utf8' }).status
+  const skipOnly = table('skip.tsv', [['a.walk.mjs', '0', '3', 'a.log'], ['tests/ux/mcp-key-window.walk.mjs', '125', '1', 'b.log']])
+  assert.equal(run(skipOnly), 0, '125 + 0：批不红')
+  assert.equal(summary.verdictExitCode(skipOnly), 0)
+  const oneRed = table('red.tsv', [['a.walk.mjs', '0', '3', 'a.log'], ['b.walk.mjs', '125', '1', 'b.log'], ['c.walk.mjs', '1', '2', 'c.log']])
+  assert.equal(run(oneRed), 1, '混着 125，一条真退出 1：批仍红')
+  assert.equal(run(table('green.tsv', [['a.walk.mjs', '0', '3', 'a.log']])), 0)
+  assert.equal(run(table('garbled.tsv', [['a.walk.mjs', 'x', '3', 'a.log']])), 1, '码读不出按红')
+  assert.equal(run(path.join(dir, 'missing.tsv')), 1, '表不存在按红，不当成「没有走查」')
+  // 性能冒烟没有「声明了没跑」：strict 下 125 也红（冒烟不许把没数吞掉）
+  assert.equal(summary.verdictExitCode(skipOnly, { strict: true }), 1)
+  assert.equal(spawnSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--verdict', skipOnly, 'strict'], { encoding: 'utf8' }).status, 1)
+})
+
+test('recovered：夜跑名单内任何一条跳过都不算恢复（跳过 = 这晚不知道好不好）；跳过不冒充绿；真红转绿且零跳过才恢复', () => {
+  const red = publish([row('a.walk.mjs'), row('b.walk.mjs')])
+  assert.doesNotMatch(red.comments.join(''), /已恢复/)
+  const skippedOne = publish([row('a.walk.mjs', 0), row('b.walk.mjs', 125)], red.body)
+  assert.doesNotMatch(skippedOne.comments.join(''), /已恢复/, '还有一条跳过：不知道，不算好')
+  assert.equal(summary.readState(skippedOne.body).state.walks['b.walk.mjs'].lastKnownStatus, 'red', '跳过盖不掉旧红')
+  const green = publish([row('a.walk.mjs', 0), row('b.walk.mjs', 0)], skippedOne.body)
+  assert.equal(green.comments.filter((c) => /已恢复/.test(c)).length, 1)
+  // 一直跳过的走查（从没绿过）也挡：哪天前置判断写坏、每晚静默跳过，问题单不会被关掉
+  const alwaysSkipped = publish([row('a.walk.mjs', 0), row('never.walk.mjs', 125)])
+  assert.equal(alwaysSkipped.comments.filter((c) => /已恢复/.test(c)).length, 0)
+  const allSkipped = publish([row('a.walk.mjs', 125), row('b.walk.mjs', 125)], green.body)
+  assert.doesNotMatch(allSkipped.comments.join(''), /已恢复/)
+  // 跳过混着真退出 1：仍红
+  const stillRed = summarize([row('a.walk.mjs', 0), row('b.walk.mjs', 125), row('c.walk.mjs', 1)])
+  assert.equal(stillRed.failed.length, 1)
+  assert.equal(stillRed.skipped.length, 1)
+})
+
+test('登记进夜跑排除名单的走查，旧红不再永远挡着恢复；没登记、只是这晚没看到的旧红照挡', () => {
+  const excluded = 'tests/ux/real-media-import.walk.mjs'
+  const red = publish([row('a.walk.mjs'), row(excluded)])
+  assert.ok(summary.readState(red.body).state.walks[excluded])
+  const afterRegistry = publish([row('a.walk.mjs', 0)], red.body)
+  assert.equal(afterRegistry.comments.filter((c) => /已恢复/.test(c)).length, 1)
+  assert.equal(summary.readState(afterRegistry.body).state.walks[excluded], undefined)
+  const unregistered = publish([row('a.walk.mjs'), row(STILL_IN_REPO)])
+  assert.doesNotMatch(publish([row('a.walk.mjs', 0)], unregistered.body).comments.join(''), /已恢复/)
+})
+
+test('主人不在的旧红结构上留不下来：文件删了的走查、登记表里没了的场景清掉；主人还在、只是这晚没跑到的照挡', () => {
+  // 真案：11-18 随 #1560 删掉，#1121 的「仍记红」里挂到 12-17
+  const deleted = 'tests/ux/vendor-connection-health.walk.mjs'
+  const unregisteredScenario = 'scenario-gone-from-registry'
+  assert.equal(fs.existsSync(deleted), false, '前提：这条走查已不在仓里')
+  assert.ok(fs.existsSync(STILL_IN_REPO), '前提：这条走查还在仓里')
+  assert.equal(perfSmokePlanFor(process.cwd(), {}).runnable.includes(unregisteredScenario), false, '前提：登记表里没有这个场景')
+  const red = publish([row('a.walk.mjs'), row(deleted), row(unregisteredScenario)])
+  const night = publish([row('a.walk.mjs', 0)], red.body)
+  const walks = summary.readState(night.body).state.walks
+  assert.equal(walks[deleted], undefined, '文件删了：整夜跑完，这条旧红不见')
+  assert.equal(walks[unregisteredScenario], undefined, '登记表里没了：这条旧红不见')
+  assert.equal(night.comments.filter((c) => /已恢复/.test(c)).length, 1, '没主人的旧红不再挡着恢复')
+
+  const fileStillThere = publish([row('a.walk.mjs'), row(STILL_IN_REPO)])
+  const notRun = publish([row('a.walk.mjs', 0)], fileStillThere.body)
+  assert.equal(summary.readState(notRun.body).state.walks[STILL_IN_REPO]?.lastKnownStatus, 'red', '文件还在、这晚没跑到：照记红')
+  assert.doesNotMatch(notRun.comments.join(''), /已恢复/)
+
+  const scenarioRed = publish([row('a.walk.mjs'), row(REGISTERED_SCENARIO)])
+  const scenarioNotRun = publish([row('a.walk.mjs', 0)], scenarioRed.body)
+  assert.equal(summary.readState(scenarioNotRun.body).state.walks[REGISTERED_SCENARIO]?.lastKnownStatus, 'red', '性能场景还在登记表里：照记红')
+  assert.doesNotMatch(scenarioNotRun.comments.join(''), /已恢复/)
+})
+
+test('工作流不再在 bash 里自判红：没跑的码从汇总读，job 成败走 --verdict（免费走查批与性能冒烟两处）', () => {
+  const workflow = load(fs.readFileSync('.github/workflows/nightly-walkthroughs.yml', 'utf8'))
+  const free = workflow.jobs.walks.steps.find((s) => s.name === 'Run non-paid walkthrough batch').run
+  const perf = workflow['jobs']['perf-smoke'].steps.find((s) => s.name?.startsWith('Run perf scenario smoke')).run
+  for (const script of [free, perf]) {
+    assert.doesNotMatch(script, /failed=/, 'bash 不再攒自己的红标志')
+    assert.doesNotMatch(script, /"\$status" -ne 0/, 'bash 不再自己比对退出码')
+    assert.doesNotMatch(script, /status=125\b/, '没跑的码不在 bash 里写死')
+    assert.match(script, /nightly-walk-summary\.mjs --verdict /)
+  }
+  const freeStep = workflow.jobs.walks.steps.find((s) => s.name === 'Run non-paid walkthrough batch')
+  assert.equal(freeStep.env.NOMI_WALK_FOREGROUND_OK, '1', '夜里虚拟屏上没人，声明前台的走查放行真跑，不按 125 跳过')
+})
+
+test('tests/ux 里除了常量的主人，没有任何地方把 125 当退出码写死', () => {
+  const dir = 'tests/ux'
+  const offenders = fs.readdirSync(dir, { recursive: true })
+    .map(String).filter((f) => /\.(mjs|cjs|js)$/.test(f) && !/\.test\.mjs$/.test(f) && path.basename(f) !== '_walkSkipCode.mjs')
+    .filter((f) => !f.startsWith('node_modules'))
+    .filter((f) => /(?:exit\(\s*125\s*\)|exitCode\s*=\s*125|status\s*[!=]==?\s*125|code\s*[!=]==?\s*125)/.test(fs.readFileSync(path.join(dir, f), 'utf8')))
+  assert.deepEqual(offenders, [], '跳过码只从 tests/ux/_walkSkipCode.mjs 取')
 })

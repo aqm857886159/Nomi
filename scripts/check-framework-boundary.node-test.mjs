@@ -8,7 +8,9 @@ import fs from 'node:fs'
 import {
   REFERENCE_CONFORMANCE_LAYERS,
   advisoryCapabilityHits,
+  countRuleHitsByFile,
   evaluate,
+  evaluateCapacity,
   evaluateReferenceConformance,
   isVersionBehind,
   scanSources,
@@ -280,8 +282,70 @@ test('版本比较：只按数字段比大小，比不动就当没落后（宁�
   assert.equal(isVersionBehind('1.0.0', undefined), false)
 })
 
+test('allow 逐项校验文件、次数、理由和可选函数范围', () => {
+  const sample = structuredClone(registry)
+  const rule = sample.frameworks[0].capabilities[0].forbidden[0]
+  const entry = { file: 'app/runtime/session.ts', maxHits: 1, why: '只读预览' }
+  for (const allow of [null, {}, [], [null], [{ ...entry, file: ' ' }], [{ ...entry, maxHits: 0 }],
+    [{ ...entry, maxHits: 1.5 }], [{ ...entry, why: '' }], [{ ...entry, withinFunctions: 'preview' }],
+    [{ ...entry, withinFunctions: [] }], [{ ...entry, withinFunctions: ['preview', ' '] }]]) {
+    rule.allow = allow
+    assert.ok(validateRegistry(sample).some(error => error.includes('allow')), JSON.stringify(allow))
+  }
+  rule.allow = [entry]
+  assert.deepEqual(validateRegistry(sample), [])
+  const hits = scanSources(new Map([[entry.file, 'writeOwnSessionFile(a)\nwriteOwnSessionFile(b)']]), sample)
+  assert.equal(hits.get(identity).line, 2)
+})
+
+const real = JSON.parse(fs.readFileSync(new URL('../docs/engineering/framework-boundaries.json', import.meta.url), 'utf8'))
+const sessionFile = 'electron/agentLane/laneSession.mts'
+const memoryCall = '  SessionManager.inMemory(cwd)'
+const readonlyPair = [
+  'async function openReadonlyV4InMemory() {', memoryCall, '}',
+  'async function createInMemorySession() {', memoryCall, '}',
+]
+
+function checkSessionCalls(file, lines) {
+  const hits = scanSources(new Map([[file, lines.join('\n')]]), real)
+  const { errors } = evaluate({ hits, baseline: { debt: [] }, today: '2026-12-17' })
+  return { hits, errors }
+}
+
+test('允许消费会话的文件也不能自行放弃持久化', () => {
+  for (const file of ['electron/agentLane/laneWorkspace.mts', 'electron/agentLane/laneHost.mts']) {
+    const { errors } = checkSessionCalls(file, readonlyPair)
+    assert.equal(errors.length, 1)
+    assert.match(errors[0], /pi\/session-persistence\/opt-out-of-session-store/)
+  }
+})
+
+test('未超总次数也拦截可写路径和只读函数外的调用', () => {
+  const { errors, hits } = checkSessionCalls(sessionFile, [
+    'async function createNewSession() {', memoryCall, '}', ...readonlyPair.slice(0, 3),
+  ])
+  assert.equal(errors.length, 1)
+  assert.match(errors[0], /laneSession\.mts:2 命中 pi\/session-persistence\/opt-out-of-session-store/)
+  assert.equal([...hits.values()][0].hits, 1)
+  assert.equal(checkSessionCalls(sessionFile, [...readonlyPair.slice(0, 3), memoryCall]).errors.length, 1)
+})
+
+test('只读函数共用文件上限，第三次调用才报红', () => {
+  const { errors, hits } = checkSessionCalls(sessionFile, [
+    'async function openReadonlyV4InMemory() {', memoryCall, memoryCall, memoryCall, '}',
+  ])
+  assert.equal(errors.length, 1)
+  assert.match(errors[0], /laneSession\.mts:4 命中 pi\/session-persistence\/opt-out-of-session-store/)
+  assert.equal([...hits.values()][0].hits, 1)
+})
+
+test('两个只读投影各调用一次，无需登记基线债', () => {
+  const { errors, hits } = checkSessionCalls(sessionFile, readonlyPair)
+  assert.deepEqual(errors, [])
+  assert.equal(hits.size, 0)
+})
+
 test('legacy envelope comparisons are readers; declarations remain forbidden', () => {
-  const real = JSON.parse(fs.readFileSync(new URL('../docs/engineering/framework-boundaries.json', import.meta.url), 'utf8'))
   const file = 'electron/agentLane/fixture.ts'
   for (const source of ["if (raw.format !== 'nomi.pi-work-context') return;", 'raw.format === "nomi.pi-work-context"']) {
     const hits = scanSources(new Map([[file, source]]), real)
@@ -291,4 +355,59 @@ test('legacy envelope comparisons are readers; declarations remain forbidden', (
     const hits = scanSources(new Map([[file, source]]), real)
     assert.equal(evaluate({ hits, baseline: { debt: [] }, today: '2026-09-08' }).errors.length, 1)
   }
+})
+
+const mcpCapFile = 'scripts/mcp-jsonrpc-literal-cap.json'
+const mcpCap = JSON.parse(fs.readFileSync(new URL(`../${mcpCapFile}`, import.meta.url), 'utf8'))
+const mcpCapacityMaps = new Map([[mcpCapFile, mcpCap]])
+const mcpJsonrpcRule = real.frameworks
+  .find((framework) => framework.id === 'mcp-server')
+  .capabilities.find((capability) => capability.id === 'protocol-and-jsonrpc-framing')
+const mcpJsonrpcPattern = mcpJsonrpcRule.forbidden.find((rule) => rule.id === 'raw-custom-jsonrpc-framing').pattern
+
+function loadRealMcpSources() {
+  const files = [...Object.keys(mcpCap.files), 'electron/capabilityCore/mcpProgress.ts']
+  return new Map(files.map((file) => [file, fs.readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')]))
+}
+
+test('mcp jsonrpc capacity negative: extra literal or raised/new cap fails the gate', () => {
+  const [sampleFile, sampleCap] = Object.entries(mcpCap.files)[0]
+  const withExtraInExisting = loadRealMcpSources()
+  withExtraInExisting.set(
+    sampleFile,
+    `${withExtraInExisting.get(sampleFile)}\nsendJson(res, 403, { jsonrpc: '2.0', id: null, error: { code: -32001, message: 'extra' } })\n`,
+  )
+  const extraHits = scanSources(withExtraInExisting, real, { capacityMaps: mcpCapacityMaps })
+  const extraEval = evaluate({ hits: extraHits, baseline: { debt: [] }, today: '2026-12-20' })
+  assert.equal(extraEval.errors.length, 1)
+  assert.match(extraEval.errors[0], new RegExp(`新增自研版本.*${sampleFile.split('/').pop().replace('.', '\\.')}.*raw-custom-jsonrpc-framing`))
+
+  const withNewFile = loadRealMcpSources()
+  withNewFile.set('electron/capabilityCore/mcpExtraBridge.ts', "upstream.send({ jsonrpc: '2.0', id: 1, method: 'ping' })\n")
+  const newFileHits = scanSources(withNewFile, real, { capacityMaps: mcpCapacityMaps })
+  const newFileEval = evaluate({ hits: newFileHits, baseline: { debt: [] }, today: '2026-12-20' })
+  assert.equal(newFileEval.errors.length, 1)
+  assert.match(newFileEval.errors[0], /新增自研版本.*mcpExtraBridge\.ts:1.*raw-custom-jsonrpc-framing/)
+
+  const counts = countRuleHitsByFile(loadRealMcpSources(), mcpJsonrpcRule.scope, mcpJsonrpcPattern)
+  const bumpedCap = structuredClone(mcpCap)
+  bumpedCap.files[sampleFile] = sampleCap + 1
+  assert.ok(evaluateCapacity({ capacityFile: mcpCapFile, capacity: bumpedCap, baseCapacity: mcpCap, fileCounts: counts })
+    .some((error) => error.includes(`调大到 ${sampleCap + 1}`)))
+  const loweredCounts = new Map(counts)
+  loweredCounts.set(sampleFile, sampleCap - 1)
+  assert.ok(evaluateCapacity({ capacityFile: mcpCapFile, capacity: mcpCap, baseCapacity: mcpCap, fileCounts: loweredCounts })
+    .some((error) => error.includes(`低于上限 ${sampleCap}`)))
+})
+
+test('mcp jsonrpc capacity positive: live literals match cap plus comment-only mcpProgress.ts pass', () => {
+  const sources = loadRealMcpSources()
+  const hits = scanSources(sources, real, { capacityMaps: mcpCapacityMaps })
+  assert.equal(hits.size, 0)
+  assert.deepEqual(evaluate({ hits, baseline: { debt: [] }, today: '2026-12-20' }), { errors: [], dueSoon: [] })
+  const counts = countRuleHitsByFile(sources, mcpJsonrpcRule.scope, mcpJsonrpcPattern)
+  const expectedTotal = Object.values(mcpCap.files).reduce((sum, count) => sum + count, 0)
+  assert.equal([...counts.values()].reduce((sum, count) => sum + count, 0), expectedTotal)
+  assert.equal(counts.has('electron/capabilityCore/mcpProgress.ts'), false)
+  assert.deepEqual(evaluateCapacity({ capacityFile: mcpCapFile, capacity: mcpCap, baseCapacity: mcpCap, fileCounts: counts }), [])
 })

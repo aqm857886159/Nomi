@@ -281,7 +281,7 @@ export async function applyCanvasToolCall(
     const targetDesign = store.storyboardDesignsByDocumentId[targetDocumentId]?.find((item) => item.id === (storyboardId ?? store.activeStoryboardId))
       ?? store.storyboardDesignsByDocumentId[targetDocumentId]?.[0]
     if (!targetDesign?.plan) {
-      throw Object.assign(new Error('当前原稿还没有分镜方案，先生成一份分镜方案再修改。'), {
+      throw Object.assign(new Error('Generate a storyboard plan for this document before editing shots.'), {
         code: 'capability_target_stale',
       })
     }
@@ -299,7 +299,7 @@ export async function applyCanvasToolCall(
     ))
     if (!updatedDesign) {
       throwIfPlanNotWritable(preview.nextPlan)
-      throw Object.assign(new Error('目标分镜方案已不存在，未应用修改。'), { code: 'capability_target_stale' })
+      throw Object.assign(new Error('The target storyboard plan no longer exists. No edits were applied.'), { code: 'capability_target_stale' })
     }
     return {
       status: 'applied',
@@ -437,7 +437,7 @@ export async function applyCanvasToolCall(
           const occupied = existingCanvasNodes
             .filter((node) => (node.categoryId || 'shots') === categoryId && node.position)
             .map((node) => ({ ...node.position!, ...resolveNodeVisualSize(node) }))
-          return placeBlockInVisibleArea(categoryId, plannedLayout.map((point, index) => ({ ...point, ...sizes[index] })), occupied)
+          return placeBlockInVisibleArea(categoryId, plannedLayout.map((point, index) => ({ ...point, ...sizes[index], kind: plannedKinds[index] })), occupied)
         })()
       : plannedLayout
     // agent-artifact 交付：Agent 手写的内容必须先落盘为项目资产（nomi-local://）才能建节点——
@@ -526,6 +526,7 @@ export async function applyCanvasToolCall(
             ? node.title.trim()
             : i18n.t('runtime.nodeRegistry.agent-artifact.indexedTitle', { index: index + 1 }),
           position,
+          ...(total > 1 ? { exactPosition: true } : {}),
           meta: { artifact: { fileType: artifact.fileType, url: artifact.url } },
         }
       }
@@ -541,6 +542,7 @@ export async function applyCanvasToolCall(
             : `${getGenerationNodeDefaultTitle(kind)} ${index + 1}`,
         prompt: typeof node.prompt === 'string' ? node.prompt : '',
         position,
+        ...(total > 1 ? { exactPosition: true } : {}),
         ...(meta ? { meta } : {}),
       }
     })
@@ -588,10 +590,10 @@ export async function applyCanvasToolCall(
     // 当指令追加进目标「关键帧图片节点」prompt（composition 文字通道，模型自己解；精度略低但不硬塞错词）。
     if (rawChars.length === 0 && customBlocking) {
       if (!targetNodeId) {
-        throw new Error('customBlocking 需要 shotClientId 指向该镜头的关键帧图片节点才能注入构图指令')
+        throw new Error('customBlocking requires shotClientId to identify the shot’s keyframe image node.')
       }
       const outcome = appendDirectiveToNodePrompt(targetNodeId, '构图', customBlocking, 'stagingPromptApplied', inCtx)
-      if (!outcome.found) throw new Error('node_not_found:customBlocking 的目标节点不存在')
+      if (!outcome.found) throw new Error('node_not_found:customBlocking target node does not exist')
       return {
         stagingNodeId: null,
         targetNodeId,
@@ -625,13 +627,13 @@ export async function applyCanvasToolCall(
 
     // move 与 customMove 都没有 → 明确报错让 LLM 二选一（不静默兜 push_in 硬塞一个运镜）。
     if (!parsed.move && !parsed.customMove) {
-      throw new Error('create_camera_move 需要 move（词表内精确运镜）或 customMove（词表外自由描述）二选一')
+      throw new Error('create_camera_move requires either a supported move or a free-text customMove.')
     }
     // 词表外逃生口：只有 customMove → 不渲运镜小片，把运镜意图当电影术语指令追加进
     // 目标「视频节点」prompt（i2v 文字通道，模型自己解；精度略低但不硬塞错的 enum）。
     if (!parsed.move && parsed.customMove) {
       if (!targetNodeId) {
-        throw new Error('customMove 需要 shotClientId 指向该镜头的视频节点才能注入运镜指令')
+        throw new Error('customMove requires shotClientId to identify the shot’s video node.')
       }
       const outcome = appendDirectiveToNodePrompt(
         targetNodeId,
@@ -640,7 +642,7 @@ export async function applyCanvasToolCall(
         'cameraMovePromptApplied',
         inCtx,
       )
-      if (!outcome.found) throw new Error('node_not_found:customMove 的目标节点不存在')
+      if (!outcome.found) throw new Error('node_not_found:customMove target node does not exist')
       return {
         cameraMoveNodeId: null,
         targetNodeId,
@@ -724,7 +726,7 @@ export async function applyCanvasToolCall(
     })
     if (result.scopeError) throw new Error(result.scopeError)
     if (!result.ok && result.total === 0) {
-      throw new Error('没有可排片的镜头:画布上还没有生成好的视频或可占位的关键帧')
+      throw new Error('No shots to arrange. Provide a generated video or a placeholder keyframe.')
     }
     return {
       arranged: result.sent.length,

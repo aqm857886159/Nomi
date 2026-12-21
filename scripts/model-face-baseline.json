@@ -227,7 +227,8 @@
         "additionalProperties": false,
         "properties": {
           "assetId": {
-            "description": "ID from media search, canvas or timeline. Never a path or filename.\nminLength=1.\nmaxLength=512.",
+            "description": "ID from media search, canvas or timeline. Never a path or filename.\nmaxLength=512.",
+            "pattern": "\\S",
             "type": "string"
           },
           "endFrame": {
@@ -333,7 +334,8 @@
             "type": "string"
           },
           "model": {
-            "description": "Full name of one model to read in full — the same name this verb returns and draft_shots takes.\nminLength=1.",
+            "description": "Full name of one model to read in full — the same name this verb returns and draft_shots takes.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -387,7 +389,8 @@
             "type": "string"
           },
           "jobId": {
-            "description": "The job id returned by generate or export_video, or shown on a canvas node.\nminLength=1.\nmaxLength=160.",
+            "description": "The job id returned by generate or export_video, or shown on a canvas node.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -448,11 +451,13 @@
             "type": "string"
           },
           "model": {
-            "description": "Optional model keyword to narrow recipes or skills (for example Seedance or GPT Image 2).\nminLength=1.\nmaxLength=120.",
+            "description": "Optional model keyword to narrow recipes or skills (for example Seedance or GPT Image 2).\nmaxLength=120.",
+            "pattern": "\\S",
             "type": "string"
           },
           "query": {
-            "description": "Keywords describing the subject, camera move, style, recipe or creator skill to find.\nminLength=1.\nmaxLength=200.",
+            "description": "Keywords describing the subject, camera move, style, recipe or creator skill to find.\nmaxLength=200.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -508,7 +513,8 @@
             "type": "integer"
           },
           "sourceAssetId": {
-            "description": "Media asset ID from look_at_media; omit for primary media.\nminLength=1.\nmaxLength=160.",
+            "description": "Media asset ID from look_at_media; omit for primary media.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           },
           "toFrame": {
@@ -560,11 +566,13 @@
             "type": "integer"
           },
           "query": {
-            "description": "Phrase or keyword to find in spoken dialogue.\nminLength=1.\nmaxLength=200.",
+            "description": "Phrase or keyword to find in spoken dialogue.\nmaxLength=200.",
+            "pattern": "\\S",
             "type": "string"
           },
           "sourceAssetId": {
-            "description": "Media asset ID from look_at_media; omit for primary media.\nminLength=1.\nmaxLength=160.",
+            "description": "Media asset ID from look_at_media; omit for primary media.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -613,7 +621,8 @@
         "additionalProperties": false,
         "properties": {
           "content": {
-            "description": "Exact prose or Markdown. No diffs or summaries.\nminLength=1.",
+            "description": "Exact prose or Markdown. No diffs or summaries.",
+            "pattern": "[\\s\\S]",
             "type": "string"
           },
           "where": {
@@ -693,7 +702,8 @@
             "type": "boolean"
           },
           "operationId": {
-            "description": "Plan id from a draft_shots result.\nminLength=1.\nmaxLength=160.",
+            "description": "Plan id from a draft_shots result.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           },
           "shots": {
@@ -712,11 +722,13 @@
                   "type": "number"
                 },
                 "modeId": {
-                  "description": "Mode id from list_models; it decides taskKind.\nminLength=1.",
+                  "description": "Mode id from list_models; it decides taskKind.",
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "model": {
-                  "description": "Model full name from list_models; omit for the user's default.\nminLength=1.",
+                  "description": "Model full name from list_models; omit for the user's default.",
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "parameters": {
@@ -732,13 +744,14 @@
                   "type": "object"
                 },
                 "prompt": {
-                  "description": "Prompt in the user's language; required for a new shot.\nminLength=1.\nmaxLength=8000.",
+                  "description": "Prompt in the user's language; required for a new shot.\nmaxLength=8000.",
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "references": {
                   "description": "Asset ids from look_at_media. To reuse another shot's look use storyboard.anchorIds, not a shot id.",
                   "items": {
-                    "description": "minLength=1.",
+                    "pattern": "\\S",
                     "type": "string"
                   },
                   "maxItems": 30,
@@ -753,7 +766,8 @@
                   "type": "string"
                 },
                 "shotId": {
-                  "description": "Shot id to revise; omit for a new shot.\nminLength=1.\nmaxLength=160.",
+                  "description": "Shot id to revise; omit for a new shot.\nmaxLength=160.",
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "storyboard": {
@@ -796,7 +810,8 @@
                           "type": "string"
                         },
                         "model": {
-                          "description": "Model full name from list_models\nminLength=1.",
+                          "description": "Model full name from list_models",
+                          "pattern": "\\S",
                           "type": "string"
                         },
                         "prompt": {
@@ -825,7 +840,8 @@
                       "type": "string"
                     },
                     "sceneId": {
-                      "description": "Scene id; omit when the story has no scene grouping.\nminLength=1.",
+                      "description": "Scene id; omit when the story has no scene grouping.",
+                      "pattern": "[\\s\\S]",
                       "type": "string"
                     },
                     "scope": {
@@ -870,11 +886,13 @@
                   "type": "string"
                 },
                 "title": {
-                  "description": "Short human title in the user's language, shown on the canvas node and spend card.\nminLength=1.\nmaxLength=120.",
+                  "description": "Short human title in the user's language, shown on the canvas node and spend card.\nmaxLength=120.",
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "variantId": {
-                  "description": "From list_models variants.\nminLength=1.",
+                  "description": "From list_models variants.",
+                  "pattern": "\\S",
                   "type": "string"
                 }
               },
@@ -933,13 +951,15 @@
         "additionalProperties": false,
         "properties": {
           "operationId": {
-            "description": "The operationId returned by draft_shots.\nminLength=1.\nmaxLength=160.",
+            "description": "The operationId returned by draft_shots.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           },
           "shotIds": {
             "description": "Shots for the card. Omit: only shots still undecided on the latest card (first card: all not yet generated). Name shots to retry or add others.",
             "items": {
-              "description": "minLength=1.\nmaxLength=160.",
+              "description": "maxLength=160.",
+              "pattern": "\\S",
               "type": "string"
             },
             "maxItems": 40,
@@ -995,7 +1015,8 @@
         "additionalProperties": false,
         "properties": {
           "categoryId": {
-            "description": "With tidy: only this canvas category.\nminLength=1.",
+            "description": "With tidy: only this canvas category.",
+            "pattern": "\\S",
             "type": "string"
           },
           "links": {
@@ -1004,7 +1025,8 @@
               "additionalProperties": false,
               "properties": {
                 "fromId": {
-                  "description": "Source node id.\nminLength=1.",
+                  "description": "Source node id.",
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "role": {
@@ -1020,7 +1042,8 @@
                   "type": "string"
                 },
                 "toId": {
-                  "description": "Target node id.\nminLength=1.",
+                  "description": "Target node id.",
+                  "pattern": "\\S",
                   "type": "string"
                 }
               },
@@ -1079,7 +1102,8 @@
         "additionalProperties": false,
         "properties": {
           "content": {
-            "description": "The whole artifact content.\nminLength=1.",
+            "description": "The whole artifact content.",
+            "pattern": "[\\s\\S]",
             "type": "string"
           },
           "fileType": {
@@ -1094,7 +1118,8 @@
             "type": "string"
           },
           "title": {
-            "description": "Node title in the user's language.\nminLength=1.\nmaxLength=120.",
+            "description": "Node title in the user's language.\nmaxLength=120.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -1149,11 +1174,13 @@
             "type": "string"
           },
           "nodeId": {
-            "description": "Text node id (look_at_canvas).\nminLength=1.",
+            "description": "Text node id (look_at_canvas).",
+            "pattern": "\\S",
             "type": "string"
           },
           "text": {
-            "description": "Exact body; newlines become paragraphs.\nminLength=1.\nmaxLength=20000.",
+            "description": "Exact body; newlines become paragraphs.\nmaxLength=20000.",
+            "pattern": "[\\s\\S]",
             "type": "string"
           }
         },
@@ -1287,19 +1314,240 @@
       ],
       "promptSnippet": "Build or change a 3D-BOX director plan; Nomi compiles a gray 3D preview with blocking and cameras and attaches it to the shot as reference video.",
       "publishedJsonSchema": {
+        "$defs": {
+          "d0": {
+            "additionalProperties": false,
+            "description": "Camera movement intent.",
+            "properties": {
+              "amount": {
+                "description": "Orbit/arc/pan degrees, translation meters, zoom degrees of FOV.",
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              "direction": {
+                "description": "Move direction.",
+                "enum": [
+                  "left",
+                  "right",
+                  "up",
+                  "down",
+                  "forward",
+                  "backward"
+                ],
+                "type": "string"
+              },
+              "easing": {
+                "description": "Easing.\ndefault=\"linear\".",
+                "enum": [
+                  "linear",
+                  "ease_in",
+                  "ease_out",
+                  "ease_in_out"
+                ],
+                "type": "string"
+              },
+              "kind": {
+                "description": "Camera movement.",
+                "enum": [
+                  "orbit_left",
+                  "orbit_right",
+                  "push_in",
+                  "pull_out",
+                  "crane_up",
+                  "crane_down",
+                  "track_left",
+                  "track_right",
+                  "arc_left",
+                  "arc_right",
+                  "zoom_in",
+                  "zoom_out",
+                  "dolly_zoom",
+                  "pan",
+                  "tilt",
+                  "whip",
+                  "rack_focus",
+                  "follow",
+                  "static"
+                ],
+                "type": "string"
+              },
+              "speed": {
+                "description": "Speed.\ndefault=\"medium\".",
+                "enum": [
+                  "slow",
+                  "medium",
+                  "fast"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "type": "object"
+          },
+          "d1": {
+            "anyOf": [
+              {
+                "enum": [
+                  "front",
+                  "three_quarter",
+                  "side",
+                  "side_rear",
+                  "back"
+                ],
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "over_shoulder": {
+                    "description": "Actor whose shoulder is foreground.",
+                    "pattern": "[\\s\\S]",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "over_shoulder"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "pov": {
+                    "description": "Actor whose viewpoint is used.",
+                    "pattern": "[\\s\\S]",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "pov"
+                ],
+                "type": "object"
+              }
+            ],
+            "description": "Camera angle or actor-relative point of view."
+          },
+          "d2": {
+            "additionalProperties": false,
+            "description": "Initial actor placement.",
+            "properties": {
+              "ref": {
+                "description": "Template anchor, set-piece id, or actor id.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "relation": {
+                "description": "Relation to ref.",
+                "enum": [
+                  "near",
+                  "in_front_of",
+                  "behind",
+                  "left_of",
+                  "right_of",
+                  "on",
+                  "between",
+                  "along",
+                  "at"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "relation",
+              "ref"
+            ],
+            "type": "object"
+          },
+          "d3": {
+            "additionalProperties": false,
+            "description": "Relation to a scene anchor.",
+            "properties": {
+              "ref": {
+                "description": "Template anchor or earlier set-piece id.",
+                "pattern": "[\\s\\S]",
+                "type": "string"
+              },
+              "type": {
+                "description": "Relation to ref.",
+                "enum": [
+                  "near",
+                  "in_front_of",
+                  "behind",
+                  "left_of",
+                  "right_of",
+                  "on",
+                  "between",
+                  "along",
+                  "at"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "ref"
+            ],
+            "type": "object"
+          },
+          "d4": {
+            "additionalProperties": false,
+            "description": "Named part offset relative to its actor.",
+            "properties": {
+              "x": {
+                "description": "Local horizontal offset in meters.",
+                "type": "number"
+              },
+              "y": {
+                "description": "Local vertical offset in meters.",
+                "type": "number"
+              },
+              "z": {
+                "description": "Local depth offset in meters.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "type": "object"
+          },
+          "d5": {
+            "description": "[start,end] seconds, end after start.",
+            "items": {
+              "minimum": 0,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "d6": {
+            "description": "Other actors in frame.",
+            "items": {
+              "pattern": "[\\s\\S]",
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
         "additionalProperties": false,
         "properties": {
           "baseRevision": {
-            "description": "Current revision of that node; required with edits.\nminLength=1.\nmaxLength=64.",
+            "description": "Current node revision for edits.\nmaxLength=64.",
+            "pattern": "\\S",
             "type": "string"
           },
           "edits": {
-            "description": "Only the changes the user asked for, in order.",
+            "description": "Requested changes in order.",
             "items": {
               "additionalProperties": false,
               "properties": {
                 "op": {
-                  "description": "add a new named item or field, remove one, or replace one.",
+                  "description": "Change to a named item or field.",
                   "enum": [
                     "add",
                     "remove",
@@ -1308,7 +1556,8 @@
                   "type": "string"
                 },
                 "path": {
-                  "description": "By name: /shots/<name>[/field], /actors/<name>[/field], /scene/setPieces/<name>[/field], /scene/<field>, /blocking/<actor>. For one field use its exact path, e.g. /shots/intro/window or /shots/intro/move/kind.\nminLength=2.\nmaxLength=240.",
+                  "description": "/shots/<name>, /actors/<name>, /scene/setPieces/<name>, /scene/<field> or /blocking/<actor>. Append exact fields as in /shots/intro/move/kind.\nminLength=2.\nmaxLength=240.",
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "value": {
@@ -1335,119 +1584,13 @@
                       "type": "array"
                     },
                     {
-                      "additionalProperties": false,
-                      "description": "Camera movement intent.",
-                      "properties": {
-                        "amount": {
-                          "description": "Orbit/arc/pan degrees, translation meters, zoom degrees of FOV.",
-                          "exclusiveMinimum": 0,
-                          "type": "number"
-                        },
-                        "direction": {
-                          "description": "Move direction.",
-                          "enum": [
-                            "left",
-                            "right",
-                            "up",
-                            "down",
-                            "forward",
-                            "backward"
-                          ],
-                          "type": "string"
-                        },
-                        "easing": {
-                          "description": "Easing.\ndefault=\"linear\".",
-                          "enum": [
-                            "linear",
-                            "ease_in",
-                            "ease_out",
-                            "ease_in_out"
-                          ],
-                          "type": "string"
-                        },
-                        "kind": {
-                          "description": "Camera movement.",
-                          "enum": [
-                            "orbit_left",
-                            "orbit_right",
-                            "push_in",
-                            "pull_out",
-                            "crane_up",
-                            "crane_down",
-                            "track_left",
-                            "track_right",
-                            "arc_left",
-                            "arc_right",
-                            "zoom_in",
-                            "zoom_out",
-                            "dolly_zoom",
-                            "pan",
-                            "tilt",
-                            "whip",
-                            "rack_focus",
-                            "follow",
-                            "static"
-                          ],
-                          "type": "string"
-                        },
-                        "speed": {
-                          "description": "Speed.\ndefault=\"medium\".",
-                          "enum": [
-                            "slow",
-                            "medium",
-                            "fast"
-                          ],
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "kind"
-                      ],
-                      "type": "object"
+                      "$ref": "#/$defs/d0"
                     },
                     {
                       "additionalProperties": false,
                       "properties": {
                         "angle": {
-                          "anyOf": [
-                            {
-                              "enum": [
-                                "front",
-                                "three_quarter",
-                                "side",
-                                "side_rear",
-                                "back"
-                              ],
-                              "type": "string"
-                            },
-                            {
-                              "additionalProperties": false,
-                              "properties": {
-                                "over_shoulder": {
-                                  "description": "Actor whose shoulder is foreground.\nminLength=1.",
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "over_shoulder"
-                              ],
-                              "type": "object"
-                            },
-                            {
-                              "additionalProperties": false,
-                              "properties": {
-                                "pov": {
-                                  "description": "Actor whose viewpoint is used.\nminLength=1.",
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "pov"
-                              ],
-                              "type": "object"
-                            }
-                          ],
-                          "description": "Camera angle or actor-relative point of view."
+                          "$ref": "#/$defs/d1"
                         },
                         "height": {
                           "description": "Camera height relative to the subject.",
@@ -1460,79 +1603,12 @@
                           "type": "string"
                         },
                         "id": {
-                          "description": "Stable shot name.\nminLength=1.",
+                          "description": "Stable shot name.",
+                          "pattern": "[\\s\\S]",
                           "type": "string"
                         },
                         "move": {
-                          "additionalProperties": false,
-                          "description": "Camera movement intent.",
-                          "properties": {
-                            "amount": {
-                              "description": "Orbit/arc/pan degrees, translation meters, zoom degrees of FOV.",
-                              "exclusiveMinimum": 0,
-                              "type": "number"
-                            },
-                            "direction": {
-                              "description": "Move direction.",
-                              "enum": [
-                                "left",
-                                "right",
-                                "up",
-                                "down",
-                                "forward",
-                                "backward"
-                              ],
-                              "type": "string"
-                            },
-                            "easing": {
-                              "description": "Easing.\ndefault=\"linear\".",
-                              "enum": [
-                                "linear",
-                                "ease_in",
-                                "ease_out",
-                                "ease_in_out"
-                              ],
-                              "type": "string"
-                            },
-                            "kind": {
-                              "description": "Camera movement.",
-                              "enum": [
-                                "orbit_left",
-                                "orbit_right",
-                                "push_in",
-                                "pull_out",
-                                "crane_up",
-                                "crane_down",
-                                "track_left",
-                                "track_right",
-                                "arc_left",
-                                "arc_right",
-                                "zoom_in",
-                                "zoom_out",
-                                "dolly_zoom",
-                                "pan",
-                                "tilt",
-                                "whip",
-                                "rack_focus",
-                                "follow",
-                                "static"
-                              ],
-                              "type": "string"
-                            },
-                            "speed": {
-                              "description": "Speed.\ndefault=\"medium\".",
-                              "enum": [
-                                "slow",
-                                "medium",
-                                "fast"
-                              ],
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "kind"
-                          ],
-                          "type": "object"
+                          "$ref": "#/$defs/d0"
                         },
                         "size": {
                           "description": "Widest \"远景\" to tightest \"大特写\".",
@@ -1548,16 +1624,12 @@
                           "type": "string"
                         },
                         "subject": {
-                          "description": "Primary actor id or actor.part reference.\nminLength=1.",
+                          "description": "Primary actor id or actor.part reference.",
+                          "pattern": "[\\s\\S]",
                           "type": "string"
                         },
                         "subjects": {
-                          "description": "Other actors in frame.",
-                          "items": {
-                            "description": "minLength=1.",
-                            "type": "string"
-                          },
-                          "type": "array"
+                          "$ref": "#/$defs/d6"
                         },
                         "transitionIn": {
                           "description": "Transition from the previous shot.",
@@ -1568,14 +1640,7 @@
                           "type": "string"
                         },
                         "window": {
-                          "description": "[start,end] seconds, end after start.",
-                          "items": {
-                            "minimum": 0,
-                            "type": "number"
-                          },
-                          "maxItems": 2,
-                          "minItems": 2,
-                          "type": "array"
+                          "$ref": "#/$defs/d5"
                         }
                       },
                       "required": [
@@ -1594,34 +1659,14 @@
                       "properties": {
                         "anchors": {
                           "additionalProperties": {
-                            "additionalProperties": false,
-                            "description": "Named part offset relative to its actor.",
-                            "properties": {
-                              "x": {
-                                "description": "Local horizontal offset in meters.",
-                                "type": "number"
-                              },
-                              "y": {
-                                "description": "Local vertical offset in meters.",
-                                "type": "number"
-                              },
-                              "z": {
-                                "description": "Local depth offset in meters.",
-                                "type": "number"
-                              }
-                            },
-                            "required": [
-                              "x",
-                              "y",
-                              "z"
-                            ],
-                            "type": "object"
+                            "$ref": "#/$defs/d4"
                           },
                           "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
                           "type": "object"
                         },
                         "desc": {
-                          "description": "Actor noun copied verbatim from the user wording.\nminLength=1.",
+                          "description": "Actor noun copied verbatim from the user wording.",
+                          "pattern": "[\\s\\S]",
                           "type": "string"
                         },
                         "id": {
@@ -1640,34 +1685,7 @@
                           "type": "string"
                         },
                         "placement": {
-                          "additionalProperties": false,
-                          "description": "Initial actor placement.",
-                          "properties": {
-                            "ref": {
-                              "description": "Template anchor, set-piece id, or actor id.\nminLength=1.",
-                              "type": "string"
-                            },
-                            "relation": {
-                              "description": "Relation to ref.",
-                              "enum": [
-                                "near",
-                                "in_front_of",
-                                "behind",
-                                "left_of",
-                                "right_of",
-                                "on",
-                                "between",
-                                "along",
-                                "at"
-                              ],
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "relation",
-                            "ref"
-                          ],
-                          "type": "object"
+                          "$ref": "#/$defs/d2"
                         }
                       },
                       "required": [
@@ -1681,42 +1699,17 @@
                       "additionalProperties": false,
                       "properties": {
                         "id": {
-                          "description": "Stable piece id.\nminLength=1.",
+                          "description": "Stable piece id.",
+                          "pattern": "[\\s\\S]",
                           "type": "string"
                         },
                         "kind": {
-                          "description": "Scene-piece noun copied from the user wording.\nminLength=1.",
+                          "description": "Scene-piece noun copied from the user wording.",
+                          "pattern": "[\\s\\S]",
                           "type": "string"
                         },
                         "relation": {
-                          "additionalProperties": false,
-                          "description": "Relation to a scene anchor.",
-                          "properties": {
-                            "ref": {
-                              "description": "Template anchor or earlier set-piece id.\nminLength=1.",
-                              "type": "string"
-                            },
-                            "type": {
-                              "description": "Relation to ref.",
-                              "enum": [
-                                "near",
-                                "in_front_of",
-                                "behind",
-                                "left_of",
-                                "right_of",
-                                "on",
-                                "between",
-                                "along",
-                                "at"
-                              ],
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "type",
-                            "ref"
-                          ],
-                          "type": "object"
+                          "$ref": "#/$defs/d3"
                         }
                       },
                       "required": [
@@ -1729,15 +1722,18 @@
                         "additionalProperties": false,
                         "properties": {
                           "action": {
-                            "description": "Optional action-library id; unavailable actions remain explicit gaps.\nminLength=1.",
+                            "description": "Optional action-library id; unavailable actions remain explicit gaps.",
+                            "pattern": "[\\s\\S]",
                             "type": "string"
                           },
                           "actor": {
-                            "description": "Acting actor.\nminLength=1.",
+                            "description": "Acting actor.",
+                            "pattern": "[\\s\\S]",
                             "type": "string"
                           },
                           "target": {
-                            "description": "Destination or focus actor/set-piece id.\nminLength=1.",
+                            "description": "Destination or focus actor/set-piece id.",
+                            "pattern": "[\\s\\S]",
                             "type": "string"
                           },
                           "verb": {
@@ -1756,14 +1752,7 @@
                             "type": "string"
                           },
                           "window": {
-                            "description": "[start,end] seconds, end after start.",
-                            "items": {
-                              "minimum": 0,
-                              "type": "number"
-                            },
-                            "maxItems": 2,
-                            "minItems": 2,
-                            "type": "array"
+                            "$ref": "#/$defs/d5"
                           }
                         },
                         "required": [
@@ -1775,48 +1764,10 @@
                       "type": "array"
                     },
                     {
-                      "anyOf": [
-                        {
-                          "enum": [
-                            "front",
-                            "three_quarter",
-                            "side",
-                            "side_rear",
-                            "back"
-                          ],
-                          "type": "string"
-                        },
-                        {
-                          "additionalProperties": false,
-                          "properties": {
-                            "over_shoulder": {
-                              "description": "Actor whose shoulder is foreground.\nminLength=1.",
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "over_shoulder"
-                          ],
-                          "type": "object"
-                        },
-                        {
-                          "additionalProperties": false,
-                          "properties": {
-                            "pov": {
-                              "description": "Actor whose viewpoint is used.\nminLength=1.",
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "pov"
-                          ],
-                          "type": "object"
-                        }
-                      ],
-                      "description": "Camera angle or actor-relative point of view."
+                      "$ref": "#/$defs/d1"
                     }
                   ],
-                  "description": "Direct value at path: [start,end] for /window, a kind string for /move/kind, or the complete entity for a whole item. Omit for remove."
+                  "description": "Whole item or field value ([start,end] for /window, string for /move/kind). Omit for remove."
                 }
               },
               "required": [
@@ -1831,7 +1782,7 @@
           },
           "plan": {
             "additionalProperties": false,
-            "description": "The whole director plan. Only when creating a new preview.",
+            "description": "Full plan for a new preview.",
             "properties": {
               "actors": {
                 "description": "All subjects named in the brief.",
@@ -1840,34 +1791,14 @@
                   "properties": {
                     "anchors": {
                       "additionalProperties": {
-                        "additionalProperties": false,
-                        "description": "Named part offset relative to its actor.",
-                        "properties": {
-                          "x": {
-                            "description": "Local horizontal offset in meters.",
-                            "type": "number"
-                          },
-                          "y": {
-                            "description": "Local vertical offset in meters.",
-                            "type": "number"
-                          },
-                          "z": {
-                            "description": "Local depth offset in meters.",
-                            "type": "number"
-                          }
-                        },
-                        "required": [
-                          "x",
-                          "y",
-                          "z"
-                        ],
-                        "type": "object"
+                        "$ref": "#/$defs/d4"
                       },
                       "description": "Named parts with local offsets; reference as actor.part.\npropertyNames={\"pattern\":\"^[a-z][a-z0-9_]*$\"}.",
                       "type": "object"
                     },
                     "desc": {
-                      "description": "Actor noun copied verbatim from the user wording.\nminLength=1.",
+                      "description": "Actor noun copied verbatim from the user wording.",
+                      "pattern": "[\\s\\S]",
                       "type": "string"
                     },
                     "id": {
@@ -1886,34 +1817,7 @@
                       "type": "string"
                     },
                     "placement": {
-                      "additionalProperties": false,
-                      "description": "Initial actor placement.",
-                      "properties": {
-                        "ref": {
-                          "description": "Template anchor, set-piece id, or actor id.\nminLength=1.",
-                          "type": "string"
-                        },
-                        "relation": {
-                          "description": "Relation to ref.",
-                          "enum": [
-                            "near",
-                            "in_front_of",
-                            "behind",
-                            "left_of",
-                            "right_of",
-                            "on",
-                            "between",
-                            "along",
-                            "at"
-                          ],
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "relation",
-                        "ref"
-                      ],
-                      "type": "object"
+                      "$ref": "#/$defs/d2"
                     }
                   },
                   "required": [
@@ -1933,15 +1837,18 @@
                   "additionalProperties": false,
                   "properties": {
                     "action": {
-                      "description": "Optional action-library id; unavailable actions remain explicit gaps.\nminLength=1.",
+                      "description": "Optional action-library id; unavailable actions remain explicit gaps.",
+                      "pattern": "[\\s\\S]",
                       "type": "string"
                     },
                     "actor": {
-                      "description": "Acting actor.\nminLength=1.",
+                      "description": "Acting actor.",
+                      "pattern": "[\\s\\S]",
                       "type": "string"
                     },
                     "target": {
-                      "description": "Destination or focus actor/set-piece id.\nminLength=1.",
+                      "description": "Destination or focus actor/set-piece id.",
+                      "pattern": "[\\s\\S]",
                       "type": "string"
                     },
                     "verb": {
@@ -1960,14 +1867,7 @@
                       "type": "string"
                     },
                     "window": {
-                      "description": "[start,end] seconds, end after start.",
-                      "items": {
-                        "minimum": 0,
-                        "type": "number"
-                      },
-                      "maxItems": 2,
-                      "minItems": 2,
-                      "type": "array"
+                      "$ref": "#/$defs/d5"
                     }
                   },
                   "required": [
@@ -1998,42 +1898,17 @@
                       "additionalProperties": false,
                       "properties": {
                         "id": {
-                          "description": "Stable piece id.\nminLength=1.",
+                          "description": "Stable piece id.",
+                          "pattern": "[\\s\\S]",
                           "type": "string"
                         },
                         "kind": {
-                          "description": "Scene-piece noun copied from the user wording.\nminLength=1.",
+                          "description": "Scene-piece noun copied from the user wording.",
+                          "pattern": "[\\s\\S]",
                           "type": "string"
                         },
                         "relation": {
-                          "additionalProperties": false,
-                          "description": "Relation to a scene anchor.",
-                          "properties": {
-                            "ref": {
-                              "description": "Template anchor or earlier set-piece id.\nminLength=1.",
-                              "type": "string"
-                            },
-                            "type": {
-                              "description": "Relation to ref.",
-                              "enum": [
-                                "near",
-                                "in_front_of",
-                                "behind",
-                                "left_of",
-                                "right_of",
-                                "on",
-                                "between",
-                                "along",
-                                "at"
-                              ],
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "type",
-                            "ref"
-                          ],
-                          "type": "object"
+                          "$ref": "#/$defs/d3"
                         }
                       },
                       "required": [
@@ -2047,7 +1922,7 @@
                   "tags": {
                     "description": "Scene nouns and constraints copied from the user wording.\ndefault=[].",
                     "items": {
-                      "description": "minLength=1.",
+                      "pattern": "[\\s\\S]",
                       "type": "string"
                     },
                     "type": "array"
@@ -2074,45 +1949,7 @@
                   "additionalProperties": false,
                   "properties": {
                     "angle": {
-                      "anyOf": [
-                        {
-                          "enum": [
-                            "front",
-                            "three_quarter",
-                            "side",
-                            "side_rear",
-                            "back"
-                          ],
-                          "type": "string"
-                        },
-                        {
-                          "additionalProperties": false,
-                          "properties": {
-                            "over_shoulder": {
-                              "description": "Actor whose shoulder is foreground.\nminLength=1.",
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "over_shoulder"
-                          ],
-                          "type": "object"
-                        },
-                        {
-                          "additionalProperties": false,
-                          "properties": {
-                            "pov": {
-                              "description": "Actor whose viewpoint is used.\nminLength=1.",
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "pov"
-                          ],
-                          "type": "object"
-                        }
-                      ],
-                      "description": "Camera angle or actor-relative point of view."
+                      "$ref": "#/$defs/d1"
                     },
                     "height": {
                       "description": "Camera height relative to the subject.",
@@ -2125,79 +1962,12 @@
                       "type": "string"
                     },
                     "id": {
-                      "description": "Stable shot name.\nminLength=1.",
+                      "description": "Stable shot name.",
+                      "pattern": "[\\s\\S]",
                       "type": "string"
                     },
                     "move": {
-                      "additionalProperties": false,
-                      "description": "Camera movement intent.",
-                      "properties": {
-                        "amount": {
-                          "description": "Orbit/arc/pan degrees, translation meters, zoom degrees of FOV.",
-                          "exclusiveMinimum": 0,
-                          "type": "number"
-                        },
-                        "direction": {
-                          "description": "Move direction.",
-                          "enum": [
-                            "left",
-                            "right",
-                            "up",
-                            "down",
-                            "forward",
-                            "backward"
-                          ],
-                          "type": "string"
-                        },
-                        "easing": {
-                          "description": "Easing.\ndefault=\"linear\".",
-                          "enum": [
-                            "linear",
-                            "ease_in",
-                            "ease_out",
-                            "ease_in_out"
-                          ],
-                          "type": "string"
-                        },
-                        "kind": {
-                          "description": "Camera movement.",
-                          "enum": [
-                            "orbit_left",
-                            "orbit_right",
-                            "push_in",
-                            "pull_out",
-                            "crane_up",
-                            "crane_down",
-                            "track_left",
-                            "track_right",
-                            "arc_left",
-                            "arc_right",
-                            "zoom_in",
-                            "zoom_out",
-                            "dolly_zoom",
-                            "pan",
-                            "tilt",
-                            "whip",
-                            "rack_focus",
-                            "follow",
-                            "static"
-                          ],
-                          "type": "string"
-                        },
-                        "speed": {
-                          "description": "Speed.\ndefault=\"medium\".",
-                          "enum": [
-                            "slow",
-                            "medium",
-                            "fast"
-                          ],
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "kind"
-                      ],
-                      "type": "object"
+                      "$ref": "#/$defs/d0"
                     },
                     "size": {
                       "description": "Widest \"远景\" to tightest \"大特写\".",
@@ -2213,16 +1983,12 @@
                       "type": "string"
                     },
                     "subject": {
-                      "description": "Primary actor id or actor.part reference.\nminLength=1.",
+                      "description": "Primary actor id or actor.part reference.",
+                      "pattern": "[\\s\\S]",
                       "type": "string"
                     },
                     "subjects": {
-                      "description": "Other actors in frame.",
-                      "items": {
-                        "description": "minLength=1.",
-                        "type": "string"
-                      },
-                      "type": "array"
+                      "$ref": "#/$defs/d6"
                     },
                     "transitionIn": {
                       "description": "Transition from the previous shot.",
@@ -2233,14 +1999,7 @@
                       "type": "string"
                     },
                     "window": {
-                      "description": "[start,end] seconds, end after start.",
-                      "items": {
-                        "minimum": 0,
-                        "type": "number"
-                      },
-                      "maxItems": 2,
-                      "minItems": 2,
-                      "type": "array"
+                      "$ref": "#/$defs/d5"
                     }
                   },
                   "required": [
@@ -2274,14 +2033,16 @@
           },
           "target": {
             "additionalProperties": false,
-            "description": "Omit for a standalone preview; shotId to build one for a shot; directorNodeId to edit one.",
+            "description": "One target only. Omit for standalone previews.",
             "properties": {
               "directorNodeId": {
-                "description": "Existing 3D-BOX node id; required with edits.\nminLength=1.\nmaxLength=160.",
+                "description": "3D-BOX node to edit.\nmaxLength=160.",
+                "pattern": "\\S",
                 "type": "string"
               },
               "shotId": {
-                "description": "Video shot id from look_at_canvas or draft_shots; the preview becomes its reference video.\nminLength=1.\nmaxLength=160.",
+                "description": "Attach preview to this look_at_canvas or draft_shots shot.\nmaxLength=160.",
+                "pattern": "\\S",
                 "type": "string"
               }
             },
@@ -2333,278 +2094,770 @@
       ],
       "promptSnippet": "Apply one edit at the read revision.",
       "publishedJsonSchema": {
+        "$defs": {
+          "d0": {
+            "additionalProperties": false,
+            "description": "Text center",
+            "properties": {
+              "x": {
+                "description": "Center from left, fraction of width.",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              "y": {
+                "description": "Center from top, fraction of height.",
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y"
+            ],
+            "type": "object"
+          },
+          "d1": {
+            "description": "Targets",
+            "items": {
+              "pattern": "\\S",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
         "additionalProperties": false,
         "properties": {
           "baseRevision": {
-            "description": "The revision returned by read_timeline; the edit applies only if it is still current.\nminLength=1.\nmaxLength=64.",
+            "description": "Current revision from read_timeline.\nmaxLength=64.",
+            "pattern": "\\S",
             "type": "string"
           },
           "operations": {
+            "description": "Ordered edits",
             "items": {
-              "additionalProperties": false,
-              "properties": {
-                "action": {
-                  "description": "[for transition, text] Required.",
-                  "enum": [
-                    "set",
-                    "remove",
-                    "add",
-                    "edit",
-                    "style",
-                    "time",
-                    "layout"
-                  ],
-                  "type": "string"
-                },
-                "atFrame": {
-                  "description": "[for split] Required.",
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "audio": {
+              "anyOf": [
+                {
                   "additionalProperties": false,
-                  "description": "[for clip-audio] Required.",
                   "properties": {
-                    "fadeInFrames": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
                     },
-                    "fadeOutFrames": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "gainDb": {
-                      "type": "number"
-                    },
-                    "muted": {
-                      "type": "boolean"
-                    }
-                  },
-                  "type": "object"
-                },
-                "clipId": {
-                  "description": "[for move, remove, split, trim, source-window, text, clip-audio, clip-framing] Required for move, split, trim, source-window, clip-audio, clip-framing.\nminLength=1.",
-                  "type": "string"
-                },
-                "clipIds": {
-                  "description": "[for remove]",
-                  "items": {
-                    "description": "minLength=1.",
-                    "type": "string"
-                  },
-                  "minItems": 1,
-                  "type": "array"
-                },
-                "deltaFrame": {
-                  "description": "[for trim, ripple] Required.",
-                  "maximum": 9007199254740991,
-                  "minimum": -9007199254740991,
-                  "type": "integer"
-                },
-                "durationFrames": {
-                  "description": "[for transition]",
-                  "exclusiveMinimum": 0,
-                  "maximum": 9007199254740991,
-                  "minimum": -9007199254740991,
-                  "type": "integer"
-                },
-                "edge": {
-                  "description": "[for trim] Required.",
-                  "enum": [
-                    "left",
-                    "right"
-                  ],
-                  "type": "string"
-                },
-                "endFrame": {
-                  "description": "[for text]",
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "fontFamily": {
-                  "description": "[for text]",
-                  "enum": [
-                    "default",
-                    "songti",
-                    "kaiti",
-                    "yuanti",
-                    "serif-en"
-                  ],
-                  "type": "string"
-                },
-                "framing": {
-                  "additionalProperties": false,
-                  "description": "[for clip-framing] Required.",
-                  "properties": {
-                    "fit": {
-                      "description": "Contain the whole image or cover the frame.",
+                    "kind": {
+                      "description": "Edit",
                       "enum": [
-                        "contain",
-                        "cover"
+                        "move"
                       ],
                       "type": "string"
                     },
-                    "offsetX": {
-                      "description": "Frame widths right of center.",
-                      "type": "number"
+                    "startFrame": {
+                      "description": "First frame",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
                     },
-                    "offsetY": {
-                      "description": "Frame heights below center.",
-                      "type": "number"
-                    },
-                    "scale": {
-                      "description": "Zoom relative to fit.",
-                      "maximum": 4,
-                      "minimum": 0.25,
-                      "type": "number"
+                    "targetTrackId": {
+                      "description": "Destination",
+                      "pattern": "\\S",
+                      "type": "string"
                     }
                   },
+                  "required": [
+                    "kind",
+                    "clipId",
+                    "startFrame"
+                  ],
                   "type": "object"
                 },
-                "fromClipId": {
-                  "description": "[for transition] Required.\nminLength=1.",
-                  "type": "string"
-                },
-                "fromFrame": {
-                  "description": "[for ripple] Required.",
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "id": {
-                  "description": "[for text]\nminLength=1.",
-                  "type": "string"
-                },
-                "includeText": {
-                  "description": "[for ripple]",
-                  "type": "boolean"
-                },
-                "kind": {
-                  "description": "Action; field annotations identify applicable values.",
-                  "enum": [
-                    "move",
-                    "remove",
-                    "split",
-                    "trim",
-                    "source-window",
-                    "ripple",
-                    "transition",
-                    "text",
-                    "clip-audio",
-                    "clip-framing"
-                  ],
-                  "type": "string"
-                },
-                "position": {
+                {
                   "additionalProperties": false,
-                  "description": "[for text]",
                   "properties": {
-                    "x": {
-                      "description": "Center from left, fraction of width.",
-                      "maximum": 1,
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "clipIds": {
+                      "$ref": "#/$defs/d1"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "remove"
+                      ],
+                      "type": "string"
+                    },
+                    "ripple": {
+                      "description": "Close gap",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipId"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "clipIds": {
+                      "$ref": "#/$defs/d1"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "remove"
+                      ],
+                      "type": "string"
+                    },
+                    "ripple": {
+                      "description": "Close gap",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipIds"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "atFrame": {
+                      "description": "Cut point",
+                      "maximum": 9007199254740991,
                       "minimum": 0,
+                      "type": "integer"
+                    },
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "split"
+                      ],
+                      "type": "string"
+                    },
+                    "rightClipId": {
+                      "description": "New segment",
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipId",
+                    "atFrame"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "deltaFrame": {
+                      "description": "Signed shift",
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "edge": {
+                      "description": "Trim side",
+                      "enum": [
+                        "left",
+                        "right"
+                      ],
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "trim"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipId",
+                    "edge",
+                    "deltaFrame"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "source-window"
+                      ],
+                      "type": "string"
+                    },
+                    "sourceEndFrame": {
+                      "description": "Source out",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "sourceStartFrame": {
+                      "description": "Source in",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipId",
+                    "sourceStartFrame",
+                    "sourceEndFrame"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "deltaFrame": {
+                      "description": "Signed shift",
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "fromFrame": {
+                      "description": "Shift from",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "includeText": {
+                      "description": "Shift text too",
+                      "type": "boolean"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "ripple"
+                      ],
+                      "type": "string"
+                    },
+                    "trackId": {
+                      "description": "Limit to track",
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "fromFrame",
+                    "deltaFrame"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "Mode",
+                      "enum": [
+                        "set"
+                      ],
+                      "type": "string"
+                    },
+                    "durationFrames": {
+                      "description": "Length",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "fromClipId": {
+                      "description": "Outgoing",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "transition"
+                      ],
+                      "type": "string"
+                    },
+                    "toClipId": {
+                      "description": "Incoming",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "type": {
+                      "description": "Effect",
+                      "enum": [
+                        "cut",
+                        "dissolve",
+                        "fade",
+                        "match_cut",
+                        "whip_pan"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "fromClipId",
+                    "toClipId",
+                    "action",
+                    "type"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "Mode",
+                      "enum": [
+                        "remove"
+                      ],
+                      "type": "string"
+                    },
+                    "fromClipId": {
+                      "description": "Outgoing",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "transition"
+                      ],
+                      "type": "string"
+                    },
+                    "toClipId": {
+                      "description": "Incoming",
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "fromClipId",
+                    "toClipId",
+                    "action"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "Mode",
+                      "enum": [
+                        "add"
+                      ],
+                      "type": "string"
+                    },
+                    "endFrame": {
+                      "description": "End frame",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "fontFamily": {
+                      "description": "Typeface",
+                      "enum": [
+                        "default",
+                        "songti",
+                        "kaiti",
+                        "yuanti",
+                        "serif-en"
+                      ],
+                      "type": "string"
+                    },
+                    "id": {
+                      "description": "New clip",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "text"
+                      ],
+                      "type": "string"
+                    },
+                    "position": {
+                      "$ref": "#/$defs/d0"
+                    },
+                    "scale": {
+                      "description": "Text zoom",
+                      "maximum": 5,
+                      "minimum": 0.2,
                       "type": "number"
                     },
-                    "y": {
-                      "description": "Center from top, fraction of height.",
-                      "maximum": 1,
+                    "sourceNodeId": {
+                      "description": "Canvas source",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "startFrame": {
+                      "description": "First frame",
+                      "maximum": 9007199254740991,
                       "minimum": 0,
+                      "type": "integer"
+                    },
+                    "style": {
+                      "description": "Preset",
+                      "enum": [
+                        "caption",
+                        "title"
+                      ],
+                      "type": "string"
+                    },
+                    "text": {
+                      "description": "Display text",
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "action",
+                    "id",
+                    "text",
+                    "style",
+                    "startFrame",
+                    "endFrame"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "Mode",
+                      "enum": [
+                        "edit"
+                      ],
+                      "type": "string"
+                    },
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "text"
+                      ],
+                      "type": "string"
+                    },
+                    "text": {
+                      "description": "Display text",
+                      "pattern": "\\S",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipId",
+                    "action",
+                    "text"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "Mode",
+                      "enum": [
+                        "style"
+                      ],
+                      "type": "string"
+                    },
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "text"
+                      ],
+                      "type": "string"
+                    },
+                    "style": {
+                      "description": "Preset",
+                      "enum": [
+                        "caption",
+                        "title"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipId",
+                    "action",
+                    "style"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "Mode",
+                      "enum": [
+                        "time"
+                      ],
+                      "type": "string"
+                    },
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "endFrame": {
+                      "description": "End frame",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "text"
+                      ],
+                      "type": "string"
+                    },
+                    "startFrame": {
+                      "description": "First frame",
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipId",
+                    "action",
+                    "startFrame",
+                    "endFrame"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "Mode",
+                      "enum": [
+                        "layout"
+                      ],
+                      "type": "string"
+                    },
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "fontFamily": {
+                      "description": "Typeface",
+                      "enum": [
+                        "default",
+                        "songti",
+                        "kaiti",
+                        "yuanti",
+                        "serif-en"
+                      ],
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "text"
+                      ],
+                      "type": "string"
+                    },
+                    "position": {
+                      "$ref": "#/$defs/d0"
+                    },
+                    "scale": {
+                      "description": "Text zoom",
+                      "maximum": 5,
+                      "minimum": 0.2,
                       "type": "number"
                     }
                   },
                   "required": [
-                    "x",
-                    "y"
+                    "kind",
+                    "clipId",
+                    "action"
                   ],
                   "type": "object"
                 },
-                "rightClipId": {
-                  "description": "[for split]\nminLength=1.",
-                  "type": "string"
-                },
-                "ripple": {
-                  "description": "[for remove]",
-                  "type": "boolean"
-                },
-                "scale": {
-                  "description": "[for text]",
-                  "maximum": 5,
-                  "minimum": 0.2,
-                  "type": "number"
-                },
-                "sourceEndFrame": {
-                  "description": "[for source-window] Required.",
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "sourceNodeId": {
-                  "description": "[for text]\nminLength=1.",
-                  "type": "string"
-                },
-                "sourceStartFrame": {
-                  "description": "[for source-window] Required.",
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "startFrame": {
-                  "description": "[for move, text] Required for move.",
-                  "maximum": 9007199254740991,
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "style": {
-                  "description": "[for text]",
-                  "enum": [
-                    "caption",
-                    "title"
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "action": {
+                      "description": "Mode",
+                      "enum": [
+                        "remove"
+                      ],
+                      "type": "string"
+                    },
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "text"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipId",
+                    "action"
                   ],
-                  "type": "string"
+                  "type": "object"
                 },
-                "targetTrackId": {
-                  "description": "[for move]\nminLength=1.",
-                  "type": "string"
-                },
-                "text": {
-                  "description": "[for text]\nminLength=1.",
-                  "type": "string"
-                },
-                "toClipId": {
-                  "description": "[for transition] Required.\nminLength=1.",
-                  "type": "string"
-                },
-                "trackId": {
-                  "description": "[for ripple]\nminLength=1.",
-                  "type": "string"
-                },
-                "type": {
-                  "description": "[for transition]",
-                  "enum": [
-                    "cut",
-                    "dissolve",
-                    "fade",
-                    "match_cut",
-                    "whip_pan"
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "audio": {
+                      "additionalProperties": false,
+                      "description": "Mix patch",
+                      "properties": {
+                        "fadeInFrames": {
+                          "description": "Fade in",
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "fadeOutFrames": {
+                          "description": "Fade out",
+                          "maximum": 9007199254740991,
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "gainDb": {
+                          "description": "Gain in dB",
+                          "type": "number"
+                        },
+                        "muted": {
+                          "description": "Silence",
+                          "type": "boolean"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "clip-audio"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipId",
+                    "audio"
                   ],
-                  "type": "string"
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "clipId": {
+                      "description": "Target",
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "framing": {
+                      "additionalProperties": false,
+                      "description": "View patch",
+                      "properties": {
+                        "fit": {
+                          "description": "Contain the whole image or cover the frame.",
+                          "enum": [
+                            "contain",
+                            "cover"
+                          ],
+                          "type": "string"
+                        },
+                        "offsetX": {
+                          "description": "Frame widths right of center.",
+                          "type": "number"
+                        },
+                        "offsetY": {
+                          "description": "Frame heights below center.",
+                          "type": "number"
+                        },
+                        "scale": {
+                          "description": "Zoom relative to fit.",
+                          "maximum": 4,
+                          "minimum": 0.25,
+                          "type": "number"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "kind": {
+                      "description": "Edit",
+                      "enum": [
+                        "clip-framing"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "clipId",
+                    "framing"
+                  ],
+                  "type": "object"
                 }
-              },
-              "required": [
-                "kind"
-              ],
-              "type": "object"
+              ]
             },
             "maxItems": 128,
             "minItems": 1,
             "type": "array"
           },
           "summary": {
-            "description": "minLength=1.\nmaxLength=500.",
+            "description": "maxLength=500.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -2651,11 +2904,13 @@
         "additionalProperties": false,
         "properties": {
           "changeId": {
-            "description": "The changeId returned by the reversible write you are reverting.\nminLength=1.\nmaxLength=200.",
+            "description": "The changeId returned by the reversible write you are reverting.\nmaxLength=200.",
+            "pattern": "\\S",
             "type": "string"
           },
           "expectedRevision": {
-            "description": "Current timeline revision from read_timeline.\nminLength=1.\nmaxLength=64.",
+            "description": "Current timeline revision from read_timeline.\nmaxLength=64.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -2701,7 +2956,8 @@
         "properties": {
           "nodeIds": {
             "items": {
-              "description": "minLength=1.\nmaxLength=512.",
+              "description": "maxLength=512.",
+              "pattern": "\\S",
               "type": "string"
             },
             "maxItems": 24,
@@ -2765,11 +3021,13 @@
             "type": "string"
           },
           "expectedRevision": {
-            "description": "The timeline revision from read_timeline.\nminLength=1.\nmaxLength=64.",
+            "description": "The timeline revision from read_timeline.\nmaxLength=64.",
+            "pattern": "\\S",
             "type": "string"
           },
           "outputName": {
-            "description": "File name without extension.\nminLength=1.\nmaxLength=120.",
+            "description": "File name without extension.\nmaxLength=120.",
+            "pattern": "\\S",
             "type": "string"
           },
           "quality": {
@@ -2841,7 +3099,8 @@
             "type": "string"
           },
           "jobId": {
-            "description": "The job to cancel.\nminLength=1.\nmaxLength=160.",
+            "description": "The job to cancel.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -2890,7 +3149,8 @@
             "type": "string"
           },
           "skillMarkdown": {
-            "description": "The complete SKILL.md content, frontmatter included.\nminLength=1.\nmaxLength=1048576.",
+            "description": "The complete SKILL.md content, frontmatter included.\nmaxLength=1048576.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -2933,7 +3193,8 @@
         "additionalProperties": false,
         "properties": {
           "provider": {
-            "description": "Provider name hint, e.g. DeepSeek or Anthropic.\nminLength=1.\nmaxLength=80.",
+            "description": "Optional provider name.\nmaxLength=80.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -3037,7 +3298,8 @@
                   "type": "boolean"
                 },
                 "note": {
-                  "description": "Optional: why you ask. Not a second question.\nminLength=1.",
+                  "description": "Optional: why you ask. Not a second question.",
+                  "pattern": "\\S",
                   "type": "string"
                 },
                 "options": {
@@ -3046,15 +3308,18 @@
                     "additionalProperties": false,
                     "properties": {
                       "description": {
-                        "description": "One short line on what picking means; omit rather than restate the label.\nminLength=1.",
+                        "description": "One short line on what picking means; omit rather than restate the label.",
+                        "pattern": "\\S",
                         "type": "string"
                       },
                       "id": {
-                        "description": "Your id for this option, echoed back on pick. Omit and Nomi numbers them.\nminLength=1.",
+                        "description": "Your id for this option, echoed back on pick. Omit and Nomi numbers them.",
+                        "pattern": "\\S",
                         "type": "string"
                       },
                       "label": {
-                        "description": "Chip text. Picking it sends exactly these words back.\nminLength=1.",
+                        "description": "Chip text. Picking it sends exactly these words back.",
+                        "pattern": "\\S",
                         "type": "string"
                       },
                       "recommended": {
@@ -3070,7 +3335,8 @@
                   "type": "array"
                 },
                 "question": {
-                  "description": "One sentence in the user's language, answerable on its own.\nminLength=1.",
+                  "description": "One sentence in the user's language, answerable on its own.",
+                  "pattern": "\\S",
                   "type": "string"
                 }
               },
@@ -3139,7 +3405,8 @@
             "type": "string"
           },
           "name": {
-            "description": "Required for new providers. Names the declared connection.\nminLength=1.\nmaxLength=240.",
+            "description": "Required for new providers. Names the declared connection.\nmaxLength=240.",
+            "pattern": "\\S",
             "type": "string"
           },
           "proxyEnabled": {
@@ -3151,11 +3418,13 @@
             "type": "boolean"
           },
           "suggestedBaseUrl": {
-            "description": "Prefill only. The user binds the key to this URL by saving in Nomi.\nminLength=1.\nmaxLength=2000.",
+            "description": "Prefill only. The user binds the key to this URL by saving in Nomi.\nmaxLength=2000.",
+            "pattern": "\\S",
             "type": "string"
           },
           "vendorKey": {
-            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
+            "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -3204,11 +3473,13 @@
             "type": "string"
           },
           "name": {
-            "description": "Required for new providers. Names the declared connection.\nminLength=1.\nmaxLength=240.",
+            "description": "Required for new providers. Names the declared connection.\nmaxLength=240.",
+            "pattern": "\\S",
             "type": "string"
           },
           "vendorKey": {
-            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
+            "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -3255,11 +3526,13 @@
         "additionalProperties": false,
         "properties": {
           "apiKey": {
-            "description": "Only the exact key offered by the user for this purpose. Never ask for it, echo it or save it to a file.\nminLength=1.\nmaxLength=4096.",
+            "description": "Only the exact key offered by the user for this purpose. Never ask for it, echo it or save it to a file.\nmaxLength=4096.",
+            "pattern": "[\\s\\S]",
             "type": "string"
           },
           "vendorKey": {
-            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
+            "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -3311,7 +3584,8 @@
           "modelKeys": {
             "description": "Exact model ids from nomi_read target=models.",
             "items": {
-              "description": "minLength=1.\nmaxLength=160.",
+              "description": "maxLength=160.",
+              "pattern": "\\S",
               "type": "string"
             },
             "maxItems": 200,
@@ -3319,7 +3593,8 @@
             "type": "array"
           },
           "vendorKey": {
-            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
+            "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           },
           "visible": {
@@ -3369,7 +3644,8 @@
         "additionalProperties": false,
         "properties": {
           "setupId": {
-            "description": "From connect_provider. Check via nomi_read target=setup.\nminLength=1.\nmaxLength=200.",
+            "description": "From connect_provider. Check via nomi_read target=setup.\nmaxLength=200.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -3415,11 +3691,13 @@
         "additionalProperties": false,
         "properties": {
           "modelKey": {
-            "description": "Exact ID from nomi_read target=models or your card.\nminLength=1.\nmaxLength=256.",
+            "description": "Exact ID from nomi_read target=models or your card.\nmaxLength=256.",
+            "pattern": "\\S",
             "type": "string"
           },
           "newAttemptOf": {
-            "description": "For an explicit NEW order request only, copy current attemptId from the original receipt. Nomi always confirms, even in full-auto. Omit to observe/retry. Changed parameters never reorder.\nminLength=1.\nmaxLength=160.",
+            "description": "For an explicit NEW order request only, copy current attemptId from the original receipt. Nomi always confirms, even in full-auto. Omit to observe/retry. Changed parameters never reorder.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           },
           "params": {
@@ -3434,15 +3712,18 @@
             "type": "object"
           },
           "prompt": {
-            "description": "Trial prompt. Defaults to a short neutral prompt.\nminLength=1.\nmaxLength=4000.",
+            "description": "Trial prompt. Defaults to a short neutral prompt.\nmaxLength=4000.",
+            "pattern": "\\S",
             "type": "string"
           },
           "taskKind": {
-            "description": "Declared mode, e.g. text_to_image. Defaults to the first.\nminLength=1.\nmaxLength=64.",
+            "description": "Declared mode, e.g. text_to_image. Defaults to the first.\nmaxLength=64.",
+            "pattern": "\\S",
             "type": "string"
           },
           "vendorKey": {
-            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
+            "description": "Copy ID from nomi_read target=models.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
@@ -3457,16 +3738,28 @@
       "aliasBoundInput": null,
       "alsoCovers": null,
       "contractId": "model.onboarding.remove",
-      "description": "Permanently delete models or a connection and its key. The user asks to remove a provider or models they no longer want. This cannot be undone and it is not how you tidy a crowded picker: use show_provider_models with visible=false to hide instead. It does not connect anything; that is connect_model_provider. vendorKey and modelKeys come from nomi_read target=models. Leave modelKeys out to delete the whole connection. ifUnchanged is the fingerprint that same read returned, so a stale plan cannot delete something else. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
+      "description": "Propose deletion in Nomi. The user wants to delete specific models or an entire connection. To tidy the picker, hide models with show_provider_models. Copy vendor to vendorKey and fingerprint to ifUnchanged from nomi_read target=models. target=\"models\" requires nonempty modelKeys and keeps the connection and key. target=\"connection\" deletes the entire connection, all models and any saved key. Nothing is deleted if Nomi is closed or the user cancels or declines. The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
       "effect": "irreversible",
       "effectGroups": null,
       "examples": [
         {
           "arguments": {
             "ifUnchanged": "models-7f3a",
-            "vendorKey": "old-relay"
+            "modelKeys": [
+              "demo"
+            ],
+            "target": "models",
+            "vendorKey": "relay"
           },
-          "when": "Delete a connection the user is done with:"
+          "when": "Keep the connection and key:"
+        },
+        {
+          "arguments": {
+            "ifUnchanged": "models-7f3a",
+            "target": "connection",
+            "vendorKey": "relay"
+          },
+          "when": "Delete the entire connection and saved key:"
         }
       ],
       "execution": {
@@ -3481,33 +3774,45 @@
         "mcp"
       ],
       "promptGuidelines": [
-        "Read first. Pass {\"vendorKey\":\"old-relay\",\"ifUnchanged\":\"returned fingerprint\"}. Omit modelKeys to remove the entire connection and key permanently. Nomi will not restore it.",
-        "No undo. Hide models to shorten the list."
+        "Use nomi_read target=models. target=models needs nonempty modelKeys. target=connection deletes all models and key.",
+        "Nomi asks in-app. No deletion if closed, cancelled or declined."
       ],
-      "promptSnippet": "Permanently delete models or a connection and its key.",
+      "promptSnippet": "Propose deletion in Nomi.",
       "publishedJsonSchema": {
         "additionalProperties": false,
         "properties": {
           "ifUnchanged": {
-            "description": "Fingerprint from nomi_read. Changes block deletion.\nminLength=1.\nmaxLength=200.",
+            "description": "[for models, connection] Required. fingerprint.\nmaxLength=200.",
+            "pattern": "\\S",
             "type": "string"
           },
           "modelKeys": {
-            "description": "Exact IDs. Omit to delete connection and saved key.",
+            "description": "[for models] Required. modelId[]",
             "items": {
-              "description": "minLength=1.\nmaxLength=160.",
+              "description": "maxLength=160.",
+              "pattern": "\\S",
               "type": "string"
             },
             "maxItems": 200,
             "minItems": 1,
             "type": "array"
           },
+          "target": {
+            "description": "Scope.",
+            "enum": [
+              "models",
+              "connection"
+            ],
+            "type": "string"
+          },
           "vendorKey": {
-            "description": "Copy ID from nomi_read target=models.\nminLength=1.\nmaxLength=160.",
+            "description": "[for models, connection] Required. vendor.\nmaxLength=160.",
+            "pattern": "\\S",
             "type": "string"
           }
         },
         "required": [
+          "target",
           "vendorKey",
           "ifUnchanged"
         ],

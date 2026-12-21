@@ -108,7 +108,6 @@ export const storyboardModelFaceSchema=z.lazy(()=>z.object(describeAuthorFields(
   keyframe:z.object(describeAuthorFields({...keyframeModelFace.shape,
     model:z.string().trim().min(1).optional().describe('Model full name from list_models')})).strict().optional(),
 })).strict());
-export type StoryboardModelFace=z.infer<typeof storyboardModelFaceSchema>;
 
 /** The explicit candidate accepted by the generation domain owner. */
 export const generationCandidateSchema = z.object({
@@ -232,14 +231,4 @@ export const generationStatusInputSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("reconcile"), operationId, outcome: z.enum(GENERATION_RECONCILE_OUTCOMES) }).strict(),
 ]);
 
-/** Host capability projection retains the canonical branches, never a parallel schema. */
-export function generationPlanSchemaForHost(host: { preview: boolean }) {
-  const [context, create, patch, , present, extend] = generationPlanInputSchema.options;
-  return host.preview ? generationPlanInputSchema : z.discriminatedUnion('operation', [context, create, patch, present, extend]);
-}
 
-export const GENERATION_CREATE_EXAMPLE = {
-  operation: 'create', taskKind: 'text_to_image',
-  candidate: { candidateId: 'candidate-1', revision: 1, moduleId: 'image', providerId: 'from-context',
-    modelId: 'from-context', mode: 'from-context', prompt: '海上日出' },
-} as const;

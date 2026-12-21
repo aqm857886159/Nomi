@@ -1,0 +1,130 @@
+{
+  "modelKey": "kling-v4.5-preview",
+  "fetchedAt": "2026-12-20",
+  "modes": {
+    "t2v": {
+      "why": "文生视频不带参考",
+      "referenceKeys": {},
+      "noReference": {
+        "evidenceLevel": "mode-definition",
+        "interpretation": "Pure text intent: only prompt plus output settings, no image fields.",
+        "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+        "fetchedAt": "2026-12-20",
+        "quote": "Case 1: Text-to-Video"
+      }
+    },
+    "i2v": {
+      "referenceKeys": {
+        "first_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "First frame image URL, an alternative to `image_urls`"
+        },
+        "last_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "Last frame image URL; a first frame must also be provided"
+        }
+      },
+      "requires": [
+        {
+          "when": [
+            "last_frame_image"
+          ],
+          "anyOf": [
+            "first_frame_image"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "Last frame image URL; a first frame must also be provided"
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "image_urls"
+          ],
+          "b": [
+            "first_frame_image",
+            "last_frame_image"
+          ],
+          "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+          "fetchedAt": "2026-12-20",
+          "quote": "Cannot be used together with `image_urls`"
+        }
+      ]
+    }
+  },
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "`kling-v4.5-preview` - Kling 4.5 Preview",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "Whether to run content moderation before submitting the video task.",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "prompt",
+      "quote": "Text prompt, required for both text-to-video and image-to-video",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "duration",
+      "quote": "Range: integer from `3` to `45`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "seconds",
+      "quote": "The alias `seconds` is also accepted; if both are provided, they must be equal",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "resolution",
+      "quote": "Other values (such as `720p`, `2k`, `4k`) return 400",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "Video aspect ratio, **text-to-video only**",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "image_urls",
+      "quote": "Array of image URLs for image-to-video",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "first_frame_image",
+      "quote": "First frame image URL, an alternative to `image_urls`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "last_frame_image",
+      "quote": "Last frame image URL; a first frame must also be provided",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+      "fetchedAt": "2026-12-20"
+    },
+    {
+      "name": "image_with_roles",
+      "quote": "List of images with roles; each item contains `url` and `role`",
+      "source": "https://docs.apimart.ai/en/api-reference/videos/kling-v4.5-preview/generation",
+      "fetchedAt": "2026-12-20"
+    }
+  ]
+}

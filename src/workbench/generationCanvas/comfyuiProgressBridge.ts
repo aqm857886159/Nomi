@@ -1,6 +1,6 @@
 // ComfyUI ws 进度事件 → 画布节点（P 轨渲染层桥，镜像 reviewEventBridge 的 init-once 形态）。
 // 主进程 comfyuiProgressSocket 推 {kind: progress|preview|queue|done}；这里翻成
-// setNodeProgress（文案必经 narrate 注册表，S2 纪律）+ 预览帧写会话级瞬态 store（绝不持久化）。
+// setNodeProgress 的报数栏（文案必经 narrate 注册表，S2 纪律）+ 预览帧写会话级瞬态 store（绝不持久化）。
 import { getDesktopBridge } from '../../desktop/bridge'
 import { useGenerationCanvasStore } from './store/generationCanvasStore'
 import { useNodeLivePreviewStore } from './store/nodeLivePreviewStore'
@@ -41,29 +41,24 @@ export function initComfyuiProgressBridge(): void {
       previews.setPreview(nodeId, event.previewDataUrl)
       return
     }
-    // setNodeProgress 是整体替换：必须带回 taskId(=prompt_id)，遮罩取消按钮靠它做定向取消。
-    const taskId = (event.promptId || node.progress?.taskId || '').trim()
+    // ws 是 ComfyUI 自己报的事实：只写报数那一栏（整份替换这一栏）。轮询的心跳在另一栏，谁也盖不掉谁；
+    // 任务号与取消路径是这次运行的身份，运行器拿到回执时已经写过，这里不用再带。
     if (event.kind === 'queue') {
-      store.setNodeProgress(nodeId, {
+      store.setNodeProgress(nodeId, { report: {
         phase: 'comfyui-queued',
         narrationContext: { queueAhead: event.queueAhead },
-        ...(taskId ? { taskId } : {}),
         message: narrateProgress('comfyui-queued', { queueAhead: event.queueAhead }),
-      })
+      } })
       return
     }
     if (event.kind === 'progress') {
-      store.setNodeProgress(nodeId, {
+      const narrationContext = { currentClass: event.currentClass, startedNodes: event.startedNodes, totalNodes: event.totalNodes }
+      store.setNodeProgress(nodeId, { report: {
         phase: 'comfyui-node',
-        narrationContext: { currentClass: event.currentClass, startedNodes: event.startedNodes, totalNodes: event.totalNodes },
+        narrationContext,
         ...(typeof event.percent === 'number' ? { percent: event.percent } : {}),
-        ...(taskId ? { taskId } : {}),
-        message: narrateProgress('comfyui-node', {
-          currentClass: event.currentClass,
-          startedNodes: event.startedNodes,
-          totalNodes: event.totalNodes,
-        }),
-      })
+        message: narrateProgress('comfyui-node', narrationContext),
+      } })
     }
   })
 }

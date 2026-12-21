@@ -9,6 +9,7 @@ import { addCanvasNode, canvasResetView, canvasZoomPercent } from './_shell.mjs'
 import { screenshotSettled, waitForVisualQuiescence, proveProbe, expectAbsent } from './_assert.mjs'
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const { createWorkspaceProject } = tsxRequire('../../electron/workspace/workspaceRepository.ts', import.meta.url)
 const { GENERATION_NODE_PLUGINS } = tsxRequire('../../src/workbench/generationCanvas/nodes/registry.ts', import.meta.url)
@@ -34,11 +35,11 @@ const arg = (flag, fallback) => { const i = process.argv.indexOf(flag); return i
 const locale = arg('--locale', 'zh-CN'), scheme = arg('--scheme', 'light')
 const visualOnly = process.argv.includes('--visual-only')
 const tag = `${locale === 'en' ? 'en' : 'zh'}-${scheme}`
-const output = path.join(repoRoot, 'docs/evidence/2026-10-11-node-guidance')
+const output = walkEvidenceDir()
 const tempRoot = makeTempDir('nomi-contextual-guidance-')
 const settingsDir = path.join(tempRoot, 'settings'), projectsDir = path.join(tempRoot, 'projects')
 const projectId = 'contextual-guidance', projectRoot = path.join(projectsDir, projectId)
-fs.mkdirSync(output, { recursive: true }); fs.mkdirSync(settingsDir, { recursive: true })
+fs.mkdirSync(settingsDir, { recursive: true })
 const kinds = ['image', 'video', 'text', 'character', 'scene', 'audio', 'whiteboard', 'panorama', 'model3d', 'keyframe', 'shot', 'output', 'clip', 'director']
 const fixture = (kind, id, position = { x: 220, y: 160 }, extra = {}) => ({
   id, kind, position, title: `${kind} · ${locale === 'en' ? 'Rainy street' : '雨夜街口'}`,
@@ -63,7 +64,7 @@ const empty = id => node(id).locator('[data-node-empty-state]')
 const check = (id, detail) => { report.checks.push({ id, pass: true, detail }); console.log(`✓ ${id}: ${detail}`) }
 const shot = async name => {
   const file = path.join(output, `${name}-${tag}.png`)
-  await screenshotSettled(win, { path: file }); report.screenshots.push(path.relative(repoRoot, file))
+  await screenshotSettled(win, { path: file }); report.screenshots.push(file)
 }
 async function blank() {
   const point = await findCanvasBlankPoint(win)
@@ -237,8 +238,7 @@ try {
   report.status = 'passed'
 } catch (error) {
   report.status = 'failed'; report.error = String(error.stack || error)
-  fs.mkdirSync(path.join(repoRoot, '.tmp/walk-fail'), { recursive: true })
-  await win.screenshot({ path: path.join(repoRoot, `.tmp/walk-fail/node-guidance-${tag}.png`) }).catch(() => {})
+  await win.screenshot({ path: path.join(output, `FAIL-node-guidance-${tag}.png`) }).catch(() => {})
   throw error
 } finally {
   fs.writeFileSync(path.join(output, `walk-${tag}.json`), JSON.stringify(report, null, 2) + '\n')

@@ -1,7 +1,8 @@
 import type { LaneToolPublicIssue } from "../agentLane/laneToolFailureEnvelope";
-import type { GenerationProblem } from "../generationProblem";
+import { generationProblemOf, type GenerationProblem } from "../generationProblem";
 import { MCP_READ_TOOL_NAME } from "./mcpTransportNames";
 import { redactKernel } from "../redaction/redactKernel";
+import { DOCUMENT_POSITION_UNAVAILABLE_ADVICE } from "../surfacePortBinding";
 
 export type CapabilityRecoveryAction =
   | "open-settings"
@@ -139,6 +140,18 @@ export function toolField(value: unknown): string {
   return sanitizeCapabilityErrorText(value) === value ? value : "";
 }
 
+/** Public field names and catalog values have the same limits on both transports. */
+export function safeGenerationProblem(value: unknown): GenerationProblem | undefined {
+  const problem = generationProblemOf(value);
+  if (!problem) return undefined;
+  return {
+    ...problem,
+    ...(problem.field ? { field: toolField(problem.field) || "(root)" } : {}),
+    ...(problem.nearest ? { nearest: sanitizeCapabilityErrorText(problem.nearest) } : {}),
+    ...(problem.allowed ? { allowed: problem.allowed.map(item => sanitizeCapabilityErrorText(item)).filter(Boolean) } : {}),
+  };
+}
+
 export type ToolFailureAdvice = Readonly<{ message: string; nextAction: string }>;
 
 /** The shared last step for domain decisions, thrown errors and serialized failures.
@@ -229,13 +242,13 @@ const PROJECTION_SPECS = {
   },
   document_position_unavailable: {
     external: {
-      zhLine: '要用文稿里选中的那段或光标位置，得在创作页里说；不在创作页时只能读、改整篇。',
-      enLine: 'Using selected text or the cursor position in the script only works from the creation page; elsewhere it can only read or edit the whole script.',
-      zhSteps: ['切换到创作页后重试，或直接指定整篇文稿'],
-      enSteps: ['Switch to the creation page and retry, or target the full script'],
+      zhLine: '这次请求需要的文稿选区或光标位置不可用。',
+      enLine: 'The requested script selection or cursor is unavailable.',
+      zhSteps: ['在创作页选中文字或放好光标，再发送请求。'],
+      enSteps: ['Select the text or place the cursor on the creation page, then send a new request.'],
     },
-    modelMessage: () => "The user is not on the creation page, so the script has no selection or cursor position right now (document_position_unavailable).",
-    nextAction: "Do not ask for it again. If the user means the script, call read_script without scope (whole script) or write_script with where append/replace; if \"this\" means something on the page they are on, read that page instead (look_at_canvas / read_timeline); if still unclear, ask the user.",
+    modelMessage: () => DOCUMENT_POSITION_UNAVAILABLE_ADVICE.message,
+    nextAction: DOCUMENT_POSITION_UNAVAILABLE_ADVICE.nextAction,
     recoveryAction: "feedback",
     defaultSurface: "creation",
   },

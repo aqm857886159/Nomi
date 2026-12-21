@@ -30,7 +30,7 @@ vi.mock('../../library/localProjectStore', () => ({
   }),
 }))
 vi.mock('../../api/taskApi', () => ({
-  canvasOpenRuns: vi.fn(async () => []), mintSpendGrant: vi.fn(async () => 'grant'), releaseCanvasShotRun: vi.fn(async () => undefined) }))
+  canvasOpenRuns: vi.fn(async () => []), releaseCanvasShotRun: vi.fn(async () => undefined) }))
 vi.mock('../../../desktop/bridge', () => ({
   getDesktopBridge: () => ({ projects: {
     applyCanvasNodePatch: async ({ projectId, nodeId, patch }: { projectId: string; nodeId: string; patch: Record<string, unknown> }) => {
@@ -93,7 +93,7 @@ describe('background generation keeps the project identity fixed at submission',
       target: projectA,
       executor: async (_node, context) => {
         expect(context.projectTarget).toEqual(projectA)
-        context.onProgress?.({ phase: 'generating', message: 'polling', taskId: 'task-a-1' })
+        context.onProgress?.({ taskId: 'task-a-1', heartbeat: { phase: 'generating', message: 'polling' } })
         submitted.resolve()
         return [await polling.promise]
       },
@@ -229,7 +229,7 @@ it('settles the original run when a replaced workspace rejects late progress wit
       ;(disk.get('project-a') as WorkbenchProjectRecordV1).projectGeneration = target.projectGeneration + 1
       await session.open('project-b')
       useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], selectedNodeIds: [], groups: [] })
-      context.onProgress?.({ phase: 'generating', message: 'poll', taskId: 'late-task' })
+      context.onProgress?.({ taskId: 'late-task', heartbeat: { phase: 'generating', message: 'poll' } })
       // One event-loop boundary observes Node's actual unhandledRejection event, not a timing sleep.
       await new Promise<void>(resolve => setImmediate(resolve))
       return [{ id: 'result', type: 'image', url: 'nomi-local://asset/a/result.png', createdAt: 1 }]
@@ -343,7 +343,7 @@ describe('节点落可找回：渲染层不再等这一笔，交给主进程观�
   it('进度和结果都不放手', async () => {
     const target = await session.open('project-a')
     const id = nodeWithTwoRuns()
-    await deliverRunOutcome(target, id, { kind: 'progress', progress: { runId: 'run-latest', percent: 1 } })
+    await deliverRunOutcome(target, id, { kind: 'progress', progress: { runId: 'run-latest', report: { percent: 1 } } })
     await deliverRunOutcome(target, id, { kind: 'result', result: { id: 'result-1', type: 'image', url: 'nomi-local://asset/project-a/out.png' } as GenerationNodeResult })
     expect(released).not.toHaveBeenCalled()
   })
@@ -380,12 +380,12 @@ it('background delivery preserves first task identity but drops transient snapsh
   persistOpenCanvasAs('project-a')
   await session.open('project-b')
   const before = JSON.stringify(disk.get('project-a'))
-  await deliverRunOutcome(target, node.id, { kind: 'progress', progress: { runId: 'idle-run', percent: 1 } })
+  await deliverRunOutcome(target, node.id, { kind: 'progress', progress: { runId: 'idle-run', report: { percent: 1 } } })
   expect(JSON.stringify(disk.get('project-a'))).toBe(before)
   await deliverRunOutcome(target, node.id, { kind: 'progress', progress: { runId: 'idle-run', taskId: 'upstream-id', taskKind: 'video' } })
   expect(diskNode('project-a', node.id)?.runs?.[0].taskId).toBe('upstream-id')
   const accepted = JSON.stringify(disk.get('project-a'))
-  for (let percent = 2; percent < 5; percent++) await deliverRunOutcome(target, node.id, { kind: 'progress', progress: { runId: 'idle-run', taskId: 'upstream-id', taskKind: 'video', percent } })
+  for (let percent = 2; percent < 5; percent++) await deliverRunOutcome(target, node.id, { kind: 'progress', progress: { runId: 'idle-run', taskId: 'upstream-id', taskKind: 'video', report: { percent } } })
   expect(JSON.stringify(disk.get('project-a'))).toBe(accepted)
   await deliverRunOutcome(target, node.id, { kind: 'status', status: 'error', error: 'failed' })
   expect(diskNode('project-a', node.id)?.status).toBe('error')

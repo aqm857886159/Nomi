@@ -21,6 +21,7 @@ import { hasProductionShotCorner } from '../../generationCanvas/nodes/production
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
 import { formatSeconds, readDurationSeconds } from '../../generation/list/generationListMediaFacts'
 import { ASPECT_RATIO_META_KEYS, readAspectRatioGeometry } from '../../../../electron/shared/aspectRatioValue'
+import { progressViewOf } from '../../generationCanvas/model/progressView'
 
 export type NodePointerFace =
   | Readonly<{ kind: 'removed' }>
@@ -33,8 +34,6 @@ export type NodePointerFace =
   | Readonly<{ kind: 'production'; state: ProductionShotState }>
   | Readonly<{ kind: 'stopped'; state: Extract<ProductionShotState, { phase: 'stopped' }> }>
   | Readonly<{ kind: 'empty' }>
-
-export type NodePointerFaceKind = NodePointerFace['kind']
 
 export function nodePointerFace(input: Readonly<{
   node: GenerationCanvasNode | undefined
@@ -53,7 +52,7 @@ export function nodePointerFace(input: Readonly<{
 }>): NodePointerFace {
   const { node, removed = false, canvasReady, feedback, productionState, hostFailure } = input
   if (!node || !canvasReady) return removed ? { kind: 'removed' } : { kind: 'unavailable' }
-  if (node.meta?.uploadStatus === 'uploading' || isLocalProcessingProgressPhase(node.progress?.phase)) return { kind: 'processing' }
+  if (node.meta?.uploadStatus === 'uploading' || isLocalProcessingProgressPhase(progressViewOf(node)?.phase)) return { kind: 'processing' }
   if (feedback?.active) return { kind: 'generating', feedback }
   if (feedback?.phase === 'failed') return { kind: 'failed', feedback }
   if (hostFailure) return { kind: 'failed', feedback: { phase: 'failed', message: hostFailure, late: false, active: false, previewLabel: '' } }

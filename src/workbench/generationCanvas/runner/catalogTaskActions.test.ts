@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '../../../i18n'
+import { classifyGenerationError } from '../../observability/classifyError'
 import {
   buildCatalogTaskRequest,
+  normalizeCatalogTaskResults,
+  runCatalogGenerationTask,
+} from './catalogTaskActions'
+import {
   isRateLimitedPollError,
   isSlowLaneBackend,
   nextPollDelayMs,
-  normalizeCatalogTaskResults,
   resolvePollBudget,
   resolvePollIntervalMs,
-  runCatalogGenerationTask,
-} from './catalogTaskActions'
+} from './catalogTaskPolling'
 import { resolveGenerationReferences } from './generationReferenceResolver'
 import { resolveTaskKind } from './catalogTaskResolve'
 import { GENERATION_NODE_KINDS, getGenerationNodeExecutionKind } from '../model/generationNodeKinds'
@@ -39,6 +43,32 @@ function generatedVideoNode(): GenerationCanvasNode {
 function chatResult(raw: unknown, status: TaskResultDto['status'] = 'succeeded'): TaskResultDto {
   return { id: 'task-1', kind: 'chat', status, assets: [], raw }
 }
+
+describe('buildCatalogTaskRequest — local validation errors', () => {
+  it.each(['en', 'zh-CN'])('reports the failed prerequisite in %s and accepts a valid prompt', async (locale) => {
+    const previous = i18n.language
+    await i18n.changeLanguage(locale)
+    try {
+      const node = { ...imageNode(), meta: { modelVendor: 'kie', modelKey: 'sd' } }
+      const cases = [
+        [() => buildCatalogTaskRequest(node, { sampleFinal: { draftTaskId: 'draft', resolution: '1080p' } }), 'generationCommon.runner.sampleModelUnknown'],
+        [() => buildCatalogTaskRequest(imageNode()), 'generationCommon.runner.vendorRequired'],
+        [() => buildCatalogTaskRequest({ ...node, meta: { modelVendor: 'kie' } }), 'generationCommon.runner.modelRequired'],
+        [() => buildCatalogTaskRequest(node), 'generationCommon.runner.promptRequired'],
+      ] as const
+      for (const [build, key] of cases) {
+        const message = i18n.t(key)
+        expect(build).toThrow(message)
+        expect(message).not.toBe(key)
+        expect(/\p{Script=Han}/u.test(message)).toBe(locale === 'zh-CN')
+        expect(classifyGenerationError(message).reason).toBe(message)
+      }
+      expect(buildCatalogTaskRequest({ ...node, prompt: 'a crane' }).request.prompt).toBe('a crane')
+    } finally {
+      await i18n.changeLanguage(previous)
+    }
+  })
+})
 
 describe('normalizeCatalogTaskResults — C5 text branch', () => {
   it('extracts OpenAI choices[0].message.content', () => {
@@ -604,7 +634,7 @@ describe('runCatalogGenerationTask — 轮询硬超时抛 RecoverableTimeoutErro
       fetchTaskResult: async () => ({ vendor: 'asyncv', result: { id: 'up-task-9', kind: 'text_to_video' as const, status: 'queued' as const, assets: [], raw: {} } }),
       pollIntervalMs: 1,
       pollTimeoutMs: 4,
-      onProgress: (p) => { if (p.phase) phases.push(p.phase) },
+      onProgress: (p) => { if (p.heartbeat) phases.push(p.heartbeat.phase) },
     }).catch((e) => e)
     await vi.advanceTimersByTimeAsync(6)
     const error = await pending

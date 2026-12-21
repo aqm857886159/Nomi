@@ -5,16 +5,17 @@
 // 额度闸：不显式 APIMART_E2E=1 / APIMART_API_KEY 就 SKIP。
 // 用法：pnpm run build && APIMART_E2E=1 node tests/ux/staging-reference.e2e.mjs
 import { launchNomiApp } from "./_launchApp.mjs";
+import { paidProviderKey } from "./_paidProviderKey.mjs";
 import { runAgentProbe } from "./_agentProbe.mjs";
 
 
-if (!process.env.APIMART_E2E && !process.env.APIMART_API_KEY) {
+if (!process.env.APIMART_E2E && !paidProviderKey("APIMART_API_KEY")) {
   console.log("SKIP staging-reference.e2e: 会花文本额度。APIMART_E2E=1 node tests/ux/staging-reference.e2e.mjs 才跑。");
   process.exit(0);
 }
 
 const MODEL_KEY = process.env.APIMART_TEXT_MODEL || "deepseek-v4-pro";
-const ENV_KEY = process.env.APIMART_API_KEY;
+const ENV_KEY = paidProviderKey("APIMART_API_KEY");
 const PROMPT =
   "帮我把这个镜头落到画布上：男主角单膝跪地向女主角求婚，女主角站在他正前方，用低机位仰拍的中景。请用合适的工具，把这两个人的站位、动作和机位锁定好，别让生成时人物关系跑偏。";
 

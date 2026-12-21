@@ -9,10 +9,6 @@ import { fileURLToPath } from 'node:url'
 import { makeIsolatedDirs, spawnMcpStdioClient, parseToolResult } from './_mcpJourney.mjs'
 import { measureMcpToolsListPayload, measureMcpToolsListPayloadByLocale } from '../../scripts/mcp-payload.mjs'
 
-// 面收敛（surface-16-collapse）：拉分支时存在的 42 个 API 镜像塌成 15 个按对象归并的工具。nomi_intake_brief 从
-// MCP 目录移除（无外部 MCP 消费者，内部 capability 保留）。并线 main 后 **+4 个 M2 语义编辑工具**
-// （nomi_timeline_read/edit · nomi_export_job · nomi_media_query，main #16290f6e 收敛后新增的独立对象，原样保留、
-// 未并入 nomi_read/collapse，续裁见 PR body）→ 面数与 payload 不再手抄：随源码目录与棘轮 json 派生（ratchet 只减不增仍由 check:mcp-payload 守）。
 // 三个锚全部派生自真相源（手抄版三次被有意扩容撞红：#337 波、#360 slice-3；教训见
 // docs/fixes/2026-09-02-stale-hand-copied-surface-baseline.root-cause.json）：
 // 名单 ← 源码目录 MCP_TOOL_NAMES；只读表 ← catalog annotations.readOnlyHint；载荷 ← 棘轮 json（check:mcp-payload 单一真相）。
@@ -23,9 +19,10 @@ const { MCP_TOOL_RESOLVER } = tsxRequire('../../electron/capabilityCore/mcpToolC
 // C5 的 stderr 锚也派生自真相源：这条诊断的事件名由两条启动路（Electron stdio server /
 // 裸 Node launcher）共用一个常量，手抄一句散文的结局是改了代码这里静默漂成假绿。
 const { MCP_TRANSPORT_ERROR_EVENT } = tsxRequire('../../electron/capabilityCore/mcpStdioDiagnostics.ts', import.meta.url)
-const { SUPPORTED_PROTOCOL_VERSIONS } = tsxRequire('../../electron/capabilityCore/mcpProtocol.ts', import.meta.url)
+const { SUPPORTED_PROTOCOL_VERSIONS } = tsxRequire('../../electron/capabilityCore/mcpPassiveDiscovery.ts', import.meta.url)
 const { LANE_MODEL_TOOL_CATALOG, LANE_DEFERRED_TOOL_CATALOG } = tsxRequire('../../electron/agentLane/laneToolCatalog.ts', import.meta.url)
 const { toPublishedJsonSchema } = tsxRequire('../../electron/shared/agentCapabilities/modelVisibleJsonSchema.ts', import.meta.url)
+const { transportSchemaFromZod } = tsxRequire('../../electron/capabilityCore/mcpTransportSchemaFromZod.ts', import.meta.url)
 const LANE_TOOLS = [...LANE_MODEL_TOOL_CATALOG, ...LANE_DEFERRED_TOOL_CATALOG]
 const TOOL_NAMES = [...MCP_TOOL_NAMES]
 const READ_ONLY_TOOL_NAMES = MCP_TOOL_RESOLVER.list().filter((tool) => tool.annotations?.readOnlyHint === true).map((tool) => tool.name)
@@ -85,12 +82,12 @@ async function main() {
     const names = tools.map((tool) => tool.name)
     check(names.length === TOOL_NAMES.length && JSON.stringify(names) === JSON.stringify(TOOL_NAMES), `C2 tools/list matches the ${TOOL_NAMES.length}-tool declared catalog`)
     check(tools.every((tool) => typeof tool.title === 'string' && tool.title.length > 0), 'C2 every MCP tool carries a human title')
-    // 内部面是 `edit_timeline(revision, …)`；对外 `plan` 字段的 owner 是契约上的 `timelineEditPlanModelSchema`（同一份）。
+    // 内部面是 `edit_timeline(revision, …)`；对外 `plan` 与它同源于契约上的 `timelineEditPlanModelSchema`（经 `transportSchemaFromZod` 机械派生扁平传输视角）。
     const { timelineEditPlanModelSchema } = tsxRequire('../../electron/shared/agentCapabilities/timelineRead.ts', import.meta.url)
-    const { $schema: _dialect, ...planSchema } = toPublishedJsonSchema(timelineEditPlanModelSchema)
+    const planSchema = transportSchemaFromZod(timelineEditPlanModelSchema, { label: 'timelinePlan' })
     assert.deepEqual(tools.find(tool => tool.name === 'nomi_timeline_edit').inputSchema.properties.plan,
       { ...planSchema, description: '[for preview, apply] Required.' },
-      'C51 external timeline plan is the complete lane schema, including action and bounds')
+      'C51 external timeline plan is the mechanically derived lane schema, including action and bounds')
     check(true, 'C51 timeline write schema is projected from the lane catalog')
     // Run 家族不上模型面（设计正本 §5.3）：对外 brief 字段的 owner 是 productionRunDescriptors 那份 schema。
     const { productionRunToolDescriptors } = tsxRequire('../../electron/shared/agentCapabilities/productionRunDescriptors.ts', import.meta.url)

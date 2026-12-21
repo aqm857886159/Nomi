@@ -36,9 +36,9 @@ export type CrowdSpec = {
 
 export const CROWD_MAX_PER_AXIS = 10
 
-export type SpatialPatch = { position?: Vec3; rotation?: Vec3; scale?: Vec3 }
+type SpatialPatch = { position?: Vec3; rotation?: Vec3; scale?: Vec3 }
 
-export type SpatialWriteResult = { layer: EditLayer; applied: boolean; keyframeId?: string; trajectoryUpdated: boolean }
+type SpatialWriteResult = { layer: EditLayer; applied: boolean; keyframeId?: string; trajectoryUpdated: boolean }
 
 export type DirectorEntityActions = {
   addObject: (object: Omit<DirectorObject, 'id'> & { id?: string }) => string

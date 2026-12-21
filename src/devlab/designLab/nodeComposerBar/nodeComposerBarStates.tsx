@@ -6,6 +6,7 @@ import { COMPOSER_MODE_BAR_STATES } from './states/03-mode-bar'
 import { COMPOSER_MODEL_MENU_STATES } from './states/04-model-menu'
 import { COMPOSER_PARAMS_STATES } from './states/05-composer-params'
 import { COMPOSER_SEND_COST_STATES } from './states/06-send-cost'
+import { COMPOSER_BAR_WRAP_STATES } from './states/07-bar-wrap'
 import type { LabState } from '../labScreen'
 
-export const NODE_COMPOSER_BAR_STATES: readonly LabState[] = [...COMPOSER_BAR_STATES, ...COMPOSER_B3_STATES, ...COMPOSER_MODE_BAR_STATES, ...COMPOSER_MODEL_MENU_STATES, ...COMPOSER_PARAMS_STATES, ...COMPOSER_SEND_COST_STATES]
+export const NODE_COMPOSER_BAR_STATES: readonly LabState[] = [...COMPOSER_BAR_STATES, ...COMPOSER_B3_STATES, ...COMPOSER_MODE_BAR_STATES, ...COMPOSER_MODEL_MENU_STATES, ...COMPOSER_PARAMS_STATES, ...COMPOSER_SEND_COST_STATES, ...COMPOSER_BAR_WRAP_STATES]

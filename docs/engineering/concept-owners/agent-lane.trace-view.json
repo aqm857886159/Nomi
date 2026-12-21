@@ -12,6 +12,14 @@
   },
   "write_api": [
     {
+      "path": "electron/agentLane/laneTraceRecorder.mts",
+      "symbol": "noteToolFailure"
+    },
+    {
+      "path": "electron/agentLane/lanePhaseTiming.mts",
+      "symbol": "validateLaneTimingCompleteness"
+    },
+    {
       "path": "electron/agentLane/laneTrace.mts",
       "symbol": "deriveLaneTrace"
     },

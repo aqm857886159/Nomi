@@ -12,10 +12,10 @@ import { stationTimeout } from './_station-budget.mjs'
 import { clickOrFail, screenshotSettled } from './_assert.mjs'
 import { closeSettings, ensureAgentPanelOpen, newProjectEntry, openSettings } from './_shell.mjs'
 import { uiTextWith } from './full-walk/invariants.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const tempRoot = makeTempDir('nomi-mcp-workbuddy-walk-')
-const shotsDir = assertOutsideRepo(makeTempDir('nomi-mcp-workbuddy-evidence-'))
+const shotsDir = walkEvidenceDir()
 process.env.EVIDENCE_DIR = shotsDir
 const testHome = path.join(tempRoot, 'home')
 fs.mkdirSync(testHome)

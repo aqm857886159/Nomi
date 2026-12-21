@@ -12,7 +12,7 @@ import { execFile, fork } from "node:child_process";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { dispatch } from "../dispatcher";
-import { setRendererTarget, CAPABILITY_APPLY_REPLY_CHANNEL } from "../rendererBridge";
+import { setRendererTarget, CAPABILITY_APPLY_READY_CHANNEL, CAPABILITY_APPLY_REPLY_CHANNEL } from "../rendererBridge";
 import { fetchTaskResult, runTask } from "../../runtime";
 import { createSubmissionIntent } from "../../productionRun/submissionIntent";
 import { SubmissionNotDispatchedError } from "../../productionRun/submissionOutbox";
@@ -20,6 +20,8 @@ import { UNCERTAIN_PRIOR_TRIAL_SPEND_INTENT } from "../../shared/contracts/model
 import { tryModel, type TryModelDeps } from "./tryModel";
 
 const ipc = vi.hoisted(() => new Map<string, (event: unknown, payload: unknown) => void>());
+// 就绪宣告的来源守卫查 BrowserWindow 登记表，这里的假窗口不在表里；守卫本身由 ipcSenderGuard.test 管。
+vi.mock("../../ipcSenderGuard", async (original) => ({ ...await original<Record<string, unknown>>(), assertTrustedFireAndForget: () => true }));
 vi.mock("electron", async (original) => ({
   ...await original<Record<string, unknown>>(),
   ipcMain: { on: (channel: string, handler: (event: unknown, payload: unknown) => void) => ipc.set(channel, handler), handle() {}, removeHandler() {} },
@@ -91,14 +93,19 @@ describe("model trial intent class matrix", () => {
     return result;
   }
   function answerCards(confirmed: boolean) {
-    setRendererTarget({ id: 42, mainFrame: { routingId: 1 }, isDestroyed: () => false,
+    const window = { id: 42, mainFrame: { routingId: 1 }, isDestroyed: () => false,
       getURL: () => "http://127.0.0.1:5273/index.html", send: (_channel: string, message: { id: number; payload: { intent?: string } }) => {
         confirmations += 1;
         cards.push(message.payload.intent ?? "");
         queueMicrotask(() => ipc.get(CAPABILITY_APPLY_REPLY_CHANNEL)?.(
           { sender: { id: 42 }, senderFrame: { routingId: 1, url: "http://127.0.0.1:5273/index.html" } },
           { id: message.id, ok: true, result: { confirmed } }));
-      } } as never);
+      } };
+    setRendererTarget(window as never);
+    // 界面挂好处理器的那一声：主进程只往宣告过就绪的文档发（rendererBridge）。
+    const announceReady = ipc.get(CAPABILITY_APPLY_READY_CHANNEL);
+    if (!announceReady) throw new Error("rendererBridge did not bind its readiness listener");
+    announceReady({ sender: window, senderFrame: { routingId: 1, url: window.getURL() } }, { ready: true });
   }
   function treeOf(target: string): Record<string, string> {
     if (!fs.existsSync(target)) return {};

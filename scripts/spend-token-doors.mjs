@@ -60,6 +60,7 @@ export const SPEND_TOKEN_DOORS = [
     why: 'ComfyUI 候选试跑沿用 local 报价。新手页的工作流试生成走这条（nomi:tasks:comfy-candidate-test），不经 nomi:tasks:run。' },
 
   // ── 渲染层经 nomi:tasks:run 的门：没有调用方带令牌，所以只有本地 ComfyUI 能真跑起来 ──
+  // 生产渲染层没有铸令牌接口，给 nomi:tasks:run 的请求不带 grantId。
   // 付费种类过不了主进程的闸：electron/tasks/taskSpend.ts 的 consumeTaskSpend 只对 ComfyUI 放行，其余走
   // assertAndConsumeQuotedSpend，没有令牌直接抛 SpendNotAuthorizedError（electron/spendGrant.ts），走不到「问人」那一步。
   { door: 'write|electron/tasks/taskIpcHandlers.ts|runTask', role: 'free-local',

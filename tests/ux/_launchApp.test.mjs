@@ -16,6 +16,8 @@ import {
   cleanupTempRoot,
   closeElectronWithin,
   descendantPids,
+  livePids,
+  waitForProcessTreeExit,
   currentCatalogVersion,
   diagnoseLaunchFailure,
   prepareIsolatedCatalog,
@@ -46,7 +48,7 @@ import {
   withIsolatedHostConfig,
 } from './_launchApp.mjs'
 import { REAL_CREDENTIAL_MARKER } from './_realProfile.mjs'
-import { MCP_CLIENT_HOST_ENV_VARS, mcpClientLocations, mcpClientPlatform, resolveMcpClientPath } from '../../electron/shared/mcpClientRegistry.ts'
+import { MCP_CLIENT_HOST_ENV_VARS, MCP_CLIENT_ISOLATION_ROOT_ENV, mcpClientLocations, mcpClientPlatform, resolveMcpClientPath } from '../../electron/shared/mcpClientRegistry.ts'
 
 /** 会起 App 的源码：tests / scripts / evals 下的 .mjs / .js（单测故意拼不合法的选项来测拒绝路径，不算入口）。按需解析成 AST。 */
 let launchSourceCache = null
@@ -86,7 +88,8 @@ describe('shared Electron temp-root lifecycle', () => {
 })
 
 const dirs = { userDataDir: '/tmp/case/user-data', settingsDir: '/tmp/case/settings', projectsDir: '/tmp/case/projects', hostConfigDir: '/tmp/case/host-config' }
-const hostVarsUnder = (root) => Object.fromEntries(MCP_CLIENT_HOST_ENV_VARS.map((name) => [name, path.join(root, name)]))
+const isolatedNames = [...MCP_CLIENT_HOST_ENV_VARS, MCP_CLIENT_ISOLATION_ROOT_ENV]
+const hostVarsUnder = (root) => Object.fromEntries(isolatedNames.map((name) => [name, path.join(root, name)]))
 
 describe('initial local storage fixture', () => {
   test('seeds missing preferences while preserving explicit values and excluding subframes', () => {
@@ -431,6 +434,21 @@ describe('buildNomiLaunchEnv', () => {
     expect(env.NOMI_E2E_ALLOW_MULTI_INSTANCE).toBe('1')
   })
 
+  // 2026-12-17：shell 里带着真供应商密钥，免费走查起的 App 不许继承（用明显的假值验：什么都不做就会原样漏进去）。
+  test('shell 继承来的供应商密钥进不了被测 App；App 自己的 NOMI_ 变量和调用方显式给的夹具值照留', () => {
+    const shell = { FAKE_PROVIDER_API_KEY: 'fake-shell-secret-1', FAKE_VENDOR_TOKEN: 'fake-shell-token-2', FAKE_SERVICE_SECRET: 'fake-3', NOMI_ASSET_RELAY_TOKEN: 'nomi-own-token', PATH: '/usr/bin' }
+    const env = buildNomiLaunchEnv({ ...dirs, baseEnv: shell })
+    expect(env.FAKE_PROVIDER_API_KEY).toBeUndefined()
+    expect(env.FAKE_VENDOR_TOKEN).toBeUndefined()
+    expect(env.FAKE_SERVICE_SECRET).toBeUndefined()
+    expect(env.NOMI_ASSET_RELAY_TOKEN).toBe('nomi-own-token')
+    expect(env.PATH).toBe('/usr/bin')
+    // 整份 shell env 展开进 extraEnv（走查里常见的 { ...process.env }）也一样剔掉。
+    expect(buildNomiLaunchEnv({ ...dirs, baseEnv: shell, extraEnv: { ...shell } }).FAKE_PROVIDER_API_KEY).toBeUndefined()
+    // 调用方显式给的、和 shell 不同的值（夹具密钥）照留。
+    expect(buildNomiLaunchEnv({ ...dirs, baseEnv: shell, extraEnv: { FAKE_PROVIDER_API_KEY: 'sk-fixture-not-real' } }).FAKE_PROVIDER_API_KEY).toBe('sk-fixture-not-real')
+  })
+
   // 跑走查的终端里 export 过 NOMI_WALK_FOREGROUND_OK=1：不钉死的话，没声明 foreground 的走查也起成前台模式，安静仪表整个失效。
   test('安静仪表的放行位只跟 foreground 声明走：继承来的、调用方传的 1 都盖不掉', () => {
     expect(buildNomiLaunchEnv({ ...dirs, baseEnv: { NOMI_WALK_FOREGROUND_OK: '1' } }).NOMI_WALK_FOREGROUND_OK).toBe('')
@@ -500,25 +518,29 @@ describe('宿主配置隔离：隔离起的 App 读写不到用户真实的 Clau
   const platform = mcpClientPlatform(process.platform)
   const realHome = '/Users/real-person'
   const developerShell = { HOME: realHome, USERPROFILE: realHome, CLAUDE_CONFIG_DIR: `${realHome}/.claude-work`, CODEX_HOME: `${realHome}/.codex-alt` }
-  const appHome = (env) => (platform === 'win32' ? env.USERPROFILE : env.HOME) || realHome
   const inside = (root, target) => { const rel = path.relative(root, target); return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel) }
-  const resolvedFor = (env) => mcpClientLocations()
-    .filter((entry) => entry.platform === platform && entry.location.hostEnv)
-    .map(({ client, location }) => ({ client, path: resolveMcpClientPath(location, { platform, env, homedir: appHome(env), join: path.join }) }))
+  // 注册表里全部客户端、全部根类型（home / appData / 宿主变量），按目标平台逐条解析（三个平台都跑：解析是纯函数）。
+  const resolvedFor = (env, target = platform) => mcpClientLocations()
+    .filter((entry) => entry.platform === target)
+    .map(({ client, location }) => ({ client, root: location.root, path: resolveMcpClientPath(location, { platform: target, env, homedir: target === 'win32' ? env.USERPROFILE || realHome : env.HOME || realHome, join: path.join }) }))
 
-  test('每个宿主位置变量都指进 hostConfigDir，带变量的宿主路径一条不剩地落在隔离目录里（开发者 shell 里继承的值被换掉）', () => {
-    const env = buildNomiLaunchEnv({ ...dirs, baseEnv: developerShell })
+  test('每个宿主位置变量与隔离根都指进 hostConfigDir，注册表里全部客户端、全部根类型的路径（三个平台）一条不剩地落在隔离目录里', () => {
+    const shell = { ...developerShell, APPDATA: `${realHome}/AppData/Roaming`, XDG_CONFIG_HOME: `${realHome}/.config` }
+    const env = buildNomiLaunchEnv({ ...dirs, baseEnv: shell })
     expect(MCP_CLIENT_HOST_ENV_VARS.length).toBeGreaterThan(0)
-    for (const name of MCP_CLIENT_HOST_ENV_VARS) expect(env[name], name).toBe(path.join(dirs.hostConfigDir, name))
-    const resolved = resolvedFor(env)
-    expect(resolved.length).toBeGreaterThan(0)
-    for (const entry of resolved) expect(inside(dirs.hostConfigDir, entry.path), `${entry.client} → ${entry.path}`).toBe(true)
+    for (const name of isolatedNames) expect(env[name], name).toBe(path.join(dirs.hostConfigDir, name))
+    for (const target of ['darwin', 'win32', 'linux']) {
+      const resolved = resolvedFor(env, target)
+      expect(resolved.length, target).toBeGreaterThan(0)
+      expect(new Set(resolved.map((entry) => entry.root)).size, `${target} 两种根都要覆盖`).toBeGreaterThanOrEqual(target === 'linux' ? 1 : 2)
+      for (const entry of resolved) expect(inside(dirs.hostConfigDir, entry.path), `${target}: ${entry.client}(${entry.root}) → ${entry.path}`).toBe(true)
+    }
   })
 
   test('调用方换了主目录（假 HOME 里摆好了 ~/.claude.json）：继承来的宿主变量一律摘掉，宿主默认位置落在假主目录下', () => {
     const fakeHome = '/tmp/case/fake-home'
     const env = buildNomiLaunchEnv({ ...dirs, baseEnv: developerShell, extraEnv: { HOME: fakeHome, USERPROFILE: fakeHome } })
-    for (const name of MCP_CLIENT_HOST_ENV_VARS) expect(Object.hasOwn(env, name), name).toBe(false)
+    for (const name of isolatedNames) expect(Object.hasOwn(env, name), name).toBe(false)
     for (const entry of resolvedFor(env)) expect(inside(fakeHome, entry.path), `${entry.client} → ${entry.path}`).toBe(true)
     expect(isolatedHostConfigLeaks(env, { baseEnv: developerShell, accountHome: realHome }).leaks).toEqual([])
   })
@@ -536,7 +558,12 @@ describe('宿主配置隔离：隔离起的 App 读写不到用户真实的 Clau
     const notIsolated = { ...developerShell, NOMI_E2E: '1' }
     const { leaks } = isolatedHostConfigLeaks(notIsolated, { baseEnv: developerShell, accountHome: realHome })
     expect(leaks.length).toBe(resolvedFor(notIsolated).length)
-    expect([...new Set(leaks.map((leak) => leak.client))].sort()).toEqual([...new Set(resolvedFor(notIsolated).map((entry) => entry.client))].sort())
+    expect([...new Set(leaks.map((leak) => leak.client))].sort()).toEqual([...new Set(mcpClientLocations().filter((entry) => entry.platform === platform).map((entry) => entry.client))].sort())
+    // 只设了宿主变量、没设隔离根（旧启动器的样子）：只认固定位置的客户端点名为漏口，并带上真实路径。
+    const hostVarsOnly = { ...developerShell, ...Object.fromEntries(MCP_CLIENT_HOST_ENV_VARS.map((name) => [name, path.join(dirs.hostConfigDir, name)])) }
+    const oldLauncher = isolatedHostConfigLeaks(hostVarsOnly, { baseEnv: developerShell, accountHome: realHome }).leaks
+    expect([...new Set(oldLauncher.map((leak) => leak.client))].sort()).toEqual(platform === 'linux' ? ['cursor', 'workbuddy'] : ['claude-desktop', 'cursor', 'workbuddy'])
+    for (const leak of oldLauncher) expect(leak.path.startsWith(realHome), `${leak.client} → ${leak.path}`).toBe(true)
     expect(() => withIsolatedHostConfig(developerShell, { hostConfigDir: dirs.hostConfigDir, baseEnv: developerShell })).not.toThrow()
   })
 
@@ -556,7 +583,7 @@ describe('宿主配置隔离：隔离起的 App 读写不到用户真实的 Clau
     const root = makeTempDir('nomi-host-config-')
     try {
       const made = prepareHostConfigDir(root)
-      expect(made).toEqual(MCP_CLIENT_HOST_ENV_VARS.map((name) => path.join(root, name)))
+      expect(made).toEqual(isolatedNames.map((name) => path.join(root, name)))
       for (const dir of made) expect(fs.statSync(dir).isDirectory()).toBe(true)
       expect(prepareHostConfigDir(root, { HOME: path.join(root, 'fake-home') })).toEqual([])
     } finally {
@@ -564,13 +591,16 @@ describe('宿主配置隔离：隔离起的 App 读写不到用户真实的 Clau
     }
   })
 
-  test('现在挡不住的（只认主目录、没有位置变量的宿主），名单钉死：要挡它得产品侧隔离实例不读真主目录（交协调拍板）', () => {
+  test('只认固定位置的宿主（Claude Desktop / Cursor / WorkBuddy）没有残留：开发者 shell 只有主目录时一条都不漏', () => {
     const env = buildNomiLaunchEnv({ ...dirs, baseEnv: { HOME: realHome, USERPROFILE: realHome } })
-    const { leaks, residual } = isolatedHostConfigLeaks(env, { baseEnv: { HOME: realHome, USERPROFILE: realHome }, accountHome: realHome })
-    expect(leaks).toEqual([])
-    const fixedOnly = [...new Set(mcpClientLocations().filter((entry) => entry.platform === platform && !entry.location.hostEnv).map((entry) => entry.client))].sort()
-    expect(residual).toEqual(fixedOnly)
-    expect(residual).toEqual(platform === 'linux' ? ['cursor', 'workbuddy'] : ['claude-desktop', 'cursor', 'workbuddy'])
+    expect(isolatedHostConfigLeaks(env, { baseEnv: { HOME: realHome, USERPROFILE: realHome }, accountHome: realHome })).toEqual({ leaks: [] })
+  })
+
+  test('常驻驱动（ui-driver）起实例走同一个 launchNomiApp / buildNomiLaunchEnv，隔离时必给 hostConfigDir，自己不另拼 env', () => {
+    const driver = fs.readFileSync(path.join(repoRoot, 'tests/ux/ui-driver.mjs'), 'utf8')
+    expect(driver).toMatch(/launchOptions\.hostConfigDir = path\.join\(tempRoot, 'host-config'\)/)
+    expect(driver).toMatch(/launchNomiApp\(launchOptions\)/)
+    expect(driver).not.toMatch(/buildNomiLaunchEnv|electron\.launch\(|_electron/)
   })
 })
 
@@ -629,6 +659,37 @@ describe('closeElectronWithin', () => {
       expect(alive(child.pid)).toBe(true)
     } finally {
       child.kill('SIGKILL')
+    }
+  })
+})
+
+describe('waitForProcessTreeExit：删目录之前等关之前拍下的进程树退干净', () => {
+  test('livePids：ps 列出的才算活，僵尸不算；一个都没找到（退出码 1、空输出）= 都退了；ps 自己坏了照抛', () => {
+    expect(livePids([10, 11, 12], () => '   10 S\n   11 Z+\n')).toEqual([10])
+    const none = Object.assign(new Error('exit 1'), { status: 1, stdout: '' })
+    expect(livePids([10], () => { throw none })).toEqual([])
+    const broken = Object.assign(new Error('spawn ps ENOENT'), { code: 'ENOENT' })
+    expect(() => livePids([10], () => { throw broken })).toThrow('ENOENT')
+    expect(livePids([], () => { throw broken })).toEqual([])
+  })
+
+  test.skipIf(process.platform === 'win32')('到上限还有进程开着目录里的文件在写：报出它的 pid 和那个文件；进程退了再等 = 空表', async () => {
+    // 12-17 两晚演练「隔离副本没删干净」的最小复现：App 的子进程关窗后还开着副本里的日志在写，删了又被写回来。
+    const dir = makeTempDir('nomi-tree-exit-')
+    const file = path.join(dir, 'runs', 'events.ndjson')
+    const writer = `const fs = require('node:fs'); fs.mkdirSync(require('node:path').dirname(${JSON.stringify(file)}), { recursive: true }); const out = fs.createWriteStream(${JSON.stringify(file)}, { flags: 'a' }); out.on('open', () => process.stdout.write('writing\\n')); setInterval(() => out.write('{}\\n'), 20)`
+    const child = spawn(process.execPath, ['-e', writer], { stdio: ['ignore', 'pipe', 'ignore'] })
+    try {
+      await new Promise((resolve) => child.stdout.once('data', resolve))
+      const lingering = await waitForProcessTreeExit([child.pid], { boundMs: 300, watchDir: dir, pollMs: 50 })
+      expect(lingering).toHaveLength(1)
+      expect(lingering[0].pid).toBe(child.pid)
+      expect(lingering[0].files.map((name) => path.basename(name))).toEqual(['events.ndjson'])
+      child.kill('SIGKILL')
+      await expect(waitForProcessTreeExit([child.pid], { boundMs: 5_000, watchDir: dir, pollMs: 50 })).resolves.toEqual([])
+    } finally {
+      child.kill('SIGKILL')
+      fs.rmSync(dir, { recursive: true, force: true })
     }
   })
 })

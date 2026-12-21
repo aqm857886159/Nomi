@@ -51,6 +51,13 @@ test('验收首行 · 忽略行首标记，按通过后的分隔符判定并保�
     assert.deepEqual(classifyAcceptanceVerdict(first), { verdict: 'pass', blocked: false })
   }
   assert.equal(acceptanceResult('通过：初验不通过的问题已修复').ok, true)
+  // 正文常把报告首行包成行内代码贴进来（#2067 的「报告首行：`通过（复验）：…`」曾被误判认不出）
+  assert.deepEqual(classifyAcceptanceVerdict('`通过（复验）：A / B / C 已复核`'), { verdict: 'pass', blocked: false })
+  assert.equal(acceptanceResult('`通过（复验）：A / B / C 已复核`').ok, true)
+  assert.equal(classifyAcceptanceVerdict('`不通过：撤销会丢字`').verdict, 'fail')
+  assert.equal(acceptanceResult('`有条件通过：缺真机`').ok, false)
+  assert.deepEqual(classifyAcceptanceVerdict('`通过`'), { verdict: 'pass', blocked: false })
+  assert.equal(classifyAcceptanceVerdict('`通过率为 100%`').verdict, 'unknown')
   assert.equal(acceptanceResult('通过：仍有阻断 B1').ok, false)
 })
 
@@ -192,6 +199,18 @@ test('规则生效宽限：写死了 #961 的合并时刻，推送前没有 gh �
   assert.equal(isGrandfathered({ createdAt: null }), false)
   const blocked = evaluatePrBody({ body: '随便', files: docsChange, createdAt: null })
   assert.equal(blocked.blocked, true)
+})
+
+test('package.json 删掉的门岗命令经总入口从 removedByFile 取：正文没点名判红，写明删除理由才过', () => {
+  const files = [{ path: 'package.json', status: 'M' }]
+  const removedByFile = new Map([['package.json', '-    "check:x": "node scripts/check-x.mjs",\n-    "lint": "eslint ."']])
+  const judge = (body) => evaluatePrBody({ body, files, removedByFile, createdAt: '2026-10-08T00:00:00Z' }).judgement.scope
+  assert.equal(judge(STAR).ok, false)
+  assert.match(judge(STAR).lines.join('\n'), /package\.json/)
+  assert.equal(judge(`${STAR}\n## 碰到的规则与门岗\n- package.json：删除 check:x，已被 check:y 取代`).ok, true)
+  // 没删门岗命令（只删普通脚本）不算碰门岗
+  const plain = new Map([['package.json', '-    "lint": "eslint ."']])
+  assert.equal(evaluatePrBody({ body: STAR, files, removedByFile: plain, createdAt: '2026-10-08T00:00:00Z' }).judgement.scope.ok, true)
 })
 
 test('合并前报告：抬头 + 判据行 + 结论', () => {

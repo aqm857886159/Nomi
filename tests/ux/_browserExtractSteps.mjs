@@ -20,7 +20,6 @@ import fs from 'node:fs'
 import http from 'node:http'
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 import { expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
@@ -29,8 +28,6 @@ import { SPEND_DIALOG } from './_paidRun.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
-
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
 /** 被授权的读图模型：APIMart 上「看得见的那个」（electron/catalog/apimartTexts.ts：浏览器提取、视频拆解读帧都走它；deepseek 读不了图）。 */
 export const VISION_MODEL = Object.freeze({ vendorKey: 'apimart', modelKey: 'gemini-3.8-flash' })
@@ -42,7 +39,6 @@ export const REAL_IMAGE_ID = 'image-4k-png'
  * NOMI_EXTRACT_IMAGE_MAX_EDGE=0 = 原样给那张 4K PNG（演练里整条链用原样跑通过一次：夹具收下 13 MB 的请求体）。
  */
 const IMAGE_MAX_EDGE = Number(process.env.NOMI_EXTRACT_IMAGE_MAX_EDGE ?? 1920)
-export const EXTRACT_EVIDENCE_DIR = path.join(REPO_ROOT, 'docs/evidence/2026-10-27-browser-extract-grant')
 /** 确认之后再等多久：这段时间里供应商次数不许再涨、不许再冒出第二张卡（设计卡 ★9：确认之后不重发）。 */
 export const HOLD_AFTER_CONFIRM_MS = 60_000
 const HOLD_SAMPLE_MS = 2_000
@@ -196,19 +192,18 @@ const userPrompts = (win) => win.evaluate(async () => {
 
 /**
  * 落盘前查 key：演练的假钥匙、环境变量里的 key、形如 sk-… / Bearer … 的串，命中就不写、抛错。
- * 真实资料那条路不读 key，原串无从比对，就按形状拦。返回写下的相对路径。
+ * 真实资料那条路不读 key，原串无从比对，就按形状拦。写进 `dir`（调用方给：演练给自己的证据目录，付费脚本给仓库里的留档目录），返回写下的文件。
  */
-export function writeExtractEvidence(subdir, fileName, report, { secrets = [] } = {}) {
+export function writeExtractEvidence(dir, fileName, report, { secrets = [] } = {}) {
   const text = `${JSON.stringify(report, null, 2)}\n`
   for (const secret of [envKeyOf(process.env), ...secrets]) {
     if (secret && secret.length >= 8 && text.includes(secret)) throw new Error('证据里出现了 key 原串，拒绝写入仓库——请更换这把 key')
   }
   if (KEY_SHAPED.test(text)) throw new Error('证据里有形如 key 的串（sk-… / Bearer …），拒绝写入仓库')
-  const dir = path.join(EXTRACT_EVIDENCE_DIR, subdir)
   fs.mkdirSync(dir, { recursive: true })
   const file = path.join(dir, fileName)
   fs.writeFileSync(file, text)
-  return path.relative(REPO_ROOT, file)
+  return file
 }
 
 /** 证据摘要的公共部分（演练与付费同一份形状）。 */
@@ -231,12 +226,13 @@ export function extractEvidence({ script, mode, startedAt, journey, walk, failur
 
 /**
  * @param {object} journey 调用方给的空对象，步骤往里写 passes / 计数；失败时里面已有的部分照样进证据。
- * @param {{ walk: any, page: Awaited<ReturnType<typeof startExtractionPage>>, locales: string[], evidenceSubdir: string,
+ * @param {{ walk: any, page: Awaited<ReturnType<typeof startExtractionPage>>, locales: string[], evidenceDir: string,
  *           fixture?: any, outboundShouldMatchFixture?: boolean }} context
  *   locales：每个语言各走一遍四步（演练：zh-CN + en 各一套截图；真付费：只走 zh-CN，只花一次）。
  *   fixture：演练传夹具，用来与出站计数对账（证计数器本身是对的）；真付费不传。
+ *   evidenceDir：截图落点，调用方给（演练给自己的证据目录，真付费给仓库里的留档目录）。
  */
-export async function runBrowserExtractJourney(journey, { walk, page, locales, evidenceSubdir, fixture = null }) {
+export async function runBrowserExtractJourney(journey, { walk, page, locales, evidenceDir, fixture = null }) {
   journey.passes = []
   const { win, app } = await walk.start({ first: true })
   await installOutboundCounter(app)
@@ -244,7 +240,6 @@ export async function runBrowserExtractJourney(journey, { walk, page, locales, e
   // 读图的大脑固定成被授权的那一个：getTextBrain 读这条偏好；它不可用就直接报错，不会悄悄换成别家。
   await win.evaluate((pref) => localStorage.setItem('nomi.assistantModel', JSON.stringify(pref)), VISION_MODEL)
 
-  const evidenceDir = path.join(EXTRACT_EVIDENCE_DIR, evidenceSubdir)
   fs.mkdirSync(evidenceDir, { recursive: true })
   const visionOnFixture = () => (fixture ? fixture.requests.filter((request) => isVisionBody(request.body)).length : null)
 
@@ -295,7 +290,7 @@ export async function runBrowserExtractJourney(journey, { walk, page, locales, e
       const source = await walk.snap(`${tag}-${name}`)
       const target = path.join(evidenceDir, `${tag}-${name}.png`)
       fs.copyFileSync(source, target)
-      pass.shots.push(path.relative(REPO_ROOT, target))
+      pass.shots.push(path.basename(target))
       return target
     }
     const read = async () => ({
@@ -443,7 +438,7 @@ export async function runBrowserExtractJourney(journey, { walk, page, locales, e
     // 那张照片的任何缩略都不落进仓库；标题、来源标签、「我的」分组照常入镜。
     const librarySnap = path.join(evidenceDir, `${tag}-3-library-entry.png`)
     await screenshotSettled(win, { path: librarySnap, mask: [entryCard.locator('[data-prompt-cover]')], maskColor: '#c9c6bd' })
-    pass.shots.push(path.relative(REPO_ROOT, librarySnap))
+    pass.shots.push(path.basename(librarySnap))
     await win.locator('[data-shell-rail-item="prompts"]').click()
   }
 }

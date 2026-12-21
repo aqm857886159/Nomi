@@ -78,6 +78,12 @@ describe('分镜行搬进高级设置后：存的、发的字段改前改后一�
   const meta = storyboardComposerMeta(target, composerEntryIndex(SEEDANCE_APIMART))
   const controls = storyboardComposerControls(SEEDANCE_APIMART, meta, 'video')
 
+  it('时长控件里没有「自动」档：分镜行的时长是排时间轴的正秒数，画布节点上才有「自动」', () => {
+    const duration = controls.find((candidate) => candidate.key === 'duration')
+    expect(duration).toMatchObject({ type: 'number', min: 4, max: 30 })
+    expect(duration).not.toHaveProperty('autoValue')
+  })
+
   it('发出去的字段（meta）逐项冻结：老镜头存的种子 / 水印照发，没写的取档案默认，不多不少', () => {
     const { archetype: _archetype, ...fields } = meta
     expect(fields).toEqual({

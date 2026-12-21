@@ -47,7 +47,7 @@ export function validateMinimaxH3Body(body: unknown, context?: RequestTransformC
   }
 }
 
-export function normalizeMinimaxH3Body(body: unknown, context?: RequestTransformContext): unknown {
+function normalizeMinimaxH3Body(body: unknown, context?: RequestTransformContext): unknown {
   validateMinimaxH3Body(body, context);
   if (!isRecord(body)) return body;
 

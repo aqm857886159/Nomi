@@ -36,7 +36,7 @@ function canPlay(mimeWithCodecs: string): boolean {
 }
 
 /** 探测本机可播的视频 codec 短名集合。 */
-export function probeVideoCodecs(): string[] {
+function probeVideoCodecs(): string[] {
   const supported = new Set<string>()
   for (const [name, mime] of PROBE_TYPES) {
     if (canPlay(mime)) supported.add(name)

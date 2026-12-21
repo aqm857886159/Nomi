@@ -63,14 +63,6 @@ export function measureSkeletonExtent(root: THREE.Object3D): { minY: number; max
   return minY === null || maxY === null ? null : { minY, maxY }
 }
 
-export function findSkinnedMesh(root: THREE.Object3D): THREE.SkinnedMesh | null {
-  let found: THREE.SkinnedMesh | null = null
-  root.traverse((object) => {
-    if (!found && object instanceof THREE.SkinnedMesh) found = object
-  })
-  return found
-}
-
 // 在当前骨骼旋转上叠加度偏移（weight 缩放角度，用于淡入淡出）
 export function applyBoneRotationOffsets(index: BoneIndex, rotations: Record<string, Vec3>, weight: number = 1): void {
   if (weight <= 0) return
@@ -185,10 +177,6 @@ export function solveCcd(chain: IkChain, targetWorld: THREE.Vector3, tolerance: 
 export function lowestSkinnedY(root: THREE.Object3D): number {
   const box = new THREE.Box3().setFromObject(root, true)
   return box.isEmpty() ? 0 : box.min.y
-}
-
-export function boneEulerDegrees(bone: THREE.Bone): Vec3 {
-  return { x: bone.rotation.x * RAD_TO_DEG, y: bone.rotation.y * RAD_TO_DEG, z: bone.rotation.z * RAD_TO_DEG }
 }
 
 const _poleRoot = new THREE.Vector3()

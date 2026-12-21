@@ -7,7 +7,7 @@ export type CustomCallDraftIdentity = {
   kind: 'text' | 'image' | 'video' | 'audio' | 'model3d'
 }
 
-export type CustomCallDraftBridge = {
+type CustomCallDraftBridge = {
   customCallDraftCreate?: (payload: {
     vendorName: string
     baseUrl: string
@@ -20,7 +20,7 @@ export type CustomCallDraftBridge = {
     { ok: true; identity: CustomCallDraftIdentity } | { ok: false; error: string }
 }
 
-export type CustomCallTranscriptEntry = {
+type CustomCallTranscriptEntry = {
   method: string
   url: string
   status: 'ok' | 'error'
@@ -39,7 +39,7 @@ export type CustomCallTestResult = {
   durationMs: number
 }
 
-export type CustomCallTestRunSnapshot = {
+type CustomCallTestRunSnapshot = {
   id: string
   vendorKey: string
   modelKey: string

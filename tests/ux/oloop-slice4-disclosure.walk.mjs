@@ -11,11 +11,11 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { chooseAssistantModel, HISTORY_BUTTON, recorded, sendCreation, THREAD_MENU, waitForV4TurnIdle } from './agent-runtime-walk-support.mjs'
 import { createAgentRuntimeFixture, FIXTURE_TEXT_MODEL_LABEL, flattenRequestText } from './agent-runtime-fixture.mjs'
 import { clickOrFail, DEFAULT_TIMEOUT_MS, expect, expectAbsent, expectCount, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
-import { assertOutsideRepo } from './uiDriverOptions.mjs'
 import { closeSettings, createBlankProject, ensureAgentPanelOpen } from './_shell.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 import { marked } from 'marked'
+import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const { digestReleaseNotesHtml } = tsxRequire('../../electron/shared/releaseNotesDigest.ts', import.meta.url)
@@ -39,10 +39,7 @@ More stable settings
 `
 const deterministicFixtureNote = digestReleaseNotesHtml(marked.parse(markdown, { async: false }), currentVersion)
 
-const shotsRoot = process.env.EVIDENCE_DIR
-  ? assertOutsideRepo(process.env.EVIDENCE_DIR)
-  : makeTempDir('nomi-oloop-slice4-evidence-')
-fs.mkdirSync(shotsRoot, { recursive: true })
+const shotsRoot = walkEvidenceDir({ configured: process.env.EVIDENCE_DIR, checkouts: [repoRoot] })
 
 const CJK = /[㐀-鿿]/
 const failures = []
@@ -104,11 +101,11 @@ async function runLocale(locale) {
     }
 
     // 1. 更新完成卡「靠你开着的数据反馈修好的」专节（项目库首页）
-    const updatedCard = win.locator('[data-update-updated-card]').first()
+    const updatedCard = win.getByTestId('whats-new-dialog')
     await expectVisible(updatedCard, `${locale} 更新完成卡应当出现`)
     const telemetryFixes = updatedCard.locator('[data-updated-telemetry-fixes]').first()
     await expectVisible(telemetryFixes, `${locale} 更新完成卡应展示靠数据反馈修好的专节`)
-    await expect(updatedCard).toHaveAttribute('data-update-updated-card', currentVersion)
+    await expect(updatedCard).toContainText(currentVersion)
     await expect(telemetryFixes).toContainText(isEn ? 'Keep the window height stable' : '切换设置页时保持窗口高度')
     const fixesTitle = uiText(locale, 'updateReminder.updated.telemetryFixesTitle')
     const telemetryHint = uiText(locale, 'updateReminder.updated.telemetrySettingsHint')

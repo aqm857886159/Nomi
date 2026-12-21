@@ -9,7 +9,7 @@ import {
 } from './core'
 import { dispatchAssetImport } from './assetImportRoute'
 import { readProjectDocument, writeProjectDocument } from './documentSurface'
-import { documentWriteSemanticInputSchema } from '../shared/agentCapabilities/documentWrite'
+import { bindDocumentWrite } from '../shared/agentCapabilities/documentWrite'
 import { listSkillSummariesForMcp, readSkillContentForMcp, readSkillRecords, type SkillMcpAccess } from '../skills/skillStore'
 import type { ProductionRunService } from '../productionRun/productionRunService'
 import type { ProjectGateway } from './gateway'
@@ -21,11 +21,11 @@ import { dispatchSemanticGeneration, guardLegacyGenerationRoute, isSemanticGener
 import { leasedProject, openMcpSession } from './dispatcherProjectSession'
 import { dispatchCanvasDelete, dispatchCanvasWrite } from './dispatcherCanvas'
 import { dispatchProductionMethod } from './dispatcherProduction'
-import { RpcError } from './rpcError'
+import { RpcError, throwIfRequestAborted } from './rpcError'
+import { MCP_REQUEST_SIGNAL } from './mcpProtocol'
 import { assertOnlyFields } from './dispatcherParams'
 export { RpcError } from './rpcError'
 export type { RpcPolicyErrorCode, RpcPolicyErrorDetails } from './rpcError'
-import type { ProjectBinding } from '../shared/projectBinding'
 import type { ProjectLeaseV2 } from './projectLease'
 import type { GenerationInvocationContext } from '../shared/agentCapabilities/generationInvocationContext'
 import type { ApprovalReceiptAuthority, HumanApprovalReceiptV1 } from './approvalReceipt'
@@ -50,6 +50,9 @@ const readIntegrationSession = (sessions: IntegrationSessionService, sessionId: 
  * 否则 → 磁盘网关（直写盘）。rpcServer 据 isProjectOpen + 渲染层可达性提供；headless host 恒磁盘网关。
  */
 export type DispatchContext = {
+  signal?: AbortSignal
+  /** Only the GUI host supplies a trusted, untimed decision channel. */
+  requestRendererDecision?: (op: string, payload: unknown) => Promise<unknown>
   runTask: RunTaskFn
   fetchTaskResult?: FetchTaskResultFn
   makeGateway: (projectId: string) => ProjectGateway
@@ -108,17 +111,21 @@ function mcpSkillAccess(origin: DispatchContext['origin']): SkillMcpAccess {
 }
 
 export async function dispatch(method: string, params: Record<string, unknown>, ctx: DispatchContext): Promise<unknown> {
-  if (method === 'nomi_session_open') return openMcpSession(ctx, params)
-  if (method.startsWith('production.')) return dispatchProductionMethod(method, params, ctx)
+  const signal = ctx.signal ?? (params as { [MCP_REQUEST_SIGNAL]?: AbortSignal })[MCP_REQUEST_SIGNAL]
+  throwIfRequestAborted(signal)
+  const effectiveCtx = signal === ctx.signal ? ctx : { ...ctx, signal }
+  if (method === 'nomi_session_open') return openMcpSession(effectiveCtx, params)
+  if (method.startsWith('production.')) return dispatchProductionMethod(method, params, effectiveCtx)
   const classifiedRoute = classifyMcpGenerationRoute(method)
   if (classifiedRoute.kind === 'legacy') guardLegacyGenerationRoute(classifiedRoute.route, params)
-  if (isSemanticGenerationRoute(method)) return dispatchSemanticGeneration(method, params, ctx)
+  if (isSemanticGenerationRoute(method)) return dispatchSemanticGeneration(method, params, effectiveCtx)
 
   switch (method) {
     case 'ping':
       return { ok: true }
     case 'project.list': {
       const projects = await listAllProjects()
+      throwIfRequestAborted(signal)
       if (!ctx.projectSession) return { projects }
       const projectSession = ctx.projectSession
       const withHandles = await Promise.all(projects.map(async (project) => {
@@ -129,10 +136,12 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
           return project
         }
       }))
+      throwIfRequestAborted(signal)
       return { projects: withHandles }
     }
     case 'project.create': {
       const created = await createNamedProjectAsync(typeof params.name === 'string' ? params.name : undefined)
+      throwIfRequestAborted(signal)
       if (!ctx.projectSession) return created
       const selection = await ctx.projectSession.authority.issueProjectSelection(
         'created_project',
@@ -145,46 +154,57 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     case 'models.read':
       return dispatchModelSpec(method, params)
     case 'skills.list':
-      return { skills: listSkillSummariesForMcp(mcpSkillAccess(ctx.origin), await readSkillRecords()) }
     case 'skills.read': {
+      const records = await readSkillRecords()
+      throwIfRequestAborted(signal)
+      const access = mcpSkillAccess(ctx.origin)
+      if (method === 'skills.list') return { skills: listSkillSummariesForMcp(access, records) }
       const packageVersion = typeof params.packageVersion === 'string' ? params.packageVersion : ''
       const contentHash = typeof params.contentHash === 'string' ? params.contentHash : ''
       return readSkillContentForMcp(
         String(params.name || params.directoryName || ''),
-        mcpSkillAccess(ctx.origin),
-        await readSkillRecords(),
+        access,
+        records,
         packageVersion && contentHash ? { packageVersion, contentHash } : undefined,
         typeof params.filePath === 'string' ? params.filePath : undefined,
       )
     }
     case 'canvas.write': {
-      const lease = await leasedProject(ctx, params, 'canvas:write')
-      return dispatchCanvasWrite(params, ctx, lease)
+      const lease = await leasedProject(effectiveCtx, params, 'canvas:write')
+      throwIfRequestAborted(signal)
+      return dispatchCanvasWrite(params, effectiveCtx, lease)
     }
     case 'canvas.delete': {
-      const lease = await leasedProject(ctx, params, 'canvas:write')
-      return dispatchCanvasDelete(params, ctx, lease)
+      const lease = await leasedProject(effectiveCtx, params, 'canvas:write')
+      throwIfRequestAborted(signal)
+      return dispatchCanvasDelete(params, effectiveCtx, lease)
     }
     case 'document.read': {
-      const lease = await leasedProject(ctx, params, 'document:read')
+      const lease = await leasedProject(effectiveCtx, params, 'document:read')
+      throwIfRequestAborted(signal)
       const scope = params.scope === 'selection' ? 'selection' : params.scope === 'full' ? 'full' : null
       if (!scope) throw new RpcError('Document scope is required', 400, { code: 'capability_input_invalid', nextAction: 'Retry with scope full or selection', capability: 'document.read' as never })
       return readProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, scope)
     }
     case 'document.write': {
-      const lease = await leasedProject(ctx, params, 'document:write')
-      const input = documentWriteSemanticInputSchema.parse({ operation: params.operation, content: params.content })
+      const lease = await leasedProject(effectiveCtx, params, 'document:write')
+      throwIfRequestAborted(signal)
+      const { input } = bindDocumentWrite({ operation: params.operation, content: params.content }, null)
       return writeProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, input.operation, input.content)
     }
-    case 'transcript.read':
-      return (await import('./transcriptReadTransportAdapters')).dispatchTranscriptRead((await leasedProject(ctx, params, 'asset:read')).projectId, params)
+    case 'transcript.read': {
+      const lease = await leasedProject(effectiveCtx, params, 'asset:read')
+      const { dispatchTranscriptRead } = await import('./transcriptReadTransportAdapters')
+      throwIfRequestAborted(signal)
+      return dispatchTranscriptRead(lease.projectId, params)
+    }
     case 'brief.intake': {
       assertOnlyFields(params, new Set(['projectId', 'kind']))
       const questions = buildIntakeQuestions({ kind: typeof params.kind === 'string' ? params.kind : '' })
       return { questions, message: buildIntakeMessage(questions), maxQuestions: INTAKE_MAX_QUESTIONS }
     }
     case 'asset.import':
-      return dispatchAssetImport(params)
+      return dispatchAssetImport(params, signal)
     case 'integration.begin':
     case 'integration.open_credentials':
     case 'integration.propose':
@@ -219,6 +239,8 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
       if (ctx.origin?.host === 'external' || !ctx.origin?.host) throw new RpcError('Signed client identity is required', 403)
       return dispatchModelOnboarding(method, params, {
         owner: ctx.origin.host,
+        requestRendererDecision: ctx.requestRendererDecision,
+        signal,
         ...(ctx.integrationSessions ? { sessions: ctx.integrationSessions } : {}),
         ...(ctx.openCredentialsInNomi ? { openCredentialsInNomi: ctx.openCredentialsInNomi } : {}),
         runTask: ctx.runTask,

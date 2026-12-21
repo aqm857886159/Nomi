@@ -18,7 +18,7 @@ import {
 } from '../../api/taskApi'
 import type { GenerationCanvasEdge, GenerationCanvasNode, GenerationNodeRunAttempt } from '../model/generationCanvasTypes'
 import { projectParameterReferenceSlots } from '../model/parameterReferenceSlots'
-import type { GenerationProgressPhase } from '../../observability/narrate'
+import type { NodeProgressInput } from '../store/runRecordHelpers'
 import {
   getGenerationNodeCatalogKind,
   getGenerationNodeExecutionKind,
@@ -63,8 +63,11 @@ export type CatalogTaskActionOptions = {
   pollTimeoutMs?: number
   /** 轮询抖动的随机源（默认 Math.random）。只为让抖动可直测，产品代码不传。 */
   pollRandom?: () => number
-  /** S2 进度报告:catalog 任务各阶段回报(phase 经 narrate 翻成人话,治 bug② 卡 30 秒像死了)。 */
-  onProgress?: (progress: { phase: GenerationProgressPhase; message: string; percent?: number; taskId?: string }) => void
+  /**
+   * S2 进度报告：运行器各阶段的心跳（phase 经 narrate 翻成人话，治 bug② 卡 30 秒像死了），
+   * 和查询回包里上游报的百分比。两种各走各的栏（NodeProgressInput），心跳类型里写不出百分比。
+   */
+  onProgress?: (progress: NodeProgressInput) => void
   /** 文本任务逐 token 回调。仅文本 kind 生效;文本 kind 一律走流式通道,这里只决定增量给不给调用方看。 */
   onTextDelta?: (delta: string) => void
   /** 测试注入:替换流式文本执行(默认 runWorkbenchTextTaskStream),避免触网/desktop runtime。 */
