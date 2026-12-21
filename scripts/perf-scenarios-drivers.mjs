@@ -46,6 +46,7 @@ export const METRICS = Object.freeze([
   'scopePlanMs',
   'scopeNarrowMs',
   'scopeToolbarMs',
+  'scopePriceMs',
   'sendDoor200Ms',
   'planRead40Ms',
   'encodedStrings',

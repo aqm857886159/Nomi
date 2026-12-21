@@ -1,0 +1,506 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-14-w1-c-first-gen-stall-progress",
+  "problem_type": "首个交互在同一轮事件循环重建共享派生值，等待状态迟于跨进程工作",
+  "symptom": "Windows W1 #1920 第一次发图主进程停顿 4075 ms，等待面没有可读进度。迁移失败还让 Windows 用户解锁系统钥匙串。",
+  "direct_cause": "首窗后同步加载 RPC 依赖，提交时第一次创建整份模型注册表。目录快照反复读盘、复制和解密，派发重复取身份和执行器。单发等完重发裁决及无卡 ETA 才占显示，静态灰格没有 progressbar。",
+  "class_root": "生命周期没有分开宿主初始化、每版目录的派生数据和每次点击的身份。验收从执行器开始观察，漏掉了首次准入前的空窗和重复工作。",
+  "affected_population": [
+    "桌面画布、分镜和任务中心的首次或再次单发",
+    "目录有多家连接、部分凭据锁定或旧自定义配置的用户"
+  ],
+  "scope_paths": [
+    "electron/main.ts",
+    "electron/capabilityCore/appIntegration.ts",
+    "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "electron/catalog/catalogStore.ts",
+    "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+    "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.tsx"
+  ],
+  "entry_points": [
+    "启动主窗口后安装能力核和生成服务",
+    "画布单镜提交与重发确认",
+    "目录列表、健康度和快照推送",
+    "画布、导入和聊天指向共用的等待面"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.w3.org/TR/wai-aria-1.2/#progressbar",
+      "checked_at": "2026-12-14",
+      "purpose": "不确定进度有可访问名称，数值未知时不报百分比。"
+    }
+  ],
+  "invariants": [
+    "创作者点可运行的空闲节点，裁决未回时已看到排队。直发不读 ETA，同一个号交一次、出图一次。未发和弹卡前撤掉本次占位，原任务不变。",
+    "画布传输不依赖第一次构建整个规划注册表。授权、落盘和提交共用这一笔的身份和执行器，发送前照常核对范围。",
+    "一次快照从同一版目录投影，不重复克隆整份目录。无法解密的材料下次重试，不覆盖损坏文件。",
+    "等待面只在活动时提供可访问进度，只有真实数值才画进度条。",
+    "单发新草稿在耐久写之间让出主线程。已同意批次从领取到派发保留交接顺序，取消时已递到供应商的一镜照常收账，其余不再发。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "tests": [
+      "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts",
+      "src/workbench/generationCanvas/runner/spendConfirmEtaAsync.test.ts",
+      "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.test.ts",
+      "src/workbench/generationCanvas/runner/storyboardConfirmationGuard.test.ts"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2026-12-28",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "submissionProviders"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "createCanvasShotRuns"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/catalogStore.ts",
+      "symbol": "readCatalogShared"
+    },
+    {
+      "kind": "read",
+      "path": "electron/catalog/catalogStore.ts",
+      "symbol": "getModelCatalogSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "loadCapabilityCoreModule"
+    },
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "getModelCatalogSnapshot"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/NodePointer.tsx",
+      "symbol": "GenerationWaitingSurface"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.tsx",
+      "symbol": "ProgressRevealCanvas"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeGeneratingOverlay.tsx",
+      "symbol": "GenerationWaitingSurface"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeImportingOverlay.tsx",
+      "symbol": "GenerationWaitingSurface"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "submissionProviders"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/appIntegration.ts",
+      "symbol": "createCanvasShotRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/canvasShotTestUtils.ts",
+      "symbol": "createCanvasShotRuns"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "startCapabilityCore"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "startDesktopCapabilityCore"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "submitCanvasShot"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/shotRow/StoryboardFrameActions.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generation/list/GenerationListCard.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/composerRun.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/sampleRow/NodeSampleRow.tsx",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "queuedRunProgress"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+      "symbol": "queuedRunProgress"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/production/useProductionStatus.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/retryFailedRows.ts",
+      "symbol": "confirmAndRunNode"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "confirmAndRunNode"
+    }
+  ],
+  "door_reduction": {
+    "before": 28,
+    "after": 28,
+    "why_not": "用户、分镜和任务中心保留各自的发起意图，主进程保留启动、IPC 与恢复，目录保留推送和查询，三个界面复用同一个等待面。每一类共用各自唯一的判定或投影。列表也经同一控制器发起。点击时要立即显示排队，运行接手时还要带上样片号或停止路径，两处共用 queuedRunProgress。"
+  },
+  "generality_proof": "同一入口负责点击到准入之间的身份，所有退出按号撤回。按目录版本准备规划，画布合同只用画布执行器。密文和原始文件字节决定复用范围，与供应商、操作系统、模型及首次打开的项目无关。",
+  "shared_boundaries": [
+    {
+      "path": "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "symbol": "createCanvasShotRuns",
+      "responsibility": "同笔授权与发送绑定并在持久化阶段间让出主线程"
+    },
+    {
+      "path": "electron/catalog/catalogStore.ts",
+      "symbol": "readCatalog",
+      "responsibility": "统一目录读口，在 readCatalogShared 内共享只读快照和成功解密的结果，写者取得副本"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "symbol": "confirmAndRunNode",
+      "responsibility": "点击占位、确认和单次交接"
+    },
+    {
+      "path": "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+      "symbol": "queuedRunProgress",
+      "responsibility": "点击占位与运行接手共用同一份排队心跳格式，保留样片号与取消路径"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.tsx",
+      "symbol": "GenerationWaitingSurface",
+      "responsibility": "显示与无障碍共同使用真实进度"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/generationCanvas/nodes/composerRun.ts",
+      "entry_point": "confirmAndRunNode",
+      "disposition": "enforced",
+      "evidence": "单击经同一个控制器签发运行号，真正发出由主进程判定。"
+    },
+    {
+      "path": "src/workbench/creation/storyboard/exec/storyboardRowActions.ts",
+      "entry_point": "confirmAndRunNode",
+      "disposition": "enforced",
+      "evidence": "分镜同样经过单发控制器。延迟建节点的请求没有现成显示可占。"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/NodeImportingOverlay.tsx",
+      "entry_point": "GenerationWaitingSurface",
+      "disposition": "enforced",
+      "evidence": "导入共享等待面，只有字节进度存在时报告数值。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次重启、目录更新和无卡单发都会重走同一条路径。",
+    "same_class_scan": [
+      "door-map 扫描 startCapabilityCore、createCanvasShotRuns、submitCanvasShot、confirmAndRunNode、GenerationWaitingSurface、ProgressRevealCanvas、readCatalogShared 与 getModelCatalogSnapshot 的直接调用。",
+      "追踪 taskIpcHandlers → canvasShotRunApi → canvasDerivedSubmission → dispatch，以及 catalogBroadcast 和 main 的快照投影。核对 spendConfirmationRequirement、attemptStartedPatch 与 attemptRefusedPatch。",
+      "agentPanelSpendCardStop.e2e.test.ts 的取消、改稿、替换出价和等待交接结局四例拦住把单发调度点带入批量交接的回归。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/runner/generationRunController.ts",
+    "invariant": "一次点击从等待到结果用一个身份，单发用户无需 ETA，画布执行器不构建整份规划表。",
+    "failure_mode": "拒绝或离开只撤当前号，已准入的运行由原投递口收尾。损坏的目录仍交原配置读取和隔离流程。",
+    "exception_policy": "none",
+    "strategy": "在现有控制器和等待面复用运行投递，删除确认前重复取数，保留付费和重发决定者。延后 RPC 并预热同一份运行时，按传输范围提供执行器。对比旧案 11 月运行归属和锁定密钥，测试拒发、解锁与成功落图。复查 W1 一次发图应有 progressbar、零重复提交且没有冻结级停顿，未达重开。",
+    "artifacts": [
+      "electron/main.ts",
+      "electron/capabilityCore/appIntegration.ts",
+      "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "electron/catalog/catalogStore.ts",
+      "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+      "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.tsx"
+    ]
+  },
+  "regression_tests": [
+    "electron/mainCredentialStartup.test.ts",
+    "electron/capabilityCore/appIntegrationWarmup.test.ts",
+    "electron/catalog/catalogReadCache.test.ts",
+    "electron/catalog/customConfigSecrets.test.ts",
+    "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts",
+    "src/workbench/generationCanvas/runner/spendConfirmEtaAsync.test.ts",
+    "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.test.ts",
+    "src/workbench/generationCanvas/runner/storyboardConfirmationGuard.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/mainCredentialStartup.test.ts",
+    "electron/capabilityCore/appIntegrationWarmup.test.ts",
+    "electron/catalog/catalogReadCache.test.ts",
+    "electron/catalog/customConfigSecrets.test.ts",
+    "src/workbench/generationCanvas/runner/canvasSingleSubmitCharacterization.test.ts",
+    "src/workbench/generationCanvas/runner/spendConfirmEtaAsync.test.ts",
+    "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.test.ts",
+    "src/workbench/generationCanvas/runner/storyboardConfirmationGuard.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/main.ts",
+      "electron/capabilityCore/appIntegration.ts",
+      "electron/capabilityCore/appIntegrationCanvasShot.ts",
+      "electron/catalog/catalogStore.ts",
+      "src/workbench/generationCanvas/runner/generationRunController.ts",
+      "src/workbench/generationCanvas/nodes/GenerationWaitingSurface.tsx"
+    ],
+    "rationale": "去掉同步串联的冷初始化、单发无卡 ETA、整份快照复制和平台专用迁移提示。没有第二套运行或进度记录。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "缺口在 Nomi 的调度、读投影和运行归属。复用已有 Node 调度、Electron 安全存储和 React 属性。",
+    "exit_criteria": []
+  },
+  "migration": "既有目录格式、迁移写保护、已批准的 Run、收据与记录号均不变。等待占位不建立付费记录。",
+  "residual_risks": [
+    "真实 Windows DPAPI、首帧、IPC 往返和 W1 4075 ms 停顿需协调线在 Electron 复测。Node 探针只定位工作与耗时分布。",
+    "规划注册表已移出画布派发，在启动后仍占一轮同步计算。RPC 模块加载仍有成本。每次提交保留持久化屏障，磁盘排队仍会造成主线程尖峰。",
+    "健康判据在 catalogHealth.ts 内部自行探测密钥，目录换版后的首次健康检查仍有额外探测。实际出网仍需取密钥，其他读者仍会克隆目录。"
+  ],
+  "profiling": {
+    "fixture": "Node 22.23.5，macOS Apple Silicon。原版 4ba46d443 与工作树分别把四份主进程源码用 TypeScript 转 CommonJS 注入已有产物。内置目录 212 个型号、804733 字节，单个 APIMart 凭据。临时项目，两次用不同节点号隔开在途任务。真派发、授权、账本、磁盘同步和 runTask。模拟 OS 解密、窗口和项目读取、RPC 监听、签名环境及供应商 HTTP 边界，两个请求都返回 queued。没有运行 Electron。",
+    "method": "先在改码前采 3 轮。首次复测受磁盘竞争影响，另做 5 对交替顺序的独立 Node 进程对照，每对各一次冷启和两次提交。各指标单独取中位数，计时含子调用和异步等待，不累加。maxTickMs 为连续 setImmediate 心跳间隔的最大值，postMs 起点为 submitCanvasShot。ETA 只独立量主进程空日志处理，前端直发调用次数由测试核对为 1 → 0。",
+    "columns": "每组两列为改前、改后。两组时先首次、再第二次。× 前为调用次数，后为累计毫秒，— 表示没有调用，单值为毫秒。模块图为 [新增模块数, 毫秒]，RPC 按独立导入切段，未单列时已含在入口内。启动预热在 startCapabilityCore 返回后的下一轮。",
+    "cold_import_single": [
+      {
+        "appIntegration": [
+          1225,
+          611.585
+        ],
+        "rpcServer": [
+          0,
+          0
+        ],
+        "runtime": [
+          0,
+          0.435
+        ]
+      },
+      {
+        "appIntegration": [
+          981,
+          540.962
+        ],
+        "rpcServer": [
+          244,
+          276.935
+        ],
+        "runtime": [
+          0,
+          0.655
+        ]
+      }
+    ],
+    "after_static_main_imports": [
+      {
+        "appIntegration": [
+          230,
+          405.541
+        ],
+        "rpcServer": [
+          0,
+          0
+        ],
+        "runtime": [
+          0,
+          0.8
+        ]
+      },
+      {
+        "appIntegration": [
+          78,
+          53.422
+        ],
+        "rpcServer": [
+          152,
+          193.749
+        ],
+        "runtime": [
+          0,
+          0.704
+        ]
+      }
+    ],
+    "static_main_preload_modules": [
+      1542,
+      1542
+    ],
+    "startup": {
+      "startCapabilityCore": "1 × 9.397  |  1 × 11.482",
+      "current": "—  |  1 × 478.242",
+      "createGenerationProviderBootstrap": "—  |  1 × 2.786",
+      "createCatalogModuleRegistry": "—  |  1 × 460.839",
+      "catalogDisk": "—  |  3 × 9.513",
+      "catalogClone": "—  |  1 × 5.032",
+      "decryptString": "—  |  3 × 0.036",
+      "maxTickMs": "10.061  |  489.612"
+    },
+    "catalog_snapshot": {
+      "getModelCatalogSnapshot": "1 × 93.442  |  1 × 44.453  |  1 × 42.211  |  1 × 13.801",
+      "catalogDisk": "8 × 15.302  |  1 × 2.371  |  6 × 9.403  |  1 × 2.201",
+      "shared": "5 × 20.101  |  1 × 2.482  |  5 × 8.722  |  1 × 2.418",
+      "catalogClone": "3 × 17.41  |  —  |  3 × 18.509  |  —",
+      "decryptString": "4 × 0.051  |  2 × 0.017  |  3 × 0.025  |  —"
+    },
+    "resend": {
+      "decideCanvasResend": "1 × 0.698  |  1 × 0.797  |  1 × 0.265  |  1 × 0.276",
+      "readCanvasProjectIdentity": "1 × 0.313  |  1 × 0.325  |  1 × 0.127  |  1 × 0.142",
+      "open": "1 × 0.543  |  1 × 0.618  |  1 × 0.257  |  1 × 0.268"
+    },
+    "eta_standalone": {
+      "nomi:events:generation-eta-stats": "1 × 0.244  |  1 × 0.432  |  1 × 0.528  |  1 × 1.439"
+    },
+    "submit": {
+      "submitCanvasShot": "1 × 1074.622  |  1 × 571.511  |  1 × 526.943  |  1 × 458.279",
+      "dispatch": "1 × 1073.438  |  1 × 570.01  |  1 × 526.474  |  1 × 457.816",
+      "readCanvasProjectIdentity": "4 × 0.343  |  1 × 0.106  |  4 × 0.423  |  1 × 0.122",
+      "idle": "1 × 0.211  |  1 × 0.115  |  1 × 0.271  |  1 × 0.11",
+      "open": "1 × 0.087  |  1 × 0.027  |  1 × 0.263  |  1 × 0.105",
+      "previewBlock": "1 × 0.137  |  1 × 0.193  |  1 × 0.119  |  1 × 0.166",
+      "createGenerationDraft": "1 × 276.699  |  1 × 84.765  |  1 × 53.23  |  1 × 58.002",
+      "providers": "2 × 361.256  |  1 × 2.755  |  2 × 26.415  |  1 × 2.141",
+      "current": "2 × 345.295  |  —  |  2 × 3.781  |  —",
+      "createGenerationProviderBootstrap": "1 × 2.893  |  —  |  —  |  —",
+      "createCatalogModuleRegistry": "1 × 330.879  |  —  |  —  |  —",
+      "freezeCanvasExecutionContract": "1 × 0.72  |  1 × 0.597  |  1 × 0.153  |  1 × 0.159",
+      "quoteSpendLine": "1 × 8.765  |  1 × 9.459  |  1 × 9.942  |  1 × 8.515",
+      "prepareProductionGenerationAuthorization": "1 × 2.082  |  1 × 2.804  |  1 × 0.606  |  1 × 0.597",
+      "mainProcessGateApproval": "1 × 19.16  |  1 × 15.568  |  1 × 25.424  |  1 × 9.233",
+      "admitShotsForDispatch": "1 × 0.899  |  1 × 1.178  |  1 × 0.552  |  1 × 0.49",
+      "executeBatch": "3 × 182.53  |  3 × 243.442  |  3 × 130.11  |  3 × 139.767",
+      "generation.seal+gate.decide": "1 × 92.284  |  1 × 103.01  |  1 × 53.763  |  1 × 76.712",
+      "submissionFor": "1 × 10.893  |  1 × 0.571  |  1 × 11.736  |  1 × 0.06",
+      "start": "1 × 303.072  |  1 × 331.606  |  1 × 301.745  |  1 × 265.02",
+      "runTask": "1 × 179.609  |  1 × 112.069  |  1 × 136.896  |  1 × 81.115",
+      "shared": "12 × 22.229  |  8 × 18.722  |  11 × 28.027  |  8 × 15.461",
+      "readCatalog": "10 × 93.768  |  7 × 65.221  |  9 × 89.607  |  7 × 56.32",
+      "catalogDisk": "12 × 20.158  |  8 × 17.282  |  11 × 25.534  |  8 × 14.259",
+      "catalogClone": "10 × 71.666  |  7 × 50.602  |  9 × 67.244  |  7 × 43.125",
+      "decryptString": "5 × 0.045  |  3 × 0.021  |  3 × 0.033  |  3 × 0.025",
+      "fsyncSync": "18 × 259.611  |  18 × 273.669  |  18 × 203.504  |  18 × 183.913",
+      "postMs": "940.445  |  525.747  |  415.399  |  370.049",
+      "maxTickMs": "938.039  |  258.216  |  410.212  |  206.543"
+    },
+    "legend": "idle = assertNodeIdle，open = readCanvasOpenRuns，current = liveGenerationRuntime.current，providers = deps.providers，start = submission.start，shared = readCatalogShared，catalogDisk = model-catalog.json 同步读取，catalogClone = 整份目录 structuredClone。改前 providers 包含 submissionProviders，改后只取画布传输。调用次数以同一探针测量，不表示真实 Windows 耗时。",
+    "initial_unpaired_ms": {
+      "submit1 maxTickMs": [
+        "1706.735,1307.413,1208.459",
+        "3864.817,3453.695,243.222"
+      ],
+      "submit1 fsyncSync": [
+        "119.073,75.271,67.102",
+        "3011.195,2145.854,237.539"
+      ],
+      "submit1 postMs": [
+        "1708.582,1297.696,1210.225",
+        "7459.703,4470.861,507.161"
+      ],
+      "submit2 maxTickMs": [
+        "313.155,380.211,235.425",
+        "408.113,95.875,165.082"
+      ],
+      "submit2 fsyncSync": [
+        "93.959,56.936,63.351",
+        "226.689,71.227,175.929"
+      ],
+      "submit2 postMs": [
+        "313.631,332.386,236.469",
+        "738.932,172.761,302.717"
+      ]
+    },
+    "paired_ms": {
+      "submit1 maxTickMs": [
+        "2100.729,938.039,739.981,703.569,1206.804",
+        "244.918,605.706,2747.328,258.216,171.501"
+      ],
+      "submit1 fsyncSync": [
+        "776.703,259.611,200.377,183.901,573.108",
+        "273.669,494.019,1439.717,204.018,214.742"
+      ],
+      "submit1 postMs": [
+        "2099.429,940.445,741.244,705.119,1207.927",
+        "525.747,846.368,551.56,453.401,412.021"
+      ],
+      "submit2 maxTickMs": [
+        "438.529,410.212,292.815,407.247,625.325",
+        "117.089,206.543,975.565,294.9,121.787"
+      ],
+      "submit2 fsyncSync": [
+        "317.31,166.356,148.485,203.504,382.087",
+        "99.985,183.913,533.222,355.432,152.757"
+      ],
+      "submit2 postMs": [
+        "440.279,415.399,293.413,407.701,626.015",
+        "220.427,370.049,1711.596,515.171,220.058"
+      ]
+    },
+    "initial_unpaired_medians": {
+      "submitCanvasShot": "1 × 1351.917  |  1 × 4512.799  |  1 × 346.902  |  1 × 380.258",
+      "providers": "2 × 895.434  |  1 × 2.818  |  2 × 60.667  |  1 × 1.945",
+      "createCatalogModuleRegistry": "1 × 850.056  |  —  |  —  |  —",
+      "fsyncSync": "18 × 75.271  |  18 × 2145.854  |  18 × 63.351  |  18 × 175.929",
+      "postMs": "1297.696  |  4470.861  |  313.631  |  302.717",
+      "maxTickMs": "1307.413  |  3453.695  |  313.155  |  165.082"
+    }
+  }
+}

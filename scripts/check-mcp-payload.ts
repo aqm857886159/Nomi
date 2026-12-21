@@ -1,13 +1,16 @@
 import fs from 'node:fs'
+import { measureMcpToolsListPayloadByLocale } from './mcp-payload.mjs'
 import path from 'node:path'
 import { answerPassiveRequest } from '../electron/capabilityCore/mcpPassiveDiscovery'
 import { MCP_TOOL_RESOLVER } from '../electron/capabilityCore/mcpToolCatalog'
 
 const baselinePath = path.resolve('scripts/mcp-payload-baseline.json')
-const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as { maxBytes?: number }
+const baseline = JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as { maxBytes?: number; maxResultBytes: number }
 const maxBytes = baseline.maxBytes
 if (!Number.isInteger(maxBytes) || (maxBytes as number) <= 0) throw new Error(`Invalid MCP payload baseline: ${baselinePath}`)
 const maxBytesValue = maxBytes as number
+const { maxResultBytes } = baseline
+if (!Number.isInteger(maxResultBytes) || maxResultBytes <= 0) throw new Error(`Invalid MCP result baseline: ${baselinePath}`)
 
 /**
  * 抬基线必须逐条记账（2026-09-21）。
@@ -66,12 +69,21 @@ async function payloadBytes(locale: 'zh-CN' | 'en'): Promise<number> {
 }
 
 async function run(): Promise<void> {
+  // PR-1's ledger covers only names, titles, descriptions and inputs.
+  const tools = MCP_TOOL_RESOLVER.list()
+  assertLedgerExplainsBaseline(new Set(tools.map(tool => tool.name)))
+  const projected = measureMcpToolsListPayloadByLocale(tools)
+  const projectedBytes = Math.max(...Object.values(projected))
+  console.log(`MCP tools/list projection: ${projectedBytes} bytes (zh-CN ${projected['zh-CN']}, en ${projected.en}; ratchet max ${maxBytesValue})`)
+  if (projectedBytes > maxBytesValue) {
+    throw new Error(`MCP payload ratchet failed: ${projectedBytes} > ${maxBytesValue}`)
+  }
+
   const [zh, en] = await Promise.all([payloadBytes('zh-CN'), payloadBytes('en')])
   const actualBytes = Math.max(zh, en)
-  console.log(`MCP tools/list payload: ${actualBytes} bytes (zh-CN ${zh}, en ${en}; ratchet max ${maxBytes})`)
-  assertLedgerExplainsBaseline(new Set(MCP_TOOL_RESOLVER.list().map(tool => tool.name)))
-  if (actualBytes > maxBytesValue) {
-    throw new Error(`MCP payload ratchet failed: ${actualBytes} > ${maxBytesValue}`)
+  console.log(`MCP tools/list payload: ${actualBytes} bytes (zh-CN ${zh}, en ${en}; result max ${maxResultBytes})`)
+  if (actualBytes > maxResultBytes) {
+    throw new Error(`MCP result budget exceeded: ${actualBytes} > ${maxResultBytes}`)
   }
   console.log('MCP payload ratchet passed: baseline may only decrease')
 }

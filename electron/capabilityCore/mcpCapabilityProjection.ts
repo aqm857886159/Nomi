@@ -35,17 +35,17 @@ import { buildCanonicalMcpToolResult, type CanonicalMcpToolResult } from "./mcpC
 import { emitMcpToolCatalogChanged } from "./mcpToolCatalogChanges";
 
 type AnyCapabilityContract = CapabilityContract<unknown, unknown>;
-export type McpCapabilityAuthority = {
+type McpCapabilityAuthority = {
   readonly kind: "project_session";
   readonly requiredScope: string;
 };
 
-export type McpCapabilityPortBinding = {
+type McpCapabilityPortBinding = {
   readonly kind: AnyCapabilityContract["execution"]["port"];
   readonly access: "read" | "write" | "paid";
 };
 
-export type McpCapabilityCall = {
+type McpCapabilityCall = {
   readonly semanticInput: unknown;
   readonly transport: Record<string, unknown>;
 };
@@ -130,7 +130,7 @@ function derivedAdapter(
     port: McpCapabilityPortBinding;
     outputSchema?: ZodTypeAny;
   }>,
-): McpCapabilityAdapter {
+): McpCapabilityAdapter & { readonly description: string } {
   const tool = mcpProfileToolFor(contract.id);
   if (!tool) throw new Error(`No model-facing descriptor projects ${contract.id} to MCP`);
   const schema = immutableSchemaSnapshot(tool.runtimeInputSchema as SchemaLike, false);
@@ -140,6 +140,7 @@ function derivedAdapter(
   }
   return Object.freeze({
     contract,
+    description: tool.description,
     authority: Object.freeze(binding.authority),
     port: Object.freeze(binding.port),
     transportInputSchema: schema,
@@ -249,10 +250,16 @@ const timelineEditTransportSchema = transportSchemaFromZod(
 );
 const exportJobTransportSchema = transportSchemaFromZod(exportJobMcpInput, { label: "exportJob", modelVisible: false });
 
-const TIMELINE_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(TIMELINE_READ_CAPABILITY, {
-  authority: { kind: "project_session", requiredScope: "timeline:read" },
+// Only nomi_read(target=timeline) consumes this adapter. It has no standalone registration.
+export const TIMELINE_READ_MCP_ADAPTER = derivedAdapter(TIMELINE_READ_CAPABILITY, {
+  authority: { kind: "project_session", requiredScope: TIMELINE_READ_CAPABILITY.requiredScope },
   port: { kind: "timeline", access: "read" },
 });
+
+export function presentTimelineRead(result: unknown) {
+  return buildCanonicalMcpToolResult<TimelineReadResult, unknown>(TIMELINE_READ_CAPABILITY.outputSchema, result, (read) =>
+    read.operation === "preview_timeline" ? splitPreview(read) : { metadata: read });
+}
 
 const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   contract: TIMELINE_WRITE_CAPABILITY,
@@ -344,10 +351,7 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
         build: (args) => parseCall(args).transport,
         ...(adapter.prepareArguments ? { prepareArguments: adapter.prepareArguments } : {}),
         presentResult: (result) => {
-          const payload = method === TIMELINE_READ_CAPABILITY.id
-            ? buildCanonicalMcpToolResult<TimelineReadResult, unknown>(TIMELINE_READ_CAPABILITY.outputSchema, result, (read) =>
-                read.operation === "preview_timeline" ? splitPreview(read) : { metadata: read })
-            : buildCanonicalMcpToolResult(outputSchema, result);
+          const payload = buildCanonicalMcpToolResult(outputSchema, result);
           const output = payload.structuredContent;
           if (method === MODEL_ONBOARDING_REMOVE_CAPABILITY.id && output && typeof output === "object"
             && "ok" in output && output.ok === false) return { ...payload, isError: true as const };
@@ -486,7 +490,7 @@ const TRANSCRIPT_READ_MCP_ADAPTER: McpCapabilityAdapter = derivedAdapter(TRANSCR
 
 const MCP_SAFE_ADAPTERS = new Set<McpCapabilityAdapter>([
   CANVAS_READ_MCP_ADAPTER, CANVAS_EDIT_MCP_ADAPTER, CANVAS_MAINTENANCE_MCP_ADAPTER,
-  DOCUMENT_READ_MCP_ADAPTER, DOCUMENT_EDIT_MCP_ADAPTER, TIMELINE_READ_MCP_ADAPTER, TIMELINE_EDIT_MCP_ADAPTER, EXPORT_JOB_MCP_ADAPTER, MEDIA_QUERY_MCP_ADAPTER, TRANSCRIPT_READ_MCP_ADAPTER,
+  DOCUMENT_READ_MCP_ADAPTER, DOCUMENT_EDIT_MCP_ADAPTER, TIMELINE_EDIT_MCP_ADAPTER, EXPORT_JOB_MCP_ADAPTER, MEDIA_QUERY_MCP_ADAPTER, TRANSCRIPT_READ_MCP_ADAPTER,
   MODEL_SETUP_MCP_ADAPTER, MODEL_TRY_MCP_ADAPTER, MODEL_REMOVE_MCP_ADAPTER,
 ]);
 
@@ -497,7 +501,6 @@ export const MCP_CAPABILITY_RESOLVER = createMcpCapabilityResolver([
   CANVAS_MAINTENANCE_MCP_ADAPTER,
   DOCUMENT_READ_MCP_ADAPTER,
   DOCUMENT_EDIT_MCP_ADAPTER,
-  TIMELINE_READ_MCP_ADAPTER,
   TIMELINE_EDIT_MCP_ADAPTER,
   EXPORT_JOB_MCP_ADAPTER,
   MEDIA_QUERY_MCP_ADAPTER,

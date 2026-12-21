@@ -40,7 +40,7 @@
   ],
   "invariants": [
     "助手能读取有效文稿，拒绝追加仍收到停止指令。成功结果符合广播的 schema，错误结果保留原始拒绝。",
-    "只读以外的现有工具均不能承诺无额外副作用。中英文完整 tools/list 返回体均不超过 52525 字节。"
+    "只读以外的现有工具均不能承诺无额外副作用。中英文内置目录的名称、标题、描述与输入继续受原账本上限约束（PR-1 收紧到 47174 字节），含注解、输出契约和面板元数据的完整 tools/list 返回体均不超过 52525 字节。"
   ],
   "invariant_owner_layer": {
     "layer": "electron/capabilityCore/mcpCapabilityProjection.ts",

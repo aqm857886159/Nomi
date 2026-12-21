@@ -4,7 +4,8 @@ import { contentByLocale, homeShot } from './content.mjs'
 import { renderDownloadBand } from './library/common.mjs'
 import { buildMetadata } from './metadata.mjs'
 import { note } from './note.mjs'
-import { demoPriceOptions, renderPriceTable } from './prices.mjs'
+import { renderPriceTable } from './prices.mjs'
+import { LIVE_DEMO_ENTRY } from '../check-site-live-demos.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument, renderDownloadOptions } from './shell.mjs'
 import { pageCss } from './styles.mjs'
 
@@ -40,6 +41,17 @@ function renderHero(content, shared) {
 }
 
 /**
+ * 官网活演示（src/siteDemo：真实的 Nomi 生成页 + 应用自带示例项目，按脚本自动演示、访客一碰就接手）。
+ * 由 build:site 现打包到 /assets/demo/（嵌入件，不算页面；产物不进仓库）。页面无条件挂上这两个属性——
+ * 不按「文件在不在」分叉：产物缺了由 build:site 最后一步 check-live-demos 大声报红，不会悄悄少一块。
+ * 框里原本的图就是海报：手机、省流量、没脚本时看到的就是它；宽屏滚到这里才挂 iframe 盖住它。
+ */
+function liveDemoAttrs(demo, locale, title, extra = {}) {
+  const query = new URLSearchParams({ demo, lang: locale === 'en' ? 'en' : 'zh', scheme: 'dark', ...extra })
+  return ` data-live-demo="${escapeAttr(`${LIVE_DEMO_ENTRY}?${query}`)}" data-live-demo-title="${escapeAttr(title)}"`
+}
+
+/**
  * 宣传片位：海报永远在（预加载、首屏最大的图）。片子文件进了仓库才出对应的东西：
  * 循环底片 → 静音循环盖在海报上；本语言的整片 → 正中的播放键（不开脚本时它就是指向片子的链接）。都没有就只放海报。
  */
@@ -53,9 +65,11 @@ function renderFilm(content, shared, locale, poster, fileExists) {
   const play = hasFilm
     ? `<a class="film-play" data-film-play href="${escapeAttr(film)}" aria-label="${escapeAttr(content.hero.play)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg><span class="film-play-text">${escapeText(content.hero.play)}</span></a>`
     : ''
+  // 宽屏上演示挂好后正中的播放键会让开，所以把它的文案交给演示：演示顶栏里那颗按钮就是看整片的入口。
+  const liveDemo = liveDemoAttrs('canvas-tour', locale, content.hero.liveDemoTitle, hasFilm ? { filmLabel: content.hero.play } : {})
   return `<section class="film-slot" id="film" aria-label="${escapeAttr(content.hero.filmLabel)}">
   <div class="wrap">
-    <div class="film-frame" data-film-frame>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>
+    <div class="film-frame" data-film-frame data-board="home.film-live-demo"${liveDemo}>${shotImg(poster, content.hero.posterAlt, { eager: true })}${loop}${play}</div>
   </div>
 </section>`
 }
@@ -111,54 +125,6 @@ function renderYours(content, shared, locale) {
 </section>`
 }
 
-function renderCanvasDemo(content, locale) {
-  const demo = content.flow.demo
-  const models = demoPriceOptions(locale)
-  const initial = models.find((model) => model.id === demo.nodes[0].defaultModel) ?? models[0]
-  const nodes = demo.nodes.map((node, index) => `<button class="demo-node${index === 0 ? ' active' : ''}" type="button" data-demo-node data-node-id="${escapeAttr(node.id)}" data-default-model="${escapeAttr(node.defaultModel)}" data-duration="${node.durationSeconds}" data-mode="${escapeAttr(node.mode)}" data-prompt="${escapeAttr(node.prompt)}" aria-pressed="${index === 0 ? 'true' : 'false'}">
-        <span class="demo-node-head"><span class="demo-node-tag">${escapeText(node.tag)}</span><span class="demo-node-title">${escapeText(node.title)}</span></span>
-        <img src="${escapeAttr(node.shot)}" alt="${escapeAttr(node.alt)}" width="480" height="270" loading="lazy" decoding="async" draggable="false" />
-        <span class="demo-node-mode">${escapeText(node.mode)}</span>
-      </button>`).join('\n      ')
-  const options = models.map((model) => `<option value="${escapeAttr(model.id)}"${model.id === initial.id ? ' selected' : ''}>${escapeText(model.label)}</option>`).join('')
-  return `<div class="demo-canvas" data-demo-canvas>
-    <div class="demo-topbar">
-      <div>
-        ${note(escapeText(demo.title))}
-      </div>
-      <button class="button quiet small demo-reset" type="button" data-demo-reset>${escapeText(demo.reset)}</button>
-    </div>
-    <div class="demo-stage" data-demo-stage>
-      ${nodes}
-    </div>
-    <div class="demo-composer">
-      <div class="demo-prompt-wrap">
-        <span class="demo-prompt-label">${escapeText(demo.promptLabel)}</span>
-        <p class="demo-prompt" data-demo-prompt>${escapeText(demo.nodes[0].prompt)}</p>
-      </div>
-      <div class="demo-bar">
-        <label class="demo-field">
-          <span class="visually-hidden">${escapeText(demo.modelLabel)}</span>
-          <select class="demo-select" data-demo-model aria-label="${escapeAttr(demo.modelLabel)}">${options}</select>
-        </label>
-        <span class="demo-chip" data-demo-mode>${escapeText(demo.nodes[0].mode)}</span>
-        <span class="demo-capsule" data-demo-capsule>${escapeText(demo.capsuleFallback)}</span>
-        <button class="button primary small demo-generate" type="button" data-demo-generate>${escapeText(demo.generateLabel)} ↑</button>
-      </div>
-      <div class="demo-open-nomi" data-demo-open-nomi hidden>
-        <div>
-          <strong>${escapeText(demo.openTitle)}</strong>
-          ${note(escapeText(demo.openBody))}
-        </div>
-        <div class="demo-open-actions">
-          <a class="button primary small" data-download-nomi href="#download-options">${escapeText(demo.openCta)}</a>
-          <a class="button quiet small" href="${escapeAttr(localizedPath(locale, '/quickstart'))}">${escapeText(demo.openGuide)}</a>
-        </div>
-      </div>
-    </div>
-  </div>`
-}
-
 function renderFlow(content, locale) {
   const flow = content.flow
   return `<section class="block" id="features" aria-labelledby="features-title">
@@ -168,8 +134,7 @@ function renderFlow(content, locale) {
       <h2 id="features-title">${lines(flow.titleLines)}</h2>
       <p class="body">${escapeText(flow.body)}</p>
     </div>
-    ${renderCanvasDemo(content, locale)}
-    <figure class="flow-shot">${shotImg(homeShot('canvas', locale), flow.shotAlt)}</figure>
+    <figure class="flow-shot live-slot" data-board="home.flow-live-demo"${liveDemoAttrs('list-view', locale, flow.liveDemoTitle)}>${shotImg(homeShot('canvas', locale), flow.shotAlt)}</figure>
     <a class="more-link" href="${escapeAttr(localizedPath(locale, '/features'))}">${escapeText(flow.more)} →</a>
   </div>
 </section>`

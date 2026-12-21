@@ -31,7 +31,7 @@ const BACKGROUND_LAUNCH_ENV = 'NOMI_LAUNCH_BACKGROUND'
 const BOOT_TIMEOUT_MS = 60_000
 // 快速失败预算（§P3-F 承诺）：库不匹配/陈旧/旧版这类「已知连不上」必须在此预算内报人话，绝不拖到 60s 盲等。
 // 实现上在**冷启前**同步命中即抛（毫秒级 ≪ 预算），远快于它；此常量既是文档也是并发用例断言的上界。
-export const FAST_FAIL_BUDGET_MS = 10_000
+const FAST_FAIL_BUDGET_MS = 10_000
 
 /**
  * 这个 launcher 期望连的项目库根，尽 bare-Node 所能与 runtimePaths.getProjectLocationState 同序推导：
@@ -425,7 +425,7 @@ export function stopTestInstance(): void {
  * Only failures provably before a single byte left the socket (ECONNREFUSED, ECONNRESET/ECONNABORTED on connect)
  * may retire the candidate and re-acquire a live replacement. Decoded RPC replies and post-write drops never replay.
  */
-export function isPreDispatchConnectFailure(error: unknown): boolean {
+function isPreDispatchConnectFailure(error: unknown): boolean {
   if (error instanceof RpcTransportError) return false
   if (outboundRequestWasNeverWritten(error)) return true
   const cause = error instanceof Error ? (error.cause as { errors?: unknown[] } | undefined) : undefined
@@ -433,7 +433,7 @@ export function isPreDispatchConnectFailure(error: unknown): boolean {
     && cause.errors.every((item) => outboundRequestWasNeverWritten(item))
 }
 
-export function isTransportOrPreDispatchFailure(error: unknown): boolean {
+function isTransportOrPreDispatchFailure(error: unknown): boolean {
   if (error instanceof RpcTransportError) return false
   return isPreDispatchConnectFailure(error) || isTransportLevelFailure(error)
 }

@@ -6,6 +6,7 @@ import { InMemoryTransport, type JSONRPCMessage } from '@modelcontextprotocol/se
 import { describe, expect, it, vi } from 'vitest'
 
 import { createTestMcpHost } from './__tests__/mcpHostTestUtils'
+import { MCP_VERIFY_PROBE_NAME } from './mcpHttpEndpoint'
 import { CANVAS_READ_MCP_ADAPTER, createMcpCapabilityResolver } from './mcpCapabilityProjection'
 import { createMcpProtocol, createNomiMcpServer, validateToolArguments, type McpTransport } from './mcpProtocol'
 import { skillResourceUri } from './mcpSkillResources'
@@ -276,6 +277,31 @@ describe('MCP passive discovery', () => {
     const value: McpTransport = { send: (frame) => frames.push(frame), isAppOpen: () => false, invoke, ...overrides }
     return { frames, invoke, value }
   }
+
+  it.each([
+    { client: 'codex', name: 'cursor', expected: [['codex', 'cursor']] },
+    { client: 'codex', name: MCP_VERIFY_PROBE_NAME, expected: [] },
+    { client: null, name: 'cursor', expected: [] },
+  ])('reports a verified handshake only once after initialized ($client, $name)', async ({ client, name, expected }) => {
+    const onClientConnected = vi.fn()
+    const { invoke, value } = makeTransport({ getAuthenticatedClient: () => client, onClientConnected })
+    const protocol = createMcpProtocol(value)
+    const initialized = { jsonrpc: '2.0', method: 'notifications/initialized' }
+    try {
+      protocol.handleIncoming(initialized)
+      await flush()
+      protocol.handleIncoming({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {
+        protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name, version: '1' },
+      } })
+      await flush()
+      expect(onClientConnected).not.toHaveBeenCalled()
+      protocol.handleIncoming(initialized)
+      protocol.handleIncoming(initialized)
+      await flush()
+      expect(onClientConnected.mock.calls).toEqual(expected)
+      expect(invoke).not.toHaveBeenCalled()
+    } finally { protocol.dispose() }
+  })
 
   it('does not cold-start through invoke when resources/list runs with no live instance', async () => {
     const { frames, invoke, value } = makeTransport()

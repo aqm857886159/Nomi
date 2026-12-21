@@ -10,14 +10,14 @@ import type { GenerationInvocationContext } from "../shared/agentCapabilities/ge
 import type { ProductionGenerationAuthorizationEnvelopeV1 } from "../productionRun/productionGenerationAuthorization";
 import type { ProjectAgentApprovalPolicy } from "../shared/agentCapabilities/capabilityApprovalPolicy";
 
-export type { GenerationOperationState };
+
 
 /**
  * P4 S4: one shot within a multi-shot operation, projected for the MCP surface. `role` distinguishes
  * anchor (identity image) from video shot; `included` drives 试拍/分批. Present only when the operation's
  * plan has shots[]; a single-shot operation omits `shots` entirely (byte-identical to today).
  */
-export type GenerationOperationShot = Readonly<GenerationShotEnvelope & {
+type GenerationOperationShot = Readonly<GenerationShotEnvelope & {
   candidate: PlanCandidate;
   contract?: ExecutionContractV1;
 }>;
@@ -57,7 +57,7 @@ export type GenerationOperation = Readonly<{
   updatedAt: string;
 }>;
 
-export type GenerationOperationAuthorization = Readonly<{
+type GenerationOperationAuthorization = Readonly<{
   gateId: string;
   digest: string;
   envelope: ProductionGenerationAuthorizationEnvelopeV1;

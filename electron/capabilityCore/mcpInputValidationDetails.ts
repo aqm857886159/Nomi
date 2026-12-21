@@ -2,7 +2,7 @@ import { fromJsonSchema, specTypeSchemas } from '@modelcontextprotocol/server'
 import { issuesFromJsonSchema, issuesFromToolError, publicToolInputIssues, type ToolInputIssue } from '../shared/agentLane/toolInputIssues'
 import { toolField } from '../shared/agentCapabilities/capabilityErrorProjection'
 
-export type McpInputValidationIssue = Readonly<{
+type McpInputValidationIssue = Readonly<{
   field: string
   reason: string
   nearest?: string
@@ -36,7 +36,7 @@ function wireDetails(input: readonly ToolInputIssue[]): McpInputValidationDetail
   return issues.length ? { fields: [...new Set(issues.map(issue => issue.field))], issues } : null
 }
 
-export function extractSchemaValidationDetails(
+function extractSchemaValidationDetails(
   rawIssues: readonly { message: string }[], schema: unknown, args: unknown,
 ): McpInputValidationDetails | null {
   return wireDetails(issuesFromJsonSchema(rawIssues, args, schema))

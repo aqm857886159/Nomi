@@ -58,6 +58,8 @@ type CreateNodeInput = {
 
 export type CanvasNodeActions = {
   addNode: (input: CreateNodeInput) => GenerationCanvasNode
+  /** Add a batch of nodes with one undo barrier, one persist revision, and one subscriber notification. */
+  addNodes: (inputs: readonly CreateNodeInput[]) => GenerationCanvasNode[]
   commitPersistedChange: () => void
   updateNode: (nodeId: string, patch: Partial<GenerationCanvasNode>, options?: CanvasMutationOptions) => void
   /** Apply many user edits with one undo barrier and one persist revision. */

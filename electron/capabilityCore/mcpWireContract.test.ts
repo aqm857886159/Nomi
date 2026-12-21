@@ -27,7 +27,7 @@ import { registerProductionPlaybook } from '../productionRun/productionPlaybooks
 import { broadcastSkillLibraryChanged } from '../skills/skillLibraryBroadcast'
 import { deleteUserSkill, importSkillPackageToUserDir } from '../skills/skillPackage'
 import { measureMcpToolsListPayloadByLocale } from '../../scripts/mcp-payload.mjs'
-import { maxBytes } from '../../scripts/mcp-payload-baseline.json'
+import { maxResultBytes } from '../../scripts/mcp-payload-baseline.json'
 
 type WireFrame = Record<string, unknown> & { id?: unknown; method?: string; params?: Record<string, unknown>; result?: unknown; error?: { code?: number; message?: string; data?: unknown } }
 type WireInvoke = (method: string, params: Record<string, unknown>, options?: Record<string, unknown>) => Promise<unknown>
@@ -243,7 +243,7 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         await client.initialize()
         const listed = resultOf(await client.request('tools/list'))
         expect(JSON.stringify(listed)).toBe(JSON.stringify(expectedToolsList(locale)))
-        expect(Buffer.byteLength(JSON.stringify(listed))).toBeLessThanOrEqual(maxBytes)
+        expect(Buffer.byteLength(JSON.stringify(listed))).toBeLessThanOrEqual(maxResultBytes)
         // Retain the tighter historical cap on titles, descriptions and inputs.
         const projected = { tools: (listed.tools as Array<Record<string, unknown>>).map(({ name, title, description, inputSchema }) => ({ name, ...(title ? { title } : {}), description, inputSchema })) }
         const bytes = Buffer.byteLength(JSON.stringify(projected))
