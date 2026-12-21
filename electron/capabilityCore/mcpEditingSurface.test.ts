@@ -9,9 +9,8 @@ describe("M2 semantic editing surface", () => {
     vi.useRealTimers();
   });
 
-  it("advertises the four editing intents through the MCP resolver", () => {
+  it("exposes standalone editing intents through the MCP resolver", () => {
     expect(MCP_CAPABILITY_RESOLVER.list().map((tool) => tool.name)).toEqual(expect.arrayContaining([
-      "nomi_timeline_read",
       "nomi_timeline_edit",
       "nomi_export_job",
       "nomi_media_query",
@@ -26,8 +25,26 @@ describe("M2 semantic editing surface", () => {
     for (let index = 0; index < 5; index += 1) await new Promise<void>((resolve) => setImmediate(resolve));
     const listed = frames.find((frame) => (frame as { id?: number }).id === 2) as { result?: { tools?: Array<{ name: string }> } } | undefined;
     expect(listed?.result?.tools?.map(({ name }) => name)).toEqual(expect.arrayContaining([
-      "nomi_timeline_read", "nomi_timeline_edit", "nomi_export_job", "nomi_media_query",
+      "nomi_read", "nomi_timeline_edit", "nomi_export_job", "nomi_media_query",
     ]));
+    expect(listed?.result?.tools?.map(({ name }) => name)).not.toContain("nomi_timeline_read");
+    protocol.dispose();
+  });
+
+  it.each([
+    ["zh-CN", "改用 `nomi_read`，target=timeline"],
+    ["en", 'Use `nomi_read` with target="timeline"'],
+  ] as const)("rejects the retired timeline name with migration guidance in %s", async (locale, hint) => {
+    const frames: unknown[] = [];
+    const invoke = vi.fn();
+    const protocol = createMcpProtocol({ send: frame => frames.push(frame), isAppOpen: () => true, invoke, getLocale: () => locale });
+    try {
+      protocol.handleIncoming({ jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: "nomi_timeline_read", arguments: { leaseHandle: "lease-a" } } });
+      await vi.waitFor(() => expect(frames).toHaveLength(1));
+      expect(frames[0]).toMatchObject({ error: { code: -32602, message: expect.stringContaining(hint), data: { nextAction: hint } } });
+      expect(invoke).not.toHaveBeenCalled();
+    } finally { protocol.dispose(); }
   });
 
   it("requires a real user confirmation before routing nomi_document_edit", async () => {

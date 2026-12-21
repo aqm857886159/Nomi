@@ -16,7 +16,7 @@ type Translate = (key: string, options?: Record<string, unknown>) => string
 /** 「会造/提交生成」的契约：草稿与付费门。读（context / run.read）与取消（control）不算——它们各有自己的叫法。 */
 const GENERATION_WRITE_CAPABILITIES = new Set(['generation.plan', 'generation.gate', 'generation.resolve'])
 
-export function isGenerationToolName(name: string): boolean {
+function isGenerationToolName(name: string): boolean {
   // 先问注册表（20 动词：`draft_shots` / `generate` 归 `generation.plan`）；方法名（宿主/dispatcher 词表）
   // 从 `GENERATION_METHOD_NAMES` 派生，不再手抄一份；最后才按字面猜（旧转录里的名字）。
   const capabilityId = resolveModelToolCapabilityId(name)
@@ -88,7 +88,7 @@ function isStoryboardPlanWrite(name: string, args?: unknown): boolean {
 }
 
 /** True for canvas *creation* only. A delete is not a write here — it has its own, louder treatment. */
-export function isCanvasWriteToolName(name: string, args?: unknown): boolean {
+function isCanvasWriteToolName(name: string, args?: unknown): boolean {
   const normalized = toolIdentity(name, args)
   if (isCanvasDeleteToolName(name, args) || isStoryboardPlanWrite(name, args)) return false
   return normalized.includes('create_canvas_nodes') || normalized.includes('canvas.write') || normalized.includes('canvas_nodes')
@@ -119,7 +119,7 @@ export function isReadOnlyToolName(name: string, args?: unknown): boolean {
  * so the write matcher swallowed every delete that carried the operation in its name, and
  * `readableToolPreview`'s delete branch had been unreachable for that alias the whole time.
  */
-export function isCanvasDeleteToolName(name: string, args?: unknown): boolean {
+function isCanvasDeleteToolName(name: string, args?: unknown): boolean {
   const normalized = toolIdentity(name, args)
   return normalized.includes('delete_canvas_nodes') || normalized.includes('canvas.delete')
 }
@@ -176,7 +176,7 @@ function verbDisplay(name: string): (typeof VERB_DISPLAY)[keyof typeof VERB_DISP
  * edit_timeline（调整时间线 + 细节）、undo（按 changeId 分撤画布 / 撤时间线）、generate（准备生成 + 模型 / 参数）。
  * 新动词不在这里也不在表里、却和别人共用一个契约桶，就是继承别人的话——测试会红。
  */
-export const BUCKET_NATIVE_VERBS = ['read_timeline', 'edit_timeline', 'undo', 'generate'] as const
+const BUCKET_NATIVE_VERBS = ['read_timeline', 'edit_timeline', 'undo', 'generate'] as const
 
 /** 测试用：有自己说法的动词名（确切登记 + 桶内原生）。 */
 export const REGISTERED_VERB_DISPLAY_NAMES: readonly string[] = [...Object.keys(VERB_DISPLAY), ...BUCKET_NATIVE_VERBS]
@@ -315,7 +315,7 @@ export function readableToolPreview(t: Translate, name: string, rawArgs?: unknow
   return `${readableToolName(t, name)} · ${readableToolTarget(t, name, record)}`
 }
 
-export function readableToolTarget(t: Translate, name: string, rawArgs?: unknown): string {
+function readableToolTarget(t: Translate, name: string, rawArgs?: unknown): string {
   const args = semanticArgsOf(name, rawArgs)
   const normalized = toolIdentity(name, args)
   const record = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}

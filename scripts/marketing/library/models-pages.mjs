@@ -157,7 +157,7 @@ function modelCard(model, locale) {
     meta: [summary, `${copy.models.vendorsLabel} ${apiVendors(model, locale).map((vendor) => vendor.name).join(' · ')}`].filter(Boolean).join('  ·  '),
     href: editorial ? libraryPaths.model(model.slug) : null,
     locale,
-  })
+  }).replace(/^[ \t]+$/gm, '')
 }
 
 export function renderModelIndex(locale, runtimeFacts, data) {
@@ -333,7 +333,7 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
       <a class="mp-pill is-quiet" href="#prompts">${isZh ? '抄一条提示词' : 'Copy a prompt'}</a>
     </div>
   </div>
-  ${works.mode === 'single' ? worksWallHtml : ''}
+${works.mode === 'single' ? '  ' + worksWallHtml : ''}
 </section>`
   const topHtml = `<div class="mp-top">\n${[heroHtml, works.mode === 'wall' ? worksWallHtml : ''].filter(Boolean).join('\n')}\n</div>`
 

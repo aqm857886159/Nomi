@@ -13,7 +13,7 @@ import {
   createMcpConnectionContext,
   type McpConnectionContext,
 } from './mcpConnectionContext'
-import { callMcpLoopbackRpc, createLoopbackGenerationConfirmation } from './mcpLoopbackRpcCall'
+import { callMcpLoopbackRpc, createLoopbackClientConnected, createLoopbackGenerationConfirmation } from './mcpLoopbackRpcCall'
 
 async function callViaRpc(
   instance: InstanceAdvertisement,
@@ -58,11 +58,13 @@ async function invokeLiveRpc(
   return callViaRpc(instance, method, params, requestSignal ? { ...options, signal: requestSignal } : options)
 }
 
+function rpcIfOpen(method: string, params: Record<string, unknown>) {
+  const instance = readLiveInstance()
+  return instance ? callViaRpc(instance, method, params) : undefined
+}
+
 const launcherGenerationConfirmation = createLoopbackGenerationConfirmation({
-  rpcIfOpen: (method, params) => {
-    const instance = readLiveInstance()
-    return instance ? callViaRpc(instance, method, params) : undefined
-  },
+  rpcIfOpen,
   authenticatedClient: () => launcherConnection().authenticatedClient,
 })
 
@@ -85,6 +87,7 @@ const mcp = createNomiMcpServer({
   },
   isAppOpen: () => Boolean(readLiveInstance()),
   getAuthenticatedClient: () => launcherConnection().authenticatedClient,
+  onClientConnected: createLoopbackClientConnected(rpcIfOpen),
   // 打包态：裸 Node 没有自己的 Electron 主进程，不能弹应用内卡，也铸不了收据：两条确认都经回环 RPC 交给
   // GUI 主进程（它持有 macKey，是唯一能签 client_elicitation 收据的一方）。实现与另两个装配点共用一份。
   confirmGenerationInNomi: launcherGenerationConfirmation.confirmGenerationInNomi,

@@ -32,7 +32,7 @@
 | 别名 audio | `Whether to generate audio (alias field name: audio).` | 不露出 | `absent:audio` `reason:同一件事` |
 | 角色数组 image_with_roles | `image_with_roles: Images with explicit roles.` | 露出 | `combine:first=image_with_roles`（首帧 / 尾帧槽就是它） |
 | model | `Fixed value: seedance-2.5` | 不露出 | `reason:管道` |
-| 时长 -1（模型自选，按 30 秒预扣） | `-1: model picks duration (pre-charge at the 30s cap; settle to actual length after completion)` | 待定 | `pending:数字控件没有「自动」这一档，需要新的控件形状；其余方式不受影响` |
+| 时长 -1（模型自选，按 30 秒预扣） | `-1: model picks duration (pre-charge at the 30s cap; settle to actual length after completion)` | 露出 | `auto:t2v+first+firstlast+omni+extend/duration=-1`（时长控件里的「自动」档，选中发 -1；估价按最长 30 秒给上限「≤」） |
 | 联网搜索 tools: web_search | `tools: Tool list for enhancements such as web search. "tools": [{"type": "web_search"}]` | 待定 | `pending:要把布尔开关翻成 tools 数组，参数翻译器只收字符串 / 数字、只产标量，需要先扩翻译器` |
 | 样片模式 draft | `Set to true to generate a 480p draft. Only seedance-2.5 supports this option.` / `Drafts are valid for 3 days from creation and can produce a 1080p / 4k final video after successful completion` | 露出 | `sample:draft=480p` `sample:ttl=72`（目录独立一行「Seedance 2.5（样片模式）」，档案由本档案推出、清晰度只剩 480p，见 seedance25ApimartSample.ts；2026-11-26 取） |
 | 样片转成片 draft_task_id | `Generate a 1080p / 4k final video from a completed draft.` / `do not resend inherited fields such as prompt, reference media, or duration` | 露出 | `sample:final=1080p`（节点下方「出高清」，请求只带 model / draft_task_id / resolution） |

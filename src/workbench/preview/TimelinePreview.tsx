@@ -257,7 +257,7 @@ export default function TimelinePreview({
       reportPreviewExportSuccess({
         projectId,
         relativePath: result.relativePath,
-        message: t('timelinePreview.exportComplete'),
+        selfCheck: result.selfCheck,
         actionLabel: t('timelinePreview.showExportedFile'),
       })
       if (activeExportAbortRef.current === controller) {

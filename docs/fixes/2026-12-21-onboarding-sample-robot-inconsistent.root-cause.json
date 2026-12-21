@@ -1,0 +1,135 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-21-onboarding-sample-robot-inconsistent",
+  "problem_type": "示例成图的角色外观只写进了部分镜头的提示词：其余镜头只写「the small robot」，参考图压不住，每镜各编一个机器人",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "symptom": "引导示例项目「修好一个小机器人」与官网可点击演示里，8 个镜头的小机器人每张长得不一样（深铜色带天线 / 蜘蛛形青色眼 / 白壳蓝眼 / 大号黑机器人……），和角色卡对不上；用户 2026-12-21 看演示时指出；另外画布上镜头卡互相压住（方图塞进 16:9 视频卡把卡撑高），英文界面下示例项目名仍是中文",
+  "direct_cause": "2026-06-24 的一次性生成脚本 scripts/_robot-demo-gen.mjs 只在 shot-1 与 shot-5 的提示词里拼了机器人外观，其余 6 镜只写「the small robot」；机器人设定图只有一个三分之四视角，没有背面；分镜写「巴掌大」又让小孩抱回家、并排坐屋顶，尺度自相矛盾；镜头图是 1:1，而画布把镜头落成 16:9 视频卡并按 16:9 排行距；建示例项目时直接用了只有中文的项目名常量",
+  "class_root": "镜头提示词与参考图由人逐镜手写，「这一镜有谁」和「这一镜带了谁的外观与参考图」是两份各写各的清单，没有任何东西让它们一致；验收只看了画布上有没有出图，没有人逐镜对照角色卡",
+  "affected_population": [
+    "第一次打开 Nomi、看引导旅途的新用户：示例项目正好用来演「身份锁」卖点，却展示了身份不一致",
+    "官网首页与功能展示里的可点击演示：同一组随包图在构建时被打进演示"
+  ],
+  "scope_paths": [
+    "resources/onboarding-demo",
+    "src/workbench/onboarding/demoProject.ts",
+    "scripts/onboarding/generate-demo-stills.mjs"
+  ],
+  "entry_points": [
+    "项目库「看 Nomi 怎么出片」引导旅途落下的示例项目画布与列表",
+    "官网可点击演示（canvas-tour / list-view）"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.apimart.ai/en/api-reference/images/gemini-nano-banana-3/generation.md",
+      "checked_at": "2026-12-21",
+      "purpose": "确认参考图张数上限、data URI 与 media_resolution 档位",
+      "finding": "Nano Banana 3 一次最多 14 张参考图，支持 data URI；media_resolution 越高，参考图细节识别越好（high = 每张 1120 token）"
+    }
+  ],
+  "invariants": [
+    "示例镜头里出场的每个角色，生成时都带上它的完整外观描述和参考图",
+    "生成器的出场角色清单与示例分镜（中英两版）的 anchorIds 一致",
+    "示例镜头图一律 16:9（720×405），和画布的镜头卡比例一致"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/onboarding/generate-demo-stills.mjs",
+    "tests": [
+      "scripts/onboarding/generate-demo-stills.node-test.mjs"
+    ]
+  },
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-04",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "scripts/onboarding/generate-demo-stills.mjs",
+      "symbol": "composeJob"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/onboarding/demoProject.ts",
+      "symbol": "buildDemoStoryboardPlan"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "一扇是出图（离线、付费、开发侧），一扇是产品里展示的分镜文本；两者由守卫测试对齐出场角色，不能合成一处，因为产品运行时不出图"
+  },
+  "generality_proof": "镜头只声明出场锚，composeJob 从锚表自动拼外观与参考图；不存在手写某一镜外观的入口，所以任何新镜头、任何新角色都不会漏带；守卫测试再把出场锚与示例分镜对齐",
+  "shared_boundaries": [
+    {
+      "path": "scripts/onboarding/generate-demo-stills.mjs",
+      "symbol": "composeJob",
+      "responsibility": "把镜头的出场锚展开成提示词里的外观描述与参考图列表，是示例成图唯一的拼装处"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/onboarding/generate-demo-stills.mjs",
+      "entry_point": "composeJob",
+      "disposition": "enforced",
+      "evidence": "8 个镜头全部经它拼装；守卫测试逐镜断言外观与参考图都在"
+    },
+    {
+      "path": "resources/onboarding-demo/nano-banana-2.jpg",
+      "entry_point": "接入页作品拼贴",
+      "disposition": "not-affected",
+      "evidence": "单张独立作品（古装女侠设定图），不和其他图讲同一个角色"
+    },
+    {
+      "path": "resources/onboarding-demo/seedance-2.0.mp4",
+      "entry_point": "接入页作品拼贴",
+      "disposition": "not-affected",
+      "evidence": "单条独立短片（橘猫），不和其他图讲同一个角色"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "示例素材会随模型换代、文案改版重出；只要镜头外观靠手写，每次重出都可能再漏",
+    "same_class_scan": [
+      "rg -l \"onboarding-demo\" src electron scripts：只有 demoProject / demoAssetSeed / 构建地址分类与本生成器引用随包示例图；另两份随包作品各自独立，不涉及跨镜一致"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/onboarding/generate-demo-stills.mjs",
+    "invariant": "镜头提示词里的角色外观与参考图只来自出场锚",
+    "failure_mode": "镜头没有手写外观的位置；出场锚和示例分镜对不上时守卫测试红",
+    "exception_policy": "none",
+    "strategy": "shared-core：ANCHORS 是外观唯一真源，composeJob 是唯一拼装处；设定图（转面图 / 单张头像）用 refsOverride 显式声明",
+    "artifacts": [
+      "scripts/onboarding/generate-demo-stills.mjs",
+      "scripts/onboarding/generate-demo-stills.node-test.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/onboarding/generate-demo-stills.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/onboarding/generate-demo-stills.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "旧一次性脚本 scripts/_robot-demo-gen.mjs 早已在 e6f6d94224 随付费旁路一起删除，本次没有第二条出图路径要删"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "出图模型是开发侧一次性工具，不进产品依赖",
+    "exit_criteria": []
+  },
+  "migration": "新装用户与新建示例项目用新图；已经落过示例项目的老用户，项目里存的是当时那份图（按文件名幂等复用），不覆盖用户已有项目",
+  "residual_risks": [
+    "机器人尺度在镜头间仍有浮动，卡片尺寸下不构成身份错乱（以独立评审为准）",
+    "画布对「结果比例与卡比例不一致时撑高卡、压住下一排」本身没有重排，这是通用画布行为，本 PR 只让示例图与镜头卡比例一致",
+    "Safari 与真实触屏下的官网演示未验证（沿用演示会话的结论）"
+  ]
+}

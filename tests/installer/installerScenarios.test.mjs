@@ -288,9 +288,9 @@ describe('Windows installer workflow', () => {
 
   it('CX8: the release-gate check goes red when the candidate stops waiting for the installer job, drops it or makes it conditional', () => {
     const text = read(RC_WORKFLOW)
-    const finalizeNeeds = 'needs: [validate, macos, windows, windows-installer]'
-    expect(text.split(finalizeNeeds)).toHaveLength(2)
-    expect(releaseGateProblems(text.replace(finalizeNeeds, 'needs: [validate, macos, windows]'))).toContain('finalize does not need windows-installer, so a red installer run would not stop the candidate')
+    const candidate = yaml.load(text)
+    candidate.jobs.finalize.needs = candidate.jobs.finalize.needs.filter(job => job !== 'windows-installer')
+    expect(releaseGateProblems(yaml.dump(candidate))).toContain('finalize does not need windows-installer, so a red installer run would not stop the candidate')
     expect(releaseGateProblems(text.replace(`uses: ${CALLED_AS}`, 'uses: ./.github/workflows/win-gate.yml'))).toContain(`expected one ${RC_WORKFLOW} job calling ${CALLED_AS}, found 0`)
     expect(releaseGateProblems(text.replace(`    uses: ${CALLED_AS}`, `    if: false\n    uses: ${CALLED_AS}`))).toContainEqual(expect.stringMatching(/^the windows-installer job has a condition/))
   })

@@ -679,6 +679,10 @@
       "reason": "音频生成能力的领域词表与契约"
     },
     {
+      "path": "electron/shared/audioCapabilities/seedAudio15WireFacts.ts",
+      "reason": "音频生成能力的领域词表与契约"
+    },
+    {
       "path": "electron/shared/modelArchetypes/agnesImage.ts",
       "reason": "模型档案：生成模型的参数 / 模式声明槽"
     },
@@ -828,6 +832,10 @@
     },
     {
       "path": "electron/shared/modelArchetypes/runway*",
+      "reason": "模型档案：生成模型的参数 / 模式声明槽"
+    },
+    {
+      "path": "electron/shared/modelArchetypes/seedAudio15.ts",
       "reason": "模型档案：生成模型的参数 / 模式声明槽"
     },
     {
@@ -5878,7 +5886,19 @@
       "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
     },
     {
+      "path": "src/ui/app-shell/ReleaseShowcaseMedia.tsx",
+      "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
+    },
+    {
+      "path": "src/ui/app-shell/ReleaseShowcaseView.tsx",
+      "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
+    },
+    {
       "path": "src/ui/app-shell/Update*",
+      "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
+    },
+    {
+      "path": "src/ui/app-shell/WhatsNewDialog.tsx",
       "reason": "应用外壳页面：项目库、窗口框架等产品外壳"
     },
     {
@@ -6618,6 +6638,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/updateReminder/ShowcasePreview.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/updateReminder/states/01-discover.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -6820,6 +6844,34 @@
     {
       "path": "electron/ai/onboarding/catalogReconciliation.ts",
       "reason": "已有健康探测中保留的 Nomi 目录对账：把供应商清单与本地加密凭据、连接开关及模型生命期对齐，不再判断健康或可用性；沿用 modelListProbe 拉清单，非另造网络框架。查证见 docs/plan/2026-11-17-unverified-usable.md 的先查别人。"
+    },
+    {
+      "path": "src/i18n/locales/siteDemo.ts",
+      "reason": "官网活演示的界面文案（演示条、旁白），与其他 locales 同为 Nomi 自己的词典分片"
+    },
+    {
+      "path": "src/siteDemo/demos/canvasTour.ts",
+      "reason": "官网活演示脚本：在 Nomi 画布上点哪几镜、核对什么，是 Nomi 分镜 / 画布领域本身"
+    },
+    {
+      "path": "src/siteDemo/demos/listView.ts",
+      "reason": "官网活演示脚本：分镜列表与画布互切，Nomi 分镜领域本身"
+    },
+    {
+      "path": "src/siteDemo/demos/index.ts",
+      "reason": "官网活演示脚本清单（门岗 check-site-live-demos 从这里认 id）"
+    },
+    {
+      "path": "src/siteDemo/kit/stage.ts",
+      "reason": "官网活演示舞台：把示例项目「修好一个小机器人」落到生产画布（复用 demoCanvasLanding，引导与官网共用一份）"
+    },
+    {
+      "path": "src/siteDemo/kit/DemoStage.tsx",
+      "reason": "官网活演示舞台的界面：只挂生产的 GenerationWorkspace / GenerationCanvas"
+    },
+    {
+      "path": "src/config/offlineCatalogBridge.ts",
+      "reason": "Nomi 模型目录（档案模型 seedance-2 / gpt-image-2 与供应商行）的离线只读夹具：从设计实验室 nodeComposerBarLabKit 原样搬出，供实验室与官网活演示共用；内容是 Nomi 自己的目录契约，不是通用能力"
     }
   ],
   "genericZones": [
@@ -7535,7 +7587,7 @@
         }
       ],
       "whyNotIntegrated": "2026-12-20 从原 21 路径中拆出真正的协议/传输/桥接/旧 stdio 层（其余 14 个 Nomi 领域胶合文件已独立登记为 mcp-domain-glue，不再混标 to-replace）。本条 7 路径仍包含：（1）手写转发桥 mcpHttpBridge.ts（4 处 jsonrpc: '2.0'），在 SDK Transport 之上做协商版本透传、404 重握手与保活探活；（2）mcpHttpServer.ts（7 处）与 mcpProtocol.ts（3 处）虽已走官方 SDK v2，但仍保留少量 HTTP/鉴权/校验错误帧字面量，统一受 scripts/mcp-jsonrpc-literal-cap.json（合计 17 处，含 mcpAppWidget.ts 3 处）严格只减不增封顶；（3）旧 stdio 启动器 mcpStdioServer.ts / mcpNodeLauncher.ts 及其共用裸 Node 引导 mcpInstanceBoot.ts 与转发壳 mcpHttpForwarder.ts，待按 docs/plan/2026-12-17-mcp-session-home.md 迁完后退役。",
-      "revisitWhen": "mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts / mcpInstanceBoot.ts）按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
+      "revisitWhen": "2026-12-20 A-agent-tools PR-1 在 electron/capabilityCore/mcpProtocol.ts 净增 +7 行（+10/-3）仅用于移除 tools/list 中重复的 nomi_timeline_read 注册（25 → 24 个工具，实测上限 47472 → 47174 B，-298 B）后向旧调用方返回双语 -32602 迁移指引（nomi_timeline_read → nomi_read(target=\"timeline\")），未新增协议层；2026-12-20 接入 SDK 的 onsessionclosed 和 oninitialized，两条 stdio 启动器仅向活实例报告握手。改用 HTTP 转发时，验证非探针握手只记一次、关闭应用后仍可读取中英文静态资源，再随启动器删除 nomi_mcp_client_connected 路由和上报函数；mcpHttpBridge.ts 经 mcp-remote 实测替代或随 Claude Desktop 原生 Streamable HTTP 退役、旧 stdio 启动器（mcpStdioServer.ts / mcpNodeLauncher.ts / mcpInstanceBoot.ts）按 docs/plan/2026-12-17-mcp-session-home.md 退役，且 scripts/mcp-jsonrpc-literal-cap.json 清零后删除本条"
     },
     {
       "id": "mcp-domain-glue",
@@ -7576,7 +7628,7 @@
         }
       ],
       "whyNotIntegrated": "领域约束：本条 14 个文件不含手写 JSON-RPC 分帧或传输协议（零 jsonrpc: '2.0' 字面量），全部是 Nomi 独有领域与桌面宿主接入胶合，从原 mcp-protocol 21 路径中拆出以免混标 to-replace 放大热点噪音。（1）mcpPassiveDiscovery.ts 是概念 mcp.passive-discovery 的唯一主人（握手选项、四个列表、静态面板与被动帧判定）；（2）mcpProtocolResources.ts 把 Nomi 技能库与 nomi://project/... 产物映射到 SDK Server；（3）mcpInputValidationDetails.ts 把与 pi 共用的 ToolInputIssue 投影为 MCP 字段明细；（4）mcpTransportSchemaFromZod.ts 把 Zod v3 契约压平为模型兼容 JSON Schema 超集（SDK 只认 Zod v4）；（5）mcpHttpDesktop.ts / mcpHttpEndpoint.ts / mcpHttpListenState.ts 管桌面回环端点生命周期、PID 存活防凭据外泄与端口冲突状态；（6）mcpConfig.ts / mcpCustomProfiles.ts / mcpHostEntries.ts / mcpHostMigration.ts / hostConfigWrite.ts 管各外部宿主 JSON/TOML 配置所有权分类、用户同意后迁移回滚与复用 productionRunLock 的同步原子写盘；（7）mcpVerify.ts / mcpVerifyHttp.ts 已直接调用官方 @modelcontextprotocol/client 做实连探针。",
-      "revisitWhen": "各宿主提供第三方应用注册/迁移 MCP 服务的官方 API、或 Nomi 整体升级 Zod v4 并改用 SDK 原生 schema 转换时，删掉对应的胶合模块"
+      "revisitWhen": "2026-12-20 G1 接入指引（docs/fixes/2026-12-20-mcp-onboarding-proof.root-cause.json）：mcpConfig.ts 净增 +38 行（+47/-9）仅补齐通用条目独立签名身份（GENERIC_MCP_CLIENT，避免未签名条目握手 -32001）与 4 个按目标客户端独立签名的手动安装命令/深链构造器（claude mcp add / codex mcp add / cursor:// / vscode:mcp/install），属 Nomi 领域接入配置胶合而非新协议层；各宿主提供第三方应用注册/迁移 MCP 服务的官方 API、或 Nomi 整体升级 Zod v4 并改用 SDK 原生 schema 转换时，删掉对应的胶合模块"
     },
     {
       "id": "network-stack",
@@ -7652,8 +7704,8 @@
       ],
       "alternativesChecked": [
         {
-          "name": "lru-cache 10.4.3（直接承担容量与淘汰）",
-          "source": "https://github.com/isaacs/node-lru-cache/tree/v10.4.3"
+          "name": "lru-cache 11.6.0（直接承担容量与淘汰）",
+          "source": "https://github.com/isaacs/node-lru-cache/tree/v11.6.0"
         },
         {
           "name": "SWR cache provider（React 查询作用域）",
@@ -8136,10 +8188,11 @@
     },
     {
       "id": "update-reminder-state",
-      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出时安装的排空项与「有没有活」判忙、跨重启记忆（横幅 ✕、已更新卡、上次没装上）、发版说明摘要、显示用小钩子",
+      "capability": "应用内更新提醒的状态与流程：主进程持有更新状态并给快照、退出时安装的排空项与「有没有活」判忙、跨重启记忆（横幅 ✕、首次版本亮点、上次没装上）、版本亮点清单和旧发版说明摘要、显示用小钩子",
       "status": "justified",
       "paths": [
         "electron/shared/updateReminder.ts",
+        "electron/shared/releaseShowcase.ts",
         "electron/shared/releaseNotesDigest.ts",
         "electron/update/updateHub.ts",
         "electron/update/installOnQuit.ts",
@@ -8175,7 +8228,7 @@
           "source": "docs/plan/2026-10-08-update-reminder.md"
         }
       ],
-      "whyNotIntegrated": "Domain constraint: 「有没有活」要按镜头 / 制作流程 Run / 导出 / 画布排队节点这些 Nomi 独有的在途工作判断，不能打断用户按镜头付费的生成；退出时安装必须挂在 Nomi 的退出唯一 owner 上。横幅 ✕ 记忆、已更新卡、跨进程待装记录是产品层的提醒记忆，electron-updater 没有这些能力（见 alternativesChecked 首条），所以才自写；更新检查、下载、安装、缓存校验本身没有自写。",
+      "whyNotIntegrated": "Domain constraint: 「有没有活」要按镜头 / 制作流程 Run / 导出 / 画布排队节点这些 Nomi 独有的在途工作判断，不能打断用户按镜头付费的生成；退出时安装必须挂在 Nomi 的退出唯一 owner 上。横幅 ✕ 记忆、首次版本亮点、跨进程待装记录是产品层的提醒记忆，electron-updater 没有这些能力（见 alternativesChecked 首条），所以才自写；更新检查、下载、安装、缓存校验本身没有自写。",
       "revisitWhen": "electron-updater 提供按外部在途工作阻止安装的钩子，或 Nomi 的在途工作判断收敛成单一服务后，重新评估 updateBusyGate 与 installOnQuit。"
     },
     {
@@ -8690,7 +8743,7 @@
     },
     {
       "id": "send-cost-public-estimate",
-      "capability": "画布节点发送键上的约价：把节点这次发送的最终请求投影成公开价询价、读 APIMart 公开价目、按格式化一处印成积分数和悬停那一句；算不出就不印数",
+      "capability": "画布发送键、批量条和确认卡共用的约价。按节点最终请求询价，发送键显示单项估价，批量条和确认卡按单位展示所选项的合计及未计入的未知项数。",
       "status": "justified",
       "plan": "docs/plan/2026-11-17-cost-step1-estimate.md",
       "paths": [
@@ -8699,6 +8752,7 @@
         "src/workbench/generationCanvas/spend/useNodePricePreview.ts",
         "src/workbench/generationCanvas/spend/useSendCost.ts",
         "src/workbench/generationCanvas/spend/sendCostFormat.ts",
+        "src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx",
         "electron/shared/contracts/vendorPriceTotals.ts"
       ],
       "alternativesChecked": [
@@ -9452,6 +9506,37 @@
       ],
       "whyNotIntegrated": "领域约束：分镜行同时是选中目标与一堆内嵌控件和 portal 菜单的宿主，需要一个判定入口让全仓容器共用；现成库只管单个控件的按压，没有「容器点击落点」的等价物，函数仅十来行、零依赖。",
       "revisitWhen": "React 或 Radix 提供容器级「事件是否来自自身 DOM 子树」的原生判定时替换"
+    },
+    {
+      "id": "site-live-demo-track",
+      "capability": "官网活演示轨迹与播放条：一只演示光标按拍子去点生产界面里的真实控件（合成指针 / 键盘事件、点后核对状态、目标缺失或被挡就报错），访客一碰就交还控制权；外加演示页的内存版 Storage，让生产代码在官网同源里跑而不落存储",
+      "status": "justified",
+      "paths": [
+        "src/siteDemo/kit/demoTrack.ts",
+        "src/siteDemo/kit/player.tsx",
+        "src/siteDemo/kit/memoryStorage.ts",
+        "src/siteDemo/siteDemo.tsx"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Arcade / Storylane / Navattic 交互式演示：录制页面快照回放，访客点的是截图或 DOM 快照，不是在跑的软件——用户要的正是「真组件、可接手」",
+          "source": "https://www.storylane.io/"
+        },
+        {
+          "name": "driver.js / Shepherd.js 产品导览：只高亮元素加气泡，不替人点、不核对点后状态，也没有「访客接手」",
+          "source": "https://driverjs.com/docs/api"
+        },
+        {
+          "name": "Playwright / Puppeteer：能合成点击，但跑在 Node 侧控制浏览器，不能嵌进访客自己的网页里",
+          "source": "https://playwright.dev/docs/api/class-mouse"
+        },
+        {
+          "name": "localstorage-memory（npm）：内存版 localStorage；这里只需实现 WHATWG Storage 标准接口七个成员，不另加依赖",
+          "source": "https://html.spec.whatwg.org/multipage/webstorage.html#the-storage-interface"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：官网演示必须跑 Nomi 生产组件本身（画布、分镜、时间轴），每一拍要按 Nomi 的状态核对结果（选中了哪镜、时间轴进了几段），现成演示工具只有录屏回放或高亮导览两类，都做不到「真软件 + 点后核对 + 访客接手」；存储只实现标准 Storage 接口。",
+      "revisitWhen": "出现能嵌进网页、驱动在跑的应用并可交还控制的开源演示库，或浏览器原生提供页面内合成输入时"
     }
   ]
 }

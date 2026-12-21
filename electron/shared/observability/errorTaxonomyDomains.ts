@@ -290,6 +290,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     forbidden: 'account',
     'not-found': 'user',
     'html-not-media': 'vendor',
+    'unrecognized-media': 'ours',
     'too-large': 'user',
     timeout: 'network',
     'blocked-by-client': 'user',

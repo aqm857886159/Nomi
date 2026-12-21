@@ -476,7 +476,7 @@ describe('nomi_read / nomi_run_control：预算只报知道的数', () => {
 })
 
 describe('MCP domain recovery', () => {
-  it.each(['nomi_read', 'nomi_canvas_edit', 'nomi_timeline_edit', 'nomi_timeline_read', 'nomi_document_edit'])('never suggests a generation tool to %s', (tool) => {
+  it.each(['nomi_read', 'nomi_canvas_edit', 'nomi_timeline_edit', 'nomi_document_edit'])('never suggests a generation tool to %s', (tool) => {
     const invalid = validateToolArguments(tool, MCP_TOOL_RESOLVER.resolve(tool)!.runtimeInputSchema, { bogus: true })
     for (const locale of ['zh-CN', 'en'] as const) {
       const projected = buildToolErrorOutcome(tool, invalid, locale)

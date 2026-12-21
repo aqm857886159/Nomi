@@ -75,8 +75,8 @@ importers:
         specifier: 4.1.1
         version: 4.1.1
       lru-cache:
-        specifier: 10.4.3
-        version: 10.4.3
+        specifier: 11.6.0
+        version: 11.6.0
       mammoth:
         specifier: ^1.13.1
         version: 1.13.1
@@ -5127,6 +5127,10 @@ packages:
 
   lru-cache@11.6.3:
     resolution: {integrity: sha512-bRx0MIfLd1NVOLmgnbTRw81pAj6UkXquFg2M3n6e2f8Bsw2C3Woh0gNMIgYdeZ8pbiPCEGAMBC1iy1FOjVLosg==}
+    engines: {node: 20 || >=22}
+
+  lru-cache@11.6.0:
+    resolution: {integrity: sha512-YkzBl7mf6lJnQyG73hQg/cP4ScPVne3glI5MWlBRdHawpugolNHSQE6hQQ98JhSLldiMpC0JC38DUgZsKqXrDQ==}
     engines: {node: 20 || >=22}
 
   lru-cache@5.1.1:
@@ -12800,6 +12804,8 @@ snapshots:
   lru-cache@10.4.3: {}
 
   lru-cache@11.6.3: {}
+
+  lru-cache@11.6.0: {}
 
   lru-cache@5.1.1:
     dependencies:

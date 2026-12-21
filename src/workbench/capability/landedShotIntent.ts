@@ -222,7 +222,7 @@ export function applyAgentRevision(
  *  · 老节点读到指纹里的 `anchors`：新增的连、去掉的断、没变的**一个不碰**（创作者删掉的边不补回）；
  *  · 老节点没有这一项（这一版之前落的）：不连不断——老项目逐字节不变。
  */
-export function anchorEdgeDiff(
+function anchorEdgeDiff(
   meta: Record<string, unknown> | undefined,
   desired: readonly string[],
   isNew: boolean,
@@ -235,7 +235,7 @@ export function anchorEdgeDiff(
 }
 
 /** 把「这一次连上的锚」记进节点指纹（不动指纹里别的格；没有指纹就建一个只有锚的）。 */
-export function withConnectedAnchors(meta: Record<string, unknown> | undefined, anchors: readonly string[]): Record<string, string> {
+function withConnectedAnchors(meta: Record<string, unknown> | undefined, anchors: readonly string[]): Record<string, string> {
   const stamp = readIntentStamp(meta) ?? { fields: {}, references: [] }
   return { [CANDIDATE_META_KEYS.candidateIntent]: JSON.stringify({ ...stamp, anchors: [...anchors].sort() }) }
 }

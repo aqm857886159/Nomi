@@ -26,7 +26,8 @@ import type { GenerationCanvasNode } from '../../../workbench/generationCanvas/m
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { holdDesignLabReady } from '../labReadyHold'
-import { COMPOSER_CHUNK, installCatalogBridge } from '../nodeComposerBar/nodeComposerBarLabKit'
+import { COMPOSER_CHUNK } from '../nodeComposerBar/nodeComposerBarLabKit'
+import { installCatalogBridge } from '../../../config/offlineCatalogBridge'
 import { cn } from '../../../utils/cn'
 
 export const QUICK_ACTIONS_CELL_WIDTH = 900

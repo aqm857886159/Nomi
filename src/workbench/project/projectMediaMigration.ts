@@ -1,11 +1,9 @@
 import type { DesktopBridge } from '../../desktop/bridge'
 import i18n from '../../i18n'
 import { getDesktopBridge } from '../../desktop/bridge'
-import { unwrapAssetImportResult } from '../../../electron/shared/contracts/assetImportResult'
-import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
-import type { TimelineClip } from '../timeline/timelineTypes'
+import type { GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
 import type { WorkbenchProjectRecordV1 } from './projectRecordSchema'
-import { assetDimensionsFromMetadata, assetKindOf } from '../assets/assetTypes'
+import { assetDimensionsFromMetadata } from '../assets/assetTypes'
 import { computeMediaMetaPatch, readMediaDimensions, type MediaDimensions } from '../generationCanvas/nodes/nodeSizing'
 
 type BlobLikeRecord = {
@@ -15,10 +13,6 @@ type BlobLikeRecord = {
 
 function isBlobUrl(value: string | undefined): value is string {
   return typeof value === 'string' && value.startsWith('blob:')
-}
-
-function isDataMediaUrl(value: string | undefined): value is string {
-  return typeof value === 'string' && /^data:(image|video|audio)\//i.test(value)
 }
 
 function recordUrlFieldsHaveBlob(input: BlobLikeRecord | undefined): boolean {
@@ -41,35 +35,6 @@ function recordHasBlobMediaUrls(record: WorkbenchProjectRecordV1): boolean {
     }
   }
   return false
-}
-
-function recordUrlFieldsHaveDataMedia(input: BlobLikeRecord | undefined): boolean {
-  return Boolean(input && (isDataMediaUrl(input.url) || isDataMediaUrl(input.thumbnailUrl)))
-}
-
-function countUrlFieldsDataMedia(input: BlobLikeRecord | undefined): number {
-  if (!input) return 0
-  let count = 0
-  if (isDataMediaUrl(input.url)) count += 1
-  if (isDataMediaUrl(input.thumbnailUrl)) count += 1
-  return count
-}
-
-function countRecordDataMediaUrls(record: WorkbenchProjectRecordV1): number {
-  const payload = record.payload
-  let count = 0
-  for (const node of payload.generationCanvas.nodes) {
-    count += countUrlFieldsDataMedia(node.result)
-    for (const item of node.history || []) {
-      count += countUrlFieldsDataMedia(item)
-    }
-  }
-  for (const track of payload.timeline.tracks) {
-    for (const clip of track.clips) {
-      if (clip && typeof clip === 'object') count += countUrlFieldsDataMedia(clip as BlobLikeRecord)
-    }
-  }
-  return count
 }
 
 async function blobUrlToDataUrl(url: string): Promise<string | null> {
@@ -264,187 +229,6 @@ export async function backfillCanvasMediaDimensions(
       ...record.payload,
       generationCanvas: { ...record.payload.generationCanvas, nodes },
     },
-  }
-}
-
-type LocalizeDataUrlOptions = {
-  desktop: DesktopBridge
-  projectId: string
-  maxItems?: number
-}
-
-type LocalizeDataUrlStats = {
-  localized: number
-  skipped: number
-  errors: number
-}
-
-const DEFAULT_DATA_URL_LOCALIZE_LIMIT = 12
-
-function fileSafePart(value: string): string {
-  return value.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'media'
-}
-
-function fileExtensionForDataUrl(value: string | undefined, result: BlobLikeRecord & { type?: unknown }): string {
-  const mime = typeof value === 'string' ? value.match(/^data:([^;,]+)/i)?.[1]?.toLowerCase() : ''
-  if (mime === 'image/jpeg' || mime === 'image/jpg') return 'jpg'
-  if (mime === 'image/webp') return 'webp'
-  if (mime === 'image/gif') return 'gif'
-  if (mime === 'video/webm') return 'webm'
-  if (mime === 'video/quicktime') return 'mov'
-  if (mime === 'audio/wav' || mime === 'audio/x-wav') return 'wav'
-  if (mime === 'audio/mpeg') return 'mp3'
-  if (result.type === 'video') return 'mp4'
-  if (result.type === 'audio') return 'mp3'
-  return 'png'
-}
-
-function fileNameForResult(prefix: string, ownerId: string, result: BlobLikeRecord & { type?: unknown }, field: 'url' | 'thumbnailUrl'): string {
-  return `${fileSafePart(prefix)}-${fileSafePart(ownerId)}-${field}.${fileExtensionForDataUrl(result[field], result)}`
-}
-
-async function localizeRecordDataUrlFields<T extends BlobLikeRecord & { type?: unknown }>(
-  input: T,
-  options: LocalizeDataUrlOptions & { ownerId: string; prefix: string },
-  stats: LocalizeDataUrlStats,
-): Promise<T> {
-  let next: T | null = null
-  const maxItems = options.maxItems ?? DEFAULT_DATA_URL_LOCALIZE_LIMIT
-  for (const field of ['url', 'thumbnailUrl'] as const) {
-    const value = input[field]
-    if (!isDataMediaUrl(value)) continue
-    if (stats.localized >= maxItems) {
-      stats.skipped += 1
-      continue
-    }
-    try {
-      const imported = unwrapAssetImportResult(await options.desktop.assets.importRemoteUrl({
-        projectId: options.projectId,
-        url: value,
-        kind: 'generated',
-        // 缩略图一律是图；主结果按它记着的类型（记不清的老记录主进程不收，原值留在原处）。
-        expectedKind: field === 'thumbnailUrl' ? 'image' : assetKindOf(input.type),
-        fileName: fileNameForResult(options.prefix, options.ownerId, input, field),
-        ownerNodeId: options.ownerId,
-      }))
-      const hostedUrl = typeof imported.data?.url === 'string' ? imported.data.url.trim() : ''
-      if (!hostedUrl) {
-        stats.errors += 1
-        continue
-      }
-      const draft: T = next || { ...input }
-      draft[field] = hostedUrl
-      next = draft
-      stats.localized += 1
-    } catch {
-      stats.errors += 1
-    }
-  }
-  return next || input
-}
-
-export async function localizeWorkbenchProjectDataUrls(
-  record: WorkbenchProjectRecordV1,
-  options: LocalizeDataUrlOptions,
-): Promise<{ record: WorkbenchProjectRecordV1; stats: LocalizeDataUrlStats }> {
-  const stats: LocalizeDataUrlStats = { localized: 0, skipped: 0, errors: 0 }
-  const totalDataUrls = countRecordDataMediaUrls(record)
-  if (totalDataUrls === 0) return { record, stats }
-
-  const payload = record.payload
-  const maxItems = options.maxItems ?? DEFAULT_DATA_URL_LOCALIZE_LIMIT
-
-  let nextNodes: typeof payload.generationCanvas.nodes | null = null
-  for (let index = 0; index < payload.generationCanvas.nodes.length; index += 1) {
-    if (stats.localized >= maxItems) break
-    const node = payload.generationCanvas.nodes[index]
-    let changed = false
-    const nextNode: GenerationCanvasNode = { ...node }
-    if (nextNode.result && typeof nextNode.result === 'object') {
-      const nextResult = await localizeRecordDataUrlFields(
-        nextNode.result,
-        { ...options, ownerId: nextNode.id, prefix: 'node-result' },
-        stats,
-      )
-      if (nextResult !== nextNode.result) {
-        nextNode.result = nextResult as GenerationNodeResult
-        changed = true
-      }
-    }
-    if (Array.isArray(nextNode.history) && nextNode.history.length) {
-      let nextHistory: GenerationNodeResult[] | null = null
-      for (let historyIndex = 0; historyIndex < nextNode.history.length; historyIndex += 1) {
-        if (stats.localized >= maxItems) break
-        const item = nextNode.history[historyIndex]
-        const nextItem = await localizeRecordDataUrlFields(
-          item,
-          { ...options, ownerId: nextNode.id, prefix: `node-history-${historyIndex}` },
-          stats,
-        )
-        if (nextItem !== item) {
-          if (!nextHistory) nextHistory = [...nextNode.history]
-          nextHistory[historyIndex] = nextItem
-        }
-      }
-      if (nextHistory) {
-        nextNode.history = nextHistory
-        changed = true
-      }
-    }
-    if (changed) {
-      if (!nextNodes) nextNodes = [...payload.generationCanvas.nodes]
-      nextNodes[index] = nextNode
-    }
-  }
-
-  let nextTracks: typeof payload.timeline.tracks | null = null
-  for (let trackIndex = 0; trackIndex < payload.timeline.tracks.length; trackIndex += 1) {
-    if (stats.localized >= maxItems) break
-    const track = payload.timeline.tracks[trackIndex]
-    let nextClips: typeof track.clips | null = null
-    for (let clipIndex = 0; clipIndex < track.clips.length; clipIndex += 1) {
-      if (stats.localized >= maxItems) break
-      const clip = track.clips[clipIndex]
-      if (!clip || typeof clip !== 'object') continue
-      const nextClip = await localizeRecordDataUrlFields(
-        clip as TimelineClip & BlobLikeRecord,
-        { ...options, ownerId: String((clip as TimelineClip).id || track.id), prefix: 'timeline-clip' },
-        stats,
-      )
-      if (nextClip !== clip) {
-        if (!nextClips) nextClips = [...track.clips]
-        nextClips[clipIndex] = nextClip
-      }
-    }
-    if (nextClips) {
-      if (!nextTracks) nextTracks = [...payload.timeline.tracks]
-      nextTracks[trackIndex] = { ...track, clips: nextClips }
-    }
-  }
-
-  const nextGenerationCanvas = nextNodes
-    ? { ...payload.generationCanvas, nodes: nextNodes }
-    : payload.generationCanvas
-  const nextTimeline = nextTracks
-    ? { ...payload.timeline, tracks: nextTracks }
-    : payload.timeline
-
-  if (nextGenerationCanvas === payload.generationCanvas && nextTimeline === payload.timeline) {
-    if (stats.localized >= maxItems) stats.skipped = Math.max(stats.skipped, totalDataUrls - stats.localized - stats.errors)
-    return { record, stats }
-  }
-  if (stats.localized >= maxItems) stats.skipped = Math.max(stats.skipped, totalDataUrls - stats.localized - stats.errors)
-
-  return {
-    record: {
-      ...record,
-      payload: {
-        ...payload,
-        generationCanvas: nextGenerationCanvas,
-        timeline: nextTimeline,
-      },
-    },
-    stats,
   }
 }
 

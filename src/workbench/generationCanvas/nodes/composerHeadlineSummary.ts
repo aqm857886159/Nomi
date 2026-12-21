@@ -14,6 +14,7 @@ import {
   catalogControlInitialValue,
   controlInitialValue,
   controlValueToString,
+  isAutoTierValue,
   isParameterControl,
   optionLabel,
   optionValue,
@@ -44,6 +45,7 @@ export function controlDisplayValue(control: DynamicModelControl, meta: Record<s
     return localizeAutoOption(value, matched ? optionLabel(matched) : value, autoLabel).text
   }
   const value = controlInitialValue(control, meta)
+  if (isAutoTierValue(control, value)) return autoLabel
   const matched = control.options.find((option) => controlValueToString(option.value) === value)
   return localizeAutoOption(value, matched ? matched.label : value, autoLabel).text
 }
@@ -65,6 +67,8 @@ type HeadlineInput = {
   formatSeconds: (value: string) => string
   /** 「自动」档的本地化字样（`generationCommon.parameters.auto`）。 */
   autoLabel: string
+  /** 摘要里没有参数名，时长需和自动比例区分，窄栏只剩时长时也能认出。 */
+  autoDurationLabel: string
 }
 
 export function composerHeadlineSummary(input: HeadlineInput): string | undefined {
@@ -73,7 +77,7 @@ export function composerHeadlineSummary(input: HeadlineInput): string | undefine
 }
 
 /** 摘要的每一个整值（带退让顺序）。底栏放不下时按 dropRank 从小到大整值地退，一个值不截半截。 */
-export function composerHeadlineParts({ isImageLike, isVideoLike, controls, meta, formatSeconds, autoLabel }: HeadlineInput): HeadlinePart[] {
+export function composerHeadlineParts({ isImageLike, isVideoLike, controls, meta, formatSeconds, autoLabel, autoDurationLabel }: HeadlineInput): HeadlinePart[] {
   // 只有图和视频有拍板过的「那两个值」。声音 / 文本 / 3D 没定过，就别替它们挑——
   // 挑错两个比不挑更糟（用户会以为那就是全部）。
   const wanted = isVideoLike ? HEADLINE_KEYS.video : isImageLike ? HEADLINE_KEYS.image : null
@@ -82,7 +86,7 @@ export function composerHeadlineParts({ isImageLike, isVideoLike, controls, meta
     .filter((control) => (wanted as readonly string[]).includes(control.key))
     .sort((a, b) => (wanted as readonly string[]).indexOf(a.key) - (wanted as readonly string[]).indexOf(b.key))
     .map((control) => {
-      const raw = controlDisplayValue(control, meta, autoLabel)
+      const raw = controlDisplayValue(control, meta, control.key === 'duration' ? autoDurationLabel : autoLabel)
       // 时长补单位只在**纯数字**时做：档案里 duration 的选项标签有的是「5」、有的已经写成
       // 「5s」/「5 秒」。无条件套单位会渲出「5ss」——一条只在某些模型上才现形的假文案。
       const text = raw && control.key === 'duration' && /^\d+(\.\d+)?$/.test(raw) ? formatSeconds(raw) : raw
@@ -151,6 +155,7 @@ function summaryPart(control: DynamicModelControl, meta: Record<string, unknown>
   }
   const value = controlInitialValue(control, meta)
   if (!value) return ''
+  if (isAutoTierValue(control, value)) return autoLabel
   const matched = control.options.find((o) => controlValueToString(o.value) === value)
   return localizeAutoOption(value, matched ? matched.label : value, autoLabel).text
 }
