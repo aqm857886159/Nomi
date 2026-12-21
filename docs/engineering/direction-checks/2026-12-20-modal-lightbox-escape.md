@@ -1,5 +1,9 @@
 # 模态输入层 Escape / 方向键统一派发（2026-12-20）
 
+## 2026-12-21 复查 · Nightly 50734749811（`materialSitesEscape`）
+
+`#2173` 在 `KEYBOARD_CONTROL_SELECTOR` 新增 `[aria-haspopup][aria-expanded="true"]`，本意是把原生菜单/下拉框的 `Escape` 留给控件本身；但内置浏览器工具条「素材网站」按钮声明 `aria-haspopup="dialog" aria-expanded="true"`，它弹出的 `[role="dialog"][aria-label="素材网站列表"]` 由宿主 `NomiBrowserDialog` 的 `useModalInputLayer` `onEscape` 关闭，被宽泛选择器误判为自带 Esc 处理的控件而穿透。将选择器收窄为 `[aria-haspopup]:not([aria-haspopup="dialog"]):not([aria-haspopup="false"])[aria-expanded="true"]`，同时保留 `aria-haspopup="menu"` 等原生下拉让路，并补充回归单测。
+
 ## 2026-12-21 复查 · Nightly 50694832702
 
 目标取自原走查。选中节点后从版本宫格打开灯箱，右键翻一版，节点不动，第一次 Esc 关灯箱，第二次才收宫格。分镜行 6 的 @ 胶囊放大后一次 Esc 关预览，随后能悬停行间插入线。视频快进、输入法和模态内编辑、下拉操作都要留给控件。
