@@ -404,7 +404,7 @@ export type McpToolDefinition = (typeof MCP_TOOL_CATALOG)[number] & {
   presentResult?: (result: unknown) => unknown
 }
 
-export function assertMcpToolTitles(tools: readonly McpToolDefinition[]): void {
+export function assertMcpToolTitles(tools: readonly Pick<McpToolDefinition, 'name' | 'title' | 'titleByLocale'>[]): void {
   for (const tool of tools) {
     if (typeof tool.title !== 'string' || tool.title.trim().length === 0) {
       throw new Error(`Missing MCP tool title for ${tool.name}`)
