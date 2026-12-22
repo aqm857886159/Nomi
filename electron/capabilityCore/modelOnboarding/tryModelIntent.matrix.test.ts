@@ -30,7 +30,7 @@ vi.mock("electron", async (original) => ({
 }));
 
 type Arguments = { modelKey: string; taskKind: string; prompt: string; params: Record<string, unknown>; vendorKey: string; newAttemptOf?: string };
-type Submission = { intentId: string; attemptId: string; accepted: string; phase: string; allowedActions: string[]; newAttemptRequiresUserConfirmation: boolean; recordDamage?: string };
+type Submission = { intentId: string; operationId: string; attemptId: string; accepted: string; phase: string; allowedActions: string[]; newAttemptRequiresUserConfirmation: boolean; recordDamage?: string };
 type Result = { ok: boolean; code?: string; submission: Submission; taskId?: string; nextAction?: unknown; message?: string; state?: { assets: unknown[] } };
 type ProviderMode = "queued" | "unknown" | "succeeded" | "cancelled" | "rejected";
 type Scenario = { id: string; label: string; initial: ProviderMode;
@@ -51,7 +51,7 @@ const code = (result: Result) => result.ok ? "succeeded" : result.code;
 const sha = (bytes: Buffer | string) => crypto.createHash("sha256").update(bytes).digest("hex");
 function assertTrialResult(value: unknown): asserts value is Result {
   expect(value).toMatchObject({ ok: expect.any(Boolean), submission: {
-    protocol: "try-model-intent-lock", intentId: expect.any(String), attemptId: expect.any(String),
+    protocol: "try-model-intent-lock", intentId: expect.any(String), operationId: expect.any(String), attemptId: expect.any(String),
     accepted: expect.stringMatching(/^(unknown|accepted|not_sent)$/), allowedActions: expect.any(Array),
     newAttemptRequiresUserConfirmation: true,
   } });
@@ -117,7 +117,7 @@ describe("model trial intent class matrix", () => {
     return out;
   }
   const frozenRequest = (intentId: string, attemptId: string) =>
-    (JSON.parse(fs.readFileSync(path.join(runDir(intentId), "jobs", attemptId, "runtime.json"), "utf8")) as { request: { spendDecidedBy?: string; priorOutcomeUnknown?: boolean } }).request;
+    (JSON.parse(fs.readFileSync(path.join(runDir(attemptId === "attempt-1" ? intentId : `${intentId}-${attemptId}`), "jobs", attemptId, "runtime.json"), "utf8")) as { request: { spendDecidedBy?: string; priorOutcomeUnknown?: boolean } }).request;
   /** A file nobody has touched for a whole lease, so no writer can be in the middle of it. */
   const ageOut = (file: string) => { const longAgo = new Date(Date.now() - 3_600_000); fs.utimesSync(file, longAgo, longAgo); };
   function liveLease(file: string) {
@@ -273,6 +273,7 @@ describe("model trial intent class matrix", () => {
       } else if (scenario.initial === "cancelled") {
         expect(result.submission.intentId).toBe(first.submission.intentId);
         expect(result.submission.attemptId).toBe("attempt-2");
+        expect(result.submission.operationId).not.toBe(first.submission.operationId);
         expect(result.submission.accepted).toBe("not_sent");
       } else {
         expect(result.submission.intentId).not.toBe(first.submission.intentId);
@@ -408,15 +409,14 @@ describe("model trial intent class matrix", () => {
       const intent = open();
       const first = intent.claim(request);
       if (!first.owned) throw new Error("fixture did not own the initial claim");
-      let answer!: (value: { id: string; status: string; assets: unknown[] }) => void;
-      const dispatchOrder = vi.fn(() => new Promise<{ id: string; status: string; assets: unknown[] }>((done) => { answer = done; }));
+      let answer!: (value: { id: string; status: string; assets: Array<{ type?: string }> }) => void;
+      const dispatchOrder = vi.fn(() => new Promise<{ id: string; status: string; assets: Array<{ type?: string }> }>((done) => { answer = done; }));
       let submission: Promise<unknown> | undefined;
       if (phase !== "authorized") {
         submission = intent.submit(first, phase === "unknown" ? async () => { throw new Error("response lost"); } : dispatchOrder);
         if (phase === "unknown") await expect(submission).rejects.toThrow(/unknown/i);
         else {
-          // submitOnce yields at its admission boundary before dispatch.
-          await Promise.resolve(); await Promise.resolve();
+          await vi.waitFor(() => expect(dispatchOrder).toHaveBeenCalledTimes(1));
           if (["accepted", "retrieving", "materialized"].includes(phase)) {
             answer({ id: "remote-job", status: "queued", assets: [] });
             await submission;
@@ -579,7 +579,10 @@ describe("model trial intent class matrix", () => {
         settings = copies.get(step)!;
         vi.stubEnv("NOMI_SETTINGS_DIR", settings);
         expireLease(path.join(claimDir(intentId), "claim.lock"));
-        expireLease(path.join(runDir(intentId), "repository.lock"));
+        const runs = path.dirname(runDir(intentId));
+        if (fs.existsSync(runs)) {
+          for (const id of fs.readdirSync(runs)) expireLease(path.join(runDir(id), "repository.lock"));
+        }
         expireLease(path.join(quarantine(intentId), "repository.lock"));
         creates = 0; cards = [];
         setRendererTarget(null);
@@ -738,8 +741,9 @@ describe("model trial intent class matrix", () => {
         const { intentId, before, orders } = await badRecord();
         answerCards(true);
         await trial({ ...argsFor(), newAttemptOf: "unreadable-r0" });
-        damage(intentId, "events", "garbled");
-        const second = treeOf(runDir(intentId));
+        const secondRunId = `${intentId}-attempt-r1-1`;
+        damage(secondRunId, "events", "garbled");
+        const second = treeOf(runDir(secondRunId));
         const plain = await trial(argsFor());
         expect(plain.submission).toMatchObject({ attemptId: "unreadable-r1", recordDamage: "journal_unreadable" });
         expect(creates).toBe(orders + 1);
@@ -848,7 +852,7 @@ describe("model trial intent class matrix", () => {
 
   it("the shared layer's own refusal needs no provider: a safe-failure budget is durable across processes", async () => {
     const hostScope = ["model-trial", "example", "model"];
-    const request = { vendor: "example", model: "model", kind: "text_to_image", prompt: "apple", params: {} };
+    const request = { vendor: "example", model: "model", kind: "text_to_image", prompt: "apple", params: {}, spendDecidedBy: "policy:full_auto" };
     const intent = createSubmissionIntent({ root: settings, scope: hostScope });
     const first = intent.claim(request);
     if (!first.owned) throw new Error("fixture did not own the initial claim");

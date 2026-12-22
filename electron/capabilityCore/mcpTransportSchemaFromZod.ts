@@ -173,6 +173,21 @@ export type TransportSchemaOptions = Readonly<{
   modelVisible?: boolean;
 }>;
 
+/** Keep object receipts intact. For large operation unions advertise the required
+ * intersection, leaving variant fields open (e.g. preview images move to content).
+ * The canonical presenter still validates the full Zod branch before projection. */
+export function outputSchemaFromZod(schema: ZodTypeAny): SchemaLike | undefined {
+  const { $schema: _dialect, ...json } = toRuntimeJsonSchema(schema);
+  if (json.type === "object") return json;
+  if (!branchesOf(json)) return undefined; // z.unknown() on composite adapters
+
+  const { properties, required } = flatten(json);
+  if (!isRecord(properties) || !Array.isArray(required) || !required.length) return undefined;
+  const fields = Object.entries(properties).filter(([key]) =>
+    required.includes(key) || key === "applied" || key === "cancelled");
+  return { type: "object", properties: Object.fromEntries(fields), required };
+}
+
 /**
  * 从一份 Zod schema 派生传输层 JSON Schema（校验器子集内的扁平超集）。
  * 派生失败（出现校验器不认的关键字）**当场抛**：宁可启动时红，也不要广播一份「像在校验其实没有」的 schema。

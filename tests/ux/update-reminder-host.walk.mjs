@@ -19,6 +19,9 @@ import { uiText } from './full-walk/invariants.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const currentVersion = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).version
+const showcasePath = path.join(repoRoot, 'docs', 'release-notes', `v${currentVersion}.showcase.json`)
+const rawShowcase = fs.existsSync(showcasePath) ? JSON.parse(fs.readFileSync(showcasePath, 'utf8')) : null
+const publishedShowcase = rawShowcase && !rawShowcase.preview ? rawShowcase : null
 const tempRoot = makeTempDir('nomi-update-host-')
 const settingsDir = path.join(tempRoot, 'settings')
 const memoryFile = path.join(settingsDir, 'update-reminder.json')
@@ -76,10 +79,18 @@ try {
   await expectVisible(win.locator(CARD), '启动后出现「已更新」卡')
   const cardProof = await proveProbe(win.locator(CARD), '「已更新」卡的探针能找到它')
   const cardText = await win.locator(CARD).innerText()
-  check('updated-card-merged-range', /0\.22\.5/.test(cardText) && cardText.includes(currentVersion))
-  check('updated-card-headline-and-items', /本次更新的标题/.test(cardText) && /本次更新的标题一/.test(cardText))
-  await win.screenshot({ path: path.join(shots, '01-updated-card.png') })
   const locale = await win.locator('html').getAttribute('lang')
+  const langKey = locale?.startsWith('en') ? 'en' : 'zh'
+  check('updated-card-merged-range', /0\.22\.5/.test(cardText) && cardText.includes(currentVersion))
+  if (publishedShowcase) {
+    check('updated-card-headline-and-items', cardText.includes(publishedShowcase.hero[langKey].headline) && cardText.includes(publishedShowcase.highlights[0][langKey].headline))
+    await win.locator(CARD).locator('summary').first().click()
+    const expandedText = await win.locator(CARD).innerText()
+    check('updated-card-retains-skipped-release', /上一版的标题一/.test(expandedText))
+  } else {
+    check('updated-card-headline-and-items', /本次更新的标题/.test(cardText) && /本次更新的标题一/.test(cardText))
+  }
+  await win.screenshot({ path: path.join(shots, '01-updated-card.png') })
   await win.locator(CARD).getByRole('button', { name: uiText(locale, 'updateReminder.showcase.start'), exact: true }).click()
   await expectAbsent(win.locator(CARD), { provenBy: cardProof, message: '点击主按钮后卡片消失' })
 

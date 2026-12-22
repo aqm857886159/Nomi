@@ -415,6 +415,8 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
     expect(users(/\bquoteFinalRequest\s*\(|import\s*\{[^}]*\bquoteFinalRequest\b[^}]*\}/)).toEqual([
       'electron/ai/onboarding/onboardingIpc.ts',
       'electron/ai/onboarding/vendorPricePreview.ts',
+      // A3-PR1 过渡期两处并列，A3-PR2 再删除 electron/spendQuote.ts。
+      'electron/productionRun/appSpendDecision.ts',
       'electron/spendQuote.ts',
     ])
     expect(users(/\.vendorAccountBalance\b|vendorAccountBalance\s*\(/)).toEqual([

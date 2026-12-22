@@ -3,7 +3,7 @@ import sample from "../../docs/release-notes/v0.25.1.showcase.json";
 import {
   localizedAsset, publishedShowcase, releaseShowcaseSchema, showcaseFromVersionNotes,
 } from "./releaseShowcase";
-import { showcaseForRelease, withReleaseShowcase, type VersionNotes } from "./updateReminder";
+import { resolveWhatsNewReleases, showcaseForRelease, withReleaseShowcase, type VersionNotes } from "./updateReminder";
 
 const valid = { ...sample, preview: undefined };
 const legacy: VersionNotes = {
@@ -63,5 +63,30 @@ describe("release showcase contract", () => {
     expect(view.telemetryFixes.en).toEqual([...new Set([...valid.telemetryFixes.en, "Captions"])]);
     expect(withReleaseShowcase([], valid.version, valid)[0].showcase?.version).toBe(valid.version);
     expect(withReleaseShowcase([current], valid.version, { ...valid, preview: true })).toEqual([current]);
+  });
+
+  it("preserves pending telemetryFixes when upgrading a legacy version to a bundled showcase with empty telemetryFixes", () => {
+    const emptyFixesShowcase = { ...valid, telemetryFixes: { zh: [], en: [] } };
+    const current: VersionNotes = {
+      version: valid.version,
+      platforms: null,
+      zh: { title: "旧摘要", groups: [], hiddenGroups: 0, telemetryFixes: ["切换设置页时保持窗口高度"] },
+      en: { title: "Legacy", groups: [], hiddenGroups: 0, telemetryFixes: ["Keep the window height stable"] },
+    };
+    const bundled: VersionNotes = withReleaseShowcase([], valid.version, emptyFixesShowcase)[0];
+    const attached = withReleaseShowcase([current, legacy], valid.version, emptyFixesShowcase);
+    expect(attached[0].showcase?.telemetryFixes).toEqual({
+      zh: ["切换设置页时保持窗口高度"],
+      en: ["Keep the window height stable"],
+    });
+    expect(attached[0].zh.telemetryFixes).toEqual(["切换设置页时保持窗口高度"]);
+    expect(attached[0].en.telemetryFixes).toEqual(["Keep the window height stable"]);
+    expect(attached.some((entry) => entry.version === legacy.version)).toBe(true);
+
+    const resolved = resolveWhatsNewReleases(valid.version, [current, legacy], bundled);
+    const view = showcaseForRelease(valid.version, resolved);
+    expect(view.telemetryFixes.zh).toEqual(["切换设置页时保持窗口高度", "字幕"]);
+    expect(view.telemetryFixes.en).toEqual(["Keep the window height stable", "Captions"]);
+    expect(resolved.some((entry) => entry.version === legacy.version)).toBe(true);
   });
 });
