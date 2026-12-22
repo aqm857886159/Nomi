@@ -36,14 +36,17 @@ export async function runQuietly(args: string[], signal?: AbortSignal) {
   return runBoundedProcess(resolveFfmpegPath(), ["-hide_banner", "-nostats", "-nostdin", "-y", ...args], { signal, timeoutMs: 20_000, maxStdoutBytes: 1024, maxStderrBytes: 1024 * 1024, lowPriority: true });
 }
 
-async function openSource(asset: NomiRenderAsset, signal: AbortSignal): Promise<Source> {
+async function openSource(asset: NomiRenderAsset, signal: AbortSignal, onNew: () => void): Promise<Source> {
   const file = asset.absolutePath;
   const saved = await stat(file).catch((error: unknown) => ignoreExpectedError("the row says the file is missing", error));
   if (!saved) return { lost: "source file is missing" };
   const key = `${file}|${saved.mtimeMs}|${saved.size}`;
   try {
-    const source = opened.get(key) ?? { path: file, key, probe: await probeExportAsset(asset, { signal }) };
-    opened.set(key, source);
+    let source = opened.get(key);
+    if (!source) {
+      opened.set(key, source = { path: file, key, probe: await probeExportAsset(asset, { signal }) });
+      onNew();
+    }
     return source;
   } catch (error) {
     // 停了，或者 FFmpeg 自己起不来：没看过，不是素材坏。打不开的不记，下次重新试。
@@ -74,13 +77,16 @@ async function measureChunk(file: string, sound: boolean, { from, to }: Span, si
   };
 }
 
-export async function measureClips(input: { manifest: NomiRenderManifestV1; unavailable?: ReadonlyMap<string, Unavailable>; range: FrameRange; budgetMs: number; signal?: AbortSignal }): Promise<Map<string, ClipFacts>> {
+export async function measureClips(input: { manifest: NomiRenderManifestV1; unavailable?: ReadonlyMap<string, Unavailable>; range: FrameRange; budgetMs: number; signal?: AbortSignal }): Promise<{ facts: Map<string, ClipFacts>; progress: boolean }> {
   const { manifest, range } = input;
   const { fps } = manifest.timeline;
   const limit = AbortSignal.timeout(input.budgetMs);
   const signal = input.signal ? AbortSignal.any([input.signal, limit]) : limit;
+  /** 这次有没有新打开、新量完哪怕一样。一样都没有，再看一次也还是这样。 */
+  let progress = false;
+  const onNew = () => { progress = true; };
   const sources = new Map<string, Promise<Source>>();
-  const sourceOf = (asset: NomiRenderAsset) => { const known = sources.get(asset.id) ?? openSource(asset, signal); sources.set(asset.id, known); return known; };
+  const sourceOf = (asset: NomiRenderAsset) => { const known = sources.get(asset.id) ?? openSource(asset, signal, onNew); sources.set(asset.id, known); return known; };
 
   const jobs = manifest.timeline.tracks.flatMap((track) => track.clips.map((clip) => ({ clip, sound: isSoundTrack(track) })))
     .filter(({ clip }) => clip.startFrame < range.endFrame && clip.endFrame > range.startFrame)
@@ -121,6 +127,7 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; unav
       if (!chunk && !signal.aborted) {
         try {
           remembered.set(key, chunk = await measureChunk(source.path, sound, { from, to }, signal));
+          onNew();
         } catch (error) {
           ignoreExpectedError("stopped, out of time or FFmpeg did not start: this stretch is reported as unchecked", error);
         }
@@ -153,5 +160,5 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; unav
   await twoAtOnce(jobs.map((job) => () => open(job)));
   await twoAtOnce(slow);
   input.signal?.throwIfAborted();
-  return facts;
+  return { facts, progress };
 }

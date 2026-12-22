@@ -224,7 +224,7 @@ describe("坏在哪里", () => {
     const manifest = film(["hurried-one", "hurried-two"].map((id, index) => ({ id, file: source(id), startFrame: index * 60, endFrame: index * 60 + 60 })));
     const hurried = await look({ manifest, measureBudgetMs: 0 });
     expect(hurried.findings.map((row) => row.verdict)).toEqual(["unchecked", "unchecked"]);
-    expect(hurried.unfinished).toMatch(/^Clips not fully measured yet: 2\. .*do not call them fine\. Look at the same range again to finish/);
+    expect(hurried.unfinished).toMatch(/^Clips not fully measured yet: 2\. .*do not call them fine\. Nothing more got measured this time.*do not keep looking again, tell the user/);
     expect(picture(hurried).cells).toEqual(hurried.cells);
     const finished = await look({ manifest });
     expect(finished.findings.map((row) => row.verdict)).toEqual(["usable", "usable"]);
@@ -245,9 +245,12 @@ describe("坏在哪里", () => {
     try {
       const sheet = await look({ manifest: film(pieces), measureBudgetMs: 4_000 });
       expect(sheet.findings.map((row) => row.verdict)).toEqual(["unchecked", "unchecked", "unchecked", "broken"]);
-      expect(sheet.unfinished).toMatch(/not fully measured yet: 3\./);
+      expect(sheet.unfinished).toMatch(/not fully measured yet: 3\. .*do not call them fine\. Look at the same range again to finish/);
       expect(sheet.cells.length).toBeGreaterThanOrEqual(6);
       expect(picture(sheet).cells).toEqual(sheet.cells);
+      // 又看一次还是一点没多量出来（慢电脑上的 4K）：不许再叫它一直重看。
+      const stillStuck = await look({ manifest: film(pieces), measureBudgetMs: 1_000 });
+      expect(stillStuck.unfinished).toMatch(/not fully measured yet: 3\. .*do not keep looking again, tell the user they were not checked\.$/);
     } finally { vi.unstubAllEnvs(); }
   }, 60_000);
 

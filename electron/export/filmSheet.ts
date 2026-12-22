@@ -61,10 +61,12 @@ async function drawSheet(input: FilmSheetInput, manifest: NomiRenderManifestV1, 
 
 export async function makeFilmSheet(input: FilmSheetInput): Promise<FilmSheetReply> {
   const { manifest, range, signal } = input;
-  const facts = await measureClips({ manifest, unavailable: input.unavailable, range, budgetMs: input.measureBudgetMs ?? 8_000, signal });
+  const { facts, progress } = await measureClips({ manifest, unavailable: input.unavailable, range, budgetMs: input.measureBudgetMs ?? 8_000, signal });
   const findings = filmFindings({ manifest, textBoxes: input.textBoxes, range, facts });
   const unfinished = [...facts.values()].filter((clip) => clip.unmeasured).length;
-  const seen = { findings, ...(unfinished ? { unfinished: `Clips not fully measured yet: ${unfinished}. Their unchecked stretches may hold anything, so do not call them fine. Look at the same range again to finish: what is already measured is kept.` } : {}) };
+  const next = progress ? "Look at the same range again to finish: what is already measured is kept."
+    : "Nothing more got measured this time, this computer is too busy or too slow for them: do not keep looking again, tell the user they were not checked.";
+  const seen = { findings, ...(unfinished ? { unfinished: `Clips not fully measured yet: ${unfinished}. Their unchecked stretches may hold anything, so do not call them fine. ${next}` } : {}) };
   // 画不出来的段拿掉再画：那一格露底，坏在哪由上面的结果说。
   const drawable = (id: string) => !facts.get(id)?.lost && !facts.get(id)?.webLink;
   const drawn: NomiRenderManifestV1 = { ...manifest, timeline: { ...manifest.timeline, tracks: manifest.timeline.tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => drawable(clip.id)) })) } };
