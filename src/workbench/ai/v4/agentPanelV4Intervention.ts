@@ -47,6 +47,8 @@ export type V4InterventionSource = Readonly<{
   toolName: string
   args: unknown
   effectClass: CapabilityEffectClass | undefined
+  /** 要动的是哪几个对象（删画布写出名字）。有就替掉按参数数出来的那一句。 */
+  targetSummary?: string
   /** 同时待决的总条数。>1 时槽头补一句「还有 N 条」，不静默藏起来。 */
   pendingCount: number
   /** 时间轴计划的行（`useTimelinePlanRows` 的输出）。有就用它当计划清单。 */
@@ -176,7 +178,7 @@ export function projectV4Intervention(
     : undefined
   const summaryParts = [
     // 反问那一档的问句已经是标题了（`titleOf`），这里不再印第二遍。
-    ask ? undefined : readableToolPreview(t, source.toolName, source.args),
+    ask ? undefined : source.targetSummary ?? readableToolPreview(t, source.toolName, source.args),
     // 熔断那一句（「试了 3 次都没通过，交给你定。」）紧跟问句：它解释的是**为什么这一刻在问**，
     // 离问句远一格就读成了一条无主的旁白。
     reasonLine,

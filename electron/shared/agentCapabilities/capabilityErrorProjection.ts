@@ -21,7 +21,6 @@ export type CapabilityDiagnosticEntry = Readonly<{
 }>;
 
 export type CapabilityProjectedCode =
-  | "surface_authority_denied"
   | "document_position_unavailable"
   | "timeline_plan_invalid"
   | "move_overlap"
@@ -229,17 +228,6 @@ const TOOL_ONLY_SPECS = {
 } as const satisfies Record<string, CapabilityProjectionSpec>;
 
 const PROJECTION_SPECS = {
-  surface_authority_denied: {
-    external: {
-      zhLine: '当前页面不能直接执行这项改动，请先切换到对应的工作区。',
-      enLine: 'This action cannot run from the current page; switch to the matching workspace first.',
-      zhSteps: ['切换到对应工作区后再重试'],
-      enSteps: ['Switch to the matching workspace surface and retry'],
-    },
-    modelMessage: (toolName) => `${toolName} cannot run from the current workspace surface (surface_authority_denied).`,
-    nextAction: "Ask the user to switch to the required workspace surface and send the action again.",
-    recoveryAction: "feedback",
-  },
   document_position_unavailable: {
     external: {
       zhLine: '这次请求需要的文稿选区或光标位置不可用。',
