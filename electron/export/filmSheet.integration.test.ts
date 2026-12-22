@@ -214,6 +214,8 @@ describe("坏在哪里", () => {
     ] });
     expect(broken(sheet)).toEqual([]);
     expect(sheet.findings.filter((row) => row.verdict === "unchecked")).toEqual([]);
+    // 能用的也不许乱说话：只有缩小过的那段提留边；竖拍转正以后正好铺满，一个字都不提。
+    expect(sheet.findings.filter((row) => row.why).map((row) => [row.clipId, row.why])).toEqual([[undefined, "title card on an empty picture"], ["smaller", "320x180 picture fills 36% of the 320x180 frame, the rest is empty border"]]);
     // 查过没事也要说：每一段都有一行。
     expect(new Set(sheet.findings.map((row) => row.clipId))).toEqual(new Set([undefined, ...manifest.timeline.tracks[0].clips.map((clip) => clip.id)]));
   }, 60_000);
@@ -227,7 +229,8 @@ describe("坏在哪里", () => {
   it("画不完也要按时回来：没给图说清楚，量出来的坏处照样给", async () => {
     const sheet = await look({ manifest: film([{ id: "shot", file: tail(), startFrame: 0, endFrame: 150 }]), drawBudgetMs: 0 });
     expect(sheet.findings.map((row) => row.verdict)).toEqual(["usable", "broken"]);
-    expect(sheet.picture).toEqual({ given: false, why: expect.stringMatching(/too busy.*Nobody has seen/) });
+    // 没给图、为什么、下一步、这次不算看过：四句一句都不能少。
+    expect(sheet.picture).toEqual({ given: false, why: expect.stringMatching(/^No picture this time: .*too busy.*Look again with a narrower startFrame and endFrame\. Nobody has seen how the film looks, so do not say you looked at it/) });
   }, 60_000);
 
   it("还是网页链接的素材写「没看过」，不说坏也不说好，别的段照样画", async () => {

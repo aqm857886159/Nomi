@@ -72,7 +72,7 @@ export async function makeFilmSheet(input: FilmSheetInput): Promise<FilmSheetRep
     return { picture: await drawSheet(input, drawn, signal ? AbortSignal.any([signal, limit]) : limit), findings };
   } catch (error) {
     signal?.throwIfAborted();
-    if (limit.aborted) return { findings, picture: noPicture("This computer was too busy to draw the sheet in time: look again in a moment.") };
+    if (limit.aborted) return { findings, picture: noPicture("No picture this time: this computer was too busy to draw the sheet in time. Look again with a narrower startFrame and endFrame.") };
     logError("export", "film_sheet_draw_failed", error, { projectId: manifest.projectId });
     return { findings, picture: noPicture(error instanceof BoundedProcessError && error.code === "spawn_failed"
       ? "The FFmpeg that ships with Nomi did not start, so nothing could be measured or drawn. Calling again will not help: ask the user to reinstall Nomi."
