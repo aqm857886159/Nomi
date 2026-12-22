@@ -1,11 +1,11 @@
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, vi } from 'vitest'
-import { useWorkbenchStore } from '../../workbenchStore'
-import { createDefaultTimeline } from '../../timeline/timelineMath'
-import { createTimelineHistory } from '../../history/historyMiddleware'
-import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
-import { PreviewStagePlayer } from '../PreviewWorkspace'
+import { useWorkbenchStore } from '../workbenchStore'
+import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createTimelineHistory } from '../history/historyMiddleware'
+import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import { PreviewStagePlayer } from './PreviewWorkspace'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
