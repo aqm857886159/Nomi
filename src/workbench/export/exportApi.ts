@@ -12,7 +12,8 @@ import { createTimelineExportFilename, downloadTimelineBlob, exportTimelineToWeb
 import type { ExportQuality } from './exportTypes'
 import { buildRenderManifestRequest } from './renderManifest'
 import { renderTextOverlays } from './textOverlayPng'
-import { resolveTimelinePlaybackUrls } from '../timeline/timelinePlaybackUrl'
+import { saveTimelineMedia, TimelineMediaError, type LocalTimeline } from './timelineMedia'
+import { readStructuredIpcFailure } from '../../../electron/shared/contracts/ipcInvokeFailure'
 import { logRendererWarn } from '../../desktop/rendererLog'
 
 const MP4_WEBM_IPC_CHUNK_BYTES = 1024 * 1024
@@ -27,7 +28,8 @@ export type ExportTimelineToMp4Options = {
   outputName?: string
   resolution?: '720p' | '1080p'
   quality?: ExportQuality
-  generationNodes?: readonly GenerationCanvasNode[]
+  /** 必填：片段地址要按来源节点的现状解析，漏传会把已经在本机的素材当网页链接再下一遍。 */
+  generationNodes: readonly GenerationCanvasNode[]
   signal?: AbortSignal
   onProgress?: (progress: { status: ExportProgressStatus; ratio: number }) => void
   /** Fired only after the main process has created and persisted the export job. */
@@ -40,15 +42,13 @@ export type ExportTimelineToMp4Options = {
  */
 export type ExportProgressStatus = 'preparing' | 'recording' | 'converting' | 'done'
 
-export type StartTimelineMp4ExportJobOptions = Omit<ExportTimelineToMp4Options, 'onProgress'>
-
 export function createTimelineExportManifest(options: Pick<
   ExportTimelineToMp4Options,
-  'timeline' | 'aspectRatio' | 'projectId' | 'resolution' | 'quality' | 'generationNodes'
->): { projectId: string; timeline: TimelineState; manifest: ReturnType<typeof buildRenderManifestRequest> } {
+  'aspectRatio' | 'projectId' | 'resolution' | 'quality'
+> & { timeline: LocalTimeline }): { projectId: string; timeline: LocalTimeline; manifest: ReturnType<typeof buildRenderManifestRequest> } {
+  const { timeline } = options
   const projectId = String(options.projectId || '').trim()
   if (!projectId) throw new Error(i18n.t('runtime.export.missingProjectId'))
-  const timeline = resolveTimelinePlaybackUrls(options.timeline, options.generationNodes || [])
   const manifest = buildRenderManifestRequest({
     projectId,
     timeline,
@@ -61,18 +61,11 @@ export function createTimelineExportManifest(options: Pick<
   return { projectId, timeline, manifest }
 }
 
-export async function startTimelineMp4ExportJob(options: StartTimelineMp4ExportJobOptions): Promise<{ jobId: string }> {
-  const desktop = getDesktopBridge()
-  if (!desktop?.exports?.startJob) {
-    throw new Error(i18n.t('runtime.export.jobRequiresDesktop'))
-  }
-  const { projectId, manifest } = createTimelineExportManifest(options)
-
-  return desktop.exports.startJob({
-    projectId,
-    manifest,
-    outputName: options.outputName,
-  })
+/** 这次失败有没有已经写好的一整句（哪一段、为什么、去哪改）：素材存不到本机，或主进程读不出素材。没有返回 null。 */
+export function exportFailureSentence(error: unknown): string | null {
+  if (error instanceof TimelineMediaError) return error.message
+  const failure = readStructuredIpcFailure(error)
+  return failure?.name === 'ExportAssetProbeError' ? failure.message : null
 }
 
 export async function exportTimelineToMp4(options: ExportTimelineToMp4Options): Promise<DesktopMp4ExportResult> {
@@ -83,7 +76,6 @@ export async function exportTimelineToMp4(options: ExportTimelineToMp4Options): 
   if (options.signal?.aborted) {
     throw new ExportCancelledError()
   }
-  const { projectId, timeline: exportTimeline, manifest } = createTimelineExportManifest(options)
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
   const trackExport = (result: TelemetryResult, problem?: NomiProblemIdentity): void => {
     const endedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
@@ -123,6 +115,13 @@ export async function exportTimelineToMp4(options: ExportTimelineToMp4Options): 
   }
 
   try {
+    const { projectId, timeline: exportTimeline, manifest } = createTimelineExportManifest({
+      ...options,
+      timeline: await saveTimelineMedia({
+        ...options,
+        onProgress: (ratio) => options.onProgress?.({ status: 'preparing', ratio: ratio * 0.1 }),
+      }),
+    })
     const started = await desktop.exports.startJob({
       projectId,
       outputName: options.outputName,
@@ -215,7 +214,7 @@ export async function exportTimelineToMp4(options: ExportTimelineToMp4Options): 
     }
     const message = error instanceof Error ? error.message : i18n.t('runtime.export.mp4Failed')
     if (!webmBlob) {
-      throw new Error(message)
+      throw error instanceof Error ? error : new Error(message)
     }
     const fallbackName = createTimelineExportFilename('webm')
     downloadTimelineBlob(webmBlob, fallbackName)

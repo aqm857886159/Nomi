@@ -1,6 +1,6 @@
 # 网页素材存到本机：方向检查
 
-**这一处的全图在哪**　表外。基线 `24a84e0e1b`。生成结果或时间轴片段还挂在网页链接上 → 下载存进项目 → 写回节点 → 画面、胶片条、导出都读本机那份。五个导出入口：预览、画布剪辑节点、Agent、制作流程、去剪映。设计卡 `docs/plan/2026-12-22-agent-sees-film.md`「第二个 PR」。
+**这一处的全图在哪**　表外。基线 `320d655479`。生成结果或时间轴片段还挂在网页链接上 → 下载存进项目 → 写回节点 → 画面、胶片条、导出都读本机那份。四个导出入口：预览、画布剪辑节点、Agent、制作流程；「去剪映」合入后接到同一处。
 
 ### 0. 一句话根因
 
@@ -37,7 +37,7 @@
 
 这一整块：把项目用到的网页素材存到本机，并让所有要用的地方只读本机那份。
 归谁：下载归主进程 `electron/assets/projectAssetStore.ts:411` 的 `importRemoteAsset`；渲染层唯一主人是 `src/workbench/generationCanvas/runner/resultAssetLocalization.ts:51` 的 `saveRemoteMedia`。
-我们哪里绕开了它：`24a84e0e1b` 的 `projectAssetHealthCheck.ts:31` 与 `resultMediaBackfillBridge.ts` 各写一套找节点和写回；`useFilmstrip.ts` 拿网页地址直接去抽帧；`electron/export/exportJobs.ts:119` 拿不到素材就改走录屏。
+我们哪里绕开了它：`320d655479` 的 `projectAssetHealthCheck.ts:31` 与 `resultMediaBackfillBridge.ts` 各写一套找节点和写回；`useFilmstrip.ts` 拿网页地址直接去抽帧；`electron/export/exportJobs.ts:170` 拿不到素材就改走录屏。
 
 **成熟实现对照**
 - Remotion 渲染前按地址记一张下载表：正在下的并进去、下成的直接用、失败的抹掉能重试，下不到就让渲染失败。[download-and-map-assets-to-file.ts](https://github.com/remotion-dev/remotion/blob/20c46b42a7684efdbbc717c7fd503e4c457259d6/packages/renderer/src/assets/download-and-map-assets-to-file.ts)
@@ -45,7 +45,11 @@
 
 做法照 Remotion。它的函数绑在自己的渲染器和临时目录里，接不进来；我们要存进项目、写回画布节点、点名是哪一镜，这几步是领域本身。
 
-自写登记 `timeline-track-controls`（状态 under-review，2027-01-19 复查）这次只被带到：`TimelineClip.tsx` 改一行，把胶片条的地址换成预览在用的那个地址，没有加新的轨道控件。换不换现成时间轴库按那条登记的日期定，不在这次范围。
+被带到的自写登记有三条，状态都是 under-review、2027-01-19 复查。这次没有往里加通用能力，换不换按各自登记的日期定：
+
+- `export-job-lifecycle`：编码已经交给 FFmpeg。现在换不了的是任务要绑住提交时的项目，切项目、重启后不能投错。这次在任务开始之前多一步存素材，任务本身没改；录屏退路下一刀删，这一块会变小。
+- `preview-media-stage`：候选渲染器对取景、叠层的帧映射还没验证，现在换不了。`TimelinePreview.tsx` 这次只改失败时显示哪句话。
+- `timeline-track-controls`：`TimelineClip.tsx` 只改一行，胶片条改用预览在用的那个地址，没有加控件。
 
 ### 6. 三条路对比表 + 推荐
 
@@ -68,4 +72,4 @@
 
 ## 特征测试清单（动结构前先锁住）
 
-`resultAssetLocalization.test.ts`、`resultMediaBackfillBridge.test.ts`（同一条地址全程只下一遍、失败可重试、换项目不写回）；`timelineMedia.test.ts`、`exportApi.test.ts`、`exportJobs.probeFailure.test.ts`（存不下来不开任务、点名、取消就停）；真 App：`tests/ux/project-asset-healthcheck.walk.mjs`。2027-01-06 复查：五个导出入口各导一条网页片段，时长、音轨、请求次数任一不对就重开。
+`resultAssetLocalization.test.ts`、`resultMediaBackfillBridge.test.ts`（同一条地址全程只下一遍、失败可重试、换项目不写回）；`timelineMedia.test.ts`、`exportApi.test.ts`、`exportJobs.probeFailure.test.ts`（存不下来不开任务、点名、取消就停）；真 App：`tests/ux/project-asset-healthcheck.walk.mjs`。2027-01-06 复查：每个导出入口各导一条网页片段，时长、音轨、请求次数任一不对就重开。

@@ -29,7 +29,7 @@ import { compileFfmpegFiltergraph, type FfmpegFiltergraphPlan } from "./ffmpegFi
 import { FfmpegFiltergraphError } from "./ffmpegGraphPrimitives";
 import type { FfmpegTextOverlayInput } from "./ffmpegTextOverlayGraph";
 import { logError } from "../logging/logger";
-import { probeExportAssets } from "./exportAssetProbe";
+import { ExportAssetProbeError, probeExportAssets } from "./exportAssetProbe";
 import { appendExportTempInputChunk, finishExportTempInput as finishExportTempInputFile, removeExportTempInput } from "./exportTempInput";
 import { ensureProjectFolders, projectDirById, resolveProjectRelativePath } from "../projects/repository";
 import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIdentity";
@@ -102,8 +102,8 @@ function isCurrentWebmTransitionRendererManifest(value: unknown): value is Recor
 // ── 导出后端决策（所见即所得 + 删 WebM 并行版）────────────────────────────────────
 // startExportJob 里**前置**尝试编译 filtergraph 计划（解析本地资产 + ffprobe + 编译）：
 //   成功 → 暂存计划、backend='filtergraph'，renderer 不录 WebM，finishExportTempInput 直接 ffmpeg 渲染源文件。
-//   失败（资产无法本地解析等）→ backend='webm'，renderer 录 canvas WebM 上传，finishExportTempInput 转码。
-//   素材读不出 / ffprobe 不可用**不是**「不适用」：导出直接失败、停在建任务之前（exportAssetProbe.ts），不退 WebM、不当没音轨。
+//   不适用或编译失败 → backend='webm'，renderer 录 canvas WebM 上传，finishExportTempInput 转码。
+//   素材拿不到、读不出 / ffprobe 不可用**不是**「不适用」：导出直接失败、停在建任务之前（exportAssetProbe.ts），不退 WebM、不当没音轨。
 // 决策提到 startJob 是为了 renderer 能据 backend 决定「要不要录 WebM」——不再「总是先录再可能丢弃」。
 const preparedFiltergraphExports = new Map<string, { manifest: NomiRenderManifestV1; plan: FfmpegFiltergraphPlan }>();
 
@@ -143,7 +143,7 @@ function profileWithAudio(rawProfile: Record<string, unknown>, anyHasAudio: bool
 
 /**
  * renderer 原始 manifest → 可直接喂 ffmpeg 的 filtergraph 计划。顺序是刻意的：
- *   ① 不适用（不是本地文件、没有轨、fps / 时长不合法…）→ return null，整体回退 WebM（这条回退本 PR 不动）；
+ *   ① 不适用（没有片段、fps / 时长不合法…）→ return null，整体回退 WebM；有素材拿不到 → 抛错点名，不回退；
  *   ② 清单结构不合法 → 抛错，不为注定被拒的清单起任何子进程；
  *   ③ 逐个探测视频 / 音频素材（唯一探测口 probeExportAssets）：任一段读不出 / ffprobe 不可用 → 抛错，导出停在编码之前；
  *   ④ 编译 filtergraph：失败记 ERROR 后回退 WebM（原样）。
@@ -161,14 +161,22 @@ async function tryBuildFiltergraphExport(
   if (Object.keys(rawAssets).length === 0) return null;
 
   const resolvedAssets: Record<string, NomiRenderManifestV1["assets"][string]> = {};
+  const notHere: { assetId: string; fileName: string }[] = [];
   for (const [assetId, rawAsset] of Object.entries(rawAssets)) {
     if (!isPlainRecord(rawAsset)) return null;
     const kind = rawAsset.kind;
     if (kind !== "image" && kind !== "video" && kind !== "audio") return null;
-    // 信 URL 自带 projectId(C4):跨项目拖进来的素材也能导出,不再整体回退 WebM。
+    // 信 URL 自带 projectId(C4):跨项目拖进来的素材也能导出。
     const absolutePath = absolutePathFromLocalAssetUrlAnyProject(rawAsset.url);
-    if (!absolutePath) return null; // 非本地/无法解析 → 整体回退 WebM
-    resolvedAssets[assetId] = { id: assetId, kind, absolutePath };
+    if (absolutePath) resolvedAssets[assetId] = { id: assetId, kind, absolutePath };
+    else notHere.push({ assetId, fileName: path.basename(String(rawAsset.url || assetId).replace(/[?#].*$/, "")) });
+  }
+  // 有素材拿不到就停：录屏那条路会少掉这段的声音、片长也不对，却报导出成功。渲染层已先存过一遍并点过名，这里只兜底。
+  if (notHere.length > 0) {
+    throw new ExportAssetProbeError("asset_unreadable", {
+      assetId: notHere.map((asset) => asset.assetId).join(","),
+      fileName: notHere.map((asset) => asset.fileName).join(", "),
+    }, new Error("export asset is not a local file"));
   }
 
   const fps = Number(rawTimeline.fps);
@@ -221,7 +229,7 @@ async function tryBuildFiltergraphExport(
     }
     return { manifest, plan };
   } catch (error) {
-    // 「不适用」与「编译失败」是两件事，别混成一个静默降级：不适用（素材不是本地文件、没有轨、
+    // 「不适用」与「编译失败」是两件事，别混成一个静默降级：不适用（没有片段、
     // fps/时长不合法…）在上面每一处都是直接 return null，走到这里的只剩编译失败。
     // 退回照旧（用户仍拿得到片子），但留一行可诊断的 ERROR——零报错的降级是本仓反复抓的那一族。
     logError("export", "filtergraph_compile_failed_fell_back_to_webm", error, {
@@ -328,8 +336,6 @@ export async function startExportJob(
   if (!sameExportProjectIdentity(projectIdentity, diskIdentity)) {
     throw new Error("Export project identity changed before job creation");
   }
-  const prepared = await tryBuildFiltergraphExport(raw.manifest, projectId);
-  const backend: "filtergraph" | "webm" = prepared ? "filtergraph" : "webm";
   if (isPlainRecord(raw.manifest) && isPlainRecord(raw.manifest.assets)) {
     for (const asset of Object.values(raw.manifest.assets)) {
       if (isPlainRecord(asset) && "absolutePath" in asset) {
@@ -337,6 +343,8 @@ export async function startExportJob(
       }
     }
   }
+  const prepared = await tryBuildFiltergraphExport(raw.manifest, projectId);
+  const backend: "filtergraph" | "webm" = prepared ? "filtergraph" : "webm";
   if (!prepared && isPlainRecord(raw.manifest) && isPlainRecord(raw.manifest.assets)
     && Object.keys(raw.manifest.assets).length > 0 && !isCurrentWebmTransitionRendererManifest(raw.manifest)) {
     throw new Error("Export job asset resolution is not wired yet; renderer assets cannot start a production export job.");

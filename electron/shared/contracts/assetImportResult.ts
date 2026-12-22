@@ -1,9 +1,12 @@
 import { parseSurfacePortFailure, type SurfacePortWireErrorCode } from '../surfacePortBinding'
 
+/** 没存成的原因，创作者的下一步各不相同：换一条、等网络好、腾空间、换小一点的。 */
+const ASSET_IMPORT_FAILURE_REASONS = ['unsupported-kind', 'no-disk-space', 'over-hard-cap', 'link-expired', 'link-unreachable', 'import-failed'] as const
+
 /** Ordinary data crosses IPC; Error prototypes and custom properties do not. */
 export type AssetImportFailure = Readonly<{
   code: SurfacePortWireErrorCode
-  reason: 'unsupported-kind' | 'no-disk-space' | 'over-hard-cap' | 'import-failed'
+  reason: typeof ASSET_IMPORT_FAILURE_REASONS[number]
 }>
 
 export type AssetImportResult<T> = { ok: true; asset: T } | { ok: false; failure: AssetImportFailure }
@@ -27,7 +30,7 @@ export function unwrapAssetImportResult<T>(result: AssetImportResult<T>): T {
     const failure = result.failure
     if (!failure || typeof failure !== 'object' || Array.isArray(failure)
       || !parseSurfacePortFailure(failure)
-      || !['unsupported-kind', 'no-disk-space', 'over-hard-cap', 'import-failed'].includes(failure.reason)) {
+      || !ASSET_IMPORT_FAILURE_REASONS.includes(failure.reason)) {
       throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
     }
     throw new AssetImportError(failure)

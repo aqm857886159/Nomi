@@ -180,7 +180,6 @@ export const zhRuntime = {
     uncertainPrior: '上一笔结果不确定，不知道扣没扣钱，再试可能多扣一次。确认后将生成。',
   },
   export: {
-    jobRequiresDesktop: '导出任务需要 Electron 桌面运行时',
     mp4RequiresDesktop: '导出 MP4 需要 Electron 桌面运行时',
     missingProjectId: '导出失败：缺少项目 ID',
     mp4Failed: 'MP4 导出失败',
@@ -192,6 +191,22 @@ export const zhRuntime = {
     emptyTimeline: '时间轴为空，无法导出',
     canvasUnavailable: '无法创建导出画布',
     emptyResult: '导出结果为空',
+    // 哪几段、为什么、去哪改。导出和送去别的软件共用，所以不说「导出」；names 会列全，一段或几段都用同一句。
+    media: {
+      name: '「{{name}}」',
+      separator: '、',
+      at: '{{time}} 处的片段',
+      'link-expired': '{{names}}的{{kind}}链接已失效，这次没有开始。{{replace}}，再来一次。',
+      'link-unreachable': '{{names}}的{{kind}}链接现在连不上，这次没有开始。检查网络，再来一次。',
+      'no-disk-space': '磁盘空间不够，{{names}}的{{kind}}存不到本机，这次没有开始。腾出空间，再来一次。',
+      'over-hard-cap': '{{names}}的{{kind}}太大（超过 {{limit}} MB），存不到本机，这次没有开始。{{replace}}，再来一次。',
+      'unsupported-kind': '{{names}}的链接取回来的不是{{kind}}，这次没有开始。{{replace}}，再来一次。',
+      'import-failed': '{{names}}的{{kind}}没能存到本机，这次没有开始。{{replace}}，再来一次。',
+      'file-missing': '{{names}}的{{kind}}文件在本机找不到了，这次没有开始。{{replace}}，再来一次。',
+      stillSaving: '还有片段的素材正在存到本机，这次没有开始。过一会儿再来一次。',
+      replaceOnCanvas: '到画布重新生成或换掉',
+      replaceOnTimeline: '在时间轴换掉',
+    },
   },
 } as const
 
@@ -388,7 +403,6 @@ export const enRuntime = {
     uncertainPrior: "The previous attempt's result is uncertain, and we don't know whether it was charged. Trying again may cost you twice. Confirm to start generation.",
   },
   export: {
-    jobRequiresDesktop: 'Export jobs require the Electron desktop runtime',
     mp4RequiresDesktop: 'MP4 export requires the Electron desktop runtime',
     missingProjectId: 'Export failed: missing project ID',
     mp4Failed: 'MP4 export failed',
@@ -400,5 +414,20 @@ export const enRuntime = {
     emptyTimeline: 'The timeline is empty and cannot be exported',
     canvasUnavailable: 'Could not create the export canvas',
     emptyResult: 'The export result is empty',
+    media: {
+      name: '{{name}}',
+      separator: ', ',
+      at: 'the clip at {{time}}',
+      'link-expired': "{{names}}: the {{kind}} link has expired, so this didn't start. {{replace}}, then try again.",
+      'link-unreachable': "{{names}}: can't reach the {{kind}} link right now, so this didn't start. Check your network, then try again.",
+      'no-disk-space': "{{names}}: not enough disk space to save the {{kind}}, so this didn't start. Free up space, then try again.",
+      'over-hard-cap': "{{names}}: the {{kind}} is too large to save (over {{limit}} MB), so this didn't start. {{replace}}, then try again.",
+      'unsupported-kind': "{{names}}: the link didn't return {{kind}}, so this didn't start. {{replace}}, then try again.",
+      'import-failed': "{{names}}: the {{kind}} couldn't be saved to this computer, so this didn't start. {{replace}}, then try again.",
+      'file-missing': "{{names}}: the {{kind}} file is no longer on this computer, so this didn't start. {{replace}}, then try again.",
+      stillSaving: "Some clips are still being saved to this computer, so this didn't start. Try again in a moment.",
+      replaceOnCanvas: 'Regenerate or replace on the canvas',
+      replaceOnTimeline: 'Replace on the timeline',
+    },
   },
 } satisfies TranslationShape<typeof zhRuntime>

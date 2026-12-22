@@ -406,6 +406,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       for (const task of tasks) {
         const result = await exportTimelineToMp4({
           timeline: task.timeline,
+          generationNodes: useGenerationCanvasStore.getState().nodes,
           aspectRatio: '16:9',
           projectId,
           resolution: '1080p',
@@ -417,10 +418,8 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
       if (!isProjectExecutionContextCurrent(project)) return
 
       if (destination === 'download') {
-        const revealed = completed.at(-1)
-        if (revealed) {
-          await getDesktopBridge()?.exports.showInFolder({ projectId, relativePath: revealed.relativePath }).catch(() => undefined)
-        }
+        const relativePath = completed.at(-1)?.relativePath
+        if (relativePath) await getDesktopBridge()?.exports.showInFolder({ projectId, relativePath }).catch(() => undefined)
       } else {
         const canvasNodes = useGenerationCanvasStore.getState().nodes
         for (const { task, relativePath } of completed) {

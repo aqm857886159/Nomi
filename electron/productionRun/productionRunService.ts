@@ -104,7 +104,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
   })
 
   const executeProductionExport = deps.executeProductionExport ?? (async (input) => {
-    const prepared = await requestRenderer('production.export', input, 5 * 60_000) as { manifest?: unknown }
+    const prepared = await requestRenderer('production.export', input, 30 * 60_000) as { manifest?: unknown } // 含先把网页素材下到本机
     const exports = await import('../export/exportJobs')
     return exports.executeProductionRunExport({
       ...input,
