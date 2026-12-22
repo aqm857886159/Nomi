@@ -10,7 +10,7 @@
 
 - **Diffusion Studio editor**（开源剪辑器，带给 Agent 用的命令；这件事做得最好的一家，因为它把「拿画面」和「查硬错」分成两条，两条都直接读合成结果，不另画一遍）：[capture.md](https://github.com/diffusionstudio/editor/blob/eea968f0145a4ce7661fd0325c5bd883e2a1c03b/docs/reference/tools/capture.md)、[check.md](https://github.com/diffusionstudio/editor/blob/eea968f0145a4ce7661fd0325c5bd883e2a1c03b/docs/reference/tools/check.md) · 一张联系表最多 12 格、每格标时间；`check` 报黑场、素材读不出、永远不露面、时长为零 · **改了**：格数上限定 12、每格下面写帧号；**确认了**：硬错由程序量，不靠模型看图猜
 - **FFmpeg `tile`**：[ffmpeg-filters · tile](https://ffmpeg.org/ffmpeg-filters.html#tile-1) · 现成的拼图滤镜，仓内 `electron/video/detectShotCuts.ts:207` 已在用 · **确认了**：不自写拼图
-- **FFmpeg `blackdetect` / `silencedetect`**：[ffmpeg-filters · blackdetect](https://ffmpeg.org/ffmpeg-filters.html#blackdetect) · 给出起止时间，不只给整片占比 · **改了**：行里写得出「第几帧到第几帧」；仓内 `electron/review/technicalCheck.ts` 只有整片占比，不够用
+- **FFmpeg `blackdetect` / `silencedetect`**：[vf_blackdetect.c](https://github.com/FFmpeg/FFmpeg/blob/n6.1.1/libavfilter/vf_blackdetect.c) · 给出起止时间，不只给整片占比；一直黑到结尾的，它把结束时间记成最后一张的开始时间，少算一张 · **改了**：行里写得出「第几帧到第几帧」，黑到最后一张的算到这一截结束；仓内 `electron/review/technicalCheck.ts` 只有整片占比，不够用
 - **FFmpeg `freezedetect`**（坏先例）：[ffmpeg-filters · freezedetect](https://ffmpeg.org/ffmpeg-filters.html#freezedetect) · 在登记过的真录屏上，12 段里误报 11 段 · **改了**：定格不判坏，这一刀也不报
 - **Anthropic 给 Agent 写工具**：[Writing effective tools for AI agents](https://www.anthropic.com/engineering/writing-tools-for-agents) · 返回高信号的内容，出错时给下一步 · **改了**：没量完的写 `unchecked` 并说怎么接着量，不说「能用」
 - **MCP 分页规范**：[Pagination](https://modelcontextprotocol.io/specification/latest/server/utilities/pagination) · 用不透明游标 · **确认了**：这里不分页，用帧范围收窄，结果天然有界
@@ -45,7 +45,7 @@
 
 ### ★1b 连带界面
 
-- Agent 对话里那一行回执：「看时间轴画面」改成「看成片画面」，中英同步。
+- Agent 对话里那一行回执：「查看时间线画面」改成「看成片画面」，中英同步。
 - 预览、时间轴、导出弹窗、导出成品：没有变化。
 
 ### ★1c 老用户
