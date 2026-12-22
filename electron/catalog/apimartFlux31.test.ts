@@ -9,6 +9,7 @@ import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { APIMART_IMAGE_MODELS } from "./apimartImages";
 import { APIMART_VIDEO_MODELS } from "./apimartVideos";
 import { modelReferenceSelection } from "./modelCatalogListing";
+import { imageEditGuardError } from "./taskParamsGuard";
 import { applyParamMap } from "./paramTranslate";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 import { applyHeadlessParamDefaults, taskTemplateParams } from "./taskParams";
@@ -138,7 +139,10 @@ describe("FLUX 3.1：从画布节点走到约价和发出的请求体", () => {
     const edges: GenerationCanvasEdge[] = refs.map((ref, i) => ({ id: `e${i}`, source: `s${i}`, target: "n", mode: ref.mode, order: i }));
     const payload = priceRequest(node, { nodes: [...sources, node], edges })!;
     const final = renderFinalPriceRequest(payload, catalog) as { body: Record<string, unknown> };
-    return { body: final.body, quote: quoteFinalRequest(payload, catalog) };
+    const create = APIMART_VIDEO_MODELS.concat(APIMART_IMAGE_MODELS as never).find((item) => item.modelKey === modelKey)!
+      .mappings.find((item) => item.taskKind === payload.request.kind)!.create;
+    const guard = imageEditGuardError(payload.request.kind, payload.request, true, modelKey, create.body);
+    return { body: final.body, quote: quoteFinalRequest(payload, catalog), guard };
   }
   const exact = (usd: number) => ({ kind: "estimate", origin: "snapshot", unit: "usd", usd: expect.closeTo(usd, 9) });
 
@@ -167,6 +171,8 @@ describe("FLUX 3.1：从画布节点走到约价和发出的请求体", () => {
   it.each([["image", "image_urls"], ["video", "video_urls"], ["audio", "audio_urls"]] as const)("视频参考：连一个%s参考走 REF 档", (kind, key) => {
     const got = fromNode("video", "ref", { resolution: "fhd", duration: 5 }, [{ kind, mode: "reference" }]);
     expect(got.body[key]).toEqual([asset("s0")]);
+    // 只给视频或音频参考也得过发送前的缺图闸（官方：改视频只给 video_urls）。
+    expect(got.guard).toBeNull();
     expect(got.quote).toMatchObject(exact(1.15));
   });
 });
