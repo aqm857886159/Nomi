@@ -225,11 +225,11 @@ const TOOL_USER_ACTION_HINT: Record<string, { action: string; zh: string; en: st
 export function toolErrorHint(code: string, toolName?: string) {
   if (!isToolHintCode(code)) return undefined
   const hint = TOOL_ERROR_HINT[code]
-  // Only the generation draft takes a provider/model pair.
+  // Drafts use the exact name printed in the model list.
   if (code !== 'capability_input_invalid' || toolName !== 'nomi_operation_plan') return hint
   return { ...hint, recover: [...hint.recover, {
-    zh: '用 nomi_read（target=models）核对 providerId/modelId',
-    en: 'Check providerId/modelId with nomi_read (target=models)',
+    zh: '用 nomi_read（target=models）核对 model 完整名称',
+    en: 'Check the full model name with nomi_read (target=models)',
   }] }
 }
 

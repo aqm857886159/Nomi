@@ -10,14 +10,22 @@ import { createProductionRunLock, inspectProductionRunLockFile } from "./product
 import { productionRunPaths } from "./productionRunPaths";
 import { createProductionRunRuntimeEnvelope } from "./productionRunRuntimeEnvelope";
 import { createRunOwnedGenerationSubmission } from "./generationSubmission";
+import { APP_EXECUTIONS_PROJECT_ID, assertPendingSpendIdentity, projectAppPendingSpendConfirm } from "./productionPendingSpend";
+import { bindIdempotencyKey } from "../shared/generationIdempotencyKey";
+import type { RunTaskFn } from "../capabilityCore/core";
+import type { RunApprovedAdmission } from "../tasks/taskSpend";
 import { SubmissionNotDispatchedError } from "./submissionOutbox";
 import { observeSubmissionHandoffs } from "../outboundDispatchEvidence";
 import { submissionActions, type SubmissionActionProjection } from "../shared/productionSubmissionActions";
 import { PRODUCTION_RUN_SCHEMA_VERSION, type ProductionJob, type ProductionRun, type RunCommand } from "./productionRunTypes";
 
-type Request = { vendor: string; model: string; kind: string; prompt: string; params: Record<string, unknown>; spendDecidedBy?: string;
+export class SubmissionDeclinedError extends Error {}
+export type AppSpendSource = { kind: "browser"; subject: string; projectId?: string } | { kind: "certification" };
+export type AppSpendRequest = { vendor: string; model: string; kind: string; prompt: string; params: Record<string, unknown>; spendDecidedBy?: string;
   /** The order before this one has an uncertain outcome. Frozen here so the confirmation wording and every retry read one fact. */
-  priorOutcomeUnknown?: boolean };
+  priorOutcomeUnknown?: boolean;
+  /** A safe retry is still the same explicit order, including after a declined or closed card. */
+  explicitNew?: true; source?: AppSpendSource };
 type Result = { id?: string; status?: string; assets?: unknown[]; raw?: unknown; error?: string };
 
 /** Why a record cannot carry another claim in place. Any value means: a plain call stays closed, an explicit new order moves the record aside. */
@@ -28,7 +36,7 @@ export type SubmissionRecordDamage =
   | "awaiting_new_order";
 
 export type SubmissionIntentReceipt = SubmissionActionProjection & {
-  intentId: string; attemptId: string; taskId?: string; request?: Request; result?: Result;
+  intentId: string; operationId: string; attemptId: string; taskId?: string; request?: AppSpendRequest; result?: Result;
   acceptance?: import("./paidSubmissionReceipt").PaidSubmissionReceipt;
   errorCode?: string; errorMessage?: string; recordDamage?: SubmissionRecordDamage;
 };
@@ -74,34 +82,51 @@ function parseSnapshot(bytes: string): { snapshotCursor: number } | null {
  * new order that moves the whole record aside untouched. What must outlive that move (the lease, the moved
  * records, the fact that an order was ever issued) lives beside the Run directory, never inside it.
  */
-export function createSubmissionIntent(input: { root: string; scope: readonly string[]; networkTransport?: "app-fetch" }) {
-  const projectId = "app-executions";
-  const runId = `intent-${digest(input.scope)}`;
+export function createSubmissionIntent(input: { root: string; scope: readonly string[]; operationId?: string; networkTransport?: "app-fetch" }) {
+  const projectId = APP_EXECUTIONS_PROJECT_ID;
+  const intentId = input.operationId ?? `intent-${digest(input.scope)}`;
   const repository = createProductionRunRepository({ projectDirResolver: (id) => id === projectId ? input.root : null });
-  const paths = productionRunPaths(input.root, runId);
-  const claimDir = path.join(input.root, ".nomi", "intent-claims", runId);
+  const claimDir = path.join(input.root, ".nomi", "intent-claims", intentId);
   const claims = { lock: path.join(claimDir, "claim.lock"), epoch: path.join(claimDir, "claim.lock.epoch"),
     issued: path.join(claimDir, "issued.json"), quarantine: path.join(claimDir, "quarantine") };
-  const envelopeFor = (jobId: string) => createProductionRunRuntimeEnvelope({ filePath: path.join(paths.jobsDir, jobId, "runtime.json") });
-  const readRun = () => repository.read(projectId, runId);
-  const jobDirectories = () => namesIn(paths.jobsDir).filter((name) => name.startsWith("attempt-"));
+  // issued.json already survives a lost Run. It points at the latest attempt, never at a permission.
+  // Old markers have no operationId and their entire history lives under intentId.
+  function issuedOperation(): string | undefined {
+    let marker: unknown;
+    try { marker = readJsonFile(claims.issued); }
+    catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+      throw error;
+    }
+    if (!isJsonRecord(marker) || marker.schemaVersion !== 1) throw new Error("Invalid intent marker");
+    const id = marker.operationId ?? intentId;
+    if (typeof id !== "string" || (id !== intentId && !id.startsWith(`${intentId}-attempt-`))) throw new Error("Invalid attempt identity");
+    return id;
+  }
+  const latestId = () => issuedOperation() ?? intentId;
+  const pathsOf = (id: string) => productionRunPaths(input.root, id);
+  function operationFor(attemptId?: string) {
+    if (!attemptId) return latestId();
+    if (attemptId === "attempt-1") return intentId;
+    const id = `${intentId}-${attemptId}`;
+    return fs.existsSync(pathsOf(id).dir) ? id : intentId;
+  }
+  const envelopeFor = (runId: string, jobId: string) => createProductionRunRuntimeEnvelope({ filePath: path.join(pathsOf(runId).jobsDir, jobId, "runtime.json") });
+  const jobDirectories = (runId: string) => namesIn(pathsOf(runId).jobsDir).filter((name) => name.startsWith("attempt-"));
   const setAsideCount = () => Math.max(0, ...namesIn(claims.quarantine).map((name) => Number(/^r(\d+)$/.exec(name)?.[1] ?? 0)));
-  const command = (type: RunCommand["type"], payload: RunCommand["payload"], commandId: string) => {
-    const run = readRun();
-    if (!run) throw new Error("Submission intent not found");
-    return repository.execute(projectId, runId, { type, payload, commandId, expectedRevision: run.revision, issuedAt: new Date().toISOString() }).run;
-  };
 
   /** One record judged whole. Writers go job row, then job directory and approval; journal, then snapshot.
    * A lock-free reader goes the other way round, so what it sees last can only be newer than what it saw first. */
-  function readRecord(): { run: ProductionRun | null; damage?: SubmissionRecordDamage } {
+  function readRecord(runId: string): { run: ProductionRun | null; damage?: SubmissionRecordDamage } {
+    const paths = pathsOf(runId);
     let approvalIds: string[] | null;
     try { approvalIds = repository.readApprovals(projectId, runId).map((row) => row.approvalId); } catch { approvalIds = null; }
-    const directories = jobDirectories();
+    const directories = jobDirectories(runId);
     let snapshotBytes: string | null;
     try { snapshotBytes = fs.readFileSync(paths.snapshot, "utf8"); } catch { snapshotBytes = null; }
     let run: ProductionRun | null;
-    try { run = readRun(); } catch { return { run: null, damage: "journal_unreadable" }; }
+    try { run = repository.read(projectId, runId); } catch { return { run: null, damage: "journal_unreadable" }; }
     if (!run) return { run: null };
     if (!Array.isArray(run.jobs)) return { run: null, damage: "journal_shape" };
     const events = repository.readEvents(projectId, runId);
@@ -118,21 +143,21 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     return { run };
   }
 
-  function receipt(job: ProductionJob, recordDamage?: SubmissionRecordDamage): SubmissionIntentReceipt {
+  function receipt(runId: string, job: ProductionJob, recordDamage?: SubmissionRecordDamage): SubmissionIntentReceipt {
     let envelope: ReturnType<ReturnType<typeof envelopeFor>["read"]> = null;
     let damage = recordDamage;
-    try { envelope = envelopeFor(job.jobId).read(); } catch { damage ??= "receipt_unreadable"; }
+    try { envelope = envelopeFor(runId, job.jobId).read(); } catch { damage ??= "receipt_unreadable"; }
     // The only moment a job has no receipt yet is the crash window right after it was allocated.
-    if (!envelope && job.status !== "authorized") damage ??= "receipt_missing";
+    if (!envelope && job.status !== "authorized" && job.status !== "authorization_required") damage ??= "receipt_missing";
     const result = (envelope?.lastPoll?.raw ?? (envelope?.rawReceipt as { result?: Result } | undefined)?.result) as Result | undefined;
     const providerTaskId = job.providerTaskId ?? envelope?.providerTaskId;
     const actions: SubmissionActionProjection = damage ? submissionActions({ status: "submission_unknown" })
       : submissionActions({ ...job, providerTaskId, materialized: envelope?.state === "materialized" });
     return {
-      intentId: runId, attemptId: job.jobId,
+      intentId, operationId: runId, attemptId: job.jobId,
       ...actions,
       ...(providerTaskId ? { taskId: providerTaskId } : {}),
-      request: envelope?.request as Request | undefined,
+      request: envelope?.request as AppSpendRequest | undefined,
       acceptance: envelope?.acceptance, result: result ?? (envelope?.acceptance ? { id: providerTaskId, status: "queued", assets: [] } : undefined), errorCode: job.errorCode, errorMessage: job.errorMessage,
       ...(damage ? { recordDamage: damage } : {}),
     };
@@ -140,21 +165,23 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
   function unreadableReceipt(recordDamage: SubmissionRecordDamage): SubmissionIntentReceipt {
     let moved = 0;
     try { moved = setAsideCount(); } catch { /* the id only has to be stable enough to refer back to */ }
-    return { intentId: runId, attemptId: `${UNREADABLE_ATTEMPT_PREFIX}${moved}`, ...submissionActions({ status: "submission_unknown" }), recordDamage };
+    return { intentId, operationId: intentId, attemptId: `${UNREADABLE_ATTEMPT_PREFIX}${moved}`, ...submissionActions({ status: "submission_unknown" }), recordDamage };
   }
   /** Null = nothing here yet. Never throws: a record that cannot be read still answers. */
   function inspect(attemptId: string | undefined, underLease: boolean): SubmissionIntentReceipt | null {
     try {
-      const { run, damage } = readRecord();
+      const runId = operationFor(attemptId);
+      const paths = pathsOf(runId);
+      const { run, damage } = readRecord(runId);
       const job = (attemptId ? run?.jobs.find((row) => row.jobId === attemptId) : undefined) ?? run?.jobs.at(-1);
-      if (job) return receipt(job, damage);
+      if (job) return receipt(runId, job, damage);
       // Someone is allocating right now: only the claim, which waits for them, may judge this.
       if (!underLease && inspectProductionRunLockFile(claims.lock, "lease") === "held") return null;
       if (damage) return unreadableReceipt(damage);
       if (setAsideCount() > 0) return unreadableReceipt("awaiting_new_order");
       const residue = [paths.commands, paths.approvals, paths.budgetLedger, paths.intents].some((file) => fs.existsSync(file) && fs.statSync(file).size > 0)
-        || jobDirectories().length > 0;
-      return residue || fs.existsSync(claims.issued) ? unreadableReceipt("record_missing") : null;
+        || jobDirectories(runId).length > 0;
+      return residue || issuedOperation() ? unreadableReceipt("record_missing") : null;
     } catch { return unreadableReceipt("journal_unreadable"); }
   }
   function read(attemptId?: string) { return inspect(attemptId, false); }
@@ -183,7 +210,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
 
   /** An explicit new order may move the record, so it judges and moves with the repository's own lock held: no writer
    * is mid-append meanwhile, and a half-written line cannot pass for damage. Null when no writer could be there. */
-  function quietWriters() {
+  function quietWriters(paths: ReturnType<typeof pathsOf>) {
     if (!fs.statSync(paths.dir, { throwIfNoEntry: false })?.isDirectory()) return null;
     const writers = createProductionRunLock({ filePath: paths.repositoryLock, epochPath: paths.repositoryLockEpoch, durability: "ephemeral" });
     const lease = writers.acquire();
@@ -192,7 +219,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
   }
 
   /** Atomic: the record is either all here or all in `quarantine`. Nothing in it is rewritten or deleted. */
-  function setAside(quiet: ReturnType<typeof quietWriters>) {
+  function setAside(paths: ReturnType<typeof pathsOf>, quiet: ReturnType<typeof quietWriters>) {
     const target = path.join(claims.quarantine, `r${setAsideCount() + 1}`);
     fs.mkdirSync(claims.quarantine, { recursive: true });
     if (fs.existsSync(paths.dir)) {
@@ -207,57 +234,67 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     fsyncDirectoryIfDurable(claims.quarantine);
   }
 
-  function claim(request: Request, newAttemptOf?: string) {
+  function claim(request: AppSpendRequest, newAttemptOf?: string) {
     const { lock, lease } = acquireClaim();
     let quiet: ReturnType<typeof quietWriters> = null;
     try {
+      const paths = pathsOf(latestId());
       replaceDeadLockFiles([{ file: paths.repositoryLock, kind: "lease" }]);
-      if (newAttemptOf) quiet = quietWriters();
+      if (newAttemptOf) quiet = quietWriters(paths);
       const previousReceipt = inspect(undefined, true);
       const admitted = admission(previousReceipt, newAttemptOf);
       if (!admitted.owned) return admitted;
+      if (input.operationId && previousReceipt) return { owned: false as const, receipt: previousReceipt };
       const { explicitNew, retry } = admitted;
       const damage = previousReceipt?.recordDamage;
-      if (explicitNew && (!previousReceipt || (damage && damage !== "awaiting_new_order"))) setAside(quiet);
+      if (explicitNew && (!previousReceipt || (damage && damage !== "awaiting_new_order"))) setAside(paths, quiet);
       // The repository takes this same lock for every write below.
       quiet?.release();
       const priorRequest = previousReceipt?.request;
       const priorOutcomeUnknown = retry ? !!priorRequest?.priorOutcomeUnknown
         : explicitNew && (!previousReceipt || !!damage || previousReceipt.accepted === "unknown" || (previousReceipt.accepted === "not_sent" && !!priorRequest?.priorOutcomeUnknown));
-      if (explicitNew) request = { ...request, spendDecidedBy: "user" };
+      if (explicitNew || (retry && priorRequest?.explicitNew)) request = { ...request, explicitNew: true, spendDecidedBy: "user" };
       // The mode is read at every attempt. A retry skips the person only when full-auto held at both ends,
       // so neither turning full-auto off nor turning it on after a human decision slips past the card.
       if (retry) request = { ...request, spendDecidedBy: request.spendDecidedBy === "policy:full_auto" && priorRequest?.spendDecidedBy === "policy:full_auto" ? "policy:full_auto" : "user" };
       if (priorOutcomeUnknown) request = { ...request, priorOutcomeUnknown: true };
-      let run = readRun();
-      if (!run) {
-        run = repository.createGenerationDraft({
-          operationId: runId, projectId, origin: { host: "nomi" }, cardHidden: true,
-          candidate: { candidateId: runId, revision: 1, moduleId: "generation", providerId: request.vendor, modelId: request.model,
-            mode: request.kind, prompt: request.prompt, parameters: request.params, references: [] },
-          policy: { trustedHosts: ["nomi"], allowedProviders: [request.vendor], allowedModels: [request.model], maxSpend: null, maxAttemptsPerJob: 1 },
-        });
-      }
-      // Outlives the whole Run directory: an order was issued here, so an empty directory later is not a first trial.
-      if (!fs.existsSync(claims.issued)) { writeJsonFileAtomic(claims.issued, { schemaVersion: 1 }); fsyncDirectoryIfDurable(claimDir); }
       const moved = setAsideCount();
-      // A moved attempt's name is never reused, so an old newAttemptOf can only land on the current order.
-      const jobId = `attempt-${moved ? `r${moved}-` : ""}${run.jobs.length + 1}`;
+      const previousNumber = Number(previousReceipt?.attemptId.split("-").at(-1)) || 0;
+      // A crash before publication can leave an incomplete draft. Its id is spent forever.
+      // Only the atomically published operation can be approved. Never adopt an orphan's payload.
+      let number = damage ? 1 : previousNumber + 1;
+      const attemptName = () => `attempt-${moved ? `r${moved}-` : ""}${number}`;
+      while (previousReceipt && fs.existsSync(pathsOf(`${intentId}-${attemptName()}`).dir)) number++;
+      const jobId = attemptName();
+      const runId = jobId === "attempt-1" ? intentId : `${intentId}-${jobId}`;
+      const prior = jobId === "attempt-1" ? repository.read(projectId, runId) : null;
+      if (prior?.jobs.length) throw new Error("Submission attempt already exists");
+      const frozen = structuredClone(request);
+      const fingerprint = digest(frozen);
+      // Ad hoc media and page URLs are needed only in memory until the card closes.
+      const persisted = request.source ? { vendor: request.vendor, model: request.model, kind: request.kind, prompt: "", params: {} } : frozen;
+      const run = prior ?? repository.createGenerationDraft({
+        operationId: runId, projectId, origin: { host: "nomi" }, cardHidden: true,
+        candidate: { candidateId: runId, revision: 1, moduleId: "generation", providerId: request.vendor, modelId: request.model,
+          mode: request.kind, prompt: persisted.prompt, parameters: persisted.params, references: [] },
+        policy: { trustedHosts: ["nomi"], allowedProviders: [request.vendor], allowedModels: [request.model], maxSpend: null, maxAttemptsPerJob: 1 },
+      });
       const now = new Date().toISOString();
-      const job: ProductionJob = { jobId, stageId: "generate", status: "authorized", attempt: 1,
+      const job: ProductionJob = { jobId, stageId: "generate", status: "authorization_required", attempt: 1,
         provider: request.vendor, model: request.model, idempotencyKey: `${runId}:${jobId}:1`,
-        retryCount: retry ? (run.jobs.at(-1)?.retryCount ?? 0) + 1 : 0, createdAt: now, updatedAt: now };
-      // The claim is durable BEFORE any asynchronous approval or provider call. Existing authorized
-      // jobs are never dispatched by another caller, including after an owner crash.
-      run = command("job.add", { job }, `claim:${jobId}`);
-      const fingerprint = digest(request);
-      envelopeFor(jobId).seal({ runId, jobId, runtimeTaskId: jobId, contractHash: fingerprint,
-        providerIdempotencyKey: job.idempotencyKey, requestFingerprint: fingerprint, request });
-      command("approval.record", { approval: { approvalId: jobId, runId, scope: "job_set", planHash: fingerprint,
-        jobIds: [jobId], allowedProviders: [request.vendor], allowedModels: [request.model], currency: "CNY",
-        maxSpend: 0, maxAttemptsPerJob: 1, decidedAt: now, expiresAt: now } }, `approval:${jobId}`);
-      return { owned: true as const, job, envelope: envelopeFor(jobId).read()!, explicitNew,
-        receipt: receipt(job), fingerprint };
+        retryCount: retry ? 1 : 0,
+        createdAt: now, updatedAt: now };
+      const claimed = repository.execute(projectId, runId, { type: "job.add", payload: { job }, expectedRevision: run.revision,
+        commandId: `claim:${jobId}`, issuedAt: now }).run;
+      const store = envelopeFor(runId, jobId);
+      store.seal({ runId, jobId, runtimeTaskId: jobId, contractHash: fingerprint,
+        providerIdempotencyKey: job.idempotencyKey, requestFingerprint: fingerprint, request: persisted });
+      const pending = projectAppPendingSpendConfirm(claimed, jobId);
+      if (!pending) throw new Error("Submission has no pending spend");
+      writeJsonFileAtomic(claims.issued, { schemaVersion: 1, operationId: runId });
+      fsyncDirectoryIfDurable(claimDir);
+      return { owned: true as const, job, envelope: store.read()!, pending, revision: claimed.revision,
+        receipt: receipt(runId, job), fingerprint, frozen };
     } finally {
       try { quiet?.release(); } finally { lock.release(lease); }
     }
@@ -289,41 +326,126 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
     } finally { lock.release(lease); }
   }
 
-  function submit(claimed: Extract<ReturnType<typeof claim>, { owned: true }>, dispatch: () => Promise<Result>) {
+  type Claim = Extract<ReturnType<typeof claim>, { owned: true }>;
+
+  function assertCurrent(claimed: Claim) {
+    const { runId } = claimed.pending;
+    const run = repository.read(projectId, runId);
+    const pending = run && projectAppPendingSpendConfirm(run, claimed.job.jobId);
+    if (!run || run.revision !== claimed.revision || !pending || pending.operationId !== runId || latestId() !== runId
+      || claimed.fingerprint !== digest(claimed.frozen)
+      || envelopeFor(runId, claimed.job.jobId).read()?.requestFingerprint !== claimed.fingerprint) {
+      throw new Error("Submission attempt is not current");
+    }
+    assertPendingSpendIdentity(pending, claimed.pending);
+  }
+
+  // Reacquire only for the commit. A late answer cannot authorize a replacement attempt.
+  function decide(claimed: Claim, confirmed: boolean) {
+    const { lock, lease } = acquireClaim();
+    try {
+      assertCurrent(claimed);
+      const { runId } = claimed.pending;
+      const { jobId } = claimed.job;
+      const { vendor, model } = claimed.frozen;
+      const issuedAt = new Date().toISOString();
+      const commands: Omit<RunCommand, "expectedRevision">[] = [
+        { commandId: "decision", type: "job.status", issuedAt, payload: { jobId,
+          status: confirmed ? "authorized" : "needs_attention", patch: confirmed ? {} : { errorCode: "provider_not_reached" } } },
+      ];
+      if (confirmed) commands.push({ commandId: `approval:${jobId}`, type: "approval.record", issuedAt, payload: { approval: {
+        approvalId: jobId, runId, scope: "job_set", planHash: claimed.fingerprint, jobIds: [jobId],
+        allowedProviders: [vendor], allowedModels: [model], currency: "CNY", maxSpend: 0, maxAttemptsPerJob: 1,
+        decidedAt: issuedAt, expiresAt: issuedAt,
+      } } });
+      commands.push({ commandId: "start", type: "run.status", issuedAt, payload: confirmed
+        ? { status: "running" } : { status: "cancelled", reason: "user_cancelled" } });
+      repository.executeBatch(projectId, runId, claimed.revision, commands);
+    } finally { lock.release(lease); }
+  }
+
+  function settle(runId: string, jobId: string, status?: string) {
+    const run = repository.read(projectId, runId);
+    if (!run || run.status !== "running") return;
+    const job = run.jobs.find((row) => row.jobId === jobId);
+    const success = status === "succeeded";
+    if (!success && status !== "failed" && status !== "cancelled") return;
+    const issuedAt = new Date().toISOString();
+    const commands: Omit<RunCommand, "expectedRevision">[] = [];
+    if (job?.status === "provider_accepted") commands.push({ commandId: "result", type: "job.status", issuedAt,
+      payload: { jobId, status: success ? "ready" : "needs_attention", patch: { providerStatus: status } } });
+    commands.push({ commandId: "finish", type: "run.status", issuedAt,
+      payload: success ? { status: "completed" } : { status: "needs_attention", reason: "failed" } });
+    repository.executeBatch(projectId, runId, run.revision, commands);
+  }
+
+  async function submit(claimed: Claim, dispatch: RunTaskFn, isActive?: () => boolean) {
+    assertCurrent(claimed);
+    const { runId } = claimed.pending;
+    const order = structuredClone(claimed.frozen);
+    const { vendor, model: modelKey } = order;
+    const request = { kind: order.kind as import("../taskTypes").TaskRequest["kind"], prompt: order.prompt,
+      extras: { ...order.params, modelKey, modelAlias: modelKey, nodeId: runId } };
+    let confirmed = false;
+    try {
+      const { askForAppSpend } = await import("./appSpendDecision");
+      const agreed = await askForAppSpend(claimed.pending, order, request, claimed.receipt.newAttemptRequiresUserConfirmation);
+      confirmed = agreed && (isActive?.() ?? true);
+    } finally { decide(claimed, confirmed); }
+    if (!confirmed) throw new SubmissionDeclinedError("Submission was not confirmed");
+    let result: Result | undefined;
     const submission = createRunOwnedGenerationSubmission({
-      repository, envelopeFor: ({ jobId }) => envelopeFor(jobId), safeRetryLimit: 0,
-      dispatch: async () => {
-        const observed = await observeSubmissionHandoffs(input.networkTransport, dispatch);
+      repository, envelopeFor: ({ jobId }) => envelopeFor(runId, jobId), safeRetryLimit: 0,
+      dispatch: async ({ idempotencyKey }) => {
+        let used = false;
+        const { RUN_APPROVED_ADMISSION } = await import("../tasks/taskSpend");
+        const admission: RunApprovedAdmission = { ...RUN_APPROVED_ADMISSION, spendGate: async (charge) => {
+          if (used || charge.nodeId !== runId || charge.vendorKey !== vendor || charge.modelKey !== modelKey || charge.request.kind !== order.kind) {
+            throw new Error("Task does not match approved Run");
+          }
+          used = true;
+        } };
+        const observed = await observeSubmissionHandoffs(input.networkTransport, () =>
+          dispatch({ vendor, request }, admission, { idempotencyKey: bindIdempotencyKey(idempotencyKey) }));
         if (!observed.ok) {
           if (observed.notDispatched && !(observed.error instanceof SubmissionNotDispatchedError)) {
             throw Object.assign(new SubmissionNotDispatchedError(String(observed.error), observed.notDispatched), { cause: observed.error });
           }
           throw observed.error;
         }
-        const result = observed.value;
+        result = observed.value;
         if (!result.id) throw new Error("Provider result has no durable task identity");
-        return { providerTaskId: result.id, result };
+        return { providerTaskId: result.id, ...(order.source ? {} : { result }) };
       },
     });
-    return submission.submit({
-      request: { projectId, runId, jobId: claimed.job.jobId, approvalId: claimed.job.jobId,
-        planHash: claimed.fingerprint, costCeiling: null, currency: "CNY" },
-      envelope: claimed.envelope,
-    });
+    try {
+      await submission.submit({
+        request: { projectId, runId, jobId: claimed.job.jobId, approvalId: claimed.job.jobId,
+          planHash: claimed.fingerprint, costCeiling: null, currency: "CNY" },
+        envelope: claimed.envelope,
+      });
+    } catch (error) {
+      settle(runId, claimed.job.jobId, "failed");
+      throw error;
+    }
+    if (!result) throw new Error("Submission was not dispatched");
+    settle(runId, claimed.job.jobId, result.status);
+    return result;
   }
   /** Best effort by design: losing this write only means the next observation asks the provider again. */
   async function recordResult(attemptId: string, result: Result) {
     try {
       const { lock, lease } = acquireClaim();
       try {
-        const envelope = envelopeFor(attemptId);
+        const envelope = envelopeFor(operationFor(attemptId), attemptId);
         const observed = envelope.read();
         if (!observed || observed.state === "materialized") return;
         const polled = await envelope.markPolled({ observed, status: result.status || "unknown", raw: result });
+        settle(observed.runId, attemptId, result.status);
         if (polled.providerStatus === "succeeded" && result.assets?.length) await envelope.withMaterialization(polled.envelope, async (_current, complete) => complete());
       } finally { lock.release(lease); }
-    } catch (error) { logWarn("production-run", "submission-intent-record-result-failed", { runId }, error); }
+    } catch (error) { logWarn("production-run", "submission-intent-record-result-failed", { intentId }, error); }
   }
 
-  return { read, current, observation, claim, submit, recordResult, intentId: runId, projectRunOwner, claimProjectRun };
+  return { read, current, observation, claim, submit, recordResult, intentId, projectRunOwner, claimProjectRun };
 }

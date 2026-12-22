@@ -26,7 +26,7 @@ import { assertDocumentWritePreconditions, documentContentHash } from '../creati
 import { normalizeWorkbenchContentJson, type WorkbenchDocument } from '../workbenchTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 
-export type DocumentWriteOperation = DocumentWriteMutation['operation']
+type DocumentWriteOperation = DocumentWriteMutation['operation']
 
 export type DocumentSessionState = Readonly<{ revision: number; contentHash: string; anchor: DocumentAnchorRef }>
 
@@ -46,7 +46,7 @@ export type DocumentSessionPort = Readonly<{
   applyDocumentWrite: (input: DocumentSessionWriteInput) => DocumentSessionWriteResult
 }>
 
-export const WHOLE_DOCUMENT_ANCHOR: DocumentAnchorRef = Object.freeze({ kind: 'whole-document' as const })
+const WHOLE_DOCUMENT_ANCHOR: DocumentAnchorRef = Object.freeze({ kind: 'whole-document' as const })
 
 // 和 `useNomiRichTextEditor` 里创作编辑器的 schema 一致（Placeholder / 持久选区不改 schema）。
 const DOCUMENT_TEXT_EXTENSIONS = [StarterKit, ...RICH_TEXT_FEATURE_EXTENSIONS]
@@ -77,7 +77,7 @@ function activeDocument(): WorkbenchDocument {
  * whole-document 写：不需要编辑器，直接改 store 里的 contentJson。
  * `insert` 需要明确位置。整篇文档没有光标，回 `document_position_unavailable` 请用户重新定位。
  */
-export function applyWholeDocumentWrite(
+function applyWholeDocumentWrite(
   document: WorkbenchDocument,
   operation: DocumentWriteOperation,
   content: string,

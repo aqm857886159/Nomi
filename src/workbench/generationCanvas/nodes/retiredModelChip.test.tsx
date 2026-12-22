@@ -8,7 +8,7 @@ const retiredSelection = {
 
 describe('resolveUnavailableModelChip', () => {
   it.each([0, 1])('候选数为 %i 时，下架表的原名优先于已存名称', (candidateCount) => {
-    expect(resolveUnavailableModelChip({ ...retiredSelection, explicitLabel: 'old label', candidateCount }))
+    expect(resolveUnavailableModelChip({ ...retiredSelection, catalogLabel: 'old label', candidateCount }))
       .toEqual({ label: 'Nano Banana', retired: true })
     expect(resolveUnavailableModelChip({ ...retiredSelection, modelKey: 'suno-sounds-v5.5', candidateCount }))
       .toEqual({ label: 'Suno Sounds V5.5', retired: true })
@@ -31,9 +31,10 @@ describe('resolveUnavailableModelChip', () => {
     expect(resolveUnavailableModelChip({ ...retiredSelection, vendorKey: 'someone-else' })).toBeUndefined()
   })
 
-  it('空候选时，表外固定选择显示已存名称，旧节点显示模型键', () => {
-    const saved = { ...retiredSelection, modelKey: 'seedream-4-0', candidateCount: 0 }
-    expect(resolveUnavailableModelChip({ ...saved, explicitLabel: 'Seedream 4.0' })).toEqual({ label: 'Seedream 4.0', retired: false })
-    expect(resolveUnavailableModelChip(saved)).toEqual({ label: 'seedream-4-0', retired: false })
+  it('目录认得（没接供应商的内置行）→ 显示目录名，候选空不空都一样；目录不认得且空候选才退回 id', () => {
+    const saved = { ...retiredSelection, modelKey: 'seedream-4-0' }
+    expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0, catalogLabel: 'Seedream 4.0' })).toEqual({ label: 'Seedream 4.0', retired: false })
+    expect(resolveUnavailableModelChip({ ...saved, candidateCount: 3, catalogLabel: 'Seedream 4.0' })).toEqual({ label: 'Seedream 4.0', retired: false })
+    expect(resolveUnavailableModelChip({ ...saved, candidateCount: 0 })).toEqual({ label: 'seedream-4-0', retired: false })
   })
 })

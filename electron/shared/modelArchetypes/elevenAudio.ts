@@ -1,5 +1,6 @@
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
+import { enumOptions } from "./enumLabels";
 import {
   runwayElevenSfxParams,
   runwayElevenMultilingualParams,
@@ -132,7 +133,7 @@ export const ELEVEN_SCRIBE_V2_ARCHETYPE: ModelArchetype = {
       { key: "language_code", label: "语言", type: "select", options: options(["", "zho", "eng", "jpn", "kor", "deu", "fra", "spa"]), defaultValue: "" },
       { key: "diarize", label: "区分说话人", type: "boolean", options: [], defaultValue: true },
       { key: "tag_audio_events", label: "识别声音事件", type: "boolean", options: [], defaultValue: true },
-      { key: "timestamps_granularity", label: "时间戳", type: "select", options: options(["word", "character"]), defaultValue: "word" },
+      { key: "timestamps_granularity", label: "时间戳", type: "select", options: enumOptions(["word", "character"]), defaultValue: "word" },
     ],
   }],
 };

@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- 官网活演示两处版位示意（不是画布原图）。拍板对象是用生产组件搭的真样片：方案对比页 https://claude.ai/artifact/8dCa26Sizp9vLzYdkG8Qzh，用户 2026-12-21「可以，按推荐做」。 -->
+<html lang="zh-CN">
+<head><meta charset="utf-8"><title>SiteLiveDemo · 版位示意</title>
+<style>
+body{margin:0;background:#0b0b0c;color:#f2efe8;font:14px/1.5 system-ui,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:40px 24px}
+.slot{position:relative;aspect-ratio:16/9;border:1px solid #2a2a2e;border-radius:16px;overflow:hidden;background:#141416;margin:16px 0 48px}
+.bar{display:flex;gap:16px;align-items:center;height:48px;padding:0 16px;border-bottom:1px solid #2a2a2e;background:#1b1b1e}
+.bar .label{color:#8c8a84;font-size:12px;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .caption{flex:1;text-align:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .btn{border:1px solid #3a3a3f;border-radius:8px;padding:4px 10px;font-size:12px;white-space:nowrap}
+.stage{position:absolute;inset:48px 0 0;display:grid;place-items:center;color:#8c8a84}
+h2{font-size:13px;letter-spacing:.14em;color:#7db4ff;margin:0}
+</style></head>
+<body><div class="wrap">
+<h2>宣传片位 · home.film-live-demo（canvas-tour，卖点）</h2>
+<div class="slot" data-board="home.film-live-demo">
+  <div class="bar" data-board="site-demo.bar"><span>⊞</span><span class="label">示例项目「修好一个小机器人」· 真实的 Nomi 画布，可以直接点</span><span class="caption">点一个镜头：下面就是它的提示词、模型和参数</span><span class="btn">⏸ 暂停演示</span><span class="btn">🎬 观看 90 秒完整宣传片（有声）</span></div>
+  <div class="stage">真实 GenerationWorkspace + 示例项目（8 镜 + 3 张定妆）；访客动手前盖透明遮罩，第一下点击穿过去并接手</div>
+</div>
+<h2>03 / 好用 · home.flow-live-demo（list-view，功能）</h2>
+<div class="slot" data-board="home.flow-live-demo">
+  <div class="bar"><span>⊞</span><span class="label">功能：画布 ↔ 列表 · 同一个项目，两种看法</span><span class="caption">镜头多了？一键切到列表</span><span class="btn">⏸ 暂停演示</span></div>
+  <div class="stage">列表视图：「分镜 · 修好一个小机器人 · 8」一镜一张卡 → 点开一镜看大图和提示词 → 返回 → 切回画布</div>
+</div>
+<p>窄于 760px、省流量、不开脚本：两处都只显示原来的图（宣传片位另有循环底片与整片播放键）。要桌面端的按钮弹「这一步要在 Nomi 桌面版里做」+「下载 Nomi」（site-demo.desktop-only）。</p>
+</div></body></html>

@@ -57,9 +57,14 @@ export const SLOW_TEST_FILES = Object.freeze({
   'electron/parity/paramsKeysByMode.matrix.test.ts': '全档案×全模式矩阵整份 62–90+ 秒，超过 RELATED_BUDGET_MS（75s）；快对拍单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
   'electron/parity/officialWire.matrix.test.ts': '官方字段矩阵 326 格单跑 46s+，合并相关单测易超 RELATED_BUDGET_MS（75s）；快对拍单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
   'electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts': '接入试跑 227 格矩阵单跑 ~60s，并发推送易超 RELATED_BUDGET_MS（75s）；快单测照进相关单测，完整矩阵在 CI 与 test:parity-matrix 跑',
+  'electron/parity/paramValueType.parity.test.ts': '参数值类型全档案矩阵单跑 ~45s，合并相关单测易超 RELATED_BUDGET_MS（75s）；完整矩阵在 CI 与 test:parity-matrix 跑',
+  'tests/model-params/contracts.test.mjs': '模型参数合同全量矩阵单跑 ~45s，合并相关单测易超 RELATED_BUDGET_MS（75s）；完整矩阵在 CI 与 test:parity-matrix 跑',
   'electron/workspace/saveFaultSweep.test.ts': '磁盘落盘 146 轮故障注入矩阵单跑 80s+，超过 RELATED_BUDGET_MS（75s）；快落盘对拍单测（saveParity / workspaceManifestTransaction / workspaceRepository）照进相关单测，完整故障矩阵在 CI 与 test:save-fault-sweep 跑',
   'src/workbench/generationCanvas/nodes/nodeReferenceAdd.classes.test.ts': '全档案 × 4 渠道 × 4 起点 BFS 814 格矩阵在 origin/main 单跑 84s+，超过 RELATED_BUDGET_MS（75s）；快参考单测（edgeAdmission / nodeReferenceLayout / referenceSlots / nodeAssetDrop / modeForInputs.exhaustive）照进相关单测，完整矩阵在 CI 与 test:reference-add-matrix 跑',
   'evals/t-text/tier2.node-test.mjs': '全量 15 组 × 60 trial 离线演练单跑 38.6–53.5s，合并相关单测易超 RELATED_BUDGET_MS（75s）；快单测（evals/t-text/t-text.node-test.mjs）照进相关单测，完整演练在 CI full 车道 test:node-suites 跑',
+  'scripts/check-mcp-operation-constructible.node-test.mjs': 'gate-mutation-harness 串行跑 7 次 node --import tsx 变异副本，单跑 59.81s、并发 121.84s，超过 RELATED_BUDGET_MS（75s）；完整变异自检由 CI gates:contracts 的 check:mcp-operation-constructible 跑',
+  'scripts/check-verb-host-conformance.node-test.mjs': 'gate-mutation-harness 串行跑变异副本，单跑 270.22s，超过 RELATED_BUDGET_MS（75s）；完整变异自检由 CI gates:contracts 的 check:verb-host-conformance 跑',
+  'scripts/check-model-face-frozen.node-test.mjs': 'gate-mutation-harness 串行跑变异副本，单跑 118.55s，超过 RELATED_BUDGET_MS（75s）；完整变异自检由 CI gates:contracts 的 check:model-face-frozen 跑',
 })
 
 /**

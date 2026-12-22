@@ -14,13 +14,20 @@ import {
   IconMovie,
   IconPencil,
   IconPhoto,
+  IconRefresh,
   IconScissors,
   IconStack2,
   IconTable,
   IconWorld,
   IconFileText,
 } from '@tabler/icons-react'
-import { WorkbenchIconButton } from '../../../design'
+import { ICON_TIERS, WorkbenchButton } from '../../../design'
+import { reportCanvasFeedback } from '../../generationCanvas/components/canvasFeedback'
+import { canRetryNode } from '../../generationCanvas/components/groupGenerate'
+import { confirmAndRunNode } from '../../generationCanvas/runner/generationRunController'
+import { classifyGenerationError } from '../../observability/classifyError'
+import { describeOpaqueFailure } from '../../observability/opaqueFailure'
+import { isProjectImportCancellation, withProjectAction } from '../../project/projectCanvasReadSurface'
 import { cn } from '../../../utils/cn'
 import { parsePromptSegments, promptReferenceForUrl } from '../../assets/promptMentions'
 import { resolveLightweightNodePreview } from '../../generationCanvas/components/canvasNodeLevelOfDetail'
@@ -35,9 +42,20 @@ import { formatSeconds, readAspect, readDurationSeconds } from './generationList
 import { CARD_MEDIA_HEIGHT } from './generationListSource'
 import { shotLabel, type GenerationListCard } from './generationListModel'
 
+const CARD_ACTION_CLASS = 'absolute inset-0 size-full rounded-panel focus-visible:ring-2 focus-visible:ring-nomi-ink enabled:active:scale-100'
+
+function retryNode(nodeId: string): void {
+  const projectId = withProjectAction(project => project.binding.projectId) ?? ''
+  void confirmAndRunNode(nodeId, { initiator: 'user' }).catch((error: unknown) => {
+    if (isProjectImportCancellation(error)) return
+    reportCanvasFeedback(classifyGenerationError(describeOpaqueFailure(error)).reason, 'error', {
+      projectId, identity: `node:${nodeId}`, reason: 'retry-failed', nodeIds: [nodeId],
+    })
+  })
+}
 
 /** 卡上的参考小图（取代卡间的链接图标）：最多 3 张，其余 +N。 */
-export function ReferenceThumbs({ nodeIds, size = 20 }: { nodeIds: readonly string[]; size?: number }): JSX.Element | null {
+function ReferenceThumbs({ nodeIds, size = 20 }: { nodeIds: readonly string[]; size?: number }): JSX.Element | null {
   const { t } = useTranslation()
   const references = useGenerationCanvasStore((state) => nodeIds.map((id) => selectCanvasNodeById(state, id)).filter(Boolean) as GenerationCanvasNode[])
   if (!references.length) return null
@@ -49,7 +67,7 @@ export function ReferenceThumbs({ nodeIds, size = 20 }: { nodeIds: readonly stri
         const title = node.title || t('generationList.untitled')
         return preview?.kind === 'image'
           ? <img key={node.id} src={preview.src} alt={title} title={title} className="rounded-nomi-sm object-cover ring-2 ring-nomi-paper" style={{ width: size, height: size }} />
-          : <span key={node.id} title={title} className="grid place-items-center rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink-40 ring-2 ring-nomi-paper" style={{ width: size, height: size }}><IconPhoto size={12} /></span>
+          : <span key={node.id} title={title} className="grid place-items-center rounded-nomi-sm bg-nomi-ink-05 text-nomi-ink-40 ring-2 ring-nomi-paper" style={{ width: size, height: size }}><IconPhoto size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden /></span>
       })}
       {references.length > shown.length ? <span className="pl-2 text-micro text-nomi-ink-40">+{references.length - shown.length}</span> : null}
     </span>
@@ -103,32 +121,20 @@ function ToolCard({ card, node, onOpenInCanvas }: { card: GenerationListCard; no
       data-list-card={card.key}
       data-list-card-kind={node?.kind ?? 'tool'}
       data-list-tool-card
-      className="flex w-[256px] min-w-0 cursor-pointer items-center gap-3 self-start rounded-panel border border-nomi-line bg-nomi-paper p-2.5 transition-colors hover:border-nomi-ink-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nomi-ink"
-      onClick={onOpenInCanvas}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onOpenInCanvas()
-        }
-      }}
-      role="button"
-      tabIndex={0}
+      className="relative flex w-[256px] min-w-0 items-center gap-3 self-start rounded-panel border border-nomi-line bg-nomi-paper p-2.5 transition-colors hover:border-nomi-ink-30"
     >
       <span className="grid size-10 shrink-0 place-items-center rounded-nomi-sm bg-nomi-ink text-nomi-paper">
-        <Icon size={20} stroke={1.5} aria-hidden />
+        <Icon size={ICON_TIERS.bar.size} stroke={ICON_TIERS.bar.stroke} aria-hidden />
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-caption font-semibold text-nomi-ink">{card.title || kindLabel}</div>
         <div className="truncate text-micro text-nomi-ink-60">{kindLabel}</div>
       </div>
-      <WorkbenchIconButton
-        icon={<IconExternalLink size={15} stroke={1.7} />}
-        label={t('generationList.openInCanvas')}
-        size="sm"
-        onClick={(event) => {
-          event.stopPropagation()
-          onOpenInCanvas()
-        }}
+      <IconExternalLink size={ICON_TIERS.tool.size} stroke={ICON_TIERS.tool.stroke} aria-hidden />
+      <WorkbenchButton
+        variant="text" aria-label={t('generationList.openInCanvas')}
+        className={CARD_ACTION_CLASS}
+        onClick={onOpenInCanvas}
       />
     </article>
   )
@@ -170,22 +176,30 @@ export function GenerationListCardView({
   const duration = node && (getGenerationNodeExecutionKind(node.kind) === 'video' || getGenerationNodeExecutionKind(node.kind) === 'audio') ? readDurationSeconds(node) : null
   const showStatus = queued || card.status && !draft && card.status !== 'done' && card.status !== 'locked'
   const textual = kind === 'text'
+  const retry = node && !queued && canRetryNode(node)
   return (
     <article
       data-list-card={card.key}
       data-list-card-kind={draft ? 'draft' : kind}
-      className="group relative w-[256px] min-w-0 cursor-pointer text-left focus-visible:outline-none"
-      onClick={onSelect}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onSelect()
-        }
-      }}
-      role="button"
-      tabIndex={0}
+      className="group relative w-[256px] min-w-0 text-left"
     >
-      <div className={cn('relative rounded-panel transition-shadow group-hover:ring-1 group-hover:ring-nomi-ink-20 group-focus-visible:ring-2 group-focus-visible:ring-nomi-ink', flash && 'ring-2 ring-nomi-ink')} data-list-card-flash={flash || undefined}>
+      <WorkbenchButton
+        variant="text" data-list-open-detail
+        aria-label={`${t('generationList.openDetail')} · ${shotLabel(t, card)}`}
+        className={cn(CARD_ACTION_CLASS, 'z-[3]')}
+        onClick={onSelect}
+      />
+      {retry ? (
+        <WorkbenchButton
+          variant="danger" size="xs" iconTier="corner" data-list-retry
+          className="absolute left-1/2 z-[4] -translate-x-1/2 gap-1 rounded-nomi-sm text-caption"
+          style={{ top: CARD_MEDIA_HEIGHT - 38 }}
+          onClick={() => retryNode(node.id)}
+        >
+          <IconRefresh aria-hidden /> {t('generationCommon.observability.action.retry.main')}
+        </WorkbenchButton>
+      ) : null}
+      <div className={cn('relative rounded-panel transition-shadow group-hover:ring-1 group-hover:ring-nomi-ink-20', flash && 'ring-2 ring-nomi-ink')} data-list-card-flash={flash || undefined}>
         {draft ? (
           <div className="flex flex-col overflow-hidden rounded-panel bg-nomi-ink-05 px-4 py-3.5 ring-1 ring-inset ring-nomi-line-soft" style={{ height: CARD_MEDIA_HEIGHT }} data-list-draft-card>
             {node ? <CardPrompt node={node} lines={3} /> : null}
@@ -193,7 +207,7 @@ export function GenerationListCardView({
           </div>
         ) : (
           <>
-            <ListCardMedia node={node} height={CARD_MEDIA_HEIGHT} kind={kind} fit={odd ? 'contain' : 'cover'} />
+            <ListCardMedia node={node} height={CARD_MEDIA_HEIGHT} reserveRetry={retry} kind={kind} fit={odd ? 'contain' : 'cover'} />
             {odd ? <span className="absolute right-1.5 top-1.5 z-[2] rounded-nomi-sm bg-nomi-ink/60 px-1.5 py-0.5 text-micro font-medium tabular-nums text-nomi-paper" data-list-odd-aspect>{odd}</span> : null}
           </>
         )}

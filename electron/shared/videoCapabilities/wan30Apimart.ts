@@ -44,7 +44,7 @@ const RESOLUTION: ModelParameterControl = {
   defaultValue: "1080P",
 };
 
-// duration 官方 [2,30]，另允许 -1 = 由模型自定（哨兵值不给控件，同 kie 侧处理）。
+// duration 官方 [2,30]，另允许 -1 = 由模型自定 → 控件里的「自动」档（autoValue）。
 const DURATION: ModelParameterControl = {
   key: "duration",
   label: "时长(秒)",
@@ -53,6 +53,7 @@ const DURATION: ModelParameterControl = {
   min: 2,
   max: 30,
   defaultValue: 5,
+  autoValue: -1,
 };
 
 const AUDIO: ModelParameterControl = { key: "audio", label: "生成音频", type: "boolean", options: [], defaultValue: true };

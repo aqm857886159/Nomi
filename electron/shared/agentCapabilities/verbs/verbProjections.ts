@@ -204,10 +204,9 @@ const undoHostSchema = undoTimelineEditInputBaseSchema.extend({ operation: z.lit
 
 /**
  * `operation` 与 `reason` 是宿主字段；内部模型面只收统一的 `changeId`。
- * 旧 MCP `undoToken` 仅在 alias 适配器边界归一化。
  */
-export const undoModelSchema = undoHostSchema.omit({ operation: true, reason: true, undoToken: true }).extend({
-  changeId: undoHostSchema.shape.changeId.unwrap().describe("The changeId returned by the reversible write you are reverting."),
+export const undoModelSchema = undoHostSchema.omit({ operation: true, reason: true }).extend({
+  changeId: undoHostSchema.shape.changeId.describe("The changeId returned by the reversible write you are reverting."),
   expectedRevision: undoHostSchema.shape.expectedRevision.describe("Current timeline revision from read_timeline."),
 }).strict();
 

@@ -8,11 +8,11 @@ export type ClipNodeFilmstripStyle = {
   backgroundPosition: string
 }
 
-export const CLIP_NODE_INITIAL_VIEW_SECONDS = 30
-export const CLIP_NODE_TRAILING_SECONDS = 4
-export const CLIP_NODE_AXIS_INSET = 8
+const CLIP_NODE_INITIAL_VIEW_SECONDS = 30
+const CLIP_NODE_TRAILING_SECONDS = 4
+const CLIP_NODE_AXIS_INSET = 8
 export const CLIP_NODE_TRAILING_INSET = 48
-export const CLIP_NODE_LEADING_SLOT_WIDTH = 56
+const CLIP_NODE_LEADING_SLOT_WIDTH = 56
 
 export type ClipNodeTimelineViewport = {
   viewportWidth: number

@@ -101,6 +101,16 @@
       "target_area": "src/workbench/assets/（浮层内核 prompt.suggestion-menu）",
       "added_on": "2026-12-20",
       "status": "candidate"
+    },
+    {
+      "id": "composer-bar-css-container-queries",
+      "practice": "H1 #3 已试验纯 CSS Container Queries（@container）。同宽底栏因模型名长度不同，需要放回不同控件，宽度断点无法等价替代 composerBarYield。保留 #2099 为唯一规则，除非放宽按优先级逐件放回和尽量保持单行的要求，否则不再重试。",
+      "evidence_tier": "measured-product",
+      "source": "https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7881958328",
+      "how_to_trial": "已在 7503b28d8 上用 Chromium 148 对比原生 CSS 与 #2099，覆盖 4 个宿主、中英文及 320/400/598/640px，48 组中 20 组行数不一致。另测 GPT Image 2.6 Flare 在 597/598/599px 下的 24 组，全部出现不必要折行。",
+      "target_area": "src/workbench/generationCanvas/nodes/composerBarYield.ts",
+      "added_on": "2026-12-20",
+      "status": "rejected"
     }
   ]
 }

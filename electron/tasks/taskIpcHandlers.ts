@@ -3,7 +3,6 @@ import { ipcMain } from "electron";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { canvasScopeStampSchema } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { runTaskWithIdempotency } from "../submissionLedger";
-import { mintSpendGrant } from "../spendGrant";
 import { runTaskIpcGuard } from "./taskIpcGuard";
 import { withTaskOwner } from "./localTaskJobs";
 import { antigravityImageJobs } from "../catalog/antigravityImageOperation";
@@ -17,7 +16,7 @@ type CoreLoader = () => Promise<CanvasShotCore>;
 
 const str = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
-/** Register the renderer task boundary, including the spend-grant trust check. */
+/** Register the renderer task boundary, with canvas approvals owned by single-shot Runs. */
 export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCore: CoreLoader): void {
   const owners = new Set<number>();
   registerQuitDrain("antigravity-image-jobs", () => antigravityImageJobs.cancelAll(), { required: true, timeoutMs: 2500 });
@@ -27,16 +26,8 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
     const owner = sender.id; owners.add(owner);
     sender.once("destroyed", () => { owners.delete(owner); void antigravityImageJobs.cancelOwner(owner); void loadCore().then((core) => core.releaseCanvasShotSender(owner)).catch(() => undefined); });
   };
-  // 付费守卫铸令牌：只剩已登记的附属付费口在用（例外到期 2026-12-15）。画布不再铸令牌（发动机收敛第一刀）。
-  ipcMain.handle("nomi:tasks:grant-spend", (event, payload) => {
-    assertTrustedSender(event);
-    const raw = (payload || {}) as { nodeIds?: unknown; maxAttemptsPerNode?: unknown };
-    const nodeIds = Array.isArray(raw.nodeIds) ? raw.nodeIds.map((id) => String(id)) : [];
-    const maxAttemptsPerNode = typeof raw.maxAttemptsPerNode === "number" ? raw.maxAttemptsPerNode : undefined;
-    return { grantId: mintSpendGrant({ nodeIds, ...(maxAttemptsPerNode ? { maxAttemptsPerNode } : {}) }) };
-  });
 
-  // 不花钱的那几条（本地 ComfyUI、文本）与附属付费口的渲染层调用：同 idempotencyKey 的提交内核在进程内只执行一次。
+  // 不花钱的渲染层调用（本地 ComfyUI、文本）：同 idempotencyKey 的提交内核在进程内只执行一次。
   // 画布的付费生成不走这里（走 canvas-submit，钱只从制作流程那一个口子出去）。
   ipcMain.handle("nomi:tasks:run", (event, payload) => {
     assertTrustedSender(event);
@@ -171,7 +162,7 @@ export function registerTaskIpcHandlers(loadRuntimeModule: RuntimeLoader, loadCo
       return await runTaskIpcGuard(payload, async () => {
         const { runTask, fetchTaskResult } = await loadRuntimeModule();
         if (ownerDestroyed) return failComfyCandidateEnvelope(payload, "candidate_cancelled");
-        return withTaskOwner(event.sender.id, () => runComfyCandidateTest(payload, { runTask, fetchTaskResult }));
+        return withTaskOwner(event.sender.id, () => runComfyCandidateTest(payload, { runTask: (task) => runTask(task), fetchTaskResult }));
       });
     } catch (error) {
       // 绑住这个 error：空 catch 曾把上游真因（含我们自己的出站策略拒绝）整个丢掉，

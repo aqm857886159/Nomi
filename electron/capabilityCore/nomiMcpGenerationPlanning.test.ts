@@ -241,7 +241,7 @@ afterEach(() => {
 });
 
 describe("MCP semantic generation planning journey", () => {
-  it("tools/call create → edit → preview reaches one durable Run and never reaches runTask", async () => {
+  it("tools/call create → edit → preview → cancel reaches one durable Run and never reaches runTask", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-mcp-generation-journey-"));
     roots.push(root);
     const repository = createProductionRunRepository({ projectDirResolver: () => root, now: () => "2026-08-23T00:00:00.000Z" });
@@ -249,7 +249,7 @@ describe("MCP semantic generation planning journey", () => {
     const operations = createProductionGenerationOperationStore(service);
     const handler = createGenerationPlanningHandler(withFixedCatalog({ registry, operations, now: () => "2026-08-23T00:00:00.000Z" }));
     const authority = makeAuthority(root);
-    const lease = (await makeLease(authority, ["context:read", "generation:create", "generation:plan", "generation:preview", "generation:read"])).token;
+    const lease = (await makeLease(authority, ["context:read", "generation:create", "generation:plan", "generation:preview", "generation:read", "generation:control"])).token;
     const runTask = vi.fn(async () => { throw new Error("semantic planning must not call runTask"); });
     const context = {
       runTask,
@@ -274,6 +274,14 @@ describe("MCP semantic generation planning journey", () => {
     expect(runTask).not.toHaveBeenCalled();
     // 面收敛：nomi_operation_preview 工具在 catalog 层路由到原内部 method 字面量 nomi_preview_execution（handler 不变）。
     expect(harness.invoke).toHaveBeenCalledWith("nomi_preview_execution", expect.objectContaining({ operationId }), expect.anything());
+
+    const address = { leaseHandle: lease, operationId };
+    const rejected = await harness.call(5, "tools/call", { name: "nomi_operation_control", arguments: { ...address, action: "cancel" } });
+    expect(rejected.result).toMatchObject({ isError: true });
+    expect(repository.read("project-1", operationId!)!.generationPlan?.state).toBe("draft");
+    await harness.call(6, "tools/call", { name: "nomi_operation_cancel", arguments: address });
+    expect(repository.read("project-1", operationId!)!.generationPlan?.state).toBe("cancelled");
+    expect(runTask).not.toHaveBeenCalled();
   });
 
   it("keeps real-page freedom across provider/model/mode/parameter/reference edits", async () => {
@@ -305,7 +313,8 @@ describe("MCP semantic generation planning journey", () => {
       { providerId: "provider-video", modelId: "model-video-b", mode: "image-to-video", parameters: { duration: 5 }, references: [{ assetId: "asset-c", contentHash: "hash-c", version: 1 }] },
     ];
     for (const [index, patch] of edits.entries()) {
-      await harness.call(13 + index * 2, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, operationId, patch } });
+      const { providerId, modelId, ...fields } = patch;
+      await harness.call(13 + index * 2, "tools/call", { name: "nomi_operation_plan", arguments: { leaseHandle: lease, operationId, patch: { ...fields, model: `${modelId}@${providerId}` } } });
       const preview = await harness.call(14 + index * 2, "tools/call", { name: "nomi_operation_preview", arguments: { leaseHandle: lease, operationId } });
       expect(preview.result).toBeTruthy();
       expect(repository.read("project-1", operationId!)!.generationPlan).toMatchObject({ state: "draft", candidate: patch });
@@ -516,7 +525,7 @@ describe("MCP semantic generation planning journey", () => {
 
     await harness.call(3365, "tools/call", {
       name: "nomi_operation_plan",
-      arguments: { leaseHandle: lease, operationId, patch: { modelId: "doubao-seedance-2.0", parameters: { duration: 7, resolution: "720p" } } },
+      arguments: { leaseHandle: lease, operationId, patch: { model: "doubao-seedance-2.0", parameters: { duration: 7, resolution: "720p" } } },
     });
     const sameModelFast = await preview(3366);
     expect(sameModelFast.contract).toMatchObject({ modelId: "doubao-seedance-2.0", variantId: "fast" });
@@ -545,7 +554,7 @@ describe("MCP semantic generation planning journey", () => {
         leaseHandle: lease,
         operationId,
         patch: {
-          modelId: "veo3.1-fast",
+          model: "veo3.1-fast",
           mode: "image_to_video",
           parameters: { resolution: "720p" },
           references: [{ assetId: "style", contentHash: "s".repeat(64), version: 1, kind: "image", role: "reference" }],
@@ -567,7 +576,7 @@ describe("MCP semantic generation planning journey", () => {
         leaseHandle: lease,
         operationId,
         patch: {
-          modelId: "MiniMax-Hailuo-2.3",
+          model: "MiniMax-Hailuo-2.3",
           variantId: "standard",
           mode: "image_to_video",
           parameters: { duration: 6, resolution: "768p" },

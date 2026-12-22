@@ -12,7 +12,7 @@
  */
 import type { VideoDepthPhase } from '../../../../electron/shared/canvas/videoDepthRun'
 
-export const VIDEO_DEPTH_PROGRESS_PREFIX = 'video-depth-'
+const VIDEO_DEPTH_PROGRESS_PREFIX = 'video-depth-'
 
 /** 运行阶段 → 节点进度 phase。 */
 export function videoDepthProgressPhase(phase: VideoDepthPhase): string {

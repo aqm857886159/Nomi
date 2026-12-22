@@ -88,7 +88,8 @@ test('the film slot only offers the promo film and loop once those files exist',
   for (const locale of ['zh-CN', 'en']) {
     const missing = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => false })
     assert.ok(!missing.includes('<a class="film-play"') && !missing.includes('<video class="film-loop"') && !missing.includes('VideoObject'), `${locale}: nothing but the poster while the films are missing`)
-    assert.ok(missing.includes(`<div class="film-frame" data-film-frame><img src="${homeShot('poster', locale).src}"`), `${locale}: the poster is always there`)
+    assert.ok(new RegExp(`<div class="film-frame" data-film-frame data-board="home.film-live-demo" data-live-demo="[^"]*" data-live-demo-title="[^"]*"><img src="${homeShot('poster', locale).src}"`).test(missing), `${locale}: the poster is always there, under the live demo`)
+    assert.ok(!missing.includes('filmLabel='), `${locale}: no film button in the live demo while the film is missing`)
 
     const present = renderHomepage(locale, { ...runtimeFacts, siteFileExists: () => true })
     const loop = tagAttributes(present, 'video').find((video) => video.class === 'film-loop')
@@ -97,9 +98,11 @@ test('the film slot only offers the promo film and loop once those files exist',
     assert.match(present.match(/<video class="film-loop"[^>]*>/)[0], /\smuted\s+loop\s+playsinline\s/, `${locale}: the loop is muted, loops and plays inline`)
     const film = shared.promoFilm[locale]
     const play = tagAttributes(present, 'a').find((link) => link.class === 'film-play')
+    const liveDemo = new URL(tagAttributes(present, 'div').find((div) => div.class === 'film-frame')['data-live-demo'], 'https://site.invalid')
+    assert.equal(liveDemo.searchParams.get('filmLabel'), play?.['aria-label'], `${locale}: the live demo bar offers the same film button the play control would`)
     assert.equal(play?.href, film, `${locale}: the play control links this locale’s film (without JS it is a plain link)`)
-    const direct = tagAttributes(present, 'a').find((link) => link.class === 'film-direct')
-    assert.equal(direct?.href, film, `${locale}: the direct film link points to this locale’s 90s MP4`)
+    // 2026-12-20：「直接播放 MP4」「01:30 · 有声完整版」整条删掉：播放键上已经写了「90 秒完整宣传片（有声）」，且不开脚本时播放键本身就是指向 MP4 的链接。
+    assert.ok(!present.includes('film-direct') && !present.includes('data-film-bar'), `${locale}: no second film link / duration badge under the film`)
     assert.ok(present.includes('"@type":"VideoObject"') && present.includes('"duration":"PT1M30S"'), `${locale}: homepage structured data includes VideoObject with PT1M30S duration`)
   }
 })
