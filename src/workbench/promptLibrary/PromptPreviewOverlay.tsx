@@ -53,7 +53,7 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
     : isBuiltinPromptSourceId(prompt.sourceId) ? t('libraries.layout.segment.builtin') : t('libraries.layout.segment.public')
   const TypeIcon = prompt.mediaType === 'video' ? IconVideo : IconPhoto
 
-  const cancelPending = React.useCallback(() => {
+  const cancelPendingPreviewMotion = React.useCallback(() => {
     if (enterRaf.current !== null) cancelAnimationFrame(enterRaf.current)
     if (autoCloseTimer.current !== null) window.clearTimeout(autoCloseTimer.current)
     if (closeTimer.current !== null) window.clearTimeout(closeTimer.current)
@@ -66,7 +66,7 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
   const attachBox = React.useCallback((box: HTMLDivElement | null) => {
     if (!box) {
       boxRef.current = null
-      cancelPending()
+      cancelPendingPreviewMotion()
       return
     }
     box.style.transition = ''
@@ -86,11 +86,11 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
       box.style.transform = 'translate(0, 0) scale(1)'
       box.style.opacity = '1'
     })
-  }, [cancelPending, originRect])
+  }, [cancelPendingPreviewMotion, originRect])
 
   const close = React.useCallback(() => {
     if (closeTimer.current !== null) return
-    cancelPending()
+    cancelPendingPreviewMotion()
     if (!boxRef.current || shouldReduceMotion()) {
       onClose()
       return
@@ -100,7 +100,7 @@ export function PromptPreviewOverlay({ prompt, originRect, onClose, onAddToCanva
     box.style.transform = originTransform
     box.style.opacity = '0'
     closeTimer.current = window.setTimeout(onClose, EXIT_MS)
-  }, [cancelPending, onClose])
+  }, [cancelPendingPreviewMotion, onClose])
 
   useModalInputLayer(true, null, { onEscape: close })
 

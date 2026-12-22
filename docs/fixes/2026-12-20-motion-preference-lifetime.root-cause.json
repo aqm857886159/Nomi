@@ -55,7 +55,7 @@
     {"kind":"read","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"enterRaf"},
     {"kind":"read","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"autoCloseTimer"},
     {"kind":"read","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"closeTimer"},
-    {"kind":"write","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"cancelPending"},
+    {"kind":"write","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"cancelPendingPreviewMotion"},
     {"kind":"read","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"shouldReduceMotion"},
     {"kind":"read","path":"src/ui/onboarding/ModelPickerScreen.tsx","symbol":"cn"},
     {"kind":"read","path":"src/ui/onboarding/OnboardingWizardAdvancedFields.tsx","symbol":"cn"}
@@ -68,7 +68,7 @@
   "shared_boundaries": [
     { "path": "src/design/motion.ts", "symbol": "usePrefersReducedMotion", "responsibility": "订阅和释放系统偏好监听。" },
     { "path": "scripts/lib/motionTokenScan.mjs", "symbol": "scanMotionTokens", "responsibility": "供 ESLint 与设计门岗共用。" },
-    { "path": "src/workbench/promptLibrary/PromptPreviewOverlay.tsx", "symbol": "cancelPending", "responsibility": "取消当前预览的帧和定时器。" }
+    { "path": "src/workbench/promptLibrary/PromptPreviewOverlay.tsx", "symbol": "cancelPendingPreviewMotion", "responsibility": "取消当前预览的帧和定时器。" }
   ],
   "same_class_entry_points": [
     { "path": "src/ui/onboarding/ApimartConnectPage.tsx", "entry_point": "useStepAutoCycle", "disposition": "enforced", "evidence": "订阅变化后销毁或恢复轮播间隔。" },

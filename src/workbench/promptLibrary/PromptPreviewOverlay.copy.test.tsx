@@ -41,7 +41,12 @@ describe('PromptPreviewOverlay', () => {
     vi.unstubAllGlobals()
   })
 
-  const escape = () => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
+  const escape = () => act(() => {
+    document.querySelector<HTMLButtonElement>('[data-prompt-detail-close]')!.focus()
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    document.activeElement!.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+  })
   const add = () => act(() => { document.querySelector<HTMLButtonElement>('[data-prompt-detail-add]')!.click() })
 
   it('skips both entry and exit when reduced motion is enabled', async () => {
