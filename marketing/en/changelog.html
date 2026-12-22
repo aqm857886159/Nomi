@@ -28,8 +28,8 @@
 <link rel="icon" type="image/svg+xml" href="/assets/nomi-logo.svg" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=()%2C-.238%3AACDFGIJLMNPSWabcdefghijklmnopqrstuvwxy" media="print" onload="this.media='all'" />
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=()%2C-.238%3AACDFGIJLMNPSWabcdefghijklmnopqrstuvwxy" /></noscript>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=()%2C-.238%3A%3BACDFGIJLMNPSWabcdefghijklmnopqrstuvwxy" media="print" onload="this.media='all'" />
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@700&amp;display=swap&amp;text=()%2C-.238%3A%3BACDFGIJLMNPSWabcdefghijklmnopqrstuvwxy" /></noscript>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" media="print" onload="this.media='all'" />
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap" /></noscript>
 <style>
@@ -637,8 +637,8 @@ body.mp-lock { overflow: hidden; }
     <time class="cl-date" datetime="2026-12-23">2026-12-23</time>
     <span class="cl-badge" data-board="changelog.latest-badge">Latest</span>
   </div>
-  <h2>Cleaner export seams, consistent letterbox colors, and stop or export controls from any page.</h2>
-  <ul class="cl-points"><li><span class="cl-point-head">No more white flash frames at export seams</span>: Cuts and transitions between timeline clips now blend cleanly without single-frame white flashes.</li><li><span class="cl-point-head">External assistant tool split (please refresh tools/list)</span>: Cancellation is now split into nomi_operation_cancel (drafts) and nomi_run_cancel (production runs) with no action argument.</li><li><span class="cl-point-head">Export, stop generation, and delete canvas from any page</span>: These actions now work regardless of which tab you are on; stopping honestly reports which requests were already sent to providers and cannot be recalled or refunded.</li><li><span class="cl-point-head">Unified model and undo fields</span>: Use full model (&lt;modelId&gt;@&lt;provider&gt;) copied from nomi_read(target=models) instead of split vendor + modelKey.</li></ul>
+  <h2>No more white flashes in exports; ask the Agent to export or stop from any page.</h2>
+  <ul class="cl-points"><li><span class="cl-point-head">No more white flash frames at export seams</span>: Cuts and transitions between timeline clips now blend cleanly without single-frame white flashes.</li><li><span class="cl-point-head">External assistant tool split (please refresh tools/list)</span>: Cancellation is now split into nomi_operation_cancel (drafts) and nomi_run_cancel (production runs) with no action argument.</li><li><span class="cl-point-head">Ask the Agent to export, stop a task, or delete a canvas from any page</span>: It used to refuse. Now it asks first and acts once you confirm.</li><li><span class="cl-point-head">Unified model and undo fields</span>: Use full model (&lt;modelId&gt;@&lt;provider&gt;) copied from nomi_read(target=models) instead of split vendor + modelKey.</li></ul>
   <div class="cl-card-links" data-board="changelog.card-links">
     <a class="cl-link-primary" href="https://github.com/aqm857886159/Nomi/blob/main/docs/release-notes/v0.25.2.md" target="_blank" rel="noreferrer">Read full notes →</a>
     <a class="cl-link-muted" href="https://github.com/aqm857886159/Nomi/releases/tag/v0.25.2" target="_blank" rel="noreferrer">GitHub release ↗</a>
