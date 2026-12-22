@@ -1,9 +1,10 @@
 import { sameCommittedProjectSelection } from "../shared/projectBinding";
-import { ipcMain } from "electron";
+import { ipcMain, shell } from "electron";
 import type { WebContents } from "electron";
 
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { logWarn } from "../logging/logger";
+import type { JianyingSendRequest } from "../shared/contracts/jianyingTypes";
 import type { ExportJobEvent } from "./exportJobManager";
 import type { CommittedSurfaceProjectSelection } from "../capabilityCore/canvasReadSurfaceRegistry";
 
@@ -120,6 +121,23 @@ export function registerExportJobIpc(deps: ExportJobIpcDeps): () => void {
     assertTrustedSender(event);
     const { showExportInFolder } = await loadExportJobs();
     return showExportInFolder(payload);
+  });
+  ipcMain.handle("nomi:exports:send-to-jianying", async (event, payload: JianyingSendRequest) => {
+    assertTrustedSender(event);
+    const selection = requireActiveProjectSelection(deps);
+    if (payload?.projectId !== selection.projectId) throw new Error("Project changed before sending to JianYing");
+    const { sendToJianying } = await import("./jianying/jianyingSend");
+    return sendToJianying(payload);
+  });
+  ipcMain.handle("nomi:exports:cancel-jianying", async (event) => {
+    assertTrustedSender(event);
+    (await import("./jianying/jianyingSend")).cancelJianyingSend();
+  });
+  ipcMain.handle("nomi:exports:open-jianying", async (event) => {
+    assertTrustedSender(event);
+    const { findJianying } = await import("./jianying/jianyingDraft");
+    const appPath = findJianying()?.appPath;
+    if (appPath) await shell.openPath(appPath);
   });
   return () => {
     for (const stop of subscriptions.values()) stop();

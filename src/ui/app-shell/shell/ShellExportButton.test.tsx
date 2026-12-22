@@ -1,0 +1,83 @@
+// @vitest-environment jsdom
+// 小箭头里是两项；没有去剪映能力（旧 preload / 非 Mac）就没有箭头。
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+
+function installBridge(exports: Record<string, unknown>): void {
+  Object.assign(window, { nomiDesktop: { platform: 'darwin', exports } })
+}
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-i18next')>(),
+  useTranslation: () => ({ t: (key: string, values?: object) => (values ? `${key}${JSON.stringify(values)}` : key), i18n: { language: 'en' } }),
+}))
+
+import { TooltipProvider } from '../../../design'
+import { createDefaultTimeline } from '../../../workbench/timeline/timelineMath'
+import { useWorkbenchStore } from '../../../workbench/workbenchStore'
+import { JianyingReceipt } from './JianyingReceipt'
+import { ShellExportButton } from './ShellExportButton'
+
+const host = document.createElement('div')
+let root: ReturnType<typeof createRoot> | null = null
+
+async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn() }): Promise<void> {
+  installBridge(exports)
+  const timeline = createDefaultTimeline()
+  timeline.textClips = [{ id: 't', text: 'x', style: 'caption', startFrame: 0, endFrame: 30 }]
+  useWorkbenchStore.setState({ timeline })
+  document.body.appendChild(host)
+  root = createRoot(host)
+  await act(async () => {
+    root?.render(<TooltipProvider><ShellExportButton compact={false} projectName="p" /></TooltipProvider>)
+  })
+}
+
+afterEach(async () => {
+  await act(async () => { root?.unmount() })
+  document.body.innerHTML = ''
+  Reflect.deleteProperty(window, 'nomiDesktop')
+})
+
+describe('ShellExportButton', () => {
+  it('offers MP4 and Jianying from the arrow', async () => {
+    await mount()
+    const arrow = document.querySelector<HTMLButtonElement>('[data-shell-export-more]')
+    expect(arrow).not.toBeNull()
+    await act(async () => {
+      arrow?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect([...document.querySelectorAll('[data-menu-item]')].map((item) => item.getAttribute('data-menu-item'))).toEqual(['mp4', 'jianying'])
+  })
+
+  it('shows no arrow without the capability', async () => {
+    await mount({})
+    expect(document.querySelector('[data-shell-export]')).not.toBeNull()
+    expect(document.querySelector('[data-shell-export-more]')).toBeNull()
+  })
+})
+
+describe('JianyingReceipt', () => {
+  it('names two short shots and counts the rest, however many there are', async () => {
+    document.body.appendChild(host)
+    root = createRoot(host)
+    const clipIds = Array.from({ length: 40 }, (_, index) => `c${index}`)
+    await act(async () => {
+      root?.render(
+        <JianyingReceipt
+          result={{ ok: true, draftName: 'd', differences: [{ code: 'framing', clipIds }] }}
+          clipName={(id) => `${id} a very long shot name indeed`}
+          onOpen={vi.fn()}
+          onClose={vi.fn()}
+        />,
+      )
+    })
+    const line = document.querySelector('[data-jianying-difference="framing"]')?.textContent ?? ''
+    expect(line).toContain('shotsTotal')
+    expect(line).toContain('\\"total\\":40')
+    expect(line).toContain('c0 a very …')
+    expect(line).not.toContain('c2 ')
+  })
+})

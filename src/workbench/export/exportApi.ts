@@ -42,10 +42,15 @@ export type ExportProgressStatus = 'preparing' | 'recording' | 'converting' | 'd
 
 export type StartTimelineMp4ExportJobOptions = Omit<ExportTimelineToMp4Options, 'onProgress'>
 
-export function createTimelineExportManifest(options: Pick<
+type TimelineManifestOptions = Pick<
   ExportTimelineToMp4Options,
   'timeline' | 'aspectRatio' | 'projectId' | 'resolution' | 'quality' | 'generationNodes'
->): { projectId: string; timeline: TimelineState; manifest: ReturnType<typeof buildRenderManifestRequest> } {
+>
+
+/** 时间轴 → 成片清单（不含字幕 PNG）。成片导出和去剪映取的是同一份。 */
+export function createTimelineRenderPlan(
+  options: TimelineManifestOptions,
+): { projectId: string; timeline: TimelineState; manifest: ReturnType<typeof buildRenderManifestRequest> } {
   const projectId = String(options.projectId || '').trim()
   if (!projectId) throw new Error(i18n.t('runtime.export.missingProjectId'))
   const timeline = resolveTimelinePlaybackUrls(options.timeline, options.generationNodes || [])
@@ -57,8 +62,13 @@ export function createTimelineExportManifest(options: Pick<
     quality: options.quality || 'standard',
     preset: 'publish',
   })
-  manifest.textOverlays = renderTextOverlays(timeline, manifest.profile.width, manifest.profile.height)
   return { projectId, timeline, manifest }
+}
+
+export function createTimelineExportManifest(options: TimelineManifestOptions): ReturnType<typeof createTimelineRenderPlan> {
+  const plan = createTimelineRenderPlan(options)
+  plan.manifest.textOverlays = renderTextOverlays(plan.timeline, plan.manifest.profile.width, plan.manifest.profile.height)
+  return plan
 }
 
 export async function startTimelineMp4ExportJob(options: StartTimelineMp4ExportJobOptions): Promise<{ jobId: string }> {

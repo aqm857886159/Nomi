@@ -1,3 +1,4 @@
+import type { JianyingSendRequest, JianyingSendResult } from '../../electron/shared/contracts/jianyingTypes'
 import type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification } from '../../electron/export/exportJobManager'
 import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exportTypes'
 import type { UpdateEvent, UpdateReminderMemory, UpdateSnapshot } from '../../electron/shared/updateReminder'
@@ -260,6 +261,10 @@ export type DesktopBridge = DesktopMediaBridge &
     cancel: (jobId: string) => Promise<{ ok: boolean }>
     onEvent: (callback: (event: ExportJobEvent) => void) => () => void
     showInFolder: (payload: { projectId: string; relativePath: string }) => Promise<{ ok: boolean }>
+    /** 去剪映接着改。旧 preload 没有 → 可选。 */
+    sendToJianying?: (payload: JianyingSendRequest) => Promise<JianyingSendResult>
+    cancelJianying?: () => Promise<void>
+    openJianying?: () => Promise<void>
   }
   tasks: {
     cancel?: (taskId: string) => Promise<{ ok: boolean }>

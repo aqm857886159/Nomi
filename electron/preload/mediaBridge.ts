@@ -224,6 +224,9 @@ export const mediaBridge = {
       enabled => ipcRenderer.invoke("nomi:exports:subscribe", enabled),
     ),
     showInFolder: (payload: unknown) => ipcRenderer.invoke("nomi:exports:show-in-folder", payload),
+    sendToJianying: (payload: unknown) => ipcRenderer.invoke("nomi:exports:send-to-jianying", payload),
+    cancelJianying: () => ipcRenderer.invoke("nomi:exports:cancel-jianying"),
+    openJianying: () => ipcRenderer.invoke("nomi:exports:open-jianying"),
   },
   assetTransport: {
     /** 每种媒体类型现在实际会走的第一条上传通道（设置页状态卡；优先级真相在 main 的解析器里）。 */

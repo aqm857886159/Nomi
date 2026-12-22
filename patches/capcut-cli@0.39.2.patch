@@ -1,0 +1,35 @@
+diff --git a/dist/factory.js b/dist/factory.js
+index 8327c1bee7b2b3b1f8207586ae6d208866ae9169..f84181a916b26e95c2abc9f14dbbc6921d867b2b 100644
+--- a/dist/factory.js
++++ b/dist/factory.js
+@@ -1,3 +1,4 @@
++import { execFileSync } from "node:child_process";
+ import { createHash, randomUUID } from "node:crypto";
+ import { closeSync, constants, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync, } from "node:fs";
+ import { basename, dirname, resolve } from "node:path";
+@@ -128,13 +129,24 @@ export function planAssetCopy(srcPath, assetsDir, fallbackName) {
+  *
+  * Returns the destination path the draft should reference.
+  */
++// nomi-patch: one source is copied once per process, so reusing a clip does not re-read both files to compare them.
++const nomiCopied = new Map();
+ export function copyAssetDeduped(srcPath, assetsDir, fallbackName) {
++    const nomiKey = `${assetsDir}\n${srcPath}`;
++    const nomiDone = nomiCopied.get(nomiKey);
++    if (nomiDone && existsSync(nomiDone))
++        return nomiDone;
+     const plan = planAssetCopy(srcPath, assetsDir, fallbackName);
+     if (!plan.copyNeeded)
+         return plan.destination;
+     mkdirSync(assetsDir, { recursive: true });
+     const filename = basename(srcPath) || fallbackName;
+-    copyFileSync(srcPath, plan.destination, constants.COPYFILE_EXCL);
++    // nomi-patch: Node does not clone on macOS; `cp -c` uses clonefile and falls back to a real copy by itself.
++    if (process.platform === "darwin")
++        execFileSync("/bin/cp", ["-c", srcPath, plan.destination]);
++    else
++        copyFileSync(srcPath, plan.destination, constants.COPYFILE_EXCL);
++    nomiCopied.set(nomiKey, plan.destination);
+     if (plan.collision) {
+         console.warn(`Warning: "assets/${basename(assetsDir)}/${filename}" already exists from a different source file; ` +
+             `copied "${srcPath}" to "${basename(plan.destination)}" instead. The draft references the correct content.`);

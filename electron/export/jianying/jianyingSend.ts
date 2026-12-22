@@ -1,0 +1,106 @@
+// 「去剪映接着改」的主进程流程：找剪映 → 认素材 → 查空间 → 写草稿。同一时间只做一份。
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { promisify } from "node:util";
+
+import { absolutePathFromLocalAssetUrlAnyProject } from "../../assets/localAssetFile";
+import { logError } from "../../logging/logger";
+import type { JianyingSendRequest, JianyingSendResult } from "../../shared/contracts/jianyingTypes";
+import { assertValidManifest, type NomiRenderManifestV1 } from "../exportManifest";
+import { resolveFfmpegPath } from "../ffmpegRunner";
+import { probeMediaMetadata, resolveFfprobePath } from "../mediaProbe";
+import {
+  assertDiskSpace,
+  capcutCompileRunner,
+  createStaging,
+  draftNameFor,
+  findJianying,
+  JianyingDiskFullError,
+  publishDraft,
+  type CompileRunner,
+} from "./jianyingDraft";
+import { buildJianyingSpec, type JianyingSource } from "./jianyingSpec";
+
+let running: AbortController | null = null;
+
+export function cancelJianyingSend(): void {
+  running?.abort();
+}
+
+function defaultCompileRunner(): CompileRunner {
+  const packageDir = path.dirname(createRequire(__filename).resolve("capcut-cli/package.json"));
+  // 打包后它在 asar 外面（package.json 的 asarUnpack），子进程才能按普通文件读。
+  const cliPath = path.join(packageDir, "dist/index.js").replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+  return capcutCompileRunner({ execPath: process.execPath, cliPath, ffprobePath: resolveFfprobePath() });
+}
+
+async function writeBlackImage(target: string, width: number, height: number, signal: AbortSignal): Promise<void> {
+  await promisify(execFile)(
+    resolveFfmpegPath(),
+    ["-loglevel", "error", "-f", "lavfi", "-i", `color=c=black:s=${width}x${height}`, "-frames:v", "1", target],
+    { signal },
+  );
+}
+
+type RawManifest = Omit<NomiRenderManifestV1, "assets"> & { assets: Record<string, { id: string; kind: "image" | "video" | "audio"; url?: unknown }> };
+
+const clipIdsUsing = (manifest: RawManifest, assetIds: ReadonlySet<string>): string[] =>
+  manifest.timeline.tracks.flatMap((track) => track.clips.filter((clip) => clip.assetId && assetIds.has(clip.assetId)).map((clip) => clip.id));
+
+export async function sendToJianying(
+  request: JianyingSendRequest,
+  deps: { compile?: CompileRunner; now?: Date } = {},
+): Promise<JianyingSendResult> {
+  if (running) return { ok: false, code: "busy" };
+  const controller = new AbortController();
+  running = controller;
+  const { signal } = controller;
+  let staging: string | null = null;
+  try {
+    const home = findJianying();
+    if (!home) return { ok: false, code: "not_installed" };
+
+    const raw = request.manifest as RawManifest;
+    const assets: NomiRenderManifestV1["assets"] = {};
+    const missing = new Set<string>();
+    for (const [assetId, asset] of Object.entries(raw.assets)) {
+      const absolutePath = absolutePathFromLocalAssetUrlAnyProject(asset.url);
+      if (!absolutePath || !fs.existsSync(absolutePath)) missing.add(assetId);
+      else assets[assetId] = { id: assetId, kind: asset.kind, absolutePath };
+    }
+    if (missing.size > 0) return { ok: false, code: "asset_missing", clipIds: clipIdsUsing(raw, missing) };
+    const manifest: NomiRenderManifestV1 = { ...(raw as unknown as NomiRenderManifestV1), assets };
+    assertValidManifest(manifest);
+
+    const sources: Record<string, JianyingSource> = {};
+    for (const [assetId, asset] of Object.entries(assets)) {
+      signal.throwIfAborted();
+      try {
+        sources[assetId] = await probeMediaMetadata(asset.absolutePath, { signal });
+      } catch (error) {
+        signal.throwIfAborted();
+        logError("export", "jianying_probe_failed", error, { projectId: request.projectId });
+        return { ok: false, code: "asset_unreadable", clipIds: clipIdsUsing(raw, new Set([assetId])) };
+      }
+    }
+
+    staging = createStaging(home.draftsDir);
+    assertDiskSpace(Object.values(assets).map((asset) => asset.absolutePath), staging);
+    const name = draftNameFor(request.title, deps.now ?? new Date(), home.draftsDir);
+    const blackImagePath = path.join(staging, "nomi-black.png");
+    await writeBlackImage(blackImagePath, manifest.profile.width, manifest.profile.height, signal);
+    const { spec, differences } = buildJianyingSpec({ name, manifest, sources, textLayers: request.textLayers, blackImagePath });
+    await publishDraft({ staging, draftsDir: home.draftsDir, name, spec, compile: deps.compile ?? defaultCompileRunner(), signal });
+    return { ok: true, draftName: name, differences };
+  } catch (error) {
+    if (signal.aborted) return { ok: false, code: "cancelled" };
+    if (error instanceof JianyingDiskFullError) return { ok: false, code: "disk_full", missingMb: error.missingMb };
+    logError("export", "jianying_send_failed", error, { projectId: request.projectId });
+    return { ok: false, code: "failed", detail: error instanceof Error ? error.message.slice(0, 300) : String(error) };
+  } finally {
+    if (staging) fs.rmSync(staging, { recursive: true, force: true });
+    if (running === controller) running = null;
+  }
+}

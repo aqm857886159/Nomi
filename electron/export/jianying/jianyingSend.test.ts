@@ -1,0 +1,294 @@
+// 去剪映整条主进程链路：真 ffprobe / ffmpeg / capcut-cli compile，写进临时的假草稿文件夹。
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+const files = new Map<string, string>();
+vi.mock("../../assets/localAssetFile", () => ({
+  absolutePathFromLocalAssetUrlAnyProject: (url: unknown) => files.get(String(url)) ?? null,
+}));
+vi.mock("../../logging/logger", () => ({ logError: vi.fn() }));
+
+import type { JianyingSendRequest } from "../../shared/contracts/jianyingTypes";
+import { resolveFfmpegPath } from "../ffmpegRunner";
+import { resolveFfprobePath } from "../mediaProbe";
+import { assertPublishable, capcutCompileRunner, draftNameFor, findJianying, STAGING_PREFIX, type CompileRunner } from "./jianyingDraft";
+import { cancelJianyingSend, sendToJianying } from "./jianyingSend";
+
+const FPS = 30;
+const NOW = new Date(2026, 11, 23, 14, 5);
+let root: string;
+let media: string;
+let draftsDir: string;
+
+const compile: CompileRunner = (input) =>
+  capcutCompileRunner({
+    execPath: process.execPath,
+    cliPath: path.join(path.dirname(createRequire(import.meta.url).resolve("capcut-cli/package.json")), "dist/index.js"),
+    ffprobePath: resolveFfprobePath(),
+  })(input);
+
+function make(name: string, args: string[]): string {
+  const target = path.join(media, name);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  execFileSync(resolveFfmpegPath(), ["-loglevel", "error", "-y", ...args, target]);
+  return target;
+}
+
+beforeAll(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-jianying-test-"));
+  media = path.join(root, "素材 库");
+  const video = (color: string, name: string): string =>
+    make(name, ["-f", "lavfi", "-i", `color=c=${color}:s=640x360:r=30:d=4`, "-f", "lavfi", "-i", "sine=d=4", "-shortest", "-pix_fmt", "yuv420p"]);
+  // 两个不同素材同名。
+  files.set("nomi-local://a", video("red", "甲/clip.mp4"));
+  files.set("nomi-local://b", video("blue", "乙/clip.mp4"));
+  files.set("nomi-local://still", make("still.png", ["-f", "lavfi", "-i", "color=c=green:s=800x800", "-frames:v", "1"]));
+  files.set("nomi-local://music", make("music.m4a", ["-f", "lavfi", "-i", "sine=d=12"]));
+}, 60_000);
+
+beforeEach(() => {
+  draftsDir = path.join(fs.mkdtempSync(path.join(root, "home ")), "com.lveditor.draft");
+  fs.mkdirSync(path.join(draftsDir, "别人的草稿"), { recursive: true });
+  fs.writeFileSync(path.join(draftsDir, "root_meta_info.json"), "{\"keep\":true}");
+  process.env.NOMI_JIANYING_DRAFTS_DIR = draftsDir;
+});
+afterEach(() => {
+  delete process.env.NOMI_JIANYING_DRAFTS_DIR;
+});
+afterAll(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+const clip = (id: string, assetId: string, startFrame: number, endFrame: number, extra: Record<string, unknown> = {}) =>
+  ({ id, assetId, startFrame, endFrame, sourceStartFrame: 0, sourceEndFrame: endFrame - startFrame, ...extra });
+
+function request(overrides: { video?: unknown[]; image?: unknown[]; transitions?: unknown[] } = {}): JianyingSendRequest {
+  const video = overrides.video ?? [
+    clip("v1", "a", 0, 60, { sourceStartFrame: 15 }),
+    clip("v2", "b", 60, 120),
+    // v3 复用素材 a；前面留 1 秒空隙。
+    clip("v3", "a", 150, 210),
+  ];
+  const image = overrides.image ?? [clip("i1", "still", 210, 240)];
+  return {
+    projectId: "p1",
+    title: "雨夜/追车: 终版",
+    textLayers: [
+      { id: "t1", startFrame: 0, endFrame: 60, text: "第一句", box: { fontSizePx: 56, centerX: 960, centerY: 950, rotation: 0, hasBackdrop: true } },
+    ],
+    manifest: {
+      version: 1,
+      projectId: "p1",
+      createdAt: NOW.toISOString(),
+      timeline: {
+        fps: FPS,
+        durationFrames: 270,
+        range: { startFrame: 0, endFrame: 270 },
+        tracks: [
+          { id: "image", type: "image", clips: image },
+          { id: "video", type: "video", clips: video },
+          { id: "audio", type: "audio", clips: [clip("m1", "music", 0, 270, { audio: { gainDb: -10.4576, muted: false, fadeInFrames: 15, fadeOutFrames: 30 } })] },
+        ],
+        transitions: overrides.transitions ?? [{ fromClipId: "v1", toClipId: "v2", type: "dissolve", durationFrames: 15 }],
+      },
+      profile: { preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "none", audioMode: "mute", width: 1920, height: 1080, fps: FPS, pixelFormat: "yuv420p", quality: "standard" },
+      assets: Object.fromEntries(
+        (["a", "b", "still", "music"] as const).map((id) => [
+          id,
+          { id, kind: id === "still" ? "image" : id === "music" ? "audio" : "video", url: `nomi-local://${id}` },
+        ]),
+      ),
+    },
+  };
+}
+
+type Segment = { material_id: string; volume: number; target_timerange: { start: number; duration: number }; source_timerange: { start: number } };
+type Draft = {
+  tracks: Array<{ type: string; segments: Segment[] }>;
+  materials: { videos: Array<{ id: string; path: string }>; audios: Array<{ id: string; path: string }> };
+};
+
+const allFiles = (dir: string): string[] =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+    entry.isDirectory() ? allFiles(path.join(dir, entry.name)) : [path.join(dir, entry.name)],
+  );
+
+const leftovers = (): string[] => fs.readdirSync(path.dirname(draftsDir)).filter((name) => name.startsWith(STAGING_PREFIX));
+const newDrafts = (): string[] => fs.readdirSync(draftsDir).filter((name) => name !== "别人的草稿" && name !== "root_meta_info.json");
+
+describe("sendToJianying", () => {
+  it("writes one self-contained draft whose timing matches the timeline", async () => {
+    const result = await sendToJianying(request(), { compile, now: NOW });
+    expect(result).toMatchObject({ ok: true, draftName: "雨夜 追车 终版 12-23 1405" });
+    if (!result.ok) return;
+    const draftDir = path.join(fs.realpathSync(draftsDir), result.draftName);
+    expect(newDrafts()).toEqual([result.draftName]);
+    expect(leftovers()).toEqual([]);
+    expect(fs.readFileSync(path.join(draftsDir, "root_meta_info.json"), "utf8")).toBe("{\"keep\":true}");
+
+    for (const file of allFiles(draftDir).filter((name) => name.endsWith(".json"))) {
+      expect(fs.readFileSync(file, "utf8")).not.toContain(STAGING_PREFIX);
+    }
+    const meta = JSON.parse(fs.readFileSync(path.join(draftDir, "draft_meta_info.json"), "utf8")) as { draft_fold_path: string };
+    expect(meta.draft_fold_path).toBe(draftDir);
+
+    const draft = JSON.parse(fs.readFileSync(path.join(draftDir, "draft_info.json"), "utf8")) as Draft;
+    const materials = new Map([...draft.materials.videos, ...draft.materials.audios].map((m) => [m.id, m.path]));
+    for (const target of materials.values()) {
+      expect(target.startsWith(draftDir + path.sep)).toBe(true);
+      expect(fs.existsSync(target)).toBe(true);
+    }
+    const [main] = draft.tracks.filter((track) => track.type === "video");
+    const frames = (us: number): number => Math.round((us / 1_000_000) * FPS);
+    // 主轨首尾相接：空隙和结尾都是黑场。
+    expect(main.segments.map((s) => [frames(s.target_timerange.start), frames(s.target_timerange.duration)])).toEqual([
+      [0, 60], [60, 60], [120, 30], [150, 60], [210, 30], [240, 30],
+    ]);
+    expect(frames(main.segments[0].source_timerange.start)).toBe(15);
+    const names = main.segments.map((s) => path.basename(materials.get(s.material_id) ?? ""));
+    // 复用的素材一份，同名的两个素材两份。
+    expect(names[0]).toBe(names[3]);
+    expect(names[0]).not.toBe(names[1]);
+    expect(allFiles(path.join(draftDir, "assets")).filter((name) => name.endsWith(".mp4"))).toHaveLength(2);
+
+    const [audio] = draft.tracks.filter((track) => track.type === "audio");
+    expect(audio.segments[0].volume).toBeCloseTo(0.3, 3);
+    expect(draft.tracks.filter((track) => track.type === "text")[0].segments).toHaveLength(1);
+    expect(result.differences.map((d) => d.code).sort()).toEqual(["captionPlacement", "dissolve"]);
+    expect(result.differences.find((d) => d.code === "dissolve")?.clipIds).toEqual(["v2"]);
+  }, 60_000);
+
+  it("never overwrites: a second run makes a second draft", async () => {
+    await sendToJianying(request(), { compile, now: NOW });
+    const second = await sendToJianying(request(), { compile, now: NOW });
+    expect(second).toMatchObject({ ok: true, draftName: "雨夜 追车 终版 12-23 1405 2" });
+    expect(newDrafts()).toHaveLength(2);
+  }, 60_000);
+
+  it("reports layering, framing, lost video fade and a short source", async () => {
+    const result = await sendToJianying(
+      request({
+        video: [
+          clip("v1", "a", 0, 150, {
+            transform: { fit: "cover", scale: 1.2, offsetX: 0.1, offsetY: 0 },
+            audio: { gainDb: 0, muted: false, fadeInFrames: 10, fadeOutFrames: 0 },
+          }),
+        ],
+        image: [clip("i1", "still", 30, 90)],
+        transitions: [],
+      }),
+      { compile, now: NOW },
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.differences.map((d) => d.code).sort()).toEqual(["captionPlacement", "framing", "imageLayer", "sourceShort", "videoAudioFade"]);
+  }, 60_000);
+
+  it("treats transitions the MP4 also ignores as plain cuts, not as differences", async () => {
+    const result = await sendToJianying(
+      request({
+        transitions: [
+          { fromClipId: "v1", toClipId: "v2", type: "match_cut", durationFrames: 15 },
+          // v2 和 v3 之间有空隙，成片里这个叠化不生效。
+          { fromClipId: "v2", toClipId: "v3", type: "dissolve", durationFrames: 15 },
+        ],
+      }),
+      { compile, now: NOW },
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.differences.map((d) => d.code)).toEqual(["captionPlacement"]);
+  }, 60_000);
+
+  it("refuses the whole thing when a media file is gone, naming the clips", async () => {
+    const original = files.get("nomi-local://b") as string;
+    files.delete("nomi-local://b");
+    try {
+      expect(await sendToJianying(request(), { compile, now: NOW })).toEqual({ ok: false, code: "asset_missing", clipIds: ["v2"] });
+      expect(newDrafts()).toEqual([]);
+    } finally {
+      files.set("nomi-local://b", original);
+    }
+  });
+
+  it("leaves nothing behind when cancelled or when the writer fails", async () => {
+    const cancelled = await sendToJianying(request(), {
+      now: NOW,
+      compile: (input) => {
+        const running = compile(input);
+        cancelJianyingSend();
+        return running;
+      },
+    });
+    expect(cancelled).toEqual({ ok: false, code: "cancelled" });
+    const failed = await sendToJianying(request(), { now: NOW, compile: async () => { throw new Error("boom"); } });
+    expect(failed).toMatchObject({ ok: false, code: "failed" });
+    expect(newDrafts()).toEqual([]);
+    expect(leftovers()).toEqual([]);
+  }, 60_000);
+
+  it("says so when Jianying is not there", async () => {
+    process.env.NOMI_JIANYING_DRAFTS_DIR = path.join(root, "nowhere");
+    expect(await sendToJianying(request(), { compile })).toEqual({ ok: false, code: "not_installed" });
+    expect(findJianying({}, path.join(root, "empty-home"), "darwin")).toBeNull();
+    expect(findJianying({}, os.homedir(), "win32")).toBeNull();
+  });
+});
+
+// 耗时与磁盘量具（设计卡 ★7）：NOMI_PERF=1 才跑，会写约 2GB 到临时目录。机器负载低于 10 时的数才算。
+describe.skipIf(!process.env.NOMI_PERF)("performance: 30 segments over 20 files, about 2 GB", () => {
+  it("prints elapsed time and disk growth", async () => {
+    const assets: string[] = [];
+    const base = files.get("nomi-local://a") as string;
+    for (let index = 0; index < 20; index += 1) {
+      const target = path.join(media, `perf-${index}.mp4`);
+      fs.copyFileSync(base, target);
+      // 尾部接一个 MP4 `free` 盒子：文件仍能正常探测，体积是真写出来的。
+      const size = 100 * 1024 * 1024;
+      const header = Buffer.alloc(8);
+      header.writeUInt32BE(size, 0);
+      header.write("free", 4);
+      fs.appendFileSync(target, header);
+      const block = Buffer.alloc(1024 * 1024, index + 1);
+      for (let written = 8; written < size; written += block.length) fs.appendFileSync(target, block.subarray(0, Math.min(block.length, size - written)));
+      files.set(`nomi-local://perf${index}`, target);
+      assets.push(`perf${index}`);
+    }
+    const value = request({
+      video: Array.from({ length: 30 }, (_, index) => clip(`p${index}`, `perf${index % 20}`, index * 60, index * 60 + 60)),
+      image: [],
+      transitions: [],
+    });
+    const manifest = value.manifest as { timeline: { durationFrames: number; range: { endFrame: number }; tracks: Array<{ id: string }> }; assets: Record<string, unknown> };
+    manifest.timeline.durationFrames = manifest.timeline.range.endFrame = 1800;
+    manifest.timeline.tracks = manifest.timeline.tracks.filter((track) => track.id !== "audio");
+    manifest.assets = Object.fromEntries(assets.map((id) => [id, { id, kind: "video", url: `nomi-local://${id}` }]));
+    const free = (): number => { const volume = fs.statfsSync(draftsDir); return volume.bavail * volume.bsize; };
+    const before = free();
+    const started = performance.now();
+    const result = await sendToJianying(value, { compile, now: NOW });
+    const seconds = (performance.now() - started) / 1000;
+    process.stdout.write(`[jianying-perf] elapsed=${seconds.toFixed(2)}s diskGrowth=${((before - free()) / 1048576).toFixed(0)}MB load=${os.loadavg()[0].toFixed(1)}\n`);
+    expect(result.ok).toBe(true);
+  }, 600_000);
+});
+
+describe("draft safety checks", () => {
+  it("rejects a draft that still points at the staging folder or outside itself", () => {
+    const staged = fs.mkdtempSync(path.join(root, "staged-"));
+    const final = path.join(draftsDir, "x");
+    const write = (target: string): void =>
+      fs.writeFileSync(path.join(staged, "draft_info.json"), JSON.stringify({ materials: { videos: [{ path: target }] } }));
+    write(path.join(staged, "assets/a.mp4"));
+    expect(() => assertPublishable(staged, staged, final)).toThrow(/staging/);
+    write("/elsewhere/a.mp4");
+    expect(() => assertPublishable(staged, path.join(root, "unused-staging"), final)).toThrow(/outside/);
+  });
+
+  it("keeps folder names free of separators and colons", () => {
+    expect(draftNameFor("../a:b\\c", NOW, draftsDir)).toBe("a b c 12-23 1405");
+  });
+});

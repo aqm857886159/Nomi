@@ -59,6 +59,9 @@ importers:
       atomically:
         specifier: 2.1.1
         version: 2.1.1
+      capcut-cli:
+        specifier: 0.39.2
+        version: 0.39.2
       electron-updater:
         specifier: ^6.8.9
         version: 6.8.9
@@ -3650,6 +3653,11 @@ packages:
 
   caniuse-lite@1.0.30001793:
     resolution: {integrity: sha512-iwSsYWaCOoh26cV8NwNRViHlrfUvYsHDfRVcbtmw0Kg6PJIZZXwMkj1442FYLBGkeUf1juAsU3DTfxW579mrPA==}
+
+  capcut-cli@0.39.2:
+    resolution: {integrity: sha512-uOLK3Wydep/pxPJIQPGAlz1Nrnmr/I6JxbJ2yq6dNreTMC1ETqc4cYIePrIYIGO5zf0jgcL14f9+qBse7u8p3Q==}
+    engines: {node: '>=18'}
+    hasBin: true
 
   caseless@0.12.0:
     resolution: {integrity: sha512-4tYFyifaFfGacoiObjJegolkwSU4xQNGbVgUiNYVUxbQ2x2lUsFvY4hVgVzGiIe6WLOPqycWXA40l+PWsxthUw==}
@@ -11104,6 +11112,8 @@ snapshots:
       three: 0.184.0
 
   caniuse-lite@1.0.30001793: {}
+
+  capcut-cli@0.39.2: {}
 
   caseless@0.12.0: {}
 
