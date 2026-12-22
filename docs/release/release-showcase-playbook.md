@@ -12,6 +12,6 @@ node --test scripts/prepare-release-showcase.node-test.mjs
 pnpm run check:release-notes
 ```
 
-## 预览素材
+## 已发布样例
 
-[0.25.1 样例](../release-notes/v0.25.1.showcase.json) 保持 `preview: true`，禁止打包和晋级。日期和功能仅供排版。主图 `turn.mp4` 是[仓库里的雨衣镜头](../../tests/ux/fixtures/real-shot-640x360.mp4)剪出的三秒循环，`trim.mp4` 用同一段五秒原片和合成胶片条演示选区，第二张卡沿用 0.24.0 的双语版本截图。两个视频的同名 WebP 来自压缩脚本，主图封面也用于下载就绪态。正式发布须换成该版真实操作录屏、文案和日期，经核对后再移除预览标记。
+[0.25.1 清单](../release-notes/v0.25.1.showcase.json) 已随 `v0.25.1` 切版转为正式清单（无 `preview` 标记）：中英文主宣传片 `hero.mp4`、封面 `hero.webp` 与两张双语亮点卡均按语言存放在 `docs/release-notes/v0.25.1/{zh-CN,en}/`（在安全区内合成本版实机界面与新模型实拍片段）。后续新版本继续按上方第 1–4 步准备真机录屏、文案与日期。

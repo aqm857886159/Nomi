@@ -126,6 +126,7 @@
 - [走查手写的模型面调用没有类型，动词一改名它就静默失配](walkthrough-tool-args-are-a-compiler-blind-spot.md) — 改完动词字段名说「引用方都同步了」前；或走查报「某某没有落成」而你没动那条生产代码
 
 - [CI 门岗拿两个时间点比较，别人刚合的改动会算到你头上](ci-gates-compare-two-points-in-time.md) — Contracts 红在你没碰过的文件上、刚 rerun 或刚批准 fork 运行时；合 main 重推即可，别抬基线（根治 T-QA-33）
+- [夜跑 rerun --failed 混用 attempt 与冷启动冒烟单次抖动的四连坑](release-nightly-rerun-and-perf-smoke-traps.md) — 发版 gate 拦全绿 rerun、95 条 perf smoke 随机红 1 条、crossfade 双 img strict-mode、Vitest 重试残留文件翻倍时读
 ## C. Git 交付、分支与文档改动
 
 - [三点 diff 会掩盖过期分支的大回滚](three-dot-diff-hides-stale-branch-reverts.md) — 判断能不能合必须用两点 diff

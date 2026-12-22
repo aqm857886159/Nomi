@@ -1,9 +1,9 @@
 /**
  * 主进程把「接入会话服务」装配起来的那一处，也是它唯一的装配处。
  *
- * 为什么单独一个文件：三样运行时能力（真实 runTask / fetchTaskResult / 付费令牌）
+ * 为什么单独一个文件：两样运行时能力（获批 Run 的 runTask / fetchTaskResult）
  * 是 ComfyUI 认证的**必需依赖**，而不是可选增强。2026-09-11 的真机矩阵实锤：
- * `registerIntegrationSessionIpc()` 不传 service → 单例零参构造 → 三样全 undefined
+ * `registerIntegrationSessionIpc()` 不传 service → 单例零参构造 → 两样全 undefined
  * → 导入的工作流永远晋级不了 → ComfyUI 实例永远「未启用」→ 画布上零个 ComfyUI 模型。
  * 把装配收在这里，每个进程入口就只剩一条路可走（R28：防线建在最早能拦住的那层）。
  *
@@ -16,7 +16,6 @@
  *
  * 根因合同：docs/fixes/2026-09-11-comfyui-certification-wiring.root-cause.json
  */
-import { mintSpendGrant } from "../spendGrant";
 import type { ComfyCertificationRuntime } from "./types";
 import {
   createRuntimeIntegrationSessionService,
@@ -32,15 +31,11 @@ function loadRuntimeModule(): Promise<typeof import("../runtime")> {
   return runtimeModulePromise;
 }
 
-/** 交给认证服务的那三样真东西。单独导出是为了能被断言到（缺一样就是 BUG-2 复发）。 */
+/** 交给认证服务的那两样真东西。单独导出是为了能被断言到（缺一样就是 BUG-2 复发）。 */
 export function integrationSessionRuntimeDependencies(): ComfyCertificationRuntime {
   return {
-    runTask: async (payload) => (await loadRuntimeModule()).runTask(payload),
+    runTask: async (payload, admission, options) => (await loadRuntimeModule()).runTask(payload, admission, options),
     fetchTaskResult: async (payload) => (await loadRuntimeModule()).fetchTaskResult(payload),
-    // 令牌只覆盖本次认证那一个合成节点、只允许一次尝试。ComfyUI 认证会真的跑一次本机
-    // 工作流，所以这一颗额度令牌仍然要铸；HTTP 供应商那条路的自检不发生成请求。
-    mintSpendGrant: (nodeIds, maxAttemptsPerNode) =>
-      mintSpendGrant({ nodeIds, ...(maxAttemptsPerNode ? { maxAttemptsPerNode } : {}) }),
   };
 }
 

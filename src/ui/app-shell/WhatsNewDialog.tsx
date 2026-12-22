@@ -1,6 +1,6 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { buildReleaseNotesUrl, showcaseForRelease, updatedFromVersion, type VersionNotes } from '../../../electron/shared/updateReminder'
+import { buildReleaseNotesUrl, resolveWhatsNewReleases, showcaseForRelease, updatedFromVersion, type VersionNotes } from '../../../electron/shared/updateReminder'
 import type { ShowcaseContent } from '../../../electron/shared/releaseShowcase'
 import { DecisionBar } from '../../design'
 import { FullNotesLink, ReleaseShowcaseView, type ShowcaseNavigation } from './ReleaseShowcaseView'
@@ -48,9 +48,8 @@ export function WhatsNewDialog(navigation: ShowcaseNavigation): JSX.Element | nu
 
   const bundled = installed?.version === version ? installed : undefined
   const notes = replay ? [] : pending?.notes ?? []
-  // Old clients only remembered the Atom digest. Prefer the installed manifest, retaining skipped releases.
-  const useBundled = bundled && (bundled.showcase || !notes.some((entry) => entry.version === version))
-  const releases = useBundled ? [bundled, ...notes.filter((entry) => entry.version !== version)] : notes
+  // Old clients only remembered the Atom digest. Upgrade to the bundled showcase while retaining telemetryFixes and skipped releases.
+  const releases = resolveWhatsNewReleases(version, notes, bundled)
   return (
     <WhatsNewDialogCard
       showcase={showcaseForRelease(version, releases)}

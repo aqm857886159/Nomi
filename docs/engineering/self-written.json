@@ -15,6 +15,10 @@
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
     {
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "reason": "读图、接入认证和试模型共用 ProductionRun 待批身份，按网页来源、原单结果、显式新单和本地报价决定是否请创作者确认。"
+    },
+    {
       "path": "electron/productionRun/approvalPolicy.ts",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
