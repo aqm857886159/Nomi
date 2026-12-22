@@ -76,12 +76,7 @@
     {
       "path": "scripts/daily-radar-session.mjs",
       "symbol": "fetchRadars",
-      "responsibility": "唯一执行抓取并落结果的地方"
-    },
-    {
-      "path": "scripts/daily-radar-session.mjs",
-      "symbol": "runSession",
-      "responsibility": "开会话只读，需要时起脱离会话的抓取"
+      "responsibility": "唯一执行抓取并落结果的地方；开会话只读它写下的结果"
     }
   ],
   "same_class_entry_points": [
