@@ -28,7 +28,7 @@ function anchorKindOfDraft(shot: Pick<GenerationOperationDraftShot, "role" | "st
 }
 
 /** 同计划里 `storyboard.anchorIds` 引用的非文本锚点折算成参考输入需求（供显式 `modeId` 准入与改稿共用）。 */
-export function anchorReferenceDemandsForShot(
+function anchorReferenceDemandsForShot(
   shot: Pick<GenerationOperationDraftShot, "storyboard"> | undefined,
   planShots: readonly GenerationOperationDraftShot[],
 ): ReferenceDemand[] {

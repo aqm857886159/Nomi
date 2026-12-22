@@ -36,7 +36,7 @@ export type PreparedSkillWrite = Readonly<{
   }>;
 }>;
 
-export type SkillWriteApprovalAuthority = Readonly<{
+type SkillWriteApprovalAuthority = Readonly<{
   receiptProposalId: string;
   approvalId: string;
   actionHash: string;

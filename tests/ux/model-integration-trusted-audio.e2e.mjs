@@ -226,8 +226,8 @@ async function run() {
         `audio certification completes: ${state.text}; adapter=${JSON.stringify(adapterEvidence)}; requests=${JSON.stringify(provider.requests)}; stderr=${JSON.stringify(mcp.stderr())}`,
       )
       const models = parseToolResult(await mcp.callTool('nomi_read', { target: 'models' }))
-      const promoted = models.outcome?.models?.find((item) => item.modelKey === 'tts-journey-audio')
-        || models.json?.models?.find((item) => item.modelKey === 'tts-journey-audio')
+      const promoted = models.outcome?.models?.find((item) => item.management?.modelKey === 'tts-journey-audio')
+        || models.json?.models?.find((item) => item.management?.modelKey === 'tts-journey-audio')
       assert(promoted?.kind === 'audio' && promoted?.keyStatus === 'ok', 'promoted audio model appears in the ordinary usable picker contract')
       assertNoCredentialMaterial({ state: state.json, promoted }, 'completed MCP journey')
     })

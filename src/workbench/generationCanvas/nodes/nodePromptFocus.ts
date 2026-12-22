@@ -18,7 +18,7 @@ export const useNodePromptFocusStore = create<NodePromptFocusState>(() => ({ req
  * 留着只会在新项目里落空（或误聚焦同 id 的卡）；一次请求本来就该在编辑器挂好时被取走，没取走的不该跨项目留。
  * 切项目 / 关项目时清回 null。（`seq` 是模块内计数器，不是 store 字段。）
  */
-export const nodePromptFocusStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useNodePromptFocusStore',
   fields: { request: 'project' },
   releaseProject: () => useNodePromptFocusStore.setState({ request: null }),

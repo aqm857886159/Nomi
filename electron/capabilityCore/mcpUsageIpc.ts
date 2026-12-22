@@ -7,7 +7,7 @@ import { ipcMain } from 'electron'
 import { assertTrustedSender } from '../ipcSenderGuard'
 import { mcpUsageRegistry, onMcpUsageChanged } from './mcpUsageRegistry'
 
-export const MCP_USAGE_PUSH_INTERVAL_MS = 1000
+const MCP_USAGE_PUSH_INTERVAL_MS = 1000
 
 /** 节流：第一次变化立刻推，之后每个窗口期内的所有变化合成一次、窗口结束时补推。纯函数式，便于单测。 */
 export function createTrailingThrottle(send: () => void, intervalMs: number, timers: { set: typeof setTimeout; clear: typeof clearTimeout } = { set: setTimeout, clear: clearTimeout }) {

@@ -43,7 +43,7 @@ function sourceFromTimelineClip(source: ClipNodeSource, clip: TimelineClip, fps:
   }
 }
 
-export function clipNodeMetaFromTimeline(meta: ClipNodeMeta, timeline: TimelineState, fps = timeline.fps || DEFAULT_FPS): ClipNodeMeta {
+function clipNodeMetaFromTimeline(meta: ClipNodeMeta, timeline: TimelineState, fps = timeline.fps || DEFAULT_FPS): ClipNodeMeta {
   const timelineClips = timeline.tracks.flatMap((track) => track.clips).sort((left, right) => left.startFrame - right.startFrame)
   const nextClips = timelineClips.flatMap((clip) => {
     const source = sourceForTimelineClip(meta, clip)

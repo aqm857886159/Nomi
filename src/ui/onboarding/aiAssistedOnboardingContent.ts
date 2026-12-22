@@ -6,6 +6,8 @@
  * 为什么单独一个模块：这三段内容既要被卡渲染、被剪贴板复制，也要被走查逐字断言。
  * 放在组件里就只能靠截图证明「复制对了」，那证明不了内容。
  */
+import type { McpInfo } from '../../desktop/mcpBridgeTypes'
+import { genericMcpSnippet } from './mcpGenericSnippet'
 import skillMarkdown from '../../../agent-skills/nomi-add-model/SKILL.md?raw'
 import { ASSISTANT_CLIENT_ORDER, type AssistantClientKey } from './assistantActivationState'
 
@@ -33,9 +35,6 @@ export const ASSISTED_ONBOARDING_SKILL_PATH = `${ASSISTED_ONBOARDING_SKILL_NAME}
 /** 技能包原文。真相源是 agent-skills/nomi-add-model/SKILL.md，这里只是它的一个读者。 */
 export const ASSISTED_ONBOARDING_SKILL_MARKDOWN = skillMarkdown.trim()
 
-// 「其它」宿主要粘的 MCP 配置片段：通用未签名条目，owner 在 ./mcpGenericSnippet（AI 助手连接页的
-// 「其他客户端 · 复制通用配置」复制的是同一份），这里不再另写一份。
-
 export type AssistedOnboardingClipboardInput = {
   host: AssistedOnboardingHost
   /** 已 i18n 的任务提示词正文（用户粘到助手对话框里的那句话）。 */
@@ -43,7 +42,7 @@ export type AssistedOnboardingClipboardInput = {
   /** 已 i18n 的三段小标题。 */
   headings: { prompt: string; skill: string; mcp: string }
   /** 只有 host === 'other' 时才给；给了也只有 other 会带上（见设计定稿「删除清单」）。 */
-  mcpSnippet?: string | null
+  server?: McpInfo['server'] | null
 }
 
 /**
@@ -55,8 +54,9 @@ export function buildAssistedOnboardingClipboard(input: AssistedOnboardingClipbo
     `## ${input.headings.prompt}\n\n${input.prompt.trim()}`,
     `## ${input.headings.skill}\n\n\`${ASSISTED_ONBOARDING_SKILL_PATH}\`\n\n${ASSISTED_ONBOARDING_SKILL_MARKDOWN}`,
   ]
-  if (input.host === 'other' && input.mcpSnippet) {
-    sections.push(`## ${input.headings.mcp}\n\n\`\`\`json\n${input.mcpSnippet.trim()}\n\`\`\``)
+  const snippet = input.host === 'other' && input.server ? genericMcpSnippet(input.server) : null
+  if (snippet) {
+    sections.push(`## ${input.headings.mcp}\n\n\`\`\`json\n${snippet}\n\`\`\``)
   }
   return `${sections.join('\n\n---\n\n')}\n`
 }

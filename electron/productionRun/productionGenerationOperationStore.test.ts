@@ -4,6 +4,12 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { compileExecutionContract } from "../capabilityCore/executionContract";
+import { candidate as mediaCandidate, lease, registry as mediaRegistry } from "../capabilityCore/agentPanelSpendConfirmTestUtils";
+import { withFixedCatalog } from "../capabilityCore/generationFixedCatalog.testkit";
+import { createGenerationPlanningHandler, type GenerationOperation } from "../capabilityCore/mcpGenerationTools";
+import { validateToolArguments } from "../capabilityCore/mcpInputValidationDetails";
+import { MCP_TOOL_RESOLVER } from "../capabilityCore/mcpToolCatalog";
+import { buildToolErrorOutcome } from "../capabilityCore/mcpToolErrorResults";
 import { createModuleRegistry } from "../capabilityCore/moduleRegistry";
 import { createProductionRunRepository } from "./productionRunRepository";
 import { createProductionGenerationOperationStore } from "./productionGenerationOperationStore";
@@ -34,6 +40,127 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
+describe("nomi_operation_plan shot addressing", () => {
+  const tool = MCP_TOOL_RESOLVER.resolve("nomi_operation_plan")!;
+  const operationId = "op-edit";
+  const now = () => "2026-12-20T00:00:00.000Z";
+
+  async function draft(single = false) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-plan-edit-"));
+    roots.push(root);
+    const repository = createProductionRunRepository({ projectDirResolver: () => root, now });
+    const service = createProductionRunService({ repository, projectRootResolver: () => root, sleep: async () => {} });
+    const operations = createProductionGenerationOperationStore(service);
+    const handler = createGenerationPlanningHandler(withFixedCatalog({
+      registry: mediaRegistry, operations, now,
+      resolveModelPricing: () => ({ enabled: true, cost: 2, specCosts: [{ specKey: "duration:7", cost: 5, enabled: true }] }),
+    }));
+    const shots = ["opening", "close"].map((shotId, index) => ({
+      shotId, candidate: { ...mediaCandidate("vid-model", { duration: 3 + index }, shotId), candidateId: `cand-${index}` },
+    }));
+    await handler({ capability: "create", lease, params: { operationId, ...(single ? { candidate: shots[0].candidate } : { shots }) } });
+    const read = () => service.readFull(lease.projectId, operationId);
+    const edit = (shotId?: string) => {
+      const args = {
+        leaseHandle: "lease", operationId, ...(shotId === undefined ? {} : { shotId }),
+        patch: { prompt: "Sunrise", parameters: { duration: 7 } },
+      };
+      expect(validateToolArguments(tool.name, tool.runtimeInputSchema, args)).toBeNull();
+      return handler({ capability: "plan", lease, params: tool.build(args) });
+    };
+    return { edit, read, handler, operations, repository };
+  }
+
+  it("publishes the edit address alongside patch", () => {
+    expect(tool.description).toContain("shotId");
+    expect(tool.inputSchema).toMatchObject({
+      properties: { shotId: { type: "string", description: expect.stringContaining("shots[].shotId") } },
+    });
+    expect(tool.resolveMethod?.({ operationId })).toBe("nomi_submit_generation_plan");
+    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, {
+      leaseHandle: "lease", operationId, shotId: "  ", patch: { prompt: "Sunrise" },
+    })).toMatchObject({ code: "capability_input_invalid", details: { fields: ["shotId"] } });
+  });
+
+  it.each([undefined, "missing"])("rejects shotId %j with both addresses and zero writes", async (shotId) => {
+    const { edit, read } = await draft();
+    const before = read();
+    const result = await edit(shotId).catch((error: unknown) => buildToolErrorOutcome(tool.name, error, "en").outcome);
+    expect(result).toMatchObject({
+      kind: "error", errorCode: "generation_input_invalid", nextAction: expect.not.stringMatching(/^preview$/),
+      problem: { field: "shotId", allowed: ["opening", "close"] },
+      message: expect.stringMatching(/shotId.*opening.*close/),
+    });
+    expect(read()).toEqual(before);
+  });
+
+  it.each([undefined, "missing", "  "])("also rejects shotId %j on direct store and Run writes", async (shotId) => {
+    const { read, operations, repository } = await draft();
+    const before = read();
+    const patch = { prompt: "Unaddressed" };
+    await expect(operations.patch(lease.projectId, operationId, patch, now(), shotId)).rejects.toThrow(/shotId.*opening.*close/);
+    expect(() => repository.execute(lease.projectId, operationId, {
+      commandId: "patch", expectedRevision: before.revision, type: "generation.patch", issuedAt: now(), payload: { shotId, patch },
+    })).toThrow(/shotId.*opening.*close/);
+    expect(read()).toEqual(before);
+  });
+
+  it("quotes and seals the edited second shot without changing the first", async () => {
+    const { edit, read, handler } = await draft();
+    const before = read().generationPlan!;
+    const result = await edit("close") as { operation: GenerationOperation; nextAction: string };
+    expect(result.nextAction).toBe("preview");
+    expect(result.operation.shots).toMatchObject([
+      { shotId: "opening", candidate: before.shots![0].candidate },
+      { shotId: "close", candidate: { candidateId: "cand-1", revision: 2, prompt: "Sunrise", parameters: { duration: 7 } } },
+    ]);
+    expect(read().generationPlan!.shots![0]).toEqual(before.shots![0]);
+    expect(read().generationPlan!.candidate).toEqual(before.candidate);
+    await expect(handler({ capability: "preview", lease, params: { operationId } })).resolves.toMatchObject({
+      pricing: {
+        shots: [
+          { shotId: "opening", durationEstimate: { seconds: 3 }, price: { amount: 2 } },
+          { shotId: "close", durationEstimate: { seconds: 7 }, price: { amount: 7 } },
+        ],
+        total: { knownSubtotal: 9 },
+      },
+    });
+    await expect(handler({ capability: "gate_request", lease, params: { operationId } })).resolves.toMatchObject({
+      maximumCost: 9,
+      shots: { shots: [{ shotId: "opening" }, { shotId: "close", sceneOneLiner: "Sunrise", durationSeconds: 7, price: { amount: 7 } }] },
+    });
+    expect(read().generationPlan!.shots).toMatchObject([
+      { shotId: "opening", contract: { candidateRevision: 1, prompt: "opening" } },
+      { shotId: "close", contract: { candidateRevision: 2, prompt: "Sunrise", parameters: { duration: 7 } } },
+    ]);
+  });
+
+  it("only cleans obsolete sibling parameters on a subsequent preview, once per shot", async () => {
+    const { edit, read, operations, handler } = await draft();
+    await operations.patch(lease.projectId, operationId, { parameters: { duration: 3, legacy_knob: 1 } }, now(), "opening");
+    const before = read();
+    await expect(edit()).rejects.toMatchObject({ problem: { field: "shotId" } });
+    expect(read()).toEqual(before);
+    await edit("close");
+    expect(read().generationPlan!.shots![0]).toEqual(before.generationPlan!.shots![0]);
+    await expect(handler({ capability: "preview", lease, params: { operationId } })).resolves.toMatchObject({
+      clearedParameters: ["legacy_knob"],
+    });
+    const plan = read().generationPlan!;
+    expect(plan.candidate).toEqual(plan.shots![0].candidate);
+    expect(plan.candidate.revision).toBe(3);
+    expect(plan.candidate.parameters).toEqual({ duration: 3 });
+  });
+
+  it("keeps the implicit single shot in sync with the top-level preview", async () => {
+    const { edit, read } = await draft(true);
+    await edit();
+    const plan = read().generationPlan!;
+    expect(plan.candidate).toMatchObject({ revision: 2, prompt: "Sunrise" });
+    expect(plan.shots).toMatchObject([{ shotId: "cand-0", candidate: plan.candidate }]);
+  });
+});
+
 describe("ProductionRun-owned generation operation store", () => {
   /**
    * 花钱轴的一条静默故障：`generation.present`（用户在卡上改勾选）会把**顶层候选**重写成
@@ -53,14 +180,15 @@ describe("ProductionRun-owned generation operation store", () => {
       shots: [shot("shot-a"), shot("shot-b")], now: "2026-09-21T00:00:00.000Z",
     });
 
-    const first = await operations.patch("project-1", "op-present", { prompt: "第一版" }, "2026-09-21T00:00:01.000Z");
+    const first = await operations.patch("project-1", "op-present", { prompt: "第一版" }, "2026-09-21T00:00:01.000Z", "shot-a");
     expect(first.candidate.prompt).toBe("第一版");
 
     // 用户在卡上只改了勾选：取消第一镜、只留第二镜。没有改任何创作内容。
     await operations.present("project-1", "op-present", "2026-09-21T00:00:02.000Z", ["shot-b"]);
 
-    const second = await operations.patch("project-1", "op-present", { prompt: "第二版" }, "2026-09-21T00:00:03.000Z");
+    const second = await operations.patch("project-1", "op-present", { prompt: "第二版" }, "2026-09-21T00:00:03.000Z", "shot-b");
     expect(second.candidate.prompt, "改勾选之后的这一版必须真的落下去，而不是被当成上一条命令的重放").toBe("第二版");
+    expect(second.shots?.map((shot) => shot.candidate.prompt)).toEqual(["第一版", "第二版"]);
   });
 
 

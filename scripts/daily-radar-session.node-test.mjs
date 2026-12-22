@@ -13,7 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, test } from 'node:test'
-import { RADARS, communityQrLinesOrWhy, fetchNightlyWalk, localDate, nightlyWalkLine, radarStateFile, runDailyRadar, runSession, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
+import { RADARS, communityQrLinesOrWhy, competitiveRadarLine, fetchNightlyWalk, latestCompetitiveReportDate, localDate, nightlyWalkLine, radarStateFile, runDailyRadar, runSession, skillExists, triageLine, tryLock, unlock } from './daily-radar-session.mjs'
 import { nightlyCommentMark } from './lib/nightlyIssueComment.mjs'
 import { buildIntakeReport } from './lib/intake-radar/aggregate.mjs'
 import { writeInbox } from './lib/intake-radar/inbox.mjs'
@@ -351,10 +351,15 @@ describe('技能在不在：不存在的技能不能叫人去跑；论文雷达�
     assert.equal(modelsLine(present.text), modelsLine(missing.text), '有没有技能，模型雷达这句都一样')
   })
 
-  test('用户反馈雷达、三日竞品雷达：技能在 → 照旧；不在 → 明说「在这台机器上没有」', async () => {
-    const present = await runDailyRadar({ root: '/x', now: NOW, run, hasSkill: allSkills, privateRepo: '/private', dirExists: () => true })
+  test('用户反馈雷达、三日竞品雷达：技能在且报告新鲜 → 正常；技能不在 → 明说「在这台机器上没有」', async () => {
+    const present = await runDailyRadar({
+      root: '/x', now: NOW, run, hasSkill: allSkills,
+      privateRepo: '/private',
+      dirExists: (target) => target === path.join('/private', 'research', 'competitive') || target === path.join('/private', 'research', 'competitive', '2026-09-29', 'report.md'),
+      readdir: () => ['2026-09-29'],
+    })
     assert.match(present.text, /起 nomi-intake-radar 技能分诊/)
-    assert.match(present.text, /【三日竞品雷达】只由协调会话做：/)
+    assert.match(present.text, /【三日竞品雷达】正常（最新报告 2026-09-29，距今 3 天 ≤ 8 天）。只由协调会话做：/)
     assert.match(present.text, /分诊只由协调会话做/)
     assert.match(present.text, /私有仓的 research\/competitive\/.*绝不在公开主仓提交、绝不开公开 PR/)
     const missing = await runDailyRadar({ root: '/x', now: NOW, run, hasSkill: noSkills })
@@ -389,6 +394,75 @@ describe('技能在不在：不存在的技能不能叫人去跑；论文雷达�
       assert.equal(skillExists('nomi-intake-radar', { root: repo, home }), true)
       assert.equal(skillExists('nomi-competitive-radar', { root: repo, home }), true)
     } finally { cleanup(home) }
+  })
+})
+
+describe('三日竞品雷达：8 天新鲜度门岗', () => {
+  const CHECK_NOW = new Date(2026, 11, 20, 9, 0) // 2026-12-20 09:00 本机时间
+  const makePrivateRepo = (dirs) => {
+    const repo = tmp('nomi-private-competitive-')
+    const competitiveDir = path.join(repo, 'research', 'competitive')
+    fs.mkdirSync(competitiveDir, { recursive: true })
+    for (const [name, files] of Object.entries(dirs)) {
+      const dir = path.join(competitiveDir, name)
+      fs.mkdirSync(dir, { recursive: true })
+      for (const file of files) fs.writeFileSync(path.join(dir, file), 'fixture\n')
+    }
+    return { repo, competitiveDir }
+  }
+
+  test('停更（2026-10-28，距 2026-12-20 为 53 天）→ 红：点名停更日期与超过 8 天，不出现「正常」', () => {
+    const { repo, competitiveDir } = makePrivateRepo({ '2026-10-28': ['report.md'] })
+    try {
+      assert.equal(latestCompetitiveReportDate(competitiveDir), '2026-10-28')
+      const line = competitiveRadarLine({ hasSkill: true, privateRepo: repo, now: CHECK_NOW })
+      assert.match(line, /【三日竞品雷达】红：已停更（最新报告停在 2026-10-28，距今 53 天，超过 8 天阈值）/)
+      assert.doesNotMatch(line, /正常/)
+    } finally { cleanup(repo) }
+  })
+
+  test('新鲜（2026-12-16，4 天）与边界（2026-12-12，恰好 8 天）→ 正常；第 9 天（2026-12-11）→ 红', () => {
+    for (const [date, age] of [['2026-12-16', 4], ['2026-12-12', 8]]) {
+      const { repo } = makePrivateRepo({ [date]: ['report.md'] })
+      try {
+        const line = competitiveRadarLine({ hasSkill: true, privateRepo: repo, now: CHECK_NOW })
+        assert.match(line, new RegExp(`【三日竞品雷达】正常（最新报告 ${date}，距今 ${age} 天 ≤ 8 天）`))
+        assert.match(line, /绝不在公开主仓提交、绝不开公开 PR/)
+        assert.doesNotMatch(line, /红：已停更/)
+      } finally { cleanup(repo) }
+    }
+    const { repo } = makePrivateRepo({ '2026-12-11': ['report.md'] })
+    try {
+      const line = competitiveRadarLine({ hasSkill: true, privateRepo: repo, now: CHECK_NOW })
+      assert.match(line, /【三日竞品雷达】红：已停更（最新报告停在 2026-12-11，距今 9 天，超过 8 天阈值）/)
+      assert.doesNotMatch(line, /正常/)
+    } finally { cleanup(repo) }
+  })
+
+  test('未完成目录（只有 checkpoint.md）、.run-lock、非法日历日均不算报告；仍按 2026-10-28 判红', () => {
+    const { repo, competitiveDir } = makePrivateRepo({
+      '2026-10-28': ['report.md'],
+      '2026-12-19': ['checkpoint.md'],
+      '.run-lock': ['owner.txt'],
+      '2026-02-30': ['report.md'],
+    })
+    fs.writeFileSync(path.join(competitiveDir, '2026-12-20'), 'not a dir\n')
+    try {
+      assert.equal(latestCompetitiveReportDate(competitiveDir), '2026-10-28')
+      const line = competitiveRadarLine({ hasSkill: true, privateRepo: repo, now: CHECK_NOW })
+      assert.match(line, /【三日竞品雷达】红：已停更（最新报告停在 2026-10-28，距今 53 天，超过 8 天阈值）/)
+      assert.doesNotMatch(line, /正常/)
+    } finally { cleanup(repo) }
+  })
+
+  test('目录里没有任何 report.md → 红（不是没有更新）', () => {
+    const { repo, competitiveDir } = makePrivateRepo({ '2026-12-19': ['checkpoint.md'] })
+    try {
+      assert.equal(latestCompetitiveReportDate(competitiveDir), null)
+      const line = competitiveRadarLine({ hasSkill: true, privateRepo: repo, now: CHECK_NOW })
+      assert.match(line, /【三日竞品雷达】红：私有仓 research\/competitive\/ 里没有找到任何 report\.md（不是没有更新）/)
+      assert.doesNotMatch(line, /正常/)
+    } finally { cleanup(repo) }
   })
 })
 

@@ -259,7 +259,7 @@ export function renderFeatures(locale, runtimeFacts) {
     const shot = featureShotFor(item.id, locale)
     const num = String(index + 1).padStart(2, '0')
     const link = item.link ? `<a class="feature-link" href="${escapeAttr(localizedPath(locale, item.link.path))}">${escapeText(item.link.label)} →</a>` : ''
-    return `<article class="feature-row${index % 2 ? ' flip' : ''}" id="${escapeAttr(item.id)}">
+    return `<article class="pair feature-row${index % 2 ? ' flip' : ''}" id="${escapeAttr(item.id)}">
   <div class="feature-copy">
     <p class="feature-kicker"><span class="kicker-num">${num}</span> / ${escapeText(item.kicker)}</p>
     <h2>${escapeText(item.title)}</h2>
@@ -275,7 +275,7 @@ export function renderFeatures(locale, runtimeFacts) {
   <div class="wrap">
     ${flow}
     ${sections}
-    <div class="feature-notes">
+    <div class="feature-limits">
       <div><h2>${escapeText(page.limitsTitle)}</h2><ul>${page.limits.map((limit) => `<li>${escapeText(limit)}</li>`).join('')}</ul></div>
       <div><h2>${escapeText(page.localTitle)}</h2><p>${escapeText(page.localBody)}</p></div>
     </div>
@@ -309,16 +309,8 @@ const featuresCss = `
   font-size: 11px; color: var(--accent); letter-spacing: 0.04em;
 }
 .flow a:hover { border-color: var(--accent); color: var(--ink); background: var(--bg-soft, #1A1A1D); }
-.feature-row {
-  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 56px; align-items: center; padding-block: 56px;
-  border-bottom: 1px solid var(--line-soft); scroll-margin-top: 72px;
-}
-.feature-row.flip .feature-copy { order: 2; }
-@media (max-width: 960px) {
-  .feature-row, .feature-row.flip { grid-template-columns: 1fr; gap: 24px; padding-block: 36px; }
-  .feature-row.flip .feature-copy { order: 0; }
-}
+.feature-row { padding-block: 56px; border-bottom: 1px solid var(--line-soft); scroll-margin-top: 72px; }
+@media (max-width: 768px) { .feature-row { padding-block: 36px; } }
 .feature-kicker {
   margin: 0; font-family: var(--font-mono, ui-monospace, monospace);
   font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
@@ -345,12 +337,12 @@ const featuresCss = `
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.52), 0 0 80px rgba(125, 180, 255, 0.08);
 }
 .feature-shot img { width: 100%; height: auto; display: block; }
-.feature-notes { margin-top: 52px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-@media (max-width: 760px) { .feature-notes { grid-template-columns: 1fr; } }
-.feature-notes > div { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 24px 26px; }
-.feature-notes h2 { margin: 0; font-size: 20px; }
-.feature-notes ul, .feature-notes p { margin: 12px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.65; }
-.feature-notes ul { padding-left: 1.2em; display: grid; gap: 6px; }
+.feature-limits { margin-top: 52px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 760px) { .feature-limits { grid-template-columns: 1fr; } }
+.feature-limits > div { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 24px 26px; }
+.feature-limits h2 { margin: 0; font-size: 20px; }
+.feature-limits ul, .feature-limits p { margin: 12px 0 0; color: var(--ink-2); font-size: 15px; line-height: 1.65; }
+.feature-limits ul { padding-left: 1.2em; display: grid; gap: 6px; }
 `
 
 export function featurePages() {

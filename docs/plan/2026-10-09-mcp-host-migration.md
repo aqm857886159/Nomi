@@ -10,7 +10,7 @@
 3. 写之前重新读、校验；写盘走唯一的写盘门 `hostConfigWrite.atomicWrite`（锁里只读一次 → 从同一份字节算新内容 → 备份 → 临时文件 → 带核对的原子提交，见中途表）；迁移前原文单独备份为 `<配置>.nomi-backup-premigrate`，只存第一次，`installMcp` 的 `.nomi-backup` 不碰它；任何一步失败原文件字节不动，结果里如实带这个宿主的失败原因。`restorePreMigrationMcpConfig` 逐字节写回，同样原子写。**这一版界面上没有恢复入口（画布没有）**，缺口写在 PR 正文。
 4. 旧 stdio 启动器（`mcpNodeLauncher`）本版不改行为：它能在 Nomi 没开时冷启隐藏实例（#1139 的 C′ 建在这条路上），转发口做不到。没迁移的用户照旧能用。**迁移后 Nomi 必须开着**（卡底常驻那行字就是这么说的），冷启能力只留在没迁移的路上，等删旧启动器那一版再定。
 5. url 一律写稳定地址：服务端自己选端口的同一个函数 `resolveMcpHttpPort`（默认 47173 或显式覆盖）；显式 0（随机）或隔离实例（null）不是稳定地址，绝不写临时端口。迁移那一刻该地址上没有活着的 Nomi（端点文件不指向它，或写它的进程已死——端口被占、`mcp-http-unavailable` 都落在这里）→ 拒绝，reason `http-unavailable`，宿主保持 stdio。
-6. 通用 snippet 不带身份：`genericMcpSnippet` 主动剥掉环境变量和请求头形式的 id / proof。
+6. 通用 snippet 只使用独立签名的 `generic` 身份。环境变量或请求头中的身份和证明必须完整保留，缺失时握手返回 `-32001`。
 
 ## 自写 vs 现成（先查别人）
 
