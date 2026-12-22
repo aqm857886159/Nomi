@@ -100,7 +100,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           if (snap) deltaFrame = snap.frame - trim.from
           applySnapGuide(snap)
           store.resizeTimelineClip(clip.id, edge, deltaFrame)
-          setTrimming(trim)
+          if (deltaFrame !== 0) setTrimming(trim)
         },
         onEnd: () => {
           useWorkbenchStore.getState().setTimelineSnapGuide(null)
