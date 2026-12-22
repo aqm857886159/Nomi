@@ -32,7 +32,8 @@
   "invariants": [
     "The listed model can be used for a draft and the changeId from a write can undo it. Only a destructive tool can cancel.",
     "Keep both localized tools/list payloads within the existing byte budget while retaining nested draft parameters and both cancellation tools.",
-    "Check bilingual titles on every tool, including both cancellation tools, independently of dispatch and result hooks."
+    "Check bilingual titles on every tool, including both cancellation tools, independently of dispatch and result hooks.",
+    "For multi-shot edits, publish the top-level shotId and its source shots[].shotId on the field itself within the existing payload budget."
   ],
   "invariant_owner_layer": {
     "layer": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
@@ -124,12 +125,17 @@
       "kind": "write",
       "path": "electron/capabilityCore/mcpToolCatalog.ts",
       "symbol": "assertMcpToolTitles"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts",
+      "symbol": "generationTransportSchema"
     }
   ],
   "door_reduction": {
-    "before": 13,
-    "after": 16,
-    "why_not": "Each cancellation needs a separate host-visible effect. The shared capabilities own the target fields and effect, the verbs provide guidance, and the transport binds the fixed action. The lane and MCP use the same model projection and undo vocabulary. The existing title check runs once when indexing a snapshot."
+    "before": 14,
+    "after": 17,
+    "why_not": "Each cancellation needs a separate host-visible effect. The shared capabilities own the target fields and effect, the verbs provide guidance, and the transport binds the fixed action. The lane and MCP use the same model projection and undo vocabulary. The existing title check runs once when indexing a snapshot. The plan schema supplies field guidance and parses the same edit address."
   },
   "generality_proof": "Publishing model handles from one projection and consuming changeId on both transports removes spelling choices. Fixed cancel dispatch and closed action enums prevent a cancel request from taking a low-friction route.",
   "shared_boundaries": [
@@ -181,7 +187,8 @@
     "same_class_scan": [
       "git grep undoToken and changeId across renderer, transport and receipts",
       "git grep nomi_operation_plan, nomi_run_control, nomi_operation_control and inspect tools/list. The plan only creates or edits drafts.",
-      "git grep assertMcpToolTitles found indexTools and its negative title test. Both cancellation projections expose string names, so changing a media title in the test also pulled their unrelated dispatch types into the check."
+      "git grep assertMcpToolTitles found indexTools and its negative title test. Both cancellation projections expose string names, so changing a media title in the test also pulled their unrelated dispatch types into the check.",
+      "productionGenerationOperationStore.test.ts requires the shot address on the field. mcpToolResults.test.ts requires outcome guidance on reconcile. Both must survive catalog compression."
     ]
   },
   "prevention": {
@@ -192,7 +199,7 @@
     "invariant": "A non-destructive tool has no cancellation route and public receipts need only the shared identifier.",
     "failure_mode": "Old keys and cancel on a control tool fail before dispatch. Valid handle, pause, reconcile and explicit cancel calls remain usable.",
     "exception_policy": "none",
-    "strategy": "Remove the alias table and legacy undo schema. Give destructive calls separate closed inputs and fixed dispatch. Publish recursive parameters at the draft root so all nested copies share a short reference. Describe model selection once for the entire draft. Restrict title validation to name, title and titleByLocale so adding a dispatch variant cannot invalidate title-only fixtures.",
+    "strategy": "Remove the alias table and legacy undo schema. Give destructive calls separate closed inputs and fixed dispatch. Publish recursive parameters at the draft root so all nested copies share a short reference. Describe model selection once for the entire draft. Restrict title validation to name, title and titleByLocale so adding a dispatch variant cannot invalidate title-only fixtures. Derive the public shotId field from the edit schema and attach its source before JSON Schema projection.",
     "artifacts": [
       "electron/capabilityCore/mcpGenerationToolCatalog.ts",
       "electron/capabilityCore/mcpToolCatalog.ts",

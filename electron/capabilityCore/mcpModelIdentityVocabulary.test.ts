@@ -36,7 +36,9 @@ describe("MCP model and effect vocabulary", () => {
     }
     expect(plan.build({ leaseHandle, prompt: "sun", model })).toMatchObject({ modelId: model });
     expect(plan.build({ leaseHandle, shots: [{ model }] })).toMatchObject({ shots: [{ modelId: model }] });
-    expect(plan.build({ leaseHandle, operationId: "o", patch: { model } })).toMatchObject({ patch: { modelId: model } });
+    expect(plan.build({ leaseHandle, operationId: "o", shotId: "close", patch: { model } })).toMatchObject({
+      operationId: "o", shotId: "close", patch: { modelId: model },
+    });
   });
 
   it("rejects obsolete fields before execution and points to the replacement", () => {
