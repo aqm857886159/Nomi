@@ -64,7 +64,12 @@ export function checkPriorArtAlongside({ base, head = 'HEAD', files, body, show 
   const registration = files.find((file) => file.path === SELF_WRITTEN_FILE)
   const parseRegistry = (raw) => {
     if (raw === null) return null
-    try { return JSON.parse(raw) } catch { return undefined }
+    try {
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null
+    } catch {
+      return null
+    }
   }
   const registry = parseRegistry(show(head, SELF_WRITTEN_FILE))
   const baseRegistry = registration ? parseRegistry(show(base, SELF_WRITTEN_FILE)) : registry

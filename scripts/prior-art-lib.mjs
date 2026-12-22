@@ -89,11 +89,11 @@ export function planDate(file) {
 // 只认指到源码的链接。普通网页、仓库首页、issue 和 README 不能替代实现对照。
 // 这里只查链接形状，是否开源、代码是否相关由评审核实。
 function hasCodeLink(line) {
-  for (const [raw] of line.matchAll(/https?:\/\/[^\s)`<>|\]]+/g)) {
-    // 剥离紧跟在 URL 后的中英文标点，避免 README.md。 / README.md, 绕过文档后缀排除
-    const link = raw.replace(/[.,;:!?。，；：！？]+$/u, '')
+  // 正向字符集只放行合法 URL 字符（含 Unicode 字母/数字与 RFC-3986 路径符号，源头截断空白、中英文引号/括号/顿号/破折号与 Markdown 强调符）
+  for (const [raw] of line.matchAll(/https?:\/\/[\p{L}\p{N}\-._~:/?#@!$&+,;=%]+/gu)) {
+    const link = raw.replace(/[.,;:!?~]+$/u, '')
     const url = URL.parse(link)
-    if (!url || /\.(?:md|mdx|rst|txt)$/i.test(url.pathname)) continue
+    if (!url || /\.(?:md|mdx|rst|txt)\/?$/i.test(url.pathname)) continue
     const target = url.host + url.pathname
     if (/^(?:github\.com|gitee\.com)\/[\w.-]+\/[\w.-]+\/(?:blob|raw)\/[^/]+\/.+/.test(target)
       || /^raw\.githubusercontent\.com\/[\w.-]+\/[\w.-]+\/[^/]+\/.+/.test(target)
