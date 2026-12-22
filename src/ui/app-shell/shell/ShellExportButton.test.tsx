@@ -48,9 +48,11 @@ async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn(
   useWorkbenchStore.setState({ timeline })
   document.body.appendChild(host)
   root = createRoot(host)
-  await act(async () => {
-    root?.render(<TooltipProvider><ShellExportButton compact={compact} projectName="p" /></TooltipProvider>)
-  })
+  await act(async () => { rerender(compact) })
+}
+
+function rerender(compact: boolean): void {
+  root?.render(<TooltipProvider><ShellExportButton compact={compact} projectName="p" /></TooltipProvider>)
 }
 
 afterEach(async () => {
@@ -126,7 +128,7 @@ describe('ShellExportButton', () => {
       const before = trigger()
       await sendByKeyboard()
       expect(send).toHaveBeenCalledTimes(1)
-      expect(trigger()?.getAttribute(compact ? 'aria-haspopup' : 'aria-disabled')).toBe(compact ? 'false' : 'true')
+      expect(trigger()?.getAttribute(compact ? 'aria-haspopup' : 'aria-disabled')).toBe(compact ? null : 'true')
       expect(trigger()).toBe(before)
       expect(document.activeElement).toBe(before)
       await press('Enter')
@@ -160,6 +162,26 @@ describe('ShellExportButton', () => {
       await press(' ')
       expect(openJianying).not.toHaveBeenCalled()
       expect(requestPreviewExport).not.toHaveBeenCalled()
+    })
+
+    // 顶栏按内容重量时，收起态会在一帧内放开又收回（ShellTopBar 的 contentKey）。
+    it('keeps the same main button when the bar re-measures', async () => {
+      const before = main()
+      await act(async () => { before?.focus() })
+      await act(async () => { rerender(!compact) })
+      await act(async () => { rerender(compact) })
+      expect(main()).toBe(before)
+      expect(document.activeElement).toBe(before)
+    })
+
+    it('says it has a menu only when crowded and idle', async () => {
+      const marks = () => ['aria-haspopup', 'aria-expanded', 'data-disabled'].map((name) => main()?.getAttribute(name))
+      const idle = compact ? ['menu', 'false', null] : [null, null, null]
+      expect(marks()).toEqual(idle)
+      await sendByKeyboard()
+      expect(marks()).toEqual([null, null, null])
+      await finishWith(cancelled)
+      expect(marks()).toEqual(idle)
     })
 
     it('closes an open menu when an export starts, and does not reopen it', async () => {

@@ -95,8 +95,8 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
       data-shell-export
       data-shell-export-compact={compact ? 'true' : undefined}
       disabled={disabled}
-      // 窄窗忙的时候这颗就是「取消」，别再对读屏说它带菜单。
-      {...(merged && busy ? { 'aria-haspopup': false } : {})}
+      // 只有收起且空闲时它带菜单；别的时候把菜单外壳加的说法盖掉。
+      {...(menuOnClick ? {} : { 'aria-haspopup': undefined, 'aria-expanded': undefined, 'aria-controls': undefined, 'data-disabled': undefined })}
       onClick={menuOnClick ? undefined : onMainClick}
     >
       {exportBusy || sending ? <NomiLoadingMark size={14} className="shrink-0" /> : <IconDownload />}
@@ -108,7 +108,8 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
     <span ref={anchorRef} className="app-no-drag mx-1 inline-flex items-center gap-px" data-shell-export-group data-board="topbar.export">
       <BarTooltip label={tooltip} muted={menuOnClick && menuOpen}>
         <span className={cn('inline-flex', disabled && 'cursor-not-allowed')} tabIndex={disabled ? 0 : undefined}>
-          {merged ? <WorkbenchMenu align="end" ariaLabel={t('timelinePreview.exportMenu')} items={items} trigger={mainButton} disabled={busy} onOpenChange={setMenuOpen} /> : mainButton}
+          {/* 外壳不随收起 / 忙而换：换了按钮就是另一个元素，键盘焦点跟着丢。 */}
+          {jianyingAvailable ? <WorkbenchMenu align="end" ariaLabel={t('timelinePreview.exportMenu')} items={items} trigger={mainButton} disabled={!menuOnClick} onOpenChange={setMenuOpen} /> : mainButton}
         </span>
       </BarTooltip>
       {jianyingAvailable && !merged ? (
