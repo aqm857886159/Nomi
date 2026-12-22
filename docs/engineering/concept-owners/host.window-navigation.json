@@ -1,0 +1,29 @@
+{
+  "name": "按窗口入口和外链策略决定导航与新窗口请求",
+  "subject": "host.window-navigation",
+  "lifecycle": "host",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/windowNavigation.ts",
+    "symbol": "installWindowNavigation"
+  },
+  "write_api": [
+    {
+      "path": "electron/windowNavigation.ts",
+      "symbol": "installWindowNavigation"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/windowNavigation.test.ts",
+  "allowed_consumers": [
+    "electron/main.ts",
+    "electron/comfyuiGraphConvert.ts",
+    "electron/browser/chrome/browserViewChromeMenu.ts",
+    "electron/browser/overlay/browserViewOverlay.ts"
+  ],
+  "since": "2026-12-20",
+  "notes": "所有 BrowserWindow 在加载前安装策略。主窗口、菜单与浮层可交给系统浏览器打开外链，隐藏转换窗口禁止外链。"
+}

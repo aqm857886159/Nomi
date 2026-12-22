@@ -9554,6 +9554,28 @@
       ],
       "whyNotIntegrated": "领域约束：官网演示必须跑 Nomi 生产组件本身（画布、分镜、时间轴），每一拍要按 Nomi 的状态核对结果（选中了哪镜、时间轴进了几段），现成演示工具只有录屏回放或高亮导览两类，都做不到「真软件 + 点后核对 + 访客接手」；存储只实现标准 Storage 接口。",
       "revisitWhen": "出现能嵌进网页、驱动在跑的应用并可交还控制的开源演示库，或浏览器原生提供页面内合成输入时"
+    },
+    {
+      "id": "electron-session-and-debug-policy",
+      "capability": "按 Nomi 创作窗口、ComfyUI 转换和浏览器配置区分会话权限，并限定远程调试入口",
+      "status": "justified",
+      "plan": "docs/engineering/direction-check/2026-12-20-h5-27ae-permission-policy.md",
+      "paths": [
+        "electron/security/permissionPolicy.ts",
+        "electron/security/remoteDebugging.ts"
+      ],
+      "alternativesChecked": [
+        {
+          "name": "Electron Session 的 setPermissionRequestHandler 和 setPermissionCheckHandler",
+          "source": "https://www.electronjs.org/docs/latest/api/session"
+        },
+        {
+          "name": "Electron 的 remote-debugging-port 命令行开关",
+          "source": "https://www.electronjs.org/docs/latest/api/command-line-switches"
+        }
+      ],
+      "whyNotIntegrated": "领域约束：权限回调和调试开关均使用 Electron 原生接口。Nomi 决定哪些会话仅记录权限请求、哪些浏览器配置拒绝请求，以及哪些未打包的开发或端到端测试进程可启用调试端口。",
+      "revisitWhen": "当 Nomi 结束会话权限观察期或取消开发及端到端测试的远程调试入口时，复核并删除不再需要的策略分支。"
     }
   ]
 }
