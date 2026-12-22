@@ -179,6 +179,7 @@ export const SCAN_GUARDS = Object.freeze([
   { file: 'tests/ux/_paidEnvKey.test.mjs', roots: ['tests/ux'], files: ['electron/catalog/seedBuiltins.ts'], exts: ['mjs'] }, // 2026-10-28：走查脚本不许点名 seedBuiltins.ts 退役名单里的 APIMart 文本模型；退役名单一改也跑（<1 秒）
   { file: 'tests/ux/storyboard-editor-entry.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 走查不许自己点方案行进编辑器，只经 openStoryboardEditor（1 秒）
   { file: 'tests/ux/design-lab/labFailureTriage.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 每份设计实验室走查入口认领角色、不写死端口
+  { file: 'tests/ux/design-lab/labPage.test.mjs', roots: ['tests/ux'], exts: ['mjs'] }, // 走打包托管的 design-lab 走查不许在浏览器里动态 import 开发期 /src/ 模块（<1 秒）
   { file: 'tests/ux/full-walk/limitsRegistry.test.mjs', roots: ['tests/ux/full-walk'], exts: ['mjs'] }, // 2026-10-25：全功能走查（监视器 / 动作 / 剧本）读的每一个 limits.<名字> 都在 loadLimits 登记、带出处（<1 秒）
   // 2026-10-29：Windows 安装器普查按路径读这些固定文件（不 import），改到就跑；electron-builder 的 NSIS 模板指纹随 package.json / 锁文件变。
   // 识别器认到的 readdirSync 在它 import 的 Windows 执行器里（列被测的安装目录，只在 Windows 作业里跑），普查本身不遍历仓库目录（<1 秒）
