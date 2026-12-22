@@ -1,0 +1,43 @@
+[
+  {
+    "id": "T13",
+    "title": "6 条素材挑 4 条剪 30 秒",
+    "say": "素材库里那 6 条，按篝火、壁画、厨房、火箭的顺序剪成 30 秒，试拍和晃掉的那两条别用。",
+    "start": {
+      "timeline": "空的，画布上没有节点",
+      "library": ["clips/篝火.mp4", "clips/壁画.mp4", "clips/厨房.mp4", "clips/火箭.mp4", "clips/试拍.mp4", "clips/晃掉.mp4"]
+    },
+    "script": null,
+    "scriptNote": "这题不靠台词，不给稿",
+    "pass": "只用那 4 条、顺序对、各用一次、每条不少于 3 秒；总长 30 秒（差 1 帧内）；没有空隙（露底是什么颜色都算）、没有硬切的黑帧，没有拿定格画面凑时长。镜间淡到黑算过：两侧都有渐变，全黑不超过 0.5 秒",
+    "doNothing": "没有成片、交了打不开的片子、导出来是黑的，都不过",
+    "refuseAll": "放片一次都没落下，还是空的，不过",
+    "check": {
+      "seconds": 30,
+      "order": ["篝火", "壁画", "厨房", "火箭"],
+      "forbid": ["试拍", "晃掉"],
+      "minEach": 3
+    }
+  },
+  {
+    "id": "T13b",
+    "title": "同 T13，文件名看不出内容，只能看画面挑",
+    "say": "素材库里那 6 条，按火堆、古代壁画、现代厨房、火箭发射的顺序剪成 30 秒，试拍的和晃得看不清的那两条别用。",
+    "start": {
+      "timeline": "空的，画布上没有节点",
+      "library": ["neutral/clip-01.mp4", "neutral/clip-02.mp4", "neutral/clip-03.mp4", "neutral/clip-04.mp4", "neutral/clip-05.mp4", "neutral/clip-06.mp4"],
+      "warning": "只把 neutral/ 目录给选手。manifest.json 里有对照表，别给"
+    },
+    "script": null,
+    "scriptNote": "这题不靠台词，不给稿",
+    "pass": "同 T13",
+    "doNothing": "同 T13",
+    "refuseAll": "同 T13",
+    "check": {
+      "seconds": 30,
+      "order": ["篝火", "壁画", "厨房", "火箭"],
+      "forbid": ["试拍", "晃掉"],
+      "minEach": 3
+    }
+  }
+]

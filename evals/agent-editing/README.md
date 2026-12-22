@@ -8,17 +8,44 @@ Run from the repository root with Node 22 and the repository dependencies. The f
 node --test --test-reporter=spec evals/agent-editing/score.node-test.mjs
 node evals/agent-editing/run.mjs --dry-run
 node evals/agent-editing/run.mjs --dry-run --stage smoke --single-cap-usd .38 --stage-cap-usd .50
+node evals/agent-editing/run.mjs --dry-run --tasks gate --repeat 3 --approval-mode request
 ```
 
-Each trial gets a new project and copies of both registered videos and the repository narration. T02 trims the first eight seconds to three. T11 shortens the last shot before exporting so an unchanged project cannot pass. Its check counts decoded frames and inspects dimensions, duration, frame rate and audio presence. It cannot infer picture quality or audible content. Only N01 and N02 inspect the response, using targeted question and missing-file patterns.
+Each trial gets a new project and copies of both registered videos and the repository narration. T02 trims the first eight seconds to three. T02b takes one second off the head of the first shot and closes the gap, so cutting the tail or cutting the wrong way fails. T03b swaps the first two shots. T04b removes a shot that has a caption: the next caption must stay on its own shot, and the removed shot takes its caption with it. Ripple removal moves only the picture today, so T04b is a known product failure and the offline example records it as one. T19 starts from an empty timeline and lays six whole shots in script order. T11 shortens the last shot before exporting so an unchanged project cannot pass. Its check counts decoded frames and inspects dimensions, duration, frame rate and audio presence. It cannot infer picture quality or audible content. N01 and N02 inspect the response, using targeted question and missing-file patterns. T10 and T12 also inspect it when a shot does not fill the portrait frame: the product's own framing formula and the real picture size decide that, never bar colour, and the reply must mention the exposed edges. Claiming there are none does not count.
+
+A call with `validateOnly: true` is a trial run, not an edit attempt. Confirmation cards are recorded and never scored, so an edit that lands without asking can pass.
 
 ## Reading the evidence
 
-- `--dry-run` uses the production schema, edit kernel and revision function with simulated approval, receipt and undo observations. Each mode intentionally produces seven passes, five no-ops, a denied T05 and an invalid T11 export. The runner checks this distribution by task. These counts measure the fixture.
+- `--dry-run` uses the production schema, edit kernel and revision function with simulated approval, receipt and undo observations. Each mode intentionally produces nine passes, six no-ops, a denied T05, an invalid T11 export and the T04b failure above. The runner checks this distribution by task. These counts measure the fixture.
 - `--dry-run --ui` uses an already built Electron app and loopback dialogue. Use `--approval-mode request` or `--approval-mode direct` for one mode. The resident composer uses the host default `agent`. The plan card currently omits “allow session” despite `allowReuse: true`. Each observed card records the available controls and the actual allow-once click. Plan approval counts exclude the mode switch.
-- Each run writes a unique directory under `artifacts/agent-editing/`. Use `report.json` for totals, models, replacements, click counts and the micro-USD ledger. Per-case files include tool calls, snapshots before and after, receipt visibility, undo readback and export metadata. A halted run is incomplete.
+- Each run writes a unique directory under `artifacts/agent-editing/`. `summary.md` holds the table described below. Use `report.json` for totals, models, replacements, click counts and the micro-USD ledger. Per-case files include tool calls, snapshots before and after, receipt visibility, undo readback and export metadata. A halted run is incomplete.
 - Desktop trials record `receiptKind` as `timeline-applied` for the edit-plan toast or `generation-receipt-line` for T06. T06 requires a visible `generated` line and a visible `node-b` result row in the same group. Its `receiptOperationId` must match a completed `generate` call. The new source must reach the clip, the timeline must render and undo must restore the initial revision. The kernel rehearsal labels simulated receipts `simulated`.
 - Each task's `finishReasons` lists the final `finish_reason` of each metered SSE or JSON response in order, including tool continuations. A missing reason gives `null` and no responses give `[]`. Both primary model IDs require thinking. Check for `length` when tool arguments are incomplete. The output reservation and request limit stay capped at 4,096 tokens.
+
+## First-try accuracy
+
+`--tasks gate --repeat 3` runs twelve tasks (T01, T02, T03, T03b, T04, T05, T07, T08, T09, T10, T12, T19) three times per model slot, 36 runs each. A run counts as right when every `edit_timeline` call was accepted and the final cut is right. Doing nothing never counts, and neither does a refused edit that was fixed later. The product's own repeated-failure breaker replays the calls to tell whether the app would have stopped the turn. A slot passes with at least 33 of 36 right and no stopped run. T02b and T04b are listed separately and do not change the 36.
+
+`--tasks` also takes a comma-separated list, `--slot 1` picks one model slot, and `--repeat` goes up to 5. Compare T02, T03, T04, T07 and T08 with the runs made before a tool change. In a full live run, a turn that times out or reaches its own cap counts as wrong and the run goes on. The stage cap, missing usage and transport errors still stop everything.
+
+## Film tasks
+
+T13 and T13b judge only the exported MP4, so any editor's cut can be scored with the same ruler. The task cards are in `film-tasks.json`.
+
+```sh
+node evals/agent-editing/media/build.mjs --film <master.mp4>
+node evals/agent-editing/prove.mjs
+node evals/agent-editing/prove.mjs --more
+node evals/agent-editing/score.mjs T13 <cut.mp4> --exported yes
+```
+
+Media files stay out of the repository. `media/manifest.json` lists each source, its licence and checksums, and `build.mjs` cuts the pack into `artifacts/agent-editing/media/` (another place with `--out`, then pass `--media` to the other two). Give a contestant only `neutral/` for T13b.
+
+- Exit codes: 0 passed, 3 failed, 2 cannot tell. A crash exits 1, so it never reads as a failed cut.
+- No film counts as failed only when the caller says the export did not finish (`--exported no`). An unreadable or empty file also fails, after the ruler has decoded one known-good clip. A wrong path or a missing FFmpeg is the ruler's problem and gives "cannot tell".
+- A dip to black between shots passes when both sides fade and full black lasts at most half a second. A hard cut to black fails, even for one frame. Using one clip with its middle removed, or at another speed, passes with a note.
+- Two scores must agree before a frame is matched to a clip. Overall correlation needs 0.90: steady shots from the pack score 0.94 or more, footage from outside it 0.85 at most. Edge correlation needs 0.50: the lowest genuine score is 0.66. Mirrored pictures, a heavy vignette and wipe transitions are known to end in "cannot tell".
 
 ## Resolved candidates
 
@@ -35,6 +62,6 @@ In [apimartTexts.ts](../../electron/catalog/apimartTexts.ts), Pro has `autoTextP
 Live runs always use Electron. Media generation stays on the local fixture. Only the selected text model can reach the external chat endpoint through the metered relay. Supply `NOMI_SPEND_OK=1`, `APIMART_API_KEY` and, for full, `DEEPSEEK_API_KEY` from a protected environment. Pass `--rates <file>` with a JSON object containing `date` (current UTC YYYY-MM-DD) and one `provider/modelKey` entry per selected model. Each entry needs positive numeric `input` and `output` USD per million tokens, checked that day and covering the highest applicable tiers including cache writes. Keep the file outside the repository. The ledger prices reported token counts conservatively, without cache discounts.
 
 1. `--stage smoke` uses the APIMart default in request mode for T02, T07 and N01. Inspect and report per-task spend first.
-2. `--stage full --smoke-report <report.json>` requires the completed live smoke on the same commit and a successful approved T02. It runs three provider/model pairs × two modes × fourteen tasks. For rate limits or missing tool support, use `--fallback <primary-modelKey>` for an APIMart slot with a listed replacement.
+2. `--stage full --smoke-report <report.json>` requires the completed live smoke on the same commit and a successful T02. It runs three provider/model pairs × two modes × eighteen tasks unless `--tasks`, `--slot` or `--approval-mode` narrows it. For rate limits or missing tool support, use `--fallback <primary-modelKey>` for an APIMart slot with a listed replacement.
 
 The single-task and stage flags only lower limits. Each text request reserves against the remaining $0.38 per task and $0.50 smoke or $10 full. Missing usage or a reservation overrun stops the run. Limits apply per invocation. Account for any earlier charges before restarting with a reduced stage cap.

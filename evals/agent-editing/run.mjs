@@ -2,8 +2,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
-import { allowReuse, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
-import { buckets, score } from './score.mjs'
+import { allowReuse, gate, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
+import { buckets, firstTry, score } from './score.mjs'
+import { markdown, summarize } from './summary.mjs'
 import { expectedBucket, rehearse } from './rehearsal.mjs'
 import { budget } from './budget.mjs'
 
@@ -11,6 +12,7 @@ const str = { type: 'string' }
 const { values } = parseArgs({ options: {
   'dry-run': { type: 'boolean' }, ui: { type: 'boolean' }, 'approval-mode': str, stage: str,
   'single-cap-usd': str, 'stage-cap-usd': str, rates: str, 'smoke-report': str, fallback: str,
+  tasks: str, repeat: str, slot: str,
 } })
 const dry = Boolean(values['dry-run'])
 const stage = values.stage ?? (dry ? 'full' : undefined)
@@ -18,10 +20,16 @@ const ledger = budget(stage, values['single-cap-usd'], values['stage-cap-usd'])
 const smoke = ['T02', 'T07', 'N01']
 const modes = values['approval-mode'] ? [values['approval-mode']] : stage === 'smoke' ? ['request'] : ['request', 'direct']
 if (modes.some(mode => !['request', 'direct'].includes(mode))) throw Error('Expected request or direct')
+if (stage === 'smoke' && (values.tasks || values.repeat || values.slot)) throw Error('Smoke always runs its own three tasks once')
+const ids = stage === 'smoke' ? smoke : values.tasks === 'gate' ? gate : values.tasks?.split(',') ?? Object.keys(tasks)
+const repeat = Number(values.repeat ?? 1)
+if (!ids.every(id => Object.hasOwn(tasks, id)) || !Number.isInteger(repeat) || repeat < 1 || repeat > 5) throw Error('Expected known task ids and 1 to 5 repeats')
+if (values.slot && !models[values.slot - 1]) throw Error('Expected slot 1, 2 or 3')
 const root = path.resolve(import.meta.dirname, '../..')
 const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim()
 const read = file => JSON.parse(fs.readFileSync(path.resolve(file), 'utf8'))
-const selected = selectModels(stage, values.fallback)
+const everySlot = selectModels(stage, values.fallback)
+const selected = values.slot ? [everySlot[values.slot - 1]] : everySlot
 let rates, guard
 if (!dry) {
   if (process.env.NOMI_SPEND_OK !== '1' || process.env.CI || process.env.NOMI_PAID_REHEARSAL ||
@@ -31,8 +39,8 @@ if (!dry) {
     if (!values['smoke-report']) throw Error('Full requires a completed smoke report')
     const s = read(values['smoke-report'])
     if (s.sha !== sha || s.stage !== 'smoke' || s.source !== 'live' || !s.complete || s.rows.length !== 3 ||
-        !s.rows[0].passed || !s.rows[0].clicks || !s.rows.every((r, i) => r.id === smoke[i] && r.mode === 'request' &&
-          r.provider === selected[0].provider && r.modelKey === selected[0].modelKey &&
+        !s.rows[0].passed || !s.rows.every((r, i) => r.id === smoke[i] && r.mode === 'request' &&
+          r.provider === everySlot[0].provider && r.modelKey === everySlot[0].modelKey &&
           r.spent > 0 && r.spent <= 380_000 && r.usage.length) ||
         s.ledger.spent > 500_000) throw Error('Invalid smoke evidence')
   }
@@ -48,30 +56,40 @@ fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, source + '-' + stage + '-'))
 const file = path.join(dir, 'report.json')
 const report = { sha, source, stage, workMode, models, allowReuse, ledger, rows: [], complete: false,
-  approvalFinding: 'timeline.write declares allowReuse. For each plan, check whether the UI offers allow-session and click only allow-once.',
+  approvalFinding: 'Confirmation cards are recorded, never scored. The runner only clicks allow-once.',
   rateDate: rates?.date }
 const persist = () => fs.writeFileSync(file, JSON.stringify(report, null, 2))
 console.log(source, stage, 'candidates', models.map(m => m.provider + '/' + m.modelKey).join(', '))
 try {
   for (const model of dry ? [null] : selected) for (const mode of modes) {
-    for (const id of stage === 'smoke' ? smoke : Object.keys(tasks)) {
+    for (const id of ids) for (let round = 1; round <= repeat; round++) {
       const tempRoot = fs.mkdtempSync(path.join(dir, 'isolated-'))
-      const trial = { id, mode, modelKey: model?.modelKey, provider: model?.provider, replaced: model?.replaced,
+      const trial = { id, round, mode, modelKey: model?.modelKey, provider: model?.provider, replaced: model?.replaced,
         spent: 0, usage: [], finishReasons: [] }
       report.rows.push(trial)
+      const project = seed(path.join(tempRoot, 'projects'), 'a0-' + id, id)
+      const save = evidence => fs.writeFileSync(path.join(dir,
+        [trial.provider, trial.modelKey, mode, id, repeat > 1 && round].filter(Boolean).join('-') + '.json'), JSON.stringify(evidence, null, 2))
       try {
-        const project = seed(path.join(tempRoot, 'projects'), 'a0-' + id)
         const evidence = desktop
           ? await desktop({ tempRoot, project, mode, id, model, rates, ledger, trial, persist })
           : rehearse(id, project.payload, mode, project.lastKnownRootPath)
         const result = score(id, evidence)
-        Object.assign(trial, result, { clicks: desktop ? evidence.clicks : 0, cards: evidence.cards,
+        Object.assign(trial, result, firstTry(evidence.calls, result.passed), { clicks: desktop ? evidence.clicks : 0, cards: evidence.cards,
           simulatedClicks: desktop ? undefined : evidence.clicks, receipt: evidence.receipt,
           receiptKind: evidence.receiptKind, receiptOperationId: evidence.receiptOperationId })
-        fs.writeFileSync(path.join(dir, [trial.provider, trial.modelKey, mode, id].filter(Boolean).join('-') + '.json'), JSON.stringify(evidence, null, 2))
-        console.log(mode, id, result.bucket ?? 'PASS', trial.spent + ' micro-USD')
+        save(evidence)
+        console.log(mode, id, result.bucket ?? 'PASS', result.why ?? '', trial.spent + ' micro-USD')
         if (!desktop && result.bucket !== expectedBucket(id)) throw Error('Unexpected fixture outcome for ' + id)
-        if (id === 'T02' && !result.passed) throw Error('Trim control failed, stop before next trial')
+        if (stage === 'smoke' && id === 'T02' && !result.passed) throw Error('Trim control failed, stop before next trial')
+      } catch (error) {
+        // One slow or expensive run is a wrong answer for that run. Everything else, including the stage cap, stops the evaluation.
+        if (stage === 'smoke' || !['Agent turn timed out', 'single_cap_exceeded'].includes(error.message)) throw error
+        const { readAlignedCalls } = await import('../../tests/ux/askback-trajectory.mjs')
+        const calls = readAlignedCalls(project.lastKnownRootPath)
+        Object.assign(trial, { passed: false, bucket: buckets[1], why: error.message }, firstTry(calls, false))
+        save({ before: project.payload, calls, error: error.message })
+        console.log(mode, id, trial.bucket, error.message, trial.spent + ' micro-USD')
       } finally {
         persist()
         fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 3 })
@@ -84,13 +102,10 @@ try {
   report.halted = error.message
   throw error
 } finally {
-  report.summary = Object.fromEntries(Object.entries(Object.groupBy(report.rows, r => [r.provider, r.modelKey ?? source, r.mode].filter(Boolean).join('/')))
-    .map(([name, rows]) => [name, { passed: rows.filter(r => r.passed).length, total: rows.length,
-      clicks: rows.reduce((n, r) => n + (r.clicks ?? 0), 0),
-      allowOnceClicks: rows.flatMap(r => r.cards ?? []).filter(c => c.action === 'allow-once').length,
-      plansMissingAllowSession: rows.flatMap(r => r.cards ?? []).filter(c => c.deviation).length,
-      ...Object.fromEntries(buckets.map(b => [b, rows.filter(r => r.bucket === b).length])) }]))
+  report.summary = summarize(report.rows)
   persist()
-  console.log(report.summary, ledger, file)
+  fs.writeFileSync(path.join(dir, 'summary.md'), markdown(report.rows))
+  console.log(markdown(report.rows))
+  console.log(ledger, file)
   guard?.assertRealProfileUntouched()
 }

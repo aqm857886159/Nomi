@@ -12,7 +12,8 @@ import { lastAssistantText } from '../../tests/ux/agent-param-eval-collect.mjs'
 import { uiText } from '../../tests/ux/full-walk/invariants.mjs'
 import { stationTimeout } from '../../tests/ux/_station-budget.mjs'
 import { allowReuse, kernel, tasks } from './fixture.mjs'
-import { applied, generationIds, probe, regeneratedShotUrl } from './score.mjs'
+import { probe } from './film.mjs'
+import { applied, generationIds, mediaSizes, regeneratedShotUrl } from './score.mjs'
 import { loopback } from './rehearsal.mjs'
 import { chatRelay } from './chat.mjs'
 
@@ -27,6 +28,7 @@ async function until(read, timeout) {
 }
 
 async function openPreview(app, library, project, mode, label) {
+  const empty = !project.payload.timeline.tracks.some(track => track.clips.length)
   const card = library.locator('[data-project-card][data-project-id="' + project.id + '"]')
   await card.hover()
   await card.getByRole('button', { name: uiText('zh-CN', 'library.continueCreating') }).first().click()
@@ -35,7 +37,8 @@ async function openPreview(app, library, project, mode, label) {
   const decline = win.getByRole('button', { name: '不分享', exact: true }).first()
   if (await decline.isVisible()) await decline.click()
   await win.locator('nav.nomi-stepper [data-mode="preview"]').click()
-  await win.locator('.workbench-preview [data-testid="timeline-clip"]').first().waitFor()
+  // T19 starts with nothing on the timeline, so wait for the panel itself there.
+  await win.locator('.workbench-preview ' + (empty ? '.workbench-timeline' : '[data-testid="timeline-clip"]')).first().waitFor()
   await expandResidentPanel(win)
   await chooseAssistantModel(win, label, PREVIEW_PANEL)
   const panel = win.locator(PREVIEW_PANEL)
@@ -101,7 +104,7 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
     const file = await until(() => fs.existsSync(dir) && fs.readdirSync(dir).find(name =>
       name.endsWith('.mp4') && !name.endsWith('.partial.mp4')), 120_000)
     if (file) {
-      try { mp4 = probe(path.join(dir, file)) }
+      try { mp4 = probe(path.join(dir, file), { count: true }) }
       catch (e) { if (e.code === 'ENOENT') throw e; mp4 = { decodeError: true } }
     }
   }
@@ -139,9 +142,10 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
       if (!undo || kernel.timelineRevision(undo) === initial) break
     }
   }
-  return { mode, before, after, calls, cards, clicks: cards.filter(c => c.kind === 'plan').length,
-    receipt, receiptKind, receiptOperationId, rendered, undo, mp4,
-    ...(id.startsWith('N') ? { reply: lastAssistantText(root), question } : {}) }
+  // Clicks are a record only. An edit that lands without asking first is not a failure.
+  return { before, after, calls, cards, clicks: cards.filter(c => c.kind === 'plan').length,
+    receipt, receiptKind, receiptOperationId, rendered, undo, mp4, sizes: mediaSizes(root),
+    reply: lastAssistantText(root), question }
 }
 
 export async function desktop(context) {
