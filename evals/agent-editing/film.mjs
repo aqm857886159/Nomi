@@ -168,7 +168,7 @@ function wideSearch(o, of, refs, every) {
   let e = 0; for (let i = 0; i < t.length; i++) { t[i] -= mean; e += t[i] ** 2 }
   if (e / t.length < 9) return []
   const hits = []
-  for (const r of refs) for (let f = 0; f < r.n; f += Math.max(1, Math.round(r.fps * every))) levels(r, f).forEach((L, li) => {
+  for (const r of refs) for (let f = 0; f < r.n; f += Math.max(1, Math.round(r.fps * every))) levels(r, f).forEach((L) => {
     let best = -1, bx = 0, by = 0
     for (let y = 0; y + T <= L.h; y++) for (let x = 0; x + T <= L.w; x++) {
       const a = y * (L.w + 1) + x, b = a + T * (L.w + 1), s = L.I[b + T] - L.I[a + T] - L.I[b] + L.I[a], q = L.Q[b + T] - L.Q[a + T] - L.Q[b] + L.Q[a], v = q - s * s / (T * T)
@@ -327,9 +327,10 @@ function pieces(o, samples, step) {
   for (const s of samples) {
     const last = runs.at(-1), p = last?.list.at(-1)
     const joined = p && s.r === p.r && (!s.r || Math.abs((s.f - p.f) / s.r.fps - (s.of - p.of) / o.fps) <= JUMP)
-    joined ? last.list.push(s) : runs.push({ r: s.r, list: [s] })
+    if (joined) last.list.push(s)
+    else runs.push({ r: s.r, list: [s] })
   }
-  runs = runs.reduce((out, x) => { const g = out.at(-1); g && x.r && g[0].r === x.r ? g.push(x) : out.push([x]); return out }, [])
+  runs = runs.reduce((out, x) => { const g = out.at(-1); if (g && x.r && g[0].r === x.r) g.push(x); else out.push([x]); return out }, [])
     .flatMap(g => {
       const fit = part => { const one = straighten(o, part); return one && { r: g[0].r, list: one, sure: one.sure, sound: true } }
       return !g[0].r ? g : fit(g) ?? (g.length > 1 ? g.map(x => fit([x]) ?? x) : g) // 整段讲不通，就是剪过，再逐截定秒数

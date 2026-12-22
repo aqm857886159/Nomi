@@ -52,7 +52,7 @@ async function openPreview(app, library, project, mode, label) {
   return { win, panel }
 }
 
-async function observe({ win, panel, project, id, mode, relay, fixture }) {
+async function observe({ win, panel, project, id, relay, fixture }) {
   const root = project.lastKnownRootPath
   const read = () => win.evaluate(async key => (await window.nomiDesktop.projects.readAsync(key)).payload, project.id)
   const before = await read()
