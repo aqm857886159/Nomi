@@ -23,30 +23,25 @@ type ModalInputLayer = {
   readonly handlers: ModalInputLayerHandlers | undefined
   /** false = 非模态 Esc 登记（不拦工作区快捷键、不写 inert、不打断手势），只参与栈顶 Escape 派发。 */
   readonly blocksInput: boolean
+  /** 视觉层级（如 zIndex）：保证栈顶顺序与 DOM 叠放顺序一致，避免双模态 Escape 死锁。 */
+  readonly priority: number
   /** 关掉它的那个事件；还在派发时这层继续算数。 */
   closedDuring: Event | null
 }
 export type ModalInputLayerHandlers = {
-  /** 这一层此刻能不能接键（例如画布格灯箱：切到预览页时宿主不在前台，让路，不吞别的页的 Esc）。不传 = 始终能接。 */
   canHandle?: (event?: KeyboardEvent) => boolean
-  /** 按 Escape 时调用：只在自己是栈顶层且可接键时由本模块统一派发，并 preventDefault + stopPropagation。 */
   onEscape?: (event: KeyboardEvent) => void
-  /** 设置页先让控件处理，冒泡到 document 时再决定是否返回。 */
+  onEscapeCapture?: (event: KeyboardEvent) => void
   onEscapeBubble?: (event: KeyboardEvent) => void
-  /** ← / → 翻页。视频保留原生快进、快退。 */
   onArrow?: (delta: -1 | 1, event: KeyboardEvent) => void
+  priority?: number
 }
-export type ModalInputLayerHandle = {
-  /** 这一层是不是最上面那层（灯箱自己的非 Esc 逻辑或兼容读口：上面还叠着确认框时让路）。 */
-  isTop: () => boolean
-  /** 幂等：重复关不会多摘一层。 */
-  close: () => void
-}
+export type ModalInputLayerHandle = { isTop: () => boolean; close: () => void }
 
 let layers: ModalInputLayer[] = []
 const openedListeners = new Set<(covers: Element | null) => void>()
 const changeListeners = new Set<() => void>()
-let installed: { target: Document; capture: boolean } | null = null
+let listenersInstalled = false
 
 function notifyLayersChanged(): void { for (const listener of [...changeListeners]) listener() }
 function subscribeLayersChanged(listener: () => void): () => void { changeListeners.add(listener); return () => { changeListeners.delete(listener) } }
@@ -71,32 +66,50 @@ function topLayer(event?: KeyboardEvent): ModalInputLayer | undefined {
   }
 }
 
-function handleModalLayerKeydown(event: KeyboardEvent): void {
-  const { key, target } = event
-  if (key !== 'Escape' && key !== 'ArrowLeft' && key !== 'ArrowRight') return
+function activeKeydownTop(event: KeyboardEvent): ModalInputLayer | undefined {
+  if (event.key !== 'Escape' && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
   if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) return
   const top = topLayer(event)
-  if (!top?.handlers || top.closedDuring) return
-  if (key === 'Escape' && top.handlers.onEscapeBubble) return top.handlers.onEscapeBubble(event)
-  if (top.blocksInput && target instanceof Element && target.closest(KEYBOARD_CONTROL_SELECTOR)) return
-  if (key !== 'Escape' && target instanceof HTMLMediaElement) return
-  const { onEscape, onArrow } = top.handlers
-  if (key === 'Escape' ? !onEscape : !onArrow) return
-  event.preventDefault()
-  event.stopPropagation()
-  if (key === 'Escape') onEscape?.(event)
-  else onArrow?.(key === 'ArrowLeft' ? -1 : 1, event)
+  return top?.handlers && !top.closedDuring ? top : undefined
 }
 
-// 默认模态先接键；设置和非模态等控件处理完再接。始终只挂一个监听。
+function dispatchStandardKey(top: ModalInputLayer, event: KeyboardEvent): void {
+  const { key, target } = event
+  if (top.blocksInput && target instanceof Element && target.closest(KEYBOARD_CONTROL_SELECTOR)) return
+  if (key !== 'Escape' && target instanceof HTMLMediaElement) return
+  const handlers = top.handlers
+  if (!handlers || (key === 'Escape' ? !handlers.onEscape : !handlers.onArrow)) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (key === 'Escape') handlers.onEscape?.(event)
+  else handlers.onArrow?.(key === 'ArrowLeft' ? -1 : 1, event)
+}
+
+function handleModalLayerKeydown(event: KeyboardEvent, phase: 'capture' | 'bubble'): void {
+  if (phase === 'capture' && !layers.some((layer) => !layer.closedDuring && (layer.handlers?.onEscapeCapture || (layer.blocksInput && !layer.handlers?.onEscapeBubble)))) return
+  const top = activeKeydownTop(event)
+  if (!top) return
+  if (phase === 'capture') {
+    if (event.key === 'Escape' && top.handlers?.onEscapeCapture) top.handlers.onEscapeCapture(event)
+    // 冒泡型设置页与非模态层物理上只在冒泡期派发，绝不在捕获期抢键。
+    if (!top.blocksInput || top.handlers?.onEscapeBubble) return
+    dispatchStandardKey(top, event)
+    return
+  }
+  if (event.key === 'Escape' && top.handlers?.onEscapeBubble) return top.handlers.onEscapeBubble(event)
+  if (!top.blocksInput) dispatchStandardKey(top, event)
+}
+const handleCaptureKeydown = (event: KeyboardEvent): void => handleModalLayerKeydown(event, 'capture')
+const handleBubbleKeydown = (event: KeyboardEvent): void => handleModalLayerKeydown(event, 'bubble')
+
+// 有层才挂一对捕获/冒泡监听：快照恒在原生 document 捕获期，冒泡回调恒在冒泡期。
 function syncKeydownListener(): void {
   if (typeof document === 'undefined') return
-  const top = layers.filter((layer) => !layer.closedDuring).at(-1)
-  const capture = Boolean(top?.blocksInput && !top.handlers?.onEscapeBubble)
-  if (installed?.target === document && installed.capture === capture) return
-  installed?.target.removeEventListener('keydown', handleModalLayerKeydown, installed.capture)
-  installed = top ? { target: document, capture } : null
-  if (installed) document.addEventListener('keydown', handleModalLayerKeydown, installed.capture)
+  const needed = layers.some((layer) => !layer.closedDuring)
+  if (needed === listenersInstalled) return
+  listenersInstalled = needed
+  if (needed) { document.addEventListener('keydown', handleCaptureKeydown, true); document.addEventListener('keydown', handleBubbleKeydown, false) }
+  else { document.removeEventListener('keydown', handleCaptureKeydown, true); document.removeEventListener('keydown', handleBubbleKeydown, false) }
 }
 
 function liveLayers(): readonly ModalInputLayer[] {
@@ -111,9 +124,9 @@ function pushLayer(
   handlers: ModalInputLayerHandlers | undefined,
   blocksInput: boolean,
 ): ModalInputLayerHandle {
-  const layer: ModalInputLayer = { covers, handlers, blocksInput, closedDuring: null }
-  // 稳定排序保留各自的打开顺序。父组件的 layout effect 晚于子组件也不能把宫格压到灯箱上。
-  layers = [...liveLayers(), layer].sort((a, b) => Number(a.blocksInput) - Number(b.blocksInput))
+  const layer: ModalInputLayer = { covers, handlers, blocksInput, priority: handlers?.priority ?? 0, closedDuring: null }
+  // 稳定排序：非模态 < 模态，同组按视觉优先级升序、再按打开顺序（杜绝 zIndex 与栈顶倒挂死锁）。
+  layers = [...liveLayers(), layer].sort((a, b) => Number(a.blocksInput) - Number(b.blocksInput) || a.priority - b.priority)
   syncKeydownListener()
   if (blocksInput) {
     for (const listener of [...openedListeners]) listener(covers)
@@ -135,10 +148,7 @@ function pushLayer(
 
 const layerCovers = (layer: ModalInputLayer, target: Element | null): boolean => !layer.covers || Boolean(target && layer.covers.contains(target))
 
-export function openModalInputLayer(
-  covers: Element | null = null,
-  handlers?: ModalInputLayerHandlers,
-): ModalInputLayerHandle {
+export function openModalInputLayer(covers: Element | null = null, handlers?: ModalInputLayerHandlers): ModalInputLayerHandle {
   return pushLayer(covers, handlers, true)
 }
 
@@ -187,17 +197,15 @@ function useLayerHandlers(handlers?: ModalInputLayerHandlers): ModalInputLayerHa
   return React.useMemo(() => ({
     get canHandle() { return ref.current?.canHandle },
     get onEscape() { return ref.current?.onEscape },
+    get onEscapeCapture() { return ref.current?.onEscapeCapture },
     get onEscapeBubble() { return ref.current?.onEscapeBubble },
     get onArrow() { return ref.current?.onArrow },
+    get priority() { return ref.current?.priority },
   }), [])
 }
 
 /** layout effect 保证第一拍就登记。返回稳定的栈顶判据；区域层等宿主摘掉 inert 后再还焦点。 */
-export function useModalInputLayer(
-  opened: boolean,
-  covers: Element | null = null,
-  handlers?: ModalInputLayerHandlers,
-): () => boolean {
+export function useModalInputLayer(opened: boolean, covers: Element | null = null, handlers?: ModalInputLayerHandlers): () => boolean {
   const handleRef = React.useRef<ModalInputLayerHandle | null>(null)
   const dispatchedHandlers = useLayerHandlers(handlers)
   React.useLayoutEffect(() => {
@@ -216,9 +224,6 @@ export function useModalInputLayer(
       }
     }
   }, [opened, covers, dispatchedHandlers])
-  // 模态在同一宿主内切换按键阶段时，保留原栈序。
-  const bubble = Boolean(handlers?.onEscapeBubble)
-  React.useLayoutEffect(syncKeydownListener, [bubble])
   return React.useCallback(() => handleRef.current?.isTop() ?? false, [])
 }
 

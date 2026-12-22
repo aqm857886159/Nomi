@@ -102,9 +102,9 @@
   "legacy_paths": {
     "status": "removed",
     "removed_paths": [
-      "src/workbench/modalInputLayerCensus.test.ts"
+      "src/workbench/generationCanvas/nodes/ProvenancePanel.tsx"
     ],
-    "rationale": "The original migration in src/workbench/generationCanvas/nodes/ProvenancePanel.tsx replaced the inline `fixed inset-0 z-[210]` backdrop, manual Escape handler and manual `useModalInputLayer` with DesignModal. On 2026-12-20 the input-layer census retired the manual Escape listener entry after its last consumers migrated."
+    "rationale": "Removed inline `fixed inset-0 z-[210]` backdrop, manual `useOverlayEscape`, and manual `useModalInputLayer` in ProvenancePanel.tsx in favor of DesignModal."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",

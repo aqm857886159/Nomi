@@ -45,6 +45,8 @@ export type DesignModalProps = Omit<ModalProps, 'title' | 'stackId' | '__staticS
    * `'dialog'` = 落在对话框本体上（读屏先念标题，回车也不会顺手按掉某颗按钮——花钱确认要这样）。
    */
   initialFocus?: 'first-control' | 'dialog'
+  /** 设置页原生 document 捕获期快照（先于目标监听与 React 捕获）。 */
+  onEscapeCapture?: (event: KeyboardEvent) => void
   /** 设置页需要等编辑控件先处理 Escape。传入时由栈顶冒泡派发，禁用 Mantine 的捕获关闭。 */
   onEscapeBubble?: (event: KeyboardEvent) => void
   /**
@@ -95,13 +97,15 @@ export function DesignModal(designProps: DesignModalProps): JSX.Element {
     closeButtonProps,
     actions,
     initialFocus = 'first-control',
+    onEscapeCapture,
     onEscapeBubble,
     innerScroll = false,
     children,
     ...rootProps
   } = props
-  // 所有走 DesignModal 的弹层在这里一次登记：开着时工作区面不接键盘、粘贴、指针手势。
-  const isTopLayer = useModalInputLayer(Boolean(rootProps.opened), null, { onEscapeBubble })
+  // 所有走 DesignModal 的弹层在这里一次登记：开着时工作区面不接键盘、粘贴、指针手势；优先级与视觉 zIndex 同源。
+  const priority = typeof zIndex === 'number' ? zIndex : NOMI_OVERLAY_Z_INDEX.dialog
+  const isTopLayer = useModalInputLayer(Boolean(rootProps.opened), null, { onEscapeCapture, onEscapeBubble, priority })
   // 每个 Modal.Root 都会在 window 捕获 Escape，只有最上层能响应这次关闭请求。
   const closeTopLayer = (): void => {
     if (isTopLayer()) rootProps.onClose()

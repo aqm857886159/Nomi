@@ -87,6 +87,9 @@ export function ReleaseShowcaseView({ opened = true, showcase, title, currentVer
   const grid = React.useRef<HTMLDivElement>(null)
   const preview = React.useRef<HTMLDivElement>(null)
   const zoomed = !!zoom
+  React.useEffect(() => {
+    if (!opened) setZoomIndex(null)
+  }, [opened])
   React.useLayoutEffect(() => {
     if (zoomed) preview.current?.focus()
     else if (beforeZoom.current) {

@@ -116,7 +116,7 @@ export function hasOpenDialogAbove(dialog: HTMLElement): boolean {
   })
 }
 
-// React 捕获时记住编辑器和菜单，避免目标处理按键、卸载后误关设置。失焦时由栈顶派发器直接在冒泡期判断。
+// 原生 document 捕获期记住编辑器和菜单（先于窗口/文档/React 任何捕获监听卸载目标）；冒泡期再决定是否关设置。
 export function useSettingsEscape(ref: React.RefObject<HTMLElement | null>, onEscape: (dialog: HTMLElement) => void) {
   const delegated = React.useRef(new WeakSet<KeyboardEvent>())
   const activeDialog = () => ref.current?.closest<HTMLElement>('[role="dialog"]')
@@ -129,10 +129,9 @@ export function useSettingsEscape(ref: React.RefObject<HTMLElement | null>, onEs
     ),
   })
   return {
-    onKeyDownCapture(event: React.KeyboardEvent) {
-      if (event.key !== 'Escape') return
+    onEscapeCapture(event: KeyboardEvent) {
       const dialog = activeDialog()
-      if (dialog && shouldYield(dialog, event.target)) delegated.current.add(event.nativeEvent)
+      if (dialog && shouldYield(dialog, event.target)) delegated.current.add(event)
     },
     onEscapeBubble(event: KeyboardEvent) {
       const dialog = activeDialog()
