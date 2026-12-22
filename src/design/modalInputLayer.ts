@@ -86,11 +86,11 @@ function dispatchStandardKey(top: ModalInputLayer, event: KeyboardEvent): void {
   else handlers.onArrow?.(key === 'ArrowLeft' ? -1 : 1, event)
 }
 
-function handleModalLayerKeydown(event: KeyboardEvent, phase: 'capture' | 'bubble'): void {
-  if (phase === 'capture' && !layers.some((layer) => !layer.closedDuring && (layer.handlers?.onEscapeCapture || (layer.blocksInput && !layer.handlers?.onEscapeBubble)))) return
+function handleModalLayerKeydown(event: KeyboardEvent, capture: boolean): void {
+  if (capture && !layers.some((layer) => !layer.closedDuring && (layer.handlers?.onEscapeCapture || (layer.blocksInput && !layer.handlers?.onEscapeBubble)))) return
   const top = activeKeydownTop(event)
   if (!top) return
-  if (phase === 'capture') {
+  if (capture) {
     if (event.key === 'Escape' && top.handlers?.onEscapeCapture) top.handlers.onEscapeCapture(event)
     // 冒泡型设置页与非模态层物理上只在冒泡期派发，绝不在捕获期抢键。
     if (!top.blocksInput || top.handlers?.onEscapeBubble) return
@@ -100,8 +100,8 @@ function handleModalLayerKeydown(event: KeyboardEvent, phase: 'capture' | 'bubbl
   if (event.key === 'Escape' && top.handlers?.onEscapeBubble) return top.handlers.onEscapeBubble(event)
   if (!top.blocksInput) dispatchStandardKey(top, event)
 }
-const handleCaptureKeydown = (event: KeyboardEvent): void => handleModalLayerKeydown(event, 'capture')
-const handleBubbleKeydown = (event: KeyboardEvent): void => handleModalLayerKeydown(event, 'bubble')
+const handleCaptureKeydown = (event: KeyboardEvent): void => handleModalLayerKeydown(event, true)
+const handleBubbleKeydown = (event: KeyboardEvent): void => handleModalLayerKeydown(event, false)
 
 // 有层才挂一对捕获/冒泡监听：快照恒在原生 document 捕获期，冒泡回调恒在冒泡期。
 function syncKeydownListener(): void {
