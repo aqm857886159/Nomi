@@ -32,6 +32,7 @@ import {
   resolveRunningCancelKind,
   failureLeadOf,
   retryActionFor,
+  fixOnlyActionFor,
   summarizeTaskCenterRows,
   type RankedRow,
   type TaskCenterSummary,
@@ -200,7 +201,7 @@ export function buildTaskCenterView(input: {
               ? retryActionFor(entry.draftTaskId ?? matchedRun?.attempt?.draftTaskId, entry.nodeId, node, now, isLatestForNode, failureLeadOf(failure), failure.actionContext)
               : recoverable
                 ? { kind: 'recover_generation', nodeId: entry.nodeId }
-                : sampleHdAction,
+                : (failure && fixOnlyActionFor(failure, entry.nodeId, node, isLatestForNode)) || sampleHdAction,
         ...(errorText ? { error: errorText } : {}),
       },
     })
@@ -273,7 +274,7 @@ export function buildTaskCenterView(input: {
               ? retryActionFor(draftTaskId, node.id, node, now, isLatestForNode, failureLeadOf(failure), failure.actionContext)
               : recoverable
                 ? { kind: 'recover_generation', nodeId: node.id }
-                : sampleHdAction,
+                : (failure && fixOnlyActionFor(failure, node.id, node, isLatestForNode)) || sampleHdAction,
           ...(run.error ? { error: run.error } : {}),
         },
       })

@@ -1,5 +1,5 @@
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
-import { pickFailureButtons } from '../../../electron/shared/generationFailureCopy'
+import { offersPaidRerun, pickFailureButtons } from '../../../electron/shared/generationFailureCopy'
 import type { GenerationErrorAction } from '../../../electron/shared/observability/errorTaxonomy'
 import { sampleFinalResolution } from '../../../electron/shared/videoCapabilities/sampleMode'
 import type {
@@ -203,6 +203,18 @@ export function retryActionFor(
   }
   const sampleFinal = node ? sampleFinalRetryOf(node, draftTaskId, now) : null
   return sampleFinal ? { kind: 'retry_sample_final', nodeId, sampleFinal } : null
+}
+
+/** 表里没给重试的失败（没填密钥 / 脚本报错 / 参考超上限）：任务中心只摆领头动作，不长重跑入口。 */
+export function fixOnlyActionFor(
+  failure: Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null; actionContext?: string }>,
+  nodeId: string,
+  node: GenerationCanvasNode | undefined,
+  isLatestForNode: boolean,
+): GenerationTaskCenterProjection['action'] {
+  const lead = failureLeadOf(failure)
+  if (!lead || offersPaidRerun(failure) || !isLatestForNode || node?.status !== 'error') return null
+  return { kind: 'fix_failure', nodeId, lead, ...(failure.actionContext ? { leadContext: failure.actionContext } : {}) }
 }
 
 export function indexNodeResults(node: GenerationCanvasNode | undefined): ReadonlyMap<string, GenerationNodeResult> {

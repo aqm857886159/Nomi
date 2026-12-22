@@ -213,6 +213,14 @@ describe('buildTaskCenterView', () => {
   })
 })
 
+it.each([
+  ['NOMI_ERR::custom-script-failed?%7B%22subject%22%3A%22boom%22%7D:: boom', 'open-script'],
+  ['NOMI_ERR::reference-limit-exceeded?%7B%22max%22%3A1%2C%22count%22%3A2%7D:: too many', 'edit-references'],
+])('没给重试的失败：任务中心只摆领头动作，整批重试也不收它（%s）', (error, lead) => {
+  const view = buildTaskCenterView({ entries: [entry({ nodeId: 'n', state: 'error', error })], batches, nodes: [node('n', { status: 'error', error })], fallbackTitle: 'Shot', now: 2000 })
+  expect(view.rows[0]?.action).toEqual({ kind: 'fix_failure', nodeId: 'n', lead })
+})
+
 describe('resolveTaskButtonTone', () => {
   it('没结束的（在跑 / 排队 / 等你处理）→ busy；都结束了有失败 → failed；否则安静', () => {
     expect(resolveTaskButtonTone({ running: 1, queued: 0, attention: 0, failed: 0, cancellable: 0 })).toBe('busy')
