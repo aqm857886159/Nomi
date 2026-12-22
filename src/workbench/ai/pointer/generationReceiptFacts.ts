@@ -43,7 +43,8 @@ export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kin
   const unit = nodes.some((node) => node && getGenerationNodeExecutionKind(node.kind) === 'video') ? 'video' : 'image'
   const completed = nodes.filter(node => node?.status === 'success').length
   const failed = nodes.filter(node => node?.status === 'error').length
-  const phase = completed + failed < total ? 'generating' : completed === total ? 'generated' : failed === total ? 'failed' : 'partial'
+  const active = nodes.some(node => node?.status === 'queued' || node?.status === 'running')
+  const phase = active ? 'generating' : completed === total ? 'generated' : failed === total ? 'failed' : 'partial'
   return { unit, phase, total, completed, failed }
 }
 

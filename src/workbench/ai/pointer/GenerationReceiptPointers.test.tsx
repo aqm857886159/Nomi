@@ -114,6 +114,21 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
     }
   })
 
+  it.each(['deleted', 'idle', 'recoverable'] as const)('stops spinning when the second image is %s', status => {
+    const image: GenerationCanvasNode = { ...video('n0'), kind: 'image', status: 'success' }
+    const other: GenerationCanvasNode = { ...image, id: 'n1', status: 'idle' }
+    closedBatch([image, other])
+    useGenerationCanvasStore.setState({ nodes: status === 'deleted' ? [image] : [image, { ...other, status }] })
+    const { renderer, hosts } = mount(<GenerationReceiptPointers operationId="op-1" />, null)
+    try {
+      const line = hosts.find(host => host.props['data-v4-block'] === 'generation-receipt-line')
+      expect(line?.props['data-receipt-phase']).toBe('partial')
+      expect(hosts.some(host => String(host.props.className).includes('animate-spin'))).toBe(false)
+    } finally {
+      renderer.close()
+    }
+  })
+
   it.each(['zh-CN', 'en'])('reads live counts and verbatim canvas failures, with only one locate action per row (%s)', async locale => {
     await i18n.changeLanguage(locale)
     const failed: GenerationCanvasNode = { ...video('n1'), status: 'error', error: 'Request timed out' }

@@ -89,8 +89,9 @@ describe('receiptLine · canvas parity on the same nodes', () => {
   it('keeps the image unit and never awards a check to absent or unresolved nodes', () => {
     const image = { kind: 'image', status: 'success' } as const
     expect(receiptLine([image])).toMatchObject({ unit: 'image', phase: 'generated', completed: 1 })
-    expect(receiptLine([image, undefined])).toMatchObject({ completed: 1, total: 2, failed: 0 })
-    expect(receiptLine([image, { kind: 'image', status: 'recoverable' }])?.phase).not.toBe('generated')
+    for (const other of [undefined, { kind: 'image', status: 'idle' }, { kind: 'image', status: 'recoverable' }] as const) {
+      expect(receiptLine([image, other])).toMatchObject({ phase: 'partial', completed: 1, total: 2, failed: 0 })
+    }
     expect(receiptLine([])).toBeNull()
   })
 })
