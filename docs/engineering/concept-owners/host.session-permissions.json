@@ -23,5 +23,6 @@
     "electron/comfyuiGraphConvert.ts",
     "electron/browser/core/browserViewSession.ts"
   ],
-  "since": "2026-12-20"
+  "since": "2026-12-20",
+  "notes": "权限请求与同步检查共用同一决策。浏览器配置拒绝请求，默认会话与 ComfyUI 转换会话在观察期内记录并放行。"
 }

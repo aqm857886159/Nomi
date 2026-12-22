@@ -24,5 +24,6 @@
     "electron/browser/chrome/browserViewChromeMenu.ts",
     "electron/browser/overlay/browserViewOverlay.ts"
   ],
-  "since": "2026-12-20"
+  "since": "2026-12-20",
+  "notes": "所有 BrowserWindow 在加载前安装策略。主窗口、菜单与浮层可交给系统浏览器打开外链，隐藏转换窗口禁止外链。"
 }
