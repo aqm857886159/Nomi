@@ -41,8 +41,8 @@
 
 | 谁 | 工具名和参数 | 报错 | 回执 | 好在哪，我们照搬什么 |
 |---|---|---|---|---|
-| **Palmier Pro**（开源里做得最全的剪辑 Agent，真发版的 Mac 剪辑软件，GPL-3.0，只借接口形状，不抄代码和文字） | [`add_clips`](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L321)、[`insert_clips`](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L345) 收一串；[`swap_clip_media`](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L514) 只有片段编号和新素材编号 | [报错带收到的值、合法范围、能照做的下一步](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L229-L266)；[素材太短给两条出路](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L305-L307) | [和读时间轴同一个形状的差异](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+MutationDelta.swift#L3-L121)，[最多 30 段](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+MutationDelta.swift#L22) | 照搬：换素材只要两个参数、轨道可以不填、[一次调用一步撤销](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L270-L382)、回执只给改过的、[先解析完全部来源再写](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L384-L430) |
-| 同上，反例 | [`set_clip_properties`](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L523) 一个工具近 15 个参数 | [`undo` 没有参数](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L763)，不分是人改的还是 Agent 改的 | 无 | 不照搬：无参数撤销会把创作者刚做的手动修改撤掉。我们的 `undo` 只认自己那一笔 |
+| **Palmier Pro**（开源里做得最全的剪辑 Agent，真发版的 Mac 剪辑软件，GPL-3.0，只借接口形状，不抄代码和文字） | [`add_clips`](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L321)、[`insert_clips`](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L345) 收一串；[`swap_clip_media`](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L514) 只有片段编号和新素材编号 | [报错点名第几条、收到多少、素材只有多少](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L229-L266)；[轨道有的写有的没写时，给两条都行的改法](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L305-L307)；[换的素材不够长就拒绝](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Editor/ViewModel/EditorViewModel+MediaSwap.swift#L95-L96) | [和读时间轴同一个形状的差异](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+MutationDelta.swift#L3-L121)，[最多 30 段](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+MutationDelta.swift#L22) | 照搬：换素材只要两个参数、轨道可以不填、[一次调用一步撤销](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L270-L382)、回执只给改过的、[先解析完全部来源再写](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L390-L431) |
+| 同上，反例 | [`set_clip_properties`](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L523) 一个工具近 15 个参数 | [`undo` 没有参数](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L764-L768)，不分是人改的还是 Agent 改的 | 无 | 不照搬：无参数撤销会把创作者刚做的手动修改撤掉。我们的 `undo` 只认自己那一笔 |
 | **LTX Desktop**（Apache-2.0，和我们一样「生成加剪辑」） | [片段带可选的 `takeIndex`](https://github.com/Lightricks/LTX-Desktop/blob/3755938babe6c98ec6a5d175690f18d691acbe26/frontend/types/project-model.ts#L330)，[素材带 `takes[]`](https://github.com/Lightricks/LTX-Desktop/blob/3755938babe6c98ec6a5d175690f18d691acbe26/frontend/types/project-model.ts#L304-L305) | 无 | 无 | 照搬：[片段没写版本就跟素材的当前版本，写了就钉住](https://github.com/Lightricks/LTX-Desktop/blob/3755938babe6c98ec6a5d175690f18d691acbe26/frontend/views/editor/editor-selectors.ts#L461-L475)；[新生成的追加成一版并变成当前版](https://github.com/Lightricks/LTX-Desktop/blob/3755938babe6c98ec6a5d175690f18d691acbe26/frontend/contexts/ProjectContext.tsx#L210-L234) |
 | **OpenCut**（MIT） | [轨道是列表，图片和视频同在画面轨](https://github.com/OpenCut-app/OpenCut/blob/cf5e79e919144200294fb9fed22a222592a0aeea/apps/web/src/timeline/types.ts#L36-L41)，[主画面一条、叠加若干、声音若干](https://github.com/OpenCut-app/OpenCut/blob/cf5e79e919144200294fb9fed22a222592a0aeea/apps/web/src/timeline/types.ts#L76-L80) | 无 | 无 | 照搬：参数里不出现「图片轨」这种名字；目标形状按画面和声音分 |
 | **opentv**（Apache-2.0） | [`opentv_stitch_video`](https://github.com/nexu-io/opentv/blob/fd9b91ec1a261cdcba3cc747ee9d012fbe604864/server/mcp/tools.ts#L2714) 一串来源直接出片 | [带下一步的报错](https://github.com/nexu-io/opentv/blob/fd9b91ec1a261cdcba3cc747ee9d012fbe604864/server/mcp/tool-failure.ts#L93-L107) | [缺哪几个来源列出来](https://github.com/nexu-io/opentv/blob/fd9b91ec1a261cdcba3cc747ee9d012fbe604864/shared/stitch-sources.ts#L18-L42) | 照搬：一串按顺序的来源就是排片；有来源不能用就整批拒并逐个点名。不照搬：直出 MP4 就没法接着改 |
@@ -85,7 +85,7 @@
 | 看和听 | `preview_timeline` 看整片 | **剪不成**（黑屏、缺口自己发现不了） | T11、T14、T21、T23、T28 | 能 |
 | 改和退 | `undo` 的拒绝说人话 | 剪得差 | T26 | 能 |
 
-`remove`、`split`、`transition`、`clip-audio`、`clip-framing` 是现有的，参数不变，分别撑住 T04、T17、T07、T09、T10 和 T21。
+`remove`、`split`、`transition`、`clip-audio`、`clip-framing` 是现有的，参数不变，分别撑住 T04、口播整片题（切开长段删掉中间）、T07、T09、T10 和 T21。
 
 `validateOnly` 没有一道题只靠它才过。先带上（只占约 20 token），评测里有它没它各跑一轮，写对率没差别就删。
 
@@ -153,7 +153,7 @@ look_at_media {
 }
 ```
 
-- 不给 `assetIds` = 找素材；给了 = 看内容。一次最多一张拼图，每格写着素材编号和帧号。
+- 不给 `assetIds` = 找素材；给了 = 看内容。一次最多一张拼图，每格写着素材编号和帧号。拼图计入现有的旧图保留上限（`electron/agentLane/laneContextBudget.mts:139-153`），不会越看越占地方。
 - 返回：每条的镜头清单（`sourceId`、`sourceStartFrame`、`sourceEndFrame`，**同名字段，能原样填进 `place`**）、台词和起止帧、时长、画面大小、有没有声音、时间轴上已经用在哪。
 - **必须写清抽样**：抽了几帧、隔多久、覆盖到第几秒、切点有没有被截断。隔得稀就明说「中间可能漏，要看细就带上起止帧再看一次」。实测同一条素材 4 帧没看出问题、10 帧才看出来。
 - 模型不识图：不给图，照给切点、台词、时长，并说明「没有看画面，不要描述画面内容」。
@@ -168,7 +168,7 @@ look_at_media {
 preview_timeline { startFrame?: int, endFrame?: int }   // 都不写 = 整片
 ```
 
-返回一张联系表（每格写帧号和片段编号）加事实清单：黑屏、缺口、素材丢失、字幕出画或压到竖版平台按钮区、每条声音的实测响度和静音段。同样写清抽了几帧隔多久。**只报事实，不打分**：好不好看由模型看图、由创作者定。
+返回一张联系表（每格写帧号和片段编号）加事实清单：黑屏、缺口、素材丢失、字幕出画或压到竖版平台按钮区、每条声音的实测响度和静音段。同样写清抽了几帧隔多久。**只报事实，不打分**：好不好看由模型看图、由创作者定。压低音乐后报实测差了多少分贝，不报设定值（同行实测里设定压低 23 分贝，听到的只有约 5 分贝）。
 
 `read_timeline` 补一个字段 `aspectRatio`（今天读不到画幅，模型没法知道现在是横是竖）；每段补 `shotLabel` 和用的版本。画面抽帧怎么渲染、怎么和导出一致，归看成片那条线，这里只定参数和返回什么。
 
@@ -462,7 +462,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 - [x] 新增功能 / 性能
 
 **★0 先查别人**：见 §1。做得最好、证据最硬的是 Palmier Pro：真发版的剪辑软件，Agent 和人共用同一个内核和同一份撤销，报错和回执都带数字。它改了我们四处：换素材只留两个参数、轨道可以不填、回执和读同形、改画幅进同一份撤销；确认了一处不照搬（无参数撤销）。
-出口：[Palmier Pro 换素材的报错](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L305-L307) · 拒绝时同时给两条能照做的路 · 改变了我们 `replace` 太短、声音位置被占、撤销被压住这三处的回话
+出口：[Palmier Pro 轨道没写全时的报错](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L305-L307) · 拒绝时同时给两条能照做的路 · 改变了我们 `replace` 太短、声音位置被占、撤销被压住这三处的回话
 
 **★1 用户怎么用**：当我手上有生成好的镜头和自己的素材，我想一句话让它变成能播的片子，再一句一句改，以便不用自己拖时间轴。
 - 真实任务：①六个镜头按分镜排成 30 秒并配旁白；②第三镜换成另一版，不满意退回；③同一条片子再出一条竖版。
@@ -577,7 +577,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | `move` | T03：顺序没变 | 同一题 | 新增：两个位置都写必须拒 |
 | `trim` 加合拢 | T27：总长没到 15 秒 | T02：合法裁剪被拒 | 新增：停在边界时回执必须写明实际帧数 |
 | `text` | T08 | T08 | 新增：空 `edit` 必须拒 |
-| `remove`、`split`、`transition`、`clip-audio`、`clip-framing` | T04、T17、T07、T09、T21 | 同题 | 现有内核测试 |
+| `remove`、`split`、`transition`、`clip-audio`、`clip-framing` | T04、口播整片题、T07、T09、T21 | 同题 | 现有内核测试 |
 | `validateOnly` | 新增：试跑返回的起止帧和真做完一致 | 同左 | 新增：试跑后时间轴版本不许变 |
 | `look_at_media` | T13b：看不到画面就挑不对 | T17 | 新增：抽样稀疏时必须写明 |
 | `preview_timeline` | T23：坏镜没被发现 | T11 | 新增：检查没跑成时不许报「没有黑屏」 |
