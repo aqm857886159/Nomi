@@ -183,10 +183,6 @@ function problemDetailLines(t: Translate, problem: GenerationProblem): string[] 
 }
 
 const CAPABILITY_FAILURE_COPY = {
-  surface_authority_denied: {
-    summaryKey: 'agentPanelV4.capErrSurfaceAuthoritySummary',
-    hintKey: 'agentPanelV4.capErrSurfaceAuthorityHint',
-  },
   document_position_unavailable: {
     summaryKey: 'agentPanelV4.capErrDocumentPositionSummary',
     hintKey: 'agentPanelV4.capErrDocumentPositionHint',

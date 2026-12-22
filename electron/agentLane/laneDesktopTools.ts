@@ -261,7 +261,8 @@ export function createDesktopLaneTools(input: {
       prepare: async (call, signal) => { await toolLifecycle.prepare(call, signal); await extended.toolLifecycle.prepare(call, signal) },
       approved: async (call, record, host) => { await toolLifecycle.approved(call, record, host); await extended.toolLifecycle.approved(call, record, host) },
       settled: (call) => { toolLifecycle.settled(call); extended.toolLifecycle.settled(call) },
-    } satisfies NonNullable<OpenLaneOptions['toolLifecycle']>,
+      nothingToRevoke: (toolCallId) => extended.toolLifecycle.nothingToRevoke(toolCallId),
+    } satisfies Required<NonNullable<OpenLaneOptions['toolLifecycle']>>,
     dispose: () => {
       extended.dispose(); generation?.dispose()
       for (const port of [canvasRead, documentRead, documentWrite, canvasWrite, timelineRead, timelineWrite, phase4, transcriptRead, librarySearch, skillWrite]) port.dispose()

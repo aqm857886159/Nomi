@@ -282,7 +282,6 @@ try {
   const nodesBeforeProbes = (await readProject(win, projectId)).payload.generationCanvas.nodes
   const denials = []
   for (const probe of [
-    { name: 'delete_from_canvas', args: { nodeIds: [fixtureNodeId], reason: 'creation surface authority probe' } },
     { name: 'bash', args: { command: 'printf executed > b1c-shell-must-not-run.txt' } },
   ]) {
     const id = `resident-creation-denied-${probe.name}`
@@ -310,7 +309,6 @@ try {
     denials.push({ tool: probe.name, wire: wireResult, result })
     walk.report.executionDenials = denials
     expect(result.isError, `${probe.name} must be refused by execution authority`).toBe(true)
-    if (probe.name === 'delete_from_canvas') expect(laneMessageText(result)).toContain('surface_authority_denied: This action requires the canvas surface.')
     if (probe.name === 'bash') expect(laneMessageText(result)).toContain('Request coding before accessing project files.')
     await expectAbsent(win.locator(`${CREATION_PANEL} ${APPROVAL_CARD}`), {
       provenBy: creationProof, message: 'Unauthorized tools must be refused before requesting user approval',

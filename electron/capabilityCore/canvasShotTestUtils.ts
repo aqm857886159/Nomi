@@ -16,6 +16,7 @@ import { createProductionRunRepository } from "../productionRun/productionRunRep
 import { createProductionRunService } from "../productionRun/productionRunService";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
 import type { CanvasShotSettledNotice } from "../shared/canvas/canvasShotSettled";
+import type { CanvasShotsWithdrawnNotice } from "../shared/contracts/canvasHandOver";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
 
 export const CANVAS_TEST_PROJECT = "project-1";
@@ -82,6 +83,7 @@ export function setupCanvasShots(options: {
   const observed: Array<[string, string]> = [];
   const previewCalls: string[] = [];
   const settled: CanvasShotSettledNotice[] = [];
+  const withdrawnNotices: CanvasShotsWithdrawnNotice[] = [];
   const runs = createCanvasShotRuns({
     service,
     readProject: options.readProject ?? (() => ({ id: CANVAS_TEST_PROJECT, immutableProjectUuid: "uuid-1", projectGeneration: 1, revision: 3 }) as unknown as WorkspaceProjectRecordV2),
@@ -98,6 +100,7 @@ export function setupCanvasShots(options: {
     quote: () => ({ known: false }),
     observe: (submission, projectId, runId) => { observed.push([projectId, runId]); options.observe?.(submission, projectId, runId); },
     notifySettled: async (notice) => { settled.push(notice); await options.notifySettled?.(notice); },
+    notifyWithdrawn: async (notice) => { withdrawnNotices.push(notice); },
     ...(options.now ? { now: options.now } : {}),
   });
   followRunChange = runs.followRunChange;
@@ -120,5 +123,5 @@ export function setupCanvasShots(options: {
     if (decision.action !== "ask") throw new Error(`expected an ask decision, got ${decision.action}`);
     return decision.decisionId;
   };
-  return { root, repository, service, runs, vendor, observed, settled, previewCalls, submit, consent, withdraw, receipts, gesture, senderId, resendDecisionFor };
+  return { root, repository, service, runs, vendor, observed, settled, withdrawnNotices, previewCalls, submit, consent, withdraw, receipts, gesture, senderId, resendDecisionFor };
 }
