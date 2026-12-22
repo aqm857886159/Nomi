@@ -9,7 +9,6 @@
 // 外壳底色（--nomi-chrome）包住顶栏、左栏和工作面四周，层次靠底色、不靠分割线。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useShallow } from 'zustand/react/shallow'
 import { IconArrowLeft, IconBrowser, IconChevronDown, IconChevronRight, IconLayoutSidebarLeftExpand, IconSettings } from '@tabler/icons-react'
 import {
   ICON_TIERS,
@@ -17,7 +16,6 @@ import {
   NomiLogoMark,
   NomiStepper,
   TooltipProvider,
-  WorkbenchButton,
   WorkbenchMenu,
   type WorkbenchMenuNode,
 } from '../../../design'

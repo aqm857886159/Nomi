@@ -2,8 +2,8 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
-import { IconChevronDown, IconDownload, IconExternalLink, IconLoader2 } from '@tabler/icons-react'
-import { AnchoredPopover, WorkbenchButton, WorkbenchMenu } from '../../../design'
+import { IconChevronDown, IconDownload, IconExternalLink } from '@tabler/icons-react'
+import { AnchoredPopover, NomiLoadingMark, WorkbenchButton, WorkbenchMenu } from '../../../design'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
@@ -86,7 +86,7 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
             disabled={disabled}
             onClick={onMainClick}
           >
-            {exportBusy || sending ? <IconLoader2 className="shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <IconDownload />}
+            {exportBusy || sending ? <NomiLoadingMark size={14} className="shrink-0" /> : <IconDownload />}
             <span className={cn('whitespace-nowrap', compact && 'hidden')}>{text}</span>
           </WorkbenchButton>
         </span>

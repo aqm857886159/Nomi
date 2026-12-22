@@ -203,7 +203,7 @@ export const A = ({ n }) => <>
 // 「退回时要红」：拿 F1 现役文件真身做变异——把图标尺寸塞回按钮里，门岗必须当场认出来。
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const F1_BUTTON_HOSTS = [
-  { file: 'src/ui/app-shell/shell/ShellTopBar.tsx', from: '<IconDownload />', to: '<IconDownload size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />' },
+  { file: 'src/ui/app-shell/shell/ShellExportButton.tsx', from: '<IconDownload />', to: '<IconDownload size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} />' },
   { file: 'src/workbench/taskCenter/TaskCenterButton.tsx', from: '<IconListCheck aria-hidden="true" />', to: '<IconListCheck size={18} stroke={1.8} aria-hidden="true" />' },
   { file: 'src/workbench/preview/EditingLayoutMenu.tsx', from: '<IconLayoutDashboard />', to: '<span className="[&>svg]:size-[18px]"><IconLayoutDashboard /></span>' },
   { file: 'src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx', from: 'icon={<IconRefresh />}', to: 'icon={<IconRefresh size={14} stroke={2} />}' },

@@ -252,7 +252,7 @@ try {
         title: el.closest('span[title]')?.getAttribute('title') ?? null,
         label: el.getAttribute('aria-label'),
         text: el.textContent?.trim() ?? '',
-        hasSpinMark: Boolean(el.querySelector('svg.animate-spin')) && el.dataset.exportBusy === 'true',
+        hasSpinMark: Boolean(el.querySelector('.nomi-loading-mark.animate-spin')) && el.dataset.exportBusy === 'true',
         progressNow: bar?.getAttribute('aria-valuenow') ?? null,
         progressText: bar?.getAttribute('aria-valuetext') ?? null,
         stageText: document.querySelector('.workbench-preview-player__export-progress span')?.textContent?.trim() ?? null,
@@ -283,7 +283,7 @@ try {
     disabled: el.disabled === true,
     label: el.getAttribute('aria-label'),
     text: el.textContent?.trim(),
-    hasSpinMark: Boolean(el.querySelector('svg.animate-spin')),
+    hasSpinMark: Boolean(el.querySelector('.nomi-loading-mark.animate-spin')),
   }))
   await win.screenshot({ path: path.join(shotsDir, '02-busy-cancellable.png') })
 
