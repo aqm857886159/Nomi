@@ -18,6 +18,7 @@ import {
   draftNameFor,
   findJianying,
   JianyingDiskFullError,
+  pathExists,
   publishDraft,
   type CompileRunner,
 } from "./jianyingDraft";
@@ -59,7 +60,7 @@ export async function sendToJianying(
   const { signal } = controller;
   let staging: string | null = null;
   try {
-    const home = findJianying();
+    const home = await findJianying();
     if (!home) return { ok: false, code: "not_installed" };
 
     const raw = request.manifest as RawManifest;
@@ -67,7 +68,7 @@ export async function sendToJianying(
     const missing = new Set<string>();
     for (const [assetId, asset] of Object.entries(raw.assets)) {
       const absolutePath = absolutePathFromLocalAssetUrlAnyProject(asset.url);
-      if (!absolutePath || !fs.existsSync(absolutePath)) missing.add(assetId);
+      if (!absolutePath || !(await pathExists(absolutePath))) missing.add(assetId);
       else assets[assetId] = { id: assetId, kind: asset.kind, absolutePath };
     }
     if (missing.size > 0) return { ok: false, code: "asset_missing", clipIds: clipIdsUsing(raw, missing) };
@@ -86,9 +87,9 @@ export async function sendToJianying(
       }
     }
 
-    staging = createStaging(home.draftsDir);
-    assertDiskSpace(Object.values(assets).map((asset) => asset.absolutePath), staging);
-    const name = draftNameFor(request.title, deps.now ?? new Date(), home.draftsDir);
+    staging = await createStaging(home.draftsDir);
+    await assertDiskSpace(Object.values(assets).map((asset) => asset.absolutePath), staging);
+    const name = await draftNameFor(request.title, deps.now ?? new Date(), home.draftsDir);
     const blackImagePath = path.join(staging, "nomi-black.png");
     await writeBlackImage(blackImagePath, manifest.profile.width, manifest.profile.height, signal);
     const { spec, differences } = buildJianyingSpec({ name, manifest, sources, textLayers: request.textLayers, blackImagePath });
@@ -100,7 +101,7 @@ export async function sendToJianying(
     logError("export", "jianying_send_failed", error, { projectId: request.projectId });
     return { ok: false, code: "failed", detail: error instanceof Error ? error.message.slice(0, 300) : String(error) };
   } finally {
-    if (staging) fs.rmSync(staging, { recursive: true, force: true });
+    if (staging) await fs.promises.rm(staging, { recursive: true, force: true });
     if (running === controller) running = null;
   }
 }

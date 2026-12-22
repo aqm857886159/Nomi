@@ -136,7 +136,7 @@ export function registerExportJobIpc(deps: ExportJobIpcDeps): () => void {
   ipcMain.handle("nomi:exports:open-jianying", async (event) => {
     assertTrustedSender(event);
     const { findJianying } = await import("./jianying/jianyingDraft");
-    const appPath = findJianying()?.appPath;
+    const appPath = (await findJianying())?.appPath;
     if (appPath) await shell.openPath(appPath);
   });
   return () => {

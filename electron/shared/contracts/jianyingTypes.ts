@@ -1,4 +1,7 @@
 // 「去剪映接着改」两端共用的请求与结果。渲染层只发成片清单和字幕，主进程只回结构化结果，文案在界面层。
+import type { JianyingFailureCode } from "../observability/errorTaxonomy";
+
+export type { JianyingFailureCode };
 
 /** 字幕的原文、样式和框。框来自画成片 PNG 用的同一个 `resolveTextBox`；成片清单里没有这些，随本请求单独传。 */
 export type JianyingTextLayer = {
@@ -31,15 +34,6 @@ export type JianyingDifferenceCode =
   | "imageLayer";
 
 export type JianyingDifference = { code: JianyingDifferenceCode; clipIds: string[] };
-
-export type JianyingFailureCode =
-  | "not_installed"
-  | "busy"
-  | "asset_missing"
-  | "asset_unreadable"
-  | "disk_full"
-  | "cancelled"
-  | "failed";
 
 export type JianyingSendResult =
   | { ok: true; draftName: string; differences: JianyingDifference[] }

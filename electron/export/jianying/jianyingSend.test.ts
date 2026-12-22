@@ -54,10 +54,10 @@ beforeEach(() => {
   draftsDir = path.join(fs.mkdtempSync(path.join(root, "home ")), "com.lveditor.draft");
   fs.mkdirSync(path.join(draftsDir, "别人的草稿"), { recursive: true });
   fs.writeFileSync(path.join(draftsDir, "root_meta_info.json"), "{\"keep\":true}");
-  process.env.NOMI_JIANYING_DRAFTS_DIR = draftsDir;
+  vi.stubEnv("NOMI_JIANYING_DRAFTS_DIR", draftsDir);
 });
 afterEach(() => {
-  delete process.env.NOMI_JIANYING_DRAFTS_DIR;
+  vi.unstubAllEnvs();
 });
 afterAll(() => {
   fs.rmSync(root, { recursive: true, force: true });
@@ -231,10 +231,10 @@ describe("sendToJianying", () => {
   }, 60_000);
 
   it("says so when Jianying is not there", async () => {
-    process.env.NOMI_JIANYING_DRAFTS_DIR = path.join(root, "nowhere");
+    vi.stubEnv("NOMI_JIANYING_DRAFTS_DIR", path.join(root, "nowhere"));
     expect(await sendToJianying(request(), { compile })).toEqual({ ok: false, code: "not_installed" });
-    expect(findJianying({}, path.join(root, "empty-home"), "darwin")).toBeNull();
-    expect(findJianying({}, os.homedir(), "win32")).toBeNull();
+    expect(await findJianying({}, path.join(root, "empty-home"), "darwin")).toBeNull();
+    expect(await findJianying({}, os.homedir(), "win32")).toBeNull();
   });
 });
 
@@ -277,18 +277,18 @@ describe.skipIf(!process.env.NOMI_PERF)("performance: 30 segments over 20 files,
 });
 
 describe("draft safety checks", () => {
-  it("rejects a draft that still points at the staging folder or outside itself", () => {
+  it("rejects a draft that still points at the staging folder or outside itself", async () => {
     const staged = fs.mkdtempSync(path.join(root, "staged-"));
     const final = path.join(draftsDir, "x");
     const write = (target: string): void =>
       fs.writeFileSync(path.join(staged, "draft_info.json"), JSON.stringify({ materials: { videos: [{ path: target }] } }));
     write(path.join(staged, "assets/a.mp4"));
-    expect(() => assertPublishable(staged, staged, final)).toThrow(/staging/);
+    await expect(assertPublishable(staged, staged, final)).rejects.toThrow(/staging/);
     write("/elsewhere/a.mp4");
-    expect(() => assertPublishable(staged, path.join(root, "unused-staging"), final)).toThrow(/outside/);
+    await expect(assertPublishable(staged, path.join(root, "unused-staging"), final)).rejects.toThrow(/outside/);
   });
 
-  it("keeps folder names free of separators and colons", () => {
-    expect(draftNameFor("../a:b\\c", NOW, draftsDir)).toBe("a b c 12-23 1405");
+  it("keeps folder names free of separators and colons", async () => {
+    expect(await draftNameFor("../a:b\\c", NOW, draftsDir)).toBe("a b c 12-23 1405");
   });
 });

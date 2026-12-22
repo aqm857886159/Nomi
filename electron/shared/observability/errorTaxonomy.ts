@@ -44,6 +44,7 @@ export type {
   TikhubErrorKind,
   ProjectTrashFailureReason,
   GenerationProblemCode,
+  JianyingFailureCode,
   AdmissionRejectionCode,
   ToolHintCode,
   PublicToolCode,

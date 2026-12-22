@@ -186,7 +186,7 @@ export const enTimelinePreview = {
       busy: 'The previous one is still being sent. Try again when it finishes.',
       asset_missing: 'Media file is missing: {{shots}}. Replace or remove it, then try again.',
       asset_unreadable: 'Media file can’t be read: {{shots}}. Replace it, then try again.',
-      disk_full: 'Not enough disk space: about {{mb}} MB short. Free some up, then try again.',
+      disk_full: 'Not enough disk space: about {{mb}} MB short. Clear some space, then try again.',
       failed: 'Couldn’t send to Jianying. Nothing was added there. Try again.',
     },
   },

@@ -7,6 +7,7 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
+import { declareStoreLifetime } from '../../project/storeLifetime'
 import { selectCompositionAspectRatio, selectCompositionQuality, selectCompositionResolution } from '../../timeline/composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { createTimelineRenderPlan } from '../exportApi'
@@ -19,6 +20,11 @@ type JianyingHandoffState = {
 }
 
 export const useJianyingHandoff = create<JianyingHandoffState>(() => ({ sending: false, result: null }))
+
+declareStoreLifetime({
+  store: 'useJianyingHandoff',
+  fields: { sending: 'process', result: 'window' },
+})
 
 export function dismissJianyingReceipt(): void {
   useJianyingHandoff.setState({ result: null })
