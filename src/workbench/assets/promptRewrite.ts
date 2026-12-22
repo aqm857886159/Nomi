@@ -37,7 +37,7 @@ export function preparePromptRewrite(original: string, idea: string, intent: Pro
     : buildOptimizePrompt(guarded.text, idea, intent === 'video', guarded.mentions.length > 0)
   return {
     prompt,
-    read(raw: string) {
+    read(raw: string): { text: string } | { error: string } {
       const output = translating ? cleanTranslationOutput(raw) : cleanRewriteOutput(raw, guarded.text)
       const restored = restoreMentions(output, guarded.mentions)
       // Translation can move a reference. Inline review keeps the real chips fixed between the compared text runs.

@@ -1,10 +1,11 @@
 import React from 'react'
-import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/react'
+import { flip, offset, shift, useFloating } from '@floating-ui/react'
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import { IconBooks, IconFileText, IconLanguage } from '@tabler/icons-react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { useTranslation } from 'react-i18next'
-import { BodyPortal, ICON_TIERS, useFloatingOutsideDismiss } from '../../design'
+import { trackAnchoredPopover } from '../../design/AnchoredPopover'
+import { BodyPortal, WorkbenchButton, ICON_TIERS, useFloatingOutsideDismiss } from '../../design'
 import { cn } from '../../utils/cn'
 import { SkillMedia } from '../skillLibrary/SkillMedia'
 import { MentionContent, MentionUpload, type MentionSuggestionItem } from './AssetMentionSuggestionList'
@@ -114,17 +115,17 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
         className={top === undefined ? undefined : 'absolute left-0 top-0 w-full'}
         style={top === undefined ? undefined : { transform: `translateY(${top}px)` }}>
         {sectionStart(index) && <div className="px-1.5 pb-0.5 pt-1.5 text-micro leading-[14px] text-nomi-ink-40">{row.section}</div>}
-        <button type="button" role="option" id={id + '-' + index} tabIndex={-1}
+        <WorkbenchButton size="sm" role="option" id={id + '-' + index} tabIndex={-1}
           data-board={row.id === 'assist' ? 'slash.canvas.tool-assist' : undefined}
           data-v4-command={agent ? row.id : undefined} data-mention-item={row.mention?.key}
           data-mention-group={row.mention?.group} data-mention-kind={row.mention ? row.mention.kind ?? 'image' : undefined}
           aria-posinset={index + 1} aria-setsize={rows.length} aria-label={row.name} aria-selected={selected === row} aria-disabled={Boolean(row.disabledReason)}
           disabled={Boolean(row.disabledReason)} title={[row.name, row.disabledReason || row.desc].filter(Boolean).join('\n')}
           onMouseMove={() => setHighlight(row.id)} onClick={() => onSelect(row)}
-          className={cn('flex w-full cursor-pointer items-center gap-2 rounded-nomi-sm border-0 px-1.5 py-1 text-left disabled:cursor-default',
-            selected === row ? 'bg-nomi-accent-soft' : 'bg-transparent enabled:hover:bg-nomi-ink-05')}>
+          className={cn('flex h-auto w-full justify-start whitespace-normal font-normal disabled:opacity-100 cursor-pointer items-center gap-2 rounded-nomi-sm border-0 px-1.5 py-1 text-left disabled:cursor-default',
+            selected === row ? 'bg-nomi-accent-soft hover:bg-nomi-accent-soft' : 'bg-transparent hover:bg-transparent enabled:hover:bg-nomi-ink-05')}>
           {row.mention ? <MentionContent item={row.mention} /> : <SlashContent row={row} assistIcon={assistIcon} />}
-        </button>
+        </WorkbenchButton>
       </div>
     )
   }
@@ -145,9 +146,9 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
         </div>}
       </div>
       {upload && <MentionUpload upload={upload} />}
-      {agent && <button type="button" data-board="slash.agent.footer" data-v4-skill-footer="true" tabIndex={-1}
-        className="mt-1 flex shrink-0 items-center gap-1.5 border-t border-nomi-line px-2 py-1.5 text-caption text-nomi-ink-60 hover:text-nomi-accent"
-        onClick={onManage}><IconBooks {...ICON_TIERS.tool} />{t('agentPanelV4.goToSkillLibrary')}</button>}
+      {agent && <WorkbenchButton size="sm" data-board="slash.agent.footer" data-v4-skill-footer="true" tabIndex={-1}
+        className="mt-1 flex h-auto justify-start border-0 bg-transparent font-normal shrink-0 items-center gap-1.5 border-t border-nomi-line px-2 py-1.5 text-caption text-nomi-ink-60 hover:text-nomi-accent"
+        onClick={onManage}><IconBooks {...ICON_TIERS.tool} />{t('agentPanelV4.goToSkillLibrary')}</WorkbenchButton>}
     </div>
   )
 })
@@ -205,7 +206,7 @@ function FloatingList({ editor, listRef, match, mentionSearch, mentionUpload, on
   }), [editor, range.to])
   const { refs, floatingStyles } = useFloating({
     placement: slashMenu?.host === 'agent' ? 'top-start' : 'bottom-start',
-    strategy: 'fixed', whileElementsMounted: autoUpdate,
+    strategy: 'fixed', whileElementsMounted: trackAnchoredPopover,
     middleware: [offset(4), flip({ padding: 16 }), shift({ padding: 16 })],
   })
   const { setPositionReference } = refs

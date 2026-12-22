@@ -9527,6 +9527,7 @@
       "paths": [
         "src/siteDemo/kit/demoTrack.ts",
         "src/siteDemo/kit/player.tsx",
+        "src/siteDemo/kit/desktopOnly.ts",
         "src/siteDemo/kit/memoryStorage.ts",
         "src/siteDemo/siteDemo.tsx"
       ],

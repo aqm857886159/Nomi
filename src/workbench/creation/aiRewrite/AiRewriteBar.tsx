@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/react'
 import { IconArrowUp, IconBooks, IconChevronDown, IconRefresh } from '@tabler/icons-react'
-import { WorkbenchIconButton } from '../../../design/actions'
+import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { NomiLoadingMark, NomiLogoMark } from '../../../design/identity'
 import { cn } from '../../../utils/cn'
 import { listWorkbenchSkills, type SkillListItemDto } from '../../api/skillApi'
@@ -229,7 +229,7 @@ export function AiRewriteBar({ editor, rewrite, hasTextModel }: {
       {missingModel ? (
         <div role="alert" data-board="assist.no-text-model" className="flex items-center gap-2 px-2.5 text-caption text-workbench-muted">
           <span>{t('creationAi.rewrite.noTextModel')}</span>
-          <button type="button" className="shrink-0 text-workbench-accent" onClick={() => openModelSettingsHome()}>{t('creationAi.noTextModel.settings')}</button>
+          <WorkbenchButton size="sm" className="h-auto shrink-0 border-0 bg-transparent px-0 text-workbench-accent" onClick={() => openModelSettingsHome()}>{t('creationAi.noTextModel.settings')}</WorkbenchButton>
         </div>
       ) : status === 'stale' ? (
         <div role="status" data-board="assist.stale" className="px-2.5 text-caption text-workbench-danger-ink">{t('generationCommon.optimizer.stale')}</div>

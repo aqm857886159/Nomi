@@ -199,6 +199,8 @@ export function AgentPanelV4Composer({
   } : undefined
   const editorRef = React.useRef<Editor | null>(null)
   const [editorElement, setEditorElement] = React.useState<HTMLElement | null>(null)
+  const editable = !draftReadOnly && draft !== EMPTY_DRAFT
+  const skillDisabledReason = !slashMenu || !editable ? t('agentPanelV4.skillUnavailable') : !editorElement ? t('common.loading') : undefined
   const [measuredRows, setMeasuredRows] = React.useState(hardRows)
   const handleEditorReady = React.useCallback((editor: Editor) => {
     editorRef.current = editor
@@ -268,7 +270,7 @@ export function AgentPanelV4Composer({
       ) : null}
       <ReferenceNamesContext.Provider value={referenceNames}>
       <PromptEditor
-        owner={draft} editable={!draftReadOnly && draft !== EMPTY_DRAFT}
+        owner={draft} editable={editable}
         onReady={handleEditorReady} slashMenu={slashMenu}
         inputAttributes={COMPOSER_INPUT_ATTRIBUTES}
         mentionReferences={mentionReferences} mentionSearch={mentionSearch} onMentionSelect={onMentionSelect}
@@ -326,8 +328,9 @@ export function AgentPanelV4Composer({
         <TooltipProvider delayDuration={250} disableHoverableContent>
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="inline-flex shrink-0">
+              <span title={skillDisabledReason} className="inline-flex shrink-0" style={skillDisabledReason ? { display: 'contents' } : undefined}>
                 <V4Row as="button"
+                  disabled={Boolean(skillDisabledReason)}
                   type="button"
                   onMouseDown={event => event.preventDefault()}
                   onClick={() => { if (editorRef.current && slashMenu) insertSlash(editorRef.current) }}
@@ -346,7 +349,7 @@ export function AgentPanelV4Composer({
                 </V4Row>
               </span>
             </TooltipTrigger>
-            <TooltipContent side="top" data-v4-skill-hint>{t('agentPanelV4.skill')}</TooltipContent>
+            <TooltipContent side="top" data-v4-skill-hint>{skillDisabledReason ?? t('agentPanelV4.skill')}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
 

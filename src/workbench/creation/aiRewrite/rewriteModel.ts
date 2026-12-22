@@ -68,7 +68,7 @@ export async function runRewriteModel(input: {
   }
   if (input.signal.aborted || !isProjectExecutionContextCurrent(project)) return { ok: false, aborted: true }
   const output = prepared?.read(streamed)
-  if (output?.error) return failure(output.error)
+  if (output && 'error' in output) return failure(output.error)
   const text = output ? output.text : cleanRewriteOutput(streamed, input.original)
   if (!text) return failure(i18n.t('creationAi.rewrite.emptyResult'))
   if (text === input.original) return failure(i18n.t('creationAi.rewrite.unchanged'), 'unchanged')

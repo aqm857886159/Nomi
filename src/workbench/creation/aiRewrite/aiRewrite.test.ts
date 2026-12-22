@@ -773,6 +773,9 @@ describe('PromptAssistInline · canvas through the shared rewrite controller', (
     }
     if (mode === 'discard' || mode === 'cancel running') expect(controller.session()).toBeNull()
     else expect(controller.session()?.status).toBe('failed')
+    if (mode === 'lost mention' || mode === 'extra mention') {
+      expect(controller.session()?.failure).toBe(i18n.t('generationCommon.optimizer.mismatch'))
+    }
     controller.accept()
     expect(host.state.doc.toJSON()).toEqual(before)
   })

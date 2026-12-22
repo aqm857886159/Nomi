@@ -4,8 +4,6 @@ import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import { canvasSlashRows } from '../../assets/promptSlashRows'
 import type { PromptSlashSource } from '../../assets/promptSuggestionMenu'
 import { useAiRewrite, type AiRewrite } from '../../creation/aiRewrite/aiRewriteBinding'
-import { rewriteDocumentIdentity, setRewriteDocumentIdentityTransaction } from '../../creation/aiRewrite/rewriteSession'
-import { useOpenProjectId } from '../../project/useOpenProjectId'
 import { PromptAssistIcon } from './NodePromptOptimizer'
 
 export function canvasSlashMenu({ items, hasTextModel, rewrite, isVideo, getDraft, onPrompt }: {
@@ -28,13 +26,6 @@ export function canvasSlashMenu({ items, hasTextModel, rewrite, isVideo, getDraf
   }
 }
 
-/** The same editor can be reused for another node with identical text. Invalidate by project and node. */
 export function useNodePromptRewrite(editor: Editor | null, nodeId: string, enabled: boolean): AiRewrite {
-  const projectId = useOpenProjectId()
-  const identity = enabled ? rewriteDocumentIdentity(projectId, nodeId) : null
-  React.useLayoutEffect(() => {
-    if (!editor || editor.isDestroyed) return
-    editor.view.dispatch(setRewriteDocumentIdentityTransaction(editor.state, identity))
-  }, [editor, identity])
-  return useAiRewrite(enabled ? editor : null)
+  return useAiRewrite(editor, enabled ? nodeId : null)
 }

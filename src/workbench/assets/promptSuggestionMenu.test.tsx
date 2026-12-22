@@ -3,7 +3,7 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/react'
-import { desktopOnlyAction } from '../../siteDemo/kit/player'
+import { desktopOnlyAction } from '../../siteDemo/kit/desktopOnly'
 import i18n from '../../i18n'
 import PromptEditor, { type PromptEditorProps } from './PromptEditor'
 import { useAgentSlashMenu } from '../ai/resident/agentSlashMenu'
@@ -101,6 +101,15 @@ async function mount(canvas = false) {
 }
 
 describe('PromptSlashMenu on live editors', () => {
+  it('explains why a composer without a menu binding cannot insert a slash', async () => {
+    await act(async () => {
+      root.render(<TooltipProvider><AgentPanelV4Composer onSubmit={submit} /></TooltipProvider>)
+    })
+    const trigger = document.querySelector<HTMLButtonElement>('[data-v4-control=skill]')!
+    expect(trigger.disabled).toBe(true)
+    expect(trigger.parentElement?.title).toBeTruthy()
+  })
+
   it('keeps the canvas editor, caret and undo history across readOnly changes', async () => {
     const node = { id: 'shot', kind: 'image' as const, title: 'shot', position: { x: 0, y: 0 }, prompt: draft }
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [node], edges: [], groups: [], selectedNodeIds: [node.id] })
