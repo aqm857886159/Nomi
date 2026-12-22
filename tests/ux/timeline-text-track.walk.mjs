@@ -1,29 +1,19 @@
-import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // 字幕轨的真鼠标走查：在预览页的时间轴上拖一条字幕、拉它的边、拉过头、压到另一条、右键对齐到镜头、删掉，
 // 每一步看三件事：落在哪、另一条字幕动没动、按一次撤销回不回得去。最后关掉项目重开，字幕还在原位。
 // 为什么有它：在它之前没有一条走查碰过字幕轨，拉长压住下一条、右键对齐撤销不了都是用户那边才看得到的。
 // 零模型额度：隔离临时资料，仓库里的测试图片，屏外窗口。
 // 用法：pnpm run build && node tests/ux/timeline-text-track.walk.mjs [--out <截图目录>]
 //   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark
-import fs from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
-import { launchNomiApp } from './_launchApp.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { walkEvidenceDir } from './_walkEvidence.mjs'
-import { buildWorld } from './_world.mjs'
+import { assetUrl, LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
-const LOCALE = process.env.NOMI_WALK_LOCALE ?? 'zh-CN'
-const SCHEME = process.env.NOMI_WALK_SCHEME ?? 'light'
-const SHOT_DIR = walkEvidenceDir()
 const PROJECT_ID = 'timeline-text-track'
 const SHOT_FRAMES = 150
 const START = { t1: [20, 70], t2: [110, 170] }
 
-const url = `nomi-local://asset/${PROJECT_ID}/assets/generated/fixture.png`
+const url = assetUrl(PROJECT_ID, 'hires-detail-1024x1792.png')
 const shot = (index) => ({
   id: `shot-${index}`, type: 'image', sourceNodeId: `node-${index}`, label: `S${index}`, url,
   startFrame: (index - 1) * SHOT_FRAMES, endFrame: index * SHOT_FRAMES, frameCount: SHOT_FRAMES, offsetStartFrame: 0, offsetEndFrame: 0,
@@ -38,34 +28,8 @@ const timeline = {
   ],
 }
 
-const world = buildWorld({
-  rootDir: makeTempDir('nomi-text-track-'),
-  projects: [{
-    id: PROJECT_ID, name: PROJECT_ID,
-    payload: { timeline, generationCanvas: { nodes: [], edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } } },
-  }],
-})
-const generatedDir = path.join(world.projects[0].lastKnownRootPath ?? world.projects[0].rootPath, 'assets', 'generated')
-fs.mkdirSync(generatedDir, { recursive: true })
-fs.copyFileSync(path.join(repoRoot, 'tests/ux/fixtures/hires-detail-1024x1792.png'), path.join(generatedDir, 'fixture.png'))
-
-const open = async () => {
-  const { app, win } = await launchNomiApp({
-    name: PROJECT_ID, world, settleMs: 1200, args: ['--disable-gpu'], viewportSize: { width: 1280, height: 933 },
-    mainRequire: [path.join(repoRoot, 'tests/ux/_quietWalk.cjs')],
-    initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi-color-scheme': SCHEME, 'nomi:locale:v1': LOCALE },
-  })
-  win.setDefaultTimeout(stationTimeout({ operations: 1 }))
-  const card = win.locator('[data-project-card]', { hasText: PROJECT_ID }).first()
-  await card.waitFor({ state: 'visible' })
-  await card.dblclick()
-  await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]').first(), '进入预览')
-  const panel = win.locator('[data-shortcut-surface="timeline"]:visible').first()
-  // 这个窗口高度下字幕轨在面板下沿只露一条边，和用户一样先滚过去。
-  await panel.locator('[data-text-clip-id="t1"]').scrollIntoViewIfNeeded()
-  await win.waitForTimeout(600)
-  return { app, win, panel }
-}
+const project = timelineProject(PROJECT_ID, timeline, ['hires-detail-1024x1792.png'])
+const open = () => project.open('[data-text-clip-id="t1"]')
 
 let session = await open()
 const captionAt = (id) => session.panel.locator(`[data-text-clip-id="${id}"]`)
@@ -94,7 +58,7 @@ async function check(message, want) {
   passed += 1
   console.log(`  ✓ ${message}`)
 }
-const snap = (name) => screenshotSettled(session.win, { path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-${name}.png`) })
+const snap = (name) => snapTo(session.win, name)
 
 /** 从字幕的某处按下，逐步拖 frames 帧；back 给了就先拖过头再拖回来；release=false 时停在按住。 */
 async function drag(id, at, deltaFrames, { back = 0, release = true } = {}) {
@@ -160,11 +124,7 @@ try {
 
   await drag('t1', 'body', 20)
   await check('最后一次改动：t1 到 40–90', { t1: [40, 90], t2: START.t2 })
-  const projectFile = path.join(world.projects[0].lastKnownRootPath ?? world.projects[0].rootPath, '.nomi', 'project.json')
-  await expect.poll(() => {
-    const saved = JSON.parse(fs.readFileSync(projectFile, 'utf8'))
-    return (saved.payload?.timeline ?? saved.timeline).textClips.find((clip) => clip.id === 't1')?.startFrame
-  }, { message: '改动存进项目文件', timeout: stationTimeout({ operations: 1 }) }).toBeLessThan(42)
+  await expect.poll(() => project.savedTimeline().textClips.find((clip) => clip.id === 't1')?.startFrame, { message: '改动存进项目文件', timeout: stationTimeout({ operations: 1 }) }).toBeLessThan(42)
   await session.app.close()
   session = await open()
   await check('关掉重开：两条字幕都在改后的位置', { t1: [40, 90], t2: START.t2 })

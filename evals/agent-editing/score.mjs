@@ -74,6 +74,8 @@ function target(id, before, after, mp4) {
   } else if (transitions.length) return false
   const text = x => [x.style, x.text, x.startFrame, x.endFrame]
   const captions = before.timeline.textClips.map(text)
+  // A caption stays on the shot it starts on. In T03 both sit on clip-a, which moves back 120 frames.
+  if (id === 'T03') for (const row of captions) { row[2] += 120; row[3] += 120 }
   if (id === 'T08') captions[1][1] = '回来了'
   if (id === 'T08' || id === 'T12') captions.push(['caption', '灯亮了', 270, 330])
   if (!equal(kernel.normalizeKernelTimeline(t).textClips.map(text), captions)) return false
