@@ -15,8 +15,8 @@ const { values } = parseArgs({ options: {
   tasks: str, repeat: str, slot: str,
 } })
 const dry = Boolean(values['dry-run'])
-// The paid path with a stand-in vendor: same script, no key, no spending.
-const rehearsal = !dry && process.env.NOMI_PAID_REHEARSAL === 'no-key'
+// The paid path with a stand-in vendor: same script, no spending. no-key needs no account, real-key uses the saved one.
+const rehearsal = !dry && ['no-key', 'real-key'].includes(process.env.NOMI_PAID_REHEARSAL) && process.env.NOMI_PAID_REHEARSAL
 const stage = values.stage ?? (dry ? 'full' : 'smoke')
 const ledger = budget(stage, values['single-cap-usd'], values['stage-cap-usd'])
 const smoke = ['T02', 'T07', 'N01']
@@ -109,7 +109,9 @@ try {
 } finally {
   report.summary = summarize(report.rows)
   persist()
-  const text = (report.halted ? '**未通过（中途停下）：' + report.halted + '**\n\n' : '') + markdown(report.rows)
+  const reads = [...new Set(report.rows.flatMap(row => row.reads ?? []))]
+  const text = (report.halted ? '**未通过（中途停下）：' + report.halted + '**\n\n' : '') + markdown(report.rows) +
+    (reads.length ? '\n\n本场经转发层的读请求：' + reads.join('、') + '\n' : '')
   fs.writeFileSync(path.join(dir, 'summary.md'), text)
   console.log(text)
   console.log(ledger, file)

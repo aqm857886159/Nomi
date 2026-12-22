@@ -29,8 +29,11 @@ export function vendorOrigin({ target, rehearsal }) {
   return url.origin
 }
 
-// The only reads the app makes during a trial: the two free balance queries. Anything else is not passed on and fails the run.
-export const allowedReads = ['/v1/user/balance', '/v1/balance']
+// The only reads the app makes during a trial, all free and read-only. Anything else is not passed on and fails the run.
+//   /v1/user/balance, /v1/balance: the account balance the app shows.
+//   /models, /v1/models: the app's model-list check, once at startup and then daily (electron/ai/onboarding/catalogReconciliation.ts).
+//   Listing models runs no model, so nothing is billed. A bare vendor address is tried at /models first, then /v1/models.
+export const allowedReads = ['/v1/user/balance', '/v1/balance', '/models', '/v1/models']
 
 // Stands between the app and one vendor. The app signs its own requests, so nobody types a key and none is configured here.
 // The Authorization header goes on unchanged, stays in memory for the final leak check, and is never printed or saved.
@@ -41,7 +44,7 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
   const issued = issuedUpstream(upstream)
   if (!issued) throw Error('The relay takes its vendor address from the paid entry only')
   const origin = vendorOrigin(issued)
-  const keys = new Set(), closing = new AbortController()
+  const keys = new Set(), unexpected = new Set(), closing = new AbortController()
   let active = false, busy = false, failure
   const forward = (url, { method, headers }, body) => {
     const signature = headers.authorization
@@ -60,7 +63,8 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
       const read = req.url.split('?')[0]
       ;(trial.reads ??= []).push(read)
       if (!allowedReads.includes(read)) {
-        failure ??= Error('Unexpected read ' + read)
+        unexpected.add(read)
+        failure ??= Error('Unexpected read')
         return refuse()
       }
       try {
@@ -99,7 +103,11 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  const check = () => { if (failure) throw failure }
+  // Names every unlisted read and everything read so far, so one run is enough to see them all.
+  const check = () => {
+    if (unexpected.size) throw Error('Unexpected read: ' + [...unexpected].join(', ') + '. All reads: ' + [...new Set(trial.reads)].join(', '))
+    if (failure) throw failure
+  }
   return {
     origin: 'http://127.0.0.1:' + server.address().port,
     keys,

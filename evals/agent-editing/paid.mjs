@@ -32,7 +32,8 @@ export function prepare(models, rehearsal) {
   if (!door.open) throw Error('Paid runs start from tests/ux/agent-editing-eval.paid.mjs')
   process.argv.splice(2) // Already parsed. The walk accepts only its own arguments.
   const accounts = new Map(models.map(model => [model, model.provider]))
-  if (!rehearsal) {
+  // The real-key rehearsal uses the saved account exactly like a paid run.
+  if (rehearsal !== 'no-key') {
     if (paidCredentialSource() !== 'real-profile') throw Error('Unset the vendor key variables. The app uses its own saved account')
     const catalog = readRealCatalog()
     for (const model of models) accounts.set(model, accountOf(model, catalog))
@@ -40,6 +41,14 @@ export function prepare(models, rehearsal) {
     if (missing.length) throw Error('Connect these in Nomi first: ' + [...new Set(missing)].join(', ') + '. Nothing was spent')
   }
   return context => trial(context, accounts.get(context.model), rehearsal)
+}
+
+async function sawModelList(trial) {
+  for (let i = 0; i < 100; i++) {
+    if (trial.reads?.some(read => read.endsWith('/models'))) return
+    await new Promise(resolve => setTimeout(resolve, 150))
+  }
+  throw Error('The rehearsal never saw the startup model-list check')
 }
 
 function answer(id, body, response) {
@@ -58,6 +67,8 @@ async function trial(context, vendorKey, rehearsal) {
     startStandIn: options => startRehearsalStandIn({ ...options, answerChat: (body, response) => answer(id, body, response) }),
     // The rehearsal must play the whole task out, so it may not stop at the first request.
     recordAllowedBodies: true, judgesBodyInRehearsal: true, rehearsalShots: 2,
+    // The relay needs an upstream on this machine in the real-key rehearsal too. It forwards nothing.
+    standInWithRealKey: true,
   })
   const { walk } = paid
   places.add(walk.outputDir)
@@ -67,8 +78,17 @@ async function trial(context, vendorKey, rehearsal) {
     relay = await chatRelay({ ...context, upstream })
     // The relay is the only way out, so no request can skip the ledger.
     Object.assign(launchEnv, upstream.launchEnvVia(relay.origin), { NOMI_WALK_ALLOW_ORIGINS: '' })
-    const { app, win } = await walk.start({ first: true })
+    let { app, win } = await walk.start({ first: true })
     await paid.lockToAuthorizedModels(win)
+    if (rehearsal) {
+      // A saved account makes the app check the vendor's model list when it starts. Without a key the account is only
+      // connected after the first start, so start once more and see the same reads a paid run sees.
+      if (rehearsal === 'no-key') {
+        await walk.stopApp()
+        ;({ app, win } = await walk.start({ first: false }))
+      }
+      await sawModelList(context.trial)
+    }
     const ui = await openPreview(app, win, project, mode, paid.label(vendorKey, model.modelKey))
     evidence = await observe({ ...context, ...ui, relay, fixture: walk.fixture })
     relay.stop()

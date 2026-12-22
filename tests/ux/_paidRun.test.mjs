@@ -746,6 +746,17 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     expect(deps.startStandIn).not.toHaveBeenCalled()
   })
 
+  it('real-key 档脚本点名要本机上游才起一个供应商替身：放行名单仍是空的，上游只在本机', async () => {
+    const { deps, root } = fakeWalk()
+    const env = { NOMI_PAID_REHEARSAL: 'real-key', CI: '', APIMART_API_KEY: 'sk-real-looking-key-0123456789', NOMI_REAL_PROFILE_USER_DATA: path.join(root, 'none') }
+    deps.startStandIn.mockResolvedValue({ origin: 'http://127.0.0.1:4010', redirect: { from: 'https://api.apimart.ai', to: 'http://127.0.0.1:4010' }, close: async () => {} })
+    const paid = await openPaidWalk('x.paid.mjs', 'x', MODELS, { ...deps, env, standInWithRealKey: true })
+    expect(deps.startStandIn).toHaveBeenCalledTimes(1)
+    expect(deps.startStandIn.mock.calls[0][0]).not.toHaveProperty('freeAnswers')
+    expect(paid.walk.report.networkAllowlist).toEqual([])
+    expect(paid.vendorUpstream().target).toBe('http://127.0.0.1:4010')
+  })
+
   it('APIMart 替身的余额够付最贵的默认样（Seedance 2.5 1080p 约 16.7 积分），发送键不被换成「去充值」；不认识的供应商仍只答 1', () => {
     const answers = rehearsalFreeAnswers(APIMART_VENDOR_SEED)
     const balances = Object.values(answers).map((body) => JSON.stringify(body)).join(' ')

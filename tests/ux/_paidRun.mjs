@@ -392,6 +392,8 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     entry = process.argv[1], remindRehearsal = printRehearsalReminder, writeReceipt = writeRehearsalReceipt, packagedBuild = packagedBuildIdentity,
     // 不要 Key 那档的本机替身（供应商 + 托管上传中转，_paidNetwork.mjs#startRehearsalStandIn）。单测换掉。
     startStandIn = startRehearsalStandIn,
+    // 自带转发层的脚本要在 real-key 档也有个本机上游可接时打开：只起供应商替身，不答任何免费探测，收到什么都不转发。
+    standInWithRealKey = false,
     // 演练兜底：收窄之后替身 / 闸最后一条记录过了这么久脚本还没收尾，就关 App（判不过）。
     // 取一个模型回合的站预算（stationTimeout({ turns: 1 })）：两发之间脚本合法地要调画布、等确认框，60 秒不够（样片 B 调视口就被截过）。
     rehearsalGraceMs = stationTimeout({ turns: 1 }),
@@ -454,6 +456,8 @@ export async function openPaidWalk(script, name, models, deps = {}) {
       }
       if (hostedUploadOrigin) standIns.push(await startStandIn({ origin: hostedUploadOrigin, netLog, role: 'relay', uploadAnswers: rehearsalUploadAnswers(relayUploadIngestion(hostedUploadOrigin, env)) }))
     } catch (error) { await closeStandIns(); throw error }
+  } else if (rehearsal && standInWithRealKey) {
+    standIns.push(await startStandIn({ origin: judgedAllow[0], netLog, role: 'vendor' }))
   }
   const standIn = standIns.length ? { env: standInLaunchEnv(standIns), close: closeStandIns } : null
   // env-key 路：被测 App 的环境里把 key 这一项清成空串——key 只留在本进程的闭包里，子进程（含它的崩溃转储、诊断包）拿不到。

@@ -68,7 +68,15 @@ NOMI_PAID_REHEARSAL=no-key node tests/ux/agent-editing-eval.paid.mjs
 NOMI_SPEND_OK=1 node tests/ux/agent-editing-eval.paid.mjs --rates <file>
 ```
 
-The third command is the free rehearsal: the same script, windows and ledger with a stand-in vendor, for the smoke stage only. Its report says `rehearsal` and never counts as smoke evidence. The app reaches only a relay on this machine. The relay cannot be started on its own: it takes the vendor address from the upstream the paid entry hands out, an https vendor in a real run and a stand-in on this machine in a rehearsal. The relay passes on only the two free balance queries, `GET /v1/user/balance` and `GET /v1/balance`. Any other read is not forwarded: the run stops before the next charge, `report.json` and `summary.md` say why, and the exit code is non-zero. `report.json` lists every read the app asked for under each trial's `reads`. The relay forwards account reads, and during the measured turn it prices each chat request before sending it on. Any other paid request stops the run. Media generation has no account here, so check T06 with `--dry-run --ui`.
+Before a paid run, `real-key` walks the same script with the saved account and an empty allow list, so nothing can leave the machine. Quit Nomi, leave `NOMI_SPEND_OK` and the vendor key variables unset, then:
+
+```sh
+NOMI_PAID_REHEARSAL=real-key node tests/ux/agent-editing-eval.paid.mjs
+```
+
+It should exit 0 and print `[rehearsal] 通过` once for each of the three smoke tasks. `report.json` under `artifacts/agent-editing/rehearsal-smoke-*/` has `complete: true`, `source: rehearsal`, and each trial's `reads` includes a model list. The amounts in it use made-up prices.
+
+The third command is the free rehearsal: the same script, windows and ledger with a stand-in vendor, for the smoke stage only. Its report says `rehearsal` and never counts as smoke evidence. The app reaches only a relay on this machine. The relay cannot be started on its own: it takes the vendor address from the upstream the paid entry hands out, an https vendor in a real run and a stand-in on this machine in a rehearsal. The relay passes on only free read-only requests: the two balance queries (`GET /v1/user/balance`, `GET /v1/balance`) and the app's model-list check at startup (`GET /models`, `GET /v1/models`). Any other read is not forwarded: the run stops before the next charge, `report.json` and `summary.md` say why and name every read the app asked for, and the exit code is non-zero. The no-key rehearsal starts the app once more after connecting its fake account, so it sends the same model-list check as a paid run. The relay forwards account reads, and during the measured turn it prices each chat request before sending it on. Any other paid request stops the run. Media generation has no account here, so check T06 with `--dry-run --ui`.
 
 `--rates` takes a JSON object with `date` (current UTC YYYY-MM-DD) and one `provider/modelKey` entry per selected model, for example `{"date":"2026-01-31","apimart/deepseek-v4-pro":{"input":1,"output":2}}`. Values are USD per million tokens, checked that day and covering the highest applicable tiers including cache writes. Keep the file outside the repository. The ledger prices reported token counts conservatively, without cache discounts.
 

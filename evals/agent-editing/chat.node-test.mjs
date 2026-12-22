@@ -119,16 +119,17 @@ test('The signature goes on unchanged and the ledger settles to reported usage',
   assert.deepEqual([...r.it.keys], [key])
 })
 
-test('A read outside the two balance queries is not passed on and fails the run before anything is spent', async () => {
+test('A read outside the listed ones is not passed on and fails the run before anything is spent', async () => {
   const real = await vendor(good), r = await relay(real.origin)
-  assert.equal((await r.send('/v1/user/balance?x=1', { method: 'GET' })).status, 200)
+  const listed = ['/v1/user/balance', '/v1/balance', '/models', '/v1/models']
+  for (const path of listed) assert.equal((await r.send(path + '?x=1', { method: 'GET' })).status, 200)
   r.it.check()
-  assert.equal((await r.send('/v1/models', { method: 'GET' })).status, 403)
-  assert.equal(real.seen.length, 1)
-  assert.throws(() => r.it.start(), /Unexpected read \/v1\/models/)
+  for (const path of ['/v1/files', '/v1/organizations']) assert.equal((await r.send(path, { method: 'GET' })).status, 403)
+  assert.equal(real.seen.length, listed.length)
+  const all = /Unexpected read: \/v1\/files, \/v1\/organizations\. All reads: \/v1\/user\/balance, \/v1\/balance, \/models, \/v1\/models, \/v1\/files, \/v1\/organizations$/
+  assert.throws(() => r.it.start(), all)
   assert.equal((await r.send('/v1/chat/completions')).status, 403)
-  assert.throws(() => r.it.stop(), /Unexpected read \/v1\/models/)
-  assert.deepEqual(r.trial.reads, ['/v1/user/balance', '/v1/models'])
+  assert.throws(() => r.it.stop(), all)
   assert.equal(r.ledger.spent, 0)
 })
 
