@@ -10,6 +10,7 @@
 2. 同类产品 Claude Code 的权限模型 <https://code.claude.com/docs/en/permissions>：放行、询问、拒绝按工具与参数规则判，由宿主执行而不是靠模型自觉。影响：确认了归属放在审批策略一处（`electron/shared/agentCapabilities/capabilityApprovalPolicy.ts:206`），不另起一张「哪几页可以发起」的清单。
 3. 本仓现状 `electron/shared/agentCapabilities/capabilityApprovalPolicy.ts:143`：不可逆与解不出效果类的调用两档都强制先问。影响：确认了删闸不降低保护，导出、停任务、删画布仍然先弹卡。
 4. 本仓画布删除执行端 `src/workbench/generationCanvas/agent/canvasReadSurfaceRegistry.ts:351` 要求活动工程会话，工程一换即作废（同文件 `:489`）。影响：确认了「换工程后不会落到另一个工程」由会话绑定守，与页面无关。
+5. 开源实现 OpenAI Agents JS <https://github.com/openai/openai-agents-js/blob/main/packages/agents-core/src/tool.ts> 第 543 到 547 行：是否需要人批准声明在工具自身（`needsApproval`），运行停在中断上等批准或拒绝。影响：确认了「要不要问」跟着操作走，不跟着界面走。
 
 出口：不涉及：本次删除一道拦截，没有新增、扩大或挪动挡人保护。
 
@@ -59,3 +60,4 @@
 ### 功能分类
 - [x] 长跑 / 可打断
 - [x] Agent 行为
+- [x] 隐私告知与更新提醒
