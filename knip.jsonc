@@ -2,6 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "src/main.tsx!",
+    "src/siteDemo/siteDemo.tsx!",
     "src/dev/optimizeDepsEntry.ts",
     "src/devlab/*.tsx",
     "electron/main.ts!",

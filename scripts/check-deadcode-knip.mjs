@@ -44,7 +44,7 @@ function scan() {
     issues = report.parse(JSON.parse(output)).issues
   } catch (error) {
     const issue = error.issues?.[0]
-    throw new Error(`Invalid Knip report: ${issue ? issue.path.join('.') + ' ' + issue.message : error.message}`)
+    throw new Error(`Invalid Knip report: ${issue ? issue.path.join('.') + ' ' + issue.message : error.message}`, { cause: error })
   }
   return Object.fromEntries(categories.map(key => [key, issues.reduce((sum, entry) => sum + entry[key].length, 0)]))
 }
