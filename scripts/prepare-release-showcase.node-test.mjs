@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,7 +8,15 @@ import { fileURLToPath } from 'node:url'
 import { marked } from 'marked'
 import yaml from 'js-yaml'
 import { require as tsRequire } from 'tsx/cjs/api'
-import { changelogEntry, compress, readShowcase, releaseManifest, releaseMarkdown } from './prepare-release-showcase.mjs'
+import {
+  auditReleaseHighlights,
+  changelogEntry,
+  compress,
+  readShowcase,
+  releaseManifest,
+  releaseMarkdown,
+} from './prepare-release-showcase.mjs'
+import { classifyReleaseCommit, extractBuiltinVendorsFromSource } from './lib/releaseHighlightAudit.mjs'
 import { loadReleaseEntries } from './marketing/changelog-page.mjs'
 import { METADATA, planMetadata } from './release-rollout.mjs'
 
@@ -127,4 +135,63 @@ test('bundled ffmpeg writes a fast-start silent H.264 clip and WebP poster witho
   assert.ok(clip.indexOf('moov') > 0 && clip.indexOf('moov') < clip.indexOf('mdat'))
   assert.equal(fs.readFileSync(prefix + '.webp').toString('ascii', 8, 12), 'WEBP')
   assert.throws(() => compress(asset, prefix), /new output/)
+})
+
+test('highlight audit parses vendor seeds (including typed/const refs) and ignores comments', () => {
+  const indexSource = [
+    '// import { FAKE_SEED } from "./fake";',
+    'import { METASO_VENDOR_SEED } from "./metasoVendor";',
+    'import { LOCAL_SPEECH_VENDOR_SEED } from "./localSpeech";',
+    'export const BUILTIN_VENDOR_SEEDS: readonly VendorSeed[] = [',
+    '  // COMMENTED_SEED,',
+    '  METASO_VENDOR_SEED, /* inline comment */',
+    '  LOCAL_SPEECH_VENDOR_SEED,',
+    '];',
+  ].join('\n')
+  const files = {
+    'electron/catalog/metasoVendor.ts': 'export const METASO_VENDOR_SEED = { key: "metaso", name: "秘塔 AI", baseUrl: "https://metaso.cn" };',
+    'electron/catalog/localSpeech.ts': 'const LOCAL_SPEECH_VENDOR_KEY = "local-speech";\nexport const LOCAL_SPEECH_VENDOR_SEED: VendorSeed = { key: LOCAL_SPEECH_VENDOR_KEY, name: "本地转写（离线）" };',
+  }
+  const vendors = extractBuiltinVendorsFromSource(indexSource, (relPath) => files[relPath] ?? null)
+  assert.deepEqual(vendors, [
+    { seed: 'METASO_VENDOR_SEED', key: 'metaso', name: '秘塔 AI' },
+    { seed: 'LOCAL_SPEECH_VENDOR_SEED', key: 'local-speech', name: '本地转写（离线）' },
+  ])
+})
+
+test('highlight audit classifies commits into vendorsAndModels, userFeatures, userFixes, and internal', () => {
+  assert.equal(classifyReleaseCommit({ sha: 'a', subject: 'Merge pull request #1 from org/feat/metaso', files: ['electron/catalog/metasoVendor.ts'] }), 'vendorsAndModels')
+  assert.equal(classifyReleaseCommit({ sha: 'b', subject: 'Merge pull request #2 from org/feat/duration-auto', files: ['src/workbench/generationCanvas/foo.ts'] }), 'userFeatures')
+  assert.equal(classifyReleaseCommit({ sha: 'c', subject: 'Merge pull request #3 from org/fix/modal-escape', files: ['src/ui/app-shell/Modal.tsx'] }), 'userFixes')
+  assert.equal(classifyReleaseCommit({ sha: 'd', subject: 'Merge pull request #4 from org/fix/nightly-walk', files: ['tests/ux/foo.walk.mjs', 'docs/lessons/x.md'] }), 'internal')
+  assert.equal(classifyReleaseCommit({ sha: 'e', subject: 'Merge pull request #5 from org/chore/cleanup', files: ['scripts/foo.mjs'] }), 'internal')
+})
+
+test('highlight audit replays the real v0.25.0..v0.25.1 Metaso miss and passes when covered or omitted', () => {
+  const repoRoot = path.resolve(path.dirname(cli), '..')
+  const showcase = readShowcase(source)
+  const missed = auditReleaseHighlights({ repoRoot, prevTag: 'v0.25.0', targetRef: 'v0.25.1', showcase })
+  assert.equal(missed.ok, false)
+  assert.ok(missed.addedVendors.some((v) => v.key === 'metaso' && v.name === '秘塔 AI'))
+  assert.ok(missed.missingVendors.some((v) => v.key === 'metaso' && v.missingIn.includes('zh') && v.missingIn.includes('en')))
+
+  const covered = structuredClone(showcase)
+  covered.improvements.zh[0].items.push('新增内置供应商秘塔 AI（MiniMax-H3 / HappyWan / Seedance）')
+  covered.improvements.en[0].items.push('Added built-in Metaso provider (MiniMax-H3 / HappyWan / Seedance)')
+  const ok = auditReleaseHighlights({ repoRoot, prevTag: 'v0.25.0', targetRef: 'v0.25.1', showcase: covered })
+  assert.equal(ok.ok, true, JSON.stringify(ok.missingVendors))
+  assert.deepEqual(ok.missingVendors, [])
+
+  const omitted = auditReleaseHighlights({ repoRoot, prevTag: 'v0.25.0', targetRef: 'v0.25.1', showcase, allowOmit: ['metaso'] })
+  assert.equal(omitted.ok, true)
+
+  const checkCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--showcase', 'v0.25.1', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.equal(checkCli.status, 1)
+  assert.match(checkCli.stderr + checkCli.stdout, /metaso/i)
+
+  const jsonCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--json'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.equal(jsonCli.status, 0, jsonCli.stderr)
+  const parsed = JSON.parse(jsonCli.stdout)
+  assert.ok(Array.isArray(parsed.addedVendors) && parsed.addedVendors.some((v) => v.key === 'metaso'))
+  assert.ok(parsed.commits && Array.isArray(parsed.commits.vendorsAndModels))
 })

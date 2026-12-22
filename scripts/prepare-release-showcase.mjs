@@ -5,6 +5,13 @@ import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { require as tsxRequire } from 'tsx/cjs/api'
+import {
+  auditReleaseHighlights,
+  findPreviousReleaseTag,
+  formatHighlightAuditMarkdown,
+} from './lib/releaseHighlightAudit.mjs'
+
+export { auditReleaseHighlights, findPreviousReleaseTag, formatHighlightAuditMarkdown }
 
 const { releaseShowcaseSchema, showcaseAssets, showcaseAssetUrl, showcaseCover } = tsxRequire('../electron/shared/releaseShowcase.ts', import.meta.url)
 
@@ -124,8 +131,49 @@ export function compress(input, prefix) {
   }
 }
 
+function runAuditCli(args) {
+  const valueOf = (flag) => {
+    const idx = args.indexOf(flag)
+    return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : undefined
+  }
+  const has = (flag) => args.includes(flag)
+  const positional = []
+  for (let i = 1; i < args.length; i++) {
+    const arg = args[i]
+    if (arg === '--showcase' || arg === '--allow-omit') { i++; continue }
+    if (arg.startsWith('--')) continue
+    positional.push(arg)
+  }
+  const [prevTag, targetRef = 'HEAD'] = positional
+  if (!prevTag) throw new Error('Usage: --audit-highlights <prevTag> [targetRef] [--showcase vX.Y.Z|file] [--check] [--allow-omit k1,k2] [--json]')
+  const showcaseArg = valueOf('--showcase')
+  const showcase = showcaseArg
+    ? readShowcase(/^v?\d+\.\d+\.\d+$/.test(showcaseArg) ? path.join(notesDir, `v${showcaseArg.replace(/^v/, '')}.showcase.json`) : path.resolve(showcaseArg))
+    : null
+  const allowOmit = (valueOf('--allow-omit') ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+  const report = auditReleaseHighlights({ repoRoot, prevTag, targetRef, showcase, allowOmit })
+  if (has('--json')) {
+    const compact = {
+      ...report,
+      commits: Object.fromEntries(
+        Object.entries(report.commits).map(([bucket, list]) => [
+          bucket,
+          list.map(({ sha, subject, files }) => ({ sha, subject, fileCount: files.length })),
+        ]),
+      ),
+    }
+    process.stdout.write(JSON.stringify(compact, null, 2) + '\n')
+  } else process.stdout.write(formatHighlightAuditMarkdown(report))
+  if (has('--check') && !report.ok) {
+    console.error(`✖ 亮点清单漏掉新增内置供应商：${report.missingVendors.map((v) => `${v.name}(${v.key})[${v.missingIn.join('/')}]`).join('、')}`)
+    process.exitCode = 1
+  }
+}
+
 function main(args) {
   if (args[0] === '--compress') return compress(args[1], args[2])
+  if (args[0] === '--audit-highlights') return runAuditCli(args)
   const [input, output] = args.filter((arg) => !arg.startsWith('--'))
   const modes = args.filter((arg) => arg.startsWith('--'))
   if (!input || modes.length > 1 || (modes.length && !['--export-markdown', '--export-changelog-json'].includes(modes[0]))) {

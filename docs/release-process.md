@@ -67,7 +67,9 @@ macOS 上密钥的钥匙串条目名随 app 名走，所以密钥要在 Preview 
 
 ## 3. 选择正式版内容
 
-新版按[版本亮点四步发布手册](release/release-showcase-playbook.md)准备清单、素材和生成的 Markdown。晋级时沿用原有发布比例与校验和步骤，将清单写入两个平台的更新元数据。
+新版按[版本亮点与发版宣发制作手册（全流程）](release/release-showcase-playbook.md)执行 **全量提交普查 → 唯一真源清单与多渠道文案 → 封面与配图 → 双轨视频 → 装机验收与分发**。晋级时沿用原有发布比例与校验和步骤，将清单写入两个平台的更新元数据。
+
+切版起草说明前必跑 `node scripts/prepare-release-showcase.mjs --audit-highlights <上一版 tag> HEAD`（自 `0.25.2` 起 `check:release-notes` 自动硬拦漏写新增内置供应商），并同步备齐 `2.35:1` / `1:1` 封面、双语循环视频与微信/X 发布文案。
 
 选择单位是完整 PR，不是某几个文件。
 
