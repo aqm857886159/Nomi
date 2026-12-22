@@ -900,7 +900,7 @@ try {
     // 抽屉「选中即收」：双击行标题的第一下就是选中，抽屉会让开、改名框出不来；走查改用行菜单的「重命名」（现役的另一条改名入口）。
     await newDoc.locator('[data-document-id]').first().click({ button: 'right' })
     await clickOrFail(win.locator('[data-creation-resource-menu="document"] [data-resource-action="rename"]'), '#22 右键 · 重命名文稿')
-    const docRename = docs.locator('input[aria-label="原稿标题"]').first()
+    const docRename = newDoc.getByRole('textbox', { name: uiText(locale, 'creationAi.documentList.renameAria'), exact: true })
     await docRename.fill('走查文稿')
     await docRename.press('Enter')
     await expect(newDoc, '#22 文稿改名没生效').toContainText('走查文稿', { timeout: stationTimeout() })

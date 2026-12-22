@@ -1,5 +1,6 @@
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
+import { enumOptions } from "./enumLabels";
 
 const opt = (values: Array<string | number>): ModelParameterControl["options"] =>
   values.map((value) => ({ value, label: String(value) }));
@@ -113,7 +114,7 @@ export const SUNO_SFX_V55_ARCHETYPE: ModelArchetype = {
       promptRequired: true,
       slots: [],
       params: [
-        { key: "sound_type", label: "类型", type: "select", options: opt(["one-shot", "loop"]), defaultValue: "one-shot" },
+        { key: "sound_type", label: "类型", type: "select", options: enumOptions(["one-shot", "loop"]), defaultValue: "one-shot" },
         { key: "sound_tempo", label: "BPM", type: "number", options: [], min: 1, max: 300 },
         { key: "sound_key", label: "调性", type: "select", options: opt(SOUND_KEYS) },
       ],

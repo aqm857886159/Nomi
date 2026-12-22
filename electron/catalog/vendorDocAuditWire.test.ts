@@ -33,7 +33,7 @@ describe("official vendor-doc audit wire construction", () => {
     // 2026-10-06 +2 kie：Topaz 图片放大、Recraft 清晰放大，各只有一条 image_edit（没有 prompt，见 imageUpscale.ts）。
     expect(mappings.filter((mapping) => mapping.vendorKey === "kie")).toHaveLength(40);
     // 2026-09-28 −2 apimart：Sora 2 退役（文生 + 图生两条 mapping 随目录行一起摘掉）。
-    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(130); // 2026-12-10 R5.1 +2：Nano Banana 3 / Ext 的 upscale 映射；之前 128
+    expect(mappings.filter((mapping) => mapping.vendorKey === "apimart")).toHaveLength(137); // Seed Audio 1.5 生成 / 分离 / 配音（+3）； 2026-12-20 +4：可灵 4.5 Preview / Seedance 2.6 各文生 + 图生；2026-12-10 R5.1 +2：Nano Banana 3 / Ext 的 upscale 映射；之前 128
 
     for (const mapping of mappings) {
       const operation = mapping.create;

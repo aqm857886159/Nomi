@@ -71,7 +71,7 @@ export type SpendCardPointer = Readonly<{
 export type SpendCardNotice = Readonly<{ tone: 'danger' | 'neutral'; text: string; detail?: string }>
 
 /** 主按钮那一下做什么（宿主照它接线；卡上那颗按钮的字也是它定的）。 */
-export type SpendCardPrimary =
+type SpendCardPrimary =
   | Readonly<{ kind: 'generate'; shotIds: readonly string[] }>
   | Readonly<{ kind: 'retry'; shotIds: readonly string[] }>
   | Readonly<{ kind: 'locate'; nodeId: string; label: string }>
@@ -112,7 +112,7 @@ const BRAKE_COPY = {
 } as const
 
 /** 这一叠说「视频 · 段」还是「图片 · 张」：有视频就说视频（标题、页脚、「生成剩下」、停下那一句都读它）。 */
-export function spendCardSaysVideo(shots: readonly Pick<PendingSpendShot, 'kind'>[]): boolean {
+function spendCardSaysVideo(shots: readonly Pick<PendingSpendShot, 'kind'>[]): boolean {
   return shots.some((shot) => shot.kind === 'video')
 }
 

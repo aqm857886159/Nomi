@@ -1,0 +1,24 @@
+{
+  "name": "完成通知、任务中心与 Agent 共用的导出事实行和告警数",
+  "subject": "export.check-receipt",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/export/exportCopy.ts",
+    "symbol": "exportCheckReceipt"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/export/exportCopy.ts",
+      "symbol": "exportCheckReceipt"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/timeline/agent/exportToolCall.test.ts",
+  "allowed_consumers": [],
+  "since": "2026-12-20",
+  "notes": "A4 自检只传媒体事实，输出身份和文件可用性归导出作业管理器。"
+}

@@ -1,0 +1,26 @@
+{
+  "name": "推送轮次准入判定",
+  "subject": "delivery.push-round",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/lib/pushRound.mjs",
+    "symbol": "pushDecision"
+  },
+  "write_api": [
+    {
+      "path": "scripts/lib/pushRound.mjs",
+      "symbol": "pushDecision"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/push-round.node-test.mjs",
+  "allowed_consumers": [
+    "scripts/pre-push-contracts.mjs"
+  ],
+  "since": "2026-12-20",
+  "notes": "推送前先核对远端目标、HEAD 一致性、基线冲突与同分支在途 Quality Gate 运行，统一经 pushDecision 判定；pre-push-contracts.mjs 只转调并重导出。同 docs/fixes/2026-12-20-h4c-ci-waste.root-cause.json。"
+}

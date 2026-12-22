@@ -130,25 +130,26 @@ export async function runTryModelIntentJourney(paid, { hold, providerCreates, af
     const cardProbe = await proveProbe(newOrder, 'a real new order shows the spend card to this selector')
     await walk.snap('trial-new-confirm-after-restart-en')
     await newOrder.locator('[data-spend-confirm-action="cancel"]').click()
-    expect((await requested).ok).toBe(false)
+    const declined = await requested
+    expect(declined.ok).toBe(false)
     const creates = providerCreates()
     expect(creates, 'wire evidence: exactly one provider create request').toBe(1)
     walk.report.trial = { first: first.code ?? 'succeeded', submission: identity, recovered: recovered.submission,
       assets: completed.state.assets.map(({ type, url }) => ({ type, url })), imageWidth, localUrl, providerCreates: creates,
       limitation: 'Scripted MCP caller; no claim of real-model tool-selection accuracy.' }
-    if (afterJourney) await afterJourney({ restartIn, win: () => win, identity, providerCreates, cardProbe })
+    if (afterJourney) await afterJourney({ restartIn, win: () => win, identity, operationId: declined.submission.operationId, providerCreates, cardProbe })
   } finally { await closeHosts() }
 }
 
 /** Zero-cost only, in the real window: a record that cannot be read must not lock the model, must not place an
  * order by itself, and the card must say out loud that this order may cost twice, in both languages. */
-export async function runUnreadableRecordJourney(paid, { restartIn, win, identity, providerCreates, cardProbe }) {
+export async function runUnreadableRecordJourney(paid, { restartIn, win, identity, operationId, providerCreates, cardProbe }) {
   const { walk } = paid
   const claims = path.join(walk.settingsDir, 'app-executions', '.nomi', 'intent-claims', identity.intentId, 'quarantine')
-  const events = path.join(walk.settingsDir, 'app-executions', '.nomi', 'runs', identity.intentId, 'events.ndjson')
   const garbled = '\u0000garbled{{{\n'
   const dialog = () => win().locator('[data-spend-confirm-dialog]')
-  async function askForNewOrder(call, locale) {
+  async function askForNewOrder(call, locale, currentOperationId) {
+    const events = path.join(walk.settingsDir, 'app-executions', '.nomi', 'runs', currentOperationId, 'events.ndjson')
     fs.writeFileSync(events, garbled)
     const before = providerCreates()
     const plain = await call()
@@ -165,7 +166,7 @@ export async function runUnreadableRecordJourney(paid, { restartIn, win, identit
     return { before, requested }
   }
 
-  const zh = await askForNewOrder(await restartIn('zh-CN'), 'zh-CN')
+  const zh = await askForNewOrder(await restartIn('zh-CN'), 'zh-CN', operationId)
   await walk.snap('trial-uncertain-new-order-zh')
   await dialog().locator('[data-spend-confirm-action="confirm"]').click()
   await expect.poll(providerCreates, { timeout: stationTimeout({ operations: 2 }) }).toBe(zh.before + 1)
@@ -173,7 +174,7 @@ export async function runUnreadableRecordJourney(paid, { restartIn, win, identit
   expect(opened.submission.attemptId).toBe('attempt-r1-1')
   expect(fs.readFileSync(path.join(claims, 'r1', 'events.ndjson'), 'utf8'), 'the bad record is moved aside, byte for byte').toBe(garbled)
 
-  const en = await askForNewOrder(await restartIn('en'), 'en')
+  const en = await askForNewOrder(await restartIn('en'), 'en', opened.submission.operationId)
   await walk.snap('trial-uncertain-new-order-en')
   await dialog().locator('[data-spend-confirm-action="cancel"]').click()
   const declined = await en.requested

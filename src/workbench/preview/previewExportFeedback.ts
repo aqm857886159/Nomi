@@ -1,22 +1,22 @@
 import { notify, revealNotificationTarget } from '../../ui/notificationPolicy'
 import { isProjectOpen } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
-import { getDesktopBridge } from '../../desktop/bridge'
+import { getDesktopBridge, type DesktopMp4ExportResult } from '../../desktop/bridge'
+import { exportCheckReceipt } from '../export/exportCopy'
 
-export function reportPreviewExportSuccess(input: {
+export function reportPreviewExportSuccess(input: Pick<DesktopMp4ExportResult, 'relativePath' | 'selfCheck'> & {
   projectId: string
-  relativePath: string
-  message: string
   actionLabel: string
 }): void {
-  const { projectId, relativePath, message, actionLabel } = input
+  const { projectId, relativePath, selfCheck, actionLabel } = input
   if (!relativePath) return
+  const { summary, warningCount } = exportCheckReceipt(selfCheck)
   notify({
     identity: `export:${projectId}:${relativePath}`,
     reason: 'export-complete',
     level: 'background',
-    type: 'success',
-    message,
+    type: warningCount ? 'warning' : 'success',
+    message: summary,
     actionLabel,
     onAction: () => { void getDesktopBridge()?.exports.showInFolder({ projectId, relativePath }).catch(() => undefined) },
   })

@@ -180,7 +180,7 @@ export async function deconstructToShotTable(
  * （那道闸挡的是迟到的**结果**）；反过来，正因为判据只来自当前画布 + 当前在飞登记，
  * 它也不可能把话写进别的项目：换了项目，扫的就是那个项目的画布，结论照样为真。
  */
-export function settleInterruptedDeconstructions(): void {
+function settleInterruptedDeconstructions(): void {
   const store = useGenerationCanvasStore.getState()
   // 扫描与判据都在 owner 那一份里；这里只负责**怎么落笔**——走 updateNode 而不是直接
   // setState，才会进持久化与事件日志（收敛结果本身也要能跨重启留下来）。
