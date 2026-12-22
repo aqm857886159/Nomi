@@ -14,6 +14,10 @@
     {
       "path": "src/workbench/observability/generationFeedback.ts",
       "symbol": "generationFeedback"
+    },
+    {
+      "path": "src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx",
+      "symbol": "GenerationStatusBar"
     }
   ],
   "forbidden_derivations": [],
@@ -23,5 +27,5 @@
     "src/workbench/taskCenter/taskCenterEntries.ts"
   ],
   "since": "2026-10-08",
-  "notes": "合同 docs/fixes/2026-10-07-agent-redundant-saved-copy.root-cause.json：三处界面（节点状态条、任务面板、时间轴）的进行中文案只由 generationFeedback 投影；节点完成后它返回 null，「已保存到项目」这类终态过程文字不再存在——完成由节点 / 任务本身的持久状态表示。"
+  "notes": "合同 docs/fixes/2026-10-07-agent-redundant-saved-copy.root-cause.json：三处界面（节点状态条、任务面板、时间轴）的进行中文案只由 generationFeedback 投影；节点完成后它返回 null，「已保存到项目」这类终态过程文字不再存在——完成由节点 / 任务本身的持久状态表示。 GenerationStatusBar 统一处理节点状态和错误卡的长消息换行，文案仍由反馈来源提供。"
 }

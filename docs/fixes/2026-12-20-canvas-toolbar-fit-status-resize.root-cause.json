@@ -61,6 +61,11 @@
     },
     {
       "kind": "read",
+      "path": "src/workbench/generationCanvas/components/CanvasArrivalHint.tsx",
+      "symbol": "label"
+    },
+    {
+      "kind": "read",
       "path": "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
       "symbol": "resolveGroupToolbarShiftX"
     },
@@ -81,6 +86,16 @@
     },
     {
       "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx",
+      "symbol": "feedback"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+      "symbol": "composerYieldPick"
+    },
+    {
+      "kind": "read",
       "path": "src/workbench/generationCanvas/nodes/NodeErrorReport.tsx",
       "symbol": "GenerationStatusBar"
     },
@@ -88,6 +103,11 @@
       "kind": "read",
       "path": "src/workbench/generationCanvas/nodes/NodeGenerationStatus.tsx",
       "symbol": "GenerationStatusBar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeLabelRow.tsx",
+      "symbol": "reserveTimelineHandle"
     },
     {
       "kind": "read",
@@ -100,15 +120,25 @@
       "symbol": "CanvasArrivalHint"
     },
     {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts",
+      "symbol": "initialAbove"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.ts",
+      "symbol": "overviewBounds"
+    },
+    {
       "kind": "write",
       "path": "src/workbench/generationCanvas/reactFlow/GenerationCanvasReactFlow.tsx",
       "symbol": "useCanvasEditingFit"
     }
   ],
   "door_reduction": {
-    "before": 11,
-    "after": 11,
-    "why_not": "画布和实验室、分镜各自提供不同数据。完整与轻量节点、错误卡和行内反馈各有显示场景，定位与碰撞检测都要读同一宽度。"
+    "before": 16,
+    "after": 17,
+    "why_not": "分镜、画布和实验室仍共用原有组件。新增的 overviewBounds 只在全览时合并标题边界，定位单个组框和编辑视图各自保留原有取景范围。"
   },
   "generality_proof": "由定位函数和实际宿主共用舞台宽度上限。全览与编辑用同一标签高度，所有失败消息使用同一个文本元素，所有底栏使用同一个按帧调度的观察器。",
   "shared_boundaries": [
