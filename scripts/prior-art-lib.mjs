@@ -88,12 +88,14 @@ export function planDate(file) {
 
 // 只认指到源码的链接。普通网页、仓库首页、issue 和 README 不能替代实现对照。
 // 这里只查链接形状，是否开源、代码是否相关由评审核实。
+// 正向源码路径白名单：源头拒绝文档后缀、目录截断、多斜杠、紧贴正文与强调符绕过
+const SOURCE_FILE_PATH = /(?:\/(?:Dockerfile|Makefile)|\.(?:[cm]?[jt]sx?|py|pyi|go|rs|java|kt|kts|swift|cc?|cpp|cxx|hh?|hpp|cs|rb|php|sh|bash|zsh|ps1|lua|sql|graphql|gql|proto|wasm|wat|vue|svelte|astro|css|scss|sass|less|json|jsonc|ya?ml|toml|zig|scala|cljs?|exs?|erl|hrl|dart|mm?|pl|nim|mli?|hs|tf|hcl|nix|gradle|cmake))$/i
+
 function hasCodeLink(line) {
-  // 正向字符集只放行合法 URL 字符（含 Unicode 字母/数字与 RFC-3986 路径符号，源头截断空白、中英文引号/括号/顿号/破折号与 Markdown 强调符）
   for (const [raw] of line.matchAll(/https?:\/\/[\p{L}\p{N}\-._~:/?#@!$&+,;=%]+/gu)) {
-    const link = raw.replace(/[.,;:!?~]+$/u, '')
+    const link = raw.replace(/[.,;:!?~_*]+$/u, '')
     const url = URL.parse(link)
-    if (!url || /\.(?:md|mdx|rst|txt)\/?$/i.test(url.pathname)) continue
+    if (!url || !SOURCE_FILE_PATH.test(url.pathname)) continue
     const target = url.host + url.pathname
     if (/^(?:github\.com|gitee\.com)\/[\w.-]+\/[\w.-]+\/(?:blob|raw)\/[^/]+\/.+/.test(target)
       || /^raw\.githubusercontent\.com\/[\w.-]+\/[\w.-]+\/[^/]+\/.+/.test(target)

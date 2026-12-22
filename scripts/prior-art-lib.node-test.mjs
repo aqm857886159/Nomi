@@ -293,6 +293,14 @@ test('H8 边界回归：README 链接后紧跟中英文标点/强调符/斜杠�
     "https://github.com/danger/danger-js/blob/main/README.md'",
     'https://github.com/danger/danger-js/blob/main/README.md**',
     'https://github.com/danger/danger-js/blob/main/README.md/',
+    '_https://github.com/danger/danger-js/blob/main/README.md_',
+    '__https://github.com/danger/danger-js/blob/main/README.md__',
+    'https://github.com/danger/danger-js/blob/main/README.md//',
+    'https://github.com/danger/danger-js/blob/main/README.md参考',
+    'https://github.com/danger/danger-js/blob/main/README.md-说明',
+    'https://github.com/danger/danger-js/blob/main/README.md:1',
+    'https://github.com/danger/danger-js/blob/main/README.md=foo',
+    'https://github.com/danger/danger-js/blob/main/docs/(intro)/README.md',
   ]
   for (const url of negativeLinks) {
     const body = ['## 先查别人', `- 参考 ${url}`, '- 仓库 scripts/prior-art-lib.mjs:1', '- 另见 scripts/check-pr-judgement.mjs:1'].join('\n')
@@ -307,6 +315,9 @@ test('H8 边界回归：README 链接后紧跟中英文标点/强调符/斜杠�
     `${CODE}）`,
     CODE,
     `${CODE}"`,
+    `_${CODE}_`,
+    'https://github.com/a/b/blob/main/src/中文.ts。',
+    'https://github.com/a/b/blob/main/Dockerfile',
   ]
   for (const url of positiveLinks) {
     const body = ['## 先查别人', `- 参考 ${url}`, '- 仓库 scripts/prior-art-lib.mjs:1', '- 另见 scripts/check-pr-judgement.mjs:1'].join('\n')
@@ -324,6 +335,17 @@ test('H8 边界回归：README 链接后紧跟中英文标点/强调符/斜杠�
     assert.equal(errs.length, 1, `should fail closed for registry=${String(badRaw)}`)
     assert.match(errs[0], /读不到/)
   }
+
+  // 修改登记表时若 base 损坏，同样 fail-closed
+  const badBaseErrs = checkPriorArtAlongside({
+    base: 'base',
+    head: 'head',
+    files: [{ path: SELF_WRITTEN_FILE, status: 'M', additions: 1, deletions: 0 }],
+    body: GOOD_SECTION,
+    show: (rev, file) => (file === SELF_WRITTEN_FILE ? (rev === 'base' ? '{broken' : '{"entries":[]}') : null),
+  })
+  assert.equal(badBaseErrs.length, 1)
+  assert.match(badBaseErrs[0], /读不到/)
 })
 
 
