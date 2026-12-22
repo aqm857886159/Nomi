@@ -44,6 +44,9 @@ const ASPECT_RATIO_WH_RE = /^(\d+(?:\.\d+)?)\s*([:：x×*])\s*(\d+(?:\.\d+)?)(?:
 /** 「自动」语义的选项：比例组里是一档，不是数字比例。 */
 const AUTO_OPTION_PATTERN = /^(auto|automatic|adaptive|自动|智能)$/i;
 
+/** 「比例跟随输入图」的选项（FLUX 3.1 改图的 `match_first_image`）：比例组里的一档，不是数字比例，也不并进「自动」。 */
+const FOLLOW_INPUT_OPTION_PATTERN = /^match_first_image$/i;
+
 /** 宿主读取几何：比例、命名档、WxH/W×H/W*H；不替调用方决定显示或控件分组。 */
 export function readAspectRatioGeometry(value: unknown): WidthHeight | null {
   if (typeof value !== "string") return null;
@@ -122,11 +125,12 @@ export function isAutoOptionValue(value: unknown): boolean {
 export type AspectRatioOptionLike = Readonly<{ value: unknown; text?: string }>;
 
 /**
- * 一组选项是不是「比例控件」：去掉自动档后至少一项，且每一项（值或展示文字）都是比例。
+ * 一组选项是不是「比例控件」：去掉自动档与跟随输入档后至少一项，且每一项（值或展示文字）都是比例。
  * 像素尺寸档（`1280:720` 混着 `auto_720p`）不算——那组选的是分辨率，不是比例。
  */
 export function optionsAreAspectRatios(options: readonly AspectRatioOptionLike[]): boolean {
-  const explicit = options.filter(({ value, text }) => !isAutoOptionValue(value) && !isAutoOptionValue(text ?? ""));
+  const explicit = options.filter(({ value, text }) => !isAutoOptionValue(value) && !isAutoOptionValue(text ?? "")
+    && !(typeof value === "string" && FOLLOW_INPUT_OPTION_PATTERN.test(value.trim())));
   return explicit.length > 0 && explicit.every(({ value, text }) =>
     normalizeAspectRatioToWH(value) !== null || normalizeAspectRatioToWH(text ?? "") !== null);
 }

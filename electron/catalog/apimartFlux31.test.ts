@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import { buildHttpRequest, buildTemplateContext } from "../ai/requestPipeline";
+import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
+import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
+import { APIMART_IMAGE_MODELS } from "./apimartImages";
+import { APIMART_VIDEO_MODELS } from "./apimartVideos";
+import { modelReferenceSelection } from "./modelCatalogListing";
+import { applyParamMap } from "./paramTranslate";
+import { applyBuiltinSeeds } from "./seedBuiltins";
+import { applyHeadlessParamDefaults, taskTemplateParams } from "./taskParams";
+
+// FLUX 3.1 图像 / 视频（APIMart）：每个方式真实发出去的整份请求体、参考素材发到上限、28 个价目档位。
+// 期望值手抄自官方文档与型号页（2026-12-22），不从声明里推。
+
+const url = (name: string) => `https://example.invalid/${name}`;
+const images = (n: number) => Array.from({ length: n }, (_, i) => url(`ref-${i + 1}.png`));
+
+/** 走发送前主人 + 目录模板造出这一次真发的请求体（和另外两条真实发送口同一串函数）。 */
+function send(modelKey: string, taskKind: string, input: Record<string, unknown> = {}): Record<string, unknown> {
+  const model = [...APIMART_IMAGE_MODELS, ...APIMART_VIDEO_MODELS].find((item) => item.modelKey === modelKey)!;
+  expect(model, `${modelKey} 不在目录里`).toBeTruthy();
+  const mapping = model.mappings.find((item) => item.taskKind === taskKind)!;
+  const selection = modelReferenceSelection("apimart", { modelKey, meta: { archetypeId: model.archetypeId } }, taskKind as never, undefined);
+  const extras = applyHeadlessParamDefaults({ modelKey, ...input }, selection, mapping.create.defaultParams, mapping.create.body) ?? {};
+  const request = { kind: taskKind, prompt: "a fox", extras };
+  const context = buildTemplateContext({
+    request: request as never, params: applyParamMap(mapping.create.paramMap, taskTemplateParams(request as never)),
+    model: { modelKey }, modelKey, apiKey: "TEST_SECRET",
+  });
+  return buildHttpRequest({ baseUrl: "https://api.apimart.ai", authType: "bearer", apiKey: "TEST_SECRET", context, operation: mapping.create })
+    .body as Record<string, unknown>;
+}
+
+const IMAGE_DEFAULTS = {
+  model: "flux-3.1-image", prompt: "a fox", mode: "quality", resolution: "1MP", aspect_ratio: "auto",
+  grounding: "off", output_format: "jpeg", safety_tolerance: 2, nsfw_check: false,
+};
+const VIDEO_DEFAULTS = {
+  model: "flux-3.1-video", prompt: "a fox", mode: "quality", resolution: "hd", duration: 5, aspect_ratio: "auto",
+  safety_tolerance: 2, nsfw_check: false,
+};
+
+describe("FLUX 3.1：型号在菜单目录里", () => {
+  it("图像与视频两个型号都有档案和方式", () => {
+    expect(APIMART_IMAGE_MODELS.map((model) => model.modelKey)).toContain("flux-3.1-image");
+    expect(APIMART_VIDEO_MODELS.map((model) => model.modelKey)).toContain("flux-3.1-video");
+    expect(getArchetypeById("flux-3.1-image")?.modes.map((mode) => mode.id)).toEqual(["t2i", "i2i"]);
+    expect(getArchetypeById("flux-3.1-video")?.modes.map((mode) => mode.id)).toEqual(["t2v", "first", "ref"]);
+  });
+});
+
+describe("FLUX 3.1：每个方式发出去的整份请求体", () => {
+  it("图像文生", () => {
+    expect(send("flux-3.1-image", "text_to_image")).toEqual(IMAGE_DEFAULTS);
+  });
+  it("图像改图：参考图发到官方上限 10 张", () => {
+    expect(send("flux-3.1-image", "image_edit", { image_urls: images(10) })).toEqual({ ...IMAGE_DEFAULTS, image_urls: images(10) });
+  });
+  it("图像蒙版改图：9 张参考图 + 蒙版，比例跟随首图", () => {
+    const input = { image_urls: images(9), mask_url: url("mask.png"), aspect_ratio: "match_first_image" };
+    expect(send("flux-3.1-image", "image_edit", input)).toEqual({ ...IMAGE_DEFAULTS, ...input });
+  });
+  it("自定义宽高：宽高一起发，清晰度和比例不发；只填一个则照发让供应商拒收", () => {
+    const { resolution: _resolution, aspect_ratio: _ratio, ...rest } = IMAGE_DEFAULTS;
+    expect(send("flux-3.1-image", "text_to_image", { custom_width: "2048", custom_height: 1536 })).toEqual({ ...rest, width: 2048, height: 1536 });
+    expect(send("flux-3.1-image", "text_to_image", { custom_width: 2048 })).toEqual({ ...IMAGE_DEFAULTS, width: 2048 });
+  });
+  it("视频文生", () => {
+    expect(send("flux-3.1-video", "text_to_video")).toEqual(VIDEO_DEFAULTS);
+  });
+  it("视频首帧", () => {
+    expect(send("flux-3.1-video", "image_to_video", { first_frame_image: url("first.png") }))
+      .toEqual({ ...VIDEO_DEFAULTS, first_frame_image: url("first.png") });
+  });
+  it("视频参考 / 编辑：图、视频、音频混合发到合计上限 8 个", () => {
+    const refs = { image_urls: images(4), video_urls: [url("a.mp4"), url("b.mp4")], audio_urls: [url("a.wav"), url("b.wav")] };
+    expect(send("flux-3.1-video", "image_to_video", refs)).toEqual({ ...VIDEO_DEFAULTS, ...refs });
+  });
+});
+
+// 型号页价目（美元）：图像按张；视频每秒单价 [无参考, 带参考]。
+const IMAGE_PRICES = { fast: [0.015, 0.024, 0.04, 0.066, 0.089, 0.11], quality: [0.03, 0.042, 0.06, 0.13, 0.203, 0.28] } as const;
+const IMAGE_TIERS = ["1MP", "2MP", "4MP", "8MP", "12MP", "16MP"];
+const VIDEO_PRICES = {
+  fast: { hd: [0.1, 0.11], fhd: [0.2, 0.21], qhd: [0.26, 0.28], uhd: [0.39, 0.42] },
+  quality: { hd: [0.12, 0.13], fhd: [0.22, 0.23], qhd: [0.28, 0.3], uhd: [0.41, 0.44] },
+} as const;
+
+describe("FLUX 3.1：发送前约价", () => {
+  const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-12-22T00:00:00Z").state;
+  const quote = (modelKey: string, kind: string, modeId: string, archetypeInput: Record<string, unknown>) => quoteFinalRequest({
+    vendorKey: "apimart",
+    request: { kind: kind as never, prompt: "a fox", extras: { modelKey, archetype: { id: modelKey, modeId }, archetypeInput, ...archetypeInput } },
+  }, catalog);
+  const estimate = (usd: number) => ({ kind: "estimate", origin: "snapshot", unit: "usd", usd: expect.closeTo(usd, 9) });
+
+  it.each(["fast", "quality"] as const)("图像 %s：六个像素档，文生与带参考图同价", (mode) => {
+    IMAGE_TIERS.forEach((resolution, i) => {
+      expect(quote("flux-3.1-image", "text_to_image", "t2i", { mode, resolution }), resolution).toMatchObject(estimate(IMAGE_PRICES[mode][i]!));
+      expect(quote("flux-3.1-image", "image_edit", "i2i", { mode, resolution, image_urls: images(10) }), resolution).toMatchObject(estimate(IMAGE_PRICES[mode][i]!));
+    });
+  });
+  it.each([
+    [1000, 1500, "1MP"], [1001, 1500, "2MP"], [2000, 1500, "2MP"], [3000, 2000, "4MP"], [4000, 2500, "8MP"], [4000, 3500, "12MP"], [4096, 4096, "16MP"],
+  ] as const)("图像自定义 %i × %i 按总像素归到 %s 档（等于分界按低档）", (width, height, tier) => {
+    expect(quote("flux-3.1-image", "text_to_image", "t2i", { custom_width: width, custom_height: height }))
+      .toMatchObject(estimate(IMAGE_PRICES.quality[IMAGE_TIERS.indexOf(tier)]!));
+  });
+  it.each(["fast", "quality"] as const)("视频 %s：四个清晰度 × 有无参考，每秒价 × 时长", (mode) => {
+    for (const [resolution, [plain, ref]] of Object.entries(VIDEO_PRICES[mode])) {
+      const base = { mode, resolution, duration: 10 };
+      expect(quote("flux-3.1-video", "text_to_video", "t2v", base), resolution).toMatchObject(estimate(plain * 10));
+      expect(quote("flux-3.1-video", "image_to_video", "first", { ...base, first_frame_image: url("first.png") }), resolution).toMatchObject(estimate(plain * 10));
+      for (const media of [{ image_urls: images(1) }, { video_urls: [url("a.mp4")] }, { audio_urls: [url("a.wav")] }]) {
+        expect(quote("flux-3.1-video", "image_to_video", "ref", { ...base, ...media }), resolution).toMatchObject(estimate(ref * 10));
+      }
+    }
+  });
+  it("打开提交前内容审核时不给假约价", () => {
+    expect(quote("flux-3.1-video", "text_to_video", "t2v", { nsfw_check: true, resolution: "hd", duration: 5 })).toMatchObject({ kind: "unknown" });
+  });
+});

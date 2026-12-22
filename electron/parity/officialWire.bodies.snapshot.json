@@ -459,6 +459,46 @@
    "canvas": "c0620693382c23f6",
    "run": "c0620693382c23f6"
   },
+  "flux-3.1-image|i2i|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "dc61f0367d7f91c0"
+  },
+  "flux-3.1-image|i2i|n=1": {
+   "canvas": "d5c630b072f886ec",
+   "run": "d5c630b072f886ec"
+  },
+  "flux-3.1-image|i2i|n=10": {
+   "canvas": "69d448d84dd1ba31",
+   "run": "69d448d84dd1ba31"
+  },
+  "flux-3.1-image|t2i|n=0": {
+   "canvas": "cb52b75d4598dd6d",
+   "run": "cb52b75d4598dd6d"
+  },
+  "flux-3.1-video|first|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "54a9ac8df34a5e4d"
+  },
+  "flux-3.1-video|first|n=1": {
+   "canvas": "43eab30471ef7f7b",
+   "run": "43eab30471ef7f7b"
+  },
+  "flux-3.1-video|ref|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "aaf0bfe49d2cb182"
+  },
+  "flux-3.1-video|ref|n=1": {
+   "canvas": "e7a9d9145d0c1d9e",
+   "run": "e7a9d9145d0c1d9e"
+  },
+  "flux-3.1-video|ref|n=8": {
+   "canvas": "4629c556c3db6c4c",
+   "run": "4629c556c3db6c4c"
+  },
+  "flux-3.1-video|t2v|n=0": {
+   "canvas": "0879c31b46f34386",
+   "run": "0879c31b46f34386"
+  },
   "gemini-2.5-flash-image-preview|edit|n=0": {
    "canvas": "b39d5855a1b9ac86",
    "run": "dc61f0367d7f91c0"

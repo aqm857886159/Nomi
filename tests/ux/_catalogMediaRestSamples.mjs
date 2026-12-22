@@ -21,6 +21,8 @@ export const MEDIA_REST_SAMPLES = Object.freeze({
   'gpt-image-2.6-flare': { kind: 'image' },
   'gemini-3.1-flash-lite-image-ext': { kind: 'image' },
   'flux-3-image-klein': { kind: 'image' },
+  // FLUX 3.1：文生图 · 默认精细 1MP，约 $0.03（2026-12-22 价目）。
+  'flux-3.1-image': { kind: 'image' },
   // 1K · medium，预计 $0.048 / 张。验：不带响应版本头、按 data[0].task_id 取任务号（若真跑被拒，再走「带头 + 执行器认 202」并补方向检查）。
   'grok-imagine-image-2.0': { kind: 'image', buildMarkers: ['Do not add this header while continuing'] },
   'hy-image-v3.5-preview': { kind: 'image' },
@@ -46,6 +48,8 @@ export const MEDIA_REST_SAMPLES = Object.freeze({
   'muse-video-ext': { kind: 'video' },
   'wan3.0-video-prime': { kind: 'video' },
   'flux-3-video': { kind: 'video' },
+  // FLUX 3.1 Video：文生 · 默认精细 720p · 5 秒，约 $0.12 × 5 = $0.60。
+  'flux-3.1-video': { kind: 'video' },
   'gemini-omni-1.2-flash': { kind: 'video' },
   // 首尾帧 · 16:9 · 720p · 10 秒，预计 $0.024 × 10 = $0.24。验：首帧、尾帧各落在 first_frame_image / last_frame_image。
   'gemini-omni-1.2-flash-ext': {

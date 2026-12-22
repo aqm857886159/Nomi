@@ -75,7 +75,7 @@ const ASPECT_RATIO = "{{request.params.aspect_ratio}}";
 // 「不选就不发」的比例：官方明说不要发 auto：生成框选「自动」，经 omitAuto 不产出改名后的键，body 引用它、整键丢弃。
 const ASPECT_RATIO_OPTIONAL = "{{request.params.aspect_ratio_wire}}";
 const OPTIONAL_ASPECT_PARAM_MAP: ParamMap = { rules: [{ wire: "aspect_ratio_wire", fromMany: ["aspect_ratio"], transform: "omitAuto" }] };
-const GROUNDING = "{{request.params.grounding}}"; // FLUX 3 联网检索（布尔）
+const GROUNDING = "{{request.params.grounding}}"; // FLUX 3 联网检索（FLUX 3 布尔；3.1 是字符串 off / auto / force）
 const WATERMARK = "{{request.params.watermark}}";
 const NSFW_CHECK = "{{request.params.nsfw_check}}"; // 提交前内容审核（官方默认 false；命中返回同步 400、不扣费）
 const OUTPUT_FORMAT = "{{request.params.output_format}}";
@@ -97,6 +97,22 @@ const SEEDREAM_LAYER_PARAM_MAP: ParamMap = {
 // 5.0 Pro 的图层分离只有开关（层数写死、不识别文字、清晰度走上游默认）。
 const SEEDREAM_PRO_LAYER_PARAM_MAP: ParamMap = {
   rules: [{ wire: "layer_decomposition", fromMany: ["layer_decomposition"], transform: "toBoolean" }],
+};
+
+// FLUX 3.1 图像：官方「width 和 height 必须一起传；精确尺寸与 resolution、aspect_ratio 二选一」。两个都填了就不发清晰度和比例；
+// 只填一个时照发，让上游按文档回 400（不建任务不扣费），不悄悄丢掉创作者填的那个数。
+const FLUX_31_PARAM_MAP: ParamMap = {
+  rules: [
+    { wire: "width_wire", fromMany: ["custom_width"], transform: "toOptionalNumber" },
+    { wire: "height_wire", fromMany: ["custom_height"], transform: "toOptionalNumber" },
+    { wire: "resolution_wire", fromMany: ["resolution", "custom_width", "custom_height"], transform: "omitWithCustomSize" },
+    { wire: "aspect_ratio_wire", fromMany: ["aspect_ratio", "custom_width", "custom_height"], transform: "omitWithCustomSize" },
+  ],
+};
+const FLUX_31_BODY = {
+  mode: "{{request.params.mode}}", resolution: "{{request.params.resolution_wire}}", aspect_ratio: ASPECT_RATIO_OPTIONAL,
+  width: "{{request.params.width_wire}}", height: "{{request.params.height_wire}}", grounding: GROUNDING, output_format: OUTPUT_FORMAT,
+  safety_tolerance: "{{request.params.safety_tolerance}}", nsfw_check: NSFW_CHECK,
 };
 
 const NB3_PARAM_MAP: ParamMap = {
@@ -334,6 +350,13 @@ export const APIMART_IMAGE_MODELS: ApimartImageModel[] = [
     modelKey: "flux-3-image-klein", labelZh: "FLUX 3 Klein", archetypeId: "flux-3-image-klein",
     t2iBody: { aspect_ratio: ASPECT_RATIO, resolution: RESOLUTION, output_format: OUTPUT_FORMAT, steps: STEPS, seed: SEED },
     editBody: { aspect_ratio: ASPECT_RATIO, resolution: RESOLUTION, output_format: OUTPUT_FORMAT, steps: STEPS, seed: SEED, image_urls: IMAGE_URLS },
+  }),
+  // FLUX 3.1（2026-12-22 照 docs.apimart.ai flux-3.1-image/generation.md，能力表 docs/models/capabilities/flux-3-1-image.md）。
+  imageModel({
+    modelKey: "flux-3.1-image", labelZh: "FLUX 3.1", archetypeId: "flux-3.1-image",
+    t2iBody: FLUX_31_BODY,
+    editBody: { ...FLUX_31_BODY, image_urls: IMAGE_URLS, mask_url: "{{request.params.mask_url}}" },
+    paramMap: FLUX_31_PARAM_MAP,
   }),
   // Grok Imagine Image 2.0 官方通道：quality 只在文生图发（官方：带 image_urls 时不能发）。
   imageModel({

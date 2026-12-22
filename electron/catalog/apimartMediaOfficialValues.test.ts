@@ -81,6 +81,14 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "gemini-3.1-flash-lite-image": NBL,
   "gemini-3.1-flash-lite-image-ext": NBL,
   "flux-3-image": { aspect_ratio: FLUX3_RATIOS, resolution: FLUX3_RES },
+  // https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation.md（2026-12-22）
+  "flux-3.1-image": {
+    mode: ["quality", "fast"], resolution: ["1MP", "2MP", "4MP", "8MP", "12MP", "16MP"],
+    aspect_ratio: ["auto", "match_first_image", "21:9", "2:1", "16:9", "3:2", "7:5", "4:3", "5:4", "1:1", "4:5", "3:4", "5:7", "2:3", "9:16", "1:2", "9:21"],
+    // 宽高只给了下限（短边 ≥177）；上限由总像素与长短边比共同决定，控件不设单边上限。
+    custom_width: { min: 177, max: Infinity }, custom_height: { min: 177, max: Infinity },
+    grounding: ["off", "auto", "force"], output_format: ["jpeg", "png"], safety_tolerance: [0, 1, 2, 3, 4],
+  },
   "flux-3-image-klein": { aspect_ratio: FLUX3_RATIOS, resolution: FLUX3_RES, steps: { min: 1, max: 16 }, seed: { min: 0, max: 4294967295 }, output_format: ["jpeg", "png", "jpg"] },
   // Grok Imagine 图片 2.0 官方通道：aspect_ratio 13 档 + auto，resolution 1k / 2k，quality low / medium（带图不发）。
   "grok-imagine-image-2.0-official": {
@@ -151,6 +159,11 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
     aspect_ratio: ["21:9", "2:1", "16:9", "4:3", "1:1", "3:4", "9:16", "auto"],
     resolution: ["hd", "fhd", "720p", "1080p"],
     duration: { min: 5, max: 20 },
+  },
+  // https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation.md（2026-12-22）
+  "flux-3.1-video": {
+    mode: ["quality", "fast"], resolution: ["hd", "fhd", "qhd", "uhd"], duration: { min: 5, max: 20 },
+    aspect_ratio: ["auto", "21:9", "2:1", "16:9", "4:3", "1:1", "3:4", "9:16", "9:21"], safety_tolerance: [0, 1, 2, 3, 4],
   },
   "wan-3.0-apimart": WAN_30,
   "wan-3.0-prime-apimart": WAN_30,

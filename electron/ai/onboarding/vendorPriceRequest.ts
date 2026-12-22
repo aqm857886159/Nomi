@@ -4,7 +4,7 @@ import { billingKindForTaskKind, selectExecutableModel, selectTaskMapping } from
 import { modelReferenceSelection } from '../../catalog/modelCatalogListing'
 import { applyHeadlessParamDefaults, variantFromRequestExtras } from '../../catalog/taskParams'
 import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
-import { parsePriceSnapshot, snapshotModelId, type SnapshotRequestShape, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
+import { parsePriceSnapshot, snapshotModelId, type SnapshotRequestShape, type TierAxes, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
@@ -70,6 +70,10 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   // /images/flux-3-image{,-klein}/generation.md 的 Resolution and billing：只按 resolution 逐张计费。
   'flux-3-image': new Set(['grounding']),
   'flux-3-image-klein': new Set(['steps', 'output_format']),
+  // 2026-12-22 核型号页 flux-3.1-image「如何计费」：单价只取决于模式和像素档位，蒙版、联网参考明写不另收；格式、安全容忍度不在计费因素里。
+  'flux-3.1-image': new Set(['grounding', 'mask_url', 'output_format', 'safety_tolerance']),
+  // 2026-12-22 核型号页 flux-3.1-video「如何计费」：按模式 × 清晰度 × 秒数（带参考走 REF 档），安全容忍度不在计费因素里。
+  'flux-3.1-video': new Set(['safety_tolerance']),
   // /images/gemini-nano-banana-3/generation.md：Ext 按分辨率逐张计费，搜索开关单独查价。
   'gemini-nano-banana-3-ext': new Set(['output_format', 'thinking_level']),
   // 计费说明：complexity 无单独费用；output_format (png/jpeg/webp 静态图) 与 moderation (low/auto) 不在 size_quality_token_formula 计费因子里。
@@ -121,7 +125,8 @@ export function classifyPriceKey(wireModel: string, key: string, snapshot?: Vend
       || PRICE_IGNORED_KEYS_BY_WIRE_MODEL[wireModel]?.has(key)
       || snapshot?.requestShape?.ignoredKeys?.includes(key)) return 'ignored'
   const row = snapshot?.models[snapshotModelId(snapshot, wireModel)]
-  if (row?.billing === 'per-unit' && (key in (row.flagSurcharges ?? {}) || row.unquotableFlags?.includes(key))) {
+  if (row?.billing === 'per-unit' && (key in (row.flagSurcharges ?? {}) || row.unquotableFlags?.includes(key)
+      || key === row.tierAxes?.prefix.key || (row.tierAxes?.pixelBands && (key === 'width' || key === 'height')))) {
     return 'query'
   }
   return key in PRICE_UNQUOTABLE_KEYS ? 'unquotable' : 'unclassified'
@@ -324,6 +329,26 @@ export function renderFinalPriceRequest(
   return renderSelectionForSnapshot(selection, resolvedSnapshot)
 }
 
+const REFERENCE_LIST_KEYS = ['image_urls', 'video_urls', 'audio_urls'] as const
+
+/**
+ * 按价目行声明的几个字段拼档（`tierAxes`）：画质模式 [+ 参考段] + 清晰度；自定义宽高按总像素归档。
+ * 读不出清晰度 → null（不猜档）。
+ */
+function composeTier(axes: TierAxes, body: Record<string, unknown>, resolution: unknown): { tier: string; referenceSegmented: boolean } | null {
+  const pixels = Number(body.width) * Number(body.height)
+  const custom = axes.pixelBands && body.width !== undefined && body.height !== undefined
+  if (custom && !(pixels > 0)) return null
+  const size = custom
+    ? axes.pixelBands!.bands.find((band) => pixels <= band.maxPixels)?.tier ?? axes.pixelBands!.above
+    : typeof resolution === 'string' && resolution.trim() ? resolution.trim().toLowerCase() : null
+  if (!size) return null
+  const prefix = body[axes.prefix.key] ?? axes.prefix.default
+  if (typeof prefix !== 'string') return null
+  const referenceSegmented = axes.referenceSegment !== undefined && REFERENCE_LIST_KEYS.some((key) => hasMediaValue(body[key]))
+  return { tier: [prefix.toLowerCase(), ...(referenceSegmented ? [axes.referenceSegment] : []), size].join('-'), referenceSegmented }
+}
+
 /** 只有省略数量才表示一份。损坏的数量在常规和粗估路径都不得转成一。 */
 function priceOutputCount(body: Record<string, unknown>): number {
   const raw = body.n === undefined ? body.count : body.n
@@ -420,6 +445,8 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
     : body.resolution
   const durationSec = duration == null || duration === 'auto' ? undefined : Number(duration)
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
+  const composed = row?.billing === 'per-unit' && row.tierAxes ? composeTier(row.tierAxes, body, resolution) : undefined
+  if (composed === null) return { reason: 'not-listed' }
   const audio = body.generate_audio ?? body.audio
   if (audio != null && typeof audio !== 'boolean') return { reason: 'not-listed' }
 
@@ -439,10 +466,11 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
       ...(autoCeiling === undefined ? {} : { durationAuto: true as const }),
       size: typeof body.size === 'string' ? body.size : undefined,
       quality: typeof body.quality === 'string' ? body.quality : undefined,
-      resolution: typeof resolution === 'string' ? resolution : undefined,
+      resolution: composed?.tier ?? (typeof resolution === 'string' ? resolution : undefined),
       ...(assumedOptions || rendered?.roughOnlyTransform ? { assumedOptions: true } : {}),
       referenceCount, hasAudio: audio ?? undefined,
-      hasVideoInput: contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
+      // 按参考档拼出来的价目里，参考视频 / 音频已经算进档位。
+      hasVideoInput: composed?.referenceSegmented ? false : contentMedia || [...PRICE_MEDIA_INPUT_KEYS].some(key => hasMediaValue(body[key])),
       ...(Object.keys(flags).length > 0 ? { flags } : {}),
       ...(layerMax ? { layerSplit: { maxImages: layerMax } } : {}),
     },

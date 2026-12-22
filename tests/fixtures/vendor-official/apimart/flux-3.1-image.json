@@ -1,0 +1,158 @@
+{
+  "modelKey": "flux-3.1-image",
+  "fetchedAt": "2026-12-22",
+  "modes": {
+    "t2i": {
+      "why": "文生图不带参考",
+      "referenceKeys": {},
+      "noReference": {
+        "evidenceLevel": "mode-definition",
+        "interpretation": "Pure text intent: prompt plus output settings, no image fields.",
+        "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+        "fetchedAt": "2026-12-22",
+        "quote": "图片编辑和多图参考都使用这个字段。"
+      }
+    },
+    "i2i": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 10,
+          "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+          "fetchedAt": "2026-12-22",
+          "quote": "参考图数组，最多 10 张，单张不超过 20 MB。"
+        },
+        "mask_url": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+          "fetchedAt": "2026-12-22",
+          "quote": "局部编辑的蒙版，可通过 `mask` 传入。"
+        }
+      },
+      "requires": [
+        {
+          "when": [
+            "mask_url"
+          ],
+          "anyOf": [
+            "image_urls"
+          ],
+          "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+          "fetchedAt": "2026-12-22",
+          "quote": "使用蒙版时须提供 1–9 张参考图。"
+        }
+      ]
+    }
+  },
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "固定为 `flux-3.1-image`",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "prompt",
+      "quote": "图片描述或编辑指令",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "mode",
+      "quote": "`quality` 优先细节",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "是否在创建任务前",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "resolution",
+      "quote": "预设像素档位，取值不区分大小写。",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "输出画幅。支持下列比例。",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "size",
+      "quote": "可代替 `aspect_ratio` 指定画幅。",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "width",
+      "quote": "自定义宽度和高度须一起传入。",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "height",
+      "quote": "自定义高度。与 `width` 一起传入。",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "image_urls",
+      "quote": "参考图数组，最多 10 张",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "mask_url",
+      "quote": "局部编辑的蒙版",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "bounding_boxes",
+      "quote": "可选 1–32 个框。",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "grounding",
+      "quote": "联网参考选项。",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "output_format",
+      "quote": "图片输出格式。支持 `jpeg` 和 `png`。",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "safety_tolerance",
+      "quote": "内容安全容忍度",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "n",
+      "quote": "每次生成一张图片。省略此字段或传 `1`。",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "seed",
+      "quote": "省略 `seed` 和 `negative_prompt`",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "negative_prompt",
+      "quote": "省略 `seed` 和 `negative_prompt`",
+      "source": "https://docs.apimart.ai/cn/api-reference/images/flux-3.1-image/generation",
+      "fetchedAt": "2026-12-22"
+    }
+  ]
+}

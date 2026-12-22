@@ -1,0 +1,188 @@
+{
+  "modelKey": "flux-3.1-video",
+  "fetchedAt": "2026-12-22",
+  "modes": {
+    "t2v": {
+      "why": "文生视频不带参考",
+      "referenceKeys": {},
+      "noReference": {
+        "evidenceLevel": "mode-definition",
+        "interpretation": "Pure text intent: prompt plus output settings, no media fields.",
+        "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+        "fetchedAt": "2026-12-22",
+        "quote": "提供 `prompt`，省略素材字段。"
+      }
+    },
+    "first": {
+      "referenceKeys": {
+        "first_frame_image": {
+          "shape": "string",
+          "max": 1,
+          "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+          "fetchedAt": "2026-12-22",
+          "quote": "通过 `first_frame_image` 提供一张首帧图。"
+        }
+      },
+      "exclusive": [
+        {
+          "a": [
+            "first_frame_image"
+          ],
+          "b": [
+            "image_urls",
+            "video_urls",
+            "audio_urls"
+          ],
+          "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+          "fetchedAt": "2026-12-22",
+          "quote": "首帧与参考素材二选一。"
+        }
+      ]
+    },
+    "ref": {
+      "referenceKeys": {
+        "image_urls": {
+          "shape": "string[]",
+          "max": 8,
+          "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+          "fetchedAt": "2026-12-22",
+          "quote": "提供合计 1–8 个素材。"
+        },
+        "video_urls": {
+          "shape": "string[]",
+          "max": 8,
+          "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+          "fetchedAt": "2026-12-22",
+          "quote": "提供合计 1–8 个素材。"
+        },
+        "audio_urls": {
+          "shape": "string[]",
+          "max": 8,
+          "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+          "fetchedAt": "2026-12-22",
+          "quote": "提供合计 1–8 个素材。"
+        }
+      },
+      "jointCaps": [
+        {
+          "keys": [
+            "image_urls",
+            "video_urls",
+            "audio_urls"
+          ],
+          "max": 8,
+          "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+          "fetchedAt": "2026-12-22",
+          "quote": "参考素材合计最多 8 个。"
+        }
+      ],
+      "exclusive": [
+        {
+          "a": [
+            "first_frame_image"
+          ],
+          "b": [
+            "image_urls",
+            "video_urls",
+            "audio_urls"
+          ],
+          "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+          "fetchedAt": "2026-12-22",
+          "quote": "首帧与参考素材二选一。"
+        }
+      ]
+    }
+  },
+  "requestFields": [
+    {
+      "name": "model",
+      "quote": "固定为 `flux-3.1-video`",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "prompt",
+      "quote": "视频画面描述或编辑指令。带素材时同样必填。",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "mode",
+      "quote": "`quality` 优先细节",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "nsfw_check",
+      "quote": "是否在创建任务前对提示词和输入图片",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "resolution",
+      "quote": "分辨率档位。`hd` 对应 720p",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "duration",
+      "quote": "输出时长，接受 5–20 的整数秒。",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "aspect_ratio",
+      "quote": "输出画幅。可选下列比例或 `auto`。",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "first_frame_image",
+      "quote": "首帧图的公网 HTTP(S) URL",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "image_urls",
+      "quote": "参考图的公网 HTTP(S) URL 数组",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "video_urls",
+      "quote": "参考视频或待编辑视频的公网",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "audio_urls",
+      "quote": "参考音频的公网 HTTP(S) URL 数组",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "safety_tolerance",
+      "quote": "内容安全容忍度",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "last_frame_image",
+      "quote": "请省略 `last_frame_image`、`draft` 和 `draft_task_id`。",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "draft",
+      "quote": "请省略 `last_frame_image`、`draft` 和 `draft_task_id`。",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    },
+    {
+      "name": "draft_task_id",
+      "quote": "请省略 `last_frame_image`、`draft` 和 `draft_task_id`。",
+      "source": "https://docs.apimart.ai/cn/api-reference/videos/flux-3.1-video/generation",
+      "fetchedAt": "2026-12-22"
+    }
+  ]
+}

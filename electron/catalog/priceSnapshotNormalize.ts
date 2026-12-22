@@ -102,7 +102,18 @@ const BASE_RESOLUTIONS: Readonly<Record<string, readonly string[]>> = {
 };
 
 // 2026-12-20 核对各模型 generation.md。省略字段时的固定规格和开启后尚未核价的开关。
-const REQUEST_RULES: Readonly<Record<string, Pick<SnapshotUnitRow, "defaultResolution" | "defaultDurationSec" | "unquotableFlags">>> = {
+const REQUEST_RULES: Readonly<Record<string, Pick<SnapshotUnitRow, "defaultResolution" | "defaultDurationSec" | "unquotableFlags" | "tierAxes" | "inputImagePricing">>> = {
+  // 2026-12-22 核 apimart.ai/zh/model/flux-3.1-image「如何计费」：「单价取决于模式和像素档位。参考图、蒙版、定位框和联网参考均不额外收费」；
+  // 「总像素不超过 150 万、300 万、600 万、1000 万和 1400 万时，依次计入 1MP、2MP、4MP、8MP 和 12MP 档，更大的尺寸计入 16MP 档。等于分界值时按低档计算」。
+  "flux-3.1-image": {
+    tierAxes: { prefix: { key: "mode", default: "quality" }, pixelBands: {
+      bands: [[1_500_000, "1mp"], [3_000_000, "2mp"], [6_000_000, "4mp"], [10_000_000, "8mp"], [14_000_000, "12mp"]].map(([maxPixels, tier]) => ({ maxPixels: maxPixels as number, tier: tier as string })),
+      above: "16mp",
+    } },
+    inputImagePricing: { freeCount: 0, ratePerExtra: 0 },
+  },
+  // 2026-12-22 核 apimart.ai/zh/model/flux-3.1-video「如何计费」：「按所选模式和分辨率的每秒单价乘以输出秒数。文生和首帧同价，使用任意参考图片、视频或音频时按 REF 档计费」。
+  "flux-3.1-video": { tierAxes: { prefix: { key: "mode", default: "quality" }, referenceSegment: "ref" }, inputImagePricing: { freeCount: 0, ratePerExtra: 0 } },
   "kling-v4-flash": { defaultResolution: "720p" },
   "muse-video-ext": { defaultResolution: "720p", defaultDurationSec: 10 },
   "nano-banana-3-ext": { unquotableFlags: ["google_search", "image_search"] },
