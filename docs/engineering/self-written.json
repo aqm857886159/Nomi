@@ -3546,6 +3546,10 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
+      "path": "src/workbench/generationCanvas/nodes/generationComposerVisibility.ts",
+      "reason": "画布节点根据节点类型、版本宫格和附着面板判断能否挂载生成面板，供节点渲染、组工具栏避让和 Tab 聚焦共用"
+    },
+    {
       "path": "src/workbench/generationCanvas/nodes/historyVideoScrub.ts",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
