@@ -165,11 +165,13 @@ function applyTextLayout(timeline: TimelineState, id: string, { position, scale,
 }
 
 /**
- * 字幕改时间。只动一头 = 改长短：碰到相邻字幕就停住，不改另一头。两头都动 = 整条挪走：被占就滑到最近的空位。
+ * 字幕改时间。长短不变，或者新旧位置不挨着 = 整条挪走：被占就滑到最近的空位。
+ * 其余 = 改长短（「对齐到所在镜头」两头一起改）：哪一头碰到相邻字幕，哪一头停住。
  */
 function retimeText(timeline: TimelineState, clip: TimelineTextClip, startFrame: number, endFrame: number, notes: Notes): TimelineState {
   const others = timeline.textClips.filter((item) => item.id !== clip.id)
-  if (startFrame !== clip.startFrame && endFrame !== clip.endFrame) {
+  const sameLength = endFrame - startFrame === clip.endFrame - clip.startFrame
+  if (sameLength || endFrame <= clip.startFrame || startFrame >= clip.endFrame) {
     const start = nearestLegalStart(others, endFrame - startFrame, startFrame)
     return withTextClip(timeline, clip.id, { startFrame: start, endFrame: start + endFrame - startFrame })
   }

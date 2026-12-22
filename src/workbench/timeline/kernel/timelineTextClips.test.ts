@@ -42,6 +42,14 @@ describe('timeline 文字 clip 编辑', () => {
     expect(time(base, 'a', 90, 90).ok).toBe(false)
   })
 
+  it('两头一起改长短（对齐到所在镜头）：留在原处，两头各自碰到相邻字幕停住', () => {
+    const base = add(add(add(createDefaultTimeline(), 'a', 'caption', 0, 10), 'b', 'caption', 20, 50), 'c', 'caption', 110, 60)
+    expect(spans(time(base, 'b', 0, 150).timeline)).toEqual([['a', 0, 10], ['b', 10, 110], ['c', 110, 170]])
+    expect(spans(time(base, 'b', 15, 100).timeline)).toEqual([['a', 0, 10], ['b', 15, 100], ['c', 110, 170]])
+    // 新位置和原来不挨着就还是整条挪走，长短照给的。
+    expect(spans(time(base, 'b', 120, 200).timeline)).toEqual([['a', 0, 10], ['c', 110, 170], ['b', 170, 250]])
+  })
+
   it('新字幕落在别的字幕上：接在它后面', () => {
     const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'caption', 1)
     expect(spans(base)).toEqual([['a', 0, 90], ['b', 90, 180]])

@@ -67,8 +67,8 @@
 ### 5. 这一整块归谁（P0）
 
 这一整块：把一次剪辑动作变成新的时间轴内容（移动、裁剪、切开、删除、插入、字幕、转场、撤销记在哪）
-归谁：我们唯一的主人 `src/workbench/timeline/kernel/timelineKernel.ts:667`；语义照 OpenTimelineIO `editAlgorithm.h`（提交 8d601ce3，https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/algo/editAlgorithm.h ）
-我们哪里绕开了它：`src/workbench/timeline/timelineEdit.ts:101`（整套手动规则）、`src/workbench/timeline/timelineTextEdit.ts`、`src/workbench/workbenchStore.ts:530`（直接写转场）、`src/workbench/adoption/adoptionApply.ts:22`（放上时间轴）、`src/workbench/generationCanvas/nodes/clipNodeSequence.ts:96`（剪辑节点）；共 38 处能直接写
+归谁：我们唯一的主人 `src/workbench/timeline/kernel/timelineKernel.ts:146`（`applyTimelineOperations`）；语义照 OpenTimelineIO `editAlgorithm.h`（提交 8d601ce3，https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/algo/editAlgorithm.h ）
+我们哪里绕开了它：`src/workbench/timeline/timelineEdit.ts:101`（整套手动规则）、`src/workbench/timeline/timelineTextEdit.ts`、`src/workbench/workbenchStore.ts:530`（直接写转场）、`src/workbench/adoption/adoptionApply.ts:22`（放上时间轴）、`src/workbench/generationCanvas/nodes/clipNodeSequence.ts:96`（剪辑节点）；共 38 处能直接写。这是动手前的样子（行号在 `904f0143c3` 上），现在都改走内核，能直接写的是 0 处
 
 **成熟实现对照（必填）**
 
@@ -91,24 +91,29 @@
 
 - `timeline-edit-operations`：现在换不了的理由见上面四条。这次把它从五个文件收到内核一个目录，复查日 2027-01-19 不变，届时看对拍测试有没有新增的不一致。
 - `timeline-gesture-review`：手势生命周期仍归 `timelineGesture.ts`，这次只拿走它旁边的内容写入（取景、声音）。
-- `timeline-text-overlay`：排版和叠图不动，只有字幕的编辑规则（`timelineTextEdit.ts`）搬进内核。
+- `timeline-text-overlay`：排版和叠图不动，只有字幕的编辑规则（`timelineTextEdit.ts`）搬进内核，那个文件已删。
 
 ### 6. 三条路对比表 + 推荐
 
 | 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
 |---|---|---|---|---|---|
 | 沿原方向修 | 17 条红各修各的，两边都改 | 小，约十几处小改 | 会。38 处还在，下一个新动作照样漏 | 低 | 否 |
-| 换一种做法 | 手动侧全部改调内核；`timeline` 换成只有内核能造的类型，别处写不进去；撤销记在提交口。语义照 OpenTimelineIO。由这条线做，一个 PR | 中到大，至少动 17 个产品文件（现在引用这两份手动规则的），6 份测试搬家 | 「规则多份」和「忘记撤销」不会，写了编译不过。剩一个口子是强转类型，加一条检查看住 | 老项目里不合法的内容会被内核拒绝，必须同时补载入修复 | **是** |
+| 换一种做法 | 手动侧全部改调内核；`timeline` 换成只有内核能造的类型，别处写不进去；撤销记在提交口。语义照 OpenTimelineIO。由这条线做，一个 PR | 中到大，至少动 17 个产品文件（现在引用这两份手动规则的），6 份测试搬家 | 「规则多份」和「忘记撤销」不会，写了编译不过。剩一个口子是强转类型，由 ESLint 规则 `timeline-kernel-stamp` 看住 | 老项目里不合法的内容会被内核拒绝，必须同时补载入修复 | **是** |
 | 换成现成的库 | 装 `timeline-ts`，内核改成它的外壳 | 大：每次改动来回翻译两种模型，领域约束仍要自己写 | 「规则多份」会收掉，但手动侧能直接写状态这件事不变，仍要做「换一种做法」里的类型；裁剪越界会从库里出来 | 新包、单人维护 | 否，先当尺子 |
 | 删掉 | 最小单位是 `timelineEdit.ts` 这一个文件，加上没人调用的 `removeTimelineClip`、`restoreTimeline` | 已含在「换一种做法」里 | 只删不换，手动剪辑就没了 | 高 | 随「换一种做法」一起做 |
 
 ### 7. 用户要权衡的核心
 
-统一以后，剪辑节点里删一段会留空隙，和预览页一样，不再自动合拢：换来的是同一个键在哪里都一样，代价是习惯了节点里自动合拢的人要多按一次 ⇧Delete。（交协调定，见设计卡第 4 件。）
+没有要用户选的。协调裁定的几处，创作者感觉得到的是这些：
+
+- 剪辑节点里把一段拖到别的片段上，会插进去、后面的顺移，和预览页一样；原来是滑到后面最近的空位。
+- 剪辑节点里删一段仍自动合拢，预览页仍留空隙。两边不同是有意保留的，做成同一个 `remove` 的一个参数，不是两套规则。
+- 在空隙里拖一段、次序没变时，停在前后两段之间离落点最近的空位；原来往左拖 1 帧可能跳到右边去。
+- 左边最多拉到素材开头，字幕最多拉到下一条开头，都不再越过去。
 
 ## 特征测试清单
 
-- 新增：`src/workbench/timeline/timelineManualAgentParity.test.tsx`（main 上 17 红 3 绿）。
-- 已有、停点 2 搬家但断言不放宽：`timelineEdit.test.ts`、`timelineEditReconcile.test.ts`、`timelineGroupEdit.test.ts`、`timelineInsertPlacement.test.ts`、`timelineClipVisibleSpan.test.ts`、`clipFramingEdit.test.ts`。
-- 已有、原地不动：`src/workbench/timelineUndo.test.ts`、`timelineNodeReconcile.test.ts`、`timelineTextEdit.test.ts`、`timelineGesture.test.ts`、`kernel/timelineKernel.test.ts`、`kernel/timelineKernel.insertInOrder.test.ts`、`agent/timelineCapabilityTarget.test.ts`、`addAssetToTimeline.test.ts`、`adoption/adoptionBridge.test.ts`、`generationCanvas/nodes/clipNodeSequence.test.ts`。
-- 没钉住的：真窗口里的裁剪手柄错位、吸附到播放头。停点 1 不起真窗口，停点 2 补。
+- 新增：`src/workbench/timeline/timelineManualAgentParity.test.tsx`（动手前 20 条里 17 红 3 绿，现在 24 条全绿）、`kernel/timelineSavedForm.test.ts`（存盘读写、老项目、绕不过内核）、`kernel/timelineReading.test.ts`、`clipSource.test.ts`、`agent/timelineHostOnlyOperations.test.ts`、`src/workbench/preview/inspector/PreviewInspector.sliders.test.tsx`。
+- 随规则搬进 `kernel/`、断言没放宽：`timelineEdit.test.ts` 和 `timelineClipVisibleSpan.test.ts` 重新分成 `timelineTrimAndSplit.test.ts`、`timelineRemoveAndNudge.test.ts`，`timelineEditReconcile.test.ts` → `timelineSetSource.test.ts`，`timelineGroupEdit.test.ts`，`timelineInsertPlacement.test.ts` → `timelinePlace.test.ts`，`clipFramingEdit.test.ts` → `timelineClipFraming.test.ts`，`timelineTextEdit.test.ts` 和 `timelineTextPlacement.test.ts` → `timelineTextClips.test.ts`、`timelineTextStore.test.ts`。
+- 原地不动、继续守着：`src/workbench/timelineUndo.test.ts`、`timelineNodeReconcile.test.ts`、`timelineGesture.test.ts`、`kernel/timelineKernel.test.ts`、`kernel/timelineKernel.insertInOrder.test.ts`、`agent/timelineCapabilityTarget.test.ts`、`addAssetToTimeline.test.ts`、`adoption/adoptionBridge.test.ts`、`generationCanvas/nodes/clipNodeSequence.test.ts`。
+- 真窗口：字幕轨补了 `tests/ux/timeline-text-track.walk.mjs`；裁剪手柄拉过头再拖回来在字幕轨那条里真拖。

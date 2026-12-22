@@ -251,7 +251,7 @@ describe('字幕', () => {
 })
 
 describe('一步撤销', () => {
-  const base = timelineOf([clip('a', 0, 120)], { textClips: [caption('t1', 10, 40)] })
+  const base = timelineOf([clip('a', 0, 120)], { textClips: [caption('t1', 10, 40), caption('t2', 60, 90)] })
 
   it.each([
     ['拖动画面取景', () => store().setTimelineClipFraming('a', { offsetX: 0.2 })],
@@ -271,7 +271,13 @@ describe('一步撤销', () => {
     act(() => document.querySelector<HTMLElement>('[data-menu-item="align-to-shot"]')!.click())
     act(() => root.unmount())
     host.remove()
-    expect(live().textClips[0]).toMatchObject({ startFrame: 0, endFrame: 120 })
+    // 留在这一镜里，碰到下一条就停；Agent 给同样的起止，结果一样。
+    expect(live().textClips[0]).toMatchObject({ startFrame: 0, endFrame: 60 })
+    const aligned = timelineContentOf(live())
+    store().undoTimeline()
+    expect(timelineContentOf(agent(base, [{ kind: 'text', action: 'time', clipId: 't1', startFrame: 0, endFrame: 120 }]))).toEqual(aligned)
+    open(base)
+    act(() => store().retimeTimelineTextClip('t1', 0, 120))
     store().undoTimeline()
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
   })
