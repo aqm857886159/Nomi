@@ -38,9 +38,9 @@ beforeEach(() => {
   rendererAnswer = { confirmed: false }
 })
 
-// C-4：确认卡上点了「忽略」要带出 declined；卡没弹出来（渲染端不在）不是用户拒绝。
+// C-4：确认卡上点了「取消」要带出 declined，渲染端不可用时没有用户决议。
 describe('确认卡的回答：拒绝与没人答分得开', () => {
-  it('用户点忽略 → declined:true；渲染端无应答 → 没有 declined；试拍首镜不算拒绝', async () => {
+  it('用户点「取消」→ declined:true，渲染端无应答和试拍首镜均没有 declined', async () => {
     previewForChallenge = { currency: 'CNY', maximum: 5 }
     expect(await createDefaultAuthorities().confirmGenerationInNomi!({ challengeToken: 't' })).toMatchObject({ confirmed: false, declined: true })
     rendererAnswer = null

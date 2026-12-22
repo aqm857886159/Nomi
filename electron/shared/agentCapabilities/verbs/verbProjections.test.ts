@@ -79,7 +79,7 @@ const CASES: readonly ProjectionCase[] = [
     hostSchema: undoTimelineEditInputBaseSchema.extend({ operation: z.literal("undo_timeline_edit") }) as never,
     modelSchema: undoModelSchema,
     hostFill: UNDO_HOST_FILL,
-    hiddenOptional: ["reason", "undoToken"],
+    hiddenOptional: ["reason"],
     sample: { changeId: "timeline:v1:undo-1", expectedRevision: "revision-2" },
     admit: (args) => timelineWriteSemanticInputSchema.parse({ operation: "undo_timeline_edit", ...(args as Record<string, unknown>) }),
   },

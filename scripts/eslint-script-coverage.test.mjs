@@ -213,7 +213,7 @@ describe('渲染层只有 taskApi.ts 能直调 nomi:tasks:run（desktop.tasks.ru
   it.each([
     ['tasks 上别的方法', 'export const f = (desktop) => desktop.tasks.runComfyCandidateTest({})'],
     ['文本流式口', 'export const f = (desktop) => desktop.tasks.runTextStream({})'],
-    ['铸令牌口（另有门岗，不归这条）', 'export const f = (desktop) => desktop.tasks.grantSpend({ nodeIds: [] })'],
+    ['画布单镜提交', 'export const f = (desktop) => desktop.tasks.canvasSubmit({})'],
     ['别的对象的 run', 'export const f = (jobs) => jobs.run()'],
     ['tasks 数组上的方法', 'export const f = (plan) => plan.tasks.map((task) => task.id)'],
     ['从 tasks 解构别的成员', 'export const f = (desktop) => { const { runComfyCandidateTest } = desktop.tasks; return runComfyCandidateTest }'],

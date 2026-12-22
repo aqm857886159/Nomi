@@ -107,9 +107,9 @@ beforeAll(async () => { tools = await declarations() })
 it('accounts for both profiles, native factories, shared verb identities and the group selector', () => {
   const mcp = MCP_TOOL_RESOLVER.list().map(tool => tool.name)
   expect([LANE_MODEL_TOOL_CATALOG.length, LANE_DEFERRED_TOOL_CATALOG.length, LANE_NATIVE_TOOL_CATALOG.length, mcp.length])
-    .toEqual([10, 14, 1, 25])
-  expect(new Set([...published.keys(), ...mcp]).size).toBe(50)
-  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(59)
+    .toEqual([10, 14, 1, 26])
+  expect(new Set([...published.keys(), ...mcp]).size).toBe(51)
+  expect(new Set([...tools.map(t => t.name), ...mcp]).size).toBe(60)
   expect(tools.filter(t => !published.has(t.name)).map(t => t.name))
     .toEqual([...LANE_WINDOWS_CODING_TOOL_NAMES, 'nomi_request_tools'])
   expect(tools.filter(t => t.constrainedSampling).map(t => t.name)).toEqual(preferred)
@@ -127,15 +127,16 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'nomi_operation_gate',
     'nomi_operation_execute',
     'nomi_operation_control',
+    'nomi_operation_cancel',
     'nomi_run_start',
     'nomi_run_control',
+    'nomi_run_cancel',
     'nomi_artifact_review',
     'nomi_run_gate',
     'nomi_project_create',
     'nomi_canvas_maintenance',
     'nomi_document_read',
     'nomi_document_edit',
-    'nomi_timeline_read',
     'nomi_timeline_edit',
     'nomi_export_job',
     'nomi_media_query',
@@ -364,7 +365,7 @@ it('captures tools/list and reconciles every frozen finding by identity', async 
     const missing = identities(listed.filter(t => Object.keys(t.inputSchema.properties as object).length >= 10
       && !/\{[\s\S]*"[\w-]+"\s*:/.test(t.description)))
     expect([thin, missing]).toEqual([baseline['thin-description'], baseline['missing-example']])
-    expect([thin.length, missing.length, new Set([...thin, ...missing]).size]).toEqual([12, 2, 13])
+    expect([thin.length, missing.length, new Set([...thin, ...missing]).size]).toEqual([9, 0, 9])
   } finally {
     await protocol.cancelAllInFlight('done')
   }

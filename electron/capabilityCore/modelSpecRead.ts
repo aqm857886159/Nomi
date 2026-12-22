@@ -14,15 +14,19 @@ import {
   modelSpecRow,
   type ModelAvailabilityFacts,
   type ModelSpecDetail,
-  type ModelSpecRow,
 } from '../shared/agentCapabilities/modelSpecProjection'
 
 /**
  * 对外模型面的**薄名单**：每行只留选型需要的最少字段。与应用内 Agent 的薄名单
  * 是同一个 `modelSpecRow` 投影，不是第二份（用户拍板：MCP 不能重造一套，而是复用）。
  */
-export function listModelSpecRows(locale?: DesktopLocale): ModelSpecRow[] {
-  return agentModelEntriesFromCatalog(readCatalog(), { locale }).map((row) => modelSpecRow(row.entry, "mcp", row.availability))
+// Connection management addresses catalog records, including hidden or unavailable models.
+// Give it exact keys so callers never have to split an opaque model name.
+function listModelSpecRows(locale?: DesktopLocale) {
+  return agentModelEntriesFromCatalog(readCatalog(), { locale }).map(({ entry, availability }) => ({
+    ...modelSpecRow(entry, availability),
+    management: { vendorKey: entry.vendor, modelKey: entry.modelId },
+  }))
 }
 
 /**
@@ -45,7 +49,7 @@ export function requireModelSpecDetail(modelId: string, vendor: unknown, state: 
   const entries = rows.map((row) => row.entry)
   const found = resolveModelIdentity(entries, { modelId, vendor: named ?? null })
   if (found.ok) {
-    return modelSpecDetail(found.row, "mcp", rows.find((row) => row.entry === found.row)!.availability)
+    return modelSpecDetail(found.row, rows.find((row) => row.entry === found.row)!.availability)
   }
   const byId = found.reason === 'ambiguous' ? found : resolveModelHandle(entries, modelId)
   const vendors = [...new Set((byId.ok ? [byId.row] : byId.reason === 'ambiguous' ? byId.rows : [])
@@ -94,9 +98,9 @@ export function dispatchModelSpec(method: string, params: Record<string, unknown
   if (method === 'models.read') {
     const modelId = typeof params.modelId === 'string' ? params.modelId.trim() : ''
     if (!modelId) {
-      throw Object.assign(new Error('target=model requires modelId'), {
+      throw Object.assign(new Error('target=model requires model'), {
         code: 'unknown_model_identity',
-        details: { at: 'modelId' },
+        details: { at: 'model' },
       })
     }
     return requireModelSpecDetail(modelId, params.vendor, readCatalog(), locale)

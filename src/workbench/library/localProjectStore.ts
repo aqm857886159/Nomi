@@ -3,16 +3,7 @@ import type { ProjectBinding } from '../../../electron/shared/projectBinding'
 import { ignoreExpectedError } from '../../../electron/shared/expectedError'
 import React from 'react'
 import useSWR, { mutate } from 'swr'
-import {
-  createLocalProject as createProjectRecord,
-  deleteLocalProject as deleteProjectRecord,
-  listLocalProjects as listProjectRecords,
-  readLocalProject,
-  readLocalProjectAsync,
-  renameLocalProject as renameProjectRecord,
-  saveProjectRecord,
-  type SaveProjectRecordOptions,
-} from '../project/projectRepository'
+import { createLocalProject as createProjectRecord, deleteLocalProject as deleteProjectRecord, listLocalProjects as listProjectRecords, readLocalProjectAsync, renameLocalProject as renameProjectRecord, saveProjectRecord, type SaveProjectRecordOptions } from '../project/projectRepository'
 import type {
   WorkbenchProjectPayload,
   WorkbenchProjectRecordV1 as LocalProjectRecord,
@@ -131,7 +122,7 @@ export function createLocalProject(name?: string, templateId?: string, options: 
   return record
 }
 
-export { readLocalProject, readLocalProjectAsync }
+export {  readLocalProjectAsync }
 
 export async function saveLocalProject(
   projectId: string,
