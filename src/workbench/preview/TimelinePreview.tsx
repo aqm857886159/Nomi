@@ -315,7 +315,7 @@ export default function TimelinePreview({
     }
     startEditSession({
       event,
-      onDrag: (move) => {
+      onMove: (move) => {
         if (!stageSize) return
         const next = framingOffsetFromDrag(drag, { x: move.clientX - drag.startX, y: move.clientY - drag.startY }, stageSize)
         setTimelineClipFraming(drag.clipId, next)

@@ -65,7 +65,7 @@ export default function OverlaySelectionBox({
 
     startEditSession({
       event,
-      onDrag: (move) => {
+      onMove: (move) => {
         const px = { x: startCenterPx.x + (move.clientX - startX), y: startCenterPx.y + (move.clientY - startY) }
         const snapped = snapCenterToGuides(clampCenter(pixelToCenter(px, stageWidth, stageHeight)))
         onSnapGuides({ x: snapped.guideX, y: snapped.guideY })
@@ -84,7 +84,7 @@ export default function OverlaySelectionBox({
 
     startEditSession({
       event,
-      onDrag: (move) => {
+      onMove: (move) => {
         const dist = Math.hypot(move.clientX - centerPx.x, move.clientY - centerPx.y)
         onTransform({ scale: clampScale(startScale * (dist / startDist)) })
       },

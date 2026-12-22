@@ -90,7 +90,7 @@ async function check(message, want) {
   await expect.poll(async () => {
     const now = await frames()
     return Object.entries(want).every(([id, span]) => near(now[id], span)) || JSON.stringify({ t1: now.t1, t2: now.t2 })
-  }, { message, timeout: 5000 }).toBe(true)
+  }, { message, timeout: stationTimeout({ operations: 1 }) }).toBe(true)
   passed += 1
   console.log(`  ✓ ${message}`)
 }
@@ -164,7 +164,7 @@ try {
   await expect.poll(() => {
     const saved = JSON.parse(fs.readFileSync(projectFile, 'utf8'))
     return (saved.payload?.timeline ?? saved.timeline).textClips.find((clip) => clip.id === 't1')?.startFrame
-  }, { message: '改动存进项目文件', timeout: 15_000 }).toBeLessThan(42)
+  }, { message: '改动存进项目文件', timeout: stationTimeout({ operations: 1 }) }).toBeLessThan(42)
   await session.app.close()
   session = await open()
   await check('关掉重开：两条字幕都在改后的位置', { t1: [40, 90], t2: START.t2 })

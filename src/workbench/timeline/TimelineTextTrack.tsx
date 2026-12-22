@@ -36,7 +36,7 @@ export default function TimelineTextTrack(): JSX.Element {
       const grabOffset = frameAt(event.clientX) - startFrame
       startEditSession({
         event,
-        onDrag: (move) => {
+        onMove: (move) => {
           const frame = frameAt(move.clientX)
           if (part === 'left') return retimeTimelineTextClip(id, Math.min(frame, endFrame - 1), endFrame)
           if (part === 'right') return retimeTimelineTextClip(id, startFrame, Math.max(frame, startFrame + 1))

@@ -38,6 +38,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   // 只记从哪条边、哪一帧开始裁；显示的数按片段现在真实的边算（可能被相邻片段或素材长度挡住）。
   const [trimming, setTrimming] = React.useState<{ edge: 'left' | 'right'; from: number; fps: number } | null>(null)
   const trimmedFrames = trimming ? clip[EDGE_FIELD[trimming.edge]] - trimming.from : 0
+  const trimText = trimming ? `${trimmedFrames >= 0 ? '+' : '−'}${Math.abs(trimmedFrames)}f · ${(clipVisibleFrames(clip) / trimming.fps).toFixed(1)}s` : ''
   const clipRef = React.useRef<HTMLDivElement | null>(null)
   const lastSnapLabelRef = React.useRef<string | null>(null)
   const didDragRef = React.useRef(false)
@@ -91,7 +92,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
 
       startEditSession({
         event,
-        onDrag: (moveEvent) => {
+        onMove: (moveEvent) => {
           const store = useWorkbenchStore.getState()
           const { scale: scaleNow } = store.timeline
           let deltaFrame = Math.round((moveEvent.clientX - startX) / scaleNow)
@@ -140,7 +141,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
       startEditSession({
         event,
         clickSlop: 3,
-        onDrag: (moveEvent) => {
+        onMove: (moveEvent) => {
           didDragRef.current = true
           const now = useWorkbenchStore.getState()
           const { scale: scaleNow } = now.timeline
@@ -401,7 +402,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           )}
           aria-hidden="true"
         >
-          {`${trimmedFrames >= 0 ? '+' : '−'}${Math.abs(trimmedFrames)}f · ${(clipVisibleFrames(clip) / trimming.fps).toFixed(1)}s`}
+          {trimText}
         </span>
       ) : null}
     </div>
