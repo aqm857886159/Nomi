@@ -255,8 +255,10 @@ function withinJobWindow(manifest, sentinel, job) {
   return (
     jobStart <= jobEnd &&
     manifestTime >= jobStart - ARTIFACT_TIME_SKEW_MS &&
+    manifestTime <= jobEnd + ARTIFACT_TIME_SKEW_MS &&
+    sentinelTime >= jobStart - ARTIFACT_TIME_SKEW_MS &&
     sentinelTime <= jobEnd + ARTIFACT_TIME_SKEW_MS &&
-    manifestTime <= sentinelTime + ARTIFACT_TIME_SKEW_MS
+    manifestTime <= sentinelTime
   )
 }
 

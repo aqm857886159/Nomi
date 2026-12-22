@@ -9,7 +9,7 @@
 - `v0.25.1` 夜跑 `50987314301`（attempt 4）13/13 全绿，但 `scripts/nightly-walk-summary.mjs` 要求 `value.attempt === receipt.attempt`（`"4"`），把 attempt 1/2 承接的 `batch-0..9` 和 `packaged-mac` 全判成身份无效，拦住了合法发版。
 - `.github/workflows/nightly-walkthroughs.yml` 的 `Perf scenario smoke` 对 95 个冷启动 Electron 场景各只跑 1 次且零重试；连跑 4 轮分别抖在 4 条不同场景（`generation-idle-60`、`spend-rows-expand-hover-40`、`canvas-undo-landed-200`、`timeline-frame-readback`）。
 - `tests/ux/node-timeline-toolbar.walk.mjs:354` 在切换主版本后立刻对 `.generation-canvas-v2-node__preview img` 调 `toHaveAttribute`，撞上 `DeferredNodeMedia.tsx` 交叉淡入期间保留的上一帧 `<img>`（strict mode 2 elements）。
-- `electron/tasks/multiOutputQueryResultHop.test.ts` 在 `beforeAll` 建单个 `projectRoot`，`Unit (3)`（`main` QG `51029598938`）重试第 2 次时目录里还留着上次落盘的 2 张 PNG，导致 `expected 4, got 6`。
+- `electron/tasks/multiOutputQueryResultHop.test.ts` 在模块顶层建单个 `projectRoot`（`beforeAll` 写 manifest 并起回环 HTTP 服务），`Unit (3)`（`main` QG `51029598938`）重试第 2 次时目录里还留着上次落盘的 2 张 PNG，导致 `expected 4, got 6`。
 - 同一时期 `macos-26` hosted runner 多次在 15m00s 被 GitHub 排队取消（`runner_name: ""`, `conclusion: "cancelled"`），PR 的 QG 与 RC 同时抢占会加剧排队取消。
 
 **怎么用**：

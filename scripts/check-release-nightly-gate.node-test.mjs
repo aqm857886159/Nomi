@@ -590,4 +590,21 @@ test('mixed-attempt rerun --failed passes only when each batch artifact matches 
   const missingJobWindow = structuredClone(input)
   delete missingJobWindow.jobs[0].completed_at
   assert.equal(evaluateNightlyGate(missingJobWindow).ok, false)
+
+  const manifestAfterJob = structuredClone(input)
+  manifestAfterJob.manifests[0].time = '2026-12-20T07:29:00Z'
+  assert.equal(evaluateNightlyGate(manifestAfterJob).ok, false)
+
+  const sentinelBeforeJob = structuredClone(input)
+  sentinelBeforeJob.sentinels[0].time = '2026-12-20T06:06:00Z'
+  assert.equal(evaluateNightlyGate(sentinelBeforeJob).ok, false)
+
+  const invertedOrder = structuredClone(input)
+  invertedOrder.manifests[0].time = '2026-12-20T07:00:01Z'
+  invertedOrder.sentinels[0].time = '2026-12-20T07:00:00Z'
+  assert.equal(evaluateNightlyGate(invertedOrder).ok, false)
+
+  const offsetTimestamp = structuredClone(input)
+  offsetTimestamp.manifests[0].time = '2026-12-20T14:08:20+08:00'
+  assert.equal(evaluateNightlyGate(offsetTimestamp).ok, false)
 })

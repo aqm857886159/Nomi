@@ -35,6 +35,7 @@ export function parseSmokeRetries(raw, isSmoke) {
 }
 
 export function runSmokeWithRetry({ retries, attempt, onRetry }) {
+  if (retries !== 0 && retries !== 1) throw new Error(`retries 只允许 0 或 1（收到：${String(retries)}）`)
   const maxAttempts = 1 + retries
   let last
   for (let n = 1; n <= maxAttempts; n++) {

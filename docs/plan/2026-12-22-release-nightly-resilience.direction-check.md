@@ -13,7 +13,7 @@
 | `Nightly 50987314301`（attempt 4）全绿被拦 | `scripts/nightly-walk-summary.mjs` 要求 `value.attempt === receipt.attempt`，误拦 attempt 1/2 承接批次 | 误假设 `rerun --failed` 统一重写旧批次 artifact attempt |
 | `Perf scenario smoke` 连续 4 轮各抖 1/95 | 95 个冷启动 Electron 场景零重试 | 串行冷启动冒烟缺乏有界单次重试 |
 | `node-timeline-toolbar.walk.mjs:354` strict-mode 2 元素 | 切换主版本后 `DeferredNodeImage` 短暂保留两张 `<img>` crossfade | 断言未等收束到单一目标 `src` |
-| `multiOutputQueryResultHop.test.ts`（`main` QG `51029598938`）重试报 `expected 4, got 6` | `beforeAll` 建单个 `projectRoot`，`beforeEach` 未清 `assets/` 与 `requests[]` | 测试重试未隔离副作用 |
+| `multiOutputQueryResultHop.test.ts`（`main` QG `51029598938`）重试报 `expected 4, got 6` | 模块顶层建单个 `projectRoot`，`beforeEach` 未清 `assets/` 与 `requests[]` | 测试重试未隔离副作用 |
 
 ### 2. 为什么这一类会一直出现
 

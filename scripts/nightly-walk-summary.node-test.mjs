@@ -294,6 +294,9 @@ test('mixed-attempt rerun accepts verified carried-over batch pairs and blocks m
     (o) => { o.manifests[0].attempt = '4'; o.sentinels[0].attempt = '1' },
     (o) => { o.manifests[0].attempt = '5'; o.sentinels[0].attempt = '5' },
     (o) => { o.manifests[0].attempt = '0'; o.sentinels[0].attempt = '0' },
+    (o) => { o.manifests[0].attempt = '01'; o.sentinels[0].attempt = '01' },
+    (o) => { o.manifests[0].attempt = ' 1'; o.sentinels[0].attempt = ' 1' },
+    (o) => { o.manifests[0].attempt = '1.0'; o.sentinels[0].attempt = '1.0' },
     (o) => { o.manifests[0].attempt = 'old'; o.sentinels[0].attempt = 'old' },
   ]) {
     const options = evidence(rows, { ...receipt(), attempt: '4' })

@@ -93,4 +93,5 @@ test('smoke retries: strict bounds and bounded single retry behavior', () => {
   })
   assert.deepEqual(seen4, [1])
   assert.deepEqual(noRetry, { ok: false, value: 'err-1', attempts: 1 })
+  assert.throws(() => runSmokeWithRetry({ retries: 2, attempt: () => ({ ok: true }) }), /0 或 1/)
 })

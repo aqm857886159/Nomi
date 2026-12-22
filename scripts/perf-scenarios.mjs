@@ -48,7 +48,12 @@ const smoke = has('--smoke')
 const updateBaseline = has('--update-baseline')
 const runs = smoke ? 1 : Number(argValue('--runs') || MIN_RUNS)
 let smokeRetries = 0
-try { smokeRetries = parseSmokeRetries(argValue('--smoke-retries'), smoke) } catch (error) { console.error(`✖ ${error.message}`); process.exit(2) }
+try {
+  if (has('--smoke-retries') && (argValue('--smoke-retries') === undefined || argValue('--smoke-retries').startsWith('--'))) {
+    throw new Error('--smoke-retries 缺少取值（只允许 0 或 1）')
+  }
+  smokeRetries = parseSmokeRetries(argValue('--smoke-retries'), smoke)
+} catch (error) { console.error(`✖ ${error.message}`); process.exit(2) }
 if (smoke && updateBaseline) { console.error('✖ --smoke 只验证脚本跑得通，不能写基线'); process.exit(1) }
 if (has('--measure-only') && updateBaseline) { console.error('✖ --measure-only 只量不写，不能和 --update-baseline 一起用'); process.exit(1) }
 if (!Number.isInteger(runs) || runs < (smoke ? 1 : MIN_RUNS)) { console.error(`✖ 每个场景至少跑 ${MIN_RUNS} 次取中位数和 p95（要冒烟请用 --smoke）`); process.exit(1) }

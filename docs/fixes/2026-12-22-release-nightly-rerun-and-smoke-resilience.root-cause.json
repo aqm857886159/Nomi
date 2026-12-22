@@ -139,7 +139,9 @@
   "regression_tests": [
     "scripts/nightly-walk-summary.node-test.mjs",
     "scripts/check-release-nightly-gate.node-test.mjs",
-    "scripts/nightly-perf-smoke.node-test.mjs"
+    "scripts/nightly-perf-smoke.node-test.mjs",
+    "tests/ux/node-timeline-toolbar.walk.mjs",
+    "electron/tasks/multiOutputQueryResultHop.test.ts"
   ],
   "class_regression_tests": [
     "scripts/nightly-walk-summary.node-test.mjs",
@@ -158,6 +160,7 @@
   },
   "migration": "No data migration required; existing Nightly artifacts already record manifest.time and sentinel.time ISO timestamps and GitHub Actions jobs already record started_at and completed_at.",
   "residual_risks": [
-    "GitHub hosted macos-26 capacity acquisition cancellations are external platform behavior and still require bounded rerun --failed or staggered scheduling."
+    "GitHub hosted macos-26 capacity acquisition cancellations are external platform behavior and still require bounded rerun --failed or staggered scheduling.",
+    "The Nightly report job runs summarizeRows without job-window timestamps (release promotion still enforces withinJobWindow); Perf scenario smoke shares one outer timeout 300 across both attempts and could press timeout-minutes: 90 under a systematic 95-scenario regression."
   ]
 }

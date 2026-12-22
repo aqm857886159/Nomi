@@ -109,12 +109,14 @@ function readEvidence(root) {
 }
 
 function parseAttempt(value) {
-  return typeof value === 'string' && /^[1-9]\d*$/.test(value) ? Number(value) : null
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) ? parsed : null
 }
 
 function validBatchAttemptPair(manifest, sentinel, receipt) {
   const receiptAttempt = parseAttempt(receipt?.attempt)
-  if (!receiptAttempt || receipt.run === 'unknown' || receipt.sha === 'unknown') return false
+  if (!receiptAttempt || !receipt.run || receipt.run === 'unknown' || !receipt.sha || receipt.sha === 'unknown') return false
   const sameId = (value) => value && value.sha === receipt.sha && value.run === receipt.run
   const manifestAttempt = parseAttempt(manifest?.attempt)
   const sentinelAttempt = parseAttempt(sentinel?.attempt)
