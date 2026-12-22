@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, type MouseEventHandler } from 'react'
 import { ConfirmDialogHost } from '../design'
 import { NomiAppProviders } from '../NomiAppProviders'
 import { NomiColorSchemeProvider } from '../theme/NomiColorSchemeProvider'
@@ -8,7 +8,8 @@ import { useComposerResidentData } from '../workbench/generationCanvas/nodes/com
 import { projectId } from './sample'
 import type { BlockedAction } from './tour'
 
-export function Workbench({ title, block, ready }: {
+export function Workbench({ title, block, ready, captureClick }: {
+  captureClick: MouseEventHandler
   title: string
   block: (action: BlockedAction) => void
   ready: () => void
@@ -18,7 +19,7 @@ export function Workbench({ title, block, ready }: {
   return (
     <NomiColorSchemeProvider>
       <NomiAppProviders>
-        <div className="h-screen w-screen overflow-hidden">
+        <div onClickCapture={captureClick} className="h-screen w-screen overflow-hidden">
           <WorkbenchShell
             projectId={projectId}
             projectName={title}

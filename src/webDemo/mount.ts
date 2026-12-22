@@ -3,15 +3,16 @@ import '@fontsource-variable/fraunces/wght.css'
 import '@mantine/core/styles.css'
 import '@mantine/notifications/styles.css'
 import '../styles/index.css'
-import { createElement } from 'react'
+import { createElement, type MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { warmModelCatalog } from '../config/modelCatalogCache'
 import i18n from '../i18n'
-import { chooseAgentPlacement, collapseAgent, openAgent } from '../ui/app-shell/shell/agentFormStore'
+import { machineHold } from '../ui/app-shell/shell/agentFormStore'
 import { EMPTY_LANE_WORKSPACE, laneClient } from '../workbench/ai/lane/laneClient'
 import { useGenerationViewStore } from '../workbench/generation/list/generationViewStore'
 import { priceRequest } from '../workbench/generationCanvas/spend/useNodePricePreview'
 import { useGenerationCanvasStore } from '../workbench/generationCanvas/store/generationCanvasStore'
+import { PREVIEW_EXPORT_EVENT } from '../workbench/preview/previewExportRequest'
 import { useWorkbenchStore } from '../workbench/workbenchStore'
 import { createDemoBridge } from './bridge'
 import { loadMedia } from './media'
@@ -58,18 +59,15 @@ export async function mount(locale: Locale, prices: PublicPrices, report: Report
       if (id === 'price') canvas().selectNode(quoteNodeId)
       else canvas().clearSelection()
     }
+    machineHold(mode, id === 'agent' ? 'open' : 'collapsed')
     if (id === 'agent') {
-      openAgent(mode)
-      chooseAgentPlacement(mode, 'dock')
       report('replay', { scene: id, available: replay.play(id) })
-    } else {
-      collapseAgent(mode)
     }
     report('step', id)
   }, action => block(action, quoteNodeId))
 
   // Capture includes React portals. No settings host, task runner or export service is installed.
-  document.addEventListener('click', event => {
+  function captureClick(event: MouseEvent) {
     const target = event.target
     if (!(target instanceof Element)) return
     const button = target.closest('button, [role="menuitem"], a[href]')
@@ -84,21 +82,24 @@ export async function mount(locale: Locale, prices: PublicPrices, report: Report
     else if (button.matches('a[href]')) action = 'project'
     else return
     event.preventDefault()
-    event.stopImmediatePropagation()
+    event.stopPropagation()
     if (action === 'split') {
       report('replay', { scene: 'split', available: replay.play('split') })
       tour.go('storyboard')
     } else if (action === 'generate' && button.closest('[data-composer-host="canvas"]')) {
       block(action, button.closest('[data-node-id]')?.getAttribute('data-node-id') ?? canvas().selectedNodeIds[0])
     } else block(action)
+  }
+  window.addEventListener(PREVIEW_EXPORT_EVENT, event => {
+    event.stopImmediatePropagation()
+    block('export')
   }, true)
-  window.addEventListener('nomi-preview-export-request', () => block('export'))
   window.addEventListener('nomi-open-browser', () => block('project'))
 
   tour.go('script')
   const root = createRoot(document.getElementById('root')!)
   await new Promise<void>(ready => {
-    root.render(createElement(Workbench, { title: sample.words.title, block, ready }))
+    root.render(createElement(Workbench, { title: sample.words.title, block, ready, captureClick }))
   })
   return tour
 }

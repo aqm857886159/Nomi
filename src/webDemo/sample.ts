@@ -18,9 +18,11 @@ export type Media = {
   alternatives: [string, string]
 }
 
+const projectTitle: Record<Locale, string> = { 'zh-CN': '黄昏拾忆', en: 'Dusk Memory' }
+
 const copy = {
   'zh-CN': {
-    title: '黄昏拾忆', kling: '可灵 3.0', script: '剧本', plan: '分镜表', note: '导演备注', director: '巷口机位预演',
+    kling: '可灵 3.0', script: '剧本', plan: '分镜表', note: '导演备注', director: '巷口机位预演',
     direction: '保留黄昏的侧逆光。先慢推，让观众看见胸灯闪烁，再切到男孩的眼睛。最后跟着两人的背影走。',
     references: ['小机器人', '小男孩', '黄昏老街'],
     descriptions: ['黄铜外壳，胸口一盏小黄灯', '姜黄色连帽衫，旧帆布书包', '砖墙夹着一条石板路，街灯刚亮'],
@@ -40,7 +42,7 @@ const copy = {
     skill: '分镜导演', skillDescription: '把故事拆成镜头，为每一镜选好景别和运镜。', replay: 'Agent 回放',
   },
   en: {
-    title: 'Dusk Memory', kling: 'Kling 3.0', script: 'Script', plan: 'Storyboard', note: 'Director’s notes', director: 'Alley blocking',
+    kling: 'Kling 3.0', script: 'Script', plan: 'Storyboard', note: 'Director’s notes', director: 'Alley blocking',
     direction: 'Keep the dusk rim light. Push in until we see the flicker, cut to the boy’s eyes, then follow the pair home.',
     references: ['Little Robot', 'Boy', 'Old Street at Dusk'],
     descriptions: ['Brass shell with a small amber chest lamp', 'Ochre hoodie and a worn canvas bag', 'Street lamps flicker on along a brick alley'],
@@ -72,7 +74,7 @@ const image = (id: string, url: string, versionNo = 1) => ({
 })
 
 export function createSample(locale: Locale, media: Media) {
-  const words = copy[locale]
+  const words = { ...copy[locale], title: projectTitle[locale] }
   const document: WorkbenchDocument = {
     id: 'script', title: words.title + ' · ' + words.script, version: 1, updatedAt: timestamp,
     contentJson: { type: 'doc', content: [

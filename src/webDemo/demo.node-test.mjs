@@ -38,6 +38,14 @@ test('Try.dc.html · 26 approved rows in order, grouped and paired across langua
   }
 })
 
+test('sample project and document share the localized title', () => {
+  for (const [locale, title] of [['zh-CN', '黄昏拾忆'], ['en', 'Dusk Memory']]) {
+    const data = sample(locale)
+    assert.equal(data.words.title, title)
+    assert.ok(data.document.title.startsWith(title + ' · '))
+  }
+})
+
 test('tour selects all six surfaces, limits guide send to step four and loops back', () => {
   const steps = []
   const blocks = []
