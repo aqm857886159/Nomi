@@ -15,22 +15,22 @@ function timeline(playheadFrame: number, imageClips: TimelineClip[], videoClips:
   return {
     version: 1, fps: 30, scale: 1, playheadFrame,
     tracks: [
-      { id: 'imageTrack', type: 'image', label: '图片轨', clips: imageClips },
-      { id: 'videoTrack', type: 'video', label: '媒体轨', clips: videoClips },
+      { id: 'imageTrack', type: 'visual', label: '图片轨', clips: imageClips },
+      { id: 'videoTrack', type: 'visual', label: '媒体轨', clips: videoClips },
     ],
     textClips: [],
   }
 }
 
 describe('buildSnapPoints', () => {
-  it('总是包含起点(0)，默认包含 playhead', () => {
-    const points = buildSnapPoints(timeline(45, []))
+  it('总是包含起点(0)，给了播放头就包含播放头', () => {
+    const points = buildSnapPoints(timeline(45, []), { playheadFrame: 45 })
     expect(points.find((p) => p.type === 'origin')?.frame).toBe(0)
     expect(points.find((p) => p.type === 'playhead')?.frame).toBe(45)
   })
 
-  it('includePlayhead:false 时不收集 playhead（拖 playhead 自身用）', () => {
-    const points = buildSnapPoints(timeline(45, []), { includePlayhead: false })
+  it('不给播放头就不收集：拖播放头自己时用，也不会误用时间轴里存着的旧位置', () => {
+    const points = buildSnapPoints(timeline(45, []))
     expect(points.some((p) => p.type === 'playhead')).toBe(false)
   })
 
@@ -62,7 +62,7 @@ describe('pixelThresholdToFrames', () => {
 })
 
 describe('resolveSnap', () => {
-  const points = buildSnapPoints(timeline(100, [clip('a', 0, 90)]))
+  const points = buildSnapPoints(timeline(100, [clip('a', 0, 90)]), { playheadFrame: 100 })
 
   it('阈值内吸附到最近点，返回带符号 deltaFrame', () => {
     const r = resolveSnap(93, points, 8) // 最近的是 clip a 的尾 90

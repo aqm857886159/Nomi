@@ -10,6 +10,7 @@ import { useGenerationCanvasStore } from '../generationCanvas/store/generationCa
 import { storyboardLabelSource, timelineClipDisplayName } from '../generation/list/storyboardLabels'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, type SnapResult } from './snapping'
+import { clipSourceNode } from './clipSource'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
 import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
 import { useFilmstrip } from '../../media/useFilmstrip'
@@ -38,7 +39,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const didDragRef = React.useRef(false)
 
   // 来自分镜镜头的片段叫分镜号（「镜 03」/「<分镜名> · 镜 03」），与画布、列表、Agent 同一个名字。
-  const sourceNode = useGenerationCanvasStore((state) => clip.sourceNodeId ? state.nodes.find((node) => node.id === clip.sourceNodeId) : undefined)
+  const sourceNode = useGenerationCanvasStore((state) => clipSourceNode(clip, state.nodes))
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
   const title = timelineClipDisplayName(clip, sourceNode, storyboardLabelSource(designs), t)
   const sourceWindow = resolveTimelineSourceWindow(clip)

@@ -54,13 +54,6 @@ export function resolveActiveTextClipsAtFrame(timeline: TimelineState, frame: nu
   return (timeline.textClips ?? []).filter((clip) => clip.startFrame <= targetFrame && targetFrame < clip.endFrame)
 }
 
-export function hasClipOverlap(track: TimelineTrack, clip: TimelineClip): boolean {
-  return track.clips.some((current) => {
-    if (current.id === clip.id) return false
-    return clip.startFrame < current.endFrame && current.startFrame < clip.endFrame
-  })
-}
-
 export function findAppendFrame(track: TimelineTrack): number {
   return track.clips.reduce((maxFrame, clip) => Math.max(maxFrame, clip.endFrame), 0)
 }

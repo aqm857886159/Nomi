@@ -7,7 +7,7 @@ import { readDockCollapsed, writeDockCollapsed } from '../generation/dockCollaps
 import GenerationWorkspace from '../generation/GenerationWorkspace'
 import * as mediaSync from '../preview/previewMediaSync'
 import * as layers from '../preview/TimelineTransitionLayer'
-import { createDefaultTimeline } from './timelineMath'
+import { createDefaultTimeline } from './kernel/timelineSavedForm'
 import type { TimelineClip } from './timelineTypes'
 import TimelineMiniPreview, * as miniPreview from './TimelineMiniPreview'
 
@@ -47,7 +47,7 @@ function makeTimeline(transition?: 'image' | 'video') {
     url: type === 'video' ? 'nomi-local://first.mp4' : 'nomi-local://first.png',
     startFrame: 0, endFrame: 300, frameCount: 315, offsetStartFrame: 15, offsetEndFrame: 0,
   }
-  const track = timeline.tracks.find((item) => item.type === type)!
+  const track = timeline.tracks.find((item) => item.id === `${type}Track`)!
   track.clips = [clip]
   if (transition) {
     track.clips.push({

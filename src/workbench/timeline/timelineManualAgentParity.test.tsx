@@ -2,7 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TimelineOperation } from '../../../electron/shared/agentCapabilities/timelineRead'
+import type { TimelineOperation } from '../../../electron/shared/timeline/timelineOperations'
 import { adoptGenerationNode } from '../adoption/adoptGenerationNode'
 import { resetAdoptionRegistry } from '../adoption/adoptionProposalRegistry'
 import type { AssetRef } from '../assets/assetTypes'
@@ -16,7 +16,7 @@ import { executeTimelineWriteTarget } from './agent/timelineCapabilityTarget'
 import { addAssetToTimelineEnd } from './addAssetToTimeline'
 import { timelineContentOf, timelineRevision, validateTimeline } from './kernel/timelineKernel'
 import { TimelineContextMenu } from './TimelineContextMenu'
-import { createDefaultTimeline } from './timelineMath'
+import { loadTimeline, type KernelTimeline } from './kernel/timelineSavedForm'
 import type { TimelineClip, TimelineState, TimelineTextClip, TimelineTransition } from './timelineTypes'
 
 // 对拍：同一个动作，手动入口、画布剪辑节点、Agent 三边落到同一条时间轴，并且一步撤销回到原样。
@@ -50,12 +50,10 @@ function caption(id: string, startFrame: number, endFrame: number): TimelineText
 
 const dissolve = (fromClipId: string, toClipId: string): TimelineTransition => ({ fromClipId, toClipId, type: 'dissolve', durationFrames: 6 })
 
-function timelineOf(clips: TimelineClip[], extra: Partial<TimelineState> = {}): TimelineState {
-  const base = createDefaultTimeline()
-  return { ...base, tracks: base.tracks.map((track) => track.type === 'video' ? { ...track, clips } : track), ...extra }
-}
+const timelineOf = (clips: TimelineClip[], extra: Partial<Pick<TimelineState, 'textClips' | 'transitions'>> = {}): KernelTimeline =>
+  loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips }], ...extra }).timeline
 
-function open(timeline: TimelineState): TimelineState {
+function open(timeline: KernelTimeline): KernelTimeline {
   useWorkbenchStore.setState({
     timeline, timelinePlayheadFrame: timeline.playheadFrame, timelineHistory: createTimelineHistory(),
     selectedTimelineClipIds: [], selectedTextClipId: '', detachedTimelineClips: {},
@@ -63,7 +61,9 @@ function open(timeline: TimelineState): TimelineState {
   return timeline
 }
 
-const videoClips = (timeline: TimelineState) => timeline.tracks.find((track) => track.type === 'video')?.clips ?? []
+const videoClips = (timeline: TimelineState) => timeline.tracks.find((track) => track.id === 'videoTrack')?.clips ?? []
+/** 画布剪辑节点只有一条自己的轨，编号和预览页的不同。 */
+const nodeClips = (meta: ClipNodeMeta) => clipNodeTimelineFromMeta(meta).tracks[0].clips
 const find = (timeline: TimelineState, id: string) => timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === id)
 const problems = (timeline: TimelineState) => validateTimeline(timeline).diagnostics.map((item) => item.code)
 
@@ -71,17 +71,18 @@ const problems = (timeline: TimelineState) => validateTimeline(timeline).diagnos
 function gesture(run: () => void): void {
   const token = store().captureTimelineUndo()
   run()
+  store().commitTimelineGesture(token)
   store().timelineHistory.finishGesture(token)
 }
 
-function manual(base: TimelineState, run: () => void): TimelineState {
+function manual(base: KernelTimeline, run: () => void): KernelTimeline {
   open(base)
   run()
   return live()
 }
 
 let plan = 0
-function agent(base: TimelineState | null, operations: TimelineOperation[]): TimelineState {
+function agent(base: KernelTimeline | null, operations: TimelineOperation[]): KernelTimeline {
   if (base) open(base)
   plan += 1
   const baseRevision = timelineRevision(live())
@@ -118,27 +119,51 @@ describe('移动', () => {
   const base = timelineOf([clip('a', 0, 60), clip('b', 60, 120), clip('c', 150, 210)])
 
   it('拖到空位：片段停在目标帧，手动和 Agent 一样', () => {
-    const dragged = manual(base, () => gesture(() => store().dragTimelineClipTo(base, 'c', 300)))
+    const dragged = manual(base, () => gesture(() => store().dragTimelineClipTo('c', 300)))
     expect(find(dragged, 'c')?.startFrame).toBe(300)
     expect(timelineContentOf(agent(base, [{ kind: 'move', clipId: 'c', startFrame: 300 }]))).toEqual(timelineContentOf(dragged))
   })
 
   it('压到别的片段：片段真的动了，手动和 Agent 一样', () => {
-    const dragged = manual(base, () => gesture(() => store().dragTimelineClipTo(base, 'c', 20)))
+    const dragged = manual(base, () => gesture(() => store().dragTimelineClipTo('c', 20)))
     expect(find(dragged, 'c')?.startFrame).not.toBe(150)
     expect(problems(dragged)).toEqual([])
     expect(timelineContentOf(agent(base, [{ kind: 'move', clipId: 'c', startFrame: 20 }]))).toEqual(timelineContentOf(dragged))
   })
 
   it('压到别的片段：画布剪辑节点里拖和预览页里拖一样', () => {
-    const dragged = manual(base, () => gesture(() => store().dragTimelineClipTo(base, 'c', 20)))
-    const inNode = clipNodeTimelineFromMeta(moveClipNode(clipNode(videoClips(base)), 'clip-c', 20))
-    expect(spans(videoClips(inNode))).toEqual(spans(videoClips(dragged)))
+    const dragged = manual(base, () => gesture(() => store().dragTimelineClipTo('c', 20)))
+    const inNode = nodeClips(moveClipNode(clipNode(videoClips(base)), 'clip-c', 20))
+    expect(spans(inNode)).toEqual(spans(videoClips(dragged)))
+  })
+
+  // a 0–90、b 90–180、c 200–290：b 往前拖 1 帧，前面没有空位，应当停在 90。以前会往反方向跳到 110。
+  describe('前面紧挨着别人、后面有空档的一段往前拖一点', () => {
+    const tight = timelineOf([clip('a', 0, 90), clip('b', 90, 180), clip('c', 200, 290)])
+    const loose = timelineOf([clip('a', 0, 90), clip('b', 100, 190), clip('c', 210, 300)])
+    const routes: Array<[string, (base: KernelTimeline, startFrame: number) => TimelineClip[]]> = [
+      ['拖动', (base, startFrame) => videoClips(manual(base, () => gesture(() => store().dragTimelineClipTo('b', startFrame))))],
+      ['方向键', (base, startFrame) => videoClips(manual(base, () => store().nudgeTimelineClip('b', startFrame - find(base, 'b')!.startFrame)))],
+      ['Agent', (base, startFrame) => {
+        open(base)
+        const before = timelineRevision(base)
+        const input = { operation: 'apply_edit_plan' as const, planId: `keep-${startFrame}`, baseRevision: before, summary: '挪一点', operations: [{ kind: 'move' as const, clipId: 'b', startFrame }] }
+        executeTimelineWriteTarget({ input, target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision: before } }, projectId: 'project-parity', receiptProposalId: `keep-${startFrame}`, approvalId: 'keep', actionHash: 'b'.repeat(64), signal: new AbortController().signal, assertCurrent: () => undefined })
+        return videoClips(live())
+      }],
+      ['画布剪辑节点', (base, startFrame) => nodeClips(moveClipNode(clipNode(videoClips(base)), 'clip-b', startFrame))],
+    ]
+    it.each(routes)('%s：没有空位停在原处，有空位就挪过去，别人都不动', (_name, move) => {
+      const starts = (clips: TimelineClip[]) => clips.map((item) => item.startFrame)
+      expect(starts(move(tight, 89))).toEqual([0, 90, 200])
+      expect(starts(move(loose, 95))).toEqual([0, 95, 210])
+      expect(starts(move(loose, 80))).toEqual([0, 90, 210])
+    })
   })
 
   it('带转场的片段拖远：接不上的转场不留下，手动和 Agent 一样', () => {
     const joined = timelineOf([clip('a', 0, 60), clip('b', 60, 120)], { transitions: [dissolve('a', 'b')] })
-    const dragged = manual(joined, () => gesture(() => store().dragTimelineClipTo(joined, 'b', 200)))
+    const dragged = manual(joined, () => gesture(() => store().dragTimelineClipTo('b', 200)))
     expect(find(dragged, 'b')?.startFrame).toBe(200)
     expect(dragged.transitions ?? []).toEqual([])
     expect(timelineContentOf(agent(joined, [{ kind: 'move', clipId: 'b', startFrame: 200 }]))).toEqual(timelineContentOf(dragged))
@@ -201,8 +226,8 @@ describe('裁剪', () => {
   })
 
   it('左边往外拉过素材开头：画布剪辑节点也停在素材开头', () => {
-    const inNode = clipNodeTimelineFromMeta(resizeClipNode(clipNode(videoClips(base)), 'clip-a', 'left', -30))
-    expect(videoClips(inNode)[0]).toMatchObject({ startFrame: 80, endFrame: 150, offsetStartFrame: 0 })
+    const inNode = nodeClips(resizeClipNode(clipNode(videoClips(base)), 'clip-a', 'left', -30))
+    expect(inNode[0]).toMatchObject({ startFrame: 80, endFrame: 150, offsetStartFrame: 0 })
   })
 
   it('右边裁掉的能再拉回来，手动和 Agent 一样', () => {
@@ -216,7 +241,7 @@ describe('字幕', () => {
   const base = timelineOf([clip('a', 0, 120)], { textClips: [caption('t1', 0, 30), caption('t2', 40, 70)] })
 
   it('把字幕右边拉长到压住下一条：拉长了但不重叠，Agent 之后还能改时间轴', () => {
-    const resized = manual(base, () => gesture(() => store().resizeTimelineTextClip('t1', 'right', 60)))
+    const resized = manual(base, () => gesture(() => store().retimeTimelineTextClip('t1', 0, 60)))
     const [first, second] = [resized.textClips.find((item) => item.id === 't1')!, resized.textClips.find((item) => item.id === 't2')!]
     expect(first.startFrame).toBe(0)
     expect(first.endFrame).toBeGreaterThan(30)
@@ -229,8 +254,8 @@ describe('一步撤销', () => {
   const base = timelineOf([clip('a', 0, 120)], { textClips: [caption('t1', 10, 40)] })
 
   it.each([
-    ['拖动画面取景', () => store().setTimelineClipFraming('a', { offsetX: 0.2 }, { commit: true })],
-    ['改字幕大小', () => store().updateTimelineTextClipTransform('t1', { scale: 1.5 }, { commit: true })],
+    ['拖动画面取景', () => store().setTimelineClipFraming('a', { offsetX: 0.2 })],
+    ['改字幕大小', () => store().updateTimelineTextClipTransform('t1', { scale: 1.5 })],
   ])('%s', (_name, run) => {
     const edited = manual(base, run)
     expect(timelineContentOf(edited)).not.toEqual(timelineContentOf(base))
@@ -271,7 +296,7 @@ describe('同一份素材放两次', () => {
     open(timelineOf([]))
     const node = { id: 'node-1', kind: 'image', title: 'n', status: 'success', position: { x: 0, y: 0 }, result: { id: 'r1', type: 'image', url: 'data:image/svg+xml,ok', createdAt: 1 } } as GenerationCanvasNode
     expect((await adoptGenerationNode(node, { placement: { kind: 'frame', startFrame: 0 } })).status).toBe('applied')
-    store().dragTimelineClipTo(live(), live().tracks.flatMap((track) => track.clips)[0].id, 300)
+    store().dragTimelineClipTo(live().tracks.flatMap((track) => track.clips)[0].id, 300)
     expect((await adoptGenerationNode(node, { placement: { kind: 'frame', startFrame: 0 } })).status).toBe('applied')
     const placed = live().tracks.flatMap((track) => track.clips)
     expect(placed.map((item) => item.startFrame)).toEqual([0, 300])

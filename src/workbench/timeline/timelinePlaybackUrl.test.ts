@@ -57,7 +57,7 @@ describe('resolveTimelinePlaybackUrls', () => {
       fps: 30,
       scale: 1,
       playheadFrame: 0,
-      tracks: [{ id: 'video', type: 'video', label: 'Video', clips: [clip(providerUrl)] }],
+      tracks: [{ id: 'video', type: 'visual', label: 'Video', clips: [clip(providerUrl)] }],
       textClips: [],
     }
 

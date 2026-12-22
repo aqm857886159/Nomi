@@ -1,38 +1,18 @@
-import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCanvas/model/generationCanvasTypes'
+import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { resultUrl } from '../generationCanvas/runner/referenceUrl'
+import { clipSourceNode, clipTake } from './clipSource'
 import type { TimelineClip, TimelineState } from './timelineTypes'
 
-function readString(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
-}
-
-function resultUrlCandidates(result: GenerationNodeResult | null | undefined): string[] {
-  return [readString(result?.url), readString(result?.providerUrl), readString(result?.thumbnailUrl)].filter(Boolean)
-}
-
-function findSourceNode(nodes: readonly GenerationCanvasNode[], clip: TimelineClip | null | undefined): GenerationCanvasNode | null {
-  if (!clip?.sourceNodeId) return null
-  return nodes.find((node) => node.id === clip.sourceNodeId) || null
-}
-
+/** 片段此刻该放哪个地址：它用的那一版搬了家就跟过去；说不出是哪一版，只有没地址的片段才用节点当前产物。 */
 export function resolveTimelineClipPlaybackUrl(
   clip: TimelineClip | null | undefined,
   nodes: readonly GenerationCanvasNode[],
 ): string {
-  const clipUrl = readString(clip?.url)
   if (!clip) return ''
-
-  const sourceNode = findSourceNode(nodes, clip)
-  if (!sourceNode) return clipUrl
-
-  const matchingHistory = (sourceNode.history || []).find((result) => resultUrlCandidates(result).includes(clipUrl))
-  const historicalUrl = resultUrl(matchingHistory)
-  if (historicalUrl) return historicalUrl
-
-  const currentUrl = resultUrl(sourceNode.result)
-  if (currentUrl && (!clipUrl || resultUrlCandidates(sourceNode.result).includes(clipUrl))) return currentUrl
-
-  return clipUrl
+  const clipUrl = clip.url?.trim() ?? ''
+  const node = clipSourceNode(clip, nodes)
+  if (!node) return clipUrl
+  return resultUrl(clipUrl ? clipTake(clip, node) : node.result) || clipUrl
 }
 
 export function resolveTimelinePlaybackUrls(timeline: TimelineState, nodes: readonly GenerationCanvasNode[]): TimelineState {

@@ -76,7 +76,9 @@ export function TimelineContextMenu({
       // 上一版这里调的是 setTimelineTrackMuted：菜单写「静音」，动作却把整条轨都静了——
       // 名实不符，而且整轨静音在轨道头本来就有自己的按钮。
       { id: 'mute', label: clip?.audio?.muted ? t('timelineEditor.context.unmute') : t('timelineEditor.context.mute'), onClick: () => {
-        if (clip) setTimelineClipAudio(clip.id, { muted: !(clip.audio?.muted === true) })
+        if (!clip) return
+        setTimelineClipAudio([clip.id], { muted: !(clip.audio?.muted === true) })
+        useWorkbenchStore.getState().selectTimelineClip(clip.id)
       } },
       { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: '⌫', danger: true, onClick: () => removeTimelineClips([target.clipId]) },
       { id: 'ripple-delete', label: t('timelineEditor.context.rippleDelete'), shortcut: '⇧⌫', danger: true, onClick: () => removeTimelineClips([target.clipId], true) },

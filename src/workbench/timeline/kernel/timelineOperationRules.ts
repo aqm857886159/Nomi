@@ -82,6 +82,9 @@ function freeId(taken: ReadonlySet<string>, base: string): string {
   return `${base}-${copy}`
 }
 
+/** 没有要去掉的就还是原来那一份。 */
+const without = <T>(items: T[], drop: (item: T, index: number) => boolean): T[] => items.some(drop) ? items.filter((item, index) => !drop(item, index)) : items
+
 /** 改一段露出来的范围。素材总长不变，藏起来的头尾跟着记账；淡入淡出收进新长度里。 */
 function withVisibleRange(clip: TimelineClip, startFrame: number, endFrame: number): TimelineClip {
   const range = { startFrame, endFrame, ...(clip.audio ? { audio: resolveClipAudio(clip.audio, endFrame - startFrame) } : {}) }
@@ -98,14 +101,15 @@ function dropBrokenSeams(before: TimelineState, after: TimelineState): TimelineS
   if (!before.transitions?.length) return after
   const was = resolveTimelineTransitionFeedback(before.tracks, before.transitions)
   const now = resolveTimelineTransitionFeedback(after.tracks, before.transitions)
-  return { ...after, transitions: before.transitions.filter((_transition, index) => !was[index].connected || now[index].connected) }
+  return { ...after, transitions: without(before.transitions, (_transition, index) => was[index].connected && !now[index].connected) }
 }
 
 /**
  * 按序插入：把一段放到某一帧的唯一规则。
  *  - 落点是空位，或它本来就是最后一段往后拖：原样放下，别的不动。
- *  - 压到别的片段，或越过片尾：补上它原来空出的位置，按中心越过了几个邻居的中点决定插在第几位，后面的整体后推。
- *    只补、只推它自己那段长度，别处已有的空位一帧不动。
+ *  - 压到别的片段，或越过片尾：按中心越过了几个邻居的中点决定排在第几位。
+ *    次序没变：停在前后两段之间离落点最近的空位，别的不动。
+ *    次序变了：补上它原来空出的位置，后面的整体后推。只补、只推它自己那段长度，别处已有的空位一帧不动。
  *  - 从别的轨过来的：这条轨上没有它空出的位置，只推不补。
  */
 export function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, startFrame: number): TimelineClip[] {
@@ -117,6 +121,10 @@ export function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip
   if (free && (startFrame <= lastEndOf(others) || wasLast || !fromThisTrack)) return [...others, withClipStartFrame(clip, startFrame)]
   const center = startFrame + duration / 2
   const index = others.filter((item) => (item.startFrame + item.endFrame) / 2 < center).length
+  const low = lastEndOf(others.slice(0, index))
+  const high = (others[index]?.startFrame ?? Number.MAX_SAFE_INTEGER) - duration
+  const sameOrder = fromThisTrack && index === others.filter((item) => item.startFrame < clip.startFrame).length
+  if (sameOrder && low <= high) return [...others, withClipStartFrame(clip, Math.max(low, Math.min(high, startFrame)))]
   const closed = fromThisTrack ? others.map((item) => shiftClip(item, item.startFrame >= clip.endFrame ? -duration : 0)) : others
   const at = index < closed.length ? closed[index].startFrame : lastEndOf(closed)
   return [...closed.map((item) => shiftClip(item, item.startFrame >= at ? duration : 0)), withClipStartFrame(clip, at)]
@@ -227,7 +235,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       })
       return { ...track, clips }
     })
-    return { ...timeline, tracks, transitions: timeline.transitions?.filter((item) => !ids.has(item.fromClipId) && !ids.has(item.toClipId)) }
+    return { ...timeline, tracks, transitions: timeline.transitions && without(timeline.transitions, (item) => ids.has(item.fromClipId) || ids.has(item.toClipId)) }
   },
 
   split(timeline, { clipId, atFrame, rightClipId }) {

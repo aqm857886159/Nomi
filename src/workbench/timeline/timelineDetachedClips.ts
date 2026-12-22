@@ -18,12 +18,13 @@ export function clipsOfNodes(timeline: TimelineState, nodeIds: readonly string[]
   return { clips, transitions: (timeline.transitions ?? []).filter((item) => ids.has(item.fromClipId) || ids.has(item.toClipId)) }
 }
 
-/** 把刚摘下的一批按 sourceNodeId 记进暂存（撤销放回节点时按节点取回）。 */
+/** 把刚摘下的一批按 sourceNodeId 记进暂存（撤销放回节点时按节点取回）。同一段又摘一次就换成新的那份，暂存里一段只有一份。 */
 export function stashDetachedClips(stash: Record<string, DetachedClips>, detached: DetachedClips): Record<string, DetachedClips> {
   const next = { ...stash }
   for (const piece of detached.clips) {
     const id = piece.clip.sourceNodeId
-    next[id] = { clips: [...(next[id]?.clips ?? []), piece], transitions: detached.transitions }
+    const earlier = (next[id]?.clips ?? []).filter(({ clip }) => clip.id !== piece.clip.id)
+    next[id] = { clips: [...earlier, piece], transitions: detached.transitions }
   }
   return Object.fromEntries(Object.entries(next).slice(-DETACHED_CLIPS_LIMIT))
 }

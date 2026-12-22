@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 import { enTimelinePreview, zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
-import { createDefaultTimeline } from '../../../workbench/timeline/timelineMath'
+import { createDefaultTimeline } from '../../../workbench/timeline/kernel/timelineSavedForm'
 import type { TimelineState } from '../../../workbench/timeline/timelineTypes'
 import {
   PREVIEW_EXPORT_IDLE,

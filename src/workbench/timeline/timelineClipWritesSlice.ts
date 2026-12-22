@@ -7,23 +7,21 @@ import { commitTimelineEdit, sameTimelineContent, type TimelineHost } from './ti
 export type TimelineClipWritesSlice = {
   /** 设置 clip 取景（适应/填充 · 缩放 · 平移）。 */
   setTimelineClipFraming: (clipId: string, patch: Partial<ClipFraming>) => void
-  /** 写入 clip.audio（音量 · 静音 · 淡入淡出），越界由内核拒绝；图片片段没有声音，直接忽略。 */
-  setTimelineClipAudio: (clipId: string, patch: Partial<TimelineClipAudio>) => void
+  /** 写入 clip.audio（音量 · 静音 · 淡入淡出），几段一起改算一次；越界由内核拒绝，图片片段没有声音，直接忽略。 */
+  setTimelineClipAudio: (clipIds: readonly string[], patch: Partial<TimelineClipAudio>) => void
   /** 松手：拖动中的改动落成一步撤销并落盘一次；拖回原位等于没拖过，不留撤销。 */
   commitTimelineGesture: (token: symbol) => void
   /** 拖动被打断：回到按下之前，也不留 redo——半截拖动不该能被「重做」出来。 */
   cancelTimelineGesture: (token?: symbol) => void
 }
 
-type ClipWritesHostState = TimelineHost & { selectedTimelineClipIds: string[] } & TimelineClipWritesSlice
+type ClipWritesHostState = TimelineHost & TimelineClipWritesSlice
 
 export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [['zustand/subscribeWithSelector', never]], [], TimelineClipWritesSlice> = (set) => ({
   setTimelineClipFraming: (clipId, framing) =>
     set((state) => commitTimelineEdit(state, [{ kind: 'clip-framing', clipId, framing }], { whileDragging: true }) ?? state),
-  setTimelineClipAudio: (clipId, audio) => set((state) => {
-    const edit = commitTimelineEdit(state, [{ kind: 'clip-audio', clipId, audio }])
-    return edit ? { ...edit, selectedTimelineClipIds: [clipId] } : state
-  }),
+  setTimelineClipAudio: (clipIds, audio) =>
+    set((state) => commitTimelineEdit(state, clipIds.map((clipId) => ({ kind: 'clip-audio', clipId, audio })), { whileDragging: true }) ?? state),
   commitTimelineGesture: (token) => set((state) => {
     const base = state.timelineHistory.gestureBase()
     if (!base || !sameTimelineContent(base, state.timeline)) return { persistRevision: state.persistRevision + 1 }

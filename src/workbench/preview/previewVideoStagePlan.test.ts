@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resolveVideoClipMediaTimeSeconds } from '../player/timelinePlayback'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 import type { TimelineClip, TimelineTransition } from '../timeline/timelineTypes'
 import { createPreviewVideoStagePlanner } from './previewVideoStagePlan'
@@ -15,7 +15,7 @@ function clip(id: string, startFrame: number, overrides: Partial<TimelineClip> =
 
 function setup(clips: TimelineClip[], transitions: TimelineTransition[] = [], resolveUrl?: (clip: TimelineClip) => string) {
   const timeline = createDefaultTimeline()
-  timeline.tracks.find(track => track.type === 'video')!.clips = clips
+  timeline.tracks.find(track => track.id === 'videoTrack')!.clips = clips
   timeline.transitions = transitions
   const plan = createPreviewVideoStagePlanner(timeline, resolveUrl)
   return (frame: number, playing = true) => plan(frame, resolveTimelineTransitionsAtFrame(timeline, frame)[0] ?? null, playing)

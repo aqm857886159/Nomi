@@ -11,7 +11,6 @@ import type { GenerationCanvasNode, GenerationNodeResult } from '../generationCa
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import type { DesktopAssetDto } from '../../desktop/bridge'
 import type { WorkspaceFileNode } from '../../../electron/workspace/workspaceFileIndex'
-import type { TimelineState } from '../timeline/timelineTypes'
 
 const mocks = vi.hoisted(() => ({
   deleteFiles: vi.fn(),
@@ -47,7 +46,7 @@ import {
 import { clearHistory } from '../generationCanvas/events/canvasPatchHistory'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { createDefaultTimeline, saveTimeline, type SavedTimeline } from '../timeline/kernel/timelineSavedForm'
 
 const PROJECT = 'p1'
 const OTHER_PROJECT = 'p2'
@@ -89,16 +88,16 @@ function fixtureNodes(): GenerationCanvasNode[] {
   ]
 }
 
-function fixtureTimeline(): TimelineState {
+function fixtureTimeline(): SavedTimeline {
   return {
-    ...createDefaultTimeline(),
+    ...saveTimeline(createDefaultTimeline(), null),
     tracks: [{
       id: 'imageTrack', type: 'image', label: 'image', clips: [{
         id: 'clip-1', type: 'image', sourceNodeId: 'n-gone', label: 'on-timeline', startFrame: 0, endFrame: 30, frameCount: 30,
         offsetStartFrame: 0, offsetEndFrame: 0, url: url(FILES.onTimeline),
       }],
     }],
-  } as TimelineState
+  }
 }
 
 function workspaceFile(relativePath: string): WorkspaceFileNode {
@@ -217,7 +216,7 @@ function expectedOutcome(cell: Cell, mode: 'loaded' | 'closed'): DeleteAssetResu
   }
 }
 
-let diskProject: { id: string; name: string; payload: { generationCanvas: { nodes: GenerationCanvasNode[]; edges: never[]; groups: never[] }; timeline: TimelineState } }
+let diskProject: { id: string; name: string; payload: { generationCanvas: { nodes: GenerationCanvasNode[]; edges: never[]; groups: never[] }; timeline: SavedTimeline } }
 
 function resetFixture(): void {
   __resetPendingAssetDeletionsForTests()

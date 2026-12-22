@@ -20,9 +20,10 @@ import * as transitions from '../timeline/timelineTransition'
 import { buildPreviewStageRenderKey } from './previewStageSnapshot'
 import { enTimelinePreview, zhTimelinePreview } from '../../i18n/locales/timelinePreview'
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline, resolveActiveClipsAtFrame } from '../timeline/timelineMath'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
+import { resolveActiveClipsAtFrame } from '../timeline/timelineMath'
 import { createTimelineHistory } from '../history/historyMiddleware'
-import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
+import { savedTrackType, type TimelineClip, type TimelineState } from '../timeline/timelineTypes'
 import * as previewMediaFraming from './previewMediaFraming'
 import TimelinePreview from './TimelinePreview'
 import { PreviewAudioHost } from './PreviewMediaHost'
@@ -181,7 +182,7 @@ function makeTimeline(clips: {
     fps: 30,
     playheadFrame: 0,
     tracks: base.tracks.map((track) => {
-      return { ...track, clips: clips[track.type] ?? track.clips }
+      return { ...track, clips: clips[savedTrackType(track)] ?? track.clips }
     }),
     textClips: clips.textClips ?? [],
   }

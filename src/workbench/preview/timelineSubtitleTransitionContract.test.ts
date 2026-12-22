@@ -62,11 +62,11 @@ describe('draft film subtitle/transition contract', () => {
       scale: 1,
       playheadFrame: 0,
       tracks: [
-        { id: 'videoTrack', type: 'video', label: '视频轨', clips: [
+        { id: 'videoTrack', type: 'visual', label: '视频轨', clips: [
           { id: 'clip-a', type: 'video', sourceNodeId: 'shot-a', label: 'A', startFrame: 0, endFrame: 450, frameCount: 450, offsetStartFrame: 0, offsetEndFrame: 0 },
           { id: 'clip-b', type: 'video', sourceNodeId: 'shot-b', label: 'B', startFrame: 450, endFrame: 900, frameCount: 450, offsetStartFrame: 0, offsetEndFrame: 0 },
         ] },
-        { id: 'imageTrack', type: 'image', label: '图片轨', clips: [] },
+        { id: 'imageTrack', type: 'visual', label: '图片轨', clips: [] },
         { id: 'audioTrack', type: 'audio', label: '音频轨', clips: [] },
       ],
       textClips: [{ id: 'caption-1', text: '找到了。', style: 'caption', startFrame: 700, endFrame: 820 }],
@@ -83,7 +83,7 @@ describe('draft film subtitle/transition contract', () => {
       fps: 30,
       scale: 1,
       playheadFrame: 0,
-      tracks: [{ id: 'videoTrack', type: 'video', label: '视频轨', clips: [
+      tracks: [{ id: 'videoTrack', type: 'visual', label: '视频轨', clips: [
         { id: 'clip-a', type: 'video', sourceNodeId: 'shot-a', label: 'A', startFrame: 0, endFrame: 900, frameCount: 900, offsetStartFrame: 0, offsetEndFrame: 0 },
       ] }],
       textClips: [],

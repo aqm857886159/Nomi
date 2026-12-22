@@ -18,6 +18,7 @@ import {
 import { useWorkbenchStore } from '../workbenchStore'
 import { WorkbenchIconButton } from '../../design'
 import { cn } from '../../utils/cn'
+import { clipSource } from './clipSource'
 import { computeTimelineDuration, resolveTimelineFitScale } from './timelineMath'
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
@@ -350,8 +351,9 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
   }, [])
   const handleRegenerate = React.useCallback((clipId: string) => {
     const clip = useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === clipId)
-    if (!clip?.sourceNodeId) return
-    void import('../generationCanvas/runner/generationRunController').then(({ regenerateNodeInPlace }) => regenerateNodeInPlace(clip.sourceNodeId, { initiator: 'user' }))
+    const source = clip ? clipSource(clip) : null
+    if (source?.kind !== 'canvas-node') return
+    void import('../generationCanvas/runner/generationRunController').then(({ regenerateNodeInPlace }) => regenerateNodeInPlace(source.nodeId, { initiator: 'user' }))
   }, [])
   const handleChangeTransition = React.useCallback((fromClipId: string, toClipId: string) => {
     openTimelineTransitionPicker(fromClipId, toClipId)

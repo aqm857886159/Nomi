@@ -1,4 +1,5 @@
 import type { AssetRef } from '../assets/assetTypes'
+import { assetSourceId } from './clipSource'
 import type { TimelineClip, TimelineClipType } from './timelineTypes'
 import i18n from '../../i18n'
 
@@ -39,7 +40,7 @@ export function buildClipFromAssetRef(
     ? DEFAULT_DURATION_SECONDS.image
     : probedSeconds ?? DEFAULT_DURATION_SECONDS[asset.kind]
   const frameCount = Math.max(1, Math.round(seconds * fps))
-  const sourceNodeId = `asset:${asset.id}`
+  const sourceNodeId = assetSourceId(asset.id)
   const thumbnailUrl = asset.kind === 'image' ? String(asset.thumbUrl || '').trim() : ''
 
   return {

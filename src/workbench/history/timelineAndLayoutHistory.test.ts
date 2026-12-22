@@ -5,8 +5,7 @@ import { showUndoToast } from '../../utils/showUndoToast'
 import { createWorkbenchAdoptionPorts } from '../adoption/adoptionStorePorts'
 import { TimelineAgentReceiptEffect } from '../ai/resident/TimelineAgentReceiptEffect'
 import { executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
-import { timelineRevision } from '../timeline/kernel/timelineKernel'
-import { revertCapturedTimelineEdit } from '../timeline/timelineGesture'
+import { editTimeline, timelineRevision } from '../timeline/kernel/timelineKernel'
 import { useWorkbenchStore } from '../workbenchStore'
 import { registerPreviewLayoutHistoryShortcut } from './historyMiddleware'
 import { registerTimelineHistoryShortcut } from '../timeline/timelineShortcuts'
@@ -40,7 +39,7 @@ describe('timeline and layout session history', () => {
     const id = state().addTimelineTextClip('caption', 0)
     const before = state().timeline
     state().captureTimelineUndo()
-    for (const end of [10, 11, 12]) state().resizeTimelineTextClip(id, 'right', end)
+    for (const end of [10, 11, 12]) state().retimeTimelineTextClip(id, 0, end)
     const trimmed = state().timeline
     expect(trimmed.textClips[0].endFrame).toBe(12)
     state().undoTimeline()
@@ -48,10 +47,10 @@ describe('timeline and layout session history', () => {
     state().redoTimeline()
     expect(state().timeline).toBe(trimmed)
     const captured = state().captureTimelineUndo()
-    state().resizeTimelineTextClip(id, 'right', 20)
-    revertCapturedTimelineEdit(captured)
+    state().retimeTimelineTextClip(id, 0, 20)
+    state().cancelTimelineGesture(captured)
     state().redoTimeline()
-    revertCapturedTimelineEdit(undefined)
+    state().cancelTimelineGesture(undefined)
     expect(state().timeline).toBe(trimmed)
     state().undoTimeline()
     expect(state().timeline).toBe(before)
@@ -63,7 +62,7 @@ describe('timeline and layout session history', () => {
     state().undoTimeline()
     const original = state().timeline
     const token = state().captureTimelineUndo()
-    state().resizeTimelineTextClip(id, 'right', 12)
+    state().retimeTimelineTextClip(id, 0, 12)
     state().cancelTimelineGesture(token)
     expect(state().timeline).toBe(original)
     state().redoTimeline()
@@ -71,10 +70,10 @@ describe('timeline and layout session history', () => {
     workbenchStoreLifetime.releaseProject!()
     const nextId = state().addTimelineTextClip('caption', 0)
     const nextToken = state().captureTimelineUndo()
-    state().resizeTimelineTextClip(nextId, 'right', 18)
-    revertCapturedTimelineEdit(token)
+    state().retimeTimelineTextClip(nextId, 0, 18)
+    state().cancelTimelineGesture(token)
     expect(state().timeline.textClips[0].endFrame).toBe(18)
-    revertCapturedTimelineEdit(nextToken)
+    state().cancelTimelineGesture(nextToken)
     expect(state().timeline.textClips[0].endFrame).not.toBe(18)
   })
 
@@ -97,7 +96,7 @@ describe('timeline and layout session history', () => {
     state().undoTimeline()
     const base = state().timeline
     const workbenchAdoptionPorts = createWorkbenchAdoptionPorts()
-    workbenchAdoptionPorts.commitTimeline({ ...base, textClips: [] }, base)
+    workbenchAdoptionPorts.commitTimeline(editTimeline(base, [{ kind: 'text', action: 'remove', clipId: id }]).timeline, base)
     expect(workbenchAdoptionPorts.restoreTimeline(base)).toBe(true)
     state().redoTimeline()
     expect(state().timeline.textClips[0].text).toBe('32')
@@ -210,7 +209,8 @@ describe('timeline and layout session history', () => {
         input: { operation: 'undo_timeline_edit', changeId: 'timeline:v1:receipt', expectedRevision } })
       expect(receipt.isUndoable!()).toBe(true)
       expect(undo('B')).toMatchObject({ code: 'undo_token_invalid' })
-      state().moveTimelineTextClip('caption', 24)
+      // 内容变了、但没占撤销（画布那边引起的改动就是这样）
+      useWorkbenchStore.setState({ timeline: editTimeline(after, [{ kind: 'text', action: 'time', clipId: 'caption', startFrame: 24, endFrame: 36 }]).timeline })
       expect(receipt.isUndoable!()).toBe(false)
       expect(undo('A')).toMatchObject({ code: 'undo_stale_revision' })
       // Same content again, but another edit owns the head.

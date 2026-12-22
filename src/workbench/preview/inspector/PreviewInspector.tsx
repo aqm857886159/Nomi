@@ -6,6 +6,7 @@ import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { resolveClipAudio } from '../../timeline/clipAudio'
 import { resolveClipFraming } from '../../timeline/clipFraming'
+import { useTimelineEditSession } from '../../timeline/timelineGesture'
 import { computeTimelineDuration } from '../../timeline/timelineMath'
 // 时码只有一份实现（合同 §2.8：用户读时码和秒）。本文件原来自带第三份手抄的 MM:SS，
 // 于是同一个起点在属性面板和计划摘要里读出两个不一样的数。
@@ -31,6 +32,12 @@ function Section({ title, children, defaultOpen = true }: { title: string; child
 // 不用弹性布局分差额：那样名字一折行，控件组也会被分走零点几像素，下拉里的「1080p」就成了「108…」。
 function Field({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }): JSX.Element {
   return <div className="grid grid-cols-[minmax(min-content,1fr)_minmax(0,max-content)] items-center gap-2 text-caption text-[var(--workbench-muted)]" title={hint}><span>{label}</span><span className="flex min-w-0 items-center justify-end gap-1 [&>input[type=range]]:min-w-0">{children}</span></div>
+}
+
+/** 改时间轴内容的滑块：按住拖一次算一步撤销。 */
+function TimelineSlider(props: Omit<JSX.IntrinsicElements['input'], 'type' | 'onPointerDown'>): JSX.Element {
+  const startEditSession = useTimelineEditSession()
+  return <input type="range" {...props} onPointerDown={(event) => startEditSession({ event, fromPress: true })} />
 }
 
 function InspectorNumberInput({
@@ -159,7 +166,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
       {!objectType ? <>
         <Section title={t('timelinePreview.previewInspector.groups.display')}><Field label={t('timelinePreview.previewInspector.aspectRatio')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.aspectRatio')} size="xs" value={aspectRatio} options={PREVIEW_RATIOS.map((ratio) => ({ value: ratio.value, label: ratio.label }))} onChange={(value) => setAspectRatio(value as PreviewAspectRatio)} /></Field></Section>
         <Section title={t('timelinePreview.previewInspector.groups.export')}><Field label={t('timelinePreview.previewInspector.resolution')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.resolution')} size="xs" value={exportResolution} options={[{ value: '720p', label: '720p' }, { value: '1080p', label: '1080p' }]} onChange={(value) => setCompositionResolution(value as '720p' | '1080p')} /></Field><Field label={t('timelinePreview.previewInspector.quality')}><NomiSelect ariaLabel={t('timelinePreview.previewInspector.quality')} size="xs" value={exportQuality} options={[{ value: 'small', label: t('timelinePreview.previewInspector.qualities.small') }, { value: 'standard', label: t('timelinePreview.previewInspector.qualities.standard') }, { value: 'high', label: t('timelinePreview.previewInspector.qualities.high') }]} onChange={(value) => setCompositionQuality(value as 'small' | 'standard' | 'high')} /></Field></Section>
-        <Section title={t('timelinePreview.previewInspector.groups.audio')}><Field label={t('timelinePreview.previewInspector.musicVolume')} hint={musicClips.length ? undefined : t('timelinePreview.previewInspector.musicVolumeEmpty')}><input aria-label={t('timelinePreview.previewInspector.musicVolume')} type="range" min={-60} max={0} step={1} value={musicGainDb} disabled={musicClips.length === 0} title={musicClips.length ? undefined : t('timelinePreview.previewInspector.musicVolumeEmpty')} className="w-24 disabled:opacity-40" data-inspector-music-volume="true" onChange={(event) => { const gainDb = Number(event.target.value); for (const entry of musicClips) setAudio(entry.id, { gainDb }) }} /><span className="w-10 text-right tabular-nums">{t('timelinePreview.previewInspector.decibels', { value: musicGainDb })}</span></Field></Section>
+        <Section title={t('timelinePreview.previewInspector.groups.audio')}><Field label={t('timelinePreview.previewInspector.musicVolume')} hint={musicClips.length ? undefined : t('timelinePreview.previewInspector.musicVolumeEmpty')}><TimelineSlider aria-label={t('timelinePreview.previewInspector.musicVolume')} min={-60} max={0} step={1} value={musicGainDb} disabled={musicClips.length === 0} title={musicClips.length ? undefined : t('timelinePreview.previewInspector.musicVolumeEmpty')} className="w-24 disabled:opacity-40" data-inspector-music-volume="true" onChange={(event) => setAudio(musicClips.map((entry) => entry.id), { gainDb: Number(event.target.value) })} /><span className="w-10 text-right tabular-nums">{t('timelinePreview.previewInspector.decibels', { value: musicGainDb })}</span></Field></Section>
       </> : objectType === 'text' && textClip ? <>
         <Section title={t('timelinePreview.previewInspector.groups.text')}><TextClipFields clip={textClip} /></Section>
         <Section title={t('timelinePreview.previewInspector.groups.time')}><Field label={t('timelinePreview.previewInspector.start')}><span className="tabular-nums">{timelineTimecodePrecise(textClip.startFrame, fps)}</span></Field><Field label={t('timelinePreview.previewInspector.duration')}><span className="tabular-nums">{((textClip.endFrame - textClip.startFrame) / fps).toFixed(1)}{t('timelinePreview.previewInspector.seconds')}</span></Field></Section>
@@ -181,7 +188,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
             />
           </Field>
           <Field label={t('timelinePreview.previewInspector.scale')}>
-            <input aria-label={t('timelinePreview.previewInspector.scale')} type="range" min={0.5} max={3} step={0.05} value={framing.scale} className="w-20" onChange={(event) => setFraming(clip.id, { scale: Number(event.target.value) })} />
+            <TimelineSlider aria-label={t('timelinePreview.previewInspector.scale')} min={0.5} max={3} step={0.05} value={framing.scale} className="w-20" onChange={(event) => setFraming(clip.id, { scale: Number(event.target.value) })} />
             <span className="w-10 text-right tabular-nums">{Math.round(framing.scale * 100)}%</span>
           </Field>
           <Field label={t('timelinePreview.previewInspector.reset')}>
@@ -192,7 +199,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
         {clip.type !== 'image' ? (
           <Section title={t('timelinePreview.previewInspector.groups.audio')}>
             <Field label={t('timelinePreview.previewInspector.volumeDb')}>
-              <input aria-label={t('timelinePreview.previewInspector.volumeDb')} type="range" min={-60} max={0} step={1} value={audio.gainDb} className="w-20" onChange={(event) => setAudio(clip.id, { gainDb: Number(event.target.value) })} />
+              <TimelineSlider aria-label={t('timelinePreview.previewInspector.volumeDb')} min={-60} max={0} step={1} value={audio.gainDb} className="w-20" onChange={(event) => setAudio([clip.id], { gainDb: Number(event.target.value) })} />
               <InspectorNumberInput
                 value={audio.gainDb}
                 min={-60}
@@ -200,7 +207,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
                 step={1}
                 ariaLabel={t('timelinePreview.previewInspector.volumeDbInput')}
                 className="w-12"
-                onCommit={(gainDb) => setAudio(clip.id, { gainDb })}
+                onCommit={(gainDb) => setAudio([clip.id], { gainDb })}
               />
             </Field>
             <Field label={t('timelinePreview.previewInspector.muted')}>
@@ -208,7 +215,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
                 size="xs"
                 checked={audio.muted}
                 aria-label={t('timelinePreview.previewInspector.muted')}
-                onChange={(event) => setAudio(clip.id, { muted: event.currentTarget.checked })}
+                onChange={(event) => setAudio([clip.id], { muted: event.currentTarget.checked })}
               />
             </Field>
             <Field label={t('timelinePreview.previewInspector.fadeIn')}>
@@ -220,7 +227,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
                 fixedDecimalScale
                 ariaLabel={t('timelinePreview.previewInspector.fadeIn')}
                 className="w-14"
-                onCommit={(seconds) => setAudio(clip.id, { fadeInFrames: Math.max(0, Math.round(seconds * fps)) })}
+                onCommit={(seconds) => setAudio([clip.id], { fadeInFrames: Math.max(0, Math.round(seconds * fps)) })}
               />
               <span className="text-micro">{t('timelinePreview.previewInspector.seconds')}</span>
             </Field>
@@ -233,7 +240,7 @@ export default function PreviewInspector({ timeline, collapsed, onExpand, onColl
                 fixedDecimalScale
                 ariaLabel={t('timelinePreview.previewInspector.fadeOut')}
                 className="w-14"
-                onCommit={(seconds) => setAudio(clip.id, { fadeOutFrames: Math.max(0, Math.round(seconds * fps)) })}
+                onCommit={(seconds) => setAudio([clip.id], { fadeOutFrames: Math.max(0, Math.round(seconds * fps)) })}
               />
               <span className="text-micro">{t('timelinePreview.previewInspector.seconds')}</span>
             </Field>

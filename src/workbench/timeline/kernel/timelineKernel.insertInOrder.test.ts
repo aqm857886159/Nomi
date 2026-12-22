@@ -1,36 +1,38 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { useWorkbenchStore } from '../../workbenchStore'
-import type { TimelineClip, TimelineState } from '../timelineTypes'
-import { applyTimelineOperation } from './timelineKernel'
-import { insertInOrder } from './timelineInsertInOrder'
+import type { TimelineClip } from '../timelineTypes'
+import { editTimeline } from './timelineKernel'
+import { loadTimeline, type KernelTimeline } from './timelineSavedForm'
 
 function clip(id: string, startFrame: number, endFrame: number, type: 'video' | 'audio' = 'video'): TimelineClip {
   return { id, type, sourceNodeId: `source-${id}`, label: id, startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0 }
 }
 
-function world(video: TimelineClip[], audio: TimelineClip[] = []): TimelineState {
-  return {
+function world(video: TimelineClip[], audio: TimelineClip[] = [], transitions?: Array<{ fromClipId: string; toClipId: string; type: 'dissolve'; durationFrames: number }>): KernelTimeline {
+  return loadTimeline({
     version: 1, fps: 30, scale: 1, playheadFrame: 7,
     tracks: [
-      { id: 'video', type: 'video', label: 'Video', clips: video },
-      { id: 'audio', type: 'audio', label: 'Audio', clips: audio },
+      { id: 'videoTrack', type: 'video', label: 'Video', clips: video },
+      { id: 'audioTrack', type: 'audio', label: 'Audio', clips: audio },
     ],
     textClips: [{ id: 'caption', text: 'hello', style: 'caption', startFrame: 100, endFrame: 130 }],
-  }
+    ...(transitions ? { transitions } : {}),
+  }).timeline
 }
+const trackOf = (state: KernelTimeline, id: string) => state.tracks.find((track) => track.id === id)!
 
-function insert(state: TimelineState, clipId: string, startFrame: number): TimelineState {
-  const result = insertInOrder(state, clipId, startFrame)
+function insert(state: KernelTimeline, clipId: string, startFrame: number): KernelTimeline {
+  const result = editTimeline(state, [{ kind: 'move', clipId, startFrame }])
   expect(result.diagnostics.filter((item) => item.severity === 'error')).toEqual([])
   return result.timeline
 }
 
-const spans = (state: TimelineState, trackId = 'video'): Array<[string, number, number]> =>
-  [...state.tracks.find((track) => track.id === trackId)!.clips].sort((a, b) => a.startFrame - b.startFrame).map((item) => [item.id, item.startFrame, item.endFrame])
+const spans = (state: KernelTimeline, trackId = 'videoTrack'): Array<[string, number, number]> =>
+  [...trackOf(state, trackId).clips].sort((a, b) => a.startFrame - b.startFrame).map((item) => [item.id, item.startFrame, item.endFrame])
 
-describe('insertInOrder (composed from kernel move / remove(ripple) / ripple)', () => {
-  const packed = (): TimelineState => world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90), clip('d', 90, 120)])
+describe('move: insert in order', () => {
+  const packed = (): KernelTimeline => world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90), clip('d', 90, 120)])
 
   it('packed track: dragging b past d closes its hole and appends, no gap left', () => {
     expect(spans(insert(packed(), 'b', 105))).toEqual([['a', 0, 30], ['c', 30, 60], ['d', 60, 90], ['b', 90, 120]])
@@ -68,7 +70,7 @@ describe('insertInOrder (composed from kernel move / remove(ripple) / ripple)', 
     const state = world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90)], [clip('m', 0, 90, 'audio')])
     const next = insert(state, 'a', 80)
     expect(spans(next)).toEqual([['b', 0, 30], ['c', 30, 60], ['a', 60, 90]])
-    expect(next.tracks[1]).toEqual(state.tracks[1])
+    expect(trackOf(next, 'audioTrack')).toBe(trackOf(state, 'audioTrack'))
     expect(next.textClips).toEqual(state.textClips)
     expect(next.playheadFrame).toBe(7)
   })
@@ -77,14 +79,33 @@ describe('insertInOrder (composed from kernel move / remove(ripple) / ripple)', 
   it('never moves a clip to another track', () => {
     const state = world([clip('a', 0, 30), clip('b', 30, 60)], [clip('m', 0, 90, 'audio')])
     const next = insert(state, 'a', 45)
-    expect(next.tracks[1].clips.map((item) => item.id)).toEqual(['m'])
-    expect(next.tracks[0].clips.map((item) => item.id).sort()).toEqual(['a', 'b'])
+    expect(trackOf(next, 'audioTrack').clips.map((item) => item.id)).toEqual(['m'])
+    expect(trackOf(next, 'videoTrack').clips.map((item) => item.id).sort()).toEqual(['a', 'b'])
   })
 
-  it('keeps existing transition records and still rejects move onto another clip', () => {
-    const state = { ...packed(), transitions: [{ fromClipId: 'a', toClipId: 'b', type: 'dissolve' as const, durationFrames: 6 }] }
+  it('keeps existing transition records whose seam survives', () => {
+    const state = world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90), clip('d', 90, 120)], [], [{ fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 6 }])
     expect(insert(state, 'c', 0).transitions).toEqual(state.transitions) // 拖 c 到最前，a-b 仍首尾相接，转场保留
-    expect(applyTimelineOperation(packed(), { kind: 'move', clipId: 'b', startFrame: 40 }).diagnostics.map((item) => item.code)).toContain('move_overlap')
+  })
+
+  // 前面紧挨着、后面有空档的一段，往前拖一点：以前会往反方向跳到贴着后一段（a 0–90、b 90–180、c 200–290，b 拖到 89 落在 110）
+  it('keeps the order: a clip pushed into its neighbour stops beside it and nothing else moves', () => {
+    const state = world([clip('a', 0, 90), clip('b', 90, 180), clip('c', 200, 290)])
+    expect(insert(state, 'b', 89)).toBe(state)
+    expect(spans(insert(state, 'b', 130))).toEqual([['a', 0, 90], ['b', 110, 200], ['c', 200, 290]])
+    const loose = world([clip('a', 0, 90), clip('b', 100, 190), clip('c', 210, 300)])
+    expect(spans(insert(loose, 'b', 95))).toEqual([['a', 0, 90], ['b', 95, 185], ['c', 210, 300]]) // 有空位就真的挪过去
+    expect(spans(insert(loose, 'b', 80))).toEqual([['a', 0, 90], ['b', 90, 180], ['c', 210, 300]])
+  })
+
+  // 界面、Agent 拿到的「顺带挪动了哪几段」就是这一份：不多不少，也不含被拖的那段
+  it('reports exactly the clips that moved along', () => {
+    const state = packed()
+    const { shiftedClips } = editTimeline(state, [{ kind: 'move', clipId: 'b', startFrame: 105 }])
+    expect(shiftedClips).toEqual([
+      { clipId: 'c', label: 'c', trackId: 'videoTrack', fromFrame: 60, toFrame: 30 },
+      { clipId: 'd', label: 'd', trackId: 'videoTrack', fromFrame: 90, toFrame: 60 },
+    ])
   })
 
   it('moving to the same place is a no-op', () => {
@@ -93,14 +114,14 @@ describe('insertInOrder (composed from kernel move / remove(ripple) / ripple)', 
   })
 
   // 类级检查：每种轨道形状（紧排 / 带空位）× 每个片段 × 一串落点，都满足同一组不变式（遍历登记的形状清单，不是单个场景）
-  const SHAPES: Array<[string, () => TimelineState]> = [
+  const SHAPES: Array<[string, () => KernelTimeline]> = [
     ['packed', () => world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90), clip('d', 90, 120)])],
     ['gappy', () => world([clip('a', 10, 40), clip('b', 70, 100), clip('c', 100, 130), clip('d', 200, 230)])],
   ]
   const cases = SHAPES.flatMap(([name, build]) => ['a', 'b', 'c', 'd'].flatMap((id) => Array.from({ length: 28 }, (_, i) => [name, build, id, i * 11] as const)))
   it.each(cases)('invariants hold: %s track, drag %s to %i', (_name, build, id, start) => {
     const before = build()
-    const result = insertInOrder(before, id, start)
+    const result = editTimeline(before, [{ kind: 'move', clipId: id, startFrame: start }])
     expect(result.ok).toBe(true)
     const after = spans(result.timeline)
     const prior = spans(before)
@@ -110,61 +131,58 @@ describe('insertInOrder (composed from kernel move / remove(ripple) / ripple)', 
     after.forEach((item, i) => { if (i > 0) expect(item[1]).toBeGreaterThanOrEqual(after[i - 1][2]) })
     // 别的片段的先后顺序不变；别的轨与文字不动；播放头不动
     expect(after.map((item) => item[0]).filter((clipId) => clipId !== id)).toEqual(prior.map((item) => item[0]).filter((clipId) => clipId !== id))
-    expect(result.timeline.tracks.find((track) => track.id === 'audio')).toEqual(before.tracks.find((track) => track.id === 'audio'))
+    expect(trackOf(result.timeline, 'audioTrack')).toBe(trackOf(before, 'audioTrack'))
     expect(result.timeline.textClips).toEqual(before.textClips)
     expect(result.timeline.playheadFrame).toBe(before.playheadFrame)
   })
 })
 
 describe('insert-in-order through the workbench drag action', () => {
-  beforeEach(() => {
-    useWorkbenchStore.setState({ timeline: world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90)]), timelineHistory: createTimelineHistory() })
-  })
+  const open = (timeline: KernelTimeline): KernelTimeline => {
+    useWorkbenchStore.setState({ timeline, timelinePlayheadFrame: timeline.playheadFrame, timelineHistory: createTimelineHistory() })
+    return timeline
+  }
+  /** 一次按住拖动：经过这些落点，松手。 */
+  const drag = (clipId: string, ...starts: number[]): void => {
+    const token = useWorkbenchStore.getState().captureTimelineUndo()
+    for (const start of starts) useWorkbenchStore.getState().dragTimelineClipTo(clipId, start)
+    useWorkbenchStore.getState().commitTimelineGesture(token)
+    useWorkbenchStore.getState().timelineHistory.finishGesture(token)
+  }
+
+  beforeEach(() => { open(world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90)])) })
 
   // 转场跟着接缝走：拖动让两端不再首尾相接的转场在同一次结果里删掉；原来就不成立的不碰；撤销整步一起回来
   it('drops transitions whose seam this drag broke, keeps the rest, and one undo brings them back', () => {
-    const base = world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90), clip('d', 100, 130)])
-    const timeline = { ...base, transitions: [
-      { fromClipId: 'a', toClipId: 'b', type: 'dissolve' as const, durationFrames: 6 },
-      { fromClipId: 'b', toClipId: 'c', type: 'dissolve' as const, durationFrames: 6 },
-      { fromClipId: 'c', toClipId: 'd', type: 'dissolve' as const, durationFrames: 6 },
-    ] }
-    useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory() })
-    const store = useWorkbenchStore.getState()
-    const token = store.captureTimelineUndo()
-    store.dragTimelineClipTo(timeline, 'b', 140)
+    const timeline = open(world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90), clip('d', 100, 130)], [], [
+      { fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 6 },
+      { fromClipId: 'b', toClipId: 'c', type: 'dissolve', durationFrames: 6 },
+      { fromClipId: 'c', toClipId: 'd', type: 'dissolve', durationFrames: 6 },
+    ]))
+    drag('b', 140)
     const moved = useWorkbenchStore.getState().timeline
     expect(spans(moved)).toEqual([['a', 0, 30], ['c', 30, 60], ['d', 70, 100], ['b', 100, 130]])
     // a-b、b-c 的接缝没了 → 删；c-d 原来就不相接（有空位）→ 不碰
-    expect(moved.transitions).toEqual([timeline.transitions[2]])
-    store.commitTimelineClipDrag([{ id: 'b', startFrame: 30, endFrame: 60 }], token)
-    store.timelineHistory.finishGesture(token)
-    store.undoTimeline()
+    expect(moved.transitions).toEqual([timeline.transitions![2]])
+    useWorkbenchStore.getState().undoTimeline()
     expect(useWorkbenchStore.getState().timeline.transitions).toEqual(timeline.transitions)
     expect(spans(useWorkbenchStore.getState().timeline)).toEqual(spans(timeline))
   })
 
   it('a transition that stays contiguous is kept, and later drags still move', () => {
-    const base = world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90)])
-    const timeline = { ...base, transitions: [{ fromClipId: 'a', toClipId: 'b', type: 'dissolve' as const, durationFrames: 6 }] }
-    useWorkbenchStore.setState({ timeline, timelineHistory: createTimelineHistory() })
-    const store = useWorkbenchStore.getState()
-    store.dragTimelineClipTo(timeline, 'c', 0)
+    const timeline = open(world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90)], [], [{ fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 6 }]))
+    drag('c', 0)
     const first = useWorkbenchStore.getState().timeline
     expect(spans(first)).toEqual([['c', 0, 30], ['a', 30, 60], ['b', 60, 90]])
     expect(first.transitions).toEqual(timeline.transitions)
-    store.dragTimelineClipTo(first, 'c', 95)
+    drag('c', 95)
     expect(spans(useWorkbenchStore.getState().timeline)).toEqual([['a', 0, 30], ['b', 30, 60], ['c', 60, 90]])
   })
 
   // c② 一次拖动 = 一步撤销，撤销后完全复原
   it('one drag is one undo step and undo restores the whole timeline', () => {
     const original = useWorkbenchStore.getState().timeline
-    const store = useWorkbenchStore.getState()
-    const token = store.captureTimelineUndo()
-    for (const start of [10, 40, 70, 95, 80, 62]) store.dragTimelineClipTo(original, 'a', start)
-    store.commitTimelineClipDrag([{ id: 'a', startFrame: 0, endFrame: 30 }], token)
-    store.timelineHistory.finishGesture(token)
+    drag('a', 10, 40, 70, 95, 80, 62)
     expect(spans(useWorkbenchStore.getState().timeline)).toEqual([['b', 0, 30], ['c', 30, 60], ['a', 60, 90]])
     expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(1)
     useWorkbenchStore.getState().undoTimeline()
@@ -173,15 +191,14 @@ describe('insert-in-order through the workbench drag action', () => {
 
   it('dragging back to the start position restores the original layout (pushed clips return)', () => {
     const original = useWorkbenchStore.getState().timeline
-    const store = useWorkbenchStore.getState()
-    store.dragTimelineClipTo(original, 'a', 80)
-    store.dragTimelineClipTo(original, 'a', 0)
+    drag('a', 80, 0)
     expect(useWorkbenchStore.getState().timeline.tracks).toEqual(original.tracks)
+    expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(0) // 拖回原位等于没拖过
   })
 
   // c③ 多选成组拖动今天不走插入，沿用按位置整组平移
   it('group move keeps today\'s behaviour: positions are applied as given, no reorder', () => {
-    useWorkbenchStore.getState().moveTimelineClips({ b: 130, c: 160 }, { commit: false })
+    useWorkbenchStore.getState().shiftTimelineClips(['b', 'c'], 100)
     expect(spans(useWorkbenchStore.getState().timeline)).toEqual([['a', 0, 30], ['b', 130, 160], ['c', 160, 190]])
   })
 })

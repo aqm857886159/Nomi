@@ -136,8 +136,10 @@ export function usePointerSession(): (input: PointerSessionInput) => PointerSess
 
 type TimelineEditSessionInput = {
   event: { pointerId: number; clientX: number; clientY: number; currentTarget: EventTarget | null }
-  /** 每次移动都从按下之前的时间轴重算，所以这里传总位移对应的结果，不传增量。 */
-  onDrag: (event: PointerEvent) => void
+  /** 每次移动都从按下之前的时间轴重算，所以这里传总位移对应的结果，不传增量。滑块自己有 onChange，不用传。 */
+  onDrag?: (event: PointerEvent) => void
+  /** 按下那一刻就算开始：滑块点一下轨道，值当场就跳了。 */
+  fromPress?: boolean
   /** 横向挪多少像素以内还算点击。 */
   clickSlop?: number
   onCancel?: () => void
@@ -150,7 +152,7 @@ type TimelineEditSessionInput = {
  */
 export function useTimelineEditSession(): (input: TimelineEditSessionInput) => void {
   const startSession = usePointerSession()
-  return React.useCallback(({ event, onDrag, clickSlop = 0, onCancel, onEnd }) => {
+  return React.useCallback(({ event, onDrag, fromPress = false, clickSlop = 0, onCancel, onEnd }) => {
     const store = useWorkbenchStore.getState
     const startX = event.clientX
     let token: symbol | undefined
@@ -159,7 +161,7 @@ export function useTimelineEditSession(): (input: TimelineEditSessionInput) => v
       onMove: (move) => {
         if (!token && clickSlop && Math.abs(move.clientX - startX) <= clickSlop) return
         token ??= store().captureTimelineUndo()
-        onDrag(move)
+        onDrag?.(move)
       },
       onCommit: () => { if (token) store().commitTimelineGesture(token) },
       onCancel: () => {
@@ -171,5 +173,6 @@ export function useTimelineEditSession(): (input: TimelineEditSessionInput) => v
         onEnd?.()
       },
     })
+    if (fromPress) token = store().captureTimelineUndo()
   }, [startSession])
 }
