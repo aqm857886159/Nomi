@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 vi.mock('react-i18next', async (importOriginal) => ({
@@ -67,15 +67,46 @@ function stubMediaMethods(video: HTMLVideoElement, duration = 12): { playSpy: Re
   return { playSpy, pauseSpy }
 }
 
-describe('NodeVideoPlaybackGuard parked playhead across player unmount/remount', () => {
+describe('NodeVideoPlaybackGuard', () => {
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+  })
+
   afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
     document.body.innerHTML = ''
   })
 
+  it.each([
+    { thumbnailUrl: undefined, hasPoster: false },
+    { thumbnailUrl: VIDEO_NODE.result!.url, hasPoster: false },
+    { thumbnailUrl: VIDEO_NODE.result!.thumbnailUrl, hasPoster: true },
+  ])('centers the player across the full card with thumbnail $thumbnailUrl', ({ thumbnailUrl, hasPoster }) => {
+    const node = { ...VIDEO_NODE, meta: {}, result: { ...VIDEO_NODE.result!, thumbnailUrl } }
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    try {
+      act(() => root.render(
+        <NodeVideoSessionProvider node={node} writable>
+          <NodeVideoPlaybackGuard node={node} engaged={false} previewRequested={false} reportFeedback={vi.fn()} />
+        </NodeVideoSessionProvider>,
+      ))
+      const video = container.querySelector('video')
+      expect(video?.parentElement?.matches('.absolute.inset-0')).toBe(true)
+      expect(video?.matches('.h-full.w-full.object-contain.object-center')).toBe(true)
+      expect(Boolean(container.querySelector('[data-node-video-poster]'))).toBe(hasPoster)
+      if (hasPoster) expect(container.querySelector('[data-node-video-poster]')?.classList.contains('object-center')).toBe(true)
+    } finally {
+      act(() => root.unmount())
+    }
+  })
+
   it('restores parked currentTime and skips hover autoplay when <video> unmounts after poster release and remounts on hover', () => {
     vi.useFakeTimers()
-    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     const container = document.createElement('div')
     document.body.appendChild(container)
     const root = createRoot(container)
