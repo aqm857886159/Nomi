@@ -4,9 +4,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'node:http'
+import { expectAbsent, proveProbe } from './_assert.mjs'
 
 import { isExpired } from '../../scripts/marketing/community-qr.mjs'
-import { shared } from '../../scripts/marketing/content.mjs'
+import { contentByLocale, shared } from '../../scripts/marketing/content.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const marketingRoot = path.join(repoRoot, 'marketing')
@@ -32,6 +33,14 @@ const contentTypes = new Map([
   ['.jpeg', 'image/jpeg'],
   ['.mp4', 'video/mp4'],
   ['.vtt', 'text/vtt; charset=utf-8'],
+  // 活演示（打包的 Nomi 页面）：模块脚本只认 JS 的类型，给错了浏览器直接拒载。
+  ['.js', 'text/javascript; charset=utf-8'],
+  ['.mjs', 'text/javascript; charset=utf-8'],
+  ['.glb', 'model/gltf-binary'],
+  ['.css', 'text/css; charset=utf-8'],
+  ['.json', 'application/json'],
+  ['.wasm', 'application/wasm'],
+  ['.woff2', 'font/woff2'],
 ])
 
 function assert(condition, label) {
@@ -98,7 +107,12 @@ async function auditStandardCase(browser, testCase) {
   const page = await context.newPage()
   const browserErrors = []
   page.on('pageerror', (error) => browserErrors.push(String(error)))
+  // 活演示在 iframe 里：它的报错按来源地址认，算进同一份「零报错」。
+  page.on('console', (message) => { if (message.type() === 'error' && message.location().url.includes('/assets/demo/')) browserErrors.push(`live demo: ${message.text()}`) })
+  // 宽屏：宣传片位挂真实画布演示，等它准备好（淡入盖住海报）再拍首屏；窄屏不挂。
+  const wide = testCase.viewport.width >= 760
   await page.goto(`${baseUrl}${testCase.path}`, { waitUntil: 'networkidle' })
+  if (wide) await page.locator('.film-frame > iframe.live-demo.ready').waitFor({ state: 'attached' })
   await page.waitForTimeout(650)
   await page.screenshot({ path: path.join(shotsDir, `home-${testCase.name}-first.png`) })
 
@@ -113,6 +127,7 @@ async function auditStandardCase(browser, testCase) {
     posterLoaded: (document.querySelector('.film-frame > img')?.naturalWidth || 0) > 0,
     filmPlay: Boolean(document.querySelector('.film-frame [data-film-play]')),
     filmLoop: Boolean(document.querySelector('.film-frame video[data-film-loop]')),
+    liveFrames: document.querySelectorAll('iframe.live-demo').length,
     priceRows: document.querySelectorAll('[data-price-table] tbody tr').length,
     struckOfficial: Array.from(document.querySelectorAll('[data-price-table] .price-official s')).every((cell) => getComputedStyle(cell).textDecorationLine.includes('line-through')),
     downloadTriggers: document.querySelectorAll('[data-download-nomi]').length,
@@ -142,7 +157,7 @@ async function auditStandardCase(browser, testCase) {
     })(),
     heroFilmTrigger: Boolean(document.querySelector('.hero [data-open-dialog="launch-film"]')),
     macNoticeVisible: (() => {
-      const notice = document.querySelector('.mac-download-note')
+      const notice = document.querySelector('.hero .note')
       return Boolean(notice && getComputedStyle(notice).display !== 'none' && notice.getBoundingClientRect().height > 0)
     })(),
     releasesListingLinks: Array.from(document.querySelectorAll('a')).filter(
@@ -178,12 +193,21 @@ async function auditStandardCase(browser, testCase) {
   const filmOnDisk = testCase.locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
   const loopOnDisk = testCase.locale === 'zh-CN' ? zhLoopOnDisk : onDisk(shared.promoLoop.en)
   assert(
-    facts.posterLoaded && facts.filmPlay === filmOnDisk && facts.filmLoop === loopOnDisk,
-    `${testCase.name}: film slot shows the poster, and the play control / loop only when their files exist`,
+    facts.posterLoaded && (wide
+      ? facts.liveFrames === 1 && !facts.filmPlay && !facts.filmLoop
+      : facts.filmPlay === filmOnDisk && facts.filmLoop === loopOnDisk),
+    wide
+      ? `${testCase.name}: the live canvas demo covers the film slot; the play control and loop step aside (the film opens from the demo bar)`
+      : `${testCase.name}: no live demo on small screens; poster, plus the play control / loop only when their files exist`,
   )
+  if (!wide) {
+    // 小屏不挂活演示：先证明这一页确实带着演示位（探针测得到东西），再断言 iframe 没挂上。
+    const slot = await proveProbe(page.locator('.film-frame[data-live-demo]'), `${testCase.name}: the film slot carries a live demo`)
+    await expectAbsent(page.locator('.film-frame > iframe.live-demo'), { provenBy: slot, message: `${testCase.name}: small screens never mount the live demo` })
+  }
   assert(facts.priceRows >= 3 && facts.struckOfficial, `${testCase.name}: price table lists official prices struck through`)
   assert(
-    facts.downloadTriggers === 4 &&
+    facts.downloadTriggers === 3 &&
       facts.directDownloadOptions >= 3 &&
       facts.releasesListingLinks === 0 &&
       facts.localeLink &&
@@ -222,25 +246,22 @@ async function auditStandardCase(browser, testCase) {
   assert(await expect(page.locator('[data-github-hero]')).toHaveCount(1).then(() => true, () => false), `${testCase.name}: one hero GitHub CTA exists`)
 
   if (testCase.name === 'zh-desktop' || testCase.name === 'en-desktop') {
-    const demo = page.locator('[data-demo-canvas]')
-    await demo.scrollIntoViewIfNeeded()
-    const node2 = demo.locator('[data-node-id="shot-2"]')
-    await node2.click()
-    await expect(demo.locator('[data-demo-prompt]')).toContainText(testCase.name === 'zh-desktop' ? '蹲下来' : 'crouching down')
-    const initialCapsule = await demo.locator('[data-demo-capsule]').textContent()
-    expect(initialCapsule).toMatch(/\$0\.1072/)
-    await demo.locator('[data-demo-model]').selectOption('kling-3-1080p')
-    await expect(demo.locator('[data-demo-capsule]')).toContainText('$0.0896')
-    await demo.locator('[data-demo-generate]').click()
-    await expect(demo.locator('[data-demo-open-nomi]')).toBeVisible()
-    await demo.locator('[data-demo-reset]').click()
-    await expect(demo.locator('[data-demo-open-nomi]')).toBeHidden()
+    // 03 段：真实列表视图演示，滚到才挂；挂好后自动播，顶栏字幕跟着拍子走。
+    const slot = page.locator('.flow-shot[data-live-demo]')
+    await slot.scrollIntoViewIfNeeded()
+    await slot.locator('iframe.live-demo.ready').waitFor({ state: 'attached' })
+    const listDemo = page.frameLocator('.flow-shot > iframe.live-demo')
+    await expect(listDemo.locator('[data-demo="list-view"]')).toHaveCount(1)
+    await expect(listDemo.getByRole('status')).not.toBeEmpty()
+    await slot.screenshot({ path: path.join(shotsDir, `home-${testCase.name}-list-demo.png`) })
   }
 
   if (testCase.name === 'zh-desktop') {
     // 宣传片（片子进了仓库才有）：点正中的播放键，原生播放器就地出声开播，播放键与循环底片让开。
+    // 宽屏上演示盖住了宣传片位，整片从演示顶栏那颗按钮打开。
     if (zhFilmOnDisk) {
-      await page.locator('[data-film-play]').click()
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+      await page.frameLocator('.film-frame > iframe.live-demo').getByRole('button', { name: contentByLocale['zh-CN'].hero.play }).click()
       await page.waitForFunction(() => {
         const video = document.querySelector('.film-video')
         return Boolean(video && !video.paused && video.currentTime > 0.2)
@@ -255,15 +276,17 @@ async function auditStandardCase(browser, testCase) {
     assert((await page.locator('#nav-links a[href="#community"]').count()) === 0, 'community link moved out of the top bar')
     await page.locator('.footer a[href="#community"]').click()
     // 平滑滚动：等二维码真的进了视口，而不是睡一段固定时间。
-    await page.waitForFunction(() => {
-      const rect = document.querySelector('#community-qr')?.getBoundingClientRect()
+    // 按页面的实际状态认码卡：群码没过期看群码卡；过期后页面只剩维护者码卡，就看它（不超时、不跳过）。
+    const qrSelector = (await page.locator('[data-community-qr]').getAttribute('data-expired')) === 'true' ? '[data-author-qr]' : '#community-qr'
+    await page.waitForFunction((selector) => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect()
       return Boolean(rect && rect.top < innerHeight && rect.bottom > 0)
-    })
-    const qrInView = await page.locator('#community-qr').evaluate((element) => {
+    }, qrSelector)
+    const qrInView = await page.locator(qrSelector).evaluate((element) => {
       const rect = element.getBoundingClientRect()
       return rect.top < innerHeight && rect.bottom > 0
     })
-    assert(qrInView && new URL(page.url()).hash === '#community', 'footer community link scrolls to the visible group QR')
+    assert(qrInView && new URL(page.url()).hash === '#community', 'footer community link scrolls to the visible QR card (group QR, or the maintainer QR once the group QR has expired)')
     await page.screenshot({ path: path.join(shotsDir, 'home-zh-desktop-community.png') })
   }
 
@@ -277,10 +300,10 @@ async function auditStandardCase(browser, testCase) {
     assert((await page.locator('#nav-links a[href="/pricing"]').isVisible()), 'mobile menu shows the pricing link')
     await page.keyboard.press('Escape')
     assert((await menu.getAttribute('aria-expanded')) === 'false', 'mobile menu closes on Escape')
-    await page.locator('#community-qr').scrollIntoViewIfNeeded()
+    await page.locator('[data-community-qr] .qr-card').first().scrollIntoViewIfNeeded()
     await page.screenshot({ path: path.join(shotsDir, 'home-zh-mobile-community.png') })
 
-    await page.locator('.mac-download-note [data-open-dialog="download-dialog"]').click()
+    await page.locator('.hero .note [data-open-dialog="download-dialog"]').click()
     await page.locator('#download-dialog').waitFor({ state: 'visible' })
     const guideFacts = await page.locator('#download-dialog').evaluate((dialog) => ({
       width: dialog.getBoundingClientRect().width,
@@ -327,7 +350,7 @@ async function auditNoJavaScript(browser, pathName, locale, claim) {
   const installGuide = (await page.locator('.download-fallback [data-mac-install-guide]').textContent()) || ''
   assert(h1.includes(claim), `${locale}: no-JS H1 remains`)
   assert(
-    downloadTriggers === 4 && directDownloads >= 3 && releasesListing === 0,
+    downloadTriggers === 3 && directDownloads >= 3 && releasesListing === 0,
     `${locale}: no-JS direct downloads remain without a Releases detour`,
   )
   const filmOnDisk = locale === 'zh-CN' ? zhFilmOnDisk : onDisk(shared.promoFilm.en)
@@ -347,7 +370,9 @@ async function auditReducedMotion(browser) {
     viewport: { width: 1440, height: 1000 },
   })
   const page = await context.newPage()
-  await page.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  // 等 load 不等 networkidle：宽屏会在 load 之后再挂活演示 iframe，networkidle 偶尔等不到（本机 5 次挂 3 次，全在这一步），
+  // 而这里断言的只是循环底片不开播和各段高度，都在整页脚本跑完（load）时就定了。
+  await page.goto(`${baseUrl}/`, { waitUntil: 'load' })
   // 减少动效档下循环底片根本不开播（client.mjs），整页加载完立刻就能断言，不用等。
   const facts = await page.evaluate(() => ({
     loopPlaying: Array.from(document.querySelectorAll('video[data-film-loop]')).some((video) => !video.paused),
@@ -458,29 +483,47 @@ async function auditDirectDownloads(browser) {
 }
 
 async function auditLocalePreference(browser) {
+  const hintAt = (page) => page.locator('[data-locale-hint]')
+  const isHintVisible = (page) => hintAt(page).evaluate((node) => !node.hidden)
+
+  // 没存过选择：看浏览器首选语言，只出提示、从不自动跳转
   const englishContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
   const englishPage = await englishContext.newPage()
-  await englishPage.goto(`${baseUrl}/`)
-  await englishPage.waitForURL(`${baseUrl}/en/`)
-  assert(new URL(englishPage.url()).pathname === '/en/', 'English browser preference redirects the default route once')
-  await englishPage.locator('[data-locale-choice="zh-CN"]').first().click()
-  await englishPage.waitForURL(`${baseUrl}/`)
   await englishPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
-  assert(new URL(englishPage.url()).pathname === '/', 'explicit Chinese choice overrides browser preference')
-  assert(
-    await englishPage.locator('html[lang="zh-CN"]').waitFor({ state: 'attached' }).then(() => true, () => false),
-    'explicit Chinese choice keeps the Chinese document',
-  )
+  assert(new URL(englishPage.url()).pathname === '/', 'English browser preference never redirects the default route')
+  assert(await isHintVisible(englishPage), 'English browser without a saved choice sees the language hint')
+  // 点提示条的叉：记下当前页语言，之后不再提示
+  await englishPage.locator('[data-locale-hint-close]').click()
+  assert(!(await isHintVisible(englishPage)), 'closing the hint hides it')
+  await englishPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(!(await isHintVisible(englishPage)), 'a closed hint stays hidden on the next visit')
   await englishContext.close()
 
+  // 已保存的选择优先于浏览器语言：英文浏览器存了英文，打开中文首页仍提示；存了中文则不提示
+  const savedContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
+  await savedContext.addInitScript(() => localStorage.setItem('nomi_locale', 'en'))
+  const savedPage = await savedContext.newPage()
+  await savedPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(new URL(savedPage.url()).pathname === '/', 'a saved English choice does not redirect the Chinese home either')
+  assert(await isHintVisible(savedPage), 'a saved choice that differs from the page language shows the hint')
+  await savedContext.close()
+
+  const savedZhContext = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 } })
+  await savedZhContext.addInitScript(() => localStorage.setItem('nomi_locale', 'zh-CN'))
+  const savedZhPage = await savedZhContext.newPage()
+  await savedZhPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(!(await isHintVisible(savedZhPage)), 'a saved Chinese choice beats the English browser language')
+  await savedZhContext.close()
+
+  // 浏览器语言列表取第一个
   const priorityContext = await browser.newContext({ viewport: { width: 1280, height: 800 } })
   await priorityContext.addInitScript(() => {
     Object.defineProperty(navigator, 'languages', { configurable: true, get: () => ['en-US', 'zh-CN'] })
   })
   const priorityPage = await priorityContext.newPage()
-  await priorityPage.goto(`${baseUrl}/`)
-  await priorityPage.waitForURL(`${baseUrl}/en/`)
-  assert(new URL(priorityPage.url()).pathname === '/en/', 'the first supported browser language wins')
+  await priorityPage.goto(`${baseUrl}/`, { waitUntil: 'networkidle' })
+  assert(new URL(priorityPage.url()).pathname === '/', 'the first browser language does not redirect')
+  assert(await isHintVisible(priorityPage), 'the first supported browser language decides the hint')
   await priorityContext.close()
 
   const directContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 800 } })

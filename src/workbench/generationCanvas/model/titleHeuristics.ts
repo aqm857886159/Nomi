@@ -19,7 +19,7 @@
  * 判定 title 是 "机器生成的无意义字符串"（hash / UUID / 长 hex）。
  * 注意：长度不算判定依据 —— 长但人类可读的标题应该截断显示而不是隐藏。
  */
-export function looksLikeGeneratedName(title: string | undefined): boolean {
+function looksLikeGeneratedName(title: string | undefined): boolean {
   if (!title) return true
   const t = title.trim()
   if (!t) return true

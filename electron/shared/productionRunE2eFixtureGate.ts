@@ -16,6 +16,18 @@ export function isE2eModeEnabled(env: ProductionRunE2eFixtureEnvironment = proce
   return env.NOMI_E2E === '1'
 }
 
+/** A packaged fixture can use loopback providers, never plaintext credential storage. */
+export function enableE2ePlainTextEncryption(
+  app: { readonly isPackaged: boolean },
+  safeStorage: { setUsePlainTextEncryption(enabled: boolean): void },
+  env: ProductionRunE2eFixtureEnvironment = process.env,
+): void {
+  if (app.isPackaged !== false || !isE2eModeEnabled(env)) {
+    throw new Error('safeStorage plaintext refused: requires an unpackaged E2E session')
+  }
+  safeStorage.setUsePlainTextEncryption(true)
+}
+
 export function isE2eMultiInstanceAllowed(env: ProductionRunE2eFixtureEnvironment = process.env): boolean {
   return env.NOMI_E2E_ALLOW_MULTI_INSTANCE === '1'
 }

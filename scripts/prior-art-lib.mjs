@@ -11,18 +11,15 @@
 // 判据形状（刻意可机读、不判内容质量）：
 //   ① 计划文档：docs/plan/<日期>-*.md 里**如果写了**「## 先查别人」一节，节内至少 3 条**带出处**
 //      （URL 或 file:line）的条目。没有出处的条目 = 没查，只是写了句「查过了」。
-//   ② PR：只有 diff 新增 / 修改了「自写登记表」（`docs/engineering/self-written.json` 的 entries 或 domainRoots，
-//      也就是**引入了通用能力**）时，正文才必须引用一份带该节的方案，或自己带一节合格的「先查别人」。
-//      （2026-10-01 P0「只写我们独有的」：此前「src/ + electron/ 改动超过 300 行就必须引用」按行数计费，
-//      领域工作（分镜、制作流程、画布……）本来就没有现成的可查，被逼着写「查过了，没有」；而真正造了通用轮子的
-//      小 PR 反而漏过去——#945 引了出处照样自写了上下文裁剪。判据换成「是不是新增通用能力」。）
-//      计划文档（①）同理：**没写这一节不红**（领域方案不需要）；写了就必须写像样——出处不足仍然红。
+//   ② PR：登记变更，或登记路径 / 通用区的生产代码合计净增（含 fix），要求正文或所引方案给出开源实现。
+//      登记变更和所引方案仍需三条出处。只改已有实现，正文可直接给一条开源代码链接。
 // 老文档按**日期阈值**豁免：阈值之前的计划不追溯（追溯只会让门岗一上线就是一片红，然后被无视）。
 //
 // 判据住在 lib 里是为了能被 node-test 喂假仓库：门岗自己的测试如果只能跑真实文档，
 // 它就只测得到「今天的存量」，测不到「明天新增一份没查就写的方案会不会红」（R17）。
 
 import fs from 'node:fs'
+import { isProductionCode, selfWrittenScope } from './self-written-lib.mjs'
 
 /** 标题由设计卡模板声明，旧卡允许省掉格号；模板改名会同步改变抽节入口。 */
 const sectionTitle = fs.readFileSync(new URL('../docs/engineering/design-card.md', import.meta.url), 'utf8')
@@ -89,8 +86,27 @@ export function planDate(file) {
   return match ? match[1] : null
 }
 
+// 只认指到源码的链接。普通网页、仓库首页、issue 和 README 不能替代实现对照。
+// 这里只查链接形状，是否开源、代码是否相关由评审核实。
+// 正向源码路径白名单：源头拒绝文档后缀、目录截断、多斜杠、紧贴正文与强调符绕过
+const SOURCE_FILE_PATH = /(?:\/(?:Dockerfile|Makefile)|\.(?:[cm]?[jt]sx?|py|pyi|go|rs|java|kt|kts|swift|cc?|cpp|cxx|hh?|hpp|cs|rb|php|sh|bash|zsh|ps1|lua|sql|graphql|gql|proto|wasm|wat|vue|svelte|astro|css|scss|sass|less|json|jsonc|ya?ml|toml|zig|scala|cljs?|exs?|erl|hrl|dart|mm?|pl|nim|mli?|hs|tf|hcl|nix|gradle|cmake))$/i
+
+function hasCodeLink(line) {
+  for (const [raw] of line.matchAll(/https?:\/\/[\p{L}\p{N}\-._~:/?#@!$&+,;=%]+/gu)) {
+    const link = raw.replace(/[.,;:!?~_*]+$/u, '')
+    const url = URL.parse(link)
+    if (!url || !SOURCE_FILE_PATH.test(url.pathname)) continue
+    const target = url.host + url.pathname
+    if (/^(?:github\.com|gitee\.com)\/[\w.-]+\/[\w.-]+\/(?:blob|raw)\/[^/]+\/.+/.test(target)
+      || /^raw\.githubusercontent\.com\/[\w.-]+\/[\w.-]+\/[^/]+\/.+/.test(target)
+      || /^gitlab\.com\/(?:[\w.-]+\/){2,}-\/(?:blob|raw)\/[^/]+\/.+/.test(target)
+      || /^(?:codeberg\.org|bitbucket\.org)\/[\w.-]+\/[\w.-]+\/src\/[^/]+\/.+/.test(target)) return true
+  }
+  return false
+}
+
 /**
- * 抽出「先查别人」一节。返回 { found, entries, sourced }：
+ * 抽出「先查别人」一节。返回 { found, entries, sourced, hasCode }：
  * entries = 节内的条目行，sourced = 其中带出处的那些。
  * 节的边界 = 下一个同级或更高级标题（更深的 #### 属于节内，允许分小标题）。
  */
@@ -105,7 +121,7 @@ export function extractPriorArtSection(markdown, { planFile = '', fileExists } =
     start = index + 1
     break
   }
-  if (start === -1) return { found: false, entries: [], sourced: [] }
+  if (start === -1) return { found: false, entries: [], sourced: [], hasCode: false }
 
   const body = []
   for (let index = start; index < lines.length; index += 1) {
@@ -115,7 +131,7 @@ export function extractPriorArtSection(markdown, { planFile = '', fileExists } =
   }
   const entries = body.filter((line) => BULLET.test(line) || /^\s*\|[^|]/.test(line))
   const sourced = entries.filter((line) => hasSource(planFile, line, fileExists))
-  return { found: true, entries, sourced }
+  return { found: true, entries, sourced, hasCode: body.some(hasCodeLink) }
 }
 
 /**
@@ -123,7 +139,7 @@ export function extractPriorArtSection(markdown, { planFile = '', fileExists } =
  * `required: false`（计划文档的常规检查）：没有这一节不红，有就必须像样；
  * `required: true`（PR 引入通用能力时引用的那份方案）：必须有，而且像样。
  */
-export function evaluatePlan(file, markdown, { fileExists, required = true } = {}) {
+export function evaluatePlan(file, markdown, { fileExists, required = true, requireCode = false } = {}) {
   const section = extractPriorArtSection(markdown, { planFile: file, fileExists })
   if (!section.found) {
     if (!required) return []
@@ -135,6 +151,7 @@ export function evaluatePlan(file, markdown, { fileExists, required = true } = {
       + `（要求 ≥ ${PRIOR_ART_MIN_SOURCED_ENTRIES}，共 ${section.entries.length} 条）`
       + ' —— 没有 URL 或 file:line 的条目等于只写了句「查过了」。']
   }
+  if (requireCode && !section.hasCode) return [`${file}: 「先查别人」节至少需要 1 条开源代码链接（如 GitHub /blob/ 文件链接）`]
   return []
 }
 
@@ -170,39 +187,44 @@ export function referencedPlans(body) {
   return [...found]
 }
 
-/**
- * PR 侧的门岗：只有登记表变了（`registryChanged`，= 新增 / 修改了自写登记表的 entry 或 domainRoots）才要求查证；
- * 查证 = 正文引用一份合格的方案，或正文自己带一节合格的「先查别人」。`plans` 同上。
- */
-export function evaluatePullRequest({ body, registryChanged = false, plans = new Map(), fileExists } = {}) {
-  if (!registryChanged) return []
-  const own = extractPriorArtSection(body, { planFile: '', fileExists })
-  if (own.found) {
-    if (own.sourced.length >= PRIOR_ART_MIN_SOURCED_ENTRIES) return []
-    return [`PR 正文的「先查别人」节只有 ${own.sourced.length} 条带出处的条目`
-      + `（要求 ≥ ${PRIOR_ART_MIN_SOURCED_ENTRIES}，共 ${own.entries.length} 条）—— 没有 URL 或 file:line 的条目等于只写了句「查过了」。`]
+// 两版登记取并集，删改登记不能把仍在增长的实现藏起来。仅在命中的生产文件间抵消增删。
+function priorArtRequired({ registry, baseRegistry, files, registryChanged }) {
+  const scopes = [...new Set([registry, baseRegistry].filter(Boolean))].map(selfWrittenScope)
+  let touched = false
+  let net = 0
+  for (const file of files) {
+    if (!isProductionCode(file.path) || !scopes.some((scope) => scope.generic(file.path) || scope.registered(file.path))) continue
+    touched = true
+    if (file.binary || !Number.isFinite(file.additions) || !Number.isFinite(file.deletions)) {
+      if (file.status !== 'D') return true // 缺行数不能证明净删减
+      continue
+    }
+    net += file.additions - file.deletions
   }
-  const referenced = referencedPlans(body)
-  if (referenced.length === 0) {
-    return ['这个 PR 新增 / 修改了自写登记表（docs/engineering/self-written.json），也就是引入了一项通用能力，'
-      + '但正文既没有引用任何 docs/plan/*.md、也没有自己带「## 先查别人」一节'
-      + '\n      —— 自写通用能力必须指得到「别人有没有现成的、为什么不接入」的查证（P0）。']
-  }
+  return registryChanged || (touched && net > 0)
+}
+
+/** 正文和引用方案是两个可选的查证入口，任一个合格就通过。 */
+export function evaluatePullRequest({ body, files = [], registry, baseRegistry, registryChanged = false, plans = new Map(), fileExists } = {}) {
+  if (!priorArtRequired({ files, registry, baseRegistry, registryChanged })) return []
+  const own = extractPriorArtSection(body, { fileExists })
   const errors = []
-  const passing = referenced.filter((file) => {
+  if (own.found) {
+    if (registryChanged && own.sourced.length < PRIOR_ART_MIN_SOURCED_ENTRIES) {
+      errors.push(`PR 正文的「先查别人」节只有 ${own.sourced.length} 条带出处的条目（要求 ≥ ${PRIOR_ART_MIN_SOURCED_ENTRIES}）`)
+    } else if (own.hasCode) return []
+    else errors.push('PR 正文的「先查别人」节至少需要 1 条开源代码链接（如 GitHub /blob/ 文件链接）')
+  }
+  for (const file of referencedPlans(body)) {
     const markdown = plans.get(file)
     if (markdown === undefined) {
       errors.push(`PR 正文引用的方案不存在于本分支：${file}`)
-      return false
+      continue
     }
-    return evaluatePlan(file, markdown, { fileExists, required: true }).length === 0
-  })
-  if (passing.length > 0) return []
-  for (const file of referenced) {
-    const markdown = plans.get(file)
-    if (markdown === undefined) continue
-    errors.push(...evaluatePlan(file, markdown, { fileExists, required: true }).map((error) => `PR 引用的方案不合格 → ${error}`))
+    const problems = evaluatePlan(file, markdown, { fileExists, requireCode: true })
+    if (problems.length === 0) return []
+    errors.push(...problems.map((error) => `PR 引用的方案不合格 → ${error}`))
   }
-  if (errors.length === 0) errors.push('PR 正文引用的方案都不合格（缺「## 先查别人」节或出处不足）')
+  if (!errors.length) errors.push('自写登记表变更或通用生产代码净增，须在「## 先查别人」节给出至少 1 条开源代码链接，或引用合格的 docs/plan/*.md 方案。')
   return errors
 }

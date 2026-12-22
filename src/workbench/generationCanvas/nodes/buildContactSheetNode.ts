@@ -40,7 +40,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
 }
 
 /** 渲染联系表 → PNG Blob。任何一张加载失败**不毁整张**：那格画成占位并标出来，其余照排。 */
-export async function renderContactSheet(
+async function renderContactSheet(
   sources: readonly { url: string; label: string }[],
 ): Promise<{ blob: Blob; width: number; height: number; failed: number } | null> {
   if (typeof document === 'undefined' || !sources.length) return null

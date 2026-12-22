@@ -275,3 +275,44 @@ describe('trimLaneProjectionForIpc', () => {
     expect(trimLaneProjectionForIpc(trimmed)).toBe(trimmed)
   })
 })
+
+// 「已用」那个数（上下文占用）只认供应商**报过**的用量。pi-ai 每条回复的 usage 先填四个 0，
+// 只有收到供应商的用量报文才改写（`pi-ai/dist/api/openai-completions.js` 第 88 / 294 行）；
+// 半路叫停、请求失败、供应商根本不报用量时，那四个 0 是「没量过」，不是「装了 0 个」。
+describe('lane context usage: an unreported reply is unknown, not zero', () => {
+  type Entry = LaneSnapshot['transcript'][number]
+  const facts = { pricing: 'priced' as const, supportedThinkingLevels: ['off' as const] }
+  const measured = { input: 9, output: 4, cacheRead: 2, cacheWrite: 0, totalTokens: 15,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.001 } }
+  const user = (id: string, seq: number): Entry => ({ id, parentId: null, seq, timestamp: seq, type: 'message' as const,
+    message: { role: 'user' as const, content: 'hi', timestamp: seq } } as Entry)
+  const reply = (id: string, seq: number, extra: Record<string, unknown>): Entry => ({ id, parentId: null, seq, timestamp: seq,
+    type: 'message' as const, message: { role: 'assistant' as const, content: [{ type: 'text', text: 'partial' }],
+      api: 'openai-completions', provider: 'fixture', model: 'fixture', usage, stopReason: 'stop', timestamp: seq, ...extra } } as unknown as Entry)
+  const project = (transcript: LaneSnapshot['transcript']) => projectLaneSnapshot({
+    lane: 'main', tipId: 'tip', operation: null, queues: [], faulted: false,
+    configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
+    stats: { messageCount: transcript.length, usage: measured }, transcript }, facts).usage
+
+  it('a stopped reply that never got a usage report keeps the last measured context (was: drops to 0)', () => {
+    const usage = project([user('u1', 1), reply('a1', 2, { usage: measured }), user('u2', 3), reply('a2', 4, { stopReason: 'aborted' })])
+    expect(usage.contextTokens).toEqual({ state: 'known', value: 11 })
+  })
+
+  it('a failed request with no usage report does the same', () => {
+    const usage = project([user('u1', 1), reply('a1', 2, { usage: measured }), user('u2', 3), reply('a2', 4, { stopReason: 'error', errorMessage: 'boom' })])
+    expect(usage.contextTokens).toEqual({ state: 'known', value: 11 })
+  })
+
+  it('when nothing was ever measured, context and cost are unknown — never a drawn 0', () => {
+    const usage = project([user('u1', 1), reply('a1', 2, { stopReason: 'aborted' })])
+    expect(usage.contextTokens).toEqual({ state: 'unknown', reason: 'no-settled-turn' })
+    expect(usage.cost).toEqual({ state: 'unknown', reason: 'no-settled-turn' })
+  })
+
+  it('a stop after the provider DID report usage (some vendors send input up front) still counts', () => {
+    const early = { ...measured, input: 30, output: 0, cacheRead: 0, totalTokens: 30 }
+    const usage = project([user('u1', 1), reply('a1', 2, { usage: measured }), user('u2', 3), reply('a2', 4, { stopReason: 'aborted', usage: early })])
+    expect(usage.contextTokens).toEqual({ state: 'known', value: 30 })
+  })
+})

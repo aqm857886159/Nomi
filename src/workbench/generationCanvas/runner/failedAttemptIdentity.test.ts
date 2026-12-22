@@ -2,6 +2,7 @@
 // 走的是真的运行咽喉 runGenerationNode + 真的画布 store（只有磁盘与付费令牌是桩）：
 // 运行开始时把 (供应商, 模型) 写进运行记录，之后失败提示点名它、健康记账记到它——运行期间用户可以换家。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import i18n from '../../../i18n'
 import { encodeStructuredErrorMessage } from '../../../../electron/shared/vendorFailure'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { generationNodeRunRecordSchema } from '../model/generationCanvasSchema'
@@ -17,7 +18,7 @@ vi.mock('../../library/localProjectStore', () => ({
   readLocalProjectAsync: vi.fn(async () => null),
   saveLocalProject: vi.fn(async () => ({})),
 }))
-vi.mock('../../api/taskApi', () => ({ mintSpendGrant: vi.fn(async () => 'grant'), canvasOpenRuns: vi.fn(async () => []) }))
+vi.mock('../../api/taskApi', () => ({ canvasOpenRuns: vi.fn(async () => []) }))
 
 const A = { vendor: 'vendor-a', modelKey: 'image-model' }
 const B = { vendor: 'vendor-b', modelKey: 'image-model' }
@@ -121,7 +122,7 @@ describe('the run record carries which (vendor, model) the run was dispatched to
 
   it('a run that was never dispatched to a concrete model records no pair (nobody is blamed)', async () => {
     const node = useGenerationCanvasStore.getState().addNode({ kind: 'image', prompt: 'x' })
-    await expect(runWith(node.id, async () => { throw new Error('请先在模型管理里选择一个可用模型') })).rejects.toThrow()
+    await expect(runWith(node.id, async () => { throw new Error(i18n.t('generationCommon.runner.vendorRequired')) })).rejects.toThrow()
     expect(nodeById(node.id)?.runs?.[0].attempt).toBeUndefined()
   })
 })

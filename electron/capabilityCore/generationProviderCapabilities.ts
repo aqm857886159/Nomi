@@ -10,7 +10,7 @@ export type GenerationProviderCapabilityProfile =
   | "observe_only"
   | "submit_only";
 
-export class GenerationProviderSubmitUnsupportedError extends Error {
+class GenerationProviderSubmitUnsupportedError extends Error {
   readonly code = "provider_submit_unsupported" as const;
 
   constructor(providerId: string) {

@@ -1151,6 +1151,16 @@
         "symbol": "TIKHUB_ERROR_KINDS"
       },
       "reason": "O-loop Slice 1 将 TIKHUB_ERROR_KINDS 的定义收进 errorTaxonomy，线协议编解码继续读取同一份注册表。"
+    },
+    {
+      "contract": "docs/fixes/2026-09-02-apimart-model-id-and-reference-contract.root-cause.json",
+      "path": "electron/catalog/apimartVideos.ts",
+      "symbol": "videoModel",
+      "anchor": {
+        "path": "electron/catalog/apimartVideoBuilders.ts",
+        "symbol": "videoModel"
+      },
+      "reason": "apimartVideos.ts 按模型家族拆文件（只搬代码），行构造器 videoModel 原样搬进 apimartVideoBuilders.ts；各家族文件的目录行都经它造。"
     }
   ],
   "retirements": [

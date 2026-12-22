@@ -34,6 +34,7 @@ import { PreviewVideoStage } from './PreviewVideoStage'
 import { createPreviewVideoStagePlanner } from './previewVideoStagePlan'
 import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 import { TimelineTransitionLayer } from './TimelineTransitionLayer'
+import { isClickOnOwnSurface } from '../../design/ownSurfaceClick'
 import {
   PREVIEW_EXPORT_EVENT,
   PREVIEW_EXPORT_IDLE,
@@ -256,7 +257,7 @@ export default function TimelinePreview({
       reportPreviewExportSuccess({
         projectId,
         relativePath: result.relativePath,
-        message: t('timelinePreview.exportComplete'),
+        selfCheck: result.selfCheck,
         actionLabel: t('timelinePreview.showExportedFile'),
       })
       if (activeExportAbortRef.current === controller) {
@@ -301,7 +302,7 @@ export default function TimelinePreview({
     // （DaVinci 的 selection-follows-playhead 也是这么同步真实选中的，不是偷偷改一个隐藏目标）。
     const clipId = visibleMediaClip?.id ?? ''
     if (!clipId) return
-    if ((event.target as HTMLElement).closest('button')) return
+    if (!isClickOnOwnSurface(event)) return
     event.preventDefault()
     if (clipId !== framingClipId) setTimelineSelection([clipId])
     const drag = {

@@ -1,7 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetLibraryDragPayload } from '../assets/assetLibraryDrag'
 import type { TimelineState } from './timelineTypes'
+import { useWorkbenchStore } from '../workbenchStore'
+import { withProjectAction } from '../project/projectCanvasReadSurface'
+import { createDefaultTimeline } from './timelineMath'
 import {
+  addAssetToTimeline,
+  addAssetToTimelineEnd,
   assetRefFromDragPayload,
   buildAssetTimelineClip,
   findAssetAppendFrame,
@@ -148,5 +153,43 @@ describe('asset timeline actions', () => {
     } as const
 
     expect(await buildAssetTimelineClip(asset, { fps: 30, startFrame: 0 })).toBeNull()
+  })
+})
+
+describe('同一份素材放两次：每段各有自己的编号', () => {
+  const asset = assetRefFromDragPayload(payload('audio'))!
+  const project = withProjectAction((issued) => issued)!
+  const clips = () => useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips)
+
+  beforeEach(async () => {
+    vi.mocked((await import('../../media/audioDurationProbe')).readAudioDurationSeconds).mockResolvedValue(3)
+    useWorkbenchStore.setState({ timeline: createDefaultTimeline(), selectedTimelineClipIds: [] })
+  })
+
+  it('素材库点两次「加到末尾」：删掉一段，另一段还在', async () => {
+    expect(await addAssetToTimelineEnd(asset, project)).toBe(true)
+    expect(await addAssetToTimelineEnd(asset, project)).toBe(true)
+    const [first, second] = clips()
+    expect([first.startFrame, second.startFrame]).toEqual([0, 90])
+    expect(second.id).not.toBe(first.id)
+    useWorkbenchStore.getState().removeTimelineClips([second.id])
+    expect(clips().map((clip) => clip.id)).toEqual([first.id])
+  })
+
+  it('放在开头、拖走、再放到开头：两段编号不同', async () => {
+    const first = (await addAssetToTimeline(asset, { fps: 30, startFrame: 0 }, project))!
+    useWorkbenchStore.getState().moveTimelineClips({ [first.id]: 300 })
+    await addAssetToTimeline(asset, { fps: 30, startFrame: 0 }, project)
+    expect(clips().map((clip) => clip.startFrame)).toEqual([0, 300])
+    expect(new Set(clips().map((clip) => clip.id)).size).toBe(2)
+  })
+
+  it('老项目里已有的片段：编号原样保留，再加同一份素材也不撞', async () => {
+    const legacyId = `clip-asset:${asset.id}-audio-0`
+    const built = (await buildAssetTimelineClip(asset, { fps: 30, startFrame: 0 }))!
+    useWorkbenchStore.getState().addTimelineClipAtFrame({ ...built, id: legacyId }, 'audio', 0)
+    expect(await addAssetToTimelineEnd(asset, project)).toBe(true)
+    expect(clips()[0].id).toBe(legacyId)
+    expect(clips()[1].id).not.toBe(legacyId)
   })
 })

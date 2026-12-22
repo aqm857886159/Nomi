@@ -10,7 +10,7 @@ import { clampFocalMm, focalMmToFov } from './cameraLens'
 import type { Vec3 } from './directorTypes'
 import { DEG_TO_RAD } from './vec3'
 
-export const MOBILE_PACKET_FLOATS = 8
+const MOBILE_PACKET_FLOATS = 8
 export const MOBILE_PACKET_BYTES = MOBILE_PACKET_FLOATS * 4
 
 export type MobilePacket = {
