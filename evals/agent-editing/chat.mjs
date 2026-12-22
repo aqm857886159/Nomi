@@ -52,8 +52,10 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
   // It is what the whole account spent in between, to hold against the settled amount.
   const balances = new Map()
   const reconcile = (path, raw) => {
-    let left
-    try { left = JSON.parse(raw).remain_balance } catch { return }
+    let left, currency
+    try { ({ remain_balance: left, currency } = JSON.parse(raw)) } catch { return }
+    // The settled amount is in US dollars. A balance that does not say it is in dollars is not held against it, and nothing is converted.
+    if (currency !== 'USD') return
     if (!Number.isFinite(left) || left < 0) return
     const before = balances.get(path)
     if (!trial.usage.length) balances.set(path, left)

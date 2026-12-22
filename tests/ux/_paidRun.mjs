@@ -457,6 +457,8 @@ export async function openPaidWalk(script, name, models, deps = {}) {
       if (hostedUploadOrigin) standIns.push(await startStandIn({ origin: hostedUploadOrigin, netLog, role: 'relay', uploadAnswers: rehearsalUploadAnswers(relayUploadIngestion(hostedUploadOrigin, env)) }))
     } catch (error) { await closeStandIns(); throw error }
   } else if (rehearsal && standInWithRealKey) {
+    const keys = [...new Set(models.map((model) => model.vendorKey))]
+    if (keys.length > 1) throw new Error(`这一档演练只起一个供应商替身，这次授权了 ${keys.join('、')}——一次只跑一家（一分钱没花）`)
     standIns.push(await startStandIn({ origin: judgedAllow[0], netLog, role: 'vendor' }))
   }
   const standIn = standIns.length ? { env: standInLaunchEnv(standIns), close: closeStandIns } : null

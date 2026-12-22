@@ -757,6 +757,14 @@ describe('rehearsal · openPaidWalk 接线（假 App）', () => {
     expect(paid.vendorUpstream().target).toBe('http://127.0.0.1:4010')
   })
 
+  it('real-key 演练授权了两家：直接停下，一个替身都不起', async () => {
+    const { deps, root } = fakeWalk()
+    const env = { NOMI_PAID_REHEARSAL: 'real-key', CI: '', APIMART_API_KEY: 'sk-real-looking-key-0123456789', METASO_API_KEY: 'mk-real-looking-key-0123456789', NOMI_REAL_PROFILE_USER_DATA: path.join(root, 'none') }
+    const two = [...MODELS, { vendorKey: 'metaso', modelKey: 'x' }]
+    await expect(openPaidWalk('x.paid.mjs', 'x', two, { ...deps, env, standInWithRealKey: true })).rejects.toThrow(/一次只跑一家/)
+    expect(deps.startStandIn).not.toHaveBeenCalled()
+  })
+
   it('APIMart 替身的余额够付最贵的默认样（Seedance 2.5 1080p 约 16.7 积分），发送键不被换成「去充值」；不认识的供应商仍只答 1', () => {
     const answers = rehearsalFreeAnswers(APIMART_VENDOR_SEED)
     const balances = Object.values(answers).map((body) => JSON.stringify(body)).join(' ')

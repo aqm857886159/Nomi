@@ -11,7 +11,6 @@ door.open = (models, deps) => openPaidWalk('agent-editing-eval.paid.mjs', 'agent
 try {
   try { await import('../../evals/agent-editing/run.mjs') }
   finally { assertNoKeyLeft() }
-  process.exitCode = 0
 } catch (error) {
   console.error(error.stack)
   process.exitCode ||= 1

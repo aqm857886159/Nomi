@@ -10,7 +10,7 @@ import { allowReuse, directDeepSeek, gate, kernel, models, seed, selectModels, s
 import { expectedBucket, loopback, rehearse } from './rehearsal.mjs'
 import { filmTasks, scoreFilm } from './film-score.mjs'
 import { cutOff, firstTry, mediaSizes, regeneratedShotUrl, score } from './score.mjs'
-import { markdown, summarize } from './summary.mjs'
+import { markdown, summarize, exitCode } from './summary.mjs'
 
 const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
 const dir = fs.mkdtempSync(path.join(import.meta.dirname, 'a0-test-'))
@@ -327,7 +327,7 @@ test('Summary: 33 of 36 passes, 32 fails, one stopped run fails, a short run giv
   // Extra tasks are listed but never fill up or change the 36.
   assert.equal(verdict([...rows(4), { ...rows(0)[0], id: 'T04b' }]), 'fail')
   assert.equal(summarize([...rows(0), { ...rows(0)[0], provider: 'deepseek' }]).length, 2)
-  assert.match(markdown(rows(3)), /\| apimart\/m\/request \| 36 \| 33 \| 3 \| 0 \| 0 \| 达标 \|/)
+  assert.match(markdown(rows(3)), /\| apimart\/m\/request \| 36 \| 33 \| 3 \| 0 \| 0 \| 0 \| 达标 \|/)
 })
 
 test('A run that was cut off is neither right nor wrong, and no slot passes on unfinished runs', () => {
@@ -345,7 +345,12 @@ test('A run that was cut off is neither right nor wrong, and no slot passes on u
   // Even with 36 finished runs beside it, one cut run leaves the slot undecided. A whole stage of them is not a pass.
   assert.equal(summarize([...rows, cut(rows[0])])[0].verdict, 'incomplete')
   assert.equal(summarize(rows.map(cut))[0].verdict, 'incomplete')
-  assert.match(markdown(rows.map(cut)), /\| 0 \| 0 \| 0 \| 0 \| 36 \| 遍数不够/)
+  assert.match(markdown(rows.map(cut)), /\| 0 \| 0 \| 0 \| 0 \| 36 \| 0 \| 遍数不够/)
+  // A task outside the gate that was cut off is listed apart and does not undo the verdict.
+  const [extra] = summarize([...rows, cut({ ...rows[0], id: 'T04b' })])
+  assert.deepEqual([extra.unfinished, extra.otherUnfinished, extra.verdict], [0, 1, 'pass'])
+  // A later finished run resets the exit code to 0, so a cut run must still turn the whole run red.
+  assert.deepEqual([exitCode([cut(rows[0])], 0), exitCode(rows, 3), exitCode(rows, undefined)], [1, 3, 0])
 })
 
 test('Cache hits are settled at the cache price, and the reservation never counts on them', () => {

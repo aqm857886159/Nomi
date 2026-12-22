@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 import { allowReuse, gate, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
 import { cutOff, firstTry, score } from './score.mjs'
-import { markdown, summarize } from './summary.mjs'
+import { markdown, summarize, exitCode } from './summary.mjs'
 import { expectedBucket, rehearse } from './rehearsal.mjs'
 import { budget } from './budget.mjs'
 
@@ -103,6 +103,7 @@ try {
     }
   }
   report.complete = true
+  process.exitCode = exitCode(report.rows, process.exitCode)
   if (!desktop) console.log('Fixture outcomes matched expectations. Synthetic receipts and undo only.')
 } catch (error) {
   report.halted = error.message

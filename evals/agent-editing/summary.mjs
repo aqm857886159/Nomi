@@ -14,7 +14,8 @@ export function summarize(rows) {
     const runs = all.filter(row => gate.includes(row.id) && !row.unfinished)
     const complete = gate.every(id => count(runs, row => row.id === id) === runsPerTask) && !all.some(row => gate.includes(row.id) && row.unfinished)
     const right = count(runs, row => row.right), stopped = count(runs, row => row.stopped)
-    return { slot: name, runs: runs.length, right, refusals: runs.reduce((n, row) => n + (row.refusals ?? 0), 0), stopped, unfinished: count(all, row => row.unfinished),
+    return { slot: name, runs: runs.length, right, refusals: runs.reduce((n, row) => n + (row.refusals ?? 0), 0), stopped,
+      unfinished: count(all, row => row.unfinished && gate.includes(row.id)), otherUnfinished: count(all, row => row.unfinished && !gate.includes(row.id)),
       verdict: !complete ? 'incomplete' : right >= needed && !stopped ? 'pass' : 'fail',
       tasks: by(all, row => row.id).map(([id, mine]) => ({ id, runs: count(mine, row => !row.unfinished), unfinished: count(mine, row => row.unfinished),
         passed: count(mine, row => row.passed), right: count(mine, row => row.right) })) }
@@ -32,13 +33,17 @@ function money(rows) {
     checked.length ? '对账 ' + checked.length + ' 遍：结算 ' + sum('spent') + '，账户余额差额 ' + sum('balanceDelta') + '（百万分之一美元，同账户别处的用量也算在内）' : '未对账']
 }
 
+// A cut run that the evaluation went past leaves no error behind, and a later finished run resets the exit code.
+// So the whole run decides it here: an earlier failure code stays, and any unfinished run is one.
+export const exitCode = (rows, current) => current || (rows.some(row => row.unfinished) ? 1 : 0)
+
 const table = (head, rows) => [head, head.map(() => '---'), ...rows].map(cells => '| ' + cells.join(' | ') + ' |').join('\n')
 
 export function markdown(rows) {
   const slots = summarize(rows)
   return ['# 改时间轴写得对不对', '',
     '一次写对：改时间轴从头到尾没被拒过，成片时间轴也对；没动手不算。达标：' + gate.length * runsPerTask + ' 次里至少对 ' + needed + ' 次，而且没有一次连错到被停。', '',
-    table(['模型位', '跑了', '一次写对', '被拒次数', '连错到被停', '没跑完', '结论'], slots.map(s => [s.slot, s.runs, s.right, s.refusals, s.stopped, s.unfinished, verdicts[s.verdict]])), '',
+    table(['模型位', '跑了', '一次写对', '被拒次数', '连错到被停', '达标题没跑完', '其他题没跑完', '结论'], slots.map(s => [s.slot, s.runs, s.right, s.refusals, s.stopped, s.unfinished, s.otherUnfinished, verdicts[s.verdict]])), '',
     table(['模型位', '题', '算进达标线', '跑了', '判过', '一次写对', '没跑完'], slots.flatMap(s => s.tasks.map(t =>
       [s.slot, t.id, gate.includes(t.id) ? '是' : '否', t.runs, t.passed, t.id.startsWith('N') ? '不适用' : t.right, t.unfinished]))), '',
     ...money(rows).flatMap(line => [line, ''])].join('\n')

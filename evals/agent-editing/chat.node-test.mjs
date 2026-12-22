@@ -120,9 +120,9 @@ test('The signature goes on unchanged and the ledger settles to reported usage',
 })
 
 test('Only the difference between a balance read before and after the priced requests is recorded', async () => {
-  let left = 12.5
+  let left = 12.5, currency = 'USD'
   const real = await vendor((res, req) => req.method === 'GET'
-    ? res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ remain_balance: left })) : good(res)), r = await relay(real.origin)
+    ? res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ remain_balance: left, currency })) : good(res)), r = await relay(real.origin)
   const read = () => r.send('/v1/balance', { method: 'GET' })
   await read()
   r.it.start()
@@ -132,6 +132,13 @@ test('Only the difference between a balance read before and after the priced req
   await read()
   assert.equal(r.trial.balanceDelta, 250_000)
   assert.doesNotMatch(JSON.stringify(r.trial), /12\.[25]/)
+  for (const other of ['CNY', undefined]) {
+    currency = other
+    delete r.trial.balanceDelta
+    left = 12
+    await read()
+    assert.equal(r.trial.balanceDelta, undefined, String(other))
+  }
 })
 
 test('A read outside the listed ones is not passed on and fails the run before anything is spent', async () => {
