@@ -33,15 +33,14 @@ import type { AgentOptions } from '@earendil-works/pi-agent-core';
 import { createAssistantMessageEventStream, type Api, type AssistantMessage,
   type AssistantMessageEventStream, type JsonObject, type Model, type Models, type ProviderStreams } from '@earendil-works/pi-ai';
 import { observeNativeStream, type NativeClock } from './laneStreamObserver.mjs';
-import { LANE_VENDOR_FAILURE_DIAGNOSTIC } from '../shared/agentLane/laneAssistantFault.js';
+import { LANE_VENDOR_FAILURE_DIAGNOSTIC, laneAssistantFaultOf } from '../shared/agentLane/laneAssistantFault.js';
+import { logInfo } from '../logging/logger.js';
 import type { RuntimeFinishReason } from '../shared/agentCapabilities/transportContracts.js';
 import type { OpenLaneOptions } from './laneRuntimePort.js';
 
-/** 一条流的三个预算。**没有默认值**：忘了配就是没有看门狗，而那正是 09 月的 bug。 */
+/** 一条流的两个预算。**没有默认值**：忘了配就是没有看门狗，而那正是 09 月的 bug。 */
 export interface NomiStreamGuard {
-  /** 首字节预算。请求发出到响应头（pi 的 `start`）之间。 */
-  readonly firstResponseMs: number
-  /** 思考预算。响应头到第一段正文之间（推理模型在这段一个字都不流）。 */
+  /** 首字预算。请求发出到第一段正文之间（含等响应头；推理模型在这段一个字都不流）。 */
   readonly firstTokenMs: number
   /** 空闲预算。正文开始之后两个事件之间。 */
   readonly idleMs: number
@@ -50,24 +49,32 @@ export interface NomiStreamGuard {
 }
 
 /**
- * 看门狗的三个预算——**唯一一份**（lane 主路与单次调用 `laneSingleShot` 共用；过去单次调用手抄了 90s / 120s 两个数）。
+ * 看门狗的两个预算——**唯一一份**（lane 主路与单次调用 `laneSingleShot` 共用；过去单次调用手抄了 90s / 120s 两个数）。
  *
- * - 首字节 90s、空闲 120s：沿用旧路 `run.mts` 的两个数，它们管的是「连不上」与「出字出到一半断了」。
- * - 思考 300s：响应头之后、第一段正文之前。这段静默是推理模型在想（chat completions 不流推理），
- *   不是卡住。300s 对齐 pi 自己的传输层空闲默认值
+ * - 空闲 120s：沿用旧路 `run.mts` 的数，管「出字出到一半断了」。
+ * - 首字 300s：请求发出到第一段正文之前。这段静默是推理模型在想（chat completions 不流推理），
+ *   中转站还可能攒着响应头一起发，不是卡住。「连不上」不归这里管：传输层的建连超时先说。
+ *   300s 对齐 pi 自己的传输层空闲默认值
  *   （`pi-coding-agent/dist/core/http-dispatcher.js` 的 `DEFAULT_HTTP_IDLE_TIMEOUT_MS = 300_000`，按字节计，
  *   连中转站的保活注释都算进去；我们按事件计，看不见保活，所以更不该比它紧）。
  *   过去这段用的是 120s 的空闲表：真实反馈 NF-1001-0003/0004（gpt-5.6-sol 经中转）里一回合被掐四次，
  *   每次 pi 都把约 6–8 万 token 的上下文整份重发——用户花了钱、什么都没拿到。
  */
-export const LANE_FIRST_RESPONSE_MS = 90_000;
 export const LANE_FIRST_TOKEN_MS = 300_000;
 export const LANE_IDLE_MS = 120_000;
 export const LANE_STREAM_WATCHDOG: NomiStreamGuard = Object.freeze({
-  firstResponseMs: LANE_FIRST_RESPONSE_MS,
   firstTokenMs: LANE_FIRST_TOKEN_MS,
   idleMs: LANE_IDLE_MS,
 });
+
+/** 等第一个字超时之后，宿主最多自动再发几次。每次都是整份上下文、上游可能照样算钱，所以比别的可重试错误紧。 */
+export const LANE_NO_ANSWER_MAX_RESENDS = 1;
+
+/** 这条失败是不是「等第一个字等到超时」（看门狗自己铸的那句）。 */
+export function isLaneNoAnswerTimeout(errorMessage: string | undefined): boolean {
+  const fault = laneAssistantFaultOf(errorMessage);
+  return fault?.kind === 'model-timeout' && fault.phase === 'first-token';
+}
 
 /**
  * 一次调用的**整体兜底**——只给没有停止键的入口（调用方没传 signal：文本节点改写选区、拆解读图、浏览器提取、
@@ -223,9 +230,14 @@ function guardedStream(
   const output = createAssistantMessageEventStream();
   let currentPartial: AssistantMessage | undefined;
   let faultPartial: AssistantMessage | undefined;
+  // 发出前后各记一行：钱花在「发出去几次」上，出了问题要能从日志里数出来。只记模型与耗时，不记内容。
+  const sentAt = Date.now();
+  const fields = { provider: model.provider, model: model.id };
+  logInfo('agent', 'lane-model-request-sent', fields);
+  const settled = (outcome: string) => logInfo('agent', 'lane-model-request-settled',
+    { ...fields, outcome, ms: Date.now() - sentAt });
   const observed = observeNativeStream(delegate, {
     ...(signal ? { signal } : {}),
-    firstResponseMs: guard.firstResponseMs,
     firstTokenMs: guard.firstTokenMs,
     idleMs: guard.idleMs,
     ...(guard.clock ? { clock: guard.clock } : {}),
@@ -241,8 +253,11 @@ function guardedStream(
         // 所以归一必须发生在**推出去之前**——推完再改就晚了，消费者拿到的是原样那条。
         output.push(event.type === 'error' ? { ...event, error: normalizeMessage(event.error) } : event);
       }
-      output.end(normalizeMessage(await observed.result()));
+      const result = await observed.result();
+      settled(result.stopReason);
+      output.end(normalizeMessage(result));
     } catch (error) {
+      settled(isAbort(error, signal) ? 'aborted' : error instanceof Error ? error.message : 'error');
       // `observeNativeStream` 的 `fail()` 让 `result()` **reject**。旧路要的就是这个
       // （`run.mts` 把它兜成 `kind:'timeout'` 的事实交给用户），但 harness 那条路要的是
       // 一条 `stopReason:'error'` 的助手消息——只有它才走得到上游的重试判据。

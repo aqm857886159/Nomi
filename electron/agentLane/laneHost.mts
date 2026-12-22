@@ -125,7 +125,6 @@ export const openLane: OpenLane = async (options: OpenLaneOptions): Promise<Lane
     }
 
     const { provider, model, credentials, pricingBasis } = await createNomiProvider(options.model, options.fetch, {
-      firstResponseMs: options.watchdog?.firstResponseMs ?? LANE_STREAM_WATCHDOG.firstResponseMs,
       firstTokenMs: options.watchdog?.firstTokenMs ?? LANE_STREAM_WATCHDOG.firstTokenMs,
       idleMs: options.watchdog?.idleMs ?? LANE_STREAM_WATCHDOG.idleMs,
     });

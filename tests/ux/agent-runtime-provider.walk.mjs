@@ -157,7 +157,7 @@ try {
   const plan = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}`)
   const landCanvasStep = async (ask, approveLabel, expected) => {
     await sendCanvas(win, ask)
-    // A real provider may spend most of the runtime's first-response budget thinking.
+    // A real provider may spend most of the runtime's first-token budget thinking.
     // Playwright's locator expectation has its own 5s default and ignores page.setDefaultTimeout,
     // so use the same explicit 120s bound as the durable turn checks above.
     await expect(plan).toBeVisible({ timeout: 120_000 })

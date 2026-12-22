@@ -288,7 +288,8 @@ export function useAgentPanelV4Data(): AgentPanelV4Data {
     const items = [...view.items]
     const last = items.at(-1)
     if (view.retry || (view.running && !primaryPending && (!last || last.kind === 'user'))) {
-      items.push({ kind: 'thinking', label: view.retry ?? t('agentPanelV4.thinkingLabel'), meta: '' })
+      // `streaming` = 用组件自带的秒表；固定的 identity 让「正在想」换成「正在重试」时还是同一行、秒数不归零。
+      items.push({ kind: 'thinking', identity: 'lane-waiting', label: view.retry ?? t('agentPanelV4.thinkingLabel'), meta: '', streaming: true })
     }
     const next = collapseV4Flow(items, t, undefined, view.running)
     const shared = shareFlowItems(previousFlowRef.current, next)

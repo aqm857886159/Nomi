@@ -7,7 +7,7 @@ import type { Model, Vendor } from "../catalog/types";
 vi.mock("./laneProviderGuard.mjs", async (importOriginal) => {
   const original = await importOriginal<typeof import("./laneProviderGuard.mjs")>();
   // 真实预算是 90s / 300s / 120s / 10 分钟；缩到毫秒级，判活的**结构**不变。
-  return { ...original, LANE_STREAM_WATCHDOG: Object.freeze({ firstResponseMs: 3_000, firstTokenMs: 1_500, idleMs: 1_000 }), MODEL_CALL_CEILING_MS: 3_000 };
+  return { ...original, LANE_STREAM_WATCHDOG: Object.freeze({ firstTokenMs: 1_500, idleMs: 1_000 }), MODEL_CALL_CEILING_MS: 3_000 };
 });
 
 import { callModelOnce, ModelCallCeilingError } from "./laneModelCall.mjs";

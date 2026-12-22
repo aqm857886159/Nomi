@@ -112,8 +112,8 @@ vi.mock("../../logging/logger", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../logging/logger")>();
   return { ...actual, logWarn: (scope: string, event: string, ...rest: unknown[]) => { harness.warnings.push(`${scope}:${event}`); return (actual.logWarn as (...args: unknown[]) => void)(scope, event, ...rest); } };
 });
-// 看门狗的三个预算：缺省就是生产值（判活结构不变）；只有「响应头之后再无动静」那一格临时把思考预算缩到毫秒级。
-const watchdog = vi.hoisted(() => ({ firstResponseMs: 0, firstTokenMs: 0, idleMs: 0 }));
+// 看门狗的两个预算：缺省就是生产值（判活结构不变）；只有「响应头之后再无动静」那一格临时把思考预算缩到毫秒级。
+const watchdog = vi.hoisted(() => ({ firstTokenMs: 0, idleMs: 0 }));
 vi.mock("../../agentLane/laneProviderGuard.mjs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../agentLane/laneProviderGuard.mjs")>();
   Object.assign(watchdog, actual.LANE_STREAM_WATCHDOG);
@@ -419,7 +419,7 @@ describe("浏览器提取提示词：每次弹卡问人，确认后恰好请求�
     it.each(FAULTS)("$name", async ({ answer, budget }) => {
       const production = { ...watchdog };
       // 快照是生产值才还原得对：全是 0 说明工厂还没跑过（文件顶部那行 import "…/laneProviderGuard.mjs" 被拿掉了），后面的格子会在 0 秒被掐。
-      expect(production.firstResponseMs, "看门狗生产预算的快照").toBeGreaterThan(0);
+      expect(production.firstTokenMs, "看门狗生产预算的快照").toBeGreaterThan(0);
       Object.assign(watchdog, budget ?? {});
       try {
         harness.upstreamReply = answer;

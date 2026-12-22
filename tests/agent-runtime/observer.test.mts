@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { createAssistantMessageEventStream, type AssistantMessage, type AssistantMessageEvent,
   type AssistantMessageEventStream } from '@earendil-works/pi-ai';
 import { observeNativeStream, type NativeClock } from '../../electron/agentLane/laneStreamObserver.mjs';
+import { LANE_STREAM_WATCHDOG } from '../../electron/agentLane/laneProviderGuard.mjs';
 
 const message = (text = 'Ready'): AssistantMessage => ({ role: 'assistant', content: [{ type: 'text', text }],
   api: 'openai-completions', provider: 'fixture', model: 'chosen', stopReason: 'stop', timestamp: 1,
@@ -30,7 +31,7 @@ class Clock implements NativeClock {
 function observed(upstream: AssistantMessageEventStream, clock = new Clock()) {
   const events: AssistantMessageEvent[] = [];
   const results: AssistantMessage[] = [];
-  const output = observeNativeStream(() => upstream, { clock, firstResponseMs: 90, firstTokenMs: 300, idleMs: 120,
+  const output = observeNativeStream(() => upstream, { clock, firstTokenMs: 300, idleMs: 120,
     onEvent: (event) => events.push(event), onResult: (result) => results.push(result) });
   return { output, events, results, clock };
 }
@@ -61,13 +62,13 @@ test('ordinary async iteration receives each native event once and retains the o
   assert.deepEqual(results, [final]);
 });
 
-test('first-response timeout wakes iterator and result consumers without a fabricated assistant', async () => {
+test('first-token timeout wakes iterator and result consumers without a fabricated assistant', async () => {
   const upstream = createAssistantMessageEventStream();
   const { output, events, results, clock } = observed(upstream);
-  assert.equal(clock.timers.size, 1, 'first response is watched before upstream progress');
-  const rejected = assert.rejects(output.result(), /first.response/i);
+  assert.equal(clock.timers.size, 1, 'the request is watched before upstream progress');
+  const rejected = assert.rejects(output.result(), /first.token/i);
   const end = output[Symbol.asyncIterator]().next();
-  clock.advance(90);
+  clock.advance(300);
   await rejected;
   assert.equal((await end).done, true);
   assert.deepEqual(events, []);
@@ -111,7 +112,7 @@ test('idle timeout rejects a result-only consumer after native activity stops', 
 // 相位矩阵：每一行是「静默开始前流已经走到哪一步」→ 该由哪个预算管。改回「start 就开空闲表」时
 // first-token 那一行会在 120ms 就被掐（红）。
 const PHASE_MATRIX = [
-  { phase: 'first-response', before: [] as const, budget: 90 },
+  { phase: 'first-token', before: [] as const, budget: 300 },
   { phase: 'first-token', before: ['start'] as const, budget: 300 },
   { phase: 'idle', before: ['start', 'delta'] as const, budget: 120 },
 ] as const;
@@ -150,7 +151,7 @@ for (const phase of ['delegate', 'iterator', 'next', 'result'] as const) {
     const output = observeNativeStream(() => {
       if (phase === 'delegate') throw expected;
       return upstream;
-    }, { clock, firstResponseMs: 90, firstTokenMs: 300, idleMs: 120 });
+    }, { clock, firstTokenMs: 300, idleMs: 120 });
     await assert.rejects(output.result(), (error) => error === expected);
     assert.equal((await output[Symbol.asyncIterator]().next()).done, true);
     assert.equal(clock.timers.size, 0);
@@ -173,8 +174,8 @@ test('end without a result cannot leave the result-only consumer permanently pen
   upstream.end();
   const { output, clock } = observed(upstream);
   await setImmediate();
-  const rejected = assert.rejects(output.result(), /first.response/i);
-  clock.advance(90);
+  const rejected = assert.rejects(output.result(), /first.token/i);
+  clock.advance(300);
   await rejected;
   assert.equal(clock.timers.size, 0);
 });
@@ -186,7 +187,7 @@ test('pre-abort dispatches no delegate; an uncooperative iterator return cannot 
   const before = observeNativeStream(() => {
     delegated += 1;
     return createAssistantMessageEventStream();
-  }, { signal: cancelled.signal, firstResponseMs: 90, firstTokenMs: 300, idleMs: 120 });
+  }, { signal: cancelled.signal, firstTokenMs: 300, idleMs: 120 });
   await assert.rejects(before.result(), /Pre-cancelled/);
   assert.equal(delegated, 0);
 
@@ -199,7 +200,7 @@ test('pre-abort dispatches no delegate; an uncooperative iterator return cannot 
     return: () => { returned += 1; return new Promise(() => {}); },
     [Symbol.asyncIterator]() { return this; },
   });
-  const output = observeNativeStream(() => upstream, { clock, signal: controller.signal, firstResponseMs: 90, firstTokenMs: 300, idleMs: 120 });
+  const output = observeNativeStream(() => upstream, { clock, signal: controller.signal, firstTokenMs: 300, idleMs: 120 });
   await setImmediate();
   const rejected = assert.rejects(output.result(), /Abort/);
   controller.abort();
@@ -214,7 +215,7 @@ test('abort wins a just-resolved next() and suppresses all late events and usage
   const events: AssistantMessageEvent[] = [];
   const results: AssistantMessage[] = [];
   const clock = new Clock();
-  const output = observeNativeStream(() => upstream, { clock, signal: controller.signal, firstResponseMs: 90, firstTokenMs: 300, idleMs: 120,
+  const output = observeNativeStream(() => upstream, { clock, signal: controller.signal, firstTokenMs: 300, idleMs: 120,
     onEvent: (event) => events.push(event), onResult: (result) => results.push(result) });
   await setImmediate();
   const final = message();
@@ -235,7 +236,7 @@ test('a delayed delegate cannot attach a pump or forward buffered output after a
   let release!: (stream: AssistantMessageEventStream) => void;
   const pending = new Promise<AssistantMessageEventStream>((resolve) => { release = resolve; });
   const events: AssistantMessageEvent[] = [];
-  const output = observeNativeStream(() => pending, { signal: controller.signal, firstResponseMs: 90, firstTokenMs: 300, idleMs: 120,
+  const output = observeNativeStream(() => pending, { signal: controller.signal, firstTokenMs: 300, idleMs: 120,
     onEvent: (event) => events.push(event) });
   const rejected = assert.rejects(output.result(), /Abort/);
   controller.abort();
@@ -245,3 +246,37 @@ test('a delayed delegate cannot attach a pump or forward buffered output after a
   await setImmediate();
   assert.deepEqual(events, []);
 });
+
+// 目标判据（生产预算 + 假时钟）：「什么都不做」（留着 90 秒那一档）在 120 秒那一行红；
+// 「全部拦下」（永远不掐）在 300 秒那一行红。
+for (const row of [
+  { name: 'the provider holds the response headers for 120s and then answers', headersAt: 120_000, answersAt: 121_000, ends: 'answer' },
+  { name: 'headers arrive at 299s and then nothing: the budget does not restart', headersAt: 299_000, answersAt: undefined, ends: 'cut' },
+  { name: 'the provider never responds at all', headersAt: undefined, answersAt: undefined, ends: 'cut' },
+] as const) {
+  test(`production budgets · ${row.name}`, async () => {
+    const upstream = createAssistantMessageEventStream();
+    const clock = new Clock();
+    const output = observeNativeStream(() => upstream, { ...LANE_STREAM_WATCHDOG, clock });
+    const final = message();
+    let outcome = 'pending';
+    void output.result().then(() => { outcome = 'answer'; }, () => { outcome = 'cut'; });
+    const at = async (milliseconds: number) => { await setImmediate(); clock.advance(milliseconds - clock.now); await setImmediate(); };
+    if (row.headersAt !== undefined) {
+      await at(row.headersAt);
+      assert.equal(outcome, 'pending', `still waiting when the headers arrive at ${row.headersAt}ms`);
+      upstream.push({ type: 'start', partial: final });
+    }
+    if (row.answersAt !== undefined) {
+      await at(row.answersAt);
+      upstream.push({ type: 'done', reason: 'stop', message: final });
+    } else {
+      await at(299_999);
+      assert.equal(outcome, 'pending', 'still within the 300s budget');
+      await at(300_000);
+    }
+    await setImmediate();
+    assert.equal(outcome, row.ends);
+    assert.equal(clock.timers.size, 0);
+  });
+}

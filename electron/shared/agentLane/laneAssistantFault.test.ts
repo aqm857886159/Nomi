@@ -10,7 +10,7 @@ import {
 } from './laneAssistantFault'
 
 // 穷举：契约加了相位而这里没跟上，`satisfies` 当场编译红。
-const PHASES = Object.keys({ 'first-response': true, 'first-token': true, idle: true } satisfies Record<LaneModelTimeoutPhase, true>) as LaneModelTimeoutPhase[]
+const PHASES = Object.keys({ 'first-token': true, idle: true } satisfies Record<LaneModelTimeoutPhase, true>) as LaneModelTimeoutPhase[]
 
 describe('laneAssistantFaultOf', () => {
   // 报障清单：应用内反馈附件里的原文逐字一行。新反馈带来新的一句，加一行。

@@ -856,7 +856,7 @@ describe('文本侧错误：走 structured 分支，不靠关键词猜', () => {
     expect(classifyGenerationError(message).kind).toBe('model-not-open')
   })
 
-  it.each(['first-response', 'first-token', 'idle'] as const)('看门狗（我们自己按下的 abort，%s）归 network，而不是一句正则匹配不上的中文裸串', (phase) => {
+  it.each(['first-token', 'idle'] as const)('看门狗（我们自己按下的 abort，%s）归 network，而不是一句正则匹配不上的中文裸串', (phase) => {
     const message = describeAgentError(modelCallFailure({ vendorKey: VENDOR, attempt: null,
       errorMessage: laneModelTimeoutMessage(phase, 90_000) }))
     expect(parseVendorErrorFromMessage(message)?.category).toBe('network')

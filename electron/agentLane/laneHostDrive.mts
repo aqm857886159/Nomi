@@ -41,7 +41,7 @@ import {
 } from './laneHostRecovery.mjs';
 import { logWarn } from '../logging/logger.js';
 import { wrapTimedExecutableTools } from './lanePhaseTiming.mjs';
-import { createLaneStreamFn, laneErrorAssistant } from './laneProviderGuard.mjs';
+import { createLaneStreamFn, laneErrorAssistant, isLaneNoAnswerTimeout, LANE_NO_ANSWER_MAX_RESENDS } from './laneProviderGuard.mjs';
 import { laneInputIntent, type LaneActiveRunMeta } from './laneInputIntent.mjs';
 import { laneOriginalText } from './laneOriginalInput.mjs';
 import type { createLaneRepeatedFailureTracker } from './laneRepeatedFailure.mjs';
@@ -435,6 +435,8 @@ export function createLaneHostDrive(deps: {
         observations.push({ reported: inner.contentIndex, partType });
       }
       if (event.message.role === 'assistant' && liveOperation) {
+        // 重发的请求开口了：「正在重试」到这里为止（开口之前它一直在）。
+        liveOperation.retry = undefined;
         liveOperation.streamingMessage = event.message;
         publish();
       }
@@ -498,6 +500,7 @@ export function createLaneHostDrive(deps: {
         stamp = trace.phase?.persisted(event.message.toolCallId);
       }
       if (event.message.role === 'assistant' && liveOperation) {
+        liveOperation.retry = undefined;
         liveOperation.streamingMessage = undefined;
         liveOperation.lastAssistant = event.message;
         if (event.message.stopReason !== 'error' && event.message.stopReason !== 'length') {
@@ -540,6 +543,7 @@ export function createLaneHostDrive(deps: {
     };
     liveOperation = op;
     let retryAttempt = 0;
+    let noAnswerResends = 0;
     let status: LaneTraceRun['status'] = 'completed';
     try {
       turn.onRunStart(runId);
@@ -604,17 +608,19 @@ export function createLaneHostDrive(deps: {
           && last?.stopReason === 'error'
           && isRetryableAssistantError(last)
           && retryAttempt < retryPolicy.maxRetries
+          && !(isLaneNoAnswerTimeout(last.errorMessage) && noAnswerResends >= LANE_NO_ANSWER_MAX_RESENDS)
         ) {
           retryAttempt += 1;
+          const noAnswer = isLaneNoAnswerTimeout(last.errorMessage);
+          if (noAnswer) noAnswerResends += 1;
           const delayMs = retryDelayMs(retryPolicy, retryAttempt);
           op.retry = {
             attempt: retryAttempt + 1,
-            maxAttempts: retryPolicy.maxRetries + 1,
+            maxAttempts: noAnswer ? retryAttempt + 1 : retryPolicy.maxRetries + 1,
             nextAttemptAt: Date.now() + delayMs,
           };
           publish();
           const slept = await sleepAbortable(delayMs, op.abortController.signal);
-          op.retry = undefined;
           if (!slept || op.abortRequested || isClosed()) {
             status = 'aborted';
             break;

@@ -108,7 +108,7 @@ function reportProblem(value: unknown, code: unknown): NomiProblemIdentity | und
     && ['ours', 'vendor', 'account', 'network', 'content', 'user', 'unknown'].includes(String(value.class))) {
     return { class: value.class, code } as NomiProblemIdentity
   }
-  for (const domain of ['lane', 'connection', 'modelList', 'nomi', 'mcp'] as const) {
+  for (const domain of ['lane', 'connection', 'modelList', 'nomi', 'mcp', 'trace'] as const) {
     const wire = code.slice(domain.length + 1)
     if (!code.startsWith(`${domain}.`) || !isDomainWireCode(domain, wire)) continue
     const problem = projectDomainProblem(domain, wire) as NomiProblemIdentity
@@ -278,7 +278,7 @@ export async function buildFeedbackReport(
     context: {
       surface: request.surface,
       summary: text(request.summary, MAX_SUMMARY_CHARS, true),
-      errorCode: typeof request.errorCode === 'string' && /^[a-z0-9][a-z0-9._-]{0,63}$/i.test(request.errorCode.trim())
+      errorCode: typeof request.errorCode === 'string' && /^[a-z0-9][a-z0-9._:-]{0,63}$/i.test(request.errorCode.trim())
         ? request.errorCode.trim()
         : null,
       ...(problem ? { problem } : {}),
