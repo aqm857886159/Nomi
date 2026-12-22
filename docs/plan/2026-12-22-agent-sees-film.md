@@ -1,0 +1,237 @@
+# 设计卡：Agent 剪完，看得到和导出文件一样的画面
+
+目标：Agent 剪完能拿到和导出文件一致的画面联系表；黑屏、缺口、缺素材、字幕出画，它自己先发现并告诉创作者。仓库里只剩一套把时间轴画成画面的办法。
+
+改动名：看成片　　线：I-agent-sees-film　　类别：[长跑][可打断][其他]
+
+## ★0 先查别人
+
+- **Diffusion Studio editor**（开源剪辑器，带给 Agent 用的命令；这件事做得最好的一家，因为它把「拿画面」和「查硬错」分成两条，两条都直接读合成结果，不另画一遍）：[capture.md](https://github.com/diffusionstudio/editor/blob/eea968f0145a4ce7661fd0325c5bd883e2a1c03b/docs/reference/tools/capture.md)、[check.md](https://github.com/diffusionstudio/editor/blob/eea968f0145a4ce7661fd0325c5bd883e2a1c03b/docs/reference/tools/check.md) · 一张联系表最多 12 格、每格标时间；`check` 报黑场、素材读不出、永远不露面、时长为零 · **改了**：格数上限定 12、每格下面写帧号；**确认了**：硬错由程序量，不靠模型看图猜
+- **FFmpeg `tile`**：[ffmpeg-filters · tile](https://ffmpeg.org/ffmpeg-filters.html#tile-1) · 现成的拼图滤镜，仓内 `electron/video/detectShotCuts.ts:207` 已在用 · **确认了**：不自写拼图
+- **FFmpeg `blackdetect` / `silencedetect`**：[ffmpeg-filters · blackdetect](https://ffmpeg.org/ffmpeg-filters.html#blackdetect) · 给出起止时间，不只给整片占比 · **改了**：行里写得出「第几帧到第几帧」；仓内 `electron/review/technicalCheck.ts` 只有整片占比，不够用
+- **FFmpeg `freezedetect`**（坏先例）：[ffmpeg-filters · freezedetect](https://ffmpeg.org/ffmpeg-filters.html#freezedetect) · 在登记过的真录屏上，12 段里误报 11 段 · **改了**：定格不判坏，这一刀也不报
+- **Anthropic 给 Agent 写工具**：[Writing effective tools for AI agents](https://www.anthropic.com/engineering/writing-tools-for-agents) · 返回高信号的内容，出错时给下一步 · **改了**：没量完的写 `unchecked` 并说怎么接着量，不说「能用」
+- **MCP 分页规范**：[Pagination](https://modelcontextprotocol.io/specification/latest/server/utilities/pagination) · 用不透明游标 · **确认了**：这里不分页，用帧范围收窄，结果天然有界
+- 出口：[FFmpeg protocols](https://ffmpeg.org/ffmpeg-protocols.html) · 素材打不开时 FFmpeg 直接报错退出，不替你换一个来源 · **改了**：导出碰到没存到本机的素材就停下，点名是哪几段、下一步怎么做；换掉或删掉那一段就能继续
+
+上游核对：随包 FFmpeg 是 6.1.1（macOS、Windows）和 7.0.2（Linux），`tile`、`blackdetect`、`silencedetect` 都有，不用升级。FFmpeg 是现成的，Canvas 2D 那条是我们自己写的第二份画法，所以能删的是它。
+
+没找到的：Cassette-Editor 论文（[arXiv 2610.37690](https://arxiv.org/html/2610.37690v2)）说有 67 条检查，公开仓里没有规则表，没有照抄。
+
+## ★1 用户怎么用
+
+当我让 Agent 剪完一条片子，我想它自己先看一遍、把坏的地方说出来，以便我不用导出再从头看到尾才发现中间黑了两秒。
+
+1. 创作者说「把这六条剪成 30 秒，配上字幕」。
+2. Agent 改时间轴。
+3. Agent 调 `preview_timeline`，拿到一张联系表和逐段结果。
+4. 有坏的，先说哪一段、第几秒到第几秒、为什么，哪几秒还能用。
+5. 创作者决定重做、裁掉还是留着。Agent 不自作主张删。
+
+真实任务：① 6 段 AI 镜头 27 秒、2 处溶解、8 条字幕；② 竖屏 5 段 AI 镜头加一张 4K 图；③ 547 秒录屏里挑 12 段共 120 秒、30 条字幕。
+
+| 目标 | 指标 | 量具 |
+|---|---|---|
+| 看到的就是导出的 | 同一帧平均差小于 1 级（0–255），拿旁边一帧来比大于 3 级 | `electron/export/filmSheet.integration.test.ts` |
+| 坏的都报 | 种进去的 9 种坏全部报出，位置一帧不差 | 同上 |
+| 不乱报 | 干净样例 0 个 `broken` | 同上 |
+| 真任务里真的会说 | Agent 剪完主动说出坏处的比例 | 未验证：缺量具，要真模型跑 |
+
+不做：打分、定格、响度、竖版平台按钮区、在片段上画标记。理由在下面「和 §2.4 对不上的」。
+
+### ★1b 连带界面
+
+- Agent 对话里那一行回执：「看时间轴画面」改成「看成片画面」，中英同步。
+- 导出失败的错误卡：从「已下载 WebM 备用文件」改成点名哪几段没存到本机、下一步怎么做。
+- 预览、时间轴、导出弹窗：没有变化。
+
+### ★1c 老用户
+
+- 老项目、老设置、存档：不动，不用迁。退回上一版照常打开。
+- 老对话里存着的单帧图：接着聊时换成一句「旧图已省略，再调一次看现在的画面」。这个机制现在就有。
+- **素材还是网页链接、没存到本机的片段**：今天导出会退到录屏式的 WebM，画质差、没有声音、还不告诉他。改完以后导出停在编码之前，点名是哪几段，让他重新导入或重新生成那一段。这是唯一会变差的一处：以前拿得到一个无声的片子，现在拿不到。推荐接受，因为那个片子他不知道是坏的。
+- 编译失败以前也退 WebM。现在如实报错，日志里带原因码。
+
+## ★2 谁说了算
+
+| 事实 | 唯一主人 | 别处为什么做不出第二份 |
+|---|---|---|
+| 时间轴怎么画成画面 | `electron/export/ffmpegFiltergraph.ts#compileFfmpegFiltergraph` | 渲染层的 Canvas 2D 那份删掉；联系表只是给它多传一个「只要这几帧」 |
+| 哪一帧、哪几格 | `pickFilmCells`（共用纯函数） | 渲染层和主进程用同一个，返回里带着格子清单 |
+| 看片结果长什么样 | `filmFindingSchema`（`electron/shared/agentCapabilities/`） | `look_at_media` 以后照用，类型不许另写 |
+| 字幕画在哪 | `src/workbench/timeline/textOverlayCanvas.ts#drawTextBox` | 出画检查用它算好的那个框，不另算 |
+
+**我们哪里绕开了它**：`src/workbench/export/timelineWebmExport.ts` 在渲染层用 Canvas 2D 又画了一遍，Agent 看的是那一份，创作者拿到的是 FFmpeg 那一份。两份在切点、取景、转场上各差各的，所以 Agent 说没问题时，导出仍可能有问题。
+
+交接处：档案 → Agent 写参数，不算同一处：这一刀只改 `preview_timeline` 读画面的返回，不改 Agent 怎样写模型参数。
+
+## ★3 源头无错与单源演进
+
+选「删掉第二份」，不选「把两份对齐」：对齐要一直对下去，删掉以后没有东西可以不一致。
+
+- 导出和联系表走同一条代码：`frames` 不传就是整片，滤镜字符串和今天一字不差；传了就是 N 个一帧长的窗口。
+- 转场的进度用帧号算，单独画一帧和整片画到那一帧得到同一个数。
+- 每段的结论是按帧切开的行，「整条坏」这种说法写不出来，除非它真的整条坏。
+- 没量过的段在类型里只能是 `unchecked`，没有默认值。
+- 旧决定：`docs/engineering/concept-owners/export.timeline-frame-sampling.json` 把取帧的主人登记在渲染层，那时联系表和 WebM 共用它。依据没了，同一个提交里换成新主人。
+
+## ★4 全状态
+
+| 状态 | Agent 拿到什么 |
+|---|---|
+| 时间轴是空的 | 说时间轴是空的，下一步放片段 |
+| 成功 | 一张图加逐段结果 |
+| 部分成功 | 画不出来的段在图里露底，坏在哪由那一行说；整张图照给 |
+| 没量完 | 那几段写 `unchecked`，说再调一次会接着量 |
+| 取消中 | 正在跑的 FFmpeg 结束，不留临时文件 |
+| 过期 | 画的途中时间轴被改了：说改了，让它重看 |
+| 模型不收图 | 逐段结果照给，说明图没给是因为这个模型收不了 |
+| FFmpeg 起不来 | 说 FFmpeg 起不来，下一步重装；不说素材坏 |
+| 最多 | 12 格；段更多时均匀挑，逐段结果仍然每段都有 |
+
+## 5 中途表
+
+| 状态 | 停 | 关窗 | 断网 | 重启 | 连点 |
+|---|---|---|---|---|---|
+| 量素材 | 结束子进程，对话里写已停 · 不花钱 | 同左 | 无影响，全在本机 | 重开后再看一次，没有存档 | 各跑各的，结果不混 |
+| 画格子 | 同上，删临时目录 | 同左 | 同上 | 临时目录由系统清 | 同上 |
+| 导出（没存到本机的素材） | 还没开始编码 | 没有任务可丢 | 同上 | 同上 | 每次都给同一句原因 |
+
+## 6 外部数据与失败
+
+| 来源 | 偏差 | 用户看到什么 |
+|---|---|---|
+| 视频文件 | 读不出、比声明的短、手机竖拍带旋转 | 读不出和太短报坏；旋转按转正以后算 |
+| 图片文件 | 丢了 | 报坏 |
+| 声音文件 | 丢了、读不出、整段没声音 | 报坏 |
+| 还是网页链接 | 导出读不了 | 报坏，说重新导入或重新生成 |
+
+## ★7 性能
+
+1. 新操作：Agent 看一次成片。
+2. 最坏规模：60 段 300 秒、30 条字幕、4K 图。4K 10-bit 视频没有素材，没量到。
+3. 预算：6 格图 p95 不超过 1 秒；量素材最多 8 秒，到点就停；整次在读工具 30 秒的上限以内。
+4. 场景：`film-sheet-1080p-6`。旧的单帧场景 `timeline-frame-ffmpeg-*` 量的是还没接进产品的取帧写法，一并换掉。
+
+已测（macOS，5 次取中位数，本机负载 8–10，**只含 FFmpeg 画图这一段，不含渲染层出字幕图**）：
+
+| 片子 | 6 格 | 12 格 | 图片 |
+|---|---|---|---|
+| 横屏 AI 短片，6 段 27 秒 | 0.38 秒 / 506 MB | 0.75 秒 / 981 MB | 92、119 KB |
+| 竖屏，5 段加 4K 图 | 0.80 / 556 | 1.45 / 1122 | 78、165 |
+| 录屏挑 12 段 120 秒 | 0.30 / 367 | 0.67 / 915 | 108、136 |
+| 60 段 300 秒 | 0.29 / 366 | 0.55 / 683 | 107、134 |
+
+对照：整片画一遍再挑 6 格，中位 55 秒、约 5 GB。
+
+让路：低优先级、每个进程 2 线程、每批只画 3 格（内存约少一半），批和批之间能停。量素材同时最多两段。量过的按「路径、改动时间、大小、用到的那一截」记着，改完一刀再看只量变了的。
+
+## 8 真实条件
+
+- [ ] Windows：`unverified`，核显没测
+- [x] 英文界面：回执两份文案
+- [ ] 最小窗口：不适用，不加界面
+- [x] 真规模：60 段 300 秒
+- [ ] 干净安装：`unverified`，交验收线用安装包看随包 FFmpeg
+- [ ] 真付费：不适用
+- [ ] 键盘全程：不适用，不加界面
+
+拍板图清单：不适用，不改界面。在片段上标出坏段，等工具这一侧定了另出图。
+
+## 工具长什么样
+
+应用内是 `preview_timeline`，外部是 `nomi_read` 的 `target: "timeline_picture"`。同一份参数、同一份返回，`frame` 去掉，不留两种写法。
+
+```
+{ startFrame?: int, endFrame?: int }      // 都不写 = 整片
+```
+
+```json
+{ "operation": "preview_timeline", "projectId": "…", "revision": "…", "aspectRatio": "16:9", "fps": 30,
+  "startFrame": 0, "endFrame": 810, "width": 1536, "height": 616,
+  "cells": [{ "frame": 119, "clipId": "clip-a" }],
+  "captionsChecked": 8,
+  "findings": [
+    { "clipId": "clip-b", "startFrame": 120, "endFrame": 240, "verdict": "usable" },
+    { "clipId": "clip-b", "startFrame": 240, "endFrame": 270, "verdict": "broken", "why": "black picture for 1.0s" }
+  ] }
+```
+
+坏分两种来源，写法不同：
+
+| 谁判的 | 哪些 | 怎么说 |
+|---|---|---|
+| 程序量的 | 黑、白、解不开、缺素材、缺口、素材不够长停在末帧、画幅不符留边、字幕出画、整条声音没声音 | 写进 `findings`，带数字 |
+| 模型看图看的 | 人物变形、动作没做完、脸不像 | 只写在回话里，说「看起来」，不许说成确定，不进 `findings` |
+
+判定线：黑、白连续 0.5 秒以上（更短的段按整段九成）；留边 10% 以上且创作者没调过取景；字幕框越界超过画面 1%；标题卡盖着的空隙不算缺口。
+
+### 和动词线 §2.4 对不上的
+
+| §2.4 | 这里 | 理由 |
+|---|---|---|
+| 每格写帧号和片段编号 | 图上写帧号，片段编号在 `cells` 里 | 编号太长，竖屏一格只有 246 像素，写不下；帧号在这张图里不会重 |
+| 每一段都有一行 | 画面段和声音段都有，一段可以多行；字幕只列坏的，另给 `captionsChecked` | 只坏结尾 1 秒的要拆成两行；60 条字幕全列要几千 token |
+| 坏只有黑、缺、丢、出画、没声音 | 多了白、解不开、素材不够长、留边 | 都量得出来，导出里都看得见 |
+| 竖版平台按钮区 | 不做 | 默认字幕位置本来就在里面，会条条都报；平台官方没给统一的像素数 |
+| 响度、静音段 | 只报整条没声音 | 响度要另跑一遍，单独做 |
+| `timelineId` | 不做 | 它自己排在第 ⑥ 步 |
+
+### 工具必读清单
+
+- 改名要搜技能和提示词：动词名没变；`frame` 的旧说法按下面的清单全改。
+- 拒绝要给下一步：空时间轴、过期、FFmpeg 起不来三种，各带一句能照做的话。
+- 「没有」和「过期」分开：分开。
+- 走查参数：`check:walkthrough-tool-args`。
+- 20 句用户会说的话：剪完帮我看一遍 / 有没有黑屏 / 中间是不是断了 / 字幕出去了吗 / 第三段后面怎么黑了 / 开头两秒是空的？ / 导出前检查一下 / 为什么这里有白边 / 竖屏的塞进横屏了吧 / 最后一个镜头完整吗 / 有没有素材丢了 / 转场那里看着对吗 / 10 秒到 15 秒看一下 / 这条能直接发吗 / 配乐还在吗 / 结尾是不是卡住了 / 标题挡住脸了吗 / 每个镜头都给我看一眼 / 刚才改完有没有改坏 / 哪几秒能用
+- 参考实现逐层对照：参数（Diffusion Studio 给时间点列表，我们给范围，因为模型不必先算点）；图（一致，最多 12 格）；检查（它分 error / warning，我们分能用 / 坏 / 没看过，因为创作者要的是哪几秒能留）。
+- 只按通用标准：没有供应商特例。门岗：`check:model-schema`、`check:mcp-tool-refs`、`check:walkthrough-tool-args`。
+
+### `frame` 的调用方，全部换掉
+
+应用内：`verbs/readVerbs.ts`、`verbs/verbFieldProvenance.ts`、`timelineRead.ts`、`laneTimelineTools.ts`、`laneContextBudget.mts`、`capabilityExecutorRegistry.ts`、`capabilityApplyHandler.ts`、`residentToolDisplay.ts`、`modelFacingTools.ts`（靠「有没有 `frame`」猜是哪个动词，改成看 `target`）。
+外部目录（放最后一个提交）：`mcpToolCatalog.ts`、`mcpParity.test.ts`。
+测试和夹具：`laneOutboundWireEvidence`、`laneSupersededReads`、`timelineTransportAdapters`、`timelineRead`、`surfacePortPreloadBridge`、`projectCanvasReadSurface`、`timelineFrameRead`、`lane-history-compaction`、`agent-tool-face-usecases.json`、`model-face-baseline.json`、`mcp-lease-project-binding.e2e.mjs`、`tests/perf/video-experience/**`。
+技能和提示词：搜过，没有写 `frame` 的。
+
+## 要删的
+
+| 删什么 | 行数 |
+|---|---|
+| `src/workbench/export/timelineWebmExport.ts` 和它的测试 | 454 + 310 |
+| `src/workbench/timeline/agent/timelineFrameRead.ts` 里的旧取帧 | 41 |
+| `electron/export/exportTempInput.ts` 和测试（只为接收 WebM） | 76 + 111 |
+| `exportApi.ts`、`exportJobs.ts`、`ffmpegRunner.ts`、`exportAuditManifest.ts`、`productionRunService.ts` 里的 WebM 分支和对应测试 | 按提交算 |
+
+## ★9 验收与回滚
+
+验收线照这张表跑，先把实现换成两种坏版本，两种都要红。
+
+| 反例 | 期望 |
+|---|---|
+| 什么都不做：每段都报能用 | 红 |
+| 全部拦下：每段都报坏 | 红 |
+| 问整片，只给一格 | 红 |
+| 每格错一帧 | 红 |
+| 整条报坏、或整条报好（只有结尾 1 秒黑） | 红 |
+| 素材里有黑但已经剪掉，仍报坏 | 红 |
+| 没量到却写能用 | 红 |
+| 夜景、淡入、转场、标题卡、手机竖拍、手动取景报坏 | 红 |
+| 声音文件丢了不报 | 红 |
+| 应用内和外部对同一范围给的图或行有一个字段不同 | 红 |
+| 把整片那条路的滤镜字符串改了一个字 | 红 |
+| 导出遇到网页链接素材仍然「成功」 | 红 |
+
+还要在真 App 里看：播放时跑一次，预览不掉帧；真模型剪完一条，会不会自己来看、会不会把坏处说出来。
+
+回滚：整个 PR 一起退。不动存档，退回去没有东西要迁。
+
+### 功能分类
+- [ ] 新界面 / 改交互
+- [ ] 花钱
+- [x] 长跑 / 可打断
+- [x] Agent 行为
+- [ ] 大数据量 / 画布 / 长列表
+- [ ] 生成效果
+- [ ] 数据格式
+- [x] 新增功能 / 性能
