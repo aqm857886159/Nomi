@@ -387,7 +387,7 @@ it.each([
 
 it.each([
   ['onAssetRead', 'assetRead', { operation: 'get_media', assetId: 'asset-a' }],
-  ['onTimelineRead', 'timelineRead', { operation: 'preview_timeline', frame: 1 }],
+  ['onTimelineRead', 'timelineRead', { operation: 'preview_timeline', startFrame: 0, endFrame: 1 }],
 ] as const)('%s delivers cancellation only to the matching renderer request', async (subscribe, channel, input) => {
   const receivers = new Map<string, (payload: unknown) => void>()
   const send = vi.fn()

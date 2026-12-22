@@ -1,8 +1,8 @@
 // Agent lane · `timeline.read` 的**执行那一半**。
 //
-// Metadata and native frame reads share the verified timeline port.
+// Metadata reads and looking at the film share the verified timeline port.
 import {
-  projectTimelineReadResult, splitPreview,
+  answersPreview, projectTimelineReadResult, splitPreview,
   type TimelineReadInput,
   type TimelineReadResult,
 } from "../shared/agentCapabilities/timelineRead";
@@ -21,16 +21,10 @@ export function createTimelineLaneTools(port: TimelineLanePort): LaneToolDescrip
     bindLaneTool(spec, async (args, context) => {
       // 参数 → 契约 operation 的翻译住在声明上（`verbs/verbSemanticInput.ts`），两个 profile 同一张表。
       const input = toSemanticInput(spec, args as Record<string, unknown>) as TimelineReadInput;
-      if (input.operation === "preview_timeline" && port.imageInput?.() === "unsupported") {
-        return { ok: false, failure: {
-          code: "capability_unsupported", message: "This model cannot receive images.",
-          nextAction: "Use read_timeline for metadata or switch to a vision model.",
-        } };
-      }
       const result: TimelineReadResult = projectTimelineReadResult(await port.read(input, context), input.operation);
       if (result.operation === "preview_timeline") {
-        if (input.operation !== result.operation || input.frame !== result.frame) throw new Error("timeline frame mismatch");
-        const { metadata, images } = splitPreview(result);
+        if (!answersPreview(input, result)) throw new Error("timeline preview answers a different range");
+        const { metadata, images } = splitPreview(result, port.imageInput?.() !== "unsupported");
         return { ok: true, text: JSON.stringify(metadata), details: metadata, images };
       }
       return { ok: true, text: JSON.stringify(result), details: { operation: input.operation, ...("revision" in result ? { revision: result.revision } : {}) } };

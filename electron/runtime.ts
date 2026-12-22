@@ -77,7 +77,6 @@ export {
   writeExportTempInput,
   finishExportTempInput,
   subscribeExportJobEvents,
-  startTimelineMp4Export,
   showExportInFolder,
 } from "./export/exportJobs";
 export {

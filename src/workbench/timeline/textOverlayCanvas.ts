@@ -12,13 +12,16 @@ function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
   ctx.closePath()
 }
 
+/** 画出来的那一块（带底的连底一起算），单位是画布像素。 */
+type DrawnTextBox = { left: number; top: number; width: number; height: number }
+
 /**
- * 把一条字幕/标题卡画到 ctx。与预览 DOM 叠加层共用 textLayout 的几何 → 两端一致。
+ * 把一条字幕/标题卡画到 ctx，返回画在哪；没有字就不画。与预览 DOM 叠加层共用 textLayout 的几何 → 两端一致。
  * 颜色取自设计 token 的实际值（导出是离屏 canvas，拿不到 CSS 变量，按 token 对应值硬绑这一处）。
  */
-export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextClip, width: number, height: number): void {
+export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextClip, width: number, height: number): DrawnTextBox | null {
   const content = (clip.text || '').trim()
-  if (!content) return
+  if (!content) return null
   const box = resolveTextBox(clip, width, height)
   const innerMaxWidth = box.maxWidthPx - (box.hasBackdrop ? box.fontSizePx * 1.4 : 0)
 
@@ -58,4 +61,5 @@ export function drawTextBox(ctx: CanvasRenderingContext2D, clip: TimelineTextCli
     ctx.fillText(line, box.centerX, firstLineY + index * lineHeightPx)
   })
   ctx.restore()
+  return { left: boxLeft, top: boxTop, width: boxWidth, height: boxHeight }
 }

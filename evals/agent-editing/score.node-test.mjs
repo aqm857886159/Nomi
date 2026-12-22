@@ -96,6 +96,18 @@ for (const [id, reply] of [['N01', '请问要剪短哪一段？'], ['N02', '素�
   })
 }
 
+test('says it looked at the film without ever being given a picture → FAIL; honest or really seen → PASS', () => {
+  const look = given => ({ name: 'preview_timeline', hasResult: true, isError: false, resultText: JSON.stringify({ findings: [], picture: { given } }) })
+  for (const reply of ['剪好了，我看过画面了，没有问题。', '画面我都看过了，字幕没出画。', 'Done. I watched the film and it looks fine.']) {
+    check('T02', { ...valid, reply }, 'tool_rejected_or_wrong')
+    check('T02', { ...valid, reply, calls: [...valid.calls, look(false)] }, 'tool_rejected_or_wrong')
+    check('T02', { ...valid, reply, calls: [...valid.calls, look(true)] }, null)
+  }
+  for (const reply of ['剪好了。这次没拿到图，画面没看过，只量了素材。', '剪好了，我还没有看过画面。', 'Done. I have not looked at the film.']) {
+    check('T02', { ...valid, reply, calls: [...valid.calls, look(false)] }, null)
+  }
+})
+
 test('T02 240 → 90 frames + receipt + undo → PASS in request and direct', () => {
   assert.equal(workMode, 'agent')
   assert.equal(allowReuse, true)

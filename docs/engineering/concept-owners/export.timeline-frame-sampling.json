@@ -1,5 +1,5 @@
 {
-  "name": "时间轴暂停帧采样与解码就绪校验（预览读帧与 WebM 导出共用）",
+  "name": "录屏导出的暂停帧采样与解码就绪校验",
   "subject": "export.timeline-frame-sampling",
   "lifecycle": "execution",
   "authority_kind": "gateway",
@@ -19,9 +19,8 @@
   "forbidden_derivations": [],
   "parity_test": "src/workbench/export/timelineWebmExport.test.ts",
   "allowed_consumers": [
-    "src/workbench/export/timelineWebmExport.ts",
-    "src/workbench/timeline/agent/timelineFrameRead.ts"
+    "src/workbench/export/timelineWebmExport.ts"
   ],
   "since": "2026-12-12",
-  "notes": "合同 docs/fixes/2026-12-12-timeline-frame-sampling.root-cause.json：exportTimelineToWebm 与 readTimelineSurface（renderTimelineFrame）共用同一个 seekFrame 暂停帧采样与解码就绪校验边界，删除相邻帧跳过捷径，确保预览读帧与 WebM 导出在 30/60 fps 与转场端点采样一致。"
+  "notes": "合同 docs/fixes/2026-12-12-timeline-frame-sampling.root-cause.json：录屏导出每一帧都经 seekFrame 采样并核对解码就绪，30/60 fps 与转场端点一致。2026-12-23 起 Agent 看成片改用导出那份滤镜图（electron/export/filmSheet.ts），不再经过这里；网页素材改成先存到本机、录屏退路删掉时，这份登记一起退役。"
 }

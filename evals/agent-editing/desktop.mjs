@@ -141,7 +141,7 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
   }
   return { mode, before, after, calls, cards, clicks: cards.filter(c => c.kind === 'plan').length,
     receipt, receiptKind, receiptOperationId, rendered, undo, mp4,
-    ...(id.startsWith('N') ? { reply: lastAssistantText(root), question } : {}) }
+    reply: lastAssistantText(root), ...(id.startsWith('N') ? { question } : {}) }
 }
 
 export async function desktop(context) {

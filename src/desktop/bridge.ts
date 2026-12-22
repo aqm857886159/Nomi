@@ -1,4 +1,5 @@
 import type { ExportJobEvent, ExportJobSnapshot, ExportJobVerification } from '../../electron/export/exportJobManager'
+import type { FilmSheetReply, FilmSheetRequest } from '../../electron/shared/agentCapabilities/filmSheet'
 import type { DesktopMp4ExportResult } from '../../electron/shared/contracts/exportTypes'
 import type { UpdateEvent, UpdateReminderMemory, UpdateSnapshot } from '../../electron/shared/updateReminder'
 import type { WorkspaceFileListResult } from '../../electron/workspace/workspaceFileIndex'
@@ -260,6 +261,9 @@ export type DesktopBridge = DesktopMediaBridge &
     cancel: (jobId: string) => Promise<{ ok: boolean }>
     onEvent: (callback: (event: ExportJobEvent) => void) => () => void
     showInFolder: (payload: { projectId: string; relativePath: string }) => Promise<{ ok: boolean }>
+    /** 看成片：渲染层备料，主进程用导出那份滤镜图画联系表、逐段量素材。 */
+    filmSheet: (request: FilmSheetRequest) => Promise<FilmSheetReply>
+    cancelFilmSheet: (requestId: string) => Promise<void>
   }
   tasks: {
     cancel?: (taskId: string) => Promise<{ ok: boolean }>

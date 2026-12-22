@@ -1,0 +1,35 @@
+{
+  "name": "Agent 看到的成片：联系表的画面与逐段能用 / 坏 / 没看过",
+  "subject": "export.film-sheet",
+  "lifecycle": "execution",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/export/filmSheet.ts",
+    "symbol": "makeFilmSheet"
+  },
+  "write_api": [
+    {
+      "path": "electron/export/filmSheet.ts",
+      "symbol": "makeFilmSheet"
+    },
+    {
+      "path": "electron/export/filmSheet.ts",
+      "symbol": "readFilmSheet"
+    },
+    {
+      "path": "electron/export/filmFindings.ts",
+      "symbol": "filmFindings"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/export/filmSheet.integration.test.ts",
+  "allowed_consumers": [
+    "electron/export/exportJobIpc.ts",
+    "electron/export/filmSheet.ts"
+  ],
+  "since": "2026-12-23",
+  "notes": "设计卡 docs/plan/2026-12-22-agent-sees-film.md。画面只由 compileFfmpegFiltergraph 画：给 frames 就只画那几帧，不给就是整片导出，同一份滤镜图，不许另画一遍时间轴。渲染层 timelineFilm.ts 只备料（和导出同一份清单、字幕图、字幕框、帧号层）。应用内 preview_timeline 和外部 nomi_read target=timeline_picture 都从这里拿，形状由 electron/shared/agentCapabilities/filmSheet.ts 定。"
+}

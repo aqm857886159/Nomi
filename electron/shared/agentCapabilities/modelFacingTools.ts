@@ -400,7 +400,8 @@ export function resolveMcpSpec(
   args: Readonly<Record<string, unknown>>,
 ): ModelFacingToolSpec | undefined {
   if (tool.contractId === "timeline.read") {
-    return tool.specs.find((spec) => spec.name === ("frame" in args ? "preview_timeline" : "read_timeline"));
+    // 看成片是 nomi_read 单独的一个 target（timeline_picture），不从参数里猜。
+    return tool.specs.find((spec) => spec.name === "read_timeline");
   }
   const discriminatorFields = Object.keys(tool.discriminators);
   if (discriminatorFields.length > 0) {

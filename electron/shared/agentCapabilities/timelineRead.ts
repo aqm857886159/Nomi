@@ -2,6 +2,8 @@ import { z } from "zod";
 import { framingPatchSchema, framingSchema, hasTextLayout, textLayoutPatchSchema, textLayoutSchema } from "./timelineVisuals";
 
 import type { CapabilityContract } from "./capabilityContract";
+import { drawnPictureSchema, filmFindingSchema, filmPictureSchema, noPicture } from "./filmSheet";
+import { rangeRefinement } from "./rangeRefinement";
 
 const canonicalIdSchema = z.string().trim().min(1);
 const revisionSchema = canonicalIdSchema.max(64);
@@ -167,28 +169,42 @@ const timelineRangeSchema = z
     message: "endFrame must be greater than startFrame",
   });
 
-export const previewTimelineArgs = z.object({ frame: nonNegativeFrameSchema.describe("Zero-based.") }).strict();
-export const PREVIEW_MAX_BASE64 = 512 * 1024;
-export const previewMetadataSchema = z.object({
+const optionalRangeFields = {
+  startFrame: z.number().int().min(0).optional().describe("Inclusive."),
+  endFrame: z.number().int().min(1).optional().describe("Exclusive."),
+};
+const wholeOrRange = rangeRefinement("startFrame", "endFrame");
+/** 读时间轴和看成片同一套参数：两个都给就是那一截，都不给就是整条。 */
+export const timelineRangeArgs = z.object(optionalRangeFields).strict().superRefine(wholeOrRange);
+
+const previewFacts = {
   operation: z.literal("preview_timeline"),
-  frame: nonNegativeFrameSchema,
   projectId: canonicalIdSchema.max(256),
   revision: revisionSchema,
   aspectRatio: z.enum(["16:9", "9:16", "1:1", "4:5", "3:4", "4:3", "21:9"]),
-  width: positiveFrameSchema.max(768),
-  height: positiveFrameSchema.max(768),
-}).strict();
-export const previewResultSchema = previewMetadataSchema.extend({
-  image: z.object({
-    type: z.literal("image"),
-    mimeType: z.literal("image/jpeg"),
-    data: z.string().max(PREVIEW_MAX_BASE64).startsWith("/9j/").base64(),
-  }).strict(),
-});
+  fps: z.number().finite().positive(),
+  /** 实际看的那一截：都不给就是整片，超出片尾的已经夹到片尾。 */
+  startFrame: nonNegativeFrameSchema,
+  endFrame: nonNegativeFrameSchema,
+  /** 这一截里量过几条字幕的位置；出画的在 `findings` 里。 */
+  captionsChecked: nonNegativeFrameSchema,
+  findings: z.array(filmFindingSchema),
+  findingsOmitted: nonNegativeFrameSchema,
+};
+export const previewMetadataSchema = z.object({ ...previewFacts, picture: filmPictureSchema }).strict();
+export const previewResultSchema = z.object({ ...previewFacts, picture: drawnPictureSchema }).strict();
 
-export function splitPreview(result: z.infer<typeof previewResultSchema>) {
-  const { image, ...metadata } = result;
-  return { metadata, images: [image] };
+/** 图单独给，其余原样给。收不了图的模型照样拿到逐段结果，并且看得出这次没给图。 */
+export function splitPreview({ picture: drawn, ...facts }: z.infer<typeof previewResultSchema>, modelSees = true) {
+  if (!drawn.given) return { metadata: { ...facts, picture: drawn }, images: [] };
+  if (!modelSees) return { metadata: { ...facts, picture: noPicture("This model cannot receive images.") }, images: [] };
+  const { image, ...picture } = drawn;
+  return { metadata: { ...facts, picture }, images: [image] };
+}
+
+/** 问的是哪一截，答的就得是哪一截：起点相同，终点只会因为片尾变早。 */
+export function answersPreview(input: TimelineReadInput, result: { startFrame: number; endFrame: number }): boolean {
+  return input.operation === "preview_timeline" && result.startFrame === (input.startFrame ?? 0) && result.endFrame <= (input.endFrame ?? Infinity);
 }
 
 const readTimelineInputSchema = z.object({ operation: z.literal("read_timeline") }).strict();
@@ -204,7 +220,7 @@ const proposeEditPlanInputSchema = timelineEditPlanSchema.extend({
 
 export const timelineReadSemanticInputSchema = z.union([
   readTimelineInputSchema,
-  previewTimelineArgs.extend({ operation: z.literal("preview_timeline") }),
+  z.object({ operation: z.literal("preview_timeline"), ...optionalRangeFields }).strict().superRefine(wholeOrRange),
   inspectTimelineRangeInputSchema,
   proposeEditPlanInputSchema,
 ]);
@@ -361,7 +377,7 @@ const readTimelinePiInputSchema = z.object({}).strict();
 export function timelineReadPiInputSchemaForAlias(alias: string): z.ZodTypeAny | undefined {
   switch (alias) {
     case TIMELINE_READ_ALIASES.preview:
-      return previewTimelineArgs;
+      return timelineRangeArgs;
     case TIMELINE_READ_ALIASES.read:
       return readTimelinePiInputSchema;
     case TIMELINE_READ_ALIASES.inspectRange:

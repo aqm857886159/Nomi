@@ -245,7 +245,7 @@ describe("坏在哪里", () => {
     const sound = (name: string, expression: string) => { const file = path.join(root, `${name}.wav`); ffmpeg(["-f", "lavfi", "-i", `aevalsrc=${expression}:s=16000:d=8`, file]); return file; };
     const manifest = film([{ id: "shot", file: source("one"), startFrame: 0, endFrame: 200 }]);
     const pieces: Array<[string, string, boolean?]> = [["voice", sound("voice", "'0.3*sin(440*2*PI*t)*lt(mod(t,2),1.2)'")], ["hush", sound("hush", "0")], ["mute", sound("hush", "0"), true], ["picture-only", source("one")], ["gone", path.join(root, "gone.wav")]];
-    manifest.timeline.tracks.push({ id: "audio", kind: "audio", clips: pieces.map(([id, , muted], index) => ({ id, assetId: `asset-${id}`, startFrame: index * 40, endFrame: index * 40 + 40, sourceStartFrame: 0, sourceEndFrame: 40, ...(muted ? { audio: { muted } } : {}) })) });
+    manifest.timeline.tracks.push({ id: "audio", kind: "audio", clips: pieces.map(([id, , muted], index) => ({ id, assetId: `asset-${id}`, startFrame: index * 40, endFrame: index * 40 + 40, sourceStartFrame: 0, sourceEndFrame: 40, ...(muted ? { audio: { gainDb: 0, muted, fadeInFrames: 0, fadeOutFrames: 0 } } : {}) })) });
     for (const [id, file] of pieces) manifest.assets[`asset-${id}`] = { id: `asset-${id}`, kind: "audio", absolutePath: file };
     const rows = (await look({ manifest })).findings.filter((row) => row.clipId !== "shot");
     expect(rows.map((row) => [row.clipId, row.verdict, row.why])).toEqual([

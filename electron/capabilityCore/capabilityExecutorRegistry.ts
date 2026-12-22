@@ -59,6 +59,7 @@ import {
 } from "../shared/agentCapabilities/exportCapabilities";
 import {
   TIMELINE_READ_CAPABILITY,
+  answersPreview,
   projectTimelineReadResult,
   timelineReadSemanticInputSchema,
   type TimelineReadResult,
@@ -419,8 +420,8 @@ function projectOutput(
     try {
       const input = timelineReadSemanticInputSchema.parse(invocation.input);
       const result = projectTimelineReadResult(source, input.operation);
-      if (result.operation === "preview_timeline" && (input.operation !== result.operation
-          || result.frame !== input.frame || result.projectId !== invocation.binding.projectId)) {
+      if (result.operation === "preview_timeline" && (!answersPreview(input, result)
+          || result.projectId !== invocation.binding.projectId)) {
         throw new CapabilityExecutionError("capability_output_invalid");
       }
       return result;

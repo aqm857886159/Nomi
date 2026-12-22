@@ -187,48 +187,6 @@ async function seekFrame(timeline: TimelineState, frame: number, assets: Timelin
   throwIfWebmCancelled(signal)
 }
 
-export async function renderTimelineFrame(
-  timeline: TimelineState, frame: number, aspectRatio: PreviewAspectRatio, signal: AbortSignal,
-) {
-  throwIfWebmCancelled(signal)
-  if (!Number.isSafeInteger(frame) || frame < 0 || frame >= computeTimelineDuration(timeline)) {
-    throw new RangeError('Frame outside timeline')
-  }
-  const clips = frameLayers(timeline, frame).flatMap(layer => layer.samples.map(sample => sample.clip))
-  if (clips.some(clip => !hasMediaSource(clip))) throw new Error('Timeline media unavailable')
-  const lifetime = new AbortController()
-  const active = AbortSignal.any([signal, lifetime.signal])
-  const assets = await loadAssets(clips, active)
-  try {
-    await seekFrame(timeline, frame, assets, active)
-    const ratio = RATIO_SIZE[aspectRatio]
-    const size = resolveExportCanvasSize(aspectRatio, 768 * Math.min(1, ratio.width / ratio.height))
-    const canvas = document.createElement('canvas')
-    canvas.width = size.width
-    canvas.height = size.height
-    const context = canvas.getContext('2d')
-    if (!context) throw new Error(i18n.t('runtime.export.canvasUnavailable'))
-    drawTimelineFrame({ context, timeline, frame, size, background: DEFAULT_EXPORT_BACKGROUND, assets })
-    const data = await encodeCanvasToJpegBase64(canvas, 0.82)
-    return { ...size, image: { type: 'image' as const, mimeType: 'image/jpeg' as const, data } }
-  } finally {
-    lifetime.abort()
-    releaseAssets(assets)
-  }
-}
-
-async function encodeCanvasToJpegBase64(canvas: HTMLCanvasElement, quality: number): Promise<string> {
-  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
-  if (!blob) throw new Error('Failed to encode timeline preview frame')
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => (typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Failed to read encoded timeline preview frame')))
-    reader.onerror = () => reject(reader.error ?? new Error('Failed to read encoded timeline preview frame'))
-    reader.readAsDataURL(blob)
-  })
-  return (dataUrl.split(',')[1] || '').trim()
-}
-
 // 按 clip 取景把媒体画进帧：与预览 CSS / filtergraph 同一套公式（computeFramedRect）。
 // 超出帧的部分由 canvas 自动裁切（cover/放大），帧内空白露出白底（contain/缩小）。
 function drawFramedMedia(

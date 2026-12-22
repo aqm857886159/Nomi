@@ -36,13 +36,9 @@ import { ensureWorkspaceProjectIdentity } from "../workspace/workspaceProjectIde
 import { desktopT } from "../i18n";
 
 type TimelineMp4ExportRequest = {
-  projectId?: string;
   webmBytes?: ArrayBuffer | Uint8Array | number[];
-  outputName?: string;
   resolution?: "720p" | "1080p";
   aspectRatio?: "16:9" | "9:16" | "1:1" | "4:5" | "3:4" | "4:3" | "21:9";
-  quality?: "small" | "standard" | "high";
-  fps?: number;
 };
 
 type ShowExportInFolderRequest = {
@@ -510,24 +506,6 @@ export async function finishExportTempInput(
 
 export function subscribeExportJobEvents(listener: (event: ExportJobEvent) => void): () => void {
   return exportJobManager.onEvent(listener);
-}
-
-export async function startTimelineMp4Export(payload: unknown): Promise<unknown> {
-  const raw = (payload || {}) as TimelineMp4ExportRequest;
-  const projectId = String(raw.projectId || "").trim();
-  if (!projectId) throw new Error(desktopT("export.missingProjectId"));
-  const projectDir = projectDirById(projectId);
-  if (!projectDir) throw new Error(desktopT("export.projectNotFound"));
-  ensureProjectFolders(projectDir);
-  return transcodeWebmToMp4({
-    projectDir,
-    inputBytes: bufferFromExportBytes(raw.webmBytes),
-    outputName: raw.outputName || "nomi-export",
-    resolution: raw.resolution || "1080p",
-    aspectRatio: raw.aspectRatio || "16:9",
-    quality: raw.quality || "standard",
-    fps: raw.fps || 30,
-  });
 }
 
 export function showExportInFolder(payload: unknown): { ok: true } {

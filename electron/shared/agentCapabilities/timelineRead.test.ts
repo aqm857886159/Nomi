@@ -18,7 +18,10 @@ describe("timeline.read capability contract", () => {
     expect(TIMELINE_READ_CAPABILITY.effectClass).toBe("reversible_local");
     expect(TIMELINE_READ_CAPABILITY.aliases.pi).toBe("read_timeline");
     expect(TIMELINE_READ_CAPABILITY.additionalAliases.pi).toEqual(["preview_timeline"]);
-    expect(timelineReadInputForAlias("preview_timeline", { frame: 0 })).toEqual({ operation: "preview_timeline", frame: 0 });
+    expect(timelineReadInputForAlias("preview_timeline", {})).toEqual({ operation: "preview_timeline" });
+    expect(timelineReadInputForAlias("preview_timeline", { startFrame: 0, endFrame: 9 })).toEqual({ operation: "preview_timeline", startFrame: 0, endFrame: 9 });
+    expect(() => timelineReadInputForAlias("preview_timeline", { startFrame: 0 })).toThrow("give both startFrame and endFrame, or neither");
+    expect(() => timelineReadInputForAlias("preview_timeline", { frame: 0 })).toThrow();
     expect(TIMELINE_READ_CAPABILITY.additionalAliases.method).toEqual([
       "propose_edit_plan",
     ]);
