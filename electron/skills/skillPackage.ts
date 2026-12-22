@@ -248,7 +248,9 @@ export function readSkillDirFiles(absDir: string): Record<string, string> {
  */
 export function readSkillPackageFiles(record: Readonly<{ filePath: string; packageDir: string }>): Record<string, string> {
   if (path.basename(record.filePath) === "SKILL.md") return readSkillDirFiles(record.packageDir);
-  return { "SKILL.md": fs.readFileSync(record.filePath, "utf8") };
+  if (fs.lstatSync(record.filePath).isSymbolicLink()) throw new Error("单文件技能不能是符号链接");
+  const file = assertContainedRealPath(fs.realpathSync(record.packageDir), record.filePath);
+  return { "SKILL.md": fs.readFileSync(file, "utf8") };
 }
 
 /** 把一个已校验的包写进用户 skills 根，按冲突避让取目录名。返回最终落地目录名 + 绝对路径。 */
