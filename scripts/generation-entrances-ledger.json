@@ -5,7 +5,7 @@
   "matrix": { "entrances": 10, "cases": 7 },
   "//landing": "落地例外表（架构③ 先落节点、再发请求）：入口表里 landing.kind=exception 的入口、以及不建节点的试跑调用点，理由只写在这里；门岗只认这里写了理由的。",
   "landingExceptions": {
-    "try-model": "配置模型时的「试一下」（nomi_try_model / model.onboarding.try，同一个函数两个口）：可以没有项目、不建画布节点。条件：只从这两个口进；钱照样走唯一的钱闸与现有确认（spendDecidedByPolicy + assertAndConsumeQuotedSpend）；结果与回执按任务号可查（nomi_read target=task → task.read）。协调会话 2026-10-08 裁决。",
+    "try-model": "配置模型时的「试一下」（nomi_try_model / model.onboarding.try，同一个函数两个口）：可以没有项目、不建画布节点。条件：只从这两个口进；钱照样走唯一的钱闸与现有确认（spendDecisionByPolicy + ProductionRun）；结果与回执按任务号可查（nomi_read target=task → task.read）。协调会话 2026-10-08 裁决。",
     "electron/integrationCertification/integrationSession.ts::runTask": "接入认证会话的试跑：与 try-model 同一类（配置期验证模型能用、不产出作品、不建节点），同一个执行器与钱闸。协调会话 2026-10-09 裁决按 try-model 例外处理，单独列这一行。"
   },
   "sites": [
@@ -23,15 +23,15 @@
     },
     {
       "site": "electron/tasks/taskIpcHandlers.ts::runTask",
-      "count": 1,
+      "count": 2,
       "entrances": ["canvas-node", "shot-table-row", "retake"],
-      "note": "上面那条的 IPC 落点（带幂等键）；它承接本地/非 Run 任务，画布付费提交走 canvas-submit，不把这里当作画布付费入口。"
+      "note": "上面那条的 IPC 落点（带幂等键）；它承接本地/非 Run 任务与本地 ComfyUI 候选测试，画布付费提交走 canvas-submit，不把这里当作画布付费入口。"
     },
     {
       "site": "electron/capabilityCore/modelOnboarding/tryModel.ts::deps.runTask",
       "count": 1,
       "entrances": ["try-model"],
-      "note": "接入试跑刻意走引擎 A，因为 Run 那条今天只认 APIMart（A3/BL-1）。"
+      "note": "试跑由本次尝试的 Run 批准，传输沿用 runtime.runTask。"
     },
     {
       "site": "electron/capabilityCore/generationRuntimeAdapter.ts::provider.buildRequest",
@@ -93,7 +93,7 @@
     {
       "site": "electron/main.ts::runTask",
       "count": 1,
-      "reason": "IPC 装配转发（把 payload 交给 taskIpcHandlers 那条已登记的门）。"
+      "reason": "能力核装配转发试跑的 Run 准入与幂等键。"
     },
     {
       "site": "electron/integrationCertification/integrationSession.ts::runTask",
@@ -123,7 +123,7 @@
     {
       "site": "electron/browser/prompt/browserPromptExtractionRun.ts::runTask",
       "count": 1,
-      "reason": "浏览器「提取提示词」：读一张图写成提示词（文本任务），不是生成入口；问人与铸令牌在同文件的 confirmSpendAndMintGrant。"
+      "reason": "浏览器「提取提示词」：读一张图写成提示词（文本任务），不是生成入口；每次读图按独立 Run 弹卡问人。"
     }
   ]
 }

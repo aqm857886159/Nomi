@@ -32,7 +32,10 @@ describe('B6 external MCP parity', () => {
     const brief = external('nomi_run_start').brief as { properties: Record<string, unknown> }
     const { playbook: _playbook, playbookVersion: _version, ...semanticBrief } = fields('start_production_run')
     expect(brief.properties).toMatchObject(semanticBrief)
-    expect(external('nomi_run_control')).toMatchObject(fields('control_production_run'))
+    const { action, ...control } = fields('control_production_run')
+    expect(external('nomi_run_control')).toMatchObject({ ...control, action: { enum: ['pause', 'resume', 'set_trust'] } })
+    expect(external('nomi_run_cancel').runId).toEqual(control.runId)
+    expect(action).toMatchObject({ enum: expect.arrayContaining(['cancel']) })
     expect(external('nomi_run_gate')).toMatchObject(fields('decide_production_gate'))
     expect(external('nomi_run_gate')).toMatchObject(fields('materialize_production_storyboard'))
     expect(external('nomi_artifact_review')).toMatchObject(fields('revise_production_artifact'))

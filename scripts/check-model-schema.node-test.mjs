@@ -165,7 +165,10 @@ test('the complete production schema census accepts all Agent and MCP entries', 
     { name: `internal/${request.name}`, schema: request.parameters },
     ...MCP_TOOL_RESOLVER.list().map((tool) => ({ name: `mcp/${tool.name}`, schema: tool.inputSchema })),
   ]
-  assert.equal(published.length, 58)
+  assert.equal(published.length, 60)
+  for (const name of ['mcp/nomi_operation_cancel', 'mcp/nomi_run_cancel']) {
+    assert.ok(published.some((tool) => tool.name === name), name)
+  }
   assert.equal(new Set(published.map((tool) => tool.name)).size, published.length)
   for (const tool of published) {
     assert.deepEqual(vendor(tool.schema), [], tool.name)

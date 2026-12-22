@@ -55,6 +55,18 @@ function waitForServer(url, timeoutMs = 60000) {
   })
 }
 
+/**
+ * 每一格都在全新浏览上下文（无 HTTP 缓存）里打开 design-lab.html；未打包的 Vite dev 服务器
+ * 每格重拉整张 ESM 模块图，先后在 agent-panel-v4（123 态）、composer-b3、node-composer-bar
+ * （79 态，601/602s 撞 timeout 600）三次触发超时。达到阈值默认走一次性打包 + preview 托管。
+ */
+export const AUTO_BUNDLE_STATE_THRESHOLD = 16
+
+export function shouldBundleLabWalk(stateCount, explicitBundle) {
+  if (typeof explicitBundle === 'boolean') return explicitBundle
+  return stateCount >= AUTO_BUNDLE_STATE_THRESHOLD
+}
+
 /** 视觉走查共享构建、端口归属检查和启动。大矩阵整趟只打包一次，各格仍独立加载。 */
 export async function startWalkLabServer(role, { bundle = false, timeoutMs } = {}) {
   const HOST = '127.0.0.1'
@@ -137,7 +149,9 @@ export async function walkDesignLabScreen(config) {
   const wanted = ONLY.length ? states.filter((state) => ONLY.includes(state.id)) : states
   if (!wanted.length) throw new Error(`ONLY=${ONLY.join(',')} 没有匹配到任何状态`)
 
-  const { vite, base: BASE, port: PORT } = await startWalkLabServer(config.role, { bundle: config.bundle })
+  const { vite, base: BASE, port: PORT } = await startWalkLabServer(config.role, {
+    bundle: shouldBundleLabWalk(wanted.length, config.bundle),
+  })
   const browser = await chromium.launch({ headless: true })
   const contextOptions = {
     viewport: config.viewport ?? { width: 1440, height: 1000 },

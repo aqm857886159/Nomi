@@ -207,7 +207,7 @@ describe('timeline and layout session history', () => {
       const expectedRevision = timelineRevision(after)
       const undo = (projectId: string) => executeTimelineWriteTarget({ ...request, projectId,
         preconditions: { timeline: { revision: expectedRevision } },
-        input: { operation: 'undo_timeline_edit', undoToken: 'timeline-undo:v1:receipt', expectedRevision } })
+        input: { operation: 'undo_timeline_edit', changeId: 'timeline:v1:receipt', expectedRevision } })
       expect(receipt.isUndoable!()).toBe(true)
       expect(undo('B')).toMatchObject({ code: 'undo_token_invalid' })
       state().moveTimelineTextClip('caption', 24)

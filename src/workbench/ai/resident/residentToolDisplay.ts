@@ -79,7 +79,7 @@ function canonicalCapabilityId(name: string, args?: unknown): string {
 function undoSurfaceOf(name: string, args?: unknown): 'canvas' | 'timeline' | null {
   if (!toolIdentity(name, args).split(' ').includes(TIMELINE_WRITE_ALIASES.undo)) return null
   const record = args && typeof args === 'object' && !Array.isArray(args) ? args as Record<string, unknown> : {}
-  const changeId = typeof record.changeId === 'string' ? record.changeId : typeof record.undoToken === 'string' ? record.undoToken : ''
+  const changeId = typeof record.changeId === 'string' ? record.changeId : ''
   return parseChangeId(changeId)?.kind === 'canvas' ? 'canvas' : 'timeline'
 }
 
@@ -211,7 +211,7 @@ export function readableToolName(t: Translate, name: string, rawArgs?: unknown):
   if (normalized.includes('production.artifact')) return t('agentResident.toolArtifactRevise')
   if (normalized.includes('production.run.read') || normalized.includes('generation.run.read')) return t('agentResident.toolProductionRead')
   if (normalized.includes('generation.context.read')) return t('agentResident.toolModelsRead')
-  if (normalized.includes('generation.control')) return t('agentResident.toolJobCancel')
+  if (normalized.includes('generation.control') || normalized.includes('generation.cancel') || normalized.includes('production.run.cancel')) return t('agentResident.toolJobCancel')
   if (normalized.includes('model.setup.open')) return t('agentResident.toolModelSetup')
   // 接模型的两口（#754）：连/交卡/显示隐藏说「接入模型」，永久删除单独说一句——
   // 面板上这两件事长得一样的话，用户就分不出「他在接」和「他在删」。
@@ -373,8 +373,8 @@ export function proposalForTool(t: Translate, name: string, rawArgs?: unknown): 
   ].filter(Boolean)
   const models = [
     ...['model', 'modelKey', 'modelId', 'variantId'].flatMap((k) => [trimmed(record, k), trimmed(patch, k), trimmed(candidate, k)]),
-    ...nodes.map((node) => trimmed(node, 'modelKey')),
-    ...shots.flatMap((shot) => [trimmed(shot, 'modelId'), trimmed(shot, 'variantId'), trimmed(asRecord(shot.candidate), 'modelId'), trimmed(asRecord(shot.candidate), 'variantId')]),
+    ...nodes.map((node) => trimmed(node, 'model')),
+    ...shots.flatMap((shot) => [trimmed(shot, 'model'), trimmed(shot, 'modelId'), trimmed(shot, 'variantId'), trimmed(asRecord(shot.candidate), 'modelId'), trimmed(asRecord(shot.candidate), 'variantId')]),
   ].filter(Boolean)
   const parameterParts = [
     readableParameterSummary(t, record, true),
