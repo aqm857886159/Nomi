@@ -2,7 +2,6 @@
 // 负责从四节 Markdown 提取提示词要点与限制、挑选首屏最多 3 个可溯源关键数，以及渲染提示词区、价格与要注意区、FAQ、详细介绍折叠区、下载横条与一行出处。
 import { Marked } from 'marked'
 import { downloadUrls } from '../downloads.mjs'
-import { note } from '../note.mjs'
 import {
   METASO_PRICING_BY_SLUG,
   PRICE_CHECKED,
@@ -249,7 +248,12 @@ export function pickHeroStats(model, resolvedEvaluations, locale, pricingMap, re
       label: isZh ? '最高清晰度' : 'max resolution',
     })
   }
-  if (multiRefSum > 0 && stats.length < 3) {
+  if (model.kind === 'audio' && Number.isInteger(refs.audio_ref) && refs.audio_ref > 0 && stats.length < 3) {
+    stats.push({
+      value: isZh ? `${refs.audio_ref} 段` : `${refs.audio_ref}`,
+      label: isZh ? '最多参考音频' : 'reference audio',
+    })
+  } else if (multiRefSum > 0 && stats.length < 3) {
     stats.push({
       value: isZh ? `${multiRefSum} 张` : `${multiRefSum}`,
       label: isZh ? '最多参考图' : 'reference images',
@@ -332,7 +336,7 @@ export function renderPromptsSection({ model, editorial, mdSections, locale, inc
     </div>
     <div class="mp-col-stack">
       ${primaryCardHtml}
-      ${moreHtml}
+${moreHtml ? '      ' + moreHtml : ''}
     </div>
   </div>
 </section>`
@@ -492,7 +496,7 @@ export function renderBottomBandAndSources({
       <a class="mp-pill is-quiet" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>
     </div>
   </div>
-  <div class="mp-sources" id="sources" data-board="model.sources">${note(`${escapeText(sourcesPrefix)}${sourceLinks.join(' · ')}${escapeText(worksTail)}。`)}</div>
+  <div class="mp-sources" id="sources" data-board="model.sources"><p class="attribution">${escapeText(sourcesPrefix)}${sourceLinks.join(' · ')}${escapeText(worksTail)}。</p></div>
 </section>
 <div class="mp-phonebar" data-board="model.phonebar">
   <a class="mp-phone-dl" data-download-nomi href="#download-options">${isZh ? '免费下载' : 'Free download'}</a>

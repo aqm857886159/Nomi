@@ -1,0 +1,424 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-16-spend-a3-ports",
+  "problem_type": "附属任务批准与真实派发分离",
+  "symptom": "试跑刚认领就读得到 approval，拒绝确认也曾留下批准事实。迁移还让局域网等 ComfyUI 多弹确认卡，并让附属 Run 进入任务列表。",
+  "direct_cause": "claim 直接写 authorized，发出时另向令牌询问用户意愿。迁移把 local 收窄到回环认证，又用打开画布出价的方式获取待批身份。拒绝后重试只保留决策人，丢失显式新单来源，local 可在下一次调用绕过先前拒绝。",
+  "class_root": "设计阶段 electron/productionRun/submissionIntent.ts 把认领当批准，普查只登记铸币口，未要求审批先于授权落盘。迁移设计没有按主线同时核对卡数、实际请求和任务中心投影，导致计价与免问分叉、待批与展示耦合。",
+  "affected_population": [
+    "浏览器读图、模型试跑和 ComfyUI 认证的创作者"
+  ],
+  "scope_paths": [
+    "electron/browser/prompt/browserPromptExtractionRun.ts",
+    "electron/capabilityCore/core.ts",
+    "electron/capabilityCore/modelOnboarding/tryModel.ts",
+    "electron/integrationCertification/integrationSession.ts",
+    "electron/integrationCertification/integrationSessionRunView.ts",
+    "electron/integrationCertification/integrationSessionRuntimeInstall.ts",
+    "electron/integrationCertification/types.ts",
+    "electron/main.ts",
+    "electron/preload/runtimeBridge.ts",
+    "electron/productionRun/appSpendDecision.ts",
+    "electron/productionRun/productionPendingSpend.ts",
+    "electron/productionRun/productionRunState.ts",
+    "electron/productionRun/submissionIntent.ts",
+    "electron/shared/contracts/browserPromptExtraction.ts",
+    "electron/tasks/comfyCandidateTest.ts",
+    "electron/tasks/taskIpcHandlers.ts",
+    "electron/tasks/taskSpend.ts",
+    "eslint.config.mjs",
+    "scripts/generation-entrances-ledger.json",
+    "scripts/spend-token-doors.mjs",
+    "src/desktop/bridge.ts",
+    "src/workbench/api/taskApi.ts"
+  ],
+  "entry_points": [
+    "electron/browser/prompt/browserPromptExtractionRun.ts",
+    "electron/capabilityCore/modelOnboarding/tryModel.ts",
+    "electron/integrationCertification/integrationSession.ts"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi 内部 Run 日志、操作身份与主进程准入的关系由仓内实现决定。",
+  "invariants": [
+    "每次实际尝试只有一个 operationId，认领不批准，确认后唯一派发。",
+    "浏览器读图和工作流认证从 app-executions 认领任务。提交内核只接收调用方提供的根目录，运行记录不进入 Preview 配置清单。",
+    "沿用 2026-09-12 接模型没有付费验证的决定。ComfyUI 整体按主线 local 计价，网页读图、上一笔未知和需确认的显式新单先问人，其他 local 或全自动免问。",
+    "附属任务以待批准作业取得 Run 身份，不打开画布出价，不进入任务中心。",
+    "显式新单在同一单的安全重试中沿用原来源，不能把用户拒绝或关窗当作批准。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/productionRun/submissionIntent.ts",
+    "tests": [
+      "electron/productionRun/submissionIntent.test.ts",
+      "electron/browser/prompt/browserPromptExtraction.ipc.integration.test.ts",
+      "electron/spendTokenDoors.census.test.ts",
+      "electron/spendPorts.matrix.test.ts"
+    ]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-15",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/browser/prompt/browserPromptExtractionRun.ts",
+      "symbol": "RunTaskFn"
+    },
+    {
+      "kind": "read",
+      "path": "electron/browser/prompt/browserPromptExtractionRun.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/core.ts",
+      "symbol": "RunApprovedAdmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "RunTaskFn"
+    },
+    {
+      "kind": "read",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "createSubmissionIntent"
+    },
+    {
+      "kind": "read",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "claimAppTask"
+    },
+    {
+      "kind": "read",
+      "path": "electron/integrationCertification/types.ts",
+      "symbol": "RunTaskFn"
+    },
+    {
+      "kind": "read",
+      "path": "electron/preload/runtimeBridge.ts",
+      "symbol": "ProductionRunListChange"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "symbol": "PROMPT_EXTRACTION_SPEND_INTENT"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "symbol": "RunTaskFn"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionPendingSpend.ts",
+      "symbol": "APP_EXECUTIONS_PROJECT_ID"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/productionRunState.ts",
+      "symbol": "JOB_TRANSITIONS"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "APP_EXECUTIONS_PROJECT_ID"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "RunTaskFn"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "RUN_APPROVED_ADMISSION"
+    },
+    {
+      "kind": "read",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "RunApprovedAdmission"
+    },
+    {
+      "kind": "read",
+      "path": "electron/shared/contracts/browserPromptExtraction.ts",
+      "symbol": "PromptExtractionSubject"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskSpend.ts",
+      "symbol": "consumeTaskSpend"
+    },
+    {
+      "kind": "read",
+      "path": "electron/tasks/taskSpend.ts",
+      "symbol": "RunApprovedAdmission"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "DesktopProductionRunBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/desktop/bridge.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/api/taskApi.ts",
+      "symbol": "getDesktopBridge"
+    },
+    {
+      "kind": "write",
+      "path": "electron/browser/prompt/browserPromptExtractionRun.ts",
+      "symbol": "claimAppTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/browser/prompt/browserPromptExtractionRun.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "createSubmissionIntent"
+    },
+    {
+      "kind": "write",
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "isComfyuiVendor"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "claimAppTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "symbol": "projectIntegrationSession"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSessionRuntimeInstall.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/integrationCertification/integrationSessionRunView.ts",
+      "symbol": "adapterContractJsonSchema"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "symbol": "quoteFinalRequest"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "symbol": "requestRendererDecision"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "symbol": "createSubmissionIntent"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionPendingSpend.ts",
+      "symbol": "pendingSpendConfirm"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionPendingSpend.ts",
+      "symbol": "latestJobForShot"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/productionPendingSpend.ts",
+      "symbol": "projectPendingSpendConfirm"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "createGenerationDraft"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "projectAppPendingSpendConfirm"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "assertPendingSpendIdentity"
+    },
+    {
+      "kind": "write",
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "askForAppSpend"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/comfyCandidateTest.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskIpcHandlers.ts",
+      "symbol": "runTask"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskSpend.ts",
+      "symbol": "quoteSpendLine"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskSpend.ts",
+      "symbol": "assertAndConsumeQuotedSpend"
+    },
+    {
+      "kind": "write",
+      "path": "electron/tasks/taskSpend.ts",
+      "symbol": "requestRendererDecision"
+    }
+  ],
+  "door_reduction": {
+    "before": 37,
+    "after": 49,
+    "why_not": "对同一组符号取 scope_paths 内的门。新增 Run 准入类型、运行视图和认领、待批身份的读写引用。浏览器和认证用 claimAppTask，试模型还需按 scope 重读原单。另按派发与铸币五个符号全仓统计，主线 df2d8f92f 的 33 扇减至 26 扇。"
+  },
+  "generality_proof": "三个付费入口都要认领并通过同一待批投影和版本检查才能进入单次 outbox，渲染层无铸令牌通道。",
+  "shared_boundaries": [
+    {
+      "path": "electron/productionRun/submissionIntent.ts",
+      "symbol": "createSubmissionIntent",
+      "responsibility": "认领、待批出价和唯一提交"
+    },
+    {
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "symbol": "askForAppSpend",
+      "responsibility": "从价目、来源、上一单与策略决定是否必须询问。"
+    },
+    {
+      "path": "electron/productionRun/productionPendingSpend.ts",
+      "symbol": "projectAppPendingSpendConfirm",
+      "responsibility": "隐藏草稿按唯一待批作业投影，和面板共用身份计算与复核，不开启画布出价。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/productionRun/appSpendDecision.ts",
+      "entry_point": "claimAppTask",
+      "disposition": "enforced",
+      "evidence": "为浏览器读图和工作流认证选择 app-executions 根目录，将调用方的 operationId 交给 createSubmissionIntent 认领。重放不能再次派发。"
+    },
+    {
+      "path": "electron/browser/prompt/browserPromptExtractionRun.ts",
+      "entry_point": "runBrowserPromptExtraction",
+      "disposition": "enforced",
+      "evidence": "调用共享 Run 认领和批准内核，批准后才注入 runtime 传输。"
+    },
+    {
+      "path": "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "entry_point": "tryModel",
+      "disposition": "enforced",
+      "evidence": "调用共享 Run 认领和批准内核，批准后才注入 runtime 传输。"
+    },
+    {
+      "path": "electron/integrationCertification/integrationSession.ts",
+      "entry_point": "runComfyCandidateTest",
+      "disposition": "enforced",
+      "evidence": "调用共享 Run 认领和批准内核，批准后才注入 runtime 传输。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "相同令牌和预批准机制会在重发试跑和新附属调用时再次产生虚假批准。",
+    "same_class_scan": [
+      "node scripts/door-map.mjs APP_EXECUTIONS_PROJECT_ID DesktopProductionRunBridge JOB_TRANSITIONS PROMPT_EXTRACTION_SPEND_INTENT ProductionRunListChange PromptExtractionSubject RUN_APPROVED_ADMISSION RunApprovedAdmission RunTaskFn adapterContractJsonSchema askForAppSpend assertAndConsumeQuotedSpend assertPendingSpendIdentity claimAppTask confirmSpendAndMintGrant consumeTaskSpend createGenerationDraft createSubmissionIntent getDesktopBridge grantSpend isComfyuiVendor latestJobForShot mintSpendGrant pendingSpendConfirm projectAppPendingSpendConfirm projectIntegrationSession projectPendingSpendConfirm quoteFinalRequest quoteSpendLine requestRendererDecision runTask runWorkbenchTaskByVendor（两树同一符号集，按 scope_paths 过滤）",
+      "scripts/door-map.mjs runTask runWorkbenchTaskByVendor mintSpendGrant confirmSpendAndMintGrant grantSpend",
+      "git grep grantSpend 和 spend-token-doors 普查"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/productionRun/submissionIntent.ts",
+    "invariant": "每次实际尝试只有一个 operationId，认领不批准，确认后唯一派发。",
+    "failure_mode": "没有待批或身份过期不能进入提交，用户拒绝无批准记录。",
+    "exception_policy": "none",
+    "strategy": "删除铸币口并将三个调用的授权合入同一个 Run 提交内核。原先在内核读取设置根，Preview 扫描把同文件的 issued.json、project-run.json 和 runtime.json 当作配置，加入排除表又让测试写盘锁拦下运行记录。将选择根目录的 claimAppTask 迁入 appSpendDecision.ts，保留配置扫描与写盘锁。复查日用门表、拒绝回归、sideBySideInstallSeed.test.ts 和 submissionIntent.test.ts 核验，预测铸币、提前批准和运行记录误拦均为零，出现一处即重开升档。附属任务只读价目结论，免问只由 askForAppSpend 判定，待批身份复用同一投影内核。封存显式新单来源，使重试仍交给同一个决定函数。复查时对照主线矩阵，预期表内卡数与请求数无差异，明确拒绝或关窗后再次拒绝的新增提交为零，任务中心新增零行。",
+    "artifacts": [
+      "electron/productionRun/appSpendDecision.ts",
+      "electron/productionRun/productionPendingSpend.ts",
+      "electron/productionRun/submissionIntent.ts",
+      "scripts/spend-token-doors.mjs"
+    ]
+  },
+  "regression_tests": [
+    "electron/spendPorts.matrix.test.ts",
+    "electron/tasks/comfyLan.ipc.integration.test.ts",
+    "electron/productionRun/submissionIntent.test.ts",
+    "electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts",
+    "electron/integrationCertification/runtimeComfyReconcile.test.ts",
+    "electron/browser/prompt/browserPromptExtraction.ipc.integration.test.ts",
+    "electron/spendTokenDoors.census.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/spendPorts.matrix.test.ts",
+    "electron/tasks/comfyLan.ipc.integration.test.ts",
+    "electron/productionRun/submissionIntent.test.ts",
+    "electron/capabilityCore/modelOnboarding/tryModelIntent.matrix.test.ts",
+    "electron/integrationCertification/runtimeComfyReconcile.test.ts",
+    "electron/browser/prompt/browserPromptExtraction.ipc.integration.test.ts",
+    "electron/spendTokenDoors.census.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/browser/prompt/browserPromptExtractionRun.ts",
+      "electron/capabilityCore/modelOnboarding/tryModel.ts",
+      "electron/integrationCertification/integrationSession.ts",
+      "electron/integrationCertification/integrationSessionRuntimeInstall.ts",
+      "electron/integrationCertification/types.ts"
+    ],
+    "rationale": "本次删除读图、模型试跑和接入认证的旧令牌授权。主线 5c9e65a44 已删除 grant-spend 的 IPC、preload 和渲染层入口，本次保留回归测试。视频拆解由 PR2 处理。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "没有第三方依赖控制应用内的批准和发单关系。",
+    "exit_criteria": []
+  },
+  "migration": "旧试跑按原 intentId 读回，只观察既有尝试。新单由相同租约分配独立 Run。",
+  "residual_risks": [
+    "本线不启动桌面或真实扣费，视频拆解未迁移。",
+    "另测已受理的 ComfyUI 显式新单时，主线免问与必问优先有冲突。主线 0 张卡，按必问优先为 1 张，确认后各有 1 次提交。"
+  ],
+  "context": {
+    "kind": "not-context-related"
+  }
+}

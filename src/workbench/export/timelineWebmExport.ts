@@ -364,7 +364,7 @@ export async function exportTimelineToWebm(options: TimelineWebmExportOptions): 
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) chunks.push(event.data)
     }
-    recorder.onerror = () => reject(new Error('导出录制失败'))
+    recorder.onerror = () => reject(new Error(i18n.t('runtime.export.recordingFailed')))
     recorder.onstop = () => {
       resolve(new Blob(chunks, { type: recorder.mimeType || 'video/webm' }))
     }

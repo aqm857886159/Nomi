@@ -7,9 +7,6 @@ import { laneClient } from './lane/laneClient'
 import { resolveUsableAssistantModelPref } from './resolveUsableAssistantModelPref'
 import { useAgentUsageStore } from './agentUsageStore'
 
-export const AGENT_LOOP_MODE = { singleShot: 'single-shot', multiTurn: 'multi-turn' } as const
-export type AgentLoopMode = (typeof AGENT_LOOP_MODE)[keyof typeof AGENT_LOOP_MODE]
-
 export type SingleShotAgentRequest = {
   featureKey: string
   prompt: string

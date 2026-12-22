@@ -1,4 +1,8 @@
 import fs from 'node:fs'
+import { marked } from 'marked'
+import { digestReleaseNotesHtml } from './electron/shared/releaseNotesDigest'
+import { releaseShowcaseSchema, showcaseAssets } from './electron/shared/releaseShowcase'
+import { withReleaseShowcase } from './electron/shared/updateReminder'
 import { createLogger, defineConfig, type ConfigEnv, type Logger, type Plugin, type UserConfig } from 'vite'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
@@ -190,11 +194,33 @@ export default defineConfig(async ({ command, mode }: ConfigEnv): Promise<UserCo
     throw new Error(`[nomi] Dev build is disabled. Use \`vite build --mode production\` (current mode: ${mode}).`)
   }
 
+  // Ship only this version. About and manual upgrades must work without GitHub or a pending download.
+  const version: string = JSON.parse(fs.readFileSync(resolve(__dirname, 'package.json'), 'utf8')).version
+  const notesDir = resolve(__dirname, 'docs/release-notes')
+  const stem = resolve(notesDir, `v${version}`)
+  const manifest = fs.existsSync(stem + '.showcase.json')
+    ? releaseShowcaseSchema.parse(JSON.parse(fs.readFileSync(stem + '.showcase.json', 'utf8')))
+    : undefined
+  if (manifest && (manifest.version !== version || manifest.preview)) throw new Error('Replace the showcase preview before packaging')
+  const markdown = !manifest && fs.existsSync(stem + '.md') ? fs.readFileSync(stem + '.md', 'utf8') : ''
+  const notes = manifest ? withReleaseShowcase([], version, manifest)[0]
+    : digestReleaseNotesHtml(marked.parse(markdown, { async: false }), version)
+  const releaseMedia: Plugin = {
+    name: 'nomi-current-release-media',
+    apply: 'build',
+    buildStart() {
+      if (!manifest) return
+      for (const file of showcaseAssets(manifest)) {
+        this.emitFile({ type: 'asset', fileName: `docs/release-notes/${file}`, source: fs.readFileSync(resolve(notesDir, file)) })
+      }
+    },
+  }
   return {
+    define: { __NOMI_RELEASE__: JSON.stringify(notes) },
     base: './',
     cacheDir: resolve(__dirname, '.tmp/vite'),
     customLogger: createNomiLogger(),
-    plugins: [nomiStaticAssetPlugin(), nomiDropDeadOrtWasmAsset(), react()],
+    plugins: [releaseMedia, nomiStaticAssetPlugin(), nomiDropDeadOrtWasmAsset(), react()],
     resolve: {
       dedupe: ['react', 'react-dom', 'scheduler', 'use-sync-external-store', 'three'],
       alias: [

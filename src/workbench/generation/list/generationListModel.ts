@@ -26,7 +26,7 @@ import { nodeNamesInOrder } from './nodeFallbackName'
 import { designCommittedNow } from '../../creation/storyboard/exec/storyboardNodeBinding'
 
 /** 卡片怎么画：完整生成卡 / 紧凑工具卡（点了回画布）。素材不成卡。 */
-export type GenerationListCardVariant = 'generation' | 'tool'
+type GenerationListCardVariant = 'generation' | 'tool'
 
 /** 节点在列表里的归类（每个节点恰好落进一类）。 */
 type GenerationListRole = 'generation' | 'tool' | 'asset'

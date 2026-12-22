@@ -1,0 +1,181 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-storyboard-overlay-clearance",
+  "problem_type": "Sticky selection actions obscure the content they act on",
+  "symptom": "K2 #7881706465 at 700×720: selecting shot 6 covers its model button. At maximum scroll the row ends at 536 zh or 535.5 en against a toolbar top of 529.",
+  "direct_cause": "The sticky inset lifted the bar over the adjacent row. Fixed pb-20 shifted both edges together and selection never revealed the covered row.",
+  "class_root": "The scroll surface omitted the live dock from its usable viewport. The 1100-wide check in storyboard-only-what-works measured just the summary after scrolling.",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "affected_population": [
+    "Creators selecting storyboard shots by row, range or checkbox in either locale"
+  ],
+  "scope_paths": [
+    "src/workbench/generation/workspaceBottomDocks.ts",
+    "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+    "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+    "src/workbench/creation/storyboard/StoryboardSelectionToolbar.tsx",
+    "src/workbench/generationCanvas/components/SelectionToolbarFrame.tsx"
+  ],
+  "entry_points": [
+    "StoryboardShotTable row selection and checkbox toggle",
+    "StoryboardSelectionToolbar mounting or wrapping"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "Nomi owns the dock marker, sticky spacing and selection lifecycle. The overlap reproduces in an isolated Chromium layout.",
+  "invariants": [
+    "The selected model button is hittable without manual scrolling. At the scroll limit the entire last row ends above the toolbar in zh and en."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generation/workspaceBottomDocks.ts",
+    "tests": [
+      "src/workbench/generation/workspaceBottomDocks.test.ts",
+      "tests/ux/storyboard-overlay-clearance.walk.mjs",
+      "tests/ux/storyboard-only-what-works.test.mjs"
+    ]
+  },
+  "detected_by": "walkthrough",
+  "recurrence_check_on": "2027-01-19",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/storyboard/states/03-zone.tsx",
+      "symbol": "StoryboardShotTable"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/storyboardBatch/storyboardBatchLabKit.tsx",
+      "symbol": "StoryboardSelectionToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/returnDockPlacement.ts",
+      "symbol": "resolveUsableBottomAboveDocks"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "symbol": "StoryboardShotTable"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardSelectionToolbar.tsx",
+      "symbol": "dataStoryboardSelectionToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "symbol": "StoryboardSelectionToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generation/workspaceBottomDocks.ts",
+      "symbol": "resolveUsableBottomAboveDocks"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/components/SelectionToolbarFrame.tsx",
+      "symbol": "dataStoryboardSelectionToolbar"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/NodeFloatingToolbar.tsx",
+      "symbol": "resolveUsableBottomAboveDocks"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/reactFlow/selectionToolbarPlacement.ts",
+      "symbol": "resolveUsableBottomAboveDocks"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "symbol": "observeBottomDockClearance"
+    }
+  ],
+  "door_reduction": {
+    "before": 10,
+    "after": 11,
+    "why_not": "The storyboard editor, its table, frame and design previews have separate rendering roles. Canvas placement and return controls retain their existing readers of the same geometric decision."
+  },
+  "generality_proof": "Sticky flow reserves the actual wrapped bar and its margins. All selection paths use the workspace dock span test and the same measured lower boundary for scroll padding and reveal.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/generation/workspaceBottomDocks.ts",
+      "symbol": "observeBottomDockClearance",
+      "responsibility": "Measure the marked docks on mount and resize, reveal only the affected selection and release the scroll reserve on unmount."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "entry_point": "onSelectShot",
+      "disposition": "enforced",
+      "evidence": "Row clicks including modifier selections identify the target by virtual item key."
+    },
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "entry_point": "toggleSelectedAt",
+      "disposition": "enforced",
+      "evidence": "Checkbox changes share the table selection effect and the same observer."
+    },
+    {
+      "path": "src/workbench/timeline/TimelineMiniPreview.tsx",
+      "entry_point": "TimelineMiniPreview",
+      "disposition": "not-affected",
+      "evidence": "Both the collapsed and expanded preview already declare the dock marker inside the generation workspace."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "The inset applies on every mount and wrapping changes the occupied height across window sizes and locales.",
+    "same_class_scan": [
+      "Searched data-canvas-bottom-dock and data-bottom-dock-avoids across src and checked TimelineMiniPreview and CanvasToolbar.",
+      "Traced data-storyboard-selection-toolbar through SelectionToolbarFrame and compared the 1100-wide summary check with the narrow-window reproduction."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generation/workspaceBottomDocks.ts",
+    "invariant": "Scroll reserve and selection reveal use one live usable bottom.",
+    "failure_mode": "A wrapped toolbar grows the in-flow tail automatically. A cleared selection removes both the bar and its observer.",
+    "exception_policy": "none",
+    "strategy": "Keep the sticky sibling outside the clipped rows and use the existing dock owner for measurement and reveal. The nightly walk checks hit testing and a positive row gap in both languages.",
+    "artifacts": [
+      "src/workbench/generation/workspaceBottomDocks.ts",
+      "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+      "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "src/workbench/creation/storyboard/StoryboardSelectionToolbar.tsx",
+      "src/workbench/generationCanvas/components/SelectionToolbarFrame.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/generation/workspaceBottomDocks.test.ts",
+    "tests/ux/storyboard-overlay-clearance.walk.mjs",
+    "tests/ux/storyboard-only-what-works.test.mjs"
+  ],
+  "class_regression_tests": [
+    "src/workbench/generation/workspaceBottomDocks.test.ts",
+    "tests/ux/storyboard-overlay-clearance.walk.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx"
+    ],
+    "rationale": "Removed the fixed pb-20 toolbar allowance from the editor."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "The virtualizer continues to own row measurement. Dock spacing and reveal are local layout decisions.",
+    "exit_criteria": []
+  },
+  "migration": "Transient DOM geometry only. Existing projects use the new measurement on opening the editor.",
+  "residual_risks": [
+    "Real Electron rendering and focus behavior at 700×720 await the coordinator walk."
+  ]
+}
