@@ -896,3 +896,69 @@ test('合并扫描从 git numstat 计行：基线白名单生效、拒绝 PR 自
   const legacyOk = runPreflight(legacyRepo, { body: FULL_CARD })
   assert.equal(legacyOk.code, 0, legacyOk.out)
 })
+
+test('合并前扫描检查合并后自写源码容量：base 之后收紧上限且合并树超限必拦（#2181+#2182 旧案），未超限放行（正例）', (t) => {
+  const registry = {
+    enforceFrom: '2026-01-01',
+    domainRoots: [],
+    entries: [{ id: 'sample-glue', capability: 'sample', status: 'justified', paths: ['src/glue.ts'], alternativesChecked: [{ name: 'x', source: 'https://example.com' }], whyNotIntegrated: '领域约束', revisitWhen: 'later' }],
+  }
+  const baseline = 'scripts/self-written-loc-baseline.json'
+  const repo = prRepo(t, {
+    base: {
+      'docs/engineering/self-written.json': registry,
+      'src/glue.ts': 'a\nb\n',
+    },
+    head: {
+      'src/glue.ts': 'a\nb\nc\nd\n',
+    },
+  })
+  // base 在 PR 分叉之后才引入容量上限（maxLoc: 3），PR 本身在旧基线上看不到上限，但合并树有 4 行 > 3
+  const workDir = path.join(path.dirname(repo.origin), 'work')
+  runGit(workDir, ['checkout', '-q', repo.baseSha])
+  fs.mkdirSync(path.join(workDir, 'scripts'), { recursive: true })
+  fs.writeFileSync(path.join(workDir, baseline), JSON.stringify({ maxLoc: 3 }))
+  runGit(workDir, ['add', baseline])
+  runGit(workDir, ['commit', '-q', '-m', 'main adds self-written maxLoc=3'])
+  runGit(repo.origin, ['fetch', '-q', workDir, 'HEAD:refs/heads/main'])
+
+  const blocked = runPreflight(repo, { body: FULL_CARD })
+  assert.equal(blocked.code, 1, blocked.out)
+  assert.match(blocked.out, /合并后自写登记的非领域生产源码 1 个文件 · 4 行（上限 3），超出 1 行/)
+  assert.match(blocked.out, /^结论：✖ 有项没过/m)
+
+  // 正例：同一 PR 在未超限的上限（maxLoc: 4）下放行
+  fs.writeFileSync(path.join(workDir, baseline), JSON.stringify({ maxLoc: 4 }))
+  runGit(workDir, ['add', baseline])
+  runGit(workDir, ['commit', '-q', '-m', 'main allows maxLoc=4'])
+  runGit(repo.origin, ['fetch', '-q', workDir, 'HEAD:refs/heads/main'])
+
+  const allowed = runPreflight(repo, { body: FULL_CARD })
+  assert.equal(allowed.code, 0, allowed.out)
+  assert.match(allowed.out, /✅ 合并后自写登记容量：1 个文件 · 4 行 \/ 上限 4/)
+  assert.match(allowed.out, /^结论：✅/m)
+})
+
+test('合并前扫描检查合并后自写源码容量：PR 自行调大 maxLoc 必拦', (t) => {
+  const registry = {
+    enforceFrom: '2026-01-01',
+    domainRoots: [],
+    entries: [{ id: 'sample-glue', capability: 'sample', status: 'justified', paths: ['src/glue.ts'], alternativesChecked: [{ name: 'x', source: 'https://example.com' }], whyNotIntegrated: '领域约束', revisitWhen: 'later' }],
+  }
+  const baseline = 'scripts/self-written-loc-baseline.json'
+  const repo = prRepo(t, {
+    base: {
+      'docs/engineering/self-written.json': registry,
+      [baseline]: { maxLoc: 3 },
+      'src/glue.ts': 'a\nb\n',
+    },
+    head: {
+      [baseline]: { maxLoc: 10 },
+      'src/glue.ts': 'a\nb\nc\nd\n',
+    },
+  })
+  const raised = runPreflight(repo, { body: `${FULL_CARD}\n\n## 碰到的规则与门岗\n- scripts/self-written-loc-baseline.json` })
+  assert.equal(raised.code, 1, raised.out)
+  assert.match(raised.out, /maxLoc 从 3 调大到 10/)
+  assert.match(raised.out, /^结论：✖ 有项没过/m)
+})
