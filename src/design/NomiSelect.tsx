@@ -6,6 +6,7 @@ import { cn } from '../utils/cn'
 import { NOMI_OVERLAY_Z_INDEX } from './overlayLayers'
 import { fittedOptionsHeight } from './anchoredPopoverPlacement'
 import { NomiIdentityIcon, type NomiIdentityIconSource } from './NomiIdentityIcon'
+import { ICON_TIERS } from './iconTiers'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip'
 
 /**
@@ -457,7 +458,7 @@ export function NomiSelect({
               onClick={() => { setMore(true); combobox.resetSelectedOption() }}
               className="mt-0.5 flex w-full items-center gap-1.5 border-t border-nomi-line-soft px-2 py-1.5 text-left text-caption text-nomi-ink-60 hover:bg-nomi-ink-05 hover:text-nomi-ink"
             >
-              <IconChevronDown size={14} stroke={1.6} aria-hidden />
+              <IconChevronDown size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden />
               {t('generationCommon.parameters.expandMoreModels', { count: collapsedCount })}
             </button>
           ) : null}
