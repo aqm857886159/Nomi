@@ -15,8 +15,8 @@ async function start() {
   const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
   if (!canMount(parent.innerWidth, mobile)) return report('poster')
   isolateFrame(window)
-  const { mount } = await import('./mount')
-  const tour = await mount(locale, __DEMO_PRICES__, report)
+  const { mountWebDemo } = await import('./mount')
+  const tour = await mountWebDemo(locale, __DEMO_PRICES__, report)
   connectControls(window, tour)
   report('ready')
 }

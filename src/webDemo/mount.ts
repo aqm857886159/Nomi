@@ -25,7 +25,7 @@ import { Workbench } from './Workbench'
 
 type Report = (event: string, detail?: unknown) => void
 
-export async function mount(locale: Locale, prices: PublicPrices, report: Report, recording?: Recording) {
+export async function mountWebDemo(locale: Locale, prices: PublicPrices, report: Report, recording?: Recording) {
   await i18n.changeLanguage(locale)
   const sample = createSample(locale, await loadMedia())
   const canvas = useGenerationCanvasStore.getState

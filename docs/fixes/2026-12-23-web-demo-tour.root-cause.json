@@ -55,7 +55,7 @@
   "shared_boundaries": [
     {
       "path": "src/webDemo/mount.ts",
-      "symbol": "mount",
+      "symbol": "mountWebDemo",
       "responsibility": "给所有导览入口安装同一份临时面板显示规则和导出拦截。"
     }
   ],
@@ -64,7 +64,7 @@
       "path": "src/webDemo/entry.ts",
       "entry_point": "connectControls",
       "disposition": "enforced",
-      "evidence": "父页面控制指令都交给 mount 返回的同一个 tour。"
+      "evidence": "父页面控制指令都交给 mountWebDemo 返回的同一个 tour。"
     },
     {
       "path": "src/webDemo/mount.ts",
