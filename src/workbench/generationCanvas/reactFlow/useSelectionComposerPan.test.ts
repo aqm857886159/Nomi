@@ -172,7 +172,9 @@ function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLef
     querySelectorAll: () => [],
   } as unknown as HTMLDivElement
   useGenerationCanvasStore.setState({ nodes, edges: [], selectedNodeIds })
+  const rememberManualViewport = vi.fn()
   const fitView = renderFit({
+    rememberManualViewport,
     hostRef: { current: host },
     nodes,
     nodeById: new Map(nodes.map(node => [node.id, node])),
@@ -188,7 +190,7 @@ function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLef
     animateViewportTo: vi.fn(),
     cancelViewportAnimation: vi.fn(),
   })
-  return { fitView, host }
+  return { fitView, host, rememberManualViewport }
 }
 
 const largeBounds = { x: 80, y: 80, width: 3800, height: 2600 }
@@ -202,6 +204,14 @@ function overviewIn(view: ReturnType<typeof editingView>, bounds: typeof largeBo
   const inView = getViewportForBounds(bounds, view.width, view.height, 0.2, 1, fitPaddingFromRatio(0.12))
   return { x: inView.x + view.left, y: inView.y + view.top, zoom: inView.zoom }
 }
+
+it('records an instant manual fit but leaves opening fit ephemeral', () => {
+  const { fitView, rememberManualViewport } = setupFit([imageNode], [])
+  fitView(false, false)
+  expect(rememberManualViewport).toHaveBeenCalledExactlyOnceWith(flowMock.getViewport())
+  fitView(false, true)
+  expect(rememberManualViewport).toHaveBeenCalledOnce()
+})
 
 it('caps Fit View at 100% for a single unselected node in overview', () => {
   const bounds = { ...imageNode.position, ...imageNode.size }

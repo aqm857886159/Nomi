@@ -37,7 +37,7 @@ import {
   type WorkspaceProjectRecordV2,
 } from "./workspaceTypes";
 import { workspaceProjectBackupFile, workspaceProjectFile } from "./workspacePaths";
-import { drainWorkspaceSyncBaselines, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
+import { drainWorkspaceSyncBaselines, followWorkspaceSyncBaselineAfterOwnWrite, writeWorkspaceSyncBaseline, writeWorkspaceSyncBaselineAsync } from "./workspaceSyncBaseline";
 import { WorkspaceManifestLockBusyError, releaseWorkspaceManifestLock, tryAcquireWorkspaceManifestLock } from "./workspaceManifestLock";
 import { logWarn } from "../logging/logger";
 
@@ -474,7 +474,9 @@ export async function saveWorkspaceProject(
     if (!entry || entry.missing) {
       throw new Error(`Workspace project not found: ${projectId}`);
     }
-    const { written, contentHash } = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
+    // 同补项目身份：锁前异步取原始字节，只在锁内仍为同一份内容时才允许基线跟随。
+    const before = isViewportSave(record) ? await fs.promises.readFile(workspaceProjectFile(entry.rootPath)) : null;
+    const { written, contentHash, beforeHash } = await withWorkspaceManifestStagedMutation(entry.rootPath, (context) => {
       const existing = context.current;
       if (!existing || existing.id !== projectId) {
         throw new Error(`Workspace project not found: ${projectId}`);
@@ -486,8 +488,10 @@ export async function saveWorkspaceProject(
           immutableProjectUuid: existing.immutableProjectUuid ?? "", projectGeneration: existing.projectGeneration ?? 0 })) throw new Error("project_binding_stale");
       }
       if (isViewportSave(record)) {
+        const beforeHash = before && JSON.stringify(JSON.parse(before.toString("utf8"))) === JSON.stringify(context.currentRaw)
+          ? crypto.createHash("sha256").update(before).digest("hex") : null;
         const written = context.replace(withSavedViewports(existing, record.payload));
-        return { written, contentHash: context.manifestContentHash() };
+        return { written, contentHash: context.manifestContentHash(), beforeHash };
       }
       const now = Date.now();
       const next = normalizeWorkspaceProjectRecord({
@@ -529,7 +533,7 @@ export async function saveWorkspaceProject(
         context.replaceBackup(backupCandidate);
       }
       const saved = context.replace(next);
-      return { written: saved, contentHash: context.manifestContentHash() };
+      return { written: saved, contentHash: context.manifestContentHash(), beforeHash: null };
     }, {}, { localizeEmbeddedMedia: !isViewportSave(record) });
     const metadataChanged =
       entry.name !== written.name ||
@@ -541,6 +545,12 @@ export async function saveWorkspaceProject(
     // 刚在锁里核过编号写下的这一份：就地换目录解析的凭据，保存不让下一次「找目录」重读整份项目文件。
     const savedStamp = manifestStamp(entry.rootPath);
     rememberResolvedProjectDir(resolvedProjectDirKey(projectId, deps), entry.rootPath, savedStamp);
+    if (isViewportSave(record)) {
+      if (beforeHash && contentHash) followWorkspaceSyncBaselineAfterOwnWrite(deps.settingsRoot, written.id, {
+        beforeHash, after: { revision: written.revision, contentHash },
+      });
+      return written;
+    }
     const resolvedHash = contentHash ?? crypto.createHash("sha256").update(await fs.promises.readFile(workspaceProjectFile(entry.rootPath))).digest("hex");
     await writeWorkspaceSyncBaselineAsync(deps.settingsRoot, written.id, { rootPath: entry.rootPath, revision: written.revision, contentHash: resolvedHash });
     return written;

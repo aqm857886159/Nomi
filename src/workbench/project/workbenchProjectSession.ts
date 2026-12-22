@@ -1,4 +1,6 @@
 import equal from 'fast-deep-equal'
+import { persistableCategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
+import { logRendererWarn } from '../../desktop/rendererLog'
 import type { SaveProjectRecordOptions } from './projectRepository'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { readCanvasScopeStamp } from '../generationCanvas/store/canvasGuards'
@@ -216,7 +218,13 @@ function createProjectSaveQueue(input: {
 
   const write = async (next: QueuedWorkbenchProjectSave) => {
     if (next.viewportsOnly) {
-      return input.saveProject(next.projectId, next.payload, { viewportsOnly: true, previousRecord: next.previousRecord })
+      // 退出只补写视角。失败不能占用内容失败状态，否则 dispose 还会重试并阻止退出。
+      try {
+        return await input.saveProject(next.projectId, next.payload, { viewportsOnly: true, previousRecord: next.previousRecord })
+      } catch (error: unknown) {
+        logRendererWarn('project-viewport-save-failed', { projectId: next.projectId }, error)
+        return null
+      }
     }
     const cursor = next.cursor()
     if (typeof cursor === 'number') next.payload.generationCanvasLastSeq = cursor
@@ -235,6 +243,7 @@ function createProjectSaveQueue(input: {
         pending = null
         try {
           const saved = await write(next)
+          if (saved === null) continue
           input.receipt.savedRecord = saved
           failed = false
           if (input.isActive()) input.onSaved(saved)
@@ -290,8 +299,9 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
   })
   // 只更新仍属本项目、尚未发出的快照。切项目后的清理绝不从新项目取值。
   const withLatestView = (save: QueuedWorkbenchProjectSave) => {
-    if (!disposed && ownsRuntime()) save.payload.categoryViewports = useWorkbenchStore.getState().categoryViewports
-    return save
+    const live = !disposed && ownsRuntime() ? useWorkbenchStore.getState().categoryViewports : save.payload.categoryViewports
+    const categoryViewports = persistableCategoryViewports(live ?? {}, receipt.savedRecord?.payload?.categoryViewports)
+    return { ...save, payload: { ...save.payload, categoryViewports } }
   }
   const flushOwned = async (reason?: 'close'): Promise<WorkbenchProjectRecordV1 | null> => {
     let record: WorkbenchProjectRecordV1 | null
@@ -306,14 +316,15 @@ export function subscribeWorkbenchProjectPersistence(options: WorkbenchProjectPe
       record = await saveQueue.flush()
       // 仅在退出时补记用户留下的视角。等待在途内容保存后再比较，避免覆盖新回执或多写一次。
       if (reason === 'close' && record && !saveScheduled && !disposed && ownsRuntime()) {
-        const views = useWorkbenchStore.getState().categoryViewports
+        const views = persistableCategoryViewports(useWorkbenchStore.getState().categoryViewports)
         const stored = record.payload.categoryViewports
-        if (Object.entries(views ?? {}).some(([id, view]) => !view.automatic && !equal(view, stored?.[id]))) {
-          ownedSave = {
+        // 只发用户改过的分类，其他分类以写锁内读到的盘上版本为准。
+        const changed = Object.entries(views).filter(([id, view]) => !equal(view, stored?.[id]))
+        if (changed.length) {
+          saveQueue.enqueue({
             projectId: options.projectId, viewportsOnly: true, previousRecord: record,
-            payload: { ...record.payload, categoryViewports: views },
-          }
-          saveQueue.enqueue(ownedSave)
+            payload: { ...record.payload, categoryViewports: Object.fromEntries(changed) },
+          })
           record = await saveQueue.flush()
         }
       }

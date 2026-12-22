@@ -30,8 +30,6 @@ type HostEffectsArgs = {
   setStageSize: React.Dispatch<React.SetStateAction<{ width: number; height: number }>>
   onViewportSettled?: (viewport: { x: number; y: number; zoom: number }) => void
   setFocusFlashNodeId: React.Dispatch<React.SetStateAction<string | null>>
-  /** 对焦不再读它（缩放封顶 100%）；调用方 GenerationCanvasReactFlow.tsx 是 14 天热点文件，待热点解除后一并删除这个字段。 */
-  zoomRef?: React.MutableRefObject<number>
 }
 
 export function useGenerationCanvasReactFlowHostEffects({
@@ -224,20 +222,36 @@ export function useBrowserAssetImportEffects({
  * 并识别紧随其后的无来源事件 onMoveEnd 回声。
  */
 export function useFlowViewportStoreSync(input: {
+  rememberManualViewport: (viewport: Viewport) => void
+  storeSyncEchoRef: React.RefObject<Viewport | null>
   activeCategoryId: string
   viewport: Viewport
-  flow: Pick<ReactFlowInstance<GenerationFlowNode, GenerationFlowEdge>, 'getViewport' | 'setViewport'>
+  flow: Pick<ReactFlowInstance<GenerationFlowNode, GenerationFlowEdge>, 'getViewport' | 'setViewport' | 'zoomTo' | 'setCenter'>
   cancelViewportAnimation: () => void
   onSynced: (viewport: Viewport) => void
-}): (next: Viewport) => boolean {
-  const { activeCategoryId, viewport, flow, cancelViewportAnimation, onSynced } = input
+}) {
+  const { activeCategoryId, viewport, flow, cancelViewportAnimation, onSynced, rememberManualViewport, storeSyncEchoRef } = input
   const appliedViewportKeyRef = React.useRef(`${activeCategoryId}:${viewport.x}:${viewport.y}:${viewport.zoom}`)
-  const storeSyncEchoRef = React.useRef<Viewport | null>(null)
+  const zoomTo = React.useCallback((nextZoom: number) => {
+    cancelViewportAnimation()
+    void flow.zoomTo(nextZoom, { duration: 0 })
+    rememberManualViewport(flow.getViewport())
+  }, [flow, cancelViewportAnimation, rememberManualViewport])
+  const handleMinimapJump = React.useCallback((point: { x: number; y: number }) => {
+    cancelViewportAnimation()
+    void flow.setCenter(point.x, point.y, { zoom: flow.getViewport().zoom, duration: 0 })
+    rememberManualViewport(flow.getViewport())
+  }, [flow, cancelViewportAnimation, rememberManualViewport])
+  const handleZoomByStep = React.useCallback((direction: -1 | 1) => {
+    const current = flow.getViewport().zoom
+    zoomTo(current * (direction > 0 ? 1.1 : 1 / 1.1))
+  }, [flow, zoomTo])
+
   const isStoreSyncEcho = React.useCallback((next: Viewport) => {
     const echo = storeSyncEchoRef.current
     storeSyncEchoRef.current = null
     return Boolean(echo) && Math.abs(echo!.x - next.x) < 0.5 && Math.abs(echo!.y - next.y) < 0.5 && Math.abs(echo!.zoom - next.zoom) < 1e-3
-  }, [])
+  }, [storeSyncEchoRef])
 
   React.useEffect(() => {
     const nextKey = `${activeCategoryId}:${viewport.x}:${viewport.y}:${viewport.zoom}`
@@ -249,7 +263,7 @@ export function useFlowViewportStoreSync(input: {
     cancelViewportAnimation()
     storeSyncEchoRef.current = viewport
     void flow.setViewport(viewport, { duration: 0 })
-  }, [activeCategoryId, cancelViewportAnimation, flow, onSynced, viewport])
+  }, [activeCategoryId, cancelViewportAnimation, flow, onSynced, storeSyncEchoRef, viewport])
 
-  return isStoreSyncEcho
+  return { isStoreSyncEcho, zoomTo, handleMinimapJump, handleZoomByStep }
 }

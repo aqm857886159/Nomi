@@ -79,7 +79,7 @@ type GenerationCanvasReactFlowViewportProps = {
   healViewport: (broken: Viewport) => void
   /** 我们自己的视口动画此刻是否在逐帧直写（useReactFlowViewportAnimation）。 */
   isViewportAnimating: () => boolean
-  /** 这次无来源事件的移动是不是「store → React Flow」同步的回声（值出自 store 或 1:1 兜底，不是新视角）。 */
+  /** 已同步的手动操作或由 store 还原视角产生的回声。 */
   isStoreSyncEcho: (viewport: Viewport) => boolean
   cancelViewportAnimation: () => void
   groupBoxes: readonly CanvasGroupBox[]
@@ -345,7 +345,7 @@ export function GenerationCanvasReactFlowViewport({
           return
         }
         if (!event && isViewportAnimating()) return
-        if (!event && isStoreSyncEcho(nextViewport)) {
+        if (isStoreSyncEcho(nextViewport) && !event) {
           viewportGestureCategoryRef.current = null
           return
         }
@@ -354,7 +354,7 @@ export function GenerationCanvasReactFlowViewport({
         const settled = canvasViewportFromFlow(nextViewport)
         rememberCategoryViewport(
           viewportGestureCategoryRef.current ?? activeCategoryId,
-          // 无来源的开场适应只供本次会话使用。主动平移和定位动画另有各自的收尾回调。
+          // 手动命令已在发起或动画结束时记过。剩下的无来源移动（如开场适应）仅供本次会话使用。
           event ? settled : { ...settled, automatic: true },
         )
         viewportGestureCategoryRef.current = null

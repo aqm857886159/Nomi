@@ -1,3 +1,4 @@
+import { persistableCategoryViewports } from '../../../electron/shared/canvas/canvasViewports'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
 import { getCanvasEventLastSeq } from '../generationCanvas/events/canvasEventEmitter'
@@ -28,7 +29,7 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
     generationCanvasLastSeq: getCanvasEventLastSeq(),
     storyboardDesignsByDocumentId: workbench.storyboardDesignsByDocumentId,
     editingPanelLayout: workbench.editingPanelLayout,
-    categoryViewports: workbench.categoryViewports,
+    categoryViewports: persistableCategoryViewports(workbench.categoryViewports),
   }
 }
 

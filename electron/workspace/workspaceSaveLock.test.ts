@@ -68,6 +68,23 @@ function fixture() {
 const isPublish = (from: fs.PathLike, to: fs.PathLike) => String(from).includes("manifest-transaction.candidate-") && String(to).endsWith("manifest-transaction.lock");
 
 describe("project save ownership", () => {
+  it.each([false, true])("follows only an unchanged sync baseline on view-only close (external edit: %s)", async external => {
+    const { projectRoot, created, deps } = fixture();
+    const baseline = () => readWorkspaceSyncBaseline(deps.settingsRoot, created.id, projectRoot)!;
+    const before = baseline();
+    const shots = { zoom: 1, offset: { x: 11, y: 22 } };
+    if (external) {
+      const updated = { ...created, payload: { categoryViewports: { shots } } };
+      fs.writeFileSync(workspaceProjectFile(projectRoot), JSON.stringify(updated));
+    }
+    const cast = { zoom: 0.5, offset: { x: 33, y: 44 } };
+    const saved = await saveWorkspaceProject(created.id, { viewportsOnly: true, payload: { categoryViewports: { cast } } }, deps);
+    if (external) expect(baseline()).toEqual(before);
+    expect(saved.payload).toMatchObject({ categoryViewports: external ? { shots, cast } : { cast } });
+    const sync = await inspectWorkspaceSync(projectRoot, created.id, baseline());
+    expect(sync.status).toBe(external ? "external-change" : "ready");
+  });
+
   it("keeps alias requests in order, allows another root to proceed, and releases a failed queue tail", async () => {
     const f = fixture(), other = fixture();
     const held = tryAcquireWorkspaceManifestLock(f.projectRoot);

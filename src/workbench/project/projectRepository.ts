@@ -1,6 +1,6 @@
 import { withSavedViewports } from '../../../electron/shared/canvas/canvasViewports'
 import { unwrapIpcResult } from '../../../electron/shared/contracts/ipcResult'
-import { sameProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
+import { ProjectBindingValidationError, sameProjectAgentBinding, type ProjectBinding } from '../../../electron/shared/projectBinding'
 import type { ProjectDeleteIntent } from '../../../electron/shared/projectDeleteIntent'
 import {
   workbenchProjectRecordSchema,
@@ -326,7 +326,8 @@ export async function saveProjectRecord(
   const id = String(projectId || '').trim()
   if (!id) throw new Error('projectId is required')
   const desktop = getDesktopBridge()
-  if (options?.viewportsOnly && !expectedBinding) {
+  if (options?.viewportsOnly) {
+    if (expectedBinding) throw new ProjectBindingValidationError()
     const quarantined: QuarantinedItem[] = []
     const categoryViewports = normalizeCategoryViewports(state.categoryViewports, options.previousRecord.payload, quarantined)
     if (unstashedByProject.get(id)?.length || quarantined.length) await stashQuarantineBeforeWrite(id, quarantined)

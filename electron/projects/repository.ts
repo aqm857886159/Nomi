@@ -290,7 +290,7 @@ export async function saveProject(projectId: string, input: unknown): Promise<Pr
   const projectDir = legacyProjectDirById(id);
   if (!projectDir) throw new Error("Cannot save unknown workspace project");
   const record = isViewportSave(input)
-    ? withSavedViewports(normalizeProjectRecord(await readJsonFileAsync(path.join(projectDir, PROJECT_FILE))), input.payload)
+    ? withSavedViewports(await readJsonFileAsync(path.join(projectDir, PROJECT_FILE)) as ProjectRecord, input.payload)
     : normalizeProjectRecord({ ...(input as JsonRecord), id });
   ensureProjectFolders(projectDir);
   await writeJsonFileAtomicAsync(path.join(projectDir, PROJECT_FILE), record);

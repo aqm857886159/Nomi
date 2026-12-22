@@ -61,6 +61,7 @@ import {
 import {
   flowViewportFromCanvas,
   canvasViewportFromFlow,
+  isFiniteFlowViewport,
   type GenerationFlowEdge,
   type GenerationFlowNode,
 } from './generationCanvasReactFlowAdapter'
@@ -226,14 +227,26 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     occlusion?.notifySettled()
   }, [occlusion, syncViewportRefs])
 
+  // 零时长变换同步更新坐标，但 React Flow 会延迟、合并无来源的 onMoveEnd。
+  // 和动画收尾一样立即记住用户操作，只把对应的回声交给同步层消费一次。
+  const storeSyncEchoRef = React.useRef<Viewport | null>(null)
+  const rememberManualViewport = React.useCallback((settled: Viewport) => {
+    if (!isFiniteFlowViewport(settled)) return
+    storeSyncEchoRef.current = settled
+    syncSettledViewport(settled)
+    rememberCategoryViewport(activeCategoryId, canvasViewportFromFlow(settled))
+  }, [activeCategoryId, rememberCategoryViewport, syncSettledViewport])
+
   const { animateViewportTo, cancelViewportAnimation: cancelAnimation, isViewportAnimating, healViewport } = useReactFlowViewportAnimation({
     flow, zoomRef, offsetRef,
     onAnimationActiveChange: (active) => active ? occlusion?.beginPause('viewport-animation') : occlusion?.endPause('viewport-animation'),
-    onAnimationSettled: (settled) => { syncSettledViewport(settled); rememberCategoryViewport(activeCategoryId, canvasViewportFromFlow(settled)) },
+    onAnimationSettled: rememberManualViewport,
   })
 
   const cancelViewportAnimation = useSelectionComposerPan(hostRef, projectedFlowNodesRef, draggingRef, flow.getViewport, animateViewportTo, cancelAnimation, readOnly)
-  const isStoreSyncEcho = useFlowViewportStoreSync({ activeCategoryId, viewport, flow, cancelViewportAnimation, onSynced: syncSettledViewport })
+  const { isStoreSyncEcho, zoomTo, handleMinimapJump, handleZoomByStep } = useFlowViewportStoreSync({
+    activeCategoryId, viewport, flow, cancelViewportAnimation, onSynced: syncSettledViewport, storeSyncEchoRef, rememberManualViewport,
+  })
 
   const {
     canvasPanMovedRef,
@@ -265,7 +278,6 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     setStageSize,
     onViewportSettled: syncSettledViewport,
     setFocusFlashNodeId,
-    zoomRef,
   })
 
   const { selectFrame: selectCanvasFrame, runFrameAction } = frameActions
@@ -310,15 +322,7 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
   const getInsertionPosition = React.useCallback(() => visibleInsertionPoint(activeCategoryId) ?? { x: 240, y: 240 }, [activeCategoryId])
   const fitView = useCanvasEditingFit({ hostRef, nodes, nodeById, groupBoxes, activeCategoryId,
     hasRememberedViewport: Boolean(categoryViewports[activeCategoryId]), zoomRange: [CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM],
-    ready: isReady, readOnly, draggingRef, zoomRef, offsetRef, animateViewportTo, cancelViewportAnimation })
-  const zoomTo = React.useCallback((nextZoom: number) => {
-    cancelViewportAnimation()
-    void flow.zoomTo(nextZoom, { duration: 0 })
-  }, [flow, cancelViewportAnimation])
-  const handleMinimapJump = React.useCallback((point: { x: number; y: number }) => {
-    cancelViewportAnimation()
-    void flow.setCenter(point.x, point.y, { zoom: zoomRef.current, duration: 0 })
-  }, [flow, zoomRef, cancelViewportAnimation])
+    ready: isReady, readOnly, draggingRef, zoomRef, offsetRef, animateViewportTo, cancelViewportAnimation, rememberManualViewport })
   const getCanvasPointFromClientPoint = React.useCallback((clientX: number, clientY: number) => {
     return flow.screenToFlowPosition({ x: clientX, y: clientY })
   }, [flow])
@@ -398,11 +402,6 @@ function GenerationCanvasReactFlowInner({ readOnly = false }: { readOnly?: boole
     categoryId: activeCategoryId,
   })
   useBrowserAssetImportEffects({ activeCategoryId, getInsertionPosition, readOnly })
-
-  const handleZoomByStep = React.useCallback((direction: -1 | 1) => {
-    const current = flow.getViewport().zoom
-    zoomTo(current * (direction > 0 ? 1.1 : 1 / 1.1))
-  }, [flow, zoomTo])
 
   const handleNodesChange: OnNodesChange<GenerationFlowNode> = React.useCallback((changeset) => {
     dispatchCanvasFlowNodesChange({

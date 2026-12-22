@@ -283,6 +283,9 @@ it('passes the original background binding through the existing desktop save cal
   const record = { ...fixture, id: expectedBinding.projectId, immutableProjectUuid: expectedBinding.immutableProjectUuid, projectGeneration: expectedBinding.projectGeneration }
   const save = vi.fn(async (_id: string, value: unknown) => ({ ok: true as const, value }))
   mockedGetDesktopBridge.mockReturnValue(stubBridge({ read: () => record, save }))
+  await expect(saveProjectRecord(record.id, record.payload, expectedBinding, { viewportsOnly: true, previousRecord: record }))
+    .rejects.toThrow(/binding/i)
+  expect(save).not.toHaveBeenCalled()
   await saveProjectRecord(record.id, record.payload, expectedBinding)
   expect(save).toHaveBeenCalledExactlyOnceWith(record.id, expect.objectContaining({ expectedBinding, payload: record.payload }))
 })
