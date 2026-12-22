@@ -119,7 +119,7 @@ function aspectSize(aspect: string): { width: number; height: number } {
 }
 
 /** 节点比例文字（「16:9」）→ 画面框的宽 / 高；读不出就按 16:9 槽。指向元素自己和组里挂了小动作的格子（PointerCell）读同一个算式。 */
-export function aspectFromText(aspect: string | null): number {
+function aspectFromText(aspect: string | null): number {
   return aspect ? nodePointerAspect(aspectSize(aspect)) : SLOT_ASPECT
 }
 

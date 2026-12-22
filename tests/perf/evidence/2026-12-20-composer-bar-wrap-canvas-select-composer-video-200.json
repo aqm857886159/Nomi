@@ -1,0 +1,68 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "033554e84",
+  "head": "033554e84f057d3b0f758651f28df4dd131ab373",
+  "dirty": false,
+  "sourceTree": "bd0d4400bc08f972a877e2394a8ce8475b26a1cd",
+  "date": "2026-12-20",
+  "runs": 5,
+  "results": [
+    {
+      "id": "canvas-select-composer-video-200",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "response": {
+          "runs": 5,
+          "median": 36.5,
+          "p95": 45.7
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          15,
+          12.4,
+          10.9,
+          12.8,
+          20.5
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "response": [
+          36.7,
+          32.3,
+          33.8,
+          36.5,
+          47.9
+        ],
+        "keyP50Ms": [],
+        "keyMaxMs": [],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 100,
+      "baseline": {
+        "median": 46.7,
+        "p95": 49.8,
+        "runs": 5,
+        "machine": "win32 x64 13th Gen Intel(R) Core(TM) i9-13900H x20 / 64GB",
+        "date": "2026-10-16",
+        "commit": "94724f860"
+      },
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

@@ -2,6 +2,12 @@
   "board": "SelectionStoryboard",
   "approvedOn": "2026-11-12",
   "stage": "built",
+  "artboardFiles": [
+    "source/canvas.json",
+    { "name": "OptionB", "source": "source/SelectionStoryboard.dc.html" },
+    { "name": "OptionB-en", "source": "source/SelectionStoryboard-en.dc.html" },
+    "preview/SelectionStoryboard.html"
+  ],
   "visualReview": "用户 2026-11-12 在 Claude Design 画布「选中文字浮条：拆成镜头图标」上对比现状、方案 A（只换图标）、方案 B（换图标并挪到「AI 编辑」右边）后说「图标样张选 B」。协调逐张对过设计系统再交用户。",
   "sourceBoundary": "source/SelectionStoryboard.dc.html 是画布上 OptionB.dc.html 的原样副本，source/SelectionStoryboard-en.dc.html 是 OptionB-en.dc.html，source/canvas.json 是画布描述；Claude Design 的运行时文件不入库。preview/SelectionStoryboard.html 是把这两张去掉运行时外壳后上下拼成的静态页，用于分镜走查。现状和方案 A 两张没被选，不入库。",
   "designIntent": "「拆成镜头」看起来就是拆分镜，也不再和「生成图片 / 生成视频」挤在一组；点了之后对话里写的是技能的名字，不是一串 key。",

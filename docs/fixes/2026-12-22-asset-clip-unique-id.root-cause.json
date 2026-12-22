@@ -1,0 +1,125 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-22-asset-clip-unique-id",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "Reproduced deterministically by calling addAssetToTimelineEnd twice with the same asset in src/workbench/timeline/addAssetToTimeline.test.ts; no model call or conversation context is involved."
+  },
+  "problem_type": "identity-derived-from-mutable-position",
+  "symptom": "Adding the same library asset to the end of the timeline twice gives two clips the same id. Afterwards deleting one removes both, dragging or trimming misbehaves, and Agent timeline edits are refused because the timeline has duplicate clip ids.",
+  "direct_cause": "buildClipFromAssetRef built the id as clip-<asset>-<kind>-<startFrame>, and addAssetToTimelineEnd always builds with startFrame 0 before placing the clip at the real end.",
+  "class_root": "The clip id was computed from where the clip was first placed. Position is not identity: it repeats whenever the same asset is built for the same frame, including after the first clip has been dragged away.",
+  "affected_population": [
+    "Creators who place the same library image, video or audio asset more than once in one project, through the add-to-end action, a drag, or the add-audio picker"
+  ],
+  "scope_paths": [
+    "src/workbench/timeline/buildClipFromAssetRef.ts"
+  ],
+  "entry_points": [
+    "Asset library add-to-timeline action (addAssetToTimelineEnd)",
+    "Asset library drag onto a track (tryAddAssetFromDragData)",
+    "Add-audio picker in the timeline secondary row (addAssetToTimeline)"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "The defect is our own id formula; the replacement is the platform crypto.randomUUID already used for caption ids in src/workbench/timeline/timelineTextEdit.ts.",
+  "invariants": [
+    "Every clip built from a library asset gets its own id, whatever its asset, kind or start frame.",
+    "Ids already stored in existing projects are never rewritten by placing a new clip."
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/timeline/buildClipFromAssetRef.ts",
+    "tests": [
+      "src/workbench/timeline/addAssetToTimeline.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-22",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/addAssetToTimeline.ts",
+      "symbol": "buildClipFromAssetRef"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/timeline/buildClipFromAssetRef.ts",
+      "symbol": "buildClipFromAssetRef"
+    }
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "These are the single builder and its single caller. The defect was the id formula inside the builder, not a second route, so there is nothing to merge."
+  },
+  "generality_proof": "The id no longer takes any input, so no combination of asset, kind, frame or order of placement can produce the same id twice; all three library entry points go through this one builder.",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/timeline/buildClipFromAssetRef.ts",
+      "symbol": "buildClipFromAssetRef",
+      "responsibility": "Only builder that turns a library asset into a timeline clip, including minting its id."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/timeline/addAssetToTimeline.ts",
+      "entry_point": "addAssetToTimelineEnd",
+      "disposition": "enforced",
+      "evidence": "Covered by the add-twice and legacy-id tests in src/workbench/timeline/addAssetToTimeline.test.ts."
+    },
+    {
+      "path": "src/workbench/timeline/addAssetToTimeline.ts",
+      "entry_point": "addAssetToTimeline",
+      "disposition": "enforced",
+      "evidence": "Covered by the place, drag away, place again test in src/workbench/timeline/addAssetToTimeline.test.ts; drag and the add-audio picker both call it."
+    },
+    {
+      "path": "src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts",
+      "entry_point": "buildClipFromGenerationNode",
+      "disposition": "not-affected",
+      "evidence": "Canvas nodes also derive ids from the start frame, but a repeated id is refused by the adoption path before anything is written, so no duplicate reaches the timeline. The refusal itself is a different cause, handled with the single timeline edit kernel."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Caption ids had the same class of collision earlier and were moved to random ids; asset clips kept the derived form.",
+    "same_class_scan": [
+      "git grep for clip- and text- id construction under src/workbench/timeline, src/workbench/adoption and src/workbench/generationCanvas: captions already use crypto.randomUUID, split and duplicate use buildUniqueClipId, asset clips and canvas-node clips derived the id from the start frame.",
+      "git grep for code that parses or rebuilds an asset clip id found none in src, electron, tests, evals or scripts."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/timeline/buildClipFromAssetRef.ts",
+    "invariant": "Library asset clips get an id that depends on no input.",
+    "failure_mode": "If the id is derived again, the three identity tests in src/workbench/timeline/addAssetToTimeline.test.ts fail.",
+    "exception_policy": "none",
+    "strategy": "The only builder for library asset clips mints a random id, so callers cannot supply or influence it.",
+    "artifacts": [
+      "src/workbench/timeline/buildClipFromAssetRef.ts"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/timeline/addAssetToTimeline.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/timeline/addAssetToTimeline.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "The derived id formula was replaced in place; there was no second builder."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Uses the platform crypto.randomUUID; no dependency change.",
+    "exit_criteria": []
+  },
+  "migration": "None. Stored ids stay as they are and older app versions read the new ids as plain strings.",
+  "residual_risks": [
+    "Projects that already contain two clips with the same id keep them until the load-time repair that ships with the single timeline edit kernel.",
+    "Placing the same canvas node at the frame where its first clip was created is still refused; that is a separate cause."
+  ]
+}

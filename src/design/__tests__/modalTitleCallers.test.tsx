@@ -7,6 +7,7 @@ import { LONG_TITLE, expectWrappingTitle } from '../../../tests/setup/modalTitle
 import { ConfirmDialogHost } from '../confirmDialog'
 import { confirmDialog } from '../confirmDialogStore'
 import { DesignModal } from '../overlays'
+import { showcaseFromVersionNotes } from '../../../electron/shared/releaseShowcase'
 import { UpdateDialogCard } from '../../ui/app-shell/UpdateDialog'
 import { BrowserPromptExtractionSettingsModal } from '../../ui/browser/prompt/BrowserPromptExtractionSettingsModal'
 import { createDefaultBrowserPromptExtractionTemplateSettings } from '../../ui/browser/prompt/browserPromptExtractionSettings'
@@ -81,9 +82,10 @@ const [skill] = galleryEntries([{ name: 'storyboard', label: LONG_TITLE, directo
 const mobile = { available: false, dialogOpen: true, setDialogOpen: noop, status: null, starting: false,
   speeds: { moveMetersPerSecond: 1, elevationMetersPerSecond: 1 }, setSpeeds: noop, start: async () => false, stop: async () => {} }
 
+const emptyDigest = { title: null, groups: [], hiddenGroups: 0 }
 const cases: [string, React.ReactElement, string?][] = [
-  ['UpdateDialog', <UpdateDialogCard view="available" version="1" canAutoInstall releaseUrl={null}
-    digest={{ title: '发行说明', groups: [], hiddenGroups: 0 }} />, 'block m-0 text-title font-semibold text-nomi-ink'],
+  ['UpdateDialog', <UpdateDialogCard view="available" canAutoInstall releaseUrl={null}
+    showcase={showcaseFromVersionNotes({ version: '1', platforms: null, zh: emptyDigest, en: emptyDigest })} />, 'block m-0 text-title font-semibold text-nomi-ink'],
   ['CustomCallEditor', <CustomCallEditor target={{ vendorKey: 'custom', modelKey: 'model', label: '模型', script: '' }}
     onClose={noop} onSaved={noop} />, 'text-body font-semibold text-nomi-ink'],
   ['HandbookPanel', <HandbookPanel opened onClose={noop} />, 'text-title font-bold text-nomi-ink'],

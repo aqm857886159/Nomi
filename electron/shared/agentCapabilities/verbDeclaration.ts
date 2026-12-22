@@ -157,6 +157,7 @@ const CONSEQUENCE_BY: Readonly<Record<VerbEffect, Partial<Record<VerbNextAction,
     user_sees_spend_card: "The user's provider credit is spent only after the user approves the card in the host; the call itself never spends.",
   }),
   irreversible: Object.freeze({
+    none: "Cancellation cannot be undone. The external host controls confirmation.",
     user_sees_confirm_card: "The user always sees a confirmation card first, in every approval mode; once applied it cannot be undone by Nomi.",
     job_running: "After the user confirms, the job runs and can be followed with the matching status tool; it cannot be undone.",
   }),

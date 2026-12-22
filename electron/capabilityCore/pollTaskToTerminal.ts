@@ -14,9 +14,9 @@ import type { FetchTaskResultFn } from './core'
 type TaskResultLike = Awaited<ReturnType<FetchTaskResultFn>>['result']
 
 /** 查结果连续失败多久才放弃（与渲染层 catalogTaskActions 的 POLL_FAILURE_GRACE_MS 配对，改一处必改另一处）。 */
-export const POLL_FAILURE_GRACE_MS = 45_000
+const POLL_FAILURE_GRACE_MS = 45_000
 
-export type PollEnded = 'terminal' | 'timeout' | 'poll_failed'
+type PollEnded = 'terminal' | 'timeout' | 'poll_failed'
 
 export type PollOutcome = {
   /** 最后一次拿到的结果（`ended !== 'terminal'` 时仍是非终态，id 即任务号）。 */

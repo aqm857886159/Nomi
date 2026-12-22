@@ -1,4 +1,4 @@
-export type MaskedCustomConfigEntry = { name: string; hasValue: true }
+type MaskedCustomConfigEntry = { name: string; hasValue: true }
 
 export type CustomConfigRow = {
   name: string

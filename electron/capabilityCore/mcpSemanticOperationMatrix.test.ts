@@ -257,10 +257,20 @@ describe('MCP semantic operation production-path matrix', () => {
     }, fixture.deps)
     const noActiveId = await client.call(31, 'nomi_document_read', { leaseHandle, scope: 'full' })
     expect(noActiveId.result?.structuredContent).toEqual(expect.objectContaining({ text: expect.any(String) }))
-    const multiline = await client.call(26, 'nomi_document_edit', {
+    // The disk transport has no editor selection. Even a confirmed edit must leave the project intact.
+    const beforeSelection = readWorkspaceProject(PROJECT_ID, fixture.deps)
+    const selection = await client.call(26, 'nomi_document_edit', {
       leaseHandle, documentId: 'doc-1', where: 'selection', content: '第一行\n\n第三行',
     })
-    expect(multiline.result?.isError).not.toBe(true)
+    expect(selection.result?.isError).toBe(true)
+    expect(outcomeCode(selection)).toBe('document_position_unavailable')
+    expect(readWorkspaceProject(PROJECT_ID, fixture.deps)).toEqual(beforeSelection)
+
+    const multiline = await dispatch('document.write', {
+      leaseHandle, documentId: 'doc-1', operation: 'replace', content: '第一行\n第二行',
+    }, baseContext as never)
+    expect(multiline).toMatchObject({ applied: true })
+    expect(readProjectDocument(PROJECT_ID, 'doc-1', 'full')).toEqual({ text: '第一行\n第二行' })
     const inserted = await client.call(28, 'nomi_document_edit', {
       leaseHandle, documentId: 'doc-1', where: 'cursor', content: '插入到开头',
     })
@@ -315,9 +325,9 @@ describe('MCP semantic operation production-path matrix', () => {
     await client.initialize()
     const leaseHandle = await openLease(client)
     const deleted = await client.call(13, 'nomi_canvas_maintenance', { leaseHandle, projectId: PROJECT_ID, operation: 'delete_canvas_nodes', nodeIds: ['node-a'] })
-    const receipt = deleted.result?.structuredContent as { undoToken?: string }
+    const receipt = deleted.result?.structuredContent as { changeId?: string }
     expect(JSON.stringify(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload)).not.toContain('legacy-edge')
-    const undone = await client.call(14, 'nomi_canvas_maintenance', { leaseHandle, projectId: PROJECT_ID, operation: 'undo_canvas_delete', undoToken: receipt.undoToken })
+    const undone = await client.call(14, 'nomi_canvas_maintenance', { leaseHandle, projectId: PROJECT_ID, operation: 'undo_canvas_delete', changeId: receipt.changeId })
     expect(undone.result?.isError).not.toBe(true)
     expect(JSON.stringify(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload)).toContain('legacy-edge')
     client.protocol.dispose()
@@ -341,11 +351,13 @@ describe('MCP semantic operation production-path matrix', () => {
       leaseHandle, projectId: PROJECT_ID, operation: 'delete_canvas_nodes', nodeIds: ['node-a'], reason: '清理旧节点 😀',
     })
     expect(deleted.result?.isError).not.toBe(true)
-    const deleteReceipt = deleted.result?.structuredContent as { undoToken?: string; deletedNodeIds?: string[] }
+    const deleteReceipt = deleted.result?.structuredContent as { changeId?: string; deletedNodeIds?: string[] }
+    expect(deleteReceipt.changeId).toMatch(/^canvas:v1:/)
+    expect(deleteReceipt).not.toHaveProperty("undoToken")
     expect(deleteReceipt.deletedNodeIds).toEqual(['node-a'])
     expect(JSON.stringify(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload)).not.toContain('node-a')
     const undone = await client.call(14, 'nomi_canvas_maintenance', {
-      leaseHandle, projectId: PROJECT_ID, operation: 'undo_canvas_delete', undoToken: deleteReceipt.undoToken,
+      leaseHandle, projectId: PROJECT_ID, operation: 'undo_canvas_delete', changeId: deleteReceipt.changeId,
     })
     expect(undone.result?.isError).not.toBe(true)
     expect((undone.result?.structuredContent as { restoredNodeIds?: string[] }).restoredNodeIds).toEqual(['node-a'])
@@ -357,7 +369,7 @@ describe('MCP semantic operation production-path matrix', () => {
     const duplicate = await client.call(16, 'nomi_canvas_maintenance', { leaseHandle, operation: 'delete_canvas_nodes', nodeIds: ['node-b', 'node-b'] })
     expect(duplicate.result?.isError).toBe(true)
     expect(client.invoke).toHaveBeenCalledTimes(3) // session open + delete + undo; B cases never invoke dispatch
-    const invalidUndo = await client.call(17, 'nomi_canvas_maintenance', { leaseHandle, operation: 'undo_canvas_delete', undoToken: 'undo-stale' })
+    const invalidUndo = await client.call(17, 'nomi_canvas_maintenance', { leaseHandle, operation: 'undo_canvas_delete', changeId: 'undo-stale' })
     expect(invalidUndo.result?.isError).toBe(true)
     expect(outcomeCode(invalidUndo)).toBe('capability_input_invalid')
 
@@ -383,7 +395,7 @@ describe('MCP semantic operation production-path matrix', () => {
   })
 
   it('records renderer-only semantic operations as blocked gaps, never as headless success', async () => {
-    expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_read')).toBeDefined()
+    expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_read')).toBeUndefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_timeline_edit')).toBeDefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_media_query')).toBeDefined()
     expect(MCP_CAPABILITY_RESOLVER.resolve('nomi_export_job')).toBeDefined()
@@ -400,7 +412,7 @@ describe('MCP semantic operation production-path matrix', () => {
     await client.initialize()
     const leaseHandle = await openLease(client)
     const blockedCalls = [
-      ['nomi_timeline_read', { leaseHandle, projectId: PROJECT_ID }],
+      ['nomi_read', { target: 'timeline', leaseHandle, projectId: PROJECT_ID }],
       ['nomi_timeline_edit', {
         leaseHandle,
         projectId: PROJECT_ID,

@@ -18,7 +18,7 @@ import { cloneBuiltinCategories, type ProjectCategory } from './projectCategorie
 //   v2 = workspace folder manifest (.nomi/project.json), adds lastKnownRootPath
 // The renderer keeps a single in-memory representation (version 1); both
 // persisted versions normalize into it, so we accept either tag here.
-export const workbenchProjectRecordVersionSchema = z
+const workbenchProjectRecordVersionSchema = z
   .union([z.literal(1), z.literal(2)])
   .transform(() => 1 as const)
 
@@ -29,7 +29,7 @@ const workbenchProjectGenerationCanvasPayloadSchema = z.object({
   groups: z.array(z.unknown()).optional(),
 }).passthrough().transform((value) => value as GenerationCanvasSnapshot)
 
-export const workbenchProjectSummarySchema = z.object({
+const workbenchProjectSummarySchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   createdAt: z.number().finite(),
@@ -88,7 +88,7 @@ export const workbenchProjectRecordSchema = workbenchProjectSummarySchema.extend
 })
 
 /** 项目来源：原生（默认根新建）/ 外部文件夹（「打开文件夹」绑定）。桌面端由后端按目录位置派生。 */
-export type WorkbenchProjectSource = 'native' | 'folder'
+type WorkbenchProjectSource = 'native' | 'folder'
 
 export type WorkbenchProjectSummary = {
   id: string

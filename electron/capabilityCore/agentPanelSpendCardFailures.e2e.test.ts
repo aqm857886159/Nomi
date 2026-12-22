@@ -85,10 +85,13 @@ describe("没发出去：本机就判得出来（债 a：交给画布之前判�
     const nodeId = world.renderer.nodeOf("shot-1")!.nodeId;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
+    let arrived!: () => void;
+    const atVendorDoor = new Promise<void>((resolve) => { arrived = resolve; });
     const original = world.vendor.answer;
-    world.vendor.answer = async (call) => { if (call === 1) await gate; return original(call); };
+    world.vendor.answer = async (call) => { if (call === 1) { arrived(); await gate; } return original(call); };
     // 用户在这个节点上点过一次与这份计划无关的生成（没带制作链接），还在供应商门口。
     const unrelated = world.canvas.submit(nodeId, "rr-unrelated");
+    await atVendorDoor;
     await world.generate();
     await world.renderer.drain();
     expect(offers(world)).toEqual([["shot-1", "not_sent", "not_sent", "node_generation_in_flight"], ["shot-2", "sent", null, null]]);

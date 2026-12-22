@@ -267,7 +267,7 @@ onAfterCanvasGesture(() => {
  * - `pendingConnectionSourceKind`：和它的两个同伴（`...Id` / `...Side`）是一次连线手势的三个
  *   分量，原清单只清了两个——**这正是手写清单的典型漏法**：同一件事的三个字段，漏一个。
  */
-export const generationCanvasStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useGenerationCanvasStore',
   fields: {
     persistRevision: 'process',

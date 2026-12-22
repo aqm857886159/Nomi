@@ -37,7 +37,7 @@ export interface NativeStreamObservation {
   onFault?(error: unknown): void;
 }
 
-export class NativeStreamTimeout extends Error {
+class NativeStreamTimeout extends Error {
   constructor(readonly phase: StreamTimeoutPhase, milliseconds: number) {
     super(laneModelTimeoutMessage(phase, milliseconds));
     this.name = 'NativeStreamTimeout';

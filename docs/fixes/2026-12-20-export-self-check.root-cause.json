@@ -1,0 +1,186 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-export-self-check",
+  "problem_type": "导出回执缺少实际媒体证据",
+  "symptom": "创作者只看到导出成功，Agent 总报未解码，截断和一秒全静音样片均漏报。",
+  "direct_cause": "导出只核对文件字节，技术检测忽略解码退出码，静音窗口固定两秒。",
+  "class_root": "作业收尾未提供媒体事实，验收只校验任务状态和文件存在。",
+  "affected_population": [
+    "从预览、剪辑卡或 Agent 导出 MP4 的创作者"
+  ],
+  "scope_paths": [
+    "electron/review/technicalCheck.ts",
+    "electron/export/ffmpegFiltergraph.ts",
+    "electron/export/exportJobs.ts",
+    "electron/export/exportJobManager.ts",
+    "electron/shared/agentCapabilities/exportCapabilities.ts",
+    "electron/shared/contracts/exportTypes.ts",
+    "src/desktop/bridge.ts",
+    "src/i18n/locales/timelinePreview.ts",
+    "src/workbench/export/exportCopy.ts",
+    "src/workbench/export/exportTypes.ts",
+    "src/workbench/preview/TimelinePreview.tsx",
+    "src/workbench/preview/previewExportFeedback.ts",
+    "src/workbench/taskCenter/TaskCenterRow.tsx",
+    "src/workbench/taskCenter/exportJobTaskCenter.ts",
+    "src/workbench/taskCenter/taskCenterProjection.ts",
+    "src/workbench/timeline/agent/exportToolCall.ts"
+  ],
+  "entry_points": [
+    "两种编码后端",
+    "预览和任务中心",
+    "Agent 检查与验证"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://ffmpeg.org/ffmpeg.html",
+      "checked_at": "2026-12-20",
+      "purpose": "核实遇错退出与空输出流的处理"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://ffmpeg.org/ffmpeg-filters.html",
+      "checked_at": "2026-12-20",
+      "purpose": "核实黑屏和静音的时间窗口"
+    }
+  ],
+  "invariants": [
+    "只在完整解码后报告已解码，异常时保留文件。",
+    "同语言的完成提示与 Agent 事实逐字相同，主动静音零告警。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/review/technicalCheck.ts",
+    "tests": [
+      "electron/export/exportSelfCheck.test.ts",
+      "src/workbench/timeline/agent/exportToolCall.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-19",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "verifyJobOutputForProject"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/preview/TimelinePreview.tsx",
+      "symbol": "reportPreviewExportSuccess"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterButton.tsx",
+      "symbol": "buildExportJobTaskRows"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/taskCenter/TaskCenterPanel.tsx",
+      "symbol": "buildExportJobTaskRows"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/timeline/agent/exportToolCall.ts",
+      "symbol": "compactJob"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobIpc.ts",
+      "symbol": "finishExportTempInput"
+    },
+    {
+      "kind": "write",
+      "path": "electron/export/exportJobs.ts",
+      "symbol": "completeJob"
+    }
+  ],
+  "door_reduction": {
+    "before": 7,
+    "after": 7,
+    "why_not": "IPC、提交与验证负责不同阶段，预览、任务按钮、面板和 Agent 均需读取同一结果。"
+  },
+  "generality_proof": "两种编码方式共用成片检测，读者按当前语言投影同一组事实，不重跑检测。",
+  "shared_boundaries": [
+    {
+      "path": "electron/review/technicalCheck.ts",
+      "symbol": "runTechnicalCheck",
+      "responsibility": "视频解码、黑屏和静音检测"
+    },
+    {
+      "path": "src/workbench/export/exportCopy.ts",
+      "symbol": "exportCheckReceipt",
+      "responsibility": "完成通知、任务中心与 Agent 共用的导出事实行和告警数"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/export/exportJobs.ts",
+      "entry_point": "finishExportTempInput",
+      "disposition": "enforced",
+      "evidence": "两条编码路径提交前汇合，返回和快照共用成片检查。"
+    },
+    {
+      "path": "src/workbench/timeline/agent/exportToolCall.ts",
+      "entry_point": "applyExportToolCall",
+      "disposition": "enforced",
+      "evidence": "状态与验证两个回执都取完成卡所用的事实行。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "所有导出任务都缺同一份成片证据。",
+    "same_class_scan": [
+      "搜索 completeJob 和 finishExportTempInput 确认后端汇合点。",
+      "搜索 contentDecoded、compactJob、buildExportJobTaskRows 核对两种协议和面板。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/review/technicalCheck.ts",
+    "invariant": "只有成功解码有效音画后才产生视频事实。",
+    "failure_mode": "无法完整解码时不签发视频事实，卡片与回执都提示异常。",
+    "exception_policy": "none",
+    "strategy": "删掉忽略进程退出码的路径，音画同一次解码，统一生成事实行。",
+    "artifacts": [
+      "electron/review/technicalCheck.ts",
+      "electron/export/exportJobs.ts",
+      "electron/export/exportJobManager.ts",
+      "src/workbench/export/exportCopy.ts"
+    ]
+  },
+  "regression_tests": [
+    "electron/export/exportSelfCheck.test.ts",
+    "electron/export/exportJobManager.test.ts",
+    "src/workbench/preview/previewExportFeedback.test.ts",
+    "src/workbench/timeline/agent/exportToolCall.test.ts"
+  ],
+  "class_regression_tests": [
+    "electron/export/exportSelfCheck.test.ts",
+    "src/workbench/timeline/agent/exportToolCall.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/review/technicalCheck.ts",
+      "electron/export/exportJobManager.ts",
+      "electron/shared/agentCapabilities/exportCapabilities.ts"
+    ],
+    "rationale": "删除独立进程和固定未解码的协议限制。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "已有 FFmpeg 支持所需条件，修正本地结果消费即可。",
+    "exit_criteria": []
+  },
+  "migration": "旧任务保留原文件回执，无自检就不声明解码成功。",
+  "residual_risks": [
+    "黑屏和静音提示不能判断创作意图，短片计时不覆盖长片。"
+  ]
+}

@@ -1,5 +1,5 @@
 {
-  "$comment": "外部经验结构化候选清单（R5）。调研中学到、对长期体验或架构有价值但本次未接入的做法必须登记在此（只留在报告正文等于没学）。证据等级（evidence_tier）从强到弱固定五档：measured-product（有数据的作品）> open-source-code（开源代码）> official-spec（官方规则/规范）> tutorial（教程）> opinion（观点）。每条含：{ id, practice, evidence_tier, source, how_to_trial, target_area, added_on, status: 'candidate'|'adopted'|'rejected' }。",
+  "$comment": "外部经验结构化候选清单（R5）。调研中学到、对长期体验或架构有价值但本次未接入的做法必须登记在此（只留在报告正文等于没学）。证据等级（evidence_tier）从强到弱固定五档：measured-product（真作品）> open-source-code（开源代码）> official-spec（官方规则/规范）> tutorial（教程）> opinion（观点）。每条含：{ id, practice, evidence_tier, source, how_to_trial, target_area, added_on, status: 'candidate'|'adopted'|'rejected' }。",
   "schema_version": 1,
   "candidates": [
     {
@@ -71,6 +71,86 @@
       "target_area": "scripts/lib/datedDebts.mjs + scripts/nightly-walk-summary.mjs + scripts/merge-preflight.mjs + scripts/daily-radar-session.mjs + scripts/pre-push-contracts.mjs",
       "added_on": "2026-12-16",
       "status": "adopted"
+    },
+    {
+      "id": "agent-ball-snap-to-edge",
+      "practice": "收起态 Nomi 球松手后吸到最近的窗口边（iPhone AssistiveTouch 的做法），而不是停在任意位置：球永远贴边，盖住画布内容的面积最小，可放区计算只剩一条边轨。P0-U1 按产品负责人要求做自由拖 + 吸离障碍物，本条未采纳。",
+      "evidence_tier": "official-spec",
+      "source": "https://support.apple.com/en-us/111794（2026-12-20 读：可拖到屏幕任一边并停在那儿）",
+      "how_to_trial": "P0-U1b 合入后两周，用走查在 1100×720 与 700×720 各放 20 个真实项目画布，统计球（自由位）盖住节点的帧占比；>10% 时出吸边样张交协调比较。",
+      "target_area": "src/ui/app-shell/shell/ShellAgentHost.tsx + src/workbench/generation/workspaceBottomDocks.ts",
+      "added_on": "2026-12-20",
+      "status": "candidate"
+    },
+    {
+      "id": "prompt-enhance-guided-questions",
+      "practice": "帮写前先问 2–3 个引导问题（主体 / 镜头 / 情绪），再给出推荐提示词，用户改过再用。#2081 设计卡第 11 条学到；本轮帮写只做「一句话 + 留空直接帮写」，未接入。",
+      "evidence_tier": "official-spec",
+      "source": "某 AI 建站产品帮助中心 chat tools 页（官方帮助文档，2026-12-20 读；网址含产品名，记在协作笔记来源索引 S11，未入仓）",
+      "how_to_trial": "S2 帮写合入后，在画布视频节点结果条加一个「先问我几个问题」入口；对 T1 同一句想法各跑 5 次，比较接受比例（接受 ÷ 出结果）和接受后 5 分钟内整段撤回的比例，两项都更好才采纳。",
+      "target_area": "src/workbench/assets/（帮写会话 prompt.rewrite-session）",
+      "added_on": "2026-12-20",
+      "status": "candidate"
+    },
+    {
+      "id": "suggestion-metered-autopause",
+      "practice": "边打边自动发的模型建议请求，在计费网络下停发，并提供「暂停 N 分钟」开关。Nomi 当前不发任何自动请求（只按 / 唤起本地联想、点了才帮写），本条只在以后重新考虑模型灰字补全时适用。",
+      "evidence_tier": "official-spec",
+      "source": "https://code.visualstudio.com/docs/editing/ai-powered-suggestions（2026-12-20 读，#2081 设计卡第 9 条）",
+      "how_to_trial": "只在立项做模型补全时评估：打字 60 秒数文本任务调用次数；开启计费网络保护后应为 0，暂停开关生效期间应为 0。",
+      "target_area": "src/workbench/assets/（浮层内核 prompt.suggestion-menu）",
+      "added_on": "2026-12-20",
+      "status": "candidate"
+    },
+    {
+      "id": "composer-bar-css-container-queries",
+      "practice": "H1 #3 已试验纯 CSS Container Queries（@container）。同宽底栏因模型名长度不同，需要放回不同控件，宽度断点无法等价替代 composerBarYield。保留 #2099 为唯一规则，除非放宽按优先级逐件放回和尽量保持单行的要求，否则不再重试。",
+      "evidence_tier": "measured-product",
+      "source": "https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7881958328",
+      "how_to_trial": "已在 7503b28d8 上用 Chromium 148 对比原生 CSS 与 #2099，覆盖 4 个宿主、中英文及 320/400/598/640px，48 组中 20 组行数不一致。另测 GPT Image 2.6 Flare 在 597/598/599px 下的 24 组，全部出现不必要折行。",
+      "target_area": "src/workbench/generationCanvas/nodes/composerBarYield.ts",
+      "added_on": "2026-12-20",
+      "status": "rejected"
+    },
+    {
+      "id": "edit-speech-by-transcript",
+      "practice": "口播按文字稿剪：在文字稿里删掉几句字，片子就删掉对应的几段并合拢，切点由工具从听写结果换算。Nomi 的 Agent 现在要自己把句子换成起止帧，再切开、再删。",
+      "evidence_tier": "open-source-code",
+      "source": "https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L784",
+      "how_to_trial": "先看 evals/agent-editing 里「口播整片」那题的真模型成绩（题目由评测线补）。失败多数错在切点和句子对不上，才往下试：让 edit_timeline 的 remove 多收素材里的起止帧，照抄 look_at_media 返回的 sourceStartFrame / sourceEndFrame。同一题两种写法各跑 3 遍，比写对的次数，和切口离句子边界差几帧。写对的更多才采纳，旧写法删掉。见 docs/plan/2026-12-22-agent-edit-verbs.md §1.4。",
+      "target_area": "electron/shared/agentCapabilities/（edit_timeline 的 remove）",
+      "added_on": "2026-12-23",
+      "status": "candidate"
+    },
+    {
+      "id": "cut-on-music-beats",
+      "practice": "按音乐找切点：在本机听出配乐的重拍，把重拍的位置交给 Agent，让镜头切换落在重拍上。",
+      "evidence_tier": "open-source-code",
+      "source": "https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L836",
+      "how_to_trial": "现在没有评测题需要，先不做。出现「卡点」的题或创作者提出来时再开：先给 evals/agent-editing 加一道「按这首音乐卡点剪」，用现成的开源节拍检测库在 3 首真配乐上量，和人工标的重拍比差几帧；差在 2 帧以内的占多数，再让 look_at_media 返回重拍的帧号，看那道题过不过。见 docs/plan/2026-12-22-agent-edit-verbs.md §1.4。",
+      "target_area": "electron/video/ + electron/shared/agentCapabilities/（look_at_media）",
+      "added_on": "2026-12-23",
+      "status": "candidate"
+    },
+    {
+      "id": "fewer-than-20-tools-per-turn-start",
+      "practice": "一轮开始时给模型的工具少于 20 个，不常用的等用到再加载。官方写明这只是软建议，要自己量不同数量下的表现。Nomi 应用内 Agent 现在 33 个，剪辑动作那张设计卡做完是 31 个。",
+      "evidence_tier": "official-spec",
+      "source": "https://developers.openai.com/api/docs/guides/function-calling（2026-12-23 读）",
+      "how_to_trial": "等 evals/agent-editing 能用真实配置跑真模型以后比一次：同一批题、同样的模型，31 个全给，和只给常用的不到 20 个、其余用到再加载，各跑 3 遍。比写对率、第一次就选对工具的比例、每题用掉的 token。写对率不低于现在、token 更少，才采纳。见 docs/plan/2026-12-22-agent-edit-verbs.md §1.4。",
+      "target_area": "electron/agentLane/ + electron/shared/agentCapabilities/verbs/",
+      "added_on": "2026-12-23",
+      "status": "candidate"
+    },
+    {
+      "id": "tool-examples-off-for-reasoning-models",
+      "practice": "给会推理的模型写工具说明时，先不加例子：官方提醒加了例子可能反而更差。Nomi 每个工具的说明现在都带例子。",
+      "evidence_tier": "official-spec",
+      "source": "https://developers.openai.com/api/docs/guides/function-calling（2026-12-23 读）",
+      "how_to_trial": "等 evals/agent-editing 能用真实配置跑真模型以后比一次：verbs/ 里各工具的 examples 全去掉，和现在这样，同一批题各跑 3 遍，比写对率和参数被拒的次数。去掉以后不更差，就删掉例子，省下的 token 用 pnpm run check:model-schema 量。见 docs/plan/2026-12-22-agent-edit-verbs.md §1.4。",
+      "target_area": "electron/shared/agentCapabilities/verbs/",
+      "added_on": "2026-12-23",
+      "status": "candidate"
     }
   ]
 }

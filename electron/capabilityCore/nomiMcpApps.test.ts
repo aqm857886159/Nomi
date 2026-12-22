@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { desktopT } from '../desktopStrings'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
 import {
   NOMI_LIVE_DRAFT_UI_URI,
@@ -25,8 +26,9 @@ class AppsHarness {
   private queue: RpcMessage[] = []
   private waiters: Array<(msg: RpcMessage) => void> = []
 
-  constructor() {
+  constructor(locale: 'zh-CN' | 'en' = 'zh-CN') {
     const transport: McpTransport = {
+      getLocale: () => locale,
       send: (message) => {
         const msg = message as RpcMessage
         const waiter = this.waiters.shift()
@@ -100,24 +102,21 @@ describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
     const tools = (res.result as { tools: Array<{ name: string; annotations?: { readOnlyHint?: boolean } }> }).tools
     const readOnly = tools.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name).sort()
     // 面收敛：读侧全部并入 nomi_read（整体只读）；nomi_operation_preview 编译预演无状态写，也只读。
-    // 并线 main 后 + 3 个 M2 只读语义编辑工具（export_job / media_query / timeline_read）。sorted。
-    // 阶段 5a：注解从契约 effect/effectClass 全量派生，document_read / layout_read 补齐（手写名单漏的）。
     expect(readOnly).toEqual([
       'nomi_document_read',
       'nomi_export_job',
       'nomi_media_query',
       'nomi_operation_preview',
       'nomi_read',
-      'nomi_timeline_read',
       'nomi_transcript_read',
     ])
     const local = new Set(['nomi_session_open', 'nomi_project_create', 'nomi_document_edit', 'nomi_canvas_edit',
-      'nomi_timeline_edit', 'nomi_operation_plan', 'nomi_asset_import', 'nomi_model_setup', 'nomi_artifact_review', 'nomi_run_start'])
+      'nomi_timeline_edit', 'nomi_operation_plan', 'nomi_asset_import', 'nomi_model_setup', 'nomi_artifact_review', 'nomi_run_start', 'nomi_run_control', 'nomi_operation_control'])
     expect(tools.map(t => t.name)).toEqual(expect.arrayContaining([...local]))
     for (const tool of tools) {
-      expect(tool.annotations, tool.name).toEqual(readOnly.includes(tool.name) ? { readOnlyHint: true }
-        : local.has(tool.name) ? { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
-          : { destructiveHint: true })
+      expect(tool.annotations, tool.name).toEqual(readOnly.includes(tool.name) ? { readOnlyHint: true, idempotentHint: true }
+        : local.has(tool.name) ? { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: false }
+          : { destructiveHint: true, idempotentHint: false })
     }
     expect(tools.some((tool) => tool.name === 'nomi_generate')).toBe(false)
   })
@@ -133,6 +132,32 @@ describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
     expect(ui?.mimeType).toBe('text/html;profile=mcp-app')
   })
 
+  it('serves English metadata, controls, statuses and confirmation guidance together', async () => {
+    h = new AppsHarness('en')
+    const listed = await h.call(1, 'resources/list')
+    expect(listed.result).toMatchObject({ resources: [{
+      uri: NOMI_LIVE_DRAFT_UI_URI, mimeType: MCP_APP_MIME_TYPE,
+      name: desktopT('mcpWidget.resource.name', {}, 'en'),
+      description: desktopT('mcpWidget.resource.description', {}, 'en'),
+    }] })
+    const read = await h.call(2, 'resources/read', { uri: NOMI_LIVE_DRAFT_UI_URI })
+    const html = (read.result as { contents: Array<{ text: string }> }).contents[0].text
+    for (const label of [
+      '<html lang="en">',
+      `<title>${desktopT('mcpWidget.title', {}, 'en')}</title>`,
+      `>${desktopT('mcpWidget.openInNomi', {}, 'en')}<`,
+      desktopT('mcpWidget.status.running', {}, 'en'),
+      desktopT('mcpWidget.shotStatus.queued', {}, 'en'),
+      desktopT('mcpWidget.approve', {}, 'en'),
+      desktopT('mcpWidget.batch', {}, 'en'),
+      desktopT('mcpWidget.gateHint.contract', {}, 'en'),
+      desktopT('mcpWidget.submitted', {}, 'en'),
+    ]) {
+      expect(html.includes(label), label).toBe(true)
+    }
+    expect(html).not.toMatch(/\p{Script=Han}/u)
+  })
+
   it('resources/read ui:// → 回自包含 widget HTML（含握手 + Nomi 标识）', async () => {
     h = new AppsHarness()
     await h.initUi()
@@ -145,7 +170,7 @@ describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
     expect(contents[0].text).toContain('ui/initialize') // 视图↔宿主握手
     expect(contents[0].text).toContain('window.openai') // ChatGPT 桥（双桥并存）
     expect(contents[0].text).toContain('openai:set_globals') // ChatGPT 数据更新事件
-    expect(contents[0].text).toContain('Nomi 活生成')
+    expect(contents[0].text).toContain(desktopT('mcpWidget.title', {}, 'zh-CN'))
   })
 
 })
@@ -166,6 +191,20 @@ describe('safePreviewUrl 接受签名 asset 预览（交付④ · 形状与 prod
 })
 
 describe('buildNomiRunFromProjection（纯函数）', () => {
+  it('localizes fallback titles, messages, artifacts and recovery while preserving supplied content', () => {
+    const project = (result: unknown) => buildNomiRunFromProjection({ result, locale: 'en' })
+    expect(project({})).toMatchObject({
+      title: `Nomi · ${desktopT('mcpWidget.productionRun', {}, 'en')}`,
+      message: desktopT('mcpWidget.noStatus', {}, 'en'),
+    })
+    expect(project({ status: 'draft', artifacts: [{ preview: { url: 'nomi-local://asset/p/a.png' } }] })).toMatchObject({
+      message: desktopT('mcpWidget.resultReady', {}, 'en'),
+      shots: [{ title: desktopT('mcpWidget.artifactFallback', { index: 1 }, 'en') }],
+    })
+    expect(project({ jobs: [{ status: 'cancel_requested' }] }).message).toContain('Nomi stopped waiting')
+    expect(project({ events: [{ message: '原文' }] }).message).toBe('原文')
+  })
+
   it('只把安全 nomi-local 预览和 Nomi 深链带入 widget', () => {
     const run = buildNomiRunFromProjection({
       projectId: 'project-1',
@@ -187,7 +226,7 @@ describe('buildNomiRunFromProjection（纯函数）', () => {
   it('production widget consumes the canonical nomiRun frame and exposes one exact Nomi action', () => {
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('sc.nomiRun')
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('structuredContent.nomiRun')
-    expect(NOMI_LIVE_DRAFT_WIDGET_HTML.match(/>在 Nomi 打开</g)).toHaveLength(1)
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML.match(new RegExp(`>${desktopT('mcpWidget.openInNomi', {}, 'zh-CN')}<`, 'g'))).toHaveLength(1)
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).not.toContain('>在 Nomi 中打开<')
   })
 
@@ -276,9 +315,9 @@ describe('buildNomiRunFromProjection · B6 gate 卡映射', () => {
   it('widget HTML 含 gate 容器与卡内决议通道（nomi_decide_gate via tools/call），钱门只读提示在', () => {
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('id="gate"')
     expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('nomi_run_gate')
-    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('批准并继续')
-    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('满意，继续批量')
-    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain('金额不做卡内一键批')
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain(desktopT('mcpWidget.approve', {}, 'zh-CN'))
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain(desktopT('mcpWidget.batch', {}, 'zh-CN'))
+    expect(NOMI_LIVE_DRAFT_WIDGET_HTML).toContain(desktopT('mcpWidget.gateHint.contract', {}, 'zh-CN'))
   })
 })
 

@@ -28,21 +28,29 @@ describe("timeline.write capability contract", () => {
     expect(timelineWriteInputForAlias("apply_edit_plan", apply)).toEqual({ operation: "apply_edit_plan", ...apply });
     expect(
       timelineWriteInputForAlias("undo_timeline_edit", {
-        undoToken: "timeline-undo:v1:receipt-a",
+        changeId: "timeline:v1:receipt-a",
         expectedRevision: "cafebabe",
       }),
     ).toEqual({
       operation: "undo_timeline_edit",
-      changeId: "timeline-undo:v1:receipt-a",
+      changeId: "timeline:v1:receipt-a",
       expectedRevision: "cafebabe",
     });
     expect(
       timelineWritePiInputSchemaForAlias("undo_timeline_edit")?.safeParse({
-        undoToken: "timeline-undo:v1:receipt-a",
+        changeId: "timeline:v1:receipt-a",
         expectedRevision: "cafebabe",
         actionHash: "forged",
       }).success,
     ).toBe(false);
+  });
+
+  it("rejects old undo keys even alongside a valid receipt", () => {
+    for (const fields of [{}, { changeId: "timeline:v1:r" }]) {
+      expect(() => timelineWriteInputForAlias("undo_timeline_edit", {
+        ...fields, undoToken: "obsolete", expectedRevision: "rev",
+      })).toThrow();
+    }
   });
 
   it("exposes only strict scalar write receipts for the matching operation", () => {
@@ -52,7 +60,7 @@ describe("timeline.write capability contract", () => {
       revision: "cafebabe",
       applied: true,
       replayed: false,
-      undoToken: "timeline-undo:v1:receipt-a",
+      changeId: "timeline:v1:receipt-a",
     };
     expect(projectTimelineWriteResult(result, "apply_edit_plan")).toEqual(result);
     expect(timelineWriteResultSchema.safeParse({ ...result, timeline: { url: "file:///private.mp4" } }).success)

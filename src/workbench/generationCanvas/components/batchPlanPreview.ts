@@ -1,29 +1,39 @@
 import { generationNodeLedger, spendCostKind, spendCostKindForNodes } from '../spend/spendConfirm'
 import { classifyGenerationError } from '../../observability/classifyError'
-import { generationFailureActions } from '../../observability/generationFailureActions'
-import { offersPaidRerun } from '../../../../electron/shared/generationFailureCopy'
 import { declareStoreLifetime } from '../../project/storeLifetime'
 // 批量执行计划预览态(harness S2b,样张方案 A:画布原位确认)。
 // 语义铁律:进入预览 ≠ 开始生成——确认前零 vendor 调用零扣费;取消即散,画布零变化。
 import { create } from 'zustand'
 import { reportCanvasFeedback } from './canvasFeedback'
-import { notify, revealNotificationTarget } from '../../../ui/notificationPolicy'
-import { isProjectExecutionContextCurrent, isProjectOpen, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
+import { batchPlacement, notifyBatchResult, type BatchPlacement } from './batchPlacement'
+import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { captureApprovedGenerationInputs, type RunGraph, type RunProjectTarget } from '../runner/runProjectDelivery'
 import { type GenerationConfirmationGuards } from '../runner/generationRunController'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
-import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, withGenerationEtaStats } from '../spend/spendConfirm'
+import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, planRowTicked, withGenerationEtaStats } from '../spend/spendConfirm'
 import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots, type CanvasConsentShot } from '../../api/taskApi'
 import { selectedModelKey, selectedVendor } from '../runner/catalogTaskResolve'
 import { createRunId } from '../store/canvasIds'
 import { narrowGenerationScope, type GenerationScopePlan } from '../../../../electron/shared/agentCapabilities/generationShotScope'
-import { planCanvasGenerationScope, scopeFactsOf, type ScopeGraph } from '../runner/generationScopeFacts'
+import { scopeFactsOf, type ScopeGraph } from '../runner/generationScopeFacts'
 import type { GenerationRunOutcome } from '../runner/generationRunOutcome'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import i18n from '../../../i18n'
 import { normalizeCanvasBatchConcurrency } from './canvasProductionScope'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { PlanRow } from '../../shared/PlanRows'
+import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
+
+export type BatchPlanOptions = GenerationConfirmationGuards & {
+  filterBeforeEnqueue?: (nodeIds: string[]) => string[]
+  concurrency?: number
+  onConsented?: (runIds: string[]) => void
+  /** A storyboard batch already showed its checklist before materialization. */
+  skipSpendConfirmation?: boolean
+  deferredMaterialization?: DeferredStoryboardPlan
+  /** 一张付费确认里按项勾选。 */
+  itemized?: ItemizedBatch
+}
 
 /** 逐项勾选的批量：候选行（id = 节点 id）。默认勾哪些、哪些锁住由调用方在行里写好；确认后按用户勾的重建执行计划。 */
 export type ItemizedBatch = { rows: readonly PlanRow[] }
@@ -32,6 +42,8 @@ export const BATCH_RUN_TOAST_ID = 'canvas-batch-run'
 
 export type DeferredStoryboardPlan = {
   draftNodes: readonly GenerationCanvasNode[]
+  /** 草稿要问的价：草稿接在哪张图上只有造草稿的一方知道（分镜那边按草稿的边连好再经 `priceCandidateOf` 问）。 */
+  price: readonly PriceCandidate[]
   materialize: () => Promise<GenerationScopePlan>
 }
 
@@ -54,7 +66,7 @@ export const useBatchPlanPreviewStore = create<BatchPlanPreviewState>()((set, ge
     const projectId = withProjectAction((project) => project.binding.projectId) ?? ''
     set({ running: true })
     try {
-      await confirmAndRunPlan(plan, { initiator: 'user' })
+      await confirmAndRunPlan(plan, { initiator: 'user', placement: batchPlacement({ kind: 'selection', nodeIds: plan.members }) })
       set({ plan: null })
     } catch (error: unknown) {
       reportCanvasFeedback(
@@ -117,7 +129,7 @@ async function consentMediaNodes(ids: readonly string[], projectId: string): Pro
  */
 export async function confirmAndRunPlan(
   plan: GenerationScopePlan,
-  options: { filterBeforeEnqueue?: (nodeIds: string[]) => string[]; concurrency?: number; onConsented?: (runIds: string[]) => void; /** A storyboard batch already showed its checklist before materialization. */ skipSpendConfirmation?: boolean; deferredMaterialization?: DeferredStoryboardPlan; /** 同一张付费确认里按项勾选（画布组框与列表分区头「生成全部」）。 */ itemized?: ItemizedBatch } & GenerationConfirmationGuards,
+  options: BatchPlanOptions & { placement: BatchPlacement },
 ): Promise<GenerationRunOutcome> {
   // 点「生成」即动作起点：签发此刻打开的项目。提交前换了项目 = 取消（没花钱）；提交后整批归原项目。
   const project = withProjectAction((issued) => issued)
@@ -138,12 +150,12 @@ export async function confirmAndRunPlan(
   // 逐项勾选时候选 = 行里没锁的全部（含默认没勾的）：托管披露、出价前的输入快照都按这个超集算，勾什么由用户在卡上定。
   const selectableIds = itemized ? itemized.rows.filter((row) => !row.disabled && row.id).map((row) => row.id!) : []
   let toggled = false
-  const checkedIds = new Set(itemized ? itemized.rows.filter((row) => row.checked && !row.disabled && row.id).map((row) => row.id!) : [])
+  const checkedIds = new Set(itemized ? itemized.rows.filter((row) => planRowTicked(row) && row.id).map((row) => row.id!) : [])
   let ids = deferred ? deferred.draftNodes.map((node) => node.id) : itemized ? selectableIds : executionPlan.waves.flat()
   if (ids.length === 0) {
     if (skippedBeforeStart) reportOpenRunSkips(project.binding.projectId, skippedBeforeStart)
     // 无可跑 → 复用人话 toast 报「为什么不能跑」。零节点也就没有素材要上传。
-    if (executionPlan.blocked.length) await runPlanWithToasts(executionPlan, { project })
+    if (executionPlan.blocked.length) reportBlockedPlan(executionPlan, project.binding.projectId)
     return 'nothing-to-run'
   }
   let assertApprovedInputs = deferred ? undefined : captureApprovedGenerationInputs(ids)
@@ -162,6 +174,8 @@ export async function confirmAndRunPlan(
         waveSizes: executionPlan.waves.map((wave) => wave.length),
       })),
       confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
+      // 卡上的预估问的是这批每一个要发的节点（逐项时含默认没勾的，卡上按勾选过滤），和发送键 / 批量条同一个问价入口。
+      price: deferred ? deferred.price : draftNodes.map((node) => priceCandidateOf(node, useGenerationCanvasStore.getState())),
       ...(itemized ? {
         message: '',
         planRows: itemized.rows,
@@ -186,7 +200,7 @@ export async function confirmAndRunPlan(
     }
     ids = executionPlan.waves.flat()
     if (ids.length === 0) {
-      await runPlanWithToasts(executionPlan, { project })
+      reportBlockedPlan(executionPlan, project.binding.projectId)
       return 'nothing-to-run'
     }
   }
@@ -220,7 +234,7 @@ export async function confirmAndRunPlan(
   if (!ids.length) return 'nothing-to-run'
   options.onConsented?.(consented.runIds.filter((_, index) => ids.includes(consentNodeIds[index])))
   await runPlanWithToasts(executionPlan, {
-    project, skippedOpenRuns: skippedBeforeStart,
+    project, placement: options.placement, skippedOpenRuns: skippedBeforeStart,
     assertAuthorCurrent: options.assertAuthorCurrent,
     assertApprovedInputs,
     canvasRunRecordIds,
@@ -229,29 +243,30 @@ export async function confirmAndRunPlan(
   return 'started'
 }
 
+// Admission can fail before there is a batch to settle. Explain the blocker at the point of action.
+function reportBlockedPlan(plan: GenerationScopePlan, projectId: string) {
+  const notice = describeBlockedNotice(plan)
+  reportCanvasFeedback(
+    notice
+      ? i18n.t('generationCommon.batchPlan.unavailable', { notice })
+      : i18n.t('generationCommon.batchPlan.noRunnableNodes'),
+    'error',
+    { projectId, identity: `batch-plan:${plan.blocked.map((item) => item.nodeId).sort().join(':')}`, reason: 'unavailable', nodeIds: plan.blocked.map((item) => item.nodeId) },
+  )
+}
+
 /** 按计划真实生成 + 可行动的失败反馈。「全部生成」与 S6b agent 受理路径共用(单一执行口)。
  * canvasRunRecordIds：卡上点了确认后主进程为要花钱的节点开好的出价（节点 → 运行记录号），每个节点交的时候认它。 */
 export async function runPlanWithToasts(
   plan: GenerationScopePlan,
-  options: { skippedOpenRuns?: number; assertAuthorCurrent?: (graph: RunGraph, executingNodeId: string) => Promise<void>; assertApprovedInputs?: (graph: RunGraph, executingNodeId: string) => void; canvasRunRecordIds?: ReadonlyMap<string, string>; concurrency?: number; project: ProjectExecutionContext },
+  options: { placement: BatchPlacement; skippedOpenRuns?: number; assertAuthorCurrent?: (graph: RunGraph, executingNodeId: string) => Promise<void>; assertApprovedInputs?: (graph: RunGraph, executingNodeId: string) => void; canvasRunRecordIds?: ReadonlyMap<string, string>; concurrency?: number; project: ProjectExecutionContext },
 ): Promise<void> {
   // 运行属于发起它的项目：身份（target）在这里定死，之后用户切项目也照样落回原项目。
   const target: RunProjectTarget = options.project.binding
   const projectId = target.projectId
   const waves = plan.waves
-  const runnable = waves.flat().length
+  if (!waves.some(wave => wave.length)) return
   const notice = describeBlockedNotice(plan)
-  if (runnable === 0) {
-    // 全被拦：别静默，说清原因
-    reportCanvasFeedback(
-      notice
-        ? i18n.t('generationCommon.batchPlan.unavailable', { notice })
-        : i18n.t('generationCommon.batchPlan.noRunnableNodes'),
-      'error',
-      { projectId, identity: `batch-plan:${plan.blocked.map((item) => item.nodeId).sort().join(':')}`, reason: 'unavailable', nodeIds: plan.blocked.map((item) => item.nodeId) },
-    )
-    return
-  }
   // Progress is already projected by nodes and the task center. Each paid run owns
   // its recovery action; unrelated batches must not overwrite one global slot.
   const consentKey = options.canvasRunRecordIds?.size ? [...options.canvasRunRecordIds.values()].sort()[0] : undefined
@@ -267,64 +282,25 @@ export async function runPlanWithToasts(
     const okCount = result.successes.length
     const failures = result.failures.filter(failure => classifyGenerationError(failure.error.message).kind !== 'local-refusal')
     const skippedCount = (options.skippedOpenRuns ?? 0) + (result.skipped?.length ?? 0) + result.failures.length - failures.length
-    if (skippedCount) reportOpenRunSkips(projectId, skippedCount)
     const failCount = failures.length
-    // 完成汇总：把「还有谁没跑、为什么」(notice) 并进同一条，不再跑完补弹第二条（消除连环弹，弹窗审计）。
     const tail = notice ? i18n.t('generationCommon.batchPlan.blockedTail', { notice }) : ''
-    if (failCount === 0) {
-      if (notice) notify({
-        identity: notificationId,
-        reason: 'blocked-nodes',
-        level: 'background',
-        message: i18n.t('generationCommon.batchPlan.completed', { count: okCount, tail }),
-        type: 'warning',
-        actionLabel: i18n.t('taskCenter.title'),
-        onAction: () => { void revealNotificationTarget({ projectId, taskCenter: true }) },
-      })
-    } else {
-      // 失败汇总挂「重试失败的 N 个」一键动作（样张拍板 2026-07-29）：只对失败节点重建依赖波次
-      // → 重新轻确认（新的一张卡、新开的出价，不绕付费闸）→ 并发重跑；成功的不重付。上游仍缺果的会再次被
-      // 人话拦下（describeBlockedNotice），不静默。ttl 放宽到 12s 给动作留点击窗口。
-      // 能不能一键重跑只读共享失败判定：结果不明（可能已扣钱）的那几张不在「重试」里，它们各自的节点上有「再发一次」那张卡。
-      // 正文仍数全部失败；一张能直接重试的都没有时，动作换成去任务中心看。
-      const failureIds = failures.filter((failure) => offersPaidRerun(generationFailureActions(failure.error.message))).map((failure) => failure.nodeId)
-      const message =
-        okCount === 0
-          ? i18n.t('generationCommon.batchPlan.failed', { count: failCount, tail })
-          : i18n.t('generationCommon.batchPlan.partiallyCompleted', { successes: okCount, failures: failCount, tail })
-      notify({
-        identity: notificationId,
-        reason: 'generation-failed',
-        level: 'background',
-        message,
-        type: okCount === 0 ? 'error' : 'warning',
-        ...(failureIds.length === 0 ? {
-          actionLabel: i18n.t('taskCenter.title'),
-          onAction: () => { void revealNotificationTarget({ projectId, taskCenter: true }) },
-        } : {
-          actionLabel: i18n.t('generationCommon.batchPlan.retryFailed', { count: failureIds.length }),
-          onAction: async () => {
-            if (!isProjectOpen(projectId) && !(await revealNotificationTarget({ projectId, workspaceMode: 'generation' }))) return
-            if (!isProjectOpen(projectId)) return
-            void confirmAndRunPlan(
-              planCanvasGenerationScope('retry-failed', failureIds, useGenerationCanvasStore.getState()),
-              // 通知里的「重试失败的」是人按的这一下，不继承原批次的发起方。
-              { concurrency: options.concurrency, initiator: 'user' },
-            )
-          },
-        }),
-      })
-    }
-    // 用户点「生成全部」只花生成的钱：跑完不再自动调文本模型审片（2026-09-26 用户拍板，TODO T-QA-36）。
-    // 审片仍是 Agent 做片流程里写明的一步（capabilityApplyHandler.verifyShotsForProduction）；
-    // 这里要自动审片，得等设置开关做出来（下一版），开关归 shotVerifyStore。
+    const summary = failCount
+      ? okCount
+        ? i18n.t('generationCommon.batchPlan.partiallyCompleted', { successes: okCount, failures: failCount, tail })
+        : i18n.t('generationCommon.batchPlan.failed', { count: failCount, tail })
+      : okCount || notice ? i18n.t('generationCommon.batchPlan.completed', { count: okCount, tail }) : ''
+    const skipped = skippedCount ? i18n.t('generationCommon.batchPlan.openRunsSkipped', { count: skippedCount }) : ''
+    const message = [summary, skipped].filter(Boolean).join(' ')
+    if (message) notifyBatchResult(options.placement, {
+      identity: notificationId,
+      reason: failCount ? 'generation-failed' : skippedCount ? 'generation-skipped' : notice ? 'blocked-nodes' : 'generation-completed',
+      type: failCount ? (okCount ? 'warning' : 'error') : skippedCount ? 'info' : notice ? 'warning' : 'success',
+      message,
+    })
   } catch (error: unknown) {
-    notify({
+    notifyBatchResult(options.placement, {
       identity: notificationId,
       reason: 'runner-failed',
-      level: 'background',
-      actionLabel: i18n.t('taskCenter.title'),
-      onAction: () => { void revealNotificationTarget({ projectId, taskCenter: true }) },
       message: error instanceof Error && error.message ? error.message : i18n.t('generationCommon.batchPlan.exception'),
       type: 'error',
     })

@@ -83,8 +83,8 @@ describe('付费卡投影 · 等人决定', () => {
     expect(card.slot.price?.perItemLabel).toBe('agentPanelV4.spendParamsPerItem')
     // 每镜那一格就是发送键那一格：点数带硬币（unit=credits），不再印成「¥0.70」（旧卡把目录点数当人民币印，单位错）。
     expect(card.slot.price?.perItem).toEqual([
-      { label: '镜 01 · Seedance 2.0 Fast · 16:9 · 4s', amount: '0.7', unit: 'credits' },
-      { label: '镜 02 · Seedance 2.0 Fast · 9:16 · 5s', amount: '0.88', unit: 'credits' },
+      { label: '镜 01 · Seedance 2.0 Fast · 16:9 · 4s', amount: '≈0.7', unit: 'credits' },
+      { label: '镜 02 · Seedance 2.0 Fast · 9:16 · 5s', amount: '≈0.88', unit: 'credits' },
     ])
     expect(card.summary).toBe('agentPanelV4.spendCard.summaryPickedModel(model=Seedance 2.0 Fast,picked=agentPanelV4.spendParamsModelPicked) · 480p')
     expect(card.summary, '不拆成「×2 · ×1」').not.toMatch(/×\d/)
@@ -92,7 +92,11 @@ describe('付费卡投影 · 等人决定', () => {
   })
 
   it('有一镜算不出价：页脚与逐镜折叠整行不印，绝不写 0（3.5）', () => {
-    for (const price of [null, { kind: 'unknown', reason: 'token', asOf: '2026-12-14' } as const]) {
+    for (const price of [
+      null,
+      { kind: 'unknown', reason: 'token', asOf: '2026-12-14' },
+      { kind: 'rough', mediaKind: 'image', origin: 'snapshot', source: 'test', sourceReason: 'token', basis: 'official-token', asOf: '2026-12-14', unit: 'credits', credits: 50 },
+    ] as const) {
       const card = project([shot(1), shot(2)], [facts(1), facts(2, { price })])
       expect(card.slot.price).toBeUndefined()
       expect(JSON.stringify(card)).not.toMatch(/¥0(?!\.\d*[1-9])/)

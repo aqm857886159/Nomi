@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 784,
-  "archetypes": 109,
+  "samples": 822,
+  "archetypes": 112,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -15,7 +15,7 @@
    "run": 0,
    "emptyValue": 0
   },
-  "pathsDiffer": 127
+  "pathsDiffer": 143
  },
  "pathDifferences": [
   {
@@ -455,6 +455,102 @@
    "kind": "one-refused",
    "canvasStatus": "sent",
    "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->generate",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->separate",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|generate->dubbing",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|generate->separate",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|separate->dubbing",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|separate->generate",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:apimart_provider_error"
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|edit->extend",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:mode_input_missing"
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|extend->edit",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:mode_input_missing"
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|first->edit",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:mode_input_missing"
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|first->extend",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:mode_input_missing"
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|firstlast->edit",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:mode_input_missing"
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|firstlast->extend",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:mode_input_missing"
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|omni->edit",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:mode_input_missing"
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|omni->extend",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:mode_input_missing"
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|t2v->edit",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:mode_input_missing"
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|t2v->extend",
+   "kind": "one-refused",
+   "canvasStatus": "sent",
+   "runStatus": "refused:mode_input_missing"
   },
   {
    "id": "seedance-2.5-apimart-sample|apimart|doubao-seedance-2.5-sample|edit->extend",
@@ -1084,6 +1180,8 @@
   "kling-v4-flash|apimart|kling-v4-flash|t2v->extend",
   "kling-v4-flash|apimart|kling-v4-flash|t2v->i2v",
   "kling-v4-flash|apimart|kling-v4-flash|t2v->ref",
+  "kling-v4.5-preview|apimart|kling-v4.5-preview|i2v->t2v",
+  "kling-v4.5-preview|apimart|kling-v4.5-preview|t2v->i2v",
   "kling-v4|apimart|kling-v4|i2v->t2v",
   "kling-v4|apimart|kling-v4|t2v->i2v",
   "magi-2|apimart|magi-2|i2v->ref",
@@ -1210,6 +1308,42 @@
   "runway-muse-image|runway|muse_image|t2i->i2i",
   "runway-seed-audio|runway|seed_audio|sfx->speech",
   "runway-seed-audio|runway|seed_audio|speech->sfx",
+  "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->generate",
+  "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->separate",
+  "seed-audio-1.5|apimart|seed-audio-1.5|generate->dubbing",
+  "seed-audio-1.5|apimart|seed-audio-1.5|generate->separate",
+  "seed-audio-1.5|apimart|seed-audio-1.5|separate->dubbing",
+  "seed-audio-1.5|apimart|seed-audio-1.5|separate->generate",
+  "seedance-2-6-apimart|apimart|seedance-2-6|edit->extend",
+  "seedance-2-6-apimart|apimart|seedance-2-6|edit->first",
+  "seedance-2-6-apimart|apimart|seedance-2-6|edit->firstlast",
+  "seedance-2-6-apimart|apimart|seedance-2-6|edit->omni",
+  "seedance-2-6-apimart|apimart|seedance-2-6|edit->t2v",
+  "seedance-2-6-apimart|apimart|seedance-2-6|extend->edit",
+  "seedance-2-6-apimart|apimart|seedance-2-6|extend->first",
+  "seedance-2-6-apimart|apimart|seedance-2-6|extend->firstlast",
+  "seedance-2-6-apimart|apimart|seedance-2-6|extend->omni",
+  "seedance-2-6-apimart|apimart|seedance-2-6|extend->t2v",
+  "seedance-2-6-apimart|apimart|seedance-2-6|first->edit",
+  "seedance-2-6-apimart|apimart|seedance-2-6|first->extend",
+  "seedance-2-6-apimart|apimart|seedance-2-6|first->firstlast",
+  "seedance-2-6-apimart|apimart|seedance-2-6|first->omni",
+  "seedance-2-6-apimart|apimart|seedance-2-6|first->t2v",
+  "seedance-2-6-apimart|apimart|seedance-2-6|firstlast->edit",
+  "seedance-2-6-apimart|apimart|seedance-2-6|firstlast->extend",
+  "seedance-2-6-apimart|apimart|seedance-2-6|firstlast->first",
+  "seedance-2-6-apimart|apimart|seedance-2-6|firstlast->omni",
+  "seedance-2-6-apimart|apimart|seedance-2-6|firstlast->t2v",
+  "seedance-2-6-apimart|apimart|seedance-2-6|omni->edit",
+  "seedance-2-6-apimart|apimart|seedance-2-6|omni->extend",
+  "seedance-2-6-apimart|apimart|seedance-2-6|omni->first",
+  "seedance-2-6-apimart|apimart|seedance-2-6|omni->firstlast",
+  "seedance-2-6-apimart|apimart|seedance-2-6|omni->t2v",
+  "seedance-2-6-apimart|apimart|seedance-2-6|t2v->edit",
+  "seedance-2-6-apimart|apimart|seedance-2-6|t2v->extend",
+  "seedance-2-6-apimart|apimart|seedance-2-6|t2v->first",
+  "seedance-2-6-apimart|apimart|seedance-2-6|t2v->firstlast",
+  "seedance-2-6-apimart|apimart|seedance-2-6|t2v->omni",
   "seedance-2-apimart|apimart|doubao-seedance-2.0|firstlast->i2v",
   "seedance-2-apimart|apimart|doubao-seedance-2.0|firstlast->omni",
   "seedance-2-apimart|apimart|doubao-seedance-2.0|firstlast->t2v",
@@ -3218,6 +3352,23 @@
    }
   },
   {
+   "id": "kling-v4.5-preview|apimart|kling-v4.5-preview|t2v->i2v",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "sent",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
    "id": "kling-v4|apimart|kling-v4|t2v->i2v",
    "canvas": {
     "status": "sent",
@@ -3756,6 +3907,278 @@
    "run": {
     "status": "refused:apimart_provider_error",
     "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->generate",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|dubbing->separate",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|generate->dubbing",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|generate->separate",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|separate->dubbing",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seed-audio-1.5|apimart|seed-audio-1.5|separate->generate",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:apimart_provider_error",
+    "statusWithParams": "refused:apimart_provider_error",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|edit->extend",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|extend->edit",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|first->edit",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|first->extend",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|firstlast->edit",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|firstlast->extend",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|omni->edit",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|omni->extend",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|t2v->edit",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   }
+  },
+  {
+   "id": "seedance-2-6-apimart|apimart|seedance-2-6|t2v->extend",
+   "canvas": {
+    "status": "sent",
+    "statusWithParams": "sent",
+    "leaks": [],
+    "defaultCarried": [],
+    "emptyDuration": null
+   },
+   "run": {
+    "status": "refused:mode_input_missing",
+    "statusWithParams": "refused:mode_input_missing",
     "leaks": [],
     "defaultCarried": [],
     "emptyDuration": null

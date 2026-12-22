@@ -64,7 +64,7 @@ const PRICING: Record<'flat' | 'by-duration', Readonly<{ base: number; perDurati
 const CREDITS_PER_USD = 10
 
 /** 夹具最多摆几镜（板 SpendAskSplit 的 12 镜样张；宿主一次出价上限 40 由性能场景量）。 */
-export const SPEND_LAB_MAX_SHOTS = 12
+const SPEND_LAB_MAX_SHOTS = 12
 
 export type SpendLabShot = Readonly<{
   /** 分镜里第几镜（1–SPEND_LAB_MAX_SHOTS）：节点标题、「镜 NN」都从这里来。 */

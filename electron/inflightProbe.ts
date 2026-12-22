@@ -17,7 +17,7 @@ export type InflightProbe = Readonly<{
   settle: () => Promise<void>;
 }>;
 
-export const INFLIGHT_PROBES_KEY = Symbol.for("nomi.inflightProbes");
+const INFLIGHT_PROBES_KEY = Symbol.for("nomi.inflightProbes");
 
 type ProbeHost = { [INFLIGHT_PROBES_KEY]?: Map<string, InflightProbe> };
 

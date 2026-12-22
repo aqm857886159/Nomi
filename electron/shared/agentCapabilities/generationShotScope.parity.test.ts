@@ -9,6 +9,7 @@ import { issueGenerationPlanningForTest } from '../../capabilityCore/generationP
 import { GENERATION_METHODS } from './generation'
 import { OPERATION_ID, PROJECT_ID, callTool, lease, now, resetSpendFixture, shotsDraft, spendWorld, type SpendWorld } from '../../capabilityCore/agentPanelSpendConfirmTestUtils'
 import { scopeFactsOf, planCanvasGenerationScope, storyboardRowScopeItem } from '../../../src/workbench/generationCanvas/runner/generationScopeFacts'
+import { batchPlacement } from '../../../src/workbench/generationCanvas/components/batchPlacement'
 import { groupGenerateRows, hasGroupGenerateCandidates, runGroupGenerate } from '../../../src/workbench/generationCanvas/components/groupGenerate'
 import { useGenerationCanvasStore } from '../../../src/workbench/generationCanvas/store/generationCanvasStore'
 import { useProductionCanvasLandingStore } from '../../../src/workbench/production/productionCanvasLandingStore'
@@ -217,7 +218,7 @@ describe('canvas / generation-list confirmation outputs', () => {
     const selectedFacts = facts.items.filter(item => selection.includes(item.id))
     const selectable = hasSelectableScopeRow('group', selectedFacts)
     expect(hasGroupGenerateCandidates(selection, nodes, {})).toBe(selectable)
-    expect(runGroupGenerate(selection)).toBe(selectable ? 'started' : 'empty')
+    expect(runGroupGenerate(selection, batchPlacement({ kind: 'selection', nodeIds: selection }))).toBe(selectable ? 'started' : 'empty')
     if (selectable) expect(confirmation.mock.calls[0][0], 'plan handed to actual confirmation boundary').toEqual(expected)
     else expect(confirmation).not.toHaveBeenCalled()
     await Promise.resolve()

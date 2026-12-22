@@ -8,9 +8,9 @@ import {
   type Icon as TablerIcon,
 } from '../../../vendor/tablerIcons'
 
-export type NomiBrowserAssetKind = 'image' | 'video'
+type NomiBrowserAssetKind = 'image' | 'video'
 export type NomiBrowserAssetTab = 'all' | NomiBrowserAssetKind
-export type NomiBrowserAssetSource = 'my'
+type NomiBrowserAssetSource = 'my'
 
 export type NomiBrowserAsset = {
   id: string
