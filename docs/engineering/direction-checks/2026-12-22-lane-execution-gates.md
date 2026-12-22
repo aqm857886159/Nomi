@@ -69,3 +69,9 @@
 ## 特征测试清单（动结构前先锁住）
 
 - `tests/agent-runtime/lane-surface-authority.test.mts` 现状段：`export_video`、`cancel_job`（两域）、`delete_from_canvas` 在预览 / 画布 / 文稿三页各发起一次，钉住哪些被拒。
+
+## 补：放开页面后，停生成这一段（热点 `appIntegrationCanvasShot.ts`、`canvasShotSettledBell.ts`）
+
+根因一句话：确认后的生成早已交给画布逐镜提交，Agent 的停（`generation.cancel`）仍只改方案状态，既收不回排队的镜，也不知道哪些已经发出。
+归谁：付费卡「取消」已有的收回链（关出价 → 账本订阅 → 收回同意）。本次让停走同一条链，不新写停法、不加计时器和状态；收回成功后由原有「摇渲染层」那一处（`canvasShotSettledBell`）多摇一种消息，队列用原有的 `cancelled` 收掉。
+没有沿原方向加特例：停的两个入口合成一条链。特征测试：`electron/capabilityCore/agentStopGeneration.e2e.test.ts`。
