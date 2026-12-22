@@ -135,6 +135,7 @@ describe('移动', () => {
     const dragged = manual(base, () => gesture(() => store().dragTimelineClipTo('c', 20)))
     const inNode = nodeClips(moveClipNode(clipNode(videoClips(base)), 'clip-c', 20))
     expect(spans(inNode)).toEqual(spans(videoClips(dragged)))
+    expect(spans(inNode)).not.toEqual(spans(videoClips(base)))
   })
 
   // a 0–90、b 90–180、c 200–290：b 往前拖 1 帧，前面没有空位，应当停在 90。以前会往反方向跳到 110。
