@@ -102,7 +102,7 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   )
 
   return (
-    <span ref={anchorRef} className="app-no-drag mx-1 inline-flex items-center gap-px" data-shell-export-group>
+    <span ref={anchorRef} className="app-no-drag mx-1 inline-flex items-center gap-px" data-shell-export-group data-board="topbar.export">
       <BarTooltip label={tooltip} muted={merged && menuOpen}>
         <span className={cn('inline-flex', disabled && 'cursor-not-allowed')} tabIndex={disabled ? 0 : undefined}>
           {merged ? <WorkbenchMenu align="end" ariaLabel={t('timelinePreview.exportMenu')} items={items} trigger={mainButton} onOpenChange={setMenuOpen} /> : mainButton}

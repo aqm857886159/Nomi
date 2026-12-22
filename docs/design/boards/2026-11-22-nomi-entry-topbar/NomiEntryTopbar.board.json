@@ -741,7 +741,7 @@
         "file": "src/ui/app-shell/shell/ShellTopBar.tsx",
         "action": "复用（规则搬进 topbarYield）"
       },
-      "anchor": "未定"
+      "anchor": "[data-board=\"topbar.export\"]"
     },
     {
       "status": "implemented",
