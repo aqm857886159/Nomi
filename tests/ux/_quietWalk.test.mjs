@@ -7,12 +7,11 @@ import { describe, expect, test } from 'vitest'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const quietWalk = path.join(repoRoot, 'tests/ux/_quietWalk.cjs')
 
-function runInstrumentProbe(extraEnv = {}) {
+function runInstrumentProbe(extraEnv = {}, platform = 'darwin') {
   const script = `
     const Module = require('node:module')
     const { EventEmitter } = require('node:events')
-    // 仪表只在 macOS 上切 accessory：探针一律按 Mac 跑，Linux CI 上也验得到这一条。
-    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    Object.defineProperty(process, 'platform', { value: ${JSON.stringify(platform)} })
     const nativeCalls = []
     class FakeWindow extends EventEmitter {
       static getAllWindows() { return [] }
@@ -72,6 +71,19 @@ function runInstrumentProbe(extraEnv = {}) {
 }
 
 describe('quiet-walk main-process instrument', () => {
+  test('hosted Linux keeps rendering offscreen without granting foreground access', () => {
+    const hosted = runInstrumentProbe({ RUNNER_ENVIRONMENT: 'github-hosted' }, 'linux')
+    expect(hosted.options).toMatchObject({ x: -32000, y: -32000, show: false, focusable: false, opacity: 1 })
+    expect(hosted.nativeCalls.filter(([name]) => name === 'setOpacity')).toEqual([['setOpacity', [1]]])
+    expect(hosted.nativeCalls.filter(([name]) => name === 'setIgnoreMouseEvents')).toEqual([['setIgnoreMouseEvents', [true]]])
+    expect(hosted.nativeCalls.filter(([name]) => name === 'showInactive')).toHaveLength(2)
+    expect(hosted.nativeCalls.some(([name]) => ['show', 'focus', 'moveTop', 'openExternal'].includes(name))).toBe(false)
+    for (const runner of ['self-hosted', '']) {
+      expect(runInstrumentProbe({ RUNNER_ENVIRONMENT: runner }, 'linux').options)
+        .toMatchObject({ x: -32000, y: -32000, focusable: false, opacity: 0 })
+    }
+  })
+
   test('constructs hidden offscreen windows and rewrites show/focus/moveTop', () => {
     const probe = runInstrumentProbe()
     expect(probe.options).toMatchObject({ show: false, x: -32000, y: -32000, focusable: false })
