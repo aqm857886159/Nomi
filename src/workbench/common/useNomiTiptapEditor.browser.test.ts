@@ -235,14 +235,16 @@ beforeAll(async () => {
     platform: 'browser',
     format: 'iife',
     loader: { '.css': 'empty', '.svg': 'empty', '.png': 'empty' },
-    define: { 'process.env.NODE_ENV': '"development"' },
+    // IIFE bundles lack the module URL used by the design system's vendor logos.
+    define: { 'process.env.NODE_ENV': '"development"', 'import.meta.url': '"http://localhost/"' },
   })
   browser = await chromium.launch()
   page = await browser.newPage()
   page.setDefaultTimeout(5000)
   await page.setContent('<main id="root"></main>')
-  await page.addScriptTag({ content: bundle.outputFiles[0].text })
-  await page.waitForFunction('window.harnessReady === true')
+  // Run the synchronous IIFE via evaluate so startup exceptions propagate to Vitest.
+  await page.evaluate(bundle.outputFiles[0].text)
+  expect(await page.evaluate('window.harnessReady')).toBe(true)
 }, 60_000)
 
 afterAll(async () => {
