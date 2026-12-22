@@ -15,7 +15,9 @@ const { values } = parseArgs({ options: {
   tasks: str, repeat: str, slot: str,
 } })
 const dry = Boolean(values['dry-run'])
-const stage = values.stage ?? (dry ? 'full' : undefined)
+// The paid path with a stand-in vendor: same script, no key, no spending.
+const rehearsal = !dry && process.env.NOMI_PAID_REHEARSAL === 'no-key'
+const stage = values.stage ?? (dry ? 'full' : 'smoke')
 const ledger = budget(stage, values['single-cap-usd'], values['stage-cap-usd'])
 const smoke = ['T02', 'T07', 'N01']
 const modes = values['approval-mode'] ? [values['approval-mode']] : stage === 'smoke' ? ['request'] : ['request', 'direct']
@@ -32,8 +34,9 @@ const everySlot = selectModels(stage, values.fallback)
 const selected = values.slot ? [everySlot[values.slot - 1]] : everySlot
 let rates, guard
 if (!dry) {
-  if (process.env.NOMI_SPEND_OK !== '1' || process.env.CI || process.env.NOMI_PAID_REHEARSAL ||
-      !values.rates || !ledger.single || !ledger.stage) throw Error('Live run requires opt-in, current rates and positive caps')
+  if (!ledger.single || !ledger.stage) throw Error('A zero cap sends nothing')
+  if (rehearsal ? stage !== 'smoke' : process.env.NOMI_SPEND_OK !== '1' || process.env.CI || process.env.NOMI_PAID_REHEARSAL || !values.rates)
+    throw Error('A live run requires opt-in and current rates. A rehearsal covers the smoke stage only')
   if (stage === 'smoke' && modes[0] !== 'request') throw Error('Live smoke requires request mode')
   if (stage === 'full') {
     if (!values['smoke-report']) throw Error('Full requires a completed smoke report')
@@ -44,13 +47,15 @@ if (!dry) {
           r.spent > 0 && r.spent <= 380_000 && r.usage.length) ||
         s.ledger.spent > 500_000) throw Error('Invalid smoke evidence')
   }
-  rates = read(values.rates)
+  // Made-up prices keep the metering path identical in a rehearsal.
+  rates = rehearsal ? { date: new Date().toISOString().slice(0, 10), ...Object.fromEntries(selected.map(m => [m.provider + '/' + m.modelKey, { input: .1, output: .1 }])) }
+    : read(values.rates)
   const paid = await import('../../tests/ux/_paidRun.mjs')
   paid.assertPaidBuildReady(root, { markers: ['edit_timeline', 'read_timeline'] })
   guard = paid.assertPaidRunAllowed('agent-editing/run.mjs')
 }
-const source = dry ? (values.ui ? 'loopback' : 'fixture') : 'live'
-const desktop = source !== 'fixture' && (await import('./desktop.mjs')).desktop
+const source = dry ? (values.ui ? 'loopback' : 'fixture') : rehearsal ? 'rehearsal' : 'live'
+const desktop = source !== 'fixture' && (dry ? (await import('./desktop.mjs')).desktop : (await import('./paid.mjs')).prepare(selected, rehearsal))
 const out = path.join(root, 'artifacts/agent-editing')
 fs.mkdirSync(out, { recursive: true })
 const dir = fs.mkdtempSync(path.join(out, source + '-' + stage + '-'))

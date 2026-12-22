@@ -15,7 +15,6 @@ import { allowReuse, kernel, tasks } from './fixture.mjs'
 import { probe } from './film.mjs'
 import { applied, generationIds, mediaSizes, regeneratedShotUrl } from './score.mjs'
 import { loopback } from './rehearsal.mjs'
-import { chatRelay } from './chat.mjs'
 
 async function until(read, timeout) {
   const end = Date.now() + timeout
@@ -148,47 +147,36 @@ async function observe({ win, panel, project, id, mode, relay, fixture }) {
     reply: lastAssistantText(root), question }
 }
 
+export { observe, openPreview }
+
+// Scripted replies on this machine, no vendor. Paid trials live in paid.mjs and share the two steps above.
 export async function desktop(context) {
-  const { tempRoot, project, mode, id, model } = context
+  const { tempRoot, project, mode, id } = context
   // The trial already seeded its project. The runtime fixture creates the catalog exclusively.
   const world = buildWorld({ rootDir: tempRoot, builtinSeeds: false, projects: [] })
   const { settingsDir, userDataDir } = world
   const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir, userDataDir, appName: 'nomi', generationProvider: 'apimart' })
-  let launch, relay
+  let launch
   try {
     fixture.releaseVideos()
-    const label = model ? 'A0 ' + model.label : FIXTURE_TEXT_MODEL_LABEL
-    if (model) {
-      relay = await chatRelay(context)
-      const file = path.join(settingsDir, 'model-catalog.json')
-      const catalog = JSON.parse(fs.readFileSync(file))
-      catalog.vendors.find(v => v.key === FIXTURE_VENDOR).baseUrlHint = relay.baseURL
-      const brain = catalog.models.find(m => m.modelKey === FIXTURE_TEXT_MODEL)
-      const row = catalog.models.find(m => m.vendorKey === 'apimart' && m.modelKey === model.modelKey)
-      if (!row) throw Error('Missing text candidate')
-      Object.assign(brain, { modelKey: row.modelKey, labelZh: label, meta: row.meta })
-      for (const m of catalog.models) if (m.kind === 'text' && m !== brain) m.enabled = false
-      fs.writeFileSync(file, JSON.stringify(catalog))
-    } else {
-      fixture.respond({ label: id, match: () => true, reply: body => loopback(id, body) })
-    }
+    fixture.respond({ label: id, match: () => true, reply: body => loopback(id, body) })
     launch = await launchNomiApp({
       name: 'a0-editing', world,
       mainRequire: [path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')],
       initialLocalStorage: { 'nomi:locale:v1': 'zh-CN', 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen',
-        'nomi.assistantModel': JSON.stringify({ vendorKey: FIXTURE_VENDOR, modelKey: model?.modelKey ?? FIXTURE_TEXT_MODEL }) },
+        'nomi.assistantModel': JSON.stringify({ vendorKey: FIXTURE_VENDOR, modelKey: FIXTURE_TEXT_MODEL }) },
       env: { NOMI_TEST_NETWORK_GUARD: '1', NOMI_WALK_ALLOW_ORIGINS: '', NOMI_DISABLE_AUTO_UPDATE: '1',
         NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from: 'https://api.apimart.ai', to: fixture.baseURL }]),
         NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: fixture.baseURL, NOMI_E2E_PRODUCTION_FIXTURE: '1',
         NOMI_E2E_FIXTURE_BASE_URL: fixture.baseURL, NOMI_E2E_FIXTURE_API_KEY: FIXTURE_APIMART_API_KEY },
     })
-    const ui = await openPreview(launch.app, launch.win, project, mode, label)
-    const result = await observe({ ...context, ...ui, relay, fixture })
-    if (!model && !fixture.requests.length) throw Error('No loopback dialogue')
+    const ui = await openPreview(launch.app, launch.win, project, mode, FIXTURE_TEXT_MODEL_LABEL)
+    const result = await observe({ ...context, ...ui, fixture })
+    if (!fixture.requests.length) throw Error('No loopback dialogue')
     fixture.assertClean()
     return result
   } finally {
     try { await launch?.close() }
-    finally { await Promise.all([fixture.close(), relay?.close()]) }
+    finally { await fixture.close() }
   }
 }

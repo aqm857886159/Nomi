@@ -114,6 +114,7 @@ function relayUploadIngestion(relayOrigin, env) {
  */
 export const REHEARSAL_ENDPOINTS = Object.freeze({
   'apimart-text-list-real.paid.mjs': { endsAt: 'vendor-read', why: '文字模型列表对账：只发两条只读 GET（模型列表、余额），本来就不发创建请求' },
+  'agent-editing-eval.paid.mjs': { endsAt: 'brain', why: '剪辑评测的 3 次小样：Agent 读时间轴、改时间轴、说话，只花文字模型的钱，不生成媒体' },
   'agent-gpt6-responses-real.paid.mjs': { endsAt: 'brain', why: 'GPT-6.1 Sol 走 Responses 的一轮 Agent 任务（3 次大脑请求、2 次工具调用）：只花文字模型的钱，不生成媒体' },
   'agent-long-chat-real.paid.mjs': { endsAt: 'brain', why: '长对话的 token / 时长数字：只花文字模型的钱，不生成媒体' },
   'agent-prompt-language.paid.mjs': { endsAt: 'brain', why: '三条用例都停在草稿（起草提示词语言 + search_library）：只花文字模型的钱，不生成媒体' },
@@ -350,6 +351,11 @@ export async function lockSpendToModels(win, seeded) {
   if (unusable.length) throw new Error(`付费前置不成立，被测 App 说这些模型不能用（一分钱没花）：\n  ${unusable.join('\n  ')}`)
   return disabled.length
 }
+
+// 上游只认本总闸发出去的那一个对象：评测转发层这类单独的模块拿它起代理，手写的网址字符串、照抄的对象都不算数。
+// 记下的是发出那一刻的终点和档位，拿到对象的人改字段也改不了。
+const issuedUpstreams = new WeakMap()
+export const issuedUpstream = (upstream) => issuedUpstreams.get(upstream) ?? null
 
 /**
  * 付费走查的起点：先过闸，再建隔离实例（createRuntimeWalk），再把**点名的真实模型**连同凭据装进去。
@@ -691,13 +697,15 @@ export async function openPaidWalk(script, name, models, deps = {}) {
     const vendorStandIn = from ? standIns.find((item) => sameOrigin(item.redirect.from, from)) : null
     const target = vendorStandIn ? vendorStandIn.origin : rehearsal ? null : from
     const others = standIns.filter((item) => item !== vendorStandIn)
-    return {
+    const upstream = {
       from, target,
       launchEnvVia: (proxyOrigin) => ({
         NOMI_TEST_NETWORK_REDIRECTS: JSON.stringify([{ from, to: proxyOrigin }, ...others.map((item) => item.redirect)]),
         NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: [proxyOrigin, ...standIns.map((item) => item.origin)].join(','),
       }),
     }
+    issuedUpstreams.set(upstream, Object.freeze({ target, rehearsal: Boolean(rehearsal) }))
+    return upstream
   }
   return { walk, label, lockToAuthorizedModels, finish, readAllowedRequests, rehearsal, vendorUpstream }
 }

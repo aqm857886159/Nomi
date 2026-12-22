@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
-import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
+import { redact } from '../../tests/ux/_paidEnvKey.mjs'
+import { issuedUpstream } from '../../tests/ux/_paidRun.mjs'
 import { quote, reserve } from './budget.mjs'
 
 // quote permits one choice. Its terminal reason can precede a usage-only SSE
@@ -17,20 +18,54 @@ export function recordChatResponse(trial, raw, price, settle) {
   return json ? 'application/json' : 'text/event-stream'
 }
 
-// Electron gets only loopback addresses and fixture credentials. Only the exact
-// selected chat route can leave this process, and only during the measured turn.
-export async function chatRelay({ model, rates, ledger, trial, persist }) {
-  if (process.env.NOMI_SPEND_OK !== '1' || process.env.CI || process.env.NOMI_PAID_REHEARSAL) throw Error('Live run not authorized')
-  const deepseek = model.provider === 'deepseek'
-  const key = deepseek ? process.env.DEEPSEEK_API_KEY : process.env.APIMART_API_KEY
-  if (!key?.trim()) throw Error('Missing ' + model.provider + ' credential')
-  const endpoint = deepseek ? 'https://api.deepseek.com/v1/chat/completions' : 'https://api.apimart.ai/v1/chat/completions'
-  const route = '/' + randomUUID() + '/v1'
+// A rehearsal may only reach a stand-in on this machine, a real run only https. Either one the wrong way round sends nothing.
+const loopbackHosts = new Set(['127.0.0.1', 'localhost', '[::1]'])
+export function vendorOrigin({ target, rehearsal }) {
+  if (!target) throw Error('No vendor address to forward to')
+  const url = new URL(target)
+  if (rehearsal) {
+    if (url.protocol !== 'http:' || !loopbackHosts.has(url.hostname)) throw Error('A rehearsal forwards only to this machine')
+  } else if (url.protocol !== 'https:' || loopbackHosts.has(url.hostname)) throw Error('A real run forwards only to an https vendor')
+  return url.origin
+}
+
+// Stands between the app and one vendor. The app signs its own requests, so nobody types a key and none is configured here.
+// The Authorization header goes on unchanged, stays in memory for the final leak check, and is never printed or saved.
+// Reads pass through. The chat route passes only during the measured turn, priced before it leaves. Nothing else does.
+// It cannot be started on its own: the vendor address comes only from an upstream the paid entry handed out.
+export async function chatRelay({ upstream, model, rates, ledger, trial, persist }) {
+  if (!ledger.single || !ledger.stage) throw Error('A zero cap sends nothing')
+  const issued = issuedUpstream(upstream)
+  if (!issued) throw Error('The relay takes its vendor address from the paid entry only')
+  const origin = vendorOrigin(issued)
+  const keys = new Set(), closing = new AbortController()
   let active = false, busy = false, failure
+  const forward = (url, { method, headers }, body) => {
+    const signature = headers.authorization
+    if (signature) keys.add(signature.replace(/^Bearer\s+/i, ''))
+    return fetch(url, {
+      method, body, redirect: 'error', signal: AbortSignal.any([closing.signal, AbortSignal.timeout(90_000)]),
+      headers: { accept: headers.accept ?? '*/*', ...(signature && { authorization: signature }), ...(body && { 'content-type': 'application/json' }) },
+    })
+  }
   const server = createServer(async (req, res) => {
-    if (!active || failure || busy || req.method !== 'POST' || req.url !== route + '/chat/completions') {
-      res.writeHead(403).end()
+    const refuse = () => res.writeHead(403).end()
+    // A path starting with a slash cannot change the host in front of it. Anything else could.
+    if (!req.url.startsWith('/')) return refuse()
+    const url = origin + req.url
+    if (req.method === 'GET') {
+      // Listed in the report, so a read that should not pass can be spotted.
+      ;(trial.reads ??= []).push(req.url.split('?')[0])
+      try {
+        const upstream = await forward(url, req)
+        res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json' }).end(await upstream.text())
+      } catch { res.writeHead(502).end() }
       return
+    }
+    if (!active || failure || busy) return refuse()
+    if (req.method !== 'POST' || !/^(?:\/v1)?\/chat\/completions$/.test(req.url)) {
+      failure = Error('Unpriced request ' + req.method + ' ' + req.url.split('?')[0])
+      return refuse()
     }
     busy = true
     try {
@@ -41,34 +76,38 @@ export async function chatRelay({ model, rates, ledger, trial, persist }) {
       if (!active) throw Error('Turn closed')
       const settle = reserve(ledger, trial, price.upper)
       persist()
-      const upstream = await fetch(endpoint, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(90_000), body: JSON.stringify(body),
-        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      })
-      if (!upstream.ok) throw Error('Chat HTTP ' + upstream.status)
+      const upstream = await forward(url, req, JSON.stringify(body))
       // Settle before delivering [DONE], so a tool continuation cannot outrun its charge.
       const response = await upstream.text()
+      if (!upstream.ok) throw Error('Chat HTTP ' + upstream.status + ' ' + response)
       const contentType = recordChatResponse(trial, response, price, settle)
       persist()
       res.writeHead(200, { 'Content-Type': contentType }).end(response)
     } catch (error) {
-      failure = error instanceof SyntaxError ? Error('Invalid chat response') : error
-      res.writeHead(403).end()
+      failure = Error(error instanceof SyntaxError ? 'Invalid chat response' : redact(error.message, [...keys]).slice(0, 300))
+      refuse()
     } finally {
       busy = false
     }
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
+  const check = () => { if (failure) throw failure }
   return {
-    baseURL: 'http://127.0.0.1:' + server.address().port + route,
+    origin: 'http://127.0.0.1:' + server.address().port,
+    keys,
     start() { active = true },
-    check() { if (failure) throw failure },
+    check,
+    stop() {
+      active = false
+      check()
+      if (!trial.usage.length) throw Error('No metered dialogue')
+    },
     async close() {
       active = false
+      closing.abort()
+      server.closeAllConnections()
       await new Promise(resolve => server.close(resolve))
-      if (failure) throw failure
-      if (!trial.usage.length) throw Error('No metered dialogue')
     },
   }
 }

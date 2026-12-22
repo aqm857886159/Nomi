@@ -231,24 +231,30 @@ test('同一个付费入口按演练与真跑分列，授权不会进入免费�
   assert.ok(rows.every(row => row.command.startsWith('test -d "$NOMI_REAL_MEDIA_DIR" && ')))
 })
 
-test('A0 区分内核演练、桌面回环和付费小样，只有小样带授权和当日费率', () => {
+test('A0 的两种免费演练归评测脚本，付费小样归付费入口，只有小样带授权和当日费率', () => {
   const input = fixture()
   const source = 'evals/agent-editing/run.mjs'
-  input.files.set(source, "import { seed } from './fixture.mjs'; seed()")
+  const entry = 'tests/ux/agent-editing-eval.paid.mjs'
+  input.files.set(source, "import { seed } from './fixture.mjs'; import('./paid.mjs'); seed()")
+  input.files.set('evals/agent-editing/paid.mjs', "import { seed } from './fixture.mjs'; seed()")
+  input.files.set(entry, "import '../../evals/agent-editing/paid.mjs'; await import('../../evals/agent-editing/run.mjs')")
+  input.rehearsals = new Set(['agent-editing-eval.paid.mjs'])
   input.files.set('evals/agent-editing/fixture.mjs', "export function seed() { return requireRealMediaAssets(['small']) }")
-  const rows = buildChecklist(input).items.filter(row => row.source === source)
-  assert.deepEqual(rows.map(row => [row.category, row.mode, row.build, row.paid]), [
-    ['eval-rehearsal', 'fixture', false, false],
-    ['eval-rehearsal', 'loopback', true, false],
-    ['eval-live', 'smoke', true, true],
+  const rows = [source, entry].flatMap(file => buildChecklist(input).items.filter(row => row.source === file))
+  assert.deepEqual(rows.map(row => [row.source, row.category, row.mode, row.build, row.paid]), [
+    [source, 'eval-rehearsal', 'fixture', false, false],
+    [source, 'eval-rehearsal', 'loopback', true, false],
+    [entry, 'ux-paid-rehearsal', 'no-key', true, false],
+    [entry, 'ux-paid-live', undefined, true, true],
   ])
-  const [kernel, ui, smoke] = rows
+  const [kernel, ui, free, smoke] = rows
   const caps = ' --stage smoke --approval-mode request --single-cap-usd .38 --stage-cap-usd .50'
   assert.equal(kernel.command, 'node ' + source + ' --dry-run')
   assert.equal(ui.command, 'node ' + source + ' --dry-run --ui' + caps)
-  assert.equal(smoke.command, 'NOMI_SPEND_OK=1 node ' + source + caps + ' --rates "${A0_RATES:?}"')
-  for (const row of rows) {
-    assert.equal(row.media, 'repository')
+  assert.equal(free.command, 'NOMI_PAID_REHEARSAL=no-key node ' + entry)
+  assert.equal(smoke.command, 'NOMI_SPEND_OK=1 node ' + entry + caps + ' --rates "${A0_RATES:?}"')
+  for (const row of rows) assert.equal(row.media, 'repository')
+  for (const row of [kernel, ui, smoke]) {
     assert.match(row.evidence, /artifacts\/agent-editing\/.*report\.json.*complete=true/)
   }
 })

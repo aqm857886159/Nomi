@@ -59,7 +59,18 @@ In [apimartTexts.ts](../../electron/catalog/apimartTexts.ts), Pro has `autoTextP
 
 ## Live stages
 
-Live runs always use Electron. Media generation stays on the local fixture. Only the selected text model can reach the external chat endpoint through the metered relay. Supply `NOMI_SPEND_OK=1`, `APIMART_API_KEY` and, for full, `DEEPSEEK_API_KEY` from a protected environment. Pass `--rates <file>` with a JSON object containing `date` (current UTC YYYY-MM-DD) and one `provider/modelKey` entry per selected model. Each entry needs positive numeric `input` and `output` USD per million tokens, checked that day and covering the highest applicable tiers including cache writes. Keep the file outside the repository. The ledger prices reported token counts conservatively, without cache discounts.
+Live runs use Electron and the vendor accounts already connected in the installed Nomi. Nobody types a key: the encrypted account is copied into an isolated profile, the app unlocks it there, and the copy is deleted afterwards. The run fails if the original changed or if a key is found in anything it wrote. Quit Nomi first and leave the vendor key variables unset.
+
+```sh
+node --test evals/agent-editing/chat.node-test.mjs
+pnpm build
+NOMI_PAID_REHEARSAL=no-key node tests/ux/agent-editing-eval.paid.mjs
+NOMI_SPEND_OK=1 node tests/ux/agent-editing-eval.paid.mjs --rates <file>
+```
+
+The third command is the free rehearsal: the same script, windows and ledger with a stand-in vendor, for the smoke stage only. Its report says `rehearsal` and never counts as smoke evidence. The app reaches only a relay on this machine. The relay cannot be started on its own: it takes the vendor address from the upstream the paid entry hands out, an https vendor in a real run and a stand-in on this machine in a rehearsal. `report.json` lists the reads it passed on under each trial's `reads`. The relay forwards account reads, and during the measured turn it prices each chat request before sending it on. Any other paid request stops the run. Media generation has no account here, so check T06 with `--dry-run --ui`.
+
+`--rates` takes a JSON object with `date` (current UTC YYYY-MM-DD) and one `provider/modelKey` entry per selected model, for example `{"date":"2026-01-31","apimart/deepseek-v4-pro":{"input":1,"output":2}}`. Values are USD per million tokens, checked that day and covering the highest applicable tiers including cache writes. Keep the file outside the repository. The ledger prices reported token counts conservatively, without cache discounts.
 
 1. `--stage smoke` uses the APIMart default in request mode for T02, T07 and N01. Inspect and report per-task spend first.
 2. `--stage full --smoke-report <report.json>` requires the completed live smoke on the same commit and a successful T02. It runs three provider/model pairs × two modes × eighteen tasks unless `--tasks`, `--slot` or `--approval-mode` narrows it. For rate limits or missing tool support, use `--fallback <primary-modelKey>` for an APIMart slot with a listed replacement.
