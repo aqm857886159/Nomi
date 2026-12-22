@@ -14,20 +14,49 @@ const DISK_MARGIN_BYTES = 100 * 1024 * 1024;
 export const pathExists = (target: string): Promise<boolean> =>
   fs.promises.access(target).then(() => true, () => false);
 
-export type JianyingHome = { draftsDir: string; appPath: string | null };
+export type JianyingLocation =
+  | { state: "ready"; draftsDir: string; appPath: string | null }
+  | { state: "not_installed" }
+  /** 剪映记着一个改过的草稿文件夹，现在打不开（多半是外接硬盘没接上）。 */
+  | { state: "drafts_unavailable" };
 
-/** 剪映在这台电脑上的位置；没找到返回 null。`NOMI_JIANYING_DRAFTS_DIR` 给测试和走查指到临时目录。 */
-export async function findJianying(env: NodeJS.ProcessEnv = process.env, home = os.homedir(), platform = process.platform): Promise<JianyingHome | null> {
-  const override = String(env.NOMI_JIANYING_DRAFTS_DIR || "").trim();
-  if (override) return (await pathExists(override)) ? { draftsDir: override, appPath: null } : null;
-  if (platform !== "darwin") return null;
-  const draftsDir = path.join(home, "Movies/JianyingPro/User Data/Projects/com.lveditor.draft");
-  if (!(await pathExists(draftsDir))) return null;
-  for (const root of ["/Applications", path.join(home, "Applications")]) {
-    const appPath = path.join(root, "VideoFusion-macOS.app");
-    if (await pathExists(appPath)) return { draftsDir, appPath };
+const isDirectory = (target: string): Promise<boolean> =>
+  fs.promises.stat(target).then((stat) => stat.isDirectory(), () => false);
+
+/**
+ * 剪映自己记的草稿文件夹。`globalSetting` 是「键=值」一行一条的文本，只取这一个键；同目录别的文件不碰。
+ * 这个键没有官方说明，是从真机上看到的。真机上看到非 ASCII 是直接写的，值照原样用。
+ * 路径不进日志、遥测、诊断包和界面。
+ */
+async function recordedDraftsDir(home: string): Promise<string | null> {
+  let text: string;
+  try {
+    text = await fs.promises.readFile(path.join(home, "Movies/JianyingPro/User Data/Config/globalSetting"), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
   }
-  return null;
+  const line = text.split(/\r?\n/).find((candidate) => candidate.startsWith("currentCustomDraftPath="));
+  const value = line?.slice("currentCustomDraftPath=".length).trim();
+  return value ? path.resolve(value) : null;
+}
+
+/** 剪映在这台电脑上的位置。`NOMI_JIANYING_DRAFTS_DIR` 给测试和走查指到临时目录。 */
+export async function findJianying(env: NodeJS.ProcessEnv = process.env, home = os.homedir(), platform = process.platform): Promise<JianyingLocation> {
+  const override = String(env.NOMI_JIANYING_DRAFTS_DIR || "").trim();
+  if (override) return (await pathExists(override)) ? { state: "ready", draftsDir: override, appPath: null } : { state: "not_installed" };
+  if (platform !== "darwin") return { state: "not_installed" };
+  let appPath: string | null = null;
+  for (const root of ["/Applications", path.join(home, "Applications")]) {
+    const candidate = path.join(root, "VideoFusion-macOS.app");
+    if (!appPath && (await pathExists(candidate))) appPath = candidate;
+  }
+  if (!appPath) return { state: "not_installed" };
+  const defaultDir = path.join(home, "Movies/JianyingPro/User Data/Projects/com.lveditor.draft");
+  const draftsDir = (await recordedDraftsDir(home)) ?? defaultDir;
+  if (await isDirectory(draftsDir)) return { state: "ready", draftsDir, appPath };
+  // 默认位置不在 = 装了还没打开过。
+  return { state: draftsDir === defaultDir ? "not_installed" : "drafts_unavailable" };
 }
 
 /** 项目名 + 月-日 时分。不带冒号（访达里会显示成斜杠），同名加序号，绝不覆盖。 */

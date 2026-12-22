@@ -61,7 +61,8 @@ export const zhTimelinePreview = {
       imageLayer: '图片和视频叠着的地方，剪映里的上下关系请看一眼',
     },
     failure: {
-      not_installed: '这台电脑上没找到剪映专业版。装好后再点一次。',
+      not_installed: '没找到剪映专业版。装好、打开过一次，再点。',
+      drafts_unavailable: '剪映的草稿文件夹打不开。接上放草稿的硬盘再点。',
       busy: '上一份还在送，等它做完再点。',
       asset_missing: '{{shots}} 的素材文件找不到了。换掉或删掉它，再点一次。',
       asset_unreadable: '{{shots}} 的素材读不出来。换掉它，再点一次。',
@@ -183,7 +184,8 @@ export const enTimelinePreview = {
       imageLayer: 'Check the stacking where images overlap video',
     },
     failure: {
-      not_installed: 'Jianying Pro wasn’t found on this computer. Install it, then try again.',
+      not_installed: 'Jianying Pro wasn’t found. Install it, open it once, then try again.',
+      drafts_unavailable: 'Jianying’s draft folder can’t be opened. Connect the drive that holds your drafts, then try again.',
       busy: 'The previous one is still being sent. Try again when it finishes.',
       asset_missing: 'Media file is missing: {{shots}}. Replace or remove it, then try again.',
       asset_unreadable: 'Media file can’t be read: {{shots}}. Replace it, then try again.',

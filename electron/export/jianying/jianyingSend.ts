@@ -52,16 +52,19 @@ const clipIdsUsing = (manifest: RawManifest, assetIds: ReadonlySet<string>): str
 
 export async function sendToJianying(
   request: JianyingSendRequest,
-  deps: { compile?: CompileRunner; now?: Date } = {},
+  deps: { compile?: CompileRunner; now?: Date; locate?: typeof findJianying } = {},
 ): Promise<JianyingSendResult> {
   if (running) return { ok: false, code: "busy" };
   const controller = new AbortController();
   running = controller;
   const { signal } = controller;
   let staging: string | null = null;
+  // 草稿文件夹的位置不进日志：报错文字里出现就抹掉。
+  let draftsDir: string | null = null;
   try {
-    const home = await findJianying();
-    if (!home) return { ok: false, code: "not_installed" };
+    const home = await (deps.locate ?? findJianying)();
+    if (home.state !== "ready") return { ok: false, code: home.state };
+    draftsDir = home.draftsDir;
 
     const raw = request.manifest as RawManifest;
     const assets: NomiRenderManifestV1["assets"] = {};
@@ -98,8 +101,10 @@ export async function sendToJianying(
   } catch (error) {
     if (signal.aborted) return { ok: false, code: "cancelled" };
     if (error instanceof JianyingDiskFullError) return { ok: false, code: "disk_full", missingMb: error.missingMb };
-    logError("export", "jianying_send_failed", error, { projectId: request.projectId });
-    return { ok: false, code: "failed", detail: error instanceof Error ? error.message.slice(0, 300) : String(error) };
+    const message = error instanceof Error ? error.message : String(error);
+    const detail = (draftsDir ? message.replaceAll(path.dirname(draftsDir), "<drafts>") : message).slice(0, 300);
+    logError("export", "jianying_send_failed", new Error(detail), { projectId: request.projectId });
+    return { ok: false, code: "failed", detail };
   } finally {
     if (staging) await fs.promises.rm(staging, { recursive: true, force: true });
     if (running === controller) running = null;

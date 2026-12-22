@@ -231,11 +231,62 @@ describe("sendToJianying", () => {
     expect(leftovers()).toEqual([]);
   }, 60_000);
 
+  it("says how much is missing when the disk is full, and leaves nothing behind", async () => {
+    const full = vi.spyOn(fs.promises, "statfs").mockResolvedValue({ bavail: 0, bsize: 4096 } as never);
+    try {
+      expect(await sendToJianying(request(), { compile, now: NOW })).toEqual({ ok: false, code: "disk_full", missingMb: 100 });
+      expect(newDrafts()).toEqual([]);
+      expect(leftovers()).toEqual([]);
+    } finally {
+      full.mockRestore();
+    }
+  });
+
+  // 假的用户目录：装着剪映、有默认草稿文件夹；globalSetting 里写什么由用例定。
+  const fakeHome = (setting: string | null): { home: string; defaultDir: string; locate: () => ReturnType<typeof findJianying> } => {
+    const home = fs.mkdtempSync(path.join(root, "user "));
+    const defaultDir = path.join(home, "Movies/JianyingPro/User Data/Projects/com.lveditor.draft");
+    fs.mkdirSync(defaultDir, { recursive: true });
+    fs.mkdirSync(path.join(home, "Applications/VideoFusion-macOS.app"), { recursive: true });
+    if (setting !== null) {
+      fs.mkdirSync(path.join(home, "Movies/JianyingPro/User Data/Config"), { recursive: true });
+      fs.writeFileSync(path.join(home, "Movies/JianyingPro/User Data/Config/globalSetting"), `[General]\nother=1\n${setting}\n`);
+    }
+    return { home, defaultDir, locate: () => findJianying({}, home, "darwin") };
+  };
+
+  it("writes into the folder Jianying says it uses and leaves the default one untouched", async () => {
+    const moved = path.join(fs.mkdtempSync(path.join(root, "disk ")), "外接 硬盘", "剪映 草稿");
+    fs.mkdirSync(moved, { recursive: true });
+    const { defaultDir, locate } = fakeHome(`currentCustomDraftPath=${moved}`);
+    expect(await sendToJianying(request(), { compile, now: NOW, locate })).toMatchObject({ ok: true });
+    expect(fs.readdirSync(moved)).toEqual(["雨夜 追车 终版 12-23 1405"]);
+    expect(fs.readdirSync(defaultDir)).toEqual([]);
+  }, 60_000);
+
+  it("asks for the drive when the recorded folder is gone, and writes nowhere", async () => {
+    const { defaultDir, locate } = fakeHome(`currentCustomDraftPath=${path.join(root, "unplugged", "drafts")}`);
+    expect(await sendToJianying(request(), { compile, locate })).toEqual({ ok: false, code: "drafts_unavailable" });
+    expect(fs.readdirSync(defaultDir)).toEqual([]);
+    expect(fs.existsSync(path.join(root, "unplugged"))).toBe(false);
+  });
+
+  it("uses the default folder when nothing is recorded", async () => {
+    for (const setting of [null, "currentCustomDraftPath="]) {
+      const { defaultDir, locate } = fakeHome(setting);
+      expect(await locate()).toMatchObject({ state: "ready", draftsDir: defaultDir });
+    }
+  });
+
   it("says so when Jianying is not there", async () => {
     vi.stubEnv("NOMI_JIANYING_DRAFTS_DIR", path.join(root, "nowhere"));
     expect(await sendToJianying(request(), { compile })).toEqual({ ok: false, code: "not_installed" });
-    expect(await findJianying({}, path.join(root, "empty-home"), "darwin")).toBeNull();
-    expect(await findJianying({}, os.homedir(), "win32")).toBeNull();
+    expect(await findJianying({}, os.homedir(), "win32")).toEqual({ state: "not_installed" });
+    // 装了还没打开过：默认草稿文件夹还没建出来。
+    const { home, defaultDir, locate } = fakeHome(null);
+    fs.rmSync(defaultDir, { recursive: true });
+    expect(await locate()).toEqual({ state: "not_installed" });
+    expect(home).toBeTruthy();
   });
 });
 

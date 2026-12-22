@@ -107,6 +107,8 @@ export type AnchoredPopoverProps = {
   zIndex?: number
   /** 传了就接管「点外面 / Esc 关闭」。不传则由调用方自己管开合。 */
   onClose?: () => void
+  /** 关闭还焦点时，打开前那个元素已经不在了（或当时焦点已落空）就还给它。不传则不还。 */
+  returnFocusFallback?: () => HTMLElement | null
   /** 纯展示浮层（悬停预览）：不接鼠标事件，指针穿过它去碰下面的东西。 */
   passThrough?: boolean
   children: React.ReactNode
@@ -135,6 +137,7 @@ export function AnchoredPopover({
   gap = 4,
   zIndex,
   onClose,
+  returnFocusFallback,
   passThrough = false,
   children,
 }: AnchoredPopoverProps): JSX.Element {
@@ -282,9 +285,11 @@ export function AnchoredPopover({
         event.preventDefault()
         if (closedByOutsidePressRef.current) return
         const active = document.activeElement
-        if ((!active || active === document.body) && openerBeforeOpen instanceof HTMLElement && openerBeforeOpen.isConnected) {
-          openerBeforeOpen.focus({ preventScroll: true })
-        }
+        if (active && active !== document.body) return
+        const opener = openerBeforeOpen instanceof HTMLElement && openerBeforeOpen !== document.body && openerBeforeOpen.isConnected
+          ? openerBeforeOpen
+          : returnFocusFallback?.()
+        opener?.focus({ preventScroll: true })
       }}
     >
       {body}

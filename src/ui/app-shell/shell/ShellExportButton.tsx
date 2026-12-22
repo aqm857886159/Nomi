@@ -67,6 +67,13 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   const onMainClick = sending ? cancelJianyingHandoff : exportBusy ? requestPreviewExportCancel : requestPreviewExport
   const anchorRef = React.useRef<HTMLSpanElement | null>(null)
   const [menuOpen, setMenuOpen] = React.useState(false)
+  // 用键盘选「去剪映」时，小箭头随即卸掉、焦点没处还：交给此刻顶着「取消」的主按钮，关掉回执也回到导出按钮。
+  // 鼠标点的不抢焦点（抢了会让悬停名字在点完之后挂着）。
+  const byKeyboard = React.useRef(false)
+  const mainOf = React.useCallback(() => anchorRef.current?.querySelector<HTMLElement>('[data-shell-export]') ?? null, [])
+  React.useEffect(() => {
+    if (sending && byKeyboard.current && document.activeElement === document.body) mainOf()?.focus({ preventScroll: true })
+  }, [sending, mainOf])
 
   const items = [
     { id: 'mp4', label: t('timelinePreview.exportMp4WithResolution', { resolution }), icon: IconDownload, onSelect: requestPreviewExport },
@@ -75,7 +82,10 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
       label: t('timelinePreview.jianying.continue'),
       description: t('timelinePreview.jianying.oneWay'),
       icon: IconExternalLink,
-      onSelect: () => { void startJianyingHandoff(projectName) },
+      onSelect: () => {
+        byKeyboard.current = Boolean(document.activeElement?.matches(':focus-visible'))
+        void startJianyingHandoff(projectName)
+      },
     },
   ]
   const mainButton = (
@@ -126,12 +136,15 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
           )}
         />
       ) : null}
-      <JianyingReceiptHost anchorRef={anchorRef} />
+      <JianyingReceiptHost anchorRef={anchorRef} returnFocus={() => (byKeyboard.current ? mainOf() : null)} />
     </span>
   )
 }
 
-function JianyingReceiptHost({ anchorRef }: { anchorRef: React.RefObject<HTMLSpanElement | null> }): JSX.Element | null {
+function JianyingReceiptHost({ anchorRef, returnFocus }: {
+  anchorRef: React.RefObject<HTMLSpanElement | null>
+  returnFocus: () => HTMLElement | null
+}): JSX.Element | null {
   const { t } = useTranslation()
   const result = useJianyingHandoff((state) => state.result)
   const timeline = useWorkbenchStore((state) => state.timeline)
@@ -149,7 +162,7 @@ function JianyingReceiptHost({ anchorRef }: { anchorRef: React.RefObject<HTMLSpa
       || (index >= 0 ? t('timelinePreview.jianying.shotByOrder', { index: index + 1 }) : '')
   }
   return (
-    <AnchoredPopover anchorRef={anchorRef} align="end" gap={8} onClose={dismissJianyingReceipt}>
+    <AnchoredPopover anchorRef={anchorRef} align="end" gap={8} onClose={dismissJianyingReceipt} returnFocusFallback={returnFocus}>
       <JianyingReceipt result={result} clipName={clipName} onOpen={openJianying} onClose={dismissJianyingReceipt} />
     </AnchoredPopover>
   )

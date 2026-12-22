@@ -14,6 +14,17 @@ vi.mock('react-i18next', async (importOriginal) => ({
   useTranslation: () => ({ t: (key: string, values?: object) => (values ? `${key}${JSON.stringify(values)}` : key), i18n: { language: 'en' } }),
 }))
 
+vi.mock('../../../workbench/project/projectCanvasReadSurface', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../workbench/project/projectCanvasReadSurface')>(),
+  isProjectOpen: () => true,
+}))
+
+// 取数那一步要一个真项目；这里只看焦点，给它一份空清单。
+vi.mock('../../../workbench/export/exportApi', () => ({
+  createTimelineRenderPlan: () => ({ timeline: {}, manifest: { profile: { width: 1920, height: 1080 } } }),
+}))
+vi.mock('../../../workbench/export/textOverlayPng', () => ({ layoutTextOverlays: () => [] }))
+
 import { TooltipProvider } from '../../../design'
 import { createDefaultTimeline } from '../../../workbench/timeline/timelineMath'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
@@ -69,6 +80,40 @@ describe('ShellExportButton', () => {
     const button = document.querySelector<HTMLButtonElement>('[data-shell-export]')
     expect(button?.getAttribute('aria-label')).toBe('timelinePreview.exportMp4')
     expect(button?.getAttribute('aria-haspopup')).toBeNull()
+  })
+
+  it('keeps the keyboard on the export button while sending and after the receipt closes', async () => {
+    // jsdom 判不准 :focus-visible（键盘还是鼠标由浏览器定），这里直接当键盘；真判定归真窗口走查。
+    const matches = Element.prototype.matches
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+      return selector === ':focus-visible' ? this === document.activeElement : matches.call(this, selector)
+    })
+    for (const compact of [false, true]) {
+      let finish: (value: unknown) => void = () => {}
+      await mount({ sendToJianying: vi.fn(() => new Promise((resolve) => { finish = resolve })) }, compact)
+      const main = () => document.querySelector<HTMLButtonElement>('[data-shell-export]')
+      const press = (key: string) => act(async () => {
+        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      const trigger = compact ? main() : document.querySelector<HTMLButtonElement>('[data-shell-export-more]')
+      await act(async () => { trigger?.focus() })
+      await press('Enter')
+      await act(async () => { document.querySelector<HTMLElement>('[data-menu-item="jianying"]')?.focus() })
+      await press('Enter')
+      expect(document.activeElement).toBe(main())
+      await act(async () => {
+        finish({ ok: true, draftName: 'd', differences: [] })
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(document.querySelector('[data-jianying-receipt]')).not.toBeNull()
+      await press('Escape')
+      expect(document.querySelector('[data-jianying-receipt]')).toBeNull()
+      expect(document.activeElement).toBe(main())
+      await act(async () => { root?.unmount() })
+      document.body.innerHTML = ''
+    }
+    vi.restoreAllMocks()
   })
 
   it('shows no arrow without the capability', async () => {
