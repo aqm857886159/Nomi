@@ -218,6 +218,18 @@ function omitAuto(values: Array<string | undefined>): string | undefined {
   return value === "" || value.toLowerCase() === "auto" ? undefined : value;
 }
 
+/** (值, 宽, 高)：宽和高都填了 = 这个字段不发（供应商文档：精确尺寸与清晰度 / 比例二选一）；比例的「自动」照发。 */
+function omitWithCustomSize(values: Array<string | undefined>): string | undefined {
+  const [value, width, height] = values.map((entry) => (entry ?? "").trim());
+  return width && height ? undefined : value || undefined;
+}
+
+/** 自由输入框里的数是字符串（`"2048"`）：发数字；空或不是数 → 不发。 */
+function toOptionalNumber(values: Array<string | undefined>): number | undefined {
+  const value = (values[0] ?? "").trim();
+  return value && Number.isFinite(Number(value)) ? Number(value) : undefined;
+}
+
 /** 固定参数是字符串（`"true"`）：严格布尔的 wire 字段经它写成真布尔；认不出 → 不发。 */
 function toBoolean(values: Array<string | undefined>): boolean | undefined {
   const value = (values[0] ?? "").trim().toLowerCase();
@@ -323,6 +335,8 @@ function seedAudioDubbingConfig(values: Array<string | undefined>): JsonRecord {
 /** 命名转换注册表。新增一种转换在此登记，op 用其 id 引用。值转换可返回 string / number / boolean，或一个对象
  *  （number 用于严格类型的 wire 字段,如 AGNES Go 后端的 int width/height/num_frames；对象给成组的选项，如图层分离选项）。 */
 export const PARAM_TRANSFORMS: Record<string, (values: Array<string | undefined>, taskKind?: string) => string | number | boolean | JsonRecord | readonly string[] | undefined> = {
+  omitWithCustomSize,
+  toOptionalNumber,
   ratioResToOpenAiSize,
   ratioResToFalImageSize,
   toLowerCase,

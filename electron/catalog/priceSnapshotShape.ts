@@ -20,11 +20,41 @@ export type SnapshotRequestShape = {
   ignoredKeys?: readonly string[];
 };
 
+export type TierAxes = {
+  /** 打头的档名取自报文里的这个键（如 `mode`），没发就用缺省。 */
+  prefix: { key: string; default: string };
+  /** 带任意参考图 / 视频 / 音频列表时插在中间的段（首帧不算参考素材）。 */
+  referenceSegment?: string;
+  /** 自定义宽高时按总像素归档：不超过 maxPixels 的第一档；都超了取 above。 */
+  pixelBands?: { bands: readonly { maxPixels: number; tier: string }[]; above: string };
+};
+/**
+ * 按价目行声明的几个字段拼档（`tierAxes`）：画质模式 [+ 参考段] + 清晰度；自定义宽高按总像素归档。
+ * 读不出清晰度 → null（不猜档）。
+ */
+export function composeTier(axes: TierAxes, body: Record<string, unknown>, resolution: unknown, hasReference: boolean): { tier: string; referenceSegmented: boolean } | null {
+  const pixels = Number(body.width) * Number(body.height);
+  const custom = axes.pixelBands && body.width !== undefined && body.height !== undefined;
+  if (custom && !(pixels > 0)) return null;
+  const size = custom
+    ? axes.pixelBands!.bands.find((band) => pixels <= band.maxPixels)?.tier ?? axes.pixelBands!.above
+    : typeof resolution === "string" && resolution.trim() ? resolution.trim().toLowerCase() : null;
+  if (!size) return null;
+  const prefix = body[axes.prefix.key] ?? axes.prefix.default;
+  if (typeof prefix !== "string") return null;
+  const referenceSegmented = axes.referenceSegment !== undefined && hasReference;
+  return { tier: [prefix.toLowerCase(), ...(referenceSegmented ? [axes.referenceSegment] : []), size].join("-"), referenceSegmented };
+}
+
 /** 一个单位的价（按供应商 `unit` 计价）：视频 = 每秒，图片 = 每张；key = 小写清晰度档（`720p`、带声音 `720p-audio`），没有档位表 = `*`。 */
 export type SnapshotUnitRow = {
   billing: "per-unit";
   category: SnapshotCategory;
   unitRates: Readonly<Record<string, number>>;
+  /**
+   * 档位由几个报文字段拼成的价目（`quality-ref-fhd` = 画质模式 + 是否带参考素材 + 清晰度）。行上声明，约价按它拼档。
+   */
+  tierAxes?: TierAxes;
   /** 供应商明确规定的缺省值，只在实际报文省略该字段时使用。 */
   defaultResolution?: string;
   defaultDurationSec?: number;
@@ -120,6 +150,14 @@ function validDurationMultiplier(value: unknown): value is DurationMultiplierRul
     && typeof value.multiplier === "number" && Number.isFinite(value.multiplier) && value.multiplier > 1;
 }
 
+function validTierAxes(value: unknown): value is TierAxes {
+  if (!isJsonRecord(value) || !isJsonRecord(value.prefix) || !nonEmptyStrings([value.prefix.key, value.prefix.default])) return false;
+  if (value.referenceSegment !== undefined && !nonEmptyStrings([value.referenceSegment])) return false;
+  const pixel = value.pixelBands;
+  return pixel === undefined || (isJsonRecord(pixel) && nonEmptyStrings([pixel.above]) && Array.isArray(pixel.bands)
+    && pixel.bands.every((band) => isJsonRecord(band) && finitePositive(band.maxPixels) && nonEmptyStrings([band.tier])));
+}
+
 function validInputImagePricing(value: unknown): value is InputImagePricingRule {
   return isJsonRecord(value)
     && Number.isSafeInteger(value.freeCount) && (value.freeCount as number) >= 0
@@ -170,6 +208,7 @@ function validRow(row: unknown): row is SnapshotModelRow {
       if (row.quoteSource !== undefined && (!isJsonRecord(row.quoteSource) || !validDate(row.quoteSource.asOf)
           || typeof row.quoteSource.url !== "string" || !URL.canParse(row.quoteSource.url) || new URL(row.quoteSource.url).protocol !== "https:")) return false;
       if (!rateTable(row.unitRates) || typeof row.hasInputTier !== "boolean" || typeof row.imageRefKeepsTier !== "boolean") return false;
+      if (row.tierAxes !== undefined && !validTierAxes(row.tierAxes)) return false;
       if (row.defaultResolution !== undefined && (typeof row.defaultResolution !== "string"
         || !Object.prototype.hasOwnProperty.call(row.unitRates, row.defaultResolution))) return false;
       if (row.defaultDurationSec !== undefined && (row.category !== "video" || !finitePositive(row.defaultDurationSec))) return false;

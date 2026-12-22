@@ -23,6 +23,7 @@ import { KLING_4_FLASH_ARCHETYPE } from "./kling4Flash";
 import { GROK_IMAGINE_VIDEO_15_OFFICIAL_ARCHETYPE } from "./grokImagineVideoOfficial";
 import { PIXVERSE_V6_ARCHETYPE, PIXVERSE_V6_MAX_ARCHETYPE } from "./pixverse6";
 import { FLUX_3_VIDEO_ARCHETYPE, MUSE_VIDEO_EXT_ARCHETYPE } from "./museFluxVideo";
+import { FLUX_31_VIDEO_ARCHETYPE } from "./flux31Video";
 import { METASO_VIDEO_PROFILES } from "./metasoVideos";
 import { MINIMAX_H3_METASO_ARCHETYPE } from "./minimaxH3Metaso";
 import { MINIMAX_H3_REGENERATION_METASO_ARCHETYPE } from "./minimaxH3RegenerationMetaso";
@@ -120,6 +121,7 @@ const SOURCE_BACKED_PROFILES: readonly ModelArchetype[] = [
   PIXVERSE_V6_ARCHETYPE,
   PIXVERSE_V6_MAX_ARCHETYPE,
   FLUX_3_VIDEO_ARCHETYPE,
+  FLUX_31_VIDEO_ARCHETYPE,
   MUSE_VIDEO_EXT_ARCHETYPE,
   WAN_3_0_PRIME_APIMART_ARCHETYPE,
   VEO_31_FAST_OFFICIAL_ARCHETYPE,

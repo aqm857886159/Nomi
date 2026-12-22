@@ -19,6 +19,7 @@ import {
   SEED,
   RETURN_LAST_FRAME,
   GENERATION_TYPE,
+  MODE,
   WATERMARK,
   IMAGE_WITH_ROLES,
   videoModel,
@@ -91,6 +92,17 @@ export const FLUX_3_VIDEO = videoModel({
   modelKey: "flux-3-video", labelZh: "FLUX 3 Video", archetypeId: "flux-3-video",
   t2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO },
   i2vBody: { aspect_ratio: ASPECT, resolution: RESOLUTION, duration: DURATION, audio: AUDIO, image_urls: IMAGE_URLS },
+});
+// FLUX 3.1 Video（2026-12-22 照 docs.apimart.ai flux-3.1-video/generation.md，能力表 docs/models/capabilities/flux-3-1-video.md）。
+// 首帧与参考素材互斥由模式投影保证；没有声音开关（固定带声音）。
+const FLUX_31_OUTPUT = {
+  mode: MODE, resolution: RESOLUTION, duration: DURATION, aspect_ratio: ASPECT,
+  safety_tolerance: "{{request.params.safety_tolerance}}", nsfw_check: "{{request.params.nsfw_check}}",
+};
+export const FLUX_3_1_VIDEO = videoModel({
+  modelKey: "flux-3.1-video", labelZh: "FLUX 3.1 Video", archetypeId: "flux-3.1-video",
+  t2vBody: FLUX_31_OUTPUT,
+  i2vBody: { ...FLUX_31_OUTPUT, first_frame_image: FIRST_FRAME_IMAGE, image_urls: IMAGE_URLS, video_urls: VIDEO_URLS, audio_urls: AUDIO_URLS },
 });
 // HappyWan / Prime（2026-12-10 照 docs.apimart.ai videos/happywan/generation.md 对齐 R5.1）：两档参数相同。
 // 补齐 视频编辑 / 视频续写 / return_last_frame / nsfw_check；seed 由官方明确拒绝（仅省略或 -1），绝不发。

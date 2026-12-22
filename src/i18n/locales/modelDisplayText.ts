@@ -568,4 +568,17 @@ export const enModelDisplayText: Readonly<Record<string, string>> = {
   匈牙利语: 'Hungarian',
   罗马尼亚语: 'Romanian',
   希腊语: 'Greek',
+  // 2026-12-22：FLUX 3.1 图像 / 视频。
+  画质模式: 'Quality mode',
+  精细: 'Quality',
+  '自定义宽(px)': 'Custom width (px)',
+  '自定义高(px)': 'Custom height (px)',
+  '宽和高要一起填；填了就按这个像素出图，清晰度和比例不再发送': 'Fill in width and height together; the image is rendered at these pixels and resolution / aspect ratio are not sent',
+  联网参考: 'Web grounding',
+  强制: 'Always',
+  安全容忍度: 'Safety tolerance',
+  跟随首图: 'Match first image',
+  '纯文字生成 5–20 秒视频，带声音': 'Generate a 5–20 second video with audio from text',
+  '参考 / 编辑': 'Reference / edit',
+  '图、视频、音频合计最多 8 个；要改一段视频就放进参考视频并在提示词里说怎么改': 'Up to 8 images, videos and audio clips combined; to edit a video, add it as a reference video and describe the change in the prompt',
 }

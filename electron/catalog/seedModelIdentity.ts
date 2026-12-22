@@ -70,6 +70,9 @@ const FLAGSHIP_MODEL_KEYS = new Set([
   "doubao-seedream-5-0-pro",
   "doubao-seedream-5-0-pro-260628",
   "flux-2/pro-text-to-image",
+  // FLUX 3.1（APIMart 2026-12-21 上线）：这一家最新一代，只影响菜单排序。
+  "flux-3.1-image",
+  "flux-3.1-video",
   "qwen-image-3.0",
   // Current video leaders.
   // Seedance 2.6（APIMart 2026-12-20 上线）是这一家最新一代，按下面的分档规则（每个模型家族的最新一代进旗舰）与 2.5 同档。

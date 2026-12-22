@@ -1,7 +1,7 @@
 {
  "summary": {
-  "samples": 822,
-  "archetypes": 112,
+  "samples": 830,
+  "archetypes": 114,
   "samplesWithLeaks": {
    "canvas": 0,
    "run": 0,
@@ -924,6 +924,14 @@
   "flux-3-image|apimart|flux-3-image|t2i->i2i",
   "flux-3-video|apimart|flux-3-video|i2v->t2v",
   "flux-3-video|apimart|flux-3-video|t2v->i2v",
+  "flux-3.1-image|apimart|flux-3.1-image|i2i->t2i",
+  "flux-3.1-image|apimart|flux-3.1-image|t2i->i2i",
+  "flux-3.1-video|apimart|flux-3.1-video|first->ref",
+  "flux-3.1-video|apimart|flux-3.1-video|first->t2v",
+  "flux-3.1-video|apimart|flux-3.1-video|ref->first",
+  "flux-3.1-video|apimart|flux-3.1-video|ref->t2v",
+  "flux-3.1-video|apimart|flux-3.1-video|t2v->first",
+  "flux-3.1-video|apimart|flux-3.1-video|t2v->ref",
   "gemini-3.1-flash-lite-image-ext|apimart|gemini-3.1-flash-lite-image-ext|i2i->t2i",
   "gemini-3.1-flash-lite-image-ext|apimart|gemini-3.1-flash-lite-image-ext|t2i->i2i",
   "gemini-3.1-flash-lite-image|apimart|gemini-3.1-flash-lite-image|i2i->t2i",

@@ -65,6 +65,7 @@ import {
   PIXVERSE_V6_MAX,
   MUSE_VIDEO_EXT,
   FLUX_3_VIDEO,
+  FLUX_3_1_VIDEO,
   HAPPYWAN,
   HAPPYWAN_PRIME,
 } from "./apimartVideosOther";
@@ -101,6 +102,7 @@ export const APIMART_VIDEO_MODELS: ApimartVideoModel[] = [
   PIXVERSE_V6_MAX,
   MUSE_VIDEO_EXT,
   FLUX_3_VIDEO,
+  FLUX_3_1_VIDEO,
   WAN_3_0_PRIME,
   HAPPYWAN,
   HAPPYWAN_PRIME,

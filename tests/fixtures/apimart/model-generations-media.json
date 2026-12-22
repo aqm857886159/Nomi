@@ -57,10 +57,10 @@
     {
       "family": "flux",
       "source": "docs/plan/2026-11-07-catalog-media-rest.md",
-      "latest": ["flux-3-image", "flux-3-image-klein", "flux-3-video"],
-      "previous": [],
+      "latest": ["flux-3.1-image", "flux-3.1-video", "flux-3-image-klein"],
+      "previous": ["flux-3-image", "flux-3-video"],
       "older": [],
-      "note": "FLUX 2 Pro 只在 Kie 和 Runway，不在 APIMart 目录"
+      "note": "3.1 是最新；FLUX 3 图像 / 视频仍在 APIMart 价目与文档里，保留可选；Klein 没有 3.1 版。FLUX 2 Pro 只在 Kie 和 Runway，不在 APIMart 目录"
     },
     {
       "family": "grok-imagine-image",
