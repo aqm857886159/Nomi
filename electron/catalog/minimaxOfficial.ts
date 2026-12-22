@@ -73,7 +73,7 @@ export const MINIMAX_H3_OFFICIAL_CREATE: HttpOperation = {
   provider_meta_mapping: { task_id: "task_id" },
 };
 
-export const MINIMAX_H3_OFFICIAL_QUERY: HttpOperation = {
+const MINIMAX_H3_OFFICIAL_QUERY: HttpOperation = {
   method: "GET",
   path: "/v2/query/video_generation/{{providerMeta.task_id}}",
   response_mapping: {
@@ -84,7 +84,7 @@ export const MINIMAX_H3_OFFICIAL_QUERY: HttpOperation = {
   },
 };
 
-export const MINIMAX_H3_OFFICIAL_STATUS: Record<string, string[]> = {
+const MINIMAX_H3_OFFICIAL_STATUS: Record<string, string[]> = {
   queued: ["queued"],
   running: ["running"],
   succeeded: ["succeeded"],

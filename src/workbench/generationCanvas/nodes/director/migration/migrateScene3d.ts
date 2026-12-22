@@ -29,11 +29,11 @@ import { LEGACY_PROP_SPECS, type LegacyPropPart } from './legacyPropSpecs'
 import { LEGACY_MANNEQUIN_SCALE, normalizeLegacyScene3D, type LegacyAspectRatio, type LegacyObject, type LegacyScene3DState, type LegacyVec3 } from './legacyScene3dTypes'
 import { LegacyTrajectorySampler } from './legacyTrajectorySampler'
 
-export const LEGACY_CROWD_LIMIT = 40
+const LEGACY_CROWD_LIMIT = 40
 const MAX_BAKED_WAYPOINTS = 1800
 
 /** 迁移时没能原样带过去的东西：只记结构化事实（哪类、哪个对象、什么值），没有人话——这份报告目前没有界面读者，要显示时由读者按 code 走 i18n。 */
-export type MigrationDropped = {
+type MigrationDropped = {
   code:
     | 'aspect-2.39-to-21:9'
     | 'editor-camera-pose'

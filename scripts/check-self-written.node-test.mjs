@@ -1,11 +1,10 @@
 import { makeTempDir } from './_test-temp.mjs'
 // 自写登记门岗的判据测试（R17：加规则必须先证明它会咬人）。
 // 判据层喂假数据；另有一条真 git 仓库的端到端（临时目录里建 base、加文件、跑 CLI），
-// 证明「#945 那种新建一个同类文件」在警告期出警告、阻断期出红，领域目录与有登记的不报。
+// 证明「#945 那种新建一个同类文件」在警告期出警告、阻断期出红，领域豁免与有登记的不报。
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -38,27 +37,27 @@ const ENTRY = {
 }
 const registry = (overrides = {}) => ({
   enforceFrom: '2026-10-09',
-  domainRoots: [{ path: 'electron/productionRun/', reason: 'ProductionRun：按镜头花钱的持久编排，Nomi 独有' }],
+  domainRoots: [{ path: 'electron/productionRun/shotSpend*', reason: 'ProductionRun：按镜头花钱的持久编排，Nomi 独有' }],
   entries: [],
   ...overrides,
 })
-// 一个「同类文件」：通用能力（上下文裁剪），落在非领域目录
+// 一个「同类文件」：通用能力（上下文裁剪），不匹配领域词干
 const FIT_FILE = { path: 'electron/agentLane/laneContextFitLike.ts', content: 'export function fitToBudget(messages: unknown[], budget: number) {\n  return messages.slice(-budget)\n}\n' }
 
-test('咬人：领域目录之外新增一个通用能力文件、没有登记 → 报（警告期是警告，阻断期是红）', () => {
+test('咬人：领域豁免之外新增一个通用能力文件、没有登记 → 报（警告期是警告，阻断期是红）', () => {
   const warn = evaluateSelfWritten({ registry: registry(), added: [FIT_FILE], today: '2026-10-02' })
   assert.deepEqual(warn.violations, [FIT_FILE.path])
   assert.equal(warn.errors.length, 0)
   assert.equal(warn.warnings.length, 1)
-  assert.match(warn.warnings[0], /落在领域目录之外/)
+  assert.match(warn.warnings[0], /落在领域豁免之外/)
   const hard = evaluateSelfWritten({ registry: registry(), added: [FIT_FILE], today: '2026-10-09' })
   assert.equal(hard.enforcing, true)
   assert.equal(hard.errors.length, 1)
   assert.match(hard.errors[0], /laneContextFitLike\.ts/)
 })
 
-test('不咬：领域目录里新建文件不报', () => {
-  const file = { path: 'electron/productionRun/newShotThing.ts', content: 'export const x = 1\n' }
+test('不咬：新增匹配领域词干的文件不报', () => {
+  const file = { path: 'electron/productionRun/shotSpendGuard.ts', content: 'export const x = 1\n' }
   const result = evaluateSelfWritten({ registry: registry(), added: [file], today: '2026-10-20' })
   assert.deepEqual(result.violations, [])
   assert.deepEqual(result.errors, [])
@@ -121,7 +120,7 @@ test('登记表自己写坏了永远红（不分警告期）：缺理由、缺�
   assert.match(text, /status 必须是/)
   const dup = validateRegistry(registry({ entries: [ENTRY, ENTRY] }), { exists: () => true })
   assert.match(dup.errors.join('\n'), /id 重复/)
-  const noReason = validateRegistry(registry({ domainRoots: [{ path: 'electron/x/', reason: '领域' }] }), { exists: () => true })
+  const noReason = validateRegistry(registry({ domainRoots: [{ path: 'electron/x/shot.ts', reason: '领域' }] }), { exists: () => true })
   assert.match(noReason.errors.join('\n'), /reason 必须写清/)
 })
 
@@ -139,7 +138,7 @@ test('registryChanges：新增 / 修改 entry 或扩大 domainRoots 算「新增
   assert.equal(registryChanges(base, base).changed, false)
   assert.deepEqual(registryChanges(base, registry({ entries: [ENTRY, { ...ENTRY, id: 'new-one' }] })).changedEntries, ['new-one'])
   assert.deepEqual(registryChanges(base, registry({ entries: [{ ...ENTRY, whyNotIntegrated: '改了理由' }] })).changedEntries, ['lane-context-fit'])
-  assert.deepEqual(registryChanges(base, registry({ entries: [ENTRY], domainRoots: [...base.domainRoots, { path: 'electron/ai/', reason: '把通用栈划成领域' }] })).addedRoots, ['electron/ai/'])
+  assert.deepEqual(registryChanges(base, registry({ entries: [ENTRY], domainRoots: [...base.domainRoots, { path: 'electron/ai/shot*', reason: '新增镜头提案领域规则' }] })).addedRoots, ['electron/ai/shot*'])
   assert.equal(registryChanges(base, registry({ entries: [] })).changed, false)
 })
 
@@ -157,42 +156,95 @@ test('dueForReview：待替换、评估中 / 评估到期、复查日已到，�
 test('pathMatches：目录前缀、精确文件、glob', () => {
   assert.equal(pathMatches('electron/a/', 'electron/a/b/c.ts'), true)
   assert.equal(pathMatches('electron/a', 'electron/ab.ts'), false)
+  assert.equal(pathMatches('electron/a', 'electron/a/b.ts'), false)
   assert.equal(pathMatches('electron/a/b.ts', 'electron/a/b.ts'), true)
   assert.equal(pathMatches('electron/a/*.ts', 'electron/a/b/c.ts'), false)
   assert.equal(pathMatches('electron/**/lane*.ts', 'electron/a/b/laneX.ts'), true)
 })
 
-test('真实登记表：形状完整、领域目录与登记路径都存在', () => {
-  const real = JSON.parse(fs.readFileSync(path.join(repoRoot, SELF_WRITTEN_FILE), 'utf8'))
+const realRegistry = JSON.parse(fs.readFileSync(path.join(repoRoot, SELF_WRITTEN_FILE), 'utf8'))
+const isDirectory = (file) => fs.statSync(path.join(repoRoot, file), { throwIfNoEntry: false })?.isDirectory() ?? false
+const runtimeFile = (path) => ({ path, content: 'export const run = () => 1\n' })
+
+test('旧案回放：领域豁免拒绝整目录、目录通配与不足三字的词干（警告期也红）', () => {
+  for (const file of [
+    'src/workbench/timeline/', 'src/workbench/player/', 'src/workbench/preview/',
+    'src/workbench/export/', 'electron/export/', 'src/workbench/timeline',
+    ...['*', '**', '**/*', '*.ts', '*.tsx', '*.mjs', '*Clip.ts', '[A-Z]*', 'x*', 'ab*.ts',
+      'clip**', 'ab?*', '*/clip*.ts', '**/clip*.ts', '[ab]/clip*.ts'].map((name) => `src/workbench/timeline/${name}`),
+    'src\\workbench\\timeline\\', 'src\\workbench\\timeline\\*.ts',
+  ]) {
+    const bad = registry({ domainRoots: [{ path: file, reason: '误将整个剪辑目录划为领域代码' }] })
+    const { errors } = validateRegistry(bad, { isDirectory })
+    assert.ok(errors.some((error) => error.includes(file) && error.includes('目录')), file)
+    const evaluated = evaluateSelfWritten({ registry: bad, isDirectory, added: [], today: '2026-10-02' })
+    assert.deepEqual(evaluated.errors, errors, file)
+  }
+})
+
+test('什么都不做会漏报：真实登记表下新增通用剪辑、播放、预览、导出必须先查别人', () => {
+  const files = [
+    'src/workbench/timeline/genericSlipEdit.ts',
+    'src/workbench/player/genericClock.ts',
+    'src/workbench/preview/genericFrameBuffer.ts',
+    'electron/export/genericMuxer.ts',
+    'src/workbench/export/genericEncoder.ts',
+    'electron/capabilityCore/timelineGenericEdit.ts',
+  ]
+  const result = evaluateSelfWritten({ registry: realRegistry, isDirectory, added: files.map(runtimeFile), today: '2026-12-20' })
+  assert.deepEqual(result.violations, files)
+  assert.equal(result.errors.length, 1)
+  assert.match(result.errors[0], /先查别人.*alternativesChecked/s)
+})
+
+test('全部拦下也会错：真实登记表放行按镜头生成授权词干和精确的节点采纳入口', () => {
+  assert.deepEqual(validateRegistry(realRegistry, { isDirectory }).errors, [])
+  const files = ['electron/productionRun/productionGenerationAuthorizationForShot.ts', 'src/workbench/timeline/addNodeToTimelineEnd.ts']
+  const result = evaluateSelfWritten({ registry: realRegistry, isDirectory, added: files.map(runtimeFile), today: '2026-12-20' })
+  assert.deepEqual(result.errors, [])
+  assert.deepEqual(result.violations, [])
+})
+
+test('真实登记表：形状完整、领域豁免与登记路径都存在', () => {
   const exists = (file) => fs.existsSync(path.join(repoRoot, staticPrefixOf(file)))
-  const shape = validateRegistry(real, { exists })
+  const shape = validateRegistry(realRegistry, { exists, isDirectory })
   assert.deepEqual(shape.errors, [])
   assert.deepEqual(shape.stale, [])
 })
 
-test('领域目录是概念级的：顶层树里混着的通用代码（hooks、协议层、缓存、IPC、存储、深比较）新文件一律要登记', () => {
-  const real = JSON.parse(fs.readFileSync(path.join(repoRoot, SELF_WRITTEN_FILE), 'utf8'))
+test('领域豁免是概念级的：顶层树里混着的通用代码（hooks、协议层、缓存、IPC、存储、深比较）新文件一律要登记', () => {
   const flagged = (file) => evaluateSelfWritten({
-    registry: real, added: [{ path: file, content: 'export function f() { return 1 }\n' }], today: '2026-10-20', exists: () => true,
+    registry: realRegistry, added: [runtimeFile(file)], today: '2026-12-20',
   }).violations.length === 1
   // 领域：不报
   for (const file of [
-    'electron/productionRun/newShotThing.ts',
+    'electron/productionRun/shotPricing.ts',
     'electron/capabilityCore/canvasNewThing.ts',
     'electron/capabilityCore/generationNewThing.ts',
-    'electron/shared/agentCapabilities/newVerb.ts',
-    'electron/catalog/newVendorAdapter.ts',
-    'src/workbench/generationCanvas/nodes/NewNode.tsx',
-    'src/workbench/production/NewRunCard.tsx',
+    'electron/shared/agentCapabilities/canvasWriteNewShot.ts',
+    'electron/catalog/apimartNewAdapter.ts',
+    'src/workbench/generationCanvas/nodes/ClipNodeNewHandle.tsx',
+    'src/workbench/production/productionRunNewCommand.ts',
     'src/workbench/ai/v4/agentPanelSpendCardV2.ts',
     'src/workbench/ai/v4/AgentPanelV4ReceiptV2.tsx',
-    'src/workbench/ai/lane/laneNewThing.ts',
-    'src/workbench/ai/systemPrompt/NewPromptThing.tsx',
+    'src/workbench/ai/lane/laneReceiptUndo.ts',
+    'src/workbench/ai/systemPrompt/SystemPromptSection.tsx',
     'electron/connectors/tikhubNewEndpoint.ts',
-    'src/workbench/creation/newStoryboardThing.ts',
+    'src/workbench/creation/storyboard/storyboardNewShot.ts',
   ]) assert.equal(flagged(file), false, `${file} 是领域，不该报`)
   // 通用：报（这些在旧版「整棵顶层树都算领域」下全部漏过去）
   for (const file of [
+    'electron/productionRun/newShotThing.ts',
+    'electron/shared/agentCapabilities/newVerb.ts',
+    'electron/catalog/newVendorAdapter.ts',
+    'electron/catalog/apimartFileAccessV2.ts',
+    'electron/catalog/apimartCommitV2.ts',
+    'src/workbench/ai/resident/residentToolScrollV2.ts',
+    'src/workbench/generationCanvas/nodes/NewNode.tsx',
+    'src/workbench/production/NewRunCard.tsx',
+    'src/workbench/ai/lane/laneNewThing.ts',
+    'src/workbench/ai/systemPrompt/NewPromptThing.tsx',
+    'src/workbench/creation/newStoryboardThing.ts',
     'electron/capabilityCore/mcpNewProtocolPart.ts',
     'electron/agentLane/laneContextFitLike.ts',
     'electron/downloads/newDownloader.ts',
@@ -227,19 +279,19 @@ test('领域目录是概念级的：顶层树里混着的通用代码（hooks、
   ]) assert.equal(flagged(file), true, `${file} 是通用代码，应该报`)
 })
 
-test('exclude 与 genericZones 的语义：exclude 只作用于它所在的领域目录；genericZones 覆盖一切领域目录', () => {
+test('exclude 与 genericZones 的语义：exclude 只作用于它所在的领域豁免；genericZones 覆盖一切领域豁免', () => {
   const reg = registry({
-    domainRoots: [{ path: 'electron/tasks/', reason: '生成任务的提交、轮询、取片与本地化', exclude: ['electron/tasks/taskCache*'] }],
+    domainRoots: [{ path: 'electron/tasks/task*', reason: '生成任务的提交、轮询、取片与本地化', exclude: ['electron/tasks/taskCache*'] }],
     genericZones: [{ path: '**/hooks/', reason: '通用 hooks 子树' }],
   })
   const run = (file) => evaluateSelfWritten({ registry: reg, added: [{ path: file, content: 'export const x = 1\n' }], today: '2026-10-20' }).violations
   assert.deepEqual(run('electron/tasks/taskSpendV2.ts'), [])
   assert.deepEqual(run('electron/tasks/taskCacheV2.ts'), ['electron/tasks/taskCacheV2.ts'])
   const hooks = evaluateSelfWritten({
-    registry: registry({ domainRoots: [{ path: 'src/workbench/ai/', reason: 'Agent 面板与对话投影的界面' }], genericZones: [{ path: '**/hooks/', reason: '通用 hooks 子树' }] }),
-    added: [{ path: 'src/workbench/ai/hooks/useX.ts', content: 'export const x = 1\n' }], today: '2026-10-20',
+    registry: registry({ domainRoots: [{ path: 'src/workbench/ai/hooks/useAgent*', reason: 'Agent 面板与对话投影的界面' }], genericZones: [{ path: '**/hooks/', reason: '通用 hooks 子树' }] }),
+    added: [{ path: 'src/workbench/ai/hooks/useAgentReceipt.ts', content: 'export const x = 1\n' }], today: '2026-10-20',
   })
-  assert.deepEqual(hooks.violations, ['src/workbench/ai/hooks/useX.ts'])
+  assert.deepEqual(hooks.violations, ['src/workbench/ai/hooks/useAgentReceipt.ts'])
 })
 
 // —— 端到端：真 git 仓库里跑 CLI ——
@@ -249,7 +301,8 @@ function git(cwd, ...args) {
   return run.stdout
 }
 
-test('端到端：新建一个同类文件，警告期放行并出警告，阻断期退出 1；领域目录与有登记的不报', (t) => {
+const baseline = 'scripts/self-written-loc-baseline.json'
+function fixture(t, maxLoc = 100) {
   const root = makeTempDir('self-written-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (file, content) => {
@@ -260,8 +313,52 @@ test('端到端：新建一个同类文件，警告期放行并出警告，阻�
   git(root, 'config', 'user.email', 't@example.com')
   git(root, 'config', 'user.name', 't')
   git(root, 'config', 'commit.gpgsign', 'false')
+  write(baseline, JSON.stringify({ maxLoc }))
+  return { root, write }
+}
+
+test('H8 容量按登记的非领域生产文件去重，通用区覆盖领域，超量、抬高或删上限均阻断', (t) => {
+  const { root, write } = fixture(t, 3)
+  const hook = 'electron/productionRun/hooks/useTasks.ts'
+  const util = 'electron/agentLane/工具.ts'
+  write(SELF_WRITTEN_FILE, JSON.stringify(registry({
+    domainRoots: [...registry().domainRoots, { path: hook, reason: '验证通用区优先于精确文件豁免' }],
+    genericZones: [{ path: '**/hooks/', reason: '通用 hooks' }],
+    entries: [{ ...ENTRY, paths: ['electron/productionRun/', 'electron/agentLane/', hook] }],
+  })))
+  write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\n')
+  write('electron/productionRun/hooks/useTasks.test.ts', 'test()\n')
+  write(hook, 'export const useTasks = () => []\n')
+  write(util, 'export const x = 1\nexport const y = 2')
+  git(root, 'add', '-A')
+  git(root, 'commit', '-q', '-m', 'base')
+  const base = git(root, 'rev-parse', 'HEAD').trim()
+  const run = () => spawnSync(process.execPath, [path.join(here, 'check-self-written.mjs')], {
+    encoding: 'utf8', env: { ...process.env, SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base },
+  })
+  assert.equal(run().status, 0, '上限内应通过')
+  write(util, 'export const x = 1\nexport const y = 2\nexport const z = 3\n')
+  const grown = run()
+  assert.equal(grown.status, 1)
+  assert.match(grown.stderr, /4.*上限.*3/)
+  write(baseline, JSON.stringify({ maxLoc: 4 }))
+  git(root, 'commit', '-qam', 'raise capacity with growth')
+  const raised = run()
+  assert.equal(raised.status, 1)
+  assert.match(raised.stderr, /3.*4.*只许往下调/)
+  write(util, 'export const x = 1\n')
+  write(baseline, JSON.stringify({ maxLoc: 2 }))
+  assert.equal(run().status, 0, '上限内应通过')
+  write(baseline, JSON.stringify({ maxLoc: '2' }))
+  assert.equal(run().status, 1)
+  fs.unlinkSync(path.join(root, baseline))
+  assert.equal(run().status, 1)
+})
+
+test('端到端：新建一个同类文件，警告期放行并出警告，阻断期退出 1；领域豁免与有登记的不报', (t) => {
+  const { root, write } = fixture(t)
   write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [{ ...ENTRY, paths: ['electron/agentLane/covered.ts'] }] })))
-  write('electron/productionRun/seed.ts', 'export const seed = 1\n')
+  write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\n')
   write('electron/agentLane/covered.ts', 'export const covered = 0\n')
   git(root, 'add', '-A')
   git(root, 'commit', '-q', '-m', 'base')
@@ -281,9 +378,9 @@ test('端到端：新建一个同类文件，警告期放行并出警告，阻�
   assert.equal(hard.status, 1)
   assert.match(hard.stderr, /laneContextFitLike\.ts/)
 
-  // 领域目录里新建、有登记的新建：都不报
+  // 匹配领域词干或已有登记的新增文件都不报
   git(root, 'rm', '-q', '-f', 'electron/agentLane/laneContextFitLike.ts')
-  write('electron/productionRun/another.ts', 'export const another = 1\n')
+  write('electron/productionRun/shotSpendGuard.ts', 'export const another = 1\n')
   write('electron/agentLane/covered2.ts', 'export const c = 1\n')
   const reg = JSON.parse(fs.readFileSync(path.join(root, SELF_WRITTEN_FILE), 'utf8'))
   reg.entries[0].paths.push('electron/agentLane/covered2.ts')
@@ -292,22 +389,27 @@ test('端到端：新建一个同类文件，警告期放行并出警告，阻�
   git(root, 'commit', '-q', '-m', 'only domain + registered')
   const quiet = run('2026-10-20')
   assert.equal(quiet.status, 0, quiet.stderr)
-  assert.doesNotMatch(quiet.stderr, /落在领域目录之外/)
+  assert.doesNotMatch(quiet.stderr, /落在领域豁免之外/)
+
+  // CLI 读磁盘时要识别没有斜杠的目录，也不能拿父目录或测试文件证明词干仍有效。
+  reg.domainRoots[0].path = 'electron/productionRun'
+  write(SELF_WRITTEN_FILE, JSON.stringify(reg))
+  const bare = run('2026-10-20')
+  assert.equal(bare.status, 1)
+  assert.match(bare.stderr, /productionRun.*不能豁免整个目录/)
+
+  reg.domainRoots[0].path = 'electron/productionRun/removedSpend*'
+  write(SELF_WRITTEN_FILE, JSON.stringify(reg))
+  write('electron/productionRun/removedSpend.test.ts', 'export const testOnly = 1\n')
+  const stale = run('2026-10-20')
+  assert.equal(stale.status, 1)
+  assert.match(stale.stderr, /removedSpend.*陈旧登记/)
 })
 
 test('端到端：新增文件路径带中文时门岗仍然认得出（git 默认会把中文路径转义成八进制串，按行读会漏判）', (t) => {
-  const root = makeTempDir('self-written-cjk-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const write = (file, content) => {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
-    fs.writeFileSync(path.join(root, file), content)
-  }
-  git(root, 'init', '-q')
-  git(root, 'config', 'user.email', 't@example.com')
-  git(root, 'config', 'user.name', 't')
-  git(root, 'config', 'commit.gpgsign', 'false')
+  const { root, write } = fixture(t)
   write(SELF_WRITTEN_FILE, JSON.stringify(registry()))
-  write('electron/productionRun/seed.ts', 'export const seed = 1\n')
+  write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\n')
   git(root, 'add', '-A')
   git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
@@ -372,28 +474,19 @@ test('to-replace 的 paths 已经全部不存在 → 红（已替换，请删登
 })
 
 test('端到端：过期的 under-review 条目，改动碰它的文件时 CLI 退出 1，没碰时退出 0，改成 to-replace 后退出 0', (t) => {
-  const root = makeTempDir('self-written-due-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const write = (file, content) => {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
-    fs.writeFileSync(path.join(root, file), content)
-  }
-  git(root, 'init', '-q')
-  git(root, 'config', 'user.email', 't@example.com')
-  git(root, 'config', 'user.name', 't')
-  git(root, 'config', 'commit.gpgsign', 'false')
+  const { root, write } = fixture(t)
   const entry = { ...REVIEWING, reviewBy: '2026-11-15' }
   write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [entry] })))
   write('electron/mcp/protocol.ts', 'export const v = 0\n')
   write('electron/mcp/launcher.ts', 'export const l = 0\n')
-  write('electron/productionRun/seed.ts', 'export const seed = 1\n')
+  write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\n')
   git(root, 'add', '-A')
   git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
   const run = (today) => spawnSync(process.execPath, [path.join(here, 'check-self-written.mjs')], {
     encoding: 'utf8', env: { ...process.env, SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base, SELF_WRITTEN_TODAY: today },
   })
-  write('electron/productionRun/seed.ts', 'export const seed = 2\n')
+  write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 2\n')
   git(root, 'commit', '-q', '-am', 'touch domain only')
   assert.equal(run('2026-11-20').status, 0, '没碰 mcp 的 paths：不被过期条目拖住')
   write('electron/mcp/launcher.ts', 'export const l = 1\n')
@@ -456,16 +549,7 @@ test('to-replace 增厚阻断（单测）：已有 to-replace 文件净增行数
 })
 
 test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断（退出 1）；同 PR 更新 revisitWhen、净减、以及 numstat 失败（fail-closed）行为', (t) => {
-  const root = makeTempDir('self-written-to-replace-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const write = (file, content) => {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
-    fs.writeFileSync(path.join(root, file), content)
-  }
-  git(root, 'init', '-q')
-  git(root, 'config', 'user.email', 't@example.com')
-  git(root, 'config', 'user.name', 't')
-  git(root, 'config', 'commit.gpgsign', 'false')
+  const { root, write } = fixture(t)
   const planFile = 'docs/plan/replace-bridge.md'
   const entry = {
     ...ENTRY,
@@ -477,7 +561,7 @@ test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断
   }
   write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [entry] })))
   write(planFile, '# replace bridge\n')
-  write('electron/productionRun/seed.ts', 'export const seed = 1\n')
+  write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\n')
   write('electron/capabilityCore/legacyBridge.ts', 'export const a = 1\nexport const b = 2\nexport const c = 3\n')
   git(root, 'add', '-A')
   git(root, 'commit', '-q', '-m', 'base')

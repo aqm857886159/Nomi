@@ -11,7 +11,7 @@ import { useThree } from '@react-three/fiber'
 import { poseClipInfo, poseClipStatus } from './character/poseClipLibrary'
 import { DIRECTOR_ENTITY_ID_KEY, isEditorOnly } from './sceneRefs'
 
-export type DirectorE2EProjection = {
+type DirectorE2EProjection = {
   // 画布客户区像素（相对 viewport，非页面）
   x: number
   y: number

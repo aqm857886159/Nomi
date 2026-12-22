@@ -24,10 +24,10 @@ import {
 } from "./canvasReadCapturedSnapshotRegistry";
 import type { ProjectBinding } from '../shared/projectBinding';
 
-export const SURFACE_SUSPEND_CHANNEL = "nomi:surface:suspend";
-export const SURFACE_COMMIT_CANVAS_READ_CHANNEL = "nomi:surface:commitCanvasRead";
-export const SURFACE_RELEASE_CHANNEL = "nomi:surface:release";
-export const SURFACE_CAPTURE_CANVAS_READ_SNAPSHOT_CHANNEL = "nomi:surface:captureCanvasReadSnapshot";
+const SURFACE_SUSPEND_CHANNEL = "nomi:surface:suspend";
+const SURFACE_COMMIT_CANVAS_READ_CHANNEL = "nomi:surface:commitCanvasRead";
+const SURFACE_RELEASE_CHANNEL = "nomi:surface:release";
+const SURFACE_CAPTURE_CANVAS_READ_SNAPSHOT_CHANNEL = "nomi:surface:captureCanvasReadSnapshot";
 
 type OwnerRecord = Readonly<{
   contents: WebContents;

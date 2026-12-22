@@ -23,10 +23,6 @@ export function secondsToFrame(seconds: number, fps: number = DIRECTOR_FPS): num
   return Math.round(seconds * fps)
 }
 
-export function frameToSeconds(frame: number, fps: number = DIRECTOR_FPS): number {
-  return frame / fps
-}
-
 // 两个时刻落在同一帧格内
 export function sameFrameTime(a: number, b: number): boolean {
   return Math.abs(quantizeToFrame(a) - quantizeToFrame(b)) < FRAME_EPSILON
@@ -66,7 +62,7 @@ export function syncInTimeline(entity: TimelineEntity): void {
   entity.inTimeline = entityClips(entity).length > 0
 }
 
-export function entityContentEnd(entity: TimelineEntity): number {
+function entityContentEnd(entity: TimelineEntity): number {
   return entityClips(entity).reduce((max, clip) => Math.max(max, clip.endTime), 0)
 }
 

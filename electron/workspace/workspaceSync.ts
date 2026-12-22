@@ -6,7 +6,7 @@ import path from "node:path";
 import { writeJsonFileAtomic } from "../jsonFile";
 import { createAssetProbe, resolveWorkspaceReadFile, workspaceNomiDir, workspaceProjectFile } from "./workspacePaths";
 import type { WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
-export type { WorkspaceSyncInspection, WorkspaceSyncStatus } from "../shared/workspaceSyncContracts";
+export type { WorkspaceSyncInspection } from "../shared/workspaceSyncContracts";
 
 export type WorkspaceSyncState = {
   schemaVersion: 1;

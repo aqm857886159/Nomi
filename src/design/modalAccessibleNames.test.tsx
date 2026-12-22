@@ -7,6 +7,7 @@ import { MantineProvider } from '@mantine/core'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vitest'
 import i18n from '../i18n'
+import { showcaseFromVersionNotes } from '../../electron/shared/releaseShowcase'
 import { UpdateDialogCard } from '../ui/app-shell/UpdateDialog'
 import { CustomCallEditor } from '../ui/onboarding/CustomCallEditor'
 import { SpendConfirmDialog } from '../workbench/generationCanvas/spend/SpendConfirmDialog'
@@ -36,7 +37,7 @@ describe.each(LOCALES)('弹窗读屏名字（%s）', (locale) => {
   it('更新弹窗：名字就是标题，副标摆在插槽里', async () => {
     await i18n.changeLanguage(locale)
     const digest = { title: '一段不该进名字的副标', groups: [], hiddenGroups: 0 }
-    const markup = html(<UpdateDialogCard view="ready" version="0.24.0" digest={digest} releaseUrl={null} canAutoInstall />)
+    const markup = html(<UpdateDialogCard view="ready" showcase={showcaseFromVersionNotes({ version: '0.24.0', zh: digest, en: digest, platforms: null })} releaseUrl={null} canAutoInstall />)
     expect(titleName(markup)).toBe(i18n.t('updateReminder.dialog.readyTitle', { version: '0.24.0' }))
     expect(headerOutsideName(markup)).toContain(digest.title)
   })

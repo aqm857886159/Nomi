@@ -330,7 +330,7 @@ const PROJECTION_SPECS = {
       zhSteps: ['使用当前项目写入返回的真实 changeId 重试'],
       enSteps: ['Retry with the exact changeId returned by the write in this project'],
     },
-    modelMessage: (toolName) => `${toolName} could not undo because the changeId or undoToken is invalid for this project (undo_token_invalid).`,
+    modelMessage: (toolName) => `${toolName} could not undo because the changeId is invalid for this project (undo_token_invalid).`,
     nextAction: "Use the exact changeId returned by the write in this project; do not fabricate an undo token.",
     recoveryAction: "refresh-state",
   },

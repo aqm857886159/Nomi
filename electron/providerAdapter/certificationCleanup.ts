@@ -130,7 +130,7 @@ export async function retryCertificationCleanup(
   });
 }
 
-export function scheduleCertificationCleanupRecovery(root: string): void {
+function scheduleCertificationCleanupRecovery(root: string): void {
   if (timers.has(root)) return;
   const timer = setInterval(() => retryCertificationCleanup(root).catch(() => undefined), 60_000);
   timer.unref?.();

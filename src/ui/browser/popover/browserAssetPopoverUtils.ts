@@ -4,7 +4,7 @@ import type { DesktopAssetDto } from '../../../desktop/bridge'
 import type { BrowserAssetCanvasImportItem } from '../overlay/globalAssetPopoverEvents'
 import type { NomiBrowserAsset } from '../assets/browserAssetData'
 import type { BrowserPromptExtractionMode } from '../prompt/browserPromptExtraction'
-import { captureErrorCode } from '../../../../electron/shared/contracts/browserCaptureError'
+import { captureError as browserCaptureError, captureErrorCode } from '../../../../electron/shared/contracts/browserCaptureError'
 import type {
   AssetPopoverDockMode,
   BrowserAssetPromptCaptureRequest,
@@ -122,6 +122,7 @@ const CAPTURE_ERROR_CODE_KEYS: Record<string, string> = {
   'forbidden': 'forbidden',
   'not-found': 'notFound',
   'html-not-media': 'htmlNotMedia',
+  'unrecognized-media': 'unrecognizedMedia',
   'too-large': 'tooLarge',
   'timeout': 'timeout',
   'blocked-by-client': 'blockedByClient',
@@ -204,6 +205,13 @@ export function browserAssetFromDesktopAsset(asset: DesktopAssetDto, fallbackTit
     createdAt: asset.createdAt,
     updatedAt: asset.updatedAt,
   }
+}
+
+// 网页导入必须得到可展示的素材。对话框和独立浮层都把同一个错误码交给失败卡翻译。
+export function requireImportedBrowserAsset(asset: DesktopAssetDto, fallbackTitle: string): NomiBrowserAsset {
+  const mapped = browserAssetFromDesktopAsset(asset, fallbackTitle)
+  if (!mapped) throw browserCaptureError('unrecognized-media', 'Could not identify the imported asset as an image or video.')
+  return mapped
 }
 
 function browserAssetUrlKey(asset: NomiBrowserAsset): string {

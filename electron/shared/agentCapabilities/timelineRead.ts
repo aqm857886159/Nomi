@@ -382,7 +382,7 @@ export function timelineReadInputForAlias(alias: string, value: unknown): Timeli
 export const TIMELINE_READ_CAPABILITY = {
   id: "timeline.read",
   version: 1,
-  aliases: { pi: "read_timeline", mcp: "nomi_timeline_read", method: TIMELINE_READ_ALIASES.inspectRange },
+  aliases: { pi: "read_timeline", method: TIMELINE_READ_ALIASES.inspectRange },
   additionalAliases: {
     pi: Object.freeze([TIMELINE_READ_ALIASES.preview]),
     method: Object.freeze([TIMELINE_READ_ALIASES.proposePlan]),

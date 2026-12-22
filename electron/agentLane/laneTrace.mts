@@ -261,7 +261,7 @@ export function deriveLaneTrace(entries: readonly LaneEntry[], sessionId: string
 }
 
 const readable = (value: unknown) => JSON.stringify(value, null, 2);
-export function laneTraceMarkdown(turns: readonly LaneTraceTurn[], sessionId: string): string {
+function laneTraceMarkdown(turns: readonly LaneTraceTurn[], sessionId: string): string {
   const total = turns.every((turn) => turn.estimatedCostUsd !== null)
     ? turns.reduce((sum, turn) => sum + (turn.estimatedCostUsd ?? 0), 0)
     : null;

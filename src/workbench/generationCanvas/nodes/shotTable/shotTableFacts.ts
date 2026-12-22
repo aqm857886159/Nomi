@@ -5,7 +5,7 @@ import {
 } from '../../../../../electron/shared/canvas/shotTable'
 import type { StoredDeconstructionResult } from '../deconstructionTypes'
 
-export function defaultFactColumns(): ShotTableColumn[] {
+function defaultFactColumns(): ShotTableColumn[] {
   return ['shotSize', 'motion', 'visual', 'dialogue', 'onScreenText', 'mood'].map((columnId, order) => ({
     columnId, kind: 'builtin', labelKey: columnId, order, visible: true,
   }))

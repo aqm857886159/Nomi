@@ -78,7 +78,6 @@ const zhCN = {
     },
   ],
   shotAlt: 'Nomi 画布输入框内展示模型选择与预估用量提示',
-  shotCaption: 'Nomi 画布真实截图：点击生成前显示按 APIMart 公开价估出的参考用量，以实际扣费为准。',
 }
 
 const english = {
@@ -135,7 +134,6 @@ const english = {
     },
   ],
   shotAlt: 'Nomi canvas composer showing model selection and pre-run APIMart estimate tooltip',
-  shotCaption: 'Actual Nomi UI: pre-run estimate tooltip displays APIMart public-rate estimation before generation.',
 }
 
 const byLocale = { 'zh-CN': zhCN, en: english }
@@ -185,7 +183,7 @@ export function renderPricingPage(locale, runtimeFacts) {
     <p class="pricing-kicker">${escapeText(page.s1Kicker)}</p>
     <h2>${escapeText(page.s1Title)}</h2>
     <p class="pricing-lede">${escapeText(page.s1Body)}</p>
-    <div class="pricing-box">${renderPriceTable(locale, { full: true })}</div>
+    <div class="pricing-box">${renderPriceTable(locale, { full: true, withNote: false })}</div>
     <details class="pricing-sources">
       <summary>${escapeText(page.s1Sources)} (${PRICE_CHECKED})</summary>
       <ul>${s1Links}</ul>
@@ -197,10 +195,10 @@ export function renderPricingPage(locale, runtimeFacts) {
     <p class="pricing-kicker">${escapeText(page.s2Kicker)}</p>
     <h2>${escapeText(page.s2Title)}</h2>
     <p class="pricing-lede">${escapeText(page.s2Body)}</p>
-    <div class="pricing-box">${renderReferencePriceTable(locale)}</div>
+    <div class="pricing-box">${renderReferencePriceTable(locale, { withNote: false })}</div>
     <div class="pricing-chips">${modelChips}</div>
     <details class="pricing-sources">
-      <summary>${escapeText(page.s1Sources)} (${PRICE_CHECKED})</summary>
+      <summary>${escapeText(page.s1Sources)}</summary>
       <ul>${s2Links}</ul>
     </details>
   </div>
@@ -212,7 +210,6 @@ export function renderPricingPage(locale, runtimeFacts) {
     <div class="pricing-cards">${cardsHtml}</div>
     <figure class="pricing-shot">
       <img src="${escapeAttr(`/assets/features-2026-12-07/canvas-sample-mode-${shotSuffix}.webp`)}" alt="${escapeAttr(page.shotAlt)}" width="1200" height="496" loading="lazy" decoding="async" />
-      <figcaption>${escapeText(page.shotCaption)}</figcaption>
     </figure>
   </div>
 </section>
@@ -257,7 +254,7 @@ const pricingCss = `
 .pricing-box .price-official { color: var(--ink-3); white-space: nowrap; }
 .pricing-box .price-apimart { color: var(--accent); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pricing-box .price-unit { display: block; margin-top: 4px; font-size: 13px; color: var(--ink-3); font-weight: 400; }
-.pricing-box .price-note { margin: 12px 0 0; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); }
+.pricing-box .note { margin: 12px 0 0; }
 .pricing-sources { margin-top: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
 .pricing-sources summary { cursor: pointer; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-2); }
 .pricing-sources ul { margin: 10px 0 0; padding-left: 1.2em; display: grid; gap: 6px; font-size: 14px; }
@@ -273,7 +270,6 @@ const pricingCss = `
 .pricing-card p:last-child { margin: 10px 0 0; font-size: 15px; line-height: 1.65; color: var(--ink-2); }
 .pricing-shot { margin: 28px 0 0; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: var(--paper); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), 0 0 80px rgba(125, 180, 255, 0.08); }
 .pricing-shot img { width: 100%; height: auto; display: block; }
-.pricing-shot figcaption { padding: 12px 18px; font-family: var(--font-mono, var(--font-ui)); font-size: 12px; color: var(--ink-3); border-top: 1px solid var(--line-soft); }
 `
 
 export function pricingPages() {

@@ -26,7 +26,7 @@ import { NomiEntryPreview } from '../../../ui/app-shell/shell/ShellNomiEntry'
 import { LabCanvasNodeHost, LabCanvasViewport } from '../labCanvasViewport'
 import { LabLocaleGate } from '../labLocaleGate'
 import { holdDesignLabReady } from '../labReadyHold'
-import { installCatalogBridge } from '../nodeComposerBar/nodeComposerBarLabKit'
+import { installCatalogBridge } from '../../../config/offlineCatalogBridge'
 import { preloadModelOptions } from '../../../config/modelCatalogCache'
 import { shotArt } from '../generationList/generationListArt'
 

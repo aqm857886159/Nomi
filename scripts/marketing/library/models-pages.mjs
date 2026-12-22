@@ -3,12 +3,9 @@
 import { contentByLocale } from '../content.mjs'
 import { buildMetadata } from '../metadata.mjs'
 import {
-  MODEL_HERO_PRICE_NOTES,
   MODEL_PRICING_BY_SLUG,
   METASO_PRICING_BY_SLUG,
-  getMetasoPricing,
   PRICE_CHECKED,
-  getModelPricing,
 } from '../prices.mjs'
 import { DESCRIPTION_LENGTH, descriptionLength } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
@@ -160,7 +157,7 @@ function modelCard(model, locale) {
     meta: [summary, `${copy.models.vendorsLabel} ${apiVendors(model, locale).map((vendor) => vendor.name).join(' · ')}`].filter(Boolean).join('  ·  '),
     href: editorial ? libraryPaths.model(model.slug) : null,
     locale,
-  })
+  }).replace(/^[ \t]+$/gm, '')
 }
 
 export function renderModelIndex(locale, runtimeFacts, data) {
@@ -182,7 +179,6 @@ export function renderModelIndex(locale, runtimeFacts, data) {
     <div class="compare-banner">
       <div>
         <strong>${escapeText(copy.models.compareBannerTitle)}</strong>
-        <p>${escapeText(copy.models.compareBannerBody)}</p>
       </div>
       <a class="button quiet small" href="${escapeAttr(localizedPath(locale, libraryPaths.compare))}">${escapeText(copy.models.compareBannerLink)} →</a>
     </div>
@@ -253,25 +249,9 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
 
   const heroStats = pickHeroStats(model, resolvedEvaluations, locale, pricingMap, resolutionsOf)
   const hasHeroPrice = heroStats.some((s) => s.isPrice)
-  const hasAnyModelPrice = Boolean(getModelPricing(model.slug, pricingMap) || getMetasoPricing(model.slug, metasoPricingMap))
   const vendors = apiVendors(model, locale)
   const hasApimart = model.vendors.some((v) => v.key === 'apimart')
   const keyLabel = hasApimart ? 'APIMart Key' : `${vendors[0]?.name ?? 'API'} Key`
-
-  let heroNote
-  if (hasHeroPrice) {
-    heroNote = isZh
-      ? `用你自己的 ${keyLabel}，Nomi 不加价 · ${MODEL_HERO_PRICE_NOTES['zh-CN']}`
-      : `Bring your own ${keyLabel}; Nomi adds no markup · ${MODEL_HERO_PRICE_NOTES.en}`
-  } else if (hasAnyModelPrice) {
-    heroNote = isZh
-      ? `用你自己的 ${keyLabel}，Nomi 不加价 · 公开预估单价见下方「多少钱」`
-      : `Bring your own ${keyLabel}; Nomi adds no markup · see public rate estimates below`
-  } else {
-    heroNote = isZh
-      ? `用你自己的 ${keyLabel}，Nomi 不加价`
-      : `Bring your own ${keyLabel}; Nomi adds no markup`
-  }
 
   const works = renderWorksZone(worksSelection, locale)
   const worksWallHtml = works.html
@@ -352,9 +332,8 @@ export function renderModelDetail(locale, runtimeFacts, data, model, options = {
       <a class="mp-pill is-quiet" href="${escapeAttr(runtimeFacts.repositoryUrl)}" ${externalAttrs}>★ GitHub</a>
       <a class="mp-pill is-quiet" href="#prompts">${isZh ? '抄一条提示词' : 'Copy a prompt'}</a>
     </div>
-    <p class="mp-hero-note">${escapeText(heroNote)}</p>
   </div>
-  ${works.mode === 'single' ? worksWallHtml : ''}
+${works.mode === 'single' ? '  ' + worksWallHtml : ''}
 </section>`
   const topHtml = `<div class="mp-top">\n${[heroHtml, works.mode === 'wall' ? worksWallHtml : ''].filter(Boolean).join('\n')}\n</div>`
 

@@ -36,6 +36,10 @@
       "symbol": "createRunOwnOutcomes"
     },
     {
+      "path": "src/workbench/generationCanvas/runner/runOwnOutcomes.ts",
+      "symbol": "queuedRunProgress"
+    },
+    {
       "path": "src/workbench/generationCanvas/runner/catalogTaskResultParse.ts",
       "symbol": "normalizeCatalogTaskResults"
     },

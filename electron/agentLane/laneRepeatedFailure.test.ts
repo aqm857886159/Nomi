@@ -3,7 +3,6 @@ import {
   createLaneRepeatedFailureTracker,
   LANE_IDENTICAL_FAILURE_BLOCK,
   LANE_PROGRESSIVE_FAILURE_BLOCK,
-  LANE_REPEATED_FAILURE_BLOCK,
 } from './laneRepeatedFailure.mjs';
 
 const WALL_FAILURE = { code: 'surface_port_stale' };
@@ -20,11 +19,11 @@ describe('lane repeated-failure tracker', () => {
     expect(blockedIdentical?.reason).toMatch(/after the user's next message/);
 
     const progressive = createLaneRepeatedFailureTracker();
-    for (let index = 1; index < LANE_REPEATED_FAILURE_BLOCK; index += 1) {
+    for (let index = 1; index < LANE_PROGRESSIVE_FAILURE_BLOCK; index += 1) {
       progressive.note('read_script', true, WALL_FAILURE, { section: index });
       expect(progressive.block('read_script')).toBeNull();
     }
-    progressive.note('read_script', true, WALL_FAILURE, { section: LANE_REPEATED_FAILURE_BLOCK });
+    progressive.note('read_script', true, WALL_FAILURE, { section: LANE_PROGRESSIVE_FAILURE_BLOCK });
     const blocked = progressive.block('read_script');
     expect(blocked?.reason).toMatch(new RegExp(`failed ${LANE_PROGRESSIVE_FAILURE_BLOCK} times in a row since it last succeeded`));
     expect(blocked?.reason).toMatch(/one more call to it ends this turn/);
@@ -85,12 +84,12 @@ describe('lane repeated-failure tracker', () => {
   // 2026-09-17：用户照着 Agent 的建议去点开文稿页也救不回来——熔断只认工具结果。现在用户再说一句话就解除。
   it('a new user message resets the streak so the tool can be tried again', () => {
     const tracker = createLaneRepeatedFailureTracker();
-    for (let index = 0; index < LANE_REPEATED_FAILURE_BLOCK; index += 1) tracker.note('read_script', true, WALL_FAILURE);
+    for (let index = 0; index < LANE_PROGRESSIVE_FAILURE_BLOCK; index += 1) tracker.note('read_script', true, WALL_FAILURE);
     expect(tracker.block('read_script')).not.toBeNull();
     tracker.reset();
     expect(tracker.block('read_script')).toBeNull();
     // 阳性对照：解除后再撞满，照样拦。
-    for (let index = 0; index < LANE_REPEATED_FAILURE_BLOCK; index += 1) tracker.note('read_script', true, WALL_FAILURE);
+    for (let index = 0; index < LANE_PROGRESSIVE_FAILURE_BLOCK; index += 1) tracker.note('read_script', true, WALL_FAILURE);
     expect(tracker.block('read_script')).not.toBeNull();
   });
 

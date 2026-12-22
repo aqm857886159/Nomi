@@ -79,6 +79,19 @@ export const COMPOSER_PARAMS_STATES: readonly LabState[] = [
     source: 'docs/design/boards/2026-11-14-composer-params/ComposerParams.board.json（界面问题 d）', mirrors: MIRRORS, coverage: 'shell', scheme: 'light', capture: 'viewport',
     render: stage({ kind: 'video', model: 'seedance', archetypeId: 'muse-video-ext', prompt: PROMPT, open: 'params' }),
   },
+  // D-1220-duration-auto：文档列了「交给模型自选」（-1）的型号，时长控件里多一档「自动」；节点存 -1 时它按下、滑杆读数「—」、摘要说「自动」。
+  {
+    id: 'cp-v-duration-auto',
+    name: 'V · 时长「自动」档（Seedance 2.5 文档列了 -1）：「自动」按下，滑杆读数「—」，底栏摘要印「自动」不印 -1',
+    source: 'D-1220-duration-auto（协调拍板：不新造控件，在现有时长控件里加一档「自动」）', mirrors: ['src/workbench/generationCanvas/nodes/controls/ParameterControlBody.tsx:360'], coverage: 'shell', scheme: 'light', capture: 'viewport',
+    render: stage({ ...SEEDANCE, params: { duration: -1 }, open: 'params' }),
+  },
+  {
+    id: 'cp-v2-duration-auto-en',
+    name: 'V2 · 同上，英文（Auto）',
+    source: 'D-1220-duration-auto（协调拍板：不新造控件，在现有时长控件里加一档「自动」）', mirrors: ['src/workbench/generationCanvas/nodes/controls/ParameterControlBody.tsx:360'], coverage: 'shell', scheme: 'light', capture: 'viewport',
+    render: stage({ ...SEEDANCE, locale: 'en', params: { duration: -1 }, open: 'params' }),
+  },
   {
     id: 'cp-perf-panel-7-200',
     name: '性能量具用 · 画布上 200 个节点，选中的是 ElevenLabs v3 语音（面板 7 项最多），参数面板收着',

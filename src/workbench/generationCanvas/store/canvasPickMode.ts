@@ -23,7 +23,7 @@ export type CanvasPickRequest = {
   resident?: boolean
 }
 
-export type CanvasPickReturnToList = Readonly<{
+type CanvasPickReturnToList = Readonly<{
   inspectorKey: string | null
   /** 列表视图切去画布点选时，列表节点生成框会立即卸载一次；仅豁免这一次预期卸载，不影响后续取消。 */
   unmountGracePending?: boolean
@@ -44,7 +44,7 @@ export const useCanvasPickModeStore = create<CanvasPickModeState>(() => ({
  * （「给这张卡加输入」），切项目后留着，画布上会按上一个项目的卡去判能不能点、点中还会往新项目里写边。
  * 切项目 / 关项目时清回 null（不调 onCancel：那是上一个项目的回调，切走之后不该再往新项目发任何东西）。
  */
-export const canvasPickModeStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useCanvasPickModeStore',
   fields: { request: 'project', returnToList: 'project' },
   releaseProject: () => useCanvasPickModeStore.setState({ request: null, returnToList: null }),

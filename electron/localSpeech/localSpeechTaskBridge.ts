@@ -37,7 +37,7 @@ export type LocalSpeechBridgeInput = {
  * 为了转写去下载一个远端音频会把「离线」这条承诺悄悄作废（P1：不留逃生口）。
  * 返回 `{ filePath, cleanup }`——data: URL 要先落盘，落的那份用完要删。
  */
-export function resolveLocalAudioPath(audioUrl: string): { filePath: string; cleanup: () => void } {
+function resolveLocalAudioPath(audioUrl: string): { filePath: string; cleanup: () => void } {
   const url = String(audioUrl || "").trim();
   if (!url) throw localSpeechFailure("audio-unreadable", "empty url");
   if (url.startsWith("nomi-local://asset/")) {

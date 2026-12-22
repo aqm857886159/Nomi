@@ -23,7 +23,7 @@ export type RewriteSkillRef = { key: string; title: string; body: string }
 /** 一次「怎么改」：输入框里显示的字、给模型的话、挂着的 Skill。 */
 export type RewriteRequirement = { text: string; instruction: string; skill: RewriteSkillRef | null }
 
-export type RewriteStatus = 'menu' | 'running' | 'result' | 'failed' | 'stale'
+type RewriteStatus = 'menu' | 'running' | 'result' | 'failed' | 'stale'
 
 export type RewriteSession = Readonly<{
   id: number

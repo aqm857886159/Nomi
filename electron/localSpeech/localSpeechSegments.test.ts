@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   CHUNK_SECONDS,
   MIN_ADVANCE_SECONDS,
-  TAIL_SECONDS,
   WINDOW_SECONDS,
   acceptChunkSegments,
   countChunks,
@@ -13,7 +12,6 @@ import {
 describe("本地转写分段", () => {
   it("段长是 whisper 30 秒窗口的整数倍", () => {
     expect(CHUNK_SECONDS % WINDOW_SECONDS).toBe(0);
-    expect(TAIL_SECONDS % WINDOW_SECONDS).toBe(0);
   });
 
   it("短音频只有一段，且是最后一段（不多喂尾巴）", () => {
@@ -25,7 +23,7 @@ describe("本地转写分段", () => {
     const plan = planNextChunk(0, 4000);
     expect(plan?.isLast).toBe(false);
     expect(plan?.nominalEndSeconds).toBe(CHUNK_SECONDS);
-    expect(plan?.lengthSeconds).toBe(CHUNK_SECONDS + TAIL_SECONDS);
+    expect(plan?.lengthSeconds).toBe(CHUNK_SECONDS + WINDOW_SECONDS);
   });
 
   it("转完就没有下一段了", () => {
