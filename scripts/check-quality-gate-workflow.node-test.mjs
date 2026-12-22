@@ -656,7 +656,7 @@ test('package scripts expose canonical separated profiles and classifier contrac
   // 未用 import 与两处 prefer-const 后降到 79。调高需要理由，调低直接改这一行。
   // 2026-10-22 scripts / tests/ux / evals 进 ESLint：带进来 16 条存量警告（TS 脚本里的 any / 未用变量等，批量抑制只冻结错误、冻不了警告），79 → 95。
   // --cache（按内容判，检出会改 mtime）：本机重跑走缓存；CI 上没有恢复缓存时每次冷跑、结果不变。警告上限不受缓存影响。
-  assert.equal(scripts['lint:ci'], 'eslint . --max-warnings=95 --cache --cache-location .tmp/eslintcache --cache-strategy content')
+  assert.equal(scripts['lint:ci'], 'node scripts/lint-changed.mjs --complexity-only && eslint . --max-warnings=95 --cache --cache-location .tmp/eslintcache --cache-strategy content')
   assert.match(scripts['check:quality-gate-workflow'], /validation-policy\.node-test\.mjs/)
   assert.match(scripts['check:quality-gate-workflow'], /real-user-test-gates\.node-test\.mjs/)
 })
@@ -1061,7 +1061,7 @@ test('H4b focused Unit uses the validation base and both Contracts jobs use the 
   assert.equal(focused.env.NOMI_CHANGED_BASE, '${{ needs.scope.outputs.base_sha }}')
   for (const job of [contracts, hooks]) {
     assert.equal(job.needs, 'scope')
-    for (const key of ['VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
+    for (const key of ['LINT', 'VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
       assert.equal(job.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
     }
   }
@@ -1223,4 +1223,42 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
   const lab = jobs['design-lab-macos']
   names.push(...lab.strategy.matrix.include.map(({ id }) => lab.name.replace('${{ matrix.id }}', id)))
   assert.deepEqual(mergedCheckRequirement({ cwd: remote, commitSha: head }).successOnly.toSorted(), names.toSorted())
+})
+
+test('lint:ci compares frozen complexity owners against the Contracts base without a push hook', () => {
+  const cwd = makeTempDir('lint-ci-')
+  const env = { ...process.env, PATH: path.join(repoRoot, 'node_modules/.bin') + path.delimiter + process.env.PATH }
+  for (const key of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE']) delete env[key]
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.org', ...args], { cwd, env, encoding: 'utf8' }).trim()
+  git('init', '-q')
+  fs.mkdirSync(path.join(cwd, 'scripts/lib'), { recursive: true })
+  for (const file of ['scripts/lint-changed.mjs', 'scripts/lib/coordApprovals.mjs']) {
+    fs.copyFileSync(path.join(repoRoot, file), path.join(cwd, file))
+  }
+  fs.symlinkSync(path.join(repoRoot, 'node_modules'), path.join(cwd, 'node_modules'), 'junction')
+  const write = (file, text) => fs.writeFileSync(path.join(cwd, file), text)
+  write('eslint.config.mjs', "export default [{ files: ['sample.js'], rules: { complexity: ['error', 1] } }]")
+  write('eslint-suppressions.json', JSON.stringify({ 'sample.js': { complexity: { count: 1 } } }))
+  const original = 'function old(x) { return x ? 1 : 0 }'
+  function commit(source) {
+    write('sample.js', source)
+    git('add', 'sample.js')
+    git('commit', '-qm', 'fixture')
+  }
+  commit(original)
+  env.LINT_BASE_REF = git('rev-parse', 'HEAD')
+  const lint = () => spawnSync(packageJson.scripts['lint:ci'], { cwd, env, shell: true, encoding: 'utf8' })
+  commit('\n' + original)
+  const clean = lint()
+  assert.equal(clean.status, 0, clean.stdout + clean.stderr)
+  commit(original.replace('old', 'replacement'))
+  // The last commit alone is clean. Only the full PR diff exposes the replacement.
+  git('commit', '--allow-empty', '-qm', 'unrelated follow-up')
+  const replaced = lint()
+  assert.equal(replaced.status, 1, replaced.stdout + replaced.stderr)
+  assert.match(replaced.stderr, /sample.js：新增超限函数/)
+  commit(original + '\n/* eslint-disable complexity */\n' + original.replace('old', 'hidden'))
+  const disabled = lint()
+  assert.equal(disabled.status, 1, disabled.stdout + disabled.stderr)
+  assert.match(disabled.stderr, /不能用 eslint-disable 跳过 complexity/)
 })

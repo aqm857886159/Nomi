@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 推送前的 lint：只量**本分支改动的文件**，且只拦「比 origin/main 更糟」的部分（2026-10-08，#1129 多 1 条警告在 CI 才红）。
 //
-// 为什么不直接跑 `pnpm run lint:ci`：它扫全仓、要几十秒到分钟级，而 CI 的判据（--max-warnings=79）本质是「总警告数不许涨」。
+// 为什么不直接跑 `pnpm run lint:ci`：它扫全仓、要几十秒到分钟级，而 CI 的判据（--max-warnings=95）本质是「总警告数不许涨」。
 // 总数 = 各文件警告数之和，所以「改动文件的警告数不比 base 版多」就推出「总数不涨」，用 ESLint 自己的 API 逐个比较即可：
 //   · head 版：lintFiles(改动文件)；base 版：lintText(git show base:文件)，同一份配置、同一个解析器；
 //   · 错误（error）一律拦，不看 base；警告只在「该文件比 base 多」时拦，并逐条列出新增的。
@@ -90,14 +90,15 @@ function complexityOwners(result, violations) {
   return owners
 }
 
+const isComplexity = (message) => message.ruleId === 'complexity'
+
 export function judgeComplexityReplacements(file, base, head) {
-  const complexity = (message) => message.ruleId === 'complexity'
-  const frozen = head.suppressedMessages.filter(complexity)
+  const frozen = head.suppressedMessages.filter(isComplexity)
   if (!frozen.length) return []
   if (frozen.some((message) => message.suppressions.some(({ kind }) => kind === 'directive'))) {
     return [`✖ ${file}：不能用 eslint-disable 跳过 complexity，请拆分超限函数`]
   }
-  const previous = base?.source ? [...base.messages, ...base.suppressedMessages].filter(complexity) : []
+  const previous = base?.source ? [...base.messages, ...base.suppressedMessages].filter(isComplexity) : []
   const owners = new Set(previous.length ? complexityOwners(base, previous) : [])
   const current = complexityOwners(head, frozen)
   return frozen.flatMap((message, i) => current[i] && owners.delete(current[i])
@@ -148,50 +149,32 @@ export function judgeLint(entries, suppressions = {}) {
   return problems
 }
 
-export async function main() {
-  let base
-  try { base = git(['merge-base', 'HEAD', 'origin/main']).trim() } catch {
-    console.error('✖ lint:changed：拿不到 merge-base(HEAD, origin/main)，算不出改动范围——不拿算不出来当通过')
-    return 1
+// 被批量抑制的条数（suppressions 里 kind === 'file'；行内 eslint-disable 是 'directive'，不算）。
+function suppressedCounts(result) {
+  const counts = {}
+  for (const message of result?.suppressedMessages ?? []) {
+    if (message.severity === 2 && message.suppressions?.some((item) => item.kind === 'file')) counts[message.ruleId] = (counts[message.ruleId] ?? 0) + 1
   }
-  // 冻结数和确认哈希都按提交里的版本算（推送的是提交，不是工作树）；与 check-pr-judgement 推送档共用 pushApprovals + checkSuppressionContracts
-  const suppressionsAt = (rev) => { try { return JSON.parse(git(['show', `${rev}:${SUPPRESSIONS_FILE}`])) } catch { return {} } }
-  const headSuppressions = suppressionsAt('HEAD')
-  const suppressionVerdict = evaluateSuppressionGrowth(suppressionsAt(base), headSuppressions, pushApprovals({ pr: null }))
-  const growth = suppressionVerdict.ok ? [] : suppressionVerdict.lines
-  const suppressionNotices = suppressionVerdict.ok ? suppressionVerdict.lines : []
+  return counts
+}
+
+// 两个入口共用文件选择、ESLint 配置和函数归属检查。CI 的全仓 CLI 另管错误、警告预算和过期抑制。
+async function lintDiff(base, complexityOnly) {
   const files = changedLintableFiles(base)
-  if (files.length === 0) {
-    if (growth.length) { console.error(growth.join('\n')); return 1 }
-    if (suppressionNotices.length) console.warn(suppressionNotices.join('\n'))
-    console.log('✅ lint:changed：没有可 lint 的改动文件')
-    return 0
-  }
+  if (!files.length) return { entries: [], replacements: [] }
   const { ESLint } = await import('eslint')
   const eslint = new ESLint({ cwd: repoRoot, applySuppressions: true })
   const lintable = []
   for (const file of files) if (!(await eslint.isPathIgnored(path.join(repoRoot, file.path)))) lintable.push(file)
-  if (lintable.length === 0) {
-    if (growth.length) { console.error(growth.join('\n')); return 1 }
-    if (suppressionNotices.length) console.warn(suppressionNotices.join('\n'))
-    console.log('✅ lint:changed：改动文件都在 eslint 的忽略范围里')
-    return 0
-  }
+  if (!lintable.length) return { entries: [], replacements: [] }
   const headResults = await eslint.lintFiles(lintable.map((file) => file.path))
   const relative = (result) => path.relative(repoRoot, result.filePath).split(path.sep).join('/')
   const byFile = new Map(headResults.map((result) => [relative(result), result]))
-  // 被批量抑制的条数（suppressions 里 kind === 'file'；行内 eslint-disable 是 'directive'，不算）。
-  const suppressedByFile = new Map(headResults.map((result) => {
-    const counts = {}
-    for (const message of result.suppressedMessages ?? []) {
-      if (message.severity === 2 && message.suppressions?.some((item) => item.kind === 'file')) counts[message.ruleId] = (counts[message.ruleId] ?? 0) + 1
-    }
-    return [relative(result), counts]
-  }))
   const entries = []
   const replacements = []
   for (const file of lintable) {
     const head = byFile.get(file.path)
+    if (complexityOnly && !head?.suppressedMessages.some(isComplexity)) continue
     let baseResult
     if (file.status !== 'A') {
       let text = null
@@ -202,11 +185,33 @@ export async function main() {
       }
     }
     if (head) replacements.push(...judgeComplexityReplacements(file.path, baseResult, head))
-    entries.push({ file: file.path, head: head?.messages ?? [], base: baseResult?.messages ?? [] })
+    if (!complexityOnly) entries.push({ file: file.path, head: head?.messages ?? [], base: baseResult?.messages ?? [], suppressedByRule: suppressedCounts(head) })
   }
+  return { entries, replacements }
+}
+
+export async function main({ complexityOnly = false } = {}) {
+  let base = complexityOnly && process.env.LINT_BASE_REF
+  if (!base) {
+    try { base = git(['merge-base', 'HEAD', 'origin/main']).trim() } catch {
+      console.error('✖ lint：拿不到 merge-base(HEAD, origin/main)，算不出改动范围——不拿算不出来当通过')
+      return 1
+    }
+  }
+  const { entries, replacements } = await lintDiff(base, complexityOnly)
+  if (complexityOnly) {
+    if (replacements.length) console.error(replacements.join('\n'))
+    return replacements.length ? 1 : 0
+  }
+  // 冻结数和确认哈希都按提交里的版本算（推送的是提交，不是工作树）；与 check-pr-judgement 推送档共用 pushApprovals + checkSuppressionContracts
+  const suppressionsAt = (rev) => { try { return JSON.parse(git(['show', `${rev}:${SUPPRESSIONS_FILE}`])) } catch { return {} } }
+  const headSuppressions = suppressionsAt('HEAD')
+  const suppressionVerdict = evaluateSuppressionGrowth(suppressionsAt(base), headSuppressions, pushApprovals({ pr: null }))
+  const growth = suppressionVerdict.ok ? [] : suppressionVerdict.lines
+  const suppressionNotices = suppressionVerdict.ok ? suppressionVerdict.lines : []
   const problems = [
     ...judgeLint(entries, headSuppressions),
-    ...judgeUnprunedSuppressions(entries.map((entry) => ({ ...entry, suppressedByRule: suppressedByFile.get(entry.file) })), headSuppressions),
+    ...judgeUnprunedSuppressions(entries, headSuppressions),
     ...replacements,
     ...growth,
   ]
@@ -215,10 +220,10 @@ export async function main() {
     return 1
   }
   if (suppressionNotices.length) console.warn(suppressionNotices.join('\n'))
-  console.log(`✅ lint:changed：${lintable.length} 个改动文件，错误 0，警告不比 origin/main 多`)
+  console.log(`✅ lint:changed：${entries.length} 个改动文件，错误 0，警告不比 origin/main 多`)
   return 0
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().then((code) => { process.exitCode = code }, (error) => { console.error(error); process.exitCode = 1 })
+  main({ complexityOnly: process.argv.includes('--complexity-only') }).then((code) => { process.exitCode = code }, (error) => { console.error(error); process.exitCode = 1 })
 }
