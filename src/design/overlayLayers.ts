@@ -116,7 +116,7 @@ export function hasOpenDialogAbove(dialog: HTMLElement): boolean {
   })
 }
 
-// 原生 document 捕获期记住编辑器和菜单（先于窗口/文档/React 任何捕获监听卸载目标）；冒泡期再决定是否关设置。
+// 原生 document 捕获期记住编辑器和菜单（先于目标监听、React 根捕获及冒泡监听卸载目标）；冒泡期再决定是否关设置。
 export function useSettingsEscape(ref: React.RefObject<HTMLElement | null>, onEscape: (dialog: HTMLElement) => void) {
   const delegated = React.useRef(new WeakSet<KeyboardEvent>())
   const activeDialog = () => ref.current?.closest<HTMLElement>('[role="dialog"]')

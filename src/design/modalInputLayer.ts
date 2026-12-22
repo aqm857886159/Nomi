@@ -5,8 +5,8 @@
  * 再冒泡到 window。确认框的按钮拿着焦点时按 Delete，画布照样收到、照样删。原生 `inert` 和 `<dialog>.showModal()` 都拦不住
  * window 级监听（Electron 43 实测，docs/plan/2026-10-31-modal-input-priority.md 先查别人第 2 条），只能在监听的共享边界上判断。
  *
- * 开关只来自宿主：持有 opened 状态的组件调 useModalInputLayer 登记，关闭或卸载时撤销。不查 DOM，不看 class、role、z-index，
- * 所以这一层随宿主生灭，不会残留。谁在读：workbench/shortcutSurface.ts 的 workspaceInputSurfaceIsActive，那是唯一一条「层级优先」规则。
+ * 开关只来自宿主：持有 opened 状态的组件调 useModalInputLayer 登记，关闭或卸载时撤销。不查 DOM class/role，
+ * 同组层按宿主显式传入的 priority（对齐视觉 zIndex）升序排列、再按打开顺序，所以栈顶与视觉叠放顺序恒一致。
  *
  * covers：这一层盖住哪一块。null = 整窗。灯箱只盖画布那一格，旁边的时间轴和 Agent 面板还露着、还能用，所以传那一格的元素。
  *
@@ -36,6 +36,7 @@ export type ModalInputLayerHandlers = {
   onArrow?: (delta: -1 | 1, event: KeyboardEvent) => void
   priority?: number
 }
+export type ModalInputLayerRegistration = ModalInputLayerHandlers & { priority: number }
 export type ModalInputLayerHandle = { isTop: () => boolean; close: () => void }
 
 let layers: ModalInputLayer[] = []
@@ -204,8 +205,8 @@ function useLayerHandlers(handlers?: ModalInputLayerHandlers): ModalInputLayerHa
   }), [])
 }
 
-/** layout effect 保证第一拍就登记。返回稳定的栈顶判据；区域层等宿主摘掉 inert 后再还焦点。 */
-export function useModalInputLayer(opened: boolean, covers: Element | null = null, handlers?: ModalInputLayerHandlers): () => boolean {
+/** layout effect 保证第一拍就登记；priority 必填以对齐视觉 zIndex，杜绝栈顶与叠放顺序倒挂。 */
+export function useModalInputLayer(opened: boolean, covers: Element | null, handlers: ModalInputLayerRegistration): () => boolean {
   const handleRef = React.useRef<ModalInputLayerHandle | null>(null)
   const dispatchedHandlers = useLayerHandlers(handlers)
   React.useLayoutEffect(() => {

@@ -306,6 +306,20 @@ describe('模态输入层：从焦点元素派发', () => {
     expect(low.isTop()).toBe(true)
   })
 
+  it('SettingsDialog(9000) 打开 ComfyuiWorkflowSettingsPage(9100) 后，Escape 先关工作流页再回设置页', () => {
+    const onSettingsEscape = vi.fn()
+    const onWorkflowEscape = vi.fn()
+    const settings = openModalInputLayer(null, { priority: 9000, onEscapeBubble: onSettingsEscape })
+    const workflow = openModalInputLayer(null, { priority: 9100, onEscape: onWorkflowEscape })
+    opened.push(settings, workflow)
+    press(dialog, 'Escape')
+    expect(onWorkflowEscape).toHaveBeenCalledOnce()
+    expect(onSettingsEscape).not.toHaveBeenCalled()
+    workflow.close()
+    press(dialog, 'Escape')
+    expect(onSettingsEscape).toHaveBeenCalledOnce()
+  })
+
   it('onEscapeCapture 在原生 document 捕获期先于目标卸载运行', () => {
     const order: string[] = []
     const inner = dialog.appendChild(document.createElement('button'))
