@@ -41,7 +41,7 @@
   "shared_boundaries": [
     {"path": "src/ui/onboarding/onboardingDrawerConnections.ts", "symbol": "classifyConnection", "responsibility": "Determine membership before either page renders maintenance."},
     {"path": "src/ui/onboarding/VendorMaintenanceBadge.tsx", "symbol": "VendorMaintenanceBadge", "responsibility": "Render the projected label and tone identically."},
-    {"path": "src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx", "symbol": "handleConnect", "responsibility": "Send the same direct connection action from both buttons."}
+    {"path": "src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx", "symbol": "handleComposerApimartConnect", "responsibility": "Send the same direct connection action from both buttons."}
   ],
   "same_class_entry_points": [
     {"path": "src/ui/onboarding/ModelSettingsHome.tsx", "entry_point": "ModelSettingsHome", "disposition": "enforced", "evidence": "Consumes classified rows and delegates search hits to the drawer model route."},

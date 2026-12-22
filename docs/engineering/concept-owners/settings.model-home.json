@@ -29,7 +29,7 @@
     },
     {
       "path": "src/workbench/generationCanvas/nodes/InlineParameterBarParts.tsx",
-      "symbol": "handleConnect"
+      "symbol": "handleComposerApimartConnect"
     }
   ],
   "forbidden_derivations": [],
@@ -40,5 +40,5 @@
     "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx"
   ],
   "since": "2026-11-28",
-  "notes": "账户三格由 ModelAccountCard 排版，两种接入入口共用 ModelEntryRow。classifyConnection 按目录身份分组，首页和内置平台页共用 VendorMaintenanceBadge。画布两个空目录入口由 handleConnect 打开 APIMart 接入页。"
+  "notes": "账户三格由 ModelAccountCard 排版，两种接入入口共用 ModelEntryRow。classifyConnection 按目录身份分组，首页和内置平台页共用 VendorMaintenanceBadge。画布两个空目录入口由 handleComposerApimartConnect 打开 APIMart 接入页。"
 }

@@ -14,7 +14,7 @@ import {
 } from '../../../design'
 import { openApimartConnect } from '../../../ui/onboarding/apimartConnectRoute'
 
-function handleConnect(event: MouseEvent<HTMLButtonElement>): void {
+function handleComposerApimartConnect(event: MouseEvent<HTMLButtonElement>): void {
   event.preventDefault()
   event.stopPropagation()
   openApimartConnect()
@@ -32,7 +32,7 @@ export function ComposerFooterConnectButton({ connectTooltip }: { connectTooltip
             data-bar-segment="generate"
             data-board="entry.composer-connect"
             data-composer-connect="true"
-            onClick={handleConnect}
+            onClick={handleComposerApimartConnect}
           >
             {t('onboardingProviders.entries.connectModel')}
           </WorkbenchButton>
@@ -87,7 +87,7 @@ export function EmptyModelCatalogControl({
           className="shrink-0 rounded-pill px-3 font-semibold"
           data-board="entry.composer-connect"
           data-composer-connect="true"
-          onClick={handleConnect}
+          onClick={handleComposerApimartConnect}
         >
           {t('onboardingProviders.entries.connectModel')}
         </WorkbenchButton>
