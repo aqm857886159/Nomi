@@ -16,6 +16,7 @@ import { broadcastSkillLibraryChanged } from "./skillLibraryBroadcast";
 import fs from "node:fs";
 import path from "node:path";
 
+import { desktopT } from "../desktopStrings";
 import { getUserSkillsRoot } from "../runtimePaths";
 import { readSkillCuration } from "../shared/skillCuration";
 import { parseSkillFrontmatter, readSkillFrontmatterIdentity } from "./skillFrontmatter";
@@ -209,7 +210,7 @@ function assertContainedRealPath(rootReal: string, target: string): string {
   const resolved = path.join(fs.realpathSync(existing), ...missing);
   const relative = path.relative(rootReal, resolved);
   if (!relative || relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
-    throw new Error(`路径超出技能目录：${target}`);
+    throw new Error(desktopT("skillPackage.pathOutsideDirectory", { path: target }));
   }
   return resolved;
 }
@@ -219,7 +220,7 @@ function assertContainedRealPath(rootReal: string, target: string): string {
  * 递归是为了让导出↔导入闭环：只读顶层的话，带 references 的技能导出一圈就被削平了。
  */
 export function readSkillDirFiles(absDir: string): Record<string, string> {
-  if (fs.lstatSync(absDir).isSymbolicLink()) throw new Error("技能包目录不能是符号链接");
+  if (fs.lstatSync(absDir).isSymbolicLink()) throw new Error(desktopT("skillPackage.directorySymlink"));
   const rootReal = fs.realpathSync(absDir);
   const out: Record<string, string> = {};
   const walk = (dir: string, prefix: string): void => {
@@ -248,7 +249,7 @@ export function readSkillDirFiles(absDir: string): Record<string, string> {
  */
 export function readSkillPackageFiles(record: Readonly<{ filePath: string; packageDir: string }>): Record<string, string> {
   if (path.basename(record.filePath) === "SKILL.md") return readSkillDirFiles(record.packageDir);
-  if (fs.lstatSync(record.filePath).isSymbolicLink()) throw new Error("单文件技能不能是符号链接");
+  if (fs.lstatSync(record.filePath).isSymbolicLink()) throw new Error(desktopT("skillPackage.singleFileSymlink"));
   const file = assertContainedRealPath(fs.realpathSync(record.packageDir), record.filePath);
   return { "SKILL.md": fs.readFileSync(file, "utf8") };
 }

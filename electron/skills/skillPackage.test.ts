@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { discoverSkillRecords } from "../agentLane/laneSkillCatalog.mjs";
+import { getDesktopLocale, setDesktopLocale } from "../desktopLocale";
+import { desktopT } from "../desktopStrings";
 import { canCreateSymlink } from "../testSupport/canCreateSymlink";
 import {
   SKILL_PACKAGE_VERSION,
@@ -237,7 +239,15 @@ describe("FS round-trip (export dir → package → import dir)", () => {
   });
 });
 
-describe("skill package symlink containment", () => {
+describe.each(["zh-CN", "en"] as const)("skill package symlink containment (%s)", (locale) => {
+  beforeEach(() => {
+    const previous = getDesktopLocale();
+    setDesktopLocale(locale);
+    return () => setDesktopLocale(previous);
+  });
+
+  const outsideError = (target: string) => new Error(desktopT("skillPackage.pathOutsideDirectory", { path: target }, locale));
+  const importTarget = (root: string) => path.join(fs.realpathSync(root), pkg.dirName, "references/escape/new/notes.md");
   const files = { "SKILL.md": validSkillMarkdown, "references/escape/new/notes.md": "notes" };
   const pkg = buildSkillPackage("brand-promo", files, 1);
 
@@ -254,7 +264,7 @@ describe("skill package symlink containment", () => {
         return files;
       },
     };
-    expect.soft(() => writeSkillImport(root, incoming)).toThrow(/outside|超出/);
+    expect.soft(() => writeSkillImport(root, incoming)).toThrow(outsideError(importTarget(root)));
     expect(fs.readdirSync(outside)).toEqual([]);
   });
 
@@ -263,7 +273,7 @@ describe("skill package symlink containment", () => {
     const outside = mkTmp();
     const link = path.join(root, pkg.dirName);
     fs.symlinkSync(outside, link, "junction");
-    expect.soft(() => readSkillDirFiles(link)).toThrow(/符号链接/);
+    expect.soft(() => readSkillDirFiles(link)).toThrow(new Error(desktopT("skillPackage.directorySymlink", {}, locale)));
     expect.soft(() => writeSkillImport(root, pkg)).toThrow();
     expect(fs.readdirSync(outside)).toEqual([]);
   });
@@ -285,7 +295,7 @@ describe("skill package symlink containment", () => {
     const entries = fs.readdirSync(dir, { withFileTypes: true });
     const reader: { readdirSync(dir: string, options: { withFileTypes: true }): fs.Dirent[] } = fs;
     vi.spyOn(reader, "readdirSync").mockReturnValueOnce(entries).mockReturnValueOnce(listing);
-    expect(() => readSkillDirFiles(dir)).toThrow(/outside|超出/);
+    expect(() => readSkillDirFiles(dir)).toThrow(outsideError(path.join(fs.realpathSync(dir), "references/escape")));
   });
 
   it("unlinks the skill itself without probing or deleting the linked package", () => {
@@ -320,7 +330,7 @@ describe("skill package symlink containment", () => {
           return files;
         },
       };
-      expect(() => writeSkillImport(root, incoming)).toThrow(name === "outside" ? /超出/ : /ENOENT/);
+      expect(() => writeSkillImport(root, incoming)).toThrow(name === "outside" ? outsideError(importTarget(root)) : /ENOENT/);
       expect(readSkillDirFiles(dir)).toEqual({ "SKILL.md": validSkillMarkdown });
       expect(fs.existsSync(path.join(target, "new"))).toBe(false);
     }
@@ -334,7 +344,7 @@ describe("skill package symlink containment", () => {
     fs.mkdirSync(sibling);
     const filePath = path.join(sibling, "notes.md");
     fs.writeFileSync(filePath, "private");
-    expect(() => readSkillPackageFiles({ packageDir, filePath })).toThrow(/超出/);
+    expect(() => readSkillPackageFiles({ packageDir, filePath })).toThrow(outsideError(filePath));
   });
 
   it.runIf(canCreateSymlink("file"))("rejects a file replaced after readdirSync", () => {
@@ -348,7 +358,7 @@ describe("skill package symlink containment", () => {
     fs.symlinkSync(outside, file);
     const reader: { readdirSync(dir: string, options: { withFileTypes: true }): fs.Dirent[] } = fs;
     vi.spyOn(reader, "readdirSync").mockReturnValueOnce(listing);
-    expect(() => readSkillDirFiles(dir)).toThrow(/超出/);
+    expect(() => readSkillDirFiles(dir)).toThrow(outsideError(path.join(fs.realpathSync(dir), "notes.md")));
   });
 
   it.runIf(canCreateSymlink("file"))("reads a loose file through a linked root but rejects even an in-root file link", () => {
@@ -360,7 +370,7 @@ describe("skill package symlink containment", () => {
     expect(readSkillPackageFiles({ packageDir, filePath })).toEqual({ "SKILL.md": validSkillMarkdown });
     fs.renameSync(filePath, other);
     fs.symlinkSync(other, filePath);
-    expect(() => readSkillPackageFiles({ packageDir, filePath })).toThrow(/符号链接/);
+    expect(() => readSkillPackageFiles({ packageDir, filePath })).toThrow(new Error(desktopT("skillPackage.singleFileSymlink", {}, locale)));
   });
 
   it("allows direct package IO through a linked root while discovery excludes it from export", async () => {
