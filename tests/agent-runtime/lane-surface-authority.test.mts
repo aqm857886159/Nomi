@@ -35,6 +35,40 @@ for (const contractId of ['canvas.delete', 'canvas.write', 'timeline.write', 'do
   }
 }
 
+// 现状特征（改之前钉住）：真动词在三个工作页上各发起一次，页面闸怎么判。
+const PAGES = [
+  { name: 'preview', target: { kind: 'timeline' } },
+  { name: 'generation', target: { kind: 'canvas', nodeIds: [] } },
+  { name: 'creation', target: { kind: 'document', documentId: 'doc', anchor: { kind: 'whole-document' } } },
+] as const;
+const DESTRUCTIVE_VERBS = [
+  { name: 'export_video', args: { expectedRevision: 'revision-1' }, deniedOn: ['preview', 'generation', 'creation'] },
+  { name: 'cancel_job', args: { domain: 'export', jobId: 'export-1' }, deniedOn: ['preview', 'generation', 'creation'] },
+  { name: 'cancel_job', args: { domain: 'generation', jobId: 'op-1' }, deniedOn: ['preview', 'generation', 'creation'] },
+  { name: 'delete_from_canvas', args: { nodeIds: ['node-1'] }, deniedOn: ['preview', 'creation'] },
+] as const;
+for (const page of PAGES) for (const verb of DESTRUCTIVE_VERBS) {
+  test(`current: ${verb.name} ${JSON.stringify(verb.args)} from ${page.name}`, async t => {
+    const fixture = await createLaneFixture(t, [
+      { type: 'tool', calls: [{ id: 'verb-call', name: verb.name, arguments: verb.args }] },
+      { type: 'text', text: 'Done.' },
+    ]);
+    const context = { approvalPolicy: { mode: 'request' }, target: page.target } as unknown as LaneComposerContext;
+    let executions = 0;
+    const lane = await fixture.openLane({ ...fixture.options,
+      input: { capture: () => context, activate: () => {}, rewritePayload: payload => payload,
+        providerContent: async message => message.content },
+      tools: LANE_DEFERRED_TOOL_CATALOG.filter(spec => spec.name === verb.name)
+        .map(spec => bindLaneTool(spec, async () => { executions++; return { ok: true, text: 'applied' }; })),
+      toolLifecycle: { prepare: async () => {}, approved: async () => {}, settled: () => {} },
+    });
+    await lane.execute({ kind: 'prompt', text: 'Go.' });
+    const denied = (verb.deniedOn as readonly string[]).includes(page.name);
+    assert.equal(executions, denied ? 0 : 1);
+    if (denied) assert.match(JSON.stringify(fixture.http.requests[1]?.body), /surface_authority_denied/);
+  });
+}
+
 for (const mode of ['request', 'direct'] as const) {
   for (const probe of [
     { name: 'bash', args: { command: 'printf executed > sentinel.txt' } },
