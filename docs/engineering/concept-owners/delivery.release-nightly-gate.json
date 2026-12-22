@@ -18,6 +18,10 @@
     {
       "path": "scripts/check-release-nightly-gate.mjs",
       "symbol": "evaluateNightlyGate"
+    },
+    {
+      "path": "scripts/check-release-nightly-gate.mjs",
+      "symbol": "withinJobWindow"
     }
   ],
   "forbidden_derivations": [],
