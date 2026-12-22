@@ -32,7 +32,8 @@ export function vendorOrigin({ target, rehearsal }) {
 }
 
 // The only reads the app makes during a trial, all free and read-only. Anything else is not passed on and fails the run.
-//   /v1/user/balance, /v1/balance: the account balance the app shows.
+//   /v1/user/balance, /v1/balance: read by the app's account balance (electron/ai/onboarding/vendorAccountBalance.ts);
+//   /v1/balance is also the key check when an account is connected (credentialProbe in electron/catalog/apimartVendor.ts).
 //   /models, /v1/models: the app's model-list check, once at startup and then daily (electron/ai/onboarding/catalogReconciliation.ts).
 //   Listing models runs no model, so nothing is billed. A bare vendor address is tried at /models first, then /v1/models.
 export const allowedReads = ['/v1/user/balance', '/v1/balance', '/models', '/v1/models']
@@ -48,19 +49,6 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
   const origin = vendorOrigin(issued)
   const keys = new Set(), unexpected = new Set(), closing = new AbortController()
   let active = false, busy = false, failure
-  // If the app reads its balance both before and after the priced requests, only the difference is recorded, never a balance.
-  // It is what the whole account spent in between, to hold against the settled amount.
-  const balances = new Map()
-  const reconcile = (path, raw) => {
-    let left, currency
-    try { ({ remain_balance: left, currency } = JSON.parse(raw)) } catch { return }
-    // The settled amount is in US dollars. A balance that does not say it is in dollars is not held against it, and nothing is converted.
-    if (currency !== 'USD') return
-    if (!Number.isFinite(left) || left < 0) return
-    const before = balances.get(path)
-    if (!trial.usage.length) balances.set(path, left)
-    else if (before !== undefined) trial.balanceDelta = Math.round((before - left) * 1e6)
-  }
   const forward = (url, { method, headers }, body) => {
     const signature = headers.authorization
     if (signature) keys.add(signature.replace(/^Bearer\s+/i, ''))
@@ -84,9 +72,7 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
       }
       try {
         const upstream = await forward(url, req)
-        const text = await upstream.text()
-        if (upstream.ok && read.endsWith('/balance')) reconcile(read, text)
-        res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json' }).end(text)
+        res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json' }).end(await upstream.text())
       } catch { res.writeHead(502).end() }
       return
     }
