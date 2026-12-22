@@ -15,7 +15,7 @@ import type { TaskRequestDto, TaskResultDto } from '../api/taskApi'
 //   ① 锚都出了图但还没定妆：视频一次都不发给供应商（0 次请求），锚照常交出去；
 //   ② 定妆后再按：视频被交出去，且发出的请求（真执行器、真发动机，只把渲染层 ↔ 主进程那条边换成假的）带着锚产物的真实地址；i2v、t2v 各一份。
 // 落地时节点还没选模型（模型 / 档案是节点挂载后由卡片自己补的），所以边是在「无模型」时连的；发送时的模式从边推出来。
-const calls = vi.hoisted(() => ({ runTask: vi.fn(), fetchResult: vi.fn(), mint: vi.fn() }))
+const calls = vi.hoisted(() => ({ runTask: vi.fn(), fetchResult: vi.fn() }))
 vi.mock('../library/localProjectStore', () => ({
   readLocalProjectAsync: async () => null,
   saveLocalProject: async (id: string, payload: unknown, name: string) => ({ id, name, version: 1 as const, payload }),
@@ -25,7 +25,6 @@ vi.mock('../api/taskApi', async (original) => ({
   canvasResendDecide: (input: Parameters<typeof import('../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../api/canvasResendDecideTestUtils').then((fake) => fake.canvasResendDecideLikeMain(input)),
   runWorkbenchTaskByVendor: (vendor: string, request: unknown, projectId: string) => calls.runTask(vendor, request, projectId),
   canvasOpenRuns: vi.fn(async () => []),
-  mintSpendGrant: calls.mint,
   submitCanvasShotRun: (input: { projectId: string; runRecordId: string; vendor: string; request: { extras?: Record<string, unknown> } }) =>
     calls.runTask(input.vendor, { ...input.request, extras: { ...input.request.extras, runRecordId: input.runRecordId } }, input.projectId),
   pollCanvasShotRun: async () => { throw new Error('同步受理，不该轮询') },
@@ -65,7 +64,6 @@ beforeEach(async () => {
     assets: [{ type: request.kind.includes('video') ? 'video' : 'image', url: 'nomi-local://asset/project-a/out.bin' }], raw: {},
   }))
   calls.fetchResult.mockReset()
-  calls.mint.mockReset().mockImplementation(async () => 'grant')
   vi.spyOn(useSpendConfirmStore.getState(), 'requestConfirm').mockResolvedValue(true)
   harness = createProjectSessionTestHarness()
   projectTarget = await harness.open('project-a')

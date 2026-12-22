@@ -20,6 +20,8 @@ export type FfmpegFiltergraphPlan = {
   filterComplex: string;
   videoOutputLabel: string;
   audioOutputLabel?: string;
+  /** 有输出音轨也可能是用户把所有片段都设了静音。 */
+  audioExpected?: boolean;
   warnings: string[];
 };
 
@@ -310,17 +312,10 @@ function buildInputs(resolvedClips: ResolvedClip[], fps: number): FfmpegFiltergr
  * 返回滤镜行数组（空 = 无音频，输出无 [aout]）。
  */
 function buildAudioGraph(
-  resolvedClips: ResolvedClip[],
-  profileAudioCodec: NomiRenderManifestV1["profile"]["audioCodec"],
+  audioSources: ResolvedClip[],
   fps: number,
   timelineDurationSeconds: number,
 ): string[] {
-  if (profileAudioCodec === "none") return [];
-
-  const audioSources = resolvedClips.filter(
-    ({ track, asset }) =>
-      isAudioTrack(track) || asset.kind === "audio" || (asset.kind === "video" && asset.hasAudio === true),
-  );
   if (audioSources.length === 0) return [];
 
   const filters: string[] = [];
@@ -632,7 +627,10 @@ export function compileFfmpegFiltergraph(input: FfmpegFiltergraphInput): FfmpegF
   const visualClips = resolvedClips.filter(({ track, asset }) => isVisualTrack(track) || asset.kind === "image" || asset.kind === "video");
   const durationSeconds = secondsFromFrames(manifest.timeline.durationFrames, fps);
 
-  const audioFilters = buildAudioGraph(resolvedClips, manifest.profile.audioCodec, fps, durationSeconds);
+  const audioSources = manifest.profile.audioCodec === "none" ? [] : resolvedClips.filter(
+    ({ track, asset }) => isAudioTrack(track) || asset.kind === "audio" || (asset.kind === "video" && asset.hasAudio === true),
+  );
+  const audioFilters = buildAudioGraph(audioSources, fps, durationSeconds);
   const transitionResolution = collectVisualTransitionGroups(manifest.timeline.transitions, visualClips, fps);
   const visual = transitionResolution.groups.length > 0
     ? buildTransitionVisualGraph(manifest, visualClips, transitionResolution.groups)
@@ -666,6 +664,7 @@ export function compileFfmpegFiltergraph(input: FfmpegFiltergraphInput): FfmpegF
     filterComplex: filters.join(";"),
     videoOutputLabel,
     audioOutputLabel: audioFilters.length > 0 ? "[aout]" : undefined,
+    audioExpected: audioSources.some(({ clip }) => !clip.audio?.muted),
     warnings: transitionResolution.warnings,
   };
 }

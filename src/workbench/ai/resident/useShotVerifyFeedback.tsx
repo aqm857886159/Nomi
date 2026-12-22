@@ -10,7 +10,7 @@ import {
 import { canStartRound } from '../../generationCanvas/agent/storyboardLoopBudget'
 import type { ResidentSurface } from './residentShellDisplay'
 
-export { retryShotVerify }
+
 
 type SendRepair = (text: string) => Promise<boolean>
 const inFlight = new Set<string>()

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { resolveModelHandle, type ModelHandleRow } from "./modelHandle";
 import type { CapabilityContract } from "./capabilityContract";
 import { jsonTolerantArray } from "./jsonArgTolerance";
 import { edgeAdmissionFactsForModels } from "../canvas/edgeAdmission";
@@ -31,6 +32,19 @@ const canvasNodeKindSchema = z.enum([
   "agent-artifact",
 ]);
 
+/** Resolve before creating any node. Persistence still uses the catalog identity. */
+export function plannedNodeIdentity(rows: readonly ModelHandleRow[], model: string) {
+  const hit = resolveModelHandle(rows, model);
+  if (!hit.ok) {
+    const ambiguous = hit.reason === "ambiguous";
+    throw Object.assign(new Error("Choose a full model name from nomi_read(target=models)."), {
+      code: ambiguous ? "ambiguous_model_vendor" : "unknown_model_identity",
+      details: { allowedValues: ambiguous ? hit.handles : hit.nearest },
+    });
+  }
+  return { modelKey: hit.row.modelId, ...(hit.row.vendor && { vendor: hit.row.vendor }) };
+}
+
 export const plannedNodeSchema = z
   .object({
     clientId: z.string().trim().min(1).describe("Stable plan-local ID."),
@@ -40,34 +54,19 @@ export const plannedNodeSchema = z
       .string()
       .max(CANVAS_WRITE_MAX_PROMPT_CHARS)
       .describe("Generation prompt in the user's language. Empty for agent-artifact."),
-    position: z.object({ x: z.number().finite().describe("Canvas x."), y: z.number().finite().describe("Canvas y.") }).optional(),
+    position: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
     categoryId: z.string().trim().min(1).optional(),
-    modelKey: z.string().trim().min(1).describe("Catalog model key.").optional(),
-    vendor: z
-      .string()
-      .trim()
-      .min(1)
-      .optional()
-      .describe("Listed vendor for modelKey only."),
-    // Kept as a wire-compatible alias for older proposals. The renderer and
-    // execution path normalize both names to the same canonical node meta;
-    // callers must not provide conflicting values.
-    modelVendor: z
-      .string()
-      .trim()
-      .min(1)
-      .optional()
-      .describe("Legacy alias. Must match vendor."),
+    model: z.string().trim().min(1).describe("Full model name from nomi_read(target=models).").optional(),
     modeId: z.string().trim().min(1).describe("Catalog mode ID.").optional(),
     variantId: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .describe("Variant for modelKey, e.g. fast."),
-    params: z.record(canvasNodeMetaValueSchema).describe("Model parameters (scalars).").optional(),
+      .describe("Variant for model, e.g. fast."),
+    params: z.record(canvasNodeMetaValueSchema).optional(),
     referenceSheet: z.boolean().describe("Reusable reference sheet.").optional(),
-    storyboardKeyframe: z.boolean().describe("Storyboard keyframe.").optional(),
+    storyboardKeyframe: z.boolean().optional(),
     staticFeatures: z.string().describe("Preserve these features.").optional(),
     dynamicFeatures: z.string().describe("Motion over time.").optional(),
     // 值有类型，键名开放。`z.record(z.unknown())` 发布出去是 `{"additionalProperties":{}}`
@@ -87,13 +86,6 @@ export const plannedNodeSchema = z
   })
   .strict()
   .superRefine((node, context) => {
-    if (node.vendor && node.modelVendor && node.vendor !== node.modelVendor) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["modelVendor"],
-        message: "vendor and modelVendor must match when both are provided",
-      });
-    }
     if (node.kind === "agent-artifact" && (!node.artifact || !node.artifact.content.trim())) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
@@ -119,8 +111,8 @@ const EDGE_ADMISSION_NOTE =
 
 export const plannedEdgeSchema = z
   .object({
-    sourceClientId: z.string().trim().min(1).describe("Source node client id."),
-    targetClientId: z.string().trim().min(1).describe("Target node client id."),
+    sourceClientId: z.string().trim().min(1),
+    targetClientId: z.string().trim().min(1),
     mode: z
       .enum(["reference", "first_frame", "last_frame", "style_ref", "character_ref", "composition_ref"])
       .optional()
@@ -287,9 +279,9 @@ const cameraMoveActionInputSchema = z
     shotClientId: canonicalIdSchema.describe("Shot/keyframe/video client ID.").optional(),
     move: z.string().trim().min(1).describe("Canonical camera move.").optional(),
     customMove: z.string().trim().min(1).describe("Free-form camera move.").optional(),
-    speed: z.string().trim().min(1).describe("Camera move speed.").optional(),
+    speed: z.string().trim().min(1).optional(),
     shot: z.string().trim().min(1).describe("Camera framing.").optional(),
-    subjectPose: z.string().trim().min(1).describe("Subject pose.").optional(),
+    subjectPose: z.string().trim().min(1).optional(),
     sceneTemplate: z.string().trim().min(1).describe("Gray-model scene template.").optional(),
     props: cameraMoveParamsObjectSchema.shape.props.describe("Gray-model props.").optional(),
   })

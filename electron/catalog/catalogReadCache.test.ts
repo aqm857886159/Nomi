@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const keychain = vi.hoisted(() => ({ unlocked: true, decrypts: 0 }));
+const keychain = vi.hoisted(() => ({ unlocked: true, decrypts: 0, blocked: [] as string[] }));
 
 const getAllWindows = vi.hoisted(() => vi.fn().mockReturnValue([]));
 
@@ -17,7 +17,7 @@ vi.mock("electron", () => ({
     encryptString: (value: string) => Buffer.from(value),
     decryptString: (value: Buffer) => {
       keychain.decrypts += 1;
-      if (!keychain.unlocked) throw new Error("keychain locked");
+      if (!keychain.unlocked || keychain.blocked.includes(value.toString())) throw new Error("keychain locked");
       return value.toString();
     },
   },
@@ -37,6 +37,7 @@ beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-catalog-cache-"));
   vi.stubEnv("NOMI_SETTINGS_DIR", root);
   keychain.unlocked = true;
+  keychain.blocked = [];
   keychain.decrypts = 0;
   vi.resetModules();
 });
@@ -174,4 +175,75 @@ it("publishes only successful changes and tolerates a windowless writer", async 
   expect(broadcast).toHaveBeenCalledTimes(1);
   const thirdRev = (broadcast.mock.calls[0]?.[1] as { revision: number }).revision;
   expect(thirdRev).toBeGreaterThan(secondRev);
+});
+
+it("takes one byte observation per snapshot, without cloning the catalog or reprobing healthy keys", async () => {
+  const store = await import("./catalogStore");
+  store.ensureBuiltinModelSeeds();
+  store.upsertModelCatalogVendorApiKey("apimart", { apiKey: "sk-fixture" });
+  const before = store.__catalogReadStatsForTests();
+  const first = store.getModelCatalogSnapshot();
+  const decrypts = keychain.decrypts;
+  const second = store.getModelCatalogSnapshot();
+  const after = store.__catalogReadStatsForTests();
+  expect(first.models.length).toBeGreaterThan(0);
+  expect(second).toEqual(first);
+  expect(second.vendors.find((v) => v.key === "apimart")?.hasApiKey).toBe(true);
+  expect(after.byteReads - before.byteReads).toBe(2);
+  expect(after.parses - before.parses).toBe(1);
+  expect(after.clones - before.clones).toBe(0);
+  expect(keychain.decrypts).toBe(decrypts);
+  first.models[0]!.labelZh = "changed";
+  expect(second.models[0]!.labelZh).not.toBe("changed");
+});
+
+it("positive control: increments byteReads, parses, and clones when readCatalog clones state or file bytes change", async () => {
+  const store = await import("./catalogStore");
+  store.ensureBuiltinModelSeeds();
+  store.getModelCatalogSnapshot();
+  const beforeClone = store.__catalogReadStatsForTests();
+  store.readCatalog();
+  const afterClone = store.__catalogReadStatsForTests();
+  expect(afterClone.byteReads - beforeClone.byteReads).toBe(1);
+  expect(afterClone.parses - beforeClone.parses).toBe(0);
+  expect(afterClone.clones - beforeClone.clones).toBe(1);
+
+  const onDisk = JSON.parse(fs.readFileSync(catalogFile(), "utf8"));
+  onDisk.vendors[0].name = `${onDisk.vendors[0].name} edited`;
+  fs.writeFileSync(catalogFile(), JSON.stringify(onDisk), "utf8");
+  store.getModelCatalogSnapshot();
+  const afterMiss = store.__catalogReadStatsForTests();
+  expect(afterMiss.byteReads - afterClone.byteReads).toBe(1);
+  expect(afterMiss.parses - afterClone.parses).toBe(1);
+});
+
+it("retries only failed ciphertexts, including a locked header, across edits and unlock", async () => {
+  const store = await seededStore();
+  const onDisk = JSON.parse(fs.readFileSync(catalogFile(), "utf8"));
+  const secret = (text: string) => ({ enc: "safeStorage", value: Buffer.from(text).toString("base64") });
+  onDisk.vendors.push({ ...onDisk.vendors[0], key: "locked" });
+  onDisk.apiKeysByVendor.locked = { ...onDisk.apiKeysByVendor.acme, vendorKey: "locked", apiKey: secret("locked").value };
+  onDisk.apiKeysByVendor.acme.networkConfig = {
+    proxyUrl: secret("https://proxy.test"), extraHeaders: { X: secret("healthy"), Y: secret("locked-header") },
+  };
+  const save = () => fs.writeFileSync(catalogFile(), JSON.stringify(onDisk));
+  save();
+  keychain.blocked = ["locked", "locked-header"];
+  const first = store.readCatalog();
+  expect(first.vendors[1]?.hasApiKey).toBe(false);
+  expect(store.extractVendorExtraHeaders(first.vendors[0]!)).toEqual({ X: "healthy" });
+  onDisk.vendors[0].name = "edited";
+  save();
+  keychain.decrypts = 0;
+  expect(store.readCatalog().vendors[0]).toMatchObject({ name: "edited", network: { proxyUrl: "https://proxy.test" } });
+  expect(keychain.decrypts).toBe(2);
+  keychain.blocked = ["locked-header"];
+  expect(store.readCatalog().vendors[1]?.hasApiKey).toBe(true);
+  keychain.blocked = [];
+  expect(store.extractVendorExtraHeaders(store.readCatalog().vendors[0]!)).toEqual({ X: "healthy", Y: "locked-header" });
+  const decrypted = keychain.decrypts;
+  onDisk.apiKeysByVendor.acme.enabled = false;
+  save();
+  expect(store.readCatalog().vendors[0]?.hasApiKey).toBe(false);
+  expect(keychain.decrypts).toBe(decrypted);
 });

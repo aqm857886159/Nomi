@@ -1,0 +1,27 @@
+{
+  "name": "PR 先查别人触发与开源代码查证判定",
+  "subject": "delivery.prior-art-gate",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/prior-art-lib.mjs",
+    "symbol": "evaluatePullRequest"
+  },
+  "write_api": [
+    {
+      "path": "scripts/prior-art-lib.mjs",
+      "symbol": "evaluatePullRequest"
+    }
+  ],
+  "parity_test": "scripts/prior-art-lib.node-test.mjs",
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "scripts/check-pr-judgement.mjs",
+    "scripts/prior-art-lib.node-test.mjs"
+  ],
+  "since": "2026-12-20",
+  "notes": "合同 docs/fixes/2026-12-20-h8-reference-first.root-cause.json：evaluatePullRequest 基于两版自写登记与通用区作用域（selfWrittenScope）计算受检生产代码净增与登记变更，要求 PR 正文或所引方案给出可核对的开源代码链接；登记变更时正文至少需 3 条带出处的条目，不得被无关文件净删减绕过。"
+}

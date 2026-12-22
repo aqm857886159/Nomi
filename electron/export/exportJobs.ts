@@ -1,4 +1,6 @@
 import { registerInflightProbe } from "../inflightProbe";
+import { runTechnicalCheck } from "../review/technicalCheck";
+import type { DesktopMp4ExportResult, ExportSelfCheck } from "../shared/contracts/exportTypes";
 import { sameCommittedProjectSelection } from "../shared/projectBinding";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -470,7 +472,7 @@ export async function writeExportTempInput(
 export async function finishExportTempInput(
   projectIdentity: ExportJobProjectIdentity,
   payload: unknown,
-): Promise<unknown> {
+): Promise<DesktopMp4ExportResult> {
   const raw = (payload || {}) as ExportTempInputRequest;
   const job = requireWritableExportJob(projectIdentity, raw.jobId);
   const controller = new AbortController();
@@ -544,14 +546,20 @@ export async function finishExportTempInput(
       status: "finalizing",
       progress: { ratio: 0.98, stage: "finalizing", message: "Finalizing MP4" },
     });
+    const { video } = await runTechnicalCheck(result.absolutePath, "video", controller.signal);
+    if (controller.signal.aborted) throw new ExportCancelledError();
+    const selfCheck: ExportSelfCheck = video
+      ? { contentDecoded: true, ...video, audioExpected: prepared?.plan.audioExpected ?? false }
+      : { contentDecoded: false };
     exportJobManager.completeJob(job.id, {
       outputPath: result.absolutePath,
       relativeOutputPath: result.relativePath,
       bytes: result.size,
-      durationMs,
+      durationMs: video ? Math.round(video.durationSeconds * 1000) : durationMs,
+      selfCheck,
       execution: createExportJobExecutionEvidence(job.manifest, executionInput),
     });
-    return result;
+    return { ...result, selfCheck };
   } catch (error) {
     const current = exportJobManager.getJob(job.id);
     if (error instanceof ExportCancelledError || current?.cancelled || current?.status === "cancelled") {

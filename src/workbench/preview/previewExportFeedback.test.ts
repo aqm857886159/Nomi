@@ -62,11 +62,13 @@ describe('successful preview export', () => {
   it('reveals the saved file in its original project only after the toast action', () => {
     const showInFolder = vi.fn().mockResolvedValue({ ok: true })
     vi.stubGlobal('window', { nomiDesktop: { exports: { showInFolder } } })
-    reportPreviewExportSuccess({ projectId: 'original', relativePath: 'exports/final.mp4', message: 'MP4 exported', actionLabel: 'Show file' })
+    reportPreviewExportSuccess({ projectId: 'original', relativePath: 'exports/final.mp4',
+      selfCheck: { contentDecoded: true, width: 1920, height: 1080, durationSeconds: 2, audioExpected: false, audio: 'none', black: 'none' },
+      actionLabel: 'Show file' })
     expect(showInFolder).not.toHaveBeenCalled()
     const notice = notificationsStore.getState().notifications[0]
     const message = notice.message as React.ReactElement<{ message: string; actionLabel: string; onAction: () => void }>
-    expect(message.props).toMatchObject({ message: 'MP4 exported', actionLabel: 'Show file' })
+    expect(message.props).toMatchObject({ message: expect.stringContaining('1920×1080'), actionLabel: 'Show file' })
     message.props.onAction()
     expect(showInFolder).toHaveBeenCalledExactlyOnceWith({ projectId: 'original', relativePath: 'exports/final.mp4' })
   })

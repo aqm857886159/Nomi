@@ -15,6 +15,10 @@ import { ASSISTANT_CLIENT_ORDER } from './assistantActivationState'
 import { enOnboardingProviders, zhOnboardingProviders } from '../../i18n/locales/onboardingProviders'
 
 const headings = { prompt: '任务提示词', skill: '技能文件', mcp: 'MCP 配置片段' }
+const server = {
+  command: '/opt/nomi/node', args: ['mcp.mjs'],
+  env: { NOMI_MCP_STDIO: '1', NOMI_MCP_CLIENT: 'generic', NOMI_MCP_CLIENT_PROOF: 'generic-proof' },
+}
 const prompt = '帮我把 X 接进 Nomi。'
 
 describe('AI-assisted onboarding clipboard', () => {
@@ -27,7 +31,7 @@ describe('AI-assisted onboarding clipboard', () => {
 
   it('always ships the task prompt and the whole skill file', () => {
     for (const host of ASSISTED_ONBOARDING_HOSTS) {
-      const text = buildAssistedOnboardingClipboard({ host, prompt, headings, mcpSnippet: null })
+      const text = buildAssistedOnboardingClipboard({ host, prompt, headings, server: null })
       expect(text, host).toContain(prompt)
       expect(text, host).toContain(ASSISTED_ONBOARDING_SKILL_MARKDOWN)
       expect(text, host).toContain(ASSISTED_ONBOARDING_SKILL_PATH)
@@ -36,27 +40,25 @@ describe('AI-assisted onboarding clipboard', () => {
 
   // 「MCP 配置片段只在选『其它』时带上」——那三家由 Nomi 一键写入，粘一份就是第二条路。
   it('only attaches the MCP snippet for the "other" host', () => {
-    const snippet = genericMcpSnippet({ command: '/opt/nomi/node', args: ['mcp.mjs'], env: { NOMI_MCP_STDIO: '1' } })
+    const snippet = genericMcpSnippet(server)!
     for (const host of ASSISTED_ONBOARDING_HOSTS) {
-      const text = buildAssistedOnboardingClipboard({ host, prompt, headings, mcpSnippet: snippet })
+      const text = buildAssistedOnboardingClipboard({ host, prompt, headings, server })
       expect(text.includes(snippet), host).toBe(host === 'other')
       expect(text.includes(headings.mcp), host).toBe(host === 'other')
     }
   })
 
-  it('emits the de-facto standard mcpServers shape and nothing else', () => {
-    const snippet = genericMcpSnippet({ command: 'node', args: ['a.mjs'], env: { NOMI_MCP_STDIO: '1' } })
-    expect(JSON.parse(snippet)).toEqual({ mcpServers: { nomi: { command: 'node', args: ['a.mjs'], env: { NOMI_MCP_STDIO: '1' } } } })
+  it('omits an unsigned or selected host entry even in Other', () => {
+    for (const env of [undefined, { ...server.env, NOMI_MCP_CLIENT: 'claude' }]) {
+      const text = buildAssistedOnboardingClipboard({ host: 'other', prompt, headings, server: { ...server, env } })
+      expect(text).not.toContain(headings.mcp)
+      expect(text).not.toContain('generic-proof')
+    }
   })
 
-  // 剪贴板里永远不该出现凭据：Key 只走 Nomi 本机安全页，全程不进任何要粘给助手的东西。
-  it('never carries anything key-shaped', () => {
-    const text = buildAssistedOnboardingClipboard({
-      host: 'other',
-      prompt,
-      headings,
-      mcpSnippet: genericMcpSnippet({ command: 'node', args: [], env: { NOMI_MCP_STDIO: '1' } }),
-    })
+  it('includes the generic proof without a model API key', () => {
+    const text = buildAssistedOnboardingClipboard({ host: 'other', prompt, headings, server })
+    expect(text).toContain('generic-proof')
     expect(text).not.toMatch(/\bsk-[A-Za-z0-9]/)
     expect(text.toLowerCase()).not.toContain('apikey')
     expect(text.toLowerCase()).not.toContain('api_key')

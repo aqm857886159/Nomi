@@ -44,4 +44,3 @@ export function PanelRail({
   )
 }
 
-export default PanelRail

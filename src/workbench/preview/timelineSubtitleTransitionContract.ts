@@ -9,20 +9,20 @@ import { modelText } from '../ai/systemPrompt/modelText'
  * the final export path.
  */
 
-export type DraftFilmClip = {
+type DraftFilmClip = {
   shotId: string
   startFrame: number
   endFrame: number
 }
 
-export type DraftFilmSubtitle = {
+type DraftFilmSubtitle = {
   startFrame: number
   endFrame: number
   text: string
   style?: string
 }
 
-export type DraftFilmTransition = {
+type DraftFilmTransition = {
   fromShotId: string
   toShotId: string
   type: 'cut' | 'dissolve' | 'fade' | 'match_cut' | 'whip_pan'

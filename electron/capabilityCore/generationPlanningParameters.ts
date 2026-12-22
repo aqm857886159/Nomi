@@ -56,7 +56,7 @@ export const GENERATION_PLANNING_PARAMETER_KEYS: ReadonlySet<string> = Object.fr
   new Set<string>(GENERATION_PLANNING_HINT_KEYS),
 );
 
-export function isGenerationPlanningParameter(key: string): boolean {
+function isGenerationPlanningParameter(key: string): boolean {
   return Object.prototype.hasOwnProperty.call(GENERATION_PLANNING_HINTS, key);
 }
 

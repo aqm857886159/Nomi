@@ -1,3 +1,4 @@
+import sample from "../../docs/release-notes/v0.25.1.showcase.json";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
@@ -97,6 +98,23 @@ describe("更新流程：下载 → 退出时装 / 重启装 / 失败重试", ()
     const snapshot = await call("nomi:update:snapshot") as { state: Record<string, unknown>; memory: unknown };
     expect(snapshot.state).toMatchObject({ phase: "available", latestVersion: "0.24.0", sizeBytes: 90 * 1024 * 1024, releaseUrl: "https://github.com/aqm857886159/Nomi/releases/tag/v0.24.0" });
     expect((snapshot.state.notes as Array<{ en: { title: string } }>)[0].en.title).toBe("New headline");
+  });
+
+  it("亮点元数据无 Atom 说明也会跟随同意下载的版本，首次升级后可以离线读取", async () => {
+    const { call, updater } = await load();
+    await call("nomi:update:check");
+    const showcase = sample;
+    updater.emit("update-available", { version: sample.version, releaseShowcase: showcase });
+    const snapshot = await call("nomi:update:snapshot");
+    expect(snapshot).toMatchObject({ state: { notes: [{ showcase }] } });
+    await call("nomi:update:download");
+    const upgraded = await load({ version: sample.version });
+    expect(await upgraded.call("nomi:update:snapshot")).toMatchObject({
+      memory: { updatedCard: { toVersion: sample.version, notes: [{ showcase }] } },
+    });
+    await upgraded.call("nomi:update:dismiss", { kind: "updated-card" });
+    const reopened = await load({ version: sample.version });
+    expect(await reopened.call("nomi:update:snapshot")).toMatchObject({ memory: { updatedCard: null } });
   });
 
   it("点「下载更新」= 同意：下好后正常退出时装好（静默、不自动重开）；连点只下一次", async () => {

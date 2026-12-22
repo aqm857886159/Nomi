@@ -30,7 +30,7 @@ export const useNodePointerStore = create<NodePointerState>((set) => ({
 }))
 
 /** 寿命：两样都只在这个项目里有意义（节点 id 是项目内标识）。 */
-export const nodePointerStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useNodePointerStore',
   fields: { locatedNodeId: 'project', returnTo: 'project' },
   releaseProject: () => useNodePointerStore.setState({ locatedNodeId: null, returnTo: null }),

@@ -1,4 +1,4 @@
-// C-4（MCP 真宿主实测 10-16）：用户在确认卡上点了「拒绝 / 忽略」，工具结果必须是一个明确的终态，
+// C-4（MCP 真宿主实测 10-16）：用户在确认卡上点了「拒绝 / 取消」，工具结果必须是一个明确的终态，
 // 不能还写「请确认这次生成」——否则 Agent 分不清「用户拒绝了」和「还没确认」，会反复催问。
 import { describe, expect, it, vi } from 'vitest'
 
@@ -33,7 +33,7 @@ describe('确认被拒绝是一个终态，且与「还没确认」可区分', (
     expect(await gate({ elicit: { supported: true, confirmed: false, action: 'timeout' } })(challenge)).toMatchObject({ confirmed: false, denial: 'timeout' })
   })
 
-  it('Nomi 兜底卡点了「忽略」→ declined；卡根本没弹出来（渲染端不可用）→ 没有 denial', async () => {
+  it('Nomi 兜底卡点了「取消」→ declined，渲染端不可用时没有 denial', async () => {
     expect(await gate({ nomi: { confirmed: false, declined: true } })(challenge)).toMatchObject({ confirmed: false, denial: 'declined' })
     const unanswered = await gate({ nomi: { confirmed: false } })(challenge)
     expect(unanswered.confirmed).toBe(false)
