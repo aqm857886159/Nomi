@@ -48,7 +48,7 @@ export type NotificationTarget = {
   nodeIds?: string[]
   taskCenter?: boolean
 }
-export type NotificationTargetRequest = NotificationTarget & { resolve: (opened: boolean) => void }
+type NotificationTargetRequest = NotificationTarget & { resolve: (opened: boolean) => void }
 
 export function revealNotificationTarget(target: NotificationTarget): Promise<boolean> {
   return new Promise((resolve) => {

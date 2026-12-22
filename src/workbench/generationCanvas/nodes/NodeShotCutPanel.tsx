@@ -53,7 +53,10 @@ type Props = { onFeedback: (message: string) => void;  node: GenerationCanvasNod
 export default function NodeShotCutPanel({ onFeedback, node, onClose }: Props): JSX.Element {
   const canvasViewport =
     typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.workbench-generation__canvas')
-  const isTopLayer = useModalInputLayer(Boolean(canvasViewport), canvasViewport)
+  useModalInputLayer(Boolean(canvasViewport), canvasViewport, {
+    canHandle: () => canvasLayerMayHandleInput(() => true),
+    onEscape: onClose,
+  })
   const feedbackOwnerRef = React.useRef<string | null>(node.id)
   feedbackOwnerRef.current = node.id
   React.useEffect(() => { feedbackOwnerRef.current = node.id; return () => { feedbackOwnerRef.current = null } }, [node.id])
@@ -105,12 +108,6 @@ export default function NodeShotCutPanel({ onFeedback, node, onClose }: Props): 
       })
     return () => { alive = false }
   }, [t, videoUrl])
-
-  React.useEffect(() => {
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape' && canvasLayerMayHandleInput(isTopLayer)) onClose() }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [isTopLayer, onClose])
 
   const allCuts = React.useMemo(() => (state.phase === 'ready' ? state.cuts : []), [state])
   const visible = React.useMemo(() => filterShotCuts(allCuts, threshold), [allCuts, threshold])

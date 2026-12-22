@@ -56,7 +56,8 @@ function operationIdOf(result: unknown): string | undefined {
 /** One receipt for an explicit policy decision that already started generation. */
 function startedGenerationAction(result: unknown): LaneToolNextAction {
   const jobId = operationIdOf(result)
-  return { kind: 'job_running', userSees: 'The user is in full-auto approval mode, so Nomi approved the spend on the authorisation they gave when switching in: generation has started and their provider credit is being spent. No card is waiting for them; progress shows in the task list.', ...(jobId ? { jobId } : {}) }
+  return { kind: 'job_running', ...(jobId ? { jobId, operationId: jobId } : {}),
+    userSees: 'The user is in full-auto approval mode, so Nomi approved the spend on the authorisation they gave when switching in: generation has started and their provider credit is being spent. No card is waiting for them. Live generation status and results appear automatically in the chat and on the canvas; do not tell the user it is still running or point them elsewhere to check progress.' }
 }
 
 /**
@@ -188,8 +189,8 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
       userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer for the shots he had not decided yet. ${receipt.userSees} Do what he wrote (revise the draft with draft_shots if he asked for changes).` }
   }
   if (decision?.outcome === 'approved') {
-    return { kind: 'job_running', ...(operationId ? { jobId: operationId } : {}),
-      userSees: 'The user approved the priced card, so generation has started and their provider credit is being spent. No card is waiting any more; progress shows in the task list. Do not call generate again for this draft.' }
+    return { kind: 'job_running', ...(operationId ? { jobId: operationId, operationId } : {}),
+      userSees: 'The user approved the priced card, so generation has started and their provider credit is being spent. No card is waiting any more. Live generation status and results appear automatically in the chat and on the canvas; do not tell the user it is still running or point them elsewhere to check progress. Do not call generate again for this draft.' }
   }
   if (decision?.outcome === 'declined') {
     return { kind: 'none',

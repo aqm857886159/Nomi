@@ -1,5 +1,11 @@
+import {
+  ADAPTER_CONTRACT_INSTRUCTIONS,
+  adapterContractJsonSchema,
+} from "../providerAdapter/agentCompileRequest";
 import { isTerminalAdapterStage } from "../providerAdapter/store";
 import type { AdapterModeState } from "../providerAdapter/types";
+import type { IntegrationCompileRequest } from "./integrationAdapterContract";
+import type { IntegrationSession } from "./integrationSession";
 import type { CanonicalHttpCertificationRun, ConnectionCertificationService } from "./service";
 
 /**
@@ -23,6 +29,70 @@ export type IntegrationModelResult = {
   reasonCode?: string;
   verifiedAt?: string;
 };
+
+export type IntegrationSessionProjection = Omit<
+  IntegrationSession,
+  "config" | "credentialRef" | "adapterDraft" | "compileRequest"
+> & {
+  config: Omit<IntegrationSession["config"], "workflow" | "uiWorkflow"> & {
+    workflow?: { present: boolean; bytes: number };
+    uiWorkflow?: { present: boolean; bytes: number };
+  };
+  credentialRef?: { status: IntegrationSession["credentialStatus"]; scope: string };
+  /** 交底 + 目标 schema + 撰写规则。驱动 Agent 照着它回填 proposal.adapterDraft。 */
+  compileRequest?: IntegrationCompileRequest & { contractSchema: Record<string, unknown>; instructions: string };
+  adapterDraft?: { present: boolean; modelKeys: string[] };
+  modelResults?: IntegrationModelResult[]; // 逐模型结论，含供应商原始错误；无 run 时不出现
+};
+
+export function projectIntegrationSession(
+  session: IntegrationSession,
+  modelResults: IntegrationModelResult[],
+): IntegrationSessionProjection {
+  const {
+    config: rawConfig,
+    credentialRef,
+    adapterDraft: rawDraft,
+    compileRequest: rawCompileRequest,
+    ...safeSession
+  } = structuredClone(session);
+  const { workflow, uiWorkflow } = rawConfig;
+  return {
+    ...safeSession,
+    // 目标 schema 与撰写规则是进程常量，投影时现加：落盘一份等于给每个会话复制一份大 JSON，
+    // 而且升级后盘上那份就成了过期的第二真相。
+    ...(rawCompileRequest
+      ? {
+          compileRequest: {
+            ...rawCompileRequest,
+            contractSchema: adapterContractJsonSchema(),
+            instructions: ADAPTER_CONTRACT_INSTRUCTIONS,
+          },
+        }
+      : {}),
+    ...(rawDraft
+      ? { adapterDraft: { present: true, modelKeys: rawDraft.models.map((model) => model.modelKey) } }
+      : {}),
+    config: {
+      name: rawConfig.name,
+      ...(rawConfig.baseUrl ? { baseUrl: rawConfig.baseUrl } : {}),
+      ...(rawConfig.authType ? { authType: rawConfig.authType } : {}),
+      ...(rawConfig.authHeader ? { authHeader: rawConfig.authHeader } : {}),
+      ...(rawConfig.authQueryParam ? { authQueryParam: rawConfig.authQueryParam } : {}),
+      ...(rawConfig.providerKind ? { providerKind: rawConfig.providerKind } : {}),
+      ...(rawConfig.docs ? { docs: rawConfig.docs } : {}),
+      ...(rawConfig.workflowBinding ? { workflowBinding: rawConfig.workflowBinding } : {}),
+      ...(rawConfig.workflowEnumOptions ? { workflowEnumOptions: rawConfig.workflowEnumOptions } : {}),
+      ...(rawConfig.modelKey ? { modelKey: rawConfig.modelKey } : {}),
+      ...(workflow !== undefined ? { workflow: { present: true, bytes: Buffer.byteLength(workflow, "utf8") } } : {}),
+      ...(uiWorkflow !== undefined
+        ? { uiWorkflow: { present: true, bytes: Buffer.byteLength(uiWorkflow, "utf8") } }
+        : {}),
+    },
+    ...(credentialRef ? { credentialRef: { status: safeSession.credentialStatus, scope: "session" } } : {}),
+    ...(modelResults.length ? { modelResults } : {}), // 盘上一直有，以前只是没投影到会话面上
+  };
+}
 
 /**
  * 会话面上的逐模型结论。`certification.get` 在测试替身里可能没实现，这里按能力判断——

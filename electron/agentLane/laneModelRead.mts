@@ -18,7 +18,7 @@ export function laneModelReadSpec(): LaneToolSpec {
 }
 
 /** pi 工具形状（描述取首句进 schema，全文进系统提示词——与 `laneTools.mts` 同一条纪律）。 */
-export const laneModelReadDefinition = (() => {
+const laneModelReadDefinition = (() => {
   const spec = laneModelReadSpec();
   return {
     name: spec.name, label: 'Models',
@@ -60,7 +60,7 @@ export function createLaneModelRead(
     if (args.model !== undefined) {
       // 2026-11-15：应用内这一面点名模型只用完整名字（`模型id@供应商`），与 `draft_shots` 同一张表、同一个查法。
       const found = resolveModelHandle(all, args.model);
-      const detail = found.ok ? modelSpecDetail(found.row, 'lane', availabilityOf(found.row)) : null;
+      const detail = found.ok ? modelSpecDetail(found.row, availabilityOf(found.row)) : null;
       if (detail?.variants) detail.variants = detail.variants.map(({ modelKey: _modelKey, ...variant }) => variant);
       const payload = found.ok
         ? { model: detail,
@@ -88,7 +88,7 @@ export function createLaneModelRead(
     }
     const rows = all
       .filter(entry => args.kind === undefined || entry.kind === args.kind)
-      .map(entry => modelSpecRow(entry, 'lane', availabilityOf(entry)));
+      .map(entry => modelSpecRow(entry, availabilityOf(entry)));
     const payload = { models: rows };
     return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }], details: payload };
   } } satisfies LaneNativeTool;

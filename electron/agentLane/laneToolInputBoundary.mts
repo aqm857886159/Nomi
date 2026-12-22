@@ -40,7 +40,7 @@ import { MalformedJsonArgumentError } from '../shared/agentCapabilities/modelArg
 import type { LaneToolFailureEvent } from './laneRuntimePort.js';
 
 /** 被熔断拦下的那一次调用的码（立即结果没有 `details`，码写在正文首行）。 */
-export const LANE_TOOL_RETRY_STOPPED_CODE = 'tool_retry_stopped' satisfies LaneToolOwnFailureCode;
+const LANE_TOOL_RETRY_STOPPED_CODE = 'tool_retry_stopped' satisfies LaneToolOwnFailureCode;
 
 /** before_tool may reject with a plain instruction. Typed failures keep their own projection. */
 export function beforeToolRefusal(error: unknown): string | undefined {

@@ -13,20 +13,20 @@ import {
 } from './timelineCapabilityTarget'
 import type { TimelineWriteResult } from '../../../../electron/shared/agentCapabilities/timelineWrite'
 
-// The write result is a discriminated union keyed on `operation`; undoToken is
+// The write result is a discriminated union keyed on `operation`; changeId is
 // declared optional on the apply_edit_plan member (the schema shares one member
 // for success and failure), but production always emits it for a landed apply.
 // Narrow to that member and prove the token is present so tests can feed it back
 // into undo requests after asserting a successful apply.
 type ApplyEditPlanWrite = Extract<TimelineWriteResult, { operation: 'apply_edit_plan' }>
-function applyEditWrite(result: TimelineWriteResult): ApplyEditPlanWrite & { undoToken: string } {
+function applyEditWrite(result: TimelineWriteResult): ApplyEditPlanWrite & { changeId: string } {
   if (result.operation !== 'apply_edit_plan') {
     throw new Error(`Expected an apply_edit_plan write, received: ${JSON.stringify(result)}`)
   }
-  if (typeof result.undoToken !== 'string') {
-    throw new Error(`Expected a landed apply to carry an undoToken, received: ${JSON.stringify(result)}`)
+  if (typeof result.changeId !== 'string') {
+    throw new Error(`Expected a landed apply to carry a changeId, received: ${JSON.stringify(result)}`)
   }
-  return result as ApplyEditPlanWrite & { undoToken: string }
+  return result as ApplyEditPlanWrite & { changeId: string }
 }
 
 function fixture(): TimelineState {
@@ -122,8 +122,8 @@ describe('canonical Timeline capability target', () => {
     expect(first.changeId).toBe(`timeline:v1:${approval.receiptProposalId}`)
     expect(executeTimelineWriteTarget({ input: plan, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: baseRevision } }, ...approval })).toMatchObject({ ok: true, replayed: true })
     expect(executeTimelineWriteTarget({ input: { ...plan, operations: [{ kind: 'remove' as const, clipId: 'clip-a' }] }, target: { kind: 'timeline', clipIds: ['clip-a'] }, preconditions: { timeline: { revision: baseRevision } }, ...approval })).toMatchObject({ ok: false, code: 'plan_id_conflict' })
-    useWorkbenchStore.getState().moveTimelineClip('clip-b', 72)
-    expect(executeTimelineWriteTarget({ input: { operation: 'undo_timeline_edit', undoToken: first.undoToken, expectedRevision: first.revision }, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: first.revision } }, ...approval })).toMatchObject({ ok: false, code: 'undo_stale_revision' })
+    useWorkbenchStore.getState().dragTimelineClipTo(useWorkbenchStore.getState().timeline, 'clip-b', 72)
+    expect(executeTimelineWriteTarget({ input: { operation: 'undo_timeline_edit', changeId: first.changeId, expectedRevision: first.revision }, target: { kind: 'timeline', clipIds: [targetId] }, preconditions: { timeline: { revision: first.revision } }, ...approval })).toMatchObject({ ok: false, code: 'undo_stale_revision' })
   })
 
   it('projects effective layout and framing in full, range and proposed reads without pinning defaults', () => {
@@ -206,7 +206,7 @@ describe('canonical Timeline capability target', () => {
       planId: 'plan-a',
       beforeRevision: baseRevision,
       afterRevision: first.revision,
-      undoToken: first.undoToken,
+      changeId: first.changeId,
     })
 
     const replay = executeTimelineWriteTarget({ input: plan, target: { kind: 'timeline', clipIds: ['clip-b'] }, preconditions: { timeline: { revision: baseRevision } }, ...approval })
@@ -319,7 +319,7 @@ describe('canonical Timeline capability target', () => {
     expect(timelineWriteResultSchema.safeParse(applied).success).toBe(true)
     expect(JSON.stringify(applied)).not.toContain('/private/')
     expect(useWorkbenchStore.getState().timelineHistory.entries.pastStates).toHaveLength(1)
-    expect(applied.undoToken).toBe('timeline-undo:v1:receipt-plan-a')
+    expect(applied.changeId).toBe('timeline:v1:receipt-plan-a')
   })
 
   it('rejects a conflicting plan id and never pops a non-Agent edit', () => {
@@ -344,7 +344,7 @@ describe('canonical Timeline capability target', () => {
     useWorkbenchStore.getState().captureTimelineUndo()
     const stack = useWorkbenchStore.getState().timelineHistory.entries.pastStates
     const undo = executeTimelineWriteTarget({
-      input: { operation: 'undo_timeline_edit', undoToken: applied.undoToken, expectedRevision: applied.revision },
+      input: { operation: 'undo_timeline_edit', changeId: applied.changeId, expectedRevision: applied.revision },
       target: { kind: 'timeline', clipIds: [] },
       preconditions: { timeline: { revision: applied.revision } },
       receiptProposalId: 'receipt-undo-a',
@@ -367,7 +367,7 @@ describe('canonical Timeline capability target', () => {
     }
     const applied = applyEditWrite(executeTimelineWriteTarget({ input: plan, target: { kind: 'timeline', clipIds: ['clip-b'] }, preconditions: { timeline: { revision: baseRevision } }, ...approval }))
     const request = {
-      input: { operation: 'undo_timeline_edit' as const, undoToken: applied.undoToken, expectedRevision: applied.revision },
+      input: { operation: 'undo_timeline_edit' as const, changeId: applied.changeId, expectedRevision: applied.revision },
       target: { kind: 'timeline' as const, clipIds: [] },
       preconditions: { timeline: { revision: applied.revision } },
       receiptProposalId: 'receipt-undo-a', approvalId: 'approval-undo-a', actionHash: 'b'.repeat(64),
@@ -400,7 +400,7 @@ describe('canonical Timeline capability target', () => {
     const request = {
       input: {
         operation: 'undo_timeline_edit' as const,
-        undoToken: applied.undoToken,
+        changeId: applied.changeId,
         expectedRevision: applied.revision,
       },
       target: { kind: 'timeline' as const, clipIds: [] },
@@ -442,7 +442,7 @@ describe('canonical Timeline capability target', () => {
       preconditions: { timeline: { revision: baseRevision } },
       ...approval,
     }))
-    useWorkbenchStore.getState().moveTimelineClip('clip-b', 84)
+    useWorkbenchStore.getState().dragTimelineClipTo(useWorkbenchStore.getState().timeline, 'clip-b', 84)
     const afterUserEdit = useWorkbenchStore.getState()
     const afterUserEditHistory = afterUserEdit.timelineHistory.entries
     expect(timelineRevision(afterUserEdit.timeline)).not.toBe(applied.revision)
@@ -450,7 +450,7 @@ describe('canonical Timeline capability target', () => {
     const result = executeTimelineWriteTarget({
       input: {
         operation: 'undo_timeline_edit',
-        undoToken: applied.undoToken,
+        changeId: applied.changeId,
         expectedRevision: applied.revision,
       },
       target: { kind: 'timeline', clipIds: [] },

@@ -22,7 +22,7 @@ async function jobs(): Promise<typeof import("./depthVideoJob")> {
   return jobModule;
 }
 
-export const VIDEO_DEPTH_EVENT_CHANNEL = "nomi:video-depth:event";
+const VIDEO_DEPTH_EVENT_CHANNEL = "nomi:video-depth:event";
 
 function forward(sender: WebContents, payload: unknown): void {
   if (sender.isDestroyed()) return;

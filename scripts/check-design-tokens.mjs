@@ -16,6 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { checkOverlayLoc } from './check-overlay-loc.mjs'
 import { resolveMergeBase, readJsonAtRevision, readTreeTexts } from './lib/walkthroughBaselineGuard.mjs'
 import { checkMotionMirror, compareMotionBaseline, isMotionSource, scanMotionTokens } from './lib/motionTokenScan.mjs'
 import { NOMI_DURATION_VARS, NOMI_EASE_VARS } from '../src/design/motion.ts'
@@ -84,13 +85,14 @@ for (const rel of files) {
 const errors = [];
 const warnings = [];
 const motionBaseline = JSON.parse(fs.readFileSync(path.join(ROOT, 'scripts/motion-token-baseline.json'), 'utf8'));
-const motionBase = resolveMergeBase(ROOT);
-if (!motionBase && Object.keys(motionBaseline).length) {
+const mergeBase = resolveMergeBase(ROOT);
+errors.push(...checkOverlayLoc(ROOT, mergeBase));
+if (!mergeBase && Object.keys(motionBaseline).length) {
   errors.push('Cannot verify motion exceptions without a merge base with origin/main');
-} else if (motionBase) {
+} else if (mergeBase) {
   // On first adoption only, measure the protected in-flight directories at the merge base.
-  const previous = readJsonAtRevision(ROOT, motionBase, 'scripts/motion-token-baseline.json')
-    ?? Object.fromEntries(readTreeTexts(ROOT, motionBase, ['src/ui/onboarding', 'src/workbench/settings'], /\.tsx?$/)
+  const previous = readJsonAtRevision(ROOT, mergeBase, 'scripts/motion-token-baseline.json')
+    ?? Object.fromEntries(readTreeTexts(ROOT, mergeBase, ['src/ui/onboarding', 'src/workbench/settings'], /\.tsx?$/)
       .map(({ path: file, text }) => [file, scanMotionTokens(file, text).map(hit => hit.signature)]));
   for (const [file, exceptions] of Object.entries(motionBaseline)) {
     const available = [...(previous[file] ?? [])];

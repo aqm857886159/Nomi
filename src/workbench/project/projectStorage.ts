@@ -28,7 +28,7 @@ export function readJson(key: string): unknown {
 
 // v0.7.6: 之前 localStorage 配额耗尽时静默丢失 — 创作工具的高风险体验问题
 // 现在驱逐 backup 重试失败后抛错，让调用方决定如何提示用户（通常会冒泡到 onSaveError → toast）
-export class ProjectStorageQuotaError extends Error {
+class ProjectStorageQuotaError extends Error {
   readonly key: string;
   constructor(key: string, cause?: unknown) {
     super(`Local storage quota exceeded while saving "${key}"`);

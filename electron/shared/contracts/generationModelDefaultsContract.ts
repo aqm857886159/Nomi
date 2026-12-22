@@ -111,7 +111,3 @@ export function normalizeGenerationModelDefaults(value: unknown): GenerationMode
   return { schemaVersion: 2, byKind };
 }
 
-/** 双段身份的稳定字符串形式，供 Map/Set 去重与比对使用。 */
-export function generationModelDefaultId(value: GenerationModelDefault): string {
-  return `${value.vendorKey}:${value.modelKey}`;
-}

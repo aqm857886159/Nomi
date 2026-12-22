@@ -33,7 +33,6 @@
 // 下一次模型请求不再发出）。墙不再无限地产生「不执行」的立即结果。
 export const LANE_IDENTICAL_FAILURE_BLOCK = 2;
 export const LANE_PROGRESSIVE_FAILURE_BLOCK = 5;
-export const LANE_REPEATED_FAILURE_BLOCK = LANE_PROGRESSIVE_FAILURE_BLOCK;
 
 /** 一次失败的诊断事实（`LaneToolPublicFailure` 的子集，不 import 它以免把 zod 那条链拖进来）。 */
 export type LaneFailureIdentity = Readonly<{

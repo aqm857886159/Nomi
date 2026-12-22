@@ -6,7 +6,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 //
 // 背景：花钱确认卡是手写 `fixed inset-0` 全屏阻断层，此前 Esc / 焦点陷阱 / role=dialog 三样全缺——
 // 比更轻的「删除确认」（走 DesignModal，三样全自动）保障更差。这条走查钉死四件事：
-//   ① Esc 能关（等价于取消/忽略，且 resolve(false)）
+//   ① Esc 能关（等价于取消，且 resolve(false)）
 //   ② Tab 出不去弹层（连按 12 次，焦点必须始终落在卡内）
 //   ③ 关闭后焦点回到触发它的那个元素
 //   ④ 打开时默认焦点**不在**「确认」钮上（落在对话框本体）

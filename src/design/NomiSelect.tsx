@@ -130,6 +130,11 @@ export type NomiSelectProps = {
    * 选中项没有图标就照旧画字（不出空触发器）。收起时全名在悬停提示（设计系统 Tooltip）和读屏说明里。
    */
   triggerIconOnly?: boolean
+  /**
+   * 触发器的字放不下时折行、不截（生成底栏的模型名：名字单独比整条底栏还宽时在格内折行，见 composerBarYield.ts）。
+   * 高度改成「至少」28（xs 至少 24），一行时与默认逐像素相同。
+   */
+  triggerWrap?: boolean
 }
 
 const SURFACE_SHADOW = 'var(--workbench-shadow-pop)'
@@ -190,6 +195,7 @@ export function NomiSelect({
   footerAction,
   heading,
   triggerIconOnly = false,
+  triggerWrap = false,
 }: NomiSelectProps): JSX.Element {
   const { t } = useTranslation()
   const [more, setMore] = React.useState(false)
@@ -222,7 +228,7 @@ export function NomiSelect({
   const selected = React.useMemo(() => options.find((option) => option.value === value), [options, value])
   const triggerText = nomiSelectTriggerText(selected, value, placeholder || t('common.select'))
   const hasRichRows = React.useMemo(() => options.some((option) => option.icon && option.description), [options])
-  const heightClass = size === 'xs' ? 'h-6' : 'h-7'
+  const heightClass = triggerWrap ? size === 'xs' ? 'min-h-6 py-1' : 'min-h-7 py-1' : size === 'xs' ? 'h-6' : 'h-7'
   const query = search.trim().toLocaleLowerCase()
   const visibleOptions = React.useMemo(
     () =>
@@ -365,7 +371,8 @@ export function NomiSelect({
       {selected?.glyph || (iconOnly && selected?.collapsedGlyph) ? <span className="grid shrink-0 place-items-center text-nomi-ink-60" aria-hidden>{selected.glyph ?? selected.collapsedGlyph}</span> : null}
       {iconOnly ? null : (
         <span
-          className="min-w-0 truncate text-caption text-nomi-ink-80"
+          data-nomi-select-text=""
+          className={cn('min-w-0 text-caption text-nomi-ink-80', triggerWrap ? 'whitespace-normal text-left [overflow-wrap:anywhere]' : 'truncate')}
           style={triggerMaxWidth ? { maxWidth: triggerMaxWidth } : undefined}
         >
           {triggerText}

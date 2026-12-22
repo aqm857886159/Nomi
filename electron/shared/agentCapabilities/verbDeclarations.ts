@@ -3,7 +3,7 @@
 // **顺序是合同，不是审美**：目录顺序进系统提示词与 `tools/list`，是 prompt/KV-cache 的前缀
 // （上游 `splitDeferredTools` 靠稳定前缀保住缓存）。按领域族固定拼，别按 `Object.keys` 之类会随实现漂的东西。
 //
-// 22 个动词（设计正本 §5 + 2026-09-21 通用反问）：7 读 + 14 写 + 1 问。常驻（无 `internalGroup`）的是用户每一轮都可能碰到的那些；
+// 32 个动词：10 读 + 14 写 + 1 问 + 7 个模型接入动词。常驻（无 `internalGroup`）的是用户每一轮都可能碰到的那些；
 // 生成 / 时间轴 / 素材 / 维护 / 技能 / 模型 按组延迟披露。
 import { CAPABILITY_CONTRACTS, mcpToolNames } from "./registry";
 import { isPaidBoundaryAlias } from "./paidBoundary";
@@ -15,7 +15,7 @@ import { readVerbs } from "./verbs/readVerbs";
 import { writeVerbs } from "./verbs/writeVerbs";
 
 export const VERB_DECLARATIONS: readonly VerbDeclaration[] = assembleVerbDeclarations({
-  // 接模型那五条只投对外 profile（见 verbs/onboardingVerbs.ts 文件头），内部面仍是 20 个动词。
+  // 模型接入的 7 个动词只投对外 profile，其他 25 个动词投内部面。
   declarations: [...readVerbs(), ...writeVerbs(), ...askVerbs(), ...onboardingVerbs()],
   contractById: (id) => CAPABILITY_CONTRACTS.find((contract) => contract.id === id),
   isPaidBoundaryName: isPaidBoundaryAlias,

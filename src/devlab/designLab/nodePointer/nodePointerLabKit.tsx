@@ -26,7 +26,7 @@ import { NomiEntryPreview } from '../../../ui/app-shell/shell/ShellNomiEntry'
 import { LabCanvasNodeHost, LabCanvasViewport } from '../labCanvasViewport'
 import { LabLocaleGate } from '../labLocaleGate'
 import { holdDesignLabReady } from '../labReadyHold'
-import { installCatalogBridge } from '../nodeComposerBar/nodeComposerBarLabKit'
+import { installCatalogBridge } from '../../../config/offlineCatalogBridge'
 import { preloadModelOptions } from '../../../config/modelCatalogCache'
 import { shotArt } from '../generationList/generationListArt'
 
@@ -185,7 +185,7 @@ export function useLabSettled(seeded: boolean): void {
 }
 
 /** 替鼠标在某个指向元素上派一次 pointerover（React 的 onPointerEnter 就是从它来的）。 */
-export function LabHover({ target }: { target: string }): null {
+function LabHover({ target }: { target: string }): null {
   React.useEffect(() => {
     const release = holdDesignLabReady(`node-pointer:hover:${target}`)
     const frame = window.requestAnimationFrame(() => {

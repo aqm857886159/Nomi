@@ -120,7 +120,7 @@ export async function reconcileVendorModelList(vendorKey: string): Promise<void>
 }
 
 /** 有 key、有文本模型的家逐个对账（文本模型的名单最常变，媒体模型多是种子声明的）。 */
-export async function reconcileTextVendorCatalogs(): Promise<void> {
+async function reconcileTextVendorCatalogs(): Promise<void> {
   const state = readCatalog();
   const vendors = state.vendors.filter((vendor) => (
     vendor.hasApiKey && state.models.some((model) => model.vendorKey === vendor.key && model.kind === "text")

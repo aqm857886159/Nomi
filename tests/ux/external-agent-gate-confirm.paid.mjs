@@ -44,6 +44,7 @@ const { walk } = paid
 const evidence = { script: SCRIPT, startedAt: new Date().toISOString(), model: `${MODEL.vendorKey}/${MODEL.modelKey}` }
 let mcp
 let failure
+let terminatingMcp = false
 try {
   const started = await walk.start({ first: true })
   const { win } = started
@@ -109,14 +110,22 @@ try {
   // 等项目首次持久化落稳后再过门，避免确认卡与开项目写盘竞态。
   await sleep(1000)
   const gatePromise = mcp.callTool('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: LANDS_MS })
+  // 演练分支或确认前抛错都不会 await gatePromise；先挂 catch 接住拒绝，
+  // 避免 finally 里 mcp.terminate() 关掉 stdin 后触发 Node unhandledRejection，吞掉真正 failure 与收据。
+  // 真付费分支下面仍 await gatePromise，原样抛错不减弱断言。
+  gatePromise.catch((error) => {
+    if (!terminatingMcp) evidence.gateError = String(error?.message ?? error).slice(0, 300)
+  })
   const gateCard = win.locator(SPEND_DIALOG).first()
   await expectVisible(gateCard, '外部助手过门弹出 Nomi 语义确认卡', stationTimeout({ operations: 2 }))
   const cardText = await gateCard.innerText()
-  if (!cardText.includes(`${MODEL.vendorKey}/${MODEL.modelKey}`) || !cardText.includes('纸船')) {
+  // 66c879bb9 起外部单镜草稿统一归为 shots[1]，确认卡经 formatProviderModelText 展示「vendor · model（mode）」。
+  const expectedModelText = `${MODEL.vendorKey} · ${MODEL.modelKey}`
+  if (!cardText.includes(expectedModelText) || !cardText.includes('纸船')) {
     throw new Error(`确认卡缺少模型或提示词：${cardText.slice(0, 300)}`)
   }
   await walk.snap('before-confirm')
-  await clickOrFail(gateCard.locator('[data-spend-confirm-action="confirm"]'), '确认卡主确认按钮', { noWaitAfter: true })
+  await clickOrFail(gateCard.locator('[data-production-action="confirm"]'), '确认卡主确认按钮', { noWaitAfter: true })
 
   if (paid.rehearsal) {
     const deadline = Date.now() + stationTimeout({ operations: 3 })
@@ -152,7 +161,9 @@ try {
   failure = error
   process.exitCode = 1
 } finally {
+  terminatingMcp = true
   await mcp?.terminate().catch(() => {})
+  if (failure) console.error(`[${SCRIPT}] 失败：`, failure.stack ?? failure)
   await paid.finish(failure)
   const report = {
     ...evidence,

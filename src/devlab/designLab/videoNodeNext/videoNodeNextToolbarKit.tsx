@@ -26,12 +26,12 @@ import type { WorkbenchMenuIcon } from '../../../design/menu'
 import type { GenerationCanvasNode } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
-import { installCatalogBridge } from '../nodeComposerBar/nodeComposerBarLabKit'
+import { installCatalogBridge } from '../../../config/offlineCatalogBridge'
 import { useLabLocale } from '../versionCards/versionCardsFlowLabKit'
 import { COPY, type VnLocale } from './videoNodeNextCopy'
 import { VIDEO } from './videoNodeNextFixtures'
 
-export const VN_CARD = { width: 340, height: 191 } as const
+const VN_CARD = { width: 340, height: 191 } as const
 export const VN_CELL_WIDTH = 980
 export const VN_CELL_HEIGHT = 760
 const noop = (): void => undefined

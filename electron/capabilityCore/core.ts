@@ -48,7 +48,11 @@ type TaskResultLike = {
 }
 
 /** runTask 的形状（注入式）：传输层把它递给模型试跑（model.onboarding.try），那一路与画布同一个执行器。 */
-export type RunTaskFn = (payload: { vendor: string; request: unknown }) => Promise<TaskResultLike>
+export type RunTaskFn = (
+  payload: { vendor: string; request: unknown },
+  admission: import("../tasks/taskSpend").RunApprovedAdmission,
+  options: { idempotencyKey: import("../shared/generationIdempotencyKey").BoundIdempotencyKey },
+) => Promise<TaskResultLike>
 
 /** fetchTaskResult 的形状（注入式）。异步 vendor 返 queued，需轮询到终态。 */
 export type FetchTaskResultFn = (payload: { taskId: string; vendor: string; taskKind: string; prompt: string; modelKey: string }) => Promise<{ result: TaskResultLike }>

@@ -52,7 +52,7 @@ describe('参数去处：只有一处定义，全目录一个口径', () => {
     }
   })
 
-  it('普查数字和便签对一遍（132 个模型、274 种方式、193 种没有高级设置、面板最多 7、高级最多 5）', () => {
+  it('普查数字和便签对一遍（面板最多 9：Seed Audio 1.5 配音把语言、增强、术语、字幕和五枚产物开关都露在面板；高级最多 5）', () => {
     const rows = modes.map((mode) => {
       const advanced = mode.controls.filter((c) => parameterPlacement(c) === 'advanced').length
       // 数量那一项住在底栏右边（不进面板），和画布节点同一条规则。
@@ -71,7 +71,7 @@ describe('参数去处：只有一处定义，全目录一个口径', () => {
     }
     console.info('[parameter-placement census]', JSON.stringify(census))
     expect(census.maxAdvanced).toBeLessThanOrEqual(5)
-    expect(census.maxPanel).toBeLessThanOrEqual(7)
+    expect(census.maxPanel).toBeLessThanOrEqual(9)
   })
 })
 
