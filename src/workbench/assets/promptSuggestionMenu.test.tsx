@@ -3,6 +3,7 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Editor } from '@tiptap/react'
+import { desktopOnlyAction } from '../../siteDemo/kit/player'
 import i18n from '../../i18n'
 import PromptEditor, { type PromptEditorProps } from './PromptEditor'
 import { useAgentSlashMenu } from '../ai/resident/agentSlashMenu'
@@ -294,6 +295,26 @@ const barKey = async (key: string) => act(async () => {
 const click = async (element: HTMLElement | null) => act(async () => { element!.click() })
 
 describe('PromptAssistInline and canvas slash commands', () => {
+  it.each([['/assist', 'en'], ['/帮写', 'zh-CN'], ['/帮写', 'en']])('opens a direct %s match in %s without a no-results notice', async (query, locale) => {
+    await i18n.changeLanguage(locale)
+    await canvas('rain')
+    await type(query)
+    expect(board('slash.canvas.tool-assist')).toBeTruthy()
+    expect(board('slash.empty-match')).toBeNull()
+    await press('Enter')
+    expect(board('assist.bar')).toBeTruthy()
+  })
+
+  it.each(['zh-CN', 'en'])('site demo intercepts only the inline submit for %s', async locale => {
+    await i18n.changeLanguage(locale)
+    await canvas('rain')
+    expect(desktopOnlyAction(board('assist.trigger'))).toBeNull()
+    await click(board('assist.trigger'))
+    const send = board('assist.bar')!.querySelector('button')!
+    expect(send.getAttribute('aria-label')).toBe(i18n.t('creationAi.rewrite.send'))
+    expect(desktopOnlyAction(send.querySelector('svg'))).toMatchObject({ why: 'local' })
+  })
+
   it('inserts a matching local preset in place, even without a model, and undoes it once', async () => {
     await canvas('开头结尾', false)
     await act(async () => { editor.commands.setTextSelection(3) })

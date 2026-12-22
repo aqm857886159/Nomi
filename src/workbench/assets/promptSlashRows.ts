@@ -35,7 +35,9 @@ export function canvasSlashRows(items: readonly LibraryPrompt[], query: string, 
   const assist = { id: 'assist', section, name: i18n.t('generationCommon.slash.assist'), desc: i18n.t('generationCommon.slash.assistDescription'), disabledReason: unavailable }
   const translate = { id: 'translate', section, name: i18n.t('creationAi.rewrite.preset.translate'), desc: i18n.t('generationCommon.slash.translateDescription'),
     disabledReason: unavailable ?? (empty ? i18n.t('generationCommon.translator.emptyReason') : undefined) }
-  const tools = [assist, translate].filter(row => matchesLibraryQuery({ title: row.name, keywords: [row.id] }, query))
+  const tools = [assist, translate].filter(row => matchesLibraryQuery({
+    title: row.name, keywords: row === assist ? [row.id, i18n.t('generationCommon.slash.assist', { lng: 'zh-CN' })] : [row.id],
+  }, query))
   const rows = [...tools, ...promptSlashRows(items, query)]
-  return rows.length ? rows : [assist]
+  return rows.length ? rows : [{ ...assist, noMatchFallback: true }]
 }

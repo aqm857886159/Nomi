@@ -34,13 +34,13 @@ export type DemoScript = {
  * 清单由走查（scratch sweep：逐个点舞台上每个按钮，记下没反应的）得出；新增「没反应」的按钮先进这里。
  */
 type DesktopOnlyWhy = 'spend' | 'local' | 'elsewhere'
-const DESKTOP_ONLY: Array<{ by: 'aria' | 'text'; key: string; why: DesktopOnlyWhy } | { by: 'selector'; selector: string; why: DesktopOnlyWhy }> = [
+const DESKTOP_ONLY: Array<{ by: 'aria' | 'text'; key: TranslationKey; why: DesktopOnlyWhy } | { by: 'selector'; selector: string; why: DesktopOnlyWhy }> = [
   { by: 'aria', key: 'generationCommon.composer.generateAsset', why: 'spend' },
   { by: 'aria', key: 'generationCommon.composer.regenerate', why: 'spend' },
   { by: 'text', key: 'generationList.generateAll', why: 'spend' },
   { by: 'aria', key: 'generationList.generateAll', why: 'spend' },
   { by: 'aria', key: 'generationCommon.translator.aria', why: 'local' },
-  { by: 'text', key: 'generationCommon.optimizer.optimizePrompt', why: 'local' },
+  { by: 'aria', key: 'creationAi.rewrite.send', why: 'local' },
   { by: 'aria', key: 'generationCommon.imageToolbar.removeBackground', why: 'local' },
   { by: 'aria', key: 'generationCommon.clipNode.export', why: 'local' },
   { by: 'aria', key: 'canvas.importFileAction', why: 'local' },
@@ -51,7 +51,7 @@ const DESKTOP_ONLY: Array<{ by: 'aria' | 'text'; key: string; why: DesktopOnlyWh
   // 列表分组「更多操作 → 打开方案」：去分镜方案页，演示里只有生成页这一面。
   { by: 'text', key: 'generationList.openPlan', why: 'elsewhere' },
 ]
-function desktopOnlyAction(target: EventTarget | null): { why: DesktopOnlyWhy } | null {
+export function desktopOnlyAction(target: EventTarget | null): { why: DesktopOnlyWhy } | null {
   const button = target instanceof Element ? target.closest('button,[role=menuitem]') : null
   if (!button) return null
   const aria = button.getAttribute('aria-label')

@@ -284,11 +284,11 @@
       "element": "assist.trigger"
     },
     {
-      "place": "画布 / 菜单的帮写入口（slash.canvas.tool-assist 与工具栏共用图标）",
+      "place": "画布 / 菜单与本板工具栏共用帮写图标（菜单入口见 PromptSlashMenu 的 slash.canvas.tool-assist）",
       "files": [
         "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx"
       ],
-      "board": "PromptSlashMenu",
+      "board": "PromptAssistInline",
       "element": "assist.trigger"
     },
     {

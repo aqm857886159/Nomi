@@ -8,7 +8,7 @@ import type { LibraryPrompt } from '../api/promptLibraryApi'
 import type { PromptReference } from './promptMentions'
 import { replacePromptRange } from './promptTranslateDoc'
 
-export type PromptSlashRow = LibraryPickerRow & { prompt?: LibraryPrompt; skillKey?: string; disabledReason?: string }
+export type PromptSlashRow = LibraryPickerRow & { prompt?: LibraryPrompt; skillKey?: string; disabledReason?: string; noMatchFallback?: true }
 export type PromptSlashSource = {
   host: 'canvas'
   assistIcon?: ReactNode
@@ -20,6 +20,10 @@ export type PromptSlashSource = {
   content: ReactNode
   onOpenChange(open: boolean): void
   onKeyDown(event: KeyboardEvent): boolean
+}
+
+export function isPromptCompositionKey(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229
 }
 
 export type SuggestionKeys = { onKeyDown(event: KeyboardEvent): boolean }
@@ -120,7 +124,7 @@ export function createPromptSuggestionMenu(options: {
         },
         render: () => ({
           onKeyDown({ event, view }) {
-            if (event.isComposing || event.keyCode === 229 || view.composing) return false
+            if (isPromptCompositionKey(event) || view.composing) return false
             if (event.key === 'Tab') { dismissSuggestion(editor); return false }
             if (event.key === 'Escape') { event.stopPropagation(); return true }
             if (!['ArrowUp', 'ArrowDown', 'Enter'].includes(event.key)) return false

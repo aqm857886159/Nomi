@@ -56,3 +56,9 @@
 
 - `src/workbench/assets/promptSuggestionMenu.test.tsx` 覆盖锁定往返和同词换源。
 - `src/workbench/creation/aiRewrite/aiRewrite.test.ts` 覆盖两键在组字前后的行为。模拟视图标记不能证明真机输入法时序或首帧无闪烁，仍需实机观察。
+
+### 2026-12-22 同类复查（REV-PROMPT-SLASH-ASSIST-01）
+
+常驻外壳近两次修补 e0769f15b、0cf62056e 涉及错误卡和反馈，不是同一输入故障。这次仍属上文的输入归属分叉。捕获阶段比编辑器先收到 Escape，局部清掉 skill 就会让仍活跃的建议失去内容。外壳、输入框与插件共用组字判定，保留普通 Escape。直接命中和兜底都可能只剩帮写一行，筛选时标记兜底，渲染不再猜。演示点击按实际提交按钮的无障碍名称识别，词典类型约束键名。
+
+盲审给出预期，本线补测。修前新增 7 例全红，修后两个文件 29 例全绿。2027-01-21 复跑 promptSuggestionMenu 和 ProjectAgentResidentShell.errorBar，组字关菜单、普通 Escape 无效、直接命中报空或中英文演示漏拦任一复发就重开。未实测系统输入法。

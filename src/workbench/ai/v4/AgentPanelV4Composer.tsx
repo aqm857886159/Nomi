@@ -21,7 +21,7 @@ import PromptEditor, { type PromptEditorProps } from '../../assets/PromptEditor'
 import type { Editor } from '@tiptap/react'
 import type { NomiEditorOwner } from '../../common/useNomiRichTextEditor'
 import { PromptSuggestionList } from '../../assets/PromptSuggestionPanel'
-import { AgentSuggestionContext, dismissSuggestion, insertSlash, isAnySuggestionOpen, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
+import { AgentSuggestionContext, dismissSuggestion, insertSlash, isAnySuggestionOpen, isPromptCompositionKey, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from '../../assets/promptSuggestionMenu'
 import AssetReferenceButton from '../../assets/AssetReferenceButton'
 import { ReferenceNamesContext } from '../../assets/referenceNames'
 import { referenceNameKey, referenceNamesFromKey } from '../../generationCanvas/nodes/canvasReferenceNames'
@@ -273,7 +273,7 @@ export function AgentPanelV4Composer({
         inputAttributes={COMPOSER_INPUT_ATTRIBUTES}
         mentionReferences={mentionReferences} mentionSearch={mentionSearch} onMentionSelect={onMentionSelect}
         onKeyDownCapture={event => {
-          if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+          if (isPromptCompositionKey(event.nativeEvent)) return
           if (event.defaultPrevented || (editorRef.current && isAnySuggestionOpen(editorRef.current.state))) return
           if (shouldSubmitComposer({ key:event.key, shiftKey:event.shiftKey, isComposing:event.nativeEvent.isComposing })) {
             event.preventDefault()

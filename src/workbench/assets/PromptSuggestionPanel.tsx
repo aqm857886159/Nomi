@@ -58,7 +58,7 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
   const activeId = selected ? id + '-' + selectedIndex : undefined
   const mention = host === 'mention'
   const agent = host === 'agent'
-  const empty = !rows.length || (host === 'canvas' && rows.length === 1 && rows[0]?.id === 'assist')
+  const empty = !rows.length || rows[0]?.noMatchFallback
 
   const scroll = React.useRef<HTMLDivElement>(null)
   const windowed = rows.length > 24
