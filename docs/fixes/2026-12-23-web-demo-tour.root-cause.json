@@ -27,7 +27,7 @@
       "src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts"
     ]
   },
-  "detected_by": "user",
+  "detected_by": "review",
   "recurrence_check_on": "2027-01-06",
   "doors": [
     {
@@ -103,11 +103,9 @@
     "src/ui/app-shell/shell/agentFormShownVsStored.structure.test.ts"
   ],
   "legacy_paths": {
-    "status": "removed",
-    "removed_paths": [
-      "src/webDemo/mount.ts"
-    ],
-    "rationale": "删除模拟用户选择、全局点击监听与无派发方的导出事件。"
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "导览尚未发布，无旧入口需要迁移。保留 mount.ts，在原函数内移除了模拟用户选择、全局点击监听与无派发方的导出事件。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
