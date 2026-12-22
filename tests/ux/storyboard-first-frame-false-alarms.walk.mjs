@@ -46,7 +46,7 @@ const T = {
   en: {
     projectName: 'First-frame false alarm walk', creationTab: 'Create', continueCreating: 'Continue creating',
     generateShot: (index) => `Generate shot ${index}`, spendDialog: /Start generation|credit/i, confirm: 'Generate',
-    plannedCaption: 'First frame', reasonMissing: /missing required refs/i,
+    plannedCaption: 'First frame', reasonMissing: /missing required refs?/i,
   },
 }[LOCALE]
 
@@ -183,13 +183,14 @@ try {
   await expectVisible(row(1).locator('[data-storyboard-frame="ready"]'), 'C：镜 1 画面格不是就绪态（仍判「缺参考」？）')
   const slotProbe = await proveProbe(plannedTile(1), 'C：镜 1 参考条里的「本镜首帧」那一格')
   await expectAbsent(row(1).locator('[data-storyboard-frame="missing-required"]'), { provenBy: slotProbe, message: 'C：镜 1 画面格仍显示缺必填参考' })
-  const batchButton = win.locator('[data-storyboard-batch="true"]').first()
-  // 两镜都判「缺参考」时批量一镜都跑不了、按钮是灰的；页脚的排除原因里也不该再有「缺参考」。
+  const footer = win.locator('[data-storyboard-plan-footer="true"]')
+  const batchButton = footer.locator('[data-storyboard-batch="true"]')
+  await expectVisible(batchButton, 'C：生成剩余按钮没有显示')
   await expect(batchButton, 'C：批量「生成剩余」不可点（开了首帧的镜仍被判缺参考、排除在批量外）').toBeEnabled()
-  const progress = win.locator('[data-storyboard-progress="true"]').first()
-  await expectVisible(progress, 'C：页脚进度没有渲染')
-  await expect(progress, 'C：页脚仍说有镜头因缺参考不进批量').not.toContainText(T.reasonMissing)
-  evidence.checks.footer = (await progress.textContent())?.trim()
+  await expectVisible(footer.locator('[data-batch-counts]'), 'C：页脚没有显示批量结果')
+  // 没有排除项时不渲染说明。直接查整个可见页脚也能覆盖原因误入结果区的情况。
+  await expect(footer, 'C：页脚仍说有镜头因缺参考不进批量').not.toContainText(T.reasonMissing)
+  evidence.checks.footer = (await footer.textContent())?.trim()
   evidence.checks.batchLabel = (await batchButton.textContent())?.trim()
   await snap('01-before-generation.png')
 

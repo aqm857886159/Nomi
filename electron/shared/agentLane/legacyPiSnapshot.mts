@@ -69,11 +69,6 @@ export function legacyPiDigest(data: unknown): string {
   return createHash('sha256').update(JSON.stringify(data)).digest('hex');
 }
 
-// This is a private, version-locked working cache, never a project/approval ledger.
-// The checksum detects truncation/corruption; it is not an authenticity signature.
-export function validateLegacyPiData(raw: unknown) {
-  return validateGraph(dataSchema.parse(raw));
-}
 
 function validateGraph<T extends {
   entries: Array<{ id: string; parentId: string | null; type: string; firstKeptEntryId?: unknown }>;

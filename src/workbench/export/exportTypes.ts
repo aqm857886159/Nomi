@@ -1,27 +1,15 @@
-import type { ExportPreset, ExportQuality, ExportResolution } from '../../../electron/export/exportTypes'
+
 import type { ExportProfile } from '../../../electron/export/exportTypes'
-import type { TimelineState } from '../timeline/timelineTypes'
-import type { PreviewAspectRatio } from '../workbenchTypes'
 
 export type {
-  ExportAspectRatio,
-  ExportJobStatus,
+  
+  
   ExportPreset,
-  ExportProfile,
+  
   ExportQuality,
   ExportResolution,
-  ExportStage,
+  
 } from '../../../electron/export/exportTypes'
-
-export type ExportRequest = {
-  projectId: string
-  timeline: TimelineState
-  aspectRatio: PreviewAspectRatio
-  preset: ExportPreset
-  resolution: ExportResolution
-  quality: ExportQuality
-  outputName?: string
-}
 
 export type RendererRenderAsset = {
   id: string
@@ -37,21 +25,21 @@ export type RendererRenderAsset = {
 }
 
 /** 取景：填充/适应 + 缩放 + 平移（offset 为帧尺寸的归一化分数）。导出据此复现预览构图。 */
-export type RendererClipTransform = {
+type RendererClipTransform = {
   fit: 'contain' | 'cover'
   scale: number
   offsetX: number
   offsetY: number
 }
 
-export type RendererClipAudio = {
+type RendererClipAudio = {
   gainDb: number
   muted: boolean
   fadeInFrames: number
   fadeOutFrames: number
 }
 
-export type RendererRenderClip = {
+type RendererRenderClip = {
   id: string
   assetId: string
   startFrame: number
@@ -64,21 +52,21 @@ export type RendererRenderClip = {
   audio?: RendererClipAudio
 }
 
-export type RendererRenderTrack = {
+type RendererRenderTrack = {
   id: string
   kind: string
   type: string
   clips: RendererRenderClip[]
 }
 
-export type RendererRenderTransition = {
+type RendererRenderTransition = {
   fromClipId: string
   toClipId: string
   type: 'cut' | 'dissolve' | 'fade' | 'match_cut' | 'whip_pan'
   durationFrames?: number
 }
 
-export type RendererTextOverlay = {
+type RendererTextOverlay = {
   id: string
   startFrame: number
   endFrame: number
@@ -104,8 +92,4 @@ export type RendererRenderManifestRequest = {
   diagnostics: { warnings: string[] }
 }
 
-export type DesktopMp4ExportResult = {
-  absolutePath: string
-  relativePath: string
-  size: number
-}
+export type { DesktopMp4ExportResult } from '../../../electron/shared/contracts/exportTypes'

@@ -76,7 +76,7 @@ export function terminalErrorJournalPath(storePath = providerAdapterStorePath())
 }
 
 /** Append-only：这条旁路存在的前提就是「主存写不进去」，所以它绝不能也走同一把锁。 */
-export function appendTerminalWriteFailure(journalPath: string, entry: TerminalWriteFailure): void {
+function appendTerminalWriteFailure(journalPath: string, entry: TerminalWriteFailure): void {
   fs.mkdirSync(path.dirname(journalPath), { recursive: true });
   fs.appendFileSync(journalPath, `${JSON.stringify(entry)}\n`, "utf8");
 }
@@ -103,7 +103,7 @@ export function readTerminalWriteFailures(journalPath: string): TerminalWriteFai
 }
 
 /** 补偿成功后把这些 run 的条目划掉；重写整份文件（它按定义很短）。 */
-export function dropTerminalWriteFailures(journalPath: string, runIds: readonly string[]): void {
+function dropTerminalWriteFailures(journalPath: string, runIds: readonly string[]): void {
   if (!runIds.length) return;
   const remaining = readTerminalWriteFailures(journalPath).filter((entry) => !runIds.includes(entry.runId));
   if (!remaining.length) {
@@ -265,7 +265,7 @@ export class TerminalWriteGuarantee {
  * `certifying`/`committing`）和 providerAdapter 的 run 共用同一只看门狗。
  * 两层各写一只 = 并行版（P1）：同一条不变量会有两份判据，日后只改到其中一份。
  */
-export type TerminalReapable = {
+type TerminalReapable = {
   id: string;
   stage: string;
   /** 这条工作最晚什么时候必须有结论；没有就不判死（没根据不判死）。 */

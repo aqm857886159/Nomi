@@ -1,3 +1,4 @@
+import { WhatsNewDialog } from '../ui/app-shell/WhatsNewDialog'
 import { UpdateDialog } from '../ui/app-shell/UpdateDialog'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -146,6 +147,7 @@ export default function NomiStudioApp(): JSX.Element {
   const navigate = useNavigate()
   const location = useLocation()
   useComposerResidentData() // 生成框要用的目录 / 默认模型 / 提示词库：启动后后台载进内存，点卡只读内存
+  const chooseProject = React.useRef<(() => void) | null>(null)
   const [view, setView] = React.useState<AppView>('library')
   const [feedback, setFeedback] = React.useState<{ projectId: string | null; message: string } | null>(null)
   const report = React.useCallback((projectId: string | null, message: UserText) => notify({ identity: `project:${projectId ?? 'library'}`, reason: 'operation', level: 'inline', message, type: 'error', present: (value) => setFeedback({ projectId, message: value }) }), [])
@@ -456,13 +458,13 @@ export default function NomiStudioApp(): JSX.Element {
   const playJourneyTour = React.useCallback(() => {
     setJourneyTourControllerMounted(true)
     void (async () => {
-      const [{ DEMO_PROJECT_NAME, DEMO_PROJECT_SEED_KEY }, { useJourneyTourStore }] = await Promise.all([
+      const [{ getDemoProjectName, DEMO_PROJECT_SEED_KEY }, { useJourneyTourStore }] = await Promise.all([
         import('./onboarding/demoProject'),
         import('./onboarding/journeyTourStore'),
       ])
       const result = await createAndOpenProject({
         workspaceMode: 'creation',
-        name: DEMO_PROJECT_NAME,
+        name: getDemoProjectName(),
         seedKey: DEMO_PROJECT_SEED_KEY,
       })
       if (result.opened) useJourneyTourStore.getState().start()
@@ -678,6 +680,7 @@ export default function NomiStudioApp(): JSX.Element {
   const viewContent =
     view === 'library' ? (
       <ProjectLibraryPage
+        chooseProjectRef={chooseProject}
         projectFeedback={feedback}
         onOpenProject={openProject}
         onDeleteProject={deleteProject}
@@ -753,6 +756,9 @@ export default function NomiStudioApp(): JSX.Element {
       <ConfirmDialogHost />
       <FeedbackShareHost />
       <UpdateDialog />
+      <WhatsNewDialog {...(view === 'studio' && activeProject
+        ? { openCanvas: () => useWorkbenchStore.getState().setWorkspaceMode('generation') }
+        : { chooseProject: () => chooseProject.current?.() })} />
       <SpendConfirmHost />
     </>
   )

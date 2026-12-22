@@ -1,4 +1,4 @@
-import type { AssetKind, AssetRef } from '../../assets/assetTypes'
+import type { AssetRef } from '../../assets/assetTypes'
 import type { TimelineState, TimelineClip } from '../../timeline/timelineTypes'
 import i18n from '../../../i18n'
 import { useShallow } from 'zustand/react/shallow'
@@ -137,10 +137,6 @@ export function removeClipNodeSource(meta: ClipNodeMeta, sourceId: string): Clip
     sourceNodeIds: clips.map((clip) => clip.id),
     ...(meta.selectedClipId === sourceId ? { selectedClipId: clips[0]?.id } : {}),
   }
-}
-
-export function isClipAssetKind(kind: AssetKind): kind is 'image' | 'video' {
-  return kind === 'image' || kind === 'video'
 }
 
 /** 接在片段节点上游、已有图 / 视频结果的节点。useShallow：只有这些上游节点本身变了才重渲，画布上别的节点变化不连累它。 */

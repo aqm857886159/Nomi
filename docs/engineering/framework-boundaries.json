@@ -1592,8 +1592,9 @@
           "forbidden": [
             {
               "id": "raw-custom-jsonrpc-framing",
-              "pattern": "(?:Content-Length:|createInterface\\([^)]*stdin|mcpStdioLine|mcpArgValidation|mcpRequestRegistry|JSON\\.stringify\\(\\{\\s*jsonrpc)",
-              "why": "在 mcpProtocol.ts / mcpHttpServer.ts 之外手写原始 JSON-RPC 分帧、Content-Length 解析或自研请求账本，会绕过 SDK Server / Transport 的版本协商、取消传播与读缓冲上限。"
+              "pattern": "(?:Content-Length:|createInterface\\([^)]*stdin|mcpStdioLine|mcpArgValidation|mcpRequestRegistry|JSON\\.stringify\\(\\{\\s*jsonrpc|\\bjsonrpc\\s*:\\s*['\"]2\\.0['\"])",
+              "capacityFile": "scripts/mcp-jsonrpc-literal-cap.json",
+              "why": "在官方 SDK 之外手写原始 JSON-RPC 分帧、Content-Length 解析、自研请求账本或新增 jsonrpc: '2.0' 字面量，会绕过 SDK Server / Transport 的版本协商、取消传播与读缓冲上限。存量 17 处生产字面量受 scripts/mcp-jsonrpc-literal-cap.json 容量上限严格只减不增约束。"
             },
             {
               "id": "hand-rolled-jsonrpc-method-dispatch",

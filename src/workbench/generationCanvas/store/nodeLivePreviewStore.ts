@@ -32,7 +32,7 @@ export const useNodeLivePreviewStore = create<NodeLivePreviewState>((set) => ({
 }))
 
 /** C1 寿命声明：按节点 id 存的实时预览帧，与 assetImportProgress 同理（节点 id 是项目内标识）。 */
-export const nodeLivePreviewStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useNodeLivePreviewStore',
   fields: { byNode: 'project' },
   releaseProject: () => useNodeLivePreviewStore.setState({ byNode: {} }),

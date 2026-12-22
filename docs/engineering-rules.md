@@ -3,19 +3,29 @@
 > `CLAUDE.md`（常驻）只放原则和少数规则；本文件存**触发某条规则后才查的细节**。
 > 规则正本是 [`engineering/rules.json`](engineering/rules.json)（可读视图 [`engineering/rules.md`](engineering/rules.md)）：每条规则的旧号写在 `aliases` 里，`pnpm run check:rule-aliases` 保证任何 `R<数字>` 引用都解析得到。改规则只改 `rules.json`，再 `node scripts/gen-rules-view.mjs`。
 > 改触发清单同步 `scripts/claude-hooks/self-check.sh`（真相源；`.claude/` 下那份由 `pnpm install` 装）。
-> 2026-10-02 瘦身：删了 R3 / R4 / R7 / R25 / 画新面块等被设计卡 [`engineering/design-card.md`](engineering/design-card.md) 与独立验收取代的内容；有真实教训的段落搬到 [`lessons/framework-and-external-contract-lessons.md`](lessons/framework-and-external-contract-lessons.md)，其余靠 git 历史找回。
 
-## 改规则（五步）
+## 规则的增、理、删
 
-改 `CLAUDE.md` 或 `docs/engineering/rules.json` 的规则正文走这五步（用户 2026-11-02 定：「不能说我们就随意的去改」）。只改路径、错字，不改意思的不用走。
+适用于一切写给 agent 的规矩：CLAUDE.md、rules.json、本文件、编排手册、交付与评审、设计卡、钩子提示、技能、codex 规矩。只改路径、错字、不改意思的不用走。（用户 2026-11-02：「不能说我们就随意的去改」；2026-12-20：「一直加入规则 但不做整体的梳理和分析 简化 导致规则越累越多 agent也不知道该听谁的」）
 
-1. **先管眼前。** 用户当场纠正，先改这一刀的验收，不碰规则。当天在 `docs/lessons/` 记下毛病和用户的纠正（原始聊天不进公开仓库）。
-2. **写成一句话。** 句子里不能有这一次的名词。写完换几个不同的问题读一遍，看还对不对。
-3. **找家。** 先看旧规则能不能接，加这句能删哪句（「加一删二」只数新规则号，往旧规则里加句子它管不到，这里要自己答）。机器能拦的不写字，强弱见 P2；机器判不了的，写明谁判。
-4. **放回真实案例试跑。** 按 P2 ③ 的回放标准：这一例和另一条真实旧案证明拦得住，一条不该拦的真实样本证明不误伤；门岗验会红也验不误伤（R17）。
-5. **协调会话定，事后报。** 试跑过的措辞由协调会话定、合入后一句话报用户（用户 2026-11-27：「确认就不要由我确认」）；改产品方向的才先给用户看一页：毛病、那句话、试跑结果、要删什么、用户会看到什么变化。合入后每次发版的规则体检回头看一次：管住几次、误伤几次、还留不留（`docs/release-process.md`）。
+**增：加一句之前**
+1. 先管眼前：用户当场纠正，先改这一刀的验收；当天在 `docs/lessons/` 记下毛病和纠正。一次性的问题到此为止；用户说「以后都这样」之类的长期要求按第 7 条办。
+2. 写成一句话，句子里没有这一次的名词；换几个不同的问题读一遍，看还对不对、会不会被读成两种做法。
+3. 写明它防的那次真实失败（lessons 或旧案链接）和谁来查：能用脚本、钩子、类型拦的不写字（强弱见 P2）；机器判不了的写明谁判。
+4. 先并后加：先找能接的旧规则；新句子在同一改动里删掉等量旧话。各规则文件的字节上限登记在 `docs/engineering/rule-homes.json`，只许往下调。
+5. 只住一处：规则正文只写在 `rules.json`；CLAUDE.md、钩子、手册、技能里只写规则号加一句指针，或由正本生成。
+6. 放回真实案例试跑：本例和一条真实旧案拦得住，一条不该拦的真实样本不误伤；门岗既验会红，也验不误伤。
+7. 协调会话定，事后报（用户 2026-11-27：「确认就不要由我确认」）；改产品方向的先给用户看一页。用户说「以后都这样」或类似的长期要求就是一条规则：走「增」，当天进正本，记忆和协调账本只留指针。
 
-编辑这两个文件时 `scripts/edit-time-reminder.mjs` 提醒一次，只提醒不拦；要是还被跳过，就升成门岗。
+**理：每次改规则文件时，以及每周复盘**
+- `check:rule-aliases` 跑规则体检：超字节上限 → 红；规则过了 `review_on` 没复查 → 红；新出现没登记的基线 / 白名单 / 已知红文件 → 红。
+- 两处说法不一致是缺陷，不写「冲突时听谁的」：当天删掉一边，留一处正本。
+- `docs/plan/`、`docs/research/`、`docs/engineering/direction-checks/`、`docs/lessons/` 是历史与证据，不是规矩；规矩只从正本和它指向的地方取。
+
+**删：让规则越用越少**
+- 被取代的规则同一提交删正文，旧号进新规则的 `aliases`。
+- 到了 `review_on` 的规则，写复查结论（管住几次、误伤几次、留 / 改 / 删）才能续期，不许批量改日期；一个复查期一次都没管住的删。
+- 发现的问题当下处理，不冻结存量（用户 2026-12-20）。分清三样：容量上限（字节、行数：保留，只许往下调）；登记表（合法名单，不是债）；已知问题清单（是债）。新门岗和普查先清零再上线，不建「只减不增」基线。现有已知问题清单都登记在 `docs/engineering/debt-lists.json`，清零后同一提交删清单文件和读它的那段门岗代码。
 
 ## R1 加新必删旧（= P1 · 含旧 R10、R23）
 
@@ -24,7 +34,7 @@
 - **删旧前先答老用户怎么过（设计卡 ★1c）**：已经在用的人升级那一刻，手上的东西怎么办。默认迁不动就让旧的照常用，不因为证明不了就断供。
 
 - 不留「逃生口 / Collapse / 备选 fallback」；死代码（grep 不到外部引用）立刻物理删除；旧的有价值就把价值合并进新代码再删旧。
-- **CSS**：新样式一律用 Tailwind utility 写在组件 `className` 上；不用 `@apply`；CSS 文件分工固定、只可减不可增：`src/theme/nomi-tokens.css`（设计 token）、`src/styles/index.css`（App 唯一 CSS 入口）、`tailwind.config.ts` 的 `workbenchBasePlugin` addBase（全局 reset / keyframes / 第三方 DOM 覆盖的唯一真相源）。
+- **CSS**：新样式一律用 Tailwind utility 写在组件 `className` 上；不用 `@apply`；CSS 文件分工固定、只可减不可增：`src/theme/nomi-tokens.css`（设计 token）、`src/styles/index.css`（App 唯一 CSS 入口）、`src/workbench/generationCanvas/reactFlow/generationCanvasReactFlow.css`（React Flow 画布覆盖）、`tailwind.config.ts` 的 `workbenchBasePlugin` addBase（全局 reset / keyframes / 第三方 DOM 覆盖的唯一真相源）。
 - **生成画布单内核（旧 R23）**：生产生成画布只许 `@xyflow/react` 一个内核，`GenerationCanvas` 是稳定入口；禁止第二 renderer、engine flag、fallback 或并行实现。Zustand / domain / 项目快照是唯一真相源，React Flow state 只是可丢弃的渲染投影，写入必须回到现有 graph actions。迁移或升级 React Flow 时，逐项保留旧画布的节点真实尺寸、fit/focus/虚拟化几何、连接入口与端点贴边、hover/selection、resize 命中区、边样式与菜单、动画、右键/键盘/触控协议；删旧实现前证明新内核覆盖对应能力；产品要改的另走样张流程。证据：纯映射写 adapter 测试，入口唯一写结构门禁，用户能看到的进真实 Electron 旅程，用计算样式、DOM 几何和截图共同验证。
 - 规则编号 R24 由 PR #223 的能力完整性合同保留；本仓不定义也不复制。
 
@@ -74,19 +84,19 @@
 
 0. **先看这个 UI 真实当前长什么样**（改 / 扩现有界面必做）：读完整渲染外壳组件，或看 `docs/design/app-screenshots-*` 真实截图。样张 = 真实布局 + 你的改动，不准从零散片段在脑子里拼整体。
 1. 先读 `docs/design/nomi-design-system.md` 与 `src/design/` 现有组件；token-only（禁非 token 的 px / hex / 圆角）；Nomi 品牌用真品牌（`NomiWordmark` / `NomiLogoMark`）。
-2. 拍板样张必须是设计实验室里由生产组件 + 真实宿主数据（ShellStage 手法）搭出的屏；新组件还没有时，先在生产目录写组件本体，实验室只给数据，不在 devlab 另画 JSX。手写 HTML / 交互 widget 只允许标 `exploration` 做布局 A/B 等方向探索，不能进入验收合同。
-3. 用户确认后才实现；确认后的生产代码就是那张实验室屏，不再另起一套复刻实现。
+2. 拍板样张是什么、谁批：照 `rules.json` 的 P5⑤ 与 AUTO；设计实验室屏是生产组件 + 真实宿主数据照稿搭出来核对的，不是样张本身。新组件还没有时，先在生产目录写组件本体，实验室只给数据，不在 devlab 另画 JSX。
+3. 拍板后才实现；拍板后的生产代码就是那张实验室屏，不再另起一套复刻实现。
 4. 实现后做**整张对账表**：样张每个区域各占一行，状态只能是「一致」「差异 + 原因」或「推迟到某阶段」，不许只挑几条；实验室屏的 `data-mockup-region` 每个都必须有对应行。截图并排比，每处差异当场补齐或说明暂缓原因。样张是验收合同，不是参考图。
 5. 任何新功能 / 新对象，讲它在用户旅程哪一步出现、在界面哪几处露出、怎么被用到时，出一张可视路径图，别让用户靠文字拼。
 6. 设计落地 = 规范驱动 + computed style 核对：改完跑 `tests/ux/design-fidelity.e2e.mjs`；加自定义 Tailwind token 同步进 `cn()` 的 `extendTailwindMerge`。新验收合同必须登记 `labScreen`（屏、状态、宿主、生产组件、`data-mockup-region` 对账表），并跑 `pnpm run check:mockup-contracts`。
 
 ## R9 模块化 + 防巨壳（含旧 R12）
 
-写码前先想清楚分层：这块逻辑该放哪一层（UI / 状态 / 领域 / runtime / 持久化）、新东西和现有内核的边界、会不会引入第二份真相源（→ R1）。单个非测试 `.ts` / `.tsx` 文件硬上限 800 行，存量巨壳列白名单并记录基线行数、棘轮只减不增；门岗 `pnpm run check:filesize`。
+写码前先想清楚分层：这块逻辑该放哪一层（UI / 状态 / 领域 / runtime / 持久化）、新东西和现有内核的边界、会不会引入第二份真相源（→ R1）。单个非测试 `.ts` / `.tsx` 文件硬上限 800 行，已超 800 行的文件是债：拆到线下，登记在 `docs/engineering/debt-lists.json`；门岗 `pnpm run check:filesize`。
 
 ## R11 交付与状态（含旧 R19）
 
-**推送**：完成一个有意义、验证通过的改动就自己 commit + push，不等用户催。开始前在独立 sibling worktree 的任务分支跑 `pnpm run delivery:preflight`（一次有超时的非交互 fetch，拒绝受保护分支、脏工作树和未含最新远端基线的分支）。验证档位按 R22；连续小修先本地收敛，定向验证通过后只推一次。一个逻辑改动一个 commit，message 写做了什么 + 为什么 + 验证结果。例外先问：改动未验证、破坏性操作（删历史 / force push / 发版 tag）、用户说先别提交、混入多个不相关改动。
+**推送**：推送与开 PR 照 `rules.json` 的 R11：任务书写了就推任务分支、开 PR。开始前在独立 sibling worktree 的任务分支跑 `pnpm run delivery:preflight`（一次有超时的非交互 fetch，拒绝受保护分支、脏工作树和未含最新远端基线的分支）。验证档位按 R22；连续小修先本地收敛，定向验证通过后只推一次。一个逻辑改动一个 commit，message 写做了什么 + 为什么 + 验证结果。例外先问：改动未验证、破坏性操作（删历史 / force push / 发版 tag）、用户说先别提交、混入多个不相关改动。
 
 **状态词只有四档**（把侧分支里的实现状态误报成「用户拿得到的解决状态」是这条的起因）：
 
@@ -95,7 +105,7 @@
 3. **已合入、待验证**：目标分支包含提交，但目标分支门禁或真实用户任务未通过。只能称「已合入」。
 4. **已解决**：修复在用户指定的远端目标分支，且该分支上必需门禁与真实用户任务都通过。
 
-**机械证据**：报「已解决」前拿到 merge commit SHA，在该提交上跑 `pnpm run delivery:verify-merged -- --expected-sha <sha>`（要求 HEAD、远端目标分支、expected SHA 完全一致，记录 commit / tree 两种身份）。身份检查失败就降级状态；禁止用 REST compare、commit message 重放或低层 Git 对象合成伪造远端身份；未推送提交不得被引用为团队现状；删分支前逐提交审计；完成报告同时给目标分支、远端 commit、验证结果；用户要求验收后再合入的，只能报「待验收修复」。
+**机械证据**：报「已解决」前在干净工作树跑 `pnpm run delivery:verify-merged -- --expected-sha <sha>`，要求在远端 main 第一父链上并记录目标及验证提交的 commit / tree 身份；失败即降级。禁止伪造远端身份；未推送提交不算现状；删分支前逐提交审计；完成报告列目标分支、远端 commit 与验证结果；需先验收的仅报「待验收修复」。
 
 ## R13 完成标准（= P3 · 含旧 R16 / R30 / R32）
 
@@ -155,19 +165,19 @@ P3「全绿不等于完成」的量化门。三档触发：
 5. `pnpm run check:i18n` 是零遗留门岗（JSX、常见可见对象字段、Electron 原生界面）；协议 / 提示词 / 稳定元数据只用脚本内带原因的窄豁免，不允许用基线接受国际化债务。`check:i18n-key-refs` 静态提取 `src/` 全部翻译引用，对照 `resources.ts` 真实合并键树，解析不到就红。
 6. 验收：`zh-CN` 与 `en` 各走查一次并验证刷新后语言保持；全 App 双语扫查见 `tests/ux/i18n-sweep.walk.mjs`。
 
-## R17 防线建在最早能拦住的那层（含旧 R18 / R26 / R28 · 棘轮门岗族）
+## R17 防线建在最早能拦住的那层（含旧 R18 / R26 / R28 · 门岗族）
 
 **规则**：能让类型系统拦的别留给门岗，能让门岗拦的别留给人肉 review。**安全关键依赖不许写成 optional 成员再配欠账登记**——登记只是备忘录，不阻止下一个人合法地漏传；能力确实可能不存在时用显式 `unsupported` 返回值，不用 `undefined`。自检：写下 `foo?:` 或往基线加一条时问「漏了它会怎样」，答案是「运行时静默降级」且碰钱 / 权限 / 数据完整性，就不该可选。（起因：打包态确认门恒拒——可选成员漏传是合法 TypeScript，开发态 43/43 全绿、打包态 15/43。）
 
-**棘轮门岗族的共同规矩**（新加任何棘轮门岗照办）：
+**门岗族的共同规矩**（新加任何门岗照办）：
 
-1. 基线只减不增，存身份不存裸数字（裸数字放过「删一处旧的、同 commit 加一处新的」）。
+1. 新门岗先清零再上线，不建「只减不增」基线、不登记新清单：新门岗跑出的旧违规在同一个 PR 里修完，修不完先拆出修复 PR、门岗最后落；容量上限（字节、行数）保留，只许往下调；`docs/engineering/debt-lists.json` 只登记本 PR 之前就有的清单、用来清零，不许新增条目、不许新登记文件（用户 2026-12-20）。
 2. 加规则必须先验它会红：临时塞一处违规 → 跑门岗确认报红且 `file:line` 对 → 删掉。有「合法例外」的规则再补一发反向控制。只验过绿的门岗不算门岗。
-3. 先问存量是债还是本来就对：是债才进基线，本来就对的在扫描器里判合规。
-4. 门岗红了先读它红在哪条判据，别改预算或抬基线挤 PR。
+3. 先问存量是债还是本来就对：是债就当下清掉，本来就对的在扫描器里判合规。
+4. 门岗红了先读它红在哪条判据，别改预算或抬上限挤 PR。
 5. 被忽略的门岗等于不存在：误报多的门岗要改判据或自动修，别让人习惯性跳过。
 
-**成员**：重活 `check:heavy-path` ｜测试等待 `check:test-waits`（硬零）｜分层边界 `check:boundaries` ｜`check:tokens` ｜`check:vocabularies` ｜`check:i18n`（硬零）｜`check:framework-boundary` / `check:framework-surface` ｜`check:real-media-fixture` ｜`check:concept-owners`（警告档）。
+**成员**：重活 `check:heavy-path` ｜测试等待 `check:test-waits`（硬零）｜分层边界 `check:boundaries` ｜`check:tokens` ｜`check:vocabularies` ｜`check:i18n`（硬零）｜`check:framework-boundary` / `check:framework-surface` ｜`check:real-media-fixture` ｜`check:concept-owners`（阻断，2026-10-19 起，见 R33）。
 
 **重活门岗（旧 R17.1，用户体感「卡死」的一族）** `scripts/check-heavy-path.mjs` + `scripts/heavy-path-baseline.json`，每条规则各自棘轮：`sync-image-encode`（`toDataURL()` 同步编码冻界面，改用 `convertToBlob()` / `toBlob()`）；`base64-into-store`（base64 进 store 被深拷贝 / 撤销日志 / IPC / 每次保存全量序列化，改用 `persistNodeImageBlob()` 落盘换 `nomi-local://`）；`duplicate-node-size-bounds`（在 `nodeSizing` 外重声明尺寸常量，布局与渲染错位，尺寸只有一个真相源）；`node-stream-into-response`（Node 流交给 undici，大视频拖进度条抛 `ERR_INVALID_STATE`，改用 `createOwnedFileStream()`）；`unguarded-fsync`（`electron/durability.ts` 之外直接 `fs.fsyncSync`，CI 磁盘队列深时才红，文件 fd 用 `fsyncIfDurable(fd)`；判据是「有没有过闸」不是「在哪个文件」，基线为 0）。`stripComments()` 必须逐行等高，否则 `file:line` 点开是别处。加新规则：修完 bug → 判断通用 → 全仓实扫 → 加进 `RULES`（hint 必须给替代写法）→ `--update-baseline`。
 
@@ -177,11 +187,11 @@ P3「全绿不等于完成」的量化门。三档触发：
 
 ## RW 方向检查（旧 R21.2「重写判据」升级，试用到 2026-10-15）
 
-**触发**（任一即先写类根因复盘；用户看得到的坏结果同一次修进产品）：① 同一文件或同一概念目录，14 天内第 3 个 fix 提交；② 出现 revert 一个 fix 的提交；③ 修复因评测分数下降被回滚；④ 同一条线派第 3 轮及以上修补（交接单 / 任务书里的「第 N 轮」同样算）；⑤ 要加第三个特例分支。①② 由 `node scripts/fix-churn.mjs` 计算（目录只认「概念大小」：fix 碰过的不同源码文件 ≤6 个，忙碌大目录不整体算，否则回测里几乎每个 fix 都命中）；③④⑤ 靠人工和任务书检查。
+**触发**（任一即先写类根因复盘；用户看得到的坏结果同一次修进产品）：① 同一文件或目录 14 天内第 3 个 fix，或同一文件 60 天内第 10 个 fix；② 出现 revert 一个 fix 的提交；③ 修复因评测分数下降被回滚；④ 同一条线派第 3 轮及以上修补（交接单 / 任务书里的「第 N 轮」同样算）；⑤ 要加第三个特例分支。①② 由 `node scripts/fix-churn.mjs` 计算（含 `scripts/` 源码，目录不设文件数上限，同一提交只计一次）；③④⑤ 靠人工和任务书检查。
 
 **动作**：先写特征测试钉住现状，再做「类根因复盘」一页（模板 [`direction-check-template.md`](engineering/direction-check-template.md)：归类表、为什么一直冒、不改结构的 2–3 个可验证预测、靶子独立性检查、P0 现成方案、补 / 重写 / 删对比 + 推荐、用户要权衡的核心）。用户看得到的坏结果（主按钮被换成别的动作、能力被收掉、走查只改点击才绿）同一次修进产品，不停下只改测试；只有沿原方向再加特例才交用户拍板。选重写时范围限一个模块，同一次提交删掉旧的（P1）。根因合同可带 `rewrite_decision: { decision, characterization_test }`，写了就必须成立。
 
-**执行点（谁执行都绕不过）**：git commit-msg `scripts/check-direction-trailer.mjs`（fix 提交碰热点必须带 `Direction-Check: <复盘文档路径>`，文档须在 `docs/` 下、存在、不是空壳；按内容判，没有环境变量开关；revert 与 merge 不拦）；派工前 `fix-churn.mjs`；（CI 里原来只警告的 `Direction check` 步骤已删，拦截只在提交时由 commit-msg 做）；Claude 编辑提醒 `edit-time-reminder`（调同一个计数器，只提醒）；`self-check` 在用户消息出现「第 N 轮 / 再修 / 又坏了 / 还是不对」时注入提示块。起因与限制见编排手册 §20。
+**执行点（谁执行都绕不过）**：git commit-msg `scripts/check-direction-trailer.mjs`（fix 提交碰热点必须带 `Direction-Check: <复盘文档路径>`，文档须在 `docs/` 下、存在、不是空壳；复盘满 30 天且热点仍在修补须重开；按内容判，没有环境变量开关；revert 与 merge 不拦）；派工前 `fix-churn.mjs`；（CI 里原来只警告的 `Direction check` 步骤已删，拦截只在提交时由 commit-msg 做）；Claude 编辑提醒 `edit-time-reminder`（调同一个计数器，只提醒）；`self-check` 在用户消息出现「第 N 轮 / 再修 / 又坏了 / 还是不对」时注入提示块。起因与限制见编排手册 §20。
 
 ## P2 修复走根因流程（旧 R21 / R21.1 / R21.3）
 
@@ -207,11 +217,11 @@ P3「全绿不等于完成」的量化门。三档触发：
 
 权威实现是 `scripts/validation-policy.mjs`（**认不出的路径默认跑全量**）；`scripts/select-quality-gate-profile.mjs` 只从 Git diff / 事件取输入，CI workflow 与本机 `pnpm run gates` 只消费输出。**必须保留的测试**：凭据不出主进程、SSRF / 重定向 / 私网边界、认证与发布状态机、幂等 / 并发 / 取消、崩溃恢复与升级持久化、迁移与 unknown reconcile、媒体验真、真实入口 round-trip、安装包身份与签名。可 focused 的是同目录 sibling test 与 import graph 的 related tests；可简化的是重复 fixture / helper，先证行为覆盖等价再合并，不用删测试换速度。没有真实资源记 `unverified`。一个逻辑批次完成后跑一次定向验证再统一推送，只有测试基础设施自身、删除 / 重命名、无法分类或手动 release 才跑显式全维度。
 
-**分支定性先算 merge-base**：评审、对账或打捞任何分支前先 `git merge-base origin/main <branch>`，真实 authored delta = `MB..branch`；两点视图里的大片删除第一假设是「main 在分支落后期间前进了」。最终交付在真实 merged-main SHA 上跑 `pnpm run delivery:verify-merged`，等待该 exact SHA 的 `Quality Gate` 与 `Mac Package` check run，不本地跑第三遍。
+**分支定性先算 merge-base**：评审、对账或打捞前先 `git merge-base origin/main <branch>`，真实 delta = `MB..branch`。合入后跑 `pnpm run delivery:verify-merged`，仅取消时沿第一父链取首个全覆盖绿后继批验；失败即停，不本地重跑第三遍。
 
 ## R27 多智能体编排
 
-任务书带开工三行头与概念占用；收货三查；一个概念一个 PR、按阶段攒（提交不压缩）；协调会话运作（状态落盘、工人不建卡不直接问用户、CI 绿 + 扫描干净才合、最多 3 个等收据）。正文：[`engineering/agent-orchestration-playbook.md`](engineering/agent-orchestration-playbook.md)。
+任务书带开工三行头与概念占用；收货三查；一个概念一个 PR、按阶段攒（提交不压缩）；协调会话运作（状态落盘、工人不建卡不直接问用户、CI 绿 + 扫描干净才合、等收据有上限，可批验）。正文：[`engineering/agent-orchestration-playbook.md`](engineering/agent-orchestration-playbook.md)。
 
 **省 token（2026-10-04）**：派活前先数轮次，同一处第 3 轮就停改派复盘；协调会话不读大文件全文（先看大小和标题，按段读；读子 agent 结论不读过程）；并行不设固定条数（开写码线前跑 `node scripts/line-capacity.mjs`，能派 Mac2 的先派）、默认 Sonnet、不再派子 agent；任务书写清范围 / 不碰清单 / 停点（`scripts/check-dispatch-brief.mjs`）；确定性的活用脚本；长输出落文件；卡住 3 次就停下报告。详见编排手册 §20。
 

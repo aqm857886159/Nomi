@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { enGenerationCommon, zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import { resolveSendCostLowBalance } from '../spend/sendCostLowBalance'
 import { ComposerSendButton } from './ComposerSendButton'
-import { COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerYieldPick, modeHasIcon, type ComposerYieldStep } from './composerBarYield'
+import { COMPOSER_FIT_MARGIN, COMPOSER_YIELD_NONE, ComposerBarYieldContext, composerYieldPick, modeHasIcon, type ComposerYieldStep } from './composerBarYield'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
@@ -55,7 +55,7 @@ describe('ComposerSendButton 让法', () => {
 
 describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.hover）', () => {
   const round = { ariaLabel: '生成这一格', onClick: () => undefined }
-  const priced = { credits: '19.5', description: '这次约 19.5 积分（$1.95）。' }
+  const priced = { credits: '≈19.5', description: '这次约 19.5 积分（$1.95）。' }
   const unitOptions = [
     { unit: 'credits' as const, label: '积分', formatted: '19.5' },
     { unit: 'cny' as const, label: '人民币', formatted: '¥13.09' },
@@ -95,7 +95,7 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
       expect(host.querySelectorAll(selector)).toHaveLength(1)
       await rerender(<ComposerSendButton {...round} cost={priced} />)
       expect(parent?.hasAttribute('data-send-cost-group')).toBe(false)
-      expect(buttonElBefore?.textContent).toBe('19.5')
+      expect(buttonElBefore?.textContent).toBe('≈19.5')
       await act(() => buttonElBefore?.focus())
       expect(parent?.hasAttribute('aria-describedby')).toBe(true)
       checkIdentity()
@@ -120,13 +120,13 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     const html = render(<ComposerSendButton {...round} title="生成" cost={priced} />)
     expect(html.match(/<button/g)).toHaveLength(1)
     // 键面上的字只有积分数——多塞任何一段文字（另起一行、加个说明）都在这里红。
-    expect(visibleText(html)).toBe('19.5')
+    expect(visibleText(html)).toBe('≈19.5')
     // 图标恰好两枚：先硬币、后 ↑。换成别的图标或多加一枚都红。
     const icons = svgClasses(html)
     expect(icons).toHaveLength(2)
     expect(icons[0]).toMatch(/\btabler-icon-coin\b/)
     expect(icons[1]).toMatch(/\btabler-icon-arrow-up\b/)
-    expect(html).toMatch(/data-send-cost="credits"[^>]*><svg[^>]*tabler-icon-coin[^>]*>.*<\/svg>19\.5<\/span>/)
+    expect(html).toMatch(/data-send-cost="credits"[^>]*><svg[^>]*tabler-icon-coin[^>]*>.*<\/svg>≈19\.5<\/span>/)
     expect(html).toContain('aria-description="这次约 19.5 积分（$1.95）。"')
     expect(html).not.toContain('title="生成"')
     // 最挤态也不折行：数字那一段不换行、胶囊不缩。
@@ -138,7 +138,7 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     const html = render(<ComposerSendButton {...round} title="缺首帧时的提示" disabled cost={priced} />)
     expect(html).toMatch(/<button[^>]*disabled=""/)
     expect(html).not.toContain('aria-busy="true"')
-    expect(visibleText(html)).toBe('19.5')
+    expect(visibleText(html)).toBe('≈19.5')
     expect(svgClasses(html)[0]).toMatch(/\btabler-icon-coin\b/)
   })
 
@@ -167,11 +167,11 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
       <ComposerSendButton
         {...round}
         cost={{
-          credits: '19.5',
+          credits: '≈19.5',
           unit: 'credits',
           unitOptions,
           unitMenuHeading: '预计',
-          unitSwitchAriaLabel: '当前约价 19.5 积分，点击切换显示单位',
+          unitSwitchAriaLabel: '当前约价 ≈19.5 积分，点击切换显示单位',
           onUnitChange: () => undefined,
           description: priced.description,
         }}
@@ -183,7 +183,7 @@ describe('ComposerSendButton 约价（板 ModelSurfaces：cost.send-pill / cost.
     expect(creditsHtml).toContain('aria-haspopup="menu"')
     expect(creditsHtml).toContain('data-[state=open]:bg-nomi-ink-20')
     expect(creditsHtml).not.toContain('focus:outline-none')
-    expect(visibleText(creditsHtml)).toBe('19.5')
+    expect(visibleText(creditsHtml)).toBe('≈19.5')
     expect(svgClasses(creditsHtml)[0]).toMatch(/\btabler-icon-coin\b/)
     expect(svgClasses(creditsHtml)[1]).toMatch(/\btabler-icon-arrow-up\b/)
 
@@ -265,21 +265,24 @@ const SUMMARY = [50.8 + 40.3 + 36.5, 50.8 + 40.3, 50.8]
 const barWidth = (step: ComposerYieldStep): number => 100 + (step.modeIconOnly ? 0 : 76.5) + SUMMARY[step.summaryIndex] + (step.sendIconOnly ? 0 : 31.9)
 const pick = (slack: number, { send = true, mode = true }: { send?: boolean; mode?: boolean } = {}): ComposerYieldStep => composerYieldPick({
   sendCollapsible: send, modeCollapsible: mode, statusCollapsible: false, summaryCandidates: 3,
-  fits: (step) => barWidth(step) <= barWidth({ sendIconOnly: send, modeIconOnly: mode, summaryIndex: 2, statusIconOnly: false, modelEllipsis: false }) + slack,
+  lines: (step) => [barWidth(step)],
+  // 主人每一行留半像素余量（COMPOSER_FIT_MARGIN）：这里把它加回去，slack 就是「全收之后真剩多宽」。
+  available: barWidth({ sendIconOnly: send, modeIconOnly: mode, summaryIndex: 2, statusIconOnly: false, wrapped: false }) + slack + COMPOSER_FIT_MARGIN,
 })
 
 describe('composerYieldPick 重要性清单（模型名 > 钮上的字 > 方式名 > 摘要从后往前的值 > 状态小标）', () => {
   it('英文带价默认宽：方式名差 3px 放不下就跳过，摘要「720p · 5s」放得回就放回', () => {
-    expect(pick(73.5, { send: false })).toEqual({ sendIconOnly: false, modeIconOnly: true, summaryIndex: 1, statusIconOnly: false, modelEllipsis: false })
+    expect(pick(73.5, { send: false })).toEqual({ sendIconOnly: false, modeIconOnly: true, summaryIndex: 1, statusIconOnly: false, wrapped: false })
   })
 
   it('中文带价默认宽：方式名放下后剩 21.5px，放不下一个整值就留白，不拿方式名去换「720p」', () => {
     const zhMode = 51.9
     const step = composerYieldPick({
       sendCollapsible: false, modeCollapsible: true, statusCollapsible: false, summaryCandidates: 3,
-      fits: (s) => (s.modeIconOnly ? 0 : zhMode) + SUMMARY[s.summaryIndex] <= SUMMARY[2] + zhMode + 21.5,
+      lines: (s) => [(s.modeIconOnly ? 0 : zhMode) + SUMMARY[s.summaryIndex]!],
+      available: SUMMARY[2]! + zhMode + 21.5,
     })
-    expect(step).toEqual({ sendIconOnly: false, modeIconOnly: false, summaryIndex: 2, statusIconOnly: false, modelEllipsis: false })
+    expect(step).toEqual({ sendIconOnly: false, modeIconOnly: false, summaryIndex: 2, statusIconOnly: false, wrapped: false })
   })
 
   it('要紧的先放：两件各自放得下、合起来放不下时，留更要紧的那件', () => {
@@ -302,7 +305,7 @@ describe('composerYieldPick 重要性清单（模型名 > 钮上的字 > 方式�
       step.summaryIndex > 0 ? SUMMARY[step.summaryIndex - 1] - SUMMARY[step.summaryIndex] : Infinity,
       step.sendIconOnly ? 31.9 : Infinity,
     ]
-    const minimal = barWidth({ sendIconOnly: true, modeIconOnly: true, summaryIndex: 2, statusIconOnly: false, modelEllipsis: false })
+    const minimal = barWidth({ sendIconOnly: true, modeIconOnly: true, summaryIndex: 2, statusIconOnly: false, wrapped: false })
     for (let slack = 0; slack <= 200; slack += 0.5) {
       const step = pick(slack)
       const left = minimal + slack - barWidth(step)
@@ -311,10 +314,19 @@ describe('composerYieldPick 重要性清单（模型名 > 钮上的字 > 方式�
     }
   })
 
-  it('全放得下 = 什么都不让；模型名都放不下 = 全收、模型名省略（终点，后面的一样都不放）', () => {
+  it('全放得下 = 什么都不让；全收一行也放不下 = 折两行、模型名写全，两行各按自己的宽放回', () => {
     expect(pick(1000)).toEqual(COMPOSER_YIELD_NONE)
-    const cramped = composerYieldPick({ sendCollapsible: true, modeCollapsible: true, statusCollapsible: false, summaryCandidates: 3, fits: () => false })
-    expect(cramped).toEqual({ sendIconOnly: true, modeIconOnly: true, summaryIndex: 2, statusIconOnly: false, modelEllipsis: true })
+    // 身份 100 + 方式名 76.5；后半组 = 摘要 + 钮上的字；整条 150：一行全收 100 + 50.8 = 150.8 放不下。
+    const cramped = composerYieldPick({
+      sendCollapsible: true, modeCollapsible: true, statusCollapsible: false, summaryCandidates: 3,
+      lines: (s) => {
+        const identity = 100 + (s.modeIconOnly ? 0 : 76.5)
+        const tail = SUMMARY[s.summaryIndex]! + (s.sendIconOnly ? 0 : 31.9)
+        return s.wrapped ? [identity, tail] : [identity + tail]
+      },
+      available: 150,
+    })
+    expect(cramped).toEqual({ sendIconOnly: false, modeIconOnly: true, summaryIndex: 1, statusIconOnly: false, wrapped: true })
   })
 
   it('方式格有图标就收（撞图标也收），没图标保留文字', () => {
@@ -332,14 +344,16 @@ describe('composerYieldPick 重要性清单（模型名 > 钮上的字 > 方式�
   it('状态小标最后放回：它是状态不是选择，模型名之外别的都放得下它才放', () => {
     const step = composerYieldPick({
       sendCollapsible: false, modeCollapsible: true, statusCollapsible: true, summaryCandidates: 1,
-      fits: (s) => 100 + (s.modeIconOnly ? 0 : 76.5) + (s.statusIconOnly ? 12 : 60) <= 190,
+      lines: (s) => [100 + (s.modeIconOnly ? 0 : 76.5) + (s.statusIconOnly ? 12 : 60)],
+      available: 190,
     })
     expect(step).toMatchObject({ modeIconOnly: false, statusIconOnly: true })
   })
 
   it('没有可收的钮 / 方式格时那一件不进清单，永远照原样画', () => {
-    const step = composerYieldPick({ sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: 2, fits: () => false })
-    expect(step).toEqual({ sendIconOnly: false, modeIconOnly: false, summaryIndex: 1, statusIconOnly: false, modelEllipsis: true })
-    expect(composerYieldPick({ sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: 1, fits: () => true })).toEqual(COMPOSER_YIELD_NONE)
+    const lines = (s: ComposerYieldStep): number[] => s.wrapped ? [300, s.summaryIndex === 0 ? 260 : 60] : [400]
+    const step = composerYieldPick({ sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: 2, lines, available: 200 })
+    expect(step).toEqual({ sendIconOnly: false, modeIconOnly: false, summaryIndex: 1, statusIconOnly: false, wrapped: true })
+    expect(composerYieldPick({ sendCollapsible: false, modeCollapsible: false, statusCollapsible: false, summaryCandidates: 1, lines: () => [10], available: 200 })).toEqual(COMPOSER_YIELD_NONE)
   })
 })

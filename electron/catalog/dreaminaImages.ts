@@ -17,8 +17,8 @@ const STATUS: Record<string, string[]> = {
 const IMAGE_RESPONSE = { task_id: "submit_id", status: "gen_status", image_url: "video_url" };
 const PROVIDER_META = { task_id: "submit_id" };
 
-export const DREAMINA_IMAGE_MODEL_KEY = "dreamina-image";
-export const DREAMINA_UPSCALE_MODEL_KEY = "dreamina-upscale";
+const DREAMINA_IMAGE_MODEL_KEY = "dreamina-image";
+const DREAMINA_UPSCALE_MODEL_KEY = "dreamina-upscale";
 
 const QUERY_RESULT: HttpOperation = {
   method: PROCESS_METHOD,

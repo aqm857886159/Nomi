@@ -16,7 +16,7 @@ import { isJsonRecord, type JsonRecord } from "../jsonUtils";
 
 export type TimedSegment = { start: number; end: number; text: string };
 
-export const PAUSE_SECONDS = 0.8;
+const PAUSE_SECONDS = 0.8;
 export const MAX_SEGMENT_SECONDS = 12;
 const SENTENCE_END = /[。！？!?．.…]["'”’」』)）]*$/u;
 

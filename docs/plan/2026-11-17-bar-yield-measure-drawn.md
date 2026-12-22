@@ -34,7 +34,7 @@
 ## ★9 验收与反例
 
 1. 原样运行 G1–G5；G1 两种子20261117/20261118，各720步；G2–G4 四宿主×中英。全部隐藏与主分支及复制版各作为反例：目标测试整体须红，逐项结果照实报告，不要求与缺陷无关的项也红。
-2. `composer-bar-yield-calibration.walk.mjs`：每宿主×中英×每一级都真画，独立从完整样子的实测宽、文字宽和外框计算，与真画宽差≤0.5px；改坏 ComposerSendButton 外框常数应红、还原绿。470→660→470每2px往返与静置形状一致。
+2. `composer-bar-yield-calibration.walk.mjs`（2026-12-20 已删，由 composer-bar-wrap-goals 接替，见 docs/engineering/direction-checks/2026-12-17-bar-yield-calibration-copy.md 末尾）：每宿主×中英×每一级都真画，独立从完整样子的实测宽、文字宽和外框计算，与真画宽差≤0.5px；改坏 ComposerSendButton 外框常数应红、还原绿。470→660→470每2px往返与静置形状一致。
 3. 同一校准走查加载前包装 attachShadow（仍建立 closed 根），只在测试持有根；断言每只底栏一个 aria-hidden 闭根、仅有纯文字 span，无按钮/角色/data-*；在尺子加按钮应此结构检查红、还原绿。它不冒充G4能穿越闭根。
 4. 真实流程：隔离Electron、回环假供应商，Seedance2.5列表详情485px，英文→设置切中文，不回列表直接读让级，再重开比较；与用户真实条件的差别是临时项目与回环供应商，不做付费生成。生成钮、摘要、方式、模型、预览重渲、Esc、设置语言均真点并记结果。`composer-bar-yield-cycle.walk.mjs` 中英首挂载30帧逐帧不出界/与重开一致；分镜每行生成钮及各选择器唯一。截图逐张打开看。
 5. `composer-bar-yield-transitions.walk.mjs` T1–T3；原 `original-storyboard-editor.test.mjs` 不改且须绿；标记读者全部按工具扫描运行。静止态与主分支逐格相同，出现变化立即停，不更新基线；线上完整设计实验室检查本机按任务书不跑。

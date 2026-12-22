@@ -45,7 +45,7 @@ export function parseSocksProxyUrl(raw: string): SocksProxy | null {
  * `tlsUpgrade` 用 undici 自己的 buildConnector（把隧道 socket 当 `httpSocket` 传进去），
  * 证书校验/ALPN/会话复用全走它的既有实现，我们不碰。
  */
-export function socksConnector(
+function socksConnector(
   proxy: SocksProxy,
   tlsOptions: buildConnector.BuildOptions = {},
 ): buildConnector.connector {

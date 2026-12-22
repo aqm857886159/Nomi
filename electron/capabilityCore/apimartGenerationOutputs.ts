@@ -105,7 +105,7 @@ function materializationMetadata(raw: unknown): GenerationProviderOutput[] {
  * 引擎 B 的产物：地址来自唯一读法（readTaskResponse 给的 assetUrls），种类按地址自身的媒体类型、
  * 认不出时按这条任务期望的种类；文件名 / 封面 / 产物号按地址从附带信息里配。
  */
-export function materializationOutputs(raw: unknown, assetUrls: readonly string[], wantedKind: ExpectedMediaKind | null): GenerationProviderOutput[] {
+function materializationOutputs(raw: unknown, assetUrls: readonly string[], wantedKind: ExpectedMediaKind | null): GenerationProviderOutput[] {
   const metadata = materializationMetadata(raw);
   // 产物号是这一份在本笔里的身份（落盘去重键 = 任务号 + 产物号）：同一笔里两份不能同号，否则第二份会落成第一份的文件。
   const taken = new Set<string>();
