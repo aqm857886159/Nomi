@@ -75,3 +75,30 @@
 根因一句话：确认后的生成早已交给画布逐镜提交，Agent 的停（`generation.cancel`）仍只改方案状态，既收不回排队的镜，也不知道哪些已经发出。
 归谁：付费卡「取消」已有的收回链（关出价 → 账本订阅 → 收回同意）。本次让停走同一条链，不新写停法、不加计时器和状态；收回成功后由原有「摇渲染层」那一处（`canvasShotSettledBell`）多摇一种消息，队列用原有的 `cancelled` 收掉。
 没有沿原方向加特例：停的两个入口合成一条链。特征测试：`electron/capabilityCore/agentStopGeneration.e2e.test.ts`。
+
+### 近 14 天「付费卡交给画布之后的停下」两个文件的修补（按提交标题归类）
+
+| 提交 | 修了什么 | 类 |
+|---|---|---|
+| 9d4b587432 | 锁退出派发缝的范围竞态、交接解封漂移 | 交接与派发的时序 |
+| 0bd5c978db | 首次生成冷启动与进度条 | 性能与反馈（不属停下） |
+| df70e16b4c | 派发时的画布范围快照带进守卫 | 交接与派发的时序 |
+| aa4d8dd105 | 合并后派发选项接线、行数 | 装配（不属停下） |
+| 41f9914312 | 花钱放行与冷启动竞态、交接引用范围 | 交接与派发的时序 |
+| 063caef051 | 可找回状态只按任务记录写、重启续查显示 | 账本与画面两份状态对不上 |
+
+本次属「账本与画面两份状态对不上」和「某个停的入口没走收回链」。
+
+### 停的入口各自走不走收回链
+
+| 入口 | 走到哪 | 收回链 |
+|---|---|---|
+| 付费卡「取消」 | `appIntegrationSpendConfirm.ts` 关出价 | 走（账本订阅收回） |
+| Agent `cancel_job` 生成域、外部 `nomi_operation_cancel` | `productionGenerationOperationStore.ts` `cancel` | 本次改为走（此前只改方案状态） |
+| 外部撤回出价 | `mcpGenerationTools.ts` `withdraw` | 走 |
+| 创作者发话关卡 | 关出价（`user_wrote`） | 走 |
+| 重启清扫过期出价 | `stalePresentationSweep.ts` | 走 |
+| 任务列表移除单镜 / 整批取消 | `generationQueueStore.ts` → `withdrawCanvasShots` | 走同一个 `withdrawConsent`，队列当场自己收 |
+| 派发失败、换项目、批次跑完收尾 | 渲染层 `withdrawCanvasShots` | 走同一个 `withdrawConsent` |
+
+主进程发起的收回（前五行里经账本订阅的）以前不告诉渲染层，这是「排队中」滞后的来源；现在在收回成功处统一通知。
