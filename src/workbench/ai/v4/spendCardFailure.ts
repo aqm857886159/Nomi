@@ -11,9 +11,9 @@
 import type { TranslationKey } from '../../../i18n/translationKey'
 import type { ProductionActionResult } from '../../production/productionRunApi'
 import type { GenerationHandOverFailure } from '../../../desktop/productionRunBridgeTypes'
-import { PRE_SEND_REASON_CODES } from '../../../../electron/shared/nomiErrorCodes'
-import { GENERATION } from '../../../../electron/shared/observability/errorTaxonomyDomains'
-import type { GenerationReason } from '../../../../electron/shared/observability/errorTaxonomy'
+import { PRE_SEND_REASON_CODES, tagNomiError, type NomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
+import { decideProblem } from '../../../../electron/shared/observability/errorTaxonomy'
+import { readGenerationFailureEvidence } from '../../../../electron/shared/generationFailureDetect'
 import { SHOT_ACTION_FAILURE_COPY } from '../../production/productionShotActions'
 
 /** 宿主回的那一下（IPC 抛出来的那一种没有结果，传 `undefined`）。 */
@@ -86,6 +86,7 @@ export function handOverFailureCopy(failure: GenerationHandOverFailure): HandOve
 /** 卡上那一行原因的字。发送前拒发读节点卡那张总表（GENERATION）的同一组词条，不另写一套。 */
 export function handOverFailureText(failure: GenerationHandOverFailure, t: (key: string, options?: Record<string, unknown>) => string): string {
   if (!PRE_SEND_REASON_CODES.has(failure.code)) return t(handOverFailureCopy(failure))
-  const base = `generationCommon.observability.error.${GENERATION[failure.code as GenerationReason].copyKey}`
-  return t('agentPanelV4.spendCard.failure.withHint', { reason: t(`${base}.reason`, failure.params), hint: t(`${base}.hint`, failure.params) })
+  // 和节点卡同一个判定处出词条键（共享层那张表不在这里直读）。
+  const problem = decideProblem(readGenerationFailureEvidence({ message: tagNomiError(failure.code as NomiErrorCode, '', failure.params), locale: 'en' }))
+  return t('agentPanelV4.spendCard.failure.withHint', { reason: t(problem.titleKey, failure.params), hint: t(problem.reasonKey, failure.params) })
 }
