@@ -14,12 +14,17 @@
     {
       "path": "scripts/self-written-lib.mjs",
       "symbol": "selfWrittenScope"
+    },
+    {
+      "path": "scripts/merge-preflight.mjs",
+      "symbol": "selfWrittenCapacityCheckVerdict"
     }
   ],
   "parity_test": "scripts/check-self-written.node-test.mjs",
   "forbidden_derivations": [],
   "allowed_consumers": [
     "scripts/check-self-written.mjs",
+    "scripts/merge-preflight.mjs",
     "scripts/prior-art-lib.mjs"
   ],
   "since": "2026-12-20",
