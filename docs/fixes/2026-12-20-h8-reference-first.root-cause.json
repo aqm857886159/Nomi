@@ -1,0 +1,68 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-h8-reference-first",
+  "problem_type": "通用实现增量漏过先查别人门岗",
+  "symptom": "8eceabd64 扩大了 modal-input-layer，PR 正文为空也能通过查证。评审人需要看到可核对的成熟实现，领域开发和删减工作应直接放行。",
+  "direct_cause": "checkPriorArtAlongside 只在登记表发生变化时判正文。prChanges 读了 numstat 却只保留新增行，无法分辨净增和删减。",
+  "class_root": "用登记动作代替实际生产路径判定，已登记的通用能力可以反复增长。容量清单只登记归属，缺少与基线比较的执行点。",
+  "affected_population": ["修改已登记实现或通用区代码的开发者及其评审人，包括 fix 提交"],
+  "scope_paths": ["scripts/lib/prChanges.mjs", "scripts/prior-art-lib.mjs", "scripts/check-pr-judgement.mjs", "scripts/self-written-lib.mjs", "scripts/check-self-written.mjs"],
+  "entry_points": ["check:pr-judgement 的推送档与合并档", "check:self-written 的生产源码容量检查"],
+  "external_sources": [
+    {"kind": "source-code", "url": "https://github.com/git/git/blob/master/diff.c#L3060-L3093", "checked_at": "2026-12-20", "purpose": "show_numstat 已逐路径给出增删两列，保留两列即可，免去二次解析补丁。"},
+    {"kind": "source-code", "url": "https://github.com/danger/danger-js/blob/main/source/dsl/GitDSL.ts", "checked_at": "2026-12-20", "purpose": "Danger 分开表示新增、修改、删除与两版 JSON，确认要用两版登记和真实变更判定。"},
+    {"kind": "source-code", "url": "https://github.com/ai/size-limit/blob/main/packages/size-limit/index.js", "checked_at": "2026-12-20", "purpose": "Size Limit 度量体积与时间，仓库需要按登记归属核对源码行数，沿用本仓路径规则。"}
+  ],
+  "invariants": [
+    "净增通用生产代码必须能从正文或合格方案核对至少一处开源实现。测试不计入净额，纯领域与净删减不触发。",
+    "已登记非领域代码含通用区覆盖项只计一次，实际行数不得超限，上限不得高于可信基线。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/self-written-lib.mjs",
+    "tests": ["scripts/prior-art-lib.node-test.mjs", "scripts/check-self-written.node-test.mjs"]
+  },
+  "detected_by": "review",
+  "context": {"kind": "not-context-related", "evidence": "同一提交和登记表可稳定复现，缺少的是生产改动范围与容量判据。"},
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    {"kind": "read", "path": "scripts/check-pr-judgement.mjs", "symbol": "evaluatePullRequest"},
+    {"kind": "read", "path": "scripts/check-self-written.mjs", "symbol": "evaluateSelfWritten"}
+  ],
+  "door_reduction": {
+    "before": 2,
+    "after": 2,
+    "why_not": "正文门岗读取 PR 增删与查证，容量门岗在没有 PR 正文时仍须检查整棵工作树。两者共用路径判断。"
+  },
+  "generality_proof": "按登记路径和通用区匹配生产文件，计数与提交前缀、文件名、条目状态无关。保留领域边界，删除只看登记表的前置条件，避免全仓按改动大小触发。",
+  "shared_boundaries": [
+    {"path": "scripts/self-written-lib.mjs", "symbol": "selfWrittenScope", "responsibility": "同一套路径匹配决定登记归属、通用区覆盖及领域排除。"},
+    {"path": "scripts/prior-art-lib.mjs", "symbol": "evaluatePullRequest", "responsibility": "按范围内净增及登记变化判是否需要正文或方案查证。"}
+  ],
+  "same_class_entry_points": [
+    {"path": "scripts/check-pr-judgement.mjs", "entry_point": "checkPriorArtAlongside", "disposition": "enforced", "evidence": "d3a0bee47 的 MCP 新增和 8eceabd64 的已有模态层修补都要求查证，66c879bb9 的领域改动不触发。"},
+    {"path": "scripts/check-self-written.mjs", "entry_point": "evaluateSelfWritten", "disposition": "enforced", "evidence": "临时 Git 仓库分别验证实际行数超过上限和上调上限，收紧且未超限应通过。"}
+  ],
+  "recurrence_of": "2026-09-07-prior-art-not-enforced",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每一次绕过登记表直接修改已有通用源码都能重现，修补与新功能同样可达。",
+    "same_class_scan": ["door-map --roots=scripts --read=evaluatePullRequest,evaluateSelfWritten 查到两处入口。", "git diff --numstat 核对 MCP、模态输入层、生产流程三案，搜索 registryChanges 和 genericZones 定位判定分叉。复查日重跑两组 node:test，任一旧案漏检或领域误拦即重开。"]
+  },
+  "prevention": {
+    "kind": "static-gate",
+    "poka_yoke_tier": "post-hoc-gate",
+    "why_not_impossible_by_construction": "提交的文件、历史基线与可单独编辑的 PR 正文分属 Git 和 GitHub，不能在源码类型里约束它们的组合。",
+    "enforcement_path": "scripts/prior-art-lib.mjs",
+    "invariant": "生产代码范围、PR 净额和容量由实际文件决定，不依赖提交者自报。",
+    "failure_mode": "缺少查证、超限或上调上限时门岗报出原因并退出非零。",
+    "exception_policy": "none",
+    "strategy": "共用路径匹配与 Git 统计，正文和容量分别在已有门岗拦截，删去仅登记表变更才查证的分支。",
+    "artifacts": ["scripts/self-written-lib.mjs", "scripts/prior-art-lib.mjs", "scripts/check-pr-judgement.mjs", "scripts/check-self-written.mjs", "scripts/lib/prChanges.mjs"]
+  },
+  "regression_tests": ["scripts/prior-art-lib.node-test.mjs", "scripts/check-self-written.node-test.mjs"],
+  "class_regression_tests": ["scripts/prior-art-lib.node-test.mjs", "scripts/check-self-written.node-test.mjs"],
+  "legacy_paths": {"status": "removed", "removed_paths": ["scripts/check-pr-judgement.mjs"], "rationale": "删除以登记表文件是否出现作为唯一触发条件的旧路径。"},
+  "dependency_lifecycle": {"decision": "not-applicable", "rationale": "仅使用既有 Git 取数与仓库登记规则，不涉及第三方组件的能力变化。", "exit_criteria": []},
+  "migration": "保留登记字段和历史方案，首次按当前生产源码设上限，不修改创作者数据。",
+  "residual_risks": ["门岗只检查链接形状，源码相关性与项目许可仍需评审核实。"]
+}
