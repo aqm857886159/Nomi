@@ -1,3 +1,4 @@
+import type { UnchangedResend } from '../../../electron/shared/observability/errorTaxonomyDomains'
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
 import { joinsBatchRetry, offersPaidRerun, pickFailureButtons } from '../../../electron/shared/generationFailureCopy'
 import type { GenerationErrorAction } from '../../../electron/shared/observability/errorTaxonomy'
@@ -207,7 +208,7 @@ export function retryActionFor(
 
 /** 表里没给重试的失败（参考超上限 / 参考发不出）：任务中心只摆领头动作，不长重跑入口。 */
 export function fixOnlyActionFor(
-  failure: Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null; actionContext?: string }>,
+  failure: Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null; unchangedResend: UnchangedResend; actionContext?: string }>,
   nodeId: string,
   node: GenerationCanvasNode | undefined,
   isLatestForNode: boolean,

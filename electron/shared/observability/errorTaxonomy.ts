@@ -10,6 +10,7 @@ import {
   type GenerationErrorActions,
   type NomiWireCode,
   type ProviderQuotePlacement,
+  type UnchangedResend,
 } from './errorTaxonomyDomains'
 
 export {
@@ -89,6 +90,8 @@ type GenerationPresentation = {
   primary: GenerationErrorAction
   secondary: GenerationErrorAction | null
   actionContext?: string
+  /** 见 errorTaxonomyDomains.UnchangedResend。 */
+  unchangedResend: UnchangedResend
   vendorSide: boolean
   /** The local capability core cannot accept a retrieval query yet. */
   capabilityCoreUnavailable?: true
@@ -186,6 +189,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       raw,
       primary: 'retry',
       secondary: 'switch-model',
+      unchangedResend: 'same-request',
     }
   }
   switch (outboundCode) {
@@ -280,7 +284,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       { key: 'generationCommon.observability.error.nodeInFlight.reason' },
       { text: '' },
       raw,
-      { primary: 'release-regenerate', secondary: 'reconcile' },
+      { primary: 'release-regenerate', secondary: 'reconcile', unchangedResend: 'not-offered' },
     )
   }
   if (transport.code === 'canvas_consent_predates_upgrade') {
@@ -288,7 +292,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       { key: 'generationCommon.observability.error.consentPredatesUpgrade.reason' },
       { key: 'generationCommon.observability.error.consentPredatesUpgrade.hint' },
       raw,
-      { primary: 'retry', secondary: null },
+      { primary: 'retry', secondary: null, unchangedResend: 'same-request' },
     )
   }
   if (transport.code === 'director_preview_blocked') {
@@ -309,12 +313,13 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       {
         primary: claimReason === 'needs_reconcile' ? 'release-regenerate' : claim.action,
         secondary: claimReason === 'needs_reconcile' ? 'reconcile' : null,
+        unchangedResend: 'not-offered',
       },
     )
   }
   if (['generation_input_changed', 'storyboard_content_conflict'].includes(transport.code ?? '')
     || facts.storyboardChanged) {
-    return { ...local('local-refusal'), reason: { key: 'generationCommon.observability.error.storyboardContentChanged' }, primary: 'retry', secondary: null }
+    return { ...local('local-refusal'), reason: { key: 'generationCommon.observability.error.storyboardContentChanged' }, primary: 'retry', secondary: null, unchangedResend: 'same-request' }
   }
   const category = transport.category
   if (category && Object.prototype.hasOwnProperty.call(TRANSPORT_REASON, category)) {

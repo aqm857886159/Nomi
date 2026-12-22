@@ -80,7 +80,7 @@ describe('取回阶段码 → 「已提交、这次没取回」', () => {
   })
 
   it('动作表与「是不是服务商那一侧」表都有这一类的答案', () => {
-    expect(actionsOfKind('retrieval-incomplete')).toEqual({ primary: 'view-task', secondary: null })
+    expect(actionsOfKind('retrieval-incomplete')).toEqual({ primary: 'view-task', secondary: null, unchangedResend: 'not-offered' })
     expect(isVendorSideKind('retrieval-incomplete')).toBe(false)
   })
 })

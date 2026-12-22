@@ -1,12 +1,16 @@
 // 发送前被拦下的镜头进不进整组重试：去别处能修好的（密钥、发布、脚本、接入）带上，卡上也给「重试」；
-// 要改节点自己参考的，卡上不给重试，整组和任务中心「全部重试」照样带上（改参考不清失败状态）。
+// 整组和任务中心「全部重试」带不带，只看原因表里「原样再发会怎样」：会改少了再发的（参考超上限）不带。
 import { describe, expect, it } from 'vitest'
 import { tagNomiError, type NomiErrorCode } from '../../../../electron/shared/nomiErrorCodes'
 import { createGenerationNode } from '../model/graphOps'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { splitFailedRetries } from '../../taskCenter/retryFailedRows'
 import { buildTaskCenterView } from '../../taskCenter/taskCenterEntries'
-import { canBatchRetryNode, canRetryNode } from './groupGenerate'
+import { canBatchRetryNode, canRetryNode, groupGenerateRows } from './groupGenerate'
+import { canRunGenerationNode } from '../runner/generationRunController'
+import { planCanvasGenerationScope } from '../runner/generationScopeFacts'
+import { offersPaidRerun } from '../../../../electron/shared/generationFailureCopy'
+import { GENERATION } from '../../../../electron/shared/observability/errorTaxonomyDomains'
 
 const failed = (id: string, code: NomiErrorCode) => ({
   ...createGenerationNode({ id, kind: 'image', title: id }),
@@ -38,22 +42,41 @@ describe('去别处修好就能原样再发的', () => {
   })
 })
 
-describe('要改节点自己参考的', () => {
-  it.each(['reference-limit-exceeded', 'reference-unsendable'] as const)('%s：卡上不给重试，改完整组带得上', (code) => {
-    const nodes = [failed('a', code)]
+describe('参考发不出：卡上不给重试，原样再发还停在本机，整组带得上', () => {
+  it('reference-unsendable', () => {
+    const nodes = [failed('a', 'reference-unsendable')]
     expect(canRetryNode(nodes[0])).toBe(false)
     expect(canBatchRetryNode(nodes[0])).toBe(true)
     expect(retriedFromTaskCenter(nodes)).toEqual(['a'])
   })
+})
 
-  it('改参考（断开连线）不清失败状态，所以要靠整组带上', () => {
+describe('参考超上限：原样再发会按截短后的参考真发出去，批量一处都不带', () => {
+  it('卡上、整组重试、全部重试都不带', () => {
+    const nodes = [failed('a', 'reference-limit-exceeded'), failed('b', 'api-key-missing')]
+    expect(canRetryNode(nodes[0])).toBe(false)
+    expect(canBatchRetryNode(nodes[0])).toBe(false)
+    expect(retriedFromTaskCenter(nodes)).toEqual(['b'])
+  })
+
+  it('改好参考（断开连线）后有路可走：节点能点生成，整组生成的勾选卡里默认勾上', () => {
     const source = createGenerationNode({ id: 'ref', kind: 'image', title: 'ref' })
-    const target = failed('t', 'reference-limit-exceeded')
+    const target = { ...failed('t', 'reference-limit-exceeded'), prompt: '远景' }
     useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [source, target], edges: [{ id: 'edge-1', source: 'ref', target: 't' }], groups: [], selectedNodeIds: [] })
     useGenerationCanvasStore.getState().disconnectEdge('edge-1')
     const after = useGenerationCanvasStore.getState()
     expect(after.edges).toHaveLength(0)
-    expect(after.nodes.find((node) => node.id === 't')?.status).toBe('error')
-    expect(canBatchRetryNode(after.nodes.find((node) => node.id === 't'))).toBe(true)
+    const fixed = after.nodes.find((node) => node.id === 't')!
+    expect(fixed.status).toBe('error')
+    expect(canRunGenerationNode(fixed)).toBe(true)
+    const rows = groupGenerateRows(planCanvasGenerationScope('group', ['t'], after))
+    expect(rows.map((row) => ({ id: row.id, checked: row.checked, disabled: row.disabled }))).toEqual([{ id: 't', checked: true, disabled: false }])
+  })
+})
+
+describe('「原样再发会怎样」和卡上给不给重试对得上', () => {
+  it.each(Object.entries(GENERATION))('%s', (_kind, { actions }) => {
+    if (offersPaidRerun(actions)) expect(['same-request', 'stops-here']).toContain(actions.unchangedResend)
+    if (actions.unchangedResend === 'not-offered') expect(offersPaidRerun(actions)).toBe(false)
   })
 })

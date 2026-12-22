@@ -2632,7 +2632,7 @@ export const enGenerationCommon = {
       apiKeyMissing: { reason: 'No API key for {{subject}}', hint: 'Add the key in model access, then generate.', hint_resave: 'The saved key cannot be used. Enter it again in model access.' },
       modelNotPublished: { reason: 'This model is not published', hint: 'Publish {{subject}} in model access, then generate.' },
       modelDisabled: { reason: '{{subject}} is turned off', hint: 'Turn it on in model access, then generate.' },
-      requestHeaderInvalid: { reason: 'The key or a request header has characters that cannot be sent', hint: 'Check the key and headers in model access and remove non-ASCII characters.' },
+      requestHeaderInvalid: { reason: 'Bad characters in key or headers', hint: 'Check the key and headers in model access and remove non-ASCII characters.' },
       connectorInvalid: { reason: 'This connection is incomplete', hint: 'Complete its address and request format in model access, then generate.' },
       referenceLimitExceeded: { reason: 'Too many references', hint: 'This model accepts up to {{max}} reference images; {{count}} are linked.', hint_video: 'This model accepts up to {{max}} reference videos; {{count}} are linked.', hint_audio: 'This model accepts up to {{max}} reference audio clips; {{count}} are linked.' },
       referenceUnsendable: { reason: 'This connection cannot send the linked references', hint: 'Cannot send: {{subject}}. Disconnect them, or switch to a model that supports them.' },

@@ -23,7 +23,7 @@ describe('本机处理失败 = 一类（失败卡只留「重试」）', () => {
   })
 
   it('动作表与「是不是服务商那一侧」表都有这一类的答案', () => {
-    expect(actionsOfKind('local-processing')).toEqual({ primary: 'retry', secondary: null })
+    expect(actionsOfKind('local-processing')).toEqual({ primary: 'retry', secondary: null, unchangedResend: 'same-request' })
     expect(isVendorSideKind('local-processing')).toBe(false)
   })
 
