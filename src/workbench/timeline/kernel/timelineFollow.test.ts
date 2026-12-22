@@ -68,6 +68,10 @@ const REORDER: Row[] = [
     { video: D_FIRST, audio: 'vd 0-50 | m 50-250' }, 'm'],
   ['配音落在配乐中间：配音让到配乐后面', { ...MUSIC_THEN_VOICE, audio: 'm 0-200 | vd 210-250' }, move('d', 0),
     { video: D_FIRST, audio: 'm 0-200 | vd 200-240' }, 'vd'],
+  ['配音撞上另一段配音：先开头的先占，后一段让到它后面', { ...ABC, audio: 'va 0-110 | vc 200-260' }, move('a', 150),
+    { video: 'b 0-100 | a 100-200 | c 200-300', text: 'tb 10-60 | ta 110-160 | tc 210-260', audio: 'va 100-210 | vc 210-270' }, 'vc'],
+  ['跟着走的图片撞上另一张图片：同一个让法', { video: 'a 0-100 | b 100-200', image: 'pb 110-190 | p 300-400' }, move('b', 300),
+    { video: 'a 0-100 | b 300-400', image: 'p 300-400 | pb 400-480' }, 'pb'],
   ['空当里的字幕不归谁，跟着整体平移', GAP, move('b', 0), { video: 'b 0-100 | a 100-200', text: 'tb 10-50 | ta 110-160 | tg 210-240' }],
   ['⑤图片垫在一段视频下面，换次序后还垫着', { ...ABC, image: 'pb 110-190' }, move('b', 250),
     { video: 'a 0-100 | c 100-200 | b 200-300', image: 'pb 210-290', text: 'ta 10-60 | tc 110-160 | tb 210-260' }],
@@ -101,6 +105,8 @@ const REMOVE: Row[] = [
   ['靠拢删视频：垫在它下面的图片一起删，后面那张跟着靠', { ...ABC, image: 'pb 110-190 | pc 210-290' }, cut(['b']),
     { video: 'a 0-100 | c 100-200', image: 'pc 110-190', text: 'ta 10-60 | tc 110-160' }],
   ['靠拢删视频：背景图不删，也不算占着那段时间', { ...ABC, image: 'bg 0-300' }, cut(['b']), { video: 'a 0-100 | c 100-200', text: 'ta 10-60 | tc 110-160' }],
+  ['靠拢删第 1 镜：在它之后才开始的铺底和背景图跟着平移', { ...ABCD, image: 'bg 110-390', audio: 'm 110-390' }, cut(['a']),
+    { video: 'b 0-100 | c 100-200 | d 200-300', image: 'bg 10-290', audio: 'm 10-290' }],
   ['只收真正空出来的时间，还有图片镜头占着的不收', { ...PICTURE_SHOT, image: 'p 80-200' }, cut(['a']),
     { video: 'c 120-220', image: 'p 0-120', text: 'tp 30-80 | tc 130-180' }],
   ['只删一段配音：画面还占着那段时间，谁都不靠', { ...ABC, audio: 'va 10-60 | vb 110-160' }, cut(['va']), { audio: 'vb 110-160' }],
@@ -135,10 +141,12 @@ const OTHERS: Row[] = [
   ['切开：什么都不挪', { ...ABC, audio: 'vb 110-160' }, [{ kind: 'split', clipId: 'b', atFrame: 150 }], { video: 'a 0-100 | b 100-150 | b-split 150-200 | c 200-300' }],
   ['成组移：选中镜头的字幕和配音自动跟着，落点上原有的字幕不动', { ...ABC, text: `${ABC.text} | tg 340-370`, audio: 'vc 220-280' }, [{ kind: 'shift', clipIds: ['b', 'c'], deltaFrame: 100 }],
     { video: 'a 0-100 | b 200-300 | c 300-400', text: 'ta 10-60 | tb 210-260 | tc 310-340 | tg 340-370', audio: 'vc 320-380' }],
+  ['字幕开头处图片和视频重叠：归视频', { video: 'a 0-100 | c 200-300', image: 'p 60-200', text: 'tx 70-90' }, [{ kind: 'shift', clipIds: ['a'], deltaFrame: 20 }],
+    { video: 'a 20-120 | c 200-300', text: 'tx 90-110' }],
   ['ripple：横跨起点的配乐留在原地，不再整个拒绝', { ...ABC, audio: 'm 0-300' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50 }],
     { video: 'a 0-100 | b 150-250 | c 250-350', text: 'ta 10-60 | tb 160-210 | tc 260-310' }],
-  ['ripple 指画面轨：图片、字幕、配音照样跟；配音早开头几帧也看它压着谁', { ...ABC, image: 'pc 210-290', audio: 'vb 90-190' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'videoTrack' }],
-    { video: 'a 0-100 | b 150-250 | c 250-350', image: 'pc 260-340', text: 'ta 10-60 | tb 160-210 | tc 260-310', audio: 'vb 140-240' }],
+  ['ripple 指画面轨：图片、字幕、配音照样跟', { ...ABC, image: 'pc 210-290', audio: 'vb 110-170' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'videoTrack' }],
+    { video: 'a 0-100 | b 150-250 | c 250-350', image: 'pc 260-340', text: 'ta 10-60 | tb 160-210 | tc 260-310', audio: 'vb 160-220' }],
   ['ripple 指声音轨：只挪声音', { ...ABC, audio: 'va 10-60 | vb 110-160' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'audioTrack' }], { audio: 'va 10-60 | vb 160-210' }],
 ]
 
@@ -233,13 +241,16 @@ describe('跟着镜头走：随机操作', () => {
         const startFrame = Math.max(shot.startFrame + pick(10), lanes.audio.at(-1)?.endFrame ?? 0)
         if (startFrame < shot.endFrame - 30) lanes.audio.push({ id: `v${shot.id}`, startFrame, endFrame: Math.min(shot.endFrame + 10, startFrame + 25 + pick(80)) })
       }
+      lanes.text.sort((a, b) => a.startFrame - b.startFrame).forEach((item, index, all) => { item.endFrame = Math.min(item.endFrame, all[index + 1]?.startFrame ?? item.endFrame) })
       return film(Object.fromEntries(Object.entries(lanes).map(([lane, spans]) => [lane, print(spans)])))
     }
 
+    const captionsClear = ({ textClips }: TimelineState) => textClips.every((item, index) => index === 0 || textClips[index - 1].endFrame <= item.startFrame)
     const accepted = new Map<string, number>()
     let steps = 0
     for (let round = 0; steps < 20_000; round += 1) {
       open(randomFilm())
+      expect(captionsClear(live()), '起始就不该有字幕重叠').toBe(true)
       for (let turn = 0; turn < 12 && steps < 20_000; turn += 1, steps += 1) {
         const before = live()
         const shots = shotsOf(before)
@@ -282,9 +293,11 @@ describe('跟着镜头走：随机操作', () => {
           const next = now.get(item.id)
           if (!next) { expect(closing && owner?.id === shot.id, `${item.id} 不该消失\n${where}`).toBe(true); continue }
           expect(next.endFrame - next.startFrame, `${item.id} 不裁短\n${where}`).toBe(item.endFrame - item.startFrame)
-          if (yielded(item.id)) continue
+          // 动的就是图片轨时，那条轨先按自己的规则排好，被推开的图片不算跟丢。
+          if (yielded(item.id) || (item.type === 'image' && shot.type === 'image')) continue
           const ownerNow = owner && now.get(owner.id)
-          if (owner && ownerNow) expect(next.startFrame - item.startFrame, `${item.id} 要跟着 ${owner.id}\n${where}`).toBe(inPlace ? 0 : ownerNow.startFrame - owner.startFrame)
+          const stays = inPlace || (operation.kind === 'ripple' && item.type === 'audio' && item.startFrame < operation.fromFrame && item.endFrame > operation.fromFrame)
+          if (owner && ownerNow) expect(next.startFrame - item.startFrame, `${item.id} 要跟着 ${owner.id}\n${where}`).toBe(stays ? 0 : ownerNow.startFrame - owner.startFrame)
           else if (!owner && (inPlace || operation.kind === 'move' || operation.kind === 'shift')) expect(next.startFrame, `铺底 ${item.id} 不动\n${where}`).toBe(item.startFrame)
         }
         for (const item of before.textClips) {
@@ -295,7 +308,7 @@ describe('跟着镜头走：随机操作', () => {
           if (operation.kind === 'split') expect(next, where).toEqual(item)
           else if (ownerNow) expect(next.startFrame >= ownerNow.startFrame && next.startFrame < ownerNow.endFrame, `${item.id} 要还在 ${owner.id} 上\n${where}`).toBe(true)
         }
-        after.textClips.forEach((item, index) => expect(index === 0 || after.textClips[index - 1].endFrame <= item.startFrame, `字幕重叠 ${item.id}\n${where}`).toBe(true))
+        expect(captionsClear(after), `字幕重叠\n${where}`).toBe(true)
 
         useWorkbenchStore.getState().undoTimeline()
         expect(saved(live()), `撤销没回到原样\n${where}`).toBe(saved(before))
