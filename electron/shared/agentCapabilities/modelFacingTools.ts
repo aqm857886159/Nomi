@@ -280,7 +280,8 @@ export function mcpToolDescription(contract: AnyCapabilityContract, specs: reado
   // 契约（`mcpHandwrittenTransport`）对外的 operation 词表是适配器自己的，印内部别名会指到不存在的值，
   // 所以只列「它能做什么」的句子，不带选择器。
   const lines = contract.id === "timeline.read"
-    ? ["Read timeline and revision, startFrame + endFrame for a range, or frame alone for a JPEG preview."]
+    ? ["Timeline and revision, or startFrame + endFrame range.",
+      ...specs.filter((spec) => spec.name === "preview_timeline").map((spec) => `For target=timeline_picture: ${spec.describe.does}`)]
     : specs.length === 1
     ? [specs[0]!.describe.does]
     : specs.map((spec) => {

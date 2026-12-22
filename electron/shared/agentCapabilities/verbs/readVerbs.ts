@@ -1,7 +1,6 @@
 // 读动词（设计正本 §5.1）：模型看到的世界 = 用户看到的世界。执行那一半住 `electron/agentLane/`
 // （`laneCanvasTools.ts` / `laneDocumentTools.ts` / `laneTimelineTools.ts` / `laneModelRead.mts` / `laneExtendedDesktopPorts.ts`）。
-import { rangeRefinement } from "../rangeRefinement";
-import { timelineRangeArgs } from "../timelineRead";
+import { rangeRefinement, timelineRangeArgs } from "../timelineRead";
 import {
   TRANSCRIPT_READ_ALIASES,
   findTranscriptPiInputSchema,
@@ -87,10 +86,10 @@ export function readVerbs(): VerbDeclaration[] {
   const previewTimeline: VerbDeclaration = {
     name: "preview_timeline", contractId: "timeline.read", effect: "read", nextAction: "none", internalGroup: "timeline",
     describe: {
-      does: "Look at the cut as it will export: one contact sheet of 6-12 frames, plus measured findings for every clip and gap.",
+      does: "See the cut as exported: a 6-12 frame sheet plus measured findings per clip and gap. Tell the user what's broken.",
       useWhen: "After editing, before saying the cut is ready; and to check one stretch: a narrower range gives bigger, denser cells.",
       notWhen: "Not for clip ids, text or the revision (read_timeline).",
-      params: "Give both startFrame and endFrame, or neither for the whole film. findings are measured facts: broken (black, white, undecodable, missing, frozen past its source, silent, an empty gap, text outside the frame), usable (why may hold something to mention, such as empty borders), unchecked (not looked at; call again to continue). Tell the user about broken stretches and let them decide; never delete or crop on your own. What you judge from the picture yourself only \"looks like\" it. When the result says no picture was given, you have not seen the film.",
+      params: "Give both startFrame and endFrame, or neither for the whole film. findings are measured facts: broken (black, white, undecodable, missing, frozen past its source, silent, an empty gap, text outside the frame), usable (why may hold something to mention, such as empty borders), unchecked (not looked at; call again to continue). Let the user decide what to do about a broken stretch; never delete or crop on your own. What you judge from the picture yourself only \"looks like\" it. When the result says no picture was given, you have not seen the film.",
     },
     schema: timelineRangeArgs,
     examples: [{ when: "Look at the whole film:", arguments: {} }, { when: "Look closely at the first four seconds at 30fps:", arguments: { startFrame: 0, endFrame: 120 } }],

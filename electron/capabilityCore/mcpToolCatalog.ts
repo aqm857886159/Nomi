@@ -24,6 +24,7 @@ import { MCP_CAPABILITY_RESOLVER, TIMELINE_READ_MCP_ADAPTER, immutableSchemaSnap
 import { MCP_GENERATION_TOOL_CATALOG, OPERATION_WAIT_MS } from './mcpGenerationToolCatalog'
 import { MCP_PROJECT_SESSION_TOOL } from './mcpProjectSessionTool'
 import { MCP_READ_TOOL_NAME } from '../shared/agentCapabilities/mcpTransportNames'
+import { TIMELINE_READ_ALIASES } from '../shared/agentCapabilities/timelineRead'
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 
@@ -67,7 +68,7 @@ const CANVAS_EDIT_TOOL = {
   title: '画布编辑提案',
 }
 
-// 时间轴读取只走 nomi_read(target=timeline)，不注册独立工具。
+// 时间轴读取和看成片只走 nomi_read(target=timeline / timeline_picture)，不注册独立工具。
 // canvas.read 已进 nomi_read（target=canvas）、canvas 写已是 T3 本体，这两个从透传里排除以免撞名/并行版。
 const SEMANTIC_EDITING_TOOLS = MCP_CAPABILITY_RESOLVER.list().filter((tool) => tool.name !== CANVAS_READ_ALIAS && tool.name !== CANVAS_EDIT_TOOL.name)
 if (SEMANTIC_EDITING_TOOLS.length === 0) throw new Error('M2 semantic editing MCP adapters are not registered')
@@ -96,6 +97,7 @@ const SEMANTIC_EDITING_TOOLS_WITH_TITLES = SEMANTIC_EDITING_TOOLS.map((tool) => 
 const READ_METHOD_BY_TARGET: Record<string, string> = {
   canvas: CANVAS_READ_METHOD,
   timeline: TIMELINE_READ_MCP_ADAPTER.contract.id,
+  timeline_picture: TIMELINE_READ_MCP_ADAPTER.contract.id,
   projects: 'project.list',
   models: 'models.list',
   // 分级披露第二档：选定之后再查那一个的说明书（模式/参数/取值/参考槽/变体）。
@@ -134,7 +136,7 @@ const READ_TOOL = {
     ...READ_GUIDELINES,
     'For target=timeline:',
     ...TIMELINE_READ_MCP_ADAPTER.description.split('\n'),
-    '{"target":"timeline","leaseHandle":"…","frame":0}',
+    '{"target":"timeline","leaseHandle":"…"}',
     'For target=canvas only:',
     ...CANVAS_READ_ADAPTER_TOOL.description.split('\n'),
   ])].join('\n'),
@@ -146,7 +148,7 @@ const READ_TOOL = {
       target: { type: 'string', enum: READ_TARGETS, description: 'models=list; model=spec; projects=handles.' },
       model: { type: 'string', pattern: '\\S', description: 'Full name from models for target=model.' },
       projectId: { type: 'string' },
-      leaseHandle: { type: 'string', description: 'For canvas/timeline/generation_context/operation.' },
+      leaseHandle: { type: 'string', description: 'For canvas/timeline*/generation_context/operation.' },
       ...timelineFields,
       runId: RUN_EVENT_FIELDS.runId,
       operationId: { type: 'string' },
@@ -168,9 +170,12 @@ const READ_TOOL = {
   build: (a: Record<string, unknown>): Record<string, unknown> => {
     const target = str(a.target)
     switch (target) {
-      case 'timeline': {
+      case 'timeline':
+      case 'timeline_picture': {
         const { target: _target, ...args } = a
-        return TIMELINE_READ_MCP_ADAPTER.parseCall(args).transport
+        const { transport } = TIMELINE_READ_MCP_ADAPTER.parseCall(args)
+        // 读时间轴和看成片是同一套参数、同一次校验，只差要的是哪一种。
+        return target === 'timeline' ? transport : { ...transport, operation: TIMELINE_READ_ALIASES.preview }
       }
       case 'canvas':
         // 与旧 nomi_read_canvas 的 canvasReadTransportInputSchema 同形：leaseHandle（必填）+ 可选 projectId。
