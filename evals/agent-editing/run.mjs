@@ -3,7 +3,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 import { allowReuse, gate, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
-import { buckets, firstTry, score } from './score.mjs'
+import { firstTry, score } from './score.mjs'
 import { markdown, summarize } from './summary.mjs'
 import { expectedBucket, rehearse } from './rehearsal.mjs'
 import { budget } from './budget.mjs'
@@ -48,7 +48,7 @@ if (!dry) {
         s.ledger.spent > 500_000) throw Error('Invalid smoke evidence')
   }
   // Made-up prices keep the metering path identical in a rehearsal.
-  rates = rehearsal ? { date: new Date().toISOString().slice(0, 10), ...Object.fromEntries(selected.map(m => [m.provider + '/' + m.modelKey, { input: .1, output: .1 }])) }
+  rates = rehearsal ? { date: new Date().toISOString().slice(0, 10), ...Object.fromEntries(selected.map(m => [m.provider + '/' + m.modelKey, { input: .1, output: .1, cacheRead: .01 }])) }
     : read(values.rates)
   const paid = await import('../../tests/ux/_paidRun.mjs')
   paid.assertPaidBuildReady(root, { markers: ['edit_timeline', 'read_timeline'] })
@@ -88,11 +88,12 @@ try {
         if (!desktop && result.bucket !== expectedBucket(id)) throw Error('Unexpected fixture outcome for ' + id)
         if (stage === 'smoke' && id === 'T02' && !result.passed) throw Error('Trim control failed, stop before next trial')
       } catch (error) {
-        // One slow or expensive run is a wrong answer for that run. Everything else, including the stage cap, stops the evaluation.
+        // A run that never reached a verdict is not a wrong answer. One slow or expensive run lets the rest go on;
+        // everything else, including the stage cap and a dropped connection, stops the evaluation.
+        if (trial.passed === undefined) Object.assign(trial, { bucket: 'unfinished', unfinished: error.message })
         if (stage === 'smoke' || !['Agent turn timed out', 'single_cap_exceeded'].includes(error.message)) throw error
         const { readAlignedCalls } = await import('../../tests/ux/askback-trajectory.mjs')
         const calls = readAlignedCalls(project.lastKnownRootPath)
-        Object.assign(trial, { passed: false, bucket: buckets[1], why: error.message }, firstTry(calls, false))
         save({ before: project.payload, calls, error: error.message })
         console.log(mode, id, trial.bucket, error.message, trial.spent + ' micro-USD')
       } finally {

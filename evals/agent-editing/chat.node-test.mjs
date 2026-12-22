@@ -22,7 +22,7 @@ async function vendor(answer) {
     let body = ''
     for await (const chunk of req) body += chunk
     seen.push({ method: req.method, url: req.url, key: req.headers.authorization, body })
-    answer(res)
+    answer(res, req)
   })
   servers.push(server)
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -117,6 +117,21 @@ test('The signature goes on unchanged and the ledger settles to reported usage',
   assert.equal(r.ledger.calls, 1)
   r.it.stop()
   assert.deepEqual([...r.it.keys], [key])
+})
+
+test('Only the difference between a balance read before and after the priced requests is recorded', async () => {
+  let left = 12.5
+  const real = await vendor((res, req) => req.method === 'GET'
+    ? res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ remain_balance: left })) : good(res)), r = await relay(real.origin)
+  const read = () => r.send('/v1/balance', { method: 'GET' })
+  await read()
+  r.it.start()
+  await r.send('/v1/chat/completions')
+  assert.equal(r.trial.balanceDelta, undefined)
+  left = 12.25
+  await read()
+  assert.equal(r.trial.balanceDelta, 250_000)
+  assert.doesNotMatch(JSON.stringify(r.trial), /12\.[25]/)
 })
 
 test('A read outside the listed ones is not passed on and fails the run before anything is spent', async () => {

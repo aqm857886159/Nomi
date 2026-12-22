@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { redact } from '../../tests/ux/_paidEnvKey.mjs'
 import { issuedUpstream } from '../../tests/ux/_paidRun.mjs'
-import { quote, reserve } from './budget.mjs'
+import { cacheHit, quote, reserve } from './budget.mjs'
 
 // quote permits one choice. Its terminal reason can precede a usage-only SSE
 // frame. Keep one entry per response, including null for a missing reason.
@@ -14,7 +14,9 @@ export function recordChatResponse(trial, raw, price, settle) {
   trial.finishReasons.push(reason ?? null)
   const usage = packets.findLast(p => p.usage)?.usage
   settle(price.actual(usage))
-  trial.usage.push({ prompt: usage.prompt_tokens, completion: usage.completion_tokens })
+  const hit = cacheHit(usage)
+  if (hit.invalid) trial.badCacheCounts = (trial.badCacheCounts ?? 0) + 1
+  trial.usage.push({ prompt: usage.prompt_tokens, completion: usage.completion_tokens, cached: hit.tokens })
   return json ? 'application/json' : 'text/event-stream'
 }
 
@@ -46,6 +48,17 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
   const origin = vendorOrigin(issued)
   const keys = new Set(), unexpected = new Set(), closing = new AbortController()
   let active = false, busy = false, failure
+  // If the app reads its balance both before and after the priced requests, only the difference is recorded, never a balance.
+  // It is what the whole account spent in between, to hold against the settled amount.
+  const balances = new Map()
+  const reconcile = (path, raw) => {
+    let left
+    try { left = JSON.parse(raw).remain_balance } catch { return }
+    if (!Number.isFinite(left) || left < 0) return
+    const before = balances.get(path)
+    if (!trial.usage.length) balances.set(path, left)
+    else if (before !== undefined) trial.balanceDelta = Math.round((before - left) * 1e6)
+  }
   const forward = (url, { method, headers }, body) => {
     const signature = headers.authorization
     if (signature) keys.add(signature.replace(/^Bearer\s+/i, ''))
@@ -69,7 +82,9 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
       }
       try {
         const upstream = await forward(url, req)
-        res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json' }).end(await upstream.text())
+        const text = await upstream.text()
+        if (upstream.ok && read.endsWith('/balance')) reconcile(read, text)
+        res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json' }).end(text)
       } catch { res.writeHead(502).end() }
       return
     }
