@@ -202,18 +202,6 @@ export function createLaneHostDrive(deps: {
   ): Promise<{ block: true; reason?: string } | undefined> => {
     const spec = options.tools.find((tool) => tool.name === toolName);
     const contract = spec ? capabilityContractById(modelToolCapabilityId(spec, args)) : undefined;
-    if (
-      options.input
-      && contract?.effect === 'destructive'
-      && contract.execution.availability === 'renderer_required'
-      && consumedContext?.admissionSurface !== contract.targetKind
-    ) {
-      return {
-        block: true,
-        reason: `surface_authority_denied: This action requires the ${contract.targetKind} surface. `
-          + 'Ask the user to switch to that surface and send the action again; approval cannot grant another surface.',
-      };
-    }
     const accessDenial = await toolAccessDenial(toolName);
     if (accessDenial) return { block: true, reason: accessDenial };
     let forceConfirmation = false;
@@ -242,7 +230,7 @@ export function createLaneHostDrive(deps: {
         ? { ...args, askReason: { code: 'retry_exhausted', attempts: exhausted.attempts } }
         : args;
       const decision = gate.preflight(
-        { toolCallId, toolName, args: askArgs, forceConfirmation },
+        { toolCallId, toolName, args: askArgs, forceConfirmation, nothingToRevoke: options.toolLifecycle?.nothingToRevoke?.(toolCallId) },
         signal,
       );
       if (gate.pending()?.toolCallId === toolCallId) trace.phase?.waiting(toolCallId);

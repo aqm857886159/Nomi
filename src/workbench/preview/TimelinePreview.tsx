@@ -1,3 +1,4 @@
+import { filmFrame } from '../../../electron/shared/filmFrameColors'
 import { describeSurfaceFailure } from '../observability/classifyError'
 import { SurfaceFailure } from '../observability/ErrorDetailsDisclosure'
 import React, { type JSX } from 'react'
@@ -352,7 +353,7 @@ export default function TimelinePreview({
           'workbench-preview-player__stage',
           'relative max-w-full max-h-full grid place-items-center overflow-hidden',
           'rounded-[var(--nomi-radius-lg)] border border-[var(--workbench-border)]',
-          'bg-[var(--nomi-paper)] shadow-[var(--workbench-shadow-md)]',
+          'shadow-[var(--workbench-shadow-md)]',
           'cursor-default touch-none',
           hasMedia && 'cursor-grab active:cursor-grabbing',
         )}
@@ -360,6 +361,7 @@ export default function TimelinePreview({
         data-fit-mode={framing.fit}
         data-has-media={hasMedia ? 'true' : 'false'}
         style={{
+          backgroundColor: isEmpty ? 'var(--nomi-paper)' : filmFrame.background,
           aspectRatio: activeRatio.css,
           ...(stageSize ? { width: `${stageSize.width}px`, height: `${stageSize.height}px` } : null),
         }}
@@ -368,13 +370,12 @@ export default function TimelinePreview({
         <div className={cn(
           'workbench-preview-player__canvas',
           'absolute inset-0 grid place-items-center pointer-events-none',
-          hasMedia
-            ? 'bg-[var(--nomi-paper)]'
-            : 'bg-nomi-ink-05/40',
+          isEmpty && 'bg-nomi-ink-05/40',
         )} aria-hidden={hasMedia ? 'true' : 'false'}>
           {!hasMedia ? (
             <div
               data-board="u3.preview.empty-stage"
+              style={{ color: isEmpty ? undefined : filmFrame.gapHint }}
               className={cn(
                 'workbench-preview-player__placeholder',
                 'flex max-w-[320px] flex-col items-center gap-1.5 px-4 text-center bg-transparent border-none',
@@ -382,11 +383,13 @@ export default function TimelinePreview({
             >
               <span className={cn(
                 'workbench-preview-player__placeholder-title',
-                'font-nomi-display text-title tracking-tight text-[var(--workbench-muted)]',
+                'font-nomi-display text-title tracking-tight',
+                isEmpty && 'text-[var(--workbench-muted)]',
               )}>{t('timelinePreview.canvas')}</span>
               <span className={cn(
                 'workbench-preview-player__placeholder-sub',
-                'text-caption leading-snug text-[var(--workbench-muted-soft)]',
+                'text-caption leading-snug',
+                isEmpty && 'text-[var(--workbench-muted-soft)]',
               )}>{isEmpty ? t('timelinePreview.emptyHint') : t('timelinePreview.gapHint')}</span>
             </div>
           ) : null}
@@ -458,10 +461,10 @@ export default function TimelinePreview({
                 fontWeight: box.fontWeight,
                 lineHeight: String(box.lineHeight),
                 textAlign: 'center',
-                color: 'var(--nomi-ink)',
+                color: filmFrame.text,
                 padding: box.hasBackdrop ? '0.32em 0.7em' : 0,
-                background: box.hasBackdrop ? 'color-mix(in oklab, var(--nomi-paper) 86%, transparent)' : 'transparent',
-                border: box.hasBackdrop ? '1px solid var(--nomi-line-soft)' : 'none',
+                background: box.hasBackdrop ? filmFrame.pill : 'transparent',
+                border: box.hasBackdrop ? `1px solid ${filmFrame.stroke}` : 'none',
                 borderRadius: 'var(--nomi-radius)',
                 // 折行契约：预览用 CSS 原生折行，导出 canvas 用 textLayout.wrapTextToWidth 复刻同一语义
                 // （white-space:pre-wrap + word-break:break-word ⇔ 显式换行 + 优先整词断 + 超长词逐字断）。
