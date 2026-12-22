@@ -4,30 +4,24 @@
 // 模型目录种缓存；见 src/devlab/designLab/nodeComposerBar/nodeComposerB3LabKit.tsx）。这里对**每个拍板元素**
 // 量一条用户看得见的事实（尺寸 / 文字 / 悬停 / 点一下的结果），断言名 `board:ComposerB3/<元素 id>` 与清单一一对应。
 //
-// 同时产出证据图（docs/evidence/2026-10-19-b1a/）：每个格 × 中 / 英 × 明 / 暗，加悬停小提示、悬停大图、四个宿主。
+// 本地默认产出证据图（--out 指定目录）：每个格 × 中 / 英 × 明 / 暗，加悬停小提示、悬停大图、四个宿主。
 //
-// 用法：node tests/ux/composer-b3.walk.mjs        （EVIDENCE=0 只跑断言不截图）
+// 用法：node tests/ux/composer-b3.walk.mjs        （CI=true 默认不存图，EVIDENCE=1 开启，EVIDENCE=0 关闭）
 import { stationTimeout } from './_station-budget.mjs'
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { uiText, uiTextPattern, uiTextWith } from './full-walk/invariants.mjs'
 
 const zh = (key) => uiText('zh-CN', key)
 import { chromium } from 'playwright'
-import { spawn, spawnSync } from 'node:child_process'
-import fs from 'node:fs'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { REPO_ROOT } from './design-lab/labStates.mjs'
-import { assertLabPortOwnership, labPortFor } from './design-lab/labServer.mjs'
+import { startWalkLabServer } from './design-lab/walkScreen.mjs'
 import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const ROLE = 'walk-composer-b3'
-const HOST = '127.0.0.1'
-const PORT = labPortFor(ROLE)
-const BASE = `http://${HOST}:${PORT}`
-const EVIDENCE_DIR = walkEvidenceDir()
-const WITH_EVIDENCE = process.env.EVIDENCE !== '0'
+const WITH_EVIDENCE = process.env.CI === 'true' ? process.env.EVIDENCE === '1' : process.env.EVIDENCE !== '0'
+const EVIDENCE_DIR = WITH_EVIDENCE ? walkEvidenceDir() : null
 
 const failures = []
 const passed = []
@@ -36,31 +30,36 @@ function check(name, ok, detail) {
   if (ok) { passed.push(name); console.log(`  ✓ ${name}`) } else { failures.push(`${name}${detail ? ` — ${detail}` : ''}`); console.error(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`) }
 }
 
-async function waitForServer(url, timeoutMs = 90000) {
-  const start = Date.now()
-  for (;;) {
-    try { const response = await fetch(url); if (response.ok || response.status === 404) return } catch { /* not up yet */ }
-    if (Date.now() - start > timeoutMs) throw new Error('vite dev server 启动超时')
-    await new Promise((resolve) => setTimeout(resolve, 400))
-  }
-}
-
-if (spawnSync('node', ['scripts/build-tailwind.mjs'], { cwd: REPO_ROOT, stdio: 'inherit' }).status !== 0) throw new Error('build-tailwind 失败')
-assertLabPortOwnership(ROLE)
-const vite = spawn(process.execPath, [path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js'), '--host', HOST, '--port', String(PORT), '--strictPort'], { cwd: REPO_ROOT, stdio: ['ignore', 'ignore', 'pipe'] })
-vite.stderr?.on('data', (chunk) => process.stderr.write(`[vite] ${chunk}`))
-await waitForServer(BASE)
+// 每格都要重载整个实验室。沿用视觉基线的打包入口，避免逐格请求整张开发模块图。
+const { vite, base: BASE } = await startWalkLabServer(ROLE, { bundle: true, timeoutMs: 90_000 })
 const browser = await chromium.launch({ headless: true })
 const pageErrors = []
 
-/** 打开一格，拿到页面。`extra` 追加 URL 参数（?scheme=dark&lang=en）。 */
+const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 })
+const page = await context.newPage()
+const session = await context.newCDPSession(page)
+let currentState
+page.on('pageerror', (error) => pageErrors.push(`${currentState}: ${String(error).slice(0, 200)}`))
+await page.addInitScript(() => {
+  if (window === window.top && location.protocol === 'http:') {
+    sessionStorage.clear()
+    window.name = ''
+  }
+})
+
+/** 先卸载上一格再清站点数据，避免卸载时回写。保留打包产物的 HTTP 缓存。 */
 async function open(screen, state, extra = '') {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 })
-  const page = await context.newPage()
-  page.on('pageerror', (error) => pageErrors.push(`${state}: ${String(error).slice(0, 200)}`))
+  if (currentState !== undefined) {
+    await page.goto('about:blank')
+    await page.mouse.move(0, 0)
+    await Promise.all([
+      context.clearCookies(),
+      session.send('Storage.clearDataForOrigin', { origin: BASE, storageTypes: 'all' }),
+    ])
+  }
+  currentState = state
   await page.goto(`${BASE}/design-lab.html?screen=${screen}&frame=1&state=${state}${extra}`, { timeout: stationTimeout({ operations: 12 }) })
   await page.waitForFunction(() => window.__designLabReady === true, null, { timeout: stationTimeout({ operations: 6 }) })
-  return { page, context }
 }
 
 const CARD = '.generation-canvas-v2-node__composer-card'
@@ -104,11 +103,10 @@ async function swapModel(page, name) {
 }
 const refTiles = (page) => count(page, '[data-reference-row] [data-asset-tile]')
 
-async function shot(page, screen, state, name) {
-  if (!WITH_EVIDENCE) return
-  fs.mkdirSync(EVIDENCE_DIR, { recursive: true })
+async function shot(page, screen, state, name, forComparison = false) {
+  if (!WITH_EVIDENCE && !forComparison) return
   const target = page.locator(`[data-design-lab-shot="${state}"]`)
-  await target.screenshot({ path: path.join(EVIDENCE_DIR, `${name}.png`), animations: 'disabled' })
+  return target.screenshot({ path: WITH_EVIDENCE ? path.join(EVIDENCE_DIR, `${name}.png`) : undefined, animations: 'disabled' })
 }
 
 try {
@@ -117,7 +115,7 @@ try {
 
   // ── B3a 视频 · 空 ─────────────────────────────────────────────
   {
-    const { page, context } = await open(B3, 'b3a-video-empty')
+    await open(B3, 'b3a-video-empty')
     const card = await page.evaluate((sel) => { const el = document.querySelector(sel); if (!el) return null; const s = getComputedStyle(el); return { radius: parseFloat(s.borderTopLeftRadius), shadow: s.boxShadow !== 'none', width: Math.round(el.getBoundingClientRect().width) } }, CARD)
     check('board:ComposerB3/node.card', Boolean(card) && card.radius >= 9 && card.radius <= 12 && card.shadow && card.width === NODE_COMPOSER_WIDTH, JSON.stringify(card))
     const pick = await box(page, '[data-reference-entry]')
@@ -172,12 +170,11 @@ try {
     check('board:ComposerB3/prompt.expand', true, '装不下时右上出展开钮，点开后提示词区长到全文')
     await shot(page, B3, 'b3a-video-empty', 'B3a-zh-light')
     cells.b3a = true
-    await context.close()
   }
 
   // ── B3b 参数面板（现有组件原样）────────────────────────────────
   {
-    const { page, context } = await open(B3, 'b3b-video-params')
+    await open(B3, 'b3b-video-params')
     const panel = await page.evaluate(() => {
       const el = document.querySelector('[data-agent-parameter-panel]')
       if (!el) return null
@@ -194,12 +191,11 @@ try {
     const variantInPanel = (panel?.titles ?? []).includes('变体')
     check('board:ComposerB3/params.group.variant.bar-only', !variantInPanel, '变体不进面板：现有组件原样，是参数条上单独一颗')
     await shot(page, B3, 'b3b-video-params', 'B3b-zh-light')
-    await context.close()
   }
 
   // ── B3c 参考 3 张 + 连入文字 + 悬停 ─────────────────────────────
   {
-    const { page, context } = await open(B3, 'b3c-video-three-refs')
+    await open(B3, 'b3c-video-three-refs')
     const tiles = await page.evaluate(() => [...document.querySelectorAll('[data-reference-row] [data-asset-tile]')].map((el) => { const r = el.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) } }))
     check('board:ComposerB3/ref.thumb', tiles.length === 3 && tiles.every((t) => t.w === 40 && t.h === 40) && (await page.evaluate(() => [...document.querySelectorAll('[data-reference-row] [data-asset-tile] *')].filter((el) => !el.children.length && /^\d+$/.test(el.textContent?.trim() ?? '')).length)) < 1, JSON.stringify(tiles))
     // 视频节点行尾只报数（方式在方式格）；「· 按图改」只属于图片节点（ModeBar 清单 ref.tail.image）。
@@ -223,12 +219,11 @@ try {
     check('keep.reference.hover-preview', zoom.rightOfTile && zoom.tipGone && /女主肖像/.test(zoom.caption), JSON.stringify(zoom))
     if (WITH_EVIDENCE) await page.screenshot({ path: path.join(EVIDENCE_DIR, 'B3n-hover-zoom-zh-light.png'), clip: { x: 0, y: 0, width: 1000, height: 720 } })
     await shot(page, B3, 'b3c-video-three-refs', 'B3c-zh-light')
-    await context.close()
   }
 
   // ── B3d / B3f 首尾帧 ────────────────────────────────────────────
   {
-    const { page, context } = await open(B3, 'b3d-video-first-last')
+    await open(B3, 'b3d-video-first-last')
     const labels = await page.evaluate(() => [...document.querySelectorAll('[data-asset-slot-label]')].map((el) => el.textContent?.trim()))
     check('board:ComposerB3/ref.slot.first', labels[0] === '首帧')
     check('board:ComposerB3/ref.slot.last', labels[1] === zh('assetLibrary.refRow.lastFrameOptional') || labels[1] === '尾帧', JSON.stringify(labels))
@@ -243,59 +238,53 @@ try {
     check('board:ComposerB3/ref.slot.swap.effect', swapAfter.join() === 'filled,empty' && /首尾帧/.test((await activeMode(page)) ?? ''), JSON.stringify({ swapAfter, mode: await activeMode(page) }))
     check('board:ComposerB3/compare.new-state', labels.length === 2 && (await count(page, '[data-reference-row] [data-reference-entry]')) === 1, 'B3k「新」：同一视频节点（首尾帧）的新排法 = 这一格')
     await shot(page, B3, 'b3d-video-first-last', 'B3d-zh-light')
-    await context.close()
   }
   {
-    const { page, context } = await open(B3, 'b3f-video-switch-first-last')
+    await open(B3, 'b3f-video-switch-first-last')
     // 存着首尾帧、放了 3 张：首尾帧放不下，方式格写的就是这次真发的（不是存着的那个），3 张都在用，没有「未用到」/「不会发」。
     const state = { mode: await activeMode(page), tiles: await refTiles(page), notSent: await count(page, '[data-reference-unused]'), slots: await count(page, '[data-asset-slot]') }
     check('modebar.stored-firstlast-three-refs-sends-all', state.notSent === 0 && state.tiles === 3 && state.slots === 0 && Boolean(state.mode) && !/首尾帧/.test(state.mode ?? ''), JSON.stringify(state))
     check('modebar.firstlast-row-disabled-when-three', await modeRowDisabled(page, '首尾帧'), '放了 3 张时首尾帧那一行置灰')
     await shot(page, B3, 'b3f-video-switch-first-last', 'B3f-zh-light')
-    await context.close()
   }
 
   // ── B3e 参考 2 张：「要当首尾帧用？」提示删了（2026-11-12），行尾只报数；想换方式点方式格 ──
   {
-    const { page, context } = await open(B3, 'b3e-video-ambiguous')
+    await open(B3, 'b3e-video-ambiguous')
     const tail = await text(page, '[data-reference-tail]')
     check('modebar.no-ambiguity-hint', /参考图 2 张/.test(tail ?? '') && !/首尾帧/.test(tail ?? ''), String(tail))
     await shot(page, B3, 'b3e-video-ambiguous', 'B3e-zh-light')
-    await context.close()
   }
 
   // ── B3g 图片 · 空：面板没有生成方式 ──────────────────────────────
   {
-    const { page, context } = await open(B3, 'b3g-image-empty')
+    await open(B3, 'b3g-image-empty')
     const titles = await page.evaluate(() => [...document.querySelectorAll('[data-agent-parameter-panel] div')].filter((d) => !d.children.length).map((d) => d.textContent?.trim()))
     check('board:ComposerB3/params.mode.none-for-image', !titles.includes(zh('generationCommon.parameters.generationMode')), JSON.stringify(titles))
     check('board:ComposerB3/params.group.quality', titles.includes('清晰度') || titles.includes('画质'), JSON.stringify(titles))
     await shot(page, B3, 'b3g-image-empty', 'B3g-zh-light')
-    await context.close()
   }
 
   // ── B3h 图片放 3 张图 ───────────────────────────────────────────
   {
-    const { page, context } = await open(B3, 'b3h-image-three-refs')
+    await open(B3, 'b3h-image-three-refs')
     // 图片节点没有方式格，行尾写「参考图 N 张 · 按图改」（ModeBar 清单 ref.tail.image）。
     check('board:ComposerB3/ref.thumb.image', (await count(page, '[data-reference-row] [data-asset-tile]')) === 3 && (await text(page, '[data-reference-tail]')) === '参考图 3 张 · 按图改', String(await text(page, '[data-reference-tail]')))
     await shot(page, B3, 'b3h-image-three-refs', 'B3h-zh-light')
-    await context.close()
   }
 
   // ── B3i 模型不收参考图 ──────────────────────────────────────────
   {
-    const { page, context } = await open(B3, 'b3i-image-no-ref-model')
+    await open(B3, 'b3i-image-no-ref-model')
     const entry = await page.evaluate(() => ({ pick: document.querySelector('[data-reference-entry]')?.hasAttribute('disabled'), title: document.querySelector('[data-reference-entry]')?.getAttribute('title') }))
     check('board:ComposerB3/ref.disabled-reason', entry.pick === true && /换个模型才能加参考图/.test(entry.title ?? ''), JSON.stringify(entry))
     check('board:ComposerB3/ref.tail.unsupported-note', /参考图 2 张 · 这个模型用不上，不会发出去/.test((await text(page, '[data-reference-tail]')) ?? ''))
     await shot(page, B3, 'b3i-image-no-ref-model', 'B3i-zh-light')
-    await context.close()
   }
 
   // ── B3j 模型菜单 / 换模型之后 ───────────────────────────────────
   {
-    const { page, context } = await open(B3, 'b3j-model-menu')
+    await open(B3, 'b3j-model-menu')
     // 只量可见下拉里的行（keepMounted 的方式菜单未打开时高度为 0），且行型按 K6 对账：品牌图 + 名字 + 一句能力说明，单行 46px 左右；尾行「隐藏模型」钉在滚动区外（dropdown 内、listbox 外）。
     const menuCheck = await page.evaluate(() => {
       const dropdown = [...document.querySelectorAll('[data-nomi-select-dropdown]')].find((el) => el.getBoundingClientRect().height > 0)
@@ -313,26 +302,23 @@ try {
     check('board:ComposerB3/modelmenu.footer-hide', Boolean(menuCheck) && /隐藏模型/.test(menuCheck.footerInDropdown) && !menuCheck.footerInListbox, JSON.stringify(menuCheck))
     check('board:ComposerB3/swap.before', (await count(page, '[data-asset-slot-label]')) === 2)
     await shot(page, B3, 'b3j-model-menu', 'B3j-menu-zh-light')
-    await context.close()
   }
   {
-    const { page, context } = await open(B3, 'b3j-after-swap')
+    await open(B3, 'b3j-after-swap')
     // 行尾那句话 2026-11-12 起钉在图区外（滚动口下面 / 行尾，ModeBar K1/K2），量整块参考区。
     const body = await page.evaluate(() => document.querySelector('[data-node-composer-references]')?.textContent ?? '')
     check('board:ComposerB3/swap.after', (await count(page, '[data-reference-row] [data-asset-tile]')) === 2 && /参考图 2 张/.test(body) && !/换回|没有首尾帧/.test(await page.evaluate(() => document.querySelector('[data-reference-row]')?.textContent ?? '')))
     await shot(page, B3, 'b3j-after-swap', 'B3j-after-zh-light')
-    await context.close()
   }
 
   // ── 转换（真点击）：参考 ↔ 首尾帧往返、换模型（上传的图 / 连线的图）——不是看摆好的终态，而是真点过去 ──
   {
-    const { page, context } = await open(B3, 'b3s-video-three-uploads')
+    await open(B3, 'b3s-video-three-uploads')
     check('board:ComposerB3/swap.roundtrip.before', (await refTiles(page)) === 3)
     // 2026-11-12 起：放了 3 张时首尾帧放不下，那一行置灰点不了（点了会不生效的东西不让点）；方式不动，3 张一张不少。
     const disabled = await modeRowDisabled(page, '首尾帧')
     check('board:ComposerB3/swap.roundtrip.click', disabled && (await refTiles(page)) === 3 && (await count(page, '[data-reference-unused]')) === 0, JSON.stringify({ disabled }))
     await shot(page, B3, 'b3s-video-three-uploads', 'B3s-roundtrip-zh-light')
-    await context.close()
   }
   // ── 往返（参考图结构重写的验收线，2026-10-22）：节点上只存一份有序参考列表，换方式 / 换模型都不改它。
   //    中 / 英各真点一遍：3 张参考 → 首尾帧 → 参考；30 张（Seedance 2.5）→ Veo 3.1 → 切回，一张不少。
@@ -343,16 +329,15 @@ try {
     const tag = `${lang}-${scheme}`
     const unusedTiles = (page) => count(page, '[data-reference-row] [data-reference-unused]')
     {
-      const { page, context } = await open(B3, 'b3s-video-three-uploads', `${langParam}&scheme=${scheme}`)
+      await open(B3, 'b3s-video-three-uploads', `${langParam}&scheme=${scheme}`)
       const firstLastDisabled = await modeRowDisabled(page, t('generationCommon.modeMenu.name.firstLast'))
       const mid = { disabled: firstLastDisabled, mode: await activeMode(page), unused: await unusedTiles(page) }
       await shot(page, B3, 'b3s-video-three-uploads', `R1-3refs-firstlast-disabled-${tag}`)
       const back = { tiles: await refTiles(page), unused: await unusedTiles(page) }
       check(`refslots.roundtrip.three-refs.${tag}`, mid.disabled && mid.mode !== t('generationCommon.modeMenu.name.firstLast') && mid.unused === 0 && back.tiles === 3 && back.unused === 0, JSON.stringify({ mid, back }))
-      await context.close()
     }
     {
-      const { page, context } = await open(B3, 'b3r-video-30-refs', `${langParam}&scheme=${scheme}`)
+      await open(B3, 'b3r-video-30-refs', `${langParam}&scheme=${scheme}`)
       const before = await refTiles(page)
       await swapModel(page, 'Veo 3.1')
       await page.waitForSelector('[data-reference-row] [data-reference-unused]', { timeout: stationTimeout() })
@@ -365,13 +350,12 @@ try {
       await shot(page, B3, 'b3r-video-30-refs', `R2-30refs-back-${tag}`)
       // 停在 Veo 3.1：在用 + 未用到 = 30（一张不删）；切回 Seedance 2.5：30 张都在用。
       check(`refslots.roundtrip.thirty-refs.${tag}`, before === 30 && there.tiles === 30 && there.unused > 0 && back.tiles === 30 && back.unused === 0, JSON.stringify({ before, there, back }))
-      await context.close()
     }
   }
 
   // ── 连两条参考连线进首尾帧（用户 10-22 拍板 ⑪）：和上传一样依次落首帧、尾帧，没有「未用到」——中英各一遍 ──
   for (const [lang, langParam, scheme] of [['zh', '', 'light'], ['en', '&lang=en', 'dark']]) {
-    const { page, context } = await open(B3, 'b3t-video-firstlast-two-ref-edges', `${langParam}&scheme=${scheme}`)
+    await open(B3, 'b3t-video-firstlast-two-ref-edges', `${langParam}&scheme=${scheme}`)
     await page.waitForSelector('[data-asset-slot] [data-asset-tile]', { timeout: stationTimeout() })
     const slots = await page.evaluate(() => [...document.querySelectorAll('[data-asset-slot]')].map((el) => (el.querySelector('[data-asset-tile]') ? 'filled' : 'empty')))
     const proof = unusedProbeProof.get(`${lang}-${scheme}`)
@@ -381,7 +365,6 @@ try {
     }
     await shot(page, B3, 'b3t-video-firstlast-two-ref-edges', `B3t-two-ref-edges-${lang}-${scheme}`)
     check(`refslots.edges.two-refs-into-first-last.${lang}-${scheme}`, slots.join() === 'filled,filled' && unusedAbsent === true, JSON.stringify({ slots, unusedAbsent }))
-    await context.close()
   }
 
   // ── 旧工程残留先放一边（#1269 条件 4，协调 10-23 定、已报用户）：参考方式里以前藏着的首帧淡显「不会发」（2026-11-12 起淡格只有这一种字）、
@@ -389,7 +372,7 @@ try {
   for (const [lang, langParam, scheme] of [['zh', '', 'light'], ['zh', '', 'dark'], ['en', '&lang=en', 'light'], ['en', '&lang=en', 'dark']]) {
     const locale = lang === 'zh' ? 'zh-CN' : 'en'
     const tag = `${lang}-${scheme}`
-    const { page, context } = await open(B3, 'b3u-video-legacy-parked', `${langParam}&scheme=${scheme}`)
+    await open(B3, 'b3u-video-legacy-parked', `${langParam}&scheme=${scheme}`)
     await page.waitForSelector('[data-reference-row] [data-reference-parked]', { timeout: stationTimeout() })
     const before = {
       tiles: await refTiles(page),
@@ -410,11 +393,10 @@ try {
     const after = { tiles: await refTiles(page), unused: await count(page, '[data-reference-row] [data-reference-unused]') }
     await shot(page, B3, 'b3u-video-legacy-parked', `B3u-legacy-restored-${tag}`)
     check(`modebar.legacy-parked · 点一下用上：放回在用，一张不少（${tag}）`, after.tiles === before.tiles && after.unused === 0, JSON.stringify({ before, after }))
-    await context.close()
   }
 
   for (const [name, state] of [['Wan 2.7', 'b3j-model-menu'], ['Veo 3.1', 'b3j-model-menu'], ['Wan 2.7', 'b3j-swap-edges'], ['Veo 3.1', 'b3j-swap-edges']]) {
-    const { page, context } = await open(B3, state)
+    await open(B3, state)
     await swapModel(page, name)
     await page.waitForSelector('[data-reference-row]', { timeout: stationTimeout() })
     const tiles = await refTiles(page)
@@ -423,83 +405,75 @@ try {
     // 两张图都带过来了（显示在新模型的槽里），面板高亮的方式不是「看不见的文生」，也不是借来的别的方式
     check(`board:ComposerB3/swap.model.click.${state}.${name.replace(/\W/g, '')}`, tiles === 2 && Boolean(mode) && !/文生/.test(mode ?? ''), JSON.stringify({ tiles, mode, tail }))
     await shot(page, B3, state, `B3j-swap-${name.replace(/\W/g, '')}-${state === 'b3j-swap-edges' ? 'edges' : 'upload'}-zh-light`)
-    await context.close()
   }
 
   // ── B3o 渠道直选 ────────────────────────────────────────────────
   {
-    const { page, context } = await open(B3, 'b3o-model-menu-channel')
+    await open(B3, 'b3o-model-menu-channel')
     const chips = await page.evaluate(() => [...document.querySelectorAll('[role="option"]')].map((el) => el.querySelectorAll('button').length))
     check('keep.model.provider-pick', chips.some((n) => n >= 2), JSON.stringify(chips))
     await shot(page, B3, 'b3o-model-menu-channel', 'B3o-menu-zh-light')
-    await context.close()
   }
   {
-    const { page, context } = await open(B3, 'b3o-params-provider')
+    await open(B3, 'b3o-params-provider')
     const titles = await page.evaluate(() => [...document.querySelectorAll('[data-agent-parameter-panel] div')].filter((d) => !d.children.length).map((d) => d.textContent?.trim()))
     check('board:ComposerB3/params.group.provider', titles.includes('供应商'), JSON.stringify(titles))
     await shot(page, B3, 'b3o-params-provider', 'B3o-params-zh-light')
-    await context.close()
   }
 
   // ── B3p 渠道缺方式 ──────────────────────────────────────────────
   {
-    const { page, context } = await open(B3, 'b3p-channel-missing-mode')
+    await open(B3, 'b3p-channel-missing-mode')
     await page.waitForSelector('[data-testid="narrowed-mode-guidance"]', { timeout: stationTimeout() })
     const note = await page.evaluate(() => ({ text: document.querySelector('[data-testid="narrowed-mode-guidance"]')?.textContent ?? '', inRow: Boolean(document.querySelector('[data-node-composer-references] [data-testid="narrowed-mode-guidance"]')), link: document.querySelectorAll('[data-testid="narrowed-mode-guidance"] button').length }))
     check('board:ComposerB3/ref.tail.channel-missing-mode', /上没有/.test(note.text) && note.inRow && note.link === 2 && !/文生/.test(note.text), JSON.stringify(note))
     await shot(page, B3, 'b3p-channel-missing-mode', 'B3p-switch-zh-light')
-    await context.close()
   }
   {
-    const { page, context } = await open(B3, 'b3p-channel-missing-none')
+    await open(B3, 'b3p-channel-missing-none')
     await page.waitForSelector('[data-testid="narrowed-mode-guidance"]', { timeout: stationTimeout() })
     check('board:ComposerB3/ref.tail.channel-missing-none', (await count(page, '[data-testid="narrowed-mode-guidance"] button')) === 1, '只有说明（和 × 关闭），没有换渠道的链接')
     await shot(page, B3, 'b3p-channel-missing-none', 'B3p-none-zh-light')
-    await context.close()
   }
 
   // ── 数量 ────────────────────────────────────────────────────────
   {
-    const { page, context } = await open(B3, 'b3q-image-quantity')
+    await open(B3, 'b3q-image-quantity')
     const q = await page.evaluate(() => ({ text: document.querySelector('[data-bar-segment="quantity"]')?.textContent?.trim(), order: [...document.querySelectorAll('[data-node-composer-footer] [data-bar-segment]')].map((e) => e.getAttribute('data-bar-segment')) }))
     check('board:ComposerB3/bar.quantity', q.text === '1 张' && q.order.join('>') === 'model-params>prompt-tools>quantity>generate', JSON.stringify(q))
     await shot(page, B3, 'b3q-image-quantity', 'B3-quantity-zh-light')
-    await context.close()
   }
   {
     // 没声明数量的模型：不出现
-    const { page, context } = await open(B3, 'b3a-video-empty')
+    await open(B3, 'b3a-video-empty')
     check('board:ComposerB3/bar.quantity.absent', (await count(page, '[data-bar-segment="quantity"]')) === 0)
-    await context.close()
   }
 
   // ── E1d 节点错误报告 ────────────────────────────────────────────
   {
-    const { page, context } = await open(B3, 'e1d-node-error')
+    await open(B3, 'e1d-node-error')
     check('board:ComposerB3/host.error-report', (await count(page, '[role="alert"]')) >= 1 && (await count(page, `${CARD} [data-reference-entry]`)) === 1 && (await count(page, `${CARD} [data-bar-segment="model-params"] button`)) >= 1)
     await shot(page, B3, 'e1d-node-error', 'E1d-zh-light')
-    await context.close()
   }
 
   // ── 宿主：分镜行 / 列表详情 / Agent 输入框 ───────────────────────
   {
-    const { page, context } = await open('storyboard-reuse', 'sbl-01-film-16x9-wide')
+    await open('storyboard-reuse', 'sbl-01-film-16x9-wide')
     const strip = await page.evaluate(() => ({ tiles: document.querySelectorAll('[data-storyboard-ref-thumb] [data-asset-tile]').length, chips: [...document.querySelectorAll('[data-storyboard-mention-chip]')].map((e) => e.getAttribute('aria-label')) }))
     check('board:ComposerB3/host.storyboard-row', strip.tiles >= 1 && strip.chips.length >= 1 && strip.chips.every((label) => !/^(图片|Image)\s?\d+$/.test(label ?? '')), JSON.stringify(strip))
     await shot(page, 'storyboard-reuse', 'sbl-01-film-16x9-wide', 'E1a-wide-zh-light')
-    await context.close()
   }
   {
-    const { page, context } = await open('storyboard-reuse', 'sbl-02-film-16x9-narrow')
+    await open('storyboard-reuse', 'sbl-02-film-16x9-narrow')
     await shot(page, 'storyboard-reuse', 'sbl-02-film-16x9-narrow', 'E1a-narrow-zh-light')
-    await context.close()
   }
   // E1a 三档宽（样张：宽 640 / 窄 400 / 最窄 320）× 中英：参考在提示词上一行、小图带名字、底栏「生成 ↑」
   for (const width of [640, 400, 320]) {
     const barTexts = {}
+    const images = new Map()
+    const hash = (name) => createHash('sha256').update(images.get(name)).digest('hex')
     for (const [lang, langParam] of [['zh', ''], ['en', '&lang=en']]) {
-      const { page, context } = await open('storyboard-reuse', `sbl-e1a-${width}`, langParam)
+      await open('storyboard-reuse', `sbl-e1a-${width}`, langParam)
       const facts = await page.evaluate(() => {
         const row = document.querySelector('[data-storyboard-row="1"]')
         const strip = row?.querySelector('[data-storyboard-refs="above"]')
@@ -541,30 +515,28 @@ try {
       check(`board:ComposerB3/host.storyboard-row.lang.${width}.${lang}`, facts.generateIconOnly
         ? facts.generateText === '' && facts.generateAria === uiTextWith(locale, 'storyboardEditor.frame.generateAria', { index: 1 })
         : facts.generateText === uiText(locale, 'storyboardEditor.frame.generate'), JSON.stringify({ text: facts.generateText, aria: facts.generateAria, iconOnly: facts.generateIconOnly }))
-      await shot(page, 'storyboard-reuse', `sbl-e1a-${width}`, `E1a-${width}-${lang}-light`)
+      // 即使不保存证据图，像素比较仍用同一次截图的 PNG 字节。
+      const name = `E1a-${width}-${lang}-light`
+      images.set(`${name}.png`, await shot(page, 'storyboard-reuse', `sbl-e1a-${width}`, name, true))
       // 底栏上有界面字时英文图必须和中文图不同；让到方式格、生成钮都只剩图标时（如 400 宽一行），两种语言底栏上的字逐字相同、
       // 图本来就该相同，这时语言只由上面那条读屏名字断言判（2026-12-20 整组折行，最窄档也走让位清单）。
-      if (lang === 'en' && WITH_EVIDENCE && barTexts.zh !== barTexts.en) {
-        const hash = (name) => createHash('sha256').update(fs.readFileSync(path.join(EVIDENCE_DIR, name))).digest('hex')
+      if (lang === 'en' && barTexts.zh !== barTexts.en) {
         check(`board:ComposerB3/host.storyboard-row.en-differs.${width}`, hash(`E1a-${width}-en-light.png`) !== hash(`E1a-${width}-zh-light.png`), '底栏上有界面字时英文图不许和中文图逐字节相同')
       }
-      await context.close()
     }
   }
   {
-    const { page, context } = await open('generation-list', 'list-detail-done')
+    await open('generation-list', 'list-detail-done')
     await page.waitForSelector('[data-composer-host] [data-bar-segment="generate"]', { timeout: stationTimeout() })
     const host = await page.evaluate(() => ({ host: document.querySelector('[data-composer-host]')?.getAttribute('data-composer-host'), ref: Boolean(document.querySelector('[data-composer-host] [data-reference-entry]')), plus: Boolean(document.querySelector('[data-composer-host] [data-reference-add-entry]')), send: document.querySelector('[data-bar-segment="generate"]')?.closest('span[title]')?.getAttribute('title') ?? '' }))
     check('board:ComposerB3/host.list-detail', host.host === 'inline' && host.ref && host.plus && /重新生成/.test(host.send), JSON.stringify(host))
     await shot(page, 'generation-list', 'list-detail-done', 'E1c-zh-light')
-    await context.close()
   }
   {
-    const { page, context } = await open('agent-panel-v4', 'v4-composer-reference-button')
+    await open('agent-panel-v4', 'v4-composer-reference-button')
     const agent = await page.evaluate(() => { const b = document.querySelector('[data-reference-entry]'); const r = b?.getBoundingClientRect(); return { w: Math.round(r?.width ?? 0), chips: [...document.querySelectorAll('[data-storyboard-mention-chip]')].map((e) => e.getAttribute('aria-label')) } })
     check('board:ComposerB3/host.agent-input-ref-button', agent.w === 28 && agent.chips.join() === '女主肖像,海边小镇', JSON.stringify(agent))
     await shot(page, 'agent-panel-v4', 'v4-composer-reference-button', 'E1b-zh-light')
-    await context.close()
   }
 
   // ── 中 / 英 × 明 / 暗：每个格各查一遍（EVIDENCE=1 时顺手截图）：英文不漏中文、底栏字不被省略号截掉、参考行没有多出的滚动条 ──────────
@@ -574,9 +546,9 @@ try {
     for (const id of ids) {
       for (const [lang, langParam] of [['zh', ''], ['en', '&lang=en']]) {
         for (const scheme of ['light', 'dark']) {
-          const { page, context } = await open(B3, id, `${langParam}&scheme=${scheme}`)
-          const out = path.join(EVIDENCE_DIR, `${short(id)}-${lang}-${scheme}.png`)
+          await open(B3, id, `${langParam}&scheme=${scheme}`)
           if (WITH_EVIDENCE && !(lang === 'zh' && scheme === 'light')) { // 中文浅色已在上面各格里截过
+            const out = path.join(EVIDENCE_DIR, `${short(id)}-${lang}-${scheme}.png`)
             if (/params|menu/.test(id)) await page.screenshot({ path: out, clip: { x: 0, y: 0, width: 900, height: 720 }, animations: 'disabled' })
             else await page.locator(`[data-design-lab-shot="${id}"]`).screenshot({ path: out, animations: 'disabled' })
           }
@@ -613,7 +585,6 @@ try {
             const allowed = (text) => !/[一-鿿]/.test((text ?? '').replace(/开场白|渠道 [AB]/g, ''))
             check(`board:ComposerB3/en.no-cjk.${id}`, !cjk.filter((t) => !allowed(t)).length, JSON.stringify(cjk))
           }
-          await context.close()
         }
       }
     }
@@ -621,8 +592,12 @@ try {
 
   if (pageErrors.length) failures.push(`页面抛错 ${pageErrors.length} 条：${pageErrors.slice(0, 3).join(' | ')}`)
 } finally {
-  await browser.close()
-  vite.kill('SIGTERM')
+  try {
+    await context.close()
+  } finally {
+    vite.kill('SIGTERM')
+    await browser.close()
+  }
 }
 
 console.log(`\n通过 ${passed.length} 条${failures.length ? `，失败 ${failures.length} 条` : ''}`)

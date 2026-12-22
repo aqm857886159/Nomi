@@ -20,6 +20,8 @@ const parameterFieldSchema = z.object({
    */
   min: z.number().finite().optional(),
   max: z.number().finite().optional(),
+  /** 数字字段的「自动」档报文值（档案控件的 `autoValue`，时长 -1 = 交给模型自选）：在 min–max 之外也合法。 */
+  autoValue: z.number().finite().optional(),
   /**
    * 档案声明的默认值（只有档案投影出来的字段才有；目录派生的没有就不写，不猜）。
    * 准入层不读它（缺省值由供应商那一侧兜）；语义翻译读它：同一个比例有好几档像素尺寸时，
@@ -49,7 +51,7 @@ const providerProfileSchema = z.object({
   models: z.array(modelProfileSchema).min(1),
 }).strict();
 
-export const moduleManifestSchema = z.object({
+const moduleManifestSchema = z.object({
   moduleId: z.string().trim().min(1),
   version: z.string().trim().min(1),
   inputKinds: z.array(z.string().trim().min(1)).min(1),
@@ -65,7 +67,6 @@ export const moduleManifestSchema = z.object({
 }).strict();
 
 export type ParameterField = z.infer<typeof parameterFieldSchema>;
-export type ProviderRecoveryCapabilities = z.infer<typeof recoveryCapabilitiesSchema>;
 export type ModelProfile = z.infer<typeof modelProfileSchema>;
 export type ProviderProfile = z.infer<typeof providerProfileSchema>;
 export type ModuleManifest = z.infer<typeof moduleManifestSchema>;

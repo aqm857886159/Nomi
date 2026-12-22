@@ -191,7 +191,7 @@ if hit_block commands 'gates|check:|门岗|命令|pnpm run'; then
 fi
 # 交付 / 合并 / 交工评审
 if hit_block delivery '合并|merge|收据|verify-merged|preflight|开 ?PR|交工|推送'; then
-  echo "【交付 · R11/R22】开任务先 pnpm run delivery:preflight｜合并规矩（只由协调会话做；其他会话开 PR 后把号发给它，不自己合）：CI 绿 + 扫描干净就合，最多 3 个在等收据，任何一个收据红了立刻停、交人定修还是回滚｜细则 docs/engineering/delivery-and-review.md"
+  echo "【交付 · R11/R22】先 pnpm run delivery:preflight｜合并只由协调会话做（开 PR 发号不自合）：CI 绿 + 扫描干净就合，等收据有上限，被取消的 main 运行可由首个全覆盖的绿色后继批验，收据红了立刻停、交人定修或回滚｜docs/engineering/delivery-and-review.md"
   echo ""
 fi
 
@@ -199,6 +199,6 @@ cat <<'EOF'
 【动手前 · 到这三刻必停（详解 CLAUDE.md）】
 ① 动手前按序想清楚(P5)：要做成什么 → 谁做得最好 → 约束和会被连带的另一面 → 方案 → 先做一个样 → 再铺开｜不是我们独有的先找现成的接入(P0)｜碰花钱/长跑/可打断/新界面先写设计卡 design-card
 ② 报完成前：全绿≠完成(P3)。截图要自己亲眼 Read 过、来自用户将跑的那个构建；没闭环别说「做完」(R13)
-③ push 前：先并最新 origin/main；git 钩子自动跑快检，完整门岗以 CI 为准，CI 不绿不合并(R11/R22)
+③ push 前仅冲突或同改文件才并 origin/main。钩子快检，CI 全绿才合(R11/R22)
 贯穿：修根因不修症状(P2)｜加新必删旧(P1)｜同一处第 3 次修 → 先做类根因复盘(RW)
 EOF

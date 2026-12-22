@@ -18,7 +18,7 @@ import type { DirectorStore } from './model/directorStore'
 import { selectedRoots } from './model/sceneObjectGraph'
 
 // 处理器返回 false = 这次不接管（事件继续给后面注册的分发器 / 浏览器默认）
-export type HotkeyHandler = () => boolean | void
+type HotkeyHandler = () => boolean | void
 export type HotkeyHandlers = Partial<Record<DirectorHotkeyId, HotkeyHandler>>
 
 /** 焦点落在「会吃键盘」的控件上（文本 / 数字输入、下拉、可编辑区）；单选 / 复选 / 滑条 / 按钮不算——点过分段控件后按 Esc / 快捷键照样归编辑器 */

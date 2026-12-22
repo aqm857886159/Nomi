@@ -38,12 +38,12 @@ import { isMcpHttpLiveAt } from './mcpHttpEndpoint'
 import { MCP_CLIENT_REGISTRY, isBuiltinMcpClient, type BuiltinMcpClient } from '../shared/mcpClientRegistry'
 
 /** 迁移前那份原文的备份后缀：只存第一次（排他创建），installMcp 的 .nomi-backup 永远不碰它。 */
-export const PRE_MIGRATION_BACKUP_SUFFIX = '.nomi-backup-premigrate'
+const PRE_MIGRATION_BACKUP_SUFFIX = '.nomi-backup-premigrate'
 const PRE_MIGRATION_BACKUP = { suffix: PRE_MIGRATION_BACKUP_SUFFIX, overwrite: false } as const
 
 /** WorkBuddy 保持 stdio，Codex 的授权设置也依赖启动器配置。 */
 const STAYS_STDIO: ReadonlySet<BuiltinMcpClient> = new Set(['workbuddy', 'codex'])
-export type McpMigrationFailure =
+type McpMigrationFailure =
   | 'not-migratable'
   | 'client-not-installed'
   | 'isolated-instance'

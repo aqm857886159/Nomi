@@ -13,7 +13,7 @@ export const CLIP_HANDLE_MAX_HIT_PX = 16
 /** 手柄最多占片段屏幕宽度的这一比例（两侧加起来不超过 68%，中间一定留得出可拖的片段身体）。 */
 const CLIP_HANDLE_MAX_SHARE = 0.34
 /** 播放头抓取带的屏幕宽度；窄于手柄的 8px 之外会盖到片段头，宽于它抓不准。 */
-export const CLIP_PLAYHEAD_HIT_PX = 8
+const CLIP_PLAYHEAD_HIT_PX = 8
 
 function safeZoom(canvasZoom: number): number {
   return Number.isFinite(canvasZoom) && canvasZoom > 0 ? Math.max(0.1, canvasZoom) : 1
@@ -88,9 +88,9 @@ export function resolveClipGestureAdmission(input: {
 /** 片段能被点中 / 抓起的屏幕宽度下限：窄于它的片段两侧各补一条看不见的命中垫。 */
 export const CLIP_MIN_CLICK_PX = 24
 /** 拖到轴边缘多少屏幕像素以内开始自动滚动。 */
-export const EDGE_SCROLL_ZONE_PX = 28
+const EDGE_SCROLL_ZONE_PX = 28
 /** 贴着边缘时每帧滚动的屏幕像素上限（越靠外越快）。 */
-export const EDGE_SCROLL_MAX_STEP_PX = 4
+const EDGE_SCROLL_MAX_STEP_PX = 4
 
 /** 窄片段每侧要补的命中垫宽度（设计像素）；片段本身够宽就是 0。 */
 export function clipHitPadWidth(input: { clipWidth: number; canvasZoom: number }): number {

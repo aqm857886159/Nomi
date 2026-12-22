@@ -13,6 +13,25 @@ export const EXPORT_JOB_STATUSES = [
 
 export type ExportJobStatus = (typeof EXPORT_JOB_STATUSES)[number]
 
+export type DecodedVideoFacts = {
+  width: number
+  height: number
+  durationSeconds: number
+  audio: 'none' | 'present' | 'silent'
+  black: 'none' | 'some' | 'mostly'
+}
+
+export type ExportSelfCheck =
+  | { contentDecoded: false }
+  | ({ contentDecoded: true; audioExpected: boolean } & DecodedVideoFacts)
+
+export type DesktopMp4ExportResult = {
+  absolutePath: string
+  relativePath: string
+  size: number
+  selfCheck: ExportSelfCheck
+}
+
 export function isExportJobTerminalStatus(status: ExportJobStatus): boolean {
   return status === 'succeeded' || status === 'failed' || status === 'cancelled'
 }

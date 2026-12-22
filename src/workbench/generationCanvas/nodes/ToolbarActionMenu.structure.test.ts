@@ -38,7 +38,6 @@ const FORBIDDEN: ReadonlyArray<[RegExp, string]> = [
 describe('节点浮条的下拉只有一个 owner', () => {
   it('普查对象非空（防止过滤条件失效后变成空转的绿）', () => {
     expect(toolbarFiles).toContain('src/workbench/generationCanvas/quickActions/ImageQuickActionsToolbar.tsx')
-    expect(toolbarFiles).toContain('src/workbench/generationCanvas/nodes/GridSplitPicker.tsx')
     expect(toolbarFiles).toContain(OWNER)
   })
 
