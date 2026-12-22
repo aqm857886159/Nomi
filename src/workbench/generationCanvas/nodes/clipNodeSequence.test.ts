@@ -118,6 +118,12 @@ describe('insertClipNodeSourceAt', () => {
     expect(starts(insertClipNodeSourceAt(gap, src('n', 1), 130))).toEqual(['clip-a:0', 'clip-b:60', 'clip-n:130', 'clip-x:160'])
   })
 
+  // 松手时吸在接缝上，可素材要先复制、读时长；这期间别的片段挪过，同一帧就落进片段里了
+  it('lands on the nearer edge when the frame is now inside a clip, never dropping the material', () => {
+    expect(starts(insertClipNodeSourceAt(base, src('n', 1), 70))).toEqual(['clip-a:0', 'clip-n:60', 'clip-b:90'])
+    expect(starts(insertClipNodeSourceAt(base, src('n', 1), 110))).toEqual(['clip-a:0', 'clip-b:60', 'clip-n:120'])
+  })
+
   it('lets the same material be dropped twice with distinct instance ids', () => {
     const twice = insertClipNodeSourceAt(insertClipNodeSourceAt(base, src('n', 1), 200), src('n', 1), 300)
     expect(twice.clips.map((c) => c.id)).toEqual(['a', 'b', 'n', 'n~2'])

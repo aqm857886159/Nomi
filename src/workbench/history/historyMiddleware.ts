@@ -82,8 +82,8 @@ export function createTimelineHistory() {
   const releaseFrames = history.release
   return Object.assign(history, {
     release() { gesture = undefined; releaseFrames() },
-    /** 正在拖：按下之前的时间轴，每次移动都从它重算。null = 拖到一半别处改过时间轴，这次手势作废。undefined = 没在拖。 */
-    gestureBase() { return gesture && (isLive() ? gesture.base : null) },
+    /** 正在拖：按下之前的时间轴，每次移动都从它重算。null = 拖到一半别处改过时间轴，这次手势作废。undefined = 没在拖（或在拖的不是这一次）。 */
+    gestureBase(token = gesture?.token) { return gesture && gesture.token === token ? (isLive() ? gesture.base : null) : undefined },
     /** 拖动当中画布换了产物或删了节点：按下之前的那一份也跟着改，接着拖不会把它盖回去。 */
     rebaseGesture(change: (base: KernelTimeline) => KernelTimeline) { if (gesture && isLive()) gesture.base = change(gesture.base) },
     capture(base: KernelTimeline) {

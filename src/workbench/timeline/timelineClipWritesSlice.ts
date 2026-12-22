@@ -23,8 +23,9 @@ export const createTimelineClipWritesSlice: StateCreator<ClipWritesHostState, [[
   setTimelineClipAudio: (clipIds, audio) =>
     set((state) => commitTimelineEdit(state, clipIds.map((clipId) => ({ kind: 'clip-audio', clipId, audio })), { whileDragging: true }) ?? state),
   commitTimelineGesture: (token) => set((state) => {
-    const base = state.timelineHistory.gestureBase()
-    if (!base || !sameTimelineContent(base, state.timeline)) return { persistRevision: state.persistRevision + 1 }
+    const base = state.timelineHistory.gestureBase(token)
+    if (!base) return state // 这次拖动已经作废：打断它的那次改动自己记过了
+    if (!sameTimelineContent(base, state.timeline)) return { persistRevision: state.persistRevision + 1 }
     state.timelineHistory.cancelGesture(token)
     return state
   }),

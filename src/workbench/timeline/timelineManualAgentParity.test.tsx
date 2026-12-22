@@ -275,6 +275,7 @@ describe('一步撤销', () => {
     expect(live().textClips[0]).toMatchObject({ startFrame: 0, endFrame: 60 })
     const aligned = timelineContentOf(live())
     store().undoTimeline()
+    expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
     expect(timelineContentOf(agent(base, [{ kind: 'text', action: 'time', clipId: 't1', startFrame: 0, endFrame: 120 }]))).toEqual(aligned)
     open(base)
     act(() => store().retimeTimelineTextClip('t1', 0, 120))

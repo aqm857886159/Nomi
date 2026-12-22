@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { findAppendFrame } from '../timelineMath'
 import type { TimelineClip } from '../timelineTypes'
+import { insertionFrame } from './timelineGeometry'
 import { editTimeline, type TimelineOperation } from './timelineKernel'
 import { loadTimeline, type KernelTimeline } from './timelineSavedForm'
 
@@ -69,6 +70,14 @@ describe('place：位置被占时的另外两种放法', () => {
   it('push：后面的只往后推到刚好放得下，彼此间隔不变', () => {
     expect(spans(place(state, 100, { whenOccupied: 'push' }).timeline)).toEqual([['a', 0, 100], ['n', 100, 220], ['b', 220, 320], ['c', 380, 420]])
     expect(spans(place(state, 200, { whenOccupied: 'push' }).timeline)).toEqual([['a', 0, 100], ['b', 100, 200], ['n', 200, 320], ['c', 320, 360]])
+  })
+})
+
+describe('insertionFrame（插在哪一帧）', () => {
+  it('落在片段上插到近的那条边，落在空白就是那一帧', () => {
+    const clips = [{ startFrame: 0, endFrame: 100 }, { startFrame: 100, endFrame: 200 }]
+    expect([20, 80, 130, 190, 450].map((frame) => insertionFrame(clips, frame))).toEqual([0, 100, 100, 200, 450])
+    expect(insertionFrame([], -5)).toBe(0)
   })
 })
 

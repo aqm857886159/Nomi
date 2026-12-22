@@ -695,6 +695,8 @@ test('时间轴的戳只有内核能盖：内核目录以外把别的东西断�
     'export const a = payload as { timeline: KernelTimeline };',
     'export function isTimeline(value: unknown): value is KernelTimeline { return true }',
     'import type { KernelTimeline as Raw } from "./kernel/timelineSavedForm"; export type A = Raw;',
+    'import type * as S from "./kernel/timelineSavedForm"; export const a = { ...timeline } as S.KernelTimeline;',
+    'export const a = { ...timeline } as import("./kernel/timelineSavedForm").KernelTimeline;',
   ]
   for (const code of blocked) {
     for (const file of ['src/workbench/timeline/stampProbe.ts', 'src/workbench/timeline/stampProbe.test.ts', 'src/workbench/preview/stampProbe.ts']) {
@@ -705,6 +707,7 @@ test('时间轴的戳只有内核能盖：内核目录以外把别的东西断�
     'import type { KernelTimeline } from "./kernel/timelineSavedForm"; export const a = (timeline: KernelTimeline): KernelTimeline => timeline;',
     'export const a = list.map((timeline: KernelTimeline) => timeline.fps) as number[];',
     'export const a = timeline as TimelineState;',
+    'import type * as S from "./kernel/timelineSavedForm"; export const a = (timeline: S.KernelTimeline): S.KernelTimeline => timeline;',
   ]
   for (const code of allowed) assert.equal(await hits(code, 'src/workbench/timeline/stampProbe.ts'), 0, `误伤：${code}`)
   assert.equal(await hits(blocked[0], 'src/workbench/timeline/kernel/stampProbe.ts'), 0, '内核自己要能盖戳')

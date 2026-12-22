@@ -129,6 +129,15 @@ describe('P5 E1 adoption bridge', () => {
     expect(() => buildAdoptedTimeline(withVideo(clip('existing', 0)), [placement('new', 12)])).toThrow(/重叠/)
   })
 
+  it('说的是真正被拒的那一个：片段说片段，字幕说字幕，不怪到不相干的片段上', () => {
+    const caption = { id: 't1', text: '第一句', style: 'caption' as const, startFrame: 0, endFrame: 24 }
+    const base = buildAdoptedTimeline(createDefaultTimeline(), [], { textClips: [caption] })
+    expect(() => buildAdoptedTimeline(base, [], { textClips: [caption] })).toThrow('Text clip id already exists: t1')
+    expect(() => buildAdoptedTimeline(base, [placement('a', 0)], { textClips: [caption] })).toThrow('Text clip id already exists: t1')
+    expect(() => buildAdoptedTimeline(base, [placement('a', 0), placement('a', 24)])).toThrow('采纳会产生重复 clip id：a')
+    expect(() => buildAdoptedTimeline(base, [placement('a', 0), { ...placement('b', 24), startFrame: -1 }])).toThrow('Frame must be a non-negative safe integer')
+  })
+
   it('replays a landed single artifact at the identical append slot', async () => {
     let live: KernelTimeline = createDefaultTimeline()
     const node = {

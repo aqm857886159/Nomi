@@ -26,11 +26,15 @@ type AdoptionExtras = {
   transitions?: readonly TimelineTransition[]
 }
 
-function refusalText({ code }: TimelineDiagnostic, { clip }: AdoptionPlacement): string {
+/** 每个落点是一步操作，字幕和转场合成最后一步：对得上号的落点才说是它，对不上就照内核的原话说。 */
+function refusalText({ code, message, operationIndex }: TimelineDiagnostic, placements: ReadonlyArray<AdoptionPlacement>): string {
+  const clip = operationIndex === undefined ? undefined : placements[operationIndex]?.clip
+  if (!clip) return message
   if (code === 'track_not_found') return i18n.t('generationCommon.adoption.missingTrack', { track: clip.type })
   if (code === 'clip_id_duplicate') return i18n.t('generationCommon.adoption.duplicateClipId', { id: clip.id })
   if (code === 'place_occupied') return i18n.t('generationCommon.adoption.overlap', { track: clip.type })
-  return i18n.t('generationCommon.adoption.invalidDuration', { id: clip.id, start: clip.startFrame, end: clip.endFrame })
+  if (code === 'end_frame_invalid') return i18n.t('generationCommon.adoption.invalidDuration', { id: clip.id, start: clip.startFrame, end: clip.endFrame })
+  return message
 }
 
 /**
@@ -48,8 +52,7 @@ export function buildAdoptedTimeline(
     ...placements.map((placement) => ({ kind: 'place' as const, clips: [placement], whenOccupied: 'refuse' as const })),
     { kind: 'place', clips: [], textClips: textClips.filter((clip) => !clip.sourceNodeId || !present.has(clip.sourceNodeId)), transitions },
   ])
-  const [refusal] = result.diagnostics
-  if (!result.ok) throw new Error(refusalText(refusal, placements[Math.min(refusal.operationIndex ?? 0, placements.length - 1)]))
+  if (!result.ok) throw new Error(refusalText(result.diagnostics[0], placements))
   return result.timeline
 }
 

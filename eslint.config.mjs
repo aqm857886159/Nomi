@@ -273,8 +273,7 @@ const nodeLockRemovedSelectors = [
 // 类型断言是绕开它的唯一写法，所以内核目录以外不许把别的东西说成 KernelTimeline（测试也一样：用 loadTimeline 造）。
 const timelineStampPlugin = { rules: { 'no-restricted-syntax': builtinRules.get('no-restricted-syntax') } }
 const timelineStampSelectors = [
-  ':matches(TSAsExpression, TSTypeAssertion, TSTypePredicate) > TSTypeReference.typeAnnotation[typeName.name="KernelTimeline"]',
-  ':matches(TSAsExpression, TSTypeAssertion, TSTypePredicate) > .typeAnnotation TSTypeReference[typeName.name="KernelTimeline"]',
+  ':matches(TSAsExpression, TSTypeAssertion, TSTypePredicate) > .typeAnnotation Identifier[name="KernelTimeline"]',
   'ImportSpecifier[imported.name="KernelTimeline"][local.name!="KernelTimeline"]',
 ].map((selector) => ({ selector, message: '时间轴只能由 src/workbench/timeline/kernel/ 造出来或改：改内容走 editTimeline / commitTimelineEdit，读存盘走 loadTimeline，不要用类型断言说「这就是时间轴」。' }))
 // 生成底栏「窄了谁先让」只有一个量的人：InlineParameterBar（方向检查 docs/engineering/direction-checks/2026-11-17-bar-yield.md）。

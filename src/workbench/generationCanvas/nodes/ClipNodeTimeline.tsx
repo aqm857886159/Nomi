@@ -10,6 +10,7 @@ import { canvasDragExceededThreshold } from '../components/canvasPointerGestureM
 import { usePointerSession } from '../../timeline/timelineGesture'
 import { acceptsClipDropTypes, readClipDropPayload, type ClipDropPayload } from './clipNodeDrop'
 import { startEdgeAutoScroll } from './clipNodeEdgeScroll'
+import { insertionFrame } from '../../timeline/kernel/timelineGeometry'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 import {
   resolveClipNodeFilmstripStyle,
@@ -24,7 +25,7 @@ import {
   type ClipNodeResizeTarget,
 } from './clipNodeDragModel'
 import { formatClipNodeDuration } from './clipNodeVisual'
-import { clientXToDesignPx, clipHandleHitWidth, clipHitPadWidth, clipLabelInset, playheadHitWidth, resolveClipNodeDropFrame } from './clipNodeGestureModel'
+import { clientXToDesignPx, clipHandleHitWidth, clipHitPadWidth, clipLabelInset, playheadHitWidth } from './clipNodeGestureModel'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
 
 type ClipNodeTimelineProps = {
@@ -438,14 +439,14 @@ export default function ClipNodeTimeline({
 
   const startSession = usePointerSession()
   const getScroller = React.useCallback(() => axisRef.current, [])
-  // 素材拖进来时的插入指示：画在哪一帧，松手就插在哪一帧（同一个 resolveClipNodeDropFrame）。
+  // 素材拖进来时的插入指示：画在哪一帧，松手就插在哪一帧（同一个 insertionFrame）。
   const [dropFrame, setDropFrame] = React.useState<number | null>(null)
 
   const dropFrameAtClientX = (clientX: number): number => {
     const content = axisRef.current?.firstElementChild
     if (!(content instanceof HTMLElement)) return 0
     const localPixel = clientXToDesignPx(clientX, content.getBoundingClientRect().left, canvasZoom)
-    return resolveClipNodeDropFrame(clips, viewport.pixelToFrame(localPixel))
+    return insertionFrame(clips, viewport.pixelToFrame(localPixel))
   }
 
   const handleDragOver = (event: React.DragEvent<HTMLDivElement>): void => {

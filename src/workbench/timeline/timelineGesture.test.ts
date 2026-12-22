@@ -209,6 +209,36 @@ describe('reverting an interrupted workbench timeline edit', () => {
     expect(timeline.tracks[0].clips[0].startFrame).toBe(90)
   })
 
+  it('松手时已经没有进行中的手势：不多记一次「有改动」', () => {
+    useWorkbenchStore.setState({ timeline: withClipA(), timelineHistory: createTimelineHistory() })
+    const store = useWorkbenchStore.getState()
+    const revision = () => useWorkbenchStore.getState().persistRevision
+    const interrupted = store.captureTimelineUndo()
+    store.dragTimelineClipTo('a', 90)
+    store.cancelTimelineGesture(interrupted)
+    const afterCancel = revision()
+    store.commitTimelineGesture(interrupted)
+    expect(revision()).toBe(afterCancel)
+
+    // 拖到一半别处改了时间轴：那次改动已经连同拖动的结果记过一次
+    const overtaken = store.captureTimelineUndo()
+    store.dragTimelineClipTo('a', 90)
+    store.addTimelineTextClip('caption', 0)
+    expect(revision()).toBe(afterCancel + 1)
+    store.commitTimelineGesture(overtaken)
+    store.timelineHistory.finishGesture(overtaken)
+    expect(revision()).toBe(afterCancel + 1)
+
+    // 正常拖动照旧记一次；拿着上一次的凭据松手，不算这一次松手
+    const live = store.captureTimelineUndo()
+    store.dragTimelineClipTo('a', 200)
+    store.commitTimelineGesture(overtaken)
+    expect(revision()).toBe(afterCancel + 1)
+    store.commitTimelineGesture(live)
+    store.timelineHistory.finishGesture(live)
+    expect(revision()).toBe(afterCancel + 2)
+  })
+
   // 拖着一段的时候，画布上另一段的节点被删了：接着拖不会把它盖回来
   it('a canvas change that lands mid-drag survives the rest of the drag', () => {
     const timeline = loadTimeline({ tracks: [{ id: 'imageTrack', type: 'image', clips: [clip('a', 0), clip('b', 100)] }] }).timeline

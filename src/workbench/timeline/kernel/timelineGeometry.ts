@@ -47,6 +47,17 @@ export type TimelinePlacementClip = Readonly<{
   endFrame: number
 }>
 
+/**
+ * 把一段插进来时插在哪一帧：落在某个片段上 = 离落点近的那条边（插在它前面或后面）；落在空白 = 落点所在帧。
+ * 插入指示画在这一帧，内核也按它插：预览和落点是同一个函数，不会各算一份。
+ */
+export function insertionFrame(clips: readonly TimelinePlacementClip[], dropFrame: number): number {
+  const frame = Math.max(0, Math.round(dropFrame))
+  const over = clips.find((clip) => frame > clip.startFrame && frame < clip.endFrame)
+  if (!over) return frame
+  return frame - over.startFrame <= over.endFrame - frame ? over.startFrame : over.endFrame
+}
+
 /** Return the closest start that keeps a clip inside a non-overlapping gap. */
 export function nearestLegalStart(
   others: readonly TimelinePlacementClip[],

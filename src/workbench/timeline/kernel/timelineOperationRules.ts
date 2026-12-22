@@ -5,7 +5,7 @@ import { resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
-import { nearestLegalStart, withClipStartFrame } from './timelineGeometry'
+import { insertionFrame, nearestLegalStart, withClipStartFrame } from './timelineGeometry'
 import { isFrame, isInteger, type TimelineDiagnostic } from './timelineInspect'
 
 // 每个操作怎么改时间轴，只在这一个文件里。界面、Agent、画布剪辑节点、采纳和对账都递操作进来，不自己算。
@@ -19,7 +19,7 @@ type HostOperations = {
   /** 多选一起拖：几段的相对位置不变，碰到没选中的片段就停。 */
   shift: { clipIds: readonly string[]; deltaFrame: number }
   'mute-track': { trackId: string; muted: boolean }
-  /** 放上时间轴。位置被占时：滑到最近的空位（默认）、拒绝，或把后面的往后推到刚好放得下。 */
+  /** 放上时间轴。位置被占时：滑到最近的空位（默认）、拒绝，或插进来（落在片段里就插在近的那条边），把后面的往后推到刚好放得下。 */
   place: { clips: readonly TimelinePlacement[]; textClips?: readonly TimelineTextClip[]; transitions?: readonly TimelineTransition[]; whenOccupied?: 'slide' | 'refuse' | 'push' }
   'set-source': { clipId: string; clip: TimelineClip }
 }
@@ -112,7 +112,7 @@ function dropBrokenSeams(before: TimelineState, after: TimelineState): TimelineS
  *    次序变了：补上它原来空出的位置，后面的整体后推。只补、只推它自己那段长度，别处已有的空位一帧不动。
  *  - 从别的轨过来的：这条轨上没有它空出的位置，只推不补。
  */
-export function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, startFrame: number): TimelineClip[] {
+function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, startFrame: number): TimelineClip[] {
   const duration = clip.endFrame - clip.startFrame
   const others = clips.filter((item) => item.id !== clip.id)
   const fromThisTrack = others.length < clips.length
@@ -392,8 +392,8 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
   place(timeline, { clips, textClips = [], transitions = [], whenOccupied = 'slide' }) {
     let next = timeline
-    for (const { clip, startFrame, trackId } of clips) {
-      requireFrame(startFrame, 'operation.clips')
+    for (const { clip, startFrame: wanted, trackId } of clips) {
+      requireFrame(wanted, 'operation.clips')
       const track = trackId === undefined
         ? trackForClipType(next, clip.type) ?? refuse('track_not_found', 'operation.clips', `No track takes ${clip.type} clips`)
         : requireTrack(next, trackId, 'operation.clips')
@@ -401,6 +401,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       if (allClipIds(next).has(clip.id)) refuse('clip_id_duplicate', 'operation.clips', `Duplicate clip id: ${clip.id}`)
       const duration = clip.endFrame - clip.startFrame
       if (duration < 1) refuse('end_frame_invalid', 'operation.clips', `Clip ${clip.id} has no visible frames`)
+      const startFrame = whenOccupied === 'push' ? insertionFrame(track.clips, wanted) : wanted
       const later = track.clips.filter((item) => item.startFrame >= startFrame)
       const push = whenOccupied === 'push' ? later.reduce((most, item) => Math.max(most, startFrame + duration - item.startFrame), 0) : 0
       const others = track.clips.map((item) => shiftClip(item, later.includes(item) ? push : 0))
