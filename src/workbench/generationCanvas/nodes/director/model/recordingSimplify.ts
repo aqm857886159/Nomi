@@ -20,7 +20,7 @@ export type CameraMotionSample = {
 }
 
 // 录制时的采样闸：位移 ≥2cm 或 yaw/pitch ≥0.5° 或 距上一样本 ≥1 帧
-export const SAMPLE_THRESHOLDS = { distance: 0.02, angleDeg: 0.5 } as const
+const SAMPLE_THRESHOLDS = { distance: 0.02, angleDeg: 0.5 } as const
 
 export function shouldRecordSample(previous: CameraMotionSample | undefined, next: CameraMotionSample, frameSeconds: number): boolean {
   if (!previous) return true
@@ -38,7 +38,7 @@ export function isRecordingTooShort(samples: CameraMotionSample[], cumulativeDis
 }
 
 // 简化阈值：转向 >6° / 俯仰 >4° / 位移 >0.6m 且距上一关键帧 ≥0.25s；或每 0.5s 强制留一帧；首尾必留
-export const SIMPLIFY_THRESHOLDS = { yawDeg: 6, pitchDeg: 4, distance: 0.6, minInterval: 0.25, maxInterval: 0.5 } as const
+const SIMPLIFY_THRESHOLDS = { yawDeg: 6, pitchDeg: 4, distance: 0.6, minInterval: 0.25, maxInterval: 0.5 } as const
 
 function toWaypoint(sample: CameraMotionSample, id: string, clipId: string): Waypoint {
   return {

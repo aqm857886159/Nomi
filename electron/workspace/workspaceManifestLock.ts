@@ -1,20 +1,12 @@
 import fs from "node:fs";
 
-import {
-  createDirectoryLeaseLock,
-  DIRECTORY_LEASE_SCHEMA_VERSION,
-  type DirectoryLease,
-  type DirectoryLeaseOptions,
-  type DirectoryLeaseOwner,
-} from "../shared/fileLeaseLock";
+import { createDirectoryLeaseLock, type DirectoryLease, type DirectoryLeaseOptions } from "../shared/fileLeaseLock";
 import { WORKSPACE_MANIFEST_BUSY_ERROR_NAME } from "../shared/contracts/workspaceBusy";
 import { workspaceNomiDir } from "./workspacePaths";
 
-export const WORKSPACE_MANIFEST_LOCK_SCHEMA_VERSION = DIRECTORY_LEASE_SCHEMA_VERSION;
 const DEFAULT_RETRY_DELAY_MS = 10;
 const DEFAULT_WAIT_TIMEOUT_MS = 5_000;
 
-export type WorkspaceManifestLockOwner = DirectoryLeaseOwner;
 export type WorkspaceManifestLockLease = DirectoryLease & { canonicalRootPath: string };
 export type WorkspaceManifestLockOptions = DirectoryLeaseOptions & {
   retryDelayMs?: number;
@@ -32,7 +24,7 @@ export class WorkspaceManifestLockBusyError extends Error {
   }
 }
 
-export class WorkspaceManifestLockPublishError extends Error {
+class WorkspaceManifestLockPublishError extends Error {
   readonly code = "workspace_manifest_publish_failed";
 
   constructor(cause: unknown) {
@@ -46,7 +38,7 @@ export class WorkspaceManifestLockPublishError extends Error {
  * 取锁时项目根已经不在（被删 / 被挪走）。不可重试：等多久根也不会自己回来，而重试时建目录会凭空造出一个
  * 没清单、没登记的孤儿根（V-plibrary N1）。取锁只在「根已在」的前提下建 .nomi，结构上不再创建项目根。
  */
-export class WorkspaceRootMissingError extends Error {
+class WorkspaceRootMissingError extends Error {
   readonly code = "workspace_root_missing";
 
   constructor(rootPath: string, options?: { cause?: unknown }) {

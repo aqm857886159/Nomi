@@ -4,6 +4,7 @@ import type { GenerationOperation, GenerationOperationDraftShot, GenerationOpera
 import type { ExecutionContractV1 } from "../capabilityCore/executionContract";
 import { generationShotEnvelopeOf } from "../shared/generationShotEnvelope";
 import type { ProductionRunService } from "./productionRunService";
+import { resolveGenerationPatchTarget } from "./productionGenerationPlanEdits";
 import { spendAuthorizationGates } from "../shared/productionSpendAuthority";
 import { draftCardHidden, generationPresentationOutcome, handOverMayHaveReachedProvider } from "../shared/productionGenerationPresentation";
 
@@ -138,25 +139,15 @@ export function createProductionGenerationOperationStore(
       const current = read(projectId, operationId);
       const targetRun = owner.readFull(projectId, operationId);
       assertTarget(targetRun, target);
-      // 改一镜：幂等键跟着**那一镜**的候选 revision 走（reducer 只给那一镜 +1，顶层候选不动——
-      // 沿用顶层 revision 会让第二次改同一镜撞上第一次的键、被当成重放吃掉）。
-      const targetShot = shotId ? current.shots?.find((shot) => shot.shotId === shotId) : undefined;
-      if (shotId && !targetShot) throw new Error(`Generation shot not found: ${shotId}`);
-      // 改顶层：键必须带 planVersion。
-      //
-      // 为什么（花钱轴上的静默故障）：`generation.present`（用户在卡上改勾选）会把**顶层候选**
-      // 重写成「第一个被勾上的那一镜」（`productionGenerationPlanEdits.ts:233`），于是顶层候选的
-      // revision 会随勾选**往回跳**。只拿 revision 当键，「改一版 → 改勾选 → 再改一版」就会撞上
-      // 之前用过的键，被命令存储当成重放吃掉——用户按了、界面没反应、报价卡还印着旧参数。
-      // planVersion 每次 present 必 +1，所以带上它之后，一个纯粹的勾选动作再也改不动任何键的身份。
-      // 逐镜那条不受影响（present 不动各镜自己的 revision），保持原样即可。
+      // 改勾选会切换顶层候选。幂等键跟着目标镜自己的 revision 走，旧平铺 Run 保留 planVersion。
+      const { shot } = resolveGenerationPatchTarget(current, shotId);
       const result = await owner.command(projectId, operationId, {
-        commandId: targetShot
-          ? `generation.patch:${operationId}:${shotId}:${targetShot.candidate.revision}`
+        commandId: shot
+          ? `generation.patch:${operationId}:${shot.shotId}:${shot.candidate.revision}`
           : `generation.patch:${operationId}:v${targetRun.planVersion}:${current.candidate.revision}`,
         expectedRevision: targetRun.revision,
         type: "generation.patch",
-        payload: { patch, ...(shotId ? { shotId } : {}), ...(shotId && envelope ? { envelope } : {}) },
+        payload: { patch, ...(shot ? { shotId: shot.shotId } : {}), ...(shot && envelope ? { envelope } : {}) },
         issuedAt: now,
       });
       const operation = operationFromRun(result.run);
@@ -295,4 +286,3 @@ export function createProductionGenerationOperationStore(
   };
 }
 
-export type ProductionGenerationOperationStore = ReturnType<typeof createProductionGenerationOperationStore>;

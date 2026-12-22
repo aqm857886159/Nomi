@@ -3,7 +3,7 @@ import { generationIdentity, GENERATION_REASONS, isDomainWireCode, projectDomain
 import { isTelemetryEnvelope, type TelemetryEnvelope } from './telemetryEvents'
 
 /** 0.24 onboarding ABI still used by the APIMart verification flow. */
-export function upgradeOnboardingProps(value: Record<string, unknown>): Record<string, unknown> {
+function upgradeOnboardingProps(value: Record<string, unknown>): Record<string, unknown> {
   const { failReason, ...base } = value
   if (base.step !== 'verify_failed' || !('failReason' in value) || 'class' in base || 'code' in base) return value
   switch (failReason) {

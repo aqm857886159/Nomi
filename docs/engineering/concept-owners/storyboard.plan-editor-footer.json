@@ -1,0 +1,27 @@
+{
+  "name": "分镜方案页脚批量结果与排除说明",
+  "subject": "storyboard.plan-editor-footer",
+  "lifecycle": "projection",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx",
+    "symbol": "StoryboardPlanEditorFooter"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx",
+      "symbol": "StoryboardPlanEditorFooter"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/creation/storyboard/StoryboardPlanEditor.counts.test.tsx",
+  "allowed_consumers": [
+    "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+    "src/devlab/designLab/storyboardBatch/storyboardBatchLabKit.tsx"
+  ],
+  "since": "2026-12-21",
+  "notes": "分镜页脚由唯一组件 StoryboardPlanEditorFooter 渲染：批量计数走 BatchCounts，左侧排除说明仅在 progress 非空且无警告时渲染，不输出空 span。合同 docs/fixes/2026-12-21-storyboard-footer-exclusions.root-cause.json。"
+}

@@ -360,17 +360,25 @@ describe("the person has an Agent submit a new card on a directory an older rele
   it.each(CASES)("$name: refused first with nothing written, the old model keeps sending, and the replace exit rebuilds only that model", async (scenario) => {
     const directory = await openDirectory({ name: scenario.name, directory: scenario.directory, expectedFile: "" });
     const { MCP_TOOL_RESOLVER, validateToolArguments, dispatch, relayDeclaration } = await loadToolSurface();
+    const first = directory.catalog.readCatalog();
+    const vendor = first.vendors.find((row) => String(row.baseUrlHint).includes("127.0.0.1"))!;
+    const model = scenario.pick(first.models.filter((row) => row.vendorKey === vendor.key))!;
+    const requestRendererDecision = vi.fn(async (op: string, payload: unknown) => {
+      expect(op).toBe("provider.remove.confirm");
+      expect(payload).toMatchObject({ target: "models", vendorKey: vendor.key, modelKeys: [model.modelKey] });
+      return { confirmed: true };
+    });
     const mcp = async (name: string, args: Json): Promise<Reply> => {
       const tool = MCP_TOOL_RESOLVER.resolve(name)!;
       expect(tool, `${name} is on the tool surface`).toBeDefined();
       const invalid = validateToolArguments(tool.name, tool.inputSchema, args);
       if (invalid) throw invalid;
       const method = typeof (tool as { resolveMethod?: unknown }).resolveMethod === "function" ? (tool as unknown as { resolveMethod: (a: Json) => string }).resolveMethod(args) : tool.method;
-      return await dispatch(method, tool.build(args) as never, { origin: { host: "codex" } } as never) as Reply;
+      return await dispatch(method, tool.build(args) as never, {
+        origin: { host: "codex" },
+        requestRendererDecision,
+      } as never) as Reply;
     };
-    const first = directory.catalog.readCatalog();
-    const vendor = first.vendors.find((row) => String(row.baseUrlHint).includes("127.0.0.1"))!;
-    const model = scenario.pick(first.models.filter((row) => row.vendorKey === vendor.key))!;
     const savedCardFile = path.join(directory.settings, "card.json");
     const savedCard = fs.existsSync(savedCardFile) ? JSON.parse(fs.readFileSync(savedCardFile, "utf8")) as Json : null;
     const card = scenario.card(relayDeclaration as never, directory.origin, String(vendor.baseUrlHint), savedCard, model.modelKey);
@@ -400,6 +408,7 @@ describe("the person has an Agent submit a new card on a directory an older rele
     // The exit that needs the person's confirmation: remove only that model, submit the same card again.
     const replace = refused.exits.find((exit) => exit.id === "replace_model")!;
     expect(replace.needsUserConfirmation).toBe(true);
+    expect(requestRendererDecision).not.toHaveBeenCalled();
     let fingerprint = "";
     let last: Reply | undefined;
     for (const step of replace.steps) {
@@ -410,6 +419,7 @@ describe("the person has an Agent submit a new card on a directory an older rele
       expect(last, `${step.tool}: ${JSON.stringify(last).slice(0, 300)}`).not.toMatchObject({ ok: false });
       if (step.tool === "nomi_read") fingerprint = last.fingerprint;
     }
+    expect(requestRendererDecision).toHaveBeenCalledTimes(1);
     expect(last?.state.hasApiKey, "the saved key is still there").toBe(true);
     expect(others(), "no other model, route or key changed, and the connection is still bound to the same address").toEqual(othersBefore);
 

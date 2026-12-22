@@ -49,6 +49,8 @@ describe('structured domain failures', () => {
     expect(projectDomainProblem('tikhub', 'auth')).toEqual({ class: 'account', code: 'tikhub.auth' })
     expect(projectDomainProblem('capture', 'network')).toEqual({ class: 'network', code: 'capture.network' })
     expect(projectDomainProblem('trash', 'unknown')).toEqual({ class: 'unknown', code: 'trash.unknown' })
+    expect(projectDomainProblem('providerRemoval', 'cancelled')).toEqual({ class: 'user', code: 'providerRemoval.cancelled' })
+    expect(projectDomainProblem('transcript', 'cancelled')).toEqual({ class: 'user', code: 'transcript.cancelled' })
   })
 
   it('maps request, task and local operation codes to their registered class', () => {

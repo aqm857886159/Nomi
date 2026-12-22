@@ -17,14 +17,14 @@ export type { QuarantineWriteFailure, QuarantineWriteOutcome };
  *     有同哈希但内容不完整 / 不一致的文件 → 原子替换掉；
  *   · 文件名：`<时间>-<哪类>-<哪份东西的名字>-<哈希>.json`，名字做文件名安全处理、限长。
  */
-export type QuarantineItemInput = { container: string; field: string; raw: unknown };
+type QuarantineItemInput = { container: string; field: string; raw: unknown };
 type QuarantineFileResult = QuarantineWriteOutcome["files"][number];
 
-export const QUARANTINE_RELATIVE_DIR = ".nomi/quarantine";
+const QUARANTINE_RELATIVE_DIR = ".nomi/quarantine";
 const NAME_MAX_CHARS = 40;
 const HASH_CHARS = 12;
 
-export class QuarantineWriteError extends Error {
+class QuarantineWriteError extends Error {
   readonly failure: QuarantineWriteFailure;
   constructor(failure: QuarantineWriteFailure) {
     super("quarantine-write-failed");

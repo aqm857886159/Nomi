@@ -50,10 +50,9 @@
     }
   ],
   "invariants": [
-    "一个 `-loop 1` 静帧输入的 `-t` 只能是消费它的那个可见窗口（加固定余量，且末端夹到时间轴时长），绝不能是时间轴全长",
+    "一个 `-loop 1` 静帧输入的 `-t` 只能是消费它的那个可见窗口（末端夹到时间轴时长），绝不能是时间轴全长",
     "`-loop 1` 这个字面量在门岗收集的 src/ + electron/ 全集里，只许出现在收口函数 loopedStillInput 里",
-    "叠加层的 `overlay` 链形状、层序与 `enable` 表达式在本次修复前后逐帧一致——包括 `between` 闭区间端点帧的开闭行为",
-    "叠加层静帧输入不许声明 `-framerate`：它会改那条链的 time_base，framesync 取两路 time_base 的公约数当输出 time_base，下游 `enable` 看到的 `t` 跟着变，闭区间端点帧会翻转"
+    "叠加层的层序 = 数组序，最后一条收口 format。字幕占哪几帧由 docs/fixes/2026-12-22-export-frame-placement.root-cause.json 定（和预览同一批帧），取代本合同原来「`enable` 端点行为与修复前一致」那条"
   ],
   "doors": [
     {
@@ -160,12 +159,12 @@
     {
       "path": "electron/export/ffmpegGraphPrimitives.ts",
       "symbol": "loopedStillInput",
-      "responsibility": "唯一构造 `-loop 1` 静帧输入的地方；`-t` 由传入的可见窗口导出，窗口非正时抛 FfmpegFiltergraphError('invalid_manifest') fail-closed。不声明 `-framerate`，以免改动 framesync 的输出 time_base 进而挪动 enable 的边界帧。"
+      "responsibility": "唯一构造 `-loop 1` 静帧输入的地方；`-t` 由传入的可见窗口导出，窗口非正时抛 FfmpegFiltergraphError('invalid_manifest') fail-closed。"
     },
     {
       "path": "electron/export/ffmpegTextOverlayGraph.ts",
       "symbol": "buildTextOverlayGraph",
-      "responsibility": "文字叠加链的唯一构造者：窗口两端各留 0.2s 余量、末端夹到时间轴时长、用 setpts 落位；overlay 链形状与 enable 表达式与修复前逐字相同。"
+      "responsibility": "文字叠加链的唯一构造者：只生成自己的窗口、末端夹到时间轴时长，由 placeOnTimeline 按整数帧落位。"
     },
     {
       "path": "scripts/check-heavy-path.mjs",
@@ -218,7 +217,7 @@
   "prevention": {
     "kind": "centralized-boundary",
     "enforcement_path": "electron/export/ffmpegGraphPrimitives.ts",
-    "invariant": "每一个 `-loop 1` 静帧输入的 `-t` 都等于消费它的那个可见窗口（前后各 0.2s 余量），与时间轴长度无关。",
+    "invariant": "每一个 `-loop 1` 静帧输入的 `-t` 都等于消费它的那个可见窗口，与时间轴长度无关。",
     "failure_mode": "窗口非有限或 ≤0 时 loopedStillInput 抛 FfmpegFiltergraphError('invalid_manifest')；叠加层 endFrame ≤ startFrame 时 buildTextOverlayGraph 同样抛。两者都 fail-closed，不产出负时长或零时长输入。",
     "exception_policy": "none",
     "strategy": "把「时长取什么」这个决定从三处调用点收进一个函数，函数的入参只表达「可见窗口」这一个概念，写不出「时间轴全长」；再用 check:heavy-path 的按闸规则盯住这个收口不被绕过（规则先在修复前的代码上验过会红：命中 2 处）。",
@@ -247,7 +246,7 @@
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
-    "rationale": "不变量归我们自己拼的 argv 管，不归 ffmpeg 版本管：@ffmpeg-installer/ffmpeg 4.4 的行为（enable 只挡混合、framesync in[1].before = EXT_NULL、eof_action=pass）是文档化且长期稳定的语义，我们依赖的正是这些语义而不是某个版本的副作用。换版本不会让旧写法变快，也不会让新写法失效。",
+    "rationale": "不变量归我们自己拼的 argv 管，不归 ffmpeg 版本管：@ffmpeg-installer/ffmpeg 4.4 的行为（framesync in[1].before = EXT_NULL、eof_action=pass）是文档化且长期稳定的语义，我们依赖的正是这些语义而不是某个版本的副作用。换版本不会让旧写法变快，也不会让新写法失效。",
     "exit_criteria": []
   },
   "migration": "不需要迁移：改的是每次导出现场拼出来的 ffmpeg 参数，没有持久化状态、没有落盘格式、没有用户数据。已经导出的 MP4 不受影响；正在跑的导出作业用的是它启动时编好的 plan。",

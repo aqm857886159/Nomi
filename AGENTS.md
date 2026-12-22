@@ -3,14 +3,14 @@
 # Nomi — 工程纪律
 
 > 本文件常驻、每次 session 读完再动手；细节触发才查：`docs/engineering-rules.md`（规则详解）、`docs/engineering/`（命令全表、设计卡、交付与评审、编排手册）、`docs/lessons/INDEX.md`、`docs/ARCHITECTURE-NOW.md`、`docs/GLOSSARY.md`。
-> **维护纪律**：本文件只策展不追加——只留「删掉 Claude 就会犯错」内容，加前先合并或删旧，字数只减不增（基线 10,273 字节，C locale `wc -m` 量）。一切决定与系统优化全落仓库真源，禁写仓外账本；新坑进 `docs/lessons/` 或 `violations.log`，规则当天进仓、不只记长期记忆（`rules.json` P2）。
+> **维护纪律**：只策展，加前先合并或删旧；上限见 `docs/engineering/rule-homes.json`、只许下调；增、理、删照 `docs/engineering-rules.md` 同名节，新坑进 `docs/lessons/`。
 
 ## 项目概览
 
-Nomi：本地优先 AI 视频创作工作台。Electron + React 19 + Tailwind 3 + Zustand + React Flow (`@xyflow/react`) + `@earendil-works/pi-*`。模块：项目库 → 创作（文本）→ 生成画布（节点系统）→ 时间轴预览 → 导出 MP4。设计系统：`Design.md` + `src/design/`，token-only，光 / 暗双模式，密度优先。
+Nomi：本地优先 AI 视频创作工作台，主攻海外漫剧创作者。Electron + React 19 + Tailwind 3 + Zustand + React Flow (`@xyflow/react`) + `@earendil-works/pi-*`。模块：项目库 → 创作 → 生成画布 → 时间轴预览 → 导出 MP4。设计系统：`Design.md` + `src/design/`，token-only，光 / 暗双模式，密度优先。
 所有改动从最新 `origin/main` 建独立分支 / worktree 经 PR 交付，禁直推 `main`；操作文件用绝对路径。
 
-`pnpm run gates` 是本机完整自检（按风险档，与 CI 共用 `scripts/validation-policy.mjs`）；全量档 `pnpm run gates:full`；推送钩子自动快检，完整门岗以 CI 为准；其余见 `docs/engineering/commands.md`。开任务先 `pnpm run delivery:preflight`。
+开工先 `pnpm run delivery:preflight`。推送钩子快检，完整门岗看 CI。派出的线不跑本机自检 `pnpm run gates`（与 CI 共用 `scripts/validation-policy.mjs` 分档），全量档 `pnpm run gates:full`。详见 `docs/engineering/commands.md`。
 
 ## 核心原则
 
@@ -28,14 +28,14 @@ Nomi：本地优先 AI 视频创作工作台。Electron + React 19 + Tailwind 3 
 
 规则正本是 `docs/engineering/rules.json`（视图 `rules.md`，旧 R# 见 aliases）。模型接入绑定 R5.1：官方能力全接，对齐旧型号不算理由。
 
-**状态词只有四档**：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（「已解决」需 merge SHA 上的 `delivery:verify-merged` 收据）。
+**状态词只有四档**：已实现未推送 / 已推送待合入 / 已合入待验证 / 已解决（「已解决」需覆盖 merge SHA 的 `delivery:verify-merged` 收据）。
 
-**并行纪律**：独立 sibling worktree 干净分支先 `delivery:preflight`，新 worktree 先 `pnpm install`；不在共享主仓切分支 / 提交 / 解冲突；推送前 merge 最新 `origin/main`（不 reset、不压缩），只推任务分支开 PR；禁 force-push；评审 / 打捞分支先算 merge-base。
+**并行纪律**：用干净 sibling worktree，新建先 `pnpm install`。禁在共享主仓切分支、提交或解冲突。每轮只推一次任务分支。推前仅冲突或自 merge-base 起双方改过同一文件才 merge `origin/main`，仅落后不并。禁 reset、压缩、force-push。评审或打捞先算 merge-base。
 
-**多会话与独立评审**：同时段仅一个协调会话与用户对话；其他会话先报概念避冲突，做完只开 PR 发号、不自合，新问题与待拍板项带推荐及代价发协调（不建卡、不直问用户）。写的人不评自己（独立线 / 跨模型审）；评审建议与仓库原则（极简、无 fallback、P0、源头同核）冲突时以原则为准，不照加特例分支。合并只由协调做：CI 绿 + `scripts/merge-preflight.mjs` 干净即合，最多 3 个等收据，任一收据红立停交人定修或回滚。
+**多会话与独立评审**：同时段仅一个协调会话与用户对话；其他会话先报概念避冲突，做完只开 PR 发号、不自合，新问题与待拍板项带推荐及代价发协调（不建卡、不直问用户）。独立审只给四类改动与单向门方案、只审一次，写的人不评自己；评审建议与仓库原则（极简、无 fallback、P0、源头同核）冲突时以原则为准，不照加特例分支。合并只由协调做：CI 绿 + `scripts/merge-preflight.mjs` 干净即合，等收据有上限，可批验，任一收据红立停交人定修或回滚。
 
 ## 决策自治
 
-默认自主推进到底，发现问题全整完。很关键的才停下问用户：改产品方向 / 不可逆或对外（删用户数据、发版、公开发言）/ 大额花钱 / 要用户本人账号或资源 / 大改界面的图（P5）/ 用户两条拍板自相矛盾（禁自挑）/ 本文件明写交用户的，合成一轮给对比表和推荐项。其余（架构、方案取舍、规则措辞、复盘里的换或删、评测额度）按创作者长期价值、能否做完、复杂度与架构选最优条，做完一句话报。
+默认自主推进到底，发现问题全整完。很关键的才停下问用户：改产品方向 / 不可逆或对外（删用户数据、公开发言）/ 大额花钱 / 要用户本人账号或资源 / 大改界面的图（新页面、主路径、删功能、花钱确认的样子、官网改版、推翻已拍板图；其余协调自批）/ 用户两条拍板自相矛盾（禁自挑）/ 本文件明写交用户的，合成一轮给对比表和推荐项。其余（架构、方案取舍、规则措辞、复盘里的换或删、评测额度）按创作者长期价值、能否做完、复杂度与架构选最优条，做完一句话报。
 
 **替用户做决策时**：①从创作者真实摩擦和结构约束出发——让创作者多读、多配、多学的默认砍，定位价值链与护城河，扛不动的投机大盘先砍或延后；②第一性追到底层「为什么」：论断有据、不确实查，叫 bug 前先懂原设计意图；用大白话讲清为什么、发生什么、体验如何，一句话点破核心权衡；③狠的极简加诚实交付：小桌面应用聚焦创作者主路与钱/数据安全；但用户看得到的坏结果与官方能力（R5.1）仍要修进产品，不得借边角或极简名义留给测试或纸面，缺口明标；④凭判断快决、不拿数据当理由：做敢分析、敢反驳的伙伴；用户的话是目标和思路而非做法规格，先提炼背后要的结果再按事实定最优做法，明确约束和拍板照办（不对就讲理由请他改，不绕过），进规则先提炼问题与判断逻辑、不照抄原话；「你怎么看」就是要你的判断。

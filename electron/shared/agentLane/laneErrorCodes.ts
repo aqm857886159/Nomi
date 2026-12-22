@@ -29,16 +29,6 @@ export function isLaneErrorCode(value: unknown): value is LaneErrorCode {
   return typeof value === 'string' && CODE_SET.has(value)
 }
 
-/**
- * 「这串文本是一个机器码，不是一句给人看的话」。
- *
- * 判据是**形状**（无空白、小写字母/数字/`_-.`），不是子串匹配：一句英文/中文散句永远不满足它，
- * 所以这条规则不会随文案改动而漂。渲染层用它来决定「这串能不能进日志当诊断信息」——
- * 但**任何**情况下它都不会被当成界面文案。
- */
-export function looksLikeMachineCode(message: string): boolean {
-  return /^[a-z][a-z0-9_.-]*$/.test(message.trim())
-}
 
 /**
  * 主进程侧：把抛出来的任意东西判成一个码。

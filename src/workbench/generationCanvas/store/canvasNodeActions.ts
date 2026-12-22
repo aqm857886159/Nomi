@@ -65,77 +65,84 @@ function pushEditBurstBarrier(nodeId: string, state: Parameters<typeof pushUndoS
 }
 
 export const createCanvasNodeActions: CanvasSliceCreator<CanvasNodeActions> = (set, get, store) => ({
-  addNode: (input) => {
+  addNode: (input) => get().addNodes([input])[0]!,
+  addNodes: (inputs) => {
+    if (inputs.length === 0) return []
     const currentState = get()
-    if (input.typeId && !canvasPluginRegistry.resolve(input.typeId)) {
-      throw new Error(`canvas plugin node is not registered: ${input.typeId}`)
+    for (const input of inputs) {
+      if (input.typeId && !canvasPluginRegistry.resolve(input.typeId)) {
+        throw new Error(`canvas plugin node is not registered: ${input.typeId}`)
+      }
+      if (input.pluginState && input.typeId !== input.pluginState.typeId) {
+        throw new Error('canvas plugin node state type does not match node type')
+      }
     }
-    if (input.pluginState && input.typeId !== input.pluginState.typeId) {
-      throw new Error('canvas plugin node state type does not match node type')
+    const accumulated: GenerationCanvasNode[] = [...currentState.nodes]
+    const siblingsByCategory = new Map<string, GenerationCanvasNode[]>()
+    const getSiblings = (categoryId: string): GenerationCanvasNode[] => {
+      const key = categoryId || 'shots'
+      let list = siblingsByCategory.get(key)
+      if (!list) {
+        list = currentState.nodes.filter((node) => (node.categoryId || 'shots') === key)
+        siblingsByCategory.set(key, list)
+      }
+      return list
     }
-    // 节点出生必带 categoryId：调用方没给就按 kind 推断（与迁移共用同一映射）。
-    // 这是「无分类节点」的总闸——漏传 categoryId 的创建入口曾在下次打开项目时
-    // 触发 legacy 迁移 toast 甚至删节点（审计 A4 的入口集）。
-    const categoryId = isCategoryId(input.categoryId) ? input.categoryId : getDefaultCategoryForNodeKind(input.kind)
-    // 落点真碰撞避让总闸：所有交互式建卡入口都经此 addNode——工具栏 / 定妆 / 素材导入 /
-    // agent 单建 / 裁剪截图等派生卡。任一传进来的落点（或缺省落点）都拿「同分类」已有卡做
-    // 真实 AABB 避让，挪到第一个不遮挡的空位 → 卡片之间不再相互遮挡（用户报障的根因：
-    // 旧版除工具栏外各入口都信任原始落点、零避让）。只比同分类：画布按 activeCategoryId
-    // 分屏渲染，跨分类卡不同屏、不会遮挡，拿它们避让只会把新卡无谓推远。批量建卡（create_nodes）
-    // 与项目加载直接 set nodes、不走这里，故其自有的紧凑布局不受影响。
-    // 避让比的是**真实占位**（渲染尺寸，不是名义 node.size）：竖版图 / 有媒体结果的卡渲染出来比名义高一大截，
-    // 按名义比就会把新节点（拆解表、抽帧卡……）落进它的下半身里。
-    const siblings = currentState.nodes.filter((node) => (node.categoryId || 'shots') === (categoryId || 'shots'))
-    // 节点构造经**共用工厂**（与 electron 能力核/MCP 同一份纯函数）：title/size/prompt/references/history/
-    // status/meta/categoryId/shotIndex 全由工厂按 UI 同款规则补齐。store 只留 store 关注点
-    // （落点避让、撤销点、set、事件）。镜号 = 出生即分配的存储身份（max+1，审计 A2）——工厂据传入的
-    // currentState.nodes 算 max+1；categoryId 已在上面定好，显式传入让工厂与 store 一致。
-    // 先造出节点、再算落点与避让：落点（visibleInsertionPoint）和避让（occupiedSize）都读**新节点自己的真实视觉尺寸**
-    // （含 meta / 显式 size 带来的渲染尺寸），不再用 registry 名义尺寸或避让足迹猜高。
-    const nextNode = buildCanvasNode(
-      {
-        kind: input.kind,
-        title: input.title,
-        prompt: input.prompt,
-        x: input.position?.x,
-        y: input.position?.y,
-        categoryId,
-        ...(input.meta ? { meta: input.meta } : {}),
-        ...(input.size ? { size: input.size } : {}),
-      },
-      currentState.nodes,
-      RENDERER_NODE_FACTORY_DEPS,
-    ) as GenerationCanvasNode
-    // 这一次落点只量一回：落点、可见区、舞台三处用同一份此刻的量。
-    const view = readCanvasView()
-    const requested = input.position ?? visibleInsertionPoint(categoryId, nextNode, view) ?? { x: 120, y: 360 }
-    if (!input.position) nextNode.position = requested
-    // 没给落点 = 调用方不关心具体位置：落在用户此刻看得见的地方（2026-09-25 拍板：新建尽量直接落在可见区，
-    // 程序不再为了「露出」去挪画布）。画布从没挂载过（没有可见区）才退回固定原点。
-    // exactPosition：调用方已算好成组紧凑布局（切图瓦片），信任原值、不避让——否则会被逐张推散。
-    if (!(input.exactPosition && input.position)) {
-      const size = occupiedSize(nextNode)
-      const area = visibleCanvasRect(categoryId, view)
-      const bounds = !input.position && input.select !== false
-        ? visibleInsertionBounds(categoryId, nextNode, size, area)
-        : { area, areaSize: undefined }
-      const stageArea = !input.position && input.select !== false ? stageCanvasRect(categoryId, view) : null
-      nextNode.position = resolveInsertionPosition(input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area)
+    let cachedView: ReturnType<typeof readCanvasView> | undefined
+    const getView = () => (cachedView ??= readCanvasView())
+    const created: GenerationCanvasNode[] = []
+    let lastSelectableId: string | null = null
+
+    for (const input of inputs) {
+      const categoryId = isCategoryId(input.categoryId) ? input.categoryId : getDefaultCategoryForNodeKind(input.kind)
+      const nextNode = buildCanvasNode(
+        {
+          kind: input.kind,
+          title: input.title,
+          prompt: input.prompt,
+          x: input.position?.x,
+          y: input.position?.y,
+          categoryId,
+          ...(input.meta ? { meta: input.meta } : {}),
+          ...(input.size ? { size: input.size } : {}),
+        },
+        accumulated,
+        RENDERER_NODE_FACTORY_DEPS,
+      ) as GenerationCanvasNode
+      const siblings = getSiblings(categoryId)
+      if (!(input.exactPosition && input.position)) {
+        const view = getView()
+        const requested = input.position ?? visibleInsertionPoint(categoryId, nextNode, view) ?? { x: 120, y: 360 }
+        if (!input.position) nextNode.position = requested
+        const size = occupiedSize(nextNode)
+        const area = visibleCanvasRect(categoryId, view)
+        const bounds = !input.position && input.select !== false
+          ? visibleInsertionBounds(categoryId, nextNode, size, area)
+          : { area, areaSize: undefined }
+        const stageArea = !input.position && input.select !== false ? stageCanvasRect(categoryId, view) : null
+        nextNode.position = resolveInsertionPosition(input.kind, requested, siblings, 6, bounds.area, size, bounds.areaSize, stageArea, area)
+      }
+      if (input.typeId) nextNode.typeId = input.typeId
+      if (input.pluginState) nextNode.pluginState = input.pluginState
+      accumulated.push(nextNode)
+      siblings.push(nextNode)
+      created.push(nextNode)
+      if (input.select !== false) lastSelectableId = nextNode.id
     }
-    if (input.typeId) nextNode.typeId = input.typeId
-    if (input.pluginState) nextNode.pluginState = input.pluginState
+
     pushUndoSnapshot(currentState)
     set((state) => {
-      state.nodes = upsertNode(state.nodes, nextNode)
-      state.selectedNodeIds = input.select === false ? state.selectedNodeIds : [nextNode.id]
+      let nextNodes = state.nodes
+      for (const nextNode of created) nextNodes = upsertNode(nextNodes, nextNode)
+      state.nodes = nextNodes
+      if (lastSelectableId !== null) state.selectedNodeIds = [lastSelectableId]
       state.pendingConnectionSourceId = ''
       state.pendingConnectionSourceSide = 'right'
       bumpPersistRevision(state)
       Object.assign(state, getHistoryFlags())
     })
-    // S5-a 影子日志:nextNode 是 immer 外构造的 plain 对象,emit 内部再深拷贝一层
-    emitCanvasGesture([{ type: 'canvas.node.added', payload: { node: nextNode } }])
-    return nextNode
+    emitCanvasGesture(created.map((node) => ({ type: 'canvas.node.added', payload: { node } })))
+    return created
   },
   commitPersistedChange: () => {
     set((state) => {

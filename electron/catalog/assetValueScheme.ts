@@ -19,7 +19,7 @@
 
 import { contentTypeFromMagicBytes, extensionFromContentType } from "../assets/mediaTypes";
 
-export const NOMI_LOCAL_PREFIX = "nomi-local://";
+const NOMI_LOCAL_PREFIX = "nomi-local://";
 
 /** 素材值形态。null（见 classifyAssetValue）= 这根本不是一个需要处理的素材值。 */
 export type AssetValueScheme = "nomi-local" | "inline-data" | "unreachable";

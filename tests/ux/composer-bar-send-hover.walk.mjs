@@ -101,11 +101,15 @@ const readTip = tip => tip.evaluate(el => {
 const readSummaryFit = composer => composer.evaluate(owner => {
   const footer = owner.querySelector('[data-node-composer-footer]')
   const bar = footer.querySelector('[data-bar-segment="model-params"] > *')
-  const last = [...bar.querySelectorAll('[data-yield-item]')].at(-1)
+  // 读法（2026-12-20，D-1220-bar-wrap-full-name）：摘要挪出身份段、进了后半组。让位件 = 身份段里的 + 段外摘要槽里的；出界和叶子余量按件所在那一格量
+  //   （段内按参数条，段外摘要按它的槽）。旧结构摘要槽在参数条里，这几行读出的数和旧读法相同；判据没动。
+  const items = [...bar.querySelectorAll('[data-yield-item]'), ...[...footer.querySelectorAll('[data-parameter-summary-slot] [data-yield-item]')].filter((el) => !bar.contains(el))]
+  const edgeOf = (el) => (bar.contains(el) ? bar : el.closest('[data-parameter-summary-slot]')).getBoundingClientRect().right
+  const last = items.at(-1)
   const summary = footer.querySelector('[data-parameter-summary]')
   const sel = [...bar.querySelectorAll('button[aria-haspopup="listbox"]')]
-  const slack = bar.getBoundingClientRect().right - last.getBoundingClientRect().right
-  const base = { row: footer.getBoundingClientRect().width, slack, mode: sel[1]?.textContent.trim() ?? '', summary: summary?.textContent.trim() ?? '', title: summary?.title ?? '', html: summary?.outerHTML.slice(0, 400) ?? '' }
+  const slack = edgeOf(last) - last.getBoundingClientRect().right
+  const base = { row: footer.getBoundingClientRect().width, slack, wrapped: footer.hasAttribute('data-node-composer-footer-wrapped'), mode: sel[1]?.textContent.trim() ?? '', summary: summary?.textContent.trim() ?? '', title: summary?.title ?? '', html: summary?.outerHTML.slice(0, 400) ?? '' }
   if (!summary || base.summary === '') return { ...base, next: null, hidden: true }
   const parts = base.title.split(' · ')
   const candidates = parts.map((_, i) => parts.slice(parts.length - 1 - i).join(' · '))
@@ -184,7 +188,8 @@ try {
       await setParam('duration', 5)
       await setParam('resolution', '720p')
       const pill = composer.locator('[data-send-cost="credits"]')
-      await expect(pill, 'price shown on the send key').toHaveText(credits(FIVE_SECONDS_USD), { timeout: stationTimeout() })
+      // 键上的估价带「≈」（用户 12-20 拍板）；悬停那一句里的数不带，仍用 credits()。
+      await expect(pill, 'price shown on the send key').toHaveText(`≈${credits(FIVE_SECONDS_USD)}`, { timeout: stationTimeout() })
       await win.mouse.move(20, 20, { steps: 4 })
       await win.waitForTimeout(500)
 
@@ -194,6 +199,7 @@ try {
       // 量具坏了不能当判决：现在的字量出来和屏上摘要差超过 0.5px，记加载红。
       if (fit.calibration !== undefined && Math.abs(fit.calibration) > .5) throw new Error(`summary probe is off by ${fit.calibration}px; cannot judge: ${fit.html}`)
       const g6Problems = []
+      if (fit.wrapped) g6Problems.push('the bar wrapped onto two rows at the default 600 width (wide windows must stay one row; the one-row slack reading does not apply)')
       if (fit.hidden) g6Problems.push('the parameter summary is hidden (empty) at the default width although values are set: the full value always fits somewhere')
       if (fit.notACandidate) g6Problems.push(`summary text "${fit.summary}" is not a tail of its own full value "${fit.title}"`)
       if (fit.title !== '16:9 · 720p · 5s') g6Problems.push(`full value is "${fit.title}", expected "16:9 · 720p · 5s" (5 s, 720p set by the walk)`)

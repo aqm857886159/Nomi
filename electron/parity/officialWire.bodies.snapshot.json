@@ -1035,6 +1035,22 @@
    "canvas": "4ed590adc840be95",
    "run": "4ed590adc840be95"
   },
+  "kling-v4.5-preview|i2v|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "54a9ac8df34a5e4d"
+  },
+  "kling-v4.5-preview|i2v|n=1": {
+   "canvas": "df187e4ed580238f",
+   "run": "df187e4ed580238f"
+  },
+  "kling-v4.5-preview|i2v|n=2": {
+   "canvas": "22860da0ed7f88c9",
+   "run": "22860da0ed7f88c9"
+  },
+  "kling-v4.5-preview|t2v|n=0": {
+   "canvas": "5ad67565bb4800d7",
+   "run": "5ad67565bb4800d7"
+  },
   "kling-v4|i2v|n=0": {
    "canvas": "b39d5855a1b9ac86",
    "run": "54a9ac8df34a5e4d"
@@ -1178,6 +1194,66 @@
   "qwen-image-3.0|t2i|n=0": {
    "canvas": "2a6a621443512694",
    "run": "2a6a621443512694"
+  },
+  "seedance-2-6|edit|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "846d8d82a078126c"
+  },
+  "seedance-2-6|edit|n=1": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "6ce7912d9cc0c2db"
+  },
+  "seedance-2-6|edit|n=30": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "6ce7912d9cc0c2db"
+  },
+  "seedance-2-6|extend|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "846d8d82a078126c"
+  },
+  "seedance-2-6|extend|n=1": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "6ce7912d9cc0c2db"
+  },
+  "seedance-2-6|extend|n=30": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "6ce7912d9cc0c2db"
+  },
+  "seedance-2-6|firstlast|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "54a9ac8df34a5e4d"
+  },
+  "seedance-2-6|firstlast|n=1": {
+   "canvas": "4ea351705aea30ab",
+   "run": "4ea351705aea30ab"
+  },
+  "seedance-2-6|firstlast|n=2": {
+   "canvas": "468ced9069b3067a",
+   "run": "468ced9069b3067a"
+  },
+  "seedance-2-6|first|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "54a9ac8df34a5e4d"
+  },
+  "seedance-2-6|first|n=1": {
+   "canvas": "4ea351705aea30ab",
+   "run": "4ea351705aea30ab"
+  },
+  "seedance-2-6|omni|n=0": {
+   "canvas": "b39d5855a1b9ac86",
+   "run": "aaf0bfe49d2cb182"
+  },
+  "seedance-2-6|omni|n=1": {
+   "canvas": "066308540aa53d5d",
+   "run": "066308540aa53d5d"
+  },
+  "seedance-2-6|omni|n=30": {
+   "canvas": "bcc51c8a40022ae2",
+   "run": "bcc51c8a40022ae2"
+  },
+  "seedance-2-6|t2v|n=0": {
+   "canvas": "dca62291073828b4",
+   "run": "dca62291073828b4"
   },
   "seedream-5-5|edit|n=0": {
    "canvas": "b39d5855a1b9ac86",

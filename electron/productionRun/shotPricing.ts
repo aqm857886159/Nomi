@@ -16,15 +16,7 @@ import type { ExecutionContractV1, PlanCandidate } from "../capabilityCore/execu
 import type { ShotPrice } from "../shared/contracts/shotPricingRule";
 import type { VendorPricePreview } from "../shared/contracts/vendorPricePreview";
 
-export type {
-  ModelPricingSpec,
-  ModelPricing,
-  ModelPricingRow,
-  PricingResolver,
-  ShotPrice,
-  PricedCandidate,
-  ShotPriceInput,
-} from "../shared/contracts/shotPricingRule";
+export type { ModelPricing, ModelPricingRow, ShotPrice, ShotPriceInput } from "../shared/contracts/shotPricingRule";
 export { deriveShotPrice } from "../shared/contracts/shotPricingRule";
 
 /**
@@ -37,7 +29,7 @@ export { deriveShotPrice } from "../shared/contracts/shotPricingRule";
 export function ledgerShotPriceOf(price: VendorPricePreview | null): ShotPrice {
   // 本机跑（本地 ComfyUI）：已知不要钱，账本记 0（不是「未知」）。
   if (price?.kind === "local") return { known: true, amount: 0 };
-  if (!price || price.kind === "unknown" || price.origin !== "catalog") return { known: false };
+  if (!price || price.kind === "unknown" || price.kind === "rough" || price.origin !== "catalog") return { known: false };
   const amount = price.credits;
   return amount !== undefined && Number.isFinite(amount) ? { known: true, amount } : { known: false };
 }
@@ -70,13 +62,13 @@ export type ShotDegradation = {
 };
 
 /** An honest per-shot duration estimate: a known seconds value, or explicitly unknown. */
-export type DurationEstimate = { known: true; seconds: number } | { known: false };
+type DurationEstimate = { known: true; seconds: number } | { known: false };
 
 /** 候选与合同共用的计价字段。静态投影可省略方式与提示词，真目录缺方式时保留未知。 */
 export type ShotPricingCandidateInput = Pick<ExecutionContractV1, "providerId" | "modelId" | "modeId" | "variantId" | "parameters">
   & Partial<Pick<ExecutionContractV1, "mode" | "prompt">>;
 
-export type PreviewShotInput = {
+type PreviewShotInput = {
   shotId: string;
   candidate: ShotPricingCandidateInput & Partial<Pick<PlanCandidate, "references">>;
   /** Whether this shot references a character (for the "model can't take a face" degradation). */
@@ -85,14 +77,14 @@ export type PreviewShotInput = {
   supportsReferenceImage?: boolean;
 };
 
-export type PreviewShotProjection = {
+type PreviewShotProjection = {
   shotId: string;
   price: ShotPrice;
   durationEstimate: DurationEstimate;
   degradations: ShotDegradation[];
 };
 
-export type MultiShotPreviewTotal = {
+type MultiShotPreviewTotal = {
   /** Sum of the KNOWN per-shot prices only. Unknown-price shots are excluded (not counted as 0). */
   knownSubtotal: number;
   /** How many shots have an unknown price — the honest "we could not price N of these" signal. */
@@ -198,7 +190,7 @@ export function projectMultiShotPreview(input: ProjectMultiShotPreviewInput): Mu
 // ---------------------------------------------------------------------------------------------------
 
 /** One shot's already-resolved display inputs (the caller joins provider/model into the human string). */
-export type GateShotInput = {
+type GateShotInput = {
   shotId: string;
   /** One-line scene description shown on the card (from the candidate prompt). */
   sceneOneLiner: string;
@@ -269,7 +261,7 @@ export function buildMultiShotGateProjection(input: BuildMultiShotGateProjection
 // Seal precheck
 // ---------------------------------------------------------------------------------------------------
 
-export type SealAffordabilityShot = {
+type SealAffordabilityShot = {
   shotId: string;
   price: ShotPrice;
 };

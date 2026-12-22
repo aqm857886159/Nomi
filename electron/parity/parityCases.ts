@@ -23,7 +23,6 @@ export type ParityCase = {
 const REFERENCE_A = "https://assets.example.com/parity/character-a.png";
 const mention = (url: string): string => `@[asset:${encodeURIComponent(url)}]`;
 
-export const PARITY_REFERENCE_URL = REFERENCE_A;
 
 export const PARITY_CASES: readonly ParityCase[] = [
   {

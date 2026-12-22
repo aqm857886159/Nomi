@@ -15,7 +15,7 @@
 import i18n from '../i18n'
 import { VENDOR_LOGOS } from '../assets/vendor-logos'
 
-export type KnownVendorPromo = {
+type KnownVendorPromo = {
   /** 卡片底部话术正文（已按界面语言取好，词典 promoText）。 */
   text: string
   /** CTA 按钮文案（已按界面语言取好，词典 promoCta）。 */

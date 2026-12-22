@@ -7,7 +7,7 @@ import path from "node:path";
 import { getWorkspaceRepositoryDeps } from "../runtimePaths";
 import { resolveWorkspaceProjectDir } from "../workspace/workspaceRepository";
 
-export type AssetFolder = {
+type AssetFolder = {
   id: string;
   label: string;
   order: number;
@@ -20,7 +20,7 @@ export type AssetFoldersState = {
   assignments: Record<string, string>;
 };
 
-export const EMPTY_ASSET_FOLDERS_STATE: AssetFoldersState = { version: 1, folders: [], assignments: {} };
+const EMPTY_ASSET_FOLDERS_STATE: AssetFoldersState = { version: 1, folders: [], assignments: {} };
 
 let projectDirResolver: (projectId: string) => string | null = (projectId) =>
   resolveWorkspaceProjectDir(projectId, getWorkspaceRepositoryDeps());

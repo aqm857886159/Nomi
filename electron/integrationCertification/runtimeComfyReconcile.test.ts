@@ -37,7 +37,7 @@ const mocks = vi.hoisted(() => {
     }],
     apiKeysByVendor: {},
   };
-  return { catalog, urls: [] as string[] };
+  return { catalog, urls: [] as string[], active: false, decide: vi.fn() };
 });
 
 vi.mock("../catalog/catalogStore", () => ({
@@ -65,7 +65,10 @@ vi.mock("../hardenedFetch", () => ({
   }),
 }));
 
+vi.mock("../capabilityCore/rendererBridge", () => ({ requestRendererDecision: mocks.decide }));
 vi.mock("../catalog/comfyuiCandidateLifecycle", () => ({
+  activeComfyCandidateRevision: () => mocks.active ? { vendorKey: "comfyui-local", modelKey: "recovery-workflow" } : undefined,
+  failComfyCandidateRevision: vi.fn(),
   resolveComfyStagedCandidate: vi.fn(() => ({
     revisionId: "revision-1",
     vendor: mocks.catalog.vendors[0],
@@ -78,6 +81,7 @@ vi.mock("../catalog/comfyuiCandidateLifecycle", () => ({
 }));
 
 import { createRuntimeIntegrationSessionService, IntegrationSessionService } from "./integrationSession";
+import { createProductionRunRepository } from "../productionRun/productionRunRepository";
 import { OperationLedger } from "./operationLedger";
 import { certificationModeOperationKey } from "./modeIdentity";
 
@@ -90,6 +94,55 @@ function sha(value: unknown): string {
 }
 
 describe("runtime ComfyUI reconciliation", () => {
+  it.each([
+    "http://127.0.0.1:8188", "http://192.168.1.25:8188", "https://cloud.invalid", "",
+  ])("ComfyUI certification at %s needs no card and submits once across replay", async (baseUrlHint) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-certification-run-"));
+    const vendor = mocks.catalog.vendors[0];
+    const before = vendor.baseUrlHint;
+    vi.stubEnv("NOMI_SETTINGS_DIR", root);
+    try {
+      vendor.baseUrlHint = baseUrlHint;
+      mocks.active = false;
+      const ledger = new OperationLedger(path.join(root, "operations.json"));
+      const repo = createProductionRunRepository({ projectDirResolver: () => path.join(root, "app-executions") });
+      const staged = { vendorKey: vendor.key, revisionId: "revision-1", modelKey: "recovery-workflow", taskKind: "text_to_image" };
+      const submit = vi.fn(async () => {
+        mocks.active = true;
+        return { id: "prompt-42", status: "succeeded", assets: [{ type: "image", url: "fixture" }] };
+      });
+      const service = createRuntimeIntegrationSessionService({
+        filePath: path.join(root, "sessions.json"), comfyOperationLedger: ledger, runTask: submit,
+        fetchTaskResult: async () => { throw new Error("unexpected poll"); },
+        certification: {
+          analyzeComfyWorkflow: async () => ({ ok: true, analysis: {} }),
+          stageComfyWorkflow: () => staged, prepareComfyWorkflow: () => ({ binding: { images: [] } }),
+        } as never,
+      });
+      const session = service.begin({ kind: "comfyui-workflow", name: "Workflow", baseUrl: vendor.baseUrlHint }, "codex");
+      const workflow = service.submitWorkflow(session.id, session.revision, "codex", WORKFLOW, { outputNodeId: "1", outputKind: "image" });
+      const ready = service.resolveInput(session.id, workflow.revision, "codex", {});
+      const key = "one-attempt";
+      mocks.decide.mockReset();
+      const result = await service.start(session.id, ready.revision, "codex", key);
+      const id = ledger.getByIdempotencyKey(`${session.id}:${key}`)!.runId;
+      expect(mocks.decide).not.toHaveBeenCalled();
+      expect(result.stage).toBe("completed");
+      expect(repo.read("app-executions", id)?.status).toBe("completed");
+      expect(repo.readApprovals("app-executions", id)).toMatchObject([{ maxAttemptsPerJob: 1 }]);
+      expect(submit).toHaveBeenCalledWith(expect.objectContaining({ vendor: vendor.key }),
+        expect.objectContaining({ spendGate: expect.any(Function) }), { idempotencyKey: `${id}:attempt-1:1` });
+      await expect(service.start(session.id, result.revision, "codex", key)).resolves.toMatchObject({ stage: "completed" });
+      expect(submit).toHaveBeenCalledTimes(1);
+      expect(mocks.decide).not.toHaveBeenCalled();
+    } finally {
+      vendor.baseUrlHint = before;
+      mocks.active = false;
+      vi.unstubAllEnvs();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("reconciles a submitted prompt through history/view after a fresh service boot without /prompt", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-runtime-comfy-reconcile-"));
     const sessionsFile = path.join(root, "sessions.json");
@@ -188,7 +241,6 @@ describe("runtime ComfyUI reconciliation", () => {
       // 本例不走 ComfyUI 认证，注入会抛的桩：被调用到就说明用例走错了路。
       runTask: () => { throw new Error("runTask must not be reached in this case"); },
       fetchTaskResult: () => { throw new Error("fetchTaskResult must not be reached in this case"); },
-      mintSpendGrant: () => { throw new Error("mintSpendGrant must not be reached in this case"); },
       save,
       certification: certification as never,
       comfyOperationLedger: ledger,

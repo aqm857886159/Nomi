@@ -105,7 +105,7 @@ function fakePorts(world = 'default') {
         case 'generate': return { ok: true, result: { operation: { operationId: a.operationId, state: 'draft' }, shots: a.shotIds ?? ['shot-1'], nextAction: 'await_user' } }
         case 'check_job': return { ok: true, result: { operation: { operationId: a.jobId, state: 'submitted', progress: 40, spent: { amount: 0.2, currency: 'CNY' } } } }
         case 'cancel_job': return { ok: true, result: { operation: { operationId: a.jobId, state: 'cancelled' } } }
-        case 'edit_timeline': return { ok: true, result: { applied: true, revision: 'r2', undoToken: 'undo-1' } }
+        case 'edit_timeline': return { ok: true, result: { applied: true, revision: 'r2', changeId: 'undo-1' } }
         case 'undo': return { ok: true, result: { applied: true, revision: 'r1' } }
         case 'delete_from_canvas': return { ok: true, result: { applied: true, operation: 'delete_canvas_nodes', deletedNodeIds: a.nodeIds ?? [] } }
         case 'export_video': return { ok: true, result: { jobId: 'export-1', status: 'queued' } }

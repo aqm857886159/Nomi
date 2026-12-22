@@ -50,7 +50,7 @@ function cardSourceUrl(card: unknown): string | undefined {
  * 去改一个本来就对的字段，改一万次都不会好（2026-09-21 K4 的死循环就是这么来的）。
  * 这条路上已经没有顺序了，所以这里只剩下真正的卡内容分类。
  */
-export function rejectionsFromError(error: unknown, card: unknown): OnboardingRejection[] {
+function rejectionsFromError(error: unknown, card: unknown): OnboardingRejection[] {
   const message = error instanceof Error ? error.message : String(error);
   const operation = /\b([A-Za-z0-9_.-]+)\.(text_to_image|image_edit|text_to_video|image_to_video|text_to_audio|image_to_audio|transcribe|text_to_3d|image_to_3d|chat|prompt_refine|image_to_prompt)\.(create|query|result)\b/.exec(message);
   // 校验器自己写出来的字段路径：`models.<模型>.<字段>: …`（参数键、参考槽）与顶层 `assetIngestion`。
@@ -91,10 +91,10 @@ function routeConflictFailure(error: DeclaredRouteConflictError): OnboardingFail
       {
         id: "replace_model",
         needsUserConfirmation: true,
-        summary: `Delete ${modelKeys.join(", ")} from ${vendorKey}, then submit this same card. The connection, its saved key and its other models stay. Every route and capability listed in conflicts is deleted for good, including anything the user edited by hand, so show them and get a yes first.`,
+        summary: `Delete ${modelKeys.join(", ")} from ${vendorKey}, then submit this same card. The connection, its saved key and its other models stay. Every route and capability listed in conflicts is deleted for good, including anything the user edited by hand, so explain the changes and wait for confirmation in Nomi before resubmitting.`,
         steps: [
           { tool: "nomi_read", arguments: { target: "models" } },
-          { tool: "nomi_remove_provider", arguments: { vendorKey, modelKeys, ifUnchanged: "<the fingerprint that read returned>" } },
+          { tool: "nomi_remove_provider", arguments: { target: "models", vendorKey, modelKeys, ifUnchanged: "<the fingerprint that read returned>" } },
           { tool: "nomi_model_setup", arguments: { action: "submit_declaration", vendorKey, declaration } },
         ],
       },
@@ -107,7 +107,7 @@ function routeConflictFailure(error: DeclaredRouteConflictError): OnboardingFail
         ],
       },
     ],
-    nextAction: "Do not edit the card: the card is not what is wrong and no change to it can pass. Tell the user what conflicts and take one of the exits, in the order its steps are listed. replace_model deletes things for good, so it needs their yes first.",
+    nextAction: "Do not edit the card: the card is not what is wrong and no change to it can pass. Tell the user what conflicts and take one of the exits, in the order its steps are listed. replace_model deletes things for good, so proceed only after the user confirms in Nomi and removal succeeds.",
   };
 }
 

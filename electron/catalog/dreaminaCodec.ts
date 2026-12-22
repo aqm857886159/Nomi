@@ -326,7 +326,7 @@ export function splitTransitionLines(text: unknown): string[] {
 }
 
 /** multiframe2video 只支持 720p/1080p（官方 -h，SOURCE：2026-09-01-dreamina-cli-v1417-matrix.md）。非法回落 720p（档案默认）。 */
-export const DREAMINA_MULTIFRAME_RESOLUTIONS = ["720p", "1080p"] as const;
+const DREAMINA_MULTIFRAME_RESOLUTIONS = ["720p", "1080p"] as const;
 export function normalizeMultiframeResolution(resolution: unknown): string {
   const v = String(resolution ?? "").trim().toLowerCase();
   return (DREAMINA_MULTIFRAME_RESOLUTIONS as readonly string[]).includes(v) ? v : "720p";

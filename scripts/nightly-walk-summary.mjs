@@ -105,24 +105,46 @@ function readJson(file) {
 function readEvidence(root) {
   let needs = null
   try { needs = JSON.parse(process.env.NIGHTLY_NEEDS) } catch { /* Missing context remains unknown. */ }
-  return { receipt: currentReceipt(), expectedBatches: expectedBatches(), manifests: BATCHES.map((id) => readJson(path.join(root, `selected-${id}.json`))), sentinels: BATCHES.map((id) => readJson(path.join(root, `batch-${id}.json`))), needs }
+  return { receipt: currentReceipt(), expectedBatches: expectedBatches(), manifests: BATCHES.map((id) => readJson(path.join(root, `selected-${id}.json`))), sentinels: BATCHES.map((id) => readJson(path.join(root, `batch-${id}.json`))), needs, rehearsalReds: readJson(path.join(root, 'paid-rehearsal', 'summary.json'))?.nightlyProblems }
+}
+
+function parseAttempt(value) {
+  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null
+  const parsed = Number(value)
+  return Number.isSafeInteger(parsed) ? parsed : null
+}
+
+function validBatchAttemptPair(manifest, sentinel, receipt) {
+  const receiptAttempt = parseAttempt(receipt?.attempt)
+  if (!receiptAttempt || !receipt.run || receipt.run === 'unknown' || !receipt.sha || receipt.sha === 'unknown') return false
+  const sameId = (value) => value && value.sha === receipt.sha && value.run === receipt.run
+  const manifestAttempt = parseAttempt(manifest?.attempt)
+  const sentinelAttempt = parseAttempt(sentinel?.attempt)
+  return Boolean(
+    sameId(manifest) &&
+    sameId(sentinel) &&
+    manifestAttempt !== null &&
+    sentinelAttempt !== null &&
+    manifestAttempt === sentinelAttempt &&
+    manifestAttempt <= receiptAttempt,
+  )
 }
 
 export function summarizeRows(rows, readLog = () => null, options = {}) {
-  const { receipt = currentReceipt(), expectedBatches: batches = expectedBatches(), manifests = [], sentinels = [], needs, perfPlan = perfSmokePlanFor(repoRoot, {}) } = options
+  const { receipt = currentReceipt(), expectedBatches: batches = expectedBatches(), manifests = [], sentinels = [], needs, perfPlan = perfSmokePlanFor(repoRoot, {}), rehearsalReds = [] } = options
   const perfSet = new Set(batches.find((b) => b.batch === PERF_SMOKE)?.walks ?? [])
   const expected = batches.flatMap((b) => b.walks)
   const expectedSet = new Set(expected)
   const issues = []
-  const sameRun = (value) => value && ['sha', 'run', 'attempt'].every((key) => value[key] === receipt[key] && receipt[key] !== 'unknown')
   const batchResults = batches.map((batch) => {
     const selected = manifests.filter((m) => m?.batch === batch.batch)
     const finished = sentinels.filter((s) => s?.batch === batch.batch)
     const manifest = selected[0]; const sentinel = finished[0]
-    const valid = selected.length === 1 && sameRun(manifest) && Array.isArray(manifest.walks) && JSON.stringify(manifest.walks) === JSON.stringify(batch.walks)
-    const ended = finished.length === 1 && sameRun(sentinel) && ['success', 'failure'].includes(sentinel.result)
+    const pairValid = validBatchAttemptPair(manifest, sentinel, receipt)
+    const valid = selected.length === 1 && pairValid && Array.isArray(manifest.walks) && JSON.stringify(manifest.walks) === JSON.stringify(batch.walks)
+    const ended = finished.length === 1 && pairValid && ['success', 'failure'].includes(sentinel.result)
     if (!valid || !ended) issues.push(`批次 ${batch.batch} manifest/哨兵缺失、未完成或身份无效`)
-    return { batch: batch.batch, result: ended ? sentinel.result : 'unknown', expected: batch.walks.length, manifestValid: valid }
+    return { batch: batch.batch, result: ended ? sentinel.result : 'unknown', expected: batch.walks.length, manifestValid: valid, ended }
   })
   // 性能场景冒烟 job 因为有场景没数而退出非 0 是内容、不是基础设施问题（内容在下面逐条列）；它没跑完 / 没结论才算基础设施问题。
   for (const job of ['walks', 'packaged-mac', ...(perfSet.size || needs?.[PERF_SMOKE] ? [PERF_SMOKE] : [])]) {
@@ -161,7 +183,8 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     const failureLine = log?.split('\n').find((line) => /error|fail|✗|✖|失败|不通过|超时/i.test(line)) ?? log?.split('\n').find(Boolean) ?? '无日志'
     evidence.set(r.walk, { failureLine: cell(failureLine).slice(0, 400), log: path.basename(r.log || 'unknown'), logUrl: `${receipt.url}#artifacts` })
   }
-  const stateRows = validRows.filter((r) => batches.some((b) => b.walks.includes(r.walk) && batchResults.find((x) => x.batch === b.batch).manifestValid && sentinels.some((entry) => entry?.batch === b.batch && sameRun(entry) && ['success', 'failure'].includes(entry.result))))
+  const validBatchSet = new Set(batchResults.filter((b) => b.manifestValid && b.ended).map((b) => b.batch))
+  const stateRows = validRows.filter((r) => batches.some((b) => validBatchSet.has(b.batch) && b.walks.includes(r.walk)))
   const jobsSuccessful = ['walks', 'packaged-mac'].every((job) => needs?.[job]?.result === 'success') && batchResults.filter((b) => b.batch !== PERF_SMOKE).every((b) => b.result === 'success')
   const integrity = { complete: issues.length === 0, jobsSuccessful, issues: [...new Set(issues)], batches: batchResults }
   const total = passed.length + failed.length
@@ -192,6 +215,8 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     ...batchResults.map((b) => `| ${b.batch} | ${b.result} | ${b.expected} | ${batches.find((x) => x.batch === b.batch).walks.filter((w) => observed.has(w)).length} |`),
     ...Object.keys(titles).flatMap((kind) => ['', `### ${titles[kind]}（${columns[kind].length}）`, '| Walkthrough | Exit | Seconds | 判定 / 日志 |', '|---|---:|---:|---|', ...columns[kind].map(({ row: r, reason }) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${reason}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)]),
     ...(skipped.length ? ['', `### 跳过（${skipped.length}）`, ...skipped.map((r) => `- ${cell(r.walk)} | ${cell(readLog(r)?.split('\n')[0] || 'skipped')}`)] : []),
+    // 付费走查的零花费演练不进 results-*.tsv，红了只让批次 0 的 job 失败；不列出来就没人知道是哪一条（run 51033131598）。
+    ...(rehearsalReds.length ? ['', `### 付费走查演练红（${rehearsalReds.length}）`, ...rehearsalReds.map((line) => `- ${cell(line).slice(0, 400)}`)] : []),
     ...(missing.length ? ['', `### 缺失（${missing.length}）`, ...missing.map((w) => `- ${cell(w)}`)] : []),
     '', `### 性能场景冒烟（只看有没有数，不判预算）：有数 ${perfPassed.length}/${perfSet.size}，没数 ${perfFailed.length}，缺失 ${perfMissing.length}`,
     ...(perfFailed.length ? ['| 场景 | Exit | Seconds | 日志 |', '|---|---:|---:|---|', ...perfFailed.map((r) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${cell(evidence.get(r.walk)?.failureLine)}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)] : []),

@@ -24,7 +24,7 @@ export type NaoVariant = 'now' | 'after'
  *  · 键盘焦点环 → 深色（ink）；
  * 单选不加框、多选深色线、素材勾角标这几条，要看每格的真实形态后再逐格收，见报告。
  */
-export const NAO_AFTER_CSS = `
+const NAO_AFTER_CSS = `
 .nao-after { --nomi-focus: color-mix(in srgb, var(--nomi-ink) 55%, transparent); }
 .nao-after [data-frame-selected="true"] { border-color: var(--nomi-line) !important; }
 .nao-after [class*="ring-nomi-accent"] { --tw-ring-color: transparent !important; }
@@ -36,7 +36,7 @@ export const NAO_AFTER_CSS = `
 `
 
 /** 一格的包装：「现在」原样，「改后」套 `.nao-after` 并注入覆盖样式。 */
-export function NaoCell({ variant, children }: { variant: NaoVariant; children: React.ReactNode }): JSX.Element {
+function NaoCell({ variant, children }: { variant: NaoVariant; children: React.ReactNode }): JSX.Element {
   return (
     <div className={variant === 'after' ? 'nao-after' : 'nao-now'} data-nao-variant={variant} style={{ position: 'relative', width: '100%', height: '100%' }}>
       {variant === 'after' ? <style>{NAO_AFTER_CSS}</style> : null}

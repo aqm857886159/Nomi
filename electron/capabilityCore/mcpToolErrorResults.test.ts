@@ -20,10 +20,9 @@ it.each(['en', 'zh-CN'] as const)('projects only external recovery directions in
 
 it('routes the advertised timeline recovery to the existing leased read', () => {
   const read = MCP_TOOL_RESOLVER.resolve('nomi_read')!
-  const direct = MCP_TOOL_RESOLVER.resolve('nomi_timeline_read')!
   const args = { projectId: 'p', leaseHandle: 'lease' }
   expect(READ_TARGETS).toContain('timeline')
-  expect(read.resolveMethod?.({ target: 'timeline' })).toBe(direct.method)
-  expect(read.build({ target: 'timeline', ...args })).toEqual(direct.build(args))
+  expect(read.resolveMethod?.({ target: 'timeline' })).toBe('timeline.read')
+  expect(read.build({ target: 'timeline', ...args })).toEqual({ ...args, operation: 'read_timeline' })
   expect(() => read.build({ target: 'timeline' })).toThrow()
 })

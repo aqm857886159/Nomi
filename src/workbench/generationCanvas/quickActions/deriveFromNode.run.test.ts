@@ -24,7 +24,7 @@ type SubmitInput = { projectId: string; nodeId: string; runRecordId: string; ven
 
 const calls = vi.hoisted(() => ({
   disk: new Map<string, unknown>(),
-  mint: vi.fn(),
+  directTask: vi.fn(),
   runTask: vi.fn(),
   fetchResult: vi.fn(),
   release: vi.fn(),
@@ -40,7 +40,7 @@ vi.mock('../../library/localProjectStore', () => ({
 }))
 vi.mock('../../api/taskApi', async (original) => ({
   ...await original<typeof import('../../api/taskApi')>(),
-  mintSpendGrant: calls.mint,
+  runWorkbenchTaskByVendor: calls.directTask,
   // 新节点从来没下过单：单发前查「这一镜有没有旧单」，答没有。
   canvasResendDecide: (input: Parameters<typeof import('../../api/canvasResendDecideTestUtils').canvasResendDecideLikeMain>[0]) => import('../../api/canvasResendDecideTestUtils').then(fake => fake.canvasResendDecideLikeMain(input)), canvasOpenRuns: vi.fn(async () => []),
   submitCanvasShotRun: (input: SubmitInput) =>
@@ -69,7 +69,7 @@ function succeeded(request: Pick<TaskRequestDto, 'kind'>, id = 'task-sync'): Tas
 let session: ProjectSessionTestHarness
 beforeEach(async () => {
   calls.disk.clear()
-  calls.mint.mockReset().mockResolvedValue('grant-x')
+  calls.directTask.mockReset()
   calls.runTask.mockReset().mockImplementation(async (_vendor: string, request: TaskRequestDto) => succeeded(request))
   calls.fetchResult.mockReset()
   calls.release.mockReset().mockResolvedValue(undefined)
@@ -118,7 +118,7 @@ describe('一键派生 —— 新节点 + 连参考 + 填模板 + 沿用模型�
     const derivedId = derivedIdOf(await derive(source, hostWith()))
 
     expect(calls.runTask).not.toHaveBeenCalled()
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(calls.confirm).not.toHaveBeenCalled()
     expect(nodeOf(derivedId)).toMatchObject({ status: 'idle' })
     expect(nodeOf(derivedId).runs ?? []).toHaveLength(0)
@@ -236,7 +236,7 @@ describe('图层分离入口 —— 派生一个方式已定好的节点，不�
     const derivedId = derivedIdOf(await derive(source, layerHost(), 'layer-split'))
 
     expect(calls.runTask).not.toHaveBeenCalled()
-    expect(calls.mint).not.toHaveBeenCalled()
+    expect(calls.directTask).not.toHaveBeenCalled()
     expect(store().nodes).toHaveLength(2)
     expect(store().edges.filter((edge) => edge.target === derivedId).map((edge) => edge.source)).toEqual([source])
     const derived = nodeOf(derivedId)
