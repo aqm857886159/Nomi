@@ -5,6 +5,7 @@ import { renderFinalPriceRequest } from "../ai/onboarding/vendorPriceRequest";
 import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
 import type { GenerationCanvasEdge, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
 import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
+import { buildModelControls, defaultPatchForControls, parameterControlChangePatch } from "../../src/workbench/generationCanvas/nodes/controls/parameterControlModel";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { APIMART_IMAGE_MODELS } from "./apimartImages";
 import { APIMART_VIDEO_MODELS } from "./apimartVideos";
@@ -146,6 +147,28 @@ describe("FLUX 3.1：从画布节点走到约价和发出的请求体", () => {
   }
   const exact = (usd: number) => ({ kind: "estimate", origin: "snapshot", unit: "usd", usd: expect.closeTo(usd, 9) });
 
+  /** 参数面板这一层：档案声明 → 控件 → 默认补丁 / 点选补丁（用户真正走的那条）。 */
+  const panel = (modelKey: string, kind: "image" | "video", modeId: string) => {
+    const mode = getArchetypeById(modelKey)!.modes.find((item) => item.id === modeId)!;
+    const controls = buildModelControls({ parameters: mode.params }, kind === "image", kind === "video");
+    const click = (key: string, raw: string) => {
+      const found = controls.find((control) => control.key === key)!;
+      expect(found.binding, key).toBe("parameter");
+      return parameterControlChangePatch(found as never, raw);
+    };
+    return { defaults: defaultPatchForControls(controls), click };
+  };
+
+  it.each([["image", "t2i"], ["video", "t2v"]] as const)("参数面板 %s：默认值不种自定义宽高，点安全容忍度发数字", (kind, modeId) => {
+    const { defaults, click } = panel(`flux-3.1-${kind}`, kind, modeId);
+    expect(defaults).not.toHaveProperty("custom_width");
+    expect(defaults).not.toHaveProperty("custom_height");
+    const got = fromNode(kind, modeId, { ...defaults, ...click("safety_tolerance", "3") });
+    expect(got.body.safety_tolerance).toBe(3);
+    expect(got.body).not.toHaveProperty("width");
+    expect(got.body.resolution).toBe(kind === "image" ? "1MP" : "hd");
+    expect(got.quote).toMatchObject(exact(kind === "image" ? 0.03 : 0.6));
+  });
   it("图像文生：自由输入框里的字符串宽高按数字发出，按总像素约价", () => {
     const got = fromNode("image", "t2i", { custom_width: "2048", custom_height: "1536" });
     expect(got.body).toMatchObject({ model: "flux-3.1-image", width: 2048, height: 1536 });
