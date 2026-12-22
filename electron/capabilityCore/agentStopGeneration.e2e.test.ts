@@ -84,10 +84,11 @@ describe("Agent 停生成：交给画布之后", () => {
 /**
  * 闸那一层：真传输 → lane 端口 `prepare` 判「撤不撤得回」→ 真审批闸。返回这一次调用有没有出确认卡。
  */
-async function asksFirst(world: ReturnType<typeof spendWorld>, args: Record<string, unknown> = { domain: "generation", jobId: OPERATION_ID }) {
+async function asksFirst(world: ReturnType<typeof spendWorld>, args: Record<string, unknown> = { domain: "generation", jobId: OPERATION_ID },
+  transport = world.transport()) {
   const ports = createLaneExtendedDesktopPorts({
     binding: { projectId: PROJECT_ID, immutableProjectUuid: "uuid-1", projectGeneration: 1 },
-    generation: () => world.transport(),
+    generation: () => transport,
     phase4: { prepareWrite: async () => ({ invocation: { actionHash: "hash" } }) },
   } as unknown as LaneExtendedDesktopPortsInput);
   const call = { toolCallId: "stop-1", toolName: "cancel_job", args };
@@ -128,6 +129,21 @@ describe("停之前先看还有没有撤得回的：没有就不弹确认卡", (
     await shotsDraft(world, [{}]);
     await world.generate();
     expect(await asksFirst(world)).toBe(true);
+    world.renderer.releaseDispatch();
+    await world.renderer.drain();
+  });
+
+  it.each([
+    ["读回 undefined", () => undefined],
+    ["读回 null", () => null as never],
+    ["读的时候抛错", () => { throw new Error("unreadable"); }],
+  ])("排队那一镜的账本%s：不知道收不收得回，照旧弹卡", async (_name, unreadable) => {
+    const world = spendWorld({ holdDispatch: true });
+    await shotsDraft(world, [{}]);
+    await world.generate();
+    const transport = world.transport(undefined, (projectId, runId) =>
+      runId === OPERATION_ID ? world.repository.read(projectId, runId) ?? undefined : unreadable());
+    expect(await asksFirst(world, undefined, transport)).toBe(true);
     world.renderer.releaseDispatch();
     await world.renderer.drain();
   });

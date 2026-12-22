@@ -684,10 +684,10 @@ export function createPiGenerationTransportAdapter(
     },
     stopHasNothingToRecall(operationIdToStop) {
       if (disposed || !deps.readRun) return false;
-      const read = (runId: string) => deps.readRun!(binding.projectId, runId) ?? null;
+      const read = (runId: string) => deps.readRun!(binding.projectId, runId);
       try {
         const run = read(operationIdToStop);
-        return run !== null && stopHasNothingToRecall(run, read);
+        return run !== undefined && stopHasNothingToRecall(run, read);
       } catch {
         return false;
       }
