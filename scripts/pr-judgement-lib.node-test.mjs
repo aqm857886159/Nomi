@@ -542,6 +542,7 @@ test('端到端：临时 git 仓库里跑 CI 脚本——没勾分类 / 缺证�
   // 政策表取 base 版本（G-perfreg）：fixture 的 base 带上真实路由表
   fs.mkdirSync(path.join(root, 'docs/engineering'), { recursive: true }); fs.copyFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), path.join(root, 'docs/engineering/test-routing.json'))
   write('docs/engineering/generated-allowlist.json', '[]')
+  write('docs/engineering/self-written.json', '{"entries":[]}')
   write('electron/spendLedger.ts', 'export const v = 0\n')
   write('scripts/check-x.mjs', 'export const x = 0\n')
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
@@ -595,6 +596,7 @@ test('推送前判据：本机 color.ui / diff.noprefix / diff.mnemonicPrefix �
   fs.mkdirSync(path.join(root, 'docs/engineering'), { recursive: true })
   fs.copyFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), path.join(root, 'docs/engineering/test-routing.json'))
   write('docs/engineering/generated-allowlist.json', '[]')
+  write('docs/engineering/self-written.json', '{"entries":[]}')
   write('src/workbench/ai/stream.ts', 'export const stream = 1\n')
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
@@ -623,6 +625,7 @@ test('端到端：逃逸账本一条一个文件——条目文件被删（base 
   // 政策表取 base 版本（G-perfreg）：fixture 的 base 带上真实路由表
   fs.mkdirSync(path.join(root, 'docs/engineering'), { recursive: true }); fs.copyFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), path.join(root, 'docs/engineering/test-routing.json'))
   fs.writeFileSync(path.join(root, 'docs/engineering/generated-allowlist.json'), '[]')
+  fs.writeFileSync(path.join(root, 'docs/engineering/self-written.json'), '{"entries":[]}')
   put('_meta.json', { $schemaVersion: 1 })
   put('LAW12-a.json', { id: 'LAW12-a', status: 'candidate' })
   put('LAW12-b.json', { id: 'LAW12-b', status: 'candidate' })
@@ -658,6 +661,7 @@ test('端到端：真实 committed reviewed 逃逸只准首次 push 警告；CI/
   // 政策表取 base 版本（G-perfreg）：fixture 的 base 带上真实路由表
   write('docs/engineering/test-routing.json', fs.readFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), 'utf8'))
   write('docs/engineering/generated-allowlist.json', '[]')
+  write('docs/engineering/self-written.json', '{"entries":[]}')
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
   const contractFile = 'docs/fixes/2026-10-12-fixture.root-cause.json'

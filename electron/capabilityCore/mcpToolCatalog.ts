@@ -1,3 +1,4 @@
+import { runCancellation } from './mcpCancellation'
 import { LOCAL_EDIT_ANNOTATIONS, DESTRUCTIVE_ANNOTATIONS, READ_ONLY_ANNOTATIONS, type McpEffectAnnotations } from '../shared/agentCapabilities/modelFacingTools'
 // 能力核 · MCP 工具契约目录（单一职责：把 Nomi 能力核暴露成哪些 MCP 工具、各自的 name/title/description/
 // inputSchema(JSON Schema)/method(能力核方法或内部路由键)/build(args→params)）。
@@ -56,7 +57,7 @@ export { presentTimelineRead } from './mcpCapabilityProjection'
 //（leaseHandle 必填、operation 枚举、canvas.write 能力路由、fail-closed 图校验）是根因修复
 //（docs/fixes/2026-09-02-m2-canvas-document-semantic-surface.root-cause.json），薄路由正是它要杀的
 //「目录直投遗留画布操作、裸 projectId 可写」——同 commit 删净（P1），画布写只此一面；删除/撤销走
-// nomi_canvas_maintenance（destructiveHint + confirmation + undoToken）。
+// nomi_canvas_maintenance（destructiveHint + confirmation + changeId）。
 // title 回归修复（slice-3）：T3 把旧薄路由替换成 M2 语义面时 title 随旧对象一起丢了；
 // 此处包装补回，措辞按新语义面（lease-scoped / semantic operation 枚举），不照抄旧分支枚举说明。
 const _CANVAS_EDIT_ADAPTER = MCP_CAPABILITY_RESOLVER.resolve('nomi_canvas_edit')
@@ -142,19 +143,18 @@ const READ_TOOL = {
     properties: {
       // 对外 payload 有只减不增的棘轮（check:mcp-payload）。两条 lane 各写了一版这段散文，2026-09-22 总合并
       // 把两版的**事实**合起来、话压到最短：合法值本来就在 `enum` 里，散文里再抄一遍是纯重复。
-      target: { type: 'string', enum: READ_TARGETS, description: 'models=list; model+modelId=spec; projects=handles.' },
-      modelId: { type: 'string', description: 'For model (from models).' },
-      vendor: { type: 'string', description: 'Disambiguate model.' },
+      target: { type: 'string', enum: READ_TARGETS, description: 'models=list; model=spec; projects=handles.' },
+      model: { type: 'string', pattern: '\\S', description: 'Full name from models for target=model.' },
       projectId: { type: 'string' },
       leaseHandle: { type: 'string', description: 'For canvas/timeline/generation_context/operation.' },
       ...timelineFields,
       runId: RUN_EVENT_FIELDS.runId,
-      operationId: { type: 'string', description: 'For operation.' },
+      operationId: { type: 'string' },
       artifactId: ARTIFACT_FIELDS.artifactId,
       setupId: { type: 'string', description: 'Omit to list setups.' },
-      taskId: { type: 'string', description: 'For task; never resubmit.' },
+      taskId: { type: 'string', description: 'Never resubmit.' },
       afterCursor: { ...RUN_EVENT_FIELDS.afterCursor, default: 0 },
-      waitMs: { ...OPERATION_WAIT_MS, default: 0, description: '<=30000 (run_events <=25000).' },
+      waitMs: { ...OPERATION_WAIT_MS, default: 0 },
       page: { type: 'integer', minimum: 0 },
     },
     required: ['target'],
@@ -186,7 +186,7 @@ const READ_TOOL = {
       case 'task':
         return { taskId: a.taskId }
       case 'model':
-        return { modelId: a.modelId, ...(typeof a.vendor === 'string' ? { vendor: a.vendor } : {}) }
+        return { modelId: a.model }
       case 'run':
         return { projectId: a.projectId, runId: a.runId }
       case 'run_events':
@@ -213,8 +213,8 @@ const ASSET_IMPORT_TOOL = {
     type: 'object',
     properties: {
       projectId: { type: 'string' },
-      path: { type: 'string', description: 'Absolute file path.' },
-      title: { type: 'string', description: 'Optional name.' },
+      path: { type: 'string' },
+      title: { type: 'string' },
     },
     required: ['projectId', 'path'],
     additionalProperties: false,
@@ -335,23 +335,30 @@ function buildRunStartTool(playbookNames: string[]) {
   } as const
 }
 
-// ── T11 · nomi_run_control：持久制作 Run 控制（pause/resume/cancel/set_trust） ─────────────────
-const RUN_CONTROL_TOOL = {
+// Hosts see one annotation per tool. Bind cancellation only on the destructive route.
+const runControl = productionRunToolDescriptors.control_production_run.parameters
+const controlAction = runControl.shape.action.exclude(['cancel'])
+const runControlFields = toRuntimeJsonSchema(runControl.extend({ action: controlAction })).properties as Record<string, JsonSchemaObject>
+export const RUN_CONTROL_TOOL = {
   name: 'nomi_run_control',
-  annotations: DESTRUCTIVE_ANNOTATIONS,
+  annotations: LOCAL_EDIT_ANNOTATIONS,
   title: '控制制作任务',
-  description: 'pause/resume/cancel run, or set_trust (needs trustLevel).',
+  description: 'Pause or resume a production run, or set_trust with trustLevel. Budget gates still apply. To terminate the run use nomi_run_cancel.',
   inputSchema: {
     type: 'object',
-    properties: {
-      ...RUN_PROJECT_FIELDS,
-      ...productionFields('control_production_run'),
-    },
+    properties: { ...RUN_PROJECT_FIELDS, ...runControlFields },
     required: ['projectId', 'leaseHandle', 'runId', 'action'],
     additionalProperties: false,
   },
   method: 'production.control',
-  build: (a: Record<string, unknown>): Record<string, unknown> => ({ ...runProject(a), runId: a.runId, action: a.action, ...(a.trustLevel ? { trustLevel: a.trustLevel } : {}) }),
+  build: (a: Record<string, unknown>) => ({ ...runProject(a), runId: a.runId, action: controlAction.parse(a.action), ...(a.trustLevel ? { trustLevel: a.trustLevel } : {}) }),
+} as const
+
+const RUN_CANCEL_TOOL = {
+  ...runCancellation,
+  title: '取消制作任务',
+  method: 'production.control',
+  build: (a: Record<string, unknown>) => ({ ...runProject(a), runId: a.runId, action: 'cancel' }),
 } as const
 
 // ── T15 · nomi_project_create：建新项目（产出 projectId 的独立小对象写） ────────────────────────
@@ -375,7 +382,7 @@ const PROJECT_TOOLS = [
   ASSET_IMPORT_TOOL, // T4
   ...MCP_GENERATION_TOOL_CATALOG, // T5/T6/T7/T8/T9（operation 族）
   buildRunStartTool(initialPlaybookNames), // T10
-  RUN_CONTROL_TOOL, // T11
+  RUN_CONTROL_TOOL, RUN_CANCEL_TOOL, // T11
   ARTIFACT_REVIEW_TOOL, // T12（吸收 review + script/storyboard revision）
   RUN_GATE_TOOL, // T13（吸收 decide_gate + materialize）
   PROJECT_CREATE_TOOL, // T15
@@ -398,7 +405,7 @@ export type McpToolDefinition = (typeof MCP_TOOL_CATALOG)[number] & {
   presentResult?: (result: unknown) => unknown
 }
 
-export function assertMcpToolTitles(tools: readonly McpToolDefinition[]): void {
+export function assertMcpToolTitles(tools: readonly Pick<McpToolDefinition, 'name' | 'title' | 'titleByLocale'>[]): void {
   for (const tool of tools) {
     if (typeof tool.title !== 'string' || tool.title.trim().length === 0) {
       throw new Error(`Missing MCP tool title for ${tool.name}`)

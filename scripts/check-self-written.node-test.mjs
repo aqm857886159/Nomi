@@ -5,7 +5,6 @@ import { makeTempDir } from './_test-temp.mjs'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -302,7 +301,8 @@ function git(cwd, ...args) {
   return run.stdout
 }
 
-test('端到端：新建一个同类文件，警告期放行并出警告，阻断期退出 1；领域豁免与有登记的不报', (t) => {
+const baseline = 'scripts/self-written-loc-baseline.json'
+function fixture(t, maxLoc = 100) {
   const root = makeTempDir('self-written-')
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const write = (file, content) => {
@@ -313,6 +313,50 @@ test('端到端：新建一个同类文件，警告期放行并出警告，阻�
   git(root, 'config', 'user.email', 't@example.com')
   git(root, 'config', 'user.name', 't')
   git(root, 'config', 'commit.gpgsign', 'false')
+  write(baseline, JSON.stringify({ maxLoc }))
+  return { root, write }
+}
+
+test('H8 容量按登记的非领域生产文件去重，通用区覆盖领域，超量、抬高或删上限均阻断', (t) => {
+  const { root, write } = fixture(t, 3)
+  const hook = 'electron/productionRun/hooks/useTasks.ts'
+  const util = 'electron/agentLane/工具.ts'
+  write(SELF_WRITTEN_FILE, JSON.stringify(registry({
+    domainRoots: [...registry().domainRoots, { path: hook, reason: '验证通用区优先于精确文件豁免' }],
+    genericZones: [{ path: '**/hooks/', reason: '通用 hooks' }],
+    entries: [{ ...ENTRY, paths: ['electron/productionRun/', 'electron/agentLane/', hook] }],
+  })))
+  write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\n')
+  write('electron/productionRun/hooks/useTasks.test.ts', 'test()\n')
+  write(hook, 'export const useTasks = () => []\n')
+  write(util, 'export const x = 1\nexport const y = 2')
+  git(root, 'add', '-A')
+  git(root, 'commit', '-q', '-m', 'base')
+  const base = git(root, 'rev-parse', 'HEAD').trim()
+  const run = () => spawnSync(process.execPath, [path.join(here, 'check-self-written.mjs')], {
+    encoding: 'utf8', env: { ...process.env, SELF_WRITTEN_REPO_ROOT: root, SELF_WRITTEN_BASE_REF: base },
+  })
+  assert.equal(run().status, 0, '上限内应通过')
+  write(util, 'export const x = 1\nexport const y = 2\nexport const z = 3\n')
+  const grown = run()
+  assert.equal(grown.status, 1)
+  assert.match(grown.stderr, /4.*上限.*3/)
+  write(baseline, JSON.stringify({ maxLoc: 4 }))
+  git(root, 'commit', '-qam', 'raise capacity with growth')
+  const raised = run()
+  assert.equal(raised.status, 1)
+  assert.match(raised.stderr, /3.*4.*只许往下调/)
+  write(util, 'export const x = 1\n')
+  write(baseline, JSON.stringify({ maxLoc: 2 }))
+  assert.equal(run().status, 0, '上限内应通过')
+  write(baseline, JSON.stringify({ maxLoc: '2' }))
+  assert.equal(run().status, 1)
+  fs.unlinkSync(path.join(root, baseline))
+  assert.equal(run().status, 1)
+})
+
+test('端到端：新建一个同类文件，警告期放行并出警告，阻断期退出 1；领域豁免与有登记的不报', (t) => {
+  const { root, write } = fixture(t)
   write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [{ ...ENTRY, paths: ['electron/agentLane/covered.ts'] }] })))
   write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\n')
   write('electron/agentLane/covered.ts', 'export const covered = 0\n')
@@ -363,16 +407,7 @@ test('端到端：新建一个同类文件，警告期放行并出警告，阻�
 })
 
 test('端到端：新增文件路径带中文时门岗仍然认得出（git 默认会把中文路径转义成八进制串，按行读会漏判）', (t) => {
-  const root = makeTempDir('self-written-cjk-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const write = (file, content) => {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
-    fs.writeFileSync(path.join(root, file), content)
-  }
-  git(root, 'init', '-q')
-  git(root, 'config', 'user.email', 't@example.com')
-  git(root, 'config', 'user.name', 't')
-  git(root, 'config', 'commit.gpgsign', 'false')
+  const { root, write } = fixture(t)
   write(SELF_WRITTEN_FILE, JSON.stringify(registry()))
   write('electron/productionRun/shotSpendSeed.ts', 'export const seed = 1\n')
   git(root, 'add', '-A')
@@ -439,16 +474,7 @@ test('to-replace 的 paths 已经全部不存在 → 红（已替换，请删登
 })
 
 test('端到端：过期的 under-review 条目，改动碰它的文件时 CLI 退出 1，没碰时退出 0，改成 to-replace 后退出 0', (t) => {
-  const root = makeTempDir('self-written-due-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const write = (file, content) => {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
-    fs.writeFileSync(path.join(root, file), content)
-  }
-  git(root, 'init', '-q')
-  git(root, 'config', 'user.email', 't@example.com')
-  git(root, 'config', 'user.name', 't')
-  git(root, 'config', 'commit.gpgsign', 'false')
+  const { root, write } = fixture(t)
   const entry = { ...REVIEWING, reviewBy: '2026-11-15' }
   write(SELF_WRITTEN_FILE, JSON.stringify(registry({ entries: [entry] })))
   write('electron/mcp/protocol.ts', 'export const v = 0\n')
@@ -523,16 +549,7 @@ test('to-replace 增厚阻断（单测）：已有 to-replace 文件净增行数
 })
 
 test('端到端：修改已有 to-replace 文件且净增行数 > 0 默认阻断（退出 1）；同 PR 更新 revisitWhen、净减、以及 numstat 失败（fail-closed）行为', (t) => {
-  const root = makeTempDir('self-written-to-replace-')
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const write = (file, content) => {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
-    fs.writeFileSync(path.join(root, file), content)
-  }
-  git(root, 'init', '-q')
-  git(root, 'config', 'user.email', 't@example.com')
-  git(root, 'config', 'user.name', 't')
-  git(root, 'config', 'commit.gpgsign', 'false')
+  const { root, write } = fixture(t)
   const planFile = 'docs/plan/replace-bridge.md'
   const entry = {
     ...ENTRY,

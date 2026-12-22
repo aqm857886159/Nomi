@@ -22,11 +22,11 @@ const buildMcpInstructions = (locale: ResultLocale): string => locale === 'en'
   ? 'Before calling an edit tool, check its input requirements for the selected operation and nested action. ' +
     'A field shown as optional (?) in a flat signature may be required for that operation. ' +
     'Include every required field on the first call, following the tool description and read result.\n' +
-    'First inspect usable models via nomi_read(target="models") then nomi_read(target="model", modelId), and creator skills via resources/list and prompts/list. ' +
+    'First inspect usable models via nomi_read(target="models") then nomi_read(target="model", model), and creator skills via resources/list and prompts/list. ' +
     'Before heavy image or video work, offer concrete choices from the supported options: model and speed/quality variant, aspect ratio, duration, resolution, reference images or frame slots, and director style/playbook vs a quick single-shot draft. Respect choices already made. ' +
     'Drive local Nomi workflows with nomi_* tools: safely create production drafts, read runs/events/artifacts, and deep-link back into Nomi; paid generation always goes through the run-owned spend gate. Nomi also exposes its creator skill library (shot breakdown, camera movement, consistency, cinematography, dialogue, structure, and more) via resources/prompts — inspect available skills with resources/list and load relevant ones with resources/read or prompts/get before writing prompts, assembling the canvas, or running generation.'
   : '编辑前请先查看所选操作和子操作的输入要求。参数列表中标为可选（?）的字段可能在当前操作中必填。请按工具说明和读取结果，在首次调用时填齐。\n' +
-    '先用 nomi_read(target="models") 和 nomi_read(target="model", modelId) 查可用模型与参数，用 resources/list 和 prompts/list 查创作技能。' +
+    '先用 nomi_read(target="models") 和 nomi_read(target="model", model) 查可用模型与参数，用 resources/list 和 prompts/list 查创作技能。' +
     '批量或高成本生成图片、视频前，按实有能力给出可选方案，包括模型、速度或画质版本、画幅、时长、分辨率、参考图或首尾帧、导演风格或剧本流程与快速单镜草稿。沿用已选项。' +
     '用 nomi_* 工具在本机驱动 Nomi：可安全发起制作草稿、读取 Run/事件/产物并深链回 Nomi；付费生成只走 Run-owned 生成门。另经 resources/prompts 暴露 Nomi 的创作者技能库（拆镜头/运镜/一致性/摄影/对白/结构等方法论）——做视频/剧本前先 resources/list 看有哪些、resources/read 或 prompts/get 载入相关技能，再据其方法论写提示词、组装画布、驱动生成，产出质量更专业。'
 

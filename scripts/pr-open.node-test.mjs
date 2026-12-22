@@ -27,6 +27,7 @@ function fixture() {
   git('init', '-q')
   fs.mkdirSync(path.dirname(path.join(cwd, ROUTING_FILE)), { recursive: true })
   fs.copyFileSync(path.resolve(import.meta.dirname, '..', ROUTING_FILE), path.join(cwd, ROUTING_FILE))
+  fs.writeFileSync(path.join(cwd, 'docs/engineering/self-written.json'), '{"entries":[]}\n')
   commit()
   git('update-ref', 'refs/remotes/origin/main', 'HEAD')
   fs.writeFileSync(path.join(cwd, 'CLAUDE.md'), '并行纪律')

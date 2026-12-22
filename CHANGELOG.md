@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- **MCP 工具改名**。刷新 `tools/list` 后，查询、起草和画布建节点用清单里的 `model`（`模型ID@供应商`）替代 `vendor` + `modelKey` 或分开的模型标识，撤销用 `changeId` 替代 `undoToken`，取消改调 `nomi_operation_cancel` 或 `nomi_run_cancel`（无需 `action`）。
+
 ## v0.25.1 — 升级体验焕新，首屏出图更快更稳，支持自动时长与新视频模型（2026-12-21）
 
 这一版带来全新的版本更新与亮点展示体验，接入 `可灵 4.5 Preview` 与 `Seedance 2.6` 并支持部分视频模型「自动时长」，同时修掉首次出图冷启动等待、媒体预览按 Esc 误关版本网格、画布拖拽卡顿与多项交互边界问题。完整说明见 [docs/release-notes/v0.25.1.md](docs/release-notes/v0.25.1.md)。
