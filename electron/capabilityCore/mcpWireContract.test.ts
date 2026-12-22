@@ -15,7 +15,7 @@ import { PassThrough } from 'node:stream'
 
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { MCP_APP_MIME_TYPE, NOMI_LIVE_DRAFT_UI_URI } from './mcpAppWidget'
 import { bridgeStdioToHttp } from './mcpHttpBridge'
@@ -67,14 +67,6 @@ type McpWireSignalOf = (params: Record<string, unknown>) => AbortSignal | undefi
 
 const RUN_ARGS = { leaseHandle: 'lease-1', projectId: 'project-1', playbook: 'brand.promo', brief: { goal: '一只猫的短片' } }
 const LEGACY_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const
-
-async function until<T>(read: () => T | undefined, label: string): Promise<T> {
-  return vi.waitFor(() => {
-    const value = read()
-    if (value === undefined) throw new Error(`还没等到：${label}`)
-    return value
-  })
-}
 
 /** 让在途的微任务、setImmediate 都跑完——用来断言「什么都没发生」。 */
 async function settle(rounds = 20): Promise<void> {
@@ -137,6 +129,15 @@ class WireClient {
 
   notifications(method: string): WireFrame[] {
     return this.frames.filter((frame) => frame.method === method && (frame.id === undefined || frame.id === null))
+  }
+
+  async receiveNotification(method: string, index = 0): Promise<WireFrame> {
+    let frame = this.notifications(method)[index]
+    while (!frame) {
+      await once(this.incoming, 'frame')
+      frame = this.notifications(method)[index]
+    }
+    return frame
   }
 
   serverRequests(method: string): WireFrame[] {
@@ -357,7 +358,7 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         const client = connect(host)
         await client.initialize()
         const pending = client.call('nomi_run_start', RUN_ARGS, { progressToken: 'tok-1' })
-        const first = await until(() => client.notifications('notifications/progress')[0], '第一帧进度')
+        const first = await client.receiveNotification('notifications/progress')
         expect(first.params).toMatchObject({ progressToken: 'tok-1', progress: 1 })
         expect(typeof first.params?.message).toBe('string')
         expect(first.params).not.toHaveProperty('total')
@@ -376,31 +377,42 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         expect(client.notifications('notifications/progress')).toEqual([])
       })
 
-      it('notifications/cancelled：领域侧的信号被中止，且这条请求不再回任何响应', async () => {
-        let seen: AbortSignal | undefined
+      function pendingStart() {
+        let started!: (signal: AbortSignal | undefined) => void
+        const received = new Promise<AbortSignal | undefined>((resolve) => { started = resolve })
         const { host } = fakeHost({ 'production.start': (params) => new Promise((_resolve, reject) => {
-          seen = signalOf(params)
-          seen?.addEventListener('abort', () => reject(new Error('aborted')), { once: true })
+          const signal = signalOf(params)
+          started(signal)
+          const abort = () => reject(new Error('aborted'))
+          if (signal?.aborted) abort()
+          else signal?.addEventListener('abort', abort, { once: true })
         }) })
+        return { host, received }
+      }
+
+      it('notifications/cancelled：领域侧的信号被中止，且这条请求不再回任何响应', async () => {
+        const { host, received } = pendingStart()
         const client = connect(host)
         await client.initialize()
         client.send({ id: 77, method: 'tools/call', params: { name: 'nomi_run_start', arguments: RUN_ARGS } })
-        await until(() => seen, '领域收到信号')
+        const seen = await received
+        assert.isDefined(seen)
         client.send({ method: 'notifications/cancelled', params: { requestId: 77, reason: 'user stopped' } })
-        await until(() => (seen?.aborted ? true : undefined), '信号被中止')
+        if (!seen.aborted) await once(seen, 'abort')
+        expect(seen.aborted).toBe(true)
         await settle()
         expect(client.responseTo(77)).toBeUndefined()
       })
 
       it('断开连接：在途工作全部中止（别把付费生成留在后台跑）', async () => {
-        let seen: AbortSignal | undefined
-        const { host } = fakeHost({ 'production.start': (params) => new Promise(() => { seen = signalOf(params) }) })
+        const { host, received } = pendingStart()
         const client = connect(host)
         await client.initialize()
         client.send({ id: 78, method: 'tools/call', params: { name: 'nomi_run_start', arguments: RUN_ARGS } })
-        await until(() => seen, '领域收到信号')
+        const seen = await received
+        assert.isDefined(seen)
         await client.connection.close()
-        expect(seen?.aborted).toBe(true)
+        expect(seen.aborted).toBe(true)
       })
     })
 
@@ -596,9 +608,10 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
         const active = connect(fakeHost().host)
         await active.initialize()
         const methods = ['notifications/resources/list_changed', 'notifications/prompts/list_changed']
-        const expectRefresh = (client: WireClient, count: number) => vi.waitFor(() => {
+        const expectRefresh = async (client: WireClient, count: number) => {
+          if (count > 0) await Promise.all(methods.map((method) => client.receiveNotification(method, count - 1)))
           for (const method of methods) expect(client.notifications(method)).toHaveLength(count)
-        })
+        }
         const dirName = 'wire-skill'
         expect(deleteUserSkill(dirName).ok).toBe(false)
         await settle()
@@ -630,7 +643,7 @@ function defineMcpWireContract(label: string, connector: McpWireConnector, signa
           briefStageId: 'brief',
           directionStageId: 'direction',
         })
-        await until(() => (active.notifications('notifications/tools/list_changed').length > before ? true : undefined), 'list_changed 通知')
+        await active.receiveNotification('notifications/tools/list_changed', before)
         await settle()
         expect(quiet.notifications('notifications/tools/list_changed')).toEqual([])
       })
