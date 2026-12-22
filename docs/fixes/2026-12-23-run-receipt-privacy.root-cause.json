@@ -35,11 +35,27 @@
       "kind": "write",
       "path": "electron/diagnostics/diagnosticsIpc.ts",
       "symbol": "buildDiagnosticsBundle"
+    },
+    {
+      "kind": "read",
+      "path": "electron/diagnostics/diagnosticsBundle.ts",
+      "symbol": "redactRunReceipt"
+    },
+    {
+      "kind": "write",
+      "path": "electron/diagnostics/diagnosticsBundle.ts",
+      "symbol": "redactRunReceipt"
+    },
+    {
+      "kind": "read",
+      "path": "electron/jsonFile.ts",
+      "symbol": "DEFAULT_JSON_FILE_MODE"
     }
   ],
   "door_reduction": {
-    "before": 1,
-    "after": 1
+    "before": 4,
+    "after": 4,
+    "why_not": "IPC 发起导出，收据对象和数组共用递归投影，原子写独立读取权限常量。这些入口承担不同职责。"
   },
   "generality_proof": "每份收据在 ZIP 入口解析，头容器整体遮蔽。同步异步写共用默认值，保留显式权限。",
   "shared_boundaries": [
@@ -120,5 +136,9 @@
   "migration": "旧收据导出时脱敏，已有 JSON 下一次默认写时收紧权限。",
   "residual_risks": [
     "Windows ACL 未验证，任意无标记文本可能含不可识别的凭据。"
-  ]
+  ],
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "复现只依赖静态收据字节、诊断包导出和原子写权限。"
+  }
 }
