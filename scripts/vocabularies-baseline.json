@@ -2347,6 +2347,17 @@
       ],
       "reason": "Canonical transcript honesty state machine shared by electron/video/understanding.ts, transcriptCache.ts, and transcript.read capability/MCP projections (docs/plan/2026-12-13-e-edit-slice2b-transcript.md): distinguishes silent media (no_audio), missing cache (untranscribed), untimed/truncated text (partial), failed ASR, and verified timed transcripts (complete).",
       "site": "electron/shared/agentCapabilities/transcriptRead.ts::variable:transcriptStatusSchema/z.enum"
+    },
+    {
+      "members": [
+        "done",
+        "handed-over",
+        "idle",
+        "paused",
+        "playing"
+      ],
+      "reason": "官网活演示轨迹自己的播放状态（src/siteDemo）：自动演示播放中 / 被暂停 / 播完 / 访客接手 / 还没开播。只活在演示页内存里，应用里没有同一件事（时间轴播放头只有播放 / 暂停，没有「交给访客」），不与它合并。",
+      "site": "src/siteDemo/kit/demoTrack.ts::type:TrackStatus/type-union"
     }
   ],
   "debt": [

@@ -1,4 +1,5 @@
-import { canvasWindowInput } from '../../../shortcutSurface'
+import { canvasLayerMayHandleInput, canvasWindowInput } from '../../../shortcutSurface'
+import { useModalEscapeHandler } from '../../../../design/modalInputLayer'
 /* eslint-disable react-hooks/exhaustive-deps -- Migrated Leafer canvas keeps imperative renderer state in refs (stable identities), intentionally omitted from dep arrays. */
 import { useCallback, useEffect } from 'react'
 import { getCanvasPointFromClient } from './lib/pointer'
@@ -343,24 +344,22 @@ export function useWhiteboardSelectionActions(
       }
       setContextMenu(null)
     }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        closeContextMenu()
-      }
-    }
 
     // 延迟注册，跳过触发右键菜单的同一批 pointerdown 事件
     const timerId = setTimeout(() => {
       canvasWindowInput.addEventListener('pointerdown', closeContextMenu)
     }, 0)
-    canvasWindowInput.addEventListener('keydown', handleKeyDown)
 
     return () => {
       clearTimeout(timerId)
       canvasWindowInput.removeEventListener('pointerdown', closeContextMenu)
-      canvasWindowInput.removeEventListener('keydown', handleKeyDown)
     }
   }, [contextMenu])
+
+  useModalEscapeHandler(Boolean(contextMenu), {
+    canHandle: () => canvasLayerMayHandleInput(() => true),
+    onEscape: () => setContextMenu(null),
+  })
 
   return {
     handleKeyDown,

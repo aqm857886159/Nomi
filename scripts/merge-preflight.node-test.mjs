@@ -400,7 +400,7 @@ test('大 PR（超过 300 个文件，GitHub 的 PR diff 给不了）：本地 g
   assert.deepEqual(result.calls, ONLY_PR_VIEW, '远程只剩 gh pr view 一次：不再走 gh pr diff / 文件表 / contents / compare / GraphQL')
   const changes = prChanges({ git: repo.git, base: repo.baseSha, head: repo.headSha })
   assert.equal(changes.files.length, count + 2)
-  assert.deepEqual(changes.files.at(-1), { path: LEDGER, status: 'M', additions: 1, binary: false })
+  assert.deepEqual(changes.files.at(-1), { path: LEDGER, status: 'M', additions: 1, deletions: 1, binary: false })
 })
 
 test('head 对不上：fetch 到的 pull/<n>/head 不是 gh pr view 给的 headRefOid（取数这几秒里 PR 又推了）→ 取数失败，不拿新 head 判旧正文', (t) => {
@@ -433,15 +433,15 @@ test('本地 diff 的格式用参数钉死：仓库里设了 diff.noprefix / dif
   const cleanChanges = prChanges({ git: repo.git, base: repo.baseSha, head: repo.headSha })
   // 先证明基准本身是对的（否则「不变」没有意义）
   assert.deepEqual(cleanChanges.files, [
-    { path: 'docs/中文说明.md', status: 'M', additions: 1, binary: false },
-    { path: 'package.json', status: 'M', additions: 0, binary: false },
-    { path: 'src/workbench/ai/stream.ts', status: 'M', additions: 1, binary: false },
-    { path: `${LEDGER_DIR}/FB-new.json`, status: 'A', additions: 5, binary: false },
-    { path: `${LEDGER_DIR}/FB-old.json`, status: 'D', additions: 0, binary: false },
+    { path: 'docs/中文说明.md', status: 'M', additions: 1, deletions: 0, binary: false },
+    { path: 'package.json', status: 'M', additions: 0, deletions: 1, binary: false },
+    { path: 'src/workbench/ai/stream.ts', status: 'M', additions: 1, deletions: 0, binary: false },
+    { path: `${LEDGER_DIR}/FB-new.json`, status: 'A', additions: 5, deletions: 0, binary: false },
+    { path: `${LEDGER_DIR}/FB-old.json`, status: 'D', additions: 0, deletions: 5, binary: false },
   ])
   assert.equal(cleanChanges.addedByFile.get('src/workbench/ai/stream.ts'), '+export const c = new AbortController()')
   assert.equal(cleanChanges.addedByFile.get('docs/中文说明.md'), '+二')
-  assert.deepEqual(cleanChanges.packageRemovedLines, ['    "check:x": "node scripts/check-x.mjs",'])
+  assert.equal(cleanChanges.removedByFile.get('package.json'), '-    "check:x": "node scripts/check-x.mjs",')
   assert.match(clean.out, /四类：命中（[^）]*可打断/)
   assert.match(clean.out, /没点名：[^\n]*package\.json/)
   // 再把会改 diff 输出的配置全打开：结果逐字不变
@@ -463,8 +463,8 @@ test('逃逸账本条目文件改名：文件表里是「旧路径 D + 新路径
   assert.equal(result.code, 1)
   // 内容几乎一样，git 默认会认成改名（R0xx）；钉死 --no-renames 后是一删一增，旧路径不会藏在改名记录里
   assert.deepEqual(prChanges({ git: repo.git, base: repo.baseSha, head: repo.headSha }).files, [
-    { path: `${LEDGER_DIR}/FB-new.json`, status: 'A', additions: 5, binary: false },
-    { path: `${LEDGER_DIR}/FB-old.json`, status: 'D', additions: 0, binary: false },
+    { path: `${LEDGER_DIR}/FB-new.json`, status: 'A', additions: 5, deletions: 0, binary: false },
+    { path: `${LEDGER_DIR}/FB-old.json`, status: 'D', additions: 0, deletions: 5, binary: false },
   ])
 })
 
@@ -881,8 +881,8 @@ test('合并扫描从 git numstat 计行：基线白名单生效、拒绝 PR 自
   assert.match(result.out, /不能在同一 PR 内自行豁免/)
   assert.doesNotMatch(result.out, /机器产出 docs\/(?:registered\.log|binary\.json)/)
   const changes = prChanges({ git: repo.git, base: repo.baseSha, head: repo.headSha })
-  assert.deepEqual(changes.files.find(f => f.path === 'docs/binary.json'), { path: 'docs/binary.json', status: 'A', additions: 0, binary: true })
-  assert.deepEqual(changes.files.find(f => f.path === name), { path: name, status: 'A', additions: 1001, binary: false })
+  assert.deepEqual(changes.files.find(f => f.path === 'docs/binary.json'), { path: 'docs/binary.json', status: 'A', additions: 0, deletions: 0, binary: true })
+  assert.deepEqual(changes.files.find(f => f.path === name), { path: name, status: 'A', additions: 1001, deletions: 0, binary: false })
 
   // 尚未合并本 PR 的旧在途分支（forkSha / headSha 上均无 generated-allowlist.json），基线 main 已有白名单时不误报缺失
   const legacyRepo = prRepo(t, { base: { 'docs/a.md': 'a\n', [allowlist]: null }, head: { 'docs/a.md': 'b\n', 'docs/registered.log': 'row\n'.repeat(1500) } })
@@ -895,4 +895,70 @@ test('合并扫描从 git numstat 计行：基线白名单生效、拒绝 PR 自
   runGit(legacyRepo.origin, ['fetch', '-q', workDir, 'HEAD:refs/heads/main'])
   const legacyOk = runPreflight(legacyRepo, { body: FULL_CARD })
   assert.equal(legacyOk.code, 0, legacyOk.out)
+})
+
+test('合并前扫描检查合并后自写源码容量：base 之后收紧上限且合并树超限必拦（#2181+#2182 旧案），未超限放行（正例）', (t) => {
+  const registry = {
+    enforceFrom: '2026-01-01',
+    domainRoots: [],
+    entries: [{ id: 'sample-glue', capability: 'sample', status: 'justified', paths: ['src/glue.ts'], alternativesChecked: [{ name: 'x', source: 'https://example.com' }], whyNotIntegrated: '领域约束', revisitWhen: 'later' }],
+  }
+  const baseline = 'scripts/self-written-loc-baseline.json'
+  const repo = prRepo(t, {
+    base: {
+      'docs/engineering/self-written.json': registry,
+      'src/glue.ts': 'a\nb\n',
+    },
+    head: {
+      'src/glue.ts': 'a\nb\nc\nd\n',
+    },
+  })
+  // base 在 PR 分叉之后才引入容量上限（maxLoc: 3），PR 本身在旧基线上看不到上限，但合并树有 4 行 > 3
+  const workDir = path.join(path.dirname(repo.origin), 'work')
+  runGit(workDir, ['checkout', '-q', repo.baseSha])
+  fs.mkdirSync(path.join(workDir, 'scripts'), { recursive: true })
+  fs.writeFileSync(path.join(workDir, baseline), JSON.stringify({ maxLoc: 3 }))
+  runGit(workDir, ['add', baseline])
+  runGit(workDir, ['commit', '-q', '-m', 'main adds self-written maxLoc=3'])
+  runGit(repo.origin, ['fetch', '-q', workDir, 'HEAD:refs/heads/main'])
+
+  const blocked = runPreflight(repo, { body: FULL_CARD })
+  assert.equal(blocked.code, 1, blocked.out)
+  assert.match(blocked.out, /合并后自写登记的非领域生产源码 1 个文件 · 4 行（上限 3），超出 1 行/)
+  assert.match(blocked.out, /^结论：✖ 有项没过/m)
+
+  // 正例：同一 PR 在未超限的上限（maxLoc: 4）下放行
+  fs.writeFileSync(path.join(workDir, baseline), JSON.stringify({ maxLoc: 4 }))
+  runGit(workDir, ['add', baseline])
+  runGit(workDir, ['commit', '-q', '-m', 'main allows maxLoc=4'])
+  runGit(repo.origin, ['fetch', '-q', workDir, 'HEAD:refs/heads/main'])
+
+  const allowed = runPreflight(repo, { body: FULL_CARD })
+  assert.equal(allowed.code, 0, allowed.out)
+  assert.match(allowed.out, /✅ 合并后自写登记容量：1 个文件 · 4 行 \/ 上限 4/)
+  assert.match(allowed.out, /^结论：✅/m)
+})
+
+test('合并前扫描检查合并后自写源码容量：PR 自行调大 maxLoc 必拦', (t) => {
+  const registry = {
+    enforceFrom: '2026-01-01',
+    domainRoots: [],
+    entries: [{ id: 'sample-glue', capability: 'sample', status: 'justified', paths: ['src/glue.ts'], alternativesChecked: [{ name: 'x', source: 'https://example.com' }], whyNotIntegrated: '领域约束', revisitWhen: 'later' }],
+  }
+  const baseline = 'scripts/self-written-loc-baseline.json'
+  const repo = prRepo(t, {
+    base: {
+      'docs/engineering/self-written.json': registry,
+      [baseline]: { maxLoc: 3 },
+      'src/glue.ts': 'a\nb\n',
+    },
+    head: {
+      [baseline]: { maxLoc: 10 },
+      'src/glue.ts': 'a\nb\nc\nd\n',
+    },
+  })
+  const raised = runPreflight(repo, { body: `${FULL_CARD}\n\n## 碰到的规则与门岗\n- scripts/self-written-loc-baseline.json` })
+  assert.equal(raised.code, 1, raised.out)
+  assert.match(raised.out, /maxLoc 从 3 调大到 10/)
+  assert.match(raised.out, /^结论：✖ 有项没过/m)
 })

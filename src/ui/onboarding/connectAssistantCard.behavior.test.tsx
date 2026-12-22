@@ -20,8 +20,8 @@ vi.mock('../../desktop/bridge', () => ({
 }))
 vi.mock('./FoldableModelCard', () => ({ FoldableModelCard: ({ children }: { children?: React.ReactNode }) => <>{children}</> }))
 vi.mock('../../design', () => ({
-  DesignButton: ({ children, onClick, disabled }: { children?: React.ReactNode; onClick?: () => void; disabled?: boolean }) => (
-    <button type="button" onClick={onClick} disabled={disabled}>{children}</button>
+  DesignButton: (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
+    <button {...props} />
   ),
   DesignSegmentedControl: () => null,
   DesignSwitch: () => null,
@@ -34,6 +34,7 @@ vi.mock('../../design', () => ({
 }))
 vi.mock('./AssistantStatusBox', () => ({ AssistantStatusBox: (props: NonNullable<typeof seen.box>) => { seen.box = props; return null } }))
 
+import { genericMcpSnippet } from './mcpGenericSnippet'
 import { ConnectAssistantCard } from './ConnectAssistantCard'
 
 type Reason = McpVerifyReason
@@ -68,6 +69,38 @@ describe('ConnectAssistantCard: which button writes the config, and how often', 
     renderer = createReactTestRenderer()
   })
   afterEach(() => { renderer.close(); vi.unstubAllGlobals() })
+
+  it('copies the generic credential independently of the selected Claude client and the four private setup actions', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const buttons = new Map<string, () => void>()
+    renderer.close()
+    renderer = createReactTestRenderer({
+      createInstance: (type, props) => {
+        const key = props['data-assistant-generic-copy'] ? 'generic' : props['data-assistant-manual-copy']
+        if (type === 'button' && typeof key === 'string' && !props.disabled) buttons.set(key, props.onClick as () => void)
+        return { props }
+      },
+    })
+    const server = { command: 'node', args: ['launcher.js'], env: { NOMI_MCP_CLIENT: 'generic', NOMI_MCP_CLIENT_PROOF: 'generic-proof' } }
+    const onboarding = { claude: 'claude mcp add', codex: 'codex mcp add', cursor: 'cursor://install', vscode: 'vscode:mcp/install' }
+    const snapshot = {
+      tokenReady: true, rpcRunning: true, server, trustedHosts: ['claude'], onboarding,
+      clients: {
+        claude: { installed: false, appInstalled: true, configPath: '', snippet: 'private claude config', configState: 'absent' as const,
+          configuredCommand: null, configuredSettingsDir: null, launcherKind: 'packaged' as const },
+      },
+    }
+    renderer.render(<ConnectAssistantCard info={snapshot} onChanged={() => undefined} onTrustChange={() => undefined} />)
+    await settle()
+    for (const [key, value] of Object.entries({ generic: genericMcpSnippet(server), ...onboarding })) {
+      buttons.get(key)!()
+      await settle()
+      expect(writeText).toHaveBeenLastCalledWith(value)
+    }
+    expect(writeText).toHaveBeenCalledTimes(5)
+    expect(seen.install).not.toHaveBeenCalled()
+  })
 
   it('port busy (http-not-listening): the primary button is test-connection: installMcp 0 times, verifyMcp +1', async () => {
     await mount('current', 'http-not-listening')

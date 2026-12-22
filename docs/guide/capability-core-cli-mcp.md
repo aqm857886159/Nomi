@@ -80,7 +80,7 @@ node scripts/nomi.mjs project create "咖啡广告"
 **③ 批量加 3 个镜头节点** —— **不走这条 CLI**
 
 画布的**写**只在 MCP 语义面上：`nomi_canvas_edit`（建节点 / 连边 / 改提示词）与
-`nomi_canvas_maintenance`（删节点，带确认与 `undoToken`）。两者都要 `leaseHandle`，
+`nomi_canvas_maintenance`（删节点，带确认与 `changeId`）。两者都要 `leaseHandle`，
 而租约只发给验证过的项目会话传输。`scripts/nomi.mjs` 拿的是裸 bearer——它只证明
 「这台机器上的某个进程读到了 token」，证不出「哪个客户端、哪次会话、哪个项目」，
 所以它读得到画布，写不了画布（2026-09-21 删掉了 `canvas add/connect/prompt/delete` 四个子命令）。
@@ -117,17 +117,22 @@ node scripts/nomi.mjs generate workspace-xxxx modelscope "Tongyi-MAI/Z-Image-Tur
 
 **① 一键接入（推荐）**
 
-打开 Nomi 的「模型接入」→「接入 AI 编程助手」，选择 Claude Code、Claude Desktop、Codex、Cursor 或 WorkBuddy，点击接入。其他客户端（Cline、Windsurf、Pi 等）没有一键接入，见下面的「其他客户端」。Nomi 会只合并自己的 `nomi` 条目、保留其它 MCP server，并在改写前留下 `.nomi-backup`。接入卡会真正启动配置中的命令做握手，不会只凭“配置里有一行”显示成功。
+打开 Nomi「设置 → 自动化与权限 → AI 助手连接」，选择 Claude Code、Claude Desktop、Codex、Cursor 或 WorkBuddy，点击接入。其他客户端（Cline、Windsurf、Pi 等）没有一键接入，见下面的「其他客户端」。Nomi 会只合并自己的 `nomi` 条目、保留其它 MCP server，并在改写前留下 `.nomi-backup`。接入卡会真正启动配置中的命令做握手，不会只凭“配置里有一行”显示成功。
 
 如果你改过宿主自己的配置位置，Nomi 跟着宿主走：设了 `CLAUDE_CONFIG_DIR`，Claude Code 的配置读写在 `$CLAUDE_CONFIG_DIR/.claude.json`；设了 `CODEX_HOME`，Codex 的配置读写在 `$CODEX_HOME/config.toml`。这两个变量要在启动 Nomi 的那个环境里也设着（从程序坞 / 访达打开的 Nomi 看不到只写在终端配置文件里的变量）。
 
-不要照文档手写一份只有 `NOMI_MCP_STDIO=1` 的配置。当前版本还会为 Claude Code、Claude Desktop、Codex、Cursor、WorkBuddy 分别生成本机签名的 `NOMI_MCP_CLIENT` 与 `NOMI_MCP_CLIENT_PROOF`；证明绑定当前电脑和具体客户端，不能写死在公开文档，也不能跨客户端复用。缺少证明的配置可以列工具，但正式 Production Run 会被安全地视为 `external`，无法越过 Nomi 的可信宿主门。
+**连接需要本机签发的客户端凭证。** stdio 配置必须保留 `NOMI_MCP_CLIENT` 和 `NOMI_MCP_CLIENT_PROOF`，只写 `NOMI_MCP_STDIO=1` 无法连接。HTTP 直连使用对应的 `x-nomi-mcp-client` 和 `x-nomi-mcp-client-proof` 请求头。身份或证明缺失、无效或互不匹配时，Nomi 会拒绝请求并返回 `-32001`（`mcp_connection_unauthenticated`）。这也适用于握手 `initialize` 和列工具 `tools/list`。
 
-需要手工接入时，先在卡片里选择目标客户端，再点「复制配置」，把 **Nomi 当机生成的完整片段** 合并到对应客户端。不要使用旧版 `scripts/nomi-mcp.mjs`，也不要从另一个客户端复制 proof。Codex 的生成片段已经包含 Electron 冷启动、长视频任务和写操作审批所需的超时与审批配置。
+手工接入时，选择目标客户端，把本机生成的完整配置合并到该客户端。Codex 的 TOML 片段包含冷启动和长任务超时、工具审批设置。请勿使用已停用的 `scripts/nomi-mcp.mjs`。
+
+也可展开「手动接入命令和安装链接」。命令和链接都含专属凭证，可能留在终端或浏览器历史中，请勿公开分享。
+
+- 在本机 Bash 或 Zsh 运行 [Claude Code 命令](https://code.claude.com/docs/en/mcp) 或 [Codex 命令](https://developers.openai.com/codex/mcp/)。`codex mcp add` 只配置启动命令、参数和环境变量，需要上述超时和审批设置时请使用完整 TOML 片段。
+- 在本机浏览器打开 [Cursor 安装链接](https://cursor.com/docs/context/mcp/install-links) 或 [VS Code 安装链接](https://github.com/microsoft/vscode-docs/blob/main/api/extension-guides/ai/mcp.md)，在对应编辑器中核对并确认安装。
 
 从旧版升级后，Nomi 会先备份并自动升级能明确识别的旧 `nomi` 配置；自定义启动命令不会被静默覆盖，卡片会明确要求你手动修复。
 
-当前配置版本是 v3。客户端启动的是 Nomi 包内的 `Nomi Helper` Node runtime 和 `mcpNodeLauncher.js`，不是第二个 Electron GUI。Helper 先读取本机实例广告；Nomi 已打开时直接走 loopback RPC，未打开时只启动一个正常 Nomi 并等待 RPC 就绪。Claude Code、Codex 和 Cursor 同时冷启动时也会汇合到同一个 Nomi 实例，不会各自注册一份 macOS 应用。
+当前 stdio 配置版本是 v4。macOS 客户端用 Nomi 包内的 `Nomi Helper` 运行 `mcpNodeLauncher.js`。Helper 先读取本机实例广告；Nomi 已打开时直接走 loopback RPC，未打开时只启动一个正常 Nomi 并等待 RPC 就绪。Claude Code、Codex 和 Cursor 同时冷启动时也会汇合到同一个 Nomi 实例，不会各自注册一份 macOS 应用。
 
 **② 完成两侧权限并重启对应客户端**：
 
@@ -137,7 +142,9 @@ node scripts/nomi.mjs generate workspace-xxxx modelscope "Tongyi-MAI/Z-Image-Tur
 
 ### 其他客户端（Cline、Windsurf、Pi 等，手工接入）
 
-这些客户端不在 Nomi 的一键接入名单里，Nomi 不会替它们写任何配置文件，也不会替它们装插件。做法：在接入卡末尾的「其他客户端」里点「复制配置」，粘进该客户端自己的 MCP 配置。这份通用配置**不带客户端身份**，Nomi 会把它当作 `external`：能列工具，但正式制作（Production Run）按 `external` 处理，越不过可信宿主门。
+在接入卡末尾的「其他客户端」点「复制配置」，把完整的 `mcpServers.nomi` 条目合并到客户端自己的 MCP 配置，重启客户端。旧版无签名条目需要重新复制。Nomi 不会替这些客户端写文件或装插件。
+
+通用配置和「用 AI 帮我接入 → 其它」的指引使用同一个独立签名的 `generic` 身份。它默认不在可信发起方列表中，也不继承当前选中助手的权限。指引包含本机连接凭证，只粘贴给你信任的助手。
 
 以 Pi 为例：pi coding agent 自己不带 MCP（官方 usage.md 明写），要靠社区适配器 `pi-mcp-adapter`（`pi install npm:pi-mcp-adapter`，需要你自己装一次）。装好后把复制的通用配置粘进适配器读取的配置文件，重开 pi，用 `/mcp` 查看 `nomi` 的工具。Nomi 不会写 `~/.config/mcp/mcp.json`，也不会写 `~/.pi/agent/mcp.json`，那两个文件归适配器和你自己管。
 
@@ -150,7 +157,7 @@ node scripts/nomi.mjs generate workspace-xxxx modelscope "Tongyi-MAI/Z-Image-Tur
 检测到 `~/.workbuddy/` 目录只表示宿主已安装，不代表已配置 Nomi。写入配置不自动授予制作权限；仍按「设置 → 自动化与权限」中的可信发起方设置执行。
 
 
-工具总数**以 `tools/list` 为准**；写在这里的数字由 `nomiMcpProductionRuns.test.ts` 钉住目录派生值（没有测试盯着的地方就别写数字——`docs/integrate-with-your-agent.md` 曾经写着「47 个工具」）。当前是 25 个工具。15 个按对象归并：`nomi_read`（读侧统一入口，整体只读）、`nomi_canvas_edit`（画布语义写，唯一的画布写工具；`operation` 枚举即全部合法动作，须持项目租约。传输 schema 由 canvasWrite.ts 的 Zod 校验器派生，不再手写第二份）、`nomi_asset_import`、`nomi_project_create`、`nomi_session_open`、`nomi_run_start` / `nomi_run_control` / `nomi_run_gate`（持久制作 Run）、`nomi_artifact_review`（剧本/分镜审阅+修订）、`nomi_model_setup`（接模型：`action`=connect_provider / submit_declaration / set_key / show_models / cancel，五步都可撤、本地、不花钱；**地址与鉴权放法一个字都不是它的入参**——密钥去哪由用户在 Nomi 的贴 key 页按下保存时绑定，`set_key` 只多收 key 本身，走的是同一扇写门）、`nomi_try_model`（**会花钱**：用刚接进来的模型真跑一次，走手动画布同一条执行器，钱闸是渲染层的报价确认卡；它是唯一能把「这个模型产出过东西吗」从 `unverified` 里消掉的证据，所以带 `destructiveHint`）、`nomi_remove_provider`（永久删除一条连接或几个模型，需 `nomi_read target=models` 给的指纹，且须本人在 Nomi 窗口确认）。单次生成的可编辑流程是 `nomi_operation_plan` → `nomi_operation_preview` → `nomi_operation_gate`（付费两相）→ `nomi_operation_execute` → `nomi_operation_control`：先展示/编辑计划，再由 rollout policy 决定何时可提交；未通过阶段检查时会明确返回下一步，不会回退到旧生成器。另外 7 个 M2 语义编辑工具：`nomi_canvas_maintenance`、`nomi_document_read`、`nomi_document_edit`（`where: cursor | selection | end` 与内部面 `write_script` 同一份声明）、`nomi_timeline_read`、`nomi_timeline_edit`、`nomi_export_job`、`nomi_media_query`，外加语音转写只读工具 `nomi_transcript_read`（Slice 2B）。（`nomi_layout_read` / `nomi_layout_write` 于 2026-09-14 随 20 动词工具面退役：42 句用户话术里没有一句要它，布局契约留给渲染层 RPC。）（`nomi_canvas_plan` 已于 2026-09-05 退役：它与 `nomi_canvas_edit` 在 `tools/list` 里 description / inputSchema / method 字节级相同，宿主没有依据选哪个。）
+当前有 26 个工具，完整清单以 `tools/list` 为准。主要入口包括`nomi_read`（读侧统一入口，整体只读）、`nomi_canvas_edit`（画布语义写，唯一的画布写工具；`operation` 枚举即全部合法动作，须持项目租约。传输 schema 由 canvasWrite.ts 的 Zod 校验器派生，不再手写第二份）、`nomi_asset_import`、`nomi_project_create`、`nomi_session_open`、`nomi_run_start` / `nomi_run_control` / `nomi_run_cancel` / `nomi_run_gate`（持久制作 Run）、`nomi_artifact_review`（剧本/分镜审阅+修订）、`nomi_model_setup`（接模型：`action`=connect_provider / submit_declaration / set_key / show_models / cancel，五步都可撤、本地、不花钱；**地址与鉴权放法一个字都不是它的入参**——密钥去哪由用户在 Nomi 的贴 key 页按下保存时绑定，`set_key` 只多收 key 本身，走的是同一扇写门）、`nomi_try_model`（**会花钱**：用刚接进来的模型真跑一次，走手动画布同一条执行器，钱闸是渲染层的报价确认卡；它是唯一能把「这个模型产出过东西吗」从 `unverified` 里消掉的证据，所以带 `destructiveHint`）、`nomi_remove_provider`（永久删除一条连接或几个模型，需 `nomi_read target=models` 给的指纹，且须本人在 Nomi 窗口确认）。单次生成的可编辑流程是 `nomi_operation_plan` → `nomi_operation_preview` → `nomi_operation_gate`（付费两相）→ `nomi_operation_execute` → `nomi_operation_control`：先展示/编辑计划，再由 rollout policy 决定何时可提交；未通过阶段检查时会明确返回下一步，不会回退到旧生成器。要取消单次生成，调用 `nomi_operation_cancel`。编辑工具包括`nomi_canvas_maintenance`、`nomi_document_read`、`nomi_document_edit`（`where: cursor | selection | end` 与内部面 `write_script` 同一份声明）、`nomi_timeline_edit`、`nomi_export_job`、`nomi_media_query`，外加语音转写只读工具 `nomi_transcript_read`（Slice 2B）。（`nomi_canvas_plan` 已于 2026-09-05 退役：它与 `nomi_canvas_edit` 在 `tools/list` 里 description / inputSchema / method 字节级相同，宿主没有依据选哪个。）
 
 **③ 直接说人话**，它自己挑工具完成：
 
@@ -211,25 +218,26 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 | 工具 | 对应 |
 |---|---|
 | `nomi_session_open` | 打开当前项目的安全会话，拿一个短期项目句柄（写副作用） |
-| `nomi_read` | 读任意只读投影（`target`=canvas/projects/models/generation_context/operation/run/run_events/artifact/artifact_content/integration）；整体只读、免确认 |
+| `nomi_read` | 按 `target` 读取项目、模型、画布、时间轴或制作状态。读取时间轴时传 `target="timeline"` 和 `leaseHandle`。默认返回快照与修订号，传 `startFrame` 和 `endFrame` 读取范围，单传 `frame` 预览一帧 |
 | `nomi_canvas_edit` | 画布语义写，唯一的画布写工具（`operation` 枚举即全部合法动作；须持项目租约，一批一个 undo；渲染层拥有的动作在无 GUI 时回 `capability_unsupported` 并说明下一步） |
-| `nomi_canvas_maintenance` | 删除节点或撤销删除（破坏性操作需确认，undoToken 可撤销） |
+| `nomi_canvas_maintenance` | 删除节点或撤销删除（破坏性操作需确认，changeId 可撤销） |
 | `nomi_document_read` | 读项目创作文档（只读） |
 | `nomi_document_edit` | 编辑项目创作文档（`operation`=insert/replace/append） |
 | `nomi_asset_import` | 把本机文件（手绘帧/截图/参考图）导入项目当素材，返回可直接引用的 `nomi-local://` 地址 |
-| `nomi_operation_plan` | 起/改一份可编辑的生成草稿（单镜 prompt / 多镜 shots / 剧本 scriptText 三选一）；不提交、不花额度 |
+| `nomi_operation_plan` | 从 `nomi_read target=models` 复制 `model` 完整名称到草稿、`shots[]` 或 `patch`，起/改一份可编辑的生成草稿（单镜 prompt / 多镜 shots / 剧本 scriptText 三选一）；不提交、不花额度 |
 | `nomi_operation_preview` | 预览草稿将用的模型/模式/参数/参考与不支持字段 + 定价（只读，不封存、不调用模型） |
 | `nomi_operation_gate` | 单次生成付费门（`phase`=request 发确认挑战 / decide 提交客户端确认凭据；裸 boolean 不算确认） |
 | `nomi_operation_execute` | 在计划已封存且确认有效后开始单次生成；提交只走统一 Runtime Adapter，未满足时 fail-closed |
-| `nomi_operation_control` | 控制单次生成（`action`=cancel 取消草稿 / reconcile 核对提交状态；未知结果不盲目重提） |
+| `nomi_operation_control` | 用 `action=reconcile` 和 `outcome` 核对提交状态，未知结果不盲目重提 |
+| `nomi_operation_cancel` | 按 `operationId` 取消生成草稿 |
 | `nomi_run_start` | 创建不花钱、可恢复的持久制作草稿；只记 brief + playbook（当前完整流程为 `brand.promo`） |
-| `nomi_run_control` | 控制持久制作 Run（`action`=pause/resume/cancel/set_trust）；预算门仍不会被跳过 |
+| `nomi_run_control` | 控制持久制作 Run（`action`=pause/resume/set_trust），预算门仍不会被跳过 |
+| `nomi_run_cancel` | 按 `runId` 取消制作，保留已完成产物 |
 | `nomi_artifact_review` | 审阅/修订版本化剧本或分镜（`action`=approve/request_changes/reject/revise，revise 配 `kind`=script/storyboard） |
 | `nomi_run_gate` | Run 的确认门（`action`=decide 表态可逆创意门 / materialize 把已批分镜落画布并登记 jobs+预算）；服务端会再次向真人确认，不能决定预算、逐镜头付费、导出或发布 |
 | `nomi_model_setup` | 接模型（`action`=connect_provider / submit_declaration / show_models / cancel）。`connect_provider` 打开 Nomi 的贴 key 页并开一次接入；`submit_declaration` 交一张声明卡，Nomi 一跳做完三件（形状校验 + 同源 + 免费自检）并登记，模型进模型框标「未试跑」。密钥永不经 Agent；`baseUrl / authType / authHeader / authQueryParam / authScheme / proxyUrl` 一律不是任何工具的入参（`check:credential-origin` 盯着）。 |
-| `nomi_remove_provider` | 先用 `nomi_read target=models` 读取目录。把 `vendor` 填入 `vendorKey`，把 `fingerprint` 填入 `ifUnchanged`。`target: "models"` 必须把指定的 `modelId` 填入非空 `modelKeys`，只删指定模型，保留连接和密钥。`target: "connection"` 删除整个连接、全部模型及已存的 API 密钥，不能带 `modelKeys`。助手只能提议，每次都要本人在 Nomi 窗口点击删除。窗口不可用、拒绝、取消或等待期间目标发生变化都不会执行删除。只想隐藏时用 `nomi_model_setup action=show_models visible=false`。 |
+| `nomi_remove_provider` | 先用 `nomi_read target=models` 读取目录。把 `management.vendorKey` 填入 `vendorKey`，把 `fingerprint` 填入 `ifUnchanged`。`target: "models"` 必须把指定的 `management.modelKey` 填入非空 `modelKeys`，只删指定模型，保留连接和密钥。`target: "connection"` 删除整个连接、全部模型及已存的 API 密钥，不能带 `modelKeys`。助手只能提议，每次都要本人在 Nomi 窗口点击删除。窗口不可用、拒绝、取消或等待期间目标发生变化都不会执行删除。只想隐藏时用 `nomi_model_setup action=show_models visible=false`。 |
 | `nomi_project_create` | 新建一个空白 Nomi 项目，返回项目 id |
-| `nomi_timeline_read` | 读取时间轴快照或指定范围（只读） |
 | `nomi_timeline_edit` | 预览、申请或撤销时间轴编辑；apply/undo 必须回到 Nomi 宿主确认 |
 | `nomi_export_job` | 查询导出状态或验证渲染结果；启动/取消导出仍是宿主专属 |
 | `nomi_media_query` | 查询项目媒体、素材范围或波形信息（只读） |
@@ -247,7 +255,8 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 | `headless host 未构建` | dev 下没 build | 先 `pnpm run build:electron` |
 | `vendor and request are required` | 命令参数不全 | 对照 §5 补齐 vendor / modelKey / intent / 提示词 |
 | `旧配置缺少客户端身份凭据` | 升级前配置只有 stdio 开关，没有本机客户端签名 | 在 Nomi 接入卡对该客户端点「重新接入」 |
-| `untrusted-host` | 当前客户端没有有效签名，或尚未在 Nomi 设置中获准发起草稿 | 重新接入对应客户端，再到「自动化与权限」开启该客户端 |
+| `-32001` / `mcp_connection_unauthenticated` | 缺少有效的客户端身份或证明 | 重新复制该客户端的完整配置并重启客户端 |
+| `untrusted-host` | 当前客户端尚未获准发起制作 | 在「自动化与权限」核对可信发起方设置 |
 | `CONNECTION_CLOSED`（客户端里 nomi 直接连不上，日志无一字提到 Nomi） | 宿主配置还指着旧入口 `scripts/nomi-mcp.mjs`。旧入口在换成「Nomi 二进制 + `NOMI_MCP_STDIO=1`」时被删净，老配置于是启动即退出 | 在 Nomi →「模型接入」→「接入 AI 编程助手」对该客户端重新接一次，再重启客户端。（旧路径现在会在 stderr 打一行中英迁移提示并以退出码 2 结束，不再静默死掉） |
 | `找不到 Nomi 的钥匙串` | 当前启动的是另一份应用身份、隔离测试配置或搬动后的 app，系统钥匙串不会把原凭据交给它 | 关闭该实例并从 `/Applications/Nomi.app` 打开平时使用的 Nomi；除非你明确要新建独立配置，否则不要重新录入或删除原钥匙 |
 
@@ -256,7 +265,7 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 ## 7. 安全
 
 - 本地服务**只监听 `127.0.0.1`**（外网 / 局域网够不着）+ **token 校验**。
-- Nomi 生成的 MCP 客户端证明按 Claude Code / Claude Desktop / Codex / Cursor / WorkBuddy 隔离；自报客户端名、伪造证明和跨客户端复用都只获得 `external` 权限。
+- 客户端证明绑定本机和签发时的身份。自报客户端名无法代替证明，篡改身份或使用其他身份的证明都会被拒绝。
 - **付费生成不能只凭 token 启动**——方向/样片可由 Nomi 服务端向支持 elicitation 的客户端再次询问真人；预算、逐镜头提交、粗剪采用和导出仍在 Nomi。支出上限、模型和任务集合绑定本次授权，外部 MCP 客户端不能伪造批准。
 - 外部调用只能做 Nomi 的领域操作（建工程 / 改画布 / 生成），**不是**任意文件读写。
 - 项目、素材、提示词、密钥和编排状态保存在本机。使用外部模型 API 时，完成任务所需的输入仍会发送给你配置的供应商；“本地优先”不等于“所有推理都离线”。

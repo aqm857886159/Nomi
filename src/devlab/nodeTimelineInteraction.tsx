@@ -17,7 +17,7 @@ import { TOOLBAR_ICON } from '../workbench/generationCanvas/nodes/NodeFloatingTo
 import NodeResultDownloadButton from '../workbench/generationCanvas/nodes/NodeResultDownloadButton'
 import { NodeVideoSessionProvider } from '../workbench/generationCanvas/nodes/NodeVideoSession'
 import { useNodeVideoSession } from '../workbench/generationCanvas/nodes/useNodeVideoSession'
-import { installCatalogBridge } from './designLab/nodeComposerBar/nodeComposerBarLabKit'
+import { installCatalogBridge } from '../config/offlineCatalogBridge'
 import { useGenerationCanvasStore } from '../workbench/generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../workbench/generationCanvas/model/generationCanvasTypes'
 import { cn } from '../utils/cn'

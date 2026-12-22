@@ -10,7 +10,6 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import {
-  addedLinesByFile,
   checkProtectedScope,
   checkRouting,
   checkRoutingCard,
@@ -28,6 +27,7 @@ import {
   processTieringEnforced,
   toolGaps,
 } from './pr-judgement-lib.mjs'
+import { addedLinesByFile, removedLinesByFile } from './lib/prChanges.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const table = loadRoutingTable()
@@ -542,6 +542,7 @@ test('端到端：临时 git 仓库里跑 CI 脚本——没勾分类 / 缺证�
   // 政策表取 base 版本（G-perfreg）：fixture 的 base 带上真实路由表
   fs.mkdirSync(path.join(root, 'docs/engineering'), { recursive: true }); fs.copyFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), path.join(root, 'docs/engineering/test-routing.json'))
   write('docs/engineering/generated-allowlist.json', '[]')
+  write('docs/engineering/self-written.json', '{"entries":[]}')
   write('electron/spendLedger.ts', 'export const v = 0\n')
   write('scripts/check-x.mjs', 'export const x = 0\n')
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
@@ -595,6 +596,7 @@ test('推送前判据：本机 color.ui / diff.noprefix / diff.mnemonicPrefix �
   fs.mkdirSync(path.join(root, 'docs/engineering'), { recursive: true })
   fs.copyFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), path.join(root, 'docs/engineering/test-routing.json'))
   write('docs/engineering/generated-allowlist.json', '[]')
+  write('docs/engineering/self-written.json', '{"entries":[]}')
   write('src/workbench/ai/stream.ts', 'export const stream = 1\n')
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
@@ -623,6 +625,7 @@ test('端到端：逃逸账本一条一个文件——条目文件被删（base 
   // 政策表取 base 版本（G-perfreg）：fixture 的 base 带上真实路由表
   fs.mkdirSync(path.join(root, 'docs/engineering'), { recursive: true }); fs.copyFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), path.join(root, 'docs/engineering/test-routing.json'))
   fs.writeFileSync(path.join(root, 'docs/engineering/generated-allowlist.json'), '[]')
+  fs.writeFileSync(path.join(root, 'docs/engineering/self-written.json'), '{"entries":[]}')
   put('_meta.json', { $schemaVersion: 1 })
   put('LAW12-a.json', { id: 'LAW12-a', status: 'candidate' })
   put('LAW12-b.json', { id: 'LAW12-b', status: 'candidate' })
@@ -658,6 +661,7 @@ test('端到端：真实 committed reviewed 逃逸只准首次 push 警告；CI/
   // 政策表取 base 版本（G-perfreg）：fixture 的 base 带上真实路由表
   write('docs/engineering/test-routing.json', fs.readFileSync(path.join(here, '..', 'docs/engineering/test-routing.json'), 'utf8'))
   write('docs/engineering/generated-allowlist.json', '[]')
+  write('docs/engineering/self-written.json', '{"entries":[]}')
   git(root, 'add', '-A'); git(root, 'commit', '-q', '-m', 'base')
   const base = git(root, 'rev-parse', 'HEAD').trim()
   const contractFile = 'docs/fixes/2026-10-12-fixture.root-cause.json'
@@ -727,6 +731,23 @@ test('可打断：AbortController 只在非测试文件的新增行里认；只�
   assert.equal(judged.inferred.fourClass, false)
   // 旧用法（没有逐文件新增行、只给整段文本）保持不变
   assert.ok(inferRoutes([M('src/utils/format.ts')], '+const c = new AbortController()', table).classes.includes('可打断'))
+})
+
+test('删除行和新增行是同一份 diff 解析的两侧：文件头的 ---/+++ 不进任何一侧', () => {
+  const diff = [
+    'diff --git a/electron/catalog/a.ts b/electron/catalog/a.ts',
+    '--- a/electron/catalog/a.ts', '+++ b/electron/catalog/a.ts', '@@ -1 +1 @@',
+    '-  generation_type: GENERATION_TYPE,',
+    '+  generation_type: GENERATION_TYPE, seed: SEED,',
+    'diff --git a/electron/catalog/b.ts b/electron/catalog/b.ts',
+    'new file mode 100644',
+    '--- /dev/null', '+++ b/electron/catalog/b.ts', '@@ -0,0 +1 @@',
+    '+export const B = 1',
+  ].join('\n')
+  const removed = removedLinesByFile(diff)
+  assert.equal(removed.get('electron/catalog/a.ts'), '-  generation_type: GENERATION_TYPE,')
+  assert.equal(removed.get('electron/catalog/b.ts'), '')
+  assert.equal(addedLinesByFile(diff).get('electron/catalog/a.ts'), '+  generation_type: GENERATION_TYPE, seed: SEED,')
 })
 
 test('可打断：AbortController 只在产品代码（src / electron）里认；门岗脚本、文档里提到它不算（#1037 自己被误判）', () => {

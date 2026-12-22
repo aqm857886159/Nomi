@@ -1,0 +1,26 @@
+{
+  "name": "应用版本亮点与双语发布内容",
+  "subject": "app.release-showcase",
+  "lifecycle": "delivery",
+  "authority_kind": "writer",
+  "trust_domain": "shared",
+  "fact_kind": "durable",
+  "migration_status": "converged",
+  "owner": { "path": "electron/shared/releaseShowcase.ts", "symbol": "releaseShowcaseSchema" },
+  "write_api": [
+    { "path": "electron/shared/releaseShowcase.ts", "symbol": "releaseShowcaseSchema" },
+    { "path": "electron/shared/releaseShowcase.ts", "symbol": "showcaseFromVersionNotes" }
+  ],
+  "forbidden_derivations": [
+    { "symbol": "deriveUpdatedCard", "kind": "definition", "why": "更新前后都由同一份亮点投影渲染，禁止恢复旧横幅。" }
+  ],
+  "parity_test": "electron/shared/releaseShowcase.test.ts",
+  "allowed_consumers": [
+    "electron/shared/updateReminder.ts",
+    "scripts/prepare-release-showcase.mjs",
+    "src/ui/app-shell/ReleaseShowcaseView.tsx",
+    "vite.config.ts"
+  ],
+  "since": "2026-12-21",
+  "notes": "清单是文案、素材和动作的唯一来源。旧版摘要只在共享适配器转换。官网发布日期和安装时机仍由原主人决定。"
+}
