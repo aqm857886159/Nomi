@@ -127,7 +127,7 @@ export function judgeSubtitle(samples) {
 async function gateSubtitle(ctx) {
   const { dir, ffmpeg, signal } = ctx
   const caption = writePng(dir, 'white-box')
-  const head = buildTextOverlayGraph([{ path: caption, startFrame: 10, endFrame: 20 }], 1, 'base', 30, 1, 'yuv420p')
+  const head = buildTextOverlayGraph([{ path: caption, startFrame: 10, endFrame: 20 }], 1, 'base', 30, 30, 'yuv420p')
   async function render(name, condition) {
     const out = path.join(dir, name + '.mp4')
     const graph = condition
@@ -145,7 +145,7 @@ async function gateSubtitle(ctx) {
   const reference = await render('half-open', 'gte(t,10/30)*lt(t,20/30)')
   const A1 = await render('extra-frame', 'gte(t,10/30)*lt(t,21/30)')
   const A2 = await render('inclusive', 'between(t,0.333333,0.666667)')
-  return { diagnostic, reference, A1, A2, passed: reference.green && A1.extraFrame && A2.extraFrame }
+  return { diagnostic, reference, A1, A2, passed: diagnostic.green && reference.green && A1.extraFrame && A2.extraFrame }
 }
 
 export function cropBeforeTranslate(graph) {

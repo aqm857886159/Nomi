@@ -631,3 +631,11 @@ test('tests/ux 里除了常量的主人，没有任何地方把 125 当退出码
     .filter((f) => /(?:exit\(\s*125\s*\)|exitCode\s*=\s*125|status\s*[!=]==?\s*125|code\s*[!=]==?\s*125)/.test(fs.readFileSync(path.join(dir, f), 'utf8')))
   assert.deepEqual(offenders, [], '跳过码只从 tests/ux/_walkSkipCode.mjs 取')
 })
+
+test('paid rehearsal reds are listed by name (real 12-22 run 51033131598); a night without them has no section', () => {
+  const rows = [{ walk: 'tests/ux/a.walk.mjs', batch: 0, status: 0, seconds: 1 }]
+  const rehearsalReds = ['agent-long-chat-real.paid.mjs 演练不过，不在「今天不过」名单里：round 4: no successful write_script']
+  const red = summarizeRows(rows, () => null, { ...evidence(rows), rehearsalReds })
+  assert.match(red.markdown, /### 付费走查演练红（1）\n- agent-long-chat-real\.paid\.mjs 演练不过/)
+  assert.doesNotMatch(summarize(rows).markdown, /付费走查演练红/)
+})
