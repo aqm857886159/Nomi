@@ -7,6 +7,8 @@ import {
   showClipboardMediaPasteNotes,
 } from '../adapters/clipboardImagePaste'
 import type { CanvasPlacement } from '../model/canvasPlacement'
+import { clearNodePromptFocus, requestNodePromptFocus } from '../nodes/nodePromptFocus'
+import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
 import { hasClipboardContent, markNativeCanvasCopy, ownsNativeCanvasPaste } from '../store/canvasClipboard'
 import { logRendererError } from '../../../desktop/rendererLog'
 import { platformModifier } from '../../../design/platformShortcut'
@@ -79,7 +81,7 @@ type CanvasKeydownHandlerOptions = {
   duplicateSelectedNodes: () => void
   /** Cmd/Ctrl+L：选中两张卡时把它们连起来（左 → 右）。 */
   connectSelectedNodes: () => void
-  /** Tab：在鼠标处打开「添加节点」菜单。 */
+  /** Tab：单选可编辑节点时聚焦提示词，其余情况在鼠标处打开「添加节点」菜单。 */
   openAddNodeMenu: () => void
   /** ⌥⇧F / Alt+Shift+F：整理画布（与左下「整理」按钮同一个动作）。 */
   tidyCanvas: () => void
@@ -91,7 +93,7 @@ const INTERACTIVE_FOCUS_SELECTOR =
   'button, a[href], input, select, textarea, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="menuitem"], [role="tab"], [role="slider"], [role="checkbox"], [role="switch"], [role="option"], [role="combobox"]'
 
 /**
- * Tab 只在「焦点不在任何可交互控件上」时归画布（打开添加菜单）；焦点在按钮 / 菜单 / 输入上时
+ * Tab 只在「焦点不在任何可交互控件上」时归画布；焦点在按钮 / 菜单 / 输入上时
  * Tab 仍是浏览器的焦点切换——键盘用户靠它走遍界面，画布不能把它吃掉。
  */
 export function tabBelongsToCanvas(activeElement: Element | null): boolean {
@@ -184,6 +186,15 @@ export function createCanvasKeydownHandler(opts: CanvasKeydownHandlerOptions): (
       if (event.key === 'Tab' && !event.altKey && !event.shiftKey) {
         if (!tabBelongsToCanvas(document.activeElement)) return
         event.preventDefault()
+        if (selectedNodeCount === 1) {
+          const { nodes, selectedNodeIds } = useGenerationCanvasStore.getState()
+          const node = nodes.find(candidate => candidate.id === selectedNodeIds[0])
+          if (node && shouldMountGenerationComposer(node)) {
+            requestNodePromptFocus(node.id)
+            return
+          }
+          if (node) clearNodePromptFocus(node.id)
+        }
         openAddNodeMenu()
         return
       }
