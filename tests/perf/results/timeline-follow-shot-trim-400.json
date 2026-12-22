@@ -1,0 +1,66 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "31d6080203",
+  "head": "31d6080203437cd77dc491ad3187203c2db4e290",
+  "dirty": true,
+  "sourceTree": "0c9a03596aaaaee96a1b602a8c3ecd8baa054772",
+  "date": "2026-12-22",
+  "runs": 5,
+  "results": [
+    {
+      "id": "timeline-trim-script-400",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "scriptMs": {
+          "runs": 5,
+          "median": 282.7,
+          "p95": 297.8
+        },
+        "frameGapP95": {
+          "runs": 5,
+          "median": 15.6,
+          "p95": 17.4
+        },
+        "longTasks": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        }
+      },
+      "samples": {
+        "frameGapP95": [
+          17.4,
+          17.2,
+          15.6,
+          14,
+          13.3
+        ],
+        "longTasks": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "scriptMs": [
+          293.5,
+          298.9,
+          282.7,
+          222.8,
+          217.9
+        ],
+        "response": [],
+        "keyP50Ms": [],
+        "keyMaxMs": [],
+        "mainRoundTripMax": [],
+        "mediaRequests": [],
+        "blankCardPct": []
+      },
+      "budget": 450,
+      "verdict": {
+        "status": "no-same-machine-baseline",
+        "note": ""
+      }
+    }
+  ]
+}

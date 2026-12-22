@@ -13,10 +13,11 @@ const media = (type, id, startFrame, endFrame, name) => ({
   id, type, sourceNodeId: `node-${id}`, label: id, url: assetUrl(PROJECT_ID, name),
   startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0,
 })
+/** 字要短：片段窄，长了截图里只剩省略号，看不出是哪一句。 */
 const line = (id, zh, en, startFrame, endFrame) => ({ id, text: LOCALE === 'en' ? en : zh, style: 'caption', startFrame, endFrame })
 const project = timelineProject(PROJECT_ID, {
   version: 1, fps: 30, scale: 1, playheadFrame: 0, transitions: [],
-  textClips: [line('line-1', '第一镜的字幕', 'Line of shot one', 20, 90), line('line-2', '第二镜的字幕', 'Line of shot two', 170, 240), line('line-3', '第三镜的字幕', 'Line of shot three', 320, 390)],
+  textClips: [line('line-1', '一镜', '1st', 20, 90), line('line-2', '二镜', '2nd', 170, 240), line('line-3', '三镜', '3rd', 320, 390)],
   tracks: [
     { id: 'imageTrack', type: 'image', label: 'Image', clips: [] },
     { id: 'videoTrack', type: 'video', label: 'Video', clips: [1, 2, 3].map((n) => media('video', `shot-${n}`, (n - 1) * SHOT, n * SHOT, 'real-shot-640x360.mp4')) },
