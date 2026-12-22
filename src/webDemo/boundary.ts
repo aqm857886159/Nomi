@@ -25,7 +25,7 @@ export function isolateFrame(host: Window & typeof globalThis) {
   }
   const xhr = host.XMLHttpRequest.prototype
   const open = xhr.open
-  xhr.open = function (this: XMLHttpRequest, method: string, url: string | URL, async = true, user?: string | null, password?: string | null) {
+  xhr.open = function (this: XMLHttpRequest, method: string, url: string | URL, async: boolean = true, user?: string | null, password?: string | null) {
     open.call(this, method, read(method, url), async, user, password)
   }
   host.navigator.sendBeacon = () => false

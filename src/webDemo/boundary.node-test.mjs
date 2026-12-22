@@ -3,10 +3,10 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { URL } from 'node:url'
 import { createTour } from './tour.ts'
-import 'tsx'
+import { require as tsxRequire } from 'tsx/cjs/api'
 import { assertBrowserChunk, forbiddenModule } from './bundlePolicy.ts'
 
-const { canMount, connectControls, isolateFrame } = await import('./boundary.ts')
+const { canMount, connectControls, isolateFrame } = tsxRequire('./boundary.ts', import.meta.url)
 const source = name => readFileSync(new URL(name, import.meta.url), 'utf8')
 
 function frame() {
@@ -54,12 +54,12 @@ test('fresh frame has no prior edits or host bridge', () => {
   assert.equal(frame().host.localStorage.getItem('script'), null)
 })
 
-test('site demo and try frames keep independent, string-valued storage', async () => {
+test('site demo and try frames keep independent, string-valued storage', () => {
   const site = {}
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
   try {
     globalThis.window = site
-    await import('../siteDemo/kit/memoryStorage.ts')
+    tsxRequire('../siteDemo/kit/memoryStorage.ts', import.meta.url)
   } finally {
     if (previous) Object.defineProperty(globalThis, 'window', previous)
     else delete globalThis.window
