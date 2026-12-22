@@ -53,6 +53,12 @@ describe('看成片：渲染层备料', () => {
     expect(request.cells).toEqual(expect.arrayContaining([{ frame: 59, clipId: 'a' }, { frame: 89, clipId: 'v' }]))
   })
 
+  it('还没量完的那句话原样交给 Agent；量完了就没有这一项', async () => {
+    filmSheet.mockImplementationOnce(async (request) => ({ ...await draw(request), unfinished: 'Clips not fully measured yet: 1.' }))
+    await expect(read()).resolves.toMatchObject({ unfinished: 'Clips not fully measured yet: 1.' })
+    await expect(read({ startFrame: 0, endFrame: 60 })).resolves.not.toHaveProperty('unfinished')
+  })
+
   it('和导出同一份清单：放的是存到本机的那一份，不是网页链接', async () => {
     await read()
     const manifest = asked().manifest as RendererRenderManifestRequest

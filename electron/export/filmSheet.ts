@@ -63,20 +63,22 @@ export async function makeFilmSheet(input: FilmSheetInput): Promise<FilmSheetRep
   const { manifest, range, signal } = input;
   const facts = await measureClips({ manifest, unavailable: input.unavailable, range, budgetMs: input.measureBudgetMs ?? 8_000, signal });
   const findings = filmFindings({ manifest, textBoxes: input.textBoxes, range, facts });
+  const unfinished = [...facts.values()].filter((clip) => clip.unmeasured).length;
+  const seen = { findings, ...(unfinished ? { unfinished: `Clips not fully measured yet: ${unfinished}. Their unchecked stretches may hold anything, so do not call them fine. Look at the same range again to finish: what is already measured is kept.` } : {}) };
   // 画不出来的段拿掉再画：那一格露底，坏在哪由上面的结果说。
   const drawable = (id: string) => !facts.get(id)?.lost && !facts.get(id)?.webLink;
   const drawn: NomiRenderManifestV1 = { ...manifest, timeline: { ...manifest.timeline, tracks: manifest.timeline.tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => drawable(clip.id)) })) } };
   // 读工具最多等 30 秒：量 8 秒、画 18 秒，剩下的留给渲染层出字幕图。
   const limit = AbortSignal.timeout(input.drawBudgetMs ?? 18_000);
   try {
-    return { picture: await drawSheet(input, drawn, signal ? AbortSignal.any([signal, limit]) : limit), findings };
+    return { picture: await drawSheet(input, drawn, signal ? AbortSignal.any([signal, limit]) : limit), ...seen };
   } catch (error) {
     signal?.throwIfAborted();
-    if (limit.aborted) return { findings, picture: noPicture("No picture this time: this computer was too busy to draw the sheet in time. Look again with a narrower startFrame and endFrame.") };
+    if (limit.aborted) return { ...seen, picture: noPicture("No picture this time: this computer was too busy to draw the sheet in time. To get one, look again with a narrower startFrame and endFrame.") };
     logError("export", "film_sheet_draw_failed", error, { projectId: manifest.projectId });
-    return { findings, picture: noPicture(error instanceof BoundedProcessError && error.code === "spawn_failed"
-      ? "The FFmpeg that ships with Nomi did not start, so nothing could be measured or drawn. Calling again will not help: ask the user to reinstall Nomi."
-      : "The sheet could not be drawn this time.") };
+    // FFmpeg 起不来时再看一次也没用，不说「再看就能补完」。
+    if (error instanceof BoundedProcessError && error.code === "spawn_failed") return { findings, picture: noPicture("The FFmpeg that ships with Nomi did not start, so nothing could be measured or drawn. Calling again will not help: ask the user to reinstall Nomi.") };
+    return { ...seen, picture: noPicture("The sheet could not be drawn this time.") };
   }
 }
 

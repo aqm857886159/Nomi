@@ -220,17 +220,42 @@ describe("坏在哪里", () => {
     expect(new Set(sheet.findings.map((row) => row.clipId))).toEqual(new Set([undefined, ...manifest.timeline.tracks[0].clips.map((clip) => clip.id)]));
   }, 60_000);
 
-  it("没来得及查的写「没看过」，不许写「能用」", async () => {
-    const sheet = await look({ manifest: film([{ id: "shot", file: tail(), startFrame: 0, endFrame: 150 }]), textOverlays: [], measureBudgetMs: 0 });
-    expect(sheet.findings.map((row) => row.verdict)).toEqual(["unchecked"]);
-    expect(sheet.picture.given).toBe(true);
+  it("没来得及查的写「没看过」，说清还差几段；再看一次就补完，量过的不重量", async () => {
+    const manifest = film(["hurried-one", "hurried-two"].map((id, index) => ({ id, file: source(id), startFrame: index * 60, endFrame: index * 60 + 60 })));
+    const hurried = await look({ manifest, measureBudgetMs: 0 });
+    expect(hurried.findings.map((row) => row.verdict)).toEqual(["unchecked", "unchecked"]);
+    expect(hurried.unfinished).toMatch(/^Clips not fully measured yet: 2\. .*do not call them fine\. Look at the same range again to finish/);
+    expect(picture(hurried).cells).toEqual(hurried.cells);
+    const finished = await look({ manifest });
+    expect(finished.findings.map((row) => row.verdict)).toEqual(["usable", "usable"]);
+    expect(finished).not.toHaveProperty("unfinished");
+    // 一点时间都不给，结果还在：量过的没有重量。
+    const again = await look({ manifest, measureBudgetMs: 0 });
+    expect(again.findings).toEqual(finished.findings);
+    expect(again).not.toHaveProperty("unfinished");
+  }, 60_000);
+
+  it.skipIf(process.platform === "win32")("量素材到点了，格子照样给全；打不开的先认出来，不弄丢整张图", async () => {
+    // 这个 FFmpeg 只在查黑查白时卡住，打开素材和画图都正常。
+    const stuck = path.join(root, "stuck-ffmpeg"), junk = path.join(root, "junk.mp4");
+    fs.writeFileSync(stuck, `#!/bin/sh\ncase "$*" in *blackdetect*) exec sleep 60;; esac\nexec "${resolveFfmpegPath()}" "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(junk, "not a video");
+    const pieces = ["long-one", "long-two", "long-three", "junk"].map((id, index) => ({ id, file: id === "junk" ? junk : source(id), startFrame: index * 60, endFrame: index * 60 + 60 }));
+    vi.stubEnv("NOMI_FFMPEG_PATH", stuck);
+    try {
+      const sheet = await look({ manifest: film(pieces), measureBudgetMs: 4_000 });
+      expect(sheet.findings.map((row) => row.verdict)).toEqual(["unchecked", "unchecked", "unchecked", "broken"]);
+      expect(sheet.unfinished).toMatch(/not fully measured yet: 3\./);
+      expect(sheet.cells.length).toBeGreaterThanOrEqual(6);
+      expect(picture(sheet).cells).toEqual(sheet.cells);
+    } finally { vi.unstubAllEnvs(); }
   }, 60_000);
 
   it("画不完也要按时回来：没给图说清楚，量出来的坏处照样给", async () => {
     const sheet = await look({ manifest: film([{ id: "shot", file: tail(), startFrame: 0, endFrame: 150 }]), drawBudgetMs: 0 });
     expect(sheet.findings.map((row) => row.verdict)).toEqual(["usable", "broken"]);
     // 没给图、为什么、下一步、这次不算看过：四句一句都不能少。
-    expect(sheet.picture).toEqual({ given: false, why: expect.stringMatching(/^No picture this time: .*too busy.*Look again with a narrower startFrame and endFrame\. Nobody has seen how the film looks, so do not say you looked at it/) });
+    expect(sheet.picture).toEqual({ given: false, why: expect.stringMatching(/^No picture this time: .*too busy.*look again with a narrower startFrame and endFrame\. Nobody has seen how the film looks, so do not say you looked at it/) });
   }, 60_000);
 
   it("还是网页链接的素材写「没看过」，不说坏也不说好，别的段照样画", async () => {
@@ -280,6 +305,8 @@ describe("坏在哪里", () => {
       const sheet = await makeFilmSheet({ manifest, range: { startFrame: 0, endFrame: 60 }, cells: [{ frame: 59, clipId: "shot" }], textOverlays: [], textBoxes: [], labelsPath: "" });
       expect(sheet.findings.map((row) => row.verdict)).toEqual(["unchecked"]);
       expect(sheet.picture).toEqual({ given: false, why: expect.stringMatching(/reinstall Nomi.*Nobody has seen/) });
+      // 再看一次也没用，就不能叫它再看。
+      expect(sheet).not.toHaveProperty("unfinished");
     } finally { vi.unstubAllEnvs(); }
   }, 60_000);
 });

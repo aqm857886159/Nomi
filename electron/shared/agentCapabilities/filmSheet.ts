@@ -136,4 +136,5 @@ export const filmSheetRequestSchema = z.object({
   labelsPngBase64: z.string().min(1),
 }).strict();
 export type FilmSheetRequest = z.infer<typeof filmSheetRequestSchema>;
-export type FilmSheetReply = { picture: DrawnPicture; findings: FilmFinding[] };
+/** `unfinished`：没量完时的一句话，说清还差几段、怎么补完。量完了就没有这一项。 */
+export type FilmSheetReply = { picture: DrawnPicture; findings: FilmFinding[]; unfinished?: string };

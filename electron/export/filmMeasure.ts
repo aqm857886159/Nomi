@@ -24,8 +24,11 @@ const HAIR = 0.0005;
 type Span = { from: number; to: number };
 /** 一块素材量出来的事实，单位是素材里的秒。 */
 type Chunk = Span & { black: Span[]; white: Span[]; turned: boolean; silence: number; stopsAt?: number };
-type Source = { path: string; key: string; probe: MediaProbeMetadata } | { lost: string } | null;
+type Opened = { path: string; key: string; probe: MediaProbeMetadata };
+type Source = Opened | { lost: string } | null;
 
+/** 打开过的素材、量过的每一块都记着，再看一次只补没做完的；文件一变（时间、大小）就不算数。 */
+const opened = new BoundedCache<string, Opened>({ maxEntries: 1_000 });
 const remembered = new BoundedCache<string, Chunk>({ maxEntries: 4_000 });
 
 /** 低优先级、两个线程：创作者正在看预览的时候也不跟它抢。 */
@@ -37,10 +40,13 @@ async function openSource(asset: NomiRenderAsset, signal: AbortSignal): Promise<
   const file = asset.absolutePath;
   const saved = await stat(file).catch((error: unknown) => ignoreExpectedError("the row says the file is missing", error));
   if (!saved) return { lost: "source file is missing" };
+  const key = `${file}|${saved.mtimeMs}|${saved.size}`;
   try {
-    return { path: file, key: `${file}|${saved.mtimeMs}|${saved.size}`, probe: await probeExportAsset(asset, { signal }) };
+    const source = opened.get(key) ?? { path: file, key, probe: await probeExportAsset(asset, { signal }) };
+    opened.set(key, source);
+    return source;
   } catch (error) {
-    // 停了，或者 FFmpeg 自己起不来：没看过，不是素材坏。
+    // 停了，或者 FFmpeg 自己起不来：没看过，不是素材坏。打不开的不记，下次重新试。
     return error instanceof ExportAssetProbeError && error.code === "asset_unreadable" ? { lost: "source file cannot be decoded" } : null;
   }
 }
@@ -80,8 +86,9 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; unav
     .filter(({ clip }) => clip.startFrame < range.endFrame && clip.endFrame > range.startFrame)
     .sort((left, right) => left.clip.startFrame - right.clip.startFrame);
   const facts = new Map<string, ClipFacts>();
+  const slow: Array<() => Promise<void>> = [];
 
-  const measure = async ({ clip, sound }: { clip: NomiRenderClip; sound: boolean }) => {
+  const open = async ({ clip, sound }: { clip: NomiRenderClip; sound: boolean }) => {
     const seen = { startFrame: Math.max(clip.startFrame, range.startFrame), endFrame: Math.min(clip.endFrame, range.endFrame) };
     // 创作者自己关掉的声音，不去查它有没有声。
     if (sound && clip.audio?.muted) return void facts.set(clip.id, {});
@@ -98,7 +105,11 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; unav
     if (!sound && (!probe.width || !probe.height)) return void facts.set(clip.id, { lost: "source file cannot be decoded" });
     const size = { width: probe.width, height: probe.height };
     if (asset.kind === "image") return void facts.set(clip.id, size);
+    slow.push(() => decode(clip, sound, seen, source, size));
+  };
 
+  const decode = async (clip: NomiRenderClip, sound: boolean, seen: FrameRange, source: Opened, size: { width?: number; height?: number }) => {
+    const { probe } = source;
     // 时间轴第 n 帧放「不晚于那一刻的最近一张」，和 `placeOnTimeline` 同一条规则，所以往上取整。
     const second = (frame: number) => ((clip.sourceStartFrame ?? 0) + frame - clip.startFrame) / fps;
     const frameAt = (at: number) => clip.startFrame - (clip.sourceStartFrame ?? 0) + Math.ceil((at - HAIR) * fps - 0.02);
@@ -137,7 +148,10 @@ export async function measureClips(input: { manifest: NomiRenderManifestV1; unav
         : heldFrom < clip.endFrame - 2 ? { heldFrom: Math.max(clip.startFrame, heldFrom) } : {}),
     });
   };
-  await Promise.all([0, 1].map(async () => { while (jobs.length) await measure(jobs.shift()!); }));
+  const twoAtOnce = (work: Array<() => Promise<void>>) => Promise.all([0, 1].map(async () => { while (work.length) await work.shift()!(); }));
+  // 先把每个素材打开看一眼，再慢慢解码：片子太长量不完时，打不开的也已经知道了，不会拿去画、弄丢整张图。
+  await twoAtOnce(jobs.map((job) => () => open(job)));
+  await twoAtOnce(slow);
   input.signal?.throwIfAborted();
   return facts;
 }

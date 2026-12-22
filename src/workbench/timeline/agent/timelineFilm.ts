@@ -67,9 +67,9 @@ export async function readTimelineSurface({ input, projectId, signal }: {
   const endFrame = Math.min(to, durationFrames)
   const startFrame = from < endFrame ? from : Math.max(0, endFrame - (to - from))
   const range = { startFrame, endFrame }
-  const answer = ({ picture, findings }: FilmSheetReply, captionsChecked: number) => previewResultSchema.parse({
+  const answer = ({ findings, ...seen }: FilmSheetReply, captionsChecked: number) => previewResultSchema.parse({
     operation: input.operation, projectId, revision, aspectRatio, fps: timeline.fps, ...range,
-    captionsChecked, ...boundFindings(findings), picture,
+    captionsChecked, ...boundFindings(findings), ...seen,
   })
   if (!durationFrames) return answer({ findings: [], picture: noPicture('The timeline is empty: put clips on it first.') }, 0)
   const desktop = getDesktopBridge()?.exports

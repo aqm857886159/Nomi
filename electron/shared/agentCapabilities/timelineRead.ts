@@ -215,6 +215,7 @@ const previewFacts = {
   captionsChecked: nonNegativeFrameSchema,
   findings: z.array(filmFindingSchema),
   findingsOmitted: nonNegativeFrameSchema,
+  unfinished: z.string().min(1).optional(),
 };
 export const previewMetadataSchema = z.object({ ...previewFacts, picture: filmPictureSchema }).strict();
 export const previewResultSchema = z.object({ ...previewFacts, picture: drawnPictureSchema }).strict();

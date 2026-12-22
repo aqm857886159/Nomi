@@ -68,7 +68,7 @@ export function filmFindings(input: { manifest: NomiRenderManifestV1; textBoxes:
       ...(known.heldFrom !== undefined ? [note({ startFrame: known.heldFrom, endFrame: clip.endFrame }, "broken", `source ends ${seconds(clip.endFrame - known.heldFrom)} early, its last picture is held`)] : []),
       ...(known.silent ? [note(clip, "broken", "no sound for the whole clip")] : []),
       ...(sound && clip.audio?.muted ? [note(clip, "usable", "muted")] : []),
-      ...(known.unmeasured ?? []).map((span) => note(span, "unchecked", "not measured yet, look again to continue")),
+      ...(known.unmeasured ?? []).map((span) => note(span, "unchecked", "not measured yet")),
       ...(sound ? [] : framingNote(clip, known, frame)),
     ]);
   };
