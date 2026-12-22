@@ -8,6 +8,9 @@ import ffprobeInstaller from "@ffprobe-installer/ffprobe";
 import { buildWebmToMp4Args } from "./ffmpegCommandBuilder";
 import { compileFfmpegFiltergraph } from "./ffmpegFiltergraph";
 import type { NomiRenderManifestV1 } from "./exportManifest";
+import type { FfmpegTextOverlayInput } from "./ffmpegTextOverlayGraph";
+import { resolveActiveTextClipsAtFrame } from "../../src/workbench/timeline/timelineMath";
+import type { TimelineState } from "../../src/workbench/timeline/timelineTypes";
 
 const ffmpegPath = resolveFfmpegPath();
 const ffprobePath = ffprobeInstaller.path;
@@ -120,12 +123,13 @@ describe("FFmpeg clip audio integration", () => {
 });
 
 // 每张素材帧的像素里写着「哪段素材、第几帧」，导出后逐帧读回来，和按帧号算出的答案比。
-// 白底亮度 235，素材只用 40–190，所以露底板认得出来，也不会和画面混。
+// 白底亮度在 220 以上，素材只用 40–190，所以露底板认得出来，也不会和画面混。
 describe("每一帧显示哪张画面", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-frame-identity-"));
   const SIZE = 64;
-  const SOURCE_FRAMES = 128;
   const PAPER = "底板";
+  const FPS = [24, 25, 29.97, 30, 60];
+  const TITLE = 64;
   type Piece = { source: number; startFrame: number; endFrame: number; sourceStart: number; still?: boolean };
 
   const ffmpeg = (args: string[]): Buffer => {
@@ -134,12 +138,14 @@ describe("每一帧显示哪张画面", () => {
     return result.stdout;
   };
 
-  // 上半四格是帧号的四进制四位，下半是素材编号。
+  // 画面分上下两排共八格：前七格是帧号的四进制七位，最后一格是素材编号。
+  const CELL = "(floor(X*4/W)+4*floor(Y*2/H))";
+  const sourceFrames = (rate: number): number => Math.max(128, rate * 1.6);
   const makeSource = (source: number, rate: number, extension: string): string => {
     const file = path.join(root, `${source}-${rate}.${extension}`);
     if (fs.existsSync(file)) return file;
-    const pattern = `geq=lum='40+50*if(lt(Y,${SIZE / 2}),mod(floor(N/pow(4,floor(X*4/W))),4),${source})'`;
-    const frames = extension === "png" ? 1 : SOURCE_FRAMES;
+    const pattern = `geq=lum='40+50*if(eq(${CELL},7),${source},mod(floor(N/pow(4,${CELL})),4))'`;
+    const frames = extension === "png" ? 1 : sourceFrames(rate);
     ffmpeg([
       "-f", "lavfi", "-i", `color=black:size=${SIZE}x${SIZE}:rate=${rate},format=gray,${pattern}`, "-frames:v", String(frames),
       ...(extension === "png" ? [] : ["-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p"]), file,
@@ -148,14 +154,30 @@ describe("每一帧显示哪张画面", () => {
   };
 
   const lumaCells = (frame: Buffer): number[] =>
-    [[8, 16], [24, 16], [40, 16], [56, 16], [32, 48]].map(([x, y]) => frame[y * SIZE + x]);
+    [16, 48].flatMap((y) => [8, 24, 40, 56].map((x) => frame[y * SIZE + x]));
   const sourceCells = (source: number, frame: number): number[] =>
-    [...[0, 1, 2, 3].map((digit) => 40 + 50 * (Math.floor(frame / 4 ** digit) % 4)), 40 + 50 * source];
+    [...[0, 1, 2, 3, 4, 5, 6].map((digit) => 40 + 50 * (Math.floor(frame / 4 ** digit) % 4)), 40 + 50 * source];
   const describeCells = (cells: number[]): string => {
     if (cells.every((value) => value > 220)) return PAPER;
-    const [d0, d1, d2, d3, source] = cells.map((value) => Math.round((value - 40) / 50));
-    return `素材${source} 第${d0 + d1 * 4 + d2 * 16 + d3 * 64}帧`;
+    const digits = cells.map((value) => Math.round((value - 40) / 50));
+    return `素材${digits[7]} 第${digits.slice(0, 7).reduce((sum, digit, index) => sum + digit * 4 ** index, 0)}帧`;
   };
+
+  /** 按真实导出命令编码，再逐帧读回八格亮度。 */
+  const exportCells = (manifest: NomiRenderManifestV1, textOverlays: FfmpegTextOverlayInput[] = []): number[][] => {
+    const filtergraph = compileFfmpegFiltergraph({ manifest, textOverlays });
+    // 画面显示哪一张只由整数帧决定：图里不许再出现按秒开关画面的写法。
+    expect(filtergraph.filterComplex).not.toMatch(/enable=|\/TB/);
+    const outputPath = path.join(root, "out.mp4");
+    ffmpeg(buildWebmToMp4Args({ inputPath: "", outputPath, profile: manifest.profile, noAudio: true, filtergraph }));
+    const pixels = ffmpeg(["-i", outputPath, "-fps_mode", "passthrough", "-vf", "format=gray", "-f", "rawvideo", "-"]);
+    return Array.from({ length: pixels.length / SIZE ** 2 }, (_, frame) =>
+      lumaCells(pixels.subarray(frame * SIZE ** 2, (frame + 1) * SIZE ** 2)));
+  };
+  const profileAt = (fps: number): NomiRenderManifestV1["profile"] => ({
+    preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "none", audioMode: "mute",
+    width: SIZE, height: SIZE, fps, pixelFormat: "yuv420p", quality: "high",
+  });
 
   const cutPieces = (firstStart: number): Piece[] => {
     const pieces: Piece[] = [];
@@ -199,13 +221,14 @@ describe("每一帧显示哪张画面", () => {
   afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
   const cases = Object.keys(layouts).flatMap((layout) => [
-    ...[24, 25, 29.97, 30, 60].flatMap((fps) => [24, 30, 60].map((rate) => ({ layout, fps, rate, extension: "mp4" }))),
+    // 120 / 240 帧的素材，下一张常常只晚不到 1 毫秒：取帧时的容差不许把它提前拿来。
+    ...FPS.flatMap((fps) => [24, 30, 60, 120, 240].map((rate) => ({ layout, fps, rate, extension: "mp4" }))),
     // mkv 只存整毫秒：同帧率的素材也带取整抖动，不许因此重帧或丢帧。
     ...[24, 30].map((fps) => ({ layout, fps, rate: fps, extension: "mkv" })),
   ]);
 
   it.each(cases)("$layout：时间轴 $fps，素材 $rate $extension", ({ layout, fps, rate, extension }) => {
-    const sourceLength = (SOURCE_FRAMES * fps) / rate;
+    const sourceLength = (sourceFrames(rate) * fps) / rate;
     const { pieces, dissolve } = layouts[layout as keyof typeof layouts](sourceLength) as { pieces: Piece[]; dissolve?: { seam: number; frames: number } };
     const durationFrames = pieces.at(-1)!.endFrame;
     const manifest: NomiRenderManifestV1 = {
@@ -232,10 +255,7 @@ describe("每一帧显示哪张画面", () => {
           ? [{ fromClipId: `piece${index - 1}`, toClipId: `piece${index}`, type: "dissolve" as const, durationFrames: dissolve.frames }]
           : []),
       },
-      profile: {
-        preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "none", audioMode: "mute",
-        width: SIZE, height: SIZE, fps, pixelFormat: "yuv420p", quality: "high",
-      },
+      profile: profileAt(fps),
       assets: Object.fromEntries([0, 1, 2].map((source) => [`source${source}`, {
         id: `source${source}`,
         kind: source === 0 ? "image" as const : "video" as const,
@@ -259,17 +279,47 @@ describe("每一帧显示哪张画面", () => {
       return held.map((value, cell) => value * (1 - progress) + own[cell] * progress);
     });
 
-    const filtergraph = compileFfmpegFiltergraph({ manifest });
-    const outputPath = path.join(root, "out.mp4");
-    ffmpeg(buildWebmToMp4Args({ inputPath: "", outputPath, profile: manifest.profile, noAudio: true, filtergraph }));
-    const pixels = ffmpeg(["-i", outputPath, "-fps_mode", "passthrough", "-vf", "format=gray", "-f", "rawvideo", "-"]);
-    const shown = Array.from({ length: pixels.length / SIZE ** 2 }, (_, frame) => {
-      const cells = lumaCells(pixels.subarray(frame * SIZE ** 2, (frame + 1) * SIZE ** 2));
+    const shown = exportCells(manifest).map((cells, frame) => {
       const wanted = expected[frame];
       return Array.isArray(wanted) && wanted.every((value, cell) => Math.abs(value - cells[cell]) < 8) ? wanted : describeCells(cells);
     });
     expect(shown).toEqual(expected);
-    // 画面显示哪一张只由整数帧决定：图里不许再出现按秒开关画面的写法。
-    expect(filtergraph.filterComplex).not.toMatch(/enable=|\/TB/);
+  }, 120_000);
+
+  // 每条字幕只涂自己的格子：单数条在上排、双数条在下排、标题在上排最后一格，谁和谁同屏都读得出来。
+  it.each(FPS)("字幕起止和预览同一批帧：时间轴 %s", (fps) => {
+    const captions: Array<{ id: number; startFrame: number; endFrame: number }> = [];
+    let startFrame = 3;
+    for (const [id, length] of [7, 8, 5, 11, 6, 13, 1, 9, 10, 7, 12, 5, 8, 14, 6, 11, 9, 4, 13, 7, 10, 12].entries()) {
+      captions.push({ id, startFrame, endFrame: startFrame + length });
+      // 其余 20 处首尾相接，只有这一处隔开 1 帧。
+      startFrame += length + (id === 11 ? 1 : 0);
+    }
+    const durationFrames = captions.at(-1)!.endFrame;
+    const texts = [...captions, { id: TITLE, startFrame: 25, endFrame: 91 }];
+    const timeline = { textClips: texts.map((text) => ({ ...text, id: String(text.id) })) } as TimelineState;
+    const manifest: NomiRenderManifestV1 = {
+      version: 1,
+      projectId: "text-identity",
+      createdAt: "2026-12-22T00:00:00.000Z",
+      timeline: { fps, durationFrames, range: { startFrame: 0, endFrame: durationFrames }, tracks: [] },
+      profile: profileAt(fps),
+      assets: {},
+    };
+    const cellsOf = (id: number): number[] => id === TITLE ? [3] : id % 2 === 0 ? [0, 1, 2] : [4, 5, 6];
+    const overlays = texts.map(({ id, ...range }) => {
+      const file = path.join(root, `text-${id}.png`);
+      const [first, ...rest] = cellsOf(id);
+      const value = `40+50*mod(floor(${id}/pow(4,${CELL}-${first})),4)`;
+      if (!fs.existsSync(file)) {
+        ffmpeg(["-f", "lavfi", "-i", `color=black:size=${SIZE}x${SIZE},format=rgba,geq=r='${value}':g='${value}':b='${value}':a='255*between(${CELL},${first},${first + rest.length})'`, "-frames:v", "1", file]);
+      }
+      return { path: file, ...range };
+    });
+    const shown = exportCells(manifest, overlays).map((cells) => texts.filter(({ id }) =>
+      cellsOf(id).every((cell, digit) => Math.abs(cells[cell] - sourceCells(0, id)[digit]) < 8),
+    ).map(({ id }) => String(id)));
+    const preview = Array.from({ length: durationFrames }, (_, frame) => resolveActiveTextClipsAtFrame(timeline, frame).map(({ id }) => id));
+    expect(shown).toEqual(preview);
   }, 120_000);
 });

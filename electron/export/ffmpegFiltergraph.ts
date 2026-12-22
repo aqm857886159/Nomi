@@ -4,6 +4,7 @@ import {
   formatNumber,
   formatSeconds,
   loopedStillInput,
+  placeOnTimeline,
   secondsFromFrames,
   type FfmpegFiltergraphPlanInput,
 } from "./ffmpegGraphPrimitives";
@@ -365,27 +366,6 @@ function buildAudioGraph(
   return filters;
 }
 
-/**
- * 一段画面在滤镜图里的唯一写法：恰好「结束帧 − 起始帧」张，第一张落在 `startFrame`。
- *
- * 显示哪一帧只由整数帧决定，不用 overlay 的 `enable`：那个开关两路输入共用，后到的一路会用
- * 自己的 n / t 重算它（FFmpeg 6.1.1 avfilter.c `consume_update`），切点上就露出白底。
- * 流本身不多不少，流里没有的帧自然露底板。
- *
- * - `round=up`：第 n 格放「不晚于 n/fps 的最近一张」，和预览定位到那一刻看到的同一张。
- *   先提前 1 毫秒，是因为 mkv / webm 只存整毫秒，不让取整把本该到的那张推迟一格。
- * - `tpad`：素材不够长就停在最后一张，由 `trim` 收在结束帧。
- */
-function placeOnTimeline({ clip, asset }: ResolvedClip, sourceLabel: string, fps: number, startFrame: number, outLabel: string): string {
-  if (asset.kind !== "image" && asset.kind !== "video") {
-    throw new FfmpegFiltergraphError("unsupported_clip", `Asset ${asset.id} is not visual`);
-  }
-  const sourceStart = clip.sourceStartFrame ?? 0;
-  const sourceEnd = sourceStart + clip.endFrame - clip.startFrame;
-  return `${sourceLabel}settb=AVTB,setpts=PTS-1000,fps=${fps}:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,` +
-    `trim=start_frame=${sourceStart}:end_frame=${sourceEnd},setpts=N+${startFrame}[${outLabel}]`;
-}
-
 /** 转场两侧先各自铺成整幅画面，才能逐像素混合。返回整幅画面的 label。 */
 function buildTransitionClipFrame(
   resolved: ResolvedClip,
@@ -403,7 +383,7 @@ function buildTransitionClipFrame(
   const duration = secondsFromFrames(resolved.clip.endFrame - resolved.clip.startFrame, fps);
   const framing = resolveClipFraming(resolved.clip.transform);
 
-  filters.push(placeOnTimeline(resolved, sourceLabel, fps, 0, segmentLabel));
+  filters.push(placeOnTimeline(resolved.clip, sourceLabel, fps, segmentLabel, 0));
   filters.push(framingFilters(framing, profile.width, profile.height, segmentLabel, fittedLabel));
   filters.push(`color=white:size=${profile.width}x${profile.height}:rate=${fps}:duration=${formatSeconds(duration)}[${backgroundLabel}]`);
   const { x, y } = framingOverlayPosition(framing);
@@ -430,6 +410,9 @@ function buildVisualGraph(
   const units: VisualUnit[] = [];
   const seenGroups = new Set<VisualTransitionGroup>();
   for (const resolved of visualClips) {
+    if (resolved.asset.kind !== "image" && resolved.asset.kind !== "video") {
+      throw new FfmpegFiltergraphError("unsupported_clip", `Asset ${resolved.asset.id} is not visual`);
+    }
     const group = groupByClipId.get(resolved.clip.id);
     if (group && seenGroups.has(group)) continue;
     if (group) seenGroups.add(group);
@@ -471,7 +454,7 @@ function buildVisualGraph(
       const fittedLabel = labelForClip(first.clip.id, "fitted");
       // 取景：按 contain/cover×scale 缩放（不补边），位置由下方 overlay 居中+偏移决定。
       const framing = resolveClipFraming(first.clip.transform);
-      filters.push(placeOnTimeline(first, sourceLabelForVisual(first), fps, unit.startFrame, segmentLabel));
+      filters.push(placeOnTimeline(first.clip, sourceLabelForVisual(first), fps, segmentLabel));
       filters.push(framingFilters(framing, profile.width, profile.height, segmentLabel, fittedLabel));
       const { x, y } = framingOverlayPosition(framing);
       return { label: fittedLabel, position: `x='${x}':y='${y}'` };
@@ -541,7 +524,7 @@ export function compileFfmpegFiltergraph(input: FfmpegFiltergraphInput): FfmpegF
       inputs.length,
       visual.videoLabel,
       fps,
-      durationSeconds,
+      manifest.timeline.durationFrames,
       manifest.profile.pixelFormat,
     );
     filters.push(...overlayGraph.filters);
