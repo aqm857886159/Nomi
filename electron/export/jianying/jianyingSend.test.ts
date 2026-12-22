@@ -4,6 +4,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const files = new Map<string, string>();
@@ -235,6 +236,40 @@ describe("sendToJianying", () => {
     expect(await sendToJianying(request(), { compile })).toEqual({ ok: false, code: "not_installed" });
     expect(await findJianying({}, path.join(root, "empty-home"), "darwin")).toBeNull();
     expect(await findJianying({}, os.homedir(), "win32")).toBeNull();
+  });
+});
+
+// 补丁（patches/capcut-cli）没装上时成片草稿一样能出，只是每份素材整份拷一遍（实测 2.2GB）。这里断言行为，不看补丁文件在不在。
+describe("installed capcut-cli copies media the way our patch says", () => {
+  type CopyAsset = (source: string, assetsDir: string, fallbackName: string) => string;
+  const load = async (): Promise<CopyAsset> => {
+    const packageDir = path.dirname(createRequire(import.meta.url).resolve("capcut-cli/package.json"));
+    return ((await import(pathToFileURL(path.join(packageDir, "dist/factory.js")).href)) as { copyAssetDeduped: CopyAsset }).copyAssetDeduped;
+  };
+  const source = (name: string): string => {
+    const target = path.join(fs.mkdtempSync(path.join(root, "clone-")), name);
+    fs.writeFileSync(target, "original bytes");
+    return target;
+  };
+
+  it("copies one source once per run", async () => {
+    const copy = await load();
+    const from = source("once.bin");
+    const assets = path.join(path.dirname(from), "assets");
+    const first = copy(from, assets, "once.bin");
+    fs.appendFileSync(from, " changed afterwards");
+    expect(copy(from, assets, "once.bin")).toBe(first);
+    expect(fs.readdirSync(assets)).toEqual(["once.bin"]);
+  });
+
+  // 克隆（APFS clonefile）连修改时间一起带过去，整份拷贝的修改时间是当下。
+  it.runIf(process.platform === "darwin")("clones on macOS instead of writing the bytes again", async () => {
+    const copy = await load();
+    const from = source("clone.bin");
+    const old = new Date(2001, 0, 1);
+    fs.utimesSync(from, old, old);
+    const to = copy(from, path.join(path.dirname(from), "assets"), "clone.bin");
+    expect(fs.statSync(to).mtime.getTime()).toBe(old.getTime());
   });
 });
 
