@@ -22,7 +22,7 @@ import {
   type McpCapabilityAdapter,
 } from "./mcpCapabilityProjection";
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
-import { createMcpProtocol, type McpTransport } from "./mcpProtocol";
+import { createMcpProtocol, validateToolArguments, type McpTransport } from "./mcpProtocol";
 import { RpcTransportError } from "./mcpRpcError";
 
 type RpcMessage = {
@@ -166,6 +166,20 @@ describe("canvas.read MCP capability projection", () => {
       CANVAS_READ_MCP_ADAPTER.parseCall({ leaseHandle: "lease-a", scopeSet: ["generation:submit"] }),
     ).toThrow();
     expect(canvasReadSemanticInputSchema.safeParse({ projectId: "project-a" }).success).toBe(false);
+  });
+
+  // 字幕永远跟着镜头走以后没有 includeText 了。装着旧版工具说明的外部客户端还会传它：忽略，不报错，也不往下传。
+  it("ignores includeText from older clients and no longer publishes it", () => {
+    const tool = MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!;
+    expect(JSON.stringify(tool.inputSchema)).not.toContain("includeText");
+    const ripple = { kind: "ripple", fromFrame: 30, deltaFrame: 15 };
+    const args = (operation: object) => ({
+      leaseHandle: "lease-a", operation: "apply",
+      plan: { planId: "plan-a", baseRevision: "revision-1", summary: "后移", operations: [operation] },
+    });
+    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, args({ ...ripple, includeText: true }))).toBeNull();
+    expect(tool.build(args({ ...ripple, includeText: true }))).toEqual(tool.build(args(ripple)));
+    expect(() => tool.build(args({ ...ripple, notAField: true }))).toThrow();
   });
 
   it("registers only the explicitly project-session-authorized canvas.read adapter", () => {

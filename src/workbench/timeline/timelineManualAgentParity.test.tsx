@@ -8,7 +8,7 @@ import { resetAdoptionRegistry } from '../adoption/adoptionProposalRegistry'
 import type { AssetRef } from '../assets/assetTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { emptyClipNodeMeta, type ClipNodeMeta } from '../generationCanvas/nodes/clipNodeModel'
-import { clipNodeTimelineFromMeta, moveClipNode, resizeClipNode } from '../generationCanvas/nodes/clipNodeSequence'
+import { clipNodeTimelineFromMeta, moveClipNode, removeClipNode, resizeClipNode } from '../generationCanvas/nodes/clipNodeSequence'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import type { ProjectExecutionContext } from '../project/projectCanvasReadSurface'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -247,6 +247,43 @@ describe('字幕', () => {
     expect(first.endFrame).toBeGreaterThan(30)
     expect(first.endFrame).toBeLessThanOrEqual(second.startFrame)
     expect(find(agent(null, [{ kind: 'move', clipId: 'a', startFrame: 10 }]), 'a')?.startFrame).toBe(10)
+  })
+})
+
+describe('字幕和配音跟着镜头走', () => {
+  const base = loadTimeline({
+    tracks: [
+      { id: 'videoTrack', type: 'video', clips: [clip('a', 0, 100), clip('b', 100, 200), clip('c', 200, 300)] },
+      { id: 'audioTrack', type: 'audio', clips: [clip('voice', 110, 170, { type: 'audio' })] },
+    ],
+    textClips: [caption('ta', 10, 60), caption('tb', 160, 190), caption('tc', 210, 260)],
+  }).timeline
+  const rightClick = (clipId: string, item: string) => {
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    act(() => root.render(<TimelineContextMenu target={{ kind: 'clip', clipId, trackId: 'videoTrack' }} x={0} y={0} onClose={() => undefined} onFeedback={() => undefined} />))
+    act(() => document.querySelector<HTMLElement>(`[data-menu-item="${item}"]`)!.click())
+    act(() => root.unmount())
+    host.remove()
+  }
+
+  it.each<[string, () => void, TimelineOperation, (node: ClipNodeMeta) => ClipNodeMeta, Record<string, number>]>([
+    ['拖动换次序', () => gesture(() => store().dragTimelineClipTo('a', 250)), { kind: 'move', clipId: 'a', startFrame: 250 },
+      (node) => moveClipNode(node, 'clip-a', 250), { tb: 60, tc: 110, ta: 210, voice: 10 }],
+    ['右键靠拢删', () => rightClick('a', 'ripple-delete'), { kind: 'remove', clipId: 'a', ripple: true },
+      (node) => removeClipNode(node, 'clip-a'), { tb: 60, tc: 110, voice: 10 }],
+    ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), { kind: 'trim', clipId: 'b', edge: 'right', deltaFrame: -50 },
+      (node) => resizeClipNode(node, 'clip-b', 'right', -50), { ta: 10, tb: 120, tc: 210, voice: 110 }],
+  ])('%s：手动、Agent 逐字段相同，剪辑节点的画面也一样，各一步撤销', (_name, byHand, operation, inNode, expected) => {
+    const edited = manual(base, byHand)
+    const starts = Object.fromEntries([...edited.textClips, ...edited.tracks.find((track) => track.id === 'audioTrack')!.clips].map((item) => [item.id, item.startFrame]))
+    expect(starts).toEqual(expected)
+    store().undoTimeline()
+    expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
+    expect(timelineContentOf(agent(base, [operation]))).toEqual(timelineContentOf(edited))
+    store().undoTimeline()
+    expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
+    expect(spans(nodeClips(inNode(clipNode(videoClips(base)))))).toEqual(spans(videoClips(edited)))
   })
 })
 
