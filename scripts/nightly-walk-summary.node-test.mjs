@@ -278,6 +278,30 @@ test('untrusted run/batch observations never clear a known red or advance eviden
   assert.equal(wrongBatch.passed.length, 0)
 })
 
+test('mixed-attempt rerun accepts verified carried-over batch pairs and blocks mismatches or future attempts', () => {
+  const rows = [row('a.walk.mjs', 0), row('b.walk.mjs', 0)]
+  const validRerun = evidence(rows, { ...receipt(), attempt: '4' })
+  // Batch 0 carried over from attempt 1, batch 1 carried over from attempt 2, remaining on attempt 4.
+  validRerun.manifests[0].attempt = '1'
+  validRerun.sentinels[0].attempt = '1'
+  validRerun.manifests[1].attempt = '2'
+  validRerun.sentinels[1].attempt = '2'
+  const passed = summarize(rows, validRerun)
+  assert.equal(passed.integrity.complete, true, passed.integrity.issues.join('\n'))
+  assert.equal(passed.passed.length, 2)
+
+  for (const mutate of [
+    (o) => { o.manifests[0].attempt = '4'; o.sentinels[0].attempt = '1' },
+    (o) => { o.manifests[0].attempt = '5'; o.sentinels[0].attempt = '5' },
+    (o) => { o.manifests[0].attempt = '0'; o.sentinels[0].attempt = '0' },
+    (o) => { o.manifests[0].attempt = 'old'; o.sentinels[0].attempt = 'old' },
+  ]) {
+    const options = evidence(rows, { ...receipt(), attempt: '4' })
+    mutate(options)
+    assert.equal(summarize(rows, options).integrity.complete, false)
+  }
+})
+
 test('read-state rejects corrupted decoded schemas and returns JSON for an unreadable file', (t) => {
   const root = makeTempDir('nomi-nightly-read-state-'); t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const missing = spawnSync(process.execPath, ['scripts/nightly-walk-summary.mjs', '--read-state', path.join(root, 'absent.md')], { encoding: 'utf8' })
