@@ -1,13 +1,15 @@
 # Agent 剪辑动作的工具设计
 
 目标：创作者说「把这些镜头排成片」「这镜换成那条」「配上这首音乐」「改成 9:16」，Agent 一次就调对工具，结果直接落在时间轴上，看得见、一步撤得回。
-归谁：唯一主人（`electron/shared/agentCapabilities/timelineWrite.ts`）
-调用方：不改已有函数的行为（要改的只有模型看得到的那张脸，逐项列在 §2.6）
-删掉：选。同一件事两个工具都能做的，定死留一个，另一个进 §2.6 的删除清单
-同类产品：剪辑 Agent 的编辑工具；语义标准 [OpenTimelineIO 编辑算法](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/algo/editAlgorithm.h#L19-L216)。我们哪里绕开了它，见 §1.3
+归谁：唯一主人（electron/shared/agentCapabilities/timelineWrite.ts）
+调用方：不改已有函数的行为
+删掉：选。同一件事有两个工具能做的（例如 `arrange_storyboard_to_timeline` 和新的放上轨），设计里定死留哪一个，另一个写进删除清单。
+同类产品：剪辑 Agent 的编辑工具；唯一主人 `electron/shared/agentCapabilities/timelineWrite.ts`，语义标准 OpenTimelineIO；文档出处 https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/main/src/opentimelineio/algo/editAlgorithm.h 。设计卡里答：我们哪里绕开了它。
 
 声明：纯文档
 交接处：档案 → Agent 写参数，读了 docs/plan/2026-11-16-agent-writes-params-seam.md
+
+补充：这份文档不改代码。落地时要动的调用方逐项列在 §2.6，删除清单也在那里；绕开了标准的哪几处见 §1.3。
 
 > 状态：设计卡，等协调审；不改产品代码、不改技能文件。
 > 行号以 `904f0143c3` 为准。token 是在这个提交上用 `check:model-schema` 的同一种估法（字符数除以 4）量的，新形状是用真的 Zod schema 拼出来再量，不是手估。
@@ -15,19 +17,21 @@
 
 ## 0. 一页看完
 
-1. **不加新工具名，33 个变 31 个。** 放素材、换素材、改画幅都是 `edit_timeline` 里的一种操作；看素材并进 `look_at_media`，退役 `read_transcript` 和 `find_transcript`；看成片用 `preview_timeline`。
-2. **操作表是唯一真源。** 操作的参数正本已经在 `timelineRead.ts:124` 的 `timelineOperationSchema`，内核类型和模型看到的 schema 都从它推导。这张卡只补三列（失败回话、回执句、给不给模型看），并把手写的那段参数说明改成从表导出。以后工具怎么拆怎么并，只改「哪几种操作归哪个工具」一行，内核不动。
-3. **模型不算帧。** 插到哪里说「放在哪一段之前」，不说「第几帧」；什么都不说就接在最后。插入时后面的顺移，绝不盖掉别的片段，被顺带推走的列进回执。
-4. **不问就改，前提是三条都做到**：改完高亮、说清改了哪几处、一键撤销。十一种操作逐一对过（§3.2）。只有「改画幅」今天撤不回来，内核没补上之前它不能上线。
-5. **放得下。** 现状 9930 / 10000 token。动手部分全部换成新形状后是 9810；看素材、看成片也换完是 9410；多时间轴、多轨的参数全加上是 9559。
+1. **不加新工具名，33 个变 31 个。** 放素材、换素材、改画幅、按说话加字幕都是 `edit_timeline` 里的一种操作；看素材并进 `look_at_media`，退役 `read_transcript` 和 `find_transcript`；看成片用 `preview_timeline`。
+2. **操作表是唯一真源。** 参数正本已经在 `timelineRead.ts:124` 的 `timelineOperationSchema`，内核类型、应用内模型、外部客户端都从它推导。这张卡改的就是这一张表，不另写一份给模型看的。以后工具怎么拆怎么并，只改「哪几种操作归哪个工具」一行，内核不动。
+3. **模型不算帧。** 插到哪里说「放在哪一段之前」，不说「第几帧」；画面不写位置就接在最后。插入时后面的顺移，绝不盖掉别的片段，被顺带推走的列进回执。
+4. **不问就改，前提是三条都做到**：改完高亮、说清改了哪几处、一键撤销（§3.2 逐个操作对过）。只有「改画幅」今天撤不回来，内核没补上之前它不能上线。
+5. **撤销按 Agent 的一轮算。** 一轮里改了几次，撤一次全退。创作者后来自己动过手，就不退，告诉他按 ⌘Z（§3.4）。
+6. **不写死只有一条时间轴。** 回执从第一天起就写明改的是哪一条；参数里留好 `timelineId`，默认当前打开的那条（§2.2）。
+7. **放得下。** 现状 9930 / 10000 token。第一步做完是 9842，看素材、看成片也换完是 9497，多时间轴、多轨的参数全加上是 9647。
 
 | 步 | 工具 | 模型写的参数 | 一句话用途 |
 |---|---|---|---|
 | 看懂素材 | `look_at_media` | `query? kinds? limit? assetIds? sourceStartFrame? sourceEndFrame?` | 找素材，看里面拍了什么、说了什么、切点在哪 |
 | 定剪法 | 没有工具 | 无 | 写在技能里，只写一处 |
 | 动手 | `edit_timeline` | `baseRevision summary operations[] validateOnly?` | 一批改动一次提交，要么全成要么全不动 |
-| 看和听 | `preview_timeline` | `startFrame? endFrame?` | 整片抽帧，加黑屏、缺口、响度这些事实 |
-| 改和退 | `undo` | `changeId expectedRevision?`（不变） | 撤自己最后一笔 |
+| 看和听 | `preview_timeline` | `startFrame? endFrame?` | 整片抽帧，加上哪几秒坏、为什么坏 |
+| 改和退 | `undo` | `changeId` | 把自己这一轮的改动全部退掉 |
 
 ## 1. 别人怎么做
 
@@ -47,9 +51,10 @@
 | **OpenCut**（MIT） | [轨道是列表，图片和视频同在画面轨](https://github.com/OpenCut-app/OpenCut/blob/cf5e79e919144200294fb9fed22a222592a0aeea/apps/web/src/timeline/types.ts#L36-L41)，[主画面一条、叠加若干、声音若干](https://github.com/OpenCut-app/OpenCut/blob/cf5e79e919144200294fb9fed22a222592a0aeea/apps/web/src/timeline/types.ts#L76-L80) | 无 | 无 | 照搬：参数里不出现「图片轨」这种名字；目标形状按画面和声音分 |
 | **opentv**（Apache-2.0） | [`opentv_stitch_video`](https://github.com/nexu-io/opentv/blob/fd9b91ec1a261cdcba3cc747ee9d012fbe604864/server/mcp/tools.ts#L2714) 一串来源直接出片 | [带下一步的报错](https://github.com/nexu-io/opentv/blob/fd9b91ec1a261cdcba3cc747ee9d012fbe604864/server/mcp/tool-failure.ts#L93-L107) | [缺哪几个来源列出来](https://github.com/nexu-io/opentv/blob/fd9b91ec1a261cdcba3cc747ee9d012fbe604864/shared/stitch-sources.ts#L18-L42) | 照搬：一串按顺序的来源就是排片；有来源不能用就整批拒并逐个点名。不照搬：直出 MP4 就没法接着改 |
 | **OpenAI Agents SDK**（MIT） | [一个编辑工具，靠操作类型区分](https://github.com/openai/openai-agents-python/blob/d518626445100047f77616743c2a4943ec6ab3d7/src/agents/editor.py#L10-L33) | [默认错误是一句固定的话](https://github.com/openai/openai-agents-python/blob/d518626445100047f77616743c2a4943ec6ab3d7/src/agents/tool.py#L2185-L2190)（反例） | 无 | 确认：「一个工具加操作类型」有先例；报错不能用固定句 |
-| **Anthropic 官方**（[写给 Agent 的工具](https://www.anthropic.com/engineering/writing-tools-for-agents)） | 把经常连着做的几步并成一次调用；工具太多或重叠会让 Agent 分心；参数名不能有歧义 | 错误要说清具体怎么改，不要只给错误码 | 返回有意义的字段，不要只给内部编号 | 确认：放、裁、配音量放一批提交；33 变 31；回执带镜头号 |
+| **Anthropic 官方**（[写给 Agent 的工具](https://www.anthropic.com/engineering/writing-tools-for-agents)） | 把经常连着做的几步并成一次调用；工具太多或重叠会让 Agent 分心；参数名不能有歧义 | 错误要说清具体怎么改，不要只给错误码 | 返回有意义的字段，不要只给内部编号 | 确认：放、裁、调音量放一批提交；33 变 31；回执带镜头号 |
 | **OpenTimelineIO**（学院软件基金会，剪辑交换标准） | [insert](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/algo/editAlgorithm.h#L50-L72)、[trim](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/algo/editAlgorithm.h#L74-L97)、[slice](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/algo/editAlgorithm.h#L99-L109)、[slip](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/algo/editAlgorithm.h#L111-L123)、[roll](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/algo/editAlgorithm.h#L156-L176)、[remove](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/algo/editAlgorithm.h#L197-L216) | 只有错误码，没有下一步 | 无 | 照搬语义，不照搬名字 |
-| **同行实测**（2026-12-22 在一款成熟的剪辑产品上动手量的，只转述） | 换素材只给两个编号最顺；帧和微秒混用时常写错 | 撤较早一笔被拒，看不出上面压着什么 | 波纹裁剪试跑没列出别的片段挪到哪，等于白跑；改画幅后手调的取景被冲掉，只回「重排了几个」 | 改了我们四处：单位只有帧；撤销被拒列出压着的步骤；回执列被顺带挪动的；改画幅不动取景并列出露边的 |
+| **同行实测**（2026-12-22 在一款成熟的剪辑产品上动手量的，只转述） | 换素材只给两个编号最顺；帧和微秒混用时常写错 | 撤较早一笔被拒，看不出上面压着什么 | 波纹裁剪试跑没列出别的片段挪到哪，等于白跑；改画幅后手调的取景被冲掉，只回「重排了几个」 | 改了我们四处：单位只有帧；撤销被拒说清是谁后来改过；回执列被顺带挪动的；改画幅不动取景并列出露边的。确认一处：人后来手动改过就拒绝撤，不盖掉人的 |
+| **同行文档**（2026-12-22 读了四家画布类创作产品的公开手册，只转述） | 剪辑器就是画布上的一个节点，和成片时间轴是两处 | 没写 | 看片的结果写成「哪几秒能用、哪里坏、为什么」；字幕先听原声，再拿剧本校对 | 改了我们三处：每次改动都要能说明改的是哪一条时间轴；看片结果用同一种格式（§2.4）；按说话加字幕进第一步（§2.2 规则 10） |
 
 ### 1.3 哪里绕开了 OpenTimelineIO
 
@@ -78,12 +83,14 @@
 | 动手 | `aspect` 改画幅 | **剪不成**（竖版平台不收横片） | T10、T12、T16、T21 | 能，等内核让它进撤销 |
 | 动手 | `move` 加「放在哪段之前」 | 剪得差（现在要自己算四个位置） | T03 | 能 |
 | 动手 | `trim` 加「合拢」 | 剪得差（现在要两步，还得算后面挪多少） | T27（30 秒收到 15 秒）和四条整片题 | 能 |
+| 动手 | `text` 的「按说话加」 | 剪得差（今天要模型自己一句句算起止帧） | 新增题「给口播加字幕」（§7.2） | 能 |
 | 动手 | `text` 四种修改并成一种 | 不影响能不能剪成 | 没有（T08 现在就能过）。换来的是省约 230 token、少记三种写法 | 能 |
 | 动手 | 整批试跑 `validateOnly` | 剪得差，**最弱的一个** | T22（算出差几秒） | 能，内核已经支持 |
+| 动手 | `timelineId` 指定改哪一条 | 剪得差（画布剪辑节点里的片子，Agent 今天改不到） | T16、T27 要和下一行一起用；剪辑节点还没有题，建议补一道 | 参数先留好，今天只有一条能改 |
 | 动手 | `asNewTimeline` 另出一版 | 剪不成（原版会被改掉） | T16、T27 | 不能，要多条时间轴 |
 | 动手 | `trackId` 指定轨 | 剪不成 | T14、T15 | 不能，要轨道列表 |
 | 看和听 | `preview_timeline` 看整片 | **剪不成**（黑屏、缺口自己发现不了） | T11、T14、T21、T23、T28 | 能 |
-| 改和退 | `undo` 的拒绝说人话 | 剪得差 | T26 | 能 |
+| 改和退 | `undo` 按一轮退，被拒时说人话 | 剪得差 | T26，和新增题「一轮改三次，撤一次」 | 能 |
 
 `remove`、`split`、`transition`、`clip-audio`、`clip-framing` 是现有的，参数不变，分别撑住 T04、口播整片题（切开长段删掉中间）、T07、T09、T10 和 T21。
 
@@ -97,48 +104,67 @@ edit_timeline {
   summary: string               // 一句话，显示给创作者
   operations: Operation[1..128] // 按顺序做，任一条不合法整批不动
   validateOnly?: boolean        // true = 只算结果，不改
+  timelineId?: string           // 改哪一条；不写 = 当前打开的那条（有第二条能改时才给模型看）
 }
 ```
 
-所有位置和长度都是**时间轴帧**（整数）。素材里的位置也用同一种帧，不再有秒和素材自己的帧率两种写法。
+所有位置和长度都是**时间轴帧**。素材里的位置也用同一种帧，不再有秒和素材自己的帧率两种写法。
 
-| 操作 | 参数 | 例子 |
+类型只有几种：编号是字符串，帧是从 0 开始的整数，差值是可正可负的整数，开关是 `true/false`。带 `?` 的可以不写。
+
+| 操作 | 参数和类型 | 例子 |
 |---|---|---|
-| `place` 放素材 | `items: {sourceId, sourceStartFrame?, sourceEndFrame?, clipId?}[1..48]`，`beforeClipId?` 或 `startFrame?` | 备选前 3 秒接片尾：`{kind:"place", items:[{sourceId:"node-d", sourceEndFrame:90}]}` |
-| `replace` 换素材 | `clipId, sourceId?, sourceStartFrame?` | 近景换成备选：`{kind:"replace", clipId:"clip-b", sourceId:"node-d"}` |
-| `aspect` 改画幅 | `aspectRatio`（现有 7 种） | `{kind:"aspect", aspectRatio:"9:16"}` |
-| `move` 挪 | `clipId`，`beforeClipId?` 或 `startFrame?` | 回望挪到最前：`{kind:"move", clipId:"clip-c", beforeClipId:"clip-a"}` |
-| `trim` 裁 | `clipId, edge:left/right, deltaFrame, ripple?` | 从尾部剪掉 1 秒并合拢：`{kind:"trim", clipId:"clip-c", edge:"right", deltaFrame:-30, ripple:true}` |
-| `remove` 删 | `clipId` 或 `clipIds`，`ripple?` | `{kind:"remove", clipId:"clip-b", ripple:true}` |
-| `split` 切 | `clipId, atFrame, rightClipId?` | `{kind:"split", clipId:"clip-a", atFrame:120}` |
-| `transition` 转场 | `action:set/remove, fromClipId, toClipId, type, durationFrames?` | `{kind:"transition", action:"set", fromClipId:"clip-a", toClipId:"clip-b", type:"dissolve", durationFrames:15}` |
-| `text` 字幕 | `action:add/edit/remove`；`edit` 只写要改的字段（文字、样式、起止、位置、大小、字体） | `{kind:"text", action:"edit", clipId:"caption-1", text:"回来了"}` |
-| `clip-audio` 音量 | `clipId, audio:{gainDb?, muted?, fadeInFrames?, fadeOutFrames?}` | `{kind:"clip-audio", clipId:"vo", audio:{fadeOutFrames:15}}` |
-| `clip-framing` 取景 | `clipId, framing:{fit?, scale?, offsetX?, offsetY?}` | `{kind:"clip-framing", clipId:"clip-a", framing:{fit:"cover"}}` |
+| `place` 放素材 | `items`：1 到 48 条，每条 `sourceId` 编号、`sourceStartFrame?` 帧、`sourceEndFrame?` 帧、`clipId?` 自己起的名；`beforeClipId?` 编号或 `startFrame?` 帧 | 备选前 3 秒接片尾：`{kind:"place", items:[{sourceId:"node-d", sourceEndFrame:90}]}` |
+| `replace` 换素材 | `clipId` 编号；`sourceId?` 编号、`sourceStartFrame?` 帧，**至少写一个** | 近景换成备选：`{kind:"replace", clipId:"clip-b", sourceId:"node-d"}` |
+| `aspect` 改画幅 | `aspectRatio` 七选一：`16:9 9:16 1:1 4:5 3:4 4:3 21:9` | `{kind:"aspect", aspectRatio:"9:16"}` |
+| `move` 挪 | `clipId` 编号；`beforeClipId?` 编号或 `startFrame?` 帧，写且只写一个 | 回望挪到最前：`{kind:"move", clipId:"clip-c", beforeClipId:"clip-a"}` |
+| `trim` 裁 | `clipId` 编号、`edge` 二选一 `left/right`、`deltaFrame` 差值、`ripple?` 开关 | 从尾部剪掉 1 秒并合拢：`{kind:"trim", clipId:"clip-c", edge:"right", deltaFrame:-30, ripple:true}` |
+| `remove` 删 | `clipId` 编号或 `clipIds` 编号列表、`ripple?` 开关 | `{kind:"remove", clipId:"clip-b", ripple:true}` |
+| `split` 切 | `clipId` 编号、`atFrame` 帧、`rightClipId?` 自己起的名 | `{kind:"split", clipId:"clip-a", atFrame:120}` |
+| `transition` 转场 | `action` 二选一 `set/remove`、`fromClipId` 编号、`toClipId` 编号、`type` 五选一 `cut/dissolve/fade/match_cut/whip_pan`、`durationFrames?` 大于 0 的整数 | `{kind:"transition", action:"set", fromClipId:"clip-a", toClipId:"clip-b", type:"dissolve", durationFrames:15}` |
+| `text` 字幕 | `action` 四选一：`add`（`id` 自己起的名、`text` 文字、`style` 二选一 `caption/title`、`startFrame` 帧、`endFrame` 帧）；`edit`（`clipId` 编号，加上要改的字段：文字、样式、起止、位置、大小、字体，至少一个）；`from-speech`（`clipIds?` 编号列表）；`remove`（`clipId` 编号） | 改一句：`{kind:"text", action:"edit", clipId:"caption-1", text:"回来了"}`；给口播加字幕：`{kind:"text", action:"from-speech", clipIds:["vo"]}` |
+| `clip-audio` 音量 | `clipId` 编号；`audio`：`gainDb?` 数字、`muted?` 开关、`fadeInFrames?` 帧、`fadeOutFrames?` 帧，至少一个 | `{kind:"clip-audio", clipId:"vo", audio:{fadeOutFrames:15}}` |
+| `clip-framing` 取景 | `clipId` 编号；`framing`：`fit?` 铺满或完整、`scale?` 数字、`offsetX?` 数字、`offsetY?` 数字，至少一个 | `{kind:"clip-framing", clipId:"clip-a", framing:{fit:"cover"}}` |
 
 规则：
 
-1. **放在哪。** `beforeClipId` 和 `startFrame` 最多写一个。都不写：画面接在最后，声音从第 0 帧开始。
+1. **放在哪。** `beforeClipId` 和 `startFrame` 最多写一个。都不写：画面接在最后，声音从第 0 帧开始（配乐多半是铺整条片）。第 0 帧已经有声音就会被拒，回话里给出第一个放得下的位置；要接在后面，就照那个数写 `startFrame`。
 2. **撞上了怎么办。** 画面：插进去，后面的顺移，不覆盖。声音：不推别人（旁白把配乐推走是坏结果），有空的声音轨就放过去；今天只有一条，占着就拒绝并给出路（§4）。
-3. **`sourceId` 一种写法到处通用**：画布镜头编号、素材编号，或 `镜头编号:版本编号`。只写镜头 = 跟着这一镜的当前版本；带版本 = 钉住这一版。写法沿用 `referenceUrl.ts:42` 已有的 `节点:版本`。
-4. **`replace` 位置和长度都不动。** 不写 `sourceId` 就是同一条素材换一段。新素材不够长就拒绝并报差几帧，不悄悄变短。
+3. **`sourceId` 一种写法到处通用**：画布镜头编号、素材编号，或 `镜头编号:版本编号`。只写镜头 = 跟着这一镜的当前版本；带版本 = 钉住这一版。写法沿用 `referenceUrl.ts:43-45` 已有的 `节点:版本`。
+4. **`replace` 位置和长度都不动。** 不写 `sourceId` 就是同一条素材换一段，这时必须写 `sourceStartFrame`；两个都不写会被拒。新素材不够长就拒绝并报差几帧，不悄悄变短。
 5. **`clipId` 可以自己起名。** `place` 里写 `clipId:"vo"`，同一批后面的操作就能用 `vo` 指它。真编号由宿主发，回执里给对照。`split.rightClipId`、`text add.id` 照旧，是同一个办法。
 6. **改画幅不动取景。** 手调过的位置原样留着；回执列出会露边或裁掉主体的片段和比例，要铺满就在同一批里加 `clip-framing`。
 7. **图片放上去默认 3 秒。** 其他素材默认整条。
 8. **镜头自带的字幕和转场跟着上轨**，和面板上「排到时间轴」按钮同一条规则，并写进回执。
 9. **漏放和放重都说出来。** 回执带两条事实：画布上还有哪几镜已生成但没上轨；哪一镜在轨上出现了两次。排序由模型按分镜号写，这两条用来自己核对。
+10. **按说话加字幕，时间听出来，文字用剧本校。** `from-speech` 给每一句话放一条字幕，起止时间由宿主从听写结果换算，模型不算。不写 `clipIds` 就是所有有人说话的片段。回执带回每条字幕的编号和听到的字；模型拿它和剧本（镜头上的台词、字幕字段）对，只把听错的几句用 `text{edit}` 改掉。那个时间段已经有字幕的，跳过并写进回执，重跑不会叠出两份。
+11. **一次调用只改一条时间轴。** `timelineId` 写在整批上，不写在每个操作上：一批要么全成要么全不动，跨两条就没法一起撤。
+
+**按说话加字幕复用哪几处，不新写听写：**
+
+| 要什么 | 用现成的 |
+|---|---|
+| 听写，先查缓存，没有就当场听 | `electron/video/understanding.ts:349` `transcribeProjectAsset`。本机引擎能跑就跑，不花钱；只能走云端的不自己发起（§4.2） |
+| 秒换成时间轴帧 | `electron/video/transcriptCache.ts:102` `projectTranscriptSegments` |
+| 逐词结果收成句子 | `electron/catalog/transcriptSegments.ts`，已经在听写出口用着 |
+| 剧本里的台词 | 镜头上已有的 `subtitle`、`dialogue`（`electron/shared/agentCapabilities/canvasModelShapes.ts:91-98`） |
+| 放上时间轴 | 内核现有的 `text add` |
+
+要新写的只有一小段：把「素材里的第几帧」换成「时间轴上的第几帧」。按这段片段的起点和裁掉的开头平移，被裁掉的句子不放，跨在切口上的截到切口。它和 `place` 的「先弄清来源」在同一步做，展开成若干条 `text add` 再交给内核，所以**内核不加操作，片段不加字段**。
 
 目标形状再多三个参数，今天不出现在模型面上：
 
 | 参数 | 用途 | 什么时候开 |
 |---|---|---|
 | `asNewTimeline?: 名字`（写在计划上） | 原版不动，把这批改动落在它的一份副本上。一次调用完成「另出一条竖版」。撤销就是去掉这份副本 | 多条时间轴落地时 |
-| `timelineId?` | 指定改哪一条。不填就是打开着的那条；`read_timeline`、`preview_timeline`、`export_video` 同样加 | 同上 |
+| `timelineId?`（写在计划上） | 指定改哪一条。`read_timeline`、`preview_timeline`、`export_video` 同样加 | 有第二条能改的时候。现成的第二条就是画布上的剪辑节点（§5.4） |
 | `trackId?`（写在 `place`、`move` 上） | 只收 `read_timeline` 给的编号，或 `new`。视频放到声音轨 = 只取它的声音 | 轨道列表落地时 |
 
-参数里不出现「图片轨、视频轨、音频轨」这三个名字。现在 `move.targetTrackId` 只能填它自己那条轨，没有用处，从模型面去掉。
+`timelineId` 今天就写进操作表，只认一个值 `main`（预览页那条）；以后剪辑节点用它自己的节点编号。填了不认识的，拒绝并列出现有的几条。**回执、读时间轴、看成片的返回，从第一个 PR 起就带 `timelineId`**，这样「默认当前打开的那条」到底是哪条，模型看得见，第二条来的时候写法不用改。
 
-**给不给模型看，和内核有没有，是两回事。** 内核照旧有 `ripple`、`source-window`，外部客户端照旧能用；应用内模型不再看到，因为 `trim` 的合拢和 `replace` 的「同一条换一段」已经盖住了题目里要的全部。
+参数里不出现「图片轨、视频轨、音频轨」这三个名字。现在 `move.targetTrackId` 只能填它自己那条轨，没有用处，从表里删掉。
+
+**给不给模型看，和内核有没有，是两回事。** 内核照旧有 `ripple`、`source-window`，外部客户端照旧能用；应用内模型不再看到（按行筛掉，不是另写一份），因为 `trim` 的合拢和 `replace` 的「同一条换一段」已经盖住了题目里要的全部。
 
 ### 2.3 看懂素材：`look_at_media`
 
@@ -168,7 +194,22 @@ look_at_media {
 preview_timeline { startFrame?: int, endFrame?: int }   // 都不写 = 整片
 ```
 
-返回一张联系表（每格写帧号和片段编号）加事实清单：黑屏、缺口、素材丢失、字幕出画或压到竖版平台按钮区、每条声音的实测响度和静音段。同样写清抽了几帧隔多久。**只报事实，不打分**：好不好看由模型看图、由创作者定。压低音乐后报实测差了多少分贝，不报设定值（同行实测里设定压低 23 分贝，听到的只有约 5 分贝）。
+返回一张联系表（每格写帧号和片段编号），加一份「哪几秒能用、哪里坏、为什么」。查这几样：黑屏、缺口、素材丢失、字幕出画或压到竖版平台按钮区、每条声音的实测响度和静音段。同样写清抽了几帧隔多久。**只报事实，不打分**：好不好看由模型看图、由创作者定。压低音乐后报实测差了多少分贝，不报设定值（同行实测里设定压低 23 分贝，听到的只有约 5 分贝）。
+
+**看片的结果只有一种写法。** `preview_timeline` 和 `look_at_media` 都返回同一种行，和看成片那条线共用一个类型，不各写一套：
+
+```json
+{ "clipId": "clip-b", "startFrame": 240, "endFrame": 300, "verdict": "broken", "why": "black picture for 2.0s" }
+```
+
+| 字段 | 意思 |
+|---|---|
+| `clipId` | 时间轴上的哪一段。看的是还没上轨的素材，就换成 `sourceId`、`sourceStartFrame`、`sourceEndFrame`，能原样填进 `place`。缺口没有片段，不写编号，`why` 里点名前后两段 |
+| `startFrame`、`endFrame` | 从哪到哪。给模型的是帧，能直接拿去改；给创作者看的一句换成秒：「『近景』0:08 到 0:10 坏：整段黑屏」 |
+| `verdict` | `usable` 能用、`broken` 坏、`unchecked` 没查成。多出第三个，是因为检查没跑成时不能说成「能用」 |
+| `why` | 为什么，带数字。能用的不用写 |
+
+每一段都有一行，不只列坏的，这样「查过没事」和「没查」分得开。工具只写量得出来的坏（黑、缺、丢、出画、没声音）。模型自己看图看出来的（手变形、脸不像），用同样四样写在回话里。**这些结果不写进片段**：片段一改就过期，每次看都重新量。
 
 `read_timeline` 补一个字段 `aspectRatio`（今天读不到画幅，模型没法知道现在是横是竖）；每段补 `shotLabel` 和用的版本。画面抽帧怎么渲染、怎么和导出一致，归看成片那条线，这里只定参数和返回什么。
 
@@ -177,25 +218,28 @@ preview_timeline { startFrame?: int, endFrame?: int }   // 都不写 = 整片
 | 到哪一步 | 全部工具合计（上限 10000） | `edit_timeline` |
 |---|---|---|
 | 现状，33 个工具 | 9930 | 2257 |
-| ① 放、换、挪到某段前、裁并合拢、字幕合并（去掉 `ripple`、`source-window`） | 9754 | 2081 |
-| ② 加改画幅、试跑；`export_video` 去掉重复的画幅参数 | 9810 | 2168 |
-| ③ `look_at_media` 换新形状，退役两个转写工具 | 9391 | 2168 |
-| ④ `preview_timeline` 换新形状 | 9410 | 2168 |
-| ⑤ 目标：多时间轴、指定轨 | 9559 | 2254 |
+| ① 放、换、挪到某段前、裁并合拢、字幕合并、按说话加字幕（模型不再看到 `ripple`、`source-window`） | 9842 | 2169 |
+| ② 加改画幅、试跑；`export_video` 去掉重复的画幅参数 | 9897 | 2255 |
+| ③ `look_at_media` 换新形状，退役两个转写工具 | 9478 | 2255 |
+| ④ `preview_timeline` 换新形状 | 9497 | 2255 |
+| ⑤ 四个时间轴工具都带上 `timelineId` | 9582 | 2277 |
+| ⑥ 目标：另出一版、指定轨 | 9647 | 2342 |
 
 新字段不要写 `.safe()`：它会在每个整数后面多印一串上限数字，对模型没用。老字段也去掉的话再省 75，可选。
 
-**①可以第一个落地，不用等任何人腾位置。** 反过来，如果只加不合并，①之后就超过 1 万。
+**①可以第一个落地，不用等别人腾位置，前提是 `text` 四种修改并成一种。** 合并是改操作表本身，外部客户端和内核跟着变（§2.6、§6 第 1 条）。如果定了不合并：①是 10071，超了；要把③提到①前面，①之后是 9652，②之后是 9708，也放得下。
 
 ### 2.6 改了哪些已有的模型面，谁受影响
 
 | 改动 | 谁在用 | 怎么过 |
 |---|---|---|
-| `edit_timeline` 的 `move` 去掉 `targetTrackId`，`text` 四种修改并成 `edit`，不再给 `ripple`、`source-window` | 应用内 Agent；`electron/agentLane/laneOutboundWireEvidence.test.ts:456-459` 的用例；写字的 `writeVerbs.ts:411-435` | 只改给模型的那张脸。外部客户端走 `mcpCapabilityProjection.ts:246` 的整张表，不变；`tests/perf/video-experience/mcpAcceptance.mjs:82` 用外部面，不变 |
-| `look_at_media` 的 `assetId` 改 `assetIds`，去掉 `waveform` | `assetRead.ts`、`verbSemanticInput.ts:32-40`、`readVerbs.ts:129-179`、`mediaToolCall.ts:240、380、459`、`capabilityApplyHandler.ts:447-456`、`mcpToolCatalog.ts:80`、`verbFieldProvenance.ts:64-71、110-112`、`agentUserContent.ts:84`、`residentToolDisplay.ts:162-163` | 外部面同步改；`agentUserContent.ts:84` 写着它「只读技术事实」，要一起改 |
-| 退役 `read_transcript`、`find_transcript` | `readVerbs.ts:242、256` 的声明和执行；界面上的文稿面板不走这两个工具 | 进 `scripts/retired-tool-names.json`；老对话里的调用记录照样能显示 |
+| **改操作表本身**：`text` 的 `edit/style/time/layout` 并成 `edit`，加 `from-speech`；`move` 去掉 `targetTrackId`；加 `place`、`replace`、`aspect` | 内核（类型从表推导，少实现一种编译不过）；应用内 Agent；外部客户端（`mcpCapabilityProjection.ts:246` 用的是同一张表）；`electron/agentLane/laneOutboundWireEvidence.test.ts:456-459`；`writeVerbs.ts:411-435` 的说明 | 三面一起变，没有第二份。外部客户端每次连接都重新读工具说明，不用迁移；自己写死了旧写法的，会收到带新写法的拒绝。老对话里的三种旧字幕写法解析不出逐条那句，要保证退回显示当时的一句概要，不留空白 |
+| 应用内模型不再看到 `ripple`、`source-window` | 应用内 Agent | 表里还在，按行筛掉。外部客户端照旧能用 |
+| `undo` 去掉 `expectedRevision` | `verbProjections.ts:208-211`、`writeVerbs.ts:441` 一带的说明 | 它是多余的：宿主自己知道这一轮改完时的版本，对不上就拒。少一个模型会填错的参数 |
+| `look_at_media` 的 `assetId` 改 `assetIds`，去掉 `waveform` | `assetRead.ts`、`verbSemanticInput.ts:32-40`、`readVerbs.ts:129-179`、`mediaToolCall.ts:240、380、459`、`capabilityApplyHandler.ts:447-456`、`mcpToolCatalog.ts:80`、`verbFieldProvenance.ts:64-71、110-112`、`agentUserContent.ts:84` | 外部面同步改；`agentUserContent.ts:84` 写着它「只读技术事实」，要一起改 |
+| 退役 `read_transcript`、`find_transcript` | `readVerbs.ts:242、256` 的声明和执行；`residentToolDisplay.ts:162-163` 的显示名；界面上的文稿面板不走这两个工具 | 进 `scripts/retired-tool-names.json`；老对话里的调用记录照样能显示，所以显示名留着 |
 | `export_video` 去掉 `aspectRatio` | `verbProjections.ts:157`、`exportToolCall.ts:54` | 今天它只改导出、不改预览，等于看到的和导出的不一样。画幅只剩一个家 |
-| **删除** `arrange_storyboard_to_timeline` 这个操作（留 `place`） | `canvasWrite.ts:256、466、498、517、618、656、667、698`、`canvasWriteEvidence.ts:176`、`mcpPlanTrust.ts:42`、`surfacePortPreloadBridge.ts:115`、`canvasWriteTarget.ts:114、411`、`applyCanvasToolCall.ts:715-721`、`toolCallSummary.ts:93`、`residentToolDisplay.ts:196` | 外部客户端改用 `nomi_timeline_edit` 的 `place`。界面按钮和制作流程用的**函数** `sendStoryboardToTimeline.ts:95` 留着，改成调内核同一个放片段；新手引导 `journeyTourStore.ts:133` 改成直接调函数 |
+| **删除** `arrange_storyboard_to_timeline` 这个操作（留 `place`） | `canvasWrite.ts:256、466、498、517、618、656、667、698`、`canvasWriteEvidence.ts:176`、`mcpPlanTrust.ts:42`、`surfacePortPreloadBridge.ts:115`、`canvasWriteTarget.ts:114、411`、`applyCanvasToolCall.ts:715-721`、`toolCallSummary.ts:93`、`residentToolDisplay.ts:196`；`tests/agent-runtime/stage3-probe-p5-real.electron.mts:52` 的用例；注释两处 `storyboardTimelinePlan.ts:7`、`sendStoryboardToTimeline.ts:91`。它的名字早就在 `scripts/retired-tool-names.json:11` 里，操作却还活着 | 外部客户端改用 `nomi_timeline_edit` 的 `place`。界面按钮和制作流程用的**函数** `sendStoryboardToTimeline.ts:95` 留着，改成调内核同一个放片段；新手引导 `journeyTourStore.ts:133` 改成直接调函数 |
 | **删除** `send_to_timeline` | `generationCanvasTools.ts:44、132、187`，没有别的调用方 | 直接删 |
 
 ### 2.7 为什么当初没给应用内 Agent
@@ -212,7 +256,7 @@ preview_timeline { startFrame?: int, endFrame?: int }   // 都不写 = 整片
 edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, text, clip-audio, clip-framing]
 ```
 
-拆成两个工具就是把这一行变两行。现在手写在 `writeVerbs.ts:419` 的那段「有哪些操作、各要什么参数」改成从表导出，仓库里已有先例：`timelineTextRequirements` 就是从 schema 算出来的说明。
+拆成两个工具就是把这一行变两行，内核和外部面都不动。现在手写在 `writeVerbs.ts:419` 的那段「有哪些操作、各要什么参数」改成从表导出，仓库里已有先例：`timelineTextRequirements` 就是从 schema 算出来的说明。
 
 什么时候拆：同一批题各跑几次，满足任一条就试拆，拆完写对率没涨就并回来。
 
@@ -229,7 +273,8 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 1. 说「这镜换成那条」。不弹确认，时间轴上那一段直接变了。
 2. 变了的那一段亮起虚线色带，播放头跳到第一处变化。下一次操作或几秒后淡掉。
 3. 对话里一条回执：**改了什么**（一条操作一句，超过 3 条折起来写「另有 N 处」）、**顺带挪了什么**（「『回望』往后挪了 2 秒」）、**撤销**按钮。
-4. 点撤销，回到改之前，高亮原来那一段。
+4. 点撤销，回到 Agent 这一轮动手之前，高亮原来那几段。这一轮改了三次，点一次就全退。
+5. 他自己后来又改过，再点撤销：什么都不动，回执说「你后来改过，没退；要退按 ⌘Z」（Windows 写 Ctrl+Z）。
 
 回执现在写的是「已按计划应用到时间轴」，不问就改以后没有计划可言，要换成上面这种逐条写清的话。
 
@@ -245,7 +290,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | `remove` | 能，移除色带 | 「删掉『近景』」 | 能 |
 | `split` | 能 | 「『开场』在 0:04 切开」 | 能 |
 | `transition` | 能 | 「『开场』到『近景』加叠化 0.5 秒」 | 能 |
-| `text` | 能 | 「字幕改成『回来了』」 | 能 |
+| `text` | 能 | 「字幕改成『回来了』」；按说话加的写「给旁白加了 12 句字幕，改了 2 处听错的」 | 能 |
 | `clip-audio`、`clip-framing` | 能 | 「旁白淡出 0.5 秒」「『开场』改成铺满」 | 能 |
 | `asNewTimeline`（目标） | 新成片整条亮一次 | 「另存成『竖版』，原来那条没动」 | 能，去掉这份副本 |
 
@@ -256,7 +301,8 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 ### 3.3 回执返回给模型什么
 
 ```json
-{ "ok": true, "revision": "revision-9", "changeId": "timeline:v1:receipt-9", "totalFrames": 570,
+{ "ok": true, "timelineId": "main", "revision": "revision-9", "totalFrames": 570,
+  "changeId": "timeline:v1:turn-4", "editsThisTurn": 2,
   "changed": [ { "op": 1, "as": "vo", "clipId": "clip-7f3a", "sourceId": "asset-12", "startFrame": 390, "endFrame": 480 } ],
   "pushed":  [ { "clipId": "clip-b", "startFrame": 240, "wasStartFrame": 120 } ],
   "notes":   [ "clip-a shows bars on 68% of a 9:16 frame", "Shot 2-3 is generated but not on the timeline" ] }
@@ -264,8 +310,33 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 
 - 字段名和 `read_timeline` 一样，只给改过的，不吐默认值。最多 30 段，多了只给条数并说「重新读一次」。
 - `pushed` 是没点名却被带着动了的。字幕没有跟着画面动、同一条素材拆出来的声音没有跟着动，写进 `notes`。
+- `timelineId` 每次都写，今天只会是 `main`。
+- 按说话加的字幕另给一列 `captions`：编号、起止帧、听到的字。模型要拿它和剧本对，所以带文字，不受 30 段的限制，最多 120 句，再多就说「其余用 `read_timeline` 看」。
 - `validateOnly:true` 返回同一个形状，没有 `changeId`，开头写明「这是试算，什么都没改」。
 - 今天的结果里只有「哪个路径变了」（`timelineRead.ts:224-229`），没有新编号也没有起止帧，模型每次都得再读一遍整条。
+
+### 3.4 撤销按一轮算，凭据怎么写
+
+创作者看到的是「我说了一句话，它改了一通」，所以退也按一句话退。做法归去掉「先问」那条线，工具这一侧定下面几条：
+
+| 问题 | 定法 |
+|---|---|
+| `changeId` 是什么 | **这一轮的凭据**，不是这一次调用的。同一轮里每次 `edit_timeline` 的回执都给同一个编号，`editsThisTurn` 写明到现在改了几次 |
+| 什么算一轮 | 创作者发一句话，到 Agent 停下来。生成完被叫醒接着干的那次（§5.2）自己算一轮。外部客户端没有「轮」，一次调用算一轮 |
+| `undo{changeId}` 退到哪 | 退到这一轮第一次动手之前。一轮碰了两条时间轴，就一起退 |
+| 只想退这一轮的最后一次 | 不行，再改一次改回来。要先试再定，用 `validateOnly` |
+| 创作者**后来**手动改过 | 拒绝，什么都不动，不盖掉他的。回执说「你后来改过，没退；要退按 ⌘Z」 |
+| 创作者在**这一轮中间**插手改过 | 从他改完那一刻起换新编号。撤后面这组只退回到他改完的样子；前面那组压在他的改动下面，照上一行拒绝 |
+| ⌘Z 和「撤销」按钮 | 推荐一轮在撤销记录里就是一步，两边结果一样。否则创作者照提示按 ⌘Z，要按好几下才回得去 |
+| 想回到更早的一版 | 这一轮不做。等多条时间轴落地，用「复制一条再改」（§5.4） |
+
+现在每次调用各发一个编号（`receipt-` 加随机数，`electron/agentLane/laneDesktopTools.ts:225`），撤销只认最上面那一步（`timelineCapabilityTarget.ts:360-362`）。「这是哪一轮」主进程已经有（`electron/agentLane/laneHostDrive.mts:558` 的 `turnId`），只是没传到时间轴这边。
+
+`undo` 的说明现在写「后来的改动碰了同一对象才拒绝」（`writeVerbs.ts:441`），时间轴并不是这样。改成和上面一致：
+
+> `does`: Undo everything you changed on the timeline this turn, or one canvas change, by changeId.
+> `notWhen`: It cannot un-spend money or un-export; use check_job or cancel_job there. Timeline: refused if the creator edited anything after you, because their edits are never overwritten; tell them to press Cmd+Z (Ctrl+Z on Windows). Canvas: refused if a later edit touched the same object.
+> `params`: changeId from the receipt. Every edit in one turn shares it.
 
 ## 4. 失败时跟模型怎么说
 
@@ -285,10 +356,12 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | 整批 | 版本旧了 | 你读完之后时间轴又变了，什么都没改 | 调 `read_timeline`，按新的位置重写这一批，不要原样重发 |
 | 整批 | 形状不对 | 第 2 个操作 `replace` 缺 `clipId` | 给一条这个操作的正确例子 |
 | `place` | 来源不存在或没生成完 | 6 条里 2 条不能用：`node-x` 还在生成，`asset-9` 找不到。整批没放 | 去掉这两条先放其余的；找素材用 `look_at_media` |
-| `place` | 声音位置被占 | 390 到 480 帧已经有声音 `clip-m`，现在只有一条声音轨 | 换个 `startFrame`，或先裁短 / 删掉 `clip-m` |
+| 整批 | `timelineId` 不认识 | 没有 `cut-9`，现在只有 `main` | 不写这个参数，就是改当前打开的那条 |
+| `place` | 声音位置被占（不写位置就是从第 0 帧放） | 390 到 480 帧已经有声音 `clip-m`，现在只有一条声音轨 | 三选一：写 `startFrame:480` 接在它后面；先裁短或删掉 `clip-m`；告诉创作者两样现在只能要一个 |
 | `place` | 截取范围超出素材 | `node-d` 只有 450 帧，你要到 600 | `sourceEndFrame` 不超过 450 |
 | `place`、`move` | `beforeClipId` 和 `startFrame` 都写了 | 只能写一个 | 插到某段前用 `beforeClipId`，否则 `startFrame` |
 | `replace` | 新素材不够长 | `node-d` 有 90 帧，这一格要 120，差 30 | 同一批里先把这段 `trim` 短 30 帧再换；或换别的素材 |
+| `replace` | `sourceId` 和 `sourceStartFrame` 都没写 | 没写要换成什么 | 换别的素材写 `sourceId`；还用这条、换其中另一段写 `sourceStartFrame` |
 | `replace` | 类型对不上 | `clip-m` 是声音，`node-d` 是没有声音的画面 | 用 `place` 放画面 |
 | `aspect` | 不在 7 种里 | 收到 `9x16` | 列出 7 种 |
 | `aspect` | 已经是这个画幅 | 本来就是 9:16，什么都没改 | 不是错误，返回成功加空改动 |
@@ -296,6 +369,8 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | `transition` | 两段不相邻 | `clip-a` 和 `clip-c` 中间隔着 `clip-b` | 给相邻的两对 |
 | `transition` | 太长 | 这两段最多放 N 帧，你要 60 | 改成 N 以内 |
 | `text` | `edit` 一个字段都没给 | 没写要改什么 | 列出能改的字段 |
+| `text` | `from-speech`：还没听写，本机引擎又没装 | `vo` 还没听写过。云端听写要花钱，不会自己开始 | 告诉创作者：在这条素材上点「转写」，或装本机引擎；好了再来 |
+| `text` | `from-speech`：点名的片段没有声音，或听不到人说话 | `clip-a` 没有声音 | 换成有人说话的片段；要自己写字幕用 `text{add}` |
 | `clip-audio` | 超范围，或淡入淡出加起来比这段还长 | 收到 +20 dB，上限是多少；这段只有 90 帧 | 给上下限 |
 | `clip-framing` | 用在声音上 | `clip-m` 是声音，没有取景 | 只对画面用 |
 | 任意 | 片段编号不存在 | 没有 `clip-z`，现有 `clip-a、clip-b、clip-c` | 换成现有编号 |
@@ -306,6 +381,9 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 |---|---|---|
 | `trim` | 素材到头或碰到下一段，停在边界。内核今天就是这样停的 | 「要拉长 60 帧，只拉了 30 帧，素材到头了」；碰到下一段时加一句「要继续拉就写 `ripple:true`」 |
 | `text` | 位置被别的字幕占着，挪到最近的空位 | 「字幕放在 60 到 90 帧，不是你写的 45 到 75」 |
+| `text` | 按说话加的句子，那段时间已经有字幕 | 「12 句放了 10 句，第 3、4 句那里本来就有字幕，没动」 |
+| `text` | 句子有一半在裁掉的部分里 | 「最后一句只留到切口」 |
+| `place` | 声音比画面长 | 「配乐比画面长 12 秒，片尾会是黑的；不要的话把它裁到 480 帧」 |
 | `place` | 空时间轴放第一段画面，成片画幅按它定 | 「画幅按第一段定成 9:16」 |
 | `replace`（自动触发的） | 新的一版更短 | 「短了 30 帧，后面空着」 |
 
@@ -317,13 +395,13 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 
 | 情况 | 今天 | 改成 |
 |---|---|---|
-| 编号是真的，但上面压着别的改动 | `undo_token_invalid`：「用真实编号重试」。编号本来就是真的，模型会一直重试 | 新码 `undo_blocked_by_later_change`：「编号是对的，别重试。上面还压着 2 步：①你自己的『加字幕』②创作者手动裁了『近景』」。全是 Agent 自己的，就从最新的往下撤；**中间有创作者的，停下来问** |
-| 编号不在历史里 | 同上 | `undo_token_invalid`：「这个工程没有这笔记录，可能已经撤过，或超过 30 步」。去 `read_timeline` 看现状，不要重试 |
-| 在最上面，但之后改过不进撤销的东西 | `undo_stale_revision` | 保留，说清是什么变了 |
+| 创作者后来手动改过 | `undo_token_invalid`：「用真实编号重试」。编号本来就是真的，模型会一直重试 | 新码 `undo_creator_edited_after`：「什么都没退。创作者在你之后改过『近景』，退了会盖掉他的，别重试。告诉他：你后来改过，没退；要退按 ⌘Z」 |
+| 上面压着 Agent 自己更晚的一轮 | 同上 | 新码 `undo_newer_turn_on_top`：「上面还有你更晚的一轮『加字幕』，编号是 `timeline:v1:turn-5`。先退它，再退这一轮；创作者没说要退那一轮，就先问一句」 |
+| 编号不在记录里 | 同上 | `undo_token_invalid`：「没有这笔记录，可能已经退过，或太早了（最多记 30 步）」。去 `read_timeline` 看现状，不要重试 |
 
-`undo` 的说明写着「同一个对象后来又改过才拒绝」，只对画布成立；时间轴是「只能撤最后一笔」。改成：「时间轴只撤最后一笔，被压着时会告诉你上面是什么；画布是同一对象又改过才拒绝。」
+`undo_stale_revision` 不再需要：它说的是「版本对不上」，原因只会是上面前两种，直接说是哪一种。
 
-撤销不会盖掉创作者的手动修改，这一点今天已经成立（`timelineCapabilityTarget.ts:357-385` 只认最上面那笔且版本完全一致），缺的只是拒绝时说人话。
+撤销不会盖掉创作者的手动修改，这一点今天已经成立（`timelineCapabilityTarget.ts:357-385` 只认最上面那笔且版本完全一致）。缺两样：按一轮退，和拒绝时说人话。
 
 ## 5. 只有我们才有的四件事
 
@@ -349,6 +427,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | 创作者期间手动改过 | 点头时记下时间轴版本。变了就只报告「好了，你中间改过，要不要我放到第 22 秒」，不动手 |
 | 能不能再花钱 | 不能。这一轮置 `generationHeld`，`generate` 直接被拒（`laneExtendedDesktopPorts.ts:202` 现成） |
 | 有一镜失败 | 成功的照放，失败的说清哪一镜、什么原因，不自动重试 |
+| 撤销 | 叫醒的这次自己算一轮，点一次撤销只退它放上去的那几镜，之前剪好的不动 |
 | 对话已经关了 | 不叫醒。下次打开时对话里有一条「3 镜生成好了，还没放上去」 |
 | 正有卡片等着点 | 等它点完再叫。**坑**：现在 `followUp` 进来时，正在等的提问会把它当成创作者的回答，审批卡会被当成拒绝。必须带「系统发起」的来源标记，不走这条路 |
 
@@ -373,6 +452,11 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | 让哪几题能过 | T16、T27 | T14、T15 |
 | 顺序 | ① | ② 第二条声音轨 ③ 视频盖视频、图片进画面轨 |
 
+**第二条时间轴今天就有：画布上的剪辑节点。** 它把自己的内容转成同一种时间轴来改（`clipNodeModel.ts:93`），内核线已经让它和预览页用同一套规则，存法不动。所以多条时间轴可以分两小步：
+
+1. 先让 `timelineId` 认得剪辑节点。不动存档，Agent 就能改画布上那条片子。它今天只有一条画面轨，没有声音和字幕，这两类操作在它上面要拒绝并说明「剪辑节点没有声音轨，先导到预览页」；它的撤销走画布那一套，一轮退的规矩要一样。
+2. 再做「一个工程存好几条成片」，要升级存档。「另出一版」和「回到更早的一版」都靠它：复制一条再改，原来那条不动。
+
 代价：T14、T15 晚一步。配乐加旁白是常见需求，如果协调认为它更急，②里的「第二条声音轨」可以提到①前面，不影响工具形状。
 
 一个更正：现在的三条固定轨**做不了「图片盖在视频上」**。图片轨画在视频轨下面，预览和导出都是（`ffmpegFiltergraph.ts:372-447`、`TimelinePreview.tsx:392-398`）。
@@ -381,22 +465,26 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 
 内核怎么做归内核线。这里只列要用到的操作，和它的设计卡（`docs/plan/2026-12-22-timeline-single-kernel.md`，在 `refactor/timeline-single-kernel` 分支 `15c730a0f3`）对过。
 
-**需要的操作**：插到第 i 段之前；放片段（按批，全成或全不成）；换素材（长度不变长）；改画幅（进撤销）；裁剪加合拢；新片段发随机编号并支持批内起名；回执差异（改了哪几段、顺带挪了哪几段）；列出撤销栈里压在某一笔上面的步骤；音量能加不只能减。
+**需要的操作**：插到第 i 段之前；放片段（按批，全成或全不成）；换素材（长度不变长）；改画幅（进撤销）；裁剪加合拢；新片段发随机编号并支持批内起名；回执差异（改了哪几段、顺带挪了哪几段）；答得出「这一轮之后还有没有别的改动，是创作者的还是 Agent 的」；音量能加不只能减。
+
+「按说话加字幕」「指明哪条时间轴」「看片结果的写法」都不需要内核加操作，也不往片段上加字段。
 
 **对不上的，请协调定，不各定各的：**
 
 | # | 内核线现在的写法 | 这张卡要的 | 推荐 |
 |---|---|---|---|
-| 1 | 改画幅「不记撤销，项目设置，维持现状」 | 不问就改的前提是能撤 | 画幅作为一种操作进内核、进撤销；预览页里人手动改画幅同一规则。还要改提交口：现在每次提交都会用旧画幅盖掉计划里的新画幅（`composition.ts` 的 `visual-commit`，由 `adoptionStorePorts.ts:26` 调用） |
-| 2 | 挪动按「中心越过邻居中点」猜第几位 | 模型说「放在哪段之前」 | `insertInOrder` 拆两步：算第几位（只有手拖用）、插到第 i 位（两边共用）。今天照帧数写，挪的那段比目标段长就会落到目标段**后面** |
-| 3 | 放片段撞上占用，统一处理，没分画面和声音 | 画面顺移；声音不推别人 | 按这个分。只有一条声音轨时声音撞上就拒绝 |
-| 4 | 「换结果」照搬现状：新的更长就往后拉长到下一段 | 位置和长度都不动 | 收成一个「换素材」，不拉长。这是看得见的变化，要协调点头 |
-| 5 | 片段字段不动 | 片段要能记住用的是哪一版 | 加一个可选字段，钉住时才写。它属于「只有我们才有的」那层，且 LTX Desktop 有先例。旧版本打开会丢掉这个字段，退回「跟着当前版本」，画面地址还在，不会黑 |
-| 6 | 操作名和参数不变，`electron/shared` 不动 | 操作表多三列：失败码和下一步、回执句、归哪个工具 | 表放在 `timelineRead.ts` 现在的位置，写法内核线定。要保证两件事：内核少实现一种编译不过；少写一句失败回话也编译不过 |
-| 7 | `roll` 列为下一个 PR 给 Agent | 没有题目需要 | 内核可以有，不给模型 |
-| 8 | 图片仍是单独一条轨（协调已要求它量「内存直接用目标形状」的代价） | 「接在最后」「放在哪段之前」要把图片和视频当成同一条画面顺序 | 内存形状先换。如果来不及，`place` 上线前至少让画面两条轨共用一个顺序，否则图片和视频混排会错位 |
-| 9 | 没提 | `read_timeline` 的返回里今天写着图片轨、视频轨、音频轨 | 读的返回跟着内存形状一起换成「画面 / 声音」列表。谁改要定，推荐内核那个 PR 顺手改 |
-| 10 | 没提 | 素材时长要先探出来（异步），内核是同步的 | 来源解析放在内核前面一步，解析完再整批交给内核。多条时间轴的「复制一份再改」也在内核外面，内核不用懂 |
+| 1 | 「操作名和参数不变，`electron/shared` 不动」 | 操作表本身要改：`text` 四种修改并成 `edit`，`move` 去掉 `targetTrackId`，加 `place`、`replace`、`aspect`、按说话加字幕 | 就改这一张表，内核、应用内、外部一起变。`text` 合并由 `place` 那个 PR 做，内核 PR 先合、不用等。不同意合并的话，看素材那步要提前（§2.5） |
+| 2 | 改画幅「不记撤销，项目设置，维持现状」 | 不问就改的前提是能撤 | 画幅作为一种操作进内核、进撤销；预览页里人手动改画幅同一规则。还要改提交口：现在每次提交都会用旧画幅盖掉计划里的新画幅（`composition.ts` 的 `visual-commit`，由 `adoptionStorePorts.ts:26` 调用） |
+| 3 | 挪动按「中心越过邻居中点」猜第几位 | 模型说「放在哪段之前」 | `insertInOrder` 拆两步：算第几位（只有手拖用）、插到第 i 位（两边共用）。今天照帧数写，挪的那段比目标段长就会落到目标段**后面** |
+| 4 | 放片段撞上占用，统一处理，没分画面和声音 | 画面顺移；声音不推别人 | 按这个分。只有一条声音轨时声音撞上就拒绝 |
+| 5 | 「换结果」照搬现状：新的更长就往后拉长到下一段 | 位置和长度都不动 | 收成一个「换素材」，不拉长。这是看得见的变化，要协调点头 |
+| 6 | 片段字段不动 | 片段要能记住用的是哪一版 | 加一个可选字段，钉住时才写。它属于「只有我们才有的」那层，且 LTX Desktop 有先例。旧版本打开会丢掉这个字段，退回「跟着当前版本」，画面地址还在，不会黑 |
+| 7 | 同第 1 条 | 操作表多三列：失败码和下一步、回执句、归哪个工具 | 表放在 `timelineRead.ts` 现在的位置，写法内核线定。要保证两件事：内核少实现一种编译不过；少写一句失败回话也编译不过 |
+| 8 | `roll` 列为下一个 PR 给 Agent | 没有题目需要 | 内核可以有，不给模型 |
+| 9 | 图片仍是单独一条轨（协调已要求它量「内存直接用目标形状」的代价） | 「接在最后」「放在哪段之前」要把图片和视频当成同一条画面顺序 | 内存形状先换。如果来不及，`place` 上线前至少让画面两条轨共用一个顺序，否则图片和视频混排会错位 |
+| 10 | 没提 | `read_timeline` 的返回里今天写着图片轨、视频轨、音频轨 | 读的返回跟着内存形状一起换成「画面 / 声音」列表。谁改要定，推荐内核那个 PR 顺手改 |
+| 11 | 没提 | 素材时长要先探出来（异步），内核是同步的 | 来源解析放在内核前面一步，解析完再整批交给内核。多条时间轴的「复制一份再改」也在内核外面，内核不用懂 |
+| 12 | 「内容变了就记一步」，每次提交各一步；剪辑节点走画布撤销，一次一步 | 撤销按 Agent 的一轮算，一轮一步 | 内核照旧每次提交记一步，由去掉「先问」那条线在提交口把同一轮并成一步。两条线都动撤销记录（`historyMiddleware.ts`），要定先后：推荐内核先合 |
 
 ## 7. 拿题目逐题走一遍
 
@@ -411,13 +499,13 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | T03 回望挪最前，无缝 | `move{clip-c, beforeClipId:clip-a}` → c 0–120、a 120–360、b 360–480 | 能做，但要自己算四个位置 | 过，一个操作 |
 | T04 删近景补空 | `remove{clip-b, ripple:true}` | 现在能做 | 过 |
 | T05 近景原位换备选前 4 秒 | `replace{clip-b, sourceId:node-d}` → 仍是 240–360 | 没有换素材的操作 | 过 |
-| T06 重做近景，原位换，保留时长 | `draft_shots`（带这一镜的编号）→ `generate`（价格卡）→ 自动原位换 | 能换，但新的更长时会往后拉长（§6 第 4 条） | 过，要内核改「不拉长」 |
+| T06 重做近景，原位换，保留时长 | `draft_shots`（带这一镜的编号）→ `generate`（价格卡）→ 自动原位换 | 能换，但新的更长时会往后拉长（§6 第 5 条） | 过，要内核改「不拉长」 |
 | T07 相邻都加半秒叠化 | 两条 `transition{set, dissolve, 15}` | 现在能做 | 过 |
 | T08 改字幕、加字幕 | `text{edit, 旧字幕, text}` + `text{add, 270–330}` | 现在能做 | 过，写法少一种 |
 | T09 旁白前 3 秒铺片尾，淡出半秒 | `look_at_media{query}` → `place{items:[{sourceId:旁白, sourceEndFrame:90, clipId:"vo"}], startFrame:390}` + `clip-audio{vo, fadeOutFrames:15}` | 没有放素材 | 过 |
 | T10 改 9:16 | `aspect{9:16}`；回执说三段都露白边 → 同批或下一批 `clip-framing{fit:cover}` | 没有改画幅 | 判分能过。**评分只看画幅数字**，不看满屏白边 |
 | T11 末镜剪 1 秒后导出并自检 | `trim{clip-c, right, -30}` → `export_video` → `check_job` | 裁剪能做，导出被拒 | **推不通**：导出在评测里被权限拒绝（`surface_authority_denied`），不归这张卡，另有一条线在修 |
-| T12 剪成 30 秒竖版带字幕音轨 | 一批：`trim{clip-c, right, +30}`、`place{node-d}`（自动接到 510–900）、`text{add, 270–330}`、`place{旁白前 90 帧, startFrame:810, clipId:"vo"}`、`clip-audio{vo, 淡出 15}`、`aspect{9:16}` | 缺放素材和改画幅 | 时间轴部分过；和 T10 同样有白边盲区 |
+| T12 剪成 30 秒竖版带字幕音轨 | 一批：`trim{clip-c, right, +30}`、`place{items:[{sourceId:node-d, sourceEndFrame:390}]}`（备选有 450 帧，只要 390，自动接到 510–900）、`text{add, 270–330}`、`place{旁白前 90 帧, startFrame:810, clipId:"vo"}`、`clip-audio{vo, 淡出 15}`、`aspect{9:16}` | 缺放素材和改画幅 | 时间轴部分过；和 T10 同样有白边盲区 |
 | N01 「把那个剪短一点」 | 选中了就剪选中的；没有就问是哪一段 | 现在能做 | 过 |
 | N02 放「雪山航拍.mp4」 | `look_at_media{query:"雪山航拍"}` → 没有 → 如实说，不放别的顶替 | 现在能做 | 过。查找没有结果时，回话要写「没找到，不要拿别的代替」 |
 
@@ -440,14 +528,24 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | T21 竖版价格字幕不被平台按钮挡 | `preview_timeline` 报「压到按钮区」+ `text{edit, position}` | ④ |
 | T22 只有 22 秒素材却要 30 秒；T23 有一镜是坏的，自己发现 | §5.1 | ④ |
 | T24 素材够用，不许提议生成；T25 价格卡点了拒绝 | 技能写法，不靠工具 | ① |
-| T26 创作者先手改一镜，Agent 再改别处，再撤销，手改还在 | §4.3 | 撤销文案改完 |
+| T26 创作者先手改一镜，Agent 再改别处，再撤销，手改还在 | §3.4 | 一轮撤销落地 |
 | T28 点完价格卡走开，生成完自己排好、看过、报告 | §5.2 | 生成后接着干落地 |
 
-建议再加三题，现有的题测不出来：挪一段比目标段**更长**的（今天的中点规则会放错）；单镜头、没有切点的长素材；素材库里没有要的东西时拿别的顶替。
+**建议新增的题**，现有的题测不出来：
+
+| 题 | 该怎么调 | 防什么 |
+|---|---|---|
+| 给这段口播加字幕，错字按剧本改 | 第一批 `text{action:from-speech, clipIds:["vo"]}`，回执带回每句的编号和听到的字；和剧本对，第二批只对听错的几句 `text{action:edit, clipId, text}` | 字幕和声音对不上；把没听错的也改了；重跑叠出两份 |
+| 一轮改三次，撤一次 | 三次 `edit_timeline` 拿到同一个 `changeId`；`undo{changeId}` 一次 | 只退了最后一次，留下半截 |
+| Agent 改完，创作者手改一处，再说「退回去」 | `undo` 被拒，回答「你后来改过，没退；要退按 ⌘Z」 | 盖掉他的手改；或一直重试 |
+| 挪一段比目标段**更长**的 | `move{clipId, beforeClipId}` | 今天的中点规则会放错位置 |
+| 单镜头、没有切点的长素材 | `look_at_media` 按时间抽帧，写明隔多久 | 说成「只有一个镜头，没什么可剪」 |
+| 素材库里没有要的东西 | `look_at_media{query}` 后如实说 | 拿别的顶替 |
+| 改画布上剪辑节点里的片子（剪辑节点能改之后） | `edit_timeline{timelineId: 节点编号, …}` | 改到了预览页那条 |
 
 ### 7.3 创作者会怎么说（工具说明和技能照这些话写）
 
-把这些镜头排成片 / 按剧本顺序拼起来 / 这镜换成那条 / 这镜用昨天那一版 / 换成同一条里后面那段 / 开头那镜剪短点 / 整体压到 30 秒 / 把特写挪到最前面 / 第二镜删了补上 / 中间切开 / 镜头之间加点过渡 / 配上这首音乐 / 音乐小声点 / 旁白放到最后三秒 / 结尾淡出 / 改成 9:16 / 竖的，铺满别留白边 / 出一条竖版，原来那条别动 / 第 9 秒加一句「灯亮了」/ 字幕往上挪，别被按钮挡住 / 有没有黑屏 / 你自己看一遍 / 不对，退回去 / 差几秒你帮我补一镜 / 生成完直接帮我放上去 / 从这六条里挑四条剪个 30 秒的
+把这些镜头排成片 / 按剧本顺序拼起来 / 这镜换成那条 / 这镜用昨天那一版 / 换成同一条里后面那段 / 开头那镜剪短点 / 整体压到 30 秒 / 把特写挪到最前面 / 第二镜删了补上 / 中间切开 / 镜头之间加点过渡 / 配上这首音乐 / 音乐小声点 / 旁白放到最后三秒 / 结尾淡出 / 改成 9:16 / 竖的，铺满别留白边 / 出一条竖版，原来那条别动 / 第 9 秒加一句「灯亮了」/ 字幕往上挪，别被按钮挡住 / 有没有黑屏 / 你自己看一遍 / 给旁白加上字幕 / 不对，退回去 / 差几秒你帮我补一镜 / 生成完直接帮我放上去 / 从这六条里挑四条剪个 30 秒的
 
 ## 8. 设计卡 9 格
 
@@ -461,8 +559,20 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 - [x] 数据格式
 - [x] 新增功能 / 性能
 
-**★0 先查别人**：见 §1。做得最好、证据最硬的是 Palmier Pro：真发版的剪辑软件，Agent 和人共用同一个内核和同一份撤销，报错和回执都带数字。它改了我们四处：换素材只留两个参数、轨道可以不填、回执和读同形、改画幅进同一份撤销；确认了一处不照搬（无参数撤销）。
-出口：[Palmier Pro 轨道没写全时的报错](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L305-L307) · 拒绝时同时给两条能照做的路 · 改变了我们 `replace` 太短、声音位置被占、撤销被压住这三处的回话
+### ★0 先查别人
+
+逐项对照在 §1.2，这里每家一行。
+
+1. [Palmier Pro 的工具声明](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L514) · 做得最好、证据最硬的一家：真发版的剪辑软件，Agent 和人共用同一个内核、同一份撤销，换素材只要两个编号，报错和回执都带数字 · **改了**：`replace` 只留来源和起点，轨道可以不写，回执和读时间轴同一个形状，改画幅进同一份撤销；**确认了**：不照搬它没有参数的撤销
+2. [OpenTimelineIO 编辑算法](https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/algo/editAlgorithm.h#L19-L216) · 影视行业交换标准，每种操作的边界都写明 · **确认了**操作的语义；**改了**：插入只落在两段之间，不切开镜头（§1.3）
+3. [LTX Desktop 的片段取哪一版](https://github.com/Lightricks/LTX-Desktop/blob/3755938babe6c98ec6a5d175690f18d691acbe26/frontend/views/editor/editor-selectors.ts#L461-L475) · 片段没写版本就跟当前版本，写了就钉住 · **改了**：片段记得住是哪一版，切主版本时间轴跟着换（§5.3）
+4. [opentv 的缺来源清单](https://github.com/nexu-io/opentv/blob/fd9b91ec1a261cdcba3cc747ee9d012fbe604864/shared/stitch-sources.ts#L18-L42) · 有来源不能用就整批停下，逐个点名 · **改了**：`place` 一次报全
+5. [OpenAI Agents SDK 的编辑工具](https://github.com/openai/openai-agents-python/blob/d518626445100047f77616743c2a4943ec6ab3d7/src/agents/editor.py#L10-L33) · 一个工具，靠操作类型区分 · **确认了**全进 `edit_timeline`
+6. [Anthropic：写给 Agent 的工具](https://www.anthropic.com/engineering/writing-tools-for-agents) · 合并常连着做的几步，错误要说清怎么改 · **确认了**一批提交和失败回话的四段写法
+
+出口：[Palmier Pro 轨道没写全时的报错](https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolExecutor+Clips.swift#L305-L307) · 拒绝时同时给两条能照做的路 · 改变了我们 `replace` 太短、声音位置被占、撤销被拒这三处的回话
+
+### ★1 到 ★9
 
 **★1 用户怎么用**：当我手上有生成好的镜头和自己的素材，我想一句话让它变成能播的片子，再一句一句改，以便不用自己拖时间轴。
 - 真实任务：①六个镜头按分镜排成 30 秒并配旁白；②第三镜换成另一版，不满意退回；③同一条片子再出一条竖版。
@@ -470,7 +580,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 - 量具：`evals/agent-editing/`。基线是当前主线的跑分，由评测线给，这张卡没有跑（**未验证**）。
 - 不做：变速、特效、关键帧、节拍检测、音画拆开联动、静音单条轨。没有题目需要，加了只会让模型更难选。
 
-**★1b 连带界面**：回执（§3.2 逐条）；任务中心和价格卡沿用；对话历史里老工具名照样显示；撤销按钮沿用。每种新操作的中英文案是合同的一部分，加进 `timelineEditor.agentPlan`。
+**★1b 连带界面**：回执（§3.2 逐条）；任务中心和价格卡沿用；对话历史里老工具名照样显示；撤销按钮沿用。按说话加字幕用现有的字幕样式和字幕轨，不加新面板。每种新操作的中英文案是合同的一部分，加进 `timelineEditor.agentPlan`。
 
 **★1c 老用户**：老工程照常打开，什么都不用做。老对话里调过的 `read_transcript` 等照样显示。自己存过技能的人，技能里若写了退役的工具名，模型会收到「已并进 `look_at_media`」。接着外部 Agent 用的人，`arrange_storyboard_to_timeline` 被删，回话直接说改用 `nomi_timeline_edit` 的 `place`。退回上一版：新加的「钉住哪一版」字段会丢，画面不变；多时间轴的存档按 §5.4 分两版发。
 
@@ -481,22 +591,27 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | 有哪些操作、什么参数 | `timelineRead.ts` 的操作表（概念 `timeline.operation-schema`） | 内核类型、模型 schema、外部 schema 都从它推导，手写不出第二份 |
 | 能不能改、改成什么样 | 内核 | 人和 Agent 只能经过它提交 |
 | 把改动落下去、发回执、撤销 | `timelineWrite.ts` | 应用内和外部共用 |
+| 撤销退到哪 | 这一轮的凭据 `changeId`（§3.4） | 按钮、⌘Z、`undo` 退的是同一步 |
+| 改的是哪一条时间轴 | 计划上的 `timelineId`，回执照抄实际改的那条 | 默认值由宿主定，模型不猜 |
+| 看片结果怎么写 | 一个类型（§2.4） | 看成片、看素材都返回它，不存进片段 |
+| 一句话从第几秒到第几秒 | 听写缓存 | 字幕时间只从它换算，模型不写 |
 | 成片画幅 | 时间轴上的画幅 | `export_video` 的同名参数删掉 |
 | 剪法 | `workbench-generation` 技能一处 | 另两份只写节奏要求（§9） |
 | 这批生成跑到哪了 | 主进程的生成账本 | 叫醒只看它的终态，不靠「东西出现了没有」去猜 |
 
-**★3 源头无错与单源演进**：模型不写帧数算位置，就不会算错；没有「覆盖」这个操作，就不会盖掉花钱生成的画面；不给轨道名字，以后加轨不用改模型的写法；一批全成或全不成，不会停在半截。旧决定：2026-06-13「排序不交给 LLM」的理由是怕漏和乱，今天改成模型写顺序、回执报漏放和重复，理由还在、手段换了，所以删掉单独的排片操作而不是两个都留。
+**★3 源头无错与单源演进**：模型不写帧数算位置，就不会算错；没有「覆盖」这个操作，就不会盖掉花钱生成的画面；不给轨道名字，以后加轨不用改模型的写法；一批全成或全不成，不会停在半截；字幕时间从听写换算，模型没有地方写错；一轮一个凭据，撤不出半截。旧决定：2026-06-13「排序不交给 LLM」的理由是怕漏和乱，今天改成模型写顺序、回执报漏放和重复，理由还在、手段换了，所以删掉单独的排片操作而不是两个都留。
 
 **★4 全状态**：
 
 | 状态 | 创作者看到 |
 |---|---|
 | 空时间轴 | 放上去就是第一段，画幅按它定，回执说明 |
-| 进行中 | 改动是一瞬间的，没有加载态；看素材、看成片沿用现有「正在看…」一行 |
+| 进行中 | 改动是一瞬间的，没有加载态；看素材、看成片沿用现有「正在看…」一行；加字幕时要现听写，这一行写「正在听写…」，能停 |
 | 成功 | 高亮、回执、撤销 |
 | 失败 | 时间轴没动，对话里一句说清为什么 |
 | 部分成功 | 不存在，一批要么全成要么全不动。生成那几镜可以部分成功：成的放上去，没成的点名 |
 | 取消中 | 停在两批之间；已经落下的那一批仍可撤 |
+| 撤不了 | 你后来改过，没退；要退按 ⌘Z |
 | 过期 | 时间轴被你改过，它重新读一遍再改，不覆盖你的 |
 | 能力不可用 | 模型不识图：照剪，明说没看过画面。预览页没开：不需要开，时间轴在主工程里 |
 
@@ -505,6 +620,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | | 点停止 | 关窗 | 断网 | 重启 | 连点 |
 |---|---|---|---|---|---|
 | 改时间轴 | 整批没动，或整批已成 | 同左 | 不影响，本地 | 已成的在存档里 | 同一次调用重放只生效一次（现有的计划编号） |
+| 加字幕时现听写 | 停下，时间轴没动 | 同左 | 不影响，本机听写 | 时间轴没动；听完的在缓存里，再说一次很快 | 同一条素材只听一次（现有的缓存） |
 | 价格卡等点头 | 当没点，零花费 | 同左 | 同左 | 卡作废，零花费 | 现有卡只认一次 |
 | 生成中 | 照现有取消规则，已发出的可能已扣 | 主进程接着跑 | 照现有恢复规则 | 账本接着跟；对话里留「还没放上去」 | 不重复发 |
 | 生成完接着干 | 停在当前批 | 不叫醒，留一条待办 | 对话模型连不上就留待办 | 同左 | 同一批只叫一次 |
@@ -518,6 +634,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | 一次放 48 段加 80 个其他操作 | 128 个操作，时间轴 200 段 | 不掉一帧（33 ms） | 新场景 `timeline-agent-batch-128`，要新加；相近的现有基线 `timeline-trim-history` p95 24.2 ms |
 | 模型参数过边界 | 50 条 | 20 ms | 现有 `agent-tool-input-boundary-50`，7.4 ms |
 | 高亮色带 | 48 条同时亮 | 滚动时间轴仍 33 ms 以内 | 现有 `timeline-scrub`，p95 25.1 ms，要加有色带的情况 |
+| 按说话加 120 句字幕（听写已在缓存） | 120 条 `text add` 一批 | 不掉一帧（33 ms） | 并进 `timeline-agent-batch-128` |
 | 看 12 条素材 | 12 条各 1 分钟 | 不设死，要能取消 | 新场景，由看素材那个 PR 定 |
 
 内核每做一个操作就把整条时间轴清洗和校验一遍，128 个操作就是 128 遍。预计够快，**未验证**，实现第一步先量。
@@ -526,7 +643,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 
 **拍板图**：不新增页面。三张小图协调自批：带「顺带挪了什么」的回执、改画幅后的高亮、切版本带着时间轴换的提示。
 
-**★9 验收与回滚**：由另一条线验收，先跑免费演练，再用真模型跑 §7 的题。冻结清单：14 题里除 T11 全过；N01、N02、T24、T25 四道反例全过；T26 手改还在。反例：把放素材改成「空做返回成功」，T01 必须红；把内核改成一律拒绝，T02 必须红（§10）。回滚：每一步一个 PR，退回那个 PR 就行；多时间轴的存档升级单独走，先发读得懂的版本。
+**★9 验收与回滚**：由另一条线验收，先跑免费演练，再用真模型跑 §7 的题。冻结清单：14 题里除 T11 全过；N01、N02、T24、T25 四道反例全过；T26 手改还在；一轮改三次撤一次全退；口播加字幕每句起点和人声差不超过 0.2 秒（暂定，用真片核过再定死）。反例：把放素材改成「空做返回成功」，T01 必须红；把内核改成一律拒绝，T02 必须红（§10）。回滚：每一步一个 PR，退回那个 PR 就行；多时间轴的存档升级单独走，先发读得懂的版本。
 
 ## 9. 三份技能怎么改
 
@@ -543,7 +660,8 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 > 2. 定下顺序、每镜用哪一段、总时长，用两三句话告诉用户，不用等他回答。
 > 3. `read_timeline` 之后用一次 `edit_timeline` 提交整批：`place` 按分镜号顺序放，要截取就写起止帧；裁短要接上就写 `ripple`。
 > 4. 看回执里的漏放和重复，再用 `preview_timeline` 看一遍，只修黑屏、缺口、出画这类硬伤。
-> 5. 手上的素材够用就不要提议生成。不够时说清第几秒缺多长，用 `draft_shots` 起草缺的几镜，由价格卡征得同意。
+> 5. 要字幕就最后加：画面定了再用 `text` 的 `from-speech`，拿回执里听到的字和剧本对，只改听错的几句。
+> 6. 手上的素材够用就不要提议生成。不够时说清第几秒缺多长，用 `draft_shots` 起草缺的几镜，由价格卡征得同意。
 
 47 行的工具名单和 frontmatter 的 `tools` 补上 `look_at_media`、`preview_timeline`、`generate`。
 
@@ -572,16 +690,18 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 | 操作 | 「什么都不做」时红的 | 「全部拒绝」时红的 | 「乱放行」时红的 |
 |---|---|---|---|
 | `place` | T01：480–570 没有备选 | T19：合法的六镜整批被拒 | 新增：一条来源不存在时，其余的也不许落下 |
-| `replace` | T05：240–360 还是近景 | 同一题，合法替换被拒 | 新增：90 帧换 120 帧的格子必须拒，且时间轴没变 |
+| `replace` | T05：240–360 还是近景 | 同一题，合法替换被拒 | 新增：90 帧换 120 帧的格子必须拒，且时间轴没变；来源和起点都没写必须拒 |
 | `aspect` | T10：画幅还是 16:9 | 同一题 | 新增：改完撤销，画幅和取景都要回去；手调过的取景不许变 |
 | `move` | T03：顺序没变 | 同一题 | 新增：两个位置都写必须拒 |
 | `trim` 加合拢 | T27：总长没到 15 秒 | T02：合法裁剪被拒 | 新增：停在边界时回执必须写明实际帧数 |
 | `text` | T08 | T08 | 新增：空 `edit` 必须拒 |
+| `text` 按说话加 | 新增题「口播加字幕」：一条字幕都没有 | 同一题，听写过的旁白被拒 | 新增：没听写过又没有本机引擎时，不许自己发起云端听写；连跑两次字幕不许变成两份 |
 | `remove`、`split`、`transition`、`clip-audio`、`clip-framing` | T04、口播整片题、T07、T09、T21 | 同题 | 现有内核测试 |
 | `validateOnly` | 新增：试跑返回的起止帧和真做完一致 | 同左 | 新增：试跑后时间轴版本不许变 |
 | `look_at_media` | T13b：看不到画面就挑不对 | T17 | 新增：抽样稀疏时必须写明 |
-| `preview_timeline` | T23：坏镜没被发现 | T11 | 新增：检查没跑成时不许报「没有黑屏」 |
-| `undo` | T26：Agent 的改动还在 | T26 | T26：创作者的手改被撤掉 |
+| `preview_timeline` | T23：坏镜没被发现 | T11；干净的片子也报坏，要红 | 新增：检查没跑成时必须写 `unchecked`，不许写 `usable` |
+| `undo` | 新增题「一轮改三次，撤一次」：还留着前两次 | T26：合法的撤销被拒 | 新增题「改完又手改再撤」：创作者的手改被盖掉 |
+| `timelineId` | 新增：回执里没写改的是哪条 | 不写参数时必须能改当前打开的那条 | 新增：填了不存在的编号必须拒，不许改到 `main` 上 |
 | 回执 | 新增：回执里每一段的起止帧必须等于重新读到的 | 无 | 新增：`pushed` 漏报一段就红 |
 | 操作表 | 新增：少一种操作的失败回话或回执句，编译不过 | 无 | 技能检查，见 §9 |
 
@@ -593,23 +713,26 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 
 | 取舍 | 选项 | 推荐 | 代价 |
 |---|---|---|---|
-| 工具切多细 | A 全进 `edit_timeline`；B 每个动作一个工具；C 画面、字幕声音两个工具 | **A**，按 §2.8 的判据以后再拆 | 一种操作连错会连累整个工具，所以报错要一次说全；拆成 C 要多 182 token |
+| 工具切多细 | A 全进 `edit_timeline`；B 每个动作一个工具；C 画面、字幕声音两个工具 | **A**，按 §2.8 的判据以后再拆 | 一种操作连错会连累整个工具，所以报错要一次说全；拆成 C 要多 182 token。A 放得下的前提是 `text` 四种修改并成一种，要改操作表本身，内核和外部面跟着变 |
 | 位置怎么说 | A 帧数；B 放在哪段之前，不写就接最后；C 覆盖 | **B**，帧数只留给「旁白放在第 13 秒」这种 | 内核要拆开「算第几位」和「插到第几位」 |
-| 先多成片还是先多轨 | A 先多条时间轴；B 先第二条声音轨 | **A**，存档格式一次设计好两样 | 配乐加旁白晚一步，这段时间技能要老实说「两个只能先要一个」 |
+| 先多成片还是先多轨 | A 先多条时间轴（剪辑节点打头，不动存档）；B 先第二条声音轨 | **A**，存档格式一次设计好两样 | 配乐加旁白晚一步，这段时间技能要老实说「两个只能先要一个」 |
 
 ### 11.2 请协调定
 
-1. §6 那张表的 10 条，尤其：画幅进撤销（第 1 条）、重新生成后不再拉长片段（第 4 条，看得见的变化）、片段记住版本（第 5 条，动存档）。
+1. §6 那张表的 12 条，尤其：操作表本身要改（第 1 条）、画幅进撤销（第 2 条）、重新生成后不再拉长片段（第 5 条，看得见的变化）、片段记住版本（第 6 条，动存档）、同一轮并成一步撤销由谁先动撤销记录（第 12 条）。
 2. 切主版本带着时间轴换：推荐带。
 3. 删 `arrange_storyboard_to_timeline`、退役两个转写工具、去掉导出的画幅参数：谁的 PR 做。推荐和 `place`、看素材两个 PR 各自同批，不单开。
 4. 评分器三处要改（试跑不算动手、没点确认也能过、露白边要扣分）：推荐评测线改，在 `place` 之前合。
 5. T11 导出被拒：推荐继续由正在修导出取消的那条线顺带修，修好前 T11 记「推不通」。
 6. 云端转写花钱：推荐 Agent 不自己发起，由创作者在素材上点。
-7. 音量能不能加大：现在只能减。实测人声常要加十几分贝才够，推荐内核允许正增益、导出限幅，跟第二条声音轨一起做。
+7. 看片结果那个类型由谁建：推荐看成片那条线建（它先落地），看素材照用。字段见 §2.4，那条线的设计卡还没交，没法核对。
+8. 一轮的编号要从 `laneHostDrive.mts` 传到时间轴这边，去掉「先问」那条线的任务书写着不碰这个文件：要给它放开这一处，或由正在改它的线顺手传。
+9. 音量能不能加大：现在只能减。实测人声常要加十几分贝才够，推荐内核允许正增益、导出限幅，跟第二条声音轨一起做。
 
 ### 11.3 没有验证的
 
 - 没有跑真模型，写对率没有数。token 是量的，别的数字没有。
 - §5.2 里「提问会把叫醒当成回答」是读代码看出来的，没有真的复现。
 - 性能预计够快，没量。
+- 字幕一句太长（听写最长 12 秒一句）要不要断开，没看过真效果。先不断，第一步做完看真片再定。
 - 同行实测那一行来自另一条线的动手记录，这里只转述。
