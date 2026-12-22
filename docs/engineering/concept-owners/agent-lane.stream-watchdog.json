@@ -1,5 +1,5 @@
 {
-  "name": "Agent 模型流看门狗的三个预算与相位（连不上 / 在想 / 出字中途停）",
+  "name": "Agent 模型流看门狗的两个预算、相位与超时重发上限（还没开口 / 出字中途停）",
   "subject": "agent-lane.stream-watchdog",
   "lifecycle": "execution",
   "authority_kind": "decision",
@@ -18,6 +18,10 @@
     {
       "path": "electron/agentLane/laneStreamObserver.mts",
       "symbol": "observeNativeStream"
+    },
+    {
+      "path": "electron/agentLane/laneProviderGuard.mts",
+      "symbol": "guardProviderStreams"
     }
   ],
   "forbidden_derivations": [],
@@ -26,5 +30,5 @@
     "electron/agentLane/laneSingleShot.mts"
   ],
   "since": "2026-10-06",
-  "notes": "合同 docs/fixes/2026-10-06-agent-feedback-batch.root-cause.json（NF-1001-0004）：响应头（pi 的 start）之前 = first-response，响应头之后第一段正文之前 = first-token（思考预算 300s，对齐 pi 传输层空闲默认值），正文开始之后 = idle。lane 主路与单次调用读同一份。"
+  "notes": "合同 docs/fixes/2026-10-06-agent-feedback-batch.root-cause.json（NF-1001-0004）与 2026-12-23-lane-first-response-deadline.root-cause.json：第一段正文之前只有一份 first-token 预算（300s，响应头到达不重新起表），正文开始之后 = idle；等第一段正文超时一轮最多自动再发 1 次。lane 主路与单次调用读同一份。"
 }

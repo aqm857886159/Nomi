@@ -1,0 +1,26 @@
+{
+  "name": "HTTP 代理建隧道最多等多久",
+  "subject": "network.proxy-tunnel-timeout",
+  "lifecycle": "execution",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/systemProxy.ts",
+    "symbol": "createHttpProxyAgent"
+  },
+  "write_api": [
+    {
+      "path": "electron/systemProxy.ts",
+      "symbol": "createHttpProxyAgent"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/systemProxy.test.ts",
+  "allowed_consumers": [
+    "electron/providerNetwork.ts"
+  ],
+  "since": "2026-12-23",
+  "notes": "应用级代理与单个服务商自填代理都经这一处造 ProxyAgent；超时只作用于 CONNECT。SOCKS 路由 socksDispatcher.ts 自带 10 秒。"
+}

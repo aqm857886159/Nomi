@@ -17,6 +17,8 @@
     "tests/agent-runtime/lane-resilience.test.mts：一直不回应恰好发出 2 次请求"
   ],
   "completionCommits": [],
+  "classCheck": { "kind": "matrix", "file": "tests/agent-runtime/observer.test.mts" },
+  "notes": "协调开 PR 后挂真实编号（fixedInPr）并把 status 改为 fixed。",
   "context": {"kind": "not-context-related"},
   "rootCauseContract": "docs/fixes/2026-12-23-lane-first-response-deadline.root-cause.json"
 }

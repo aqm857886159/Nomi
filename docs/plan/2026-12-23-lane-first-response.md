@@ -9,7 +9,8 @@
 1. https://code.claude.com/docs/en/errors （2026-12-23 打开）· 响应头一直不来时中止并在重试额度内再发；默认请求超时 10 分钟；重试时状态行写原因和倒计时；流卡住类最多再请求一次。同一件事它做得最完整：把「没回响应头」单列、给出次数上限和结束时的话。**确认了**「超时只自动再发有限次数、然后把重试交给人」，本次定为 1 次。
 2. https://github.com/openai/openai-node （2026-12-23 打开）· 默认超时 10 分钟，超时默认重试 2 次。**改了**：90 秒远低于同类默认值，删掉这一档。
 3. `node_modules/@earendil-works/pi-coding-agent/dist/core/http-dispatcher.js:3` · `DEFAULT_HTTP_IDLE_TIMEOUT_MS = 300_000`，响应头和正文同一个数。**确认了** 300 秒一份预算。
-4. 上游核对（核心依赖区）：已装 pi-ai 1.10.0、undici 6.19.8；pi 在拿到响应头时发 `start`，没有「连上了」事件，原生 API 删不掉看门狗；本次只删自写分支，不加包装层。
+4. https://github.com/openai/openai-node/blob/master/src/client.ts#L2868 · 开源代码里 `DEFAULT_TIMEOUT = 600000`（10 分钟）。**确认了** 同类默认值远大于 90 秒。
+5. 上游核对（核心依赖区）：已装 pi-ai 1.10.0、undici 6.19.8；pi 在拿到响应头时发 `start`，没有「连上了」事件，原生 API 删不掉看门狗；本次只删自写分支，不加包装层。
 
 我们哪里绕开了唯一主人：超时绕开的是在 pi 之上多加的 90 秒档和宿主自己的重发；红条的反馈码绕开了投影事实（拿报文重新归类成网络错误）。
 
