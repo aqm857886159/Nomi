@@ -8,7 +8,7 @@ import { scopeFactsOf } from '../runner/generationScopeFacts'
 import { selectCanvasNodeById } from '../store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { batchPlacement } from './batchPlacement'
-import { canRetryNode, runGroupGenerate } from './groupGenerate'
+import { canBatchRetryNode, runGroupGenerate } from './groupGenerate'
 
 type Retry = { count: number; explicit: boolean; run: () => void }
 
@@ -42,7 +42,7 @@ export function GroupBatchCounts({ ids, origin }: {
   const done = rows.filter(row => row.reason === 'done')
   const failed = rows.filter(row => row.reason === 'failed')
   const failedIds = new Set(failed.map(row => row.id))
-  const eligible = nodes.filter(node => failedIds.has(node.id) && canRetryNode(node))
+  const eligible = nodes.filter(node => failedIds.has(node.id) && canBatchRetryNode(node))
   const retry = eligible.length ? {
     count: eligible.length,
     explicit: eligible.length === failed.length && done.some(row => row.state === 'checked'),

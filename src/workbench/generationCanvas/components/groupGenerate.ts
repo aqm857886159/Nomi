@@ -20,7 +20,7 @@ import i18n from '../../../i18n'
 import { nodeNamesInOrder } from '../../generation/list/nodeFallbackName'
 import { canvasScopeUnselectableReasons, hasSelectableCanvasScope, planCanvasGenerationScope } from '../runner/generationScopeFacts'
 import type { BatchPlacement } from './batchPlacement'
-import { offersPaidRerun } from '../../../../electron/shared/generationFailureCopy'
+import { joinsBatchRetry, offersPaidRerun } from '../../../../electron/shared/generationFailureCopy'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { confirmAndRunPlan } from './batchPlanPreview'
 import { reportCanvasFeedback } from './canvasFeedback'
@@ -104,13 +104,18 @@ export function canRetryNode(node: GenerationCanvasNode | undefined): boolean {
   return node?.status === 'error' && offersPaidRerun(generationFailureActions(node.error ?? '', node.runs?.[0]))
 }
 
+/** 整组重试带不带这一个（卡上的重试仍看 canRetryNode）。 */
+export function canBatchRetryNode(node: GenerationCanvasNode | undefined): boolean {
+  return node?.status === 'error' && joinsBatchRetry(generationFailureActions(node.error ?? '', node.runs?.[0]))
+}
+
 /** 确认卡还开着（或刚确认、还在开出价）的批：同一批再点一次不再开第二张卡（两张卡各确认一次 = 同一批花两份钱）。 */
 const openBatches = new Set<string>()
 
 /** 派发这批节点；一个都没得勾 = 'empty'（调用方说一句话），否则弹确认（逐项勾选）并返回 'started'。 */
 export function runGroupGenerate(nodeIds: readonly string[], placement: BatchPlacement, intent: 'group' | 'retry-failed' = 'group'): 'empty' | 'started' {
   const live = useGenerationCanvasStore.getState()
-  const ids = intent === 'group' ? nodeIds : nodeIds.filter(id => canRetryNode(selectCanvasNodeById(live, id)))
+  const ids = intent === 'group' ? nodeIds : nodeIds.filter(id => canBatchRetryNode(selectCanvasNodeById(live, id)))
   if (!hasGroupGenerateCandidates(ids)) return 'empty'
   // 点「生成」即动作起点：签发此刻打开的项目，失败说明挂在它名下（不在失败时再去读「当前项目」）。
   const project = withProjectAction((issued) => issued)

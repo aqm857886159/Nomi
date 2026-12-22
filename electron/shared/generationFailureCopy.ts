@@ -287,6 +287,14 @@ export function offersPaidRerun(actions: FailureButtons): boolean {
 }
 
 /**
+ * 整组「重试失败的 N 个」和任务中心「全部重试」带不带上：能一键重跑的，加上要先改节点自己参考的那几类。后者卡上不出重试
+ * （改参考不清失败状态，改完由整组带上）；没改就带上也只会在本机再被拦一次，一个请求都不发出去。
+ */
+export function joinsBatchRetry(actions: FailureButtons): boolean {
+  return offersPaidRerun(actions) || actions.primary === 'edit-references' || actions.secondary === 'edit-references'
+}
+
+/**
  * 一个失败面实际出哪两颗按钮：表给主次，面只报自己接得上哪些动作。主动作接不上就让次动作顶上，
  * 都接不上才用这个面自己的兜底；次动作接不上就不出（不出一颗点了没反应的按钮）。节点卡、分镜、任务中心、Agent 条都走这一处。
  */

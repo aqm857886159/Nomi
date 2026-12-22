@@ -42,7 +42,7 @@ const RETRY_ANYWAY = L('action.retry.alt')
 const CHECK_MODEL = L('action.modelAccess.main')
 /** 每种失败该读回的：原因、主次动作名（动作表的值）、按钮上的字。结果不明不走主次表，读回「再发一次 / 查看任务」。 */
 const EXPECT = Object.freeze({
-  guard: { reason: L('error.submissionNotSent.reason'), primary: 'switch-model', secondary: 'retry', buttons: [SWITCH, RETRY_ANYWAY] },
+  guard: { reason: L('error.requestHeaderInvalid.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [CHECK_MODEL, RETRY] },
   rejected: { reason: L('error.requestRejected.reason'), primary: 'switch-model', secondary: 'retry', buttons: [SWITCH, RETRY_ANYWAY] },
   ratelimit: { reason: L('error.quota.reason'), primary: 'retry', secondary: 'switch-model', buttons: [RETRY, SWITCH] },
   'insufficient-balance': { reason: L('error.balance.reason'), primary: 'open-model-access', secondary: 'retry', buttons: [CHECK_MODEL, RETRY_ANYWAY] },
@@ -86,6 +86,7 @@ const surfaceFacts = (rowSelector, reasonText) => `(() => {
     actionsBox: box(actions),
   }
 })()`
+const DIALOG_OPEN = '[...document.querySelectorAll(\'[role="dialog"]\')].some((e) => e.querySelector(\'[data-model-access-entry], [data-model-settings-page]\') && e.getBoundingClientRect().height > 0)'
 const TASK_FACTS = `[...document.querySelectorAll('[data-task-id]')].filter((r) => r.getAttribute('data-task-group') === 'done' || r.querySelector('[data-task-lead], [data-task-action]')).map((r) => ({
   id: r.getAttribute('data-task-id'),
   text: r.innerText,
@@ -167,7 +168,10 @@ function assertTaskRows(rows, mode) {
     assert.equal(attempt.reasonHasCount, false, `${label}：原因行里不含次数文字 ${JSON.stringify(attempt)}`)
     assert.equal(attempt.inReasonLine, false, `${label}：次数不在原因行 ${JSON.stringify(attempt)}`)
     if (attempt.text) assert.ok(attempt.sameLineAsRetry || !row.actions.length, `${label}：次数跟在「仍要重试」同一行 ${JSON.stringify(attempt)}`)
-    if (mode === 'guard' || mode === 'rejected') {
+    if (mode === 'guard') {
+      assert.deepEqual(row.lead, { action: 'open-model-access', label: CHECK_MODEL }, `${label}：主「检查模型」`)
+      assert.deepEqual(row.actions, [{ kind: 'retry_generation', label: RETRY }], `${label}：次「重试」（在节点外面修好原样再发）`)
+    } else if (mode === 'rejected') {
       assert.deepEqual(row.lead, { action: 'switch-model', label: SWITCH }, `${label}：主「换个模型」`)
       assert.deepEqual(row.actions, [{ kind: 'retry_generation', label: RETRY_ANYWAY }], `${label}：次「仍要重试」仍是 retry_generation`)
       assert.ok(!row.buttons.includes(RETRY), `${label}：没有「重试」`)
@@ -222,11 +226,11 @@ for (const mode of modes) {
     assertSurface(record.surfaces.shot, mode, `${mode} · 镜头行`)
 
     if (mode === 'guard') {
-      // 「换个模型」= 这一行底栏的模型菜单当场打开，不弹付费确认。
+      // 「检查模型」= 打开设置里的模型接入，不弹付费确认。
       ui('click', `css:${SHOT_ROW} [data-storyboard-failure-primary] > button`)
-      await expect.poll(() => read('[...document.querySelectorAll(\'[role="listbox"]\')].some((e) => e.getBoundingClientRect().height > 0)'), { message: '镜头行「换个模型」打开模型菜单', timeout: stationTimeout({ operations: 1 }) }).toBe(true)
-      assert.equal(read('!!document.querySelector(\'[data-spend-confirm-action]\')'), false, '「换个模型」不弹付费确认')
-      ui('shot', shotName(mode, 'shot-switch-model'))
+      await expect.poll(() => read(DIALOG_OPEN), { message: '镜头行「检查模型」打开模型接入', timeout: stationTimeout({ operations: 1 }) }).toBe(true)
+      assert.equal(read('!!document.querySelector(\'[data-spend-confirm-action]\')'), false, '「检查模型」不弹付费确认')
+      ui('shot', shotName(mode, 'shot-model-access'))
       ui('press', 'Escape')
     }
 
@@ -309,19 +313,17 @@ for (const mode of modes) {
     }
 
     if (mode === 'guard') {
-      // 任务中心「换个模型」：跳到这一镜的节点、模型菜单当场打开。
-      ui('click', 'css:[data-task-id*="video"] [data-task-lead="switch-model"]')
-      await expect.poll(() => read('[...document.querySelectorAll(\'[role="listbox"]\')].some((e) => e.getBoundingClientRect().height > 0)'), { message: '任务中心「换个模型」跳到节点并打开模型菜单', timeout: stationTimeout({ operations: 2 }) }).toBe(true)
-      record.taskSwitch = read('({ hash: location.hash.split("?")[0], listbox: [...document.querySelectorAll(\'[role="listbox"]\')].filter((e) => e.getBoundingClientRect().height > 0).length })')
-      ui('shot', shotName(mode, 'task-switch-model'))
-      // 节点卡（参照，只改了标题）：失败条读 T1，主「换个模型」、次「仍要重试」照旧。
-      const listboxOpen = () => read('[...document.querySelectorAll(\'[role="listbox"]\')].some((e) => e.getBoundingClientRect().height > 0)')
-      for (let i = 0; i < 3 && listboxOpen(); i += 1) ui('press', 'Escape')
-      assert.equal(listboxOpen(), false, '收起模型菜单再看节点卡')
+      // 任务中心「检查模型」：打开模型接入；收起后到画布看节点卡。
+      ui('click', 'css:[data-task-id*="video"] [data-task-lead="open-model-access"]')
+      await expect.poll(() => read(DIALOG_OPEN), { message: '任务中心「检查模型」打开模型接入', timeout: stationTimeout({ operations: 2 }) }).toBe(true)
+      ui('shot', shotName(mode, 'task-model-access'))
+      ui('press', 'Escape')
+      ui('goto', 'canvas')
+      // 节点卡（参照）：失败条读请求头那一句，主「检查模型」。
       record.nodeCard = read(`(() => { const card = document.querySelector('[data-model-access-entry][role="alert"]'); const footer = card && card.querySelector('[data-board="retired.fail-footer-overflow"]'); const node = card && (card.closest('.react-flow__node') ?? card); const r = node && node.getBoundingClientRect(); return card ? { box: { left: r.left, right: r.right, top: r.top - 40, bottom: r.bottom }, aria: card.getAttribute('aria-label') || '', text: card.innerText, buttons: footer ? [...footer.querySelectorAll('button')].map((b) => (b.innerText || b.getAttribute('aria-label') || '').trim()).filter(Boolean) : [] } : null })()`)
       ui('shot', shotName(mode, 'node-card'))
       assert.ok(record.nodeCard && record.nodeCard.aria.includes(EXPECT.guard.reason), `节点卡标题读 T1：${JSON.stringify(record.nodeCard)}`)
-      assert.equal(record.nodeCard.buttons[0], SWITCH, '节点卡主钮照旧是「换个模型」（次钮按卡宽收进「⋯」，节点卡原样）')
+      assert.equal(record.nodeCard.buttons[0], CHECK_MODEL, '节点卡主钮是「检查模型」（次钮按卡宽收进「⋯」）')
     }
   } finally {
     ui('down')

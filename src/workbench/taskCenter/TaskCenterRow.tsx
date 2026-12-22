@@ -287,7 +287,7 @@ export function TaskRow({
                     retryBeside()
                   }}
                 >
-                  {narrateErrorActionLabel('retry', 'secondary')}
+                  {narrateErrorActionLabel('retry', 'secondary', leadAction?.leadContext ? { context: leadAction.leadContext } : undefined)}
                 </WorkbenchButton>
               ) : null}
               {attemptsOnActionLine ? (

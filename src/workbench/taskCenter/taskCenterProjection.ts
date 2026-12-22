@@ -77,7 +77,7 @@ export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
      */
     | { kind: 'retry_generation'; nodeId: string; lead?: TaskCenterFailureLead; leadContext?: string }
     /** 再按一次结果不会变的失败：只给修它的动作（`lead`），不给重跑。 */
-    | { kind: 'fix_failure'; nodeId: string; lead: TaskCenterFailureLead; leadContext?: string }
+    | { kind: 'fix_failure'; nodeId: string; lead: TaskCenterFailureLead; leadContext?: string; batchRetry?: true }
     /** 出高清没成：再出一次高清（只带样片号和清晰度），不是照节点设置重新生成一条样片；「全部重试」里也按它走。 */
     | { kind: 'retry_sample_final'; nodeId: string; sampleFinal: SampleFinalRequest }
     /** 已完成且未过期的样片：行内直接给「出高清」按钮（与 NodeSampleRow 同源走 confirmAndRunNode）。 */

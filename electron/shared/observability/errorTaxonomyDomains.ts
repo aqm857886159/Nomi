@@ -10,8 +10,11 @@ export type GenerationErrorActions = Readonly<{ primary: GenerationErrorAction; 
 const RETRY_FIRST: GenerationErrorActions = { primary: 'retry', secondary: 'switch-model' }
 const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondary: 'retry' }
 const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry' }
-// 发出之前就拦下的原因：不改任何东西再按一次还是同一个错，所以不给「重试」。
-const ACCESS_ONLY: GenerationErrorActions = { primary: 'open-model-access', secondary: null }
+// 发出之前就拦下的原因，按一条规矩给不给「重试」：同一份请求，人去别处修好（密钥、发布、脚本、接入）以后原样再发就能成的，
+// 次按钮留「重试」；得改这个节点自己的内容才能成的（参考超上限 / 发不出），不给。人已经修好了，按钮字是「重试」不是「仍要重试」。
+function fixElsewhere(primary: GenerationErrorAction, actionContext = 'fixElsewhere'): GenerationErrorActions {
+  return { primary, secondary: 'retry', actionContext }
+}
 
 
 /**
@@ -79,14 +82,14 @@ export const GENERATION = {
   'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null }, false),
   'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null }, false),
   'local-refusal': generation('user', 'localRefusal', { primary: 'view-task', secondary: null }, false),
-  'api-key-missing': generation('account', 'apiKeyMissing', { ...ACCESS_ONLY, actionContext: 'apiKey' }, false),
-  'model-not-published': generation('user', 'modelNotPublished', { ...ACCESS_ONLY, actionContext: 'publish' }, false),
+  'api-key-missing': generation('account', 'apiKeyMissing', fixElsewhere('open-model-access', 'apiKey'), false),
+  'model-not-published': generation('user', 'modelNotPublished', fixElsewhere('open-model-access', 'publish'), false),
   'reference-limit-exceeded': generation('user', 'referenceLimitExceeded', { primary: 'edit-references', secondary: null }, false),
   'reference-unsendable': generation('user', 'referenceUnsendable', { primary: 'switch-model', secondary: 'edit-references' }, false),
-  'custom-script-failed': generation('user', 'customScriptFailed', { primary: 'open-script', secondary: null }, false),
-  'model-disabled': generation('user', 'modelDisabled', ACCESS_ONLY, false),
-  'request-header-invalid': generation('account', 'requestHeaderInvalid', ACCESS_ONLY, false),
-  'connector-invalid': generation('user', 'connectorInvalid', ACCESS_ONLY, false),
+  'custom-script-failed': generation('user', 'customScriptFailed', fixElsewhere('open-script'), false),
+  'model-disabled': generation('user', 'modelDisabled', fixElsewhere('open-model-access'), false),
+  'request-header-invalid': generation('account', 'requestHeaderInvalid', fixElsewhere('open-model-access'), false),
+  'connector-invalid': generation('user', 'connectorInvalid', fixElsewhere('open-model-access'), false),
   unknown: generation('unknown', 'unknown', RETRY_FIRST, false),
 } as const
 

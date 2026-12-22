@@ -76,7 +76,9 @@ describe("真守卫 → 卡片说原因、给对的动作", () => {
   it.each(ROWS)("%s", async (_name, make, code, primary, words) => {
     const original = make();
     const report = await card(original);
-    expect({ kind: report.kind, primary: report.primary }).toEqual({ kind: code, primary });
+    // 重试的规矩：去别处修好原样再发就能成的给，得改节点自己参考的不给。
+    const secondary = code === "reference-limit-exceeded" ? null : code === "reference-unsendable" ? "edit-references" : "retry";
+    expect({ kind: report.kind, primary: report.primary, secondary: report.secondary }).toEqual({ kind: code, primary, secondary });
     for (const word of words) expect(`${report.reason} ${report.hint}`).toContain(word);
     // 这几个码只在发出之前抛，表里必须登记成 true（取回阶段改码靠它）。
     expect(NOMI_ERROR_ONLY_BEFORE_SUBMIT[code]).toBe(true);

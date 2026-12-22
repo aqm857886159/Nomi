@@ -382,6 +382,7 @@ function projectFailureView(
     }
   }
   const report = describeSurfaceFailure(input.raw, input.transient)
+  const labelContext = 'actionContext' in report && typeof report.actionContext === 'string' ? { context: report.actionContext } : undefined
   const problem = input.identity ?? report.identity
   const table = isGenerationIdentity(problem)
     ? pickFailureButtons(
@@ -397,7 +398,7 @@ function projectFailureView(
     ? (options.action || t('agentPanelV4.retry'))
     : primary === 'feedback'
       ? t('generationCommon.error.feedback')
-      : narrateErrorActionLabel(table.primary ?? 'switch-model', 'primary')
+      : narrateErrorActionLabel(table.primary ?? 'switch-model', 'primary', labelContext)
   const secondaryAction = table.secondary ? AGENT_TABLE_ACTION[table.secondary] : undefined
   return {
     summary: input.localizedReason || t('agentPanelV4.errorTurnFailed', { reason: report.reason }),
@@ -406,7 +407,7 @@ function projectFailureView(
     problem,
     primary,
     actionLabel,
-    ...(table.secondary && secondaryAction ? { secondary: { action: secondaryAction, label: narrateErrorActionLabel(table.secondary, 'secondary') } } : {}),
+    ...(table.secondary && secondaryAction ? { secondary: { action: secondaryAction, label: narrateErrorActionLabel(table.secondary, 'secondary', labelContext) } } : {}),
   }
 }
 

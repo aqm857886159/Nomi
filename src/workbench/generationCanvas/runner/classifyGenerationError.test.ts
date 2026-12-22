@@ -636,8 +636,8 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
       // 结果未知：不给重试（可能重复提交），只指路去核对。
       // 已生成、取回失败 / 已提交、这次没取回：只指路「重新取回」，不给第二个动作（重试 = 再生成一份）。
       // 本机处理失败：没有模型参与，只留重试。
-      // 发出之前就拦下的原因：不改任何东西再按还是同一个错，不给重试（主次动作见 presendReason.test.ts）。
-      if (kind === 'api-key-missing' || kind === 'model-not-published' || kind === 'reference-limit-exceeded' || kind === 'custom-script-failed' || kind === 'model-disabled' || kind === 'request-header-invalid' || kind === 'connector-invalid') { expect({ kind, secondary }).toEqual({ kind, secondary: null }); continue }
+      // 参考超上限 / 发不出：得改这个节点自己的参考才能过，不给重试。去别处能修好的几类走默认（次按钮是重试）。
+      if (kind === 'reference-limit-exceeded') { expect({ kind, secondary }).toEqual({ kind, secondary: null }); continue }
       if (kind === 'reference-unsendable') { expect({ kind, secondary }).toEqual({ kind, secondary: 'edit-references' }); continue }
       expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'local-refusal' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
     }

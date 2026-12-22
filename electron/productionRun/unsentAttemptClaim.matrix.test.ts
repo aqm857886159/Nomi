@@ -287,6 +287,23 @@ describe.each(ENTRIES)("入口：$label", (entry) => {
   });
 });
 
+// 没修就按重试：认领放行、真的又走一遍，又在本机被拦——还是那个原因，一个请求都没出去，没花钱。
+describe("没修好就直接重试", () => {
+  it.each(KINDS.filter((kind) => kind.expect === "released" && kind.local !== "write-then-refused"))("$label", async (kind) => {
+    const vendor = await loopbackVendor(kind.server);
+    const fx = setupCanvasShots({ transport: engineATransport(vendor.origin) });
+    phase.failing = true;
+    phase.local = kind.local;
+    const first = await surfaceOf(fx.submit("node-unfixed", "rr-1", "林薇，短发风衣", {}));
+    const again = await surfaceOf(fx.submit("node-unfixed", "rr-2", "林薇，短发风衣", {}));
+    phase.failing = false;
+    expect({ kind: again.kind, reason: again.reason }).toEqual({ kind: first.kind, reason: first.reason });
+    expect(vendor.received.length + cliRuns.count, "两次都没出本机").toBe(0);
+    const run = canvasRunOf(fx.repository, "rr-2") ?? canvasRunOf(fx.repository, "rr-1");
+    expect(reservationOf(fx.repository, run), "预留照样释放").toBe("released");
+  });
+});
+
 // ── 入口 3：Agent 付费卡（D2 第③步：交给画布 = 引擎 A，和节点 ↑ 同一个付费口）───────────────────────
 //
 // 卡上点「生成」不再自己开制作流程的付费门：这一镜交给画布，逐镜走上面那两格同一个口子。这里钉的是交接那一半：
