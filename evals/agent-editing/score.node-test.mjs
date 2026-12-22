@@ -9,7 +9,7 @@ import { probe } from './film.mjs'
 import { allowReuse, directDeepSeek, gate, kernel, models, seed, selectModels, storyboard, tasks, workMode } from './fixture.mjs'
 import { expectedBucket, loopback, rehearse } from './rehearsal.mjs'
 import { filmTasks, scoreFilm } from './film-score.mjs'
-import { firstTry, mediaSizes, regeneratedShotUrl, score } from './score.mjs'
+import { cutOff, firstTry, mediaSizes, regeneratedShotUrl, score } from './score.mjs'
 import { markdown, summarize } from './summary.mjs'
 
 const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
@@ -331,6 +331,12 @@ test('Summary: 33 of 36 passes, 32 fails, one stopped run fails, a short run giv
 test('A run that was cut off is neither right nor wrong, and no slot passes on unfinished runs', () => {
   const rows = gate.flatMap(id => [1, 2, 3].map(round => ({ id, round, provider: 'apimart', modelKey: 'm', mode, passed: true, right: true, refusals: 0, stopped: false })))
   const cut = row => ({ id: row.id, round: row.round, provider: row.provider, modelKey: row.modelKey, mode, bucket: 'unfinished', unfinished: 'single_cap_exceeded' })
+  const stopped = { id: 'T01', spent: 5 }
+  cutOff(stopped, 'single_cap_exceeded')
+  assert.deepEqual(stopped, { id: 'T01', spent: 5, bucket: 'unfinished', unfinished: 'single_cap_exceeded' })
+  const judged = { ...rows[0] }
+  cutOff(judged, 'Trim control failed')
+  assert.deepEqual(judged, rows[0])
   const [slot] = summarize(rows.map((row, i) => i ? row : cut(row)))
   assert.deepEqual([slot.runs, slot.right, slot.unfinished, slot.verdict], [35, 35, 1, 'incomplete'])
   assert.deepEqual(slot.tasks[0], { id: gate[0], runs: 2, unfinished: 1, passed: 2, right: 2 })
@@ -356,6 +362,8 @@ test('Cache hits are settled at the cache price, and the reservation never count
   const flat = { date: rates.date, [models[0].provider + '/' + models[0].modelKey]: { input: 1, output: 1 } }
   assert.equal(quote(flat, models[0], body()).actual({ prompt_tokens: 100, completion_tokens: 0, cached_tokens: 90 }), 100)
   assert.equal(price.upper, quote(flat, models[0], body()).upper)
+  const dear = { date: rates.date, [models[0].provider + '/' + models[0].modelKey]: { input: 1, output: 1, cacheRead: 2 } }
+  assert.throws(() => quote(dear, models[0], body()), /current/)
   const row = { id: gate[0], provider: 'apimart', modelKey: 'm', mode, passed: true, spent: 5, usage: [{ prompt: 100, completion: 1, cached: 97 }] }
   assert.match(markdown([row]), /输入命中缓存 97%\n\n未对账/)
   assert.match(markdown([{ ...row, badCacheCounts: 2, balanceDelta: 6 }]), /2 次命中数不可信[\s\S]*结算 5，账户余额差额 6/)

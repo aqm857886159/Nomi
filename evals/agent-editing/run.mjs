@@ -3,7 +3,7 @@ import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
 import { allowReuse, gate, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
-import { firstTry, score } from './score.mjs'
+import { cutOff, firstTry, score } from './score.mjs'
 import { markdown, summarize } from './summary.mjs'
 import { expectedBucket, rehearse } from './rehearsal.mjs'
 import { budget } from './budget.mjs'
@@ -90,7 +90,7 @@ try {
       } catch (error) {
         // A run that never reached a verdict is not a wrong answer. One slow or expensive run lets the rest go on;
         // everything else, including the stage cap and a dropped connection, stops the evaluation.
-        if (trial.passed === undefined) Object.assign(trial, { bucket: 'unfinished', unfinished: error.message })
+        cutOff(trial, error.message)
         if (stage === 'smoke' || !['Agent turn timed out', 'single_cap_exceeded'].includes(error.message)) throw error
         const { readAlignedCalls } = await import('../../tests/ux/askback-trajectory.mjs')
         const calls = readAlignedCalls(project.lastKnownRootPath)

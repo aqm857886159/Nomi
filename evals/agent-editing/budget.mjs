@@ -44,7 +44,7 @@ export function cacheHit(usage) {
 export function quote(rates, model, body) {
   const price = rates[model.provider + '/' + model.modelKey]
   if (rates.date !== new Date().toISOString().slice(0, 10) ||
-      ![price?.input, price?.output, price?.cacheRead ?? price?.input].every(n => Number.isFinite(n) && n > 0)) throw Error('Need current USD/MTok rates')
+      ![price?.input, price?.output, price?.cacheRead ?? price?.input].every(n => Number.isFinite(n) && n > 0) || price.cacheRead > price.input) throw Error('Need current USD/MTok rates')
   if (body.model !== model.modelKey || (body.stream !== undefined && typeof body.stream !== 'boolean') ||
       (body.n ?? 1) !== 1 || !Array.isArray(body.messages) ||
       body.messages.some(m => Array.isArray(m.content) && m.content.some(part => part.type !== 'text'))) throw Error('Unquoted request')

@@ -10,6 +10,11 @@ const { require: load } = createRequire(import.meta.url)('tsx/cjs/api')
 const { computeFramedRect, resolveClipFraming } = load('../../src/workbench/timeline/clipFraming.ts', import.meta.url)
 const { createLaneRepeatedFailureTracker } = load('../../electron/agentLane/laneRepeatedFailure.mts', import.meta.url)
 
+// A run that stopped before it was judged gets no verdict: not passed, not right, not wrong. A judged run keeps its verdict.
+export function cutOff(trial, reason) {
+  if (trial.passed === undefined) Object.assign(trial, { bucket: 'unfinished', unfinished: reason })
+}
+
 export const buckets = ['no_edit_tool', 'tool_rejected_or_wrong', 'applied_but_invisible_or_unundoable']
 const [none, wrong, invisible] = buckets
 const edits = ['edit_timeline', 'undo', 'generate', 'export_video']
