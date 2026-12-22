@@ -311,9 +311,9 @@ describe('改过之后存盘再载入', () => {
   // 固定种子的随机操作：内核让时间轴走得到的每个样子，都要存得下、读得回。
   it('每一步都逐字段相同，图片轨和视频轨里不会混进对方', () => {
     let seed = 7
-    const pick = (count: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % count }
+    const pick = (count: number) => { seed = (seed * 16807) % 2147483647; return Math.floor((seed / 2147483647) * count) }
     let timeline = load(savedTimeline([savedClip('a', 0, 60), savedClip('b', 70, 130)]))
-    let accepted = 0
+    const accepted = new Map<string, number>()
     for (let step = 0; step < 400; step += 1) {
       const clips = timeline.tracks.flatMap((track) => track.clips)
       const clip = clips[pick(clips.length)]
@@ -326,18 +326,22 @@ describe('改过之后存盘再载入', () => {
         { kind: 'place', clips: [{ clip: fresh, startFrame: pick(400) }], whenOccupied: pick(2) ? 'push' : 'slide' },
         { kind: 'duplicate', clipId: clip.id },
         { kind: 'shift', clipIds: [clip.id], deltaFrame: pick(41) - 20 },
-        { kind: 'text', action: 'add', textClipId: `text-${step}`, text: '字', style: 'caption', startFrame: pick(400), endFrame: 400 + pick(60) },
-        ...(text ? [{ kind: 'text', action: 'retime', textClipId: text.id, startFrame: pick(400), endFrame: 420 } as const] : []),
+        { kind: 'text', action: 'add', id: `text-${step}`, text: '字', style: 'caption', startFrame: pick(400), endFrame: 400 + pick(60) },
+        ...(text ? [{ kind: 'text', action: 'time', clipId: text.id, startFrame: pick(400), endFrame: 420 } as const] : []),
         ...(clips.length > 6 ? [{ kind: 'remove', clipIds: [clip.id], ripple: Boolean(pick(2)) } as const] : []),
       ]
-      const result = editTimeline(timeline, [operations[pick(operations.length)]])
+      const operation = operations[pick(operations.length)]
+      const result = editTimeline(timeline, [operation])
       if (!result.ok) continue
-      accepted += 1
+      const name = operation.kind === 'text' ? `text ${operation.action}` : operation.kind
+      accepted.set(name, (accepted.get(name) ?? 0) + 1)
       timeline = result.timeline
       expect(load(saveTimeline(timeline, null))).toEqual(timeline)
       expect(timeline.tracks.map((track) => [...new Set(track.clips.map((item) => item.type))])).toEqual([['image'], ['video'], ['audio']])
     }
-    expect(accepted).toBeGreaterThan(250)
+    // 每种操作都真的做成过几次，不是一路被拒绝
+    expect([...accepted.keys()].sort()).toEqual(['duplicate', 'move', 'place', 'remove', 'shift', 'split', 'text add', 'text time', 'trim'])
+    expect(Math.min(...accepted.values())).toBeGreaterThan(5)
   })
 })
 
