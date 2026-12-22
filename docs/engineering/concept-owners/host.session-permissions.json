@@ -1,0 +1,27 @@
+{
+  "name": "按会话角色决定 Electron 权限请求与检查结果",
+  "subject": "host.session-permissions",
+  "lifecycle": "host",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/security/permissionPolicy.ts",
+    "symbol": "installSessionPermissionPolicy"
+  },
+  "write_api": [
+    {
+      "path": "electron/security/permissionPolicy.ts",
+      "symbol": "installSessionPermissionPolicy"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/security/permissionPolicy.test.ts",
+  "allowed_consumers": [
+    "electron/main.ts",
+    "electron/comfyuiGraphConvert.ts",
+    "electron/browser/core/browserViewSession.ts"
+  ],
+  "since": "2026-12-20"
+}
