@@ -25,7 +25,7 @@
   "allowed_consumers": [
     "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
     "src/workbench/assets/PromptEditor.tsx",
-    "src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx",
+    "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx",
     "src/workbench/generationCanvas/nodes/NodePromptTranslator.tsx"
   ],
   "since": "2026-12-07",

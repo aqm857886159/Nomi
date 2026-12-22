@@ -4,13 +4,20 @@ import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual'
 import { IconBooks, IconFileText, IconLanguage } from '@tabler/icons-react'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { useTranslation } from 'react-i18next'
-import { BodyPortal, useFloatingOutsideDismiss } from '../../design'
+import { BodyPortal, ICON_TIERS, useFloatingOutsideDismiss } from '../../design'
 import { cn } from '../../utils/cn'
 import { SkillMedia } from '../skillLibrary/SkillMedia'
-import { GROUP_LABEL_KEY, MentionContent, MentionUpload, type MentionSuggestionItem } from './AssetMentionSuggestionList'
+import { MentionContent, MentionUpload, type MentionSuggestionItem } from './AssetMentionSuggestionList'
 import { selectAssetMention } from './AssetMentionSuggestion'
 import type { PromptEditorProps } from './PromptEditor'
-import { activeSuggestion, dismissSuggestion, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from './promptSuggestionMenu'
+import { activeSuggestion, AgentSuggestionContext, dismissSuggestion, selectSlashRow, type PromptSlashRow, type SuggestionKeys } from './promptSuggestionMenu'
+
+const GROUP_LABEL_KEY: Record<MentionSuggestionItem['group'], string> = {
+  current: 'assetLibrary.mentionGroupCurrent',
+  canvas: 'assetLibrary.mentionGroupCanvas',
+  library: 'assetLibrary.mentionGroupLibrary',
+  upload: 'assetLibrary.mentionGroupUpload',
+}
 
 type Row = PromptSlashRow & { mention?: MentionSuggestionItem }
 type ListProps = {
@@ -140,7 +147,7 @@ export const PromptSuggestionList = React.forwardRef<SuggestionKeys, ListProps>(
       {upload && <MentionUpload upload={upload} />}
       {agent && <button type="button" data-board="slash.agent.footer" data-v4-skill-footer="true" tabIndex={-1}
         className="mt-1 flex shrink-0 items-center gap-1.5 border-t border-nomi-line px-2 py-1.5 text-caption text-nomi-ink-60 hover:text-nomi-accent"
-        onClick={onManage}><IconBooks size={14} />{t('agentPanelV4.goToSkillLibrary')}</button>}
+        onClick={onManage}><IconBooks {...ICON_TIERS.tool} />{t('agentPanelV4.goToSkillLibrary')}</button>}
     </div>
   )
 })
@@ -149,11 +156,6 @@ type PanelProps = Pick<PromptEditorProps, 'mentionSearch' | 'mentionUpload' | 'o
   editor: Editor
   listRef: React.RefObject<SuggestionKeys | null>
 }
-
-export const AgentSuggestionContext = React.createContext<{
-  editor: Editor
-  match: NonNullable<ReturnType<typeof activeSuggestion>>
-} | null>(null)
 
 export function PromptSuggestionPanel(props: PanelProps) {
   const match = useEditorState({ editor: props.editor, selector: ({ editor }) => activeSuggestion(editor.state) })

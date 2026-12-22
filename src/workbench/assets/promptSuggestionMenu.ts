@@ -2,7 +2,7 @@ import { Extension, type Editor } from '@tiptap/core'
 import { closeHistory, isHistoryTransaction } from '@tiptap/pm/history'
 import { PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state'
 import Suggestion, { exitSuggestion, findSuggestionMatch, type SuggestionMatch } from '@tiptap/suggestion'
-import type { ReactNode } from 'react'
+import { createContext, type ReactNode } from 'react'
 import type { LibraryPickerRow } from '../library/LibraryPicker'
 import type { LibraryPrompt } from '../api/promptLibraryApi'
 import type { PromptReference } from './promptMentions'
@@ -25,6 +25,11 @@ export type PromptSlashSource = {
 export type SuggestionKeys = { onKeyDown(event: KeyboardEvent): boolean }
 type Trigger = '@' | '/'
 type ActiveMatch = NonNullable<SuggestionMatch> & { char: Trigger }
+export const AgentSuggestionContext = createContext<{
+  editor: Editor
+  match: ActiveMatch
+} | null>(null)
+
 const keys = { '@': new PluginKey('promptMention'), '/': new PluginKey('promptSlash') }
 const triggers = Object.keys(keys) as Trigger[]
 

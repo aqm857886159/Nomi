@@ -57,6 +57,11 @@
     },
     {
       "kind": "write",
+      "path": "src/workbench/assets/PromptSuggestionPanel.tsx",
+      "symbol": "setMentions"
+    },
+    {
+      "kind": "write",
       "path": "src/workbench/creation/aiRewrite/rewriteSession.ts",
       "symbol": "createRewritePlugin"
     },
@@ -67,9 +72,9 @@
     }
   ],
   "door_reduction": {
-    "before": 4,
-    "after": 4,
-    "why_not": "Canvas supplies the host, PromptEditor installs the matcher and renders its panel, and the rewrite plugin handles document keys."
+    "before": 5,
+    "after": 5,
+    "why_not": "Canvas supplies the host, PromptEditor installs the matcher and renders its panel, the panel publishes live mention results, and the rewrite plugin handles document keys."
   },
   "generality_proof": "Every canvas lock uses the same host. Canvas, storyboard and Agent share the panel. Both document and canvas rewrites install the same keyboard handler.",
   "shared_boundaries": [

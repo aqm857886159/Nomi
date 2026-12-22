@@ -38,13 +38,6 @@ function displayAsset(url: string, kind: AssetKind, name: string, thumbnailUrl?:
   }
 }
 
-export const GROUP_LABEL_KEY: Record<MentionSuggestionItem['group'], string> = {
-  current: 'assetLibrary.mentionGroupCurrent',
-  canvas: 'assetLibrary.mentionGroupCanvas',
-  library: 'assetLibrary.mentionGroupLibrary',
-  upload: 'assetLibrary.mentionGroupUpload',
-}
-
 export function MentionContent({ item }: { item: MentionSuggestionItem }) {
   const { t } = useTranslation()
   return (
