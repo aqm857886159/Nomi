@@ -47,8 +47,10 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   const percent = Math.round(previewExport.progress * 100)
   const sending = useJianyingHandoff((state) => state.sending)
   const jianyingAvailable = shellChromePlatform() === 'mac' && Boolean(getDesktopBridge()?.exports?.sendToJianying)
-  const hasMenu = jianyingAvailable && !exportBusy && !sending
-  const merged = hasMenu && compact
+  // 进行中菜单打不开，但触发按钮原地不动：撤掉它，键盘的焦点就没地方回了。
+  const busy = exportBusy || sending
+  const merged = jianyingAvailable && compact
+  const menuOnClick = merged && !busy
   const disabled = !sending && (empty || cancelling)
 
   const label = sending ? t('timelinePreview.jianying.sending')
@@ -67,25 +69,6 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   const onMainClick = sending ? cancelJianyingHandoff : exportBusy ? requestPreviewExportCancel : requestPreviewExport
   const anchorRef = React.useRef<HTMLSpanElement | null>(null)
   const [menuOpen, setMenuOpen] = React.useState(false)
-  // 顶栏这组按钮在送出前后会换样子（小箭头卸掉、窄窗那颗换一层外壳），键盘的焦点会掉到页面上。
-  // 最后一下是按键就接回导出按钮（进行中它就是「取消」）；是鼠标就不抢（抢了会让悬停名字点完还挂着）。
-  // 不看 :focus-visible：先用过键盘、再用鼠标点菜单时，它还记着上一次。
-  const byKeyboard = React.useRef(false)
-  React.useEffect(() => {
-    const onKey = (): void => { byKeyboard.current = true }
-    const onPointer = (): void => { byKeyboard.current = false }
-    document.addEventListener('keydown', onKey, true)
-    document.addEventListener('pointerdown', onPointer, true)
-    return () => {
-      document.removeEventListener('keydown', onKey, true)
-      document.removeEventListener('pointerdown', onPointer, true)
-    }
-  }, [])
-  const mainOf = React.useCallback(() => anchorRef.current?.querySelector<HTMLElement>('[data-shell-export]') ?? null, [])
-  React.useEffect(() => {
-    if (byKeyboard.current && document.activeElement === document.body) mainOf()?.focus({ preventScroll: true })
-  }, [sending, mainOf])
-
   const items = [
     { id: 'mp4', label: t('timelinePreview.exportMp4WithResolution', { resolution }), icon: IconDownload, onSelect: requestPreviewExport },
     {
@@ -101,18 +84,20 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
       className={cn(
         PILL,
         'gap-1.5',
-        hasMenu && !merged ? 'rounded-l-full rounded-r-none' : 'rounded-pill',
+        jianyingAvailable && !merged ? 'rounded-l-full rounded-r-none' : 'rounded-pill',
         compact ? 'w-8 justify-center px-0' : 'px-3',
       )}
       iconTier="tool"
-      aria-label={merged ? t('timelinePreview.exportMenu') : label}
+      aria-label={menuOnClick ? t('timelinePreview.exportMenu') : label}
       aria-busy={cancelling || sending || undefined}
       data-export-busy={exportBusy ? 'true' : 'false'}
       data-export-cancelling={cancelling ? 'true' : undefined}
       data-shell-export
       data-shell-export-compact={compact ? 'true' : undefined}
       disabled={disabled}
-      onClick={merged ? undefined : onMainClick}
+      // 窄窗忙的时候这颗就是「取消」，别再对读屏说它带菜单。
+      {...(merged && busy ? { 'aria-haspopup': false } : {})}
+      onClick={menuOnClick ? undefined : onMainClick}
     >
       {exportBusy || sending ? <NomiLoadingMark size={14} className="shrink-0" /> : <IconDownload />}
       <span className={cn('whitespace-nowrap', compact && 'hidden')}>{text}</span>
@@ -121,38 +106,38 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
 
   return (
     <span ref={anchorRef} className="app-no-drag mx-1 inline-flex items-center gap-px" data-shell-export-group data-board="topbar.export">
-      <BarTooltip label={tooltip} muted={merged && menuOpen}>
+      <BarTooltip label={tooltip} muted={menuOnClick && menuOpen}>
         <span className={cn('inline-flex', disabled && 'cursor-not-allowed')} tabIndex={disabled ? 0 : undefined}>
-          {merged ? <WorkbenchMenu align="end" ariaLabel={t('timelinePreview.exportMenu')} items={items} trigger={mainButton} onOpenChange={setMenuOpen} /> : mainButton}
+          {merged ? <WorkbenchMenu align="end" ariaLabel={t('timelinePreview.exportMenu')} items={items} trigger={mainButton} disabled={busy} onOpenChange={setMenuOpen} /> : mainButton}
         </span>
       </BarTooltip>
-      {hasMenu && !merged ? (
+      {jianyingAvailable && !merged ? (
         <WorkbenchMenu
           align="end"
+          disabled={busy}
           ariaLabel={t('timelinePreview.jianying.moreExports')}
           items={items}
           trigger={(
             <WorkbenchButton
-              className={cn(PILL, 'w-6 justify-center rounded-l-none rounded-r-full px-0')}
+              className={cn(PILL, 'w-6 justify-center rounded-l-none rounded-r-full px-0 aria-disabled:pointer-events-none aria-disabled:opacity-60')}
               iconTier="tool"
               aria-label={t('timelinePreview.jianying.moreExports')}
               data-shell-export-more
-              disabled={empty}
+              // 忙的时候只压淡：原生 disabled 会让焦点掉到页面上。
+              disabled={empty && !busy}
+              aria-disabled={busy || undefined}
             >
               <IconChevronDown aria-hidden="true" />
             </WorkbenchButton>
           )}
         />
       ) : null}
-      <JianyingReceiptHost anchorRef={anchorRef} returnFocus={() => (byKeyboard.current ? mainOf() : null)} />
+      <JianyingReceiptHost anchorRef={anchorRef} />
     </span>
   )
 }
 
-function JianyingReceiptHost({ anchorRef, returnFocus }: {
-  anchorRef: React.RefObject<HTMLSpanElement | null>
-  returnFocus: () => HTMLElement | null
-}): JSX.Element | null {
+function JianyingReceiptHost({ anchorRef }: { anchorRef: React.RefObject<HTMLSpanElement | null> }): JSX.Element | null {
   const { t } = useTranslation()
   const result = useJianyingHandoff((state) => state.result)
   const timeline = useWorkbenchStore((state) => state.timeline)
@@ -170,8 +155,18 @@ function JianyingReceiptHost({ anchorRef, returnFocus }: {
       || (index >= 0 ? t('timelinePreview.jianying.shotByOrder', { index: index + 1 }) : '')
   }
   return (
-    <AnchoredPopover anchorRef={anchorRef} align="end" gap={8} onClose={dismissJianyingReceipt} returnFocusFallback={returnFocus}>
+    <ReceiptPopover anchorRef={anchorRef}>
       <JianyingReceipt result={result} clipName={clipName} onOpen={openJianying} onClose={dismissJianyingReceipt} />
+    </ReceiptPopover>
+  )
+}
+
+/** 回执是自己冒出来的：弹出那一刻焦点还在导出按钮这组上才接过去，否则创作者按的空格会落到「打开剪映」上。 */
+function ReceiptPopover({ anchorRef, children }: { anchorRef: React.RefObject<HTMLSpanElement | null>; children: React.ReactNode }): JSX.Element {
+  const [takeFocus] = React.useState(() => Boolean(anchorRef.current?.contains(document.activeElement)))
+  return (
+    <AnchoredPopover anchorRef={anchorRef} align="end" gap={8} initialFocus={takeFocus} onClose={dismissJianyingReceipt}>
+      {children}
     </AnchoredPopover>
   )
 }

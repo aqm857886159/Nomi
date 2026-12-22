@@ -107,8 +107,8 @@ export type AnchoredPopoverProps = {
   zIndex?: number
   /** 传了就接管「点外面 / Esc 关闭」。不传则由调用方自己管开合。 */
   onClose?: () => void
-  /** 关闭还焦点时，打开前那个元素已经不在了（或当时焦点已落空）就还给它。不传则不还。 */
-  returnFocusFallback?: () => HTMLElement | null
+  /** 传 false：弹出时不把焦点拿进浮层（浮层自己冒出来、用户正在别处按键时用）。不传照旧聚焦。 */
+  initialFocus?: boolean
   /** 纯展示浮层（悬停预览）：不接鼠标事件，指针穿过它去碰下面的东西。 */
   passThrough?: boolean
   children: React.ReactNode
@@ -137,7 +137,7 @@ export function AnchoredPopover({
   gap = 4,
   zIndex,
   onClose,
-  returnFocusFallback,
+  initialFocus = true,
   passThrough = false,
   children,
 }: AnchoredPopoverProps): JSX.Element {
@@ -280,16 +280,15 @@ export function AnchoredPopover({
     <FocusScope
       asChild
       loop
+      onMountAutoFocus={(event) => { if (!initialFocus) event.preventDefault() }}
       onUnmountAutoFocus={(event) => {
         // 还给「打开前」的元素（见上），不用 FocusScope 默认记的那个；用户已把焦点挪到别处（点了另一个输入框）就不抢回来。
         event.preventDefault()
         if (closedByOutsidePressRef.current) return
         const active = document.activeElement
-        if (active && active !== document.body) return
-        const opener = openerBeforeOpen instanceof HTMLElement && openerBeforeOpen !== document.body && openerBeforeOpen.isConnected
-          ? openerBeforeOpen
-          : returnFocusFallback?.()
-        opener?.focus({ preventScroll: true })
+        if ((!active || active === document.body) && openerBeforeOpen instanceof HTMLElement && openerBeforeOpen.isConnected) {
+          openerBeforeOpen.focus({ preventScroll: true })
+        }
       }}
     >
       {body}

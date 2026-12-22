@@ -2,7 +2,7 @@
 // 小箭头里是两项；没有去剪映能力（旧 preload / 非 Mac）就没有箭头。
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -19,6 +19,11 @@ vi.mock('../../../workbench/project/projectCanvasReadSurface', async (importOrig
   isProjectOpen: () => true,
 }))
 
+vi.mock('../../../workbench/preview/previewExportRequest', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../../workbench/preview/previewExportRequest')>(),
+  requestPreviewExport: vi.fn(),
+}))
+
 // 取数那一步要一个真项目；这里只看焦点，给它一份空清单。
 vi.mock('../../../workbench/export/exportApi', () => ({
   createTimelineRenderPlan: () => ({ timeline: {}, manifest: { profile: { width: 1920, height: 1080 } } }),
@@ -26,6 +31,8 @@ vi.mock('../../../workbench/export/exportApi', () => ({
 vi.mock('../../../workbench/export/textOverlayPng', () => ({ layoutTextOverlays: () => [] }))
 
 import { TooltipProvider } from '../../../design'
+import { useJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'
+import { requestPreviewExport } from '../../../workbench/preview/previewExportRequest'
 import { createDefaultTimeline } from '../../../workbench/timeline/timelineMath'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { JianyingReceipt } from './JianyingReceipt'
@@ -82,61 +89,139 @@ describe('ShellExportButton', () => {
     expect(button?.getAttribute('aria-haspopup')).toBeNull()
   })
 
-  it('keeps the keyboard on the export button while sending and after the receipt closes', async () => {
-    for (const compact of [false, true]) {
-      let finish: (value: unknown) => void = () => {}
-      await mount({ sendToJianying: vi.fn(() => new Promise((resolve) => { finish = resolve })) }, compact)
-      const main = () => document.querySelector<HTMLButtonElement>('[data-shell-export]')
-      const press = (key: string) => act(async () => {
-        document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      })
-      const trigger = compact ? main() : document.querySelector<HTMLButtonElement>('[data-shell-export-more]')
-      await act(async () => { trigger?.focus() })
+  describe.each([['wide', false], ['crowded', true]] as const)('keyboard focus, %s bar', (_name, compact) => {
+    let finish: (value: unknown) => void = () => {}
+    const cancelJianying = vi.fn()
+    const openJianying = vi.fn()
+    const send = vi.fn(() => new Promise((resolve) => { finish = resolve }))
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
+    const main = () => document.querySelector<HTMLButtonElement>('[data-shell-export]')
+    const trigger = () => (compact ? main() : document.querySelector<HTMLButtonElement>('[data-shell-export-more]'))
+    const item = () => document.querySelector<HTMLElement>('[data-menu-item="jianying"]')
+
+    // jsdom 不把按键变成按钮点击；照浏览器的样子补上（被拦下默认动作就不点）。
+    const press = (key: string) => act(async () => {
+      const target = document.activeElement as HTMLElement
+      const passed = target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      if (passed && (key === 'Enter' || key === ' ') && target instanceof HTMLButtonElement) target.click()
+      await settle()
+    })
+    const sendByKeyboard = async () => {
+      await act(async () => { trigger()?.focus() })
       await press('Enter')
-      await act(async () => { document.querySelector<HTMLElement>('[data-menu-item="jianying"]')?.focus() })
+      await act(async () => { item()?.focus() })
       await press('Enter')
-      expect(document.activeElement).toBe(main())
-      await act(async () => {
-        finish({ ok: true, draftName: 'd', differences: [] })
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      })
+    }
+    const finishWith = (value: unknown) => act(async () => { finish(value); await settle() })
+    const done = { ok: true, draftName: 'd', differences: [] }
+    const cancelled = { ok: false, code: 'cancelled' }
+
+    beforeEach(async () => {
+      vi.clearAllMocks()
+      useJianyingHandoff.setState({ sending: false, result: null })
+      await mount({ sendToJianying: send, cancelJianying, openJianying }, compact)
+    })
+
+    it('stays on the same trigger while sending; Enter on it cancels when crowded', async () => {
+      const before = trigger()
+      await sendByKeyboard()
+      expect(send).toHaveBeenCalledTimes(1)
+      expect(trigger()?.getAttribute(compact ? 'aria-haspopup' : 'aria-disabled')).toBe(compact ? 'false' : 'true')
+      expect(trigger()).toBe(before)
+      expect(document.activeElement).toBe(before)
+      await press('Enter')
+      expect(document.querySelector('[data-menu-item]')).toBeNull()
+      expect(cancelJianying).toHaveBeenCalledTimes(compact ? 1 : 0)
+      await finishWith(cancelled)
+      expect(trigger()).toBe(before)
+      expect(document.activeElement).toBe(before)
+    })
+
+    it('does not pull the keyboard back once the creator has moved on', async () => {
+      await sendByKeyboard()
+      await act(async () => { (document.activeElement as HTMLElement).blur() })
+      await press(' ')
+      await press(' ')
+      await finishWith(cancelled)
+      await press(' ')
+      await press(' ')
+      expect(document.activeElement).toBe(document.body)
+      expect(requestPreviewExport).not.toHaveBeenCalled()
+      expect(cancelJianying).not.toHaveBeenCalled()
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+
+    it('leaves focus alone when the receipt appears', async () => {
+      await sendByKeyboard()
+      await act(async () => { (document.activeElement as HTMLElement).blur() })
+      await finishWith(done)
       expect(document.querySelector('[data-jianying-receipt]')).not.toBeNull()
+      expect(document.activeElement).toBe(document.body)
+      await press(' ')
+      expect(openJianying).not.toHaveBeenCalled()
+      expect(requestPreviewExport).not.toHaveBeenCalled()
+    })
+
+    it('closes an open menu when an export starts, and does not reopen it', async () => {
+      await act(async () => { trigger()?.focus() })
+      await press('Enter')
+      expect(item()).not.toBeNull()
+      await act(async () => { useJianyingHandoff.setState({ sending: true }); await settle() })
+      expect(item()).toBeNull()
+      await act(async () => { useJianyingHandoff.setState({ sending: false }); await settle() })
+      expect(item()).toBeNull()
+    })
+
+    const closers = {
+      escape: () => press('Escape'),
+      outside: () => act(async () => {
+        document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
+        await settle()
+      }),
+      cross: () => act(async () => {
+        ;[...document.querySelectorAll<HTMLElement>('[data-jianying-receipt] button')]
+          .find((button) => button.textContent === 'timelinePreview.jianying.close')?.click()
+        await settle()
+      }),
+    }
+    it.each(Object.keys(closers) as (keyof typeof closers)[])('closes by %s without moving focus it never took', async (way) => {
+      await sendByKeyboard()
+      await act(async () => { (document.activeElement as HTMLElement).blur() })
+      await finishWith(done)
+      expect(document.querySelector('[data-jianying-receipt] [role="status"]')?.textContent).toContain('jianying.done')
+      await closers[way]()
+      expect(document.querySelector('[data-jianying-receipt]')).toBeNull()
+      expect(document.activeElement).toBe(document.body)
+    })
+
+    it('returns to the trigger when the receipt closes', async () => {
+      await sendByKeyboard()
+      await finishWith(done)
+      // 一直等在按钮上的人，回执接过焦点。
+      expect(document.querySelector('[data-jianying-receipt]')?.parentElement?.contains(document.activeElement)).toBe(true)
       await press('Escape')
       expect(document.querySelector('[data-jianying-receipt]')).toBeNull()
-      expect(document.activeElement).toBe(main())
+      expect(document.activeElement).toBe(trigger())
+    })
 
-      // 键盘取消：进行中结束后按钮换了外壳，焦点还在导出按钮上。
-      const again = async () => {
-        await act(async () => { (compact ? main() : document.querySelector<HTMLButtonElement>('[data-shell-export-more]'))?.focus() })
-        await press('Enter')
-        await act(async () => { document.querySelector<HTMLElement>('[data-menu-item="jianying"]')?.focus() })
-      }
-      await again()
-      await press('Enter')
+    it('does not take focus for a mouse send after a keyboard one', async () => {
+      await sendByKeyboard()
+      await finishWith(cancelled)
+      await act(async () => { (document.activeElement as HTMLElement).blur() })
       await act(async () => {
-        finish({ ok: false, code: 'cancelled' })
-        await new Promise((resolve) => setTimeout(resolve, 20))
+        trigger()?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, button: 0 }))
+        await settle()
       })
-      expect(document.activeElement).toBe(main())
-
-      // 紧接着鼠标点：不沿用上一次的键盘判定。
-      await again()
       await act(async () => {
-        const item = document.querySelector<HTMLElement>('[data-menu-item="jianying"]')
-        item?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
-        item?.click()
-        await new Promise((resolve) => setTimeout(resolve, 20))
+        item()?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+        item()?.click()
+        await settle()
       })
-      expect(main()?.getAttribute('aria-label')).toBe('timelinePreview.jianying.sending')
-      expect(document.activeElement).not.toBe(main())
-      await act(async () => {
-        finish({ ok: false, code: 'cancelled' })
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      })
-      await act(async () => { root?.unmount() })
-      document.body.innerHTML = ''
-    }
+      expect(send).toHaveBeenCalledTimes(2)
+      expect(document.activeElement).toBe(document.body)
+      await finishWith(cancelled)
+      expect(document.activeElement).toBe(document.body)
+    })
   })
 
   it('shows no arrow without the capability', async () => {
