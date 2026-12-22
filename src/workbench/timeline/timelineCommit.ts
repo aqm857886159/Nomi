@@ -1,6 +1,7 @@
+import equal from 'fast-deep-equal'
 import type { createTimelineHistory } from '../history/historyMiddleware'
 import { resolveCompositionAspect } from './composition'
-import { editTimeline, withTimelineProfile, withTimelineView, type TimelineOperation } from './kernel/timelineKernel'
+import { editTimeline, keepShownClips, withTimelineProfile, withTimelineView, type TimelineOperation } from './kernel/timelineKernel'
 import type { KernelTimeline } from './kernel/timelineSavedForm'
 import type { TimelineState } from './timelineTypes'
 
@@ -15,9 +16,9 @@ export type TimelineHost = {
 export const liveTimeline = (state: Pick<TimelineHost, 'timeline' | 'timelinePlayheadFrame'>): KernelTimeline =>
   withTimelineView(state.timeline, { playheadFrame: state.timelinePlayheadFrame })
 
-/** 内核没改动的部分保持原引用，所以比引用就够。 */
+/** 比值，不比对象：拖动每次都从按下之前重算，对象是新的，内容可以一样。内核没改动的部分保持原引用，比起来很快。 */
 export const sameTimelineContent = (left: TimelineState, right: TimelineState): boolean =>
-  left.tracks === right.tracks && left.textClips === right.textClips && left.transitions === right.transitions
+  equal(left.tracks, right.tracks) && equal(left.textClips, right.textClips) && equal(left.transitions, right.transitions)
 
 /**
  * 工作台时间轴改内容的唯一写法：递操作给内核，成了就换上并记一步撤销。被拒绝或没变化返回 null。
@@ -36,7 +37,7 @@ export function commitTimelineEdit(
   const profile = resolveCompositionAspect({ kind: 'visual-commit', previous: state.timeline, next: edited.timeline })
   const next = withTimelineView(withTimelineProfile(edited.timeline, profile), state.timeline)
   if (sameTimelineContent(state.timeline, next)) return null
-  if (base) return { timeline: next, persistRevision: state.persistRevision }
+  if (base) return { timeline: keepShownClips(state.timeline, next), persistRevision: state.persistRevision }
   const persistRevision = state.persistRevision + 1
   if (!undoable) {
     state.timelineHistory.rebaseGesture((pressed) => editTimeline(pressed, operations).timeline)

@@ -18,34 +18,27 @@ export type BuildSnapPointsOptions = {
  */
 export function buildSnapPoints(timeline: Pick<TimelineState, 'tracks'>, options: BuildSnapPointsOptions = {}): SnapPoint[] {
   const exclude = options.excludeClipIds ?? new Set<string>()
-  const points: SnapPoint[] = [{ frame: 0, type: 'origin', label: i18n.t('timelineEditor.snap.start') }]
-
-  if (options.playheadFrame !== undefined) {
-    points.push({
-      frame: options.playheadFrame,
-      type: 'playhead',
-      label: i18n.t('timelineEditor.snap.playhead'),
-    })
-  }
+  const points: SnapPoint[] = [{ frame: 0, type: 'origin' }]
+  if (options.playheadFrame !== undefined) points.push({ frame: options.playheadFrame, type: 'playhead' })
 
   for (const track of timeline.tracks) {
     for (const clip of track.clips) {
       if (exclude.has(clip.id)) continue
-      const name = clip.label || clip.text || i18n.t('timelineEditor.snap.clip')
-      points.push({
-        frame: clip.startFrame,
-        type: 'clipStart',
-        label: i18n.t('timelineEditor.snap.clipStart', { clip: name }),
-        clipId: clip.id,
-      })
-      points.push({
-        frame: clip.endFrame,
-        type: 'clipEnd',
-        label: i18n.t('timelineEditor.snap.clipEnd', { clip: name }),
-        clipId: clip.id,
-      })
+      const from = { clipId: clip.id, clipName: clip.label || clip.text }
+      points.push({ frame: clip.startFrame, type: 'clipStart', ...from }, { frame: clip.endFrame, type: 'clipEnd', ...from })
     }
   }
 
   return points
 }
+
+const LABEL_KEYS = {
+  origin: 'timelineEditor.snap.start',
+  playhead: 'timelineEditor.snap.playhead',
+  clipStart: 'timelineEditor.snap.clipStart',
+  clipEnd: 'timelineEditor.snap.clipEnd',
+} as const
+
+/** 吸附线旁边那几个字。 */
+export const snapLabel = ({ type, clipName }: SnapPoint): string =>
+  i18n.t(LABEL_KEYS[type], { clip: clipName || i18n.t('timelineEditor.snap.clip') })

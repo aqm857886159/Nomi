@@ -24,7 +24,7 @@ import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineSecondaryAddRow } from './TimelineSecondaryAddRow'
 import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimelineRulerTicks, TIMELINE_MIN_SCALE, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
-import { buildSnapPoints, resolveSnap, pixelThresholdToFrames } from './snapping'
+import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
 import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerTimelineHistoryShortcut, isTimelineShortcutsHelpKey } from './timelineShortcuts'
@@ -294,7 +294,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         const snap = resolveSnap(frame, points, pixelThresholdToFrames(store.timeline.scale))
         if (snap) {
           frame = snap.frame
-          store.setTimelineSnapGuide({ frame: snap.frame, label: snap.point.label })
+          store.setTimelineSnapGuide({ frame: snap.frame, label: snapLabel(snap.point) })
         } else {
           store.setTimelineSnapGuide(null)
         }

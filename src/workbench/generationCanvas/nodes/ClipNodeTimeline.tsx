@@ -1,4 +1,5 @@
 import { pulseSnap } from '../../timeline/pulseSnap'
+import { snapLabel } from '../../timeline/snapping'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPlus } from '@tabler/icons-react'
@@ -618,7 +619,7 @@ export default function ClipNodeTimeline({
             >
               <span className="absolute inset-y-0 left-0 w-px -translate-x-1/2 bg-[repeating-linear-gradient(var(--nomi-snap)_0_4px,transparent_4px_8px)]" />
               <span className="absolute left-1 top-0.5 whitespace-nowrap rounded-nomi-sm bg-nomi-ink-80 px-1 font-mono text-micro leading-[14px] text-nomi-paper">
-                {activeSnap.point.label}
+                {snapLabel(activeSnap.point)}
               </span>
             </div>
           ) : null}

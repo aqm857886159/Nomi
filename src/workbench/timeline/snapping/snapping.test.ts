@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
-import { buildSnapPoints } from './snapPoints'
+import i18n from '../../../i18n'
+import { buildSnapPoints, snapLabel } from './snapPoints'
 import { resolveSnap, pixelThresholdToFrames, SNAP_THRESHOLD_PX } from './resolveSnap'
 
 function clip(id: string, start: number, end: number, type: TimelineClip['type'] = 'image'): TimelineClip {
@@ -50,6 +51,29 @@ describe('buildSnapPoints', () => {
     const points = buildSnapPoints(timeline(0, []))
     // 仅 origin(0) 与 playhead(0)，没有 30/60/90... 这种整秒点
     expect(points.every((p) => p.type === 'origin' || p.type === 'playhead')).toBe(true)
+  })
+})
+
+describe('吸附线的字', () => {
+  afterEach(() => { vi.restoreAllMocks() })
+
+  it('收集吸附点不取字：400 段的片子，鼠标每动一下都要收一遍', () => {
+    const translate = vi.spyOn(i18n, 't')
+    const long = timeline(0, Array.from({ length: 400 }, (_, index) => clip(`c${index}`, index * 10, index * 10 + 10)))
+    expect(buildSnapPoints(long, { playheadFrame: 5 })).toHaveLength(802)
+    expect(translate).not.toHaveBeenCalled()
+  })
+
+  it('吸上了才取：起点、播放头、哪一段的头或尾', () => {
+    const t = i18n.t.bind(i18n)
+    const points = buildSnapPoints(timeline(0, [clip('开场', 20, 90), { ...clip('x', 100, 130), label: '' }]), { playheadFrame: 45 })
+    const unnamed = t('timelineEditor.snap.clip')
+    expect(points.map(snapLabel)).toEqual([
+      t('timelineEditor.snap.start'), t('timelineEditor.snap.playhead'),
+      t('timelineEditor.snap.clipStart', { clip: '开场' }), t('timelineEditor.snap.clipEnd', { clip: '开场' }),
+      t('timelineEditor.snap.clipStart', { clip: unnamed }), t('timelineEditor.snap.clipEnd', { clip: unnamed }),
+    ])
+    expect(snapLabel(points[2])).toContain('开场')
   })
 })
 

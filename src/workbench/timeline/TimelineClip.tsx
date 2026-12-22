@@ -9,7 +9,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { storyboardLabelSource, timelineClipDisplayName } from '../generation/list/storyboardLabels'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
-import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, type SnapResult } from './snapping'
+import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
 import { clipSourceNode } from './clipSource'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
 import { resolveTimelineClipPreviewMedia } from './timelineClipPreview'
@@ -22,6 +22,8 @@ type TimelineClipProps = {
   transitionLaneRows?: number
 }
 
+const EDGE_FIELD = { left: 'startFrame', right: 'endFrame' } as const
+
 function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.Element {
   const { t } = useTranslation()
   const scale = useWorkbenchStore((state) => state.timeline.scale)
@@ -32,8 +34,10 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const [isDragging, setIsDragging] = React.useState(false)
   // 剪刀模式：悬停时切点线相对本 clip 左缘的像素位置（null = 不在切点范围/未悬停）
   const [cutPx, setCutPx] = React.useState<number | null>(null)
-  // P1 trim 气泡：拖边裁剪中浮「Δ帧 · 时长」（仅拖动瞬时显示，用 snap-tag 暖橙——与吸附同语义层）
-  const [resizeTag, setResizeTag] = React.useState<{ edge: 'left' | 'right'; text: string } | null>(null)
+  // P1 trim 气泡：拖边裁剪中浮「Δ帧 · 时长」（仅拖动瞬时显示，用 snap-tag 暖橙——与吸附同语义层）。
+  // 只记从哪条边、哪一帧开始裁；显示的数按片段现在真实的边算（可能被相邻片段或素材长度挡住）。
+  const [trimming, setTrimming] = React.useState<{ edge: 'left' | 'right'; from: number; fps: number } | null>(null)
+  const trimmedFrames = trimming ? clip[EDGE_FIELD[trimming.edge]] - trimming.from : 0
   const clipRef = React.useRef<HTMLDivElement | null>(null)
   const lastSnapLabelRef = React.useRef<string | null>(null)
   const didDragRef = React.useRef(false)
@@ -60,9 +64,10 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
     (snap: SnapResult | null) => {
       const store = useWorkbenchStore.getState()
       if (snap) {
-        store.setTimelineSnapGuide({ frame: snap.frame, label: snap.point.label })
-        if (snap.point.label !== lastSnapLabelRef.current) {
-          lastSnapLabelRef.current = snap.point.label
+        const label = snapLabel(snap.point)
+        store.setTimelineSnapGuide({ frame: snap.frame, label })
+        if (label !== lastSnapLabelRef.current) {
+          lastSnapLabelRef.current = label
           pulseSnap(clipRef.current)
         }
       } else {
@@ -80,9 +85,8 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
       event.preventDefault()
       event.stopPropagation()
       const startX = event.clientX
-      const edgeField = edge === 'left' ? 'startFrame' : 'endFrame'
-      const originEdge = clip[edgeField]
       const pressed = useWorkbenchStore.getState().timeline
+      const trim = { edge, from: clip[EDGE_FIELD[edge]], fps: pressed.fps || 30 }
       lastSnapLabelRef.current = null
 
       startEditSession({
@@ -92,21 +96,15 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           const { scale: scaleNow } = store.timeline
           let deltaFrame = Math.round((moveEvent.clientX - startX) / scaleNow)
           const points = buildSnapPoints(pressed, { excludeClipIds: new Set([clip.id]), playheadFrame: store.timelinePlayheadFrame })
-          const snap = moveEvent.shiftKey ? null : resolveSnap(originEdge + deltaFrame, points, pixelThresholdToFrames(scaleNow))
-          if (snap) deltaFrame = snap.frame - originEdge
+          const snap = moveEvent.shiftKey ? null : resolveSnap(trim.from + deltaFrame, points, pixelThresholdToFrames(scaleNow))
+          if (snap) deltaFrame = snap.frame - trim.from
           applySnapGuide(snap)
           store.resizeTimelineClip(clip.id, edge, deltaFrame)
-          // 气泡：读回真实的边（可能被相邻片段或素材长度挡住），报实际裁掉的帧数和可见时长
-          const { tracks, fps } = useWorkbenchStore.getState().timeline
-          const live = tracks.flatMap((track) => track.clips).find((candidate) => candidate.id === clip.id)
-          if (live) {
-            const applied = live[edgeField] - originEdge
-            setResizeTag({ edge, text: `${applied >= 0 ? '+' : '−'}${Math.abs(applied)}f · ${(clipVisibleFrames(live) / (fps || 30)).toFixed(1)}s` })
-          }
+          setTrimming(trim)
         },
         onEnd: () => {
           useWorkbenchStore.getState().setTimelineSnapGuide(null)
-          setResizeTag(null)
+          setTrimming(null)
         },
       })
     },
@@ -392,18 +390,18 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
       >
         <span className={gripClasses} aria-hidden="true" />
       </button>
-      {resizeTag ? (
+      {trimming ? (
         <span
           className={cn(
             'workbench-timeline-clip__trim-tag',
             'absolute -top-[19px] z-[4] pointer-events-none whitespace-nowrap',
             'px-[5px] py-px rounded-nomi-sm text-micro tabular-nums',
             'bg-[var(--nomi-snap-tag)] text-[var(--nomi-paper)]',
-            resizeTag.edge === 'left' ? 'left-0' : 'right-0',
+            trimming.edge === 'left' ? 'left-0' : 'right-0',
           )}
           aria-hidden="true"
         >
-          {resizeTag.text}
+          {`${trimmedFrames >= 0 ? '+' : '−'}${Math.abs(trimmedFrames)}f · ${(clipVisibleFrames(clip) / trimming.fps).toFixed(1)}s`}
         </span>
       ) : null}
     </div>

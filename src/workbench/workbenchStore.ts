@@ -1,5 +1,6 @@
 import type { LibraryPrompt } from './api/promptLibraryApi'
 import { applyStoryboardPlanProjection } from './creation/storyboard/exec/applyStoryboardPlanProjection'
+import equal from 'fast-deep-equal'
 import { create } from 'zustand'
 import { subscribeWithSelector } from 'zustand/middleware'
 import { clampAssistantWidth } from './assistantWidthBounds'
@@ -228,6 +229,9 @@ function travelTimeline(state: WorkbenchState, direction: HistoryDirection): Par
   }
 }
 
+/** 已经只选着它，就沿用原来那个数组：拖动每次都会来说一遍。 */
+const onlySelect = ({ selectedTimelineClipIds: ids }: WorkbenchState, clipId: string): string[] => ids.length === 1 && ids[0] === clipId ? ids : [clipId]
+
 function projectTimeline(timeline: KernelTimeline) {
   return { timeline, timelinePlayheadFrame: timeline.playheadFrame, persistedTimelineScale: timeline.scale }
 }
@@ -410,16 +414,16 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
   }),
   dragTimelineClipTo: (clipId, startFrame) => set(state => {
     const edit = commitTimelineEdit(state, [{ kind: 'move', clipId, startFrame: clampInteger(startFrame, 0) }], { whileDragging: true })
-    return edit ? { ...edit, selectedTimelineClipIds: [clipId] } : state
+    return edit ? { ...edit, selectedTimelineClipIds: onlySelect(state, clipId) } : state
   }),
   shiftTimelineClips: (clipIds, deltaFrame) =>
     set(state => commitTimelineEdit(state, [{ kind: 'shift', clipIds, deltaFrame }], { whileDragging: true }) ?? state),
-  resizeTimelineClip: (clipId, edge, deltaFrame) => set(state => ({
-    ...commitTimelineEdit(state, [{ kind: 'trim', clipId, edge, deltaFrame }], { whileDragging: true }), selectedTimelineClipIds: [clipId],
-  })),
-  setTimelineSnapGuide: (guide) => {
-    set({ timelineSnapGuide: guide })
-  },
+  resizeTimelineClip: (clipId, edge, deltaFrame) => set(state => {
+    const edit = commitTimelineEdit(state, [{ kind: 'trim', clipId, edge, deltaFrame }], { whileDragging: true })
+    const selectedTimelineClipIds = onlySelect(state, clipId)
+    return edit || selectedTimelineClipIds !== state.selectedTimelineClipIds ? { ...edit, selectedTimelineClipIds } : state
+  }),
+  setTimelineSnapGuide: guide => set(state => equal(state.timelineSnapGuide, guide) ? state : { timelineSnapGuide: guide }),
   setTimelineSplitMode: (on) => {
     set({ timelineSplitMode: Boolean(on) })
   },

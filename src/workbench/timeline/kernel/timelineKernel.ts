@@ -99,6 +99,26 @@ export function timelineRevision(timeline: TimelineState): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
+function keepShown<T extends { id: string }>(shown: T[], next: T[]): T[] {
+  const byId = new Map(shown.map((item) => [item.id, item]))
+  const kept = next.map((item) => {
+    const current = byId.get(item.id)
+    return current && equal(current, item) ? current : item
+  })
+  return kept.length === shown.length && kept.every((item, index) => item === shown[index]) ? shown : kept
+}
+
+/** 重算出来和屏幕上一样的片段，沿用屏幕上那个对象：拖一段只重画这一段和它挡到的。 */
+export function keepShownClips<T extends TimelineState>(shown: TimelineState, next: T): T {
+  const clipsOf = new Map(shown.tracks.map((track) => [track.id, track.clips]))
+  return {
+    ...next,
+    tracks: keepShown(shown.tracks, next.tracks.map((track) => ({ ...track, clips: keepShown(clipsOf.get(track.id) ?? [], track.clips) }))),
+    textClips: keepShown(shown.textClips, next.textClips),
+    ...(next.transitions ? { transitions: equal(shown.transitions, next.transitions) ? shown.transitions : next.transitions } : {}),
+  }
+}
+
 /**
  * 改时间轴内容的唯一入口。整批要么全成，要么一处不动。
  * 老项目里本来就有的毛病不拦：只有这次操作新带来的问题才拒绝。
