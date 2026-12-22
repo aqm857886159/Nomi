@@ -395,7 +395,7 @@
     {
       "id": "fa.agent-hint",
       "region": "Agent 条说明",
-      "label": "定稿：zh「服务商没收到。常见原因：出网被拦、密钥缺失或请求头有非法字符、参考素材读不到。」≤ 2 行；en「The provider never received it. Common causes: blocked outbound traffic, a missing or malformed API key or header, or an unreadable reference file.」≤ 3 行；文案在 generationCommon.ts 的 submissionNotSent 下，节点卡同步变；不写扣费相关的话",
+      "label": "定稿（2026-12-23 换掉原句里的「常见原因」猜测，发送前的具体原因各有自己的一句）：zh「服务商没收到。可以直接重试。」，en「The provider never received it. You can retry.」；只在说不出具体原因时用；文案在 generationCommon.ts 的 submissionNotSent 下，节点卡同步变；不写扣费相关的话",
       "change": "changed",
       "states": [
         "error",
