@@ -28,6 +28,7 @@ export function readCurrentWorkbenchProjectContent(): WorkbenchProjectContent {
     generationCanvasLastSeq: getCanvasEventLastSeq(),
     storyboardDesignsByDocumentId: workbench.storyboardDesignsByDocumentId,
     editingPanelLayout: workbench.editingPanelLayout,
+    categoryViewports: workbench.categoryViewports,
   }
 }
 
@@ -47,14 +48,14 @@ const UI_STATE = { none: '界面 / 选择 / 进度状态，只存 id、计数或
 export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Record<string, ProjectSessionFieldRole>>>> = {
   'useWorkbenchStore': {
     workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content',
-    storyboardDesignsByDocumentId: 'content', editingPanelLayout: 'content',
+    storyboardDesignsByDocumentId: 'content', editingPanelLayout: 'content', categoryViewports: 'content',
     projectAgentDraft: 'pending', projectAgentDraftDisplayText: 'pending', projectAgentDraftIntent: 'pending',
     projectAgentAttachments: 'pending', projectAgentReferences: 'pending', selectedLibraryPrompt: 'pending', creationActiveSkill: 'pending',
     persistedTimelineScale: { none: '手动确认的时间轴缩放数值' },
     timelineFitKey: { none: '上次适配用的时长与宽度键，只用来跳过重复适配' },
     timelinePlayheadFrame: { none: '实时播放头帧，持久化时并入 timeline.playheadFrame' },
     timelineHistory: 'session-undo', detachedTimelineClips: 'session-undo',
-    workspaceMode: UI_STATE, activeCategoryId: UI_STATE, categoryViewports: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
+    workspaceMode: UI_STATE, activeCategoryId: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,
     creationAiModeId: UI_STATE, storyboardPlannerLauncher: { none: '视图发布的回调函数，不是数据' },
     activeStoryboardId: UI_STATE, storyboardRowFocus: UI_STATE, projectAgentDraftRevision: UI_STATE, projectAgentAdmissionId: UI_STATE,
     projectAgentApprovalPolicy: UI_STATE, projectAgentDockCollapsed: UI_STATE, timelinePlaying: UI_STATE,

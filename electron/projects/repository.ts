@@ -2,6 +2,7 @@
 // docs/plan/2026-06-04-runtime-split-execution.md 第 6 步）。
 // 依赖底层 runtimePaths / jsonFile / workspace，不反向依赖 runtime（无循环）。
 // 删除了原 runtime 里的死代码 uniqueDir / toSummary（全仓零调用，规则 1）。
+import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -288,7 +289,9 @@ export async function saveProject(projectId: string, input: unknown): Promise<Pr
   if (input && typeof input === "object" && "expectedBinding" in input) throw new Error("project_binding_stale");
   const projectDir = legacyProjectDirById(id);
   if (!projectDir) throw new Error("Cannot save unknown workspace project");
-  const record = normalizeProjectRecord({ ...(input as JsonRecord), id });
+  const record = isViewportSave(input)
+    ? withSavedViewports(normalizeProjectRecord(await readJsonFileAsync(path.join(projectDir, PROJECT_FILE))), input.payload)
+    : normalizeProjectRecord({ ...(input as JsonRecord), id });
   ensureProjectFolders(projectDir);
   await writeJsonFileAtomicAsync(path.join(projectDir, PROJECT_FILE), record);
   return record;

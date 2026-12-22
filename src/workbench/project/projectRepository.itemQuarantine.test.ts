@@ -82,6 +82,19 @@ describe('saving with one unsavable item', () => {
     expect(quarantineOfRecord(saved)).toHaveLength(1)
   })
 
+  it('quarantines a corrupt close-time view and leaves the prior project untouched', async () => {
+    const shots = { zoom: 0.8, offset: { x: -60, y: 40 } }
+    fs.writeFileSync(file(), JSON.stringify(record({ ...base, categoryViewports: { shots } })))
+    const { save } = installBridge()
+    const previousRecord = (await readLocalProjectAsync(projectId))!
+    const invalid = { ...base, categoryViewports: { shots: { ...shots, zoom: -1 } } }
+    await saveProjectRecord(projectId, invalid, undefined, { previousRecord, viewportsOnly: true })
+    expect(save).not.toHaveBeenCalled()
+    expect(readDisk().payload.categoryViewports).toEqual({ shots })
+    expect(qbodies()).toHaveLength(1)
+    expect(takeQuarantineNotice(projectId)[0]?.item).toMatchObject({ container: 'categoryViewports', keptPreviousVersion: true })
+  })
+
   it('a project with nothing wrong never touches quarantine', async () => {
     fs.writeFileSync(file(), JSON.stringify(record(base)))
     const { quarantineWrite } = installBridge()

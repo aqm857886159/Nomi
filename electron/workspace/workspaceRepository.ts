@@ -1,3 +1,4 @@
+import { isViewportSave, withSavedViewports } from "../shared/canvas/canvasViewports";
 import { assertProjectAgentBinding, sameProjectAgentBinding, type ProjectBinding } from "../shared/projectBinding";
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -484,6 +485,10 @@ export async function saveWorkspaceProject(
         if (!sameProjectAgentBinding(expectedBinding, { projectId: existing.id,
           immutableProjectUuid: existing.immutableProjectUuid ?? "", projectGeneration: existing.projectGeneration ?? 0 })) throw new Error("project_binding_stale");
       }
+      if (isViewportSave(record)) {
+        const written = context.replace(withSavedViewports(existing, record.payload));
+        return { written, contentHash: context.manifestContentHash() };
+      }
       const now = Date.now();
       const next = normalizeWorkspaceProjectRecord({
         ...existing,
@@ -525,7 +530,7 @@ export async function saveWorkspaceProject(
       }
       const saved = context.replace(next);
       return { written: saved, contentHash: context.manifestContentHash() };
-    });
+    }, {}, { localizeEmbeddedMedia: !isViewportSave(record) });
     const metadataChanged =
       entry.name !== written.name ||
       entry.missing ||

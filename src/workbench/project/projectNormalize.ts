@@ -1,3 +1,5 @@
+import type { z } from 'zod'
+import { categoryViewportsSchema } from '../../../electron/shared/canvas/canvasViewports'
 import { normalizeComposition } from '../timeline/composition'
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
@@ -98,7 +100,7 @@ function issueFieldPaths(issues: readonly SchemaIssue[]): string {
  * 日志和遥测只记 `field`（容器名 + 字段路径，记录键遮蔽）。
  */
 export type QuarantinedItem = Readonly<{
-  container: 'storyboardDesign' | 'category' | 'editingPanelLayout' | 'pendingAssetDeletion'
+  container: 'storyboardDesign' | 'category' | 'editingPanelLayout' | 'categoryViewports' | 'pendingAssetDeletion'
   /** 字段路径，只含 schema 字段名和数组序号：`plan.shots[2].durationSec`。 */
   field: string
   issues: readonly SchemaFieldIssue[]
@@ -166,6 +168,26 @@ export function normalizePayload(input: unknown, options: { previous?: unknown }
   return normalizePayloadWithQuarantine(input, options).payload
 }
 
+function projectPreference<T>(
+  container: 'editingPanelLayout' | 'categoryViewports', schema: z.ZodType<T>,
+  raw: unknown, previousPayload: unknown, quarantined: QuarantinedItem[],
+): T | undefined {
+  if (raw === undefined) return undefined
+  const one = schema.safeParse(raw)
+  if (one.success) return one.data
+  const previous = schema.safeParse(asRecord(previousPayload)?.[container])
+  // 分类 id 是用户数据，不写进隔离日志。
+  const issues = issuesOfZodError(one.error.issues.map(issue => ({
+    ...issue, path: container === 'categoryViewports' && issue.path.length ? ['*', ...issue.path.slice(1)] : issue.path,
+  })) as never)
+  quarantined.push({ container, field: issues[0]?.path ?? '(root)', issues, raw, keptPreviousVersion: previous.success })
+  return previous.success ? previous.data : undefined
+}
+
+export function normalizeCategoryViewports(raw: unknown, previous: unknown, quarantined: QuarantinedItem[]) {
+  return projectPreference('categoryViewports', categoryViewportsSchema, raw, previous, quarantined)
+}
+
 function normalizePayloadItems(input: unknown, options: { previous?: unknown }): NormalizedPayload {
   const parsed = workbenchProjectPayloadSkeletonSchema.safeParse(input)
   if (!parsed.success) {
@@ -204,30 +226,22 @@ function normalizePayloadItems(input: unknown, options: { previous?: unknown }):
     if (!one.success) quarantine('pendingAssetDeletion', item, issuesOfZodError(one.error.issues as never))
     return one.success
   }) as WorkbenchProjectPayload['pendingAssetDeletions']
-  let editingPanelLayout: WorkbenchProjectPayload['editingPanelLayout']
-  if (skeleton.editingPanelLayout !== undefined) {
-    const one = editingPanelLayoutSchema.safeParse(skeleton.editingPanelLayout)
-    if (one.success) editingPanelLayout = one.data
-    else {
-      const previous = editingPanelLayoutSchema.safeParse(asRecord(options.previous)?.editingPanelLayout)
-      quarantine('editingPanelLayout', skeleton.editingPanelLayout, issuesOfZodError(one.error.issues as never), previous.success)
-      if (previous.success) editingPanelLayout = previous.data
-    }
-  }
   const payload = {
     ...skeleton,
     categories,
     pendingAssetDeletions,
-    editingPanelLayout,
+    editingPanelLayout: projectPreference('editingPanelLayout', editingPanelLayoutSchema, skeleton.editingPanelLayout, options.previous, quarantined),
+    categoryViewports: normalizeCategoryViewports(skeleton.categoryViewports, options.previous, quarantined),
     storyboardDesignsByDocumentId: designsByDocument,
   }
   return { payload: buildPayload(payload, input), quarantined }
 }
 
-type ItemizedPayload = Omit<ReturnType<typeof workbenchProjectPayloadSkeletonSchema.parse>, 'categories' | 'pendingAssetDeletions' | 'editingPanelLayout' | 'storyboardDesignsByDocumentId'> & {
+type ItemizedPayload = Omit<ReturnType<typeof workbenchProjectPayloadSkeletonSchema.parse>, 'categories' | 'pendingAssetDeletions' | 'editingPanelLayout' | 'categoryViewports' | 'storyboardDesignsByDocumentId'> & {
   categories: unknown[] | undefined
   pendingAssetDeletions: WorkbenchProjectPayload['pendingAssetDeletions']
   editingPanelLayout: WorkbenchProjectPayload['editingPanelLayout']
+  categoryViewports: WorkbenchProjectPayload['categoryViewports']
   storyboardDesignsByDocumentId: Record<string, StoryboardDesign[]> | undefined
 }
 
@@ -304,6 +318,7 @@ function buildPayload(payload: ItemizedPayload, input: unknown): WorkbenchProjec
     ...(payload.generationCanvasScopeStamp ? { generationCanvasScopeStamp: payload.generationCanvasScopeStamp } : {}),
     categories: normalizeCategories(payload.categories),
     generationCanvasLastSeq: payload.generationCanvasLastSeq,
+    ...(payload.categoryViewports ? { categoryViewports: payload.categoryViewports } : {}),
     ...(payload.editingPanelLayout ? { editingPanelLayout: payload.editingPanelLayout } : {}),
     ...(payload.pendingAssetDeletions?.length ? { pendingAssetDeletions: payload.pendingAssetDeletions } : {}),
     ...(Object.values(owner).some((designs) => designs.length > 0) ? { storyboardDesignsByDocumentId: owner } : {}),

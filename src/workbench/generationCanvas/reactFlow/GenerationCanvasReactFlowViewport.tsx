@@ -29,6 +29,7 @@ import type { ConnectionAnchorSide } from '../store/canvasStoreTypes'
 import { getSelectedBounds } from '../components/generationCanvasGeometry'
 import type { CanvasGroupToolbarModel } from '../components/CanvasGroupToolbar'
 import type { GenerationFlowEdge, GenerationFlowNode } from './generationCanvasReactFlowAdapter'
+import type { GraphViewport } from '../../workbenchStore'
 import { canvasViewportFromFlow, isFiniteFlowViewport } from './generationCanvasReactFlowAdapter'
 import { selectFlowZoom } from './canvasViewportScale'
 import { edgeTypes, nodeTypes } from './GenerationCanvasReactFlowNodes'
@@ -74,7 +75,7 @@ type GenerationCanvasReactFlowViewportProps = {
   onViewportFrame?: (viewport: Viewport) => void
   onViewportSettled: (viewport: Viewport) => void
   activeCategoryId: string
-  rememberCategoryViewport: (categoryId: string, viewport: { zoom: number; offset: { x: number; y: number } }) => void
+  rememberCategoryViewport: (categoryId: string, viewport: GraphViewport) => void
   healViewport: (broken: Viewport) => void
   /** 我们自己的视口动画此刻是否在逐帧直写（useReactFlowViewportAnimation）。 */
   isViewportAnimating: () => boolean
@@ -350,9 +351,11 @@ export function GenerationCanvasReactFlowViewport({
         }
         onViewportSettled(nextViewport)
         // 记到**这次手势开始时那个分类**头上：被中断、或收尾正好落在切分类之后，都不许写到别人账上。
+        const settled = canvasViewportFromFlow(nextViewport)
         rememberCategoryViewport(
           viewportGestureCategoryRef.current ?? activeCategoryId,
-          canvasViewportFromFlow(nextViewport),
+          // 无来源的开场适应只供本次会话使用。主动平移和定位动画另有各自的收尾回调。
+          event ? settled : { ...settled, automatic: true },
         )
         viewportGestureCategoryRef.current = null
       }}

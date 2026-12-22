@@ -613,7 +613,7 @@ export default function NomiStudioApp(): JSX.Element {
     const unbindPersistence = projectPersistenceUnbindRef.current
     try {
       const { persistActiveWorkbenchProjectNow } = await import('./project/workbenchProjectSession')
-      await persistActiveWorkbenchProjectNow()
+      await persistActiveWorkbenchProjectNow('close')
       await unbindPersistence?.()
     } catch (error: unknown) {
       setActiveProject((project) => project ? { ...project } : project)

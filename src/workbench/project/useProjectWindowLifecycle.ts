@@ -38,7 +38,7 @@ export function useProjectWindowLifecycle(): void {
         .then(async (confirmed) => {
           if (!confirmed) { getDesktopBridge()?.window?.cancelClose?.(requestId); return }
           const { persistActiveWorkbenchProjectNow } = await import('./workbenchProjectSession')
-          await persistActiveWorkbenchProjectNow()
+          await persistActiveWorkbenchProjectNow('close')
           getDesktopBridge()?.window?.confirmClose?.(requestId)
         })
         .catch((error: unknown) => {
@@ -60,7 +60,7 @@ export function useProjectWindowLifecycle(): void {
       if (reloading.current) return
       reloading.current = true
       void import('./workbenchProjectSession')
-        .then(({ persistActiveWorkbenchProjectNow }) => persistActiveWorkbenchProjectNow())
+        .then(({ persistActiveWorkbenchProjectNow }) => persistActiveWorkbenchProjectNow('close'))
         .then(() => { app.hardReloadWindow?.() })
         .catch((error: unknown) => {
           logRendererError('project-save-failed', error, { trigger: 'hard-reload' })

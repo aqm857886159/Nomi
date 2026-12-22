@@ -7,6 +7,23 @@ const node = { x: 400, y: 100, width: 340, height: 340 }
 const composer = { width: 600, height: 220, gap: 12 }
 
 describe('canvas editing footprint', () => {
+  it.each([[8000, 3000], [1000, 5000]])('keeps the first shot inside the free area at minimum zoom for %i × %i', (width, height) => {
+    const bounds = { x: -320, y: 120, width, height }
+    const screen = { left: 40, top: 8, width: 1280, height: 720 }
+    const { x, y, zoom } = fitEditingBounds(bounds, screen, null)
+    expect(zoom).toBe(0.2)
+    expect(x + bounds.x * zoom).toBe(screen.left + 16)
+    expect(y + bounds.y * zoom).toBe(screen.top + 16)
+  })
+
+  it('preserves centering even when the content fits exactly at minimum zoom', () => {
+    const screen = { left: 40, top: 8, width: 1280, height: 720 }
+    expect(fitEditingBounds({ x: 200, y: -50, width: 6400, height: 3000 }, screen, null))
+      .toEqual({ x: 0, y: 78, zoom: 0.2 })
+    expect(fitEditingBounds({ x: 200, y: -50, width: 400, height: 300 }, screen, null))
+      .toEqual({ x: 280, y: 268, zoom: 1 })
+  })
+
   it('caps first-open fit at 100% and uses the supplied limit for explicit fit', () => {
     const tiny = { x: 0, y: 0, width: 1, height: 1 }
     expect(fitEditingBounds(tiny, view, null).zoom).toBe(1)
