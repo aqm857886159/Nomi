@@ -42,6 +42,7 @@
 **成熟实现对照**
 - Remotion 渲染前按地址记一张下载表：正在下的并进去、下成的直接用、失败的抹掉能重试，下不到就让渲染失败。[download-and-map-assets-to-file.ts](https://github.com/remotion-dev/remotion/blob/20c46b42a7684efdbbc717c7fd503e4c457259d6/packages/renderer/src/assets/download-and-map-assets-to-file.ts)
 - Kdenlive 在渲染窗口里数出缺了几段素材再让人决定。[renderwidget.cpp](https://github.com/KDE/kdenlive/blob/5fdc1e75777b98531cd2bf1c6574d4961f49e851/src/dialogs/renderwidget.cpp#L2628)
+- Shotcut 点导出的第一步就查缺没缺文件，缺了默认停下，但只说「缺了一些文件」、不说是哪几个，还留了「忽略」照样导出。[encodedock.cpp](https://github.com/mltframework/shotcut/blob/0aa8d786f0e5e5b3f705603b0735385b9494a55a/src/docks/encodedock.cpp#L2792)。我们同样在第一步停，但点名每一段，也不给「忽略」：缺了素材的片子就是坏片子。
 
 做法照 Remotion。它的函数绑在自己的渲染器和临时目录里，接不进来；我们要存进项目、写回画布节点、点名是哪一镜，这几步是领域本身。
 
@@ -67,9 +68,9 @@
 
 - **依赖里已有？** 并发用在装的 `p-limit`；下载、超时、大小上限用主进程已有的取回函数。
 - **仓库里已有？** `importRemoteAsset` 与 `localizeRemoteResultUrl` 已有，这次把三处各自的下载收进后者那一处。
-- **生态里已有？** 见 §5 两条。
+- **生态里已有？** 见 §5 三条。
 - **结论**：做法照 Remotion 的下载表，写回和点名自己写。
 
 ## 特征测试清单（动结构前先锁住）
 
-`resultAssetLocalization.test.ts`、`resultMediaBackfillBridge.test.ts`（同一条地址全程只下一遍、失败可重试、换项目不写回）；`timelineMedia.test.ts`、`exportApi.test.ts`、`exportJobs.probeFailure.test.ts`（存不下来不开任务、点名、取消就停）；真 App：`tests/ux/project-asset-healthcheck.walk.mjs`。2027-01-06 复查：每个导出入口各导一条网页片段，时长、音轨、请求次数任一不对就重开。
+`resultAssetLocalization.test.ts`、`resultMediaBackfillBridge.test.ts`（同一条地址全程只下一遍、失败可重试、换项目不写回）；`timelineMedia.test.ts`、`exportApi.test.ts`、`exportJobs.probeFailure.test.ts`（存不下来不开任务、点名、取消就停）；真 App：`tests/ux/export-web-media.walk.mjs`、`tests/ux/project-asset-healthcheck.walk.mjs`。2027-01-06 复查：每个导出入口各导一条网页片段，时长、音轨、请求次数任一不对就重开。

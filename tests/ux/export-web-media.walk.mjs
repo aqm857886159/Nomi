@@ -29,6 +29,7 @@ const video = requireRealMediaAssets(['video-canvas-follow-hand-1080p15']).asset
 const music = path.join(root, 'music.m4a')
 execFileSync(ffmpeg, ['-v', 'error', '-y', '-i', video, '-vn', '-c:a', 'copy', music])
 
+const MIN = JSON.parse(fs.readFileSync(new URL('../../electron/shared/mainWindowSize.json', import.meta.url), 'utf8'))
 const FPS = 24, CLIP_FRAMES = 96, SECONDS = CLIP_FRAMES / FPS
 const ID = 'export-web-media'
 const local = (name) => `nomi-local://asset/${ID}/assets/imported/${name}`
@@ -216,6 +217,14 @@ try {
       check(says[locale].every((line) => said.includes(line)) && said.length === says[locale].length, `${locale}：一次点名全部，每行说清哪几段、为什么、去哪改`, said)
       check(films().length === 0 && jobs().length === 0, `${locale}：没有半截成片，也没建任务`, { films: films(), jobs: jobs() })
       await shot('named')
+      // 窗口缩到最小，这几句也得看得全（放不下的在原处滚）。
+      await win.setViewportSize({ width: MIN.minWidth, height: MIN.minHeight })
+      const box = await win.locator('[data-preview-export-error]').first().evaluate((el) => {
+        const { left, right, top, bottom } = el.getBoundingClientRect()
+        return { left, right, top, bottom, width: innerWidth, height: innerHeight }
+      })
+      check(box.left >= 0 && box.right <= box.width && box.top >= 0 && box.bottom <= box.height, `${locale}：最小窗口里整块都在画面内`, box)
+      await shot('named-narrow')
     })
   }
   console.log(`\n✅ 网页片段导出走查通过（${passed} 项断言）\n   截图：${outDir}`)

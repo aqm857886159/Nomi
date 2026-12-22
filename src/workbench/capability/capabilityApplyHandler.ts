@@ -258,7 +258,6 @@ async function verifyShotsForProduction(shotNodeIds: readonly string[], loaded: 
   return { reviewedShotIds, verdicts: mapShotVerifyReportToProductionVerdicts(reviewedShotIds, report.shotOutcomes, titleByShotId) }
 }
 
-/** 处理一条主进程转发来的能力操作。未知操作抛错（主进程会把错误透传给 agent）。 */
 /** 制作流程要的导出清单：和手动导出同一步，先把素材存到本机；存不下来就抛那句点名的话。 */
 async function productionExportManifest(projectId: string, state: ReturnType<typeof useWorkbenchStore.getState>) {
   return createTimelineExportManifest({
@@ -270,6 +269,7 @@ async function productionExportManifest(projectId: string, state: ReturnType<typ
   })
 }
 
+/** 处理一条主进程转发来的能力操作。未知操作抛错（主进程会把错误透传给 agent）。 */
 export async function handleCapabilityApply(op: string, payload: unknown): Promise<unknown> {
   const data = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>
   const projectId = typeof data.projectId === 'string' ? data.projectId : ''
