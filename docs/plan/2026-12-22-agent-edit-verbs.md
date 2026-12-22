@@ -287,7 +287,7 @@ preview_timeline { startFrame?: int, endFrame?: int }   // 都不写 = 整片
 
 ### 2.8 以后怎么拆、怎么并
 
-操作表由内核线搬到 `electron/shared/timeline/timelineOperations.ts`。分支上的代码（`4c35de2018`，还没合入）是一行一个操作，同一个操作有几种填法就列几份；只有我们自己代码用的操作写在内核里，模型看不见，`place` 和 `set-source` 现在就在那边。`place` 那个 PR 把模型能填的参数加进这张表，宿主查清来源后换成内核收的那一份，不另起一张表：
+操作表由内核线搬到 `electron/shared/timeline/timelineOperations.ts`。分支上的代码（`4c35de2018`，还没推送、没合入）是一行一个操作，同一个操作有几种填法就列几份；只有我们自己代码用的操作写在内核里，模型看不见，`place` 和 `set-source` 现在就在那边。`place` 那个 PR 把模型能填的参数加进这张表，宿主查清来源后换成内核收的那一份，不另起一张表：
 
 | 行 | 给模型看的参数 | 内核收到什么 |
 |---|---|---|
@@ -459,7 +459,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 |---|---|---|
 | 创作者后来手动改过 | `undo_token_invalid`：「用真实编号重试」。编号本来就是真的，模型会一直重试 | 新码 `undo_creator_edited_after`：「什么都没退。创作者在你之后改过『近景』，退了会盖掉他的，别重试。告诉他：你后来改过，没退；要退按 ⌘Z」 |
 | 上面压着 Agent 自己更晚的一轮 | 同上 | 新码 `undo_newer_turn_on_top`：「上面还有你更晚的一轮『加字幕』，编号是 `timeline:v1:turn-5`。先退它，再退这一轮；创作者没说要退那一轮，就先问一句」 |
-| 编号不在记录里 | 同上 | `undo_token_invalid`：「没有这笔记录，可能已经退过，或太早了（最多记 30 步）」。去 `read_timeline` 看现状，不要重试 |
+| 编号不在记录里 | 同上 | `undo_token_invalid`：「没有这笔记录，可能太早了（最多记 30 步）」。去 `read_timeline` 看现状，不要重试 |
 | 同一个 `changeId` 刚退过，又撤一次 | 同上 | 不算失败，按成功回：「这一轮已经退过了，这次什么都没动」。不往更早的一轮退 |
 
 `undo_stale_revision` 不再需要：它说的是「版本对不上」，原因只会是上面前两种，直接说是哪一种。
@@ -559,7 +559,7 @@ edit_timeline: [place, replace, aspect, move, trim, remove, split, transition, t
 
 ## 6. 需要内核提供什么，两边哪里还对不上
 
-内核怎么做归内核线。这里只列要用到的操作，和它的设计卡（`docs/plan/2026-12-22-timeline-single-kernel.md`，在 `refactor/timeline-single-kernel` 分支 `22a27335e3`）对过，操作表的写法又和分支上的代码 `4c35de2018` 对过。它的 7 件事已经拍板；和这张卡对不上的 14 处也都定了，结果在下面。
+内核怎么做归内核线。这里只列要用到的操作，和它的设计卡（`docs/plan/2026-12-22-timeline-single-kernel.md`，在 `refactor/timeline-single-kernel` 分支 `22a27335e3`）对过，操作表的写法又和分支上的代码 `4c35de2018` 对过（两个提交都还没推送）。它的设计卡里操作表写成 `row()`，代码里不是，这里照代码写。它的 7 件事已经拍板；和这张卡对不上的 14 处也都定了，结果在下面。
 
 **需要的操作**：插到第 i 段之前；放片段（按批，全成或全不成）；换素材（长度不变长）；改画幅（进撤销）；裁剪加合拢；字幕跟着镜头走，并给出挪了几条、删了几条；新片段发随机编号并支持批内起名；回执差异（改了哪几段、顺带挪了哪几段）；答得出「这一轮之后还有没有别的改动，是创作者的还是 Agent 的」；音量能加不只能减（和第二条声音轨一起）。
 
