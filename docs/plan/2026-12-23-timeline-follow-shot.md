@@ -141,4 +141,5 @@ followers_moved    Moved along with the shots: 2 captions, 1 audio
 ## 走查
 
 - 新增 `tests/ux/timeline-follow-shot.walk.mjs`：真窗口里三镜、三句字幕、一段配音、一段配乐，手拖第 1 镜到第 2 镜后面，按住时、松手后、撤销后各看一次屏幕，再读一遍项目文件；中英文各一次。
-- 会碰到这些规则的：`timeline-text-track`、`preview-narrow-panels`、`clip-node-editing`、`node-timeline-toolbar`、`timeline-drag-real-shape`。
+- 会碰到这些规则的 9 份也跑了：`timeline-text-track`、`preview-narrow-panels`、`clip-node-editing`、`node-timeline-toolbar`、`timeline-drag-real-shape`、`clip-gesture-ownership`、`timeline-context-menu`、`agent-timeline-ops`、`agent-timeline-receipt`。
+- 结果：新走查中文亮色、英文暗色各一次，其余各一次（中文亮色启动，双语的那几份自己会切），全过，截图看过。
