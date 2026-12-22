@@ -68,11 +68,12 @@ describe('看成片：渲染层备料', () => {
     expect(textBoxes[0].box.width).toBeGreaterThan(0)
   })
 
-  it('范围超出片尾就看到片尾；整段都在片尾之后、或时间轴是空的，说清下一步，不去画', async () => {
+  it('范围超出片尾就看到片尾；整截都在片尾之后，看片尾同样长的一截；时间轴是空的，说清下一步，不去画', async () => {
     await expect(read({ startFrame: 60, endFrame: 900 })).resolves.toMatchObject({ startFrame: 60, endFrame: 90, captionsChecked: 1 })
     expect(asked().cells.every((cell) => cell.frame >= 60 && cell.frame < 90)).toBe(true)
+    await expect(read({ startFrame: 900, endFrame: 930 })).resolves.toMatchObject({ startFrame: 60, endFrame: 90, picture: { given: true } })
+    await expect(read({ startFrame: 90, endFrame: 900 })).resolves.toMatchObject({ startFrame: 0, endFrame: 90, picture: { given: true } })
     filmSheet.mockClear()
-    await expect(read({ startFrame: 100, endFrame: 200 })).resolves.toMatchObject({ findings: [], picture: noPicture('The film ends at frame 90.') })
     setTimeline([])
     await expect(read()).resolves.toMatchObject({ picture: noPicture('The timeline is empty: put clips on it first.') })
     expect(filmSheet).not.toHaveBeenCalled()

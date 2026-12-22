@@ -227,9 +227,11 @@ export function splitPreview({ picture: drawn, ...facts }: z.infer<typeof previe
   return { metadata: { ...facts, picture }, images: [image] };
 }
 
-/** 问的是哪一截，答的就得是哪一截：起点相同，终点只会因为片尾变早。 */
+/** 问的是哪一截，答的就得是哪一截：终点只会因为片尾变早；起点只有整截都在片尾之后才会变早。 */
 export function answersPreview(input: TimelineReadInput, result: { startFrame: number; endFrame: number }): boolean {
-  return input.operation === "preview_timeline" && result.startFrame === (input.startFrame ?? 0) && result.endFrame <= (input.endFrame ?? Infinity);
+  if (input.operation !== "preview_timeline") return false;
+  const { startFrame = 0, endFrame = Infinity } = input;
+  return result.endFrame <= endFrame && (result.startFrame === startFrame || result.endFrame <= startFrame);
 }
 
 const readTimelineInputSchema = z.object({ operation: z.literal("read_timeline") }).strict();

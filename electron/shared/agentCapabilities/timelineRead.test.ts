@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   TIMELINE_READ_CAPABILITY,
+  answersPreview,
   timelineOperationSchema,
   timelineEditPlanModelSchema,
   timelineEditPlanSchema,
@@ -30,6 +31,13 @@ describe("timeline.read capability contract", () => {
       timelineReadInputForAlias("inspect_timeline_range", { startFrame: 12, endFrame: 24 }),
     ).toEqual({ operation: "inspect_timeline_range", startFrame: 12, endFrame: 24 });
     expect(timelineReadPiInputSchemaForAlias("read_timeline")?.safeParse({ extra: true }).success).toBe(false);
+  });
+
+  it("看成片：收到片尾的算答对，换了一截的不算", () => {
+    const answers = (asked: { startFrame?: number; endFrame?: number }, startFrame: number, endFrame: number) =>
+      answersPreview({ operation: "preview_timeline", ...asked }, { startFrame, endFrame });
+    expect([answers({}, 0, 90), answers({ startFrame: 60, endFrame: 900 }, 60, 90), answers({ startFrame: 900, endFrame: 930 }, 60, 90)]).toEqual([true, true, true]);
+    expect([answers({}, 30, 90), answers({ startFrame: 30, endFrame: 60 }, 0, 60), answers({ startFrame: 30, endFrame: 60 }, 30, 90)]).toEqual([false, false, false]);
   });
 
   it("validates a bounded plan preview without accepting unknown operation fields", () => {

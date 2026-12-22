@@ -24,13 +24,15 @@ export type FilmSheetInput = {
   signal?: AbortSignal;
   /** 量素材最多花多久；到点没量完的写「没看过」，下次接着量。 */
   measureBudgetMs?: number;
+  /** 画图最多花多久；到点就停，逐段结果照给。 */
+  drawBudgetMs?: number;
 };
 
 /** 每批画几格：一起开的输入越多内存越高，一格一批又慢。 */
 const BATCH = 3;
 
-async function drawSheet(input: FilmSheetInput, manifest: NomiRenderManifestV1): Promise<DrawnPicture> {
-  const { cells, signal } = input;
+async function drawSheet(input: FilmSheetInput, manifest: NomiRenderManifestV1, signal: AbortSignal): Promise<DrawnPicture> {
+  const { cells } = input;
   const layout = filmSheetLayout(manifest.profile, cells.length);
   const { cellWidth, cellHeight, columns, rows, gutter, width, height } = layout;
   const ffmpeg = async (args: string[]) => { const { code, stderr } = await runQuietly(args, signal); if (code !== 0) throw new Error(stderr.slice(-400)); };
@@ -64,10 +66,13 @@ export async function makeFilmSheet(input: FilmSheetInput): Promise<FilmSheetRep
   // 画不出来的段拿掉再画：那一格露底，坏在哪由上面的结果说。
   const drawable = (id: string) => !facts.get(id)?.lost && !facts.get(id)?.webLink;
   const drawn: NomiRenderManifestV1 = { ...manifest, timeline: { ...manifest.timeline, tracks: manifest.timeline.tracks.map((track) => ({ ...track, clips: track.clips.filter((clip) => drawable(clip.id)) })) } };
+  // 读工具最多等 30 秒：量 8 秒、画 18 秒，剩下的留给渲染层出字幕图。
+  const limit = AbortSignal.timeout(input.drawBudgetMs ?? 18_000);
   try {
-    return { picture: await drawSheet(input, drawn), findings };
+    return { picture: await drawSheet(input, drawn, signal ? AbortSignal.any([signal, limit]) : limit), findings };
   } catch (error) {
     signal?.throwIfAborted();
+    if (limit.aborted) return { findings, picture: noPicture("This computer was too busy to draw the sheet in time: look again in a moment.") };
     logError("export", "film_sheet_draw_failed", error, { projectId: manifest.projectId });
     return { findings, picture: noPicture(error instanceof BoundedProcessError && error.code === "spawn_failed"
       ? "The FFmpeg that ships with Nomi did not start, so nothing could be measured or drawn. Calling again will not help: ask the user to reinstall Nomi."

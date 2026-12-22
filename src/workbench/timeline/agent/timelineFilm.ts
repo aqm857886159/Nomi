@@ -62,25 +62,26 @@ export async function readTimelineSurface({ input, projectId, signal }: {
   const { timeline, aspectRatio, resolution, revision, key } = snapshot()
   const manifest = buildRenderManifestRequest({ projectId, timeline, aspectRatio, resolution, quality: 'standard', preset: 'publish' })
   const { durationFrames, tracks } = manifest.timeline
-  const startFrame = input.startFrame ?? 0
-  const range = { startFrame, endFrame: Math.max(startFrame, Math.min(input.endFrame ?? durationFrames, durationFrames)) }
+  // 只看不改，问过了头就收到片尾；整截都在片尾之后，就看片尾同样长的一截。
+  const { startFrame: from = 0, endFrame: to = durationFrames } = input
+  const endFrame = Math.min(to, durationFrames)
+  const startFrame = from < endFrame ? from : Math.max(0, endFrame - (to - from))
+  const range = { startFrame, endFrame }
   const answer = ({ picture, findings }: FilmSheetReply, captionsChecked: number) => previewResultSchema.parse({
     operation: input.operation, projectId, revision, aspectRatio, fps: timeline.fps, ...range,
     captionsChecked, ...boundFindings(findings), picture,
   })
-  if (range.endFrame === startFrame) {
-    return answer({ findings: [], picture: noPicture(durationFrames ? `The film ends at frame ${durationFrames}.` : 'The timeline is empty: put clips on it first.') }, 0)
-  }
+  if (!durationFrames) return answer({ findings: [], picture: noPicture('The timeline is empty: put clips on it first.') }, 0)
   const desktop = getDesktopBridge()?.exports
   if (!desktop) throw new SurfacePortWireError('surface_port_unavailable')
 
   const { width, height } = manifest.profile
   const cells = pickFilmCells(tracks, range)
-  const captions = timeline.textClips.filter((clip) => clip.startFrame < range.endFrame && clip.endFrame > startFrame)
+  const captions = timeline.textClips.filter((clip) => clip.startFrame < endFrame && clip.endFrame > startFrame)
   const ruler = canvasOf(1, 1).context
-  const textBoxes = captions.flatMap(({ id, style, startFrame: from, endFrame: to }, index): FilmTextBox[] => {
+  const textBoxes = captions.flatMap(({ id, style, ...clip }, index): FilmTextBox[] => {
     const box = drawTextBox(ruler, captions[index], width, height)
-    return box ? [{ clipId: id, title: style === 'title', startFrame: from, endFrame: to, box }] : []
+    return box ? [{ clipId: id, title: style === 'title', startFrame: clip.startFrame, endFrame: clip.endFrame, box }] : []
   })
   manifest.textOverlays = []
   for (const clip of captions) {

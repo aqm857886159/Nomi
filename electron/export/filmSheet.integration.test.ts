@@ -65,7 +65,7 @@ const broken = (sheet: Sheet) => sheet.findings.filter((row) => row.verdict === 
 const whyOf = (sheet: Sheet, clipId: string | undefined) => broken(sheet).filter((row) => row.clipId === clipId).map((row) => row.why).join(" ");
 
 /** 渲染层会备好的那几样：挑哪几格、字幕框、帧号层。 */
-async function look(input: { manifest: NomiRenderManifestV1; textOverlays?: Overlay[]; range?: FrameRange; unavailable?: Map<string, "no_file" | "web_link">; measureBudgetMs?: number }) {
+async function look(input: { manifest: NomiRenderManifestV1; textOverlays?: Overlay[]; range?: FrameRange; unavailable?: Map<string, "no_file" | "web_link">; measureBudgetMs?: number; drawBudgetMs?: number }) {
   const { manifest, textOverlays = [], range = { startFrame: 0, endFrame: manifest.timeline.durationFrames }, ...rest } = input;
   const cells = pickFilmCells(manifest.timeline.tracks, range);
   const layout = filmSheetLayout(manifest.profile, cells.length);
@@ -222,6 +222,12 @@ describe("坏在哪里", () => {
     const sheet = await look({ manifest: film([{ id: "shot", file: tail(), startFrame: 0, endFrame: 150 }]), textOverlays: [], measureBudgetMs: 0 });
     expect(sheet.findings.map((row) => row.verdict)).toEqual(["unchecked"]);
     expect(sheet.picture.given).toBe(true);
+  }, 60_000);
+
+  it("画不完也要按时回来：没给图说清楚，量出来的坏处照样给", async () => {
+    const sheet = await look({ manifest: film([{ id: "shot", file: tail(), startFrame: 0, endFrame: 150 }]), drawBudgetMs: 0 });
+    expect(sheet.findings.map((row) => row.verdict)).toEqual(["usable", "broken"]);
+    expect(sheet.picture).toEqual({ given: false, why: expect.stringMatching(/too busy.*Nobody has seen/) });
   }, 60_000);
 
   it("还是网页链接的素材写「没看过」，不说坏也不说好，别的段照样画", async () => {
