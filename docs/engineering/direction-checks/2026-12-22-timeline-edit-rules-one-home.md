@@ -1,0 +1,114 @@
+# 方向检查：同一个剪辑动作，手拖、Agent、剪辑节点各得各的结果（类根因复盘，RW）
+
+- 日期：2026-12-22
+- 触发：`node scripts/fix-churn.mjs src/workbench/workbenchStore.ts`：近 14 天 5 个修复、近 60 天 12 个；`src/workbench/timeline/kernel/timelineKernel.ts` 近 14 天 4 个；自写登记 `timeline-edit-operations` 近 30 天 6 个、`timeline-gesture-review` 3 个、`timeline-text-overlay` 1 个。
+- 普查和设计：`docs/plan/2026-12-22-timeline-single-kernel.md`。这份只答方向，不重复表格。
+- 写的人：实现线自己。方向本身先由另一条线独立盲审过，再由协调裁定，不是这条线自己选的。
+
+**这一处的全图在哪**：表外（`docs/engineering/seams.json` 没有登记「剪辑动作 → 时间轴内容」这条交接）。全图见设计卡的「谁能写时间轴」和「谁调了哪个写操作」。
+
+### 0. 一句话根因
+
+时间轴内容谁都能写：四批代码在不同月份各写了一套「移动、裁剪、切开、删除」，类型上又没有东西拦着，所以每修好一套，另外几套还是旧的。
+
+### 1. 归类表：bug → 直接原因 → 类
+
+`workbenchStore.ts` 近 14 天的 5 个修复，逐个看是不是同一个根因：**5 个里 1 个是，1 个沾边，3 个不是**。这个文件是大枢纽，热度主要来自别的类。
+
+| 提交 | 直接原因 | 同一个根因吗 |
+|---|---|---|
+| `13e4d9711c`（12-16）拖动改成按序插入 | 界面拖动自带一套「找最近空位」，和内核不是一套 | **是**。只收了拖动这一个动作，微移、剪辑节点、Agent 都没跟上 |
+| `4b48c7a878`（12-14）画幅谁说了算 | 画幅在时间轴外面另存一份 | 沾边：同是「同一件事存两份」，但那是画幅。12-15 的 `717fd6c735` 已并进时间轴 |
+| `82afc390e1`（12-16）缩放适配到哪儿了 | 组件和仓库各记一份缩放状态 | 不是。视图状态，不是内容 |
+| `ee72da767f`（12-13）集显机器播放卡顿 | 播放时钟和跳转混用一个字段 | 不是。播放同步 |
+| `95f577c9a8`（12-13）对外工具说明 | 只改了引用路径（时间轴代码临时挪过一次家），当天由 `ca826383f9` 挪回 | 不是 |
+
+这次在 main 上实测出来、还没人修的同类：
+
+| 现象 | 直接原因 | 类 |
+|---|---|---|
+| Agent 移动撞到片段就失败，手拖能插进去 | 两套移动规则 | 规则多份 |
+| 左边手动能拉过素材开头；右边 Agent 拉不回来 | 两套裁剪规则，各错一半 | 规则多份 |
+| 切开带淡入淡出的配音后，整条轴改不动 | 手动侧不验结果就写进去，内核又拒绝整条不合法的轴 | 写入不经检查 |
+| 字幕拉长压住下一条，之后 Agent 全部失败 | 同上 | 写入不经检查 |
+| 取景、字幕大小、对齐到镜头撤销不了 | 每个动作自己记得写撤销，这几个忘了 | 撤销靠自觉 |
+| 同一素材放两次，两段同一个编号 | 编号靠拼，写入时没人查重 | 写入不经检查 |
+
+### 2. 为什么这一类会一直出现
+
+四套规则的出生日期：`timelineEdit.ts` 2026-05-21，`clipNodeSequence.ts` 2026-08-14，`adoptionApply.ts` 2026-08-26，`timelineKernel.ts` 2026-08-29（给 Agent 用的，验得最严）。后来的每一套都是「前一套不合用，旁边再写一套」，没有一次回头把前面的收掉。
+
+内核建好以后，手动侧没有非用它不可的理由：仓库里的 `timeline` 是普通对象，任何地方都能展开、改一下、写回去。用编译器数，这样的地方有 38 处。规则靠大家自觉统一，而 38 处里总有一处没跟上。
+
+更糟的是严和松混在一起：手动侧写得进不合法的内容，内核看到不合法就整条拒绝。于是手动的一个小毛病会让 Agent 从此什么都改不了，而用户看到的只是「Agent 又失败了」。
+
+| 铁律 | 这一类对应什么 | 证据 |
+|---|---|---|
+| ⑩ 说的=摆的 | Agent 把字幕改成 0–60，结果落在 70–130，还报成功 | 对拍测试「字幕」与设计卡第 5 件 |
+| ⑪ 能选到 | 不适用：这里没有模型和参数可选 | — |
+| ⑫ 点了=以为的 | 按撤销没反应；拉长、切开以后别的动作失灵 | `src/workbench/timeline/timelineManualAgentParity.test.tsx` |
+
+### 3. 不改结构的话，接下来会冒出什么
+
+| 预测 | 怎么验证 |
+|---|---|
+| 下一个 PR 给 Agent 加「放上轨、换来源、改画幅、roll」，手动侧没有对应规则，会再多出至少两处两边不一样 | 对拍测试给新操作各加一条，不收口就红 |
+| 新加的手动动作里还会有忘记写撤销的 | `git grep -n recordTimelineChange -- src/workbench` 对照写动作清单；收口后这个函数只剩提交口一处 |
+| 用户继续报「时间轴拖不动、删不掉」，查下来是编号重复或内容不合法 | 拿报告的项目跑 `validateTimeline` |
+
+### 4. 靶子独立性检查
+
+- 移动、删除、裁剪比的是两条真实入口的结果（界面调的 store 动作、Agent 真正走的写入函数）；另外加了「动作真的做成了」的断言，免得两边一起不动也算过。
+- 其余的期望值是这条线写死的，依据分别是：裁剪停在素材开头、裁掉的能拉回来，有 OpenCut 的开源实现同向佐证；转场留在接缝上，沿用 2026-12-16 已定的「转场跟着接缝走」；切开后不留非法内容、撤销回到原样、两段编号不同、转场不重复，是「时间轴必须合法」和「一步撤销」本身的要求。
+- 「压到别的片段」只要求两边一样、结果合法、片段真的动了，没有写死插在哪，因为归哪一种要协调定。
+- 测试和复现是同一条线写的，这是弱点。停点 2 由另一条线验收。没有「修对了反而掉分」的先例。
+- 提案说的 5 处分叉有 2 处按原话复现不了（删除漏记撤销：那个函数没人调用；切开被收到边界内：实际什么都不做），照实写进了设计卡，没有硬造测试。
+
+### 5. 这一整块归谁（P0）
+
+这一整块：把一次剪辑动作变成新的时间轴内容（移动、裁剪、切开、删除、插入、字幕、转场、撤销记在哪）
+归谁：我们唯一的主人 `src/workbench/timeline/kernel/timelineKernel.ts:667`；语义照 OpenTimelineIO `editAlgorithm.h`（提交 8d601ce3，https://github.com/AcademySoftwareFoundation/OpenTimelineIO/blob/8d601ce3c8591942306ffb65d46acddec9c6fb7b/src/opentimelineio/algo/editAlgorithm.h ）
+我们哪里绕开了它：`src/workbench/timeline/timelineEdit.ts:101`（整套手动规则）、`src/workbench/timeline/timelineTextEdit.ts`、`src/workbench/workbenchStore.ts:530`（直接写转场）、`src/workbench/adoption/adoptionApply.ts:22`（放上时间轴）、`src/workbench/generationCanvas/nodes/clipNodeSequence.ts:96`（剪辑节点）；共 38 处能直接写
+
+**成熟实现对照（必填）**
+
+| 谁 | 怎么避免这一类 | 我们能接什么 |
+|---|---|---|
+| OpenTimelineIO（Apache-2.0，链接见上） | 编辑算法只有一份，轨道不对外暴露可改的数组 | 十个操作的语义，和它仓库里 `test_editAlgorithm.cpp` 能搬的用例 |
+| OpenCut classic（MIT）[commands.ts](https://github.com/OpenCut-app/OpenCut/blob/cf5e79e919144200294fb9fed22a222592a0aeea/apps/web/src/core/managers/commands.ts) | 改动只能走一个执行口，撤销在口上记 | 「撤销记在提交口」；裁剪两头的边界算法 |
+| LTX Desktop（Apache-2.0）[editor-actions.ts](https://github.com/Lightricks/LTX-Desktop/blob/3755938babe6c98ec6a5d175690f18d691acbe26/frontend/views/editor/editor-actions.ts) | 动作是纯函数，统一包一层记历史 | 同上，互相印证 |
+
+为什么现在不直接装一个库：官方只有 C++ 和 Python 版。npm 上找到一个 TypeScript 移植版 [`timeline-ts`](https://www.npmjs.com/package/timeline-ts) 0.19.1（Apache-2.0，十个操作齐全），下载下来跑了五个小例子，暂不接，理由四条：
+
+1. 裁剪越界它自己也有。它的 `trim` 不管素材有多长：只剩 70 帧时往左拉 90，得到从素材第 -20 帧开始的片段；200 帧的素材能拉成 360 帧。它的 `ripple` 左边会停住。边界仍要我们自己守。
+2. 它的轨道是「片段、空隙」首尾相接，我们存的是每段的起始帧，存盘格式这次不能改，每次改动都要来回翻译。
+3. 它没有我们的领域约束：Agent 试算与内容版本、花钱生成的片段不许被盖掉、配音淡入淡出、字幕、转场跟着接缝。
+4. 2026-12-03 才发布，一个维护者，仓库 1 个星。
+
+它的好处是能当尺子：同一组动作让它和内核各跑一遍，比结果。已登记成候选 `timeline-ts-edit-parity`（`docs/engineering/prior-art-candidates.json`），`timeline-edit-operations` 2027-01-19 复查时一起看。另一个 `opentimelineio`（个人发布的 0.1.0，不是官方包）只有数据结构，没有编辑算法。
+
+三条自写登记：
+
+- `timeline-edit-operations`：现在换不了的理由见上面四条。这次把它从五个文件收到内核一个目录，复查日 2027-01-19 不变，届时看对拍测试有没有新增的不一致。
+- `timeline-gesture-review`：手势生命周期仍归 `timelineGesture.ts`，这次只拿走它旁边的内容写入（取景、声音）。
+- `timeline-text-overlay`：排版和叠图不动，只有字幕的编辑规则（`timelineTextEdit.ts`）搬进内核。
+
+### 6. 三条路对比表 + 推荐
+
+| 选项 | 做什么 | 代价 | 选了以后同一类还会不会出现、从哪出现 | 风险 | 推荐 |
+|---|---|---|---|---|---|
+| 沿原方向修 | 17 条红各修各的，两边都改 | 小，约十几处小改 | 会。38 处还在，下一个新动作照样漏 | 低 | 否 |
+| 换一种做法 | 手动侧全部改调内核；`timeline` 换成只有内核能造的类型，别处写不进去；撤销记在提交口。语义照 OpenTimelineIO。由这条线做，一个 PR | 中到大，至少动 17 个产品文件（现在引用这两份手动规则的），6 份测试搬家 | 「规则多份」和「忘记撤销」不会，写了编译不过。剩一个口子是强转类型，加一条检查看住 | 老项目里不合法的内容会被内核拒绝，必须同时补载入修复 | **是** |
+| 换成现成的库 | 装 `timeline-ts`，内核改成它的外壳 | 大：每次改动来回翻译两种模型，领域约束仍要自己写 | 「规则多份」会收掉，但手动侧能直接写状态这件事不变，仍要做「换一种做法」里的类型；裁剪越界会从库里出来 | 新包、单人维护 | 否，先当尺子 |
+| 删掉 | 最小单位是 `timelineEdit.ts` 这一个文件，加上没人调用的 `removeTimelineClip`、`restoreTimeline` | 已含在「换一种做法」里 | 只删不换，手动剪辑就没了 | 高 | 随「换一种做法」一起做 |
+
+### 7. 用户要权衡的核心
+
+统一以后，剪辑节点里删一段会留空隙，和预览页一样，不再自动合拢：换来的是同一个键在哪里都一样，代价是习惯了节点里自动合拢的人要多按一次 ⇧Delete。（交协调定，见设计卡第 4 件。）
+
+## 特征测试清单
+
+- 新增：`src/workbench/timeline/timelineManualAgentParity.test.tsx`（main 上 17 红 3 绿）。
+- 已有、停点 2 搬家但断言不放宽：`timelineEdit.test.ts`、`timelineEditReconcile.test.ts`、`timelineGroupEdit.test.ts`、`timelineInsertPlacement.test.ts`、`timelineClipVisibleSpan.test.ts`、`clipFramingEdit.test.ts`。
+- 已有、原地不动：`src/workbench/timelineUndo.test.ts`、`timelineNodeReconcile.test.ts`、`timelineTextEdit.test.ts`、`timelineGesture.test.ts`、`kernel/timelineKernel.test.ts`、`kernel/timelineKernel.insertInOrder.test.ts`、`agent/timelineCapabilityTarget.test.ts`、`addAssetToTimeline.test.ts`、`adoption/adoptionBridge.test.ts`、`generationCanvas/nodes/clipNodeSequence.test.ts`。
+- 没钉住的：真窗口里的裁剪手柄错位、吸附到播放头。停点 1 不起真窗口，停点 2 补。
