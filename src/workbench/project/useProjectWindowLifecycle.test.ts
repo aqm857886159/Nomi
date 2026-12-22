@@ -11,7 +11,10 @@ const deps = vi.hoisted(() => ({
   cleanups: [] as Array<() => void>,
 }))
 vi.mock('react', () => ({ useCallback: (callback: unknown) => callback, useRef: (current: unknown) => ({ current }), useEffect: (effect: () => void | (() => void)) => { const cleanup = effect(); if (cleanup) deps.cleanups.push(cleanup) } }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: deps.t }) }))
+vi.mock('react-i18next', async (original) => ({
+  ...await original<typeof import('react-i18next')>(),
+  useTranslation: () => ({ t: deps.t }),
+}))
 vi.mock('../../design', () => ({ confirmDialog: deps.confirm }))
 vi.mock('../../ui/toast', () => ({ toast: deps.toast }))
 vi.mock('./workbenchProjectSession', () => ({ persistActiveWorkbenchProjectNow: deps.save }))
