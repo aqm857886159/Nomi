@@ -126,7 +126,7 @@ const reportHead = (text) => (/验收\s*HEAD[^0-9a-fA-F\n]{0,12}([0-9a-f]{7,40})
 const lineKey = (text) => String(text ?? '').replace(/[（(·].*$|^[\s`'"@]+|[`'"]/g, '').trim().toLowerCase()
 // 排除自验时也识别全角字、内嵌空白和标点装饰。正文和报告的一致性仍按原来的精确编号核对。
 const identityKey = (text) => lineKey(text).normalize('NFKC').toLowerCase().replace(/[\s\p{Cf}]/gu, '').replace(/^\p{P}+|\p{P}+$/gu, '')
-const reportVerifier = (text) => /验收线\s*[:：]\s*([^（(，,；;|\r\n]+)/.exec(text)?.[1]?.trim() ?? null
+const reportVerifier = (text) => /验收线\s*[:：]([^（(，,；;|\r\n]+)/.exec(text)?.[1]?.trim() ?? null
 
 /**
  * 独立验收。旧判据只看「贴了链接 + 验收线 ≠ 实现线」——#1264 的报告结论是「不通过」时也能全绿。

@@ -576,7 +576,8 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
       console.error(`[pre-push] PR 正文取自 ${pr.source}`)
       args.push('--pr')
       env.NOMI_PR_BODY = pr.body
-      if (pr.title) Object.assign(env, { NOMI_PR_TITLE: pr.title, PR_JUDGEMENT_CREATED_AT: pr.createdAt })
+      if (pr.title) env.NOMI_PR_TITLE = pr.title
+      if (typeof pr.createdAt === 'string' && pr.createdAt.trim()) env.PR_JUDGEMENT_CREATED_AT = pr.createdAt
     } else console.error(`[pre-push] 正文类门岗跳过正文，仍查机器产出重量：${pr.reason}；CI 侧仍会查完整正文`)
     for (const name of bodyGates) entries.push({ name, run: async () => ({ name, ...(await runNode(args, env, { name })) }) })
   }

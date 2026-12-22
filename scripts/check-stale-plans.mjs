@@ -11,7 +11,7 @@ function awaitingReview(text) {
   for (const raw of text.split(/\r?\n/, STATUS_HEAD_LINES)) {
     const line = raw.trim().replace(/^(?:>\s*)?(?:[-*]\s+)?/, '').replaceAll('**', '')
     const field = /^(?:状态|status)\s*[:：]\s*([^。；;]*)/i.exec(line)
-    if (field) return field[1].includes('待评审') && !/已落地|作废|已废弃|⛔/.test(field[1])
+    if (field) return field[1].includes('待评审') && !/已落地|已交付|作废|已废弃|⛔/.test(field[1])
     const marker = statusOf(line)
     if (marker && line.startsWith(marker) && line.slice(marker.length).trimStart().startsWith('待评审')) return true
   }

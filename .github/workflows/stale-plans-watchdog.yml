@@ -57,4 +57,4 @@ jobs:
             echo '发现多个跟踪单，停止写入。' >&2
             exit 1
           fi
-          gh issue pin "$number"
+          gh issue pin "$number" --repo "$GITHUB_REPOSITORY"
