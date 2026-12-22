@@ -14,6 +14,8 @@
   "scope_paths": [
     "electron/agentLane/laneToolSchema.mts",
     "electron/assets/projectAssetLease.ts",
+    "electron/capabilityCore/mcpCapabilityProjection.ts",
+    "electron/capabilityCore/mcpGenerationToolCatalog.ts",
     "electron/capabilityCore/mcpTransportSchemaFromZod.ts",
     "electron/capabilityCore/modelOnboarding/kit.ts",
     "electron/catalog/catalogPackageFormat.ts",
@@ -23,6 +25,8 @@
     "electron/providerAdapter/agentCompileRequest.ts",
     "electron/providerAdapter/declarationCard.ts",
     "electron/providerAdapter/validator.ts",
+    "electron/shared/agentCapabilities/canvasModelShapes.ts",
+    "electron/shared/agentCapabilities/canvasWrite.ts",
     "electron/shared/agentCapabilities/flatModelInput.ts",
     "electron/shared/agentCapabilities/jsonArgTolerance.ts",
     "electron/shared/agentCapabilities/modelVisibleJsonSchema.ts",
@@ -46,6 +50,7 @@
     }
   ],
   "invariants": [
+    "时间线撤销从同一份严格输入契约派生，MCP 必填 changeId 与 expectedRevision。保留整数边界和操作要求，去除重复字段说明，中英文目录投影和完整结果均须通过 check:mcp-payload。",
     "合法工具参数可调用，未声明字段仍由严格对象拒收，默认值和变换不能把输出类型误发成输入。"
   ],
   "invariant_owner_layer": {
@@ -58,6 +63,8 @@
   "recurrence_check_on": "2027-01-03",
   "doors": [
     { "kind": "read", "path": "electron/assets/projectAssetLease.ts", "symbol": "assetLeaseSchema" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpCapabilityProjection.ts", "symbol": "undoTimelineEditInputBaseSchema" },
+    { "kind": "read", "path": "electron/capabilityCore/mcpGenerationToolCatalog.ts", "symbol": "generationTransportSchema" },
     { "kind": "read", "path": "electron/catalog/catalogPackageFormat.ts", "symbol": "vendorBundleSchema" },
     { "kind": "read", "path": "electron/catalog/metasoAccounting.ts", "symbol": "taskUsage" },
     { "kind": "read", "path": "electron/catalog/metasoRequestTransforms.ts", "symbol": "happyWanParameters" },
@@ -66,7 +73,11 @@
     { "kind": "read", "path": "electron/providerAdapter/declarationCard.ts", "symbol": "declaredAssetIngestionSchema" },
     { "kind": "read", "path": "electron/providerAdapter/validator.ts", "symbol": "declaredAssetIngestionSchema" },
     { "kind": "read", "path": "electron/providerAdapter/validator.ts", "symbol": "adapterSuppliedContractSchema" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/canvasModelShapes.ts", "symbol": "storyboardShotSchema" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/canvasWrite.ts", "symbol": "storyboardPlanParamsSchema" },
     { "kind": "read", "path": "electron/shared/agentCapabilities/jsonArgTolerance.ts", "symbol": "parseJsonText" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/timelineWrite.ts", "symbol": "undoTimelineEditInputBaseSchema" },
+    { "kind": "read", "path": "electron/shared/agentCapabilities/verbs/verbProjections.ts", "symbol": "undoTimelineEditInputBaseSchema" },
     { "kind": "write", "path": "electron/agentLane/laneTools.mts", "symbol": "issuesFromZod" },
     { "kind": "write", "path": "electron/agentLane/laneToolSchema.mts", "symbol": "modelFacingBranch" },
     { "kind": "write", "path": "electron/agentLane/laneToolSchema.mts", "symbol": "toPublishedJsonSchema" },
@@ -77,7 +88,7 @@
     { "kind": "write", "path": "electron/capabilityCore/modelOnboarding/kit.ts", "symbol": "declarationCardJsonSchema" },
     { "kind": "write", "path": "electron/capabilityCore/modelOnboarding/kit.ts", "symbol": "adapterContractJsonSchema" },
     { "kind": "write", "path": "electron/capabilityCore/transportFailure.ts", "symbol": "issuesFromZod" },
-    { "kind": "write", "path": "electron/integrationCertification/integrationSession.ts", "symbol": "adapterContractJsonSchema" },
+    { "kind": "write", "path": "electron/integrationCertification/integrationSessionRunView.ts", "symbol": "adapterContractJsonSchema" },
     { "kind": "write", "path": "electron/shared/agentCapabilities/flatModelInput.ts", "symbol": "toPublishedJsonSchema" },
     { "kind": "write", "path": "electron/shared/agentCapabilities/flatModelInput.ts", "symbol": "modelFacingBranch" },
     { "kind": "write", "path": "electron/shared/agentCapabilities/modelFacingTools.ts", "symbol": "toRuntimeJsonSchema" },
@@ -90,9 +101,9 @@
     { "kind": "write", "path": "src/workbench/generationCanvas/agent/runStoryboardPlanner.ts", "symbol": "toPublishedJsonSchema" }
   ],
   "door_reduction": {
-    "before": 30,
-    "after": 31,
-    "why_not": "各业务入口继续校验自己的输入。模型发布和校验共用 modelFacingBranch 识别结构化参数，删去独立的字符串分支识别和旧转换器。"
+    "before": 35,
+    "after": 37,
+    "why_not": "时间线撤销直接复用严格的撤销输入，生成参数递归引用由 Zod 4 导出到 $defs，删除依赖字段顺序的合并。模型发布和校验共用 modelFacingBranch 识别结构化参数，删去独立的字符串分支识别和旧转换器。"
   },
   "generality_proof": "工具目录与聚合工具通过 toRuntimeJsonSchema 使用同一 Zod 输入定义，递归由原生导出器负责，pi 和 MCP 的发布约束只在导出后应用。",
   "shared_boundaries": [
@@ -122,7 +133,7 @@
     "reason": "每个新工具都可能在不兼容的转换器中丢失输入约束。",
     "same_class_scan": [
       "rg zod-to-json-schema 定位模型输入发布、接入工具包及供应商合同。",
-      "node scripts/door-map.mjs assetLeaseSchema vendorBundleSchema taskUsage happyWanParameters productionExecutionBindingSchema adapterSuppliedContractSchema declaredAssetIngestionSchema parseJsonText issuesFromZod modelFacingBranch toPublishedJsonSchema toRuntimeJsonSchema declarationCardJsonSchema adapterContractJsonSchema（parseJsonText 只取 jsonArgTolerance 内的局部函数）。"
+      "node scripts/door-map.mjs assetLeaseSchema vendorBundleSchema taskUsage happyWanParameters productionExecutionBindingSchema adapterSuppliedContractSchema declaredAssetIngestionSchema parseJsonText issuesFromZod modelFacingBranch toPublishedJsonSchema toRuntimeJsonSchema declarationCardJsonSchema adapterContractJsonSchema storyboardPlanParamsSchema storyboardShotSchema undoTimelineEditInputBaseSchema generationTransportSchema（parseJsonText 只取 jsonArgTolerance 内的局部函数）。"
     ]
   },
   "prevention": {
@@ -139,7 +150,9 @@
     ]
   },
   "regression_tests": [
-    "electron/agentLane/laneToolSchema.test.ts"
+    "electron/agentLane/laneToolSchema.test.ts",
+    "electron/capabilityCore/mcpProtocol.test.ts",
+    "electron/capabilityCore/modelNameModeParity.test.ts"
   ],
   "class_regression_tests": [
     "electron/agentLane/laneToolSchema.test.ts"

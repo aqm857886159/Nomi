@@ -83,7 +83,7 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
     const handled = await handleTimelineEditConfirmation({
       ...applyRequest,
       args: { operation: 'undo' },
-      built: { operation: 'undo', leaseHandle: 'lease-a', undoToken: 'undo-1' },
+      built: { operation: 'undo', leaseHandle: 'lease-a', changeId: 'undo-1' },
     }, dependencies)
 
     expect(handled).toBe(true)

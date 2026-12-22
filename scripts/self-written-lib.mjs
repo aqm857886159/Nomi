@@ -24,7 +24,7 @@ export const SELF_WRITTEN_STATUSES = Object.freeze(['justified', 'to-replace', '
 const GLOB_MARKER = /[*[]/
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
 /** 门岗只看 src/ 与 electron/ 下的代码文件。 */
-const CODE_FILE = /^(?:src|electron)\/.+\.(?:ts|tsx|mts|cts|js|mjs|cjs)$/
+const CODE_FILE = /^(?:src|electron)\/.+\.(?:[jt]sx?|[cm][jt]s)$/
 
 const SOURCE_URL = /https?:\/\/\S+/
 const SOURCE_FILE_LINE = /[\w@./+-]+\.[A-Za-z0-9]+:\d+/
@@ -34,12 +34,16 @@ export function isGatedCodeFile(path) {
   return CODE_FILE.test(String(path).replaceAll('\\', '/'))
 }
 
-const TEST_PATH = /\.(?:test|spec|e2e)\.[cm]?[jt]sx?$/
-const TEST_DIR = /(?:^|\/)(?:__tests__|__fixtures__|testSupport)\//
+const TEST_PATH = /\.(?:test|node-test|spec|e2e)\.[cm]?[jt]sx?$/
+const TEST_DIR = /(?:^|\/)(?:tests?|__tests__|fixtures|__fixtures__|testSupport)\//
 const TEST_NAME = /(?:^|\/)test[A-Z][^/]*\.[cm]?[jt]sx?$|TestUtils?\.[cm]?[jt]sx?$/
 
 export function isTestFilePath(file) {
   return TEST_PATH.test(file) || TEST_DIR.test(file) || TEST_NAME.test(file)
+}
+
+export function isProductionCode(file) {
+  return isGatedCodeFile(file) && !isTestFilePath(file) && !/\.d\.[cm]?ts$/.test(file)
 }
 
 /** 去掉注释与字符串外壳后的正文（只用来判「有没有运行时语句」，不求语法精确）。 */
@@ -70,7 +74,7 @@ function topLevelStatements(body) {
 
 /**
  * 豁免——每一条都有判据，不是「看着像」：
- *   test        测试与夹具：文件名含 .test. / .spec. / .e2e.，或在 __tests__ / __fixtures__ / testSupport 下。
+ *   test        测试与夹具：文件名和目录由 isTestFilePath 统一判定。
  *               测试不是产品能力，是对能力的证明。
  *   declaration `.d.ts`：只有类型声明，没有运行时。
  *   wiring      去掉注释后，**每一条顶层语句**都是 import / export … from / export * ：纯接线（re-export、桶文件），
@@ -104,6 +108,16 @@ export function pathMatches(pattern, path) {
   const body = p.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')
   const tail = p.endsWith('/') ? '.*' : ''
   return new RegExp(`^${body}${tail}$`).test(file)
+}
+
+/** 登记与通用区独立匹配。先查别人看二者并集；容量只计登记过的非领域代码，通用区优先于领域目录。 */
+export function selfWrittenScope(registry) {
+  const covered = (registry?.entries ?? []).flatMap((entry) => entry.paths ?? [])
+  const registered = (file) => covered.some((pattern) => pathMatches(pattern, file))
+  const generic = (file) => (registry?.genericZones ?? []).some((zone) => pathMatches(zone.path, file))
+  const inDomain = (file) => !generic(file) && (registry?.domainRoots ?? []).some((root) =>
+    pathMatches(root.path, file) && !(root.exclude ?? []).some((pattern) => pathMatches(pattern, file)))
+  return { registered, generic, inDomain }
 }
 
 function hasSource(text) {
@@ -262,7 +276,7 @@ export function evaluateToReplaceAccretion({ registry, baseRegistry = null, modi
   const errors = []
   for (const item of modifiedFiles ?? []) {
     const file = String(item?.path ?? '').replaceAll('\\', '/')
-    if (!isGatedCodeFile(file) || isTestFilePath(file) || /\.d\.ts$/.test(file)) continue
+    if (!isProductionCode(file)) continue
     const additions = Number(item?.additions)
     const deletions = Number(item?.deletions)
     if (!Number.isFinite(additions) || !Number.isFinite(deletions)) continue
@@ -310,17 +324,13 @@ export function evaluateSelfWritten({ registry, added, today, exists, isDirector
   const bucket = enforcing ? errors : warnings
   for (const message of shape.stale) bucket.push(message)
 
-  const roots = registry?.domainRoots ?? []
-  const generic = (registry?.genericZones ?? []).map((zone) => zone.path)
-  const inDomain = (path) => !generic.some((zone) => pathMatches(zone, path))
-    && roots.some((root) => pathMatches(root.path, path) && !(root.exclude ?? []).some((pattern) => pathMatches(pattern, path)))
-  const covered = (registry?.entries ?? []).flatMap((entry) => entry.paths ?? [])
+  const { inDomain, registered } = selfWrittenScope(registry)
   const violations = []
   for (const { path, content } of added ?? []) {
     if (!isGatedCodeFile(path)) continue
     if (exemptionOf(path, content)) continue
     if (inDomain(path)) continue
-    if (covered.some((pattern) => pathMatches(pattern, path))) continue
+    if (registered(path)) continue
     violations.push(path)
   }
   if (violations.length > 0) {

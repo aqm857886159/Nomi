@@ -257,6 +257,11 @@
       "kind": "debt"
     },
     {
+      "file": "scripts/self-written-loc-baseline.json",
+      "gate": "check:self-written",
+      "kind": "capacity"
+    },
+    {
       "file": "scripts/semantic-soft-tint-baseline.json",
       "gate": "check:tokens",
       "kind": "debt"

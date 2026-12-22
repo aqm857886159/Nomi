@@ -239,6 +239,29 @@ function checkJobs(run, jobs, expected, errors) {
   return { byName, needs }
 }
 
+const ARTIFACT_TIME_SKEW_MS = 60_000
+const isoTimestamp = z.string().datetime()
+
+function parseTimestamp(value) {
+  return isoTimestamp.safeParse(value).success ? Date.parse(value) : null
+}
+
+function withinJobWindow(manifest, sentinel, job) {
+  const jobStart = parseTimestamp(job?.started_at)
+  const jobEnd = parseTimestamp(job?.completed_at)
+  const manifestTime = parseTimestamp(manifest?.time)
+  const sentinelTime = parseTimestamp(sentinel?.time)
+  if (jobStart === null || jobEnd === null || manifestTime === null || sentinelTime === null) return false
+  return (
+    jobStart <= jobEnd &&
+    manifestTime >= jobStart - ARTIFACT_TIME_SKEW_MS &&
+    manifestTime <= jobEnd + ARTIFACT_TIME_SKEW_MS &&
+    sentinelTime >= jobStart - ARTIFACT_TIME_SKEW_MS &&
+    sentinelTime <= jobEnd + ARTIFACT_TIME_SKEW_MS &&
+    manifestTime <= sentinelTime
+  )
+}
+
 /** Pure decision over the Actions response and the RC's expected + recorded evidence. */
 export function evaluateNightlyGate({ candidateSha, repository, run, expected, jobs, manifests, sentinels, rows, waiverFile, evaluationDate }) {
   const errors = []
@@ -252,6 +275,15 @@ export function evaluateNightlyGate({ candidateSha, repository, run, expected, j
 
   const waivers = validWaivers(waiverFile, evaluationDate, expected, errors)
   const { byName, needs } = checkJobs(run, jobs, expected, errors)
+  for (const { batch } of expected) {
+    const [name] = batchJob(batch)
+    const selected = manifests.filter((m) => m?.batch === batch)
+    const finished = sentinels.filter((s) => s?.batch === batch)
+    const job = byName.get(name)
+    if (selected.length === 1 && finished.length === 1 && job && !withinJobWindow(selected[0], finished[0], job)) {
+      errors.push(`Stale or out-of-window Nightly artifact for ${name}`)
+    }
+  }
   const receipt = { sha: candidateSha, run: String(run.id), attempt: String(run.run_attempt) }
   // Reuse Nightly's manifest, sentinel, row integrity and exit-code rules. Debt
   // checks belong to the report job above, not a later re-evaluation at release.

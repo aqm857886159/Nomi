@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -8,7 +8,15 @@ import { fileURLToPath } from 'node:url'
 import { marked } from 'marked'
 import yaml from 'js-yaml'
 import { require as tsRequire } from 'tsx/cjs/api'
-import { changelogEntry, compress, readShowcase, releaseManifest, releaseMarkdown } from './prepare-release-showcase.mjs'
+import {
+  auditReleaseHighlights,
+  changelogEntry,
+  compress,
+  readShowcase,
+  releaseManifest,
+  releaseMarkdown,
+} from './prepare-release-showcase.mjs'
+import { classifyReleaseCommit, extractBuiltinVendors, extractBuiltinVendorsFromSource } from './lib/releaseHighlightAudit.mjs'
 import { loadReleaseEntries } from './marketing/changelog-page.mjs'
 import { METADATA, planMetadata } from './release-rollout.mjs'
 
@@ -127,4 +135,110 @@ test('bundled ffmpeg writes a fast-start silent H.264 clip and WebP poster witho
   assert.ok(clip.indexOf('moov') > 0 && clip.indexOf('moov') < clip.indexOf('mdat'))
   assert.equal(fs.readFileSync(prefix + '.webp').toString('ascii', 8, 12), 'WEBP')
   assert.throws(() => compress(asset, prefix), /new output/)
+})
+
+test('highlight audit parses vendor seeds (including typed/const refs) and ignores comments', () => {
+  const indexSource = [
+    '// import { FAKE_SEED } from "./fake";',
+    'import { METASO_VENDOR_SEED } from "./metasoVendor";',
+    'import { LOCAL_SPEECH_VENDOR_SEED } from "./localSpeech";',
+    'export const BUILTIN_VENDOR_SEEDS: readonly VendorSeed[] = [',
+    '  // COMMENTED_SEED,',
+    '  METASO_VENDOR_SEED, /* inline comment */',
+    '  LOCAL_SPEECH_VENDOR_SEED,',
+    '];',
+  ].join('\n')
+  const files = {
+    'electron/catalog/metasoVendor.ts': 'export const METASO_VENDOR_SEED = { key: "metaso", name: "秘塔 AI", baseUrl: "https://metaso.cn" };',
+    'electron/catalog/localSpeech.ts': 'const LOCAL_SPEECH_VENDOR_KEY = "local-speech";\nexport const LOCAL_SPEECH_VENDOR_SEED: VendorSeed = { key: LOCAL_SPEECH_VENDOR_KEY, name: "本地转写（离线）" };',
+  }
+  const vendors = extractBuiltinVendorsFromSource(indexSource, (relPath) => files[relPath] ?? null)
+  assert.deepEqual(vendors, [
+    { seed: 'METASO_VENDOR_SEED', key: 'metaso', name: '秘塔 AI' },
+    { seed: 'LOCAL_SPEECH_VENDOR_SEED', key: 'local-speech', name: '本地转写（离线）' },
+  ])
+})
+
+test('highlight audit classifies commits into vendorsAndModels, userFeatures, userFixes, and internal', () => {
+  assert.equal(classifyReleaseCommit({ sha: 'a', subject: 'Merge pull request #1 from org/feat/metaso', files: ['electron/catalog/metasoVendor.ts'] }), 'vendorsAndModels')
+  assert.equal(classifyReleaseCommit({ sha: 'b', subject: 'Merge pull request #2 from org/feat/duration-auto', files: ['src/workbench/generationCanvas/foo.ts'] }), 'userFeatures')
+  assert.equal(classifyReleaseCommit({ sha: 'c', subject: 'Merge pull request #3 from org/fix/modal-escape', files: ['src/ui/app-shell/Modal.tsx'] }), 'userFixes')
+  assert.equal(classifyReleaseCommit({ sha: 'd', subject: 'Merge pull request #4 from org/fix/nightly-walk', files: ['tests/ux/foo.walk.mjs', 'docs/lessons/x.md'] }), 'internal')
+  assert.equal(classifyReleaseCommit({ sha: 'e', subject: 'Merge pull request #5 from org/chore/cleanup', files: ['scripts/foo.mjs'] }), 'internal')
+})
+
+test('highlight audit replays the real v0.25.0..v0.25.1 Metaso miss and passes when covered or omitted', () => {
+  const repoRoot = path.resolve(path.dirname(cli), '..')
+  const showcase = readShowcase(source)
+  const missed = auditReleaseHighlights({ repoRoot, prevTag: 'v0.25.0', targetRef: 'v0.25.1', showcase })
+  assert.equal(missed.ok, false)
+  assert.ok(missed.addedVendors.some((v) => v.key === 'metaso' && v.name === '秘塔 AI'))
+  assert.ok(missed.missingVendors.some((v) => v.key === 'metaso' && v.missingIn.includes('zh') && v.missingIn.includes('en')))
+
+  const covered = structuredClone(showcase)
+  covered.improvements.zh[0].items.push('新增内置供应商秘塔 AI（MiniMax-H3 / HappyWan / Seedance）')
+  covered.improvements.en[0].items.push('Added built-in Metaso provider (MiniMax-H3 / HappyWan / Seedance)')
+  const ok = auditReleaseHighlights({ repoRoot, prevTag: 'v0.25.0', targetRef: 'v0.25.1', showcase: covered })
+  assert.equal(ok.ok, true, JSON.stringify(ok.missingVendors))
+  assert.deepEqual(ok.missingVendors, [])
+
+  const omitted = auditReleaseHighlights({ repoRoot, prevTag: 'v0.25.0', targetRef: 'v0.25.1', showcase, allowOmit: ['metaso'] })
+  assert.equal(omitted.ok, true)
+
+  const checkCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--showcase', 'v0.25.1', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.equal(checkCli.status, 1)
+  assert.match(checkCli.stderr + checkCli.stdout, /metaso/i)
+
+  const jsonCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--json'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.equal(jsonCli.status, 0, jsonCli.stderr)
+  const parsed = JSON.parse(jsonCli.stdout)
+  assert.ok(Array.isArray(parsed.addedVendors) && parsed.addedVendors.some((v) => v.key === 'metaso'))
+  assert.ok(parsed.commits && Array.isArray(parsed.commits.vendorsAndModels))
+
+  // All 21 real seeds in v0.25.1 (including cross-file key imports comfyui & antigravity) must resolve.
+  const v0251Vendors = extractBuiltinVendors(repoRoot, 'v0.25.1')
+  assert.equal(v0251Vendors.length, 21, `expected 21 vendors, got ${v0251Vendors.length}`)
+  assert.ok(v0251Vendors.some((v) => v.key === 'comfyui-local'))
+  assert.ok(v0251Vendors.some((v) => v.key === 'antigravity-cli'))
+
+  // Strict CLI flag parsing: inline --showcase=, --check without --showcase, and missing values.
+  const inlineCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--showcase=v0.25.1', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.equal(inlineCli.status, 1)
+  const checkNoShowcase = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.equal(checkNoShowcase.status, 1)
+  const missingVal = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--allow-omit', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.equal(missingVal.status, 1)
+
+  // Tricky TS AST cases: comments with /*, strings with //, apostrophes, nested objects, and fail-closed unresolved seed.
+  const trickyIndex = `
+    // comment mentioning /* fake
+    import { TRICKY_SEED } from "./tricky";
+    export const BUILTIN_VENDOR_SEEDS = [TRICKY_SEED] as const;
+  `
+  const trickyFiles = {
+    'electron/catalog/tricky.ts': `
+      import { TRICKY_KEY } from "./keys";
+      export const TRICKY_SEED = {
+        accountBalance: { key: "nested-key", name: "nested-name" },
+        key: TRICKY_KEY,
+        name: "O'Brien // AI",
+      } as const;
+    `,
+    'electron/catalog/keys.ts': 'export const TRICKY_KEY = "tricky";',
+  }
+  assert.deepEqual(extractBuiltinVendorsFromSource(trickyIndex, (p) => trickyFiles[p] ?? null), [
+    { seed: 'TRICKY_SEED', key: 'tricky', name: "O'Brien // AI" },
+  ])
+  assert.throws(() => extractBuiltinVendorsFromSource(trickyIndex, () => null), /Unresolved BUILTIN_VENDOR_SEEDS/)
+
+  // Word-boundary check: short vendor key must not match unrelated words ("false"/"fallback").
+  const falsePositive = auditReleaseHighlights({ repoRoot, prevTag: 'v0.25.0', targetRef: 'v0.25.1', showcase: {
+    ...showcase,
+    improvements: { zh: [{ heading: '其他', items: ['metaso'] }], en: [{ heading: 'Other', items: ['fallback'] }] },
+  } })
+  assert.equal(falsePositive.ok, false)
+
+  // Noisy merge/docs/chore commits must not pollute vendorsAndModels.
+  assert.equal(classifyReleaseCommit({ sha: 'f', subject: "Merge remote-tracking branch 'origin/main' into release/0.25.1", files: ['docs/x.md'] }), 'internal')
+  assert.equal(classifyReleaseCommit({ sha: 'g', subject: 'Merge pull request #1874 from org/docs/sponsor-metaso', files: ['docs/media/x.png', 'README.md'] }), 'internal')
 })

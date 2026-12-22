@@ -7,13 +7,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { marked } from "marked";
 import { digestReleaseNotesHtml } from "../electron/shared/releaseNotesDigest";
-import { readShowcase, releaseManifest } from "./prepare-release-showcase.mjs";
+import { auditReleaseHighlights, findPreviousReleaseTag, readShowcase, releaseManifest, resolveGitRef } from "./prepare-release-showcase.mjs";
 import { compareVersions } from "../electron/shared/updateReminder";
 
 const FIRST_GATED_VERSION = "0.23.0";
 // 从这一版起，标题句和条目里不许出现内部用词（它们会原样显示在更新弹窗、横幅和「已更新」卡上）。0.23.1 已发布，标题里的旧写法追不回来。
 const FIRST_PLAIN_WORDING_VERSION = "0.23.2";
 const INTERNAL_TERMS = /攒批|热修|hotfix|batch release|批量发版|灰度/i;
+// 0.25.1 已发布且不可变；从下一版起强制要求正式亮点清单覆盖全部新增内置供应商（防重演漏掉秘塔 AI）。
+const FIRST_VENDOR_AUDIT_VERSION = "0.25.2";
 const root = path.resolve(process.cwd(), "docs/release-notes");
 const problems: string[] = [];
 
@@ -22,6 +24,19 @@ for (const file of fs.readdirSync(root).sort()) {
     const showcase = readShowcase(path.join(root, file));
     const tag = `v${showcase.version}`;
     if (!showcase.preview || fs.existsSync(path.join(root, tag + ".md"))) releaseManifest(tag, root);
+    if (!showcase.preview && compareVersions(showcase.version, FIRST_VENDOR_AUDIT_VERSION) >= 0) {
+      const prevTag = findPreviousReleaseTag(process.cwd(), showcase.version);
+      if (!prevTag) {
+        problems.push(`docs/release-notes/${file}：找不到 ${tag} 之前的正式版本 tag，无法核对新增内置供应商覆盖（请确保 fetch-depth: 0 且拉取 tags）`);
+      } else {
+        // 已打标的历史版本固定对比其不可变 tag，避免未来新供应商 PR 误伤旧版清单。
+        const targetRef = resolveGitRef(process.cwd(), tag) ? tag : "HEAD";
+        const audit = auditReleaseHighlights({ repoRoot: process.cwd(), prevTag, targetRef, showcase });
+        for (const missing of audit.missingVendors) {
+          problems.push(`docs/release-notes/${file}：漏掉 ${prevTag}..${targetRef} 新增内置供应商 ${missing.name}（${missing.key}），缺失语言：${missing.missingIn.join("/")}`);
+        }
+      }
+    }
     continue;
   }
   const match = /^v(\d+\.\d+\.\d+)\.md$/.exec(file);

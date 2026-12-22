@@ -169,9 +169,9 @@ async function startDesktopCapabilityCore(): Promise<void> {
   await yieldToMain();
   const core = await loadCapabilityCoreModule();
   await core.startCapabilityCore(
-    async (payload) => {
+    async (payload, admission, options) => {
       const { runTask } = await loadRuntimeModule();
-      return runTask(payload);
+      return runTask(payload, admission, options);
     },
     async (payload) => {
       const { fetchTaskResult } = await loadRuntimeModule();

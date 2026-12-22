@@ -102,10 +102,23 @@ export function formatInvalidInputLines(details: McpInputValidationDetails, loca
 
 function invalidInput(toolName: string, details: McpInputValidationDetails | null) {
   const fields = details?.fields.join(', ') ?? ''
+  const modelTool = ['nomi_operation_plan', 'nomi_canvas_edit', 'nomi_read'].includes(toolName)
+  const undoTool = ['nomi_timeline_edit', 'nomi_canvas_maintenance'].includes(toolName)
+  // Give both the localized field errors and the machine action the same replacement.
+  const issues = details?.issues.map(issue => {
+    if (issue.reason !== 'unknown_field') return issue
+    if (modelTool && /(?:^|\.)(vendor|modelKey|modelVendor|providerId|modelId)$/.test(issue.field))
+      return { ...issue, nearest: 'model' }
+    if (undoTool && issue.field === 'undoToken') return { ...issue, nearest: 'changeId' }
+    return issue
+  })
+  const nextAction = issues?.some(issue => issue.nearest === 'model') ? 'Use model with the full name returned by nomi_read(target="models").'
+    : issues?.some(issue => issue.nearest === 'changeId') ? 'Use changeId from the write receipt.'
+      : 'Review the tool parameters, correct the listed fields and retry.'
   return Object.assign(new Error(`参数不符合 ${toolField(toolName) || 'tools/call'} 的契约 ${fields}`.trim()), {
     code: 'capability_input_invalid',
-    nextAction: 'Review the tool parameters, correct the listed fields and retry.',
-    ...(details ? { details } : {}),
+    nextAction,
+    ...(details ? { details: { ...details, issues } } : {}),
   })
 }
 
@@ -118,18 +131,23 @@ export function validateToolEnvelope(message: unknown): Error | null {
   }))))
 }
 
-const argumentSchemas = new WeakMap<object, ReturnType<typeof fromJsonSchema>>()
+const compiledSchemas = new WeakMap<object, ReturnType<typeof fromJsonSchema>>()
+
+/** Input and output validators are cached by the catalog's immutable schema identity. */
+export function validateMcpSchema(schema: object, value: unknown) {
+  let compiled = compiledSchemas.get(schema)
+  if (!compiled) {
+    compiled = fromJsonSchema(schema as Parameters<typeof fromJsonSchema>[0])
+    compiledSchemas.set(schema, compiled)
+  }
+  return compiled['~standard'].validate(value)
+}
 
 /** The SDK alone decides validity. Its raw diagnostic strings never travel in an Error. */
 export function validateToolArguments(toolName: string, schema: unknown, args: unknown): Error | null {
   if (!schema || typeof schema !== 'object') return null
   try {
-    let compiled = argumentSchemas.get(schema)
-    if (!compiled) {
-      compiled = fromJsonSchema(schema as Parameters<typeof fromJsonSchema>[0])
-      argumentSchemas.set(schema, compiled)
-    }
-    const verdict = compiled['~standard'].validate(args)
+    const verdict = validateMcpSchema(schema, args)
     if (verdict instanceof Promise) return invalidInput(toolName, null)
     return verdict.issues ? invalidInput(toolName, extractSchemaValidationDetails(verdict.issues, schema, args)) : null
   } catch {

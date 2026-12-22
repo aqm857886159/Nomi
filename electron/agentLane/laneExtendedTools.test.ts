@@ -119,7 +119,7 @@ describe('工具回执从真实审批结论派生', () => {
   }
 
   it('自动放行的那一档：回执说「已经应用」，绝不提一张不存在的卡', async () => {
-    const outcome = await runVerb('edit_timeline', { undoToken: 'undo-1' }, 'auto-granted', editArgs)
+    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, 'auto-granted', editArgs)
     expect(outcome.nextAction?.kind).toBe('none')
     expect(outcome.nextAction?.userSees).toMatch(/applied directly/)
     // 「没有卡在等你」可以说；「一张卡在问你」不许说——后者正是 2026-09-12 那句话。
@@ -128,7 +128,7 @@ describe('工具回执从真实审批结论派生', () => {
   })
 
   it('用户答过卡的那一档：回执说「他批了、已经应用」，同样不说「有卡在等你」', async () => {
-    const outcome = await runVerb('edit_timeline', { undoToken: 'undo-1' }, 'granted-once', editArgs)
+    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, 'granted-once', editArgs)
     expect(outcome.nextAction?.kind).toBe('none')
     expect(outcome.nextAction?.userSees).toMatch(/approved the review card/)
     expect(outcome.nextAction?.userSees).toMatch(/now applied/)

@@ -318,7 +318,7 @@ describe('时间轴计划卡只给「仅这一次」，不管清单行投影出�
   })
 
   it('同一个契约上不带计划的 undo 不是计划卡', () => {
-    expect(projectV4Intervention({ ...editTimeline, toolName: 'undo', args: { undoToken: 'u1' } }, labels, t).kind)
+    expect(projectV4Intervention({ ...editTimeline, toolName: 'undo', args: { changeId: 'u1' } }, labels, t).kind)
       .toBe('approval-reversible')
   })
 })
