@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createGenerationNode } from '../model/graphOps'
 import { useNodeAttachedPanel } from '../nodes/nodeAttachedPanel'
-import { useNodePromptFocusStore } from '../nodes/nodePromptFocus'
+import { useClearHiddenNodePromptFocus, useNodePromptFocusRequest, useNodePromptFocusStore } from '../nodes/nodePromptFocus'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { createCanvasKeydownHandler } from './useCanvasShortcuts'
 
@@ -74,6 +74,7 @@ describe('canvas Tab', () => {
       id, type: 'image' as const, url: `nomi-local://asset/${id}.png`, createdAt: 1,
     }))
     const canvasNodes = [{ ...nodes[0], result: history[0], history, resultStackOpen: true }]
+    expect(pressTab(['a']).request?.nodeId).toBe('a')
     const { openAddNodeMenu, request } = pressTab(['a'], { canvasNodes })
     expect(request).toBeNull()
     expect(openAddNodeMenu).toHaveBeenCalledTimes(1)
@@ -93,6 +94,39 @@ describe('canvas Tab', () => {
       expect(openAddNodeMenu).toHaveBeenCalledTimes(1)
     } finally {
       act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('drops stale focus on hide without cancelling another node or a fresh Tab', () => {
+    const focus = vi.fn(() => true)
+    function Composer() {
+      useNodePromptFocusRequest('a', focus)
+      return null
+    }
+    function Host({ wanted }: { wanted: boolean }) {
+      useClearHiddenNodePromptFocus('a', wanted)
+      return wanted ? createElement(Composer) : null
+    }
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.useFakeTimers()
+    const root = createRoot(document.createElement('div'))
+    try {
+      expect(pressTab(['a']).request?.nodeId).toBe('a')
+      act(() => root.render(createElement(Host, { wanted: false })))
+      expect(useNodePromptFocusStore.getState().request).toBeNull()
+      act(() => root.render(createElement(Host, { wanted: true })))
+      act(() => { vi.advanceTimersByTime(32) })
+      expect(focus).not.toHaveBeenCalled()
+      act(() => { pressTab(['a']) })
+      act(() => { vi.advanceTimersByTime(32) })
+      expect(focus).toHaveBeenCalledTimes(1)
+      act(() => { pressTab(['b']) })
+      act(() => root.render(createElement(Host, { wanted: false })))
+      expect(useNodePromptFocusStore.getState().request?.nodeId).toBe('b')
+    } finally {
+      act(() => root.unmount())
+      vi.useRealTimers()
       vi.unstubAllGlobals()
     }
   })

@@ -7,7 +7,7 @@ import {
   showClipboardMediaPasteNotes,
 } from '../adapters/clipboardImagePaste'
 import type { CanvasPlacement } from '../model/canvasPlacement'
-import { requestNodePromptFocus } from '../nodes/nodePromptFocus'
+import { clearNodePromptFocus, requestNodePromptFocus } from '../nodes/nodePromptFocus'
 import { shouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
 import { hasClipboardContent, markNativeCanvasCopy, ownsNativeCanvasPaste } from '../store/canvasClipboard'
 import { logRendererError } from '../../../desktop/rendererLog'
@@ -193,6 +193,7 @@ export function createCanvasKeydownHandler(opts: CanvasKeydownHandlerOptions): (
             requestNodePromptFocus(node.id)
             return
           }
+          if (node) clearNodePromptFocus(node.id)
         }
         openAddNodeMenu()
         return

@@ -31,6 +31,19 @@ export function requestNodePromptFocus(nodeId: string): void {
   useNodePromptFocusStore.setState({ request: { nodeId, seq } })
 }
 
+export function clearNodePromptFocus(nodeId: string): void {
+  if (useNodePromptFocusStore.getState().request?.nodeId === nodeId) {
+    useNodePromptFocusStore.setState({ request: null })
+  }
+}
+
+export function useClearHiddenNodePromptFocus(nodeId: string, composerWanted: boolean): void {
+  const pending = useNodePromptFocusStore(state => state.request?.nodeId === nodeId)
+  React.useEffect(() => {
+    if (!composerWanted && pending) clearNodePromptFocus(nodeId)
+  }, [composerWanted, nodeId, pending])
+}
+
 /**
  * 这张卡的编辑器就绪（`focus` 非空）且有指向它的请求 → 调一次 `focus` 并清掉请求。
  * `focus` 返回 false = 这一帧还没法聚焦（编辑器还没挂进文档），请求留着下次再试。

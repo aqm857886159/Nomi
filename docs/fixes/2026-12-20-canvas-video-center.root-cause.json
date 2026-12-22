@@ -53,7 +53,7 @@
   },
   "regression_tests": ["src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.test.tsx"],
   "class_regression_tests": ["src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.test.tsx"],
-  "legacy_paths": { "status": "removed", "removed_paths": ["src/workbench/generationCanvas/nodes/NodeVideoPlaybackGuard.tsx"], "rationale": "删除无封面时使用自动高度的分支。" },
+  "legacy_paths": { "status": "not-applicable", "removed_paths": [], "rationale": "原组件内统一有无封面的布局，未移除文件。" },
   "dependency_lifecycle": { "decision": "not-applicable", "rationale": "视频卡内部布局由本地组件决定。", "exit_criteria": [] },
   "migration": "现有视频节点直接使用相同布局，无存储变更。",
   "residual_risks": ["真实窗口中横竖视频的像素位置待验证。"]

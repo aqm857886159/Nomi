@@ -18,6 +18,7 @@ import { NodeGenerationStatus } from './NodeGenerationStatus'
 import { sampleRowOwnsProgress } from '../model/sampleFacts'
 import { NodeBelowRowSpace } from './nodeOutsideRows'
 import { ProductionShotOverlays } from './ProductionShotOverlays'
+import { useClearHiddenNodePromptFocus } from './nodePromptFocus'
 import { useShouldMountGenerationComposer } from './generationComposerVisibility'
 import { TechnicalReviewBadge } from './TechnicalReviewBadge'
 import { DerivedReadyBadge } from '../quickActions/DerivedReadyBadge'
@@ -102,6 +103,7 @@ function BaseGenerationNodeImpl({
   const mountedCards = useMountedCards(node.id)
   const whiteboardOpen = useWhiteboardSession((state) => state.nodeId === node.id) && !readOnly
   const composerWanted = useShouldMountGenerationComposer(selected && !isMultiSelectActive && !readOnly ? node : undefined)
+  useClearHiddenNodePromptFocus(node.id, composerWanted)
   const composerMounted = React.useDeferredValue(composerWanted)
   const [belowRowSpace, setBelowRowSpace] = React.useState(0)
   const [hovered, setHovered] = React.useState(false)
