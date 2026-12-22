@@ -173,10 +173,11 @@ describe("canvas.read MCP capability projection", () => {
   it("rejects the retired includeText by name and no longer publishes it", () => {
     const tool = MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!;
     const ripple = { kind: "ripple", fromFrame: 30, deltaFrame: 15 };
-    const check = (operation: object) => validateToolArguments(tool.name, tool.runtimeInputSchema, {
-      leaseHandle: "lease-a", operation: "apply",
-      plan: { planId: "plan-a", baseRevision: "revision-1", summary: "后移", operations: [operation] },
-    });
+    // 和 mcpProtocol 收到调用时同一个顺序：先整理参数，再校验。
+    const check = (operation: object) => {
+      const args = { leaseHandle: "lease-a", operation: "apply", plan: { planId: "plan-a", baseRevision: "revision-1", summary: "后移", operations: [operation] } };
+      return validateToolArguments(tool.name, tool.runtimeInputSchema, tool.prepareArguments?.(args) ?? args);
+    };
     expect(check(ripple)).toBeNull();
     for (const locale of ["zh-CN", "en"] as const) {
       expect(buildToolErrorOutcome(tool.name, check({ ...ripple, includeText: true }), locale).text).toContain("includeText");
