@@ -9,9 +9,10 @@ import {
   auditReleaseHighlights,
   findPreviousReleaseTag,
   formatHighlightAuditMarkdown,
+  resolveGitRef,
 } from './lib/releaseHighlightAudit.mjs'
 
-export { auditReleaseHighlights, findPreviousReleaseTag, formatHighlightAuditMarkdown }
+export { auditReleaseHighlights, findPreviousReleaseTag, formatHighlightAuditMarkdown, resolveGitRef }
 
 const { releaseShowcaseSchema, showcaseAssets, showcaseAssetUrl, showcaseCover } = tsxRequire('../electron/shared/releaseShowcase.ts', import.meta.url)
 
@@ -132,28 +133,48 @@ export function compress(input, prefix) {
 }
 
 function runAuditCli(args) {
-  const valueOf = (flag) => {
-    const idx = args.indexOf(flag)
-    return idx >= 0 && idx + 1 < args.length ? args[idx + 1] : undefined
-  }
-  const has = (flag) => args.includes(flag)
+  const usage = 'Usage: --audit-highlights <prevTag> [targetRef] [--showcase vX.Y.Z|file] [--check] [--allow-omit k1,k2] [--json]'
   const positional = []
+  let showcaseArg
+  let allowOmitRaw = ''
+  let check = false
+  let json = false
+  const readValue = (i, flag, inline) => {
+    if (inline !== undefined) {
+      if (!inline) throw new Error(`${flag} requires a value\n${usage}`)
+      return [inline, i]
+    }
+    const next = args[i + 1]
+    if (next === undefined || next.startsWith('--')) throw new Error(`${flag} requires a value\n${usage}`)
+    return [next, i + 1]
+  }
   for (let i = 1; i < args.length; i++) {
     const arg = args[i]
-    if (arg === '--showcase' || arg === '--allow-omit') { i++; continue }
-    if (arg.startsWith('--')) continue
+    if (arg === '--check') { check = true; continue }
+    if (arg === '--json') { json = true; continue }
+    if (arg === '--showcase' || arg.startsWith('--showcase=')) {
+      const inline = arg.includes('=') ? arg.slice('--showcase='.length) : undefined
+      ;[showcaseArg, i] = readValue(i, '--showcase', inline)
+      continue
+    }
+    if (arg === '--allow-omit' || arg.startsWith('--allow-omit=')) {
+      const inline = arg.includes('=') ? arg.slice('--allow-omit='.length) : undefined
+      ;[allowOmitRaw, i] = readValue(i, '--allow-omit', inline)
+      continue
+    }
+    if (arg.startsWith('--')) throw new Error(`Unknown flag: ${arg}\n${usage}`)
     positional.push(arg)
   }
   const [prevTag, targetRef = 'HEAD'] = positional
-  if (!prevTag) throw new Error('Usage: --audit-highlights <prevTag> [targetRef] [--showcase vX.Y.Z|file] [--check] [--allow-omit k1,k2] [--json]')
-  const showcaseArg = valueOf('--showcase')
+  if (!prevTag || positional.length > 2) throw new Error(usage)
+  if (check && !showcaseArg) throw new Error(`--check requires --showcase\n${usage}`)
   const showcase = showcaseArg
     ? readShowcase(/^v?\d+\.\d+\.\d+$/.test(showcaseArg) ? path.join(notesDir, `v${showcaseArg.replace(/^v/, '')}.showcase.json`) : path.resolve(showcaseArg))
     : null
-  const allowOmit = (valueOf('--allow-omit') ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+  const allowOmit = allowOmitRaw.split(',').map((s) => s.trim()).filter(Boolean)
   const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
   const report = auditReleaseHighlights({ repoRoot, prevTag, targetRef, showcase, allowOmit })
-  if (has('--json')) {
+  if (json) {
     const compact = {
       ...report,
       commits: Object.fromEntries(
@@ -165,7 +186,7 @@ function runAuditCli(args) {
     }
     process.stdout.write(JSON.stringify(compact, null, 2) + '\n')
   } else process.stdout.write(formatHighlightAuditMarkdown(report))
-  if (has('--check') && !report.ok) {
+  if (check && !report.ok) {
     console.error(`✖ 亮点清单漏掉新增内置供应商：${report.missingVendors.map((v) => `${v.name}(${v.key})[${v.missingIn.join('/')}]`).join('、')}`)
     process.exitCode = 1
   }

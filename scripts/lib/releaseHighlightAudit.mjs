@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
+import ts from 'typescript'
 
 const VENDOR_INDEX = 'electron/catalog/builtinVendorSeeds.ts'
 const PRICE_SNAPSHOT = 'electron/catalog/priceSnapshot.json'
@@ -7,15 +8,9 @@ const STRICT_TAG = /^v(\d+)\.(\d+)\.(\d+)$/
 const VENDOR_MODEL_PATH = /^electron\/catalog\/|^electron\/shared\/(?:videoCapabilities|modelArchetypes)\/|^src\/config\/knownVendors\.ts$/
 const VENDOR_MODEL_SUBJECT = /\b(models?|catalog|metaso|seedance|kling|gpt-?6|happywan|minimax|higgsfield)\b/i
 const RUNTIME_PATH = /^(?:src|electron)\//
-const TEST_FILE = /(?:^|\/)(?:tests?|__tests__)(?:\/|$)|\.(?:test|spec)\.[cm]?[jt]sx?$/i
+const TEST_FILE = /(?:^|\/)(?:tests?|__tests__)(?:\/|$)|\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/i
 
-function stripComments(source) {
-  return String(source || '')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:])\/\/.*$/gm, '$1')
-}
-
-function resolveGitRef(repoRoot, ref) {
+export function resolveGitRef(repoRoot, ref) {
   const result = spawnSync('git', ['rev-parse', '--verify', `${ref}^{commit}`], {
     cwd: repoRoot,
     encoding: 'utf8',
@@ -34,111 +29,180 @@ export function gitShow(repoRoot, ref, relPath) {
   return result.status === 0 ? result.stdout : null
 }
 
-function resolveRelativeTs(baseFile, specifier) {
-  const raw = path.posix.normalize(path.posix.join(path.posix.dirname(baseFile), specifier))
-  return raw.endsWith('.ts') ? raw : `${raw}.ts`
+function resolveRelativeModule(baseFile, specifier, readFile) {
+  const base = path.posix.normalize(path.posix.join(path.posix.dirname(baseFile), specifier))
+  const candidates = base.endsWith('.ts') ? [base] : [`${base}.ts`, `${base}/index.ts`, base]
+  for (const candidate of candidates) {
+    const content = readFile(candidate)
+    if (content !== null && content !== undefined) return { path: candidate, content }
+  }
+  return null
 }
 
-function extractStringConstMap(source) {
+function parseSource(filePath, content) {
+  return ts.createSourceFile(filePath, content, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+}
+
+function unwrapExpression(node) {
+  let current = node
+  while (
+    current &&
+    (ts.isAsExpression(current) ||
+      ts.isSatisfiesExpression(current) ||
+      ts.isParenthesizedExpression(current) ||
+      ts.isTypeAssertionExpression(current))
+  ) {
+    current = current.expression
+  }
+  return current
+}
+
+function findNamedImports(sourceFile) {
   const map = new Map()
-  for (const match of source.matchAll(/\b(?:export\s+)?const\s+([A-Za-z_]\w*)\s*(?::[^=]+)?=\s*(['"])([^'"]+)\2/g)) {
-    map.set(match[1], match[3])
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) continue
+    const specifier = stmt.moduleSpecifier.text
+    if (!specifier.startsWith('.')) continue
+    const named = stmt.importClause?.namedBindings
+    if (!named || !ts.isNamedImports(named)) continue
+    for (const element of named.elements) {
+      if (element.isTypeOnly) continue
+      const local = element.name.text
+      const exported = element.propertyName?.text ?? local
+      map.set(local, { specifier, exportName: exported })
+    }
   }
   return map
 }
 
-function extractSeedField(seedBody, fieldName, constMap) {
-  const literal = new RegExp(`\\b${fieldName}\\s*:\\s*(['"])([^'"]+)\\1`).exec(seedBody)
-  if (literal) return literal[2]
-  const ref = new RegExp(`\\b${fieldName}\\s*:\\s*([A-Za-z_]\\w*)`).exec(seedBody)
-  if (ref && constMap.has(ref[1])) return constMap.get(ref[1])
+function findLocalConstInitializer(sourceFile, name) {
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isVariableStatement(stmt)) continue
+    for (const decl of stmt.declarationList.declarations) {
+      if (ts.isIdentifier(decl.name) && decl.name.text === name && decl.initializer) {
+        return unwrapExpression(decl.initializer)
+      }
+    }
+  }
   return null
 }
 
-function extractSeedObjectBody(source, seedName) {
-  const pattern = new RegExp(`\\b(?:export\\s+)?const\\s+${seedName}\\b[^=]*=\\s*\\{`)
-  const match = pattern.exec(source)
-  if (!match) return null
-  const start = match.index + match[0].length - 1
-  let depth = 0
-  let inQuote = null
-  for (let i = start; i < source.length; i++) {
-    const ch = source[i]
-    if (inQuote) {
-      if (ch === '\\') { i++; continue }
-      if (ch === inQuote) inQuote = null
-      continue
+function resolveStringSymbol(filePath, content, symbolName, readFile, depth = 0) {
+  if (depth > 4) return null
+  const sf = parseSource(filePath, content)
+  const init = findLocalConstInitializer(sf, symbolName)
+  if (init && (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init))) {
+    return init.text
+  }
+  if (init && ts.isIdentifier(init)) {
+    return resolveStringSymbol(filePath, content, init.text, readFile, depth + 1)
+  }
+  const imports = findNamedImports(sf)
+  const imp = imports.get(symbolName)
+  if (imp) {
+    const resolved = resolveRelativeModule(filePath, imp.specifier, readFile)
+    if (resolved) return resolveStringSymbol(resolved.path, resolved.content, imp.exportName, readFile, depth + 1)
+  }
+  for (const stmt of sf.statements) {
+    if (!ts.isExportDeclaration(stmt) || !stmt.moduleSpecifier || !ts.isStringLiteral(stmt.moduleSpecifier)) continue
+    const spec = stmt.moduleSpecifier.text
+    if (!spec.startsWith('.')) continue
+    if (stmt.exportClause && ts.isNamedExports(stmt.exportClause)) {
+      const hit = stmt.exportClause.elements.find((el) => el.name.text === symbolName)
+      if (hit) {
+        const resolved = resolveRelativeModule(filePath, spec, readFile)
+        if (resolved) return resolveStringSymbol(resolved.path, resolved.content, hit.propertyName?.text ?? symbolName, readFile, depth + 1)
+      }
     }
-    if (ch === '"' || ch === "'" || ch === '`') { inQuote = ch; continue }
-    if (ch === '{') depth++
-    else if (ch === '}') {
-      depth--
-      if (depth === 0) return source.slice(start + 1, i)
-    }
+  }
+  return null
+}
+
+function readTopLevelProperty(objLiteral, propName, filePath, content, readFile) {
+  for (const prop of objLiteral.properties) {
+    if (!ts.isPropertyAssignment(prop)) continue
+    const key = ts.isIdentifier(prop.name) ? prop.name.text : ts.isStringLiteral(prop.name) ? prop.name.text : null
+    if (key !== propName) continue
+    const value = unwrapExpression(prop.initializer)
+    if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) return value.text
+    if (ts.isIdentifier(value)) return resolveStringSymbol(filePath, content, value.text, readFile)
+    return null
   }
   return null
 }
 
 export function extractBuiltinVendorsFromSource(indexSource, readFile) {
-  const cleanIndex = stripComments(indexSource)
-  const importMap = new Map()
-  for (const match of cleanIndex.matchAll(/import\s*\{([^}]+)\}\s*from\s*['"](\.[^'"]+)['"]/g)) {
-    const targetPath = resolveRelativeTs(VENDOR_INDEX, match[2])
-    for (const part of match[1].split(',')) {
-      const cleaned = part.trim()
-      if (!cleaned) continue
-      const [orig, alias] = cleaned.split(/\s+as\s+/).map((s) => s.trim())
-      importMap.set(alias || orig, { path: targetPath, exportName: orig })
-    }
+  const sf = parseSource(VENDOR_INDEX, indexSource)
+  const imports = findNamedImports(sf)
+  const arrayExpr = findLocalConstInitializer(sf, 'BUILTIN_VENDOR_SEEDS')
+  if (!arrayExpr || !ts.isArrayLiteralExpression(arrayExpr)) {
+    throw new Error(`Could not find BUILTIN_VENDOR_SEEDS array in ${VENDOR_INDEX}`)
   }
-  const arrayMatch = /BUILTIN_VENDOR_SEEDS\b[^=]*=\s*\[([\s\S]*?)\]/.exec(cleanIndex)
-  if (!arrayMatch) return []
-  const seeds = arrayMatch[1].split(',').map((s) => s.trim()).filter((s) => /^[A-Za-z_]\w*$/.test(s))
   const result = []
-  const fileCache = new Map()
-  for (const seed of seeds) {
-    const info = importMap.get(seed)
-    if (!info) continue
-    if (!fileCache.has(info.path)) fileCache.set(info.path, readFile(info.path))
-    const raw = fileCache.get(info.path)
-    if (!raw) continue
-    const clean = stripComments(raw)
-    const body = extractSeedObjectBody(clean, info.exportName)
-    if (!body) continue
-    const constMap = extractStringConstMap(clean)
-    const key = extractSeedField(body, 'key', constMap)
-    const name = extractSeedField(body, 'name', constMap)
-    if (key) result.push({ seed, key, name: name ?? key })
+  const unresolved = []
+  for (const element of arrayExpr.elements) {
+    const node = unwrapExpression(element)
+    if (!ts.isIdentifier(node)) {
+      unresolved.push(element.getText(sf))
+      continue
+    }
+    const seed = node.text
+    const imp = imports.get(seed)
+    const mod = imp ? resolveRelativeModule(VENDOR_INDEX, imp.specifier, readFile) : null
+    if (!mod) {
+      unresolved.push(seed)
+      continue
+    }
+    const modSf = parseSource(mod.path, mod.content)
+    const seedInit = findLocalConstInitializer(modSf, imp.exportName)
+    if (!seedInit || !ts.isObjectLiteralExpression(seedInit)) {
+      unresolved.push(`${seed} (${mod.path})`)
+      continue
+    }
+    const key = readTopLevelProperty(seedInit, 'key', mod.path, mod.content, readFile)
+    const name = readTopLevelProperty(seedInit, 'name', mod.path, mod.content, readFile)
+    if (!key || !name) {
+      unresolved.push(`${seed} (${mod.path}: missing key/name)`)
+      continue
+    }
+    result.push({ seed, key, name })
+  }
+  if (unresolved.length) {
+    throw new Error(`Unresolved BUILTIN_VENDOR_SEEDS entries: ${unresolved.join(', ')}`)
   }
   return result
 }
 
 export function extractBuiltinVendors(repoRoot, ref) {
   const indexSource = gitShow(repoRoot, ref, VENDOR_INDEX)
-  if (!indexSource) return []
+  if (indexSource === null) throw new Error(`Missing ${VENDOR_INDEX} at ref ${ref}`)
   return extractBuiltinVendorsFromSource(indexSource, (relPath) => gitShow(repoRoot, ref, relPath))
 }
 
 export function extractPriceSnapshotModels(repoRoot, ref) {
   const raw = gitShow(repoRoot, ref, PRICE_SNAPSHOT)
-  if (!raw) return {}
+  if (raw === null) return {}
+  let data
   try {
-    const data = JSON.parse(raw)
-    const out = {}
-    for (const [vendorKey, entry] of Object.entries(data?.vendors ?? {})) {
-      if (entry && typeof entry.models === 'object' && entry.models) {
-        out[vendorKey] = Object.keys(entry.models).sort()
-      }
-    }
-    return out
-  } catch {
-    return {}
+    data = JSON.parse(raw)
+  } catch (error) {
+    throw new Error(`Invalid JSON in ${PRICE_SNAPSHOT} at ${ref}: ${error.message}`, { cause: error })
   }
+  const out = {}
+  for (const [vendorKey, entry] of Object.entries(data?.vendors ?? {})) {
+    if (entry && typeof entry.models === 'object' && entry.models) {
+      out[vendorKey] = Object.keys(entry.models).sort()
+    }
+  }
+  return out
 }
 
 export function classifyReleaseCommit({ subject, files = [] }) {
   const text = String(subject || '')
-  if (files.some((file) => VENDOR_MODEL_PATH.test(file)) || VENDOR_MODEL_SUBJECT.test(text)) {
+  const nonTestFiles = files.filter((file) => !TEST_FILE.test(file) && !file.startsWith('docs/'))
+  const touchesVendorModel = nonTestFiles.some((file) => VENDOR_MODEL_PATH.test(file))
+  const isNoisyMergeOrChore = /^Merge remote-tracking branch\b|\/(?:chore|docs|test|refactor|ci)\/|\b(?:chore|docs|test|refactor|ci)\(/i.test(text)
+  if (touchesVendorModel || (!isNoisyMergeOrChore && nonTestFiles.length > 0 && VENDOR_MODEL_SUBJECT.test(text))) {
     return 'vendorsAndModels'
   }
   const touchesRuntime = files.some((file) => RUNTIME_PATH.test(file) && !TEST_FILE.test(file))
@@ -179,14 +243,30 @@ function collectFirstParentCommits(repoRoot, prevTag, targetRef) {
 
 function collectShowcaseText(showcase, locale) {
   if (!showcase) return ''
-  const parts = [
+  return [
     showcase.hero?.[locale]?.headline ?? '',
     showcase.hero?.[locale]?.summary ?? '',
     ...(showcase.highlights ?? []).flatMap((h) => [h?.[locale]?.headline ?? '', h?.[locale]?.summary ?? '']),
     ...(showcase.improvements?.[locale] ?? []).flatMap((g) => [g?.heading ?? '', ...(g?.items ?? [])]),
     ...(showcase.telemetryFixes?.[locale] ?? []),
-  ]
-  return parts.join('\n')
+  ].join('\n')
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function vendorMentioned(text, vendor) {
+  const lower = text.toLowerCase()
+  const keyLower = vendor.key.toLowerCase()
+  const keyPattern = new RegExp(`(?<![a-z0-9])${escapeRegExp(keyLower)}(?![a-z0-9])`, 'i')
+  if (keyPattern.test(lower)) return true
+  const norm = (s) => s.toLowerCase().replace(/[-_\s]+/g, ' ').trim()
+  const normText = norm(text)
+  const normName = norm(vendor.name)
+  if (normName.length >= 2 && normText.includes(normName)) return true
+  const shortName = norm(vendor.name.replace(/\s*AI$/i, '').replace(/（.*?）|\(.*?\)/g, ''))
+  return shortName.length >= 2 && normText.includes(shortName)
 }
 
 function parseSemver(version) {
@@ -241,13 +321,11 @@ export function auditReleaseHighlights({ repoRoot, prevTag, targetRef = 'HEAD', 
   const missingVendors = []
   if (showcase) {
     const zhText = collectShowcaseText(showcase, 'zh')
-    const zhLower = zhText.toLowerCase()
-    const enLower = collectShowcaseText(showcase, 'en').toLowerCase()
+    const enText = collectShowcaseText(showcase, 'en')
     for (const vendor of addedVendors) {
       if (omitted.has(vendor.key.toLowerCase())) continue
-      const shortName = vendor.name.replace(/\s*AI$/i, '').trim()
-      const zhCovered = zhLower.includes(vendor.key.toLowerCase()) || zhText.includes(vendor.name) || (shortName.length >= 2 && zhText.includes(shortName))
-      const enCovered = enLower.includes(vendor.key.toLowerCase()) || enLower.includes(vendor.name.toLowerCase())
+      const zhCovered = vendorMentioned(zhText, vendor)
+      const enCovered = vendorMentioned(enText, vendor)
       const missingIn = [...(!zhCovered ? ['zh'] : []), ...(!enCovered ? ['en'] : [])]
       if (missingIn.length) missingVendors.push({ ...vendor, missingIn })
     }

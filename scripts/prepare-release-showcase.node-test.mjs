@@ -16,7 +16,7 @@ import {
   releaseManifest,
   releaseMarkdown,
 } from './prepare-release-showcase.mjs'
-import { classifyReleaseCommit, extractBuiltinVendorsFromSource } from './lib/releaseHighlightAudit.mjs'
+import { classifyReleaseCommit, extractBuiltinVendors, extractBuiltinVendorsFromSource } from './lib/releaseHighlightAudit.mjs'
 import { loadReleaseEntries } from './marketing/changelog-page.mjs'
 import { METADATA, planMetadata } from './release-rollout.mjs'
 
@@ -194,4 +194,51 @@ test('highlight audit replays the real v0.25.0..v0.25.1 Metaso miss and passes w
   const parsed = JSON.parse(jsonCli.stdout)
   assert.ok(Array.isArray(parsed.addedVendors) && parsed.addedVendors.some((v) => v.key === 'metaso'))
   assert.ok(parsed.commits && Array.isArray(parsed.commits.vendorsAndModels))
+
+  // All 21 real seeds in v0.25.1 (including cross-file key imports comfyui & antigravity) must resolve.
+  const v0251Vendors = extractBuiltinVendors(repoRoot, 'v0.25.1')
+  assert.equal(v0251Vendors.length, 21, `expected 21 vendors, got ${v0251Vendors.length}`)
+  assert.ok(v0251Vendors.some((v) => v.key === 'comfyui-local'))
+  assert.ok(v0251Vendors.some((v) => v.key === 'antigravity-cli'))
+
+  // Strict CLI flag parsing: inline --showcase=, --check without --showcase, and missing values.
+  const inlineCli = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--showcase=v0.25.1', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.equal(inlineCli.status, 1)
+  const checkNoShowcase = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.equal(checkNoShowcase.status, 1)
+  const missingVal = spawnSync(process.execPath, [cli, '--audit-highlights', 'v0.25.0', 'v0.25.1', '--allow-omit', '--check'], { cwd: repoRoot, encoding: 'utf8' })
+  assert.equal(missingVal.status, 1)
+
+  // Tricky TS AST cases: comments with /*, strings with //, apostrophes, nested objects, and fail-closed unresolved seed.
+  const trickyIndex = `
+    // comment mentioning /* fake
+    import { TRICKY_SEED } from "./tricky";
+    export const BUILTIN_VENDOR_SEEDS = [TRICKY_SEED] as const;
+  `
+  const trickyFiles = {
+    'electron/catalog/tricky.ts': `
+      import { TRICKY_KEY } from "./keys";
+      export const TRICKY_SEED = {
+        accountBalance: { key: "nested-key", name: "nested-name" },
+        key: TRICKY_KEY,
+        name: "O'Brien // AI",
+      } as const;
+    `,
+    'electron/catalog/keys.ts': 'export const TRICKY_KEY = "tricky";',
+  }
+  assert.deepEqual(extractBuiltinVendorsFromSource(trickyIndex, (p) => trickyFiles[p] ?? null), [
+    { seed: 'TRICKY_SEED', key: 'tricky', name: "O'Brien // AI" },
+  ])
+  assert.throws(() => extractBuiltinVendorsFromSource(trickyIndex, () => null), /Unresolved BUILTIN_VENDOR_SEEDS/)
+
+  // Word-boundary check: short vendor key must not match unrelated words ("false"/"fallback").
+  const falsePositive = auditReleaseHighlights({ repoRoot, prevTag: 'v0.25.0', targetRef: 'v0.25.1', showcase: {
+    ...showcase,
+    improvements: { zh: [{ heading: '其他', items: ['metaso'] }], en: [{ heading: 'Other', items: ['fallback'] }] },
+  } })
+  assert.equal(falsePositive.ok, false)
+
+  // Noisy merge/docs/chore commits must not pollute vendorsAndModels.
+  assert.equal(classifyReleaseCommit({ sha: 'f', subject: "Merge remote-tracking branch 'origin/main' into release/0.25.1", files: ['docs/x.md'] }), 'internal')
+  assert.equal(classifyReleaseCommit({ sha: 'g', subject: 'Merge pull request #1874 from org/docs/sponsor-metaso', files: ['docs/media/x.png', 'README.md'] }), 'internal')
 })

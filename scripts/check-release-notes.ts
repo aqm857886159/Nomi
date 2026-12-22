@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { marked } from "marked";
 import { digestReleaseNotesHtml } from "../electron/shared/releaseNotesDigest";
-import { auditReleaseHighlights, findPreviousReleaseTag, readShowcase, releaseManifest } from "./prepare-release-showcase.mjs";
+import { auditReleaseHighlights, findPreviousReleaseTag, readShowcase, releaseManifest, resolveGitRef } from "./prepare-release-showcase.mjs";
 import { compareVersions } from "../electron/shared/updateReminder";
 
 const FIRST_GATED_VERSION = "0.23.0";
@@ -26,10 +26,14 @@ for (const file of fs.readdirSync(root).sort()) {
     if (!showcase.preview || fs.existsSync(path.join(root, tag + ".md"))) releaseManifest(tag, root);
     if (!showcase.preview && compareVersions(showcase.version, FIRST_VENDOR_AUDIT_VERSION) >= 0) {
       const prevTag = findPreviousReleaseTag(process.cwd(), showcase.version);
-      if (prevTag) {
-        const audit = auditReleaseHighlights({ repoRoot: process.cwd(), prevTag, targetRef: "HEAD", showcase });
+      if (!prevTag) {
+        problems.push(`docs/release-notes/${file}：找不到 ${tag} 之前的正式版本 tag，无法核对新增内置供应商覆盖（请确保 fetch-depth: 0 且拉取 tags）`);
+      } else {
+        // 已打标的历史版本固定对比其不可变 tag，避免未来新供应商 PR 误伤旧版清单。
+        const targetRef = resolveGitRef(process.cwd(), tag) ? tag : "HEAD";
+        const audit = auditReleaseHighlights({ repoRoot: process.cwd(), prevTag, targetRef, showcase });
         for (const missing of audit.missingVendors) {
-          problems.push(`docs/release-notes/${file}：漏掉 ${prevTag}..HEAD 新增内置供应商 ${missing.name}（${missing.key}），缺失语言：${missing.missingIn.join("/")}`);
+          problems.push(`docs/release-notes/${file}：漏掉 ${prevTag}..${targetRef} 新增内置供应商 ${missing.name}（${missing.key}），缺失语言：${missing.missingIn.join("/")}`);
         }
       }
     }
