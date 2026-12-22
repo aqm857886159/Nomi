@@ -53,11 +53,11 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.inputs).toEqual([{ assetId: "image1", path: "/media/still.png", kind: "image", inputArgs: ["-loop", "1", "-t", "5"] }]);
     // 白底（WYSIWYG，与预览舞台一致）
     expect(plan.filterComplex).toContain("color=white:size=1920x1080:rate=30:duration=5[base]");
-    expect(plan.filterComplex).toContain("[0:v]trim=duration=5,setpts=PTS-STARTPTS");
+    expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-1000,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=150,setpts=N+0[clip_clip_1_segment]");
     // 默认取景 contain×1：参数化 scale（min 取小、不补边），逗号转义 \,
     expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
     // 居中 overlay（offset 0），定型 format 收口链尾一次
-    expect(plan.filterComplex).toContain("[base][clip_clip_1_fitted]overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass:enable='gte(t,0)*lt(t,5)'[vcomposite]");
+    expect(plan.filterComplex).toContain("[base][clip_clip_1_fitted]overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
     expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");
     expect(plan.filterComplex).not.toContain("force_original_aspect_ratio");
     expect(plan.filterComplex).not.toContain("color=black");
@@ -96,9 +96,9 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.inputs).toEqual([{ assetId: "video1", path: "/media/source.mov", kind: "video", inputArgs: [] }]);
-    expect(plan.filterComplex).toContain("[0:v]trim=start=1:end=3,setpts=PTS-STARTPTS");
+    expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-1000,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=30:end_frame=90,setpts=N+0[clip_clip_1_segment]");
     expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
-    expect(plan.filterComplex).toContain("overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass:enable='gte(t,0)*lt(t,2)'[vcomposite]");
+    expect(plan.filterComplex).toContain("overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
   });
 
   it("preserves deterministic bottom-to-top layer order for overlapping visual clips", () => {
@@ -146,8 +146,8 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.filterComplex).toContain("[0:v]split=2[clip_clip_first_video_source][clip_clip_second_video_source]");
-    expect(plan.filterComplex).toContain("[clip_clip_first_video_source]trim=start=0:end=2");
-    expect(plan.filterComplex).toContain("[clip_clip_second_video_source]trim=start=0:end=2");
+    expect(plan.filterComplex).toContain("[clip_clip_first_video_source]settb=AVTB");
+    expect(plan.filterComplex).toContain("[clip_clip_second_video_source]settb=AVTB");
   });
 
   it("emits white background and shifts non-zero-start visual clips into timeline PTS", () => {
@@ -166,8 +166,8 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.filterComplex).toContain("color=white:size=1920x1080:rate=30:duration=5[base]");
-    expect(plan.filterComplex).toContain("[0:v]trim=duration=1,setpts=PTS-STARTPTS+2/TB[clip_clip_1_segment]");
-    expect(plan.filterComplex).toContain("shortest=0:eof_action=pass:enable='gte(t,2)*lt(t,3)'[vcomposite]");
+    expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=30,setpts=N+60[clip_clip_1_segment]");
+    expect(plan.filterComplex).toContain("shortest=0:eof_action=pass[vcomposite]");
     expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");
   });
 
@@ -321,7 +321,7 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
     // 视频帧仍参与画面
-    expect(plan.filterComplex).toContain("[0:v]trim=start=1:end=3");
+    expect(plan.filterComplex).toContain("trim=start_frame=30:end_frame=90");
     // 同一输入的音轨被提取到 [aout]
     expect(plan.audioOutputLabel).toBe("[aout]");
     expect(plan.filterComplex).toContain("[0:a]atrim=start=1:end=3,asetpts=PTS-STARTPTS,adelay=0|0[aout]");
@@ -564,9 +564,8 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.filterComplex).toContain("blend=all_expr='A*(1-max(0\\,min(1\\,(T-1)/0.2)))+B*max(0\\,min(1\\,(T-1)/0.2))':eof_action=repeat:shortest=0");
-    expect(plan.filterComplex).toContain("tpad=stop_mode=clone:stop_duration=1");
-    expect(plan.filterComplex).toContain("tpad=start_mode=clone:start_duration=1");
-    expect(plan.filterComplex).toContain("overlay=0:0:shortest=0:eof_action=pass:enable='gte(t,0)*lt(t,2)'");
+    expect(plan.filterComplex).toContain("tpad=start_mode=clone:start=30,format=gbrp");
+    expect(plan.filterComplex).toContain("overlay=0:0:shortest=0:eof_action=pass[vcomposite]");
     expect(plan.warnings).toEqual([]);
   });
 
@@ -603,7 +602,7 @@ describe("compileFfmpegFiltergraph", () => {
     // 两条 blend 输入必须先转 RGB。fade 那条表达式把「0」当黑，只有 RGB 里成立；
     // 留在 YUV 会把 U/V 拉向 0 而不是 128 的中性值，接缝上渲出一道亮绿闪帧
     // （2026-09-06 真实用户导出走查实测到 rgb(0,138,0)）。
-    expect(plan.filterComplex.match(/tpad=[^[\]]*,format=gbrp/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(plan.filterComplex.match(/format=gbrp\[/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
     expect(plan.warnings).toEqual([
       expect.stringContaining("clip-second->clip-third"),
     ]);

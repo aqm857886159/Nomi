@@ -118,3 +118,158 @@ describe("FFmpeg clip audio integration", () => {
     expect(attenuation).toBeLessThan(-5);
   }, 30_000);
 });
+
+// 每张素材帧的像素里写着「哪段素材、第几帧」，导出后逐帧读回来，和按帧号算出的答案比。
+// 白底亮度 235，素材只用 40–190，所以露底板认得出来，也不会和画面混。
+describe("每一帧显示哪张画面", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-frame-identity-"));
+  const SIZE = 64;
+  const SOURCE_FRAMES = 128;
+  const PAPER = "底板";
+  type Piece = { source: number; startFrame: number; endFrame: number; sourceStart: number; still?: boolean };
+
+  const ffmpeg = (args: string[]): Buffer => {
+    const result = spawnSync(ffmpegPath, ["-hide_banner", "-loglevel", "error", "-y", ...args], { maxBuffer: 64 * 1024 * 1024 });
+    expect(result.status, String(result.stderr)).toBe(0);
+    return result.stdout;
+  };
+
+  // 上半四格是帧号的四进制四位，下半是素材编号。
+  const makeSource = (source: number, rate: number, extension: string): string => {
+    const file = path.join(root, `${source}-${rate}.${extension}`);
+    if (fs.existsSync(file)) return file;
+    const pattern = `geq=lum='40+50*if(lt(Y,${SIZE / 2}),mod(floor(N/pow(4,floor(X*4/W))),4),${source})'`;
+    const frames = extension === "png" ? 1 : SOURCE_FRAMES;
+    ffmpeg([
+      "-f", "lavfi", "-i", `color=black:size=${SIZE}x${SIZE}:rate=${rate},format=gray,${pattern}`, "-frames:v", String(frames),
+      ...(extension === "png" ? [] : ["-c:v", "libx264", "-qp", "0", "-pix_fmt", "yuv420p"]), file,
+    ]);
+    return file;
+  };
+
+  const lumaCells = (frame: Buffer): number[] =>
+    [[8, 16], [24, 16], [40, 16], [56, 16], [32, 48]].map(([x, y]) => frame[y * SIZE + x]);
+  const sourceCells = (source: number, frame: number): number[] =>
+    [...[0, 1, 2, 3].map((digit) => 40 + 50 * (Math.floor(frame / 4 ** digit) % 4)), 40 + 50 * source];
+  const describeCells = (cells: number[]): string => {
+    if (cells.every((value) => value > 220)) return PAPER;
+    const [d0, d1, d2, d3, source] = cells.map((value) => Math.round((value - 40) / 50));
+    return `素材${source} 第${d0 + d1 * 4 + d2 * 16 + d3 * 64}帧`;
+  };
+
+  const cutPieces = (firstStart: number): Piece[] => {
+    const pieces: Piece[] = [];
+    let startFrame = firstStart;
+    // 长短不一的 16 段首尾相接：切点落到各种余数上，素材起点也各不相同。
+    for (const [index, length] of [7, 8, 5, 11, 6, 13, 1, 9, 10, 7, 12, 5, 8, 14, 6, 11].entries()) {
+      pieces.push({ source: 1 + (index % 2), startFrame, endFrame: startFrame + length, sourceStart: (index * 5) % 23 });
+      startFrame += length;
+    }
+    return pieces;
+  };
+
+  const layouts = {
+    "图片开头、硬切、留空隙、素材不够长的视频收尾": (sourceLength: number) => {
+      const cuts = cutPieces(4);
+      const gapEnd = cuts.at(-1)!.endFrame + 3;
+      return {
+        pieces: [
+          { source: 0, startFrame: 0, endFrame: 4, sourceStart: 0, still: true },
+          ...cuts,
+          { source: 2, startFrame: gapEnd, endFrame: gapEnd + 17, sourceStart: Math.floor(sourceLength) - 12 },
+        ],
+      };
+    },
+    "视频开头、留空隙、溶解、图片收尾": () => {
+      const cuts = cutPieces(0);
+      const from = cuts.at(-1)!.endFrame + 2;
+      const seam = from + 13;
+      return {
+        pieces: [
+          ...cuts,
+          { source: 1, startFrame: from, endFrame: seam, sourceStart: 6 },
+          { source: 2, startFrame: seam, endFrame: seam + 15, sourceStart: 2 },
+          { source: 0, startFrame: seam + 15, endFrame: seam + 16, sourceStart: 0, still: true },
+        ],
+        dissolve: { seam, frames: 6 },
+      };
+    },
+  } satisfies Record<string, (sourceLength: number) => { pieces: Piece[]; dissolve?: { seam: number; frames: number } }>;
+
+  afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const cases = Object.keys(layouts).flatMap((layout) => [
+    ...[24, 25, 29.97, 30, 60].flatMap((fps) => [24, 30, 60].map((rate) => ({ layout, fps, rate, extension: "mp4" }))),
+    // mkv 只存整毫秒：同帧率的素材也带取整抖动，不许因此重帧或丢帧。
+    ...[24, 30].map((fps) => ({ layout, fps, rate: fps, extension: "mkv" })),
+  ]);
+
+  it.each(cases)("$layout：时间轴 $fps，素材 $rate $extension", ({ layout, fps, rate, extension }) => {
+    const sourceLength = (SOURCE_FRAMES * fps) / rate;
+    const { pieces, dissolve } = layouts[layout as keyof typeof layouts](sourceLength) as { pieces: Piece[]; dissolve?: { seam: number; frames: number } };
+    const durationFrames = pieces.at(-1)!.endFrame;
+    const manifest: NomiRenderManifestV1 = {
+      version: 1,
+      projectId: "frame-identity",
+      createdAt: "2026-12-22T00:00:00.000Z",
+      timeline: {
+        fps,
+        durationFrames,
+        range: { startFrame: 0, endFrame: durationFrames },
+        tracks: [{
+          id: "visual",
+          kind: "visual",
+          clips: pieces.map((piece, index) => ({
+            id: `piece${index}`,
+            assetId: `source${piece.source}`,
+            startFrame: piece.startFrame,
+            endFrame: piece.endFrame,
+            sourceStartFrame: piece.sourceStart,
+            sourceEndFrame: piece.sourceStart + piece.endFrame - piece.startFrame,
+          })),
+        }],
+        transitions: pieces.flatMap((piece, index) => piece.startFrame === dissolve?.seam
+          ? [{ fromClipId: `piece${index - 1}`, toClipId: `piece${index}`, type: "dissolve" as const, durationFrames: dissolve.frames }]
+          : []),
+      },
+      profile: {
+        preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "none", audioMode: "mute",
+        width: SIZE, height: SIZE, fps, pixelFormat: "yuv420p", quality: "high",
+      },
+      assets: Object.fromEntries([0, 1, 2].map((source) => [`source${source}`, {
+        id: `source${source}`,
+        kind: source === 0 ? "image" as const : "video" as const,
+        absolutePath: makeSource(source, source === 0 ? 1 : rate, source === 0 ? "png" : extension),
+      }])),
+    };
+
+    // 不晚于这一刻的最近一张；素材放完了就停在它的最后一格。
+    const cellsAt = (piece: Piece, frame: number): number[] => {
+      const sourceSlot = Math.min(Math.ceil(sourceLength) - 1, piece.sourceStart + frame - piece.startFrame);
+      return sourceCells(piece.source, piece.still ? 0 : Math.floor((sourceSlot * rate) / fps + 1e-6));
+    };
+    const expected = Array.from({ length: durationFrames }, (_, frame) => {
+      const index = pieces.findIndex((piece) => frame >= piece.startFrame && frame < piece.endFrame);
+      if (index < 0) return PAPER;
+      const own = cellsAt(pieces[index], frame);
+      const progress = dissolve && pieces[index].startFrame === dissolve.seam ? (frame - dissolve.seam) / dissolve.frames : 1;
+      if (progress >= 1) return describeCells(own);
+      // 溶解段：前一段停在末帧，按进度混进后一段。混出来的亮度也逐帧核，转场长短差一帧就对不上。
+      const held = cellsAt(pieces[index - 1], dissolve!.seam - 1);
+      return held.map((value, cell) => value * (1 - progress) + own[cell] * progress);
+    });
+
+    const filtergraph = compileFfmpegFiltergraph({ manifest });
+    const outputPath = path.join(root, "out.mp4");
+    ffmpeg(buildWebmToMp4Args({ inputPath: "", outputPath, profile: manifest.profile, noAudio: true, filtergraph }));
+    const pixels = ffmpeg(["-i", outputPath, "-fps_mode", "passthrough", "-vf", "format=gray", "-f", "rawvideo", "-"]);
+    const shown = Array.from({ length: pixels.length / SIZE ** 2 }, (_, frame) => {
+      const cells = lumaCells(pixels.subarray(frame * SIZE ** 2, (frame + 1) * SIZE ** 2));
+      const wanted = expected[frame];
+      return Array.isArray(wanted) && wanted.every((value, cell) => Math.abs(value - cells[cell]) < 8) ? wanted : describeCells(cells);
+    });
+    expect(shown).toEqual(expected);
+    // 画面显示哪一张只由整数帧决定：图里不许再出现按秒开关画面的写法。
+    expect(filtergraph.filterComplex).not.toMatch(/enable=|\/TB/);
+  }, 120_000);
+});
