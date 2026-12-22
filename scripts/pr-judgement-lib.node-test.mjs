@@ -146,6 +146,17 @@ test('路由表自身：每个类别有证据、证据 id 全局唯一、tool �
   for (const rule of table.pathRules) for (const category of [].concat(rule.category)) assert.ok(table.categories[category], `pathRules 指向不存在的类别 ${category}`)
 })
 
+test('长跑按导出目录或原有文件名命中，排除相似目录和测试文件（#2193）', () => {
+  for (const file of ['electron/export/ffmpegFiltergraph.ts', 'electron/export/exportJobManager.ts', 'electron/shared/contracts/exportTypes.ts']) {
+    const route = inferRoutes([M(file)], '', table)
+    assert.deepEqual(route.classes, ['长跑'], file)
+    assert.deepEqual(route.categories.map(({ id }) => id), ['long-run', 'perf'], file)
+  }
+  for (const file of ['electron/shared/foo.ts', 'electron/exported/foo.ts', 'electron/export/ffmpegFiltergraph.test.ts']) {
+    assert.equal(inferRoutes([M(file)], '', table).fourClass, false, file)
+  }
+})
+
 test('路径推类别：四类沿用旧判定（花钱 / 长跑 / 可打断 / 新界面），并推出其余类别；测试 / 文档 / json 不推', () => {
   const classify = (files, added = '') => inferRoutes(files, added, table)
   assert.deepEqual(classify([M('electron/productionRun/productionRunService.ts')]).classes, ['长跑'])
