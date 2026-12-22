@@ -11,10 +11,6 @@
   "enforceFrom": "2026-10-08",
   "domainRoots": [
     {
-      "path": "src/workbench/ai/v4/useDeleteTargetSummary.ts",
-      "reason": "删画布确认卡写出删的是哪几镜：按画布节点与分镜镜号取名，Nomi 独有的镜头语义"
-    },
-    {
       "path": "electron/productionRun/anchorCheckpoint.ts",
       "reason": "制作流程 ProductionRun：按镜头花钱的持久编排——调度、暂停收尾、返工与续拍、预算账本，Nomi 独有"
     },
