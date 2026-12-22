@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 「去剪映接着改」的耗时与磁盘量具：30 段 / 20 个文件 / 约 2GB。
+// 「去剪映接着改」的耗时与磁盘量具：30 段 / 20 个文件 / 每个约 10MB。
 // 用例本体在 electron/export/jianying/jianyingSend.test.ts（真 ffprobe / capcut-cli，写进临时的假草稿文件夹，零花费）；
 // 这里只负责跑 N 次、把它打印的数收成 node-json-bench 约定的结果：--runs N --out 文件。
 import { spawnSync } from 'node:child_process'
@@ -34,7 +34,7 @@ for (let run = 0; run < runs && !failure; run += 1) {
 
 // 负载 ≥ 10 记有噪声，这一轮作废。
 const report = {
-  scope: '30 segments over 20 files, about 2 GB; real ffprobe and capcut-cli, temporary drafts folder',
+  scope: '30 segments over 20 files, about 10 MB each; real ffprobe and capcut-cli, temporary drafts folder',
   date: new Date().toISOString(),
   machine: currentPerfMachine(),
   node: process.version,

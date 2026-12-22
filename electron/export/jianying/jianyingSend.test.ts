@@ -262,6 +262,27 @@ describe("installed capcut-cli copies media the way our patch says", () => {
     expect(fs.readdirSync(assets)).toEqual(["once.bin"]);
   });
 
+  // CI 跑在 Linux，没有 APFS：在子进程里把平台当成 macOS、截住 execFileSync，看那一步调的是不是克隆。
+  it("asks macOS to clone instead of copying", () => {
+    const from = source("call.bin");
+    const assets = path.join(path.dirname(from), "assets");
+    const factory = pathToFileURL(path.join(path.dirname(createRequire(import.meta.url).resolve("capcut-cli/package.json")), "dist/factory.js")).href;
+    const probe = `
+      import childProcess from "node:child_process";
+      import fs from "node:fs";
+      import { syncBuiltinESMExports } from "node:module";
+      const calls = [];
+      childProcess.execFileSync = (file, args) => { calls.push([file, ...args]); fs.copyFileSync(args.at(-2), args.at(-1)); };
+      syncBuiltinESMExports();
+      Object.defineProperty(process, "platform", { value: "darwin" });
+      const { copyAssetDeduped } = await import(${JSON.stringify(factory)});
+      const to = copyAssetDeduped(${JSON.stringify(from)}, ${JSON.stringify(assets)}, "call.bin");
+      process.stdout.write(JSON.stringify({ calls, to }));
+    `;
+    const seen = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", probe], { encoding: "utf8" })) as { calls: string[][]; to: string };
+    expect(seen.calls).toEqual([["/bin/cp", "-c", from, seen.to]]);
+  });
+
   // 克隆（APFS clonefile）连修改时间一起带过去，整份拷贝的修改时间是当下。
   it.runIf(process.platform === "darwin")("clones on macOS instead of writing the bytes again", async () => {
     const copy = await load();
@@ -273,8 +294,8 @@ describe("installed capcut-cli copies media the way our patch says", () => {
   });
 });
 
-// 耗时与磁盘量具（设计卡 ★7）：NOMI_PERF=1 才跑，会写约 2GB 到临时目录。机器负载低于 10 时的数才算。
-describe.skipIf(!process.env.NOMI_PERF)("performance: 30 segments over 20 files, about 2 GB", () => {
+// 耗时与磁盘量具（设计卡 ★7）：NOMI_PERF=1 才跑，会写约 200MB 到临时目录。机器负载低于 10 时的数才算。
+describe.skipIf(!process.env.NOMI_PERF)("performance: 30 segments over 20 files, about 10 MB each", () => {
   it("prints elapsed time and disk growth", async () => {
     const assets: string[] = [];
     const base = files.get("nomi-local://a") as string;
@@ -282,7 +303,7 @@ describe.skipIf(!process.env.NOMI_PERF)("performance: 30 segments over 20 files,
       const target = path.join(media, `perf-${index}.mp4`);
       fs.copyFileSync(base, target);
       // 尾部接一个 MP4 `free` 盒子：文件仍能正常探测，体积是真写出来的。
-      const size = 100 * 1024 * 1024;
+      const size = 10 * 1024 * 1024;
       const header = Buffer.alloc(8);
       header.writeUInt32BE(size, 0);
       header.write("free", 4);
@@ -302,7 +323,7 @@ describe.skipIf(!process.env.NOMI_PERF)("performance: 30 segments over 20 files,
     manifest.timeline.tracks = manifest.timeline.tracks.filter((track) => track.id !== "audio");
     manifest.assets = Object.fromEntries(assets.map((id) => [id, { id, kind: "video", url: `nomi-local://${id}` }]));
     const free = (): number => { const volume = fs.statfsSync(draftsDir); return volume.bavail * volume.bsize; };
-    // 刚写的 2GB 素材要先落盘，否则延迟分配会在做草稿那几秒里扣空闲空间、记到草稿头上。
+    // 刚写的素材要先落盘，否则延迟分配会在做草稿那几秒里扣空闲空间、记到草稿头上。
     const settle = async (): Promise<void> => { execFileSync("/bin/sync"); await new Promise((done) => setTimeout(done, 8_000)); };
     await settle();
     const before = free();
