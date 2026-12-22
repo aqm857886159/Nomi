@@ -1,0 +1,56 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-23-release-notes-pr-audit",
+  "problem_type": "用户发版条目缺少当前版本的产品改动证据",
+  "symptom": "#2223 初稿把 #2181、#2184、#2185 的门岗或走查描述成创作者可用的改进。",
+  "direct_cause": "普查隐藏内部提交明细，check-release-notes.ts 只拦漏写新增供应商。",
+  "class_root": "发版说明条目与区间内 PR 的文件范围没有关联，标题可以代替产品证据。",
+  "context": {"kind":"not-context-related","evidence":"缺少条目关联验证，复现所需的合并记录与改动文件均已在本地。"},
+  "affected_population": ["根据版本说明决定是否升级的创作者和编写双语清单的发布者"],
+  "scope_paths": ["scripts/lib/releaseHighlightAudit.mjs", "scripts/prepare-release-showcase.mjs", "scripts/check-release-notes.ts"],
+  "entry_points": ["普查 --audit-highlights --check", "发版门岗 check:release-notes"],
+  "external_sources": [],
+  "internal_only_reason": "版本分界、产品目录和双语弹窗不展示 PR 是 Nomi 仓内约定，复现用本地真实合并记录。",
+  "invariants": ["从 0.25.3 起最新正式版本每条变更都能追到区间内的产品 PR，所有引用逐一通过，应用文案无编号。"],
+  "invariant_owner_layer": {
+    "layer": "scripts/lib/releaseHighlightAudit.mjs",
+    "tests": ["scripts/prepare-release-showcase.node-test.mjs"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-22",
+  "doors": [
+    {"kind":"write","path":"scripts/check-release-notes.ts","symbol":"auditReleaseHighlights"},
+    {"kind":"write","path":"scripts/lib/releaseHighlightAudit.mjs","symbol":"classifyReleaseCommit"},
+    {"kind":"write","path":"scripts/prepare-release-showcase.mjs","symbol":"auditReleaseHighlights"}
+  ],
+  "door_reduction": {"before":3,"after":3,"why_not":"草拟普查、正式验收都需要读取同一份 Git 分类，保留两处入口和一次分类。"},
+  "generality_proof": "普查和发布检查共用区间索引。只凭产品路径入选候选，逐项验证全部引用，分支名含模型名、混入合法编号都不豁免。",
+  "shared_boundaries": [{"path":"scripts/lib/releaseHighlightAudit.mjs","symbol":"auditReleaseHighlights","responsibility":"把每个编号绑定到本版合并差异并同时给出普查分类和门岗结论。"}],
+  "same_class_entry_points": [
+    {"path":"scripts/prepare-release-showcase.mjs","entry_point":"runAuditCli","disposition":"enforced","evidence":"--check 读取相同报告，输出违规编号和改动路径并返回非零。"},
+    {"path":"scripts/check-release-notes.ts","entry_point":"auditReleaseHighlights","disposition":"enforced","evidence":"检查最新 CHANGELOG 版本，即使没有 showcase 也要检查条目。"}
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification":"recurring",
+    "reason":"每次切版都能引用工程 PR。复查时重跑 node --test scripts/prepare-release-showcase.node-test.mjs，三例误放或 #2193、#2198 误拦任一出现即重开。",
+    "same_class_scan":["door-map.mjs --roots=scripts auditReleaseHighlights classifyReleaseCommit 找到三处入口。","检索 releaseMarkdown、releaseShowcaseSchema 和 vite.config.ts，应用和官网都从清单读取，CHANGELOG 不参与渲染。"]
+  },
+  "prevention": {
+    "kind":"static-gate",
+    "poka_yoke_tier":"post-hoc-gate",
+    "why_not_impossible_by_construction":"CHANGELOG 是手写 Markdown，PR 合并记录在独立 Git 历史中，只能在二者齐备时关联核对。",
+    "enforcement_path":"scripts/lib/releaseHighlightAudit.mjs",
+    "invariant":"每项至少有一个可核对的本版 PR，且每个引用都含产品改动。",
+    "failure_mode":"缺编号、区间外、只有工程文件均报告条目或文件依据并阻断。",
+    "exception_policy":"none",
+    "strategy":"用 Markdown 列表和 Git 真实文件差异共建一次核对，供应商豁免不能绕过 PR 证据。",
+    "artifacts":["scripts/lib/releaseHighlightAudit.mjs","scripts/check-release-notes.ts","scripts/prepare-release-showcase.mjs"]
+  },
+  "regression_tests":["scripts/prepare-release-showcase.node-test.mjs"],
+  "class_regression_tests":["scripts/prepare-release-showcase.node-test.mjs"],
+  "legacy_paths":{"status":"removed","removed_paths":["scripts/lib/releaseHighlightAudit.mjs"],"rationale":"删除按标题模型词把脚本列为亮点的路径。"},
+  "dependency_lifecycle":{"decision":"not-applicable","rationale":"沿用已有 Git、marked 与仓库测试路径分类，未发生依赖行为变化。","exit_criteria":[]},
+  "migration":"0.25.2 及之前不补编号，原供应商规则保持。编号只在 CHANGELOG 中维护。",
+  "residual_risks":["改了产品文件不能证明宣传效果或每句翻译准确，仍需对照 PR 和实际体验。"]
+}
