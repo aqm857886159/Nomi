@@ -1,22 +1,11 @@
+import { MemoryStorage } from '../siteDemo/kit/demoStorage'
 import type { createTour } from './tour'
 
 // Installed once, in the dedicated demo frame, before importing any renderer stores.
-function volatileStorage(): Storage {
-  const entries = new Map<string, string>()
-  return {
-    get length() { return entries.size },
-    key: index => Array.from(entries.keys())[index] ?? null,
-    getItem: key => entries.get(String(key)) ?? null,
-    setItem: (key, value) => { entries.set(String(key), String(value)) },
-    removeItem: key => { entries.delete(String(key)) },
-    clear: () => entries.clear(),
-  }
-}
-
 export function isolateFrame(host: Window & typeof globalThis) {
   if ('nomiDesktop' in host) throw new Error('Demo requires a fresh browser frame')
   for (const name of ['localStorage', 'sessionStorage']) {
-    Object.defineProperty(host, name, { value: volatileStorage() })
+    Object.defineProperty(host, name, { value: new MemoryStorage() })
   }
 
   // CSP also covers subresources, workers and redirects. The demo only needs local reads.

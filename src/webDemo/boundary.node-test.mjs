@@ -3,9 +3,10 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
 import { URL } from 'node:url'
 import { createTour } from './tour.ts'
-import { canMount, connectControls, isolateFrame } from './boundary.ts'
+import 'tsx'
 import { assertBrowserChunk, forbiddenModule } from './bundlePolicy.ts'
 
+const { canMount, connectControls, isolateFrame } = await import('./boundary.ts')
 const source = name => readFileSync(new URL(name, import.meta.url), 'utf8')
 
 function frame() {
@@ -51,6 +52,29 @@ test('fresh frame has no prior edits or host bridge', () => {
   assert.equal(host.localStorage.getItem('script'), 'draft')
   assert.equal(host.sessionStorage.getItem('script'), null)
   assert.equal(frame().host.localStorage.getItem('script'), null)
+})
+
+test('site demo and try frames keep independent, string-valued storage', async () => {
+  const site = {}
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  try {
+    globalThis.window = site
+    await import('../siteDemo/kit/memoryStorage.ts')
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else delete globalThis.window
+  }
+  const { host } = frame()
+  for (const storage of [site.localStorage, site.sessionStorage, host.localStorage, host.sessionStorage]) {
+    assert.equal(storage.length, 0)
+    storage.setItem(1, 42)
+    assert.equal(storage.getItem('1'), '42')
+    assert.equal(storage.key(0), '1')
+  }
+  site.localStorage.removeItem(1)
+  assert.equal(site.localStorage.length, 0)
+  assert.equal(site.sessionStorage.getItem('1'), '42')
+  assert.equal(host.localStorage.getItem('1'), '42')
 })
 
 test('width and isolation checks precede the only workbench import', () => {

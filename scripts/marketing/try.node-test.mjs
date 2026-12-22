@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { demoFeatures } from '../../src/webDemo/features.mjs'
-import { tour } from '../../src/webDemo/tourSteps.mjs'
+import { tour } from '../../src/webDemo/tour.ts'
 import { deniedClasses, noteCount } from '../check-site-notes.mjs'
 import { shared } from './content.mjs'
 import { descriptionInRange } from './seo-limits.mjs'

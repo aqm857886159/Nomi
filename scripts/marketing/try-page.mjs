@@ -1,8 +1,8 @@
 // 在线试玩独立页（/try 与 /en/try）：
 // 外壳、导览、海报兜底与拦截弹窗归官网；真正可交互的演示工作台运行在同源隔离 iframe（/try-frame/，由 vite.webdemo.config.ts 单独产出）。
-// 26 项范围清单与 6 步导览直接读 src/webDemo/features.mjs 和 src/webDemo/tourSteps.mjs（单源，零手抄）。
+// 26 项范围清单与 6 步导览直接读 src/webDemo/features.mjs 和 src/webDemo/tour.ts（单源，零手抄）。
 import { demoFeatures } from '../../src/webDemo/features.mjs'
-import { tour } from '../../src/webDemo/tourSteps.mjs'
+import { tour } from '../../src/webDemo/tour.ts'
 import { contentByLocale, homeShot } from './content.mjs'
 import { renderBreadcrumbs, renderDownloadBand } from './library/common.mjs'
 import { libraryCss } from './library/styles.mjs'
