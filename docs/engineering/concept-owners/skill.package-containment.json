@@ -1,0 +1,32 @@
+{
+  "name": "技能包文件访问与符号链接边界",
+  "subject": "skill.package-containment",
+  "lifecycle": "projection",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/skills/skillPackage.ts",
+    "symbol": "assertContainedRealPath"
+  },
+  "write_api": [
+    {
+      "path": "electron/skills/skillPackage.ts",
+      "symbol": "assertContainedRealPath"
+    },
+    {
+      "path": "electron/skills/skillPackage.ts",
+      "symbol": "deleteUserSkill"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/skills/skillIpc.ts",
+    "electron/skills/skillStore.ts",
+    "electron/skills/skillPackage.test.ts"
+  ],
+  "parity_test": "electron/skills/skillPackage.test.ts",
+  "since": "2026-12-23",
+  "notes": "技能包读写按解析后的根目录校验目标。用户技能根可以是链接，删除技能时遇到包目录链接只移除链接本身。"
+}
