@@ -1,20 +1,6 @@
-/**
- * 生成浮框底栏中段的「B 簇」——帮我写提示词的那三件：🎥 运镜 · ✦ 效果 · ✨ 优化。
- *
- * 为什么单独一个文件：这两件的**触发器外观**必须一模一样（缩小一号的纯 icon、hover 出名字、
- * 可带一个激活点），而它们的弹层与逻辑分别住在 useNodeEffectChips /
- * NodePromptOptimizer 三处。把外观抄三份就是三个平行版（P1），下一次调间距只会改中一份。
- * 这里只放**外观与分组**，一行业务逻辑都没有。
- *
- * 形制依据（docs/design/2026-09-10-node-composer-bar-v1.md §v1.1，2026-09-11 用户拍板）：
- * - 尺寸取设计系统已有的小号档 `WorkbenchIconButton size="sm"`（28px），**没造新尺寸**；
- *   一行里「决策位」（带文字，30px）与「工具位」（无文字，28px）靠文字有无 + 尺寸差分层。
- * - 图标 16 / stroke 2（§6 工作区按钮档，由 WorkbenchIconButton 的 `[&>svg]` 统一给）。
- * - 名字退到 hover：底栏的常驻宽度要留给「出什么 / 花多少」，「运镜 · 推近 中」这种已选值
- *   回显不占常驻位。用设计系统的 Radix `Tooltip`（120ms）而不是原生 `title`——纯 icon 的
- *   可读性本来就是这一版最大的风险（卡点表 ①），一秒多的系统级延迟会把它变成真问题。
- *   因此按钮显式传 `title=""` 压掉 WorkbenchIconButton 默认挂的原生 title，否则两个气泡叠着出。
- */
+/** 底栏 B 簇。工具统一用 28px 图标和悬停提示，引用命中数只在有可连图片时显示。 */
+import { IconAt, IconLink } from '@tabler/icons-react'
+import { useTranslation } from 'react-i18next'
 import React, { type JSX } from 'react'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, WorkbenchIconButton } from '../../../design'
 
@@ -89,3 +75,17 @@ export const NodePromptToolIconButton = React.forwardRef<HTMLButtonElement, Node
     )
   },
 )
+
+export function NodeMentionTools({ count, onOpen, onLink }: { count: number; onOpen(): void; onLink(): void }) {
+  const { t } = useTranslation()
+  return <>
+    <NodePromptToolIconButton toolId="mention" data-board="mention.trigger" icon={<IconAt />}
+      label={t('assetLibrary.mentionOpen')} onClick={onOpen} />
+    {count > 0 && <span className="relative inline-flex">
+      <NodePromptToolIconButton toolId="auto-link" data-board="mention.link" icon={<IconLink />}
+        className="bg-nomi-accent-soft text-nomi-accent" label={t('assetLibrary.mentionAutoLink', { count })}
+        onClick={onLink} />
+      <span data-auto-link-count aria-hidden className="pointer-events-none absolute -right-0.5 -top-0.5 min-w-3.5 rounded-full bg-nomi-accent px-0.5 text-center text-micro leading-[14px] text-nomi-paper">{count}</span>
+    </span>}
+  </>
+}

@@ -1,0 +1,655 @@
+<!doctype html><html lang="zh"><head><meta charset="utf-8"><style>
+    :root {
+      --bg: #f4f3f0;
+      --canvas: #faf9f7;
+      --dot: rgba(0,0,0,0.075);
+      --paper: #ffffff;
+      --ink: #242320;
+      --ink-80: #3d3c37;
+      --ink-60: #6c6a64;
+      --ink-40: #96938c;
+      --ink-05: #f3f2ef;
+      --line: #e6e4de;
+      --line-soft: #efede8;
+      --accent: #3674d9;
+      --accent-soft: rgba(54,116,217,0.11);
+      --shadow-sm: 0 1px 3px rgba(0,0,0,0.05), 0 1px 2px rgba(0,0,0,0.03);
+      --shadow-pop: 0 10px 28px rgba(0,0,0,0.10), 0 2px 6px rgba(0,0,0,0.04);
+      --font: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+    .sheet { width: 1440px; padding: 28px 32px 26px; display: flex; flex-direction: column; gap: 18px; }
+    .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+    .eyebrow { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; margin-bottom: 7px; }
+    h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.25; }
+    .sub { margin: 5px 0 0; font-size: 13px; color: var(--ink-60); }
+    .foot-meta { font-size: 11.5px; color: var(--ink-60); white-space: nowrap; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow-sm); }
+    .panel-head { padding: 11px 16px 10px; border-bottom: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 2px; }
+    .panel-title-row { display: flex; align-items: center; gap: 8px; }
+    .pnum { font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
+    .pname { font-size: 13.5px; font-weight: 620; color: var(--ink); }
+    .pdesc { font-size: 11.5px; color: var(--ink-60); line-height: 1.4; }
+
+    .stage {
+      position: relative;
+      height: 416px;
+      padding: 18px 20px 20px;
+      background-color: var(--canvas);
+      background-image: radial-gradient(var(--dot) 1.2px, transparent 1.2px);
+      background-size: 16px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      gap: 14px;
+    }
+
+    /* Mini canvas strip */
+    .canvas-row { position: relative; display: flex; align-items: center; gap: 12px; height: 74px; z-index: 2; }
+    .mnode {
+      position: relative; display: flex; align-items: center; gap: 8px;
+      padding: 5px 10px 5px 5px; border-radius: 9px;
+      background: var(--paper); border: 1.5px solid var(--line);
+      box-shadow: var(--shadow-sm); transition: all 0.15s;
+    }
+    .mnode.is-dim { opacity: 0.58; }
+    .mnode.is-hi {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3.5px var(--accent-soft), var(--shadow-sm);
+    }
+    .mnode.is-conn { border-color: var(--accent); }
+    .mnode-thumb { width: 34px; height: 34px; border-radius: 6px; overflow: hidden; flex: none; }
+    .mnode-label { font-size: 12px; font-weight: 560; color: var(--ink-80); white-space: nowrap; }
+    .mnode-port { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--paper); position: absolute; right: -4.5px; top: 50%; transform: translateY(-50%); }
+    .mnode-port.is-on { border-color: var(--accent); background: var(--accent); }
+
+    .target-anchor {
+      margin-left: auto;
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 11px; border-radius: 8px;
+      border: 1.5px solid var(--line); background: var(--paper);
+      font-size: 12px; font-weight: 600; color: var(--ink-80);
+    }
+    .target-anchor.is-conn { border-color: var(--accent); }
+    .edge-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+
+    /* Composer Card */
+    .composer-wrap { position: relative; z-index: 3; }
+    .composer {
+      width: 100%;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: var(--shadow-pop);
+      padding: 12px 13px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .ref-strip { display: flex; align-items: center; gap: 8px; }
+    .ref-tile {
+      position: relative; width: 42px; height: 42px; border-radius: 7px;
+      overflow: hidden; border: 1px solid var(--line); flex: none;
+    }
+    .ref-idx {
+      position: absolute; left: 2px; top: 2px;
+      font-size: 9.5px; font-weight: 700; line-height: 1;
+      padding: 2px 4px; border-radius: 4px;
+      background: rgba(18,18,20,0.78); color: #fff;
+    }
+    .ref-add {
+      width: 42px; height: 42px; border-radius: 7px;
+      border: 1px dashed var(--line); color: var(--ink-40);
+      display: flex; align-items: center; justify-content: center;
+      background: var(--ink-05);
+    }
+
+    .prompt-box {
+      min-height: 62px;
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--ink);
+      padding: 2px 2px 4px;
+    }
+    .prompt-box.is-empty { color: var(--ink-40); }
+    .caret { display: inline-block; width: 1.5px; height: 15px; background: var(--accent); vertical-align: -2.5px; margin-left: 1px; }
+    .hit-word { border-bottom: 1.5px dashed var(--accent); padding-bottom: 1px; }
+
+    .chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 1.5px 6px 1.5px 2px; margin: 0 3px;
+      border-radius: 6px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 12px; font-weight: 600;
+      vertical-align: -2px;
+    }
+    .chip-img { width: 16px; height: 16px; border-radius: 4px; overflow: hidden; display: inline-flex; }
+
+    /* Footer bar matching NodeGenerationComposer */
+    .footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line-soft); }
+    .seg-left { display: flex; align-items: center; gap: 5px; min-width: 0; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      height: 28px; padding: 0 9px; border-radius: 999px;
+      border: 1px solid var(--line); background: var(--paper);
+      font-size: 11.5px; font-weight: 560; color: var(--ink-80); white-space: nowrap;
+    }
+    .pill-muted { color: var(--ink-60); }
+    .seg-right { display: flex; align-items: center; gap: 6px; flex: none; }
+    .b-cluster { display: inline-flex; align-items: center; gap: 2px; }
+    .ib {
+      position: relative;
+      width: 28px; height: 28px; border-radius: 7px;
+      border: 0; background: transparent; color: var(--ink-60);
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .ib.is-active { background: var(--accent-soft); color: var(--accent); }
+    .ib.is-autolink { background: var(--accent-soft); color: var(--accent); }
+    .autolink-wrap { position: relative; display: inline-flex; }
+    .badge-count {
+      position: absolute; top: 1px; right: 1px;
+      min-width: 13px; height: 13px; padding: 0 3px;
+      border-radius: 999px;
+      background: var(--accent); color: #fff;
+      font-size: 9px; font-weight: 700; line-height: 13px;
+      text-align: center;
+      box-shadow: 0 0 0 1.5px var(--paper);
+    }
+    .tip-pop {
+      position: absolute; bottom: 35px; right: -44px;
+      padding: 4px 8px; border-radius: 6px;
+      background: #242320; color: #fff;
+      font-size: 11px; font-weight: 500; white-space: nowrap;
+      box-shadow: var(--shadow-sm);
+    }
+    .tip-pop::after {
+      content: ''; position: absolute; bottom: -4px; left: 50%; transform: translateX(-50%) rotate(45deg);
+      width: 8px; height: 8px; background: inherit;
+    }
+    .divider { width: 1px; height: 16px; background: var(--line); }
+    .send-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 28px; padding: 0 4px 0 9px; border-radius: 999px;
+      border: 0; background: var(--ink); color: var(--paper);
+      font-size: 11.5px; font-weight: 600;
+    }
+    .send-arrow {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: var(--accent); color: #fff;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+
+    /* @ Popover inside Panel 2 */
+    .mention-pop {
+      position: absolute;
+      left: 252px;
+      top: 102px;
+      width: 288px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      box-shadow: var(--shadow-pop);
+      padding: 5px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .mp-hdr { font-size: 10.5px; font-weight: 600; color: var(--ink-40); padding: 4px 7px 2px; }
+    .mp-item {
+      display: flex; align-items: center; gap: 8px;
+      padding: 4.5px 7px; border-radius: 6px;
+      font-size: 12px; color: var(--ink-80);
+    }
+    .mp-item.is-sel { background: var(--accent-soft); color: var(--ink); font-weight: 580; }
+    .mp-thumb { width: 22px; height: 22px; border-radius: 5px; overflow: hidden; flex: none; }
+    .mp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mp-reason { font-size: 10.5px; color: var(--ink-40); white-space: nowrap; }
+    .mp-item.is-sel .mp-reason { color: var(--accent); }
+    .mp-foot {
+      margin-top: 3px; padding-top: 4px;
+      border-top: 1px solid var(--line-soft);
+      display: flex; gap: 4px;
+    }
+    .mp-act {
+      flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      padding: 5px 6px; border-radius: 6px;
+      background: var(--ink-05); color: var(--ink-80);
+      font-size: 11px; font-weight: 550; white-space: nowrap;
+    }
+
+    /* Simple visual edge marker line for Panel 4 */
+    .conn-bar {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11px; color: var(--ink-60);
+    }
+    .edge-line-wrap { position: relative; flex: 1; height: 2px; background: var(--accent); border-radius: 2px; }
+  </style></head><body>
+  <div class="sheet">
+    <div class="head">
+      <div>
+        <div class="eyebrow">EXPLORATION · 方案 B</div>
+        <h1>提示词 @ 推荐与自动连线 — 4 状态交互稿</h1>
+        <p class="sub">零冗余提示 · 去掉行内「连上」胶囊 · 智能推荐排序 · 悬停联动高亮画布节点 · 命中未连素材时才浮现一键连线</p>
+      </div>
+      <div class="foot-meta">注：分镜方案与 Agent 显式锚定仍自动连线；本稿仅针对自由画布的提示词输入体验。</div>
+    </div>
+
+    <div class="grid">
+      <!-- PANEL 1: IDLE -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title-row"><span class="pnum">01</span><span class="pname">常态（无未连匹配）</span></div>
+          <div class="pdesc">占位文案干净，不贴「打 @ 可引用」后缀；工具区仅常驻 @ 按钮，一键连线钮完全隐藏。</div>
+        </div>
+        <div class="stage">
+          <div class="canvas-row">
+
+    <div class="mnode   ">
+      <div class="mnode-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2c3e5e"/><stop offset="100%" stop-color="#6b8db8"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g1)"/>
+    <circle cx="32" cy="24" r="10.5" fill="#f3d5c0"/>
+    <path d="M18 24c0-10 28-10 28 0v8c-3-6-8-10-14-10s-11 4-14 10v-8z" fill="#1e2430"/>
+    <path d="M14 64c2-15 10-22 18-22s16 7 18 22z" fill="#1f2937"/>
+    <path d="M26 42l6 8 6-8" fill="none" stroke="#93c5fd" stroke-width="2"/>
+  </svg></div>
+      <div class="mnode-label">林薇</div>
+      <span class="mnode-port"></span>
+    </div>
+
+
+    <div class="mnode   ">
+      <div class="mnode-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g4" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#78350f"/><stop offset="100%" stop-color="#451a03"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g4)"/>
+    <rect x="8" y="34" width="48" height="22" rx="2" fill="#92400e"/>
+    <circle cx="20" cy="22" r="5" fill="#fde68a" opacity="0.85"/>
+    <circle cx="44" cy="20" r="4" fill="#fcd34d" opacity="0.7"/>
+    <rect x="26" y="30" width="12" height="10" rx="2" fill="#fef3c7"/>
+  </svg></div>
+      <div class="mnode-label">暖光咖啡馆</div>
+      <span class="mnode-port"></span>
+    </div>
+
+            <div class="target-anchor">镜 04 · 视频</div>
+          </div>
+          <div class="composer-wrap">
+            <div class="composer">
+              <div class="ref-strip">
+                <div class="ref-add"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+              </div>
+              <div class="prompt-box is-empty">描述画面、动作与镜头语言…</div>
+
+    <div class="footer">
+      <div class="seg-left">
+        <span class="pill">Seedance 2.5 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+        <span class="pill pill-muted">全能参考 · 16:9 · 5s <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+      </div>
+      <div class="seg-right">
+        <div class="b-cluster">
+          <button class="ib " title="@"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg></button>
+
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></button>
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7"/><path d="M9 3v2c0 4.4-2.2 8-5 8"/><path d="M5 9c0 2.1 2.9 3.9 6.7 4"/><path d="M12 20l4-9 4 9"/><path d="M19.1 18h-6.2"/></svg></button>
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></button>
+        </div>
+        <span class="divider"></span>
+        <button class="send-btn"><span class="send-cost">4.8</span><span class="send-arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></span></button>
+      </div>
+    </div>
+
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 2: @ POPOVER + RANKING + CROSS-HIGHLIGHT -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title-row"><span class="pnum">02</span><span class="pname">点击 / 键入 @（推荐 + 悬停高亮 + 画布点选）</span></div>
+          <div class="pdesc">顶部按「提示词命中 > 锚定角色 > 相邻节点」推前 3 项；悬停同时高亮画布原节点；底部直达「从画布点选」。</div>
+        </div>
+        <div class="stage">
+          <div class="canvas-row">
+
+    <div class="mnode is-hi  ">
+      <div class="mnode-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2c3e5e"/><stop offset="100%" stop-color="#6b8db8"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g1)"/>
+    <circle cx="32" cy="24" r="10.5" fill="#f3d5c0"/>
+    <path d="M18 24c0-10 28-10 28 0v8c-3-6-8-10-14-10s-11 4-14 10v-8z" fill="#1e2430"/>
+    <path d="M14 64c2-15 10-22 18-22s16 7 18 22z" fill="#1f2937"/>
+    <path d="M26 42l6 8 6-8" fill="none" stroke="#93c5fd" stroke-width="2"/>
+  </svg></div>
+      <div class="mnode-label">林薇</div>
+      <span class="mnode-port"></span>
+    </div>
+
+
+    <div class="mnode   is-dim">
+      <div class="mnode-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="55%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#312e81"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g2)"/>
+    <rect x="6" y="14" width="14" height="44" fill="#172554"/>
+    <rect x="44" y="10" width="16" height="48" fill="#1e1b4b"/>
+    <rect x="11" y="20" width="3" height="18" rx="1" fill="#38bdf8"/>
+    <rect x="48" y="18" width="3" height="14" rx="1" fill="#f472b6"/>
+    <path d="M0 52 L64 52 L64 64 L0 64 Z" fill="#0c1222"/>
+    <line x1="20" y1="54" x2="26" y2="62" stroke="#38bdf8" stroke-width="2" opacity="0.6"/>
+    <line x1="40" y1="54" x2="36" y2="62" stroke="#f472b6" stroke-width="2" opacity="0.6"/>
+    <line x1="28" y1="8" x2="24" y2="48" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+    <line x1="42" y1="4" x2="38" y2="44" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+  </svg></div>
+      <div class="mnode-label">雨夜霓虹街</div>
+      <span class="mnode-port"></span>
+    </div>
+
+
+    <div class="mnode   is-dim">
+      <div class="mnode-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#334155"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g3)"/>
+    <path d="M10 34a22 18 0 0 1 44 0z" fill="#cbd5e1" fill-opacity="0.75" stroke="#f8fafc" stroke-width="1.5"/>
+    <path d="M32 16v34c0 3-5 3-5 0" fill="none" stroke="#f1f5f9" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="24" cy="24" r="1.6" fill="#fff" opacity="0.8"/>
+    <circle cx="40" cy="26" r="1.3" fill="#fff" opacity="0.65"/>
+  </svg></div>
+      <div class="mnode-label">透明雨伞</div>
+      <span class="mnode-port"></span>
+    </div>
+
+            <div class="target-anchor">镜 04 · 视频</div>
+          </div>
+          <div class="composer-wrap">
+            <div class="composer">
+              <div class="ref-strip">
+                <div class="ref-add"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+              </div>
+              <div class="prompt-box">镜头跟随林薇走进雨夜霓虹街，@<span class="caret"></span></div>
+
+    <div class="footer">
+      <div class="seg-left">
+        <span class="pill">Seedance 2.5 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+        <span class="pill pill-muted">全能参考 · 16:9 · 5s <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+      </div>
+      <div class="seg-right">
+        <div class="b-cluster">
+          <button class="ib is-active" title="@"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg></button>
+
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></button>
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7"/><path d="M9 3v2c0 4.4-2.2 8-5 8"/><path d="M5 9c0 2.1 2.9 3.9 6.7 4"/><path d="M12 20l4-9 4 9"/><path d="M19.1 18h-6.2"/></svg></button>
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></button>
+        </div>
+        <span class="divider"></span>
+        <button class="send-btn"><span class="send-cost">4.8</span><span class="send-arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></span></button>
+      </div>
+    </div>
+
+            </div>
+            <div class="mention-pop">
+              <div class="mp-hdr">推荐</div>
+              <div class="mp-item is-sel">
+                <span class="mp-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2c3e5e"/><stop offset="100%" stop-color="#6b8db8"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g1)"/>
+    <circle cx="32" cy="24" r="10.5" fill="#f3d5c0"/>
+    <path d="M18 24c0-10 28-10 28 0v8c-3-6-8-10-14-10s-11 4-14 10v-8z" fill="#1e2430"/>
+    <path d="M14 64c2-15 10-22 18-22s16 7 18 22z" fill="#1f2937"/>
+    <path d="M26 42l6 8 6-8" fill="none" stroke="#93c5fd" stroke-width="2"/>
+  </svg></span>
+                <span class="mp-name">林薇</span>
+                <span class="mp-reason">正文提到</span>
+              </div>
+              <div class="mp-item">
+                <span class="mp-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="55%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#312e81"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g2)"/>
+    <rect x="6" y="14" width="14" height="44" fill="#172554"/>
+    <rect x="44" y="10" width="16" height="48" fill="#1e1b4b"/>
+    <rect x="11" y="20" width="3" height="18" rx="1" fill="#38bdf8"/>
+    <rect x="48" y="18" width="3" height="14" rx="1" fill="#f472b6"/>
+    <path d="M0 52 L64 52 L64 64 L0 64 Z" fill="#0c1222"/>
+    <line x1="20" y1="54" x2="26" y2="62" stroke="#38bdf8" stroke-width="2" opacity="0.6"/>
+    <line x1="40" y1="54" x2="36" y2="62" stroke="#f472b6" stroke-width="2" opacity="0.6"/>
+    <line x1="28" y1="8" x2="24" y2="48" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+    <line x1="42" y1="4" x2="38" y2="44" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+  </svg></span>
+                <span class="mp-name">雨夜霓虹街</span>
+                <span class="mp-reason">角色锚</span>
+              </div>
+              <div class="mp-item">
+                <span class="mp-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g3" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#334155"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g3)"/>
+    <path d="M10 34a22 18 0 0 1 44 0z" fill="#cbd5e1" fill-opacity="0.75" stroke="#f8fafc" stroke-width="1.5"/>
+    <path d="M32 16v34c0 3-5 3-5 0" fill="none" stroke="#f1f5f9" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="24" cy="24" r="1.6" fill="#fff" opacity="0.8"/>
+    <circle cx="40" cy="26" r="1.3" fill="#fff" opacity="0.65"/>
+  </svg></span>
+                <span class="mp-name">透明雨伞</span>
+                <span class="mp-reason">左侧相邻</span>
+              </div>
+              <div class="mp-hdr">素材库</div>
+              <div class="mp-item">
+                <span class="mp-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g5" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f766e"/><stop offset="100%" stop-color="#134e4a"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g5)"/>
+    <rect x="10" y="18" width="44" height="30" rx="4" fill="#14b8a6" fill-opacity="0.35"/>
+    <circle cx="24" cy="30" r="5" fill="#ccfbf1"/>
+    <path d="M12 46l12-12 8 8 10-12 10 16z" fill="#99f6e4" fill-opacity="0.75"/>
+  </svg></span>
+                <span class="mp-name">电影青橙调</span>
+              </div>
+              <div class="mp-foot">
+                <div class="mp-act"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg> 从画布点选</div>
+                <div class="mp-act"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> 上传参考</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 3: CONDITIONAL 1-CLICK AUTO-CONNECT -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title-row"><span class="pnum">03</span><span class="pname">长提示词命中未连素材（条件浮现）</span></div>
+          <div class="pdesc">检测到「林薇」「雨夜霓虹街」2 张已出图节点未连线，@ 旁亮出带角标「2」的连线图标钮（无常驻文字横幅）。</div>
+        </div>
+        <div class="stage">
+          <div class="canvas-row">
+
+    <div class="mnode is-hi  ">
+      <div class="mnode-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2c3e5e"/><stop offset="100%" stop-color="#6b8db8"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g1)"/>
+    <circle cx="32" cy="24" r="10.5" fill="#f3d5c0"/>
+    <path d="M18 24c0-10 28-10 28 0v8c-3-6-8-10-14-10s-11 4-14 10v-8z" fill="#1e2430"/>
+    <path d="M14 64c2-15 10-22 18-22s16 7 18 22z" fill="#1f2937"/>
+    <path d="M26 42l6 8 6-8" fill="none" stroke="#93c5fd" stroke-width="2"/>
+  </svg></div>
+      <div class="mnode-label">林薇</div>
+      <span class="mnode-port"></span>
+    </div>
+
+
+    <div class="mnode is-hi  ">
+      <div class="mnode-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="55%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#312e81"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g2)"/>
+    <rect x="6" y="14" width="14" height="44" fill="#172554"/>
+    <rect x="44" y="10" width="16" height="48" fill="#1e1b4b"/>
+    <rect x="11" y="20" width="3" height="18" rx="1" fill="#38bdf8"/>
+    <rect x="48" y="18" width="3" height="14" rx="1" fill="#f472b6"/>
+    <path d="M0 52 L64 52 L64 64 L0 64 Z" fill="#0c1222"/>
+    <line x1="20" y1="54" x2="26" y2="62" stroke="#38bdf8" stroke-width="2" opacity="0.6"/>
+    <line x1="40" y1="54" x2="36" y2="62" stroke="#f472b6" stroke-width="2" opacity="0.6"/>
+    <line x1="28" y1="8" x2="24" y2="48" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+    <line x1="42" y1="4" x2="38" y2="44" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+  </svg></div>
+      <div class="mnode-label">雨夜霓虹街</div>
+      <span class="mnode-port"></span>
+    </div>
+
+            <div class="target-anchor">镜 04 · 视频</div>
+          </div>
+          <div class="composer-wrap">
+            <div class="composer">
+              <div class="ref-strip">
+                <div class="ref-add"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+              </div>
+              <div class="prompt-box">
+                <span class="hit-word">林薇</span>撑着伞走过<span class="hit-word">雨夜霓虹街</span>，回头望向镜外，冷蓝雨光洒在肩头
+              </div>
+
+    <div class="footer">
+      <div class="seg-left">
+        <span class="pill">Seedance 2.5 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+        <span class="pill pill-muted">全能参考 · 16:9 · 5s <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+      </div>
+      <div class="seg-right">
+        <div class="b-cluster">
+          <button class="ib " title="@"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg></button>
+
+            <span class="autolink-wrap">
+              <button class="ib is-autolink"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span class="badge-count">2</span></button>
+              <span class="tip-pop">自动连线 2 处匹配参考</span>
+            </span>
+
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></button>
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7"/><path d="M9 3v2c0 4.4-2.2 8-5 8"/><path d="M5 9c0 2.1 2.9 3.9 6.7 4"/><path d="M12 20l4-9 4 9"/><path d="M19.1 18h-6.2"/></svg></button>
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></button>
+        </div>
+        <span class="divider"></span>
+        <button class="send-btn"><span class="send-cost">4.8</span><span class="send-arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></span></button>
+      </div>
+    </div>
+
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PANEL 4: CONNECTED SILENTLY -->
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title-row"><span class="pnum">04</span><span class="pname">选中 / 一键连线后（静默完成，零弹窗）</span></div>
+          <div class="pdesc">画布建立真连线，参考行落缩略图，正文内联原子 chip，角标钮自动收起，不弹 toast。</div>
+        </div>
+        <div class="stage">
+          <div class="canvas-row">
+
+    <div class="mnode  is-conn ">
+      <div class="mnode-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2c3e5e"/><stop offset="100%" stop-color="#6b8db8"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g1)"/>
+    <circle cx="32" cy="24" r="10.5" fill="#f3d5c0"/>
+    <path d="M18 24c0-10 28-10 28 0v8c-3-6-8-10-14-10s-11 4-14 10v-8z" fill="#1e2430"/>
+    <path d="M14 64c2-15 10-22 18-22s16 7 18 22z" fill="#1f2937"/>
+    <path d="M26 42l6 8 6-8" fill="none" stroke="#93c5fd" stroke-width="2"/>
+  </svg></div>
+      <div class="mnode-label">林薇</div>
+      <span class="mnode-port is-on"></span>
+    </div>
+
+
+    <div class="mnode  is-conn ">
+      <div class="mnode-thumb"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="55%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#312e81"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g2)"/>
+    <rect x="6" y="14" width="14" height="44" fill="#172554"/>
+    <rect x="44" y="10" width="16" height="48" fill="#1e1b4b"/>
+    <rect x="11" y="20" width="3" height="18" rx="1" fill="#38bdf8"/>
+    <rect x="48" y="18" width="3" height="14" rx="1" fill="#f472b6"/>
+    <path d="M0 52 L64 52 L64 64 L0 64 Z" fill="#0c1222"/>
+    <line x1="20" y1="54" x2="26" y2="62" stroke="#38bdf8" stroke-width="2" opacity="0.6"/>
+    <line x1="40" y1="54" x2="36" y2="62" stroke="#f472b6" stroke-width="2" opacity="0.6"/>
+    <line x1="28" y1="8" x2="24" y2="48" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+    <line x1="42" y1="4" x2="38" y2="44" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+  </svg></div>
+      <div class="mnode-label">雨夜霓虹街</div>
+      <span class="mnode-port is-on"></span>
+    </div>
+
+            <div class="edge-line-wrap"></div>
+            <div class="target-anchor is-conn">镜 04 · 视频</div>
+          </div>
+          <div class="composer-wrap">
+            <div class="composer">
+              <div class="ref-strip">
+                <div class="ref-tile"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2c3e5e"/><stop offset="100%" stop-color="#6b8db8"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g1)"/>
+    <circle cx="32" cy="24" r="10.5" fill="#f3d5c0"/>
+    <path d="M18 24c0-10 28-10 28 0v8c-3-6-8-10-14-10s-11 4-14 10v-8z" fill="#1e2430"/>
+    <path d="M14 64c2-15 10-22 18-22s16 7 18 22z" fill="#1f2937"/>
+    <path d="M26 42l6 8 6-8" fill="none" stroke="#93c5fd" stroke-width="2"/>
+  </svg><span class="ref-idx">1</span></div>
+                <div class="ref-tile"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="55%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#312e81"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g2)"/>
+    <rect x="6" y="14" width="14" height="44" fill="#172554"/>
+    <rect x="44" y="10" width="16" height="48" fill="#1e1b4b"/>
+    <rect x="11" y="20" width="3" height="18" rx="1" fill="#38bdf8"/>
+    <rect x="48" y="18" width="3" height="14" rx="1" fill="#f472b6"/>
+    <path d="M0 52 L64 52 L64 64 L0 64 Z" fill="#0c1222"/>
+    <line x1="20" y1="54" x2="26" y2="62" stroke="#38bdf8" stroke-width="2" opacity="0.6"/>
+    <line x1="40" y1="54" x2="36" y2="62" stroke="#f472b6" stroke-width="2" opacity="0.6"/>
+    <line x1="28" y1="8" x2="24" y2="48" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+    <line x1="42" y1="4" x2="38" y2="44" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+  </svg><span class="ref-idx">2</span></div>
+                <div class="ref-add"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></div>
+              </div>
+              <div class="prompt-box">
+                林薇<span class="chip"><span class="chip-img"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#2c3e5e"/><stop offset="100%" stop-color="#6b8db8"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g1)"/>
+    <circle cx="32" cy="24" r="10.5" fill="#f3d5c0"/>
+    <path d="M18 24c0-10 28-10 28 0v8c-3-6-8-10-14-10s-11 4-14 10v-8z" fill="#1e2430"/>
+    <path d="M14 64c2-15 10-22 18-22s16 7 18 22z" fill="#1f2937"/>
+    <path d="M26 42l6 8 6-8" fill="none" stroke="#93c5fd" stroke-width="2"/>
+  </svg></span>图1</span>撑着伞走过雨夜霓虹街<span class="chip"><span class="chip-img"><svg viewBox="0 0 64 64" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+    <defs><linearGradient id="g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="55%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#312e81"/></linearGradient></defs>
+    <rect width="64" height="64" fill="url(#g2)"/>
+    <rect x="6" y="14" width="14" height="44" fill="#172554"/>
+    <rect x="44" y="10" width="16" height="48" fill="#1e1b4b"/>
+    <rect x="11" y="20" width="3" height="18" rx="1" fill="#38bdf8"/>
+    <rect x="48" y="18" width="3" height="14" rx="1" fill="#f472b6"/>
+    <path d="M0 52 L64 52 L64 64 L0 64 Z" fill="#0c1222"/>
+    <line x1="20" y1="54" x2="26" y2="62" stroke="#38bdf8" stroke-width="2" opacity="0.6"/>
+    <line x1="40" y1="54" x2="36" y2="62" stroke="#f472b6" stroke-width="2" opacity="0.6"/>
+    <line x1="28" y1="8" x2="24" y2="48" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+    <line x1="42" y1="4" x2="38" y2="44" stroke="#e0f2fe" stroke-width="0.7" opacity="0.35"/>
+  </svg></span>图2</span>，回头望向镜外，冷蓝雨光洒在肩头
+              </div>
+
+    <div class="footer">
+      <div class="seg-left">
+        <span class="pill">Seedance 2.5 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+        <span class="pill pill-muted">全能参考 · 16:9 · 5s <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></span>
+      </div>
+      <div class="seg-right">
+        <div class="b-cluster">
+          <button class="ib " title="@"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg></button>
+
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></button>
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h7"/><path d="M9 3v2c0 4.4-2.2 8-5 8"/><path d="M5 9c0 2.1 2.9 3.9 6.7 4"/><path d="M12 20l4-9 4 9"/><path d="M19.1 18h-6.2"/></svg></button>
+          <button class="ib"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg></button>
+        </div>
+        <span class="divider"></span>
+        <button class="send-btn"><span class="send-cost">4.8</span><span class="send-arrow"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="M5 12l7-7 7 7"/></svg></span></button>
+      </div>
+    </div>
+
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+  </body></html>

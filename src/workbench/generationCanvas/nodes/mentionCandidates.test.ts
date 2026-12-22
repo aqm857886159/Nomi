@@ -72,7 +72,7 @@ describe('buildMentionCandidates — 三组候选', () => {
     const source = videoNode('v', '运镜参考', 'https://x/move.mp4')
     const edges: GenerationCanvasEdge[] = [{ id: 'e', source: 'v', target: 'target', mode: 'reference', order: 0 }]
     expect(currentReferenceMedia(target, [target, source], edges)).toEqual([
-      { url: 'https://x/move.mp4', kind: 'video', index: 1, label: '运镜参考' },
+      { url: 'https://x/move.mp4', kind: 'video', index: 1, label: '运镜参考', sourceNodeId: 'v' },
     ])
     expect(build({ target, nodes: [target, source], edges, query: '运镜' })).toMatchObject([
       { key: 'current:https://x/move.mp4', label: '运镜参考', kind: 'video', referenceIndex: 0 },

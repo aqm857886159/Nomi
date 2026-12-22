@@ -1,5 +1,5 @@
 {
-  "name": "自动引用（出图后在名字后面补 @ 并绑参考）",
+  "name": "提示词自动引用（自由画布点选目标，分镜出图后自动补 @）",
   "subject": "reference.auto-mention",
   "lifecycle": "author",
   "authority_kind": "decision",
@@ -18,6 +18,10 @@
     {
       "path": "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts",
       "symbol": "imageReferenceMode"
+    },
+    {
+      "path": "src/workbench/generationCanvas/store/canvasAutoReference.ts",
+      "symbol": "applyCanvasAutoReference"
     }
   ],
   "forbidden_derivations": [],
@@ -25,8 +29,10 @@
     "src/workbench/creation/storyboard/exec/storyboardAutoReference.ts",
     "src/workbench/generationCanvas/store/canvasAutoReference.ts",
     "src/workbench/creation/storyboard/shotRow/ShotReferenceStrip.tsx",
-    "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx"
+    "src/workbench/creation/storyboard/StoryboardPlanEditor.tsx",
+    "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+    "src/workbench/generationCanvas/nodes/useNodeMentionSource.ts"
   ],
   "since": "2026-10-06",
-  "notes": "用户 10-05：「小张@ …一旦小张图出来了，就加一个 @ 到小张后面」。插在哪（名字第一次出现处紧后面、短名不命中长名内部、不往末尾塞）、补不补（账本 autoReferenced：补过不再补，用户删掉的 @ 不回来）只有 insertAutoMentions 一份；分镜（autoReferencePlan → referenceBindings）与画布（initCanvasAutoReferenceBridge → 手动 @ 同一条建边路）两个调用方各自把结果绑进自己的参考结构，@ 与绑定一起成、一起不成。收不了参考图时切到同模型能收参考图的模式（imageReferenceMode，方案 A，自动引用与参考条「+」共用）。合同 docs/fixes/2026-10-06-storyboard-reuse-canvas-composer.root-cause.json。Agent 草稿落画布时「锚 → 视频」的参考边属画布这一半：由落地（landedShotIntent.projectAnchorEdges）调 resolveMentionReference 建边，与本桥建的是同一对同一方式，store 去重只剩一条；桥不抹落地建的边。"
+  "notes": "2026-12-23 方案 B 取代自由画布出图后后台改稿。insertAutoMentions 唯一决定名字位置、长名保护和 autoReferenced 账本。画布推荐与一键角标共享候选和 resolveMentionReference，只有点击才由 applyCanvasAutoReference 为当前目标建边，落槽成功再写 @ 和账本。已有边和旧稿不补写。分镜仍由 autoReferencePlan 自动写 referenceBindings，与参考条共用 imageReferenceMode。Agent 显式锚边由 landedShotIntent.projectAnchorEdges 独立落地。"
 }

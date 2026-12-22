@@ -17,7 +17,7 @@ import {
 import { dropKindFromFile, dropKindFromWorkspaceKind, resolveNodeArraySlots } from '../model/nodeAssetDrop'
 import { type AddAssetOutcome, addAssetUrlToNode } from './nodeAssetWrite'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../project/projectCanvasReadSurface'
+import { type ProjectExecutionContext, isProjectExecutionContextCurrent, isProjectImportCancellation, withProjectAction } from '../../project/projectCanvasReadSurface'
 
 type DropHandlers = {
   onDragOver: (event: React.DragEvent<HTMLElement>) => void
@@ -45,6 +45,16 @@ function reportOutcome(outcome: AddAssetOutcome, reportFeedback: (message: strin
 function canvasGraph() {
   const state = useGenerationCanvasStore.getState()
   return { nodes: state.nodes, edges: state.edges }
+}
+
+export async function importNodeReferenceFile(file: File, nodeId: string, context: ProjectExecutionContext) {
+  const uploaded = await importWorkbenchLocalAssetFile(file, file.name || i18n.t('generationCommon.node.assetDrop.defaultName'), {
+    projectBinding: context.binding, assertCurrent: context.assertCurrent, ownerNodeId: nodeId, taskKind: 'image_edit',
+  })
+  context.assertCurrent()
+  const url = assetUrl(uploaded)
+  if (!url) throw new Error(i18n.t('generationCommon.node.assetDrop.missingUrl'))
+  return url
 }
 
 export function useNodeAssetDrop(node: GenerationCanvasNode, reportFeedback: (message: string) => void, writeAccess?: NodeWriteAccess): NodeAssetDrop {
@@ -111,19 +121,8 @@ export function useNodeAssetDrop(node: GenerationCanvasNode, reportFeedback: (me
               continue
             }
             try {
-              const uploaded = await importWorkbenchLocalAssetFile(
-                file,
-                file.name || i18n.t('generationCommon.node.assetDrop.defaultName'),
-                {
-                  projectBinding: context.binding, assertCurrent: context.assertCurrent,
-                  ownerNodeId: node.id,
-                  taskKind: 'image_edit',
-                },
-              )
-              context.assertCurrent()
+              const url = await importNodeReferenceFile(file, node.id, context)
               if (access.canWrite?.() === false) return
-              const url = assetUrl(uploaded)
-              if (!url) throw new Error(i18n.t('generationCommon.node.assetDrop.missingUrl'))
               reportOutcome(addAssetUrlToNode(node.id, kind, url, access, canvasGraph()), reportFeedback)
             } catch (error) {
               if (!isProjectExecutionContextCurrent(context) || isProjectImportCancellation(error)) return
