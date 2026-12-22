@@ -1,0 +1,4 @@
+{
+  "description": "Each waiver requires walk (exact path in Nightly results-*.tsv), reason (why shipping is safe), owner and expires_on (inclusive YYYY-MM-DD UTC). Optional issue and pr fields are tracking URLs. The schema lives in scripts/check-release-nightly-gate.mjs.",
+  "waivers": []
+}

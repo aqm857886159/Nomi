@@ -15,7 +15,7 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import { withMainProjectAction, type ProjectExecutionContext } from '../../project/projectCanvasReadSurface'
 import { ScreenshotCropOverlay } from './ScreenshotCropOverlay'
 
-export type ScreenshotCapture = { url: string; width: number; height: number }
+type ScreenshotCapture = { url: string; width: number; height: number }
 type ScreenshotSession = Readonly<{ capture: ScreenshotCapture; project: ProjectExecutionContext }>
 
 /**

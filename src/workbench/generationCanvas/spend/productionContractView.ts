@@ -14,7 +14,7 @@ import type {
  * P4 S3a — 多镜确认卡的逐镜行（只读决策面）。真相源是 electron 的 {@link MultiShotGateShot}（跨层单一形状，
  * 防渲染层与协议层漂移）。价格/时长/降级沿用 S2 诚实语义：估不出显「未知」不伪造 0；降级走结构化 code。
  */
-export type MultiShotContractShot = MultiShotGateShot
+type MultiShotContractShot = MultiShotGateShot
 
 /** P4 S3a — 计划级多镜合同投影。挂在 {@link ProductionContractView.shotList} 上，有它即渲染多镜卡。 */
 export type MultiShotContractProjection = {

@@ -170,7 +170,7 @@ export type SampleExpiry =
 
 const HOUR_MS = 3_600_000
 /** 剩不到这么久换提醒色。 */
-export const SAMPLE_EXPIRY_WARNING_MS = 2 * HOUR_MS
+const SAMPLE_EXPIRY_WARNING_MS = 2 * HOUR_MS
 
 /**
  * 还剩多久（协调裁定 C-D3）：优先使用上游真实返回的 `remoteExpiresAt`（毫秒），缺省按 `createdAt + ttlHours` 算；

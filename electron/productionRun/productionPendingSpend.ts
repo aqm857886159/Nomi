@@ -1,5 +1,6 @@
 import { directGenerationBrakeForRun, withHandedOverAttempts } from "../shared/agentCapabilities/directGenerationBrakes";
 import { generationShotKind } from "../shared/generationShotKind";
+import { latestJobForShot } from "../shared/productionShotJobs";
 import { productionNodeIdForShot } from "../shared/productionShotPhase";
 import { createHash } from "node:crypto";
 // 「有一笔生成在等你点头」的**宿主投影**（纯函数，唯一 owner）。
@@ -149,17 +150,36 @@ function shotsOf(plan: ProductionGenerationPlan, shots: readonly OfferShot[]): P
 export function projectPendingSpendConfirm(
   run: ProductionRun,
   /** 读交给画布的那几镜的画布单镜 Run（刹车要数它们的失败）。缺席 = 只看制作 Run 本身。 */
-  readCanvasRun: (runId: string) => ProductionRun | null | undefined = () => undefined,
+  readCanvasRun?: (runId: string) => ProductionRun | null | undefined,
 ): PendingSpendConfirm | undefined {
   const awaiting = awaitingSpendDecision(run);
   if (!awaiting) return undefined;
   const { plan, manualDecisionRequired } = awaiting;
+  return pendingSpendConfirm(run, plan, awaiting.shots, manualDecisionRequired, readCanvasRun);
+}
+
+export const APP_EXECUTIONS_PROJECT_ID = "app-executions";
+
+/** 附属任务只等这个作业的决定。它从未在项目面板开价，也不能借用项目出价。 */
+export function projectAppPendingSpendConfirm(run: ProductionRun, jobId: string): PendingSpendConfirm | undefined {
+  const plan = run.generationPlan;
+  if (run.projectId !== APP_EXECUTIONS_PROJECT_ID || run.status !== "draft" || plan?.state !== "draft"
+    || plan.presentations?.length !== 0 || run.jobs.length !== 1) return undefined;
+  const job = latestJobForShot(run);
+  if (job?.status !== "authorization_required" || job.jobId !== jobId) return undefined;
+  return pendingSpendConfirm(run, plan, [{ shotId: plan.candidate.candidateId, state: "undecided" }]);
+}
+
+function pendingSpendConfirm(
+  run: ProductionRun, plan: ProductionGenerationPlan, offers: readonly OfferShot[],
+  manualDecisionRequired?: true, readCanvasRun: (runId: string) => ProductionRun | null | undefined = () => undefined,
+): PendingSpendConfirm {
   // 刹车是 Run 的派生事实：只在「直接生成」档的出价因为人工决定而摆出来时才可能有（其它档恒不报计划 / 重试刹车）。
   const presentation = currentPresentation(plan);
   const snapshot = presentation?.policySnapshot;
   const brake = manualDecisionRequired && snapshot?.mode === "direct"
     ? directGenerationBrakeForRun(snapshot, withHandedOverAttempts(run, readCanvasRun)) : undefined;
-  const shots = shotsOf(plan, awaiting.shots);
+  const shots = shotsOf(plan, offers);
   if (shots.length === 0) {
     throw Object.assign(
       new Error(`pending_spend_projection_empty: run ${run.runId} operation ${plan.operationId} is awaiting a decision but projects no shot`),

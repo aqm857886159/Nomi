@@ -36,6 +36,7 @@ import WorkflowNodeCard from './WorkflowNodeCard'
 import { MENU_WIDTH, WorkflowNodeMenu } from './WorkflowNodeMenu'
 import { ROLE_TONES } from './roleTone'
 import type { FieldChoice, RoleChoice, WorkflowCandidate, WorkflowRole } from '../comfyuiWorkflowBinding'
+import { isClickOnOwnSurface } from '../../../design/ownSurfaceClick'
 
 const ZOOM_STEP = 0.2
 const MENU_GAP = 6
@@ -153,7 +154,7 @@ export function WorkflowGraphCanvas({
   const drag = React.useRef<{ id: number; x: number; y: number } | null>(null)
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return
-    if ((event.target as HTMLElement | null)?.closest('button, a, input, textarea, select, [role="menu"]')) return
+    if (!isClickOnOwnSurface(event)) return
     event.preventDefault()
     setSelectedNodeId(null)
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY }

@@ -1,0 +1,166 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-22-release-nightly-rerun-and-smoke-resilience",
+  "problem_type": "release-nightly-rerun-attempt-mismatch-and-cold-boot-smoke-flake",
+  "symptom": "Release promotion gate blocked green Nightly 50987314301 (attempt 4) on batches 0..9 and packaged-mac; Perf scenario smoke flaked 4-for-4 on different 1-of-95 cold Electron scenarios; node-timeline-toolbar.walk.mjs:354 hit strict-mode 2-img crossfade violation; multiOutputQueryResultHop.test.ts failed on retry with 6 files instead of 4.",
+  "direct_cause": "scripts/nightly-walk-summary.mjs compared value.attempt strictly against run.run_attempt even though GitHub Actions rerun --failed stamps the latest run_attempt on carried-over jobs while keeping original artifact attempt numbers and timestamps; Perf scenario smoke ran 95 sequential cold Electron scenarios with zero per-scenario retry; node-timeline-toolbar.walk.mjs asserted single img src during DeferredNodeImage crossfade; multiOutputQueryResultHop.test.ts reused projectRoot/assets and requests[] across Vitest retries.",
+  "class_root": "Missing per-batch job-window binding for rerun --failed artifacts and missing bounded idempotent retry/isolation contracts across release-critical Nightly and unit suites.",
+  "affected_population": [
+    "Desktop release promotions running check-release-nightly-gate.mjs after a Nightly rerun --failed",
+    "Nightly Perf scenario smoke across 95 sequential cold-boot Electron scenarios",
+    "Walkthroughs asserting DeferredNodeImage preview src immediately after primary-version switch",
+    "Vitest unit suites sharing temp directories across automatic retries"
+  ],
+  "scope_paths": [
+    ".github/workflows/nightly-walkthroughs.yml",
+    "scripts/nightly-walk-summary.mjs",
+    "scripts/check-release-nightly-gate.mjs",
+    "scripts/nightly-perf-smoke.mjs",
+    "scripts/perf-scenarios.mjs"
+  ],
+  "entry_points": [
+    "checkReleaseNightly / evaluateNightlyGate release promotion gate",
+    "summarizeRows Nightly integrity evaluator",
+    "Perf scenario smoke workflow step invoking scripts/perf-scenarios.mjs --smoke --smoke-retries 1"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs",
+      "checked_at": "2026-12-22",
+      "purpose": "Confirm GitHub Actions rerun --failed re-executes only failed jobs while retaining prior green job outputs and timestamps."
+    }
+  ],
+  "invariants": [
+    "Every Nightly batch manifest and sentinel must share the exact run ID, head SHA, and a matching integer attempt in [1, receipt.attempt], and in release promotion both manifest.time and sentinel.time must lie within the winning GitHub Actions job started_at..completed_at window (60s skew tolerance).",
+    "Perf scenario smoke retries are strictly bounded in Node (0 or 1 via parseSmokeRetries, --smoke only), recorded via smokeAttempts, and never suppress deterministic two-failure regressions; bash never branches on exit codes.",
+    "multiOutputQueryResultHop.test.ts resets assets/, requests[], flakyDown, and taskCache before every test attempt."
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/nightly-walk-summary.mjs",
+    "tests": [
+      "scripts/nightly-walk-summary.node-test.mjs",
+      "scripts/check-release-nightly-gate.node-test.mjs",
+      "scripts/nightly-perf-smoke.node-test.mjs"
+    ]
+  },
+  "detected_by": "ci",
+  "context": {
+    "kind": "not-context-related",
+    "evidence": "Release promotion gate rerun --failed attempt window matching and bounded cold-boot perf smoke retries; not an agent context drift issue."
+  },
+  "recurrence_check_on": "2027-01-22",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "validBatchAttemptPair"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/check-release-nightly-gate.mjs",
+      "symbol": "withinJobWindow"
+    },
+    {
+      "kind": "write",
+      "path": "scripts/nightly-perf-smoke.mjs",
+      "symbol": "runSmokeWithRetry"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 3,
+    "why_not": "Nightly summary, release promotion gate, and smoke runner each own a distinct contract boundary: batch attempt-pair integrity, GitHub job-window timestamp binding, and bounded single-scenario smoke retry."
+  },
+  "generality_proof": "Centralizing attempt-pair validation in validBatchAttemptPair ensures both Nightly summary and release promotion enforce the exact same attempt rules, while withinJobWindow prevents any stale prior-attempt artifact from impersonating a rerun job; parseSmokeRetries/runSmokeWithRetry enforces the same bounded retry contract across all 95 smoke scenarios without touching bash verdict handling.",
+  "shared_boundaries": [
+    {
+      "path": "scripts/nightly-walk-summary.mjs",
+      "symbol": "validBatchAttemptPair",
+      "responsibility": "Validate manifest and sentinel share run, sha, and a matching integer attempt in [1, receipt.attempt]."
+    },
+    {
+      "path": "scripts/check-release-nightly-gate.mjs",
+      "symbol": "withinJobWindow",
+      "responsibility": "Bind each batch manifest.time and sentinel.time to the winning GitHub Actions job started_at..completed_at window."
+    },
+    {
+      "path": "scripts/nightly-perf-smoke.mjs",
+      "symbol": "runSmokeWithRetry",
+      "responsibility": "Execute at most one bounded retry on transient smoke failure while keeping deterministic failures red."
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/check-release-nightly-gate.mjs",
+      "entry_point": "evaluateNightlyGate",
+      "disposition": "enforced",
+      "evidence": "Calls withinJobWindow for every expected batch and delegates manifest/sentinel attempt validation to summarizeRows/validBatchAttemptPair."
+    },
+    {
+      "path": "scripts/nightly-walk-summary.mjs",
+      "entry_point": "summarizeRows",
+      "disposition": "enforced",
+      "evidence": "Uses validBatchAttemptPair for both integrity checking and stateRows filtering."
+    },
+    {
+      "path": ".github/workflows/nightly-walkthroughs.yml",
+      "entry_point": "perf-smoke",
+      "disposition": "enforced",
+      "evidence": "Invokes scripts/perf-scenarios.mjs --smoke --id \"$id\" --smoke-retries 1 while keeping --verdict strict as sole exit-code decider."
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "Every release Nightly rerun --failed hits the carried-over attempt mismatch, and every 95-scenario cold Electron smoke run faces compounded single-attempt flake risk.",
+    "same_class_scan": [
+      "Inspected scripts/nightly-walk-summary.mjs, scripts/check-release-nightly-gate.mjs, scripts/perf-scenarios.mjs, and .github/workflows/nightly-walkthroughs.yml.",
+      "Replayed real Nightly 50987314301 attempts/4/jobs and artifacts timestamps to verify GitHub Actions rerun --failed behavior."
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "scripts/nightly-walk-summary.mjs",
+    "invariant": "Carried-over rerun batches must prove matching manifest/sentinel attempt <= receipt.attempt and timestamps inside their winning job window; smoke retries are bounded to 0 or 1 inside Node.",
+    "failure_mode": "Stale, mismatched, future, or timestamp-missing artifacts fail closed with integrity/window errors; second smoke failures exit non-zero.",
+    "exception_policy": "none",
+    "strategy": "Reuse one validBatchAttemptPair core across Nightly summary and release promotion, bind artifacts to winning job timestamps in withinJobWindow, and move bounded smoke retry into parseSmokeRetries/runSmokeWithRetry.",
+    "artifacts": [
+      "scripts/nightly-walk-summary.mjs",
+      "scripts/check-release-nightly-gate.mjs",
+      "scripts/nightly-perf-smoke.mjs",
+      "scripts/perf-scenarios.mjs",
+      ".github/workflows/nightly-walkthroughs.yml"
+    ]
+  },
+  "regression_tests": [
+    "scripts/nightly-walk-summary.node-test.mjs",
+    "scripts/check-release-nightly-gate.node-test.mjs",
+    "scripts/nightly-perf-smoke.node-test.mjs",
+    "tests/ux/node-timeline-toolbar.walk.mjs",
+    "electron/tasks/multiOutputQueryResultHop.test.ts"
+  ],
+  "class_regression_tests": [
+    "scripts/nightly-walk-summary.node-test.mjs",
+    "scripts/check-release-nightly-gate.node-test.mjs",
+    "scripts/nightly-perf-smoke.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "In-place replacement of sameRun attempt equality check and single-attempt smoke execution with zero fallback or parallel code path."
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Invariant is owned by repository scripts and workflow configuration rather than a third-party runtime package.",
+    "exit_criteria": []
+  },
+  "migration": "No data migration required; existing Nightly artifacts already record manifest.time and sentinel.time ISO timestamps and GitHub Actions jobs already record started_at and completed_at.",
+  "residual_risks": [
+    "GitHub hosted macos-26 capacity acquisition cancellations are external platform behavior and still require bounded rerun --failed or staggered scheduling.",
+    "The Nightly report job runs summarizeRows without job-window timestamps (release promotion still enforces withinJobWindow); Perf scenario smoke shares one outer timeout 300 across both attempts and could press timeout-minutes: 90 under a systematic 95-scenario regression."
+  ]
+}

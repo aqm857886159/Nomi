@@ -19,7 +19,7 @@ export function orderedCameraIds(cameras: DirectorCamera[], trackOrder: string[]
   return ordered
 }
 
-export function cameraHasCoverageAt(camera: DirectorCamera, time: number, epsilon: number = FRAME_EPSILON): boolean {
+function cameraHasCoverageAt(camera: DirectorCamera, time: number, epsilon: number = FRAME_EPSILON): boolean {
   const clips = [...(camera.trajectoryClips ?? []), ...(camera.closeupClips ?? [])]
   return clips.some((clip) => time >= clip.startTime - epsilon && time <= clip.endTime + epsilon)
 }

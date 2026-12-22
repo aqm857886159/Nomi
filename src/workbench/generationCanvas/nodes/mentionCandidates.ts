@@ -22,10 +22,10 @@ import { resultUrl } from '../runner/referenceUrl'
 import type { PromptReference } from '../../assets/promptMentions'
 import type { AssetOrigin } from '../../assets/assetTypes'
 
-export type MentionCandidateGroup = 'current' | 'canvas' | 'library'
+type MentionCandidateGroup = 'current' | 'canvas' | 'library'
 export type { MentionMediaKind }
 
-export type MentionReference = PromptReference
+type MentionReference = PromptReference
 type ResolvedMentionReference = MentionReference & { label?: string }
 
 export type MentionCandidate = {

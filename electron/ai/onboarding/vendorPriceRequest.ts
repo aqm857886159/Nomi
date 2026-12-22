@@ -10,7 +10,9 @@ import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
 import type { PriceUnknownReason, VendorPriceQuery, VendorPriceRequest } from '../../shared/contracts/vendorPricePreview'
 import { projectChannelFacts, resolveModelArchetype } from '../../shared/modelArchetypes'
+import { SEED_AUDIO_15_MODEL, seedAudioBillingTier, seedAudioReserveSeconds } from '../../shared/audioCapabilities/seedAudio15WireFacts'
 import { sampleBillingRequest } from '../../shared/videoCapabilities/sampleMode'
+import { autoTierCeiling } from '../../shared/videoCapabilities/paramConstraints'
 import { modelKindForTaskKind } from '../../shared/capabilityModeManifest'
 import { builtinVendorKeyOfKey } from '../../shared/builtinVendorIdentity'
 
@@ -47,8 +49,19 @@ export const PRICE_IGNORED_KEYS_BY_WIRE_MODEL: Readonly<Record<string, ReadonlyS
   'magi-2': new Set(['omni_reference_task_type']),
   // HappyWan：model_parameters（generate_audio / seed / output_format）不改 credits 单价。
   'happywan': new Set(['model_parameters']),
+  // 可灵 4.0：2026-12-20 核官方文档 /en/api-reference/videos/kling-v4/generation.md Billing ——
+  // 「Text-to-video, image-to-video … | Output seconds」「Other modes use the standard generation rate」：首帧 / 尾帧不换档、不另收。
+  'kling-v4': new Set(['first_frame_image', 'last_frame_image']),
+  // 可灵 4.5 Preview：2026-12-20 核官方模型页 /zh/model/kling-v4-5-preview ——「按输出秒数 × 分辨率档位单价计费 …… 文生与图生同价」。
+  'kling-v4.5-preview': new Set(['first_frame_image', 'last_frame_image']),
   // Seedance 2.5：seconds × resolution tier；nsfw_check 审核接口不计费；output_format / return_last_frame 不在计费因素里。
   'seedance-2.5': new Set(['output_format', 'return_last_frame', 'nsfw_check']),
+  // Seedance 2.6：2026-12-20 核官方文档 /en/api-reference/videos/seedance-2-6/generation.md Billing ——
+  // 「reserves an amount using the per-second rate for the resolution; requests with reference videos use the input tier」，成功后按
+  // completion_tokens（输出）结算：计费因素只有清晰度、秒数、参考视频。首帧 / 尾帧（image_with_roles）、output_format、return_last_frame、
+  // 子任务类型 omni_reference_task_type 都不在其中（edit / extend 必带参考视频，已按 input 档走 input-media）。
+  // nsfw_check 只写了 false 不产生审核费，不登记（false 已单独放行）；web_search 由价目行 unquotableFlags 管（开了不报价）。
+  'seedance-2-6': new Set(['image_with_roles', 'output_format', 'return_last_frame', 'omni_reference_task_type']),
   // 2026-12-19 核对官方 URL：electron/shared/modelArchetypes/seedream5Pro.ts:47
   // /en/api-reference/images/seedream-5-0-pro/generation.md — jpeg / png 不改档价，仅关闭审核时明确无审核费。
   'seedream-5-0-pro': new Set(['output_format']),
@@ -150,7 +163,7 @@ export type PriceSelection = {
 export type FinalPriceRequest = {
   vendorKey: string
   builtinVendor: string
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'audio'
   model: Model
   /** 计价身份通常为线上型号。再生成的报文沿用父型号，计价仍认操作自己的行。 */
   modelId: string
@@ -158,6 +171,24 @@ export type FinalPriceRequest = {
   /** 渲染好、并经 `requestShape.allowedTransforms` 允许的变换规范化后的请求体。 */
   body: Record<string, unknown>
   roughOnlyTransform?: true
+}
+
+const SEED_AUDIO_QUOTE_KEYS = new Set([
+  'model', 'task_type', 'prompt', 'output_format', 'watermark', 'audio_urls', 'image_urls', 'video_urls', 'audio_config', 'include', 'dubbing_config',
+])
+
+/** 生成档用产品页六分钟上限做预扣。分离和配音没有公布时长上限，不编一个时长，答「价目里没有这组选项」。 */
+function seedAudioPriceOutcome(vendorKey: string, body: Record<string, unknown>): PriceQueryOutcome {
+  if (body.model !== SEED_AUDIO_15_MODEL || !Object.keys(body).every(key => SEED_AUDIO_QUOTE_KEYS.has(key))) return { reason: 'not-listed' }
+  const audioTier = seedAudioBillingTier(body)
+  const durationSec = seedAudioReserveSeconds(audioTier)
+  if (!audioTier || durationSec == null) return { reason: 'not-listed' }
+  return {
+    query: {
+      vendorKey, modelId: SEED_AUDIO_15_MODEL, kind: 'audio', count: 1, referenceCount: 0,
+      audioTier, durationSec, hasVideoInput: Array.isArray(body.video_urls) && body.video_urls.length > 0,
+    },
+  }
 }
 
 /**
@@ -235,14 +266,15 @@ export function selectionRenders(selection: PriceSelection): boolean {
 /**
  * 把选中的参数渲染成发给供应商的最终请求体（和真发同一条渲染路径 `buildProfileHttpRequest`，不另拼一份、不再补默认值），
  * 并按入仓快照对请求形状的要求核对：允许的变换、声明的端点、同源 POST、`body.model` 是线上型号名。
- * 过不了（非声明端点 / 非允许变换 / 非图片视频）→ null：官方价目套不上；模板渲染不出来 → `auto-param`。
+ * 过不了（非声明端点 / 非允许变换 / 非受支持的媒体类别）→ null：官方价目套不上；模板渲染不出来 → `auto-param`。
  */
 export function renderSelectionForSnapshot(
   selection: PriceSelection,
   snapshot: VendorPriceSnapshot,
 ): FinalPriceRequest | { reason: PriceUnknownReason } | null {
   const { vendorKey, builtinVendor, kind, vendor, model, operation, request } = selection
-  if (kind !== 'image' && kind !== 'video') return null
+  if (kind !== 'image' && kind !== 'video' && kind !== 'audio') return null
+  if (kind === 'audio' && !snapshot.requestShape?.endpoints?.audio) return null
   if (!selection.filled) return { reason: 'auto-param' }
   const shape: SnapshotRequestShape = snapshot.requestShape ?? {}
   const transform = operation.request_transform
@@ -309,6 +341,10 @@ type SnapshotOnlyPriceRequest = Pick<FinalPriceRequest, 'vendorKey' | 'modelId' 
 export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOnlyPriceRequest, snapshot?: VendorPriceSnapshot | null): PriceQueryOutcome {
   const { vendorKey, modelId, kind, body } = final
   const rendered = 'model' in final ? final : null
+  if (kind === 'audio') {
+    return rendered && !rendered.roughOnlyTransform && modelId === body.model
+      ? seedAudioPriceOutcome(vendorKey, body) : { reason: 'not-listed' }
+  }
   const resolvedSnapshot = resolveSnapshot(vendorKey, snapshot)
   // 常规报价只允许「会进查询」或「核过不改价」的键。
   // 样片转成片（请求体带样片号）：按 token 单价结算，用量出完才知道。
@@ -371,16 +407,18 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   if (layerMax === null) return { reason: 'not-listed' }
   const count = priceOutputCount(body)
   if (!Number.isSafeInteger(count) || count < 1) return { reason: 'auto-param' }
-  const archetype = rendered && kind === 'video' && body.duration == null
+  // 不发时长 → 档案的固定出片时长（再无则用快照默认时长）；发了负数 → 看是不是档案声明的「自动」档（-1 = 模型自选），是就按最长秒数给上限。
+  const archetype = rendered && kind === 'video' && (body.duration == null || (typeof body.duration === 'number' && body.duration < 0))
     ? resolveModelArchetype(rendered.model, { variant: every => variantFromRequestExtras(every, rendered.request.extras, rendered.model.modelKey) })
     : null
-  const channelFacts = archetype && rendered ? projectChannelFacts(archetype, rendered.builtinVendor) : null
+  const channelFacts = archetype && rendered && body.duration == null ? projectChannelFacts(archetype, rendered.builtinVendor) : null
+  const autoCeiling = archetype && body.duration != null ? autoTierCeiling(archetype.modes, 'duration', body.duration) : undefined
   const defaults = rendered && row?.billing === 'per-unit' ? row : undefined
-  const duration = body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration
+  const duration = autoCeiling ?? (body.duration === undefined ? channelFacts?.fixedOutput?.durationSeconds ?? defaults?.defaultDurationSec : body.duration)
   const resolution = body.resolution === undefined
     ? (roughOnly ? body.mode : defaults?.defaultResolution)
     : body.resolution
-  const durationSec = duration == null || duration === 'auto' || Number(duration) === -1 ? undefined : Number(duration)
+  const durationSec = duration == null || duration === 'auto' ? undefined : Number(duration)
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
   const audio = body.generate_audio ?? body.audio
   if (audio != null && typeof audio !== 'boolean') return { reason: 'not-listed' }
@@ -398,6 +436,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
   return {
     query: {
       vendorKey, modelId, kind, count, durationSec,
+      ...(autoCeiling === undefined ? {} : { durationAuto: true as const }),
       size: typeof body.size === 'string' ? body.size : undefined,
       quality: typeof body.quality === 'string' ? body.quality : undefined,
       resolution: typeof resolution === 'string' ? resolution : undefined,

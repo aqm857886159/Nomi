@@ -5,7 +5,7 @@ import { getRewriteSession } from '../creation/aiRewrite/rewriteSession'
 
 export const PERSISTENT_SELECTION_CLASS = 'nomi-persistent-selection'
 
-export type PersistentSelectionRange = { from: number; to: number }
+type PersistentSelectionRange = { from: number; to: number }
 export type PersistentSelectionState = { range: PersistentSelectionRange | null }
 
 export const persistentSelectionPluginKey = new PluginKey<PersistentSelectionState>('nomiPersistentSelection')

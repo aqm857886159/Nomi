@@ -12,6 +12,7 @@ import {
   openModelSettingsDialogPage,
   openModelSettingsPage,
   replaceModelSettingsPage,
+  resolveSelfCheckBackNavigation,
 } from './modelSettingsNavigation'
 
 describe('model settings navigation', () => {
@@ -377,5 +378,57 @@ describe('finish format task at its promoted identity', () => {
     expect(finishAdapterRunNavigation(old, undefined, () => false)).toEqual(backModelSettingsPage(old))
     expect(finishAdapterRunNavigation(old, { stage: 'completed', vendorKey: 'promoted', selectedModelKeys: ['image'] }, () => false)).toEqual(backModelSettingsPage(old))
     expect(finishAdapterRunNavigation(old, { stage: 'completed', vendorKey: 'old', selectedModelKeys: ['image'] }, () => true)).toEqual(backModelSettingsPage(old))
+  })
+})
+
+describe('self-check return navigation', () => {
+  const home = createModelSettingsNavigation()
+  const vendors = [
+    { vendorKey: 'comfyui', baseUrl: 'http://localhost:8188' },
+    { vendorKey: 'comfyui-2', baseUrl: ' http://localhost:8190/ ' },
+  ]
+  const models = vendors.map(({ vendorKey }) => ({ vendorKey, modelKey: 'portrait' }))
+  const context = { vendors, models, requestId: 17 }
+
+  it('returns to the originating workflow even when another instance matches the address', () => {
+    const navigation = openModelSettingsDialog(home, models[1])
+    const result = resolveSelfCheckBackNavigation(navigation, {
+      ...context, origin: models[1], sessionBaseUrl: vendors[0].baseUrl,
+    })
+    expect(result.stack).toEqual([{ type: 'home' }, {
+      type: 'connection', vendorKey: 'comfyui-2', workflowModelKey: 'portrait', workflowRequestId: 17,
+    }])
+  })
+
+  it('prefers the session model and resolves duplicate keys by normalized address after origin removal', () => {
+    const result = resolveSelfCheckBackNavigation(home, {
+      ...context, origin: { vendorKey: 'removed', modelKey: 'stale' },
+      sessionModelKey: ' portrait ', sessionBaseUrl: ' http://localhost:8190/// ',
+    })
+    expect(currentModelSettingsPage(result)).toEqual({
+      type: 'connection', vendorKey: 'comfyui-2', workflowModelKey: 'portrait', workflowRequestId: 17,
+    })
+  })
+
+  it('uses the first matching workflow when the address does not identify an instance', () => {
+    const result = resolveSelfCheckBackNavigation(home, { ...context, sessionModelKey: 'portrait' })
+    expect(currentModelSettingsPage(result)).toMatchObject({ vendorKey: 'comfyui', workflowModelKey: 'portrait' })
+  })
+
+  it('returns new imports, templates and presets to their instance without opening an editor', () => {
+    const result = resolveSelfCheckBackNavigation(home, { ...context, origin: { vendorKey: 'comfyui-2' } })
+    expect(currentModelSettingsPage(result)).toEqual({ type: 'connection', vendorKey: 'comfyui-2' })
+  })
+
+  it('recovers a new workflow handoff by address alone after a restart', () => {
+    const result = resolveSelfCheckBackNavigation(home, { ...context, origin: null, sessionBaseUrl: 'http://localhost:8190' })
+    expect(currentModelSettingsPage(result)).toEqual({ type: 'connection', vendorKey: 'comfyui-2' })
+  })
+
+  it('clears unrelated history for an unknown provider and never matches absent addresses', () => {
+    const navigation = createModelSettingsNavigation({ type: 'add' })
+    expect(resolveSelfCheckBackNavigation(navigation, { ...context, sessionBaseUrl: 'https://external.example' })).toEqual(home)
+    expect(resolveSelfCheckBackNavigation(navigation, { ...context, sessionModelKey: 'portrait', sessionBaseUrl: 'https://external.example' })).toEqual(home)
+    expect(resolveSelfCheckBackNavigation(navigation, { models: [], vendors: [{ vendorKey: 'local' }] })).toEqual(home)
   })
 })

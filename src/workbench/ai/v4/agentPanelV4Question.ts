@@ -44,7 +44,7 @@ export type V4QuestionOption = Readonly<Omit<AskUserOption, 'id'> & {
 }>
 
 /** 我们**自己**要说的那句话（不是模型写的），所以只传一个码 + 数，文案在渲染层 i18n。 */
-export type V4QuestionAskReason = Readonly<AskUserHostReason>
+type V4QuestionAskReason = Readonly<AskUserHostReason>
 
 /**
  * 一次提问。

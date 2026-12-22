@@ -23,6 +23,7 @@ const read = (relative: string): string => fs.readFileSync(path.join(process.cwd
 const stripComments = (source: string): string =>
   source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '').replace(/^\s*\/\/.*$/gm, '')
 
+const footer = stripComments(read('src/workbench/creation/storyboard/StoryboardPlanEditorFooter.tsx'))
 const editor = stripComments(read('src/workbench/creation/storyboard/StoryboardPlanEditor.tsx'))
 
 describe('分镜编辑器：列宽钉在容器上，不由最长那一行说了算', () => {
@@ -50,7 +51,7 @@ describe('分镜页脚：让位的是说明文字，不是要用户去做事的�
    * 「3/8 shots generated · 1 waiting for reference cards…」在 1280 下被切掉 426px。
    */
   it('页脚不再挂重复的花费说明（词条也一并删掉，不留死词条）', () => {
-    expect(editor).not.toContain("t('storyboardEditor.footer.spendNote')")
+    expect(editor + footer).not.toContain("t('storyboardEditor.footer.spendNote')")
     expect(zhStoryboardEditor.footer).not.toHaveProperty('spendNote')
     expect(enStoryboardEditor.footer).not.toHaveProperty('spendNote')
   })
@@ -74,7 +75,7 @@ describe('分镜页脚：让位的是说明文字，不是要用户去做事的�
 
   /** 页脚右组放操作；左组仍是 `min-w-0` + `truncate`（摘要让位、按钮不让位）。 */
   it('右组放添加镜头和生成，左组仍然是会让位的那一侧', () => {
-    const footer = editor.slice(editor.indexOf('<footer'), editor.indexOf('</footer>'))
+    expect(editor).toContain('<StoryboardPlanEditorFooter')
     expect(footer).toContain('data-storyboard-add-shot="true"')
     expect(footer).toContain('data-storyboard-batch="true"')
     expect(footer).toContain('data-storyboard-progress="true"')

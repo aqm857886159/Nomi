@@ -113,7 +113,7 @@ describe('rough display is isolated from confirmation prices', () => {
   })
 })
 
-describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数字、货币用紧凑 ≈、菜单组标题统一标预计）', () => {
+describe('约价怎么印（唯一一处格式化：积分与货币一样带 ≈（用户 12-20 拍板）、菜单组标题统一标预计）', () => {
   it.each(['zh-CN', 'en'] as const)('%s：有价、估不出和省略语言的调用按供应商名两端分别留空', async (locale) => {
     const inst = i18next.createInstance()
     const dict = DICT[locale]
@@ -198,14 +198,16 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     await t.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
     const tf = t.t.bind(t) as Parameters<typeof sendCostDescription>[1]
     const vendor = resolveSendCostVendorLabel(tf, 'APIMart', locale)
-    const q: VendorPriceQuote = { ...amount, usd: 0.8464, credits: 8.464, kind: 'upper-bound' }
+    const q: VendorPriceQuote = { ...amount, usd: 0.8464, credits: 8.464, kind: 'upper-bound', bound: { by: 'layers' } }
+    const layers = DICT[locale].upperBoundBasis.layers
+    const basis = (text: string) => text.replace('{{bound}}', layers.bound).replace('{{settle}}', layers.settle)
     expect(sendCostPillText(q, locale, 'credits', tf)).toBe('≤8.46')
     expect(sendCostPillText(q, locale, 'usd', tf)).toBe(`≤${publicEstimateUsd(q, locale)}`)
     expect(sendCostPillText(q, locale, 'cny', tf)).toBe(`≤${publicEstimateCny(q, locale)}`)
     expect(sendCostDescription(q, tf, locale, 'credits'))
-      .toBe(dated(locale, DICT[locale].upperBound.replace('{{value}}', '8.46').replace('{{usd}}', publicEstimateUsd(q, locale)).replace(/\{\{vendor\}\}/g, vendor)))
+      .toBe(dated(locale, basis(DICT[locale].upperBound).replace('{{value}}', '8.46').replace('{{usd}}', publicEstimateUsd(q, locale)).replace(/\{\{vendor\}\}/g, vendor)))
     expect(sendCostDescription(q, tf, locale, 'usd'))
-      .toBe(dated(locale, DICT[locale].upperBoundUsd.replace('{{usd}}', publicEstimateUsd(q, locale)).replace('{{value}}', '8.46').replace(/\{\{vendor\}\}/g, vendor)))
+      .toBe(dated(locale, basis(DICT[locale].upperBoundUsd).replace('{{usd}}', publicEstimateUsd(q, locale)).replace('{{value}}', '8.46').replace(/\{\{vendor\}\}/g, vendor)))
     const cnyDesc = sendCostDescription(q, tf, locale, 'cny')
     expect(cnyDesc.startsWith(DICT[locale].upperBoundCny.split('{{cny}}')[0])).toBe(true)
     expect(cnyDesc).toContain(publicEstimateCny(q, locale))
@@ -213,7 +215,24 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     expect(sendCostUnitOptions(q, tf, locale).map((option) => option.formatted)).toEqual(['8.46', publicEstimateCny(q, locale), publicEstimateUsd(q, locale)])
   })
 
-  it.each(['zh-CN', 'en'] as const)('%s：积分胶囊恢复纯数字（output-estimate 带 ≈），人民币/美元胶囊用紧凑 ≈，单位菜单列出纯净三项数值', async (locale) => {
+  // D-1220-duration-auto：时长选「自动」按最长秒数给上限，键上印「≤」，悬停说「自动时长的最长 N 秒」、实际按模型选的时长结算，不提层数。
+  // 反例：悬停沿用图层分离那一句（说层数）、或不说 N 秒 → 这条红。
+  it.each(['zh-CN', 'en'] as const)('%s：时长「自动」的上限印 ≤，悬停说按自动时长的最长 N 秒估', async (locale) => {
+    const t = i18next.createInstance()
+    await t.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
+    const tf = t.t.bind(t) as Parameters<typeof sendCostDescription>[1]
+    const q: VendorPriceQuote = { ...amount, usd: 6.48, credits: 64.8, kind: 'upper-bound', bound: { by: 'auto-duration', seconds: 30 } }
+    expect(sendCostPillText(q, locale, 'credits', tf)).toBe('≤64.8')
+    for (const unit of ['credits', 'usd', 'cny'] as const) {
+      const hover = sendCostDescription(q, tf, locale, unit)
+      expect(hover).toContain(DICT[locale].upperBoundBasis.autoDuration.bound.replace('{{seconds}}', '30'))
+      expect(hover).toContain(DICT[locale].upperBoundBasis.autoDuration.settle)
+      expect(hover).not.toContain(DICT[locale].upperBoundBasis.layers.bound)
+      expect(hover).not.toMatch(/\{\{/)
+    }
+  })
+
+  it.each(['zh-CN', 'en'] as const)('%s：积分胶囊和人民币/美元胶囊一样带 ≈（估价不印成像实扣的纯数字），单位菜单列出纯净三项数值', async (locale) => {
     const t = i18next.createInstance()
     await t.init({ lng: locale, resources: { [locale]: { translation: { generationCommon: locale === 'en' ? enGenerationCommon : zhGenerationCommon } } } })
     const tf = t.t.bind(t) as Parameters<typeof sendCostDescription>[1]
@@ -224,7 +243,7 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
       { unit: 'cny', label: DICT[locale].unitCny, formatted: publicEstimateCny(q, locale) },
       { unit: 'usd', label: DICT[locale].unitUsd, formatted: '$1.95' },
     ])
-    expect(sendCostPillText(q, locale, 'credits', tf)).toBe('19.5')
+    expect(sendCostPillText(q, locale, 'credits', tf)).toBe('≈19.5')
     expect(sendCostPillText({ ...q, kind: 'output-estimate' }, locale, 'credits', tf)).toBe('≈19.5')
     expect(sendCostPillText(q, locale, 'cny', tf)).toBe(`≈${publicEstimateCny(q, locale)}`)
     expect(sendCostPillText(q, locale, 'usd', tf)).toBe('≈$1.95')
@@ -238,11 +257,11 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     expect(publicEstimateCny({ ...amount, usd: 0.0001 }, locale)).toBe('¥0.00067')
   })
 
-  it('积分数：两位小数，一分以下按两位有效数字，不印成 0；仅 output-estimate 带 ≈', () => {
+  it('积分数：两位小数，一分以下按两位有效数字，不印成 0；估价一律带 ≈', () => {
     expect(formatCreditValue(0.34776, 'en')).toBe('0.35')
     expect(formatCreditValue(0.000006, 'en')).toBe('0.000006')
     expect(formatCreditValue(1234.56, 'en')).toBe('1,234.56')
-    expect(sendCostPillText({ ...amount, credits: 19.5 }, 'zh-CN')).toBe('19.5')
+    expect(sendCostPillText({ ...amount, credits: 19.5 }, 'zh-CN')).toBe('≈19.5')
     expect(sendCostPillText({ ...amount, credits: 0.34776, kind: 'output-estimate' }, 'en')).toBe('≈0.35')
   })
 
@@ -298,11 +317,11 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
     // 纯点数供应商
     expect(sendCostUnitOptions(q15, tf, locale)).toEqual([])
     expect(resolveSendCostUnit(q15, 'usd')).toBe('credits')
-    expect(sendCostPillText(q15, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '153 点' : '153 credits')
-    expect(sendCostPillText(q15, locale, 'cny', tf)).toBe(locale === 'zh-CN' ? '153 点' : '153 credits')
-    expect(sendCostPillText(q16, locale, 'usd', tf)).toBe(locale === 'zh-CN' ? '326.4 点' : '326.4 credits')
+    expect(sendCostPillText(q15, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≈153 点' : '≈153 credits')
+    expect(sendCostPillText(q15, locale, 'cny', tf)).toBe(locale === 'zh-CN' ? '≈153 点' : '≈153 credits')
+    expect(sendCostPillText(q16, locale, 'usd', tf)).toBe(locale === 'zh-CN' ? '≈326.4 点' : '≈326.4 credits')
     expect(sendCostPillText({ ...q15, kind: 'lower-bound' }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≥153 点' : '≥153 credits')
-    expect(sendCostPillText({ ...q15, kind: 'upper-bound' }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≤153 点' : '≤153 credits')
+    expect(sendCostPillText({ ...q15, kind: 'upper-bound', bound: { by: 'layers' } }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≤153 点' : '≤153 credits')
     expect(sendCostPillText({ ...q15, kind: 'output-estimate' }, locale, 'credits', tf)).toBe(locale === 'zh-CN' ? '≈153 点' : '≈153 credits')
 
     const cloud = resolveSendCostVendorLabel(tf, 'Acme Cloud', locale)
@@ -320,7 +339,7 @@ describe('约价怎么印（唯一一处格式化：积分恢复 M4 原稿纯数
 
     // 点数 + 换算美元（悬停含换算口径与 formatPriceAsOf 同格式日期，菜单仍为 []）
     expect(sendCostUnitOptions(qConverted, tf, locale)).toEqual([])
-    expect(sendCostPillText(qConverted, locale, 'usd', tf)).toBe(locale === 'zh-CN' ? '153 点' : '153 credits')
+    expect(sendCostPillText(qConverted, locale, 'usd', tf)).toBe(locale === 'zh-CN' ? '≈153 点' : '≈153 credits')
     const descConverted = sendCostDescription(qConverted, tf, locale, 'credits')
     const expectedConvDate = formatPriceAsOf('2026-12-01', locale)
     expect(expectedConvDate).toBe(locale === 'zh-CN' ? '12月1日' : 'December 1')
@@ -396,6 +415,8 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
     expect(users(/\bquoteFinalRequest\s*\(|import\s*\{[^}]*\bquoteFinalRequest\b[^}]*\}/)).toEqual([
       'electron/ai/onboarding/onboardingIpc.ts',
       'electron/ai/onboarding/vendorPricePreview.ts',
+      // A3-PR1 过渡期两处并列，A3-PR2 再删除 electron/spendQuote.ts。
+      'electron/productionRun/appSpendDecision.ts',
       'electron/spendQuote.ts',
     ])
     expect(users(/\.vendorAccountBalance\b|vendorAccountBalance\s*\(/)).toEqual([
@@ -431,8 +452,8 @@ describe('约价链：一个读取处、一处格式化、链上不发生成也�
 
   it('约价与缺额数字只在 sendCostFormat 格式化；发送键只管画', () => {
     expect(users(/from '\.\/sendCostFormat'|from '\.\.\/spend\/sendCostFormat'/)).toEqual([
-      // 批量条的按单位合计（A2.1）：印字同样只经格式化出口。
-      'src/workbench/generationCanvas/components/BatchPlanOverlay.tsx',
+      // 一批的按单位合计（A2.1）：批量条和「开始生成」确认卡共用这一格，印字同样只经格式化出口。
+      'src/workbench/generationCanvas/spend/PriceTotalsEstimate.tsx',
       // 合计逐段画（A2.1 第 2 轮）：只拿段的类型和「 + 」连接符，不格式化数字。
       'src/workbench/generationCanvas/spend/SendCostAmount.tsx',
       'src/workbench/generationCanvas/spend/sendCostLowBalance.ts',

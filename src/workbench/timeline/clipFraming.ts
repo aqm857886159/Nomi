@@ -8,7 +8,7 @@
 
 import { FRAMING_SCALE_MIN as SCALE_MIN, FRAMING_SCALE_MAX as SCALE_MAX } from '../../../electron/shared/agentCapabilities/timelineVisuals'
 
-export type ClipFit = 'contain' | 'cover'
+type ClipFit = 'contain' | 'cover'
 
 export type ClipFraming = {
   /** contain=适应（整画面内缩、留白边）/ cover=填充（铺满、裁边）。基准 fit。 */

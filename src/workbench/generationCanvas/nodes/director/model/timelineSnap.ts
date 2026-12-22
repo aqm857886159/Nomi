@@ -8,11 +8,11 @@
 import type { DirectorScene } from './directorTypes'
 import { entityClips } from './timeGrid'
 
-export type SnapKind = 'clipEdge' | 'keyframe' | 'playhead'
+type SnapKind = 'clipEdge' | 'keyframe' | 'playhead'
 export type SnapCandidate = { time: number; kind: SnapKind }
 export type SnapExclusion = { clipId?: string; waypointIds?: string[] }
 
-export const SNAP_PIXEL_TOLERANCE = 6
+const SNAP_PIXEL_TOLERANCE = 6
 
 export function collectSnapCandidates(scene: Pick<DirectorScene, 'objects' | 'cameras'>, playhead: number, exclude: SnapExclusion = {}): SnapCandidate[] {
   const candidates: SnapCandidate[] = [{ time: playhead, kind: 'playhead' }]

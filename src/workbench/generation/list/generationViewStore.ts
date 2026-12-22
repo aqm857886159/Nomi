@@ -8,23 +8,25 @@ type GenerationView = 'canvas' | 'list'
 
 type GenerationViewState = {
   view: GenerationView
+  reveal: { view: GenerationView; key: string } | null
   /** 大详情开着的那张卡（节点 id）；null = 列表网格。 */
   inspectorKey: string | null
   setView: (view: GenerationView) => void
   setInspectorKey: (key: string | null) => void
 }
 
-const INITIAL = { view: 'canvas' as GenerationView, inspectorKey: null as string | null }
+const INITIAL = { reveal: null, view: 'canvas' as GenerationView, inspectorKey: null as string | null }
 
 export const useGenerationViewStore = create<GenerationViewState>()((set) => ({
+  reveal: null,
   view: INITIAL.view,
   inspectorKey: INITIAL.inspectorKey,
-  setView: (view) => set({ view }),
+  setView: (view) => set({ view, reveal: null }),
   setInspectorKey: (inspectorKey) => set({ inspectorKey }),
 }))
 
 declareStoreLifetime({
   store: 'useGenerationViewStore',
-  fields: { view: 'project', inspectorKey: 'project' },
+  fields: { reveal: 'project', view: 'project', inspectorKey: 'project' },
   releaseProject: () => useGenerationViewStore.setState(INITIAL),
 })

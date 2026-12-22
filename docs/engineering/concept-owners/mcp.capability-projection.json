@@ -1,0 +1,26 @@
+{
+  "name": "MCP 能力适配器到工具契约的投影与输出校验装配",
+  "subject": "mcp.capability-projection",
+  "lifecycle": "projection",
+  "authority_kind": "projection",
+  "trust_domain": "main",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+    "symbol": "createMcpCapabilityResolver"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/mcpCapabilityProjection.ts",
+      "symbol": "createMcpCapabilityResolver"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/capabilityCore/mcpToolCatalog.ts"
+  ],
+  "parity_test": "electron/capabilityCore/mcpCapabilityProjection.test.ts",
+  "since": "2026-12-20",
+  "notes": "合同 docs/fixes/2026-12-20-mcp-tool-output.root-cause.json：createMcpCapabilityResolver 把显式注册的 MCP 能力适配器同时投影为入参 schema、由 Zod 派生的 outputSchema、presentResult 规范化输出与保守推导的注解；唯一生产消费方为 MCP_TOOL_RESOLVER（mcpToolCatalog.ts）。"
+}
