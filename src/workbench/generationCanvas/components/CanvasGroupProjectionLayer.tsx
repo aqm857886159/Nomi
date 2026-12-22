@@ -16,10 +16,8 @@ import { useCanvasGroupToolbar } from './useCanvasGroupToolbar'
 import { useCanvasChromeOcclusionController } from './useCanvasChromeOcclusion'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { composerCanvasPlacement, composerFocusFootprint } from '../nodes/composerCanvasPlacement'
-import { useHasNodeAttachedPanel } from '../nodes/nodeAttachedPanel'
+import { useShouldMountGenerationComposer } from '../nodes/generationComposerVisibility'
 import { resolveNodeVisualSize } from '../nodes/nodeSizing'
-import { nodeHasGenerationComposer } from '../nodes/resolveRenderKind'
-import { nodeHasVersionCards } from '../nodes/versionCards/nodeVersionEntries'
 import { sampleRowOf } from '../model/sampleFacts'
 
 export type CanvasGroupToolbarHostProps = {
@@ -143,11 +141,9 @@ function LiveGroupToolbarHost({
     if (readOnly || selectedNodeIds.length !== 1) return
     const node = allNodes.find((item) => item.id === selectedNodeIds[0])
     if (!node || !visibleNodeIds.has(node.id) || !selectedGroup.nodeIds.includes(node.id)) return
-    if (!nodeHasGenerationComposer(node.kind) || (nodeHasVersionCards(node) && Boolean(node.resultStackOpen))) return
     return { node, visualSize: resolveNodeVisualSize(node), hasSampleRow: Boolean(sampleRowOf(node)) }
   }, [allNodes, readOnly, selectedGroup, selectedNodeIds, visibleNodeIds])
-  const attachedPanelOpen = useHasNodeAttachedPanel(candidate?.node.id ?? '')
-  const active = attachedPanelOpen ? undefined : candidate
+  const active = useShouldMountGenerationComposer(candidate?.node) ? candidate : undefined
   const measured = useComposerMeasurements(anchorRef, active?.node.id, active?.visualSize.height ?? 0, active?.hasSampleRow ?? false)
   const toolbar = useCanvasGroupToolbar({
     selectedGroup,
