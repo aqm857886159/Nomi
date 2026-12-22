@@ -5,15 +5,15 @@ import { installWindowNavigation } from './windowNavigation'
 
 vi.mock('electron', () => ({ shell: { openExternal: vi.fn() } }))
 
-function windowAt(entryUrl: string, externalLinks: 'open' | 'deny') {
+function windowAt(entryUrl: string, externalLinks: 'open' | 'deny', allowSubpaths?: boolean) {
   const setWindowOpenHandler = vi.fn<(handler: (details: { url: string }) => { action: string }) => void>()
   const webContents = Object.assign(new EventEmitter(), { setWindowOpenHandler })
   const win = { webContents } as unknown as BrowserWindow
-  installWindowNavigation(win, entryUrl, { externalLinks })
+  installWindowNavigation(win, entryUrl, { externalLinks, allowSubpaths })
   return {
-    navigate(url: string) {
+    navigate(url: string, event = 'will-navigate') {
       const preventDefault = vi.fn()
-      webContents.emit('will-navigate', { url, preventDefault }, url)
+      webContents.emit(event, { url, preventDefault }, url)
       return preventDefault
     },
     popup: (url: string) => setWindowOpenHandler.mock.calls[0][0]({ url }),
@@ -48,10 +48,21 @@ describe('BrowserWindow navigation', () => {
     expect(shell.openExternal).toHaveBeenLastCalledWith(external)
   })
 
+  it.each(['will-navigate', 'will-redirect'])('requires explicit subpath access on %s', (event) => {
+    const base = 'https://studio.example/app'
+    const route = base + '/workflows'
+    expect(windowAt(base, 'deny').navigate(route, event)).toHaveBeenCalledOnce()
+    const { navigate } = windowAt(base, 'deny', true)
+    expect(navigate(route, event)).not.toHaveBeenCalled()
+    expect(navigate(base + '-evil', event)).toHaveBeenCalledOnce()
+    expect(navigate(external + 'app/workflows', event)).toHaveBeenCalledOnce()
+    expect(shell.openExternal).not.toHaveBeenCalled()
+  })
+
   it.each(['http://127.0.0.1:8188', 'https://studio.example/comfy'])(
     'lets ComfyUI use routes under %s and silently blocks other origins and popups',
     (base) => {
-      const { navigate, popup } = windowAt(base, 'deny')
+      const { navigate, popup } = windowAt(base, 'deny', true)
       expect(navigate(base)).not.toHaveBeenCalled()
       expect(navigate(base + '/')).not.toHaveBeenCalled()
       expect(navigate(base + '/workflows/1?edit=true')).not.toHaveBeenCalled()

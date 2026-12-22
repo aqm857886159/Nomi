@@ -102,7 +102,7 @@ export const CI_ONLY = Object.freeze([
     ],
   },
   {
-    reason: '纯 node、约 1 秒级，已在 CI 的 gates:contracts 阻断运行；暂不写进 pre-push-contracts.mjs 是因为该文件已满 800 行体积红线（待拆分后再迁入 PRE_PUSH_GATES）',
+    reason: '扫描全仓受版本控制的 JS/TS 文件，并核对 nightly 走查清单。为避免每次推送全仓扫描，保留在 CI 的 gates:contracts，待推送前选择器覆盖这两类输入后再迁入',
     gates: [
       'check:security-policy',
     ],

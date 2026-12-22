@@ -129,9 +129,9 @@ describe("browser chrome menu window", () => {
     const { menu, result } = openMenu();
     const preventDefault = vi.fn();
     expect(menu.loadedUrl).toMatch(/^data:text\/html;charset=utf-8,/);
-    menu.webContents.emit("will-navigate", { preventDefault }, menu.loadedUrl);
+    menu.webContents.emit("will-navigate", { url: menu.loadedUrl, preventDefault });
     expect(preventDefault).not.toHaveBeenCalled();
-    menu.webContents.emit("will-navigate", { preventDefault }, "data:text/html,other");
+    menu.webContents.emit("will-navigate", { url: "data:text/html,other", preventDefault });
     expect(preventDefault).toHaveBeenCalledOnce();
     cancelBrowserChromeMenu(menu.webContents.id);
     await result;

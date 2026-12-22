@@ -6,7 +6,7 @@
   "id": "2026-12-20-h5-27b-window-navigation",
   "problem_type": "BrowserWindow 创建点可漏装顶层导航策略",
   "symptom": "菜单、素材盒和隐藏的工作流转换窗口可以被页面带离原入口。",
-  "direct_cause": "三个辅助窗口只装了弹窗处理器。原主窗策略还会放过改变查询串的 data URL、拦下 ComfyUI 子路由。",
+  "direct_cause": "三个辅助窗口只装了弹窗处理器。初版共用处理器漏接 will-redirect，且用 deny 推断子路径权限。原主窗策略还会放过改变查询串的 data URL、拦下 ComfyUI 子路由。",
   "class_root": "建窗时只有 IPC 角色登记受检查，未要求同一实例在加载前绑定导航入口与外链策略。",
   "affected_population": [
     "使用浏览器菜单、素材盒或导入 ComfyUI 工作流的创作者"
@@ -29,8 +29,8 @@
     {
       "kind": "official-doc",
       "url": "https://www.electronjs.org/docs/latest/api/web-contents",
-      "checked_at": "2026-12-20",
-      "purpose": "核对 will-navigate 的可取消范围及 setWindowOpenHandler 的职责。"
+      "checked_at": "2026-12-23",
+      "purpose": "核对 will-navigate、will-redirect 的可取消范围及 setWindowOpenHandler 的职责。"
     }
   ],
   "invariants": [
@@ -82,7 +82,7 @@
     {
       "path": "electron/windowNavigation.ts",
       "symbol": "installWindowNavigation",
-      "responsibility": "统一处理顶层导航与弹窗，只有 open 模式可转交 HTTP(S) 外链。"
+      "responsibility": "统一处理导航、服务端重定向与弹窗，只有 open 模式可转交 HTTP(S) 外链。"
     }
   ],
   "same_class_entry_points": [
@@ -131,7 +131,7 @@
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
     "enforcement_path": "electron/windowNavigation.ts",
-    "invariant": "每个窗口用一个必填模式同时约束当前页和弹窗。",
+    "invariant": "普通导航与服务端重定向共用入口判定，子路径须显式授权，外链模式只决定是否交给系统。",
     "failure_mode": "越界时同步取消导航，deny 禁止调用 shell，扫描器拒绝漏装的窗口。",
     "exception_policy": "none",
     "strategy": "删除辅助窗口的独立弹窗实现。复查时扫描器应报告零遗漏，放行全部和拦截全部都必须使导航测试失败，否则重开。",

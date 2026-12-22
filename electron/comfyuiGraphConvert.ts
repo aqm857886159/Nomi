@@ -77,7 +77,7 @@ function ensureWindow(base: string): Holder {
   // 写下来而不是「不登记」——漏登记和有意不给权限在代码里长得一样，在审计时含义相反。
   registerAppWindow(win, "untrusted", base);
   installSessionPermissionPolicy(win.webContents.session, "comfyui-convert");
-  installWindowNavigation(win, base, { externalLinks: "deny" });
+  installWindowNavigation(win, base, { externalLinks: "deny", allowSubpaths: true });
   win.on("closed", () => windowsByBase.delete(base));
   // 隐藏窗口绝不能弹任何原生框：ComfyUI 前端会挂 beforeunload（「工作流未保存」）等对话框，
   // 弹出来会**卡死整个转换**且用户根本看不见（窗口是隐藏的）。全部静默放行。

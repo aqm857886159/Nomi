@@ -1,11 +1,11 @@
 import { shell, type BrowserWindow } from 'electron'
 
-type WindowNavigationOptions = { externalLinks: 'open' | 'deny' }
+type WindowNavigationOptions = { externalLinks: 'open' | 'deny'; allowSubpaths?: boolean }
 
 export function installWindowNavigation(
   win: BrowserWindow,
   entryUrl: string,
-  { externalLinks }: WindowNavigationOptions,
+  { externalLinks, allowSubpaths }: WindowNavigationOptions,
 ): void {
   function handleExternalLink(url: string): void {
     if (externalLinks === 'open' && /^https?:\/\//i.test(url)) void shell.openExternal(url)
@@ -15,14 +15,16 @@ export function installWindowNavigation(
     handleExternalLink(url)
     return { action: 'deny' }
   })
-  win.webContents.on('will-navigate', (event, url) => {
-    if (isAllowedNavigation(url, entryUrl, externalLinks)) return
-    event.preventDefault()
-    handleExternalLink(url)
-  })
+  function guard(details: Electron.Event<{ url: string }>): void {
+    if (isAllowedNavigation(details.url, entryUrl, allowSubpaths)) return
+    details.preventDefault()
+    handleExternalLink(details.url)
+  }
+  win.webContents.on('will-navigate', guard)
+  win.webContents.on('will-redirect', guard)
 }
 
-function isAllowedNavigation(url: string, entryUrl: string, mode: WindowNavigationOptions['externalLinks']): boolean {
+function isAllowedNavigation(url: string, entryUrl: string, allowSubpaths = false): boolean {
   try {
     const actual = new URL(url)
     const expected = new URL(entryUrl)
@@ -35,7 +37,7 @@ function isAllowedNavigation(url: string, entryUrl: string, mode: WindowNavigati
     if (actual.pathname === expected.pathname) return true
     // Only the hidden ComfyUI SPA can navigate below its configured base path.
     const base = expected.pathname.endsWith('/') ? expected.pathname : expected.pathname + '/'
-    return mode === 'deny' && actual.pathname.startsWith(base)
+    return allowSubpaths && actual.pathname.startsWith(base)
   } catch {
     return false
   }
