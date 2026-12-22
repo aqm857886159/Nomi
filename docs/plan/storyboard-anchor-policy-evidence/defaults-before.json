@@ -783,6 +783,22 @@
       "modeId": "i2v"
     }
   },
+  "flux-3.1-video/kie": {
+    "image": {},
+    "video": {
+      "modelKey": "flux-3.1-video",
+      "modelVendor": "kie",
+      "modeId": "first"
+    }
+  },
+  "flux-3.1-video/apimart": {
+    "image": {},
+    "video": {
+      "modelKey": "flux-3.1-video",
+      "modelVendor": "apimart",
+      "modeId": "first"
+    }
+  },
   "muse-video-ext/kie": {
     "image": {},
     "video": {
@@ -2223,6 +2239,24 @@
   "flux-3-image-klein/apimart": {
     "image": {
       "modelKey": "flux-3-image-klein",
+      "modelVendor": "apimart",
+      "modeId": "t2i",
+      "refModeId": "i2i"
+    },
+    "video": {}
+  },
+  "flux-3.1-image/kie": {
+    "image": {
+      "modelKey": "flux-3.1-image",
+      "modelVendor": "kie",
+      "modeId": "t2i",
+      "refModeId": "i2i"
+    },
+    "video": {}
+  },
+  "flux-3.1-image/apimart": {
+    "image": {
+      "modelKey": "flux-3.1-image",
       "modelVendor": "apimart",
       "modeId": "t2i",
       "refModeId": "i2i"

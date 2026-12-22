@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildHttpRequest, buildTemplateContext } from "../ai/requestPipeline";
 import { quoteFinalRequest } from "../ai/onboarding/vendorPricePreview";
+import { renderFinalPriceRequest } from "../ai/onboarding/vendorPriceRequest";
+import { createGenerationNode } from "../../src/workbench/generationCanvas/model/graphOps";
+import type { GenerationCanvasEdge, GenerationCanvasNode } from "../../src/workbench/generationCanvas/model/generationCanvasTypes";
+import { priceRequest } from "../../src/workbench/generationCanvas/spend/useNodePricePreview";
 import { getArchetypeById } from "../shared/modelArchetypes/builtInCatalog";
 import { APIMART_IMAGE_MODELS } from "./apimartImages";
 import { APIMART_VIDEO_MODELS } from "./apimartVideos";
@@ -118,5 +122,51 @@ describe("FLUX 3.1：发送前约价", () => {
   });
   it("打开提交前内容审核时不给假约价", () => {
     expect(quote("flux-3.1-video", "text_to_video", "t2v", { nsfw_check: true, resolution: "hd", duration: 5 })).toMatchObject({ kind: "unknown" });
+  });
+});
+
+describe("FLUX 3.1：从画布节点走到约价和发出的请求体", () => {
+  const catalog = applyBuiltinSeeds({ version: 3, vendors: [], models: [], mappings: [], apiKeysByVendor: {} }, "2026-12-22T00:00:00Z").state;
+  const asset = (name: string) => `nomi-local://asset/p/${name}`;
+  type Ref = { kind: "image" | "video" | "audio"; mode: GenerationCanvasEdge["mode"] };
+  function fromNode(kind: "image" | "video", modeId: string, input: Record<string, unknown>, refs: Ref[] = []) {
+    const modelKey = `flux-3.1-${kind}`;
+    const base = createGenerationNode({ id: "n", kind, prompt: "a fox" });
+    const node: GenerationCanvasNode = { ...base, meta: { modelKey, modelVendor: "apimart", vendor: "apimart", archetype: { id: modelKey, modeId }, ...input, archetypeInput: input } };
+    const sources = refs.map((ref, i) => ({ id: `s${i}`, kind: ref.kind, title: `s${i}`, position: { x: 0, y: 0 }, meta: {},
+      result: { type: ref.kind, url: asset(`s${i}`) } }) as never as GenerationCanvasNode);
+    const edges: GenerationCanvasEdge[] = refs.map((ref, i) => ({ id: `e${i}`, source: `s${i}`, target: "n", mode: ref.mode, order: i }));
+    const payload = priceRequest(node, { nodes: [...sources, node], edges })!;
+    const final = renderFinalPriceRequest(payload, catalog) as { body: Record<string, unknown> };
+    return { body: final.body, quote: quoteFinalRequest(payload, catalog) };
+  }
+  const exact = (usd: number) => ({ kind: "estimate", origin: "snapshot", unit: "usd", usd: expect.closeTo(usd, 9) });
+
+  it("图像文生：自由输入框里的字符串宽高按数字发出，按总像素约价", () => {
+    const got = fromNode("image", "t2i", { custom_width: "2048", custom_height: "1536" });
+    expect(got.body).toMatchObject({ model: "flux-3.1-image", width: 2048, height: 1536 });
+    expect(got.body).not.toHaveProperty("resolution");
+    expect(got.quote).toMatchObject(exact(0.06));
+  });
+  it.each(["match_first_image", "16:9"])("图像改图：连线参考图 + 比例 %s", (aspect_ratio) => {
+    const got = fromNode("image", "i2i", { aspect_ratio, resolution: "2MP" }, [{ kind: "image", mode: "reference" }]);
+    expect(got.body).toMatchObject({ aspect_ratio, resolution: "2MP", image_urls: [asset("s0")] });
+    expect(got.quote).toMatchObject(exact(0.042));
+  });
+  it("视频文生", () => {
+    const got = fromNode("video", "t2v", { resolution: "fhd", duration: 10 });
+    expect(got.body).toMatchObject({ model: "flux-3.1-video", resolution: "fhd", duration: 10 });
+    expect(got.quote).toMatchObject(exact(2.2));
+  });
+  it("视频首帧：连线首帧按无参考档", () => {
+    const got = fromNode("video", "first", { resolution: "fhd", duration: 5 }, [{ kind: "image", mode: "first_frame" }]);
+    expect(got.body).toMatchObject({ first_frame_image: asset("s0") });
+    expect(got.body).not.toHaveProperty("image_urls");
+    expect(got.quote).toMatchObject(exact(1.1));
+  });
+  it.each([["image", "image_urls"], ["video", "video_urls"], ["audio", "audio_urls"]] as const)("视频参考：连一个%s参考走 REF 档", (kind, key) => {
+    const got = fromNode("video", "ref", { resolution: "fhd", duration: 5 }, [{ kind, mode: "reference" }]);
+    expect(got.body[key]).toEqual([asset("s0")]);
+    expect(got.quote).toMatchObject(exact(1.15));
   });
 });

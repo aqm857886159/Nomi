@@ -555,6 +555,10 @@
       "reason": "视频生成能力的领域词表与契约"
     },
     {
+      "path": "electron/shared/videoCapabilities/flux31Video.ts",
+      "reason": "视频生成能力的领域词表与契约"
+    },
+    {
       "path": "electron/shared/videoCapabilities/geminiOmni*",
       "reason": "视频生成能力的领域词表与契约"
     },

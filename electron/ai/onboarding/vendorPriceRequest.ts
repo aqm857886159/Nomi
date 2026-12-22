@@ -4,7 +4,7 @@ import { billingKindForTaskKind, selectExecutableModel, selectTaskMapping } from
 import { modelReferenceSelection } from '../../catalog/modelCatalogListing'
 import { applyHeadlessParamDefaults, variantFromRequestExtras } from '../../catalog/taskParams'
 import { buildProfileHttpRequest } from '../../catalog/profileHttpRequest'
-import { parsePriceSnapshot, snapshotModelId, type SnapshotRequestShape, type TierAxes, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
+import { composeTier, parsePriceSnapshot, snapshotModelId, type SnapshotRequestShape, type VendorPriceSnapshot } from '../../catalog/priceSnapshotShape'
 import priceSnapshotJson from '../../catalog/priceSnapshot.json'
 import { applyRequestTransformSync } from '../../tasks/requestTransforms'
 import { isJsonRecord } from '../../jsonUtils'
@@ -329,26 +329,6 @@ export function renderFinalPriceRequest(
   return renderSelectionForSnapshot(selection, resolvedSnapshot)
 }
 
-const REFERENCE_LIST_KEYS = ['image_urls', 'video_urls', 'audio_urls'] as const
-
-/**
- * 按价目行声明的几个字段拼档（`tierAxes`）：画质模式 [+ 参考段] + 清晰度；自定义宽高按总像素归档。
- * 读不出清晰度 → null（不猜档）。
- */
-function composeTier(axes: TierAxes, body: Record<string, unknown>, resolution: unknown): { tier: string; referenceSegmented: boolean } | null {
-  const pixels = Number(body.width) * Number(body.height)
-  const custom = axes.pixelBands && body.width !== undefined && body.height !== undefined
-  if (custom && !(pixels > 0)) return null
-  const size = custom
-    ? axes.pixelBands!.bands.find((band) => pixels <= band.maxPixels)?.tier ?? axes.pixelBands!.above
-    : typeof resolution === 'string' && resolution.trim() ? resolution.trim().toLowerCase() : null
-  if (!size) return null
-  const prefix = body[axes.prefix.key] ?? axes.prefix.default
-  if (typeof prefix !== 'string') return null
-  const referenceSegmented = axes.referenceSegment !== undefined && REFERENCE_LIST_KEYS.some((key) => hasMediaValue(body[key]))
-  return { tier: [prefix.toLowerCase(), ...(referenceSegmented ? [axes.referenceSegment] : []), size].join('-'), referenceSegmented }
-}
-
 /** 只有省略数量才表示一份。损坏的数量在常规和粗估路径都不得转成一。 */
 function priceOutputCount(body: Record<string, unknown>): number {
   const raw = body.n === undefined ? body.count : body.n
@@ -445,7 +425,7 @@ export function priceQueryFromFinalRequest(final: FinalPriceRequest | SnapshotOn
     : body.resolution
   const durationSec = duration == null || duration === 'auto' ? undefined : Number(duration)
   if (durationSec != null && (!Number.isFinite(durationSec) || durationSec <= 0)) return { reason: 'auto-param' }
-  const composed = row?.billing === 'per-unit' && row.tierAxes ? composeTier(row.tierAxes, body, resolution) : undefined
+  const composed = row?.billing === 'per-unit' && row.tierAxes ? composeTier(row.tierAxes, body, resolution, ['image_urls', 'video_urls', 'audio_urls'].some(key => hasMediaValue(body[key]))) : undefined
   if (composed === null) return { reason: 'not-listed' }
   const audio = body.generate_audio ?? body.audio
   if (audio != null && typeof audio !== 'boolean') return { reason: 'not-listed' }

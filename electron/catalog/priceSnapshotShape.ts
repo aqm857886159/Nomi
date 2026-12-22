@@ -28,6 +28,24 @@ export type TierAxes = {
   /** 自定义宽高时按总像素归档：不超过 maxPixels 的第一档；都超了取 above。 */
   pixelBands?: { bands: readonly { maxPixels: number; tier: string }[]; above: string };
 };
+/**
+ * 按价目行声明的几个字段拼档（`tierAxes`）：画质模式 [+ 参考段] + 清晰度；自定义宽高按总像素归档。
+ * 读不出清晰度 → null（不猜档）。
+ */
+export function composeTier(axes: TierAxes, body: Record<string, unknown>, resolution: unknown, hasReference: boolean): { tier: string; referenceSegmented: boolean } | null {
+  const pixels = Number(body.width) * Number(body.height);
+  const custom = axes.pixelBands && body.width !== undefined && body.height !== undefined;
+  if (custom && !(pixels > 0)) return null;
+  const size = custom
+    ? axes.pixelBands!.bands.find((band) => pixels <= band.maxPixels)?.tier ?? axes.pixelBands!.above
+    : typeof resolution === "string" && resolution.trim() ? resolution.trim().toLowerCase() : null;
+  if (!size) return null;
+  const prefix = body[axes.prefix.key] ?? axes.prefix.default;
+  if (typeof prefix !== "string") return null;
+  const referenceSegmented = axes.referenceSegment !== undefined && hasReference;
+  return { tier: [prefix.toLowerCase(), ...(referenceSegmented ? [axes.referenceSegment] : []), size].join("-"), referenceSegmented };
+}
+
 /** 一个单位的价（按供应商 `unit` 计价）：视频 = 每秒，图片 = 每张；key = 小写清晰度档（`720p`、带声音 `720p-audio`），没有档位表 = `*`。 */
 export type SnapshotUnitRow = {
   billing: "per-unit";
