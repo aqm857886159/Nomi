@@ -82,6 +82,8 @@ async function trial(context, vendorKey, rehearsal) {
     relay?.keys.forEach(key => keys.add(key))
   }
   if (failure) throw failure
+  // Also catches an unexpected read that arrived after the turn was closed.
+  relay.check()
   if (!verdict?.passed) throw Error('Paid walk failed: ' + verdict?.reason)
   return evidence
 }

@@ -29,9 +29,12 @@ export function vendorOrigin({ target, rehearsal }) {
   return url.origin
 }
 
+// The only reads the app makes during a trial: the two free balance queries. Anything else is not passed on and fails the run.
+export const allowedReads = ['/v1/user/balance', '/v1/balance']
+
 // Stands between the app and one vendor. The app signs its own requests, so nobody types a key and none is configured here.
 // The Authorization header goes on unchanged, stays in memory for the final leak check, and is never printed or saved.
-// Reads pass through. The chat route passes only during the measured turn, priced before it leaves. Nothing else does.
+// The listed reads pass through. The chat route passes only during the measured turn, priced before it leaves. Nothing else does.
 // It cannot be started on its own: the vendor address comes only from an upstream the paid entry handed out.
 export async function chatRelay({ upstream, model, rates, ledger, trial, persist }) {
   if (!ledger.single || !ledger.stage) throw Error('A zero cap sends nothing')
@@ -54,8 +57,12 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
     if (!req.url.startsWith('/')) return refuse()
     const url = origin + req.url
     if (req.method === 'GET') {
-      // Listed in the report, so a read that should not pass can be spotted.
-      ;(trial.reads ??= []).push(req.url.split('?')[0])
+      const read = req.url.split('?')[0]
+      ;(trial.reads ??= []).push(read)
+      if (!allowedReads.includes(read)) {
+        failure ??= Error('Unexpected read ' + read)
+        return refuse()
+      }
       try {
         const upstream = await forward(url, req)
         res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') ?? 'application/json' }).end(await upstream.text())
@@ -96,7 +103,8 @@ export async function chatRelay({ upstream, model, rates, ledger, trial, persist
   return {
     origin: 'http://127.0.0.1:' + server.address().port,
     keys,
-    start() { active = true },
+    // An unexpected read before the turn stops the run here, before anything is spent.
+    start() { check(); active = true },
     check,
     stop() {
       active = false

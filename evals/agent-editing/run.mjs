@@ -109,8 +109,9 @@ try {
 } finally {
   report.summary = summarize(report.rows)
   persist()
-  fs.writeFileSync(path.join(dir, 'summary.md'), markdown(report.rows))
-  console.log(markdown(report.rows))
+  const text = (report.halted ? '**未通过（中途停下）：' + report.halted + '**\n\n' : '') + markdown(report.rows)
+  fs.writeFileSync(path.join(dir, 'summary.md'), text)
+  console.log(text)
   console.log(ledger, file)
   guard?.assertRealProfileUntouched()
 }
