@@ -103,6 +103,14 @@ describe('published generation error-kind matrix × all five failure surfaces', 
     expect(html).not.toContain(i18n.t(`${messages}.unknown.hint`))
   })
 
+  it('脚本报错：分镜行给「打开脚本」，不给重试', () => {
+    const node = { ...createGenerationNode({ id: 'script-node', kind: 'image' }), status: 'error' as const, error: 'NOMI_ERR::custom-script-failed?%7B%22subject%22%3A%22boom%22%7D:: boom', meta: { storyboardDesignId: 'd', shotId: 's', modelKey: 'relay-image', modelVendor: 'my-relay' } }
+    const exec = deriveShotRowExec({ plan, shot: plan.shots[0], designId: 'd', nodes: [node], mode: null })
+    const html = render(<StoryboardFrameActions exec={exec} variants={[]} onGenerate={noop} />)
+    expect(html).toContain(i18n.t('generationCommon.observability.action.openScript.main'))
+    expect(html).not.toContain(i18n.t('generationCommon.observability.action.retry.main'))
+  })
+
   it('E3: rejected/failed row retry becomes clickable again when its action settles', () => {
     const node = { ...createGenerationNode({ id: 'retry-node', kind: 'image' }), status: 'error' as const, error: '429 rate limit', meta: { storyboardDesignId: 'd', shotId: 's' } }
     const exec = deriveShotRowExec({ plan, shot: plan.shots[0], designId: 'd', nodes: [node], mode: null })
