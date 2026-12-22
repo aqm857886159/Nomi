@@ -83,11 +83,6 @@ describe('ShellExportButton', () => {
   })
 
   it('keeps the keyboard on the export button while sending and after the receipt closes', async () => {
-    // jsdom 判不准 :focus-visible（键盘还是鼠标由浏览器定），这里直接当键盘；真判定归真窗口走查。
-    const matches = Element.prototype.matches
-    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
-      return selector === ':focus-visible' ? this === document.activeElement : matches.call(this, selector)
-    })
     for (const compact of [false, true]) {
       let finish: (value: unknown) => void = () => {}
       await mount({ sendToJianying: vi.fn(() => new Promise((resolve) => { finish = resolve })) }, compact)
@@ -110,10 +105,38 @@ describe('ShellExportButton', () => {
       await press('Escape')
       expect(document.querySelector('[data-jianying-receipt]')).toBeNull()
       expect(document.activeElement).toBe(main())
+
+      // 键盘取消：进行中结束后按钮换了外壳，焦点还在导出按钮上。
+      const again = async () => {
+        await act(async () => { (compact ? main() : document.querySelector<HTMLButtonElement>('[data-shell-export-more]'))?.focus() })
+        await press('Enter')
+        await act(async () => { document.querySelector<HTMLElement>('[data-menu-item="jianying"]')?.focus() })
+      }
+      await again()
+      await press('Enter')
+      await act(async () => {
+        finish({ ok: false, code: 'cancelled' })
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(document.activeElement).toBe(main())
+
+      // 紧接着鼠标点：不沿用上一次的键盘判定。
+      await again()
+      await act(async () => {
+        const item = document.querySelector<HTMLElement>('[data-menu-item="jianying"]')
+        item?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+        item?.click()
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(main()?.getAttribute('aria-label')).toBe('timelinePreview.jianying.sending')
+      expect(document.activeElement).not.toBe(main())
+      await act(async () => {
+        finish({ ok: false, code: 'cancelled' })
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
       await act(async () => { root?.unmount() })
       document.body.innerHTML = ''
     }
-    vi.restoreAllMocks()
   })
 
   it('shows no arrow without the capability', async () => {

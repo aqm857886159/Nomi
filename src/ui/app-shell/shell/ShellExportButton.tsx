@@ -67,12 +67,23 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   const onMainClick = sending ? cancelJianyingHandoff : exportBusy ? requestPreviewExportCancel : requestPreviewExport
   const anchorRef = React.useRef<HTMLSpanElement | null>(null)
   const [menuOpen, setMenuOpen] = React.useState(false)
-  // 用键盘选「去剪映」时，小箭头随即卸掉、焦点没处还：交给此刻顶着「取消」的主按钮，关掉回执也回到导出按钮。
-  // 鼠标点的不抢焦点（抢了会让悬停名字在点完之后挂着）。
+  // 顶栏这组按钮在送出前后会换样子（小箭头卸掉、窄窗那颗换一层外壳），键盘的焦点会掉到页面上。
+  // 最后一下是按键就接回导出按钮（进行中它就是「取消」）；是鼠标就不抢（抢了会让悬停名字点完还挂着）。
+  // 不看 :focus-visible：先用过键盘、再用鼠标点菜单时，它还记着上一次。
   const byKeyboard = React.useRef(false)
+  React.useEffect(() => {
+    const onKey = (): void => { byKeyboard.current = true }
+    const onPointer = (): void => { byKeyboard.current = false }
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('pointerdown', onPointer, true)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('pointerdown', onPointer, true)
+    }
+  }, [])
   const mainOf = React.useCallback(() => anchorRef.current?.querySelector<HTMLElement>('[data-shell-export]') ?? null, [])
   React.useEffect(() => {
-    if (sending && byKeyboard.current && document.activeElement === document.body) mainOf()?.focus({ preventScroll: true })
+    if (byKeyboard.current && document.activeElement === document.body) mainOf()?.focus({ preventScroll: true })
   }, [sending, mainOf])
 
   const items = [
@@ -82,10 +93,7 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
       label: t('timelinePreview.jianying.continue'),
       description: t('timelinePreview.jianying.oneWay'),
       icon: IconExternalLink,
-      onSelect: () => {
-        byKeyboard.current = Boolean(document.activeElement?.matches(':focus-visible'))
-        void startJianyingHandoff(projectName)
-      },
+      onSelect: () => { void startJianyingHandoff(projectName) },
     },
   ]
   const mainButton = (
