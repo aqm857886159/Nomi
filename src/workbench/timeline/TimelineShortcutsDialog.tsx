@@ -16,6 +16,7 @@ export function TimelineShortcutsDialog({ opened = true, onClose }: { opened?: b
   const { t } = useTranslation()
   return (
     <DesignModal opened={opened} onClose={onClose} title={t('timelineEditor.shortcuts.title')} centered size={320} zIndex={40}
+      initialFocus="dialog"
       withinPortal={false}
       onKeyDown={(event) => {
         if (event.defaultPrevented || !isTimelineShortcutsHelpKey(event)) return
