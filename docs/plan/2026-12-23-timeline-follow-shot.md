@@ -29,7 +29,7 @@
 | ★2 谁说了算 | 归 `kernel/timelineFollow.ts` 的 `followShots`，只有 `applyOperationRule` 一处调用（概念 `timeline.content-edit`）。这个「1」靠原料保持：每条操作规则只能交出排好的主轨和一张时间对照，碰不到别的轨 | `git grep -n "followShots(" -- src`；`check:concept-owners` |
 | ★3 源头无错与单源演进 | 换一种做法：五处各算各的删掉，换成一张对照。对照只能由「收掉这几段时间」和「从这一帧插进这么多」两种拼出来，拼不出「字幕挪了、配音没挪」。没用「存下来谁跟谁」：那样切开、复制、删除处处要维护。以前定的「字幕不跟、要跟自己传参数」不再服务创作者，同一提交删掉 | `D-1223-caption-follows-shot-v3`、`-v4`；`check:self-written`（57870 行，上限 57891 没动） |
 | ★4 全状态 | 空时间轴：照旧。成功：四个入口结果相同。做不成的动作：什么都不变，Agent 收到原因。拖动中途取消：回到按下时的样子，不留撤销步。最多：一镜里字幕多到放不下时平分这一镜，帧数还不够就一句一帧往后排。加载、过期、能力不可用：不适用，没有异步和模型参与。不改界面，拍板图不适用 | `timelineManualAgentParity.test.tsx`；`timelineFollow.test.ts` |
-| ★7 性能 | 拖动、裁剪每动一下多算一次「谁归谁」，二分查找，不逐条扫。最坏规模 400 段。预算：脚本耗时比上一步高出不超过 10%，帧间隔 p95 ≤33ms | `timeline-trim-history`（400 段）：没超 10%，轮与轮的摆动比差值大，见下表。登记的两个场景单跑：24 段帧间隔 p95 13.8ms（预算 33），400 段脚本中位 283ms（预算 450），原始结果 `tests/perf/results/timeline-follow-shot-trim.json`、`timeline-follow-shot-trim-400.json` |
+| ★7 性能 | 拖动、裁剪每动一下多算一次「谁归谁」，二分查找，不逐条扫。最坏规模 400 段。预算：脚本耗时比上一步高出不超过 10%，帧间隔 p95 ≤33ms | 改前改后对比：同一套拖边缘动作放在 400 段的时间轴上，没超 10%，轮与轮的摆动比差值大，见下表。登记的两个场景单跑：`timeline-trim-history`（24 段）帧间隔 p95 13.8ms（预算 33），`timeline-trim-script-400`（400 段）脚本中位 283ms（预算 450），原始结果 `tests/perf/results/timeline-follow-shot-trim.json`、`timeline-follow-shot-trim-400.json` |
 | ★9 验收与回滚 | 见「验收清单与反例」。回滚：revert 这一个 PR，数据不用回退 | 对拍测试；`git revert` |
 
 400 段，拖边缘 2 秒，改前改后交替，每轮 5 次取中位数（同一台机器，2026-12-23）：
