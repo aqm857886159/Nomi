@@ -584,6 +584,7 @@ export function readGenerationFailureEvidence(input: {
   return {
     transport: { code: structured?.code, reason: structured?.reason, category: structured?.category },
     raw, outboundCode, providerMessage,
+    refusalParams: structured?.params ?? {},
     transient: input.transient,
     hasUpstream: Boolean(upstream),
     publicCode: confirmPublicError(input.code, message).code,

@@ -133,6 +133,8 @@ const ACTION_KEY: Record<GenerationErrorAction, string> = {
   // 画布任务（不是制作 Run）的「去重新取回」：错误卡按任务来源把 view-task 换成它（NodeErrorReport），点了回到可找回面板。
   'open-recoverable': 'openRecoverable',
   'release-regenerate': 'releaseRegenerate',
+  'open-script': 'openScript',
+  'edit-references': 'editReferences',
 }
 
 /** 动作按钮文案（次动作用 `.alt` 变体，如「仍要重试」——避免和主按钮读起来一样重）。

@@ -54,7 +54,7 @@ import { useProductionStatus } from '../production/useProductionStatus'
 import { logRendererError } from '../../desktop/rendererLog'
 import { TaskRow } from './TaskCenterRow'
 import type { TaskCenterFailureLead } from './taskCenterProjection'
-import { openModelAccess, openNodeModelPickerWhenReady } from '../observability/failureActionPorts'
+import { focusNodeReferencesWhenReady, openModelAccess, openNodeModelPickerWhenReady } from '../observability/failureActionPorts'
 import { viewNodeInCanvas } from '../generation/list/generationListSource'
 import { setTaskCenterOverlayRect } from './taskCenterOverlayStore'
 
@@ -321,7 +321,8 @@ export function TaskCenterPanel({ projectId, opened, onClose, productionRuns, ex
     }
     if (row.kind !== 'generation') return
     reveal(row)
-    void openNodeModelPickerWhenReady(row.nodeId, { focus: viewNodeInCanvas })
+    const open = lead === 'edit-references' ? focusNodeReferencesWhenReady : openNodeModelPickerWhenReady
+    void open(row.nodeId, { focus: viewNodeInCanvas })
   }
 
   const runAction = async (row: TaskCenterProjection): Promise<void> => {

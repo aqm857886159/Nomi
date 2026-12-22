@@ -1,6 +1,6 @@
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { pickFailureButtons } from '../../../../../electron/shared/generationFailureCopy'
-import { FAILURE_ACTION_ICON, openModelAccess, openModelPickerIn } from '../../../observability/failureActionPorts'
+import { FAILURE_ACTION_ICON, focusReferencesIn, openModelAccess, openModelPickerIn } from '../../../observability/failureActionPorts'
 import { narrateErrorActionLabel, type GenerationErrorAction } from '../../../observability/narrate'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { productionMetaOf } from '../../../generationCanvas/model/productionMeta'
@@ -162,6 +162,7 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
     ...(onRetry ? { retry: onRetry } : {}),
     'switch-model': () => { openModelPickerIn(rootRef.current?.closest('[data-storyboard-row], [data-storyboard-anchor-row]')) },
     'open-model-access': openModelAccess,
+    'edit-references': () => { focusReferencesIn(rootRef.current?.closest('[data-storyboard-row], [data-storyboard-anchor-row]')) },
   }
   const buttons = pickFailureButtons(decision, (action) => Boolean(handlers[action]), null)
   const canRelease = Boolean(node && (decision.primary === 'release-regenerate' || decision.secondary === 'release-regenerate'))

@@ -53,7 +53,7 @@ export type NomiErrorCode = NomiWireCode
 
 export type NomiProblemClass = 'ours' | 'vendor' | 'account' | 'network' | 'content' | 'user' | 'unknown'
 
-export type GenerationErrorAction = 'retry' | 'switch-model' | 'switch-same-capability' | 'open-model-access' | 'fix-model-kind' | 'reconcile' | 'view-task' | 'open-recoverable' | 'release-regenerate'
+export type GenerationErrorAction = 'retry' | 'switch-model' | 'switch-same-capability' | 'open-model-access' | 'fix-model-kind' | 'reconcile' | 'view-task' | 'open-recoverable' | 'release-regenerate' | 'open-script' | 'edit-references'
 
 export type GenerationReason = keyof typeof GENERATION
 type GenerationIdentity<K extends GenerationReason = GenerationReason> = {
@@ -188,6 +188,13 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     }
   }
   switch (outboundCode) {
+    // 守卫自己带着的那一个值（服务商名 / 上限 / 发不出的素材 / 脚本原话首行）只进插值，不从句子里抠。
+    case 'api-key-missing':
+    case 'model-not-published':
+    case 'reference-limit-exceeded':
+    case 'reference-unsendable':
+    case 'custom-script-failed':
+      return local(outboundCode, facts.refusalParams)
     case 'model-config':
     case 'reference-not-in-use':
     case 'aspect-ratio-unsupported':

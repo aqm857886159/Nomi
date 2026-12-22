@@ -37,6 +37,12 @@ export const NOMI_ERROR_ONLY_BEFORE_SUBMIT: Readonly<Record<NomiErrorCode, boole
   'output-unreadable': false,
   'submission-unknown': true,
   'output-retrieval-failed': false,
+  // 发送前守卫：请求还没发出去，每一道守卫自己说得出为什么（2026-12-23）。
+  'api-key-missing': true,
+  'model-not-published': true,
+  'reference-limit-exceeded': true,
+  'reference-unsendable': true,
+  'custom-script-failed': true,
   'local-processing': false,
   'retrieval-query': false,
   'retrieval-parse': false,

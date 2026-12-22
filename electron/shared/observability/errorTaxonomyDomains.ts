@@ -9,6 +9,8 @@ export type GenerationErrorActions = Readonly<{ primary: GenerationErrorAction; 
 const RETRY_FIRST: GenerationErrorActions = { primary: 'retry', secondary: 'switch-model' }
 const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondary: 'retry' }
 const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry' }
+// 发出之前就拦下的原因：不改任何东西再按一次还是同一个错，所以不给「重试」。
+const ACCESS_ONLY: GenerationErrorActions = { primary: 'open-model-access', secondary: null }
 
 
 /**
@@ -76,6 +78,11 @@ export const GENERATION = {
   'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null }, false),
   'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null }, false),
   'local-refusal': generation('user', 'localRefusal', { primary: 'view-task', secondary: null }, false),
+  'api-key-missing': generation('account', 'apiKeyMissing', ACCESS_ONLY, false),
+  'model-not-published': generation('user', 'modelNotPublished', ACCESS_ONLY, false),
+  'reference-limit-exceeded': generation('user', 'referenceLimitExceeded', { primary: 'edit-references', secondary: null }, false),
+  'reference-unsendable': generation('user', 'referenceUnsendable', { primary: 'switch-model', secondary: 'edit-references' }, false),
+  'custom-script-failed': generation('user', 'customScriptFailed', { primary: 'open-script', secondary: null }, false),
   unknown: generation('unknown', 'unknown', RETRY_FIRST, false),
 } as const
 
@@ -280,6 +287,11 @@ const DOMAIN_PROBLEM_CLASSES = {
     'submission-unknown': GENERATION['submission-unknown'].class,
     'output-retrieval-failed': GENERATION['output-retrieval-failed'].class,
     'local-processing': GENERATION['local-processing'].class,
+    'api-key-missing': GENERATION['api-key-missing'].class,
+    'model-not-published': GENERATION['model-not-published'].class,
+    'reference-limit-exceeded': GENERATION['reference-limit-exceeded'].class,
+    'reference-unsendable': GENERATION['reference-unsendable'].class,
+    'custom-script-failed': GENERATION['custom-script-failed'].class,
     'retrieval-query': 'unknown',
     'retrieval-parse': 'vendor',
     'retrieval-download': 'network',

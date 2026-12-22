@@ -86,7 +86,7 @@ export type GenerationTaskCenterProjection = TaskCenterProjectionBase & {
 }
 
 /** 任务中心接得上的失败领头动作：换个模型（定位到节点并打开模型下拉）、去模型接入（原地开设置）。 */
-export type TaskCenterFailureLead = 'switch-model' | 'open-model-access'
+export type TaskCenterFailureLead = 'switch-model' | 'open-model-access' | 'edit-references'
 
 export type ProductionRunTaskCenterProjection = TaskCenterProjectionBase & {
   kind: 'production_run'

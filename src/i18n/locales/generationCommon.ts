@@ -361,6 +361,8 @@ export const zhGenerationCommon = {
       switchSameCapability: { main: '换成 {{model}}', alt: '换成 {{model}}' },
       modelAccess: { main: '检查模型', alt: '检查模型' },
       fixModelKind: { main: '改成{{kind}}并重试', alt: '改成{{kind}}' },
+      openScript: { main: '打开脚本', alt: '打开脚本' },
+      editReferences: { main: '去改参考', alt: '去改参考' },
     },
     releaseConfirm: {
       failed: '没能记录你的核对结果，这一镜还没有放行。再点一次。',
@@ -505,6 +507,11 @@ export const zhGenerationCommon = {
         reason: '上一次没等到结果，可能已经扣费',
         hint: '',
       },
+      apiKeyMissing: { reason: '没填 {{subject}} 的密钥', hint: '到模型接入填上密钥，再生成。' },
+      modelNotPublished: { reason: '这个模型还没发布', hint: '到模型接入把 {{subject}} 发布，再生成。' },
+      referenceLimitExceeded: { reason: '参考超过了上限', hint: '这个模型最多收 {{max}} 张参考，现在连了 {{count}} 张。', hint_video: '这个模型最多收 {{max}} 段参考视频，现在连了 {{count}} 段。', hint_audio: '这个模型最多收 {{max}} 段参考音频，现在连了 {{count}} 段。' },
+      referenceUnsendable: { reason: '这个接入方式发不出连上的参考', hint: '发不出：{{subject}}。断开它们，或换个支持的模型。' },
+      customScriptFailed: { reason: '自定义调用脚本报错', hint: '{{subject}}' },
       submissionNotSent: {
         reason: '这次请求没有发出去，停在了这台电脑上',
         hint: '服务商没收到。常见原因：出网被拦、密钥缺失或请求头有非法字符、参考素材读不到。',
@@ -2475,6 +2482,8 @@ export const enGenerationCommon = {
       switchSameCapability: { main: 'Use {{model}}', alt: 'Use {{model}}' },
       modelAccess: { main: 'Check models', alt: 'Check models' },
       fixModelKind: { main: 'Set to {{kind}} and retry', alt: 'Set to {{kind}}' },
+      openScript: { main: 'Open script', alt: 'Open script' },
+      editReferences: { main: 'Edit references', alt: 'Edit references' },
     },
     releaseConfirm: {
       failed: 'Your check could not be recorded, so this shot was not released. Try again.',
@@ -2617,6 +2626,11 @@ export const enGenerationCommon = {
         reason: 'The last request got no result and may have been charged.',
         hint: '',
       },
+      apiKeyMissing: { reason: 'No API key for {{subject}}', hint: 'Add the key in model access, then generate.' },
+      modelNotPublished: { reason: 'This model is not published', hint: 'Publish {{subject}} in model access, then generate.' },
+      referenceLimitExceeded: { reason: 'Too many references', hint: 'This model accepts up to {{max}} reference images; {{count}} are linked.', hint_video: 'This model accepts up to {{max}} reference videos; {{count}} are linked.', hint_audio: 'This model accepts up to {{max}} reference audio clips; {{count}} are linked.' },
+      referenceUnsendable: { reason: 'This connection cannot send the linked references', hint: 'Cannot send: {{subject}}. Disconnect them, or switch to a model that supports them.' },
+      customScriptFailed: { reason: 'Custom call script failed', hint: '{{subject}}' },
       submissionNotSent: {
         reason: 'This request never left this computer',
         hint: 'The provider never received it. Common causes: blocked outbound traffic, a missing or malformed API key or header, or an unreadable reference file.',

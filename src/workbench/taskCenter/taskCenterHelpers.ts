@@ -178,12 +178,12 @@ export function isSupersededSessionFailure(
   return node?.status === 'success' || node?.status === 'running' || node?.status === 'recoverable'
 }
 
-const TASK_CENTER_RUNNABLE: ReadonlySet<GenerationErrorAction> = new Set<GenerationErrorAction>(['retry', 'switch-model', 'open-model-access'])
+const TASK_CENTER_RUNNABLE: ReadonlySet<GenerationErrorAction> = new Set<GenerationErrorAction>(['retry', 'switch-model', 'open-model-access', 'edit-references'])
 
 /** 这条失败在任务中心由谁领头：表给的主次按任务中心接得上的动作退让（与节点卡同一处规则）；是重试就不另领头。 */
 export function failureLeadOf(decision: Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null }>): TaskCenterFailureLead | undefined {
   const { primary } = pickFailureButtons(decision, (action) => TASK_CENTER_RUNNABLE.has(action), null)
-  return primary === 'switch-model' || primary === 'open-model-access' ? primary : undefined
+  return primary === 'switch-model' || primary === 'open-model-access' || primary === 'edit-references' ? primary : undefined
 }
 
 export function retryActionFor(
