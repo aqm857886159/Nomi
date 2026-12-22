@@ -1,0 +1,46 @@
+[
+ {
+  "tag": "away-compact",
+  "what": "进行中按空格",
+  "value": {
+   "focus": "body",
+   "receipt": 0,
+   "exporting": "false",
+   "ipcOpen": 0,
+   "drafts": 0
+  }
+ },
+ {
+  "tag": "away-compact",
+  "what": "回执弹出",
+  "value": {
+   "focus": "body",
+   "receipt": 1,
+   "exporting": "false",
+   "ipcOpen": 0,
+   "drafts": 1
+  }
+ },
+ {
+  "tag": "away-compact",
+  "what": "回执在时按两下空格",
+  "value": {
+   "focus": "body",
+   "receipt": 1,
+   "exporting": "false",
+   "ipcOpen": 0,
+   "drafts": 1
+  }
+ },
+ {
+  "tag": "away-compact",
+  "what": "Esc 后",
+  "value": {
+   "focus": "body",
+   "receipt": 0,
+   "exporting": "false",
+   "ipcOpen": 0,
+   "drafts": 1
+  }
+ }
+]

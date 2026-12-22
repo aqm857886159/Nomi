@@ -1,0 +1,94 @@
+[
+ {
+  "tag": "zh-light-labeled",
+  "what": "导出主按钮",
+  "value": {
+   "role": "button",
+   "name": "导出 MP4",
+   "popup": null
+  }
+ },
+ {
+  "tag": "zh-light-labeled",
+  "what": "小箭头",
+  "value": {
+   "role": "button",
+   "name": "其他导出方式",
+   "popup": "menu"
+  }
+ },
+ {
+  "tag": "zh-light-labeled",
+  "what": "菜单项",
+  "value": [
+   {
+    "role": "menuitem",
+    "name": "导出 MP4 · 1080p",
+    "id": "mp4"
+   },
+   {
+    "role": "menuitem",
+    "name": "去剪映接着改在剪映里改的，不会回到 Nomi",
+    "id": "jianying"
+   }
+  ]
+ },
+ {
+  "tag": "zh-light-labeled",
+  "what": "送出后",
+  "value": {
+   "state": "done",
+   "drafts": 1,
+   "differences": 8,
+   "focus": "body"
+  }
+ },
+ {
+  "tag": "zh-light-labeled",
+  "what": "回执按钮",
+  "value": [
+   "知道了",
+   "打开剪映"
+  ]
+ },
+ {
+  "tag": "zh-light-labeled",
+  "what": "点打开剪映",
+  "value": {
+   "ipc": 1,
+   "receiptStays": 1,
+   "drafts": 1
+  }
+ },
+ {
+  "tag": "zh-light-labeled",
+  "what": "点知道了",
+  "value": {
+   "receipt": 0,
+   "focus": "body"
+  }
+ },
+ {
+  "tag": "zh-light-labeled",
+  "what": "进行中",
+  "value": {
+   "role": "button",
+   "name": "正在送到剪映 · 取消",
+   "popup": null,
+   "busy": null,
+   "arrow": 1,
+   "arrowDisabled": 1
+  }
+ },
+ {
+  "tag": "zh-light-labeled",
+  "what": "点取消后",
+  "value": {
+   "role": "button",
+   "name": "导出 MP4",
+   "popup": null,
+   "newDrafts": 0,
+   "receipt": 0
+  }
+ }
+]
