@@ -254,6 +254,21 @@ describe("复核：抖动不报，真改了照报", () => {
     expect(run(fetched, tableFor(OLD_PAGE)).items).toEqual([]);
   });
 
+  it("复核和首轮同一个取法：不同主机一起抓，不逐个串着等", async () => {
+    const other = "https://other.example.test/doc.md";
+    const table = tableFor(OLD_PAGE);
+    table.entries[other] = table.entries[URL_A];
+    const events: string[] = [];
+    await confirmChanged({
+      sources: [...sources, { url: other, models: ["x"], declaredCheckedAt: "" }],
+      table,
+      fetched: new Map<string, FetchedDoc>([[URL_A, ok(NEW_PAGE)], [other, ok(NEW_PAGE)]]),
+      fetchDoc: async (url) => { events.push("start"); await new Promise((r) => setTimeout(r, 5)); events.push("end"); return url ? OLD_PAGE : OLD_PAGE; },
+      gapMs: 0,
+    });
+    expect(events.slice(0, 2)).toEqual(["start", "start"]);
+  });
+
   it("再抓还是新内容（真改了）→ 保持「变了」；复核抓不到也保持第一次的结果", async () => {
     for (const fetchDoc of [async () => NEW_PAGE, async () => { throw new Error("HTTP 503"); }]) {
       const fetched = new Map<string, FetchedDoc>([[URL_A, ok(NEW_PAGE)]]);

@@ -488,25 +488,29 @@ export async function confirmChanged(input: {
   gapMs?: number;
   extraTries?: number;
 }): Promise<number> {
+  const gapMs = input.gapMs ?? HOST_GAP_MS;
+  const matches = (url: string, text: string) => fingerprintOf(normalizeDocText(text)) === input.table.entries[url].fingerprint;
+  let suspects = input.sources
+    .filter((source) => {
+      const entry = input.table.entries[source.url];
+      const got = input.fetched.get(source.url);
+      if (!entry || !got || !got.ok || bodyProblem(got.text) || entry.fingerprint === "http-404" || entry.fingerprint === "unreadable") return false;
+      return !matches(source.url, got.text);
+    })
+    .map((source) => source.url);
   let settled = 0;
-  for (const source of input.sources) {
-    const entry = input.table.entries[source.url];
-    const got = input.fetched.get(source.url);
-    if (!entry || !got || !got.ok || bodyProblem(got.text) || entry.fingerprint === "http-404" || entry.fingerprint === "unreadable") continue;
-    if (fingerprintOf(normalizeDocText(got.text)) === entry.fingerprint) continue;
-    for (let i = 0; i < (input.extraTries ?? 2); i += 1) {
-      if ((input.gapMs ?? HOST_GAP_MS) > 0) await new Promise((r) => setTimeout(r, input.gapMs ?? HOST_GAP_MS));
-      try {
-        const text = await input.fetchDoc(source.url);
-        if (!bodyProblem(text) && fingerprintOf(normalizeDocText(text)) === entry.fingerprint) {
-          input.fetched.set(source.url, { ok: true, text });
-          settled += 1;
-          break;
-        }
-      } catch {
-        /* 复核抓不到就保留第一次的结果 */
-      }
-    }
+  // 和首轮同一个取法（分主机并发）：几百个地址里常有上百个要复核，逐个串着抓要好几分钟。
+  for (let round = 0; round < (input.extraTries ?? 2) && suspects.length > 0; round += 1) {
+    if (gapMs > 0) await new Promise((r) => setTimeout(r, gapMs));
+    const again = await fetchAll(suspects, input.fetchDoc, gapMs);
+    suspects = suspects.filter((url) => {
+      const got = again.get(url);
+      // 复核抓不到就保留第一次的结果。
+      if (!got?.ok || bodyProblem(got.text) || !matches(url, got.text)) return true;
+      input.fetched.set(url, got);
+      settled += 1;
+      return false;
+    });
   }
   return settled;
 }

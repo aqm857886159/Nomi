@@ -8,6 +8,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { writeFileAtomicSync } from '../atomicFile.mjs'
 
 const STATE_FILE = 'state.json'
 const REPORTS_DIR = 'reports'
@@ -66,6 +67,30 @@ export function writeRawFile(cacheDir, key, buffer) {
   const file = rawFilePath(cacheDir, key)
   fs.mkdirSync(path.dirname(file), { recursive: true })
   fs.writeFileSync(file, buffer)
+}
+
+// 轨迹只缓存归一后的分诊事实（不含对话），单独一个目录：不叫 trajectories/，免得被当成原始记录读。
+const trajectoryFactsKey = (key) => `trajectory-facts/${key.slice('trajectories/'.length)}`
+
+export function readTrajectoryFacts(cacheDir, key) {
+  try {
+    const facts = JSON.parse(fs.readFileSync(rawFilePath(cacheDir, trajectoryFactsKey(key)), 'utf8'))
+    return Array.isArray(facts) ? facts : null
+  } catch {
+    return null
+  }
+}
+
+export function writeTrajectoryFacts(cacheDir, key, facts) {
+  writeFileAtomicSync(rawFilePath(cacheDir, trajectoryFactsKey(key)), JSON.stringify(facts))
+}
+
+/** 桶里已经按保留期删掉的轨迹，本机的事实一起删：缓存不许比线上留得久。 */
+export function pruneTrajectoryFacts(cacheDir, liveKeys) {
+  const live = new Set(liveKeys.map(trajectoryFactsKey))
+  for (const key of walkJsonFiles(path.join(cacheDir, 'trajectory-facts'), cacheDir, [])) {
+    if (!live.has(key)) fs.rmSync(rawFilePath(cacheDir, key), { force: true })
+  }
 }
 
 /** 递归列出某个前缀目录下的全部 .json 文件的 R2 key（不是本地路径）。

@@ -138,6 +138,7 @@ export function retryTransientSync(fn, {
 /**
  * 带重试的 fetch：只认 GET / HEAD。网络层抛错和 5xx 重试；2xx / 3xx / 4xx 原样返回给调用方自己判。
  * 5xx 用完次数后抛错（message 含状态码与重试次数）。
+ * timeoutMs：每次尝试一个新的超时信号（放进 init 里会被重试复用，第二次一出手就是已中止的）。
  */
 export async function fetchWithRetry(url, init = {}, { fetchImpl = globalThis.fetch, ...retryOptions } = {}) {
   const method = String(init.method ?? 'GET').toUpperCase()
@@ -145,7 +146,7 @@ export async function fetchWithRetry(url, init = {}, { fetchImpl = globalThis.fe
     throw new Error(`fetchWithRetry 只给只读请求（GET / HEAD），收到 ${method}：重试可能把写操作做两次`)
   }
   return retryTransient(async () => {
-    const response = await fetchImpl(url, init)
+    const response = await fetchImpl(url, retryOptions.timeoutMs ? { ...init, signal: AbortSignal.timeout(retryOptions.timeoutMs) } : init)
     if (response.status >= 500) {
       const error = new Error(`HTTP ${response.status}: ${url}`)
       error.httpStatus = response.status

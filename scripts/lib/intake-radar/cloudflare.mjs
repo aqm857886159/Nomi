@@ -5,7 +5,19 @@
 // 两者都拿不到就抛——错误文案只说下一步，不带任何值。
 
 import { execFileSync } from 'node:child_process'
+import fs from 'node:fs'
+import { resolveCacheDir } from './store.mjs'
 import { fetchWithRetry } from '../transientRetry.mjs'
+
+// npx 在仓库根里起要先扫整棵依赖树（实测 46–71 秒，空目录里 13 秒），所以一律在仓库外的缓存目录里起。
+const WRANGLER_TIMEOUT_MS = 60_000
+const REQUEST_TIMEOUT_MS = 30_000
+
+function runWrangler(cmd, args) {
+  const cwd = resolveCacheDir()
+  fs.mkdirSync(cwd, { recursive: true })
+  return execFileSync(cmd, args, { cwd, encoding: 'utf8', windowsHide: true, timeout: WRANGLER_TIMEOUT_MS, shell: true })
+}
 
 /** 三种货物的桶前缀。与 infra/feedback-worker/src/worker.mjs 的路由名一一对应
  *  （`/v1/feedback` → `feedback/`，以此类推）——那份文件是唯一真相源，这里只是抄它已经
@@ -28,12 +40,7 @@ export function parseWranglerAuthToken(text) {
  * 绝不打印、不落盘；错误不带命令输出，避免底层 stderr 意外回显 token。
  */
 export function authTokenFromWrangler({ execImpl } = {}) {
-  const run = execImpl ?? ((cmd, args) => execFileSync(cmd, args, {
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 20_000,
-    shell: true,
-  }))
+  const run = execImpl ?? runWrangler
   let output
   try {
     output = run('npx', ['wrangler', 'auth', 'token', '--json'])
@@ -47,7 +54,7 @@ export function authTokenFromWrangler({ execImpl } = {}) {
       delete err.output
     }
     if (timedOut) {
-      throw new Error('跑不动 `npx wrangler auth token --json`：超时（20 秒）——若登录已过期或未登录，跑 `npx wrangler login` 后重试。', { cause: err })
+      throw new Error('跑不动 `npx wrangler auth token --json`：超时（60 秒）——若登录已过期或未登录，跑 `npx wrangler login` 后重试。', { cause: err })
     }
     throw new Error('wrangler 登录已过期（或没登录）——跑 `npx wrangler login` 后重试。', { cause: err })
   }
@@ -70,7 +77,7 @@ export function parseAccountIdFromWhoami(output) {
  * 2026-09-29 第一次真实运行就是这么炸的（实测复现）。`cmd`/`args` 都是硬编码字面量，
  * 没有任何调用方可控的输入拼进命令行，走 shell 没有注入面。 */
 export function whoamiAccountId({ execImpl } = {}) {
-  const run = execImpl ?? ((cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', windowsHide: true, timeout: 20_000, shell: true }))
+  const run = execImpl ?? runWrangler
   let output
   try {
     output = run('npx', ['wrangler', 'whoami'])
@@ -84,7 +91,7 @@ export function whoamiAccountId({ execImpl } = {}) {
       delete err.output
     }
     if (timedOut) {
-      throw new Error('跑不动 `npx wrangler whoami`：超时（20 秒）——若登录已过期或未登录，跑 `npx wrangler login` 后重试；也可设 NOMI_CF_ACCOUNT_ID。', { cause: err })
+      throw new Error('跑不动 `npx wrangler whoami`：超时（60 秒）——若登录已过期或未登录，跑 `npx wrangler login` 后重试；也可设 NOMI_CF_ACCOUNT_ID。', { cause: err })
     }
     throw new Error('跑不动 `npx wrangler whoami`：命令启动失败——若登录已过期或未登录，跑 `npx wrangler login` 后重试；也可设 NOMI_CF_ACCOUNT_ID。', { cause: err })
   }
@@ -119,7 +126,7 @@ export async function listAllKeys({ accountId, token, prefix, fetchImpl }) {
   for (let page = 0; page < 200; page += 1) {
     const q = new URLSearchParams({ prefix, per_page: '1000' })
     if (cursor) q.set('cursor', cursor)
-    const res = await fetchWithRetry(objectsApi(accountId, `/objects?${q}`), { headers: { Authorization: `Bearer ${token}` } }, { fetchImpl })
+    const res = await fetchWithRetry(objectsApi(accountId, `/objects?${q}`), { headers: { Authorization: `Bearer ${token}` } }, { fetchImpl, timeoutMs: REQUEST_TIMEOUT_MS })
     const body = await res.json().catch(() => ({}))
     if (!res.ok || body.success === false) {
       throw new Error(`列 ${prefix} 失败：HTTP ${res.status} ${JSON.stringify(body.errors || []).slice(0, 300)}`)
@@ -135,7 +142,7 @@ export async function listAllKeys({ accountId, token, prefix, fetchImpl }) {
  *  的写法把 encodeURIComponent 编过的 `%2F` 换回来，不然 URL 会把整个 key 当成一段文件名。 */
 export async function getObjectBuffer({ accountId, token, key, fetchImpl }) {
   const encoded = encodeURIComponent(key).replace(/%2F/g, '/')
-  const res = await fetchWithRetry(objectsApi(accountId, `/objects/${encoded}`), { headers: { Authorization: `Bearer ${token}` } }, { fetchImpl })
+  const res = await fetchWithRetry(objectsApi(accountId, `/objects/${encoded}`), { headers: { Authorization: `Bearer ${token}` } }, { fetchImpl, timeoutMs: REQUEST_TIMEOUT_MS })
   if (!res.ok) throw new Error(`取 ${key} 失败：HTTP ${res.status}`)
   return Buffer.from(await res.arrayBuffer())
 }
