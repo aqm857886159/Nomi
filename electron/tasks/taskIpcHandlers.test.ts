@@ -10,7 +10,7 @@ type Handler = (event: { sender: Sender }, payload?: unknown) => unknown;
 type QuitEvent = { preventDefault: () => void };
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, Handler>(), quitHandler: undefined as undefined | ((event: QuitEvent) => void),
-  guard: vi.fn(), quit: vi.fn(), cancel: vi.fn(), cancelOwner: vi.fn(), cancelAll: vi.fn(), grant: vi.fn(),
+  guard: vi.fn(), quit: vi.fn(), cancel: vi.fn(), cancelOwner: vi.fn(), cancelAll: vi.fn(),
   runCandidate: vi.fn(), cancelCandidate: vi.fn(), failCandidateEnvelope: vi.fn(),
 }));
 vi.mock("electron", () => ({
@@ -18,7 +18,6 @@ vi.mock("electron", () => ({
   app: { on: (name: string, fn: (event: QuitEvent) => void) => { if (name === "will-quit") mocks.quitHandler = fn; }, quit: mocks.quit },
 }));
 vi.mock("../ipcSenderGuard", () => ({ assertTrustedSender: mocks.guard }));
-vi.mock("../spendGrant", () => ({ mintSpendGrant: mocks.grant }));
 vi.mock("../submissionLedger", () => ({ runTaskWithIdempotency: (_payload: unknown, run: () => unknown) => run() }));
 vi.mock("../catalog/antigravityImageOperation", () => ({ antigravityImageJobs: {
   cancel: mocks.cancel, cancelOwner: mocks.cancelOwner, cancelAll: mocks.cancelAll,
@@ -47,6 +46,11 @@ const call = (action: string, owner: Sender, payload?: unknown) => mocks.handler
 const noCanvasCore = async () => ({ releaseCanvasShotSender: vi.fn() }) as never;
 describe("task IPC local operation lifecycle", () => {
   beforeEach(() => { vi.resetAllMocks(); mocks.handlers.clear(); resetQuitTeardownForTests(); mocks.cancelAll.mockResolvedValue(undefined); });
+  it("registers tasks without exposing spend authority", () => {
+    registerTaskIpcHandlers(async () => ({}) as Runtime, noCanvasCore);
+    expect(mocks.handlers.has("nomi:tasks:run")).toBe(true);
+    expect(mocks.handlers.has("nomi:tasks:grant-spend")).toBe(false);
+  });
   it("binds submissions and result queries to the actual sender, not a payload owner", async () => {
     const jobs = new LocalTaskJobs<string>();
     const runtime = {
@@ -129,7 +133,9 @@ describe("task IPC local operation lifecycle", () => {
     };
     await expect(call("comfy-candidate-test", owner, payload)).resolves.toMatchObject({ ok: true });
     expect(call("comfy-candidate-cancel", owner, payload.candidate)).toEqual({ ok: true });
-    expect(mocks.runCandidate).toHaveBeenCalledWith(payload, expect.objectContaining(runtime));
+    expect(mocks.runCandidate).toHaveBeenCalledWith(payload, { runTask: expect.any(Function), fetchTaskResult: runtime.fetchTaskResult });
+    await mocks.runCandidate.mock.calls[0][1].runTask(payload, new AbortController().signal);
+    expect(runtime.runTask).toHaveBeenCalledWith(payload);
     expect(mocks.cancelCandidate).toHaveBeenCalledWith(payload.candidate);
   });
   it("returns structured failure and exact cleanup when runtime loading throws before the executor guard", async () => {

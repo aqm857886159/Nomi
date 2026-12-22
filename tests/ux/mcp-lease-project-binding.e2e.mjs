@@ -11,7 +11,7 @@
 //
 // 两个面分别验（根因合同 docs/fixes/2026-09-06-mcp-lease-project-binding.root-cause.json）：
 //   · 可寻址面（nomi_media_query / nomi_export_job）——按 lease 的 projectId 直接寻址，GUI 开着谁都无关。
-//   · 实时面（nomi_timeline_read / nomi_timeline_edit）——真相在打开的那个项目的 store 里，
+//   · 实时面（nomi_read(target=timeline) / nomi_timeline_edit）——真相在打开的那个项目的 store 里，
 //     所以拒，但错误必须点名两个项目 + 给下一步。
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -130,8 +130,8 @@ try {
 
   // ── 5 · 实时面：拒，但错误得可行动 ──────────────────────────────────────────────────
   for (const [label, args] of [
-    ['nomi_timeline_read', { leaseHandle }],
-    ['nomi_timeline_read', { leaseHandle, frame: 0 }],
+    ['nomi_read', { target: 'timeline', leaseHandle }],
+    ['nomi_read', { target: 'timeline', leaseHandle, frame: 0 }],
     ['nomi_timeline_edit', { leaseHandle, operation: 'preview', plan: editPlan('unknown-revision') }],
   ]) {
     const result = await mcp.callTool(label, args)
@@ -147,7 +147,7 @@ try {
   await win.waitForFunction((id) => window.location.hash.includes(`projectId=${id}`), leaseProjectId, { timeout: 15_000 })
   await win.waitForTimeout(1_500)
 
-  const read = await mcp.callTool('nomi_timeline_read', { leaseHandle })
+  const read = await mcp.callTool('nomi_read', { target: 'timeline', leaseHandle })
   check(!read.isError, '按错误里的下一步打开 P 之后，同一条 lease 读得到时间轴')
   const baseRevision = json(read).data.revision || json(read).data.timelineRevision
   check(typeof baseRevision === 'string' && baseRevision.length > 0, `拿到时间轴 revision（${baseRevision}）`)
@@ -162,10 +162,10 @@ try {
   check(!applied.isError, `apply 落地（真人确认走 elicitation 自动同意）：${appliedText.slice(0, 120)}`)
   check(mcp.elicitationCount() >= 1, 'apply 之前确实向客户端要过一次真人确认')
 
-  const range = await mcp.callTool('nomi_timeline_read', { leaseHandle, startFrame: 0, endFrame: 1 })
+  const range = await mcp.callTool('nomi_read', { target: 'timeline', leaseHandle, startFrame: 0, endFrame: 1 })
   check(!range.isError && range.structuredContent?.textClips?.[0]?.text === '外部宿主写的字幕',
-    'legacy range read sees the applied caption')
-  const frame = await mcp.callTool('nomi_timeline_read', { leaseHandle, frame: 0 })
+    'timeline range read sees the applied caption')
+  const frame = await mcp.callTool('nomi_read', { target: 'timeline', leaseHandle, frame: 0 })
   const image = frame.content?.find(block => block.type === 'image')
   const metadata = frame.structuredContent
   check(!frame.isError && image?.mimeType === 'image/jpeg' && metadata?.operation === 'preview_timeline'

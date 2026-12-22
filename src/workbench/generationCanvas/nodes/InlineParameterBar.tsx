@@ -6,22 +6,12 @@ import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
-import {
-  ICON_TIERS,
-  NOMI_OVERLAY_Z_INDEX,
-  NomiSelect,
-  type NomiSelectOption,
-} from '../../../design'
+import { ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSelect, type NomiSelectOption } from '../../../design'
 import type { ModelParameterControl } from '../../../config/modelCatalogMeta'
 import type { ModelOption } from '../../../config/models'
 import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import { isConfirmedEmptyCatalogStatus, type ModelCatalogStatus } from '../../../config/modelCatalogStatus'
-import {
-  type DynamicCatalogControl,
-  type DynamicModelControl,
-  controlDiffersFromDefault,
-  parameterPlacement,
-} from './controls/parameterControlModel'
+import { type DynamicCatalogControl, type DynamicModelControl, controlDiffersFromDefault, parameterPlacement } from './controls/parameterControlModel'
 import { resolveArchetypeForOption } from './nodeModelArchetype'
 import { fallbackSummaryParts, summaryFitCandidates } from './composerHeadlineSummary'
 import { nomiSelectTriggerText } from '../../../design/NomiSelect'
@@ -33,10 +23,7 @@ import { NodePromptToolCluster } from './NodePromptToolCluster'
 import { PANEL_W, useParameterPanelPlacement } from './parameterPanelPlacement'
 import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
-import {
-  ComposerFooterConnectButton,
-  EmptyModelCatalogControl,
-} from './InlineParameterBarParts'
+import { ComposerFooterConnectButton, EmptyModelCatalogControl } from './InlineParameterBarParts'
 
 function withCatalogStatusNote(
   content: JSX.Element,
@@ -218,45 +205,17 @@ export type ComposerFooterSlots = {
 // 「生成方式」（文生/图生 tab）在画布上仍住 composer 顶部，不进面板（2026-07-17 用户拍板第 2 点）。
 
 export default function InlineParameterBar({
-  modelOptions,
-  hideModel = false,
-  modelCatalogStatus,
-  renderedControls,
-  selectedModelOption,
-  meta,
-  onModelChange,
-  onCatalogControlChange,
-  onParameterControlChange,
-  variantMenu,
-  summaryOverride,
-  wrap = false,
-  summaryParts,
-  summaryIcon,
-  summaryStatic = false,
-  summaryBoardAnchor,
-  controlNotices,
-  modeMenu,
-  modeChoices,
-  activeModeId = '',
-  modeLabel,
-  onModeSelect,
-  leadingModelOption,
-  forceLeadingModelSelected = false,
-  savedModel,
-  modelChipBoardAnchor,
-  modelGroupLabels,
-  panelFooter,
-  footer,
+  modelOptions, hideModel = false, modelCatalogStatus, renderedControls, selectedModelOption, meta,
+  onModelChange, onCatalogControlChange, onParameterControlChange, variantMenu,
+  summaryOverride, wrap = false, summaryParts, summaryIcon, summaryStatic = false, summaryBoardAnchor,
+  controlNotices, modeMenu, modeChoices, activeModeId = '', modeLabel, onModeSelect,
+  leadingModelOption, forceLeadingModelSelected = false, savedModel, modelChipBoardAnchor, modelGroupLabels,
+  panelFooter, footer,
 }: InlineParameterBarProps): JSX.Element {
   const { t } = useTranslation()
   // 去重选择 view-model（hook 必须在任何早返回前调用）。
   const modelSelect = useDedupedModelSelect(
-    modelOptions,
-    selectedModelOption?.value || '',
-    onModelChange,
-    selectedModelOption?.vendor,
-    modelGroupLabels,
-    variantMenu,
+    modelOptions, selectedModelOption?.value || '', onModelChange, selectedModelOption?.vendor, modelGroupLabels, variantMenu,
   )
 
   // 已存模型的名字只从目录行取（useSavedModelChip）：调用方只交身份，传不进自己的显示名。
@@ -440,13 +399,11 @@ export default function InlineParameterBar({
       const nextSend = tail.querySelector<HTMLElement>('[data-send-cost-group]') ?? tail.querySelector<HTMLElement>('[data-bar-segment="generate"]')
       const nextFixed = Array.from(tail.children).filter((el): el is HTMLElement => el instanceof HTMLElement
         && el !== summarySlot && !el.hasAttribute('data-yield-action'))
-      if (send !== nextSend) {
-        if (send) observer.unobserve(send)
-        if (nextSend) observer.observe(nextSend)
-        send = nextSend
-      }
-      for (const el of fixed) if (!nextFixed.includes(el)) observer.unobserve(el)
-      for (const el of nextFixed) if (!fixed.includes(el)) observer.observe(el)
+      const previous = [...fixed, send]
+      const next = [...nextFixed, nextSend]
+      for (const el of previous) if (el && !next.includes(el)) observer.unobserve(el)
+      for (const el of next) if (el && !previous.includes(el)) observer.observe(el)
+      send = nextSend
       fixed = nextFixed
     }
     observeTail()
@@ -560,7 +517,7 @@ export default function InlineParameterBar({
       role="group"
       aria-label={t('generationCommon.parameters.panel')}
       data-agent-parameter-panel="true"
-      data-board={summaryBoardAnchor === 'layers.composer-cell' ? 'layers.params-panel' : undefined}
+      data-board={summaryBoardAnchor === 'layers.composer-cell' ? 'layers.params-panel' : 'params.panel'}
       className="nokey fixed rounded-nomi-lg border border-nomi-line bg-nomi-paper"
       style={{
         zIndex: NOMI_OVERLAY_Z_INDEX.popover,

@@ -22,7 +22,9 @@ describe('initiator 在付费链上必填', () => {
   it('每一环省掉它都编译不过；分镜行动作要么带手势、要么显式写来源', () => {
     const neverCalled = () => {
       // @ts-expect-error initiator 必填
-      void confirmGenerationSpend([], { title: '', message: '' })
+      void confirmGenerationSpend([], { title: '', message: '', price: [] })
+      // @ts-expect-error 问价单（price）必填：弹卡的入口都得说清这批问哪几份价，不会再有「卡弹了、价没有」的入口
+      void confirmGenerationSpend([], { title: '', message: '', initiator: 'user' })
       // @ts-expect-error 第二个参数（含 initiator）必填
       void confirmAndRunNode('node')
       // @ts-expect-error initiator 必填

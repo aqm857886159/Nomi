@@ -13,7 +13,7 @@ export const SELF_WRITTEN_WINDOW_DAYS = 30
 export const SELF_WRITTEN_PRIOR_FIX = 1
 export const CONCEPT_WINDOW_DAYS = 14
 export const CONCEPT_PRIOR_FIX = 2
-/** 概念算「同一概念」的上限：窗口内 fix 碰过的不同源码文件数（与目录同一把尺子）。 */
+/** 仅限 concept-owners 登记的概念：窗口内 fix 碰过的不同源码文件数上限。 */
 export const CONCEPT_MAX_FILES = 6
 
 const WATCHED_SELF_WRITTEN = new Set(['under-review', 'to-replace'])

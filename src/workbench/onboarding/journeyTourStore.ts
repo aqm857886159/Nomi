@@ -13,18 +13,12 @@ import { create } from 'zustand'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { applyCanvasToolCall } from '../generationCanvas/agent/applyCanvasToolCall'
-import { storyboardPlanToCreateNodesArgs } from '../generationCanvas/agent/storyboardPlan'
 import { TOUR_BEATS, type TourBeat, type TourBeatId } from './journeyTour'
 import { playTypewriter } from './journeyTypewriter'
 import { markJourneyTourSeen } from './onboardingState'
 import { setJourneyTourActive } from './journeyTourActivity'
-import {
-  buildDemoStoryboardPlan,
-  getDemoStory,
-  getDemoProjectName,
-  DEMO_CANVAS_SPOTLIGHTS,
-  seedDemoNodeImages,
-} from './demoProject'
+import { getDemoStory, getDemoProjectName, DEMO_CANVAS_SPOTLIGHTS, seedDemoNodeImages } from './demoProject'
+import { attachDemoImages, landDemoStoryboard, registerDemoStoryboard } from './demoCanvasLanding'
 import { isProjectExecutionContextCurrent, withProjectAction } from '../project/projectCanvasReadSurface'
 
 type TourPhase = 'idle' | 'running' | 'finale'
@@ -42,8 +36,6 @@ type JourneyTourState = {
   skip: () => void
   finish: () => void
 }
-
-type CreateNodesResult = { clientIdToNodeId?: Record<string, string> }
 
 // 模块级运行态（不进 store，避免无谓订阅）：当前世代 token + waitNext 的 resolver。
 let runToken = 0
@@ -91,31 +83,28 @@ export const useJourneyTourStore = create<JourneyTourState>((set) => {
     if (aborted()) return
 
     // ── 创作区：AI 拆分镜（预置方案直接展示）──
-    const plan = buildDemoStoryboardPlan()
-    ws().setStoryboardPlan(plan)
+    const design = registerDemoStoryboard()
+    if (!design) {
+      // 没有可写的原稿：不落一张没绑分镜的示例画布（那正是列表把示例全扔进「未分组」的成因），直接收场。
+      logRendererWarn('journey-tour-storyboard-not-registered')
+      set({ phase: 'finale', beat: null, selectors: null })
+      return
+    }
     ws().setWorkspaceMode('creation')
     cinematic('split')
     await delay(2600)
     if (aborted()) return
 
-    // ── 落画布：走真实流水线 ──
-    const args = storyboardPlanToCreateNodesArgs(plan)
-    const result = (await applyCanvasToolCall('create_canvas_nodes', args)) as CreateNodesResult
-    ws().commitStoryboardPlan()
+    // ── 落画布：走真实流水线（与官网演示台同一个入口 demoCanvasLanding）──
+    const map = await landDemoStoryboard(design)
     ws().setWorkspaceMode('generation')
-    const map = result?.clientIdToNodeId ?? {}
     // 注入预置成图：示例画布即显成片(status=success),像一个做完的示例项目(诚实——这就是示例项目)。
     // 图先由主进程落成本项目的真实资产再拿 URL——节点结果会持久化,只有 nomi-local 这种稳定地址
     // 才经得起重新构建/升级/换机(此前写的是构建产物 URL,换环境即裂图,见 demoProject.ts 注释)。
     const demoImages = await seedDemoNodeImages(project?.binding.projectId ?? '')
     if (aborted()) return
+    attachDemoImages(map, demoImages)
     const canvas = useGenerationCanvasStore.getState()
-    for (const [clientId, nodeId] of Object.entries(map)) {
-      const url = demoImages[clientId]
-      if (url && nodeId) {
-        canvas.addNodeResult(nodeId, { id: `demo-${clientId}`, type: 'image', url, createdAt: Date.now() })
-      }
-    }
     // 引导的一步：把刚落下的整张示例画布铺进视野，后面的聚光才对得准。以前靠 Agent 批量建卡后的自动适应顺带完成
     // （applyCanvasToolCall），2026-09-25 起程序不再替用户挪画布、那次适应已删；这里是用户点了「看 Nomi 怎么出片」
     // 之后引导自己的一步，owner 就是引导（canvasViewportMovers.structure.test.ts 名单里登记）。
@@ -198,7 +187,7 @@ export const useJourneyTourStore = create<JourneyTourState>((set) => {
  * C1 寿命声明：新手引导是**这个窗口**这一次的一段流程（它自己按 localStorage 记「看过了」）。
  * 切项目把它清掉，正在走的引导会从中间断掉——那不是隔离，是打断。
  */
-export const journeyTourStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useJourneyTourStore',
   fields: { active: 'window', phase: 'window', beat: 'window', teachIndex: 'window', selectors: 'window' },
 })

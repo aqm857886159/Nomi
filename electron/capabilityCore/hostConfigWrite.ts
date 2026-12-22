@@ -176,7 +176,7 @@ function withHostConfigLock<T>(target: string, run: (fence: LockFence) => T): T 
 // ── 写 ───────────────────────────────────────────────────────────────
 
 /** suffix = 备份文件名后缀；overwrite=false = 已有就保留（迁移前那份原文只存第一次，排他创建）。 */
-export type AtomicWriteBackup = Readonly<{ suffix: string; overwrite: boolean }>
+type AtomicWriteBackup = Readonly<{ suffix: string; overwrite: boolean }>
 const DEFAULT_BACKUP: AtomicWriteBackup = { suffix: '.nomi-backup', overwrite: true }
 
 /** 从读到的原文（不存在 = null）算出新内容；返回 null = 不用写。抛 HostConfigWriteRefused = 拒绝（原文件不动）。 */

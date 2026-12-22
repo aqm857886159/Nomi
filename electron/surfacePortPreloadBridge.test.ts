@@ -252,7 +252,7 @@ describe('Surface preload bridge', () => {
 
     const input = {
       operation: 'undo_timeline_edit',
-      undoToken: 'timeline-undo:v1:receipt-a',
+      changeId: 'timeline:v1:receipt-a',
       expectedRevision: 'revision-a',
     }
     receivers.get('nomi:surface:timelineWrite:request')?.({
@@ -353,7 +353,7 @@ it.each([
   ['onCanvasWriteCapture', 'canvasWrite:capture', { operation: 'set_node_prompt', nodeId: 'node' }],
   ['onCanvasWriteExecute', 'canvasWrite:execute', { input: {} }],
   ['onTimelineRead', 'timelineRead', { input: { operation: 'read_timeline' } }],
-  ['onTimelineWrite', 'timelineWrite', { input: { operation: 'undo_timeline_edit', undoToken: 'undo', expectedRevision: 'rev' } }],
+  ['onTimelineWrite', 'timelineWrite', { input: { operation: 'undo_timeline_edit', changeId: 'undo', expectedRevision: 'rev' } }],
   ['onAssetRead', 'assetRead', { input: { operation: 'get_media', assetId: 'asset' } }],
   ['onExportRead', 'exportRead', { input: { operation: 'inspect_export_job', jobId: 'job' } }],
   ['onExportWrite', 'exportWrite', { input: { operation: 'cancel_export_job', jobId: 'job' } }],

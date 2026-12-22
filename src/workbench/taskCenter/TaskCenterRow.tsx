@@ -258,6 +258,8 @@ export function TaskRow({
                 <span className="truncate">
                   {[row.phaseText, row.elapsedMs !== undefined ? t('taskCenter.row.elapsed', { time: formatElapsed(row.elapsedMs) }) : ''].filter(Boolean).join(' · ')}
                 </span>
+              ) : row.kind === 'export_job' && row.outcome === 'success' ? (
+                <span className={cn('min-w-0 break-words', row.checkWarning && 'text-nomi-warning-ink')}>{row.phaseText}</span>
               ) : (
                 <span className="truncate">{row.phaseText}</span>
               )}

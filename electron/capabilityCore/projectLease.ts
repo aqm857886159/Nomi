@@ -22,7 +22,7 @@ type ProjectTransportClaims = {
 }
 
 export type FreshProjectIdentity = Readonly<ProjectIdentityClaims>
-export type FreshProjectIdentityVerifier = (projectId: string) => Promise<FreshProjectIdentity>
+type FreshProjectIdentityVerifier = (projectId: string) => Promise<FreshProjectIdentity>
 
 export type ProjectSelectionHandleV2 = ProjectIdentityClaims & ProjectTransportClaims & {
   version: typeof PROJECT_LEASE_VERSION

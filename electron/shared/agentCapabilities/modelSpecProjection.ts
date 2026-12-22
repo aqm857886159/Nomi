@@ -31,17 +31,6 @@ export type ModelAvailabilityFacts = {
 };
 
 /**
- * 两个模型面各自的**身份头**（2026-11-15，协调拍板方案 A：一份事实、两个身份头）：
- *   · `lane`：应用内 Agent。只有一个完整名字 `model`（`模型id@供应商`），它原样抄回 `draft_shots`；
- *   · `mcp`：对外 MCP。`modelId` + `vendor` 两件，对外已发布的形状逐字节不变（外部生成面收编那一刀再改）。
- * 差别**只**在 `modelSpecIdentity` 这一个函数里；共享事实那一半只有 `modelSpecFacts` 一处生成。
- */
-export type ModelSpecFace = "lane" | "mcp";
-type LaneIdentity = { model: string };
-type McpIdentity = { modelId: string; vendor: string | null };
-type IdentityOf<F extends ModelSpecFace> = F extends "lane" ? LaneIdentity : McpIdentity;
-
-/**
  * 薄名单一行里两面共享的事实：**只够选型**。
  * 没有 params、没有 slots、没有每个 mode 的说明——那些在详情那一档。
  */
@@ -55,11 +44,10 @@ type ModelSpecFacts = Partial<ModelAvailabilityFacts> & {
   /** 能力位：这个模型**任一模式**吃不吃图/视频/音频参考。连边与选型都靠它先筛一轮。 */
   accepts: { image: boolean; video: boolean; audio: boolean; multiImage: boolean };
 };
-/** 薄名单的一行 = 身份头 + 共享事实。缺省是对外那一面（对外调用方一个字不用改）。 */
-export type ModelSpecRow<F extends ModelSpecFace = "mcp"> = IdentityOf<F> & ModelSpecFacts;
+export type ModelSpecRow = { model: string } & ModelSpecFacts;
 
 /** 单模型详情：薄名单那一行 + 全部模式、参数、参考槽、变体。 */
-export type ModelSpecDetail<F extends ModelSpecFace = "mcp"> = ModelSpecRow<F> & {
+export type ModelSpecDetail = ModelSpecRow & {
   archetypeId?: string;
   modelAlias: string | null;
   defaultModeId: string;
@@ -89,28 +77,9 @@ function acceptsOf(entry: AgentModelEntry): ModelSpecFacts["accepts"] {
  * 少数装配路径（测试夹具、还没接目录的宿主）拿不到那三样。**缺就不写**，不编一个 `usable: true`
  * ——「不知道」和「可用」是两件事。生产两面都由目录注入，故两面都有。
  */
-export function modelSpecRow<F extends ModelSpecFace>(entry: AgentModelEntry, face: F, availability?: ModelAvailabilityFacts): ModelSpecRow<F> {
-  return withIdentity(entry, face, modelSpecFacts(entry, availability));
-}
-
-/** 身份头在前、事实在后（对外那一面的字段顺序就是今天的顺序：modelId, vendor, label, …）。 */
-function withIdentity<F extends ModelSpecFace, T extends object>(entry: AgentModelEntry, face: F, facts: T): IdentityOf<F> & T {
-  return Object.assign(modelSpecIdentity(entry, face), facts);
-}
-
-/**
- * **唯一**按「哪一面」分支的地方。别处不许再问「是不是对外」：要不同的身份写法，改这里。
- * 应用内的名字由 `modelHandleOf` 生成（全仓一处），这里不拼字符串。
- */
-function modelSpecIdentity<F extends ModelSpecFace>(entry: AgentModelEntry, face: F): IdentityOf<F> {
-  const identity: LaneIdentity | McpIdentity = face === "lane"
-    ? { model: modelHandleOf(entry) }
-    : { modelId: entry.modelId, vendor: entry.vendor };
-  return identity as IdentityOf<F>;
-}
-
-function modelSpecFacts(entry: AgentModelEntry, availability?: ModelAvailabilityFacts): ModelSpecFacts {
+export function modelSpecRow(entry: AgentModelEntry, availability?: ModelAvailabilityFacts): ModelSpecRow {
   return {
+    model: modelHandleOf(entry),
     label: entry.label,
     kind: entry.kind,
     modeIds: entry.modes.map((mode) => mode.modeId),
@@ -168,14 +137,14 @@ function variantDetails(entry: AgentModelEntry): Pick<ModelSpecDetail, "modes" |
   return { modes, variants, defaultVariantId };
 }
 
-export function modelSpecDetail<F extends ModelSpecFace>(entry: AgentModelEntry, face: F, availability?: ModelAvailabilityFacts): ModelSpecDetail<F> {
-  return withIdentity(entry, face, {
-    ...modelSpecFacts(entry, availability),
+export function modelSpecDetail(entry: AgentModelEntry, availability?: ModelAvailabilityFacts): ModelSpecDetail {
+  return {
+    ...modelSpecRow(entry, availability),
     ...(entry.archetypeId ? { archetypeId: entry.archetypeId } : {}),
     modelAlias: entry.modelAlias,
     defaultModeId: entry.defaultModeId,
     ...variantDetails(entry),
-  });
+  };
 }
 
 // 写下的模型名 → 哪一个说明书：不在这里认。2026-11-17 起名字只在 `modelHandle.ts` 的名字主人认

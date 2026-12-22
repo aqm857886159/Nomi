@@ -1,4 +1,5 @@
 import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { getViewportForBounds, type Viewport } from '@xyflow/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { LIGHTWEIGHT_NODE_ZOOM_THRESHOLD } from '../components/canvasNodeLevelOfDetail'
@@ -43,7 +44,6 @@ vi.mock('./selectionComposerViewport', async (importOriginal) => {
   }
 })
 const mount = useSelectionComposerPan
-const mountFit = useCanvasEditingFit
 afterEach(() => {
   viewportMockState.useRealHelpers = false
   vi.mocked(fitEditingBounds).mockClear()
@@ -137,13 +137,20 @@ const imageNode = {
 const stage = { left: 0, top: 0, width: 1280, height: 933, right: 1280, bottom: 933 }
 const dockTop = 845
 
+function renderFit(props: Parameters<typeof useCanvasEditingFit>[0]) {
+  let fitView!: ReturnType<typeof useCanvasEditingFit>
+  function Probe() {
+    fitView = useCanvasEditingFit(props)
+    return null
+  }
+  renderToStaticMarkup(React.createElement(Probe))
+  return fitView
+}
+
 function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLeft?: number,
-  groupBoxes: Parameters<typeof mountFit>[0]['groupBoxes'] = []) {
+  groupBoxes: Parameters<typeof useCanvasEditingFit>[0]['groupBoxes'] = []) {
   viewportMockState.useRealHelpers = true
   vi.stubGlobal('CSS', { escape: (value: string) => value })
-  vi.spyOn(React, 'useRef').mockImplementation(current => ({ current }))
-  vi.spyOn(React, 'useCallback').mockImplementation(cb => cb)
-  vi.spyOn(React, 'useEffect').mockImplementation(() => undefined)
   const dock = {
     dataset: { canvasBottomDock: '' },
     getBoundingClientRect: () => ({ ...stage, top: dockTop, height: stage.bottom - dockTop }),
@@ -166,7 +173,7 @@ function setupFit(nodes: typeof imageNode[], selectedNodeIds: string[], agentLef
     querySelectorAll: () => [],
   } as unknown as HTMLDivElement
   useGenerationCanvasStore.setState({ nodes, edges: [], selectedNodeIds })
-  const fitView = mountFit({
+  const fitView = renderFit({
     hostRef: { current: host },
     nodes,
     nodeById: new Map(nodes.map(node => [node.id, node])),
@@ -226,6 +233,18 @@ it('does not add another label above an existing group header', () => {
   fitView()
   const view = editingView(host)
   const expected = getViewportForBounds(frame, view.width, view.height, 0.2, 1, fitPaddingFromRatio(0.12))
+  expect(flowMock.setViewport).toHaveBeenCalledExactlyOnceWith(expected, { duration: 0 })
+})
+
+it('focuses only the requested frame even with other nodes above it and a selected editor', () => {
+  const group = { id: 'g', name: 'Header', createdAt: 1, updatedAt: 1, categoryId: 'shots', nodeIds: ['bottom-right'] }
+  const frame = { group, left: 3516, top: 2268, width: 388, height: 436, memberCount: 1, empty: false }
+  const { fitView, host } = setupFit(largeNodes, ['top-left'], undefined, [frame])
+  const view = editingView(host)
+  const bounds = { x: frame.left, y: frame.top, width: frame.width, height: frame.height }
+  fitView(false, false, frame)
+  expect(fitEditingBounds).not.toHaveBeenCalled()
+  const expected = getViewportForBounds(bounds, view.width, view.height, 0.2, 1, fitPaddingFromRatio(0.12))
   expect(flowMock.setViewport).toHaveBeenCalledExactlyOnceWith(expected, { duration: 0 })
 })
 
