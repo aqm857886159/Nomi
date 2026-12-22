@@ -2,14 +2,12 @@ import { shouldReduceMotion } from '../../../design/motion'
 import { useSavedModelChip } from './retiredModelChip'
 import React, { type JSX } from 'react'
 import { createPortal } from 'react-dom'
-import { useShallow } from 'zustand/react/shallow'
 import { useTranslation } from 'react-i18next'
 import { IconChevronDown } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
 import { ICON_TIERS, NOMI_OVERLAY_Z_INDEX, NomiSelect, type NomiSelectOption } from '../../../design'
 import type { ModelParameterControl } from '../../../config/modelCatalogMeta'
 import type { ModelOption } from '../../../config/models'
-import { assertNever } from '../../../../electron/shared/contracts/remoteState'
 import { isConfirmedEmptyCatalogStatus, type ModelCatalogStatus } from '../../../config/modelCatalogStatus'
 import { type DynamicCatalogControl, type DynamicModelControl, controlDiffersFromDefault, parameterPlacement } from './controls/parameterControlModel'
 import { resolveArchetypeForOption } from './nodeModelArchetype'
@@ -23,43 +21,7 @@ import { NodePromptToolCluster } from './NodePromptToolCluster'
 import { PANEL_W, useParameterPanelPlacement } from './parameterPanelPlacement'
 import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
-import { ComposerFooterConnectButton, EmptyModelCatalogControl } from './InlineParameterBarParts'
-
-function withCatalogStatusNote(
-  content: JSX.Element,
-  modelCatalogStatus: { status: ModelCatalogStatus; message: string },
-): JSX.Element {
-  switch (modelCatalogStatus.status) {
-    case 'stale_kept':
-      return (
-        <div className="flex min-w-0 flex-col gap-1">
-          {content}
-          <span role="status" data-model-catalog-stale="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-warning">
-            {modelCatalogStatus.message}
-          </span>
-        </div>
-      )
-    case 'api_unreachable':
-    case 'incomplete':
-      if (!modelCatalogStatus.message) return content
-      return (
-        <div className="flex min-w-0 flex-col gap-1">
-          {content}
-          <span role="status" data-model-catalog-error="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-danger-ink">
-            {modelCatalogStatus.message}
-          </span>
-        </div>
-      )
-    case 'loading':
-    case 'catalog_empty':
-    case 'kind_empty':
-    case 'ready':
-      return content
-    default:
-      return assertNever(modelCatalogStatus.status)
-  }
-}
-
+import { ComposerFooterConnectButton, EmptyModelCatalogControl, withCatalogStatusNote } from './InlineParameterBarParts'
 
 function revealInScrollParent(el: HTMLElement): void {
   let scroller: HTMLElement | null = el.parentElement
@@ -282,9 +244,17 @@ export default function InlineParameterBar({
   // 候选宽由原件加减纯文字与外框推得；关闭的影子根不承载控件身份。
   // 摘要格带图标时，整值退完还能再退一档：只剩图标（空串 = 只画图标，悬停 / 读屏给全文）。
   // 宿主每次渲染都能给出新的数组和回调。只有实际要量的文字或控件变化才重建尺子。
-  const selectCandidates = useShallow((values: typeof parts) =>
-    footer && values.length ? [...summaryFitCandidates(values), ...(summaryIcon ? [''] : [])] : null)
-  const fitCandidates = selectCandidates(parts)
+  const partsKey = parts.map((part) => `${part.dropRank}\u0000${part.text}`).join('\u0001')
+  const hasFooter = Boolean(footer)
+  const hasSummaryIcon = Boolean(summaryIcon)
+  const fitCandidates = React.useMemo(() => {
+    if (!hasFooter || !partsKey) return null
+    const parsed = partsKey.split('\u0001').map((row) => {
+      const idx = row.indexOf('\u0000')
+      return { dropRank: Number(row.slice(0, idx)), text: row.slice(idx + 1) }
+    })
+    return [...summaryFitCandidates(parsed), ...(hasSummaryIcon ? [''] : [])]
+  }, [hasFooter, hasSummaryIcon, partsKey])
   const emptySummaryText = summaryIcon ? '' : t('generationCommon.parameters.parameters')
   const modeCollapsible = modeHasIcon(modeMenu?.options, modeMenu?.value)
   const summaryCandidates = fitCandidates?.length ?? 1

@@ -72,8 +72,8 @@ describe.each(['zh-CN', 'en'])('group timeline feedback (%s)', locale => {
         expect(bar.classList.contains('flex-wrap')).toBe(true)
         expect(bar.classList.contains('w-max')).toBe(false)
         expect(bar.querySelector('[data-group-toolbar-count] .min-w-0.truncate')?.textContent).toBe(group.name)
-        for (const text of ['Generate group', 'To timeline', 'Ungroup']) {
-          expect(bar.querySelector(`button[aria-label="${text}"]`)).toBeTruthy()
+        for (const key of ['generationCommon.canvas.group.toolbarGenerate', 'generationCommon.canvas.group.toolbarTimeline', 'generationCommon.canvas.group.toolbarDissolve']) {
+          expect(bar.querySelector(`button[aria-label="${i18n.t(key)}"]`)).toBeTruthy()
         }
       }
       if (key === 'timelineEditor.frameDisabled.mixed') {
