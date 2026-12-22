@@ -137,7 +137,7 @@ describe('ModelSurfaces connection ownership', () => {
         input.dispatchEvent(new Event('input', { bubbles: true }))
       })
       const buttons = () => Array.from(container.querySelectorAll('button'))
-      const matches = () => buttons().filter(b => b.textContent?.includes('Codex image generation'))
+      const matches = () => buttons().filter(b => b.textContent?.includes(i18n.t('onboardingProviders.codexImage.name')))
       await search('IMAGE GENERATION')
       expect(matches()).toHaveLength(12)
       expect(container.querySelector('[data-model-home-connection="relay"]')).toBeTruthy()
