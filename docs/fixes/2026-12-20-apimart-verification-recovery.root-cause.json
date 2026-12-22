@@ -81,9 +81,9 @@
   "regression_tests": ["src/ui/onboarding/ApimartRecovery.test.tsx", "electron/ai/onboarding/t6aModelUsage.test.ts"],
   "class_regression_tests": ["src/ui/onboarding/ApimartRecovery.test.tsx", "electron/ai/onboarding/t6aModelUsage.test.ts"],
   "legacy_paths": {
-    "status": "removed",
-    "removed_paths": ["src/ui/onboarding/ApimartConnectPage.tsx", "src/ui/onboarding/ModelAccountCard.tsx"],
-    "rationale": "Delete the partial notice and Enter lists and the choice between billing and retry."
+    "status": "not-applicable",
+    "removed_paths": [],
+    "rationale": "Both components remain in use. The shared recovery flow replaced inline notice, Enter and retry branches in place."
   },
   "dependency_lifecycle": { "decision": "not-applicable", "rationale": "Only Nomi owns these stage and balance presentation rules.", "exit_criteria": [] },
   "migration": "The settings cache is in memory and is rebuilt on restart. No persisted credentials change.",

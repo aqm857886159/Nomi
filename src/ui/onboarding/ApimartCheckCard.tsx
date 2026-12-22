@@ -2,16 +2,21 @@ import React from 'react'
 import { IconAlertTriangle, IconCheck, IconCircleDashed } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import type { VendorReportedBalance } from '../../../electron/shared/contracts/vendorAccountBalance'
-import { isExhaustedBalance } from './useApimartVerification'
+import { isExhaustedBalance, type useApimartVerification } from './useApimartVerification'
 import { formatApimartBalance } from './apimartBalance'
 import { ApimartBalanceNotice } from './ApimartTopUpNotice'
 import type { ApimartCatalogCounts } from './onboardingModelAvailability'
+
+type VerificationStage = ReturnType<typeof useApimartVerification>['stage']
 
 type CheckCardProps = {
   token: VendorReportedBalance | null
   account?: VendorReportedBalance | null
   counts: ApimartCatalogCounts
-} & ({ stage: 'checking' | 'passed' } | { stage: 'topup' | 'keyQuota'; recheck: () => void })
+} & (
+  | { stage: Extract<VerificationStage, 'checking' | 'passed'> }
+  | { stage: React.ComponentProps<typeof ApimartBalanceNotice>['kind']; recheck: () => void }
+)
 
 export function ApimartCheckCard(props: CheckCardProps) {
   const { stage, token, account, counts } = props

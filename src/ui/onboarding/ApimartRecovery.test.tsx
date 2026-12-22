@@ -70,16 +70,16 @@ function clickExternal(button: HTMLElement, path: string) {
 }
 
 it.each([
-  ['zh-CN', '额度为 0', '去管理 Key', '重新检查'],
-  ['en', 'quota is 0', 'Manage Key', 'Re-check'],
-])('shows actionable Key quota recovery in %s and rechecks the saved key', async (locale, reason, manage, retry) => {
+  ['zh-CN', '额度为 0'],
+  ['en', 'quota is 0'],
+])('shows actionable Key quota recovery in %s and rechecks the saved key', async (locale, reason) => {
   await i18n.changeLanguage(locale)
   const enter = await submit(received(52, 0))
   const section = document.querySelector('[data-apimart-key-section]')!
   expect(section.textContent).toContain(reason)
   const button = (label: string) => Array.from(section.querySelectorAll('button')).find(b => b.textContent === label)!
-  clickExternal(button(manage), '/keys')
-  await act(async () => button(retry).click())
+  clickExternal(button(i18n.t('modelSetup.apimartVerification.manageKey')), '/keys')
+  await act(async () => button(i18n.t('modelSetup.apimartVerification.recheck')).click())
   expect(recheck).toHaveBeenCalledOnce()
   recheck.mockResolvedValue(received(52, 5))
   await enter()
