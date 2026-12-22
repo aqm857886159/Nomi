@@ -8,6 +8,10 @@ export type TimelineDiagnostic = {
   message: string
   operationIndex?: number
 }
+/** 这次操作顺带挪动的片段（不是它点名要改的那段）。 */
+export type ShiftedClip = { clipId: string; label: string; trackId: string; fromFrame: number; toFrame: number }
+export type Notes = { diagnostics: TimelineDiagnostic[]; shiftedClips: ShiftedClip[] }
+export const warn = (notes: Notes, code: string, message: string) => { notes.diagnostics.push({ code, severity: 'warning', path: 'operation', message }) }
 export type TimelineValidationResult = { ok: boolean; diagnostics: TimelineDiagnostic[] }
 
 /** key 说的是「谁出了什么问题」，与它排在第几位无关：改动前后都有的同一个问题不算这次改动造成的。 */

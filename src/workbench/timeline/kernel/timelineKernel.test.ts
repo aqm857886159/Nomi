@@ -105,7 +105,7 @@ describe('timeline kernel operations', () => {
     expect(result.ok).toBe(true)
     expect(result.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame])).toEqual([['b', 10], ['a', 40]])
     expect(result.shiftedClips).toEqual([{ clipId: 'b', label: 'b', trackId: 'videoTrack', fromFrame: 40, toFrame: 10 }])
-    expect(result.diagnostics).toMatchObject([{ code: 'move_inserted', severity: 'warning', operationIndex: 0 }])
+    expect(result.diagnostics).toMatchObject([{ code: 'move_inserted', severity: 'warning', operationIndex: 0 }, { code: 'followers_moved', severity: 'warning', operationIndex: 0 }])
     expect(validateTimeline(result.timeline).ok).toBe(true)
   })
 
@@ -200,17 +200,9 @@ describe('timeline kernel operations', () => {
     expect(rejected.diagnostics[0].code).toBe('clip_audio_unsupported')
   })
 
-  it('rejects ripple removal that spans multiple tracks', () => {
-    const state = timeline([clip('video-a', 0, 30)], [clip('audio-a', 0, 30, 'audio', 30)])
-    const result = applyTimelineOperation(state, { kind: 'remove', clipIds: ['video-a', 'audio-a'], ripple: true })
-    expect(result.ok).toBe(false)
-    expect(result.timeline).toBe(state)
-    expect(result.diagnostics[0].code).toBe('ripple_requires_single_track')
-  })
-
-  it('ripples a suffix across tracks and optionally text', () => {
+  it('ripples a suffix across tracks; the caption before it stays', () => {
     const state = timeline([clip('a', 0, 30), clip('b', 50, 70)], [clip('music', 60, 90, 'audio', 90)])
-    const result = applyTimelineOperation(state, { kind: 'ripple', fromFrame: 40, deltaFrame: -10, includeText: true })
+    const result = applyTimelineOperation(state, { kind: 'ripple', fromFrame: 40, deltaFrame: -10 })
     expect(result.ok).toBe(true)
     expect(result.timeline.tracks[0].clips[1].startFrame).toBe(40)
     expect(result.timeline.tracks[1].clips[0].startFrame).toBe(50)

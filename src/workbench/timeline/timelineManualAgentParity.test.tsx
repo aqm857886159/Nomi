@@ -270,6 +270,8 @@ describe('字幕和配音跟着镜头走', () => {
   it.each<[string, () => void, TimelineOperation, (node: ClipNodeMeta) => ClipNodeMeta, Record<string, number>]>([
     ['拖动换次序', () => gesture(() => store().dragTimelineClipTo('a', 250)), { kind: 'move', clipId: 'a', startFrame: 250 },
       (node) => moveClipNode(node, 'clip-a', 250), { tb: 60, tc: 110, ta: 210, voice: 10 }],
+    ['正好拖到片尾那一帧', () => gesture(() => store().dragTimelineClipTo('a', 300)), { kind: 'move', clipId: 'a', startFrame: 300 },
+      (node) => moveClipNode(node, 'clip-a', 300), { tb: 60, tc: 110, ta: 210, voice: 10 }],
     ['右键靠拢删', () => rightClick('a', 'ripple-delete'), { kind: 'remove', clipId: 'a', ripple: true },
       (node) => removeClipNode(node, 'clip-a'), { tb: 60, tc: 110, voice: 10 }],
     ['拖右边裁短', () => gesture(() => store().resizeTimelineClip('b', 'right', -50)), { kind: 'trim', clipId: 'b', edge: 'right', deltaFrame: -50 },

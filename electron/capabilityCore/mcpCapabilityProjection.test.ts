@@ -176,11 +176,11 @@ describe("canvas.read MCP capability projection", () => {
       leaseHandle: "lease-a", operation: "apply",
       plan: { planId: "plan-a", baseRevision: "revision-1", summary: "后移", operations: [operation] },
     });
-    const today = tool.build(args(ripple));
-    expect(today).toMatchObject({ plan: { operations: [ripple] } });
-    expect(() => tool.build(args({ ...ripple, notAField: true }))).toThrow();
-    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, args({ ...ripple, includeText: true }))).toBeNull();
-    expect(tool.build(args({ ...ripple, includeText: true }))).toEqual(today);
+    const old = tool.prepareArguments!(args({ ...ripple, includeText: true }));
+    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, old)).toBeNull();
+    expect(tool.build(old)).toEqual(tool.build(args(ripple)));
+    expect(tool.build(old)).toMatchObject({ plan: { operations: [ripple] } });
+    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, tool.prepareArguments!(args({ ...ripple, notAField: true })))).not.toBeNull();
     expect(JSON.stringify(tool.inputSchema)).not.toContain("includeText");
   });
 

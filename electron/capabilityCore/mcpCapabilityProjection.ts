@@ -67,7 +67,7 @@ export type McpCapabilityAdapter = {
   /**
    * 描述符声明的容忍钩子，**在传输层校验之前**跑（`mcpProtocol.ts`）。
    *
-   * 只有从共享描述符派生的适配器有它——手写适配器没有描述符可读，那正是它们还剩多少的度量。
+   * 从共享描述符派生的适配器都有它；手写的里只有 `nomi_timeline_edit` 有，用来忽略退役的参数。
    */
   readonly prepareArguments?: (args: unknown) => Record<string, unknown>;
   /** Composite semantic tools can return a read/approval projection rather than one legacy output union. */
@@ -261,8 +261,12 @@ export function presentTimelineRead(result: unknown) {
     read.operation === "preview_timeline" ? splitPreview(read) : { metadata: read });
 }
 
+// 字幕永远跟着镜头走以后，`ripple.includeText` 没有了。装着旧版工具说明的外部客户端还会带上它：校验前拿掉。
+const ignoreRetiredIncludeText = (key: string, value: unknown) => (key === "includeText" ? undefined : value);
+
 const TIMELINE_EDIT_MCP_ADAPTER: McpCapabilityAdapter = Object.freeze({
   contract: TIMELINE_WRITE_CAPABILITY,
+  prepareArguments: (args: unknown) => JSON.parse(JSON.stringify(args ?? {}, ignoreRetiredIncludeText)) as Record<string, unknown>,
   authority: Object.freeze({ kind: "project_session", requiredScope: "timeline:write" }),
   port: Object.freeze({ kind: "timeline", access: "write" }),
   transportInputSchema: timelineEditTransportSchema,

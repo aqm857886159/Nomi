@@ -1,9 +1,9 @@
 import equal from 'fast-deep-equal'
 import type { Composition } from '../composition'
 import { savedTrackType, type TimelineState } from '../timelineTypes'
-import { clampInteger, clampTimelineScale } from './timelineGeometry'
-import { inspectTimeline, validateTimeline, type TimelineDiagnostic } from './timelineInspect'
-import { TimelineRefusal, applyOperationRule, type ShiftedClip, type TimelineOperation } from './timelineOperationRules'
+import { clampInteger, clampTimelineScale, lastEndOf } from './timelineGeometry'
+import { inspectTimeline, validateTimeline, type ShiftedClip, type TimelineDiagnostic } from './timelineInspect'
+import { TimelineRefusal, applyOperationRule, type TimelineOperation } from './timelineOperationRules'
 
 export { validateTimeline }
 export type { ShiftedClip, TimelineOperation }
@@ -119,6 +119,13 @@ export function keepShownClips<T extends TimelineState>(shown: TimelineState, ne
   }
 }
 
+/** 声音比最后一个画面长出多少帧，成片就多出多少帧黑屏。没有画面时不算。 */
+function soundPastPicture({ tracks }: TimelineState): { frames: number; clipId?: string } {
+  const picture = lastEndOf(tracks.filter((track) => track.type === 'visual').flatMap((track) => track.clips))
+  const [last] = tracks.filter((track) => track.type === 'audio').flatMap((track) => track.clips).sort((left, right) => right.endFrame - left.endFrame)
+  return picture > 0 && last ? { frames: Math.max(0, last.endFrame - picture), clipId: last.id } : { frames: 0 }
+}
+
 /**
  * 改时间轴内容的唯一入口。整批要么全成，要么一处不动。
  * 老项目里本来就有的毛病不拦：只有这次操作新带来的问题才拒绝。
@@ -159,6 +166,10 @@ export function editTimeline<T extends TimelineState>(timeline: T, operations: r
     }
   }
   const result = equal(baseline, candidate) ? timeline : candidate
+  const past = soundPastPicture(candidate)
+  if (past.frames > soundPastPicture(baseline).frames) {
+    diagnostics.push({ code: 'sound_outlasts_picture', severity: 'warning', path: 'timeline', message: `${past.clipId} now runs ${past.frames} frames past the last picture; the film ends in black for that long` })
+  }
   return { ok: true, timeline: result, previewTimeline: result, diagnostics, shiftedClips, appliedOperationCount: operations.length }
 }
 

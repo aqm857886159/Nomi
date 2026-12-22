@@ -42,6 +42,12 @@ export function withClipStartFrame<T extends { startFrame: number; endFrame: num
   return { ...clip, startFrame: start, endFrame: start + Math.max(1, clip.endFrame - clip.startFrame) }
 }
 
+export type Span = { startFrame: number; endFrame: number }
+/** 整段挪到这一帧，长短不变；到 0 为止。没挪就还是原来那个对象。 */
+export const moveTo = <T extends Span>(clip: T, startFrame: number): T =>
+  startFrame === clip.startFrame ? clip : withClipStartFrame(clip, startFrame)
+export const lastEndOf = (clips: readonly { endFrame: number }[]) => clips.reduce((end, clip) => Math.max(end, clip.endFrame), 0)
+
 export type TimelinePlacementClip = Readonly<{
   startFrame: number
   endFrame: number

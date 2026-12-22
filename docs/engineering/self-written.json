@@ -9056,6 +9056,7 @@
       "paths": [
         "electron/shared/timeline/timelineOperations.ts",
         "src/workbench/timeline/composition.ts",
+        "src/workbench/timeline/kernel/timelineFollow.ts",
         "src/workbench/timeline/kernel/timelineGeometry.ts",
         "src/workbench/timeline/kernel/timelineInspect.ts",
         "src/workbench/timeline/kernel/timelineKernel.ts",

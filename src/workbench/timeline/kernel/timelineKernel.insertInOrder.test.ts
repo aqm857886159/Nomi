@@ -65,8 +65,8 @@ describe('move: insert in order', () => {
     expect(spans(insert(state, 'b', 500))).toEqual([['a', 0, 30], ['b', 500, 530]])
   })
 
-  // c④ 别的轨（音频、文字）不联动
-  it('leaves the audio track, text clips and playhead untouched', () => {
+  // c④ 铺底配乐、片尾之后的字幕和播放头不动；归某一镜的怎么跟，见 timelineFollow.test.ts
+  it('leaves the music bed, a caption past the last shot and the playhead untouched', () => {
     const state = world([clip('a', 0, 30), clip('b', 30, 60), clip('c', 60, 90)], [clip('m', 0, 90, 'audio')])
     const next = insert(state, 'a', 80)
     expect(spans(next)).toEqual([['b', 0, 30], ['c', 30, 60], ['a', 60, 90]])
@@ -129,10 +129,11 @@ describe('move: insert in order', () => {
     expect([...after].map((item) => item[0]).sort()).toEqual([...prior].map((item) => item[0]).sort())
     for (const [clipId, from, to] of after) expect(to - from).toBe(prior.find((item) => item[0] === clipId)![2] - prior.find((item) => item[0] === clipId)![1])
     after.forEach((item, i) => { if (i > 0) expect(item[1]).toBeGreaterThanOrEqual(after[i - 1][2]) })
-    // 别的片段的先后顺序不变；别的轨与文字不动；播放头不动
+    // 别的片段的先后顺序不变；空的声音轨与播放头不动；字幕还压在它原来那一镜的同一处
     expect(after.map((item) => item[0]).filter((clipId) => clipId !== id)).toEqual(prior.map((item) => item[0]).filter((clipId) => clipId !== id))
     expect(trackOf(result.timeline, 'audioTrack')).toBe(trackOf(before, 'audioTrack'))
-    expect(result.timeline.textClips).toEqual(before.textClips)
+    const [host, from] = prior.find((item) => item[1] <= 100 && 100 < item[2])!
+    expect(result.timeline.textClips.map((item) => item.startFrame)).toEqual([100 + after.find((item) => item[0] === host)![1] - from])
     expect(result.timeline.playheadFrame).toBe(before.playheadFrame)
   })
 })

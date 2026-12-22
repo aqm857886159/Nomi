@@ -60,7 +60,6 @@ const rippleOperationSchema = z
     fromFrame: nonNegativeFrameSchema.describe("Shift from"),
     deltaFrame,
     trackId: canonicalIdSchema.optional().describe("Limit to track"),
-    includeText: z.boolean().optional().describe("Shift text too"),
   })
   .strict();
 

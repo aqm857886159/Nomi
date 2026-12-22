@@ -1,0 +1,183 @@
+import type { TimelineClip, TimelineState, TimelineTextClip, TimelineTrack } from '../timelineTypes'
+import { lastEndOf, moveTo, type Span } from './timelineGeometry'
+import { warn, type Notes } from './timelineInspect'
+
+// 挪、裁、删、插镜头以后别的轨怎么跟，只在这一个文件里。归属每次现算，不存盘。
+// 每个操作先把被动的那几条轨排好，再交出一张「旧时间 → 新时间」的对照；别的轨上每一段拿自己的归属查一次，挪一次。
+
+type Item = TimelineClip | TimelineTextClip
+
+/** 旧的一帧，改完在哪一帧。只由下面「收掉」和「插进」两种拼出来。 */
+export type TimeMap = (frame: number) => number
+/** 收掉这几段时间（互不重叠）：正好落在里面的收到接缝上。 */
+export const closeTime = (spans: readonly Span[]): TimeMap => (frame) =>
+  frame - spans.reduce((gone, span) => gone + Math.max(0, Math.min(frame, span.endFrame) - span.startFrame), 0)
+/** 从这一帧（含）起整体挪这么多。 */
+export const openTime = (fromFrame: number, length: number): TimeMap => (frame) => frame >= fromFrame ? frame + length : frame
+
+/** 镜头变了：after 里被操作的那几条轨已经排好，别的轨照它跟。 */
+export type ShotsChanged = {
+  after: TimelineState
+  /** 镜头之间的时间整体挪了多少。只动了某几镜、前后都没跟着平移时不给。 */
+  time?: TimeMap
+  /** 原地改长短：起点变了也不算挪动。 */
+  resized?: boolean
+  /** 只换先后、不改总长：铺底和背景图不动，接不上的转场删掉。 */
+  rearranged?: boolean
+}
+
+const byStart = (left: Span, right: Span) => left.startFrame - right.startFrame
+const lengthOf = (span: Span) => span.endFrame - span.startFrame
+const overlapOf = (left: Span, right: Span) => Math.max(0, Math.min(left.endFrame, right.endFrame) - Math.max(left.startFrame, right.startFrame))
+
+/** 和这一段有重叠的片段。clips 先后排好；二分找起点，拖动时每一下都要算。 */
+function under(clips: readonly TimelineClip[], span: Span): TimelineClip[] {
+  let low = 0
+  let high = clips.length
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (clips[middle].endFrame <= span.startFrame) low = middle + 1
+    else high = middle
+  }
+  const found: TimelineClip[] = []
+  for (; low < clips.length && clips[low].startFrame < span.endFrame; low += 1) found.push(clips[low])
+  return found
+}
+
+/** 这一段里没被 covers 盖住的部分。 */
+export function uncovered(span: Span, covers: readonly Span[]): Span[] {
+  const free: Span[] = []
+  let cursor = span.startFrame
+  for (const cover of covers.filter((item) => overlapOf(item, span) > 0).sort(byStart)) {
+    if (cover.startFrame > cursor) free.push({ startFrame: cursor, endFrame: cover.startFrame })
+    cursor = Math.max(cursor, cover.endFrame)
+  }
+  return cursor < span.endFrame ? [...free, { startFrame: cursor, endFrame: span.endFrame }] : free
+}
+
+/** 镜头 = 视频，加上没被视频盖住一半以上的图片。 */
+type Shots = { videos: TimelineClip[]; stills: TimelineClip[] }
+export function shotsOf(timeline: TimelineState): Shots {
+  const clips = timeline.tracks.flatMap((track) => track.clips).sort(byStart)
+  const videos = clips.filter((clip) => clip.type === 'video')
+  const stills = clips.filter((clip) => clip.type === 'image'
+    && uncovered(clip, under(videos, clip)).reduce((sum, span) => sum + lengthOf(span), 0) * 2 >= lengthOf(clip))
+  return { videos, stills }
+}
+export const isShot = ({ videos, stills }: Shots, clipId: string) => [videos, stills].some((lane) => lane.some((clip) => clip.id === clipId))
+
+/** 归哪一镜。字幕看开头落在哪；图片和声音看过半压在哪一段上，都不过半就是背景、铺底。图片和视频重叠时归视频。 */
+export function shotUnder({ videos, stills }: Shots, item: Item): TimelineClip | undefined {
+  if (!('type' in item)) {
+    const start = { startFrame: item.startFrame, endFrame: item.startFrame + 1 }
+    return under(videos, start)[0] ?? under(stills, start)[0]
+  }
+  const holds = (shot: TimelineClip) => overlapOf(shot, item) * 2 > lengthOf(item)
+  return under(videos, item).find(holds) ?? (item.type === 'audio' ? under(stills, item).find(holds) : undefined)
+}
+
+/** 跟着走的一段：原来的样子、现在的样子、现在归哪一镜。 */
+type Rider<T extends Item> = { was: T; now: T; shot?: TimelineClip }
+/** 这次新撞上的。老项目里本来就叠着的不管。 */
+const collide = (left: Rider<Item>, right: Rider<Item>) => overlapOf(left.now, right.now) > 0 && overlapOf(left.was, right.was) === 0
+
+/** 图片、声音撞上：先开头的先占，后一段让到它后面；同一处开头，归某一镜的先占，铺底往后让。都不裁短。 */
+function makeWay(riders: Rider<TimelineClip>[], notes: Notes): void {
+  riders.sort((left, right) => byStart(left.now, right.now) || Number(Boolean(right.shot)) - Number(Boolean(left.shot)) || byStart(left.was, right.was))
+  let reach = 0
+  riders.forEach((rider, index) => {
+    const start = rider.now.startFrame
+    if (start < reach) for (let at = 0; at < index; at += 1) if (collide(riders[at], rider)) rider.now = moveTo(rider.now, riders[at].now.endFrame)
+    if (rider.now.startFrame !== start) warn(notes, 'follower_yielded', `${rider.now.id} moved on to ${rider.now.startFrame}-${rider.now.endFrame}: its place was taken`)
+    reach = Math.max(reach, rider.now.endFrame)
+  })
+}
+
+/** 收进这一镜：裁掉的头里开头的挪到新开头，裁掉的尾里开头的挪到在新末尾结束。 */
+function fitCaption(caption: TimelineTextClip, shot: TimelineClip): TimelineTextClip {
+  if (caption.startFrame < shot.startFrame) return moveTo(caption, shot.startFrame)
+  if (caption.startFrame < shot.endFrame) return caption
+  return { ...caption, startFrame: Math.max(shot.startFrame, shot.endFrame - lengthOf(caption)), endFrame: shot.endFrame }
+}
+
+/** 字幕撞上：先后不变，前一条的尾巴让到后一条开头；让到不足半秒，开头往前补，最多补到这一镜开头；还放不下就在这一镜里平分。 */
+function spaceCaptions(riders: Rider<TimelineTextClip>[], homeOf: (rider: Rider<TimelineTextClip>) => Span, halfSecond: number): void {
+  riders.sort((left, right) => byStart(left.now, right.now) || byStart(left.was, right.was))
+  const place = (rider: Rider<TimelineTextClip>, startFrame: number, endFrame: number) => { rider.now = { ...rider.now, startFrame, endFrame } }
+  for (let index = riders.length - 2; index >= 0; index -= 1) {
+    const rider = riders[index]
+    if (!collide(rider, riders[index + 1])) continue
+    const endFrame = riders[index + 1].now.startFrame
+    const least = Math.min(halfSecond, lengthOf(rider.now))
+    const home = homeOf(rider)
+    const startFrame = Math.min(rider.now.startFrame, Math.max(home.startFrame, endFrame - least))
+    if (endFrame - startFrame >= least) { place(rider, startFrame, endFrame); continue }
+    const isHere = (other: Rider<TimelineTextClip>) => { const span = homeOf(other); return span.startFrame === home.startFrame && span.endFrame === home.endFrame }
+    let last = index + 1
+    while (last < riders.length && isHere(riders[last])) last += 1
+    while (index > 0 && isHere(riders[index - 1])) index -= 1
+    const room = Math.min(home.endFrame, riders[last]?.now.startFrame ?? home.endFrame) - home.startFrame
+    const edge = (at: number) => home.startFrame + Math.floor((room * (at - index)) / (last - index))
+    for (let at = index; at < last; at += 1) place(riders[at], edge(at), edge(at + 1))
+  }
+  // 这一镜的帧数比名下的字幕还少：一句一帧往后排。
+  riders.forEach((rider, index) => {
+    const ahead = riders[index - 1]
+    const start = ahead && collide(ahead, rider) ? ahead.now.endFrame : rider.now.startFrame
+    if (start !== rider.now.startFrame || lengthOf(rider.now) < 1) place(rider, start, Math.max(start + 1, rider.now.endFrame))
+  })
+}
+
+/** 别的轨跟着镜头走，唯一的入口。没有要挪的轨原样返回，引用不变。 */
+export function followShots(before: TimelineState, { after, time = (frame) => frame, resized, rearranged }: ShotsChanged, notes: Notes): TimelineState {
+  const shots = shotsOf(before)
+  const stills = new Set(shots.stills.map((clip) => clip.id))
+  const was = new Map<string, Item>([...before.tracks.flatMap((track) => track.clips), ...before.textClips].map((item) => [item.id, item]))
+  const now = new Map(after.tracks.flatMap((track) => track.clips).map((clip) => [clip.id, clip]))
+  const tally = { followers_removed: { caption: 0, image: 0, audio: 0, video: 0 }, followers_moved: { caption: 0, image: 0, audio: 0, video: 0 } }
+
+  /** 每一段挪到哪：有主的跟主走，主被删了就一起删；没主的查对照；操作自己已经排好的不再动。 */
+  const ride = <T extends Item>(items: readonly T[]): Rider<T>[] => items.flatMap((item) => {
+    const old = was.get(item.id) as T | undefined
+    const owner = old && shotUnder(shots, old)
+    const shot = owner && now.get(owner.id)
+    if (!old || old.startFrame !== item.startFrame) return [{ was: old ?? item, now: item, shot }]
+    const kind = 'type' in item ? item.type : 'caption'
+    if (owner && !shot) { tally.followers_removed[kind] += 1; return [] }
+    const backdrop = kind !== 'caption' && !stills.has(item.id)
+    const start = owner && shot ? old.startFrame + (resized ? 0 : shot.startFrame - owner.startFrame)
+      : backdrop && (rearranged || old.startFrame === 0) ? old.startFrame : time(old.startFrame)
+    if (start !== old.startFrame) tally.followers_moved[kind] += 1
+    return [{ was: old, now: moveTo(item, start), shot }]
+  })
+  const same = <T extends Item>(items: readonly T[], riders: Rider<T>[]) => riders.length === items.length && riders.every((rider, index) => rider.now === items[index])
+  const settle = (track: TimelineTrack): TimelineTrack => {
+    const riders = ride(track.clips)
+    if (same(track.clips, riders)) return track
+    makeWay(riders, notes)
+    track.clips.forEach((clip) => now.delete(clip.id))
+    riders.forEach((rider) => now.set(rider.now.id, rider.now))
+    return { ...track, clips: riders.map((rider) => rider.now) }
+  }
+  // 先画面后声音：自己算一镜的图片落定了，归它的配音和字幕才知道跟到哪。
+  const pictures = after.tracks.map((track) => track.type === 'visual' ? settle(track) : track)
+  const tracks = pictures.map((track) => track.type === 'audio' ? settle(track) : track)
+
+  const captions = ride(after.textClips).map((rider) => rider.shot ? { ...rider, now: fitCaption(rider.now, rider.shot) } : rider)
+  let textClips = after.textClips
+  if (!same(textClips, captions)) {
+    const landed = shotsOf({ ...after, tracks })
+    // 空当里的字幕没有镜头可退，最多往前补到前一镜末尾。
+    const gapOf = ({ startFrame, endFrame }: Span) => ({ startFrame: lastEndOf([...landed.videos, ...landed.stills].filter((shot) => shot.endFrame <= startFrame)), endFrame })
+    spaceCaptions(captions, ({ now: caption, shot }) => shot ?? shotUnder(landed, caption) ?? gapOf(caption), Math.round(after.fps / 2))
+    textClips = captions.map((rider) => rider.now)
+  }
+  for (const [code, counts] of Object.entries(tally)) {
+    const parts = Object.entries(counts).filter(([, count]) => count > 0).map(([kind, count]) => `${count} ${kind}${count > 1 && kind !== 'audio' ? 's' : ''}`)
+    if (parts.length > 0) warn(notes, code, `${code === 'followers_removed' ? 'Removed with their shot' : 'Moved along with the shots'}: ${parts.join(', ')}`)
+  }
+  const gone = (clipId: string) => was.has(clipId) && !now.has(clipId)
+  const transitions = after.transitions?.some((item) => gone(item.fromClipId) || gone(item.toClipId))
+    ? after.transitions.filter((item) => !gone(item.fromClipId) && !gone(item.toClipId)) : after.transitions
+  return { ...after, tracks, textClips, ...(transitions ? { transitions } : {}) }
+}
