@@ -64,7 +64,7 @@ test('composer boundary accepts the real projection and rejects malformed model 
   assert.deepEqual(parseLaneComposerContext(context), context);
   const malformed = structuredClone(context);
   Object.assign(malformed.availableModels[0]!.modes[0]!, { consumesAnchors: [123] });
-  assert.throws(() => parseLaneComposerContext(malformed), /Expected string/);
+  assert.throws(() => parseLaneComposerContext(malformed), /Invalid input: expected string, received number/);
   assert.throws(() => parseLaneComposerContext({ ...context, availableModels: [{ modelKey: 'incomplete' }] }));
   assert.deepEqual(parseLaneComposerContext({ approvalPolicy: policy }), { approvalPolicy: policy });
 });
