@@ -16,6 +16,9 @@ import { launchNomiApp } from './_launchApp.mjs'
 import { expectVisible, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { requireRealMediaAssets } from './fixtures/realMedia.mjs'
+import { uiText } from './full-walk/invariants.mjs'
+
+const IDLE_LABEL = uiText('zh-CN', 'timelinePreview.exportMp4')
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shotsDir = path.join(repoRoot, 'tests/ux/shots/preview-export-busy')
@@ -220,7 +223,7 @@ try {
     JSON.stringify(idleState),
   )
   check(
-    idleState.title === null && idleState.label === '导出 MP4' && idleState.text === '导出 MP4',
+    idleState.title === null && idleState.label === IDLE_LABEL && idleState.text === IDLE_LABEL,
     '阳性对照：空闲可见文字显示「导出 MP4」，aria-label 保持「导出 MP4」零破坏，无原生 title',
     JSON.stringify(idleState),
   )
@@ -334,8 +337,8 @@ try {
     `entries=${JSON.stringify(listExportEntries())} settleMs=${cancelSettledMs}`,
   )
   check(
-    afterCancel.busy === 'false' && !afterCancel.disabled && afterCancel.label === '导出 MP4'
-      && afterCancel.text === '导出 MP4' && afterCancel.errorBanner === null,
+    afterCancel.busy === 'false' && !afterCancel.disabled && afterCancel.label === IDLE_LABEL
+      && afterCancel.text === IDLE_LABEL && afterCancel.errorBanner === null,
     '③取消完成后干净回到空闲「导出 MP4」，不弹红报错条',
     JSON.stringify(afterCancel),
   )
@@ -400,7 +403,7 @@ try {
   }))
   check(
     idleAfterSecond.busy === 'false' && !idleAfterSecond.disabled
-      && idleAfterSecond.label === '导出 MP4' && idleAfterSecond.text === '导出 MP4',
+      && idleAfterSecond.label === IDLE_LABEL && idleAfterSecond.text === IDLE_LABEL,
     '④二次导出结束后按钮恢复「导出 MP4」可点态',
     JSON.stringify(idleAfterSecond),
   )

@@ -267,10 +267,14 @@ describe.skipIf(!process.env.NOMI_PERF)("performance: 30 segments over 20 files,
     manifest.timeline.tracks = manifest.timeline.tracks.filter((track) => track.id !== "audio");
     manifest.assets = Object.fromEntries(assets.map((id) => [id, { id, kind: "video", url: `nomi-local://${id}` }]));
     const free = (): number => { const volume = fs.statfsSync(draftsDir); return volume.bavail * volume.bsize; };
+    // 刚写的 2GB 素材要先落盘，否则延迟分配会在做草稿那几秒里扣空闲空间、记到草稿头上。
+    const settle = async (): Promise<void> => { execFileSync("/bin/sync"); await new Promise((done) => setTimeout(done, 8_000)); };
+    await settle();
     const before = free();
     const started = performance.now();
     const result = await sendToJianying(value, { compile, now: NOW });
     const seconds = (performance.now() - started) / 1000;
+    await settle();
     process.stdout.write(`[jianying-perf] elapsed=${seconds.toFixed(2)}s diskGrowth=${((before - free()) / 1048576).toFixed(0)}MB load=${os.loadavg()[0].toFixed(1)}\n`);
     expect(result.ok).toBe(true);
   }, 600_000);

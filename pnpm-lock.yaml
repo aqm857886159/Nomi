@@ -15,6 +15,9 @@ overrides:
   '@earendil-works/pi-tui': 1.10.0
 
 patchedDependencies:
+  capcut-cli@0.39.2:
+    hash: 1c200f30742d7a6f092a9e6b28f4df21917bcf0e07b549dc56356ee5c902cd02
+    path: patches/capcut-cli@0.39.2.patch
   ffmpeg-static@5.3.0:
     hash: 721fc7c15d08ec8ab476e0f1bf81c4b6fc6fd0f76971500e286a2f3f4f44346f
     path: patches/ffmpeg-static@5.3.0.patch
@@ -61,7 +64,7 @@ importers:
         version: 2.1.1
       capcut-cli:
         specifier: 0.39.2
-        version: 0.39.2
+        version: 0.39.2(patch_hash=1c200f30742d7a6f092a9e6b28f4df21917bcf0e07b549dc56356ee5c902cd02)
       electron-updater:
         specifier: ^6.8.9
         version: 6.8.9
@@ -11113,7 +11116,7 @@ snapshots:
 
   caniuse-lite@1.0.30001793: {}
 
-  capcut-cli@0.39.2: {}
+  capcut-cli@0.39.2(patch_hash=1c200f30742d7a6f092a9e6b28f4df21917bcf0e07b549dc56356ee5c902cd02): {}
 
   caseless@0.12.0: {}
 

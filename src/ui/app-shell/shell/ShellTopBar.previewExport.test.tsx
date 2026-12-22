@@ -222,7 +222,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       })
 
       const getBtn = () => container.querySelector<HTMLButtonElement>('[data-shell-export]')!
-      expect(getBtn().textContent).toContain('导出 MP4')
+      expect(getBtn().textContent).toContain(zhTimelinePreview.exportMp4)
       expect(getBtn().disabled).toBe(false)
 
       // 1. Click to start export -> flips to clickable "导出中 42% · 取消"
@@ -258,7 +258,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       })
       expect(getBtn().getAttribute('data-export-busy')).toBe('false')
       expect(getBtn().disabled).toBe(false)
-      expect(getBtn().textContent).toContain('导出 MP4')
+      expect(getBtn().textContent).toContain(zhTimelinePreview.exportMp4)
       expect(container.querySelector('[data-preview-export-error]')).toBeNull()
       expect(reportPreviewExportFailureMock).not.toHaveBeenCalled()
       expect(reportPreviewExportSuccessMock).not.toHaveBeenCalled()
