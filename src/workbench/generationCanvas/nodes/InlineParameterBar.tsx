@@ -21,7 +21,7 @@ import { NodePromptToolCluster } from './NodePromptToolCluster'
 import { PANEL_W, useParameterPanelPlacement } from './parameterPanelPlacement'
 import { ParameterOptionGroup, ParameterPanelGroup } from './controls/ParameterControlBody'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
-import { ComposerFooterConnectButton, EmptyModelCatalogControl, withCatalogStatusNote } from './InlineParameterBarParts'
+import { CatalogStatusNote, ComposerFooterConnectButton, EmptyModelCatalogControl } from './InlineParameterBarParts'
 
 function revealInScrollParent(el: HTMLElement): void {
   let scroller: HTMLElement | null = el.parentElement
@@ -468,16 +468,18 @@ export default function InlineParameterBar({
 
   if (emptyCatalog) {
     return wrapFooter(
-      withCatalogStatusNote(
-        <EmptyModelCatalogControl
-          status={modelCatalogStatus.status}
-          hideModel={hideModel}
-          wrap={wrap}
-          options={modelSelect.modelOptions}
-          onModelPick={modelSelect.onModelPick}
-        />,
-        modelCatalogStatus,
-      ),
+      <CatalogStatusNote
+        content={
+          <EmptyModelCatalogControl
+            status={modelCatalogStatus.status}
+            hideModel={hideModel}
+            wrap={wrap}
+            options={modelSelect.modelOptions}
+            onModelPick={modelSelect.onModelPick}
+          />
+        }
+        modelCatalogStatus={modelCatalogStatus}
+      />,
     )
   }
 
@@ -655,5 +657,5 @@ export default function InlineParameterBar({
     </div>
   )
   // 这一次读目录失败、但上一份清单还在屏上（stale_kept）或冷启动加载失败（api_unreachable）：说清楚状态与原因，平时 DOM 不变。
-  return wrapFooter(withCatalogStatusNote(bar, modelCatalogStatus), summarySlot)
+  return wrapFooter(<CatalogStatusNote content={bar} modelCatalogStatus={modelCatalogStatus} />, summarySlot)
 }

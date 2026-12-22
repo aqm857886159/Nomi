@@ -14,10 +14,13 @@ import {
 } from '../../../design'
 import { openApimartConnect, openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
 
-export function withCatalogStatusNote(
-  content: JSX.Element,
-  modelCatalogStatus: { status: ModelCatalogStatus; message: string },
-): JSX.Element {
+export function CatalogStatusNote({
+  content,
+  modelCatalogStatus,
+}: {
+  content: JSX.Element
+  modelCatalogStatus: { status: ModelCatalogStatus; message: string }
+}): JSX.Element {
   switch (modelCatalogStatus.status) {
     case 'stale_kept':
       return (
