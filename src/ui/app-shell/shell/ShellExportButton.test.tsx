@@ -23,7 +23,7 @@ import { ShellExportButton } from './ShellExportButton'
 const host = document.createElement('div')
 let root: ReturnType<typeof createRoot> | null = null
 
-async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn() }): Promise<void> {
+async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn() }, compact = false): Promise<void> {
   installBridge(exports)
   const timeline = createDefaultTimeline()
   timeline.textClips = [{ id: 't', text: 'x', style: 'caption', startFrame: 0, endFrame: 30 }]
@@ -31,7 +31,7 @@ async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn(
   document.body.appendChild(host)
   root = createRoot(host)
   await act(async () => {
-    root?.render(<TooltipProvider><ShellExportButton compact={false} projectName="p" /></TooltipProvider>)
+    root?.render(<TooltipProvider><ShellExportButton compact={compact} projectName="p" /></TooltipProvider>)
   })
 }
 
@@ -50,6 +50,25 @@ describe('ShellExportButton', () => {
       arrow?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     })
     expect([...document.querySelectorAll('[data-menu-item]')].map((item) => item.getAttribute('data-menu-item'))).toEqual(['mp4', 'jianying'])
+  })
+
+  it('folds into one menu button when the bar is crowded', async () => {
+    await mount({ sendToJianying: vi.fn() }, true)
+    expect(document.querySelector('[data-shell-export-more]')).toBeNull()
+    const button = document.querySelector<HTMLButtonElement>('[data-shell-export]')
+    expect(button?.getAttribute('aria-label')).toBe('timelinePreview.exportMenu')
+    expect(button?.getAttribute('aria-haspopup')).toBe('menu')
+    await act(async () => {
+      button?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect([...document.querySelectorAll('[data-menu-item]')].map((item) => item.getAttribute('data-menu-item'))).toEqual(['mp4', 'jianying'])
+  })
+
+  it('keeps the crowded button a plain export where there is no menu', async () => {
+    await mount({}, true)
+    const button = document.querySelector<HTMLButtonElement>('[data-shell-export]')
+    expect(button?.getAttribute('aria-label')).toBe('timelinePreview.exportMp4')
+    expect(button?.getAttribute('aria-haspopup')).toBeNull()
   })
 
   it('shows no arrow without the capability', async () => {

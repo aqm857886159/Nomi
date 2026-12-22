@@ -1,4 +1,5 @@
 // 顶栏右上的「导出」：大按钮出 MP4；Mac 上旁边一个小箭头，里面是同一件事的另一个去处「去剪映接着改」。
+// 挤到只剩图标时，两颗合成一颗、点开就是那张菜单——箭头不许再占让位的宽（拍板图 NomiEntryTopbar 的顺序）。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
@@ -32,7 +33,7 @@ import { JianyingReceipt } from './JianyingReceipt'
 
 const PILL = 'app-no-drag inline-flex h-8 items-center border-0 text-caption font-medium bg-nomi-ink text-nomi-paper hover:bg-nomi-ink-80 disabled:pointer-events-none disabled:opacity-60'
 
-/** `compact` = 顶栏挤的时候只留图标（箭头照样在）。 */
+/** `compact` = 顶栏挤的时候只留图标。分辨率不在按钮上：菜单、右栏「导出分辨率」和悬停提示里都有。 */
 export function ShellExportButton({ compact, projectName }: { compact: boolean; projectName: string }): JSX.Element {
   const { t } = useTranslation()
   const previewExport = usePreviewExportState()
@@ -46,7 +47,8 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
   const percent = Math.round(previewExport.progress * 100)
   const sending = useJianyingHandoff((state) => state.sending)
   const jianyingAvailable = shellChromePlatform() === 'mac' && Boolean(getDesktopBridge()?.exports?.sendToJianying)
-  const showArrow = jianyingAvailable && !exportBusy && !sending
+  const hasMenu = jianyingAvailable && !exportBusy && !sending
+  const merged = hasMenu && compact
   const disabled = !sending && (empty || cancelling)
 
   const label = sending ? t('timelinePreview.jianying.sending')
@@ -58,53 +60,59 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
     : cancelling ? t('timelinePreview.exportCancelling')
       : exportBusy
         ? t('timelinePreview.exporting', { percent })
-        : t('timelinePreview.exportMp4WithResolution', { resolution })
+        : t('timelinePreview.exportMp4')
   const tooltip = sending || exportBusy ? label
     : empty ? t('timelinePreview.exportEmptyReason')
       : `${label} · ${aspect} · ${resolution}`
   const onMainClick = sending ? cancelJianyingHandoff : exportBusy ? requestPreviewExportCancel : requestPreviewExport
   const anchorRef = React.useRef<HTMLSpanElement | null>(null)
+  const [menuOpen, setMenuOpen] = React.useState(false)
+
+  const items = [
+    { id: 'mp4', label: t('timelinePreview.exportMp4WithResolution', { resolution }), icon: IconDownload, onSelect: requestPreviewExport },
+    {
+      id: 'jianying',
+      label: t('timelinePreview.jianying.continue'),
+      description: t('timelinePreview.jianying.oneWay'),
+      icon: IconExternalLink,
+      onSelect: () => { void startJianyingHandoff(projectName) },
+    },
+  ]
+  const mainButton = (
+    <WorkbenchButton
+      className={cn(
+        PILL,
+        'gap-1.5',
+        hasMenu && !merged ? 'rounded-l-full rounded-r-none' : 'rounded-pill',
+        compact ? 'w-8 justify-center px-0' : 'px-3',
+      )}
+      iconTier="tool"
+      aria-label={merged ? t('timelinePreview.exportMenu') : label}
+      aria-busy={cancelling || sending || undefined}
+      data-export-busy={exportBusy ? 'true' : 'false'}
+      data-export-cancelling={cancelling ? 'true' : undefined}
+      data-shell-export
+      data-shell-export-compact={compact ? 'true' : undefined}
+      disabled={disabled}
+      onClick={merged ? undefined : onMainClick}
+    >
+      {exportBusy || sending ? <NomiLoadingMark size={14} className="shrink-0" /> : <IconDownload />}
+      <span className={cn('whitespace-nowrap', compact && 'hidden')}>{text}</span>
+    </WorkbenchButton>
+  )
 
   return (
-    <span ref={anchorRef} className="app-no-drag mx-1 inline-flex items-center gap-px">
-      <BarTooltip label={tooltip}>
+    <span ref={anchorRef} className="app-no-drag mx-1 inline-flex items-center gap-px" data-shell-export-group>
+      <BarTooltip label={tooltip} muted={merged && menuOpen}>
         <span className={cn('inline-flex', disabled && 'cursor-not-allowed')} tabIndex={disabled ? 0 : undefined}>
-          <WorkbenchButton
-            className={cn(
-              PILL,
-              'gap-1.5',
-              showArrow ? 'rounded-l-full rounded-r-none' : 'rounded-pill',
-              compact ? 'w-8 justify-center px-0' : 'px-3',
-            )}
-            iconTier="tool"
-            aria-label={label}
-            aria-busy={cancelling || sending || undefined}
-            data-export-busy={exportBusy ? 'true' : 'false'}
-            data-export-cancelling={cancelling ? 'true' : undefined}
-            data-shell-export
-            data-shell-export-compact={compact ? 'true' : undefined}
-            disabled={disabled}
-            onClick={onMainClick}
-          >
-            {exportBusy || sending ? <NomiLoadingMark size={14} className="shrink-0" /> : <IconDownload />}
-            <span className={cn('whitespace-nowrap', compact && 'hidden')}>{text}</span>
-          </WorkbenchButton>
+          {merged ? <WorkbenchMenu align="end" ariaLabel={t('timelinePreview.exportMenu')} items={items} trigger={mainButton} onOpenChange={setMenuOpen} /> : mainButton}
         </span>
       </BarTooltip>
-      {showArrow ? (
+      {hasMenu && !merged ? (
         <WorkbenchMenu
           align="end"
           ariaLabel={t('timelinePreview.jianying.moreExports')}
-          items={[
-            { id: 'mp4', label: t('timelinePreview.exportMp4WithResolution', { resolution }), icon: IconDownload, onSelect: requestPreviewExport },
-            {
-              id: 'jianying',
-              label: t('timelinePreview.jianying.continue'),
-              description: t('timelinePreview.jianying.oneWay'),
-              icon: IconExternalLink,
-              onSelect: () => { void startJianyingHandoff(projectName) },
-            },
-          ]}
+          items={items}
           trigger={(
             <WorkbenchButton
               className={cn(PILL, 'w-6 justify-center rounded-l-none rounded-r-full px-0')}

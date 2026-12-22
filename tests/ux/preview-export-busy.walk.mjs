@@ -4,10 +4,10 @@ import { cleanupTestTemp, makeTempDir } from '../../scripts/_test-temp.mjs'
 // 产出: tests/ux/shots/preview-export-busy/*.png（自己 Read 亲眼看）
 //
 // 钉死五件事，每件都带阳性对照：
-//   ① 空闲态：单胶囊可点，可见文字外显「导出 MP4 · 1080p」，同时 aria-label 保持「导出 MP4」，悬停仅一层应用提示带画幅与分辨率。
+//   ① 空闲态：单胶囊可点，可见文字外显「导出 MP4」，同时 aria-label 保持「导出 MP4」，悬停仅一层应用提示带画幅与分辨率。
 //   ② 忙态翻面：点导出后同一颗胶囊原地翻面为可点击的「导出中 N% · 取消」（不新增第 2 颗按钮，不 disabled），aria-label 说清阶段、百分比与点击取消。
 //   ③ 真实取消：忙态期间点击该胶囊触发真实取消，不重发第二次导出请求，主进程杀掉编码子进程并清理 .partial.mp4（exports 目录 0 产出），不弹红报错。
-//   ④ 恢复与重导：取消完成后立即恢复空闲「导出 MP4 · 1080p」，再次点击完整导出成功产出 1 个非空 MP4。
+//   ④ 恢复与重导：取消完成后立即恢复空闲「导出 MP4」，再次点击完整导出成功产出 1 个非空 MP4。
 //   ⑤ 进度条渲染阶段文案，且带 role=progressbar 的 aria-valuenow。
 import fs from 'node:fs'
 import path from 'node:path'
@@ -205,7 +205,7 @@ try {
   const exportButton = win.locator(EXPORT_BUTTON).first()
   await expectVisible(exportButton, '顶栏「导出 MP4」按钮出现')
 
-  // ── ① 阳性对照：空闲态外显「导出 MP4 · 1080p」，同时 aria-label 保持「导出 MP4」 ─────────────
+  // ── ① 阳性对照：空闲态外显「导出 MP4」，同时 aria-label 保持「导出 MP4」 ─────────────
   const idleState = await exportButton.evaluate((el) => ({
     count: document.querySelectorAll('[data-shell-topbar] [data-shell-export]').length,
     busy: el.dataset.exportBusy,
@@ -220,8 +220,8 @@ try {
     JSON.stringify(idleState),
   )
   check(
-    idleState.title === null && idleState.label === '导出 MP4' && idleState.text === '导出 MP4 · 1080p',
-    '阳性对照：空闲可见文字显示「导出 MP4 · 1080p」，aria-label 保持「导出 MP4」零破坏，无原生 title',
+    idleState.title === null && idleState.label === '导出 MP4' && idleState.text === '导出 MP4',
+    '阳性对照：空闲可见文字显示「导出 MP4」，aria-label 保持「导出 MP4」零破坏，无原生 title',
     JSON.stringify(idleState),
   )
   await exportButton.hover()
@@ -335,8 +335,8 @@ try {
   )
   check(
     afterCancel.busy === 'false' && !afterCancel.disabled && afterCancel.label === '导出 MP4'
-      && afterCancel.text === '导出 MP4 · 1080p' && afterCancel.errorBanner === null,
-    '③取消完成后干净回到空闲「导出 MP4 · 1080p」，不弹红报错条',
+      && afterCancel.text === '导出 MP4' && afterCancel.errorBanner === null,
+    '③取消完成后干净回到空闲「导出 MP4」，不弹红报错条',
     JSON.stringify(afterCancel),
   )
   await screenshotSettled(win, { path: path.join(shotsDir, '03-cancelled-back-to-idle.png') })
@@ -400,8 +400,8 @@ try {
   }))
   check(
     idleAfterSecond.busy === 'false' && !idleAfterSecond.disabled
-      && idleAfterSecond.label === '导出 MP4' && idleAfterSecond.text === '导出 MP4 · 1080p',
-    '④二次导出结束后按钮恢复「导出 MP4 · 1080p」可点态',
+      && idleAfterSecond.label === '导出 MP4' && idleAfterSecond.text === '导出 MP4',
+    '④二次导出结束后按钮恢复「导出 MP4」可点态',
     JSON.stringify(idleAfterSecond),
   )
   await screenshotSettled(win, { path: path.join(shotsDir, '04-second-export-complete.png') })

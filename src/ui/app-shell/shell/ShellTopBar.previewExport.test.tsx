@@ -126,22 +126,22 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
     expect(button).not.toContain(' disabled=""')
   })
 
-  it('displays dynamic resolution (1080p / 720p) in idle pill text while preserving exact aria-label in zh-CN and en', () => {
+  it('keeps the resolution off the idle pill: text and aria-label are both the plain export name in zh-CN and en', () => {
     useRealTranslations = true
     state.timeline.textClips.push({ id: 'title', text: 'Title', style: 'title', startFrame: 0, endFrame: 30 })
 
     currentLocale = 'zh-CN'
     expect(exportMarkup().button).toContain('aria-label="导出 MP4"')
-    expect(exportMarkup().button).toContain('导出 MP4 · 1080p')
+    expect(exportMarkup().button).toContain('>导出 MP4<')
 
     state.timeline.resolution = '720p'
     expect(exportMarkup().button).toContain('aria-label="导出 MP4"')
-    expect(exportMarkup().button).toContain('导出 MP4 · 720p')
+    expect(exportMarkup().button).toContain('>导出 MP4<')
 
     currentLocale = 'en'
     state.timeline.resolution = '1080p'
     expect(exportMarkup().button).toContain('aria-label="Export MP4"')
-    expect(exportMarkup().button).toContain('Export MP4 · 1080p')
+    expect(exportMarkup().button).toContain('>Export MP4<')
   })
 
   it('flips the single pill in-place to clickable Exporting N% · Cancel when busy and disables during cancelling', () => {
@@ -222,7 +222,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       })
 
       const getBtn = () => container.querySelector<HTMLButtonElement>('[data-shell-export]')!
-      expect(getBtn().textContent).toContain('导出 MP4 · 1080p')
+      expect(getBtn().textContent).toContain('导出 MP4')
       expect(getBtn().disabled).toBe(false)
 
       // 1. Click to start export -> flips to clickable "导出中 42% · 取消"
@@ -258,7 +258,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       })
       expect(getBtn().getAttribute('data-export-busy')).toBe('false')
       expect(getBtn().disabled).toBe(false)
-      expect(getBtn().textContent).toContain('导出 MP4 · 1080p')
+      expect(getBtn().textContent).toContain('导出 MP4')
       expect(container.querySelector('[data-preview-export-error]')).toBeNull()
       expect(reportPreviewExportFailureMock).not.toHaveBeenCalled()
       expect(reportPreviewExportSuccessMock).not.toHaveBeenCalled()

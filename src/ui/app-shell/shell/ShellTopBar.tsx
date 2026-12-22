@@ -87,8 +87,9 @@ function useTopbarYield(
       // 能收的三样：此刻放开着就量一次省多少（进度数字与阶段名之间 gap-1.5；导出收成 28 圆；新版本字与图标之间 gap-1.5）。
       const metas = [...segment.querySelectorAll('[data-stepper-meta]')].map(visibleWidth)
       if (metas.length > 0 && metas.every((width) => width > 0)) savings.current.meta = metas.reduce((sum, width) => sum + width + 6, 0)
-      const exportButton = header.querySelector('[data-shell-export]')
-      if (exportButton && exportButton.getAttribute('data-shell-export-compact') !== 'true') savings.current.export = Math.max(0, visibleWidth(exportButton) - 32)
+      // 量整组（主按钮 + 旁边的去处箭头）：收起时两颗合成一颗 28 圆，省下的是整组的宽。
+      const exportGroup = header.querySelector('[data-shell-export-group]')
+      if (exportGroup && !exportGroup.querySelector('[data-shell-export-compact]')) savings.current.export = Math.max(0, visibleWidth(exportGroup) - 32)
       const updateLabel = header.querySelector('[data-update-badge] [data-update-label]')
       if (updateLabel && visibleWidth(updateLabel) > 0) savings.current.update = visibleWidth(updateLabel) + 6
       // 左簇项目名全藏起时的右沿：项目菜单的箭头（名字和箭头之间 gap-1）；改名输入框时就是输入框本身。
