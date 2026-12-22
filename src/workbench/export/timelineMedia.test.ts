@@ -4,6 +4,7 @@ import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
 
 const { resetRemoteMediaSavesForTests } = await import('../generationCanvas/runner/resultAssetLocalization')
 const { saveTimelineMedia, TimelineMediaError } = await import('./timelineMedia')
+const { useWorkbenchStore } = await import('../workbenchStore')
 const { default: i18n } = await import('../../i18n')
 
 const clip = (id: string, url: string, partial: Partial<TimelineClip> = {}): TimelineClip => ({
@@ -76,6 +77,17 @@ describe('导出前把素材存到本机', () => {
     ])
     await i18n.changeLanguage('en')
     await expect(save(timeline, nodes)).rejects.toThrow("雨夜, 车站: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.")
+  })
+
+  it('照提示到画布重新生成：时间轴跟着换成新的，再来一次就走得通', async () => {
+    const web = 'https://cdn.test/a.mp4'
+    dead = { [web]: 'link-expired' }
+    const old = node('雨夜', web)
+    useWorkbenchStore.setState({ timeline: timelineOf(clip('雨夜', web)) })
+    await expect(save(useWorkbenchStore.getState().timeline, [old])).rejects.toThrow('到画布重新生成或换掉')
+    const fresh = { id: 'r-new', type: 'video' as const, url: localOf('new.mp4'), createdAt: 2 }
+    useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes('n-雨夜', fresh)
+    expect(urls(await save(useWorkbenchStore.getState().timeline, [{ ...old, result: fresh, history: [fresh, old.result!] }]))).toEqual([localOf('new.mp4')])
   })
 
   it('长名字留头留尾，结尾的编号还分得清', async () => {
