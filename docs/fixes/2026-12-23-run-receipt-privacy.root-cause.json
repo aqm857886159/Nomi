@@ -66,8 +66,13 @@
     },
     {
       "path": "electron/jsonFile.ts",
-      "symbol": "DEFAULT_JSON_FILE_MODE",
-      "responsibility": "同步异步字节写使用同一私有默认权限"
+      "symbol": "writeJsonBytesAtomic",
+      "responsibility": "创建暂存文件时显式传入调用方指定的权限或统一默认的 0600。"
+    },
+    {
+      "path": "electron/jsonFile.ts",
+      "symbol": "writeJsonBytesAtomicAsync",
+      "responsibility": "创建暂存文件时显式传入调用方指定的权限或统一默认的 0600。"
     }
   ],
   "same_class_entry_points": [
