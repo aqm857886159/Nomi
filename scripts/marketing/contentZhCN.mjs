@@ -1,4 +1,4 @@
-import { homeShot, promoStill, zhPermissionSummary } from './contentShared.mjs'
+import { promoStill, zhPermissionSummary } from './contentShared.mjs'
 
 export const zhCN = {
   path: '/',
