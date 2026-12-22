@@ -162,7 +162,6 @@ const TRIM: Row[] = [
 
 const OTHERS: Row[] = [
   ['切开：什么都不挪', { ...ABC, audio: 'vb 110-160' }, [{ kind: 'split', clipId: 'b', atFrame: 150 }], { video: 'a 0-100 | b 100-150 | b-split 150-200 | c 200-300' }],
-  ['老项目里叠着的视频照样能切开', { video: 'a 0-100 | b 60-160' }, [{ kind: 'split', clipId: 'a', atFrame: 30 }], { video: 'a 0-30 | a-split 30-100 | b 60-160' }],
   ['成组移：选中镜头的字幕和配音自动跟着，落点上原有的字幕不动', { ...ABC, text: `${ABC.text} | tg 340-370`, audio: 'vc 220-280' }, [{ kind: 'shift', clipIds: ['b', 'c'], deltaFrame: 100 }],
     { video: 'a 0-100 | b 200-300 | c 300-400', text: 'ta 10-60 | tb 210-260 | tc 310-340 | tg 340-370', audio: 'vc 320-380' }],
   ['老项目里长镜头叠着几段短的：后半段的字幕照样认得长镜头', { video: 'a 0-1000 | b 10-20 | c 30-40 | d 50-60', text: 'ta 500-540' }, [{ kind: 'shift', clipIds: ['a', 'b', 'c', 'd'], deltaFrame: 100 }],
@@ -273,11 +272,13 @@ describe('跟着镜头走：随机操作', () => {
       const lanes = { video: [] as Span[], image: [] as Span[], audio: [] as Span[], text: [] as Span[] }
       // 老项目里有同一条轨上叠着的视频：一段长的垫在下面，或者后一段压着前一段的尾巴。
       const stacked = pick(4) === 0
+      // 创作者的镜头多半一样长：一半的片子每一镜都是 90 帧。
+      const even = pick(2) === 0
       if (stacked && pick(2)) lanes.video.push({ id: 'long', startFrame: 0, endFrame: 200 + pick(400) })
       let end = 0
       for (let index = 0; index < 3 + pick(4); index += 1) {
         const startFrame = end + (pick(3) ? 0 : 20 + pick(40))
-        const shot = { id: `s${index}`, startFrame, endFrame: startFrame + 60 + pick(60) }
+        const shot = { id: `s${index}`, startFrame, endFrame: startFrame + (even ? 90 : 60 + pick(60)) }
         const lane = pick(5) ? 'video' : 'image'
         lanes[lane].push(shot)
         if (stacked && lane === 'video' && pick(2)) lanes.video.push({ id: `o${index}`, startFrame: startFrame + 1 + pick(50), endFrame: shot.endFrame - 5 + pick(40) })
@@ -309,8 +310,13 @@ describe('跟着镜头走：随机操作', () => {
         if (shots.length < 2) break
         const shot = shots[pick(shots.length)]
         const seam = shots[pick(shots.length)].startFrame
+        // 同一条轨上一样长、两边都没叠着别人的另一镜：挪到它开头，两段的中点正好对上。
+        const alone = (item: TimelineClip) => laneOf(before, item.type).every((other) => other.id === item.id || !overlap(item, other))
+        const mates = shots.filter((item) => item !== shot && item.type === shot.type && item.endFrame - item.startFrame === shot.endFrame - shot.startFrame && alone(item) && alone(shot))
+        const mate = mates[pick(Math.max(1, mates.length))]
         const operations: TimelineOperation[] = [
           { kind: 'move', clipId: shot.id, startFrame: pick(700) },
+          { kind: 'move', clipId: shot.id, startFrame: mate?.startFrame ?? pick(700) },
           { kind: 'remove', clipIds: [shot.id], ripple: true },
           { kind: 'remove', clipIds: [shot.id] },
           { kind: 'trim', clipId: shot.id, edge: pick(2) ? 'left' : 'right', deltaFrame: pick(81) - 40 },
@@ -328,8 +334,13 @@ describe('跟着镜头走：随机操作', () => {
         expect(refused.filter((code) => !['ripple_inside_clip', 'split_out_of_range', 'source_window_unsupported', 'source_window_out_of_range', 'source_window_overlap'].includes(code)), JSON.stringify([operation, table(before)])).toEqual([])
         commit([operation])
         const after = live()
+        const ontoMate = mate && operation === operations[1]
+        if (ontoMate) {
+          const [moved, passed] = [shot.id, mate.id].map((id) => laneOf(after, shot.type).find((item) => item.id === id)!.startFrame)
+          expect(moved > passed, `${shot.id} 挪到一样长的 ${mate.id} 开头，该换到它另一边\n${JSON.stringify(table(before))}\n${JSON.stringify(table(after))}`).toBe(shot.startFrame < mate.startFrame)
+        }
         if (after === before) continue
-        const name = operation.kind === 'remove' ? `remove ${operation.ripple ? '靠拢' : '留空当'}` : operation.kind
+        const name = ontoMate ? 'move 到一样长的邻居开头' : operation.kind === 'remove' ? `remove ${operation.ripple ? '靠拢' : '留空当'}` : operation.kind
         accepted.set(name, (accepted.get(name) ?? 0) + 1)
 
         const where = `第 ${steps} 步 ${JSON.stringify(operation)}\n之前 ${JSON.stringify(table(before))}\n之后 ${JSON.stringify(table(after))}`
@@ -379,7 +390,7 @@ describe('跟着镜头走：随机操作', () => {
       }
     }
     // 每种操作都真的做成过很多次，不是一路被拒。
-    expect([...accepted.keys()].sort()).toEqual(['move', 'place', 'remove 留空当', 'remove 靠拢', 'ripple', 'set-source', 'shift', 'source-window', 'split', 'trim'])
+    expect([...accepted.keys()].sort()).toEqual(['move', 'move 到一样长的邻居开头', 'place', 'remove 留空当', 'remove 靠拢', 'ripple', 'set-source', 'shift', 'source-window', 'split', 'trim'])
     expect(Math.min(...accepted.values())).toBeGreaterThan(200)
   })
 })

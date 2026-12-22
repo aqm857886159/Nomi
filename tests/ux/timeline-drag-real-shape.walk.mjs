@@ -412,6 +412,21 @@ const points = {
     const movedFrames = (a2.x - b2.x) / ppf
     record('ins-gap', '第 2 段右移 90 帧进空位：只它自己动（+90±1 帧），第 1、4 段不动', Math.abs(movedFrames - 90) <= 1 && Math.abs(a1.x - b1.x) < 0.5 && Math.abs(a4.x - b4.x) < 0.5, { movedFrames })
   },
+  async 'snap-swap'(kit) {
+    // 四段等长，第 1 段拖到吸附线亮在第 2 段开头就松手：起点停在线上。只认起点：弹回原处时它的尾巴也正好压在这条线上。
+    const ppf = await kit.pxPerFrame(1)
+    const guide = kit.panel.locator('.workbench-timeline__snap-guide')
+    const seen = []
+    await dragClip(kit, 1, CLIP_FRAMES * ppf - 3, { midSample: async () => {
+      seen.push(await guide.count() ? (await kit.box(guide)).x : null)
+      await panelShot(kit, `f${seen.length}`)
+    } })
+    await panelShot(kit, 'release')
+    const line = seen.at(-1)
+    const order = await visualOrder(kit)
+    const landed = await kit.box(kit.clipLoc(1))
+    record('snap-swap', '等长四段，第 1 段拖到第 2 段开头的吸附线松手：换到第 2 位，起点在线上', order.join() === '2,1,3,4' && line !== null && Math.abs(landed.x - line) < 1.5, { order, line, startX: landed.x })
+  },
   async switch(kit) {
     // 预览页与生成页各有一个时间轴面板、共用一份缩放：切过去必须按那边的宽度重新适配（内容占满视口，不是停在预览页那份比例）。
     const fillRatio = async (panel) => {
@@ -483,7 +498,7 @@ const points = {
   },
 }
 
-const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'trans-orphan']
+const order = ['3.2b', '3.2c', '3.2+', '3.2+left', '3.3', 'handle', 'seam', 'zoom', 'switch', '3.4', 'seam-row', 'ins-after4', 'ins-pastend', 'ins-gap', 'snap-swap', 'trans-orphan']
 for (const point of order) {
   if (!wanted(point)) continue
   try {

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { useWorkbenchStore } from '../../workbenchStore'
-import type { TimelineClip } from '../timelineTypes'
+import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { editTimeline } from './timelineKernel'
 import { loadTimeline, type KernelTimeline } from './timelineSavedForm'
 
@@ -20,7 +20,7 @@ function world(video: TimelineClip[], audio: TimelineClip[] = [], transitions?: 
     ...(transitions ? { transitions } : {}),
   }).timeline
 }
-const trackOf = (state: KernelTimeline, id: string) => state.tracks.find((track) => track.id === id)!
+const trackOf = (state: TimelineState, id: string) => state.tracks.find((track) => track.id === id)!
 
 function insert(state: KernelTimeline, clipId: string, startFrame: number): KernelTimeline {
   const result = editTimeline(state, [{ kind: 'move', clipId, startFrame }])
@@ -28,7 +28,7 @@ function insert(state: KernelTimeline, clipId: string, startFrame: number): Kern
   return result.timeline
 }
 
-const spans = (state: KernelTimeline, trackId = 'videoTrack'): Array<[string, number, number]> =>
+const spans = (state: TimelineState, trackId = 'videoTrack'): Array<[string, number, number]> =>
   [...trackOf(state, trackId).clips].sort((a, b) => a.startFrame - b.startFrame).map((item) => [item.id, item.startFrame, item.endFrame])
 
 describe('move: insert in order', () => {
@@ -81,6 +81,15 @@ describe('move: insert in order', () => {
     const next = insert(state, 'a', 45)
     expect(trackOf(next, 'audioTrack').clips.map((item) => item.id)).toEqual(['m'])
     expect(trackOf(next, 'videoTrack').clips.map((item) => item.id).sort()).toEqual(['a', 'b'])
+  })
+
+  // 从别的轨过来：正好压在中点上不算越过，插在那一段前面，就落在指定的那一帧
+  it('a clip from another track dropped on the start of an equally long clip lands there and pushes it back', () => {
+    const state = world([clip('a', 0, 30), clip('b', 30, 60)])
+    const extra = { ...trackOf(state, 'videoTrack'), id: 'extra', clips: [clip('x', 0, 30)] }
+    const result = editTimeline({ ...state, tracks: [...state.tracks, extra] }, [{ kind: 'move', clipId: 'x', startFrame: 30, targetTrackId: 'videoTrack' }])
+    expect(result.ok).toBe(true)
+    expect(spans(result.timeline)).toEqual([['a', 0, 30], ['x', 30, 60], ['b', 60, 90]])
   })
 
   it('keeps existing transition records whose seam survives', () => {

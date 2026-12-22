@@ -104,7 +104,7 @@ function dropBrokenSeams(before: TimelineState, after: TimelineState): TimelineS
 /**
  * 按序插入：把一段放到某一帧的唯一规则。
  *  - 落点是空位，或它本来就是最后一段往后拖：原样放下，别的不动。
- *  - 压到别的片段，或到了片尾（正好等于片尾也算）：按中心越过了几个邻居的中点决定排在第几位。
+ *  - 压到别的片段，或到了片尾（正好等于片尾也算）：按中心越过了几个邻居的中点决定排在第几位。正好压在中点上，往后挪算越过了，往前挪和从别的轨过来不算。
  *    次序没变：停在前后两段之间离落点最近的空位，别的不动。
  *    次序变了：补上它原来空出的位置，后面的整体后推。只补、只推它自己那段长度，别处已有的空位一帧不动。
  *  - 从别的轨过来的：这条轨上没有它空出的位置，只推不补。
@@ -119,7 +119,8 @@ function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, start
   if (free && (startFrame < lastEndOf(others) || wasLast || !fromThisTrack)) return { clips: [...others, withClipStartFrame(clip, startFrame)] }
   const blocks = blocksOf(others)
   const center = startFrame + duration / 2
-  const index = blocks.filter((block) => (block.startFrame + block.endFrame) / 2 < center).length
+  const onward = fromThisTrack && startFrame > clip.startFrame
+  const index = blocks.map((block) => (block.startFrame + block.endFrame) / 2).filter((middle) => onward ? middle <= center : middle < center).length
   const low = blocks[index - 1]?.endFrame ?? 0
   const high = (blocks[index]?.startFrame ?? Number.MAX_SAFE_INTEGER) - duration
   const sameOrder = fromThisTrack && index === blocks.filter((block) => block.startFrame < clip.startFrame).length
