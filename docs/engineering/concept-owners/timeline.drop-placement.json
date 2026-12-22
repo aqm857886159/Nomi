@@ -19,5 +19,5 @@
   "forbidden_derivations": [],
   "allowed_consumers": [],
   "since": "2026-12-16",
-  "notes": "合同 docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json：拖动落位只有这一条规则，写在内核的 move 操作里。预览页拖动、方向键微移、画布剪辑节点、Agent 的移动都递 move 进来，只读结果；顺带挪动了哪几段在结果的 shiftedClips 里。"
+  "notes": "合同 docs/fixes/2026-12-16-timeline-drag-stuck.root-cause.json：拖动落位只有这一条规则，写在内核的 move 操作里。预览页拖动、方向键微移、画布剪辑节点、Agent 的移动都递 move 进来，只读结果；顺带挪动了哪几段在结果的 shiftedClips 里。老项目里同一条轨上本来就叠着的几段算一块，不插进它们中间。"
 }

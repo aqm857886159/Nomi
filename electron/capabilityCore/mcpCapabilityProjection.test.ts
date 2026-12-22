@@ -24,6 +24,7 @@ import {
 import { MCP_TOOL_RESOLVER } from "./mcpToolCatalog";
 import { createMcpProtocol, validateToolArguments, type McpTransport } from "./mcpProtocol";
 import { RpcTransportError } from "./mcpRpcError";
+import { buildToolErrorOutcome } from "./mcpToolErrorResults";
 
 type RpcMessage = {
   id?: unknown;
@@ -168,19 +169,18 @@ describe("canvas.read MCP capability projection", () => {
     expect(canvasReadSemanticInputSchema.safeParse({ projectId: "project-a" }).success).toBe(false);
   });
 
-  // 字幕永远跟着镜头走以后没有 includeText 了。装着旧版工具说明的外部客户端还会传它：忽略，不报错，也不往下传。
-  it("ignores includeText from older clients and no longer publishes it", () => {
+  // 字幕永远跟着镜头走以后没有 includeText 了。外部 Agent 还传它就照常被拒，拒绝的话里点出参数名，它自己能改。
+  it("rejects the retired includeText by name and no longer publishes it", () => {
     const tool = MCP_CAPABILITY_RESOLVER.resolve("nomi_timeline_edit")!;
     const ripple = { kind: "ripple", fromFrame: 30, deltaFrame: 15 };
-    const args = (operation: object) => ({
+    const check = (operation: object) => validateToolArguments(tool.name, tool.runtimeInputSchema, {
       leaseHandle: "lease-a", operation: "apply",
       plan: { planId: "plan-a", baseRevision: "revision-1", summary: "后移", operations: [operation] },
     });
-    const old = tool.prepareArguments!(args({ ...ripple, includeText: true }));
-    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, old)).toBeNull();
-    expect(tool.build(old)).toEqual(tool.build(args(ripple)));
-    expect(tool.build(old)).toMatchObject({ plan: { operations: [ripple] } });
-    expect(validateToolArguments(tool.name, tool.runtimeInputSchema, tool.prepareArguments!(args({ ...ripple, notAField: true })))).not.toBeNull();
+    expect(check(ripple)).toBeNull();
+    for (const locale of ["zh-CN", "en"] as const) {
+      expect(buildToolErrorOutcome(tool.name, check({ ...ripple, includeText: true }), locale).text).toContain("includeText");
+    }
     expect(JSON.stringify(tool.inputSchema)).not.toContain("includeText");
   });
 

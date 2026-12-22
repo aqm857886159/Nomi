@@ -88,6 +88,10 @@ const REORDER: Row[] = [
   ['⑥拖图片不带视频，照样能叠到另一段视频下面', { ...ABC, image: 'pb 110-190' }, move('pb', 10), { image: 'pb 10-90' }],
   ['字幕撞上：次序不变，前一条的尾巴让到后一条开头', { ...ABC, text: 'ta 0-50 | tb 150-220 | tc 230-260' }, move('a', 150),
     { video: 'b 0-100 | a 100-200 | c 200-300', text: 'tb 50-100 | ta 100-150 | tc 230-260' }],
+  ['老项目里两段视频叠着，把后一镜拖进去：叠着的当一整段，排到它前面', { video: 'a 0-100 | b 90-200 | c 200-300', text: 'tb 110-160' }, move('c', 40),
+    { video: 'c 0-100 | a 100-200 | b 190-300', text: 'tb 210-260' }],
+  ['老项目里两段视频叠着，把下面那段拖到最后：只收真正空出来的时间', { video: 'a 0-100 | b 20-60 | c 100-200', text: 'tc 110-160' }, move('a', 200),
+    { video: 'b 0-40 | c 40-140 | a 140-240', text: 'tc 50-100' }],
 ]
 
 const INSERT: Row[] = [
@@ -99,6 +103,8 @@ const INSERT: Row[] = [
     { video: 'a 0-100 | n 100-160 | b 160-260 | c 260-360 | d 360-460', audio: 'm 170-450' }],
   ['铺底正好从插入处开始：跟着后移，还从第 2 镜响起', { ...ABCD, audio: 'm 100-380' }, insert('n', 60, 100),
     { video: 'a 0-100 | n 100-160 | b 160-260 | c 260-360 | d 360-460', audio: 'm 160-440' }],
+  ['老项目里两段视频叠着，往叠着的地方插：插到这一叠的外面', { video: 'a 0-100 | b 90-200 | c 200-300' }, insert('n', 60, 110),
+    { video: 'a 0-100 | b 90-200 | n 200-260 | c 260-360' }],
 ]
 
 const REMOVE: Row[] = [
@@ -120,6 +126,8 @@ const REMOVE: Row[] = [
     { video: 'b 0-100 | c 100-200 | d 200-300', audio: 'm 0-280' }],
   ['只收真正空出来的时间，还有图片镜头占着的不收', { ...PICTURE_SHOT, image: 'p 80-200' }, cut(['a']),
     { video: 'c 120-220', image: 'p 0-120', text: 'tp 30-80 | tc 130-180' }],
+  ['老项目里两段视频叠着、同一帧开头，靠拢删长的：没点名的那段还在', { video: 'a 0-100 | b 0-60 | c 100-200', text: 'tc 110-160' }, cut(['a']),
+    { video: 'b 0-60 | c 60-160', text: 'tc 70-120' }],
   ['只删一段配音：画面还占着那段时间，谁都不靠', { ...ABC, audio: 'va 10-60 | vb 110-160' }, cut(['va']), { audio: 'vb 110-160' }],
   ['镜头和它的配音一起选中靠拢删：不再拒绝', { ...ABC, audio: 'vb 110-160 | vc 210-260' }, cut(['b', 'vb']),
     { video: 'a 0-100 | c 100-200', text: 'ta 10-60 | tc 110-160', audio: 'vc 110-160' }],
@@ -140,24 +148,33 @@ const TRIM: Row[] = [
     { video: 'a 0-100 | b 100-150 | c 200-300', text: 'tb 115-130 | tb2 130-150' }],
   ['右裁撞上：补到这一镜开头还不够，平分', { ...ABC, text: 'tb 110-130 | tb2 150-180' }, trim('right', -60),
     { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 100-120 | tb2 120-140' }],
+  ['一镜里五句字幕，裁得只剩一句的地方：先后不变，一句接一句往前让', { video: 'b 0-300', text: 't1 60-75 | t2 100-130 | t3 150-180 | t4 200-214 | t5 250-280' }, trim('right', -200),
+    { video: 'b 0-100', text: 't1 11-26 | t2 26-41 | t3 41-56 | t4 56-70 | t5 70-100' }],
   ['名下有两句字幕，最短裁到两帧', { ...ABC, text: 'tb 110-130 | tb2 150-180' }, trim('right', -99),
     { video: 'a 0-100 | b 100-102 | c 200-300', text: 'tb 100-101 | tb2 101-102' }],
   ['Agent 改素材起止：起点不动，字幕同右裁', { ...ABC, text: 'tb 150-180' }, [{ kind: 'source-window', clipId: 'b', sourceStartFrame: 20, sourceEndFrame: 60 }],
     { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }],
+  ['老项目里叠着的一镜换结果：不会被压在上面的那段挤成一帧', { video: 'a 0-100 | b 0-60' }, [{ kind: 'set-source', clipId: 'a', clip: clip('video', { id: 'a', startFrame: 0, endFrame: 140 }) }],
+    { video: 'a 0-100 | b 0-60' }],
   ['换成更短的结果：起点不动，字幕同右裁', { ...ABC, text: 'tb 150-180' }, [{ kind: 'set-source', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }) }],
     { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }],
 ]
 
 const OTHERS: Row[] = [
   ['切开：什么都不挪', { ...ABC, audio: 'vb 110-160' }, [{ kind: 'split', clipId: 'b', atFrame: 150 }], { video: 'a 0-100 | b 100-150 | b-split 150-200 | c 200-300' }],
+  ['老项目里叠着的视频照样能切开', { video: 'a 0-100 | b 60-160' }, [{ kind: 'split', clipId: 'a', atFrame: 30 }], { video: 'a 0-30 | a-split 30-100 | b 60-160' }],
   ['成组移：选中镜头的字幕和配音自动跟着，落点上原有的字幕不动', { ...ABC, text: `${ABC.text} | tg 340-370`, audio: 'vc 220-280' }, [{ kind: 'shift', clipIds: ['b', 'c'], deltaFrame: 100 }],
     { video: 'a 0-100 | b 200-300 | c 300-400', text: 'ta 10-60 | tb 210-260 | tc 310-340 | tg 340-370', audio: 'vc 320-380' }],
+  ['老项目里长镜头叠着几段短的：后半段的字幕照样认得长镜头', { video: 'a 0-1000 | b 10-20 | c 30-40 | d 50-60', text: 'ta 500-540' }, [{ kind: 'shift', clipIds: ['a', 'b', 'c', 'd'], deltaFrame: 100 }],
+    { video: 'a 100-1100 | b 110-120 | c 130-140 | d 150-160', text: 'ta 600-640' }],
   ['字幕开头处图片和视频重叠：归视频', { video: 'a 0-100 | c 200-300', image: 'p 60-200', text: 'tx 70-90' }, [{ kind: 'shift', clipIds: ['a'], deltaFrame: 20 }],
     { video: 'a 20-120 | c 200-300', text: 'tx 90-110' }],
   ['ripple：横跨起点的配乐留在原地，不再整个拒绝', { ...ABC, audio: 'm 0-300' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50 }],
     { video: 'a 0-100 | b 150-250 | c 250-350', text: 'ta 10-60 | tb 160-210 | tc 260-310' }],
   ['ripple 指画面轨：图片、字幕、配音照样跟', { ...ABC, image: 'pc 210-290', audio: 'vb 110-170' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'videoTrack' }],
     { video: 'a 0-100 | b 150-250 | c 250-350', image: 'pc 260-340', text: 'ta 10-60 | tb 160-210 | tc 260-310', audio: 'vb 160-220' }],
+  ['ripple 指图片轨：图片和它的字幕挪，视频是另外的镜头，不动', PICTURE_SHOT, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'imageTrack' }],
+    { image: 'p 150-250', text: 'ta 10-60 | tp 160-210 | tc 210-260' }],
   ['ripple 指声音轨：只挪声音', { ...ABC, audio: 'va 10-60 | vb 110-160' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'audioTrack' }], { audio: 'va 10-60 | vb 160-210' }],
   ['ripple 指声音轨：镜头没动，横跨起点的那段留下', { ...ABC, audio: 'vb 90-190 | vc 210-260' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'audioTrack' }], { audio: 'vb 90-190 | vc 260-310' }],
   ['ripple：配音早开头几帧、起点切到它，还是跟着它那一镜', { ...ABC, audio: 'vb 90-190' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50 }],
@@ -240,27 +257,34 @@ describe('跟着镜头走：其余', () => {
 // 下面这几条归属规矩是测试自己写的一份，不引用内核的：内核算错时两边对不上。
 const overlap = (a: Span, b: Span) => Math.max(0, Math.min(a.endFrame, b.endFrame) - Math.max(a.startFrame, b.startFrame))
 const mostlyOn = (item: Span, shots: readonly Span[]) => shots.find((shot) => overlap(item, shot) * 2 > item.endFrame - item.startFrame)
+/** 这一段里没被盖住的有几帧：一帧一帧数，叠着的不重复算。 */
+const bareFrames = ({ startFrame, endFrame }: Omit<Span, 'id'>, covers: readonly Span[]) => Array.from({ length: Math.max(0, endFrame - startFrame) }, (_, index) => startFrame + index)
+  .filter((frame) => !covers.some((cover) => cover.startFrame <= frame && frame < cover.endFrame)).length
 const shotsOf = (timeline: TimelineState): TimelineClip[] => {
   const videos = laneOf(timeline, 'video')
-  return [...videos, ...laneOf(timeline, 'image').filter((image) => videos.reduce((sum, video) => sum + overlap(image, video), 0) * 2 <= image.endFrame - image.startFrame)]
+  return [...videos, ...laneOf(timeline, 'image').filter((image) => bareFrames(image, videos) * 2 >= image.endFrame - image.startFrame)]
 }
 
 describe('跟着镜头走：随机操作', () => {
-  it('⑨两万步，每一步铺底不丢、各跟各的镜头、字幕不重叠、撤销一步逐字节回到原样', { timeout: 120_000 }, () => {
+  it('⑨两万步，每一步没点名的视频和铺底不丢、各跟各的镜头、字幕不重叠、撤销一步逐字节回到原样', { timeout: 120_000 }, () => {
     let seed = 7
     const pick = (count: number) => { seed = (seed * 16807) % 2147483647; return Math.floor((seed / 2147483647) * count) }
     const randomFilm = (): KernelTimeline => {
       const lanes = { video: [] as Span[], image: [] as Span[], audio: [] as Span[], text: [] as Span[] }
+      // 老项目里有同一条轨上叠着的视频：一段长的垫在下面，或者后一段压着前一段的尾巴。
+      const stacked = pick(4) === 0
+      if (stacked && pick(2)) lanes.video.push({ id: 'long', startFrame: 0, endFrame: 200 + pick(400) })
       let end = 0
       for (let index = 0; index < 3 + pick(4); index += 1) {
         const startFrame = end + (pick(3) ? 0 : 20 + pick(40))
         const shot = { id: `s${index}`, startFrame, endFrame: startFrame + 60 + pick(60) }
         const lane = pick(5) ? 'video' : 'image'
         lanes[lane].push(shot)
+        if (stacked && lane === 'video' && pick(2)) lanes.video.push({ id: `o${index}`, startFrame: startFrame + 1 + pick(50), endFrame: shot.endFrame - 5 + pick(40) })
         if (lane === 'video' && !pick(3)) lanes.image.push({ id: `p${index}`, startFrame: startFrame + pick(10), endFrame: shot.endFrame - pick(10) })
         if (startFrame - end > 25) lanes.text.push({ id: `g${index}`, startFrame: end + 5, endFrame: end + 20 })
         lanes.text.push({ id: `t${index}`, startFrame: startFrame + pick(10), endFrame: startFrame + 20 + pick(10) })
-        if (pick(2)) lanes.text.push({ id: `u${index}`, startFrame: startFrame + 30 + pick(10), endFrame: startFrame + 45 + pick(30) })
+        for (let extra = pick(2) * (1 + pick(4)), at = startFrame + 30; extra > 0 && at < shot.endFrame; extra -= 1, at += 6 + pick(20)) lanes.text.push({ id: `u${index}-${extra}`, startFrame: at, endFrame: at + 5 + pick(30) })
         end = shot.endFrame
       }
       const bed = pick(2) ? Math.floor(end * 0.7) : 0
@@ -317,14 +341,16 @@ describe('跟着镜头走：随机操作', () => {
         const videos = laneOf(before, 'video')
         /** 铺底该落在哪一帧：真正空出来的一帧一帧数，插入和 ripple 从变化处（含）起整体挪，片头那段不动。 */
         const landing = (start: number): number => {
-          if (closing) return start - Array.from({ length: Math.max(0, Math.min(start, shot.endFrame) - shot.startFrame) }, (_, index) => shot.startFrame + index)
-            .filter((frame) => !shots.some((other) => other !== shot && other.startFrame <= frame && frame < other.endFrame)).length
+          if (closing) return start - bareFrames({ startFrame: shot.startFrame, endFrame: Math.min(start, shot.endFrame) }, shots.filter((other) => other !== shot))
           const from = operation.kind === 'place' ? now.get(`n${round}-${turn}`)!.startFrame : operation.kind === 'ripple' ? operation.fromFrame : Infinity
           if (start === 0 || start < from) return start
           const pushed = videos.find((video) => video.startFrame >= from)
           return start + (operation.kind === 'ripple' ? operation.deltaFrame : pushed ? now.get(pushed.id)!.startFrame - pushed.startFrame : 0)
         }
 
+        // 没点名的视频一段不少，也不变长短。
+        const lengths = (items: readonly Span[]) => items.filter((item) => item.id !== shot.id).map((item) => `${item.id} ${item.endFrame - item.startFrame}`)
+        expect(lengths(laneOf(after, 'video')), where).toEqual(expect.arrayContaining(lengths(videos)))
         for (const item of [...laneOf(before, 'audio'), ...laneOf(before, 'image').filter((image) => !shots.includes(image))]) {
           const owner = mostlyOn(item, item.type === 'audio' ? shots : videos)
           const next = now.get(item.id)

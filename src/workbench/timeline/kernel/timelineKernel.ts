@@ -146,7 +146,9 @@ export function editTimeline<T extends TimelineState>(timeline: T, operations: r
     try {
       candidate = normalizeKernelTimeline(applyOperationRule(candidate, operation, notes) as T)
       const { findings } = inspectTimeline(candidate)
-      errors = findings.filter((finding) => !known.has(finding.key)).map((finding) => finding.diagnostic)
+      // 切开不多占一帧：查出来的重叠都是原来那段本来就有的，只是换了 id。
+      const old = ({ key, diagnostic }: (typeof findings)[number]) => known.has(key) || (operation.kind === 'split' && diagnostic.code === 'clips_overlap')
+      errors = findings.filter((finding) => !old(finding)).map((finding) => finding.diagnostic)
       known = new Set(findings.map((finding) => finding.key))
     } catch (error) {
       if (!(error instanceof TimelineRefusal)) throw error

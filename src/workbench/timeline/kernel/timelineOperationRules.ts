@@ -5,8 +5,8 @@ import { resolveClipFraming } from '../clipFraming'
 import { isFramableClip } from '../framingTarget'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
-import { closeTime, followShots, isShot, openTime, shotsOf, shotUnder, uncovered, type ShotsChanged, type TimeMap } from './timelineFollow'
-import { insertionFrame, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
+import { closeTime, followShots, openTime, shotsOf, shotUnder, uncovered, type ShotsChanged, type TimeMap } from './timelineFollow'
+import { blocksOf, insertionFrame, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { isFrame, isInteger, warn, type Notes, type TimelineDiagnostic } from './timelineInspect'
 
 // 每个操作怎么改时间轴，只在这一个文件里。界面、Agent、画布剪辑节点、采纳和对账都递操作进来，不自己算。
@@ -117,19 +117,20 @@ function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, start
   const free = others.every((item) => startFrame >= item.endFrame || item.startFrame >= startFrame + duration)
   const wasLast = others.every((item) => item.startFrame < clip.startFrame)
   if (free && (startFrame < lastEndOf(others) || wasLast || !fromThisTrack)) return { clips: [...others, withClipStartFrame(clip, startFrame)] }
+  const blocks = blocksOf(others)
   const center = startFrame + duration / 2
-  const index = others.filter((item) => (item.startFrame + item.endFrame) / 2 < center).length
-  const low = lastEndOf(others.slice(0, index))
-  const high = (others[index]?.startFrame ?? Number.MAX_SAFE_INTEGER) - duration
-  const sameOrder = fromThisTrack && index === others.filter((item) => item.startFrame < clip.startFrame).length
+  const index = blocks.filter((block) => (block.startFrame + block.endFrame) / 2 < center).length
+  const low = blocks[index - 1]?.endFrame ?? 0
+  const high = (blocks[index]?.startFrame ?? Number.MAX_SAFE_INTEGER) - duration
+  const sameOrder = fromThisTrack && index === blocks.filter((block) => block.startFrame < clip.startFrame).length
   if (sameOrder && low <= high) return { clips: [...others, withClipStartFrame(clip, Math.max(low, Math.min(high, startFrame)))] }
-  const close = closeTime(fromThisTrack ? [clip] : [])
-  const at = index < others.length ? close(others[index].startFrame) : close(low)
+  const close = closeTime(fromThisTrack ? uncovered(clip, blocks) : [])
+  const at = close(blocks[index]?.startFrame ?? low)
   const time = (frame: number) => openTime(at, duration)(close(frame))
   return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), withClipStartFrame(clip, at)], time }
 }
 
-/** 换结果后这一段占多长：起点不动，最多拉到下一段为止。要改这条规则只改这里。 */
+/** 换结果后这一段占多长：起点不动，最多拉到下一段为止；本来就压着下一段的，最多还是现在这么长。要改这条规则只改这里。 */
 function fitReplacement(current: TimelineClip, replacement: TimelineClip, nextStart: number): TimelineClip {
   const placed = withClipStartFrame({ ...replacement, id: current.id }, current.startFrame)
   return placed.endFrame <= nextStart ? placed : withVisibleRange(placed, placed.startFrame, Math.max(placed.startFrame + 1, nextStart))
@@ -213,7 +214,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       warn(notes, 'move_inserted', `Inserted in order at frame ${landed}${moved ? `; also shifted ${moved}${shifted.length > 8 ? ` and ${shifted.length - 8} more` : ''}` : ''}`)
     }
     const removed = target === source ? timeline : withTrackClips(timeline, source.id, source.clips.filter((item) => item.id !== clipId))
-    return { after: withTrackClips(removed, target.id, placed), rearranged: true, time: isShot(shotsOf(timeline), clipId) ? time : undefined }
+    return { after: withTrackClips(removed, target.id, placed), rearranged: true, time: shotsOf(timeline).all.includes(clip) ? time : undefined }
   },
 
   remove(timeline, { clipId, clipIds, ripple, closeAllGaps }) {
@@ -228,7 +229,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     }
     if (!ripple && !closeAllGaps) return after
     // 只收真正空出来的时间：还有别的镜头占着的不收。背景图、声音、字幕不算占着。
-    const shots = Object.values(shotsOf(timeline)).flat()
+    const shots = shotsOf(timeline).all
     const left: Span[] = shots.filter((shot) => !ids.has(shot.id))
     const freed = closeAllGaps ? uncovered({ startFrame: 0, endFrame: lastEndOf(left) }, left)
       : shots.filter((shot) => ids.has(shot.id)).reduce<Span[]>((free, shot) => [...free, ...uncovered(shot, [...left, ...free])], [])
@@ -412,7 +413,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       const start = nearestLegalStart(others, duration, startFrame)
       if (whenOccupied !== 'slide' && start !== startFrame) refuse('place_occupied', 'operation.clips', `Track ${track.id} is occupied at frame ${startFrame}`)
       next = withTrackClips(next, track.id, [...others, withClipStartFrame(clip, start)])
-      if (push > 0 && isShot(shotsOf(next), clip.id)) {
+      if (push > 0 && shotsOf(next).all.some((shot) => shot.id === clip.id)) {
         const [earlier, open] = [time, openTime(startFrame, push)]
         time = (frame) => open(earlier ? earlier(frame) : frame)
       }
@@ -429,7 +430,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
   'set-source'(timeline, { clipId, clip }) {
     const at = requireClip(timeline, clipId)
-    return { after: withClip(timeline, at, fitReplacement(at.clip, clip, at.track.clips[at.index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER)), resized: true }
+    return { after: withClip(timeline, at, fitReplacement(at.clip, clip, Math.max(at.clip.endFrame, at.track.clips[at.index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER))), resized: true }
   },
 }
 

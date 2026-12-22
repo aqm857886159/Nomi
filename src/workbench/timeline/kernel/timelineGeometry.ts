@@ -43,10 +43,22 @@ export function withClipStartFrame<T extends { startFrame: number; endFrame: num
 }
 
 export type Span = { startFrame: number; endFrame: number }
+export const byStart = (left: Readonly<Span>, right: Readonly<Span>) => left.startFrame - right.startFrame
 /** 整段挪到这一帧，长短不变；到 0 为止。没挪就还是原来那个对象。 */
 export const moveTo = <T extends Span>(clip: T, startFrame: number): T =>
   startFrame === clip.startFrame ? clip : withClipStartFrame(clip, startFrame)
 export const lastEndOf = (clips: readonly { endFrame: number }[]) => clips.reduce((end, clip) => Math.max(end, clip.endFrame), 0)
+
+/** 互相叠着的几段合成一整段（老项目里有）；挨着不算叠着。插入和换次序都按整段算，不会插进一叠中间。 */
+export function blocksOf(clips: readonly Readonly<Span>[]): Span[] {
+  const blocks: Span[] = []
+  for (const { startFrame, endFrame } of [...clips].sort(byStart)) {
+    const last = blocks[blocks.length - 1]
+    if (last && startFrame < last.endFrame) last.endFrame = Math.max(last.endFrame, endFrame)
+    else blocks.push({ startFrame, endFrame })
+  }
+  return blocks
+}
 
 export type TimelinePlacementClip = Readonly<{
   startFrame: number
@@ -59,7 +71,7 @@ export type TimelinePlacementClip = Readonly<{
  */
 export function insertionFrame(clips: readonly TimelinePlacementClip[], dropFrame: number): number {
   const frame = Math.max(0, Math.round(dropFrame))
-  const over = clips.find((clip) => frame > clip.startFrame && frame < clip.endFrame)
+  const over = blocksOf(clips).find((block) => frame > block.startFrame && frame < block.endFrame)
   if (!over) return frame
   return frame - over.startFrame <= over.endFrame - frame ? over.startFrame : over.endFrame
 }
