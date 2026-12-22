@@ -10,7 +10,7 @@ import {
  * **能不能干活**层面的假话。用户接了一家中转、设置页一片绿，生成时却处处「没有可用图像模型」，
  * 而这一页没有一个字对得上。徽标只能回答「连上没有」，回答不了「能干什么」，所以另给能力摘要。
  */
-export type ProviderHealthState = 'connected' | 'local' | 'needs-key' | 'disabled' | 'no-models'
+type ProviderHealthState = 'connected' | 'local' | 'needs-key' | 'disabled' | 'no-models'
 
 export type SettingsProviderInput = {
   key: string

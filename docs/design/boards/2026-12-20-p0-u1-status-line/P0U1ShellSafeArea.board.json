@@ -11,7 +11,7 @@
   "artboards": [
     "B07-safe-area"
   ],
-  "designIntent": "球的可放区 = 球所在层内缩 12 − Σ(障碍物外扩 8)。生成页球住画布格（GenerationWorkspace data-generation-agent-layer），时间轴条在格外，结构上够不到。障碍物 = data-canvas-bottom-dock（工具条、缩放簇、迷你画面窗）∪ 生成框整框（含发送键）∪ NodePointerReturnDock。球是单向让位者（data-bottom-dock-avoids），别人不让球。显示位置 = 离记忆位置最近的合法点，记忆位置不改写；生成框随平移推过来时球被推开，框走了回原位；缩窗同一个函数收回。找不到合法点时不画球（顶栏入口与 ⌘J 仍在）。非生成页须由工作区给球一层不含底栏的宿主（同生成页做法），未给的页面不放球——这条连带创作 / 预览页，实现前列调用方表。",
+  "designIntent": "球的可放区 = 球所在层内缩 12 − Σ(障碍物外扩 8)。生成页球住画布格（GenerationWorkspace data-generation-agent-layer），时间轴条在格外，结构上够不到。障碍物 = data-canvas-bottom-dock（工具条、缩放簇、迷你画面窗）∪ 生成框整框（含发送键）∪ NodePointerReturnDock。球是单向让位者（data-bottom-dock-avoids），别人不让球。显示位置 = 离记忆位置最近的合法点，记忆位置不改写；生成框随平移推过来时球被推开，框走了回原位；缩窗同一个函数收回。找不到合法点时不画球（顶栏入口与 ⌘J 仍在）。非生成页须由工作区给球一层不含底栏的宿主（同生成页做法），未给的页面不放球；逐页结论见同目录 design-card.md「球宿主调用方表」（放：生成页、创作页；不放：项目库、分镜页、预览页、设置弹窗；创作 / 预览两页由协调 2026-12-20 在 #2107 裁定）。",
   "priorArt": [
     {
       "kind": "same-surface",
@@ -170,6 +170,10 @@
     {
       "file": "src/workbench/generationCanvas/reactFlow/selectionToolbarPlacement.ts",
       "reason": "停靠区名单的读者、自己不画球；球按 data-bottom-dock-avoids 单向让位，实现前须逐个核它们是否跳过让位者（调用方表交 P0-U1b，未核前不算验证）"
+    },
+    {
+      "file": "src/workbench/creation/storyboard/StoryboardShotTable.tsx",
+      "reason": "分镜列表滚动容器读取自身作用域内底部选中工具条高度并让位、自己不画球；已复用 observeBottomDockClearance 跳过 data-bottom-dock-avoids 单向让位者"
     }
   ]
 }

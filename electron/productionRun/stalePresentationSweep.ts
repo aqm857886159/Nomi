@@ -28,7 +28,7 @@ import { currentPresentation, IN_APP_AGENT_ORIGIN_HOST, presentationIsOpen } fro
 import type { ProductionRun } from "./productionRunTypes";
 
 /** 本进程的启动时刻（模块装载那一刻）。测试可注入别的值。 */
-export const PROCESS_STARTED_AT = new Date().toISOString();
+const PROCESS_STARTED_AT = new Date().toISOString();
 
 export type StalePresentationSweepDeps = Readonly<{
   listRuns(projectId: string): readonly ProductionRun[];

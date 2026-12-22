@@ -10,7 +10,7 @@ import type {
   ProviderAdapterRun,
 } from "./types";
 
-export const TEXT_PRODUCTION_PATH_CREATE = { method: "POST", path: "/chat/completions" } as const;
+const TEXT_PRODUCTION_PATH_CREATE = { method: "POST", path: "/chat/completions" } as const;
 /**
  * 折叠在「看原始报错」里的**诊断**文本（英文技术描述，给来求助的人和 AI 看）。
  * 用户看到的解释不是这句——那句由 compileFailureReason 走 i18n（why.noGenericContract），

@@ -6,8 +6,8 @@
 // 「本地看不出、线上才炸」那一族（R17）。正常手机页发不出畸形帧，这条对真实用户零影响。
 import { MOBILE_CONTROL_MAX_BYTES } from '../shared/contracts/directorMobileBridge'
 
-export const MOBILE_PACKET_FLOATS = 8
-export const MOBILE_PACKET_BYTES = MOBILE_PACKET_FLOATS * 4
+const MOBILE_PACKET_FLOATS = 8
+const MOBILE_PACKET_BYTES = MOBILE_PACKET_FLOATS * 4
 
 /**
  * 位姿包各槽的量程（与 mobilePage.ts 的发包端逐项对齐）：

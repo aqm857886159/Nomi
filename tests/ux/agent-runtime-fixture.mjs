@@ -360,7 +360,7 @@ function sendResponsesText(state, reply) {
   response.end()
 }
 
-function sendReply(state, reply) {
+export function sendReply(state, reply) {
   if (!canWrite(state.response)) return
   if (reply.type === 'http-error') { jsonResponse(state.response, reply.status, reply.json); return }
   if (state.responses) return sendResponsesText(state, reply)

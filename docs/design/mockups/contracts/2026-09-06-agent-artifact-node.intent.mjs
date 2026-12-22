@@ -16,7 +16,10 @@ export default {
    * （门岗缺省拿 `mockup` 当正本）。`migratedAt` 是契约上一次真的照着样张逐条誊过的日期——
    * 2026-09-07 接手返工时补的这份契约，样张最后变更在 2026-09-06，对得上。
    */
-  mechanizes: { migratedAt: '2026-09-07' },
+  mechanizes: {
+    authoritySha256: 'f3a448ed1fecbb678020ded8ee1e92094cdb9b1ff780ab53ead6a94caf8daa7e',
+    migratedAt: '2026-09-07',
+  },
   surface: 'AI 手艺产物节点 · agent-artifact',
   layer: 'intent',
 

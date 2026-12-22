@@ -21,7 +21,7 @@ export type TimelineViewport = {
   fit: () => void
 }
 
-export const TIMELINE_LEFT_PAD = 12
+const TIMELINE_LEFT_PAD = 12
 const DEFAULT_PX_PER_SECOND = 36
 const MIN_PX_PER_SECOND = 6
 const MAX_PX_PER_SECOND = 600

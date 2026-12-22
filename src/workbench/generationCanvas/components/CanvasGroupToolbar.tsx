@@ -51,7 +51,7 @@ export type CanvasGroupToolbarProps = {
   onDelete: () => void
 }
 
-export type GroupToolbarHorizontal = { frameLeft: number; frameWidth: number; offsetX: number; stageWidth: number }
+type GroupToolbarHorizontal = { frameLeft: number; frameWidth: number; offsetX: number; stageWidth: number }
 
 /** 调用方（hook）给的版本：还没有组框位置，placement 由投影层按框的位置补上。 */
 export type CanvasGroupToolbarModel = Omit<CanvasGroupToolbarProps, 'placement' | 'horizontal' | 'onSizeChange'> & { canvasOffsetX: number; canvasOffsetY: number; stageWidth: number; stageHeight: number }

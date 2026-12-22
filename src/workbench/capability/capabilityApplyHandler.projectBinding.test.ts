@@ -113,12 +113,12 @@ describe('MCP lease project binding at the renderer capability boundary', () => 
     expect(executeTimelineWriteTarget).not.toHaveBeenCalled()
 
     await handleCapabilityApply('timeline.write', {
-      projectId: 'project-P', operation: 'undo', plan, expectedRevision: 'new', undoToken: 'token', reason: 'revise',
+      projectId: 'project-P', operation: 'undo', plan, expectedRevision: 'new', changeId: 'change-1', reason: 'revise',
       receiptProposalId: 'proposal', approvalId: 'approval', actionHash: 'hash',
     })
     const [request] = vi.mocked(executeTimelineWriteTarget).mock.calls[0]!
     expect(request).toMatchObject({
-      input: { operation: 'undo_timeline_edit', expectedRevision: 'new', undoToken: 'token', reason: 'revise' },
+      input: { operation: 'undo_timeline_edit', expectedRevision: 'new', changeId: 'change-1', reason: 'revise' },
       preconditions: { timeline: { revision: 'new' } },
       receiptProposalId: 'proposal', approvalId: 'approval', actionHash: 'hash',
     })

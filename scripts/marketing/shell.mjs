@@ -4,7 +4,6 @@
 import { homepageClientJs } from './client.mjs'
 import { contentByLocale } from './content.mjs'
 import { downloadUrls } from './downloads.mjs'
-import { demoPriceOptions } from './prices.mjs'
 
 export const escapeText = (value) => String(value)
   .replaceAll('&', '&amp;')
@@ -145,12 +144,12 @@ function renderMacInstallGuide(content) {
 function renderDialogs(content) {
   return `<dialog id="download-dialog" aria-labelledby="download-title">
   <div class="dialog-head"><strong id="download-title">${escapeText(content.download.title)}</strong><button class="dialog-close" type="button" aria-label="${escapeAttr(content.a11y.close)}">×</button></div>
-  <div class="dialog-body download-dialog-body"><p>${escapeText(content.download.description)}</p><div class="download-options">${renderDownloadOptions(content)}</div>${renderMacInstallGuide(content)}</div>
+  <div class="dialog-body download-dialog-body"><div class="download-options">${renderDownloadOptions(content)}</div>${renderMacInstallGuide(content)}</div>
 </dialog>`
 }
 
 function renderNoScriptDownload(content) {
-  return `<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>${escapeText(content.download.title)}</h2><p>${escapeText(content.download.description)}</p><div class="download-options">${renderDownloadOptions(content)}</div>${renderMacInstallGuide(content)}</div></section></noscript>`
+  return `<noscript><section class="download-fallback" id="download-options"><div class="wrap"><h2>${escapeText(content.download.title)}</h2><div class="download-options">${renderDownloadOptions(content)}</div>${renderMacInstallGuide(content)}</div></section></noscript>`
 }
 
 // Tripo 联盟计划（走 impact.com）的站点归属验证：它抓首页 <head> 找这一行，原样照抄、不能改写法。
@@ -224,7 +223,7 @@ ${main}
 ${renderFooter(content, runtimeFacts, locale, alternateHref, pageKey)}
 ${renderDialogs(content)}
 ${renderNoScriptDownload(content)}
-<script>${homepageClientJs(downloadUrls, { home, demoPrices: home ? demoPriceOptions(locale) : undefined, locale })}</script>${extraScriptTags}`
+<script>${homepageClientJs(downloadUrls, { home })}</script>${extraScriptTags}`
   return `<!doctype html>
 <html lang="${escapeAttr(content.htmlLang)}">
 <head>

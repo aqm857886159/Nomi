@@ -113,7 +113,7 @@ export async function arrangeProductionShots(ids: unknown) {
   const shotNodeIds = shotNodeIdsOf(ids)
   const result = await arrangeStoryboardToTimeline(shotNodeIds.length ? { nodeIds: shotNodeIds } : {})
   if (result.scopeError) throw new Error(result.scopeError)
-  if (!result.ok && result.total === 0) throw new Error('没有可排片的镜头')
+  if (!result.ok && result.total === 0) throw new Error('No shots are available to arrange on the timeline.')
   const timelineContract = draftFilmTimelineFromState(useWorkbenchStore.getState().timeline)
   return {
     arranged: result.sent.length,

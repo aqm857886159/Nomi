@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
+import { claimAppTask } from "../productionRun/appSpendDecision";
 import { capabilityCoreDir, type CapabilityOriginHost } from "../capabilityCore/security";
 import { writeCertificationJsonAtomic } from "./certificationPersistence";
 import { logError } from "../logging/logger";
@@ -10,12 +11,13 @@ import type {
   ProviderAdapterModelSelection,
 } from "../providerAdapter/types";
 import { VENDOR_AUTH_TYPE_SET } from "../shared/catalog/vendorAuth";
-import {
-  ADAPTER_CONTRACT_INSTRUCTIONS,
-  adapterContractJsonSchema,
-} from "../providerAdapter/agentCompileRequest";
 import { hasCompilerLanguageModel } from "../providerAdapter/serviceLanguageModels";
-import { cancelCertifyingRun, sessionModelResults, type IntegrationModelResult } from "./integrationSessionRunView";
+import {
+  cancelCertifyingRun,
+  projectIntegrationSession,
+  sessionModelResults,
+  type IntegrationSessionProjection,
+} from "./integrationSessionRunView";
 import {
   createIntegrationSessionReaper,
   integrationCertifyingDeadlineAt,
@@ -137,20 +139,6 @@ export type IntegrationSession = {
   adapterDraft?: ProviderAdapterDraft;
 };
 
-type IntegrationSessionProjection = Omit<
-  IntegrationSession,
-  "config" | "credentialRef" | "adapterDraft" | "compileRequest"
-> & {
-  config: Omit<IntegrationSession["config"], "workflow" | "uiWorkflow"> & {
-    workflow?: { present: boolean; bytes: number };
-    uiWorkflow?: { present: boolean; bytes: number };
-  };
-  credentialRef?: { status: IntegrationSession["credentialStatus"]; scope: string };
-  /** 交底 + 目标 schema + 撰写规则。驱动 Agent 照着它回填 proposal.adapterDraft。 */
-  compileRequest?: IntegrationCompileRequest & { contractSchema: Record<string, unknown>; instructions: string };
-  adapterDraft?: { present: boolean; modelKeys: string[] };
-  modelResults?: IntegrationModelResult[]; // 逐模型结论，含供应商原始错误；无 run 时不出现
-};
 export type PersistedIntegrationState = { version: 1; revision: number; sessions: IntegrationSession[] };
 type PersistedState = PersistedIntegrationState;
 type Dependencies = {
@@ -206,7 +194,6 @@ export function createRuntimeIntegrationSessionService(
   };
   const runTask = input.runTask;
   const fetchTaskResult = input.fetchTaskResult;
-  const mintSpendGrant = input.mintSpendGrant;
   const comfyBase = (
     session: IntegrationSession,
   ): { baseUrl: string; origin: string } => {
@@ -387,10 +374,16 @@ export function createRuntimeIntegrationSessionService(
         mediaKind: slot.mediaKind,
       })),
     });
-    const nodeId = `integration-${session.id}-${idempotencyKey}`;
-    const grantId = mintSpendGrant([nodeId], 1);
-    let operation = comfyOperationLedger.getByIdempotencyKey(`${session.id}:${idempotencyKey}`);
-    if (operation && operation.checkpoint === "prepared") {
+    const reserved = comfyOperationLedger.getByIdempotencyKey(`${session.id}:${idempotencyKey}`);
+    if (reserved?.checkpoint !== "prepared") throw new Error("comfy_reservation_unavailable");
+    let operation = reserved;
+    const request = {
+      kind: staged.taskKind, prompt: "Nomi ComfyUI workflow certification",
+      extras: { ...certificationMedia, modelKey: staged.modelKey, modelAlias: staged.modelKey, nodeId: reserved.runId,
+        certifyOutput: true, comfyCertificationRevisionId: staged.revisionId, integrationSessionId: session.id },
+    };
+    const markSubmitting = () => {
+      if (session.stage !== "certifying") throw new Error("comfy_session_closed");
       const operationKey = certificationModeOperationKey(staged.modelKey, staged.taskKind as ProfileKind, 1);
       operation = comfyOperationLedger.markSubmitting(operation.runId, {
         operationKey,
@@ -401,9 +394,8 @@ export function createRuntimeIntegrationSessionService(
         expectedRevision: operation.revision,
         now: (input.now || (() => new Date().toISOString()))(),
       });
-    }
+    };
     const recordSubmitted = async (remoteTaskId: string) => {
-      if (!operation) return;
       const current = comfyOperationLedger.getByRunId(operation.runId);
       if (!current || current.submissionState !== "submitting") return;
       operation = comfyOperationLedger.markSubmitted(operation.runId, {
@@ -413,27 +405,23 @@ export function createRuntimeIntegrationSessionService(
         now: (input.now || (() => new Date().toISOString()))(),
       });
     };
+    let task: ReturnType<typeof claimAppTask> | undefined;
     const result = await runComfyCandidateTest(
       {
         vendor: staged.vendorKey,
         candidate: { revisionId: staged.revisionId, modelKey: staged.modelKey, taskKind: staged.taskKind },
-        request: {
-          kind: staged.taskKind,
-          prompt: "Nomi ComfyUI workflow certification",
-          extras: {
-            ...certificationMedia,
-            modelKey: staged.modelKey,
-            modelAlias: staged.modelKey,
-            nodeId,
-            grantId,
-            certifyOutput: true,
-            comfyCertificationRevisionId: staged.revisionId,
-            integrationSessionId: session.id,
-          },
-        },
+        request,
       },
       {
-        runTask: async (payload) => (await runTask(payload as never)) as unknown as import("../runtime").TaskResult,
+        runTask: async (_payload, signal) => {
+          task = claimAppTask(reserved.runId, { source: { kind: "certification" }, vendor: staged.vendorKey, model: staged.modelKey,
+            kind: request.kind, prompt: request.prompt, params: request.extras });
+          return await task.submit((payload, admission, options) => {
+            signal.throwIfAborted();
+            markSubmitting();
+            return runTask(payload, admission, options);
+          }, () => !signal.aborted && session.stage === "certifying") as import("../runtime").TaskResult;
+        },
         fetchTaskResult: async (payload) => ({
           vendor: String((payload as { vendor?: unknown }).vendor || staged.vendorKey),
           result: (await fetchTaskResult(payload as never)).result as unknown as import("../runtime").TaskResult,
@@ -441,17 +429,16 @@ export function createRuntimeIntegrationSessionService(
         onSubmitted: recordSubmitted,
       },
     );
+    if (operation.remoteTaskId) await task?.finish(result.ok ? "succeeded" : "failed");
     if (!result.ok) throw new Error(result.reasonCode || "comfy_certification_failed");
-    if (operation) {
-      const current = comfyOperationLedger.getByRunId(operation.runId);
-      if (current && ["submitted", "submitting"].includes(current.submissionState)) {
-        operation = comfyOperationLedger.markSettled(operation.runId, {
-          operationKey: current.operationKey,
-          expectedRevision: current.revision,
-          result: { ok: true, taskKind: staged.taskKind as ProfileKind },
-          now: (input.now || (() => new Date().toISOString()))(),
-        });
-      }
+    const current = comfyOperationLedger.getByRunId(operation.runId);
+    if (current && ["submitted", "submitting"].includes(current.submissionState)) {
+      comfyOperationLedger.markSettled(operation.runId, {
+        operationKey: current.operationKey,
+        expectedRevision: current.revision,
+        result: { ok: true, taskKind: staged.taskKind as ProfileKind },
+        now: (input.now || (() => new Date().toISOString()))(),
+      });
     }
     // The operation ledger owns the canonical contract digest. The catalog
     // revision remains discoverable through the staged candidate, but must not
@@ -693,55 +680,7 @@ export class IntegrationSessionService {
     });
   }
   projection(session: IntegrationSession): IntegrationSessionProjection {
-    const modelResults = sessionModelResults(this.certification, session);
-    const rawConfig = { ...session.config };
-    const workflow = rawConfig.workflow;
-    const uiWorkflow = rawConfig.uiWorkflow;
-    const config: Omit<IntegrationSession["config"], "workflow" | "uiWorkflow"> = {
-      name: rawConfig.name,
-      ...(rawConfig.baseUrl ? { baseUrl: rawConfig.baseUrl } : {}),
-      ...(rawConfig.authType ? { authType: rawConfig.authType } : {}),
-      ...(rawConfig.authHeader ? { authHeader: rawConfig.authHeader } : {}),
-      ...(rawConfig.authQueryParam ? { authQueryParam: rawConfig.authQueryParam } : {}),
-      ...(rawConfig.providerKind ? { providerKind: rawConfig.providerKind } : {}),
-      ...(rawConfig.docs ? { docs: rawConfig.docs } : {}),
-      ...(rawConfig.workflowBinding ? { workflowBinding: clone(rawConfig.workflowBinding) } : {}),
-      ...(rawConfig.workflowEnumOptions ? { workflowEnumOptions: clone(rawConfig.workflowEnumOptions) } : {}),
-      ...(rawConfig.modelKey ? { modelKey: rawConfig.modelKey } : {}),
-    };
-    const {
-      config: _rawConfig,
-      credentialRef: _rawCredential,
-      adapterDraft: rawDraft,
-      compileRequest: rawCompileRequest,
-      ...safeSession
-    } = clone(session);
-    return {
-      ...safeSession,
-      // 目标 schema 与撰写规则是进程常量，投影时现加：落盘一份等于给每个会话复制一份大 JSON，
-      // 而且升级后盘上那份就成了过期的第二真相。
-      ...(rawCompileRequest
-        ? {
-            compileRequest: {
-              ...rawCompileRequest,
-              contractSchema: adapterContractJsonSchema(),
-              instructions: ADAPTER_CONTRACT_INSTRUCTIONS,
-            },
-          }
-        : {}),
-      ...(rawDraft
-        ? { adapterDraft: { present: true, modelKeys: rawDraft.models.map((model) => model.modelKey) } }
-        : {}),
-      config: {
-        ...config,
-        ...(workflow !== undefined ? { workflow: { present: true, bytes: Buffer.byteLength(workflow, "utf8") } } : {}),
-        ...(uiWorkflow !== undefined
-          ? { uiWorkflow: { present: true, bytes: Buffer.byteLength(uiWorkflow, "utf8") } }
-          : {}),
-      },
-      ...(session.credentialRef ? { credentialRef: { status: session.credentialStatus, scope: "session" } } : {}),
-      ...(modelResults.length ? { modelResults } : {}), // 盘上一直有，以前只是没投影到会话面上
-    };
+    return projectIntegrationSession(session, sessionModelResults(this.certification, session));
   }
   private syncHttpCertification(session: IntegrationSession): void {
     if (
@@ -1348,7 +1287,7 @@ export class IntegrationSessionService {
 let singleton: IntegrationSessionService | null = null;
 /**
  * 进程内唯一实例的取用口。**没装过就炸，不再零参兜底造一个**——那个兜底造出来的实例
- * 拿不到 runTask/fetchTaskResult/mintSpendGrant，ComfyUI 认证必炸且静默（见
+ * 拿不到 runTask/fetchTaskResult，ComfyUI 认证必炸且静默（见
  * `ComfyCertificationRuntime` 注释）。装配只走 `installIntegrationSessionRuntime()`
  * （integrationSessionRuntimeInstall.ts），发生在各进程入口的启动期；
  * 所以这里抛 = 启动顺序坏了，而不是某个用户动作坏了。

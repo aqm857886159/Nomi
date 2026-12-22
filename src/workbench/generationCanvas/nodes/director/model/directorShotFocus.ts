@@ -11,7 +11,7 @@
 import type { AgentContextHandle } from '../../../../../../electron/shared/agentContextSnapshot'
 import type { DirectorShotSummary } from './directorShotSummaries'
 
-export const DIRECTOR_SHOT_LOCATOR_KEY = 'director.shot'
+const DIRECTOR_SHOT_LOCATOR_KEY = 'director.shot'
 
 export type DirectorShotFocus = Readonly<{
   directorNodeId: string

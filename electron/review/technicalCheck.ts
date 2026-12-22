@@ -2,11 +2,11 @@
 // 视频:大面积黑帧(blackdetect)/全程静音(silencedetect,仅当有音轨)/零时长;
 // 图片:能否解码 + 尺寸有效。
 // 纪律:**只标记,绝不拦截、绝不静默丢弃、绝不自动重跑**——审美的裁判是用户(不抄
-// OpenMontage 的"review 不过就不呈现")。异步旁路,任何失败吞掉,绝不挡结果呈现。
-import { spawn } from "node:child_process";
+// OpenMontage 的"review 不过就不呈现")。生成素材异步旁路，导出在收尾时消费同一份事实。
 import { resolveFfmpegPath } from "../export/ffmpegRunner";
-import { probeMediaMetadata } from "../export/mediaProbe";
+import { MEDIA_DECODER_PROTOCOL_WHITELIST, MediaDecodeError, probeMediaMetadata, runBoundedProcess } from "../export/mediaProbe";
 import { desktopT } from "../i18n";
+import type { DecodedVideoFacts } from "../shared/contracts/exportTypes";
 
 type TechnicalCheckItem = {
   id: "black-frames" | "silent-audio" | "zero-duration" | "undecodable";
@@ -17,19 +17,8 @@ type TechnicalCheckItem = {
 type TechnicalCheckVerdict = {
   suspect: boolean;
   checks: TechnicalCheckItem[];
+  video?: DecodedVideoFacts;
 };
-
-function runFfmpegStderr(args: string[]): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(resolveFfmpegPath(), ["-hide_banner", "-nostats", ...args]);
-    let stderr = "";
-    child.stderr.on("data", (chunk) => {
-      stderr += String(chunk);
-    });
-    child.on("error", reject);
-    child.on("close", () => resolve(stderr));
-  });
-}
 
 function sumMatches(stderr: string, pattern: RegExp): number {
   let total = 0;
@@ -42,10 +31,11 @@ const BLACK_RATIO_THRESHOLD = 0.6;
 /** 静音占比 >90% 才标记。 */
 const SILENCE_RATIO_THRESHOLD = 0.9;
 
-export async function runTechnicalCheck(absolutePath: string, type: "image" | "video"): Promise<TechnicalCheckVerdict> {
+export async function runTechnicalCheck(absolutePath: string, type: "image" | "video", signal?: AbortSignal): Promise<TechnicalCheckVerdict> {
   const checks: TechnicalCheckItem[] = [];
+  let video: DecodedVideoFacts | undefined;
   try {
-    const meta = await probeMediaMetadata(absolutePath);
+    const meta = await probeMediaMetadata(absolutePath, { signal });
     if (type === "image") {
       const decodable = (meta.width ?? 0) > 0 && (meta.height ?? 0) > 0;
       checks.push({
@@ -61,28 +51,42 @@ export async function runTechnicalCheck(absolutePath: string, type: "image" | "v
         detail: duration > 0.1 ? desktopT("review.duration", { seconds: duration.toFixed(1) }) : desktopT("review.zeroDuration"),
       });
       if (duration > 0.1) {
-        const blackStderr = await runFfmpegStderr(["-i", absolutePath, "-vf", "blackdetect=d=0.5:pix_th=0.10", "-an", "-f", "null", "-"]);
-        const blackSeconds = sumMatches(blackStderr, /black_duration:([\d.]+)/g);
+        if (meta.kind !== "video" || !meta.width || !meta.height) throw new MediaDecodeError();
+        // faststart 的截断片仍有完整文件头。强制整片解码并检查退出码，音画只读一遍。
+        const { code, stderr } = await runBoundedProcess(resolveFfmpegPath(), [
+          "-hide_banner", "-nostats", "-xerror", "-err_detect", "explode", "-abort_on", "empty_output_stream",
+          "-protocol_whitelist", MEDIA_DECODER_PROTOCOL_WHITELIST, "-i", absolutePath,
+          "-map", "0:v:0", "-vf", `blackdetect=d=${Math.min(0.5, duration / 2)}:pix_th=0.10`,
+          ...(meta.hasAudio ? ["-map", "0:a:0", "-af", `silencedetect=n=-50dB:d=${Math.min(2, duration / 2)}`] : []),
+          "-f", "null", "-",
+        ], { signal, timeoutMs: Math.max(20_000, duration * 1000), maxStdoutBytes: 1024, maxStderrBytes: 1024 * 1024 });
+        if (code !== 0) throw new MediaDecodeError();
+        const blackSeconds = sumMatches(stderr, /black_duration:([\d.]+)/g);
         const blackRatio = blackSeconds / duration;
+        const mostlyBlack = blackRatio > BLACK_RATIO_THRESHOLD;
         checks.push({
           id: "black-frames",
-          suspect: blackRatio > BLACK_RATIO_THRESHOLD,
-          detail: blackRatio > BLACK_RATIO_THRESHOLD
+          suspect: mostlyBlack,
+          detail: mostlyBlack
             ? desktopT("review.blackRatio", { percent: Math.round(blackRatio * 100) })
             : desktopT("review.blackFrames", { percent: Math.round(blackRatio * 100) }),
         });
+        let audio: DecodedVideoFacts["audio"] = "none";
         if (meta.hasAudio) {
-          const silenceStderr = await runFfmpegStderr(["-i", absolutePath, "-af", "silencedetect=n=-50dB:d=2", "-vn", "-f", "null", "-"]);
-          const silenceSeconds = sumMatches(silenceStderr, /silence_duration: ?([\d.]+)/g);
+          const silenceSeconds = sumMatches(stderr, /silence_duration: ?([\d.]+)/g);
           const silenceRatio = silenceSeconds / duration;
+          const silent = silenceRatio > SILENCE_RATIO_THRESHOLD;
+          audio = silent ? "silent" : "present";
           checks.push({
             id: "silent-audio",
-            suspect: silenceRatio > SILENCE_RATIO_THRESHOLD,
-          detail: silenceRatio > SILENCE_RATIO_THRESHOLD
-            ? desktopT("review.silentAudio")
-            : desktopT("review.silenceRatio", { percent: Math.round(silenceRatio * 100) }),
+            suspect: silent,
+            detail: silent
+              ? desktopT("review.silentAudio")
+              : desktopT("review.silenceRatio", { percent: Math.round(silenceRatio * 100) }),
           });
         }
+        video = { width: meta.width, height: meta.height, durationSeconds: duration, audio,
+          black: mostlyBlack ? "mostly" : blackSeconds > 0 ? "some" : "none" };
       }
     }
   } catch (error) {
@@ -93,5 +97,5 @@ export async function runTechnicalCheck(absolutePath: string, type: "image" | "v
       detail: desktopT("review.probeFailed", { detail: error instanceof Error ? error.message.slice(0, 120) : String(error).slice(0, 120) }),
     });
   }
-  return { suspect: checks.some((check) => check.suspect), checks };
+  return { suspect: checks.some((check) => check.suspect), checks, video };
 }

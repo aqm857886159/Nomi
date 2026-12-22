@@ -1,5 +1,6 @@
 import type { CanvasPlacementAnchor, PasteViewportBounds } from '../model/canvasPlacement'
 import type { StateCreator } from 'zustand'
+import type { FrameReferenceModeAction } from './canvasFrameReferenceMode'
 import type { CanvasFrameRect } from '../model/canvasFrameBounds'
 import type { GroupArrangeMode } from '../model/groupArrange'
 import type {
@@ -24,10 +25,10 @@ import type { CanvasDocLike } from '../../../../electron/shared/canvas/externalC
 import type { NodeProgressInput, NodeRunRecordInput, NodeRunRecordPatch } from './runRecordHelpers'
 
 export type ConnectionAnchorSide = 'left' | 'right'
-export type ConnectionEndpointKind = 'node' | 'group'
+type ConnectionEndpointKind = 'node' | 'group'
 
 /** 「连到组」的结果：给 UI 出人话用（跳过多少个必须说清，不许静默丢）。 */
-export type GroupConnectResult = {
+type GroupConnectResult = {
   ok: boolean
   connected: number
   /** 过不了连边能力校验、被跳过的成员数。 */
@@ -38,7 +39,7 @@ export type GroupConnectResult = {
 
 import type { DerivedOutputKind } from '../model/derivedOutput'
 
-export type CreateNodeInput = {
+type CreateNodeInput = {
   kind: GenerationNodeKind
   title?: string
   prompt?: string
@@ -57,6 +58,8 @@ export type CreateNodeInput = {
 
 export type CanvasNodeActions = {
   addNode: (input: CreateNodeInput) => GenerationCanvasNode
+  /** Add a batch of nodes with one undo barrier, one persist revision, and one subscriber notification. */
+  addNodes: (inputs: readonly CreateNodeInput[]) => GenerationCanvasNode[]
   commitPersistedChange: () => void
   updateNode: (nodeId: string, patch: Partial<GenerationCanvasNode>, options?: CanvasMutationOptions) => void
   /** Apply many user edits with one undo barrier and one persist revision. */
@@ -96,7 +99,7 @@ export type CanvasNodeActions = {
   instantiateWorkflowTemplateSnapshot: (template: CanvasWorkflowTemplate, position: { x: number; y: number }) => GenerationCanvasNode[]
 }
 
-export type CanvasGraphActions = import('./canvasFrameReferenceMode').FrameReferenceModeAction & {
+export type CanvasGraphActions = FrameReferenceModeAction & {
   startConnection: (nodeId: string, side?: ConnectionAnchorSide) => void
   startGroupConnection: (groupId: string, side?: ConnectionAnchorSide) => void
   cancelConnection: () => void

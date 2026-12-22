@@ -47,7 +47,7 @@ export type DecodeVerdict =
 /** 12 秒是旧的固定上限，留作**底**：小文件的行为不变；大文件在这上面按大小加。 */
 export const DECODE_TIMEOUT_BASE_MS = 12_000;
 /** 使用 ffmpeg-static b6.1.1 单线程解码大 PNG 时，每 MiB 多给 1 秒，给杀毒扫描与磁盘排队留余量。 */
-export const DECODE_TIMEOUT_PER_MIB_MS = 1_000;
+const DECODE_TIMEOUT_PER_MIB_MS = 1_000;
 /** 天花板：再大的文件，「没验证成」也要在两分钟内给出结论（等待是异步的，不冻主进程；但产物不能无限期挂着不落盘）。 */
 export const DECODE_TIMEOUT_CAP_MS = 120_000;
 

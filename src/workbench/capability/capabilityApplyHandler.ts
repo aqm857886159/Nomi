@@ -144,7 +144,7 @@ async function runProductionTextPlanner(input: {
     ...(projectId ? { projectId } : {}),
   })
   const text = response.text?.trim()
-  if (!text) throw new Error('剧本规划没有返回可审阅内容')
+  if (!text) throw new Error('The production planner returned no text for review.')
   return text
 }
 
@@ -323,7 +323,7 @@ async function readTimeline(data: CapabilityData, projectId: string, loaded: Pro
 
 function timelineEditRequest(data: CapabilityData, plan: CapabilityData) {
   const input = data.operation === 'undo'
-    ? { operation: 'undo_timeline_edit', undoToken: data.undoToken, expectedRevision: data.expectedRevision, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}) }
+    ? { operation: 'undo_timeline_edit', changeId: data.changeId, expectedRevision: data.expectedRevision, ...(typeof data.reason === 'string' ? { reason: data.reason } : {}) }
     : { operation: 'apply_edit_plan', ...plan }
   const revision = data.operation === 'undo' && typeof data.expectedRevision === 'string'
     ? data.expectedRevision
