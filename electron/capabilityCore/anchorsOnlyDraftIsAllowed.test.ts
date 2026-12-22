@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { VERB_DECLARATIONS } from "../shared/agentCapabilities/verbDeclarations";
+import { toPublishedJsonSchema } from "../shared/agentCapabilities/modelVisibleJsonSchema";
 import { gateRowsFor } from "./mcpGenerationTools";
 
 const draftShots = () => VERB_DECLARATIONS.find((declaration) => declaration.name === "draft_shots")!;
@@ -22,7 +23,7 @@ describe("只有参考卡的草稿", () => {
   });
 
   it("说明书里也没有留下那句「不能只有锚」——拒绝的话不许活在描述里", () => {
-    const printed = `${JSON.stringify(draftShots().schema)} ${draftShots().describe.params} ${draftShots().describe.notWhen}`;
+    const printed = `${JSON.stringify(toPublishedJsonSchema(draftShots().schema))} ${draftShots().describe.params} ${draftShots().describe.notWhen}`;
     expect(printed).not.toContain("cannot be anchors only");
   });
 
@@ -60,7 +61,7 @@ describe("报价卡上的行怎么选", () => {
 // 素材库里的 assetId——模型照着说明书做，run2 的 A1/A4 各被拒一次。说明书按真的那份写。
 describe("references 的说明书与解析这一头对得上", () => {
   it("不再承诺镜头 id：跨镜复用点名 storyboard.anchorIds", () => {
-    const printed = JSON.stringify(draftShots().schema);
+    const printed = JSON.stringify(toPublishedJsonSchema(draftShots().schema));
     expect(printed).not.toContain("or shot ids");
     expect(printed).toContain("storyboard.anchorIds");
   });
