@@ -382,6 +382,6 @@ function pieces(o, samples, step) {
   // 没人认领的帧
   const gaps = []; let at0 = 0
   for (const p of [...out, { out: [o.n / o.fps] }]) { if (p.out[0] - at0 > 1.5 / o.fps) gaps.push([at0, p.out[0]]); at0 = Math.max(at0, p.out[1] ?? 0) }
-  const unknown = gaps.map(([a, b]) => { const s = samples.filter(q => !q.r && q.of / o.fps >= a - 0.05 && q.of / o.fps < b + 0.05); const tie = s.find(q => q.tie)?.tie; return { out: [a, b], best: Math.max(-1, ...s.map(q => q.best)), near: s.sort((p, q) => q.best - p.best)[0]?.near, coarse: !!s[0]?.coarse, tie, blank: Array.from({ length: Math.round((b - a) * o.fps) }, (_, i) => Math.round(a * o.fps) + i).every(f => blankAt(o, f)) } })
+  const unknown = gaps.map(([a, b]) => { const s = samples.filter(q => !q.r && q.of / o.fps >= a - 0.05 && q.of / o.fps < b + 0.05); const tie = s.find(q => q.tie)?.tie; return { out: [a, b], best: Math.max(-1, ...s.map(q => q.best)), near: s.sort((p, q) => q.best - p.best)[0]?.near, coarse: !!s[0]?.coarse, tie, blank: Array.from({ length: Math.min(o.n, Math.round(b * o.fps)) - Math.round(a * o.fps) }, (_, i) => Math.round(a * o.fps) + i).every(f => blankAt(o, f)) } })
   return { pieces: out, unknown }
 }

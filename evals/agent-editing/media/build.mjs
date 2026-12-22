@@ -21,7 +21,12 @@ const out = path.resolve(values.out ?? mediaDir), clips = path.join(out, 'clips'
 const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex')
 for (const [name, source] of Object.entries({ film, shots })) {
   if (values.write) source.sha256 = digest(input[name])
-  else if (digest(input[name]) !== source.sha256) console.warn(`${name} 和清单登记的不是同一个文件，切出来的画面可能对不上`)
+  else if (digest(input[name]) !== source.sha256) {
+    // 镜头素材是仓库里的文件，字节不同就是拿错了。母片是各人从公有领域原件自己截的，同样的画面换个 ffmpeg
+    // 封装就可能换字节，清单只记了字节校验值，判不出是哪一种，所以只提醒。
+    if (name === 'shots') throw Error(`${input[name]} 和清单登记的不是同一个文件`)
+    console.warn(`${name} 和清单登记的不是同一个文件：可能只是截取用的 ffmpeg 版本不同，也可能拿错了片子，切出来的画面要自己看一遍`)
+  }
 }
 
 const retime = 'setpts=N/30/TB'
