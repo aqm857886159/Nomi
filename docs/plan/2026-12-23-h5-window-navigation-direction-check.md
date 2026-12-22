@@ -52,6 +52,14 @@
 
 让转换窗显式申请现有部署需要的路径范围，创作者无需改配置，其他窗口也不会因关闭外链而扩大权限。
 
+## 先查别人
+
+- **依赖里已有？** `node_modules/electron/electron.d.ts:17606-17745` 已提供 `will-navigate` 与 `will-redirect` 事件参数 `details.url` 和 `preventDefault()`。
+- **仓库里已有？** `electron/windowNavigation.ts:5` 已有统一的 `installWindowNavigation` 入口，本次复用同一守卫函数并拆离 `allowSubpaths`。
+- **生态里已有？** [Electron Security Checklist](https://www.electronjs.org/docs/latest/tutorial/security) 与 [Electron `webContents` 源码](https://github.com/electron/electron/blob/v43.4.1/shell/browser/api/electron_api_web_contents.cc) 明确要求同时拦截导航与服务端重定向。
+- **TikHub 自媒体里怎么说？** 不适用：本项为桌面主进程安全边界修复（Electron 重定向拦截），非创作者交互/内容趋势问题。
+- **结论**：直接复用 Electron 原生 `will-navigate` / `will-redirect` 事件，仅由 `electron/windowNavigation.ts` 声明窗口级子路径策略。
+
 ## 特征测试清单（动结构前先锁住）
 
 `electron/windowNavigation.test.ts` 双事件矩阵，协调线报告旧实现和全拦均红。另用 Electron 隐藏窗口连接两个本地 HTTP 服务，同源 302 到达工作流页，跨端口 302 被取消，目标服务收到 0 次请求。2027-01-06 复查两事件、旧 file 异主机案和合法子路由，任一误放、误拦或后台外唤即重开。
