@@ -844,10 +844,10 @@ describe('拍板图欠账汇总与标红（summarizeBoardDebt / formatBoardDebtR
 
 describe('用户拍板来源只查相对共同祖先新增或修改的板', () => {
   it('拦住两张把派工当拍板的板，放行未动旧板、协调拍板和可追溯来源', async () => {
-    const repoRoot = makeTempDir('bp-approval-')
-    const dir = path.join(repoRoot, 'docs/design/boards/2026-10-08')
+    const sandbox = makeTempDir('bp-approval-')
+    const dir = path.join(sandbox, 'docs/design/boards/2026-10-08')
     fs.mkdirSync(dir, { recursive: true })
-    const git = (...args) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.org', ...args], { cwd: repoRoot })
+    const git = (...args) => execFileSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.org', ...args], { cwd: sandbox })
     const write = (board, approval) => fs.writeFileSync(path.join(dir, board + '.board.json'), JSON.stringify({ ...base(), board, approval }))
     git('init', '-q')
     for (const board of BOARD_NAMES) write(board, { approver: '用户' })
@@ -861,7 +861,7 @@ describe('用户拍板来源只查相对共同祖先新增或修改的板', () =
     write('Chrome', { approver: 'Mac 协调' })
     git('add', '.')
     git('commit', '-qm', 'dispatch')
-    const check = () => runBoardParity({ dir, repoRoot, baseRef: 'baseline' })
+    const check = () => runBoardParity({ dir, repoRoot: sandbox, baseRef: 'baseline' })
     const errors = await check()
     assert.equal(errors.length, 2, errors.join('\n'))
     for (const board of ['PromptSlashMenu', 'PromptAssistInline']) {

@@ -32,8 +32,7 @@
 // 用法：node scripts/check-board-parity.mjs            （全部清单规则）
 //       node scripts/check-board-parity.mjs --debt     （打印已批过板的欠账汇总）
 import fs from 'node:fs'
-import { parseArgs } from 'node:util'
-import { gitPaths } from './lib/gitPaths.mjs'
+import { checkChangedBoardApprovals, parseBoardParityBase } from './lib/boardApprovalSource.mjs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -1013,16 +1012,6 @@ export function formatBoardDebtReport(summary, { color = false } = {}) {
   return lines.join('\n')
 }
 
-const APPROVAL_REFERENCE = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull)\/[1-9]\d*\b|#[1-9]\d*\b|\bD-\d{4}-[\w-]+\b/
-
-function changedBoardFiles(cwd, baseRef) {
-  const pattern = 'docs/design/boards/*.board.json'
-  return new Set([
-    ...gitPaths(['diff', '--name-only', '--no-renames', '--diff-filter=AM', '--merge-base', baseRef, '--', pattern], { cwd }),
-    ...gitPaths(['ls-files', '--others', '--exclude-standard', '--', pattern], { cwd }),
-  ])
-}
-
 export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/main', dir = BOARDS_DIR, root = path.dirname(dir), peerRegistry, legacyComponentCounts } = {}) {
   const errors = []
   if (legacyComponentCounts === undefined) {
@@ -1042,19 +1031,10 @@ export async function runBoardParity({ repoRoot = REPO_ROOT, baseRef = 'origin/m
   let scanner = null
   const referrersOf = (file) => (scanner ??= makeReferrerScanner())(file)
   const records = listBoardManifests({ dir, root })
-  for (const board of BOARD_NAMES) {
-    if (!records.some(row => row.dir === dir && row.board === board)) errors.push(`[${board}] 缺清单 ${board}.board.json`)
-  }
-  const changed = changedBoardFiles(repoRoot, baseRef)
+  errors.push(...checkChangedBoardApprovals({ repoRoot, baseRef, dir, records, boardNames: BOARD_NAMES }))
   const places = new Map()
   for (const row of records) {
     const { board, manifest, dirName } = row
-    const file = path.relative(repoRoot, row.file).split(path.sep).join('/')
-    const { approver, source } = manifest?.approval ?? {}
-    if (changed.has(file) && typeof approver === 'string' && approver.trim().startsWith('用户')
-      && !(typeof source === 'string' && APPROVAL_REFERENCE.test(source))) {
-      errors.push(`[${file}] 用户拍板须在 approval.source 填写 GitHub 评论、PR 或 Issue 链接，或编号（如 #2108、D-1127-new-card-default）`)
-    }
     if (!places.has(board)) places.set(board, [])
     places.get(board).push(dirName)
     errors.push(...checkBoardManifest({ board, manifest, date: dirName, boardNames: boardNamesIn(row.dir), referrersOf, peerRegistry, legacyComponentCounts }))
@@ -1072,8 +1052,7 @@ async function main() {
     if (process.argv.includes('--fail-on-overdue') && summary.overdueBoards > 0) process.exit(1)
     return
   }
-  const { values } = parseArgs({ options: { base: { type: 'string' } } })
-  const errors = await runBoardParity({ baseRef: values.base })
+  const errors = await runBoardParity({ baseRef: parseBoardParityBase() })
   if (errors.length) {
     console.error(`拍板图对账未通过（${errors.length} 条）：`)
     for (const e of errors) console.error(`  ✗ ${e}`)
