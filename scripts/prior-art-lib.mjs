@@ -89,7 +89,9 @@ export function planDate(file) {
 // 只认指到源码的链接。普通网页、仓库首页、issue 和 README 不能替代实现对照。
 // 这里只查链接形状，是否开源、代码是否相关由评审核实。
 function hasCodeLink(line) {
-  for (const [link] of line.matchAll(/https?:\/\/[^\s)`<>|\]]+/g)) {
+  for (const [raw] of line.matchAll(/https?:\/\/[^\s)`<>|\]]+/g)) {
+    // 剥离紧跟在 URL 后的中英文标点，避免 README.md。 / README.md, 绕过文档后缀排除
+    const link = raw.replace(/[.,;:!?。，；：！？]+$/u, '')
     const url = URL.parse(link)
     if (!url || /\.(?:md|mdx|rst|txt)$/i.test(url.pathname)) continue
     const target = url.host + url.pathname

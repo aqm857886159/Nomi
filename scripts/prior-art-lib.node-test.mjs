@@ -278,3 +278,36 @@ test('历史方案的链接后来指不到了：没动它就不判；动了它�
   assert.equal(scopePlansToChanged(plans, null), plans, '算不出改动集 → 全量，不拿算不出来当通过')
 })
 
+test('H8 边界回归：README 链接后紧跟中英文标点不能绕过源码链接要求，且读不到登记表必须 fail-closed', () => {
+  const docOnlyBody = [
+    '## 先查别人',
+    '- 参考了 https://github.com/danger/danger-js/blob/main/README.md。',
+    '- 另外看了 https://github.com/danger/danger-js/blob/main/README.md, 和 https://github.com/danger/danger-js/blob/main/guide.rst;',
+    '- 仓库已有 scripts/prior-art-lib.mjs:1',
+  ].join('\n')
+  const docErrors = evaluatePullRequest({ body: docOnlyBody, registryChanged: true, plans: new Map() })
+  assert.equal(docErrors.length, 1)
+  assert.match(docErrors[0], /开源代码链接/)
+
+  const missingReg = checkPriorArtAlongside({
+    base: 'base',
+    head: 'head',
+    files: [{ path: 'scripts/foo.mjs', status: 'M', additions: 5, deletions: 0 }],
+    body: GOOD_SECTION,
+    show: () => null,
+  })
+  assert.equal(missingReg.length, 1)
+  assert.match(missingReg[0], /读不到/)
+
+  const corruptReg = checkPriorArtAlongside({
+    base: 'base',
+    head: 'head',
+    files: [{ path: 'scripts/foo.mjs', status: 'M', additions: 5, deletions: 0 }],
+    body: GOOD_SECTION,
+    show: (_rev, file) => (file === SELF_WRITTEN_FILE ? '{broken' : null),
+  })
+  assert.equal(corruptReg.length, 1)
+  assert.match(corruptReg[0], /读不到/)
+})
+
+

@@ -62,9 +62,13 @@ export function checkPriorArtAlongside({ base, head = 'HEAD', files, body, show 
   const fileExists = (candidate) => show(head, candidate) !== null
   const errors = evaluatePlans({ plans: scopePlansToChanged(plans, changedPlans), fileExists })
   const registration = files.find((file) => file.path === SELF_WRITTEN_FILE)
-  const registry = JSON.parse(show(head, SELF_WRITTEN_FILE) ?? 'null')
-  const baseRegistry = registration ? JSON.parse(show(base, SELF_WRITTEN_FILE) ?? 'null') : registry
-  if (registration && (!registry || (registration.status !== 'A' && !baseRegistry))) {
+  const parseRegistry = (raw) => {
+    if (raw === null) return null
+    try { return JSON.parse(raw) } catch { return undefined }
+  }
+  const registry = parseRegistry(show(head, SELF_WRITTEN_FILE))
+  const baseRegistry = registration ? parseRegistry(show(base, SELF_WRITTEN_FILE)) : registry
+  if (!registry || (registration && registration.status !== 'A' && !baseRegistry)) {
     errors.push(`读不到 ${SELF_WRITTEN_FILE}，无法判定通用代码范围`)
   } else {
     const registryChanged = registration && registryChanges(baseRegistry, registry).changed
