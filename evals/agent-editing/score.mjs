@@ -156,7 +156,7 @@ export function firstTry(calls, passed) {
   }
   // A refused trial run is what trial runs are for. Only refused edits count against the first try.
   const refusals = edits.filter(call => !trialRun(call) && refused(call)).length
-  return { right: passed && edits.length > 0 && refusals === 0, refusals, stopped }
+  return { right: passed && edits.some(call => !trialRun(call)) && refusals === 0, refusals, stopped }
 }
 
 export function score(id, { before, after, calls, reply, question, receipt, receiptKind, receiptOperationId, undo, mp4, sizes }) {

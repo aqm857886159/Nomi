@@ -305,6 +305,8 @@ test('First-try count: accepted edits only, idling never counts, and the product
   const no = args => ({ ...ok, args, isError: true, resultText: 'rejected' })
   assert.deepEqual(firstTry([ok], true), { right: true, refusals: 0, stopped: false })
   assert.deepEqual(firstTry([], true), { right: false, refusals: 0, stopped: false })
+  // Trial runs alone change nothing, so they never count as having edited.
+  assert.deepEqual(firstTry([{ ...ok, args: { validateOnly: true } }], true), { right: false, refusals: 0, stopped: false })
   assert.deepEqual(firstTry([ok], false), { right: false, refusals: 0, stopped: false })
   assert.deepEqual(firstTry([no({ a: 1 }), ok], true), { right: false, refusals: 1, stopped: false })
   assert.equal(firstTry([no({ a: 1 }), no({ a: 1 })], false).stopped, true)
