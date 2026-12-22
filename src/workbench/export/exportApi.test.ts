@@ -667,6 +667,13 @@ describe('exportTimelineToMp4', () => {
       expect(track).toHaveBeenCalledWith(expect.objectContaining({ props: expect.objectContaining({ result: 'failure', ...classifyExportFailure({ code: 'clip_unavailable' }) }) }))
     })
 
+    it('没走存素材这一步的时间轴搭不了清单（类型检查判：下面那行不报错，typecheck 就红）', async () => {
+      const { createTimelineExportManifest } = await import('./exportApi')
+      // @ts-expect-error 只收 saveTimelineMedia 给出的时间轴
+      const bypass = () => createTimelineExportManifest({ projectId: 'p', aspectRatio: '16:9', timeline })
+      expect(bypass).toBeTypeOf('function')
+    })
+
     it('存的时候取消，不再往下导出，记成取消', async () => {
       const { exports, track } = desktop(() => new Promise(() => undefined))
       const { exportTimelineToMp4, isExportCancelledError } = await import('./exportApi')

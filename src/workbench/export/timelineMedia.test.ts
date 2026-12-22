@@ -78,6 +78,13 @@ describe('导出前把素材存到本机', () => {
     await expect(save(timeline, nodes)).rejects.toThrow("雨夜, 车站: the video link has expired, so this didn't start. Regenerate or replace on the canvas, then try again.")
   })
 
+  it('长名字留头留尾，结尾的编号还分得清', async () => {
+    const long = '雨夜书店门口她回头看了一眼路灯下的人影然后慢慢推门走进去'
+    dead = { 'https://cdn.test/a.mp4': 'link-expired', 'https://cdn.test/b.mp4': 'link-expired' }
+    await expect(save(timelineOf(clip(`${long} 1`, 'https://cdn.test/a.mp4'), clip(`${long} 2`, 'https://cdn.test/b.mp4'))))
+      .rejects.toThrow('「雨夜书店门口她回头看…门走进去 1」、「雨夜书店门口她回头看…门走进去 2」的视频链接已失效')
+  })
+
   it('没下完就取消：马上停；那一条在后台下完，下次直接用', async () => {
     let finish!: (value: unknown) => void
     importRemoteUrl.mockImplementation(() => new Promise((resolve) => { finish = resolve }))

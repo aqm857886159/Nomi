@@ -18,6 +18,8 @@ import { useWorkbenchStore } from '../workbenchStore'
 
 /** 同时下几条：一条片子常有几十段，全放开会把线路和内存占满。 */
 const SAVES_AT_ONCE = 4
+/** 长名字留头留尾：几段一起坏时，「为什么、去哪改」不能被名字挤到看不见；结尾常是编号，不能丢。 */
+const LONG_NAME = /^(.{10}).{3,}(.{6})$/su
 
 declare const onThisComputer: unique symbol
 /** 每段素材都确认在本机的时间轴。只有 saveTimelineMedia 给得出；搭导出清单只收它。 */
@@ -99,7 +101,7 @@ export async function saveTimelineMedia({ projectId, timeline, generationNodes, 
         || i18n.t('runtime.export.media.at', { time: formatTimelineDropTimecode(clip.startFrame, timeline.fps) }))
     }
     throw new TimelineMediaError([...groups.values()].map(({ reason, clip, onCanvas, names }) => i18n.t(`runtime.export.media.${reason}`, {
-      names: [...names].map((name) => i18n.t('runtime.export.media.name', { name })).join(i18n.t('runtime.export.media.separator')),
+      names: [...names].map((name) => i18n.t('runtime.export.media.name', { name: name.replace(LONG_NAME, '$1…$2') })).join(i18n.t('runtime.export.media.separator')),
       kind: i18n.t(`runtime.modelCatalog.kind.${clip.type}`),
       limit: PROVIDER_MEDIA_BYTE_CAP / 1024 / 1024,
       replace: i18n.t(onCanvas ? 'runtime.export.media.replaceOnCanvas' : 'runtime.export.media.replaceOnTimeline'),
