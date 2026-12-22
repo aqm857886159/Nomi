@@ -19,7 +19,7 @@
   "budget": 450,
   "group": "⑩ 时间轴拖动",
   "budgetStatus": "proposed",
-  "budgetBasis": "设计卡 docs/plan/2026-12-22-timeline-single-kernel.md ★7：同机同夹具，改前 main 约 680ms、改后约 300ms；预算取中间偏下，每动一下就整条重写、或给每段翻译一遍吸附标签的写法回来都会超",
+  "budgetBasis": "设计卡 docs/plan/2026-12-22-timeline-single-kernel.md ★7：同机同夹具，改前 main 约 690ms、改后约 220ms；预算取中间偏下，每动一下就整条重写、或给每段翻译一遍吸附标签的写法回来都会超",
   "measurement": {
     "state": "pending",
     "reason": "随本 PR 登记，等最终代码在安静的机器上量完写基线"

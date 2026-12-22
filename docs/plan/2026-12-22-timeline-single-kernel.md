@@ -400,7 +400,7 @@ const TIMELINE_OPERATIONS = {
 | 删节点再撤销，转场不变两条 | 暂存时同一段存两份 | 红 | 已跑，红 |
 | 给模型看的参数说明一个字节不变 | 把 `duplicate` 放进模型那张表 | 红 | 已跑，红 |
 | 搬走的 6 份测试断言没放宽 | 改松任一断言 | 逐条对照原文件 | 已对照：断言没放宽。文件随规则搬进 `kernel/`，改名见方向检查的测试清单 |
-| 自写登记的行数净减少，上限不上调 | — | `check:self-written` | 57873 → 57628 行，上限 57891 没动 |
+| 自写登记的行数净减少，上限不上调 | — | `check:self-written` | 57814 → 57628 行，上限 57891 没动 |
 
 重跑 main 上的红：`pnpm exec vitest run src/workbench/timeline/timelineManualAgentParity.test.tsx`。
 
