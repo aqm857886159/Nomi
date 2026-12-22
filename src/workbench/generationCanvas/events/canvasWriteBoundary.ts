@@ -23,7 +23,7 @@ const CANVAS_ACTION_LAYERS = {
   setGenerationAiDraft: 'session', setGenerationAiMessages: 'session', setGenerationAiCollapsed: 'session',
   resetGenerationAiConversation: 'session', copySelectedNodes: 'session', cutSelectedNodes: 'edit',
   duplicateNodesForDrag: 'edit', duplicateSelectedNodes: 'edit', pasteNodes: 'edit', readSnapshot: 'session', readDocumentSnapshot: 'session',
-  addNode: 'edit', commitPersistedChange: 'session', updateNode: 'edit', updateNodes: 'edit',
+  addNode: 'edit', addNodes: 'edit', commitPersistedChange: 'session', updateNode: 'edit', updateNodes: 'edit',
   updateNodePrompt: 'edit', setNodeResultStackOpen: 'edit', setNodeMainResult: 'edit', writeNodeBody: 'edit', restoreNodeBody: 'edit', setNodeText: 'edit', moveNode: 'edit', moveNodes: 'edit', moveSelectedNodes: 'edit',
   tidyCategory: 'edit', deleteSelectedNodes: 'edit', selectNode: 'session', selectNodes: 'session',
   clearSelection: 'session', selectAllNodes: 'session',

@@ -23,6 +23,7 @@ import { makeIsolatedDirs, parseToolResult, repoRoot, spawnMcpStdioClient } from
 import { writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
 import { expectAbsent, proveProbe } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 
@@ -125,9 +126,9 @@ try {
   const probe = await proveProbe(gateCard, '不声明 elicitation 的客户端会让 Nomi 弹一张 GUI 确认卡', 20_000)
   check(true, '基线成立：非 elicitation 客户端 → GUI 生成确认卡确实浮出（探针活）')
   await win.screenshot({ path: path.join(shotsDir, '01-baseline-gui-card.png') })
-  // 收掉这张卡（点背景关闭 = 未确认返回），让 Phase B 从干净现场开始。
-  await gateCard.locator('button').filter({ hasText: '忽略' }).first().click().catch(() => {})
-  await gateCard.waitFor({ state: 'detached', timeout: 8_000 }).catch(() => {})
+  // 取消这次生成，等确认卡关闭后再进 Phase B。
+  await gateCard.getByRole('button', { name: uiText('zh-CN', 'generationCommon.spend.cancel'), exact: true }).click()
+  await gateCard.waitFor({ state: 'detached', timeout: 8_000 })
   await a.gatePromise.catch(() => {})
   await mcpA.terminate().catch(() => {})
   mcpA = null

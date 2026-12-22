@@ -101,6 +101,56 @@
       "target_area": "src/workbench/assets/（浮层内核 prompt.suggestion-menu）",
       "added_on": "2026-12-20",
       "status": "candidate"
+    },
+    {
+      "id": "composer-bar-css-container-queries",
+      "practice": "H1 #3 已试验纯 CSS Container Queries（@container）。同宽底栏因模型名长度不同，需要放回不同控件，宽度断点无法等价替代 composerBarYield。保留 #2099 为唯一规则，除非放宽按优先级逐件放回和尽量保持单行的要求，否则不再重试。",
+      "evidence_tier": "measured-product",
+      "source": "https://github.com/aqm857886159/Nomi/pull/1924#issuecomment-7881958328",
+      "how_to_trial": "已在 7503b28d8 上用 Chromium 148 对比原生 CSS 与 #2099，覆盖 4 个宿主、中英文及 320/400/598/640px，48 组中 20 组行数不一致。另测 GPT Image 2.6 Flare 在 597/598/599px 下的 24 组，全部出现不必要折行。",
+      "target_area": "src/workbench/generationCanvas/nodes/composerBarYield.ts",
+      "added_on": "2026-12-20",
+      "status": "rejected"
+    },
+    {
+      "id": "edit-speech-by-transcript",
+      "practice": "口播按文字稿剪：在文字稿里删掉几句字，片子就删掉对应的几段并合拢，切点由工具从听写结果换算。Nomi 的 Agent 现在要自己把句子换成起止帧，再切开、再删。",
+      "evidence_tier": "open-source-code",
+      "source": "https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L784",
+      "how_to_trial": "先看 evals/agent-editing 里「口播整片」那题的真模型成绩（题目由评测线补）。失败多数错在切点和句子对不上，才往下试：让 edit_timeline 的 remove 多收素材里的起止帧，照抄 look_at_media 返回的 sourceStartFrame / sourceEndFrame。同一题两种写法各跑 3 遍，比写对的次数，和切口离句子边界差几帧。写对的更多才采纳，旧写法删掉。见 docs/plan/2026-12-22-agent-edit-verbs.md §1.4。",
+      "target_area": "electron/shared/agentCapabilities/（edit_timeline 的 remove）",
+      "added_on": "2026-12-23",
+      "status": "candidate"
+    },
+    {
+      "id": "cut-on-music-beats",
+      "practice": "按音乐找切点：在本机听出配乐的重拍，把重拍的位置交给 Agent，让镜头切换落在重拍上。",
+      "evidence_tier": "open-source-code",
+      "source": "https://github.com/palmier-io/palmier-pro/blob/4b4bd1d5b2446b5c9043726dd6aa2a71b0ddc444/Sources/PalmierPro/Agent/Tools/ToolDefinitions.swift#L836",
+      "how_to_trial": "现在没有评测题需要，先不做。出现「卡点」的题或创作者提出来时再开：先给 evals/agent-editing 加一道「按这首音乐卡点剪」，用现成的开源节拍检测库在 3 首真配乐上量，和人工标的重拍比差几帧；差在 2 帧以内的占多数，再让 look_at_media 返回重拍的帧号，看那道题过不过。见 docs/plan/2026-12-22-agent-edit-verbs.md §1.4。",
+      "target_area": "electron/video/ + electron/shared/agentCapabilities/（look_at_media）",
+      "added_on": "2026-12-23",
+      "status": "candidate"
+    },
+    {
+      "id": "fewer-than-20-tools-per-turn-start",
+      "practice": "一轮开始时给模型的工具少于 20 个，不常用的等用到再加载。官方写明这只是软建议，要自己量不同数量下的表现。Nomi 应用内 Agent 现在 33 个，剪辑动作那张设计卡做完是 31 个。",
+      "evidence_tier": "official-spec",
+      "source": "https://developers.openai.com/api/docs/guides/function-calling（2026-12-23 读）",
+      "how_to_trial": "等 evals/agent-editing 能用真实配置跑真模型以后比一次：同一批题、同样的模型，31 个全给，和只给常用的不到 20 个、其余用到再加载，各跑 3 遍。比写对率、第一次就选对工具的比例、每题用掉的 token。写对率不低于现在、token 更少，才采纳。见 docs/plan/2026-12-22-agent-edit-verbs.md §1.4。",
+      "target_area": "electron/agentLane/ + electron/shared/agentCapabilities/verbs/",
+      "added_on": "2026-12-23",
+      "status": "candidate"
+    },
+    {
+      "id": "tool-examples-off-for-reasoning-models",
+      "practice": "给会推理的模型写工具说明时，先不加例子：官方提醒加了例子可能反而更差。Nomi 每个工具的说明现在都带例子。",
+      "evidence_tier": "official-spec",
+      "source": "https://developers.openai.com/api/docs/guides/function-calling（2026-12-23 读）",
+      "how_to_trial": "等 evals/agent-editing 能用真实配置跑真模型以后比一次：verbs/ 里各工具的 examples 全去掉，和现在这样，同一批题各跑 3 遍，比写对率和参数被拒的次数。去掉以后不更差，就删掉例子，省下的 token 用 pnpm run check:model-schema 量。见 docs/plan/2026-12-22-agent-edit-verbs.md §1.4。",
+      "target_area": "electron/shared/agentCapabilities/verbs/",
+      "added_on": "2026-12-23",
+      "status": "candidate"
     }
   ]
 }

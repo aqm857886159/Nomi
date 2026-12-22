@@ -1,6 +1,6 @@
 // 生成确认卡上「将生成几段 / 几张」的文案：每个会弹卡的入口都说对数量与类型，不编时长。
 // （「×N 一次生成几个」入口 2026-10-06 按用户拍板删除，原来这里的连发语义测试随之删掉。）
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { confirmAndRunNode, regenerateNodeInPlace } from './generationRunController'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { describeGenerationCost, useSpendConfirmStore, spendCostKindForNodes } from '../spend/spendConfirm'
@@ -9,10 +9,6 @@ import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { resetModelHealthMemory } from './modelHealthMemory'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
-
-vi.mock('../../api/taskApi', () => ({
-  mintSpendGrant: vi.fn(async () => `grant-${Math.random().toString(36).slice(2)}`),
-}))
 
 let projectSession: ProjectSessionTestHarness
 beforeEach(async () => {
@@ -54,6 +50,7 @@ describe('generation confirmation copy', () => {
     // 确认卡的文案只在会弹卡的路径上出现：用户自己点的单个生成不弹（2026-09-25），所以单个入口用 Agent 发起来验卡上写什么。
     await confirmAndRunNode(node.id, { initiator: 'agent' })
     await regenerateNodeInPlace(node.id, { initiator: 'agent' })
+    expect(confirmCalls).toBe(2)
     expect(confirmMessages).toEqual([
       '将生成 1 段文本',
       '将生成 1 段文本',

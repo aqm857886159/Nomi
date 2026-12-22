@@ -1,0 +1,11 @@
+{
+  "description": "Every entry blocks the next 0.25.x until its PR is merged into the RC history (one list per minor line, like docs/release/<major.minor>-checkup.json). 0.25.x iterations ship current main as improvements land (user 12-20: 0.26 waits for the MCP SDK / agent tools / reference-first work; iterate on 0.25 meanwhile). Replace each pending id and status with a numeric pr when opened.",
+  "blockers": [
+    { "pr": 2141, "title": "Route Escape to the top modal layer so the version grid stays open" },
+    { "pr": 2152, "title": "Stop hover layout thrashing during canvas pan" },
+    { "pr": 2146, "title": "Nightly walks read NomiSelect text and aria-description" },
+    { "pr": 2149, "title": "Handle gate promise rejection before MCP teardown in the external agent gate walk" },
+    { "pr": 2150, "title": "Keep composer-b3 inside its time budget" },
+    { "pr": 2148, "title": "Require the full interaction checkup receipt before promotion" }
+  ]
+}

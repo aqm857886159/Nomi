@@ -19,7 +19,7 @@ import { chatImageParts, jsonImageEditInput } from "./referenceCarrierShapes";
 import type { ParameterReferenceSelection } from "./parameterReferenceContract";
 import { resolveWireModel, WIRE_MODEL_PARAM } from "../shared/modelArchetypes/wireModelIdentity";
 import { serializeReferenceParams } from "./outboundReferenceUrl";
-import { referenceValueCount, validateModeConstraints, type ModeInputEvidence, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
+import { referenceValueCount, slotsOmittedByExcludes, validateModeConstraints, type ModeInputEvidence, type ReferenceCounts } from "../shared/videoCapabilities/crossFieldConstraints";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from "../shared/modelArchetypes/types";
 import { declarationForMode } from "../shared/generationLowering/declarationForMode";
 import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
@@ -181,8 +181,49 @@ export function applyHeadlessParamDefaults(
   const lowered = projected.placedKeys.length ? withLoweredReferences(withDefaults || {}, projected) : withDefaults;
   // ④ 这个方式收不收这一次的参数和输入（缺必需输入 / 依赖的槽没有 / 选项要的槽没有 / 参数组合 / 参考合计）：
   // 两个发送口都经这里，判在降级之后——数的是真要发出去的那几个键。规则只在 crossFieldConstraints 一处。
-  if (modeSelection) assertModeAcceptsInputs(modeSelection, lowered ?? {}, createBody, selected, route);
-  return lowered;
+  // 互斥槽同时有料时，先按方式列表留下更靠前的一侧，再校验。接口要求省略另一边，不是整单拒发。
+  if (!modeSelection || !mode) return lowered;
+  const evidence = modeInputEvidence(mode, lowered ?? {}, createBody, selected, route);
+  const omitted = slotsOmittedByExcludes(mode, (kind) => (evidence.counts[kind] ?? 0) > 0);
+  const accepted = omitted.length ? withoutOmittedReferenceSlots(mode, lowered ?? {}, omitted) : lowered;
+  assertModeAcceptsInputs(modeSelection, accepted ?? {}, createBody, selected, route);
+  return accepted;
+}
+
+const REFERENCE_KEYS_BY_FAMILY: Record<ReferenceFamily, readonly string[]> = {
+  image: ["referenceImages", "referenceImageUrls", "firstFrameUrl", "lastFrameUrl", "image_url", "image_urls", "first_frame_url", "last_frame_url", "reference_images", "reference_image_urls"],
+  video: ["referenceVideoUrls", "reference_video_urls", "source_video_url", "video_url", "video_urls"],
+  audio: ["referenceAudioUrls", "reference_audio_urls", "audio_url", "audio_urls"],
+};
+
+/** 从顶层和 archetypeInput 拿掉被互斥规则省略的那一侧，保留另一侧的槽键。 */
+function withoutOmittedReferenceSlots(
+  mode: ArchetypeMode,
+  values: Record<string, unknown>,
+  omitted: readonly ArchetypeReferenceSlotKind[],
+): Record<string, unknown> {
+  const omittedSet = new Set(omitted);
+  const drop = new Set<string>();
+  for (const kind of omitted) {
+    const slot = mode.slots.find((item) => item.kind === kind);
+    if (slot?.inputKey) drop.add(slot.inputKey);
+    for (const family of SLOT_ACCEPTS[kind]) {
+      const kept = mode.slots.some((item) => !omittedSet.has(item.kind) && SLOT_ACCEPTS[item.kind].includes(family));
+      if (!kept) for (const key of REFERENCE_KEYS_BY_FAMILY[family]) drop.add(key);
+    }
+  }
+  for (const slot of mode.slots) {
+    if (!omittedSet.has(slot.kind) && slot.inputKey) drop.delete(slot.inputKey);
+  }
+  const strip = (record: Record<string, unknown>): Record<string, unknown> => {
+    const next: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(record)) {
+      if (drop.has(key)) continue;
+      next[key] = key === "archetypeInput" && isJsonRecord(value) ? strip(value) : value;
+    }
+    return next;
+  };
+  return strip(values);
 }
 
 /**

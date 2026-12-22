@@ -1,4 +1,5 @@
-import { canvasWindowInput } from '../../shortcutSurface'
+import { canvasLayerMayHandleInput } from '../../shortcutSurface'
+import { useModalEscapeHandler } from '../../../design/modalInputLayer'
 /**
  * 框的四个动作 + 那份菜单的开合：改名/说明、生成整框、整框进时间轴、折叠、解散。
  *
@@ -13,6 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { reportCanvasFeedback } from './canvasFeedback'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { frameTimelineDisabledReason, sendFrameToTimeline } from '../agent/sendFrameToTimeline'
+import { batchPlacement } from './batchPlacement'
 import { groupGenerateDisabledReason, runGroupGenerate } from './groupGenerate'
 import type { FrameContextMenuAction } from './FrameContextMenu'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
@@ -131,7 +133,7 @@ export function useCanvasFrameActions({
       // 每个节点用它自己已选好的模型和参数；唯一执行口在 groupGenerate（列表分区头共用）。
       const group = state.groups.find((candidate) => candidate.id === groupId)
       // 四扇门勾不上时都已置灰；万一状态在点下去那一刻变了，说的也是同一句原因（主人的分行），不另写。
-      if (runGroupGenerate(group?.nodeIds ?? []) === 'empty') report(groupGenerateDisabledReason(group?.nodeIds ?? []) ?? t('generationCommon.canvas.group.generateEmpty'))
+      if (runGroupGenerate(group?.nodeIds ?? [], batchPlacement({ kind: 'frame', groupId })) === 'empty') report(groupGenerateDisabledReason(group?.nodeIds ?? []) ?? t('generationCommon.canvas.group.generateEmpty'))
       return
     }
     void sendFrameToTimeline(groupId).then((result) => {
@@ -158,16 +160,10 @@ export function useCanvasFrameActions({
     onDismiss: () => setFrameMenu(null),
   })
 
-  React.useEffect(() => {
-    if (!frameMenu) return undefined
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setFrameMenu(null)
-    }
-    canvasWindowInput.addEventListener('keydown', handleKeyDown)
-    return () => {
-      canvasWindowInput.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [frameMenu])
+  useModalEscapeHandler(Boolean(frameMenu), {
+    canHandle: () => canvasLayerMayHandleInput(() => true),
+    onEscape: () => setFrameMenu(null),
+  })
 
   return {
     frameMenu,

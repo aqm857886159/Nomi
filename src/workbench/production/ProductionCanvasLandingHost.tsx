@@ -26,7 +26,8 @@ import { changedOfferRuns, landingRunsToRefresh, pendingOfferSignatures, useProd
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { planCanvasGenerationScope } from '../generationCanvas/runner/generationScopeFacts'
-import { confirmAndRunPlan } from '../generationCanvas/components/batchPlanPreview'
+import { batchPlacement } from '../generationCanvas/components/batchPlacement'
+import { confirmAndRunPlan, type BatchPlanOptions } from '../generationCanvas/components/batchPlanPreview'
 import { runGroupGenerate } from '../generationCanvas/components/groupGenerate'
 import { setCanvasBatchConcurrencyForE2E } from '../generationCanvas/components/canvasProductionScope'
 import { readCanvasView } from '../generationCanvas/store/canvasVisibleArea'
@@ -100,9 +101,11 @@ export function ProductionCanvasLandingHost({ projectId }: { projectId: string |
         // F16b 走查驱动**真实确认漏斗**：批量生成的生产入口本尊（confirmAndRunPlan → 解析托管策略/KIE
         // → 合并花钱卡带披露块 → runPlanWithToasts）。挂的是那一个真函数，不是复制品——手写 requestConfirm
         // 参数的走查会绕过策略解析与 i18n 键，任何一处回归都还是绿的（F16b 前那条就栽在这）。
-        w.__nomiConfirmAndRunPlan = confirmAndRunPlan
+        w.__nomiConfirmAndRunPlan = (plan: Parameters<typeof confirmAndRunPlan>[0], options: BatchPlanOptions) =>
+          confirmAndRunPlan(plan, { ...options, placement: batchPlacement({ kind: 'selection', nodeIds: plan.members }) })
         // 「生成整组」的真入口（组框工具条 / 右键菜单 / 列表分区头共用）：走查要「把这几个一起生成」时走它，不手拼执行计划。
-        w.__nomiRunGroupGenerate = runGroupGenerate
+        w.__nomiRunGroupGenerate = (nodeIds: string[]) =>
+          runGroupGenerate(nodeIds, batchPlacement({ kind: 'selection', nodeIds }))
         // 走查造「排队中」：并发压到 1（产品界面没有并发选项，批量并发只由调度器默认值定）。
         w.__nomiSetBatchConcurrency = setCanvasBatchConcurrencyForE2E
         // 走查要「看得见的那块空地」（舞台扣掉停靠条和浮窗）时读落点、「适应」用的同一个主人现量，不在走查里另算一份。

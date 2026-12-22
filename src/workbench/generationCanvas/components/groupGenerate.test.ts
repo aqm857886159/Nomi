@@ -1,4 +1,5 @@
 // 「生成全部」只有一个执行口：画布组框工具条 / 右键菜单与列表分区头都走 groupGenerate，共用同一张付费确认。
+import { batchPlacement } from './batchPlacement'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -25,7 +26,7 @@ beforeEach(() => {
 describe('runGroupGenerate (the one batch generate entrance)', () => {
   it('hands the default selection (idle / failed) and the itemized rows to the paid-confirm funnel, once', async () => {
     const { runGroupGenerate } = await import('./groupGenerate')
-    expect(runGroupGenerate(['idle', 'failed', 'done', 'running'])).toBe('started')
+    expect(runGroupGenerate(['idle', 'failed', 'done', 'running'], batchPlacement({ kind: 'frame', groupId: 'group' }))).toBe('started')
     expect(confirmAndRunPlan).toHaveBeenCalledTimes(1)
     const [plan, options] = confirmAndRunPlan.mock.calls[0] as unknown as [{ waves: string[][] }, { initiator: string; itemized: { rows: Array<{ id: string; checked: boolean; disabled?: boolean }> } }]
     expect(plan.waves.flat().sort()).toEqual(['failed', 'idle'])
@@ -35,8 +36,8 @@ describe('runGroupGenerate (the one batch generate entrance)', () => {
 
   it('nothing tickable (everything is generating) = no dispatch at all (the caller says so)', async () => {
     const { runGroupGenerate } = await import('./groupGenerate')
-    expect(runGroupGenerate(['running'])).toBe('empty')
-    expect(runGroupGenerate([])).toBe('empty')
+    expect(runGroupGenerate(['running'], batchPlacement({ kind: 'frame', groupId: 'group' }))).toBe('empty')
+    expect(runGroupGenerate([], batchPlacement({ kind: 'frame', groupId: 'group' }))).toBe('empty')
     expect(confirmAndRunPlan).not.toHaveBeenCalled()
   })
 })
