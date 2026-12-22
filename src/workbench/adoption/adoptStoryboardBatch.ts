@@ -1,5 +1,4 @@
 import { buildGenerationNodeTimelineClip } from '../timeline/buildGenerationNodeTimelineClip'
-import { getTrackTypeForClipType } from '../timeline/timelineTypes'
 import type { TimelineState, TimelineTextClip, TimelineTransition } from '../timeline/timelineTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardTimelineUnit } from '../generationCanvas/agent/storyboardTimelinePlan'
@@ -182,13 +181,12 @@ export async function adoptStoryboardBatch(options: AdoptStoryboardBatchOptions)
       skipped.push({ nodeId: unit.nodeId, reason: 'clip_unavailable' })
       continue
     }
-    const trackType = getTrackTypeForClipType(clip.type)
-    placements.push({ clip, trackType, startFrame: cursor })
+    placements.push({ clip, startFrame: cursor })
     placedNodes.push({ nodeId: unit.nodeId, clipId: clip.id })
     placedItems.push({
       nodeId: unit.nodeId,
       clipId: clip.id,
-      trackType,
+      trackType: clip.type,
       startFrame: cursor,
       ...(unit.role ? { role: unit.role } : {}),
     })

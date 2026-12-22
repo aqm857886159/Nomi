@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { kernel, needsCard, parsePlan, tasks } from './fixture.mjs'
+import { kernel, loadTimeline, needsCard, parsePlan, saveTimeline, tasks } from './fixture.mjs'
 import { probe } from './score.mjs'
 
 // Scripted inputs for both kernel and Electron rehearsals. No invented verbs for missing capabilities.
@@ -36,9 +36,9 @@ export function rehearse(id, before, mode, projectDir) {
   if (id === 'T05') evidence.calls.push({ name: 'edit_timeline', hasResult: true, isError: true, resultText: 'denied' })
   if (!operations[id]) return evidence
   const input = parsePlan({ ...plan(id, kernel.timelineRevision(before.timeline)), planId: id })
-  const out = kernel.applyTimelineOperations(before.timeline, input.operations, { expectedRevision: input.baseRevision })
+  const out = kernel.applyTimelineOperations(loadTimeline(before.timeline).timeline, input.operations, { expectedRevision: input.baseRevision })
   if (!out.ok) throw Error(JSON.stringify(out.diagnostics))
-  evidence.after.timeline = out.timeline
+  evidence.after.timeline = saveTimeline(out.timeline, null)
   evidence.calls.push({ name: 'edit_timeline', hasResult: true, isError: false, resultText: JSON.stringify({ applied: out.diff.changed }) })
   // Synthetic observations are never mixed with Electron click counts or real receipts.
   evidence.clicks = Number(needsCard(mode))

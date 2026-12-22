@@ -5,8 +5,8 @@ import i18n from '../../../i18n'
 export type BuildSnapPointsOptions = {
   /** 拖动中的 clip 自身（及成组成员）不作为吸附目标。 */
   excludeClipIds?: ReadonlySet<string>
-  /** 是否把 playhead 当吸附目标（拖 playhead 自身时应关掉）。默认 true。 */
-  includePlayhead?: boolean
+  /** 播放头此刻在哪一帧，给了才当吸附目标（拖播放头自己时不给）。时间轴里存的那个是上次落盘的位置，不能用。 */
+  playheadFrame?: number
 }
 
 /**
@@ -16,13 +16,13 @@ export type BuildSnapPointsOptions = {
  * 故 **整秒默认不收集**（如需"对齐到秒"可作为 zoom-in 高级选项单独再加，不进默认集）。
  * 稀疏目标 + 交互层"按原始距离逐帧判定"天然实现"靠近即吸、拖远即脱离"，无需快捷键。
  */
-export function buildSnapPoints(timeline: TimelineState, options: BuildSnapPointsOptions = {}): SnapPoint[] {
+export function buildSnapPoints(timeline: Pick<TimelineState, 'tracks'>, options: BuildSnapPointsOptions = {}): SnapPoint[] {
   const exclude = options.excludeClipIds ?? new Set<string>()
   const points: SnapPoint[] = [{ frame: 0, type: 'origin', label: i18n.t('timelineEditor.snap.start') }]
 
-  if (options.includePlayhead !== false) {
+  if (options.playheadFrame !== undefined) {
     points.push({
-      frame: timeline.playheadFrame,
+      frame: options.playheadFrame,
       type: 'playhead',
       label: i18n.t('timelineEditor.snap.playhead'),
     })

@@ -22,7 +22,7 @@ import { computeTimelineDuration, resolveTimelineFitScale } from './timelineMath
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineSecondaryAddRow } from './TimelineSecondaryAddRow'
-import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimelineRulerTicks, TIMELINE_MIN_SCALE, TIMELINE_MAX_SCALE } from './timelineEdit'
+import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimelineRulerTicks, TIMELINE_MIN_SCALE, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
@@ -289,7 +289,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
       const store = useWorkbenchStore.getState()
       let frame = frameFromClientX(clientX)
       if (!shiftKey && snapEnabled) {
-        const points = buildSnapPoints(store.timeline, { includePlayhead: false })
+        const points = buildSnapPoints(store.timeline)
         const snap = resolveSnap(frame, points, pixelThresholdToFrames(store.timeline.scale))
         if (snap) {
           frame = snap.frame

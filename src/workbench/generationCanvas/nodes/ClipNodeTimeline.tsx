@@ -10,7 +10,6 @@ import { usePointerSession } from '../../timeline/timelineGesture'
 import { acceptsClipDropTypes, readClipDropPayload, type ClipDropPayload } from './clipNodeDrop'
 import { startEdgeAutoScroll } from './clipNodeEdgeScroll'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
-import type { SnapResult } from '../../timeline/snapping'
 import {
   resolveClipNodeFilmstripStyle,
   resolveClipNodeTimelineLayout,
@@ -20,6 +19,7 @@ import {
   clipNodeClientDeltaToFrames,
   resolveClipNodeDragTarget,
   resolveClipNodeResizeTarget,
+  type ClipNodeDragTarget,
   type ClipNodeResizeTarget,
 } from './clipNodeDragModel'
 import { formatClipNodeDuration } from './clipNodeVisual'
@@ -45,16 +45,8 @@ type ClipNodeTimelineProps = {
   emptyState?: React.ReactNode
 }
 
-type ClipDragPreview = {
-  clipId: string
-  startFrame: number
-  snap: SnapResult | null
-}
-
-type ClipResizePreview = ClipNodeResizeTarget & {
-  clipId: string
-  edge: 'left' | 'right'
-}
+/** 手势进行中：整条轴松手后的样子，加上正在拖的是哪一段。 */
+type ClipEditPreview = { clipId: string } & (ClipNodeDragTarget | (ClipNodeResizeTarget & { edge: 'left' | 'right' }))
 
 function ClipThumb({ clip, pxPerFrame }: { clip: TimelineClip; pxPerFrame: number }): JSX.Element {
   const filmstrip = useFilmstrip(clip.type === 'video' && !clip.thumbnailUrl ? clip.url : '')
@@ -124,34 +116,33 @@ function ClipHandle({
 
 function ClipItem({
   clip,
+  shown,
+  limited,
   selected,
   timeline,
   pxPerFrame,
   canvasZoom,
   left,
   width,
-  previewStartFrame,
-  resizePreview,
   onSelectClip,
   onAdmitGesture,
   onMoveClip,
   onResizeClip,
-  onDragPreview,
-  onResizePreview,
+  onPreview,
   getScroller,
 }: Pick<ClipNodeTimelineProps, 'onSelectClip' | 'onAdmitGesture' | 'onMoveClip' | 'onResizeClip'> & {
   getScroller: () => HTMLElement | null
   clip: TimelineClip
+  /** 这一段此刻画成什么样：手势中是松手后的样子，平时就是 clip。 */
+  shown: TimelineClip
+  limited: boolean
   selected: boolean
   timeline: TimelineState
   pxPerFrame: number
   canvasZoom: number
   left: number
   width: number
-  previewStartFrame?: number
-  resizePreview?: ClipResizePreview
-  onDragPreview: (preview: ClipDragPreview | null) => void
-  onResizePreview: (preview: ClipResizePreview | null) => void
+  onPreview: (preview: ClipEditPreview | null) => void
 }): JSX.Element {
   const ref = React.useRef<HTMLDivElement | null>(null)
   const [dragging, setDragging] = React.useState(false)
@@ -170,7 +161,7 @@ function ClipItem({
     const originX = event.clientX
     const originY = event.clientY
     const originStart = clip.startFrame
-    let lastTarget = { startFrame: originStart, snap: null as SnapResult | null }
+    let lastTarget: ClipNodeDragTarget | null = null
     let didDrag = false
     didDragRef.current = false
     lastSnapKeyRef.current = null
@@ -196,7 +187,7 @@ function ClipItem({
       const snapKey = resolved.snap ? `${resolved.snap.frame}:${resolved.snap.point.type}` : null
       if (snapKey && snapKey !== lastSnapKeyRef.current) pulseSnap(ref.current)
       lastSnapKeyRef.current = snapKey
-      onDragPreview({ clipId: clip.id, ...resolved })
+      onPreview({ clipId: clip.id, ...resolved })
     }
 
     startSession({
@@ -214,12 +205,12 @@ function ClipItem({
         applyPoint()
       },
       onCommit: () => {
-        if (didDrag && lastTarget.startFrame !== originStart) onMoveClip(clip.id, lastTarget.startFrame)
+        if (lastTarget) onMoveClip(clip.id, lastTarget.desiredStartFrame)
       },
       onEnd: () => {
         stopEdgeScroll?.()
         setDragging(false)
-        onDragPreview(null)
+        onPreview(null)
         lastSnapKeyRef.current = null
         if (didDrag) window.setTimeout(() => { didDragRef.current = false }, 0)
       },
@@ -265,7 +256,7 @@ function ClipItem({
       const snapKey = resolved.snap ? `${resolved.snap.frame}:${resolved.snap.point.type}` : null
       if (snapKey && snapKey !== lastSnapKeyRef.current) pulseSnap(ref.current)
       lastSnapKeyRef.current = snapKey
-      onResizePreview({ clipId: clip.id, edge, ...resolved })
+      onPreview({ clipId: clip.id, edge, ...resolved })
     }
 
     const flushPendingMove = () => {
@@ -302,7 +293,7 @@ function ClipItem({
         animationFrame = 0
         pendingMove = null
         setResizingEdge(null)
-        onResizePreview(null)
+        onPreview(null)
         lastSnapKeyRef.current = null
         // 裁剪后跟来的 click 不算「点了片段」（与拖动同一个抑制标记）；被打断没有 click，下一拍就清掉。
         if (didResize) window.setTimeout(() => { didDragRef.current = false }, 0)
@@ -322,10 +313,9 @@ function ClipItem({
     onSelectClip(clip.id, Math.min(clip.endFrame - 1, clip.startFrame + Math.floor(ratio * visibleFrames)))
   }
 
-  const resizeDurationDelta = resizePreview
-    ? (resizePreview.clip.endFrame - resizePreview.clip.startFrame) - (clip.endFrame - clip.startFrame)
-    : 0
-  const resizeDuration = resizePreview ? (resizePreview.clip.endFrame - resizePreview.clip.startFrame) / Math.max(1, timeline.fps || 30) : 0
+  const shownFrames = shown.endFrame - shown.startFrame
+  const resizeDurationDelta = shownFrames - (clip.endFrame - clip.startFrame)
+  const resizeDuration = shownFrames / Math.max(1, timeline.fps || 30)
   const resizeDurationLabel = `${resizeDurationDelta >= 0 ? '+' : '-'}${Math.abs(resizeDurationDelta / Math.max(1, timeline.fps || 30)).toFixed(1)}s · ${resizeDuration.toFixed(1)}s`
 
   // 窄片段的点击下限：片段本身窄于 24 屏幕像素时，两侧各补一条看不见的命中垫（垫在片段之下，邻居的手柄不被盖）。
@@ -350,14 +340,14 @@ function ClipItem({
       tabIndex={0}
       data-testid="clip-node-clip"
       data-clip-id={clip.id}
-      data-start-frame={resizePreview?.clip.startFrame ?? previewStartFrame ?? clip.startFrame}
-      data-end-frame={resizePreview?.clip.endFrame ?? clip.endFrame}
+      data-start-frame={shown.startFrame}
+      data-end-frame={shown.endFrame}
       data-persisted-start-frame={clip.startFrame}
       data-persisted-end-frame={clip.endFrame}
       data-selected={selected ? 'true' : 'false'}
       data-dragging={dragging ? 'true' : 'false'}
       data-resizing={resizingEdge ?? 'false'}
-      data-resize-limited={resizePreview?.limited ? 'true' : 'false'}
+      data-resize-limited={limited ? 'true' : 'false'}
       className={cn(
         'group/clip absolute inset-y-1 overflow-hidden rounded-nomi-sm border text-left shadow-nomi-sm',
         'cursor-grab select-none touch-none active:cursor-grabbing',
@@ -378,10 +368,10 @@ function ClipItem({
       <ClipThumb clip={clip} pxPerFrame={pxPerFrame} />
       {dragging ? (
         <span className="pointer-events-none absolute right-1 top-1 z-20 rounded-nomi-sm bg-nomi-ink-80 px-1 py-px font-mono text-micro tabular-nums text-nomi-paper">
-          {formatClipNodeDuration(previewStartFrame ?? clip.startFrame, timeline.fps || 30)}
+          {formatClipNodeDuration(shown.startFrame, timeline.fps || 30)}
         </span>
       ) : null}
-      {resizingEdge && resizePreview ? (
+      {resizingEdge ? (
         <span className="pointer-events-none absolute right-1 top-1 z-20 rounded-nomi-sm bg-nomi-ink-80 px-1 py-px font-mono text-micro tabular-nums text-nomi-paper">
           {resizeDurationLabel}
         </span>
@@ -413,8 +403,7 @@ export default function ClipNodeTimeline({
   const track = timeline.tracks[0]
   const clips = track?.clips ?? []
   const [axisWidth, setAxisWidth] = React.useState(420)
-  const [dragPreview, setDragPreview] = React.useState<ClipDragPreview | null>(null)
-  const [resizePreview, setResizePreview] = React.useState<ClipResizePreview | null>(null)
+  const [preview, setPreview] = React.useState<ClipEditPreview | null>(null)
   const axisRef = React.useRef<HTMLDivElement | null>(null)
   React.useLayoutEffect(() => {
     const axis = axisRef.current
@@ -434,7 +423,8 @@ export default function ClipNodeTimeline({
     () => resolveClipNodeTimelineViewport({ viewportWidth: axisWidth, timeline }),
     [axisWidth, timeline],
   )
-  const layouts = React.useMemo(() => resolveClipNodeTimelineLayout(timeline, viewport), [timeline, viewport])
+  const shownTimeline = preview?.timeline ?? timeline
+  const layouts = React.useMemo(() => resolveClipNodeTimelineLayout(shownTimeline, viewport), [shownTimeline, viewport])
   const ticks = React.useMemo(() => {
     const fps = Math.max(1, timeline.fps || 30)
     const tickCount = Math.floor(viewport.axisEndSeconds / 10)
@@ -528,7 +518,7 @@ export default function ClipNodeTimeline({
   const playheadPixel = viewport.frameToPixel(timeline.playheadFrame)
   const playheadHitPx = playheadHitWidth(canvasZoom)
 
-  const activeSnap = dragPreview?.snap ?? resizePreview?.snap ?? null
+  const activeSnap = preview?.snap ?? null
 
   return (
     <section className="grid gap-1.5" aria-label={t('generationCommon.clipNode.timeline')}>
@@ -585,41 +575,26 @@ export default function ClipNodeTimeline({
             {clips.map((clip) => {
               const layout = layouts.find((item) => item.id === clip.id)
               if (!layout) return null
-              const previewStartFrame = dragPreview?.clipId === clip.id ? dragPreview.startFrame : undefined
-              const clipResizePreview = resizePreview?.clipId === clip.id ? resizePreview : undefined
-              const previewLeft = clipResizePreview
-                ? Math.round(clipResizePreview.clip.startFrame * viewport.pxPerFrame)
-                : previewStartFrame == null
-                  ? layout.left
-                  : Math.round(previewStartFrame * viewport.pxPerFrame)
-              const previewWidth = clipResizePreview
-                ? Math.max(4, Math.round((clipResizePreview.clip.endFrame - clipResizePreview.clip.startFrame) * viewport.pxPerFrame))
-                : layout.width
               return (
                 <ClipItem
                   key={clip.id}
                   clip={clip}
+                  shown={shownTimeline.tracks[0].clips.find((item) => item.id === clip.id) ?? clip}
+                  limited={preview?.clipId === clip.id && 'limited' in preview && preview.limited}
                   selected={clip.id === selectedClipId}
                   timeline={timeline}
                   pxPerFrame={viewport.pxPerFrame}
                   canvasZoom={canvasZoom}
-                  left={previewLeft}
-                  width={previewWidth}
-                  previewStartFrame={previewStartFrame}
-                  resizePreview={clipResizePreview}
+                  left={layout.left}
+                  width={layout.width}
                   onSelectClip={onSelectClip}
                   getScroller={getScroller}
                   onAdmitGesture={onAdmitGesture}
                   onMoveClip={onMoveClip}
                   onResizeClip={onResizeClip}
-                  onDragPreview={(preview) => {
-                    setResizePreview(null)
-                    setDragPreview(preview)
-                  }}
-                  onResizePreview={(preview) => {
-                    setDragPreview(null)
-                    setResizePreview(preview)
-                    onResizeLive?.(preview ? { edge: preview.edge, startFrame: preview.clip.startFrame, endFrame: preview.clip.endFrame } : null)
+                  onPreview={(next) => {
+                    setPreview(next)
+                    onResizeLive?.(next && 'edge' in next ? { edge: next.edge, startFrame: next.clip.startFrame, endFrame: next.clip.endFrame } : null)
                   }}
                 />
               )

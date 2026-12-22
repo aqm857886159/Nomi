@@ -1,7 +1,7 @@
 import type { ExportPreset, ExportQuality, ExportResolution } from './exportTypes'
 import type { RendererRenderAsset, RendererRenderManifestRequest } from './exportTypes'
 import { computeTimelineDuration } from '../timeline/timelineMath'
-import type { TimelineClip, TimelineState, TimelineTrack } from '../timeline/timelineTypes'
+import { savedTrackType, type TimelineClip, type TimelineState, type TimelineTrack } from '../timeline/timelineTypes'
 import { isDefaultFraming, resolveClipFraming } from '../timeline/clipFraming'
 import { isDefaultClipAudio, resolveClipAudio } from '../timeline/clipAudio'
 import type { PreviewAspectRatio } from '../workbenchTypes'
@@ -144,8 +144,8 @@ function buildTrack(
 ): RendererRenderManifestRequest['timeline']['tracks'][number] {
   return {
     id: track.id,
-    kind: track.type,
-    type: track.type,
+    kind: savedTrackType(track),
+    type: savedTrackType(track),
     clips: track.clips.map((clip) => buildClip(clip, clipIdToAssetId)),
   }
 }

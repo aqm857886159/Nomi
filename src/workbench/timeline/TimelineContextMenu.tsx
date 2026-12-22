@@ -60,8 +60,7 @@ export function TimelineContextMenu({
   const removeTimelineTransition = useWorkbenchStore((state) => state.removeTimelineTransition)
   const setTimelineTransition = useWorkbenchStore((state) => state.setTimelineTransition)
   const setTimelineClipAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
-  const moveTimelineTextClip = useWorkbenchStore((state) => state.moveTimelineTextClip)
-  const resizeTimelineTextClip = useWorkbenchStore((state) => state.resizeTimelineTextClip)
+  const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const openPreviewSourceTab = useWorkbenchStore((state) => state.openPreviewSourceTab)
   const addTimelineTextClip = useWorkbenchStore((state) => state.addTimelineTextClip)
   // id 只做 React key 与走查锚点（`data-menu-item`），不进界面。
@@ -111,8 +110,7 @@ export function TimelineContextMenu({
           onFeedback(t('timelineEditor.context.alignToShotMissing'))
           return
         }
-        moveTimelineTextClip(textClip.id, shot.startFrame)
-        resizeTimelineTextClip(textClip.id, 'right', shot.endFrame)
+        retimeTimelineTextClip(textClip.id, shot.startFrame, shot.endFrame)
       } },
       { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: '⌫', danger: true, onClick: () => removeTimelineTextClip(target.textClipId) },
     )

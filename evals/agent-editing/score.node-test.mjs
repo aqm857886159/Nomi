@@ -5,7 +5,7 @@ import path from 'node:path'
 import { after, test } from 'node:test'
 import { budget, quote, reserve } from './budget.mjs'
 import { recordChatResponse } from './chat.mjs'
-import { allowReuse, directDeepSeek, kernel, models, seed, selectModels, tasks, workMode } from './fixture.mjs'
+import { allowReuse, directDeepSeek, kernel, loadTimeline, models, saveTimeline, seed, selectModels, tasks, workMode } from './fixture.mjs'
 import { loopback, rehearse } from './rehearsal.mjs'
 import { probe, regeneratedShotUrl, score } from './score.mjs'
 
@@ -126,7 +126,6 @@ test('Kernel plans, seeded copies and loopback revision binding', () => {
 
 test('T06 needs the matching generated receipt, source replacement and undo without an edit_timeline call', () => {
   const { applyRegeneratedResultToClip } = load('../../src/workbench/generationCanvas/model/buildClipFromGenerationNode.ts', import.meta.url)
-  const { updateClipsBySourceNodeId } = load('../../src/workbench/timeline/timelineEdit.ts', import.meta.url)
   const { receiptLine } = load('../../src/workbench/ai/pointer/generationReceiptFacts.ts', import.meta.url)
   const e = rehearse('T06', before, mode)
   const shot = e.after.generationCanvas.nodes.find(n => n.id === 'node-b')
@@ -134,8 +133,11 @@ test('T06 needs the matching generated receipt, source replacement and undo with
   shot.result = { type: 'video', url: 'new.mp4', id: 'new', durationSeconds: 5 }
   assert.equal(receiptLine([shot]).phase, 'generated')
   assert.equal(regeneratedShotUrl(before, e.after), null)
-  e.after.timeline = updateClipsBySourceNodeId(e.after.timeline, shot.id, clip =>
-    applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps))
+  const clip = video(e.after.timeline).find(item => item.sourceNodeId === shot.id)
+  const replaced = kernel.editTimeline(loadTimeline(e.after.timeline).timeline, [{ kind: 'set-source', clipId: clip.id,
+    clip: applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps) }])
+  assert.equal(replaced.ok, true)
+  e.after.timeline = saveTimeline(replaced.timeline, null)
   e.calls = [{ name: 'generate', args: { operationId: 'op-b' }, hasResult: true, isError: false }]
   Object.assign(e, { receipt: true, receiptKind: 'generation-receipt-line', receiptOperationId: 'op-b', undo: before.timeline })
   check('T06', e, null)

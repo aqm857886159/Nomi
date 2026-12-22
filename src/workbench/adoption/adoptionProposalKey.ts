@@ -56,10 +56,7 @@ export function runIdOfNode(node: GenerationCanvasNode): string {
   return node.result?.provenance?.agentRunId || node.progress?.runId || 'local'
 }
 
-type DestinationInput =
-  | { kind: 'append'; trackType: string; startFrame: number }
-  | { kind: 'frame'; trackType: string; startFrame: number }
-  | { kind: 'batch' }
+type DestinationInput = { kind: 'append' | 'frame'; trackType: string; startFrame: number } | { kind: 'batch' }
 
 /**
  * 落点身份。同一个产物贴尾 vs 拖到第 120 帧是两次不同的采纳意图。
@@ -77,6 +74,12 @@ export function destinationOf(input: DestinationInput): string {
   const startFrame = Math.max(0, Math.floor(input.startFrame))
   if (input.kind === 'append') return `timeline:${input.trackType}@append:${startFrame}`
   return `timeline:${input.trackType}@${startFrame}`
+}
+
+/** 落点里写着的那一帧；整批采纳没有单独一帧，返回 null。 */
+export function destinationFrame(destination: string): number | null {
+  const frame = /@(?:append:)?(\d+)$/.exec(destination)?.[1]
+  return frame === undefined ? null : Number(frame)
 }
 
 /** 单产物采纳的键。 */

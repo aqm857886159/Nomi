@@ -2,7 +2,8 @@ import type { CapabilitySlot, TimelineAdoptedSource } from '../../../electron/sh
 import { getDesktopBridge } from '../../desktop/bridge'
 import { buildGenerationNodeTimelineClip } from '../timeline/buildGenerationNodeTimelineClip'
 import { findAppendFrame } from '../timeline/timelineMath'
-import { getTrackTypeForClipType, type TimelineClip } from '../timeline/timelineTypes'
+import { withClipStartFrame } from '../timeline/kernel/timelineGeometry'
+import { trackForClipType, type TimelineClip } from '../timeline/timelineTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { buildClipFromGenerationNode } from '../generationCanvas/model/buildClipFromGenerationNode'
 import { applyAdoption } from './adoptionApply'
@@ -83,8 +84,7 @@ async function runAdoptGenerationNode(
   if (!probe) {
     return { status: 'nothing_to_adopt', skipped: [{ nodeId: node.id, reason: 'clip_unavailable' }] }
   }
-  const trackType = getTrackTypeForClipType(probe.type)
-  const initialTrack = timeline.tracks.find((candidate) => candidate.type === trackType)
+  const initialTrack = trackForClipType(timeline, probe.type)
   const initialStartFrame = placement.kind === 'append'
     ? (initialTrack ? findAppendFrame(initialTrack) : 0)
     : Math.max(0, Math.floor(placement.startFrame))
@@ -95,32 +95,13 @@ async function runAdoptGenerationNode(
   }
 
   const live = ports.readTimeline()
-  const liveTrack = live.tracks.find((candidate) => candidate.type === trackType)
+  const liveTrack = trackForClipType(live, probe.type)
   const startFrame = placement.kind === 'append'
     ? (liveTrack ? findAppendFrame(liveTrack) : 0)
     : initialStartFrame
-  const rebased = startFrame === initialStartFrame
-    ? probedClip
-    : buildClipFromGenerationNode(node, { fps: live.fps, startFrame })
-  if (!rebased) {
-    return { status: 'nothing_to_adopt', skipped: [{ nodeId: node.id, reason: 'clip_unavailable' }] }
-  }
-  const clip = startFrame === initialStartFrame
-    ? probedClip
-    : {
-        ...rebased,
-        frameCount: probedClip.frameCount,
-        endFrame: startFrame + probedClip.frameCount,
-        offsetStartFrame: probedClip.offsetStartFrame,
-        offsetEndFrame: probedClip.offsetEndFrame,
-        ...(probedClip.sourceAspectRatio ? { sourceAspectRatio: probedClip.sourceAspectRatio } : {}),
-      }
+  const clip = withClipStartFrame(probedClip, startFrame)
 
-  const destination = destinationOf(
-    placement.kind === 'append'
-      ? { kind: 'append', trackType, startFrame }
-      : { kind: 'frame', trackType, startFrame },
-  )
+  const destination = destinationOf({ kind: placement.kind, trackType: probe.type, startFrame })
   // 键在**构建之后**才算：baseRevision 要读的是「真正准备写的那一刻」的轴。
   const key = proposalKeyForNode(node, result, live, destination)
 
@@ -147,7 +128,7 @@ async function runAdoptGenerationNode(
     return { status: 'needs_attention', proposal: lookup.proposal, reason: 'artifact_version_changed' }
   }
 
-  const applied = applyAdoption(ports, [{ clip, trackType, startFrame }])
+  const applied = applyAdoption(ports, [{ clip, startFrame }])
   if (applied.ok) {
     const proposal = registerAdoptionProposal(key, 'applied', {
       placementKind: placement.kind,

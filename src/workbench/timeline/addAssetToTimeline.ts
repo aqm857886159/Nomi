@@ -8,15 +8,15 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { trackTimelineAdopted } from '../adoption/adoptGenerationNode'
 import { buildClipFromAssetRef } from './buildClipFromAssetRef'
 import { findAppendFrame } from './timelineMath'
-import type { TimelineClip, TimelineState, TimelineTrackType } from './timelineTypes'
+import { trackForClipType, type TimelineClip, type TimelineClipType, type TimelineState } from './timelineTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import i18n from '../../i18n'
 
 export type AssetDropResolution =
   | { status: 'accept'; asset: TimelineAssetRef }
-  | { status: 'reject'; expectedTrack: TimelineTrackType }
+  | { status: 'reject'; expectedTrack: TimelineClipType }
 
-type TimelineAssetRef = AssetRef & { kind: TimelineTrackType }
+type TimelineAssetRef = AssetRef & { kind: TimelineClipType }
 
 type MediaProbes = {
   readVideoMetadata: typeof readVideoMetadata
@@ -47,7 +47,7 @@ export function assetRefFromDragPayload(payload: AssetLibraryDragPayload): Timel
 
 export function resolveAssetDrop(
   payload: AssetLibraryDragPayload,
-  trackType: TimelineTrackType,
+  trackType: TimelineClipType,
 ): AssetDropResolution | null {
   const asset = assetRefFromDragPayload(payload)
   if (!asset) return null
@@ -56,8 +56,8 @@ export function resolveAssetDrop(
     : { status: 'reject', expectedTrack: asset.kind }
 }
 
-export function findAssetAppendFrame(timeline: TimelineState, kind: TimelineTrackType): number {
-  const track = timeline.tracks.find((candidate) => candidate.type === kind)
+export function findAssetAppendFrame(timeline: TimelineState, kind: TimelineClipType): number {
+  const track = trackForClipType(timeline, kind)
   return track ? findAppendFrame(track) : 0
 }
 
@@ -85,7 +85,7 @@ export async function addAssetToTimeline(
 ): Promise<TimelineClip | null> {
   const clip = await buildAssetTimelineClip(asset, options)
   if (!clip || !isProjectExecutionContextCurrent(project)) return null
-  useWorkbenchStore.getState().addTimelineClipAtFrame(clip, clip.type, options.startFrame)
+  useWorkbenchStore.getState().addTimelineClipAtFrame(clip, options.startFrame)
   trackTimelineAdopted(clip.type, asset.source === 'canvas' ? 'canvas' : 'import')
   return clip
 }
@@ -105,7 +105,7 @@ export async function addAssetToTimelineEnd(asset: AssetRef, project: ProjectExe
   if (!clip || !isProjectExecutionContextCurrent(project)) return false
   const store = useWorkbenchStore.getState()
   const startFrame = findAssetAppendFrame(store.timeline, clip.type)
-  store.addTimelineClipAtFrame(clip, clip.type, startFrame)
+  store.addTimelineClipAtFrame(clip, startFrame)
   store.setTimelinePanelCollapsed(false)
   trackTimelineAdopted(clip.type, asset.source === 'canvas' ? 'canvas' : 'import')
   return true
@@ -114,8 +114,8 @@ export async function addAssetToTimelineEnd(asset: AssetRef, project: ProjectExe
 /** Parse and route an asset-library drop without duplicating media-kind logic in track components. */
 export function tryAddAssetFromDragData(
   raw: string | null | undefined,
-  options: { fps: number; startFrame: number; targetTrackType: TimelineTrackType; onFailure: (error: unknown) => void },
-): ({ status: 'accept'; kind: AssetKind } | { status: 'reject'; expectedTrack: TimelineTrackType }) | null {
+  options: { fps: number; startFrame: number; targetTrackType: TimelineClipType; onFailure: (error: unknown) => void },
+): ({ status: 'accept'; kind: AssetKind } | { status: 'reject'; expectedTrack: TimelineClipType }) | null {
   const payload = parseAssetLibraryDrag(raw)
   if (!payload) return null
   // 拖放即动作起点：签发此刻打开的项目，复制与之后写时间轴都只认它。

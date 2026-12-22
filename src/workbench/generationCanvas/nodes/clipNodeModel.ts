@@ -124,7 +124,8 @@ export function clipNodeTimeline(meta: ClipNodeMeta, fps = 30): TimelineState {
     fps: safeFps,
     scale: 1,
     playheadFrame: 0,
-    tracks: [{ id: 'videoTrack', type: 'video', label: i18n.t('timelineEditor.track.videoLabel'), clips }],
+    // 自己的编号，不在默认三条轨的表里：图片和视频本来就混排在这一条上。只在内存里，不存盘。
+    tracks: [{ id: 'clipTrack', type: 'visual', label: i18n.t('timelineEditor.track.videoLabel'), clips }],
     textClips: [],
   }
 }

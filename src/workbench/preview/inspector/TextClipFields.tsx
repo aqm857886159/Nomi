@@ -6,7 +6,7 @@ import { cn } from '../../../utils/cn'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { TimelineTextClip } from '../../timeline/timelineTypes'
 import { resolveOverlayTransform } from '../../timeline/textLayout'
-import { TEXT_FONTS, DEFAULT_TEXT_FONT_ID } from '../../timeline/textFonts'
+import { TEXT_FONTS, DEFAULT_TEXT_FONT_ID, type TextFontId } from '../../timeline/textFonts'
 import { SCALE_MIN, SCALE_MAX } from '../../timeline/overlayTransform'
 
 // 字幕的「文字」组（合同 §2.3）：字号 + 字体，按属性面板的行式排版（label 左、控件右）。
@@ -29,7 +29,7 @@ export function TextClipFields({ clip }: { clip: TimelineTextClip }): JSX.Elemen
   React.useEffect(() => { setDraft(String(sizePct)) }, [sizePct, clip.id])
 
   const applyScale = React.useCallback(
-    (next: number) => updateTransform(clip.id, { scale: Math.min(SCALE_MAX, Math.max(SCALE_MIN, next)) }, { commit: true }),
+    (next: number) => updateTransform(clip.id, { scale: Math.min(SCALE_MAX, Math.max(SCALE_MIN, next)) }),
     [clip.id, updateTransform],
   )
 
@@ -76,7 +76,7 @@ export function TextClipFields({ clip }: { clip: TimelineTextClip }): JSX.Elemen
             value: font.id,
             label: t(`timelinePreview.textStyle.fonts.${font.id}` as 'timelinePreview.textStyle.fonts.default'),
           }))}
-          onChange={(value) => updateFont(clip.id, value)}
+          onChange={(value) => updateFont(clip.id, value as TextFontId)}
         />
       </label>
     </>

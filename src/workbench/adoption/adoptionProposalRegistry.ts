@@ -6,7 +6,7 @@ import type {
   AdoptionProposalStatus,
 } from './adoptionTypes'
 import type { TimelineState } from '../timeline/timelineTypes'
-import { proposalIdentityId, proposalKeyId, proposalSlotId, timelineRevisionOf } from './adoptionProposalKey'
+import { destinationFrame, proposalIdentityId, proposalKeyId, proposalSlotId, timelineRevisionOf } from './adoptionProposalKey'
 
 /**
  * 提案登记处（进程内，不落盘）。
@@ -51,6 +51,13 @@ export function proposalIsLanded(proposal: AdoptProposal, timeline: TimelineStat
     && (!proposal.appliedRevision || proposal.appliedRevision === timelineRevisionOf(timeline))
 }
 
+/** 上次落下的片段还有没有停在那个落点上。都拖走或删掉了，再往原处放就是要新的一份。 */
+function proposalStillInPlace(proposal: AdoptProposal, timeline: TimelineState): boolean {
+  const frame = destinationFrame(proposal.key.destination)
+  return timeline.tracks.some((track) => track.clips.some((clip) =>
+    proposal.clipIds.includes(clip.id) && (frame === null || clip.startFrame === frame)))
+}
+
 /**
  * 找「同一个产物、同一条轨、成果仍原样在轴上」的已落提案。
  *
@@ -89,7 +96,7 @@ export type LookupResult =
 /**
  * 四选一判定。顺序有讲究：
  *  1. 先查**全等键** —— 完全同一次意图，直接重放（最常见：用户手抖连点两下）。
- *  2. 再查**同身份不同 revision** —— 同一个产物同一个落点，但轴动过了 → stale。
+ *  2. 再查**同身份不同 revision** —— 同一个产物还停在同一个落点，但轴动过了 → stale。
  *  3. 再查**同槽位不同产物版本** —— 节点重出了 V2 → needs_attention（让人确认要哪版）。
  *  4. 都不是 → fresh。
  *
@@ -126,7 +133,8 @@ export function lookupAdoptionProposal(key: AdoptionProposalKey, timeline: Timel
     // 2：同身份（含 artifactId + 落点），只有 baseRevision 不同。
     if (entry.identityId === identityId
       && entry.proposal.key.artifactVersion === key.artifactVersion
-      && entry.proposal.key.baseRevision !== key.baseRevision) {
+      && entry.proposal.key.baseRevision !== key.baseRevision
+      && proposalStillInPlace(entry.proposal, timeline)) {
       return { kind: 'stale', proposal: entry.proposal }
     }
   }

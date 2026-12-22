@@ -1,11 +1,11 @@
-import { clampTimelineScale } from '../timelineEdit'
+import { clampTimelineScale } from '../kernel/timelineGeometry'
 import type { SnapPoint, SnapResult } from './snapTypes'
 
 /** 吸附阈值（像素）。用像素定义、按 zoom 换算成帧 → 任意缩放下手感一致。 */
 export const SNAP_THRESHOLD_PX = 8
 
 /**
- * 把像素阈值换算成帧。scale = 像素/帧（见 timelineEdit.frameToPixel）。
+ * 把像素阈值换算成帧。scale = 像素/帧（见 timelineGeometry.frameToPixel）。
  * 至少 1 帧，避免高度缩小时阈值塌成 0。
  */
 export function pixelThresholdToFrames(scale: number, thresholdPx: number = SNAP_THRESHOLD_PX): number {

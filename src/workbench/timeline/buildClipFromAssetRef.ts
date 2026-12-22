@@ -1,14 +1,14 @@
 import type { AssetRef } from '../assets/assetTypes'
-import type { TimelineClip, TimelineTrackType } from './timelineTypes'
+import type { TimelineClip, TimelineClipType } from './timelineTypes'
 import i18n from '../../i18n'
 
-const DEFAULT_DURATION_SECONDS: Record<TimelineTrackType, number> = {
+const DEFAULT_DURATION_SECONDS: Record<TimelineClipType, number> = {
   image: 3,
   video: 5,
   audio: 10,
 }
 
-function fallbackLabel(kind: TimelineTrackType): string {
+function fallbackLabel(kind: TimelineClipType): string {
   if (kind === 'image') return i18n.t('assetLibrary.image')
   if (kind === 'video') return i18n.t('assetLibrary.video')
   return i18n.t('assetLibrary.audio')
