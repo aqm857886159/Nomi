@@ -1,0 +1,18 @@
+{
+  "id": "jianying-send-2gb",
+  "feature": "去剪映接着改：点一下在剪映里新建草稿，素材用克隆放进草稿文件夹",
+  "script": "tests/perf/node-json-bench.mjs",
+  "args": [
+    "--instrument",
+    "tests/perf/jianying-send-bench.mjs",
+    "--"
+  ],
+  "scale": "30 段、20 个素材文件、约 2GB",
+  "metrics": [
+    "sendMs",
+    "diskGrowthMiB"
+  ],
+  "budget": 3000,
+  "budgetStatus": "proposed",
+  "budgetBasis": "点一下到草稿就绪的整次等待，期间按钮显示进行中并可取消；超过 3 秒创作者会以为卡住。磁盘多占预算 50MB（补丁没装上时实测 2.2GB），只打印。"
+}
