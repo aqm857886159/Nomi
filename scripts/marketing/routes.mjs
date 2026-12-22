@@ -1,3 +1,5 @@
+import { baseRoute } from './seo-limits.mjs'
+
 // 官网「地址 ↔ 落盘文件」的唯一换算。页面生成器（pages.mjs）、站内链接门岗、中英对应门岗都读这一份，
 // 不各写一遍「干净地址是什么、对应哪个文件」（2026-09-03 的干净地址漂移就是这样出来的）。
 //
@@ -41,7 +43,7 @@ export function counterpartOutputPath(relativePath) {
 
 // 日文只发布已翻译的整页。页面清单、站内导航、语言切换和 SEO 都从这里取同一组地址。
 const japaneseRoutes = new Set(['/', '/features', '/pricing', '/models', '/quickstart', '/faq', '/docs'])
-export const baseRoute = (route) => route.replace(/^\/(?:en|ja)\//, '/')
+export { baseRoute }
 export const localeOfOutput = (file) => file.match(/^marketing\/(en|ja)\//)?.[1] ?? 'zh-CN'
 
 export function localizedRoutes(route) {

@@ -38,3 +38,6 @@ export function fitDescription(text, { locale, suffix = '' }) {
   if (!descriptionInRange(fitted)) throw new Error(`描述长度 ${descriptionLength(fitted)} 不在 ${DESCRIPTION_LENGTH.min}–${DESCRIPTION_LENGTH.max} 之内：${fitted.slice(0, 40)}…`)
   return fitted
 }
+
+/** hreflang 各语言共享的中文原始路径。每周 SEO 巡检不安装依赖，与生成器共用此零依赖模块。 */
+export const baseRoute = (route) => route.replace(/^\/(?:en|ja)\//, '/')

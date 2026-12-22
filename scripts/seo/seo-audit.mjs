@@ -4,8 +4,7 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { baseRoute } from '../marketing/routes.mjs'
-import { descriptionInRange } from '../marketing/seo-limits.mjs'
+import { baseRoute, descriptionInRange } from '../marketing/seo-limits.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const { origin: DEFAULT_BASE_URL, publicPaths } = JSON.parse(fs.readFileSync(path.join(root, 'docs/seo/config.json'), 'utf8'))
