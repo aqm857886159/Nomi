@@ -58,11 +58,6 @@ export function catalogModelAvailability(state: CatalogState, model: Model): Mod
   return createCatalogAvailability(state).of(model);
 }
 
-/** 这个模型现在能不能用（只要布尔的调用点用这个，别再各自解读 reason）。 */
-export function catalogModelIsUsable(state: CatalogState, model: Model): boolean {
-  return catalogModelAvailability(state, model).usable;
-}
-
 /** Renderer boundary: retain format/lineage metadata, withhold historic verification inputs. */
 export function projectRendererCatalogModel<T extends Model>(row: T): Omit<T, "meta"> & Pick<Model, "meta"> {
   const meta = isJsonRecord(row.meta) ? row.meta : undefined;

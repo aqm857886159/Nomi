@@ -29,11 +29,11 @@ vi.mock('use-stick-to-bottom', () => ({
 import i18n from '../../../i18n'
 import { zhAppShell, enAppShell } from '../../../i18n/locales/appShell'
 import { AgentPanelV4Panel } from '../../../workbench/ai/v4/AgentPanelV4Panel'
-import * as headerSlot from './agentPanelHeaderSlot'
+import { resetDockDragHintFallbackForTest } from './agentPanelHeaderSlot'
 import { ShellAgentHost } from './ShellAgentHost'
 import { chooseAgentPlacement, useAgentFormStore } from './agentFormStore'
 
-const DOCK_HINT_KEY = (headerSlot as { DOCK_HEADER_DRAG_HINT_SEEN_KEY?: string }).DOCK_HEADER_DRAG_HINT_SEEN_KEY ?? 'nomi:shell-agent-dock-drag-hint-seen:v1'
+const DOCK_HINT_KEY = 'nomi:shell-agent-dock-drag-hint-seen:v1'
 
 class StubResizeObserver {
   observe() {}
@@ -115,7 +115,7 @@ describe('ShellAgentHost docked header one-time drag hint', () => {
   beforeEach(async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.useFakeTimers()
-    ;(headerSlot as { resetDockDragHintFallbackForTest?: () => void }).resetDockDragHintFallbackForTest?.()
+    resetDockDragHintFallbackForTest()
     window.localStorage.clear()
     await i18n.changeLanguage('zh-CN')
     useAgentFormStore.setState((s) => ({

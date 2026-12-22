@@ -1,6 +1,5 @@
 import type { TaskRequest } from '../../taskTypes'
 
-export type PriceAmountUnit = "usd" | "credits";
 export type DurationMultiplierNotice = { afterSeconds: number; multiplier: number };
 
 export type VendorPriceRequest = { vendorKey: string; request: TaskRequest };

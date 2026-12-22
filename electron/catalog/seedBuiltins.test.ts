@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { CatalogState } from "./types";
 import { selectTaskMapping } from "./types";
+import { METASO_IMAGE_MAPPING_IDS } from "./metasoImages";
+import { RUNWAY_IMAGE_MAPPING_IDS, RUNWAY_VIDEO_MAPPING_IDS } from "./runwayOfficial";
 import { applyBuiltinSeeds } from "./seedBuiltins";
 
 function emptyCatalog(): CatalogState {
@@ -10,6 +12,13 @@ function emptyCatalog(): CatalogState {
 const NOW = "2026-06-05T00:00:00.000Z";
 
 describe("applyBuiltinSeeds", () => {
+  it("seeds the dynamic Runway and Metaso mappings declared for certification", () => {
+    const { state } = applyBuiltinSeeds(emptyCatalog(), NOW);
+    const ids = (vendor: string) => state.mappings.filter((row) => row.vendorKey === vendor).map((row) => row.id);
+    expect(ids("metaso")).toEqual(expect.arrayContaining([...METASO_IMAGE_MAPPING_IDS]));
+    expect(ids("runway")).toEqual(expect.arrayContaining([...RUNWAY_VIDEO_MAPPING_IDS, ...RUNWAY_IMAGE_MAPPING_IDS]));
+  });
+
   it("adds an opt-in local CLI text connection without granting Agent tools or replacing user state", () => {
     const { state } = applyBuiltinSeeds(emptyCatalog(), NOW);
     const vendor = state.vendors.find((v) => v.key === "antigravity-cli");

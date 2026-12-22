@@ -277,11 +277,3 @@ export type ProviderAdapterStoreState = {
   revisions: ProviderAdapterRevision[];
   inputs: ProviderAdapterRunInput[];
 };
-
-export type AdapterModelMeta = {
-  state: "unverified" | "testing" | "verified" | "partial" | "failed";
-  runId?: string;
-  activeRevision?: string;
-  modes: AdapterModeResult[];
-  updatedAt: string;
-};

@@ -156,23 +156,6 @@ function credentialRecordForNetworkWrite(state: CatalogState, vendorKey: string)
   return { vendorKey, apiKey: "", enc: "plain", enabled: false, createdAt: t, updatedAt: t };
 }
 
-/**
- * Internal-only read overlay: apply the effective (encrypted-record-wins, legacy-fallback)
- * proxy/extraHeaders onto the vendor the outbound layer reads. Does NOT strip legacy plaintext
- * (write-time migration still needs to find it). Never hand the result to a renderer/export path.
- */
-export function overlayDecryptedNetworkConfig(vendor: Vendor, record: ApiKeyRecord | undefined): Vendor {
-  if (!record?.networkConfig) return vendor;
-  const resolved = resolveNetworkConfigForRead(vendor, record);
-  const next: Vendor = { ...vendor };
-  if (resolved.proxyUrl || resolved.proxyEnabled !== undefined) next.network = { ...(vendor.network || {}), ...(resolved.proxyUrl ? { proxyUrl: resolved.proxyUrl } : {}) };
-  if (resolved.extraHeaders) {
-    const meta = isJsonRecord(vendor.meta) ? vendor.meta : {};
-    next.meta = { ...meta, extraHeaders: resolved.extraHeaders };
-  }
-  return next;
-}
-
 /** Drop plaintext extraHeaders from the meta that will be persisted on the vendor row. */
 export function metaWithoutExtraHeaders(meta: unknown): unknown {
   if (!isJsonRecord(meta) || !Object.prototype.hasOwnProperty.call(meta, "extraHeaders")) return meta;

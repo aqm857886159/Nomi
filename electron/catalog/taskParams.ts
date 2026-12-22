@@ -28,7 +28,6 @@ import { isLayerSplitMode, layerSplitWireReady } from "../shared/modelArchetypes
 import { desktopT } from "../desktopStrings";
 import { encodeParamsForWire } from "../shared/videoCapabilities/paramValue";
 import { findArchetypeMode } from "../shared/videoCapabilities/sampleMode";
-export { ModeInputMissingError } from "./modeInputRefusal";
 import { carriedReferenceUrlsByFamily, firstReferenceImage, referenceUrlsByFamily } from "./taskParamsReferences";
 
 

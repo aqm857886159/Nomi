@@ -180,7 +180,6 @@ export const zhRuntime = {
     uncertainPrior: '上一笔结果不确定，不知道扣没扣钱，再试可能多扣一次。确认后将生成。',
   },
   export: {
-    jobRequiresDesktop: '导出任务需要 Electron 桌面运行时',
     mp4RequiresDesktop: '导出 MP4 需要 Electron 桌面运行时',
     missingProjectId: '导出失败：缺少项目 ID',
     mp4Failed: 'MP4 导出失败',
@@ -388,7 +387,6 @@ export const enRuntime = {
     uncertainPrior: "The previous attempt's result is uncertain, and we don't know whether it was charged. Trying again may cost you twice. Confirm to start generation.",
   },
   export: {
-    jobRequiresDesktop: 'Export jobs require the Electron desktop runtime',
     mp4RequiresDesktop: 'MP4 export requires the Electron desktop runtime',
     missingProjectId: 'Export failed: missing project ID',
     mp4Failed: 'MP4 export failed',

@@ -91,5 +91,3 @@ export type RendererRenderManifestRequest = {
   textOverlays?: RendererTextOverlay[]
   diagnostics: { warnings: string[] }
 }
-
-export type { DesktopMp4ExportResult } from '../../../electron/shared/contracts/exportTypes'

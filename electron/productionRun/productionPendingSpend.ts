@@ -35,7 +35,7 @@ import {
   type OfferShot,
 } from "../shared/productionGenerationPresentation";
 
-export type { PendingSpendConfirm, PendingSpendShot } from "../shared/contracts/pendingSpendConfirm";
+export type { PendingSpendConfirm } from "../shared/contracts/pendingSpendConfirm";
 
 export type PendingSpendIdentity = Readonly<{
   presentationId?: string;

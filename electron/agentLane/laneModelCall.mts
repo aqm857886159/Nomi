@@ -17,8 +17,6 @@ import { createNomiProvider, prewarmProviderProtocols, withoutReasoning } from '
 import { LANE_STREAM_WATCHDOG, MODEL_CALL_CEILING_MS } from './laneProviderGuard.mjs';
 import { MODEL_CALL_CEILING_ERROR, type CallModelOnce, type ModelCallOptions, type ModelCallResult, type PrewarmModelCall } from '../shared/agentLane/modelCallPort.js';
 
-export type { ModelCallOptions, ModelCallResult } from '../shared/agentLane/modelCallPort.js';
-
 /** 一次性入口的整体兜底到点（不是存活判据：存活由三相看门狗管）。 */
 export class ModelCallCeilingError extends Error {
   constructor(readonly milliseconds: number) {
