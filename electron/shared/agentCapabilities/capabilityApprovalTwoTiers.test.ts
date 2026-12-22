@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import * as policyModule from "./capabilityApprovalPolicy";
+import { capabilityApprovalDecision } from "./capabilityApprovalPolicy";
 import * as brakes from "./directGenerationBrakes";
 import type { CapabilityApprovalSubject } from "./capabilityApprovalPolicy";
 
@@ -17,9 +18,8 @@ const reversible: CapabilityApprovalSubject = { ...base, effect: "reversible_wri
 const paid: CapabilityApprovalSubject = { ...base, effect: "paid", effectClass: "spend" };
 const irreversible: CapabilityApprovalSubject = { ...base, effect: "destructive", effectClass: "irreversible" };
 
-type Decide = (policy: unknown, subject: CapabilityApprovalSubject) => "run" | "ask";
 const decide = (policy: unknown, subject: CapabilityApprovalSubject): "run" | "ask" =>
-  ((policyModule as unknown as { capabilityApprovalDecision: Decide }).capabilityApprovalDecision)(policy, subject);
+  capabilityApprovalDecision(policy as never, subject);
 
 type BrakeResult = { allow: boolean; reason?: string };
 type BrakeFn = (input: unknown) => BrakeResult;

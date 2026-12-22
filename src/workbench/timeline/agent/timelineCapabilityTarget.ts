@@ -29,8 +29,8 @@ import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposal
 
 type JsonRecord = Record<string, unknown>
 
-export type TimelineCapabilityTarget = Readonly<{ kind: 'timeline'; clipIds: readonly string[] }>
-export type TimelineCapabilityPreconditions = Readonly<{ timeline: Readonly<{ revision: string }> }>
+type TimelineCapabilityTarget = Readonly<{ kind: 'timeline'; clipIds: readonly string[] }>
+type TimelineCapabilityPreconditions = Readonly<{ timeline: Readonly<{ revision: string }> }>
 export type TimelineWriteTargetExecution = Readonly<{
   /**
    * 已校验的 lease 项目（MCP 路）。到得了这里就说明它**已经**是 Nomi 打开的那个项目
@@ -276,8 +276,7 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
       appliedOperationCount: replayPreview.appliedOperationCount,
       diagnostics: replayPreview.diagnostics,
       diff: replayPreview.diff,
-      undoToken: existing.undoToken,
-      changeId: existing.changeId ?? makeChangeId('timeline', existing.receiptProposalId),
+      changeId: existing.changeId,
     }
   }
 
@@ -292,7 +291,6 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
     })
   }
 
-  const undoToken = `timeline-undo:v1:${request.receiptProposalId}`
   const changeId = makeChangeId('timeline', request.receiptProposalId)
   const metadata: TimelineAgentUndoMetadata = {
     projectId,
@@ -300,7 +298,6 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
     planSignature: signature,
     beforeRevision: currentRevision,
     afterRevision: result.revision,
-    undoToken,
     changeId,
     receiptProposalId: request.receiptProposalId,
     approvalId: request.approvalId,
@@ -330,7 +327,6 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
     appliedOperationCount: result.appliedOperationCount,
     diagnostics: result.diagnostics,
     diff: projectTimelineDiff(result.diff),
-    undoToken,
     changeId,
   }
 }
@@ -339,10 +335,10 @@ function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<Timel
   const { input } = request
   const state = useWorkbenchStore.getState()
   const currentRevision = timelineRevision(state.timeline)
-  const requestedChangeId = input.changeId ?? input.undoToken
-  const parsedChangeId = typeof requestedChangeId === 'string' ? parseChangeId(requestedChangeId) : null
+  const requestedChangeId = input.changeId
+  const parsedChangeId = parseChangeId(requestedChangeId)
   if (parsedChangeId?.kind === 'canvas') {
-    const canvasChangeId = requestedChangeId as string
+    const canvasChangeId = requestedChangeId
     try {
       runProposalUndoByChangeId(canvasChangeId)
       return {
@@ -362,7 +358,7 @@ function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<Timel
   const projectId = writeProjectId(request)
   if (!projectId) return failure(input.operation, 'project_scope_required', currentRevision, { undone: false })
   const metadata = state.timelineHistory.entries.pastStates.at(-1)?.metadata
-  if (!metadata || metadata.projectId !== projectId || (metadata.changeId !== requestedChangeId && metadata.undoToken !== requestedChangeId)) {
+  if (!metadata || metadata.projectId !== projectId || metadata.changeId !== requestedChangeId) {
     return failure(input.operation, 'undo_token_invalid', currentRevision, { undone: false })
   }
   if (
@@ -381,7 +377,7 @@ function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<Timel
     ok: undone,
     undone,
     revision: afterRevision,
-    changeId: metadata.changeId ?? makeChangeId('timeline', metadata.receiptProposalId),
+    changeId: metadata.changeId,
     ...(undone ? {} : { code: 'undo_verification_failed' }),
   }
 }

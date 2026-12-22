@@ -7,7 +7,7 @@
  */
 import type { LegacyPropKind, LegacyVec3 } from './legacyScene3dTypes'
 
-export type LegacyPropPartGeometry = 'box' | 'cylinder' | 'sphere' | 'cone'
+type LegacyPropPartGeometry = 'box' | 'cylinder' | 'sphere' | 'cone'
 
 export type LegacyPropPart = {
   geometry: LegacyPropPartGeometry
@@ -214,4 +214,3 @@ export const LEGACY_PROP_SPECS: Record<LegacyPropKind, LegacyPropSpec> = {
   },
 }
 
-export const LEGACY_PROP_KINDS = Object.keys(LEGACY_PROP_SPECS) as LegacyPropKind[]

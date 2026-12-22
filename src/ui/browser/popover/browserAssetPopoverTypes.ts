@@ -37,7 +37,7 @@ export type BrowserAssetPromptReference = {
   sourceUrl?: string
 }
 
-export type BrowserAssetPromptCaptureRect = {
+type BrowserAssetPromptCaptureRect = {
   left: number
   top: number
   width: number

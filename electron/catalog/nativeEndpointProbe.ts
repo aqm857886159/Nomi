@@ -14,7 +14,7 @@ import { appFetch } from "../appFetch";
 // ---------------------------------------------------------------------------
 
 /** 一次 GET 的回答：状态码 + 归一化轮廓（比哨兵用）+ 解析出的 JSON（判合同证据用）。 */
-export type ProbeAnswer = { status: number; shape: string; json: unknown };
+type ProbeAnswer = { status: number; shape: string; json: unknown };
 
 /** 原生合同对「假任务号」的回答长什么样——由原生档案声明（nativeWireProfiles.probeEvidence）。 */
 export type ProbeContractEvidence = (answer: Pick<ProbeAnswer, "status" | "json">) => boolean;
@@ -79,7 +79,7 @@ async function probeOnce(url: string, headers: Record<string, string>): Promise<
  * - `no-contract`：路由不存在，或回答不是原生合同的回答（503 无可用渠道 / 401 / 网关通用错误…）。
  * - `unreachable`：网络失败 / 超时 / 地址不是 http(s)，没有结论。
  */
-export type NativeEndpointVerdict = "contract" | "no-contract" | "unreachable";
+type NativeEndpointVerdict = "contract" | "no-contract" | "unreachable";
 
 export type NativeEndpointProbeResult = {
   /** true = 这家能按原生合同回答任务查询（= verdict === "contract"）。 */

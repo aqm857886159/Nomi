@@ -1,0 +1,729 @@
+{
+ "walk": "L-bar-wrap 一次性真窗走查（Electron 隔离资料库、占位 key、回环假供应商；不入库的线内脚本）",
+ "head": "d198a7c3e（真窗走查跑在这里；之后 0d6f54407 只改注释，76fa1ff40 只加 data-board 属性）",
+ "date": "2026-12-20",
+ "finalRun": {
+  "start": "09:13:27",
+  "load1m": 4.4,
+  "exit": 0,
+  "failures": [],
+  "aspect": "16:9",
+  "window": 700,
+  "minWidth": 700,
+  "picked": {
+   "zh": [
+    {
+     "row": "1",
+     "options": 63,
+     "picked": "Grok Imagine Image 2.0 官方",
+     "top5": [
+      {
+       "text": "Grok Imagine Image 2.0 官方",
+       "width": 161,
+       "off": false
+      },
+      {
+       "text": "Grok Imagine Video 1.5 官方",
+       "width": 157.1,
+       "off": false
+      },
+      {
+       "text": "Seedance 2.5（样片模式）",
+       "width": 149,
+       "off": false
+      },
+      {
+       "text": "Gemini Omni 1.2 Flash Ext",
+       "width": 145.9,
+       "off": false
+      },
+      {
+       "text": "GPT Image 2.6 Sunburst",
+       "width": 137.6,
+       "off": false
+      }
+     ]
+    },
+    {
+     "row": "2",
+     "options": 63,
+     "picked": "Grok Imagine Image 2.0 官方",
+     "top5": [
+      {
+       "text": "Grok Imagine Image 2.0 官方",
+       "width": 161,
+       "off": false
+      },
+      {
+       "text": "Grok Imagine Video 1.5 官方",
+       "width": 157.1,
+       "off": false
+      },
+      {
+       "text": "Seedance 2.5（样片模式）",
+       "width": 149,
+       "off": false
+      },
+      {
+       "text": "Gemini Omni 1.2 Flash Ext",
+       "width": 145.9,
+       "off": false
+      },
+      {
+       "text": "GPT Image 2.6 Sunburst",
+       "width": 137.6,
+       "off": false
+      }
+     ]
+    }
+   ],
+   "en": [
+    {
+     "row": "1",
+     "options": 63,
+     "picked": "Grok Imagine Image 2.0 (Official)",
+     "top5": [
+      {
+       "text": "Grok Imagine Image 2.0 (Official)",
+       "width": 186.4,
+       "off": false
+      },
+      {
+       "text": "Grok Imagine Video 1.5 (Official)",
+       "width": 182.5,
+       "off": false
+      },
+      {
+       "text": "Seedance 2.5 (Draft mode)",
+       "width": 153.2,
+       "off": false
+      },
+      {
+       "text": "Gemini Omni 1.2 Flash Ext",
+       "width": 145.9,
+       "off": false
+      },
+      {
+       "text": "MiniMax H3 regeneration",
+       "width": 141.9,
+       "off": false
+      }
+     ]
+    },
+    {
+     "row": "2",
+     "options": 63,
+     "picked": "Grok Imagine Image 2.0 (Official)",
+     "top5": [
+      {
+       "text": "Grok Imagine Image 2.0 (Official)",
+       "width": 186.4,
+       "off": false
+      },
+      {
+       "text": "Grok Imagine Video 1.5 (Official)",
+       "width": 182.5,
+       "off": false
+      },
+      {
+       "text": "Seedance 2.5 (Draft mode)",
+       "width": 153.2,
+       "off": false
+      },
+      {
+       "text": "Gemini Omni 1.2 Flash Ext",
+       "width": 145.9,
+       "off": false
+      },
+      {
+       "text": "MiniMax H3 regeneration",
+       "width": 141.9,
+       "off": false
+      }
+     ]
+    }
+   ]
+  },
+  "rows": [
+   {
+    "lang": "zh",
+    "row": "1",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": true,
+    "lines": 2,
+    "name": "Grok Imagine Image 2.0 官方",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "文生图",
+    "summary": "16:9 · 1k"
+   },
+   {
+    "lang": "zh",
+    "row": "2",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": true,
+    "lines": 2,
+    "name": "Grok Imagine Image 2.0 官方",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "文生图",
+    "summary": "16:9 · 1k"
+   },
+   {
+    "lang": "zh",
+    "row": "3",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": false,
+    "lines": 1,
+    "name": "可灵 4.0 Flash",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "5s"
+   },
+   {
+    "lang": "zh",
+    "row": "4",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Qwen-Image 2.0",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "1024*1024"
+   },
+   {
+    "lang": "zh",
+    "row": "5",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": true,
+    "lines": 2,
+    "name": "Grok Imagine Video 1.5 官方",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "文生视频",
+    "summary": "16:9 · 480p · 5s"
+   },
+   {
+    "lang": "zh",
+    "row": "6",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": true,
+    "lines": 2,
+    "name": "Grok Imagine Image 2.0 官方",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "改图",
+    "summary": "16:9 · 1k"
+   },
+   {
+    "lang": "en",
+    "row": "1",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": true,
+    "lines": 2,
+    "name": "Grok Imagine Image 2.0 (Official)",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "16:9 · 1k"
+   },
+   {
+    "lang": "en",
+    "row": "2",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": true,
+    "lines": 2,
+    "name": "Grok Imagine Image 2.0 (Official)",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "16:9 · 1k"
+   },
+   {
+    "lang": "en",
+    "row": "3",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Kling 4.0 Flash",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "5s"
+   },
+   {
+    "lang": "en",
+    "row": "4",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Qwen-Image 2.0",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "1024*1024"
+   },
+   {
+    "lang": "en",
+    "row": "5",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": true,
+    "lines": 2,
+    "name": "Grok Imagine Video 1.5 (Official)",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "16:9 · 480p · 5s"
+   },
+   {
+    "lang": "en",
+    "row": "6",
+    "rowWidth": 598,
+    "footerWidth": 342,
+    "wrapped": true,
+    "lines": 2,
+    "name": "Grok Imagine Image 2.0 (Official)",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "16:9 · 1k"
+   }
+  ],
+  "census": {
+   "zh": [
+    {
+     "role": "button",
+     "name": "模型",
+     "title": "Grok Imagine Image 2.0 官方",
+     "disabled": false,
+     "line": 1,
+     "hit": true,
+     "attrs": "",
+     "x": 312,
+     "w": 218
+    },
+    {
+     "role": "button",
+     "name": "生成方式",
+     "title": "文生图",
+     "disabled": false,
+     "line": 1,
+     "hit": true,
+     "attrs": "",
+     "x": 536,
+     "w": 72
+    },
+    {
+     "role": "button",
+     "name": "生成参数",
+     "title": "16:9 · 1k",
+     "disabled": false,
+     "line": 2,
+     "hit": true,
+     "attrs": "data-parameter-summary data-yield-item",
+     "x": 498,
+     "w": 88
+    },
+    {
+     "role": "button",
+     "name": "生成镜 1",
+     "title": "",
+     "disabled": false,
+     "line": 2,
+     "hit": true,
+     "attrs": "data-bar-segment data-storyboard-generate-state data-composer-action",
+     "x": 594,
+     "w": 60
+    }
+   ],
+   "en": [
+    {
+     "role": "button",
+     "name": "Model",
+     "title": "Grok Imagine Image 2.0 (Official)",
+     "disabled": false,
+     "line": 1,
+     "hit": true,
+     "attrs": "",
+     "x": 312,
+     "w": 243
+    },
+    {
+     "role": "button",
+     "name": "Mode",
+     "title": "",
+     "disabled": false,
+     "line": 1,
+     "hit": true,
+     "attrs": "data-state",
+     "x": 561,
+     "w": 34
+    },
+    {
+     "role": "button",
+     "name": "Generation parameters",
+     "title": "16:9 · 1k",
+     "disabled": false,
+     "line": 2,
+     "hit": true,
+     "attrs": "data-parameter-summary data-yield-item",
+     "x": 469,
+     "w": 88
+    },
+    {
+     "role": "button",
+     "name": "Generate shot 1",
+     "title": "",
+     "disabled": false,
+     "line": 2,
+     "hit": true,
+     "attrs": "data-bar-segment data-storyboard-generate-state data-composer-action",
+     "x": 565,
+     "w": 89
+    }
+   ]
+  },
+  "tabOrder": {
+   "zh": [
+    {
+     "inFooter": true,
+     "name": "模型",
+     "line": 1,
+     "generate": false
+    },
+    {
+     "inFooter": true,
+     "name": "生成方式",
+     "line": 1,
+     "generate": false
+    },
+    {
+     "inFooter": true,
+     "name": "生成参数",
+     "line": 2,
+     "generate": false
+    },
+    {
+     "inFooter": true,
+     "name": "生成镜 1",
+     "line": 2,
+     "generate": true
+    }
+   ],
+   "en": [
+    {
+     "inFooter": true,
+     "name": "Model",
+     "line": 1,
+     "generate": false
+    },
+    {
+     "inFooter": true,
+     "name": "Mode",
+     "line": 1,
+     "generate": false
+    },
+    {
+     "inFooter": true,
+     "name": "Generation parameters",
+     "line": 2,
+     "generate": false
+    },
+    {
+     "inFooter": true,
+     "name": "Generate shot 1",
+     "line": 2,
+     "generate": true
+    }
+   ]
+  },
+  "at1280": {
+   "zh": [
+    {
+     "row": "1",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "Grok Imagine Image 2.0 官方"
+    },
+    {
+     "row": "2",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "Grok Imagine Image 2.0 官方"
+    },
+    {
+     "row": "3",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "可灵 4.0 Flash"
+    },
+    {
+     "row": "4",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "Qwen-Image 2.0"
+    },
+    {
+     "row": "5",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "Grok Imagine Video 1.5 官方"
+    },
+    {
+     "row": "6",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "Grok Imagine Image 2.0 官方"
+    }
+   ],
+   "en": [
+    {
+     "row": "1",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "Grok Imagine Image 2.0 (Official)"
+    },
+    {
+     "row": "2",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "Grok Imagine Image 2.0 (Official)"
+    },
+    {
+     "row": "3",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "Kling 4.0 Flash"
+    },
+    {
+     "row": "4",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "Qwen-Image 2.0"
+    },
+    {
+     "row": "5",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "Grok Imagine Video 1.5 (Official)"
+    },
+    {
+     "row": "6",
+     "rowWidth": 1178,
+     "wrapped": false,
+     "name": "Grok Imagine Image 2.0 (Official)"
+    }
+   ]
+  },
+  "providerCalls": [
+   {
+    "method": "GET",
+    "host": "127.0.0.1:56511",
+    "path": "/v1/balance"
+   },
+   {
+    "method": "GET",
+    "host": "127.0.0.1:56511",
+    "path": "/models"
+   },
+   {
+    "method": "GET",
+    "host": "127.0.0.1:56511",
+    "path": "/v1/models"
+   },
+   {
+    "method": "GET",
+    "host": "127.0.0.1:56511",
+    "path": "/v1/balance"
+   },
+   {
+    "method": "GET",
+    "host": "127.0.0.1:56511",
+    "path": "/models"
+   },
+   {
+    "method": "GET",
+    "host": "127.0.0.1:56511",
+    "path": "/v1/models"
+   }
+  ]
+ },
+ "defaultAspectRun": {
+  "start": "08:54",
+  "aspect": "按模型默认（六镜都出竖缩略图）",
+  "window": 700,
+  "exit": 1,
+  "why": "一行都没折（当时断言要求至少一行折）；名字全写全、不截",
+  "rows": [
+   {
+    "lang": "zh",
+    "row": "1",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Seedance 2.5",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "文生视频",
+    "summary": "5s"
+   },
+   {
+    "lang": "zh",
+    "row": "2",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "GPT Image 2.6 Flare",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "文生图",
+    "summary": "1K"
+   },
+   {
+    "lang": "zh",
+    "row": "3",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "可灵 4.0 Flash",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "文生视频",
+    "summary": "5s"
+   },
+   {
+    "lang": "zh",
+    "row": "4",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Qwen-Image 2.0",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "改图",
+    "summary": "1024*1024"
+   },
+   {
+    "lang": "zh",
+    "row": "5",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Grok Imagine Video 1.5 官方",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "5s"
+   },
+   {
+    "lang": "zh",
+    "row": "6",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Grok Imagine Image 2.0 官方",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "改图",
+    "summary": "1k"
+   },
+   {
+    "lang": "en",
+    "row": "1",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Seedance 2.5",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "720p · 5s"
+   },
+   {
+    "lang": "en",
+    "row": "2",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "GPT Image 2.6 Flare",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "1K"
+   },
+   {
+    "lang": "en",
+    "row": "3",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Kling 4.0 Flash",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "16:9 · 5s"
+   },
+   {
+    "lang": "en",
+    "row": "4",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Qwen-Image 2.0",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "1024*1024"
+   },
+   {
+    "lang": "en",
+    "row": "5",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Grok Imagine Video 1.5 (Official)",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "480p · 5s"
+   },
+   {
+    "lang": "en",
+    "row": "6",
+    "rowWidth": 598,
+    "footerWidth": 419,
+    "wrapped": false,
+    "lines": 1,
+    "name": "Grok Imagine Image 2.0 (Official)",
+    "clipped": false,
+    "genLastRight": true,
+    "mode": "",
+    "summary": "Auto · 1k"
+   }
+  ]
+ }
+}

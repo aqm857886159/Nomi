@@ -69,7 +69,14 @@ async function mcp(name: string, args: Json): Promise<Reply> {
   const method = typeof (tool as { resolveMethod?: unknown }).resolveMethod === "function"
     ? (tool as { resolveMethod: (a: Json) => string }).resolveMethod(args)
     : tool.method;
-  return await dispatch(method, tool.build(args) as never, { origin: { host: "codex" } } as never) as Reply;
+  return await dispatch(method, tool.build(args) as never, {
+    origin: { host: "codex" },
+    requestRendererDecision: async (op: string, payload: unknown) => {
+      expect(op).toBe("provider.remove.confirm");
+      expect(payload).toMatchObject({ target: "models", vendorKey: args.vendorKey, modelKeys: [...(args.modelKeys as string[])].sort() });
+      return { confirmed: true };
+    },
+  } as never) as Reply;
 }
 
 const correctCard = (modelKeys: string[] = [MODEL]) => {
@@ -262,6 +269,7 @@ describe("a card naming several models", () => {
     expect(reply).toMatchObject({ ok: false, code: "route_conflict" });
     expect(reply.conflicts.map((conflict) => conflict.modelKey).sort()).toEqual([MODEL, "second"].sort());
     const removal = reply.exits[0].steps.find((step: ExitStep) => step.tool === "nomi_remove_provider");
+    expect(removal!.arguments.target).toBe("models");
     expect([...(removal!.arguments.modelKeys as string[])].sort()).toEqual([MODEL, "second"].sort());
     expect(readCatalog().models.some((row) => row.modelKey === "brand-new")).toBe(false);
     const keep = untouched();
@@ -275,7 +283,7 @@ describe("a card naming several models", () => {
 
 describe("the guard rails on the exits", () => {
   it("removal is still the destructive tool with a fresh read in front of it", async () => {
-    expect(MCP_TOOL_RESOLVER.resolve("nomi_remove_provider")!.annotations).toEqual({ destructiveHint: true });
+    expect(MCP_TOOL_RESOLVER.resolve("nomi_remove_provider")!.annotations).toEqual({ destructiveHint: true, idempotentHint: false });
     seedConnection({ rows: [LEGACY_ROW] });
     const reply = await submit(correctCard());
     expect(reply.exits[0].steps.map((step: ExitStep) => step.tool)).toEqual(["nomi_read", "nomi_remove_provider", "nomi_model_setup"]);

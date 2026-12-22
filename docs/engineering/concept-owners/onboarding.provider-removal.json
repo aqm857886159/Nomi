@@ -1,0 +1,48 @@
+{
+  "name": "接模型工具的永久删除确认",
+  "subject": "onboarding.provider-removal",
+  "lifecycle": "catalog",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+    "symbol": "removeProviderWithConfirmation"
+  },
+  "write_api": [
+    {
+      "path": "electron/capabilityCore/modelOnboarding/providerRemoval.ts",
+      "symbol": "removeProviderWithConfirmation"
+    },
+    {
+      "path": "electron/shared/agentCapabilities/modelOnboarding.ts",
+      "symbol": "modelRemoveInputSchema"
+    },
+    {
+      "path": "src/workbench/capability/providerRemovalConfirm.ts",
+      "symbol": "confirmProviderRemovalForAgent"
+    }
+  ],
+  "forbidden_derivations": [
+    {
+      "symbol": "deleteModelCatalogVendor",
+      "kind": "reference",
+      "why": "设置页通过现有 IPC 直达目录。助手提案只能在 Nomi 确认后由主进程在同一事务内复核并删除。"
+    },
+    {
+      "symbol": "deleteModelCatalogModels",
+      "kind": "reference",
+      "why": "设置页通过现有 IPC 直达目录。助手提案只能在 Nomi 确认后由主进程在同一事务内复核并删除。"
+    }
+  ],
+  "parity_test": "electron/capabilityCore/modelOnboarding/providerRemoval.test.ts",
+  "allowed_consumers": [
+    "electron/catalog/catalogStore.ts",
+    "electron/main.ts",
+    "electron/runtime.ts",
+    "src/api/desktopClient.ts"
+  ],
+  "since": "2026-12-20",
+  "notes": "主进程只认当前 Nomi 窗口的确认回复。目录模块实现删除，main 和 runtime 注册或转出设置页接口，desktopClient 提供设置页 IPC 调用。工具参数和自动授权均不能代替点击。"
+}

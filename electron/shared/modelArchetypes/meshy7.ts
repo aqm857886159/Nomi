@@ -1,8 +1,5 @@
-import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
-
-const options = (values: Array<string | number>): ModelParameterControl["options"] =>
-  values.map((value) => ({ value, label: String(value) }));
+import { enumOptions } from "./enumLabels";
 
 export const MESHY_7_ARCHETYPE: ModelArchetype = {
   id: "meshy-7",
@@ -26,7 +23,7 @@ export const MESHY_7_ARCHETYPE: ModelArchetype = {
     promptRequired: false,
     slots: [{ kind: "image_ref", label: "物体图", min: 1, max: 1, inputKey: "image_url", asArray: false }],
     params: [
-      { key: "topology", label: "拓扑", type: "select", options: options(["triangle", "quad"]), defaultValue: "triangle" },
+      { key: "topology", label: "拓扑", type: "select", options: enumOptions(["triangle", "quad"]), defaultValue: "triangle" },
       { key: "target_polycount", label: "面数", type: "number", options: [], min: 100, max: 300000, defaultValue: 30000 },
       { key: "enable_pbr", label: "PBR 材质", type: "boolean", options: [], defaultValue: true },
     ],

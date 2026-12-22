@@ -102,6 +102,7 @@ export type ProductionRunTaskCenterProjection = TaskCenterProjectionBase & {
 
 export type ExportJobTaskCenterProjection = TaskCenterProjectionBase & {
   kind: 'export_job'
+  checkWarning?: boolean
   jobId: string
   target: {
     kind: 'export_job'

@@ -8,9 +8,32 @@ import { load } from 'js-yaml'
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const workflow = load(fs.readFileSync(path.join(repoRoot, '.github/workflows/desktop-rc.yml'), 'utf8'))
 
+test('desktop RC gives gates and journeys independent budgets and requires both before packaging', () => {
+  const { validate, 'validate-journeys': journeys, macos, windows, finalize } = workflow.jobs
+  assert.equal(validate['timeout-minutes'], 100)
+  assert.equal(journeys['timeout-minutes'], 45)
+  assert.equal(validate.needs, undefined)
+  assert.equal(journeys.needs, undefined)
+  assert.ok(validate.steps.some(step => step.run === 'pnpm run gates'))
+  assert.ok(!validate.steps.some(step => step.run?.includes('xvfb-run')))
+  assert.ok(!journeys.steps.some(step => step.run === 'pnpm run gates'))
+  const install = journeys.steps.findIndex(step => step.run === 'pnpm install --frozen-lockfile')
+  const build = journeys.steps.findIndex(step => step.run === 'pnpm run build')
+  assert.ok(install >= 0 && install < build)
+  assert.ok(build < journeys.steps.findIndex(step => step.run?.includes('xvfb-run')))
+  for (const job of [macos, windows, finalize]) {
+    assert.ok(Array.isArray(job.needs))
+    assert.ok(job.needs.includes('validate'))
+    assert.ok(job.needs.includes('validate-journeys'))
+  }
+  for (const platform of ['macos', 'windows']) assert.ok(finalize.needs.includes(platform))
+})
+
 test('desktop RC collects every release-critical journey before deciding', () => {
-  const steps = workflow.jobs.validate.steps
+  const steps = workflow.jobs['validate-journeys'].steps
   const names = [
+    'Electron smoke journeys',
+    'Real user journey suite',
     'Clip editing journey',
     'Production MCP journey',
     'MCP journey suite',
@@ -20,6 +43,7 @@ test('desktop RC collects every release-critical journey before deciding', () =>
   for (const name of names) {
     const step = steps.find((candidate) => candidate.name === name)
     assert.ok(step, `${name} must remain in the RC workflow`)
+    assert.equal(step.if, undefined, `${name} must run on every candidate`)
     assert.equal(step['continue-on-error'], true, `${name} must not hide later release-critical failures`)
     assert.equal(step['timeout-minutes'], 20, `${name} needs a bounded timeout so a hang cannot hide later evidence`)
     assert.ok(step.id, `${name} needs an id for the final outcome summary`)
@@ -31,8 +55,9 @@ test('desktop RC collects every release-critical journey before deciding', () =>
   assert.equal(summary.if, 'always()')
   assert.equal(summary.run, 'node scripts/summarize-e2e-chain.mjs')
   assert.equal(summary['continue-on-error'], undefined)
-  assert.match(summary.env.CHAIN, /clip:\$\{\{ steps\.clip\.outcome \}\}/)
-  assert.match(summary.env.CHAIN, /canvas-performance:\$\{\{ steps\.canvas-performance\.outcome \}\}/)
+  const ids = steps.filter(step => names.includes(step.name)).map(step => step.id)
+  assert.equal(new Set(ids).size, names.length)
+  assert.equal(summary.env.CHAIN, ids.map(id => `${id}:\${{ steps.${id}.outcome }}`).join(' '))
 
   const upload = steps.find((step) => step.name === 'Upload release-critical evidence')
   assert.ok(upload)
@@ -41,21 +66,24 @@ test('desktop RC collects every release-critical journey before deciding', () =>
 })
 
 test('desktop RC canvas performance journey opts into the foreground its instrument declares', () => {
-  const step = workflow.jobs.validate.steps.find((candidate) => candidate.name === 'Canvas performance RC journey')
+  const step = workflow.jobs['validate-journeys'].steps.find((candidate) => candidate.name === 'Canvas performance RC journey')
   // 量具声明了前台：CI 虚拟屏上不显式放行就整条按 125 跳过，continue-on-error 下发版前看不出来
   assert.equal(step.env?.NOMI_WALK_FOREGROUND_OK, '1')
 })
 
-test('desktop RC rejects a checkout ref that differs from the triggering commit before validation', () => {
-  const steps = workflow.jobs.validate.steps
-  const guardIndex = steps.findIndex((step) => step.name === 'Verify workflow ref matches dispatched commit')
-  assert.equal(guardIndex, 1, 'the ref guard must be the first step after checkout')
-  const guard = steps[guardIndex]
-  assert.equal(guard.run, 'node scripts/verify-workflow-ref.mjs')
-  assert.equal(guard.env.WORKFLOW_REF, '${{ inputs.ref }}')
-  assert.equal(guard.env.WORKFLOW_SHA, '${{ github.sha }}')
-  assert.equal(guard.env.TRIGGER_REF, '${{ github.ref }}')
-  assert.equal(guard.env.TRIGGER_EVENT, '${{ github.event_name }}')
+test('desktop RC verifies both checkouts against the dispatched commit before validation', () => {
+  for (const job of ['validate', 'validate-journeys']) {
+    const steps = workflow.jobs[job].steps
+    assert.equal(steps[0].with.ref, '${{ inputs.ref }}')
+    const guardIndex = steps.findIndex((step) => step.name === 'Verify workflow ref matches dispatched commit')
+    assert.equal(guardIndex, 1, 'the ref guard must be the first step after checkout')
+    const guard = steps[guardIndex]
+    assert.equal(guard.run, 'node scripts/verify-workflow-ref.mjs')
+    assert.equal(guard.env.WORKFLOW_REF, '${{ inputs.ref }}')
+    assert.equal(guard.env.WORKFLOW_SHA, '${{ github.sha }}')
+    assert.equal(guard.env.TRIGGER_REF, '${{ github.ref }}')
+    assert.equal(guard.env.TRIGGER_EVENT, '${{ github.event_name }}')
+  }
 })
 
 test('desktop RC audits every packaged platform against its budget before uploading the candidate', () => {

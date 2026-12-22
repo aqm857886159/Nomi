@@ -28,7 +28,7 @@ export type RpcPolicyErrorCode =
  * 而这个类型不认，于是 RPC 层要么类型上过不去、要么把它们降级成通用码。
  * 本地只留 MCP 连接/项目选择这三个它自己独有的。
  */
-export type RpcProjectSessionErrorCode =
+type RpcProjectSessionErrorCode =
   | SurfacePortWireErrorCode
   | CapabilityTransportVerificationErrorCode
   | 'mcp_connection_unauthenticated'

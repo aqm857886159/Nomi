@@ -8,7 +8,7 @@ export type EffectiveAutomationPolicy = {
   maxAttemptsPerJob: number;
 };
 
-export type SubmissionAuthorizationFailure =
+type SubmissionAuthorizationFailure =
   | "approval-run-mismatch"
   | "plan-changed"
   | "approval-revoked"

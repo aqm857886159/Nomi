@@ -116,7 +116,7 @@ describe('APIMart audio official field contracts and request previews', () => {
     for (const model of APIMART_AUDIO_MODELS) {
       for (const mapping of model.mappings.filter(row => row.taskKind === 'text_to_audio')) {
         const kind = mapping.create.path?.endsWith('/sounds') ? 'sounds' : model.modelKey === 'nomi-audio' ? 'tts'
-          : model.modelKey.startsWith('flowmusic') ? 'lyria' : 'music';
+          : model.modelKey.startsWith('flowmusic') ? 'lyria' : model.modelKey === 'seed-audio-1.5' ? 'seed-audio' : 'music';
         expect(unknownFields(mapping.create.body, contracts[kind].fields), `${model.modelKey}: ${contracts[kind].url}`).toEqual([]);
       }
     }
@@ -165,7 +165,7 @@ describe('APIMart audio official field contracts and request previews', () => {
 });
 
 // ── 价目：从 APIMart 公开价目接口的原始快照重算（tests/fixtures/apimart/text-pricing-api.json），不抄一份算好的数 ──
-// 规则和 apimartTexts.ts 的 APIMART_TEXT_PRICING_RULE 同一条：列表价 × price_factor；分档取最高档；峰谷取峰；
+// 规则：列表价 × price_factor；分档取最高档；峰谷取峰；
 // 缓存读取（隐式 / 显式）取高，缓存写入（5 分钟 / 1 小时）取高；接口里整个没有的字段 = 不填。
 type PriceRow = Record<string, number | undefined>;
 type PricingRecord = { price_factor: number; rates: PriceRow; tiers?: PriceRow[]; time_pricing?: { windows: Array<{ rate: number }> } };

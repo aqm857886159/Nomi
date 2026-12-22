@@ -79,7 +79,7 @@ export type VerifiedStagedAsset = Readonly<{
   size: number;
 }>;
 
-export type GeneratedStagingSource =
+type GeneratedStagingSource =
   | Readonly<{ bytes: Uint8Array }>
   | Readonly<{ path: string; onCopyProgress?: AssetCopyProgress }>;
 
@@ -176,7 +176,7 @@ let quitting = false;
  * 退出收尾：不再接新的准备；中止在途的（解码子进程被击杀），等它们自己收掉暂存；仍在的当场删。
  * 登记在模块加载时（早于本地任务的排空），所以本地任务等的那次导入会先被这里放开，不会一直等到超时。
  */
-export async function drainGeneratedAssetStaging(): Promise<void> {
+async function drainGeneratedAssetStaging(): Promise<void> {
   quitting = true;
   const entries = [...inflight];
   for (const entry of entries) entry.controller.abort(new Error("generated_staging_quit"));

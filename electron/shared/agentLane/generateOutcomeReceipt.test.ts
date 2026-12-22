@@ -15,6 +15,8 @@ describe('describeGenerateOutcome', () => {
     const receipt = describeGenerateOutcome(outcome({ generating: ['s1', 's2'] }))
     expect(receipt.kind).toBe('job_running')
     expect(receipt.userSees).toContain('All 2 shot(s) on the card are generating')
+    expect(receipt.userSees).not.toMatch(/task list|progress shows/i)
+    expect(receipt.userSees).toContain('Live status and results appear automatically in the chat and on the canvas')
     expect(receipt.userSees).toContain('Do not call generate again for the shots that are generating.')
   })
 
@@ -24,6 +26,8 @@ describe('describeGenerateOutcome', () => {
     expect(receipt.userSees).not.toMatch(/\bAll\b/)
     expect(receipt.userSees).not.toMatch(/generation has started|no card is waiting/i)
     expect(receipt.userSees).toContain('Generating now, because the user clicked generate for each of them: s1.')
+    expect(receipt.userSees).not.toMatch(/task list|progress shows/i)
+    expect(receipt.userSees).toContain('Live status and results appear automatically in the chat and on the canvas')
     expect(receipt.userSees).toContain('Not generated and nothing spent for s2: the user cancelled the card before deciding them.')
   })
 

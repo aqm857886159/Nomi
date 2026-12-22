@@ -1,7 +1,7 @@
 import i18next from 'i18next'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
-import type { VendorPricePreview, VendorPriceQuote, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
+import type { VendorPricePreview, VendorPriceQuote, VendorPriceRough, VendorPriceUnknown } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { peekVendorDisplayName } from '../../../config/modelCatalogCache'
 import { translateModelDisplayText } from '../../../i18n/modelDisplayText'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
@@ -9,6 +9,11 @@ import type { SampleFacts } from '../model/sampleFacts'
 import type { ComposerGraph } from '../nodes/composerGraphSnapshot'
 import {
   printableQuote,
+  printableRough,
+  sendCostRoughDescription,
+  sendCostRoughPrinted,
+  sendCostRoughUnitOptions,
+  sendCostRoughUnitSwitchAria,
   sendCostDescription,
   sendCostPrinted,
   sendCostUnknownDescription,
@@ -25,7 +30,7 @@ import { readPricePreviewOnce, sampleFinalPriceRequest, useNodePricePreview, use
 
 /** 发送键那一格要说的：键上的约数、当前单位与切换菜单数据、悬停那一句、估价从哪来。 */
 export type SendCost = {
-  /** 键上印的约数（积分恢复纯数字、货币用紧凑 ≈ / ≥ / ≤）；估不出时印「价未知」（`unit` 为 `none`）；不走公开价 / 忙着 / 新价没回来 = undefined（钮上只剩 ↑）。 */
+  /** 键上印的约数（积分与货币一样带 ≈ / ≥ / ≤，用户 12-20 拍板）；估不出时印「价未知」（`unit` 为 `none`）；不走公开价 / 忙着 / 新价没回来 = undefined（钮上只剩 ↑）。 */
   credits?: string
   /** 当前展示单位（积分 / 人民币 / 美元；估不出的「价未知」没有单位 = `none`）。 */
   unit?: SendCostAmountUnit
@@ -39,7 +44,7 @@ export type SendCost = {
   description?: string
   /** 估价从哪来（走查锚点）。 */
   source?: string
-  /** 已就绪的估价原值（仅在有价时提供，供下游独立模块只读消费；估不出时没有）。 */
+  /** 只传可供下游使用的正式报价。粗估仅有展示字段。 */
   quote?: VendorPriceQuote
   /** 这次请求走的是有公开价目的那家时才有。 */
   vendorKey?: string
@@ -91,9 +96,11 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
       description: sendCostUnknownDescription(state.unknown, t, i18n.language, vendorName),
     }
   }
-  const vendorName = resolveQuoteVendorDisplayName(preview.vendorKey, state.quote.vendorName)
-  const unitOptions = sendCostUnitOptions(state.quote, t, i18n.language)
-  const printed = sendCostPrinted(state.quote, i18n.language, unit, t)
+  const { language } = i18n
+  const price = state.kind === 'rough' ? state.rough : state.quote
+  const vendorName = resolveQuoteVendorDisplayName(preview.vendorKey, price.vendorName)
+  const unitOptions = price.kind === 'rough' ? sendCostRoughUnitOptions(price, t, language) : sendCostUnitOptions(price, t, language)
+  const printed = price.kind === 'rough' ? sendCostRoughPrinted(price, language, unit, t) : sendCostPrinted(price, language, unit, t)
   const effectiveUnit = printed.unit
   return {
     credits: printed.text,
@@ -102,12 +109,16 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
       unitOptions,
       unitMenuHeading: sendCostUnitMenuHeading(t),
       unitMenuAriaLabel: sendCostUnitMenuAria(t),
-      unitSwitchAriaLabel: sendCostUnitSwitchAria(state.quote, t, i18n.language, effectiveUnit),
+      unitSwitchAriaLabel: price.kind === 'rough'
+        ? sendCostRoughUnitSwitchAria(price, t, language, effectiveUnit)
+        : sendCostUnitSwitchAria(price, t, language, effectiveUnit),
       onUnitChange: setUnit,
     } : {}),
-    description: sendCostDescription(state.quote, t, i18n.language, effectiveUnit, vendorName),
-    source: state.quote.source,
-    quote: state.quote,
+    description: price.kind === 'rough'
+      ? sendCostRoughDescription(price, t, language, effectiveUnit, vendorName)
+      : sendCostDescription(price, t, language, effectiveUnit, vendorName),
+    source: price.source,
+    ...(state.kind === 'quote' ? { quote: state.quote } : {}),
     vendorKey: preview.vendorKey,
   }
 }
@@ -116,15 +127,20 @@ function useCostOf(preview: NodePricePreview, { idle }: { idle: boolean }): Send
  * 发送键那一格该是哪一态（纯函数，单测钉住）：
  * - `none`：不走公开价的那家 / 忙着 / 要先备齐参考 / 新价没回来又没旧数可留 —— 钮原样，不多说一句；
  * - `unknown`：价目主人说这次估不出，**带着原因和价目日期** —— 钮上写「价未知」，悬停按原因说；
+ * - `rough`：只显示带依据的 ≈ 数字，确认入口拿不到正式价；
  * - `quote`：有价（约价 / 仅输出 / 上限 / 下限），按 `quote.unit` 严格收窄后允许在发送键旁切换（能不能印的判据是 `printableQuote`，Agent 卡逐镜同一个）。
  */
 export function sendCostState(
   preview: { vendorKey?: string; quote: VendorPricePreview | null; pending: boolean },
   { idle }: { idle: boolean },
-): { kind: 'none' } | { kind: 'unknown'; unknown: VendorPriceUnknown } | { kind: 'quote'; quote: VendorPriceQuote } {
+): { kind: 'none' } | { kind: 'unknown'; unknown: VendorPriceUnknown } | { kind: 'rough'; rough: VendorPriceRough } | { kind: 'quote'; quote: VendorPriceQuote } {
   if (!idle || !preview.vendorKey || !preview.quote) return { kind: 'none' }
   const { quote } = preview
   if (quote.kind === 'unknown') return { kind: 'unknown', unknown: quote }
+  if (quote.kind === 'rough') {
+    const rough = printableRough(quote)
+    return rough ? { kind: 'rough', rough } : { kind: 'none' }
+  }
   const printable = printableQuote(quote)
   return printable ? { kind: 'quote', quote: printable } : { kind: 'none' }
 }

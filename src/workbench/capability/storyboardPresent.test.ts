@@ -181,7 +181,10 @@ it('must not include a locked completed shot in the Agent batch', async () => {
   expect(calls.confirm.mock.calls.flatMap(call => call[0].waves.flat())).not.toContain(node.id)
 })
 it('must stop when the plan changes during original materializer awaits', async () => {
-  calls.defaults.mockImplementationOnce(() => { editPlan(next => { next.title = 'Changed after last read' }) })
+  // 卡上的估价也读一次默认模型（在他点确认之前、不写画布）；这里改的是他点了确认之后、落画布那一次等待里的方案。
+  let consented = false
+  calls.spend.mockImplementation(async () => { consented = true; return true })
+  calls.defaults.mockImplementation(() => { if (consented) { calls.defaults.mockImplementation(() => undefined); editPlan(next => { next.title = 'Changed after last read' }) } })
   await expect(presentStoryboard(input())).rejects.toThrow()
   expect(calls.confirm).not.toHaveBeenCalled()
 })

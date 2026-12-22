@@ -10,7 +10,7 @@ export {
   METASO_PRICE_CHECKED,
   METASO_PRICING_BY_SLUG,
   METASO_TABLE_PRICE_NOTES,
-  MODEL_HERO_PRICE_NOTES,
+  MODEL_PRICE_ESTIMATE_PATTERN,
   MODEL_PAGE_ALLOWED_AMOUNTS,
   MODEL_PRICE_CHECKED,
   MODEL_PRICING_BY_SLUG,
@@ -26,6 +26,7 @@ export {
   primaryNonVideoPriceStat,
   renderModelDetailPriceTable,
 } from './model-pricing.mjs'
+import { note } from './note.mjs'
 
 export const PRICE_CHECKED = '2026-12-12'
 
@@ -174,68 +175,61 @@ export const PRICE_AMOUNTS = Object.freeze([
   ...REFERENCE_ONLY_ROWS.map((row) => row.apimart),
 ])
 
-/** 首页交互画布演示用的单价映射（直接派生自 PRICE_ROWS，绝不另存第二份价格）。 */
-export const demoPriceOptions = (locale) => PRICE_ROWS.map((row) => ({
-  id: row.id,
-  label: row.label[locale],
-  apimart: row.apimart,
-  unit: row.unit,
-}))
-
 const COPY = {
   'zh-CN': {
     caption: '同样的模型，官方价与 APIMart 价对照',
     refCaption: `更多热门模型 APIMart 参考价（截至 ${PRICE_CHECKED}）`,
     model: '模型',
     official: '官方价',
-    apimart: 'APIMart 价',
-    note: `APIMart 价格页 · ${PRICE_CHECKED} · 官方价已对照厂商公开价；金额为预估。`,
-    refNote: `APIMart 价格页 · ${PRICE_CHECKED} · 厂商未公布可对照单价，仅列 APIMart 参考价；金额为预估。`,
+    apimart: 'APIMart 价（预估）',
+    note: `APIMart 价格页 · ${PRICE_CHECKED}`,
   },
   en: {
     caption: 'The same models: official price vs APIMart price',
     refCaption: `More flagship models: APIMart reference rates (as of ${PRICE_CHECKED})`,
     model: 'Model',
     official: 'Official',
-    apimart: 'APIMart price',
-    note: `APIMart pricing page · ${PRICE_CHECKED} · official prices checked against vendors’ public pricing; amounts are estimates.`,
-    refNote: `APIMart pricing page · ${PRICE_CHECKED} · vendor baseline not publicly listed, APIMart rate only; amounts are estimates.`,
+    apimart: 'APIMart price (est.)',
+    note: `APIMart pricing page · ${PRICE_CHECKED}`,
   },
 }
 
-/** 门岗要求价格块里必须出现的那句说明（核对日期 + 预估）。 */
-export const PRICE_NOTES = Object.freeze(Object.fromEntries(Object.entries(COPY).flatMap(([locale, copy]) => [[locale, copy.note], [`${locale}:ref`, copy.refNote]])))
+/** 价格块的出处与核对日期（每块一行，来源与日期只在这里写）。 */
+export const PRICE_NOTES = Object.freeze(Object.fromEntries(Object.entries(COPY).map(([locale, copy]) => [locale, copy.note])))
+/** 「预估」标在金额列名上：价格块必须带它，门岗按它判（不再逐块要整句说明）。 */
+export const PRICE_ESTIMATE_LABELS = Object.freeze(Object.fromEntries(Object.entries(COPY).map(([locale, copy]) => [locale, copy.apimart])))
 
-function renderVerifiedTable(rows, locale, copy) {
+function renderVerifiedTable(rows, locale, copy, withNote) {
   const tr = rows.map((row) => {
     return `<tr><th scope="row">${escapeHtml(row.label[locale])}<span class="price-unit">${escapeHtml(UNITS[row.unit][locale])}</span></th><td class="price-official"><s>${escapeHtml(row.official)}</s></td><td class="price-apimart">${escapeHtml(row.apimart)}</td></tr>`
   }).join('')
   return `<div class="price-table" data-price-table data-checked="${PRICE_CHECKED}">
   <div class="price-scroll"><table><caption class="visually-hidden">${escapeHtml(copy.caption)}</caption><thead><tr><th scope="col">${escapeHtml(copy.model)}</th><th scope="col">${escapeHtml(copy.official)}</th><th scope="col">${escapeHtml(copy.apimart)}</th></tr></thead><tbody>${tr}</tbody></table></div>
-  <p class="price-note">${escapeHtml(copy.note)}</p>
+  ${withNote ? note(escapeHtml(copy.note)) : ''}
 </div>`
 }
 
-function renderReferenceOnlyTable(rows, locale, copy) {
+function renderReferenceOnlyTable(rows, locale, copy, withNote) {
   const tr = rows.map((row) => {
     return `<tr><th scope="row">${escapeHtml(row.label[locale])}<span class="price-unit">${escapeHtml(UNITS[row.unit][locale])}</span></th><td class="price-apimart">${escapeHtml(row.apimart)}</td></tr>`
   }).join('')
   return `<div class="price-table" data-price-table data-checked="${PRICE_CHECKED}">
   <div class="price-scroll"><table><caption class="visually-hidden">${escapeHtml(copy.refCaption)}</caption><thead><tr><th scope="col">${escapeHtml(copy.model)}</th><th scope="col">${escapeHtml(copy.apimart)}</th></tr></thead><tbody>${tr}</tbody></table></div>
-  <p class="price-note">${escapeHtml(copy.refNote)}</p>
+  ${withNote ? note(escapeHtml(copy.note)) : ''}
 </div>`
 }
 
-export function renderPriceTable(locale, { full = false } = {}) {
+/** withNote=false：这一页别处已经写了出处与核对日期（价格透明页的「核对出处」折叠），表下不再重复。 */
+export function renderPriceTable(locale, { full = false, withNote = true } = {}) {
   const copy = COPY[locale]
   if (!copy) throw new Error(`Unknown price-table locale: ${locale}`)
-  return renderVerifiedTable(full ? VERIFIED_PRICING_ROWS : PRICE_ROWS, locale, copy)
+  return renderVerifiedTable(full ? VERIFIED_PRICING_ROWS : PRICE_ROWS, locale, copy, withNote)
 }
 
-export function renderReferencePriceTable(locale) {
+export function renderReferencePriceTable(locale, { withNote = true } = {}) {
   const copy = COPY[locale]
   if (!copy) throw new Error(`Unknown price-table locale: ${locale}`)
-  return renderReferenceOnlyTable(REFERENCE_ONLY_ROWS, locale, copy)
+  return renderReferenceOnlyTable(REFERENCE_ONLY_ROWS, locale, copy, withNote)
 }
 
 export function renderModelPriceCard(slug, locale) {
@@ -389,7 +383,6 @@ const CALCULATOR_COPY = {
     videoLine: (shots, secs, takes) => `视频 ${shots} 镜 × ${secs} 秒 × ${takes} 次`,
     imageLine: (shots, takes) => `关键帧 ${shots} 张 × ${takes} 次`,
     musicLine: (tracks) => `配乐 ${tracks} 首`,
-    sampleHint: '先开样片模式出低清样，满意再出高清，重抽的那几次就不用按高清付。',
     disclaimer: `按 APIMart 公开价（${PRICE_CHECKED}）预估，实际扣费以服务商后台为准。`,
     downloadCta: '免费下载 Nomi',
     pricesCta: '看单价与出处',
@@ -418,7 +411,6 @@ const CALCULATOR_COPY = {
     videoLine: (shots, secs, takes) => `Video ${shots} shots × ${secs}s × ${takes} takes`,
     imageLine: (shots, takes) => `Keyframes ${shots} images × ${takes} takes`,
     musicLine: (tracks) => `Music ${tracks} tracks`,
-    sampleHint: 'Start in Sample mode to review 480p motion before rendering HD — retakes do not pay full-resolution rates.',
     disclaimer: `Estimated at APIMart public rates (${PRICE_CHECKED}); actual billing is determined by your provider.`,
     downloadCta: 'Free download Nomi',
     pricesCta: 'See rates & sources',
@@ -544,8 +536,7 @@ export function renderPriceCalculator(locale, { catalog = CALCULATOR_CATALOG, st
       <p class="calc-total" data-calc-total>${escapeHtml(estimate.formatted.total)}</p>
       <p class="calc-sub">${escapeHtml(copy.runtimePrefix)}<span data-calc-length>${escapeHtml(durationLabel)}</span>${escapeHtml(copy.perSecondPrefix)}<span class="calc-mono" data-calc-per-second>${escapeHtml(estimate.formatted.perSecond)}</span>${perSecondSuffix}</p>
       <div class="calc-lines" data-calc-lines>${linesHtml}</div>
-      <p class="calc-hint" data-board="calculator.sample-hint">${escapeHtml(copy.sampleHint)}</p>
-      <p class="calc-disclaimer" data-board="calculator.disclaimer">${escapeHtml(copy.disclaimer)}</p>
+      ${note(escapeHtml(copy.disclaimer), 'data-board="calculator.disclaimer"')}
       <div class="calc-actions">
         <a class="button primary small" data-download-nomi href="#download-options">${escapeHtml(copy.downloadCta)}</a>
         <a class="button quiet small" href="#prices">${escapeHtml(copy.pricesCta)}</a>

@@ -14,8 +14,6 @@ import { beginUserPromptRequest, publishUserPrompts } from '../promptLibrary/use
 
 export type { PromptMediaType, PromptReferenceImage }
 
-export type PromptOrigin = SharedLibraryPrompt['origin']
-
 export type LibraryPrompt = Omit<SharedLibraryPrompt, 'tags'> & {
   tags: string[]
 }

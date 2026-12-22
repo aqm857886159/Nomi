@@ -110,7 +110,7 @@ describe('工具回执从真实审批结论派生', () => {
       .find(candidate => candidate.name === name)!
     return tool.execute(tool.schema.parse(args), {
       toolCallId: 'call-1', signal, ...(approvalDecision ? { approvalDecision } : {}),
-    }) as Promise<{ ok: boolean; nextAction?: { kind: string; userSees: string; jobId?: string } }>
+    }) as Promise<{ ok: boolean; nextAction?: LaneToolNextAction }>
   }
 
   const editArgs = {
@@ -119,7 +119,7 @@ describe('工具回执从真实审批结论派生', () => {
   }
 
   it('自动放行的那一档：回执说「已经应用」，绝不提一张不存在的卡', async () => {
-    const outcome = await runVerb('edit_timeline', { undoToken: 'undo-1' }, 'auto-granted', editArgs)
+    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, 'auto-granted', editArgs)
     expect(outcome.nextAction?.kind).toBe('none')
     expect(outcome.nextAction?.userSees).toMatch(/applied directly/)
     // 「没有卡在等你」可以说；「一张卡在问你」不许说——后者正是 2026-09-12 那句话。
@@ -128,7 +128,7 @@ describe('工具回执从真实审批结论派生', () => {
   })
 
   it('用户答过卡的那一档：回执说「他批了、已经应用」，同样不说「有卡在等你」', async () => {
-    const outcome = await runVerb('edit_timeline', { undoToken: 'undo-1' }, 'granted-once', editArgs)
+    const outcome = await runVerb('edit_timeline', { changeId: 'undo-1' }, 'granted-once', editArgs)
     expect(outcome.nextAction?.kind).toBe('none')
     expect(outcome.nextAction?.userSees).toMatch(/approved the review card/)
     expect(outcome.nextAction?.userSees).toMatch(/now applied/)
@@ -151,6 +151,13 @@ describe('工具回执从真实审批结论派生', () => {
     expect(silent.nextAction?.userSees).not.toMatch(/confirmed/)
   })
 
+  function expectRunningGeneration(action: LaneToolNextAction | undefined) {
+    expect(action).toMatchObject({ kind: 'job_running', operationId: 'op-7', jobId: 'op-7' })
+    expect(action?.userSees).not.toMatch(/task list|progress shows/i)
+    expect(action?.userSees).toContain('status and results appear automatically in the chat and on the canvas')
+    expect(action?.userSees).toContain('do not tell the user it is still running or point them elsewhere to check progress')
+  }
+
   it('全自动档代答的 generate 已经开跑：不许再把模型停在一张不存在的报价卡上', async () => {
     const outcome = await runVerb('generate', {
       drafted: { operation: { operationId: 'op-7' } },
@@ -158,10 +165,26 @@ describe('工具回执从真实审批结论派生', () => {
       started: { ok: true },
     }, 'auto-granted', { operationId: 'op-7' })
     expect(outcome.ok).toBe(true)
-    expect(outcome.nextAction?.kind).toBe('job_running')
-    expect(outcome.nextAction?.jobId).toBe('op-7')
-    expect(outcome.nextAction, '聊天收据下面挂那几镜的指向靠它').toMatchObject({ operationId: 'op-7' })
+    expectRunningGeneration(outcome.nextAction)
     expect(outcome.nextAction?.userSees).toMatch(/generation has started/)
+  })
+
+  const allShots = {
+    closedBy: 'resolved', generating: ['s1', 's2'], failedBeforeSending: [], removed: [], takenByCanvas: [], undecided: [],
+  }
+  it.each([
+    ['card_closed (all shots)', { outcome: 'card_closed', shots: allShots }],
+    ['card_closed (partial)', { outcome: 'card_closed', shots: {
+      ...allShots, closedBy: 'user_closed', generating: ['s1'], undecided: [{ shotId: 's2', reason: 'user_closed' }],
+    } }],
+    ['redirected with shots', { outcome: 'redirected', userSaid: '第二镜改成竖版', shots: {
+      ...allShots, closedBy: 'user_wrote', generating: ['s1'], undecided: [{ shotId: 's2', reason: 'user_wrote' }],
+    } }],
+  ] as const)('generate %s 回执指向聊天和画布', async (_name, userDecision) => {
+    const outcome = await runVerb('generate', { operation: { operationId: 'op-7' }, userDecision },
+      'auto-granted', { operationId: 'op-7' })
+    expect(outcome.ok).toBe(true)
+    expectRunningGeneration(outcome.nextAction)
   })
 
   it.each(['document-create', 'document-patch', 'canvas-create'])('%s reports saved draft facts without inventing placement', async kind => {
@@ -253,11 +276,15 @@ describe('工具回执从真实审批结论派生', () => {
     expect(outcome.ok, '「用户没同意」不是错误').toBe(true)
     expect(outcome.nextAction).toMatchObject({ kind })
     expect(outcome.nextAction?.userSees).toMatch(says)
-    if (userDecision.outcome !== 'approved') expect(outcome.nextAction?.userSees).toMatch(/[Nn]othing was (generated|spent)/)
     // 出价身份只跟着「有镜头交出去」的结论走：聊天里收据下面据它挂那几镜的指向（pb05-b）。
     // 收回 / 改口没交出去任何一镜——同一份草稿下次出价还是这个 id，带上了旧收据会和新收据挂成重复的两组。
-    if (userDecision.outcome === 'approved') expect(outcome.nextAction).toMatchObject({ operationId: 'op-7' })
-    else expect(outcome.nextAction).not.toHaveProperty('operationId')
+    if (userDecision.outcome === 'approved') {
+      expectRunningGeneration(outcome.nextAction)
+      expect(outcome.nextAction?.userSees).toContain('Do not call generate again for this draft.')
+    } else {
+      expect(outcome.nextAction?.userSees).toMatch(/[Nn]othing was (generated|spent)/)
+      expect(outcome.nextAction).not.toHaveProperty('operationId')
+    }
   })
 })
 

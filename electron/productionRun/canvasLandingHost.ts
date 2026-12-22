@@ -79,7 +79,7 @@ export type CanvasLandingHost = {
 };
 
 /** 纯函数：一份 Run + 项目开没开着 → 它此刻在画布上的真实状态。 */
-export function draftCanvasLandingOfRun(run: ProductionRun, projectOpen: boolean, anchorEdges?: ReadonlyArray<{ source: string; target: string }>): DraftCanvasLanding | undefined {
+function draftCanvasLandingOfRun(run: ProductionRun, projectOpen: boolean, anchorEdges?: ReadonlyArray<{ source: string; target: string }>): DraftCanvasLanding | undefined {
   const plan = run.generationPlan;
   if (!plan) return undefined;
   const shots = plan.shots && plan.shots.length > 0

@@ -133,8 +133,12 @@ export async function runLockExitRehearsal(locale = 'zh-CN', journey = generatio
           if (result.status !== 'passed') throw new Error(`${name}: ${result.error ?? 'free scenario failed'}`)
           return { name, status: result.status, commit: result.commit, receipt, exit }
         }
-        // 五段恢复子走查各自独享目录与端口，并发跑以保证在单条走查 600s 超时预算内收口。
-        const results = await Promise.all(cases.map(runChild))
+        // 五段恢复子走查各自独享目录与端口；限 2 并发避免 4 核 CI 同时起 5 个 Electron 争抢 CPU/内存触发闪退或超时，并守住 600s 预算。
+        const results = new Array(cases.length)
+        let next = 0
+        await Promise.all(Array.from({ length: Math.min(2, cases.length) }, async () => {
+          for (let index = next++; index < cases.length; index = next++) results[index] = await runChild(cases[index])
+        }))
         report.openRunStages.push(...results)
         execFileSync('git', ['diff', '--quiet', commit, '--', 'src', 'electron'])
       } catch (error) { failure = error; process.exitCode = 1; console.error(error) }

@@ -9,7 +9,7 @@ const native = () => createRequire(__filename)("../agentLane/laneNativeLoader.cj
 export const callModelOnce: CallModelOnce = (options) => native().callModelOnce(options);
 
 /** 预热那一段在主进程 User Timing 里的名字。 */
-export const TEXT_MODEL_PREWARM_MEASURE = "nomi:text-model-prewarm";
+const TEXT_MODEL_PREWARM_MEASURE = "nomi:text-model-prewarm";
 
 let prewarmed: Promise<void> | null = null;
 

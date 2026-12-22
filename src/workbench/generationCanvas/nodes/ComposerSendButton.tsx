@@ -16,7 +16,7 @@ const sendPress = cn('transition-[transform,background-color,opacity]', TEXT_BUT
 // eslint-disable-next-line react-refresh/only-export-components -- 量宽必须复用绘制组件的定义，校准测试防止两者漂移。
 export const COMPOSER_SEND_FRAME = { label: 36, icon: 28 } as const
 
-export type ComposerSendCostUnit = 'credits' | 'cny' | 'usd'
+type ComposerSendCostUnit = 'credits' | 'cny' | 'usd'
 
 export type ComposerSendCostProp = {
   /** 键上印的约数（已按当前单位格式化并标「约」）；没有 = 只剩 ↑。 */

@@ -7,7 +7,7 @@ import { admitShotsForDispatch, type LandedShotAdmission, type LandShotsOnCanvas
 type Repository = Pick<ProductionRunRepository, "read" | "execute">;
 
 /** 把这个 Run 还没绑节点的镜（单镜 = 候选 id）绑到 `node-<shotId>` 上，与渲染层落地之后主进程写回的同一条命令。 */
-export function bindLandedNodes(repository: Repository, projectId: string, runId: string, issuedAt = "2026-10-08T00:00:00.000Z"): void {
+function bindLandedNodes(repository: Repository, projectId: string, runId: string, issuedAt = "2026-10-08T00:00:00.000Z"): void {
   const run = repository.read(projectId, runId);
   const plan = run?.generationPlan;
   if (!run || !plan) throw new Error(`fixture: no generation plan on ${runId}`);

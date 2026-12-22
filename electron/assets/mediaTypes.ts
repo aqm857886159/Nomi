@@ -230,7 +230,7 @@ export function contentTypeFromMagicBytes(bytes: Uint8Array): string | null {
 }
 
 /** 与项目当前真实 decoder/probe 边界一致；识别到但不在此集合中的格式必须报 unsupported。 */
-export const CERTIFIABLE_MEDIA_CONTENT_TYPES = new Set([
+const CERTIFIABLE_MEDIA_CONTENT_TYPES = new Set([
   'image/png', 'image/jpeg', 'image/webp',
   'video/mp4', 'video/x-m4v', 'video/quicktime', 'video/webm', 'video/x-matroska',
   'video/ogg', 'video/x-msvideo',

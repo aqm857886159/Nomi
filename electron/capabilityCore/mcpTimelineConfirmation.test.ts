@@ -83,7 +83,7 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
     const handled = await handleTimelineEditConfirmation({
       ...applyRequest,
       args: { operation: 'undo' },
-      built: { operation: 'undo', leaseHandle: 'lease-a', undoToken: 'undo-1' },
+      built: { operation: 'undo', leaseHandle: 'lease-a', changeId: 'undo-1' },
     }, dependencies)
 
     expect(handled).toBe(true)
@@ -97,7 +97,7 @@ describe('capabilityCore/mcpTimelineConfirmation', () => {
       ...applyRequest, args: { operation: 'preview' }, built: { operation: 'preview', leaseHandle: 'lease-a' },
     }, dependencies)).toBe(false)
     expect(await handleTimelineEditConfirmation({
-      ...applyRequest, toolName: 'nomi_timeline_read', built: { operation: 'apply' },
+      ...applyRequest, toolName: 'nomi_read', args: { target: 'timeline' }, built: { operation: 'apply' },
     }, dependencies)).toBe(false)
     expect(dependencies.elicitBooleanConfirm).not.toHaveBeenCalled()
     expect(replies).toEqual([])
