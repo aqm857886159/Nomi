@@ -105,7 +105,7 @@ function readJson(file) {
 function readEvidence(root) {
   let needs = null
   try { needs = JSON.parse(process.env.NIGHTLY_NEEDS) } catch { /* Missing context remains unknown. */ }
-  return { receipt: currentReceipt(), expectedBatches: expectedBatches(), manifests: BATCHES.map((id) => readJson(path.join(root, `selected-${id}.json`))), sentinels: BATCHES.map((id) => readJson(path.join(root, `batch-${id}.json`))), needs }
+  return { receipt: currentReceipt(), expectedBatches: expectedBatches(), manifests: BATCHES.map((id) => readJson(path.join(root, `selected-${id}.json`))), sentinels: BATCHES.map((id) => readJson(path.join(root, `batch-${id}.json`))), needs, rehearsalReds: readJson(path.join(root, 'paid-rehearsal', 'summary.json'))?.nightlyProblems }
 }
 
 function parseAttempt(value) {
@@ -131,7 +131,7 @@ function validBatchAttemptPair(manifest, sentinel, receipt) {
 }
 
 export function summarizeRows(rows, readLog = () => null, options = {}) {
-  const { receipt = currentReceipt(), expectedBatches: batches = expectedBatches(), manifests = [], sentinels = [], needs, perfPlan = perfSmokePlanFor(repoRoot, {}) } = options
+  const { receipt = currentReceipt(), expectedBatches: batches = expectedBatches(), manifests = [], sentinels = [], needs, perfPlan = perfSmokePlanFor(repoRoot, {}), rehearsalReds = [] } = options
   const perfSet = new Set(batches.find((b) => b.batch === PERF_SMOKE)?.walks ?? [])
   const expected = batches.flatMap((b) => b.walks)
   const expectedSet = new Set(expected)
@@ -215,6 +215,8 @@ export function summarizeRows(rows, readLog = () => null, options = {}) {
     ...batchResults.map((b) => `| ${b.batch} | ${b.result} | ${b.expected} | ${batches.find((x) => x.batch === b.batch).walks.filter((w) => observed.has(w)).length} |`),
     ...Object.keys(titles).flatMap((kind) => ['', `### ${titles[kind]}（${columns[kind].length}）`, '| Walkthrough | Exit | Seconds | 判定 / 日志 |', '|---|---:|---:|---|', ...columns[kind].map(({ row: r, reason }) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${reason}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)]),
     ...(skipped.length ? ['', `### 跳过（${skipped.length}）`, ...skipped.map((r) => `- ${cell(r.walk)} | ${cell(readLog(r)?.split('\n')[0] || 'skipped')}`)] : []),
+    // 付费走查的零花费演练不进 results-*.tsv，红了只让批次 0 的 job 失败；不列出来就没人知道是哪一条（run 51033131598）。
+    ...(rehearsalReds.length ? ['', `### 付费走查演练红（${rehearsalReds.length}）`, ...rehearsalReds.map((line) => `- ${cell(line).slice(0, 400)}`)] : []),
     ...(missing.length ? ['', `### 缺失（${missing.length}）`, ...missing.map((w) => `- ${cell(w)}`)] : []),
     '', `### 性能场景冒烟（只看有没有数，不判预算）：有数 ${perfPassed.length}/${perfSet.size}，没数 ${perfFailed.length}，缺失 ${perfMissing.length}`,
     ...(perfFailed.length ? ['| 场景 | Exit | Seconds | 日志 |', '|---|---:|---:|---|', ...perfFailed.map((r) => `| ${cell(r.walk)} | ${r.status} | ${r.seconds} | ${cell(evidence.get(r.walk)?.failureLine)}；[${cell(path.basename(r.log || 'unknown'))}][nightly-logs] |`)] : []),
