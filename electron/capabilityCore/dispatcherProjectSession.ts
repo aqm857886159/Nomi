@@ -111,7 +111,7 @@ export async function openMcpSession(ctx: DispatchContext, params: Record<string
     return {
       ...session, client: ctx.origin?.host ?? 'external', trustedHost: isTrustedGenerationHost(ctx),
       approvalMode: ctx.approvalPolicy?.()?.mode ?? 'request',
-      workflowHints: ['nomi_read(target="models") → nomi_read(target="model", modelId)', 'resources/list · prompts/list', 'Offer model variants, format, references and a quick draft or director playbook.'],
+      workflowHints: ['nomi_read(target="models") → nomi_read(target="model", model)', 'resources/list · prompts/list', 'Offer model variants, format, references and a quick draft or director playbook.'],
     }
   } catch (error) {
     throw projectSessionOpenPublicError(error)

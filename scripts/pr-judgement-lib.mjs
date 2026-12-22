@@ -218,21 +218,9 @@ export function evaluateProcessTier({ body, files = [], inferred, ledgerTransiti
 const TEST_FILE = /\.(?:test|spec)\.[^.]+$|\.node-test\.[cm]?js$|(?:^|\/)(?:tests?|__tests__)\//
 const norm = (value) => String(value || '').split('\\').join('/')
 
-/** unified diff 文本 → Map(文件路径 → 该文件的新增行文本)。AbortController 这类「看内容」的判据要按文件排除测试，不能整个 diff 一起扫。 */
-export function addedLinesByFile(diffText) {
-  const out = new Map()
-  for (const block of String(diffText || '').split(/^diff --git /m).slice(1)) {
-    const lines = block.split(/\r?\n/)
-    const header = /^a\/(.+?) b\/(.+)$/.exec(lines[0] ?? '')
-    if (!header) continue
-    out.set(header[2], lines.filter((line) => line.startsWith('+') && !line.startsWith('+++')).join('\n'))
-  }
-  return out
-}
-
 /**
  * 路径 + diff 新增行 → 类别（下限）与四类。files: [{ path, status, added? }]，status 'A' 表示新增；
- * added = 该文件的新增行文本（见 addedLinesByFile）。AbortController 只在**非测试文件**的新增行里认——
+ * added = 该文件的新增行文本（见 scripts/lib/prChanges.mjs 的 addedLinesByFile）。AbortController 只在**非测试文件**的新增行里认——
  * 测试里为了造取消场景写 new AbortController 不是「可打断」功能（#1038 误判）。files 都没带 added 时，退回整段 addedLines（旧用法）。
  */
 export function inferRoutes(files, addedLines = '', table = loadRoutingTable()) {
@@ -547,7 +535,7 @@ export function checkProtectedScope(body, files, { packageRemovedLines = [], led
  * CI 与合并前扫描共用的整体判据（路由 + 规则与门岗范围）。
  * 路由部分受 effectiveFrom 宽限（旧 PR 只警告）；规则与门岗范围不吃宽限——#1032 这种回退正是旧分支带出来的。
  */
-export function evaluatePrJudgement({ body, files: rawFiles, addedLines = '', addedByFile = null, packageRemovedLines = [], ledgerRemovedIds = [], createdAt = null, table = undefined, scenarios = null, paidStrict = false, readRaw = null }) {
+export function evaluatePrJudgement({ body, files: rawFiles, addedLines = '', addedByFile = null, removedByFile = null, ledgerRemovedIds = [], createdAt = null, table = undefined, scenarios = null, paidStrict = false, readRaw = null }) {
   // table 缺省 = 检出里的政策表（合并前扫描的检出即 main）；CI 必须显式传 base 上的表，PR 不能放宽自己的路由要求
   table = table ?? loadRoutingTable()
   const files = addedByFile ? rawFiles.map((file) => ({ ...file, added: addedByFile.get(file.path) ?? '' })) : rawFiles
@@ -563,7 +551,9 @@ export function evaluatePrJudgement({ body, files: rawFiles, addedLines = '', ad
       ? '✅ 保护出口：格式合格；门岗只认格式，内容由独立验收看'
       : '✖ 保护出口：在设计卡或所引方案的 ★0 节单独写一行「出口：<出处> · <别人怎么让人继续> · <确认或改变了我们哪处>」（出处带链接或 文件:行），或「出口：不涉及：<理由>」。可以写在列表项里。门岗只认格式，内容由独立验收看')
   }
-  const scope = checkProtectedScope(body, files, { packageRemovedLines, ledgerRemovedIds })
+  // package.json 被删的行只从 removedByFile 这一份删除侧取（去掉 diff 的「-」前缀）
+  const packageRemoved = (removedByFile?.get('package.json') || '').split('\n').filter(Boolean)
+  const scope = checkProtectedScope(body, files, { packageRemovedLines: packageRemoved.map((line) => line.slice(1)), ledgerRemovedIds })
   const blocking = !exitOk || (enforced && !routing.ok)
   return {
     inferred,

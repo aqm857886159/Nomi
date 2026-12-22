@@ -7,7 +7,7 @@
  *        store action 都调这里而不各自算重叠。
  * [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
  */
-import type { TrajectoryClip, Vec3, Waypoint } from './directorTypes'
+import type { TrajectoryClip, Waypoint } from './directorTypes'
 import { FRAME_EPSILON, FRAME_SECONDS, quantizeToFrame, sameFrameTime, secondsToFrame } from './timeGrid'
 
 export type ClipLike = { id: string; startTime: number; endTime: number }
@@ -30,7 +30,7 @@ export function findFreeStart(clips: ClipLike[], preferredStart: number, duratio
 // 「点哪儿落哪儿」的放置：首选位置整段塞得下就落；塞不下但首选位置到下一段头之间的空档 ≥ MIN_PLACED_CLIP_SECONDS
 // 就缩短到空档（用户在空档里右键加片段，片段被甩到轨道末尾比缩短一点更反直觉，2026-09-02 走查栽过）；
 // 首选位置落在别的片段里 / 空档太小，才退到下一个空位
-export const MIN_PLACED_CLIP_SECONDS = 0.5
+const MIN_PLACED_CLIP_SECONDS = 0.5
 export function fitClipAt(clips: ClipLike[], preferredStart: number, duration: number, maxEnd: number): { start: number; duration: number } | null {
   const at = Math.max(0, preferredStart)
   const free = findFreeStart(clips, at, duration, maxEnd)
@@ -197,6 +197,3 @@ export function waypointTimeBounds(waypoints: Waypoint[], clip: TrajectoryClip, 
   return { minTime, maxTime }
 }
 
-export function vec3FromWaypoint(waypoint: Waypoint): Vec3 {
-  return { x: waypoint.x, y: waypoint.y, z: waypoint.z }
-}

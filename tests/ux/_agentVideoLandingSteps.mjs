@@ -56,7 +56,7 @@ async function waitSpendCardOrFailOnErrorBar(win, card) {
 
 /**
  * @param {{ paid: Awaited<ReturnType<typeof import('./_paidRun.mjs').openPaidWalk>>, win: import('playwright').Page,
- *   askText?: string, realMedia?: boolean, duringObservation?: (ctx: { node: import('playwright').Locator }) => Promise<void> }} options
+ *   askText?: string, realMedia?: boolean, duringObservation?: (ctx: { node: import('playwright').Locator, confirmedAt: number }) => Promise<void> }} options
  */
 export async function runAgentVideoLanding({ paid, win, askText = ASK, realMedia = true, duringObservation }) {
   const { walk } = paid
@@ -105,7 +105,7 @@ export async function runAgentVideoLanding({ paid, win, askText = ASK, realMedia
   await walk.snap('video-02-zh-waiting-ordinary-surface')
 
   // ② 仅演练：夹具把片子压在门口，这里先确认「观察窗过了 Nomi 还在问、没有再交一次」，再放行出片。真付费没有这个闸（供应商自己慢）。
-  if (duringObservation) await duringObservation({ node })
+  if (duringObservation) await duringObservation({ node, confirmedAt })
   // ── ② + ③ 真视频出片：节点变结果（窗口过了还在问，才等得到这一刻）──
   await expect(node, '③ 供应商一出片，节点就变成结果——不是永远转圈').toHaveAttribute('data-status', 'success', { timeout: VIDEO_LANDS_MS })
   const landedAfterMs = Date.now() - confirmedAt

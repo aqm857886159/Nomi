@@ -1,8 +1,8 @@
 // 浏览器「提取提示词」从真入口走完整条真路（设计卡 docs/plan/2026-10-27-browser-extract-grant.md ★9）：
 // 页内「提取」的 console 行 → 真转发 promptCaptureEventFromConsole → 渲染层真映射与 runner → 真 preload 桥
-// → 真主进程 IPC handler（真发送方守卫）→ 真 confirmSpendAndMintGrant（报价 → 问人 → 铸令牌）
+// → 真主进程 IPC handler（真发送方守卫）→ 待批 Run（报价 → 问人 → 批准）
 // → 渲染层真付费卡（handleCapabilityApply → 查表 → promptExtractionSpendCard → useSpendConfirmStore）
-// → 真 runtime 准入（TOKEN_ADMISSION → consumeTaskSpend → assertAndConsumeQuotedSpend）→ 真执行器 → 真 HTTP（本机假上游，零额度、不出网）。
+// → 真 runtime 准入（Run 单次准入）→ 真执行器 → 真 HTTP（本机假上游，零额度、不出网）。
 // 只换掉：Electron 的 IPC 传输（进程内转发，rejection 照 Electron 包一层）、目录（一条假的文本模型）、提示词库落盘、
 // 抓图 / 截图那两个 IPC（回一张固定的 PNG），以及「问人」这一步的进程间那一跳（直接交给渲染层真 handler）。
 //
@@ -108,11 +108,6 @@ vi.mock("../../capabilityCore/rendererBridge", async (importOriginal) => ({
     return harness.decide(kind, payload);
   },
 }));
-// 核销计数：真 assertAndConsumeQuotedSpend 外面包一层计数（行为不变）。
-vi.mock("../../spendGrant", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../spendGrant")>();
-  return { ...actual, assertAndConsumeQuotedSpend: vi.fn(actual.assertAndConsumeQuotedSpend) };
-});
 vi.mock("../../logging/logger", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../logging/logger")>();
   return { ...actual, logWarn: (scope: string, event: string, ...rest: unknown[]) => { harness.warnings.push(`${scope}:${event}`); return (actual.logWarn as (...args: unknown[]) => void)(scope, event, ...rest); } };
@@ -154,7 +149,10 @@ import { startTextUpstream, reply, type UpstreamReply } from "../../../tests/fix
 import * as runtime from "../../runtime";
 import { registerAppWindow, setMainWindow } from "../../appWindowRegistry";
 import { RendererUnavailableError } from "../../capabilityCore/rendererBridge";
-import { __resetSpendGrantsForTests, __spendGrantCountForTests, assertAndConsumeQuotedSpend } from "../../spendGrant";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createProductionRunRepository } from "../../productionRun/productionRunRepository";
 import { registerBrowserPromptExtractionIpc } from "./browserPromptExtractionRun";
 import { promptCaptureEventFromConsole } from "../core/browserViewUtils";
 import { BROWSER_IMAGE_PROMPT_CONSOLE_PREFIX } from "../core/browserViewBridges";
@@ -175,7 +173,16 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
 const SAVED = { title: "Saved reference", prompt: "A quiet harbor at dawn, soft fog" };
 const b = (key: string, values?: Record<string, string>) => i18n.t(`browserAssets.${key}`, values);
 const c = (key: string, values?: Record<string, string>) => i18n.t(`runtime.capability.${key}`, values);
-const consumed = vi.mocked(assertAndConsumeQuotedSpend);
+const settings = fs.mkdtempSync(path.join(os.tmpdir(), "browser-spend-"));
+const runs = createProductionRunRepository({ projectDirResolver: () => path.join(settings, "app-executions") });
+function approvals(index = 0) {
+  const card = cards()[index].payload;
+  const id = String(card.operationId);
+  expect(id).toMatch(/^browser-prompt-extraction-/);
+  expect(card).toMatchObject({ nodeId: id, runId: id, quote: { quoteId: card.quoteId }, callCount: 1 });
+  expect(runs.read("app-executions", id)?.generationPlan?.operationId).toBe(id);
+  return runs.readApprovals("app-executions", id);
+}
 
 let upstream: Awaited<ReturnType<typeof startTextUpstream>>;
 
@@ -241,8 +248,13 @@ beforeAll(async () => {
     return { dataUrl: PNG, referenceUrl: "nomi-local://shot.png", fileName: "shot.png" };
   });
 });
-afterAll(async () => { await upstream.close(); });
+afterAll(async () => {
+  await upstream.close();
+  vi.unstubAllEnvs();
+  fs.rmSync(settings, { recursive: true, force: true });
+});
 beforeEach(() => {
+  vi.stubEnv("NOMI_SETTINGS_DIR", settings);
   setMainWindow(harness.mainWindow as never);
   upstream.requests.length = 0;
   library.saved.length = 0;
@@ -254,8 +266,6 @@ beforeEach(() => {
   harness.brainModelKey = "fixture-model";
   harness.upstreamReply = () => reply.text(JSON.stringify(SAVED));
   harness.decide = (kind, payload) => handleCapabilityApply(kind, payload);
-  consumed.mockClear();
-  __resetSpendGrantsForTests();
 });
 afterEach(() => {
   // 卡没被答（某格自己红了）也不许把后面的格子拖住。
@@ -264,7 +274,7 @@ afterEach(() => {
 });
 
 describe("浏览器提取提示词：每次弹卡问人，确认后恰好请求供应商一次", () => {
-  it("确认（原图）：一张卡写清来源页、哪张图、哪个读图模型；供应商恰好 1 次，核销 1 次，没有第二张卡，进库", async () => {
+  it("确认（原图）：一张卡写清来源页、哪张图、哪个读图模型；供应商恰好 1 次，批准 1 次，没有第二张卡，进库", async () => {
     const request = imageRequestFromPage("https://photos.example/harbor", {
       url: "https://cdn.photos.example/img/harbor%20dawn.jpg", title: "Harbor", pageUrl: "https://photos.example/harbor", extractionMode: "replicate",
     });
@@ -289,7 +299,7 @@ describe("浏览器提取提示词：每次弹卡问人，确认后恰好请求�
     expect(upstream.requests).toHaveLength(1);
     expect(JSON.stringify(upstream.requests[0].body)).toContain(PNG.slice("data:image/png;base64,".length));
     expect(upstream.requests[0].body).toMatchObject({ temperature: 0.35 });
-    expect(consumed).toHaveBeenCalledTimes(1);
+    expect(approvals()).toMatchObject([{ maxAttemptsPerJob: 1 }]);
     expect(library.saved).toEqual([expect.objectContaining({ title: SAVED.title, prompt: SAVED.prompt })]);
     expect(lastTabMessage(present)).toBe(b("savedToPromptLibraryNamed", { name: SAVED.title }));
     expect(harness.rendererErrors).toEqual([]);
@@ -303,15 +313,14 @@ describe("浏览器提取提示词：每次弹卡问人，确认后恰好请求�
     expect(upstream.requests).toHaveLength(1);
     expect(upstream.requests[0].body).toMatchObject({ temperature: 0.2 });
     expect(JSON.stringify(upstream.requests[0].body)).toContain(PNG.slice("data:image/png;base64,".length));
-    expect(consumed).toHaveBeenCalledTimes(1);
+    expect(approvals()).toMatchObject([{ maxAttemptsPerJob: 1 }]);
     expect(library.saved).toHaveLength(1);
   });
 
-  it("卡上取消：供应商 0 次，一颗令牌都没铸，库里 0 条，标签页说「已取消提取」，不记错误", async () => {
+  it("卡上取消：供应商 0 次，批准 0 笔，库里 0 条，标签页说「已取消提取」，不记错误", async () => {
     const { present } = await extract(screenshotRequest, false);
     expect(upstream.requests).toHaveLength(0);
-    expect(__spendGrantCountForTests()).toBe(0);
-    expect(consumed).not.toHaveBeenCalled();
+    expect(approvals()).toEqual([]);
     expect(library.saved).toEqual([]);
     expect(lastTabMessage(present)).toBe(b("promptExtractionCancelled"));
     expect(harness.rendererErrors).toEqual([]);
@@ -325,7 +334,7 @@ describe("浏览器提取提示词：每次弹卡问人，确认后恰好请求�
     expect(cards()).toHaveLength(1);
     expect(upstream.requests).toHaveLength(0);
     expect(library.saved).toEqual([]);
-    expect(__spendGrantCountForTests()).toBe(0);
+    expect(approvals()).toEqual([]);
   });
 
   it("来源页可信：网页自报 pageUrl 是 nomi.app，卡上写的是浏览视图的真实主机 evil.example", async () => {
@@ -336,12 +345,11 @@ describe("浏览器提取提示词：每次弹卡问人，确认后恰好请求�
     expect(card.details).toContainEqual({ label: c("promptExtractionPage"), value: "evil.example" });
   });
 
-  describe("不可信发送方：卡 0 张、令牌 0 颗、供应商 0 次", () => {
+  describe("不可信发送方：卡 0 张、批准 0 笔、供应商 0 次", () => {
     const payload = { vendor: "fixture-text", modelKey: "fixture-model", prompt: "describe", imageUrl: PNG, mode: "replicate", projectId: null, pageUrl: "https://evil.example/x", imageSourceUrl: "https://evil.example/bait.png" };
     const run = (event: unknown) => Promise.resolve().then(() => harness.handlers.get(RUN_CHANNEL)!(event, payload));
     afterEach(() => {
       expect(cards()).toEqual([]);
-      expect(__spendGrantCountForTests()).toBe(0);
       expect(upstream.requests).toHaveLength(0);
     });
     it("(a) 浏览视图里网页自己的 webContents", async () => {
@@ -372,15 +380,18 @@ describe("浏览器提取提示词：每次弹卡问人，确认后恰好请求�
     await first;
     const { present } = await extract({ ...screenshotRequest, requestId: "third" }, true);
     expect(cards()).toHaveLength(2);
+    expect(cards()[0].payload.operationId).not.toBe(cards()[1].payload.operationId);
+    expect(approvals(0)).toEqual([]);
+    expect(approvals(1)).toHaveLength(1);
     expect(lastTabMessage(present)).toBe(b("savedToPromptLibraryNamed", { name: SAVED.title }));
     expect(upstream.requests).toHaveLength(1);
   });
 
-  it("问人那一步渲染层没了：整次报错，令牌 0 颗、供应商 0 次；下一个请求不是 busy", async () => {
+  it("问人那一步渲染层没了：整次报错，批准 0 笔、供应商 0 次；下一个请求不是 busy", async () => {
     harness.decide = async () => { throw new RendererUnavailableError(); };
     const present = vi.fn();
     await runBrowserPromptExtractionToLibrary(screenshotRequest, present, null);
-    expect(__spendGrantCountForTests()).toBe(0);
+    expect(approvals()).toEqual([]);
     expect(upstream.requests).toHaveLength(0);
     expect(harness.rendererErrors).toHaveLength(1);
     harness.decide = (kind, payload) => handleCapabilityApply(kind, payload);
@@ -397,7 +408,7 @@ describe("浏览器提取提示词：每次弹卡问人，确认后恰好请求�
     expect(library.saved).toHaveLength(1);
   });
 
-  describe("故障注入：库里 0 条，标签页是分类器的话（不带 IPC 外壳和结构化标记），令牌只核销一次，不说「没扣」", () => {
+  describe("故障注入：库里 0 条，标签页是分类器的话（不带 IPC 外壳和结构化标记），只批准一次，不说「没扣」", () => {
     const FAULTS: ReadonlyArray<{ name: string; answer: () => UpstreamReply; budget?: Partial<typeof watchdog> }> = [
       { name: "reset", answer: () => reply.reset() },
       { name: "401", answer: () => reply.http(401, { error: { message: "invalid api key" } }) },
@@ -414,7 +425,7 @@ describe("浏览器提取提示词：每次弹卡问人，确认后恰好请求�
         harness.upstreamReply = answer;
         const { present } = await extract(screenshotRequest, true);
         expect(upstream.requests.length).toBeGreaterThan(0);
-        expect(consumed).toHaveBeenCalledTimes(1);
+        expect(approvals()).toMatchObject([{ maxAttemptsPerJob: 1 }]);
         expect(library.saved).toEqual([]);
         const raw = (harness.rendererErrors.at(-1) as Error).message;
         const report = classifyGenerationError(raw);
@@ -433,7 +444,7 @@ describe("浏览器提取提示词：每次弹卡问人，确认后恰好请求�
     it("空回包：模型没回提示词，原地说清，不进库", async () => {
       harness.upstreamReply = () => reply.empty();
       const { present } = await extract(screenshotRequest, true);
-      expect(consumed).toHaveBeenCalledTimes(1);
+      expect(approvals()).toMatchObject([{ maxAttemptsPerJob: 1 }]);
       expect(library.saved).toEqual([]);
       expect(lastTabMessage(present)).toBe(b("promptExtractionFailedToast", { error: b("promptModelEmpty") }));
     });

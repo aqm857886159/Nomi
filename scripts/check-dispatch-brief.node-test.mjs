@@ -17,6 +17,10 @@ const STAR9 = '\n## 自验\n设计卡 ★9 每条反例改坏 → 红、还原 �
 const SELF_CHECK = GOAL + STAR9
 
 const GOOD = '范围：只改 src/a。不碰：%APPDATA%。停点：完成就停。'
+const OWNER = '归谁：现成库（@xyflow/react）'
+const IMPLEMENTATION = { implementation: true }
+const CALLER_NONE = '调用方：不改已有函数的行为'
+const IMPLEMENTATION_GOOD = `${GOOD}\n${OWNER}\n删掉：不选，保留必要能力。\n${CALLER_NONE}`
 
 describe('派工书检查', () => {
   test('只写范围、不碰清单、停点即可通过', () => assert.deepEqual(checkDispatchBrief(GOOD), []))
@@ -61,7 +65,7 @@ describe('删除决策与归属范围', () => {
   })
   for (const answer of ['选，移除无用入口', '不选，保留必要能力']) {
     test(`实现线有删掉答案可通过：${answer}`, () => {
-      assert.deepEqual(checkDispatchBrief(`${GOOD}\n删掉：${answer}\n调用方：不改已有函数的行为${SELF_CHECK}`, { implementation: true }), [])
+      assert.deepEqual(checkDispatchBrief(`${GOOD}\n${OWNER}\n删掉：${answer}\n调用方：不改已有函数的行为${SELF_CHECK}`, { implementation: true }), [])
     })
   }
   test('非实现线不要求删掉答案', () => {
@@ -131,7 +135,7 @@ describe('Claude 派线执行点', () => {
     assert.equal(result.stderr.match(/派工书检查：/g)?.length, 1)
   })
   test('引用齐全任务书时放行', () => {
-    const result = runHook(`读任务书 ${writeBrief(`${GOOD}\n删掉：不选，保留必要能力。\n调用方：不改已有函数的行为${SELF_CHECK}${PRODUCT_LINES}`)}`)
+    const result = runHook(`读任务书 ${writeBrief(`${IMPLEMENTATION_GOOD}${SELF_CHECK}${PRODUCT_LINES}`)}`)
     assert.equal(result.error, undefined)
     assert.equal(result.status, 0)
   })
@@ -155,7 +159,7 @@ describe('Claude 派线执行点', () => {
 
 describe('调用方作答', () => {
   const impl = { implementation: true }
-  const base = `${GOOD}\n删掉：不选，保留必要能力。${SELF_CHECK}`
+  const base = `${GOOD}\n${OWNER}\n删掉：不选，保留必要能力。${SELF_CHECK}`
   const answer = (line) => checkDispatchBrief(`${base}\n${line}`, impl)
   const FULL = '调用方：改 retry；数法 `rg -n "retry\\(" src`；共 12 个文件；后果表 docs/plan/x.md'
   const TABLE = '\n| 调用方 | 靠它什么 | 改后会怎样 |\n| --- | --- | --- |\n| a.ts | 等锁 | 立刻报错，已改调用处 |'
@@ -191,7 +195,7 @@ describe('调用方作答', () => {
   test('验收和调研类不要求，设计类要求', () => {
     assert.deepEqual(checkDispatchBrief(GOOD, { implementation: false, design: false }), [])
     assert.match(checkDispatchBrief(GOOD, { design: true }).join(), /缺「调用方：」作答/)
-    assert.deepEqual(checkDispatchBrief(`${GOOD}\n调用方：不改已有函数的行为`, { design: true }), [])
+    assert.deepEqual(checkDispatchBrief(`${GOOD}\n${OWNER}\n调用方：不改已有函数的行为`, { design: true }), [])
   })
   for (const [file, text, expected] of [
     ['D-a.md', '# 任务', true],
@@ -203,9 +207,74 @@ describe('调用方作答', () => {
   }
 })
 
-const IMPLEMENTATION = { implementation: true }
-const CALLER_NONE = '调用方：不改已有函数的行为'
-const IMPLEMENTATION_GOOD = `${GOOD}\n删掉：不选，保留必要能力。\n${CALLER_NONE}`
+describe('归谁：实现线和设计线派工前点名现成库或唯一主人', () => {
+  const design = `${GOOD}\n${CALLER_NONE}`
+  const checkDesign = (line) => checkDispatchBrief(`${design}\n${line}`, { design: true })
+
+  test('实现线点名现成库、设计线点名唯一主人均通过', () => {
+    assert.deepEqual(checkDispatchBrief(IMPLEMENTATION_GOOD + SELF_CHECK, IMPLEMENTATION), [])
+    assert.deepEqual(checkDesign('归谁：唯一主人（electron/shared/canvas/edgeAdmission.ts）'), [])
+    assert.deepEqual(checkDesign('- **归谁**: 现成库(zod)'), [])
+    assert.deepEqual(checkDesign('归谁: @xyflow/react'), [])
+    assert.deepEqual(checkDesign('归谁: `scripts/check-dispatch-brief.mjs`'), [])
+  })
+
+  test('直接按文件名或首行识别派工类型，验收和调研不要求归属', () => {
+    assert.match(checkDispatchBrief(design, { name: 'D-owner.md' }).join(), /「归谁：」/)
+    assert.match(checkDispatchBrief(`# 实现线\n${GOOD}`).join(), /「归谁：」/)
+    assert.deepEqual(checkDispatchBrief(`# 验收线\n${GOOD}${GOAL}\n${REPORT_FORMAT}`, { acceptance: true }), [])
+    assert.deepEqual(checkDispatchBrief(`# 调研线\n${GOOD}`, { name: 'R-owner.md' }), [])
+  })
+
+  test('设计线漏答时钩子指出两种补法，补齐后放行', () => {
+    const file = writeBrief(design, 'D-owner.md')
+    const result = runHook(`读任务书 ${file}`)
+    assert.equal(result.status, 2)
+    assert.match(result.stderr, /归谁：现成库（.+）.*归谁：唯一主人（.+）/)
+    fs.writeFileSync(file, `${design}\n${OWNER}`)
+    assert.equal(runHook(`读任务书 ${file}`).status, 0)
+  })
+
+  test('空行不能借下一行作答，示例、空壳、占位符和多个主人都不算', () => {
+    for (const line of [
+      '归谁：', '归谁：   \nzod', '例如：归谁：现成库（zod）', '```md\n归谁：现成库（zod）\n```',
+      '归谁：现成库 / 唯一主人（文件）', '归谁：现成库（）', '归谁：现成库（待定）', '归谁：现成库（TODO）',
+      '归谁：唯一主人（<文件>）', '归谁：唯一主人（src/）', '归谁：唯一主人（../other.ts）', '归谁：唯一主人（/src/a.ts）',
+      '归谁：唯一主人（zod）', '归谁：现成库（src/a.ts）',
+      '归谁：唯一主人（src/a.ts、src/b.ts）', '归谁：唯一主人（src/a.ts）\n归谁：唯一主人（src/b.ts）',
+    ]) {
+      const problems = checkDesign(line)
+      assert.equal(problems.length, 1, line)
+      assert.match(problems[0], /「归谁：」/, line)
+    }
+  })
+
+  // arch-gates/REPORT.md §3 的十个「第二份」案例。按合并内容重建任务，只换归属答案。
+  for (const [pr, goal, file, answer] of [
+    [2026, '点「适应」后节点落在浮层外的可见空地', 'src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts', ''],
+    [2020, '参数栏校准走查按实际让位顺序和整条宽度验算', 'src/workbench/generationCanvas/nodes/composerBarYield.ts', '新写一份'],
+    [1971, '草稿落画布时道具锚也能连到视频', 'electron/shared/visualAnchorKind.ts', '待定'],
+    [2037, '切换窗口时驱动等到新窗口再继续', 'tests/ux/_liveWindow.mjs', '不适用'],
+    [1584, '外部助手交卡后能用最新模型表进入生成确认', 'electron/capabilityCore/liveGenerationRuntime.ts', '无'],
+    [1795, '模型目录写入后所有窗口都收到更新', 'electron/catalog/catalogStore.ts', '自行实现'],
+    [2066, '免费和付费走查都核对出高清按钮的价签', 'tests/ux/_sampleModeRow.mjs', ''],
+    [1687, 'Seedance 2.5 文生视频能按价格键分类给出约价', 'electron/ai/onboarding/vendorPriceRequest.ts', '现成库'],
+    [1668, '单选节点平移入画时生成框也完整可见', 'src/workbench/generationCanvas/reactFlow/selectionComposerViewport.ts', '唯一主人（文件）'],
+    [2004, 'ComfyUI 追加参考时按已占槽位判断容量', 'electron/shared/canvas/edgeAdmission.ts', '唯一主人（待定）'],
+  ]) {
+    test(`第二份 #${pr} ${goal}`, () => {
+      const brief = `# 实现线 · ${goal}
+范围：只改 ${file}。不碰：其他模块。停点：定向验证通过就停。
+目标：${goal}。什么都不做、全部拦下时目标测试都红。
+删掉：不选，保留现有入口。
+${CALLER_NONE}${STAR9}${PRODUCT_LINES}`
+      const problems = checkDispatchBrief(answer ? `${brief}\n归谁：${answer}` : brief, IMPLEMENTATION)
+      assert.equal(problems.length, 1)
+      assert.match(problems[0], /「归谁：」/)
+      assert.deepEqual(checkDispatchBrief(`${brief}\n归谁：唯一主人（${file}）`, IMPLEMENTATION), [])
+    })
+  }
+})
 
 describe('目标合同：做完只按目标判，判据要能失败', () => {
   const ACCEPTANCE = { acceptance: true }
@@ -291,7 +360,7 @@ describe('目标合同：做完只按目标判，判据要能失败', () => {
     assert.match(contract(fakeSplit, { name: 'I-a.md', implementation: true }), /禁止写「声明：纯配置\/文档\/测试」/)
     assert.match(contract(fakeSplit, { name: 'I-a.md', implementation: true }), /自验里「设计卡 ★9/)
     assert.match(contract(fakeSplit, { name: 'I-a.md', implementation: true }), /量到它的走查/)
-    const validTestOnly = '# I-test\n范围：只改 `src/a.test.tsx`\n不在范围：`src/a.tsx`\n不碰清单：产品源码\n停点：通过即停\n删掉：不选，纯补单测\n调用方：不改已有函数的行为\n声明：纯测试' + GOAL + '\n临时文件不写草稿目录；在独立工作树里做；npx eslint 改过的文件。'
+    const validTestOnly = '# I-test\n范围：只改 `src/a.test.tsx`\n不在范围：`src/a.tsx`\n不碰清单：产品源码\n停点：通过即停\n删掉：不选，纯补单测\n归谁：唯一主人（src/a.test.tsx）\n调用方：不改已有函数的行为\n声明：纯测试' + GOAL + '\n临时文件不写草稿目录；在独立工作树里做；npx eslint 改过的文件。'
     assert.deepEqual(checkDispatchBrief(validTestOnly, { name: 'I-test.md', implementation: true }), [])
   })
 })
@@ -476,7 +545,7 @@ describe('交接处：任务书点到的路径命中交接处且这一处两周�
 describe('派工通用规则（原协调本机检查）', () => {
   const FIRST = '# I-x（Mac，Claude 实现线）：某事\n'
   const DEC = '\n删掉：不选，保留必要能力。\n调用方：不改已有函数的行为\n范围：只改 `scripts/a.mjs`。\n不碰清单：别的文件。\n停点：快检过了就停。'
-  const IMPL_OK = `${FIRST}${GOAL}${STAR9}${DEC}\n临时文件放 <证据目录>/x/，不写草稿目录（scratchpad）。\n在你自己的独立工作树里做。\n交回前 npx eslint 改过的文件；正文先跑 check-pr-judgement，快检跑 pre-push-contracts，草稿 .tmp-pr-body.md。`
+  const IMPL_OK = `${FIRST}${GOAL}${STAR9}\n${OWNER}${DEC}\n临时文件放 <证据目录>/x/，不写草稿目录（scratchpad）。\n在你自己的独立工作树里做。\n交回前 npx eslint 改过的文件；正文先跑 check-pr-judgement，快检跑 pre-push-contracts，草稿 .tmp-pr-body.md。`
   const run = (text, name = 'I-x.md', extra = {}) => checkDispatchBrief(text, { name, implementation: /^I-/.test(name), acceptance: /^V-/.test(name), ...extra }).join('\n')
   const addLine = (line) => IMPL_OK.replace('停点：', `${line}\n停点：`)
 

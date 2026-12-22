@@ -1,0 +1,80 @@
+{
+  "machine": "darwin arm64 Apple M5 x10 / 24GB",
+  "commit": "4faaddaaf",
+  "head": "4faaddaaf695643aa7aca719f034d2a4b8689c64",
+  "dirty": true,
+  "sourceTree": "a76653e895527f1eab99fe501d97c1e97505e3e9",
+  "date": "2026-12-20",
+  "runs": 5,
+  "results": [
+    {
+      "id": "generation-scope-plan-40",
+      "machine": "darwin arm64 Apple M5 x10 / 24GB",
+      "metrics": {
+        "scopePlanMs": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0.1
+        },
+        "scopeNarrowMs": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        },
+        "scopeToolbarMs": {
+          "runs": 5,
+          "median": 0,
+          "p95": 0
+        },
+        "scopePriceMs": {
+          "runs": 5,
+          "median": 2.5,
+          "p95": 2.7
+        }
+      },
+      "samples": {
+        "scopePlanMs": [
+          0.04281895499999791,
+          0.03345520999999735,
+          0.038099789999996574,
+          0.031412085000001755,
+          0.053359584999998336
+        ],
+        "scopeNarrowMs": [
+          0.0342706249999992,
+          0.022790829999999006,
+          0.030420414999998684,
+          0.027091044999997392,
+          0.03657791999999972
+        ],
+        "scopeToolbarMs": [
+          0.00046604000000115774,
+          0.00016771000000062486,
+          0.00023562500000025465,
+          0.00013395999999829655,
+          0.00014521000000058848
+        ],
+        "scopePriceMs": [
+          2.718225835000003,
+          2.639283959999998,
+          2.5320841699999983,
+          2.5007770849999997,
+          2.4534506250000003
+        ]
+      },
+      "budget": 5,
+      "baseline": {
+        "median": 0,
+        "p95": 0,
+        "runs": 5,
+        "machine": "darwin arm64 Apple M5 x10 / 24GB",
+        "date": "2026-11-17",
+        "commit": "5f8628c00"
+      },
+      "verdict": {
+        "status": "ok",
+        "note": ""
+      }
+    }
+  ]
+}

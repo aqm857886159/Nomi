@@ -84,10 +84,12 @@ function commitChange(edit) {
  * 这些测试要的是「夹具仓库里这一次提交」的判据。CI 的 Contracts job 把 PR 的 base SHA 放进
  * PRIOR_ART_BASE_REF / ROOT_CAUSE_BASE_REF 等环境变量，子进程继承后会拿整个 PR 的 diff 当夹具的 diff
  * （比如 PR 改过 self-written.json，夹具里的 check:prior-art 就判「改了登记表、要先查别人」而变红）。
- * 所以把所有 *_BASE_REF / NOMI_CHANGED_BASE 从子进程环境里拿掉，让每道门岗回到「夹具自己的 origin/main」。断言一字未动。
+ * 清掉外层的 *_BASE_REF / NOMI_CHANGED_BASE，让每道门岗只用夹具自己的 origin/main。
  */
 function isolatedFromCiBaseRefs(env) {
-  return Object.fromEntries(Object.entries(env).filter(([key]) => !/_BASE_REF$/.test(key) && key !== 'NOMI_CHANGED_BASE'))
+  const isolated = Object.fromEntries(Object.entries(env).filter(([key]) => !/_BASE_REF$/.test(key) && key !== 'NOMI_CHANGED_BASE'))
+  // 浅检出的副本仍带浅边界。词表棘轮要求显式基准，只信 gitSetup 建的那次 origin/main 提交。
+  return { ...isolated, VOCAB_BASE_REF: baseSha }
 }
 
 // 真钩子调用时 git 会把 <remote名> <url> 作为参数传进来；脚本只有收到这两个参数才读 stdin 的 ref 行
@@ -239,6 +241,17 @@ const sharedRedRun = () => (redRun ??= sharedRun(RED_PROBES))
 const sharedGreenRun = () => (greenRun ??= sharedRun(GREEN_PROBES))
 
 before(gitSetup)
+
+test('浅检出也用夹具自己的词表基准，不继承 CI 的 PR 基准', async () => {
+  const { resolveReferenceBaselines } = await import('./check-vocabularies.mjs')
+  const environment = isolatedFromCiBaseRefs({ ...process.env, VOCAB_BASE_REF: 'unavailable-pr-base' })
+  assert.equal(environment.VOCAB_BASE_REF, git('rev-parse', 'origin/main'))
+  const { references, errors } = resolveReferenceBaselines({
+    repoRoot: work, baselinePath: path.join(work, 'scripts/vocabularies-baseline.json'), environment,
+  })
+  assert.deepEqual(errors, [])
+  assert.equal(references[0].commit, baseSha)
+})
 
 test('夹具与日历解耦：真登记表日期改到过去，夹具里的 check:supply-chain-pins 照样绿；真门岗对同一份过期登记仍红', async () => {
   const { evaluate, collectSources, REGISTRY_FILE } = await import('./check-supply-chain-pins.mjs')

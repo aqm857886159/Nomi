@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -8,7 +9,14 @@ beforeEach(() => {
   vi.stubEnv("NOMI_CAPABILITY_DIR", root)
 })
 
-import { acknowledgeIntegrationHandoff, enqueueIntegrationHandoff, listIntegrationHandoffs, retireIntegrationHandoffs } from './handoffQueue'
+vi.mock('electron', async () => {
+  const { EventEmitter } = await import('node:events')
+  return { ipcMain: Object.assign(new EventEmitter(), { handle: vi.fn() }) }
+})
+vi.mock('../ipcSenderGuard', () => ({ assertTrustedSender: vi.fn(), assertTrustedFireAndForget: () => true }))
+
+import { ipcMain } from 'electron'
+import { registerIntegrationHandoffIpc, acknowledgeIntegrationHandoff, enqueueIntegrationHandoff, listIntegrationHandoffs, retireIntegrationHandoffs } from './handoffQueue'
 
 describe('integration handoff queue', () => {
   it('persists safe metadata and is idempotent by requestId', () => {
@@ -58,5 +66,29 @@ describe('integration handoff queue', () => {
     // Retiring an already-empty pair is a no-op, not an error: both credential routes may resolve.
     expect(retireIntegrationHandoffs('retire-session', 'credential')).toBe(0)
     expect(() => retireIntegrationHandoffs('not a valid id!', 'credential')).toThrow(/sessionId/)
+  })
+
+  it('broadcasts durable enqueue, ack and retirement changes once, skipping no-ops', () => {
+    registerIntegrationHandoffIpc()
+    const sender = Object.assign(new EventEmitter(), { send: vi.fn() })
+    ipcMain.emit('nomi:integration-handoff:subscribe', { sender })
+    const input = { sessionId: 'notify-session', revision: 1, ownerClientId: 'nomi', target: 'verification' } as const
+    const first = enqueueIntegrationHandoff(input)
+    enqueueIntegrationHandoff(first)
+    expect(acknowledgeIntegrationHandoff(first.requestId)).toBe(true)
+    expect(acknowledgeIntegrationHandoff(first.requestId)).toBe(false)
+    const second = enqueueIntegrationHandoff(input)
+    const third = enqueueIntegrationHandoff(input)
+    expect(retireIntegrationHandoffs(input.sessionId, input.target)).toBe(2)
+    expect(retireIntegrationHandoffs(input.sessionId, input.target)).toBe(0)
+    sender.emit('destroyed')
+    const channel = 'nomi:integration-handoff:changed'
+    expect(sender.send.mock.calls).toEqual([
+      [channel, first],
+      [channel, { action: 'acked', requestId: first.requestId }],
+      [channel, second],
+      [channel, third],
+      [channel, { action: 'retired', sessionId: input.sessionId, target: input.target }],
+    ])
   })
 })

@@ -16,7 +16,7 @@
 # 输出契约（行式，避免在 bash 3.2 上依赖 mapfile）：
 #   第 1 行：ok | unparsable
 #   第 2 行：hook 报的 cwd
-#   第 3 行起：每个 git 调用一行，制表符分隔五列——
+#   第 3 行起：每个 git 调用一行（另有 pkill / killall 调用各一行，子命令列即命令名），制表符分隔五列——
 #       <子命令>\t<该调用发生的目录，`?` = 无法可靠还原>\t<该子命令的选项，逗号分隔>
 #       \t<git 全局 `-c k=v` / `--config-env=` 配置，逗号分隔>\t<命令前置的环境赋值，逗号分隔>
 #
@@ -166,6 +166,14 @@ def analyse(command, cwd):
                 cur = os.path.expanduser("~")
                 i += 1
             at_cmd = False
+            continue
+        if base in ("pkill", "killall"):
+            # 按名字 / 命令行匹配杀进程会连别的线的门岗和走查一起杀（2026-12-20 `pkill -f` 事故）。
+            # 行格式同 git 行，子命令列写 pkill / killall；只有 commit-bypass-check.sh 读它，别的闸门按子命令过滤、看不见。
+            calls.append((base, cur, "", "", ",".join(pending_env)))
+            at_cmd = False
+            pending_env = []
+            i += 1
             continue
         if base == "git":
             j = i + 1

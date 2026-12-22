@@ -1,6 +1,7 @@
 // 提示词库：库首页、效果分类页（一类一页，每条带锚点）、表情预设、开源合集。
 // 一条只有一句话的效果不单独成页（方案 §4：薄页），合集也不拆成一条一页（原文早已公开，是重复内容）。
 import { contentByLocale } from '../content.mjs'
+import { note } from '../note.mjs'
 import { buildMetadata } from '../metadata.mjs'
 import { escapeAttr, escapeText, externalAttrs, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
 import { authorCredit, copyFor, localized, renderAttribution, renderCopyButton, renderDownloadBand, renderLibraryHero, renderNodeCard, renderPromptText } from './common.mjs'
@@ -90,7 +91,7 @@ export function renderPromptIndex(locale, runtimeFacts, data) {
     }),
     `<section class="block lib-section" id="effects"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.effects)}</h2><span class="count">${effectCount}</span></div><div class="card-grid">${effectCards}</div></div></section>`,
     `<section class="block lib-section" id="expressions"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.expressions)}</h2><span class="count">${data.expressions.length}</span></div><div class="card-grid">${expressionCard}</div></div></section>`,
-    `<section class="block lib-section" id="collections"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.collections)}</h2><span class="count">${data.collections.length}</span></div><p class="section-note">${escapeText(copy.prompts.collectionNote)}</p><div class="card-grid">${collectionCards}</div></div></section>`,
+    `<section class="block lib-section" id="collections"><div class="wrap"><div class="section-head"><h2>${escapeText(copy.prompts.sections.collections)}</h2><span class="count">${data.collections.length}</span></div><div class="card-grid">${collectionCards}</div></div></section>`,
     renderDownloadBand(locale),
   ].join('\n')
   const metadata = metadataFor(locale, runtimeFacts, {
@@ -152,7 +153,7 @@ export function renderEffectGroup(locale, runtimeFacts, data, group) {
   })}
 <section class="block effect-list">
   <div class="wrap">
-    ${hasSlots ? `<p class="section-note">${escapeText(copy.effectGroup.slotHint)}</p>` : ''}
+    ${hasSlots ? note(escapeText(copy.effectGroup.slotHint)) : ''}
     <div class="effect-grid">${group.items.map((item) => effectEntry(item, locale, showSummary)).join('\n')}</div>
   </div>
 </section>

@@ -1,5 +1,6 @@
 import type { ModelParameterControl } from "../videoCapabilities/types";
 import type { ModelArchetype } from "./types";
+import { enumOptions } from "./enumLabels";
 
 // ---------------------------------------------------------------------------
 // GPT Image 2.5 图像档案（OpenAI 的 2.5 代，两个并列产品：Flare 与 Sunburst）。
@@ -58,7 +59,7 @@ const BACKGROUNDS = ["auto", "transparent", "opaque"];
 const PARAMS: ModelParameterControl[] = [
   { key: "aspect_ratio", label: "比例", type: "select", options: opt(KIE_ASPECT_RATIOS), defaultValue: "auto" },
   { key: "resolution", label: "清晰度", type: "select", options: opt(["1K", "2K", "4K"]), defaultValue: "1K" },
-  { key: "background", label: "背景", type: "select", options: opt(BACKGROUNDS), defaultValue: "auto" },
+  { key: "background", label: "背景", type: "select", options: enumOptions(BACKGROUNDS), defaultValue: "auto" },
 ];
 
 /** apimart 专属（B 分层）：比例字段叫 `size` 且多 7 档；另有 kie 没有的 `quality`。
@@ -68,8 +69,8 @@ const PARAMS: ModelParameterControl[] = [
 const APIMART_PARAMS: ModelParameterControl[] = [
   { key: "size", label: "比例", type: "select", options: opt(APIMART_SIZES), defaultValue: "auto" },
   { key: "resolution", label: "清晰度", type: "select", options: opt(["1K", "2K", "4K"]), defaultValue: "1K" },
-  { key: "background", label: "背景", type: "select", options: opt(BACKGROUNDS), defaultValue: "auto" },
-  { key: "quality", label: "质量", type: "select", options: opt(["low", "medium", "high", "xhigh", "max"]), defaultValue: "medium" },
+  { key: "background", label: "背景", type: "select", options: enumOptions(BACKGROUNDS), defaultValue: "auto" },
+  { key: "quality", label: "质量", type: "select", options: enumOptions(["low", "medium", "high", "xhigh", "max"]), defaultValue: "medium" },
 ];
 
 const KIE_SOURCE_COVERS = (tier: "flare" | "sunburst") =>

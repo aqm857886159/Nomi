@@ -9,7 +9,7 @@ import type { DirectorCamera, Vec3 } from './directorTypes'
 import { syncFocalLength } from './cameraLens'
 import { applyMat3, applyTransform, eulerXYZToMatrix, lookAtAngles, RAD_TO_DEG, type Transform } from './vec3'
 
-export type CameraPresetId =
+type CameraPresetId =
   | 'current'
   | 'front_medium'
   | 'front_closeup'

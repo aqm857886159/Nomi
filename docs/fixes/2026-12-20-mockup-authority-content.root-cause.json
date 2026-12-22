@@ -1,0 +1,72 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-mockup-authority-content",
+  "problem_type": "用检出历史推断正本版本",
+  "symptom": "PR #2132 的钩子合同在深度 1 的检出中把四份未变的形态契约全部判为过期。",
+  "direct_cause": "git log 在浅边界返回无关 HEAD 的日期，未提交或同日的正本改动又会漏报。",
+  "class_root": "契约没有记录所核对的正本内容，门岗用提交时间代替了版本身份。",
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "同一份正本内容在完整检出和深度 1 检出中得到不同的最后修改日期。"
+  },
+  "affected_population": ["本地、钩子副本和 CI 中核对设计正本的开发者"],
+  "scope_paths": [
+    ".github/workflows/quality-gate.yml",
+    "scripts/check-mockup-contracts.mjs",
+    "docs/design/mockups/contracts",
+    "scripts/pre-push-contracts.node-test.mjs"
+  ],
+  "entry_points": ["check:mockup-contracts", "check:claude-hooks-real-entry 的临时仓库"],
+  "external_sources": [],
+  "internal_only_reason": "正本选择、换行约定及测试副本的比较基准由仓库定义。",
+  "invariants": ["同一份正本在不同检出深度结论相同，摘要缺失或规范化后差一个字节必须报错。"],
+  "invariant_owner_layer": {
+    "layer": "scripts/check-mockup-contracts.mjs",
+    "tests": ["scripts/check-mockup-contracts.node-test.mjs"]
+  },
+  "detected_by": "ci",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    { "kind": "read", "path": "scripts/check-mockup-contracts.mjs", "symbol": "mechanizes" }
+  ],
+  "door_reduction": { "before": 1, "after": 1 },
+  "generality_proof": "显式设计合同和默认 HTML 正本都从磁盘读取。只统一换行，用同一算法核对，提交日期和祖先可见范围无法影响结果。",
+  "shared_boundaries": [
+    { "path": "scripts/check-mockup-contracts.mjs", "symbol": "authoritySha256", "responsibility": "计算正本规范化 UTF-8 内容的 SHA-256。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "docs/design/mockups/contracts/2026-09-01-storyboard-table-image-first.intent.mjs", "entry_point": "mechanizes.doc", "disposition": "enforced", "evidence": "分镜表 v6 核对 Markdown 正本，不能核对已被取代的 v5 样张。" },
+    { "path": "docs/design/mockups/contracts/2026-09-06-agent-artifact-node.intent.mjs", "entry_point": "mockup", "disposition": "enforced", "evidence": "产物节点直接核对 HTML。面板两份契约同样核对各自声明的 index.html。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何更新无关文件的浅检出都能触发，完整仓库也会漏过同日修订。",
+    "same_class_scan": ["搜索 mechanizes 和 --format=%cs，四份契约共用一个门岗。", "复核 docs/lessons/ci-gates-compare-two-points-in-time.md。六道历史门岗以钩子副本的 origin/main 为基准，词表还要求显式提供副本基准 SHA。"]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "scripts/check-mockup-contracts.mjs",
+    "invariant": "正本版本只由文件内容确定。",
+    "failure_mode": "缺失或不匹配时列出契约和正本、预期与实际摘要、复核命令并非零退出。",
+    "exception_policy": "none",
+    "strategy": "删除 Git 日期推断和无历史时跳过的路径。复查深度 1 的正例及改一字节、漏摘要反例，任一结论偏离即重开。",
+    "artifacts": ["scripts/check-mockup-contracts.mjs"]
+  },
+  "regression_tests": ["scripts/check-mockup-contracts.node-test.mjs", "scripts/pre-push-contracts.node-test.mjs"],
+  "class_regression_tests": ["scripts/check-mockup-contracts.node-test.mjs"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["scripts/check-mockup-contracts.mjs"],
+    "rationale": "删除 lastChangedOn 和 migratedAt 时间比较。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Node 内置摘要算法足够，未变更依赖。",
+    "exit_criteria": []
+  },
+  "migration": "四份契约同时登记三份正本的摘要，保留原迁移日期供人查阅。",
+  "residual_risks": ["摘要不能证明条款翻译正确，更新前仍需逐条复核正本。"]
+}

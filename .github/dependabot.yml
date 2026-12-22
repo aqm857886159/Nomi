@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # 每周最多三个 PR：Electron 一组、大版本一组、小版本与补丁一组。每个 PR 都会跑完整 CI。
+    open-pull-requests-limit: 3
+    # 不随 main 自动变基：每次变基都会重跑一整轮 CI，挤占合并收据的排队名额。
+    # 要合时由接手的线在 PR 里评论「@dependabot rebase」。
+    rebase-strategy: "disabled"
+    ignore:
+      # tailwind-merge 3 面向 Tailwind 4，会改变 class 合并语义；仓库仍是 Tailwind 3，跟 Tailwind 4 迁移一起升
+      - dependency-name: "tailwind-merge"
+        update-types: ["version-update:semver-major"]
+    groups:
+      electron:
+        patterns: ["electron"]
+      major:
+        patterns: ["*"]
+        exclude-patterns: ["electron"]
+        update-types: ["major"]
+      minor-and-patch:
+        patterns: ["*"]
+        exclude-patterns: ["electron"]
+        update-types: ["minor", "patch"]

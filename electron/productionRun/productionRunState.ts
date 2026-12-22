@@ -7,7 +7,7 @@ import type {
 
 const JOB_TRANSITIONS: Record<ProductionJobStatus, readonly ProductionJobStatus[]> = {
   planned: ["authorization_required", "detached"],
-  authorization_required: ["authorized", "detached"],
+  authorization_required: ["authorized", "needs_attention", "detached"],
   authorized: ["submit_intent_persisted", "needs_attention", "detached"],
   submit_intent_persisted: ["submitting", "submission_unknown", "needs_attention"],
   // `needs_attention`：出站层能**证明**这次请求一个字节都没写出去时，这是一个确定的失败态。

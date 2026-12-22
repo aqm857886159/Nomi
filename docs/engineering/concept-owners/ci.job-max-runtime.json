@@ -20,6 +20,10 @@
       "symbol": "timeout-minutes"
     },
     {
+      "path": ".github/workflows/desktop-rc.yml",
+      "symbol": "validate-journeys"
+    },
+    {
       "path": ".github/workflows/desktop-release.yml",
       "symbol": "timeout-minutes"
     },

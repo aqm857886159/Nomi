@@ -124,10 +124,14 @@ export const OFFICIAL_VALUES: Record<string, Official> = {
   "happywan-prime": { aspect_ratio: ["adaptive", "21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "720p", "1080p"], duration: { min: 2, max: 45 } },
   // 可灵 4.0 Flash（videos/kling-v4-flash/generation）：时长 3–20；只有 720p 所以不声明清晰度；auto 比例仅参考 / 编辑方式有（经 omitAuto 不发）。
   "kling-v4-flash": { aspect_ratio: ["16:9", "9:16", "1:1", "21:9", "auto"], duration: { min: 3, max: 20 }, audio_setting: ["auto", "origin"] },
+  // 可灵 4.5 Preview（videos/kling-v4.5-preview/generation，2026-12-20）：比例只文生、6 档无 auto；「480p / 1080p」，720p 等返回 400；时长 3–45。
+  "kling-v4.5-preview": { aspect_ratio: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16"], resolution: ["480p", "1080p"], duration: { min: 3, max: 45 } },
   // MiniMax H3-Max（videos/minimax-h3/max）：480P / 768P / 1080P、5–15 秒；文生六档比例，参考方式多一个 adaptive。
   "minimax-h3-max": { resolution: ["480p", "768p", "1080p"], duration: { min: 5, max: 15 }, aspect_ratio: ["21:9", "16:9", "4:3", "1:1", "3:4", "9:16", "adaptive"] },
   // Seedance 2.5（videos/seedance-2-5/generation）：「480p/720p/1080p/4k」，输出容器 mp4 / mov。
   "seedance-2.5-apimart": { size: ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"], resolution: ["480p", "720p", "1080p", "4k"], duration: { min: 4, max: 30 }, output_format: ["mp4", "mov"] },
+  // Seedance 2.6（videos/seedance-2-6/generation，2026-12-20）：「720p (default), 1080p, 4k」，480p / 2k / 2160p 返回 400；时长 4–30；输出容器 mp4 / mov。
+  "seedance-2-6-apimart": { size: ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"], resolution: ["720p", "1080p", "4k"], duration: { min: 4, max: 30 }, output_format: ["mp4", "mov"] },
   // Seedance 2.5 样片（同一页 Draft mode）：「resolution must be 480p, also used when omitted; any other resolution, including 4k, returns HTTP 400」。
   "seedance-2.5-apimart-sample": { size: ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"], resolution: ["480p"], duration: { min: 4, max: 30 }, output_format: ["mp4", "mov"] },
   "grok-imagine-video-1.5-official": { aspect_ratio: VIDEO_RATIOS_AUTO, resolution: ["480p", "720p", "1080p"], duration: { min: 1, max: 15 } },

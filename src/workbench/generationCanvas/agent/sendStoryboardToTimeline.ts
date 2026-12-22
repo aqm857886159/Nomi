@@ -37,7 +37,6 @@ export type SendStoryboardToTimelineResult = {
   outcome: BatchAdoptionResult
 }
 
-export type { StoryboardTimelineUnitRole }
 
 function syncStoryboardAspect(designId: string | undefined) {
   if (!designId) return

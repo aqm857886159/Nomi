@@ -32,7 +32,7 @@ const resolveLocalFile = (url: string): string | null => parseLocalAssetUrl(url)
 /**
  * One bounded JPEG from the local asset protocol, never a network fetch.
  */
-export function enrichResultForMethod(method: string, _params: Record<string, unknown>, result: unknown): unknown {
+function enrichResultForMethod(method: string, _params: Record<string, unknown>, result: unknown): unknown {
   // nomi_get_artifact：artifact 投影带 image preview 时补同款缩略图块（视频/非图产物优雅省略）。
   // 无需 projectId/mint——投影本身已带 preview.url 供 widget 用，这里只补 image content block。
   const generation = method === 'nomi_operation_read' || method === 'nomi_start_generation'

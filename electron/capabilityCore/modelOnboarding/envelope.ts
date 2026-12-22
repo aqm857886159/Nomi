@@ -25,7 +25,7 @@ export type UnverifiedClaim =
 
 export type UnverifiedEntry = { claim: UnverifiedClaim; reason: string; evidenceWouldBe: string };
 
-export type OnboardingStateId = "S11.0" | "S11.1" | "S11.3" | "S11.4" | "S11.5" | "S11.6";
+type OnboardingStateId = "S11.0" | "S11.1" | "S11.3" | "S11.4" | "S11.5" | "S11.6";
 type OnboardingChange = { state: OnboardingStateId; summary: string };
 
 export type BlastRadius = {

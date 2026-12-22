@@ -1,5 +1,6 @@
 // 模型页作品墙（方案 A）：转存的静音循环短片，站内 <video> 直放，不嵌任何第三方播放器。
 // 条数怎么排见 clips.mjs 的 wallRowCounts；点开是页面内的原生 <dialog>（作者、出处、原帖链接、声音开关）。
+import { note } from '../note.mjs'
 import { escapeAttr, escapeText, externalAttrs } from '../shell.mjs'
 import { CLIP_MAX_UPSCALE, clipPosterSrc, clipPreviewSrc, clipSrc, formatClipRange, wallRowCounts, wallSpan } from './clips.mjs'
 
@@ -71,7 +72,7 @@ export function renderWorksZone(selection, locale) {
   const heading = selection.borrowed && selection.ownerName ? t.headingBorrowed(selection.ownerName) : t.heading
   const foot = selection.borrowed && selection.ownerName ? t.footBorrowed(selection.ownerName) : t.foot
   const head = `<h2 id="cases">${escapeText(heading)}</h2>`
-  const footHtml = `<p class="mp-works-foot">${escapeText(foot)}</p>`
+  const footHtml = note(escapeText(foot))
 
   if (clips.length === 1) {
     return {

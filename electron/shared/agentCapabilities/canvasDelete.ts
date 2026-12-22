@@ -25,7 +25,7 @@ const canvasDeleteReceiptBase = {
 };
 
 export const canvasDeleteResultSchema = z.discriminatedUnion("operation", [
-  z.object({ ...canvasDeleteReceiptBase, operation: z.literal("delete_canvas_nodes"), deletedNodeIds: z.array(canonicalIdSchema).min(1).max(24), undoToken: canonicalIdSchema.optional() }).strict(),
+  z.object({ ...canvasDeleteReceiptBase, operation: z.literal("delete_canvas_nodes"), deletedNodeIds: z.array(canonicalIdSchema).min(1).max(24), changeId: canonicalIdSchema.optional() }).strict(),
   z.object({ ...canvasDeleteReceiptBase, operation: z.literal("undo_canvas_delete"), restoredNodeIds: z.array(canonicalIdSchema).min(1).max(24) }).strict(),
 ]);
 

@@ -14,7 +14,7 @@
 //
 // 画布**写**（建节点/连边/改提示词/删节点）不在这条 CLI 上：裸 bearer 只证明「这台机器上的某个进程读到了
 // token」，证不出「哪个客户端、哪次会话、哪个项目」。写路只走语义面 `nomi_canvas_edit` /
-// `nomi_canvas_maintenance`（MCP，带 leaseHandle + 确认 + undoToken）。
+// `nomi_canvas_maintenance`（MCP，带 leaseHandle + 确认 + changeId）。
 import { invoke, readLiveInstance, readToken } from './lib/nomiClient.mjs'
 
 function parseArgs(argv) {
