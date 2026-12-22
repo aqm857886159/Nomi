@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { Client } from '@modelcontextprotocol/client'
 import { InMemoryTransport, type JSONRPCMessage } from '@modelcontextprotocol/server'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -22,6 +23,32 @@ import { emitMcpToolCatalogChanged } from './mcpToolCatalogChanges'
 
 // SDK 处理每一帧都是异步的：发出一帧后让事件循环转一圈再读回帧。
 const settle = async () => { for (let index = 0; index < 5; index += 1) await new Promise<void>((resolve) => setImmediate(resolve)) }
+
+it('projects a successful read and a refused append with their advertised output schemas', async () => {
+  const invoke = vi.fn(async () => ({ text: 'Draft' }))
+  const nomi = createNomiMcpServer(createTestMcpHost({ invoke, isAppOpen: () => true }))
+  const project = vi.spyOn(nomi.server, 'projectCallToolResult')
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
+  const client = new Client({ name: 'output-test', version: '1' })
+  try {
+    await Promise.all([nomi.connect(serverSide), client.connect(clientSide)])
+    const { tools } = await client.listTools()
+    async function call(name: string, args: Record<string, unknown>) {
+      const schema = tools.find(tool => tool.name === name)?.outputSchema
+      expect(schema).toHaveProperty('type', 'object')
+      const result = await client.callTool({ name, arguments: { leaseHandle: 'lease', ...args } })
+      expect(project).toHaveBeenLastCalledWith(expect.anything(), schema)
+      return result
+    }
+    expect(await call('nomi_document_read', { scope: 'full' })).toMatchObject({ structuredContent: { text: 'Draft' } })
+    expect(await call('nomi_document_edit', { where: 'end', content: 'More' })).toMatchObject({
+      isError: true, structuredContent: { nomiOutcome: { denied: true, nextAction: 'stop' } },
+    })
+    expect(invoke).toHaveBeenCalledOnce()
+  } finally {
+    await Promise.all([nomi.close(), client.close()])
+  }
+})
 
 describe('MCP list_changed notifications', () => {
   it('keeps the same session silent on validation and disk failures, then notifies on import and delete', async () => {

@@ -18,6 +18,7 @@ import { buildToolOutcome, buildToolErrorOutcome, buildProgressStartMessage, typ
 import { validateToolArguments, validateToolEnvelope } from './mcpInputValidationDetails'
 export { validateToolArguments } from './mcpInputValidationDetails'
 import { assembleToolResultContent } from './mcpResultPayload'
+import { validateToolOutput } from './mcpCanonicalToolResult'
 import { publicRunData } from './mcpOperationResult'
 import { createProgressReporter } from './mcpProgress'
 import { createPlanTrustStore } from './mcpPlanTrust'
@@ -311,8 +312,9 @@ export function createNomiMcpServer(host: Required<McpHost>) {
     })
     requestIdBySignal.set(ctx.mcpReq.signal, ctx.mcpReq.id)
     try {
-      const result = await dispatchMcpToolCall(dispatchDeps, tool, args, ctx.mcpReq.signal, progress)
-      return server.projectCallToolResult(publicToolReply(result), undefined)
+      const result = publicToolReply(await dispatchMcpToolCall(dispatchDeps, tool, args, ctx.mcpReq.signal, progress))
+      if (tool.outputSchema) await validateToolOutput(result, tool.outputSchema)
+      return server.projectCallToolResult(result, tool.outputSchema)
     } catch (error) {
       return toolErrorResult(tool.name, error, locale())
     } finally {
