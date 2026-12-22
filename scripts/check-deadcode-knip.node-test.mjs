@@ -48,11 +48,11 @@ git('-c', 'user.name=fixture', '-c', 'user.email=fixture@example.org', '-c', 'co
   'commit', '-qm', 'baseline')
 git('update-ref', 'refs/remotes/origin/main', 'HEAD')
 
-function run(report, { update = false, status = 0, baseline = limits } = {}) {
+function run(report, { update = false, status = 0, baseline = limits, baseRef = '' } = {}) {
   fs.writeFileSync(baselineFile, JSON.stringify(baseline))
   const result = spawnSync(process.execPath, [path.join(root, 'scripts', script), ...(update ? ['--update-baseline'] : [])], {
     cwd: root, encoding: 'utf8',
-    env: { ...env, REPORT: typeof report === 'string' ? report : JSON.stringify(report), KNIP_STATUS: String(status) },
+    env: { ...env, KNIP_BASE_REF: baseRef, REPORT: typeof report === 'string' ? report : JSON.stringify(report), KNIP_STATUS: String(status) },
   })
   assert.ifError(result.error)
   return { ...result, saved: JSON.parse(fs.readFileSync(baselineFile, 'utf8')) }
@@ -113,4 +113,17 @@ test('hand-raising the checked-in baseline cannot hide a regression', () => {
   const result = run(mixed, { baseline: { ...limits, exports: 3 } })
   assert.equal(result.status, 1)
   assert.match(result.stderr, /baseline.*exports.*3.*2/)
+})
+
+test('an explicit Knip base protects the baseline without origin/main', () => {
+  git('update-ref', '-d', 'refs/remotes/origin/main')
+  try {
+    const result = run(equal, { baseRef: 'HEAD' })
+    assert.equal(result.status, 0, result.stderr)
+    const raised = run(mixed, { baseRef: 'HEAD', baseline: { ...limits, exports: 3 } })
+    assert.equal(raised.status, 1)
+    assert.match(raised.stderr, /baseline.*exports.*3.*2/)
+  } finally {
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+  }
 })

@@ -61,7 +61,7 @@ function main() {
   const baseline = baselineSchema.parse(JSON.parse(fs.readFileSync(baselineFile, 'utf8')))
   // Also reject a manually raised ceiling. Only the first rollout has no baseline at the merge base.
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
-  const base = git('merge-base', 'HEAD', 'origin/main')
+  const base = process.env.KNIP_BASE_REF?.trim() || git('merge-base', 'HEAD', 'origin/main')
   if (git('ls-tree', '--name-only', base, '--', baselinePath)) {
     const previous = baselineSchema.parse(JSON.parse(git('show', `${base}:${baselinePath}`)))
     rejectGrowth('Knip baseline', baseline, previous)
