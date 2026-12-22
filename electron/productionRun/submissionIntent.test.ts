@@ -200,11 +200,11 @@ describe("shared durable submission intent", () => {
   it("only a durable bounded safe-failure budget can retry; a third call cannot allocate", async () => {
     const intent = open();
     const first = claim();
-    await expect(intent.submit(first, async () => { throw new SubmissionNotDispatchedError("never sent", "never_reached_network"); })).rejects.toThrow();
+    await expect(intent.submit(first, async () => { throw new SubmissionNotDispatchedError(new Error("never sent"), "never_reached_network"); })).rejects.toThrow();
     const retry = open().claim(request);
     expect(retry.owned).toBe(true);
     if (!retry.owned) return;
-    await expect(open().submit(retry, async () => { throw new SubmissionNotDispatchedError("never sent", "never_reached_network"); })).rejects.toThrow();
+    await expect(open().submit(retry, async () => { throw new SubmissionNotDispatchedError(new Error("never sent"), "never_reached_network"); })).rejects.toThrow();
     expect(open().claim(request).owned).toBe(false);
     expect((await anotherHost()).owned).toBe(false);
     expect(open().read()?.allowedActions).not.toContain("retry");
@@ -220,7 +220,7 @@ describe("shared durable submission intent", () => {
     expect(next.job.jobId).not.toBe(first.job.jobId);
     expect(open().claim(request, first.job.jobId).owned).toBe(false);
     decide.mockResolvedValue({ confirmed: true });
-    const dispatch = vi.fn(async () => { throw new SubmissionNotDispatchedError("offline", "never_reached_network"); });
+    const dispatch = vi.fn(async () => { throw new SubmissionNotDispatchedError(new Error("offline"), "never_reached_network"); });
     await expect(intent.submit(next, dispatch)).rejects.toThrow();
     expect(decide).toHaveBeenCalledTimes(1);
     expect(dispatch).toHaveBeenCalledTimes(1);

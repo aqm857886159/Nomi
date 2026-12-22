@@ -241,7 +241,7 @@ describe('付费卡投影 · 失败留在卡里', () => {
     expect(card.slot.title).toBe('agentPanelV4.spendCard.failedTitle.unclear(shot=镜 01)')
     expect(card.notices).toEqual([])
     expect(card.pointers[0]!.outcome).toBe('agentPanelV4.spendCard.failure.unclear')
-    expect(JSON.stringify(card)).not.toContain('notSentFallback')
+    expect(JSON.stringify(card)).not.toContain('submissionNotSent')
     expect(card.slot.confirmLabel).toBe('agentPanelV4.spendCard.goCheck(shot=镜 01)')
     expect(card.primary).toEqual({ kind: 'locate', nodeId: 'n1', label: '镜 01' })
     expect(card.pointers[0]!.hostFailure).toBe('agentPanelV4.spendCard.pointerUnclear')
@@ -249,7 +249,7 @@ describe('付费卡投影 · 失败留在卡里', () => {
 
   it('没登记的码按种类说：没发出去 = 这次没花钱、可以再试；参数被拒 = 去节点里改', () => {
     const notSent = project([shot(1, { offer: 'not_sent', failure: { kind: 'not_sent', code: 'some_new_code' } })], [facts(1)])
-    expect(notSent.pointers[0]!.outcome).toBe('agentPanelV4.spendCard.failure.notSentFallback')
+    expect(notSent.pointers[0]!.outcome).toBe('generationCommon.observability.error.submissionNotSent.reason')
     const rejected = project([shot(1, { offer: 'not_sent', failure: { kind: 'parameter_rejected', code: 'some_new_code' } })], [facts(1)])
     expect(rejected.pointers[0]!.outcome).toBe('agentPanelV4.spendCard.failure.rejectedFallback')
   })

@@ -3,7 +3,7 @@
  * 判定本身只在 crossFieldConstraints.validateModeConstraints；这里只管「怎么说」：按槽名说缺什么，并点名现有输入能用的方式。
  */
 import { desktopT } from "../desktopStrings";
-import type { DefiniteSendRefusal } from "../shared/generationDefiniteSendRefusal";
+import { PreSendError, type DefiniteSendRefusal } from "../shared/generationDefiniteSendRefusal";
 import { modeForInputs, type ModeInput } from "../shared/modelArchetypes/modeForInputs";
 import { SLOT_ACCEPTS } from "../shared/modelArchetypes/anchorPolicy";
 import type { ArchetypeMode, ArchetypeReferenceSlotKind, ModelArchetype } from "../shared/modelArchetypes/types";
@@ -91,8 +91,11 @@ export function modeInputRefusal(archetype: ModelArchetype, mode: ArchetypeMode,
       }));
     }
     case "parameter":
+      // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 这一类按参数拒收的原话显示
       return new Error(desktopT("modelConstraints.parameterCombination", { parameter: violation.key }));
     case "references":
-      return new Error(desktopT("modelConstraints.referenceTotal", { max: violation.max }));
+      return new PreSendError("reference-limit-exceeded", desktopT("modelConstraints.referenceTotal", { max: violation.max }), {
+        max: String(violation.max), count: String(Object.values(counts).reduce((sum, value) => sum + (value ?? 0), 0)),
+      });
   }
 }

@@ -16,7 +16,7 @@ vi.mock("./catalog/taskParams", async (importOriginal) => {
 });
 vi.mock("./catalog/taskParamsGuard", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./catalog/taskParamsGuard")>();
-  return { ...actual, imageEditGuardError: vi.fn(actual.imageEditGuardError) };
+  return { ...actual, imageEditGuardRefusal: vi.fn(actual.imageEditGuardRefusal) };
 });
 
 /**
@@ -49,7 +49,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { upsertModelCatalogMapping, upsertModelCatalogModel, upsertModelCatalogVendor, upsertModelCatalogVendorApiKey } from "./catalog/catalogStore";
 import { applyHeadlessParamDefaults } from "./catalog/taskParams";
-import { imageEditGuardError } from "./catalog/taskParamsGuard";
+import { imageEditGuardRefusal } from "./catalog/taskParamsGuard";
 import { desktopT } from "./desktopStrings";
 import { mintSpendGrant } from "./spendGrant";
 import { runTask } from "./runtime";
@@ -60,7 +60,7 @@ describe("runTask × 第三闸的模型身份", () => {
   beforeEach(() => {
     mockedUserDataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-reference-selection-"));
     tempRoots.push(mockedUserDataRoot);
-    vi.mocked(imageEditGuardError).mockClear();
+    vi.mocked(imageEditGuardRefusal).mockClear();
   });
   afterEach(() => {
     for (const dir of tempRoots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
@@ -95,7 +95,7 @@ describe("runTask × 第三闸的模型身份", () => {
     });
 
     expect(result.status).toBe("succeeded");
-    const calls = vi.mocked(imageEditGuardError).mock.calls;
+    const calls = vi.mocked(imageEditGuardRefusal).mock.calls;
     expect(calls).toHaveLength(1);
     // 第 7 个参数：交给第三闸的模型身份（selected）。
     expect(calls[0]?.[6]).toMatchObject({
@@ -127,7 +127,7 @@ describe("runTask × 第一闸（applyHeadlessParamDefaults）：自写能力合
     mockedUserDataRoot = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-first-gate-"));
     tempRoots.push(mockedUserDataRoot);
     sent.length = 0;
-    vi.mocked(imageEditGuardError).mockClear();
+    vi.mocked(imageEditGuardRefusal).mockClear();
     vi.mocked(applyHeadlessParamDefaults).mockClear();
     // 上游回 400：只为数清「发没发、发了几张」，任务不进入轮询。
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -176,6 +176,6 @@ describe("runTask × 第一闸（applyHeadlessParamDefaults）：自写能力合
     expect(sent[0]?.body.image_urls).toHaveLength(8);
     const first = vi.mocked(applyHeadlessParamDefaults).mock.calls[0]?.[1];
     expect(first).toMatchObject({ modelMeta: { customCapabilityContract } });
-    expect(vi.mocked(imageEditGuardError).mock.calls[0]?.[6]).toBe(first);
+    expect(vi.mocked(imageEditGuardRefusal).mock.calls[0]?.[6]).toBe(first);
   });
 });

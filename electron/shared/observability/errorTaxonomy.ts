@@ -88,6 +88,7 @@ type GenerationPresentation = {
   kind: GenerationReason
   primary: GenerationErrorAction
   secondary: GenerationErrorAction | null
+  actionContext?: string
   vendorSide: boolean
   /** The local capability core cannot accept a retrieval query yet. */
   capabilityCoreUnavailable?: true
@@ -194,7 +195,12 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'reference-limit-exceeded':
     case 'reference-unsendable':
     case 'custom-script-failed':
+    case 'model-disabled':
+    case 'request-header-invalid':
+    case 'connector-invalid':
       return local(outboundCode, facts.refusalParams)
+    case 'asset-invalid':
+      return local('asset-invalid')
     case 'model-config':
     case 'reference-not-in-use':
     case 'aspect-ratio-unsupported':
@@ -230,7 +236,8 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
       },
     }
   }
-  if (transport.code === 'submission_not_sent' && outboundCode !== 'asset-invalid' && outboundCode !== 'asset-upload-failed' && outboundCode !== 'asset-too-large') {
+  // 守卫给出的码在上面已经说完；素材两类下面还要按上下文超限再分一次，所以放它们过去。
+  if (transport.code === 'submission_not_sent' && !outboundCode?.startsWith('asset-')) {
     return local(transport.reason === 'connect_failed' ? 'network' : 'submission-not-sent')
   }
   if (facts.noTextBrain) return local('model-config')
@@ -249,7 +256,6 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
   if (facts.balance) {
     return reported('balance')
   }
-  if (outboundCode === 'asset-invalid') return local('asset-invalid')
   if (outboundCode !== 'asset-too-large' && facts.contextLengthExceeded) {
     return {
       ...reportFor('input', facts.fullDisplayRaw, providerMessage),

@@ -390,7 +390,9 @@ function projectFailureView(
         null,
       )
     : { primary: null, secondary: null }
-  const primary: FailureView['primary'] = (table.primary && AGENT_TABLE_ACTION[table.primary]) || (options.hasOnAction ? 'retry' : 'feedback')
+  const primary: FailureView['primary'] = (table.primary && AGENT_TABLE_ACTION[table.primary])
+    // 要改脚本 / 改参考才能过的，对话条上没有那个去处，也不给「重试」：原样再按不会成。
+    || (options.hasOnAction && report.primary !== 'open-script' && report.primary !== 'edit-references' ? 'retry' : 'feedback')
   const actionLabel = primary === 'retry'
     ? (options.action || t('agentPanelV4.retry'))
     : primary === 'feedback'

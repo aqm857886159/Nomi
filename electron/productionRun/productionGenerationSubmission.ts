@@ -384,7 +384,7 @@ export function createProductionGenerationSubmission(deps: ProductionGenerationS
               ? (error as { code: string }).code
               : undefined;
             throw Object.assign(
-              new SubmissionNotDispatchedError(error instanceof Error ? error.message : String(error), observed.notDispatched),
+              new SubmissionNotDispatchedError(error instanceof Error ? error : new Error(String(error)), observed.notDispatched),
               rawCode === "generation_reference_scope_changed" ? { code: rawCode } : {},
             );
           }

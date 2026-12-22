@@ -1,3 +1,4 @@
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { isSecretFieldName, redactDeep, redactKernel } from '../shared/redaction/redactKernel';
 /**
  * Shared request-building pipeline — the SINGLE source of truth for turning a
@@ -254,7 +255,7 @@ export function hostRootJoin(baseUrl: string, path: string): string {
 export function joinUrl(baseUrl: string, path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
   const base = String(baseUrl || "").trim().replace(/\/+$/, "");
-  if (!base) throw new Error("Base URL missing");
+  if (!base) throw new PreSendError("connector-invalid", "Base URL missing");
   const p = path.startsWith("/") ? path : `/${path}`;
   // Don't double-append when the base already ends with the path (users paste
   // full URLs like https://api.example.com/v1).

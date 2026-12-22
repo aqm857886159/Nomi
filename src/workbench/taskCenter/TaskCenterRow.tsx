@@ -327,7 +327,7 @@ export function TaskRow({
                 }}
                 className="shrink-0"
               >
-                {narrateErrorActionLabel(lead, 'primary')}
+                {narrateErrorActionLabel(lead, 'primary', row.action?.kind === 'retry_generation' && row.action.leadContext ? { context: row.action.leadContext } : undefined)}
               </WorkbenchButton>
             ) : row.action && onAction ? (
               <RowActionHint hint={row.action.kind === 'recover_generation' ? t('taskCenter.row.recoverHint') : undefined}>

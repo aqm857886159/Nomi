@@ -409,7 +409,7 @@ export function createSubmissionIntent(input: { root: string; scope: readonly st
           dispatch({ vendor, request }, admission, { idempotencyKey: bindIdempotencyKey(idempotencyKey) }));
         if (!observed.ok) {
           if (observed.notDispatched && !(observed.error instanceof SubmissionNotDispatchedError)) {
-            throw Object.assign(new SubmissionNotDispatchedError(String(observed.error), observed.notDispatched), { cause: observed.error });
+            throw new SubmissionNotDispatchedError(observed.error instanceof Error ? observed.error : new Error(String(observed.error)), observed.notDispatched);
           }
           throw observed.error;
         }

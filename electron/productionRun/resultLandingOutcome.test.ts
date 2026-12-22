@@ -99,8 +99,8 @@ describe("判据的另一半：没有落地门挂的正证据，什么形状都�
 
   it("X5 / X6：另外两档照旧", () => {
     for (const status of [400, 401, 402, 403, 404, 422, 429]) expect(submissionFailureOutcome(answered(status), false), String(status)).toBe("provider_rejected");
-    expect(submissionFailureOutcome(new SubmissionNotDispatchedError("refused locally", "never_reached_network"), false)).toBe("not_dispatched");
-    expect(submissionFailureOutcome(new SubmissionNotDispatchedError("connect refused", "connect_failed"), true)).toBe("not_dispatched");
+    expect(submissionFailureOutcome(new SubmissionNotDispatchedError(new Error("refused locally"), "never_reached_network"), false)).toBe("not_dispatched");
+    expect(submissionFailureOutcome(new SubmissionNotDispatchedError(new Error("connect refused"), "connect_failed"), true)).toBe("not_dispatched");
   });
 
   it("X11：之前有一次可能已被收下，最后一次哪怕是「答了、没落下」也是结果未知", async () => {

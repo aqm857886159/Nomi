@@ -178,7 +178,7 @@ describe('6 处发送口都带新格', () => {
     const submit = surface === 'canvas' ? canvasSubmit : run
     const send = () => surface === 'canvas' ? submitCanvasShotRun(shot('unsent')) : runWorkbenchTaskByVendor('v', request, null)
     for (const reason of ['never_reached_network', 'connect_failed'] as const) {
-      const message = await runTaskIpcGuard({}, async () => { throw new SubmissionNotDispatchedError('private diagnostic', reason) })
+      const message = await runTaskIpcGuard({}, async () => { throw new SubmissionNotDispatchedError(new Error('private diagnostic'), reason) })
         .catch((error: Error) => error.message)
       submit.mockRejectedValueOnce(new Error(message))
       await expect(send()).rejects.toThrow()

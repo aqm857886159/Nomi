@@ -1,3 +1,5 @@
+import { explainedRefusalOf, PreSendError } from "../shared/generationDefiniteSendRefusal";
+import { matchNomiErrorCode, nomiErrorParams, PRE_SEND_REASON_CODES } from "../shared/nomiErrorCodes";
 import crypto from "node:crypto";
 
 import { logWarn } from "../logging/logger";
@@ -61,6 +63,16 @@ export function boundShotOf(extras: Record<string, unknown> | undefined): Canvas
  */
 export function handOverFailureOf(error: unknown, job?: ProductionJob): GenerationHandOverFailure {
   if (job?.errorCode === "provider_rejected") return { kind: "parameter_rejected", code: "provider_rejected" };
+  // 发送前拒发说得出原因：组请求那一步抛的是守卫错误本身（只认 PreSendError——脚本报错那个属性不算没发出去的证据），
+  // 过了提交闸 / 落了账就在消息标记里。
+  const explained = explainedRefusalOf(error);
+  const typed = explained instanceof PreSendError ? explained : undefined;
+  const tagged = [error instanceof Error ? error.message : "", job?.errorMessage ?? ""].find((text) => PRE_SEND_REASON_CODES.has(matchNomiErrorCode(text) ?? ""));
+  const reasonCode = typed?.refusalCode ?? (tagged ? matchNomiErrorCode(tagged) : null);
+  if (reasonCode) {
+    const params = typed?.refusalParams ?? nomiErrorParams(tagged ?? "");
+    return { kind: "not_sent", code: reasonCode, ...(Object.keys(params).length ? { params: { ...params } } : {}) };
+  }
   if (error instanceof ContractCompilationError && error.rejection) {
     return {
       kind: "parameter_rejected",

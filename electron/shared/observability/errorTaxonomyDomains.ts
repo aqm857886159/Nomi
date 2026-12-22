@@ -5,7 +5,8 @@ import type { GenerationErrorAction, NomiProblemClass } from './errorTaxonomy'
 // 每类的主动作 + 次动作都写在表里（2026-09-29 起）。次动作默认是「另一个最可能有用的」：主动作不是重试 →
 // 次给重试（想试还能试，不堵死用户）；主动作就是重试 → 次给换模型（等不及就换一家）。下面三个常量就是这条
 // 默认；不走默认的类（fix-model-kind、model-retired）在表里直接写出来，不在函数里另开例外。
-export type GenerationErrorActions = Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null }>
+/** `actionContext`：同一个动作按原因换一个更准的按钮字（i18n 的 context 后缀；动作和去处不变）。 */
+export type GenerationErrorActions = Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null; actionContext?: string }>
 const RETRY_FIRST: GenerationErrorActions = { primary: 'retry', secondary: 'switch-model' }
 const SWITCH_FIRST: GenerationErrorActions = { primary: 'switch-model', secondary: 'retry' }
 const ACCESS_FIRST: GenerationErrorActions = { primary: 'open-model-access', secondary: 'retry' }
@@ -78,11 +79,14 @@ export const GENERATION = {
   'retrieval-incomplete': generation('unknown', 'retrievalIncomplete', { primary: 'view-task', secondary: null }, false),
   'local-processing': generation('ours', 'localProcessing', { primary: 'retry', secondary: null }, false),
   'local-refusal': generation('user', 'localRefusal', { primary: 'view-task', secondary: null }, false),
-  'api-key-missing': generation('account', 'apiKeyMissing', ACCESS_ONLY, false),
-  'model-not-published': generation('user', 'modelNotPublished', ACCESS_ONLY, false),
+  'api-key-missing': generation('account', 'apiKeyMissing', { ...ACCESS_ONLY, actionContext: 'apiKey' }, false),
+  'model-not-published': generation('user', 'modelNotPublished', { ...ACCESS_ONLY, actionContext: 'publish' }, false),
   'reference-limit-exceeded': generation('user', 'referenceLimitExceeded', { primary: 'edit-references', secondary: null }, false),
   'reference-unsendable': generation('user', 'referenceUnsendable', { primary: 'switch-model', secondary: 'edit-references' }, false),
   'custom-script-failed': generation('user', 'customScriptFailed', { primary: 'open-script', secondary: null }, false),
+  'model-disabled': generation('user', 'modelDisabled', ACCESS_ONLY, false),
+  'request-header-invalid': generation('account', 'requestHeaderInvalid', ACCESS_ONLY, false),
+  'connector-invalid': generation('user', 'connectorInvalid', ACCESS_ONLY, false),
   unknown: generation('unknown', 'unknown', RETRY_FIRST, false),
 } as const
 
@@ -292,6 +296,9 @@ const DOMAIN_PROBLEM_CLASSES = {
     'reference-limit-exceeded': GENERATION['reference-limit-exceeded'].class,
     'reference-unsendable': GENERATION['reference-unsendable'].class,
     'custom-script-failed': GENERATION['custom-script-failed'].class,
+    'model-disabled': GENERATION['model-disabled'].class,
+    'request-header-invalid': GENERATION['request-header-invalid'].class,
+    'connector-invalid': GENERATION['connector-invalid'].class,
     'retrieval-query': 'unknown',
     'retrieval-parse': 'vendor',
     'retrieval-download': 'network',

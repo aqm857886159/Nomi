@@ -2,6 +2,11 @@
 // 节点卡、分镜镜头行 / 参考卡、任务中心都从这里取，不各写一份 querySelector / CustomEvent。
 import { IconListCheck, IconCode, IconListDetails, IconPhoto, IconRefresh, IconReplace, IconSettings, IconWand } from '@tabler/icons-react'
 import i18n from '../../i18n'
+import { isKnownVendor } from '../../config/knownVendors'
+import { setPendingCustomCallIntent } from '../../ui/onboarding/customCallIntent'
+import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
+import { isComfyuiVendorKey } from '../generationCanvas/model/comfyuiVendor'
+import { parameterReferenceModelIdentity } from '../../../electron/shared/contracts/parameterReferenceContract'
 import type { GenerationErrorAction } from './narrate'
 
 export const FAILURE_ACTION_ICON: Readonly<Record<GenerationErrorAction, typeof IconRefresh>> = {
@@ -106,4 +111,25 @@ export function focusReferencesIn(scope: ParentNode | null | undefined): boolean
 
 export function focusNodeReferencesWhenReady(nodeId: string, options: NodeWaitOptions): Promise<boolean> {
   return onNodeControlReady(nodeId, options, focusReferencesIn)
+}
+
+export type CustomCallTarget = Readonly<{ vendorKey: string; modelKey: string; label: string }>
+
+/** 这个节点当前的模型有没有自定义调用脚本可开：只有「自定义 / 中转家」有；内置家各有专属通道。 */
+export function customCallTargetOf(meta: Record<string, unknown> | undefined): CustomCallTarget | null {
+  const { modelKey, vendorKey } = parameterReferenceModelIdentity(meta)
+  if (!modelKey || !vendorKey) return null
+  // #831：兄弟连接（`apimart--mini`）也是内置家，先解析回 root 再问「认不认得」——
+  // 不解析的话，APIMart 特价组报错时会多冒一个「自定义调用」入口（它根本没有自定义脚本）。
+  const rootVendorKey = builtinVendorKeyOfKey(vendorKey)
+  if (isKnownVendor(rootVendorKey)) return null
+  // 本地运行时两家没有「地址 + Key」形态，长不出兄弟连接（见门岗豁免名单）。
+  if (rootVendorKey === 'dreamina' || rootVendorKey === 'codex-local' || isComfyuiVendorKey(vendorKey)) return null
+  return { vendorKey, modelKey, label: modelKey }
+}
+
+/** 「打开脚本」：打开这个模型的自定义调用脚本。 */
+export function openCustomCallScript(target: CustomCallTarget): void {
+  setPendingCustomCallIntent({ vendorKey: target.vendorKey, modelKey: target.modelKey })
+  window.dispatchEvent(new CustomEvent('nomi-open-model-catalog'))
 }

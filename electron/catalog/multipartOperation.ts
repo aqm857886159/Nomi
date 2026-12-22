@@ -3,6 +3,7 @@
 // 不 import runtime（避循环依赖）。为什么单开：Nomi 主路 requestJson 只发 JSON body，而 OpenAI 官方
 // /v1/images/edits 图生图收的是 image[] 二进制文件字段——两种 wire，声明式各走各的（见 types.HttpOperation.multipart）。
 
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 import { renderTemplateValue } from "../ai/requestPipeline";
 import { readNomiLocalAsset } from "../assets/localAssetFile";
 import { appFetch } from "../appFetch";
@@ -57,7 +58,7 @@ export async function executeMultipartOperation(input: {
   const fileSource = spec.fileSource || spec.imageSource;
   const fileKind = spec.fileKind || "image";
   const resolveFile = input.resolveFile || input.resolveImage;
-  if (Boolean(fileField) !== Boolean(fileSource) || (fileField && !resolveFile) || (!fileField && !Object.keys(spec.fields || {}).length)) throw new Error("multipart 声明不完整");
+  if (Boolean(fileField) !== Boolean(fileSource) || (fileField && !resolveFile) || (!fileField && !Object.keys(spec.fields || {}).length)) throw new PreSendError("connector-invalid", "multipart 声明不完整");
 
   // 1. 文本字段（与 body 同一套 renderTemplateValue；丢 undefined/null/空串——严格端点收到空字段会 400）。
   const rendered = renderTemplateValue(spec.fields || {}, input.context);
@@ -76,6 +77,7 @@ export async function executeMultipartOperation(input: {
   );
   const picked = fileField ? (spec.multiple ? urls : urls.slice(0, 1)) : [];
   if (fileField && picked.length === 0) {
+    // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 按这句字面认「缺参考图」
     throw new Error(`${fileKind === "image" ? "图生图缺参考图" : "缺少待上传媒体"}：multipart 端点需要至少一个文件`);
   }
 
@@ -84,7 +86,7 @@ export async function executeMultipartOperation(input: {
   for (const url of picked) {
     const asset = await resolveFile!(url);
     if (!asset || !asset.bytes || asset.bytes.byteLength === 0) {
-      throw new Error(`${fileKind === "image" ? "图生图参考图" : "参考媒体"}取字节失败：${url.slice(0, 96)}`);
+      throw new PreSendError("asset-invalid", `${fileKind === "image" ? "图生图参考图" : "参考媒体"}取字节失败：${url.slice(0, 96)}`);
     }
     files.push(asset);
   }

@@ -1,3 +1,5 @@
+import { explainedRefusalOf } from "../shared/generationDefiniteSendRefusal";
+import { matchNomiErrorCode } from "../shared/nomiErrorCodes";
 import { createHash } from "node:crypto";
 // 自定义调用脚本执行器（主进程）。脚本在独立 QuickJS/WASM realm 中运行，只能使用
 // customCallContract 声明的变量与显式桥接能力；绝不自动安装或执行远程脚本（plan §10）。
@@ -399,7 +401,13 @@ export async function runCustomCallScript(input: {
       : rawCauseError instanceof Error
         ? Object.assign(new Error(redact(rawCauseError.message)), { name: rawCauseError.name })
         : rawCauseError;
-    throw new CustomCallScriptError(message, transcript, causeError);
+    // 脚本自己抛的（不是服务商的回包、不是已经带原因的守卫、不是用户取消）才叫「脚本报错」；带话不带标记，
+    // 只有证明了请求没离开本机才会显示（请求发出后再抛的照旧是「结果未知」）。
+    const scriptFault = !(rawCauseError instanceof VendorRequestError) && !matchNomiErrorCode(message)
+      && !explainedRefusalOf(rawCauseError) && !input.signal?.aborted
+      ? { refusalCode: "custom-script-failed" as const, refusalParams: { subject: message.split("\n")[0].slice(0, 300) } }
+      : undefined;
+    throw Object.assign(new CustomCallScriptError(message, transcript, scriptFault && causeError instanceof Error ? Object.assign(causeError, scriptFault) : causeError), scriptFault);
   } finally {
     clearTimeout(timer);
     input.signal?.removeEventListener("abort", relayAbort);

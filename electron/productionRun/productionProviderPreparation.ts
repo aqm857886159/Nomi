@@ -5,6 +5,7 @@
  * 而不是一直排队；然后原错误照抛。
  */
 import { definiteSendRefusalOf } from "../shared/generationDefiniteSendRefusal";
+import { recordPreSendRefusal } from "../tasks/generationSettlement";
 
 export type JobRefusalPatch = { errorCode: string; errorMessage: string };
 
@@ -20,6 +21,7 @@ export function prepareProviderOrLandRefusal<C, A extends Authorized, P extends 
   try {
     prepared = adapter.prepareAuthorization({ contract, providerIdempotencyKey: authorized.providerIdempotencyKey, referenceUrls: authorized.referenceUrls });
   } catch (error) {
+    recordPreSendRefusal((contract as { mode?: unknown } | null)?.mode, error);
     const refusal = definiteSendRefusalOf(error);
     if (refusal) landNeedsAttention({ errorCode: refusal.code, errorMessage: refusal.message.slice(0, 512) });
     throw error;

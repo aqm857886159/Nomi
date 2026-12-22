@@ -19,7 +19,7 @@ import { printableQuote, sendCostPrinted } from '../../generationCanvas/spend/se
 import type { SendCostUnit } from '../../generationCanvas/spend/sendCostUnitStore'
 import type { InterventionData } from './agentPanelV4Types'
 import { formatSeconds } from '../../generation/list/generationListMediaFacts'
-import { handOverFailureCopy } from './spendCardFailure'
+import { handOverFailureText } from './spendCardFailure'
 
 type Translate = (key: string, options?: Record<string, unknown>) => string
 
@@ -260,8 +260,8 @@ export function projectSpendCard(
   // 那一行第二行的原因（和确认条上那一句同一个产地）：没发出去 / 参数被拒 / 现在发不出去 / 待核对。
   const outcomeOf = (entry: Entry): string | undefined => {
     if (entry.role === 'unclear') return t('agentPanelV4.spendCard.failure.unclear')
-    if (entry.role === 'notSent') return t(handOverFailureCopy(entry.shot.failure ?? { kind: 'not_sent', code: 'not_sent' }))
-    if (entry.role === 'blocked' && entry.facts.blocked) return t(handOverFailureCopy(entry.facts.blocked))
+    if (entry.role === 'notSent') return handOverFailureText(entry.shot.failure ?? { kind: 'not_sent', code: 'not_sent' }, t)
+    if (entry.role === 'blocked' && entry.facts.blocked) return handOverFailureText(entry.facts.blocked, t)
     return undefined
   }
 
@@ -344,7 +344,7 @@ export function projectSpendCard(
   const uniform = allKnown && printed.every((item) => item!.text === printed[0]!.text && item!.unit === printed[0]!.unit)
   const notices: SpendCardNotice[] = []
   for (const entry of pick('blocked')) {
-    notices.push({ tone: 'danger', text: t('agentPanelV4.spendCard.blockedNotice', { shot: entry.facts.shotRef, reason: t(handOverFailureCopy(entry.facts.blocked!)) }) })
+    notices.push({ tone: 'danger', text: t('agentPanelV4.spendCard.blockedNotice', { shot: entry.facts.shotRef, reason: handOverFailureText(entry.facts.blocked!, t) }) })
   }
   const summary = spendCardCommonParams(sendable.map((entry) => entry.facts), t, pickedByNomi)
   return {

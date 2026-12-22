@@ -625,6 +625,7 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
     'outbound-blocked-credential-origin': true, 'credential-redirect': true, server: true, input: true, 'request-rejected': true,
     'output-truncated': true, 'output-unreadable': true, 'submission-unknown': true, 'submission-not-sent': true, 'output-retrieval-failed': true, 'retrieval-incomplete': true, 'local-processing': true, unknown: true,
     'api-key-missing': true, 'model-not-published': true, 'reference-limit-exceeded': true, 'reference-unsendable': true, 'custom-script-failed': true,
+    'model-disabled': true, 'request-header-invalid': true, 'connector-invalid': true,
   }
 
   it('已下线、读不出来以外的每一类，次动作都和改表前的规则一样（主动作是重试 / 一键改对 → 换个模型；其余 → 重试）', () => {
@@ -636,7 +637,7 @@ describe('动作表：每类主 / 次动作都写在表里，改一类不许带�
       // 已生成、取回失败 / 已提交、这次没取回：只指路「重新取回」，不给第二个动作（重试 = 再生成一份）。
       // 本机处理失败：没有模型参与，只留重试。
       // 发出之前就拦下的原因：不改任何东西再按还是同一个错，不给重试（主次动作见 presendReason.test.ts）。
-      if (kind === 'api-key-missing' || kind === 'model-not-published' || kind === 'reference-limit-exceeded' || kind === 'custom-script-failed') { expect({ kind, secondary }).toEqual({ kind, secondary: null }); continue }
+      if (kind === 'api-key-missing' || kind === 'model-not-published' || kind === 'reference-limit-exceeded' || kind === 'custom-script-failed' || kind === 'model-disabled' || kind === 'request-header-invalid' || kind === 'connector-invalid') { expect({ kind, secondary }).toEqual({ kind, secondary: null }); continue }
       if (kind === 'reference-unsendable') { expect({ kind, secondary }).toEqual({ kind, secondary: 'edit-references' }); continue }
       expect({ kind, secondary }).toEqual({ kind, secondary: kind === 'model-retired' || kind === 'output-unreadable' || kind === 'output-retrieval-failed' || kind === 'retrieval-incomplete' || kind === 'local-processing' || kind === 'local-refusal' ? null : kind === 'submission-unknown' ? 'reconcile' : before })
     }

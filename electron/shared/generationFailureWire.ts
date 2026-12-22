@@ -12,7 +12,6 @@ export type VendorErrorStructuredLite = {
   code?: string
   reason?: string
   /** 发送前拒绝：守卫自己带着的那一个给人看的值（服务商名 / 上限 / 素材名 / 脚本原话首行）。 */
-  params?: Record<string, string>
   vendorKey?: string
   httpStatus?: number
   logicalCode?: number | string

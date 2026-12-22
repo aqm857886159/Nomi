@@ -8,6 +8,7 @@ import { catalogModelAvailability, createCatalogAvailability } from "./catalogMo
 import { orderByVendorPreference } from "../shared/contracts/vendorPreference";
 import { rowServesMode, type PublishedExecution } from "../shared/modelPublication";
 import type { ModelAvailability } from "../shared/modelAvailability";
+import { PreSendError } from "../shared/generationDefiniteSendRefusal";
 
 export function findExecutableModel(
   vendorKey: string,
@@ -16,7 +17,7 @@ export function findExecutableModel(
 ): { vendor: Vendor; model: Model; apiKey: string; customConfig: Record<string, string> } {
   const state = readCatalog();
   const vendor = state.vendors.find((item) => item.key === vendorKey && item.enabled);
-  if (!vendor) throw new Error(`Vendor is not enabled: ${vendorKey}`);
+  if (!vendor) throw new PreSendError("model-disabled", `Vendor is not enabled: ${vendorKey}`, { subject: vendorKey });
   // 精确 modelKey 优先于 alias（修双键 OR 误路由，selectExecutableModel 纯函数单测覆盖）。
   const model = selectExecutableModel(state.models, vendorKey, modelKey, kind);
   // 分**三**种说法。旧实现只分两种，把「类型登记错了」压进了 `Model is not enabled`——那句话是**假的**
@@ -30,18 +31,20 @@ export function findExecutableModel(
     const registered = state.models.find(
       (item) => item.vendorKey === vendorKey && (item.modelKey === modelKey || item.modelAlias === modelKey),
     );
+    // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 按这句字面认「已下线」
     if (!registered) throw new Error(`Model is retired: ${modelKey}`);
     if (registered.enabled && kind && registered.kind !== kind) {
+      // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 按这句字面认「类型对不上」
       throw new Error(`Model kind mismatch: ${modelKey} (registered=${registered.kind}, requested=${kind})`);
     }
-    throw new Error(`Model is not enabled: ${modelKey}`);
+    throw new PreSendError("model-disabled", `Model is not enabled: ${modelKey}`, { subject: modelKey });
   }
   // 「能不能用」的判据只有一处（catalogModelAvailability → shared/modelAvailability）。这里不再
   // 自己拼 published / key 两条——本函数额外要做的只是**把明文 key 解出来**并按三态给人话。
   // 没发布也归 model-config（去模型接入）：重试一万次都一样。措辞要带「Model is not configured」，错误卡靠它分类。
   const availability = catalogModelAvailability(state, model);
   if (!availability.usable && availability.reason === "model_unpublished") {
-    throw new Error(`Model is not configured: ${modelKey} (not published: no executable request format)`);
+    throw new PreSendError("model-not-published", `Model is not configured: ${modelKey} (not published: no executable request format)`, { subject: modelKey });
   }
   const keyRecord = state.apiKeysByVendor[vendorKey];
   const apiKey = decryptApiKeyRecord(keyRecord);
@@ -54,12 +57,14 @@ export function findExecutableModel(
     //   · locked  = key 在、这个宿主身份解不动 → 让在 Nomi App 里重存该 key，或修正宿主身份（NOMI_APP_NAME 对齐）。
     // 三句都保留 `API key missing: <vendor>` 前缀，让既有 classifyError（→ auth 类）与 MCP 错误契约照常识别。
     const status = apiKeyDecryptStatus(keyRecord);
-    throw new Error(
+    throw new PreSendError(
+      "api-key-missing",
       status === "locked"
         ? `API key missing: ${vendorKey}（key 已保存但当前宿主身份解不开——多见于 MCP/命令行宿主与 Nomi 主程序加密身份不一致。请在 Nomi 应用里重新保存 ${vendorKey} 的 API Key，或让宿主以正确身份运行）`
         : status === "needs_resave"
           ? `API key missing: ${vendorKey}（旧版凭据不可用于认证——请在 Nomi 应用里重新保存 ${vendorKey} 的 API Key）`
           : `API key missing: ${vendorKey}（未配置——请在 Nomi 应用的模型接入里填入 ${vendorKey} 的 API Key）`,
+      { subject: vendor.name || vendorKey, ...(status === "missing" ? {} : { context: "resave" }) },
     );
   }
   const customConfig = decryptCustomConfigWithLegacy(keyRecord, vendor.meta);
@@ -76,6 +81,7 @@ export function findExecutableModelForTask(
   const availability = createCatalogAvailability(state);
   const model = state.models.find((item) => item.vendorKey === vendorKey && item.kind === kind
     && availability.of(item).usable);
+  // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 没点名模型的查询路，不是发送守卫
   if (!model) throw new Error(`No enabled ${kind} model for vendor: ${vendorKey}`);
   return findExecutableModel(vendorKey, model.modelKey, kind);
 }
@@ -134,6 +140,7 @@ export function findExecutableModelInMode(vendorKey: string, modelKey: string, m
   const row = listModelCatalogModels({ kind: billingKindForTaskKind(mode), enabled: true })
     .find((item) => item.vendorKey === resolved.vendor.key && item.modelKey === resolved.model.modelKey);
   if (!row || !rowServesMode(row, mode)) {
+    // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 按模式点名的解析口，不在付费发送路
     throw new Error(`Model does not serve ${mode}: ${modelKey}（published=${(row?.publishedModes ?? []).join("/") || "none"}）`);
   }
   return resolved;

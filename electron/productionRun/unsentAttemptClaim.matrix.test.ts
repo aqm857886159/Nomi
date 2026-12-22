@@ -36,7 +36,8 @@ import { sealAndApproveProductionGeneration } from "./productionGenerationAuthor
 import { createProductionRunRepository } from "./productionRunRepository";
 import { createProductionShotDispatchGuard } from "./productionShotDispatchGuard";
 import { landedAdmission } from "./landFirstTestUtils";
-import type { CatalogState, Vendor } from "../catalog/types";
+import type { CatalogState, Model, Vendor } from "../catalog/types";
+import { CustomCallScriptError, runCustomCallScript } from "../catalog/customCallRunner";
 import { requestJson } from "../vendor/vendorHttp";
 import { runDreaminaCli } from "../catalog/dreaminaCli";
 import { deriveCredentialBinding } from "../catalog/credentialBinding";
@@ -92,7 +93,7 @@ type Kind = {
   /** 第一次尝试的回环行为（网络类）；本机类第一次根本到不了回环。 */
   server: Behaviour;
   /** 第一次尝试在本机怎么失败（只用于本机类）；第二次尝试一律正常。 */
-  local?: "credential-origin" | "illegal-header" | "credential-missing" | "fetch-layer-blocked" | "write-then-refused"
+  local?: "credential-origin" | "illegal-header" | "credential-missing" | "fetch-layer-blocked" | "write-then-refused" | "script-before-send" | "script-after-send"
     | "cli-timeout" | "cli-killed" | "cli-nonzero" | "cli-not-installed";
   expect: "released" | "reconcile" | "rejected";
   /** 失败面的分类（classifyGenerationError 的 kind）。 */
@@ -101,13 +102,15 @@ type Kind = {
 
 const KINDS: Kind[] = [
   { id: "credential-origin", label: "密钥要去的地址不是保存时确认的那个（凭据绑定拦）", server: "accept", local: "credential-origin", expect: "released", face: "outbound-blocked-credential-origin" },
-  { id: "illegal-header", label: "本机准入拒（请求头不合法）", server: "accept", local: "illegal-header", expect: "released", face: "submission-not-sent" },
+  { id: "illegal-header", label: "本机准入拒（请求头不合法）", server: "accept", local: "illegal-header", expect: "released", face: "request-header-invalid" },
   { id: "credential-missing", label: "凭据缺失", server: "accept", local: "credential-missing", expect: "released", face: "submission-not-sent" },
   { id: "fetch-layer-blocked", label: "出网闸在连上之前拒（走查闸 / 防火墙）", server: "accept", local: "fetch-layer-blocked", expect: "released", face: "network" },
   { id: "reset-after-read", label: "发出后网络断", server: "reset-after-read", expect: "reconcile", face: "submission-unknown" },
   { id: "server-error", label: "供应商 5xx", server: "server-error", expect: "reconcile", face: "submission-unknown" },
   { id: "reject-400", label: "供应商明确拒绝（400）", server: "reject-400", expect: "rejected", face: "" },
   { id: "write-then-refused", label: "先发出一笔、再在本机被拦（自定义脚本多步）", server: "accept", local: "write-then-refused", expect: "reconcile", face: "submission-unknown" },
+  { id: "script-before-send", label: "自定义脚本还没发请求就抛错", server: "accept", local: "script-before-send", expect: "released", face: "custom-script-failed" },
+  { id: "script-after-send", label: "自定义脚本发出一笔之后抛错", server: "accept", local: "script-after-send", expect: "reconcile", face: "submission-unknown" },
   // 即梦 / Antigravity 这类 CLI 执行器：子进程自己出网，不经 appFetch（V-1047 B1）。跑起来了就算可能已交出去。
   { id: "cli-timeout", label: "CLI 子进程跑起来后超时被杀", server: "accept", local: "cli-timeout", expect: "reconcile", face: "submission-unknown" },
   { id: "cli-killed", label: "CLI 子进程被杀", server: "accept", local: "cli-killed", expect: "reconcile", face: "submission-unknown" },
@@ -184,6 +187,12 @@ function engineATransport(origin: string): CanvasTransport {
         // 自定义调用脚本：第一步真发出去了（供应商收下），第二步带着密钥去了另一个 origin，被凭据绑定在本机拦下（不出网）。
         await requestJson(vendor(origin), apiKey, "POST", `${origin}/v1/images/generations`, { Authorization: `Bearer ${apiKey}` }, {}, { prompt: payload.request.prompt, step: 1 });
         base = "https://api.elsewhere-vendor.test";
+      }
+      if (local === "script-before-send" || local === "script-after-send") {
+        // 真脚本执行器：抛错的是脚本自己。runtime 拆掉外壳、抛 causeError（customCallDispatch），这里照做。
+        if (local === "script-after-send") await requestJson(vendor(origin), apiKey, "POST", `${origin}/v1/images/generations`, { Authorization: `Bearer ${apiKey}` }, {}, { prompt: payload.request.prompt, step: 1 });
+        await runCustomCallScript({ vendor: vendor(origin), model: { vendorKey: "acme", modelKey: "m" } as unknown as Model, apiKey, script: "throw new TypeError('x is undefined')", prompt: payload.request.prompt, params: {}, taskKind: "text_to_image" })
+          .catch((error: unknown) => { throw error instanceof CustomCallScriptError ? error.causeError ?? error : error; });
       }
       const body = await requestJson(vendor(base), apiKey, "POST", `${base}/v1/images/generations`, { Authorization: `Bearer ${apiKey}` }, {}, { prompt: payload.request.prompt }) as { data: Array<{ task_id: string }> };
       const id = body.data[0].task_id;
@@ -314,7 +323,7 @@ describe("入口：Agent 付费卡（交给画布）", () => {
     expect(offer()).toMatchObject(kind.expect === "rejected"
       ? { offer: "not_sent", failure: { kind: "parameter_rejected", code: "provider_rejected" } }
       : { offer: "not_sent", failure: { kind: "not_sent" } });
-    expect(firstReceived, "确定没离开本机：一笔都没收到；明确拒绝：只有被拒的那一笔").toBe(kind.expect === "rejected" || kind.local === "write-then-refused" ? 1 : 0);
+    expect(firstReceived, "确定没离开本机：一笔都没收到；明确拒绝：只有被拒的那一笔").toBe(kind.expect === "rejected" || kind.local === "write-then-refused" || kind.local === "script-after-send" ? 1 : 0);
     const canvasRun = world.repository.read(PROJECT_ID, handOver.canvasRunId!)!;
     expect(reservationOf(world.repository, canvasRun), "预留 provider-safe 释放，不是挂成 unsettled").toBe("released");
     // 卡上「再试一次」（参数被拒的那一格是改好之后）：再交一次，这一次真的发出去，供应商只多收一笔。
@@ -399,7 +408,7 @@ function approvedExternalRun(provider: GenerationProvider) {
 }
 
 /** 引擎 B 的替身不带凭据绑定、没有多步脚本、也没有 CLI 子进程：这几格不适用，矩阵里如实标出来。 */
-const ENGINE_B_KINDS = KINDS.filter((kind) => kind.local !== "credential-origin" && kind.local !== "write-then-refused" && !kind.local?.startsWith("cli-"));
+const ENGINE_B_KINDS = KINDS.filter((kind) => kind.local !== "credential-origin" && kind.local !== "write-then-refused" && !kind.local?.startsWith("script-") && !kind.local?.startsWith("cli-"));
 
 describe("入口：外部宿主开跑（制作提交出口）", () => {
   it.each(ENGINE_B_KINDS)("$label", async (kind) => {

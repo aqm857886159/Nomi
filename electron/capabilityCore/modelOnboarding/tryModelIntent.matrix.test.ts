@@ -856,16 +856,16 @@ describe("model trial intent class matrix", () => {
     const intent = createSubmissionIntent({ root: settings, scope: hostScope });
     const first = intent.claim(request);
     if (!first.owned) throw new Error("fixture did not own the initial claim");
-    await expect(intent.submit(first, async () => { throw new SubmissionNotDispatchedError("never sent", "never_reached_network"); })).rejects.toThrow();
+    await expect(intent.submit(first, async () => { throw new SubmissionNotDispatchedError(new Error("never sent"), "never_reached_network"); })).rejects.toThrow();
     const retry = createSubmissionIntent({ root: settings, scope: hostScope }).claim(request);
     expect(retry.owned).toBe(true);
     if (!retry.owned) return;
-    await expect(intent.submit(retry, async () => { throw new SubmissionNotDispatchedError("never sent", "never_reached_network"); })).rejects.toThrow();
+    await expect(intent.submit(retry, async () => { throw new SubmissionNotDispatchedError(new Error("never sent"), "never_reached_network"); })).rejects.toThrow();
     expect((await hostProcess(settings, { scope: hostScope }).done).out?.owned).toBe(false);
   }, 30_000);
   it('hosting upload failure gives an unattended caller one actionable sentence', async () => {
     const result = await trial(argsFor(), { runTask: async () => {
-      throw new SubmissionNotDispatchedError('NOMI_ERR::asset-upload-failed:: fixture upload failed', 'never_reached_network');
+      throw new SubmissionNotDispatchedError(new Error('NOMI_ERR::asset-upload-failed:: fixture upload failed'), 'never_reached_network');
     } });
     expect(result.code).toBe('provider_failed');
     expect(result.message).toMatch(/设置|Settings/);
