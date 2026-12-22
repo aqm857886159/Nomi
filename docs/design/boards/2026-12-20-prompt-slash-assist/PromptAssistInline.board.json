@@ -284,6 +284,14 @@
       "element": "assist.trigger"
     },
     {
+      "place": "画布 / 菜单的帮写入口（slash.canvas.tool-assist 与工具栏共用图标）",
+      "files": [
+        "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx"
+      ],
+      "board": "PromptSlashMenu",
+      "element": "assist.trigger"
+    },
+    {
       "place": "创作区文稿选中改写（同一结果条，形制不变）",
       "files": [
         "src/workbench/creation/WorkbenchEditor.tsx"
