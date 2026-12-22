@@ -4950,6 +4950,10 @@
       "reason": "以来源节点的当前及历史产物核对片段，回放采纳的版本"
     },
     {
+      "path": "src/workbench/export/timelineMedia.ts",
+      "reason": "逐段核对时间轴片段和它的画布来源：能存的交给素材库存到本机，存不下来的按镜头名点名并说去画布还是时间轴改"
+    },
+    {
       "path": "src/workbench/timeline/timelineTypes.ts",
       "reason": "硬切必须显式记录，Agent 不得将缺失转场当成创作者的剪辑决定"
     },

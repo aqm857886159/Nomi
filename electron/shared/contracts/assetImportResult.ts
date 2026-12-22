@@ -1,7 +1,5 @@
+import { ASSET_IMPORT_FAILURE_REASONS } from '../observability/errorTaxonomyDomains'
 import { parseSurfacePortFailure, type SurfacePortWireErrorCode } from '../surfacePortBinding'
-
-/** 没存成的原因，创作者的下一步各不相同：换一条、等网络好、腾空间、换小一点的。 */
-const ASSET_IMPORT_FAILURE_REASONS = ['unsupported-kind', 'no-disk-space', 'over-hard-cap', 'link-expired', 'link-unreachable', 'import-failed'] as const
 
 /** Ordinary data crosses IPC; Error prototypes and custom properties do not. */
 export type AssetImportFailure = Readonly<{
