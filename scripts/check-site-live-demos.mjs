@@ -59,6 +59,9 @@ export function checkLiveDemos({ root, built, ids = registeredDemoIds() }) {
       const assets = entryAssets(fs.readFileSync(entry, 'utf8'))
       if (!assets.some((asset) => asset.endsWith('.js'))) problems.push(`${LIVE_DEMO_ENTRY} 里没有脚本：打包产物不完整`)
       for (const asset of assets) if (!fs.existsSync(path.join(dir, asset))) problems.push(`${LIVE_DEMO_ENTRY} 引用的 ${asset} 不在 marketing/assets/demo/ 里`)
+      if (fs.existsSync(path.join(dir, 'docs', 'release-notes'))) {
+        problems.push(`${LIVE_DEMO_ENTRY} 同目录混入了桌面端发布媒体 docs/release-notes/（vite.siteDemo.config.ts 须过滤 nomi-current-release-media）`)
+      }
     }
   }
   return { count, problems }

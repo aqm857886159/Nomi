@@ -69,6 +69,20 @@ test('green: built entry with all its assets', (t) => {
   assert.deepEqual(entryAssets(builtEntry), ['assets/siteDemo-abc.js', 'assets/siteDemo-abc.css'])
 })
 
+test('red: desktop release-notes media leaked into marketing/assets/demo/', (t) => {
+  const root = site({
+    'marketing/index.html': page(['/assets/demo/site-demo.html?demo=canvas-tour&lang=zh']),
+    'marketing/assets/demo/site-demo.html': builtEntry,
+    'marketing/assets/demo/assets/siteDemo-abc.js': '',
+    'marketing/assets/demo/assets/siteDemo-abc.css': '',
+    'marketing/assets/demo/docs/release-notes/v0.25.1/hero.mp4': '',
+  })
+  t.after(() => cleanupTestTemp(root))
+  const { problems } = checkLiveDemos({ root, built: true, ids })
+  assert.equal(problems.length, 1)
+  assert.match(problems[0], /docs\/release-notes/)
+})
+
 test('not red: pages without any live demo need no bundle', (t) => {
   const root = site({ 'marketing/index.html': '<!doctype html><main><img src="/a.webp"></main>' })
   t.after(() => cleanupTestTemp(root))

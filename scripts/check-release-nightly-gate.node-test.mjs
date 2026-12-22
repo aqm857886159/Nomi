@@ -298,9 +298,11 @@ test('#1924 §1 — green Nightly still BLOCKs #2070 and every other unmerged PR
   }
 })
 
-test('0.25 without a checkup receipt — BLOCK even on green', () => {
+test('0.25 without a checkup receipt — BLOCK even on green', (t) => {
+  const tmpDir = makeTempDir('nomi-release-gate-no-checkup-')
+  t.after(() => cleanupTestTemp(tmpDir))
   assert.throws(() => checkReleaseNightly({
-    ...fixture(), releaseTag: 'v0.25.0', blockerFile: resolved, gh: () => assert.fail('unexpected GitHub call'),
+    ...fixture(), releaseTag: 'v0.25.0', releaseDir: tmpDir, blockerFile: resolved, gh: () => assert.fail('unexpected GitHub call'),
   }), /Missing.*0\.25-checkup\.json/)
 })
 
