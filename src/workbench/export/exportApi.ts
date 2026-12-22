@@ -164,7 +164,7 @@ export async function exportTimelineToMp4(options: ExportTimelineToMp4Options): 
       return result
     }
 
-    // 降级路径：资产无法本地解析 → 录 canvas WebM 上传，主进程转码。
+    // 录屏退路：素材都在本机，还走到这里的只剩「只有标题卡」的时间轴和滤镜图编译出错。
     webmBlob = await exportTimelineToWebm({
       timeline: exportTimeline,
       aspectRatio: options.aspectRatio,

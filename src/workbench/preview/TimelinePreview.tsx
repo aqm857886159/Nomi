@@ -343,7 +343,7 @@ export default function TimelinePreview({
       // （合同 §2.2 要求它贴时间轴上沿）。padding 只给舞台区，transport 才能真正压到列底边。
       'relative h-full w-full min-w-0 min-h-0 flex flex-col bg-[var(--nomi-ink-05)]',
     )} aria-label={t('timelinePreview.player')}>
-      {exportError && isProjectOpen(exportError.projectId) ? <div role="status" className="m-0 px-3 py-2 text-caption text-nomi-danger" data-preview-export-error>{exportError.sentence ? <p className="m-0 max-h-40 overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{exportError.message}</p> : <SurfaceFailure raw={exportError.message} title={() => t('timelinePreview.exportFailed')} />}</div> : null}
+      {exportError && isProjectOpen(exportError.projectId) ? <div role="status" className="m-0 px-3 py-2 text-caption text-nomi-danger" data-preview-export-error>{exportError.sentence ? <p className="m-0 max-h-48 overflow-y-auto whitespace-pre-line [overflow-wrap:anywhere]">{exportError.message}</p> : <SurfaceFailure raw={exportError.message} title={() => t('timelinePreview.exportFailed')} />}</div> : null}
       {/* 测量区：stage 居中于此（控制条之上的可用高度），控制条作为下方独立一行不再压住画面。 */}
       <div ref={playerRef} className="workbench-preview-player__stage-area min-h-0 min-w-0 flex-1 w-full grid place-items-center p-6">
       <div

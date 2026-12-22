@@ -216,14 +216,20 @@ try {
       const said = (await win.locator('[data-preview-export-error]').first().innerText()).split('\n').filter(Boolean)
       check(says[locale].every((line) => said.includes(line)) && said.length === says[locale].length, `${locale}：一次点名全部，每行说清哪几段、为什么、去哪改`, said)
       check(films().length === 0 && jobs().length === 0, `${locale}：没有半截成片，也没建任务`, { films: films(), jobs: jobs() })
-      await shot('named')
-      // 窗口缩到最小，这几句也得看得全（放不下的在原处滚）。
-      await win.setViewportSize({ width: MIN.minWidth, height: MIN.minHeight })
-      const box = await win.locator('[data-preview-export-error]').first().evaluate((el) => {
+      // 平常窗口和最小窗口，每一行都要看得见，不用滚。
+      const seen = () => win.locator('[data-preview-export-error]').first().evaluate((el) => {
         const { left, right, top, bottom } = el.getBoundingClientRect()
-        return { left, right, top, bottom, width: innerWidth, height: innerHeight }
+        const text = el.firstElementChild
+        return { inside: left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight, needs: text.scrollHeight, shows: text.clientHeight }
       })
-      check(box.left >= 0 && box.right <= box.width && box.top >= 0 && box.bottom <= box.height, `${locale}：最小窗口里整块都在画面内`, box)
+      const allSeen = async (label) => {
+        const got = await seen()
+        check(got.inside && got.needs <= got.shows, `${locale}：${label}里每一行都看得见`, got)
+      }
+      await allSeen('平常窗口')
+      await shot('named')
+      await win.setViewportSize({ width: MIN.minWidth, height: MIN.minHeight })
+      await allSeen('最小窗口')
       await shot('named-narrow')
     })
   }
