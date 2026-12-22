@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React, { act } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { host, instrumentMediaElement, makeTimeline, makeVideoClip, mountPlaying, tick, mountStage, unmountStage } from './previewPlayback.test.utils'
+import { host, instrumentMediaElement, makeTimeline, makeVideoClip, mountPlaying, tick, mountStage, unmountStage } from './previewPlaybackTestUtils'
 import * as diagnostics from '../../media/videoPlaybackDiagnostics'
 import * as transitions from '../timeline/timelineTransition'
 import { useWorkbenchStore } from '../workbenchStore'

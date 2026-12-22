@@ -193,7 +193,7 @@ afterEach(() => {
 export function mountPlaying(timeline: TimelineState, timelinePlayheadFrame = 0) {
   vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(1)
   useWorkbenchStore.setState({ timeline, timelinePlayheadFrame, timelinePlaying: true })
-  mountStage(<PreviewStagePlayer timeline={timeline} aspectRatio="16:9" />)
+  mountStage(React.createElement(PreviewStagePlayer, { timeline, aspectRatio: '16:9' }))
 }
 
 export const tick = (frame: number) => act(() => useWorkbenchStore.getState().setTimelinePlayhead(frame, 'playback'))
