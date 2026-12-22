@@ -2,23 +2,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import type { NomiRenderClip, NomiRenderManifestV1 } from "./exportManifest";
 import { buildWebmToMp4Args } from "./ffmpegCommandBuilder";
 import { compileFfmpegFiltergraph } from "./ffmpegFiltergraph";
 import { resolveFfmpegPath } from "./ffmpegRunner";
+import { filmSheetLayout, pickFilmCells, type FilmFinding, type FilmTextBox, type FrameRange } from "../shared/agentCapabilities/filmSheet";
+import { makeFilmSheet } from "./filmSheet";
 
 // 设计卡 docs/plan/2026-12-22-agent-sees-film.md ★9。
-// 停点 1：取联系表的入口还没有，这份测试整份是红的。入口落地后把下面的动态取入口换成普通 import，断言不动。
-type Range = { startFrame: number; endFrame: number };
-type Row = Range & { clipId?: string; verdict: "usable" | "broken" | "unchecked"; why?: string };
-type Overlay = Range & { clipId: string; path: string; title: boolean; box: { left: number; top: number; width: number; height: number } };
-type Sheet = { image?: { data: Buffer; width: number; height: number }; cells: Array<{ frame: number; clipId?: string }>; findings: Row[] };
-type MakeSheet = (input: { manifest: NomiRenderManifestV1; textOverlays: Overlay[]; range?: Range; measureBudgetMs?: number }) => Promise<Sheet>;
+type Row = FilmFinding;
+type Overlay = FilmTextBox & { path: string };
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-film-sheet-test-"));
 const [W, H, FPS] = [320, 180, 30];
-let makeFilmSheet: MakeSheet;
 
 const ffmpeg = (args: string[]): Buffer => {
   const result = spawnSync(resolveFfmpegPath(), ["-hide_banner", "-loglevel", "error", "-y", ...args], { maxBuffer: 256 * 1024 * 1024 });
@@ -38,7 +35,7 @@ function source(name: string, options: { lum?: string; size?: string; frames?: n
   return file;
 }
 
-type Piece = Range & { id: string; file: string; from?: number; transform?: NomiRenderClip["transform"] };
+type Piece = FrameRange & { id: string; file: string; from?: number; transform?: NomiRenderClip["transform"] };
 function film(pieces: Piece[], options: { transitions?: NomiRenderManifestV1["timeline"]["transitions"]; endFrame?: number } = {}): NomiRenderManifestV1 {
   const durationFrames = options.endFrame ?? Math.max(...pieces.map((piece) => piece.endFrame));
   return {
@@ -55,7 +52,7 @@ function film(pieces: Piece[], options: { transitions?: NomiRenderManifestV1["ti
 }
 
 /** 一条字幕：框画成实心，位置就是报给检查的那个框。 */
-function caption(clipId: string, range: Range, box: Overlay["box"], title = false): Overlay {
+function caption(clipId: string, range: FrameRange, box: Overlay["box"], title = false): Overlay {
   const file = path.join(root, `${clipId}.png`);
   const left = Math.max(0, box.left), right = Math.min(W, box.left + box.width);
   ffmpeg(["-f", "lavfi", "-i", `color=black@0:size=${W}x${H},format=rgba,drawbox=x=${left}:y=${box.top}:w=${right - left}:h=${box.height}:color=white:t=fill:replace=1`, "-frames:v", "1", file]);
@@ -67,15 +64,23 @@ const span = (row: Row) => [row.clipId ?? "缺口", row.startFrame, row.endFrame
 const broken = (sheet: Sheet) => sheet.findings.filter((row) => row.verdict === "broken");
 const whyOf = (sheet: Sheet, clipId: string | undefined) => broken(sheet).filter((row) => row.clipId === clipId).map((row) => row.why).join(" ");
 
-beforeAll(async () => {
-  const entry = path.join(__dirname, "filmSheet.ts");
-  expect(fs.existsSync(entry), "还没有取联系表的入口 electron/export/filmSheet.ts").toBe(true);
-  ({ makeFilmSheet } = await import(/* @vite-ignore */ entry) as { makeFilmSheet: MakeSheet });
-});
+/** 渲染层会备好的那几样：挑哪几格、字幕框、帧号层。 */
+async function look(input: { manifest: NomiRenderManifestV1; textOverlays?: Overlay[]; range?: FrameRange; unavailable?: Map<string, "no_file" | "web_link">; measureBudgetMs?: number }) {
+  const { manifest, textOverlays = [], range = { startFrame: 0, endFrame: manifest.timeline.durationFrames }, ...rest } = input;
+  const cells = pickFilmCells(manifest.timeline.tracks, range);
+  const layout = filmSheetLayout(manifest.profile, cells.length);
+  const labelsPath = path.join(root, `labels-${layout.width}x${layout.height}.png`);
+  if (!fs.existsSync(labelsPath)) ffmpeg(["-f", "lavfi", "-i", `color=black@0:size=${layout.width}x${layout.height},format=rgba`, "-frames:v", "1", labelsPath]);
+  return { cells, layout, ...await makeFilmSheet({ manifest, range, cells, textOverlays, textBoxes: textOverlays, labelsPath, ...rest }) };
+}
+type Sheet = Awaited<ReturnType<typeof look>>;
+const picture = ({ picture: shown }: Sheet) => { if (!shown.given) throw new Error(shown.why); return shown; };
+const jpegOf = (sheet: Sheet) => { const file = path.join(root, "sheet.jpg"); fs.writeFileSync(file, Buffer.from(picture(sheet).image.data, "base64")); return file; };
+
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe("联系表和导出文件是同一张画面", () => {
-  const seams: Array<[string, Range]> = [
+  const seams: Array<[string, FrameRange]> = [
     ["开头", { startFrame: 0, endFrame: 6 }],
     ["硬切前后，字幕在切点上换", { startFrame: 57, endFrame: 63 }],
     // 溶解的第 0 格进度是 0，和前一帧本来就是同一张，所以从第 1 格看起。
@@ -101,16 +106,14 @@ describe("联系表和导出文件是同一张画面", () => {
     const exported = (frame: number) => truth.subarray(frame * cw * ch, (frame + 1) * cw * ch);
 
     for (const [where, range] of seams) {
-      const sheet = await makeFilmSheet({ manifest, textOverlays, range });
+      const sheet = await look({ manifest, textOverlays, range });
       expect(sheet.cells.map((cell) => cell.frame), where).toEqual(Array.from({ length: 6 }, (_, index) => range.startFrame + index));
-      expect(sheet.image, where).toBeDefined();
-      const { data, width, height } = sheet.image!;
-      const jpeg = path.join(root, "sheet.jpg");
-      fs.writeFileSync(jpeg, data);
+      const { width, height } = picture(sheet);
+      expect([width, height], where).toEqual([sheet.layout.width, sheet.layout.height]);
+      const jpeg = jpegOf(sheet);
       sheet.cells.forEach(({ frame }, index) => {
-        // 横屏 6 格 = 3 列 2 行，格间留 8 像素。
-        const [cellWidth, cellHeight] = [(width - 32) / 3, (height - 24) / 2];
-        const at = `crop=${cellWidth}:${cellHeight}:${8 + (index % 3) * (cellWidth + 8)}:${8 + Math.floor(index / 3) * (cellHeight + 8)},scale=${cw}:${ch}:flags=area,`;
+        const { left, top } = sheet.layout.at(index);
+        const at = `crop=${sheet.layout.cellWidth}:${sheet.layout.cellHeight}:${left}:${top},scale=${cw}:${ch}:flags=area,`;
         const cell = gray(["-i", jpeg], at);
         expect(difference(cell, exported(frame)), `${where}：第 ${frame} 帧`).toBeLessThan(1);
         // 拿旁边一帧来比一定过不了：错一帧就会红。
@@ -120,6 +123,27 @@ describe("联系表和导出文件是同一张画面", () => {
       });
     }
   }, 120_000);
+});
+
+describe("跳到素材中间取画面", () => {
+  // 手机和录屏的 HEVC 常见：关键帧后面跟着几张显示时间比它更早的画面，直接跳过去会拿到晚几帧的。
+  it.each([["libx265", ["-x265-params", "log-level=error:open-gop=1:keyint=30:min-keyint=30:bframes=4:b-adapt=0:scenecut=0", "-tag:v", "hvc1"]], ["libx264", ["-x264-params", "open-gop=1:keyint=30:min-keyint=30:bframes=4:b-adapt=0:scenecut=0"]]])("%s 关键帧前面那几张：每一格都是导出文件里的那一帧", async (codec, params) => {
+    const file = path.join(root, `open-${codec}.mp4`);
+    ffmpeg(["-i", source("one"), "-c:v", codec, "-crf", "10", ...params, file]);
+    const manifest = film([{ id: "shot", file, startFrame: 0, endFrame: 200 }]);
+    const mp4 = path.join(root, `open-${codec}-truth.mp4`);
+    ffmpeg(buildWebmToMp4Args({ inputPath: "", outputPath: mp4, profile: manifest.profile, noAudio: true, filtergraph: compileFfmpegFiltergraph({ manifest, textOverlays: [] }) }));
+    const small = ["-pix_fmt", "gray", "-f", "rawvideo", "-"];
+    const truth = ffmpeg(["-i", mp4, "-vf", "scale=80:45:flags=area", ...small]);
+    const sheet = await look({ manifest, range: { startFrame: 54, endFrame: 60 } });
+    const jpeg = jpegOf(sheet);
+    const { cellWidth, cellHeight, at } = sheet.layout;
+    sheet.cells.forEach(({ frame }, index) => {
+      const cell = ffmpeg(["-i", jpeg, "-vf", `crop=${cellWidth}:${cellHeight}:${at(index).left}:${at(index).top},scale=80:45:flags=area`, ...small]);
+      const nearest = Array.from({ length: 200 }, (_, other) => cell.reduce((sum, value, pixel) => sum + Math.abs(value - truth[other * 3600 + pixel]), 0)).reduce((best, sum, other, all) => sum < all[best] ? other : best, 0);
+      expect(nearest).toBe(frame);
+    });
+  }, 60_000);
 });
 
 describe("坏在哪里", () => {
@@ -136,36 +160,37 @@ describe("坏在哪里", () => {
       { id: "garbage", file: garbage, startFrame: 210, endFrame: 240 },
       { id: "short", file: source("sixty", { frames: 60 }), startFrame: 240, endFrame: 300, from: 30 },
     ], { endFrame: 330 });
-    const sheet = await makeFilmSheet({ manifest, textOverlays: [
+    const sheet = await look({ manifest, textOverlays: [
       caption("inside", { startFrame: 0, endFrame: 30 }, inside),
       caption("outside", { startFrame: 30, endFrame: 60 }, { ...inside, left: 120 }),
     ] });
 
     expect(broken(sheet).map(span).sort()).toEqual([
       ["缺口", 60, 90], ["缺口", 300, 330], ["garbage", 210, 240], ["lost", 90, 120],
-      ["outside", 30, 60], ["short", 270, 300], ["tail", 150, 180], ["tall", 180, 210],
+      ["outside", 30, 60], ["short", 270, 300], ["tail", 150, 180],
     ].sort());
     expect(whyOf(sheet, undefined)).toMatch(/no picture for 1\.0s.*good.*lost/);
     expect(whyOf(sheet, "lost")).toMatch(/missing/);
     expect(whyOf(sheet, "tail")).toMatch(/black.*1\.0s/);
-    expect(whyOf(sheet, "tall")).toMatch(/32%/);
     expect(whyOf(sheet, "garbage")).toMatch(/decode/);
     expect(whyOf(sheet, "short")).toMatch(/1\.0s/);
     expect(whyOf(sheet, "outside")).toMatch(/62px.*right/);
-    expect(sheet.findings.filter((row) => row.verdict === "usable").map(span)).toEqual([["good", 0, 60], ["tail", 120, 150], ["short", 240, 270]]);
+    expect(sheet.findings.filter((row) => row.verdict === "usable").map(span)).toEqual([["good", 0, 60], ["tail", 120, 150], ["tall", 180, 210], ["short", 240, 270]]);
+    // 竖屏放进横屏：能用，但要说出留了多少边。
+    expect(sheet.findings.find((row) => row.clipId === "tall")?.why).toMatch(/180x320.*32%.*320x180/);
     // 画不出来的那几段不许把整张图拖没。
-    expect(sheet.image).toBeDefined();
+    expect(sheet.picture.given).toBe(true);
   }, 60_000);
 
   it("只有末尾 1 秒坏的镜头：坏的那 1 秒和前面能用的 4 秒分成两行，末尾看得到", async () => {
-    const sheet = await makeFilmSheet({ manifest: film([{ id: "shot", file: tail(), startFrame: 0, endFrame: 150 }]), textOverlays: [] });
+    const sheet = await look({ manifest: film([{ id: "shot", file: tail(), startFrame: 0, endFrame: 150 }]) });
     expect(sheet.findings.map((row) => [...span(row), row.verdict])).toEqual([["shot", 0, 120, "usable"], ["shot", 120, 150, "broken"]]);
     expect(sheet.cells.at(-1)).toEqual({ frame: 149, clipId: "shot" });
     expect(sheet.cells.filter((cell) => cell.frame < 120).length).toBeGreaterThanOrEqual(3);
   }, 60_000);
 
   it("素材里有黑，剪掉了就不算", async () => {
-    const sheet = await makeFilmSheet({ manifest: film([{ id: "shot", file: tail(), startFrame: 0, endFrame: 110, from: 8 }]), textOverlays: [] });
+    const sheet = await look({ manifest: film([{ id: "shot", file: tail(), startFrame: 0, endFrame: 110, from: 8 }]) });
     expect(sheet.findings.map((row) => [...span(row), row.verdict])).toEqual([["shot", 0, 110, "usable"]]);
   }, 60_000);
 
@@ -181,7 +206,7 @@ describe("坏在哪里", () => {
       { id: "smaller", file: source("one"), startFrame: 330, endFrame: 360, transform: { fit: "contain", scale: 0.6, offsetX: 0.1, offsetY: 0 } },
       { id: "phone", file: source("phone", { size: "180x320", after: ["-display_rotation", "90"] }), startFrame: 360, endFrame: 390 },
     ], { transitions: [{ fromClipId: "fade-in", toClipId: "after-fade", type: "fade", durationFrames: 15 }] });
-    const sheet = await makeFilmSheet({ manifest, textOverlays: [
+    const sheet = await look({ manifest, textOverlays: [
       caption("long-caption", { startFrame: 0, endFrame: 90 }, inside),
       caption("title", { startFrame: 235, endFrame: 275 }, { left: 40, top: 70, width: 240, height: 40 }, true),
     ] });
@@ -192,8 +217,58 @@ describe("坏在哪里", () => {
   }, 60_000);
 
   it("没来得及查的写「没看过」，不许写「能用」", async () => {
-    const sheet = await makeFilmSheet({ manifest: film([{ id: "shot", file: tail(), startFrame: 0, endFrame: 150 }]), textOverlays: [], measureBudgetMs: 0 });
+    const sheet = await look({ manifest: film([{ id: "shot", file: tail(), startFrame: 0, endFrame: 150 }]), textOverlays: [], measureBudgetMs: 0 });
     expect(sheet.findings.map((row) => row.verdict)).toEqual(["unchecked"]);
-    expect(sheet.image).toBeDefined();
+    expect(sheet.picture.given).toBe(true);
+  }, 60_000);
+
+  it("还是网页链接的素材写「没看过」，不说坏也不说好，别的段照样画", async () => {
+    const manifest = film([{ id: "web", file: "", startFrame: 0, endFrame: 60 }, { id: "good", file: source("one"), startFrame: 60, endFrame: 120 }]);
+    const sheet = await look({ manifest, unavailable: new Map([["asset-web", "web_link"]]) });
+    expect(sheet.findings.map((row) => [...span(row), row.verdict])).toEqual([["web", 0, 60, "unchecked"], ["good", 60, 120, "usable"]]);
+    expect(sheet.findings[0].why).toMatch(/web link/);
+    expect(sheet.picture.given).toBe(true);
+  }, 60_000);
+
+  it("下载到一半的文件：前面能看的算能用，解不开的那一截报坏", async () => {
+    const whole = path.join(root, "whole.mp4"), cut = path.join(root, "cut.mp4");
+    ffmpeg(["-i", source("one"), "-c", "copy", "-movflags", "+faststart", whole]);
+    fs.writeFileSync(cut, fs.readFileSync(whole).subarray(0, Math.floor(fs.statSync(whole).size * 0.5)));
+    const sheet = await look({ manifest: film([{ id: "cut", file: cut, startFrame: 0, endFrame: 240 }]) });
+    expect(sheet.findings.map((row) => row.verdict)).toEqual(["usable", "broken"]);
+    expect(sheet.findings[1].why).toMatch(/cannot be decoded/);
+    expect(sheet.findings[1].startFrame).toBeGreaterThan(60);
+    expect(sheet.findings[1].startFrame).toBeLessThan(180);
+  }, 60_000);
+
+  it("声音：整段没声、读不出、没有声音流的报坏；有声的、故意静音的不报", async () => {
+    const sound = (name: string, expression: string) => { const file = path.join(root, `${name}.wav`); ffmpeg(["-f", "lavfi", "-i", `aevalsrc=${expression}:s=16000:d=8`, file]); return file; };
+    const manifest = film([{ id: "shot", file: source("one"), startFrame: 0, endFrame: 200 }]);
+    const pieces: Array<[string, string, boolean?]> = [["voice", sound("voice", "'0.3*sin(440*2*PI*t)*lt(mod(t,2),1.2)'")], ["hush", sound("hush", "0")], ["mute", sound("hush", "0"), true], ["picture-only", source("one")], ["gone", path.join(root, "gone.wav")]];
+    manifest.timeline.tracks.push({ id: "audio", kind: "audio", clips: pieces.map(([id, , muted], index) => ({ id, assetId: `asset-${id}`, startFrame: index * 40, endFrame: index * 40 + 40, sourceStartFrame: 0, sourceEndFrame: 40, ...(muted ? { audio: { muted } } : {}) })) });
+    for (const [id, file] of pieces) manifest.assets[`asset-${id}`] = { id: `asset-${id}`, kind: "audio", absolutePath: file };
+    const rows = (await look({ manifest })).findings.filter((row) => row.clipId !== "shot");
+    expect(rows.map((row) => [row.clipId, row.verdict, row.why])).toEqual([
+      ["voice", "usable", undefined], ["hush", "broken", "no sound for the whole clip"], ["mute", "usable", "muted"],
+      ["picture-only", "broken", "source file has no sound"], ["gone", "broken", "source file is missing"],
+    ]);
+  }, 60_000);
+
+  it("只有标题卡、没有画面段的片子也看得到", async () => {
+    const manifest = { ...film([]), assets: {} };
+    manifest.timeline.durationFrames = manifest.timeline.range.endFrame = 60;
+    const sheet = await look({ manifest, range: { startFrame: 0, endFrame: 60 }, textOverlays: [caption("only", { startFrame: 0, endFrame: 60 }, { left: 40, top: 70, width: 240, height: 40 }, true)] });
+    expect(broken(sheet)).toEqual([]);
+    expect(sheet.picture.given).toBe(true);
+  }, 60_000);
+
+  it("FFmpeg 起不来：不说素材坏，写明没给图、没人看过画面", async () => {
+    const manifest = film([{ id: "shot", file: source("never-looked-at"), startFrame: 0, endFrame: 60 }]);
+    vi.stubEnv("NOMI_FFMPEG_PATH", path.join(root, "no-such-ffmpeg"));
+    try {
+      const sheet = await makeFilmSheet({ manifest, range: { startFrame: 0, endFrame: 60 }, cells: [{ frame: 59, clipId: "shot" }], textOverlays: [], textBoxes: [], labelsPath: "" });
+      expect(sheet.findings.map((row) => row.verdict)).toEqual(["unchecked"]);
+      expect(sheet.picture).toEqual({ given: false, why: expect.stringMatching(/reinstall Nomi.*Nobody has seen/) });
+    } finally { vi.unstubAllEnvs(); }
   }, 60_000);
 });

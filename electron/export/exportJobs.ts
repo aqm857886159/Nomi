@@ -5,7 +5,6 @@ import { sameCommittedProjectSelection } from "../shared/projectBinding";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { absolutePathFromLocalAssetUrlAnyProject } from "../assets/localAssetFile";
 import { logWarn } from "../logging/logger";
 import { assertProjectExportRelativePath } from "./exportPaths";
 import {
@@ -24,6 +23,7 @@ import {
   exportAuditManifestDigest,
 } from "./exportAuditManifest";
 import { planExport } from "./exportPlanner";
+import { isPlainRecord, profileWithAudio, readRenderManifest, writeTextOverlayFiles } from "./renderManifestInput";
 import { ExportCancelledError, renderFiltergraphToMp4, transcodeWebmFileToMp4, transcodeWebmToMp4, type TimelineMp4ExportResult } from "./ffmpegRunner";
 import { compileFfmpegFiltergraph, type FfmpegFiltergraphPlan } from "./ffmpegFiltergraph";
 import { FfmpegFiltergraphError } from "./ffmpegGraphPrimitives";
@@ -88,10 +88,6 @@ function bufferFromExportBytes(input: TimelineMp4ExportRequest["webmBytes"]): Bu
   throw new Error(desktopT("export.missingWebmInput"));
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isCurrentWebmTransitionRendererManifest(value: unknown): value is Record<string, unknown> {
   if (!isPlainRecord(value)) return false;
   const diagnostics = value.diagnostics;
@@ -107,39 +103,9 @@ function isCurrentWebmTransitionRendererManifest(value: unknown): value is Recor
 // 决策提到 startJob 是为了 renderer 能据 backend 决定「要不要录 WebM」——不再「总是先录再可能丢弃」。
 const preparedFiltergraphExports = new Map<string, { manifest: NomiRenderManifestV1; plan: FfmpegFiltergraphPlan }>();
 
-/** 从 raw manifest 的 textOverlays 把每条字幕 PNG（base64）落成 jobDir 下的临时 PNG，返回 filtergraph overlay 输入。 */
-function writeTextOverlayFiles(rawManifest: unknown, jobDir: string): FfmpegTextOverlayInput[] {
-  if (!isPlainRecord(rawManifest) || !Array.isArray(rawManifest.textOverlays)) return [];
-  const out: FfmpegTextOverlayInput[] = [];
-  rawManifest.textOverlays.forEach((overlay, index) => {
-    if (!isPlainRecord(overlay)) return;
-    const base64 = typeof overlay.pngBase64 === "string" ? overlay.pngBase64 : "";
-    const startFrame = Number(overlay.startFrame);
-    const endFrame = Number(overlay.endFrame);
-    if (!base64 || !Number.isFinite(startFrame) || !Number.isFinite(endFrame) || endFrame <= startFrame) return;
-    const filePath = path.join(jobDir, `text-overlay-${index}.png`);
-    try {
-      fs.writeFileSync(filePath, Buffer.from(base64, "base64"));
-    } catch {
-      return;
-    }
-    out.push({ path: filePath, startFrame, endFrame });
-  });
-  return out;
-}
-
 // 探测进行中（建任务之前）的中止口：App 退出时 abortAllActiveExports 一并中止，探测子进程不留孤儿，
 // 这次导出以「取消」收场。不进 activeExportAbortControllers（那张表只管编码段的中止）；算忙由 activeExportCount 一并数。
 const preparingExportAbortControllers = new Set<AbortController>();
-
-function profileWithAudio(rawProfile: Record<string, unknown>, anyHasAudio: boolean): NomiRenderManifestV1["profile"] {
-  return {
-    ...(rawProfile as NomiRenderManifestV1["profile"]),
-    audioCodec: anyHasAudio ? ("aac" as const) : ("none" as const),
-    audioMode: anyHasAudio ? ("mixdown" as const) : ("mute" as const),
-    ...(anyHasAudio ? { audioBitrateKbps: 192 } : {}),
-  } satisfies NomiRenderManifestV1["profile"];
-}
 
 /**
  * renderer 原始 manifest → 可直接喂 ffmpeg 的 filtergraph 计划。顺序是刻意的：
@@ -152,45 +118,10 @@ async function tryBuildFiltergraphExport(
   rawManifest: unknown,
   projectId: string,
 ): Promise<{ manifest: NomiRenderManifestV1; plan: FfmpegFiltergraphPlan } | null> {
-  if (!isPlainRecord(rawManifest)) return null;
-  const rawTimeline = isPlainRecord(rawManifest.timeline) ? rawManifest.timeline : null;
-  const rawProfile = isPlainRecord(rawManifest.profile) ? rawManifest.profile : null;
-  const rawAssets = isPlainRecord(rawManifest.assets) ? rawManifest.assets : null;
-  if (!rawTimeline || !rawProfile || !rawAssets) return null;
-  if (!Array.isArray(rawTimeline.tracks) || rawTimeline.tracks.length === 0) return null;
-  if (Object.keys(rawAssets).length === 0) return null;
-
-  const resolvedAssets: Record<string, NomiRenderManifestV1["assets"][string]> = {};
-  for (const [assetId, rawAsset] of Object.entries(rawAssets)) {
-    if (!isPlainRecord(rawAsset)) return null;
-    const kind = rawAsset.kind;
-    if (kind !== "image" && kind !== "video" && kind !== "audio") return null;
-    // 信 URL 自带 projectId(C4):跨项目拖进来的素材也能导出,不再整体回退 WebM。
-    const absolutePath = absolutePathFromLocalAssetUrlAnyProject(rawAsset.url);
-    if (!absolutePath) return null; // 非本地/无法解析 → 整体回退 WebM
-    resolvedAssets[assetId] = { id: assetId, kind, absolutePath };
-  }
-
-  const fps = Number(rawTimeline.fps);
-  const durationFrames = Number(rawTimeline.durationFrames);
-  if (!Number.isFinite(fps) || fps <= 0 || !Number.isFinite(durationFrames) || durationFrames <= 0) return null;
-
-  const manifest: NomiRenderManifestV1 = {
-    version: 1,
-    projectId,
-    createdAt: typeof rawManifest.createdAt === "string" ? rawManifest.createdAt : new Date().toISOString(),
-    timeline: {
-      fps,
-      durationFrames,
-      range: { startFrame: 0, endFrame: durationFrames },
-      tracks: rawTimeline.tracks as NomiRenderManifestV1["timeline"]["tracks"],
-      ...(Array.isArray(rawTimeline.transitions)
-        ? { transitions: rawTimeline.transitions as NomiRenderManifestV1["timeline"]["transitions"] }
-        : {}),
-    },
-    profile: profileWithAudio(rawProfile, false),
-    assets: resolvedAssets,
-  };
+  const read = readRenderManifest(rawManifest, projectId);
+  // 没有片段、或有素材拿不到 → 整体回退 WebM。
+  if (!read || read.unavailable.size > 0 || Object.keys(read.manifest.assets).length === 0) return null;
+  const { manifest } = read;
   assertValidManifest(manifest);
 
   const preparing = new AbortController();
@@ -198,7 +129,7 @@ async function tryBuildFiltergraphExport(
   try {
     const probed = await probeExportAssets(manifest.assets, { signal: preparing.signal });
     manifest.assets = probed.assets;
-    manifest.profile = profileWithAudio(rawProfile, probed.anyHasAudio);
+    manifest.profile = profileWithAudio(manifest.profile, probed.anyHasAudio);
   } finally {
     preparingExportAbortControllers.delete(preparing);
   }
@@ -256,7 +187,7 @@ export async function executeProductionRunExport(input: ProductionRunExportInput
   let result!: TimelineMp4ExportResult;
   try {
     if (prepared) {
-      const textOverlays = writeTextOverlayFiles(input.manifest, workDir);
+      const textOverlays = await writeTextOverlayFiles(input.manifest, workDir);
       result = await renderFiltergraphToMp4({
         jobId: `production-${runId}`,
         projectDir,
@@ -350,7 +281,7 @@ export async function startExportJob(
   planExport(executionManifest);
   const job = exportJobManager.createJob({ projectIdentity, projectDir, manifest, outputName: raw.outputName });
   if (prepared) {
-    const textOverlays = writeTextOverlayFiles(raw.manifest, job.jobDir);
+    const textOverlays = await writeTextOverlayFiles(raw.manifest, job.jobDir);
     preparedFiltergraphExports.set(job.id, {
       manifest: prepared.manifest,
       plan: compileFfmpegFiltergraph({ manifest: prepared.manifest, textOverlays }),

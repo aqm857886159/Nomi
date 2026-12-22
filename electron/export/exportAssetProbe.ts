@@ -60,6 +60,27 @@ function withProbe(asset: NomiRenderAsset, probe: MediaProbeMetadata): NomiRende
   };
 }
 
+/** 探一段素材。读不出 → 抛 ExportAssetProbeError；途中取消 → 抛 ExportCancelledError。导出和看成片都只从这里探。 */
+export async function probeExportAsset(asset: NomiRenderAsset, { signal }: Readonly<{ signal?: AbortSignal }> = {}): Promise<MediaProbeMetadata> {
+  throwIfCancelled(signal);
+  let probe: MediaProbeMetadata;
+  try {
+    probe = await probeMediaMetadata(asset.absolutePath, signal ? { signal } : {});
+  } catch (error) {
+    throwIfCancelled(signal);
+    const failure = new ExportAssetProbeError(failureFor(error), { assetId: asset.id, fileName: path.basename(asset.absolutePath) }, error);
+    // 界面只给人话；ffprobe 这一侧的错误类与码进日志（原话只给开发态终端，见 logging/redact.ts）。
+    logError("export", "asset_probe_failed", error, {
+      assetId: asset.id,
+      code: failure.code,
+      probeCode: error instanceof MediaProbeError ? error.code : "unknown",
+    });
+    throw failure;
+  }
+  throwIfCancelled(signal);
+  return probe;
+}
+
 /**
  * 按清单顺序逐个探测视频 / 音频素材，返回带探测结果的新素材表和「有没有任何一段带声音」。
  * 任一段失败 → 抛 ExportAssetProbeError（停在第一段失败的素材，编码器一次都不会被叫到）；
@@ -69,7 +90,6 @@ export async function probeExportAssets(
   assets: Readonly<Record<string, NomiRenderAsset>>,
   options: Readonly<{ signal?: AbortSignal }> = {},
 ): Promise<{ assets: Record<string, NomiRenderAsset>; anyHasAudio: boolean }> {
-  const { signal } = options;
   const probed: Record<string, NomiRenderAsset> = {};
   let anyHasAudio = false;
   for (const [assetId, asset] of Object.entries(assets)) {
@@ -77,22 +97,7 @@ export async function probeExportAssets(
       probed[assetId] = asset;
       continue;
     }
-    throwIfCancelled(signal);
-    let probe: MediaProbeMetadata;
-    try {
-      probe = await probeMediaMetadata(asset.absolutePath, signal ? { signal } : {});
-    } catch (error) {
-      throwIfCancelled(signal);
-      const failure = new ExportAssetProbeError(failureFor(error), { assetId, fileName: path.basename(asset.absolutePath) }, error);
-      // 界面只给人话；ffprobe 这一侧的错误类与码进日志（原话只给开发态终端，见 logging/redact.ts）。
-      logError("export", "asset_probe_failed", error, {
-        assetId,
-        code: failure.code,
-        probeCode: error instanceof MediaProbeError ? error.code : "unknown",
-      });
-      throw failure;
-    }
-    throwIfCancelled(signal);
+    const probe = await probeExportAsset(asset, options);
     probed[assetId] = withProbe(asset, probe);
     if (probe.hasAudio) anyHasAudio = true;
   }
