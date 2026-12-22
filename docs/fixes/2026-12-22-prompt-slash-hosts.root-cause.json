@@ -97,11 +97,61 @@
       "kind": "read",
       "path": "src/workbench/assets/PromptEditor.tsx",
       "symbol": "PromptSuggestionPanel"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/aiRewrite/AiRewriteBar.tsx",
+      "symbol": "openModelSettingsHome"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/aiRewrite/aiRewriteBinding.ts",
+      "symbol": "setRewriteDocumentIdentityTransaction"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/aiRewrite/rewriteModel.ts",
+      "symbol": "preparePromptRewrite"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/creation/WorkbenchEditor.tsx",
+      "symbol": "useAiRewrite"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+      "symbol": "useNodePromptRewrite"
+    },
+    {
+      "kind": "write",
+      "path": "src/workbench/generationCanvas/nodes/nodePromptRewrite.tsx",
+      "symbol": "useAiRewrite"
+    },
+    {
+      "kind": "read",
+      "path": "src/siteDemo/kit/desktopOnly.ts",
+      "symbol": "DESKTOP_ONLY"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/assets/promptRewrite.ts",
+      "symbol": "restoreMentions"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/agentPanelV4.ts",
+      "symbol": "zhAgentPanelV4"
+    },
+    {
+      "kind": "write",
+      "path": "src/i18n/locales/agentPanelV4.ts",
+      "symbol": "enAgentPanelV4"
     }
   ],
   "door_reduction": {
-    "before": 11,
-    "after": 10,
+    "before": 21,
+    "after": 20,
     "why_not": "Capture, composer and editor each handle keys in different phases. Filtering and list rendering are separate producers and consumers. The demo intercept runs only on the website. The editor mounts one panel for both suggestion types. Both rewrite hosts now share one project reader."
   },
   "generality_proof": "Both keyboard layers use one composition predicate. All canvas searches preserve match origin and both locales use the submit accessible name.",

@@ -18,6 +18,10 @@
     {
       "path": "src/workbench/creation/aiRewrite/rewriteController.ts",
       "symbol": "createRewriteController"
+    },
+    {
+      "path": "src/workbench/creation/aiRewrite/aiRewriteBinding.ts",
+      "symbol": "useAiRewrite"
     }
   ],
   "forbidden_derivations": [],

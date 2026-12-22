@@ -26,6 +26,10 @@
     {
       "path": "src/workbench/assets/promptSuggestionMenu.ts",
       "symbol": "dismissSuggestion"
+    },
+    {
+      "path": "src/workbench/assets/PromptSuggestionPanel.tsx",
+      "symbol": "PromptSuggestionPanel"
     }
   ],
   "forbidden_derivations": [],
