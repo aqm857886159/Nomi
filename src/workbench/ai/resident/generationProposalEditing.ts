@@ -5,11 +5,7 @@ type GenerationProposalNode = {
   kind?: string
   title?: string
   prompt?: string
-  modelKey?: string
-  /** Catalog routing identity emitted by the approval editor. */
-  vendor?: string
-  /** Backward-compatible alias of `vendor`; both are normalized before write. */
-  modelVendor?: string
+  model?: string
   modeId?: string
   variantId?: string
   params?: Record<string, string | number | boolean>
