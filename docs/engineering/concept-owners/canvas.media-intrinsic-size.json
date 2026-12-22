@@ -38,7 +38,7 @@
     "src/workbench/generationCanvas/nodes/useNodeMediaMeasurement.ts",
     "src/workbench/generationCanvas/nodes/useNodePanoramaHandlers.ts",
     "src/workbench/generationCanvas/nodes/whiteboard/InlineWhiteboard.tsx",
-    "src/workbench/generationCanvas/runner/projectAssetHealthCheck.ts",
+    "src/workbench/generationCanvas/resultMediaBackfillBridge.ts",
     "src/workbench/generationCanvas/runner/runProjectDelivery.ts",
     "src/workbench/generationCanvas/runner/textActions.ts",
     "src/workbench/generationCanvas/store/canvasRunActions.ts",

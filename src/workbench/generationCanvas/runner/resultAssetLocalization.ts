@@ -1,6 +1,7 @@
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { assetKindOf } from '../../assets/assetTypes'
-import { unwrapAssetImportResult } from '../../../../electron/shared/contracts/assetImportResult'
+import { hostedAssetUrl, type WorkbenchAssetDto } from '../../api/assetUploadApi'
+import { assetKindOf, type AssetKind } from '../../assets/assetTypes'
+import { AssetImportError, unwrapAssetImportResult } from '../../../../electron/shared/contracts/assetImportResult'
 import type { GenerationNodeResult } from '../model/generationCanvasTypes'
 import { readMediaDimensions, type MediaDimensions } from '../nodes/nodeSizing'
 import { awaitMediaTransfer, describePhaseSilence } from './generationPhaseDeadline'
@@ -20,6 +21,51 @@ export function isRemoteHttpUrl(url: string | undefined | null): boolean {
   return typeof url === 'string' && /^https?:\/\//i.test(url.trim())
 }
 
+export type RemoteMediaSaveRequest = Readonly<{ projectId: string; url: string; expectedKind: AssetKind; ownerNodeId: string | null }>
+export type SavedRemoteMedia = Readonly<{ projectId: string; sourceUrl: string; asset: WorkbenchAssetDto }>
+
+/** 本次运行里每条地址只下一遍：正在下的并进去，下成的直接给，失败的删掉让下次再试。 */
+const saves = new Map<string, Promise<WorkbenchAssetDto>>()
+const savedListeners = new Set<(saved: SavedRemoteMedia) => void>()
+
+/** 存好一条就通知一次，谁发起的都一样；把节点结果换成本机地址的只有 resultMediaBackfillBridge 一家。 */
+export function subscribeRemoteMediaSaved(listener: (saved: SavedRemoteMedia) => void): () => void {
+  savedListeners.add(listener)
+  return () => { savedListeners.delete(listener) }
+}
+
+async function downloadRemoteMedia({ projectId, url, expectedKind, ownerNodeId }: RemoteMediaSaveRequest): Promise<WorkbenchAssetDto> {
+  const importRemoteUrl = getDesktopBridge()?.assets?.importRemoteUrl
+  if (!importRemoteUrl) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
+  // 落盘关口按 expectedKind 核字节：记着是视频，下载到的就得是视频（V-1213）。
+  const asset = unwrapAssetImportResult(await awaitMediaTransfer(
+    importRemoteUrl({ projectId, url, kind: 'generated', expectedKind, ownerNodeId }),
+    (waitedMs) => new Error(describePhaseSilence('finalizing', waitedMs)),
+  )) as WorkbenchAssetDto
+  const localUrl = hostedAssetUrl(asset)
+  if (!localUrl || isRemoteHttpUrl(localUrl)) throw new AssetImportError({ code: 'capability_execution_failed', reason: 'import-failed' })
+  return asset
+}
+
+/** 把一条网页素材存进项目。打开项目补存、生成收尾、导出都走这里；存不下来就抛，怎么说由调用方定。 */
+export async function saveRemoteMedia(request: RemoteMediaSaveRequest): Promise<WorkbenchAssetDto> {
+  const key = `${request.projectId}\n${request.url}`
+  let save = saves.get(key)
+  if (!save) {
+    save = downloadRemoteMedia(request)
+    saves.set(key, save)
+    save.catch(() => saves.delete(key))
+  }
+  const asset = await save
+  for (const listener of savedListeners) listener({ projectId: request.projectId, sourceUrl: request.url, asset })
+  return asset
+}
+
+/** 测试专用：忘掉本次运行存过的地址。 */
+export function resetRemoteMediaSavesForTests(): void {
+  saves.clear()
+}
+
 /**
  * 确保一个生成结果的 url 落到本地。已是 nomi-local / 无 url → 原样返回（no-op）。
  * http(s) → 用 projectId 下载落盘，成功换成本地 url 并把原 CDN 留进 providerUrl；
@@ -36,29 +82,19 @@ export async function localizeRemoteResultUrl(
   if (!isRemoteHttpUrl(result.url)) return result
   const trimmedProjectId = String(projectId || '').trim()
   if (!trimmedProjectId) return result // 无项目可落（headless/首启窗口）→ 交给调用方，不硬塞
-  const importRemoteUrl = getDesktopBridge()?.assets?.importRemoteUrl
-  if (!importRemoteUrl) return result
-  // 落盘关口按它核字节：结果记着是视频，下载到的就得是视频（V-1213）。不是媒体结果就不落。
+  // 不是媒体结果就不落。
   const expectedKind = assetKindOf(result.type)
   if (!expectedKind) return result
   const remoteUrl = String(result.url)
   try {
-    const asset = unwrapAssetImportResult(await awaitMediaTransfer(importRemoteUrl({
-      projectId: trimmedProjectId,
-      url: remoteUrl,
-      kind: 'generated',
-      expectedKind,
-      ownerNodeId: nodeId,
-    }), (waitedMs) => new Error(describePhaseSilence('finalizing', waitedMs))))
-    const localUrl = typeof asset?.data?.url === 'string' ? asset.data.url.trim() : ''
+    const asset = await saveRemoteMedia({ projectId: trimmedProjectId, url: remoteUrl, expectedKind, ownerNodeId: nodeId })
     if (result.type === 'image' || result.type === 'video') {
-      const dimensions = readMediaDimensions(asset?.data?.width, asset?.data?.height)
+      const dimensions = readMediaDimensions(asset.data?.width, asset.data?.height)
       if (dimensions) onMediaDimensions?.(dimensions)
     }
-    if (!localUrl || localUrl === remoteUrl) return result
     return {
       ...result,
-      url: localUrl,
+      url: hostedAssetUrl(asset),
       // 原始 CDN 留进 providerUrl（若尚无）：vendor 侧可直用、留作诊断，但绝不再当播放主源。
       providerUrl: result.providerUrl || remoteUrl,
       ...(asset.id ? { assetId: asset.id } : {}),

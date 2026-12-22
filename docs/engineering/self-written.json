@@ -4086,10 +4086,6 @@
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },
     {
-      "path": "src/workbench/generationCanvas/runner/projectAssetHealthCheck.ts",
-      "reason": "画布节点的生成执行：提交、轮询、失败归属"
-    },
-    {
       "path": "src/workbench/generationCanvas/runner/promptRequirement.ts",
       "reason": "画布节点的生成执行：提交、轮询、失败归属"
     },

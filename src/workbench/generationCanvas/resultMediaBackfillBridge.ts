@@ -1,7 +1,8 @@
 // 项目打开后对节点结果做的后台补全——唯一 owner，两件事同一套纪律：
 // ① 补救本地化（2026-07-31 群反馈「生成的视频第二天就加载不出来了」的存量半边）：projectId 空窗时主进程跳过
-//    落盘，node.result.url 存的是厂商临时 CDN 链接（会过期）。项目一打开就后台 importRemoteAsset 落盘、把
-//    result.url 改写为 nomi-local://（原链接留在 providerUrl），顺带带上落盘回执的预览两栏。
+//    落盘，node.result.url 存的是厂商临时 CDN 链接（会过期）。项目一打开就后台落盘、把 result.url 改写为
+//    nomi-local://（原链接留在 providerUrl），顺带带上落盘回执的预览两栏和原始尺寸。下载走共用的 saveRemoteMedia
+//    （同一条地址只下一遍）；导出时才存下来的也由它通知到这里写回，节点结果换本机地址只有这一处。
 // ② 补预览（2026-10-16 起图片也补）：没有已知预览事实的 nomi-local 图 / 视频——升级前的旧数据、
 //    thumbnailUrl 等于 url 的旧形状、或只交了 URL 的入口（白板、截图、抽帧……）——向主进程要一份
 //    （sidecar 有就直接给，缺图时从源生成内存预览），把小图 + 预览事实写回结果。这是画布「预览」不变式的第二道共享边界：
@@ -14,13 +15,15 @@
 //
 // 纪律：幂等（同 node+url 每次打开只补一次预览；写回后有事实就不再进队）；失败记「预览缺失」事实，不重试风暴；
 // 写回前核对 url 未被替换（重生成 / 转码自愈竞态时绝不覆盖新结果）；只看 result 真变了的节点（打字不触发全表扫描）。
-import { hostedAssetCanvasPreview, hostedAssetUrl, importWorkbenchRemoteAssetUrl } from '../api/assetUploadApi'
+import { hostedAssetCanvasPreview, hostedAssetUrl } from '../api/assetUploadApi'
 import { assetKindOf } from '../assets/assetTypes'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import { useGenerationCanvasStore } from './store/generationCanvasStore'
 import type { GenerationCanvasNode, GenerationNodeResult } from './model/generationCanvasTypes'
 import { isProjectExecutionContextCurrent, subscribeProjectOpened, type ProjectExecutionContext } from '../project/projectCanvasReadSurface'
+import { isRemoteHttpUrl, saveRemoteMedia, subscribeRemoteMediaSaved, type SavedRemoteMedia } from './runner/resultAssetLocalization'
+import { computeMediaMetaPatch, readMediaDimensions } from './nodes/nodeSizing'
 import { lastCanvasView, visibleCanvasRect, type CanvasRect } from './store/canvasVisibleArea'
 import { deferredNodeMediaQuietForMs } from './nodes/deferredNodeMediaQueue'
 import {
@@ -39,9 +42,7 @@ const PREVIEW_BACKFILL_START_DELAY_MS = 3_000
 const PREVIEW_BACKFILL_QUIET_MS = 1_000
 
 export function shouldRelocalizeResult(result: GenerationNodeResult | null | undefined): boolean {
-  if (!result) return false
-  if (result.type !== 'image' && result.type !== 'video') return false
-  return /^https?:\/\//i.test(String(result.url || '').trim())
+  return Boolean(result && assetKindOf(result.type) && isRemoteHttpUrl(result.url))
 }
 
 /** 没有已知预览事实的本地图 / 视频（thumbnailUrl 等于 url 的旧形状也算没有）。已经记了 missing 的不再补。 */
@@ -65,10 +66,11 @@ export function relocalizedResultPatch(
 ): GenerationNodeResult | null {
   const next = String(localUrl || '').trim()
   if (!next || next === result.url) return null
-  // 预览两栏来自落盘回执：派生了就挂小图；没派生出来就是明确的事实，不回落成「源即预览」，
-  // 视频也不留远端封面链（它和源一起过期）。
+  // 图 / 视频的预览两栏来自落盘回执：派生了就挂小图；没派生出来就是明确的事实，不回落成「源即预览」，
+  // 视频也不留远端封面链（它和源一起过期）。声音 / 3D 没有派生预览，原有的封面留着。
+  const visual = result.type === 'image' || result.type === 'video'
   return {
-    ...withPreviewFields(result, preview ?? {}),
+    ...(visual ? withPreviewFields(result, preview ?? {}) : result),
     url: next,
     providerUrl: result.providerUrl || result.url,
     ...(assetId ? { assetId } : {}),
@@ -83,10 +85,12 @@ export function backfilledPreviewPatch(result: GenerationNodeResult, preview: Pr
   return withPreviewFields(result, fields)
 }
 
-const relocalizationAttempts = new Set<string>()
-
 /** 写回前的竞态核对：换了项目、节点没了、结果已被替换 → 放弃。版本列表里同一个 url 的条目一起补。 */
-function writeBack(project: ProjectExecutionContext, nodeId: string, sourceUrl: string, persist: boolean, patchFor: (current: GenerationNodeResult) => GenerationNodeResult | null): void {
+function writeBack(
+  project: ProjectExecutionContext, nodeId: string, sourceUrl: string, persist: boolean,
+  patchFor: (current: GenerationNodeResult) => GenerationNodeResult | null,
+  metaFor?: (node: GenerationCanvasNode) => Record<string, unknown> | undefined,
+): void {
   if (!isProjectExecutionContextCurrent(project)) return
   const state = useGenerationCanvasStore.getState()
   const node = state.nodes.find((candidate) => candidate.id === nodeId)
@@ -101,28 +105,34 @@ function writeBack(project: ProjectExecutionContext, nodeId: string, sourceUrl: 
     return patched
   })
   if (!resultPatch && !historyChanged) return
+  const meta = resultPatch ? metaFor?.(node) : undefined
   state.updateNode(nodeId, {
     ...(resultPatch ? { result: resultPatch } : {}),
+    ...(meta ? { meta } : {}),
     ...(historyChanged && history ? { history } : {}),
   }, { history: false, emit: false, persist })
 }
 
-async function relocalizeNode(nodeId: string, result: GenerationNodeResult, project: ProjectExecutionContext): Promise<void> {
-  const sourceUrl = String(result.url || '')
-  // 它该是哪一类就是结果记着的那一类；不是媒体结果就没有可补的本地文件。
+/** 一条网页素材存好了：当前项目里用到它的结果（含旧版本）都换成本机地址。 */
+function writeBackSaved(project: ProjectExecutionContext, { projectId, sourceUrl, asset }: SavedRemoteMedia): void {
+  if (projectId !== project.binding.projectId) return
+  const dimensions = readMediaDimensions(asset.data.width, asset.data.height)
+  for (const { id, result, history } of useGenerationCanvasStore.getState().nodes) {
+    if (result?.url !== sourceUrl && !history?.some((entry) => entry?.url === sourceUrl)) continue
+    writeBack(project, id, sourceUrl, true,
+      (current) => relocalizedResultPatch(current, hostedAssetUrl(asset), asset.id, hostedAssetCanvasPreview(asset, current.type)),
+      (node) => dimensions
+        ? computeMediaMetaPatch({ resultType: node.result?.type, meta: node.meta || {}, ...dimensions, durationSeconds: node.result?.durationSeconds })?.meta
+        : undefined)
+  }
+}
+
+function relocalizeNode(nodeId: string, result: GenerationNodeResult, project: ProjectExecutionContext): void {
   const expectedKind = assetKindOf(result.type)
   if (!expectedKind) return
-  try {
-    const dto = await importWorkbenchRemoteAssetUrl(sourceUrl, undefined, {
-      projectBinding: project.binding, assertCurrent: project.assertCurrent, ownerNodeId: nodeId, kind: 'generated', expectedKind,
-    })
-    const localUrl = hostedAssetUrl(dto)
-    writeBack(project, nodeId, sourceUrl, true, (current) =>
-      relocalizedResultPatch(current, localUrl, dto?.id, hostedAssetCanvasPreview(dto, current.type)))
-  } catch (error) {
-    // 链接已死 / 换了项目 → 静默不打扰；attempted 只在本次启动生效，下次打开会再试。
-    logRendererWarn('result-media-backfill-failed', { nodeId }, error)
-  }
+  // 链接已死 / 网络不通 → 静默不打扰，下次打开再试。
+  saveRemoteMedia({ projectId: project.binding.projectId, url: String(result.url), expectedKind, ownerNodeId: nodeId })
+    .catch((error: unknown) => logRendererWarn('result-media-backfill-failed', { nodeId }, error))
 }
 
 export type PreviewBackfillDeps = {
@@ -296,7 +306,10 @@ export function initResultMediaBackfillBridge(deps: PreviewBackfillDeps | null =
       controller.abort()
       projectSignal?.removeEventListener('abort', onProjectAbort)
     }
+    const unsubscribeSaved = subscribeRemoteMediaSaved((saved) => { if (sessionLive(session)) writeBackSaved(project, saved) })
+    controller.signal.addEventListener('abort', unsubscribeSaved, { once: true })
     const seenResults = new WeakSet<GenerationNodeResult>()
+    const relocalizationAttempts = new Set<string>()
     const previewAttempts = new Set<string>()
     const queuedKeys = new Set<string>()
     let pending: PreviewCandidate[] = []
@@ -333,11 +346,11 @@ export function initResultMediaBackfillBridge(deps: PreviewBackfillDeps | null =
         const result = node.result
         if (!result || seenResults.has(result)) continue
         seenResults.add(result)
-        const key = `${project.binding.projectId}:${node.id}:${String(result.url || '')}`
         if (shouldRelocalizeResult(result)) {
-          if (relocalizationAttempts.has(key)) continue
-          relocalizationAttempts.add(key)
-          void relocalizeNode(node.id, result, project)
+          const url = String(result.url)
+          if (relocalizationAttempts.has(url)) continue
+          relocalizationAttempts.add(url)
+          relocalizeNode(node.id, result, project)
           continue
         }
         fresh.push(node)
@@ -366,9 +379,4 @@ export function initResultMediaBackfillBridge(deps: PreviewBackfillDeps | null =
     unsubscribeStore()
     endSession()
   }
-}
-
-/** 测试专用：清掉本次启动的「已试过」记录。 */
-export function resetResultMediaBackfillAttemptsForTests(): void {
-  relocalizationAttempts.clear()
 }

@@ -4,30 +4,12 @@ import { resolveFilmstripRequest } from './useFilmstrip'
 describe('resolveFilmstripRequest', () => {
   it('uses the project encoded in a cross-project local asset URL', () => {
     const videoUrl = 'nomi-local://asset/project%20a/assets/generated/video.mp4'
-
-    expect(resolveFilmstripRequest(videoUrl, {
-      explicitProjectId: 'project-b',
-      activeProjectId: 'project-c',
-    })).toEqual({
-      videoUrl,
-      projectId: 'project a',
-      key: `project a::${videoUrl}`,
-    })
+    expect(resolveFilmstripRequest(videoUrl)).toEqual({ videoUrl, projectId: 'project a', key: `project a::${videoUrl}` })
   })
 
-  it('falls back from an explicit project to the active project for non-local URLs', () => {
-    expect(resolveFilmstripRequest('https://cdn.test/video.mp4', {
-      explicitProjectId: 'project-b',
-      activeProjectId: 'project-c',
-    })?.projectId).toBe('project-b')
-
-    expect(resolveFilmstripRequest('https://cdn.test/video.mp4', {
-      activeProjectId: 'project-c',
-    })?.projectId).toBe('project-c')
-  })
-
-  it('rejects an empty URL or a request with no usable project', () => {
-    expect(resolveFilmstripRequest('', { activeProjectId: 'project-c' })).toBeNull()
-    expect(resolveFilmstripRequest('https://cdn.test/video.mp4', {})).toBeNull()
+  // 2026-12-23 实测：一段还是网页链接的视频，打开项目时主进程整段下了 3 遍，胶片条占一遍。
+  it('还是网页链接的不抽：等后台存到本机，不让主进程为一条胶片再下一遍', () => {
+    expect(resolveFilmstripRequest('https://cdn.test/video.mp4')).toBeNull()
+    expect(resolveFilmstripRequest('')).toBeNull()
   })
 })

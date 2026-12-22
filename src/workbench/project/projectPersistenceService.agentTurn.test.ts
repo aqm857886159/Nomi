@@ -10,7 +10,6 @@ vi.mock('./workbenchProjectSession', () => ({
   clearActiveWorkbenchProjectSaveTarget: vi.fn(), restoreWorkbenchProjectPayload: deps.restore,
   replayCanvasEventTailAndSealGenesis: deps.replay, subscribeWorkbenchProjectPersistence: vi.fn(),
 }))
-vi.mock('../generationCanvas/runner/projectAssetHealthCheck', () => ({ runProjectAssetHealthCheck: vi.fn().mockResolvedValue(undefined) }))
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
 import { createDefaultWorkbenchProjectPayload } from './projectRecordSchema'
 import { useShotVerifyStore } from '../generationCanvas/agent/shotVerifyStore'
