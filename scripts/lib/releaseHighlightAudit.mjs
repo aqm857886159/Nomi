@@ -212,7 +212,7 @@ export function classifyReleaseCommit({ subject, files = [] }) {
 }
 
 function collectFirstParentCommits(repoRoot, prevTag, targetRef) {
-  const result = spawnSync('git', ['log', '--first-parent', '--name-only', '--format=COMMIT:%H%x1f%s', `${prevTag}..${targetRef}`], {
+  const result = spawnSync('git', ['log', '-z', '--first-parent', '--name-only', '--format=COMMIT:%H%x1f%s%x00', `${prevTag}..${targetRef}`], {
     cwd: repoRoot,
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
@@ -226,15 +226,17 @@ function collectFirstParentCommits(repoRoot, prevTag, targetRef) {
     buckets[classifyReleaseCommit(current)].push(current)
     current = null
   }
-  for (const line of result.stdout.split('\n')) {
-    if (line.startsWith('COMMIT:')) {
+  for (const token of result.stdout.split('\0')) {
+    const cleaned = token.replace(/^\n+/, '')
+    if (!cleaned) continue
+    if (cleaned.startsWith('COMMIT:')) {
       flush()
-      const sep = line.indexOf('\x1f')
-      const sha = line.slice(7, sep)
-      const subject = line.slice(sep + 1)
+      const sep = cleaned.indexOf('\x1f')
+      const sha = cleaned.slice(7, sep)
+      const subject = cleaned.slice(sep + 1)
       current = { sha: sha.slice(0, 9), subject, files: [] }
-    } else if (current && line.trim()) {
-      current.files.push(line.trim())
+    } else if (current) {
+      current.files.push(cleaned)
     }
   }
   flush()
