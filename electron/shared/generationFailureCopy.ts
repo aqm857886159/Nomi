@@ -287,6 +287,11 @@ export function offersPaidRerun(actions: FailureButtons): boolean {
   return actions.primary === 'retry' || actions.secondary === 'retry'
 }
 
+/** 对话条上表里没有可摆的动作时，还给不给「重试」：要改节点参考才能过的不给（那里没有改参考的去处，原样再按不会成）。 */
+export function allowsFallbackRetry({ unchangedResend }: Pick<NomiProblemDetails, 'unchangedResend'>): boolean {
+  return unchangedResend !== 'trimmed-request'
+}
+
 /**
  * 整组「重试失败的 N 个」和任务中心「全部重试」带不带上。只读表里那一句「原样再发会怎样」，不按按钮名猜：
  * 发同一份的、还会停在本机的带上（后者一个请求都不发）；会改少了再发的不带——批量一点就少发几张参考还照常收钱，

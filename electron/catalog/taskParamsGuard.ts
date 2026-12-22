@@ -186,8 +186,10 @@ export function imageEditGuardRefusal(
   if (kind !== "image_edit" && kind !== "image_to_video") return null;
   const what = kind === "image_edit" ? "图生图" : "图生视频";
   if (!hasImageEditReferences(request, selected)) {
+    // 这句按字面认回「缺参考图」，没有自己的码（和改动前同一句，这里只是换了包它的壳）。
+    const missingReference = `${what}缺少参考图：这次请求里没有任何图片可以发给模型。请连接一张图片节点（或在参考槽添加图片）后再生成${kind === "image_edit" ? "，或切回「文生图」" : ""}。`;
     // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 按这句字面认「缺参考图」
-    return new Error(`${what}缺少参考图：这次请求里没有任何图片可以发给模型。请连接一张图片节点（或在参考槽添加图片）后再生成${kind === "image_edit" ? "，或切回「文生图」" : ""}。`);
+    return new Error(missingReference);
   }
   if (!hasMapping) {
     // 别再让用户「删除后重新接入一次」——中转视频模型缺这条通道的根因在接入路径本身（它从来不建

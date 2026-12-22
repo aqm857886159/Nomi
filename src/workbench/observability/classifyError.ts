@@ -104,6 +104,7 @@ export function describeSurfaceFailure(message: string, transient?: boolean) {
     /** 动作表给这一类的主次（与节点卡同一份）；错误条按自己接得上的动作用 pickFailureButtons 退让，不在出口再认一遍。 */
     primary: problem.primary,
     secondary: problem.secondary,
+    unchangedResend: problem.unchangedResend,
     raw: problem.raw || message,
   }
 }

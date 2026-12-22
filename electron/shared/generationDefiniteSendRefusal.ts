@@ -6,6 +6,7 @@
  * 实现它的错误：ModeInputMissingError（方式要的输入请求里没有，electron/catalog/modeInputRefusal.ts）。
  * 以后别的确定拒收（如请求体指纹漂移）接上来 = 让那个错误实现这个接口。
  */
+import { tagNomiError } from "./nomiErrorCodes";
 import type { NomiErrorCode } from "./observability/errorTaxonomy";
 
 export interface DefiniteSendRefusal {
@@ -32,6 +33,9 @@ export class PreSendError extends Error implements ExplainedSendRefusal {
     this.name = "PreSendError";
   }
 }
+
+/** 素材本身不能用：原因码既挂在错误上，也写进消息里跟着过进程边界。 */
+export const invalidAsset = (message: string): PreSendError => new PreSendError("asset-invalid", tagNomiError("asset-invalid", message));
 
 /** 错误本身或它的 `cause` 链里第一个说得出原因的拒发。 */
 export function explainedRefusalOf(error: unknown): ExplainedSendRefusal | undefined {

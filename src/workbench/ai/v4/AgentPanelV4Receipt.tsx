@@ -1,7 +1,7 @@
 import { describeSurfaceFailure } from '../../observability/classifyError'
 import { openComposerModelPickerFrom } from '../../observability/failureActionPorts'
 import { narrateErrorActionLabel } from '../../observability/narrate'
-import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
+import { allowsFallbackRetry, pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
 import { ErrorDetailsDisclosure } from '../../observability/ErrorDetailsDisclosure'
 import { WorkbenchButton, WorkbenchIconButton } from '../../../design/actions'
 import { openModelSettingsHome } from '../../../ui/onboarding/apimartConnectRoute'
@@ -382,7 +382,6 @@ function projectFailureView(
     }
   }
   const report = describeSurfaceFailure(input.raw, input.transient)
-  const labelContext = 'actionContext' in report && typeof report.actionContext === 'string' ? { context: report.actionContext } : undefined
   const problem = input.identity ?? report.identity
   const table = isGenerationIdentity(problem)
     ? pickFailureButtons(
@@ -392,13 +391,12 @@ function projectFailureView(
       )
     : { primary: null, secondary: null }
   const primary: FailureView['primary'] = (table.primary && AGENT_TABLE_ACTION[table.primary])
-    // 要改节点参考才能过的，对话条上没有那个去处，也不给「重试」：原样再按不会成。
-    || (options.hasOnAction && report.primary !== 'edit-references' ? 'retry' : 'feedback')
+    || (options.hasOnAction && allowsFallbackRetry(report) ? 'retry' : 'feedback')
   const actionLabel = primary === 'retry'
     ? (options.action || t('agentPanelV4.retry'))
     : primary === 'feedback'
       ? t('generationCommon.error.feedback')
-      : narrateErrorActionLabel(table.primary ?? 'switch-model', 'primary', labelContext)
+      : narrateErrorActionLabel(table.primary ?? 'switch-model', 'primary')
   const secondaryAction = table.secondary ? AGENT_TABLE_ACTION[table.secondary] : undefined
   return {
     summary: input.localizedReason || t('agentPanelV4.errorTurnFailed', { reason: report.reason }),
@@ -407,7 +405,7 @@ function projectFailureView(
     problem,
     primary,
     actionLabel,
-    ...(table.secondary && secondaryAction ? { secondary: { action: secondaryAction, label: narrateErrorActionLabel(table.secondary, 'secondary', labelContext) } } : {}),
+    ...(table.secondary && secondaryAction ? { secondary: { action: secondaryAction, label: narrateErrorActionLabel(table.secondary, 'secondary') } } : {}),
   }
 }
 
