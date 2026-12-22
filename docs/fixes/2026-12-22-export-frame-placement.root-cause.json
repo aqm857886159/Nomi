@@ -102,7 +102,7 @@
       "path": "electron/export/ffmpegFiltergraph.ts",
       "entry_point": "buildVisualGraph（单个片段）",
       "disposition": "enforced",
-      "evidence": "改走 placeOnTimeline，enable 删除；旧实现在逐帧测试上 34 例红，改后全绿。"
+      "evidence": "改走 placeOnTimeline，enable 删除；旧实现在现在这版逐帧测试上 54 例片段全红，改后全绿。"
     },
     {
       "path": "electron/export/ffmpegFiltergraph.ts",
