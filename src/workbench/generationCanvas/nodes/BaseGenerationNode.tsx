@@ -2,9 +2,8 @@ import NodeGenerationComposer from './LazyNodeGenerationComposer'
 import { notify } from '../../../ui/notificationPolicy'
 import React, { type JSX } from 'react'
 import { useWhiteboardSession } from './whiteboard/whiteboardSession'
-import { resolveNodeRenderKind, isCardRenderKind, nodeHasGenerationComposer } from './resolveRenderKind'
+import { resolveNodeRenderKind, isCardRenderKind } from './resolveRenderKind'
 import ShotMountBadges from './render/ShotMountBadges'
-import { nodeHasVersionCards } from './versionCards/nodeVersionEntries'
 import { useLabelCoveredByVersionGrid } from './versionCards/versionGridCoverage'
 import { NodeHoverTimelineHandle } from './NodeFloatingToolbar'
 import { useNodeDragResize } from './useNodeDragResize'
@@ -19,7 +18,8 @@ import { NodeGenerationStatus } from './NodeGenerationStatus'
 import { sampleRowOwnsProgress } from '../model/sampleFacts'
 import { NodeBelowRowSpace } from './nodeOutsideRows'
 import { ProductionShotOverlays } from './ProductionShotOverlays'
-import { useHasNodeAttachedPanel } from './nodeAttachedPanel'
+import { useClearHiddenNodePromptFocus } from './nodePromptFocus'
+import { useShouldMountGenerationComposer } from './generationComposerVisibility'
 import { TechnicalReviewBadge } from './TechnicalReviewBadge'
 import { DerivedReadyBadge } from '../quickActions/DerivedReadyBadge'
 import { isDerivedPromptReady } from '../quickActions/deriveFromNode'
@@ -66,7 +66,6 @@ function BaseGenerationNodeImpl({
   const isMultiSelectActive = Boolean(
     selected && (isMultiSelectActiveProp ?? useGenerationCanvasStore.getState().selectedNodeIds.length > 1),
   )
-  const showVersionCards = React.useMemo(() => nodeHasVersionCards(node), [node])
   const sizeBounds = getNodeResizeBounds(node)
   const videoPreview = useNodeVideoPreviewIntent(node.result?.type === 'video')
 
@@ -103,9 +102,8 @@ function BaseGenerationNodeImpl({
   const shotIdentity = useShotIdentity(node.id)
   const mountedCards = useMountedCards(node.id)
   const whiteboardOpen = useWhiteboardSession((state) => state.nodeId === node.id) && !readOnly
-  const versionGridOpen = showVersionCards && Boolean(node.resultStackOpen)
-  const attachedPanelOpen = useHasNodeAttachedPanel(node.id)
-  const composerWanted = selected && !isMultiSelectActive && !readOnly && !versionGridOpen && !attachedPanelOpen && nodeHasGenerationComposer(node.kind)
+  const composerWanted = useShouldMountGenerationComposer(selected && !isMultiSelectActive && !readOnly ? node : undefined)
+  useClearHiddenNodePromptFocus(node.id, composerWanted, readOnly)
   const composerMounted = React.useDeferredValue(composerWanted)
   const [belowRowSpace, setBelowRowSpace] = React.useState(0)
   const [hovered, setHovered] = React.useState(false)
