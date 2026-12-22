@@ -1,12 +1,12 @@
 import React from 'react'
 import type { Editor } from '@tiptap/react'
-import { NomiLogoMark } from '../../../design/identity'
 import type { LibraryPrompt } from '../../api/promptLibraryApi'
 import { canvasSlashRows } from '../../assets/promptSlashRows'
 import type { PromptSlashSource } from '../../assets/promptSuggestionMenu'
 import { useAiRewrite, type AiRewrite } from '../../creation/aiRewrite/aiRewriteBinding'
 import { rewriteDocumentIdentity, setRewriteDocumentIdentityTransaction } from '../../creation/aiRewrite/rewriteSession'
 import { useOpenProjectId } from '../../project/useOpenProjectId'
+import { PromptAssistIcon } from './NodePromptOptimizer'
 
 export function canvasSlashMenu({ items, hasTextModel, rewrite, isVideo, getDraft, onPrompt }: {
   items: readonly LibraryPrompt[]
@@ -18,7 +18,7 @@ export function canvasSlashMenu({ items, hasTextModel, rewrite, isVideo, getDraf
 }): PromptSlashSource {
   return {
     host: 'canvas',
-    assistIcon: <NomiLogoMark size={16} />,
+    assistIcon: <PromptAssistIcon />,
     rows: query => canvasSlashRows(items, query, hasTextModel, getDraft().trim() === ('/' + query).trim()),
     onSelect(row) {
       if (row.prompt) onPrompt(row.prompt)
