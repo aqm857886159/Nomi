@@ -1,6 +1,6 @@
 # 设计卡：时间轴编辑规则收成一套（剪辑主线第 0 步，第 1 个 PR）
 
-- 状态：停点 1，只有设计、普查和会红的测试，产品代码一行没改。协调点头后才实现。
+- 状态：⏳ 已拍板·未开工。停点 1 已收，7 件事协调已拍板（见「已拍板的 7 件」）。产品代码一行没改，停点 2 等协调放行。
 - 普查基线：`origin/main` 的 `904f0143c3`。下面的行号都是这个提交上的。
 - 会红的测试：`src/workbench/timeline/timelineManualAgentParity.test.tsx`，20 条，在 main 上 17 红 3 绿。
 - 方向检查：`docs/engineering/direction-checks/2026-12-22-timeline-edit-rules-one-home.md`
@@ -26,8 +26,8 @@
 | 格 | 结论 | 证据 |
 |---|---|---|
 | ★1 用户怎么用 | 当我在剪一条片子，我想拖、点、让 Agent 改、在画布剪辑节点里改都得到同一个结果，以便不用记「哪种改法会出什么事」。真实任务：① 给配音加淡入淡出后切开，再继续剪；② 把同一张图连着放两次，删掉其中一段；③ 把裁掉的结尾再拉回来，手动和 Agent 各一次。不做：多轨、图片进视频轨、Agent 新增「放上轨 / 换来源 / 改画幅 / roll」（下一个 PR）、任何看得见的样子。指标：对拍测试 17 红变 0；能写时间轴内容的地方从 38 处变 1 处 | 量具：`pnpm exec vitest run src/workbench/timeline/timelineManualAgentParity.test.tsx`；写入口计数见「谁能写时间轴」 |
-| ★1b 连带界面 | Agent 回执：撞到别的片段从「失败」变成「已移动」，用现成的成功文案，不新增（推断，停点 2 看真回执）。撤销按钮：只做过画面取景、字幕大小、对齐到镜头的，现在是灰的，改后能点 | `TimelinePanel.tsx:124`、`:411`；人工 |
-| ★1c 老用户 | 存盘格式不动，`version` 仍是 1，退回上一版照样打得开。风险只有一个：内核会拒绝整条「本来就不合法」的时间轴，今天的载入不修这些。实测载入后仍在的：片段编号重复、片段重叠、转场指着不存在的片段；字幕重叠和过长的淡入淡出会被修好。所以载入时要补一步修复（见「要协调定」第 1 件），否则手动也会跟着拒绝，老项目反而更难改。停点 2 用真实旧版本的数据验 | 探针：`normalizeTimeline` 后跑 `validateTimeline`；`timelineMath.ts:139` |
+| ★1b 连带界面 | Agent 回执：撞到别的片段从「失败」变成「已移动」，并写出被顺带挪动的是哪几段；改动确认卡的那一行也加这一句（停点 2 看真回执）。撤销按钮：只做过画面取景、字幕大小、对齐到镜头的，现在是灰的，改后能点 | `TimelinePanel.tsx:124`、`:411`；人工 |
+| ★1c 老用户 | 存盘格式不动，`version` 仍是 1，退回上一版照样打得开。风险只有一个：内核会拒绝整条「本来就不合法」的时间轴，今天的载入不修这些。实测载入后仍在的：片段编号重复、片段重叠、转场指着不存在的片段；字幕重叠和过长的淡入淡出会被修好。所以载入时要补一步修复（见「已拍板的 7 件」第 1 件），否则手动也会跟着拒绝，老项目反而更难改。停点 2 用真实旧版本的数据验 | 探针：`normalizeTimeline` 后跑 `validateTimeline`；`timelineMath.ts:139` |
 | ★2 谁说了算 | 内容与规则归 `kernel/timelineKernel.ts`；实时播放头归 `setTimelinePlayhead`（概念 `timeline.playhead-state`）；拖动落位归 `insertInOrder`（概念 `timeline.drop-placement`）。这个「1」靠「别处拿不到原料」保持：仓库状态里的时间轴改成只有内核能盖章的类型，别处写不进去 | `node scripts/door-map.mjs applyTimelineOperations`；「谁能写时间轴」 |
 | ★3 源头无错与单源演进 | 换一种做法：手动侧整套删掉，全部改调内核；内核里错的那几条同时改对。不沿原方向补（时间轴目录、工作台状态和剪辑节点 60 天里已有 30 个修复提交）。以前定的「Agent 移动撞片段仍报错」（概念 `timeline.drop-placement` 的说明）不再服务创作者，一并替换。做法见「怎么在源头做不出来」 | `git log --full-history --since=60.days --oneline --no-merges -- src/workbench/timeline src/workbench/workbenchStore.ts 'src/workbench/generationCanvas/nodes/clipNode*.ts' \| grep -cE '^[0-9a-f]+ fix'`（30）；`check:self-written` |
 | ★4 全状态 | 空时间轴：照旧。成功：三个入口结果相同。不成立的动作（切在片段外、裁到底）：什么都不变，Agent 收到原因，手动不弹东西。拖动中途取消：回到拖之前，不留撤销步。其余（加载、过期、能力不可用）：不适用：没有异步和模型参与。不改界面，拍板图不适用 | `timelineGesture.test.ts`；对拍测试 |
@@ -58,13 +58,14 @@
 
 只从代码看出、没写测试的：吸附用的是存盘那份播放头，不是正在走的那个（探针实测播放头在 100、吸附点在 0）；裁剪碰到邻居后往回拉，手柄会和鼠标错开。
 
-## 要协调定的事
+## 已拍板的 7 件
 
-**1. 老项目里已经重复的编号，载入时给第二段换一个新编号。推荐：换。** 任务书写了「老片段 id 一个不动」，但重复的编号留着，那两段永远拖不动。只动重复的第二段及以后，第一段和其他片段不动，转场留在第一段上。不同意的话，这类项目只能一直坏着。
+**1. 老项目里已经重复的编号，载入时给第二段换一个新编号。已定：换。** 任务书写了「老片段 id 一个不动」，但重复的编号留着，那两段永远拖不动。只动重复的第二段及以后，第一段和其他片段不动，转场留在第一段上。
+新编号必须每次算出来都一样：原编号加 `~2`、`~3`，撞到已有的就往后数，不用随机数。否则没保存就关掉再开，编号会变，之前记下的编号全部失效。字幕今天遇到重复编号就是随机换的（`timelineMath.ts:175`），一起改成这个算法。测试：同一份坏项目载入两次，编号相同。
 
-**2. 「同一素材放两次」要不要抢在重构前单独修。推荐：先修。** 两处构造编号改成随机，约十行；老用户现在就会碰到，重构还要些时间。
+**2. 「同一素材放两次」抢在重构前单独修。已定：先修。** 已单独开 PR #2189（已推送待合入），素材库那一处改成随机编号。画布节点那一处（`buildClipFromGenerationNode.ts:79`）留在这个 PR，因为还要一起改防重登记，见「片段编号」。
 
-**3. 撞到别的片段。推荐：Agent 和剪辑节点都用预览页现在的拖动规则。** 预览页拖动的手感不变。微移每次 1 帧，实测结果和拖动规则一样，跟着收，不会有感觉。
+**3. 撞到别的片段。已定：Agent 和剪辑节点都用预览页现在的拖动规则。** 预览页拖动的手感不变。微移每次 1 帧，实测结果和拖动规则一样，跟着收，不会有感觉。
 
 ```
 原来            a[0,60)  b[60,120)  空  c[150,210)      动作：把 c 移到第 20 帧
@@ -73,7 +74,9 @@ Agent 现在      不动，报错                               → 改成上一
 剪辑节点现在    a[0,60)  b[60,120)  c[120,180)          → 改成预览页那一行
 ```
 
-**4. 剪辑节点里删一段。推荐：和预览页一样留空隙，⇧Delete 才合拢。** 代价：习惯了节点里自动合拢的人会看到空隙；⇧Delete 在节点里现在按了没反应，要一起接上（`ClipNode.tsx:495` 旁边加一行，不碰键盘监听）。另一个选择是只合拢被删的这一段，好处是不留空隙，代价是同一个 Delete 键在两个地方结果不同。
+顺带挪走了别的片段，回执必须列出是哪几段、从哪到哪。做法：内核给结果加一条 `warning`，代码 `clips_shifted`，正文写片段名和前后时间；给模型的结果格式里本来就有这个位置（`diagnostics`），不用改格式。连带一处：失败时现在拿第一条诊断当原因（`timelineCapabilityTarget.ts:287`），提醒排在前面就会报错原因，改成拿第一条 `error`。
+
+**4. 剪辑节点里删一段。已定：拆出去，这次不改。** 节点仍自动合拢，预览页仍留空隙。同一个 `remove` 操作加一个只有我们自己的代码能填的参数 `closeAllGaps`，节点传、预览页不传；节点自带的那套合拢算法（`compactTimeline`）删掉。
 
 ```
 原来            a[0,60)  b[60,120)  空30  c[150,210)    动作：删 b
@@ -82,7 +85,7 @@ Agent 现在      不动，报错                               → 改成上一
 剪辑节点现在    a[0,60)  c[60,120)                       连创作者自己留的 30 帧空隙也没了
 ```
 
-**5. Agent 改字幕时间。推荐：只改时长的，拉到下一条开头为止；整条挪走的，照旧找最近的空位。**
+**5. Agent 改字幕时间。已定：只改时长的，拉到下一条开头为止；整条挪走的，照旧找最近的空位。**
 
 ```
 原来            t1[0,30)  t2[40,70)                     动作：t1 改成 0–60
@@ -90,9 +93,9 @@ Agent 现在      t2[40,70)  t1[70,130)                   整条跳走，还说�
 建议            t1[0,40)  t2[40,70)                     回执写明实际停在 40
 ```
 
-**6. 裁剪手柄错位。推荐：这次一起改。** 按「从按下那一刻算总共拖了多少」来裁，不再一小步一小步累加。现在：右边往外拖 40 帧，碰到邻居只长了 10 帧，鼠标再退回原处，片段反而比原来短 30 帧。改后：鼠标退回原处，片段也回到原样。（状态层实测；真窗口没跑。）
+**6. 裁剪手柄错位。已定：这次一起改。** 按「从按下那一刻算总共拖了多少」来裁，不再一小步一小步累加。现在：右边往外拖 40 帧，碰到邻居只长了 10 帧，鼠标再退回原处，片段反而比原来短 30 帧。改后：鼠标退回原处，片段也回到原样。（状态层实测；真窗口没跑。）
 
-**7. 「放上时间轴」的规则这个 PR 就进内核。推荐：进，但不给 Agent 开新操作。** 它自己有一套插入和重叠检查，不收进来，「能写的地方只剩 1 处」就做不到。给 Agent 开放留在下一个 PR。
+**7. 「放上时间轴」的规则这个 PR 就进内核。已定：进，这个 PR 不给 Agent 开放。** 它自己有一套插入和重叠检查，不收进来，「能写的地方只剩 1 处」就做不到。放上轨、换来源给模型填哪些参数，由工具设计线定；写在哪、怎么写见「操作表的写法」。
 
 ## 怎么在源头做不出来
 
@@ -107,7 +110,82 @@ export type KernelTimeline = TimelineState & KernelStamp
 - 内核只给三扇门：载入（清洗加修复）、改（一组操作，和 Agent 同一个入口）、整份放回（撤销、补偿）。缩放这类不算内容的，用内核给的一个小函数。
 - 撤销记在提交口：内容变了就记一步，一次手势合成一步。动作自己不再写「记撤销」。
 - 还剩一个口子：有人写 `as KernelTimeline` 强转。停点 2 加一条检查，内核目录以外出现这个写法就红。
-- 剪辑节点的混合轨（图片和视频在一条轨上）现在靠临时改类型骗过规则。内核按「这条轨收哪些类型」判断，节点传自己的，骗法删掉；节点的存法不动。
+- 剪辑节点的混合轨（图片和视频在一条轨上）现在靠临时改类型骗过规则。轨道改成按「画面 / 声音」分以后，这条轨本来就合法，骗法删掉；节点的存法不动。
+
+## 轨道在内存里用什么形状（量完定的）
+
+**定：内存里这次就用目标形状，存盘仍写 `version: 1`。** 轨道种类从「图片 / 视频 / 音频」改成「画面 / 声音」；默认还是那三条，编号不变；界面照旧三行。
+
+数法和数 38 处写入一样：临时改 `TimelineTrackType`，编译应用加 59 份时间轴相关的测试，再逐条看；编译器看不见的用搜索补。electron、评测、走查只搜没编译。数的时候带着 #2189 那几行，`buildClipFromAssetRef.ts` 的行号可能差一两行。
+
+| 以后再改要动哪些 | 产品代码 | 说明 |
+|---|---|---|
+| 含义要变 | 27 处，10 个文件 | 内核 4（`:73`、`:148`、`:149`、`:286`）、`TimelineTrack.tsx` 9、`addAssetToTimeline.ts` 5、`timelineTypes.ts` 3，其余 6 个文件各 1。其中 5 处编译能过但行为是错的：`timelineKernel.ts:149`、`:286`，`timelineMath.ts:153`，`addAssetToTimeline.ts:54`、`:56` |
+| 编译器看不见 | 10 处 | 「一类只有一条轨」6 处：`adoptGenerationNode.ts:87`、`:98`，`adoptionApply.ts:32`、`:62`、`:81`，`addAssetToTimeline.ts:60`；对外要保留旧名 4 处：`timelineCapabilityTarget.ts:119`、`:203`，`renderManifest.ts:147`，`TimelineTrack.tsx:205` |
+| 只换类型名 | 11 处 | 把轨道种类借来当素材种类用：`buildClipFromAssetRef.ts` 6、`addAssetToTimeline.ts` 2、`ClipNode.tsx` 2、`timelineMath.ts` 1 |
+| 不用动 | 13 处 | 只问「是不是声音」的比较 |
+| 测试 | 113 处，47 个文件 | 手写的内存时间轴。另有走查读 `data-track-type` 18 处（保留旧名就不用动）、脚本按种类找轨 9 行 |
+
+- 要动的合计 48 处、16 个文件，远不止载入和存盘两扇门。其中 31 处在这个 PR 反正要改的文件里。38 处写入本身和形状无关，不用重接。
+- 十个操作里只有 `move` 自己问轨道种类，但每个操作开头都要过整条校验，所以 `:149` 一处管着全部十个。
+- 最硬的一条理由是剪辑节点：探针把一段视频加一张图片的节点交给今天的内核，`split` 直接被拒（`clip_track_type_mismatch`）；全是视频时能切。照今天的形状做，「改类型骗过规则」就得从两个操作扩到全部操作。
+
+**放不进旧格式的情况：这次没有，前提是下面这张表守住。** 旧格式按轨道编号收片段，对不上的不报错、直接丢。探针实测：图片放进 `videoTrack` 再载入，图片没了；两条视频轨只剩一条。所以默认三条轨各写明存盘时叫什么，内核用同一张表决定收什么、存盘用它写旧名：
+
+```ts
+// timelineTypes.ts，替换现在的 TIMELINE_TRACK_DEFINITIONS
+{ id: 'imageTrack', type: 'visual', savedType: 'image' },
+{ id: 'videoTrack', type: 'visual', savedType: 'video' },
+{ id: 'audioTrack', type: 'audio',  savedType: 'audio' },
+```
+
+- 编号在表里的轨只收 `savedType` 那一种；不在表里的按画面 / 声音收。剪辑节点那条轨换一个自己的编号（只在内存里，不存盘），所以能混排；谁都不用记得传参数。
+- 存盘、给模型看的结果、导出清单、`data-track-type`、界面三行、内容版本号都从这张表取旧名，不各写各的。版本号的数值不变。
+- 以后放开「图片进视频轨」、多条轨时，改这张表和存盘格式，内核的操作不动。
+- 载入收旧名，内存里的收新名，是两件事：`normalizeTimeline` 现在两种都在喂（`adoptionApply.ts:150`、`adoptionStorePorts.ts:26`、`composition.ts:18`、`:31`），拆成「载入」和「内存整理」两个函数。
+
+## 有多少处默认「一个项目只有一条时间轴」
+
+| | 数 | 在哪 |
+|---|---|---|
+| 直接读写工作台那一条 | 读 134 处、写 38 处，33 个文件 | `workbenchStore.ts` 最多，其次 `timelineClipWritesSlice.ts`、`TimelineClip.tsx`、`adoptionStorePorts.ts`、`TimelinePanel.tsx`、`capabilityApplyHandler.ts` |
+| 把时间轴当参数传进来 | 115 个函数，37 个文件 | 内核两份 24 个，`timelineEdit.ts` 16，`timelineTextEdit.ts` 7 |
+| 画布剪辑节点（现成的第二条） | 直接碰工作台那条 0 处；`clipNodeSequence.ts` 4 个函数、`clipNodeDragModel.ts` 2 个收参数，`clipNodeModel.ts:93` 自己造一条 | 默认「只有第一条轨」8 处 `tracks[0]`：`ClipNode.tsx:111`、`:285`、`:343`、`:354`，`ClipNodeTimeline.tsx:413`，`clipNodeSequence.ts:176`，`clipNodeTimelineLayout.ts:58`、`:87` |
+
+读和当参数传是用编译器的类型数的，写用的是盖章那次的数。
+
+**内核的操作是不是只吃传进来的那条：是。** 两份内核文件的函数都从参数拿时间轴；从它们一路引用到的 47 个仓库文件里没有任何仓库状态（store）。唯一够到全局的是默认字幕文字取翻译（`textLayout.ts:1`），和时间轴无关，搬家时留在内核外。
+
+**今天的内核吃不吃得下第二条时间轴：图片和视频混排时吃不下。** 要改：`timelineKernel.ts:149`、`:286`（换形状后按画面 / 声音判断）；`clipNodeModel.ts:127`（换编号和种类）；`clipNodeSequence.ts:71–93`（骗法删掉）。8 处 `tracks[0]` 不用动，节点本来就只有一条轨。
+
+绑死在一条上的是仓库状态这一侧（读、提交、撤销）。这次不为多条时间轴预先造东西：内核收什么改什么，工作台和节点各自提交、各自撤销。
+
+## 操作表的写法
+
+今天的真源是给模型看的参数说明 `electron/shared/agentCapabilities/timelineRead.ts:124–141`（各行在 `:18–121`），内核的类型从它反推（`timelineKernel.ts:11–15`）。停点 2 倒过来：内核的表是真源，给模型看的从表里导出。
+
+新家 `electron/shared/timeline/timelineOperations.ts`（electron 引用不到 `src/`，所以放 shared）。一行一个操作：
+
+```ts
+export const TIMELINE_OPERATIONS = {
+  move:   row({ model: [moveOperationSchema] }),
+  remove: row({ model: [/* 单个 */, /* 多个 */], host: { closeAllGaps: z.boolean().optional() } }),
+  // ……今天的十个，顺序不变
+  duplicate: row({ model: [], host: { clipId: canonicalIdSchema } }),   // 模型看不见
+  // 工具设计线来填 model；host 是我们按来源查出来的地址、时长、画面尺寸
+  place:        row({ model: [], host: { clip: clipSchema } }),
+  'set-source': row({ model: [], host: { clip: clipSchema } }),
+}
+```
+
+- `model`：模型能填的参数，一行可以有几种写法；空数组就是模型看不见，也调不到。
+- `host`：只有我们自己的代码能填的。模型填了会被拒，因为 `model` 里没有这个字段。
+- 地址、素材总长这类模型不该编的，一律放 `host`。
+- 内核的处理函数按表逐行对应，少写一个编译不过。
+
+已在副本里照这个写法跑通（没进产品代码）：给模型看的参数说明改前改后逐字节相同（18069 字节），相关 3 份测试 57 条全过，少写处理函数、写表里没有的操作都编译不过。`place`、`set-source` 两行还没试，等工具设计线的参数。
+
+代价：要动 `timelineRead.ts` 这一份不碰清单里的文件，只把 `:18–141` 换成从表里导出。不动的话就是两张表并存。
 
 ## 谁能写时间轴（编译器数出来的）
 
@@ -198,7 +276,7 @@ export type KernelTimeline = TimelineState & KernelStamp
 | `updateTextClipText` / `updateTextClipFont` / `updateTextClipTransform` / `removeTextClip` | store:719 / 779 / 768 / 750，内核:528 / 514 / 513 / 527 | 搬进内核 |
 | store 直接写转场 / 静音 | store:531、546 / 557 | 内核 `transition` / 新增一条「静音」 |
 | `buildAdoptedTimeline` ← `applyAdoption` | `adoptGenerationNode.ts`:150、`adoptStoryboardBatch.ts`:245 | 内核「放片段」 |
-| `compactTimeline` / `editMixedVisualTrack` | seq 内部 | 删 |
+| `compactTimeline` / `editMixedVisualTrack` | seq 内部 | 删；前者变成内核 `remove` 的 `closeAllGaps` |
 | `applyTimelineOperations` | `timelineCapabilityTarget.ts`:171、283，`timelinePlanPreview.ts`:101 | 保留，唯一的「改」 |
 | `applyTimelineOperation` | `timelineInsertInOrder.ts`:28、44、49，slice:69，store:520 | 收进内核内部 |
 | `insertInOrder` | store:459 | 保留 |
@@ -259,7 +337,7 @@ export type KernelTimeline = TimelineState & KernelStamp
 | `timelineSubtitleTransitionContract.ts:58` | 不分辨，直接当镜头编号 |
 | `previewVideoStagePlan.ts:48` | 只比前后两段是否相同 |
 
-建议下一步加一个读取函数，返回 `{ 类型: 画布节点, 编号 }` 或 `{ 类型: 素材, 路径 }`，字段不动。推断、没实测：从素材库拖进来的画布产物，编号是 `asset:节点:结果`，删掉那个节点时时间轴上这段不会跟着摘。
+停点 2 加一个读取函数，返回 `{ 类型: 画布节点, 编号, 哪一版 }` 或 `{ 类型: 素材, 路径 }`，上表各处改成问它，存盘字段不动。「哪一版」照 LTX Desktop 的 `takeIndex`（`frontend/types/project-model.ts`）：同一个镜头重做过几次，片段要说得出用的是哪一次。今天没有存这个字段，用片段地址去节点的历次结果里比对得出（`timelinePlaybackUrl.ts:15–40` 已经这样做），比不到就返回「不知道」，不猜。推断、没实测：从素材库拖进来的画布产物，编号是 `asset:节点:结果`，删掉那个节点时时间轴上这段不会跟着摘。
 
 ## 验收清单与反例（动手前冻结）
 
@@ -272,6 +350,12 @@ export type KernelTimeline = TimelineState & KernelStamp
 | `timelineEdit.ts` 不存在 | 留一个转发壳 | 红 | 停点 2 写 |
 | 能绕过内核写时间轴的地方是 0 | 在 store 里展开写一次 `timeline` | 编译不过 | 类型单独验证过；接进产品在停点 2 |
 | 载入坏的老项目后能改 | 去掉载入修复 | 红 | 停点 2 写，用真实旧版本数据 |
+| 同一份坏项目载入两次，编号相同 | 换成随机编号 | 红 | 停点 2 写，片段和字幕各一条 |
+| 工作台上内核操作能到达的状态，存盘再载入完全相同 | 让 `videoTrack` 收图片 | 红 | 停点 2 写 |
+| 存出来的文件和改之前逐字节相同 | 存盘时写新轨道种类 | 红 | 停点 2 写，用真实旧版本数据 |
+| 节点里图片视频混排，十个操作都能做 | 用今天的 `:149` 校验 | 红 | 探针已证明今天会拒 |
+| 顺带挪动了别的片段，回执列出是哪几段 | 不出那条提醒；全部片段都列 | 都红 | 停点 2 写 |
+| 给模型看的参数说明一个字节不变 | 把 `duplicate` 放进 `model` | 红 | 副本里已跑通正例；反例停点 2 写 |
 | 搬走的 6 份测试断言没放宽 | 改松任一断言 | 逐条对照原文件 | 停点 2 |
 | 自写登记的行数净减少，上限不上调 | — | `check:self-written` | 停点 2 |
 
@@ -288,5 +372,10 @@ export type KernelTimeline = TimelineState & KernelStamp
 ## 停点 2 的登记改动
 
 - `docs/engineering/self-written.json` 的 `timeline-edit-operations`、`timeline-text-overlay`、`timeline-gesture-review`：去掉删掉的文件。
+- 同一份登记里收窄「Nomi 独有」。现状：时间轴目录 58 个非测试文件，16 个按文件名登记为独有，41 个已登记为「自写、待评估」，`kernel/timelineInsertInOrder.ts` 没人认领。
+  - 留为独有 7 个（镜头和片段的关联、放上时间轴）：`TimelineGenerationFeedback.tsx`、`addAssetToTimeline.ts`、`addNodeToTimelineEnd.ts`、`buildClipFromAssetRef.ts`、`buildGenerationNodeTimelineClip.ts`、`timelineDragPayload.ts`、`timelinePlaybackUrl.ts`。
+  - 移去「自写」并写明照谁做的：`timelineTypes.ts`、`composition.ts`（共 219 行，照 OpenTimelineIO 的轨道和片段），加上没人认领的 `timelineInsertInOrder.ts` 56 行。
+  - `agent/` 下 7 个文件 1068 行（把时间轴接给 Agent）这次不移：它们不是通用剪辑，一起移会超上限。「自写」总行数上限 57891，现在 57873，只剩 18 行，且上限只许往下调；这次删 `timelineEdit.ts` 564 行，抵得掉 275 行，抵不掉 1343 行。
+  - 新文件 `electron/shared/timeline/timelineOperations.ts` 登记进 `timeline-edit-operations`，副本里是 164 行，同样算进上限；大半是从 `timelineRead.ts` 搬过去的。
 - 概念：`canvas.node-timeline-bridge` 与 `project.session-persistence` 指着 `timelineEdit.ts` 的函数，改指内核；`timeline.drop-placement` 去掉「Agent 暂未接」。
-- `electron/shared/agentCapabilities/**` 不动，操作名和参数都不变。
+- `electron/shared/agentCapabilities/**`：只动 `timelineRead.ts:18–141`，改成从操作表导出（等协调点头）；操作名和参数一个字不变。
