@@ -72,12 +72,20 @@ function readFileOrNull(file: string): Uint8Array | null {
 
 /** 制作运行收据进诊断包前的脱敏：按字段名抹凭据，字符串过共享脱敏核（URL 只留 origin、路径抹成 <path>）。 */
 function redactRunReceipt(node: unknown): unknown {
-  if (typeof node === "string") return redactKernel(node, { urls: "origin", pathMask: "<path>" });
+  if (typeof node === "string") {
+    // 认证方案可能含空格、逗号或换行，不能把首个单词当作完整凭据。
+    const safe = redactKernel(node, { urls: "origin", pathMask: "<path>" });
+    for (const [, label] of safe.matchAll(/(?<![\w-])([\w-]+)["']?\s*[:=]/g)) {
+      if (isSecretFieldName(label)) return REDACTED;
+    }
+    return safe;
+  }
   if (Array.isArray(node)) return node.map(redactRunReceipt);
   if (node && typeof node === "object") {
-    const out: Record<string, unknown> = {};
+    const out: Record<string, unknown> = Object.create(null);
     for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
-      out[key] = isSecretFieldName(key) ? REDACTED : redactRunReceipt(value);
+      // 请求头也可以是元组或 name/value 列表，逐项递归会丢失名称和值的对应关系。
+      out[key] = /headers?$/i.test(key) || isSecretFieldName(key) ? REDACTED : redactRunReceipt(value);
     }
     return out;
   }

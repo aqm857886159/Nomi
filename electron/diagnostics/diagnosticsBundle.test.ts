@@ -161,6 +161,11 @@ describe("诊断包内容", () => {
       receiptPath,
       JSON.stringify({
         runId: "run-3",
+        headers: [["Authorization", "Custom pair-value"]],
+        requestHeaders: [{ name: "X-API-Key", value: "header-value" }],
+        authHeader: "Custom auth-value",
+        detail: "request failed: Authorization: Custom inline-value",
+        metadata: { "Proxy-Authorization": "Basic proxy-value", key: "bare-value" },
         phase: "export",
         status: "failed",
         createdAt: "2026-12-20T09:00:00.000Z",
@@ -179,6 +184,9 @@ describe("诊断包内容", () => {
 
     const { files } = build();
     const raw = strFromU8(files["project/runs/run-3/run.json"]);
+    for (const secret of ["pair-value", "header-value", "auth-value", "inline-value", "proxy-value", "bare-value"]) {
+      expect(raw).not.toContain(secret);
+    }
     expect(raw).not.toContain("custom-secret-value-not-prefixed");
     expect(raw).not.toContain("nested-tok-val");
     expect(raw).not.toContain("sk-fake1234567890abcdef");

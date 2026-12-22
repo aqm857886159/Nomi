@@ -95,6 +95,8 @@ describe("writeJsonFileAtomic", () => {
     if (process.platform !== "win32") {
       expect(fs.statSync(defaultFile).mode & 0o777).toBe(0o600);
       expect(fs.statSync(explicitFile).mode & 0o777).toBe(0o644);
+      writeJsonFileAtomic(explicitFile, { kind: "rewritten" });
+      expect(fs.statSync(explicitFile).mode & 0o777).toBe(0o600);
     }
   });
 });
@@ -135,6 +137,8 @@ describe("writeJsonFileAtomicAsync & readJsonFileAsync", () => {
     if (process.platform !== "win32") {
       expect(fs.statSync(defaultFile).mode & 0o777).toBe(0o600);
       expect(fs.statSync(explicitFile).mode & 0o777).toBe(0o644);
+      await writeJsonFileAtomicAsync(explicitFile, { kind: "rewritten" });
+      expect(fs.statSync(explicitFile).mode & 0o777).toBe(0o600);
     }
   });
 
