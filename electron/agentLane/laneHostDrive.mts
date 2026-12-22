@@ -230,7 +230,7 @@ export function createLaneHostDrive(deps: {
         ? { ...args, askReason: { code: 'retry_exhausted', attempts: exhausted.attempts } }
         : args;
       const decision = gate.preflight(
-        { toolCallId, toolName, args: askArgs, forceConfirmation },
+        { toolCallId, toolName, args: askArgs, forceConfirmation, nothingToRevoke: options.toolLifecycle?.nothingToRevoke?.(toolCallId) },
         signal,
       );
       if (gate.pending()?.toolCallId === toolCallId) trace.phase?.waiting(toolCallId);

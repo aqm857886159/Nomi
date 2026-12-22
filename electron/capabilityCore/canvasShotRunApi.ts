@@ -8,7 +8,7 @@ import type { GenerationProviderOutput } from "./generationRuntimeAdapter";
 import type { AutomationPolicy, ProductionArtifact, ProductionRun } from "../productionRun/productionRunTypes";
 import type { GenerationAuthorizationProjectIdentity } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { WorkspaceProjectRecordV2 } from "../workspace/workspaceTypes";
-import { presentationIsOpen, queuedHandOversOfClosedPresentations, undecidedShotIds } from "../shared/productionGenerationPresentation";
+import { generationPresentationOutcome, planShotIds, presentationIsOpen, queuedHandOversOfClosedPresentations, shotEverSent, undecidedShotIds } from "../shared/productionGenerationPresentation";
 import type { CanvasConsentShot, CanvasShotRuns, CanvasShotSubmitInput, CanvasShotRequest } from "./appIntegrationCanvasShot";
 import { installResendDecisions, type CanvasResendDecideInput } from "./canvasResendDecision";
 import type { CanvasResendDecision } from "../shared/canvas/canvasResendDecide";
@@ -102,6 +102,20 @@ export function consentedDraft(run: ProductionRun | null): run is ProductionRun 
     run && plan && plan.state === "draft" && run.jobs.length === 0
       && presentationIsOpen(plan) && undecidedShotIds(run).includes(plan.candidate.candidateId),
   );
+}
+
+/**
+ * 停这份生成是不是一样都收不回了（`cancel_job` 要不要弹确认卡只读它）：交过画布、至少一镜已经发给供应商，
+ * 没有还排着队的画布同意（`consentedDraft`，和 `withdrawConsent` 收回时用的同一条判据）、没有还没绑上画布的交接，
+ * 开着的卡上也没有还能决定的镜。排队中和已在供应商门口在 Agent 那份账本上长得一样，只有画布那份单镜 Run 分得出。
+ */
+export function stopHasNothingToRecall(run: ProductionRun, readCanvasRun: (canvasRunId: string) => ProductionRun | null): boolean {
+  const plan = run.generationPlan;
+  if (!plan || !planShotIds(plan).some((shotId) => shotEverSent(run, shotId))) return false;
+  const handOvers = (plan.presentations ?? []).flatMap((presentation) => presentation.handOvers ?? []);
+  if (handOvers.length === 0) return false;
+  if (presentationIsOpen(plan) && (undecidedShotIds(run).length > 0 || generationPresentationOutcome(run)?.failedBeforeSending.length)) return false;
+  return handOvers.every((entry) => entry.settled || (entry.canvasRunId !== undefined && !consentedDraft(readCanvasRun(entry.canvasRunId))));
 }
 
 /** 出价收回了（卡上去掉 / 整批 × / 窗口没了）、一笔都没交过：这一镜不生成。 */

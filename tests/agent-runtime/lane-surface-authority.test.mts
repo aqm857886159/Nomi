@@ -23,6 +23,7 @@ async function callOnce(t: TestContext, options: Readonly<{
   target: (typeof PAGES)[number]['target'];
   tools: (run: () => Promise<{ ok: true; text: string }>) => ReturnType<typeof bindLaneTool>[];
   answer: 'allow-once' | 'deny';
+  nothingToRevoke?: boolean;
 }>) {
   const fixture = await createLaneFixture(t, [
     { type: 'tool', calls: [{ id: 'verb-call', name: options.call.name, arguments: options.call.args }] },
@@ -35,7 +36,8 @@ async function callOnce(t: TestContext, options: Readonly<{
       providerContent: async message => message.content },
     tools: options.tools(async () => { executions++; return { ok: true, text: 'applied' }; }),
     approval: { hasUserInterface: true, policy: () => ({ mode: 'request' }) },
-    toolLifecycle: { prepare: async () => {}, approved: async () => {}, settled: () => {} },
+    toolLifecycle: { prepare: async () => {}, approved: async () => {}, settled: () => {},
+      nothingToRevoke: () => options.nothingToRevoke === true },
   });
   const answered = new Set<string>();
   const unsubscribe = lane.subscribe(projection => {
@@ -140,3 +142,17 @@ for (const mode of ['request', 'direct'] as const) {
     });
   }
 }
+
+// 宿主接线：账本说什么都撤不回时，停任务不出卡、直接执行；别的动词不受这句话影响（闸只改「要问人」那一种结论）。
+test('a stop with nothing left to revoke runs without a card from every page', async t => {
+  for (const page of PAGES) {
+    const run = await callOnce(t, {
+      call: { name: 'cancel_job', args: { domain: 'generation', jobId: 'op-1' } }, target: page.target, answer: 'deny',
+      nothingToRevoke: true,
+      tools: execute => LANE_DEFERRED_TOOL_CATALOG.filter(spec => spec.name === 'cancel_job')
+        .map(spec => bindLaneTool(spec, execute)),
+    });
+    assert.deepEqual(run.asked, [], `${page.name}: ${run.reply}`);
+    assert.equal(run.executions, 1, `${page.name}: ${run.reply}`);
+  }
+});

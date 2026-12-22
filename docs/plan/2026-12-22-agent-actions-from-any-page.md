@@ -27,6 +27,7 @@
 
 ### ★1d 停生成（放开页面后才够得着的那一段）
 放开页面后第一次实测：两镜都已到供应商时，回执说 `cancelled`，视频照跑照出。原因是确认后的生成交给了画布逐镜提交，`generation.cancel` 只改方案状态。现在：交给过画布的方案，停 = 和付费卡「取消」同一条收回链（出价一关，还没交出去的同意当场收回）；回执逐镜分「撤不回」和「没发」，只要有一镜发出去过就不记 `cancelled`。停和查不再受创作页分镜方案清单限制（起草、出价仍受限；跨工程仍拒）。
+停得下才问：执行前只读账本看还有没有撤得回的。交过画布、至少一镜已发出、没有排队的画布同意、卡上也没有还能决定的镜时，不出确认卡，直接回「撤不回、照常出片计费」（`stopHasNothingToRecall`，排队判据和收回时同一条 `consentedDraft`）。读不到就照旧弹卡；导出和没交过画布的方案不受影响。
 调用方：`GenerationOperationStore.cancel` 只有 `electron/capabilityCore/mcpGenerationTools.ts:502`（应用内 `cancel_job` 与外部 Agent 的 `nomi_operation_cancel` 同走；外部方案没有交接记录，行为不变）。
 
 ## ★2 谁说了算

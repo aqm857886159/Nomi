@@ -1,4 +1,5 @@
 import { assertIssuedGenerationPlanning } from "./generationPlanningIssue";
+import { stopHasNothingToRecall } from "./canvasShotRunApi";
 import { DRAFT_CANVAS_LANDING_KEY, type DraftCanvasLanding } from "../shared/agentLane/draftCanvasLanding";
 import { undecidedShotIds, type GeneratePresentationOutcome } from "../shared/productionGenerationPresentation";
 import { GenerationScopeRefusal, NO_CURRENT_OFFER, resolveUndecidedGenerationShotScope } from '../shared/agentCapabilities/generationShotScope';
@@ -52,6 +53,8 @@ export type PiGenerationTransportAdapter = Readonly<{
    * 3D-BOX 出卡前预检用它核对「就绪的预演进没进真正付费的那份载荷、和它是不是一样长」。读不到 → 抛，调用方 fail-closed（不出卡）。
    */
   readShotCandidateFacts?(operationId: string): Promise<ShotCandidateFacts>;
+  /** 宿主内部、只读：停它是不是一样都收不回了（`stopHasNothingToRecall`）。读不到 → false，照旧弹确认卡。 */
+  stopHasNothingToRecall?(operationId: string): boolean;
   dispose(): void;
 }>;
 
@@ -678,6 +681,16 @@ export function createPiGenerationTransportAdapter(
         if (typeof seconds === "number" && seconds > 0) durationSeconds[shotId] = seconds;
       }
       return { references: Object.fromEntries(entries.map(([shotId, shotCandidate]) => [shotId, assetIdsOf(shotCandidate?.references)])), durationSeconds };
+    },
+    stopHasNothingToRecall(operationIdToStop) {
+      if (disposed || !deps.readRun) return false;
+      const read = (runId: string) => deps.readRun!(binding.projectId, runId) ?? null;
+      try {
+        const run = read(operationIdToStop);
+        return run !== null && stopHasNothingToRecall(run, read);
+      } catch {
+        return false;
+      }
     },
     dispose() { disposed = true; },
   });
