@@ -159,19 +159,21 @@ describe("坏在哪里", () => {
       { id: "tall", file: source("tall", { size: "180x320" }), startFrame: 180, endFrame: 210 },
       { id: "garbage", file: garbage, startFrame: 210, endFrame: 240 },
       { id: "short", file: source("sixty", { frames: 60 }), startFrame: 240, endFrame: 300, from: 30 },
-    ], { endFrame: 330 });
+      { id: "white", file: source("white", { lum: "253", frames: 60 }), startFrame: 330, endFrame: 360 },
+    ], { endFrame: 390 });
     const sheet = await look({ manifest, textOverlays: [
       caption("inside", { startFrame: 0, endFrame: 30 }, inside),
       caption("outside", { startFrame: 30, endFrame: 60 }, { ...inside, left: 120 }),
     ] });
 
     expect(broken(sheet).map(span).sort()).toEqual([
-      ["缺口", 60, 90], ["缺口", 300, 330], ["garbage", 210, 240], ["lost", 90, 120],
-      ["outside", 30, 60], ["short", 270, 300], ["tail", 150, 180],
+      ["缺口", 60, 90], ["缺口", 300, 330], ["缺口", 360, 390], ["garbage", 210, 240], ["lost", 90, 120],
+      ["outside", 30, 60], ["short", 270, 300], ["tail", 150, 180], ["white", 330, 360],
     ].sort());
     expect(whyOf(sheet, undefined)).toMatch(/no picture for 1\.0s.*good.*lost/);
     expect(whyOf(sheet, "lost")).toMatch(/missing/);
     expect(whyOf(sheet, "tail")).toMatch(/black.*1\.0s/);
+    expect(whyOf(sheet, "white")).toMatch(/white.*1\.0s/);
     expect(whyOf(sheet, "garbage")).toMatch(/decode/);
     expect(whyOf(sheet, "short")).toMatch(/1\.0s/);
     expect(whyOf(sheet, "outside")).toMatch(/62px.*right/);
