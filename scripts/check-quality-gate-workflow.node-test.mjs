@@ -1061,7 +1061,7 @@ test('H4b focused Unit uses the validation base and both Contracts jobs use the 
   assert.equal(focused.env.NOMI_CHANGED_BASE, '${{ needs.scope.outputs.base_sha }}')
   for (const job of [contracts, hooks]) {
     assert.equal(job.needs, 'scope')
-    for (const key of ['VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
+    for (const key of ['KNIP', 'VOCAB', 'ROOT_CAUSE', 'PRIOR_ART', 'DOOR_MAP']) {
       assert.equal(job.env[`${key}_BASE_REF`], '${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}')
     }
   }
