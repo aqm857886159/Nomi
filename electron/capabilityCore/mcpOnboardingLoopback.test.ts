@@ -177,7 +177,9 @@ describe("接模型对外面 · 零额度 loopback", () => {
     expect(listed.sessions.map((entry) => entry.id)).toContain(connected.setupId);
 
     // ④ 删除要指纹：`nomi_read target=models` 给什么，`ifUnchanged` 就填什么（同一个函数算的）。
-    const models = await call(read, { target: "models" }) as { fingerprint: string };
+    const models = await call(read, { target: "models" }) as { fingerprint: string; models: Array<{ model: string; management: { vendorKey: string; modelKey: string } }> };
+    const registered = models.models.find(row => row.management.vendorKey === submitted.vendorKey && row.management.modelKey === "deepseek-paint");
+    expect(registered?.model).toBe(`deepseek-paint@${submitted.vendorKey}`);
     expect(models.fingerprint).toMatch(/^models-[0-9a-f]{12}$/);
 
     // 入参一次写对率：这一整轮里没有任何一步被对外 schema 打回。
@@ -191,7 +193,7 @@ describe("接模型对外面 · 零额度 loopback", () => {
 
     // 自动工具权限不能让无窗口的调用删掉刚接好的模型。
     const blocked = await call(removeTool!, {
-      target: "models", vendorKey: submitted.vendorKey, modelKeys: ["deepseek-paint"], ifUnchanged: models.fingerprint,
+      target: "models", vendorKey: registered!.management.vendorKey, modelKeys: [registered!.management.modelKey], ifUnchanged: models.fingerprint,
     });
     expect(blocked).toMatchObject({ ok: false, code: "approval_required" });
     expect(removeTool!.presentResult?.(blocked)).toMatchObject({ isError: true, structuredContent: blocked });

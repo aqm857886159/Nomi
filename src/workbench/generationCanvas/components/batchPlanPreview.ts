@@ -10,7 +10,7 @@ import { isProjectExecutionContextCurrent, withProjectAction, type ProjectExecut
 import { captureApprovedGenerationInputs, type RunGraph, type RunProjectTarget } from '../runner/runProjectDelivery'
 import { type GenerationConfirmationGuards } from '../runner/generationRunController'
 import { runGenerationNodesByPlan } from '../runner/generationRunWaves'
-import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, withGenerationEtaStats } from '../spend/spendConfirm'
+import { confirmGenerationSpend, describeGenerationCost, generationCostContextForNodes, planRowTicked, withGenerationEtaStats } from '../spend/spendConfirm'
 import { canvasOpenRuns, consentCanvasShots, withdrawCanvasShots, type CanvasConsentShot } from '../../api/taskApi'
 import { selectedModelKey, selectedVendor } from '../runner/catalogTaskResolve'
 import { createRunId } from '../store/canvasIds'
@@ -22,6 +22,7 @@ import i18n from '../../../i18n'
 import { normalizeCanvasBatchConcurrency } from './canvasProductionScope'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import type { PlanRow } from '../../shared/PlanRows'
+import { priceCandidateOf, type PriceCandidate } from '../spend/useNodePricePreview'
 
 export type BatchPlanOptions = GenerationConfirmationGuards & {
   filterBeforeEnqueue?: (nodeIds: string[]) => string[]
@@ -41,6 +42,8 @@ export const BATCH_RUN_TOAST_ID = 'canvas-batch-run'
 
 export type DeferredStoryboardPlan = {
   draftNodes: readonly GenerationCanvasNode[]
+  /** 草稿要问的价：草稿接在哪张图上只有造草稿的一方知道（分镜那边按草稿的边连好再经 `priceCandidateOf` 问）。 */
+  price: readonly PriceCandidate[]
   materialize: () => Promise<GenerationScopePlan>
 }
 
@@ -147,7 +150,7 @@ export async function confirmAndRunPlan(
   // 逐项勾选时候选 = 行里没锁的全部（含默认没勾的）：托管披露、出价前的输入快照都按这个超集算，勾什么由用户在卡上定。
   const selectableIds = itemized ? itemized.rows.filter((row) => !row.disabled && row.id).map((row) => row.id!) : []
   let toggled = false
-  const checkedIds = new Set(itemized ? itemized.rows.filter((row) => row.checked && !row.disabled && row.id).map((row) => row.id!) : [])
+  const checkedIds = new Set(itemized ? itemized.rows.filter((row) => planRowTicked(row) && row.id).map((row) => row.id!) : [])
   let ids = deferred ? deferred.draftNodes.map((node) => node.id) : itemized ? selectableIds : executionPlan.waves.flat()
   if (ids.length === 0) {
     if (skippedBeforeStart) reportOpenRunSkips(project.binding.projectId, skippedBeforeStart)
@@ -171,6 +174,8 @@ export async function confirmAndRunPlan(
         waveSizes: executionPlan.waves.map((wave) => wave.length),
       })),
       confirmLabel: i18n.t('generationCommon.batchPlan.confirmGenerate'),
+      // 卡上的预估问的是这批每一个要发的节点（逐项时含默认没勾的，卡上按勾选过滤），和发送键 / 批量条同一个问价入口。
+      price: deferred ? deferred.price : draftNodes.map((node) => priceCandidateOf(node, useGenerationCanvasStore.getState())),
       ...(itemized ? {
         message: '',
         planRows: itemized.rows,

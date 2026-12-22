@@ -1,15 +1,15 @@
 {
   "/": {
-    "hash": "cd5c3c03d61d2b33",
-    "date": "2026-12-20"
+    "hash": "14d8a9a1d9e3c22e",
+    "date": "2026-12-22"
   },
   "/alternatives/libtv": {
-    "hash": "688c07da4ec5f22e",
-    "date": "2026-12-20"
+    "hash": "211c4e1f5daad99e",
+    "date": "2026-12-22"
   },
   "/changelog": {
-    "hash": "3d0b7edbbd2d64c6",
-    "date": "2026-12-20"
+    "hash": "4e56f594a66248da",
+    "date": "2026-12-22"
   },
   "/docs": {
     "hash": "d05c98241fc05b46",
@@ -36,16 +36,16 @@
     "date": "2026-12-14"
   },
   "/en/": {
-    "hash": "ffb6fe0506688ee0",
-    "date": "2026-12-20"
+    "hash": "4f97ded94892574d",
+    "date": "2026-12-22"
   },
   "/en/alternatives/libtv": {
-    "hash": "71198d1b39812808",
-    "date": "2026-12-20"
+    "hash": "f3f97c7c8124ddf7",
+    "date": "2026-12-22"
   },
   "/en/changelog": {
-    "hash": "ae0310cb7f7dc81c",
-    "date": "2026-12-20"
+    "hash": "64f26c67c87c8af8",
+    "date": "2026-12-22"
   },
   "/en/docs": {
     "hash": "d619fc7b0cff35a8",
@@ -72,827 +72,835 @@
     "date": "2026-12-14"
   },
   "/en/faq": {
-    "hash": "15d93e453fb92680",
-    "date": "2026-12-20"
+    "hash": "9a0e9ca05e6ce854",
+    "date": "2026-12-22"
   },
   "/en/features": {
-    "hash": "dcd9766ecf17c9c6",
-    "date": "2026-12-20"
+    "hash": "64a7ea9a23df40e4",
+    "date": "2026-12-22"
   },
   "/en/models": {
-    "hash": "31256d8fce5ff755",
-    "date": "2026-12-20"
+    "hash": "323e17f49632fb55",
+    "date": "2026-12-22"
   },
   "/en/models/agnes-image-2-1": {
-    "hash": "df118d3ff020f06c",
-    "date": "2026-12-20"
+    "hash": "17b4f07783018ac1",
+    "date": "2026-12-22"
   },
   "/en/models/agnes-video-2-5": {
-    "hash": "ccf11cfeb2ad02fa",
-    "date": "2026-12-20"
+    "hash": "6832996656a99f32",
+    "date": "2026-12-22"
   },
   "/en/models/compare": {
-    "hash": "554a6727307c0672",
-    "date": "2026-12-20"
+    "hash": "8892da88c3425bc6",
+    "date": "2026-12-22"
   },
   "/en/models/dop": {
-    "hash": "b9ab9b07c07eb5a6",
-    "date": "2026-12-20"
+    "hash": "c14241f32a208a6b",
+    "date": "2026-12-22"
   },
   "/en/models/flux-1-krea": {
-    "hash": "08fbe8ea7ee354f8",
-    "date": "2026-12-20"
+    "hash": "f6e41bfc16db052e",
+    "date": "2026-12-22"
   },
   "/en/models/flux-2-klein": {
-    "hash": "2fe8b5524d6849d9",
-    "date": "2026-12-20"
+    "hash": "a42e4c827473cff5",
+    "date": "2026-12-22"
   },
   "/en/models/flux-2-pro": {
-    "hash": "1e774d148d322044",
-    "date": "2026-12-20"
+    "hash": "dd060342e3bc2b27",
+    "date": "2026-12-22"
   },
   "/en/models/gemini-image-3-pro": {
-    "hash": "ad9cdeacbc045707",
-    "date": "2026-12-20"
+    "hash": "b0562802078c14b9",
+    "date": "2026-12-22"
   },
   "/en/models/gemini-omni-1-1-flash": {
-    "hash": "1172875b027c4576",
-    "date": "2026-12-20"
+    "hash": "6677981c11e75e2c",
+    "date": "2026-12-22"
   },
   "/en/models/gpt-image-2": {
-    "hash": "eafddf68bce460c7",
-    "date": "2026-12-20"
+    "hash": "3968bd9c1e742da6",
+    "date": "2026-12-22"
   },
   "/en/models/gpt-image-2-5-flare": {
-    "hash": "cb4538287bb5f374",
-    "date": "2026-12-20"
+    "hash": "c7fd1236e629de00",
+    "date": "2026-12-22"
   },
   "/en/models/gpt-image-2-5-sunburst": {
-    "hash": "ba8665e84cf82457",
-    "date": "2026-12-20"
+    "hash": "516ad5b0b727f73c",
+    "date": "2026-12-22"
   },
   "/en/models/gpt-image-2-6-flare": {
-    "hash": "ef27b5d5d08de25a",
-    "date": "2026-12-20"
+    "hash": "b77e81939bd6ce9b",
+    "date": "2026-12-22"
   },
   "/en/models/gpt-image-2-6-sunburst": {
-    "hash": "a00936258ee0b9f6",
-    "date": "2026-12-20"
+    "hash": "603e58834c824399",
+    "date": "2026-12-22"
   },
   "/en/models/grok-imagine-1-5": {
-    "hash": "da7f729037a60c0b",
-    "date": "2026-12-20"
+    "hash": "dae96900dfdcbec1",
+    "date": "2026-12-22"
   },
   "/en/models/grok-imagine-image-2": {
-    "hash": "ec177c125cc8fb61",
-    "date": "2026-12-20"
+    "hash": "479a50491e3eed34",
+    "date": "2026-12-22"
   },
   "/en/models/hailuo-2-3": {
-    "hash": "2a1135a39a0a12fc",
-    "date": "2026-12-20"
+    "hash": "0d8b8cea8fc7d2e8",
+    "date": "2026-12-22"
   },
   "/en/models/happyhorse-1-1": {
-    "hash": "0165e19b8b16d492",
-    "date": "2026-12-20"
+    "hash": "f4801b8d22f56285",
+    "date": "2026-12-22"
   },
   "/en/models/happywan": {
-    "hash": "821aad2bcabb1c0b",
-    "date": "2026-12-20"
+    "hash": "b76f4d4b52fd2147",
+    "date": "2026-12-22"
   },
   "/en/models/happywan-prime": {
-    "hash": "7e4c1e1104e3528f",
-    "date": "2026-12-20"
+    "hash": "d409561091f8a19f",
+    "date": "2026-12-22"
   },
   "/en/models/imagen-4-fast": {
-    "hash": "bc8c944fa1d93bf1",
-    "date": "2026-12-20"
+    "hash": "ed1633e563a4fd7b",
+    "date": "2026-12-22"
   },
   "/en/models/imagen-4-ultra": {
-    "hash": "4b60fb8be502c473",
-    "date": "2026-12-20"
+    "hash": "90ebcc77079365cf",
+    "date": "2026-12-22"
   },
   "/en/models/kling-3-0": {
-    "hash": "03084c905cd5f867",
-    "date": "2026-12-20"
+    "hash": "586aa31ffb657b13",
+    "date": "2026-12-22"
   },
   "/en/models/kling-3-0-turbo": {
-    "hash": "47ddba70e13bfd30",
-    "date": "2026-12-20"
+    "hash": "1b1fab0ff8cbbfc6",
+    "date": "2026-12-22"
   },
   "/en/models/magi-2": {
-    "hash": "6691420dbec0fdd6",
-    "date": "2026-12-20"
+    "hash": "c2689121d7961af6",
+    "date": "2026-12-22"
   },
   "/en/models/minimax-h3": {
-    "hash": "7aa8e955e3424c42",
-    "date": "2026-12-20"
+    "hash": "6a9741f41bd1c164",
+    "date": "2026-12-22"
   },
   "/en/models/minimax-h3-max": {
-    "hash": "8247a502a029afd4",
-    "date": "2026-12-20"
+    "hash": "1fa2a92f18188728",
+    "date": "2026-12-22"
   },
   "/en/models/muse-image": {
-    "hash": "8bd6a8dc49ed28f6",
-    "date": "2026-12-20"
+    "hash": "267fb300e4c72457",
+    "date": "2026-12-22"
   },
   "/en/models/nano-banana-2": {
-    "hash": "c4a7c37f81fffe85",
-    "date": "2026-12-20"
+    "hash": "5390110179c8df17",
+    "date": "2026-12-22"
   },
   "/en/models/nano-banana-2-lite": {
-    "hash": "f3c939c5732e77e6",
-    "date": "2026-12-20"
+    "hash": "4244a86f892cf68d",
+    "date": "2026-12-22"
   },
   "/en/models/nano-banana-3": {
-    "hash": "6fc714089d6c3d47",
-    "date": "2026-12-20"
+    "hash": "4f1e23f57b938b30",
+    "date": "2026-12-22"
   },
   "/en/models/nano-banana-3-ext": {
-    "hash": "c1013ca757a1e2e1",
-    "date": "2026-12-20"
+    "hash": "24318b6340f461dd",
+    "date": "2026-12-22"
   },
   "/en/models/qwen-image": {
-    "hash": "7e9422363efc357d",
-    "date": "2026-12-20"
+    "hash": "1a4331ccbea325eb",
+    "date": "2026-12-22"
   },
   "/en/models/qwen-image-3-0": {
-    "hash": "e321cf654f45be78",
-    "date": "2026-12-20"
+    "hash": "8014eceb2cc9e109",
+    "date": "2026-12-22"
   },
   "/en/models/runway-gen-4-5": {
-    "hash": "88783ce0dbc948db",
-    "date": "2026-12-20"
+    "hash": "acdbc4fa229321d1",
+    "date": "2026-12-22"
   },
   "/en/models/runway-gen-4-image": {
-    "hash": "e3ff9e8db53ac200",
-    "date": "2026-12-20"
+    "hash": "21ff8da75b76dbdd",
+    "date": "2026-12-22"
   },
   "/en/models/runway-gen-4-turbo": {
-    "hash": "fd36299d245e3b9c",
-    "date": "2026-12-20"
+    "hash": "8025fc74a91eedde",
+    "date": "2026-12-22"
+  },
+  "/en/models/seed-audio-1-5": {
+    "hash": "6f5698a4cb0bcadf",
+    "date": "2026-12-22"
   },
   "/en/models/seedance-2-0": {
-    "hash": "2755bb9805716dbe",
-    "date": "2026-12-20"
+    "hash": "0f23e362812fa888",
+    "date": "2026-12-22"
   },
   "/en/models/seedance-2-5": {
-    "hash": "a4baa4d7fe9c930e",
-    "date": "2026-12-20"
+    "hash": "488ae18608a49eda",
+    "date": "2026-12-22"
   },
   "/en/models/seedream-5-0-lite": {
-    "hash": "1531c0cdf3c0f215",
-    "date": "2026-12-20"
+    "hash": "1272c16d02be5cc6",
+    "date": "2026-12-22"
   },
   "/en/models/seedream-5-0-pro": {
-    "hash": "b748e2418c47c90b",
-    "date": "2026-12-20"
+    "hash": "d3c8f82b45663aee",
+    "date": "2026-12-22"
   },
   "/en/models/soul-2": {
-    "hash": "fddb9cc62097966c",
-    "date": "2026-12-20"
+    "hash": "8a088092eb352842",
+    "date": "2026-12-22"
   },
   "/en/models/soul-cinema": {
-    "hash": "cd4dab7b733701ba",
-    "date": "2026-12-20"
+    "hash": "bd3551bd85245356",
+    "date": "2026-12-22"
   },
   "/en/models/suno-v6": {
-    "hash": "d65d1e79e716a30d",
-    "date": "2026-12-20"
+    "hash": "2668a383a221d851",
+    "date": "2026-12-22"
   },
   "/en/models/veo-3-1": {
-    "hash": "3aaa77679ded40e0",
-    "date": "2026-12-20"
+    "hash": "a0bfac4c48238d2f",
+    "date": "2026-12-22"
   },
   "/en/models/veo3-1-fast-official": {
-    "hash": "b393efb2ff05b58c",
-    "date": "2026-12-20"
+    "hash": "ef411faa7a3e7157",
+    "date": "2026-12-22"
   },
   "/en/models/vidu-q3": {
-    "hash": "10189b7a701b5ee6",
-    "date": "2026-12-20"
+    "hash": "d78c5a13e03641d1",
+    "date": "2026-12-22"
   },
   "/en/models/wan-3-0": {
-    "hash": "7d90caca69dbeae7",
-    "date": "2026-12-20"
+    "hash": "a4fe0d88a781f7b5",
+    "date": "2026-12-22"
   },
   "/en/models/z-image": {
-    "hash": "334d668ac960dace",
-    "date": "2026-12-20"
+    "hash": "a0c0578e913ff320",
+    "date": "2026-12-22"
   },
   "/en/models/z-image-turbo": {
-    "hash": "058cd29edc54bbe1",
-    "date": "2026-12-20"
+    "hash": "22b9648fde7cd494",
+    "date": "2026-12-22"
   },
   "/en/pricing": {
-    "hash": "558f1004685e6bfb",
-    "date": "2026-12-20"
+    "hash": "6f3d43ee5a2a385b",
+    "date": "2026-12-22"
   },
   "/en/prompts": {
-    "hash": "be8f2c84fe9b2839",
-    "date": "2026-12-20"
+    "hash": "98ed3e916f8889f4",
+    "date": "2026-12-22"
   },
   "/en/prompts/advertising": {
-    "hash": "28e5201a43c15a5f",
-    "date": "2026-12-20"
+    "hash": "c4ad33c6ff3ef737",
+    "date": "2026-12-22"
   },
   "/en/prompts/camera": {
-    "hash": "720ef360c8932b13",
-    "date": "2026-12-20"
+    "hash": "e095b4651e7f4273",
+    "date": "2026-12-22"
   },
   "/en/prompts/character": {
-    "hash": "4244ed91460d3540",
-    "date": "2026-12-20"
+    "hash": "9b7a76ce93de078b",
+    "date": "2026-12-22"
   },
   "/en/prompts/collections/evolink-gpt-image-2": {
-    "hash": "309e7a75346dbce4",
-    "date": "2026-12-20"
+    "hash": "ee064923a6d5b34f",
+    "date": "2026-12-22"
   },
   "/en/prompts/collections/imgedify-gpt4o": {
-    "hash": "f6975547d151a3dc",
-    "date": "2026-12-20"
+    "hash": "59034e5f23825859",
+    "date": "2026-12-22"
   },
   "/en/prompts/collections/youmind-nano-banana-pro": {
-    "hash": "b7dcb38c147ff8af",
-    "date": "2026-12-20"
+    "hash": "0e50f1c79eeb813b",
+    "date": "2026-12-22"
   },
   "/en/prompts/composition": {
-    "hash": "b786dead007f1c04",
-    "date": "2026-12-20"
+    "hash": "76eb5ca7a3430af6",
+    "date": "2026-12-22"
   },
   "/en/prompts/editing": {
-    "hash": "25e15af06f28b35b",
-    "date": "2026-12-20"
+    "hash": "dd18b72feb2787f1",
+    "date": "2026-12-22"
   },
   "/en/prompts/expressions": {
-    "hash": "28d1576b8ef6a373",
-    "date": "2026-12-20"
+    "hash": "d053467a90352ca4",
+    "date": "2026-12-22"
   },
   "/en/prompts/natural-texture": {
-    "hash": "2b0aaac636f42c22",
-    "date": "2026-12-20"
+    "hash": "eee2ab5aa6fe1e9b",
+    "date": "2026-12-22"
   },
   "/en/prompts/scene": {
-    "hash": "129b42adb0694293",
-    "date": "2026-12-20"
+    "hash": "8f11d320addc0ae9",
+    "date": "2026-12-22"
   },
   "/en/prompts/storyboard": {
-    "hash": "90ae6ea9dc59f485",
-    "date": "2026-12-20"
+    "hash": "b937e8eb5bfa53dc",
+    "date": "2026-12-22"
   },
   "/en/quickstart": {
-    "hash": "0a0e498c7c15de52",
-    "date": "2026-12-20"
+    "hash": "5fc30681621f8aa1",
+    "date": "2026-12-22"
   },
   "/en/skills": {
-    "hash": "ee4ee9123bf32ae0",
-    "date": "2026-12-20"
+    "hash": "0035ee3652501e67",
+    "date": "2026-12-22"
   },
   "/en/skills/brand-promo": {
-    "hash": "e193f7aecf858640",
-    "date": "2026-12-20"
+    "hash": "e2682ea13868cc1a",
+    "date": "2026-12-22"
   },
   "/en/skills/creation-edit": {
-    "hash": "140a3c6498364c38",
-    "date": "2026-12-20"
+    "hash": "91e3717b327e2b3a",
+    "date": "2026-12-22"
   },
   "/en/skills/director-3dbox": {
-    "hash": "01fcc479352aceed",
-    "date": "2026-12-20"
+    "hash": "d78729d4214452ac",
+    "date": "2026-12-22"
   },
   "/en/skills/director-action": {
-    "hash": "e9a85cdfd814e02c",
-    "date": "2026-12-20"
+    "hash": "f5d5ff6faed6eb54",
+    "date": "2026-12-22"
   },
   "/en/skills/director-art-design": {
-    "hash": "b73c22b0cf6033c5",
-    "date": "2026-12-20"
+    "hash": "f89eea5c12160cc4",
+    "date": "2026-12-22"
   },
   "/en/skills/director-cinematography": {
-    "hash": "60e19eac4fc0c57d",
-    "date": "2026-12-20"
+    "hash": "e2191f6de4ef0b57",
+    "date": "2026-12-22"
   },
   "/en/skills/director-consistency": {
-    "hash": "9891f2bced0b8ed8",
-    "date": "2026-12-20"
+    "hash": "b64785c2ec3d9403",
+    "date": "2026-12-22"
   },
   "/en/skills/director-guzhuang": {
-    "hash": "5374d2a0dffacaa6",
-    "date": "2026-12-20"
+    "hash": "4d83c82ea2ee6ae6",
+    "date": "2026-12-22"
   },
   "/en/skills/director-keyframe-review": {
-    "hash": "c95634bb27630d81",
-    "date": "2026-12-20"
+    "hash": "17939a82b8505882",
+    "date": "2026-12-22"
   },
   "/en/skills/director-performance": {
-    "hash": "4758391a038bb501",
-    "date": "2026-12-20"
+    "hash": "6a68cd64f5de2007",
+    "date": "2026-12-22"
   },
   "/en/skills/director-shot-translation": {
-    "hash": "3003fb96759e4fcb",
-    "date": "2026-12-20"
+    "hash": "57b38c2f640565b0",
+    "date": "2026-12-22"
   },
   "/en/skills/director-sound": {
-    "hash": "39ec4ba9bb8a520e",
-    "date": "2026-12-20"
+    "hash": "3567976ae91f1375",
+    "date": "2026-12-22"
   },
   "/en/skills/director-staging": {
-    "hash": "a3fe12afa075c8cf",
-    "date": "2026-12-20"
+    "hash": "41facf8162bcf399",
+    "date": "2026-12-22"
   },
   "/en/skills/director-style-otomo-wright": {
-    "hash": "7b5064a9ea1cd7aa",
-    "date": "2026-12-20"
+    "hash": "2996afa3a37793fc",
+    "date": "2026-12-22"
   },
   "/en/skills/director-transitions": {
-    "hash": "340619a41d3f17b6",
-    "date": "2026-12-20"
+    "hash": "c1ad29fbdd639e87",
+    "date": "2026-12-22"
   },
   "/en/skills/drama-short": {
-    "hash": "afc78c46f82c7fba",
-    "date": "2026-12-20"
+    "hash": "178ef7f842dc3753",
+    "date": "2026-12-22"
   },
   "/en/skills/seedance-2-prompt-guide": {
-    "hash": "7f290137dbbd2ac7",
-    "date": "2026-12-20"
+    "hash": "0b56e32903653a4e",
+    "date": "2026-12-22"
   },
   "/en/skills/skill-author": {
-    "hash": "99dc3a1889dc3a71",
-    "date": "2026-12-20"
+    "hash": "8b16863a0ca6df19",
+    "date": "2026-12-22"
   },
   "/en/skills/workbench-creation": {
-    "hash": "32ef5754eaedfa03",
-    "date": "2026-12-20"
+    "hash": "5be1a56a6e934e99",
+    "date": "2026-12-22"
   },
   "/en/skills/workbench-fixation-planner": {
-    "hash": "05118a579d7e489b",
-    "date": "2026-12-20"
+    "hash": "ce850b69e1452b7e",
+    "date": "2026-12-22"
   },
   "/en/skills/workbench-generation": {
-    "hash": "247efa1aeb777385",
-    "date": "2026-12-20"
+    "hash": "c2cdb5fa6c899a57",
+    "date": "2026-12-22"
   },
   "/en/skills/workbench-storyboard-planner": {
-    "hash": "3d0fe76bc9b4a280",
-    "date": "2026-12-20"
+    "hash": "2983c2352365d7d0",
+    "date": "2026-12-22"
   },
   "/en/skills/writer-adaptation": {
-    "hash": "5587c4afa9dd2893",
-    "date": "2026-12-20"
+    "hash": "6c622f0d96b6c6a1",
+    "date": "2026-12-22"
   },
   "/en/skills/writer-behavior-psychology": {
-    "hash": "9e375b3a1252533c",
-    "date": "2026-12-20"
+    "hash": "90b2cb94f1d96be8",
+    "date": "2026-12-22"
   },
   "/en/skills/writer-dialogue": {
-    "hash": "c9eecbca1e4834b4",
-    "date": "2026-12-20"
+    "hash": "a520f8bfc4bf2e48",
+    "date": "2026-12-22"
   },
   "/en/skills/writer-improv": {
-    "hash": "61f270be92e319ea",
-    "date": "2026-12-20"
+    "hash": "b39ff3f6615f9cbf",
+    "date": "2026-12-22"
   },
   "/en/skills/writer-incubation": {
-    "hash": "45c93eb965081528",
-    "date": "2026-12-20"
+    "hash": "e80383b60105debc",
+    "date": "2026-12-22"
   },
   "/en/skills/writer-novel-digester": {
-    "hash": "ac5cebaa13657568",
-    "date": "2026-12-20"
+    "hash": "b3ced9a3c9b56064",
+    "date": "2026-12-22"
   },
   "/en/skills/writer-review": {
-    "hash": "764efa1a65bdf933",
-    "date": "2026-12-20"
+    "hash": "05f86ed7ac983ec0",
+    "date": "2026-12-22"
   },
   "/en/skills/writer-screenwriter": {
-    "hash": "6c2df56baf5af9b1",
-    "date": "2026-12-20"
+    "hash": "9ba6ced274506ea1",
+    "date": "2026-12-22"
   },
   "/en/skills/writer-songfangjin": {
-    "hash": "1b636b95e4a51320",
-    "date": "2026-12-20"
+    "hash": "683657462618f79a",
+    "date": "2026-12-22"
   },
   "/en/skills/writer-structure": {
-    "hash": "9f3e1fbd716a7e9f",
-    "date": "2026-12-20"
+    "hash": "ed302bde9223db08",
+    "date": "2026-12-22"
   },
   "/en/skills/writer-style-schrader": {
-    "hash": "aeb5667a0e2b2717",
-    "date": "2026-12-20"
+    "hash": "328782c8c801fd27",
+    "date": "2026-12-22"
   },
   "/en/tools/ai-video-cost-calculator": {
-    "hash": "72858939ebb84448",
-    "date": "2026-12-20"
+    "hash": "9a09a731ebbd59ed",
+    "date": "2026-12-22"
   },
   "/faq": {
-    "hash": "a14e0e136b5c4e7d",
-    "date": "2026-12-20"
+    "hash": "ba47c3db76913ffd",
+    "date": "2026-12-22"
   },
   "/features": {
-    "hash": "895dcb5090fc12e6",
-    "date": "2026-12-20"
+    "hash": "92738c39cbc676dc",
+    "date": "2026-12-22"
   },
   "/models": {
-    "hash": "17e744a1a9a25bb1",
-    "date": "2026-12-20"
+    "hash": "83c2db1cc7dcf1c0",
+    "date": "2026-12-22"
   },
   "/models/agnes-image-2-1": {
-    "hash": "e3b1c3a286a8ce22",
-    "date": "2026-12-20"
+    "hash": "f9e28d78250549a4",
+    "date": "2026-12-22"
   },
   "/models/agnes-video-2-5": {
-    "hash": "f51d4d203afa47d1",
-    "date": "2026-12-20"
+    "hash": "f1018f799595b8bc",
+    "date": "2026-12-22"
   },
   "/models/compare": {
-    "hash": "63f448e50784b16c",
-    "date": "2026-12-20"
+    "hash": "c2f16551d2a0e621",
+    "date": "2026-12-22"
   },
   "/models/dop": {
-    "hash": "791a49e372bbc8f5",
-    "date": "2026-12-20"
+    "hash": "7c681d0316d3b057",
+    "date": "2026-12-22"
   },
   "/models/flux-1-krea": {
-    "hash": "a5d228dd5ff9ee5f",
-    "date": "2026-12-20"
+    "hash": "f7ab6801db3dfe2e",
+    "date": "2026-12-22"
   },
   "/models/flux-2-klein": {
-    "hash": "a361c81f3bac4d20",
-    "date": "2026-12-20"
+    "hash": "8d1832d50cffd758",
+    "date": "2026-12-22"
   },
   "/models/flux-2-pro": {
-    "hash": "55bd0ace9b3f3f51",
-    "date": "2026-12-20"
+    "hash": "7635af2829c0e824",
+    "date": "2026-12-22"
   },
   "/models/gemini-image-3-pro": {
-    "hash": "27e9d4792ff3610b",
-    "date": "2026-12-20"
+    "hash": "4b44961fc4afb444",
+    "date": "2026-12-22"
   },
   "/models/gemini-omni-1-1-flash": {
-    "hash": "a71965d8c1f74c42",
-    "date": "2026-12-20"
+    "hash": "9437d6f288bd725b",
+    "date": "2026-12-22"
   },
   "/models/gpt-image-2": {
-    "hash": "5dbefd9a4ab8a1c4",
-    "date": "2026-12-20"
+    "hash": "3e5b92362f5a40d3",
+    "date": "2026-12-22"
   },
   "/models/gpt-image-2-5-flare": {
-    "hash": "39360c80c3303e68",
-    "date": "2026-12-20"
+    "hash": "87a4af31611dfc37",
+    "date": "2026-12-22"
   },
   "/models/gpt-image-2-5-sunburst": {
-    "hash": "fed0c212a91341d6",
-    "date": "2026-12-20"
+    "hash": "ac6e206be2bfdb1d",
+    "date": "2026-12-22"
   },
   "/models/gpt-image-2-6-flare": {
-    "hash": "2035957db201d7b3",
-    "date": "2026-12-20"
+    "hash": "f023e4080f3d3eef",
+    "date": "2026-12-22"
   },
   "/models/gpt-image-2-6-sunburst": {
-    "hash": "81be2c89789d5429",
-    "date": "2026-12-20"
+    "hash": "7c527defde8cb68b",
+    "date": "2026-12-22"
   },
   "/models/grok-imagine-1-5": {
-    "hash": "cfb3540dc85bf557",
-    "date": "2026-12-20"
+    "hash": "174d33b128f22845",
+    "date": "2026-12-22"
   },
   "/models/grok-imagine-image-2": {
-    "hash": "a78ed5be49a168ea",
-    "date": "2026-12-20"
+    "hash": "638e2c394d3d7a2f",
+    "date": "2026-12-22"
   },
   "/models/hailuo-2-3": {
-    "hash": "a583d3098af1d253",
-    "date": "2026-12-20"
+    "hash": "72294460ac6afb01",
+    "date": "2026-12-22"
   },
   "/models/happyhorse-1-1": {
-    "hash": "e76d04e0c6208387",
-    "date": "2026-12-20"
+    "hash": "847c92047c0bc984",
+    "date": "2026-12-22"
   },
   "/models/happywan": {
-    "hash": "348a479339c4e750",
-    "date": "2026-12-20"
+    "hash": "634499446e97ab39",
+    "date": "2026-12-22"
   },
   "/models/happywan-prime": {
-    "hash": "6db2339b9208e635",
-    "date": "2026-12-20"
+    "hash": "cbd4d40eaadcf5e8",
+    "date": "2026-12-22"
   },
   "/models/imagen-4-fast": {
-    "hash": "be8455203bf92e40",
-    "date": "2026-12-20"
+    "hash": "2168c5754dc70637",
+    "date": "2026-12-22"
   },
   "/models/imagen-4-ultra": {
-    "hash": "d38dbb5023a1aab5",
-    "date": "2026-12-20"
+    "hash": "b9da32deb9a4befb",
+    "date": "2026-12-22"
   },
   "/models/kling-3-0": {
-    "hash": "12262476a6435b50",
-    "date": "2026-12-20"
+    "hash": "bdece8b08f08740a",
+    "date": "2026-12-22"
   },
   "/models/kling-3-0-turbo": {
-    "hash": "cc01608ff4a7af28",
-    "date": "2026-12-20"
+    "hash": "2eb8a1da99e39148",
+    "date": "2026-12-22"
   },
   "/models/magi-2": {
-    "hash": "b326231bf17e1c9b",
-    "date": "2026-12-20"
+    "hash": "b86f1285a5be8361",
+    "date": "2026-12-22"
   },
   "/models/minimax-h3": {
-    "hash": "2dd653e601192968",
-    "date": "2026-12-20"
+    "hash": "6b6097ea65c0417f",
+    "date": "2026-12-22"
   },
   "/models/minimax-h3-max": {
-    "hash": "2e1873afbe59bdb2",
-    "date": "2026-12-20"
+    "hash": "cab71e7b585e7eab",
+    "date": "2026-12-22"
   },
   "/models/muse-image": {
-    "hash": "5c36709babaa8845",
-    "date": "2026-12-20"
+    "hash": "1b8220b6c2965aa2",
+    "date": "2026-12-22"
   },
   "/models/nano-banana-2": {
-    "hash": "4154f9cd0d43a0f7",
-    "date": "2026-12-20"
+    "hash": "8b86b329a4138517",
+    "date": "2026-12-22"
   },
   "/models/nano-banana-2-lite": {
-    "hash": "170d57b305ace646",
-    "date": "2026-12-20"
+    "hash": "721a28d7d794a138",
+    "date": "2026-12-22"
   },
   "/models/nano-banana-3": {
-    "hash": "45e091812f6926ff",
-    "date": "2026-12-20"
+    "hash": "1489cd2b5c8428b7",
+    "date": "2026-12-22"
   },
   "/models/nano-banana-3-ext": {
-    "hash": "3e7de25ac0ea6626",
-    "date": "2026-12-20"
+    "hash": "11137049b07ab47a",
+    "date": "2026-12-22"
   },
   "/models/qwen-image": {
-    "hash": "6346e5b83d274e1a",
-    "date": "2026-12-20"
+    "hash": "bf92c82c12bec46f",
+    "date": "2026-12-22"
   },
   "/models/qwen-image-3-0": {
-    "hash": "91b70bea0f5c0231",
-    "date": "2026-12-20"
+    "hash": "1d5e3e2238ab4c5f",
+    "date": "2026-12-22"
   },
   "/models/runway-gen-4-5": {
-    "hash": "8fa86136ea0b9692",
-    "date": "2026-12-20"
+    "hash": "41967cf26b8bb74e",
+    "date": "2026-12-22"
   },
   "/models/runway-gen-4-image": {
-    "hash": "f080a3abfad82e00",
-    "date": "2026-12-20"
+    "hash": "70f328a3f78cc822",
+    "date": "2026-12-22"
   },
   "/models/runway-gen-4-turbo": {
-    "hash": "6a7209dc7cbf6bab",
-    "date": "2026-12-20"
+    "hash": "f8a127caa9f9ebb6",
+    "date": "2026-12-22"
+  },
+  "/models/seed-audio-1-5": {
+    "hash": "0fe9c4e80f6e61a9",
+    "date": "2026-12-22"
   },
   "/models/seedance-2-0": {
-    "hash": "77c4ebdb08530960",
-    "date": "2026-12-20"
+    "hash": "4a239b223589ad21",
+    "date": "2026-12-22"
   },
   "/models/seedance-2-5": {
-    "hash": "23c6fb2905b0934c",
-    "date": "2026-12-20"
+    "hash": "a75374c9fe274f53",
+    "date": "2026-12-22"
   },
   "/models/seedream-5-0-lite": {
-    "hash": "87e8c13410ca6fe8",
-    "date": "2026-12-20"
+    "hash": "37fb4af0e5ce55a0",
+    "date": "2026-12-22"
   },
   "/models/seedream-5-0-pro": {
-    "hash": "edbb3106343d2a63",
-    "date": "2026-12-20"
+    "hash": "0da516cf815a614f",
+    "date": "2026-12-22"
   },
   "/models/soul-2": {
-    "hash": "5f0255f85f464c6c",
-    "date": "2026-12-20"
+    "hash": "872624be55f7cf6c",
+    "date": "2026-12-22"
   },
   "/models/soul-cinema": {
-    "hash": "c6448288d916dc55",
-    "date": "2026-12-20"
+    "hash": "ada4b101b7a200f9",
+    "date": "2026-12-22"
   },
   "/models/suno-v6": {
-    "hash": "0f3f6fea4dbb4c43",
-    "date": "2026-12-20"
+    "hash": "318e4561ccafc2b4",
+    "date": "2026-12-22"
   },
   "/models/veo-3-1": {
-    "hash": "8660fdde456bdff5",
-    "date": "2026-12-20"
+    "hash": "612438d70dde078a",
+    "date": "2026-12-22"
   },
   "/models/veo3-1-fast-official": {
-    "hash": "49de8f619788d5db",
-    "date": "2026-12-20"
+    "hash": "d00dfcd6dcaa6580",
+    "date": "2026-12-22"
   },
   "/models/vidu-q3": {
-    "hash": "d6adf4963dd60c42",
-    "date": "2026-12-20"
+    "hash": "c812d9127dc940b2",
+    "date": "2026-12-22"
   },
   "/models/wan-3-0": {
-    "hash": "50a2493cc015ce69",
-    "date": "2026-12-20"
+    "hash": "5560f414e893166e",
+    "date": "2026-12-22"
   },
   "/models/z-image": {
-    "hash": "be6ce8c60ec1d7f7",
-    "date": "2026-12-20"
+    "hash": "0ee97b0586714e40",
+    "date": "2026-12-22"
   },
   "/models/z-image-turbo": {
-    "hash": "d3814a7e2bd54e33",
-    "date": "2026-12-20"
+    "hash": "fdc1c278ff7b7119",
+    "date": "2026-12-22"
   },
   "/pricing": {
-    "hash": "5ddd9d9965c3da67",
-    "date": "2026-12-20"
+    "hash": "aabfd98d32905a38",
+    "date": "2026-12-22"
   },
   "/prompts": {
-    "hash": "fc88d56a565c5f1a",
-    "date": "2026-12-20"
+    "hash": "bb1d173c1b2d4951",
+    "date": "2026-12-22"
   },
   "/prompts/advertising": {
-    "hash": "a127885a6afe6ed3",
-    "date": "2026-12-20"
+    "hash": "3a25daa6e29d3409",
+    "date": "2026-12-22"
   },
   "/prompts/camera": {
-    "hash": "6a5106560bbbdcd1",
-    "date": "2026-12-20"
+    "hash": "95c37cad25800ae9",
+    "date": "2026-12-22"
   },
   "/prompts/character": {
-    "hash": "b11d0262a0fc0ee0",
-    "date": "2026-12-20"
+    "hash": "227e2c3c44066413",
+    "date": "2026-12-22"
   },
   "/prompts/collections/evolink-gpt-image-2": {
-    "hash": "59cd9fc942e7ab9f",
-    "date": "2026-12-20"
+    "hash": "11cf3c3fe7f6ae20",
+    "date": "2026-12-22"
   },
   "/prompts/collections/imgedify-gpt4o": {
-    "hash": "6e20108bc5b65122",
-    "date": "2026-12-20"
+    "hash": "dd57467139f5b0a0",
+    "date": "2026-12-22"
   },
   "/prompts/collections/youmind-nano-banana-pro": {
-    "hash": "30f25de849e504da",
-    "date": "2026-12-20"
+    "hash": "a67df7abc594e497",
+    "date": "2026-12-22"
   },
   "/prompts/composition": {
-    "hash": "476991fd2128d883",
-    "date": "2026-12-20"
+    "hash": "2b4b0eb2b3266e9b",
+    "date": "2026-12-22"
   },
   "/prompts/editing": {
-    "hash": "1ea9df1254e56ea5",
-    "date": "2026-12-20"
+    "hash": "daae360549efd0b9",
+    "date": "2026-12-22"
   },
   "/prompts/expressions": {
-    "hash": "9827d064e8ba1655",
-    "date": "2026-12-20"
+    "hash": "ed36b920ea4a8a8b",
+    "date": "2026-12-22"
   },
   "/prompts/natural-texture": {
-    "hash": "94873e15503c6a58",
-    "date": "2026-12-20"
+    "hash": "6a1dd4fdd995f8c7",
+    "date": "2026-12-22"
   },
   "/prompts/scene": {
-    "hash": "737e44211084b559",
-    "date": "2026-12-20"
+    "hash": "d37c41829ea2e8eb",
+    "date": "2026-12-22"
   },
   "/prompts/storyboard": {
-    "hash": "5296a1e8a49997c7",
-    "date": "2026-12-20"
+    "hash": "6eb865911c853213",
+    "date": "2026-12-22"
   },
   "/quickstart": {
-    "hash": "7160e0099afe8755",
-    "date": "2026-12-20"
+    "hash": "43e3cf8256ea86dc",
+    "date": "2026-12-22"
   },
   "/skills": {
-    "hash": "16e0926bf2223685",
-    "date": "2026-12-20"
+    "hash": "55ed1fae6f3fe8c7",
+    "date": "2026-12-22"
   },
   "/skills/brand-promo": {
-    "hash": "4dd691309df414b7",
-    "date": "2026-12-20"
+    "hash": "ddffafa670a04e74",
+    "date": "2026-12-22"
   },
   "/skills/creation-edit": {
-    "hash": "da2c18e41152f9a3",
-    "date": "2026-12-20"
+    "hash": "66870ca97343ba32",
+    "date": "2026-12-22"
   },
   "/skills/director-3dbox": {
-    "hash": "4eeb60de7f6283bc",
-    "date": "2026-12-20"
+    "hash": "fafb2f986ed2c834",
+    "date": "2026-12-22"
   },
   "/skills/director-action": {
-    "hash": "9d404159e13fd4aa",
-    "date": "2026-12-20"
+    "hash": "5fd712cc3bfb9de1",
+    "date": "2026-12-22"
   },
   "/skills/director-art-design": {
-    "hash": "d27aa32faa0b5a00",
-    "date": "2026-12-20"
+    "hash": "ac2eaf2aedf94818",
+    "date": "2026-12-22"
   },
   "/skills/director-cinematography": {
-    "hash": "3282139f8ae99acf",
-    "date": "2026-12-20"
+    "hash": "1d717f1b17ae80cb",
+    "date": "2026-12-22"
   },
   "/skills/director-consistency": {
-    "hash": "b9db6c3d74553979",
-    "date": "2026-12-20"
+    "hash": "106020f80f13ee3d",
+    "date": "2026-12-22"
   },
   "/skills/director-guzhuang": {
-    "hash": "baac8376b2517ecd",
-    "date": "2026-12-20"
+    "hash": "985573d2fe8513c8",
+    "date": "2026-12-22"
   },
   "/skills/director-keyframe-review": {
-    "hash": "fcdcbe956c75a13b",
-    "date": "2026-12-20"
+    "hash": "21adf994f4e6d210",
+    "date": "2026-12-22"
   },
   "/skills/director-performance": {
-    "hash": "06346cd799116a6a",
-    "date": "2026-12-20"
+    "hash": "6025b2520dcf76b7",
+    "date": "2026-12-22"
   },
   "/skills/director-shot-translation": {
-    "hash": "0bbc54d910a404a9",
-    "date": "2026-12-20"
+    "hash": "d92acdc8491ec589",
+    "date": "2026-12-22"
   },
   "/skills/director-sound": {
-    "hash": "2290210311dd7e1b",
-    "date": "2026-12-20"
+    "hash": "e9d6e287b3dbf69f",
+    "date": "2026-12-22"
   },
   "/skills/director-staging": {
-    "hash": "07790b9bf3073190",
-    "date": "2026-12-20"
+    "hash": "18aa0764035d5f06",
+    "date": "2026-12-22"
   },
   "/skills/director-style-otomo-wright": {
-    "hash": "02b0e5c48a486619",
-    "date": "2026-12-20"
+    "hash": "db7106768a96d791",
+    "date": "2026-12-22"
   },
   "/skills/director-transitions": {
-    "hash": "2bf02a141bb5f545",
-    "date": "2026-12-20"
+    "hash": "f04823c3af74aded",
+    "date": "2026-12-22"
   },
   "/skills/drama-short": {
-    "hash": "087ead111df4075e",
-    "date": "2026-12-20"
+    "hash": "a2dd9b2c3bfdb222",
+    "date": "2026-12-22"
   },
   "/skills/seedance-2-prompt-guide": {
-    "hash": "8aad3daba6f9dd06",
-    "date": "2026-12-20"
+    "hash": "200b8769ea4714cf",
+    "date": "2026-12-22"
   },
   "/skills/skill-author": {
-    "hash": "748b3d6c07c5d234",
-    "date": "2026-12-20"
+    "hash": "00c6ccbf7593c546",
+    "date": "2026-12-22"
   },
   "/skills/workbench-creation": {
-    "hash": "6dacd512900bd4d8",
-    "date": "2026-12-20"
+    "hash": "18cfe2cbd6ec3443",
+    "date": "2026-12-22"
   },
   "/skills/workbench-fixation-planner": {
-    "hash": "17e6db4074ac8c98",
-    "date": "2026-12-20"
+    "hash": "16ed5ba3167ead14",
+    "date": "2026-12-22"
   },
   "/skills/workbench-generation": {
-    "hash": "b0c539374fa59ea2",
-    "date": "2026-12-20"
+    "hash": "9b5ba0940fb3fd0f",
+    "date": "2026-12-22"
   },
   "/skills/workbench-storyboard-planner": {
-    "hash": "f8bf93aea981e921",
-    "date": "2026-12-20"
+    "hash": "2db1f38bc1a2497e",
+    "date": "2026-12-22"
   },
   "/skills/writer-adaptation": {
-    "hash": "8bf89f07065d73d2",
-    "date": "2026-12-20"
+    "hash": "e8a2dcc138c3a34e",
+    "date": "2026-12-22"
   },
   "/skills/writer-behavior-psychology": {
-    "hash": "7bf8566946f3b027",
-    "date": "2026-12-20"
+    "hash": "975a6fa30709efe5",
+    "date": "2026-12-22"
   },
   "/skills/writer-dialogue": {
-    "hash": "30365cf449651439",
-    "date": "2026-12-20"
+    "hash": "1a33b1c17952e9c1",
+    "date": "2026-12-22"
   },
   "/skills/writer-improv": {
-    "hash": "2f499131e4d4404d",
-    "date": "2026-12-20"
+    "hash": "4953e46da3044fd7",
+    "date": "2026-12-22"
   },
   "/skills/writer-incubation": {
-    "hash": "69a7a0fe839b40a2",
-    "date": "2026-12-20"
+    "hash": "e254d5f74b38aea9",
+    "date": "2026-12-22"
   },
   "/skills/writer-novel-digester": {
-    "hash": "e981f513c752aace",
-    "date": "2026-12-20"
+    "hash": "f8b8a275d25873e3",
+    "date": "2026-12-22"
   },
   "/skills/writer-review": {
-    "hash": "d8b20dbcbc9e5122",
-    "date": "2026-12-20"
+    "hash": "1ccbd3cfa0b50ba0",
+    "date": "2026-12-22"
   },
   "/skills/writer-screenwriter": {
-    "hash": "294391739587c68d",
-    "date": "2026-12-20"
+    "hash": "12a1d4f8e7ffeb5f",
+    "date": "2026-12-22"
   },
   "/skills/writer-songfangjin": {
-    "hash": "80ad2fe5f1b215ef",
-    "date": "2026-12-20"
+    "hash": "ffa0fda117043a0a",
+    "date": "2026-12-22"
   },
   "/skills/writer-structure": {
-    "hash": "476e15146b08c429",
-    "date": "2026-12-20"
+    "hash": "300e1a682b58b37a",
+    "date": "2026-12-22"
   },
   "/skills/writer-style-schrader": {
-    "hash": "8c66969286de46d0",
-    "date": "2026-12-20"
+    "hash": "7724251cce4b1e99",
+    "date": "2026-12-22"
   },
   "/tools/ai-video-cost-calculator": {
-    "hash": "ba2643ec54dcb2d9",
-    "date": "2026-12-20"
+    "hash": "cc64f6227e89f518",
+    "date": "2026-12-22"
   }
 }

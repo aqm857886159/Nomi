@@ -41,6 +41,12 @@ export type ModelParameterControl = {
    * 没有 = 照旧按区间画滑杆 / 数字框。
    */
   presets?: number[];
+  /**
+   * 数字控件的「自动」档：文档里「交给模型自选」的报文值（Seedance 2.5 / 2.6、Wan 3.0 时长的 `-1`）。有它，面板在同一个
+   * 控件里多一档「自动」，选中就发这个值；它在 min–max 之外也是合法值。估价按 max 当上限（「≤」）。只给 number 用，
+   * 只有能力表引了文档原文、记了 `auto:` 的型号才声明（capabilityTables.contract.test.ts 双向对账）。
+   */
+  autoValue?: number;
   /** 面板里这一项下面的一行小字（说明这个值的后果，如「是上限，可能拆得更少」）；界面按 modelDisplayText 翻译。 */
   note?: string;
   /**
@@ -70,6 +76,8 @@ export type ArchetypeReferenceSlot = {
   asArray?: boolean;
   characterIndexed?: boolean;
   requiresAnyOf?: ArchetypeReferenceSlotKind[];
+  /** Filled together with any of these slots, the request is refused before it is sent. */
+  excludes?: ArchetypeReferenceSlotKind[];
   roleName?: string;
 };
 

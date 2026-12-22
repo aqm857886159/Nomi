@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { zhGenerationCommon } from '../../../i18n/locales/generationCommon'
 import { composerHeadlineParts, composerHeadlineSummary } from './composerHeadlineSummary'
 import type { DynamicModelControl } from './controls/parameterControlModel'
 
@@ -25,11 +26,12 @@ const audio: DynamicModelControl = {
 }
 
 const seconds = (value: string): string => `${value}s`
+const autoLabels = { autoLabel: zhGenerationCommon.parameters.auto, autoDurationLabel: zhGenerationCommon.composerBarV1.autoSeconds }
 const summary = (args: Partial<Parameters<typeof composerHeadlineSummary>[0]> & {
   controls: DynamicModelControl[]
   meta: Record<string, unknown>
 }): string | undefined => composerHeadlineSummary({
-  isImageLike: false, isVideoLike: false, formatSeconds: seconds, autoLabel: '自动', ...args,
+  isImageLike: false, isVideoLike: false, formatSeconds: seconds, ...autoLabels, ...args,
 })
 
 describe('composerHeadlineSummary', () => {
@@ -81,18 +83,27 @@ describe('composerHeadlineSummary', () => {
 })
 
 describe('composerHeadlineSummary · 自动档', () => {
+  const adaptive: DynamicModelControl = {
+    ...ratio, options: [{ value: 'adaptive', label: 'adaptive' }, { value: '16:9', label: '16:9' }],
+  }
+
   it('「自动」档报本地化字样，不露 auto / adaptive 原值（审计 A11）', () => {
-    const adaptive = { key: 'aspect_ratio', label: '比例', type: 'select', binding: 'parameter', options: [{ value: 'adaptive', label: 'adaptive' }, { value: '16:9', label: '16:9' }] } as unknown as DynamicModelControl
     expect(summary({ isVideoLike: true, controls: [adaptive], meta: { aspect_ratio: 'adaptive' } })).toBe('自动')
+  })
+
+  it('比例和时长都交给模型时，时长单独标明，切回定长仍报秒数', () => {
+    const video = { isVideoLike: true, controls: [adaptive, { ...duration, autoValue: -1 }] }
+    expect(summary({ ...video, meta: { aspect_ratio: 'adaptive', duration: -1 } })).toBe('自动 · 自动时长')
+    expect(summary({ ...video, meta: { aspect_ratio: 'adaptive', duration: 8 } })).toBe('自动 · 8s')
   })
 
   it('每个整值带退让顺序：比例先退、清晰度其次、时长最后（K4）', () => {
     const parts = composerHeadlineParts({
-      isImageLike: false, isVideoLike: true, formatSeconds: seconds, autoLabel: '自动',
+      isImageLike: false, isVideoLike: true, formatSeconds: seconds, ...autoLabels,
       controls: [resolution, ratio, duration],
       meta: { aspect_ratio: '16:9', duration: 5, resolution: '1080p' },
     })
     expect(parts.map((part) => [part.text, part.dropRank])).toEqual([['16:9', 0], ['1080p', 2], ['5s', 3]])
-    expect(composerHeadlineParts({ isImageLike: false, isVideoLike: false, formatSeconds: seconds, autoLabel: '自动', controls: [ratio], meta: {} })).toEqual([])
+    expect(composerHeadlineParts({ isImageLike: false, isVideoLike: false, formatSeconds: seconds, ...autoLabels, controls: [ratio], meta: {} })).toEqual([])
   })
 })

@@ -13,18 +13,13 @@ import { uiText, uiTextPattern, uiTextWith } from './full-walk/invariants.mjs'
 
 const zh = (key) => uiText('zh-CN', key)
 import { chromium } from 'playwright'
-import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
-import { REPO_ROOT } from './design-lab/labStates.mjs'
-import { assertLabPortOwnership, labPortFor } from './design-lab/labServer.mjs'
+import { startWalkLabServer } from './design-lab/walkScreen.mjs'
 import { NODE_COMPOSER_WIDTH } from './_composerWidth.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
 const ROLE = 'walk-composer-b3'
-const HOST = '127.0.0.1'
-const PORT = labPortFor(ROLE)
-const BASE = `http://${HOST}:${PORT}`
 const WITH_EVIDENCE = process.env.CI === 'true' ? process.env.EVIDENCE === '1' : process.env.EVIDENCE !== '0'
 const EVIDENCE_DIR = WITH_EVIDENCE ? walkEvidenceDir() : null
 
@@ -35,20 +30,8 @@ function check(name, ok, detail) {
   if (ok) { passed.push(name); console.log(`  ✓ ${name}`) } else { failures.push(`${name}${detail ? ` — ${detail}` : ''}`); console.error(`  ✗ ${name}${detail ? ` — ${detail}` : ''}`) }
 }
 
-async function waitForServer(url, timeoutMs = 90000) {
-  const start = Date.now()
-  for (;;) {
-    try { const response = await fetch(url); if (response.ok || response.status === 404) return } catch { /* not up yet */ }
-    if (Date.now() - start > timeoutMs) throw new Error('vite dev server 启动超时')
-    await new Promise((resolve) => setTimeout(resolve, 400))
-  }
-}
-
-if (spawnSync('node', ['scripts/build-tailwind.mjs'], { cwd: REPO_ROOT, stdio: 'inherit' }).status !== 0) throw new Error('build-tailwind 失败')
-assertLabPortOwnership(ROLE)
-const vite = spawn(process.execPath, [path.join(REPO_ROOT, 'node_modules/vite/bin/vite.js'), '--host', HOST, '--port', String(PORT), '--strictPort'], { cwd: REPO_ROOT, stdio: ['ignore', 'ignore', 'pipe'] })
-vite.stderr?.on('data', (chunk) => process.stderr.write(`[vite] ${chunk}`))
-await waitForServer(BASE)
+// 每格都要重载整个实验室。沿用视觉基线的打包入口，避免逐格请求整张开发模块图。
+const { vite, base: BASE } = await startWalkLabServer(ROLE, { bundle: true, timeoutMs: 90_000 })
 const browser = await chromium.launch({ headless: true })
 const pageErrors = []
 
@@ -64,7 +47,7 @@ await page.addInitScript(() => {
   }
 })
 
-/** 先卸载上一格再清站点数据，避免卸载时回写。保留 Vite 模块的 HTTP 缓存。 */
+/** 先卸载上一格再清站点数据，避免卸载时回写。保留打包产物的 HTTP 缓存。 */
 async function open(screen, state, extra = '') {
   if (currentState !== undefined) {
     await page.goto('about:blank')

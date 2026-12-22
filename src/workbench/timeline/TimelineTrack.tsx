@@ -13,6 +13,7 @@ import { findAppendFrame } from './timelineMath'
 import { buildTimelineDropPreview, type TimelineDropPreview } from './timelineDropFeedback'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME } from './timelineDragPayload'
 import TimelineClip from './TimelineClip'
+import { timelineTrackHeightWithLanes } from './timelinePanelBounds'
 import type { TimelineTrack as TimelineTrackData } from './timelineTypes'
 import { notify } from '../../ui/notificationPolicy'
 import TimelineTransitionMarker from './TimelineTransitionMarker'
@@ -283,7 +284,7 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
         style={{
           width: 'var(--workbench-timeline-content-width, 100%)',
           minWidth: 'var(--workbench-timeline-content-width, 100%)',
-          minHeight: transitionLaneRows > 0 ? `${(secondary ? 26 : 42) + transitionLaneRows * 20}px` : undefined,
+          minHeight: transitionLaneRows > 0 ? timelineTrackHeightWithLanes(variant, transitionLaneRows) : undefined,
         }}
         data-drag-over={dragPreview ? 'true' : 'false'}
         data-drop-valid={dragPreview ? String(dragPreview.canPlace) : undefined}

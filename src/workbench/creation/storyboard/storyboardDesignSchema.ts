@@ -29,7 +29,7 @@ export type SchemaFieldIssue = Readonly<{ path: string; problem: string }>
 type RawIssue = { path: PropertyKey[]; code: string; message: string; expected?: string; received?: string; unionErrors?: readonly { issues: readonly RawIssue[] }[] }
 
 /** `['shots', 2, 'durationSec']` → `shots[2].durationSec`。 */
-export function fieldPathText(path: readonly PropertyKey[]): string {
+function fieldPathText(path: readonly PropertyKey[]): string {
   return path.reduce<string>((text, part) => (typeof part === 'number'
     ? `${text}[${part}]`
     : text ? `${text}.${String(part)}` : String(part)), '') || '(root)'
@@ -74,9 +74,4 @@ export function storyboardDesignIssues(design: unknown): SchemaFieldIssue[] {
 export function storyboardPlanIssues(plan: unknown): SchemaFieldIssue[] {
   const parsed = storyboardDraftPlanSchema.safeParse(plan)
   return parsed.success ? [] : issuesOfZodError(parsed.error.issues as readonly RawIssue[])
-}
-
-/** 写给模型读的一句话：哪些字段、要什么、状态没变。 */
-export function storyboardRejectionText(issues: readonly SchemaFieldIssue[]): string {
-  return `The storyboard plan was not saved; nothing changed. Fix these fields and send it again: ${issues.map(issue => `${issue.path} ${issue.problem}`).join('; ')}.`
 }

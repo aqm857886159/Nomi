@@ -1,8 +1,9 @@
 // 更新日志独立页（/changelog 与 /en/changelog）。
-// 唯一数据源：仓库 main 上的 docs/release-notes/vX.Y.Z.md（排除 *-rule-health.md）；
+// 以正式 .md 文件枚举版本。有亮点清单时直接消费同一导出，旧版解析 Markdown。
 // 日期优先读正文日期行，缺失时读已提交的 marketing/data/release-dates.json（由 pnpm run site:refresh-releases 从 git 标签刷新），构建期不读 git。
 // 无主题筛选（协调 2026-12-12 方案 A 裁决：发版说明无主题标记，按版本倒序展示）。
 import fs from 'node:fs'
+import { changelogEntry, releaseManifest } from '../prepare-release-showcase.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { contentByLocale } from './content.mjs'
@@ -250,6 +251,8 @@ export function loadReleaseEntries({ notesDir = DEFAULT_NOTES_DIR, tagDates = re
     .map((name) => name.replace(/\.md$/, ''))
     .sort(compareSemverDesc)
   return files.map((version, index) => {
+    const manifest = releaseManifest(version, notesDir)
+    if (manifest) return { ...changelogEntry(manifest), date: tagDates.get(version) ?? manifest.releasedAt, latest: index === 0 }
     const raw = fs.readFileSync(path.join(notesDir, `${version}.md`), 'utf8')
     return {
       ...parseReleaseNote(version, raw, tagDates.get(version) ?? ''),

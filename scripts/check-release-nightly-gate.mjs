@@ -12,6 +12,7 @@ import { execGhReadSync } from './lib/transientRetry.mjs'
 import { expectedBatches, readRows, summarizeRows } from './nightly-walk-summary.mjs'
 
 const workflow = 'nightly-walkthroughs.yml'
+const defaultReleaseDir = fileURLToPath(new URL('../docs/release', import.meta.url))
 const waiverPath = new URL('../docs/release/nightly-waivers.json', import.meta.url)
 const link = z.string().url().regex(/^https?:\/\//).optional()
 const waiverSchema = z.object({
@@ -118,20 +119,42 @@ function previousReleaseSha(releaseTag) {
   return commit.stdout.trim()
 }
 
-function requireCheckup(releaseTag, file, candidateSha, previousRelease, isAncestor) {
+function parseReleaseLine(releaseTag) {
   const parts = parseStableTag(releaseTag)
-  if (!parts) throw new Error('Expected RELEASE_TAG vX.Y.Z')
-  const version = `${parts[0]}.${parts[1]}`
-  const receipt = new URL(`../docs/release/${version}-checkup.json`, import.meta.url)
+  if (!parts || `v${parts.join('.')}` !== releaseTag) throw new Error('Expected RELEASE_TAG vX.Y.Z')
+  return `${parts[0]}.${parts[1]}`
+}
+
+function manifestFileName(majorMinor, kind) {
+  return `${majorMinor}-${kind}.json`
+}
+
+function readReleaseManifest({ releaseDir = defaultReleaseDir, majorMinor, kind, file, filePath, schema, label }) {
+  const expectedName = manifestFileName(majorMinor, kind)
+  const targetPath = filePath ?? path.join(releaseDir, expectedName)
+  if (filePath !== undefined && path.basename(filePath) !== expectedName) {
+    throw new Error(`${label} filename mismatch: expected ${expectedName}, got ${path.basename(filePath)}`)
+  }
   if (file === undefined) {
-    if (!fs.existsSync(receipt)) throw new Error(`Missing checkup receipt docs/release/${version}-checkup.json`)
-    file = readJson(receipt)
+    const display = path.resolve(releaseDir) === path.resolve(defaultReleaseDir) && filePath === undefined
+      ? `docs/release/${expectedName}`
+      : targetPath
+    try {
+      file = readJson(targetPath)
+    } catch (error) {
+      if (error?.code === 'ENOENT') throw new Error(`Missing ${label} ${display}`, { cause: error })
+      throw new Error(`Unreadable ${label} ${display}: ${error.message}`, { cause: error })
+    }
   }
-  const result = checkupSchema.safeParse(file)
+  const result = schema.safeParse(file)
   if (!result.success) {
-    throw new Error(result.error.issues.map((issue) => `Invalid checkup ${issue.path.join('.')}: ${issue.message}`).join('\n'))
+    throw new Error(result.error.issues.map((issue) => `Invalid ${label} ${issue.path.join('.')}: ${issue.message}`).join('\n'))
   }
-  const { baseline, findings } = result.data
+  return result.data
+}
+
+function verifyCheckup(releaseTag, checkup, candidateSha, previousRelease, isAncestor) {
+  const { baseline, findings } = checkup
   const previous = previousRelease(releaseTag)
   if (baseline === previous || !isAncestor(previous, baseline) || !isAncestor(baseline, candidateSha)) {
     throw new Error(`Checkup baseline ${baseline} must follow ${previous} and be in RC ${candidateSha}`)
@@ -216,6 +239,29 @@ function checkJobs(run, jobs, expected, errors) {
   return { byName, needs }
 }
 
+const ARTIFACT_TIME_SKEW_MS = 60_000
+const isoTimestamp = z.string().datetime()
+
+function parseTimestamp(value) {
+  return isoTimestamp.safeParse(value).success ? Date.parse(value) : null
+}
+
+function withinJobWindow(manifest, sentinel, job) {
+  const jobStart = parseTimestamp(job?.started_at)
+  const jobEnd = parseTimestamp(job?.completed_at)
+  const manifestTime = parseTimestamp(manifest?.time)
+  const sentinelTime = parseTimestamp(sentinel?.time)
+  if (jobStart === null || jobEnd === null || manifestTime === null || sentinelTime === null) return false
+  return (
+    jobStart <= jobEnd &&
+    manifestTime >= jobStart - ARTIFACT_TIME_SKEW_MS &&
+    manifestTime <= jobEnd + ARTIFACT_TIME_SKEW_MS &&
+    sentinelTime >= jobStart - ARTIFACT_TIME_SKEW_MS &&
+    sentinelTime <= jobEnd + ARTIFACT_TIME_SKEW_MS &&
+    manifestTime <= sentinelTime
+  )
+}
+
 /** Pure decision over the Actions response and the RC's expected + recorded evidence. */
 export function evaluateNightlyGate({ candidateSha, repository, run, expected, jobs, manifests, sentinels, rows, waiverFile, evaluationDate }) {
   const errors = []
@@ -229,6 +275,15 @@ export function evaluateNightlyGate({ candidateSha, repository, run, expected, j
 
   const waivers = validWaivers(waiverFile, evaluationDate, expected, errors)
   const { byName, needs } = checkJobs(run, jobs, expected, errors)
+  for (const { batch } of expected) {
+    const [name] = batchJob(batch)
+    const selected = manifests.filter((m) => m?.batch === batch)
+    const finished = sentinels.filter((s) => s?.batch === batch)
+    const job = byName.get(name)
+    if (selected.length === 1 && finished.length === 1 && job && !withinJobWindow(selected[0], finished[0], job)) {
+      errors.push(`Stale or out-of-window Nightly artifact for ${name}`)
+    }
+  }
   const receipt = { sha: candidateSha, run: String(run.id), attempt: String(run.run_attempt) }
   // Reuse Nightly's manifest, sentinel, row integrity and exit-code rules. Debt
   // checks belong to the report job above, not a later re-evaluation at release.
@@ -293,13 +348,21 @@ function latestNightly(api, candidateSha, repository) {
 
 export function checkReleaseNightly({
   candidateSha, repository, gh = execGhReadSync, expected = expectedBatches(), waiverFile = readJson(waiverPath),
+  releaseDir = defaultReleaseDir, blockerPath, checkupPath,
   blockerFile, releaseTag, checkupFile, previousRelease = previousReleaseSha, isAncestor = isGitAncestor,
 }) {
   if (!commitSha.safeParse(candidateSha).success || !repository) throw new Error('Expected repository and full RC SHA')
-  const result = blockerSchema.safeParse(blockerFile)
-  if (!result.success) throw new Error(`Invalid blocker manifest: ${result.error.message}`)
-  const fixes = requireCheckup(releaseTag, checkupFile, candidateSha, previousRelease, isAncestor)
-  requireMergedBlockers(result.data.blockers, fixes, repository, candidateSha, gh, isAncestor)
+  const majorMinor = parseReleaseLine(releaseTag)
+  const blockers = readReleaseManifest({
+    releaseDir, majorMinor, kind: 'blockers', file: blockerFile, filePath: blockerPath,
+    schema: blockerSchema, label: 'blocker manifest',
+  })
+  const checkup = readReleaseManifest({
+    releaseDir, majorMinor, kind: 'checkup', file: checkupFile, filePath: checkupPath,
+    schema: checkupSchema, label: 'checkup receipt',
+  })
+  const fixes = verifyCheckup(releaseTag, checkup, candidateSha, previousRelease, isAncestor)
+  requireMergedBlockers(blockers.blockers, fixes, repository, candidateSha, gh, isAncestor)
   const api = (route) => JSON.parse(gh(['api', `repos/${repository}/actions/${route}`]))
   const run = latestNightly(api, candidateSha, repository)
   const attempt = `runs/${run.id}/attempts/${run.run_attempt}`
@@ -327,8 +390,15 @@ export function checkReleaseNightly({
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const { RC_SHA: candidateSha, REPOSITORY: repository, RELEASE_TAG: releaseTag, BLOCKER_MANIFEST } = process.env
-    if (!BLOCKER_MANIFEST) throw new Error('Missing BLOCKER_MANIFEST')
-    const result = checkReleaseNightly({ candidateSha, repository, releaseTag, blockerFile: readJson(BLOCKER_MANIFEST) })
+    const majorMinor = parseReleaseLine(releaseTag)
+    if (BLOCKER_MANIFEST !== undefined) {
+      const expectedName = manifestFileName(majorMinor, 'blockers')
+      const expectedPath = path.join(defaultReleaseDir, expectedName)
+      if (!BLOCKER_MANIFEST || path.resolve(BLOCKER_MANIFEST) !== path.resolve(expectedPath)) {
+        throw new Error(`blocker manifest mismatch: expected docs/release/${expectedName}, got ${BLOCKER_MANIFEST || '<empty>'}`)
+      }
+    }
+    const result = checkReleaseNightly({ candidateSha, repository, releaseTag, blockerPath: BLOCKER_MANIFEST })
     for (const warning of result.warnings) console.warn(warning)
     for (const error of result.errors) console.error(`BLOCK ${error}`)
     console.log(`${result.ok ? 'PASS' : 'BLOCK'} Nightly ${result.run.id} attempt ${result.run.run_attempt} for ${candidateSha}`)

@@ -64,8 +64,8 @@ export { coldstartEtaForGate, gateRowsFor };
  * resolveMethod(args)→内部路由键（SEMANTIC_GENERATION_ROUTES 据此选 capability）。
  */
 
-export type { GenerationOperationDraftShot, GenerationSealMultiShot, StoryboardShotDraft, StoryboardPlanResult } from "./mcpGenerationMultiShot";
-export type { GenerationOperationState, GenerationOperationShot, GenerationOperation, GenerationAuthorizationPreparation, GenerationOperationStore } from "./generationOperationTypes";
+export type { GenerationOperationDraftShot, StoryboardPlanResult } from "./mcpGenerationMultiShot";
+export type { GenerationOperation, GenerationOperationStore } from "./generationOperationTypes";
 import type { GenerationAuthorizationPreparation, GenerationOperation } from "./generationOperationTypes";
 
 type ReconcileOutcome = Parameters<NonNullable<GenerationPlanningHandlerDependencies["reconcile"]>>[1];
