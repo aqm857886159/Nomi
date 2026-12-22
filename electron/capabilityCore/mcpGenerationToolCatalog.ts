@@ -1,5 +1,5 @@
 import { operationCancellation } from './mcpCancellation'
-import { LOCAL_EDIT_ANNOTATIONS } from '../shared/agentCapabilities/modelFacingTools'
+import { LOCAL_EDIT_ANNOTATIONS, READ_ONLY_ANNOTATIONS } from '../shared/agentCapabilities/modelFacingTools'
 /**
  * 语义 MCP 生成工具的声明式目录。从 mcpGenerationTools.ts 抽出（R9 巨壳拆分）。
  *
@@ -87,7 +87,7 @@ export const MCP_GENERATION_TOOL_CATALOG = [
       required: ["leaseHandle", "operationId"],
       additionalProperties: false,
     },
-    annotations: { readOnlyHint: true as const },
+    annotations: READ_ONLY_ANNOTATIONS,
     method: "nomi_preview_execution",
     build: operationParams,
   },

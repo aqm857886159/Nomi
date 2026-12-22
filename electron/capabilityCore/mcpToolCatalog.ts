@@ -1,5 +1,5 @@
 import { runCancellation } from './mcpCancellation'
-import { LOCAL_EDIT_ANNOTATIONS, DESTRUCTIVE_ANNOTATIONS } from '../shared/agentCapabilities/modelFacingTools'
+import { LOCAL_EDIT_ANNOTATIONS, DESTRUCTIVE_ANNOTATIONS, READ_ONLY_ANNOTATIONS, type McpEffectAnnotations } from '../shared/agentCapabilities/modelFacingTools'
 // 能力核 · MCP 工具契约目录（单一职责：把 Nomi 能力核暴露成哪些 MCP 工具、各自的 name/title/description/
 // inputSchema(JSON Schema)/method(能力核方法或内部路由键)/build(args→params)）。
 //
@@ -162,7 +162,7 @@ const READ_TOOL = {
     then: { properties: { waitMs: { maximum: 25_000 } } },
     additionalProperties: false,
   },
-  annotations: { readOnlyHint: true as const },
+  annotations: READ_ONLY_ANNOTATIONS,
   method: 'production.get',
   resolveMethod: (a: Record<string, unknown>): string => READ_METHOD_BY_TARGET[str(a.target)] ?? 'production.get',
   build: (a: Record<string, unknown>): Record<string, unknown> => {
@@ -398,6 +398,7 @@ export const MCP_TOOL_CATALOG = [
 
 export type McpToolDefinition = (typeof MCP_TOOL_CATALOG)[number] & {
   readonly runtimeInputSchema: JsonSchemaObject;
+  readonly outputSchema?: JsonSchemaObject;
   resolveMethod?: (args: Record<string, unknown>) => string
   /** 共享描述符声明的容忍钩子（`mcpCapabilityProjection.ts` 派生）。协议层在校验之前调用。 */
   prepareArguments?: (args: unknown) => Record<string, unknown>
@@ -417,7 +418,7 @@ export function assertMcpToolTitles(tools: readonly Pick<McpToolDefinition, 'nam
 }
 
 function freezeTool(tool: (typeof MCP_TOOL_CATALOG)[number]): McpToolDefinition {
-  const annotations = Object.freeze({ ...tool.annotations })
+  const annotations: McpEffectAnnotations = Object.freeze({ ...tool.annotations })
   return Object.freeze({
     ...tool,
     inputSchema: immutableSchemaSnapshot(tool.inputSchema),

@@ -131,18 +131,23 @@ export function validateToolEnvelope(message: unknown): Error | null {
   }))))
 }
 
-const argumentSchemas = new WeakMap<object, ReturnType<typeof fromJsonSchema>>()
+const compiledSchemas = new WeakMap<object, ReturnType<typeof fromJsonSchema>>()
+
+/** Input and output validators are cached by the catalog's immutable schema identity. */
+export function validateMcpSchema(schema: object, value: unknown) {
+  let compiled = compiledSchemas.get(schema)
+  if (!compiled) {
+    compiled = fromJsonSchema(schema as Parameters<typeof fromJsonSchema>[0])
+    compiledSchemas.set(schema, compiled)
+  }
+  return compiled['~standard'].validate(value)
+}
 
 /** The SDK alone decides validity. Its raw diagnostic strings never travel in an Error. */
 export function validateToolArguments(toolName: string, schema: unknown, args: unknown): Error | null {
   if (!schema || typeof schema !== 'object') return null
   try {
-    let compiled = argumentSchemas.get(schema)
-    if (!compiled) {
-      compiled = fromJsonSchema(schema as Parameters<typeof fromJsonSchema>[0])
-      argumentSchemas.set(schema, compiled)
-    }
-    const verdict = compiled['~standard'].validate(args)
+    const verdict = validateMcpSchema(schema, args)
     if (verdict instanceof Promise) return invalidInput(toolName, null)
     return verdict.issues ? invalidInput(toolName, extractSchemaValidationDetails(verdict.issues, schema, args)) : null
   } catch {

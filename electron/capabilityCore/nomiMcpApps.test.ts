@@ -114,9 +114,9 @@ describe('nomi-mcp · MCP Apps ProductionRun widget serving', () => {
       'nomi_timeline_edit', 'nomi_operation_plan', 'nomi_asset_import', 'nomi_model_setup', 'nomi_artifact_review', 'nomi_run_start', 'nomi_run_control', 'nomi_operation_control'])
     expect(tools.map(t => t.name)).toEqual(expect.arrayContaining([...local]))
     for (const tool of tools) {
-      expect(tool.annotations, tool.name).toEqual(readOnly.includes(tool.name) ? { readOnlyHint: true }
-        : local.has(tool.name) ? { readOnlyHint: false, destructiveHint: false, openWorldHint: false }
-          : { destructiveHint: true })
+      expect(tool.annotations, tool.name).toEqual(readOnly.includes(tool.name) ? { readOnlyHint: true, idempotentHint: true }
+        : local.has(tool.name) ? { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: false }
+          : { destructiveHint: true, idempotentHint: false })
     }
     expect(tools.some((tool) => tool.name === 'nomi_generate')).toBe(false)
   })

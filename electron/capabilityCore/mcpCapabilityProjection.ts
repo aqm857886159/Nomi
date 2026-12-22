@@ -30,7 +30,7 @@ import {
   type McpProfileTool,
 } from "../shared/agentCapabilities/modelFacingTools";
 import { mcpProfileToolFor, specsForCapability } from "../shared/agentCapabilities/modelFacingToolRegistry";
-import { findUnsupportedSchemaFeatures, transportSchemaFromZod, type SchemaLike } from "./mcpTransportSchemaFromZod";
+import { findUnsupportedSchemaFeatures, outputSchemaFromZod, transportSchemaFromZod, type SchemaLike } from "./mcpTransportSchemaFromZod";
 import { buildCanonicalMcpToolResult, type CanonicalMcpToolResult } from "./mcpCanonicalToolResult";
 import { emitMcpToolCatalogChanged } from "./mcpToolCatalogChanges";
 
@@ -83,6 +83,7 @@ type McpCapabilityTool = {
   readonly description: string;
   readonly inputSchema: SchemaLike;
   readonly runtimeInputSchema: SchemaLike;
+  readonly outputSchema?: SchemaLike;
   readonly method: string;
   readonly build: (args: Record<string, unknown>) => Record<string, unknown>;
   /** 见 `McpCapabilityAdapter.prepareArguments`。协议层在校验参数之前调用它。 */
@@ -325,13 +326,15 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
       if (!name) throw new Error(`Missing MCP alias for ${adapter.contract.id}`);
       // 描述只有一个 owner（`verbDeclarations.ts`）：传输目录还是手写的那些契约（`mcpHandwrittenTransport`）
       // 也从同一批声明派生描述，不再读契约上的第二份文案。
-      const description = [adapter.operationGuidance, mcpToolDescription(adapter.contract, specsForCapability(adapter.contract.id))]
+      const specs = specsForCapability(adapter.contract.id);
+      const description = [adapter.operationGuidance, mcpToolDescription(adapter.contract, specs)]
         .filter(Boolean).join("\n");
       const inputSchema = immutableSchemaSnapshot({ ...adapter.transportInputSchema, ...adapter.operationSchema });
       const runtimeInputSchema = immutableSchemaSnapshot(adapter.transportInputSchema, false);
       const method = adapter.contract.id;
       const parseCall = adapter.parseCall;
       const outputSchema = adapter.outputSchema ?? adapter.contract.outputSchema;
+      const advertisedOutput = outputSchemaFromZod(outputSchema);
       // Hosts may flatten conditional requirements to optional parameters.
       // Include the same contract at the read/edit boundary, separately from
       // the canonical JSON. This conveys input shape, never permission to edit.
@@ -343,6 +346,7 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
         description,
         inputSchema,
         runtimeInputSchema,
+        ...(advertisedOutput ? { outputSchema: deepFreeze(advertisedOutput) } : {}),
         method,
         build: (args) => parseCall(args).transport,
         ...(adapter.prepareArguments ? { prepareArguments: adapter.prepareArguments } : {}),
@@ -355,7 +359,7 @@ export function createMcpCapabilityResolver(registrations: readonly McpCapabilit
           for (const text of editContracts) payload.content.push({ type: "text", text });
           return payload;
         },
-        annotations: mcpAnnotationsFor(adapter.contract),
+        annotations: mcpAnnotationsFor(adapter.contract, specs),
       });
     }),
   );
