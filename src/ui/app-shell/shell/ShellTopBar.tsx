@@ -20,13 +20,10 @@ import {
   type WorkbenchMenuNode,
 } from '../../../design'
 import { cn } from '../../../utils/cn'
-import { useWorkbenchStore, type WorkspaceMode } from '../../../workbench/workbenchStore'
+import type { WorkspaceMode } from '../../../workbench/workbenchStore'
 import { TaskCenterButton } from '../../../workbench/taskCenter/TaskCenterButton'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
 import EditingLayoutMenu from '../../../workbench/preview/EditingLayoutMenu'
-import { selectCompositionResolution } from '../../../workbench/timeline/composition'
-import { isPreviewExportBusy, usePreviewExportState } from '../../../workbench/preview/previewExportRequest'
-import { useJianyingHandoff } from '../../../workbench/export/jianying/jianyingHandoff'
 import { useLocalProjects } from '../../../workbench/library/localProjectStore'
 import { useOnboardingProgress } from '../../../workbench/onboarding/onboardingProgress'
 import { BAR_ACTIONS_GROUP, BAR_ICON_BUTTON } from './barIconButton'
@@ -286,9 +283,6 @@ export function ShellTopBar({
   const { t, i18n } = useTranslation()
   const platform = shellChromePlatform()
   const onboarding = useOnboardingProgress()
-  const exportBusy = isPreviewExportBusy(usePreviewExportState().status)
-  const exportResolution = useWorkbenchStore(selectCompositionResolution)
-  const jianyingSending = useJianyingHandoff((state) => state.sending)
   const updateKey = useUpdateStore((state) => `${state.updater.phase}:${state.updater.errorStage ?? ''}`)
   const headerRef = React.useRef<HTMLElement | null>(null)
   const leftRef = React.useRef<HTMLDivElement | null>(null)
@@ -296,7 +290,7 @@ export function ShellTopBar({
   const toolbarRef = React.useRef<HTMLDivElement | null>(null)
   const measureRefs = React.useMemo(() => ({ header: headerRef, left: leftRef, segment: segmentRef, toolbar: toolbarRef }), [])
   const hasSegment = Boolean(workspaceMode && onWorkspaceModeChange)
-  const yieldState = useTopbarYield(hasSegment, `${i18n.language}|${workspaceMode ?? ''}|${railCollapsed ? 1 : 0}|${updateKey}|${exportBusy ? 1 : 0}|${jianyingSending ? 1 : 0}|${exportResolution}`, measureRefs)
+  const yieldState = useTopbarYield(hasSegment, `${i18n.language}|${workspaceMode ?? ''}|${railCollapsed ? 1 : 0}|${updateKey}`, measureRefs)
   const { step, shift } = yieldState
   const exportCompact = step >= 1
   // 左簇右沿跟着分段走：离分段左沿留 12（第 ② 步分段左挪，项目名跟着变短，放不下两个字就藏）。没量过时用旧的保守宽。

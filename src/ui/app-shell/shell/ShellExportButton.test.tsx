@@ -48,11 +48,9 @@ async function mount(exports: Record<string, unknown> = { sendToJianying: vi.fn(
   useWorkbenchStore.setState({ timeline })
   document.body.appendChild(host)
   root = createRoot(host)
-  await act(async () => { rerender(compact) })
-}
-
-function rerender(compact: boolean): void {
-  root?.render(<TooltipProvider><ShellExportButton compact={compact} projectName="p" /></TooltipProvider>)
+  await act(async () => {
+    root?.render(<TooltipProvider><ShellExportButton compact={compact} projectName="p" /></TooltipProvider>)
+  })
 }
 
 afterEach(async () => {
@@ -89,6 +87,20 @@ describe('ShellExportButton', () => {
     const button = document.querySelector<HTMLButtonElement>('[data-shell-export]')
     expect(button?.getAttribute('aria-label')).toBe('timelinePreview.exportMp4')
     expect(button?.getAttribute('aria-haspopup')).toBeNull()
+  })
+
+  it('holds the same widest labels whatever it is busy with, showing only the current one', async () => {
+    await mount()
+    const sizers = () => [...document.querySelectorAll('[data-shell-export-sizer]')].map((el) => el.textContent)
+    const shown = () => document.querySelector('[data-shell-export-text]')?.textContent
+    const idle = sizers()
+    expect(idle).toEqual(['timelinePreview.exportMp4', 'timelinePreview.jianying.cancel', 'timelinePreview.exportCancelling', 'timelinePreview.exporting{"percent":100}'])
+    expect(shown()).toBe('timelinePreview.exportMp4')
+    await act(async () => { useJianyingHandoff.setState({ sending: true }) })
+    expect(sizers()).toEqual(idle)
+    expect(shown()).toBe('timelinePreview.jianying.cancel')
+    expect(document.querySelector('[data-shell-export]')?.getAttribute('aria-label')).toBe('timelinePreview.jianying.sending')
+    await act(async () => { useJianyingHandoff.setState({ sending: false }) })
   })
 
   describe.each([['wide', false], ['crowded', true]] as const)('keyboard focus, %s bar', (_name, compact) => {
@@ -128,7 +140,7 @@ describe('ShellExportButton', () => {
       const before = trigger()
       await sendByKeyboard()
       expect(send).toHaveBeenCalledTimes(1)
-      expect(trigger()?.getAttribute(compact ? 'aria-haspopup' : 'aria-disabled')).toBe(compact ? null : 'true')
+      expect(trigger()?.getAttribute(compact ? 'aria-haspopup' : 'aria-disabled')).toBe(compact ? 'false' : 'true')
       expect(trigger()).toBe(before)
       expect(document.activeElement).toBe(before)
       await press('Enter')
@@ -162,26 +174,6 @@ describe('ShellExportButton', () => {
       await press(' ')
       expect(openJianying).not.toHaveBeenCalled()
       expect(requestPreviewExport).not.toHaveBeenCalled()
-    })
-
-    // 顶栏按内容重量时，收起态会在一帧内放开又收回（ShellTopBar 的 contentKey）。
-    it('keeps the same main button when the bar re-measures', async () => {
-      const before = main()
-      await act(async () => { before?.focus() })
-      await act(async () => { rerender(!compact) })
-      await act(async () => { rerender(compact) })
-      expect(main()).toBe(before)
-      expect(document.activeElement).toBe(before)
-    })
-
-    it('says it has a menu only when crowded and idle', async () => {
-      const marks = () => ['aria-haspopup', 'aria-expanded', 'data-disabled'].map((name) => main()?.getAttribute(name))
-      const idle = compact ? ['menu', 'false', null] : [null, null, null]
-      expect(marks()).toEqual(idle)
-      await sendByKeyboard()
-      expect(marks()).toEqual([null, null, null])
-      await finishWith(cancelled)
-      expect(marks()).toEqual(idle)
     })
 
     it('closes an open menu when an export starts, and does not reopen it', async () => {

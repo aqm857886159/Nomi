@@ -4,7 +4,7 @@
   "variantState": "两颗并排（1440）· 空闲",
   "roleName": "button「其他导出方式 / More export options」, haspopup=menu",
   "userAction": "点击；或 Tab 到达后 Enter",
-  "expectedState": "展开两项菜单；不建草稿、不开始导出。宽窗大按钮自己不带 haspopup / expanded / data-disabled，不被压淡（walk-resize.json）",
+  "expectedState": "展开两项菜单；不建草稿、不开始导出。宽窗大按钮自己不带 haspopup / expanded / data-disabled，不被压淡（ShellExportButton.test.tsx）",
   "testId": "data-shell-export-more",
   "evidence": "zh-light-menu.jpg, zh-dark-menu.jpg, en-light-menu.jpg, en-dark-menu.jpg"
  },
@@ -82,11 +82,11 @@
  },
  {
   "designSource": "ShellExportButton.tsx; ShellTopBar.tsx",
-  "variantState": "送的过程中窗口从宽拖到窄再拖回",
+  "variantState": "刚好放得下的窗口宽：空闲、导出中、送剪映",
   "roleName": "button 导出主按钮",
-  "userAction": "焦点停在主按钮上拖窗口，回宽后按 Enter",
-  "expectedState": "全程是同一个元素、焦点还在；按下去是取消，不多出草稿。焦点停在小箭头上时拖窄，箭头并掉，焦点会落到页面上",
+  "userAction": "依次点导出、点取消、从小箭头选去剪映",
+  "expectedState": "按钮上依次是「导出 MP4」「N% · 取消」「取消」；按钮宽度一像素不变，顶栏不收放",
   "testId": "data-shell-export",
-  "evidence": "walk-resize.json, resize-wide-again.jpg"
+  "evidence": "zh-fits-sending.jpg, en-fits-sending.jpg"
  }
 ]

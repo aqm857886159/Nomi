@@ -100,6 +100,9 @@ function exportMarkup() {
   return { html, button }
 }
 
+/** 按钮正在显示的那一句（其余是撑宽度的占位）。 */
+const shownText = (button: Element) => button.querySelector('[data-shell-export-text]')?.textContent
+
 describe('top-bar MP4 export availability, resolution display, and in-place cancellation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -132,16 +135,16 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
 
     currentLocale = 'zh-CN'
     expect(exportMarkup().button).toContain('aria-label="导出 MP4"')
-    expect(exportMarkup().button).toContain('>导出 MP4<')
+    expect(exportMarkup().button).toContain('data-shell-export-text=\"true\">导出 MP4<')
 
     state.timeline.resolution = '720p'
     expect(exportMarkup().button).toContain('aria-label="导出 MP4"')
-    expect(exportMarkup().button).toContain('>导出 MP4<')
+    expect(exportMarkup().button).toContain('data-shell-export-text=\"true\">导出 MP4<')
 
     currentLocale = 'en'
     state.timeline.resolution = '1080p'
     expect(exportMarkup().button).toContain('aria-label="Export MP4"')
-    expect(exportMarkup().button).toContain('>Export MP4<')
+    expect(exportMarkup().button).toContain('data-shell-export-text=\"true\">Export MP4<')
   })
 
   it('flips the single pill in-place to clickable Exporting N% · Cancel when busy and disables during cancelling', () => {
@@ -153,20 +156,20 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
     const zhBusy = exportMarkup()
     expect(zhBusy.html.match(/data-shell-export="true"/g)).toHaveLength(1)
     expect(zhBusy.button).not.toContain('disabled=""')
-    expect(zhBusy.button).toContain('导出中 42% · 取消')
+    expect(zhBusy.button).toContain('data-shell-export-text="true">42% · 取消<')
     expect(zhBusy.button).toContain('animate-spin')
     expect(zhBusy.button).toContain('aria-label="正在导出（转码封装 · 42%）· 点击取消导出"')
 
     currentLocale = 'en'
     const enBusy = exportMarkup()
     expect(enBusy.button).not.toContain('disabled=""')
-    expect(enBusy.button).toContain('Exporting 42% · Cancel')
+    expect(enBusy.button).toContain('data-shell-export-text="true">42% · Cancel<')
     expect(enBusy.button).toContain('aria-label="Exporting (Encoding · 42%) · Click to cancel"')
 
     publishPreviewExportState({ status: 'converting', progress: 0.42, cancelling: true })
     const cancellingMarkup = exportMarkup()
     expect(cancellingMarkup.button).toContain('disabled=""')
-    expect(cancellingMarkup.button).toContain(enTimelinePreview.exportCancelling)
+    expect(cancellingMarkup.button).toContain(`data-shell-export-text="true">${enTimelinePreview.exportCancelling}<`)
   })
 
   it('routes busy pill click to cancel handler without re-requesting export, recovers cleanly to idle, and allows re-export', async () => {
@@ -222,7 +225,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       })
 
       const getBtn = () => container.querySelector<HTMLButtonElement>('[data-shell-export]')!
-      expect(getBtn().textContent).toContain(zhTimelinePreview.exportMp4)
+      expect(shownText(getBtn())).toBe(zhTimelinePreview.exportMp4)
       expect(getBtn().disabled).toBe(false)
 
       // 1. Click to start export -> flips to clickable "导出中 42% · 取消"
@@ -232,7 +235,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       expect(exportTimelineToMp4Mock).toHaveBeenCalledTimes(1)
       expect(getBtn().getAttribute('data-export-busy')).toBe('true')
       expect(getBtn().disabled).toBe(false)
-      expect(getBtn().textContent).toContain('导出中 42% · 取消')
+      expect(shownText(getBtn())).toBe('42% · 取消')
 
       // 2. Click the busy pill -> enters cancelling (disabled against double-click), aborts signal
       const extraCancelSpy = vi.fn()
@@ -244,7 +247,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       expect(extraCancelSpy).toHaveBeenCalledTimes(1)
       expect(exportTimelineToMp4Mock).toHaveBeenCalledTimes(1)
       expect(getBtn().disabled).toBe(true)
-      expect(getBtn().textContent).toContain(zhTimelinePreview.exportCancelling)
+      expect(shownText(getBtn())).toBe(zhTimelinePreview.exportCancelling)
 
       // Second click while cancelling is blocked by disabled
       await act(async () => {
@@ -258,7 +261,7 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
       })
       expect(getBtn().getAttribute('data-export-busy')).toBe('false')
       expect(getBtn().disabled).toBe(false)
-      expect(getBtn().textContent).toContain(zhTimelinePreview.exportMp4)
+      expect(shownText(getBtn())).toBe(zhTimelinePreview.exportMp4)
       expect(container.querySelector('[data-preview-export-error]')).toBeNull()
       expect(reportPreviewExportFailureMock).not.toHaveBeenCalled()
       expect(reportPreviewExportSuccessMock).not.toHaveBeenCalled()

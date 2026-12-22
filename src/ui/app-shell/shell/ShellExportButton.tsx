@@ -4,7 +4,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { IconChevronDown, IconDownload, IconExternalLink } from '@tabler/icons-react'
-import { AnchoredPopover, NomiLoadingMark, WorkbenchButton, WorkbenchMenu } from '../../../design'
+import { AnchoredPopover, ICON_TIER_CLASSES, NomiLoadingMark, WorkbenchButton, WorkbenchMenu } from '../../../design'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
@@ -58,11 +58,16 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
       : exportBusy && stageKey
         ? t('timelinePreview.exportBusyReason', { stage: t(stageKey), percent })
         : t('timelinePreview.exportMp4')
-  const text = sending ? t('timelinePreview.jianying.sending')
-    : cancelling ? t('timelinePreview.exportCancelling')
-      : exportBusy
-        ? t('timelinePreview.exporting', { percent })
-        : t('timelinePreview.exportMp4')
+  // 按钮多宽和它在忙什么无关：几句字叠在同一格，宽度恒按最宽的一句算（中英各自撑开），顶栏不用重量。
+  // 按钮上只写短的；完整说法在 `label`（悬停提示和读屏名字）。
+  const faces = {
+    idle: t('timelinePreview.exportMp4'),
+    sending: t('timelinePreview.jianying.cancel'),
+    cancelling: t('timelinePreview.exportCancelling'),
+    exporting: (value: number) => t('timelinePreview.exporting', { percent: value }),
+  }
+  const text = sending ? faces.sending : cancelling ? faces.cancelling : exportBusy ? faces.exporting(percent) : faces.idle
+  const widest = { idle: faces.idle, sending: faces.sending, cancelling: faces.cancelling, exporting: faces.exporting(100) }
   const tooltip = sending || exportBusy ? label
     : empty ? t('timelinePreview.exportEmptyReason')
       : `${label} · ${aspect} · ${resolution}`
@@ -89,18 +94,24 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
       )}
       iconTier="tool"
       aria-label={menuOnClick ? t('timelinePreview.exportMenu') : label}
-      aria-busy={cancelling || sending || undefined}
       data-export-busy={exportBusy ? 'true' : 'false'}
       data-export-cancelling={cancelling ? 'true' : undefined}
       data-shell-export
       data-shell-export-compact={compact ? 'true' : undefined}
       disabled={disabled}
-      // 只有收起且空闲时它带菜单；别的时候把菜单外壳加的说法盖掉。
-      {...(menuOnClick ? {} : { 'aria-haspopup': undefined, 'aria-expanded': undefined, 'aria-controls': undefined, 'data-disabled': undefined })}
+      // 窄窗忙的时候这颗就是「取消」，别再对读屏说它带菜单。
+      {...(merged && busy ? { 'aria-haspopup': false } : {})}
       onClick={menuOnClick ? undefined : onMainClick}
     >
-      {exportBusy || sending ? <NomiLoadingMark size={14} className="shrink-0" /> : <IconDownload />}
-      <span className={cn('whitespace-nowrap', compact && 'hidden')}>{text}</span>
+      <span className={cn('inline-grid size-4 shrink-0 place-items-center', ICON_TIER_CLASSES.tool)}>
+        {busy ? <NomiLoadingMark size={14} /> : <IconDownload />}
+      </span>
+      <span className={cn('inline-grid justify-items-center whitespace-nowrap tabular-nums', compact && 'hidden')}>
+        {Object.entries(widest).map(([id, sizer]) => (
+          <span key={id} className="invisible [grid-area:1/1]" aria-hidden="true" data-shell-export-sizer={id}>{sizer}</span>
+        ))}
+        <span className="[grid-area:1/1]" data-shell-export-text>{text}</span>
+      </span>
     </WorkbenchButton>
   )
 
@@ -108,8 +119,7 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
     <span ref={anchorRef} className="app-no-drag mx-1 inline-flex items-center gap-px" data-shell-export-group data-board="topbar.export">
       <BarTooltip label={tooltip} muted={menuOnClick && menuOpen}>
         <span className={cn('inline-flex', disabled && 'cursor-not-allowed')} tabIndex={disabled ? 0 : undefined}>
-          {/* 外壳不随收起 / 忙而换：换了按钮就是另一个元素，键盘焦点跟着丢。 */}
-          {jianyingAvailable ? <WorkbenchMenu align="end" ariaLabel={t('timelinePreview.exportMenu')} items={items} trigger={mainButton} disabled={!menuOnClick} onOpenChange={setMenuOpen} /> : mainButton}
+          {merged ? <WorkbenchMenu align="end" ariaLabel={t('timelinePreview.exportMenu')} items={items} trigger={mainButton} disabled={busy} onOpenChange={setMenuOpen} /> : mainButton}
         </span>
       </BarTooltip>
       {jianyingAvailable && !merged ? (
