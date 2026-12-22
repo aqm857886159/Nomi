@@ -558,8 +558,10 @@ export function createPiGenerationTransportAdapter(
         // `draft_shots` 成功返回 `op-9b2c…`，用户在反问卡上答了「现在生成」，紧接着对**同一个 id**
         // 调 `generate`，被我们回「That plan is not one of the storyboard plans this request covers」。
         // 从文稿面起草再生成，是这条 lane 上最常走的一步，它在结构上走不通。
+        // 停和查一个任务不挑分镜方案（2026-12-22）：创作者在任何一页说「停」都要停得到。起草 / 出价仍只认清单上的。
+        const capability = isGenerationMethodName(canonicalCall.toolName) ? CAPABILITY_BY_METHOD[canonicalCall.toolName] : undefined;
         if (storyboardTarget && (storyboardTarget.projectId !== binding.projectId
-          || (typeof args.operationId === 'string'
+          || (capability !== 'cancel' && capability !== 'read' && typeof args.operationId === 'string'
             && !storyboardTarget.plans.some((plan) => plan.id === args.operationId)
             && draftedFromDocument.get(args.operationId) !== storyboardTarget.sourceDocumentId))) {
           refuseArgument('That plan is not one of the storyboard plans this request covers. Use an operationId the request names, or omit it to start a new draft.');
@@ -572,7 +574,6 @@ export function createPiGenerationTransportAdapter(
             ? { ok: false, code: "generation_declined", message: "Generation was not started", denied: true }
             : { ok: true, result, silent: true };
         }
-        const capability = isGenerationMethodName(canonicalCall.toolName) ? CAPABILITY_BY_METHOD[canonicalCall.toolName] : undefined;
         if (!capability) throw Object.assign(new Error("generation_input_invalid"), { code: "generation_input_invalid" });
         if (storyboardTarget?.shotIds) {
           if (capability === 'plan' && (typeof args.shotId !== 'string' || !storyboardTarget.shotIds.includes(args.shotId))) refuseArgument(`This request covers only these shots: ${storyboardTarget.shotIds.join(', ')}. Name one of them in shotId.`);

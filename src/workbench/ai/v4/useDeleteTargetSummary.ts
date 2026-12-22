@@ -9,6 +9,12 @@ import { resolveStoryboardShotLabel } from '../../../../electron/shared/canvas/s
 import { isCanvasDeleteToolName } from '../resident/residentToolDisplay'
 
 const NAMED = 2
+// 节点名可以是整段描述；卡上是一行指认，不是正文。按字符（不劈开代理对）截。
+const NAME_MAX = 24
+const clip = (name: string): string => {
+  const chars = Array.from(name)
+  return chars.length > NAME_MAX ? `${chars.slice(0, NAME_MAX).join('')}…` : name
+}
 
 export function useDeleteTargetSummary(toolName: string | undefined, args: unknown): string | undefined {
   const { t } = useTranslation()
@@ -24,7 +30,7 @@ export function useDeleteTargetSummary(toolName: string | undefined, args: unkno
     const names = nodes.map((node) => {
       const shot = resolveStoryboardShotLabel(node!, storyboardLabelSource(designs))
       if (shot) return formatStoryboardShotLabel(t, shot)
-      return node!.title?.trim() || t('nodePointer.untitled')
+      return clip(node!.title?.trim() || t('nodePointer.untitled'))
     }).join(t('agentResident.toolDeleteNamesSeparator'))
     return ids.length > NAMED
       ? t('agentResident.toolDeleteNamesMore', { names, total: ids.length, rest: ids.length - NAMED })

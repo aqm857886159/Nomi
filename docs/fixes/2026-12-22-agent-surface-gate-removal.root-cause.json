@@ -14,7 +14,11 @@
   ],
   "scope_paths": [
     "electron/agentLane/laneHostDrive.mts",
-    "electron/shared/agentCapabilities/modelFacingTools.ts"
+    "electron/shared/agentCapabilities/modelFacingTools.ts",
+    "electron/productionRun/productionGenerationOperationStore.ts",
+    "electron/agentLane/laneExtendedTools.ts",
+    "electron/capabilityCore/appIntegrationCanvasShot.ts",
+    "src/workbench/generationCanvas/runner/generationQueueStore.ts"
   ],
   "entry_points": [
     "export_video, cancel_job and delete_from_canvas called by the resident Agent from the creation, generation or preview page"
@@ -23,7 +27,9 @@
   "internal_only_reason": "Which in-app action needs a confirmation card is an internal authority contract; no third-party API or format decides it.",
   "invariants": [
     "Whether a call runs or asks is decided only by the approval decision from the contract effect, never by the page the turn was sent from.",
-    "A dual-domain job verb resolves exactly one contract from its domain argument for approval, preflight and receipt."
+    "A dual-domain job verb resolves exactly one contract from its domain argument for approval, preflight and receipt.",
+    "Stopping a handed-over generation withdraws every unsent shot and never reports cancelled while any shot has reached the provider.",
+    "A consent withdrawn by the main process is removed from the renderer queue at the same moment, so no surface keeps showing it as queued."
   ],
   "invariant_owner_layer": {
     "layer": "electron/shared/agentCapabilities/capabilityApprovalPolicy.ts",
@@ -75,6 +81,12 @@
       "entry_point": "locked bash probe on the creation page",
       "disposition": "not-affected",
       "evidence": "Native coding tools keep their own unlock check, which does not read the page."
+    },
+    {
+      "path": "electron/capabilityCore/agentStopGeneration.e2e.test.ts",
+      "entry_point": "cancel_job on a plan already handed to the canvas",
+      "disposition": "enforced",
+      "evidence": "Fails when cancel only marks the plan cancelled, and when queued consents are not withdrawn."
     }
   ],
   "recurrence_of": "2026-09-09-lane-surface-authority",
@@ -102,7 +114,9 @@
   },
   "regression_tests": [
     "tests/agent-runtime/lane-surface-authority.test.mts",
-    "tests/agent-runtime/lane-replay-admission.test.mts"
+    "tests/agent-runtime/lane-replay-admission.test.mts",
+    "electron/capabilityCore/agentStopGeneration.e2e.test.ts",
+    "src/workbench/generationCanvas/runner/generationQueueStore.withdrawn.test.ts"
   ],
   "class_regression_tests": [
     "tests/agent-runtime/lane-surface-authority.test.mts"

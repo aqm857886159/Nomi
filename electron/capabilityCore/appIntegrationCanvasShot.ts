@@ -33,6 +33,7 @@ import type { CanvasTaskResult, CanvasWireRequest } from "./canvasTransportProvi
 import { blockingReason, failedResult, latestJob, readyArtifacts, readSettledCanvasResult } from "./canvasShotResult";
 import { createCanvasShotSettledBell } from "./canvasShotSettledBell";
 import type { CanvasShotSettledNotice } from "../shared/canvas/canvasShotSettled";
+import type { CanvasShotsWithdrawnNotice } from "../shared/contracts/canvasHandOver";
 import type { CanvasScopeStamp } from "../shared/canvas/canvasNodeScopeSnapshot";
 import { freezeCanvasExecutionContract } from "./executionContract";
 import type { GenerationProvider } from "./generationRuntimeAdapter";
@@ -43,8 +44,7 @@ import {
   attachedCanvasRunId,
   markCanvasRunOpen,
   markCanvasRunSettled,
-  openCanvasRuns,
-} from "../productionRun/canvasShotRunIndex";
+  openCanvasRuns, CANVAS_RUN_PREFIX } from "../productionRun/canvasShotRunIndex";
 import { prepareProductionGenerationAuthorization } from "../productionRun/prepareProductionGenerationAuthorization";
 import { SubmissionReconciliationRequiredError } from "../productionRun/submissionOutbox";
 import type { ProductionGenerationSubmission } from "../productionRun/productionGenerationSubmission";
@@ -134,6 +134,8 @@ export type CanvasShotDeps = {
   observe: (submission: ProductionGenerationSubmission, projectId: string, runId: string) => void;
   /** 交给观察者的那一笔收尾了：摇渲染层按这一次的运行记录号去收（canvasShotSettledBell）。 */
   notifySettled: (notice: CanvasShotSettledNotice) => Promise<unknown>;
+  /** 主进程替出价收回了排队的同意：告诉渲染层当场收掉那几行队列。 */
+  notifyWithdrawn: (notice: CanvasShotsWithdrawnNotice) => Promise<unknown>;
   now?: () => string;
 };
 
@@ -603,7 +605,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
    * （出价记下「去掉」，结局读作 removed）；其余 = 整批 × / 窗口没了 / 没能交出去（出价关掉，结局读作没决定 + 原因）。
    * 交给画布的那一镜同时写回那一笔交接（`ConsentEnd`）。
    */
-  function withdrawConsent(projectId: string, runId: string, end: ConsentEnd): void {
+  function withdrawConsent(projectId: string, runId: string, end: ConsentEnd): boolean {
     consents.delete(runId);
     const by = end.outcome === "withdrawn" ? end.by : "stopped";
     let withdrawn: ProductionRun | undefined;
@@ -646,6 +648,7 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
     const projectRoot = deps.resolveProjectRoot(projectId);
     const after = repository().read(projectId, runId);
     if (projectRoot && !consentedDraft(after) && !blockingReason(after)) markCanvasRunSettled(projectRoot, runId);
+    return Boolean(withdrawn);
   }
   function handOff(projectId: string, runId: string): void {
     try {
@@ -730,8 +733,12 @@ export function createCanvasShotRuns(deps: CanvasShotDeps) {
       canvasRunIds: readonly string[];
       by: "user_closed" | "user_wrote" | "stopped";
     }): void {
-      for (const runId of input.canvasRunIds)
-        withdrawConsent(input.projectId, runId, { outcome: "withdrawn", by: input.by });
+      const runRecordIds = input.canvasRunIds
+        .filter((runId) => withdrawConsent(input.projectId, runId, { outcome: "withdrawn", by: input.by }))
+        .map((runId) => runId.slice(CANVAS_RUN_PREFIX.length));
+      if (runRecordIds.length === 0) return;
+      void deps.notifyWithdrawn({ projectId: input.projectId, runRecordIds })
+        .catch((error: unknown) => logWarn("production-run", "canvas-shots-withdrawn-notice-unanswered", { projectId: input.projectId }, error));
     },
     /** 渲染层「交」：同一次意图（同一个运行记录号）只交一次，之后照 Run 账本回话。 */
     submit: createCanvasShotSubmitter({
