@@ -19,6 +19,7 @@
   "forbidden_derivations": [],
   "parity_test": "src/workbench/generationCanvas/components/canvasTab.test.ts",
   "allowed_consumers": [
+    "src/workbench/generationCanvas/nodes/nodePromptFocus.ts",
     "src/workbench/generationCanvas/nodes/BaseGenerationNode.tsx",
     "src/workbench/generationCanvas/components/CanvasGroupProjectionLayer.tsx",
     "src/workbench/generationCanvas/components/useCanvasShortcuts.ts"

@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createGenerationNode } from '../model/graphOps'
 import { useNodeAttachedPanel } from '../nodes/nodeAttachedPanel'
 import { useClearHiddenNodePromptFocus, useNodePromptFocusRequest, useNodePromptFocusStore } from '../nodes/nodePromptFocus'
-import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { runNodeTryRecipe } from '../quickActions/nodeTryRecipes'
+import { __resetGenerationCanvasHistoryForTests, useGenerationCanvasStore } from '../store/generationCanvasStore'
 import { createCanvasKeydownHandler } from './useCanvasShortcuts'
 
 const nodes = [
@@ -14,9 +15,17 @@ const nodes = [
   createGenerationNode({ id: 'c', kind: 'asset' }),
 ]
 
+function versionGridNodes() {
+  const history = ['first', 'second'].map(id => ({
+    id, type: 'image' as const, url: `nomi-local://asset/${id}.png`, createdAt: 1,
+  }))
+  return [{ ...nodes[0], result: history[0], history, resultStackOpen: true }]
+}
+
 afterEach(() => {
   document.body.replaceChildren()
-  useGenerationCanvasStore.setState({ nodes: [], selectedNodeIds: [] })
+  __resetGenerationCanvasHistoryForTests()
+  useGenerationCanvasStore.setState({ nodes: [], edges: [], selectedNodeIds: [] })
   useNodePromptFocusStore.setState({ request: null })
 })
 
@@ -70,10 +79,7 @@ describe('canvas Tab', () => {
   })
 
   it('opens the menu without queuing focus while the version grid is open', () => {
-    const history = ['first', 'second'].map(id => ({
-      id, type: 'image' as const, url: `nomi-local://asset/${id}.png`, createdAt: 1,
-    }))
-    const canvasNodes = [{ ...nodes[0], result: history[0], history, resultStackOpen: true }]
+    const canvasNodes = versionGridNodes()
     expect(pressTab(['a']).request?.nodeId).toBe('a')
     const { openAddNodeMenu, request } = pressTab(['a'], { canvasNodes })
     expect(request).toBeNull()
@@ -98,14 +104,35 @@ describe('canvas Tab', () => {
     }
   })
 
-  it('drops stale focus on hide without cancelling another node or a fresh Tab', () => {
+  it('preserves Try focus until projected selection catches up', () => {
+    function Card({ selected }: { selected: boolean }) {
+      useClearHiddenNodePromptFocus('a', selected, false)
+      return null
+    }
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const root = createRoot(document.createElement('div'))
+    try {
+      useGenerationCanvasStore.setState({ nodes, selectedNodeIds: [] })
+      act(() => root.render(createElement(Card, { selected: false })))
+      act(() => runNodeTryRecipe('a', 'image.reference'))
+      expect(useGenerationCanvasStore.getState().selectedNodeIds).toEqual(['a'])
+      expect(useNodePromptFocusStore.getState().request?.nodeId).toBe('a')
+      act(() => useGenerationCanvasStore.getState().selectNode('b'))
+      expect(useNodePromptFocusStore.getState().request).toBeNull()
+    } finally {
+      act(() => root.unmount())
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each(['read-only', 'version grid'])('drops stale focus on %s without cancelling another node or a fresh Tab', reason => {
     const focus = vi.fn(() => true)
     function Composer() {
       useNodePromptFocusRequest('a', focus)
       return null
     }
     function Host({ wanted }: { wanted: boolean }) {
-      useClearHiddenNodePromptFocus('a', wanted)
+      useClearHiddenNodePromptFocus('a', wanted, !wanted && reason === 'read-only')
       return wanted ? createElement(Composer) : null
     }
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -113,8 +140,12 @@ describe('canvas Tab', () => {
     const root = createRoot(document.createElement('div'))
     try {
       expect(pressTab(['a']).request?.nodeId).toBe('a')
+      if (reason === 'version grid') {
+        useGenerationCanvasStore.setState({ nodes: versionGridNodes() })
+      }
       act(() => root.render(createElement(Host, { wanted: false })))
       expect(useNodePromptFocusStore.getState().request).toBeNull()
+      act(() => { useGenerationCanvasStore.setState({ nodes }) })
       act(() => root.render(createElement(Host, { wanted: true })))
       act(() => { vi.advanceTimersByTime(32) })
       expect(focus).not.toHaveBeenCalled()

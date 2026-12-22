@@ -48,3 +48,7 @@
 ## 特征测试清单
 
 `src/workbench/generationCanvas/components/canvasTab.test.ts` 覆盖正常单选、两种互斥、无版本卡的展开标记和 Shift+Tab。原生 Electron 焦点切换尚未实测。
+
+## 2026-12-22 复查 REV-W10-CANVAS-POLISH-01
+
+6d74341cf 的清理测试把面板未挂载当成失去资格，漏了「试试」先选中再等待投影的窗口。保留提前请求和隐藏清理，清理时只认画布实时单选和原挂载判断。延迟一帧仍依赖时序，删除清理会重现旧案。2027-01-03 复跑 canvasTab，预期投影追上前请求仍在，切走或只读后请求为空，否则重开。

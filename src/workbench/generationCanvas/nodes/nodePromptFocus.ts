@@ -1,6 +1,8 @@
 import React from 'react'
 import { create } from 'zustand'
 import { declareStoreLifetime } from '../../project/storeLifetime'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { shouldMountGenerationComposer } from './generationComposerVisibility'
 
 /**
  * 「把光标放进这张卡的提示词框」的一次请求（空节点「试试」配方的最后一步）。
@@ -37,11 +39,21 @@ export function clearNodePromptFocus(nodeId: string): void {
   }
 }
 
-export function useClearHiddenNodePromptFocus(nodeId: string, composerWanted: boolean): void {
+export function useClearHiddenNodePromptFocus(nodeId: string, composerWanted: boolean, readOnly: boolean): void {
   const pending = useNodePromptFocusStore(state => state.request?.nodeId === nodeId)
   React.useEffect(() => {
-    if (!composerWanted && pending) clearNodePromptFocus(nodeId)
-  }, [composerWanted, nodeId, pending])
+    if (!pending) return undefined
+    // React Flow 的选中投影可能晚一拍。挂载意愿变化只触发复查，取消以画布当前状态为准。
+    const checkEligibility = () => {
+      const { selectedNodeIds, nodes } = useGenerationCanvasStore.getState()
+      const node = !readOnly && selectedNodeIds.length === 1 && selectedNodeIds[0] === nodeId
+        ? nodes.find(candidate => candidate.id === nodeId)
+        : undefined
+      if (!node || !shouldMountGenerationComposer(node)) clearNodePromptFocus(nodeId)
+    }
+    checkEligibility()
+    return useGenerationCanvasStore.subscribe(checkEligibility)
+  }, [composerWanted, nodeId, pending, readOnly])
 }
 
 /**
