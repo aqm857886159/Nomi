@@ -12,7 +12,7 @@ import { PERMISSION_POLICIES } from './agentPanelV4Types'
  * `.composer .txt{padding:10px 12px 6px;line-height:1.5;min-height:44px}`（13px × 1.5 ≈ 20）、
  * `.composer .bar{padding:4px 8px 8px}` + `.cb{height:28px}` = 40、外框上下各 1px。
  */
-export const COMPOSER_LINE_HEIGHT = 20
+const COMPOSER_LINE_HEIGHT = 20
 const TEXT_PADDING = 16
 const TEXT_MIN_HEIGHT = 44
 const BAR_HEIGHT = 40

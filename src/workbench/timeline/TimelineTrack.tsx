@@ -13,10 +13,12 @@ import { findAppendFrame } from './timelineMath'
 import { buildTimelineDropPreview, type TimelineDropPreview } from './timelineDropFeedback'
 import { decodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME } from './timelineDragPayload'
 import TimelineClip from './TimelineClip'
+import { timelineTrackHeightWithLanes } from './timelinePanelBounds'
 import type { TimelineTrack as TimelineTrackData } from './timelineTypes'
 import { notify } from '../../ui/notificationPolicy'
 import TimelineTransitionMarker from './TimelineTransitionMarker'
 import TimelineSeamHandle from './TimelineSeamHandle'
+import { useTimelineGestureActive } from './timelineGesture'
 import type { TimelineTransitionFeedback } from './timelineVisualFeedback'
 import { IconVolume, IconVolumeOff } from '@tabler/icons-react'
 
@@ -52,7 +54,11 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
     transitionRowsAtBoundary.set(feedback.boundaryFrame, stackRow + 1)
     return { feedback, stackRow }
   })
-  const transitionLaneRows = Math.max(0, ...transitionRowsAtBoundary.values())
+  // 接缝圆钮与转场块同住片段上方这一行。能加转场的轨（图片 / 视频、≥2 段）固定留这一行，
+  // 不看当前有没有紧挨的两段——拖动中邻接关系实时在变，行高跟着变整轨（连同下面的轨）就会跳。
+  const canTransition = track.type !== 'audio' && track.clips.length >= 2
+  const transitionLaneRows = Math.max(canTransition ? 1 : 0, ...transitionRowsAtBoundary.values())
+  const gestureActive = useTimelineGestureActive()
   // 只订阅渲染真正用到的 scale/fps，**不订阅整条 timeline**：播放推进每帧换 timeline 引用，
   // 订阅整条会让本轨道（连同所有 clip）每帧重渲；playhead 由独立 overlay 订阅 playheadFrame。
   const scale = useWorkbenchStore((state) => state.timeline.scale)
@@ -259,7 +265,7 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
       <div
         ref={clipsRef}
         className={cn(
-          'workbench-timeline-track__clips',
+          'workbench-timeline-track__clips group/clips',
           secondary ? 'min-h-[30px]' : 'min-h-[46px]',
           'relative overflow-hidden cursor-crosshair',
           'border border-[var(--nomi-line-soft)] rounded-[var(--nomi-radius-sm)]',
@@ -278,7 +284,7 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
         style={{
           width: 'var(--workbench-timeline-content-width, 100%)',
           minWidth: 'var(--workbench-timeline-content-width, 100%)',
-          minHeight: transitionLaneRows > 0 ? `${(secondary ? 26 : 42) + transitionLaneRows * 20}px` : undefined,
+          minHeight: transitionLaneRows > 0 ? timelineTrackHeightWithLanes(variant, transitionLaneRows) : undefined,
         }}
         data-drag-over={dragPreview ? 'true' : 'false'}
         data-drop-valid={dragPreview ? String(dragPreview.canPlace) : undefined}
@@ -358,7 +364,7 @@ function TimelineTrack({ track, transitionFeedback = [], variant = 'primary' }: 
             </span>
           </div>
         ) : null}
-        {track.clips.slice(0, -1).map((clip, index) => {
+        {gestureActive ? null : track.clips.slice(0, -1).map((clip, index) => {
           const next = track.clips[index + 1]
           return next && clip.endFrame === next.startFrame ? (
             <TimelineSeamHandle key={`seam:${clip.id}:${next.id}`} track={track} from={clip} to={next} scale={scale} />

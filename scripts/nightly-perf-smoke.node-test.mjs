@@ -4,7 +4,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { loadScenarios, validateScenarios } from './perf-scenarios-lib.mjs'
-import { perfSmokePlan, perfSmokePlanFor } from './nightly-perf-smoke.mjs'
+import { parseSmokeRetries, perfSmokePlan, perfSmokePlanFor, runSmokeWithRetry } from './nightly-perf-smoke.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const scenario = (id, extra = {}) => ({ file: `tests/perf/scenarios/${id}.json`, data: { id, ...extra } })
@@ -50,4 +50,48 @@ test('登记表校验：needsRealMedia 必须是写了理由的字符串', () =>
   assert.deepEqual(check({}), [])
   assert.ok(check({ needsRealMedia: true }).some((line) => /needsRealMedia/.test(line)))
   assert.ok(check({ needsRealMedia: '' }).some((line) => /needsRealMedia/.test(line)))
+})
+
+test('smoke retries: strict bounds and bounded single retry behavior', () => {
+  assert.equal(parseSmokeRetries(undefined, true), 0)
+  assert.equal(parseSmokeRetries('0', true), 0)
+  assert.equal(parseSmokeRetries('1', true), 1)
+  assert.equal(parseSmokeRetries('0', false), 0)
+  assert.throws(() => parseSmokeRetries('2', true), /0|1/)
+  assert.throws(() => parseSmokeRetries('-1', true), /0|1/)
+  assert.throws(() => parseSmokeRetries('abc', true), /0|1/)
+  assert.throws(() => parseSmokeRetries('1', false), /--smoke/)
+
+  const seen1 = []
+  const passFirst = runSmokeWithRetry({
+    retries: 1,
+    attempt: (n) => { seen1.push(n); return { ok: true, value: 'data-1' } },
+  })
+  assert.deepEqual(seen1, [1])
+  assert.deepEqual(passFirst, { ok: true, value: 'data-1', attempts: 1 })
+
+  const seen2 = []
+  const retriedPass = runSmokeWithRetry({
+    retries: 1,
+    attempt: (n) => { seen2.push(n); return n === 1 ? { ok: false, value: 'err-1' } : { ok: true, value: 'data-2' } },
+  })
+  assert.deepEqual(seen2, [1, 2])
+  assert.deepEqual(retriedPass, { ok: true, value: 'data-2', attempts: 2 })
+
+  const seen3 = []
+  const retriedFail = runSmokeWithRetry({
+    retries: 1,
+    attempt: (n) => { seen3.push(n); return { ok: false, value: `err-${n}` } },
+  })
+  assert.deepEqual(seen3, [1, 2])
+  assert.deepEqual(retriedFail, { ok: false, value: 'err-2', attempts: 2 })
+
+  const seen4 = []
+  const noRetry = runSmokeWithRetry({
+    retries: 0,
+    attempt: (n) => { seen4.push(n); return { ok: false, value: 'err-1' } },
+  })
+  assert.deepEqual(seen4, [1])
+  assert.deepEqual(noRetry, { ok: false, value: 'err-1', attempts: 1 })
+  assert.throws(() => runSmokeWithRetry({ retries: 2, attempt: () => ({ ok: true }) }), /0 或 1/)
 })

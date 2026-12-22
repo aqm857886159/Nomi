@@ -23,7 +23,7 @@ import { getStallMonitorStatus, registerStallReportIpc } from "./stallMonitor";
 import { readStallTimeline } from "./stallTimeline";
 import type { DiagnosticsExportResult } from "../shared/contracts/diagnostics";
 
-export type { DiagnosticsExportResult } from "../shared/contracts/diagnostics";
+
 
 /**
  * 当前项目的 Agent 命令账本在哪。要拿到它得先有项目身份（uuid + generation），
@@ -50,7 +50,7 @@ async function resolveAgentLedgerPath(
   }
 }
 
-export async function exportDiagnosticsBundle(): Promise<DiagnosticsExportResult> {
+async function exportDiagnosticsBundle(): Promise<DiagnosticsExportResult> {
   const now = new Date();
   // 用户点「导出诊断包」那一刻主进程已提交的项目会话，就是这次动作的项目身份。
   const projectId = canvasReadSurfaceRuntime.getCommittedProjectSelection()?.projectId || null;

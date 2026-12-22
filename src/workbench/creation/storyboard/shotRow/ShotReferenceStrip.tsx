@@ -43,7 +43,7 @@ const WRONG_KIND_KEY: Record<'image' | 'video' | 'audio', string> = {
 
 const GAP = 4
 /** 竖版时预览框与右边参考带之间的间距（视觉列内）。 */
-export const RIGHT_GAP = 8
+const RIGHT_GAP = 8
 
 type Props = {
   mode: ArchetypeMode | null

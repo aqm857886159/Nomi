@@ -8,10 +8,13 @@ name: Capacity Requeue
 # 像素搬 Linux（字体栈不同）、付费大机器 / 自托管都已量过否掉。
 #
 # 安全：workflow_run 带写权限，所以不 checkout PR 的代码——只取默认分支来拿判定脚本；脚本只用 node 内置模块 + gh。
-# 触发源只有 Quality Gate，本 workflow 不触发自己；它失败不影响 Quality Gate（脚本里出错只写 summary、退出码 0）。
+# 定时检查尚未完成的 main Quality Gate：排队超过 15 分钟且后来入队的 job 已领机，才强制取消并整轮重跑。
+# 本 workflow 不触发自己；它失败不影响 Quality Gate（脚本里出错只写 summary、退出码 0）。
 # 协调看到 Quality Gate 红，先看这里的 step summary 有没有「已自动重排」。
 
 on:
+  schedule:
+    - cron: '3-58/5 * * * *'
   workflow_run:
     workflows: [Quality Gate]
     types: [completed]
@@ -22,15 +25,15 @@ permissions:
   contents: read
   pull-requests: read
 
-# 同一个 run 的两次完成事件（attempt 1 与重排后的 attempt 2）各自判，不互相取消。
+# 定时检查串行；同一个 run 的两次完成事件各自判，不互相取消。
 concurrency:
-  group: capacity-requeue-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  group: capacity-requeue-${{ github.event.workflow_run.id || 'schedule' }}-${{ github.event.workflow_run.run_attempt }}
   cancel-in-progress: false
 
 jobs:
   requeue:
     name: Capacity Requeue
-    if: ${{ github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'failure' }}
+    if: ${{ github.event_name == 'schedule' || github.event.workflow_run.conclusion == 'cancelled' || github.event.workflow_run.conclusion == 'failure' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     env:

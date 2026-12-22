@@ -1,5 +1,5 @@
 // 付费找回 PR0（2026-12-07）：钱花了、任务号还在的一镜，「去重新取回」之后关掉 Nomi 再打开——
-// 只要它的记录还是可找回，卡片就显示「正在拉取」并自动续查，出片落地；只查不交（不铸付费令牌）。
+// 只要它的记录还是可找回，卡片就显示「正在拉取」并自动续查，出片落地；只查不交（不提交新的付费任务）。
 // 修前：「去重新取回」只改显示、记录还是失败，重开后续查按号一写，卡片按记录重算回旧红卡，整段取回期间都是红的。
 // 判据要能失败：什么都不做（修前）→ 续查期间是红卡，红；一律红卡 / 一律不查 → 看不到「正在拉取」或落不了地，红。
 // 走的是生产那几段：存盘投影 readCurrentWorkbenchProjectPayload → 清空 → 加载入口 restoreWorkbenchProjectPayload（含装载收口）→ 开项自动续查。
@@ -10,7 +10,7 @@ import { setCanvasEventSinkForTests } from '../events/canvasEventEmitter'
 import { clearHistory } from '../events/canvasPatchHistory'
 import { dismissRecoverableNode, reopenRecoverableNode, resumeRecoverableProjectTasks } from './recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
-import { mintSpendGrant, pollCanvasShotRun } from '../../api/taskApi'
+import { submitCanvasShotRun, pollCanvasShotRun } from '../../api/taskApi'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from '../../project/workbenchProjectSession'
 import type { WorkbenchProjectPayload } from '../../project/projectRecordSchema'
@@ -18,7 +18,7 @@ import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []),
-  mintSpendGrant: vi.fn(async () => 'grant-test'),
+  submitCanvasShotRun: vi.fn(),
   fetchWorkbenchTaskResultByVendor: vi.fn(),
   pollCanvasShotRun: vi.fn(async () => null),
   releaseCanvasShotRun: vi.fn(async () => undefined),
@@ -34,7 +34,7 @@ let session: ProjectSessionTestHarness
 beforeEach(async () => {
   await i18n.changeLanguage('zh-CN')
   vi.mocked(pollCanvasShotRun).mockReset()
-  vi.mocked(mintSpendGrant).mockClear()
+  vi.mocked(submitCanvasShotRun).mockClear()
   useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], selectedNodeIds: [], groups: [] })
   clearHistory()
   setCanvasEventSinkForTests(() => {})
@@ -97,7 +97,7 @@ describe('「去重新取回」之后重开 Nomi：记录还是可找回，卡�
     expect(nodeOf(id)).toMatchObject({ status: 'success', result: expect.objectContaining({ url: SUCCEEDED.assets[0]!.url }) })
     expect(nodeOf(id).runs?.[0]).toMatchObject({ id: 'run-1', status: 'success' })
     expect(vi.mocked(pollCanvasShotRun)).toHaveBeenCalledWith(expect.objectContaining({ projectId: PROJECT_ID, runRecordId: 'run-1', transient: true }))
-    expect(vi.mocked(mintSpendGrant)).not.toHaveBeenCalled()
+    expect(vi.mocked(submitCanvasShotRun)).not.toHaveBeenCalled()
   })
 
   it('重开后查询报错：回到可找回面板（重新取回按钮还在），不是红卡', async () => {

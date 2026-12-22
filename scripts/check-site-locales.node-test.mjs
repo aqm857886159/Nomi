@@ -174,3 +174,15 @@ test('red: Japanese copy leaks, unresolved placeholders and missing destinations
   const broken = page.replace('</main>', '<a href="/ja/missing">リンク</a></main>')
   assert.ok(findLinkProblems({ pages: new Map([[file, broken]]), fileExists: (path) => isFile(repoRoot, path) }).some((p) => p.includes('/ja/missing')))
 })
+
+test('Japanese homepage embeds both live demos with English controls and Japanese titles', () => {
+  const html = readRelative(repoRoot, 'marketing/ja/index.html')
+  const slots = [...tagAttributes(html, 'div'), ...tagAttributes(html, 'figure')].filter((tag) => tag['data-live-demo'])
+  assert.deepEqual(slots.map((tag) => {
+    const { searchParams } = new URL(tag['data-live-demo'], siteUrl)
+    assert.equal(searchParams.get('lang'), 'en')
+    assert.match(tag['data-live-demo-title'], /[\p{Script=Hiragana}\p{Script=Katakana}]/u)
+    return searchParams.get('demo')
+  }), ['canvas-tour', 'list-view'])
+  assert.doesNotMatch(html, /data-demo-canvas/)
+})

@@ -4,17 +4,27 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createProductionRunRepository } from "./productionRunRepository";
+import { listPendingSpendConfirms, projectAppPendingSpendConfirm, projectPendingSpendConfirm } from "./productionPendingSpend";
+import { isProductionRunTask } from "../../src/workbench/production/productionRunView";
+import { buildProductionRunTaskRows, productionRunTaskLabels } from "../../src/workbench/taskCenter/productionRunTaskCenter";
 import { createSubmissionIntent } from "./submissionIntent";
 import { SubmissionNotDispatchedError } from "./submissionOutbox";
 import { handOffToNetwork, withResultLandingEvidence } from "../outboundDispatchEvidence";
 
 vi.mock("electron", () => ({ app: { getPath: () => os.tmpdir(), getName: () => "Nomi" }, ipcMain: { on() {}, handle() {} } }));
+const decide = vi.hoisted(() => vi.fn());
+vi.mock("../capabilityCore/rendererBridge", () => ({ requestRendererDecision: decide }));
 const exec = promisify(execFile);
 const scope = ["model-trial", "example", "model"];
 const request = { vendor: "example", model: "model", kind: "text_to_image", prompt: "apple", params: {}, spendDecidedBy: "policy:full_auto" };
 let root: string;
-beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "intent-matrix-")); });
-afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
+beforeEach(() => {
+  decide.mockReset();
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "intent-matrix-"));
+  vi.stubEnv("NOMI_SETTINGS_DIR", root);
+});
+afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(root, { recursive: true, force: true }); });
 const open = () => createSubmissionIntent({ root, scope });
 const claim = () => {
   const claimed = open().claim(request);
@@ -74,6 +84,119 @@ describe("试跑写记录时撞上损坏或被占着的生命周期锁", () => {
 });
 
 describe("shared durable submission intent", () => {
+  it("claim is pending, only one confirmed Run may reach transport", async () => {
+    const intent = open();
+    const first = claim();
+    const repo = createProductionRunRepository({ projectDirResolver: () => root });
+    const read = () => repo.read("app-executions", first.receipt.intentId)!;
+    const approvals = () => repo.readApprovals("app-executions", first.receipt.intentId);
+    expect(approvals()).toEqual([]);
+    expect(read().jobs[0].status).toBe("authorization_required");
+    const expectHidden = () => {
+      expect(read().generationPlan?.presentations).toEqual([]);
+      expect(projectPendingSpendConfirm(read())).toBeUndefined();
+      expect(listPendingSpendConfirms(repo.listRuns("app-executions"), () => undefined)).toEqual([]);
+      const summaries = repo.list("app-executions");
+      expect(summaries).toMatchObject([{ runId: first.receipt.intentId, generationPlan: { state: "draft", cardHidden: true } }]);
+      expect(isProductionRunTask(summaries[0])).toBe(false);
+      expect(buildProductionRunTaskRows(summaries, productionRunTaskLabels(String))).toEqual([]);
+    };
+    expectHidden();
+    expect(first.pending.operationId).toBe(first.receipt.intentId);
+    expect(first.pending).toEqual(projectAppPendingSpendConfirm(read(), first.job.jobId));
+    expect(first.pending).not.toHaveProperty("presentationId");
+    expect(projectAppPendingSpendConfirm(read(), "other-job")).toBeUndefined();
+    expect(projectAppPendingSpendConfirm({ ...read(), projectId: "project-1" }, first.job.jobId)).toBeUndefined();
+    const dispatch = vi.fn(async () => ({ id: "real-task", status: "queued", assets: [] }));
+    await intent.submit(first, dispatch);
+    expect(approvals()).toMatchObject([{ runId: first.receipt.intentId, jobIds: [first.job.jobId], maxAttemptsPerJob: 1 }]);
+    expectHidden();
+    expect(projectAppPendingSpendConfirm(read(), first.job.jobId)).toBeUndefined();
+    expect(read().jobs[0].providerTaskId).toBe("real-task");
+    await expect(intent.submit(first, dispatch)).rejects.toThrow();
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    { scenario: "ordinary", ask: false },
+    { scenario: "browser", ask: true },
+    { scenario: "unknown", ask: true },
+    { scenario: "explicit", ask: true },
+  ])("local price and policy respect mandatory decisions ($scenario)", async ({ scenario, ask }) => {
+    const local = { ...request, vendor: "comfyui-local" };
+    const intent = createSubmissionIntent({ root, scope: ["model-trial", local.vendor, local.model] });
+    const previous = scenario === "explicit" ? intent.claim(local) : undefined;
+    if (previous && !previous.owned) throw new Error("expected the first order");
+    if (previous) await intent.submit(previous, async () => ({ id: "previous", status: "succeeded" }));
+    const attempt = intent.claim({
+      ...local, spendDecidedBy: scenario === "ordinary" ? "user" : "policy:full_auto",
+      ...(scenario === "browser" ? { source: { kind: "browser", subject: "image" } as const } : {}),
+      ...(scenario === "unknown" ? { priorOutcomeUnknown: true } : {}),
+    }, previous?.job.jobId);
+    if (!attempt.owned) throw new Error("expected a new claim");
+    const dispatch = vi.fn(async () => ({ id: "accepted", status: "succeeded" }));
+    decide.mockResolvedValue({ confirmed: false });
+    const submitted = intent.submit(attempt, dispatch);
+    if (ask) {
+      await expect(submitted).rejects.toThrow("not confirmed");
+      expect(decide).toHaveBeenCalledWith("spend.confirm", expect.objectContaining({ operationId: attempt.receipt.operationId }));
+    } else {
+      await expect(submitted).resolves.toMatchObject({ id: "accepted" });
+    }
+    expect(decide).toHaveBeenCalledTimes(ask ? 1 : 0);
+    expect(dispatch).toHaveBeenCalledTimes(ask ? 0 : 1);
+    if (scenario === "explicit") {
+      // A fresh caller gets one safe retry. The declined order still requires a human decision.
+      const reopened = createSubmissionIntent({ root, scope: ["model-trial", local.vendor, local.model] });
+      const retry = reopened.claim(local);
+      if (!retry.owned) throw new Error("expected a retry after refusal");
+      await expect(reopened.submit(retry, dispatch)).rejects.toThrow("not confirmed");
+      expect(decide).toHaveBeenCalledTimes(2);
+      expect(dispatch).not.toHaveBeenCalled();
+    }
+  });
+
+  it("rejects a changed quote before asking or writing approval, even without a panel presentation", async () => {
+    const intent = open();
+    const attempt = claim();
+    const repo = createProductionRunRepository({ projectDirResolver: () => root });
+    const dispatch = vi.fn(async () => ({ id: "never" }));
+    const pending = { ...attempt.pending, quoteId: "stale" };
+    await expect(intent.submit({ ...attempt, pending }, dispatch)).rejects.toThrow("generation_presentation_stale");
+    expect(repo.readApprovals("app-executions", attempt.pending.runId)).toEqual([]);
+    expect(decide).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("does not authorize a superseded attempt or a mutated order", async () => {
+    const intent = open();
+    const first = claim();
+    const dispatch = vi.fn(async () => ({ id: "never" }));
+    first.frozen.model = "other";
+    await expect(intent.submit(first, dispatch)).rejects.toThrow("not current");
+    first.frozen.model = request.model;
+    const next = intent.claim(request, first.job.jobId);
+    expect(next.receipt.operationId).not.toBe(first.receipt.operationId);
+    await expect(intent.submit(first, dispatch)).rejects.toThrow("not current");
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("binds the admission to the approved node, model and one attempt", async () => {
+    const intent = open();
+    const first = claim();
+    const id = first.receipt.operationId;
+    await intent.submit(first, async (payload, admission, options) => {
+      expect(options.idempotencyKey).toBe(`${id}:attempt-1:1`);
+      const charge = { vendorKey: payload.vendor, modelKey: request.model, nodeId: id,
+        request: { kind: "text_to_image" as const, prompt: request.prompt } };
+      await expect(admission.spendGate({ ...charge, modelKey: "other" })).rejects.toThrow();
+      await expect(admission.spendGate({ ...charge, nodeId: "other" })).rejects.toThrow();
+      await admission.spendGate(charge);
+      await expect(admission.spendGate(charge)).rejects.toThrow();
+      return { id: "only-once", status: "succeeded" };
+    });
+    expect(intent.current().taskId).toBe("only-once");
+  });
+
   it("only a durable bounded safe-failure budget can retry; a third call cannot allocate", async () => {
     const intent = open();
     const first = claim();
@@ -96,7 +219,11 @@ describe("shared durable submission intent", () => {
     if (!next.owned) return;
     expect(next.job.jobId).not.toBe(first.job.jobId);
     expect(open().claim(request, first.job.jobId).owned).toBe(false);
-    await expect(intent.submit(next, async () => { throw new SubmissionNotDispatchedError("not authorized", "never_reached_network"); })).rejects.toThrow();
+    decide.mockResolvedValue({ confirmed: true });
+    const dispatch = vi.fn(async () => { throw new SubmissionNotDispatchedError("offline", "never_reached_network"); });
+    await expect(intent.submit(next, dispatch)).rejects.toThrow();
+    expect(decide).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledTimes(1);
     const retry = open().claim(request);
     expect(retry.receipt.request?.spendDecidedBy).toBe("user");
     expect(open().read(first.job.jobId)?.accepted).toBe("unknown");

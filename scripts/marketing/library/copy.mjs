@@ -40,7 +40,6 @@ const zhCN = {
     vendorsLabel: '可接',
     compareCta: '模型横向对比与选型',
     compareBannerTitle: '不知道选哪款模型做这一镜？',
-    compareBannerBody: '在一页里对比 Seedance 2.5、可灵 3.0、Veo 3.1、Wan 3.0、MAGI-2、HappyWan 与 Nano Banana 3、GPT Image 2.6 的时长、参考上限、公开评测与适用边界。',
     compareBannerLink: '打开模型横向对比表',
   },
   model: {
@@ -74,7 +73,6 @@ const zhCN = {
     peersTitle: '同代替代与配合模型',
     peersCompareCta: '查看全量视频 / 图片模型对比矩阵',
     specTitle: '在 Nomi 里能用的能力',
-    specNote: '按 Nomi 已接入的几家取并集；各家支持的清晰度和参数不完全一样，以软件里模型框显示的为准。',
     rows: { can: '能做', refs: '参考素材', duration: '时长', resolution: '清晰度', aspect: '画幅', audio: '声音', variants: '版本', vendors: '哪几家能接' },
     audioYes: '可以同时生成声音',
     audioShort: '有声音',
@@ -119,7 +117,6 @@ const zhCN = {
     ctaDownload: '下载 Nomi 免费版',
     ctaAllModels: '浏览全部模型库',
     ctaPricing: '看参考价透明页',
-    ctaNote: '用你自己的 API Key 直连多家供应商（Nomi 不加价、不订阅），在画布里把不同模型生成的镜头并排对比。',
     anchors: [
       { id: 'picks', label: '按场景快速选' },
       { id: 'video-matrix', label: '视频模型对比' },
@@ -165,7 +162,6 @@ const zhCN = {
     lede: '运镜、构图、角色设定这些效果写法，Nomi 自带的表情预设，还有 4 个开源提示词合集。每条都能复制，也能在 Nomi 里一键套用。',
     sections: { effects: '效果写法', expressions: '表情预设', collections: '开源提示词合集' },
     count: (count) => `${count} 条`,
-    collectionNote: '这些合集来自 GitHub 上的开源仓库。Nomi 里会在线拉取最新的内容；这里列出的是 Nomi 安装包里自带、没网也能看的那一部分。',
   },
   effectGroup: {
     metaTitle: (group, count, kindWord) => `${count} 条 AI ${kindWord}「${group}」提示词：写法和效果｜Nomi`,
@@ -217,7 +213,7 @@ const zhCN = {
     toc: '本页目录',
     method: '正文',
     preview: '效果示例',
-    previewProvenance: { 'upstream-output': '原仓库给出的效果图，不是 Nomi 的实测结果。', 'local-output': '用 Nomi 生成的效果图。', illustration: '示意插画。' },
+    previewProvenance: '原仓库给出的效果图，不是 Nomi 的实测结果。',
     related: '同组的其他技能',
   },
   groupIntro: {
@@ -272,7 +268,6 @@ const english = {
     vendorsLabel: 'Via',
     compareCta: 'Compare models side-by-side',
     compareBannerTitle: 'Not sure which model fits your next shot?',
-    compareBannerBody: 'Compare Seedance 2.5, Kling 3.0, Veo 3.1, Wan 3.0, MAGI-2, HappyWan, Nano Banana 3, and GPT Image 2.6 across duration, ref slots, benchmarks, and tradeoffs.',
     compareBannerLink: 'Open model comparison hub',
   },
   model: {
@@ -306,7 +301,6 @@ const english = {
     peersTitle: 'Peer & Alternative Models',
     peersCompareCta: 'Open full Video & Image comparison matrix',
     specTitle: 'What you can do with it in Nomi',
-    specNote: 'Combined across the providers Nomi supports. Resolutions and parameters differ by provider; the model picker in the app shows what yours offers.',
     rows: { can: 'Modes', refs: 'References', duration: 'Duration', resolution: 'Resolution', aspect: 'Aspect ratio', audio: 'Sound', variants: 'Variants', vendors: 'Connect via' },
     audioYes: 'Can generate sound with the video',
     audioShort: 'with sound',
@@ -351,7 +345,6 @@ const english = {
     ctaDownload: 'Download Nomi free',
     ctaAllModels: 'Browse all models',
     ctaPricing: 'Pricing transparency',
-    ctaNote: 'Use your own API keys directly with providers (zero Nomi subscription) and compare takes side-by-side on Nomi’s canvas.',
     anchors: [
       { id: 'picks', label: 'Quick picks' },
       { id: 'video-matrix', label: 'Video matrix' },
@@ -397,7 +390,6 @@ const english = {
     lede: 'Camera moves, composition and character sheets, Nomi’s expression presets and four open-source prompt collections. Copy any of them, or apply them in Nomi with one click.',
     sections: { effects: 'Effects', expressions: 'Expression presets', collections: 'Open-source collections' },
     count: (count) => `${count} ${count === 1 ? 'prompt' : 'prompts'}`,
-    collectionNote: 'These collections come from open-source repositories on GitHub. Nomi fetches the latest entries online; the pages below list the part that ships inside Nomi and works offline.',
   },
   effectGroup: {
     metaTitle: (group, count, kindWord) => `${count} ${group.toLowerCase()} ${count === 1 ? 'prompt' : 'prompts'} for AI ${kindWord} | Nomi`,
@@ -448,7 +440,7 @@ const english = {
     toc: 'On this page',
     method: 'Method',
     preview: 'Example',
-    previewProvenance: { 'upstream-output': 'Example output from the upstream repository, not a Nomi test result.', 'local-output': 'Generated with Nomi.', illustration: 'Illustration.' },
+    previewProvenance: 'Example output from the upstream repository, not a Nomi test result.',
     related: 'More in this group',
   },
   groupIntro: {

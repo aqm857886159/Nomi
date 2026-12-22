@@ -37,7 +37,6 @@ export const VIEWPORT_THEMES: Record<DirectorViewportTheme, ViewportThemeSpec> =
   },
 }
 
-export const GIZMO_COLORS = { x: 0xef4444, y: 0x16a34a, z: 0x3b82f6 } as const
 // 骨骼层：骨骼球青、选中红；IK 把手琥珀、选中红
 // 动作库弹窗的预览小场景（#141416 底、灰网格）
 export const PREVIEW_COLORS = { background: 0x141416, gridMajor: 0x3f3f46, gridMinor: 0x27272a } as const

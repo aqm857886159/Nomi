@@ -40,7 +40,7 @@ export function legacyCameraLookAtRotation(position: LegacyVec3, target: LegacyV
   return [Number(object.rotation.x.toFixed(4)), Number(object.rotation.y.toFixed(4)), Number(object.rotation.z.toFixed(4))]
 }
 
-export function makeLegacyPropObject(kind: LegacyPropKind): LegacyObject {
+function makeLegacyPropObject(kind: LegacyPropKind): LegacyObject {
   const spec = LEGACY_PROP_SPECS[kind]
   return {
     id: createLegacyObjectId(),

@@ -11,6 +11,7 @@
 // 额度闸：不显式 PAID_E2E=1 就 SKIP。
 // 用法：pnpm run build && PAID_E2E=1 node tests/ux/vendor-profiles-20260918-paid.e2e.mjs
 //   ONLY=am-flare-t2i,kie-imagen4-fast 只跑指定用例省额度。
+import { runQuotedTask } from './_runQuotedTask.mjs'
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -115,7 +116,7 @@ async function withApp(name, fn) {
     // 实例刚起来就直接打付费 IPC 会连窗口一起带走（实测）；先做一次无害调用热身并确认凭据在位。
     const vendors = await win.evaluate(() => window.nomiDesktop.modelCatalog.listVendors());
     console.log(`  · 实例就绪（${name}）`);
-    return await fn(win, vendors);
+    return await fn(win, vendors, app);
   } finally {
     await app.close().catch(() => undefined); // 跑完立刻退，不留窗口
     // 上一个实例要彻底死透再起下一个：连着起会让新实例在窗口刚出来时就被带走
@@ -128,22 +129,18 @@ async function withApp(name, fn) {
 async function submitCase(c) {
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      return await withApp(`submit-${c.id}`, async (win, vendors) => {
+      return await withApp(`submit-${c.id}`, async (win, vendors, app) => {
         const cred = (vendors || []).find((x) => x.key === c.vendor || x.vendorKey === c.vendor);
         if (!(cred?.hasApiKey ?? cred?.enabledApiKey)) throw new Error(`${c.vendor} 没有可用 key`);
         // 钱的闸照旧走：一条用例一颗令牌、maxAttempts 1，绝不铸大令牌让整批随便烧。
         const nodeId = `paid-0918-${c.id}`;
-        const { grantId } = await win.evaluate(async (id) =>
-          await window.nomiDesktop.tasks.grantSpend({ nodeIds: [id], maxAttemptsPerNode: 1 }), nodeId);
-        if (!grantId) throw new Error("铸令牌失败");
-        console.log("  · 令牌已铸，发 createTask…");
         // createTask 挂住时**取证再放弃**：截一张图 + 扒一段 DOM 文本。2026-09-18 这条挂住查了半天，
         // 光看日志分不清是「请求发不出去」还是「界面上弹了个框在等人点」——证据比猜快。
         const RUN_TIMEOUT_MS = Number(process.env.PAID_RUN_TIMEOUT_MS || 180000);
-        const runPromise = win.evaluate(async (a) =>
-          await window.nomiDesktop.tasks.run({ vendor: a.vendor, request: { kind: a.kind, prompt: a.prompt, extras: { ...a.extras, nodeId: a.nodeId, grantId: a.grantId } } }),
-          { ...c, nodeId, grantId });
-        // **真人那一下**：`tasks.run` 会挂起，等界面上的付费确认框被点（「AI 助手想生成一个素材 ·
+        const runPromise = runQuotedTask({ app, win }, c.vendor, {
+          kind: c.kind, prompt: c.prompt, extras: { ...c.extras, nodeId },
+        });
+        // **真人那一下**：主进程先报价，等界面上的付费确认框被点（「AI 助手想生成一个素材 ·
         // 需你确认花费 → 确认生成」）。这不是产品 bug，正是 CLAUDE.md 那条「钱的闸 = 每次提交看报价确认」。
         // 2026-09-18 查了半天才看清：日志只显示 createTask 发出后无响应，截图一看是弹框在等人点。
         // 验收脚本必须像真人一样点这一下（记忆 tests-must-drive-ui-like-a-human），

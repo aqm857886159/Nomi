@@ -1,0 +1,59 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-ux-b4-spend-cancel-label",
+  "context": { "kind": "multi-source-drift", "evidence": "同一个取消动作按发起人和镜头数分成三份文案。" },
+  "problem_type": "确认按钮名称与决议不一致",
+  "symptom": "U-19 中创作者看到「忽略 / Ignore」，无法判断会不会跳过确认直接生成。",
+  "direct_cause": "普通卡按来源选 spend.ignore，多镜卡另取 production.batch.ignore，两者点击都返回 false。",
+  "class_root": "SpendConfirmDialog 按卡片样式给同一决议命名。原组件测试只查按钮标记和标题，漏掉了按钮文字与点击结果。",
+  "affected_population": ["用中英文界面审批 AI 助手生成请求的创作者"],
+  "scope_paths": ["src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx", "src/i18n/locales/generationCommon.ts"],
+  "entry_points": ["confirmGenerationGateForAgent 的普通生成卡和多镜卡"],
+  "external_sources": [],
+  "internal_only_reason": "文案由设计系统 §1.9.1 和 UX-B4 决定，决议由本地确认队列返回。",
+  "invariants": ["默认次按钮显示取消或 Cancel。点它只拒绝当前请求，不请求试拍，下一条仍可确认。"],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx",
+    "tests": ["src/workbench/generationCanvas/spend/SpendConfirmDialog.test.tsx"]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-19",
+  "doors": [
+    { "kind": "read", "path": "src/devlab/designLab/primitivesSurfaces/states/04-dialogs.tsx", "symbol": "SpendConfirmHost" },
+    { "kind": "read", "path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx", "symbol": "SpendConfirmDialog" },
+    { "kind": "read", "path": "src/workbench/NomiStudioApp.tsx", "symbol": "SpendConfirmHost" },
+    { "kind": "write", "path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx", "symbol": "multiShotCardParts" }
+  ],
+  "door_reduction": { "before": 4, "after": 4, "why_not": "工作台与设计实验室共用挂载点，队首有请求才挂卡，多镜卡需展示逐镜清单和试拍。只删分开的文案来源。" },
+  "generality_proof": "挂载点统一呈现队首。普通卡和多镜卡共用 spend.cancel 和 close，明确指定的样片与单镜拒绝动作保留自己的文案。",
+  "shared_boundaries": [
+    { "path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx", "symbol": "SpendConfirmDialog", "responsibility": "将默认取消文案与拒绝当前请求的回调一起交给决定栏。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx", "entry_point": "DecisionBar", "disposition": "enforced", "evidence": "用户和助手发起时默认取消操作相同，保留 pending.cancelLabel。" },
+    { "path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx", "entry_point": "multiShotCardParts", "disposition": "enforced", "evidence": "次按钮沿用同一取消操作，只有试拍会通知 onTrialFirst。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "两种语言、两个入口均可复现。复查时四个 UX-B4 用例都应先拒绝再批准，任一失败重开。",
+    "same_class_scan": ["door-map.mjs SpendConfirmDialog multiShotCardParts SpendConfirmHost --roots=src", "检索 spend.ignore 和 batch.ignore 仅命中两个按钮。追踪 resolvePending 到 generationGateConfirm.ts 和 runOwnedGenerationGateAuthority.ts，拒绝不签收据。"]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx",
+    "invariant": "同一个默认取消动作只有一个翻译键。",
+    "failure_mode": "发起人和镜头数均无法选到单独的忽略文案。",
+    "exception_policy": "none",
+    "strategy": "把两种决定栏的取消操作收归对话框，删除来源分支及两套旧键。",
+    "artifacts": ["src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx", "src/i18n/locales/generationCommon.ts"]
+  },
+  "regression_tests": ["src/workbench/generationCanvas/spend/SpendConfirmDialog.test.tsx"],
+  "class_regression_tests": ["src/workbench/generationCanvas/spend/SpendConfirmDialog.test.tsx"],
+  "legacy_paths": { "status": "removed", "removed_paths": ["src/workbench/generationCanvas/spend/SpendConfirmDialog.tsx", "src/i18n/locales/generationCommon.ts"], "rationale": "删去按发起人选词的分支和中英文 ignore 键。" },
+  "dependency_lifecycle": { "decision": "not-applicable", "rationale": "按钮语义由 Nomi 决定。", "exit_criteria": [] },
+  "migration": "文案没有持久化。保留 mcp-l2-journeys 使用的 data-production-action 标记。",
+  "residual_risks": ["组件测试覆盖真实点击和渲染端结果，未跑 Electron 走查。"]
+}

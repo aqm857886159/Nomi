@@ -5,7 +5,7 @@
 //   → 主进程的 writeWorkspaceManifest 真写进一个临时项目目录
 //   → **另起一个 node 进程**用主进程的 readWorkspaceManifest 把盘上那份读回来（进程边界在磁盘上）
 //   → 清空画布与队列后，用加载入口 restoreWorkbenchProjectPayload（内含 normalizeStoreSnapshot）装回
-//   → 「重新取回」只走查询、不铸付费令牌。
+//   → 「重新取回」只走查询、不提交新的付费任务。
 // 没覆盖到的（如实写在这里，交真 App 验收）：渲染进程本身的冷启动（这里是同一个测试进程清空 store 再装回），
 // 以及快照之后事件日志尾巴的重放（load-tail）——那一段只收口 running / queued，不碰 recoverable。
 import { spawnSync } from 'node:child_process'
@@ -22,7 +22,7 @@ import { clearHistory } from '../events/canvasPatchHistory'
 import { resetModelHealthMemory } from './modelHealthMemory'
 import { recoverNodeResult } from './recoverTaskActions'
 import { withProjectAction } from '../../project/projectCanvasReadSurface'
-import { fetchWorkbenchTaskResultByVendor, mintSpendGrant } from '../../api/taskApi'
+import { fetchWorkbenchTaskResultByVendor, submitCanvasShotRun } from '../../api/taskApi'
 import { createProjectSessionTestHarness, TEST_PROJECT_UUID, type ProjectSessionTestHarness } from '../../project/projectSessionTestHarness'
 import { readCurrentWorkbenchProjectPayload, restoreWorkbenchProjectPayload } from '../../project/workbenchProjectSession'
 import type { WorkbenchProjectPayload } from '../../project/projectRecordSchema'
@@ -32,7 +32,7 @@ import { writeWorkspaceManifest } from '../../../../electron/workspace/workspace
 
 vi.mock('../../api/taskApi', () => ({
   canvasOpenRuns: vi.fn(async () => []),
-  mintSpendGrant: vi.fn(async () => 'grant-test'),
+  submitCanvasShotRun: vi.fn(),
   fetchWorkbenchTaskResultByVendor: vi.fn(),
   pollCanvasShotRun: vi.fn(async () => null),
 }))
@@ -102,11 +102,11 @@ describe.skipIf(!fs.existsSync(tsxCli))('每种取回异常：真落盘、新进
     expect(reloaded?.error).toBe(message)
     expect(reloaded?.runs?.[0]).toMatchObject({ taskId: 'task-paid-restart', error: message })
     expect(matchNomiErrorCode(reloaded?.error ?? '')).toBe(code)
-    // 重启后点「重新取回」仍可达：只查不交，不铸付费令牌。
+    // 重启后点「重新取回」仍可达：只查不交，不提交新的付费任务。
     vi.mocked(fetchWorkbenchTaskResultByVendor).mockResolvedValue({ result: { id: 'task-paid-restart', status: 'succeeded', kind: 'text_to_image', assets: [{ url: 'https://cdn.example.com/after-restart.png', type: 'image' }] } } as never)
-    vi.mocked(mintSpendGrant).mockClear()
+    vi.mocked(submitCanvasShotRun).mockClear()
     await withProjectAction((project) => recoverNodeResult(id, project))
     expect(useGenerationCanvasStore.getState().nodes.find((n) => n.id === id)?.status).toBe('success')
-    expect(vi.mocked(mintSpendGrant)).not.toHaveBeenCalled()
+    expect(vi.mocked(submitCanvasShotRun)).not.toHaveBeenCalled()
   }, 60_000)
 })
