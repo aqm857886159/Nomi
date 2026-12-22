@@ -16,10 +16,13 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { require as load } from 'tsx/cjs/api'
 
 import { launchNomiApp } from './_launchApp.mjs'
 import { assertBuilt, makeIsolatedDirs, parseToolResult, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { newProjectEntry } from './_shell.mjs'
+
+const { filmSheetLayout } = load('../../electron/shared/agentCapabilities/filmSheet.ts', import.meta.url)
 
 assertBuilt()
 const dirs = makeIsolatedDirs('nomi-mcp-lease-binding-')
@@ -131,7 +134,7 @@ try {
   // ── 5 · 实时面：拒，但错误得可行动 ──────────────────────────────────────────────────
   for (const [label, args] of [
     ['nomi_read', { target: 'timeline', leaseHandle }],
-    ['nomi_read', { target: 'timeline', leaseHandle, frame: 0 }],
+    ['nomi_read', { target: 'timeline_picture', leaseHandle }],
     ['nomi_timeline_edit', { leaseHandle, operation: 'preview', plan: editPlan('unknown-revision') }],
   ]) {
     const result = await mcp.callTool(label, args)
@@ -165,15 +168,16 @@ try {
   const range = await mcp.callTool('nomi_read', { target: 'timeline', leaseHandle, startFrame: 0, endFrame: 1 })
   check(!range.isError && range.structuredContent?.textClips?.[0]?.text === '外部宿主写的字幕',
     'timeline range read sees the applied caption')
-  const frame = await mcp.callTool('nomi_read', { target: 'timeline', leaseHandle, frame: 0 })
+  const frame = await mcp.callTool('nomi_read', { target: 'timeline_picture', leaseHandle })
   const image = frame.content?.find(block => block.type === 'image')
   const metadata = frame.structuredContent
   check(!frame.isError && image?.mimeType === 'image/jpeg' && metadata?.operation === 'preview_timeline'
-    && metadata.frame === 0 && metadata.projectId === leaseProjectId && metadata.revision === range.structuredContent.revision,
-  'stdio receives a native frame from the edited project and revision')
+    && metadata.startFrame === 0 && metadata.captionsChecked === 1 && metadata.projectId === leaseProjectId && metadata.revision === range.structuredContent.revision,
+  'stdio receives the film sheet of the edited project and revision')
   check(frame.content.length === 2 && !JSON.stringify(metadata).includes(image.data)
     && !frame.content[0].text.includes(image.data), 'text and structuredContent contain only metadata')
-  const captionVisible = await win.evaluate(async ({ data, width, height }) => {
+  const sheet = filmSheetLayout({ width: 1920, height: 1080 }, metadata.picture.cells.length)
+  const captionVisible = await win.evaluate(async ({ data, width, height, cell }) => {
     const decoded = new Image()
     decoded.src = 'data:image/jpeg;base64,' + data
     await decoded.decode()
@@ -183,10 +187,12 @@ try {
     canvas.height = height
     const context = canvas.getContext('2d')
     context.drawImage(decoded, 0, 0)
-    const pixels = context.getImageData(0, 0, width, height).data
-    return pixels.some((value, index) => index % 4 === 0 && value < 100)
-  }, { data: image.data, width: metadata.width, height: metadata.height })
-  check(captionVisible, 'decoded text-only preview contains caption pixels')
+    // 只看第一格画面，格子下面的帧号不算；和格子一角比，底是白是黑都看得出有没有字。
+    const pixels = context.getImageData(cell.left, cell.top, cell.width, cell.height).data
+    return pixels.some((value, index) => index % 4 === 0 && Math.abs(value - pixels[0]) > 100)
+  }, { data: image.data, width: metadata.picture.width, height: metadata.picture.height,
+    cell: { ...sheet.at(0), width: sheet.cellWidth, height: sheet.cellHeight } })
+  check(captionVisible, 'decoded text-only sheet contains caption pixels')
 
   const afterExport = await mcp.callTool('nomi_export_job', {
     leaseHandle, operation: 'status', jobId: 'lease-binding-missing-job',

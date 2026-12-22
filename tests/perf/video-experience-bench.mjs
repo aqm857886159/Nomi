@@ -9,21 +9,20 @@ import { verifyFixture, withTempDir } from './video-experience/fixtures.mjs'
 const string = { type: 'string' }, flag = { type: 'boolean' }
 const shared = { ffmpeg: string, ffprobe: string, out: string }
 const options = { ...shared, measurement: string, variant: string, runs: string, compare: flag,
-  'compare-variants': flag, 'skip-hw': flag, platform: string }
+  'skip-hw': flag, platform: string }
 
 export function parseBench(args) {
   const { values: v } = parseArgs({ options, args })
   const runs = Number(v.runs ?? 5)
   if (!Number.isSafeInteger(runs) || runs < 1) throw new Error('invalid_runs')
-  const id = v.measurement
-  if (!['M1', 'M2-A', 'M2-B', 'M2-C', 'M3'].includes(id)) throw new Error('invalid_measurement')
-  const measurement = id.startsWith('M2') ? 'M2' : id
-  const variant = id === 'M1' ? (v.compare ? 'both' : v.variant ?? 'proto-xfade-veryfast') : id
-  if (id === 'M1' ? !['baseline-blend', 'proto-xfade-veryfast', 'both', 'proto-hw'].includes(variant)
-    : v.variant !== undefined && v.variant !== id) throw new Error('invalid_variant')
+  const { measurement } = v
+  if (!['M1', 'M3'].includes(measurement)) throw new Error('invalid_measurement')
+  const variant = measurement === 'M1' ? (v.compare ? 'both' : v.variant ?? 'proto-xfade-veryfast') : measurement
+  if (measurement === 'M1' ? !['baseline-blend', 'proto-xfade-veryfast', 'both', 'proto-hw'].includes(variant)
+    : v.variant !== undefined && v.variant !== measurement) throw new Error('invalid_variant')
   if (v.platform && v.platform !== process.platform) throw new Error('wrong_platform')
   if (v['skip-hw'] && variant === 'proto-hw') throw new Error('conflicting_hardware_options')
-  return { ...v, measurement, variant, runs, compareVariants: v['compare-variants'] || v.compare, skipHw: v['skip-hw'] }
+  return { ...v, variant, runs, skipHw: v['skip-hw'] }
 }
 
 export function parseAcceptance(args) {
@@ -34,7 +33,6 @@ export function parseAcceptance(args) {
 async function dispatch(ctx) {
   switch (ctx.measurement) {
     case 'M1': return (await import('./video-experience/exportM1.mjs')).runM1(ctx)
-    case 'M2': return (await import('./video-experience/frameM2.mjs')).runM2(ctx)
     case 'M3': return (await import('./video-experience/webcodecsM3.mjs')).runM3(ctx)
     default: throw new Error('invalid_measurement')
   }

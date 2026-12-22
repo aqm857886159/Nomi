@@ -218,7 +218,7 @@ Claude Code 会依次调 `nomi_project_create` → `nomi_read`（target=models�
 | 工具 | 对应 |
 |---|---|
 | `nomi_session_open` | 打开当前项目的安全会话，拿一个短期项目句柄（写副作用） |
-| `nomi_read` | 按 `target` 读取项目、模型、画布、时间轴或制作状态。读取时间轴时传 `target="timeline"` 和 `leaseHandle`。默认返回快照与修订号，传 `startFrame` 和 `endFrame` 读取范围，单传 `frame` 预览一帧 |
+| `nomi_read` | 按 `target` 读取项目、模型、画布、时间轴或制作状态。读取时间轴时传 `target="timeline"` 和 `leaseHandle`。默认返回快照与修订号，传 `startFrame` 和 `endFrame` 读取范围。看成片画面传 `target="timeline_picture"`：返回一张最多 12 格的联系表，和逐段的「能用 / 坏 / 没看过」；不传范围就是整片 |
 | `nomi_canvas_edit` | 画布语义写，唯一的画布写工具（`operation` 枚举即全部合法动作；须持项目租约，一批一个 undo；渲染层拥有的动作在无 GUI 时回 `capability_unsupported` 并说明下一步） |
 | `nomi_canvas_maintenance` | 删除节点或撤销删除（破坏性操作需确认，changeId 可撤销） |
 | `nomi_document_read` | 读项目创作文档（只读） |
