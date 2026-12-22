@@ -51,8 +51,8 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.inputs).toEqual([{ assetId: "image1", path: "/media/still.png", kind: "image", inputArgs: ["-loop", "1", "-t", "5"] }]);
-    // 白底（WYSIWYG，与预览舞台一致）
-    expect(plan.filterComplex).toContain("color=white:size=1920x1080:rate=30:duration=5[base]");
+    // 黑底（WYSIWYG，与预览舞台一致）
+    expect(plan.filterComplex).toContain("color=black:size=1920x1080:rate=30:duration=5[base]");
     expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=150,setpts=N+0[clip_clip_1_segment]");
     // 默认取景 contain×1：参数化 scale（min 取小、不补边），逗号转义 \,
     expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
@@ -60,7 +60,7 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.filterComplex).toContain("[base][clip_clip_1_fitted]overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
     expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");
     expect(plan.filterComplex).not.toContain("force_original_aspect_ratio");
-    expect(plan.filterComplex).not.toContain("color=black");
+    expect(plan.filterComplex).not.toContain("color=white");
     expect(plan.videoOutputLabel).toBe("[vout]");
   });
 
@@ -150,7 +150,7 @@ describe("compileFfmpegFiltergraph", () => {
     expect(plan.filterComplex).toContain("[clip_clip_second_video_source]settb=AVTB");
   });
 
-  it("emits white background and shifts non-zero-start visual clips into timeline PTS", () => {
+  it("emits black background and shifts non-zero-start visual clips into timeline PTS", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -165,7 +165,7 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
 
-    expect(plan.filterComplex).toContain("color=white:size=1920x1080:rate=30:duration=5[base]");
+    expect(plan.filterComplex).toContain("color=black:size=1920x1080:rate=30:duration=5[base]");
     expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=30,setpts=N+60[clip_clip_1_segment]");
     expect(plan.filterComplex).toContain("shortest=0:eof_action=pass[vcomposite]");
     expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");

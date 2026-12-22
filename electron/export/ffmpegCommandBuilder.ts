@@ -1,3 +1,4 @@
+import { filmFrame } from "../shared/filmFrameColors";
 import type { ExportProfile, ExportQuality } from "./exportTypes";
 import type { FfmpegFiltergraphPlan } from "./ffmpegFiltergraph";
 
@@ -62,7 +63,7 @@ export function buildWebmToMp4Args(plan: FfmpegTranscodePlan): string[] {
   assertPositiveFiniteInteger(profile.height, "height");
   assertPositiveFiniteNumber(profile.fps, "fps");
 
-  const vf = `scale=${profile.width}:${profile.height}:force_original_aspect_ratio=decrease,pad=${profile.width}:${profile.height}:(ow-iw)/2:(oh-ih)/2:color=black,format=${profile.pixelFormat}`;
+  const vf = `scale=${profile.width}:${profile.height}:force_original_aspect_ratio=decrease,pad=${profile.width}:${profile.height}:(ow-iw)/2:(oh-ih)/2:color=${filmFrame.background},format=${profile.pixelFormat}`;
   const args = ["-y"];
 
   if (plan.reportProgress === true) {
