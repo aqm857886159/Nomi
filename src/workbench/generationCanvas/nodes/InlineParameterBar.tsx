@@ -283,8 +283,7 @@ export default function InlineParameterBar({
     summaryIndex: Math.min(fitStep.summaryIndex, summaryCandidates - 1),
     wrapped: fitStep.wrapped,
   } : COMPOSER_YIELD_NONE
-  // 让位后从最新一帧读回实画的档位，不因测量本身的结果重建观察器。
-  const currentStep = React.useEffectEvent(() => yieldStep)
+  const summaryTextRef = React.useRef<HTMLSpanElement | null>(null)
   React.useLayoutEffect(() => {
     const row = footerRowRef.current
     const tail = footerTailRef.current
@@ -293,9 +292,8 @@ export default function InlineParameterBar({
     const identity = row.querySelector<HTMLElement>('[data-yield-item]')
     const summary = showSummary ? tail.querySelector<HTMLElement>('[data-parameter-summary]') : null
     if (!identity) return
-    const selects = identity.querySelectorAll<HTMLElement>('button[aria-haspopup="listbox"]')
-    const model = hideModel ? null : selects[0]
-    const mode = modeText !== null ? selects[hideModel ? 0 : 1] : null
+    const trigger = (index: number) => identity.querySelectorAll<HTMLElement>('button[aria-haspopup="listbox"]')[index]
+    const model = hideModel ? null : trigger(0)
     if (rulerRoot.current?.host !== host) rulerRoot.current = host.attachShadow({ mode: 'closed' })
     const root = rulerRoot.current
     const textWeight = getComputedStyle(summary ?? identity).fontWeight
@@ -314,7 +312,6 @@ export default function InlineParameterBar({
     let send: HTMLElement | null = null
     let fixed: HTMLElement[] = []
     const fit = (): void => {
-      const { modeIconOnly, summaryIndex } = currentStep()
       const style = getComputedStyle(row)
       const available = parseFloat(style.width)
       const scale = row.getBoundingClientRect().width / available
@@ -329,9 +326,14 @@ export default function InlineParameterBar({
       const gap = (el: Element): number => parseFloat(getComputedStyle(el).columnGap) || 0
       // 身份自然宽 = 外框 + 尺子上的模型名：名字在格内折没折行，活宽都会变，不能拿来判（否则两态来回翻）。
       const modelHidden = modelTextEl ? width(slots.model) - width(modelTextEl) : 0
+      // NomiSelect 切到图标时会套 Tooltip 并重建按钮。观察稳定的身份组，每次只量当前按钮。
+      const mode = modeText !== null ? trigger(hideModel ? 0 : 1) : null
       const modeDelta = mode ? modeCollapseDelta(width(slots.mode), gap(mode), { glyph: modeGlyph }) : 0
-      const fullIdentity = width(identity) + modelHidden + (modeIconOnly ? modeDelta : 0)
-      const summaryFrame = summary ? width(summary) - width(slots.summaries[summaryIndex]) : 0
+      // 外框只扣实画的字，候选只用尺子。否则两处字宽的差随档位变化，临界宽度会逐帧折行又展开。
+      const modeLabel = mode?.querySelector('[data-nomi-select-text]')
+      const modeHidden = modeLabel ? width(slots.mode) - width(modeLabel) : modeDelta
+      const fullIdentity = width(identity) + modelHidden + modeHidden
+      const summaryFrame = summary ? width(summary) - width(summaryTextRef.current) : 0
       const { tag: statusTag, collapsible: statusCollapsible, width: statusWidth } = statusTagMeasure(tail)
       const tailItems = (summarySlot ? 1 : 0) + fixed.length + (send ? 1 : 0)
       const extra = fixed.filter(el => el !== statusTag).reduce((sum, el) => sum + occupied(el), 0) + gap(tail) * Math.max(0, tailItems - 1)
@@ -363,7 +365,7 @@ export default function InlineParameterBar({
       })
     }
     const observer = new ResizeObserver(schedule)
-    for (const el of [row, identity, model, mode, summary, ...rulerSpans]) if (el) observer.observe(el)
+    for (const el of [row, identity, model, summary, ...rulerSpans]) if (el) observer.observe(el)
     // 数量、状态和约价可以独立挂卸。只更新尾部的观察目标，不因宿主重渲染重挂整条。
     const observeTail = () => {
       const nextSend = tail.querySelector<HTMLElement>('[data-send-cost-group]') ?? tail.querySelector<HTMLElement>('[data-bar-segment="generate"]')
@@ -587,7 +589,7 @@ export default function InlineParameterBar({
       className="inline-flex h-7 shrink-0 items-center gap-1 rounded-pill border border-nomi-line bg-nomi-ink-05 pl-2.5 pr-2.5 text-caption text-nomi-ink-80 min-w-0"
     >
       {summaryIconNode}
-      <span className="min-w-0 truncate">{text}</span>
+      <span ref={summaryTextRef} className="min-w-0 truncate">{text}</span>
     </span>
   ) : hasPanel ? (
     <button
@@ -613,7 +615,7 @@ export default function InlineParameterBar({
       style={fitCandidates || wrap || yielding ? undefined : { maxWidth: 240 }}
     >
       {summaryIconNode}
-      <span className="min-w-0 truncate" style={{ maxWidth: wrap || fitCandidates || yielding ? 'none' : 240 }}>
+      <span ref={summaryTextRef} className="min-w-0 truncate" style={{ maxWidth: wrap || fitCandidates || yielding ? 'none' : 240 }}>
         {text || emptySummaryText}
       </span>
       <IconChevronDown

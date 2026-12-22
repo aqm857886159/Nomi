@@ -62,3 +62,11 @@
 - `src/workbench/generationCanvas/reactFlow/useSelectionComposerPan.test.ts`
 - `src/workbench/generationCanvas/nodes/InlineParameterBar.resize.test.tsx`
 - `src/workbench/generationCanvas/nodes/canvasLabelLayout.test.tsx`
+
+## 2026-12-23 复查 · 分镜参考图悬停
+
+原判据只数同帧测量次数，漏掉了相邻帧互相触发。方式收为图标时，NomiSelect 用 Tooltip 包裹菜单并重建按钮。旧引用丢了两道 4px 间距，展开和收起反推的全宽相差 8px。摘要用实宽减尺子字宽也会把字距差带进下一轮。两者都让当前档位改变下一次判断的依据。
+
+保留按帧合并。InlineParameterBar 观察稳定的身份组，每次量当前方式按钮，用实物扣实字算外框，尺子只提供候选字宽。恢复同步刷新或延长等待都不能让两档算出同一宽度。
+
+独立判据沿用 asset-tile-badges-visible 原走查。406px 分镜行加 0.2px 字距，第三张参考图修前连续 120 帧上下跳 68px，修后 121 帧静止。2027-01-19 复查 resize 单测和 Ubuntu 原走查，若固定尺寸连测仍切档或参考图再次等不到稳定帧，重开本复盘。

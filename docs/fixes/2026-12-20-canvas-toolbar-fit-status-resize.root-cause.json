@@ -2,9 +2,9 @@
   "schema_version": 3,
   "id": "2026-12-20-canvas-toolbar-fit-status-resize",
   "problem_type": "画布控件按可用空间布局时漏算框外内容、文字和尺寸变化",
-  "symptom": "窄窗组操作可能出界，适应视图漏掉顶边标题，英文长消息可能被裁，底栏连续收到两次尺寸通知就同步量两次。",
-  "direct_cause": "工具条按内容撑宽且超宽时放弃水平夹取。全览只取节点本体。消息断行依赖个别调用方。底栏每次渲染重挂观察器并同步刷新。",
-  "class_root": "布局测试只验局部状态。groupToolbarPlacement.test.ts 甚至要求窄窗不移动，视口用例忽略外置标签，消息未测直调入口，底栏让位测试未覆盖测量次数。",
+  "symptom": "窄窗组操作可能出界，适应视图漏掉顶边标题，英文长消息可能被裁，底栏连续收到两次尺寸通知就同步量两次。Ubuntu 的分镜走查等待缩略图稳定近 30 秒仍超时。",
+  "direct_cause": "工具条按内容撑宽且超宽时放弃水平夹取。全览只取节点本体。消息断行依赖个别调用方。底栏每次渲染重挂观察器并同步刷新。改为逐帧测量后，NomiSelect 以 Tooltip 包裹图标时重建按钮，缓存的旧按钮读不到两道 4px 列间距。406px 分镜行加 0.2px 字距后，身份宽在 247.28125 与 239.28125 间交替，后排缩略图连续 120 帧上下跳 68px。另从实宽扣掉尺子字宽时，字体偏差会随当前档位进入下一帧的折行判断。",
+  "class_root": "布局测试只验局部状态。groupToolbarPlacement.test.ts 甚至要求窄窗不移动，视口用例忽略外置标签，消息未测直调入口，底栏让位测试未覆盖测量次数和各档重测是否给出同一结果。",
   "affected_population": [
     "在窄窗编辑分组、使用英文长标题和长消息、手动适应画布或调整生成底栏宽度的创作者。"
   ],
@@ -30,7 +30,7 @@
     "700px 舞台内组工具条左右各留至少 8px，保留操作及禁用原因。",
     "全览只为节点上方加 34 画布单位，已有组框头和编辑器不重复预留。",
     "消息本身允许断行，标题先让位，边缘提示保持方向可见。",
-    "同帧多次尺寸通知只量一次，卸载取消待执行的测量，模型名仍能换行。"
+    "同帧多次尺寸通知只量一次，卸载取消待执行的测量，模型名仍能换行。固定宽度下，分镜参考图应能稳定悬停。用实字与尺子差 2px 的摘要连测四帧，142px 折行，143px 恢复单行短档，183px 恢复全文，档位不得来回切换。方式切换重建后从 210px 缩至 200px 也须保持单行短档。"
   ],
   "invariant_owner_layer": {
     "layer": "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
@@ -190,7 +190,7 @@
       "path": "src/workbench/creation/storyboard/shotRow/StoryboardComposerParams.tsx",
       "entry_point": "StoryboardComposerParams",
       "disposition": "enforced",
-      "evidence": "分镜也使用 InlineParameterBar 按帧测量。"
+      "evidence": "分镜也使用 InlineParameterBar 按帧测量。sbl-02-film-16x9-narrow 相同扰动下，修前两秒触发 240 次 ResizeObserver、0 次 MutationObserver，修后稳定期 121 帧无位移和重测。"
     },
     {
       "path": "src/workbench/generationCanvas/nodes/NodeParameterControls.tsx",
@@ -217,7 +217,7 @@
     "invariant": "展示和测量共用可用尺寸，布局规则归对应控件所有。",
     "failure_mode": "超宽时由宿主限制宽度，重复通知共用待执行的帧，调用方无需自行补断行样式或估计标题高度。",
     "exception_policy": "none",
-    "strategy": "移除超宽时不夹取的分支、调用方消息断行规则和强制同步刷新，复用已有的标签几何和折行规则。",
+    "strategy": "移除超宽时不夹取的分支、调用方消息断行规则和强制同步刷新，复用已有的标签几何和折行规则。只观察稳定的身份组并在测量时查询当前方式按钮。控件外框只用同一实物的整宽减实字宽，所有候选的字宽统一来自尺子，消除当前档位对下一次测量的影响。",
     "artifacts": [
       "src/workbench/generationCanvas/components/CanvasGroupToolbar.tsx",
       "src/workbench/generationCanvas/components/groupToolbarPlacement.ts",
