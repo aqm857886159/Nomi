@@ -49,6 +49,15 @@ describe('clipVisibleFrames', () => {
   })
 })
 
+describe('老项目里长的一段垫在下面', () => {
+  it('把后一段的头往左拉：停在长的末尾，不是紧前面那段短的末尾', () => {
+    const later = { ...videoClip('c', 120, 200, 240), offsetStartFrame: 80, offsetEndFrame: 80 }
+    const result = editTimeline(timeline([videoClip('a', 0, 100, 100), videoClip('b', 10, 40, 30), later]), [{ kind: 'trim', clipId: 'c', edge: 'left', deltaFrame: -60 }])
+    expect(result.ok).toBe(true)
+    expect(videoClipsOf(result.timeline).find((item) => item.id === 'c')).toMatchObject({ startFrame: 100, endFrame: 200 })
+  })
+})
+
 describe('裁剪后的分割按可见跨度命中', () => {
   it('可见跨度内分割成功，两段可见帧数之和守恒', () => {
     const state = timeline([videoClip('a', 0, 240, 240)])

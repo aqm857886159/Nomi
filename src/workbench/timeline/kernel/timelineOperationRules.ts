@@ -268,7 +268,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const least = Math.min(clip.endFrame - clip.startFrame, Math.max(1, timeline.textClips.filter((item) => shotUnder(shots, item) === clip).length))
     // 现在的边永远算合法：老项目里已经重叠的片段也能照常裁。
     const [current, low, high] = edge === 'left'
-      ? [clip.startFrame, Math.min(clip.startFrame, Math.max(track.clips[index - 1]?.endFrame ?? 0, image ? 0 : sourceStart)), clip.endFrame - least]
+      ? [clip.startFrame, Math.min(clip.startFrame, Math.max(lastEndOf(track.clips.slice(0, index)), image ? 0 : sourceStart)), clip.endFrame - least]
       : [clip.endFrame, clip.startFrame + least, Math.max(clip.endFrame, Math.min(track.clips[index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER, image ? Number.MAX_SAFE_INTEGER : sourceStart + clip.frameCount))]
     const applied = Math.max(low, Math.min(high, current + deltaFrame))
     if (applied !== current + deltaFrame) warn(notes, 'trim_clamped', 'Trim was clamped by the track boundary, source window or its captions')
@@ -296,16 +296,18 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     return { after, resized: true }
   },
 
-  /** 从某一帧起整体挪。画面切在起点上做不成；声音横跨起点的留下，归某一镜的跟那一镜走。指声音轨时镜头没动，只挪那条轨。 */
+  /** 从某一帧起整体挪。画面切在起点上做不成；声音横跨起点的留下，归某一镜的跟那一镜走。没指轨时只挪镜头，背景图、声音、字幕跟着。指声音轨时镜头没动，只挪那条轨。 */
   ripple(timeline, { fromFrame, deltaFrame, trackId }, notes) {
     requireFrame(fromFrame, 'operation.fromFrame')
     requireDelta(deltaFrame)
     if (deltaFrame === 0) { warn(notes, 'ripple_noop', 'deltaFrame is zero'); return timeline }
     const only = trackId === undefined ? null : requireTrack(timeline, trackId, 'operation.trackId')
+    const shots = new Set(shotsOf(timeline).all)
     const tracks = timeline.tracks.map((track, index) => {
       if (only ? track !== only : track.type === 'audio') return track
       if (track.type === 'visual' && track.clips.some((clip) => clip.startFrame < fromFrame && clip.endFrame > fromFrame)) refuse('ripple_inside_clip', `tracks[${index}]`, 'Ripple boundary cannot fall inside a clip')
-      return { ...track, clips: rippleLane(track.clips, fromFrame, deltaFrame, `tracks[${index}]`) }
+      const [ours, riding] = [true, false].map((mine) => track.clips.filter((clip) => (only !== null || shots.has(clip)) === mine))
+      return { ...track, clips: [...rippleLane(ours, fromFrame, deltaFrame, `tracks[${index}]`), ...riding] }
     })
     const after = { ...timeline, tracks }
     return only?.type === 'audio' ? after : { after, time: openTime(fromFrame, deltaFrame) }

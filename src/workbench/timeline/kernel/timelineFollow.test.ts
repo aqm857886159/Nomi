@@ -154,6 +154,8 @@ const TRIM: Row[] = [
     { video: 'a 0-100 | b 100-102 | c 200-300', text: 'tb 100-101 | tb2 101-102' }],
   ['Agent 改素材起止：起点不动，字幕同右裁', { ...ABC, text: 'tb 150-180' }, [{ kind: 'source-window', clipId: 'b', sourceStartFrame: 20, sourceEndFrame: 60 }],
     { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }],
+  ['图片镜头上叠着一段短视频，裁掉图片的头：两句字幕各跟各的，都不变短', { image: 'b 6-89', video: 'v 20-36', text: 'tb 12-24 | tv 24-36' }, trim('left', 37),
+    { image: 'b 43-89', text: 'tv 24-36 | tb 43-55' }],
   ['老项目里叠着的一镜换结果：不会被压在上面的那段挤成一帧', { video: 'a 0-100 | b 0-60' }, [{ kind: 'set-source', clipId: 'a', clip: clip('video', { id: 'a', startFrame: 0, endFrame: 140 }) }],
     { video: 'a 0-100 | b 0-60' }],
   ['换成更短的结果：起点不动，字幕同右裁', { ...ABC, text: 'tb 150-180' }, [{ kind: 'set-source', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }) }],
@@ -170,6 +172,8 @@ const OTHERS: Row[] = [
     { video: 'a 20-120 | c 200-300', text: 'tx 90-110' }],
   ['ripple：横跨起点的配乐留在原地，不再整个拒绝', { ...ABC, audio: 'm 0-300' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50 }],
     { video: 'a 0-100 | b 150-250 | c 250-350', text: 'ta 10-60 | tb 160-210 | tc 260-310' }],
+  ['ripple 从第 0 帧起：铺在片头的背景图和配乐一样不动', { video: 'a 0-34 | b 34-66', image: 'bg 0-97', audio: 'm 0-97' }, [{ kind: 'ripple', fromFrame: 0, deltaFrame: 56 }],
+    { video: 'a 56-90 | b 90-122' }],
   ['ripple 指画面轨：图片、字幕、配音照样跟', { ...ABC, image: 'pc 210-290', audio: 'vb 110-170' }, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'videoTrack' }],
     { video: 'a 0-100 | b 150-250 | c 250-350', image: 'pc 260-340', text: 'ta 10-60 | tb 160-210 | tc 260-310', audio: 'vb 160-220' }],
   ['ripple 指图片轨：图片和它的字幕挪，视频是另外的镜头，不动', PICTURE_SHOT, [{ kind: 'ripple', fromFrame: 100, deltaFrame: 50, trackId: 'imageTrack' }],
@@ -373,13 +377,15 @@ describe('跟着镜头走：随机操作', () => {
           if (owner && ownerNow) expect(next.startFrame, `${item.id} 要跟着 ${owner.id}\n${where}`).toBe(Math.max(0, item.startFrame + (inPlace ? 0 : ownerNow.startFrame - owner.startFrame)))
           else if (!owner) expect(next.startFrame, `铺底 ${item.id} 落错地方\n${where}`).toBe(landing(item.startFrame))
         }
+        /** 这一镜的帧数比挤在这里的字幕还少：一句一帧也放不下。 */
+        const packed = (shot: Span) => after.textClips.filter((item) => item.startFrame >= shot.startFrame && item.startFrame <= shot.endFrame).length > shot.endFrame - shot.startFrame
         for (const item of before.textClips) {
           const owner = shots.find((candidate) => item.startFrame >= candidate.startFrame && item.startFrame < candidate.endFrame)
           const next = now.get(item.id)
           if (!next) { expect(closing && owner?.id === shot.id, `${item.id} 不该消失\n${where}`).toBe(true); continue }
           const ownerNow = owner && now.get(owner.id)
           if (operation.kind === 'split') expect(next, where).toEqual(item)
-          else if (ownerNow) expect(next.startFrame >= ownerNow.startFrame && next.startFrame < ownerNow.endFrame, `${item.id} 要还在 ${owner.id} 上\n${where}`).toBe(true)
+          else if (ownerNow && !packed(ownerNow)) expect(next.startFrame >= ownerNow.startFrame && next.startFrame < ownerNow.endFrame, `${item.id} 要还在 ${owner.id} 上\n${where}`).toBe(true)
         }
         expect(captionsClear(after), `字幕重叠\n${where}`).toBe(true)
 
