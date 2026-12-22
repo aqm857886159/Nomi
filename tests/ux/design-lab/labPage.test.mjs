@@ -13,6 +13,7 @@
 // 比起真跑 34 次快而且不看机器脸色。
 import { describe, expect, it } from 'vitest'
 import { withFreshLabPage } from './labPage.mjs'
+import { readLabStates } from './labStates.mjs'
 import { AUTO_BUNDLE_STATE_THRESHOLD, shouldBundleLabWalk } from './walkScreen.mjs'
 
 function fakeBrowser() {
@@ -106,5 +107,24 @@ describe('多状态走查默认走打包托管', () => {
     const source = fs.readFileSync(path.join(here, 'walkScreen.mjs'), 'utf8')
       .replace(/^\s*\/\/.*$/gm, '')
     expect(source).toMatch(/startWalkLabServer\([\s\S]*?shouldBundleLabWalk\(/)
+  })
+
+  it('走打包托管的 design-lab 走查不许在浏览器里动态 import Vite 开发期 /src/ 模块', async () => {
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const url = await import('node:url')
+    const uxDir = path.dirname(path.dirname(url.fileURLToPath(import.meta.url)))
+    const offenders = []
+    for (const entry of fs.readdirSync(uxDir).filter((name) => name.startsWith('design-lab-') && name.endsWith('.walk.mjs')).sort()) {
+      const code = fs.readFileSync(path.join(uxDir, entry), 'utf8').replace(/^\s*\/\/.*$/gm, '')
+      if (!code.includes('walkDesignLabScreen')) continue
+      const screenMatch = code.match(/screen:\s*['"]([^'"]+)['"]/)
+      if (!screenMatch) continue
+      const bundleMatch = code.match(/\bbundle:\s*(true|false)\b/)
+      const explicitBundle = bundleMatch ? bundleMatch[1] === 'true' : undefined
+      if (!shouldBundleLabWalk(readLabStates(screenMatch[1]).length, explicitBundle)) continue
+      if (/import\s*\(\s*['"`]\/src\//.test(code)) offenders.push(entry)
+    }
+    expect(offenders).toEqual([])
   })
 })
