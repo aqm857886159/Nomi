@@ -168,7 +168,7 @@ describe('APIMart audio official field contracts and request previews', () => {
 // 规则：列表价 × price_factor；分档取最高档；峰谷取峰；
 // 缓存读取（隐式 / 显式）取高，缓存写入（5 分钟 / 1 小时）取高；接口里整个没有的字段 = 不填。
 type PriceRow = Record<string, number | undefined>;
-type PricingRecord = { price_factor: number; rates: PriceRow; tiers?: PriceRow[]; time_pricing?: { windows: Array<{ rate: number }> } };
+type PricingRecord = { fetchedAt?: string; price_factor: number; rates: PriceRow; tiers?: PriceRow[]; time_pricing?: { windows: Array<{ rate: number }> } };
 const PRICE_FIELDS = {
   inputPerMTokUsd: ['input'],
   outputPerMTokUsd: ['output'],
@@ -194,8 +194,9 @@ describe('text prices follow the APIMart public pricing API, recomputed from its
     const definition = APIMART_TEXT_MODELS.find(row => row.modelKey === modelKey);
     expect(definition, `${modelKey} is in the pricing snapshot but not declared`).toBeDefined();
     const { source, ...declared } = definition!.tokenPricing ?? {};
-    expect(source).toEqual({ url: apimartTextPricingApi(modelKey), checkedAt: snapshot.fetchedAt });
-    const expected = declaredFromPricingApi(snapshot.models[modelKey]!);
+    const record = snapshot.models[modelKey]!;
+    expect(source).toEqual({ url: apimartTextPricingApi(modelKey), checkedAt: record.fetchedAt ?? snapshot.fetchedAt });
+    const expected = declaredFromPricingApi(record);
     for (const key of Object.keys(PRICE_FIELDS) as Array<keyof typeof PRICE_FIELDS>) {
       const want = expected[key];
       if (want === undefined) expect(declared[key as keyof typeof declared], `${modelKey}.${key}: the API has no such rate`).toBeUndefined();

@@ -1,7 +1,7 @@
 import { mediaKindFromContentType } from '../assets/mediaTypes'
-import { readModelDeclaration } from '../catalog/modelDeclaration'
 import { builtinCatalogModelKeys } from '../catalog/seedBuiltins'
 import type { Model } from '../catalog/types'
+import { declaredImageInputSupport } from '../shared/modelAvailability'
 import { mentionUrlsInOrder, numberPromptReferences, projectPromptForSend } from '../shared/storyboard/promptMentions'
 // 把「文字 prompt + 待发附件」拼成 Vercel AI SDK 的 user message content。
 // 纯函数（字节读取由 resolveBytes 回调注入），便于单测。
@@ -21,14 +21,6 @@ type ImagePart = { type: 'image'; image: Uint8Array; mimeType?: string }
 type FilePart = { type: 'file'; data: Uint8Array; mimeType: string; fileName: string }
 export type AgentUserContent = string | Array<TextPart | ImagePart | FilePart>
 
-function metaFlag(meta: unknown, key: string): boolean | undefined {
-  if (meta && typeof meta === 'object') {
-    const value = (meta as Record<string, unknown>)[key]
-    if (typeof value === 'boolean') return value
-  }
-  return undefined
-}
-
 /** 这一行模型能不能读图：能 / 不能 / 不知道。 */
 export type ImageInputSupport = 'supported' | 'unsupported' | 'unknown'
 
@@ -45,12 +37,8 @@ export function modelImageInputSupport(
   model: Pick<Model, 'vendorKey' | 'modelKey' | 'meta'> & { modelAlias?: string | null },
   effectiveProtocol?: string,
 ): ImageInputSupport {
-  const protocol = effectiveProtocol ?? readModelDeclaration(model.meta).textProtocol
-  if ((/^gemini/i.test((model.modelAlias || model.modelKey).trim()) || /^gemini/i.test(model.modelKey.trim())) && protocol !== 'google-generative-ai') {
-    return 'unsupported'
-  }
-  const declared = metaFlag(model.meta, 'supportsImageInput')
-  if (declared !== undefined) return declared ? 'supported' : 'unsupported'
+  const declared = declaredImageInputSupport(model, effectiveProtocol)
+  if (declared !== undefined) return declared
   return builtinCatalogModelKeys(model.vendorKey).has(model.modelKey) ? 'unsupported' : 'unknown'
 }
 

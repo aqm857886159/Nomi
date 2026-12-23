@@ -63,7 +63,7 @@ const RESPONSES_PROTOCOL_DOC = "https://docs.apimart.ai/en/api-reference/texts/o
 const GEMINI_NATIVE_PROTOCOL_DOC = "https://docs.apimart.ai/en/api-reference/texts/gemini/quickstart";
 export const apimartTextPricingApi = (modelKey: string) =>
   `https://api.apimart.ai/api/pricing/model?model=${encodeURIComponent(modelKey)}`;
-const pricingSource = (modelKey: string) => ({ url: apimartTextPricingApi(modelKey), checkedAt: PRICING_CHECKED_AT });
+const pricingSource = (modelKey: string, checkedAt = PRICING_CHECKED_AT) => ({ url: apimartTextPricingApi(modelKey), checkedAt });
 /** 只有协议页 + 价目、还没真跑过的那一类（这次新加的都是）。 */
 const unrun = (modelKey: string, modelDoc?: string): ApimartTextEvidence => ({
   protocolDoc: CHAT_PROTOCOL_DOC,
@@ -186,26 +186,32 @@ const textModels: ApimartTextModel[] = [
   },
   {
     modelKey: "gemini-4-neon", labelZh: "Gemini 4 Neon", meta: { supportsImageInput: true },
-    tokenPricing: { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12, source: pricingSource("gemini-4-neon") },
+    tokenPricing: { inputPerMTokUsd: 2.4, outputPerMTokUsd: 12, cacheReadPerMTokUsd: 0.12, source: pricingSource("gemini-4-neon", "2026-12-23") },
     evidence: geminiNative("gemini-4-neon", "sawImage"),
   },
   {
     modelKey: "gemini-4-carbon", labelZh: "Gemini 4 Carbon", meta: { supportsImageInput: true },
-    tokenPricing: { inputPerMTokUsd: 3.2, outputPerMTokUsd: 16, cacheReadPerMTokUsd: 0.16, source: pricingSource("gemini-4-carbon") },
+    tokenPricing: { inputPerMTokUsd: 3.2, outputPerMTokUsd: 16, cacheReadPerMTokUsd: 0.16, source: pricingSource("gemini-4-carbon", "2026-12-23") },
     evidence: geminiNative("gemini-4-carbon", "sawImage"),
   },
   {
     // 2026-12-23 实测：即使走原生 /v1beta，hydrogen 仍丢工具结果内联 PNG，不声明 supportsImageInput。
     modelKey: "gemini-4-hydrogen", labelZh: "Gemini 4 Hydrogen",
-    tokenPricing: { inputPerMTokUsd: 1.2, outputPerMTokUsd: 6, cacheReadPerMTokUsd: 0.06, source: pricingSource("gemini-4-hydrogen") },
+    tokenPricing: { inputPerMTokUsd: 1.2, outputPerMTokUsd: 6, cacheReadPerMTokUsd: 0.06, source: pricingSource("gemini-4-hydrogen", "2026-12-23") },
     evidence: geminiNative("gemini-4-hydrogen"),
   },
   {
     // autoImageReader：没指定模型时自动读图（视频拆解读帧）用它。2026-12-05 从 Gemini 3.5 Flash 接过来
     // （3.5 下架，用户拍板；3.8 同样能读图、收 PDF，价格一半）。
+    // 注：2026-11-08 的 sawImage 实测跑在 /v1/chat/completions；原生 /v1beta 的读图/PDF 对齐尚未真跑验证（2026-12-23 上游升级窗口 429）。
     modelKey: "gemini-3.8-flash", labelZh: "Gemini 3.8 Flash", meta: { supportsImageInput: true, autoImageReader: true },
     tokenPricing: { inputPerMTokUsd: 0.6, outputPerMTokUsd: 3, cacheReadPerMTokUsd: 0.06, source: pricingSource("gemini-3.8-flash") },
-    evidence: { ...asked("gemini-3.8-flash", undefined, "sawImage"), protocolDoc: GEMINI_NATIVE_PROTOCOL_DOC },
+    evidence: {
+      ...asked("gemini-3.8-flash", undefined, "sawImage"),
+      protocolDoc: GEMINI_NATIVE_PROTOCOL_DOC,
+      liveCall: { checkedAt: ASKED_20261108.checkedAt, record: `${ASKED_20261108.record}（仅 /v1/chat/completions；原生 /v1beta 尚未实测）` },
+      imageInput: { checkedAt: SAW_IMAGE_20261108.checkedAt, record: `${SAW_IMAGE_20261108.record}（仅 /v1/chat/completions；原生 /v1beta 读图/PDF 尚未实测）` },
+    },
   },
   {
     modelKey: "deepseek-v4-pro", labelZh: "DeepSeek V4 Pro", meta: { autoTextPriority: 2 },

@@ -33,6 +33,8 @@ describe("modelImageInputSupport：能 / 不能 / 不知道，只认声明", () 
     expect(modelImageInputSupport(row("my-relay", "gemini-4-neon", { meta: { supportsImageInput: true } }), "openai-completions")).toBe("unsupported");
     expect(modelImageInputSupport(row("my-relay", "gemini-4-neon", { meta: { textProtocol: "openai-compatible", supportsImageInput: true } }))).toBe("unsupported");
     expect(modelImageInputSupport(row("my-relay", "my-alias", { modelAlias: "gemini-4-neon", meta: { textProtocol: "openai-compatible", supportsImageInput: true } }))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "google/gemini-4-neon", { meta: { supportsImageInput: true } }))).toBe("unsupported");
+    expect(modelImageInputSupport(row("my-relay", "google/gemini-4-neon", { meta: { textProtocol: "google-generative-ai", supportsImageInput: true } }))).toBe("supported");
     expect(modelImageInputSupport(row("my-relay", "gemini-2.0-flash"))).toBe("unsupported");
     expect(modelImageInputSupport(row("my-relay", "gemini-2.0-flash", { meta: { textProtocol: "google-generative-ai", supportsImageInput: true } }))).toBe("supported");
     expect(modelImageInputSupport(row("my-relay", "gpt-4o", { meta: { supportsImageInput: true } }), "openai-completions")).toBe("supported");

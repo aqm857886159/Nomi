@@ -334,6 +334,7 @@
       }
     },
     "gemini-4-neon": {
+      "fetchedAt": "2026-12-23",
       "billing_type": "tiered_token",
       "source": "v2",
       "price_factor": 0.8,
@@ -357,6 +358,7 @@
       }
     },
     "gemini-4-carbon": {
+      "fetchedAt": "2026-12-23",
       "billing_type": "tiered_token",
       "source": "v2",
       "price_factor": 0.8,
@@ -380,6 +382,7 @@
       }
     },
     "gemini-4-hydrogen": {
+      "fetchedAt": "2026-12-23",
       "billing_type": "tiered_token",
       "source": "v2",
       "price_factor": 0.8,
