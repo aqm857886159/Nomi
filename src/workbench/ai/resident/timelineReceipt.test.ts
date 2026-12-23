@@ -33,7 +33,7 @@ describe('聊天里的时间轴回执', () => {
     expect(facts.trailing).toContain('agentPanelV4.receiptUndone')
     expect(facts).not.toHaveProperty('undoable')
     expect(facts).not.toHaveProperty('jumpable')
-    const row = { kind: 'tool' as const, receipt: { action: 'timeline' as const, label: '调整时间线', status: 'output-available' as const, ...facts } }
+    const row = { kind: 'tool' as const, receipt: { action: 'timeline' as const, label: '改', status: 'output-available' as const, ...facts } }
     const other = { kind: 'tool' as const, receipt: { action: 'read' as const, label: '读', status: 'output-available' as const } }
     expect(collapseV4Flow([other as never, row as never], t)).toContainEqual(row)
   })

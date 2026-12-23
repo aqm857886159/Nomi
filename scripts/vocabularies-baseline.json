@@ -2196,6 +2196,15 @@
     },
     {
       "members": [
+        "buried",
+        "latest",
+        "undone"
+      ],
+      "reason": "撤销历史对「这一轮改动所在的那一步现在在哪」的唯一回答：还能直接退（latest）、后面又改过（buried）、已经撤掉（undone）。聊天回执只读它，没有别的地方持有同一组含义；拆成两个布尔会允许「已撤销又在栈顶」这种不存在的状态。",
+      "site": "src/workbench/history/historyMiddleware.ts::function:createSessionHistory/method:stepOf/property:state/type-union"
+    },
+    {
+      "members": [
         "failed",
         "finalizing",
         "generating",
