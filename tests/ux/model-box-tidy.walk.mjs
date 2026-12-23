@@ -19,6 +19,7 @@ import { expect } from '@playwright/test'
 import { launchNomiApp } from './_launchApp.mjs'
 import { DEFAULT_TIMEOUT_MS, expectAbsent, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 import { newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { walkEvidenceDir } from './_walkEvidence.mjs'
 
@@ -296,7 +297,7 @@ try {
   await openModelPicker(win)
   check((await optionLabels(win)).some((label) => label.includes('模型框 Gamma')), '找回之后它又回到了模型框里')
   await expectAbsent(win.getByRole('button', { name: /隐藏模型\s*\d/ }), {
-    provenBy: await proveProbe(win.getByRole('button', { name: '隐藏模型', exact: true }), '找回 Gamma 后仍有隐藏模型入口'),
+    provenBy: await proveProbe(win.getByRole('button', { name: uiText('zh-CN', 'onboardingProviders.modelControls.manageVisibility'), exact: true }), '找回 Gamma 后仍有隐藏模型入口'),
     message: '一个都没藏时，模型框底部的「隐藏模型」不带数字',
   })
 

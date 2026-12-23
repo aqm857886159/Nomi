@@ -1120,7 +1120,7 @@ async function runAction(page, scenario, fixture, app) {
     const recoveredMedia = await waitForMountedMedia(nodeId)
     await recoveredMedia.evaluate((element) => element.dispatchEvent(new Event('load')))
     await failure.waitFor({ state: 'detached', timeout: 10_000 })
-    await expectAbsent(page.locator(failureSelector), { provenBy: failureProof, message: '媒体恢复后错误提示应消失' }, 10_000)
+    await expectAbsent(page.locator(failureSelector), { provenBy: failureProof, message: '媒体恢复后错误提示应消失' }, stationTimeout())
     return {
       explicitFailures: Number(initialFailure) + Number(retryFailure),
       initialFailure,

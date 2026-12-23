@@ -261,7 +261,7 @@ try {
   check('断开编组连接会撤掉全部展开边', disconnected.edgeCount === 0, JSON.stringify(disconnected))
   check('断开同时清掉编组声明，不会后续复活', disconnected.outputLinks == null, JSON.stringify(disconnected.outputLinks))
   check('生成框未挂载时断开最后参考线立即回到文生图', disconnected.modeId === 't2i', String(disconnected.modeId))
-  await expectAbsent(referenceImages, { provenBy: referencesProof, message: '目标顶部参考图随断开实时清空' }, 10_000)
+  await expectAbsent(referenceImages, { provenBy: referencesProof, message: '目标顶部参考图随断开实时清空' }, stationTimeout())
   await screenshotSettled(win, { path: path.join(shotsDir, '05-after-disconnected.png') })
 
   // 复用同一 store 写口重连一张真实出图参考；生成框仍未打开，模式应立即升格。

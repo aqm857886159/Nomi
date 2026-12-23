@@ -80,14 +80,15 @@ if (en) {
   try {
     const { win, iso } = en
     // 英文起始页：New blank project 在、中文入口不在
-    const enCtaVisible = await win.getByText('New blank project', { exact: false }).first().waitFor({ state: 'visible' }).then(() => true, () => false)
+    const enCta = win.getByText('New blank project', { exact: false })
+    const enCtaVisible = await enCta.first().waitFor({ state: 'visible' }).then(() => true, () => false)
     await expectAbsent(win.getByText('新建空白项目', { exact: false }), {
-      provenBy: await proveProbe(win.getByText('New blank project', { exact: false }), '英文新建入口已挂载'),
+      provenBy: await proveProbe(enCta, '英文新建入口已挂载'),
       message: '[en] 起始页不应有中文新建入口',
     })
     check('[en] 起始页英文（New blank project 在、中文入口不在）', enCtaVisible)
     // 建项目 → 回库 → 卡片相对时间应英文
-    await win.getByText('New blank project', { exact: false }).first().click({ timeout: 10000 })
+    await enCta.first().click({ timeout: stationTimeout() })
     // 等项目落盘
     const deadline = Date.now() + 12000
     while (Date.now() < deadline) {

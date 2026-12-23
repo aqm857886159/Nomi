@@ -13,6 +13,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright'
 import { fileURLToPath } from 'node:url'
+import { uiText } from './full-walk/invariants.mjs'
 import { expect, screenshotSettled, expectNoCjkInEnglishDom, proveProbe, expectAbsent } from './_assert.mjs'
 import { newProjectEntry } from './_shell.mjs'
 
@@ -131,7 +132,7 @@ async function openModelPanel(win) {
   const panel = settings.locator('[data-settings-section="mcp-assistant-connections"]')
   await panel.waitFor({ state: 'visible', timeout: 8_000 })
   // Settings renders ConnectAssistantCard in detailMode, with a static heading.
-  await expect(panel.getByText(/^(AI 助手|AI agents)$/)).toBeVisible()
+  await expect(panel.getByText(uiText('zh-CN', 'onboardingProviders.assistant.name'), { exact: true }).or(panel.getByText(uiText('en', 'onboardingProviders.assistant.name'), { exact: true }))).toBeVisible()
   return panel
 }
 

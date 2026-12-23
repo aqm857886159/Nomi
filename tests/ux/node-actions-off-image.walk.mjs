@@ -100,7 +100,7 @@ try {
     stage.dispatchEvent(new DragEvent('drop', opts))
   }, b64)
   const nodes = getWin().locator('[data-node-id]')
-  await proveProbe(nodes, '画布投放后至少有一个节点', 18_000)
+  await proveProbe(nodes, '画布投放后至少有一个节点', stationTimeout({ operations: 2 }))
   console.log(`  · 画布节点数 ${await nodes.count()}`)
 
   // ========== ① 未选中：画面区域上不能有浮动按钮 ==========

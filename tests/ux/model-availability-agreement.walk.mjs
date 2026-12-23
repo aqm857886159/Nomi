@@ -233,9 +233,10 @@ async function assertAgentDropdown(brainReady, shot) {
     labels = await list.locator('[data-v4-model-option-label]').allTextContents()
     check(labels.some(x => /Qwen/i.test(x)), '保存凭据后真实 Agent 下拉提供文本模型', JSON.stringify(labels))
   } else {
-    await expectVisible(popover.getByText('目录里没有可用的', { exact: true }).first(), '没有凭据时 Agent 明确显示不可用')
+    const emptyNotice = popover.getByText('目录里没有可用的', { exact: true })
+    await expectVisible(emptyNotice.first(), '没有凭据时 Agent 明确显示不可用')
     await expectAbsent(popover.locator('[data-v4-model-option-label]'), {
-      provenBy: await proveProbe(popover.getByText('目录里没有可用的', { exact: true }), '模型弹层显示不可用提示'),
+      provenBy: await proveProbe(emptyNotice, '模型弹层显示不可用提示'),
       message: '无凭据时没有可选模型',
     })
   }
