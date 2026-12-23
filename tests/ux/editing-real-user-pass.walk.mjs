@@ -396,10 +396,10 @@ try {
   await expectAbsent(shortcuts, { provenBy: shortcutsProof, message: '再次关闭快捷键面板失败' })
 
   const snapButton = timelinePanel.getByRole('button', { name: '吸附', exact: true }).first()
-  const snapBefore = (await snapButton.getAttribute('class') ?? '').includes('accent-soft')
+  const snapBefore = await snapButton.getAttribute('aria-pressed')
   await win.keyboard.press('n')
   await win.waitForTimeout(200)
-  const snapAfter = (await snapButton.getAttribute('class') ?? '').includes('accent-soft')
+  const snapAfter = await snapButton.getAttribute('aria-pressed')
   check('按 N 真的翻了吸附（面板上写的就是 N）', snapBefore !== snapAfter, `${snapBefore} → ${snapAfter}`)
   await win.keyboard.press('n')
 
@@ -426,13 +426,13 @@ try {
   check('缩放键 ＋ / 0 真的绑上了（tooltip 上写了十几天的键位不再是假的）', zoomed.length > 0, `scaleBefore=${scaleBefore} width=${zoomed}`)
 
   // ⌘\ 归 Nomi：收起 / 展开 Nomi（开着收进顶栏入口，收着打开到上次选的摆法），而吸附**不该**跟着一起翻
-  const snapBeforeMeta = (await snapButton.getAttribute('class') ?? '').includes('accent-soft')
+  const snapBeforeMeta = await snapButton.getAttribute('aria-pressed')
   await win.keyboard.press('Meta+\\')
   await win.waitForTimeout(500)
   const topbarEntry = win.locator('[data-shell-topbar] [data-shell-nomi-entry][aria-pressed="false"]')
   await expectVisible(topbarEntry, '⌘\\ 没有把 Nomi 收起（顶栏入口没回到收着）')
   check('⌘\\ 收起 Nomi 时不再顺手把吸附也翻掉（两个功能不再抢同一个键）',
-    ((await snapButton.getAttribute('class') ?? '').includes('accent-soft')) === snapBeforeMeta)
+    (await snapButton.getAttribute('aria-pressed')) === snapBeforeMeta)
   check('收起后叫回 Nomi 的入口只有顶栏那一颗，且带运行状态',
     await expect(topbarEntry).toHaveCount(1).then(() => true, () => false) && Boolean(await topbarEntry.getAttribute('data-status')))
   const recallEntries = await win.evaluate(() => [...document.querySelectorAll('[data-shell-nomi-entry]')]
@@ -532,7 +532,14 @@ try {
   note('配乐', '拖进去就成了一条轨，静音钮在轨道头一眼看得到；空轨时那颗静音钮是灰的并写明原因，不用怀疑自己点错了。')
 
   // ══ 第 12 步：字幕 → 改字体 → 右键「对齐到所在镜头」 ═══════════════════════════════
-  await clickOrFail(timelinePanel.getByRole('button', { name: '添加字幕' }).first(), '加一条字幕')
+  const textMenuButton = win.locator('.workbench-preview-player__control-bar [data-tour-target="captions"]')
+  await clickOrFail(textMenuButton, '画面下面的「文字」')
+  await clickOrFail(win.locator('.workbench-preview-player__control-bar').getByRole('menuitem', { name: '字幕', exact: true }), '加一条字幕')
+  // 加完直接进打字，写一句回车，字就留下。
+  const caption = win.locator('.workbench-preview-player textarea').first()
+  await expectVisible(caption, '加字幕后直接能打字')
+  await caption.fill('雨停了')
+  await caption.press('Enter')
   await expect.poll(async () => (await persisted()).textClips.length,
     { message: '字幕没加上', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   await expect(inspector.locator('[data-testid="preview-inspector-object"]')).toHaveAttribute('data-object-type', 'text')

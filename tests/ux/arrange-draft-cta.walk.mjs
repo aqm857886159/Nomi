@@ -31,7 +31,7 @@ const readEmpty = (panel) => panel.evaluate((root) => {
   return {
     state: block?.dataset.timelineEmpty ?? '',
     buttons: inside.filter(({ button }) => button).map((child) => child.text),
-    words: inside.filter(({ button }) => !button).map((child) => child.text),
+    words: inside.filter(({ button, text: words }) => !button && words).map((child) => child.text),
     // 框里的字和按钮都在框里，没被裁；框自己也没掉到面板外面。
     spills: inside.some((child) => child.cut || child.left < frame.left || child.right > frame.right || child.top < frame.top || child.bottom > frame.bottom) || Boolean(frame && frame.bottom > box(root).bottom + 1),
     rows: [...root.querySelectorAll('[data-testid="timeline-track"]')].map((row) => row.dataset.trackType).sort(),
