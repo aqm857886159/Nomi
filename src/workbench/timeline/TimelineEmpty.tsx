@@ -1,15 +1,15 @@
 import type { JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconMovie } from '@tabler/icons-react'
-import { WorkbenchButton } from '../../design'
+import { DesignButton, ICON_TIERS } from '../../design'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { selectStableCanvasNodes } from '../generationCanvas/store/canvasNodeProjection'
 import { useWorkbenchStore } from '../workbenchStore'
 import { countArrangeableShots } from './arrangeableShots'
 
 /**
- * 时间轴空着的样子：有出片的镜头，一颗按钮按镜号排好，写几个就排几个；一个都没有，说清缺什么、带去生成页。
- * 已经在生成页（`onCanvas`）就不出「去生成」，镜头也不是从左边拖，是从画布上拖。
+ * 时间轴一段都没有的样子：有出片的镜头，一颗按钮按镜号排好，写几个就排几个；一个都没有，说清缺什么、带去生成页。
+ * 已经在生成页（`onCanvas`）时，不出「去生成」；左边也没有素材栏，不说「从左边拖」。
  */
 export function TimelineEmpty({ onCanvas, onArrange }: { onCanvas: boolean; onArrange: () => void }): JSX.Element {
   const { t } = useTranslation()
@@ -19,24 +19,24 @@ export function TimelineEmpty({ onCanvas, onArrange }: { onCanvas: boolean; onAr
   const activeStoryboardId = useWorkbenchStore((state) => state.activeStoryboardId)
   const setWorkspaceMode = useWorkbenchStore((state) => state.setWorkspaceMode)
   const { count, blocked } = countArrangeableShots({ nodes, edges }, { activeStoryboardId, timeline })
-  const unselected = blocked === 'timelineEditor.storyboardScopeRequired'
+  const unscoped = blocked === 'timelineEditor.storyboardScopeRequired'
+  const hint = count === 0 ? 'timelineEditor.empty.dragOwn' : onCanvas ? null : 'timelineEditor.empty.dragFromLeft'
   return (
     <div
-      className="mb-2 ml-[calc(var(--workbench-timeline-label-width)+12px)] mr-3 mt-2 flex flex-1 flex-col items-center justify-center gap-2 rounded-nomi border border-dashed border-nomi-ink-60 px-3 py-2 text-center text-caption text-nomi-ink-60"
+      className="my-2 ml-[calc(var(--workbench-timeline-label-width)+12px)] mr-3 flex flex-1 flex-col items-center justify-center gap-2 rounded-nomi border border-dashed border-nomi-ink-60 px-3 py-2 text-center text-caption text-nomi-ink-60"
       data-timeline-empty={count > 0 ? 'ready' : 'none'}
     >
       {count > 0 ? (
-        <WorkbenchButton variant="primary" size="lg" className="gap-1.5 rounded-full px-[18px]" onClick={onArrange}>
-          <IconMovie aria-hidden="true" />
+        <DesignButton size="md" variant="filled" className="rounded-full px-[18px]" leftSection={<IconMovie {...ICON_TIERS.tool} aria-hidden="true" />} onClick={onArrange}>
           {t('timelineEditor.toolbar.arrange', { count })}
-        </WorkbenchButton>
+        </DesignButton>
       ) : (
-        <>
-          <p className="text-body-sm font-semibold text-nomi-ink">{unselected ? t('timelineEditor.storyboardScopeRequired') : t('timelineEditor.empty.title')}</p>
-          {onCanvas || unselected ? null : <WorkbenchButton className="rounded-full px-3.5" onClick={() => setWorkspaceMode('generation')}>{t('timelineEditor.empty.generate')}</WorkbenchButton>}
-        </>
+        <p className="text-body-sm font-semibold text-nomi-ink">{t(unscoped ? 'timelineEditor.storyboardScopeRequired' : 'timelineEditor.empty.title')}</p>
       )}
-      <p>{count === 0 ? t('timelineEditor.empty.dragOwn') : onCanvas ? t('timelineEditor.empty.dragFromCanvas') : t('timelineEditor.empty.dragFromLeft')}</p>
+      {count > 0 || onCanvas || unscoped ? null : (
+        <DesignButton variant="outline" className="rounded-full" onClick={() => setWorkspaceMode('generation')}>{t('timelineEditor.empty.generate')}</DesignButton>
+      )}
+      {hint ? <p>{t(hint)}</p> : null}
     </div>
   )
 }

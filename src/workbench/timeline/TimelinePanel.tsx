@@ -9,6 +9,7 @@ import { computeTimelineDuration } from './timelineMath'
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineSecondaryAddRow } from './TimelineSecondaryAddRow'
+import { TimelineEmpty } from './TimelineEmpty'
 import { TimelineRuler } from './TimelineRuler'
 import { createTimelineViewport, TimelineViewportContext, useHiddenLeft } from './timelineViewport'
 import { readTimelineIncoming, type TimelineIncoming } from './timelineDragPayload'
@@ -411,7 +412,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         onDrop={() => setIncoming(null)}
       >
         {/* 内容层和最宽的一行一样宽、至少和看得见的一样高：播放头和吸附线一直画到底，标尺和行头钉得住。 */}
-        <div className="relative min-h-full w-max min-w-full">
+        <div className="relative flex min-h-full w-max min-w-full flex-col">
           <TimelineRuler contentRef={rulerContentRef} width={rulerWidth} fps={timeline.fps} scale={timeline.scale} onBeginScrub={beginScrub} />
           {/* 吸附辅助线（虚线 + 标签），仅拖动中临时出现 */}
           {snapGuide ? (
@@ -427,7 +428,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
           <TimelinePlayheadOverlay scale={timeline.scale} hoverFrame={hoverFrame} onBeginScrub={beginScrub} />
           {/* 所有行自成一层。不然播放头每动一下，浏览器都要把每一段的名字、画面、波形和别处的层重新比一遍，48 段的片主线程要多忙一倍。
               写 will-change 也能成层，但会另起一套叠放次序，裁剪提示就被标尺盖住了。 */}
-          <div className="pt-1 [backface-visibility:hidden]">
+          <div className="flex flex-1 flex-col pt-1 [backface-visibility:hidden]">
             {/* 字幕在最上面，和预览里字压在画面上一个次序；下面轨道列表里有几条就画几行。空的那条不占位置。 */}
             {showTextTrack ? <TimelineTextTrack /> : null}
             {timeline.tracks.filter((track) => track.clips.length > 0 || track === landingTrack).map((track) => (
@@ -438,6 +439,8 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
                 incoming={incoming && trackAccepts(track, incoming.kind) ? incoming : null}
               />
             ))}
+            {/* 拎着东西进来就让位：这时只亮能落的那一行。 */}
+            {durationFrame === 0 && !incoming ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} /> : null}
             {showAudioChip || showTextChip ? <TimelineSecondaryAddRow showAudio={showAudioChip} showText={showTextChip} /> : null}
           </div>
         </div>
