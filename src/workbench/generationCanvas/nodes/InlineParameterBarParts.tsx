@@ -20,6 +20,44 @@ function handleComposerApimartConnect(event: MouseEvent<HTMLButtonElement>): voi
   openApimartConnect()
 }
 
+export function CatalogStatusNote({
+  content,
+  modelCatalogStatus,
+}: {
+  content: JSX.Element
+  modelCatalogStatus: { status: ModelCatalogStatus; message: string }
+}): JSX.Element {
+  switch (modelCatalogStatus.status) {
+    case 'stale_kept':
+      return (
+        <div className="flex min-w-0 flex-col gap-1">
+          {content}
+          <span role="status" data-model-catalog-stale="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-warning">
+            {modelCatalogStatus.message}
+          </span>
+        </div>
+      )
+    case 'api_unreachable':
+    case 'incomplete':
+      if (!modelCatalogStatus.message) return content
+      return (
+        <div className="flex min-w-0 flex-col gap-1">
+          {content}
+          <span role="status" data-model-catalog-error="true" title={modelCatalogStatus.message} className="min-w-0 break-words text-micro text-nomi-danger-ink">
+            {modelCatalogStatus.message}
+          </span>
+        </div>
+      )
+    case 'loading':
+    case 'catalog_empty':
+    case 'kind_empty':
+    case 'ready':
+      return content
+    default:
+      return assertNever(modelCatalogStatus.status)
+  }
+}
+
 export function ComposerFooterConnectButton({ connectTooltip }: { connectTooltip?: string }): JSX.Element {
   const { t } = useTranslation()
   return (
