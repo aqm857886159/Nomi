@@ -13,8 +13,13 @@ import { fileURLToPath } from 'node:url'
 import { execGhReadSync, execGhWriteSync } from '../lib/transientRetry.mjs'
 
 export const NOT_ACQUIRED_MARKER = 'not acquired by Runner of type hosted'
-/** 第 1 次、第 2 次可以重排（得到第 2、第 3 次），第 3 次还排不上就红着等人。 */
-export const MAX_REQUEUE_ATTEMPT = 2
+/**
+ * 已结束的 run：从它第一次开跑（created_at，重跑不变）起 8 小时内，没分到机器就一直补，只重跑没分到的那几项；过了才红着等人。
+ * 不按次数：分不分得到看运气（两天里等满 15 分钟没分到 148 次、分到 120 次），连输三次很常见，按次数停等于要人守着点重跑。
+ */
+export const REQUEUE_WINDOW_MS = 8 * 60 * 60_000
+/** 只管 main 上一直排队的那条扫描：它强制取消再整轮重跑，会连跑过的一起重来，所以仍按次数，最多 2 次。 */
+export const MAX_FULL_RERUN_ATTEMPT = 2
 
 const stepRan = (step) => step.status === 'in_progress' || (step.conclusion != null && step.conclusion !== 'skipped')
 const annotationsOf = (annotationsByJob, job) => annotationsByJob?.[job.id] ?? []
@@ -33,9 +38,9 @@ const isNotAcquired = (job, annotationsByJob) => (
  *     汇总 job 自己的 failure 是下游：「Require every validation surface」见到被取消的 Design Lab 就跟着红，
  *     真实 run 49587931895 里 visual 被取消、汇总 job 同时 failure，所以它的红由第 2 条的「其余」来归因，不能一刀切算真红；
  *  3. run 的 head_sha 仍是当前头（旧提交的重跑会顶掉新提交的 run）；
- *  4. run_attempt ≤ 2。
+ *  4. 离这轮第一次开跑不到 8 小时（REQUEUE_WINDOW_MS；取不到开跑时间也不重排）。
  */
-export function decideRequeue({ run, jobs, annotationsByJob, currentHeadSha }) {
+export function decideRequeue({ run, jobs, annotationsByJob, currentHeadSha, now }) {
   const no = (reason) => ({ requeue: false, reason, jobs: [] })
   const summary = jobs.filter((j) => j.name === run.name)
   const rest = jobs.filter((j) => j.name !== run.name)
@@ -50,8 +55,8 @@ export function decideRequeue({ run, jobs, annotationsByJob, currentHeadSha }) {
   if (!currentHeadSha || run.head_sha !== currentHeadSha) {
     return no(`run 的 head ${String(run.head_sha).slice(0, 8)} 已不是当前头 ${String(currentHeadSha ?? '未知').slice(0, 8)}，重跑会顶掉新提交的 run`)
   }
-  if (!(run.run_attempt <= MAX_REQUEUE_ATTEMPT)) {
-    return no(`已是第 ${run.run_attempt} 次，自动重排上限 ${MAX_REQUEUE_ATTEMPT} 次，红着等人`)
+  if (!(now - Date.parse(run.created_at) <= REQUEUE_WINDOW_MS)) {
+    return no(`这轮 ${run.created_at ?? '（没有开跑时间）'} 第一次开跑，已过 ${REQUEUE_WINDOW_MS / 3_600_000} 小时（现在第 ${run.run_attempt} 次），红着等人`)
   }
   return {
     requeue: true,
@@ -100,7 +105,7 @@ function laterClaim(actions, gh, since) {
 
 async function recoverQueuedRun(actions, run, gh, write, now) {
   if (run.head_branch !== 'main' || !['push', 'workflow_dispatch'].includes(run.event)) return
-  if (!Number.isInteger(run.run_attempt) || run.run_attempt < 1 || run.run_attempt > MAX_REQUEUE_ATTEMPT) return
+  if (!Number.isInteger(run.run_attempt) || run.run_attempt < 1 || run.run_attempt > MAX_FULL_RERUN_ATTEMPT) return
   const url = `${actions}/runs/${run.id}`
   const stuck = latestJobs(gh, url)
     .filter((job) => job.status === 'queued' && now - Date.parse(job.created_at) > 15 * 60_000)
@@ -112,7 +117,7 @@ async function recoverQueuedRun(actions, run, gh, write, now) {
   const fresh = gh([`${actions}/jobs/${stuck.id}`])
   if (fresh.status !== 'queued' || fresh.run_attempt !== run.run_attempt) return
 
-  const marker = `[stuck-queued] run ${run.id} attempt ${run.run_attempt}/${MAX_REQUEUE_ATTEMPT}`
+  const marker = `[stuck-queued] run ${run.id} attempt ${run.run_attempt}/${MAX_FULL_RERUN_ATTEMPT}`
   write(`${marker}：${stuck.name} (${stuck.id}) 已排队 ${Math.floor((now - since) / 60_000)} 分钟，后入队 job ${claim.id} 已领机，force-cancel。\n`)
   gh([`${url}/force-cancel`], 'POST')
   // force-cancel 只返回 202。等本轮确认取消，避免过早 rerun 或误重跑别人已经开启的新一轮。
@@ -153,7 +158,7 @@ export function runCapacityRequeue({ env = process.env, gh = defaultGh, write = 
       annotationsByJob[job.id] = gh([`repos/${repo}/check-runs/${job.id}/annotations`]) ?? []
     }
     const currentHeadSha = currentHeadOf({ run, repo }, gh)
-    const decision = decideRequeue({ run, jobs, annotationsByJob, currentHeadSha })
+    const decision = decideRequeue({ run, jobs, annotationsByJob, currentHeadSha, now })
     if (!decision.requeue) {
       write(`Capacity requeue: 不重排。${decision.reason}\n`)
       return decision

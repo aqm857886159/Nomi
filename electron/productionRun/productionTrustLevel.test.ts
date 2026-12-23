@@ -117,7 +117,7 @@ describe('trust level gate-skip matrix (B3 · 预算门永不跳)', () => {
     const done = service.readFull('project-1', runId)!
     expect(done.gates.find((g) => g.gateId === 'gate-contract-v1')?.status).toBe('approved')
     expect(calls.count).toBe(0)
-    expect(done.trustLevel ?? trustLevelOf(done.policy)).toBe('budget_only')
+    expect(trustLevelOf(done.policy)).toBe('budget_only')
   })
 
   it('key_confirm（默认）：方向门有候选、不自动批；粗剪后导出门照样等人', async () => {

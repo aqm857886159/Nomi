@@ -184,6 +184,7 @@
     "test:system:full": "python3 scripts/with-gates-lock.py -- node scripts/test-system.mjs full-local",
     "test:system:release": "python3 scripts/with-gates-lock.py -- node scripts/test-system.mjs release",
     "pr:open": "node ./scripts/pr-open.mjs",
+    "merge:pr": "node ./scripts/merge-pr.mjs",
     "ci:waste": "node ./scripts/ci-waste.mjs",
     "delivery:preflight": "node scripts/git-delivery.mjs preflight",
     "delivery:verify-merged": "node scripts/git-delivery.mjs verify-merged",

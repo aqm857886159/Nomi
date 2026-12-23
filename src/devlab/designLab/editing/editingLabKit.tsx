@@ -18,7 +18,6 @@
 import React, { type JSX } from 'react'
 import { useWorkbenchStore } from '../../../workbench/workbenchStore'
 import { EDITING_PANEL_DEFAULTS } from '../../../workbench/preview/panelLayout'
-import { normalizeComposition } from '../../../workbench/timeline/composition'
 import { labTimeline } from './editingFixtures'
 import type { TimelineState } from '../../../workbench/timeline/timelineTypes'
 
@@ -61,7 +60,7 @@ export const NOOP = (): void => {}
 export function useLabTimeline(selectedClipId = '', selectedTextClipId = ''): TimelineState {
   React.useMemo(() => {
     useWorkbenchStore.setState({
-      timeline: normalizeComposition(labTimeline()),
+      timeline: labTimeline(),
       selectedTimelineClipIds: selectedClipId ? [selectedClipId] : [],
       selectedTextClipId,
     })

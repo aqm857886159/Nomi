@@ -5,7 +5,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
 import { useFloatingOutsideDismiss } from '../../design'
-import { usePointerSession } from '../timeline/timelineGesture'
+import { useTimelineEditSession } from '../timeline/timelineGesture'
 import { selectCompositionQuality, selectCompositionResolution } from '../timeline/composition'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { TimelineClip, TimelineState } from '../timeline/timelineTypes'
@@ -70,7 +70,7 @@ export default function TimelinePreview({
   const { t } = useTranslation()
   const playerRef = React.useRef<HTMLDivElement | null>(null)
   const stageRef = React.useRef<HTMLDivElement | null>(null)
-  const startDragSession = usePointerSession()
+  const startEditSession = useTimelineEditSession()
   const [stageSize, setStageSize] = React.useState<{ width: number; height: number } | null>(null)
   // 导出阶段/进度的真相源在事件桥模块里（顶栏那颗按钮也读它），本组件不再私存一份（P1）。
   const { status: exportStatus, progress: exportProgress } = usePreviewExportState()
@@ -314,19 +314,15 @@ export default function TimelinePreview({
       originOffsetX: visibleFraming.offsetX,
       originOffsetY: visibleFraming.offsetY,
     }
-    // 拖动中 commit:false，松手 commit:true 落盘一次；被打断（pointercancel / 失焦 / 丢 capture / Esc）回到拖之前。
-    const apply = (clientX: number, clientY: number, commit: boolean) => {
-      if (!stageSize) return
-      const next = framingOffsetFromDrag(drag, { x: clientX - drag.startX, y: clientY - drag.startY }, stageSize)
-      setTimelineClipFraming(drag.clipId, next, { commit })
-    }
-    startDragSession({
+    startEditSession({
       event,
-      onMove: (move) => apply(move.clientX, move.clientY, false),
-      onCommit: (up) => apply(up.clientX, up.clientY, true),
-      onCancel: () => setTimelineClipFraming(drag.clipId, { offsetX: drag.originOffsetX, offsetY: drag.originOffsetY }, { commit: true }),
+      onMove: (move) => {
+        if (!stageSize) return
+        const next = framingOffsetFromDrag(drag, { x: move.clientX - drag.startX, y: move.clientY - drag.startY }, stageSize)
+        setTimelineClipFraming(drag.clipId, next)
+      },
     })
-  }, [visibleMediaClip, visibleFraming.offsetX, visibleFraming.offsetY, framingClipId, setTimelineSelection, startDragSession, stageSize, setTimelineClipFraming])
+  }, [visibleMediaClip, visibleFraming.offsetX, visibleFraming.offsetY, framingClipId, setTimelineSelection, startEditSession, stageSize, setTimelineClipFraming])
 
   const imageStyle = framingToMediaStyle(imageFraming, stageSize)
   const hasImageTransform = hasNonIdentityFramingTransform(imageFraming)
@@ -509,7 +505,7 @@ export default function TimelinePreview({
                     scale={transform.scale}
                     stageWidth={stageSize.width}
                     stageHeight={stageSize.height}
-                    onTransform={(patch, commit) => updateTimelineTextClipTransform(clip.id, patch, { commit })}
+                    onTransform={(patch) => updateTimelineTextClipTransform(clip.id, patch)}
                     onSnapGuides={setTextSnapGuides}
                     onDoubleClick={() => beginEditText(clip.id, clip.text)}
                   >

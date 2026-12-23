@@ -1,5 +1,4 @@
 import { getKnownVendor } from '../../config/knownVendors'
-import { ApimartTopUpNotice } from './ApimartTopUpNotice'
 import { ApimartCheckCard } from './ApimartCheckCard'
 import { ApimartStatusNotice } from './ApimartStatusNotice'
 import * as verification from './useApimartVerification'
@@ -192,7 +191,7 @@ describe('S6 · APIMart verification', () => {
 
   it('board:Onboarding/return.check-rows · renders four left-hand marks and current model counts', () => {
     const counts = { image: 4, video: 3, audio: 2, text: 1, total: 10 }
-    const markup = renderToStaticMarkup(<ApimartCheckCard counts={counts} complete token={null} />)
+    const markup = renderToStaticMarkup(<ApimartCheckCard counts={counts} stage="passed" token={null} />)
     expect(markup.match(/<li[^>]*><svg/g)).toHaveLength(4)
     expect(stripTags(markup)).toContain(i18n.t('modelSetup.apimartVerification.counts', counts))
   })
@@ -200,7 +199,7 @@ describe('S6 · APIMart verification', () => {
   it('shows a reported amount without inventing credits when its unit is missing', () => {
     const account = { remainCredits: null, reportedBalance: 0.75, unlimited: false }
     const counts = { image: 1, video: 1, audio: 1, text: 1, total: 4 }
-    const text = stripTags(renderWithTheme(<ApimartCheckCard counts={counts} complete token={null} account={account} />))
+    const text = stripTags(renderWithTheme(<ApimartCheckCard counts={counts} stage="passed" token={null} account={account} />))
     expect(text).toContain(i18n.t('modelSetup.apimartVerification.unspecifiedUnit', { value: 0.75 }))
     expect(text).not.toContain(i18n.t('modelSetup.apimartVerification.credits', { value: 7.5 }))
   })
@@ -312,6 +311,7 @@ describe('S6 · APIMart verification', () => {
       expect(stripTags(rows[2])).toContain(i18n.t('modelSetup.apimartVerification.credits', { value: 0 }))
       expect(rows[2]).toContain('text-nomi-warning-ink')
       expect(markup).not.toContain('data-apimart-topup')
+      expect(stripTags(markup)).toContain(i18n.t('modelSetup.apimartVerification.keyQuotaBody'))
       expect.soft(stripTags(markup).includes(i18n.t('modelSetup.apimartVerification.afterPaste'))).toBe(false)
       vi.advanceTimersByTime(450)
       expect.soft(connected).not.toHaveBeenCalled()
@@ -491,22 +491,22 @@ describe('S6 · APIMart verification', () => {
     vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
     const h = mountCheck()
     try {
-      const account = { remainCredits: 0, remainUsd: 0, unlimited: false, fetchedAt: 1, topUpUrl: APIMART_REGISTER_URL }
+      const account = { remainCredits: 0, reportedBalance: 0, unlimited: false }
       h.save.mockResolvedValue({ status: 'received', checkedKeyId: 'original', keyQuota: null, accountBalance: account })
       await h.state().check('sk-loopback')
       h.flush()
       expect(h.state().stage).toBe('topup')
-      const cardHtml = renderWithTheme(<ApimartTopUpNotice recheck={vi.fn()} />)
+      const cardHtml = renderWithTheme(<ApimartCheckCard counts={{ image: 1, video: 1, audio: 1, text: 1, total: 4 }}
+        stage="topup" recheck={h.state().retry} token={balance(null, true)} account={account} />)
       expect(cardHtml).toContain('bg-nomi-warning-soft')
       expect(cardHtml).toContain('border-nomi-warning-edge')
       expect(cardHtml).toContain('text-nomi-warning-ink')
       expect(cardHtml).not.toContain('bg-nomi-warning/')
-      const zeroRowHtml = renderWithTheme(<ApimartCheckCard counts={{ image: 1, video: 1, audio: 1, text: 1, total: 4 }} complete token={{ remainCredits: null, reportedBalance: -1, unlimited: true }} account={account} />)
-      expect(zeroRowHtml).toContain('text-nomi-warning-ink')
+      expect(cardHtml.match(/<li\b[^>]*>[\s\S]*?<\/li>/g)?.[1]).toContain('text-nomi-warning-ink')
       const card = stripTags(cardHtml)
       expect(card).toContain(i18n.t('modelSetup.apimartVerification.topupBody'))
       expect(card).toContain(i18n.t('modelSetup.apimartVerification.delayed'))
-      h.read.mockResolvedValue({ status: 'received', checkedKeyId: 'original', keyQuota: null, accountBalance: { ...account, remainCredits: 52.3, remainUsd: 5.23 } })
+      h.read.mockResolvedValue({ status: 'received', checkedKeyId: 'original', keyQuota: null, accountBalance: { ...account, remainCredits: 52.3, reportedBalance: 5.23 } })
       document.dispatchEvent(new Event('visibilitychange'))
       window.dispatchEvent(new Event('focus'))
       await Promise.resolve()

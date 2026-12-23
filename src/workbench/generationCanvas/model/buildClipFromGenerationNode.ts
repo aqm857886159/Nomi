@@ -74,11 +74,6 @@ function resolveFrameCount(
   return Math.max(1, Math.round(seconds * fps))
 }
 
-function buildClipId(nodeId: string, type: TimelineClipType, startFrame: number, result: GenerationNodeResult | null): string {
-  const resultPart = result?.id ? `-${result.id}` : ''
-  return `clip-${nodeId}${resultPart}-${type}-${startFrame}`
-}
-
 function isBlockedByActiveStatus(node: GenerationCanvasNode, resultId?: string): boolean {
   if (node.status !== 'queued' && node.status !== 'running' && node.status !== 'error') return false
   return !readString(resultId)
@@ -107,7 +102,7 @@ export function buildClipFromGenerationNode(node: GenerationCanvasNode, options?
   const frameCount = resolveFrameCount(type, result, fps, metaDurationSeconds, imageDurationSeconds)
 
   return {
-    id: buildClipId(node.id, type, startFrame, result),
+    id: `clip-${crypto.randomUUID()}`,
     type,
     sourceNodeId: node.id,
     label,

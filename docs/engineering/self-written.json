@@ -4934,8 +4934,8 @@
       "reason": "按画布节点和指定产物版本构造采纳片段并对齐产物实长"
     },
     {
-      "path": "src/workbench/timeline/composition.ts",
-      "reason": "调和手动设置、分镜和首个采纳画面的画幅优先权，撤销不能覆盖分镜决定"
+      "path": "src/workbench/timeline/clipSource.ts",
+      "reason": "说清时间轴上这一段来自哪个镜头或素材、用的是哪一版，读的地方不再各自猜"
     },
     {
       "path": "src/workbench/timeline/timelineDragPayload.ts",
@@ -4944,10 +4944,6 @@
     {
       "path": "src/workbench/timeline/timelinePlaybackUrl.ts",
       "reason": "以来源节点的当前及历史产物核对片段，回放采纳的版本"
-    },
-    {
-      "path": "src/workbench/timeline/timelineTypes.ts",
-      "reason": "硬切必须显式记录，Agent 不得将缺失转场当成创作者的剪辑决定"
     },
     {
       "path": "src/workbench/preview/PreviewSourcePanel.tsx",
@@ -7789,7 +7785,7 @@
     },
     {
       "id": "ipc-invoke-failure-text",
-      "capability": "Electron IPC 失败的唯一结构化契约读法：结构化通道返回 `IpcResult` / `StructuredIpcFailure`，异常拒绝通道优先解码结构化错误码（`IpcResult` / `StructuredIpcFailure` / `NomiErrorCode`）并经单一边界兜底拆解 Electron `Error invoking remote method '<通道>': <主进程错误 toString()>`；以及落盘出口认「代码里定义的类名」的形状",
+      "capability": "Electron IPC 失败的唯一结构化契约读法：结构化通道返回 `IpcResult`，异常拒绝通道优先解码结构化错误码（`IpcResult` / `NomiErrorCode`）并经单一边界兜底拆解 Electron `Error invoking remote method '<通道>': <主进程错误 toString()>`；以及落盘出口认「代码里定义的类名」的形状",
       "status": "justified",
       "revisitBy": "2027-02-28",
       "paths": [
@@ -8876,12 +8872,13 @@
     },
     {
       "id": "apimart-onboarding-balance",
-      "capability": "接入页和画布发送侧按官方来源展示账户资金，接入页单列这把 Key 的额度并恢复创作者的草稿",
+      "capability": "接入页、模型设置和画布发送侧按官方来源展示账户资金，接入页单列这把 Key 的额度并恢复创作者的草稿",
       "status": "justified",
       "plan": "docs/plan/2026-11-24-t5-onboarding-s6.md",
       "paths": [
         "electron/ai/onboarding/vendorAccountBalance.ts",
         "electron/shared/contracts/vendorAccountBalance.ts",
+        "src/ui/onboarding/apimartBalance.ts",
         "src/ui/onboarding/useApimartVerification.ts"
       ],
       "alternativesChecked": [
@@ -8898,7 +8895,7 @@
           "source": "electron/vendor/vendorBaseFallback.ts"
         }
       ],
-      "whyNotIntegrated": "领域约束：两份官方结果在 Nomi 中控制不同动作。只有账户确认为零才停在充值卡；Key 额度用于单行提示。保存凭据、回到原节点草稿与发送侧余额快照共享同一账户来源。",
+      "whyNotIntegrated": "领域约束：两份官方结果在 Nomi 中控制不同动作。只有账户确认为零才停在充值卡；Key 额度为零时引导管理密钥并复查。接入页和模型设置共用余额展示，未标明单位的金额不能当作积分。保存凭据、回到原节点草稿与发送侧余额快照共享同一账户来源。",
       "revisitWhen": "供应商账户合同或 Nomi 接入流程取消这两个独立信号时，合并或删除对应投影。"
     },
     {
@@ -9050,15 +9047,24 @@
     },
     {
       "id": "timeline-edit-operations",
-      "capability": "剪切、移动、裁边、插入与区间计算",
+      "capability": "时间轴的轨道与片段、编辑操作（移动、裁边、切开、删除、放上轨、转场、字幕）、存盘读写",
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
+        "electron/shared/timeline/timelineOperations.ts",
+        "src/workbench/timeline/composition.ts",
+        "src/workbench/timeline/kernel/timelineFollow.ts",
+        "src/workbench/timeline/kernel/timelineGeometry.ts",
+        "src/workbench/timeline/kernel/timelineInspect.ts",
         "src/workbench/timeline/kernel/timelineKernel.ts",
-        "src/workbench/timeline/timelineEdit.ts",
+        "src/workbench/timeline/kernel/timelineOperationRules.ts",
+        "src/workbench/timeline/kernel/timelineReading.ts",
+        "src/workbench/timeline/kernel/timelineSavedForm.ts",
+        "src/workbench/timeline/timelineCommit.ts",
+        "src/workbench/timeline/timelineDetachedClips.ts",
         "src/workbench/timeline/timelineMath.ts",
-        "src/workbench/timeline/timelinePlacement.ts",
-        "src/workbench/timeline/timelineTimecode.ts"
+        "src/workbench/timeline/timelineTimecode.ts",
+        "src/workbench/timeline/timelineTypes.ts"
       ],
       "alternativesChecked": [
         {
@@ -9070,8 +9076,8 @@
           "source": "https://github.com/OpenCut-app/OpenCut"
         }
       ],
-      "whyNotIntegrated": "现有内核还为 Agent 试算修订号和差异。替换帧运算前须保证同一计划预览、审批和提交得到相同片段。",
-      "revisitWhen": "F0 对照十种操作，逐帧核对空隙、相邻片段、批次撤销和修订前置条件。"
+      "whyNotIntegrated": "轨道、片段和操作语义照 OpenTimelineIO；官方没有 JavaScript 版，npm 移植版 timeline-ts 0.19.1 的 trim 不守素材边界（200 帧素材能拉成 360 帧），轨道模型也和存盘格式不同。自写的只剩领域约束：Agent 试算与内容版本、花钱生成的片段不许被盖掉、淡入淡出、转场跟着接缝、老项目原样读回。",
+      "revisitWhen": "拿 timeline-ts 当尺子（候选 timeline-ts-edit-parity），同一组操作两边各跑一遍逐帧比对。"
     },
     {
       "id": "timeline-track-controls",
@@ -9203,8 +9209,7 @@
         "src/workbench/preview/inspector/TextClipFields.tsx",
         "src/workbench/timeline/textFonts.ts",
         "src/workbench/timeline/textLayout.ts",
-        "src/workbench/timeline/textOverlayCanvas.ts",
-        "src/workbench/timeline/timelineTextEdit.ts"
+        "src/workbench/timeline/textOverlayCanvas.ts"
       ],
       "alternativesChecked": [
         {
