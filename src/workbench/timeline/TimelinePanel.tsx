@@ -518,7 +518,9 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
             </div>
           ) : null}
           <TimelinePlayheadOverlay scale={timeline.scale} hoverFrame={hoverFrame} onBeginScrub={beginScrub} />
-          <div className="pt-1">
+          {/* 所有行自成一层。不然播放头每动一下，浏览器都要把每一段的名字、画面、波形和别处的层重新比一遍，48 段的片主线程要多忙一倍。
+              写 will-change 也能成层，但会另起一套叠放次序，裁剪提示就被标尺盖住了。 */}
+          <div className="pt-1 [backface-visibility:hidden]">
             {/* 轨道列表里有几条就画几行，次序照列表；空的那条不占位置。 */}
             {timeline.tracks.filter((track) => track.clips.length > 0 || track === landingTrack).map((track) => (
               <TimelineTrack
