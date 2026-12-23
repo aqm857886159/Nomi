@@ -14,16 +14,16 @@ const base = {
 describe('timeline shortcuts', () => {
   it('keeps editing commands identical for every timeline surface', () => {
     expect(resolveTimelineShortcut({ key: 's' }, base)).toEqual({ type: 'split-primary' })
-    expect(resolveTimelineShortcut({ key: 'd', metaKey: true }, base)).toEqual({ type: 'duplicate-primary' })
+    expect(resolveTimelineShortcut({ key: 'd', metaKey: true }, base)).toEqual({ type: 'duplicate-selection' })
     expect(resolveTimelineShortcut({ key: 'Delete' }, base)).toEqual({ type: 'remove-selection' })
     expect(resolveTimelineShortcut({ key: '>', shiftKey: true }, base)).toEqual({ type: 'nudge-selection', delta: 1 })
     expect(resolveTimelineShortcut({ key: '<', shiftKey: true }, base)).toEqual({ type: 'nudge-selection', delta: -1 })
-    expect(resolveTimelineShortcut({ key: 'q' }, base)).toEqual({ type: 'remove-left' })
-    expect(resolveTimelineShortcut({ key: 'w' }, base)).toEqual({ type: 'remove-right' })
-    // 涟漪删除的键位就是右键菜单与快捷键面板上写的那个 ⇧⌫。它一度绑在没人写出来的 ⇧Z 上，
+    expect(resolveTimelineShortcut({ key: 'q' }, base)).toEqual({ type: 'cut-side', side: 'left' })
+    expect(resolveTimelineShortcut({ key: 'w' }, base)).toEqual({ type: 'cut-side', side: 'right' })
+    // 「删除，留空当」的键位就是右键菜单与快捷键面板上写的那个 ⇧⌫。它一度绑在没人写出来的 ⇧Z 上，
     // 而 ⇧⌫ 落到普通删除——菜单上的键位是假的（2026-09-06 收官走查）。
-    expect(resolveTimelineShortcut({ key: 'Backspace', shiftKey: true }, base)).toEqual({ type: 'ripple-remove' })
-    expect(resolveTimelineShortcut({ key: 'Delete', shiftKey: true }, base)).toEqual({ type: 'ripple-remove' })
+    expect(resolveTimelineShortcut({ key: 'Backspace', shiftKey: true }, base)).toEqual({ type: 'remove-keep-gap' })
+    expect(resolveTimelineShortcut({ key: 'Delete', shiftKey: true }, base)).toEqual({ type: 'remove-keep-gap' })
     // 吸附归 N。⌘\ 是全站「收起 / 展开 Nomi」，时间轴不许再抢它：两边都监听 window 时，
     // 按一次会同时翻吸附和翻面板。
     expect(resolveTimelineShortcut({ key: 'n' }, base)).toEqual({ type: 'toggle-snap' })

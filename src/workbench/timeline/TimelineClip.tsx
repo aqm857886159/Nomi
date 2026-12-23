@@ -146,44 +146,66 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
 
       setIsDragging(true)
 
+      let lastMove: PointerEvent | null = null
+      // 鼠标没动、只按下或松开 ⌥ 也要立刻换过来。
+      const watchAlt = (key: KeyboardEvent) => {
+        if (key.key !== 'Alt' || !lastMove) return
+        dragTo({ clientX: lastMove.clientX, altKey: key.type === 'keydown', metaKey: key.metaKey, ctrlKey: key.ctrlKey })
+      }
+      const stopWatchingAlt = () => { window.removeEventListener('keydown', watchAlt); window.removeEventListener('keyup', watchAlt) }
+      window.addEventListener('keydown', watchAlt)
+      window.addEventListener('keyup', watchAlt)
+
       startEditSession({
         event,
         clickSlop: 3,
         onMove: (moveEvent) => {
-          if (adding && !didDragRef.current) useWorkbenchStore.getState().selectTimelineClip(clip.id, { additive: true })
-          didDragRef.current = true
-          const now = useWorkbenchStore.getState()
-          const { scale: scaleNow } = now.timeline
-          let desiredStart = Math.max(0, clip.startFrame + Math.round((moveEvent.clientX - startX) / scaleNow))
-          let guide: SnapResult | null = null
-          // 排除整个选区（成组同速平移，不互相吸附）
-          const targets = { excludeClipIds: selectionSet, playheadFrame: now.timelinePlayheadFrame }
-          if (snaps(moveEvent)) {
-            const points = buildSnapPoints(pressed, targets)
-            const threshold = pixelThresholdToFrames(scaleNow)
-            const snapStart = resolveSnap(desiredStart, points, threshold)
-            const snapEnd = resolveSnap(desiredStart + length, points, threshold)
-            if (snapStart && (!snapEnd || Math.abs(snapStart.deltaFrame) <= Math.abs(snapEnd.deltaFrame))) {
-              desiredStart = Math.max(0, snapStart.frame)
-              guide = snapStart
-            } else if (snapEnd) {
-              desiredStart = Math.max(0, snapEnd.frame - length)
-              guide = snapEnd
-            }
-          }
-          // 多选整组平移，碰到没选中的就停；单片按序插入（落空位原样放下，压到别的片段 / 越过片尾就插进顺序位置）。
-          if (selection.length > 1) now.shiftTimelineClips(selection, desiredStart - clip.startFrame)
-          else now.dragTimelineClipTo(clip.id, desiredStart)
-          const { startFrame, endFrame } = clipNow(clip)
-          applySnapGuide(heldSnap(guide, [startFrame, endFrame], useWorkbenchStore.getState().timeline, targets))
+          lastMove = moveEvent
+          dragTo(moveEvent)
         },
         // 被系统打断：没有 click 会跟来，别让「刚拖过」的标记吞掉用户下一次真点击。
         onCancel: () => { didDragRef.current = false },
         onEnd: () => {
+          stopWatchingAlt()
           setIsDragging(false)
           useWorkbenchStore.getState().setTimelineSnapGuide(null)
         },
       })
+
+      /** ⌥ 按着 = 拖走一份新的；松开变回挪动。两条都从按下之前重算，撤销只有一次。 */
+      function dragTo(moveEvent: Pick<PointerEvent, 'clientX' | 'altKey' | 'metaKey' | 'ctrlKey'>) {
+        if (adding && !didDragRef.current) useWorkbenchStore.getState().selectTimelineClip(clip.id, { additive: true })
+        didDragRef.current = true
+        const now = useWorkbenchStore.getState()
+        const { scale: scaleNow } = now.timeline
+        let desiredStart = Math.max(0, clip.startFrame + Math.round((moveEvent.clientX - startX) / scaleNow))
+        let guide: SnapResult | null = null
+        // 排除整个选区（成组同速平移，不互相吸附）
+        const targets = { excludeClipIds: selectionSet, playheadFrame: now.timelinePlayheadFrame }
+        if (snaps(moveEvent)) {
+          const points = buildSnapPoints(pressed, targets)
+          const threshold = pixelThresholdToFrames(scaleNow)
+          const snapStart = resolveSnap(desiredStart, points, threshold)
+          const snapEnd = resolveSnap(desiredStart + length, points, threshold)
+          if (snapStart && (!snapEnd || Math.abs(snapStart.deltaFrame) <= Math.abs(snapEnd.deltaFrame))) {
+            desiredStart = Math.max(0, snapStart.frame)
+            guide = snapStart
+          } else if (snapEnd) {
+            desiredStart = Math.max(0, snapEnd.frame - length)
+            guide = snapEnd
+          }
+        }
+        // 多选整组平移，碰到没选中的就停；单片按序插入（落空位原样放下，压到别的片段 / 越过片尾就插进顺序位置）。
+        if (moveEvent.altKey) {
+          now.dragCopyTimelineClips(selection.includes(clip.id) ? selection : [clip.id], desiredStart - clip.startFrame)
+          now.setTimelineSnapGuide(null)
+          return
+        }
+        if (selection.length > 1) now.shiftTimelineClips(selection, desiredStart - clip.startFrame)
+        else now.dragTimelineClipTo(clip.id, desiredStart)
+        const { startFrame, endFrame } = clipNow(clip)
+        applySnapGuide(heldSnap(guide, [startFrame, endFrame], useWorkbenchStore.getState().timeline, targets))
+      }
     },
     [applySnapGuide, clip, startEditSession],
   )

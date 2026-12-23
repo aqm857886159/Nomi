@@ -441,37 +441,37 @@ try {
   await win.waitForTimeout(500)
   note('快捷键', '面板上写的键位现在按下去都真的是那件事了；之前 ⌘\\ 会同时翻吸附和收面板，完全不知道自己干了什么。')
 
-  // ══ 第 9 步：右键菜单四件事（分割 / 涟漪删除 / 删左 / 删右）+ ⌘Z 还原 ═══════════════
+  // ══ 第 9 步：右键菜单四件事（分割 / 裁剪 / 删除 / 删除留空当）+ ⌘Z 还原 ═══════════════
   await clickOrFail(clipTwo, '重新选中第 2 镜')
   await clipTwo.click({ button: 'right' })
   const menu = win.locator('[role="menu"]').last()
   await expectVisible(menu, '片段右键菜单没打开')
   const menuText = (await menu.innerText()).replace(/\s+/g, ' ')
-  check('片段右键 8 项全是动词，涟漪删除写 ⇧⌫', /涟漪删除 ⇧⌫/.test(menuText), menuText)
-  await clickOrFail(menu.getByRole('menuitem', { name: /涟漪删除/ }), '涟漪删除第 2 镜')
+  check('片段右键 8 项全是动词，删除写 ⌫、留空当写 ⇧⌫', /删除 ⌫/.test(menuText) && /删除，留空当 ⇧⌫/.test(menuText), menuText)
+  await clickOrFail(menu.getByRole('menuitem', { name: /^删除 ?⌫/ }), '删除第 2 镜')
   await expect.poll(async () => videoClips(await persisted()).length,
-    { message: '涟漪删除没生效', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
+    { message: '删除没生效', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
   const rippled = videoClips(await persisted()).slice().sort((a, b) => a.startFrame - b.startFrame)
-  check('涟漪删除把后面的镜头前移补空（不是留个洞）', rippled[1].startFrame === rippled[0].endFrame,
+  check('删除把后面的镜头前移补空（不是留个洞）', rippled[1].startFrame === rippled[0].endFrame,
     rippled.map((clip) => `${clip.startFrame}-${clip.endFrame}`).join(' '))
   await win.keyboard.press('Meta+z')
   await expect.poll(async () => videoClips(await persisted()).length,
-    { message: '一次 ⌘Z 没把涟漪删除还原', timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
-  check('一次 ⌘Z 就把涟漪删除整个还原', true)
+    { message: '一次 ⌘Z 没把删除还原', timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
+  check('一次 ⌘Z 就把删除整个还原', true)
 
-  // ⇧⌫ 现在必须**真的**是涟漪删除（以前它只是普通删除，留个洞）
+  // ⇧⌫ 只删这一段、空当留着（和菜单上写的一样）
   await clickOrFail(timelinePanel.locator(`[data-clip-id="${clipB}"]`).first(), '再选中第 2 镜')
   await win.keyboard.press('Shift+Backspace')
   await expect.poll(async () => videoClips(await persisted()).length,
     { message: '⇧⌫ 没删掉片段', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
   const afterShiftDelete = videoClips(await persisted()).slice().sort((a, b) => a.startFrame - b.startFrame)
-  check('⇧⌫ 真的是涟漪删除（菜单上写的那件事），不再只是普通删除留个洞',
-    afterShiftDelete[1].startFrame === afterShiftDelete[0].endFrame,
+  check('⇧⌫ 删掉这一段、后面的镜头原地不动（留空当）',
+    afterShiftDelete[1].startFrame > afterShiftDelete[0].endFrame,
     afterShiftDelete.map((clip) => `${clip.startFrame}-${clip.endFrame}`).join(' '))
   await win.keyboard.press('Meta+z')
   await expect.poll(async () => videoClips(await persisted()).length, { timeout: DEFAULT_TIMEOUT_MS }).toBe(3)
-  await snap('08-context-menu-and-ripple')
-  note('右键', '八项全是动词，读得懂；⇧⌫ 终于和菜单上写的一致了。')
+  await snap('08-context-menu-and-delete')
+  note('右键', '八项全是动词，读得懂；⌫ 靠拢、⇧⌫ 留空当，和菜单上写的一致。')
 
   // ══ 第 10 步：空轨右键「从素材库添加…」要真的把左栏切到素材页 ═══════════════════════
   // 空的图片轨是真正的轨道行（带 data-track-id）；叠加层那条虚线不是轨道，右键它没有菜单。

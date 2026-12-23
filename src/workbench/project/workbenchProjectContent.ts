@@ -46,7 +46,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
   'useWorkbenchStore': {
     workbenchDocuments: 'content', activeDocumentId: 'content', categories: 'content', timeline: 'content', unreadTimelineContent: 'content',
     storyboardDesignsByDocumentId: 'content', editingPanelLayout: 'content',
-    projectAgentDraft: 'pending', projectAgentDraftDisplayText: 'pending', projectAgentDraftIntent: 'pending',
+    timelineClipboard: 'pending', projectAgentDraft: 'pending', projectAgentDraftDisplayText: 'pending', projectAgentDraftIntent: 'pending',
     projectAgentAttachments: 'pending', projectAgentReferences: 'pending', selectedLibraryPrompt: 'pending', creationActiveSkill: 'pending',
     persistedTimelineScale: { none: '手动确认的时间轴缩放数值' },
     timelineFitKey: { none: '上次适配用的时长与宽度键，只用来跳过重复适配' },

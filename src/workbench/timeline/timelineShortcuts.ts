@@ -1,7 +1,9 @@
+import { markNativeCopy, ownsNativePaste } from '../generationCanvas/store/canvasClipboard'
 import { platformModifier, platformShiftKey } from '../../design/platformShortcut'
 import { isShortcutTextTarget, keyboardHoldsControl, pressedInEditingArea, registerHistoryShortcut, shortcutLetter, shortcutSurfaceMayHandle } from '../shortcutSurface'
 import { requestPreviewExport, requestPreviewFullscreen } from '../preview/previewExportRequest'
 import { useWorkbenchStore } from '../workbenchStore'
+import { clipUnderFrame, primaryClipIdOf } from './kernel/timelineGeometry'
 import { computeTimelineDuration } from './timelineMath'
 import type { TimelineClip } from './timelineTypes'
 import { toggleTimelinePlayback } from './useTimelinePlaybackClock'
@@ -15,12 +17,11 @@ export type TimelineShortcutAction =
   | { type: 'select'; which: 'all' | 'left' | 'right' }
   | { type: 'split-at-playhead' }
   | { type: 'split-primary' }
-  | { type: 'duplicate-primary' }
+  | { type: 'duplicate-selection' }
   | { type: 'nudge-selection'; delta: -1 | 1 }
   | { type: 'remove-selection' }
-  | { type: 'ripple-remove' }
-  | { type: 'remove-left' }
-  | { type: 'remove-right' }
+  | { type: 'remove-keep-gap' }
+  | { type: 'cut-side'; side: 'left' | 'right' }
   | { type: 'toggle-snap' }
   | { type: 'zoom'; direction: 'in' | 'out' | 'fit' }
   | { type: 'export' }
@@ -77,11 +78,15 @@ const BINDINGS: Binding[] = [
   { row: 'selectAll', keys: ['mod+a'], action: { type: 'select', which: 'all' } },
   { row: 'selectSide', keys: ['['], action: { type: 'select', which: 'left' } },
   { row: 'selectSide', keys: [']'], action: { type: 'select', which: 'right' } },
-  { row: 'duplicate', keys: ['mod+d'], action: { type: 'duplicate-primary' }, needs: primary },
+  // 复制、剪切、粘贴走系统的那三个事件（registerTimelineClipboard），这里只管写出来。
+  { row: 'copy', keys: ['mod+c'], action: null },
+  { row: 'cutClips', keys: ['mod+x'], action: null },
+  { row: 'paste', keys: ['mod+v'], action: null },
+  { row: 'duplicate', keys: ['mod+d'], action: { type: 'duplicate-selection' }, needs: selection },
   { row: 'delete', keys: ['backspace'], also: ['delete'], action: { type: 'remove-selection' }, needs: selection },
-  { row: 'rippleDelete', keys: ['shift+backspace'], also: ['shift+delete'], action: { type: 'ripple-remove' }, needs: selection },
-  { row: 'deleteLeft', keys: ['q'], action: { type: 'remove-left' }, needs: selection },
-  { row: 'deleteRight', keys: ['w'], action: { type: 'remove-right' }, needs: selection },
+  { row: 'deleteKeepGap', keys: ['shift+backspace'], also: ['shift+delete'], action: { type: 'remove-keep-gap' }, needs: selection },
+  { row: 'trimLeft', keys: ['q'], action: { type: 'cut-side', side: 'left' } },
+  { row: 'trimRight', keys: ['w'], action: { type: 'cut-side', side: 'right' } },
   { row: 'nudge', keys: ['shift+<'], action: { type: 'nudge-selection', delta: -1 }, needs: selection },
   { row: 'nudge', keys: ['shift+>'], action: { type: 'nudge-selection', delta: 1 }, needs: selection },
   { row: 'snap', keys: ['n'], action: { type: 'toggle-snap' } },
@@ -154,9 +159,9 @@ export function dispatchTimelineShortcut(
   const action = resolveTimelineShortcut(event, context)
   if (!action) return false
   if (action.type === 'toggle-playback' && keyboardHoldsControl(event.target)) return false
-  // 单个字母会直接改片子：只有最近一次按下落在时间轴或预览画面里才算（点过 Agent 面板之后打字不许动片子）。
+  // 单个字母和删除键会直接改片子：只有最近一次按下落在时间轴或预览画面里才算（点过 Agent 面板之后打字不许动片子）。
   // 画布页的全选同样要先按过时间轴：没按过时 ⌘A 是画布的。
-  const needsPress = /^[a-z]$/.test(chordOf(event)) || (action.type === 'select' && !context.hasPlayer)
+  const needsPress = /^[a-z]$/.test(chordOf(event)) || action.type === 'remove-selection' || action.type === 'remove-keep-gap' || (action.type === 'select' && !context.hasPlayer)
   if (needsPress && !pressedInEditingArea(surface)) return false
   // 框选着一段文字时，⌘A 让给复制那一套（和画布同一个判断）。
   if (action.type === 'select' && action.which === 'all' && window.getSelection()?.isCollapsed === false) return false
@@ -182,9 +187,40 @@ export function focusPreviewTimeline(framesLeft = 30): void {
   if ((!panel || document.activeElement !== panel) && framesLeft > 0) requestAnimationFrame(() => focusPreviewTimeline(framesLeft - 1))
 }
 
-/** 主片段：最后点中的那个镜头 / 声音（字幕不算）。 */
-export function primaryClipIdOf(selectedIds: readonly string[], tracks: ReadonlyArray<{ clips: ReadonlyArray<{ id: string }> }>): string {
-  return [...selectedIds].reverse().find((id) => tracks.some((track) => track.clips.some((clip) => clip.id === id))) ?? ''
+/** 系统剪贴板里只放画布那种记号，内容留在应用里。记号对不上 = 之后在别处又复制了东西，这次粘贴不归时间轴。 */
+let lastMark = ''
+let askedByMenu = false
+
+/** 右键菜单的复制、剪切：和按键走同一个事件。 */
+export function requestTimelineCopy(command: 'copy' | 'cut'): void {
+  askedByMenu = true
+  document.execCommand(command)
+  askedByMenu = false
+}
+
+export function registerTimelineClipboard(surface: () => Element | null): () => void {
+  const handle = (event: ClipboardEvent) => {
+    const data = event.clipboardData
+    if (event.defaultPrevented || !data || isShortcutTextTarget(event.target)) return
+    if (!shortcutSurfaceMayHandle(surface()) || !(askedByMenu || pressedInEditingArea(surface()))) return
+    const store = useWorkbenchStore.getState()
+    if (event.type === 'paste') {
+      if (!store.timelineClipboard || !ownsNativePaste(data, lastMark)) return
+      store.pasteTimelineClips()
+    } else {
+      const ids = store.selectedTimelineClipIds
+      // 框选着一段文字时让给文字（和画布同一个判断）。
+      if (ids.length === 0 || window.getSelection()?.isCollapsed === false) return
+      if (event.type === 'cut') store.cutTimelineClips(ids)
+      else store.copyTimelineClips(ids)
+      lastMark = markNativeCopy(data)
+    }
+    event.preventDefault()
+  }
+  const events = ['copy', 'cut', 'paste'] as const
+  // 捕获阶段认领：菜单点出来的复制不能被画布那边先拿走。
+  events.forEach((name) => window.addEventListener(name, handle, true))
+  return () => events.forEach((name) => window.removeEventListener(name, handle, true))
 }
 
 type Span = Pick<TimelineClip, 'id' | 'startFrame' | 'endFrame'>
@@ -199,15 +235,12 @@ export function cutFrame(clips: readonly Span[], frame: number, to: CutTarget, e
   return later.length ? Math.min(...later) : frame
 }
 
-export const spansFrame = (clip: Span, frame: number): boolean => clip.startFrame < frame && frame < clip.endFrame
-
 export function executeTimelinePanelShortcutAction(action: TimelineShortcutAction, { fitScale, zoom, toggleSnap, showsCaptions }: { fitScale: number; zoom: (scale: number) => void; toggleSnap: () => void; showsCaptions: boolean }): void {
   const store = useWorkbenchStore.getState()
   const { timeline, selectedTimelineClipIds: selected, timelinePlayheadFrame: playheadFrame } = store
   const { tracks, scale } = timeline
   const clips = tracks.flatMap((track) => track.clips)
   const primaryClipId = primaryClipIdOf(selected, tracks)
-  const trackClips = () => tracks.find((item) => item.clips.some((clip) => clip.id === primaryClipId))?.clips ?? []
   switch (action.type) {
     case 'toggle-playback': toggleTimelinePlayback(); break
     case 'exit-split-mode': store.setTimelineSplitMode(false); break
@@ -222,14 +255,13 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
       break
     }
     case 'split-at-playhead': {
-      // 切播放头下面的那一段：选中的优先，其次画面，最后声音。不需要先选中。
-      const under = tracks.flatMap((track) => track.clips.filter((clip) => spansFrame(clip, playheadFrame)).map((clip) => ({ id: clip.id, rank: clip.id === primaryClipId ? 0 : track.type === 'visual' ? 1 : 2 })))
-      const [target] = under.sort((left, right) => left.rank - right.rank)
-      if (target) store.splitTimelineClip(target.id, playheadFrame)
+      // 不需要先选中。
+      const target = clipUnderFrame(tracks, playheadFrame, primaryClipId)
+      if (target) store.splitTimelineClip(target, playheadFrame)
       break
     }
     case 'split-primary': if (primaryClipId) store.splitTimelineClip(primaryClipId, playheadFrame); break
-    case 'duplicate-primary': if (primaryClipId) store.duplicateTimelineClip(primaryClipId); break
+    case 'duplicate-selection': store.duplicateTimelineClips(selected); break
     case 'nudge-selection':
       if (selected.length === 1 && primaryClipId) store.nudgeTimelineClip(primaryClipId, action.delta)
       else store.shiftTimelineClips(selected, action.delta)
@@ -239,14 +271,9 @@ export function executeTimelinePanelShortcutAction(action: TimelineShortcutActio
       if (action.direction === 'fit') store.setTimelineZoom(fitScale)
       else zoom(action.direction === 'in' ? scale * 1.25 : scale / 1.25)
       break
-    case 'remove-selection': store.removeSelectedTimelineClips(); break
-    case 'ripple-remove': store.removeTimelineClips(selected, true); break
-    case 'remove-left':
-      store.removeTimelineClips(trackClips().filter((clip) => clip.endFrame <= playheadFrame).map((clip) => clip.id), true)
-      break
-    case 'remove-right':
-      store.removeTimelineClips(trackClips().filter((clip) => clip.startFrame >= playheadFrame).map((clip) => clip.id), true)
-      break
+    case 'remove-selection': store.removeTimelineClips(selected, true); break
+    case 'remove-keep-gap': store.removeTimelineClips(selected, false); break
+    case 'cut-side': store.cutTimelineClipAtPlayhead(action.side); break
     case 'export': requestPreviewExport(); break
     case 'fullscreen': requestPreviewFullscreen(); break
     // 少接一个动作，类型检查就过不去（删除键曾经认得出、没人执行）。

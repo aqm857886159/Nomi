@@ -23,11 +23,11 @@ import { computeTimelineDuration, resolveTimelineFitScale } from './timelineMath
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineSecondaryAddRow } from './TimelineSecondaryAddRow'
-import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimelineRulerTicks } from './kernel/timelineGeometry'
+import { frameToPixel, pixelToFrame, primaryClipIdOf, resolveTimelineRulerEndFrame, buildTimelineRulerTicks } from './kernel/timelineGeometry'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
-import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, primaryClipIdOf, registerTimelineHistoryShortcut, timelineKeyLabel, isTimelineShortcutsHelpKey } from './timelineShortcuts'
+import { dispatchTimelineShortcut, executeTimelinePanelShortcutAction, registerTimelineClipboard, registerTimelineHistoryShortcut, timelineKeyLabel, isTimelineShortcutsHelpKey } from './timelineShortcuts'
 import { shortcutSurfaceMayHandle, isShortcutTextTarget } from '../shortcutSurface'
 import { createDragSnapSwitch } from './snapping/dragSnapSwitch'
 import { useTimelineViewport } from './useTimelineViewport'
@@ -113,8 +113,8 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
   const timeline = useWorkbenchStore((state) => state.timeline)
   const selectedClipIds = useWorkbenchStore((state) => state.selectedTimelineClipIds)
   const snapGuide = useWorkbenchStore((state) => state.timelineSnapGuide)
-  const duplicateTimelineClip = useWorkbenchStore((state) => state.duplicateTimelineClip)
-  const removeSelectedTimelineClips = useWorkbenchStore((state) => state.removeSelectedTimelineClips)
+  const duplicateTimelineClips = useWorkbenchStore((state) => state.duplicateTimelineClips)
+  const removeTimelineClips = useWorkbenchStore((state) => state.removeTimelineClips)
   const setTimelineZoom = useWorkbenchStore((state) => state.setTimelineZoom)
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
   const history = useWorkbenchStore(state => state.timelineHistory.temporal)
@@ -231,8 +231,9 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
       }), panelRef.current)
     }
     const unregisterHistory = registerTimelineHistoryShortcut(() => panelRef.current, undoTimeline, redoTimeline)
+    const unregisterClipboard = registerTimelineClipboard(() => panelRef.current)
     window.addEventListener('keydown', onKeyDown)
-    return () => { unregisterHistory(); window.removeEventListener('keydown', onKeyDown) }
+    return () => { unregisterClipboard(); unregisterHistory(); window.removeEventListener('keydown', onKeyDown) }
   }, [undoTimeline, redoTimeline, hasSelection, primaryClipId, splitMode, setSnapEnabled, contentViewportWidth, density, durationFrame, showTextTrack, zoomAtPlayhead])
 
   // hover 幽灵播放头：预告点击落点的半透明竖线。拖动中（buttons>0）与剪刀模式下隐藏（后者有 clip 级切点线）。
@@ -310,7 +311,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         : transition
           ? { kind: 'transition', fromClipId: transition.dataset.transitionFrom ?? '', toClipId: transition.dataset.transitionTo ?? '' }
           : track
-            ? { kind: 'track', trackId: track.dataset.trackId ?? '' }
+            ? { kind: 'track', trackId: track.dataset.trackId ?? '', frame: frameFromClientX(event.clientX) }
             : null
     if (target) setContextMenu({ target, x: event.clientX, y: event.clientY })
   }, [])
@@ -376,8 +377,8 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         <div className="workbench-timeline__clip-tools flex-none">
         <ControlGroup label={t('timelineEditor.toolbar.thisSegment')} tone="clip" disabled={!hasSelection} disabledReason={t('timelineEditor.clipToolsHint')}>
           <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.split')} title={t('timelineEditor.context.splitShortcut', { keys: timelineKeyLabel('split') })} icon={<IconScissors size={14} />} disabled={!primaryClipId} onClick={() => primaryClipId && splitTimelineClip(primaryClipId, useWorkbenchStore.getState().timelinePlayheadFrame)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.duplicate')} title={t('timelineEditor.context.duplicateShortcut', { keys: timelineKeyLabel('duplicate') })} icon={<IconCopy size={14} />} disabled={!primaryClipId} onClick={() => duplicateTimelineClip(primaryClipId)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.delete')} title={t('timelineEditor.context.deleteShortcut', { keys: timelineKeyLabel('delete') })} icon={<IconTrash size={14} />} disabled={!hasSelection} onClick={() => removeSelectedTimelineClips()} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.duplicate')} title={t('timelineEditor.context.duplicateShortcut', { keys: timelineKeyLabel('duplicate') })} icon={<IconCopy size={14} />} disabled={!hasSelection} onClick={() => duplicateTimelineClips(useWorkbenchStore.getState().selectedTimelineClipIds)} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.context.delete')} title={t('timelineEditor.context.deleteShortcut', { keys: timelineKeyLabel('delete') })} icon={<IconTrash size={14} />} disabled={!hasSelection} onClick={() => removeTimelineClips(useWorkbenchStore.getState().selectedTimelineClipIds, true)} />
         </ControlGroup>
         </div>
         <ControlGroup label={t('timelineEditor.toolbar.wholeFilm')}>

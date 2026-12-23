@@ -120,3 +120,16 @@ export function buildTimelineRulerTicks(endFrame: number, fps: number, scale: nu
   }
   return ticks
 }
+
+export const spansFrame = (clip: Span, frame: number): boolean => clip.startFrame < frame && frame < clip.endFrame
+
+/** 播放头压着的那一段：选中的优先，其次画面，最后声音。正好在片头片尾上不算。 */
+export function clipUnderFrame(tracks: ReadonlyArray<{ type: string; clips: ReadonlyArray<Span & { id: string }> }>, frame: number, preferredId?: string): string | null {
+  const under = tracks.flatMap((track) => track.clips.filter((clip) => spansFrame(clip, frame)).map((clip) => ({ id: clip.id, rank: clip.id === preferredId ? 0 : track.type === 'visual' ? 1 : 2 })))
+  return under.sort((left, right) => left.rank - right.rank)[0]?.id ?? null
+}
+
+/** 主片段：最后点中的那个镜头 / 声音（字幕不算）。 */
+export function primaryClipIdOf(selectedIds: readonly string[], tracks: ReadonlyArray<{ clips: ReadonlyArray<{ id: string }> }>): string {
+  return [...selectedIds].reverse().find((id) => tracks.some((track) => track.clips.some((clip) => clip.id === id))) ?? ''
+}

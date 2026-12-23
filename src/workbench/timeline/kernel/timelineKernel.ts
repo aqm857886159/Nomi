@@ -6,12 +6,12 @@ import { itemsOf } from './timelineFollow'
 import { clampInteger, clampTimelineScale } from './timelineGeometry'
 import { inspectTimeline, validateTimeline, type Notes, type TimelineDiagnostic } from './timelineInspect'
 import { TimelineRefusal } from './timelineClips'
-import { applyOperationRule, type TimelineOperation } from './timelineOperationRules'
+import { applyOperationRule, copyOf, cutSideOperation, gapAt, type TimelineClipboard, type TimelineOperation } from './timelineOperationRules'
 import type { PlaceInOrder } from './timelineOrder'
 import { looksSame } from './timelineShown'
 
-export { validateTimeline }
-export type { PlaceInOrder, TimelineOperation }
+export { copyOf, cutSideOperation, gapAt, itemsOf, validateTimeline }
+export type { PlaceInOrder, TimelineClipboard, TimelineOperation }
 
 type TimelineDiffEntry = { path: string; before: unknown; after: unknown }
 export type TimelineDiff = { changed: boolean; entries: TimelineDiffEntry[] }

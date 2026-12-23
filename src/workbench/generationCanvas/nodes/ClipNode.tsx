@@ -48,8 +48,7 @@ import {
 import { buildClipNodeOutputPatch } from './clipNodeOutput'
 import { formatClipNodeDuration, resolveClipNodeVisualMode } from './clipNodeVisual'
 import { buildClipNodeExportTasks, type ClipNodeExportScope } from './clipNodeExport'
-import { cutFrame, dispatchTimelineShortcut, spansFrame } from '../../timeline/timelineShortcuts'
-import { canvasWindowInput, SHORTCUT_SURFACE_ATTRIBUTE } from '../../shortcutSurface'
+import { useClipNodeShortcuts } from './useClipNodeShortcuts'
 import { useExplicitSeekPlayhead, useTimelinePlaybackClock } from '../../timeline/useTimelinePlaybackClock'
 import { readVideoDurationSeconds } from '../../../media/videoDurationProbe'
 
@@ -469,39 +468,10 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     setPlaying(false)
   }, [])
 
-  React.useEffect(() => {
-    if (!selected || !editingOpen || !activeClip || readOnly) return undefined
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        closeEditing()
-        return
-      }
-      dispatchTimelineShortcut(event, {
-        hasSelection: true,
-        hasPrimaryClip: true,
-        splitMode: false,
-        hasPlayer: false,
-      }, (action) => {
-        switch (action.type) {
-          case 'step': seekPlayheadFrame((frame) => Math.max(0, Math.min(durationFrames, frame + action.frames))); break
-          case 'jump': seekPlayheadFrame((frame) => cutFrame(timelineClips, frame, action.to, durationFrames)); break
-          case 'split-at-playhead': {
-            const under = timelineClips.find((clip) => spansFrame(clip, playheadFrame))
-            if (under) handleSplitClip(under.id, playheadFrame)
-            break
-          }
-          case 'remove-selection': handleRemoveClip(activeClip.id); break
-          case 'split-primary': handleSplitClip(activeClip.id, playheadFrame); break
-          case 'duplicate-primary': handleDuplicateClip(activeClip.id); break
-          case 'nudge-selection': handleNudgeClip(activeClip.id, action.delta); break
-          default: return false
-        }
-      }, articleRef.current?.closest(`[${SHORTCUT_SURFACE_ATTRIBUTE}]`) ?? null)
-    }
-    canvasWindowInput.addEventListener('keydown', onKeyDown, true)
-    return () => canvasWindowInput.removeEventListener('keydown', onKeyDown, true)
-  }, [activeClip, closeEditing, durationFrames, editingOpen, handleDuplicateClip, handleNudgeClip, handleRemoveClip, handleSplitClip, playheadFrame, readOnly, seekPlayheadFrame, selected, timelineClips])
+  useClipNodeShortcuts({
+    enabled: selected && editingOpen && !readOnly, surfaceRef: articleRef, activeClip, meta, timeline, timelineClips, durationFrames, playheadFrame,
+    closeEditing, seekPlayheadFrame, applyClipEdit, handleSplitClip, handleRemoveClip, handleDuplicateClip, handleNudgeClip,
+  })
 
   const floatingLayerStyle = React.useMemo<React.CSSProperties | null>(() => {
     if (!anchorRect || typeof window === 'undefined') return null

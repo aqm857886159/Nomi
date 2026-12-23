@@ -222,7 +222,7 @@ describe('timeline and layout session history', () => {
         operations: [{ kind: 'text', action: 'add', id: 'hand', style: 'caption', text: 'hand', startFrame: 0, endFrame: 12 }] },
     })
     const changeId = 'timeline:v1:hand-covered'
-    state().removeTimelineClips(['hand'])
+    state().removeTimelineClips(['hand'], false)
     const byHand = state().timeline
     expect(history.stepOf(changeId)).toMatchObject({ state: 'latest' })
     expect(undoTimelineReceipt('hand-covered')).toBe(false)

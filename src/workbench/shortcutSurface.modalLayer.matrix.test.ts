@@ -33,6 +33,7 @@ function host(active = true): Element {
   const element = {
     isConnected: true,
     closest: (selector: string) => selector.includes('="false"') ? (active ? null : element) : element,
+    contains: (target: unknown) => target === element,
   }
   return element as unknown as Element
 }
@@ -133,6 +134,8 @@ describe('模态关着（正向格）：同样的键真的有效果', () => {
     expect(pressCanvas(key).effects).toEqual([key.canvas])
   })
   it.each(timelineKeys)('$surface / $name', (key) => {
+    // 删除键会直接改片子：最近一次按下得在这一面。
+    pointerTracker()(timelines[key.surface])
     expect(pressTimeline(key, timelines[key.surface]).effects).toEqual(key.timeline ? [key.timeline] : [])
   })
   it('列表和预览的面是活的', () => {
@@ -160,6 +163,7 @@ describe('整窗模态开着：工作区面什么都不接', () => {
     expect(pressCanvas(KEYS[0]).effects).toEqual([])
     layer.close()
     expect(pressCanvas(KEYS[0]).effects).toEqual(['delete'])
+    pointerTracker()(timelines['generation-timeline'])
     expect(pressTimeline(KEYS[0], timelines['generation-timeline']).effects).toEqual(['remove-selection'])
   })
 })
@@ -194,6 +198,7 @@ describe('嵌套（设置里再开确认框）', () => {
 
 describe('只盖画布那一格的层（灯箱）', () => {
   it.each(KEYS)('$name：画布不接；格子外的时间轴还能接', (key) => {
+    pointerTracker()(timelines['generation-timeline'])
     openLayer(cell)
     expect(pressCanvas(key).effects).toEqual([])
     expect(pressTimeline(key, timelines['generation-timeline']).effects).toEqual(key.timeline ? [key.timeline] : [])
@@ -237,6 +242,7 @@ describe('只盖画布那一格的层（灯箱）', () => {
     expect(shortcutSurfaceMayHandle(timelines['generation-timeline'])).toBe(true)
   })
   it('灯箱之上再开整窗确认框：时间轴也不接了', () => {
+    pointerTracker()(timelines['generation-timeline'])
     openLayer(cell)
     const confirm = openLayer()
     expect(pressTimeline(KEYS[0], timelines['generation-timeline']).effects).toEqual([])

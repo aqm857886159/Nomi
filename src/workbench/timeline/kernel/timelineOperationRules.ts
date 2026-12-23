@@ -6,7 +6,7 @@ import { isFramableClip } from '../framingTarget'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback, type TimelineTransitionFeedbackReason } from '../timelineVisualFeedback'
 import { allClipIds, findClip, freeId, listed, refuse, requireClip, requireDelta, requireFrame, requireTrack, shiftClip, withClip, withTextClip, withTrackClips, withVisibleRange, without } from './timelineClips'
-import { closeTime, followShots, itemsOf, openTime, shotsOf, shotUnder, uncovered, type ShotsChanged } from './timelineFollow'
+import { closeTime, followShots, itemsOf, openTime, shotsOf, shotUnder, uncovered, type Item, type ShotsChanged } from './timelineFollow'
 import { blocksOf, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { isFrame, isInteger, type Notes } from './timelineInspect'
 import { frameBefore, insertInOrder, placeInOrder, reorder, type PlaceInOrder } from './timelineOrder'
@@ -18,7 +18,11 @@ export type TimelinePlacement = { clip: TimelineClip; startFrame: number; trackI
 /** 只有我们自己代码能用的操作和参数。给模型的那张表里没有它们，模型填了会在解析时被拒。 */
 type HostOperations = {
   remove: { clipId?: string; clipIds?: readonly string[]; ripple?: boolean; /** 连本来就有的空隙一起收掉（画布剪辑节点）。 */ closeAllGaps?: boolean }
-  duplicate: { clipId: string }
+  /** 复制选中的几段，接在它们后面。 */
+  duplicate: { clipId: string; clipIds?: string[] }
+  paste: { clipboard: TimelineClipboard; atFrame: number }
+  /** 只收这一帧所在的那一段空当。 */
+  'close-gap': { atFrame: number }
   /** 多选一起拖：几段的相对位置不变，碰到没选中的片段就停。 */
   shift: { clipIds: readonly string[]; deltaFrame: number }
   'mute-track': { trackId: string; muted: boolean }
@@ -58,6 +62,89 @@ function clampShift(timeline: TimelineState, ids: ReadonlySet<string>, deltaFram
     }
   }
   return low > high ? 0 : Math.max(low, Math.min(high, deltaFrame))
+}
+
+/** 收掉这几段时间：后面的视频前移，别的轨照这张对照跟。 */
+function closeShots(timeline: TimelineState, freed: readonly Span[]): ShotsChanged {
+  const time = closeTime(freed)
+  const close = (clip: TimelineClip) => clip.type === 'video' ? moveTo(clip, time(clip.startFrame)) : clip
+  return { after: { ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map(close) })) }, time }
+}
+
+/** 这一帧落在哪一段空当里（后面还有镜头才算）。没有 = null。 */
+export function gapAt(timeline: TimelineState, frame: number): Span | null {
+  const shots = shotsOf(timeline).all
+  return uncovered({ startFrame: 0, endFrame: lastEndOf(shots) }, shots).find((gap) => gap.startFrame <= frame && frame < gap.endFrame) ?? null
+}
+
+/** 把这一段在这一帧的左边或右边裁掉。单独成镜的后面跟着合拢；声音和铺底图只裁自己。帧不在段内 = null。 */
+export function cutSideOperation(timeline: TimelineState, clipId: string, frame: number, side: 'left' | 'right') {
+  const clip = findClip(timeline, clipId)?.clip
+  if (!clip || frame <= clip.startFrame || frame >= clip.endFrame) return null
+  const deltaFrame = frame - (side === 'left' ? clip.startFrame : clip.endFrame)
+  return { kind: 'trim' as const, clipId, edge: side, deltaFrame, ripple: shotsOf(timeline).all.includes(clip) }
+}
+
+/** 复制下来的那几段。画面按次序插；其余的记着跟哪一镜、差几帧，落单的记着比第一段晚几帧。剪掉原件以后也贴得出来。 */
+export type TimelineClipboard = {
+  /** 这几段原来占的那一截。 */
+  span: Span
+  pictures: PlaceInOrder['sequence']
+  riders: readonly { item: Item; shotId?: string; offset: number }[]
+}
+
+export function copyOf(timeline: TimelineState, ids: readonly string[]): TimelineClipboard | null {
+  const picked = itemsOf(timeline).filter((item) => ids.includes(item.id)).sort((left, right) => left.startFrame - right.startFrame)
+  if (picked.length === 0) return null
+  const shots = shotsOf(timeline)
+  const isShot = new Set(shots.all.map((shot) => shot.id))
+  const pictures = picked.filter((item): item is TimelineClip => isShot.has(item.id))
+  return {
+    span: { startFrame: picked[0].startFrame, endFrame: Math.max(...picked.map((item) => item.endFrame)) },
+    pictures: pictures.map((clip, index) => {
+      const next = pictures[index + 1]?.id
+      const seam = timeline.transitions?.find((item) => item.fromClipId === clip.id && item.toClipId === next)
+      if (!seam) return { clip }
+      const { fromClipId: _from, toClipId: _to, ...transition } = seam
+      return { clip, transition }
+    }),
+    riders: picked.filter((item) => !isShot.has(item.id)).map((item) => {
+      const shot = shotUnder(shots, item)
+      const owner = shot && pictures.some((clip) => clip.id === shot.id) ? shot : undefined
+      return { item, shotId: owner?.id, offset: item.startFrame - (owner ?? picked[0]).startFrame }
+    }),
+  }
+}
+
+/** 画面插进离 atFrame 最近的接缝、后面顺移；跟着一起复制的落在它那一镜的原位置，落单的落在 atFrame 起，被占就滑到最近的空位。 */
+function paste(timeline: TimelineState, { pictures, riders }: TimelineClipboard, atFrame: number, notes: Notes): TimelineState {
+  requireFrame(atFrame, 'operation.atFrame')
+  const taken = allClipIds(timeline)
+  const renamed = new Map<string, string>()
+  const rename = (id: string) => {
+    const next = freeId(taken, `${id}-copy`)
+    taken.add(next)
+    renamed.set(id, next)
+    return next
+  }
+  const sequence = pictures.map(({ clip, transition }) => ({ clip: { ...clip, id: rename(clip.id) }, transition }))
+  let next = timeline
+  if (sequence.length > 0) {
+    const placed = placeInOrder(timeline, { sequence, startFrame: atFrame }, notes)
+    next = dropBrokenSeams(timeline, followShots(timeline, placed, notes))
+  }
+  for (const { item, shotId, offset } of riders) {
+    const from = shotId ? requireClip(next, renamed.get(shotId)!).clip.startFrame : atFrame
+    const length = item.endFrame - item.startFrame
+    const landing = (lane: readonly Span[]) => nearestLegalStart(lane, length, Math.max(0, from + offset))
+    if (!('type' in item)) {
+      next = { ...next, textClips: [...next.textClips, withClipStartFrame({ ...item, id: rename(item.id) }, landing(next.textClips))] }
+      continue
+    }
+    const track = trackForClipType(next, item.type) ?? refuse('track_not_found', 'operation.clipboard', `No track takes ${item.type} clips`)
+    next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame({ ...item, id: rename(item.id) }, landing(track.clips))])
+  }
+  return next
 }
 
 function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T[], fromFrame: number, deltaFrame: number, path: string): T[] {
@@ -147,9 +234,12 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const left: Span[] = shots.filter((shot) => !ids.has(shot.id))
     const freed = closeAllGaps ? uncovered({ startFrame: 0, endFrame: lastEndOf(left) }, left)
       : shots.filter((shot) => ids.has(shot.id)).reduce<Span[]>((free, shot) => [...free, ...uncovered(shot, [...left, ...free])], [])
-    const time = closeTime(freed)
-    const close = (clip: TimelineClip) => clip.type === 'video' ? moveTo(clip, time(clip.startFrame)) : clip
-    return { after: { ...after, tracks: after.tracks.map((track) => ({ ...track, clips: track.clips.map(close) })) }, time }
+    return closeShots(after, freed)
+  },
+
+  'close-gap'(timeline, { atFrame }) {
+    const gap = gapAt(timeline, atFrame)
+    return gap ? closeShots(timeline, [gap]) : timeline
   },
 
   split(timeline, { clipId, atFrame, rightClipId }) {
@@ -291,11 +381,15 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     return withClip(timeline, at, { ...clip, audio: resolveClipAudio(merged, durationFrames) })
   },
 
-  duplicate(timeline, { clipId }) {
-    const { track, clip } = requireClip(timeline, clipId)
-    const copy = { ...clip, id: freeId(allClipIds(timeline), `${clip.id}-copy`) }
-    const start = nearestLegalStart(track.clips, clip.endFrame - clip.startFrame, clip.endFrame)
-    return withTrackClips(timeline, track.id, [...track.clips, withClipStartFrame(copy, start)])
+  duplicate(timeline, { clipId, clipIds }, notes) {
+    const ids = clipIds ?? [clipId]
+    ids.forEach((id) => { if (!timeline.textClips.some((clip) => clip.id === id)) requireClip(timeline, id) })
+    const clipboard = copyOf(timeline, ids)!
+    return paste(timeline, clipboard, clipboard.span.endFrame, notes)
+  },
+
+  paste(timeline, { clipboard, atFrame }, notes) {
+    return paste(timeline, clipboard, atFrame, notes)
   },
 
   /**

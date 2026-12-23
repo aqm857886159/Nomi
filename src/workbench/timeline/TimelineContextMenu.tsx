@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
 import { WorkbenchMenu, type WorkbenchMenuNode } from '../../design/menu'
 import { collectApplicableSeams } from './timelineTransition'
-import { timelineKeyLabel } from './timelineShortcuts'
+import { requestTimelineCopy, timelineKeyLabel } from './timelineShortcuts'
+import { spansFrame } from './kernel/timelineGeometry'
+import { gapAt } from './kernel/timelineKernel'
 import { requestPreviewTextEdit } from '../preview/previewExportRequest'
 
 /**
@@ -27,7 +29,7 @@ export type TimelineContextTarget =
   | { kind: 'clip'; clipId: string; trackId: string }
   | { kind: 'text'; textClipId: string }
   | { kind: 'transition'; fromClipId: string; toClipId: string }
-  | { kind: 'track'; trackId: string }
+  | { kind: 'track'; trackId: string; /** 右键点在第几帧。 */ frame: number }
 
 export function TimelineContextMenu({
   target,
@@ -52,27 +54,58 @@ export function TimelineContextMenu({
   const { t } = useTranslation()
   const timeline = useWorkbenchStore((state) => state.timeline)
   const splitTimelineClip = useWorkbenchStore((state) => state.splitTimelineClip)
-  const duplicateTimelineClip = useWorkbenchStore((state) => state.duplicateTimelineClip)
+  const duplicateTimelineClips = useWorkbenchStore((state) => state.duplicateTimelineClips)
+  const pasteTimelineClips = useWorkbenchStore((state) => state.pasteTimelineClips)
+  const hasClipboard = useWorkbenchStore((state) => state.timelineClipboard !== null)
   const removeTimelineClips = useWorkbenchStore((state) => state.removeTimelineClips)
+  const cutTimelineClipAtPlayhead = useWorkbenchStore((state) => state.cutTimelineClipAtPlayhead)
+  const closeTimelineGap = useWorkbenchStore((state) => state.closeTimelineGap)
   const removeTimelineTransition = useWorkbenchStore((state) => state.removeTimelineTransition)
   const setTimelineTransition = useWorkbenchStore((state) => state.setTimelineTransition)
   const setTimelineClipAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
   const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const openPreviewSourceTab = useWorkbenchStore((state) => state.openPreviewSourceTab)
-  const addTimelineTextClip = useWorkbenchStore((state) => state.addTimelineTextClip)
   // 右键在选区里的一项上 = 对整个选区动手（和键盘一样）。
   const withSelection = (id: string): string[] => {
     const selected = useWorkbenchStore.getState().selectedTimelineClipIds
     return selected.includes(id) ? selected : [id]
   }
+  const pasteItem = (atFrame?: number): MenuItem => ({
+    id: 'paste', label: t('timelineEditor.context.paste'), shortcut: timelineKeyLabel('paste'), disabled: !hasClipboard,
+    onClick: () => pasteTimelineClips(atFrame),
+  })
+  // 镜头和字幕同一组：复制、剪切、粘贴、创建副本。复制和剪切走按键那个事件，对象是选区。
+  const clipboardItems = (id: string): MenuItem[] => {
+    const copy = (command: 'copy' | 'cut') => {
+      useWorkbenchStore.getState().setTimelineSelection(withSelection(id))
+      requestTimelineCopy(command)
+    }
+    return [
+      { id: 'copy', label: t('timelineEditor.context.copy'), shortcut: timelineKeyLabel('copy'), onClick: () => copy('copy') },
+      { id: 'cut', label: t('timelineEditor.context.cut'), shortcut: timelineKeyLabel('cutClips'), onClick: () => copy('cut') },
+      pasteItem(),
+      { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: timelineKeyLabel('duplicate'), onClick: () => duplicateTimelineClips(withSelection(id)) },
+    ]
+  }
   // id 只做 React key 与走查锚点（`data-menu-item`），不进界面。
-  const menuItems: Array<{ id: string; label: string; shortcut?: string; danger?: boolean; onClick: () => void }> = []
+  type MenuItem = { id: string; label: string; shortcut?: string; danger?: boolean; disabled?: boolean; disabledReason?: string; onClick: () => void }
+  const menuItems: Array<MenuItem | { kind: 'separator'; id: string }> = []
   if (target.kind === 'clip') {
     const clip = timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === target.clipId)
-    const track = timeline.tracks.find((item) => item.id === target.trackId)
+    // 打开菜单那一刻的播放头压不压得着这一段。
+    const under = clip ? spansFrame(clip, useWorkbenchStore.getState().timelinePlayheadFrame) : false
+    const cutItem = (side: 'left' | 'right', row: 'trimLeft' | 'trimRight'): MenuItem => ({
+      id: `trim-${side}`, label: t(`timelineEditor.context.${row}`), shortcut: timelineKeyLabel(row), disabled: !under,
+      disabledReason: under ? undefined : t('timelineEditor.context.trimNeedsPlayhead'),
+      onClick: () => cutTimelineClipAtPlayhead(side, target.clipId),
+    })
     menuItems.push(
       { id: 'split', label: t('timelineEditor.context.split'), shortcut: timelineKeyLabel('split'), onClick: () => clip && splitTimelineClip(clip.id, useWorkbenchStore.getState().timelinePlayheadFrame) },
-      { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: timelineKeyLabel('duplicate'), onClick: () => duplicateTimelineClip(target.clipId) },
+      cutItem('left', 'trimLeft'),
+      cutItem('right', 'trimRight'),
+      { kind: 'separator', id: 'edit-separator' },
+      ...clipboardItems(target.clipId),
+      { kind: 'separator', id: 'clip-separator' },
       { id: 'regenerate', label: t('timelineEditor.regenerate'), onClick: () => onRegenerate?.(target.clipId) },
       // 菜单是从**这一段**上点开的，静音就只静这一段（写 clip.audio，合同 §④#4）。
       // 上一版这里调的是 setTimelineTrackMuted：菜单写「静音」，动作却把整条轨都静了——
@@ -82,24 +115,13 @@ export function TimelineContextMenu({
         setTimelineClipAudio([clip.id], { muted: !(clip.audio?.muted === true) })
         useWorkbenchStore.getState().selectTimelineClip(clip.id)
       } },
-      { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: timelineKeyLabel('delete'), danger: true, onClick: () => removeTimelineClips(withSelection(target.clipId)) },
-      { id: 'ripple-delete', label: t('timelineEditor.context.rippleDelete'), shortcut: timelineKeyLabel('rippleDelete'), danger: true, onClick: () => removeTimelineClips(withSelection(target.clipId), true) },
-      { id: 'delete-left', label: t('timelineEditor.context.deleteLeft'), shortcut: timelineKeyLabel('deleteLeft'), danger: true, onClick: () => {
-        const playhead = useWorkbenchStore.getState().timelinePlayheadFrame
-        removeTimelineClips((track?.clips ?? []).filter((item) => item.endFrame <= playhead).map((item) => item.id), true)
-      } },
-      { id: 'delete-right', label: t('timelineEditor.context.deleteRight'), shortcut: timelineKeyLabel('deleteRight'), danger: true, onClick: () => {
-        const playhead = useWorkbenchStore.getState().timelinePlayheadFrame
-        removeTimelineClips((track?.clips ?? []).filter((item) => item.startFrame >= playhead).map((item) => item.id), true)
-      } },
+      { kind: 'separator', id: 'delete-separator' },
+      { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: timelineKeyLabel('delete'), danger: true, onClick: () => removeTimelineClips(withSelection(target.clipId), true) },
+      { id: 'delete-keep-gap', label: t('timelineEditor.context.deleteKeepGap'), shortcut: timelineKeyLabel('deleteKeepGap'), danger: true, onClick: () => removeTimelineClips(withSelection(target.clipId), false) },
     )
   } else if (target.kind === 'text') {
     menuItems.push(
       { id: 'edit-text', label: t('timelineEditor.context.editText'), onClick: () => requestPreviewTextEdit(target.textClipId) },
-      { id: 'duplicate', label: t('timelineEditor.context.duplicate'), onClick: () => {
-        const clip = timeline.textClips.find((item) => item.id === target.textClipId)
-        if (clip) addTimelineTextClip(clip.style, clip.startFrame + Math.max(1, clip.endFrame - clip.startFrame))
-      } },
       // 「对齐到所在镜头」：把字幕的起止对到它落在的那一段画面上。上一版这一项 onClick 就是
       // onClose——菜单收起、什么都没改，用户以为自己点错了。
       { id: 'align-to-shot', label: t('timelineEditor.context.alignToShot'), onClick: () => {
@@ -116,7 +138,10 @@ export function TimelineContextMenu({
         }
         retimeTimelineTextClip(textClip.id, shot.startFrame, shot.endFrame)
       } },
-      { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: timelineKeyLabel('delete'), danger: true, onClick: () => removeTimelineClips(withSelection(target.textClipId)) },
+      { kind: 'separator', id: 'edit-separator' },
+      ...clipboardItems(target.textClipId),
+      { kind: 'separator', id: 'delete-separator' },
+      { id: 'delete', label: t('timelineEditor.context.delete'), shortcut: timelineKeyLabel('delete'), danger: true, onClick: () => removeTimelineClips(withSelection(target.textClipId), true) },
     )
   } else if (target.kind === 'transition') {
     menuItems.push(
@@ -136,6 +161,13 @@ export function TimelineContextMenu({
       { id: 'remove-transition', label: t('timelineEditor.context.removeTransition'), danger: true, onClick: () => removeTimelineTransition(target.fromClipId, target.toClipId) },
     )
   } else {
+    if (gapAt(timeline, target.frame)) {
+      menuItems.push(
+        { id: 'close-gap', label: t('timelineEditor.context.closeGap'), onClick: () => closeTimelineGap(target.frame) },
+        pasteItem(target.frame),
+        { kind: 'separator', id: 'gap-separator' },
+      )
+    }
     // 空轨两项以前都只是 onClose：菜单弹出来、点哪个都没反应。现在它们各自接到既有链路上
     // ——AI 拼片就是工具条那一颗，「从素材库添加…」把左栏切到素材页（顺带展开左栏）。
     menuItems.push(
@@ -149,13 +181,15 @@ export function TimelineContextMenu({
       onOpenChange={(next) => { if (!next) onClose() }}
       point={{ x, y }}
       // 项的收尾不再各自补一次 onClose：选中 → Radix 关 → onOpenChange(false) → onClose。
-      items={menuItems.map((item): WorkbenchMenuNode => ({
+      items={menuItems.map((item): WorkbenchMenuNode => 'kind' in item ? item : {
         id: item.id,
         label: item.label,
         shortcut: item.shortcut,
         danger: item.danger,
+        disabled: item.disabled,
+        disabledReason: item.disabledReason,
         onSelect: item.onClick,
-      }))}
+      })}
       // 现状原样带过来（清单 C11/C13/C14：这一族的宽度、字号、hover 底色与画布菜单本来就不同）。
       className="min-w-52 gap-0 rounded-nomi-lg p-1"
       itemClassName="min-h-0 gap-5 rounded-nomi-sm py-1.5 text-micro data-[highlighted]:bg-workbench-hover"

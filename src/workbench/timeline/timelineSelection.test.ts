@@ -33,7 +33,7 @@ describe('one selection for shots and captions', () => {
   it('deletes the shot and the captions in one undo step', () => {
     const before = spans()
     store().setTimelineSelection(['b', 'own', 'loose'])
-    store().removeSelectedTimelineClips()
+    store().removeTimelineClips(store().selectedTimelineClipIds, false)
     expect(Object.keys(spans())).toEqual(['a'])
     store().undoTimeline()
     expect(spans()).toEqual(before)

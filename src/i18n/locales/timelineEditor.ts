@@ -33,13 +33,13 @@ export const zhTimelineEditor = {
   fitShortcut: '适配时间轴（{{keys}}）',
   aiArrangeShortcut: 'AI 拼片：把生成区已出片的镜头按镜序排进时间轴',
   context: {
-    split: '在播放头处分割', duplicate: '创建副本', duplicateShortcut: '创建副本（{{keys}}）', splitShortcut: '分割（{{keys}}）', delete: '删除', deleteShortcut: '删除（{{keys}}）', rippleDelete: '涟漪删除', deleteLeft: '删除播放头左侧', deleteRight: '删除播放头右侧', mute: '静音', unmute: '取消静音', editText: '改文字', alignToShot: '对齐到所在镜头', changeTransition: '换转场…', applyTransitionAll: '套用到所有接缝', removeTransition: '删除转场', addFromAssets: '从素材库添加…', alignToShotMissing: '这条字幕下面没有画面，先把它拖到某一镜上', applyTransitionAllNone: '没有别的接缝放得下这个转场',
+    split: '在播放头处分割', copy: '复制', cut: '剪切', paste: '粘贴', duplicate: '创建副本', duplicateShortcut: '创建副本（{{keys}}）', splitShortcut: '分割（{{keys}}）', delete: '删除', deleteShortcut: '删除（{{keys}}）', deleteKeepGap: '删除，留空当', trimLeft: '向左裁剪', trimRight: '向右裁剪', trimShortcut: '{{name}}（{{keys}}）', trimNeedsPlayhead: '先把播放头放到这一段里', closeGap: '合上空当', mute: '静音', unmute: '取消静音', editText: '改文字', alignToShot: '对齐到所在镜头', changeTransition: '换转场…', applyTransitionAll: '套用到所有接缝', removeTransition: '删除转场', addFromAssets: '从素材库添加…', alignToShotMissing: '这条字幕下面没有画面，先把它拖到某一镜上', applyTransitionAllNone: '没有别的接缝放得下这个转场',
   },
   shortcuts: { title: '快捷键', open: '快捷键（?）', rows: {
     play: '播放 / 暂停', step: '前后一帧', stepTen: '前后 10 帧', cut: '上 / 下一个剪切点', ends: '片头 / 片尾',
     splitAtPlayhead: '在播放头处分割', split: '分割选中片段', selectMode: '选择工具', splitMode: '分割工具',
-    selectAll: '全选', selectSide: '选中播放头左 / 右侧', duplicate: '创建副本', delete: '删除', rippleDelete: '涟漪删除',
-    deleteLeft: '删除播放头左侧', deleteRight: '删除播放头右侧', nudge: '微移选中', snap: '切换吸附', zoom: '缩小 / 放大', fit: '适配全片',
+    selectAll: '全选', selectSide: '选中播放头左 / 右侧', copy: '复制', cutClips: '剪切', paste: '粘贴', duplicate: '创建副本', delete: '删除', deleteKeepGap: '删除，留空当',
+    trimLeft: '向左裁剪', trimRight: '向右裁剪', nudge: '微移选中', snap: '切换吸附', zoom: '缩小 / 放大', fit: '适配全片',
     export: '导出', fullscreen: '全屏预览', undo: '撤销', redo: '重做', assistant: '收起 / 展开 Nomi', help: '快捷键面板',
   } },
   ruler: '时间刻度',
@@ -236,13 +236,13 @@ export const enTimelineEditor = {
   fitShortcut: 'Fit timeline ({{keys}})',
   aiArrangeShortcut: 'AI arrange: lay the finished shots onto the timeline in shot order',
   context: {
-    split: 'Split at playhead', duplicate: 'Duplicate', duplicateShortcut: 'Duplicate ({{keys}})', splitShortcut: 'Split ({{keys}})', delete: 'Delete', deleteShortcut: 'Delete ({{keys}})', rippleDelete: 'Ripple delete', deleteLeft: 'Delete left of playhead', deleteRight: 'Delete right of playhead', mute: 'Mute', unmute: 'Unmute', editText: 'Edit text', alignToShot: 'Align to shot', changeTransition: 'Change transition…', applyTransitionAll: 'Apply to all seams', removeTransition: 'Remove transition', addFromAssets: 'Add from Assets…', alignToShotMissing: 'No shot under this caption — drag it onto one first', applyTransitionAllNone: 'No other seam can take this transition',
+    split: 'Split at playhead', copy: 'Copy', cut: 'Cut', paste: 'Paste', duplicate: 'Duplicate', duplicateShortcut: 'Duplicate ({{keys}})', splitShortcut: 'Split ({{keys}})', delete: 'Delete', deleteShortcut: 'Delete ({{keys}})', deleteKeepGap: 'Delete, leave gap', trimLeft: 'Trim left', trimRight: 'Trim right', trimShortcut: '{{name}} ({{keys}})', trimNeedsPlayhead: 'Move the playhead inside this clip first', closeGap: 'Close gap', mute: 'Mute', unmute: 'Unmute', editText: 'Edit text', alignToShot: 'Align to shot', changeTransition: 'Change transition…', applyTransitionAll: 'Apply to all seams', removeTransition: 'Remove transition', addFromAssets: 'Add from Assets…', alignToShotMissing: 'No shot under this caption — drag it onto one first', applyTransitionAllNone: 'No other seam can take this transition',
   },
   shortcuts: { title: 'Keyboard shortcuts', open: 'Keyboard shortcuts (?)', rows: {
     play: 'Play / pause', step: 'One frame', stepTen: '10 frames', cut: 'Previous / next cut', ends: 'Start / end',
     splitAtPlayhead: 'Split at playhead', split: 'Split selected clip', selectMode: 'Select tool', splitMode: 'Split tool',
-    selectAll: 'Select all', selectSide: 'Select left / right of playhead', duplicate: 'Duplicate', delete: 'Delete', rippleDelete: 'Ripple delete',
-    deleteLeft: 'Delete left of playhead', deleteRight: 'Delete right of playhead', nudge: 'Nudge selection', snap: 'Toggle snapping', zoom: 'Zoom out / in', fit: 'Fit whole film',
+    selectAll: 'Select all', selectSide: 'Select left / right of playhead', copy: 'Copy', cutClips: 'Cut', paste: 'Paste', duplicate: 'Duplicate', delete: 'Delete', deleteKeepGap: 'Delete, leave gap',
+    trimLeft: 'Trim left', trimRight: 'Trim right', nudge: 'Nudge selection', snap: 'Toggle snapping', zoom: 'Zoom out / in', fit: 'Fit whole film',
     export: 'Export', fullscreen: 'Fullscreen preview', undo: 'Undo', redo: 'Redo', assistant: 'Collapse / expand Nomi', help: 'This panel',
   } },
   ruler: 'Time ruler',

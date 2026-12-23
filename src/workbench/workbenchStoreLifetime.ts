@@ -86,6 +86,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
     timelineSplitMode: 'project',
     timelineHistory: 'project',
     detachedTimelineClips: 'project',
+    timelineClipboard: 'project',
     editingPanelLayout: 'project',
     editingPanelHistory: 'project',
     // 「两侧栏放不下时留哪边」：上一个项目里点开的是哪边，与新项目无关。
@@ -124,6 +125,7 @@ export const workbenchStoreLifetime = declareStoreLifetime({
       timelineFitKey: '',
       timelinePlaying: false,
       selectedTimelineClipIds: [],
+      timelineClipboard: null,
       timelineSnapGuide: null,
       timelineSplitMode: false,
       timelineHistory: createTimelineHistory(),

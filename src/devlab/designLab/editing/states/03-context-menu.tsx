@@ -58,6 +58,6 @@ export const CONTEXT_MENU_STATES: readonly LabState[] = [
     name: '右键菜单 · 空轨（AI 拼片 / 从素材库添加）',
     source: '现役 TimelineContextMenu.tsx:110 —— kind="track"',
     coverage: 'shell',
-    render: () => <MenuCell height={140} target={{ kind: 'track', trackId: 'imageTrack' }} />,
+    render: () => <MenuCell height={140} target={{ kind: 'track', trackId: 'imageTrack', frame: 0 }} />,
   },
 ]
