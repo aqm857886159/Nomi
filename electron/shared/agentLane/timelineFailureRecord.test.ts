@@ -10,17 +10,17 @@ import { timelineFailureRecordFrom } from "./timelineFailureRecord";
 const failed = (toolName: string) => laneFailureFromDecision({
   toolName, code: "capability_execution_failed", message: "rejected", fallbackCode: "capability_execution_failed", nextAction: "Read again.",
   args: { operations: [{ kind: "trim" }, { kind: "move", clipId: "clip-secret" }] },
-  diagnostics: [{ code: "move_overlap", path: "operations.1", message: "overlap", operationIndex: 1 }],
+  diagnostics: [{ code: "clip_not_found", path: "operations.1", message: "missing", operationIndex: 1 }],
 });
 
 describe("edit_timeline 的失败记录", () => {
   it("记下哪种操作和真正的原因，遥测不再落成那个共用码", () => {
     const failure = failed("edit_timeline");
-    expect(failure.record).toEqual({ operation: "move", cause: "move_overlap" });
+    expect(failure.record).toEqual({ operation: "move", cause: "clip_not_found" });
     const stored = laneToolFailureOf({ failure: laneToolPublicFailure(failure) });
     expect(stored?.record).toEqual(failure.record);
     const props = agentToolFailedProps({ toolName: "edit_timeline", code: failure.code, attempt: 1, breakerTripped: false, record: failure.record }, {});
-    expect(props).toMatchObject({ failureCode: "move_overlap", operation: "move" });
+    expect(props).toMatchObject({ failureCode: "clip_not_found", operation: "move" });
     expect(isTelemetryProps(props, "agent.tool.failed")).toBe(true);
   });
 

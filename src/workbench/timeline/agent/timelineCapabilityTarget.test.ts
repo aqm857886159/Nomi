@@ -67,9 +67,9 @@ const executionGuard = {
 
 describe('canonical Timeline capability target', () => {
   // 一轮里改几次都只算一步：撤一次回到 Agent 动手之前；手改过以后不盖掉手改。
-  const turnEdit = (receipt: string, clipId: string, startFrame: number, turnId?: string) => {
+  const turnEdit = async (receipt: string, clipId: string, startFrame: number, turnId?: string) => {
     const baseRevision = timelineRevision(useWorkbenchStore.getState().timeline)
-    return applyEditWrite(executeTimelineWriteTarget({
+    return applyEditWrite(await executeTimelineWriteTarget({
       ...approval, receiptProposalId: receipt, approvalId: `approval-${receipt}`, ...(turnId ? { turnId } : {}),
       input: { operation: 'apply_edit_plan', planId: receipt, summary: 'Move', baseRevision, operations: [{ kind: 'move', clipId, startFrame }] },
       target: { kind: 'timeline', clipIds: [clipId] }, preconditions: { timeline: { revision: baseRevision } },
@@ -86,46 +86,47 @@ describe('canonical Timeline capability target', () => {
   const depth = () => useWorkbenchStore.getState().timelineHistory.entries.pastStates.length
   const content = () => timelineRevision(useWorkbenchStore.getState().timeline)
 
-  it('folds every write of one turn into one undo step that returns to before the turn', () => {
+  it('folds every write of one turn into one undo step that returns to before the turn', async () => {
     const before = content()
-    const first = turnEdit('receipt-1', 'clip-b', 60, 'turn-1')
-    const second = turnEdit('receipt-2', 'clip-a', 120, 'turn-1')
+    const first = await turnEdit('receipt-1', 'clip-b', 60, 'turn-1')
+    const second = await turnEdit('receipt-2', 'clip-a', 120, 'turn-1')
     expect(depth()).toBe(1)
     // 高亮和播放头按「这一轮动手之前」算：两次改动都标得出来，不只最后一次。
     const step = liveTimelineAgentStep()!
     const bands = timelineEditBands(step.before, useWorkbenchStore.getState().timeline)
     expect(new Set(bands.map((band) => band.clipId))).toEqual(new Set(['clip-a', 'clip-b']))
     expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(bands[0]!.startFrame)
-    expect(undoById(first.changeId)).toMatchObject({ ok: true, undone: true, revision: before })
+    expect(await undoById(first.changeId)).toMatchObject({ ok: true, undone: true, revision: before })
     expect(second.changeId).not.toBe(first.changeId)
     expect(content()).toBe(before)
     expect(depth()).toBe(0)
   })
 
-  it('keeps writes of different turns (and turn-less callers) as separate steps', () => {
-    turnEdit('receipt-1', 'clip-b', 60, 'turn-1')
-    turnEdit('receipt-2', 'clip-b', 90, 'turn-2')
-    turnEdit('receipt-3', 'clip-b', 120)
-    turnEdit('receipt-4', 'clip-b', 150)
+  it('keeps writes of different turns (and turn-less callers) as separate steps', async () => {
+    await turnEdit('receipt-1', 'clip-b', 60, 'turn-1')
+    await turnEdit('receipt-2', 'clip-b', 90, 'turn-2')
+    await turnEdit('receipt-3', 'clip-b', 120)
+    await turnEdit('receipt-4', 'clip-b', 150)
     expect(depth()).toBe(4)
   })
 
-  it('refuses to undo over a later manual edit and undoes the turn after ⌘Z takes that edit back', () => {
+  it('refuses to undo over a later manual edit and undoes the turn after ⌘Z takes that edit back', async () => {
     const before = content()
-    const applied = turnEdit('receipt-1', 'clip-b', 60, 'turn-1')
+    const applied = await turnEdit('receipt-1', 'clip-b', 60, 'turn-1')
     useWorkbenchStore.getState().captureTimelineUndo()
     changeWithoutUndoEntry(200)
     const manual = content()
-    expect(undoById(applied.changeId)).toMatchObject({ ok: false, undone: false, code: 'undo_stale_revision' })
+    expect(await undoById(applied.changeId)).toMatchObject({ ok: false, undone: false, code: 'undo_stale_revision' })
     expect(content()).toBe(manual)
-    expect(undoById('timeline:v1:receipt-never')).toMatchObject({ ok: false, code: 'undo_token_invalid' })
+    expect(await undoById('timeline:v1:receipt-never')).toMatchObject({ ok: false, code: 'undo_token_invalid' })
     useWorkbenchStore.getState().undoTimeline()
-    expect(undoById(applied.changeId)).toMatchObject({ ok: true, undone: true, revision: before })
+    expect(await undoById(applied.changeId)).toMatchObject({ ok: true, undone: true, revision: before })
   })
 
   beforeEach(() => {
     useWorkbenchStore.setState({
       timeline: fixture(),
+      timelinePlayheadFrame: 0,
       timelineHistory: createTimelineHistory(),
       persistRevision: 0,
     })

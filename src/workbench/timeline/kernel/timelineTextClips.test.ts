@@ -83,7 +83,7 @@ describe('外部客户端照 0.25.1 的说明写', () => {
     [{ action: 'remove' }, [D]],
   ])('%o', (fields, after) => {
     const base = { ...createDefaultTimeline(), textClips: [C, D] } as KernelTimeline
-    const result = editTimeline(base, [timelineOperationSchema.parse({ kind: 'text', clipId: 'c', ...fields })])
+    const result = editTimeline(base, [timelineOperationSchema.parse({ kind: 'text', clipId: 'c', ...fields }) as TimelineOperation])
     expect(result.diagnostics).toEqual([])
     expect(result.timeline.textClips).toEqual(after)
   })
