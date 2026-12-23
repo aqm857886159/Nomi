@@ -222,10 +222,15 @@ async function main() {
           try { await lane.execute({ kind: 'prompt', text }); }
           catch (e) { error = e instanceof Error ? e.message : String(e); }
           const parts = lane.projection().parts.slice(start);
-          const calls = parts.filter(p => p.kind === 'tool-call').map(p => ({ name: (p as { toolName: string }).toolName,
-            state: (p as { state?: string }).state }));
-          const results = parts.filter(p => p.kind === 'tool-result').map(p => ({ name: (p as { toolName?: string }).toolName,
-            isError: (p as { isError?: boolean }).isError, text: String((p as { text?: string }).text ?? '').slice(0, 400) }));
+          const toolParts = parts.filter(p => p.kind === 'tool');
+          const calls = toolParts.map(p => ({ name: p.toolCall.name ?? p.toolCall.title,
+            state: p.toolCall.status }));
+          const results = toolParts
+            .filter(p => p.toolCall.status === 'completed' || p.toolCall.status === 'failed')
+            .map(p => ({ name: p.toolCall.name ?? p.toolCall.title,
+              isError: p.toolCall.status === 'failed',
+              text: (p.toolCall.content?.[0]?.type === 'content' && p.toolCall.content[0].content.type === 'text'
+                ? p.toolCall.content[0].content.text : '').slice(0, 400) }));
           const assistantText = parts.filter(p => p.kind === 'assistant-text').map(p => (p as { text: string }).text).join('\n');
           turns.push({ input: text, error, calls, results, assistantText: assistantText.slice(0, 2500),
             httpCalls: httpLog.length - httpStart, shotCount: shots.length });

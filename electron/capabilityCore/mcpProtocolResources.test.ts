@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import { ProtocolError, ProtocolErrorCode, ResourceNotFoundError } from '@modelcontextprotocol/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -88,7 +89,7 @@ describe('MCP resources/read error normalization (G11)', () => {
     const missingSkill = await call(3, 'resources/read', { uri: skillUri })
     expect(missingSkill.error?.code).toBe(ProtocolErrorCode.InvalidParams)
     expect(missingSkill.error?.data).toEqual({ uri: skillUri })
-    expect(missingSkill.error?.message).toContain('未找到技能资源')
+    expect(missingSkill.error?.message).toContain(desktopT('resource.noSkill', {}, 'zh-CN'))
     const reconstructedSkillErr = ProtocolError.fromError(
       missingSkill.error!.code!,
       missingSkill.error!.message!,
@@ -124,7 +125,7 @@ describe('MCP resources/read error normalization (G11)', () => {
         else invoke.mockRejectedValueOnce(error)
         const response = await call(++id, 'resources/read', { uri })
         expect(response.error?.data).toEqual({ uri })
-        expect(response.error?.message).toContain(uri === skill ? 'Skill resource not found' : 'Artifact resource not found')
+        expect(response.error?.message).toContain(uri === skill ? desktopT('resource.noSkill', {}, 'en') : desktopT('resource.noArtifact', {}, 'en'))
       }
       for (const error of [{ httpStatus: 501 }, { code: 'ECONNREFUSED' }]) {
         invoke.mockRejectedValueOnce(error)

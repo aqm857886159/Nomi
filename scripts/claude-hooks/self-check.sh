@@ -136,17 +136,16 @@ if hit_block prior-art "$PRIOR_ART_RX"; then
   echo "【先查别人 · R5】结论默认是接入（P0），凭记忆判断 = 没查｜碰三方库的 API → Context7 查官方文档(R5.1)｜碰已登记核心依赖区（${PRIOR_ART_SCOPES}；真源 docs/engineering/framework-boundaries.json）写包装前必先查三项：(a) 已装 vs 最新上游 npm 版本与 changelog；(b) 官方文档 + 2–3 个同类世界一流产品；(c) 升级或框架原生 API 能否先删掉既有自写代码｜碰框架/SDK/运行时或它没用过的层 → 四列表「它提供/我们用了/我们另写了/我们拆散了」＋参考实现逐层对照（一致·有意不同[理由须是领域约束]·没想到）(R5.4)｜外部也读写的格式/协议先找规范、写偏差与理由（建议档）"
   echo ""
 fi
-# 调研时刻（R5 扩到交互 / 坑 / 指标，2026-10-19）：每个生命周期时刻一行，命中才出；都提醒「查 ≥3 个先例、记对决定的影响」。
-# 词表刻意收窄（泛词如「设计 / 格式 / 坑」不进），免得每轮都响；落点是设计卡 ★0，不是事后补文档。
-PRIOR_TAIL="查 ≥3 个先例，每条记「出处·它怎么做·对哪个决定的影响(改了/确认了)」，写进设计卡 ★0"
+# 调研时刻（R5 扩到交互/坑/指标）：命中才出；落点是设计卡 ★0。
+PRIOR_TAIL="A/B分流→A走L1机制跨界/L2同类/L3交互组件Icon→L4落点，查 ≥3 个先例记「出处·做法·改了/确认了」入 ★0"
 if hit_block research-direction '产品方向|做不做|值不值得做|要不要做|立项|竞品|对标'; then
-  echo "【调研 · 产品方向】别人怎么解决这件事、用户现在怎么凑合？${PRIOR_TAIL}"
+  echo "【调研 · 产品方向】别人怎么解决、用户怎么凑合？${PRIOR_TAIL}"
 fi
 if hit_block research-interaction '交互|操作方式|手势|信息架构|快捷键设计'; then
-  echo "【调研 · 交互】同类产品的做法与别人踩的坑先看再画，探索图旁放调研摘要｜${PRIOR_TAIL}"
+  echo "【调研 · 交互】L2同类与L3交互组件Icon语义及踩坑先看再画，摘要放图旁｜${PRIOR_TAIL}"
 fi
 if hit_block research-tech '选型|技术方案|架构方案|方案对比|换.{0,4}(库|框架)'; then
-  echo "【调研 · 技术选型】近邻开源的真实代码 + 官方文档(Context7)，坏先例也写｜${PRIOR_TAIL}"
+  echo "【调研 · 技术选型】L1机制跨界开源源码(核LICENSE/file:line)+官方文档(Context7)，坏先例也写｜${PRIOR_TAIL}"
 fi
 if hit_block research-format '文件格式|导出格式|协议规范|OTIO|FCPXML|EDL'; then
   echo "【调研 · 外部格式】先找规范，写我们的偏差与理由｜${PRIOR_TAIL}"
@@ -170,7 +169,7 @@ if hit_block completion '做完|修好|验收|走查|交付|给你看|可以合�
 fi
 # 修 bug（P2 全文在 docs/engineering/principles-detail.md）
 if hit_block root-cause 'bug|回归|根因|修复|崩|卡死|报错'; then
-  echo "【修根因 · P2】三层照 CLAUDE.md P2 交；动代码前走 .agents/skills/root-cause-remediation，先答四问：①身份 这段代码是不是在入口之后，靠解析、按类型或名字分支、列清单、自己再算一遍，去找回本该带着的信息？②状态 到点以后事情归谁跟、谁负责结束？「不知道」和没核过、过期的知道，有没有被当成失败、没发生或还对？③目的 目标那句是谁、在改之前写的？什么都不做、全部拦下时，目标测试红不红？④挡 代价落在谁身上？「不做」是不是目的的一部分？不是的话在弥补哪一条？同一处近 14 天第 3 个 fix → 先方向检查(RW)。全文 docs/engineering/rules.md#p2"
+  echo "【修根因 · P2】三层照 CLAUDE.md P2 交；动代码前走 .agents/skills/root-cause-remediation，先答四问：①身份 这段代码是不是在入口之后，靠解析、按类型或名字分支、列清单、自己再算一遍，去找回本该带着的信息？②状态 到点以后事情归谁跟、谁负责结束？「不知道」和没核过、过期的知道，有没有被当成失败、没发生或还对？③目的 目标那句是谁、在改之前写的？什么都不做、全部拦下时，目标测试红不红？④挡 代价落在谁身上？「不做」是不是目的的一部分？不是的话在弥补哪一条？同一处近 14 天第 3 个 fix → 先方向检查(RW)。全文 docs/engineering/principles-detail.md（P2）"
   echo ""
 fi
 # 方向检查（RW）：用户消息出现「第 N 轮 / 再修 / 又坏了 / 还是不对」这类反复修的信号

@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings';
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { MCP_CAPABILITY_RESOLVER } from "./mcpCapabilityProjection";
@@ -32,8 +33,8 @@ describe("M2 semantic editing surface", () => {
   });
 
   it.each([
-    ["zh-CN", "改用 `nomi_read`，target=timeline"],
-    ["en", 'Use `nomi_read` with target="timeline"'],
+    ["zh-CN", desktopT("mcp.timelineReadHint", {}, "zh-CN")],
+    ["en", desktopT("mcp.timelineReadHint", {}, "en")],
   ] as const)("rejects the retired timeline name with migration guidance in %s", async (locale, hint) => {
     const frames: unknown[] = [];
     const invoke = vi.fn();
@@ -139,7 +140,7 @@ describe("M2 semantic editing surface", () => {
     const response = frames.find((frame) => (frame as { id?: number }).id === 2) as { result?: { structuredContent?: { nomiOutcome?: Record<string, unknown> } } };
     expect(response.result?.structuredContent?.nomiOutcome).toMatchObject({ operation: "document.write", applied: false, denied: true, reason: "declined" });
     expect(frames.find((frame) => (frame as { id?: number }).id === 2)).toMatchObject({
-      result: { content: [{ text: "Not applied: the document change was not approved." }] },
+      result: { content: [{ text: desktopT('document.denied', {}, 'en') }] },
     });
     expect(invoke.mock.calls.map(([method]) => method)).toEqual(["document.write-target"]);
     protocol.dispose();
