@@ -37,6 +37,15 @@ describe('聊天里的时间轴回执', () => {
     expect(collapseV4Flow([other, row as never], t)).toContainEqual(row)
   })
 
+  it('改完创作者又手改过：撤销钮和「完成」照旧，带一句「按 ⌘Z」', () => {
+    changeState.mockReturnValue('latest')
+    const facts = timelineReceiptFacts(ids, undefined, t)('call-a')!
+    expect(facts).toMatchObject({ jumpable: true, undoable: true, expanded: true })
+    expect(facts.undoHint).toContain('agentPanelV4.capErrUndoStaleRevisionHint')
+    expect(facts).not.toHaveProperty('trailing')
+    expect(timelineReceiptFacts(ids, 'receipt-a', t)('call-a')).not.toHaveProperty('undoHint')
+  })
+
   it('这次会话之外的旧回执不编内容', () => {
     expect(timelineReceiptFacts(ids, 'receipt-a', t)('call-old')).toBeUndefined()
     expect(timelineReceiptFacts(ids, 'receipt-a', t)('call-unknown')).toBeUndefined()

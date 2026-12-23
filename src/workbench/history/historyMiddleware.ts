@@ -71,9 +71,14 @@ function createSessionHistory<T>(limit: number) {
     temporal: journal,
     // Enumerable session material for the project asset-liveness scan.
     get entries() { return journal.getState() },
-    /** Agent 那一次改动现在是什么下场；历史里已经没有它（换了项目、超出步数上限）时 undefined。 */
-    changeState(changeId: string): 'applied' | 'undone' | undefined {
-      if (journal.getState().pastStates.some(frame => holds(frame as Frame<T>, changeId))) return 'applied'
+    /**
+     * Agent 那一次改动现在是什么下场；历史里已经没有它（换了项目、超出步数上限）时 undefined。
+     * latest = 它是那一轮最后一次改动，上面最多只压着创作者自己的步骤。
+     */
+    changeState(changeId: string): 'latest' | 'applied' | 'undone' | undefined {
+      const past = journal.getState().pastStates as Frame<T>[]
+      const at = past.findIndex(frame => holds(frame, changeId))
+      if (at >= 0) return past[at]!.metadata!.changeId === changeId && !past.slice(at + 1).some(frame => frame.metadata) ? 'latest' : 'applied'
       if (discarded.has(changeId) || unapplied().some(frame => holds(frame, changeId))) return 'undone'
       return undefined
     },

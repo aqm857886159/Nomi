@@ -5,6 +5,7 @@ import { showUndoToast } from '../../utils/showUndoToast'
 import { createWorkbenchAdoptionPorts } from '../adoption/adoptionStorePorts'
 import { TimelineAgentReceiptEffect } from '../ai/resident/TimelineAgentReceiptEffect'
 import { laneClient } from '../ai/lane/laneClient'
+import { undoTimelineReceipt } from '../ai/resident/timelineReceipt'
 import { executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
 import { editTimeline, timelineRevision } from '../timeline/kernel/timelineKernel'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -197,16 +198,38 @@ describe('timeline and layout session history', () => {
       return `timeline:v1:${changeId}`
     }
     const first = commit('one', 'receipt-one')
-    expect(history.changeState(first)).toBe('applied')
+    expect(history.changeState(first)).toBe('latest')
     state().undoTimeline()
     expect(history.changeState(first)).toBe('undone')
     state().redoTimeline()
-    expect(history.changeState(first)).toBe('applied')
+    expect(history.changeState(first)).toBe('latest')
     expect(history.entries.pastStates.at(-1)?.metadata?.changeId).toBe(first)
     state().undoTimeline()
     const second = commit('two', 'receipt-two')
     expect(history.changeState(first)).toBe('undone')
-    expect(history.changeState(second)).toBe('applied')
+    expect(history.changeState(second)).toBe('latest')
+  })
+
+  it('leaves a later hand edit alone when the receipt undo is pressed', () => {
+    const history = state().timelineHistory
+    const base = state().timeline
+    const revision = timelineRevision(base)
+    executeTimelineWriteTarget({
+      projectId: 'A', target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision } },
+      receiptProposalId: 'hand-covered', approvalId: 'approval', actionHash: 'a'.repeat(64),
+      signal: new AbortController().signal, assertCurrent() {}, turnId: 'turn-hand',
+      input: { operation: 'apply_edit_plan', planId: 'hand', summary: 'hand', baseRevision: revision,
+        operations: [{ kind: 'text', action: 'add', id: 'hand', style: 'caption', text: 'hand', startFrame: 0, endFrame: 12 }] },
+    })
+    const changeId = 'timeline:v1:hand-covered'
+    state().removeTimelineTextClip('hand')
+    const byHand = state().timeline
+    expect(history.changeState(changeId)).toBe('latest')
+    expect(undoTimelineReceipt('hand-covered')).toBe(false)
+    expect(state().timeline).toEqual(byHand)
+    state().undoTimeline()
+    expect(undoTimelineReceipt('hand-covered')).toBe(true)
+    expect(history.changeState(changeId)).toBe('undone')
   })
 
   it.each([

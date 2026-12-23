@@ -113,6 +113,8 @@ export type ToolReceipt = Readonly<{
   jumpable?: boolean
   /** 这次时间轴改动已经撤掉了：行留在原处，只剩灰字。 */
   undone?: boolean
+  /** Agent 改完创作者又改过：点「撤销」不替他退，行下面显示这一句。 */
+  undoHint?: string
   /**
    * 这一行是**答完的反问**（`laneViewModel` 是唯一产地）。
    *

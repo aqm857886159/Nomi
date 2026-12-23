@@ -117,6 +117,7 @@ const AWAY_DONE = 'WALK_AWAY_DONE'
 const TOAST_TEXT = uiText(locale, 'agentResident.timelineAppliedReceipt')
 const UNDO_TEXT = uiText(locale, 'common.undo')
 const UNDONE_TEXT = uiText(locale, 'agentPanelV4.receiptUndone')
+const HINT_TEXT = uiText(locale, 'agentPanelV4.capErrUndoStaleRevisionHint')
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
 let failure
@@ -261,6 +262,28 @@ try {
   const undo = win.locator('[data-v4-block="tool"]:visible').filter({ has: win.locator('[data-v4-receipt-view]') })
     .getByRole('button', { name: UNDO_TEXT }).first()
   const rowUndoProof = await proveProbe(undo, '撤销前回执行上有撤销钮')
+  // 创作者自己又改了一下（在时间轴上删掉后半段）：撤销钮还在，点了不替他退，带他回时间轴。
+  await win.locator('.workbench-preview .workbench-timeline [data-testid="timeline-clip"]').last().click()
+  await win.keyboard.press('Delete')
+  await expect.poll(async () => (await persistedVideoClips()).length, { message: '手改落盘', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
+  // 停在聊天输入框里、人在文稿页时点。
+  await clickOrFail(win.locator('nav.nomi-stepper [data-mode="creation"]').first(), '切到文稿页')
+  await ensureAgentPanelOpen(win, '文稿页叫出 Nomi')
+  await win.locator(`${COMPOSER_INPUT}:visible`).first().click()
+  const hint = win.locator('[data-v4-receipt-undo-hint]:visible')
+  await clickOrFail(undo, '手改后点回执里的撤销')
+  await expect(hint, '手改后点撤销要说清怎么退').toHaveText(HINT_TEXT, { timeout: DEFAULT_TIMEOUT_MS })
+  const hintProof = await proveProbe(hint.first(), '手改后那句话出现过')
+  await expect(timelinePanel, '键盘焦点交给时间轴').toBeFocused()
+  expect((await persistedVideoClips()).length, '手改一帧不动').toBe(1)
+  await screenshotSettled(win, { path: path.join(shotsDir, '04a-hand-edited.png') })
+  await win.keyboard.press(`${MOD}+z`)
+  await expect.poll(async () => (await persistedVideoClips()).length, { message: '⌘Z 先退自己那步', timeout: DEFAULT_TIMEOUT_MS }).toBe(2)
+  await expectAbsent(hint, { provenBy: hintProof, message: '能直接退了，那句话收起来' })
+  // 在聊天里打过字、再点一下时间轴上的片段：接着按键就是时间轴的。
+  await win.locator(`${COMPOSER_INPUT}:visible`).first().click()
+  await timelinePanel.locator('[data-testid="timeline-clip"]').first().click()
+  await expect(timelinePanel, '点时间轴后焦点不留在聊天输入框').toBeFocused()
   await clickOrFail(undo, '回执里的撤销')
   await expect.poll(async () => (await persistedVideoClips()).length, { message: '一下撤回', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   await expectAbsent(band, { provenBy: bandProof, message: '撤掉以后不该再标着' })

@@ -1,5 +1,6 @@
 import { makeChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
-import { timelineAgentEditOf } from '../../timeline/agent/timelineAgentEdits'
+import { liveTimelineAgentStep, timelineAgentEditOf } from '../../timeline/agent/timelineAgentEdits'
+import { focusPreviewTimeline } from '../../timeline/timelineShortcuts'
 import { timelinePlanLines } from '../../timeline/agent/timelinePlanSummary'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { laneClient } from '../lane/laneClient'
@@ -10,6 +11,28 @@ import { redactResidentSensitiveText } from './residentToolText'
 export function timelineReceiptOnScreen(turnId: string | undefined): boolean {
   if (!turnId || useWorkbenchStore.getState().projectAgentDockCollapsed) return false
   return laneClient.projection().parts.some(part => part.entryId === turnId)
+}
+
+/** 「查看」：切到预览、播放头到第一处改动、键盘焦点交给时间轴。 */
+export function showTimelineReceiptChange(receiptProposalId: string): void {
+  const edit = timelineAgentEditOf(receiptProposalId)
+  if (!edit) return
+  const workbench = useWorkbenchStore.getState()
+  workbench.setWorkspaceMode('preview')
+  workbench.setTimelinePlayhead(edit.frame)
+  focusPreviewTimeline()
+}
+
+/**
+ * 回执和提示上的「撤销」只退 Agent 那一步。创作者在它之后又改过：一帧不动，带他到时间轴上自己按 ⌘Z。
+ */
+export function undoTimelineReceipt(receiptProposalId: string): boolean {
+  if (liveTimelineAgentStep()?.metadata.receiptProposalId !== receiptProposalId) {
+    showTimelineReceiptChange(receiptProposalId)
+    return false
+  }
+  useWorkbenchStore.getState().undoTimeline()
+  return true
 }
 
 /**
@@ -34,7 +57,12 @@ export function timelineReceiptFacts(
       output: lines.map(line => `- ${line}`).join('\n'),
       ...(state === 'undone'
         ? { undone: true, expanded: true, trailing: t('agentPanelV4.receiptUndone') }
-        : { jumpable: true, ...(receiptId === liveReceiptId ? { undoable: true, expanded: true } : {}) }),
+        : {
+            jumpable: true,
+            // 可撤和「你改过」长一个样；点下去能不能直接退，撤销历史说了算。
+            ...(receiptId === liveReceiptId || state === 'latest' ? { undoable: true, expanded: true } : {}),
+            ...(receiptId !== liveReceiptId && state === 'latest' ? { undoHint: t('agentPanelV4.capErrUndoStaleRevisionHint') } : {}),
+          }),
     }
   }
 }

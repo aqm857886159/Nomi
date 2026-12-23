@@ -100,6 +100,14 @@ export function registerTimelineHistoryShortcut(surface: () => Element | null, u
   })
 }
 
+/** 把键盘焦点交给预览页的时间轴，接着按 ⌘Z 退的就是时间轴。刚切过页面时它还没露出来，逐帧再试。 */
+export function focusPreviewTimeline(framesLeft = 30): void {
+  if (typeof document === 'undefined') return
+  const panel = document.querySelector<HTMLElement>('.workbench-preview [data-shortcut-surface="timeline"]')
+  panel?.focus({ preventScroll: true })
+  if ((!panel || document.activeElement !== panel) && framesLeft > 0) requestAnimationFrame(() => focusPreviewTimeline(framesLeft - 1))
+}
+
 export type TimelinePanelShortcutDeps = {
   primaryClipId: string
   selectedTextClipId: string
