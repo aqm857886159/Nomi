@@ -3654,15 +3654,7 @@
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
-      "path": "src/workbench/generationCanvas/nodes/promptDiff.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
       "path": "src/workbench/generationCanvas/nodes/promptReferenceImages.ts",
-      "reason": "画布节点：各类生成节点的界面与状态呈现"
-    },
-    {
-      "path": "src/workbench/generationCanvas/nodes/promptTranslate*",
       "reason": "画布节点：各类生成节点的界面与状态呈现"
     },
     {
@@ -4982,6 +4974,10 @@
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
     },
     {
+      "path": "src/workbench/assets/PromptSuggestionPanel.tsx",
+      "reason": "画布和 Agent 的提示词候选展示与选择，按入口组合项目素材引用、技能、提示词和画布帮写工具，定位与长列表复用 Floating UI 和 TanStack Virtual"
+    },
+    {
       "path": "src/workbench/assets/ThumbCornerX.tsx",
       "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
     },
@@ -5019,7 +5015,7 @@
     },
     {
       "path": "src/workbench/assets/prompt*",
-      "reason": "素材库界面：项目素材的浏览、分组、拖入画布"
+      "reason": "提示词编辑器的素材引用、候选选择、帮写与翻译，保留项目素材身份和引用顺序"
     },
     {
       "path": "src/workbench/assets/referenceNames.ts",
@@ -9536,6 +9532,7 @@
       "paths": [
         "src/siteDemo/kit/demoTrack.ts",
         "src/siteDemo/kit/player.tsx",
+        "src/siteDemo/kit/desktopOnly.ts",
         "src/siteDemo/kit/memoryStorage.ts",
         "src/siteDemo/siteDemo.tsx"
       ],
