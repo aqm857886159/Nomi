@@ -1,11 +1,10 @@
 
 
-/** 帧 → `0:03.00`。给属性面板的「起点」这类要精确对齐的读数。 */
+/** 帧 → `0:03.40`。时间轴、预览条、属性栏写时间都用这一个写法。先算成整的百分之一秒再拆，59.999 秒进位到 `1:00.00`。 */
 export function timelineTimecodePrecise(frame: number, fps: number): string {
-  const safeFps = fps > 0 ? fps : 30
-  const total = Math.max(0, frame) / safeFps
-  const minutes = Math.floor(total / 60)
-  return `${minutes}:${(total - minutes * 60).toFixed(2).padStart(5, '0')}`
+  const hundredths = Math.round((Math.max(0, frame) / (fps > 0 ? fps : 30)) * 100)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${Math.floor(hundredths / 6000)}:${pad(Math.floor(hundredths / 100) % 60)}.${pad(hundredths % 100)}`
 }
 
 /** 帧长 → 秒数字符串（不带单位，调用方自己拼 i18n 的「秒」）。 */

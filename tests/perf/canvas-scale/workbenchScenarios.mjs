@@ -12,6 +12,7 @@
 // 卡摆出来就一直开着——没人按「生成」，零花费。
 import { buildVideoPresentationProbeScript, summarizeVideoProbeResult } from './previewCutOracle.mjs'
 import { timelineTrimHistory } from './timelineTrimHistory.mjs'
+import { seedLongTimeline, TIMELINE_LONG_SCENARIOS, timelineLong } from './timelineLong.mjs'
 import { generationIdle, prepareGenerationIdle } from './generationIdleScenario.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -43,6 +44,7 @@ export const WORKBENCH_SCENARIOS = Object.freeze([
   'timeline-play',
   'timeline-scrub',
   'timeline-trim-history',
+  ...TIMELINE_LONG_SCENARIOS,
   'pan-while-generating',
   'generation-idle',
   'pan-while-agent-streaming',
@@ -111,6 +113,10 @@ export async function prepareWorkbenchLaunch(scenario, { fixture, root, repoRoot
   if (DOCUMENT_TYPING_SIZES[scenario]) {
     const { paragraphs, charsPerParagraph } = DOCUMENT_TYPING_SIZES[scenario]
     seedLongDocument(fixture, paragraphs, charsPerParagraph)
+    return { launch: {}, close: async () => {} }
+  }
+  if (TIMELINE_LONG_SCENARIOS.includes(scenario)) {
+    seedLongTimeline(fixture)
     return { launch: {}, close: async () => {} }
   }
   if (scenario === 'text-node-typing') {
@@ -349,6 +355,10 @@ export async function runWorkbenchScenario(page, scenario, ctx) {
   if (scenario === 'timeline-trim-history') {
     await ensurePreview(page, ctx)
     return timelineTrimHistory(page, ctx)
+  }
+  if (TIMELINE_LONG_SCENARIOS.includes(scenario)) {
+    await ensurePreview(page, ctx)
+    return timelineLong(page, scenario, ctx)
   }
   if (scenario === 'timeline-scrub') return timelineScrub(page, ctx)
   if (scenario === 'generation-idle') return generationIdle(page, ctx)

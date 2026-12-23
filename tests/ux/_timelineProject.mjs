@@ -18,25 +18,37 @@ const SHOT_DIR = walkEvidenceDir()
 export const assetUrl = (id, name) => `nomi-local://asset/${id}/assets/generated/${name}`
 export const snapTo = (win, name) => screenshotSettled(win, { path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-${name}.png`) })
 
-export function timelineProject(id, timeline, fixtures) {
+/**
+ * timeline 给一张时间轴，或给 (项目目录) => 项目内容（要带画布节点、分镜方案的长片用，见 _longTimeline.mjs）。
+ * viewport 是窗口大小，不给就是走查常用的那个。
+ */
+export function timelineProject(id, timeline, fixtures = [], viewport = { width: 1280, height: 933 }) {
+  const generationCanvas = { nodes: [], edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } }
   const world = buildWorld({
     rootDir: makeTempDir(`nomi-${id}-`),
     projects: [{
       id, name: id,
-      payload: { timeline, generationCanvas: { nodes: [], edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } } },
+      payload: { ...(typeof timeline === 'function' ? {} : { timeline }), generationCanvas },
     }],
   })
   const root = world.projects[0].lastKnownRootPath ?? world.projects[0].rootPath
   fs.mkdirSync(path.join(root, 'assets', 'generated'), { recursive: true })
   for (const name of fixtures) fs.copyFileSync(path.join(repoRoot, 'tests/ux/fixtures', name), path.join(root, 'assets', 'generated', name))
+  const projectFile = path.join(root, '.nomi', 'project.json')
+  if (typeof timeline === 'function') {
+    const { nodes, ...content } = timeline(root)
+    const record = JSON.parse(fs.readFileSync(projectFile, 'utf8'))
+    record.payload = { ...record.payload, ...content, generationCanvas: { ...generationCanvas, nodes } }
+    fs.writeFileSync(projectFile, JSON.stringify(record, null, 1))
+  }
   return {
     savedTimeline() {
-      const saved = JSON.parse(fs.readFileSync(path.join(root, '.nomi', 'project.json'), 'utf8'))
+      const saved = JSON.parse(fs.readFileSync(projectFile, 'utf8'))
       return saved.payload?.timeline ?? saved.timeline
     },
     async open(scrollTo) {
       const { app, win } = await launchNomiApp({
-        name: id, world, settleMs: 1200, args: ['--disable-gpu'], viewportSize: { width: 1280, height: 933 },
+        name: id, world, settleMs: 1200, args: ['--disable-gpu'], viewportSize: viewport,
         mainRequire: [path.join(repoRoot, 'tests/ux/_quietWalk.cjs')],
         initialLocalStorage: { 'nomi:splash:v1': 'seen', 'nomi:journey-tour:v1': 'seen', 'nomi-color-scheme': SCHEME, 'nomi:locale:v1': LOCALE },
       })

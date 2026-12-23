@@ -58,7 +58,7 @@
   --nomi-axis-y: #16a34a;
   --nomi-axis-z: #3b82f6;
   /* 时间轴吸附反馈（暖橙，与 accent 蓝互补、对比最大；仅拖动中临时出现） */
-  --nomi-snap: oklch(0.72 0.18 30);
+  --nomi-snap: oklch(0.67 0.18 30);
   --nomi-snap-tag: oklch(0.45 0.18 30);
   /* 品牌 mark 底色（§3.9 深底+白笔画）。暗色提亮见下方 dark 块。 */
   --nomi-logo-ground: oklch(0.22 0.01 80);

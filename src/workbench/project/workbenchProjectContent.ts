@@ -49,7 +49,7 @@ export const PROJECT_SESSION_FIELD_ROLES: Readonly<Record<string, Readonly<Recor
     projectAgentDraft: 'pending', projectAgentDraftDisplayText: 'pending', projectAgentDraftIntent: 'pending',
     projectAgentAttachments: 'pending', projectAgentReferences: 'pending', selectedLibraryPrompt: 'pending', creationActiveSkill: 'pending',
     persistedTimelineScale: { none: '手动确认的时间轴缩放数值' },
-    timelineFitKey: { none: '上次适配用的时长与宽度键，只用来跳过重复适配' },
+    timelineFittedTo: { none: '上次适配用的时长与面板宽：跳过重复适配，也用来算能缩到多小' },
     timelinePlayheadFrame: { none: '实时播放头帧，持久化时并入 timeline.playheadFrame' },
     timelineHistory: 'session-undo', detachedTimelineClips: 'session-undo',
     workspaceMode: UI_STATE, activeCategoryId: UI_STATE, categoryViewports: UI_STATE, canvasFitNonce: UI_STATE, canvasFitCategoryId: UI_STATE,

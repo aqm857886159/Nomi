@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { useWorkbenchStore } from '../workbenchStore'
-import { deriveTimelinePanelDefaultHeight, TIMELINE_PANEL_DEFAULT, TIMELINE_PANEL_MAX, TIMELINE_PANEL_MIN, clampTimelinePanelHeight } from './timelinePanelBounds'
+import { TIMELINE_PANEL_DEFAULT, TIMELINE_PANEL_MAX, TIMELINE_PANEL_MIN, clampTimelinePanelHeight } from './timelinePanelBounds'
 import { dockCollapsedByDefault, readDockCollapsed, writeDockCollapsed } from '../generation/dockCollapsePrefs'
 
 const source = fs.readFileSync(path.join(process.cwd(), 'src/workbench/timeline/TimelinePanel.tsx'), 'utf8')
@@ -17,7 +17,7 @@ const source = fs.readFileSync(path.join(process.cwd(), 'src/workbench/timeline/
 describe('timeline panel overflow layout', () => {
   const tracksBlock = source.slice(
     source.indexOf("'workbench-timeline__tracks'"),
-    source.indexOf("'workbench-timeline__ruler'"),
+    source.indexOf('<TimelineRuler'),
   )
 
   it('keeps the track viewport vertically scrollable when derived rows exceed panel height', () => {
@@ -111,34 +111,21 @@ describe('面板高度下限 = 只剩头部行', () => {
   })
 
   /**
-   * 2026-09-13 真机反馈「拉上来太大了，核心只要两个轨道一个图片一个视频可以预览就行」。
-   * 默认高度必须由内容派生：宿主顶缝 + 顶边线 + 面板内边距 + 工具条行 + 标尺行 + **两条主轨行** + 滚动条占位。
-   * 这里的数字是**独立重算**（不 import 那几个私有常量），拍板前的 188 会直接打红。
+   * 默认高度由内容派生，不拍一个数：外壳 + 内边距 + 工具条行 + 标尺 + 一行画面 + 「加配乐」那一行 + 滚动条占位。
+   * 2026-12-23 起空轨不占行、一行画面是名字 20 + 画面 44 + 波形 20，默认能看全的就是一行画面，
+   * 总高仍是 2026-09-13 真机反馈「拉上来太大了」之后定下的 269。这里的数字独立重算，不 import 那几个常量。
    */
-  it('展开态默认高度刚好装下两条主轨（图片轨 + 视频轨）', () => {
+  it('展开态默认高度刚好装下标尺、一行画面和「加配乐」那一行', () => {
     const hostChrome = 8 + 1 // GenerationWorkspace pt-2 + TimelinePanel border-t
     const padding = 12 + 16 // TimelinePanel compact: pt-3 + pb-4
     const toolbarRow = 8 + (1 + 4 + 32 + 4 + 1) + 8
-    const rulerRow = 22 + 6 // .workbench-timeline__ruler: h-[22px] mb-1.5
-    const primaryTrackRow = 42 + 20 + 6 // 片段区 + 固定接缝行 + mb-1.5
-    expect(TIMELINE_PANEL_DEFAULT).toBe(hostChrome + padding + toolbarRow + rulerRow + 2 * primaryTrackRow + 10)
+    const ruler = 24 + 4
+    const videoRow = 20 + (20 + 44 + 20) + 6 // 接缝行 + 三层 + 行距
+    const addRow = 30
+    expect(TIMELINE_PANEL_DEFAULT).toBe(hostChrome + padding + toolbarRow + ruler + videoRow + addRow + 6)
     expect(TIMELINE_PANEL_DEFAULT).toBe(269)
-    // 两条主轨装不下的那个旧值不许再回来。
-    expect(TIMELINE_PANEL_DEFAULT).toBeGreaterThan(hostChrome + padding + toolbarRow + rulerRow + primaryTrackRow)
     // 默认值必须落在可拖区间里，否则一展开就被 clamp 成另一个数。
-    expect(TIMELINE_PANEL_DEFAULT).toBeGreaterThanOrEqual(TIMELINE_PANEL_MIN)
-    expect(TIMELINE_PANEL_DEFAULT).toBeLessThanOrEqual(TIMELINE_PANEL_MAX)
     expect(clampTimelinePanelHeight(TIMELINE_PANEL_DEFAULT)).toBe(TIMELINE_PANEL_DEFAULT)
-  })
-
-  it('derives one extra primary track from the same row geometry', () => {
-    const hostChrome = 8 + 1
-    const primaryTrackRow = 42 + 20 + 6
-    const padding = 12 + 16
-    const toolbarRow = 8 + (1 + 4 + 32 + 4 + 1) + 8
-    const rulerRow = 22 + 6
-    expect(deriveTimelinePanelDefaultHeight(3) - deriveTimelinePanelDefaultHeight(2)).toBe(primaryTrackRow)
-    expect(deriveTimelinePanelDefaultHeight(0)).toBe(hostChrome + padding + toolbarRow + rulerRow + 10)
   })
 
   it('钳制仍然守住上下限与默认值', () => {

@@ -7,6 +7,8 @@ import { WorkbenchButton } from '../../design'
 import { notify } from '../../ui/notificationPolicy'
 import { ASSET_LIBRARY_DRAG_MIME } from '../assets/assetLibraryDrag'
 import { addAssetToTimeline, tryAddAssetFromDragData } from './addAssetToTimeline'
+import { TimelineBlankHead } from './TimelineTrackHead'
+import { TIMELINE_ADD_ROW_HEIGHT } from './timelinePanelBounds'
 import AssetPicker from '../assets/AssetPicker'
 import AssetPickerPopover from '../assets/AssetPickerPopover'
 import { useOpenProjectId } from '../project/useOpenProjectId'
@@ -17,11 +19,10 @@ import { assetRefFromDesktopAsset } from '../assets/useAllProjectAssets'
 import { filePathsFromDrop, importLocalPathsToLibrary } from '../assets/assetLibraryLocalImport'
 
 /**
- * 叠加层收起条（方案 B 的空态 + 方案 A 的视觉，用户拍板）。
- * 配乐/字幕为空时不占整条副轨，收成这一条细行，**沿用空轨「浅虚线 lane + 淡灰提示」语言**(不再手写彩色 pill)：
- *  - 配乐：整条虚线 lane = 拖放区(拖素材库音频直接落,落到播放头)，保留落点与配乐按钮。
- *  - 字幕：右侧一个 WorkbenchButton 极简钮(点击在播放头加字幕)。只在预览(showText)给。
- * 只空音频(生成画布)→只虚线拖放 lane;只空字幕(音频已有 clip)→只一个「+ 字幕」钮。
+ * 「加配乐 / 加字幕」那一行：配乐为空时不占整条轨，收成这一条细行。
+ *  - 配乐：整条虚线行 = 拖放区（拖素材库音频直接落，落到播放头），另有一颗配乐钮。
+ *  - 字幕：一颗钮，点击在播放头加字幕。只在预览（showText）给。
+ * 两颗钮贴着行头，放大后横着滚也不会跑到屏外。
  */
 export function TimelineSecondaryAddRow({
   showAudio,
@@ -155,59 +156,44 @@ export function TimelineSecondaryAddRow({
     </WorkbenchButton>
   ) : null
 
+  const buttons = <span className="sticky left-[calc(var(--workbench-timeline-label-width)+4px)] ml-1 inline-flex items-center gap-1">{musicBtn}{subtitleBtn}</span>
+
   return (
-    <div
-      className={cn(
-        'workbench-timeline-secondary-add',
-        'w-full min-h-[30px] grid grid-cols-[var(--workbench-timeline-label-width)_minmax(0,1fr)]',
-        'items-center mb-1 border-b-0 gap-2',
-      )}
-      data-testid="timeline-secondary-add"
-    >
-      <span
-        className={cn(
-          'sticky left-0 z-[3] min-w-0 pr-3 flex items-center gap-[7px] text-micro text-[var(--workbench-muted)]',
+    <div className="workbench-timeline-secondary-add mb-1.5" data-testid="timeline-secondary-add">
+      <div className="flex" style={{ height: TIMELINE_ADD_ROW_HEIGHT }}>
+        <TimelineBlankHead />
+        {showAudio ? (
+          <div
+            className={cn(
+              'flex h-full w-[var(--workbench-timeline-content-width)] flex-none items-center rounded-nomi-sm',
+              'border border-dashed transition-[background,border-color] duration-nomi-fast ease-nomi-fast',
+              dropHover ? 'border-nomi-ink-60 bg-workbench-lane' : 'border-nomi-line',
+            )}
+            data-testid="timeline-secondary-audio-drop"
+            onDragEnter={(e) => {
+              if (acceptsAudio(e.dataTransfer.types)) {
+                e.preventDefault()
+                setDropHover(true)
+              }
+            }}
+            onDragOver={(e) => {
+              if (acceptsAudio(e.dataTransfer.types)) {
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'copy'
+              }
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setDropHover(false)
+            }}
+            onDrop={onDrop}
+          >
+            {buttons}
+          </div>
+        ) : (
+          <div className="flex w-[var(--workbench-timeline-content-width)] flex-none items-center">{buttons}</div>
         )}
-      >
-        <span className="flex-none w-2 h-2 rounded-full bg-[var(--nomi-ink-20)]" aria-hidden="true" />
-        <span className="truncate">{t('timelineEditor.secondary.overlay')}</span>
-      </span>
-      {showAudio ? (
-        <div
-          className={cn(
-            'relative h-[26px] flex items-center justify-center rounded-[var(--nomi-radius-sm)]',
-            'border border-dashed transition-[background,border-color] duration-nomi-fast ease-nomi-fast',
-            dropHover
-              ? 'border-[var(--workbench-audio)] bg-[var(--workbench-audio-soft)]'
-              : 'border-[var(--nomi-line)]',
-          )}
-          data-testid="timeline-secondary-audio-drop"
-          onDragEnter={(e) => {
-            if (acceptsAudio(e.dataTransfer.types)) {
-              e.preventDefault()
-              setDropHover(true)
-            }
-          }}
-          onDragOver={(e) => {
-            if (acceptsAudio(e.dataTransfer.types)) {
-              e.preventDefault()
-              e.dataTransfer.dropEffect = 'copy'
-            }
-          }}
-          onDragLeave={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setDropHover(false)
-          }}
-          onDrop={onDrop}
-        >
-          <span className="absolute right-1 inline-flex items-center gap-1">
-            {musicBtn}
-            {subtitleBtn}
-          </span>
-        </div>
-      ) : (
-        <div className="flex items-center">{subtitleBtn}</div>
-      )}
-      {feedback ? <p role="status" data-timeline-audio-feedback className="col-start-2 py-1 text-caption text-workbench-danger">{feedback}</p> : null}
+      </div>
+      {feedback ? <p role="status" data-timeline-audio-feedback className="sticky left-[var(--workbench-timeline-label-width)] ml-[var(--workbench-timeline-label-width)] w-max py-1 text-caption text-workbench-danger">{feedback}</p> : null}
     </div>
   )
 }

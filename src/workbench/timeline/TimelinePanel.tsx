@@ -17,13 +17,18 @@ import {
 } from '@tabler/icons-react'
 import { useWorkbenchStore } from '../workbenchStore'
 import { WorkbenchIconButton } from '../../design'
+import { TooltipProvider } from '../../design/tooltip'
 import { cn } from '../../utils/cn'
 import { clipSource } from './clipSource'
-import { computeTimelineDuration, resolveTimelineFitScale } from './timelineMath'
+import { computeTimelineDuration } from './timelineMath'
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
 import { TimelineSecondaryAddRow } from './TimelineSecondaryAddRow'
-import { frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame, buildTimelineRulerTicks, TIMELINE_MIN_SCALE, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
+import { TimelineRuler } from './TimelineRuler'
+import { createTimelineViewport, TimelineViewportContext, useHiddenLeft } from './timelineViewport'
+import { readTimelineIncoming, type TimelineIncoming } from './timelineDragPayload'
+import { trackAccepts, trackForClipType } from './timelineTypes'
+import { fitTimelineScale, frameToPixel, pixelToFrame, resolveTimelineRulerEndFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, resolveSnap, pixelThresholdToFrames, snapLabel } from './snapping'
 import { notify } from '../../ui/notificationPolicy'
 import { reportAdoptionOutcome } from '../adoption/adoptionReceipt'
@@ -63,39 +68,30 @@ function TimelinePlayheadOverlay({
 }): JSX.Element {
   const { t } = useTranslation()
   const playheadFrame = useWorkbenchStore((state) => state.timelinePlayheadFrame)
+  const ghostLeft = frameToPixel(hoverFrame ?? 0, scale)
+  const left = frameToPixel(playheadFrame, scale)
+  // 滚出左边的不画：否则竖线会压在行头上。
+  const hidden = useHiddenLeft(left, 1) > 0
   return (
     <>
       {/* hover 幽灵播放头：半透明预告线，点击即落此处（真播放头由下方实线表达） */}
-      {hoverFrame != null && Math.abs(hoverFrame - playheadFrame) > 0 ? (
+      {hoverFrame != null && hoverFrame !== playheadFrame ? (
         <div
-          className={cn(
-            'workbench-timeline__ghost-playhead',
-            'absolute top-0 bottom-0 left-[var(--workbench-timeline-label-width)] z-[5]',
-            'w-px bg-[var(--workbench-accent)] opacity-35 pointer-events-none',
-          )}
-          style={{ transform: `translateX(${frameToPixel(hoverFrame, scale)}px)` }}
+          className="workbench-timeline__ghost-playhead pointer-events-none absolute inset-y-0 left-[var(--workbench-timeline-label-width)] z-[5] w-px bg-workbench-accent opacity-35"
+          style={{ transform: `translateX(${ghostLeft}px)` }}
           aria-hidden="true"
         />
       ) : null}
-      {/* 播放头：竖线不拦事件；顶部把手可拖 scrub */}
+      {/* 播放头：竖线不拦事件；顶部把手可拖 scrub，上下滚时钉在标尺里 */}
       <div
-        className={cn(
-          'workbench-timeline__playhead',
-          'absolute top-0 bottom-0 left-[var(--workbench-timeline-label-width)] z-[6]',
-          'w-px bg-[var(--workbench-accent)] shadow-[0_0_0_1px_var(--workbench-accent-soft)]',
-          'pointer-events-none',
-        )}
-        style={{ transform: `translateX(${frameToPixel(playheadFrame, scale)}px)` }}
+        className={cn('workbench-timeline__playhead pointer-events-none absolute inset-y-0 left-[var(--workbench-timeline-label-width)] z-30 -ml-[0.75px] w-[1.5px] bg-workbench-accent', hidden && 'invisible')}
+        style={{ transform: `translateX(${left}px)` }}
+        data-timeline-playhead
         aria-hidden="true"
       >
         <button
           type="button"
-          className={cn(
-            'workbench-timeline__playhead-handle',
-            'absolute -top-px left-1/2 -translate-x-1/2 w-[11px] h-[11px] p-0',
-            'rounded-nomi-sm border-[1.5px] border-[var(--nomi-paper)] bg-[var(--workbench-accent)]',
-            'shadow-[0_1px_2px_oklch(0_0_0/0.2)] cursor-ew-resize pointer-events-auto touch-none',
-          )}
+          className="workbench-timeline__playhead-handle pointer-events-auto sticky top-0 -ml-[4.25px] block h-3 w-2.5 cursor-ew-resize touch-none rounded-b-[5px] rounded-t-[3px] border-0 bg-workbench-accent p-0 after:absolute after:-inset-1 after:content-['']"
           aria-label={t('timelineEditor.dragPlayhead')}
           title={t('timelineEditor.dragPlayhead')}
           onPointerDown={onBeginScrub}
@@ -184,28 +180,27 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
     }),
     [durationFrame, rulerPlayheadExtension, timeline.fps],
   )
-  const rulerTicks = React.useMemo(
-    () => buildTimelineRulerTicks(rulerEndFrame, timeline.fps, timeline.scale),
-    [rulerEndFrame, timeline.fps, timeline.scale],
-  )
   const tracksRef = React.useRef<HTMLDivElement | null>(null)
   const panelRef = React.useRef<HTMLElement | null>(null)
   const [tracksViewportWidth, setTracksViewportWidth] = React.useState(0)
   const contentViewportWidth = tracksViewportWidth
   const rulerWidth = Math.max(frameToPixel(rulerEndFrame, timeline.scale), contentViewportWidth)
+  const [viewport] = React.useState(createTimelineViewport)
   React.useEffect(() => {
     const element = tracksRef.current
     if (!element) return
     const update = () => {
       const labelWidth = Number.parseFloat(getComputedStyle(element).getPropertyValue('--workbench-timeline-label-width')) || 0
-      setTracksViewportWidth(Math.max(0, element.clientWidth - labelWidth))
+      const width = Math.max(0, element.clientWidth - labelWidth)
+      setTracksViewportWidth(width)
+      viewport.update(element.scrollLeft, width)
     }
     update()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(update)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [])
+  }, [viewport])
   // 自动 fit 只在内容时长/视口宽度变化时执行——**不订阅 timeline.scale**。旧版把 scale
   // 放进依赖，用户手动缩放（⌘±/滚轮）改 scale 即重跑本 effect、立即弹回 fittedScale，
   // 手动缩放形同虚设。去掉 scale 依赖后：缩放不被回退；加片/删片/窗口 resize 仍自动 refit。
@@ -230,7 +225,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         primaryClipId,
         selectedTextClipId,
         scale: timeline.scale,
-        fitScale: resolveTimelineFitScale(durationFrame, contentViewportWidth),
+        fitScale: fitTimelineScale(durationFrame, contentViewportWidth),
         playheadFrame: useWorkbenchStore.getState().timelinePlayheadFrame,
         tracks: timeline.tracks,
         setTimelineSplitMode,
@@ -273,6 +268,9 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
   const rulerContentRef = React.useRef<HTMLDivElement | null>(null)
   // hover 幽灵播放头：预告点击落点的半透明竖线。拖动中（buttons>0）与剪刀模式下隐藏（后者有 clip 级切点线）。
   const [hoverFrame, setHoverFrame] = React.useState<number | null>(null)
+  // 正拖进来的素材：收得下它的那一行亮起来；那一行本来没有东西、没画出来的，这时也画出来。
+  const [incoming, setIncoming] = React.useState<TimelineIncoming | null>(null)
+  const landingTrack = incoming ? trackForClipType(timeline, incoming.kind) : undefined
 
   const frameFromClientX = React.useCallback((clientX: number): number => {
     const rect = rulerContentRef.current?.getBoundingClientRect()
@@ -359,7 +357,12 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
     openTimelineTransitionPicker(fromClipId, toClipId)
   }, [])
 
+  const showAudioChip = timeline.tracks.every((track) => track.type !== 'audio' || track.clips.length === 0)
+  const showTextChip = showTextTrack
+
   return (
+    <TimelineViewportContext.Provider value={viewport}>
+    <TooltipProvider delayDuration={250} disableHoverableContent>
     <section
       ref={panelRef}
       data-shortcut-surface="timeline"
@@ -416,7 +419,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
         <ControlGroup label={t('timelineEditor.toolbar.view')}>
           <WorkbenchIconButton className={cn(CLIP_TOOL_CLASS, snapEnabled && 'bg-[var(--workbench-accent-soft)] text-[var(--workbench-accent)]')} label={t('timelineEditor.snapToggle')} title={t('timelineEditor.snapShortcut')} icon={<IconMagnet size={14} />} onClick={() => setSnapEnabled((value) => !value)} />
           <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomOut', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomOutShortcut')} icon={<IconZoomOut size={14} />} onClick={() => setTimelineZoom(timeline.scale / 1.25)} />
-          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.resetZoom')} title={t('timelineEditor.fitShortcut')} icon={<IconViewportWide size={14} />} onClick={() => setTimelineZoom(resolveTimelineFitScale(durationFrame, contentViewportWidth))} />
+          <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.resetZoom')} title={t('timelineEditor.fitShortcut')} icon={<IconViewportWide size={14} />} onClick={() => setTimelineZoom(fitTimelineScale(durationFrame, contentViewportWidth))} />
           <WorkbenchIconButton className={CLIP_TOOL_CLASS} label={t('timelineEditor.zoomIn', { prefix: actionLabelPrefix })} title={t('timelineEditor.zoomInShortcut')} icon={<IconZoomIn size={14} />} onClick={() => setTimelineZoom(timeline.scale * 1.25)} />
           <span className="min-w-8 text-center text-micro tabular-nums opacity-60">{Math.round(timeline.scale * 100)}%</span>
         </ControlGroup>
@@ -480,98 +483,61 @@ export default function TimelinePanel({ density = 'compact', regionLabel, action
           if (!e.ctrlKey && !e.metaKey) return
           e.preventDefault()
           const factor = e.deltaY < 0 ? WHEEL_ZOOM_FACTOR : 1 / WHEEL_ZOOM_FACTOR
-          setTimelineZoom(Math.min(TIMELINE_MAX_SCALE, Math.max(TIMELINE_MIN_SCALE, timeline.scale * factor)))
+          setTimelineZoom(timeline.scale * factor)
         }}
         onPointerMove={(e) => {
-          if (e.buttons !== 0 || splitMode) {
+          if (e.buttons !== 0 || splitMode || (e.target as HTMLElement).closest('[data-track-head], .workbench-timeline__ruler-spacer')) {
             setHoverFrame(null)
             return
           }
           setHoverFrame(frameFromClientX(e.clientX))
         }}
         onPointerLeave={() => setHoverFrame(null)}
+        onScroll={(e) => viewport.update(e.currentTarget.scrollLeft, contentViewportWidth)}
+        onDragEnter={(e) => {
+          const next = readTimelineIncoming(e.dataTransfer.types)
+          setIncoming((current) => (current?.kind === next?.kind && current?.seconds === next?.seconds ? current : next))
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as globalThis.Node | null)) setIncoming(null)
+        }}
+        onDrop={() => setIncoming(null)}
       >
-        <div className={cn(
-          'workbench-timeline__ruler',
-          'w-full grid grid-cols-[var(--workbench-timeline-label-width)_minmax(0,1fr)]',
-          'h-[22px] mb-1.5 border-b border-[var(--nomi-line-soft)] bg-transparent',
-        )}>
-          <div className={cn(
-            'workbench-timeline__ruler-spacer',
-            'sticky left-0 z-[4] border-r-0 bg-transparent',
-          )} aria-hidden="true" />
-          <div
-            ref={rulerContentRef}
-            className={cn(
-              'workbench-timeline__ruler-content',
-              'relative h-full cursor-pointer bg-transparent touch-none',
-            )}
-            style={{
-              width: 'var(--workbench-timeline-content-width, 100%)',
-              minWidth: 'var(--workbench-timeline-content-width, 100%)',
-            }}
-            aria-label={t('timelineEditor.ruler')}
-            onPointerDown={beginScrub}
-          >
-            {rulerTicks.map((tick) => (
-              <span
-                key={tick.frame}
-                className={cn(
-                  'workbench-timeline__ruler-tick',
-                  'absolute left-0 top-0 w-0 h-full bg-transparent text-[var(--workbench-muted)]',
-                  'after:content-[""] after:absolute after:left-0 after:bottom-0 after:w-px after:h-[22px] after:bg-[var(--nomi-line)]',
-                )}
-                data-origin={tick.frame === 0 ? 'true' : 'false'}
-                style={{ transform: `translateX(${frameToPixel(tick.frame, timeline.scale)}px)` }}
-              >
-                <span className={cn(
-                  'workbench-timeline__ruler-label',
-                  'absolute left-1.5 top-[3px] font-mono text-micro font-medium leading-none',
-                  'text-[var(--nomi-ink-40)] whitespace-nowrap tabular-nums',
-                )}>{tick.label}</span>
-              </span>
+        {/* 内容层和最宽的一行一样宽、至少和看得见的一样高：播放头和吸附线一直画到底，标尺和行头钉得住。 */}
+        <div className="relative min-h-full w-max min-w-full">
+          <TimelineRuler contentRef={rulerContentRef} width={rulerWidth} fps={timeline.fps} scale={timeline.scale} onBeginScrub={beginScrub} />
+          {/* 吸附辅助线（虚线 + 标签），仅拖动中临时出现 */}
+          {snapGuide ? (
+            <div
+              className="workbench-timeline__snap-guide pointer-events-none absolute inset-y-0 left-[var(--workbench-timeline-label-width)] z-[25] w-0"
+              style={{ transform: `translateX(${frameToPixel(snapGuide.frame, timeline.scale)}px)` }}
+              aria-hidden="true"
+            >
+              <div className="absolute inset-y-0 left-0 w-px -translate-x-1/2 bg-[repeating-linear-gradient(var(--nomi-snap)_0_4px,transparent_4px_8px)]" />
+              <span className="sticky top-0 ml-1 block w-max rounded-nomi-sm bg-nomi-ink px-2 py-[3px] text-caption leading-[18px] text-nomi-paper">{snapGuide.label}</span>
+            </div>
+          ) : null}
+          <TimelinePlayheadOverlay scale={timeline.scale} hoverFrame={hoverFrame} onBeginScrub={beginScrub} />
+          <div className="pt-1">
+            {/* 轨道列表里有几条就画几行，次序照列表；空的那条不占位置。 */}
+            {timeline.tracks.filter((track) => track.clips.length > 0 || track === landingTrack).map((track) => (
+              <TimelineTrack
+                key={track.id}
+                track={track}
+                transitionFeedback={transitionFeedbackByTrack.get(track.id)}
+                incoming={incoming && trackAccepts(track, incoming.kind) ? incoming : null}
+              />
             ))}
+            {showTextTrack ? <TimelineTextTrack /> : null}
+            {showAudioChip || showTextChip ? <TimelineSecondaryAddRow showAudio={showAudioChip} showText={showTextChip} /> : null}
           </div>
         </div>
-        {/* 吸附辅助线（暖橙虚线 + 标签），仅拖动中临时出现 */}
-        {snapGuide ? (
-          <div
-            className={cn(
-              'workbench-timeline__snap-guide',
-              'absolute top-0 bottom-0 left-[var(--workbench-timeline-label-width)] z-[7] w-0 pointer-events-none',
-            )}
-            style={{ transform: `translateX(${frameToPixel(snapGuide.frame, timeline.scale)}px)` }}
-            aria-hidden="true"
-          >
-            <div className="absolute top-0 bottom-0 left-0 w-px -translate-x-1/2 bg-[repeating-linear-gradient(var(--nomi-snap)_0_4px,transparent_4px_8px)]" />
-            <span className={cn(
-              'absolute top-0.5 left-1 px-1 rounded-nomi-sm whitespace-nowrap',
-              'font-mono text-micro leading-[14px] text-[var(--nomi-paper)] bg-[var(--nomi-snap-tag)]',
-            )}>{snapGuide.label}</span>
-          </div>
-        ) : null}
-        <TimelinePlayheadOverlay scale={timeline.scale} hoverFrame={hoverFrame} onBeginScrub={beginScrub} />
-        {/* 主次分层(方案 B)：画面(图/视频)主轨;配乐/字幕降副轨,空时收成「+配乐/+字幕」窄条。 */}
-        {timeline.tracks.filter((t) => t.type !== 'audio').map((track) => (
-          <TimelineTrack key={track.id} track={track} transitionFeedback={transitionFeedbackByTrack.get(track.id)} variant="primary" />
-        ))}
-        {(() => {
-          const audioTrack = timeline.tracks.find((t) => t.type === 'audio')
-          const audioHasClips = (audioTrack?.clips.length ?? 0) > 0
-          const showAudioChip = Boolean(audioTrack) && !audioHasClips
-          const showTextChip = showTextTrack
-          return (
-            <>
-              {audioTrack && audioHasClips ? <TimelineTrack key={audioTrack.id} track={audioTrack} transitionFeedback={transitionFeedbackByTrack.get(audioTrack.id)} variant="secondary" /> : null}
-              {showTextTrack ? <TimelineTextTrack /> : null}
-              {showAudioChip || showTextChip ? <TimelineSecondaryAddRow showAudio={showAudioChip} showText={showTextChip} /> : null}
-            </>
-          )
-        })()}
         {feedback ? <p role="status" data-timeline-action-feedback className="py-1 text-caption text-workbench-danger">{feedback}</p> : null}
         {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={handleChangeTransition} onArrange={handleAiArrange} onFeedback={presentFeedback} /> : null}
         {shortcutsOpen ? <TimelineShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
       </div>
     </section>
+    </TooltipProvider>
+    </TimelineViewportContext.Provider>
   )
 }

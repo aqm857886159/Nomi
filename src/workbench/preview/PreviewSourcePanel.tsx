@@ -8,7 +8,7 @@ import { lazyWithChunkBoundary } from '../../ui/chunkBoundary'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useOpenProjectId } from '../project/useOpenProjectId'
-import { encodeTimelineGenerationNodeDragPayload, TIMELINE_GENERATION_NODE_DRAG_MIME } from '../timeline/timelineDragPayload'
+import { startGenerationNodeDrag } from '../timeline/timelineDragPayload'
 import { addGenerationNodeToTimelineEnd } from '../timeline/addNodeToTimelineEnd'
 import { useFilmstrip } from '../../media/useFilmstrip'
 import { NomiImage } from '../../design/media'
@@ -103,9 +103,7 @@ export function ShotGrid(): JSX.Element {
           aria-label={t('previewSource.shots.itemHint', { name: source.label })}
           onDragStart={(event) => {
             const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)
-            if (!node) return
-            event.dataTransfer.effectAllowed = 'copy'
-            event.dataTransfer.setData(TIMELINE_GENERATION_NODE_DRAG_MIME, encodeTimelineGenerationNodeDragPayload(node))
+            if (node) startGenerationNodeDrag(event.dataTransfer, node)
           }}
           onClick={() => {
             const node = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === source.nodeId)

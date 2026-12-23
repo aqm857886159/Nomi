@@ -1,11 +1,12 @@
 // 唯一共享真实音频峰值波形组件（C2c 拍板）：
 // - `variant="compact"`：画布 88px `AudioStripNode`（替代原 20 个等高蓝色圆点）；
-// - `variant="stage"`：列表大详情 C2c 波形播放器（600px 同轴舞台，带播放头竖线与原生 range 拖拽 seek）。
+// - `variant="stage"`：列表大详情 C2c 波形播放器（600px 同轴舞台，带播放头竖线与原生 range 拖拽 seek）；
+// - `variant="strip"`：时间轴片段底下那一层（面积填充、只画用到的那一截）。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
 import { cn } from '../../../../utils/cn'
-import { buildFallbackAudioPeaks, decodeAudioPeaksFromUrl } from './audioPeaks'
+import { decodeAudioPeaksFromUrl, flatPeaks, PEAK_FLOOR } from './audioPeaks'
 
 const SWR_STATIC_OPTIONS = {
   revalidateIfStale: false,
@@ -13,28 +14,69 @@ const SWR_STATIC_OPTIONS = {
   revalidateOnReconnect: false,
 } as const
 
-export function AudioPeakWaveform({
-  audioUrl,
-  barCount,
-  progress,
-  variant,
-  onSeek,
-}: {
-  audioUrl: string
-  barCount: number
-  progress: number
-  variant: 'compact' | 'stage'
-  onSeek: (fraction: number) => void
-}): JSX.Element {
-  const { t } = useTranslation()
-  const fallbackPeaks = React.useMemo(() => buildFallbackAudioPeaks(audioUrl, barCount), [audioUrl, barCount])
-  const { data: resolved } = useSWR(
+/** 一段声音的峰值；还没解完是 undefined。 */
+export function useAudioPeaks(audioUrl: string, barCount: number): { peaks: number[]; decoded: boolean } | undefined {
+  return useSWR(
     audioUrl ? (['audio-peaks', audioUrl, barCount] as const) : null,
     ([, url, count]) => decodeAudioPeaksFromUrl(url, count),
     SWR_STATIC_OPTIONS,
-  )
-  const peaks = resolved?.peaks ?? fallbackPeaks
+  ).data
+}
+
+type AudioPeakWaveformProps = {
+  audioUrl: string
+  barCount: number
+} & (
+  | { variant: 'compact' | 'stage'; progress: number; onSeek: (fraction: number) => void }
+  | {
+      variant: 'strip'
+      /** 画整段声音里从几分之几到几分之几。 */
+      from: number
+      to: number
+      width: number
+      height: number
+    }
+)
+
+/** 时间轴那一档：一整片填色，不收鼠标，片段照样能拖。颜色跟着外层的文字色。 */
+function stripPath(peaks: readonly number[], from: number, to: number, width: number, height: number): string {
+  const first = from * peaks.length
+  const span = Math.max(0, (to - from) * peaks.length)
+  const points = Math.max(4, Math.min(Math.ceil(width * 1.5), Math.ceil(span)))
+  let path = `M0 ${height}`
+  for (let index = 0; index < points; index += 1) {
+    const start = Math.min(peaks.length - 1, Math.floor(first + (span * index) / points))
+    const end = Math.max(start + 1, Math.floor(first + (span * (index + 1)) / points))
+    let peak = 0
+    for (let bar = start; bar < Math.min(end, peaks.length); bar += 1) peak = Math.max(peak, peaks[bar]!)
+    const tall = Math.max(1, ((peak - PEAK_FLOOR) / (1 - PEAK_FLOOR)) * (height - 2))
+    path += `L${((index / (points - 1)) * width).toFixed(1)} ${(height - tall).toFixed(1)}`
+  }
+  return `${path}L${width.toFixed(1)} ${height}Z`
+}
+
+export function AudioPeakWaveform(props: AudioPeakWaveformProps): JSX.Element {
+  const { t } = useTranslation()
+  const { audioUrl, barCount, variant } = props
+  const resolved = useAudioPeaks(audioUrl, barCount)
+  const peaks = React.useMemo(() => resolved?.peaks ?? flatPeaks(barCount), [resolved, barCount])
   const decoded = Boolean(resolved?.decoded)
+  if (props.variant === 'strip') {
+    const { from, to, width, height } = props
+    return (
+      <svg
+        className="pointer-events-none block"
+        width={width}
+        height={height}
+        aria-hidden="true"
+        data-audio-waveform="strip"
+        data-audio-waveform-decoded={decoded ? 'true' : 'false'}
+      >
+        <path d={stripPath(peaks, from, to, width, height)} fill="currentColor" />
+      </svg>
+    )
+  }
+  const { progress, onSeek } = props
   const clamped = Math.min(1, Math.max(0, progress))
   const playedIndex = Math.round(peaks.length * clamped)
 

@@ -23,46 +23,32 @@ export const TIMELINE_PANEL_MIN =
   TIMELINE_HOST_TOP_PADDING + TIMELINE_PANEL_BORDER_TOP + TIMELINE_PANEL_PADDING_Y + TIMELINE_TOOLBAR_ROW
 export const TIMELINE_PANEL_MAX = 300
 
-/** 标尺行：`TimelinePanel.tsx` 的 `.workbench-timeline__ruler` = `h-[22px] mb-1.5`。 */
-const TIMELINE_RULER_ROW = 22 + 6
-/** 带接缝的片段区高度。渲染与面板预算共用，叠在同一边界的转场各占一行。 */
-export function timelineTrackHeightWithLanes(variant: 'primary' | 'secondary', laneRows: number): number {
-  return (variant === 'primary' ? 42 : 26) + laneRows * 20
-}
+/** 标尺高。 */
+export const TIMELINE_RULER_HEIGHT = 24
+/** 标尺下面、行和行之间的空。 */
+const TIMELINE_ROWS_TOP = 4
+const TIMELINE_ROW_GAP = 6
+/** 每种轨一行多高。 */
+export const TIMELINE_ROW_HEIGHT = { image: 44, video: 84, audio: 44, text: 24 } as const
+/** 一段里名字条和波形各多高，剩下的归画面；没有画面的段波形就是剩下的全部。 */
+export const TIMELINE_CLIP_LAYERS = {
+  image: { head: 20, wave: 0, picture: true },
+  video: { head: 20, wave: 20, picture: true },
+  audio: { head: 18, wave: 26, picture: false },
+} as const
+/** 接缝圆钮与转场块那一行。叠在同一边界的转场各占一行。 */
+export const TIMELINE_SEAM_ROW = 20
+/** 「加配乐 / 加字幕」那一行。 */
+export const TIMELINE_ADD_ROW_HEIGHT = 30
+/** 横向滚动条。 */
+const TIMELINE_TRACK_SCROLLBAR_RESERVE = 6
 
-/** 主轨至少 52px。两段起固定留一行接缝，默认按两条主轨都带接缝预留，另加 mb-1.5。 */
-const TIMELINE_PRIMARY_TRACK_ROW = Math.max(52, timelineTrackHeightWithLanes('primary', 1)) + 6
 /**
- * 展开态默认要看得见几条主轨。
- *
- * 2 = 图片轨 + 视频轨，也就是 `TIMELINE_TRACK_DEFINITIONS`（timelineTypes.ts）里
- * 非 audio 的那两条——2026-09-13 用户原话：「核心是拖动后面可以预览，主要有两个轨道
- * 一个图片一个视频可以预览就行」。配乐/字幕是副轨，空时本来就收成窄条，不占默认高度。
+ * 生成页展开时的默认高度 = 刚好装下标尺、一行画面（带接缝那一行）和「加配乐」那一行，派生而不是拍一个数。
+ * 空轨不占行之后默认只剩这几行；多了图片轨、配乐轨就在轨道区里上下滚。
  */
-const TIMELINE_DEFAULT_PRIMARY_TRACKS = 2
-/** Horizontal scrollbar reserve for the thin track viewport scrollbar. */
-const TIMELINE_TRACK_SCROLLBAR_RESERVE = 10
-
-/**
- * 展开态默认高度 = 「刚好装下两条主轨」，**派生**而不是拍一个数。
- *
- * 旧值 188 抄的是 cutover 前那个固定的 `--workbench-timeline-height`，装不下两条主轨
- * （28 + 58 + 28 + 58 = 172 只够一条，第二条被轨道区滚动裁掉）。用户于是必须先把面板
- * 拖高才看得到视频轨，拖过头就成了他说的「拉上来太大了」——「太大」和「看不到第二条轨」
- * 是同一个数拍错了的两面。改成派生之后，默认既不多占一像素，也不少给一条轨。
- *
- * 默认折叠态（`timelinePanelCollapsed=true`）下 gridTemplateRows 走 0px、stage 拿满高，
- * 本值不参与；只有展开时间轴后此值决定 stage 底边。可拖拽特性不变，用户仍可拉高/降低。
- */
-export function deriveTimelinePanelDefaultHeight(primaryTrackCount = TIMELINE_DEFAULT_PRIMARY_TRACKS): number {
-  const tracks = Math.max(0, Math.floor(primaryTrackCount))
-  return TIMELINE_PANEL_MIN
-    + TIMELINE_RULER_ROW
-    + tracks * TIMELINE_PRIMARY_TRACK_ROW
-    + TIMELINE_TRACK_SCROLLBAR_RESERVE
-}
-
-export const TIMELINE_PANEL_DEFAULT = deriveTimelinePanelDefaultHeight()
+export const TIMELINE_PANEL_DEFAULT = TIMELINE_PANEL_MIN + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP
+  + TIMELINE_SEAM_ROW + TIMELINE_ROW_HEIGHT.video + TIMELINE_ROW_GAP + TIMELINE_ADD_ROW_HEIGHT + TIMELINE_TRACK_SCROLLBAR_RESERVE
 
 export function clampTimelinePanelHeight(value: number): number {
   if (!Number.isFinite(value)) return TIMELINE_PANEL_DEFAULT

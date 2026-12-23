@@ -69,26 +69,43 @@ function isPersistedGlobalShotText(value: string | undefined): boolean {
   return Boolean(text) && defaultShotTextPatterns().some((pattern) => pattern.test(text))
 }
 
+export type TimelineClipName = {
+  /** 分镜名：项目里不止一份分镜时才有。 */
+  storyboard: string
+  /** 「镜 03」。不是分镜镜头就没有。 */
+  shot: string
+  /** 「03」。片段很窄时只写得下它。 */
+  number: string
+  /** 首帧图、用户改过的标题，或者素材自己的名字。 */
+  title: string
+}
+
 /**
- * 时间轴片段的名字：每次都按 resolver 重新算，不拿持久化的旧文字当真。
+ * 时间轴片段的名字，按能单独丢掉的几截给：每次都按 resolver 重新算，不拿持久化的旧文字当真。
  *   - 来自分镜镜头：分镜号（+ 用户改过的标题）；
  *   - 来自别的节点（没挂分镜 / 元数据对不上）：只显示节点名，**没有镜号**；
  *   - 节点没了：片段自己的名字，但「镜头 N」这种老全局号不显示；
  *   - 不是节点生成的片段（导入的素材 / 文字片段）：照旧用片段自己的名字。
  */
-export function timelineClipDisplayName(
+export function timelineClipName(
   clip: { label?: string; text?: string; sourceNodeId?: string },
   node: { title?: string; meta?: Record<string, unknown> | null } | undefined,
   source: StoryboardLabelSource,
   t: Translate,
-): string {
+): TimelineClipName {
   const own = clip.label || clip.text || ''
   const label = node ? resolveStoryboardShotLabel(node, source) : null
   if (label && node) {
-    const name = formatStoryboardShotLabel(t, label)
-    return isAutoStoryboardShotTitle(node.title, label.number) ? name : `${name} · ${(node.title || '').trim()}`
+    const custom = isAutoStoryboardShotTitle(node.title, label.number) ? '' : (node.title || '').trim()
+    return {
+      storyboard: label.scoped ? label.designTitle : '',
+      shot: t('generationList.shot', { index: String(label.number).padStart(2, '0') }),
+      number: String(label.number).padStart(2, '0'),
+      title: [label.firstFrame ? t('generationCommon.shotConversion.firstFrame') : '', custom].filter(Boolean).join(' · '),
+    }
   }
-  if (node) return isPersistedGlobalShotText(node.title) ? '' : (node.title || '').trim()
-  if (clip.sourceNodeId) return isPersistedGlobalShotText(own) ? '' : own
-  return own || clip.sourceNodeId || ''
+  const titled = (title: string): TimelineClipName => ({ storyboard: '', shot: '', number: '', title })
+  if (node) return titled(isPersistedGlobalShotText(node.title) ? '' : (node.title || '').trim())
+  if (clip.sourceNodeId) return titled(isPersistedGlobalShotText(own) ? '' : own)
+  return titled(own || clip.sourceNodeId || '')
 }

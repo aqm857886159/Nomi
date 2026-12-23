@@ -43,6 +43,7 @@ import { filterCanvasLibraryAssets, filterPlayableAssets } from './assetLibraryS
 import { deleteAssetResult, type DeleteAssetResultOutcome } from './deleteAssetResult'
 import { readPendingAssetDeletionsVersion, subscribePendingAssetDeletions, withoutFilesAwaitingTrash } from './pendingAssetDeletions'
 import { addAssetToTimelineEnd, assetRefFromDragPayload } from '../timeline/addAssetToTimeline'
+import { markTimelineIncomingAsset } from '../timeline/timelineDragPayload'
 import { materializeAssetLibraryItems } from './assetLibraryMaterialize'
 import { useAssetLibraryLocalImport } from './assetLibraryLocalImport'
 import { logRendererError } from '../../desktop/rendererLog'
@@ -426,6 +427,8 @@ export function AssetLibraryContent({
       assetToDragPayload(candidate, index === 0 ? dragAnchor : undefined),
     )
     event.dataTransfer.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
+    // 落到时间轴的只有第一份（见 parseAssetLibraryDrag）。
+    markTimelineIncomingAsset(event.dataTransfer, payloads[0].kind)
     event.dataTransfer.effectAllowed = 'copy'
     event.dataTransfer.setData('text/plain', assetLibraryDragText(payloads.length, asset.name))
   }, [present])

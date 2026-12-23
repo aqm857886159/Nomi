@@ -1,8 +1,5 @@
 import type { TimelineClip, TimelineState, TimelineTextClip, TimelineTrack } from './timelineTypes'
 
-const DEFAULT_TIMELINE_SCALE = 1
-const TIMELINE_FIT_MARGIN = 0.08
-
 export function toFiniteNonNegativeInteger(value: unknown, fallback: number): number {
   const next = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(next)) return fallback
@@ -12,14 +9,6 @@ export function toFiniteNonNegativeInteger(value: unknown, fallback: number): nu
 export const DEFAULT_TIMELINE_PROFILE = {
   aspect: '16:9', aspectAuthority: 'default', resolution: '1080p', quality: 'standard',
 } as const
-
-export function resolveTimelineFitScale(durationFrame: number, availableWidth: number, margin = TIMELINE_FIT_MARGIN): number {
-  const duration = Number(durationFrame)
-  const width = Number(availableWidth)
-  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(width) || width <= 0) return DEFAULT_TIMELINE_SCALE
-  const usableWidth = width * Math.max(0.5, Math.min(0.99, 1 - Math.max(0, Number(margin))))
-  return Math.max(0.35, usableWidth / duration)
-}
 
 export function computeTimelineDuration(timeline: Pick<TimelineState, 'tracks' | 'textClips'>): number {
   // 防御缺字段：textClips 是后加的字段，旧时间轴 / 直接构造的对象可能没有；tracks 同理保险。
