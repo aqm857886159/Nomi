@@ -137,7 +137,7 @@
     {
       "path": ".github/workflows/quality-gate.yml",
       "symbol": "design-lab-macos",
-      "responsibility": "与 design-lab-orphan-macos 并行跑像素比对和全量短末行，两者均阻断，消除同机端口残留级联（#2228）。"
+      "responsibility": "像素比对在固定的 Mac 上跑，与 Linux 上按格分片的 design-lab-orphan 并行，两者均阻断，消除同机端口残留级联（#2228）。"
     },
     {
       "path": "src/devlab/designLab/labLocaleGate.tsx",
@@ -174,7 +174,7 @@
     "source_mechanism": "shared-core",
     "enforcement_path": "src/devlab/designLab/labLocaleGate.tsx",
     "invariant": "两种语言同一页，切换先撤下旧就绪旗再重新挂载。",
-    "failure_mode": "每轮最多等 12 秒就绪。待拍板屏就绪超时仍记为未测，已拍板屏超时、切语失败或测到违规均失败。",
+    "failure_mode": "每轮最多等 12 秒就绪。任何一屏超时、格子自己抛错、切语失败或测到违规均失败，没有「没量到算过」。",
     "exception_policy": "none",
     "strategy": "每格独立页面，复用当次构建的 HTTP 缓存。切语言卸载组件，调用 releaseWorkbenchProjectRuntimeState 清项目状态，重置存储后复用同一挂载入口。",
     "artifacts": [
@@ -224,7 +224,7 @@
   },
   "migration": "仅影响测试流程，不改变桌面应用或存量数据。",
   "residual_risks": [
-    "本地测量不能代替托管 macOS 机器耗时。2027-01-14 复查短末行阶段，超过 20 分钟或逐格结果改变即重开。",
+    "2027-01-14 复查短末行每片耗时，任何一片超过 20 分钟或逐格结果改变即重开。",
     "DirectorEditor.tsx 尚未合并 director ↔ refine 为单一 WebGL 画布（两者 DOM 嵌套与 EditorSplit 结构不同，移动活 canvas 需真机 Chromium 视觉回归验证）。"
   ]
 }

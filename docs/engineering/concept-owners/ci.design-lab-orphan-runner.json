@@ -1,5 +1,5 @@
 {
-  "name": "Design Lab 并行 macOS visual/orphan 检查与同页切语宿主",
+  "name": "Design Lab 并行 visual（Mac）/ orphan（Linux 按格分片）检查与同页切语宿主",
   "subject": "ci.design-lab-orphan-runner",
   "lifecycle": "delivery",
   "authority_kind": "decision",
@@ -29,7 +29,11 @@
     },
     {
       "path": ".github/workflows/quality-gate.yml",
-      "symbol": "design-lab-orphan-macos"
+      "symbol": "design-lab-orphan"
+    },
+    {
+      "path": "tests/ux/design-lab/labBudget.mjs",
+      "symbol": "orphanShards"
     }
   ],
   "forbidden_derivations": [],
@@ -41,5 +45,5 @@
     "src/devlab/designLab/directorCrowd/directorCrowdLabKit.tsx"
   ],
   "since": "2026-12-23",
-  "notes": "Design Lab macOS 拆为并行 design-lab-macos (visual) 与 design-lab-orphan-macos (orphan)，均阻断并消除同机端口残留级联（#2228）；实验室 SingleState 支持就绪后同页重置切语，applyLabLocale 在 orphan 模式下保留宿主语言且跳过冗余切换。同 docs/fixes/2026-12-23-design-lab-orphan-runtime.root-cause.json。"
+  "notes": "像素比对留在固定的 Mac（design-lab-macos），短末行在 Linux 上按格分片（design-lab-orphan），两边都阻断；片数只由 orphanShards() 按登记的格数算，矩阵、分母都从它来，不写死。实验室 SingleState 支持就绪后同页重置切语，applyLabLocale 在 orphan 模式下保留宿主语言且跳过冗余切换。同 docs/fixes/2026-12-23-design-lab-orphan-runtime.root-cause.json。"
 }

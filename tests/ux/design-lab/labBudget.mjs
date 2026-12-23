@@ -1,3 +1,5 @@
+import { LAB_SCREEN_IDS, readLabStates } from './labStates.mjs'
+
 // 设计实验室门岗的时间预算（2026-12-14，docs/engineering/direction-checks/2026-12-14-design-lab-per-state-check-budget.md）。
 //
 // 为什么要有：CI 的 job 超时会把整个任务取消，日志里只剩一个「cancelled」，看不出是哪一道、慢了多少。
@@ -5,6 +7,15 @@
 //
 // 预算从脚本启动算，不含脚本之前的装依赖与装 Chromium（CI 约 2–4 分钟）；CI 超时 40 分钟，所以留 30。
 export const LAB_BUDGET_MS = 30 * 60_000
+
+// 短末行逐格量，格子每月都在加。片数按登记的格数现算：写死的话迟早又顶到上限（974 格时一台机器刚好顶到 30 分钟）。
+// 350 的来由（2026-12-24，Linux 实测）：普通格约 0.9 秒一格，导演台 3D 格约 7 秒一格、一共 61 格；全落在同一片也只要约 11 分钟。
+export const STATES_PER_ORPHAN_SHARD = 350
+
+/** 短末行要切成哪几片：[1, 2, …]，CI 矩阵直接用。 */
+export function orphanShards(states = LAB_SCREEN_IDS.reduce((sum, id) => sum + readLabStates(id).length, 0)) {
+  return Array.from({ length: Math.ceil(states / STATES_PER_ORPHAN_SHARD) }, (_, index) => index + 1)
+}
 
 const minutes = (ms) => (ms / 60_000).toFixed(1)
 
