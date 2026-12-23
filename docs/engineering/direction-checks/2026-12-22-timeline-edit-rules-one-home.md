@@ -152,6 +152,17 @@
 
 哪步本该拦住：单一内核那次的普查只问了「谁能写时间轴内容」，没问「写进去的位置谁定」，所以这三份没进清单。`timelineManualAgentParity.test.tsx` 现在有一组「把镜头接到片尾」，按钮和 Agent 逐字段比；换回旧算法，三个入口各两条加上对拍一条全红。单个的两条入口在 `addAssetToTimeline.test.ts`，每条四种片尾；把 `appendFrame` 改回「自己那条轨的末尾」，两条都红。
 
+### 11. 重新生成的结果放多长（2026-12-23 补）
+
+| 看到的 | 直接原因 | 这次怎么改 |
+|---|---|---|
+| 10 秒的镜头换成 4 秒，再换回 10 秒，停在 4 秒（合并前就有的能力，收成 `replace` 时丢了） | 长短只看「现在占多长」，没看「原来是不是放到素材末尾」 | 放到末尾的还放到末尾，最多到同轨下一段开头 |
+| 裁掉开头 5 秒，换成 4 秒的，只剩 1 帧（老毛病） | 起点不许动，只能砍长短 | 不够长先从更靠前的地方放起，整条都不够才缩短 |
+| 换短以后，上面的字幕被挪、被压短，再换回来也回不去 | 当成裁剪，走了「跟着镜头走」 | 只动那一镜，别的轨一帧不动 |
+
+- **哪步本该拦住**：收成一个 `replace` 时，设计卡写了「长度不变长」，没有列出「换短、再换回来」这一步，测试也只换一次。现在按来回换来测：换完两次，存盘逐字段等于最初。
+- **归谁**：没变，内核 `RULES.replace` 一处。Agent 换素材长短本来就不变，不受影响。
+
 ## 特征测试清单
 
 - 新增：`src/workbench/timeline/timelineManualAgentParity.test.tsx`（动手前 20 条里 17 红 3 绿，现在 24 条全绿）、`kernel/timelineSavedForm.test.ts`（存盘读写、老项目、绕不过内核）、`kernel/timelineReading.test.ts`、`clipSource.test.ts`、`agent/timelineHostOnlyOperations.test.ts`、`src/workbench/preview/inspector/PreviewInspector.sliders.test.tsx`。

@@ -184,8 +184,8 @@ const TRIM: Row[] = [
     { image: 'b 43-89', text: 'tv 24-36 | tb 43-55' }, 'tb'],
   ['老项目里叠着的一镜换结果：不会被压在上面的那段挤成一帧', { video: 'a 0-100 | b 0-60' }, [{ kind: 'replace', clipId: 'a', clip: clip('video', { id: 'a', startFrame: 0, endFrame: 140 }) }],
     { video: 'a 0-100 | b 0-60' }],
-  ['换成更短的结果：起点不动，字幕同右裁', { ...ABC, text: 'tb 150-180' }, [{ kind: 'replace', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }), whenShort: 'shorten' }],
-    { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }, 'tb'],
+  ['画布上重新生成的更短：只动那一镜，字幕、图片、配音一帧不动', { ...ABC, text: 'tb 150-180', image: 'pb 110-190', audio: 'vb 110-160' }, [{ kind: 'replace', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }), regenerated: true }],
+    { video: 'a 0-100 | b 100-140 | c 200-300' }],
 ]
 
 const OTHERS: Row[] = [
@@ -384,7 +384,7 @@ describe('跟着镜头走：随机操作', () => {
           { kind: 'shift', clipIds: [shot.id, shots[pick(shots.length)].id], deltaFrame: pick(81) - 40 },
           { ...insert(`n${round}-${turn}`, 30 + pick(60), seam)[0], ...(pick(2) ? { startFrame: undefined, beforeClipId: shots[pick(shots.length)].id } : {}) } as TimelineOperation,
           { kind: 'ripple', fromFrame: seam, deltaFrame: pick(60) },
-          { kind: 'replace', clipId: shot.id, clip: { ...clip(shot.type, { id: shot.id, startFrame: 0, endFrame: 20 + pick(80) }) }, whenShort: 'shorten' },
+          { kind: 'replace', clipId: shot.id, clip: { ...clip(shot.type, { id: shot.id, startFrame: 0, endFrame: 20 + pick(80) }) }, regenerated: true },
         ]
         const operation = operations[pick(operations.length)]
         const report = editTimeline(before, [operation])
@@ -457,7 +457,7 @@ describe('跟着镜头走：随机操作', () => {
           if (shorter) squeezed += 1
           if (shorter || (inPlace && !unchanged)) expect(yielded(item.id), `${item.id} 变了，回执没说：${said}\n${where}`).toBe(true)
           else if (inPlace) expect(named(item.id), `${item.id} 没变，回执多说了：${said}\n${where}`).toBe(false)
-          if (operation.kind === 'split') expect(next, where).toEqual(item)
+          if (operation.kind === 'split' || operation.kind === 'replace') expect(next, where).toEqual(item)
           else if (ownerNow && !packed(ownerNow)) expect(next.startFrame >= ownerNow.startFrame && next.startFrame < ownerNow.endFrame, `${item.id} 要还在 ${owner.id} 上\n${where}`).toBe(true)
         }
         expect(captionsClear(after), `字幕重叠\n${where}`).toBe(true)

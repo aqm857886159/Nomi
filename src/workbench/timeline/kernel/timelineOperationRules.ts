@@ -30,7 +30,7 @@ type HostOperations = {
   /** 放上时间轴。一串连着插进次序里；或各放各的，位置被占时滑到最近的空位（默认）或拒绝。 */
   place: PlaceInOrder | { clips: readonly TimelinePlacement[]; transitions?: readonly TimelineTransition[]; whenOccupied?: 'refuse' }
   /** 换素材：换上备好的一段（从它的 offsetStartFrame 放起），或同一条素材改从第几帧放起。 */
-  replace: { clipId: string } & ({ clip: TimelineClip; /** 新素材不够长：拒绝（默认），或缩短这一段（重新生成的结果一定要换上）。 */ whenShort?: 'shorten' } | { sourceStartFrame: number })
+  replace: { clipId: string } & ({ clip: TimelineClip; /** 画布上重新生成的结果：一定换上，放多长见 RULES.replace。 */ regenerated?: true } | { sourceStartFrame: number })
 }
 type TimelineOperationKind = ModelTimelineOperation['kind'] | keyof HostOperations
 type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperations
@@ -489,7 +489,11 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     return kept.length === (next.transitions?.length ?? 0) ? next : { ...next, transitions: kept }
   },
 
-  /** 位置和长度都不动，也不变长：多出来的留在素材里。调好的取景、音量和淡入淡出留在这一段上。 */
+  /**
+   * 只动这一段，起点不动，长短也不动：多出来的留在素材里，不够长就拒绝。调好的取景、音量和淡入淡出留在这一段上。
+   * 重新生成的结果一定换上：不够长就从更靠前的地方放起，整条都不够才缩短；原来放到素材末尾的还放到末尾，最多到同轨下一段开头，
+   * 本来就压着下一段的最多还是现在这么长。所以换短了再换回来，和最初一样。
+   */
   replace(timeline, operation, notes) {
     const { clipId } = operation
     const at = requireClip(timeline, clipId)
@@ -500,14 +504,15 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     if (image && !('clip' in operation)) refuse('replace_same_picture', 'operation.sourceId', `${clipId} is a still picture, so it has no other part to show. Next: write the sourceId of another picture or video`)
     if ((next.type === 'audio') !== (current.type === 'audio')) refuse('replace_kind_mismatch', 'operation.sourceId', `${clipId} is ${current.type === 'audio' ? 'sound' : 'picture'} and the new source is ${next.type}. Next: use place to add it, and remove ${clipId} if it should go`)
     const length = current.endFrame - current.startFrame
-    const shorten = 'clip' in operation && operation.whenShort === 'shorten'
-    const from = image ? 0 : shorten ? Math.min(next.offsetStartFrame, next.frameCount - 1) : next.offsetStartFrame
+    const regenerated = 'clip' in operation && operation.regenerated === true
+    const from = image ? 0 : regenerated ? Math.min(next.offsetStartFrame, Math.max(0, next.frameCount - length)) : next.offsetStartFrame
     const left = image ? length : next.frameCount - from
-    if (left < length && !shorten) {
+    if (left < length && !regenerated) {
       refuse('replace_too_short', 'operation.sourceId', `The source has ${Math.max(0, left)} frames from its frame ${from} on, and ${clipId} is ${length} long: ${length - Math.max(0, left)} short. Next: ${next.frameCount >= length
         ? `write sourceStartFrame ${next.frameCount - length} or lower` : `pick a longer source, or first trim ${clipId} on the right by deltaFrame ${next.frameCount - length} in the same batch`}`)
     }
-    const shown = Math.min(left, length)
+    const nextStart = track.clips[at.index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER
+    const shown = Math.min(left, regenerated && current.offsetEndFrame === 0 ? Math.max(length, nextStart - current.startFrame) : length)
     if (left > shown && 'clip' in operation) warn(notes, 'replace_rest_left_out', `${left - shown} more frames of the new source were left out: ${clipId} keeps its length`)
     const { audio: _audio, framing: _framing, ...source } = next
     const swapped: TimelineClip = {
@@ -516,7 +521,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       ...(current.framing ? { framing: current.framing } : {}),
       ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
     }
-    if (trackAccepts(track, swapped.type)) return { after: withClip(timeline, at, swapped), resized: true }
+    if (trackAccepts(track, swapped.type)) return withClip(timeline, at, swapped)
     // 图片和视频互换要换到另一条画面轨，接不上的转场跟着去掉。
     const target = trackForClipType(timeline, swapped.type) ?? refuse('track_not_found', 'operation.sourceId', `No track takes ${swapped.type} clips`)
     const lifted = withTrackClips(timeline, track.id, without(track.clips, (clip) => clip === current))

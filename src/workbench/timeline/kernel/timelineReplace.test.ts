@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
+import { useWorkbenchStore } from '../../workbenchStore'
 import type { TimelineClip } from '../timelineTypes'
 import { editTimeline } from './timelineKernel'
-import { loadTimeline, type KernelTimeline } from './timelineSavedForm'
+import { loadTimeline, saveTimeline, type KernelTimeline } from './timelineSavedForm'
 
 function clip(over: Partial<TimelineClip>): TimelineClip {
   return {
@@ -22,7 +23,7 @@ const state = (clips: TimelineClip[]): KernelTimeline => loadTimeline({ tracks: 
 const videoClips = (timeline: KernelTimeline) => timeline.tracks.find((track) => track.id === 'videoTrack')!.clips
 /** 这个节点换了新产物：它的每一段都换上新的来源。 */
 const replace = (timeline: KernelTimeline, nodeId: string, change: (clip: TimelineClip) => TimelineClip) =>
-  editTimeline(timeline, videoClips(timeline).filter((item) => item.sourceNodeId === nodeId).map((item) => ({ kind: 'replace', clipId: item.id, clip: change(item), whenShort: 'shorten' }))).timeline
+  editTimeline(timeline, videoClips(timeline).filter((item) => item.sourceNodeId === nodeId).map((item) => ({ kind: 'replace', clipId: item.id, clip: change(item), regenerated: true }))).timeline
 
 describe('replace：片段换上新的产物', () => {
   it('只改点名的 clip', () => {
@@ -60,5 +61,55 @@ describe('replace：片段换上新的产物', () => {
     const s = state([clip({ id: 'a', sourceNodeId: 'n1' })])
     expect(replace(s, 'nope', (c) => ({ ...c, label: 'x' }))).toBe(s)
     expect(replace(s, 'n1', (c) => ({ ...c }))).toBe(s)
+  })
+})
+
+describe('画布上重新生成：时间轴上那一镜换上新结果', () => {
+  /** 第 30 帧开始的一镜，10 秒素材；上面压着字幕、配音和叠图。nextStart = 同轨下一镜从哪开始。 */
+  const film = (shot: Partial<TimelineClip>, nextStart: number): KernelTimeline => loadTimeline({
+    tracks: [
+      { id: 'imageTrack', type: 'image', label: '图片轨', clips: [clip({ id: 'overlay', type: 'image', sourceNodeId: 'pic', startFrame: 200, endFrame: 280, frameCount: 80 })] },
+      { id: 'videoTrack', type: 'video', label: '视频轨', clips: [
+        clip({ id: 'shot', url: '10s.mp4', startFrame: 30, endFrame: 330, frameCount: 300, ...shot }),
+        clip({ id: 'next', sourceNodeId: 'other', startFrame: nextStart, endFrame: nextStart + 100 }),
+      ] },
+      { id: 'audioTrack', type: 'audio', label: '音频轨', clips: [clip({ id: 'voice', type: 'audio', sourceNodeId: 'say', startFrame: 180, endFrame: 300, frameCount: 120 })] },
+    ],
+    textClips: [{ id: 'line', text: '一句', style: 'caption', startFrame: 220, endFrame: 290 }],
+  }).timeline
+  const regenerate = (timeline: KernelTimeline, seconds: number[]): KernelTimeline => {
+    useWorkbenchStore.setState({ timeline })
+    seconds.forEach((durationSeconds, index) => useWorkbenchStore.getState().reconcileTimelineForUpdatedNodes('n', { id: `r${index}`, type: 'video', createdAt: index, url: `${durationSeconds}s.mp4`, durationSeconds }))
+    return useWorkbenchStore.getState().timeline
+  }
+  const TAIL_CUT = { endFrame: 150, offsetEndFrame: 180 }
+  const HEAD_CUT = { endFrame: 180, offsetStartFrame: 150 }
+
+  it.each<[string, Partial<TimelineClip>, number, number[], string]>([
+    ['变短：起点不动，后面留空', {}, 400, [4], '30-150 素材 0-120/120'],
+    ['变长，后面有空当：放到素材末尾', {}, 700, [15], '30-480 素材 0-450/450'],
+    ['变长，后面空当不够：到下一镜开头为止', {}, 400, [15], '30-400 素材 0-370/450'],
+    ['变长，后面紧挨着：不压过去', {}, 330, [15], '30-330 素材 0-300/450'],
+    ['本来就压着下一镜：最多还是现在这么长', {}, 200, [15], '30-330 素材 0-300/450'],
+    ['裁掉过尾巴：新的更长也不拉长', TAIL_CUT, 400, [15], '30-150 素材 0-120/450'],
+    ['裁掉尾巴 6 秒，换成 4 秒的：整条都在', TAIL_CUT, 400, [4], '30-150 素材 0-120/120'],
+    ['裁掉开头 5 秒，换成 8 秒的：长短不变，起点往前借', HEAD_CUT, 400, [8], '30-180 素材 90-240/240'],
+    ['裁掉开头 5 秒，换成 4 秒的：整条都在，不是 1 帧', HEAD_CUT, 400, [4], '30-150 素材 0-120/120'],
+  ])('%s', (_name, shot, nextStart, seconds, expected) => {
+    const now = videoClips(regenerate(film(shot, nextStart), seconds)).find((item) => item.id === 'shot')!
+    expect(`${now.startFrame}-${now.endFrame} 素材 ${now.offsetStartFrame}-${now.frameCount - now.offsetEndFrame}/${now.frameCount}`).toBe(expected)
+  })
+
+  it.each([['有空当', 400], ['紧挨着下一镜', 330]])('10 秒换 4 秒再换回 10 秒，后面%s：整条和最初逐段相同', (_name, nextStart) => {
+    const before = film({}, nextStart)
+    expect(saveTimeline(regenerate(before, [4, 10]), null)).toEqual(saveTimeline(before, null))
+  })
+
+  it.each([[4], [15]])('换成 %i 秒：下一镜、字幕、配音、叠图一帧不动', (seconds) => {
+    const before = film({}, 400)
+    const after = regenerate(before, [seconds])
+    const others = (timeline: KernelTimeline) => [...timeline.tracks.flatMap((track) => track.clips.filter((item) => item.id !== 'shot')), ...timeline.textClips]
+    expect(videoClips(after)[0].url).toBe(`${seconds}s.mp4`)
+    expect(others(after)).toEqual(others(before))
   })
 })
