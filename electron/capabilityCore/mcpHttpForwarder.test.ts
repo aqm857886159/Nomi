@@ -470,9 +470,9 @@ describe('真转发口进程：宿主配置里的地址被改成本机别的端�
     for (const badEnv of badEnvs) {
       const host = startForwarder(badEnv, { entryOnly: true })
       const init = await host.request('initialize', HOST_INIT)
-      expect(init).toMatchObject({ error: { code: -32001, message: NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE } })
+      expect(init).toMatchObject({ error: { code: -32001, message: NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE, data: { code: 'mcp_connection_unauthenticated' } } })
       const call = await host.request('tools/call', { name: 'nomi_read', arguments: { target: 'models' } })
-      expect(call).toMatchObject({ error: { code: -32001, message: NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE } })
+      expect(call).toMatchObject({ error: { code: -32001, message: NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE, data: { code: 'mcp_connection_unauthenticated' } } })
     }
     expect(stable.seen).toEqual([])
   }, 30_000)

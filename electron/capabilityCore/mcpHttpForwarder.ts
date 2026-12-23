@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
 
 import { bridgeStdioToHttp, NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE, type OfflineDiscovery } from './mcpHttpBridge'
+import { McpConnectionAuthenticationError } from './mcpConnectionContext'
 import { ensureLiveInstance, probeLoopbackConnect, readLiveInstance, resolveDefaultAppCommand, resolveLauncherLocale, stopTestInstance } from './mcpInstanceBoot'
 import { MCP_HTTP_DEFAULT_PORT, ForwarderTargetRefused, configuredForwarderUrl, forwarderFetch, liveForwarderUrl, mcpHttpUrl } from './mcpHttpEndpoint'
 import { answerPassiveRequest, isPassiveRequest } from './mcpPassiveDiscovery'
@@ -21,7 +22,7 @@ if (!verifyMcpClient(client, proof)) {
   const transport = new StdioServerTransport()
   transport.onmessage = (message) => {
     if ('method' in message && 'id' in message && (typeof message.id === 'string' || typeof message.id === 'number')) {
-      void transport.send(jsonRpcErrorResponse(message.id, -32001, NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE)).catch(reportError)
+      void transport.send(jsonRpcErrorResponse(message.id, -32001, NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE, { code: new McpConnectionAuthenticationError().code })).catch(reportError)
     }
   }
   transport.onerror = reportError

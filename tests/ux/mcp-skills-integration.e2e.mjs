@@ -18,6 +18,8 @@ import assert from 'node:assert/strict'
 import { UriTemplate } from '@modelcontextprotocol/server'
 import fs from 'node:fs'
 import path from 'node:path'
+import { launchNomiApp } from './_launchApp.mjs'
+import { buildWorld } from './_world.mjs'
 import {
   assertBuilt,
   makeIsolatedDirs,
@@ -62,6 +64,15 @@ async function verifyClient(client) {
   fs.writeFileSync(path.join(fixtureRoot, 'SKILL.md'), '---\nname: b6-complete-package\ndescription: Isolated package fixture\n---\nRead references/full.md and inspect scripts/example.py.\n')
   fs.writeFileSync(path.join(fixtureRoot, 'references/full.md'), 'Complete fixture reference.\n')
   fs.writeFileSync(path.join(fixtureRoot, 'scripts/example.py'), 'print("read only, never executed")\n')
+  const gui = await launchNomiApp({
+    name: 'mcp-skills-integration',
+    world: buildWorld({ rootDir: dirs.tempRoot, settingsDir: dirs.settingsDir, projectsDir: dirs.projectsDir, builtinSeeds: false, projects: [] }),
+    capabilityDir: dirs.capabilityDir,
+    args: ['--disable-gpu', '--disable-software-rasterizer'], settleMs: 0, syntheticCredentialStorage: true,
+  })
+  const endpointFile = path.join(dirs.capabilityDir, 'mcp-http.json')
+  for (let waited = 0; waited < 10_000 && !fs.existsSync(endpointFile); waited += 100) await new Promise((resolve) => setTimeout(resolve, 100))
+  check(fs.existsSync(endpointFile), 'isolated Nomi MCP HTTP endpoint is live')
   // Exercise the same verified-client contract for both requested external hosts.
   const mcp = spawnMcpStdioClient({
     ...dirs,
@@ -170,6 +181,7 @@ async function verifyClient(client) {
     console.log(`\nMCP-SKILLS-INTEGRATION PASS: ${passed} assertions（真 stdio 服务 · 真 skillStore · 零生成额度）`)
   } finally {
     await mcp.terminate()
+    await gui.app.close().catch(() => undefined)
   }
 }
 
