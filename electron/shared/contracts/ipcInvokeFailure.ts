@@ -5,7 +5,7 @@
  *   new Error(`Error invoking remote method '<通道>': <主进程那个错误的 toString()>`)
  * name 恒为 `Error`，类、`code`、`cause`、自定义字段全丢（Electron 文档 ipc-main.md `handle` 一节 #24427；
  * 经 contextBridge 跨世界的 Error 也只拷 message，context-bridge.md #25596）。主进程错误的类名**只**在这句话里。
- * 结构化通道返回 `IpcResult` / `StructuredIpcFailure`；其余 `invoke` 报错也全部统一从这里解码：
+ * 结构化通道返回 `IpcResult`；其余 `invoke` 报错也全部统一从这里解码：
  * 优先读结构化 `IpcInvokeFailure` / `IpcResult` / `NomiErrorCode`，再回退到唯一一次 Electron 外壳拆解，
  * 不在渲染层各模块再写私有拆串副本。
  *
@@ -43,22 +43,6 @@ export type IpcInvokeFailure = Readonly<{
   /** 主进程那个错误自己的 message（外壳与类名都已去掉）。 */
   message: string;
 }>;
-
-export type StructuredIpcFailure = IpcInvokeFailure & Readonly<{
-  kind: "nomi-ipc-failure";
-}>;
-
-export function createStructuredIpcFailure(failure: Omit<StructuredIpcFailure, "kind">): StructuredIpcFailure {
-  const errorCode = failure.errorCode ?? (matchNomiErrorCode(failure.message) ?? undefined);
-  return {
-    kind: "nomi-ipc-failure",
-    channel: failure.channel,
-    ...(failure.name ? { name: failure.name } : {}),
-    ...(failure.code ? { code: failure.code } : {}),
-    ...(errorCode ? { errorCode } : {}),
-    message: failure.message,
-  };
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -108,10 +92,9 @@ function fromReasonCarrier(errorOrMessage: string, reasonValue: unknown, channel
 
 /**
  * 统一跨 IPC 失败解码入口（结构化优先，文本外壳兜底）：
- * 1) 显式 `StructuredIpcFailure`（`kind: "nomi-ipc-failure"`）
- * 2) `IpcResult` / `IpcResultError` 失败载体（`ok: false, error, reason` 或带 `reason` 的 Error）
- * 3) 带结构化 `.code` / 非泛化 `.name` 的 Error / 错误对象
- * 4) Electron `ipcInvokeFailure` 字符串外壳 或 内嵌 `NomiErrorCode`
+ * 1) `IpcResult` / `IpcResultError` 失败载体（`ok: false, error, reason` 或带 `reason` 的 Error）
+ * 2) 带结构化 `.code` / 非泛化 `.name` 的 Error / 错误对象
+ * 3) Electron `ipcInvokeFailure` 字符串外壳 或 内嵌 `NomiErrorCode`
  */
 export function readStructuredIpcFailure(input: unknown): IpcInvokeFailure | null {
   if (typeof input === "string") {
@@ -121,17 +104,6 @@ export function readStructuredIpcFailure(input: unknown): IpcInvokeFailure | nul
     return errorCode ? { channel: "", errorCode, message: input } : null;
   }
   if (!isRecord(input)) return null;
-
-  if (input.kind === "nomi-ipc-failure" && typeof input.channel === "string" && typeof input.message === "string") {
-    const errorCode = typeof input.errorCode === "string" ? (input.errorCode as NomiErrorCode) : matchNomiErrorCode(input.message);
-    return {
-      channel: input.channel,
-      ...(typeof input.name === "string" && input.name ? { name: input.name } : {}),
-      ...(typeof input.code === "string" && input.code ? { code: input.code } : {}),
-      ...(errorCode ? { errorCode } : {}),
-      message: input.message,
-    };
-  }
 
   const channel = typeof input.channel === "string" ? input.channel : "";
   if (input.ok === false && typeof input.error === "string") {
