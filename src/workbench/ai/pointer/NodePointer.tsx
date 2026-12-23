@@ -436,8 +436,6 @@ export function NodePointer({
     const receipt = rowDetail === 'receipt'
     const failure = receipt && model.face.kind === 'failed'
     const hasLabel = Boolean(model.shotText || model.title)
-    const receiptNotGenerated =
-      receipt && (model.face.kind === 'empty' || (model.face.kind === 'production' && model.face.state.phase !== 'queued'))
     const second =
       model.face.kind === 'removed'
         ? (hasLabel ? t('nodePointer.deleted') : null)
@@ -447,9 +445,7 @@ export function NodePointer({
             ? null
             : rowDetail === 'status'
               ? (rowStatusLine(model, suppressAwaitingConfirmation) ?? subject.note ?? null)
-              : receiptNotGenerated
-                ? t('agentPanelV4.spendCard.receiptNotGenerated')
-                : (rowProgressLine(model) ?? model.summary(receipt ? 'receipt' : 'row')[0] ?? model.status)
+              : ((receipt ? rowReceiptLine(model, t) : rowProgressLine(model)) ?? model.summary(receipt ? 'receipt' : 'row')[0] ?? model.status)
     return (
       <button
         {...common}
@@ -604,6 +600,22 @@ function rowProgressLine(model: PointerModel): string | null {
   const face = model.face
   if (face.kind === 'generating' || face.kind === 'stopped' || face.kind === 'recoverable') return model.status
   if (face.kind === 'production' && face.state.phase === 'queued') return model.status
+  return null
+}
+
+/** 回执行的第二行：正向区分「排队 / 等你确认 / 已去掉 / 还没生成」，绝不把无缩略图的成功节点（如音频）误标为「还没生成」。 */
+function rowReceiptLine(model: PointerModel, t: Translate): string | null {
+  const progress = rowProgressLine(model)
+  if (progress) return progress
+  const face = model.face
+  if (face.kind === 'production') {
+    return face.state.phase === 'not_generated'
+      ? t('agentPanelV4.spendCard.receiptNotGenerated')
+      : model.status
+  }
+  if (face.kind === 'empty' && model.node?.status === 'idle') {
+    return t('agentPanelV4.spendCard.receiptNotGenerated')
+  }
   return null
 }
 

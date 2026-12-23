@@ -136,6 +136,9 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
       // No icon (no check, no warning triangle, no error circle) should be rendered for zero-failure incomplete batches.
       const lineChildren = Array.isArray(line.props.children) ? line.props.children : [line.props.children]
       expect(lineChildren.filter(Boolean)).toEqual([expected])
+      if (status === 'idle') {
+        expect(hosts.some(host => host.props['data-node-pointer-detail'] === '' && host.props.children === i18n.t('agentPanelV4.spendCard.receiptNotGenerated'))).toBe(true)
+      }
     } finally {
       renderer.close()
     }

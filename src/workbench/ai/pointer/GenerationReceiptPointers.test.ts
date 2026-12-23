@@ -67,14 +67,18 @@ describe('receiptShotNodeIds：收据下挂哪几镜', () => {
   })
 
   it('已交接且标记 canvasDetached（按 detachShotNodes 删掉 nodeId）的镜头仍保留在 receiptShots 中，并带上镜号与原标题', () => {
-    const detached = run({ shotIds: ['s1', 's2'], openedAt: NOW, fromGate: 0, handOvers: [handOver('s1', 'accepted'), handOver('s2', 'accepted')], closed })
+    const detached = run({ shotIds: ['s1', 's2', 's3'], openedAt: NOW, fromGate: 0, handOvers: [handOver('s1', 'accepted'), handOver('s2', 'accepted'), handOver('s3', 'accepted')], closed })
     detached.generationPlan!.shots![1]!.canvasDetached = true
     detached.generationPlan!.shots![1]!.title = '雨又落下'
     delete detached.generationPlan!.shots![1]!.nodeId
+    detached.generationPlan!.shots![2]!.canvasDetached = true
+    detached.generationPlan!.shots![2]!.title = '   '
+    delete detached.generationPlan!.shots![2]!.nodeId
     expect(receiptShotNodeIds({ a: detached }, 'op-1')).toEqual(['node-s1'])
     expect(receiptShots({ a: detached }, 'op-1')).toEqual([
       { nodeId: 'node-s1', detached: false },
       { nodeId: undefined, detached: true, shotNumber: 2, title: '雨又落下' },
+      { nodeId: undefined, detached: true, shotNumber: 3 },
     ])
   })
 
