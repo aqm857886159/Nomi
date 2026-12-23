@@ -65,7 +65,7 @@
 
 三条都走同一条文本管线 `runWorkbenchTextTaskStream`（`door-map`：5 扇门，含新手引导一处），用同一个文本大脑 `getTextBrain({ strict: true })`。重复的地方：
 
-- 比较算法两份：`generationCanvas/nodes/promptDiff.ts:10`（自写 LCS）和 `creation/aiRewrite/rewriteDiff.ts:53`（接现成文本比较库 + 系统分词）。
+- 画布旧弹层曾自写 LCS。S2 已统一用 `creation/aiRewrite/rewriteDiff.ts`（现成文本比较库 + 系统分词）。
 - 会话两份：a 用 React state 管「想法 → 运行 → 结果 → 应用」，c 用编辑器插件管同样的状态机。
 
 **c 不能原样搬到提示词框**（读代码得出，未跑）：接受时按纯文字重建段落（`rewriteSession.ts:162-172`），读区间也只收文字节点（`:78-100`）。区间里如果有 `@` 参考胶囊，接受后胶囊会丢。所以要「提取并补上引用保护」，引用保护复用 b 已有的 `protectMentions` / `restoreMentions`。
@@ -154,7 +154,7 @@
 | ★1b 连带界面 | ①框角 ✦ 的悬停名与禁用原因：空框时写「先写一句想法」（现有翻译按钮同一处理 `NodePromptTranslator.tsx:116-117`）；②失败：结果条里一句人话原因（`textTaskFailureText`），原文不动；③没配文本模型：结果条写「先在设置里选一个文本模型」并给一步跳转（沿用 `generationCommon.optimizer.configureTextModel`）；④撤销：不弹撤销提示，靠编辑器 Cmd+Z；⑤Agent 回执：不涉及（框内帮写不经过 Agent 对话） | 走查截图（实现时交） |
 | ★1c 老用户 | 不迁数据：提示词仍是同一个字符串，`@[asset:url]` 标记不变。用惯的入口：画布 B 簇「AI 优化」那颗按钮原位换成新的帮写（同一位置、同一图标），旧弹层里的「说一句想法」变成结果条里的输入框；「翻译」改走同一会话，行为不变（仍一步撤销）。Agent 的 `/` 菜单内容不变，只换内核，行首以外也能唤起。退回上一版：提示词数据格式没变，打得开 | 不适用存量迁移：不碰持久化格式 |
 | ★2 谁说了算 | 三个概念：①**浮层内核**（新概念 `prompt.suggestion-menu`，owner 放 `src/workbench/assets/`，管触发键、键盘、定位、「任一浮层开着」查询）；②**帮写会话**（由 `creation.ai-rewrite-session` 改名提升为 `prompt.rewrite-session`，owner 迁到 `src/workbench/assets/`，`supersedes` 旧条目；消费者 = 文稿区条、提示词框结果条）；③**本地联想来源**（每组一个纯函数，同步返回）。同一事实各几处：输入中唤起的浮层 2 → 1（效果选择器是按钮点开的，保留），帮写会话 2 → 1，比较算法 2 → 1。「1」靠什么保持：别处拿不到原料——Suggestion 插件只能经内核工厂创建（插件键在内核里私有），Agent 的 Enter 防误发只认内核导出的 `isAnySuggestionOpen(state)`。到点以后谁跟：帮写请求归会话，会话关了或换了文档，结果回来就地丢弃（沿用 `rewriteSession.ts:13-15` 的会话 id 规则）。意图走显式事件，不靠「东西不见了」猜 | `door-map PromptEditor`（3 扇）、`door-map runWorkbenchTextTaskStream`（5 扇）、`door-map diffPromptWords` / `diffRewrite`（各 1 扇） |
-| ★3 源头无错与单源演进 | ①**源头无错**：本地联想来源的类型是 `(query, ctx) => SuggestionItem[]`（同步、不收 signal、不返回 Promise），在类型上写不出网络调用；再加一条依赖规则：联想来源目录不许 import `taskApi` / `promptLibraryApi.getTextBrain`。模型调用只在会话控制器里，入口只有显式命令（按钮 / Enter 选中「帮写」）。接受只有一个入口（沿用 `acceptRewrite`），原文变了就不给事务。`@` 胶囊在送模型前换占位、回来还原，对不上就不接受（复用 `protectMentions` / `restoreMentions`）。②**单源演进**：旧定过的「优化结果用户确认再应用」（`NodePromptOptimizer.tsx:1-6`，creator control）今天仍服务长期价值，保留语义、换实现；「翻译不弹预览、原地替换」（`NodePromptTranslator.tsx:1-4`）保留：翻译走同一会话但跳过预览直接接受，仍是一笔事务。**同提交删**：`NodePromptOptimizer.tsx` 的 React 状态机与弹层、`promptDiff.ts`（+ 测试）、`AssetMentionSuggestion.ts` 的手写定位与层级、`agentSlashMenu.ts` 的整段正则触发、`overlay-z-baseline.json` 那一条 | `check:self-written`、`check:concept-owners`、`check:boundaries`、`git grep promptDiff` 应为 0 |
+| ★3 源头无错与单源演进 | ①**源头无错**：本地联想来源的类型是 `(query, ctx) => SuggestionItem[]`（同步、不收 signal、不返回 Promise），在类型上写不出网络调用；再加一条依赖规则：联想来源目录不许 import `taskApi` / `promptLibraryApi.getTextBrain`。模型调用只在会话控制器里，入口只有显式命令（按钮 / Enter 选中「帮写」）。接受只有一个入口（沿用 `acceptRewrite`），原文变了就不给事务。`@` 胶囊在送模型前换占位、回来还原，对不上就不接受（复用 `protectMentions` / `restoreMentions`）。②**单源演进**：旧定过的「优化结果用户确认再应用」（`NodePromptOptimizer.tsx:1-6`，creator control）今天仍服务长期价值，保留语义、换实现；「翻译不弹预览、原地替换」（`NodePromptTranslator.tsx:1-4`）保留：翻译走同一会话但跳过预览直接接受，仍是一笔事务。**同提交删**：`NodePromptOptimizer.tsx` 的 React 状态机与弹层、画布自写 LCS（含测试）、`AssetMentionSuggestion.ts` 的手写定位与层级、`agentSlashMenu.ts` 的整段正则触发、`overlay-z-baseline.json` 那一条 | `check:self-written`、`check:concept-owners`、`check:boundaries`、比较逻辑由 `creation/aiRewrite/aiRewrite.test.ts` 覆盖 |
 | ★4 全状态 | **浮层**：空（打 `/` 没匹配：一行「没有匹配的短语」，保留「帮写」一项）；加载（本地来源同步，无加载态；素材库组沿用现有异步）；能力不可用（「帮写」项置灰并写「先选一个文本模型」，带一步跳转设置）。**帮写**：空框（按钮禁用 + 原因）；运行中（原文淡底 + 「帮写中…」 + 取消）；**取消中**（按下取消即撤掉淡底，结果回来丢弃，不留半截）；成功（删线 + 新增 + ✓ ✕）；结果与原文一样（「没有可改的」，不给 ✓）；失败（原因一句 + 重来，原文不动）；过期（原文被改过：「原文改过了」+ 重来，不给 ✓）；能力不可用（没配文本模型：一步跳设置）。会被撑开的地方：长提示词（按 2000 字）结果条内滚动，✓ ✕ 跟在段尾不随内容推出可视区；英文文案按最长一行排。文案不写任何花不花钱的断言 | 样张待出（拍板图清单一行） |
 | 5 中途表 | 见下表 | 人工 / 随机打断走查（S2） |
 | 6 外部数据与失败 | 外部来源只有已配置的文本模型（经 `runWorkbenchTextTaskStream`）。偏差：模型可能吐引号、前后缀解释、丢占位符。处理：沿用 `cleanRewriteOutput` / `cleanTranslationOutput` 清洗，占位符还原失败 = 不接受并说「引用对不上，没有替换」；空结果 = 「没有可改的」。未知失败经 `textTaskFailureText` 给人话，不说「你的 Key 有问题」 | `rewritePrompt.ts`、`promptTranslate.ts` |
@@ -179,7 +179,7 @@
 | 切片 | 做什么 | 删什么 | 完成判据 |
 |---|---|---|---|
 | **S1 浮层同核**（不花钱，先做） | 升级编辑器依赖一族到上游最新稳定版；建 `prompt.suggestion-menu` 内核（工厂 + 私有插件键 + `isAnySuggestionOpen`），`@` 迁进来，定位交给 `mount`，层级走 `z-popover`；Agent 的 Enter 防误发改认内核查询 | 手写定位与层级、`overlay-z-baseline.json` 一条 | ★9 ①②⑨；三个宿主的 `@` 走查不回退 |
-| **S2 帮写同核**（花钱：只在点击时） | 改写会话提升到 `src/workbench/assets/`，补引用保护；画布 B 簇「优化」与「翻译」改走它；结果条放在提示词框下方，复用文稿区改写条的形制 | `NodePromptOptimizer` 的状态机与弹层、`promptDiff.ts` 及测试 | ★9 ④⑤⑥⑦⑧；T1 真文本模型跑通（免费演练 → 小批量） |
+| **S2 帮写同核**（花钱：只在点击时） | 改写会话提升到 `src/workbench/assets/`，补引用保护；画布 B 簇「优化」与「翻译」改走它；结果条放在提示词框下方，复用文稿区改写条的形制 | `NodePromptOptimizer` 的状态机与弹层、画布自写 LCS 及测试 | ★9 ④⑤⑥⑦⑧；T1 真文本模型跑通（免费演练 → 小批量） |
 | **S3 `/` 短语**（不花钱） | `/` 第二触发键接内核；分组：工具（帮写、翻译）/ 我的提示词 / 内置提示词 / 项目里用过的词（当场算，不落盘）；Agent 的 `/` 换到同一内核（行首以外也能唤起） | `agentSlashMenu.ts` 的整段正则触发 | ★9 ③；T2、T3 |
 | S4 镜头行帮写 | 分镜镜头行挂同一结果条 | — | T2 镜头行版本 |
 | 后续（不在本卡） | 运镜 / 景别 / 光线短语表（新数据，要 owner 与来源）；引导问题式帮写（第 11 条） | — | 另开卡 |

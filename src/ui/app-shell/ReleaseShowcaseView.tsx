@@ -60,6 +60,7 @@ function TryAction({ action, navigation, onClose, overlay }: {
 }
 
 type Props = {
+  opened?: boolean
   showcase: ShowcaseContent
   title: string
   currentVersion?: string | null
@@ -71,7 +72,7 @@ type Props = {
 }
 
 /** One Mantine layer for both the release and its zoom view. Escape unwinds one step at a time. */
-export function ReleaseShowcaseView({ showcase, title, currentVersion, actions, onClose, navigation, localMedia, testId }: Props): JSX.Element {
+export function ReleaseShowcaseView({ opened = true, showcase, title, currentVersion, actions, onClose, navigation, localMedia, testId }: Props): JSX.Element {
   const { t } = useTranslation()
   const locale = useUpdateLocale()
   const { hero, highlights, version } = showcase
@@ -86,6 +87,9 @@ export function ReleaseShowcaseView({ showcase, title, currentVersion, actions, 
   const grid = React.useRef<HTMLDivElement>(null)
   const preview = React.useRef<HTMLDivElement>(null)
   const zoomed = !!zoom
+  React.useEffect(() => {
+    if (!opened) setZoomIndex(null)
+  }, [opened])
   React.useLayoutEffect(() => {
     if (zoomed) preview.current?.focus()
     else if (beforeZoom.current) {
@@ -133,7 +137,7 @@ export function ReleaseShowcaseView({ showcase, title, currentVersion, actions, 
     ? t('updateReminder.showcase.range', { from: currentVersion, version })
     : t('updateReminder.showcase.version', { version })
   return (
-    <DesignModal opened centered withinPortal={false} closeOnClickOutside={false} innerScroll
+    <DesignModal opened={opened} centered withinPortal={false} closeOnClickOutside={false} innerScroll
       testId={testId} onKeyDown={navigate} onClose={close} size={zoom ? 1040 : 760}
       title={zoom ? zoom.alt[locale] : title} closeButtonProps={{ 'aria-label': t('common.close') }}
       classNames={{ header: 'border-b border-nomi-line-soft', title: 'block m-0 text-title font-semibold text-nomi-ink' }}
