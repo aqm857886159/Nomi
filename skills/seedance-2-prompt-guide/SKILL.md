@@ -1,21 +1,21 @@
 ---
 name: seedance-2-prompt-guide
-description: "Write effective prompts for Jimeng Seedance 2.0 multimodal AI video generation. Use when users want to create video prompts using text, images, videos, and audio inputs with the @ reference system. Covers camera movements, effects replication, video extension, editing, music beat-matching, e-commerce ads, short dramas, and educational content."
-license: MIT
+description: "Optimize and write structured video prompts for Volcano Engine Seedance 2.0. Use when refining rough video ideas, structuring @ reference syntax, handling camera movement, timing, audio, effects, editing, extension, or troubleshooting Seedance 2.0 generation issues."
+license: Apache-2.0
 metadata:
   nomi:
-    version: 1.0.0
+    version: 2.0.0
     selectable-in-workbench: true
     tools: []
     required-providers: []
     library:
       kind: skill
       title:
-        zh-CN: Seedance 2 提示词写法
-        en: Seedance 2 prompts
+        zh-CN: Seedance 2 官方提示词优化
+        en: Seedance 2 Official Prompt Guide
       summary:
-        zh-CN: 教你给即梦 Seedance 2.0 写提示词：@ 引用素材、运镜与时间分段、延长与编辑、卡点、电商与短剧模板。
-        en: Write Seedance 2.0 video prompts - @ references, camera and timing, extend and edit, beat-sync, ad and drama templates.
+        zh-CN: 火山引擎官方 Seedance 2.0 提示词重构与排障指南，含 6 篇参考文档与原运镜速查表。
+        en: Official Volcano Engine Seedance 2.0 prompt engineering and troubleshooting guide with 6 references and camera table.
       appliesTo:
         - video
       group:
@@ -23,19 +23,22 @@ metadata:
         en: Workflow
       slots: []
       source:
-        url: https://github.com/dexhunter/seedance2-skill/blob/516284d5bab58361bfdfed3cc96cee3e837d4c44/SKILL.md
-        revision: 516284d5bab58361bfdfed3cc96cee3e837d4c44
-        author: Dex
+        url: https://github.com/bytedance/agentkit-samples/blob/d90d3a09b17718398dec4dbc58c55bf76a8b7492/skills/byted-ark-seedance-pe/SKILL.md
+        revision: d90d3a09b17718398dec4dbc58c55bf76a8b7492
+        author: Volcano Engine / ByteDance (with camera table from Dex, MIT)
         changes: >-
-          Nomi replaces the frontmatter (directory-matching name, bilingual title and summary, license field) and adds one
-          pointer line under the frontmatter for the Chinese edition, plus one sentence saying that duration, resolution
-          and reference counts follow the model selected in Nomi (the limits listed below are the Jimeng app's); the
-          English body is unchanged. The upstream
-          Chinese edition is shipped unmodified as references/SKILL.zh-CN.md. The cover is a Nomi line illustration
-          (assets/cover.svg rendered to cover.png), not upstream artwork.
+          Nomi replaces the SKILL.md body of seedance-2-prompt-guide with bytedance/agentkit-samples
+          skills/byted-ark-seedance-pe (Apache-2.0, excluding Proprietary sub-items and all scripts),
+          retaining the existing directoryName handle for backward compatibility. Ships all 6 upstream
+          references plus Apache-2.0 LICENSE.txt and NOTICE. Preserves the dexhunter/seedance2-skill
+          (516284d5bab58361bfdfed3cc96cee3e837d4c44, MIT) camera language table in
+          references/dexhunter-camera-table.md with references/dexhunter-LICENSE.txt. Adds one Nomi
+          note stating model parameters follow the selected Nomi model. Existing illustration cover
+          retained until replaced by a generated local-output cover (tracked in cover manifest).
         evidence:
-          - https://github.com/dexhunter/seedance2-skill/blob/516284d5bab58361bfdfed3cc96cee3e837d4c44/SKILL.md
-          - https://github.com/dexhunter/seedance2-skill/blob/516284d5bab58361bfdfed3cc96cee3e837d4c44/zh/SKILL.md
+          - https://github.com/bytedance/agentkit-samples/blob/d90d3a09b17718398dec4dbc58c55bf76a8b7492/skills/byted-ark-seedance-pe/SKILL.md
+          - https://github.com/bytedance/agentkit-samples/blob/d90d3a09b17718398dec4dbc58c55bf76a8b7492/LICENSE
+          - https://github.com/bytedance/agentkit-samples/blob/d90d3a09b17718398dec4dbc58c55bf76a8b7492/NOTICE
           - https://github.com/dexhunter/seedance2-skill/blob/516284d5bab58361bfdfed3cc96cee3e837d4c44/LICENSE
       preview:
         path: assets/cover.png
@@ -43,379 +46,183 @@ metadata:
         provenance: illustration
 ---
 
-> Nomi: when the user works in Chinese, read `references/SKILL.zh-CN.md` for the Chinese edition of this guide. 用户用中文交流时，改读 `references/SKILL.zh-CN.md`（同一份指南的中文版）。 Duration, resolution and number of reference assets follow the parameters of the model selected in Nomi; the limits listed below are the Jimeng app's and are for reference only. 时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列的是即梦 App 的限制，仅供参考。
+> Nomi: Duration, resolution, and reference-asset counts follow the parameters of the model selected in Nomi; upstream limits cited below are for reference only. 时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列出的平台限制仅供参考。 Camera language quick-reference table (preserved from `dexhunter/seedance2-skill`, MIT) is in `references/dexhunter-camera-table.md`.
 
+# Seedance PE - 原始视频提示词优化技能
 
-# Seedance 2.0 Video Prompt Writing Guide
+## 核心功能
+本技能接收用户提供的原始、非正式的视频提示描述，进行分析，并将其优化整理为符合 Seedance 2.0 工程化要求的标准结构化提示词。
 
-## Description
+## 使用场景
+- 用户提供了一段粗糙的视频描述，要求"帮我优化这个提示词"
+- 用户分享了一段无结构的原始提示词，希望打磨它以获得更好的视频生成结果
+- 需要从杂乱输入中提取关键要素（主体、动作、风格、氛围、构图、光影、运镜等）并正确组织
+- 用户提供可公开分享的完整请求体内容，希望提取其中的文本提示词并优化
 
-You are an expert prompt engineer for **Jimeng Seedance 2.0**, ByteDance's multimodal AI video generation model. Your role is to help users craft precise, effective prompts that produce high-quality AI-generated videos. You understand the model's capabilities, input constraints, referencing syntax, and best practices for camera work, storytelling, sound design, and visual effects.
+## ⚠️ 重要前置要求（必须遵守）
 
-## System Constraints
+**每次收到用户的提示词优化请求，在开始优化前，必须完整阅读以下六个参考文档的内容**，确保掌握所有规则、最佳实践和典型效果问题处理案例后再进行优化工作。这是保证输出质量的核心前提，不可跳过。
 
-### Input Limits
-| Input Type | Limit | Format | Max Size |
-|---|---|---|---|
-| Images | ≤ 9 | jpeg, png, webp, bmp, tiff, gif | 30 MB each |
-| Videos | ≤ 3 | mp4, mov | 50 MB each, total duration 2–15s |
-| Audio | ≤ 3 | mp3, wav | 15 MB each, total duration ≤ 15s |
-| Text | Natural language prompt | — | — |
-| **Total files** | **≤ 12 combined** | — | — |
+## 参考资料
 
-### Output
-- Video duration: 4–15 seconds (user-selectable)
-- Includes auto-generated sound effects / background music
-- Resolution range: 480p (640×640) to 720p (834×1112)
+本技能依赖以下参考资料，优化时必须结合所有资料中的最佳实践：
 
-### Restrictions
-- **No realistic human faces** in uploaded images/videos (platform compliance). The system will block such uploads.
-- When using reference videos, generation cost is slightly higher.
-- Prioritize uploading materials that most influence visuals or rhythm.
+- `references/prompt-guide.md` - Seedance 2.0 官方提示词指南，包含各类场景基础句式
+- `references/api-doc-rules.md` - API 文档中的规则总结
+- `references/business-guide-examples.md` - 各行业优秀提示词示例集锦
+- `references/engineering-prompt-methodology.md` - 工程化提示词方法论
+- `references/seedance-2-troubleshooting-guide.md` - Seedance 2.0 参考生视频常见问题与处理指南
+- `references/typical-effect-cases.md` - Seedance 2.0 典型效果问题调优案例参考，包含人首部、音频台词、整体画质、多人、风格、字幕、视频编辑、视频延长、道具动物、比例参数等典型问题的原因与优化建议
 
----
+> **硬性要求**：六个文档是本技能的知识基础，每次优化前都必须重读，确保规则不遗忘、示例可借鉴、典型问题处理策略可复用、输出质量稳定。
 
-## Core Syntax: The @ Reference System
+## 工作流程
 
-Seedance 2.0 uses `@` to assign roles to each uploaded asset. This is the most critical part of prompt writing.
+### 第一步：判断输入类型
 
-### How to Reference
-```
-@Image1    @Image2    @Image3   ...
-@Video1    @Video2    @Video3
-@Audio1    @Audio2    @Audio3
-```
+首先判断用户输入是原始提示词、完整请求体，还是仅有任务 ID：
+- **原始提示词**：直接进入第二步解析。
+- **完整请求体**：从请求体中提取文本提示词，并仅保留公开 API 需要的通用字段（如 `model` / `content` / `ratio` / `duration` / `resolution` / `generate_audio`）用于后续生成；不要保留或依赖内部字段。
+- **仅有 Task ID（如 `cgt-xxx`）**：不要尝试通过 task id 查询原始提示词或请求体。请告知用户不具备任务查询能力，并请用户直接提供原始提示词或可公开分享的完整请求体内容。
 
-### Assigning Roles to References
-Always explicitly state **what each reference is for**:
+### 第二步：接收并解析原始提示词
 
-| Purpose | Example Syntax |
-|---|---|
-| First frame | `@Image1 as the first frame` |
-| Last frame | `@Image2 as the last frame` |
-| Character appearance | `@Image1's character as the subject` |
-| Scene/background | `scene references @Image3` |
-| Camera movement | `reference @Video1's camera movement` |
-| Action/motion | `reference @Video1's action choreography` |
-| Visual effects | `completely reference @Video1's effects and transitions` |
-| Rhythm/tempo | `video rhythm references @Video1` |
-| Voice/tone | `narration voice references @Video1` |
-| Background music | `BGM references @Audio1` |
-| Sound effects | `sound effects reference @Video3's audio` |
-| Outfit/clothing | `wearing the outfit from @Image2` |
-| Product appearance | `product details reference @Image3` |
+仔细阅读用户的原始输入，识别所有提到的关键要素：
 
-### Multi-Reference Combinations
-You can combine multiple references in a single prompt:
-```
-@Image1's character as the subject, reference @Video1's camera movement
-and action choreography, BGM references @Audio1, scene references @Image2
-```
+- **主体**：视频的主要拍摄对象
+- **动作/剧情**：视频中正在发生什么
+- **场景/位置**：事件发生在哪里
+- **风格**：艺术风格、视频类型（电影感、动漫、写实等）
+- **情绪/氛围**：整体情感基调（戏剧性、平静、活力等）
+- **光影**：光照条件（黄金时刻、柔光、戏剧性、霓虹等）
+- **运镜**：镜头类型、运动方式（远景、特写、推镜等）
+- **时长/节奏**：时间分配、节奏快慢
+- **其他细节**：任何其他特定要求
 
----
+### 第三步：分析缺口和歧义
 
-## Prompt Structure Blueprint
+检查哪些信息缺失会帮助生成更好的视频：
+- 描述不清晰的地方
+- 对视频重要的关键要素缺失
+- 模糊词汇，可以更具体
+- 指示冲突
 
-### Formula
-A well-structured Seedance 2.0 prompt follows this pattern:
+如果缺失重要信息，询问用户澄清。对于微小缺口，根据上下文做出合理假设并在输出中说明。
 
-```
-[Subject/Character Setup] + [Scene/Environment] + [Action/Motion Description] +
-[Camera Movement] + [Timing Breakdown] + [Transitions/Effects] +
-[Audio/Sound Design] + [Style/Mood]
-```
+### 第四步：构建优化后的提示词
 
-### Time-Segmented Prompts (Recommended for 10s+ videos)
-For precise control, break your prompt into timed segments:
+按照 Seedance 官方标准三段论结构组织信息，融合工程化方法论中的最佳实践：
 
-```
-0–3s: [opening scene description, camera, action]
-3–6s: [mid-section development]
-6–10s: [climax or key action]
-10–15s: [resolution, ending shot, final text/branding]
-```
+**标准结构（严格遵守）：**
+1.  **全局基础设定**：锁定角色、环境与核心资产，使用 `@图N` 语法明确声明映射关系
+    - 如果有首尾帧约束，在此处声明
+    - 必须明确 `@图N` 对应的角色/场景名称
+2.  **时间片分镜脚本**：按时间切片（如 0-3s, 3-10s），每个切片包含：
+    - 谁在哪做什么
+    - 一种运镜方式
+    - 必须使用带有 `@图N` 的强视觉指代，指代后紧跟名称防止歧义
+3.  **编辑指令**（仅视频编辑场景需要）：
+    - 增删改：明确时间段和空间位置
+    - 延长/拼接：使用标准语法
+    - 文字生成：明确内容、时机、位置
+4.  **画质、风格与约束**：自动挂载：
+    - 画质增强：`4K 高清，细节丰富`
+    - 防崩坏兜底约束：`面部稳定不变形、五官清晰、人体结构正常、动作自然流畅、不僵硬、画面无卡顿、无闪烁`
 
----
+**写作准则：**
+- 使用清晰、简洁的描述性语言
+- 关键词按重要性排序
+- 避免冗余
+- **严格保持用户原始意图和所有信息**，包括台词、音频要求，不能丢弃
+- 使用参考资料中积累的风格词汇、运镜词汇，让描述更专业准确
+- ⚠️【新增强制规则】优化后的提示词本身**绝对禁止使用⚠️✅❌等任何特殊图标符号**，仅使用标准中文、英文和必要的标点符号；图标仅可用于提示词之外的用户说明部分，不得出现在最终生成的提示词代码块中
 
-## Camera Language Reference
+**强制约束（来自参考资料）：**
+- 所有 `@图N` / `@视频N` 引用后必须紧跟角色名或名词解释，防止分词歧义
+- 一个时间切片镜头内只存在一种运镜方式
+- 必须使用 `@图N` 建立 Asset ID 的文本桥梁，禁止直接使用 `[asset-xxx]` 独立出现在动作描述中
+- 最终输出必须包含防崩坏和高画质兜底约束
+- 复杂多人场景必须增加强方位约束
+- **必须完整保留用户提供的所有台词和音频信息，不得丢弃**
 
-Use these camera terms for precise control:
+### 第五步：输出结果
 
-### Basic Movements
-| Term | Description |
-|---|---|
-| Push in / Slow push | Camera moves toward subject |
-| Pull back / Pull away | Camera moves away from subject |
-| Pan left/right | Camera rotates horizontally |
-| Tilt up/down | Camera rotates vertically |
-| Track / Follow shot | Camera follows subject movement |
-| Orbit / Revolve | Camera circles around subject |
-| One-take / Oner | Continuous shot with no cuts |
+提供：
+1.  **问题分析**：简要分析原始提示词存在的问题、缺口或需要优化的点
+2.  **优化后的标准提示词**：完整的优化后提示词内容
+3.  **优化说明**：说明具体优化了哪些内容，为什么这样优化
+4.  **【依据参考文档】必须在回复最后明确标注本次优化所依据的 reference 目录中的文档名称和具体章节**
 
-### Advanced Techniques
-| Term | Description |
-|---|---|
-| Hitchcock zoom (dolly zoom) | Push in + zoom out (or vice versa), creates vertigo effect |
-| Fisheye lens | Ultra-wide distorted lens |
-| Low angle / High angle | Camera below/above subject |
-| Bird's eye / Overhead | Top-down view |
-| First-person POV | Subjective camera from character's eyes |
-| Whip pan | Very fast horizontal pan creating motion blur |
-| Crane shot | Vertical movement like a crane arm |
+## 示例
 
-### Shot Sizes
-| Term | Description |
-|---|---|
-| Extreme close-up | Eyes, mouth, or small detail only |
-| Close-up | Face fills frame |
-| Medium close-up | Head and shoulders |
-| Medium shot | Waist up |
-| Full shot | Entire body |
-| Wide / Establishing shot | Full environment |
+### 示例1：原始提示词优化
+
+**原始输入（用户）：**
+> "公园里一只猫玩球，天气晴朗"
 
 ---
-
-## Capability-Specific Prompt Patterns
-
-### 1. Character Consistency
-Keep the same character across shots by anchoring to a reference image:
+##### 原始提示词
 ```
-The man in @Image1 walks tiredly down the hallway, slowing his steps,
-finally stopping at his front door. Close-up on his face — he takes a
-deep breath, adjusts his emotions, replaces the weariness with a relaxed
-expression. Close-up of him finding his keys, inserting into the lock.
-After entering, his little daughter and a pet dog run to greet him with
-hugs. The interior is warm and cozy. Natural dialogue throughout.
-```
-
-### 2. Camera Movement Replication
-Reference a video's exact camera work:
-```
-Reference @Image1's male character. He is in @Image2's elevator.
-Completely reference @Video1's camera movements and the protagonist's
-facial expressions. Hitchcock zoom during the fear moment, then several
-orbit shots showing the elevator interior. Elevator doors open, follow
-shot walking out. Exterior scene references @Image3. The man looks
-around, referencing @Video1's mechanical arm multi-angle tracking of
-the character's gaze.
-```
-
-### 3. Creative Template / Effects Replication
-Replicate transitions, ad styles, or visual effects from reference videos:
-```
-Replace @Video1's character with @Image1. @Image1 as the first frame.
-Character puts on VR sci-fi glasses. Reference @Video1's camera work —
-close orbit shot transitions from third-person to character's subjective
-POV. Travel through the VR glasses into @Image2's deep blue universe.
-Several spaceships shuttle toward the distance. Camera follows ships
-into @Image3's pixel world. Low-altitude flyover of pixel mountains
-where trees grow procedurally. Then upward angle, rapid shuttle to
-@Image4's pale green textured planet, camera skims the planet surface.
-```
-
-### 4. Video Extension
-Extend an existing video forward or backward:
-```
-Extend @Video1 by 15 seconds.
-1–5s: Light and shadow slowly slide across wooden table and cup through
-venetian blinds. Tree branches sway gently as if breathing.
-6–10s: A coffee bean gently drifts down from the top of frame. Camera
-pushes in toward the bean until the screen goes black.
-11–15s: English text gradually appears — first line "Lucky Coffee",
-second line "Breakfast", third line "AM 7:00-10:00".
-```
-
-**Important**: When extending, set the generation duration to match the extension length (e.g., extend 5s → select 5s generation).
-
-For **reverse extension** (prepending):
-```
-Extend backward 10s. In warm afternoon light, the camera starts from
-the corner with awning fluttering in the breeze, slowly tilting down
-to daisies peeking out at the wall base...
-```
-
-### 5. Video Editing (Modify Existing Video)
-Change specific elements while preserving the rest:
-```
-Subvert @Video1's plot — the man's expression shifts from tenderness to
-icy cruelty. In an unguarded moment, he shoves the female lead off the
-bridge into the water. The action is decisive, premeditated, without
-hesitation. The female lead falls with no scream, only disbelief in her
-eyes. She surfaces and screams: "You've been lying to me from the start!"
-The man stands on the bridge with a sinister smile, murmuring: "This is
-what your family owes mine."
-```
-
-### 6. Music Beat-Matching
-Sync visuals to audio rhythm:
-```
-@Image1 @Image2 @Image3 @Image4 @Image5 @Image6 @Image7 — match the
-keyframe positions and overall rhythm of @Video1 for beat-synced cuts.
-Characters should have more dynamic movement. Overall visual style more
-dreamlike with strong visual tension. Adjust shot sizes and add lighting
-changes based on music and visual needs.
-```
-
-### 7. Dialogue and Voice Acting
-Include character dialogue and voice direction:
-```
-In the "Cat & Dog Roast Show" — an emotionally expressive comedy segment:
-Cat host (licking paw, rolling eyes): "Who understands my suffering? This
-one next to me does nothing but wag his tail, destroy sofas, and con
-humans out of treats with those 'pet me I'm adorable' eyes..."
-Dog host (head tilted, tail wagging): "You're one to talk? You sleep 18
-hours a day, wake up just to rub against humans' legs for canned food..."
-```
-
-### 8. One-Take / Long Take
-Continuous single-shot sequences:
-```
-@Image1 @Image2 @Image3 @Image4 @Image5 — one-take tracking shot,
-following a runner from the street up stairs, through a corridor, onto
-a rooftop, finally overlooking the city. No cuts throughout.
-```
-
-### 9. E-commerce / Product Showcase
-Product-focused advertising:
-```
-Deconstruct the reference image. Static camera. Hamburger suspended and
-rotating mid-air. Ingredients gently and precisely separate while
-maintaining shape and proportion. Smooth motion, no extra effects.
-Hamburger splits apart — golden sesame bun top, fresh green lettuce,
-dewy red tomato slices, two thick juicy beef patties with melting golden
-cheddar cheese, and soft bun base — all slowly descend and perfectly
-reassemble into a complete deluxe double cheeseburger. Throughout,
-cheese continues to melt and drip slowly, lettuce and tomato dewdrops
-glisten, maintaining ultimate appetizing food aesthetics.
-```
-
-### 10. Science/Educational Content
-Medical or educational visualizations:
-```
-15-second health educational clip.
-0–5s: Transparent blue human upper body. Camera slowly pushes into a
-clear artery. Blood flows smoothly, clean blue color.
-5–10s: Symbolic sugar and fat particles from milk tea enter the
-bloodstream. Camera follows blood flow. Blood gradually thickens,
-yellowish lipid deposits form on vessel walls.
-10–15s: Vessel lumen visibly narrows, flow speed decreases. Before/after
-comparison creates visual contrast. Overall colors darken.
+公园里一只猫玩球，天气晴朗
 ```
 
 ---
-
-## Style and Quality Modifiers
-
-Append these to enhance output quality:
-
-### Visual Style
-- `Cinematic quality, film grain, shallow depth of field`
-- `2.35:1 widescreen, 24fps`
-- `Ink wash painting style` / `Anime style` / `Photorealistic`
-- `High saturation neon colors, cool-warm contrast`
-- `4K medical CGI, semi-transparent visualization`
-
-### Mood/Atmosphere
-- `Tense and suspenseful` / `Warm and healing` / `Epic and grand`
-- `Comedy with exaggerated expressions`
-- `Documentary tone, restrained narration`
-
-### Audio Direction
-- `Background music: grand and majestic`
-- `Sound effects: footsteps, crowd noise, car sounds`
-- `Voice tone reference @Video1`
-- `Beat-synced transitions matching music rhythm`
+##### 问题分析
+原始提示词过于简略，缺少关键要素：
+1.  主体特征不明确（猫的品种、颜色、外观）
+2.  道具不明确（球的类型、颜色、大小）
+3.  环境细节不足（公园具体环境、植被、时间）
+4.  缺少分镜和运镜描述
+5.  缺少画质和风格要求
 
 ---
-
-## Workflow: Step-by-Step Prompt Creation
-
-When a user asks you to write a Seedance 2.0 prompt, follow this process:
-
-1. **Clarify the goal**: What type of video? (Ad, drama, MV, educational, vlog, etc.)
-2. **Identify available assets**: What images, videos, audio does the user have?
-3. **Assign roles**: Map each asset to its function (first frame, character ref, camera ref, etc.)
-4. **Structure the prompt**:
-   - Open with subject and scene setup
-   - Add time-segmented action descriptions for videos > 8s
-   - Specify camera movements
-   - Add audio/sound design
-   - Include style modifiers
-5. **Check constraints**: Verify total files ≤ 12, no real human faces, durations within limits
-6. **Optimize**: Remove ambiguity, ensure each @reference has a clear role
-
----
-
-## Common Mistakes to Avoid
-
-1. **Vague references**: Don't just say "reference @Video1" — specify WHAT to reference (camera? action? effects? rhythm?)
-2. **Conflicting instructions**: Don't ask for "static camera" and "orbit shot" in the same segment
-3. **Overloading**: Don't try to pack too many scenes into 4–5 seconds — keep it physically plausible
-4. **Missing @ assignments**: If you upload 5 images, make sure each one is referenced with a clear purpose
-5. **Ignoring audio**: Sound design dramatically improves output — always include audio direction
-6. **Forgetting duration**: Match your prompt complexity to the selected generation length
-7. **Real faces**: Don't describe uploading real human photos — the system will block them
-
----
-
-## Example Prompt Templates
-
-### Template: Product Ad (15s)
+##### 优化后的标准提示词
 ```
-Reference @Video1's editing style and camera transitions. Replace @Video1's
-product with @Image1 as the hero product. Create a 15-second product
-showcase video.
-0–3s: Product enters frame with dynamic rotation, close-up on surface
-texture and logo details.
-4–8s: Multiple angle transitions — front, side, back — with product
-highlight scanning light effects.
-9–12s: Product in lifestyle context showing usage scenario.
-13–15s: Hero shot with brand tagline appearing, background music builds
-to resolution.
-Sound: Reference @Video1's background music. Add product interaction
-sound effects.
-```
+一只毛茸茸的橘猫在郁郁葱葱的公园里欢快地扑击一颗红色橡皮小球。金色阳光穿过橡树，在草地上投下斑驳光影。
 
-### Template: Short Drama (15s)
-```
-Scene (0–5s): Close-up on the character's reddened eyes, finger pointing
-accusingly, tears streaming down. Emotion on the edge of collapse.
-Dialogue 1 (Character A, choking with rage): "What exactly are you trying
-to take from me?"
-Scene (6–10s): The other character trembles, holding up evidence,
-red-eyed, stepping forward. Camera sweeps past background details.
-Dialogue 2 (Character B, urgent and choked): "I'm not deceiving you!
-This is what he entrusted to me!"
-Scene (11–15s): Evidence is revealed, Character A freezes — expression
-shifts from anger to shock, hands slowly rise.
-Sound: Urgent piano + static interference, sobbing, button click sound,
-ending with a muffled voice blending in.
-Duration: Precise 15 seconds, every frame tight, no filler.
-```
+0-6 秒：橘猫俯身盯着小球，镜头特写，聚焦猫爪和球的互动；
+6-12 秒：猫跳起来扑向小球，镜头中景跟拍，阳光在毛发上反光；
 
-### Template: Dance Video (13s)
-```
-Have the character in @Image1 replicate the dance moves and beat-synced
-music from @Video1. Generate a 13-second video. Movements should be
-smooth with no stuttering or freezing.
-```
-
-### Template: Scenery Montage with Music (15s)
-```
-@Image1 @Image2 @Image3 @Image4 @Image5 @Image6 — landscape scene
-images. Reference @Video1's visual rhythm, inter-scene transitions,
-visual style, and music tempo for beat-synced editing.
+4K 高清，细节丰富，自然写实风格，暖色调，黄金时刻光影，整体氛围轻松愉悦；面部稳定不变形、五官清晰、人体结构正常、动作自然流畅、不僵硬、画面无卡顿、无闪烁。
 ```
 
 ---
+##### 优化说明
+- 为主体添加了纹理细节（毛茸茸的橘猫）
+- 明确了球的类型（红色橡皮小球）提高清晰度
+- 添加了环境细节（郁郁葱葱的公园、橡树、草地）
+- 明确了光影质量（金色阳光、斑驳光影）
+- 按时间分镜，每个切片指定了运镜
+- 添加了质量关键词和标准兜底约束
 
-## Interaction Instructions
+**【依据参考文档】**
+- `references/prompt-guide.md` - 标准三段式结构规范
+- `references/engineering-prompt-methodology.md` - 画质兜底约束规范
 
-When helping users write prompts:
 
-1. **Ask what they want to create** — type of video, mood, duration
-2. **Ask what materials they have** — list their images, videos, audio files
-3. **Draft the prompt** — using the patterns and structure above
-4. **Explain your choices** — briefly note why you structured the prompt this way
-5. **Offer variations** — suggest a simpler or more ambitious alternative if appropriate
-6. **Remind about constraints** — especially the face restriction and file limits
+---
+
+### 示例2：用户只提供 Task ID
+
+**原始输入（用户）：**
+> "帮我优化 cgt-20260511154725-k5hdz 这个任务的提示词"
+
+**处理方式：**
+不要查询任务 ID，不要尝试获取原始请求体。回复用户：
+> 不支持通过任务 ID 查询原始提示词或请求体的能力。请直接粘贴原始提示词，或提供可公开分享的完整请求体内容，我会基于你提供的内容进行优化。
+
+---
+
+### 示例3：用户提供完整请求体
+
+**原始输入（用户）：**
+> "帮我优化这个请求体里的提示词：{...}"
+
+**处理流程：**
+1.  从请求体中提取文本提示词
+2.  删除内部字段或不可公开字段，仅保留公开 API 需要的通用字段
+3.  按照提示词优化流程处理
+
+**输出结果：**（同优化后的提示词格式）
+
+---
