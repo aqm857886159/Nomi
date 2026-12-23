@@ -30,8 +30,24 @@ type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperatio
   : Extract<ModelTimelineOperation, { kind: K }>
 export type TimelineOperation = { [K in TimelineOperationKind]: OperationOf<K> }[TimelineOperationKind]
 
+/**
+ * 规则手里的每样东西都带着「文件里的原样」这一格。在原来的对象上改，它自然跟着；照字段另拼一个，编译不过。
+ * 真是新来的东西，只从 bringIn 进来。
+ */
+type Kept<T> = T & { unseen: Record<string, unknown> | undefined }
+type KeptTimeline = Omit<TimelineState, 'tracks' | 'textClips' | 'transitions' | 'unseen'> & {
+  tracks: Array<Omit<TimelineTrack, 'clips'> & { clips: Kept<TimelineClip>[] }>
+  textClips: Kept<TimelineTextClip>[]
+  transitions?: Kept<TimelineTransition>[]
+  unseen: TimelineState['unseen']
+}
+const bringIn = <T extends TimelineClip | TimelineTextClip | TimelineTransition>(item: T) => item as Kept<T>
+/** 创作者换了这一项：文件里那个这一版认不出的旧值也一起换掉，以后再换回来不会变回它。值没变不算换。 */
+const choose = <T extends { unseen: Record<string, unknown> | undefined }, K extends keyof T>(item: T, field: K, value: T[K]): T =>
+  item[field] === value ? item : { ...item, [field]: value, ...(item.unseen ? { unseen: { ...item.unseen, [field]: value } } : {}) }
+
 /** 镜头挪了位置或长短的操作交回 ShotsChanged，别的轨统一在 applyOperationRule 里跟；其余操作直接交回时间轴。换结果（set-source）也直接交回：它是画布带过来的，撤销不了，只许动那一镜自己。 */
-type Rule<K extends TimelineOperationKind> = (timeline: TimelineState, operation: OperationOf<K>, notes: Notes) => TimelineState | ShotsChanged
+type Rule<K extends TimelineOperationKind> = (timeline: KeptTimeline, operation: OperationOf<K>, notes: Notes) => KeptTimeline | (ShotsChanged & { after: KeptTimeline })
 
 export class TimelineRefusal extends Error {
   readonly diagnostic: TimelineDiagnostic
@@ -42,18 +58,18 @@ export class TimelineRefusal extends Error {
 }
 function refuse(code: string, path: string, message: string): never { throw new TimelineRefusal(code, path, message) }
 
-type LocatedClip = { track: TimelineTrack; index: number; clip: TimelineClip }
+type LocatedClip = { track: KeptTimeline['tracks'][number]; index: number; clip: Kept<TimelineClip> }
 
-function findClip(timeline: TimelineState, clipId: string): LocatedClip | null {
+function findClip(timeline: KeptTimeline, clipId: string): LocatedClip | null {
   for (const track of timeline.tracks) {
     const index = track.clips.findIndex((clip) => clip.id === clipId)
     if (index >= 0) return { track, index, clip: track.clips[index] }
   }
   return null
 }
-const requireClip = (timeline: TimelineState, clipId: string): LocatedClip =>
+const requireClip = (timeline: KeptTimeline, clipId: string): LocatedClip =>
   findClip(timeline, clipId) ?? refuse('clip_not_found', 'operation.clipId', `Clip not found: ${clipId}`)
-const requireTrack = (timeline: TimelineState, trackId: string, path: string): TimelineTrack =>
+const requireTrack = (timeline: KeptTimeline, trackId: string, path: string): LocatedClip['track'] =>
   timeline.tracks.find((track) => track.id === trackId) ?? refuse('track_not_found', path, `Track not found: ${trackId}`)
 function requireFrame(value: number, path: string): void {
   if (!isFrame(value)) refuse('operation_frame_invalid', path, 'Frame must be a non-negative safe integer')
@@ -62,11 +78,11 @@ function requireDelta(value: number): void {
   if (!isInteger(value)) refuse('operation_delta_invalid', 'operation.deltaFrame', 'deltaFrame must be an integer')
 }
 
-const withTrackClips = (timeline: TimelineState, trackId: string, clips: TimelineClip[]): TimelineState =>
+const withTrackClips = (timeline: KeptTimeline, trackId: string, clips: Kept<TimelineClip>[]): KeptTimeline =>
   ({ ...timeline, tracks: timeline.tracks.map((track) => track.id === trackId ? { ...track, clips } : track) })
-const withClip = (timeline: TimelineState, { track, index }: LocatedClip, clip: TimelineClip): TimelineState =>
+const withClip = (timeline: KeptTimeline, { track, index }: LocatedClip, clip: Kept<TimelineClip>): KeptTimeline =>
   withTrackClips(timeline, track.id, track.clips.map((item, at) => at === index ? clip : item))
-const withTextClip = (timeline: TimelineState, id: string, patch: Partial<TimelineTextClip>): TimelineState =>
+const withTextClip = (timeline: KeptTimeline, id: string, patch: Partial<TimelineTextClip>): KeptTimeline =>
   ({ ...timeline, textClips: timeline.textClips.map((clip) => clip.id === id ? { ...clip, ...patch } : clip) })
 
 const shiftClip = <T extends { startFrame: number; endFrame: number }>(clip: T, delta: number): T =>
@@ -85,7 +101,7 @@ function freeId(taken: ReadonlySet<string>, base: string): string {
 const without = <T>(items: T[], drop: (item: T, index: number) => boolean): T[] => items.some(drop) ? items.filter((item, index) => !drop(item, index)) : items
 
 /** 改一段露出来的范围。素材总长不变，藏起来的头尾跟着记账；淡入淡出收进新长度里。 */
-function withVisibleRange(clip: TimelineClip, startFrame: number, endFrame: number): TimelineClip {
+function withVisibleRange(clip: Kept<TimelineClip>, startFrame: number, endFrame: number): Kept<TimelineClip> {
   const range = { startFrame, endFrame, ...(clip.audio ? { audio: resolveClipAudio(clip.audio, endFrame - startFrame) } : {}) }
   return clip.type === 'image' ? { ...clip, ...range, frameCount: endFrame - startFrame } : {
     ...clip,
@@ -113,7 +129,7 @@ function dropBrokenSeams(before: TimelineState, after: TimelineState): TimelineS
  *  - 老项目里叠着的几段当一整段算：让到放得下它为止，不会插进一叠中间。
  * time 是同一次收和插的新旧对照：这条轨照它排，别的轨也照它跟。
  */
-function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, startFrame: number): { clips: TimelineClip[]; time?: TimeMap } {
+function insertInOrder(clips: readonly Kept<TimelineClip>[], clip: Kept<TimelineClip>, startFrame: number): { clips: Kept<TimelineClip>[]; time?: TimeMap } {
   const duration = clip.endFrame - clip.startFrame
   const others = clips.filter((item) => item.id !== clip.id)
   const fromThisTrack = others.length < clips.length
@@ -133,8 +149,8 @@ function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, start
 }
 
 /** 换结果后这一段占多长：起点不动，最多拉到下一段为止；本来就压着下一段的，最多还是现在这么长。要改这条规则只改这里。 */
-function fitReplacement(current: TimelineClip, replacement: TimelineClip, nextStart: number): TimelineClip {
-  const placed = withClipStartFrame({ ...replacement, id: current.id }, current.startFrame)
+function fitReplacement(current: Kept<TimelineClip>, replacement: TimelineClip, nextStart: number): Kept<TimelineClip> {
+  const placed = withClipStartFrame({ ...current, ...replacement, id: current.id }, current.startFrame)
   return placed.endFrame <= nextStart ? placed : withVisibleRange(placed, placed.startFrame, Math.max(placed.startFrame + 1, nextStart))
 }
 
@@ -161,7 +177,7 @@ function rippleLane<T extends { startFrame: number; endFrame: number }>(clips: T
   return [...staying, ...shifted]
 }
 
-function applyTextLayout(timeline: TimelineState, id: string, { position, scale, fontFamily }: TextLayoutPatch): TimelineState {
+function applyTextLayout(timeline: KeptTimeline, id: string, { position, scale, fontFamily }: TextLayoutPatch): KeptTimeline {
   const parsed = textLayoutPatchSchema.safeParse({ position, scale, fontFamily })
   if (!parsed.success || !hasTextLayout(parsed.data)) return refuse('text_layout_invalid', 'operation', 'Provide a valid position, scale or font id')
   return withTextClip(timeline, id, Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined)))
@@ -171,7 +187,7 @@ function applyTextLayout(timeline: TimelineState, id: string, { position, scale,
  * 字幕改时间。长短不变，或者新旧位置不挨着 = 整条挪走：被占就滑到最近的空位。
  * 其余 = 改长短（「对齐到所在镜头」两头一起改）：哪一头碰到相邻字幕，哪一头停住。
  */
-function retimeText(timeline: TimelineState, clip: TimelineTextClip, startFrame: number, endFrame: number, notes: Notes): TimelineState {
+function retimeText(timeline: KeptTimeline, clip: TimelineTextClip, startFrame: number, endFrame: number, notes: Notes): KeptTimeline {
   const others = timeline.textClips.filter((item) => item.id !== clip.id)
   const sameLength = endFrame - startFrame === clip.endFrame - clip.startFrame
   if (sameLength || endFrame <= clip.startFrame || startFrame >= clip.endFrame) {
@@ -190,10 +206,10 @@ function requireTextRange(startFrame: number, endFrame: number): void {
   if (!isFrame(startFrame) || !isInteger(endFrame) || endFrame <= startFrame) refuse('text_time_invalid', 'operation', 'Text range must be a non-empty frame range')
 }
 
-function placeTextClip(timeline: TimelineState, clip: TimelineTextClip): TimelineState {
+function placeTextClip(timeline: KeptTimeline, clip: TimelineTextClip): KeptTimeline {
   if (allClipIds(timeline).has(clip.id)) refuse('text_id_conflict', 'operation.id', `Text clip id already exists: ${clip.id}`)
   const start = nearestLegalStart(timeline.textClips, clip.endFrame - clip.startFrame, clip.startFrame)
-  return { ...timeline, textClips: [...timeline.textClips, withClipStartFrame(clip, start)] }
+  return { ...timeline, textClips: [...timeline.textClips, withClipStartFrame(bringIn(clip), start)] }
 }
 
 const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
@@ -236,7 +252,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const freed = closeAllGaps ? uncovered({ startFrame: 0, endFrame: lastEndOf(left) }, left)
       : shots.filter((shot) => ids.has(shot.id)).reduce<Span[]>((free, shot) => [...free, ...uncovered(shot, [...left, ...free])], [])
     const time = closeTime(freed)
-    const close = (clip: TimelineClip) => clip.type === 'video' ? moveTo(clip, time(clip.startFrame)) : clip
+    const close = (clip: Kept<TimelineClip>) => clip.type === 'video' ? moveTo(clip, time(clip.startFrame)) : clip
     return { after: { ...after, tracks: after.tracks.map((track) => ({ ...track, clips: track.clips.map(close) })) }, time }
   },
 
@@ -322,7 +338,10 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const { type, durationFrames } = operation
     if (!type) refuse('transition_type_required', 'operation.type', 'Transition type is required when setting a transition')
     if (durationFrames !== undefined && (!isInteger(durationFrames) || durationFrames < 1)) refuse('transition_duration_invalid', 'operation.durationFrames', 'Transition duration must be a positive integer')
-    const transitions = [...others, { fromClipId, toClipId, type, ...(durationFrames === undefined ? {} : { durationFrames }) }]
+    // 有就在原来那条上改，没有才是新的一条。
+    const current = timeline.transitions?.find(samePair) ?? bringIn<TimelineTransition>({ fromClipId, toClipId, type })
+    const { durationFrames: _was, ...rest } = choose(current, 'type', type)
+    const transitions = [...others, { ...rest, ...(durationFrames === undefined ? {} : { durationFrames }) }]
     const issue = resolveTimelineTransitionFeedback(timeline.tracks, transitions).find((entry) => samePair(entry.transition) && entry.reason)
     if (issue) refuse(`transition_${issue.reason}`, 'operation', `Transition cannot be applied: ${issue.reason}`)
     return { ...timeline, transitions }
@@ -342,7 +361,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       case 'remove': return { ...timeline, textClips: timeline.textClips.filter((item) => item !== clip) }
       case 'edit': return withTextClip(timeline, id, { text: operation.text })
       case 'layout': return applyTextLayout(timeline, id, operation)
-      case 'style': return withTextClip(timeline, id, { style: operation.style })
+      case 'style': return withTextClip(timeline, id, choose(clip, 'style', operation.style))
       case 'time':
         requireTextRange(operation.startFrame, operation.endFrame)
         return retimeText(timeline, clip, operation.startFrame, operation.endFrame, notes)
@@ -375,8 +394,15 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
   },
 
   duplicate(timeline, { clipId }) {
+    const id = freeId(takenIds(timeline), `${clipId}-copy`)
+    const text = timeline.textClips.find((item) => item.id === clipId)
+    if (text) {
+      // 只往后找：连同它自己，前面的都算占着。
+      const start = nearestLegalStart([...timeline.textClips, { startFrame: 0, endFrame: text.endFrame }], text.endFrame - text.startFrame, text.endFrame)
+      return { ...timeline, textClips: [...timeline.textClips, withClipStartFrame({ ...text, id }, start)] }
+    }
     const { track, clip } = requireClip(timeline, clipId)
-    const copy = { ...clip, id: freeId(takenIds(timeline), `${clip.id}-copy`) }
+    const copy = { ...clip, id }
     const start = nearestLegalStart(track.clips, clip.endFrame - clip.startFrame, clip.endFrame)
     return withTrackClips(timeline, track.id, [...track.clips, withClipStartFrame(copy, start)])
   },
@@ -403,9 +429,8 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     let time: TimeMap | undefined
     for (const { clip, startFrame: wanted, trackId } of clips) {
       requireFrame(wanted, 'operation.clips')
-      const track = trackId === undefined
-        ? trackForClipType(next, clip.type) ?? refuse('track_not_found', 'operation.clips', `No track takes ${clip.type} clips`)
-        : requireTrack(next, trackId, 'operation.clips')
+      const target = trackId ?? trackForClipType(next, clip.type)?.id ?? refuse('track_not_found', 'operation.clips', `No track takes ${clip.type} clips`)
+      const track = requireTrack(next, target, 'operation.clips')
       if (!trackAccepts(track, clip.type)) refuse('track_type_mismatch', 'operation.clips', `Track ${track.id} does not take ${clip.type} clips`)
       if (allClipIds(next).has(clip.id)) refuse('clip_id_duplicate', 'operation.clips', `Duplicate clip id: ${clip.id}`)
       const duration = clip.endFrame - clip.startFrame
@@ -416,7 +441,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       const others = track.clips.map((item) => shiftClip(item, later.includes(item) ? push : 0))
       const start = nearestLegalStart(others, duration, startFrame)
       if (whenOccupied !== 'slide' && start !== startFrame) refuse('place_occupied', 'operation.clips', `Track ${track.id} is occupied at frame ${startFrame}`)
-      next = withTrackClips(next, track.id, [...others, withClipStartFrame(clip, start)])
+      next = withTrackClips(next, track.id, [...others, withClipStartFrame(bringIn(clip), start)])
       if (push > 0 && shotsOf(next).all.some((shot) => shot.id === clip.id)) {
         const [earlier, open] = [time, openTime(startFrame, push)]
         time = (frame) => open(earlier ? earlier(frame) : frame)
@@ -426,7 +451,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const kept = [...(next.transitions ?? [])]
     for (const item of transitions) {
       const known = kept.some((other) => other.fromClipId === item.fromClipId && other.toClipId === item.toClipId)
-      if (!known && findClip(next, item.fromClipId) && findClip(next, item.toClipId)) kept.push(item)
+      if (!known && findClip(next, item.fromClipId) && findClip(next, item.toClipId)) kept.push(bringIn(item))
     }
     const after = kept.length === (next.transitions?.length ?? 0) ? next : { ...next, transitions: kept }
     return time ? { after, time } : after
@@ -440,7 +465,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
 export function applyOperationRule(timeline: TimelineState, operation: TimelineOperation, notes: Notes): TimelineState {
   const rule = RULES[operation.kind] as Rule<typeof operation.kind>
-  const changed = rule(timeline, operation as never, notes)
+  const changed = rule(timeline as KeptTimeline, operation as never, notes)
   if (!('after' in changed)) return changed
   const next = followShots(timeline, changed, notes)
   return changed.rearranged ? dropBrokenSeams(timeline, next) : next

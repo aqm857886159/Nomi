@@ -19,7 +19,7 @@ import {
 import { nearestLegalStart } from './timelineGeometry'
 
 // 存盘那份（version 1，轨道类型写旧名 image / video / audio）和内存那份之间只在这里换算。
-// 比这一版新的 Nomi 写的东西不丢：读的时候按行记着文件原样，存的时候每行只写这一版改过的字段，别的照原样、在原位。
+// 比这一版新的 Nomi 写的东西不丢：读的时候把文件原样挂在每样东西自己身上，存的时候照它写，只改这一版动过的字段；行只用来定先后。
 
 declare class KernelStamp { private readonly stampedByKernel: true }
 /** 只有 kernel/ 里的几个入口能造出这种时间轴；手拼一个对象、或在别处改一个字段，类型都对不上。 */
@@ -34,6 +34,7 @@ export type SavedTimeline = Omit<Composition, 'tracks' | 'textClips' | 'transiti
 }
 
 type SavedRecord = Record<string, unknown>
+type SavedItem = object & { unseen?: SavedRecord }
 /** 文件里的一行。before：这一版读成的样子（读不懂就是 null）；key：读成的那份在时间轴上的编号。 */
 type SavedRow<T> = { raw: unknown; before: T | null; key: string }
 type SavedTrackRow = { raw: unknown; key: string; clips: SavedRow<TimelineClip>[] }
@@ -52,7 +53,7 @@ export type UnreadTimelineContent = {
 type LoadedTimeline = { timeline: Composition & KernelTimeline; unread: UnreadTimelineContent | null }
 
 const DEFAULT_TIMELINE_FPS = 30
-const TRANSITION_TYPES = ['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan']
+const TRANSITION_TYPES: TimelineTransition['type'][] = ['cut', 'dissolve', 'fade', 'match_cut', 'whip_pan']
 
 const asRecord = (value: unknown): SavedRecord | null => value && typeof value === 'object' && !Array.isArray(value) ? value as SavedRecord : null
 const asArray = (value: unknown): unknown[] => Array.isArray(value) ? value : []
@@ -128,25 +129,28 @@ function readTextClip(input: unknown): TimelineTextClip | null {
   return clip
 }
 
+/** 没见过的类型读成硬切：成片画面不变，但它在接缝上占着位子，切、挪、删都跟着走，点加号是改它、不是再加一条。 */
 function readTransition(input: unknown): TimelineTransition | null {
   const raw = asRecord(input)
   const fromClipId = trimmed(raw?.fromClipId)
   const toClipId = trimmed(raw?.toClipId)
-  if (!raw || !fromClipId || !toClipId || !TRANSITION_TYPES.includes(String(raw.type))) return null
+  const type = trimmed(raw?.type)
+  if (!raw || !fromClipId || !toClipId || !type) return null
   const durationFrames = Number.isInteger(raw.durationFrames) && Number(raw.durationFrames) > 0 ? Number(raw.durationFrames) : undefined
-  return { fromClipId, toClipId, type: raw.type as TimelineTransition['type'], ...(durationFrames ? { durationFrames } : {}) }
+  return { fromClipId, toClipId, type: TRANSITION_TYPES.find((known) => known === type) ?? 'cut', ...(durationFrames ? { durationFrames } : {}) }
 }
 
-/** 这条轨收的片段。带着认不出的字段时把文件原样挂在它身上：切开、复制出来的那段也要有这些字段。 */
+/** 这条轨收的片段。 */
 const readOwnClip = (type: TimelineClipType) => (input: unknown): TimelineClip | null => {
   const clip = readClip(input, type)
-  if (clip?.type !== type) return null
-  return unseenIn(input, clip).length > 0 ? { ...clip, unseen: input as SavedRecord } : clip
+  return clip?.type === type ? clip : null
 }
 const idOf = (item: { id: string }) => item.id
 const seamOf = (item: TimelineTransition) => `${item.fromClipId} ${item.toClipId}`
-const readRows = <T>(list: unknown[], read: (raw: unknown) => T | null, keyOf: (item: T) => string): SavedRow<T>[] => list.map((raw) => {
-  const before = read(raw)
+/** 读一个列表只走这里：带着认不出的内容的，文件原样都在这一步挂上，读法自己不用记得。 */
+const readRows = <T extends SavedItem>(list: unknown[], read: (raw: unknown) => T | null, keyOf: (item: T) => string): SavedRow<T>[] => list.map((raw) => {
+  const item = read(raw)
+  const before = item && unseenIn(raw, item).length > 0 ? { ...item, unseen: raw as SavedRecord } : item
   return { raw, before, key: before ? keyOf(before) : '' }
 })
 
@@ -267,7 +271,7 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
   const timeline = (file.aspect === undefined || file.aspect === null ? inferLegacyAspect(composition, legacy) : composition) as Composition & KernelTimeline
   // 文件里现有的每一项，这一版自己写出来都逐字节相同：不用记原样（缺的项照常补上）。
   const ours = Object.fromEntries(Object.entries(saveTimeline(timeline, null)).filter(([key]) => key in file))
-  if (malformed.length === 0 && JSON.stringify(ours) === JSON.stringify(file)) return { timeline, unread: null }
+  if (malformed.length === 0 && unseen.length === 0 && JSON.stringify(ours) === JSON.stringify(file)) return { timeline, unread: null }
   const unrecognized = [...new Set(unseen.map((part) => JSON.stringify(part)))].sort().join('\n')
   return { timeline, unread: { file, tracks: trackRows, textClips: textRows, transitions: transitionRows, unrecognized, malformed } }
 }
@@ -302,8 +306,6 @@ function patch(raw: unknown, before: unknown, now: unknown, force = false): unkn
   return Object.fromEntries([...kept, ...added])
 }
 
-type SavedItem = object & { unseen?: SavedRecord }
-
 /** 改过的一行。写完读回来要正好是现在这样；对不上（淡出随长度收放）就把认得的字段全写成现在的。 */
 function writeItem(raw: unknown, item: SavedItem, read: (raw: unknown) => SavedItem | null): unknown {
   const known = ({ unseen: _unseen, ...rest }: SavedItem) => rest
@@ -312,15 +314,20 @@ function writeItem(raw: unknown, item: SavedItem, read: (raw: unknown) => SavedI
   return equal(known(read(merged) ?? {}), now) ? merged : patch(raw, before, now, true)
 }
 
-/** 按文件里的行次序写回：读不懂的整行原样，删掉的不写，新加的接在后面。 */
-function writeRows<T extends object>(rows: SavedRow<T>[], items: readonly T[], read: (raw: unknown) => T | null, keyOf: (item: T) => string): unknown[] {
+/**
+ * 按文件里的行次序写回：读不懂的整行原样，删掉的不写，新加的接在后面。
+ * 每样东西照自己身上的原样写，行只管它排第几个：编号、接缝换了也不会丢；删了又在原处新建的，不捡回旧内容。
+ */
+function writeRows<T extends SavedItem>(rows: SavedRow<T>[], items: readonly T[], read: (raw: unknown) => T | null, keyOf: (item: T) => string): unknown[] {
   const added = [...items]
+  const write = (item: T, raw: unknown = item.unseen) => raw ? writeItem(raw, item, read) : item
   const written = rows.flatMap(({ raw, before, key }) => {
     if (!before) return [raw]
-    const at = added.findIndex((item) => keyOf(item) === key)
-    return at < 0 ? [] : [writeItem(raw, added.splice(at, 1)[0], read)]
+    const own = added.findIndex((item) => keyOf(item) === key)
+    const at = own < 0 ? added.findIndex((item) => item.unseen && equal(item.unseen, raw)) : own
+    return at < 0 ? [] : added.splice(at, 1).map((item) => write(item, item.unseen ?? (before.unseen ? undefined : raw)))
   })
-  return [...written, ...added.map((item: SavedItem) => item.unseen ? writeItem(item.unseen, item, read) : item)]
+  return [...written, ...added.map((item) => write(item))]
 }
 
 /** 文件里那个字段不是列表，这一版又没往里放东西：照原样。 */

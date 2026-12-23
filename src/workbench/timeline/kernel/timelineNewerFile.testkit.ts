@@ -3,7 +3,7 @@
 // 没见过的清晰度 / 字幕样式 / 转场、读不出来的一条字幕、顶层新字段。轨的次序是视频在图片前面，版本号 2。
 // 第 4 条轨上的编号正好是这一版切开、复制、重号改名时会取的 -split、-copy、~2。
 
-const clip = (id: string, type: string, startFrame: number, endFrame: number, extra: object = {}) => ({
+export const newerClip = (id: string, type: string, startFrame: number, endFrame: number, extra: object = {}) => ({
   id, type, sourceNodeId: `node-${id}`, label: id, startFrame, endFrame, frameCount: endFrame - startFrame,
   offsetStartFrame: 0, offsetEndFrame: 0, url: `nomi-local://asset/project/assets/${id}`, ...extra,
 })
@@ -20,19 +20,19 @@ export const newerTimeline = () => ({
   markers: [{ id: 'mark-1', frame: 45, label: '转折' }],
   tracks: [
     { id: 'videoTrack', kind: 'visual', type: 'video', label: '主画面', clips: [
-      clip('shot-1', 'video', 0, 60),
-      clip('shot-2', 'video', 60, 120, { blend: { mode: 'screen', maskUrl: 'nomi-local://asset/project/assets/mask' } }),
-      clip('still-on-main', 'image', 120, 150),
-      clip('shot-3', 'video', 150, 210, { audio: { gainDb: -6, muted: false, fadeInFrames: 0, fadeOutFrames: 0, ducking: true } }),
-      clip('shot-4', 'video', 210, 270),
+      newerClip('shot-1', 'video', 0, 60),
+      newerClip('shot-2', 'video', 60, 120, { blend: { mode: 'screen', maskUrl: 'nomi-local://asset/project/assets/mask' } }),
+      newerClip('still-on-main', 'image', 120, 150),
+      newerClip('shot-3', 'video', 150, 210, { audio: { gainDb: -6, muted: false, fadeInFrames: 0, fadeOutFrames: 0, ducking: true } }),
+      newerClip('shot-4', 'video', 210, 270),
     ] },
-    { id: 'imageTrack', kind: 'visual', type: 'image', label: '图片轨', hidden: true, clips: [clip('backdrop', 'image', 0, 270)] },
+    { id: 'imageTrack', kind: 'visual', type: 'image', label: '图片轨', hidden: true, clips: [newerClip('backdrop', 'image', 0, 270)] },
     { id: 'trk_9f2c', kind: 'audio', label: '配乐', muted: true, clips: [
-      clip('shot-1-split', 'audio', 0, 90),
-      clip('shot-1-copy', 'audio', 90, 180),
-      clip('line-1~2', 'audio', 180, 270),
+      newerClip('shot-1-split', 'audio', 0, 90),
+      newerClip('shot-1-copy', 'audio', 90, 180),
+      newerClip('line-1~2', 'audio', 180, 270),
     ] },
-    { id: 'audioTrack', kind: 'audio', type: 'audio', label: '音频轨', muted: true, clips: [clip('voice', 'audio', 150, 200)] },
+    { id: 'audioTrack', kind: 'audio', type: 'audio', label: '音频轨', muted: true, clips: [newerClip('voice', 'audio', 150, 200)] },
   ],
   textClips: [
     { id: 'line-1', text: '第一句', style: 'caption', startFrame: 0, endFrame: 50 },

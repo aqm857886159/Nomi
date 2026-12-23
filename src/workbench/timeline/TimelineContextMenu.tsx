@@ -62,7 +62,6 @@ export function TimelineContextMenu({
   const setTimelineClipAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
   const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
   const openPreviewSourceTab = useWorkbenchStore((state) => state.openPreviewSourceTab)
-  const addTimelineTextClip = useWorkbenchStore((state) => state.addTimelineTextClip)
   // id 只做 React key 与走查锚点（`data-menu-item`），不进界面。
   const menuItems: Array<{ id: string; label: string; shortcut?: string; danger?: boolean; onClick: () => void }> = []
   if (target.kind === 'clip') {
@@ -94,10 +93,7 @@ export function TimelineContextMenu({
   } else if (target.kind === 'text') {
     menuItems.push(
       { id: 'edit-text', label: t('timelineEditor.context.editText'), shortcut: '↩', onClick: () => selectTimelineTextClip(target.textClipId) },
-      { id: 'duplicate', label: t('timelineEditor.context.duplicate'), onClick: () => {
-        const clip = timeline.textClips.find((item) => item.id === target.textClipId)
-        if (clip) addTimelineTextClip(clip.style, clip.startFrame + Math.max(1, clip.endFrame - clip.startFrame))
-      } },
+      { id: 'duplicate', label: t('timelineEditor.context.duplicate'), onClick: () => duplicateTimelineClip(target.textClipId) },
       // 「对齐到所在镜头」：把字幕的起止对到它落在的那一段画面上。上一版这一项 onClick 就是
       // onClose——菜单收起、什么都没改，用户以为自己点错了。
       { id: 'align-to-shot', label: t('timelineEditor.context.alignToShot'), onClick: () => {

@@ -319,6 +319,23 @@ describe('一步撤销', () => {
     expect(timelineContentOf(live())).toEqual(timelineContentOf(base))
   })
 
+  it('右键「复制」字幕：字、样式、位置、大小和新版写的内容都带过去，选中新的那条', () => {
+    const styled = loadTimeline({ textClips: [caption('t1', 10, 40), { ...caption('t2', 60, 90), text: '第二句', style: 'title', position: { x: 0.2, y: 0.3 }, scale: 1.5, fontFamily: 'songti', outline: { width: 2 } }] }).timeline
+    open(styled)
+    const host = document.body.appendChild(document.createElement('div'))
+    const root = createRoot(host)
+    act(() => root.render(<TimelineContextMenu target={{ kind: 'text', textClipId: 't2' }} x={0} y={0} onClose={() => undefined} onFeedback={() => undefined} />))
+    act(() => document.querySelector<HTMLElement>('[data-menu-item="duplicate"]')!.click())
+    act(() => root.unmount())
+    host.remove()
+    const [, original, copy] = live().textClips
+    expect(copy).toEqual({ ...original, id: 't2-copy', startFrame: 90, endFrame: 120 })
+    expect(copy).toMatchObject({ text: '第二句', scale: 1.5, unseen: { outline: { width: 2 } } })
+    expect(store().selectedTextClipId).toBe('t2-copy')
+    store().undoTimeline()
+    expect(timelineContentOf(live())).toEqual(timelineContentOf(styled))
+  })
+
   it('右键「对齐到所在镜头」', () => {
     open(base)
     const host = document.body.appendChild(document.createElement('div'))

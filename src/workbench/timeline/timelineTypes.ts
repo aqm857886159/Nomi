@@ -14,8 +14,14 @@ export type TimelineClipType = 'image' | 'video' | 'audio'
  */
 export type TimelineTransitionType = 'cut' | 'dissolve' | 'fade' | 'match_cut' | 'whip_pan'
 
+/**
+ * 片段、字幕、转场在文件里的原样，只在带着这一版认不出的内容时有。
+ * 它长在东西自己身上，跟着切开、复制、换接缝走；存盘照它写回，界面和 Agent 都看不到。
+ */
+type FromFile = { unseen?: Record<string, unknown> }
+
 /** Explicit visual transition metadata between adjacent media clips. */
-export type TimelineTransition = {
+export type TimelineTransition = FromFile & {
   fromClipId: string
   toClipId: string
   type: TimelineTransitionType
@@ -31,7 +37,7 @@ export type TimelineClipAudio = {
   fadeOutFrames?: number
 }
 
-export type TimelineClip = {
+export type TimelineClip = FromFile & {
   id: string
   type: TimelineClipType
   sourceNodeId: string
@@ -51,8 +57,6 @@ export type TimelineClip = {
   // 取景（适应/填充 + 缩放 + 平移）。缺省 = DEFAULT_CLIP_FRAMING（contain/1/0/0）。
   // 这是 P0-5「所见即所得」的关键：取景从预览局部 state 提升为时间轴数据，导出据此复现构图。
   framing?: ClipFraming
-  /** 文件里的原样，只在带着这一版认不出的字段时有。跟着切开、复制走，只给存盘用。 */
-  unseen?: Record<string, unknown>
 }
 
 export type TimelineTrack = {
@@ -65,7 +69,7 @@ export type TimelineTrack = {
 // 文字叠加层：字幕 / 标题卡。独立于生成节点（无 sourceNodeId/url），是后期叠加的一等公民。
 export type TimelineTextStyle = 'caption' | 'title'
 
-export type TimelineTextClip = {
+export type TimelineTextClip = FromFile & {
   id: string
   /** Optional provenance for captions materialized from a storyboard shot. */
   sourceNodeId?: string

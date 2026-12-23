@@ -26,6 +26,16 @@ describe('timeline 文字 clip 编辑', () => {
     expect(edit(next, { kind: 'text', action: 'edit', clipId: 't0', text: '只改第一条' }).timeline).toBe(next)
   })
 
+  it('复制：字、样式、位置、字体、大小都和原来一样，排在后面最近的空位；前面更近的空当不去', () => {
+    const base = [['a', 0], ['b', 200], ['c', 290]].reduce<KernelTimeline>((timeline, [id, at]) => add(timeline, String(id), 'title', Number(at)), createDefaultTimeline())
+    const styled = edit(base, { kind: 'text', action: 'layout', clipId: 'b', position: { x: 0.2, y: 0.3 }, scale: 1.5, fontFamily: 'songti' }).timeline
+    const { timeline: next, ok } = editTimeline(styled, [{ kind: 'duplicate', clipId: 'b' }])
+    expect(ok).toBe(true)
+    expect(spans(next)).toEqual([['a', 0, 90], ['b', 200, 290], ['c', 290, 380], ['b-copy', 380, 470]])
+    expect(next.textClips[3]).toEqual({ ...next.textClips[1], id: 'b-copy', startFrame: 380, endFrame: 470 })
+    expect(next.textClips[1]).toEqual(styled.textClips[1])
+  })
+
   it('整条挪走：保持时长，落到被占的位置就滑到最近的空位', () => {
     const base = add(add(createDefaultTimeline(), 'a', 'caption', 0), 'b', 'caption', 90)
     expect(spans(time(base, 'b', 200, 290).timeline)).toEqual([['a', 0, 90], ['b', 200, 290]])

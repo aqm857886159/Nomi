@@ -1,0 +1,190 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { timelineOperationSchema } from '../../../electron/shared/timeline/timelineOperations'
+import { createTimelineHistory } from '../history/historyMiddleware'
+import { readCurrentWorkbenchProjectContent } from '../project/workbenchProjectContent'
+import { useWorkbenchStore } from '../workbenchStore'
+import { executeTimelineWriteTarget } from './agent/timelineCapabilityTarget'
+import { timelineRevision, type TimelineOperation } from './kernel/timelineKernel'
+import { newerClip } from './kernel/timelineNewerFile.testkit'
+import { loadTimeline } from './kernel/timelineSavedForm'
+import { commitTimelineEdit } from './timelineCommit'
+import type { TimelineClip } from './timelineTypes'
+
+// 「操作 × 放在哪」全表：新版 Nomi 在每样东西上（连同它里面的每一层）各写了一个记号，用这一版做一个操作再存，
+// 除了这个操作本来就该删掉、该变两份的，记号一个不少，还在原来那样东西上。
+
+/** 操作名直接从操作类型推出来，不另抄：内核或模型的操作表多一个，下面那张表缺一行，类型检查就红。 */
+type OperationName<O = TimelineOperation> = O extends { kind: infer K extends string; action: infer A extends string } ? `${K} ${A}` : O extends { kind: infer K extends string } ? K : never
+/** gone / twice / apart：这个操作按规矩删掉、变两份、两头拉开了的东西（用它的记号称呼）。 */
+type Case = { does: string; edit: (tail: (id: string) => string) => TimelineOperation[]; gone?: string[]; twice?: string[]; apart?: string[] }
+
+const newerFile = () => mark({
+  version: 2, fps: 30, aspect: '16:9', aspectAuthority: 'explicit', resolution: '2160p', quality: 'standard', scale: 1, playheadFrame: 0,
+  markers: [{ frame: 45 }],
+  tracks: [
+    { id: 'videoTrack', type: 'video', label: '主画面', locked: true, clips: ['a', 'b', 'c', 'd', 'e'].map((id, at) => newerClip(id, 'video', at * 60, at * 60 + 60, look())) },
+    { id: 'imageTrack', type: 'image', label: '图片轨', hidden: true, clips: [newerClip('pic', 'image', 0, 300, { framing: { fit: 'cover' } })] },
+    { id: 'trk_9', kind: 'audio', label: '配乐', muted: true, clips: [newerClip('song', 'audio', 0, 200), newerClip('outro', 'audio', 200, 300)] },
+    { id: 'audioTrack', type: 'audio', label: '音频轨', muted: true, clips: [newerClip('voice', 'audio', 130, 170, look())] },
+  ],
+  textClips: [
+    { id: 't1', text: '第一句', style: 'caption', startFrame: 0, endFrame: 40, position: { x: 0.5, y: 0.8 } },
+    { ref: 'title-card', startFrame: 40, endFrame: 60 },
+    { id: 't2', text: '第二句', style: 'karaoke', startFrame: 65, endFrame: 85, position: { x: 0.5, y: 0.8 } },
+  ],
+  transitions: [
+    { fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 6 },
+    { fromClipId: 'b', toClipId: 'c', type: 'glitch', durationFrames: 8, curve: { ease: 'in' } },
+    { fromClipId: 'c', toClipId: 'd', type: 'fade', durationFrames: 4 },
+    { fromClipId: 'd', toClipId: 'e', type: 'cut' },
+    { fromClipId: 'song', toClipId: 'outro', type: 'crossfade' },
+  ],
+}, 'file') as SavedFile
+const look = () => ({ audio: { gainDb: -6, muted: false, fadeInFrames: 5, fadeOutFrames: 5 }, framing: { fit: 'cover', scale: 1.2 }, blend: { mode: 'screen' } })
+/** 每一层对象都写上 mark：自己的名字；里面那层接在后面（a.audio）。 */
+function mark(value: unknown, name: string): unknown {
+  if (Array.isArray(value)) return value.map((item) => mark(item, item.id ?? item.ref ?? (item.fromClipId ? `${item.fromClipId}>${item.toClipId}` : 'marker')))
+  return value && typeof value === 'object' ? { ...Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, mark(entry, `${name}.${key}`)])), mark: name } : value
+}
+
+type Item = Record<string, unknown> & { id: string; mark: string; fromClipId: string; toClipId: string }
+type SavedFile = Record<string, unknown> & { tracks: Array<Record<string, unknown> & { clips: Item[] }>; textClips: Item[]; transitions: Item[] }
+const marksIn = (value: unknown): string[] => typeof value !== 'object' || !value ? [] : Object.entries(value)
+  .flatMap(([key, entry]) => key === 'mark' ? [String(entry)] : marksIn(entry))
+/** 五个位置上各有哪些记号，照文件里的先后。 */
+const marksAt = ({ tracks, textClips, transitions, ...top }: SavedFile) => ({
+  片段: tracks.flatMap((track) => marksIn(track.clips)),
+  转场: marksIn(transitions),
+  字幕: marksIn(textClips),
+  整条轨: tracks.flatMap(({ clips: _clips, ...track }) => marksIn(track)),
+  项目顶层: marksIn(top),
+})
+type Marks = ReturnType<typeof marksAt>
+const at = (marks: Marks, change: (list: string[], position: keyof Marks) => string[]) =>
+  Object.fromEntries(Object.entries(marks).map(([position, list]) => [position, change(list, position as keyof Marks)]))
+const belongs = (name: string) => (item: string) => item === name || item.startsWith(`${name}.`)
+
+const swapped = { id: 'other', type: 'video', sourceNodeId: 'node-new', label: '重做', startFrame: 0, endFrame: 60, frameCount: 60, offsetStartFrame: 0, offsetEndFrame: 0, url: 'nomi-local://asset/project/assets/new' } satisfies TimelineClip
+const placed: TimelineClip = { ...swapped, id: 'placed', sourceNodeId: 'node-placed' }
+
+const EDITS: Record<OperationName, Case[]> = {
+  move: [
+    { does: '挪远', edit: () => [{ kind: 'move', clipId: 'e', startFrame: 500 }], gone: ['d>e'] },
+    { does: '换次序', edit: () => [{ kind: 'move', clipId: 'e', startFrame: 0 }], gone: ['d>e'] },
+  ],
+  remove: [
+    { does: '留空当', edit: () => [{ kind: 'remove', clipId: 'e' }], gone: ['e', 'd>e'] },
+    { does: '靠拢', edit: () => [{ kind: 'remove', clipIds: ['a'], ripple: true }], gone: ['a', 'a>b', 't1'] },
+  ],
+  split: [
+    { does: '切转场前面那一镜', edit: (tail) => [{ kind: 'split', clipId: tail('b'), atFrame: 110 }, { kind: 'split', clipId: 'a', atFrame: 30 }], twice: ['a', 'b'] },
+    { does: '切转场后面那一镜', edit: () => [{ kind: 'split', clipId: 'e', atFrame: 270 }], twice: ['e'] },
+    { does: '连着切三刀', edit: (tail) => [
+      { kind: 'split', clipId: tail('c'), atFrame: 160, rightClipId: 'c-x' }, { kind: 'split', clipId: 'c-x', atFrame: 170, rightClipId: 'c-y' }, { kind: 'split', clipId: 'voice', atFrame: 150 },
+    ], twice: ['c', 'c', 'voice'] },
+  ],
+  trim: [{ does: '裁两头', edit: (tail) => [{ kind: 'trim', clipId: tail('b'), edge: 'right', deltaFrame: -5 }, { kind: 'trim', clipId: 'a', edge: 'left', deltaFrame: 5 }], apart: ['b>c'] }],
+  'source-window': [{ does: '换用素材的哪一段', edit: () => [{ kind: 'source-window', clipId: 'e', sourceStartFrame: 10, sourceEndFrame: 40 }] }],
+  ripple: [{ does: '从某一帧起整体挪', edit: () => [{ kind: 'ripple', fromFrame: 240, deltaFrame: 30, trackId: 'videoTrack' }], apart: ['d>e'] }],
+  'transition set': [
+    { does: '换成认得的类型', edit: (tail) => [{ kind: 'transition', action: 'set', fromClipId: tail('b'), toClipId: 'c', type: 'dissolve' }] },
+    { does: '只改时长', edit: (tail) => [{ kind: 'transition', action: 'set', fromClipId: tail('b'), toClipId: 'c', type: 'cut', durationFrames: 3 }, { kind: 'transition', action: 'set', fromClipId: 'a', toClipId: 'b', type: 'dissolve', durationFrames: 9 }] },
+  ],
+  'transition remove': [{ does: '删转场', edit: (tail) => [{ kind: 'transition', action: 'remove', fromClipId: tail('b'), toClipId: 'c' }], gone: ['b>c'] }],
+  'text add': [{ does: '加一条', edit: () => [{ kind: 'text', action: 'add', id: 't9', text: '新的', style: 'caption', startFrame: 200, endFrame: 230 }] }],
+  'text edit': [{ does: '改字', edit: () => [{ kind: 'text', action: 'edit', clipId: 't2', text: '改过' }] }],
+  'text style': [{ does: '换样式', edit: () => [{ kind: 'text', action: 'style', clipId: 't2', style: 'title' }] }],
+  'text time': [{ does: '改时间', edit: () => [{ kind: 'text', action: 'time', clipId: 't2', startFrame: 190, endFrame: 220 }] }],
+  'text layout': [{ does: '挪位置、放大', edit: () => [{ kind: 'text', action: 'layout', clipId: 't2', position: { x: 0.2, y: 0.3 }, scale: 1.5 }] }],
+  'text remove': [{ does: '删字幕', edit: () => [{ kind: 'text', action: 'remove', clipId: 't2' }], gone: ['t2'] }],
+  'clip-audio': [{ does: '改声音', edit: () => [{ kind: 'clip-audio', clipId: 'a', audio: { gainDb: -3 } }, { kind: 'clip-audio', clipId: 'voice', audio: { muted: true } }] }],
+  'clip-framing': [{ does: '改取景', edit: () => [{ kind: 'clip-framing', clipId: 'a', framing: { scale: 2 } }, { kind: 'clip-framing', clipId: 'pic', framing: { fit: 'contain' } }] }],
+  duplicate: [
+    { does: '复制片段', edit: () => [{ kind: 'duplicate', clipId: 'a' }], twice: ['a'] },
+    { does: '复制字幕', edit: () => [{ kind: 'duplicate', clipId: 't2' }], twice: ['t2'] },
+  ],
+  shift: [{ does: '几段一起拖', edit: () => [{ kind: 'shift', clipIds: ['e'], deltaFrame: 200 }], gone: ['d>e'] }],
+  'mute-track': [{ does: '整轨静音', edit: () => [{ kind: 'mute-track', trackId: 'videoTrack', muted: true }, { kind: 'mute-track', trackId: 'audioTrack', muted: true }] }],
+  place: [{ does: '插进来，带一条转场', edit: () => [{ kind: 'place', clips: [{ clip: placed, startFrame: 240 }], transitions: [{ fromClipId: 'd', toClipId: 'placed', type: 'fade' }], whenOccupied: 'push' }], apart: ['d>e'] }],
+  'set-source': [{ does: '换素材', edit: (tail) => [{ kind: 'set-source', clipId: tail('b'), clip: swapped }] }],
+}
+
+const store = () => useWorkbenchStore.getState()
+const savedNow = () => readCurrentWorkbenchProjectContent().timeline as unknown as SavedFile
+const approval = { projectId: 'p', receiptProposalId: 'r', approvalId: 'a', actionHash: 'a'.repeat(64), signal: new AbortController().signal, assertCurrent: () => undefined }
+
+/** 两条路都真的改到工作台里；改不成就是红：「全部拦下」过不了。 */
+const ROUTES = {
+  手动: (operations: TimelineOperation[]) => {
+    const next = commitTimelineEdit(store(), operations)
+    expect(next).not.toBeNull()
+    useWorkbenchStore.setState(next!)
+  },
+  Agent: (operations: TimelineOperation[]) => {
+    const revision = timelineRevision(store().timeline)
+    const input = { operation: 'apply_edit_plan' as const, planId: 'plan', summary: 'edit', baseRevision: revision, operations: operations.map((operation) => timelineOperationSchema.parse(operation)) }
+    const target = { kind: 'timeline' as const, clipIds: store().timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.id)) }
+    expect(executeTimelineWriteTarget({ ...approval, input, target, preconditions: { timeline: { revision } } })).toMatchObject({ ok: true, applied: true })
+  },
+}
+/** 「先切过」：后三条转场前面那一镜都切过一刀，指着的编号全换了；配音复制过一段。 */
+const STARTS: Record<string, { before: TimelineOperation[]; tail: (id: string) => string; twice: string[] }> = {
+  刚打开: { before: [], tail: (id) => id, twice: [] },
+  先切过: {
+    before: [['b', 90], ['c', 150], ['d', 210]].map(([clipId, atFrame]) => ({ kind: 'split', clipId: String(clipId), atFrame: Number(atFrame), rightClipId: `${clipId}2` }) as const).concat([{ kind: 'duplicate', clipId: 'voice' }] as never[]),
+    tail: (id) => `${id}2`, twice: ['b', 'c', 'd', 'voice'],
+  },
+}
+
+beforeEach(() => {
+  useWorkbenchStore.setState({ timelineHistory: createTimelineHistory(), detachedTimelineClips: {} })
+  store().setTimeline(newerFile())
+})
+
+describe('操作 × 放在哪：新版写的东西一样不少', () => {
+  const rows = Object.entries(EDITS).flatMap(([name, cases]) => cases.flatMap((entry) => Object.keys(STARTS).flatMap((start) =>
+    Object.keys(ROUTES).map((route) => ({ name, start, route: route as keyof typeof ROUTES, ...entry })))))
+    .filter(({ route, edit }) => route === '手动' || edit((id) => id).every((operation) => timelineOperationSchema.safeParse(operation).success))
+
+  it.each(rows)('$name $does（$start，$route）', ({ start, route, edit, gone = [], twice = [], apart = [] }) => {
+    const { before, tail, twice: already } = STARTS[start]
+    if (before.length > 0) ROUTES.手动(before)
+    const from = savedNow()
+    const operations = edit(tail)
+    ROUTES[route](operations)
+    const saved = savedNow()
+
+    // 记号：该删的删、该变两份的变两份，别的一个不少，先后不变（转场按接缝认，列表里的先后没有意义）。
+    const [was, now] = [marksAt(newerFile()), marksAt(saved)]
+    const expected = at(was, (list) => {
+      const left = [...list]
+      for (const name of new Set(gone.flatMap((item) => list.filter(belongs(item))))) left.splice(left.indexOf(name), 1)
+      return [...left, ...[...already, ...twice].flatMap((item) => [...new Set(list.filter(belongs(item)))])].sort()
+    })
+    expect(at(now, (list) => [...list].sort())).toEqual(expected)
+    const order = (marks: Marks) => at(marks, (list, position) => position === '转场' ? [] : [...new Set(list)].filter((name) => now[position].includes(name)))
+    expect(order(now)).toEqual(order(was))
+
+    // 转场还在原来那条接缝上，认不出的类型只有亲手换过才变；同一条接缝不出两条。
+    const clips = new Map(saved.tracks.flatMap((track) => track.clips).map((clip) => [clip.id, clip]))
+    const authored = saved.transitions.filter((item) => item.mark)
+    expect(authored.map(({ fromClipId, toClipId }) => [clips.get(fromClipId), clips.get(toClipId)])
+      .map(([left, right]) => ({ seam: `${left?.mark}>${right?.mark}`, touching: left?.endFrame === right?.startFrame })))
+      .toEqual(authored.map((item) => ({ seam: item.mark, touching: !apart.includes(item.mark) })))
+    const retyped = operations.some((operation) => operation.kind === 'transition' && operation.action === 'set' && operation.type !== 'cut' && operation.toClipId === 'c')
+    expect(authored.find((item) => item.mark === 'b>c')?.type).toBe(gone.includes('b>c') ? undefined : retyped ? 'dissolve' : 'glitch')
+    const seams = saved.transitions.map((item) => `${item.fromClipId}>${item.toClipId}`)
+    expect(new Set(seams).size).toBe(seams.length)
+
+    // 存下来的就是改后的那一份；再开再存、撤销、重做都对得上。
+    const again = loadTimeline(saved).timeline
+    expect(timelineRevision(again)).toBe(timelineRevision(store().timeline))
+    expect(JSON.stringify(saved)).not.toContain('"unseen"')
+    store().undoTimeline()
+    expect(JSON.stringify(savedNow())).toBe(JSON.stringify(from))
+    store().redoTimeline()
+    expect(JSON.stringify(savedNow())).toBe(JSON.stringify(saved))
+    store().setTimeline(saved)
+    expect(JSON.stringify(savedNow())).toBe(JSON.stringify(saved))
+  })
+})

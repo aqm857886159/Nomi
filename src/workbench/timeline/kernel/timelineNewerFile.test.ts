@@ -45,7 +45,7 @@ describe('用这一版打开新一点的 Nomi 存的项目', () => {
     expect(saved.version).toBe(2)
   })
 
-  it('切一刀、删一段也存得下：切出来的后半段带着认不出的字段，删掉的那行没了，看不到的内容还在原位', () => {
+  it('切一刀、删一段也存得下：切出来的后半段带着认不出的字段，转场跟着接缝走、还排在原来第几个，删掉的那行没了', () => {
     const { edited, saved } = editAndSave(newerTimeline(), [{ kind: 'split', clipId: 'shot-2', atFrame: 90 }, { kind: 'remove', clipId: 'shot-4' }])
     const right = edited.tracks[1].clips.find((clip) => clip.startFrame === 90)!
     const expected = newerFile()
@@ -58,8 +58,8 @@ describe('用这一版打开新一点的 Nomi 存的项目', () => {
       main.clips[3],
       { ...shot2, id: right.id, startFrame: 90, offsetStartFrame: 30 },
     ]
-    const dissolve = (expected.transitions as SavedItem[])[0]
-    expected.transitions = [dissolve, (expected.transitions as SavedItem[])[1]]
+    const [dissolve, glitch] = expected.transitions as SavedItem[]
+    expected.transitions = [dissolve, { ...glitch, fromClipId: right.id }]
     expect(JSON.stringify(saved)).toBe(JSON.stringify(expected))
   })
 
@@ -79,8 +79,44 @@ describe('用这一版打开新一点的 Nomi 存的项目', () => {
     expect([kept.aspect, kept.resolution, kept.textClips[2].style]).toEqual(['32:9', '2160p', 'karaoke'])
     const chosen = save(withTimelineProfile(timeline, { aspect: '9:16', resolution: '720p' }))
     expect([chosen.aspect, chosen.resolution]).toEqual(['9:16', '720p'])
-    const title = editTimeline(timeline, [{ kind: 'text', action: 'style', clipId: 'line-2', style: 'title' }]).timeline
-    expect(save(title).textClips[2]).toMatchObject({ style: 'title', outline: { width: 2 } })
+  })
+
+  const restyle = (style: 'title' | 'caption'): TimelineOperation => ({ kind: 'text', action: 'style', clipId: 'line-2', style })
+  const retype = (type: 'fade' | 'cut'): TimelineOperation => ({ kind: 'transition', action: 'set', fromClipId: 'shot-3', toClipId: 'shot-4', type })
+  it.each([
+    { what: '字幕样式', pickShown: restyle('caption'), pickOther: restyle('title'), saved: (file: SavedFile) => file.textClips[2].style, expected: ['karaoke', 'karaoke', 'title', 'caption'] },
+    { what: '转场类型', pickShown: retype('cut'), pickOther: retype('fade'), saved: (file: SavedFile) => (file.transitions as SavedItem[])[2].type, expected: ['glitch', 'glitch', 'fade', 'cut'] },
+  ])('$what：没换过就还是新版那个；换过再换回这一版的默认值，存的是他选的，不会变回去', ({ pickShown, pickOther, saved, expected }) => {
+    const file = newerFile()
+    Object.assign((file.transitions as SavedItem[])[2], { type: 'glitch' })
+    const { timeline, unread } = loadTimeline(file)
+    const after = (...operations: TimelineOperation[]) => saved(saveTimeline(editTimeline(timeline, operations).timeline, unread) as unknown as SavedFile)
+    expect([after(), after(pickShown), after(pickOther), after(pickOther, pickShown)]).toEqual(expected)
+  })
+
+  it('同一条接缝：点加号是改这一条，不会变两条；删掉以后再加的是新的一条，不带旧内容', () => {
+    const file = newerFile()
+    Object.assign((file.transitions as SavedItem[])[2], { type: 'glitch', seed: 9 })
+    const seam = { kind: 'transition', fromClipId: 'shot-3', toClipId: 'shot-4' } as const
+    const add = { ...seam, action: 'set', type: 'dissolve', durationFrames: 15 } as const
+    const onSeam = (...operations: TimelineOperation[]) => (editAndSave(file, operations).saved.transitions as SavedItem[]).filter((item) => item.fromClipId === 'shot-3')
+    expect(onSeam(add)).toEqual([{ fromClipId: 'shot-3', toClipId: 'shot-4', type: 'dissolve', durationFrames: 15, seed: 9 }])
+    expect(onSeam({ ...seam, action: 'remove' }, add)).toEqual([{ fromClipId: 'shot-3', toClipId: 'shot-4', type: 'dissolve', durationFrames: 15 }])
+  })
+
+  it.each([
+    ['片段', (file: SavedFile) => { Object.assign(file.tracks[1].clips[0], { blend: 'screen' }) }],
+    ['字幕', (file: SavedFile) => { file.textClips.push({ id: 't', text: '一句', style: 'karaoke', startFrame: 0, endFrame: 30 }) }],
+    ['转场', (file: SavedFile) => { file.transitions = [{ fromClipId: 'own', toClipId: 'next', type: 'glitch' }] }],
+    ['整条轨', (file: SavedFile) => { file.tracks[1].muted = true }],
+    ['项目顶层', (file: SavedFile) => { file.markers = [{ frame: 3 }] }],
+  ])('认不出的只有%s上这一处，也照样记着：要说一句、要另留原文件', (_name, add) => {
+    const { timeline } = loadTimeline()
+    const own = editTimeline(timeline, [{ kind: 'place', clips: [{ clip: ownClip(), startFrame: 0 }, { clip: { ...ownClip(), id: 'next' }, startFrame: 60 }] }]).timeline
+    const file = JSON.parse(JSON.stringify(saveTimeline(own, null))) as SavedFile
+    expect(loadTimeline(file).unread).toBeNull()
+    add(file)
+    expect(loadTimeline(file).unread?.unrecognized).toBeTruthy()
   })
 
   it('认不出的内容连成的那一串：换位置、挪镜头都不变，内容变了才变；版本号不同不算', () => {

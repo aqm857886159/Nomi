@@ -121,7 +121,7 @@ function projectTimeline(timeline: TimelineState): JsonRecord {
       clips: track.clips.map((clip) => compactClip(clip, track.id)),
     })),
     textClips: normalized.textClips.map(compactTextClip),
-    transitions: normalized.transitions ?? [],
+    transitions: (normalized.transitions ?? []).map(({ unseen: _unseen, ...item }) => item),
   }
 }
 
