@@ -1,0 +1,48 @@
+{
+  "name": "改时间轴内容（移动、裁边、切开、删除、放上轨、转场、字幕、取景、声音）与存盘读写",
+  "subject": "timeline.content-edit",
+  "lifecycle": "project-data",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "durable",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+    "symbol": "applyTimelineOperations"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/timeline/kernel/timelineKernel.ts",
+      "symbol": "applyTimelineOperations"
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineOperationRules.ts",
+      "symbol": "retimeText"
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineFollow.ts",
+      "symbol": "followShots"
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineGeometry.ts",
+      "symbol": "nearestLegalStart"
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineSavedForm.ts",
+      "symbol": "loadTimeline"
+    },
+    {
+      "path": "src/workbench/timeline/kernel/timelineSavedForm.ts",
+      "symbol": "saveTimeline"
+    },
+    {
+      "path": "src/workbench/timeline/timelineCommit.ts",
+      "symbol": "commitTimelineEdit"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [],
+  "parity_test": "src/workbench/timeline/timelineManualAgentParity.test.tsx",
+  "since": "2026-12-23",
+  "notes": "规则只在 kernel/ 一个目录：界面、Agent、画布剪辑节点、采纳和对账都递操作进来。镜头挪了、裁了、删了以后字幕、图片、声音怎么跟，只在 timelineFollow.ts 的 followShots 一处算，归属现算不存盘。工作台里的 timeline 是内核盖过戳的类型，展开或自拼的对象写回去编译不过；目录外的类型断言由 eslint 的 timeline-kernel-stamp 拦。撤销记在 commitTimelineEdit 一处。设计卡 docs/plan/2026-12-22-timeline-single-kernel.md。"
+}

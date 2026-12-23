@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readWorkspaceProject, saveWorkspaceProject } from '../../../electron/workspace/workspaceRepository'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { readCanvasScopeStamp } from '../generationCanvas/store/canvasGuards'
+import { loadTimeline } from '../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../workbenchStore'
 import { createWorkbenchProjectPersistenceService } from './projectPersistenceService'
 import { saveProjectRecord } from './projectRepository'
@@ -232,10 +233,10 @@ describe('v0.24.1 project persistence', () => {
     })
   })
 
-  const dragClipTo = (clip: { id: string; startFrame: number; endFrame: number }, start: number): void => {
+  const dragClipTo = (clip: { id: string }, start: number): void => {
     const token = workbench().captureTimelineUndo()
-    workbench().dragTimelineClipTo(workbench().timeline, clip.id, start)
-    workbench().commitTimelineClipDrag([{ id: clip.id, startFrame: clip.startFrame, endFrame: clip.endFrame }], token)
+    workbench().dragTimelineClipTo(clip.id, start)
+    workbench().commitTimelineGesture(token)
     workbench().timelineHistory.finishGesture(token)
   }
 
@@ -255,7 +256,32 @@ describe('v0.24.1 project persistence', () => {
     await persistActiveWorkbenchProjectNow()
     expect(workbench().persistRevision).toBe(revision + 1)
     expect(save).toHaveBeenCalledOnce()
-    expect(readDisk().payload.timeline.tracks.flatMap(track => track.clips).find(entry => entry.id === clip.id)?.startFrame).toBe(clip.startFrame + 5)
+    expect(loadTimeline(readDisk().payload.timeline).timeline.tracks.flatMap(track => track.clips).find(entry => entry.id === clip.id)?.startFrame).toBe(clip.startFrame + 5)
+  })
+
+  it('opening an old project with an unknown track and repeated clip ids saves nothing; the first edit keeps the track and settles the ids', async () => {
+    const overlay = { id: 'overlayTrack', type: 'overlay', label: 'B-roll', opacity: 0.4, clips: [{ id: 'o1', url: 'nomi-local://only-here.mp4', blend: 'screen' }] }
+    const { originalBytes, bytes, readDisk, save } = await open('A', undefined, record => {
+      const video = record.payload.timeline.tracks.find(track => track.clips?.length)!
+      const last = video.clips!.at(-1) as { id: string; startFrame: number; endFrame: number }
+      const length = last.endFrame - last.startFrame
+      video.clips = [...video.clips!, { ...last, startFrame: last.endFrame, endFrame: last.endFrame + length }]
+      record.payload.timeline.tracks.splice(1, 0, overlay)
+    })
+    await persistActiveWorkbenchProjectNow()
+    expect(save).not.toHaveBeenCalled()
+    expect(bytes() === originalBytes).toBe(true)
+    const clips = () => workbench().timeline.tracks.flatMap(track => track.clips)
+    const copy = clips().find(clip => clip.id.endsWith('~2'))!
+    dragClipTo(copy, copy.startFrame + 40)
+    await persistActiveWorkbenchProjectNow()
+    expect(save).toHaveBeenCalledOnce()
+    const saved = readDisk().payload.timeline
+    expect(saved.tracks[1]).toEqual(overlay)
+    expect(saved.version).toBe(1)
+    const reopened = loadTimeline(saved).timeline.tracks.flatMap(track => track.clips)
+    expect(reopened).toEqual(clips())
+    expect(reopened.find(clip => clip.id === copy.id)?.startFrame).toBe(copy.startFrame + 40)
   })
 
   it('keeps backfilled local preview facts in memory until the first prompt edit', async () => {

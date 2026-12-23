@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
-import type { TimelineClip, TimelineState } from './timelineTypes'
+import { loadTimeline, type KernelTimeline } from './kernel/timelineSavedForm'
+import type { TimelineClip } from './timelineTypes'
 
 // 删画布节点 → 时间轴对账（跨 store）：删了节点后时间轴不再放它的悬空 clip。
-// 直接 setState 注入时间轴，绕过 normalizeClip 的快照要求，专测 deleteNode → reconcile 路径。
+// 直接 setState 注入时间轴，专测 deleteNode → reconcile 路径。
 
 function makeNode(id: string): GenerationCanvasNode {
   return {
@@ -34,18 +35,13 @@ function makeClip(id: string, sourceNodeId: string, type: TimelineClip['type'] =
   }
 }
 
-function seedTimeline(imageClips: TimelineClip[], videoClips: TimelineClip[] = []): TimelineState {
-  return {
-    version: 1,
-    fps: 30,
-    scale: 1,
-    playheadFrame: 0,
+function seedTimeline(imageClips: TimelineClip[], videoClips: TimelineClip[] = []): KernelTimeline {
+  return loadTimeline({
     tracks: [
       { id: 'imageTrack', type: 'image', label: '图片轨', clips: imageClips },
       { id: 'videoTrack', type: 'video', label: '媒体轨', clips: videoClips },
     ],
-    textClips: [],
-  }
+  }).timeline
 }
 
 function allClipIds(): string[] {

@@ -1,7 +1,7 @@
 /**
  * [INPUT]: 依赖 three（AnimationMixer / AnimationClip / Object3D）、three/examples/jsm/loaders/GLTFLoader、./mannequinAssets 的 MANNEQUIN_MODEL_URL、
  *          ../../model/actionLibrary（ACTION_LIBRARY / findActionEntry / T_POSE_ACTION_ID）、./poseSnapshot（indexBonesByBaseName / snapshotBones / PoseSnapshot / HIPS_BASE_NAME）
- * [OUTPUT]: 对外提供 ACTION_CLIP_SOURCE_URL、loadPoseClipsFrom、preloadPoseClips、poseClipStatus、poseClipInfo、samplePoseClip、poseClipSourceBind、actionSampleTime
+ * [OUTPUT]: 对外提供 ACTION_CLIP_SOURCE_URL、hasPoseClips、loadPoseClipsFrom、preloadPoseClips、poseClipStatus、poseClipInfo、samplePoseClip、poseClipSourceBind、actionSampleTime
  * [POS]: director/scene/character 的动作库加载与采样：默认人偶 glb 自带全部动作，整个编辑器只加载这一个文件，
  *        每个动作按需克隆一副源骨架 + 一个 three AnimationMixer + 常驻的 AnimationAction；采样 = 定到时刻 t（循环取模 / 单次与单姿势夹在末帧）
  *        后把每根骨的四元数 / 位置抄成快照；套到角色是 poseSnapshot 的事。模块级单例缓存，多个角色共享；未加载完返回 null，调用方退回静止姿态。
@@ -68,10 +68,16 @@ function actionSource(actionId: string): ActionSource | null {
   return created
 }
 
-/** 从一份已解析的 glTF 建源（测试与基准直接喂真 glb；运行时由 preloadPoseClips 走 URL） */
+/** 动作源是否已就绪（调用方据此避免重复解析同一份 UAL GLB） */
+export function hasPoseClips(): boolean {
+  return source !== null
+}
+
+/** 从一份已解析的 glTF 建源（测试与基准直接喂真 glb；运行时可复用 useGLTF 已解析的默认人偶，避免重复加载） */
 export function loadPoseClipsFrom(gltf: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }): void {
   source = buildSource(gltf.scene, gltf.animations)
   failed = false
+  pending = null
 }
 
 /** 一次把整个动作库拉起来（编辑器挂载时调；幂等） */
@@ -79,7 +85,9 @@ export function preloadPoseClips(): Promise<void> {
   if (source) return Promise.resolve()
   pending ??= new GLTFLoader()
     .loadAsync(ACTION_CLIP_SOURCE_URL)
-    .then((gltf) => loadPoseClipsFrom(gltf))
+    .then((gltf) => {
+      if (!source) loadPoseClipsFrom(gltf)
+    })
     .catch((error) => {
       logRendererError('pose-clip-load-failed', error, { url: ACTION_CLIP_SOURCE_URL })
       failed = true
