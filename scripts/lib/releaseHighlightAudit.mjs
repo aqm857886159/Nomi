@@ -1,14 +1,13 @@
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
+import { marked } from 'marked'
 import ts from 'typescript'
+import { isTestFilePath } from '../self-written-lib.mjs'
 
 const VENDOR_INDEX = 'electron/catalog/builtinVendorSeeds.ts'
 const PRICE_SNAPSHOT = 'electron/catalog/priceSnapshot.json'
 const STRICT_TAG = /^v(\d+)\.(\d+)\.(\d+)$/
 const VENDOR_MODEL_PATH = /^electron\/catalog\/|^electron\/shared\/(?:videoCapabilities|modelArchetypes)\/|^src\/config\/knownVendors\.ts$/
-const VENDOR_MODEL_SUBJECT = /\b(models?|catalog|metaso|seedance|kling|gpt-?6|happywan|minimax|higgsfield)\b/i
-const RUNTIME_PATH = /^(?:src|electron)\//
-const TEST_FILE = /(?:^|\/)(?:tests?|__tests__)(?:\/|$)|\.(?:test|spec|node-test)\.[cm]?[jt]sx?$/i
 
 export function resolveGitRef(repoRoot, ref) {
   const result = spawnSync('git', ['rev-parse', '--verify', `${ref}^{commit}`], {
@@ -197,50 +196,96 @@ export function extractPriceSnapshotModels(repoRoot, ref) {
   return out
 }
 
-export function classifyReleaseCommit({ subject, files = [] }) {
-  const text = String(subject || '')
-  const nonTestFiles = files.filter((file) => !TEST_FILE.test(file) && !file.startsWith('docs/'))
-  const touchesVendorModel = nonTestFiles.some((file) => VENDOR_MODEL_PATH.test(file))
-  const isNoisyMergeOrChore = /^Merge remote-tracking branch\b|\/(?:chore|docs|test|refactor|ci)\/|\b(?:chore|docs|test|refactor|ci)\(/i.test(text)
-  if (touchesVendorModel || (!isNoisyMergeOrChore && nonTestFiles.length > 0 && VENDOR_MODEL_SUBJECT.test(text))) {
-    return 'vendorsAndModels'
-  }
-  const touchesRuntime = files.some((file) => RUNTIME_PATH.test(file) && !TEST_FILE.test(file))
-  if (touchesRuntime && /(?:^|[/: ])feat(?:\b|[(/])/i.test(text)) return 'userFeatures'
-  if (touchesRuntime && /(?:^|[/: ])fix(?:\b|[(/])/i.test(text)) return 'userFixes'
-  return 'internal'
+function fileKind(file) {
+  if (isTestFilePath(file) || /\.(?:walk|probe|fixture)\.[cm]?[jt]sx?$/.test(file)) return '测试'
+  if (/^(?:docs|marketing-docs)\/|\.mdx?$/i.test(file)) return '文档'
+  if (/^\.github\//.test(file)) return 'CI'
+  if (/^scripts\//.test(file)) return '门岗/脚本'
+  if (/^(?:src|electron)\//.test(file) && !file.startsWith('src/devlab/')) return '产品'
+  return '其他工程'
 }
 
-function collectFirstParentCommits(repoRoot, prevTag, targetRef) {
-  const result = spawnSync('git', ['log', '-z', '--first-parent', '--name-only', '--format=COMMIT:%H%x1f%s%x00', `${prevTag}..${targetRef}`], {
+export function classifyReleaseCommit({ subject, files = [] }) {
+  const product = files.filter((file) => fileKind(file) === '产品')
+  if (!product.length) return 'internal'
+  if (product.some((file) => VENDOR_MODEL_PATH.test(file))) return 'vendorsAndModels'
+  if (/(?:^|[/: ])feat\b/i.test(subject)) return 'userFeatures'
+  if (/(?:^|[/: ])fix\b/i.test(subject)) return 'userFixes'
+  return 'otherProduct'
+}
+
+function collectReleaseCommits(repoRoot, prevTag, targetRef) {
+  // Release branches can merge the mainline. Traverse both parents, but measure each PR
+  // against its first parent and never count its individual work commits a second time.
+  const result = spawnSync('git', ['log', '-z', '--topo-order', '--diff-merges=first-parent', '--no-renames',
+    '--name-only', '--format=%x00%H%x1f%P%x1f%s', `${prevTag}..${targetRef}`, '--'], {
     cwd: repoRoot,
     encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
+    maxBuffer: 64 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   if (result.status !== 0) throw new Error(`git log failed for ${prevTag}..${targetRef}: ${result.stderr.trim()}`)
-  const buckets = { vendorsAndModels: [], userFeatures: [], userFixes: [], internal: [] }
-  let current = null
-  const flush = () => {
-    if (!current) return
-    buckets[classifyReleaseCommit(current)].push(current)
-    current = null
+  const buckets = { vendorsAndModels: [], userFeatures: [], userFixes: [], otherProduct: [], internal: [] }
+  let firstParent
+  for (const record of result.stdout.slice(1, -1).split('\0\0')) {
+    if (!record) continue
+    const [header, ...files] = record.split('\0')
+    const [sha, parents, subject] = header.split('\x1f')
+    const onMainline = firstParent === undefined || sha === firstParent
+    if (onMainline) firstParent = parents.split(' ')[0]
+    const merge = parents.includes(' ')
+    const number = merge ? /^Merge pull request #(\d+)\b/.exec(subject)?.[1] : /\(#(\d+)\)$/.exec(subject)?.[1]
+    if (merge ? !number : !onMainline) continue
+    if (files.length) files[0] = files[0].replace(/^\n/, '')
+    const commit = { sha: sha.slice(0, 9), pr: number ? Number(number) : null, subject, files, kinds: [...new Set(files.map(fileKind))] }
+    buckets[classifyReleaseCommit(commit)].push(commit)
   }
-  for (const token of result.stdout.split('\0')) {
-    const cleaned = token.replace(/^\n+/, '')
-    if (!cleaned) continue
-    if (cleaned.startsWith('COMMIT:')) {
-      flush()
-      const sep = cleaned.indexOf('\x1f')
-      const sha = cleaned.slice(7, sep)
-      const subject = cleaned.slice(sep + 1)
-      current = { sha: sha.slice(0, 9), subject, files: [] }
-    } else if (current) {
-      current.files.push(cleaned)
+  return buckets
+}
+
+export function latestChangelog(markdown) {
+  const tokens = marked.lexer(markdown)
+  const versionHeading = /^v?(\d+\.\d+\.\d+)\b/
+  const start = tokens.findIndex((t) => t.type === 'heading' && t.depth === 2 && versionHeading.test(t.text))
+  if (start < 0) return { version: null, items: [] }
+  const items = []
+  for (const block of tokens.slice(start + 1)) {
+    if (block.type === 'heading' && block.depth <= 2) break
+    marked.walkTokens([block], (token) => {
+      if (token.type === 'list_item') {
+        // Nested bullets must not supply the parent's only reference.
+        items.push(token.tokens.filter((t) => t.type !== 'list').map((t) => t.raw).join('').trim())
+      }
+    })
+  }
+  return { version: versionHeading.exec(tokens[start].text)[1], items }
+}
+
+export function requiresPrAudit(version) {
+  const parsed = version && parseSemver(version)
+  return Boolean(parsed && compareSemver(parsed, [0, 25, 3]) >= 0)
+}
+
+function fileSummary(files, limit = Infinity) {
+  return Object.entries(Object.groupBy(files, fileKind))
+    .map(([kind, paths]) => `${kind}：${paths.slice(0, limit).join('、')}${paths.length > limit ? ` 等 ${paths.length} 个文件` : ''}`).join('；') || '无文件变动'
+}
+
+function checkPullRequests(changelog, version, commits, range) {
+  const latest = latestChangelog(changelog)
+  if (latest.version !== version || !latest.items.length) return [`CHANGELOG.md 最新正式版需有 v${version} 的条目及 PR 编号`]
+  const byPr = new Map(Object.values(commits).flat().filter((c) => c.pr).map((c) => [c.pr, c]))
+  const errors = []
+  for (const item of latest.items) {
+    const refs = new Set(item.match(/#[1-9]\d*\b/g))
+    if (!refs.size) errors.push(`CHANGELOG.md 缺少 PR 编号（#NNN）：${item}`)
+    for (const ref of refs) {
+      const commit = byPr.get(Number(ref.slice(1)))
+      if (!commit) errors.push(`CHANGELOG.md ${ref} 不在 ${range} 的可解析 PR 中`)
+      else if (commits.internal.includes(commit)) errors.push(`CHANGELOG.md ${ref} 仅涉及内部工程，${fileSummary(commit.files)}`)
     }
   }
-  flush()
-  return buckets
+  return errors
 }
 
 function collectShowcaseText(showcase, locale) {
@@ -302,7 +347,7 @@ export function findPreviousReleaseTag(repoRoot, currentVersion) {
   return candidates[0]?.tag ?? null
 }
 
-export function auditReleaseHighlights({ repoRoot, prevTag, targetRef = 'HEAD', showcase = null, allowOmit = [] }) {
+export function auditReleaseHighlights({ repoRoot, prevTag, targetRef = 'HEAD', showcase = null, allowOmit = [], changelog, version = showcase?.version }) {
   if (!resolveGitRef(repoRoot, prevTag)) throw new Error(`Previous ref not found: ${prevTag}`)
   if (!resolveGitRef(repoRoot, targetRef)) throw new Error(`Target ref not found: ${targetRef}`)
   const oldVendors = new Set(extractBuiltinVendors(repoRoot, prevTag).map((v) => v.key))
@@ -318,7 +363,10 @@ export function auditReleaseHighlights({ repoRoot, prevTag, targetRef = 'HEAD', 
     if (added.length) addedModels[vendorKey] = added
   }
 
-  const commits = collectFirstParentCommits(repoRoot, prevTag, targetRef)
+  const commits = collectReleaseCommits(repoRoot, prevTag, targetRef)
+  const prErrors = requiresPrAudit(version)
+    ? checkPullRequests(changelog ?? '', version, commits, `${prevTag}..${targetRef}`)
+    : []
   const omitted = new Set(allowOmit.map((k) => String(k).trim().toLowerCase()).filter(Boolean))
   const missingVendors = []
   if (showcase) {
@@ -332,7 +380,7 @@ export function auditReleaseHighlights({ repoRoot, prevTag, targetRef = 'HEAD', 
       if (missingIn.length) missingVendors.push({ ...vendor, missingIn })
     }
   }
-  return { prevTag, targetRef, addedVendors, addedModels, commits, missingVendors, ok: missingVendors.length === 0 }
+  return { prevTag, targetRef, addedVendors, addedModels, commits, missingVendors, prErrors, ok: missingVendors.length === 0 && prErrors.length === 0 }
 }
 
 export function formatHighlightAuditMarkdown(report) {
@@ -349,23 +397,18 @@ export function formatHighlightAuditMarkdown(report) {
       ? Object.entries(report.addedModels).map(([k, ids]) => `- **${k}**：${ids.map((id) => `\`${id}\``).join('、')}`)
       : ['- （无快照差异）']),
     '',
-    `## 供应商 / 模型相关提交（${report.commits.vendorsAndModels.length}）`,
-    ...(report.commits.vendorsAndModels.length
-      ? report.commits.vendorsAndModels.map((c) => `- \`${c.sha}\` ${c.subject}`)
-      : ['- （无）']),
-    '',
-    `## 用户可见新功能（${report.commits.userFeatures.length}）`,
-    ...(report.commits.userFeatures.length
-      ? report.commits.userFeatures.map((c) => `- \`${c.sha}\` ${c.subject}`)
-      : ['- （无）']),
-    '',
-    `## 用户可见修复（${report.commits.userFixes.length}）`,
-    ...(report.commits.userFixes.length
-      ? report.commits.userFixes.map((c) => `- \`${c.sha}\` ${c.subject}`)
-      : ['- （无）']),
-    '',
-    `## 内部工程提交计数：${report.commits.internal.length}`,
   ]
+  for (const [key, title] of Object.entries({
+    vendorsAndModels: '供应商 / 模型相关改动', userFeatures: '新功能候选', userFixes: '修复候选',
+    otherProduct: '其他产品改动（待核实）', internal: '内部工程（不可写入用户说明）',
+  })) {
+    const list = report.commits[key]
+    lines.push(`## ${title}（${list.length}）`, ...list.map((c) => {
+      const files = key === 'internal' ? c.files : c.files.filter((file) => fileKind(file) === '产品')
+      return `- \`${c.sha}\` ${c.subject} · ${fileSummary(files, 3)}`
+    }), '')
+  }
+  if (report.prErrors.length) lines.push('## ✖ PR 核对', ...report.prErrors.map((error) => `- ${error}`))
   if (report.missingVendors.length) {
     lines.push(
       '',

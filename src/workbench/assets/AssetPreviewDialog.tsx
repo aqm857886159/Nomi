@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { IconDownload, IconLoader2, IconX } from '@tabler/icons-react'
 import { NomiImage } from '../../design/media'
 import { useModalInputLayer } from '../../design/modalInputLayer'
+import { NOMI_OVERLAY_Z_INDEX } from '../../design/overlayLayers'
 import { cn } from '../../utils/cn'
 import { useVideoPlaybackHeal } from '../../media/useVideoPlaybackHeal'
 import { VideoPlaybackStatusOverlay } from '../../media/VideoPlaybackStatusOverlay'
@@ -41,6 +42,7 @@ export function AssetPreviewDialog({ asset, onClose, sequence, initialIndex = 0 
   const [sequenceIndex, setSequenceIndex] = React.useState(() => Math.max(0, Math.min(initialIndex, (sequence?.length ?? 1) - 1)))
   useModalInputLayer(true, null, {
     onEscape: onClose,
+    priority: NOMI_OVERLAY_Z_INDEX.applicationModal,
     ...(sequence && sequence.length > 0 ? {
       onArrow: (delta) => setSequenceIndex((index) => Math.max(0, Math.min(sequence.length - 1, index + delta))),
     } : {}),

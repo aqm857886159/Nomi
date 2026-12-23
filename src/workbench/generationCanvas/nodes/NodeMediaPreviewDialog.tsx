@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { IconX } from '@tabler/icons-react'
 import { NomiImage } from '../../../design/media'
 import { useModalInputLayer } from '../../../design/modalInputLayer'
+import { NOMI_OVERLAY_Z_INDEX } from '../../../design/overlayLayers'
 import { cn } from '../../../utils/cn'
 import { useVideoPlaybackHeal } from '../../../media/useVideoPlaybackHeal'
 import { VideoPlaybackStatusOverlay } from '../../../media/VideoPlaybackStatusOverlay'
@@ -30,6 +31,7 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
   useModalInputLayer(Boolean(canvasViewport), canvasViewport, {
     canHandle: () => canvasLayerMayHandleInput(() => true),
     onEscape: onClose,
+    priority: NOMI_OVERLAY_Z_INDEX.applicationModal,
     ...(onStep ? { onArrow: onStep } : {}),
   })
 

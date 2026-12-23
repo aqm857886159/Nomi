@@ -22,7 +22,7 @@ export async function storyboardManifest(square, dimensions, manual) {
   const { adoptStoryboardBatch } = workbench('adoption/adoptStoryboardBatch')
   const { resetAdoptionRegistry } = workbench('adoption/adoptionProposalRegistry')
   const { useWorkbenchStore: store } = workbench('workbenchStore')
-  const { createDefaultTimeline } = workbench('timeline/timelineMath')
+  const { createDefaultTimeline } = workbench('timeline/kernel/timelineSavedForm')
   const { selectCompositionAspectRatio } = workbench('timeline/composition')
   const { buildRenderManifestRequest } = workbench('export/renderManifest')
   const shot = { index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 1 }

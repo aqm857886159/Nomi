@@ -26,7 +26,7 @@ import { clickOrFail, expect, proveProbe, screenshotSettled } from './_assert.mj
 import { openRailDrawer } from './_shell.mjs'
 import { FIXTURE_TEXT_MODEL_LABEL } from './agent-runtime-fixture.mjs'
 import {
-  CANVAS_PANEL, COMPOSER_CHIP, COMPOSER_SKILL, SKILL_POPOVER,
+  CANVAS_PANEL, COMPOSER_CHIP, COMPOSER_SKILL, agentSlashMenu,
   chooseAssistantModel, createRuntimeWalk, openCanvas, recorded, sendCanvas,
 } from './agent-runtime-walk-support.mjs'
 
@@ -111,7 +111,7 @@ try {
 
   // ── ③ 用户视角那一半：不重开任何东西，composer 的技能菜单里就该选得到 ──────────
   await clickOrFail(win.locator(`${CANVAS_PANEL} ${COMPOSER_SKILL}`), 'Agent composer 的「技能」钮')
-  const popover = win.locator(`${CANVAS_PANEL} ${SKILL_POPOVER}`)
+  const popover = await agentSlashMenu(win.locator(CANVAS_PANEL))
   await expect(popover).toBeVisible()
   await proveProbe(
     popover.locator('[data-v4-command^="skill:"]'),

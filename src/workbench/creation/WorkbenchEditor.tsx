@@ -5,8 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { EditorContent, useEditorState, type Editor, type JSONContent } from '@tiptap/react'
 import SelectionGeneratePopover from './SelectionGeneratePopover'
 import { AiRewriteBar } from './aiRewrite/AiRewriteBar'
-import { rewriteDocumentIdentity, setRewriteDocumentIdentityTransaction, setRewriteLabelProvider } from './aiRewrite/rewriteSession'
-import { useOpenProjectId } from '../project/useOpenProjectId'
 import { toast } from '../../ui/toast'
 import { useAiRewrite } from './aiRewrite/aiRewriteBinding'
 import { WorkbenchButton } from '../../design/actions'
@@ -279,23 +277,7 @@ export default function WorkbenchEditor(): JSX.Element {
     [editor, focusEditorFromGutter],
   )
 
-  const rewrite = useAiRewrite(editor, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
-  // 编辑器会被不同文稿复用（正文一样时连同步事务都没有）：改写会话只认「打开它的那篇文稿」，换了就作废。
-  const openProjectId = useOpenProjectId()
-  const rewriteIdentity = rewriteDocumentIdentity(openProjectId, workbenchDocument.id)
-  React.useLayoutEffect(() => {
-    if (!editor || editor.isDestroyed) return
-    editor.view.dispatch(setRewriteDocumentIdentityTransaction(editor.state, rewriteIdentity))
-  }, [editor, rewriteIdentity])
-  // 文档里的 ✓ ✕ 是裸 DOM 小部件，文案在挂载时从 i18n 取（语言切换后下一次画就是新语言）。
-  React.useEffect(() => {
-    setRewriteLabelProvider(() => ({
-      accept: t('creationAi.rewrite.accept'),
-      discard: t('creationAi.rewrite.discard'),
-      acceptHint: t('creationAi.rewrite.acceptHint'),
-      discardHint: t('creationAi.rewrite.discardHint'),
-    }))
-  }, [t])
+  const rewrite = useAiRewrite(editor, workbenchDocument.id, { onDiscarded: () => toast(t('creationAi.rewrite.documentSwitched'), 'info') })
 
   // 编辑器挂载时用**增强版**覆盖项目会话层的文稿端口（多了光标/选区锚与选区读），卸载时退回基线。
   // 基线本身随项目在（documentSessionPort），这里不是「有没有文稿能力」的开关。

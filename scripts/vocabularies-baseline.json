@@ -1986,9 +1986,10 @@
         "failed",
         "menu",
         "result",
-        "running"
+        "running",
+        "stale"
       ],
-      "reason": "AI 编辑会话自己的四个状态（菜单 / 进行中 / 结果 / 失败）：会话的唯一 owner 就是这个插件状态，没有别处定义同一组状态可以复用。",
+      "reason": "AI 编辑会话自己的五个状态（菜单 / 进行中 / 结果 / 失败 / 原文已变更）。stale 表示旧结果不再适用于当前原文，重试需读取新原文。状态由改写插件统一维护。",
       "site": "src/workbench/creation/aiRewrite/rewriteSession.ts::type:RewriteStatus/type-union"
     },
     {

@@ -11,6 +11,8 @@
 //   node scripts/check-pr-judgement.mjs --stage=push    Quality Gate 的 Contracts（package.json 的 check:pr-judgement）：推送档
 //   node scripts/check-pr-judgement.mjs --stage=merge   「PR Body」检查（.github/workflows/pr-body.yml）：合并档，正文一改就重判
 //   node scripts/check-pr-judgement.mjs                 没写档位：CI 里按合并档；本机看 NOMI_PR_JUDGEMENT_STAGE（推送前钩子写 push）；本地无 PR 正文时跳过
+//   node scripts/check-pr-judgement.mjs --stage=merge --pr-number-pending
+//                                                       只给 pr:open create：PR 还没编号、账本填不了 fixedInPr，账本这一条按推送档判，其余照合并档
 //   node scripts/check-pr-judgement.mjs --gaps          体检：列出路由表里所有「工具还没建」的缺口
 //
 // 环境变量（给测试用）：PR_JUDGEMENT_BASE_REF 可信 base；PR_JUDGEMENT_REPO_ROOT 覆盖仓库根；PR_JUDGEMENT_CREATED_AT 覆盖 PR 创建时间；NOMI_PR_BODY 指定正文（见 prBody.mjs）。
@@ -91,6 +93,7 @@ function main() {
   }
   // 档位先定（写错的 --stage 当场报错，不等取到正文才发现）
   const stage = resolveJudgementStage(process.env, process.argv.slice(2))
+  const numberPending = process.argv.includes('--pr-number-pending')
   const parseAllowlist = (raw) => {
     if (raw === null) return null
     try { return JSON.parse(raw) } catch { return 'invalid-json' }
@@ -142,7 +145,7 @@ function main() {
     ledger.transitions = changes.transitions
     ledger.removed = changes.removed
     ledger.ids = gitPaths(['ls-tree', '--name-only', 'HEAD', `${ESCAPE_LEDGER_DIR}/`], { cwd: repoRoot }).map((name) => escapeIdOfPath(name)).filter(Boolean)
-    if (stage === 'push') ledger.preparedContracts = reviewedContracts(files, (file) => show('HEAD', file), {
+    if (stage === 'push' || numberPending) ledger.preparedContracts = reviewedContracts(files, (file) => show('HEAD', file), {
       hasCommit: (commit) => { try { git(['cat-file', '-e', `${commit}^{commit}`]); git(['merge-base', '--is-ancestor', commit, 'HEAD']); return true } catch { return false } },
     })
   }
@@ -157,6 +160,10 @@ function main() {
   if (contracts.some((contract) => !contract.added && ['user', 'post-release'].includes(contract.detected_by)) && ledger.transitions.length === 0) {
     try { ledger.settledContracts = settledContracts(loadEscapeLedger(repoRoot, { ref: base })) } catch { /* 取不到 = 不当已结账（fail-closed） */ }
   }
+  // 还没编号时 fixed 写不出来：推送档准许待结账的那几份新增合同（同一个 reviewedContracts），这一次合并档不向它们要 fixed。
+  const awaitingNumber = numberPending && ledger.transitions.length === 0
+    ? contracts.filter((contract) => contract.added && ledger.preparedContracts.includes(contract.file))
+    : []
   // 性能场景 id：基线登记表（base 版本）∪ 本 PR 新增 / 改动的场景文件（HEAD 版本）；与合并前扫描同一个 knownScenarios（G-perfreg）
   const scenarioRe = /^tests\/perf\/scenarios\/[^/]+\.json$/
   const baseScenarioNames = gitPaths(['ls-tree', '--name-only', base, 'tests/perf/scenarios/'], { cwd: repoRoot }).filter((file) => scenarioRe.test(file)).map((file) => file.split('/').pop())
@@ -170,11 +177,12 @@ function main() {
   const headAllowlist = touchedAllowlist
     ? (files.find((file) => file.path === GENERATED_ALLOWLIST_FILE)?.status === 'D' ? 'deleted' : parseAllowlist(show('HEAD', GENERATED_ALLOWLIST_FILE)))
     : undefined
-  const result = evaluatePrBody({ body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, contracts, ledger, createdAt: prCreatedAt(), stage, scenarios, table: policyTable })
+  const result = evaluatePrBody({ body: pr.body, files, baseAllowlist, headAllowlist, addedByFile, removedByFile, contracts: contracts.filter((contract) => !awaitingNumber.includes(contract)), ledger, createdAt: prCreatedAt(), stage, scenarios, table: policyTable })
   const priorArtErrors = checkPriorArtAlongside({ base, files, body: pr.body, show })
   const categories = result.judgement.inferred.categories.map((category) => category.label)
   console.log(`PR 正文判据（${stage === 'merge' ? '合并档' : '推送档'}，正文取自 ${pr.source}）：路径推出的类别 = ${categories.length ? categories.join('、') : '（无）'}`)
   for (const line of result.lines) console.log(line)
+  if (awaitingNumber.length > 0) console.log(`⚠ 账本待结账（${awaitingNumber.map((contract) => contract.file).join('、')}）：拿到 PR 号后把条目改成 fixed 并填 fixedInPr，否则「PR Body」检查与合并前扫描判红`)
   if (priorArtErrors.length > 0) {
     for (const error of priorArtErrors) console.log(`✖ 先查别人：${error}`)
   }

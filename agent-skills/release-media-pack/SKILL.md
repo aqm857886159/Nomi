@@ -90,7 +90,7 @@ metadata:
           - kind: image
           - kind: video
       - id: assemble
-        goal: 把已生成镜头按故事顺序排入时间轴，保留中央安全区、语义转场和声音提示，分别准备中文与英文后期版本。
+        goal: 按故事顺序列出镜头，标明中央安全区、语义转场和声音提示，交接中英文后期。
         tools:
           - look_at_canvas
         depends-on:
@@ -128,7 +128,7 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/release-media-pack/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata; the skill body is unchanged.
+        changes: Nomi adds library metadata and clarifies timeline handoff.
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/release-media-pack/SKILL.md
       preview:
@@ -147,7 +147,7 @@ license: AGPL-3.0-only
 1. **先事实，后表达**：PR 标题不是发布事实。未核到准确版本/提交/安装包/上版基线的内容只能标 `unverified`，不能进公开文案。
 2. **先故事，后功能**：前五秒先让人物、冲突或荒诞事件成立；更新只作为世界变化的原因出现，不能把宣传片剪成功能 PPT。
 3. **中文、英文分成两支**：同一故事和镜头可复用，但 ZH 与 EN 的标题、断行、图文和文案必须独立校对；禁止中英翻译同屏混排。品牌/模型官方名不算混排。
-4. **不假装工具存在**：Nomi 当前能拆分镜、建节点、连参考、生成、排时间轴；不能由本 Skill 直接做 TikHub 联网、音乐/音效、HyperFrames/FFmpeg、本地打包、成片 QA 或上传。缺口进入 handoff，状态降级。
+4. **不假装工具存在**：Nomi 能拆分镜、建节点、连参考、生成；本 Skill 不能直接排片、做 TikHub 联网、音乐/音效、HyperFrames/FFmpeg、本地打包、成片 QA 或上传。缺口进入 handoff，状态降级。
 5. **按波次推进**：证据、研究、故事和分镜先审，再调 `generate`；先跑锚点和代表镜头，然后才扩批。
 6. **不照抄样片**：只学习钩子、节奏、转场、标题、声音、证明方式和 CTA；不复刻完整故事、镜头顺序、台词、人物、音乐、Logo、画面或品牌视觉。
 

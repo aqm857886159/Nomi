@@ -151,8 +151,8 @@
     },
     {
       "id": "Q17",
-      "text": "Codex 本地生图、Antigravity 新装不算「本地类」：新装不出现，老用户进「以前接的」",
-      "source": "2026-11-07 协调记录，17 题按推荐项确定。板 2 定稿见本清单 approval。"
+      "text": "Codex 本地生图、Antigravity 新装不出现。按 MS Slice B，已启用的连接归入「本机」",
+      "source": "2026-11-07 协调记录 Q17，2026-12-20 MS Slice B P0-2 更新已启用连接的归类。"
     },
     {
       "id": "D-approve-1107",
@@ -205,7 +205,7 @@
     {
       "id": "settings.search",
       "artboard": "M1-old-user",
-      "label": "搜索连接或模型：只在老用户连接多时出现（未单独出图）",
+      "label": "有连接即可搜索，支持模型译名。先显示 12 条，可展开其余结果并直达模型详情",
       "change": "unchanged",
       "states": [
         "empty"
@@ -386,14 +386,14 @@
     {
       "id": "settings.legacy-group",
       "artboard": "M1-old-user",
-      "label": "老用户「以前接的」组：每家用仓库真 logo（VendorLogoImage），状态标跟在名字后「近期未维护，可能用不了」（KIE 标「只提清晰度继续维护」）；已存 Key 不动",
+      "label": "「本机」「自定义与 AI 接入」按接入来源分组。仅有已存凭据的非 APIMart 内置 API 列入「以前接的」，与更多内置平台共用维护徽标。KIE 用中性色，其余用警告色，保留已存 Key",
       "change": "added",
       "states": [
         "dark",
         "zh-en",
         "long-text"
       ],
-      "component": "ModelSettingsHome（src/ui/onboarding/ModelSettingsHome.tsx） 列表行 + VendorLogoImage（src/design/vendorLogoImage.tsx）+ StatusBadge（tone=warning）",
+      "component": "ModelSettingsHome（src/ui/onboarding/ModelSettingsHome.tsx） 列表行 + VendorLogoImage（src/design/vendorLogoImage.tsx）+ VendorMaintenanceBadge（warning / neutral）",
       "anchor": "[data-board=\"settings.legacy-group\"]",
       "status": "implemented",
       "owner": "S1 设置账户卡",
@@ -1038,7 +1038,7 @@
       "function": "连接多时查找",
       "before": "搜索框「搜索连接或模型」（ModelSettingsHome.tsx）",
       "after": "settings.search",
-      "afterNote": "条件显示（老用户连接多时）"
+      "afterNote": "有连接时显示"
     },
     {
       "censusId": "MS-3",
@@ -1066,7 +1066,7 @@
       "function": "各连接状态一览",
       "before": "「已接入」行（状态「N 个可使用 / 待设置 / 配置中 / 已关闭 / N 家连不上」）（ModelSettingsHome.tsx）",
       "after": "settings.account-card",
-      "afterNote": "APIMart → 账户卡；别家 → 「以前接的」+ 近期未维护（见 settings.legacy-group）"
+      "afterNote": "APIMart 账户、本机、自定义与 AI 接入、以前接的内置 API 分组显示（见 settings.legacy-group）"
     },
     {
       "censusId": "MS-7",
@@ -1087,7 +1087,7 @@
       "function": "收非 API-Key 类接入",
       "before": "展开行「本地运行时与即梦会员 · N 类」（无连接时叫「其他接入方式」）（ModelSettingsHome.tsx）",
       "after": "settings.other-ways.local",
-      "afterNote": "本机类留在「其他接入方式 › 本机」；即梦会员进「以前接的」"
+      "afterNote": "已连接的本机服务与即梦会员显示在首页「本机」组"
     },
     {
       "censusId": "MS-10",
@@ -1269,21 +1269,21 @@
       "function": "用本机 dreamina CLI 生图/视频",
       "before": "即梦会员：「一键安装」「扫码登录」「授权」「退出登录」、会员要求（DreaminaMemberCard.tsx）",
       "after": "settings.legacy-group",
-      "afterNote": "新装不出现；老用户「以前接的」+ 近期未维护"
+      "afterNote": "登录后显示在「本机」组"
     },
     {
       "censusId": "MS-40",
       "function": "走本机 Codex 登录出图",
       "before": "Codex 本地生图：「开启生图 / 关闭」（CodexLocalImageCard.tsx）",
       "after": "settings.legacy-group",
-      "afterNote": "新装不出现；老用户「以前接的」"
+      "afterNote": "启用后显示在「本机」组"
     },
     {
       "censusId": "MS-41",
       "function": "走本机 Google 登录出图",
       "before": "Antigravity CLI：「使用本机 Google 登录，无需 API Key」「Windows 暂不支持」「停用连接」「重新检测」（AntigravityConnectionCard.tsx）",
       "after": "settings.legacy-group",
-      "afterNote": "新装不出现；老用户「以前接的」"
+      "afterNote": "启用后显示在「本机」组"
     },
     {
       "censusId": "MS-42",

@@ -388,7 +388,7 @@ export function ModelPickerScreen({
                       key={m.id}
                       className={cn(
                         'flex items-center gap-2.5 px-2.5 py-1.5 rounded-nomi w-full',
-                        'transition-colors duration-100 hover:bg-nomi-ink-05',
+                        'transition-colors duration-nomi-micro hover:bg-nomi-ink-05',
                       )}
                     >
                       <button
