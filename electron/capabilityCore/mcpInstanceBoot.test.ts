@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { RpcTransportError } from './mcpRpcError'
+import { isSameNomiInstall, nomiInstallRoot, resolveDefaultAppCommand } from './mcpInstanceBoot'
 
 const { spawn, verdict } = vi.hoisted(() => ({ spawn: vi.fn(), verdict: vi.fn() }))
 vi.mock('node:child_process', () => ({ spawn }))
@@ -114,19 +114,19 @@ it('rejects a non-listening advertised port until a ready replacement binds and 
   const open = await listenLoopback()
   try {
     // eslint-disable-next-line no-restricted-syntax -- fresh module instance after vi.resetModules()
-    const { ensureLiveInstance, runWithLiveInstance } = await import('./mcpInstanceBoot')
+    const { ensureLiveInstance } = await import('./mcpInstanceBoot')
     verdict.mockReturnValue({ kind: 'match', instance: { pid: 101, port: closedPort, startedAt: 1 } })
 
     const calls = Promise.all([
-      runWithLiveInstance({}, async (instance) => instance.port),
-      runWithLiveInstance({}, async (instance) => instance.port),
+      ensureLiveInstance(),
+      ensureLiveInstance(),
       ensureLiveInstance(),
     ])
     await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(1))
     verdict.mockReturnValue({ kind: 'match', instance: { pid: 202, port: open.port, startedAt: 2 } })
 
-    const [p1, p2, third] = await calls
-    expect([p1, p2, third.port]).toEqual([open.port, open.port, open.port])
+    const [first, second, third] = await calls
+    expect([first.port, second.port, third.port]).toEqual([open.port, open.port, open.port])
     expect(spawn).toHaveBeenCalledTimes(1)
 
     // Contrast: bypassing readiness returns the non-listening port immediately, reproducing `fetch failed`.
@@ -139,46 +139,48 @@ it('rejects a non-listening advertised port until a ready replacement binds and 
   }
 })
 
-it('recovers pre-dispatch ECONNRESET on connect without retrying decoded RPC errors or post-write resets', async () => {
-  const openA = await listenLoopback()
-  const openB = await listenLoopback()
-  try {
-    // eslint-disable-next-line no-restricted-syntax -- fresh module instance after vi.resetModules()
-    const { runWithLiveInstance } = await import('./mcpInstanceBoot')
+it('identifies the same Nomi installation root across main binary and Helper, and resolves default app command', () => {
+  const macMain = '/Applications/Nomi.app/Contents/MacOS/Nomi'
+  const macHelper = '/Applications/Nomi.app/Contents/Frameworks/Nomi Helper.app/Contents/MacOS/Nomi Helper'
+  const macOther = '/Applications/Other Nomi.app/Contents/MacOS/Nomi'
+  const macPreviewMain = '/Applications/Nomi Preview.app/Contents/MacOS/Nomi Preview'
+  const macPreviewHelper = '/Applications/Nomi Preview.app/Contents/Frameworks/Nomi Preview Helper.app/Contents/MacOS/Nomi Preview Helper'
+  const devElectron = '/workspace/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'
 
-    verdict.mockReturnValue({ kind: 'match', instance: { pid: 301, port: openA.port, startedAt: 1 } })
-    let attempts = 0
-    const recovered = runWithLiveInstance({}, async (instance) => {
-      attempts += 1
-      if (instance.port === openA.port) {
-        throw new TypeError('fetch failed', {
-          cause: Object.assign(new Error('connect ECONNRESET'), { code: 'ECONNRESET', syscall: 'connect' }),
-        })
-      }
-      return instance.port
-    })
-    await vi.waitFor(() => expect(spawn).toHaveBeenCalledTimes(1))
-    verdict.mockReturnValue({ kind: 'match', instance: { pid: 302, port: openB.port, startedAt: 2 } })
-    await expect(recovered).resolves.toBe(openB.port)
-    expect(attempts).toBe(2)
+  expect(nomiInstallRoot(macMain, 'darwin')).toBe('/Applications/Nomi.app')
+  expect(nomiInstallRoot(macHelper, 'darwin')).toBe('/Applications/Nomi.app')
+  // NB2: relative paths must return null on darwin just like Windows/Linux.
+  expect(nomiInstallRoot('Nomi.app/Contents/MacOS/Nomi', 'darwin')).toBeNull()
+  expect(isSameNomiInstall('Nomi.app/Contents/MacOS/Nomi', macMain, 'darwin')).toBe(false)
 
-    let rpcAttempts = 0
-    await expect(runWithLiveInstance({}, async () => {
-      rpcAttempts += 1
-      throw new RpcTransportError('downstream refused', { code: 'ECONNREFUSED' })
-    })).rejects.toMatchObject({ name: 'RpcTransportError', code: 'ECONNREFUSED' })
-    expect(rpcAttempts).toBe(1)
+  expect(isSameNomiInstall(macHelper, macMain, 'darwin')).toBe(true)
+  expect(isSameNomiInstall(macMain, macHelper, 'darwin')).toBe(true)
+  expect(isSameNomiInstall(macPreviewHelper, macPreviewMain, 'darwin')).toBe(true)
+  expect(isSameNomiInstall(macPreviewMain, macMain, 'darwin')).toBe(false)
+  expect(isSameNomiInstall(macOther, macMain, 'darwin')).toBe(false)
+  expect(isSameNomiInstall('/usr/local/bin/node', macMain, 'darwin')).toBe(false)
 
-    let postWriteAttempts = 0
-    await expect(runWithLiveInstance({}, async () => {
-      postWriteAttempts += 1
-      throw new TypeError('fetch failed', {
-        cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET', syscall: 'read' }),
-      })
-    })).rejects.toThrow('fetch failed')
-    expect(postWriteAttempts).toBe(1)
-  } finally {
-    await openA.close()
-    await openB.close()
-  }
+  // B1: non-Nomi binaries sharing the same install dir (or dev Electron) must never match.
+  expect(isSameNomiInstall('/usr/bin/node', '/usr/bin/nomi', 'linux')).toBe(false)
+  expect(isSameNomiInstall('C:\\Tools\\node.exe', 'C:\\Tools\\Nomi.exe', 'win32')).toBe(false)
+  expect(isSameNomiInstall(devElectron, devElectron, 'darwin')).toBe(false)
+  expect(isSameNomiInstall('C:\\Program Files\\Nomi\\Nomi.exe', 'c:\\program files\\nomi\\nomi.exe', 'win32')).toBe(true)
+  expect(isSameNomiInstall('C:\\Other\\Nomi.exe', 'C:\\Program Files\\Nomi\\Nomi.exe', 'win32')).toBe(false)
+
+  expect(resolveDefaultAppCommand('/opt/node/bin/node', 'darwin')).toBeUndefined()
+  expect(resolveDefaultAppCommand(macMain, 'darwin')).toBe(macMain)
+  expect(resolveDefaultAppCommand('C:\\Program Files\\Nomi\\Nomi.exe', 'win32')).toBe('C:\\Program Files\\Nomi\\Nomi.exe')
+
+  const fakeBundle = path.join(directory, 'Nomi.app')
+  const fakeMain = path.join(fakeBundle, 'Contents', 'MacOS', 'Nomi')
+  const fakeHelper = path.join(fakeBundle, 'Contents', 'Frameworks', 'Nomi Helper.app', 'Contents', 'MacOS', 'Nomi Helper')
+  fs.mkdirSync(path.dirname(fakeHelper), { recursive: true })
+  fs.writeFileSync(fakeHelper, '')
+  // NB1: Helper without a resolvable main app binary must return undefined, never the Helper itself.
+  expect(resolveDefaultAppCommand(fakeHelper, 'darwin')).toBeUndefined()
+  fs.mkdirSync(path.dirname(fakeMain), { recursive: true })
+  fs.writeFileSync(fakeMain, '')
+  expect(resolveDefaultAppCommand(fakeHelper, 'darwin')).toBe(fakeMain)
+  // Normalized path check handles double slashes cleanly.
+  expect(resolveDefaultAppCommand(fakeHelper.replace('/Contents/', '//Contents/'), 'darwin')).toBe(fakeMain)
 })

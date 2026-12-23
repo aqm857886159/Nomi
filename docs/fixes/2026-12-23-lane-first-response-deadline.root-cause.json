@@ -1,0 +1,194 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-23-lane-first-response-deadline",
+  "detected_by": "user",
+  "recurrence_check_on": "2027-01-23",
+  "problem_type": "watchdog-kills-a-model-that-is-still-working",
+  "symptom": "用中转站或想得久的模型和 Agent 对话，90 秒没回应就被掐断、整份上下文最多再发 3 次；等待时只有一行「正在想」，重发时看不出在重发",
+  "direct_cause": "首字节单独一档 90 秒，pi 拿到响应头才发 start；攒着响应头的中转站把思考时间全算进这 90 秒。超时被 pi 判为可重试，宿主循环按通用次数重发",
+  "class_root": "把「响应头到没到」当成「模型在不在干活」的分界：正文之前的静默被切成两份预算。同一类在 2026-10-06 只修了响应头之后那一半",
+  "affected_population": [
+    "经中转站或攒响应头的代理连接模型的创作者",
+    "使用长思考模型的创作者",
+    "应用内 Agent 与没有停止键的单次模型调用"
+  ],
+  "scope_paths": [
+    "electron/agentLane/laneProviderGuard.mts",
+    "electron/agentLane/laneStreamObserver.mts",
+    "electron/agentLane/laneHostDrive.mts",
+    "electron/agentLane/laneHost.mts",
+    "electron/systemProxy.ts"
+  ],
+  "entry_points": [
+    "应用内 Agent 每次模型请求",
+    "单次模型调用（提示词提取等）",
+    "压缩摘要请求"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://code.claude.com/docs/en/errors",
+      "checked_at": "2026-12-23",
+      "purpose": "响应头一直不来时只再发有限次数后结束回合；请求默认超时 10 分钟"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://github.com/openai/openai-node",
+      "checked_at": "2026-12-23",
+      "purpose": "默认超时 10 分钟，超时默认重试 2 次"
+    }
+  ],
+  "invariants": [
+    "从请求发出到第一段正文只有一份预算，响应头到达不重新起表",
+    "等第一段正文超时之后，一轮里最多自动再发 1 次",
+    "决定重试后，「正在重试」一直保留到重发的请求开口或结束",
+    "HTTP 代理收下 CONNECT 不回话最多等 30 秒，这道超时不作用于隧道里的业务请求"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/agentLane/laneProviderGuard.mts",
+    "tests": [
+      "tests/agent-runtime/observer.test.mts",
+      "tests/agent-runtime/lane-resilience.test.mts"
+    ]
+  },
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneHost.mts",
+      "symbol": "LANE_STREAM_WATCHDOG"
+    },
+    {
+      "kind": "read",
+      "path": "electron/agentLane/laneModelCall.mts",
+      "symbol": "LANE_STREAM_WATCHDOG"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneModelProvider.mts",
+      "symbol": "guardProviderStreams"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneStreamObserver.mts",
+      "symbol": "observeNativeStream"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneProviderGuard.mts",
+      "symbol": "observeNativeStream"
+    },
+    {
+      "kind": "write",
+      "path": "electron/agentLane/laneHostDrive.mts",
+      "symbol": "isLaneNoAnswerTimeout"
+    },
+    {
+      "kind": "write",
+      "path": "electron/systemProxy.ts",
+      "symbol": "createHttpProxyAgent"
+    }
+  ],
+  "generality_proof": "每个模型请求都经 guardProviderStreams 这一个包装点进 observeNativeStream；相位类型里只剩 first-token 与 idle，调用方传不出第三份预算。重发只有宿主循环这一处",
+  "shared_boundaries": [
+    {
+      "path": "electron/agentLane/laneProviderGuard.mts",
+      "symbol": "guardProviderStreams",
+      "responsibility": "唯一的超时预算与超时重发上限；每次发出与收场各记一行"
+    },
+    {
+      "path": "electron/agentLane/laneStreamObserver.mts",
+      "symbol": "observeNativeStream",
+      "responsibility": "正文之前一份表，start 不重新起表"
+    },
+    {
+      "path": "electron/systemProxy.ts",
+      "symbol": "createHttpProxyAgent",
+      "responsibility": "唯一造 HTTP 代理 agent 处，带建隧道超时"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/agentLane/laneModelCall.mts",
+      "entry_point": "runLaneSingleShot",
+      "disposition": "enforced",
+      "evidence": "同一份 LANE_STREAM_WATCHDOG 和同一个包装点，另有 10 分钟总上限（未改）"
+    },
+    {
+      "path": "electron/agentLane/laneHost.mts",
+      "entry_point": "openLane",
+      "disposition": "enforced",
+      "evidence": "door-map：LANE_STREAM_WATCHDOG 的另一个读者"
+    },
+    {
+      "path": "electron/systemProxy.ts",
+      "entry_point": "createExplicitProxyDispatcher / buildRouteDispatcher",
+      "disposition": "enforced",
+      "evidence": "旧代码靠 90 秒档兜住不回话的代理；删掉它后由建隧道超时接手，两个入口各有测试"
+    }
+  ],
+  "recurrence_of": "2026-10-06-agent-feedback-batch",
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每一个攒响应头、思考超过 90 秒的请求都会重现",
+    "same_class_scan": [
+      "git grep LANE_FIRST_RESPONSE_MS|firstResponseMs|first-response|LANE_STREAM_WATCHDOG",
+      "node scripts/door-map.mjs LANE_STREAM_WATCHDOG / guardProviderStreams / observeNativeStream"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "electron/agentLane/laneStreamObserver.mts",
+    "invariant": "正文之前只有 first-token 一份预算",
+    "failure_mode": "first-response 这个相位和它的预算字段已从类型里删掉，写回来过不了类型检查",
+    "exception_policy": "none",
+    "strategy": "删掉响应头那一档的常量、字段、相位类型和文案",
+    "artifacts": [
+      "electron/agentLane/laneStreamObserver.mts",
+      "electron/agentLane/laneProviderGuard.mts"
+    ]
+  },
+  "regression_tests": [
+    "tests/agent-runtime/observer.test.mts",
+    "tests/agent-runtime/lane-resilience.test.mts",
+    "src/workbench/ai/v4/agentPanelV4ErrorBar.failureTable.test.tsx",
+    "electron/feedback/feedbackReport.test.ts",
+    "electron/systemProxy.test.ts"
+  ],
+  "class_regression_tests": [
+    "tests/agent-runtime/observer.test.mts",
+    "tests/agent-runtime/lane-resilience.test.mts",
+    "src/workbench/ai/v4/agentPanelV4ErrorBar.failureTable.test.tsx",
+    "electron/feedback/feedbackReport.test.ts",
+    "electron/systemProxy.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/agentLane/laneProviderGuard.mts",
+      "electron/agentLane/laneStreamObserver.mts"
+    ],
+    "rationale": "90 秒档与其判断、文案、测试同一提交删除；转录里的旧 first-response 串在解析处归到 first-token"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "预算与重发次数是宿主自己的策略；pi 1.10.0 只提供流事件",
+    "exit_criteria": []
+  },
+  "migration": "老对话里存着的 first-response 记录在解析处归到 first-token，保留原秒数；无落盘结构变化",
+  "residual_risks": [
+    "本机有 TUN，公网直连「建连收不到回应」只在回环上量过（同一个 undici 默认值）",
+    "走本机代理、隧道建好后上游一直不回应时，要等满 300 秒",
+    "建隧道超时与响应头超时同一个错误码，付费提交仍按结果未知处理（归花钱判定，不在本单）",
+    "公网路由上 undici 的响应头超时与看门狗同为 300 秒，实测看门狗先认出"
+  ],
+  "door_reduction": {
+    "before": 8,
+    "after": 7,
+    "why_not": "两处各自造 HTTP 代理 agent 收成一个函数；读预算的两个入口（对话与单次调用）都要存在"
+  },
+  "context": {
+    "kind": "not-context-related"
+  }
+}

@@ -1,0 +1,204 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-19-agent-receipt-option-a",
+  "problem_type": "回合末尾的生成状态和画布脱节",
+  "symptom": "项目重开后，旧的助手结语排在已生成的节点下面。仍在跑或已经失败的节点都显示带勾的已发出。",
+  "direct_cause": "面板逐条把镜头挂在工具下，receiptLine 只区分全成功和其余。实验室转录在工具返回处截止，验收看不到后面的结语。",
+  "class_root": "设计把工具交接当作创作者看到的最终状态，缺少由回合确定位置、由同批画布节点确定结果的唯一投影。",
+  "affected_population": [
+    "在 Agent 对话里生成图片或视频、回看旧回合或重开项目的创作者"
+  ],
+  "scope_paths": [
+    "src/workbench/ai/pointer/generationReceiptFacts.ts",
+    "src/workbench/ai/pointer/GenerationReceiptPointers.tsx",
+    "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+    "src/workbench/ai/pointer/NodePointer.tsx",
+    "src/workbench/ai/pointer/NodePointerGroup.tsx",
+    "src/workbench/ai/pointer/nodePointerFace.ts",
+    "src/workbench/ai/pointer/nodePointerModel.ts",
+    "src/devlab/designLab/v4/laneDrivenFixtures.ts",
+    "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+    "src/devlab/designLab/spendCard/states/01-spend-card.tsx"
+  ],
+  "entry_points": [
+    "生成记录、折叠的过程行和待确认的出价共用 AgentPanelV4Panel。"
+  ],
+  "external_sources": [],
+  "internal_only_reason": "回合顺序、出价身份与画布节点状态都由仓内协议决定，设计依据为 #1924 的协调拍板 7863144755。",
+  "invariants": [
+    "创作者读完每轮原话即可看到同批画布节点的实时结果，确认条开着时仍在原处选镜，失败可定位节点。",
+    "按回合逐项核对原文、唯一指向、计数和顺序，缺行、重复、跨轮或拿交接当成功都不通过。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+    "tests": [
+      "src/workbench/ai/pointer/GenerationReceiptPointers.test.ts",
+      "src/workbench/ai/pointer/GenerationReceiptPointers.test.tsx",
+      "src/devlab/designLab/v4/laneDrivenFixtures.test.ts"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-02",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+      "symbol": "laneSnapshotGenerateDone"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/spendCard/states/01-spend-card.tsx",
+      "symbol": "SpendCardPanel"
+    },
+    {
+      "kind": "read",
+      "path": "src/devlab/designLab/v4/laneDrivenFixtures.ts",
+      "symbol": "describeGenerateOutcome"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "symbol": "flowItemGenerations"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx",
+      "symbol": "receiptLine"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/GenerationReceiptPointers.tsx",
+      "symbol": "NodePointerGroup"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/NodePointer.tsx",
+      "symbol": "usePointerModel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/nodePointerFace.ts",
+      "symbol": "isPortraitAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/NodePointerGroup.tsx",
+      "symbol": "NodePointer"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/NodePointerGroup.tsx",
+      "symbol": "usePointerModel"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/nodePointerModel.ts",
+      "symbol": "nodePointerSummary"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/pointer/nodePointerModel.ts",
+      "symbol": "isPortraitAspect"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "flowWithReceipts"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "symbol": "GenerationReceiptPointers"
+    }
+  ],
+  "door_reduction": {
+    "before": 16,
+    "after": 14
+  },
+  "generality_proof": "按操作号处理单工具、工具组与折叠过程里的生成，当前出价也走同一挂载点。新回合以用户消息划界，节点按 Run 的交接范围查询，历史和实时共用。",
+  "shared_boundaries": [
+    {
+      "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "symbol": "flowWithReceipts",
+      "responsibility": "保留原流水与索引，每笔出价只安排一个位置，确认时跟随记录，交接后排在该轮末尾。"
+    },
+    {
+      "path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "symbol": "receiptLine",
+      "responsibility": "按画布节点当前状态汇总完成和失败，生成中不显示完成标记。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "entry_point": "AgentPanelV4Panel",
+      "disposition": "enforced",
+      "evidence": "主面板和弹出窗向同一流水传入当前出价号，助手文字与动作索引不变。"
+    },
+    {
+      "path": "src/devlab/designLab/spendCard/spendCardLabKit.tsx",
+      "entry_point": "SpendCardPanel",
+      "disposition": "enforced",
+      "evidence": "设计实验室从含助手结语的转录生成折叠过程行，挂生产面板，覆盖有记录和待确认两种情形。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "同一套二态判断对每一轮排队、失败和部分成功都可重现，项目重开后转录顺序不变。",
+    "same_class_scan": [
+      "door-map.mjs receiptLine 和 GenerationReceiptPointers 找到状态读口、面板及无记录时的另一个挂载点。",
+      "检索 receiptSentVideo 和 generation-receipt-line，核对两条真窗走查、设计实验室和全流程重开用例。",
+      "检索 chat.node-pointer，核对 NodePointer 复用 useGenerationFeedback 和 revealNodeFromChat。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/workbench/ai/pointer/generationReceiptFacts.ts",
+    "invariant": "回合内同一次生成只能占一个位置，数字与状态同源，只有全成功才打勾。",
+    "failure_mode": "没有交出去的镜头不入组。无记录的出价只占末尾一个位置，不生成状态行。",
+    "exception_policy": "none",
+    "strategy": "移除单独补画出价的路径，以操作号在流水中一次分配位置。状态行直接投影画布节点，删除已发出分支。复查日重跑同组节点对照及实验室五格，预期零错位、零计数差异，任一不符重新排查。",
+    "artifacts": [
+      "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "src/workbench/ai/pointer/GenerationReceiptPointers.tsx",
+      "src/workbench/ai/v4/AgentPanelV4Panel.tsx"
+    ]
+  },
+  "regression_tests": [
+    "src/workbench/ai/pointer/GenerationReceiptPointers.test.ts",
+    "src/workbench/ai/pointer/GenerationReceiptPointers.test.tsx",
+    "src/devlab/designLab/v4/laneDrivenFixtures.test.ts"
+  ],
+  "class_regression_tests": [
+    "src/workbench/ai/pointer/GenerationReceiptPointers.test.ts",
+    "src/workbench/ai/pointer/GenerationReceiptPointers.test.tsx",
+    "src/devlab/designLab/v4/laneDrivenFixtures.test.ts"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "src/workbench/ai/pointer/GenerationReceiptPointers.tsx",
+      "src/workbench/ai/v4/AgentPanelV4Panel.tsx",
+      "src/workbench/ai/pointer/generationReceiptFacts.ts",
+      "src/i18n/locales/agentPanelV4.ts"
+    ],
+    "rationale": "保留画布指向和助手原文，替换工具下固定位置及二态收据，删掉单独补挂入口。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "所需事实已在转录、出价和节点中，无需依赖变更。",
+    "exit_criteria": []
+  },
+  "migration": "没有新增持久化字段。旧回合已有操作号时直接从 Run 和节点读回，保留原文，不从旧文字反推身份。",
+  "residual_risks": [
+    "只有排队或运行中的节点触发生成中。无活动、零失败且未全成（删除、空闲、可恢复）归入 incomplete，中性显示已生成数，不打勾、不转圈、不标警告；只有存在实际失败时才归入 partial 并显示警告色。",
+    "缺少操作号的历史工具结果不能凭文字还原。此处只消费宿主已有的身份。"
+  ],
+  "context": {
+    "kind": "multi-source-drift",
+    "evidence": "旧对话的已发出和助手结语描述交接当时，重开时画布节点可能已经成功或失败。"
+  }
+}

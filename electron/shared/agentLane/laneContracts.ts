@@ -272,7 +272,8 @@ export const LANE_QUEUE_KINDS = ['steer', 'follow-up', 'next-run'] as const
 export type LaneQueueKind = (typeof LANE_QUEUE_KINDS)[number]
 
 /**
- * 这一轮正在重试中（`LaneSnapshot.operation.retry`，pi 自己记的）。
+ * 这一轮正在重试中（`LaneSnapshot.operation.retry`，宿主 `laneHostDrive` 记的）。从决定重试起，
+ * 一直留到重发的那次请求吐出第一段内容或结束；等待那几分钟里面板说的都是「正在重试」。
  *
  * **为什么必须上屏**：一次 429 或网络抖动今天在用户那边长成「它卡住了」——面板既不动也不报错，
  * 而底下 pi 正在 1s / 2s / 4s 地退避。三个数字上屏之后，同一件事变成「正在重试 2/4」，
@@ -281,9 +282,9 @@ export type LaneQueueKind = (typeof LANE_QUEUE_KINDS)[number]
 export interface LaneRetry {
   /** 第几次重试（1 起）。 */
   readonly attempt: number
-  /** 最多几次（pi 的 `maxRetries + 1`）。 */
+  /** 这一次失败最多会发到第几次（一般是 `maxRetries + 1`；等不到首字的超时只再发一次）。 */
   readonly maxAttempts: number
-  /** 下一次不早于这个时刻（epoch ms）。倒计时由渲染层自己算，本层不算第二遍。 */
+  /** 重发不早于这个时刻（epoch ms）。请求发出去之后它已经过去了：拿它算倒计时的地方过了就不显示。 */
   readonly nextAttemptAt: number
 }
 
