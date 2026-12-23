@@ -46,20 +46,18 @@ describe('用这一版打开新一点的 Nomi 存的项目', () => {
   })
 
   it('切一刀、删一段也存得下：切出来的后半段带着认不出的字段，转场跟着接缝走、还排在原来第几个，删掉的那行没了', () => {
-    const { edited, saved } = editAndSave(newerTimeline(), [{ kind: 'split', clipId: 'shot-2', atFrame: 90 }, { kind: 'remove', clipId: 'shot-4' }])
+    const { edited, saved } = editAndSave(newerTimeline(), [{ kind: 'split', clipId: 'shot-2', atFrame: 90 }, { kind: 'remove', clipId: 'shot-1' }])
     const right = edited.tracks[1].clips.find((clip) => clip.startFrame === 90)!
     const expected = newerFile()
     const [main] = expected.tracks
     const shot2 = main.clips[1]
     main.clips = [
-      main.clips[0],
       { ...shot2, endFrame: 90, offsetEndFrame: 30 },
-      main.clips[2],
-      main.clips[3],
+      ...main.clips.slice(2),
       { ...shot2, id: right.id, startFrame: 90, offsetStartFrame: 30 },
     ]
-    const [dissolve, glitch] = expected.transitions as SavedItem[]
-    expected.transitions = [dissolve, { ...glitch, fromClipId: right.id }]
+    const [, glitch, fade] = expected.transitions as SavedItem[]
+    expected.transitions = [{ ...glitch, fromClipId: right.id }, fade]
     expect(JSON.stringify(saved)).toBe(JSON.stringify(expected))
   })
 

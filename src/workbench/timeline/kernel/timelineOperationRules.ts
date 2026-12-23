@@ -7,7 +7,7 @@ import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, 
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
 import { closeTime, followShots, openTime, shotsOf, shotUnder, uncovered, type ShotsChanged, type TimeMap } from './timelineFollow'
 import { blocksOf, insertionFrame, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
-import { isFrame, isInteger, warn, type Notes, type TimelineDiagnostic } from './timelineInspect'
+import { freeId, isFrame, isInteger, warn, type Notes, type TimelineDiagnostic } from './timelineInspect'
 
 // 每个操作怎么改时间轴，只在这一个文件里。界面、Agent、画布剪辑节点、采纳和对账都递操作进来，不自己算。
 
@@ -90,12 +90,6 @@ const shiftClip = <T extends { startFrame: number; endFrame: number }>(clip: T, 
 const allClipIds = (timeline: TimelineState) => new Set([...timeline.tracks.flatMap((track) => track.clips), ...timeline.textClips].map((clip) => clip.id))
 /** 取新编号时要避开的：时间轴上有的，加上文件里有、这一版看不到的。 */
 const takenIds = (timeline: TimelineState) => new Set([...allClipIds(timeline), ...(timeline.unseen ?? [])])
-function freeId(taken: ReadonlySet<string>, base: string): string {
-  if (!taken.has(base)) return base
-  let copy = 2
-  while (taken.has(`${base}-${copy}`)) copy += 1
-  return `${base}-${copy}`
-}
 
 /** 没有要去掉的就还是原来那一份。 */
 const without = <T>(items: T[], drop: (item: T, index: number) => boolean): T[] => items.some(drop) ? items.filter((item, index) => !drop(item, index)) : items
@@ -206,10 +200,10 @@ function requireTextRange(startFrame: number, endFrame: number): void {
   if (!isFrame(startFrame) || !isInteger(endFrame) || endFrame <= startFrame) refuse('text_time_invalid', 'operation', 'Text range must be a non-empty frame range')
 }
 
+/** 放一条新字幕。它带来的编号只是想要哪个，被占了就换下一个，不为一个编号退掉整批。 */
 function placeTextClip(timeline: KeptTimeline, clip: TimelineTextClip): KeptTimeline {
-  if (allClipIds(timeline).has(clip.id)) refuse('text_id_conflict', 'operation.id', `Text clip id already exists: ${clip.id}`)
   const start = nearestLegalStart(timeline.textClips, clip.endFrame - clip.startFrame, clip.startFrame)
-  return { ...timeline, textClips: [...timeline.textClips, withClipStartFrame(bringIn(clip), start)] }
+  return { ...timeline, textClips: [...timeline.textClips, withClipStartFrame({ ...bringIn(clip), id: freeId(takenIds(timeline), clip.id) }, start)] }
 }
 
 const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
@@ -350,7 +344,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
   text(timeline, operation, notes) {
     if (operation.action === 'add') {
       const { id, text, style, startFrame, endFrame, sourceNodeId } = operation
-      if (allClipIds(timeline).has(id)) refuse('text_id_conflict', 'operation.id', `Text clip id already exists: ${id}`)
+      if (takenIds(timeline).has(id)) refuse('text_id_conflict', 'operation.id', `Text clip id already exists: ${id}`)
       requireTextRange(startFrame, endFrame)
       const next = placeTextClip(timeline, { id, text, style, startFrame, endFrame, ...(sourceNodeId ? { sourceNodeId } : {}) })
       return hasTextLayout(operation) ? applyTextLayout(next, id, operation) : next
@@ -432,6 +426,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       const target = trackId ?? trackForClipType(next, clip.type)?.id ?? refuse('track_not_found', 'operation.clips', `No track takes ${clip.type} clips`)
       const track = requireTrack(next, target, 'operation.clips')
       if (!trackAccepts(track, clip.type)) refuse('track_type_mismatch', 'operation.clips', `Track ${track.id} does not take ${clip.type} clips`)
+      // 片段自带编号来：新的是随机号，撤销删节点是它原来的号。文件别处写着这个号是在说它，不算撞，所以只和时间轴上的比。
       if (allClipIds(next).has(clip.id)) refuse('clip_id_duplicate', 'operation.clips', `Duplicate clip id: ${clip.id}`)
       const duration = clip.endFrame - clip.startFrame
       if (duration < 1) refuse('end_frame_invalid', 'operation.clips', `Clip ${clip.id} has no visible frames`)

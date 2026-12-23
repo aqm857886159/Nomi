@@ -133,4 +133,21 @@ describe('新编号不撞看不到的内容', () => {
     expect(ids.filter((id, at) => ids.indexOf(id) !== at)).toEqual([])
     expectCarried(store().timeline)
   })
+
+  it('Agent 加字幕取了看不到的轨上占着的编号：退回去让它换一个，不会存出两个一样的', () => {
+    const revision = timelineRevision(store().timeline)
+    const operations = [{ kind: 'text' as const, action: 'add' as const, id: 'shot-1-copy', text: '新的', style: 'caption' as const, startFrame: 300, endFrame: 330 }]
+    const input = { operation: 'apply_edit_plan' as const, planId: 'plan', summary: 'add', baseRevision: revision, operations }
+    const target = { kind: 'timeline' as const, clipIds: store().timeline.tracks.flatMap((track) => track.clips.map((clip) => clip.id)) }
+    expect(JSON.stringify(executeTimelineWriteTarget({ ...approval, input, target, preconditions: { timeline: { revision } } }))).toContain('text_id_conflict')
+    expect(timelineRevision(store().timeline)).toBe(revision)
+  })
+
+  it('新版在别处写着一镜的编号，是在说这一镜，不算占用：删掉节点再撤销，这一镜照样回来', () => {
+    store().setTimeline({ ...newerTimeline(), groups: [{ id: 'group-1', members: [{ id: 'shot-2' }] }] })
+    expect(store().timeline.unseen).toContain('shot-2')
+    store().reconcileTimelineForDeletedNodes(['node-shot-2'])
+    store().reconcileTimelineForRestoredNodes(['node-shot-2'])
+    expect(clipIn(store().timeline, 'shot-2')).toBeDefined()
+  })
 })

@@ -11,7 +11,7 @@ import { commitTimelineEdit } from './timelineCommit'
 import type { TimelineClip } from './timelineTypes'
 
 // 「操作 × 放在哪」全表：新版 Nomi 在每样东西上（连同它里面的每一层）各写了一个记号，用这一版做一个操作再存，
-// 除了这个操作本来就该删掉、该变两份的，记号一个不少，还在原来那样东西上。
+// 除了这个操作本来就该删掉、该变两份的，记号一个不少，还在原来那样东西上，也没有两样东西用同一个编号。
 
 /** 操作名直接从操作类型推出来，不另抄：内核或模型的操作表多一个，下面那张表缺一行，类型检查就红。 */
 type OperationName<O = TimelineOperation> = O extends { kind: infer K extends string; action: infer A extends string } ? `${K} ${A}` : O extends { kind: infer K extends string } ? K : never
@@ -100,12 +100,12 @@ const EDITS: Record<OperationName, Case[]> = {
   'clip-audio': [{ does: '改声音', edit: () => [{ kind: 'clip-audio', clipId: 'a', audio: { gainDb: -3 } }, { kind: 'clip-audio', clipId: 'voice', audio: { muted: true } }] }],
   'clip-framing': [{ does: '改取景', edit: () => [{ kind: 'clip-framing', clipId: 'a', framing: { scale: 2 } }, { kind: 'clip-framing', clipId: 'pic', framing: { fit: 'contain' } }] }],
   duplicate: [
-    { does: '复制片段', edit: () => [{ kind: 'duplicate', clipId: 'a' }], twice: ['a'] },
+    { does: '复制一镜', edit: () => [{ kind: 'duplicate', clipId: 'a' }], twice: ['a'] },
     { does: '复制字幕', edit: () => [{ kind: 'duplicate', clipId: 't2' }], twice: ['t2'] },
   ],
   shift: [{ does: '几段一起拖', edit: () => [{ kind: 'shift', clipIds: ['e'], deltaFrame: 200 }], gone: ['d>e'] }],
   'mute-track': [{ does: '整轨静音', edit: () => [{ kind: 'mute-track', trackId: 'videoTrack', muted: true }, { kind: 'mute-track', trackId: 'audioTrack', muted: true }] }],
-  place: [{ does: '插进来，带一条转场', edit: () => [{ kind: 'place', clips: [{ clip: placed, startFrame: 240 }], transitions: [{ fromClipId: 'd', toClipId: 'placed', type: 'fade' }], whenOccupied: 'push' }], apart: ['d>e'] }],
+  place: [{ does: '插进来，带一条转场、一句字幕', edit: () => [{ kind: 'place', clips: [{ clip: placed, startFrame: 240 }], transitions: [{ fromClipId: 'd', toClipId: 'placed', type: 'fade' }], textClips: [{ id: 'song', text: '台词', style: 'caption', startFrame: 240, endFrame: 270 }], whenOccupied: 'push' }], apart: ['d>e'] }],
   'set-source': [{ does: '换素材', edit: (tail) => [{ kind: 'set-source', clipId: tail('b'), clip: swapped }] }],
 }
 
@@ -175,6 +175,8 @@ describe('操作 × 放在哪：新版写的东西一样不少', () => {
     expect(authored.find((item) => item.mark === 'b>c')?.type).toBe(gone.includes('b>c') ? undefined : retyped ? 'dissolve' : 'glitch')
     const seams = saved.transitions.map((item) => `${item.fromClipId}>${item.toClipId}`)
     expect(new Set(seams).size).toBe(seams.length)
+    const ids = [...saved.tracks.flatMap((track) => track.clips), ...saved.textClips].flatMap((item) => item.id ?? [])
+    expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([])
 
     // 存下来的就是改后的那一份；再开再存、撤销、重做都对得上。
     const again = loadTimeline(saved).timeline

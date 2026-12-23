@@ -17,6 +17,7 @@ import {
   type TimelineTransition,
 } from '../timelineTypes'
 import { nearestLegalStart } from './timelineGeometry'
+import { freeId } from './timelineInspect'
 
 // 存盘那份（version 1，轨道类型写旧名 image / video / audio）和内存那份之间只在这里换算。
 // 比这一版新的 Nomi 写的东西不丢：读的时候把文件原样挂在每样东西自己身上，存的时候照它写，只改这一版动过的字段；行只用来定先后。
@@ -242,9 +243,7 @@ export function loadTimeline(saved?: unknown, legacy: { previewAspect?: unknown;
     .sort((left, right) => byStart(left.item, right.item))
     .map(({ row, item }) => {
       if (seen.has(item.id)) {
-        let copy = 2
-        while (taken.has(`${item.id}~${copy}`)) copy += 1
-        row.key = `${item.id}~${copy}`
+        row.key = freeId(taken, item.id, '~')
         taken.add(row.key)
       }
       seen.add(row.key)

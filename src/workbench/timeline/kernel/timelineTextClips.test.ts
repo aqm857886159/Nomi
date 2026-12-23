@@ -27,12 +27,12 @@ describe('timeline 文字 clip 编辑', () => {
   })
 
   it('复制：字、样式、位置、字体、大小都和原来一样，排在后面最近的空位；前面更近的空当不去', () => {
-    const base = [['a', 0], ['b', 200], ['c', 290]].reduce<KernelTimeline>((timeline, [id, at]) => add(timeline, String(id), 'title', Number(at)), createDefaultTimeline())
+    const base = [['a', 0], ['b', 190], ['c', 280], ['d', 370]].reduce<KernelTimeline>((timeline, [id, at]) => add(timeline, String(id), 'title', Number(at)), createDefaultTimeline())
     const styled = edit(base, { kind: 'text', action: 'layout', clipId: 'b', position: { x: 0.2, y: 0.3 }, scale: 1.5, fontFamily: 'songti' }).timeline
     const { timeline: next, ok } = editTimeline(styled, [{ kind: 'duplicate', clipId: 'b' }])
     expect(ok).toBe(true)
-    expect(spans(next)).toEqual([['a', 0, 90], ['b', 200, 290], ['c', 290, 380], ['b-copy', 380, 470]])
-    expect(next.textClips[3]).toEqual({ ...next.textClips[1], id: 'b-copy', startFrame: 380, endFrame: 470 })
+    expect(spans(next)).toEqual([['a', 0, 90], ['b', 190, 280], ['c', 280, 370], ['d', 370, 460], ['b-copy', 460, 550]])
+    expect(next.textClips[4]).toEqual({ ...next.textClips[1], id: 'b-copy', startFrame: 460, endFrame: 550 })
     expect(next.textClips[1]).toEqual(styled.textClips[1])
   })
 
