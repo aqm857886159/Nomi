@@ -9,11 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
-import { isTransportLevelFailure, outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
-import { RpcTransportError } from './mcpRpcError'
-import { capabilityCoreDir, MCP_CLIENT_PROOF_ENV, CODEX_WRITES_PROOF_ENV, readToken } from './security'
+import { capabilityCoreDir, MCP_CLIENT_PROOF_ENV, readToken } from './security'
 import { redactKernel } from '../shared/redaction/redactKernel'
-import { ignoreExpectedError } from '../shared/expectedError'
 import { normalizeDesktopLocale, type DesktopLocale } from '../desktopLocale'
 import { readPersistedLocale } from '../settings/localePreference'
 import {
@@ -91,10 +88,68 @@ function localized(zh: string, en: string): string {
   return resolveLauncherLocale() === 'en' ? en : zh
 }
 
+const LEGACY_CODEX_WRITES_PROOF_ENV = 'NOMI_MCP_CODEX_WRITES_PROOF'
+
+/** Resolve the owning Nomi installation root (outermost `.app` on macOS, install dir on Windows/Linux). */
+export function nomiInstallRoot(executablePath: string, platform: NodeJS.Platform = process.platform): string | null {
+  const raw = String(executablePath || '').trim()
+  if (!raw) return null
+  const pathLib = platform === 'win32' ? path.win32 : path.posix
+  const normalized = pathLib.normalize(platform === 'win32' ? raw.replaceAll('/', '\\') : raw.replaceAll('\\', '/'))
+  if (platform === 'darwin') {
+    const match = /^(.*?)\/Contents\/(?:Frameworks\/[^/]+\.app\/Contents\/)?MacOS\/[^/]+$/i.exec(normalized)
+    return match ? match[1] : null
+  }
+  return pathLib.isAbsolute(normalized) ? pathLib.dirname(normalized) : null
+}
+
+/** Whether an executable belongs to this local Nomi installation (main binary or macOS Helper). */
+export function isSameNomiInstall(
+  entryCommand: string,
+  currentExecPath: string = process.execPath,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const entryRoot = nomiInstallRoot(entryCommand, platform)
+  const currentRoot = nomiInstallRoot(currentExecPath, platform)
+  if (!entryRoot || !currentRoot) return false
+  const canonical = (target: string) => {
+    try { return fs.realpathSync(target) } catch { return target }
+  }
+  const left = canonical(entryRoot)
+  const right = canonical(currentRoot)
+  return platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
+}
+
+function isNomiBinary(executablePath: string): boolean {
+  return /(?:^|[\\/])Nomi(?: Helper)?(?:\.exe)?$/i.test(executablePath)
+}
+
+/** Resolve the main Nomi app executable from either the main binary or macOS Helper (never spawns bare node). */
+export function resolveDefaultAppCommand(
+  execPath: string = process.execPath,
+  platform: NodeJS.Platform = process.platform,
+): string | undefined {
+  const trimmed = String(execPath || '').trim()
+  if (!trimmed || !isNomiBinary(trimmed)) return undefined
+  if (platform === 'darwin') {
+    const bundle = nomiInstallRoot(trimmed, platform)
+    if (bundle && /\/Contents\/Frameworks\/[^/]+\.app\/Contents\/MacOS\//i.test(trimmed)) {
+      const macOsDir = path.join(bundle, 'Contents', 'MacOS')
+      const bundleBinary = path.join(macOsDir, path.basename(bundle, '.app'))
+      if (fs.existsSync(bundleBinary)) return bundleBinary
+      try {
+        const entries = fs.readdirSync(macOsDir).filter((name) => !name.startsWith('.'))
+        if (entries.length === 1) return path.join(macOsDir, entries[0])
+      } catch { /* fall through to trimmed path */ }
+    }
+  }
+  return trimmed
+}
+
 /** Keep diagnostics small and redact before truncating model-visible text. */
 function startupError(zh: string, en: string, diagnostic = ''): Error {
   const detail = redactKernel(diagnostic, {
-    secrets: [process.env[MCP_CLIENT_PROOF_ENV] ?? '', process.env[CODEX_WRITES_PROOF_ENV] ?? '', readToken() ?? ''],
+    secrets: [process.env[MCP_CLIENT_PROOF_ENV] ?? '', process.env[LEGACY_CODEX_WRITES_PROOF_ENV] ?? '', readToken() ?? ''],
   })
     .replace(/\p{Cc}+/gu, ' ').trim().slice(0, 400)
   return new Error(localized(zh, en) + (detail ? ' ' + detail : ''))
@@ -171,7 +226,7 @@ function bootedAlive(app: BootedApp | null): boolean {
 }
 
 function spawnNomi(): BootedApp {
-  const command = String(process.env[APP_COMMAND_ENV] || '').trim()
+  const command = String(process.env[APP_COMMAND_ENV] || '').trim() || resolveDefaultAppCommand() || ''
   if (!command) throw startupError('启动命令缺失，请在 Nomi 设置中重新连接客户端。', 'Nomi MCP launcher is missing its app command. Reconnect this client in Nomi settings.')
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
@@ -239,56 +294,6 @@ export function pinnedMcpLocale(): DesktopLocale | undefined {
 }
 
 export type InstanceReadiness = boolean | 'ready' | 'pending' | 'refused'
-
-/** One cache per stdio connection. Share in-flight queries and ignore late replies from a replaced GUI. */
-export function createLauncherLocale<T extends Pick<InstanceAdvertisement, 'pid' | 'port' | 'startedAt'>>(
-  query: (instance: T, signal?: AbortSignal) => Promise<unknown>, now = Date.now,
-) {
-  let locale = resolveLauncherLocale()
-  let current: { key: string; expiry: number; pending: Promise<void> } | undefined
-  function refresh(instance: T) {
-    if (pinnedMcpLocale()) return
-    const key = [instance.pid, instance.port, instance.startedAt].join(':')
-    if (current?.key === key && current.expiry > now()) return current.pending
-    let preDispatchFailed = false
-    const pending = query(instance).then(result => {
-      if (current?.pending !== pending || !result || typeof result !== 'object') return
-      if ('locale' in result && typeof result.locale === 'string') locale = normalizeDesktopLocale(result.locale)
-    }).catch((error) => {
-      preDispatchFailed = isPreDispatchConnectFailure(error)
-      // Older or temporarily unavailable GUI. Keep the last known preference.
-      ignoreExpectedError('mcp-launcher-locale-rpc-unavailable', error)
-    }).finally(() => {
-      if (current?.pending !== pending) return
-      if (preDispatchFailed) current = undefined
-      else current.expiry = now() + 5_000
-    })
-    current = { key, expiry: Infinity, pending }
-    return pending
-  }
-  /** Side-effect-free user-space readiness probe + locale refresh; transport failures prove the target cannot serve yet. */
-  async function admit(instance: T, signal?: AbortSignal): Promise<InstanceReadiness> {
-    const key = [instance.pid, instance.port, instance.startedAt].join(':')
-    try {
-      const result = await query(instance, signal)
-      if (!pinnedMcpLocale() && result && typeof result === 'object' && 'locale' in result && typeof result.locale === 'string') {
-        locale = normalizeDesktopLocale(result.locale)
-      }
-      current = { key, expiry: now() + 5_000, pending: Promise.resolve() }
-      return 'ready'
-    } catch (error) {
-      if (signal?.aborted || isTransportOrPreDispatchFailure(error)) {
-        if (current?.key === key) current = undefined
-        return 'refused'
-      }
-      // An HTTP/RPC-level error (403, 307 redirect, etc.) proves user-space HTTP is alive; let the real RPC surface it.
-      ignoreExpectedError('mcp-launcher-locale-rpc-unavailable', error)
-      current = { key, expiry: now() + 5_000, pending: Promise.resolve() }
-      return 'ready'
-    }
-  }
-  return { refresh, admit, get: () => pinnedMcpLocale() ?? locale }
-}
 
 // 结果/进度文案 locale：bare-Node launcher 优先读 GUI 写入的 preferences.language；Nomi 未运行或偏好缺失时
 // 才读系统 locale。provider 可注入（单测），并保留 zh-CN 作为无信号兜底。
@@ -418,40 +423,5 @@ export async function ensureLiveInstance(
 export function stopTestInstance(): void {
   if (process.env.NOMI_MCP_EXIT_BOOTSTRAPPED_APP === '1' && bootedAlive(booted)) {
     try { booted?.child.kill('SIGTERM') } catch { /* best effort test cleanup */ }
-  }
-}
-
-/**
- * Only failures provably before a single byte left the socket (ECONNREFUSED, ECONNRESET/ECONNABORTED on connect)
- * may retire the candidate and re-acquire a live replacement. Decoded RPC replies and post-write drops never replay.
- */
-function isPreDispatchConnectFailure(error: unknown): boolean {
-  if (error instanceof RpcTransportError) return false
-  if (outboundRequestWasNeverWritten(error)) return true
-  const cause = error instanceof Error ? (error.cause as { errors?: unknown[] } | undefined) : undefined
-  return Array.isArray(cause?.errors) && cause.errors.length > 0
-    && cause.errors.every((item) => outboundRequestWasNeverWritten(item))
-}
-
-function isTransportOrPreDispatchFailure(error: unknown): boolean {
-  if (error instanceof RpcTransportError) return false
-  return isPreDispatchConnectFailure(error) || isTransportLevelFailure(error)
-}
-
-/** Shared live-instance acquisition + pre-dispatch recovery boundary for both MCP stdio launcher and HTTP forwarder. */
-export async function runWithLiveInstance<T>(
-  options: {
-    signal?: AbortSignal
-    ready?: (instance: InstanceAdvertisement, signal?: AbortSignal) => InstanceReadiness | Promise<InstanceReadiness>
-  },
-  run: (instance: InstanceAdvertisement) => Promise<T>,
-): Promise<T> {
-  let instance = await ensureLiveInstance(options.signal, undefined, options.ready)
-  try {
-    return await run(instance)
-  } catch (error) {
-    if (!isPreDispatchConnectFailure(error)) throw error
-    instance = await ensureLiveInstance(options.signal, instance, options.ready)
-    return run(instance)
   }
 }

@@ -45,7 +45,6 @@ export const SPEND_TOKEN_DOORS = [
   { door: 'read|electron/capabilityCore/appIntegration.ts|runTask', role: 'run-approved', why: '能力核装配：把 runTask 递给工具调度。' },
   { door: 'read|electron/capabilityCore/dispatcher.ts|runTask', role: 'run-approved', why: '工具调度把 runTask 递给模型接入工具。' },
   { door: 'read|electron/capabilityCore/host.ts|runTask', role: 'run-approved', why: '能力核宿主持有 runTask 并往下递。' },
-  { door: 'read|electron/capabilityCore/mcpStdioServer.ts|runTask', role: 'run-approved', why: 'MCP stdio 服务装配时递 runTask。' },
   { door: 'read|electron/capabilityCore/modelOnboarding/dispatch.ts|runTask', role: 'run-approved', why: '模型接入工具分派到试跑。' },
   { door: 'read|electron/capabilityCore/rpcServer.ts|runTask', role: 'run-approved', why: 'RPC 服务装配时递 runTask。' },
   { door: 'write|electron/main.ts|runTask', role: 'run-approved', why: '启动能力核时传递试跑 Run 的准入和幂等键。' },

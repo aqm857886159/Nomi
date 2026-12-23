@@ -36,6 +36,7 @@ import {
   stableMcpPort,
   type RawNomiEntry,
 } from './mcpHostEntries'
+import { isSameNomiInstall } from './mcpInstanceBoot'
 import {
   BUILTIN_MCP_CLIENTS,
   CAPABILITY_DIR_ENV,
@@ -43,8 +44,6 @@ import {
   MCP_CLIENT_PROOF_ENV,
   isValidMcpClientKey,
   signMcpClient,
-  CODEX_WRITES_PROOF_ENV,
-  signCodexWrites,
   capabilityDirFromEnvironment,
   verifyMcpClient,
   type AuthenticatedMcpClient,
@@ -230,8 +229,6 @@ export function mcpServerEntry(client?: McpClientKey, runtime?: McpLauncherRunti
   if (client && proof) {
     env[MCP_CLIENT_ENV] = client
     env[MCP_CLIENT_PROOF_ENV] = proof
-    const writes = client === 'codex' ? signCodexWrites() : null
-    if (writes) env[CODEX_WRITES_PROOF_ENV] = writes
   }
   return {
     command: launcher.command,
@@ -260,8 +257,7 @@ export function buildMcpOnboarding(runtime?: McpLauncherRuntimeOverride) {
 
 function formatMcpOnboarding(servers: Record<McpOnboardingClient, Launcher>): McpOnboarding | undefined {
   const { claude, codex, cursor, vscode } = servers
-  if (Object.values(servers).some(entry => !entry.env[MCP_CLIENT_PROOF_ENV])
-    || !codex.env[CODEX_WRITES_PROOF_ENV]) return undefined
+  if (Object.values(servers).some(entry => !entry.env[MCP_CLIENT_PROOF_ENV])) return undefined
 
   const command = (entry: Launcher) => [entry.command, ...entry.args].map(shellWord).join(' ')
   const variables = (entry: Launcher) => Object.entries(entry.env).map(([key, value]) => shellWord(key + '=' + value))
@@ -575,37 +571,6 @@ function sameCommand(left: McpServerEntry, right: McpServerEntry): boolean {
     && left.args.every((arg, index) => arg === right.args[index])
 }
 
-function isLegacyScriptEntry(entry: McpServerEntry): boolean {
-  return entry.args.some((arg) => /(?:^|[\\/])scripts[\\/]nomi-mcp\.mjs$/i.test(arg))
-}
-
-function isNomiRuntimeCommand(command: string): boolean {
-  const normalized = command.replaceAll('\\', '/')
-  return /(?:^|\/)(?:Nomi Helper|Nomi|Electron)(?:\.exe)?$/i.test(normalized)
-}
-
-function isDirectNomiAppEntry(entry: McpServerEntry): boolean {
-  return /(?:^|[\\/])Nomi(?:\.app[\\/]Contents[\\/]MacOS[\\/]Nomi|\.exe)?$/i.test(entry.command)
-}
-
-function isNodeLauncherEntry(entry: McpServerEntry): boolean {
-  return entry.env?.NOMI_MCP_STDIO === '1'
-    && entry.env?.ELECTRON_RUN_AS_NODE === '1'
-    && typeof entry.env?.NOMI_MCP_APP_COMMAND === 'string'
-    && isNomiRuntimeCommand(entry.command)
-    && entry.args.some((arg) => /(?:^|[\\/])dist-electron[\\/]capabilityCore[\\/]mcpNodeLauncher\.js$/i.test(arg))
-}
-
-function looksLikeNomiLauncher(entry: McpServerEntry): boolean {
-  if (isLegacyScriptEntry(entry)) return true
-  return isDirectNomiAppEntry(entry) || isNodeLauncherEntry(entry)
-}
-
-function missingDevelopmentPath(entry: McpServerEntry): boolean {
-  if (entry.env?.[MCP_CONFIG_KIND_ENV] !== 'development' && !/(?:^|[\\/])Electron(?:\.app[\\/].*)?$/i.test(entry.command)) return false
-  return entry.args.some((arg) => (path.isAbsolute(arg) || arg.startsWith('.')) && !fs.existsSync(arg))
-}
-
 function executableFile(file: string): boolean {
   try {
     fs.accessSync(file, fs.constants.X_OK)
@@ -617,16 +582,20 @@ function executableFile(file: string): boolean {
 
 function brokenLauncher(entry: McpServerEntry): boolean {
   if (!executableFile(entry.command)) return true
-  // Helper launchers also depend on a script and GUI executable.
-  if (isNodeLauncherEntry(entry)) {
-    if (!executableFile(entry.env!.NOMI_MCP_APP_COMMAND)) return true
-    if (entry.args.some((arg) => path.isAbsolute(arg) && !fs.existsSync(arg))) return true
-  }
+  const appCommand = entry.env?.NOMI_MCP_APP_COMMAND
+  if (typeof appCommand === 'string' && appCommand && !executableFile(appCommand)) return true
+  if (entry.args.some((arg) => path.isAbsolute(arg) && !fs.existsSync(arg))) return true
   const profile = entry.env?.[SETTINGS_ROOT_ENV]
   if (!profile) return false
   try { return !fs.statSync(profile).isDirectory() } catch { return true }
 }
 
+/**
+ * Single ownership & migration rule: an entry belongs to this local Nomi installation when its
+ * executable resides inside the same `.app` bundle (macOS, main binary or Helper) or the same
+ * install directory (Windows/Linux). Anything pointing elsewhere (other install, custom proxy,
+ * bare node scripts, dev Electron) is left untouched as `custom`.
+ */
 export function classifyMcpEntry(
   client: McpClientKey,
   entry: McpServerEntry | null,
@@ -635,18 +604,14 @@ export function classifyMcpEntry(
   if (!entry) return 'absent'
   // 迁移后的 Claude Desktop 转发口：自己的形状，不是「另一份 Nomi」；长得像转发口但地址 / 身份对不上的，不认。
   if (looksLikeForwarderEntry(entry)) return isOwnedForwarderEntry(client, entry) ? 'migrated-forwarder' : 'custom'
-  // Exact equality with Nomi's current launcher is authoritative even in test/dev runtimes whose
-  // executable basename is `node` rather than Nomi/Electron. Historical shapes still use the
-  // narrower recognizers below so an unrelated custom proxy is never claimed or migrated.
-  if (!sameCommand(entry, expected) && !looksLikeNomiLauncher(entry)) return 'custom'
-  if (isLegacyScriptEntry(entry)) return 'legacy-launcher'
-  if (missingDevelopmentPath(entry)) return 'stale-development'
+  const matchesCurrent = sameCommand(entry, expected)
+  const ownedInstall = isSameNomiInstall(entry.command, expected.env?.NOMI_MCP_APP_COMMAND || process.execPath)
+  if (!matchesCurrent && !ownedInstall) return 'custom'
   if (brokenLauncher(entry)) return 'launcher-broken'
-  // Ownership precedes authentication: a different installation may use a different token.
   const profile = entry.env?.[SETTINGS_ROOT_ENV]
-  if (!sameCommand(entry, expected)
-      || (profile && !sameProfile(entry, expected))) return 'launcher-elsewhere'
-  if (!hasCurrentMcpIdentity(client, entry, expected)) return 'auth-stale'
+  if (profile && !sameProfile(entry, expected)) return 'launcher-elsewhere'
+  if (!matchesCurrent) return 'legacy-launcher'
+  if (!hasCurrentMcpIdentity(client, entry)) return 'auth-stale'
   if (!sameProfile(entry, expected)) return 'launcher-broken'
   return entry.env?.[MCP_CONFIG_KIND_ENV] === 'development' ? 'development' : 'current'
 }
@@ -706,8 +671,7 @@ export function uninstallMcp(client?: string): McpUninstallResult {
   return { ok: true, client: key }
 }
 
-function hasCurrentMcpIdentity(client: McpClientKey, entry: McpServerEntry, expected: McpServerEntry): boolean {
+function hasCurrentMcpIdentity(client: McpClientKey, entry: McpServerEntry): boolean {
   return verifyMcpClient(entry.env?.[MCP_CLIENT_ENV], entry.env?.[MCP_CLIENT_PROOF_ENV]) === client
     && entry.env?.[MCP_CONFIG_VERSION_ENV] === MCP_CONFIG_VERSION
-    && (client !== 'codex' || (!!expected.env?.[CODEX_WRITES_PROOF_ENV] && entry.env?.[CODEX_WRITES_PROOF_ENV] === expected.env[CODEX_WRITES_PROOF_ENV]))
 }

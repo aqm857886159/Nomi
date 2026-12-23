@@ -7581,7 +7581,6 @@
       "plan": "docs/plan/2026-10-05-mcp-official-sdk.md",
       "paths": [
         "electron/capabilityCore/mcpProtocol.ts",
-        "electron/capabilityCore/mcpStdioServer.ts",
         "electron/capabilityCore/mcpNodeLauncher.ts",
         "electron/capabilityCore/mcpInstanceBoot.ts",
         "electron/capabilityCore/mcpHttpServer.ts",

@@ -48,25 +48,15 @@ async function boot(entry, isPackaged, e2e, synthetic = true, platform = 'linux'
       assert.match(error.message, /safeStorage plaintext refused/)
     }
   } else {
-    const ready = new Error('past credential setup')
-    const gate = load('electron/shared/productionRunE2eFixtureGate.ts', {}, runtime)
-    const host = load('electron/capabilityCore/mcpStdioServer.ts', {
-      electron,
-      '../shared/productionRunE2eFixtureGate': gate,
-      '../productionRun/productionRunRuntime': { getProductionRunService: () => ({}) },
-      './modelSpecRead': { installCatalogRowLookup() {} },
-      './appIntegrationAuthorities': { createDefaultAuthorities() { throw ready } },
-    }, runtime)
-    // Stop at the first unrelated side effect. Let the real lifecycle report rejections.
+    // Slice A: mcpStdioServer.ts is deleted; bootMcpStdioMainProcess routes every legacy entry
+    // straight through mcpHttpForwarder (which never touches Electron safeStorage).
     const exits = []
+    const imported = []
     const lifecycle = load('electron/productionRun/productionRunDesktopLifecycle.ts', {
       electron,
       '../quitTeardown': { requestQuit: ({ exitCode }) => exits.push(exitCode) },
-      '../capabilityCore/mcpStdioServer': {
-        async startMcpStdioServer() {
-          try { await host.startMcpStdioServer() } catch (error) { if (error !== ready) throw error }
-        },
-      },
+      '../capabilityCore/mcpInstanceBoot': { resolveDefaultAppCommand: () => undefined },
+      '../capabilityCore/mcpHttpForwarder': new Proxy({}, { get: () => { imported.push('mcpHttpForwarder'); return undefined } }),
     }, runtime)
     lifecycle.runDesktopLaunchGate({
       launchMode: { kind: 'mcp-stdio', reason: 'env' },
@@ -80,27 +70,28 @@ async function boot(entry, isPackaged, e2e, synthetic = true, platform = 'linux'
   return { calls, diagnostic: logs.join(' ') }
 }
 
-for (const entry of ['stdio', 'walk']) {
-  for (const [label, packaged, e2e, expected] of [
-    ['packaged with E2E', true, '1', []],
-    ['unpackaged with E2E', false, '1', [true]],
-    ['unpackaged without E2E', false, undefined, []],
-    ['unpackaged with E2E off', false, '0', []],
-    ['unknown package state', undefined, '1', []],
-  ]) {
-    test(entry + ' synthetic Linux storage / ' + label, async () => {
-      const { calls, diagnostic } = await boot(entry, packaged, e2e)
-      assert.deepEqual(calls, expected)
-      if (expected.length) assert.equal(diagnostic, '')
-      else assert.match(diagnostic, /safeStorage plaintext refused/)
-      assert.doesNotMatch(diagnostic, /private-fixture-marker/)
-    })
-  }
-  test(entry + ' leaves real credentials and other platforms alone', async () => {
-    assert.deepEqual(await boot(entry, false, '1', false), { calls: [], diagnostic: '' })
-    assert.deepEqual(await boot(entry, false, '1', true, 'darwin'), { calls: [], diagnostic: '' })
+for (const [label, packaged, e2e, expected] of [
+  ['packaged with E2E', true, '1', []],
+  ['unpackaged with E2E', false, '1', [true]],
+  ['unpackaged without E2E', false, undefined, []],
+  ['unpackaged with E2E off', false, '0', []],
+  ['unknown package state', undefined, '1', []],
+]) {
+  test('walk synthetic Linux storage / ' + label, async () => {
+    const { calls, diagnostic } = await boot('walk', packaged, e2e)
+    assert.deepEqual(calls, expected)
+    if (expected.length) assert.equal(diagnostic, '')
+    else assert.match(diagnostic, /safeStorage plaintext refused/)
+    assert.doesNotMatch(diagnostic, /private-fixture-marker/)
   })
 }
+test('walk leaves real credentials and other platforms alone', async () => {
+  assert.deepEqual(await boot('walk', false, '1', false), { calls: [], diagnostic: '' })
+  assert.deepEqual(await boot('walk', false, '1', true, 'darwin'), { calls: [], diagnostic: '' })
+})
+test('stdio legacy entry never enables plaintext safeStorage (routes directly to mcpHttpForwarder)', async () => {
+  assert.deepEqual(await boot('stdio', false, '1'), { calls: [], diagnostic: '' })
+})
 
 test('task IPC keeps submissions and canvas consent but exposes no renderer grant authority', () => {
   const handlers = new Map()

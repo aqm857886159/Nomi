@@ -1,6 +1,8 @@
 // 回归钉：再次启动 app 时「必须能看见窗口」。
 // issue #62：second-instance 曾只 focus 已存在的窗口，零窗口时什么都不做 —— 而新进程因拿不到
 // 单实例锁已经自杀，结果用户怎么点图标都打不开，只能杀进程。这条不变量不许再退化。
+import fs from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const appHandlers = new Map<string, (...args: unknown[]) => unknown>();
@@ -324,6 +326,14 @@ describe("production run desktop lifecycle · 启动守卫集成测试（#1754�
     expect(bootMcpStdio).toHaveBeenCalledWith(expect.objectContaining({ scriptKind: "node-launcher" }));
     expect(requestSingleInstanceLock).not.toHaveBeenCalled();
     expect(exitBeforeBoot).not.toHaveBeenCalled();
+  });
+
+  it("单入口回归守卫：bootMcpStdioMainProcess 不再分流到已删除的 mcpStdioServer，全部走 mcpHttpForwarder", () => {
+    const source = fs.readFileSync(path.join(process.cwd(), "electron/productionRun/productionRunDesktopLifecycle.ts"), "utf8");
+    expect(source).toContain('import("../capabilityCore/mcpHttpForwarder")');
+    expect(source).not.toContain("mcpStdioServer");
+    expect(source).not.toContain('args.scriptKind === "http-forwarder"');
+    expect(fs.existsSync(path.join(process.cwd(), "electron/capabilityCore/mcpStdioServer.ts"))).toBe(false);
   });
 
   it.each([
