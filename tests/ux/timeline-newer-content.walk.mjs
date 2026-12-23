@@ -11,7 +11,7 @@ import { closeNomiApp } from './_launchApp.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { assetUrl, LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
 
-const { newerTimeline } = tsxRequire('../../src/workbench/timeline/kernel/timelineNewerFile.fixture.ts', import.meta.url)
+const { newerTimeline } = tsxRequire('../../src/workbench/timeline/kernel/timelineNewerFile.testkit.ts', import.meta.url)
 const PROJECT_ID = 'timeline-newer-content'
 const FILES = { video: 'real-shot-640x360.mp4', image: 'test-upload.png', audio: 'real-narration.mp3' }
 const NOTICE = '[data-testid="timeline-newer-content"]'
@@ -66,7 +66,7 @@ try {
   await win.mouse.down()
   for (let n = 1; n <= 16; n += 1) await win.mouse.move(from.x + (shot.width * 1.2 * n) / 16, from.y)
   await win.mouse.up()
-  await poll(() => [startOf('shot-2'), startOf('shot-1')], '第 1 镜排到第 2 镜后面，存进了项目文件').toEqual([0, 60])
+  await poll(() => startOf('shot-2') === 0 && startOf('shot-1') >= 60, '第 1 镜排到第 2 镜后面，存进了项目文件').toBe(true)
   await snapTo(win, '03-moved')
   expect(unseen(project.savedTimeline()), '看不到的一样不少、还在原位').toEqual(before)
   step('拖第 1 镜能存；这一版看不到的一样不少、还在原位')

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { buildRenderManifestRequest } from '../../export/renderManifest'
 import { editTimeline, withTimelineProfile, type TimelineOperation } from './timelineKernel'
 import type { TimelineClip } from '../timelineTypes'
-import { newerTimeline } from './timelineNewerFile.fixture'
+import { newerTimeline } from './timelineNewerFile.testkit'
 import { createDefaultTimeline, loadTimeline, saveTimeline } from './timelineSavedForm'
 
 type SavedItem = Record<string, unknown> & { id?: string }
@@ -39,6 +39,8 @@ describe('用这一版打开新一点的 Nomi 存的项目', () => {
 
     const expected = newerFile()
     itemsOf(expected).forEach((item) => { if (moved.includes(item.id ?? '')) Object.assign(item, after.get(item.id!)) })
+    // 第 3、4 镜不再挨着，两镜之间的淡化照规矩去掉；这一版认不出的那个转场不动。
+    expected.transitions = (expected.transitions as SavedItem[]).filter((transition) => transition.toClipId !== 'shot-4')
     expect(JSON.stringify(saved)).toBe(JSON.stringify(expected))
     expect(saved.version).toBe(2)
   })
@@ -64,17 +66,17 @@ describe('用这一版打开新一点的 Nomi 存的项目', () => {
   it('打开、改、存，再打开、再存：结果不再变', () => {
     const file = newerFile()
     file.textClips.push({ id: 'line-1', text: '重号的一句', style: 'caption', startFrame: 120, endFrame: 150 })
-    const { saved } = editAndSave(file, [{ kind: 'move', clipId: 'shot-1', startFrame: 200 }, { kind: 'split', clipId: 'shot-3', atFrame: 170 }])
+    const { saved } = editAndSave(file, [{ kind: 'move', clipId: 'shot-1', startFrame: 200 }, { kind: 'split', clipId: 'shot-3', atFrame: 110 }])
     const again = loadTimeline(saved)
     expect(JSON.stringify(saveTimeline(again.timeline, again.unread))).toBe(JSON.stringify(saved))
   })
 
   it('认得的字段、不认得的值也留着；创作者在这一版改了它，才换成他选的', () => {
-    const { timeline, unread } = loadTimeline({ ...newerTimeline(), aspect: '21:9' })
+    const { timeline, unread } = loadTimeline({ ...newerTimeline(), aspect: '32:9' })
     const save = (now: typeof timeline) => saveTimeline(now, unread) as unknown as SavedFile
     expect([timeline.aspect, timeline.resolution, timeline.textClips[1].style]).toEqual(['16:9', '1080p', 'caption'])
     const kept = save(timeline)
-    expect([kept.aspect, kept.resolution, kept.textClips[2].style]).toEqual(['21:9', '2160p', 'karaoke'])
+    expect([kept.aspect, kept.resolution, kept.textClips[2].style]).toEqual(['32:9', '2160p', 'karaoke'])
     const chosen = save(withTimelineProfile(timeline, { aspect: '9:16', resolution: '720p' }))
     expect([chosen.aspect, chosen.resolution]).toEqual(['9:16', '720p'])
     const title = editTimeline(timeline, [{ kind: 'text', action: 'style', clipId: 'line-2', style: 'title' }]).timeline

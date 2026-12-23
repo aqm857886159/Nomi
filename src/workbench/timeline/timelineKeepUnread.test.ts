@@ -7,7 +7,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { executeTimelineReadTarget, executeTimelineWriteTarget } from './agent/timelineCapabilityTarget'
 import { buildClipFromAssetRef } from './buildClipFromAssetRef'
 import { timelineRevision } from './kernel/timelineKernel'
-import { newerTimeline } from './kernel/timelineNewerFile.fixture'
+import { newerTimeline } from './kernel/timelineNewerFile.testkit'
 import type { SavedTimeline } from './kernel/timelineSavedForm'
 import type { TimelineClip, TimelineState } from './timelineTypes'
 

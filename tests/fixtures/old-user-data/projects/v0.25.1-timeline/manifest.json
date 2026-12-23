@@ -1,0 +1,34 @@
+{
+  "release": "v0.25.1",
+  "sourceCommit": "ee69feca7ea48e292b619eb925a3aeb6141ec044",
+  "generator": "generators/zzTimelineGen.ts.txt",
+  "projectId": "workspace-cf0d42b0-0911-402e-956a-2212bb8b17d0",
+  "folder": "project",
+  "clips": {
+    "shots": [
+      "clip-asset:shot-1-video-0",
+      "clip-asset:shot-2-video-60",
+      "clip-asset:shot-3-video-120"
+    ],
+    "underVideo": "clip-asset:under-video-image-0",
+    "backdrop": "clip-asset:backdrop-image-40",
+    "ownShot": "clip-asset:own-shot-image-180",
+    "music": "clip-asset:music-audio-0",
+    "voice": "clip-asset:voice-audio-60",
+    "lines": [
+      "text-9c620d16-a819-442f-835f-9d4eb52e8bc2",
+      "text-e8208b10-ed29-4653-a2ef-9d049170d14f",
+      "text-f1ce8426-118e-4f45-b3de-b51dfe5b974e"
+    ]
+  },
+  "spans": [
+    "image 0-35",
+    "image 40-150",
+    "image 180-270",
+    "video 0-60",
+    "video 60-120",
+    "video 120-180",
+    "audio 0-270",
+    "audio 270-360"
+  ]
+}

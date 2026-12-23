@@ -1,0 +1,275 @@
+{
+  "id": "workspace-cf0d42b0-0911-402e-956a-2212bb8b17d0",
+  "name": "v0.25.1 timeline",
+  "version": 2,
+  "createdAt": 1798005224474,
+  "updatedAt": 1798005224509,
+  "savedAt": 1798005224509,
+  "revision": 1,
+  "immutableProjectUuid": "801a25c3-1921-4f6d-8a00-58eefc6507a5",
+  "projectGeneration": 1,
+  "lastKnownRootPath": "__OLD_USER_ROOT__/projects/v0.25.1 timeline-mxzpvy8l-1e503a46",
+  "payload": {
+    "workbenchDocuments": [
+      {
+        "id": "doc-14695fe0-8119-4524-98af-573a6ff4d2d0",
+        "version": 1,
+        "title": "",
+        "contentJson": {
+          "type": "doc",
+          "content": []
+        },
+        "updatedAt": 1798005223453
+      }
+    ],
+    "activeDocumentId": "doc-14695fe0-8119-4524-98af-573a6ff4d2d0",
+    "timeline": {
+      "version": 1,
+      "fps": 30,
+      "aspect": "16:9",
+      "aspectAuthority": "default",
+      "resolution": "1080p",
+      "quality": "standard",
+      "scale": 1,
+      "playheadFrame": 0,
+      "tracks": [
+        {
+          "id": "imageTrack",
+          "type": "image",
+          "label": "图片轨",
+          "clips": [
+            {
+              "id": "clip-asset:under-video-image-0",
+              "type": "image",
+              "sourceNodeId": "asset:under-video",
+              "label": "under-video",
+              "startFrame": 0,
+              "endFrame": 35,
+              "frameCount": 35,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-cf0d42b0-0911-402e-956a-2212bb8b17d0/assets/generated/test-upload.png"
+            },
+            {
+              "id": "clip-asset:backdrop-image-40",
+              "type": "image",
+              "sourceNodeId": "asset:backdrop",
+              "label": "backdrop",
+              "startFrame": 40,
+              "endFrame": 150,
+              "frameCount": 110,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-cf0d42b0-0911-402e-956a-2212bb8b17d0/assets/generated/test-upload.png"
+            },
+            {
+              "id": "clip-asset:own-shot-image-180",
+              "type": "image",
+              "sourceNodeId": "asset:own-shot",
+              "label": "own-shot",
+              "startFrame": 180,
+              "endFrame": 270,
+              "frameCount": 90,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-cf0d42b0-0911-402e-956a-2212bb8b17d0/assets/generated/test-upload.png"
+            }
+          ]
+        },
+        {
+          "id": "videoTrack",
+          "type": "video",
+          "label": "视频轨",
+          "clips": [
+            {
+              "id": "clip-asset:shot-1-video-0",
+              "type": "video",
+              "sourceNodeId": "asset:shot-1",
+              "label": "shot-1",
+              "startFrame": 0,
+              "endFrame": 60,
+              "frameCount": 60,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-cf0d42b0-0911-402e-956a-2212bb8b17d0/assets/generated/fixture-video.mp4"
+            },
+            {
+              "id": "clip-asset:shot-2-video-60",
+              "type": "video",
+              "sourceNodeId": "asset:shot-2",
+              "label": "shot-2",
+              "startFrame": 60,
+              "endFrame": 120,
+              "frameCount": 60,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-cf0d42b0-0911-402e-956a-2212bb8b17d0/assets/generated/fixture-video.mp4",
+              "framing": {
+                "fit": "cover",
+                "scale": 1,
+                "offsetX": 0,
+                "offsetY": 0
+              }
+            },
+            {
+              "id": "clip-asset:shot-3-video-120",
+              "type": "video",
+              "sourceNodeId": "asset:shot-3",
+              "label": "shot-3",
+              "startFrame": 120,
+              "endFrame": 180,
+              "frameCount": 60,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-cf0d42b0-0911-402e-956a-2212bb8b17d0/assets/generated/fixture-video.mp4"
+            }
+          ]
+        },
+        {
+          "id": "audioTrack",
+          "type": "audio",
+          "label": "音频轨",
+          "clips": [
+            {
+              "id": "clip-asset:music-audio-0",
+              "type": "audio",
+              "sourceNodeId": "asset:music",
+              "label": "music",
+              "startFrame": 0,
+              "endFrame": 270,
+              "frameCount": 270,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-cf0d42b0-0911-402e-956a-2212bb8b17d0/assets/generated/real-narration.mp3",
+              "audio": {
+                "gainDb": -12,
+                "muted": false,
+                "fadeInFrames": 0,
+                "fadeOutFrames": 15
+              }
+            },
+            {
+              "id": "clip-asset:voice-audio-60",
+              "type": "audio",
+              "sourceNodeId": "asset:voice",
+              "label": "voice",
+              "startFrame": 270,
+              "endFrame": 360,
+              "frameCount": 90,
+              "offsetStartFrame": 0,
+              "offsetEndFrame": 0,
+              "url": "nomi-local://asset/workspace-cf0d42b0-0911-402e-956a-2212bb8b17d0/assets/generated/real-narration.mp3"
+            }
+          ]
+        }
+      ],
+      "textClips": [
+        {
+          "id": "text-9c620d16-a819-442f-835f-9d4eb52e8bc2",
+          "text": "第一句字幕",
+          "style": "caption",
+          "startFrame": 0,
+          "endFrame": 90
+        },
+        {
+          "id": "text-e8208b10-ed29-4653-a2ef-9d049170d14f",
+          "text": "第二句字幕",
+          "style": "caption",
+          "startFrame": 90,
+          "endFrame": 180,
+          "position": {
+            "x": 0.5,
+            "y": 0.2
+          },
+          "scale": 1.2
+        },
+        {
+          "id": "text-f1ce8426-118e-4f45-b3de-b51dfe5b974e",
+          "text": "第三句字幕",
+          "style": "caption",
+          "startFrame": 180,
+          "endFrame": 270
+        }
+      ],
+      "transitions": [
+        {
+          "fromClipId": "clip-asset:shot-1-video-0",
+          "toClipId": "clip-asset:shot-2-video-60",
+          "type": "dissolve",
+          "durationFrames": 6
+        }
+      ]
+    },
+    "generationCanvas": {
+      "nodes": [],
+      "edges": [],
+      "selectedNodeIds": [],
+      "groups": [],
+      "workflowTemplates": []
+    },
+    "generationCanvasScopeStamp": {
+      "epoch": "a8d18e71-d001-4cc2-a38d-5f79c9acbb3f",
+      "seq": 0
+    },
+    "categories": [
+      {
+        "id": "shots",
+        "name": "分镜",
+        "icon": "🎬",
+        "iconName": "IconLayoutRows",
+        "defaultNodeRenderKind": "shot-frame",
+        "order": 1,
+        "isBuiltin": true
+      },
+      {
+        "id": "cast",
+        "name": "角色",
+        "icon": "👥",
+        "iconName": "IconUser",
+        "defaultNodeRenderKind": "character-card",
+        "order": 2,
+        "isBuiltin": true
+      },
+      {
+        "id": "scene",
+        "name": "场景",
+        "icon": "🌍",
+        "iconName": "IconPhoto",
+        "defaultNodeRenderKind": "scene-card",
+        "order": 3,
+        "isBuiltin": true
+      },
+      {
+        "id": "prop",
+        "name": "道具",
+        "icon": "🧰",
+        "iconName": "IconBox",
+        "defaultNodeRenderKind": "prop-card",
+        "order": 4,
+        "isBuiltin": true
+      },
+      {
+        "id": "audio",
+        "name": "声音",
+        "icon": "🎵",
+        "iconName": "IconChartBar",
+        "defaultNodeRenderKind": "audio-strip",
+        "order": 5,
+        "isBuiltin": true
+      }
+    ],
+    "generationCanvasLastSeq": 0,
+    "editingPanelLayout": {
+      "sourceWidth": 300,
+      "inspectorWidth": 240,
+      "assistantWidth": 390,
+      "timelineHeight": 260,
+      "visibility": {
+        "source": true,
+        "inspector": true,
+        "assistant": true
+      },
+      "preset": "default"
+    }
+  }
+}

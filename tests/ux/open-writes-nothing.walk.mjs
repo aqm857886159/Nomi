@@ -35,7 +35,7 @@ const TIMELINE_PROJECTS = {
   'v0.24.1': { fixture: FIXTURE },
   'v0.25.0': { fixture: oldProject('v0.25.0-timeline') },
   'v0.25.1': { fixture: oldProject('v0.25.1-timeline') },
-  更新的版本: { fixture: oldProject('v0.25.1-timeline'), timeline: tsxRequire(path.join(repoRoot, 'src/workbench/timeline/kernel/timelineNewerFile.fixture.ts'), import.meta.url).newerTimeline() },
+  更新的版本: { fixture: oldProject('v0.25.1-timeline'), timeline: tsxRequire(path.join(repoRoot, 'src/workbench/timeline/kernel/timelineNewerFile.testkit.ts'), import.meta.url).newerTimeline() },
 }
 const PLACEHOLDER = '__OLD_USER_ROOT__'
 const NETWORK_GUARD = path.join(repoRoot, 'scripts/walkthrough-network-guard.cjs')

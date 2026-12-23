@@ -9,7 +9,7 @@ import { openWorkspaceFolder } from '../workspace/workspaceIpc'
 import { createWorkbenchProjectPersistenceService } from '../../src/workbench/project/projectPersistenceService'
 import { persistActiveWorkbenchProjectNow } from '../../src/workbench/project/workbenchProjectSession'
 import type { TimelineClip } from '../../src/workbench/timeline/timelineTypes'
-import { newerTimeline } from '../../src/workbench/timeline/kernel/timelineNewerFile.fixture'
+import { newerTimeline } from '../../src/workbench/timeline/kernel/timelineNewerFile.testkit'
 import { useWorkbenchStore } from '../../src/workbench/workbenchStore'
 const dirs = vi.hoisted(() => ({ root: '' }))
 vi.mock('electron', () => ({ app: { isPackaged: false, getPath: (name: string) => path.join(dirs.root, name), getAppPath: () => process.cwd(), getName: () => 'Nomi', getVersion: () => '0.25.1', on: () => undefined } }))
@@ -64,7 +64,7 @@ const nudge = (id: string, frames = 30) => () => store().nudgeTimelineClip(id, f
 beforeEach(() => {
   const storage = new Map<string, string>()
   const save = async (id: string, record: unknown) => ({ ok: true, value: await saveProject(id, structuredClone(record)) })
-  vi.stubGlobal('window', { nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, save } },
+  vi.stubGlobal('window', { nomiDesktop: { projects: { read: readProject, readAsync: readProjectAsync, listAsync: async () => [], save } },
     localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
     setTimeout, clearTimeout, dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {} })
 })

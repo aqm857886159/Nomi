@@ -3,7 +3,7 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useWorkbenchStore } from '../workbenchStore'
-import { newerTimeline } from '../timeline/kernel/timelineNewerFile.fixture'
+import { newerTimeline } from '../timeline/kernel/timelineNewerFile.testkit'
 import { createDefaultTimeline, saveTimeline } from '../timeline/kernel/timelineSavedForm'
 import PreviewWorkspace from './PreviewWorkspace'
 
