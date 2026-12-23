@@ -126,7 +126,7 @@ describe("诊断包内容", () => {
       why: "creative-content-by-design",
     });
     expect(manifest.excluded).toContainEqual({
-      what: "api-keys / asset paths",
+      what: "api-keys / prompts / asset paths",
       why: "never-collected-by-design",
     });
   });
