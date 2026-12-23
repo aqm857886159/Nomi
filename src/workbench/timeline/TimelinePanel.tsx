@@ -101,6 +101,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
   const snapEnabled = useWorkbenchStore((state) => state.timelineSnapEnabled)
   const [contextMenu, setContextMenu] = React.useState<{ target: TimelineContextTarget; x: number; y: number } | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false)
+  const openShortcuts = React.useCallback(() => setShortcutsOpen(true), [])
   const [feedback, setFeedback] = React.useState('')
   const presentFeedback = React.useCallback((message: string) => {
     notify({ identity: `timeline-panel:${density}`, reason: 'editing-action', level: 'inline', type: 'error', message, present: setFeedback })
@@ -331,7 +332,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         onRegenerate={handleRegenerate}
         onArrange={handleArrange}
         onAddMusic={openMusic}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
+        onOpenShortcuts={openShortcuts}
         onCollapse={onCollapse}
       />
       <div

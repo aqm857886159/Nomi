@@ -131,8 +131,9 @@ export type TimelineToolbarProps = {
 /**
  * 时间轴工具条：占一行真实的位置，不盖在轨道上。
  * 面板窄了只有中间那一段横着滚；「更多」和「收起」钉在右边——收起钮滚出屏幕，用户就以为收不回去了。
+ * 指针在标尺上每动一下面板都要画那条预告线，工具条不陪着重画。
  */
-export function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, onAddMusic, onOpenShortcuts, onCollapse }: TimelineToolbarProps): JSX.Element {
+export const TimelineToolbar = React.memo(function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, onAddMusic, onOpenShortcuts, onCollapse }: TimelineToolbarProps): JSX.Element {
   const { t } = useTranslation()
   const named = useSpokenClipName()
   const timeline = useWorkbenchStore((state) => state.timeline)
@@ -259,4 +260,4 @@ export function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, o
       </div>
     </div>
   )
-}
+})

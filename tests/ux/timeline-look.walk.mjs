@@ -211,20 +211,24 @@ async function lookAtLongFilm() {
     await snapTo(win, '02-fit')
 
     console.log('\n【拖播放头】')
-    // 播放头一路吸到每镜的头一帧，那里切不开。分割要是跟着算，就一灰一黑闪一路，每闪一次还重画整条工具条。
+    // 播放头一路吸到每镜的头一帧，那里切不开。分割要是跟着算，就一灰一黑闪一路。
+    // 面板每动一下都要画预告线，工具条要是陪着重画，滑杆每一下都会被改写一遍。所以数的是整条工具条，不只是分割那颗。
     const split = panel.locator('[data-toolbar-item="split"]')
-    await split.evaluate((button) => { window.splitFlips = 0; new MutationObserver((changes) => { window.splitFlips += changes.length }).observe(button, { attributes: true, attributeFilter: ['disabled', 'aria-label'] }) })
-    const flips = () => win.evaluate(() => window.splitFlips)
+    await panel.getByRole('toolbar').evaluate((toolbar) => { window.toolbarChanges = 0; new MutationObserver((changes) => { window.toolbarChanges += changes.length }).observe(toolbar.parentElement, { attributes: true, childList: true, characterData: true, subtree: true }) })
+    const changes = () => win.evaluate(() => window.toolbarChanges)
     const seenAtFit = await now()
     const middle = (number) => { const clip = seenAtFit.clips.find((item) => item.id === shotClipId(number)); return clip.left + clip.width / 2 }
     await win.mouse.move(middle(1), seenAtFit.ruler.top + 12)
     await win.mouse.down()
+    // 按下那一下播放头跳到第 1 镜，工具条该跟着变一次；从这以后才数。
+    await win.waitForTimeout(400)
+    const pressed = await changes()
     await win.mouse.move(middle(12), seenAtFit.ruler.top + 12, { steps: 60 })
-    expect(await flips(), '拖过 12 镜，分割一次也没变').toBe(0)
+    expect(await changes() - pressed, '拖过 12 镜，工具条一处也没变').toBe(0)
     await win.mouse.up()
     await expect(split).toHaveAccessibleName(uiText(LOCALE, 'timelineEditor.toolbar.split').replace('{{clip}}', shotWord(12)), { timeout })
     await expect(split).toBeEnabled({ timeout })
-    ok('拖着播放头掠过 12 镜，分割不闪；松手就说切的是第 12 镜')
+    ok('拖着播放头掠过 12 镜，工具条一处没动、分割不闪；松手就说切的是第 12 镜')
     await win.mouse.move(middle(12), seenAtFit.ruler.top + 12)
     await win.mouse.down()
     await win.mouse.move(seenAtFit.clips.find((clip) => clip.id === shotClipId(1)).left, seenAtFit.ruler.top + 12, { steps: 20 })
