@@ -24,6 +24,7 @@ import { DIRECTOR_PICK_LAYER } from '../sceneRefs'
 import { CHARACTER_COLOR_PRESETS, CLAY_COLOR } from '../sceneTheme'
 import { useSceneRegistry } from '../SceneRegistryContext'
 import { isFbxUrl, prepareCharacterModel, resolveCharacterModelUrl } from '../character/characterAsset'
+import { hasPoseClips, loadPoseClipsFrom } from '../character/poseClipLibrary'
 
 // 人偶真实身高（米）：任何角色模型都缩放到这个高；脚底落在对象原点。数值住 model/directorSpace（编译器 / 测量同读）
 export { CHARACTER_HEIGHT }
@@ -135,8 +136,13 @@ function MannequinModel({ objectId, rig, builtin, color, selected, clay, scene }
 const CLAY_HEX = `#${CLAY_COLOR.toString(16).padStart(6, '0')}`
 
 function GltfCharacter({ url, ...props }: MannequinModelProps & { url: string }): JSX.Element {
-  const { scene } = useGLTF(url)
-  return <MannequinModel {...props} scene={scene} />
+  const gltf = useGLTF(url)
+  React.useLayoutEffect(() => {
+    if (props.builtin && url === MANNEQUIN_MODEL_URL && !hasPoseClips()) {
+      loadPoseClipsFrom(gltf)
+    }
+  }, [gltf, props.builtin, url])
+  return <MannequinModel {...props} scene={gltf.scene} />
 }
 
 function FbxCharacter({ url, ...props }: MannequinModelProps & { url: string }): JSX.Element {

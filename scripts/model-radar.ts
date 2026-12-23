@@ -675,7 +675,7 @@ async function fetchIndex(url: string): Promise<string> {
       : host === "api.higgsfield.ai"
         ? { Authorization: `Key ${resolveHiggsfieldApiKey()}` }
         : undefined;
-  const res = await fetch(url, { ...(headers ? { headers } : {}), ...(dispatcher ? { dispatcher } : {}) } as RequestInit);
+  const res = await fetch(url, { ...(headers ? { headers } : {}), ...(dispatcher ? { dispatcher } : {}), signal: AbortSignal.timeout(30_000) } as RequestInit);
   if (!res.ok) throw new Error(`抓取失败 ${url} → HTTP ${res.status}`);
   const text = await res.text();
   if (text.trim().length < 200) throw new Error(`抓到的索引异常短（${text.length} 字节），疑似被拦截：${url}`);

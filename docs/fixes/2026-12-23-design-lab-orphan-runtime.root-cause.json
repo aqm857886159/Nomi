@@ -10,6 +10,16 @@
   ],
   "scope_paths": [
     "src/devlab/designLab.tsx",
+    "src/devlab/designLab/labLocaleGate.tsx",
+    "src/devlab/designLab/directorCrowd/directorCrowdLabKit.tsx",
+    "src/devlab/designLab/director3dbox/director3dboxLabKit.tsx",
+    "src/workbench/generationCanvas/nodes/director/panels/dialogs/ActionSelectModal.tsx",
+    "src/workbench/generationCanvas/nodes/director/panels/dialogs/ActionPreview.tsx",
+    "src/workbench/generationCanvas/nodes/director/panels/topbar/AddObjectMenu.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/SelectionOutline.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx",
+    "src/workbench/generationCanvas/nodes/director/scene/character/poseClipLibrary.ts",
+    "src/workbench/generationCanvas/nodes/director/scene/entities/CharacterEntity.tsx",
     "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
     "src/devlab/designLab/directorRefine/states/01-refine-select-to-show.tsx",
     ".github/workflows/quality-gate.yml",
@@ -80,12 +90,37 @@
       "kind": "write",
       "path": "src/devlab/designLab.tsx",
       "symbol": "markReady"
+    },
+    {
+      "kind": "write",
+      "path": "src/devlab/designLab/director3dbox/director3dboxLabKit.tsx",
+      "symbol": "applyLabLocale"
+    },
+    {
+      "kind": "write",
+      "path": "src/devlab/designLab/directorCrowd/directorCrowdLabKit.tsx",
+      "symbol": "applyLabLocale"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/panels/dialogs/ActionPreview.tsx",
+      "symbol": "loadPoseClipsFrom"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/scene/character/poseClipLibrary.ts",
+      "symbol": "loadPoseClipsFrom"
+    },
+    {
+      "kind": "read",
+      "path": "src/workbench/generationCanvas/nodes/director/scene/entities/CharacterEntity.tsx",
+      "symbol": "loadPoseClipsFrom"
     }
   ],
   "door_reduction": {
-    "before": 6,
-    "after": 6,
-    "why_not": "官网、官网量具回归测试、实验室各自需要读同一判据。实验室脚本负责调度和超时。删任一处都会丢覆盖。就绪旗由实验室宿主写，侍卫动作片段由格子声明点击目标。"
+    "before": 11,
+    "after": 11,
+    "why_not": "官网、官网量具回归测试、实验室各自需要读同一判据。实验室脚本负责调度和超时。两个 3D 实验室舞台各自声明语言但共用 applyLabLocale，角色实体与动作预览各自加载人偶但共用 loadPoseClipsFrom 避免二次解析 6.3 MB GLB。"
   },
   "generality_proof": "状态注册表驱动逐格测试。所有屏都在同一挂载点重建组件树，沿用 SingleState 的就绪信号，新增状态自动走两种语言和两种窗口。",
   "shared_boundaries": [
@@ -102,7 +137,12 @@
     {
       "path": ".github/workflows/quality-gate.yml",
       "symbol": "design-lab-macos",
-      "responsibility": "同机串行跑全量短末行及像素比对，两步均阻断。"
+      "responsibility": "与 design-lab-orphan-macos 并行跑像素比对和全量短末行，两者均阻断，消除同机端口残留级联（#2228）。"
+    },
+    {
+      "path": "src/devlab/designLab/labLocaleGate.tsx",
+      "symbol": "applyLabLocale",
+      "responsibility": "统一处理实验室切语言：orphan 模式下保留测试宿主语言，普通模式下跳过同语冗余切换。"
     }
   ],
   "same_class_entry_points": [
@@ -132,13 +172,20 @@
     "kind": "centralized-boundary",
     "poka_yoke_tier": "impossible-by-construction",
     "source_mechanism": "shared-core",
-    "enforcement_path": "src/devlab/designLab.tsx",
+    "enforcement_path": "src/devlab/designLab/labLocaleGate.tsx",
     "invariant": "两种语言同一页，切换先撤下旧就绪旗再重新挂载。",
     "failure_mode": "每轮最多等 12 秒就绪。待拍板屏就绪超时仍记为未测，已拍板屏超时、切语失败或测到违规均失败。",
     "exception_policy": "none",
     "strategy": "每格独立页面，复用当次构建的 HTTP 缓存。切语言卸载组件，调用 releaseWorkbenchProjectRuntimeState 清项目状态，重置存储后复用同一挂载入口。",
     "artifacts": [
       "src/devlab/designLab.tsx",
+      "src/devlab/designLab/labLocaleGate.tsx",
+      "src/devlab/designLab/directorCrowd/directorCrowdLabKit.tsx",
+      "src/devlab/designLab/director3dbox/director3dboxLabKit.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/SelectionOutline.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/character/poseClipLibrary.ts",
+      "src/workbench/generationCanvas/nodes/director/scene/entities/CharacterEntity.tsx",
       "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
       "src/devlab/designLab/directorRefine/states/01-refine-select-to-show.tsx",
       ".github/workflows/quality-gate.yml"
@@ -147,22 +194,28 @@
   "regression_tests": [
     "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
     "scripts/check-quality-gate-workflow.node-test.mjs",
-    "scripts/git-delivery.node-test.mjs"
+    "scripts/git-delivery.node-test.mjs",
+    "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.test.ts",
+    "src/workbench/generationCanvas/nodes/director/scene/character/poseClipLibrary.test.ts"
   ],
   "class_regression_tests": [
     "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
     "scripts/check-quality-gate-workflow.node-test.mjs",
-    "scripts/git-delivery.node-test.mjs"
+    "scripts/git-delivery.node-test.mjs",
+    "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.test.ts",
+    "src/workbench/generationCanvas/nodes/director/scene/character/poseClipLibrary.test.ts"
   ],
   "legacy_paths": {
     "status": "removed",
     "removed_paths": [
-      "tests/ux/design-lab/design-lab.orphan-lines.spec.mjs",
-      "src/devlab/designLab/directorRefine/states/01-refine-select-to-show.tsx",
       ".github/workflows/quality-gate.yml",
-      "scripts/lib/batchMergedEvidence.mjs"
+      "scripts/lib/batchMergedEvidence.mjs",
+      "src/devlab/designLab/directorCrowd/directorCrowdLabKit.tsx",
+      "src/devlab/designLab/director3dbox/director3dboxLabKit.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/SelectionOutline.tsx",
+      "src/workbench/generationCanvas/nodes/director/scene/environment/SparkHost.tsx"
     ],
-    "rationale": "删除第二次导航、跨进程退避轮询、重复添加既有轨道的步骤和 CI 三分片矩阵。"
+    "rationale": "删除同机串行 visual+orphan 调度、硬编码 60/240 rAF 空等、orphan 模式下覆盖宿主语言的直接 changeLanguage 调用、resize 重建 EffectComposer 的依赖项以及无可见 splat 仍构造 SparkRenderer 的常驻路径。"
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
@@ -171,6 +224,7 @@
   },
   "migration": "仅影响测试流程，不改变桌面应用或存量数据。",
   "residual_risks": [
-    "本地测量不能代替托管 macOS 机器耗时。2027-01-14 复查短末行阶段，超过 20 分钟或逐格结果改变即重开。"
+    "本地测量不能代替托管 macOS 机器耗时。2027-01-14 复查短末行阶段，超过 20 分钟或逐格结果改变即重开。",
+    "DirectorEditor.tsx 尚未合并 director ↔ refine 为单一 WebGL 画布（两者 DOM 嵌套与 EditorSplit 结构不同，移动活 canvas 需真机 Chromium 视觉回归验证）。"
   ]
 }

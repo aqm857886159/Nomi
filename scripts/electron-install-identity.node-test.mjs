@@ -15,8 +15,9 @@ import {
 import { ensureElectronRuntime } from './install-electron-runtime.mjs'
 import { parseGateArgs } from './run-gates-contracts.mjs'
 
-const VERSION = '43.4.1'
 const sourceRepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const packageJson = JSON.parse(fs.readFileSync(path.join(sourceRepoRoot, 'package.json'), 'utf8'))
+const VERSION = packageJson.devDependencies.electron
 
 test('reads Electron version from stdout despite macOS sandbox diagnostics on stderr', () => {
   assert.equal(runtimeVersionFromProbe({ status: 0, stdout: `v${VERSION}\n`, stderr: 'sandbox_extension_issue_file_to_process failed' }), VERSION)
@@ -149,6 +150,34 @@ test('rejects a missing downloaded Electron runtime', () => {
   assert.deepEqual(problemCodes(identity), ['runtime-not-installed'])
 })
 
+test('a new exact pin accepts its own runtime and rejects a prior executable without reinstalling', () => {
+  const next = '45.8.1'
+  const { root } = createRepo({ declared: next, installed: next, dist: next })
+  const runInstaller = () => assert.fail('a present runtime must never be silently replaced')
+  assert.equal(ensureElectronRuntime({ repoRoot: root, runInstaller, probeRuntimeVersion: () => `v${next}` }).runtimeVersion, next)
+  assert.throws(() => ensureElectronRuntime({ repoRoot: root, runInstaller, probeRuntimeVersion: () => '43.8.3' }), /runtime-version-mismatch/)
+})
+
+test('an override cannot redirect require(electron) away from the verified executable', (t) => {
+  const previous = process.env.ELECTRON_OVERRIDE_DIST_PATH
+  t.after(() => {
+    if (previous === undefined) delete process.env.ELECTRON_OVERRIDE_DIST_PATH
+    else process.env.ELECTRON_OVERRIDE_DIST_PATH = previous
+  })
+  process.env.ELECTRON_OVERRIDE_DIST_PATH = makeTempDir('nomi-foreign-dist-')
+  for (const dist of [null, VERSION]) {
+    const { root } = createRepo({ dist })
+    assert.throws(() => ensureElectronRuntime({
+      repoRoot: root,
+      probeRuntimeVersion: () => assert.fail('must reject before probing'),
+      runInstaller: () => assert.fail('must reject before installing'),
+    }), /ELECTRON_OVERRIDE_DIST_PATH/)
+  }
+  const { root } = createRepo()
+  process.env.ELECTRON_OVERRIDE_DIST_PATH = path.join(root, 'node_modules', 'electron', 'dist')
+  assert.equal(assertElectronInstallIdentity(root, { probeRuntimeVersion: () => VERSION }).runtimeVersion, VERSION)
+})
+
 test('rejects stale dist metadata and the actual stale executable independently', () => {
   const staleDist = createRepo({ dist: '31.7.7' })
   assert.deepEqual(
@@ -230,7 +259,6 @@ test('Cloudflare Workers dependency install never launches the desktop Electron 
 })
 
 test('all Electron entry points share the identity gate and install repair', () => {
-  const packageJson = JSON.parse(fs.readFileSync(path.join(sourceRepoRoot, 'package.json'), 'utf8'))
   assert.equal(packageJson.scripts.build, 'node scripts/package-build-stamp.mjs build')
   const buildWrapper = fs.readFileSync(path.join(sourceRepoRoot, 'scripts/package-build-stamp.mjs'), 'utf8')
   assert.match(buildWrapper, /for \(const script of \['check:electron-install', 'build:renderer', 'build:electron'\]\)/,

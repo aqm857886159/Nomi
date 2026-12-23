@@ -21,7 +21,7 @@
 
 用户照常更新、覆盖安装、改目录重装或卸载。安装器先把不可信的登记卸载程序换成本版只删清单的卸载程序，再沿模板原流程升级；用户文件始终原地不动，含 resources/locales 子目录。用户文件独占打开也不妨碍升级。之后 customInstall 写 RemovesOnlyOwnFiles=<本版版本>。
 
-量具：Windows 真安装器 report.json。主指标是每个用户文件 SHA-256 幸存率 100%；替换失败时 100% 中止（退出码 2、恰好一个中英双语对话框，含路径、旧登记及应用完整）；正常步骤退出码 0、无对话框。安装器耗时记录 durationMs。旧包文件减本版清单以 legacyOnly 记录，不能把旧应用残留冒充用户文件或隐去。
+量具：Windows 真安装器 report.json。主指标是每个用户文件 SHA-256 幸存率 100%；替换失败时 100% 中止（退出码 2、恰好一个中英双语对话框，含路径、旧登记及应用完整）；正常步骤退出码 0、无对话框。安装器耗时记录 durationMs。旧包文件减本版安装清单及该源版本的退役清单以 legacyOnly 记录，不能把旧应用残留冒充用户文件或隐去。
 
 唯一新增失败文案：「Nomi 没有更新。无法替换旧卸载程序 <路径>，为避免删除你的文件，更新已经停止。请关闭占用它的程序并检查写入权限，再重新更新。Nomi was not updated. The old uninstaller <path> could not be replaced. The update stopped to protect your files. Close programs using it, check write permission, and update Nomi again.」不带 /SD。
 
@@ -45,7 +45,7 @@
 - 替换成功：用户文件不动；模板只会启动清单卸载器；不创建、不认领任何旁边目录。
 - 中断后：文件仍在原处；已替换卸载器仍只删清单；遗留卸载进程即使晚跑也只删应用文件，应用缺失可重新安装到原目录。
 - 取消 / 解包失败：用户文件原地；应用可不完整，重跑安装程序。取消不恢复旧危险卸载器。
-- 旧版独有文件：本版清单不认识，留在原处；报告 legacyOnly，不能扩大删除。
+- 旧版独有文件：替代卸载器只在升级已登记的旧版时移动清单中经实装核实的退役 DLL，失败原路还原。其余旧版独有文件留在原处，报告 legacyOnly。新版重装与普通卸载不认领退役路径。
 
 ## 5 中途表
 
@@ -97,6 +97,7 @@ Windows Actions 真装真升真卸；Mac 只验证静态合同与真实 NSIS 编
 | A14 | `late-deleter-after-killed-installer` | IFEO 两视图卡 old-uninstaller.exe；记录路径/参数/哈希；去 IFEO，只杀父安装器不带 /T；重跑更新；放行卸载器；最后 /S /D=L | 迟到卸载后每个用户字节不变；被卡映像等于本版卸载器（旧特征阶段等于旧版）；重装后完整 / 新登记 |
 | A15 | `unowned-sidecar-untouched` | 无待恢复记录；预建 L.nomi-keep 含用户说明文件/私人.txt/子目录；旧升新再卸载 | 旁边目录路径与 SHA 全等，没有额外东西；L 无私人.txt；两步无框 |
 | A16 | `old-to-new-locked-uninstaller` | 独占登记卸载程序，升级；释放再试 | 恰好一个框含路径，exit 2，旧应用 / 登记 / 用户文件保持；重试成功 |
+| A17 | `latest-release-to-new-update` | 最近发布版（含清单卸载器）装在 Nomi_latest，三处数据含嵌套；新包 --updated /S 升级再卸载 | 升级后顶层恰好是本版清单 + 卸载器（旧图形库不留），三处数据原样，卸载后清空 |
 
 M1：清单生成器特殊名字、空目录、链接防环、elevate/perMachine、架构/文件关联/非法名拒绝、重复生成字节一致；NSH/JSON/独立树三方对账。M2：afterPack win32 写、linux 不写。M3：四钩子、标记、清单路径、12 模板指纹、场景/卡逐行对应、默认项目位置、Windows 工作流全场景与反例、发版硬门；新增调用唯一性与写目标白名单普查，每条必红自检。真实两轮 NSIS 编译与非法指令必红；PowerShell wrapper/CLIXML 默认测试保留。
 

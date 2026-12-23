@@ -467,7 +467,52 @@ test('R2 正常入口读取轨迹前缀，重复运行已登记码只在第一�
   assert.match(second, /future.new-code · 未登记/)
   assert.match(second, /Look at the shot/)
   assert.equal(fs.existsSync(path.join(cacheDir, 'trajectories/turn.json')), false)
+  const facts = fs.readFileSync(path.join(cacheDir, 'trajectory-facts/turn.json'), 'utf8')
+  assert.doesNotMatch(facts, /Look at the shot|sensitive-token-for-test/)
   for (const name of fs.readdirSync(path.join(cacheDir, 'reports'))) {
     assert.doesNotMatch(fs.readFileSync(path.join(cacheDir, 'reports', name), 'utf8'), /Look at the shot|sensitive-token-for-test/)
   }
+})
+
+test('轨迹只下没下过的：第二轮不重下、统计一样；缓存不含任何对话原文，桶里过期的事实跟着删', async () => {
+  const cacheDir = tmpCacheDir()
+  const secret = 'FIXTURE-DIALOGUE'
+  const envelope = (model, extra) => ({ receivedAt: new Date().toISOString(), payload: {
+    eventName: 'agent.trajectory.submitted', timestamp: new Date().toISOString(), sessionId: 'session-0000000000',
+    systemProps: { osFamily: 'macos', appMajor: 0, appMinor: 25, appPatch: 0, ...extra },
+    props: { model, outcome: 'completed', retryCount: 0,
+      steps: [{ tool: 'write_text', result: 'failure', issues: ['text'], argumentKeys: [secret] }, { tool: 'write_text', isError: true }],
+      messages: { input: secret, output: secret, tools: [{ arguments: secret, result: secret }] } },
+  } })
+  const bucket = { 'trajectories/a.json': envelope('model-a'), 'trajectories/b.json': envelope('model-b', { automated: true }) }
+  const downloads = []
+  const fetchImpl = async url => {
+    const { pathname, searchParams } = new URL(url)
+    if (pathname.endsWith('/objects')) {
+      return { ok: true, json: async () => ({ success: true, result: Object.keys(bucket).filter(k => k.startsWith(searchParams.get('prefix'))).map(key => ({ key })) }) }
+    }
+    const key = pathname.split('/objects/')[1]
+    downloads.push(key)
+    return { ok: true, arrayBuffer: async () => Buffer.from(JSON.stringify(bucket[key])) }
+  }
+  const round = async () => {
+    assert.equal(await run({ fetchImpl, cacheDirOverride: cacheDir, resolveCredentialsImpl: OK_CREDENTIALS, log: () => {} }), 0)
+    const dir = path.join(cacheDir, 'reports')
+    const latest = fs.readdirSync(dir).filter(name => name.endsWith('.json')).sort((x, y) => fs.statSync(path.join(dir, x)).mtimeMs - fs.statSync(path.join(dir, y)).mtimeMs).at(-1)
+    const { trajectories, excludedAutomated, versionHealth, totals } = JSON.parse(fs.readFileSync(path.join(dir, latest), 'utf8'))
+    return { trajectories, excludedAutomated, rows: versionHealth.rows, events: totals.eventsCount }
+  }
+  const first = await round()
+  assert.equal(first.trajectories.length, 1)
+  assert.deepEqual([first.trajectories[0].calls, first.trajectories[0].repeatedFailures, first.excludedAutomated.count], [2, 1, 1])
+  const second = await round()
+  assert.deepEqual(second, first)
+  assert.deepEqual(downloads, ['trajectories/a.json', 'trajectories/b.json'])
+  for (const file of fs.readdirSync(cacheDir, { recursive: true })) {
+    const full = path.join(cacheDir, file)
+    if (fs.statSync(full).isFile()) assert.doesNotMatch(fs.readFileSync(full, 'utf8'), new RegExp(secret), file)
+  }
+  delete bucket['trajectories/b.json']
+  await round()
+  assert.equal(fs.existsSync(path.join(cacheDir, 'trajectory-facts/b.json')), false)
 })

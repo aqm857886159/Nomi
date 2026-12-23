@@ -1,0 +1,32 @@
+{
+  "name": "技能包文件访问与符号链接边界",
+  "subject": "skill.package-containment",
+  "lifecycle": "projection",
+  "authority_kind": "gateway",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/skills/skillPackage.ts",
+    "symbol": "assertContainedRealPath"
+  },
+  "write_api": [
+    {
+      "path": "electron/skills/skillPackage.ts",
+      "symbol": "assertContainedRealPath"
+    },
+    {
+      "path": "electron/skills/skillPackage.ts",
+      "symbol": "deleteUserSkill"
+    }
+  ],
+  "forbidden_derivations": [],
+  "allowed_consumers": [
+    "electron/skills/skillIpc.ts",
+    "electron/skills/skillStore.ts",
+    "electron/skills/skillPackage.test.ts"
+  ],
+  "parity_test": "electron/skills/skillPackage.test.ts",
+  "since": "2026-12-23",
+  "notes": "技能包读写按解析后的根目录校验目标。直接文件操作允许用户技能根为链接。目录发现跳过链接根，依赖发现记录的导出无法使用该根，MCP 也拒绝 packageDir 为链接的单文件技能。删除技能时遇到包目录链接只移除链接本身。"
+}
