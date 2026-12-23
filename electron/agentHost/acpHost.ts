@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessByStdio } from 'node:child_process'; import { Readable, Writable, type Readable as NodeReadable, type Writable as NodeWritable } from 'node:stream'
+import { spawn, type ChildProcessByStdio } from 'node:child_process'; import { Writable, type Readable as NodeReadable, type Writable as NodeWritable } from 'node:stream'
 import { PROTOCOL_VERSION, client, methods, ndJsonStream, type ClientConnection, type ContentChunk, type InitializeResponse, type McpServer, type PromptRequest, type PromptResponse, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification, type ToolCall, type ToolCallUpdate } from '@agentclientprotocol/sdk'; import { ignoreExpectedError } from '../shared/expectedError'; import { resolveSpawnCommand } from './localAgentDiscovery'
 
 export type AcpHostState = 'connecting' | 'ready' | 'disconnected' | 'error' | 'closed'
@@ -22,6 +22,21 @@ function buildSpawnEnv(opts: AcpHostOptions): NodeJS.ProcessEnv {
   if (opts.codexPath) env.CODEX_PATH = opts.codexPath
   if (opts.agentId === 'codex' && !env.CODEX_CONFIG) env.CODEX_CONFIG = DEFAULT_CODEX_MCP_CONFIG
   return env
+}
+
+function ownedReadable(nodeStream: NodeReadable): ReadableStream<Uint8Array> {
+  let closed = false
+  const settle = (finish: () => void) => { if (!closed) { closed = true; try { finish() } catch (err) { ignoreExpectedError('acp-stdout-settle', err) } } }
+  return new ReadableStream<Uint8Array>({
+    start(c) {
+      nodeStream.on('data', (chunk: Buffer) => { if (!closed) { c.enqueue(chunk); if ((c.desiredSize ?? 1) <= 0) nodeStream.pause() } })
+      nodeStream.on('end', () => settle(() => c.close()))
+      nodeStream.on('error', (err) => settle(() => c.error(err)))
+      nodeStream.pause()
+    },
+    pull() { if (!closed) nodeStream.resume() },
+    cancel() { closed = true; nodeStream.destroy() },
+  })
 }
 
 function terminateAcpChildTree(child: Child): void {
@@ -54,7 +69,7 @@ export function createAcpAgentHost(opts: AcpHostOptions) {
     const proc = spawn(launch.command, launch.args, { cwd: opts.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform !== 'win32' })
     child = proc; proc.stdin.on('error', () => { /* child exited before stdin flush */ }); proc.stderr.resume()
     const exited = new Promise<void>((resolve) => proc.once('exit', () => resolve())), spawnError = new Promise<never>((_, reject) => proc.once('error', reject))
-    const stream = ndJsonStream(Writable.toWeb(proc.stdin) as WritableStream<Uint8Array>, Readable.toWeb(proc.stdout) as ReadableStream<Uint8Array>)
+    const stream = ndJsonStream(Writable.toWeb(proc.stdin) as WritableStream<Uint8Array>, ownedReadable(proc.stdout))
     const activeConn = client({ name: 'nomi-acp' })
       .onNotification(methods.client.session.update, ({ params }) => {
         const u = params.update

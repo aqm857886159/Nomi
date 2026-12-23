@@ -2352,6 +2352,17 @@
       ],
       "reason": "官网活演示轨迹自己的播放状态（src/siteDemo）：自动演示播放中 / 被暂停 / 播完 / 访客接手 / 还没开播。只活在演示页内存里，应用里没有同一件事（时间轴播放头只有播放 / 暂停，没有「交给访客」），不与它合并。",
       "site": "src/siteDemo/kit/demoTrack.ts::type:TrackStatus/type-union"
+    },
+    {
+      "members": [
+        "closed",
+        "connecting",
+        "disconnected",
+        "error",
+        "ready"
+      ],
+      "reason": "ACP 外部 Agent 子进程宿主的连接生命周期状态（electron/agentHost/acpHost.ts，参照 AionUi 可靠性状态机）。只描述本机 stdio 适配器进程的连断，与内置 pi lane 回合状态及制作任务状态不同层。",
+      "site": "electron/agentHost/acpHost.ts::type:AcpHostState/type-union"
     }
   ],
   "debt": [
