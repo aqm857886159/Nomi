@@ -96,19 +96,25 @@ export function nomiInstallRoot(executablePath: string, platform: NodeJS.Platfor
   if (!raw) return null
   const pathLib = platform === 'win32' ? path.win32 : path.posix
   const normalized = pathLib.normalize(platform === 'win32' ? raw.replaceAll('/', '\\') : raw.replaceAll('\\', '/'))
+  if (!pathLib.isAbsolute(normalized)) return null
   if (platform === 'darwin') {
     const match = /^(.*?)\/Contents\/(?:Frameworks\/[^/]+\.app\/Contents\/)?MacOS\/[^/]+$/i.exec(normalized)
     return match ? match[1] : null
   }
-  return pathLib.isAbsolute(normalized) ? pathLib.dirname(normalized) : null
+  return pathLib.dirname(normalized)
 }
 
-/** Whether an executable belongs to this local Nomi installation (main binary or macOS Helper). */
+function isNomiBinary(executablePath: string): boolean {
+  return /(?:^|[\\/])Nomi(?: Preview)?(?: Helper(?:\s*\([^)]+\))?)?(?:\.exe)?$/i.test(executablePath)
+}
+
+/** Whether a Nomi executable belongs to this local Nomi installation (main binary or Helper, never node/Electron). */
 export function isSameNomiInstall(
   entryCommand: string,
   currentExecPath: string = process.execPath,
   platform: NodeJS.Platform = process.platform,
 ): boolean {
+  if (!isNomiBinary(entryCommand)) return false
   const entryRoot = nomiInstallRoot(entryCommand, platform)
   const currentRoot = nomiInstallRoot(currentExecPath, platform)
   if (!entryRoot || !currentRoot) return false
@@ -120,27 +126,26 @@ export function isSameNomiInstall(
   return platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
 }
 
-function isNomiBinary(executablePath: string): boolean {
-  return /(?:^|[\\/])Nomi(?: Helper)?(?:\.exe)?$/i.test(executablePath)
-}
-
-/** Resolve the main Nomi app executable from either the main binary or macOS Helper (never spawns bare node). */
+/** Resolve the main Nomi app executable from either the main binary or macOS Helper (never spawns Helper or bare node). */
 export function resolveDefaultAppCommand(
   execPath: string = process.execPath,
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
   const trimmed = String(execPath || '').trim()
   if (!trimmed || !isNomiBinary(trimmed)) return undefined
+  const pathLib = platform === 'win32' ? path.win32 : path.posix
+  const normalized = pathLib.normalize(platform === 'win32' ? trimmed.replaceAll('/', '\\') : trimmed.replaceAll('\\', '/'))
   if (platform === 'darwin') {
-    const bundle = nomiInstallRoot(trimmed, platform)
-    if (bundle && /\/Contents\/Frameworks\/[^/]+\.app\/Contents\/MacOS\//i.test(trimmed)) {
+    const bundle = nomiInstallRoot(normalized, platform)
+    if (bundle && /\/Contents\/Frameworks\/[^/]+\.app\/Contents\/MacOS\//i.test(normalized)) {
       const macOsDir = path.join(bundle, 'Contents', 'MacOS')
       const bundleBinary = path.join(macOsDir, path.basename(bundle, '.app'))
       if (fs.existsSync(bundleBinary)) return bundleBinary
       try {
         const entries = fs.readdirSync(macOsDir).filter((name) => !name.startsWith('.'))
         if (entries.length === 1) return path.join(macOsDir, entries[0])
-      } catch { /* fall through to trimmed path */ }
+      } catch { /* cannot resolve main app binary */ }
+      return undefined
     }
   }
   return trimmed

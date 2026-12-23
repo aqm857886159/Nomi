@@ -143,13 +143,27 @@ it('identifies the same Nomi installation root across main binary and Helper, an
   const macMain = '/Applications/Nomi.app/Contents/MacOS/Nomi'
   const macHelper = '/Applications/Nomi.app/Contents/Frameworks/Nomi Helper.app/Contents/MacOS/Nomi Helper'
   const macOther = '/Applications/Other Nomi.app/Contents/MacOS/Nomi'
+  const macPreviewMain = '/Applications/Nomi Preview.app/Contents/MacOS/Nomi Preview'
+  const macPreviewHelper = '/Applications/Nomi Preview.app/Contents/Frameworks/Nomi Preview Helper.app/Contents/MacOS/Nomi Preview Helper'
+  const devElectron = '/workspace/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron'
+
   expect(nomiInstallRoot(macMain, 'darwin')).toBe('/Applications/Nomi.app')
   expect(nomiInstallRoot(macHelper, 'darwin')).toBe('/Applications/Nomi.app')
+  // NB2: relative paths must return null on darwin just like Windows/Linux.
+  expect(nomiInstallRoot('Nomi.app/Contents/MacOS/Nomi', 'darwin')).toBeNull()
+  expect(isSameNomiInstall('Nomi.app/Contents/MacOS/Nomi', macMain, 'darwin')).toBe(false)
+
   expect(isSameNomiInstall(macHelper, macMain, 'darwin')).toBe(true)
   expect(isSameNomiInstall(macMain, macHelper, 'darwin')).toBe(true)
+  expect(isSameNomiInstall(macPreviewHelper, macPreviewMain, 'darwin')).toBe(true)
+  expect(isSameNomiInstall(macPreviewMain, macMain, 'darwin')).toBe(false)
   expect(isSameNomiInstall(macOther, macMain, 'darwin')).toBe(false)
   expect(isSameNomiInstall('/usr/local/bin/node', macMain, 'darwin')).toBe(false)
 
+  // B1: non-Nomi binaries sharing the same install dir (or dev Electron) must never match.
+  expect(isSameNomiInstall('/usr/bin/node', '/usr/bin/nomi', 'linux')).toBe(false)
+  expect(isSameNomiInstall('C:\\Tools\\node.exe', 'C:\\Tools\\Nomi.exe', 'win32')).toBe(false)
+  expect(isSameNomiInstall(devElectron, devElectron, 'darwin')).toBe(false)
   expect(isSameNomiInstall('C:\\Program Files\\Nomi\\Nomi.exe', 'c:\\program files\\nomi\\nomi.exe', 'win32')).toBe(true)
   expect(isSameNomiInstall('C:\\Other\\Nomi.exe', 'C:\\Program Files\\Nomi\\Nomi.exe', 'win32')).toBe(false)
 
@@ -160,9 +174,13 @@ it('identifies the same Nomi installation root across main binary and Helper, an
   const fakeBundle = path.join(directory, 'Nomi.app')
   const fakeMain = path.join(fakeBundle, 'Contents', 'MacOS', 'Nomi')
   const fakeHelper = path.join(fakeBundle, 'Contents', 'Frameworks', 'Nomi Helper.app', 'Contents', 'MacOS', 'Nomi Helper')
-  fs.mkdirSync(path.dirname(fakeMain), { recursive: true })
   fs.mkdirSync(path.dirname(fakeHelper), { recursive: true })
-  fs.writeFileSync(fakeMain, '')
   fs.writeFileSync(fakeHelper, '')
+  // NB1: Helper without a resolvable main app binary must return undefined, never the Helper itself.
+  expect(resolveDefaultAppCommand(fakeHelper, 'darwin')).toBeUndefined()
+  fs.mkdirSync(path.dirname(fakeMain), { recursive: true })
+  fs.writeFileSync(fakeMain, '')
   expect(resolveDefaultAppCommand(fakeHelper, 'darwin')).toBe(fakeMain)
+  // Normalized path check handles double slashes cleanly.
+  expect(resolveDefaultAppCommand(fakeHelper.replace('/Contents/', '//Contents/'), 'darwin')).toBe(fakeMain)
 })

@@ -601,6 +601,30 @@ describe('capabilityCore/mcpConfig', () => {
       vi.restoreAllMocks()
     })
 
+    it('single install-root rule: leaves a non-Nomi node binary sharing the same install dir untouched as custom', () => {
+      isPackaged = true
+      const sharedNode = path.join(path.dirname(process.execPath), process.platform === 'win32' ? 'node.exe' : 'node')
+      fs.writeFileSync(sharedNode, '', { mode: 0o755 })
+      const original = JSON.stringify({ mcpServers: { nomi: { command: sharedNode, args: ['/custom/proxy.mjs'] } } }, null, 2)
+      fs.writeFileSync(claudeJson(), original)
+      expect(readMcpInfo(0).clients.claude.configState).toBe('custom')
+      expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
+      expect(fs.readFileSync(claudeJson(), 'utf8')).toBe(original)
+    })
+
+    it('single install-root rule: leaves a custom dev Electron entry untouched as custom', () => {
+      isPackaged = false
+      const devElectron = path.join(homeDir, 'repo', 'node_modules', 'electron', 'dist', 'Electron.app', 'Contents', 'MacOS', 'Electron')
+      fs.mkdirSync(path.dirname(devElectron), { recursive: true })
+      fs.writeFileSync(devElectron, '', { mode: 0o755 })
+      Object.defineProperty(process, 'execPath', { value: devElectron, configurable: true })
+      const original = JSON.stringify({ mcpServers: { nomi: { command: devElectron, args: ['/custom/unrelated.mjs'] } } }, null, 2)
+      fs.writeFileSync(claudeJson(), original)
+      expect(readMcpInfo(0).clients.claude.configState).toBe('custom')
+      expect(repairStaleMcpConfigs()).toEqual({ changed: false, repaired: [] })
+      expect(fs.readFileSync(claudeJson(), 'utf8')).toBe(original)
+    })
+
     it('repairs an existing retired script that still runs from THIS Nomi executable', () => {
       isPackaged = true
       const script = path.join(homeDir, 'scripts', 'nomi-mcp.mjs')

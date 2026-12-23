@@ -12,12 +12,12 @@ const file = (name) => fileURLToPath(new URL('../' + name, import.meta.url))
 const read = (name) => readFileSync(file(name), 'utf8')
 
 // Execute the real registration / startup code without booting Electron or loading a user profile.
-function load(name, imports, runtime = process) {
+function load(name, imports, runtime = process, onRequire) {
   const { outputText } = ts.transpileModule(read(name), {
     compilerOptions: { esModuleInterop: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   })
   const exports = {}
-  vm.runInNewContext(outputText, { exports, process: runtime, require: (id) => imports[id] }, { filename: name })
+  vm.runInNewContext(outputText, { exports, process: runtime, require: (id) => { onRequire?.(id); return imports[id] } }, { filename: name })
   return exports
 }
 
@@ -56,8 +56,8 @@ async function boot(entry, isPackaged, e2e, synthetic = true, platform = 'linux'
       electron,
       '../quitTeardown': { requestQuit: ({ exitCode }) => exits.push(exitCode) },
       '../capabilityCore/mcpInstanceBoot': { resolveDefaultAppCommand: () => undefined },
-      '../capabilityCore/mcpHttpForwarder': new Proxy({}, { get: () => { imported.push('mcpHttpForwarder'); return undefined } }),
-    }, runtime)
+      '../capabilityCore/mcpHttpForwarder': {},
+    }, runtime, (id) => { imported.push(id) })
     lifecycle.runDesktopLaunchGate({
       launchMode: { kind: 'mcp-stdio', reason: 'env' },
       allowE2eMultiInstance: true,
@@ -66,6 +66,8 @@ async function boot(entry, isPackaged, e2e, synthetic = true, platform = 'linux'
     })
     await new Promise(setImmediate)
     assert.deepEqual(exits, logs.length ? [1] : [])
+    assert.ok(imported.includes('../capabilityCore/mcpHttpForwarder'), `expected mcpHttpForwarder import, got: ${JSON.stringify(imported)}`)
+    assert.ok(!imported.some((id) => id.includes('mcpStdioServer')), `unexpected mcpStdioServer import: ${JSON.stringify(imported)}`)
   }
   return { calls, diagnostic: logs.join(' ') }
 }
