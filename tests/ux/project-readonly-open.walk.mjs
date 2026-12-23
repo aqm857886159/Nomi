@@ -27,10 +27,16 @@ function snapshot(dir, prefix = '') {
   return files
 }
 
+// 打开项目后唯一允许消失的已有文件：旧版随机名缓存（可重建、没有项目文件存它的地址）。
+const legacyCache = /^[^/]+\/\.nomi\/cache\/(filmstrip\/filmstrip-[0-9a-f]{8}\.jpg|shot-cuts\/shot-cuts-[0-9a-f]{8}\.jpg|audio-track\/audio-track-[0-9a-f]{8}\.mp3)$/
+
 function verifyTree(initial, current) {
   const before = new Map(initial)
   const after = new Map(current)
-  for (const [file, sha] of before) assert.equal(after.get(file), sha, file)
+  for (const [file, sha] of before) {
+    if (!after.has(file) && legacyCache.test(file)) continue
+    assert.equal(after.get(file), sha, file)
+  }
   const added = [...after.keys()].filter(file => !before.has(file))
   for (const file of added) assert.match(file, /^[^/]+\/\.nomi\/cache\/filmstrip\/[0-9a-f]{16}-[0-9a-f]{16}\.jpg$/)
   console.log('H0 files unchanged:', before.size, 'new filmstrips:', added.length)
