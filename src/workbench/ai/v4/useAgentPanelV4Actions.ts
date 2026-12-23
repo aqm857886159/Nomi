@@ -403,7 +403,8 @@ export function useAgentPanelV4Actions(surface: ResidentSurface, data: AgentPane
       if (!owner || current?.subscriptionId !== owner.subscriptionId
         || laneClient.projection().lane !== data.snapshot.active.lane) return
       const receiptId = laneReceiptProposalIds(laneClient.projection().parts).get(toolCallId)
-      const step = liveTimelineAgentStep()
+      // 只有本次会话里记过改动的时间轴回执才走时间轴撤销；别的回执照旧走补偿事务。
+      const step = receiptId && timelineAgentEditOf(receiptId) ? liveTimelineAgentStep() : undefined
       if (receiptId && step?.metadata.receiptProposalId === receiptId) {
         useWorkbenchStore.getState().undoTimeline()
         return

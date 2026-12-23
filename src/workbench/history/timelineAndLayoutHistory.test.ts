@@ -216,7 +216,7 @@ describe('timeline and layout session history', () => {
       // Same content again, but another edit owns the head.
       await act(() => { state().captureTimelineUndo(); useWorkbenchStore.setState({ timeline: after }) })
       expect(receipt.isUndoable!()).toBe(false)
-      expect(undo('A')).toMatchObject({ code: 'undo_token_invalid' })
+      expect(undo('A')).toMatchObject({ code: 'undo_stale_revision' })
       await act(() => { workbenchStoreLifetime.releaseProject!(); useWorkbenchStore.setState({ timeline: after }) })
       expect(undo('A')).toMatchObject({ code: 'undo_token_invalid' })
     } finally {

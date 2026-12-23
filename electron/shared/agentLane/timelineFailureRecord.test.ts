@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { agentToolFailedProps } from "../../telemetry/agentToolFailureTelemetry";
-import { hasAgentToolFailedKeys } from "../../telemetry/telemetryEvents";
+import { isTelemetryProps } from "../../telemetry/telemetryEvents";
 import { laneFailureFromDecision } from "./laneFailureFromDecision";
 import { laneToolFailureToRpc, laneToolPublicFailure, renderLaneToolFailure } from "./laneToolContract";
 import { laneToolFailureOf } from "./laneToolFailureEnvelope";
@@ -19,11 +19,11 @@ describe("edit_timeline 的失败记录", () => {
   it("记下哪种操作和真正的原因，遥测不再落成那个共用码", () => {
     const failure = failed("edit_timeline");
     expect(failure.record).toEqual({ operation: "move", cause: "move_overlap" });
-    const stored = laneToolFailureOf({ laneFailure: laneToolPublicFailure(failure) }) ?? laneToolFailureOf(laneToolPublicFailure(failure));
+    const stored = laneToolFailureOf({ failure: laneToolPublicFailure(failure) });
     expect(stored?.record).toEqual(failure.record);
     const props = agentToolFailedProps({ toolName: "edit_timeline", code: failure.code, attempt: 1, breakerTripped: false, record: failure.record }, {});
     expect(props).toMatchObject({ failureCode: "move_overlap", operation: "move" });
-    expect(hasAgentToolFailedKeys(props as unknown as Record<string, unknown>)).toBe(true);
+    expect(isTelemetryProps(props, "agent.tool.failed")).toBe(true);
   });
 
   it("模型和外部客户端看到的公开码与文字不变", () => {

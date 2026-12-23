@@ -275,6 +275,16 @@ try {
   await expect.poll(async () => visualState(await persistedTimeline()), { timeout: DEFAULT_TIMEOUT_MS }).toEqual({
     framing, textClips: [{ id: 'title-new', text: '归来', style: 'title', startFrame: 180, endFrame: 210, position, scale: 1.5, fontFamily: 'kaiti' }],
   })
+  // The previous playhead can sit a frame before the newly placed title.
+  await clickOrFail(timelinePanel.locator('[data-text-clip-id="title-new"]'), '定位到新标题')
+  const renderedTitle = win.locator('.workbench-preview-player__text-layer').getByText('归来', { exact: true })
+  await expect(renderedTitle).toBeVisible()
+  await expect(renderedTitle).toHaveCSS('font-family', /Kaiti SC/)
+  await screenshotSettled(win, { path: path.join(shotsDir, '04b-visual-applied.png') })
+  await clickOrFail(receipt.getByRole('button', { name: copy('common.undo') }).first(), '撤销整批取景与文字')
+  await expect.poll(async () => visualState(await persistedTimeline()), { timeout: DEFAULT_TIMEOUT_MS }).toEqual(visualState(beforeVisual))
+  await screenshotSettled(win, { path: path.join(shotsDir, '04c-visual-undone.png') })
+
   // ⑤ 第二轮：三类新 op 同走一条链（转场 / 字幕 / 音频）
   const authored = await proposePlan({
     prompt: '在镜头 2 和 3 之间加叠化，把第 2 镜字幕改成「他终于推开了门」，并把镜头 2 音量降 6dB、淡出半秒',

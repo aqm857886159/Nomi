@@ -55,7 +55,7 @@ describe('timeline edit highlight', () => {
       ])
     }
     expect(bandsAfter([{ kind: 'text', action: 'remove', clipId: 'caption-2' }]))
-      .toEqual([{ kind: 'removed', clipId: 'caption-2', startFrame: 60, endFrame: 90 }])
+      .toEqual([{ kind: 'removed', clipId: 'caption-2', startFrame: 60, endFrame: 61 }])
   })
 
   it('marks a trimmed clip at its new length and a removed clip as a one-frame mark at the cut', () => {

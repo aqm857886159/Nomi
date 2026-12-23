@@ -12,7 +12,6 @@ import { laneInterventionSource, laneViewModel } from '../lane/laneViewModel'
 import { readableToolName, readableToolSummary } from '../resident/residentToolDisplay'
 import { laneToolFailureDetail, laneToolFailureSummary } from '../lane/laneToolFailureText'
 import { projectV4Intervention } from './agentPanelV4Intervention'
-import { useWorkbenchStore } from '../../workbenchStore'
 import type { ModelCatalogModelDto } from '../../api/modelCatalogApi'
 import {
   hydrateModelCatalog,

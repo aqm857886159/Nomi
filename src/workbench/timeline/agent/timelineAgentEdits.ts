@@ -23,7 +23,6 @@ const edits = new Map<string, TimelineAgentEdit>()
 
 export function rememberTimelineAgentEdit(receiptProposalId: string, before: TimelineState, operations: unknown, frame: number): void {
   edits.set(receiptProposalId, { before, operations: timelinePlanOperations(operations), frame })
-  if (edits.size > 50) edits.delete(edits.keys().next().value!)
 }
 
 export function timelineAgentEditOf(receiptProposalId: string): TimelineAgentEdit | undefined {

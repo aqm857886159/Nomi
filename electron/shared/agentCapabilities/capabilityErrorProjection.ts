@@ -315,8 +315,8 @@ const PROJECTION_SPECS = {
     external: {
       zhLine: '那次改动之后时间轴又被改过，不能按旧版本自动撤销。',
       enLine: 'The timeline changed after that edit, so it cannot be undone at the old revision.',
-      zhSteps: ['不要重试；告诉用户：在时间轴上按 ⌘Z / Ctrl+Z，先退掉他后来的手动改动，再按一次退掉 Agent 那一轮'],
-      enSteps: ['Do not retry. Tell the user: press Cmd+Z / Ctrl+Z on the timeline, first to take back their later edit, then again for the Agent turn'],
+      zhSteps: ['调用 nomi_read (target="timeline") 查看现状，不要重试撤销；告诉用户：在时间轴上按 ⌘Z / Ctrl+Z，先退掉他后来的手动改动，再按一次退掉 Agent 那一轮'],
+      enSteps: ['Call nomi_read (target="timeline") to see the current state and do not retry the undo. Tell the user: press Cmd+Z / Ctrl+Z on the timeline, first to take back their later edit, then again for the Agent turn'],
     },
     modelMessage: (toolName) => `${toolName} could not undo because the timeline changed after that edit (undo_stale_revision).`,
     nextAction: "Do not call undo again. The changeId is right, but the timeline was edited afterwards and undo will not overwrite that. Tell the user: pressing Cmd+Z / Ctrl+Z on the timeline takes back their later edit first, and pressing it again takes back the Agent turn.",
