@@ -268,9 +268,9 @@ test('quality gate uses Node 24-native actions without a forced runtime shim', (
     (job) => job.steps?.flatMap((step) => (typeof step.uses === 'string' ? [step.uses] : [])) ?? [],
   )
 
-  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 9)
-  assert.equal(actionUses.filter((uses) => uses === 'pnpm/action-setup@v6').length, 9)
-  assert.equal(actionUses.filter((uses) => uses === 'actions/setup-node@v7').length, 9)
+  assert.equal(actionUses.filter((uses) => uses === 'actions/checkout@v7').length, 10)
+  assert.equal(actionUses.filter((uses) => uses === 'pnpm/action-setup@v6').length, 10)
+  assert.equal(actionUses.filter((uses) => uses === 'actions/setup-node@v7').length, 10)
   assert.ok(actionUses.includes('actions/upload-artifact@v7'))
   assert.ok(actionUses.every((uses) => !/@v4$/.test(uses)))
   for (const job of Object.values(workflow.jobs)) {
@@ -313,6 +313,7 @@ test('contracts run for all non-draft profiles and unit alone chooses focused or
   assert.equal(workflow.jobs.unit.if, ready)
   assert.ok(runCommands(contracts).includes('node scripts/ensure-ffmpeg-binary.mjs --verify-only'))
   assert.ok(runCommands(contracts).includes('pnpm run test:system:contracts'))
+  assert.equal(contracts.env.EVIDENCE_BASE_REF, contracts.env.ROOT_CAUSE_BASE_REF)
   // 2026-09-18：正文**不再从事件负载里拿**。那份正文是 push 那一刻的快照，push 后补正文
   // 会被判成没写，只能空提交重推换一轮 40 分钟（PR #804）。现在由 scripts/lib/prBody.mjs
   // 用 gh 现取，所以这里钉死的是「取正文要用的三样」，并且钉死旧 env 已经消失。
@@ -573,7 +574,7 @@ test('macOS package is selected independently and retains build, package, and si
   ])
 })
 
-test('design lab visual baselines run only on the pinned macOS runner and hand evidence back without repo writes', () => {
+test('design lab visual and orphan lanes run in parallel on pinned macOS runners without repo writes', () => {
   const lab = workflow.jobs['design-lab-macos']
   assert.equal(lab.name, 'Design Lab (macOS) visual')
   assert.equal(lab.needs, 'scope')
@@ -583,22 +584,15 @@ test('design lab visual baselines run only on the pinned macOS runner and hand e
   assert.deepEqual(runCommands(lab), [
     'pnpm install --frozen-lockfile',
     'bash scripts/ci-install-chromium.sh',
-    'pnpm run check:design-lab --lane orphan',
     'pnpm run check:design-lab --lane visual',
   ])
   assert.equal(lab['timeout-minutes'], 40)
   assert.equal(lab.strategy, undefined)
-  // 检查那一步保持串行、不带任何环境变量：同机 2 个 worker 实测更慢且假红（2026-11-14，见工作流里的注释）。
-  const orphan = lab.steps.find(step => step.id === 'orphan')
   const visual = lab.steps.find(step => step.id === 'visual')
-  assert.equal(orphan.if, undefined)
-  assert.equal(orphan.run, 'pnpm run check:design-lab --lane orphan')
+  assert.equal(visual.if, undefined)
   assert.equal(visual.run, 'pnpm run check:design-lab --lane visual')
-  assert.equal(visual.if, "!cancelled() && (steps.orphan.outcome == 'success' || steps.orphan.outcome == 'failure')")
-  for (const step of [orphan, visual]) {
-    assert.equal(step.env, undefined)
-    assert.equal(step['continue-on-error'], undefined)
-  }
+  assert.equal(visual.env, undefined)
+  assert.equal(visual['continue-on-error'], undefined)
   const evidence = lab.steps.find((step) => step.uses === 'actions/upload-artifact@v7')
   assert.ok(lab.steps.indexOf(evidence) > lab.steps.indexOf(visual))
   assert.equal(evidence.if, "failure() && steps.visual.outcome == 'failure'")
@@ -606,6 +600,25 @@ test('design lab visual baselines run only on the pinned macOS runner and hand e
   assert.match(evidence.with.path, /test-results\/\*\*/)
   assert.match(evidence.with.path, /outputs\/design-lab\/runner\.json/)
   assert.equal(lab.permissions, undefined, 'the visual job must not be granted extra repository permissions')
+
+  const orphanLab = workflow.jobs['design-lab-orphan-macos']
+  assert.equal(orphanLab.name, 'Design Lab (macOS) orphan')
+  assert.equal(orphanLab.needs, 'scope')
+  assert.equal(orphanLab.if, ready + " && needs.scope.outputs.visual == 'true'")
+  assert.equal(orphanLab['runs-on'], 'macos-26')
+  assert.deepEqual(runCommands(orphanLab), [
+    'pnpm install --frozen-lockfile',
+    'bash scripts/ci-install-chromium.sh',
+    'pnpm run check:design-lab --lane orphan',
+  ])
+  assert.equal(orphanLab['timeout-minutes'], 40)
+  assert.equal(orphanLab.strategy, undefined)
+  const orphan = orphanLab.steps.find(step => step.id === 'orphan')
+  assert.equal(orphan.if, undefined)
+  assert.equal(orphan.run, 'pnpm run check:design-lab --lane orphan')
+  assert.equal(orphan.env, undefined)
+  assert.equal(orphan['continue-on-error'], undefined)
+  assert.equal(orphanLab.permissions, undefined, 'the orphan job must not be granted extra repository permissions')
 })
 
 test('system profiles expose separated surfaces and explicit full/release still include performance', () => {
@@ -667,6 +680,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
     'canvas-performance',
     'mac-package',
     'design-lab-macos',
+    'design-lab-orphan-macos',
   ])
   assert.equal(quality.if, `\${{ !cancelled() && ${ready} }}`)
   assert.equal(quality.name, 'Quality Gate')
@@ -697,6 +711,7 @@ test('Quality Gate requires mandatory jobs and every risk-selected optional surf
   assert.match(command, /needs\['canvas-performance'\]\.result/)
   assert.match(command, /needs\['mac-package'\]\.result/)
   assert.match(command, /needs\['design-lab-macos'\]\.result/)
+  assert.match(command, /needs\['design-lab-orphan-macos'\]\.result/)
   // 从 Contracts 拆出的并行作业：和 Contracts 一样每次必跑、必须 success（不允许 skipped 放行）。
   assert.match(command, /test "\$\{\{ needs\['contracts-hooks'\]\.result \}\}" = "success"/)
   const summary = quality.steps.find(step => step.name === 'Require every validation surface')
@@ -1213,6 +1228,6 @@ test('H4b full receipt checks match the workflow matrix', scopeFixtureOptions, (
     const shards = id === 'unit' ? [1, 2, 3] : job.strategy.matrix.shard
     names.push(...shards.map((n) => `${job.name} (${n})`))
   }
-  names.push(jobs['design-lab-macos'].name)
+  names.push(jobs['design-lab-macos'].name, jobs['design-lab-orphan-macos'].name)
   assert.deepEqual(mergedCheckRequirement({ cwd: remote, commitSha: head }).successOnly.toSorted(), names.toSorted())
 })

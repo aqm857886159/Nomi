@@ -5,6 +5,7 @@
 import React from 'react'
 import { YieldHistoryStage } from '../yieldHistoryLab'
 import { ComposerB3Stage, type B3Scenario } from '../nodeComposerB3LabKit'
+import type { ReferencePicture, ReferencePictureRef } from '../referencePictures'
 import type { LabState } from '../../labScreen'
 import { MODEL_ARCHETYPES } from '../../../../../electron/shared/modelArchetypes/builtInCatalog'
 import { parameterControlRole } from '../../../../workbench/generationCanvas/nodes/controls/parameterControlModel'
@@ -130,7 +131,7 @@ export function scenarioFor({ archetypeId, modeId, values = 'longest' }: Combo):
       params[param.key] = longest.value
     } else if (typeof param.max === 'number') params[param.key] = param.max
   }
-  const images = ['海边清晨', '海边傍晚', '树林', '纸船', '落叶', '女主肖像']
+  const images: readonly ReferencePicture[] = ['海边清晨', '海边傍晚', '树林', '纸船', '落叶', '女主肖像']
   return {
     kind: archetype.kind,
     model: 'seedance',
@@ -138,7 +139,7 @@ export function scenarioFor({ archetypeId, modeId, values = 'longest' }: Combo):
     modeId,
     prompt: PROMPT,
     params,
-    ...(count('image_ref') ? { arrayRefs: Array.from({ length: count('image_ref') }, (_, index) => `${images[index % images.length]}#${index}`) } : {}),
+    ...(count('image_ref') ? { arrayRefs: Array.from({ length: count('image_ref') }, (_, index): ReferencePictureRef => `${images[index % images.length]!}#${index}`) } : {}),
     ...(slot('first_frame') || slot('last_frame') ? { frames: { ...(slot('first_frame') ? { first: '海边清晨' } : {}), ...(slot('last_frame') ? { last: '海边傍晚' } : {}) } } : {}),
     ...(count('video_ref') || count('source_video') || count('audio_ref') ? { edgeMedia: { video: count('video_ref') + count('source_video'), audio: count('audio_ref') } } : {}),
   }
