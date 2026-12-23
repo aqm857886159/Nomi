@@ -89,7 +89,7 @@
     {
       "where": "素材多长",
       "max": "21 分钟以上不解波形",
-      "source": "src/workbench/timeline/TimelineClipLayers.tsx 的 LONGEST_DECODED_SECONDS；走查 timeline-look 的空项目那一站",
+      "source": "src/workbench/timeline/useClipSound.ts 的 LONGEST_DECODED_SECONDS；走查 timeline-look 的空项目那一站",
       "layout": "声音那一层留底不画线，指针停上去写「波形没读出来，声音照常播」",
       "board": "TimelineLook",
       "element": "clip.wave"
@@ -146,6 +146,10 @@
     }
   ],
   "appearsInExcluded": [
+    {
+      "file": "src/workbench/timeline/useClipSound.ts",
+      "reason": "只判断这一段有没有声音、波形读出来没有，不画东西；画在 TimelineClipLayers.tsx 里"
+    },
     {
       "file": "src/devlab/designLab/processFeedback/processFeedbackLabKit.tsx",
       "reason": "过程反馈屏只借一段片段演示生成中的字，样子跟着组件走，不另出图"
@@ -330,7 +334,7 @@
     {
       "id": "clip.name",
       "region": "时间轴 · 一段顶上的名字条",
-      "label": "镜号、标题、时长；窄下去先丢时长、再丢标题、镜号最后丢，比 17 窄不写字；左右滚时名字留在看得见的那一截",
+      "label": "镜号、标题、时长；窄下去先丢时长、再丢标题、镜号最后丢，比 17 窄不写字；时长紧跟在名字后面，左右滚时一起留在看得见的那一截",
       "change": "changed",
       "states": [
         "narrow",

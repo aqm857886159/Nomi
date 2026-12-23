@@ -6286,6 +6286,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/editing/states/05-timeline-six-tracks.tsx",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/emptyNodeRatios/emptyNodeRatiosLabKit.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
@@ -9105,6 +9109,7 @@
         "src/workbench/timeline/timelinePanelBounds.ts",
         "src/workbench/timeline/timelineShortcuts.ts",
         "src/workbench/timeline/timelineViewport.ts",
+        "src/workbench/timeline/useClipSound.ts",
         "src/workbench/timeline/useTimelineClipName.ts"
       ],
       "alternativesChecked": [

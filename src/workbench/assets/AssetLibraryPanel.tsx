@@ -17,7 +17,7 @@ import { useAssetPool } from './useAssetPool'
 import { assetTimeValue, mergeAssetRefs, useAllProjectAssets } from './useAllProjectAssets'
 import { assetsForFolderScope, folderCountsForAssets, useAssetFolderInteractions, useAssetFolders } from './useAssetFolders'
 import { filterAssets, type AssetRef } from './assetTypes'
-import { ASSET_LIBRARY_DRAG_MIME, assetLibraryDragText, serializeAssetLibraryDrag } from './assetLibraryDrag'
+import { startAssetLibraryDrag } from './assetLibraryDrag'
 import { importAudioFilesToLibrary } from './importAudioToLibrary'
 import { importLocalMediaFilesToGenerationCanvas } from '../generationCanvas/adapters/assetImportAdapter'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
@@ -43,7 +43,6 @@ import { filterCanvasLibraryAssets, filterPlayableAssets } from './assetLibraryS
 import { deleteAssetResult, type DeleteAssetResultOutcome } from './deleteAssetResult'
 import { readPendingAssetDeletionsVersion, subscribePendingAssetDeletions, withoutFilesAwaitingTrash } from './pendingAssetDeletions'
 import { addAssetToTimelineEnd, assetRefFromDragPayload } from '../timeline/addAssetToTimeline'
-import { markTimelineIncomingAsset } from '../timeline/timelineDragPayload'
 import { materializeAssetLibraryItems } from './assetLibraryMaterialize'
 import { useAssetLibraryLocalImport } from './assetLibraryLocalImport'
 import { logRendererError } from '../../desktop/rendererLog'
@@ -426,11 +425,7 @@ export function AssetLibraryContent({
     const payloads = selectedForDrag.map((candidate, index) =>
       assetToDragPayload(candidate, index === 0 ? dragAnchor : undefined),
     )
-    event.dataTransfer.setData(ASSET_LIBRARY_DRAG_MIME, serializeAssetLibraryDrag(payloads))
-    // 落到时间轴的只有第一份（见 parseAssetLibraryDrag）。
-    markTimelineIncomingAsset(event.dataTransfer, selectedForDrag[0])
-    event.dataTransfer.effectAllowed = 'copy'
-    event.dataTransfer.setData('text/plain', assetLibraryDragText(payloads.length, asset.name))
+    startAssetLibraryDrag(event.dataTransfer, payloads, selectedForDrag[0])
   }, [present])
 
   // 落夹 / 删夹 handler 抽在 useAssetFolderInteractions（R9 防巨壳）。

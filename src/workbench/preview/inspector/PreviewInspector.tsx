@@ -34,11 +34,10 @@ function Field({ label, children, hint }: { label: string; children: React.React
 }
 
 /** 改时间轴内容的滑块：按住拖一次算一步撤销。 */
-function TimelineSlider({ onChange, ...props }: Omit<React.ComponentProps<typeof DesignSlider>, 'onPointerDown' | 'onChange'> & { onChange: (value: number) => void }): JSX.Element {
+function TimelineSlider({ onChange, ...props }: Omit<React.ComponentProps<typeof DesignSlider>, 'onPointerDown' | 'onChange' | 'onChangeEnd'> & { onChange: (value: number) => void }): JSX.Element {
   const startEditSession = useTimelineEditSession()
   // 滑杆的数晚一帧才到。松手那一刻已经记好撤销，拖过之后再来的那一下就不收，不然会多出一步；按了 Esc 则一直不收到松手为止。
   const press = React.useRef<'idle' | 'pressed' | 'moved' | 'closed'>('idle')
-  const reopen = (): void => { requestAnimationFrame(() => { if (press.current === 'closed') press.current = 'idle' }) }
   return (
     <DesignSlider
       {...props}
@@ -47,15 +46,8 @@ function TimelineSlider({ onChange, ...props }: Omit<React.ComponentProps<typeof
         startEditSession({
           event,
           fromPress: true,
-          onCancel: () => {
-            press.current = 'closed'
-            window.addEventListener('pointerup', reopen, { once: true })
-          },
-          onEnd: () => {
-            if (press.current === 'closed') return
-            press.current = press.current === 'moved' ? 'closed' : 'idle'
-            reopen()
-          },
+          onCancel: () => { press.current = 'closed' },
+          onEnd: () => { press.current = press.current === 'pressed' ? 'idle' : 'closed' },
         })
       }}
       onChange={(value) => {
@@ -63,6 +55,7 @@ function TimelineSlider({ onChange, ...props }: Omit<React.ComponentProps<typeof
         if (press.current === 'pressed') press.current = 'moved'
         onChange(value)
       }}
+      onChangeEnd={() => { requestAnimationFrame(() => { if (press.current === 'closed') press.current = 'idle' }) }}
     />
   )
 }

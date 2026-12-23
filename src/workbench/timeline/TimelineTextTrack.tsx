@@ -104,7 +104,7 @@ export default function TimelineTextTrack(): JSX.Element | null {
                 </button>
               </TooltipTrigger>
               <TooltipContent side="bottom" align="start">
-                {`${clip.style === 'title' ? t('timelineEditor.textTrack.titleCard') : t('timelineEditor.textTrack.caption')}　${timelineTimecodePrecise(clip.endFrame - clip.startFrame, fps)}\n${text}`}
+                {`${clip.style === 'title' ? t('timelineEditor.textTrack.titleCard') : t('timelineEditor.textTrack.caption')}\u3000${timelineTimecodePrecise(clip.endFrame - clip.startFrame, fps)}\n${text}`}
               </TooltipContent>
             </Tooltip>
           )

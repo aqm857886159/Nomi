@@ -10,6 +10,7 @@ import { carryToLane } from './_carryToLane.mjs'
 import { LONG_SHOT_COUNT, longTimeline, MUTED_SHOT, shotClipId, SILENT_SHOTS } from './_longTimeline.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
+import { uiText } from './full-walk/invariants.mjs'
 
 const EN = LOCALE === 'en'
 const VIEWPORT = { width: 1440, height: 900 }
@@ -372,7 +373,7 @@ async function dragIntoEmpty() {
     await win.mouse.up()
     await until('接在后面；留着声音那一层，不画线', now, ({ clips }) => (clips.length === 2 && clips.some((clip) => clip.wave?.wave === 'unreadable') ? [] : [JSON.stringify(clips.map((clip) => clip.wave))]))
     await panel.locator('[data-testid="timeline-clip"]').last().hover()
-    await expect(win.getByRole('tooltip').first()).toContainText(EN ? 'Couldn’t draw the waveform. Sound still plays.' : '波形没读出来，声音照常播', { timeout })
+    await expect(win.getByRole('tooltip').first()).toContainText(uiText(LOCALE, 'generationCommon.audio.waveformUnreadable'), { timeout })
     ok('停上去说：波形没读出来，声音照常播')
     await snapTo(win, '13-endless')
     return app

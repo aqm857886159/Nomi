@@ -4,17 +4,9 @@
 // - `variant="strip"`：时间轴片段底下那一层（面积填充、只画用到的那一截）。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
-import useSWRImmutable from 'swr/immutable'
 import { cn } from '../../../../utils/cn'
-import { decodeAudioPeaksFromUrl, PEAK_FLOOR } from './audioPeaks'
-
-/** 一段声音的峰值；还没解完是 undefined，读不出来是 null。 */
-export function useAudioPeaks(audioUrl: string, barCount: number): number[] | null | undefined {
-  return useSWRImmutable(
-    audioUrl ? (['audio-peaks', audioUrl, barCount] as const) : null,
-    ([, url, count]) => decodeAudioPeaksFromUrl(url, count),
-  ).data
-}
+import { PEAK_FLOOR } from './audioPeaks'
+import { useAudioPeaks } from './useAudioPeaks'
 
 type AudioPeakWaveformProps = {
   audioUrl: string

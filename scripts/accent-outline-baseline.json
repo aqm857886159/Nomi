@@ -34,9 +34,5 @@
   "src/workbench/generationCanvas/reactFlow/generationCanvasReactFlow.css": {
     "count": 1,
     "reason": "保留：连线握把磁吸悬停 / 激活时的边（用户拍板：连线握把保留强调色）"
-  },
-  "src/workbench/timeline/TimelinePanel.tsx": {
-    "count": 1,
-    "reason": "保留（协调拍板）：播放头是握把，保留强调色；原硬编码 rgba(0,122,255) 已换成 --workbench-accent-soft token"
   }
 }

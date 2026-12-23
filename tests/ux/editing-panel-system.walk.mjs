@@ -162,10 +162,10 @@ const readGeometry = () => win.evaluate(() => {
     // Nomi 面板头里不该再有这两个（合同：只留徽标 / 额度 / 历史 / 收起）
     exportInsideAssistant: Boolean(document.querySelector('[data-testid="editing-surface-assistant"] [aria-label="导出 MP4"]')),
     layoutInsideAssistant: Boolean(document.querySelector('[data-testid="editing-surface-assistant"] [aria-label="布局"]')),
-    // 轨道名不该被截断
-    trackNames: [...document.querySelectorAll('.workbench-timeline-track__name')].map((n) => ({
-      text: n.textContent?.trim() || '',
-      truncated: n.scrollWidth > n.clientWidth + 1,
+    // 行头只有图标：名字在图标上读得到，图标和静音不挤出那 64 像素
+    trackHeads: [...document.querySelectorAll('.workbench-preview [data-track-head]')].map((head) => ({
+      name: head.querySelector('[role="img"]')?.getAttribute('aria-label') || '',
+      overflow: head.scrollWidth > head.clientWidth + 1,
     })),
   }
 })
@@ -227,7 +227,7 @@ try {
   // ========== ④ 左栏 tab 完整、收起钮在底部 ==========
   check('左栏两个 tab 文字都不截断', geo.tabs.length === 2 && geo.tabs.every((tab) => !tab.truncated), JSON.stringify(geo.tabs))
   check('「收起」贴在左栏底部', (geo.collapseFromAsideBottom ?? 999) <= 2, `距底 ${geo.collapseFromAsideBottom}px`)
-  check('轨道名不被截断（视频轨不再是「视…」）', geo.trackNames.length > 0 && geo.trackNames.every((n) => !n.truncated), JSON.stringify(geo.trackNames))
+  check('每一行的行头都说得出是哪种轨，图标不挤出去', geo.trackHeads.length > 0 && geo.trackHeads.every((head) => head.name && !head.overflow), JSON.stringify(geo.trackHeads))
 
   await screenshotSettled(win, { path: path.join(shotsDir, '01-default-layout.png') })
 

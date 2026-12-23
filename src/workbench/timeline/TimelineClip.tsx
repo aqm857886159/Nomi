@@ -7,7 +7,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
-import { TimelineClipHead, TimelineClipPicture, TimelineClipWave, useClipSound } from './TimelineClipLayers'
+import { TimelineClipHead, TimelineClipPicture, TimelineClipWave } from './TimelineClipLayers'
 import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW } from './timelinePanelBounds'
 import { useTimelineEditSession } from './timelineGesture'
@@ -35,7 +35,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const [isDragging, setIsDragging] = React.useState(false)
   // 剪刀模式：悬停时切点线相对本 clip 左缘的像素位置（null = 不在切点范围/未悬停）
   const [cutPx, setCutPx] = React.useState<number | null>(null)
-  // 裁剪提示「裁完多长　少了多少」，只在拖边时出现。
+  // 裁剪提示「裁完多长，少了多少」，只在拖边时出现。
   // 只记从哪条边、哪一帧开始裁；显示的数按片段现在真实的边算（可能被相邻片段或素材长度挡住）。
   const [trimming, setTrimming] = React.useState<{ edge: 'left' | 'right'; from: number } | null>(null)
   const duration = timelineTimecodePrecise(clipVisibleFrames(clip), fps)
@@ -177,7 +177,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const showHandles = width >= CLIP_HANDLES_MIN_WIDTH
   // 停上去：哪一镜、多长；全名；波形没读出来时说一声。
   const hint = [
-    `${name.shot ? fullClipName({ ...name, title: '' }) : name.title}　${duration}`,
+    `${name.shot ? fullClipName({ ...name, title: '' }) : name.title}\u3000${duration}`,
     name.shot && name.title,
     sound.wave === 'unreadable' && !clip.audio?.muted && t('generationCommon.audio.waveformUnreadable'),
   ].filter(Boolean).join('\n')
@@ -309,7 +309,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
           )}
           aria-hidden="true"
         >
-          {`${duration}　${grownFrames < 0 ? '−' : '+'}${timelineTimecodePrecise(Math.abs(grownFrames), fps)}`}
+          {`${duration}\u3000${grownFrames < 0 ? '−' : '+'}${timelineTimecodePrecise(Math.abs(grownFrames), fps)}`}
         </span>
       ) : null}
     </div>

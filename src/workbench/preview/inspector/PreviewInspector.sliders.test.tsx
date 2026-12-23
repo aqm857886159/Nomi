@@ -63,13 +63,18 @@ function drag(values: number[]): void {
   nextFrame()
   for (const value of values.slice(1)) { fire('mousemove', document, value); nextFrame() }
 }
-const release = () => { fire('pointerup', window); fire('mouseup', document) }
+/** 滑杆松手后过一拍才说「松手了」。 */
+const release = async () => {
+  fire('pointerup', window)
+  fire('mouseup', document)
+  await act(() => new Promise<void>((resolve) => { setTimeout(resolve, 0) }))
+}
 
-it('配乐音量拖过好几格、同时改两段，松手只留一步撤销，撤销一次全回去', () => {
+it('配乐音量拖过好几格、同时改两段，松手只留一步撤销，撤销一次全回去', async () => {
   const before = store().timeline
   drag([-3, -9, -20])
   expect(volumes()).toEqual([-20, -20]) // 拖着就听得到
-  release()
+  await release()
   expect(undoSteps()).toBe(1)
   act(() => { store().undoTimeline() })
   expect(volumes()).toEqual([0, 0])
@@ -84,31 +89,31 @@ it('拖到一半按 Esc：音量回到按下之前，不留撤销', () => {
   expect(undoSteps()).toBe(0)
 })
 
-it('松手前最后那一下晚一帧才到：不多出一步撤销', () => {
+it('松手前最后那一下晚一帧才到：不多出一步撤销', async () => {
   drag([-3, -9])
   fire('mousemove', document, -12)
-  release()
+  await release()
   nextFrame()
   expect(volumes()).toEqual([-9, -9])
   expect(undoSteps()).toBe(1)
 })
 
-it('点一下轨道、一帧之内就松手：照样跳过去，算一步', () => {
+it('点一下轨道、一帧之内就松手：照样跳过去，算一步', async () => {
   fire('pointerdown', track(), -20)
   fire('mousedown', track(), -20)
-  release()
+  await release()
   nextFrame()
   expect(volumes()).toEqual([-20, -20])
   expect(undoSteps()).toBe(1)
 })
 
-it('按 Esc 之后手还按着继续挪：不再改；松手后方向键照常用', () => {
+it('按 Esc 之后手还按着继续挪：不再改；松手后方向键照常用', async () => {
   drag([-3, -9])
   act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
   fire('mousemove', document, -30)
   nextFrame()
   expect(volumes()).toEqual([0, 0])
-  release()
+  await release()
   nextFrame()
   act(() => { slider.querySelector('[role="slider"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })) })
   expect(volumes()).toEqual([-1, -1])

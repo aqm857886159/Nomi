@@ -1227,6 +1227,26 @@
         "symbol": "videoModel"
       },
       "reason": "apimartVideos.ts 按模型家族拆文件（只搬代码），行构造器 videoModel 原样搬进 apimartVideoBuilders.ts；各家族文件的目录行都经它造。"
+    },
+    {
+      "contract": "docs/fixes/2026-10-08-timeline-default-span.root-cause.json",
+      "path": "src/workbench/timeline/timelinePanelBounds.ts",
+      "symbol": "deriveTimelinePanelDefaultHeight",
+      "anchor": {
+        "path": "src/workbench/timeline/timelinePanelBounds.ts",
+        "symbol": "TIMELINE_PANEL_DEFAULT"
+      },
+      "reason": "空轨不占行以后，默认只有一行画面，函数的「主轨有几条」参数没有意义了；默认高度直接是同一个文件里的这个常量，仍由内边距、工具条、标尺、行高（含接缝那一行）和滚动条占位相加得出。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-21-timeline-seam-budget.root-cause.json",
+      "path": "src/workbench/timeline/timelinePanelBounds.ts",
+      "symbol": "deriveTimelinePanelDefaultHeight",
+      "anchor": {
+        "path": "src/workbench/timeline/timelinePanelBounds.ts",
+        "symbol": "TIMELINE_PANEL_DEFAULT"
+      },
+      "reason": "空轨不占行以后，默认只有一行画面，函数的「主轨有几条」参数没有意义了；默认高度直接是同一个文件里的这个常量，仍由内边距、工具条、标尺、行高（含接缝那一行）和滚动条占位相加得出。"
     }
   ],
   "retirements": [

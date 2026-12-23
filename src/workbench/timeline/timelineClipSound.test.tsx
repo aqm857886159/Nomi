@@ -7,7 +7,8 @@ const decode = vi.fn<(url: string) => Promise<number[] | null>>()
 const hasSound = vi.fn<(url: string) => Promise<boolean | null>>()
 vi.mock('../generationCanvas/nodes/render/audioPeaks', () => ({ PEAK_FLOOR: 0.12, decodeAudioPeaksFromUrl: (url: string) => decode(url) }))
 vi.mock('../../media/videoDurationProbe', () => ({ readVideoHasSound: (url: string) => hasSound(url) }))
-const { TimelineClipWave, useClipSound } = await import('./TimelineClipLayers')
+const { TimelineClipWave } = await import('./TimelineClipLayers')
+const { useClipSound } = await import('./useClipSound')
 type Clip = Parameters<typeof useClipSound>[0]
 
 const SILENCE = Array.from({ length: 100 }, () => 0.12)

@@ -4,7 +4,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // Zero-spend fixture: persisted timeline metadata only, no generation or media decoding.
 // Run: pnpm run build && node tests/ux/timeline-visual-feedback.walk.mjs
 import { launchNomiApp } from './_launchApp.mjs'
-import { clickOrFail, expect, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, proveProbe, screenshotSettled, DEFAULT_TIMEOUT_MS } from './_assert.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -193,11 +193,14 @@ try {
   const assertUsedPart = async () => {
     const expand = inspectorPanel.getByRole('button', { name: uiText('zh-CN', 'timelinePreview.previewInspector.expand'), exact: true })
     if (await expand.isVisible()) await expand.click()
-    for (const [id, text] of [['clip-a', '0:00.67 – 0:04.67'], ['clip-b', null], ['clip-c', '0:00.50 – 0:04.50']]) {
-      await timelinePanel.locator(`[data-clip-id="${id}"] [data-clip-layer="head"]`).click()
-      if (text) await expect(usedPart, `${id}: used part is not derived from clip metadata`).toHaveText(text, { timeout: DEFAULT_TIMEOUT_MS })
-      else await expect(usedPart, `${id}: an untrimmed clip should not state a used part`).toHaveCount(0)
+    const pick = (id) => timelinePanel.locator(`[data-clip-id="${id}"] [data-clip-layer="head"]`).click()
+    for (const [id, text] of [['clip-a', '0:00.67 – 0:04.67'], ['clip-c', '0:00.50 – 0:04.50']]) {
+      await pick(id)
+      await expect(usedPart, `${id}: used part is not derived from clip metadata`).toHaveText(text, { timeout: DEFAULT_TIMEOUT_MS })
     }
+    const provenBy = await proveProbe(usedPart, '选中裁过的片段，属性栏写出用的是哪一截')
+    await pick('clip-b')
+    await expectAbsent(usedPart, { provenBy, message: 'clip-b: an untrimmed clip should not state a used part' })
   }
   await assertUsedPart()
 
