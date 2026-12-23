@@ -12,14 +12,32 @@ const deltaFrame = integerFrameSchema.describe("Signed shift");
 const operationKind = <T extends string>(kind: T) => z.enum([kind]).describe("Edit");
 const editAction = <T extends string>(action: T) => z.enum([action]).describe("Mode");
 
+/** 放在哪一处的两种说法：排在哪一段前面，或从第几帧起。不能都写。 */
+const landing = {
+  beforeClipId: canonicalIdSchema.optional().describe("Insert before"),
+  startFrame: startFrame.optional(),
+};
+const oneLanding = (value: { beforeClipId?: string; startFrame?: number }) => value.beforeClipId === undefined || value.startFrame === undefined;
+
+const placeOperation = z.object({
+  kind: operationKind("place"),
+  items: z.array(z.object({
+    sourceId: canonicalIdSchema.describe("Shot, shot:version or asset"),
+    sourceStartFrame: nonNegativeFrameSchema.optional().describe("Source in"),
+    sourceEndFrame: positiveFrameSchema.optional().describe("Source out"),
+    clipId: canonicalIdSchema.optional().describe("New clip"),
+  }).strict()).min(1).max(48).describe("Play order"),
+  ...landing,
+}).strict().refine(oneLanding, { message: "write beforeClipId or startFrame, not both" });
+
 const moveOperationSchema = z
   .object({
     kind: operationKind("move"),
     clipId: targetClip,
-    startFrame,
-    targetTrackId: canonicalIdSchema.optional().describe("Destination"),
+    ...landing,
   })
-  .strict();
+  .strict()
+  .refine((value) => oneLanding(value) && (value.beforeClipId ?? value.startFrame) !== undefined, { message: "write exactly one of beforeClipId and startFrame" });
 
 const removeOperation = z.object({
   kind: operationKind("remove"),
@@ -128,6 +146,7 @@ const transitionOperations = [
 
 /** 模型能用的操作，一行一个；同一个操作有几种填法就列几份。只有我们自己代码用的操作写在内核里，模型看不见。 */
 const TIMELINE_OPERATIONS = {
+  place: [placeOperation],
   move: [moveOperationSchema],
   remove: [removeOperation.extend({ clipId: targetClip, clipIds: removeOperation.shape.clipIds.optional() }), removeOperation],
   split: [splitOperationSchema],

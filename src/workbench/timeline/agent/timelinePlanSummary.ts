@@ -2,6 +2,7 @@ import { previewTimelinePlan } from './timelinePlanPreview'
 import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
 import type { zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
 import type { TimelineState } from '../timelineTypes'
+import type { ResolvedOperation } from './resolveTimelinePlan'
 import { timelineSeconds, timelineTimecodePrecise } from '../timelineTimecode'
 
 /**
@@ -86,7 +87,7 @@ function textSentence(
   }
 }
 
-function sentence(operation: ModelTimelineOperation, timeline: TimelineState, preview: TimelineState, t: PlanTranslate): string {
+function sentence(operation: ResolvedOperation, timeline: TimelineState, preview: TimelineState, t: PlanTranslate): string {
   const fps = timeline.fps
   const clip = (clipId: string): string => {
     const label = timelineClipLabel(timeline, clipId)
@@ -94,10 +95,19 @@ function sentence(operation: ModelTimelineOperation, timeline: TimelineState, pr
   }
   const key = (suffix: string): string => `timelineEditor.agentPlan.${suffix}`
   switch (operation.kind) {
+    case 'place': {
+      const ids = new Set(operation.sequence.map((item) => item.clip.id))
+      const placed = preview.tracks.flatMap((track) => track.clips).filter((item) => ids.has(item.id))
+      const frames = placed.reduce((sum, item) => sum + item.endFrame - item.startFrame, 0)
+      return placed.length === 1
+        ? t(key('place'), { clip: placed[0].label || placed[0].id, start: timecode(placed[0].startFrame, fps), end: timecode(placed[0].endFrame, fps) })
+        : t(key('placeMany'), { count: operation.sequence.length, seconds: seconds(frames, fps) })
+    }
     case 'move': {
+      if (operation.beforeClipId !== undefined) return t(key('moveBefore'), { clip: clip(operation.clipId), before: clip(operation.beforeClipId) })
       // 目标位置被占时按序插入，落点以内核算出来的为准。
-      const placed = preview.tracks.flatMap((track) => track.clips).find((item) => item.id === operation.clipId) ?? operation
-      return t(key('move'), { clip: clip(operation.clipId), time: timecode(placed.startFrame, fps) })
+      const placed = preview.tracks.flatMap((track) => track.clips).find((item) => item.id === operation.clipId)
+      return t(key('move'), { clip: clip(operation.clipId), time: timecode(placed?.startFrame ?? operation.startFrame ?? 0, fps) })
     }
     case 'remove':
       return t(key('remove'), { clips: (operation.clipIds ?? ('clipId' in operation ? [operation.clipId] : [])).map(clip).join('、') })
@@ -137,11 +147,11 @@ function sentence(operation: ModelTimelineOperation, timeline: TimelineState, pr
 }
 
 export function timelinePlanLines(
-  operations: readonly ModelTimelineOperation[],
+  operations: readonly ResolvedOperation[],
   timeline: TimelineState,
   t: PlanTranslate,
 ): TimelinePlanLine[] {
-  const landsElsewhere = operations.some(op => op.kind === 'move' || (op.kind === 'text' && (op.action === 'add' || op.action === 'time')))
+  const landsElsewhere = operations.some(op => op.kind === 'place' || op.kind === 'move' || (op.kind === 'text' && (op.action === 'add' || op.action === 'time')))
   const preview = landsElsewhere ? previewTimelinePlan(timeline, operations) ?? timeline : timeline
   return operations.map((operation) => ({ text: sentence(operation, timeline, preview, t), technical: JSON.stringify(operation) }))
 }

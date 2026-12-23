@@ -2,6 +2,7 @@ import { registerHistoryShortcut, workspaceInputSurfaceIsActive } from '../short
 import { isTimelineShortcutEditingTarget } from '../timeline/timelineShortcuts'
 import { createStore } from 'zustand/vanilla'
 import { temporal } from 'zundo'
+import type { TimelineReceipt } from '../../../electron/shared/agentCapabilities/timelineWrite'
 import type { EditingPanelLayout } from '../preview/panelLayout'
 import type { KernelTimeline } from '../timeline/kernel/timelineSavedForm'
 
@@ -12,6 +13,8 @@ export type TimelineAgentUndoMetadata = Readonly<{
   beforeRevision: string
   afterRevision: string
   changeId: string
+  /** 改完时给的回执。同一份计划重发，原样再给一次。 */
+  receipt: TimelineReceipt
   receiptProposalId: string
   approvalId: string
   actionHash: string

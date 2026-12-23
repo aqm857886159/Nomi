@@ -2,6 +2,7 @@ import { timelineOperationSchema } from '../../../../electron/shared/agentCapabi
 import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
 import { applyTimelineOperations } from '../kernel/timelineKernel'
 import type { TimelineState } from '../timelineTypes'
+import type { ResolvedOperation } from './resolveTimelinePlan'
 
 /**
  * The plan preview is derived from the kernel, never from the raw tool
@@ -45,7 +46,7 @@ function clipSettings(timeline: TimelineState): Map<string, string> {
   const settings = new Map<string, string>()
   for (const track of timeline.tracks) {
     for (const clip of track.clips) {
-      settings.set(clip.id, JSON.stringify([clip.framing, clip.audio ?? null, clip.offsetStartFrame, clip.offsetEndFrame, clip.text ?? null]))
+      settings.set(clip.id, JSON.stringify([clip.url, clip.framing, clip.audio ?? null, clip.offsetStartFrame, clip.offsetEndFrame, clip.text ?? null]))
     }
   }
   for (const clip of timeline.textClips) settings.set(clip.id, JSON.stringify([clip.text, clip.style, clip.position, clip.scale, clip.fontFamily]))
@@ -97,13 +98,13 @@ function geometryBands(before: TimelineState, after: TimelineState): TimelinePla
 }
 
 /** Read-only: runs the plan as a `validateOnly` transaction and never commits it. */
-export function previewTimelinePlan(timeline: TimelineState, operations: readonly ModelTimelineOperation[]): TimelineState | undefined {
+export function previewTimelinePlan(timeline: TimelineState, operations: readonly ResolvedOperation[]): TimelineState | undefined {
   if (!operations.length) return undefined
   const result = applyTimelineOperations(timeline, operations, { validateOnly: true })
   return result.ok ? result.previewTimeline : undefined
 }
 
-export function timelinePlanPreviewBands(timeline: TimelineState, operations: readonly ModelTimelineOperation[]): TimelinePlanPreviewBand[] {
+export function timelinePlanPreviewBands(timeline: TimelineState, operations: readonly ResolvedOperation[]): TimelinePlanPreviewBand[] {
   const preview = previewTimelinePlan(timeline, operations)
   if (!preview) return []
   const bands = [...geometryBands(timeline, preview), ...transitionBands(timeline, preview)]

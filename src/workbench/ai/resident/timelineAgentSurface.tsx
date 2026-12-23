@@ -4,11 +4,13 @@ import { modelToolShowsReviewCard, resolveModelToolCapabilityId } from '../../..
 import { TIMELINE_WRITE_CAPABILITY } from '../../../../electron/shared/agentCapabilities/timelineWrite'
 import type { TimelineState } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { residentSelectionInput, resolveResidentSelectionMembers, type ResidentSelectionMember } from './residentContextSnapshot'
 import type { V4ComposerReference } from '../v4/agentPanelV4Types'
 import type { ResidentSurface } from './residentShellDisplay'
 import { TimelinePlanPreviewLayer } from '../../timeline/agent/TimelinePlanPreviewLayer'
 import { timelinePlanOperations, timelinePlanPreviewBands } from '../../timeline/agent/timelinePlanPreview'
+import { resolveTimelinePlan, type ResolvedOperation } from '../../timeline/agent/resolveTimelinePlan'
 import { timelinePlanLines, type TimelinePlanLine } from '../../timeline/agent/timelinePlanSummary'
 
 /**
@@ -28,6 +30,21 @@ export function timelinePlanOperationsForTool(toolName: string, args: unknown): 
   return timelinePlanOperations((args as { operations?: unknown }).operations)
 }
 
+const NOTHING_YET: readonly ResolvedOperation[] = []
+
+/** 待看的计划，来源已经换成片段。来源要打开文件才知道多长，没查完、或查不到时先不画。 */
+function useResolvedPlan(toolName: string | undefined, args: unknown): readonly ResolvedOperation[] {
+  const operations = React.useMemo(() => toolName ? timelinePlanOperationsForTool(toolName, args) : [], [toolName, args])
+  const [resolved, setResolved] = React.useState<{ of: unknown; operations: readonly ResolvedOperation[] }>()
+  React.useEffect(() => withProjectAction(({ binding, signal }) => {
+    let live = true
+    void resolveTimelinePlan(operations, { projectId: binding.projectId, fps: useWorkbenchStore.getState().timeline.fps, signal })
+      .then((plan) => { if (live && plan.ok) setResolved({ of: operations, operations: plan.operations }) }, () => undefined)
+    return () => { live = false }
+  }), [operations])
+  return resolved?.of === operations ? resolved.operations : NOTHING_YET
+}
+
 /**
  * Renders the pending plan as a read-only overlay inside the timeline's own
  * scroll container. The host is resolved while a plan is pending rather than
@@ -41,10 +58,7 @@ export function useTimelinePlanPreview(
   label: string,
 ): JSX.Element | null {
   const pending = pendingTools.find(({ call }) => isTimelinePlanTool(call.toolName))
-  const operations = React.useMemo(
-    () => pending ? timelinePlanOperationsForTool(pending.call.toolName, pending.call.args) : [],
-    [pending],
-  )
+  const operations = useResolvedPlan(pending?.call.toolName, pending?.call.args)
   const bands = React.useMemo(
     () => operations.length ? timelinePlanPreviewBands(timeline, operations) : [],
     [operations, timeline],
@@ -77,10 +91,8 @@ export function useTimelinePlanRows(
   timeline: TimelineState,
   t: (key: string, values?: Record<string, unknown>) => string,
 ): TimelinePlanLine[] {
-  return React.useMemo(
-    () => toolName && isTimelinePlanTool(toolName) ? timelinePlanLines(timelinePlanOperationsForTool(toolName, args), timeline, t) : [],
-    [args, t, timeline, toolName],
-  )
+  const operations = useResolvedPlan(toolName, args)
+  return React.useMemo(() => timelinePlanLines(operations, timeline, t), [operations, t, timeline])
 }
 
 const NO_CANVAS = Object.freeze({ persistRevision: '', nodes: Object.freeze([]), selectedNodeIds: Object.freeze([]) })

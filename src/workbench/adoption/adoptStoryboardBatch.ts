@@ -1,4 +1,5 @@
 import { buildGenerationNodeTimelineClip } from '../timeline/buildGenerationNodeTimelineClip'
+import type { UntimedCaption } from '../timeline/kernel/timelineOperationRules'
 import type { TimelineState, TimelineTextClip, TimelineTransition } from '../timeline/timelineTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import type { StoryboardTimelineUnit } from '../generationCanvas/agent/storyboardTimelinePlan'
@@ -87,7 +88,14 @@ export function storyboardCaptionText(node: { meta?: Record<string, unknown> }):
   return undefined
 }
 
-function transitionFromNode(
+/** 镜头自带的那条字幕。占满它的片段，所以从第几帧到第几帧由落轨的一方填。 */
+export function storyboardCaption(node: { id: string; meta?: Record<string, unknown> }): UntimedCaption | undefined {
+  const text = storyboardCaptionText(node)
+  return text === undefined ? undefined
+    : { id: `storyboard-caption-${node.id.replace(/[^A-Za-z0-9._-]+/g, '-')}`, sourceNodeId: node.id, text, style: 'caption' }
+}
+
+export function storyboardTransition(
   node: { meta?: Record<string, unknown> },
 ): Omit<TimelineTransition, 'fromClipId' | 'toClipId'> | undefined {
   const raw = node.meta?.transition
@@ -197,17 +205,8 @@ export async function adoptStoryboardBatch(options: AdoptStoryboardBatchOptions)
       contractHash: contractHashOfResult(node.result),
       runId: runIdOfNode(node),
     })
-    const caption = storyboardCaptionText(node)
-    if (caption) {
-      textClips.push({
-        id: `storyboard-caption-${unit.nodeId.replace(/[^A-Za-z0-9._-]+/g, '-')}`,
-        sourceNodeId: unit.nodeId,
-        text: caption,
-        style: 'caption',
-        startFrame: clip.startFrame,
-        endFrame: clip.endFrame,
-      })
-    }
+    const caption = storyboardCaption(node)
+    if (caption) textClips.push({ ...caption, startFrame: clip.startFrame, endFrame: clip.endFrame })
     cursor = clip.startFrame + clip.frameCount
   }
 
@@ -219,7 +218,7 @@ export async function adoptStoryboardBatch(options: AdoptStoryboardBatchOptions)
   if (placedNodes.length > 1) {
     const nodes = nodesAtRequest
     for (let index = 0; index < placedNodes.length - 1; index += 1) {
-      const transition = transitionFromNode(nodes.find((node) => node.id === placedNodes[index].nodeId) || {})
+      const transition = storyboardTransition(nodes.find((node) => node.id === placedNodes[index].nodeId) || {})
       if (!transition) continue
       transitions.push({
         fromClipId: placedNodes[index].clipId,

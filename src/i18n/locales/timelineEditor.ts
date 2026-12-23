@@ -62,7 +62,10 @@ export const zhTimelineEditor = {
   },
   // Agent 编辑计划的逐条摘要：用户读秒和片段名，帧和 id 只进 tooltip（合同 §2.8）。
   agentPlan: {
+    place: '放上「{{clip}}」：{{start}} 到 {{end}}',
+    placeMany: '放上 {{count}} 段，共 {{seconds}} 秒',
     move: '{{clip}}：移到 {{time}}',
+    moveBefore: '「{{clip}}」挪到「{{before}}」之前',
     remove: '删除 {{clips}}',
     split: '{{clip}}：在 {{time}} 处分割',
     trimShortenStart: '{{clip}}：开头收紧 {{seconds}} 秒',
@@ -225,7 +228,10 @@ export const enTimelineEditor = {
     sourceWindow: 'Source frames {{start}}–{{end}} · {{left}} trimmed left · {{right}} trimmed right',
   },
   agentPlan: {
+    place: 'Place “{{clip}}”: {{start}} to {{end}}',
+    placeMany: 'Place {{count}} clips, {{seconds}}s in total',
     move: '{{clip}}: move to {{time}}',
+    moveBefore: 'Move “{{clip}}” before “{{before}}”',
     remove: 'Remove {{clips}}',
     split: '{{clip}}: split at {{time}}',
     trimShortenStart: '{{clip}}: tighten the head by {{seconds}}s',

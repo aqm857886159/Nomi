@@ -43,7 +43,7 @@ function normalizeFrame(value: unknown): number {
 function resolveSelectedResult(node: GenerationCanvasNode, resultId?: string): GenerationNodeResult | null {
   const selectedResultId = readString(resultId)
   if (!selectedResultId) return node.result || null
-  return (node.history || []).find((result) => result.id === selectedResultId) || null
+  return [node.result, ...(node.history || [])].find((result) => result?.id === selectedResultId) || null
 }
 
 function resolveClipType(node: GenerationCanvasNode, result: GenerationNodeResult | null): TimelineClipType {

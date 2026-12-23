@@ -8,9 +8,8 @@ export type TimelineDiagnostic = {
   message: string
   operationIndex?: number
 }
-/** 这次操作顺带挪动的片段（不是它点名要改的那段）。 */
-export type ShiftedClip = { clipId: string; label: string; trackId: string; fromFrame: number; toFrame: number }
-export type Notes = { diagnostics: TimelineDiagnostic[]; shiftedClips: ShiftedClip[] }
+/** occupied：这一步放的声音压到了别的声音。整批做完还压着，就拿它当拒绝的理由。 */
+export type Notes = { diagnostics: TimelineDiagnostic[]; occupied?: TimelineDiagnostic }
 export const warn = (notes: Notes, code: string, message: string) => { notes.diagnostics.push({ code, severity: 'warning', path: 'operation', message }) }
 export type TimelineValidationResult = { ok: boolean; diagnostics: TimelineDiagnostic[] }
 
@@ -71,7 +70,7 @@ function inspectOverlaps(track: TimelineTrack, trackPath: string, report: Report
   ordered.forEach(({ clip }, position) => {
     for (const next of ordered.slice(position + 1)) {
       if (next.clip.startFrame >= clip.endFrame) break
-      report('clips_overlap', `${trackPath}.clips[${next.index}]`, 'Clips on a track must not overlap', [clip.id, next.clip.id].sort().join(' '))
+      report('clips_overlap', `${trackPath}.clips[${next.index}]`, `${clip.id} (${clip.startFrame}-${clip.endFrame}) and ${next.clip.id} (${next.clip.startFrame}-${next.clip.endFrame}) overlap`, [clip.id, next.clip.id].sort().join(' '))
     }
   })
 }

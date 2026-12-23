@@ -2,11 +2,11 @@ import equal from 'fast-deep-equal'
 import type { Composition } from '../composition'
 import { savedTrackType, type TimelineState } from '../timelineTypes'
 import { clampInteger, clampTimelineScale, lastEndOf } from './timelineGeometry'
-import { inspectTimeline, validateTimeline, type ShiftedClip, type TimelineDiagnostic } from './timelineInspect'
-import { TimelineRefusal, applyOperationRule, type TimelineOperation } from './timelineOperationRules'
+import { inspectTimeline, validateTimeline, type Notes, type TimelineDiagnostic } from './timelineInspect'
+import { TimelineRefusal, applyOperationRule, type PlaceInOrder, type TimelineOperation } from './timelineOperationRules'
 
 export { validateTimeline }
-export type { ShiftedClip, TimelineOperation }
+export type { PlaceInOrder, TimelineOperation }
 
 type TimelineDiffEntry = { path: string; before: unknown; after: unknown }
 export type TimelineDiff = { changed: boolean; entries: TimelineDiffEntry[] }
@@ -25,8 +25,6 @@ export type TimelineEditResult<T extends TimelineState = TimelineState> = {
   /** 算到哪一步就是哪一步，没成也给。 */
   previewTimeline: T
   diagnostics: TimelineDiagnostic[]
-  /** 没点名、但为了腾位置一起挪动了的片段。 */
-  shiftedClips: ShiftedClip[]
   appliedOperationCount: number
 }
 export type TimelineApplyResult<T extends TimelineState = TimelineState> = TimelineEditResult<T> & { diff: TimelineDiff; revision: string }
@@ -129,50 +127,48 @@ function soundPastPicture({ tracks }: TimelineState): { frames: number; clipId?:
 /**
  * 改时间轴内容的唯一入口。整批要么全成，要么一处不动。
  * 老项目里本来就有的毛病不拦：只有这次操作新带来的问题才拒绝。
+ * 重叠等整批做完再看：中间一步压着、后面一步挪开了的不算。
  */
 export function editTimeline<T extends TimelineState>(timeline: T, operations: readonly TimelineOperation[]): TimelineEditResult<T> {
   const input = inspectTimeline(timeline)
   const diagnostics: TimelineDiagnostic[] = []
-  const shiftedClips: ShiftedClip[] = []
   if (!input.readable) {
-    return { ok: false, timeline, previewTimeline: timeline, diagnostics: input.findings.map((finding) => finding.diagnostic), shiftedClips, appliedOperationCount: 0 }
+    return { ok: false, timeline, previewTimeline: timeline, diagnostics: input.findings.map((finding) => finding.diagnostic), appliedOperationCount: 0 }
   }
   const baseline = normalizeKernelTimeline(timeline)
-  let known = new Set(input.findings.map((finding) => finding.key))
   let candidate = baseline
+  let known = new Set(input.findings.map((finding) => finding.key))
+  const overlaps = new Map<string, TimelineDiagnostic>()
+  // 错误排在提醒前面：调用方拿第一条当失败原因。
+  const refused = (errors: TimelineDiagnostic[], operationIndex: number): TimelineEditResult<T> =>
+    ({ ok: false, timeline, previewTimeline: candidate, diagnostics: [...errors, ...diagnostics], appliedOperationCount: operationIndex })
   for (const [operationIndex, operation] of operations.entries()) {
-    const notes = { diagnostics: [] as TimelineDiagnostic[], shiftedClips }
+    const notes: Notes = { diagnostics: [] }
     let errors: TimelineDiagnostic[]
     try {
       candidate = normalizeKernelTimeline(applyOperationRule(candidate, operation, notes) as T)
       const { findings } = inspectTimeline(candidate)
+      const fresh = findings.filter((finding) => !known.has(finding.key))
+      const overlapping = fresh.filter(({ diagnostic }) => diagnostic.code === 'clips_overlap')
       // 切开不多占一帧：查出来的重叠都是原来那段本来就有的，只是换了 id。
-      const old = ({ key, diagnostic }: (typeof findings)[number]) => known.has(key) || (operation.kind === 'split' && diagnostic.code === 'clips_overlap')
-      errors = findings.filter((finding) => !old(finding)).map((finding) => finding.diagnostic)
+      if (operation.kind !== 'split' || overlaps.size > 0) overlapping.forEach(({ key, diagnostic }) => overlaps.set(key, { ...(notes.occupied ?? diagnostic), operationIndex }))
+      errors = fresh.filter((finding) => !overlapping.includes(finding)).map((finding) => finding.diagnostic)
       known = new Set(findings.map((finding) => finding.key))
     } catch (error) {
       if (!(error instanceof TimelineRefusal)) throw error
       errors = [error.diagnostic]
     }
     diagnostics.push(...notes.diagnostics.map((entry) => ({ ...entry, operationIndex })))
-    if (errors.length > 0) {
-      // 错误排在提醒前面：调用方拿第一条当失败原因。
-      return {
-        ok: false,
-        timeline,
-        previewTimeline: candidate,
-        diagnostics: [...errors.map((entry) => ({ ...entry, operationIndex })), ...diagnostics],
-        shiftedClips: [],
-        appliedOperationCount: operationIndex,
-      }
-    }
+    if (errors.length > 0) return refused(errors.map((entry) => ({ ...entry, operationIndex })), operationIndex)
   }
+  const left = [...overlaps].flatMap(([key, diagnostic]) => known.has(key) ? [diagnostic] : [])
+  if (left.length > 0) return refused(left, left[0].operationIndex ?? 0)
   const result = equal(baseline, candidate) ? timeline : candidate
   const past = soundPastPicture(candidate)
   if (past.frames > soundPastPicture(baseline).frames) {
     diagnostics.push({ code: 'sound_outlasts_picture', severity: 'warning', path: 'timeline', message: `${past.clipId} now runs ${past.frames} frames past the last picture; the film ends in black for that long` })
   }
-  return { ok: true, timeline: result, previewTimeline: result, diagnostics, shiftedClips, appliedOperationCount: operations.length }
+  return { ok: true, timeline: result, previewTimeline: result, diagnostics, appliedOperationCount: operations.length }
 }
 
 /** 同一件事，另外带上改动清单和版本号：给 Agent 的计划预览和提交用。 */
@@ -191,7 +187,6 @@ export function applyTimelineOperations<T extends TimelineState>(
       previewTimeline: timeline,
       diff: { changed: false, entries: [] },
       diagnostics: [{ code: 'stale_revision', severity: 'error', path: 'options.expectedRevision', message: 'Timeline revision no longer matches the edit plan' }],
-      shiftedClips: [],
       appliedOperationCount: 0,
       revision: currentRevision,
     }

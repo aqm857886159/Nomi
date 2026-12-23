@@ -343,6 +343,9 @@ async function mediaAssets(runtime: MediaToolRuntime, boundProjectId?: unknown, 
     .filter((asset): asset is ProjectMediaAsset => Boolean(asset))
 }
 
+/** 项目素材库里能放上时间轴的素材。 */
+export const projectMediaAssets = (projectId: string, signal: AbortSignal) => mediaAssets(defaultRuntime, projectId, signal)
+
 async function requireMedia(assetId: string, runtime: MediaToolRuntime, boundProjectId?: unknown, signal?: AbortSignal): Promise<ProjectMediaAsset> {
   const asset = (await mediaAssets(runtime, boundProjectId, signal)).find((candidate) => candidate.id === assetId)
   if (!asset) throw new Error(`media_not_found: ${assetId}`)

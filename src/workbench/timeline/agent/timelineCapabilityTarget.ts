@@ -26,6 +26,11 @@ import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { resolveClipAudio } from '../clipAudio'
 import type { TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
+import { planStoryboardTimeline } from '../../generationCanvas/agent/storyboardTimelinePlan'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import type { TimelineDiagnostic } from '../kernel/timelineInspect'
+import { resolveTimelinePlan } from './resolveTimelinePlan'
+import { timelineReceipt } from './timelineReceipt'
 
 type JsonRecord = Record<string, unknown>
 
@@ -167,11 +172,15 @@ function projectTimelineDiff(diff: Readonly<{
   }
 }
 
-function previewPlan(plan: TimelineEditPlanInput, base: TimelineState) {
-  const result = applyTimelineOperations(base, plan.operations, {
+/** 试算一份计划：来源照样真去查，时间轴一处不动。 */
+export async function previewTimelineEditPlan(plan: TimelineEditPlanInput, { projectId, signal }: { projectId: string; signal: AbortSignal }): Promise<JsonRecord> {
+  const resolved = await resolveTimelinePlan(plan.operations, { projectId, fps: readWorkbenchTimeline().fps, signal })
+  const base = readWorkbenchTimeline()
+  const result = applyTimelineOperations(base, resolved.ok ? resolved.operations : [], {
     expectedRevision: plan.baseRevision,
     validateOnly: true,
   })
+  if (!resolved.ok && result.ok) Object.assign(result, { ok: false, diagnostics: resolved.diagnostics })
   return {
     operation: 'propose_edit_plan' as const,
     planId: plan.planId,
@@ -187,30 +196,27 @@ function previewPlan(plan: TimelineEditPlanInput, base: TimelineState) {
   }
 }
 
-export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' }>): JsonRecord {
+export function executeTimelineReadTarget(input: Exclude<TimelineReadInput, { operation: 'preview_timeline' | 'propose_edit_plan' }>): JsonRecord {
   const timeline = input.operation === 'read_timeline' ? readWorkbenchTimelineSnapshot() : readWorkbenchTimeline()
   if (input.operation === 'read_timeline') {
     return { operation: input.operation, ...projectTimeline(timeline) }
   }
-  if (input.operation === 'inspect_timeline_range') {
-    return {
-      operation: input.operation,
-      revision: timelineRevision(timeline),
-      startFrame: input.startFrame,
-      endFrame: input.endFrame,
-      tracks: timeline.tracks.map((track) => ({
-        id: track.id,
-        type: savedTrackType(track),
-        clips: track.clips
-          .filter((clip) => intersects(clip.startFrame, clip.endFrame, input.startFrame, input.endFrame))
-          .map((clip) => compactClip(clip, track.id)),
-      })),
-      textClips: timeline.textClips
+  return {
+    operation: input.operation,
+    revision: timelineRevision(timeline),
+    startFrame: input.startFrame,
+    endFrame: input.endFrame,
+    tracks: timeline.tracks.map((track) => ({
+      id: track.id,
+      type: savedTrackType(track),
+      clips: track.clips
         .filter((clip) => intersects(clip.startFrame, clip.endFrame, input.startFrame, input.endFrame))
-        .map(compactTextClip),
-    }
+        .map((clip) => compactClip(clip, track.id)),
+    })),
+    textClips: timeline.textClips
+      .filter((clip) => intersects(clip.startFrame, clip.endFrame, input.startFrame, input.endFrame))
+      .map(compactTextClip),
   }
-  return previewPlan(input, timeline)
 }
 
 function failure(
@@ -234,11 +240,10 @@ function failure(
   return { operation, ok: false, revision, code, ...extra } as TimelineWriteResult
 }
 
-function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<TimelineWriteInput, { operation: 'apply_edit_plan' }> }): TimelineWriteResult {
+async function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<TimelineWriteInput, { operation: 'apply_edit_plan' }> }): Promise<TimelineWriteResult> {
   const { input } = request
   const ports = createWorkbenchAdoptionPorts()
-  const base = ports.readTimeline()
-  const currentRevision = timelineRevision(base)
+  const currentRevision = timelineRevision(ports.readTimeline())
   const projectId = writeProjectId(request)
   if (!projectId) return failure(input.operation, 'project_scope_required', currentRevision)
   if (request.preconditions.timeline.revision !== input.baseRevision) {
@@ -262,7 +267,6 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
     existing.afterRevision === currentRevision &&
     existing.planSignature === signature
   ) {
-    const replayPreview = previewPlan(input, head.value)
     return {
       operation: input.operation,
       planId: input.planId,
@@ -270,40 +274,41 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
       ok: true,
       applied: false,
       replayed: true,
-      validateOnly: replayPreview.validateOnly,
       baseRevision: input.baseRevision,
       revision: currentRevision,
-      appliedOperationCount: replayPreview.appliedOperationCount,
-      diagnostics: replayPreview.diagnostics,
-      diff: replayPreview.diff,
+      appliedOperationCount: input.operations.length,
       changeId: existing.changeId,
+      ...existing.receipt,
     }
   }
 
-  const result = applyTimelineOperations(base, input.operations, {
+  const refused = (diagnostics: TimelineDiagnostic[], revision: string) =>
+    failure(input.operation, diagnostics[0]?.code ?? 'timeline_plan_invalid', revision, { planId: input.planId, diagnostics })
+  const resolved = await resolveTimelinePlan(input.operations, { projectId, fps: ports.readTimeline().fps, signal: request.signal })
+  // 查来源要等文件打开；这期间项目可能换了、时间轴可能被手改了，都以现在的为准再核一次。
+  assertExecutionCurrent(request)
+  const base = ports.readTimeline()
+  const result = applyTimelineOperations(base, resolved.ok ? resolved.operations : [], {
     expectedRevision: input.baseRevision,
   })
-  if (!result.ok) {
-    return failure(input.operation, result.diagnostics[0]?.code ?? 'timeline_plan_invalid', result.revision, {
-      planId: input.planId,
-      diagnostics: result.diagnostics,
-      diff: projectTimelineDiff(result.diff),
-    })
-  }
+  if (!result.ok) return refused(result.diagnostics, result.revision)
+  if (!resolved.ok) return refused(resolved.diagnostics, result.revision)
 
+  const { nodes, edges } = useGenerationCanvasStore.getState()
+  const receipt = timelineReceipt(base, result.timeline, resolved.operations, result.diagnostics, planStoryboardTimeline(nodes, edges).units.map((unit) => unit.nodeId))
   const changeId = makeChangeId('timeline', request.receiptProposalId)
   const metadata: TimelineAgentUndoMetadata = {
     projectId,
     planId: input.planId,
     planSignature: signature,
-    beforeRevision: currentRevision,
+    beforeRevision: input.baseRevision,
     afterRevision: result.revision,
     changeId,
+    receipt,
     receiptProposalId: request.receiptProposalId,
     approvalId: request.approvalId,
     actionHash: request.actionHash,
   }
-  assertExecutionCurrent(request)
   try {
     ports.commitTimeline(result.timeline, base, metadata)
   } catch (error) {
@@ -325,9 +330,8 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
     baseRevision: input.baseRevision,
     revision: result.revision,
     appliedOperationCount: result.appliedOperationCount,
-    diagnostics: result.diagnostics,
-    diff: projectTimelineDiff(result.diff),
     changeId,
+    ...receipt,
   }
 }
 
@@ -382,7 +386,7 @@ function undoPlan(request: TimelineWriteTargetExecution & { input: Extract<Timel
   }
 }
 
-export function executeTimelineWriteTarget(request: TimelineWriteTargetExecution): TimelineWriteResult {
+export async function executeTimelineWriteTarget(request: TimelineWriteTargetExecution): Promise<TimelineWriteResult> {
   assertExecutionCurrent(request)
   if (request.input.operation === 'apply_edit_plan') {
     return applyPlan(request as TimelineWriteTargetExecution & {
