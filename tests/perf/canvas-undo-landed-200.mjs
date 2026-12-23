@@ -64,7 +64,19 @@ try {
       await frame()
     }, { nodes, runId })
     // Snapshot writes, image decode and the initial 200-node mount are setup work.
-    await win.locator('.react-flow__node[data-id="shot-0"]').waitFor({ state: 'attached' })
+    // 这一步在夜跑里间歇超时过（run 50783277979、50935338523），本机复现不出。超时照样红，只是把现场写进日志。
+    await win.locator('.react-flow__node[data-id="shot-0"]').waitFor({ state: 'attached' }).catch(async (error) => {
+      const scene = await win.evaluate(() => {
+        const state = window.__nomiCanvasStore?.getState()
+        return {
+          url: location.hash, visibility: document.visibilityState, ready: state?.isReady, storeNodes: state?.nodes.length,
+          domNodes: document.querySelectorAll('.react-flow__node').length,
+          viewport: document.querySelector('.react-flow__viewport')?.style.transform ?? null,
+          pane: document.querySelector('.react-flow')?.getBoundingClientRect().toJSON() ?? null,
+        }
+      })
+      throw new Error(`Timeout: landed canvas never mounted shot-0; scene ${JSON.stringify(scene)}\n${error.message}`)
+    })
     const snapshot = fs.readdirSync(projectsDir).map(dir => path.join(projectsDir, dir, '.nomi', 'project.json')).find(file => fs.existsSync(file))
     assert.ok(snapshot, 'Missing project snapshot')
     const savedLanding = () => JSON.parse(fs.readFileSync(snapshot, 'utf8')).payload.generationCanvas?.nodes?.[0]?.runs?.some(run => run.id === runId && run.status === 'success')

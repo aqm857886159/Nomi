@@ -101,6 +101,12 @@ export const CI_ONLY = Object.freeze([
       'check:verb-host-conformance',
     ],
   },
+  {
+    reason: '扫描全仓受版本控制的 JS/TS 文件，并核对 nightly 走查清单。为避免每次推送全仓扫描，保留在 CI 的 gates:contracts，待推送前选择器覆盖这两类输入后再迁入',
+    gates: [
+      'check:security-policy',
+    ],
+  },
 ])
 
 /** gates:contracts 脚本里的完整门列表：`run-gates-contracts.mjs` 之后所有不以 `--` 开头的词，不按名字前缀过滤。 */
