@@ -25,6 +25,7 @@ import {
   tomlEscapeValue,
   type McpWriteRefusal,
 } from './hostConfigWrite'
+import { MCP_HTTP_PORT_ENV } from './mcpHttpEndpoint'
 import {
   forwarderEntry,
   needsBootUpgrade,
@@ -163,10 +164,14 @@ function installedMacLauncher(): string | null {
 function instanceLocationEnv(settingsDir: string): Record<string, string> {
   const capabilityDir = capabilityDirFromEnvironment()
   const projectsRoot = projectsRootFromEnvironment()
+  const rawPort = String(process.env[MCP_HTTP_PORT_ENV] ?? '').trim()
+  const parsedPort = Number(rawPort)
+  const isolatedHttpPort = capabilityDir && rawPort && Number.isInteger(parsedPort) && parsedPort > 0 ? rawPort : null
   return {
     [SETTINGS_ROOT_ENV]: settingsDir,
     ...(capabilityDir ? { [CAPABILITY_DIR_ENV]: capabilityDir } : {}),
     ...(projectsRoot ? { [PROJECT_ROOT_ENV]: projectsRoot } : {}),
+    ...(isolatedHttpPort ? { [MCP_HTTP_PORT_ENV]: isolatedHttpPort } : {}),
   }
 }
 

@@ -48,7 +48,7 @@ if (!verifyMcpClient(client, proof)) {
     return Number.isInteger(port) && port > 0 ? probeLoopbackConnect(port, signal) : ('ready' as const)
   }
   const appCommand = String(process.env.NOMI_MCP_APP_COMMAND || '').trim() || resolveDefaultAppCommand()
-  const offline: OfflineDiscovery | undefined = trusted ? {
+  const offlineDiscovery: OfflineDiscovery | undefined = trusted ? {
     isPassive: isPassiveRequest,
     answer: (request) => answerPassiveRequest(request, resolveLauncherLocale()),
     instance: () => {
@@ -71,6 +71,6 @@ if (!verifyMcpClient(client, proof)) {
   // stdout 整条给 JSON-RPC；诊断只走 stderr。
   void bridgeStdioToHttp(new StdioServerTransport(), upstream, {
     onError: reportError,
-    offline,
+    offline: offlineDiscovery,
   }).then(() => { stopTestInstance(); process.exit(0) })
 }

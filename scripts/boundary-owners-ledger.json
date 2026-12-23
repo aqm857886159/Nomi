@@ -96,8 +96,8 @@
       "contract": "docs/fixes/2026-09-28-mcp-passive-request-cold-launch.root-cause.json",
       "path": "electron/capabilityCore/mcpNodeLauncher.ts",
       "symbol": "invokeIfOpen",
-      "anchor": { "path": "electron/capabilityCore/mcpHttpForwarder.ts", "symbol": "offline" },
-      "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳；被动请求不冷启的不变量由 mcpHttpForwarder.ts#offline（answerPassiveRequest / isPassiveRequest）承担。"
+      "anchor": { "path": "electron/capabilityCore/mcpHttpForwarder.ts", "symbol": "offlineDiscovery" },
+      "reason": "Slice A (PR #1924): mcpNodeLauncher.ts 收口为 mcpHttpForwarder.ts 薄壳；被动请求不冷启的不变量由 mcpHttpForwarder.ts#offlineDiscovery（answerPassiveRequest / isPassiveRequest）承担。"
     },
     {
       "contract": "docs/fixes/2026-12-13-mcp-launcher-relaunch-race.root-cause.json",
