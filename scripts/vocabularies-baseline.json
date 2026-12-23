@@ -118,6 +118,18 @@
     },
     {
       "members": [
+        "cancelled",
+        "done",
+        "failed",
+        "not_sent",
+        "unknown",
+        "unretrieved"
+      ],
+      "reason": "一次出价里一镜到头的结局（docs/engineering/concept-owners/production.offer-end.json）：成了 / 没成 / 待取回 / 待核对 / 没发出去 / 取消了。作业状态与视频深度阶段各是别的事实，没有「没发出去 / 待取回」这几格，不能复用。",
+      "site": "electron/shared/productionOfferEnd.ts::variable:OFFER_OUTCOMES/as-const"
+    },
+    {
+      "members": [
         "appendNodeRun",
         "applyRunOutcome",
         "dismissNodeError",

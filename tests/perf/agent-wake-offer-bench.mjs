@@ -6,10 +6,10 @@
 //   · reopenMs：重开项目第一次问，40 镜各读一次盘。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { require as tsxRequire } from 'tsx/cjs/api'
+import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i < 0 ? fallback : process.argv[i + 1] }
@@ -22,7 +22,7 @@ const WRITES = 20
 const { createOfferEndTable } = tsxRequire('../../electron/shared/productionOfferEnd.ts', import.meta.url)
 const { createProductionRunRepository } = tsxRequire('../../electron/productionRun/productionRunRepository.ts', import.meta.url)
 
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nomi-offer-bench-'))
+const root = makeTempDir('nomi-offer-bench-')
 const repository = createProductionRunRepository({ projectDirResolver: () => root })
 const shotIds = Array.from({ length: SHOTS }, (_, index) => `s${index + 1}`)
 // 真画布单镜 Run 一份约几十 KB；提示词撑到这个量级。

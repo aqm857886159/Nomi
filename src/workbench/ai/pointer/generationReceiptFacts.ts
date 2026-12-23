@@ -3,7 +3,7 @@
 import type { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
-import type { OfferEnd } from '../../../../electron/shared/productionOfferEnd'
+import { OFFER_OUTCOMES, type OfferEnd, type OfferOutcome } from '../../../../electron/shared/productionOfferEnd'
 import { currentPresentation, generationPresentationOutcome, offerShots, presentationIsOpen, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
 import { productionNodeIdForShot } from '../../../../electron/shared/productionShotPhase'
 import type { V4FlowItem } from '../v4/agentPanelV4Types'
@@ -59,8 +59,6 @@ function listedShots(run: LandingRuns[string] | undefined): readonly (ReceiptSho
 }
 
 type ShotEnd = OfferEnd['shots'][number]['end']
-/** 没成的几类，按这个先后报数；每一类叫什么在词典 `receiptPart` 里按同一个键查。 */
-const UNFINISHED = ['failed', 'unretrieved', 'unknown', 'not_sent', 'cancelled'] as const
 
 /**
  * 那一行数的几镜：挂着缩略图的那几镜，加上账本说没发出去、不挂缩略图的那几镜；各带账本（`offerEnds`）的结论。
@@ -90,7 +88,7 @@ export type ReceiptLine = Readonly<{
   completed: number
   failed: number
   /** 只有「失败」之外还有别的没成时才带：逐类几镜。 */
-  unfinished?: Readonly<Partial<Record<(typeof UNFINISHED)[number], number>>>
+  unfinished?: Readonly<Partial<Record<Exclude<OfferOutcome, 'done'>, number>>>
 }>
 
 /**
@@ -113,7 +111,7 @@ export function receiptLine(
   const count = (state: (typeof states)[number]) => states.filter((value) => value === state).length
   const completed = count('done')
   const failed = count('failed')
-  const unfinished = Object.fromEntries(UNFINISHED.flatMap((state) => (count(state) ? [[state, count(state)]] : [])))
+  const unfinished = Object.fromEntries(OFFER_OUTCOMES.flatMap((state) => (state !== 'done' && count(state) ? [[state, count(state)]] : [])))
   const itemized = Object.keys(unfinished).some((state) => state !== 'failed')
   const phase = count('running')
     ? 'generating'

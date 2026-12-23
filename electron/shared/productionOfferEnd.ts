@@ -9,7 +9,9 @@ import { jobsForShot, latestJobForShot } from "./productionShotJobs";
 import { jobAwaitsRetrieval } from "./productionShotPhase";
 import { spendAuthorizationGates } from "./productionSpendAuthority";
 
-export type OfferOutcome = "done" | "failed" | "unretrieved" | "unknown" | "not_sent" | "cancelled";
+/** 一镜到头的几种结局，报数按这个先后。记录行的词条按这几个键查。 */
+export const OFFER_OUTCOMES = ["done", "failed", "unretrieved", "unknown", "not_sent", "cancelled"] as const;
+export type OfferOutcome = (typeof OFFER_OUTCOMES)[number];
 /** `running` = 还会自己往下走；`uncounted` = 不归这一批（放手了 / 他自己去掉、取消、打字收走的）。 */
 export type ShotEnd = OfferOutcome | "running" | "uncounted";
 
