@@ -278,7 +278,10 @@ async function runFortyShotLongChat(opts: LongChatOptions = {}) {
   const compactIfNeeded = async (turn: number) => {
     if (opts.blockCompaction) return
     const before = totalRequestsTokens()
-    faux.setResponses([fauxAssistantMessage('summary placeholder')])
+    faux.setResponses([
+      fauxAssistantMessage('summary placeholder'),
+      fauxAssistantMessage('turn prefix placeholder'),
+    ])
     const didCompact = await maybeCompactLaneSession({
       session,
       model,
