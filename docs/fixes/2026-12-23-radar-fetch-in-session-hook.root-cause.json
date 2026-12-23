@@ -1,0 +1,145 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-23-radar-fetch-in-session-hook",
+  "problem_type": "耗时无上界的外部抓取挂在有时限的开场钩子里，超时只留下「没查成」",
+  "symptom": "开会话看到的每日雷达连续多天是「超时，没查成」或「另一个会话的雷达还没出结果」，用户反馈和文档漂移从没在钩子里成功过",
+  "direct_cause": "钩子前台现抓并限时 60 秒 / 100 秒：反馈雷达每次重下全部轨迹（约 107 秒）且 wrangler 在仓库根起（46–71 秒超过 20 秒上限），文档漂移复核全串行（约 391 秒）；夜跑段另在前台同步调 gh",
+  "class_root": "看结果和取结果是同一个动作，于是抓取有多慢开会话就要等多久，时限一到结果整份丢掉；没有「最近一次成功」这份独立状态",
+  "context": {
+    "kind": "not-context-related"
+  },
+  "affected_population": [
+    "每个开 Claude Code 会话的人，首当其冲是靠雷达分诊的协调会话"
+  ],
+  "scope_paths": [
+    "scripts/daily-radar-session.mjs",
+    "scripts/intake-radar.mjs",
+    "scripts/model-doc-drift.ts",
+    "scripts/lib/intake-radar/cloudflare.mjs",
+    "scripts/lib/intake-radar/store.mjs",
+    "scripts/lib/intake-radar/trajectorySample.mjs",
+    "scripts/lib/intake-radar/aggregate.mjs",
+    "scripts/lib/transientRetry.mjs",
+    "scripts/model-radar.ts",
+    "evals/t-text/arms.mjs"
+  ],
+  "entry_points": [
+    "SessionStart 钩子 scripts/claude-hooks/daily-radar.sh",
+    "手动 pnpm run intake:radar / radar:docs"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.rfc-editor.org/rfc/rfc5861",
+      "checked_at": "2026-12-23",
+      "purpose": "stale-while-revalidate：先给旧结果，后台取新的"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://nodejs.org/api/child_process.html#optionsdetached",
+      "checked_at": "2026-12-23",
+      "purpose": "detached + unref + stdio ignore 让子进程在父进程退出后继续"
+    }
+  ],
+  "invariants": [
+    "开会话的路径里没有任何外部抓取，只读结果文件和本地账本",
+    "成功和尝试分格存，失败写不掉上次成功",
+    "整台机器同时只有一个后台抓取，超过上限结束整棵进程"
+  ],
+  "invariant_owner_layer": {
+    "layer": "scripts/daily-radar-session.mjs",
+    "tests": [
+      "scripts/daily-radar-session.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-06",
+  "doors": [
+    {
+      "kind": "write",
+      "path": "scripts/daily-radar-session.mjs",
+      "symbol": "fetchRadars"
+    },
+    {
+      "kind": "read",
+      "path": "scripts/daily-radar-session.mjs",
+      "symbol": "runSession"
+    }
+  ],
+  "door_reduction": {
+    "before": 3,
+    "after": 2,
+    "why_not": "一扇写（后台抓取）、一扇读（开会话）是抓和看分开本身；原来的夜跑前台现查这第三扇已删"
+  },
+  "generality_proof": "RADARS 是唯一清单，四个来源（含夜跑）走同一条抓取、同一把锁、同一份结果；开会话的函数拿不到任何抓取用的原料，只拿结果文件",
+  "shared_boundaries": [
+    {
+      "path": "scripts/daily-radar-session.mjs",
+      "symbol": "fetchRadars",
+      "responsibility": "唯一执行抓取并落结果的地方；开会话只读它写下的结果"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "scripts/daily-radar-session.mjs",
+      "entry_point": "RADARS",
+      "disposition": "enforced",
+      "evidence": "夜跑走查原来在前台同步调 gh，本次并入同一清单"
+    },
+    {
+      "path": "scripts/claude-hooks/daily-radar.sh",
+      "entry_point": "SessionStart",
+      "disposition": "enforced",
+      "evidence": "只 exec 会话脚本，超时与无摘要由 daily-radar-session.node-test.mjs 的真进程用例守"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "任何新加进开场钩子的联网检查都会再撞时限",
+    "same_class_scan": [
+      "git grep -lE \"daily-radar-session|daily-radar\\.json|intake-radar\\.mjs|model-doc-drift\" -- scripts .claude package.json docs/engineering",
+      "node scripts/door-map.mjs radarStateFile（只扫 src/electron，为 0 扇；脚本侧按上一条 git grep 核）"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "route-deletion",
+    "enforcement_path": "scripts/daily-radar-session.mjs",
+    "invariant": "开会话没有前台抓取这条路",
+    "failure_mode": "新来源只能加进 RADARS，由后台进程跑",
+    "exception_policy": "none",
+    "strategy": "删掉限时现抓、等锁和夜跑前台现查三条路径，抓取只剩后台一条",
+    "artifacts": [
+      "scripts/daily-radar-session.mjs",
+      "scripts/daily-radar-session.node-test.mjs"
+    ]
+  },
+  "regression_tests": [
+    "scripts/daily-radar-session.node-test.mjs",
+    "scripts/intake-radar.node-test.mjs",
+    "scripts/model-doc-drift.test.ts",
+    "scripts/lib/intake-radar/cloudflare.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "scripts/daily-radar-session.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "scripts/daily-radar-session.mjs"
+    ],
+    "rationale": "同一提交删掉前台限时现抓、等锁等待、夜跑前台现查和它的当天缓存"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "不变量不由第三方依赖控制；不新增依赖",
+    "exit_criteria": []
+  },
+  "migration": "结果文件换名 daily-radar-latest.json，旧工作树的旧钩子写旧文件互不覆盖；都是可重建的缓存，升级后首次显示还没抓到过并后台抓",
+  "residual_risks": [
+    "Windows 上脱离会话与整棵进程结束未实测（真进程用例在 win32 跳过）",
+    "断网场景用假 gh 与假结果验，未真断网"
+  ]
+}

@@ -56,12 +56,10 @@ export function hookEnvironment(dir, tree) {
   const today = '2026-12-16'
   const sampleSummary = kind => Array.from({ length: 10 }, (_, i) => `• ${kind} fixture status line ${i + 1}: baseline healthy, 0 blocking drifts detected`).join('\n')
   fs.writeFileSync(path.join(cache, 'inbox.json'), JSON.stringify({ version: 1, items: [] }))
-  fs.writeFileSync(path.join(cache, 'daily-radar.json'), JSON.stringify({
-    date: today,
-    intake: { ok: true, at: '09:00', text: sampleSummary('intake') },
-    models: { ok: true, at: '09:00', text: sampleSummary('models') },
-    docs: { ok: true, at: '09:00', text: sampleSummary('docs') },
-    nightly: { ok: true, at: '09:00', text: sampleSummary('nightly') },
+  // Every radar succeeded at the pinned clock, so measuring never starts a background fetch.
+  const success = kind => ({ success: { at: `${today}T09:00:00Z`, text: sampleSummary(kind) } })
+  fs.writeFileSync(path.join(cache, 'daily-radar-latest.json'), JSON.stringify({
+    radars: Object.fromEntries(['intake', 'models', 'docs', 'nightly'].map(kind => [kind, success(kind)])),
   }))
   const ghStub = path.join(bin, 'gh')
   fs.writeFileSync(ghStub, '#!/usr/bin/env sh\necho "[]"\n', { mode: 0o755 })
