@@ -30,7 +30,7 @@ type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperatio
   : Extract<ModelTimelineOperation, { kind: K }>
 export type TimelineOperation = { [K in TimelineOperationKind]: OperationOf<K> }[TimelineOperationKind]
 
-/** 镜头挪了位置或长短的操作交回 ShotsChanged，别的轨统一在 applyOperationRule 里跟；其余操作直接交回时间轴。 */
+/** 镜头挪了位置或长短的操作交回 ShotsChanged，别的轨统一在 applyOperationRule 里跟；其余操作直接交回时间轴。换结果（set-source）也直接交回：它是画布带过来的，撤销不了，只许动那一镜自己。 */
 type Rule<K extends TimelineOperationKind> = (timeline: TimelineState, operation: OperationOf<K>, notes: Notes) => TimelineState | ShotsChanged
 
 export class TimelineRefusal extends Error {
@@ -450,7 +450,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
   'set-source'(timeline, { clipId, clip }) {
     const at = requireClip(timeline, clipId)
-    return { after: withClip(timeline, at, fitReplacement(at.clip, clip, Math.max(at.clip.endFrame, at.track.clips[at.index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER))), resized: true }
+    return withClip(timeline, at, fitReplacement(at.clip, clip, Math.max(at.clip.endFrame, at.track.clips[at.index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER)))
   },
 }
 
