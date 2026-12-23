@@ -42,8 +42,8 @@ const readPanel = (panel) => panel.evaluate((root) => {
     clips: [...root.querySelectorAll('[data-testid="timeline-clip"]')].map((clip) => {
       const layer = (name) => { const element = clip.querySelector(`[data-clip-layer="${name}"]`); return element && { height: element.getBoundingClientRect().height, muted: element.dataset.muted, wave: element.dataset.wave } }
       const head = clip.querySelector('[data-clip-layer="head"]')
-      const words = [...head.querySelectorAll(':scope > span')].map((span) => span.textContent)
-      const name = head.querySelector(':scope > span')
+      const words = [...head.querySelectorAll(':scope > span > span')].map((span) => span.textContent)
+      const name = head.querySelector(':scope > span > span')
       return {
         id: clip.dataset.clipId, type: clip.dataset.clipType, ...box(clip), mode: head.dataset.clipNameMode, words,
         cut: Boolean(name) && name.scrollWidth > name.clientWidth + 1, nameBox: name ? box(name) : null,
