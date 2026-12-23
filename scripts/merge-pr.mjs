@@ -50,9 +50,20 @@ export function checkCheckoutFresh({
     if (fs.existsSync(abs) && fs.statSync(abs).isFile()) presentEntries.push(rel)
     else missingEntries.push(rel)
   }
-  const closureFiles = presentEntries.length > 0
-    ? collectRelativeDeps(root, presentEntries, { allowedRoot: '' })
-    : []
+  let closureFiles = []
+  if (presentEntries.length > 0) {
+    try {
+      closureFiles = collectRelativeDeps(root, presentEntries, { allowedRoot: '', onMissing: 'throw' })
+    } catch (error) {
+      const reason = String(error?.message ?? error).split('\n')[0]
+      const drifted = [`${reason}（本机依赖缺失或无法解析）`]
+      return {
+        ok: false,
+        drifted,
+        line: `✖ 本机检出与 ${ref} 不一致，拒绝用过期/已改动的合并脚本运行：\n${drifted.map((item) => `  - ${item}`).join('\n')}\n请切到已同步最新 ${ref} 的 worktree 后重跑 pnpm run merge:pr`,
+      }
+    }
+  }
   const files = [...new Set([...missingEntries, ...closureFiles, ...dataFiles.map(toPosix)])].sort()
   const drifted = []
   for (const rel of files) {

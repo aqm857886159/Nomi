@@ -16,6 +16,7 @@ import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import {
   DEFAULT_GUARD_DATA,
   DEFAULT_GUARD_ENTRIES,
+  checkCheckoutFresh,
   main as mergePrMain,
   parseMergePrArgs,
   verifyChecksGreen,
@@ -264,6 +265,20 @@ test('反例 2：本地 scripts/merge-preflight.mjs 与 origin/main 不一致（
   assert.deepEqual(gh.writes, [], '脚本过期时绝不能调用 gh pr merge')
   assert.match(out.text(), /scripts\/merge-preflight\.mjs/)
   assert.match(out.text(), /与 origin\/main 不一致/)
+})
+
+test('反例 2b：非入口本地相对依赖缺失时 checkCheckoutFresh fail-closed 返回 ok: false', (t) => {
+  const fixture = createMergeFixture(t, {
+    base: { 'docs/a.md': 'a\n' },
+    head: { 'docs/a.md': 'b\n' },
+  })
+  fs.unlinkSync(path.join(fixture.work, 'scripts/self-written-lib.mjs'))
+
+  const fresh = checkCheckoutFresh({ git: fixture.git, root: fixture.work, ref: 'origin/main' })
+  assert.equal(fresh.ok, false)
+  assert.ok(fresh.drifted.length > 0)
+  assert.match(fresh.line, /Missing relative import/)
+  assert.match(fresh.line, /self-written-lib\.mjs/)
 })
 
 test('反例 3：PR headRefOid 在扫描与合并之间变动必拒，永不调用 gh pr merge', (t) => {
