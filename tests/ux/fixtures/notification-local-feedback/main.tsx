@@ -15,7 +15,7 @@ import { useProductionStatus } from '../../../../src/workbench/production/usePro
 import TimelineTrack from '../../../../src/workbench/timeline/TimelineTrack'
 import { setActiveWorkbenchProjectSaveTarget } from '../../../../src/workbench/project/workbenchProjectSession'
 import { useWorkbenchStore } from '../../../../src/workbench/workbenchStore'
-import { createDefaultTimeline } from '../../../../src/workbench/timeline/timelineMath'
+import { createDefaultTimeline } from '../../../../src/workbench/timeline/kernel/timelineSavedForm'
 import { NomiBrowserDialog } from '../../../../src/ui/browser/dialog/NomiBrowserDialog'
 import { writeBookmarks } from '../../../../src/ui/browser/dialog/NomiBrowserDialogModel'
 import { useToastStore } from '../../../../src/ui/toast'

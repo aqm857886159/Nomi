@@ -1,5 +1,5 @@
 import { previewTimelinePlan } from './timelinePlanPreview'
-import type { TimelineOperation } from '../kernel/timelineKernel'
+import type { ModelTimelineOperation } from '../../../../electron/shared/timeline/timelineOperations'
 import type { zhTimelinePreview } from '../../../i18n/locales/timelinePreview'
 import type { TimelineState } from '../timelineTypes'
 import { timelineSeconds, timelineTimecodePrecise } from '../timelineTimecode'
@@ -35,7 +35,7 @@ function timelineClipLabel(timeline: TimelineState, clipId: string): string {
   return clipId
 }
 
-function audioFragments(operation: Extract<TimelineOperation, { kind: 'clip-audio' }>, fps: number, t: PlanTranslate): string[] {
+function audioFragments(operation: Extract<ModelTimelineOperation, { kind: 'clip-audio' }>, fps: number, t: PlanTranslate): string[] {
   const { gainDb, muted, fadeInFrames, fadeOutFrames } = operation.audio
   const parts: string[] = []
   if (gainDb !== undefined) parts.push(t('timelineEditor.agentPlan.audioGain', { gain: gainDb }))
@@ -49,7 +49,7 @@ function percent(value: number): string {
   return Math.round(value * 10000) / 100 + '%'
 }
 
-function layoutFragments(operation: Extract<TimelineOperation, { kind: 'text'; action: 'add' | 'layout' }>, t: PlanTranslate): string[] {
+function layoutFragments(operation: Extract<ModelTimelineOperation, { kind: 'text'; action: 'add' | 'layout' }>, t: PlanTranslate): string[] {
   const { position, scale, fontFamily } = operation
   const parts: string[] = []
   if (position) parts.push(t('timelineEditor.agentPlan.position', { x: percent(position.x), y: percent(position.y) }))
@@ -62,7 +62,7 @@ function layoutFragments(operation: Extract<TimelineOperation, { kind: 'text'; a
 }
 
 function textSentence(
-  operation: Extract<TimelineOperation, { kind: 'text' }>,
+  operation: Extract<ModelTimelineOperation, { kind: 'text' }>,
   preview: TimelineState,
   fps: number,
   clip: (id: string) => string,
@@ -86,7 +86,7 @@ function textSentence(
   }
 }
 
-function sentence(operation: TimelineOperation, timeline: TimelineState, preview: TimelineState, t: PlanTranslate): string {
+function sentence(operation: ModelTimelineOperation, timeline: TimelineState, preview: TimelineState, t: PlanTranslate): string {
   const fps = timeline.fps
   const clip = (clipId: string): string => {
     const label = timelineClipLabel(timeline, clipId)
@@ -94,10 +94,13 @@ function sentence(operation: TimelineOperation, timeline: TimelineState, preview
   }
   const key = (suffix: string): string => `timelineEditor.agentPlan.${suffix}`
   switch (operation.kind) {
-    case 'move':
-      return t(key('move'), { clip: clip(operation.clipId), time: timecode(operation.startFrame, fps) })
+    case 'move': {
+      // 目标位置被占时按序插入，落点以内核算出来的为准。
+      const placed = preview.tracks.flatMap((track) => track.clips).find((item) => item.id === operation.clipId) ?? operation
+      return t(key('move'), { clip: clip(operation.clipId), time: timecode(placed.startFrame, fps) })
+    }
     case 'remove':
-      return t(key('remove'), { clips: (operation.clipIds ?? (operation.clipId ? [operation.clipId] : [])).map(clip).join('、') })
+      return t(key('remove'), { clips: (operation.clipIds ?? ('clipId' in operation ? [operation.clipId] : [])).map(clip).join('、') })
     case 'split':
       return t(key('split'), { clip: clip(operation.clipId), time: timecode(operation.atFrame, fps) })
     case 'trim':
@@ -134,11 +137,11 @@ function sentence(operation: TimelineOperation, timeline: TimelineState, preview
 }
 
 export function timelinePlanLines(
-  operations: readonly TimelineOperation[],
+  operations: readonly ModelTimelineOperation[],
   timeline: TimelineState,
   t: PlanTranslate,
 ): TimelinePlanLine[] {
-  const placesText = operations.some(op => op.kind === 'text' && (op.action === 'add' || op.action === 'time'))
-  const preview = placesText ? previewTimelinePlan(timeline, operations) ?? timeline : timeline
+  const landsElsewhere = operations.some(op => op.kind === 'move' || (op.kind === 'text' && (op.action === 'add' || op.action === 'time')))
+  const preview = landsElsewhere ? previewTimelinePlan(timeline, operations) ?? timeline : timeline
   return operations.map((operation) => ({ text: sentence(operation, timeline, preview, t), technical: JSON.stringify(operation) }))
 }

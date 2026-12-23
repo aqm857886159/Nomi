@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { isDeepStrictEqual as equal } from 'node:util'
-import { kernel, tasks } from './fixture.mjs'
+import { kernel, loadTimeline, saveTimeline, tasks } from './fixture.mjs'
 
 export const buckets = ['no_edit_tool', 'tool_rejected_or_wrong', 'applied_but_invisible_or_unundoable']
 const [none, wrong, invisible] = buckets
@@ -40,10 +40,18 @@ function exported(mp4) {
     Math.abs(Number(mp4.format.duration) - 15) <= 1 / 30 && Math.abs(Number(a.duration) - 15) < 0.1
 }
 
+// loadTimeline repairs what it reads: it spreads overlapping captions, renames duplicate ids and sets unknown content aside.
+// A saved cut is sound only when there was nothing to repair.
+export function soundAsSaved(saved) {
+  const { timeline, unread } = loadTimeline(saved)
+  const json = value => JSON.parse(JSON.stringify(value))
+  return !unread && kernel.validateTimeline(timeline).ok && equal(json(saveTimeline(timeline, null)), json(saved))
+}
+
 // Compare the requested cut, not tool arguments, proposal text or a success claim.
 function target(id, before, after, mp4) {
   const t = after.timeline
-  if (!kernel.validateTimeline(t).ok || t.fps !== 30 || clips(t, 'image').length) return false
+  if (!soundAsSaved(t) || t.fps !== 30 || clips(t, 'image').length) return false
   const portrait = id === 'T10' || id === 'T12'
   if (t.aspect !== (portrait ? '9:16' : '16:9')) return false
   const [a, b, c] = video(before.timeline)
@@ -74,6 +82,8 @@ function target(id, before, after, mp4) {
   } else if (transitions.length) return false
   const text = x => [x.style, x.text, x.startFrame, x.endFrame]
   const captions = before.timeline.textClips.map(text)
+  // A caption stays on the shot it starts on. In T03 both sit on clip-a, which moves back 120 frames.
+  if (id === 'T03') for (const row of captions) { row[2] += 120; row[3] += 120 }
   if (id === 'T08') captions[1][1] = '回来了'
   if (id === 'T08' || id === 'T12') captions.push(['caption', '灯亮了', 270, 330])
   if (!equal(kernel.normalizeKernelTimeline(t).textClips.map(text), captions)) return false
