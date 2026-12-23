@@ -11,12 +11,11 @@ import path from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 
+import { collectRelativeDeps } from '../evals/t-text/scriptClosure.mjs'
 import { cleanupTestTemp, makeTempDir } from './_test-temp.mjs'
 import {
   DEFAULT_GUARD_DATA,
   DEFAULT_GUARD_ENTRIES,
-  collectLocalScriptClosure,
-  extractRelativeImports,
   main as mergePrMain,
   parseMergePrArgs,
   verifyChecksGreen,
@@ -109,9 +108,13 @@ function createMergeFixture(t, { base = {}, head = {}, postForkMain = null } = {
   runGit(work, ['remote', 'add', 'origin', origin])
 
   // 把真实合并脚本闭包和路由表同步进临时仓库，使 checkCheckoutFresh 在真实文件集合上跑（无 mock）
-  const guardClosure = collectLocalScriptClosure(realRepoRoot, DEFAULT_GUARD_ENTRIES)
+  const guardClosure = collectRelativeDeps(realRepoRoot, DEFAULT_GUARD_ENTRIES, { allowedRoot: '' })
   assert.ok(guardClosure.includes('scripts/merge-preflight.mjs'))
   assert.ok(guardClosure.includes('scripts/self-written-lib.mjs'))
+  assert.ok(guardClosure.includes('evals/t-text/scriptClosure.mjs'))
+  assert.ok(guardClosure.includes('scripts/lib/context-attribution.json'))
+  assert.ok(guardClosure.includes('docs/engineering/generated-allowlist.json'))
+  assert.ok(guardClosure.includes('docs/engineering/design-card.md'))
   const seed = {}
   for (const rel of [...guardClosure, ...DEFAULT_GUARD_DATA]) {
     seed[rel] = fs.readFileSync(path.join(realRepoRoot, rel), 'utf8')
@@ -364,17 +367,28 @@ test('参数与检查守卫：拒绝危险参数、空/失败/取消/在跑检�
     { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'FAILURE', completedAt: '2026-12-23T01:05:00Z' },
     { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-23T01:05:00Z' },
   ]).ok, false)
-  // 守护数据清单含运行时读取的 JSON / 模板，且导入提取不跨 node: 语句回溯并支持动态 import()
+  // 守护数据清单含运行时读取的 JSON / 模板，且共享 AST 闭包内核覆盖静态/动态 import 与资源 URL，不误抓字符串字面量
   assert.ok(DEFAULT_GUARD_DATA.includes('scripts/lib/context-attribution.json'))
   assert.ok(DEFAULT_GUARD_DATA.includes('docs/engineering/design-card.md'))
-  assert.deepEqual(
-    extractRelativeImports([
+  const closureDir = makeTempDir('merge-pr-closure-')
+  t.after(() => cleanupTestTemp(closureDir))
+  writeFiles(closureDir, {
+    'scripts/entry.mjs': [
       "import fs from 'node:fs'",
       "const sample = './not-an-import.mjs'",
       "import { a, b } from './real.mjs'",
       "const mod = await import('../dyn.mjs')",
-    ].join('\n')),
-    ['./real.mjs', '../dyn.mjs'],
+      "const tpl = new URL('../data/cfg.json', import.meta.url)",
+      'void fs; void sample; void a; void b; void mod; void tpl',
+    ].join('\n'),
+    'scripts/real.mjs': 'export const a = 1; export const b = 2;\n',
+    'scripts/not-an-import.mjs': 'export const nope = true;\n',
+    'dyn.mjs': 'export default 1;\n',
+    'data/cfg.json': '{}\n',
+  })
+  assert.deepEqual(
+    collectRelativeDeps(closureDir, ['scripts/entry.mjs'], { allowedRoot: '' }),
+    ['data/cfg.json', 'dyn.mjs', 'scripts/entry.mjs', 'scripts/real.mjs'],
   )
 
   const fixture = createMergeFixture(t, {

@@ -25,7 +25,8 @@
   "allowed_consumers": [
     "evals/t-text/fixtures/cases.mjs",
     "evals/t-text/arms.mjs",
-    "evals/t-text/tasks-tier2.mjs"
+    "evals/t-text/tasks-tier2.mjs",
+    "scripts/merge-pr.mjs"
   ],
   "since": "2026-12-15",
   "notes": "合同 docs/fixes/2026-12-15-t-text-script-closure.root-cause.json：cases.mjs、arms.mjs 与 tasks-tier2.mjs（exportButton）三家统一经 collectRelativeDeps 求取本地相对依赖闭包，已删除各自手写清单与私有 collectRelativeRuntimeDeps。"

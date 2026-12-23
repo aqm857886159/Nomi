@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+import { collectRelativeDeps } from '../evals/t-text/scriptClosure.mjs'
 import { execGhReadSync, execGhWriteSync, retryTransientSync } from './lib/transientRetry.mjs'
 import { PreflightDataError, runPreflight } from './merge-preflight.mjs'
 import { ROUTING_FILE } from './pr-judgement-lib.mjs'
@@ -33,45 +34,6 @@ const realGit = (args, cwd = repoRoot) => execFileSync('git', args, {
 
 const toPosix = (value) => value.split(path.sep).join('/')
 
-/** 剥离 JS 注释后提取静态相对导入 / 再导出与动态 import() 字面量路径，不跨语句回溯。 */
-export function extractRelativeImports(source) {
-  const stripped = source
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:\\])\/\/.*$/gm, '$1')
-  const specifiers = []
-  const staticFromRe = /^\s*(?:import|export)\s+(?:type\s+)?(?:[^;'"]*?\s+from\s+)?['"](\.[^'"]+)['"]/gm
-  for (const match of stripped.matchAll(staticFromRe)) {
-    specifiers.push(match[1])
-  }
-  const dynamicImportRe = /\bimport\s*\(\s*['"](\.[^'"]+)['"]\s*\)/g
-  for (const match of stripped.matchAll(dynamicImportRe)) {
-    specifiers.push(match[1])
-  }
-  return specifiers
-}
-
-/** 收集入口文件及其全部本地静态导入闭包（相对于 root 的 POSIX 路径）。 */
-export function collectLocalScriptClosure(root, entryFiles = DEFAULT_GUARD_ENTRIES) {
-  const rootResolved = path.resolve(root)
-  const visited = new Set()
-  const queue = [...entryFiles]
-  while (queue.length > 0) {
-    const rel = toPosix(queue.shift())
-    if (visited.has(rel)) continue
-    visited.add(rel)
-    const abs = path.resolve(rootResolved, rel)
-    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) continue
-    const source = fs.readFileSync(abs, 'utf8')
-    for (const spec of extractRelativeImports(source)) {
-      const targetAbs = path.resolve(path.dirname(abs), spec)
-      const targetRel = toPosix(path.relative(rootResolved, targetAbs))
-      if (targetRel.startsWith('..') || path.isAbsolute(targetRel)) continue
-      if (!visited.has(targetRel)) queue.push(targetRel)
-    }
-  }
-  return [...visited].sort()
-}
-
 /** 逐文件对比本机工作树内容哈希与 origin/main 上的 blob：缺文件、未提交修改、落后/分叉一律拒合。 */
 export function checkCheckoutFresh({
   git,
@@ -80,7 +42,18 @@ export function checkCheckoutFresh({
   entryFiles = DEFAULT_GUARD_ENTRIES,
   dataFiles = DEFAULT_GUARD_DATA,
 }) {
-  const files = [...new Set([...collectLocalScriptClosure(root, entryFiles), ...dataFiles.map(toPosix)])].sort()
+  const presentEntries = []
+  const missingEntries = []
+  for (const entry of entryFiles) {
+    const rel = toPosix(entry)
+    const abs = path.resolve(root, rel)
+    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) presentEntries.push(rel)
+    else missingEntries.push(rel)
+  }
+  const closureFiles = presentEntries.length > 0
+    ? collectRelativeDeps(root, presentEntries, { allowedRoot: '' })
+    : []
+  const files = [...new Set([...missingEntries, ...closureFiles, ...dataFiles.map(toPosix)])].sort()
   const drifted = []
   for (const rel of files) {
     const abs = path.resolve(root, rel)
