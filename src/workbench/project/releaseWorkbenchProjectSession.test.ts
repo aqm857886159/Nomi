@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from '../timeline/timelineMath'
+import { withTimelineView } from '../timeline/kernel/timelineKernel'
+import { createDefaultTimeline } from '../timeline/kernel/timelineSavedForm'
 import { releaseWorkbenchProjectRuntimeState } from './releaseWorkbenchProjectSession'
 import { useShotVerifyStore } from '../generationCanvas/agent/shotVerifyStore'
 import { useSpendConfirmStore } from '../generationCanvas/spend/spendConfirm'
@@ -51,7 +52,7 @@ describe('releaseWorkbenchProjectRuntimeState', () => {
         }],
       },
       activeStoryboardId: 'storyboard-a',
-      timeline: { ...createDefaultTimeline(), playheadFrame: 24 },
+      timeline: withTimelineView(createDefaultTimeline(), { playheadFrame: 24 }),
       selectedTimelineClipIds: ['clip1'],
       timelineHistory: createTimelineHistory(),
     })

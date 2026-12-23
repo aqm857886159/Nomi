@@ -1,0 +1,134 @@
+import type { PreviewAspectRatio } from '../../workbenchTypes'
+import { resolveClipAudio, type ResolvedClipAudio } from '../clipAudio'
+import { resolveClipFraming, type ClipFraming } from '../clipFraming'
+import { clipSource, type ClipSource } from '../clipSource'
+import { selectCompositionAspectRatio, selectCompositionResolution, type CompositionResolution } from '../composition'
+import { computeTimelineDuration } from '../timelineMath'
+import { savedTrackType, type TimelineClip, type TimelineClipType, type TimelineState, type TimelineTextClip, type TimelineTransition } from '../timelineTypes'
+
+const RESOLUTION_SIZE: Record<CompositionResolution, { width: number; height: number }> = {
+  '720p': { width: 1280, height: 720 },
+  '1080p': { width: 1920, height: 1080 },
+}
+
+const ASPECT_RATIO_VALUE: Record<PreviewAspectRatio, number> = {
+  '16:9': 16 / 9,
+  '9:16': 9 / 16,
+  '1:1': 1,
+  '4:5': 4 / 5,
+  '3:4': 3 / 4,
+  '4:3': 4 / 3,
+  '21:9': 21 / 9,
+}
+
+function even(value: number): number {
+  return Math.max(2, Math.round(value / 2) * 2)
+}
+
+function frameSize(resolution: CompositionResolution, aspectRatio: PreviewAspectRatio): { width: number; height: number } {
+  if (aspectRatio === '16:9') return RESOLUTION_SIZE[resolution]
+  const base = RESOLUTION_SIZE[resolution].height
+  const ratio = ASPECT_RATIO_VALUE[aspectRatio]
+  if (ratio >= 1) return { width: even(base * ratio), height: even(base) }
+  return { width: even(base), height: even(base / ratio) }
+}
+
+export type ReadAsset = {
+  id: string
+  type: TimelineClipType
+  /** 项目内文件是 `nomi-local://`，主进程凭它换成本机路径；还没落盘的是远程地址。 */
+  url?: string
+  source: ClipSource | null
+  /** 素材全长，放上时间轴那一刻量到的；图片没有全长。 */
+  totalFrames: number | null
+  hasAudio?: boolean
+}
+
+export type ReadClip = {
+  id: string
+  type: TimelineClipType
+  assetId: string
+  startFrame: number
+  endFrame: number
+  /** 用的是素材里的哪一截：[sourceStartFrame, sourceEndFrame)。 */
+  sourceStartFrame: number
+  sourceEndFrame: number
+  /** 时间轴没有变速，恒为 1。 */
+  speed: 1
+  framing: ClipFraming
+  audio: ResolvedClipAudio
+}
+
+export type TimelineReading = {
+  fps: number
+  durationFrames: number
+  width: number
+  height: number
+  /** 从下到上：排在后面的画面盖住前面的，字幕永远在最上面。 */
+  tracks: Array<{ id: string; type: TimelineClipType; clips: ReadClip[] }>
+  textClips: readonly TimelineTextClip[]
+  transitions: readonly TimelineTransition[]
+  assets: Record<string, ReadAsset>
+}
+
+/**
+ * 每段用的是哪份素材。同一个来源、同一个地址算一份（切开的两段、同一张图放两处）；同一个节点的两版产物
+ * 地址不同，各算各的，否则后一镜会放成前一镜的画面。第一份用来源原名，之后加 `#2`、`#3`。
+ */
+function assetIdOf(ids: Map<string, Map<string, string>>, clip: TimelineClip): string {
+  const byUrl = ids.get(clip.sourceNodeId) ?? new Map<string, string>()
+  ids.set(clip.sourceNodeId, byUrl)
+  const url = clip.url ?? ''
+  const id = byUrl.get(url) ?? (byUrl.size === 0 ? clip.sourceNodeId : `${clip.sourceNodeId}#${byUrl.size + 1}`)
+  byUrl.set(url, id)
+  return id
+}
+
+function readClip(clip: TimelineClip, assetId: string): ReadClip {
+  return {
+    id: clip.id,
+    type: clip.type,
+    assetId,
+    startFrame: clip.startFrame,
+    endFrame: clip.endFrame,
+    // offset* 是从两端裁掉的帧数，不是素材里的位置。
+    sourceStartFrame: clip.offsetStartFrame,
+    sourceEndFrame: Math.max(clip.offsetStartFrame + 1, clip.frameCount - clip.offsetEndFrame),
+    speed: 1,
+    framing: resolveClipFraming(clip),
+    audio: resolveClipAudio(clip.audio, clip.endFrame - clip.startFrame),
+  }
+}
+
+/** 给导出器的只读入口：MP4、剪辑软件草稿都从这里拿，不各自去拆时间轴。只算不改，也不进存盘。 */
+export function readTimeline(
+  timeline: TimelineState,
+  { aspectRatio = selectCompositionAspectRatio({ timeline }), resolution = selectCompositionResolution({ timeline }) }: { aspectRatio?: PreviewAspectRatio; resolution?: CompositionResolution } = {},
+): TimelineReading {
+  const ids = new Map<string, Map<string, string>>()
+  const assets: Record<string, ReadAsset> = {}
+  const tracks = timeline.tracks.map((track) => ({
+    id: track.id,
+    type: savedTrackType(track),
+    clips: track.clips.map((clip) => {
+      const assetId = assetIdOf(ids, clip)
+      const seen = assets[assetId] ?? { id: assetId, type: clip.type, ...(clip.url ? { url: clip.url } : {}), source: clipSource(clip), totalFrames: null }
+      const hasAudio = seen.hasAudio ?? (clip as { hasAudio?: unknown }).hasAudio
+      assets[assetId] = {
+        ...seen,
+        totalFrames: clip.type === 'image' ? null : Math.max(clip.frameCount, seen.totalFrames ?? 0),
+        ...(typeof hasAudio === 'boolean' ? { hasAudio } : {}),
+      }
+      return readClip(clip, assetId)
+    }),
+  }))
+  return {
+    fps: timeline.fps,
+    durationFrames: computeTimelineDuration(timeline),
+    ...frameSize(resolution, aspectRatio),
+    tracks,
+    textClips: timeline.textClips,
+    transitions: timeline.transitions ?? [],
+    assets,
+  }
+}

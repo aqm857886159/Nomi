@@ -110,14 +110,3 @@ export function edgeScrollStep(input: { clientX: number; viewportLeft: number; v
   const depth = intoLeft > 0 ? -Math.min(1, intoLeft / zone) : intoRight > 0 ? Math.min(1, intoRight / zone) : 0
   return screenPxToDesignPx(depth * EDGE_SCROLL_MAX_STEP_PX, input.canvasZoom)
 }
-
-/**
- * 素材落在轴上的哪一帧：落在某个片段上 = 吸到离落点近的那条边（插在它前面或后面）；落在空白 = 落点所在帧。
- * 插入指示画在这一帧，松手也插在这一帧——预览与落点是同一个函数的返回值，不会各算一份。
- */
-export function resolveClipNodeDropFrame(clips: ReadonlyArray<{ startFrame: number; endFrame: number }>, dropFrame: number): number {
-  const frame = Math.max(0, Math.round(dropFrame))
-  const over = clips.find((clip) => frame > clip.startFrame && frame < clip.endFrame)
-  if (!over) return frame
-  return frame - over.startFrame <= over.endFrame - frame ? over.startFrame : over.endFrame
-}

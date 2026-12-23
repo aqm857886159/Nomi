@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { extendAgentStoryboardDesign, patchAgentStoryboardDesign, recordStoryboardDesignSeen, resetStoryboardSeenBaselinesForTest, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
-import { createDefaultComposition } from '../../timeline/composition'
+import { createDefaultTimeline } from '../../timeline/kernel/timelineSavedForm'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import type { StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
@@ -21,7 +21,7 @@ const upsert = (designId: string, value: StoryboardPlan, initiator: 'user' | 'ag
 
 beforeEach(() => {
   context.projectId = 'p'; context.current = true
-  useWorkbenchStore.setState({ timeline: createDefaultComposition() })
+  useWorkbenchStore.setState({ timeline: createDefaultTimeline() })
   const store = useWorkbenchStore.getState()
   store.hydrateWorkbenchDocuments([{ id: 'doc', version: 1, title: 'Doc', updatedAt: 1, contentJson: { type: 'doc', content: [] } }], 'doc')
   store.hydrateStoryboardDesigns({})
