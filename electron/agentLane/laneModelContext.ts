@@ -230,12 +230,13 @@ export function formatLaneModelIndex(context: LaneComposerContext, defaults?: La
       byResolution.set(resolution, names);
     }
     const modes = [...byResolution].map(([resolution, names]) => `${names.join(',')}${resolution ? `[${resolution}]` : ''}`).join('/');
-    lines.push(`${modelHandleOf(entry)}${entry.displayName ? `（显示名：${entry.displayName}）` : ''}: ${modes}`);
+    const safeDisplay = entry.displayName?.replace(/[\r\n]+/g, ' ').trim();
+    lines.push(`${modelHandleOf(entry)}: ${modes}${safeDisplay ? `（显示名：${safeDisplay}）` : ''}`);
   }
   const declaredLines = formatDeclaredDefaults(defaults, context);
   if (!lines.length && !selected && !declaredLines.length) return '';
   return [
-    '可用模型索引（完整名字: modeId[resolution]；* 是默认模式，逗号并列模式共用同一档位；draft_shots 的 model 原样抄冒号前的完整名字）：',
+    '可用模型索引（完整名字: modeId[resolution]（显示名：…）；* 是默认模式，逗号并列模式共用同一档位；draft_shots 的 model 原样抄「: 」前的完整名字）：',
     ...(selected ? [`text ${modelHandleOf({ modelId: selected.modelKey, vendor: selected.vendorKey })}（当前对话）`] : []),
     ...lines,
     ...MODEL_ANCHOR_GUIDANCE,
