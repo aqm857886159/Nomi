@@ -16,6 +16,7 @@ import {
   DEFAULT_GUARD_DATA,
   DEFAULT_GUARD_ENTRIES,
   collectLocalScriptClosure,
+  extractRelativeImports,
   main as mergePrMain,
   parseMergePrArgs,
   verifyChecksGreen,
@@ -214,6 +215,8 @@ test('反例 1：合并树超过 self-written-loc-baseline.json 必拒，永不�
   })
   const gh = makeFakeGh({ headSha: fixture.headSha })
   const out = captureLogs()
+  const preflightStdout = []
+  t.mock.method(console, 'log', (...args) => preflightStdout.push(args.map(String).join(' ')))
 
   const code = mergePrMain(['42'], {
     execRead: gh.execRead,
@@ -225,6 +228,7 @@ test('反例 1：合并树超过 self-written-loc-baseline.json 必拒，永不�
   })
   assert.equal(code, 1, out.text())
   assert.deepEqual(gh.writes, [], '容量超限时绝不能调用 gh pr merge')
+  assert.match(preflightStdout.join('\n'), /超出 1 行/, '必须由 merge-preflight 报告容量超限原因')
   assert.match(out.text(), /未通过 merge-preflight/)
 })
 
@@ -341,9 +345,37 @@ test('参数与检查守卫：拒绝危险参数、空/失败/取消/在跑检�
   assert.equal(verifyChecksGreen([{ __typename: 'StatusContext', context: 'deploy', state: 'FAILURE' }]).ok, false)
   // 先红后重跑变绿：按最新一次算绿
   assert.equal(verifyChecksGreen([
-    { __typename: 'CheckRun', name: 'CI', status: 'COMPLETED', conclusion: 'FAILURE', completedAt: '2026-12-23T01:00:00Z' },
-    { __typename: 'CheckRun', name: 'CI', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-23T01:05:00Z' },
+    { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'FAILURE', completedAt: '2026-12-23T01:00:00Z' },
+    { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-23T01:05:00Z' },
   ]).ok, true)
+  // 不同 workflow 同名 CheckRun 分桶：A 红 + B 绿（哪怕 B 更新）绝不能互相掩盖
+  const crossWorkflow = verifyChecksGreen([
+    { __typename: 'CheckRun', name: 'build', workflowName: 'Workflow A', status: 'COMPLETED', conclusion: 'FAILURE', completedAt: '2026-12-23T01:00:00Z' },
+    { __typename: 'CheckRun', name: 'build', workflowName: 'Workflow B', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-23T01:05:00Z' },
+  ])
+  assert.equal(crossWorkflow.ok, false)
+  assert.match(crossWorkflow.line, /Workflow A \/ build \(FAILURE\)/)
+  // 缺少或并列时间戳的同名重跑：有红即 fail-closed，不盲信数组顺序
+  assert.equal(verifyChecksGreen([
+    { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'FAILURE' },
+    { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'SUCCESS' },
+  ]).ok, false)
+  assert.equal(verifyChecksGreen([
+    { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'FAILURE', completedAt: '2026-12-23T01:05:00Z' },
+    { __typename: 'CheckRun', name: 'CI', workflowName: 'Gate', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: '2026-12-23T01:05:00Z' },
+  ]).ok, false)
+  // 守护数据清单含运行时读取的 JSON / 模板，且导入提取不跨 node: 语句回溯并支持动态 import()
+  assert.ok(DEFAULT_GUARD_DATA.includes('scripts/lib/context-attribution.json'))
+  assert.ok(DEFAULT_GUARD_DATA.includes('docs/engineering/design-card.md'))
+  assert.deepEqual(
+    extractRelativeImports([
+      "import fs from 'node:fs'",
+      "const sample = './not-an-import.mjs'",
+      "import { a, b } from './real.mjs'",
+      "const mod = await import('../dyn.mjs')",
+    ].join('\n')),
+    ['./real.mjs', '../dyn.mjs'],
+  )
 
   const fixture = createMergeFixture(t, {
     base: { 'docs/a.md': 'a\n' },

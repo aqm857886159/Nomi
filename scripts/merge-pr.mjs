@@ -18,7 +18,11 @@ const SUCCESS_CONCLUSIONS = new Set(['SUCCESS', 'SKIPPED', 'NEUTRAL'])
 const PENDING_STATUS_STATES = new Set(['PENDING', 'EXPECTED'])
 
 export const DEFAULT_GUARD_ENTRIES = Object.freeze(['scripts/merge-preflight.mjs', 'scripts/merge-pr.mjs'])
-export const DEFAULT_GUARD_DATA = Object.freeze([ROUTING_FILE])
+export const DEFAULT_GUARD_DATA = Object.freeze([
+  ROUTING_FILE,
+  'scripts/lib/context-attribution.json',
+  'docs/engineering/design-card.md',
+])
 
 const realGit = (args, cwd = repoRoot) => execFileSync('git', args, {
   cwd,
@@ -29,14 +33,18 @@ const realGit = (args, cwd = repoRoot) => execFileSync('git', args, {
 
 const toPosix = (value) => value.split(path.sep).join('/')
 
-/** 剥离 JS 注释后提取静态相对导入 / 再导出路径，避免注释或字符串误报。 */
-function extractRelativeImports(source) {
+/** 剥离 JS 注释后提取静态相对导入 / 再导出与动态 import() 字面量路径，不跨语句回溯。 */
+export function extractRelativeImports(source) {
   const stripped = source
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/(^|[^:\\])\/\/.*$/gm, '$1')
   const specifiers = []
-  const fromRe = /\b(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"](\.[^'"]+)['"]/g
-  for (const match of stripped.matchAll(fromRe)) {
+  const staticFromRe = /^\s*(?:import|export)\s+(?:type\s+)?(?:[^;'"]*?\s+from\s+)?['"](\.[^'"]+)['"]/gm
+  for (const match of stripped.matchAll(staticFromRe)) {
+    specifiers.push(match[1])
+  }
+  const dynamicImportRe = /\bimport\s*\(\s*['"](\.[^'"]+)['"]\s*\)/g
+  for (const match of stripped.matchAll(dynamicImportRe)) {
     specifiers.push(match[1])
   }
   return specifiers
@@ -126,17 +134,24 @@ export function verifyChecksGreen(rollup) {
     if (!entry || typeof entry !== 'object') continue
     const isStatus = entry.__typename === 'StatusContext'
     const name = String(isStatus ? entry.context ?? '' : entry.name ?? '').trim() || '(unnamed)'
-    const key = `${isStatus ? 'status' : 'check'}:${name}`
-    if (!byKey.has(key)) byKey.set(key, [])
-    byKey.get(key).push(entry)
+    const workflow = isStatus ? '' : String(entry.workflowName ?? '')
+    const key = isStatus ? `status:${name}` : `check:${workflow}::${name}`
+    const label = !isStatus && workflow ? `${workflow} / ${name}` : name
+    if (!byKey.has(key)) byKey.set(key, { label, runs: [] })
+    byKey.get(key).runs.push(entry)
   }
   if (byKey.size === 0) {
     return { ok: false, pending: [], failed: [], line: '✖ PR 检查列表没有有效条目，拒绝合并' }
   }
+  const isEntryGreen = (entry) => entry.__typename === 'StatusContext'
+    ? String(entry.state ?? '').toUpperCase() === 'SUCCESS'
+    : SUCCESS_CONCLUSIONS.has(String(entry.conclusion ?? '').toUpperCase())
+  const statusOf = (entry) => entry.__typename === 'StatusContext'
+    ? (String(entry.state ?? '').toUpperCase() || 'UNKNOWN')
+    : (String(entry.conclusion ?? '').toUpperCase() || 'UNKNOWN')
   const pending = []
   const failed = []
-  for (const [key, runs] of byKey.entries()) {
-    const label = key.slice(key.indexOf(':') + 1)
+  for (const { label, runs } of byKey.values()) {
     const isPending = (entry) => entry.__typename === 'StatusContext'
       ? PENDING_STATUS_STATES.has(String(entry.state ?? '').toUpperCase())
       : String(entry.status ?? '').toUpperCase() !== 'COMPLETED'
@@ -144,16 +159,21 @@ export function verifyChecksGreen(rollup) {
       pending.push(label)
       continue
     }
-    const latest = runs.reduce((a, b) => (
-      (checkTimestamp(b.completedAt) || checkTimestamp(b.startedAt)) >= (checkTimestamp(a.completedAt) || checkTimestamp(a.startedAt)) ? b : a
-    ))
-    if (latest.__typename === 'StatusContext') {
-      const state = String(latest.state ?? '').toUpperCase()
-      if (state !== 'SUCCESS') failed.push(`${label} (${state || 'UNKNOWN'})`)
-    } else {
-      const conclusion = String(latest.conclusion ?? '').toUpperCase()
-      if (!SUCCESS_CONCLUSIONS.has(conclusion)) failed.push(`${label} (${conclusion || 'UNKNOWN'})`)
+    if (runs.length === 1) {
+      if (!isEntryGreen(runs[0])) failed.push(`${label} (${statusOf(runs[0])})`)
+      continue
     }
+    const scored = runs.map((entry) => ({ entry, ts: checkTimestamp(entry.completedAt) || checkTimestamp(entry.startedAt) }))
+    // 同名重跑中若有缺失时间戳，无法可靠判定先后 → 任一失败即 fail-closed
+    if (scored.some((item) => item.ts === 0)) {
+      const bad = scored.find((item) => !isEntryGreen(item.entry))
+      if (bad) failed.push(`${label} (${statusOf(bad.entry)})`)
+      continue
+    }
+    const maxTs = Math.max(...scored.map((item) => item.ts))
+    const latestRuns = scored.filter((item) => item.ts === maxTs)
+    const bad = latestRuns.find((item) => !isEntryGreen(item.entry))
+    if (bad) failed.push(`${label} (${statusOf(bad.entry)})`)
   }
   if (pending.length > 0 || failed.length > 0) {
     const parts = []
@@ -227,9 +247,9 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   const { pr, repo, dryRun } = parsed
   const repoArgs = repo ? ['--repo', repo] : []
 
-  // Step 1: 刷新 origin/main（fail-closed）
+  // Step 1: 刷新 origin/main（显式 refspec 兼容窄/单分支克隆，fail-closed）
   try {
-    retryTransientSync(() => git(['fetch', '--quiet', '--no-tags', 'origin', 'refs/heads/main']), { retryTimeouts: true })
+    retryTransientSync(() => git(['fetch', '--quiet', '--no-tags', 'origin', '+refs/heads/main:refs/remotes/origin/main']), { retryTimeouts: true })
   } catch (error) {
     err(`✖ git fetch origin main 失败，拒绝继续：${String(error?.message ?? error).split('\n')[0]}`)
     return 1
