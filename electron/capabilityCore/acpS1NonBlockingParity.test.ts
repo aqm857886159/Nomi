@@ -392,20 +392,24 @@ describe("ACP S1: non-blocking MCP generation unified onto PendingSpendConfirm",
     }, lease, baseOp.operationId)).toMatchObject({ executionState: "needs_attention", nextAction: "review_in_nomi" });
 
     // 5. Unknown handOver outcome surfaces in unknownSubmissionShotLabels and takes priority in handleReadOperation
-    const unknownRun = {
+    const unknownRun: Parameters<typeof unknownSubmissionShotLabels>[0] = {
       jobs: [],
       generationPlan: {
+        operationId: "op-unknown",
+        state: "draft",
+        candidate: shotCandidate("shot-1", "test"),
+        updatedAt: NOW,
         presentations: [{
           shotIds: ["shot-1", "shot-2"], openedAt: NOW, fromGate: 0,
           handOvers: [
-            { shotId: "shot-1", by: "gesture" as const, at: NOW, settled: { at: NOW, outcome: "unknown" as const } },
-            { shotId: "shot-2", by: "gesture" as const, at: NOW, settled: { at: NOW, outcome: "unknown" as const } },
-            { shotId: "shot-2", by: "gesture" as const, at: NOW, settled: { at: NOW, outcome: "accepted" as const } },
+            { shotId: "shot-1", by: "gesture", at: NOW, settled: { at: NOW, outcome: "unknown" } },
+            { shotId: "shot-2", by: "gesture", at: NOW, settled: { at: NOW, outcome: "unknown" } },
+            { shotId: "shot-2", by: "gesture", at: NOW, settled: { at: NOW, outcome: "accepted" } },
           ],
         }],
       },
     };
-    expect(unknownSubmissionShotLabels(unknownRun as Parameters<typeof unknownSubmissionShotLabels>[0])).toEqual(["shot-1"]);
+    expect(unknownSubmissionShotLabels(unknownRun)).toEqual(["shot-1"]);
     expect(handleReadOperation(deps({ unknownShotsOf: () => ["shot-1"] }), settledAccepted, lease, baseOp.operationId))
       .toMatchObject({ unknownShots: ["shot-1"], nextAction: "ask_user_to_check_provider_do_not_generate" });
   });

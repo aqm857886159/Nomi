@@ -9,10 +9,13 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 
+import { expectAbsent, proveProbe } from './_assert.mjs'
 import { launchNomiApp } from './_launchApp.mjs'
 import { makeIsolatedDirs, parseToolResult, repoRoot, spawnMcpStdioClient } from './_mcpJourney.mjs'
 import { writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
-import { newProjectEntry } from './_shell.mjs'
+import { ensureAgentPanelOpen, newProjectEntry } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
+import { APPROVAL_CARD, CANVAS_PANEL } from './agent-runtime-walk-support.mjs'
 
 const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
 
@@ -66,7 +69,7 @@ async function driveNonBlockingGate(dirs, token, { capabilities, clientName, pro
   const startedAt = Date.now()
   const gateResult = await mcp.callTool('nomi_operation_gate', { phase: 'request', leaseHandle, projectId, operationId }, { timeoutMs: 30_000 })
   const elapsedMs = Date.now() - startedAt
-  return { mcp, operationId, gateResult, elapsedMs }
+  return { mcp, leaseHandle, projectId, operationId, gateResult, elapsedMs }
 }
 
 const dirs = makeIsolatedDirs('nomi-acp-s1-nonblocking-')
@@ -103,6 +106,8 @@ try {
   await win.waitForFunction(() => window.location.hash.includes('projectId='), undefined, { timeout: 10_000 })
   await win.waitForTimeout(1_000)
   const token = fs.readFileSync(path.join(dirs.capabilityDir, 'token'), 'utf8').trim()
+  await ensureAgentPanelOpen(win, '展开常驻 Agent 面板')
+  const spendCard = win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
   const legacyDialog = win.locator('[data-spend-confirm-dialog]').filter({ hasText: '允许 Nomi 生成' })
 
   for (const [label, capabilities, clientName] of [
@@ -119,9 +124,11 @@ try {
     check(outcome.nextAction === 'await_user', `${label}: returns nextAction=await_user`)
     check(run.elapsedMs < 20_000, `${label}: returns immediately (${run.elapsedMs}ms) without waiting for user click`)
     check(run.mcp.elicitationCount() === 0, `${label}: emits zero blocking elicitation/create requests`)
-    check((await legacyDialog.count()) === 0, `${label}: opens zero legacy blocking confirmation dialogs`)
+    const spendCardProof = await proveProbe(spendCard, `${label}: unified PendingSpendConfirm card is visible`, stationTimeout())
+    await expectAbsent(legacyDialog, { provenBy: spendCardProof, message: `${label}: opens zero legacy blocking confirmation dialogs` })
     check(provider.hits.filter((hit) => /^\/v1\/images\/generations$/.test(hit.url || '')).length === 0, `${label}: zero provider spend before user confirmation`)
     await win.screenshot({ path: path.join(shotsDir, `${label}-nonblocking.png`) })
+    await run.mcp.callTool('nomi_operation_cancel', { leaseHandle: run.leaseHandle, projectId: run.projectId, operationId: run.operationId })
     await run.mcp.terminate().catch(() => undefined)
     if (label === 'non-elicitation') mcpA = null
     else mcpB = null

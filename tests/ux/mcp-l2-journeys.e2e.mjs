@@ -8,6 +8,7 @@ import { makeIsolatedDirs, packagedMcpRuntime, parseToolResult, spawnMcpStdioCli
 import { startFakeApimartServer, writeFakeApimartCatalog } from './_mcpL2Fixture.mjs'
 import { expectAbsent, expectHidden, expectVisible, proveProbe } from './_assert.mjs'
 import { ensureAgentPanelOpen, newProjectEntry, switchWorkspace } from './_shell.mjs'
+import { stationTimeout } from './_station-budget.mjs'
 import { APPROVAL_CARD, CANVAS_PANEL, INTERVENTION_CONFIRM } from './agent-runtime-walk-support.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 // 断连取消那条诊断的事件名派生自真相源（两条启动路共用的常量），不手抄散文：
@@ -412,7 +413,7 @@ try {
   const stoppedGateData = resultTextJson(stoppedGate)
   check(!stoppedGate?.isError && stoppedGateData.nextAction === 'await_user', 'C9 Leg 1 gate 立即返回 nextAction=await_user（非阻塞）')
   check(stoppedGateData.canvasLanding?.state === 'placed', 'C9 Leg 1 草稿节点已落画布')
-  const cardProof = await proveProbe(spendCard, 'C9 Leg 1 统一付费确认卡出现在 Agent 面板', 20_000)
+  const cardProof = await proveProbe(spendCard, 'C9 Leg 1 统一付费确认卡出现在 Agent 面板', stationTimeout())
   await expectVisible(offerRows.nth(3), 'C9 Leg 1 对话区列出四镜指向行')
   check(await offerRows.count() === 4, 'C9 Leg 1 付费确认卡展示全部 4 镜')
   await takeScreenshot(win, 'C9-generation-gate-stale')

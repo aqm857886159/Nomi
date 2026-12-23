@@ -107,7 +107,7 @@ try {
   console.log('  gate 回话 =', JSON.stringify({ nextAction: gate.nextAction, text: (gate.__text || '').slice(0, 200) }))
   check(!gate.__isError && gate.nextAction === 'await_user', '过门立即返回 nextAction=await_user（非阻塞）')
   const spendCard = gui.win.locator(`${CANVAS_PANEL} ${APPROVAL_CARD}[data-kind="spend"]`)
-  await spendCard.waitFor({ timeout: 20_000 })
+  await spendCard.waitFor({ timeout: stationTimeout() })
   await spendCard.locator(INTERVENTION_CONFIRM).click()
 
   // 基线：应用开着时读得到「结果未知」——这是前提，不成立后面的断言就是空的（轮询到它出现，最多 60 秒）。
