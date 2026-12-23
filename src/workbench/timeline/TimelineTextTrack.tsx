@@ -76,7 +76,7 @@ export default function TimelineTextTrack(): JSX.Element | null {
                   type="button"
                   className={cn(
                     'workbench-timeline-text-clip',
-                    'absolute inset-y-0 flex items-center overflow-hidden rounded-nomi-sm border-0 bg-workbench-text-head p-0 text-left text-micro font-medium leading-4 text-nomi-ink',
+                    'absolute inset-y-0 flex items-center overflow-clip rounded-nomi-sm border-0 bg-workbench-text-head p-0 text-left text-micro font-medium leading-4 text-nomi-ink',
                     'cursor-grab touch-none active:cursor-grabbing hover:shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
                     selected && 'shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
                   )}
@@ -86,7 +86,7 @@ export default function TimelineTextTrack(): JSX.Element | null {
                   onPointerDown={(event) => beginEdit(event, clip, 'body')}
                   onClick={() => setTimelinePlayhead(clip.startFrame)}
                 >
-                  {width >= CLIP_HANDLES_MIN_WIDTH || textWidth(text) + 12 <= width ? <span className="min-w-0 flex-1 truncate px-1.5">{text}</span> : null}
+                  {width >= CLIP_HANDLES_MIN_WIDTH || textWidth(text) + 12 <= width ? <span className="sticky left-[var(--workbench-timeline-label-width)] max-w-full flex-none truncate px-1.5">{text}</span> : null}
                   <span
                     role="separator"
                     aria-label={t('timelineEditor.textTrack.resizeLeft')}

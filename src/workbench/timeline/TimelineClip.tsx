@@ -34,6 +34,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
 
   const [isDragging, setIsDragging] = React.useState(false)
+  const [hinting, setHinting] = React.useState(false)
   // 剪刀模式：悬停时切点线相对本 clip 左缘的像素位置（null = 不在切点范围/未悬停）
   const [cutPx, setCutPx] = React.useState<number | null>(null)
   // 裁剪提示「裁完多长，少了多少」，只在拖边时出现。
@@ -187,7 +188,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   // 把手看得见的那条宽 8，能抓的地方每侧 16；窄段各让出三分之一，中间留给点选和拖动。
   const handleClasses = cn(
     'workbench-timeline-clip__handle',
-    'absolute inset-y-0 z-[2] m-0 max-w-2 border-0 bg-nomi-ink p-0 appearance-none cursor-ew-resize',
+    'absolute inset-y-0 z-[2] m-0 max-w-2 border-0 bg-transparent p-0 appearance-none cursor-ew-resize',
     'after:absolute after:inset-y-0 after:w-[var(--timeline-grab)]',
     // 选中时两边都亮；没选中时指针靠近哪一侧亮哪一侧。命中不依赖「先选中」。
     showHandles && isSelected ? 'opacity-100' : 'opacity-0',
@@ -209,13 +210,16 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
       aria-label={edge === 'left' ? t('timelineEditor.clip.resizeStart') : t('timelineEditor.clip.resizeEnd')}
       onPointerDown={(event) => beginResize(event, edge)}
     >
-      <span className={cn('pointer-events-none absolute bottom-0 top-5 w-px bg-nomi-paper', edge === 'left' ? '-right-px' : '-left-px')} aria-hidden="true" />
+      {/* 整条都抓得住；没选中时从名字条下面画起，不压名字。 */}
+      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-nomi-ink" style={{ top: isSelected ? 0 : layers.head }} aria-hidden="true" />
+      <span className={cn('pointer-events-none absolute bottom-0 w-px bg-nomi-paper', edge === 'left' ? '-right-px' : '-left-px')} style={{ top: layers.head }} aria-hidden="true" />
       <span className="pointer-events-none absolute left-[3px] top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-nomi-ink-30" aria-hidden="true" />
     </button>
   )
 
   return (
-    <Tooltip>
+    // 按下就收，拖着、裁着的时候不弹：裁剪有自己的提示，别的字挡视线。
+    <Tooltip open={hinting && !isDragging && !trimming} onOpenChange={setHinting}>
     <TooltipTrigger asChild>
     <div
       className="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing"
@@ -275,6 +279,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         setCutPx(frameInto > 3 && frameInto < clipVisibleFrames(clip) - 3 ? px : null)
       }}
       onPointerLeave={splitMode ? () => setCutPx(null) : undefined}
+      onPointerDownCapture={() => setHinting(false)}
       onPointerDown={beginDrag}
     >
       <div

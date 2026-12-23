@@ -48,26 +48,28 @@ const readPanel = (panel) => panel.evaluate((root) => {
         id: clip.dataset.clipId, type: clip.dataset.clipType, ...box(clip), mode: head.dataset.clipNameMode, words,
         cut: Boolean(name) && name.scrollWidth > name.clientWidth + 1, nameBox: name ? box(name) : null,
         spill: head.scrollWidth - head.clientWidth, head: layer('head'), picture: layer('picture'), wave: layer('wave'), mutedIcon: Boolean(head.querySelector('.tabler-icon-volume-off')),
-        handles: ['left', 'right'].map((edge) => clip.querySelector(`.workbench-timeline-clip__handle--${edge}`)).map((handle) => ({ shown: shown(handle), width: handle.getBoundingClientRect().width })),
+        handles: ['left', 'right'].map((edge) => clip.querySelector(`.workbench-timeline-clip__handle--${edge}`)).map((handle) => ({ shown: shown(handle), width: handle.getBoundingClientRect().width, from: handle.firstElementChild?.offsetTop })),
       }
     }),
-    captions: [...root.querySelectorAll('[data-text-clip-id]')].map((line) => ({ id: line.dataset.textClipId, ...box(line), words: line.textContent, cut: [...line.querySelectorAll('span')].some((span) => span.scrollWidth > span.clientWidth + 1 && span.textContent) })),
+    captions: [...root.querySelectorAll('[data-text-clip-id]')].map((line) => ({ id: line.dataset.textClipId, ...box(line), words: line.textContent, wordsLeft: line.querySelector('span')?.getBoundingClientRect().left, cut: [...line.querySelectorAll('span')].some((span) => span.scrollWidth > span.clientWidth + 1 && span.textContent) })),
+    seams: [...root.querySelectorAll('.workbench-timeline-track__clips > button')].map((button) => box(button)).sort((a, b) => a.top - b.top || a.left - b.left),
     sourceWindows: root.querySelectorAll('[data-timeline-source-window]').length,
   }
 })
 /** 属性栏：名字折没折行、滑杆和读数有没有被裁、写着哪些时间。 */
 const readInspector = (win) => win.locator('aside:has([data-testid="preview-inspector-object"])').evaluate((aside) => {
-  const right = aside.getBoundingClientRect().left + aside.clientWidth
+  const right = aside.getBoundingClientRect().left + aside.clientLeft + aside.clientWidth
   return {
     width: aside.clientWidth, overflow: aside.scrollWidth - aside.clientWidth, text: aside.innerText,
-    labels: [...aside.querySelectorAll('section .grid > span:first-child')].map((label) => ({ text: label.textContent, lines: Math.round(label.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(label).lineHeight)), cut: label.scrollWidth > label.clientWidth + 1 })),
-    outside: [...aside.querySelectorAll('section .grid *')].filter((element) => element.getBoundingClientRect().right > right + 0.5).map((element) => element.textContent || element.className),
+    labels: [...aside.querySelectorAll(':scope section .grid > span:first-child')].map((label) => ({ text: label.textContent, lines: Math.round(label.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(label).lineHeight)), cut: label.scrollWidth > label.clientWidth + 1 })),
+    touching: [...aside.querySelectorAll(':scope [role="slider"]')].filter((thumb) => { const next = thumb.closest('.mantine-Slider-root')?.nextElementSibling; return next && thumb.getBoundingClientRect().right > next.getBoundingClientRect().left }).map((thumb) => thumb.getAttribute('aria-label')),
+    outside: [...aside.querySelectorAll(':scope section .grid *')].filter((element) => element.getBoundingClientRect().right > right + 0.5).map((element) => element.textContent || element.className),
     source: aside.querySelector('[data-inspector-source-window]')?.textContent ?? '',
   }
 })
-const brokenInspector = ({ overflow, labels, outside, text }) => [
+const brokenInspector = ({ overflow, labels, outside, touching, text }) => [
   ...labels.filter((label) => label.lines !== 1 || label.cut).map((label) => `「${label.text}」折成 ${label.lines} 行`),
-  labels.length ? '' : '一个名字都没读到', overflow > 0 ? `内容比栏宽 ${overflow}` : '', ...outside.map((what) => `伸出栏外：${what}`),
+  labels.length ? '' : '一个名字都没读到', overflow > 0 ? `内容比栏宽 ${overflow}` : '', ...outside.map((what) => `伸出栏外：${what}`), ...touching.map((what) => `「${what}」的钮压到了旁边的数`),
   ...(text.match(/\d+(\.\d+)?\s?(秒|s)(?![a-z])/gi) ?? []).map((old) => `还有旧写法「${old}」`),
 ].filter(Boolean)
 /** 没人拖过高度时：每一行都露得出来、不用上下滚，也不占过半屏。 */
@@ -91,7 +93,7 @@ const seconds = (frames) => `${Math.floor(frames / 1800)}:${(Math.round((frames 
 const shotWord = (number) => (EN ? `Shot ${String(number).padStart(2, '0')}` : `镜 ${String(number).padStart(2, '0')}`)
 
 /** 任何宽度下每一段都要守的规矩。`scale` 是一帧几像素，拿配乐第一段当尺子。 */
-function brokenClips({ view, clips, captions }) {
+function brokenClips({ view, clips, captions, seams }) {
   const music = clips.find((clip) => clip.id === 'music-1')
   const scale = (music.width + 1) / saved['music-1'].length
   const wrong = []
@@ -118,6 +120,7 @@ function brokenClips({ view, clips, captions }) {
       if (number && seen >= 18 && !text) say('写得下镜号却没写')
     })
   }
+  seams.forEach((seam, index) => { if (seams[index + 1]?.top === seam.top && seams[index + 1].left < seam.left + seam.width - 0.5) wrong.push(`接缝上的圆钮叠在一起：${seam.left.toFixed(0)}`) })
   for (const line of captions) if (line.width < 36 && line.words && line.cut) wrong.push(`${line.id}：窄字幕只写了半句「${line.words}」`)
   return wrong
 }
@@ -180,12 +183,14 @@ async function lookAtLongFilm() {
     console.log('\n【一级一级放大】')
     const modes = new Set()
     let third
+    let seams = 0
     let previous = 0
     for (let step = 0; step < 40; step += 1) {
       const seen = await now()
       const wrong = brokenClips(seen).concat(seen.ruler.labels.filter((label) => !TIME.test(label)))
       if (wrong.length) throw new Error(`第 ${step} 级放大不对：\n${wrong.slice(0, 8).join('\n')}`)
       seen.clips.forEach((clip) => modes.add(clip.mode))
+      seams = Math.max(seams, seen.seams.length)
       third ??= seen.clips.find((clip) => clip.id === shotClipId(3) && clip.words.join(' ').includes('0:03.80'))
       if (seen.view.scrollWidth === previous) break
       previous = seen.view.scrollWidth
@@ -194,7 +199,8 @@ async function lookAtLongFilm() {
       await win.waitForTimeout(120)
     }
     expect([...modes].sort()).toEqual(['full', 'name', 'none', 'number', 'shot'])
-    ok('从一屏到最大，每一级都不压、不溢、不写半个镜号；五种写法都出现过')
+    expect(seams, '放得下的接缝上要有加转场的圆钮').toBeGreaterThan(40)
+    ok('从一屏到最大，每一级都不压、不溢、不写半个镜号，接缝上的圆钮不叠；五种写法都出现过')
     expect(third?.words.join(' '), '第 3 段是哪一镜、多长').toContain(shotWord(3))
     ok(`照着图答得出：第 3 段是 ${third.words.join('，')}`)
     await until('放到最大能横着滚，标尺有半秒一格', now, ({ view, ruler }) => [view.scrollWidth > view.clientWidth ? '' : '滚不动', ruler.labels.some((label) => label.endsWith('.50')) ? '' : ruler.labels.join(' ')].filter(Boolean))
@@ -231,6 +237,10 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
     const clip = clips.find((item) => item.id === shotClipId(3))
     return clip.left < view.left + 72 && clip.nameBox.left >= view.left + 72 && clip.words.join(' ').includes(shotWord(3)) ? [] : [JSON.stringify(clip.nameBox)]
   })
+  await until('铺满的那句字幕，字也贴在左边看得见', now, ({ view, captions }) => {
+    const line = captions.find((item) => item.left < view.left + 72 && item.left + item.width > view.left + view.width)
+    return line && line.words && Math.abs(line.wordsLeft - view.left - 72) <= 1 ? [] : [JSON.stringify(line ?? '没有铺满的字幕')]
+  })
   await until('横着滚，行头还钉在左边', now, ({ view, heads }) => (heads.length ? heads.filter((head) => Math.abs(head.left - view.left) > 1).map((head) => `${head.kind} 行头跑了`) : ['一个行头都没有']))
   await snapTo(win, '05-scrolled')
 
@@ -244,7 +254,7 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
   for (const [side, at] of [['左', 0.2], ['右', 0.8]]) {
     const box = await clipAt(shotClipId(4)).boundingBox()
     await win.mouse.move(box.x + box.width * at, box.y + 40)
-    await until(`没选中的一段，指针靠近${side}边只亮${side}边`, () => read(shotClipId(4)), ({ handles }) => (handles[0].shown === (side === '左') && handles[1].shown === (side === '右') ? [] : [JSON.stringify(handles)]))
+    await until(`没选中的一段，指针靠近${side}边只亮${side}边，不压名字`, () => read(shotClipId(4)), ({ handles }) => (handles[0].shown === (side === '左') && handles[1].shown === (side === '右') && handles.every((handle) => handle.from === 20) ? [] : [JSON.stringify(handles)]))
   }
   await clipAt(shotClipId(MUTED_SHOT)).scrollIntoViewIfNeeded()
   await expect(clipAt(shotClipId(MUTED_SHOT)).locator('[data-clip-layer="head"] .tabler-icon-volume-off')).toBeVisible()
@@ -252,14 +262,16 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
 
   console.log('\n【裁剪】')
   await tracksOf(panel).evaluate((tracks) => { tracks.scrollLeft = 0 })
+  const uncut = (await read(shotClipId(3))).width
   const edge = await clipAt(shotClipId(3)).locator('.workbench-timeline-clip__handle--right').boundingBox()
   await dragBy(win, { x: edge.x + 2, y: edge.y + 40 }, -40, 0, async () => {
     await expect(clipAt(shotClipId(3)).locator('.workbench-timeline-clip__trim-tag')).toHaveText(/^0:0[0-3]\.\d\d\u3000\u22120:0\d\.\d\d$/, { timeout })
+    await expect(win.getByRole('tooltip')).toHaveCount(0)
     await snapTo(win, '06-trimming')
   })
   ok('裁剪时写着裁完多长、少了多少')
   await press(panel, UNDO)
-  await until('点一下撤销就回到 0:03.80', () => read(shotClipId(3)), ({ words }) => (words.join(' ').includes('0:03.80') ? [] : words))
+  await until('点一下撤销就回到原来那么长', () => read(shotClipId(3)), ({ width }) => (Math.abs(width - uncut) <= 0.5 ? [] : [`宽 ${width}，原来 ${uncut}`]))
 
   console.log('\n【分割】')
   const fourth = await clipAt(shotClipId(4)).boundingBox()
@@ -375,7 +387,7 @@ async function dragIntoEmpty() {
     await carry(2)
     await win.mouse.up()
     await until('接在后面；留着声音那一层，不画线', now, ({ clips }) => (clips.length === 2 && clips.some((clip) => clip.wave?.wave === 'unreadable') ? [] : [JSON.stringify(clips.map((clip) => clip.wave))]))
-    await panel.locator('[data-testid="timeline-clip"]').last().hover()
+    await panel.locator('[data-testid="timeline-clip"]:has([data-wave="unreadable"])').hover()
     await expect(win.getByRole('tooltip').first()).toContainText(uiText(LOCALE, 'generationCommon.audio.waveformUnreadable'), { timeout })
     ok('停上去说：波形没读出来，声音照常播')
     await snapTo(win, '13-endless')

@@ -201,7 +201,8 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
           ) : null}
           {gestureActive ? null : track.clips.slice(0, -1).map((clip, index) => {
             const next = track.clips[index + 1]
-            return next && clip.endFrame === next.startFrame ? (
+            // 两边都放得下一颗圆钮才画，不然看全片时一排圆钮叠成一团。
+            return next && clip.endFrame === next.startFrame && Math.min(frameToPixel(clip.endFrame - clip.startFrame, scale), frameToPixel(next.endFrame - next.startFrame, scale)) >= TIMELINE_SEAM_ROW ? (
               <TimelineSeamHandle key={`seam:${clip.id}:${next.id}`} track={track} from={clip} to={next} scale={scale} />
             ) : null
           })}
