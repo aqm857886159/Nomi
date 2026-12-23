@@ -27,12 +27,12 @@ export function timelinePlanOperations(value: unknown): ModelTimelineOperation[]
   })
 }
 
-type Span = { startFrame: number; endFrame: number }
+type Span = { startFrame: number; endFrame: number; trackId?: string }
 
 function clipSpans(timeline: TimelineState): Map<string, Span> {
   const spans = new Map<string, Span>()
   for (const track of timeline.tracks) {
-    for (const clip of track.clips) spans.set(clip.id, { startFrame: clip.startFrame, endFrame: clip.endFrame })
+    for (const clip of track.clips) spans.set(clip.id, { startFrame: clip.startFrame, endFrame: clip.endFrame, trackId: track.id })
   }
   for (const clip of timeline.textClips) spans.set(clip.id, { startFrame: clip.startFrame, endFrame: clip.endFrame })
   return spans
@@ -65,27 +65,47 @@ function transitionBands(before: TimelineState, after: TimelineState): TimelineP
 }
 
 /**
- * Ripple shifts every follower, so "moved" alone is not marked — only when nothing
- * else changed (a pure move). A removed clip leaves a one-frame mark where it was cut.
+ * Which of the clips that only moved did the Agent ask to move? `move` and `text time` name the clip;
+ * `ripple` names a frame, so it is marked where the shift starts. Every other clip that changed place
+ * was pushed along by some other edit and stays unmarked.
  */
-function clipBands(before: TimelineState, after: TimelineState): TimelinePlanPreviewBand[] {
+function askedMoves(moved: ReadonlyMap<string, Span>, operations: readonly ModelTimelineOperation[]): Set<string> {
+  const asked = new Set<string>()
+  for (const operation of operations) {
+    if (operation.kind === 'move' || (operation.kind === 'text' && operation.action === 'time')) asked.add(operation.clipId)
+    if (operation.kind !== 'ripple') continue
+    const first = [...moved]
+      .filter(([, was]) => was.startFrame >= operation.fromFrame && (!operation.trackId || was.trackId === operation.trackId))
+      .sort(([, a], [, b]) => a.startFrame - b.startFrame)[0]
+    if (first) asked.add(first[0])
+  }
+  return asked
+}
+
+/** A removed clip leaves a one-frame mark where it was cut. */
+function clipBands(before: TimelineState, after: TimelineState, operations: readonly ModelTimelineOperation[]): TimelinePlanPreviewBand[] {
   const beforeSpans = clipSpans(before)
   const afterSpans = clipSpans(after)
   const beforeSettings = clipSettings(before)
   const afterSettings = clipSettings(after)
   const bands: TimelinePlanPreviewBand[] = []
-  const moved: TimelinePlanPreviewBand[] = []
+  /** Same length and settings, different place: clip id → where it was. */
+  const moved = new Map<string, Span>()
   for (const [clipId, span] of beforeSpans) {
     const next = afterSpans.get(clipId)
     if (!next) bands.push({ kind: 'removed', clipId, startFrame: span.startFrame, endFrame: span.startFrame + 1 })
     else if (next.endFrame - next.startFrame !== span.endFrame - span.startFrame || beforeSettings.get(clipId) !== afterSettings.get(clipId)) {
-      bands.push({ kind: 'changed', clipId, ...next })
-    } else if (next.startFrame !== span.startFrame) moved.push({ kind: 'changed', clipId, ...next })
+      bands.push({ kind: 'changed', clipId, startFrame: next.startFrame, endFrame: next.endFrame })
+    } else if (next.startFrame !== span.startFrame || next.trackId !== span.trackId) moved.set(clipId, span)
+  }
+  for (const clipId of askedMoves(moved, operations)) {
+    const next = moved.has(clipId) ? afterSpans.get(clipId) : undefined
+    if (next) bands.push({ kind: 'changed', clipId, startFrame: next.startFrame, endFrame: next.endFrame })
   }
   for (const [clipId, span] of afterSpans) {
-    if (!beforeSpans.has(clipId)) bands.push({ kind: 'added', clipId, ...span })
+    if (!beforeSpans.has(clipId)) bands.push({ kind: 'added', clipId, startFrame: span.startFrame, endFrame: span.endFrame })
   }
-  return bands.length ? bands : moved
+  return bands
 }
 
 /** Read-only: runs the plan as a `validateOnly` transaction and never commits it. */
@@ -96,8 +116,8 @@ export function previewTimelinePlan(timeline: TimelineState, operations: readonl
 }
 
 /** Sorted by position: the first band is where the playhead should land. */
-export function timelineEditBands(before: TimelineState, after: TimelineState): TimelinePlanPreviewBand[] {
-  return [...clipBands(before, after), ...transitionBands(before, after)]
+export function timelineEditBands(before: TimelineState, after: TimelineState, operations: readonly ModelTimelineOperation[]): TimelinePlanPreviewBand[] {
+  return [...clipBands(before, after, operations), ...transitionBands(before, after)]
     .filter((band) => band.endFrame > band.startFrame)
     .sort((a, b) => a.startFrame - b.startFrame)
 }

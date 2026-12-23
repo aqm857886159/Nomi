@@ -92,7 +92,7 @@ describe('canonical Timeline capability target', () => {
     expect(depth()).toBe(1)
     // 高亮和播放头按「这一轮动手之前」算：两次改动都标得出来，不只最后一次。
     const step = liveTimelineAgentStep()!
-    const bands = timelineEditBands(step.before, useWorkbenchStore.getState().timeline)
+    const bands = timelineEditBands(step.before, useWorkbenchStore.getState().timeline, step.operations)
     expect(new Set(bands.map((band) => band.clipId))).toEqual(new Set(['clip-a', 'clip-b']))
     expect(useWorkbenchStore.getState().timelinePlayheadFrame).toBe(bands[0]!.startFrame)
     expect(undoById(first.changeId)).toMatchObject({ ok: true, undone: true, revision: before })

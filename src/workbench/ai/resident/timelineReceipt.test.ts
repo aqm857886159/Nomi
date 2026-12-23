@@ -35,7 +35,7 @@ describe('聊天里的时间轴回执', () => {
     expect(facts).not.toHaveProperty('jumpable')
     const row = { kind: 'tool' as const, receipt: { action: 'timeline' as const, label: '调整时间线', status: 'output-available' as const, ...facts } }
     const other = { kind: 'tool' as const, receipt: { action: 'read' as const, label: '读', status: 'output-available' as const } }
-    expect(collapseV4Flow([other, row as never], t)).toContainEqual(row)
+    expect(collapseV4Flow([other as never, row as never], t)).toContainEqual(row)
   })
 
   it('改完创作者又手改过：撤销钮和「完成」照旧，带一句「按 ⌘Z」', () => {

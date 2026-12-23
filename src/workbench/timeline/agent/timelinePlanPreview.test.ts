@@ -33,7 +33,7 @@ const timeline = (): TimelineState => ({
 const bandsAfter = (operations: ReturnType<typeof timelinePlanOperations>) => {
   const before = timeline()
   const preview = previewTimelinePlan(before, operations)
-  return preview ? timelineEditBands(before, preview) : []
+  return preview ? timelineEditBands(before, preview, operations) : []
 }
 
 describe('timeline edit highlight', () => {
@@ -68,7 +68,49 @@ describe('timeline edit highlight', () => {
   it('marks clips that only moved when nothing else changed', () => {
     expect(bandsAfter(timelinePlanOperations([{ kind: 'move', clipId: 'clip-b', startFrame: 300 }])).map((band) => band.clipId))
       .toContain('clip-b')
-    expect(timelineEditBands(timeline(), timeline())).toEqual([])
+    expect(timelineEditBands(timeline(), timeline(), [])).toEqual([])
+  })
+
+  // 三段挨着：开场 0–60、推门 60–120、回望 120–180。
+  const threeClips = (): TimelineState => {
+    const state = timeline()
+    state.tracks[1]!.clips.push(clip('clip-c', '回望', 120, 180))
+    return state
+  }
+  const marksAfter = (operations: unknown[], before = threeClips()) => {
+    const parsed = timelinePlanOperations(operations)
+    expect(parsed).toHaveLength(operations.length)
+    return timelineEditBands(before, previewTimelinePlan(before, parsed)!, parsed).map(band => [band.kind, band.clipId, band.startFrame])
+  }
+
+  it('marks the clip the Agent moved even when the same turn removed and added, not the ones pushed along', () => {
+    expect(marksAfter([
+      { kind: 'remove', clipIds: ['clip-a'], ripple: true },
+      { kind: 'move', clipId: 'clip-c', startFrame: 300 },
+      { kind: 'text', action: 'add', id: 'intro', text: 'Intro', style: 'title', startFrame: 400, endFrame: 430 },
+    ])).toEqual([['removed', 'clip-a', 0], ['changed', 'clip-c', 300], ['added', 'intro', 400]])
+    // 只删开头：后面两段前移、字幕跟着走，一处都不算它挪的。
+    expect(marksAfter([{ kind: 'remove', clipIds: ['clip-a'], ripple: true }])).toEqual([['removed', 'clip-a', 0]])
+  })
+
+  it('puts the earliest mark, where the playhead lands, on a clip moved to the opening', () => {
+    expect(marksAfter([
+      { kind: 'move', clipId: 'clip-c', startFrame: 0 },
+      { kind: 'text', action: 'add', id: 'intro', text: 'Intro', style: 'title', startFrame: 400, endFrame: 430 },
+    ])[0]).toEqual(['changed', 'clip-c', 0])
+  })
+
+  it('marks a named caption retime and a clip moved to another track at the same time', () => {
+    const before = threeClips()
+    before.tracks[1]!.clips[2]!.type = 'image'
+    expect(marksAfter([
+      { kind: 'text', action: 'time', clipId: 'caption-2', startFrame: 120, endFrame: 150 },
+      { kind: 'move', clipId: 'clip-c', startFrame: 120, targetTrackId: 'imageTrack' },
+    ], before)).toEqual([['changed', 'caption-2', 120], ['changed', 'clip-c', 120]])
+  })
+
+  it('marks where an asked-for shift starts, not every clip after it', () => {
+    expect(marksAfter([{ kind: 'ripple', fromFrame: 60, deltaFrame: 30, trackId: 'videoTrack' }])).toEqual([['changed', 'clip-b', 90]])
   })
 
   it('places a new transition on the incoming clip head for its own duration', () => {

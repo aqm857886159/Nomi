@@ -358,6 +358,40 @@ try {
   await closeSpendCard(approval, '不导出')
   await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_EXPORT_REFUSED')
 
+  // 一轮里又删、又挪、又加字幕：点名挪的那段要标，只是被挤着挪的不标；播放头落在最靠前的那一处。
+  const agentTurn = async (tag, prompt, operations) => {
+    const readId = `${tag}-read-1`
+    const editId = `${tag}-edit-1`
+    const read = fixture.expectText({
+      label: `${tag}: read`, match: (body) => flattenRequestText(body).includes(prompt) && !hasToolResult(body, readId),
+      reply: { type: 'tool', id: readId, name: 'read_timeline', args: {} },
+    })
+    const edit = fixture.expectText({ label: `${tag}: edit`, match: (body) => hasToolResult(body, readId) && !hasToolResult(body, editId), reply: { type: 'hold' } })
+    const done = fixture.expectText({ label: `${tag}: done`, match: (body) => hasToolResult(body, editId), reply: { type: 'text', text: `WALK_${tag}_DONE` } })
+    await input.fill(prompt)
+    await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${prompt}`)
+    await recorded(read.received, `${tag} read`)
+    const wire = await recorded(edit.received, `${tag} edit`)
+    edit.release({ type: 'tool', id: editId, name: 'edit_timeline', args: { baseRevision: revisionFromToolResult(wire.body, readId), summary: prompt, operations } })
+    await recorded(done.received, `${tag} done`)
+    await expect(win.locator(PREVIEW_PANEL)).toContainText(`WALK_${tag}_DONE`)
+  }
+  await clickOrFail(win.locator('nav.nomi-stepper [data-mode="preview"]').first(), '回到预览')
+  await agentTurn('CUT', '切成四段', [[SPLIT_CLIP, 60, 'seg-b'], ['seg-b', 120, 'seg-c'], ['seg-c', 180, 'seg-d']]
+    .map(([clipId, atFrame, rightClipId]) => ({ kind: 'split', clipId, atFrame, rightClipId })))
+  await agentTurn('MIX', '删掉第三段，把最后一段挪到第二个，再加一条字幕', [
+    { kind: 'remove', clipIds: ['seg-c'], ripple: true },
+    { kind: 'move', clipId: 'seg-d', startFrame: 60 },
+    { kind: 'text', action: 'add', id: 'cap-mix', style: 'caption', text: locale === 'en' ? 'Look back' : '回望', startFrame: 130, endFrame: 160 },
+  ])
+  const marks = highlight.locator('[data-plan-preview-band]')
+  await expect(marks, '删、挪、加各标一处，被挤着挪的不标').toHaveCount(3)
+  expect(await marks.evaluateAll((nodes) => nodes.map((node) => `${node.dataset.planPreviewBand}:${node.dataset.planPreviewClipId}`)))
+    .toEqual(['changed:seg-d', 'removed:seg-c', 'added:cap-mix'])
+  await expect.poll(async () => win.locator('.workbench-preview .workbench-timeline__playhead').first().evaluate((node) => node.style.transform),
+    { message: '播放头落在最靠前的那一处', timeout: DEFAULT_TIMEOUT_MS }).toBe(await marks.first().evaluate((node) => node.style.transform))
+  await screenshotSettled(win, { path: path.join(shotsDir, '07-mixed-turn-highlight.png') })
+
   console.log(`agent timeline receipt walkthrough passed; screenshots: ${shotsDir}`)
 } catch (error) {
   failure = error

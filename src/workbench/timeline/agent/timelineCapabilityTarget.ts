@@ -25,7 +25,7 @@ import { resolveOverlayTransform } from '../textLayout'
 import { DEFAULT_TEXT_FONT_ID, normalizeTextFontId } from '../textFonts'
 import { resolveClipAudio } from '../clipAudio'
 import { liveTimelineAgentStep, rememberTimelineAgentEdit } from './timelineAgentEdits'
-import { timelineEditBands } from './timelinePlanPreview'
+import { timelineEditBands, timelinePlanOperations } from './timelinePlanPreview'
 import { ownsChangeId, type TimelineAgentUndoMetadata } from '../../history/historyMiddleware'
 import { runProposalUndoByChangeId } from '../../generationCanvas/agent/proposalUndo'
 
@@ -322,8 +322,10 @@ function applyPlan(request: TimelineWriteTargetExecution & { input: Extract<Time
   }
   if (request.turnId) {
     // 应用内 Agent 直接改：这一次记给它的回执；播放头带到这一轮第一处改动（和高亮同一个「改之前」）。
-    rememberTimelineAgentEdit(request.receiptProposalId, base, input.operations, timelineEditBands(base, landed)[0]?.startFrame ?? 0)
-    useWorkbenchStore.getState().setTimelinePlayhead(timelineEditBands(liveTimelineAgentStep()?.before ?? base, landed)[0]?.startFrame ?? 0)
+    const operations = timelinePlanOperations(input.operations)
+    rememberTimelineAgentEdit(request.receiptProposalId, base, operations, timelineEditBands(base, landed, operations)[0]?.startFrame ?? 0)
+    const step = liveTimelineAgentStep()
+    useWorkbenchStore.getState().setTimelinePlayhead(timelineEditBands(step?.before ?? base, landed, step?.operations ?? operations)[0]?.startFrame ?? 0)
   }
   return {
     operation: input.operation,

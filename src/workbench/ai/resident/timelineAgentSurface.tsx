@@ -17,7 +17,7 @@ export function useTimelineAgentEditHighlight(surface: string, label: string): J
   const step = useLiveTimelineAgentStep()
   const scale = useWorkbenchStore((state) => state.timeline.scale)
   const bands = React.useMemo(
-    () => step ? timelineEditBands(step.before, useWorkbenchStore.getState().timeline) : [],
+    () => step ? timelineEditBands(step.before, useWorkbenchStore.getState().timeline, step.operations) : [],
     [step],
   )
   const [host, setHost] = React.useState<HTMLElement | null>(null)
