@@ -192,24 +192,35 @@ export function createDesktopLaneTools(input: {
     })
   }
 
-  const refuseStaleTextNode = (nodeId: string, reason: 'target_changed' | 'truncated_not_seen_in_full', live: { text: string; truncated: boolean }): never => {
+  const refuseStaleTextNode = (
+    nodeId: string,
+    reason: 'target_changed' | 'unseen_must_read_first' | 'truncated_not_seen_in_full',
+    live: { text: string; truncated: boolean },
+  ): never => {
     seenBaselines.recordSeen(canvasTextSeenKey(nodeId), {
       digests: canvasTextFieldDigests(live.text),
       truncated: live.truncated,
     })
+    const isHandEditGuard = reason === 'target_changed' || reason === 'unseen_must_read_first'
     const message = reason === 'truncated_not_seen_in_full'
       ? (live.truncated
           ? `This text node (${nodeId}) exceeds the read limit (showing first ${live.text.length} chars, truncated), so nothing was changed. Truncated current text:\n${live.text}`
           : `This text node (${nodeId}) was previously shown truncated, not in full, so nothing was changed. Full current text:\n${live.text}`)
-      : `The creator edited this text node (${nodeId}) since you last saw it, so nothing was changed. Current text:\n${live.text}`
-    const nextAction = reason === 'truncated_not_seen_in_full'
+      : reason === 'unseen_must_read_first'
+        ? (live.truncated
+            ? `You have not read this text node (${nodeId}) in the current session (for example after Nomi reopened), and it exceeds the read limit (showing first ${live.text.length} chars, truncated), so nothing was changed. Truncated current text:\n${live.text}`
+            : `You have not read this text node (${nodeId}) in the current session (for example after Nomi reopened), and it already has content that the creator may have edited, so nothing was changed. Current text:\n${live.text}`)
+        : `The creator edited this text node (${nodeId}) since you last saw it, so nothing was changed. Current text:\n${live.text}`
+    const nextAction = reason === 'truncated_not_seen_in_full' || (reason === 'unseen_must_read_first' && live.truncated)
       ? (live.truncated
           ? 'Do not blindly replace a node longer than the read limit; use mode="append" or ask the creator to trim or edit it directly.'
           : 'Revise your replacement against the full current text above so nothing is lost, then call write_node_text again.')
-      : 'Adapt your edit to keep the creator\'s changes, then call write_node_text again.'
+      : reason === 'unseen_must_read_first'
+        ? 'Adapt your edit to preserve the creator\'s content, then call write_node_text again.'
+        : 'Adapt your edit to keep the creator\'s changes, then call write_node_text again.'
     throw new LaneDomainFailure({
       code: 'capability_target_stale',
-      ...(reason === 'target_changed' ? { staleReason: 'creator_hand_edit' as const } : {}),
+      ...(isHandEditGuard ? { staleReason: 'creator_hand_edit' as const } : {}),
       message,
       nextAction,
     })
@@ -285,6 +296,22 @@ export function createDesktopLaneTools(input: {
             }
           } else if ((writeInput.mode ?? 'replace') === 'replace') {
             seenBaselines.recordWrite(key, canvasTextFieldDigests(writeInput.text))
+          }
+        } else if (decision.ok && writeInput.operation === 'create_canvas_nodes') {
+          const mapping = (decision.result as { clientIdToNodeId?: Record<string, string> } | undefined)?.clientIdToNodeId
+          const createdTextIds = writeInput.nodes
+            .filter((node) => node.kind === 'text')
+            .map((node) => mapping?.[node.clientId])
+            .filter((nodeId): nodeId is string => typeof nodeId === 'string' && nodeId.length > 0)
+          for (const nodeId of createdTextIds) {
+            const liveCreated = await readLiveTextNode(nodeId, `seen-create-${randomUUID()}`, context.signal)
+            if (!liveCreated) continue
+            const key = canvasTextSeenKey(nodeId)
+            if (liveCreated.truncated) {
+              seenBaselines.recordSeen(key, { digests: canvasTextFieldDigests(liveCreated.text), truncated: true })
+            } else {
+              seenBaselines.recordWrite(key, canvasTextFieldDigests(liveCreated.text))
+            }
           }
         }
         return resultOf(decision, 'canvas write') as CanvasWriteResult

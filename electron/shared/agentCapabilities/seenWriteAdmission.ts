@@ -6,7 +6,7 @@ import { synchronousSha256 } from "../synchronousSha256";
  *
  * 原则：
  * - 不让模型手填 `baseRevision`，由宿主从会话内最近一次读 / 写 / 选中发送自动维护；
- * - 调用方必须显式交出 `SeenWriteBaseline`（`seen` 或 `external-unseen`）——漏传直接编译不过；
+ * - 调用方必须显式交出 `SeenWriteBaseline`（`seen` / `unseen-in-app` / `external-unseen`）——漏传直接编译不过；
  * - 核对粒度是要改的那几格：创作者改的是别的格就放行并在回执里说明，改的是目标格就拒并带回当前内容；
  * - 模型只看过截断预览（`truncated: true`）时禁止整段 `replace`，先把全文回给它。
  */
@@ -20,6 +20,7 @@ export type SeenFieldState = Readonly<{
 
 export type SeenWriteBaseline =
   | Readonly<{ kind: "seen"; digests: Readonly<Record<string, string>>; truncated?: boolean }>
+  | Readonly<{ kind: "unseen-in-app" }>
   | Readonly<{ kind: "external-unseen" }>;
 
 export type SeenWriteAdmissionInput = Readonly<{
@@ -40,7 +41,7 @@ export type SeenWriteAdmissionResult =
     }>
   | Readonly<{
       ok: false;
-      reason: "target_changed" | "truncated_not_seen_in_full";
+      reason: "target_changed" | "unseen_must_read_first" | "truncated_not_seen_in_full";
       changedFields: readonly string[];
     }>;
 
@@ -92,6 +93,25 @@ export function judgeSeenWriteAdmission(input: SeenWriteAdmissionInput): SeenWri
       ok: true as const,
       otherChangedFields: Object.freeze([]),
       overwrittenFields: Object.freeze(overwrittenFields),
+    });
+  }
+
+  if (baseline.kind === "unseen-in-app") {
+    const nonEmptyTargets = uniqueTargets.filter((field) => {
+      const digest = currentDigests[field];
+      return digest !== undefined && digest !== EMPTY_STRING_DIGEST;
+    });
+    if (nonEmptyTargets.length > 0) {
+      return Object.freeze({
+        ok: false as const,
+        reason: "unseen_must_read_first" as const,
+        changedFields: Object.freeze(nonEmptyTargets),
+      });
+    }
+    return Object.freeze({
+      ok: true as const,
+      otherChangedFields: Object.freeze([]),
+      overwrittenFields: Object.freeze([]),
     });
   }
 
@@ -171,7 +191,7 @@ export function createSeenBaselineStore(maxEntries = 1024): SeenBaselineStore {
     },
     getBaseline(key): SeenWriteBaseline {
       const existing = entries.get(key);
-      if (!existing) return Object.freeze({ kind: "external-unseen" as const });
+      if (!existing) return Object.freeze({ kind: "unseen-in-app" as const });
       return Object.freeze({
         kind: "seen" as const,
         digests: existing.digests,
@@ -186,7 +206,7 @@ export function createSeenBaselineStore(maxEntries = 1024): SeenBaselineStore {
 export function isSeenWriteBaseline(value: unknown): value is SeenWriteBaseline {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
-  if (record.kind === "external-unseen") return true;
+  if (record.kind === "external-unseen" || record.kind === "unseen-in-app") return true;
   if (record.kind !== "seen") return false;
   if (record.truncated !== undefined && typeof record.truncated !== "boolean") return false;
   if (!record.digests || typeof record.digests !== "object" || Array.isArray(record.digests)) return false;
@@ -269,6 +289,11 @@ export function formatOtherChangedNotice(fields: readonly string[]): string {
 export function formatTargetChangedNotice(fields: readonly string[]): string {
   const labels = fields.join(", ") || "this shot";
   return `The creator changed ${labels} since you last saw it, so nothing was changed.`;
+}
+
+export function formatUnseenMustReadNotice(fields: readonly string[]): string {
+  const labels = fields.join(", ") || "this shot";
+  return `You have not read ${labels} in the current session (for example after Nomi reopened), and it already has content that the creator may have edited, so nothing was changed.`;
 }
 
 export function formatOverwrittenNotice(fields: readonly string[]): string {

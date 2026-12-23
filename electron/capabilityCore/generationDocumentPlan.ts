@@ -312,6 +312,7 @@ export async function patchStoryboardAuthoring(
   resolveUrl: ResolveUrl | undefined,
   request?: RequestRenderer,
   seenSessionId?: string,
+  seenOrigin: 'in-app' | 'external' = 'in-app',
 ): Promise<StoryboardPatchReceiptNote | undefined> {
   if (!current.sourceDocumentId) refuseArgument('This storyboard revision needs a document-backed plan.');
   if (!request) throw new Error('storyboard_renderer_required');
@@ -363,6 +364,7 @@ export async function patchStoryboardAuthoring(
         patch: entry.patch,
         ...(entry.references ? { references: entry.references } : {}),
         ...(seenSessionId ? { seenSessionId } : {}),
+        seenOrigin,
       },
       STORYBOARD_RENDERER_TIMEOUT_MS,
     ) as (Record<string, unknown> & { status?: unknown; shotId?: unknown; shots?: unknown; anchorHoldsShotNumber?: unknown; changedFields?: unknown; current?: unknown; message?: unknown }) | null;
@@ -375,7 +377,7 @@ export async function patchStoryboardAuthoring(
 
   const batchReply = await request(
     'storyboard.patch-design',
-    { projectId, documentId: current.sourceDocumentId, designId, patches: prepared, ...(seenSessionId ? { seenSessionId } : {}) },
+    { projectId, documentId: current.sourceDocumentId, designId, patches: prepared, ...(seenSessionId ? { seenSessionId } : {}), seenOrigin },
     STORYBOARD_RENDERER_TIMEOUT_MS,
   ) as (Record<string, unknown> & {
     status?: unknown;

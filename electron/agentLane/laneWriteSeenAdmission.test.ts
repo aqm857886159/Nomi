@@ -6,6 +6,8 @@ import { projectCanvasRead } from "../shared/agentCapabilities/canvasRead";
 import { projectCanvasForAgent } from "../shared/agentCapabilities/canvasReadCompact";
 import {
   canvasTextFieldDigests,
+  createSeenBaselineStore,
+  isSeenWriteBaseline,
   judgeSeenWriteAdmission,
   type SeenWriteBaseline,
 } from "../shared/agentCapabilities/seenWriteAdmission";
@@ -288,6 +290,37 @@ describe("judgeSeenWriteAdmission (shared pure core)", () => {
       overwrittenFields: ["text"],
     });
   });
+
+  it("unseen-in-app refuses non-empty targets (both replace and append), allows empty targets, and is default from SeenBaselineStore", () => {
+    const store = createSeenBaselineStore();
+    expect(store.getBaseline("missing-key")).toEqual({ kind: "unseen-in-app" });
+    expect(isSeenWriteBaseline({ kind: "unseen-in-app" })).toBe(true);
+
+    const nonEmpty = canvasTextFieldDigests("创作者手改：重启后未读");
+    for (const mode of ["replace", "append"] as const) {
+      expect(judgeSeenWriteAdmission({
+        baseline: { kind: "unseen-in-app" },
+        currentDigests: nonEmpty,
+        targetFields: ["text"],
+        mode,
+      })).toEqual({
+        ok: false,
+        reason: "unseen_must_read_first",
+        changedFields: ["text"],
+      });
+    }
+
+    expect(judgeSeenWriteAdmission({
+      baseline: { kind: "unseen-in-app" },
+      currentDigests: canvasTextFieldDigests(""),
+      targetFields: ["text"],
+      mode: "replace",
+    })).toEqual({
+      ok: true,
+      otherChangedFields: [],
+      overwrittenFields: [],
+    });
+  });
 });
 
 describe("画布 write_node_text 已见基线保护（端到端 lane 路径）", () => {
@@ -483,6 +516,56 @@ describe("画布 write_node_text 已见基线保护（端到端 lane 路径）",
       expect(message).toContain("exceeds the read limit");
       expect(message).not.toContain("Full current text");
       expect(h.bodyOf("big-1")).toBe(`${over4000}\n尾部补充`);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it("重启后空内存基线（unseen-in-app）：未先读就写非空节点（replace/append）拒写并返回全文，空节点放行，二次写成功", async () => {
+    const h = await createHarness([
+      makeTextNode("reopen-replace", "创作者重启前手改的正文（replace）", "重启非空-R"),
+      makeTextNode("reopen-append", "创作者重启前手改的正文（append）", "重启非空-A"),
+      makeTextNode("reopen-empty", "", "重启空节点"),
+    ]);
+    try {
+      // Do NOT call lookAtCanvas — simulates fresh in-app desktop session after restart.
+      for (const [nodeId, mode, expected] of [
+        ["reopen-replace", "replace", "创作者重启前手改的正文（replace）"],
+        ["reopen-append", "append", "创作者重启前手改的正文（append）"],
+      ] as const) {
+        let refused: unknown;
+        try {
+          await h.writeNodeText(`reopen-${mode}`, { nodeId, text: "旧印象覆盖", mode });
+        } catch (error) {
+          refused = error;
+        }
+        expect(refused).toBeInstanceOf(LaneDomainFailure);
+        expect((refused as LaneDomainFailure).failure).toMatchObject({
+          code: "capability_target_stale",
+          staleReason: "creator_hand_edit",
+          message: expect.stringContaining(expected),
+        });
+        expect((refused as LaneDomainFailure).failure.message).toContain("have not read");
+        expect(h.bodyOf(nodeId)).toBe(expected);
+      }
+
+      // After live content was returned & recorded as seen, retry succeeds.
+      const retry = await h.writeNodeText("reopen-retry", {
+        nodeId: "reopen-replace",
+        text: "创作者重启前手改的正文（已补光影）",
+        mode: "replace",
+      });
+      expect(retry.ok).toBe(true);
+      expect(h.bodyOf("reopen-replace")).toBe("创作者重启前手改的正文（已补光影）");
+
+      // Brand-new empty node doesn't spuriously block.
+      const emptyWrite = await h.writeNodeText("reopen-empty-w", {
+        nodeId: "reopen-empty",
+        text: "新节点首段文字",
+        mode: "replace",
+      });
+      expect(emptyWrite.ok).toBe(true);
+      expect(h.bodyOf("reopen-empty")).toBe("新节点首段文字");
     } finally {
       h.cleanup();
     }

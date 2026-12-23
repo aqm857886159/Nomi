@@ -9,10 +9,12 @@ import {
   formatOtherChangedNotice,
   formatOverwrittenNotice,
   formatTargetChangedNotice,
+  formatUnseenMustReadNotice,
   judgeSeenWriteAdmission,
   storyboardPatchTargetFields,
   storyboardSubjectFieldDigests,
   storyboardSubjectSeenKey,
+  type SeenWriteBaseline,
 } from '../../../../electron/shared/agentCapabilities/seenWriteAdmission'
 import type { PlanAnchor, PlanShot } from '../../../../electron/shared/storyboard/storyboardPlan'
 import { withDefaultStoryboardAspect, type StoryboardPlan } from '../../generationCanvas/agent/storyboardPlan'
@@ -72,6 +74,17 @@ function seenSessionOf(data: Record<string, unknown>): string {
   return typeof data.seenSessionId === 'string' && data.seenSessionId.trim()
     ? data.seenSessionId.trim()
     : DEFAULT_STORYBOARD_SEEN_SESSION
+}
+
+function seenOriginOf(data: Record<string, unknown>): 'in-app' | 'external' {
+  return data.seenOrigin === 'external' ? 'external' : 'in-app'
+}
+
+function baselineForSubject(seenOrigin: 'in-app' | 'external', key: string): SeenWriteBaseline {
+  if (seenOrigin === 'in-app' || storyboardSeenBaselines.has(key)) {
+    return storyboardSeenBaselines.getBaseline(key)
+  }
+  return { kind: 'external-unseen' }
 }
 
 function subjectIdOf(subject: PlanAnchor | PlanShot): string {
@@ -218,6 +231,7 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
   const { documentId, designId } = targetDocument(data.projectId, data.documentId, data.designId)
   const projectId = data.projectId as string
   const sessionId = seenSessionOf(data)
+  const seenOrigin = seenOriginOf(data)
   assertProject(projectId)
   const store = useWorkbenchStore.getState()
   const design = findDocumentDesign(documentId, designId)
@@ -233,7 +247,7 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
     | { ok: false; stale: StaleFieldReply } => {
     const liveRecord = liveSubject as unknown as Readonly<Record<string, unknown>>
     const key = storyboardSubjectSeenKey(sessionId, projectId, documentId, designId, shotId)
-    const baseline = storyboardSeenBaselines.getBaseline(key)
+    const baseline = baselineForSubject(seenOrigin, key)
     const currentDigests = storyboardSubjectFieldDigests(liveRecord)
     const targetFields = storyboardPatchTargetFields(patch, liveRecord, hasReferences)
     const verdict = judgeSeenWriteAdmission({ baseline, currentDigests, targetFields })
@@ -247,7 +261,9 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
           shotId,
           changedFields: [...verdict.changedFields],
           current: structuredClone(liveSubject),
-          message: formatTargetChangedNotice(verdict.changedFields),
+          message: verdict.reason === 'unseen_must_read_first'
+            ? formatUnseenMustReadNotice(verdict.changedFields)
+            : formatTargetChangedNotice(verdict.changedFields),
         },
       }
     }
@@ -292,7 +308,7 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
         checkedLiveSubjects.add(shotId)
         const liveRecord = liveSubject as unknown as Readonly<Record<string, unknown>>
         const key = storyboardSubjectSeenKey(sessionId, projectId, documentId, designId, shotId)
-        const baseline = storyboardSeenBaselines.getBaseline(key)
+        const baseline = baselineForSubject(seenOrigin, key)
         const currentDigests = storyboardSubjectFieldDigests(liveRecord)
         const unionTargetFields = Array.from(targetFieldsByShot.get(shotId) ?? [])
         const verdict = judgeSeenWriteAdmission({ baseline, currentDigests, targetFields: unionTargetFields })
@@ -304,7 +320,9 @@ export function patchAgentStoryboardDesign(data: Record<string, unknown>): ({ st
             shotId,
             changedFields: [...verdict.changedFields],
             current: structuredClone(liveSubject),
-            message: formatTargetChangedNotice(verdict.changedFields),
+            message: verdict.reason === 'unseen_must_read_first'
+              ? formatUnseenMustReadNotice(verdict.changedFields)
+              : formatTargetChangedNotice(verdict.changedFields),
           })
           continue
         }

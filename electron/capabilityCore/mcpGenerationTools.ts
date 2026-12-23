@@ -446,13 +446,14 @@ async function dispatchOperationCapability(
   storedLeftovers: readonly unknown[],
 ): Promise<unknown> {
   const { params } = input;
+  const seenOrigin: "in-app" | "external" = !input.origin?.host || input.origin.host === "nomi" ? "in-app" : "external";
   const docResult = await dispatchDocumentAuthoringCapability({
     capability: input.capability,
     operationId,
     current,
     resolveDocumentId: () => ctx.documentPlans.resolveDesignDocument(lease.projectId, operationId, input.storyboardTarget),
     present: (sourceDocumentId) => presentStoryboardAuthoring(sourceDocumentId, lease.projectId, operationId, params.shotIds, ctx.deps.requestRendererDecision),
-    patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer, lease.sessionId),
+    patch: (sourceDocumentId) => patchStoryboardAuthoring({ sourceDocumentId }, params, lease.projectId, operationId, ctx.resolvePatchReferences, ctx.deps.resolveStoryboardReferenceUrl, ctx.deps.requestRenderer, lease.sessionId, seenOrigin),
   });
   if (docResult !== undefined) return docResult;
   if (!current) throw new GenerationOperationNotFoundError();

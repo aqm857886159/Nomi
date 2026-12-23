@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { extendAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
+import { extendAgentStoryboardDesign, patchAgentStoryboardDesign, recordStoryboardDesignSeen, resetStoryboardSeenBaselinesForTest, upsertAgentStoryboardDesign } from './agentStoryboardDesign'
 import { createDefaultComposition } from '../../timeline/composition'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
@@ -191,7 +191,9 @@ describe('a plan that cannot be saved is refused with field paths, and nothing c
     expect(designs()).toBe(before)
   })
   it('a design already holding an unsavable shot is refused by the setter, with the same path', () => {
-    useWorkbenchStore.getState().hydrateStoryboardDesigns({ doc: [{ id: 'op-9', documentId: 'doc', title: 'Bad', plan: nan(), committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] })
+    const unsavable = nan()
+    useWorkbenchStore.getState().hydrateStoryboardDesigns({ doc: [{ id: 'op-9', documentId: 'doc', title: 'Bad', plan: unsavable, committed: false, status: 'draft', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1 }] })
+    recordStoryboardDesignSeen('p', 'doc', 'op-9', unsavable)
     const before = designs()
     const patched = patchAgentStoryboardDesign({ projectId: 'p', documentId: 'doc', designId: 'op-9', shotId: 'shot-1', patch: { prompt: 'B' } })
     expect(patched).toMatchObject({ status: 'rejected' })
@@ -410,6 +412,7 @@ describe('创作者刚改好的一镜，Agent 不会按旧印象盖回去（先�
       shotId: 'shot-1',
       patch: { prompt: '外部 MCP 改写' },
       seenSessionId: 'mcp-session:external-client',
+      seenOrigin: 'external',
     })
     expect(reply).toMatchObject({
       status: 'saved',
@@ -489,5 +492,73 @@ describe('创作者刚改好的一镜，Agent 不会按旧印象盖回去（先�
     })
     expect(designs()[0]!.plan.shots[0]!.prompt).toBe('原提示词')
     expect(designs()[0]!.plan.shots[0]!.durationSec).toBe(9)
+  })
+
+  it('重启后空内存基线（unseen-in-app，即使 lease.sessionId 不是 desktop-lane）：桌面端未先读就改非空镜头必拒写并返回最新内容，二次改成功', () => {
+    upsert('op-reopen', plan('Reopen', '创作者重启前手改的提示词'))
+    // Simulate Nomi quitting & reopening: in-memory seen baseline store is cleared while store plan persists.
+    resetStoryboardSeenBaselinesForTest()
+
+    const first = patchAgentStoryboardDesign({
+      projectId: 'p',
+      documentId: 'doc',
+      designId: 'op-reopen',
+      shotId: 'shot-1',
+      patch: { prompt: '旧印象覆盖：不该落盘' },
+      // Real residentGenerationAdapterFactory leases carry a random sessionId (not DEFAULT_STORYBOARD_SEEN_SESSION).
+      seenSessionId: 'session-restarted-desktop-lease',
+      seenOrigin: 'in-app',
+    })
+    expect(first).toMatchObject({
+      status: 'stale-field',
+      shotId: 'shot-1',
+      changedFields: ['prompt'],
+      current: expect.objectContaining({ prompt: '创作者重启前手改的提示词' }),
+      message: expect.stringContaining('have not read'),
+    })
+    expect(designs()[0]!.plan.shots[0]!.prompt).toBe('创作者重启前手改的提示词')
+
+    // After the live content was returned and recorded as seen, the adapted write succeeds.
+    const second = patchAgentStoryboardDesign({
+      projectId: 'p',
+      documentId: 'doc',
+      designId: 'op-reopen',
+      shotId: 'shot-1',
+      patch: { prompt: '创作者重启前手改的提示词（已补冷暖对比）' },
+      seenSessionId: 'session-restarted-desktop-lease',
+      seenOrigin: 'in-app',
+    })
+    expect(second).toEqual({ status: 'saved', shotId: 'shot-1' })
+    expect(designs()[0]!.plan.shots[0]!.prompt).toBe('创作者重启前手改的提示词（已补冷暖对比）')
+  })
+
+  it('重启后批量 patch 同样受 unseen-in-app 保护：整批拒写、零部分落盘', () => {
+    upsert('op-reopen-batch', {
+      title: 'ReopenBatch',
+      anchors: [],
+      shots: [
+        { index: 1, shotId: 'shot-1', shotKind: 'image', durationSec: 0, anchorIds: [], prompt: '镜 1 原稿' },
+        { index: 2, shotId: 'shot-2', shotKind: 'image', durationSec: 0, anchorIds: [], prompt: '镜 2 手改稿' },
+      ],
+    })
+    resetStoryboardSeenBaselinesForTest()
+
+    const reply = patchAgentStoryboardDesign({
+      projectId: 'p',
+      documentId: 'doc',
+      designId: 'op-reopen-batch',
+      patches: [
+        { shotId: 'shot-1', patch: { prompt: '不该落盘 1' } },
+        { shotId: 'shot-2', patch: { prompt: '不该落盘 2' } },
+      ],
+    })
+    expect(reply).toMatchObject({
+      status: 'batch-failed',
+      failures: [
+        expect.objectContaining({ kind: 'stale-field', shotId: 'shot-1', message: expect.stringContaining('have not read') }),
+        expect.objectContaining({ kind: 'stale-field', shotId: 'shot-2', message: expect.stringContaining('have not read') }),
+      ],
+    })
+    expect(designs()[0]!.plan.shots.map((shot) => shot.prompt)).toEqual(['镜 1 原稿', '镜 2 手改稿'])
   })
 })
