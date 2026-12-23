@@ -4,7 +4,7 @@
 // 对不上当场红。加状态时别打乱文件名的数字前缀。
 //
 // 现在的项目最多三条轨加字幕，所以这两格的六条轨是直接写出来的：要看的是「列表里有几条就画几行」，
-// 以及上下滚、左右滚时标尺和行头都还在。时间轴本体是现役 TimelinePanel，声音是真解出来的波形。
+// 以及往下滚时标尺还在。时间轴本体是现役 TimelinePanel，声音是真解出来的波形。
 import React, { type JSX } from 'react'
 import TimelinePanel from '../../../../workbench/timeline/TimelinePanel'
 import type { KernelTimeline } from '../../../../workbench/timeline/kernel/timelineSavedForm'
@@ -35,13 +35,13 @@ const SIX_TRACKS: TimelineTrack[] = [
   track('audioTrack', 'audio', [clip('audio', 'six-music', '雨夜钢琴', 0, 98, VOICE, 98), clip('audio', 'six-music-2', '追', 98, 98, VOICE, 98)]),
 ]
 
-function SixTracks({ down = 0, right = 0 }: { down?: number; right?: number }): JSX.Element {
+function SixTracks({ down = 0 }: { down?: number }): JSX.Element {
   React.useMemo(() => {
     // 读档只认得三条轨，内核也造不出六条（类型上对不上，所以硬转一次）：把列表直接换掉，将来能加轨道时就长这样。
-    useWorkbenchStore.setState({ timeline: { ...labTimeline(), scale: 3.2, playheadFrame: 75, transitions: [], tracks: SIX_TRACKS } as unknown as KernelTimeline, selectedTimelineClipIds: [], selectedTextClipId: '' })
+    useWorkbenchStore.setState({ timeline: { ...labTimeline(), playheadFrame: 75, transitions: [], tracks: SIX_TRACKS } as unknown as KernelTimeline, selectedTimelineClipIds: [], selectedTextClipId: '' })
   }, [])
   const stage = React.useRef<HTMLDivElement>(null)
-  React.useLayoutEffect(() => { stage.current?.querySelector('.workbench-timeline__tracks')?.scrollTo(right, down) }, [down, right])
+  React.useLayoutEffect(() => { stage.current?.querySelector('.workbench-timeline__tracks')?.scrollTo(0, down) }, [down])
   return (
     <FixedStage width={860} height={360}>
       <div ref={stage} className="h-full">
@@ -62,10 +62,10 @@ export const TIMELINE_SIX_TRACKS_STATES: readonly LabState[] = [
   },
   {
     id: 'timeline-02-six-tracks-scrolled',
-    name: '时间轴 · 六条轨 · 往下往右滚，标尺和行头留着',
+    name: '时间轴 · 六条轨 · 滚到底，标尺还在',
     source: '2026-12-23 时间轴样图（docs/design/boards/2026-12-23-timeline/）；现役 TimelinePanel.tsx',
     coverage: 'component-only',
     span: 2,
-    render: () => <SixTracks down={400} right={160} />,
+    render: () => <SixTracks down={400} />,
   },
 ]

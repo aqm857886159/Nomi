@@ -231,6 +231,7 @@ async function workOnLongFilm({ win, panel, now, clipAt }) {
     const clip = clips.find((item) => item.id === shotClipId(3))
     return clip.left < view.left + 72 && clip.nameBox.left >= view.left + 72 && clip.words.join(' ').includes(shotWord(3)) ? [] : [JSON.stringify(clip.nameBox)]
   })
+  await until('横着滚，行头还钉在左边', now, ({ view, heads }) => (heads.length ? heads.filter((head) => Math.abs(head.left - view.left) > 1).map((head) => `${head.kind} 行头跑了`) : ['一个行头都没有']))
   await snapTo(win, '05-scrolled')
 
   console.log('\n【选中和靠近】')
