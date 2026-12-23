@@ -11,12 +11,12 @@ function parseHtml(markup: string): Document {
   return new JSDOM(markup).window.document
 }
 
-function renderMarkdown(children: string, options?: { streaming?: boolean; compact?: boolean; profile?: 'agent-v4' }): string {
+function renderMarkdown(children: string, options?: { status?: 'streaming' | 'interrupted' | 'complete'; compact?: boolean; profile?: 'agent-v4' }): string {
   return renderToStaticMarkup(
     <NomiMarkdown
       compact={options?.compact ?? true}
       profile={options?.profile ?? 'agent-v4'}
-      streaming={options?.streaming ?? false}
+      status={options?.status}
     >
       {children}
     </NomiMarkdown>,
@@ -87,19 +87,60 @@ describe('NomiMarkdown', () => {
   })
 
   it('handles streaming partial headings and incomplete inline markup without leaking raw markers', () => {
-    const headingDoc = parseHtml(renderMarkdown('### 镜头', { streaming: true }))
+    const headingDoc = parseHtml(renderMarkdown('### 镜头', { status: 'streaming' }))
     const h3 = headingDoc.querySelector('h3')
     expect(h3).not.toBeNull()
     expect(h3?.textContent).toContain('镜头')
     expect(h3?.textContent).not.toContain('#')
 
-    const boldDoc = parseHtml(renderMarkdown('正在生成 **重点内容', { streaming: true }))
+    const boldDoc = parseHtml(renderMarkdown('正在生成 **重点内容', { status: 'streaming' }))
     expect(boldDoc.querySelector('strong')?.textContent).toContain('重点内容')
     expect(boldDoc.body.textContent).not.toContain('**')
 
-    const inlineCodeDoc = parseHtml(renderMarkdown('使用 `nomi_tool', { streaming: true }))
+    const inlineCodeDoc = parseHtml(renderMarkdown('使用 `nomi_tool', { status: 'streaming' }))
     expect(inlineCodeDoc.querySelector('code')?.textContent).toContain('nomi_tool')
     expect(inlineCodeDoc.body.textContent).not.toContain('`')
+  })
+
+  // [写法, 写完该看到的字, 几处强调]。去掉 package.json 里 remend 的锁定，这一组就会红。
+  it.each([
+    ['这是**“重点”**内容，后面还有。', '这是“重点”内容，后面还有。', 1],
+    ['再**「推近」**到小鹿摆件。', '再「推近」到小鹿摆件。', 1],
+    ['请看**（重要）**说明，再继续。', '请看（重要）说明，再继续。', 1],
+    ['参考**《片名》**的光。', '参考《片名》的光。', 1],
+    ['用**【特写】**开场。', '用【特写】开场。', 1],
+    ['他说**‘再来一条’**就走。', '他说‘再来一条’就走。', 1],
+    ['上涨**(100%)**左右。', '上涨(100%)左右。', 1],
+    ['叫**"小满"**的女孩。', '叫"小满"的女孩。', 1],
+    ['做~~「删除」~~测试。', '做「删除」测试。', 1],
+    ['这是*“斜体”*的句子。', '这是“斜体”的句子。', 1],
+    ['夜景——**“霓虹”**——很亮。', '夜景——“霓虹”——很亮。', 1],
+    ['这是**重点。**下一句。', '这是重点。下一句。', 1],
+    ['- **镜头一：**推近\n- **镜头二：**拉远', '镜头一：推近镜头二：拉远', 2],
+    ['1. **「开场」**特写\n2. **「转场」**黑场', '「开场」特写「转场」黑场', 2],
+    ['> 先**「推近」**再停。', '先「推近」再停。', 1],
+    ['| 镜头 | 说明 |\n| --- | --- |\n| 一 | **「推近」**到脸 |', '镜头说明一「推近」到脸', 1],
+    ['把**「推近」**放前面，**「拉远」**放后面。', '把「推近」放前面，「拉远」放后面。', 2],
+    ['先**「推近」**再停。\n\n然后**“拉远”**收尾。', '先「推近」再停。然后“拉远”收尾。', 2],
+  ])('Chinese emphasis leaves no stray marker: %s', (source, visible, spans) => {
+    const read = (text: string, status: 'streaming' | 'interrupted' | 'complete') =>
+      parseHtml(renderMarkdown(text, { status })).body.textContent!.replace(/\s+/g, '')
+    expect(read(source, 'complete')).toBe(visible)
+    expect(read(source, 'interrupted')).toBe(visible)
+    // 逐字到达：每处强调只有开头那对符号刚到、后面还没字的一两步会看到它。
+    const chars = [...source]
+    const leaking = chars.map((_, index) => read(chars.slice(0, index + 1).join(''), 'streaming')).filter((text) => /[*~]/.test(text))
+    expect(leaking.length, leaking.join(' ｜ ')).toBeLessThanOrEqual(2 * spans)
+  })
+
+  it('completes only unfinished text: a finished one is never altered, a stopped one closes without a caret', () => {
+    const finished = parseHtml(renderMarkdown('倍率 2**3 不变，镜头 [待定'))
+    expect(finished.body.textContent).toBe('倍率 2**3 不变，镜头 [待定')
+
+    const stopped = parseHtml(renderMarkdown('正在生成 **重点内容', { status: 'interrupted' }))
+    expect(stopped.querySelector('strong')?.textContent).toBe('重点内容')
+    expect(stopped.querySelector('[style*="--streamdown-caret"]')).toBeNull()
+    expect(parseHtml(renderMarkdown('正在写', { status: 'streaming' })).querySelector('[style*="--streamdown-caret"]')).not.toBeNull()
   })
 
   it('renders GFM tables with horizontal hairline borders and no vertical cell borders', () => {

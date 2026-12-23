@@ -144,7 +144,7 @@ test('T06 needs the matching generated receipt, source replacement and undo with
   const { receiptLine } = load('../../src/workbench/ai/pointer/generationReceiptFacts.ts', import.meta.url)
   const e = rehearse('T06', before, mode)
   const shot = e.after.generationCanvas.nodes.find(n => n.id === 'node-b')
-  assert.equal(receiptLine([{ ...shot, status: 'running' }]).phase, 'sent')
+  assert.equal(receiptLine([{ ...shot, status: 'running' }]).phase, 'generating')
   shot.result = { type: 'video', url: 'new.mp4', id: 'new', durationSeconds: 5 }
   assert.equal(receiptLine([shot]).phase, 'generated')
   assert.equal(regeneratedShotUrl(before, e.after), null)

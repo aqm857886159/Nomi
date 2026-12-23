@@ -11,7 +11,7 @@
 // 点第 2 张镜头卡 → 点「精修」。工程是经 E2E 画布桥（__nomiE2E 才挂）写进节点 meta 的——
 // 3b 的 stage_shot 接上之前，没有别的入口能把一份计划变成节点上的工程。
 // 3D-BOX 是唯一的导演台（2026-10-16）：截导演视图 + 精修两张。
-// 截图落 tests/ux/shots/director-3dbox-shell/，人眼核对后再拷进 docs/evidence/。
+// 截图落 tests/ux/shots/director-3dbox-shell/，核对后在 PR 引用产物链接或哈希。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

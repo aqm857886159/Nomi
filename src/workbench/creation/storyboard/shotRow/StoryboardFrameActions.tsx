@@ -1,6 +1,6 @@
 import { generationFailureActions } from '../../../observability/generationFailureActions'
 import { pickFailureButtons } from '../../../../../electron/shared/generationFailureCopy'
-import { FAILURE_ACTION_ICON, openModelAccess, openModelPickerIn } from '../../../observability/failureActionPorts'
+import { FAILURE_ACTION_ICON, focusReferencesIn, openModelAccess, openModelPickerIn, customCallTargetOf, openCustomCallScript } from '../../../observability/failureActionPorts'
 import { narrateErrorActionLabel, type GenerationErrorAction } from '../../../observability/narrate'
 import type { GenerationCanvasNode } from '../../../generationCanvas/model/generationCanvasTypes'
 import { productionMetaOf } from '../../../generationCanvas/model/productionMeta'
@@ -158,10 +158,13 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
   }
   // 画面格接得上的动作：重试（这一镜的生成口）、换个模型（这一行底栏的模型下拉）、去模型接入。主次照表，接不上的退让照节点卡同一处规则；
   // 都接不上（结果不明 / 已提交待取回那几类）走下面「再发一次 / 去任务中心」那一支，和今天一样。
+  const scriptTarget = node ? customCallTargetOf(node.meta) : null
   const handlers: Partial<Record<GenerationErrorAction, () => void>> = {
     ...(onRetry ? { retry: onRetry } : {}),
     'switch-model': () => { openModelPickerIn(rootRef.current?.closest('[data-storyboard-row], [data-storyboard-anchor-row]')) },
     'open-model-access': openModelAccess,
+    ...(scriptTarget ? { 'open-script': () => openCustomCallScript(scriptTarget) } : {}),
+    'edit-references': () => { focusReferencesIn(rootRef.current?.closest('[data-storyboard-row], [data-storyboard-anchor-row]')) },
   }
   const buttons = pickFailureButtons(decision, (action) => Boolean(handlers[action]), null)
   const canRelease = Boolean(node && (decision.primary === 'release-regenerate' || decision.secondary === 'release-regenerate'))
@@ -171,7 +174,7 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
       <IconRefresh size={12} stroke={1.6} className={cn(recovering && 'animate-spin')} />
       {t(recovering ? 'storyboardEditor.frame.recoverableRefetching' : 'generationCommon.production.runAction.retry-retrieval')}
     </button> : null}
-    {buttons.primary ? <FailureButtonPair primary={buttons.primary} secondary={buttons.secondary} handlers={handlers} busy={busy} /> : <>
+    {buttons.primary ? <FailureButtonPair actionContext={decision.actionContext} primary={buttons.primary} secondary={buttons.secondary} handlers={handlers} busy={busy} /> : <>
       {canRelease && node ? <button type="button" onClick={() => { withProjectAction(project => { void confirmAndRunNode(node.id, { initiator: 'user', resend: true }).catch(() => reportCanvasFeedback(t('generationCommon.observability.releaseConfirm.failed'), 'error', { identity: `node:${node.id}`, reason: 'release-failed', projectId: project.binding.projectId, nodeIds: [node.id] })) }) }}
         className={cn('inline-flex min-h-6 max-w-full items-center justify-center gap-1 rounded-nomi-sm px-2 text-micro leading-tight', waiting ? 'border border-nomi-line bg-nomi-paper text-nomi-ink hover:border-nomi-ink-30' : 'border-0 bg-nomi-ink text-nomi-paper hover:bg-nomi-accent')}>
         {!waiting ? <IconRefresh size={12} stroke={1.6} /> : null}{t('generationCommon.observability.action.releaseRegenerate.main')}
@@ -187,7 +190,8 @@ export function StoryboardFailureActions({ message, node, busy = false, onRetry,
  * 主 = 实心红底（与节点卡主按钮同一副长相），次 = 无框文字钮紧跟其后；画面格只有 76–136px 宽，放不下就换行，不收进「⋯」（藏起来等于没有）。
  * 付费重跑那一颗（不论主次）带忙态：按下去要再扣一次费，忙时不让点第二下（2026-09-11 用户实测点了没变化）。
  */
-function FailureButtonPair({ primary, secondary, handlers, busy }: {
+function FailureButtonPair({ primary, secondary, handlers, busy, actionContext }: {
+  actionContext?: string
   primary: GenerationErrorAction
   secondary: GenerationErrorAction | null
   handlers: Partial<Record<GenerationErrorAction, () => void>>
@@ -197,7 +201,7 @@ function FailureButtonPair({ primary, secondary, handlers, busy }: {
   const rerun = (action: GenerationErrorAction) => action === 'retry'
     ? { disabled: busy, 'aria-busy': busy, 'data-storyboard-retry-state': busy ? 'busy' : 'idle' }
     : {}
-  const label = (action: GenerationErrorAction, slot: 'primary' | 'secondary') => action === 'retry' && busy ? t('storyboardEditor.frame.generating') : narrateErrorActionLabel(action, slot)
+  const label = (action: GenerationErrorAction, slot: 'primary' | 'secondary') => action === 'retry' && busy ? t('storyboardEditor.frame.generating') : narrateErrorActionLabel(action, slot, actionContext ? { context: actionContext } : undefined)
   const PrimaryIcon = FAILURE_ACTION_ICON[primary]
   return <div className="flex w-full min-w-0 flex-wrap items-center justify-center gap-x-2 gap-y-1" data-storyboard-failure-primary={primary}>
     <WorkbenchButton size="xs" variant="danger" iconTier="corner" onClick={handlers[primary]} {...rerun(primary)} className="shrink-0 gap-1">

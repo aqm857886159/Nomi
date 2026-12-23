@@ -79,13 +79,13 @@ export function localEvidenceInputs({ root = process.env.PR_JUDGEMENT_REPO_ROOT 
  * 验收的版本和 PR 当前 head 的关系（2026-10-21 协调审后）：严格相等会逼人绕门岗——验收后 PR 和 main 冲突，协调要合一次 main，head 就变了。
  * 放行的只有：accepted == head；或 accepted 是 head 的祖先，且 head 沿第一父链上、accepted 之后的提交只有两类：
  *   · 从 main 合进来的合并提交，而且是干净的自动合并（树 == git merge-tree --write-tree <M^1> <M^2> 的结果；树不同 = 有人工解过冲突，要重验）；
- *   · 只改 docs/evidence/** 下图片 / 数据 / 文本（png jpg webp gif json md txt csv log）的提交（附验收证据用，不许可执行类型和符号链接）。
+ *   · 只改 docs/evidence/** 下文本数据（json md txt csv log）的提交（附验收证据用，不许可执行类型和符号链接）。
  * 分支自己任何别的非合并提交 → 红（要重验）。
  * git(args) → 标准输出，失败抛错（错误带 status）。返回 { ok: true, note } | { ok: false, reason } | { unknown: true, reason }；
  * unknown = 算不了（浅克隆 / 没有这个提交 / 没有 main 引用）：CI 提示「本机核」，合并前扫描把它当红。
  */
-/** 验收之后允许附在 docs/evidence/ 下的文件类型：图片 / 数据 / 文本，不含任何可执行类型。 */
-export const EVIDENCE_EXTENSIONS = /\.(?:png|jpe?g|webp|gif|json|md|txt|csv|log)$/i
+/** 验收之后允许附在 docs/evidence/ 下的文件类型：仅文本数据，不含图片或可执行类型。 */
+export const EVIDENCE_EXTENSIONS = /\.(?:json|md|txt|csv|log)$/i
 
 export function checkHeadAncestry({ git, accepted, head, mainRef = 'origin/main', evidencePrefix = 'docs/evidence/' }) {
   const run = (args) => { try { return { ok: true, out: String(git(args)).trim() } } catch (error) { return { ok: false, status: error?.status } } }

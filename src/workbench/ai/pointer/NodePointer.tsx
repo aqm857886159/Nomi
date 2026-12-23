@@ -10,7 +10,9 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
+  IconAlertCircle,
   IconAlertTriangle,
+  IconChevronRight,
   IconClock,
   IconClockSearch,
   IconFocus2,
@@ -18,6 +20,8 @@ import {
   IconLoader2,
   IconPlayerPause,
 } from '@tabler/icons-react'
+import { ICON_TIERS } from '../../../design/iconTiers'
+import { StatusSpinner } from '../v4/AgentPanelV4Icons'
 import { cn } from '../../../utils/cn'
 import { useNodeExternalHighlightStore } from '../../generationCanvas/store/nodeExternalHighlightStore'
 import { getGenerationNodeIcon } from '../../generationCanvas/nodes/renderRegistry'
@@ -47,7 +51,9 @@ const SIDE_SLOT_HEIGHT = 96
 
 /** 读屏念的名字。失败时宿主给的结局（例如「没有发出去」）也要念：它是「这一镜有没有发出去、钱有没有花」的事实，不只念节点自己的原因。 */
 function ariaLabel(t: Translate, model: PointerModel, outcome?: string): string {
-  if (model.face.kind === 'removed') return t('nodePointer.ariaDeleted', { name: model.name })
+  if (model.face.kind === 'removed') {
+    return model.shotText || model.title ? t('nodePointer.ariaDeleted', { name: model.name }) : t('nodePointer.deleted')
+  }
   if (model.face.kind === 'unavailable') return t('nodePointer.ariaUnavailable', { name: model.name })
   if (outcome && model.status) return t('nodePointer.ariaOutcome', { name: model.name, status: model.status, outcome })
   const status = outcome ?? model.status
@@ -119,7 +125,9 @@ function PointerLabel({
           {titleNode}
         </>
       )}
-      {!model.shotText && !model.title ? <span className="min-w-0 truncate text-nomi-ink-60">{model.name}</span> : null}
+      {!model.shotText && !model.title ? (
+        <span className={cn('min-w-0 truncate', model.face.kind === 'removed' ? 'text-nomi-ink-40' : 'text-nomi-ink-60')}>{model.name}</span>
+      ) : null}
     </span>
   )
 }
@@ -333,8 +341,9 @@ export type NodePointerProps = {
   /**
    * 只对 row：第二行写什么。`summary`（默认）= 模型 · 时长那一行摘要；`status` = 只在这一镜有话要说时才有第二行——
    * 已删除 / 失败原因 / 节点自己的状态（生成中、排队中、已去掉，不生成……）/ 宿主给的 `note`，都没有就只有一行（付费确认：每行都一样的参数在确认条上说一次）。
+   * `receipt` 用于交接后的镜头组，显示结果参数或节点反馈。
    */
-  rowDetail?: 'summary' | 'status'
+  rowDetail?: 'summary' | 'status' | 'receipt'
   /** 只对 row：行尾给宿主的小动作让出位置（小动作是行的兄弟、压在这一截上，见 NodePointerGroup 的 PointerRow）。 */
   reserveTrailing?: boolean
 }
@@ -424,16 +433,19 @@ export function NodePointer({
   }
 
   if (density === 'row') {
+    const receipt = rowDetail === 'receipt'
+    const failure = receipt && model.face.kind === 'failed'
+    const hasLabel = Boolean(model.shotText || model.title)
     const second =
       model.face.kind === 'removed'
-        ? t('nodePointer.deleted')
+        ? (hasLabel ? t('nodePointer.deleted') : null)
         : model.face.kind === 'failed'
           ? (failedOutcome ?? model.status)
           : gone
             ? null
             : rowDetail === 'status'
               ? (rowStatusLine(model, suppressAwaitingConfirmation) ?? subject.note ?? null)
-              : (rowProgressLine(model) ?? model.summary('row')[0] ?? model.status)
+              : ((receipt ? rowReceiptLine(model, t) : rowProgressLine(model)) ?? model.summary(receipt ? 'receipt' : 'row')[0] ?? model.status)
     return (
       <button
         {...common}
@@ -445,16 +457,21 @@ export function NodePointer({
           reserveTrailing && 'pr-9',
           lit && 'border-transparent bg-nomi-ink-05',
           model.face.kind === 'failed' && 'border-nomi-danger-edge',
+          failure && 'bg-nomi-danger-soft',
           gone && 'cursor-default bg-nomi-ink-05',
         )}
       >
         <span
           className={cn(
-            'relative size-8 shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line',
+            'relative shrink-0 overflow-hidden rounded-nomi-sm ring-1 ring-inset ring-nomi-line',
+            receipt ? 'grid h-[30px] w-[52px] place-items-center' : 'size-8',
             frameTone(model.face),
+            failure && 'bg-nomi-danger-soft text-nomi-danger-ink ring-nomi-danger-edge',
           )}
         >
-          <PointerFaceArt model={model} size="thumb" located={false} />
+          {failure ? <IconAlertCircle {...ICON_TIERS.corner} aria-hidden="true" />
+            : receipt && model.face.kind === 'generating' ? <StatusSpinner />
+            : <PointerFaceArt model={model} size="thumb" located={false} />}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <PointerLabel model={model} narrow={narrow} />
@@ -472,7 +489,9 @@ export function NodePointer({
             </span>
           ) : null}
         </span>
-        {located ? <RowLocated /> : null}
+        {located ? <RowLocated /> : receipt && locatable ? (
+          <IconChevronRight {...ICON_TIERS.corner} className="shrink-0 text-nomi-ink-40" aria-hidden="true" />
+        ) : null}
       </button>
     )
   }
@@ -581,6 +600,22 @@ function rowProgressLine(model: PointerModel): string | null {
   const face = model.face
   if (face.kind === 'generating' || face.kind === 'stopped' || face.kind === 'recoverable') return model.status
   if (face.kind === 'production' && face.state.phase === 'queued') return model.status
+  return null
+}
+
+/** 回执行的第二行：正向区分「排队 / 等你确认 / 已去掉 / 还没生成」，绝不把无缩略图的成功节点（如音频）误标为「还没生成」。 */
+function rowReceiptLine(model: PointerModel, t: Translate): string | null {
+  const progress = rowProgressLine(model)
+  if (progress) return progress
+  const face = model.face
+  if (face.kind === 'production') {
+    return face.state.phase === 'not_generated'
+      ? t('agentPanelV4.spendCard.receiptNotGenerated')
+      : model.status
+  }
+  if (face.kind === 'empty' && model.node?.status === 'idle') {
+    return t('agentPanelV4.spendCard.receiptNotGenerated')
+  }
   return null
 }
 

@@ -168,3 +168,23 @@ describe('Agent 错误条 · 其余失败（#27/#28）：生成类与节点卡�
     }
   })
 })
+
+describe('Agent 错误条 · 模型超时用投影事实的码，不拿报文重判', () => {
+  const RAW = 'Nomi model first-token timeout after 300000ms'
+  const identity = projectDomainProblem('trace', 'model-timeout:first-token')
+
+  it('反馈带 trace.model-timeout:first-token；主次按钮照原样；不再显示「请求没发到服务商」', async () => {
+    const onFeedback = vi.fn()
+    const sentence = tx('agentResident.faultFirstToken', { seconds: 300 })
+    const before = await renderBar({ reason: RAW, raw: RAW, localizedReason: sentence, onAction: vi.fn() })
+    const networkHint = tx('generationCommon.observability.error.network.hint')
+    const namesBefore = before.names
+    const { bar, buttons, names } = await renderBar({ reason: sentence, raw: RAW, localizedReason: sentence, identity, onAction: vi.fn(), onFeedback })
+    expect(names).toEqual(namesBefore)
+    expect(names).toContain(label.switchModel())
+    expect(names).toContain(label.agentRetry())
+    expect(bar.textContent).not.toContain(networkHint)
+    await act(async () => buttons.find((button) => button.textContent?.trim() === label.feedback())!.click())
+    expect(onFeedback).toHaveBeenCalledWith(identity, sentence)
+  })
+})

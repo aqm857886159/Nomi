@@ -18,10 +18,14 @@ import type { JSONRPCMessage, JSONRPCRequest, Transport } from '@modelcontextpro
 import type { StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { isTransportLevelFailure, outboundRequestWasNeverWritten } from '../outboundDispatchEvidence'
 import { ignoreExpectedError } from '../shared/expectedError'
+import { ForwarderTargetRefused } from './mcpHttpEndpoint'
 import { jsonRpcErrorResponse } from './mcpProtocol'
 
 export const NOMI_UNREACHABLE_MESSAGE =
   '连不上 Nomi：请先打开 Nomi 再试。 / Cannot reach Nomi: open the Nomi app first, then try again.'
+
+export const NOMI_LEGACY_UNSIGNED_ENTRY_MESSAGE =
+  '这条 Nomi 连接来自旧版本，已无法直接验证身份：请先打开一次 Nomi 让它自动更新连接配置，再重启这个助手。 / This Nomi connection is from an older version and cannot be verified: open Nomi once so the connection auto-updates, then restart this assistant.'
 
 export const NOMI_SESSION_LOST_MESSAGE =
   'Nomi 这边的会话已失效，自动重连没成功：请在助手里重新连接 Nomi（或重启这个助手）。 / The Nomi session expired and automatic reconnect failed: reconnect Nomi in your assistant (or restart it).'
@@ -89,7 +93,7 @@ export type OfflineDiscovery = Readonly<{
 export async function bridgeStdioToHttp(
   downstream: Transport,
   upstream: StreamableHTTPClientTransport,
-  hooks: Readonly<{ onError?: (error: Error) => void; offline?: OfflineDiscovery }> = {},
+  hooks: Readonly<{ onError?: (error: Error) => void; onClose?: (inFlightAtClose: number) => void; offline?: OfflineDiscovery }> = {},
 ): Promise<void> {
   const offline = hooks.offline
   const pendingRequests = new Map<string | number, PendingRequest>()
@@ -106,10 +110,12 @@ export async function bridgeStdioToHttp(
   const closeBoth = async () => {
     if (closing) return
     closing = true
+    const inFlightAtClose = pendingRequests.size + waking.size
     pendingRequests.clear()
     lifetime.abort()
     for (const controller of waking.values()) controller.abort()
     waking.clear()
+    hooks.onClose?.(inFlightAtClose)
     for (const call of internal.values()) call.reject(new Error('MCP bridge closed'))
     // 宿主走了：先让 Nomi 那边收掉这条会话（中止在途调用），再关本地两头。
     await upstream.terminateSession().catch((error) => ignoreExpectedError('mcp-http-bridge-terminate-session-best-effort', error))
@@ -291,10 +297,16 @@ export async function bridgeStdioToHttp(
       } else if (kind === 'unreachable' || kind === 'interrupted') {
         const state = await probeUpstream()
         // Nomi 走了：被动帧照没开处理；真调用只有能证明一个字节都没写出去才可以冷启后再发（受理后断掉的绝不重放）。
-        if (state === 'down' && offline && id !== undefined
-          && (offline.isPassive(message as JSONRPCRequest) || (error !== undefined && outboundRequestWasNeverWritten(error)))) {
-          sessionWith = null
-          return route(offline, message, id, false)
+        // ForwarderTargetRefused 发生在 forwarderFetch 调 send 之前（一个字节都没发），且只在 trusted（offline 在场）且实例确已离开时重试。
+        if (state === 'down' && offline && id !== undefined) {
+          const neverSent = error !== undefined && (
+            outboundRequestWasNeverWritten(error)
+            || (error instanceof ForwarderTargetRefused && offline.instance() === null)
+          )
+          if (offline.isPassive(message as JSONRPCRequest) || neverSent) {
+            sessionWith = null
+            return route(offline, message, id, false)
+          }
         }
         if (state === 'down') return attempt.fail('unreachable')
         if (state === 'session-lost' && !(await recoverSession())) return attempt.fail('session-lost')

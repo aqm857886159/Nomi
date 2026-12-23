@@ -1,0 +1,83 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-skill-package-realpath",
+  "problem_type": "技能包读写把路径名当成了文件系统边界",
+  "symptom": "导入可沿链接写到包外，目录枚举后被替换的引用可把包外文件带入导出。单文件技能在发现后被替换为链接时，重读会跟随链接。删除会先沿链接探测目标里的 SKILL.md。",
+  "direct_cause": "writeSkillImport 只比较字符串前缀，readSkillDirFiles 依赖枚举时的类型，readSkillPackageFiles 直接重读单文件路径，deleteUserSkill 在识别链接前检查正文。",
+  "class_root": "技能包文件系统层没有统一区分创作者选定的存储根与其下可被重定向的条目。旧用例只覆盖了文本穿越。",
+  "affected_population": ["通过工作台、Agent 或 MCP 读写含链接的技能包的创作者"],
+  "scope_paths": ["electron/skills/skillPackage.ts"],
+  "entry_points": ["技能导入和删除", "目录发现、导出和 MCP 按内容读取"],
+  "external_sources": [],
+  "internal_only_reason": "信任用户配置的根、限制每个包的范围是 Nomi 本地存储约定。使用现有 Node 文件系统接口和真实目录验证。",
+  "invariants": [
+    "skillPackage.ts 允许在链接的用户根下直接导入、读取和删除普通包。发现层跳过链接根，依赖发现记录的导出不可用。",
+    "读写不得越过技能目录的真实边界，包括尚未创建的多层目标。删除技能链接只移除链接本身。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/skills/skillPackage.ts",
+    "tests": ["electron/skills/skillPackage.test.ts"]
+  },
+  "context": { "kind": "not-context-related" },
+  "detected_by": "review",
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    { "kind": "read", "path": "electron/agentLane/laneSkillCatalog.mts", "symbol": "readSkillPackageFiles" },
+    { "kind": "read", "path": "electron/skills/skillIpc.ts", "symbol": "exportSkillPackageByName" },
+    { "kind": "read", "path": "electron/skills/skillPackage.ts", "symbol": "readSkillDirFiles" },
+    { "kind": "read", "path": "electron/skills/skillPackage.ts", "symbol": "readSkillPackageFiles" },
+    { "kind": "read", "path": "electron/skills/skillStore.ts", "symbol": "readSkillPackageFiles" },
+    { "kind": "write", "path": "electron/capabilityCore/skillWriteTransportAdapters.ts", "symbol": "importSkillPackageToUserDir" },
+    { "kind": "write", "path": "electron/skills/skillIpc.ts", "symbol": "importSkillPackageToUserDir" },
+    { "kind": "write", "path": "electron/skills/skillIpc.ts", "symbol": "deleteUserSkill" },
+    { "kind": "write", "path": "electron/skills/skillPackage.ts", "symbol": "writeSkillImport" }
+  ],
+  "door_reduction": {
+    "before": 9, "after": 9,
+    "why_not": "IPC 与 Agent 共用导入，目录发现、导出和 MCP 共用包文件表。删除链接必须保留原始目录项，各入口职责不同。"
+  },
+  "generality_proof": "对实际文件和待创建路径统一取最深已有条目的真实路径，再补齐缺失段。相同判断覆盖各级子目录、文件和首次建包。",
+  "shared_boundaries": [
+    { "path": "electron/skills/skillPackage.ts", "symbol": "assertContainedRealPath", "responsibility": "为目录、单文件读取和导入返回已核对边界的路径。" },
+    { "path": "electron/skills/skillPackage.ts", "symbol": "deleteUserSkill", "responsibility": "先辨认用户根下的目录项再决定删除方式。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "electron/skills/skillPackage.ts", "entry_point": "writeSkillImport", "disposition": "enforced", "evidence": "创建包和逐文件写入前均检查真实边界。" },
+    { "path": "electron/skills/skillPackage.ts", "entry_point": "readSkillDirFiles", "disposition": "enforced", "evidence": "遍历和读文件前核对目标，枚举出的链接继续跳过。" },
+    { "path": "electron/skills/skillPackage.ts", "entry_point": "readSkillPackageFiles", "disposition": "enforced", "evidence": "单文件重读拒绝文件链接，再按 packageDir 的真实路径核对边界。" },
+    { "path": "electron/agentLane/laneSkillCatalog.mts", "entry_point": "discoverSkillRecords", "disposition": "not-affected", "evidence": "laneSkillCatalog.mts:182 明确跳过链接根并报告 symlink，readSkillRecords 无法为该根提供导出记录。" },
+    { "path": "electron/skills/skillStore.ts", "entry_point": "currentMcpSkillFiles", "disposition": "enforced", "evidence": "skillStore.ts:185 保留对链接 packageDir 的拒绝，包括单文件技能的用户根。其余记录共用包读取检查。" },
+    { "path": "electron/skills/skillPreview.ts", "entry_point": "resolveSkillPreview", "disposition": "not-affected", "evidence": "内置预览已对根和媒体路径分别取 realpathSync。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "不同技能名、引用层级或存储位置都能出现同一类链接。复查时包外读写与误拒直接访问链接根的用例失败数应为零，否则重开。",
+    "same_class_scan": [
+      "door-map 扫描 writeSkillImport、importSkillPackageToUserDir、deleteUserSkill、readSkillDirFiles、readSkillPackageFiles、exportSkillPackageByName 共九处。",
+      "核对 skillStore.currentMcpSkillFiles、laneSkillCatalog 的目录投影和 skillPreview.resolveSkillPreview 对链接的处理。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/skills/skillPackage.ts",
+    "invariant": "目录和单文件读写共用真实路径判断，删除链接不进入递归分支。",
+    "failure_mode": "跳过已枚举出的符号链接，实际要访问的路径越界或无法解析时抛错。",
+    "exception_policy": "none",
+    "strategy": "结构保证限定于无并发替换时的链接越界。目录和单文件读写只使用共用函数返回的路径，Node fs 校验与访问之间仍有 TOCTOU 窗口。删除入口对链接直接 unlink。",
+    "artifacts": ["electron/skills/skillPackage.ts"]
+  },
+  "regression_tests": ["electron/skills/skillPackage.test.ts"],
+  "class_regression_tests": ["electron/skills/skillPackage.test.ts"],
+  "legacy_paths": {
+    "status": "not-applicable", "removed_paths": [],
+    "rationale": "未删除文件或入口。在原函数内替换写入前缀判断与单文件直接读取。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable", "rationale": "存储边界由本地技能包代码负责，无第三方依赖变更。", "exit_criteria": []
+  },
+  "migration": "原有目录和单文件布局不变。需要目录发现及导出时须使用普通目录作为技能根。",
+  "residual_risks": ["路径检查和磁盘操作不是原子操作，检查后并发替换文件系统条目的情况未覆盖。"]
+}

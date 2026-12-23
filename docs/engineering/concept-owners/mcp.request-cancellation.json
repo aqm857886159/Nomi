@@ -28,7 +28,6 @@
   "allowed_consumers": [
     "electron/capabilityCore/rpcServer.ts",
     "electron/capabilityCore/dispatcher.ts",
-    "electron/capabilityCore/mcpStdioServer.ts",
     "electron/capabilityCore/dispatcherProduction.ts",
     "electron/capabilityCore/generationDispatcher.ts",
     "electron/capabilityCore/assetImportRoute.ts",

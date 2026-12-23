@@ -278,6 +278,17 @@ export const MCP_COLD_START_BUDGET_MS = 60_000
  * No spend escape hatch exists for these journeys to set: paid generation is released only by the
  * main-process receipt gate (productionRun/productionRunApprovalReceipt.ts createGateApprovalOwner).
  */
+function readLiveMcpHttpPort(capabilityDir) {
+  try {
+    const endpoint = JSON.parse(fs.readFileSync(path.join(capabilityDir, 'mcp-http.json'), 'utf8'))
+    if (!Number.isInteger(endpoint?.port) || endpoint.port <= 0 || !Number.isInteger(endpoint?.pid) || endpoint.pid <= 0) return null
+    process.kill(endpoint.pid, 0)
+    return endpoint.port
+  } catch {
+    return null
+  }
+}
+
 export function spawnMcpStdioClient({
   settingsDir, userDataDir, projectsDir, capabilityDir, clientInfo, capabilities, env, captureStderr = false,
   tracePath, elicitationAction = 'accept', syntheticCredentialStorage, runtime = null,
@@ -295,6 +306,8 @@ export function spawnMcpStdioClient({
   })
   // Packaged helper is a Node transport to the GUI owner; it never opens safeStorage itself.
   const nodeTransport = credential.env.ELECTRON_RUN_AS_NODE === '1'
+  const explicitHttpPort = Object.hasOwn(credential.env, 'NOMI_MCP_HTTP_PORT') || Object.hasOwn(selectedRuntime.env || {}, 'NOMI_MCP_HTTP_PORT')
+  const discoveredHttpPort = !explicitHttpPort && capabilityDir ? readLiveMcpHttpPort(capabilityDir) : null
   const child = spawn(selectedRuntime.command, nodeTransport ? selectedRuntime.args : ['-r', CREDENTIAL_STORAGE_MODULE, ...credential.args], {
     cwd: selectedRuntime.cwd || repoRoot,
     env: {
@@ -310,6 +323,7 @@ export function spawnMcpStdioClient({
       NOMI_ELECTRON_USER_DATA_DIR: userDataDir,
       NOMI_PROJECTS_DIR: projectsDir,
       NOMI_CAPABILITY_DIR: capabilityDir,
+      ...(discoveredHttpPort ? { NOMI_MCP_HTTP_PORT: String(discoveredHttpPort) } : {}),
 
       ...seedMcpClientIdentityEnv(capabilityDir),
       ...credential.env,

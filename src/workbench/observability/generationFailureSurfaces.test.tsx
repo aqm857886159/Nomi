@@ -86,7 +86,7 @@ describe('published generation error-kind matrix × all five failure surfaces', 
         if (index >= 3) expect(html).toContain('data-storyboard-failure-actions')
         if (index >= 3 && decision.primary === 'reconcile') expect(html).toContain(renderToStaticMarkup(<span>{narrateErrorActionLabel('reconcile', 'primary')}</span>).slice(6, -7))
         if (decision.secondary === 'release-regenerate') expect(html).toContain(renderToStaticMarkup(<span>{i18n.t('generationCommon.observability.action.releaseRegenerate.alt')}</span>).slice(6, -7))
-        const retry = index >= 3 ? 'data-storyboard-retry-state=' : decision.primary === 'retry' ? `aria-label="${i18n.t('generationCommon.observability.action.retry.main')}"` : `>${i18n.t('generationCommon.observability.action.retry.alt')}<`
+        const retry = index >= 3 ? 'data-storyboard-retry-state=' : decision.primary === 'retry' ? `aria-label="${i18n.t('generationCommon.observability.action.retry.main')}"` : `>${narrateErrorActionLabel('retry', 'secondary', decision.actionContext ? { context: decision.actionContext } : undefined)}<`
         expect(html.includes(retry), `surface ${index} retry`).toBe(offersPaidRerun(decision))
       }
     } finally { server.nodes = saved }
@@ -101,6 +101,15 @@ describe('published generation error-kind matrix × all five failure surfaces', 
     expect(html).toContain(i18n.t(`${messages}.contentPolicy.requestReason`))
     expect(html).toContain(i18n.t(`${messages}.contentPolicy.requestHint`))
     expect(html).not.toContain(i18n.t(`${messages}.unknown.hint`))
+  })
+
+  it('脚本报错：分镜行给「打开脚本」，旁边是「重试」不是「仍要重试」', () => {
+    const node = { ...createGenerationNode({ id: 'script-node', kind: 'image' }), status: 'error' as const, error: 'NOMI_ERR::custom-script-failed?%7B%22subject%22%3A%22boom%22%7D:: boom', meta: { storyboardDesignId: 'd', shotId: 's', modelKey: 'relay-image', modelVendor: 'my-relay' } }
+    const exec = deriveShotRowExec({ plan, shot: plan.shots[0], designId: 'd', nodes: [node], mode: null })
+    const html = render(<StoryboardFrameActions exec={exec} variants={[]} onGenerate={noop} />)
+    expect(html).toContain(i18n.t('generationCommon.observability.action.openScript.main'))
+    expect(html).toContain('data-storyboard-retry-state=')
+    expect(html).not.toContain(i18n.t('generationCommon.observability.action.retry.alt'))
   })
 
   it('E3: rejected/failed row retry becomes clickable again when its action settles', () => {

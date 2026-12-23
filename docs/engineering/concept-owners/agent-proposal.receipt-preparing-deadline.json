@@ -19,7 +19,6 @@
   "forbidden_derivations": [],
   "allowed_consumers": [
     "electron/agentLane/laneDesktopRuntime.ts",
-    "electron/capabilityCore/mcpStdioServer.ts",
     "electron/capabilityCore/projectAgentReceiptResolver.ts"
   ],
   "since": "2026-10-01",
