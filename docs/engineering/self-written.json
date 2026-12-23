@@ -8884,12 +8884,13 @@
     },
     {
       "id": "apimart-onboarding-balance",
-      "capability": "接入页和画布发送侧按官方来源展示账户资金，接入页单列这把 Key 的额度并恢复创作者的草稿",
+      "capability": "接入页、模型设置和画布发送侧按官方来源展示账户资金，接入页单列这把 Key 的额度并恢复创作者的草稿",
       "status": "justified",
       "plan": "docs/plan/2026-11-24-t5-onboarding-s6.md",
       "paths": [
         "electron/ai/onboarding/vendorAccountBalance.ts",
         "electron/shared/contracts/vendorAccountBalance.ts",
+        "src/ui/onboarding/apimartBalance.ts",
         "src/ui/onboarding/useApimartVerification.ts"
       ],
       "alternativesChecked": [
@@ -8906,7 +8907,7 @@
           "source": "electron/vendor/vendorBaseFallback.ts"
         }
       ],
-      "whyNotIntegrated": "领域约束：两份官方结果在 Nomi 中控制不同动作。只有账户确认为零才停在充值卡；Key 额度用于单行提示。保存凭据、回到原节点草稿与发送侧余额快照共享同一账户来源。",
+      "whyNotIntegrated": "领域约束：两份官方结果在 Nomi 中控制不同动作。只有账户确认为零才停在充值卡；Key 额度为零时引导管理密钥并复查。接入页和模型设置共用余额展示，未标明单位的金额不能当作积分。保存凭据、回到原节点草稿与发送侧余额快照共享同一账户来源。",
       "revisitWhen": "供应商账户合同或 Nomi 接入流程取消这两个独立信号时，合并或删除对应投影。"
     },
     {
