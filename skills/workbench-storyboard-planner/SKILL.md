@@ -30,13 +30,17 @@ metadata:
         url: https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-storyboard-planner/SKILL.md
         revision: 7a072f12d4e35d1bf341403d942e5c0c702e6c7b
         author: Nomi contributors
-        changes: Nomi adds library presentation metadata and maintains the skill body (tool names and the canvas/spend boundary track Nomi's own verb contract).
+        changes: >-
+          Nomi adds library presentation metadata, maintains the skill body (tool names and the
+          canvas/spend boundary track Nomi's own verb contract), and replaces the earlier placeholder
+          illustration with a Nomi-generated local-output 16:9 WebP cover (seedream-5-5 @ 2K, visually
+          verified clean and watermark-free).
         evidence:
         - https://github.com/aqm857886159/Nomi/blob/7a072f12d4e35d1bf341403d942e5c0c702e6c7b/skills/workbench-storyboard-planner/SKILL.md
       preview:
-        path: assets/cover.png
+        path: assets/cover.webp
         type: image
-        provenance: illustration
+        provenance: local-output
 license: AGPL-3.0-only
 ---
 

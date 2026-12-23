@@ -33,17 +33,18 @@ metadata:
           references plus Apache-2.0 LICENSE.txt and NOTICE. Preserves the dexhunter/seedance2-skill
           (516284d5bab58361bfdfed3cc96cee3e837d4c44, MIT) camera language table in
           references/dexhunter-camera-table.md with references/dexhunter-LICENSE.txt. Adds one Nomi
-          note stating model parameters follow the selected Nomi model. Existing illustration cover
-          retained until replaced by a generated local-output cover (tracked in cover manifest).
+          note stating model parameters follow the selected Nomi model. Replaces the earlier placeholder
+          illustration with a Nomi-generated local-output 16:9 WebP cover (seedream-5-5 @ 2K, visually
+          verified clean and watermark-free).
         evidence:
           - https://github.com/bytedance/agentkit-samples/blob/d90d3a09b17718398dec4dbc58c55bf76a8b7492/skills/byted-ark-seedance-pe/SKILL.md
           - https://github.com/bytedance/agentkit-samples/blob/d90d3a09b17718398dec4dbc58c55bf76a8b7492/LICENSE
           - https://github.com/bytedance/agentkit-samples/blob/d90d3a09b17718398dec4dbc58c55bf76a8b7492/NOTICE
           - https://github.com/dexhunter/seedance2-skill/blob/516284d5bab58361bfdfed3cc96cee3e837d4c44/LICENSE
       preview:
-        path: assets/cover.png
+        path: assets/cover.webp
         type: image
-        provenance: illustration
+        provenance: local-output
 ---
 
 > Nomi: Duration, resolution, and reference-asset counts follow the parameters of the model selected in Nomi; upstream limits cited below are for reference only. 时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列出的平台限制仅供参考。 Camera language quick-reference table (preserved from `dexhunter/seedance2-skill`, MIT) is in `references/dexhunter-camera-table.md`.

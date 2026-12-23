@@ -32,10 +32,15 @@ metadata:
           field holds the SHA-1 digest of the fetched HTML bytes, since the source is a web page rather
           than a git commit). Stripped site navigation/chrome and code-sample blocks, kept full prose in
           references/official-guide.md, and added a concise quick-reference SKILL.md. Marks indexTier as
-          search-only for W7 Tier 1 routing. Omits preview pending local-output cover.
+          search-only for W7 Tier 1 routing. Uses a Nomi-generated local-output 16:9 WebP cover
+          (gemini-nano-banana-3-ext @ 2K, visually verified clean and watermark-free).
         evidence:
           - https://docs.cloud.google.com/gemini/platform/models/video/video-gen-prompt-guide
           - https://creativecommons.org/licenses/by/4.0/
+      preview:
+        path: assets/cover.webp
+        type: image
+        provenance: local-output
 ---
 
 > Nomi: Adapted from [Google Cloud Video generation prompt guide](https://docs.cloud.google.com/gemini/platform/models/video/video-gen-prompt-guide) (CC BY 4.0, see `LICENSE.txt`). Full converted guide lives in `references/official-guide.md`. Safety filters, duration, aspect ratio, audio support, and negative prompt availability follow the Veo model selected in Nomi.

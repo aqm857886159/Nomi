@@ -32,10 +32,15 @@ metadata:
           audio-dialogue, cinematic-inserts, keyframes-continuation, product-ads, prompt-doctor) plus
           their supporting guides into one single-entry pack under references/. Excludes bfl-api,
           flux-3-generate API docs, build scripts, and strips one external CLI command from product-ads-pipeline.md.
-          Marks indexTier as search-only for W7 Tier 1 routing. Omits preview pending local-output cover.
+          Marks indexTier as search-only for W7 Tier 1 routing. Uses a Nomi-generated local-output
+          16:9 WebP cover (flux-3-image-klein @ 2K, visually verified clean and watermark-free).
         evidence:
           - https://github.com/black-forest-labs/skills/blob/8907d515b0ac270a988ec7a239add81ee13d6cba/skills/flux-3-video/SKILL.md
           - https://github.com/black-forest-labs/skills/blob/8907d515b0ac270a988ec7a239add81ee13d6cba/LICENSE
+      preview:
+        path: assets/cover.webp
+        type: image
+        provenance: local-output
 ---
 
 > Nomi: This pack bundles Black Forest Labs' 6 FLUX 3 video specialist guides inside `references/` (read on demand). Generation parameters (duration, aspect ratio, resolution, draft/cache availability) follow the FLUX 3 model selected in Nomi.

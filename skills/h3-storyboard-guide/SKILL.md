@@ -31,11 +31,16 @@ metadata:
           Nomi converts the upstream Traditional Chinese text to Simplified Chinese via macOS ICU
           Traditional-Simplified transform, keeps the core principles in SKILL.md, and places the full
           guide and SOURCES.md inside references/. Excludes README.md (which contained an external CLI install
-          command). Marks indexTier as search-only for W7 Tier 1 routing. Omits preview pending local-output cover.
+          command). Marks indexTier as search-only for W7 Tier 1 routing. Uses a Nomi-generated local-output
+          16:9 WebP cover (seedream-5-5 @ 2K, visually verified clean and watermark-free).
         evidence:
           - https://github.com/phileiny/h3-storyboard-skill/blob/1c6792baabcb2402cc2dc9252cc34566b4c75f1f/skills/h3-storyboard/SKILL.md
           - https://github.com/phileiny/h3-storyboard-skill/blob/1c6792baabcb2402cc2dc9252cc34566b4c75f1f/skills/h3-storyboard/SOURCES.md
           - https://github.com/phileiny/h3-storyboard-skill/blob/1c6792baabcb2402cc2dc9252cc34566b4c75f1f/LICENSE
+      preview:
+        path: assets/cover.webp
+        type: image
+        provenance: local-output
 ---
 
 > Nomi: 本指南已从上游繁体中文转为简体中文。完整实拍归纳正文见 `references/h3-storyboard-full.md`，对照来源与验证证据见 `references/SOURCES.md`；生成参数以 Nomi 中所选 MiniMax H3 模型为准。

@@ -265,7 +265,7 @@ describe("built-in skill packs", () => {
 
   it("gives every curated advertising recipe a distinct, non-template English summary", () => {
     const adDirs = dirs.filter((dir) => dir.startsWith("curated-"));
-    expect(adDirs).toHaveLength(49);
+    expect(adDirs).toHaveLength(52);
     const englishSummaries = new Set<string>();
     for (const dir of adDirs) {
       const body = fs.readFileSync(path.join(SKILLS_DIR, dir, "SKILL.md"), "utf8");
@@ -343,7 +343,7 @@ describe("built-in skill packs", () => {
       // 指路行必须声明 Nomi 里以所选模型为准，否则 Agent 会把上游平台限制当成 Nomi 的上限。
       expect(files["SKILL.md"]).toContain("时长、清晰度和参考素材数量以 Nomi 中所选模型的参数为准；下文列出的平台限制仅供参考。");
       expect(files["SKILL.md"]).toContain("follow the parameters of the model selected in Nomi");
-      expect(fs.statSync(path.join(SKILLS_DIR, DIR, "assets/cover.png")).size).toBeGreaterThan(0);
+      expect(fs.statSync(path.join(SKILLS_DIR, DIR, "assets/cover.webp")).size).toBeGreaterThan(0);
     });
 
     it("declares Apache-2.0 license, a pinned 40-char upstream commit and provenance the schema accepts", () => {
@@ -353,7 +353,7 @@ describe("built-in skill packs", () => {
       expect(curation.appliesTo).toEqual(["video"]);
       expect(curation.source.revision).toBe(PINNED);
       expect(curation.source.url).toContain(`/blob/${PINNED}/`);
-      expect(curation.preview?.provenance).toBe("illustration");
+      expect(curation.preview?.provenance).toBe("local-output");
       expect(curation.title["zh-CN"]).not.toBe(curation.title.en);
       expect(curation.summary["zh-CN"]).not.toBe(curation.summary.en);
     });
