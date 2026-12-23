@@ -1,4 +1,4 @@
-import type { TimelineClip } from '../timelineTypes'
+import type { TimelineClip, TimelineClipType, TimelineState } from '../timelineTypes'
 
 export const TIMELINE_MIN_SCALE = 0.35
 export const TIMELINE_MAX_SCALE = 16
@@ -48,6 +48,10 @@ export const byStart = (left: Readonly<Span>, right: Readonly<Span>) => left.sta
 export const moveTo = <T extends Span>(clip: T, startFrame: number): T =>
   startFrame === clip.startFrame ? clip : withClipStartFrame(clip, startFrame)
 export const lastEndOf = (clips: readonly { endFrame: number }[]) => clips.reduce((end, clip) => Math.max(end, clip.endFrame), 0)
+
+/** 「加到末尾」是第几帧：画面接在最后一个画面后面，图片和视频算同一层；声音接在最后一段声音后面。 */
+export const appendFrame = ({ tracks }: Pick<TimelineState, 'tracks'>, type: TimelineClipType): number =>
+  lastEndOf(tracks.flatMap((track) => (track.type === 'audio') === (type === 'audio') ? track.clips : []))
 
 /** 互相叠着的几段合成一整段（老项目里有）；挨着不算叠着。插入和换次序都按整段算，不会插进一叠中间。 */
 export function blocksOf(clips: readonly Readonly<Span>[]): Span[] {

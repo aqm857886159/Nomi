@@ -1,9 +1,8 @@
 import type { CapabilitySlot, TimelineAdoptedSource } from '../../../electron/shared/contracts/telemetry'
 import { getDesktopBridge } from '../../desktop/bridge'
 import { buildGenerationNodeTimelineClip } from '../timeline/buildGenerationNodeTimelineClip'
-import { findAppendFrame } from '../timeline/timelineMath'
-import { withClipStartFrame } from '../timeline/kernel/timelineGeometry'
-import { trackForClipType, type TimelineClip } from '../timeline/timelineTypes'
+import { appendFrame, withClipStartFrame } from '../timeline/kernel/timelineGeometry'
+import type { TimelineClip } from '../timeline/timelineTypes'
 import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { buildClipFromGenerationNode } from '../generationCanvas/model/buildClipFromGenerationNode'
 import { applyAdoption } from './adoptionApply'
@@ -76,15 +75,13 @@ async function runAdoptGenerationNode(
   }
 
   const timeline = ports.readTimeline()
-  // 先按 0 帧确定 clip 类型，再据类型定轨、据轨定落点——
-  // 落点依赖轨道，轨道依赖 clip 类型，顺序不能反。
+  // 先按 0 帧确定 clip 类型：加到末尾时，画面和声音落点不同。
   const probe = buildClipFromGenerationNode(node, { fps: timeline.fps, startFrame: 0 })
   if (!probe) {
     return { status: 'nothing_to_adopt', skipped: [{ nodeId: node.id, reason: 'clip_unavailable' }] }
   }
-  const initialTrack = trackForClipType(timeline, probe.type)
   const initialStartFrame = placement.kind === 'append'
-    ? (initialTrack ? findAppendFrame(initialTrack) : 0)
+    ? appendFrame(timeline, probe.type)
     : Math.max(0, Math.floor(placement.startFrame))
 
   const probedClip = await buildGenerationNodeTimelineClip(node, { fps: timeline.fps, startFrame: initialStartFrame })
@@ -93,9 +90,8 @@ async function runAdoptGenerationNode(
   }
 
   const live = ports.readTimeline()
-  const liveTrack = trackForClipType(live, probe.type)
   const startFrame = placement.kind === 'append'
-    ? (liveTrack ? findAppendFrame(liveTrack) : 0)
+    ? appendFrame(live, probe.type)
     : initialStartFrame
   const clip = withClipStartFrame(probedClip, startFrame)
 

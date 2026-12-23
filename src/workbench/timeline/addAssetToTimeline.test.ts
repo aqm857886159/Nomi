@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AssetLibraryDragPayload } from '../assets/assetLibraryDrag'
-import type { TimelineState } from './timelineTypes'
+import { adoptGenerationNode } from '../adoption/adoptGenerationNode'
+import { resetAdoptionRegistry } from '../adoption/adoptionProposalRegistry'
+import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { withProjectAction } from '../project/projectCanvasReadSurface'
-import { createDefaultTimeline } from './kernel/timelineSavedForm'
+import { createDefaultTimeline, loadTimeline } from './kernel/timelineSavedForm'
 import {
   addAssetToTimeline,
   addAssetToTimelineEnd,
   assetRefFromDragPayload,
   buildAssetTimelineClip,
-  findAssetAppendFrame,
   resolveAssetDrop,
   tryAddAssetFromDragData,
 } from './addAssetToTimeline'
@@ -36,34 +37,6 @@ function payload(kind: AssetLibraryDragPayload['kind']): AssetLibraryDragPayload
       relativePath: `assets/media.${extension}`,
     },
   }
-}
-
-const timeline: TimelineState = {
-  version: 1,
-  fps: 30,
-  scale: 1,
-  playheadFrame: 0,
-  textClips: [],
-  tracks: [
-    { id: 'imageTrack', type: 'visual', label: 'image', clips: [] },
-    {
-      id: 'videoTrack',
-      type: 'visual',
-      label: 'video',
-      clips: [{
-        id: 'clip',
-        type: 'video',
-        sourceNodeId: 'node',
-        label: 'clip',
-        startFrame: 30,
-        endFrame: 240,
-        frameCount: 210,
-        offsetStartFrame: 0,
-        offsetEndFrame: 0,
-      }],
-    },
-    { id: 'audioTrack', type: 'audio', label: 'audio', clips: [] },
-  ],
 }
 
 describe('asset timeline actions', () => {
@@ -108,12 +81,6 @@ describe('asset timeline actions', () => {
     expect(copyProjectAsset).toHaveBeenCalledWith({ sourceProjectId: 'project-b', targetProjectId: 'project-a', relativePath: 'assets/media.mp4' })
     // 复制失败时给的是「没能复制到本项目」这句人话，不是别的项目的地址进了时间轴。
     expect(String((onFailure.mock.calls[0]?.[0] as Error)?.message)).toMatch(/copyIntoProjectFailed|复制|copied/)
-  })
-
-  it('finds the matching track end for click-to-append', () => {
-    expect(findAssetAppendFrame(timeline, 'image')).toBe(0)
-    expect(findAssetAppendFrame(timeline, 'video')).toBe(240)
-    expect(findAssetAppendFrame(timeline, 'audio')).toBe(0)
   })
 
   it('probes only the relevant duration source before building a clip', async () => {
@@ -191,5 +158,44 @@ describe('同一份素材放两次：每段各有自己的编号', () => {
     expect(await addAssetToTimelineEnd(asset, project)).toBe(true)
     expect(clips()[0].id).toBe(legacyId)
     expect(clips()[1].id).not.toBe(legacyId)
+  })
+})
+
+describe('单个加到末尾：画面接在最后一个画面后面，不叠在别的画面上', () => {
+  type Medium = 'image' | 'video' | 'audio'
+  const project = withProjectAction((issued) => issued)!
+  const urlOf = { image: 'data:image/svg+xml,new', video: 'nomi-local://new.mp4', audio: 'nomi-local://new.mp3' }
+  const node = (type: Medium) => ({
+    id: `new-${type}`, kind: type, title: 'new', status: 'success', position: { x: 0, y: 0 }, ...(type === 'audio' ? { categoryId: 'audio' } : {}),
+    result: { id: `r-${type}`, type, url: urlOf[type], durationSeconds: 2, createdAt: 1 },
+  }) as GenerationCanvasNode
+  const entrances: Array<[string, (type: Medium) => Promise<unknown>]> = [
+    ['素材库点一下', (type) => addAssetToTimelineEnd(assetRefFromDragPayload(payload(type))!, project)],
+    ['画布节点「加入时间轴」', (type) => adoptGenerationNode(node(type))],
+  ]
+  const old = (type: Medium, startFrame: number, endFrame: number) => ({ id: `old-${type}`, type, sourceNodeId: `n-${type}`, label: type, startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0 })
+  const open = (clips: ReturnType<typeof old>[]) => useWorkbenchStore.setState({ selectedTimelineClipIds: [], timeline: loadTimeline({
+    tracks: (['image', 'video', 'audio'] as const).map((type) => ({ id: `${type}Track`, type, clips: clips.filter((clip) => clip.type === type) })),
+  }).timeline })
+  const startOfNew = () => useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).find((clip) => !clip.id.startsWith('old-'))?.startFrame
+
+  beforeEach(async () => {
+    resetAdoptionRegistry()
+    vi.mocked((await import('../../media/audioDurationProbe')).readAudioDurationSeconds).mockResolvedValue(2)
+  })
+
+  const films: Array<[string, Medium, ReturnType<typeof old>[], number]> = [
+    ['全是视频，加图片', 'image', [old('video', 0, 240)], 240],
+    ['片尾是图片，加视频', 'video', [old('video', 0, 60), old('image', 60, 150)], 150],
+    ['声音比画面长，加图片', 'image', [old('video', 0, 240), old('audio', 0, 900)], 240],
+    ['画面比声音长，加声音', 'audio', [old('video', 0, 240), old('audio', 0, 60)], 60],
+  ]
+
+  describe.each(entrances)('%s', (_name, add) => {
+    it.each(films)('%s', async (_film, type, before, wanted) => {
+      open(before)
+      await add(type)
+      expect(startOfNew()).toBe(wanted)
+    })
   })
 })

@@ -3,7 +3,6 @@ import type { TimelineClip, TimelineState, TimelineTrack } from './timelineTypes
 import {
   computeTimelineDuration,
   resolveActiveClipsAtFrame,
-  findAppendFrame,
   timelineHasVisualClips,
 } from './timelineMath'
 import { createDefaultTimeline } from './kernel/timelineSavedForm'
@@ -100,12 +99,5 @@ describe('resolveActiveClipsAtFrame', () => {
     expect(resolveActiveClipsAtFrame(t, 0).map((c) => c.id)).toEqual(['a'])
     expect(resolveActiveClipsAtFrame(t, 89).map((c) => c.id)).toEqual(['a'])
     expect(resolveActiveClipsAtFrame(t, 90)).toEqual([])
-  })
-})
-
-describe('findAppendFrame', () => {
-  it('空轨返回 0，否则返回最大 endFrame', () => {
-    expect(findAppendFrame(track('image', []))).toBe(0)
-    expect(findAppendFrame(track('image', [clip('a', 0, 30), clip('b', 40, 70)]))).toBe(70)
   })
 })

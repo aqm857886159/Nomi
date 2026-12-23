@@ -148,9 +148,9 @@
 | `addAssetToTimeline.ts` 的 `findAssetAppendFrame`：素材库点一下 | 同上，调的是同一个 `findAppendFrame` | 全是视频的片子加一张图片，图片落在第 0 帧 |
 | 内核 `placeInOrder`：Agent 不写位置 | 最后一个画面的末尾，图片和视频算同一层 | 没有，这份是对的 |
 
-改法是删掉前三份，入口不再报帧号。批量那三个入口的 `startFrame` 参数整个去掉，想算也没处写。
+改法是删掉前三份。批量那三个入口的 `startFrame` 参数整个去掉，想算也没处写。单个的几条入口（节点按钮、素材库、预览页素材栏、不按 ⌥ 拖到轨道上）要先知道落点才能放，都问内核的 `appendFrame`，`placeInOrder` 用的也是它：画面接在最后一个画面后面，声音接在最后一段声音后面。
 
-哪步本该拦住：单一内核那次的普查只问了「谁能写时间轴内容」，没问「写进去的位置谁定」，所以这三份没进清单。`timelineManualAgentParity.test.tsx` 现在有一组「把镜头接到片尾」，按钮和 Agent 逐字段比；换回旧算法，三个入口各两条加上对拍一条全红。
+哪步本该拦住：单一内核那次的普查只问了「谁能写时间轴内容」，没问「写进去的位置谁定」，所以这三份没进清单。`timelineManualAgentParity.test.tsx` 现在有一组「把镜头接到片尾」，按钮和 Agent 逐字段比；换回旧算法，三个入口各两条加上对拍一条全红。单个的两条入口在 `addAssetToTimeline.test.ts`，每条四种片尾；把 `appendFrame` 改回「自己那条轨的末尾」，两条都红。
 
 ## 特征测试清单
 

@@ -1,4 +1,4 @@
-import type { TimelineClip, TimelineState, TimelineTextClip, TimelineTrack } from './timelineTypes'
+import type { TimelineClip, TimelineState, TimelineTextClip } from './timelineTypes'
 
 const DEFAULT_TIMELINE_SCALE = 1
 const TIMELINE_FIT_MARGIN = 0.08
@@ -52,8 +52,4 @@ export function resolveActiveClipsAtFrame(timeline: TimelineState, frame: number
 export function resolveActiveTextClipsAtFrame(timeline: TimelineState, frame: number): TimelineTextClip[] {
   const targetFrame = toFiniteNonNegativeInteger(frame, 0)
   return (timeline.textClips ?? []).filter((clip) => clip.startFrame <= targetFrame && targetFrame < clip.endFrame)
-}
-
-export function findAppendFrame(track: TimelineTrack): number {
-  return track.clips.reduce((maxFrame, clip) => Math.max(maxFrame, clip.endFrame), 0)
 }

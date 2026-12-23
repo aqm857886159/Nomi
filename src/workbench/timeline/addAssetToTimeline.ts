@@ -7,8 +7,8 @@ import type { AssetKind, AssetRef } from '../assets/assetTypes'
 import { useWorkbenchStore } from '../workbenchStore'
 import { trackTimelineAdopted } from '../adoption/adoptGenerationNode'
 import { buildClipFromAssetRef } from './buildClipFromAssetRef'
-import { findAppendFrame } from './timelineMath'
-import { trackForClipType, type TimelineClip, type TimelineClipType, type TimelineState } from './timelineTypes'
+import { appendFrame } from './kernel/timelineGeometry'
+import type { TimelineClip, TimelineClipType } from './timelineTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
 import i18n from '../../i18n'
 
@@ -56,11 +56,6 @@ export function resolveAssetDrop(
     : { status: 'reject', expectedTrack: asset.kind }
 }
 
-export function findAssetAppendFrame(timeline: TimelineState, kind: TimelineClipType): number {
-  const track = trackForClipType(timeline, kind)
-  return track ? findAppendFrame(track) : 0
-}
-
 export async function buildAssetTimelineClip(
   asset: AssetRef,
   options: { fps: number; startFrame: number },
@@ -90,7 +85,7 @@ export async function addAssetToTimeline(
   return clip
 }
 
-/** Preview-source click action: probe, append to the matching track, then reveal the result. */
+/** Preview-source click action: probe, append, then reveal the result. */
 export async function addAssetToTimelineEnd(asset: AssetRef, project: ProjectExecutionContext): Promise<boolean> {
   const initialTimeline = useWorkbenchStore.getState().timeline
   let clip: TimelineClip | null
@@ -104,8 +99,7 @@ export async function addAssetToTimelineEnd(asset: AssetRef, project: ProjectExe
   }
   if (!clip || !isProjectExecutionContextCurrent(project)) return false
   const store = useWorkbenchStore.getState()
-  const startFrame = findAssetAppendFrame(store.timeline, clip.type)
-  store.addTimelineClipAtFrame(clip, startFrame)
+  store.addTimelineClipAtFrame(clip, appendFrame(store.timeline, clip.type))
   store.setTimelinePanelCollapsed(false)
   trackTimelineAdopted(clip.type, asset.source === 'canvas' ? 'canvas' : 'import')
   return true

@@ -6,7 +6,7 @@ import { isFramableClip } from '../framingTarget'
 import { trackAccepts, trackForClipType, type TimelineClip, type TimelineState, type TimelineTextClip, type TimelineTrack, type TimelineTransition } from '../timelineTypes'
 import { resolveTimelineTransitionFeedback } from '../timelineVisualFeedback'
 import { closeTime, followShots, openTime, shotsOf, shotUnder, uncovered, type ShotsChanged, type TimeMap } from './timelineFollow'
-import { blocksOf, insertionFrame, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
+import { appendFrame, blocksOf, insertionFrame, lastEndOf, moveTo, nearestLegalStart, withClipStartFrame, type Span } from './timelineGeometry'
 import { isFrame, isInteger, warn, type Notes, type TimelineDiagnostic } from './timelineInspect'
 
 // 每个操作怎么改时间轴，只在这一个文件里。界面、Agent、画布剪辑节点、采纳和对账都递操作进来，不自己算。
@@ -127,9 +127,8 @@ function frameBefore(timeline: TimelineState, pictures: readonly Span[], clipId:
 /** 一串连着放。画面插进次序里，后面的整体后移；声音不推别人，压到了留给整批做完那次检查去拒绝。 */
 function placeInOrder(timeline: TimelineState, { sequence, beforeClipId, startFrame }: PlaceInOrder, notes: Notes): ShotsChanged {
   const pictures = shotsOf(timeline).all
-  const visual = timeline.tracks.filter((track) => track.type === 'visual').flatMap((track) => track.clips)
   const at = beforeClipId !== undefined ? frameBefore(timeline, pictures, beforeClipId)
-    : startFrame !== undefined ? insertionFrame(pictures, startFrame) : lastEndOf(visual)
+    : startFrame !== undefined ? insertionFrame(pictures, startFrame) : appendFrame(timeline, 'video')
   const lengthOf = (sound: boolean) => sequence.reduce((sum, { clip }) => (clip.type === 'audio') === sound ? sum + clip.endFrame - clip.startFrame : sum, 0)
   const later = pictures.filter((clip) => clip.startFrame >= at)
   const push = later.reduce((most, clip) => Math.max(most, at + lengthOf(false) - clip.startFrame), 0)
