@@ -34,6 +34,14 @@ describe('要的位置和落下的位置', () => {
   })
 
   it('当步没落到、后面的步骤让它落到了：一句不说', () => {
+    const early: TimelineOperation = { kind: 'move', clipId: 'clip-b', startFrame: 150 }
+    expect(edit(film(), [early]).receipt.notes).toContain('Not as asked (1): clip-b is at 240-360, not 150-270: clip-a (0-240) is there')
+    const { receipt, spans } = edit(film(), [early, { kind: 'trim', clipId: 'clip-a', edge: 'right', deltaFrame: -90, ripple: true }])
+    expect(spans).toEqual({ 'clip-a': '0-150', 'clip-b': '150-270', 'clip-c': '270-390' })
+    expect(receipt.notes).toBeUndefined()
+  })
+
+  it('三段倒着排，每一段都落在说的那一帧：一句不说', () => {
     const { receipt, spans } = edit(film(), [
       { kind: 'move', clipId: 'clip-c', startFrame: 0 },
       { kind: 'move', clipId: 'clip-a', startFrame: 120 },
