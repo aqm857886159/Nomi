@@ -1,4 +1,4 @@
-import { makeChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
+import { makeChangeId, parseChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import { liveTimelineAgentStep, timelineAgentEditOf } from '../../timeline/agent/timelineAgentEdits'
 import { focusPreviewTimeline } from '../../timeline/timelineShortcuts'
 import { timelinePlanLines } from '../../timeline/agent/timelinePlanSummary'
@@ -13,13 +13,24 @@ export function timelineReceiptOnScreen(turnId: string | undefined): boolean {
   return laneClient.projection().parts.some(part => part.entryId === turnId)
 }
 
+/**
+ * 这次调用所在的那一步撤销：下场，和一撤就一起退掉的全部改动（按先后）。
+ * 一步只出一行回执，落在最后那次调用上（leads）。
+ */
+function timelineReceiptStep(receiptId: string) {
+  const step = useWorkbenchStore.getState().timelineHistory.stepOf(makeChangeId('timeline', receiptId))
+  if (!step) return undefined
+  const ids = step.changeIds.map(changeId => parseChangeId(changeId)!.id)
+  return { state: step.state, leads: ids.at(-1) === receiptId, edits: ids.flatMap(id => timelineAgentEditOf(id) ?? []) }
+}
+
 /** 「查看」：切到预览、播放头到第一处改动、键盘焦点交给时间轴。 */
 export function showTimelineReceiptChange(receiptProposalId: string): void {
-  const edit = timelineAgentEditOf(receiptProposalId)
-  if (!edit) return
+  const step = timelineReceiptStep(receiptProposalId)
+  if (!step?.edits.length) return
   const workbench = useWorkbenchStore.getState()
   workbench.setWorkspaceMode('preview')
-  workbench.setTimelinePlayhead(edit.frame)
+  workbench.setTimelinePlayhead(Math.min(...step.edits.map(edit => edit.frame)))
   focusPreviewTimeline()
 }
 
@@ -36,8 +47,8 @@ export function undoTimelineReceipt(receiptProposalId: string): boolean {
 }
 
 /**
- * 聊天里那一行时间轴回执：改了哪几处、能不能在这儿撤（只有撤销历史栈顶那一步能撤，
- * 同一轮的几次改动合在那一步里）、能跳过去看、撤掉了没有（从撤销历史现算）。
+ * 聊天里那一行时间轴回执：列的就是旁边「撤销」会退掉的全部改动（撤销历史里的那一步），能不能在这儿撤、
+ * 能跳过去看、撤掉了没有也从同一步现算。同一步里更早的调用不再单独列改动。
  * 本次会话之外的旧回执没有这些事实，照旧。
  */
 export function timelineReceiptFacts(
@@ -47,11 +58,12 @@ export function timelineReceiptFacts(
 ): (toolCallId: string) => Partial<ToolReceipt> | undefined {
   return (toolCallId) => {
     const receiptId = receiptIds.get(toolCallId)
-    const edit = receiptId ? timelineAgentEditOf(receiptId) : undefined
-    if (!receiptId || !edit) return undefined
-    const state = useWorkbenchStore.getState().timelineHistory.changeState(makeChangeId('timeline', receiptId))
-    if (!state) return undefined
-    const lines = timelinePlanLines(edit.operations, edit.before, t).map(line => redactResidentSensitiveText(line.text))
+    const step = receiptId && timelineAgentEditOf(receiptId) ? timelineReceiptStep(receiptId) : undefined
+    if (!step) return undefined
+    if (!step.leads) return { summary: undefined }
+    const { state } = step
+    const lines = step.edits.flatMap(edit => timelinePlanLines(edit.operations, edit.before, t))
+      .map(line => redactResidentSensitiveText(line.text))
     return {
       summary: lines.join(' · '),
       output: lines.map(line => `- ${line}`).join('\n'),

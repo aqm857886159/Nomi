@@ -10,8 +10,9 @@ const before = loadTimeline({ tracks: [{ id: 'videoTrack', type: 'video', clips:
 
 describe('聊天里的时间轴回执', () => {
   const history = useWorkbenchStore.getState().timelineHistory
-  const changeState = vi.spyOn(history, 'changeState').mockReturnValue('applied')
-  afterEach(() => changeState.mockReturnValue('applied'))
+  const step = (state: 'latest' | 'buried' | 'undone') => ({ state, changeIds: ['timeline:v1:receipt-a'] })
+  const stepOf = vi.spyOn(history, 'stepOf').mockReturnValue(step('buried'))
+  afterEach(() => stepOf.mockReturnValue(step('buried')))
 
   rememberTimelineAgentEdit('receipt-a', before, [{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -15 }], 0)
   const ids = new Map([['call-a', 'receipt-a'], ['call-old', 'receipt-from-last-session']])
@@ -26,7 +27,7 @@ describe('聊天里的时间轴回执', () => {
   })
 
   it('撤掉以后那一行留在原处、写「已撤销」、没有可点的东西', () => {
-    changeState.mockReturnValue('undone')
+    stepOf.mockReturnValue(step('undone'))
     const facts = timelineReceiptFacts(ids, undefined, t)('call-a')!
     expect(facts).toMatchObject({ undone: true, expanded: true })
     expect(facts.trailing).toContain('agentPanelV4.receiptUndone')
@@ -38,7 +39,7 @@ describe('聊天里的时间轴回执', () => {
   })
 
   it('改完创作者又手改过：撤销钮和「完成」照旧，带一句「按 ⌘Z」', () => {
-    changeState.mockReturnValue('latest')
+    stepOf.mockReturnValue(step('latest'))
     const facts = timelineReceiptFacts(ids, undefined, t)('call-a')!
     expect(facts).toMatchObject({ jumpable: true, undoable: true, expanded: true })
     expect(facts.undoHint).toContain('agentPanelV4.capErrUndoStaleRevisionHint')

@@ -5,7 +5,7 @@ import { showUndoToast } from '../../utils/showUndoToast'
 import { createWorkbenchAdoptionPorts } from '../adoption/adoptionStorePorts'
 import { TimelineAgentReceiptEffect } from '../ai/resident/TimelineAgentReceiptEffect'
 import { laneClient } from '../ai/lane/laneClient'
-import { undoTimelineReceipt } from '../ai/resident/timelineReceipt'
+import { timelineReceiptFacts, undoTimelineReceipt } from '../ai/resident/timelineReceipt'
 import { executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
 import { editTimeline, timelineRevision } from '../timeline/kernel/timelineKernel'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -198,16 +198,16 @@ describe('timeline and layout session history', () => {
       return `timeline:v1:${changeId}`
     }
     const first = commit('one', 'receipt-one')
-    expect(history.changeState(first)).toBe('latest')
+    expect(history.stepOf(first)).toMatchObject({ state: 'latest' })
     state().undoTimeline()
-    expect(history.changeState(first)).toBe('undone')
+    expect(history.stepOf(first)).toMatchObject({ state: 'undone' })
     state().redoTimeline()
-    expect(history.changeState(first)).toBe('latest')
+    expect(history.stepOf(first)).toMatchObject({ state: 'latest' })
     expect(history.entries.pastStates.at(-1)?.metadata?.changeId).toBe(first)
     state().undoTimeline()
     const second = commit('two', 'receipt-two')
-    expect(history.changeState(first)).toBe('undone')
-    expect(history.changeState(second)).toBe('latest')
+    expect(history.stepOf(first)).toMatchObject({ state: 'undone' })
+    expect(history.stepOf(second)).toMatchObject({ state: 'latest' })
   })
 
   it('leaves a later hand edit alone when the receipt undo is pressed', () => {
@@ -224,12 +224,50 @@ describe('timeline and layout session history', () => {
     const changeId = 'timeline:v1:hand-covered'
     state().removeTimelineTextClip('hand')
     const byHand = state().timeline
-    expect(history.changeState(changeId)).toBe('latest')
+    expect(history.stepOf(changeId)).toMatchObject({ state: 'latest' })
     expect(undoTimelineReceipt('hand-covered')).toBe(false)
     expect(state().timeline).toEqual(byHand)
     state().undoTimeline()
     expect(undoTimelineReceipt('hand-covered')).toBe(true)
-    expect(history.changeState(changeId)).toBe('undone')
+    expect(history.stepOf(changeId)).toMatchObject({ state: 'undone' })
+  })
+
+  it('lists on one receipt row exactly what that row’s undo takes back', () => {
+    const t = (key: string, values?: Record<string, unknown>) => `${key}(${JSON.stringify(values ?? {})})`
+    const commit = (id: string, turnId: string) => {
+      const revision = timelineRevision(state().timeline)
+      executeTimelineWriteTarget({
+        projectId: 'A', target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision } },
+        receiptProposalId: id, approvalId: 'approval', actionHash: 'a'.repeat(64),
+        signal: new AbortController().signal, assertCurrent() {}, turnId,
+        input: { operation: 'apply_edit_plan', planId: id, summary: id, baseRevision: revision,
+          operations: [{ kind: 'text', action: 'add', id, style: 'caption', text: id, startFrame: 0, endFrame: 12 }] },
+      })
+    }
+    commit('earlier-turn', 'turn-x')
+    const beforeTurn = state().timeline
+    for (const id of ['first-call', 'second-call', 'third-call']) commit(id, 'turn-y')
+    // 同一轮里失败的那次（版本过期，没落盘）。
+    executeTimelineWriteTarget({
+      projectId: 'A', target: { kind: 'timeline', clipIds: [] }, preconditions: { timeline: { revision: 'stale' } },
+      receiptProposalId: 'failed-call', approvalId: 'approval', actionHash: 'a'.repeat(64),
+      signal: new AbortController().signal, assertCurrent() {}, turnId: 'turn-y',
+      input: { operation: 'apply_edit_plan', planId: 'failed-call', summary: 'failed', baseRevision: 'stale',
+        operations: [{ kind: 'text', action: 'add', id: 'failed-call', style: 'caption', text: 'failed-call', startFrame: 0, endFrame: 12 }] },
+    })
+    const calls = new Map(['earlier-turn', 'first-call', 'second-call', 'failed-call', 'third-call'].map(id => [id, id]))
+    const row = timelineReceiptFacts(calls, 'third-call', t)
+    const listed = row('third-call')!.output!
+    expect(listed.split('\n')).toHaveLength(3)
+    for (const id of ['first-call', 'second-call', 'third-call']) expect(listed).toContain(id)
+    expect(listed).not.toContain('earlier-turn')
+    expect(listed).not.toContain('failed-call')
+    expect(row('first-call')).toEqual({ summary: undefined })
+    expect(row('second-call')).toEqual({ summary: undefined })
+    expect(row('failed-call')).toBeUndefined()
+    expect(row('earlier-turn')).not.toHaveProperty('undoable')
+    expect(undoTimelineReceipt('third-call')).toBe(true)
+    expect(state().timeline).toEqual(beforeTurn)
   })
 
   it.each([

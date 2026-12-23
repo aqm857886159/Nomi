@@ -45,12 +45,14 @@ function createSessionHistory<T>(limit: number) {
   function activate() { lastTarget = ++targetSequence }
   const journal = sessionFrameStore.temporal
   // 撤掉之后又另起了一步：那几次改动从重做里丢掉了，历史仍记得它们是撤掉的。
-  const discarded = new Set<string>()
+  const discarded = new Map<string, readonly string[]>()
+  /** 同一轮合成一步的几次改动，按先后。 */
+  const changesOf = (metadata: TimelineAgentUndoMetadata) => [...metadata.mergedChangeIds ?? [], metadata.changeId]
   const holds = (frame: Frame<T>, changeId: string) => Boolean(frame.metadata && ownsChangeId(frame.metadata, changeId))
   const unapplied = () => [sessionFrameStore.getState(), ...journal.getState().futureStates as Frame<T>[]]
   function discardRedoFrames() {
     for (const { metadata } of unapplied()) {
-      if (metadata) for (const id of [metadata.changeId, ...metadata.mergedChangeIds ?? []]) discarded.add(id)
+      if (metadata) for (const id of changesOf(metadata)) discarded.set(id, changesOf(metadata))
     }
   }
   function sync(value?: T, metadata?: TimelineAgentUndoMetadata) {
@@ -72,14 +74,16 @@ function createSessionHistory<T>(limit: number) {
     // Enumerable session material for the project asset-liveness scan.
     get entries() { return journal.getState() },
     /**
-     * Agent 那一次改动现在是什么下场；历史里已经没有它（换了项目、超出步数上限）时 undefined。
-     * latest = 它是那一轮最后一次改动，上面最多只压着创作者自己的步骤。
+     * Agent 那一次改动落在哪一步、那一步现在是什么下场；历史里已经没有它（换了项目、超出步数上限）时 undefined。
+     * latest = 上面最多只压着创作者自己的步骤。changeIds = 这一步一撤就一起退掉的全部改动。
      */
-    changeState(changeId: string): 'latest' | 'applied' | 'undone' | undefined {
+    stepOf(changeId: string): { state: 'latest' | 'buried' | 'undone'; changeIds: readonly string[] } | undefined {
       const past = journal.getState().pastStates as Frame<T>[]
       const at = past.findIndex(frame => holds(frame, changeId))
-      if (at >= 0) return past[at]!.metadata!.changeId === changeId && !past.slice(at + 1).some(frame => frame.metadata) ? 'latest' : 'applied'
-      if (discarded.has(changeId) || unapplied().some(frame => holds(frame, changeId))) return 'undone'
+      if (at >= 0) return { state: past.slice(at + 1).some(frame => frame.metadata) ? 'buried' : 'latest', changeIds: changesOf(past[at]!.metadata!) }
+      const metadata = unapplied().find(frame => holds(frame, changeId))?.metadata
+      const changeIds = metadata ? changesOf(metadata) : discarded.get(changeId)
+      return changeIds ? { state: 'undone', changeIds } : undefined
       return undefined
     },
     record(before: T, after: T, options: { metadata?: TimelineAgentUndoMetadata; target?: boolean } = {}) {

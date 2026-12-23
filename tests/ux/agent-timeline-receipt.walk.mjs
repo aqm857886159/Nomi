@@ -85,6 +85,11 @@ async function persistedVideoClips() {
   return (state.tracks ?? []).flatMap((track) => track.clips ?? []).filter((clip) => clip.type === 'video')
 }
 
+async function persistedTextClips() {
+  const record = await win.evaluate((id) => window.nomiDesktop.projects.readAsync(id), projectId)
+  return (record?.payload?.timeline ?? record?.timeline)?.textClips ?? []
+}
+
 const fixture = await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir })
 const launched = await launchNomiApp({
   name: 'agent-timeline-receipt', userDataDir, settingsDir, projectsDir, capabilityDir, timeout: 300_000,
@@ -110,6 +115,7 @@ const EDIT_ID = 'receipt-edit-1'
 const DONE = 'WALK_SPLIT_DONE：已经按你说的劈开了。'
 const EXPORT_PROMPT = '导出成 1080p'
 const EXPORT_ID = 'receipt-export-1'
+const MANY_PROMPT = '分两批给它加十二条字幕'
 const AWAY_PROMPT = '先帮我在正中间切一刀'
 const AWAY_READ_ID = 'away-read-1'
 const AWAY_EDIT_ID = 'away-edit-1'
@@ -299,6 +305,39 @@ try {
   await win.keyboard.press(`${MOD}+z`)
   await expect.poll(async () => (await persistedVideoClips()).length, { message: '⌘Z', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   await expect(undoneRows).toHaveCount(2)
+
+  // 一轮分两次共改 12 处：一行列全，旁边那一颗撤销退的就是这 12 处。
+  const MANY_READ = 'many-read-1'
+  const MANY_EDITS = ['many-edit-1', 'many-edit-2']
+  const captions = (from) => Array.from({ length: 6 }, (_, at) => ({
+    kind: 'text', action: 'add', id: `cap-${from + at}`, style: 'caption', text: `${locale === 'en' ? 'Line' : '字幕'} ${from + at}`,
+    startFrame: (from + at - 1) * 20, endFrame: (from + at) * 20,
+  }))
+  const manyRead = fixture.expectText({
+    label: 'many: read', match: (body) => flattenRequestText(body).includes(MANY_PROMPT) && !hasToolResult(body, MANY_READ),
+    reply: { type: 'tool', id: MANY_READ, name: 'read_timeline', args: {} },
+  })
+  const manyFirst = fixture.expectText({ label: 'many: first edit', match: (body) => hasToolResult(body, MANY_READ) && !hasToolResult(body, MANY_EDITS[0]), reply: { type: 'hold' } })
+  const manySecond = fixture.expectText({ label: 'many: second edit', match: (body) => hasToolResult(body, MANY_EDITS[0]) && !hasToolResult(body, MANY_EDITS[1]), reply: { type: 'hold' } })
+  const manyDone = fixture.expectText({ label: 'many: done', match: (body) => hasToolResult(body, MANY_EDITS[1]), reply: { type: 'text', text: 'WALK_MANY_DONE' } })
+  await input.fill(MANY_PROMPT)
+  await clickOrFail(agent.locator(COMPOSER_SEND), `发送剪辑指令：${MANY_PROMPT}`)
+  await recorded(manyRead.received, 'many read')
+  for (const [index, held, previous] of [[0, manyFirst, MANY_READ], [1, manySecond, MANY_EDITS[0]]]) {
+    const wire = await recorded(held.received, `many edit ${index + 1}`)
+    held.release({ type: 'tool', id: MANY_EDITS[index], name: 'edit_timeline', args: {
+      baseRevision: revisionFromToolResult(wire.body, previous), summary: `加第 ${index + 1} 批字幕`, operations: captions(index * 6 + 1),
+    } })
+  }
+  await recorded(manyDone.received, 'many done')
+  await expect(win.locator(PREVIEW_PANEL)).toContainText('WALK_MANY_DONE')
+  const manyRow = agent.locator('details[data-v4-block="tool"]').filter({ hasText: `${locale === 'en' ? 'Line' : '字幕'} 12` })
+  await expect(manyRow, '一轮只有一行列改动').toHaveCount(1)
+  await expect(manyRow.locator('li'), '这一行列全 12 处').toHaveCount(12)
+  await manyRow.scrollIntoViewIfNeeded()
+  await screenshotSettled(win, { path: path.join(shotsDir, '06-twelve-changes.png') })
+  await clickOrFail(manyRow.getByRole('button', { name: UNDO_TEXT }), '撤这一轮')
+  await expect.poll(async () => (await persistedTextClips()).length, { message: '12 处一起退', timeout: DEFAULT_TIMEOUT_MS }).toBe(0)
 
   // ④ 导出照旧先问。
   fixture.expectText({
