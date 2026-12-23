@@ -172,6 +172,7 @@ try {
   const generatedNode = generatedPayload.generationCanvas.nodes.find((candidate) => candidate.id === nodeId)
   check(generatedNode?.result?.type === 'video' && typeof generatedNode?.result?.url === 'string', '项目 payload 保存视频 result URL')
   check(generatedNode.result.url.startsWith('nomi-local://'), '远端视频已落成本地 nomi-local 资产')
+  check(Math.abs(generatedNode.result.durationSeconds - 2) < 0.1, '存下来那一刻就记了多长（2 秒），放进剪辑节点不用猜', String(generatedNode.result.durationSeconds))
   await snap(win, 'generated-video-node')
 
   // The generated-node affordance appends the real node result to the video track and probes duration.

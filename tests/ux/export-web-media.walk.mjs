@@ -15,7 +15,7 @@
 //   ⑧ 链接死了、本机文件被删：不出成片、不建任务，一次点名全部，中英各一份。
 //   ⑨ 同一条死链接在画布节点、时间轴预览、右下角小预览里说的是同一个原因，中英各一份。
 //   ⑩ 让 Nomi 自己导（它真的调 export_video，不是走查去点按钮）：链接死了，它拿到的是点名的原因，不会说「正在导出」；
-//      存素材时点停，停得下、不建任务、不留半个文件；马上再叫一次就真有成片。
+//      存素材时点停、任务刚开时点停，都停得下、不留半个文件；马上再叫一次就真有成片；链接死了但存过，照样有成片。
 //
 // 用法：pnpm run build && node tests/ux/export-web-media.walk.mjs [--only <情形>]
 import fs from 'node:fs'
@@ -175,7 +175,7 @@ try {
     checkFilm(film(films()[0]), '取消以后再导')
   })
 
-  await scene('agent', { agent: true, whileOpening: 503, clips: webFilm }, async ({ win, web, release, fixture, films, film, jobs, assets, taken, shot }) => {
+  await scene('agent', { agent: true, probeCanWait: true, whileOpening: 503, clips: webFilm }, async ({ win, web, release, holdProbe, fixture, films, film, jobs, jobEnds, assets, taken, shot }) => {
     const panel = win().locator(PREVIEW_PANEL)
     const entry = win().locator('[data-shell-topbar] [data-shell-nomi-entry][aria-pressed="false"]')
     if (await entry.count()) await clickOrFail(entry.first(), '打开 Nomi 面板')
@@ -227,12 +227,16 @@ try {
     nothingLeft('Nomi 导出、链接死了')
     await shot('named')
 
+    /** 叫它导，等到那一刻点停。 */
+    const askThenStop = async (turn, words, label, moment) => {
+      const { go } = await ask(turn, words)
+      go()
+      await approveUntil(label, moment)
+      await clickOrFail(win().locator(`${PREVIEW_PANEL} ${COMPOSER_STOP}`), `${label}，点停`)
+      await win().locator(`${PREVIEW_PANEL} ${COMPOSER_STOP}`).waitFor({ state: 'detached', timeout: stationTimeout({ operations: 1 }) })
+    }
     web('hold')
-    const { go } = await ask('stop', '链接修好了，再导一次')
-    go()
-    await approveUntil('开始存素材', () => taken.length === 2)
-    await clickOrFail(win().locator(`${PREVIEW_PANEL} ${COMPOSER_STOP}`), '存素材时点停')
-    await win().locator(`${PREVIEW_PANEL} ${COMPOSER_STOP}`).waitFor({ state: 'detached', timeout: stationTimeout({ operations: 1 }) })
+    await askThenStop('stop', '链接修好了，再导一次', '开始存素材', () => taken.length === 2)
     nothingLeft('存素材时点停')
     await shot('stopped')
 
@@ -244,6 +248,19 @@ try {
     check(jobs().length === 1, '只有这一次建了任务', jobs())
     checkFilm(film(films()[0]), 'Nomi 导出的成片')
     await shot('exported')
+
+    web(404)
+    const saved = await askAndHear('saved', '再导一份')
+    check(saved.includes('The export is running'), 'Nomi 导出、链接死了但存过：正在导出', saved)
+    await until('第二份成片写好', () => films().length === 2)
+    check(taken.length === 0, 'Nomi 导出、链接死了但存过：一遍都不取', taken)
+    checkFilm(film(films().at(-1)), 'Nomi 导出、链接死了但存过')
+
+    const probe = holdProbe()
+    await askThenStop('started', '再来一份', '素材在手，任务正要开', () => probe.stopped())
+    probe.letGo()
+    await until('刚开的那个任务停下', () => jobEnds().filter((status) => status === 'cancelled').length === 1)
+    check(films().length === 2 && jobEnds().length === 3, '任务刚开时点停：任务一起停掉，没有第三份成片', { films: films(), jobs: jobEnds() })
   })
 
   const LONG = '雨夜书店门口她回头看了一眼路灯下的人影然后慢慢推门走进去'

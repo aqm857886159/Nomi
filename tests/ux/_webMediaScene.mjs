@@ -89,8 +89,8 @@ export function likeness(film, at, source, sourceAt) {
   return Number(/All:([\d.]+)/.exec(log)?.[1] ?? 0)
 }
 
-export async function until(label, read) {
-  const end = Date.now() + stationTimeout({ operations: 4 })
+export async function until(label, read, operations = 4) {
+  const end = Date.now() + stationTimeout({ operations })
   while (!read()) {
     if (Date.now() > end) throw new Error(`WALK FAIL: 等不到「${label}」`)
     await new Promise((resolve) => setTimeout(resolve, 200))
@@ -100,25 +100,29 @@ export async function until(label, read) {
 /**
  * 开一个种好的项目走一遍 steps。
  * change：再改一改种进去的项目内容；prepare：往项目文件夹里再放东西；
- * deaf：页面上的播放器读完文件时一声不响——谁还靠那一下拿时长，这里就露馅。
+ * deaf：页面上的播放器读完文件时一声不响——谁还靠那一下拿时长，这里就露馅；
+ * probeCanWait：读素材信息那一步（ffprobe）能用 holdProbe 停住，好在开任务之前的空当里点停。
  */
-export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent = false, into = 'preview', deaf = false, change, prepare }, steps) {
-  if (only && only !== name) return
+export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent = false, into = 'preview', deaf = false, probeCanWait = false, change, prepare }, steps) {
+  if (only && !only.split(',').includes(name)) return
   console.log(`\n${name}`)
-  // 状态码，或者 'half'（给一半就断）、'hold'（给一半停住，等 release）。
+  // 状态码，或者 'half'（给一半就断）、'hold'（存到本机的那一遍给一半停住，等 release；页面照样放得出），或者按地址分别答。
   let status = whileOpening
   let release = () => {}
   // taken：主进程存到本机时取的。inPage：页面里取的，记下是谁要的（video / audio / image 是播放器和图片自己，empty 是我们的代码）。
   const taken = [], inPage = []
   const server = https.createServer({ key: pems.private, cert: pems.cert }, (req, res) => {
-    if (String(req.headers['user-agent'] ?? '').includes('Electron')) inPage.push(`${req.headers['sec-fetch-dest']} ${req.url}`)
+    const fromPage = String(req.headers['user-agent'] ?? '').includes('Electron')
+    if (fromPage) inPage.push(`${req.headers['sec-fetch-dest']} ${req.url}`)
     else taken.push(req.url)
-    if (typeof status === 'number' && status !== 200) { res.writeHead(status); res.end(); return }
+    const asked = typeof status === 'function' ? status(req.url) : status
+    const answer = fromPage && asked === 'hold' ? 200 : asked
+    if (typeof answer === 'number' && answer !== 200) { res.writeHead(answer); res.end(); return }
     const [file, type] = req.url.startsWith('/music') ? [music, 'audio/mp4'] : req.url.startsWith('/picture') ? [picture, 'image/png'] : [video, 'video/mp4']
     const bytes = fs.readFileSync(file), half = bytes.length >> 1
     res.writeHead(200, { 'Content-Type': type, 'Content-Length': bytes.length, 'Access-Control-Allow-Origin': '*' })
-    if (status === 'half') res.write(bytes.subarray(0, half), () => res.destroy())
-    else if (status === 'hold') {
+    if (answer === 'half') res.write(bytes.subarray(0, half), () => res.destroy())
+    else if (answer === 'hold') {
       const before = release
       res.write(bytes.subarray(0, half))
       release = () => { before(); res.end(bytes.subarray(half)) }
@@ -138,6 +142,8 @@ export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent
   const exports = path.join(home, 'exports')
   const onCanvas = [...new Set(seeded.filter(([, , , url, node]) => node && url.startsWith(origin)).map(([, , , url]) => url.slice(origin.length)))]
   const fixture = agent ? await createAgentRuntimeFixture({ rootDir: repoRoot, settingsDir: world.settingsDir }) : null
+  const probeStops = path.join(root, name, 'probe-stops'), probeStopped = path.join(root, name, 'probe-stopped'), slowProbe = path.join(root, name, 'ffprobe.sh')
+  if (probeCanWait) fs.writeFileSync(slowProbe, `#!/bin/sh\nwhile [ -e "${probeStops}" ]; do touch "${probeStopped}"; sleep 0.2; done\nexec "${ffprobe.path}" "$@"\n`, { mode: 0o755 })
   let app, win, failed = true
   const open = async () => {
     ({ app, win } = await launchNomiApp({
@@ -149,6 +155,7 @@ export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent
       args: ['--no-proxy-server', '--ignore-certificate-errors'],
       env: {
         NOMI_LAB_TRUSTED_PRIVATE_ORIGINS: origin, NODE_EXTRA_CA_CERTS: certFile,
+        ...(probeCanWait ? { NOMI_FFPROBE_PATH: slowProbe } : {}),
         HTTP_PROXY: '', HTTPS_PROXY: '', http_proxy: '', https_proxy: '', NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1',
       },
     }))
@@ -202,6 +209,8 @@ export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent
       webDown: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections() }),
       webUp: () => listen(port),
       release: () => release(),
+      /** 从现在起读素材信息那一步停住，直到 letGo。 */
+      holdProbe: () => { fs.writeFileSync(probeStops, ''); return { stopped: () => fs.existsSync(probeStopped), letGo: () => { fs.rmSync(probeStops); fs.rmSync(probeStopped, { force: true }) } } },
       reopen: async () => { await app.close(); await open() },
       films: () => list(exports).filter((file) => file.endsWith('.mp4')),
       film: (file) => path.join(exports, file),
@@ -209,7 +218,9 @@ export async function scene(name, { locale = 'zh-CN', clips, whileOpening, agent
       /** 存进项目的网页素材，完整路径。 */
       savedFiles: () => list(path.join(home, 'assets', 'generated')).filter((file) => file.endsWith('.meta')).map((file) => path.join(home, 'assets', 'generated', file.slice(0, -'.meta'.length))),
       jobs: () => list(path.join(home, '.nomi')).filter((file) => file.endsWith('job.json')),
+      jobEnds: () => list(path.join(home, '.nomi')).filter((file) => file.endsWith('job.json')).map((file) => JSON.parse(fs.readFileSync(path.join(home, '.nomi', file), 'utf8')).status),
       onDisk: () => JSON.parse(fs.readFileSync(path.join(home, '.nomi', 'project.json'), 'utf8')).payload,
+      projectFile: path.join(home, '.nomi', 'project.json'),
       clips: onTimeline, deleteAndUndo,
       said: async () => (await win.locator('[data-preview-export-error]').first().innerText()).split('\n').filter(Boolean),
       shot: (label) => screenshotSettled(win, { path: path.join(outDir, `${name}-${label}.png`) }),
