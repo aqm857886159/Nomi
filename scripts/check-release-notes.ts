@@ -52,7 +52,7 @@ for (const file of fs.readdirSync(root).sort()) {
 }
 
 // 最新正式版即使只提交 CHANGELOG 或 Markdown，也不能绕开 PR 核对。历史清单沿用原供应商检查。
-if (requiresPrAudit(latest) && !releases.has(latest)) releases.set(latest, null);
+if (latest && requiresPrAudit(latest) && !releases.has(latest)) releases.set(latest, null);
 for (const [version, showcase] of releases) {
   const tag = `v${version}`;
   const prevTag = findPreviousReleaseTag(process.cwd(), version);
