@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fullClipName, timelineClipFace } from './timelineClipFace'
+import { fullClipName, shortText, textWidth, timelineClipFace } from './timelineClipFace'
 
 const shot = (title = '', storyboard = '') => ({ storyboard, shot: '镜 03', number: '03', title })
 const at = (width: number, name = shot(), extra = {}) => timelineClipFace({ name, duration: '0:03.40', width, ...extra })
@@ -35,11 +35,16 @@ describe('一段写什么字：先丢时长，再丢标题，镜号最后丢', (
     expect(fullClipName(name)).toBe('雨夜 · 镜 03')
   })
 
-  it('没有镜号的段（素材、配乐）从不写出两位数字', () => {
+  it('没有镜号的段（素材、配乐）从不写出两位数字，窄了就截断，不整条不写', () => {
     const name = { storyboard: '', shot: '', number: '', title: '雨夜钢琴' }
     expect(at(200, name)).toMatchObject({ mode: 'full', text: '雨夜钢琴' })
     expect(at(50, name)).toMatchObject({ mode: 'name', text: '雨夜钢琴' })
-    expect(at(30, name)).toMatchObject({ mode: 'none', text: '' })
+    expect(at(32, name)).toMatchObject({ mode: 'name', text: '雨夜钢琴' })
+    expect(at(30, name)).toMatchObject({ mode: 'number', text: '雨…' })
+    expect(at(13, name)).toMatchObject({ mode: 'number', text: '雨' })
+    expect(at(12, name)).toMatchObject({ mode: 'none', text: '' })
+    // 真窗口里英文的「Empty street」那一段只有 37 宽，曾经整条空着。
+    expect(at(37, { ...name, title: 'Empty street' })).toMatchObject({ mode: 'name', text: 'Empty street' })
   })
 
   it('选中让出把手、静音让出图标：宁可少写，不切半个镜号', () => {
@@ -56,6 +61,27 @@ describe('一段写什么字：先丢时长，再丢标题，镜号最后丢', (
       const face = at(width, name)
       if (face.text === 'Shot 03') expect(face.textRoom).toBeGreaterThanOrEqual(45)
       else expect(['03', '']).toContain(face.text)
+    }
+  })
+})
+
+describe('字幕条写什么字', () => {
+  it('写得下写整句，写不下截断，再窄也露头一个字', () => {
+    // 真窗口里「有人吗」那一条只有 31 宽，曾经整条空着。
+    expect(shortText('有人吗', 31)).toEqual({ text: '有…', centered: true })
+    expect(shortText('有人吗', 32)).toEqual({ text: '有人吗', centered: false })
+    expect(shortText('嘘', 23)).toEqual({ text: '嘘', centered: false })
+    expect(shortText('嘘', 20)).toEqual({ text: '嘘', centered: true })
+    expect(shortText('Anyone here?', 15)).toEqual({ text: 'A', centered: true })
+    expect(shortText('有人吗', 9)).toEqual({ text: '', centered: true })
+  })
+
+  it('从不写出比框还宽的字', () => {
+    for (const text of ['有人吗', 'Anyone here?', '嘘', '']) {
+      for (let width = 1; width < 60; width += 1) {
+        const face = shortText(text, width)
+        if (face.centered) expect(textWidth(face.text)).toBeLessThanOrEqual(width)
+      }
     }
   })
 })

@@ -4890,7 +4890,7 @@
       "reason": "已采纳片段按画布节点展示再生成进度，保留原剪辑位置"
     },
     {
-      "path": "src/workbench/timeline/useClipState.ts",
+      "path": "src/workbench/timeline/clipState.ts",
       "reason": "时间轴上这一镜怎么了（正在生成、没生成出来、文件不在了、还没有画面）：镜头与生成结果的对应关系是 Nomi 独有"
     },
     {
@@ -9125,6 +9125,7 @@
         "src/workbench/timeline/timelineShortcuts.ts",
         "src/workbench/timeline/timelineViewport.ts",
         "src/workbench/timeline/useClipSound.ts",
+        "src/workbench/timeline/useClipState.ts",
         "src/workbench/timeline/useTimelineClipName.ts"
       ],
       "alternativesChecked": [

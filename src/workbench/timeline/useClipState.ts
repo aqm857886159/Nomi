@@ -1,15 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import type { GenerationCanvasNode } from '../generationCanvas/model/generationCanvasTypes'
 import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 import { selectCanvasNodeById } from '../generationCanvas/store/canvasNodeGenerationIndex'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useGenerationFeedback } from '../observability/useGenerationFeedback'
+import { clipStateKind, isWrong, type ClipStateKind } from './clipState'
 import { clipFile, useMissingFiles } from './timelineFiles'
 import type { TimelineClip } from './timelineTypes'
 import { useClipSourceNode, useSpokenClipName, useTimelineClipName } from './useTimelineClipName'
-
-/** 没事 / 正在生成 / 没生成出来 / 文件不在了 / 还没有画面 */
-type ClipStateKind = 'ready' | 'generating' | 'failed' | 'lost' | 'absent'
 
 export type ClipState = {
   kind: ClipStateKind
@@ -22,16 +19,6 @@ export type ClipState = {
   percent?: number
   /** 现在放得出来的画面；正在生成、没生成出来时上一版还在就是上一版，没有就是空的。 */
   url: string
-}
-
-const isWrong = (kind: ClipStateKind) => kind === 'failed' || kind === 'lost'
-
-/** 几件事同时发生时先说哪件，只在这里定：正在重新生成的不喊丢了；丢了的先说丢了，那时连上一版也放不出来。 */
-function clipStateKind(node: GenerationCanvasNode | undefined, queued: boolean, url: string, missing: ReadonlySet<string>): ClipStateKind {
-  if (queued || node?.status === 'queued' || node?.status === 'running') return 'generating'
-  if (missing.has(url)) return 'lost'
-  if (node?.status === 'error') return 'failed'
-  return url ? 'ready' : 'absent'
 }
 
 const useQueued = (nodeId: string | undefined): boolean => useGenerationQueueStore((state) => state.entries.some((entry) => entry.state === 'queued' && entry.nodeId === nodeId))
