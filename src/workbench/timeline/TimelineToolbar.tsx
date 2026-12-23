@@ -26,6 +26,7 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { countArrangeableShots } from './arrangeableShots'
 import { minTimelineScale, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
 import { computeTimelineDuration } from './timelineMath'
+import { useTimelineGestureActive } from './timelineGesture'
 import type { TimelineShortcutAction } from './timelineShortcuts'
 import type { TimelineClip } from './timelineTypes'
 import { useClipState, useFirstWrongClip } from './useClipState'
@@ -152,12 +153,17 @@ export function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, o
   const primary = clips.find((clip) => clip.id === selectedIds[selectedIds.length - 1])
 
   // 分割哪一段：播放头压着的。压着好几段就先认选中的，再按画面、图片、声音的次序。
-  const splitId = useWorkbenchStore((state) => {
+  // 手还按着时不重算，松手再算：拖播放头会一路吸到每镜的头一帧，那里切不开，剪刀就跟着一灰一黑地闪。
+  const dragging = useTimelineGestureActive()
+  const found = useWorkbenchStore((state) => {
+    if (dragging) return null
     const under = clips.filter((clip) => clip.startFrame <= state.timelinePlayheadFrame && state.timelinePlayheadFrame < clip.endFrame)
     const target = under.find((clip) => clip.id === primary?.id) ?? under.find((clip) => selectedIds.includes(clip.id)) ?? under[0]
     // 正好停在头一帧切不开；播放中一帧一帧掠过接缝时不跟着闪。
     return target && (target.startFrame < state.timelinePlayheadFrame || state.timelinePlaying) ? target.id : ''
   })
+  const [splitId, setSplitId] = React.useState('')
+  if (found !== null && found !== splitId) setSplitId(found)
   const splitClip = clips.find((clip) => clip.id === splitId)
   const splitName = useTimelineClipName(splitClip)
 

@@ -210,6 +210,27 @@ async function lookAtLongFilm() {
     ok('最窄那段停上去说出是哪一镜、多长')
     await snapTo(win, '02-fit')
 
+    console.log('\n【拖播放头】')
+    // 播放头一路吸到每镜的头一帧，那里切不开。分割要是跟着算，就一灰一黑闪一路，每闪一次还重画整条工具条。
+    const split = panel.locator('[data-toolbar-item="split"]')
+    await split.evaluate((button) => { window.splitFlips = 0; new MutationObserver((changes) => { window.splitFlips += changes.length }).observe(button, { attributes: true, attributeFilter: ['disabled', 'aria-label'] }) })
+    const flips = () => win.evaluate(() => window.splitFlips)
+    const seenAtFit = await now()
+    const middle = (number) => { const clip = seenAtFit.clips.find((item) => item.id === shotClipId(number)); return clip.left + clip.width / 2 }
+    await win.mouse.move(middle(1), seenAtFit.ruler.top + 12)
+    await win.mouse.down()
+    await win.mouse.move(middle(12), seenAtFit.ruler.top + 12, { steps: 60 })
+    expect(await flips(), '拖过 12 镜，分割一次也没变').toBe(0)
+    await win.mouse.up()
+    await expect(split).toHaveAccessibleName(uiText(LOCALE, 'timelineEditor.toolbar.split').replace('{{clip}}', shotWord(12)), { timeout })
+    await expect(split).toBeEnabled({ timeout })
+    ok('拖着播放头掠过 12 镜，分割不闪；松手就说切的是第 12 镜')
+    await win.mouse.move(middle(12), seenAtFit.ruler.top + 12)
+    await win.mouse.down()
+    await win.mouse.move(seenAtFit.clips.find((clip) => clip.id === shotClipId(1)).left, seenAtFit.ruler.top + 12, { steps: 20 })
+    await win.mouse.up()
+    await expect(split, '停在头一帧切不开').toBeDisabled({ timeout })
+
     console.log('\n【一级一级放大】')
     const modes = new Set()
     let third
@@ -462,7 +483,7 @@ async function dragIntoEmpty() {
     // 片子过了 10 分钟，时间多写一位；窗口又窄、Nomi 停在右边时，播放条最挤。
     await win.mouse.move(5, 5)
     await resizeWindow(app, win, 1060)
-    await until('窗口 1060、片子 21 分钟：播放条的全屏整颗在条里，现在的时间看得全，总长要么写全要么不写', () => playerBarWrong(win), (wrong) => wrong)
+    await until('窗口 1060、片子 21 分钟：播放条的按钮一颗没压扁，全屏整颗在条里，现在的时间看得全，总长要么写全要么不写', () => playerBarWrong(win), (wrong) => wrong)
     await win.getByRole('button', { name: uiText(LOCALE, 'timelinePreview.fullscreen') }).first().click({ trial: true, timeout })
     await snapTo(win, '14-endless-1060')
     return app

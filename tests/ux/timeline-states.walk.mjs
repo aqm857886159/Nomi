@@ -172,7 +172,7 @@ try {
       seen.gaps.every(({ spill }) => spill <= 1) ? '' : '空档里的字溢出来了',
     ].filter(Boolean))
     // 剪辑页播放条：地方不够先收「文字」两个字，再收总长；全屏一直在最右边，点得到。
-    await until(`窗口 ${width}：播放条的全屏整颗在条里，现在的时间看得全，总长要么写全要么不写`, () => playerBarWrong(win), (wrong) => wrong)
+    await until(`窗口 ${width}：播放条的按钮一颗没压扁，全屏整颗在条里，现在的时间看得全，总长要么写全要么不写`, () => playerBarWrong(win), (wrong) => wrong)
     for (const button of [win.getByRole('button', { name: uiText(LOCALE, 'timelinePreview.fullscreen') }).first(), tool('more')]) await button.click({ trial: true, timeout })
     ok(`窗口 ${width}：全屏、更多都点得到`)
     await snapTo(win, `25-window-${width}`)

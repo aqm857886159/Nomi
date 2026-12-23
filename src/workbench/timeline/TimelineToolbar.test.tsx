@@ -11,6 +11,7 @@ import { createTimelineHistory } from '../history/historyMiddleware'
 import { useWorkbenchStore } from '../workbenchStore'
 import type { StoryboardDesign } from '../workbenchTypes'
 import { loadTimeline } from './kernel/timelineSavedForm'
+import { beginPointerSession } from './timelineGesture'
 import { TimelineToolbar } from './TimelineToolbar'
 import type { TimelineClip } from './timelineTypes'
 
@@ -111,6 +112,17 @@ describe('没选中任何一段', () => {
     act(() => useWorkbenchStore.setState({ timeline: { ...useWorkbenchStore.getState().timeline, tracks: useWorkbenchStore.getState().timeline.tracks.filter((track) => track.id === 'videoTrack') }, timelinePlayheadFrame: 90 }))
     expect(item('split').disabled).toBe(true)
     expect(hint('split')).toBe(i18n.t('timelineEditor.toolbar.splitNone'))
+  })
+
+  it('拖着播放头掠过每一镜的头一帧：分割不跟着一灰一黑地闪，松手才按停下的地方算', () => {
+    const at = (timelinePlayheadFrame: number) => act(() => useWorkbenchStore.setState({ timelinePlayheadFrame }))
+    let session!: ReturnType<typeof beginPointerSession>
+    act(() => { session = beginPointerSession({ event: { pointerId: 1, currentTarget: host } }) })
+    const seen = [0, 45, 90, 30].map((frame) => { at(frame); return item('split').disabled })
+    expect(seen).toEqual([false, false, false, false])
+    at(0)
+    act(() => session.cancel())
+    expect(item('split').disabled).toBe(true)
   })
 })
 

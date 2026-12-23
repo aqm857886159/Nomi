@@ -25,12 +25,15 @@ export async function resizeWindow(app, win, width, height = 900) {
   await win.waitForTimeout(600)
 }
 
-/** 剪辑页播放条哪里不对：全屏要整颗在条里，现在的时间看得全，总长要么写全、要么整个不写。没有不对的就是空的。 */
+/** 剪辑页播放条哪里不对：按钮一颗都不许压扁，全屏要整颗在条里，现在的时间看得全，总长要么写全、要么整个不写。没有不对的就是空的。 */
 export const playerBarWrong = (win) => win.locator('.workbench-preview-player__control-bar:visible').first().evaluate((element) => {
   const box = (part) => part.getBoundingClientRect()
   const time = element.querySelector('[data-preview-timecode]')
   const [bar, whole, current, total, fullscreen] = [element, time, ...time.children, [...element.querySelectorAll('button')].at(-1)].map(box)
+  // 挤的时候先吃亏的是播放键和前后一帧：全屏还在，它们却被压成一条。
+  const squashed = [...element.querySelectorAll('button')].filter((button) => box(button).width < box(button).height - 0.5)
   return [
+    squashed.length ? `压扁了：${squashed.map((button) => button.getAttribute('aria-label')).join('、')}` : '',
     fullscreen.left >= bar.left && fullscreen.right <= bar.right ? '' : `全屏在 ${fullscreen.left}–${fullscreen.right}，条到 ${bar.right}`,
     current.right <= whole.right ? '' : '现在的时间被切了',
     total.top >= whole.bottom || total.right <= whole.right ? '' : `总长切在 ${whole.right}，要到 ${total.right}`,
