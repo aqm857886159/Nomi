@@ -95,7 +95,7 @@ export function buildJianyingSpec(input: {
         sourceStart -= short;
       } else if (short > 0) {
         frames = Math.max(1, available - sourceStart);
-        if (short > ROUNDING_SHORTFALL_FRAMES) note("sourceShort", clip.id);
+        if (short > ROUNDING_SHORTFALL_FRAMES) note(asset.kind === "audio" ? "audioShort" : "sourceShort", clip.id);
       }
     }
     const item: SpecItem = { ref: clip.id, path: asset.absolutePath, start: seconds(clip.startFrame), duration: seconds(frames) };

@@ -31,6 +31,7 @@ export type JianyingDifferenceCode =
   | "framing"
   | "videoAudioFade"
   | "sourceShort"
+  | "audioShort"
   | "imageLayer";
 
 export type JianyingDifference = { code: JianyingDifferenceCode; clipIds: string[] };
