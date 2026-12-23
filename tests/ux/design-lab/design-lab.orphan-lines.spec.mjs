@@ -1,5 +1,5 @@
 // 设计实验室 · 短末行（孤字）检查：每一格在中文 / 英文 × 默认宽 / 最窄窗口四种取景下，
-// 任何一段文字的最后一行都不许只剩 1–2 个真字（量具与判据见 scripts/lib/orphanLineProbe.mjs）。
+// 每段能换行的字生效的都是根上那条换行规则，且最后一行不许只剩 1–2 个真字（两把量具与判据见 scripts/lib/orphanLineProbe.mjs）。
 //
 // 「基线待拍板」的屏也照量：孤字与像素基线无关，没拍板的图更不该带着丑换行。
 // 没有「没量到就跳过」：哪一格等不到就绪都是红（2026-12-23 起；以前待拍板屏的超时悄悄算跳过，6 格一直没量，没人知道）。
@@ -8,7 +8,7 @@
 // 为什么与视觉基线分开跑：本机「与 merge-base 比」那一道只认像素错误，混进非像素断言会让它整道失效（localRelative.mjs）。
 import fs from 'node:fs'
 import { expect, test as base } from '@playwright/test'
-import { isListedOnly, probeOrphanLines, UNBALANCED_TEXT_SELECTOR } from '../../../scripts/lib/orphanLineProbe.mjs'
+import { isListedOnly, probeOrphanLines, probeWrapOverrides, UNBALANCED_TEXT_SELECTOR } from '../../../scripts/lib/orphanLineProbe.mjs'
 import { LAB_SCREEN_IDS, readLabStates } from './labStates.mjs'
 
 // 只共享这一趟静态包的 HTTP 缓存。每格新页面隔离 JS、sessionStorage、视口和初始化脚本。
@@ -51,6 +51,7 @@ for (const screen of LAB_SCREEN_IDS) {
         const defaultSize = DIRECTOR_SCREENS.has(screen) ? { width: 1280, height: 933 } : page.viewportSize()
         if (DIRECTOR_SCREENS.has(screen)) await page.setViewportSize(defaultSize)
         const found = []
+        const overridden = []
         // 样张要的文件都得在包里：要不到就会画成「图已失效」，截图和量字量的都是坏画面。只记已经发生的请求，不多等。
         const missing = []
         // 格子自己抛的错也算没量到：点不到按钮时画面停在上一步，量出来的是另一格。
@@ -75,13 +76,18 @@ for (const screen of LAB_SCREEN_IDS) {
               })
             }
             for (const hit of await page.evaluate(probeOrphanLines, UNBALANCED_TEXT_SELECTOR)) found.push({ screen, state: state.id, locale, size: label, ...hit })
+            for (const hit of await page.evaluate(probeWrapOverrides, UNBALANCED_TEXT_SELECTOR)) overridden.push({ screen, state: state.id, locale, size: label, ...hit })
           }
           if (locale === 'zh-CN') await page.setViewportSize(defaultSize)
         }
         expect(missing, `${screen}/${state.id} 有要不到的文件：样张用的图写进包里（Vite 的 ?inline，见 nodeComposerBar/referencePictures.ts），别指望测试服务器现送`).toEqual([])
         expect(errors, `${screen}/${state.id} 渲染期间抛了错，量到的不是这一格`).toEqual([])
         const violations = found.filter((hit) => !isListedOnly(hit))
-        if (censusOut) fs.appendFileSync(censusOut, violations.map((hit) => JSON.stringify(hit)).join('\n') + (violations.length ? '\n' : ''))
+        if (censusOut) fs.appendFileSync(censusOut, [...overridden, ...violations].map((hit) => `${JSON.stringify(hit)}\n`).join(''))
+        expect.soft(
+          overridden.map((hit) => `${hit.locale}/${hit.size}(${hit.width}px) 「${hit.text}」生效的是 ${hit.wrapStyle}，被 <${hit.by}> 盖掉`),
+          `${screen}/${state.id} 有文字没用根上那条换行规则（tailwind.config.ts 里 body 的 text-wrap）：删掉点名那一处的写法`,
+        ).toEqual([])
         expect(
           violations.map((hit) => `${hit.locale}/${hit.size}(${hit.width}px) <${hit.tag}.${hit.className}> ${hit.lines}行，末行「${hit.lastLine}」：${hit.text}`),
           `${screen}/${state.id} 有文字的末行只剩 1–2 个真字：先看是不是有组件覆盖了根上的 text-wrap（删覆盖，别逐处手调）；还不行就改文案或容器（实验室没有白名单）`,
