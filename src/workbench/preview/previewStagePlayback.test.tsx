@@ -74,7 +74,7 @@ describe('PreviewVideoStage and TimelineTransitionLayer playback', () => {
     expect(wrapper.style.opacity).toBe('1')
     expect(outgoing.parentElement!.style.opacity).toBe('1')
     const { bridge } = read.mock.calls.at(-1)![0]
-    expect(bridge.clip).toBe(to)
+    expect(bridge.clip).toBe(timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === to.id))
     expect(bridge.clipKey).toBe(buildClipPlaybackSyncKey(to, to.url!))
     expect(bridge.video).toBe(incoming)
     spy.setReadyState(2)

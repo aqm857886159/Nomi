@@ -2,11 +2,7 @@ import React, { type JSX } from 'react'
 import { IconX } from '@tabler/icons-react'
 import { useTranslation } from 'react-i18next'
 import { confirmDialog, DesignModal, ICON_TIERS, IconActionButton } from '../../design'
-import {
-  getSettingsEscapeOwnership,
-  settingsEscapeTargetWasRemoved,
-  shouldYieldSettingsEscape,
-} from '../../design/overlayLayers'
+import { useSettingsEscape } from '../../design/overlayLayers'
 import { hasSettingsUnsavedChanges } from '../../workbench/settings/settingsUnsavedChanges'
 import type { ModelSettingsDialogEscapeAction } from './modelSettingsNavigation'
 
@@ -45,56 +41,10 @@ export function ModelSettingsDetailDialog({
     }
   }, [onClose, t])
 
-  React.useEffect(() => {
-    if (escapeAction !== 'back') return
-
-    const delegatedEscapes = new WeakSet<KeyboardEvent>()
-    const externalEscapes = new WeakSet<KeyboardEvent>()
-    const activeDialog = (): HTMLElement | null => contentRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null
-
-    const markDelegatedEscape = (event: KeyboardEvent): void => {
-      const dialog = activeDialog()
-      if (event.key !== 'Escape' || !dialog) return
-      if (event.isComposing) {
-        delegatedEscapes.add(event)
-        return
-      }
-      const ownership = getSettingsEscapeOwnership(dialog, event.target)
-      if (ownership.dialogAbove) {
-        externalEscapes.add(event)
-        return
-      }
-      if (shouldYieldSettingsEscape(ownership)) delegatedEscapes.add(event)
-    }
-
-    const handleEscape = (event: KeyboardEvent): void => {
-      const dialog = activeDialog()
-      if (event.key !== 'Escape' || !dialog || externalEscapes.has(event)) return
-      if (getSettingsEscapeOwnership(dialog, event.target).dialogAbove) return
-
-      const ownership = {
-        dialogAbove: false,
-        openPopup: delegatedEscapes.has(event),
-        targetOwnsEscape: event.defaultPrevented,
-        targetWasRemoved: settingsEscapeTargetWasRemoved(event.target),
-      }
-      if (shouldYieldSettingsEscape(ownership)) {
-        event.stopPropagation()
-        return
-      }
-
-      event.preventDefault()
-      event.stopPropagation()
-      window.dispatchEvent(new CustomEvent('nomi-model-settings-back'))
-    }
-
-    window.addEventListener('keydown', markDelegatedEscape, true)
-    document.addEventListener('keydown', handleEscape)
-    return () => {
-      window.removeEventListener('keydown', markDelegatedEscape, true)
-      document.removeEventListener('keydown', handleEscape)
-    }
-  }, [escapeAction])
+  const escape = useSettingsEscape(contentRef, () => {
+    if (escapeAction === 'back') window.dispatchEvent(new CustomEvent('nomi-model-settings-back'))
+    if (escapeAction === 'close') void requestClose()
+  })
 
   return (
     <DesignModal
@@ -105,7 +55,7 @@ export function ModelSettingsDetailDialog({
       size={880}
       padding={0}
       withCloseButton={false}
-      closeOnEscape={escapeAction === 'close'}
+      {...escape}
       closeOnClickOutside
       returnFocus
       // 高度上限和滚动归属归外壳（设计系统 §3.5）：这里只给工作台的固定高度 640（翻页时弹窗不跳），

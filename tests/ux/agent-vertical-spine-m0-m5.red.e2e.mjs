@@ -19,7 +19,7 @@ import { makeIsolatedDirs, parseToolResult, spawnMcpStdioClient } from './_mcpJo
 import {
   AGENT_PANEL, APPROVAL_CARD, ASSISTANT_MESSAGE, COLLAPSED_DOCK, COLLAPSED_SHELL, COMPOSER,
   COMPOSER_INPUT, COMPOSER_MODEL, COMPOSER_SEND, COMPOSER_SKILL, ERROR_BAR,
-  INTERVENTION_CONFIRM_REJECT, INTERVENTION_REJECT, MODEL_POPOVER, SKILL_POPOVER, SKILL_SEARCH,
+  INTERVENTION_CONFIRM_REJECT, INTERVENTION_REJECT, MODEL_POPOVER, agentSlashMenu,
   USER_BUBBLE,
 } from './agent-runtime-walk-support.mjs'
 import { newProjectEntry } from './_shell.mjs'
@@ -375,10 +375,8 @@ async function runPhase(phase, executablePath = undefined) {
     await panel.waitFor({ state: 'visible', timeout: 10_000 })
     // 2026-09-06 拍板①③：工作方式三档已删；技能与提示词并进 composer 的 `/` 命令菜单。
     await panel.locator(COMPOSER_SKILL).click()
-    const skillMenu = panel.locator(SKILL_POPOVER)
-    await skillMenu.waitFor({ state: 'visible', timeout: 10_000 })
-    await skillMenu.locator(SKILL_SEARCH).fill('')
-    const skill = skillMenu.locator('[data-v4-command="skill:workbench.storyboard.planner"]').first()
+    const skillMenu = await agentSlashMenu(panel, 'workbench-storyboard-planner')
+    const skill = skillMenu.locator('[data-v4-command="skill:workbench-storyboard-planner"]').first()
     await skill.waitFor({ state: 'visible', timeout: 10_000 })
     await skill.click()
     // 选中的技能落成 composer 上方那颗 chip（v4 三种 chip 同一形态）。
@@ -389,7 +387,7 @@ async function runPhase(phase, executablePath = undefined) {
     await model.waitFor({ state: 'visible', timeout: 10_000 })
     const modelIdentity = (await model.innerText()).replace(/\s+/g, ' ').trim()
     await model.click()
-    steps.push({ id: 'M3.select-skill-and-model', status: 'passed', evidence: { skill: 'workbench.storyboard.planner', modelIdentity } })
+    steps.push({ id: 'M3.select-skill-and-model', status: 'passed', evidence: { skill: 'workbench-storyboard-planner', modelIdentity } })
 
     currentStep = 'M3.agent-reads-selection-context'
     // v4 的 composer chip 只有 file / skill / clip 三种（agentPanelV4Types.ts:V4ChipKind）——

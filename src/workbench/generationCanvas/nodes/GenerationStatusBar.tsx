@@ -1,4 +1,5 @@
 import React, { type JSX } from 'react'
+import { NOMI_EASE_VARS } from '../../../design/motion'
 import { useReducedProcessMotion } from './useReducedProcessMotion'
 import { cn } from '../../../utils/cn'
 import type { GenerationFeedback } from '../../observability/generationFeedback'
@@ -12,7 +13,9 @@ export function GenerationStatusBar({ feedback, overlay = false, action }: {
   const dot = React.useRef<HTMLSpanElement>(null)
   React.useEffect(() => {
     if (reduced || !feedback.active) return
-    const animation = dot.current?.animate([{ opacity: 0.5 }, { opacity: 1 }, { opacity: 0.5 }], { duration: 1600, iterations: Infinity })
+    const animation = dot.current?.animate([{ opacity: 0.5 }, { opacity: 1 }, { opacity: 0.5 }], {
+      duration: 1600, iterations: Infinity, easing: NOMI_EASE_VARS['--nomi-ease-in-out'],
+    })
     return () => animation?.cancel()
   }, [reduced, feedback.active])
   const color = feedback.phase === 'failed' ? 'bg-nomi-danger'

@@ -9,6 +9,8 @@ import { translateModelDisplayText } from '../../i18n/modelDisplayText'
 import { formatCreditValue } from '../../workbench/generationCanvas/spend/sendCostFormat'
 import { SettingsLogoFrame } from '../../workbench/settings/SettingsPrimitives'
 import { useModelUsage, usageTotal } from './useModelUsage'
+import { formatApimartBalance } from './apimartBalance'
+import { buildApimartUrl, openExternalUrlWithDebounce } from './apimartConnectRoute'
 
 export function ModelAccountCard({ vendor, name, logo, onReplaceKey, onAddress, onManage, onDisconnect, onUsage, readOnly }: {
   vendor: string
@@ -25,6 +27,7 @@ export function ModelAccountCard({ vendor, name, logo, onReplaceKey, onAddress, 
   const [balance, setBalance] = React.useState<ModelAccountBalance | null>()
   const [loading, setLoading] = React.useState(true)
   const [revision, refresh] = React.useReducer(n => n + 1, 0)
+  const lastOpened = React.useRef(0)
   const { periods, refresh: refreshUsage } = useModelUsage(vendor)
   React.useEffect(() => {
     let active = true
@@ -57,7 +60,9 @@ export function ModelAccountCard({ vendor, name, logo, onReplaceKey, onAddress, 
     </DesignButton>
   )
   const brandLogo = logo ?? VENDOR_LOGOS.apimart
-  const balanceText = balance?.accountCredits != null ? credits(balance.accountCredits) : unknown
+  const balanceText = formatApimartBalance(t, i18n.language, balance && {
+    remainCredits: balance.accountCredits, reportedBalance: balance.reportedBalance, unlimited: false,
+  })
   const quotaText = balance?.unlimited
     ? t('settings.modelsHome.unlimited')
     : balance?.keyCredits != null
@@ -129,20 +134,21 @@ export function ModelAccountCard({ vendor, name, logo, onReplaceKey, onAddress, 
           {balance?.accountStaleSince ? stale(balance.accountStaleSince) : null}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <strong className="text-body font-semibold tabular-nums text-nomi-ink">{balanceText}</strong>
-          {!loading && (balance?.accountCredits == null || balance.accountStaleSince) ? (
-            retryButton
-          ) : (
-            <a
-              href="https://apimart.ai/billing"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 text-caption font-medium text-nomi-ink transition-colors duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05"
-            >
-              <span>{t('settings.modelsHome.topup')}</span>
-              <IconExternalLink size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
-            </a>
-          )}
+          <strong className="text-body font-semibold tabular-nums text-nomi-ink">{balanceText ?? unknown}</strong>
+          {!loading && (balanceText === null || balance?.accountStaleSince != null) && retryButton}
+          <a
+            href={buildApimartUrl('/billing')}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={event => {
+              event.preventDefault()
+              openExternalUrlWithDebounce(event.currentTarget.href, lastOpened)
+            }}
+            className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-nomi-sm border border-nomi-line bg-nomi-paper px-2.5 text-caption font-medium text-nomi-ink transition-colors duration-nomi-fast ease-nomi-fast hover:bg-nomi-ink-05"
+          >
+            <span>{t('settings.modelsHome.topup')}</span>
+            <IconExternalLink size={ICON_TIERS.corner.size} stroke={ICON_TIERS.corner.stroke} aria-hidden="true" />
+          </a>
         </div>
       </div>
 

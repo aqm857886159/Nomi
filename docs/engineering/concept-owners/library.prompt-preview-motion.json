@@ -1,0 +1,24 @@
+{
+  "name": "提示词预览的动画帧与关闭定时器",
+  "subject": "library.prompt-preview-motion",
+  "lifecycle": "live-interaction",
+  "authority_kind": "writer",
+  "trust_domain": "renderer",
+  "fact_kind": "state-machine",
+  "migration_status": "converged",
+  "owner": {
+    "path": "src/workbench/promptLibrary/PromptPreviewOverlay.tsx",
+    "symbol": "cancelPendingPreviewMotion"
+  },
+  "write_api": [
+    {
+      "path": "src/workbench/promptLibrary/PromptPreviewOverlay.tsx",
+      "symbol": "cancelPendingPreviewMotion"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "src/workbench/promptLibrary/PromptPreviewOverlay.copy.test.tsx",
+  "allowed_consumers": [],
+  "since": "2026-12-22",
+  "notes": "预览实例持有入场帧、发送后的自动关闭和退场定时器。关闭或卸载时通过 cancelPendingPreviewMotion 统一取消，Esc 由模态输入层派发。"
+}

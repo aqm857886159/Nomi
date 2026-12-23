@@ -89,7 +89,7 @@ function seedProject(root, locale) {
     ...payload, payload,
   }
   for (const relative of ['project.json', '.nomi/project.json']) fs.writeFileSync(path.join(projectRoot, relative), JSON.stringify(project))
-  return { projectsDir, project, imageUrl2: url('frame-2.png') }
+  return { projectsDir, project, imageUrl1: url('frame-1.png'), imageUrl2: url('frame-2.png') }
 }
 
 async function openProject(app, library, name, locale) {
@@ -116,6 +116,13 @@ const action = (win, id) => node(win, id).locator(hasToolbar(id)
   ? '[data-node-floating-toolbar] [data-toolbar-action="add-to-timeline"]'
   : '[data-node-timeline-hover-handle] [data-toolbar-action="add-to-timeline"]')
 const timeline = (win) => win.locator('.workbench-generation__timeline')
+// 片段编号是随机的，不带来源也不带帧号。核的是创作者看得见的：新的一段画的是哪张图、落在哪一帧。
+const addedClip = (win) => timeline(win).locator('[data-testid="timeline-clip"]:not([data-clip-id="baseline"])')
+const clipImage = (clip) => clip.locator('img.workbench-timeline-clip__thumb')
+async function startFrameOf(win, clip) {
+  const framePx = await timeline(win).locator('[data-clip-id="baseline"]').evaluate((el) => parseFloat(el.style.width) / 60)
+  return Math.round(await clip.evaluate((el) => parseFloat(el.style.left)) / framePx)
+}
 const timelineMime = 'application/x-tapcanvas-generation-node'
 async function nativeToolbarDrag(win, source, target, { targetPosition, alt = false }) {
   const sourceTransform = () => source.evaluate((el) => el.closest('.react-flow__node')?.style.transform)
@@ -334,11 +341,12 @@ try {
           await button.focus()
           await win.keyboard.press(activation)
         }
-        const resultId = id === 'image' ? 'image-r1' : `${id}-r1`
-        const added = timeline(win).locator(`[data-testid="timeline-clip"][data-clip-id*="${resultId}"]`)
+        const added = addedClip(win)
         await expect(added).toHaveCount(1)
         await expect(added).toHaveAttribute('data-clip-type', type)
-        if (type === 'image') assert.ok((await added.getAttribute('data-clip-id')).endsWith('-60'), 'Click must append after existing image clip, not the playhead')
+        await expect(added).toContainText(id)
+        if (id === 'image') await expect(clipImage(added)).toHaveAttribute('src', fixture.imageUrl1)
+        if (type === 'image') assert.equal(await startFrameOf(win, added), 60, 'Click must append after existing image clip, not the playhead')
         await expect(win.getByText(uiText(locale, 'timelineEditor.addedToEnd'), { exact: true }).first()).toBeVisible()
         await shot(win, `${locale}-click-${id}-applied`)
         const addedProof = await proveProbe(added, `${id}: added timeline clip exists before Undo`)
@@ -362,12 +370,13 @@ try {
         { message: 'Image preview settles on the new primary version after crossfade' },
       ).toEqual([fixture.imageUrl2])
       await (await select(win, 'image')).click()
-      const latest = timeline(win).locator('[data-testid="timeline-clip"][data-clip-id*="image-r2"]')
-      await expect(latest).toHaveCount(1)
+      const latest = addedClip(win)
+      const expectLatestResult = async () => {
+        await expect(latest).toHaveCount(1)
+        await expect(clipImage(latest), 'Adoption consumes the latest result rather than the previous primary').toHaveAttribute('src', fixture.imageUrl2)
+      }
+      await expectLatestResult()
       const latestProof = await proveProbe(latest, 'latest main result is present on the real timeline')
-      await expectAbsent(timeline(win).locator('[data-testid="timeline-clip"][data-clip-id*="image-r1"]'), {
-        provenBy: latestProof, message: 'Adoption consumes the latest result rather than the previous primary',
-      })
       await undo(win, locale)
       await expectAbsent(latest, { provenBy: latestProof, message: 'Undo removes latest-result click adoption' })
       record(`${locale} Switch primary: click consumes latest real result`)
@@ -377,8 +386,8 @@ try {
       const imageTrack = timeline(win).locator('[data-track-type="image"] .workbench-timeline-track__clips')
       const defaultDrop = await freeImageTrackPoint(win, imageTrack)
       const appendEvents = await nativeToolbarDrag(win, source, imageTrack, defaultDrop)
-      await expect(latest).toHaveCount(1)
-      assert.ok((await latest.getAttribute('data-clip-id')).endsWith('-60'), 'Default native drag must use track-tail placement')
+      await expectLatestResult()
+      assert.equal(await startFrameOf(win, latest), 60, 'Default native drag must use track-tail placement')
       const defaultDragProof = await proveProbe(latest, 'default native drag produced the latest-result timeline clip')
       await shot(win, `${locale}-native-drag-global-timeline-append`)
       await undo(win, locale)
@@ -388,8 +397,8 @@ try {
       const dragButton = await select(win, 'image')
       const selectedImageProof = await proveProbe(node(win, 'image').locator('[data-node-floating-toolbar]'), 'Selected image shows a floating toolbar')
       const positionEvents = await nativeToolbarDrag(win, dragButton, imageTrack, { ...freeDrop, alt: true })
-      await expect(latest).toHaveCount(1)
-      assert.ok((await latest.getAttribute('data-clip-id')).endsWith(`-${freeDrop.frame}`), 'Alt native drag must use the requested legal frame beyond the tail')
+      await expectLatestResult()
+      assert.equal(await startFrameOf(win, latest), freeDrop.frame, 'Alt native drag must use the requested legal frame beyond the tail')
       const draggedProof = await proveProbe(latest, 'native drag produced the latest-result timeline clip')
       await expect(win.getByText(uiText(locale, 'timelineEditor.addedAtPosition'), { exact: true }).first()).toBeVisible()
       await shot(win, `${locale}-native-drag-global-timeline`)
@@ -424,8 +433,8 @@ try {
       // 截图与量落点之间鼠标可能被挪开；真实用户是先悬停节点再抓把手，这里同样先回到节点上。
       await node(win, 'image').hover({ position: { x: hoverRect.width / 2, y: hoverRect.height / 2 } })
       const hoverEvents = await nativeToolbarDrag(win, hoverSource, imageTrack, hoverDrop)
-      await expect(latest).toHaveCount(1)
-      assert.ok((await latest.getAttribute('data-clip-id')).endsWith('-60'), 'Hover native drag must use track-tail placement')
+      await expectLatestResult()
+      assert.equal(await startFrameOf(win, latest), 60, 'Hover native drag must use track-tail placement')
       const hoverProof = await proveProbe(latest, 'hover native drag produced the latest-result timeline clip')
       await shot(win, `${locale}-hover-drag-global-timeline`)
       await undo(win, locale)

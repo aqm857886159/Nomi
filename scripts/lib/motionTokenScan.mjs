@@ -9,7 +9,7 @@ const inlineKeyframes = /@keyframes\b/g
 const cssMotionProperty = /^(?:transition|animation)(?:-(?:duration|delay|timing-function))?$/i
 const cssDeclarationHint = /(?:^|[;{])\s*(?:transition|animation)(?:-(?:duration|delay|timing-function))?\s*:/i
 const cssTiming = /(?<![\w.-])(?:[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?m?s(?![\w-])|linear(?:\s*\(|(?![\w-])))/gi
-const scanHint = /duration-|ease-|transition-all|@keyframes|cubic-bezier|prefers-reduced-motion|transition['"]?\s*[:=]|animation\s*:|(?:transition|animation)-(?:duration|delay|timing-function)\s*:|active:!?scale-/i
+const scanHint = /smooth|duration-|ease-|transition-all|@keyframes|cubic-bezier|prefers-reduced-motion|transition['"]?\s*[:=]|animation\s*:|(?:transition|animation)-(?:duration|delay|timing-function)\s*:|active:!?scale-/i
 
 function withoutCssComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, ' '))
@@ -25,10 +25,9 @@ export function isMotionSource(file) {
 export function scanMotionTokens(file, source) {
   if (!isMotionSource(file) || !scanHint.test(source)) return []
   const hits = new Map()
-  const lines = source.split('\n')
   const add = (token, offset) => {
     const line = source.slice(0, offset).split('\n').length
-    hits.set(offset, { line, token, signature: token + ' | ' + lines[line - 1].trim() })
+    hits.set(offset, { line, token })
   }
   const inspect = (text, offset, patterns) => {
     for (const re of patterns) {
@@ -105,8 +104,12 @@ export function scanMotionTokens(file, source) {
     if (ts.isJsxAttribute(node) && name(node.name) === 'transition' && node.initializer && ts.isJsxExpression(node.initializer)) {
       inspectTransition(node.initializer.expression)
     }
-    if (ts.isPropertyAssignment(node) && name(node.name) === 'transition') {
-      inspectTransition(node.initializer)
+    if (ts.isPropertyAssignment(node)) {
+      const key = name(node.name)
+      if (key === 'transition') inspectTransition(node.initializer)
+      if (key === 'behavior' && ts.isStringLiteralLike(node.initializer) && node.initializer.text === 'smooth') {
+        add('unconditional smooth scroll', node.getStart(ast))
+      }
     }
     ts.forEachChild(node, visit)
   }
@@ -125,18 +128,5 @@ export function checkMotionMirror(css, expected) {
   for (const [prop, value] of Object.entries(expected)) {
     if (!seen.has(prop)) errors.push(`✗ motion mirror: missing ${prop} (${value})`)
   }
-  return errors
-}
-
-// Each exception describes one occurrence, not a quota that can be spent elsewhere.
-export function compareMotionBaseline(file, hits, baseline) {
-  const remaining = [...(baseline[file] ?? [])]
-  const errors = []
-  for (const hit of hits) {
-    const index = remaining.indexOf(hit.signature)
-    if (index < 0) errors.push(`${file}:${hit.line}  ${hit.token} — use src/design/motion.ts`)
-    else remaining.splice(index, 1)
-  }
-  if (remaining.length) errors.push(`${file}: remove ${remaining.length} retired motion exception(s) from scripts/motion-token-baseline.json`)
   return errors
 }

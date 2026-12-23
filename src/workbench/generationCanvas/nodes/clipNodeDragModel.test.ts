@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { editTimeline } from '../../timeline/kernel/timelineKernel'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 import {
   clipNodeClientDeltaToFrames,
@@ -27,7 +28,7 @@ function timeline(clips: TimelineClip[], playheadFrame = 100): TimelineState {
     fps: 30,
     playheadFrame,
     scale: 1,
-    tracks: [{ id: 'track', type: 'video', label: 'Video', clips }],
+    tracks: [{ id: 'track', type: 'visual', label: 'Video', clips }],
     textClips: [],
   }
 }
@@ -48,8 +49,21 @@ describe('clip node drag target', () => {
       desiredStartFrame: 150,
       pxPerFrame: 1,
       snapping: false,
-    })).toEqual({ startFrame: 150, snap: null })
+    })).toMatchObject({ startFrame: 150, snap: null })
     expect(source).toMatchObject({ startFrame: 0, endFrame: 60, offsetStartFrame: 7, offsetEndFrame: 11 })
+  })
+
+  it('names what is on the snap line now: the neighbour head, its tail after trading places, the head again on the way back', () => {
+    const state = timeline([clip('S1', 30, 150), clip('S2', 150, 270), clip('S3', 330, 450)], 500)
+    const lineAt = (desiredStartFrame: number) => {
+      const snap = resolveClipNodeDragTarget({ timeline: state, clipId: 'S1', desiredStartFrame, pxPerFrame: 1, snapping: true })?.snap
+      return snap ? [snap.frame, snap.point.clipName, snap.point.type] : null
+    }
+    expect([35, 148, 35].map(lineAt)).toEqual([
+      [150, 'S2', 'clipStart'],
+      [150, 'S2', 'clipEnd'],
+      [150, 'S2', 'clipStart'],
+    ])
   })
 
   it('snaps an isolated clip back to the timeline origin', () => {
@@ -94,7 +108,7 @@ describe('clip node drag target', () => {
       desiredStartFrame: 96,
       pxPerFrame: 1,
       snapping: false,
-    })).toEqual({ startFrame: 96, snap: null })
+    })).toMatchObject({ startFrame: 96, snap: null })
   })
 
   it('returns the nearest legal collision-free destination shown to the user', () => {
@@ -103,10 +117,21 @@ describe('clip node drag target', () => {
     expect(resolveClipNodeDragTarget({
       timeline: state,
       clipId: 'dragged',
-      desiredStartFrame: 150,
+      desiredStartFrame: 149,
       pxPerFrame: 8,
       snapping: false,
-    })).toEqual({ startFrame: 120, snap: null })
+    })).toMatchObject({ startFrame: 120, snap: null })
+  })
+
+  // 预览画的整条轴，必须就是松手后提交出来的那一条（别的片段让位也算在内）
+  it.each([[0, 0], [70, 130], [200, 90], [89, 5]])('draws the timeline that letting go at frame %s (then %s) commits', (first, second) => {
+    const state = timeline([clip('a', 0, 60), clip('b', 60, 120), clip('c', 150, 210)])
+    for (const desiredStartFrame of [first, second]) {
+      const target = resolveClipNodeDragTarget({ timeline: state, clipId: 'c', desiredStartFrame, pxPerFrame: 1, snapping: true })!
+      const committed = editTimeline(state, [{ kind: 'move', clipId: 'c', startFrame: target.desiredStartFrame }]).timeline
+      expect(target.timeline.tracks).toEqual(committed.tracks)
+      expect(committed.tracks[0].clips.find((item) => item.id === 'c')?.startFrame).toBe(target.startFrame)
+    }
   })
 
   it('previews an image extension as one total resize delta', () => {

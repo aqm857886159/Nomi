@@ -18,7 +18,7 @@ import { expect } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { laneMessages, readLaneTranscripts } from './agent-lane-observer.mjs'
 import {
-  CANVAS_PANEL, COMPOSER_PERMISSION, COMPOSER_SKILL, ERROR_BAR, SKILL_POPOVER,
+  CANVAS_PANEL, COMPOSER_PERMISSION, COMPOSER_SKILL, ERROR_BAR, agentSlashMenu,
   chooseAssistantModel, openCanvas, permissionTier, sendCanvas, waitForV4TurnIdle,
 } from './agent-runtime-walk-support.mjs'
 
@@ -81,8 +81,7 @@ export async function runStoryboardDraftJourney({ walk, brainLabel, mediaPosts }
   await panel.locator(COMPOSER_PERMISSION).click()
   await panel.locator(permissionTier('request')).click()
   await panel.locator(COMPOSER_SKILL).click()
-  const menu = panel.locator(SKILL_POPOVER)
-  await menu.locator('[data-v4-control="skill-search"]').fill('workbench-storyboard')
+  const menu = await agentSlashMenu(panel, 'workbench-storyboard')
   await menu.locator(`[data-v4-command="${SKILL_COMMAND}"]`).click()
   await expect(panel.locator('[data-v4-chip="skill"]'), '分镜技能挂上了').toBeVisible()
   await sendCanvas(win, STORYBOARD_ASK)
