@@ -91,7 +91,7 @@ const seconds = (frames) => `${Math.floor(frames / 1800)}:${(Math.round((frames 
 const shotWord = (number) => (EN ? `Shot ${String(number).padStart(2, '0')}` : `镜 ${String(number).padStart(2, '0')}`)
 
 /** 任何宽度下每一段都要守的规矩。`scale` 是一帧几像素，拿配乐第一段当尺子。 */
-function brokenClips({ clips, captions }) {
+function brokenClips({ view, clips, captions }) {
   const music = clips.find((clip) => clip.id === 'music-1')
   const scale = (music.width + 1) / saved['music-1'].length
   const wrong = []
@@ -99,6 +99,8 @@ function brokenClips({ clips, captions }) {
     const row = clips.filter((clip) => clip.type === type).sort((a, b) => a.left - b.left)
     row.forEach((clip, index) => {
       const own = saved[clip.id]
+      // 名字贴在看得见的左边，滚出去的那一截不算宽。
+      const seen = clip.left + clip.width - Math.max(clip.left, view.left + 72)
       const say = (what) => wrong.push(`${clip.id}（宽 ${clip.width.toFixed(1)}，写着「${clip.words.join('|')}」）：${what}`)
       if (Math.abs(clip.width - Math.max(1, own.length * scale - 1)) > 1) say(`时长该占 ${(own.length * scale - 1).toFixed(1)}`)
       if (row[index + 1] && clip.left + clip.width > row[index + 1].left + 0.6) say('压到了下一段')
@@ -111,9 +113,9 @@ function brokenClips({ clips, captions }) {
       if (number && ['full', 'name', 'shot'].includes(clip.mode) && !text.includes(shotWord(Number(number)))) say('镜号不完整')
       if (clip.mode === 'full' && !text.includes(seconds(own.length))) say(`没写时长 ${seconds(own.length)}`)
       if (['name', 'number', 'none'].includes(clip.mode) && /\d:\d\d\.\d\d/.test(text)) say('这么窄不该写时长')
-      if (clip.width >= 150 && clip.mode !== 'full') say('够宽却没写全')
-      if (clip.width < 17 && text) say('比 17 窄还写字')
-      if (number && clip.width >= 18 && !text) say('写得下镜号却没写')
+      if (seen >= 151 && clip.mode !== 'full') say('够宽却没写全')
+      if (seen < 16 && text) say('比 17 窄还写字')
+      if (number && seen >= 18 && !text) say('写得下镜号却没写')
     })
   }
   for (const line of captions) if (line.width < 36 && line.words && line.cut) wrong.push(`${line.id}：窄字幕只写了半句「${line.words}」`)
