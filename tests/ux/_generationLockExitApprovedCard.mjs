@@ -127,7 +127,10 @@ export async function approvedUnknownResultCardJourney(input) {
     // board:UnknownResultCard/notice.skipped
     // 「生成整组」的真入口：组里一张上一次还没结束（主进程还开着，不上卡、确认后算「跳过」），一张刚失败的（默认勾上）；确认后报「跳过了 1 张」。
     // 一组全是上一次还没结束的，「生成整组」置灰、悬停说原因，到不了这句（修前 / 修后对照图另交）。
-    const noticeText = uiTextWith(locale, 'generationCommon.batchPlan.openRunsSkipped', { count: 1 })
+    const noticeText = [
+      uiTextWith(locale, 'generationCommon.batchPlan.failed', { count: 1, tail: '' }),
+      uiTextWith(locale, 'generationCommon.batchPlan.openRunsSkipped', { count: 1 }),
+    ].join(' ')
     const noticeStartedAt = Date.now()
     assert.equal(await page.evaluate(ids => window.__nomiRunGroupGenerate(ids), [unknown.id, waiting.id]), 'started')
     // 同一家、同一个模型、同一个价已经批过一次的，这一批不再弹卡（11-13 拍板）；弹了就照常确认。

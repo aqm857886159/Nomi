@@ -1,6 +1,7 @@
 // 技能库：库首页（按分组）与单个技能页（正文全文 + 目录 + 怎么用 + 出处）。
 // 方法类（导演、编剧、流程）和配方类（广告、角色与场景）共用一个模板：配方类多一张效果图。
 import { contentByLocale } from '../content.mjs'
+import { note } from '../note.mjs'
 import { buildMetadata } from '../metadata.mjs'
 import { fitDescription } from '../seo-limits.mjs'
 import { escapeAttr, escapeText, localizedPath, otherLocale, renderDocument } from '../shell.mjs'
@@ -62,7 +63,6 @@ export function renderSkillIndex(locale, runtimeFacts, data) {
   const sections = groups.map((group) => `<section class="block lib-section" id="${escapeAttr(group.id)}" aria-labelledby="${escapeAttr(group.id)}-title">
   <div class="wrap">
     <div class="section-head"><h2 id="${escapeAttr(group.id)}-title">${escapeText(localized(locale, group.label))}</h2><span class="count">${group.items.length}</span></div>
-    <p class="section-note">${escapeText(copy.groupIntro[group.id])}</p>
     <div class="card-grid">${group.items.map((item) => skillCard(item, locale)).join('\n')}</div>
   </div>
 </section>`).join('\n')
@@ -123,7 +123,7 @@ export function renderSkillDetail(locale, runtimeFacts, data, group, item) {
     ? `<nav class="toc" aria-label="${escapeAttr(copy.skill.toc)}"><p>${escapeText(copy.skill.toc)}</p><ol>${toc.map((entry) => `<li><a href="#${escapeAttr(entry.id)}">${escapeText(entry.text)}</a></li>`).join('')}</ol></nav>`
     : ''
   const preview = item.preview
-    ? `<figure class="skill-preview${item.preview.provenance === 'illustration' ? ' compact-preview' : ''}"><img src="${escapeAttr(item.preview[item.preview.provenance === 'illustration' ? 640 : 1280])}" alt="${escapeAttr(title)}" width="${item.preview.provenance === 'illustration' ? 640 : 1280}" height="${item.preview.provenance === 'illustration' ? 360 : 720}" decoding="async" /><figcaption>${escapeText(copy.skill.previewProvenance[item.preview.provenance] ?? '')}</figcaption></figure>`
+    ? `<figure class="skill-preview${item.preview.provenance === 'illustration' ? ' compact-preview' : ''}"><img src="${escapeAttr(item.preview[item.preview.provenance === 'illustration' ? 640 : 1280])}" alt="${escapeAttr(title)}" width="${item.preview.provenance === 'illustration' ? 640 : 1280}" height="${item.preview.provenance === 'illustration' ? 360 : 720}" decoding="async" />${item.preview.provenance === 'upstream-output' ? note(escapeText(copy.skill.previewProvenance)) : ''}</figure>`
     : ''
   const related = group.items.filter((other) => other.name !== item.name).slice(0, 6)
   const main = `<section class="lib-hero skill-hero">

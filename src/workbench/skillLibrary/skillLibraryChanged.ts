@@ -17,7 +17,7 @@
  * `notifySkillLibraryChanged` 只该由那个接线点调用，别在业务代码里再喊一次（那就是第二个来源）。
  */
 
-export const SKILL_LIBRARY_CHANGED_EVENT = 'nomi-skill-library-changed'
+const SKILL_LIBRARY_CHANGED_EVENT = 'nomi-skill-library-changed'
 
 /** 写完技能盘之后调它一次（导入/删除/AI 写完落盘）。 */
 export function notifySkillLibraryChanged(): void {

@@ -29,10 +29,30 @@ export const NON_INPUTS = ['.github', '.claude', '.agents', 'docs', 'tests']
 export const NON_INPUT_GLOBS = ['*.md'] // 仓库根目录的 md（glob 里 * 不跨目录）
 export const KEEP_INSIDE_EXCLUDED = ['docs/release-notes', 'tests/ux/fixtures']
 
+class StaleBuildError extends Error {}
+
+export class GitCommandError extends Error {
+  constructor(args, cause) {
+    const { status, signal } = cause
+    const stderr = cause.stderr?.toString('utf8').trim() ?? ''
+    super(`git ${args.join(' ')} (status=${status}, signal=${signal}): ${stderr || cause.message}`, { cause })
+    this.name = 'GitCommandError'
+    this.stderr = stderr
+    this.status = status
+    this.signal = signal
+  }
+}
+
 export function sourceIdentity(root) {
   const scratch = makeTempDir('nomi-build-index-')
   const env = { ...process.env, GIT_INDEX_FILE: path.join(scratch, 'index') }
-  const git = (args) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+  const git = (args) => {
+    try {
+      return execFileSync('git', args, { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
+    } catch (error) {
+      throw new GitCommandError(args, error)
+    }
+  }
   try {
     git(['read-tree', '--empty'])
     git(['add', '-A', '--', '.', ...NON_INPUTS.map(dir => `:(exclude)${dir}`), ...NON_INPUT_GLOBS.map(glob => `:(exclude,glob)${glob}`)])
@@ -75,11 +95,15 @@ export function verifyBuild(root) {
   for (const output of outputs) {
     let stamp
     try { stamp = JSON.parse(fs.readFileSync(path.join(root, output, stampName), 'utf8')) }
-    catch { throw new Error(`${output}: ${hint}`) }
+    catch (error) {
+      if (error.code === 'ENOENT') throw new StaleBuildError(`${output}: ${hint}`, { cause: error })
+      if (error instanceof SyntaxError) throw new Error(`${output}: ${hint}（${error.message}）`, { cause: error })
+      throw error
+    }
     if (stamp.version !== STAMP_VERSION || Object.keys(current).some(key => stamp[key] !== current[key])) {
       // 带上两个身份和它们之间的差异：失配时直接点名是哪几个文件（10-24 夜跑 23 条连坐，日志里一个字都没指向真凶）。
       const changes = stamp.tree ? identityChanges(root, stamp.tree, current.tree) : null
-      throw new Error(`${output}: ${hint}（构建时 tree=${stamp.tree ?? '无'}，当前 tree=${current.tree}${describeChanges(changes)}）`)
+      throw new StaleBuildError(`${output}: ${hint}（构建时 tree=${stamp.tree ?? '无'}，当前 tree=${current.tree}${describeChanges(changes)}）`)
     }
   }
   return current
@@ -93,6 +117,7 @@ export function verifyBuild(root) {
 export function assertFreshBuild(root) {
   try { return verifyBuild(root) }
   catch (error) {
+    if (!(error instanceof StaleBuildError)) throw error
     throw new Error(`构建产物比源码旧（或没有构建），先跑 pnpm run build——否则走查 / e2e / 性能量到的是旧代码。（${error.message}）`)
   }
 }

@@ -11,23 +11,9 @@ export function getCanvasNodeVisualSize(node: GenerationCanvasNode): { width: nu
   return resolveNodeVisualSize(node)
 }
 
-export { getWheelZoomFactor, type WheelZoomEvent } from '../../../utils/wheelZoom'
 
 export function clampNumber(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
-}
-
-export function createInitialViewport(): { zoom: number; offset: { x: number; y: number } } {
-  if (typeof window !== 'undefined' && window.innerWidth < 700) {
-    return {
-      zoom: 0.86,
-      offset: { x: -20, y: -220 },
-    }
-  }
-  return {
-    zoom: 1,
-    offset: { x: 0, y: 0 },
-  }
 }
 
 export function getSelectedBounds(nodes: readonly GenerationCanvasNode[], selectedNodeIds: readonly string[]): {

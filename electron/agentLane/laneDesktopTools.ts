@@ -192,9 +192,8 @@ export function createDesktopLaneTools(input: {
         const context = input.context()
         // 没带文稿身份/前提的回合（不是从项目面板发出的）写不了文稿：这是「不支持」，不是「陈旧」。
         if (!context.documentId || !context.target || !context.preconditions) throw new Error('capability_unsupported')
-        // 传输层按方法词表（insert/replace/append）认路；动词参数 → 契约输入的翻译住在声明上（`toSemanticInput`）。
-        const { operation, content } = toSemanticInput(tool, verbArgs as Record<string, unknown>) as { operation: string; content: string }
-        const prepared = await documentWrite.prepare({ ...call, toolName: 'nomi_document_edit', args: { operation, content } }, {
+        const args = toSemanticInput(tool, verbArgs as Record<string, unknown>)
+        const prepared = await documentWrite.prepare({ ...call, toolName: 'nomi_document_edit', args }, {
           documentId: context.documentId, target: context.target, preconditions: context.preconditions,
         }, signal)
         if (!prepared) throw new Error('capability_unsupported')
@@ -262,7 +261,8 @@ export function createDesktopLaneTools(input: {
       prepare: async (call, signal) => { await toolLifecycle.prepare(call, signal); await extended.toolLifecycle.prepare(call, signal) },
       approved: async (call, record, host) => { await toolLifecycle.approved(call, record, host); await extended.toolLifecycle.approved(call, record, host) },
       settled: (call) => { toolLifecycle.settled(call); extended.toolLifecycle.settled(call) },
-    } satisfies NonNullable<OpenLaneOptions['toolLifecycle']>,
+      nothingToRevoke: (toolCallId) => extended.toolLifecycle.nothingToRevoke(toolCallId),
+    } satisfies Required<NonNullable<OpenLaneOptions['toolLifecycle']>>,
     dispose: () => {
       extended.dispose(); generation?.dispose()
       for (const port of [canvasRead, documentRead, documentWrite, canvasWrite, timelineRead, timelineWrite, phase4, transcriptRead, librarySearch, skillWrite]) port.dispose()

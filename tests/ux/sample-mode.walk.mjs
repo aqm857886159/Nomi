@@ -59,7 +59,8 @@ const ONLY = new Set((process.env.NOMI_SAMPLE_WALK_STATIONS || STATIONS.join(','
 // 价读入仓快照（和主进程同一份）：样片按父行 480p × 5 秒的积分；出高清不在此（token 结算）。
 const snapshotRows = JSON.parse(fs.readFileSync(path.resolve('electron/catalog/priceSnapshot.json'), 'utf8')).vendors.apimart
 const creditsFor = (tier) => String(Math.round(snapshotRows.models['seedance-2.5'].unitRates[tier] * 5 * 10 * 100) / 100)
-const sampleCredits = creditsFor('480p')
+// 发送键 / 重新打样钮上的估价带「≈」（用户 12-20 拍板：积分纯数字看着像实扣）。
+const sampleCredits = `≈${creditsFor('480p')}`
 // 出高清（样片转成片）官方 Billing：「Settlement uses the corresponding token unit price」→ 价目主人读请求体里的 draft_task_id，印「价未知 · 按 token」。
 const OUT = walkEvidenceDir()
 fs.mkdirSync(OUT, { recursive: true })
@@ -466,7 +467,7 @@ for (const run of RUNS) {
       if (geo.composerTop !== undefined) assert(geo.rowBottom <= geo.composerTop + 0.5, `board:SampleMode/sample.below-row：行底 ${geo.rowBottom} 压进生成框顶 ${geo.composerTop}`)
       assert(Math.abs(geo.lineHeight - 28 * geo.zoom) <= 1, `board:SampleMode/sample.below-row：行高 ${geo.lineHeight}（缩放 ${geo.zoom}）不是 28`)
       await onCanvas(win, chip, 'hover expiry chip', { hover: true })
-      await expect(win.locator('[data-sample-expiry-hover] [role="tooltip"]').first(), 'board:SampleMode/sample.expiry-tooltip（读屏那一份；可见那份同字）').toHaveText(uiTextWith(locale, 'generationCommon.sample.tooltip.days', { count: 2 }))
+      await expect(win.locator('[data-sample-expiry-hover][role="tooltip"]').first(), 'board:SampleMode/sample.expiry-tooltip').toHaveText(uiTextWith(locale, 'generationCommon.sample.tooltip.days', { count: 2 }))
       const tipShown = await proveProbe(win.locator('[data-sample-expiry-hover]'), '悬停时有效期提示在')
       await screenshotSettled(win, { path: shot('03-sample-ready') })
       // 指针真的移开（多步移动，像真鼠标）：一步跳走会停在 Radix 的「移向提示框」缓冲区里，提示一直开着、盖进后面的截图。

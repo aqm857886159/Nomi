@@ -21,7 +21,7 @@ import { resolveComfyWorkflowTaskKind } from "./comfyuiWorkflowTaskContract";
 export { inputKeyOf, roleBoundInputKeys } from "./comfyuiWorkflowBindingNormalize";
 export { normalizeWorkflowBinding };
 
-export type ComfyNode = {
+type ComfyNode = {
   class_type?: string;
   inputs?: Record<string, unknown>;
   _meta?: { title?: string; nomi_bound_media_input?: string };
@@ -29,7 +29,7 @@ export type ComfyNode = {
 export type ComfyGraph = Record<string, ComfyNode>;
 
 /** 一个可绑定的节点输入（widget 值，非连线）。 */
-export type NodeInputCandidate = {
+type NodeInputCandidate = {
   nodeId: string; inputKey: string; classType: string; title?: string; value: string | number | boolean;
   /** 媒体输入才有：这个槽收图、收视频还是收音频（LoadVideo.file 收视频/LoadAudio.audio 收音频，
    *  绝不能当首帧图发）。 */
@@ -37,7 +37,7 @@ export type NodeInputCandidate = {
 };
 /** kind="unsupported"：识别得出是输出节点，但产物类型（3D/音频/矢量）Nomi 存不下 → 明着标缺口（D4），不硬塞成图。 */
 export type OutputNodeCandidate = { nodeId: string; classType: string; kind: "image" | "video" | "model3d" | "unsupported" };
-export type WorkflowNumericParam = { nodeId: string; inputKey: string; paramKey: string; label: string; default: number };
+type WorkflowNumericParam = { nodeId: string; inputKey: string; paramKey: string; label: string; default: number };
 export type WorkflowParamType = "number" | "text" | "boolean";
 export type WorkflowParamBinding = {
   nodeId: string;
@@ -85,7 +85,7 @@ export type WorkflowBinding = {
 };
 
 /** 老角色 → 固定 paramKey。迁移与「新绑的图该叫什么」都从这里取，别在别处重打字面量。 */
-export const LEGACY_IMAGE_ROLE_PARAM_KEYS = {
+const LEGACY_IMAGE_ROLE_PARAM_KEYS = {
   firstFrame: "first_frame_url",
   lastFrame: "last_frame_url",
   sourceVideo: "source_video_url",
@@ -102,7 +102,7 @@ export type WorkflowAnalysis = {
 
 /** `image-url`：媒体输入槽。画布侧 looksLikeImageUrlControl 认这个 type，
  *  于是通用出槽器 buildImageUrlSlots 会**按条出槽**——声明几个就长几个，不再靠 key 名瞎猜。 */
-export type ParamControl = { key: string; label: string; type: WorkflowParamType | "select" | "image-url"; mediaKind?: "image" | "video" | "audio"; default: number | string | boolean; options?: ComfyComboValue[] };
+type ParamControl = { key: string; label: string; type: WorkflowParamType | "select" | "image-url"; mediaKind?: "image" | "video" | "audio"; default: number | string | boolean; options?: ComfyComboValue[] };
 export type ImportedWorkflow = { templatedGraph: ComfyGraph; parameters: ParamControl[]; kind: "image" | "video" | "model3d"; taskKind: "text_to_image" | "image_edit" | "text_to_video" | "image_to_video" | "text_to_3d" | "image_to_3d" };
 export type ComfyWorkflowImportDraft = { text: string; binding: WorkflowBinding; uiWorkflowText?: string };
 /** (classType, inputKey) → 本机 combo 可选值（reconcile 顺手带出；导入/保存时烤进参数控件）。

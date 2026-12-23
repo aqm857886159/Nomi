@@ -20,7 +20,7 @@ export class SealBudgetExceededError extends Error {
   }
 }
 
-export function generationSealShotPrices(raw: unknown): Map<string, ShotPrice> | undefined {
+function generationSealShotPrices(raw: unknown): Map<string, ShotPrice> | undefined {
   if (raw === undefined) return undefined;
   if (!Array.isArray(raw)) throw new Error("Generation seal shotPrices must be an array");
   const prices = new Map<string, ShotPrice>();
@@ -41,7 +41,6 @@ export function generationSealShotPrices(raw: unknown): Map<string, ShotPrice> |
   return prices;
 }
 
-export type GenerationSealCostCertainty = ProductionGenerationPlan["costCertainty"];
 
 /** A shot is included in the sealed contract unless it was explicitly unchecked (试拍/分批). */
 export function isShotIncluded(shot: Pick<ProductionGenerationShot, "included">): boolean {
@@ -53,7 +52,7 @@ export function isShotIncluded(shot: Pick<ProductionGenerationShot, "included">)
  * (no shots[] payload → today's byte-identical path). For a multi-shot seal, every INCLUDED shot must
  * carry a matching sealed sub-contract; excluded shots must not; shot ids must be unique and non-empty.
  */
-export function sealGenerationShots(plan: ProductionGenerationPlan, raw: unknown, scope?: ReadonlySet<string>): ProductionGenerationShot[] | undefined {
+function sealGenerationShots(plan: ProductionGenerationPlan, raw: unknown, scope?: ReadonlySet<string>): ProductionGenerationShot[] | undefined {
   if (raw === undefined) {
     if (plan.shots?.length) throw new Error("Multi-shot seal must include the complete current shot list");
     return undefined;

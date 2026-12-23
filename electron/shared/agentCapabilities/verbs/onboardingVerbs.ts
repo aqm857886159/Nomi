@@ -5,6 +5,7 @@
 // `start_model_setup`（把设置页打开，让用户自己接），那一条仍然在，且是它自己的动词。
 // 这里这五条是**对外宿主**（Claude Code / Codex）驱动的那条路：它能读文档、能交卡，但它交的
 // 一切都是**未签名的数据**——所以地址与鉴权放法一个字都不在入参里（§6.1）。
+import { flattenDiscriminatedUnion } from "../flatModelInput";
 import { MODEL_SETUP_ACTION_FIELDS, modelRemoveInputSchema, modelTryInputSchema } from "../modelOnboarding";
 import type { VerbDeclaration } from "../verbDeclaration";
 
@@ -80,7 +81,7 @@ export function onboardingVerbs(): VerbDeclaration[] {
       does: "Set picker visibility.",
       useWhen: "The user asks to tidy up the model list, or to bring a hidden model back.",
       notWhen: "Hiding is not deleting and frees nothing: to remove a model or a whole connection use remove_model_provider. To add new models use submit_model_declaration.",
-      params: "vendorKey and modelKeys come from nomi_read target=models. visible=false hides them.",
+      params: "Use management.vendorKey and management.modelKey from nomi_read target=models. visible=false hides them.",
     },
     schema: MODEL_SETUP_ACTION_FIELDS.show_models,
     examples: [
@@ -159,18 +160,19 @@ export function onboardingVerbs(): VerbDeclaration[] {
     effect: "irreversible",
     nextAction: "user_sees_confirm_card",
     describe: {
-      does: "Permanently delete models or a connection and its key.",
-      useWhen: "The user asks to remove a provider or models they no longer want.",
-      notWhen: "This cannot be undone and it is not how you tidy a crowded picker: use show_provider_models with visible=false to hide instead. It does not connect anything; that is connect_model_provider.",
-      params: "vendorKey and modelKeys come from nomi_read target=models. Leave modelKeys out to delete the whole connection. ifUnchanged is the fingerprint that same read returned, so a stale plan cannot delete something else.",
+      does: "Propose deletion in Nomi.",
+      useWhen: "The user wants to delete specific models or an entire connection.",
+      notWhen: "To tidy the picker, hide models with show_provider_models.",
+      params: 'Use management.vendorKey and management.modelKey from nomi_read target=models. Copy fingerprint to ifUnchanged. target="models" requires nonempty modelKeys and keeps the connection and key. target="connection" deletes the entire connection, all models and any saved key. Nothing is deleted if Nomi is closed or the user cancels or declines.',
     },
-    schema: modelRemoveInputSchema,
+    schema: flattenDiscriminatedUnion(modelRemoveInputSchema, { name: "remove_model_provider", mergeEnumFields: ["target"], discriminatorDescription: "Scope." }),
     examples: [
-      { when: "Delete a connection the user is done with:", arguments: { vendorKey: "old-relay", ifUnchanged: "models-7f3a" } },
+      { when: "Keep the connection and key:", arguments: { target: "models", vendorKey: "relay", modelKeys: ["demo"], ifUnchanged: "models-7f3a" } },
+      { when: "Delete the entire connection and saved key:", arguments: { target: "connection", vendorKey: "relay", ifUnchanged: "models-7f3a" } },
     ],
     promptGuidelines: [
-      'Read first. Pass {"vendorKey":"old-relay","ifUnchanged":"returned fingerprint"}. Omit modelKeys to remove the entire connection and key permanently. Nomi will not restore it.',
-      "No undo. Hide models to shorten the list.",
+      "Use nomi_read target=models. target=models needs nonempty modelKeys. target=connection deletes all models and key.",
+      "Nomi asks in-app. No deletion if closed, cancelled or declined.",
     ],
   };
 

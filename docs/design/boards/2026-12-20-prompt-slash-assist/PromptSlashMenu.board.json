@@ -1,0 +1,304 @@
+{
+  "board": "PromptSlashMenu",
+  "approvedOn": "2026-12-20",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "approver": "用户",
+    "quote": "按推荐定",
+    "source": "#2108（2026-12-20 五项拍板）",
+    "canvas": "设计画布「Nomi 提示词框 · / 浮层与帮写叠在原文上」（私有，仓库主人可开）；源码原样存 source/，preview/ 是本机 Chromium 对 source/ 的静帧渲染（Inter + PingFang SC）"
+  },
+  "artboards": [
+    "Main",
+    "A1-slash-canvas",
+    "A2-slash-agent",
+    "S1-states"
+  ],
+  "designIntent": "@ 与 / 共用一个浮层内核：光标处弹出、焦点不离开编辑器、↑↓ Enter Esc，Tab 不选；只读本地数据，零延迟不花钱。画布节点生成框分组 = 工具（帮写、翻译）/ 我的提示词 / 内置提示词；Agent 320 浮窗分组 = 技能 / 我的提示词 / 内置提示词，底部「去 Skill 库」，不放帮写。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "screenshotSha256": "25dacea8cf943cd9443f6391858995b0607d014d7079efa88ebbf9befe395a73",
+      "seenOn": "2026-12-20",
+      "differences": [
+        {
+          "what": "TapNow 的 / 指令选中后直接开始生成并扣积分（帮助文档「多机位九宫格」）",
+          "why": "Nomi 的 / 只插字或打开工具，绝不生成、不花钱（design-card.md「一键 / 快捷类新动作默认只做准备，不自动扣费」）"
+        },
+        {
+          "what": "TapNow 允许 Tab 选中当前指令",
+          "why": "提示词框在表单流里，Tab 留给焦点移动；W3C APG combobox 也不要求 Tab 接受"
+        },
+        {
+          "what": "TapNow 的菜单只列「任务」一类",
+          "why": "Nomi 的 / 分组列工具 / 我的提示词 / 内置提示词（Agent 宿主为技能 / 我的提示词 / 内置提示词），都是已有本地数据，零延迟"
+        }
+      ]
+    },
+    {
+      "url": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/",
+      "takeaway": "焦点始终留在输入框，aria-activedescendant 指当前项；Down 进列表、Enter 接受、Esc 关闭；文本编辑键归浏览器",
+      "decisionImpact": "确认了：浮层不抢焦点（Agent 旧弹层的独立搜索框因此改为 / 后直接打字）；Tab 不接受"
+    },
+    {
+      "url": "https://github.com/ueberdosis/tiptap-docs/blob/main/content/docs/editor/api/utilities/suggestion.mdx",
+      "takeaway": "一个编辑器可挂多个 Suggestion，各给插件键；新版本由库负责挂载与定位",
+      "decisionImpact": "@ 与 / 共用 Suggestion 工厂，独立插件键。当前锁定版本用已安装的 Floating UI 负责光标定位，层级走 z-popover。编辑器升级另交。"
+    },
+    {
+      "url": "https://help.runwayml.com/hc/en-us/articles/50012632982163-Enhancing-your-Prompts",
+      "takeaway": "输入框角一颗按钮，点了改写，结果留在框里由用户再改再生成",
+      "decisionImpact": "确认了「点了才改、结果回框里」；改了：Nomi 先叠删线 + 新增，✓ 才写入"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "/ 浮层列表条数",
+      "max": "我的提示词 500 + 内置 115 + 技能若干（#2081 设计卡 ★7）",
+      "source": "electron/promptLibrary/builtinExpressionPack.json + promptLibrarySeed.json（115 条）；我的提示词无上限按 500 画",
+      "layout": "浮层高 ≤ 320，在自己区域里滚，分组头随列表滚",
+      "board": "PromptSlashMenu",
+      "element": "slash.kernel.panel"
+    },
+    {
+      "where": "Agent 320 浮窗里的浮层宽与最长英文",
+      "max": "浮层宽 288 = 320 − 2×16；最长英文技能名约 60 字符",
+      "source": "agentFormStore FLOAT_MIN.width = 320；本板 S1 最长英文样例",
+      "layout": "标题与描述各一行，超出截断，悬停看全；浮层向上翻",
+      "board": "PromptSlashMenu",
+      "element": "slash.agent.groups"
+    },
+    {
+      "where": "没有匹配",
+      "max": "0 条结果",
+      "source": "过滤结果为空",
+      "layout": "保留「帮写」一项 + 一行「没有匹配的提示词」",
+      "board": "PromptSlashMenu",
+      "element": "slash.empty-match"
+    }
+  ],
+  "elements": [
+    {
+      "id": "slash.kernel.panel",
+      "label": "@ 与 / 共用的浮层外壳：光标处弹出、分组头、28 缩略图 + 名字 + 一句描述、选中淡蓝底；最大 320 高内滚",
+      "anchor": "[data-board=\"slash.kernel.panel\"]",
+      "status": "implemented",
+      "owner": "#2108",
+      "component": {
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
+        "action": "create"
+      },
+      "states": [
+        "selected",
+        "dark",
+        "zh-en",
+        "max-count",
+        "long-text"
+      ]
+    },
+    {
+      "id": "slash.canvas.groups",
+      "label": "画布节点生成框 / 浮层分组：工具 / 我的提示词 / 内置提示词；句中任意位置唤起",
+      "anchor": "[data-board=\"slash.canvas.groups\"]",
+      "status": "implemented",
+      "owner": "#2108",
+      "component": {
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
+        "action": "create"
+      },
+      "states": [
+        "selected",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "slash.canvas.tool-assist",
+      "label": "工具组「帮写」「翻译」两项；没配文本模型时置灰并写「先连接一个文本模型」",
+      "anchor": "[data-board=\"slash.canvas.tool-assist\"]",
+      "status": "implemented",
+      "owner": "#2108",
+      "component": {
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
+        "action": "create"
+      },
+      "states": [
+        "selected",
+        "disabled"
+      ]
+    },
+    {
+      "id": "slash.agent.groups",
+      "label": "Agent 320 浮窗 / 浮层：技能 / 我的提示词 / 内置提示词，不放帮写；行首以外也能唤起；选中挂芯片",
+      "anchor": "[data-board=\"slash.agent.groups\"]",
+      "status": "implemented",
+      "owner": "#2108",
+      "component": {
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
+        "action": "create"
+      },
+      "states": [
+        "selected",
+        "narrow",
+        "dark",
+        "zh-en",
+        "long-text"
+      ]
+    },
+    {
+      "id": "slash.agent.footer",
+      "label": "浮层底部「去 Skill 库」一行（沿用 10-24 拍板）",
+      "anchor": "[data-board=\"slash.agent.footer\"]",
+      "status": "implemented",
+      "owner": "#2108",
+      "component": {
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
+        "action": "create"
+      },
+      "states": [
+        "narrow"
+      ]
+    },
+    {
+      "id": "slash.agent.enter-guard",
+      "label": "浮层开着时 Enter 只选中不发消息；组字（输入法未上屏）期间浮层不开不关、Enter 只上屏",
+      "anchor": "[data-board=\"slash.agent.enter-guard\"]",
+      "status": "implemented",
+      "owner": "#2108",
+      "component": {
+        "file": "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "selected"
+      ]
+    },
+    {
+      "id": "slash.empty-match",
+      "label": "没有匹配：保留「帮写」+ 一行「没有匹配的提示词」",
+      "anchor": "[data-board=\"slash.empty-match\"]",
+      "status": "implemented",
+      "owner": "#2108",
+      "component": {
+        "file": "src/workbench/assets/PromptSuggestionPanel.tsx",
+        "action": "create"
+      },
+      "states": [
+        "empty"
+      ]
+    },
+    {
+      "id": "slash.placeholder-hint",
+      "label": "空框占位提示：「打 @ 引用参考，打 / 插入提示词或工具」",
+      "anchor": "[data-board=\"slash.placeholder-hint\"]",
+      "status": "implemented",
+      "owner": "#2108",
+      "component": {
+        "file": "src/workbench/assets/PromptEditor.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "empty",
+        "zh-en"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "Agent「/」弹层里的搜索框",
+      "before": "弹层顶部独立搜索框（抢焦点）",
+      "after": "slash.kernel.panel",
+      "placement": "direct",
+      "ifRemoved": "找不到要的技能或提示词：/ 后直接打字就是搜索，能力仍在"
+    },
+    {
+      "function": "Agent「全部 / 技能 / 提示词」分类",
+      "before": "弹层顶部三颗分类",
+      "after": "slash.agent.groups",
+      "placement": "direct",
+      "ifRemoved": "分不清技能和提示词：分组头仍标出"
+    },
+    {
+      "function": "Agent「去 Skill 库」",
+      "before": "弹层底部入口",
+      "after": "slash.agent.footer",
+      "placement": "direct",
+      "ifRemoved": "要管理技能得另找入口"
+    },
+    {
+      "function": "Agent 底栏「Skill」钮",
+      "before": "点开带搜索框的弹层",
+      "after": "slash.agent.groups",
+      "placement": "direct",
+      "ifRemoved": "不知道能用 / 的新手找不到技能：点它在光标处插入 / 打开同一浮层"
+    },
+    {
+      "function": "@ 引参考列表",
+      "before": "AssetMentionSuggestion 手写定位 + zIndex 60",
+      "after": "slash.kernel.panel",
+      "placement": "direct",
+      "ifRemoved": "引不了参考图"
+    },
+    {
+      "function": "画布「效果 / 提示词库」按钮弹层",
+      "before": "NodeEffectChips 按钮点开的选择器",
+      "after": "slash.canvas.groups",
+      "placement": "direct",
+      "ifRemoved": "不知道 / 的人找不到提示词库；不变，/ 只是加速器"
+    }
+  ],
+  "components": [
+    "src/workbench/assets/PromptEditor.tsx",
+    "src/workbench/ai/resident/agentSlashMenu.ts",
+    "src/workbench/assets/promptSuggestionMenu.ts",
+    "src/workbench/assets/PromptSuggestionPanel.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "画布节点生成框",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx"
+      ],
+      "board": "PromptSlashMenu",
+      "element": "slash.canvas.groups"
+    },
+    {
+      "place": "Agent 320 浮窗输入框",
+      "files": [
+        "src/workbench/ai/v4/AgentPanelV4Composer.tsx",
+        "src/workbench/ai/ProjectAgentResidentShell.tsx"
+      ],
+      "board": "PromptSlashMenu",
+      "element": "slash.agent.groups"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/creation/storyboard/shotRow/PromptSkeletonSegments.tsx",
+      "reason": "分镜镜头行：S4 另出一张板（#2081 设计卡 §6），本板不画"
+    },
+    {
+      "file": "src/devlab/designLab/v4/states/02-composer.tsx",
+      "reason": "设计实验室用生产列表展示同一个 Agent 浮层样例，没有独立的产品入口。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "Agent「/」弹层 = 搜索框 + 「全部 / 技能 / 提示词」分类 + 行脸（缩略图 + 名字 + 一句）+ 底部「去 Skill 库」；底栏 Skill 钮打开它",
+      "source": "docs/design/boards/2026-10-24/LibraryPointers.board.json（2026-10-24 用户按默认全选）",
+      "stillValid": "行脸与「去 Skill 库」保留。#2108 将独立搜索框和分类改为编辑器内过滤与分组头。"
+    },
+    {
+      "what": "提示词联想按 / 唤起、@ 与 / 共用浮层内核、只读本地数据不调模型；Agent 320 浮窗只给同一浮层、不放帮写",
+      "source": "PR #2081 评论（Mac 协调，2026-12-20）裁决 1、2",
+      "stillValid": "算数：本板照做"
+    },
+    {
+      "what": "B 簇纯图标、悬停出名字；画布节点生成框定宽 560 钉在节点正下方",
+      "source": "docs/design/2026-09-10-node-composer-bar-v1.md §v1.1（2026-09-11 用户拍板）；nomi-design-system.md §1.5.2 豁免（2026-09-25）",
+      "stillValid": "算数：浮层在框外弹出，不改框宽"
+    }
+  ]
+}

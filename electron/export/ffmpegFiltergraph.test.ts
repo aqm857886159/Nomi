@@ -51,16 +51,16 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.inputs).toEqual([{ assetId: "image1", path: "/media/still.png", kind: "image", inputArgs: ["-loop", "1", "-t", "5"] }]);
-    // 白底（WYSIWYG，与预览舞台一致）
-    expect(plan.filterComplex).toContain("color=white:size=1920x1080:rate=30:duration=5[base]");
-    expect(plan.filterComplex).toContain("[0:v]trim=duration=5,setpts=PTS-STARTPTS");
+    // 黑底（WYSIWYG，与预览舞台一致）
+    expect(plan.filterComplex).toContain("color=black:size=1920x1080:rate=30:duration=5[base]");
+    expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=150,setpts=N+0[clip_clip_1_segment]");
     // 默认取景 contain×1：参数化 scale（min 取小、不补边），逗号转义 \,
     expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
     // 居中 overlay（offset 0），定型 format 收口链尾一次
-    expect(plan.filterComplex).toContain("[base][clip_clip_1_fitted]overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass:enable='gte(t,0)*lt(t,5)'[vcomposite]");
+    expect(plan.filterComplex).toContain("[base][clip_clip_1_fitted]overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
     expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");
     expect(plan.filterComplex).not.toContain("force_original_aspect_ratio");
-    expect(plan.filterComplex).not.toContain("color=black");
+    expect(plan.filterComplex).not.toContain("color=white");
     expect(plan.videoOutputLabel).toBe("[vout]");
   });
 
@@ -96,9 +96,9 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.inputs).toEqual([{ assetId: "video1", path: "/media/source.mov", kind: "video", inputArgs: [] }]);
-    expect(plan.filterComplex).toContain("[0:v]trim=start=1:end=3,setpts=PTS-STARTPTS");
+    expect(plan.filterComplex).toContain("[0:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=30:end_frame=90,setpts=N+0[clip_clip_1_segment]");
     expect(plan.filterComplex).toContain("[clip_clip_1_segment]scale=w='min(1920/iw\\,1080/ih)*1*iw':h='min(1920/iw\\,1080/ih)*1*ih'[clip_clip_1_fitted]");
-    expect(plan.filterComplex).toContain("overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass:enable='gte(t,0)*lt(t,2)'[vcomposite]");
+    expect(plan.filterComplex).toContain("overlay=x='(main_w-overlay_w)/2+(0)*main_w':y='(main_h-overlay_h)/2+(0)*main_h':shortest=0:eof_action=pass[vcomposite]");
   });
 
   it("preserves deterministic bottom-to-top layer order for overlapping visual clips", () => {
@@ -146,11 +146,11 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.filterComplex).toContain("[0:v]split=2[clip_clip_first_video_source][clip_clip_second_video_source]");
-    expect(plan.filterComplex).toContain("[clip_clip_first_video_source]trim=start=0:end=2");
-    expect(plan.filterComplex).toContain("[clip_clip_second_video_source]trim=start=0:end=2");
+    expect(plan.filterComplex).toContain("[clip_clip_first_video_source]settb=AVTB");
+    expect(plan.filterComplex).toContain("[clip_clip_second_video_source]settb=AVTB");
   });
 
-  it("emits white background and shifts non-zero-start visual clips into timeline PTS", () => {
+  it("emits black background and shifts non-zero-start visual clips into timeline PTS", () => {
     const plan = compileFfmpegFiltergraph({
       manifest: manifest({
         assets: {
@@ -165,9 +165,9 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
 
-    expect(plan.filterComplex).toContain("color=white:size=1920x1080:rate=30:duration=5[base]");
-    expect(plan.filterComplex).toContain("[0:v]trim=duration=1,setpts=PTS-STARTPTS+2/TB[clip_clip_1_segment]");
-    expect(plan.filterComplex).toContain("shortest=0:eof_action=pass:enable='gte(t,2)*lt(t,3)'[vcomposite]");
+    expect(plan.filterComplex).toContain("color=black:size=1920x1080:rate=30:duration=5[base]");
+    expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=30,setpts=N+60[clip_clip_1_segment]");
+    expect(plan.filterComplex).toContain("shortest=0:eof_action=pass[vcomposite]");
     expect(plan.filterComplex).toContain("[vcomposite]format=yuv420p[vout]");
   });
 
@@ -321,7 +321,7 @@ describe("compileFfmpegFiltergraph", () => {
       }),
     });
     // 视频帧仍参与画面
-    expect(plan.filterComplex).toContain("[0:v]trim=start=1:end=3");
+    expect(plan.filterComplex).toContain("trim=start_frame=30:end_frame=90");
     // 同一输入的音轨被提取到 [aout]
     expect(plan.audioOutputLabel).toBe("[aout]");
     expect(plan.filterComplex).toContain("[0:a]atrim=start=1:end=3,asetpts=PTS-STARTPTS,adelay=0|0[aout]");
@@ -387,17 +387,15 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     // 两条 overlay PNG 作为新输入接在素材输入之后（index 1、2）。
-    // -t **只覆盖自己的窗口**（前后各留 0.2s 余量），不是时间轴全长 5s：
-    //   #0 窗口 0~3s → 流 0~3.2s；#1 窗口 1~5s → 流 0.8~5.2s。
-    expect(plan.inputs[1]).toEqual({ assetId: "text_overlay_0", path: "/tmp/job/text-overlay-0.png", kind: "image", inputArgs: ["-loop", "1", "-t", "3.2"] });
-    expect(plan.inputs[2]).toEqual({ assetId: "text_overlay_1", path: "/tmp/job/text-overlay-1.png", kind: "image", inputArgs: ["-loop", "1", "-t", "4.4"] });
-    // 每条流先 setpts 落到时间轴位置（窗口起点减余量，夹到 ≥0）
-    expect(plan.filterComplex).toContain("[1:v]setpts=PTS-STARTPTS+0/TB[vtxtsrc0]");
-    expect(plan.filterComplex).toContain("[2:v]setpts=PTS-STARTPTS+0.8/TB[vtxtsrc1]");
-    // 第一条 overlay：base=vcomposite（视觉链尾，未定型），区间 0~3s
-    expect(plan.filterComplex).toContain("[vcomposite][vtxtsrc0]overlay=0:0:eof_action=pass:enable='between(t,0,3)'[vtxt0]");
-    // 第二条 overlay：base=vtxt0，区间 1~5s，末条补 format=yuv420p，输出 voutfinal
-    expect(plan.filterComplex).toContain("[vtxt0][vtxtsrc1]overlay=0:0:eof_action=pass:enable='between(t,1,5)',format=yuv420p[voutfinal]");
+    // -t **只覆盖自己的窗口**（0~3s、1~5s），不是时间轴全长 5s。
+    expect(plan.inputs[1]).toEqual({ assetId: "text_overlay_0", path: "/tmp/job/text-overlay-0.png", kind: "image", inputArgs: ["-loop", "1", "-t", "3"] });
+    expect(plan.inputs[2]).toEqual({ assetId: "text_overlay_1", path: "/tmp/job/text-overlay-1.png", kind: "image", inputArgs: ["-loop", "1", "-t", "4"] });
+    // 每条流恰好「结束帧 − 起始帧」张，落在自己的起始帧
+    expect(plan.filterComplex).toContain("[1:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=90,setpts=N+0[vtxtsrc0]");
+    expect(plan.filterComplex).toContain("[2:v]settb=AVTB,setpts=PTS-501,fps=30:start_time=0:round=up,tpad=stop_mode=clone:stop=-1,trim=start_frame=0:end_frame=120,setpts=N+30[vtxtsrc1]");
+    // 第一条叠在 vcomposite（视觉链尾，未定型）上；末条补 format=yuv420p，输出 voutfinal
+    expect(plan.filterComplex).toContain("[vcomposite][vtxtsrc0]overlay=0:0:eof_action=pass[vtxt0]");
+    expect(plan.filterComplex).toContain("[vtxt0][vtxtsrc1]overlay=0:0:eof_action=pass,format=yuv420p[voutfinal]");
     expect(plan.videoOutputLabel).toBe("[voutfinal]");
   });
 
@@ -426,7 +424,6 @@ describe("compileFfmpegFiltergraph", () => {
   // 所以这一族断言看的是**输入时长与什么相关**，不是某一条的字面值。
   describe("文字叠加层的输入预算", () => {
     const FPS = 30;
-    const MARGIN_SECONDS = 0.2;
 
     function overlayPlan(
       durationFrames: number,
@@ -458,19 +455,15 @@ describe("compileFfmpegFiltergraph", () => {
       const short = overlayPlan(900, windows);
       const long = overlayPlan(18_000, windows);
       expect(short.inputs.slice(1).map((input) => input.inputArgs)).toEqual(long.inputs.slice(1).map((input) => input.inputArgs));
-      expect(inputSeconds(long.inputs[1].inputArgs)).toBeCloseTo((390 - 300) / FPS + 2 * MARGIN_SECONDS, 5);
+      expect(inputSeconds(long.inputs[1].inputArgs)).toBeCloseTo((390 - 300) / FPS, 5);
     });
 
     it("窗口伸出片尾时按片尾夹住——不许比旧写法还多生成", () => {
       // 旧写法按全片长封顶（每条 = 片长），新写法按窗口算；窗口比片子长时不夹就会反过来更贵
       // （验收实测的 B3 形态：静帧合计旧 16.0s → 新 17.1s）。生产今天造不出这种 manifest
       // （computeTimelineDuration 会被字幕自己撑长），这条是纵深。
-      const timelineSeconds = 900 / FPS;
       const plan = overlayPlan(900, [{ startFrame: 600, endFrame: 3000 }]);
-      expect(inputSeconds(plan.inputs[1].inputArgs)).toBeCloseTo(timelineSeconds + MARGIN_SECONDS - (600 / FPS - MARGIN_SECONDS), 5);
-      expect(inputSeconds(plan.inputs[1].inputArgs)).toBeLessThan(timelineSeconds);
-      // enable 的区间仍然按真实窗口写，夹的只是上游生成多久。
-      expect(plan.filterComplex).toContain("enable='between(t,20,100)'");
+      expect(inputSeconds(plan.inputs[1].inputArgs)).toBeCloseTo((900 - 600) / FPS, 5);
     });
 
     // 这条是全套里**唯一让 N 自己变大**的：其余几条都把 N 固定在 1–5，钉的是「每条怎么算」。
@@ -486,8 +479,7 @@ describe("compileFfmpegFiltergraph", () => {
       const totalSeconds = overlayInputs.reduce((sum, input) => sum + inputSeconds(input.inputArgs), 0);
       const timelineSeconds = durationFrames / FPS;
       const windowSeconds = windows.reduce((sum, w) => sum + (w.endFrame - w.startFrame) / FPS, 0);
-      const marginSeconds = 200 * 2 * MARGIN_SECONDS;
-      expect(totalSeconds).toBeLessThanOrEqual(windowSeconds + marginSeconds + 0.01);
+      expect(totalSeconds).toBeLessThanOrEqual(windowSeconds + 0.01);
       // 旧写法会是 200 × 600s = 120000s；这条断言就是它与新写法的分水岭。
       expect(totalSeconds).toBeLessThan(timelineSeconds * 2);
     });
@@ -495,7 +487,7 @@ describe("compileFfmpegFiltergraph", () => {
     it("空档、重叠、超出片尾、单帧窗、片头贴边都只生成自己的窗口", () => {
       const durationFrames = 900;
       const windows = [
-        { startFrame: 0, endFrame: 30 }, // 片头贴边：余量被夹到 0
+        { startFrame: 0, endFrame: 30 }, // 片头贴边
         { startFrame: 120, endFrame: 150 }, // 前面留了空档
         { startFrame: 140, endFrame: 260 }, // 与上一条重叠（同屏标题 + 字幕）
         { startFrame: 500, endFrame: 501 }, // 一帧窗
@@ -504,32 +496,24 @@ describe("compileFfmpegFiltergraph", () => {
       const plan = overlayPlan(durationFrames, windows);
       const overlayInputs = plan.inputs.slice(1);
       // 逐条写死，不用公式反推（公式反推会把实现的错一起抄过来）：
-      //   窗口秒 = [0~1, 4~5, 4.666667~8.666667, 16.666667~16.7, 29.333333~32]
-      //   流 = [max(0,起-0.2), min(止,片长)+0.2] → -t 依次是 1.2 / 1.4 / 4.4 / 0.433333 / 1.066667
-      //   最后一条窗口伸出片尾（29.333333~32s，片长 30s），末端被夹到 30.2s
-      expect(overlayInputs.map((input) => inputSeconds(input.inputArgs))).toEqual([1.2, 1.4, 4.4, 0.433333, 1.066667]);
-      expect(plan.filterComplex).toContain("[2:v]setpts=PTS-STARTPTS+3.8/TB[vtxtsrc1]");
-      expect(plan.filterComplex).toContain("[4:v]setpts=PTS-STARTPTS+16.466667/TB[vtxtsrc3]");
-      expect(plan.filterComplex).toContain("[5:v]setpts=PTS-STARTPTS+29.133333/TB[vtxtsrc4]");
-      // 片头那条的落位偏移被夹到 0，不会出现负的 setpts。
-      expect(plan.filterComplex).toContain("[1:v]setpts=PTS-STARTPTS+0/TB[vtxtsrc0]");
-      expect(plan.filterComplex).not.toContain("setpts=PTS-STARTPTS+-");
+      //   窗口 = [0~1, 4~5, 4.666667~8.666667, 16.666667~16.7, 29.333333~32]，最后一条被片尾 30s 夹住。
+      expect(overlayInputs.map((input) => inputSeconds(input.inputArgs))).toEqual([1, 1, 4, 0.033333, 0.666667]);
+      expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=30,setpts=N+0[vtxtsrc0]");
+      expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=1,setpts=N+500[vtxtsrc3]");
+      expect(plan.filterComplex).toContain("trim=start_frame=0:end_frame=80,setpts=N+880[vtxtsrc4]");
       // 没有一条输入的时长达到全片长（30s）。
       for (const input of overlayInputs) expect(inputSeconds(input.inputArgs)).toBeLessThan(durationFrames / FPS);
     });
 
-    // 除了层序，这条还钉着**六位小数截断**下的 enable 端点（3.333333 / 6.666667 / 13.333333 /
-    // 16.666667）。那几个数字正是 `-framerate` 那次回归翻车的地方：time_base 一变，
-    // 闭区间端点帧就从「不显示」翻成「显示」。别的测试用的都是整秒，翻不出这一档。
     it("层序 = 数组序：第 k 条叠在第 k-1 条的输出上，最后一条收口 format", () => {
       const plan = overlayPlan(900, [
         { startFrame: 0, endFrame: 300 },
         { startFrame: 100, endFrame: 400 },
         { startFrame: 200, endFrame: 500 },
       ]);
-      expect(plan.filterComplex).toContain("[vcomposite][vtxtsrc0]overlay=0:0:eof_action=pass:enable='between(t,0,10)'[vtxt0]");
-      expect(plan.filterComplex).toContain("[vtxt0][vtxtsrc1]overlay=0:0:eof_action=pass:enable='between(t,3.333333,13.333333)'[vtxt1]");
-      expect(plan.filterComplex).toContain("[vtxt1][vtxtsrc2]overlay=0:0:eof_action=pass:enable='between(t,6.666667,16.666667)',format=yuv420p[voutfinal]");
+      expect(plan.filterComplex).toContain("[vcomposite][vtxtsrc0]overlay=0:0:eof_action=pass[vtxt0]");
+      expect(plan.filterComplex).toContain("[vtxt0][vtxtsrc1]overlay=0:0:eof_action=pass[vtxt1]");
+      expect(plan.filterComplex).toContain("[vtxt1][vtxtsrc2]overlay=0:0:eof_action=pass,format=yuv420p[voutfinal]");
       expect(plan.videoOutputLabel).toBe("[voutfinal]");
     });
 
@@ -564,9 +548,8 @@ describe("compileFfmpegFiltergraph", () => {
     });
 
     expect(plan.filterComplex).toContain("blend=all_expr='A*(1-max(0\\,min(1\\,(T-1)/0.2)))+B*max(0\\,min(1\\,(T-1)/0.2))':eof_action=repeat:shortest=0");
-    expect(plan.filterComplex).toContain("tpad=stop_mode=clone:stop_duration=1");
-    expect(plan.filterComplex).toContain("tpad=start_mode=clone:start_duration=1");
-    expect(plan.filterComplex).toContain("overlay=0:0:shortest=0:eof_action=pass:enable='gte(t,0)*lt(t,2)'");
+    expect(plan.filterComplex).toContain("tpad=start_mode=clone:start=30,format=gbrp");
+    expect(plan.filterComplex).toContain("overlay=0:0:shortest=0:eof_action=pass[vcomposite]");
     expect(plan.warnings).toEqual([]);
   });
 
@@ -603,7 +586,7 @@ describe("compileFfmpegFiltergraph", () => {
     // 两条 blend 输入必须先转 RGB。fade 那条表达式把「0」当黑，只有 RGB 里成立；
     // 留在 YUV 会把 U/V 拉向 0 而不是 128 的中性值，接缝上渲出一道亮绿闪帧
     // （2026-09-06 真实用户导出走查实测到 rgb(0,138,0)）。
-    expect(plan.filterComplex.match(/tpad=[^[\]]*,format=gbrp/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+    expect(plan.filterComplex.match(/format=gbrp\[/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
     expect(plan.warnings).toEqual([
       expect.stringContaining("clip-second->clip-third"),
     ]);

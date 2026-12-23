@@ -13,13 +13,13 @@ import { readModePreference } from '../nodes/controls/modePreference'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 
 /** 方式刚被输入改掉的短暂标记：只在输入数、现算方式都还和写下时一样才显示（再动一下输入就失效）。 */
-export const MODE_SWITCH_NOTICE_META_KEY = 'modeSwitchNotice'
+const MODE_SWITCH_NOTICE_META_KEY = 'modeSwitchNotice'
 export type ModeSwitchNoticeMeta = { modeId: string; count: number }
 
 type Graph = { nodes: readonly GenerationCanvasNode[]; edges: readonly GenerationCanvasEdge[] }
 type Write = (nodeId: string, meta: Record<string, unknown>) => void
 
-export function readModeSwitchNotice(meta: Record<string, unknown> | undefined): ModeSwitchNoticeMeta | null {
+function readModeSwitchNotice(meta: Record<string, unknown> | undefined): ModeSwitchNoticeMeta | null {
   const value = meta?.[MODE_SWITCH_NOTICE_META_KEY]
   if (!value || typeof value !== 'object') return null
   const record = value as Record<string, unknown>

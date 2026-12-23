@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom'
 import { IconX } from '@tabler/icons-react'
 import { NomiImage } from '../../../design/media'
 import { useModalInputLayer } from '../../../design/modalInputLayer'
+import { NOMI_OVERLAY_Z_INDEX } from '../../../design/overlayLayers'
 import { cn } from '../../../utils/cn'
 import { useVideoPlaybackHeal } from '../../../media/useVideoPlaybackHeal'
 import { VideoPlaybackStatusOverlay } from '../../../media/VideoPlaybackStatusOverlay'
@@ -25,12 +26,14 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
   // 此前这里的 <video> 连 onError 都没有：点开大图播不了 = 纯黑 + 零提示，用户无从判断也无从修。
   const heal = useVideoPlaybackHeal({ rawUrl: url })
   const closeButtonRef = React.useRef<HTMLButtonElement | null>(null)
-  // 翻页回调每次渲染都是新的：放进 ref，不让挂遮罩 / 还焦点的那个 effect 跟着重跑。
-  const stepRef = React.useRef(onStep)
-  stepRef.current = onStep
   const canvasViewport =
     typeof document === 'undefined' ? null : document.querySelector<HTMLElement>('.workbench-generation__canvas')
-  const isTopLayer = useModalInputLayer(Boolean(canvasViewport), canvasViewport)
+  useModalInputLayer(Boolean(canvasViewport), canvasViewport, {
+    canHandle: () => canvasLayerMayHandleInput(() => true),
+    onEscape: onClose,
+    priority: NOMI_OVERLAY_Z_INDEX.applicationModal,
+    ...(onStep ? { onArrow: onStep } : {}),
+  })
 
   React.useEffect(() => {
     // 还焦点归 useModalInputLayer（点名盖住一格的层关掉时还给打开它的元素）。
@@ -40,27 +43,18 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
     // 会继续浮在大图上面（2026-09-11 迁移等价审计 §③ 行 4；规则被 `903d992f6` 误删）。
     // 收起哪些由 CSS 一处声明（reactFlow/generationCanvasReactFlow.css 的媒体预览段），
     // 这里只负责挂/摘这面旗子，关闭后原布局与交互自动恢复。
+    // Escape 与方向键由 modalInputLayer.ts 唯一派发器只派给栈顶层（不再自挂 document keydown）。
     const previousPreviewState = canvasViewport?.getAttribute('data-media-preview-open') ?? null
     canvasViewport?.setAttribute('data-media-preview-open', 'true')
     closeButtonRef.current?.focus()
 
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (!canvasLayerMayHandleInput(isTopLayer)) return
-      if (event.key === 'Escape') onClose()
-      else if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && stepRef.current && !(event.target instanceof HTMLVideoElement)) {
-        event.preventDefault()
-        stepRef.current(event.key === 'ArrowLeft' ? -1 : 1)
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
     return () => {
-      document.removeEventListener('keydown', handleKeyDown)
       if (canvasViewport) {
         if (previousPreviewState === null) canvasViewport.removeAttribute('data-media-preview-open')
         else canvasViewport.setAttribute('data-media-preview-open', previousPreviewState)
       }
     }
-  }, [canvasViewport, isTopLayer, onClose])
+  }, [canvasViewport])
 
   const mediaTypeLabel =
     mediaType === 'video' ? t('generationCommon.imagePreview.video') : t('generationCommon.imagePreview.image')
@@ -72,7 +66,8 @@ export default function NodeMediaPreviewDialog({ mediaType, url, title, onClose,
     <div
       className={cn(
         // z-application-modal（9000）：接管画布工作区的预览层，仍在所有 dialog/confirmation 之下。
-        'absolute inset-0 z-application-modal flex h-full w-full items-center justify-center overflow-hidden overscroll-contain p-6 pt-16',
+        // portal 的按键会沿 React 树回到选中节点。nokey 让 React Flow 也放行视频快进和输入法。
+        'nokey absolute inset-0 z-application-modal flex h-full w-full items-center justify-center overflow-hidden overscroll-contain p-6 pt-16',
         'bg-black/40',
       )}
       role="dialog"

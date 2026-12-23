@@ -1,0 +1,34 @@
+{
+  "name": "发布候选的夜跑准入判定",
+  "subject": "delivery.release-nightly-gate",
+  "lifecycle": "delivery",
+  "authority_kind": "decision",
+  "trust_domain": "tooling",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "scripts/check-release-nightly-gate.mjs",
+    "symbol": "checkReleaseNightly"
+  },
+  "write_api": [
+    {
+      "path": "scripts/check-release-nightly-gate.mjs",
+      "symbol": "checkReleaseNightly"
+    },
+    {
+      "path": "scripts/check-release-nightly-gate.mjs",
+      "symbol": "evaluateNightlyGate"
+    },
+    {
+      "path": "scripts/check-release-nightly-gate.mjs",
+      "symbol": "withinJobWindow"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "scripts/check-release-nightly-gate.node-test.mjs",
+  "allowed_consumers": [
+    ".github/workflows/desktop-release.yml"
+  ],
+  "since": "2026-12-20",
+  "notes": "checkReleaseNightly 核对挡版 PR 已合入候选提交的历史，并确认下载期间该提交的最新夜跑未变。evaluateNightlyGate 逐条核验夜跑证据与豁免，判定候选能否晋级。"
+}

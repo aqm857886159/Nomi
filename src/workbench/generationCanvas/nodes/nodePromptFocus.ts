@@ -1,6 +1,8 @@
 import React from 'react'
 import { create } from 'zustand'
 import { declareStoreLifetime } from '../../project/storeLifetime'
+import { useGenerationCanvasStore } from '../store/generationCanvasStore'
+import { shouldMountGenerationComposer } from './generationComposerVisibility'
 
 /**
  * 「把光标放进这张卡的提示词框」的一次请求（空节点「试试」配方的最后一步）。
@@ -18,7 +20,7 @@ export const useNodePromptFocusStore = create<NodePromptFocusState>(() => ({ req
  * 留着只会在新项目里落空（或误聚焦同 id 的卡）；一次请求本来就该在编辑器挂好时被取走，没取走的不该跨项目留。
  * 切项目 / 关项目时清回 null。（`seq` 是模块内计数器，不是 store 字段。）
  */
-export const nodePromptFocusStoreLifetime = declareStoreLifetime({
+declareStoreLifetime({
   store: 'useNodePromptFocusStore',
   fields: { request: 'project' },
   releaseProject: () => useNodePromptFocusStore.setState({ request: null }),
@@ -29,6 +31,29 @@ let seq = 0
 export function requestNodePromptFocus(nodeId: string): void {
   seq += 1
   useNodePromptFocusStore.setState({ request: { nodeId, seq } })
+}
+
+export function clearNodePromptFocus(nodeId: string): void {
+  if (useNodePromptFocusStore.getState().request?.nodeId === nodeId) {
+    useNodePromptFocusStore.setState({ request: null })
+  }
+}
+
+export function useClearHiddenNodePromptFocus(nodeId: string, composerWanted: boolean, readOnly: boolean): void {
+  const pending = useNodePromptFocusStore(state => state.request?.nodeId === nodeId)
+  React.useEffect(() => {
+    if (!pending) return undefined
+    // React Flow 的选中投影可能晚一拍。挂载意愿变化只触发复查，取消以画布当前状态为准。
+    const checkEligibility = () => {
+      const { selectedNodeIds, nodes } = useGenerationCanvasStore.getState()
+      const node = !readOnly && selectedNodeIds.length === 1 && selectedNodeIds[0] === nodeId
+        ? nodes.find(candidate => candidate.id === nodeId)
+        : undefined
+      if (!node || !shouldMountGenerationComposer(node)) clearNodePromptFocus(nodeId)
+    }
+    checkEligibility()
+    return useGenerationCanvasStore.subscribe(checkEligibility)
+  }, [composerWanted, nodeId, pending, readOnly])
 }
 
 /**

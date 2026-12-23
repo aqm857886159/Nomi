@@ -1,0 +1,180 @@
+{
+  "schema_version": 3,
+  "context": {
+    "kind": "not-context-related"
+  },
+  "id": "2026-12-20-h5-27ae-permission-policy",
+  "problem_type": "Electron 启动时缺少按会话和运行环境约束系统能力的入口",
+  "symptom": "主窗和转换窗权限使用无法核对，打包版还会按继承的环境变量打开调试口。",
+  "direct_cause": "只有浏览器独立安装了权限双拒，主进程将非空环境值直接交给 appendSwitch。",
+  "class_root": "会话创建点各自选权限策略，调试入口未区分开发与发行环境。原导航门岗只核对窗口登记和导航，无法约束 session 权限或调试开关。",
+  "affected_population": [
+    "创作和导入工作流的用户、内置浏览器用户、开发和内存走查进程"
+  ],
+  "scope_paths": [
+    "electron/security/permissionPolicy.ts",
+    "electron/security/remoteDebugging.ts",
+    "electron/main.ts",
+    "electron/comfyuiGraphConvert.ts",
+    "electron/browser/core/browserViewSession.ts",
+    "scripts/check-security-policy.mjs",
+    "tests/ux/memory.e2e.mjs"
+  ],
+  "entry_points": [
+    "app.whenReady",
+    "ensureWindow",
+    "configureBrowserSession",
+    "app.commandLine.appendSwitch"
+  ],
+  "external_sources": [
+    {
+      "kind": "official-doc",
+      "url": "https://www.electronjs.org/docs/latest/api/session",
+      "checked_at": "2026-12-20",
+      "purpose": "核对请求帧 URL、权限检查来源和两个 handler 的返回方式。"
+    },
+    {
+      "kind": "official-doc",
+      "url": "https://www.electronjs.org/docs/latest/api/command-line-switches",
+      "checked_at": "2026-12-20",
+      "purpose": "核对远程调试开关的作用。"
+    }
+  ],
+  "invariants": [
+    "观察周内主窗和转换窗不弹框，两个权限接口均记录角色、权限、来源并放行。浏览器均拒绝。显式 allow 需有夜跑走查。",
+    "打包版不从环境开启调试，未打包开发和 E2E 接受 1 至 65535 的十进制端口。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "electron/security/permissionPolicy.ts",
+    "tests": [
+      "electron/security/permissionPolicy.test.ts",
+      "scripts/check-security-policy.node-test.mjs"
+    ]
+  },
+  "detected_by": "review",
+  "recurrence_check_on": "2026-12-27",
+  "doors": [
+    {
+      "kind": "read",
+      "path": "electron/main.ts",
+      "symbol": "resolveDevRemoteDebuggingPort"
+    },
+    {
+      "kind": "write",
+      "path": "electron/browser/core/browserViewSession.ts",
+      "symbol": "installSessionPermissionPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/comfyuiGraphConvert.ts",
+      "symbol": "installSessionPermissionPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/main.ts",
+      "symbol": "installSessionPermissionPolicy"
+    },
+    {
+      "kind": "write",
+      "path": "electron/security/permissionPolicy.ts",
+      "symbol": "setPermissionRequestHandler"
+    },
+    {
+      "kind": "write",
+      "path": "electron/security/permissionPolicy.ts",
+      "symbol": "setPermissionCheckHandler"
+    },
+    {
+      "kind": "read",
+      "path": "electron/security/remoteDebugging.ts",
+      "symbol": "isPackaged"
+    }
+  ],
+  "door_reduction": {
+    "before": 4,
+    "after": 7,
+    "why_not": "默认会话、转换分区、浏览器分区各自初始化并绑定同一权限内核。调试开关必须在 app ready 前单独判定。Electron 要求同时安装 request 和 check，二者只在权限主人内注册。"
+  },
+  "generality_proof": "三个角色按同表处理检查和请求。主进程向 Chromium 传值前统一核对打包状态、启动用途与端口范围。",
+  "shared_boundaries": [
+    {
+      "path": "electron/security/permissionPolicy.ts",
+      "symbol": "installSessionPermissionPolicy",
+      "responsibility": "按角色为两种权限接口绑定相同决定。"
+    },
+    {
+      "path": "electron/security/remoteDebugging.ts",
+      "symbol": "resolveDevRemoteDebuggingPort",
+      "responsibility": "仅未打包的开发和 E2E 可取得合法端口。"
+    }
+  ],
+  "same_class_entry_points": [
+    {
+      "path": "electron/main.ts",
+      "entry_point": "session.defaultSession",
+      "disposition": "enforced",
+      "evidence": "在 CSP 安装处启用观察，并在启动时先计算允许传入的调试端口。"
+    },
+    {
+      "path": "electron/comfyuiGraphConvert.ts",
+      "entry_point": "ensureWindow",
+      "disposition": "enforced",
+      "evidence": "首次加载前给独立转换分区安装观察策略。"
+    },
+    {
+      "path": "electron/browser/core/browserViewSession.ts",
+      "entry_point": "configureBrowserSession",
+      "disposition": "enforced",
+      "evidence": "保留浏览器分区双拒，由同一内核处理。"
+    }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "每次进程启动都会继承环境，新会话也可以绕开现有浏览器局部处理。",
+    "same_class_scan": [
+      "检索 setPermissionRequestHandler 与 setPermissionCheckHandler，原先仅 browserViewSession 安装。核对 main 和 comfyuiGraphConvert 使用不同分区。",
+      "检索 NOMI_DESKTOP_REMOTE_DEBUGGING_PORT，除主进程外仅 memory.e2e.mjs 写入。quietElectronSpawn 未设置 NOMI_E2E。"
+    ]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "electron/security/permissionPolicy.ts",
+    "invariant": "同一角色的请求与检查共用一个策略。打包态优先于开发或测试标志。",
+    "failure_mode": "非法端口不追加开关。门岗拒绝散落的处理器和缺少夜跑依据的放行项。",
+    "exception_policy": "none",
+    "strategy": "删去独立处理器与端口直传。观察一周后按 #7880563405 复查两类日志和走查，预计门岗零违规、打包版零放行、观察会话零拒绝，任一不符重开。",
+    "artifacts": [
+      "electron/security/permissionPolicy.ts",
+      "electron/security/remoteDebugging.ts",
+      "scripts/check-security-policy.mjs"
+    ]
+  },
+  "regression_tests": [
+    "electron/security/permissionPolicy.test.ts",
+    "scripts/check-security-policy.node-test.mjs"
+  ],
+  "class_regression_tests": [
+    "electron/security/permissionPolicy.test.ts",
+    "scripts/check-security-policy.node-test.mjs"
+  ],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": [
+      "electron/browser/core/browserViewSession.ts",
+      "electron/main.ts"
+    ],
+    "rationale": "删除局部双拒实现和按非空环境变量直接传端口的分支。"
+  },
+  "dependency_lifecycle": {
+    "decision": "not-applicable",
+    "rationale": "Electron 43.4.1 提供两种权限接口和打包状态，观察期及开发开关由应用决定。",
+    "exit_criteria": []
+  },
+  "migration": "进程启动时重新绑定，无存量数据变化。内存走查显式声明 E2E。",
+  "residual_risks": [
+    "观察期默认和转换分区放行全部权限，一周复查后再决定收紧范围。单测不覆盖系统级授权提示和真实打包进程。"
+  ]
+}

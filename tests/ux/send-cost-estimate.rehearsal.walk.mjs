@@ -12,16 +12,16 @@
 // 真实任务（中文、英文各一遍）：
 //   1. Seedance 2.0 Mini · 5 秒 720P：键上硬币 + 积分数（= 快照单价 × 5 × 10）；悬停那一句 = 登记原文 + 价目日期那一句。
 //   2. 改时长、再改清晰度：数字各变一次，等于快照对应规格；中途不闪 0、新数出现后旧数不再回来。
-//   4. 估不出的原因组（板 2026-12-14 01-spend）：
+//   4. 下限与粗估依据（板 2026-12-14 01-spend）：
 //      a. Seedance 2.5 · 720P · 5 秒（文生）：有数 = 0.216 × 5 × 10 = 10.8；
 //      b. 同一节点放进 1 张参考图（真走「+」选择器上传）：键上变「≥ 10.8」，悬停是「至少约…参考素材另计」+ 日期（不再是只剩箭头）；
-//      c. 同一节点改 4K：价未知，原因 token；悬停是 token 那一句 + 日期，键上没有硬币也没有数；
-//      d. 换成价目分档计价的型号（Kling 3.0）：价未知，悬停恰是「分档」那一句 + 日期，键上无数字。
+//      c. 同一节点改 4K：按预扣档粗估，悬停说明实际按 token 结算；
+//      d. 分档视频按默认档粗估，悬停说明档位和日期。
 //   5. 整轮价目端点被问 0 次（不联网问价）；发送照常可点。
 //   6. 只看价格：假服务收到的非 GET 0 次，花钱授权（审批流水 / 收据）0 条。
 // 最后真点一次发送：停在花钱确认就取消；没有确认直接发出也只发给假服务（扣 5 秒再回 405，留出「生成中」那一帧），这一笔单独记账。
 // 各状态的截图（<语言>-<状态>[-dark].png）：priced、hover、longest（Seedance 2.0 标准版 1080P 15 秒，最长的数）、narrow（同一帧、窗口收到 700 宽）、
-//   lower-bound、lower-bound-hover、unknown-token、unknown-token-hover、unknown、unknown-hover、generating（发出去、假服务还没回）。
+//   lower-bound、lower-bound-hover、rough-reserve、rough-reserve-hover、rough-tier、rough-tier-hover、generating（发出去、假服务还没回）。
 //   「禁用 + 有价」真窗口造不出（能禁用发送的条件都带参考输入或制作流程），由 ComposerSendButton 单测守；实验室格 sc-i-disabled-priced 只出图。
 //
 // 用法：先 pnpm run build；node tests/ux/send-cost-estimate.rehearsal.walk.mjs
@@ -40,6 +40,7 @@ import { makeTempDir } from '../../scripts/_test-temp.mjs'
 import { ACCEPTANCE_VIEWPORT, launchNomiApp, seedSavedFixtureCredentials } from './_launchApp.mjs'
 import { clickOrFail, expectAbsent, expectVisible, proveProbe, screenshotSettled } from './_assert.mjs'
 import { stationTimeout } from './_station-budget.mjs'
+import { sendTooltipLines } from './_sendTooltip.mjs'
 import { addCanvasNode, newProjectEntry, switchWorkspace } from './_shell.mjs'
 import { panCanvasUntilInside } from './_canvasHit.mjs'
 import { require as tsxRequire } from 'tsx/cjs/api'
@@ -84,7 +85,8 @@ server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 const origin = `http://127.0.0.1:${server.address().port}`
 const credits = (usd) => String(Math.round(usd * 10 * 100) / 100)
-const approxCredits = (_locale, usd) => credits(usd)
+// 键上的估价一律带「≈」（用户 12-20 拍板：积分纯数字看着像实扣）；上限 / 下限另印 ≤ / ≥。悬停那一句里的数不带记号，用 credits()。
+const approxCredits = (_locale, usd) => `≈${credits(usd)}`
 const usdText = (usd) => `$${Math.round(usd * 1000) / 1000}`
 const nonGet = () => calls.filter((call) => call.method !== 'GET').length
 const priceReads = () => calls.filter((call) => call.path.startsWith('/api/pricing')).length
@@ -222,14 +224,9 @@ try {
         const tip = win.locator('[data-send-cost-hover]').first()
         await expect(tip, 'board:ModelSurfaces/cost.hover').toBeVisible({ timeout: stationTimeout() })
         hoverShown = await proveProbe(tip, 'hover sentence is shown')
-        // 共用提示组件（Radix）在内容里另放一份只给读屏的副本（role="tooltip"，视觉隐藏）：只读眼睛看得到的那份。
-        const text = (await tip.evaluate((el) => {
-          const copy = el.cloneNode(true)
-          for (const hidden of copy.querySelectorAll('[role="tooltip"]')) hidden.remove()
-          return copy.textContent ?? ''
-        })).replace(/\s+/g, ' ').trim()
-        const screenReader = (await tip.locator('[role="tooltip"]').allTextContents()).join(' ').replace(/\s+/g, ' ').trim()
-        assert(!screenReader || screenReader === text, `screen-reader copy says the same sentence: ${screenReader}`)
+        await expect(tip).toHaveRole('tooltip')
+        const text = (await tip.evaluate(sendTooltipLines)).join(' ')
+        await expect(tip).toHaveAccessibleName(text)
         return { tip, text }
       }
       const leave = async () => {
@@ -315,15 +312,14 @@ try {
         await win.waitForTimeout(400)
         const frames = await stopRecording(win)
         const values = frames.map((frame) => frame.value)
-        assert(!values.some((value) => /^0([.,]0+)?$/.test(value)), `no 0 flashed: ${values}`)
+        assert(!values.some((value) => /^[≈≥≤]?0([.,]0+)?$/.test(value)), `no 0 flashed: ${values}`)
         const firstNew = values.indexOf(expected)
         assert(values.slice(firstNew).every((value) => value === expected), `old value never returns after the new one: ${values}`)
         assert(values.every((value) => [before, expected, 'arrow'].includes(value)), `only old / new / arrow while updating: ${values}`)
         record[`task2-${key}`] = { before, after: expected, frames: values }
       }
 
-      // 任务 4：估不出的原因组。
-      const unknownPill = composer.locator('[data-send-cost="unknown"]')
+      // 任务 4：下限与粗估依据。
       // a. Seedance 2.5 · 720P · 5 秒（文生）：有数。
       await pick(/^Seedance 2\.5$/, 'Seedance 2.5')
       await setParam('duration', 5)
@@ -336,10 +332,10 @@ try {
       const refPicker = win.locator('[data-testid="asset-picker"]').first()
       await expectVisible(refPicker, 'reference picker')
       await refPicker.locator('input[type="file"]').setInputFiles(path.resolve('resources/onboarding-demo/shot-5.jpg'))
-      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(`≥${approxCredits(locale, s25)}`, { timeout: stationTimeout() })
+      await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(`≥${credits(s25)}`, { timeout: stationTimeout() })
       await win.keyboard.press('Escape')
       const lowerHover = await hoverText()
-      assert(lowerHover.text.includes(approxCredits(locale, s25)), `lower-bound hover carries the number: ${lowerHover.text}`)
+      assert(lowerHover.text.includes(credits(s25)), `lower-bound hover carries the number: ${lowerHover.text}`)
       assert(lowerHover.text.endsWith(asOfSentence(locale)), `lower-bound hover ends with the price-list date: ${lowerHover.text}`)
       assert(!lowerHover.text.includes(uiText(locale, 'generationCommon.composer.sendCost.unknownPill')), 'lower-bound is not "unknown"')
       await frame('lower-bound-hover')
@@ -352,30 +348,24 @@ try {
       await composer.locator('[data-reference-row] [data-asset-tile-remove]').last().click()
       await expect(composer.locator('[data-reference-row] [data-asset-tile]')).toHaveCount(0, { timeout: stationTimeout() })
       await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(approxCredits(locale, s25), { timeout: stationTimeout() })
-      // c. 改 4K：token 结算，价未知，键上没有硬币也没有数。
+      // c. 4K 只按预扣档粗估。d. 分档模型按档案默认 pro、5 秒、无声计。
+      const checkRough = async (amount, basisKey, label) => {
+        const text = approxCredits(locale, amount)
+        await expect(pill, 'board:ModelSurfaces/cost.send-pill').toHaveText(text, { timeout: stationTimeout() })
+        await expect(pillGroup.locator('svg.tabler-icon-coin')).toHaveCount(1)
+        const hover = await hoverText()
+        assert(hover.text.includes(uiText(locale, basisKey)), hover.text)
+        assert(hover.text.includes(text) && hover.text.endsWith(asOfSentence(locale)), hover.text)
+        await frame(label + '-hover')
+        await leave()
+        await frame(label)
+        await expect(send).toBeEnabled()
+        return { pill: text, hover: hover.text }
+      }
       await setParam('resolution', '4k')
-      await expect(unknownPill, 'board:ModelSurfaces/cost.send-pill').toHaveText(uiText(locale, 'generationCommon.composer.sendCost.unknownPill'), { timeout: stationTimeout() })
-      await expectAbsent(pill, { provenBy: pillShown, message: 'no number on the send key when the price is unknown' })
-      await expect(pillGroup.locator('svg.tabler-icon-coin')).toHaveCount(0)
-      const tokenHover = await hoverText()
-      assert.equal(tokenHover.text, withDate(locale, uiText(locale, 'generationCommon.composer.sendCost.unknown.token')))
-      await frame('unknown-token-hover')
-      await leave()
-      await frame('unknown-token')
-      record.task4c = { pill: await unknownPill.innerText(), hover: tokenHover.text }
-      await expect(send).toBeEnabled()
-      // d. 价目分档计价的型号（Kling 3.0）：价未知，悬停恰是「分档」那一句 + 日期，键上无数字。
+      record.task4c = await checkRough(rate('seedance-2.5', '4k') * 5, 'generationCommon.composer.sendCost.roughReserve', 'rough-reserve')
       await pick(/^(可灵 3\.0|Kling 3\.0)$/, 'Kling 3.0 (tiered listing)')
-      await expect(unknownPill, 'board:ModelSurfaces/cost.send-pill').toBeVisible({ timeout: stationTimeout() })
-      await expectAbsent(pill, { provenBy: pillShown, message: 'no number on the send key when the price is unknown (Kling)' })
-      const unknownHover = await hoverText()
-      // Kling 3.0 在价目里是分档计价：原因必须是「分档」那一句，不能说成「价目里没有」。
-      assert.equal(unknownHover.text, withDate(locale, uiText(locale, 'generationCommon.composer.sendCost.unknown.tiered')), `Kling hover is the tiered sentence + date: ${unknownHover.text}`)
-      assert(!/\d/.test(await unknownPill.innerText()), 'no digit on the unknown pill')
-      await frame('unknown-hover')
-      await leave()
-      await frame('unknown')
-      record.task4d = { hover: unknownHover.text }
+      record.task4d = await checkRough(snapshot.models['kling-v3'].roughEstimate.unitRates.pro * 5, 'generationCommon.composer.sendCost.roughTier', 'rough-tier')
 
       // 任务 5：整轮价目端点被问 0 次（价读入仓快照，不联网）；发送照常可点。
       assert.equal(priceReads(), 0, 'the price list endpoints were never asked')

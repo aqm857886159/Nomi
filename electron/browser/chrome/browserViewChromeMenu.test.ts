@@ -12,22 +12,18 @@ import {
 // 假窗口刻意比真 Electron 更严格，好让「拆窗后还碰窗口」当场炸出来而不是静默过关：
 // ① webContents.id 在销毁后读就抛（Electron 文档：收到 closed 后就不该再用这个对象）；
 // ② close() 同步派发 closed（真实是异步），把重入路径压到最坏情况。
-const harness = vi.hoisted(() => {
+const harness = await vi.hoisted(async () => {
+  const { EventEmitter } = await import("node:events");
   type Listener = () => void;
   let nextId = 1;
 
-  class FakeWebContents {
+  class FakeWebContents extends EventEmitter {
     readonly rawId = nextId++;
     destroyed = false;
-    private readonly listeners = new Map<string, Listener[]>();
 
     get id(): number {
       if (this.destroyed) throw new Error("Object has been destroyed");
       return this.rawId;
-    }
-
-    once(event: string, listener: Listener): void {
-      this.listeners.set(event, [...(this.listeners.get(event) ?? []), listener]);
     }
 
     setWindowOpenHandler(): void {}
@@ -41,6 +37,7 @@ const harness = vi.hoisted(() => {
     readonly id = nextId++;
     readonly webContents = new FakeWebContents();
     readonly options: Record<string, unknown>;
+    loadedUrl = "";
     closeCalls = 0;
     destroyCalls = 0;
     private destroyed = false;
@@ -90,7 +87,8 @@ const harness = vi.hoisted(() => {
 
     show(): void {}
 
-    loadURL(): Promise<void> {
+    loadURL(url: string): Promise<void> {
+      this.loadedUrl = url;
       return Promise.resolve();
     }
   }
@@ -127,6 +125,18 @@ beforeEach(() => {
 });
 
 describe("browser chrome menu window", () => {
+  it("binds navigation to the generated menu URL", async () => {
+    const { menu, result } = openMenu();
+    const preventDefault = vi.fn();
+    expect(menu.loadedUrl).toMatch(/^data:text\/html;charset=utf-8,/);
+    menu.webContents.emit("will-navigate", { url: menu.loadedUrl, preventDefault });
+    expect(preventDefault).not.toHaveBeenCalled();
+    menu.webContents.emit("will-navigate", { url: "data:text/html,other", preventDefault });
+    expect(preventDefault).toHaveBeenCalledOnce();
+    cancelBrowserChromeMenu(menu.webContents.id);
+    await result;
+  });
+
   it("resolves the shared preload from the compiled browser/chrome directory", () => {
     expect(browserChromeMenuPreloadPath("/app/dist-electron/browser/chrome")).toBe(
       path.join("/app/dist-electron", "preload.js"),

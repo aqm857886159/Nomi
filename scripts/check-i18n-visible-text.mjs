@@ -57,7 +57,6 @@ const VISIBLE_OBJECT_PROPERTIES = new Set([
 // 有漏网当场报红(补翻译,别回加排除)。
 const EXCLUDED_PREFIXES = [
   'src/i18n/', // translation resources themselves
-  'src/devlab/',
   'electron/capabilityCore/', // MCP/RPC schemas and agent-facing protocol text
 ]
 const EXCLUDED_FILES = new Set([
@@ -116,13 +115,9 @@ function isTestLike(relative) {
   return relative.includes('/__tests__/') || /\.(?:test|spec|stories|testkit)\.[cm]?[jt]sx?$/.test(relative)
 }
 
-function isProductSource(fileName) {
-  const relative = path.relative(ROOT, fileName).replaceAll('\\', '/')
-  return (
-    !EXCLUDED_PREFIXES.some((prefix) => relative.startsWith(prefix)) &&
-    !EXCLUDED_FILES.has(relative) &&
-    !isTestLike(relative)
-  )
+// 只豁免 hook 的上下文断言，不能因为报错里提到 Provider 就放过整条消息。
+function isProviderAssertion(text) {
+  return /^use[A-Z]\w*\s*必须在\s*(?:[A-Z]\w*\.?)?Provider\s*[内中](?:使用)?[。！!]?$/.test(text)
 }
 
 // 模型档案的**翻译契约**扫描范围:只摘测试夹具,**不**套 EXCLUDED_FILES。
@@ -278,6 +273,12 @@ function isNonVisibleJsxContainer(node) {
 }
 
 function scanFile(fileName) {
+  const relative = path.relative(ROOT, fileName).replaceAll('\\', '/')
+  if (isTestLike(relative) || relative.startsWith('src/devlab/')) return []
+  // 提示词、协议和词典豁免的是普通文案检查。它们构造的 Error 仍受渲染层硬零约束。
+  const renderer = relative.startsWith('src/')
+  const excluded = EXCLUDED_FILES.has(relative) || EXCLUDED_PREFIXES.some((prefix) => relative.startsWith(prefix))
+  if (excluded && !renderer) return []
   const sourceText = fs.readFileSync(fileName, 'utf8')
   const sourceFile = ts.createSourceFile(
     fileName,
@@ -286,7 +287,6 @@ function scanFile(fileName) {
     true,
     fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   )
-  const relative = path.relative(ROOT, fileName).replaceAll('\\', '/')
   const findings = []
   const electronVisible = isElectronVisibleScope(relative)
 
@@ -311,17 +311,19 @@ function scanFile(fileName) {
   }
 
   function visit(node) {
-    if (electronVisible) {
-      // throw new Error('中文') / new TypeError('中文') …——抛给渲染层原样显给用户。
-      if (
-        ts.isNewExpression(node) &&
-        ts.isIdentifier(node.expression) &&
-        ELECTRON_ERROR_CTORS.has(node.expression.text) &&
-        node.arguments &&
-        node.arguments[0]
-      ) {
+    // 在构造处检查，直接 throw、Object.assign 包装以及 reject(new Error(...)) 共用这条规则。
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.arguments?.[0]) {
+      const ctor = node.expression.text
+      if (renderer && ctor === 'Error') {
+        collectExpressionLiterals(ts.skipParentheses(node.arguments[0]), (text) => {
+          if (hasHan(text) && !isProviderAssertion(text)) add('throw-error', text)
+        })
+      } else if (electronVisible && ELECTRON_ERROR_CTORS.has(ctor)) {
         collectExpressionLiterals(node.arguments[0], (text) => addElectron('throw-error', text))
       }
+    }
+    if (excluded) return ts.forEachChild(node, visit)
+    if (electronVisible) {
       // reject('中文')——Promise 失败原因,同样会走到用户面前。reject(new Error('中文')) 由上面那条覆盖。
       if (
         ts.isCallExpression(node) &&
@@ -629,7 +631,6 @@ function checkVendorSeedNames(translatedLabels) {
 
 const files = [SRC_ROOT, ELECTRON_ROOT]
   .flatMap((root) => ts.sys.readDirectory(root, ['.ts', '.tsx'], undefined, undefined))
-  .filter(isProductSource)
 const allFindings = countFindings(files.flatMap(scanFile))
 const missingModelLabels = collectUntranslatedModelLabels()
 const vendorNames = checkVendorSeedNames(readTranslatedLabels())

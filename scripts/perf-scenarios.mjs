@@ -16,6 +16,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { sourceIdentity } from './package-build-stamp.mjs'
+import { parseSmokeRetries, runSmokeWithRetry } from './nightly-perf-smoke.mjs'
 import { DRIVERS, MIN_RUNS, SCENARIO_DIR, currentPerfMachine, judge, loadScenarios, summarizeRuns, validateScenarios } from './perf-scenarios-lib.mjs'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -46,6 +47,13 @@ if (has('--list')) {
 const smoke = has('--smoke')
 const updateBaseline = has('--update-baseline')
 const runs = smoke ? 1 : Number(argValue('--runs') || MIN_RUNS)
+let smokeRetries = 0
+try {
+  if (has('--smoke-retries') && (argValue('--smoke-retries') === undefined || argValue('--smoke-retries').startsWith('--'))) {
+    throw new Error('--smoke-retries 缺少取值（只允许 0 或 1）')
+  }
+  smokeRetries = parseSmokeRetries(argValue('--smoke-retries'), smoke)
+} catch (error) { console.error(`✖ ${error.message}`); process.exit(2) }
 if (smoke && updateBaseline) { console.error('✖ --smoke 只验证脚本跑得通，不能写基线'); process.exit(1) }
 if (has('--measure-only') && updateBaseline) { console.error('✖ --measure-only 只量不写，不能和 --update-baseline 一起用'); process.exit(1) }
 if (!Number.isInteger(runs) || runs < (smoke ? 1 : MIN_RUNS)) { console.error(`✖ 每个场景至少跑 ${MIN_RUNS} 次取中位数和 p95（要冒烟请用 --smoke）`); process.exit(1) }
@@ -66,18 +74,26 @@ for (const scenario of picked) {
   const driver = DRIVERS[scenario.script]
   const label = `perf-scenarios-${scenario.id}`
   const resultPath = path.join(repoRoot, driver.resultFile(label))
-  fs.rmSync(resultPath, { force: true })
-  console.log(`\n▶ ${scenario.id}（${scenario.feature}；规模 ${scenario.scale}；${runs} 次）`)
-  const run = spawnSync(process.execPath, driver.buildArgs(scenario.script, scenario.args, { runs, label }), { cwd: repoRoot, stdio: 'inherit', env: process.env })
-  let values = {}
-  if (run.status === 0 && fs.existsSync(resultPath)) {
-    try { values = driver.readRuns(JSON.parse(fs.readFileSync(resultPath, 'utf8')), scenario) } catch (error) { console.error(`  读结果失败：${error.message}`) }
-  } else console.error(`  量具退出码 ${run.status}，结果文件${fs.existsSync(resultPath) ? '在' : '不在'}`)
-  fs.rmSync(resultPath, { force: true })
-  const stats = Object.fromEntries(scenario.metrics.map((metric) => [metric, summarizeRuns(values[metric] ?? [])]))
-  const primary = stats[scenario.metrics[0]]
-  const verdict = smoke ? { status: primary.runs ? 'smoke-ok' : 'no-data', note: '冒烟：不判预算' } : judge(scenario, primary, machine)
-  report.results.push({ id: scenario.id, machine, metrics: stats, samples: values, budget: scenario.budget, baseline: scenario.baseline, verdict })
+  const outcome = runSmokeWithRetry({
+    retries: smoke ? smokeRetries : 0,
+    attempt: (attemptNumber) => {
+      fs.rmSync(resultPath, { force: true })
+      console.log(`\n▶ ${scenario.id}（${scenario.feature}；规模 ${scenario.scale}；${runs} 次${attemptNumber > 1 ? `；重试 #${attemptNumber - 1}` : ''}）`)
+      const run = spawnSync(process.execPath, driver.buildArgs(scenario.script, scenario.args, { runs, label }), { cwd: repoRoot, stdio: 'inherit', env: process.env })
+      let values = {}
+      if (run.status === 0 && fs.existsSync(resultPath)) {
+        try { values = driver.readRuns(JSON.parse(fs.readFileSync(resultPath, 'utf8')), scenario) } catch (error) { console.error(`  读结果失败：${error.message}`) }
+      } else console.error(`  量具退出码 ${run.status}，结果文件${fs.existsSync(resultPath) ? '在' : '不在'}`)
+      fs.rmSync(resultPath, { force: true })
+      const stats = Object.fromEntries(scenario.metrics.map((metric) => [metric, summarizeRuns(values[metric] ?? [])]))
+      const primary = stats[scenario.metrics[0]]
+      return { ok: run.status === 0 && Boolean(primary.runs), values, stats, primary }
+    },
+    onRetry: (n) => console.warn(`[smoke-retry] ${scenario.id} 第 ${n} 次未采到数据，执行唯一 1 次自动重试`),
+  })
+  const { values, stats, primary, attempts } = outcome
+  const verdict = smoke ? { status: primary.runs ? 'smoke-ok' : 'no-data', note: attempts > 1 ? `冒烟：不判预算（第 ${attempts} 次通过/结束）` : '冒烟：不判预算' } : judge(scenario, primary, machine)
+  report.results.push({ id: scenario.id, machine, metrics: stats, samples: values, budget: scenario.budget, baseline: scenario.baseline, verdict, ...(smoke ? { smokeAttempts: attempts } : {}) })
 }
 
 console.log(`\n机器：${machine}　提交：${report.commit}`)

@@ -37,7 +37,6 @@ import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLan
 import type { AssistantFailureFacts } from './laneCommandFailure'
 import type { V4InterventionSource } from '../v4/agentPanelV4Intervention'
 import { resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
-import { inferTargetSurfaceForTool } from '../../../../electron/shared/agentCapabilities/capabilityErrorProjection'
 import { actionFamilyForCapability } from '../v4/agentPanelV4ActionFamily'
 import type {
   ContextUsage,
@@ -408,21 +407,19 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
     let failureEnvelope = part.isError ? part.failure : undefined
     let failure = part.isError ? labels.toolFailure(part.text, part.failure) : undefined
     if (part.isError && !part.failure && !failure) {
-      if (part.text.startsWith('surface_authority_denied:')) {
-        const target = /requires the ([a-z_-]+) surface/i.exec(part.text)?.[1]
-        const targetSurface = inferTargetSurfaceForTool(slot.toolName, target)
-        failureEnvelope = {
-          code: 'surface_authority_denied',
-          recoveryAction: 'feedback',
-          ...(targetSurface ? { targetSurface } : {}),
-        }
-        failure = labels.toolFailure(part.text, failureEnvelope) ?? (redactResidentSensitiveText(part.text) || undefined)
-      } else if (NATIVE_TOOL_NAMES.has(slot.toolName)) {
+      if (NATIVE_TOOL_NAMES.has(slot.toolName)) {
         failureEnvelope = { code: 'tool_execution_failed', recoveryAction: 'feedback' }
         const firstLine = redactResidentSensitiveText(part.text.split(/\r?\n/, 1)[0]?.replace(/\bNext:.*$/i, '').trim() ?? '')
         failure = firstLine || labels.toolFailure(part.text, failureEnvelope) || undefined
       }
     }
+    // 旧版全自动和整卡批准的 generate 只在 job_running 信封里用 jobId 记录这一次出价。
+    const nonEmptyId = (value: unknown): string | undefined =>
+      typeof value === 'string' && value.trim() ? value.trim() : undefined
+    const generationOperationId = !part.isError && slot.toolName === 'generate'
+      ? nonEmptyId(part.nextAction?.operationId)
+        ?? (part.nextAction?.kind === 'job_running' ? nonEmptyId(part.nextAction.jobId) : undefined)
+      : undefined
     // 「等用户」不再以失败的形状出现（2026-09-22 裁决 A：`generate` 在预检期等、以成功形状返回），
     // 所以这里不再有「这条 isError 其实不是失败」那条旁路——`isError` 就是失败。
     items[slot.index] = {
@@ -440,9 +437,7 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
           ...(failureEnvelope ? { failure: failureEnvelope } : {}),
           ...(!part.isError && part.toolCallId === undoableToolCallId
             && capabilitySupportsUndo(resolveModelToolCapabilityId(slot.toolName, slot.args) ?? slot.toolName, slot.args) ? { undoable: true } : {}),
-          // `generate` 交出去的那一次出价：卡关掉以后收据下挂那几镜的组指向（读的是信封里的 operationId，不从正文猜）。
-          ...(!part.isError && slot.toolName === 'generate' && part.nextAction?.operationId
-            ? { generation: { operationId: part.nextAction.operationId } } : {}),
+          ...(generationOperationId ? { generation: { operationId: generationOperationId } } : {}),
           // 展开体印的是「这次工具做了什么」，**不是模型收到的那段字**。宿主拼在正文末尾的
           // `User sees: …` 是给模型转述用的话（英文、第三人称写用户「the user can undo it with Cmd+Z」），
           // 而它讲的那件事这一行自己已经画出来了（上面那颗撤销钮、介入槽里的卡）。

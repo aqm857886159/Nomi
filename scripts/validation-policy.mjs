@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 // 核心流程冒烟（2026-09-22 用户拍板，docs/plan/2026-09-22-core-flow-smoke-three-defenses.md）：
-// **除了纯文档，一律跑**，两种夹具各一遍。它不跟任何路径模式挂钩——09-22 那次回归坏在共享的 CSS 开关上，
+// 除 docs_only 和 PR 的 static_checks_only（H4）外，两种夹具各跑一遍。09-22 那次回归坏在共享的 CSS 开关上，
 // 画布套件因为「没改到 generationCanvas」被分类器跳过，核心流程三件事全坏、CI 全绿。
 // 夹具清单的唯一 owner 在这里（CI matrix、合后收据要的 check 名都从它派生，check-quality-gate-workflow 钉死）。
 export const CORE_SMOKE_FIXTURES = Object.freeze(['empty', 'used'])
@@ -78,6 +78,32 @@ const VALIDATION_INFRASTRUCTURE_PATTERNS = [
 // 根目录其余 .md（CHANGELOG / CLA / Design / CODEX-REPORT / MARKET-RESEARCH）性质相同但
 // 本次不放宽——漏判只是多跑一遍冒烟（安全方向），加进来才需要逐个论证没有门岗挂着它们。
 const DOCS_ONLY_PATTERN = /^(?:docs\/|marketing\/|README[^/]*$|AGENTS\.md$|CLAUDE\.md$)/
+
+// H4 (#7881188806) 只豁免已核过的静态检查及其同名单测。不能凭 check- 前缀猜：
+// 同目录还有浏览器、打包、走查和验证基础设施。新增入口默认保留冒烟，改这份表本身走全量功能与性能。
+const STATIC_CHECK_FILES = new Set([
+  'agent-facing-tool-names.mjs', 'announced-card-rendered.mjs', 'boundaries.mjs', 'boundary-owners.mjs',
+  'canvas-edge-writers.mjs', 'canvas-gesture-determinism.mjs', 'capability-lifecycle.mjs',
+  'concept-owners.mjs', 'control-contract.mjs', 'dangling-tailwind.mjs', 'dangling-tokens.mjs',
+  'design-tokens.mjs', 'director-asset-catalog.mjs', 'dispatch-brief.mjs', 'doc-status.mjs',
+  'docs-index.mjs', 'error-surface.mjs', 'escape-ledger.mjs', 'file-sizes.mjs', 'framework-boundary.mjs',
+  'framework-surface.mjs', 'gates-chain.mjs', 'generation-entrances.mjs', 'git-path-quoting.mjs',
+  'heavy-path.mjs', 'i18n-fragile-match.mjs', 'i18n-key-parity.ts', 'i18n-key-refs.ts',
+  'i18n-no-cost-claims.mjs', 'i18n-visible-text.mjs', 'icon-semantics.mjs', 'ipc-sender-binding.mjs',
+  'main-guard.mjs', 'media-import-owner.mjs', 'mockup-contracts.mjs', 'model-certification-coverage.mjs',
+  'network-entry.mjs', 'no-default-overwrite.mjs', 'no-machine-symlinks.mjs', 'no-secrets.mjs',
+  'platform-archetypes.mjs', 'read-path-writes.mjs',
+  'retired-ui-terms.mjs', 'root-cause-contracts.mjs', 'rule-aliases.mjs', 'scan-guard-census.mjs',
+  'self-written.mjs', 'site-attribution.mjs', 'site-descriptions.mjs', 'site-editorial.mjs',
+  'site-links.mjs', 'site-locales.mjs', 'site-no-lang-redirect.mjs', 'site-pricing.mjs',
+  'site-schema.mjs', 'site-works.mjs', 'skill-ipc-coverage.mjs',
+  'skills-format.mjs', 'source-nul-bytes.mjs', 'store-lifetime.mjs', 'storyboard-owner.mjs',
+  'supply-chain-pins.mjs', 'test-copy-literals.mjs', 'vocabularies.mjs',
+  'workflow-protected-writes.mjs', 'workflow-script-refs.mjs',
+].flatMap(file => {
+  const script = `scripts/check-${file}`
+  return [script, script.replace(/\.(?:mjs|ts)$/, '.node-test.mjs')]
+}))
 
 // 认得出的路径（2026-10-02，复盘 fixes 行 52、133：新路径悄悄落进「孤立改动 → focused」而漏跑该跑的档）。
 // 默认值反过来：**认不出的路径一律跑全量**，再按事故顺序逐个加性质测试；认得出 = 下面这几类里的某一类。
@@ -425,6 +451,16 @@ export function classifyValidationPolicy(changedFiles, options = {}) {
       policy.package = true
       policy.reasons.push(`package:${path}`)
     }
+  }
+
+  // 先合并全部风险，再豁免。基础设施、打包、量具、视觉等任何已有选道都优先。
+  // 本机 gates 默认按 PR 判；push / merge_group 仍跑冒烟，合后收据不变。
+  if (
+    eventName === 'pull_request' && !policy.failClosed && !policy.visual && policy.reasons.length === 0 &&
+    files.every(({ status, path }) => (status === 'A' || status === 'M') && STATIC_CHECK_FILES.has(path))
+  ) {
+    policy.coreSmoke = false
+    policy.reason = 'static_checks_only'
   }
 
   policy.reasons = [...new Set(policy.reasons)]

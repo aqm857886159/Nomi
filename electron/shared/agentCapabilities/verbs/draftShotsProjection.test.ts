@@ -10,6 +10,7 @@ import { verbToTransportCall } from "../../../agentLane/laneVerbTransport";
 import { NOT_YET_DECLARED, PROVENANCE_UNVERIFIABLE, VERB_FIELD_PROVENANCE } from "./verbFieldProvenance";
 import { VERB_DECLARATIONS } from "../verbDeclarations";
 import { toPublishedJsonSchema } from "../modelVisibleJsonSchema";
+import { LaneDomainFailure, renderLaneToolFailure, wrongVerbFailure } from "../../agentLane/laneToolContract";
 
 const MODELS = [
   { vendor: "apimart", modelId: "image-1", modelAlias: null },
@@ -112,9 +113,21 @@ describe("比例只有一个家（2026-10-05：用户说 16:9，卡上是档案�
     expect(patched.patch).toEqual({ parameters: { aspectRatio: "9:16" } });
   });
 
-  it("模型面上 parameters.aspectRatio 当场拒，点名 aspectRatio 字段——不再静默吞掉", () => {
-    expect(() => draftShots.prepareArguments!({ shots: [{ prompt: "p", parameters: { aspectRatio: "16:9" } }] }))
-      .toThrow(/set aspectRatio on the shot/);
+  it("模型面上 parameters.aspectRatio 当场拒，点名 aspectRatio 字段且绝不自指 draft_shots", () => {
+    try {
+      draftShots.prepareArguments!({ shots: [{ prompt: "p", parameters: { aspectRatio: "16:9" } }] });
+      expect.fail("parameters.aspectRatio must be rejected");
+    } catch (error) {
+      const failure = (error as LaneDomainFailure).failure;
+      expect(failure.code).toBe("tool_arguments_invalid");
+      expect(failure.useInstead).toBeUndefined();
+      expect(failure.issues?.[0]?.path).toBe("shots.0.parameters.aspectRatio");
+      const rendered = renderLaneToolFailure(failure);
+      expect(rendered).toMatch(/set aspectRatio on the shot/);
+      expect(rendered).not.toMatch(/Use draft_shots instead/);
+    }
+    expect(() => wrongVerbFailure({ attempted: "draft_shots", useInstead: "draft_shots", because: "self" }))
+      .toThrow(/cannot redirect "draft_shots" to itself/);
     // 阳性对照：写在自己的位置上不拒。
     expect(() => draftShots.prepareArguments!({ shots: [{ prompt: "p", aspectRatio: "16:9" }] })).not.toThrow();
   });

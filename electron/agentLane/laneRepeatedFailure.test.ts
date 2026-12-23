@@ -3,7 +3,6 @@ import {
   createLaneRepeatedFailureTracker,
   LANE_IDENTICAL_FAILURE_BLOCK,
   LANE_PROGRESSIVE_FAILURE_BLOCK,
-  LANE_REPEATED_FAILURE_BLOCK,
 } from './laneRepeatedFailure.mjs';
 
 const WALL_FAILURE = { code: 'surface_port_stale' };
@@ -20,11 +19,11 @@ describe('lane repeated-failure tracker', () => {
     expect(blockedIdentical?.reason).toMatch(/after the user's next message/);
 
     const progressive = createLaneRepeatedFailureTracker();
-    for (let index = 1; index < LANE_REPEATED_FAILURE_BLOCK; index += 1) {
+    for (let index = 1; index < LANE_PROGRESSIVE_FAILURE_BLOCK; index += 1) {
       progressive.note('read_script', true, WALL_FAILURE, { section: index });
       expect(progressive.block('read_script')).toBeNull();
     }
-    progressive.note('read_script', true, WALL_FAILURE, { section: LANE_REPEATED_FAILURE_BLOCK });
+    progressive.note('read_script', true, WALL_FAILURE, { section: LANE_PROGRESSIVE_FAILURE_BLOCK });
     const blocked = progressive.block('read_script');
     expect(blocked?.reason).toMatch(new RegExp(`failed ${LANE_PROGRESSIVE_FAILURE_BLOCK} times in a row since it last succeeded`));
     expect(blocked?.reason).toMatch(/one more call to it ends this turn/);
@@ -85,18 +84,18 @@ describe('lane repeated-failure tracker', () => {
   // 2026-09-17：用户照着 Agent 的建议去点开文稿页也救不回来——熔断只认工具结果。现在用户再说一句话就解除。
   it('a new user message resets the streak so the tool can be tried again', () => {
     const tracker = createLaneRepeatedFailureTracker();
-    for (let index = 0; index < LANE_REPEATED_FAILURE_BLOCK; index += 1) tracker.note('read_script', true, WALL_FAILURE);
+    for (let index = 0; index < LANE_PROGRESSIVE_FAILURE_BLOCK; index += 1) tracker.note('read_script', true, WALL_FAILURE);
     expect(tracker.block('read_script')).not.toBeNull();
     tracker.reset();
     expect(tracker.block('read_script')).toBeNull();
     // 阳性对照：解除后再撞满，照样拦。
-    for (let index = 0; index < LANE_REPEATED_FAILURE_BLOCK; index += 1) tracker.note('read_script', true, WALL_FAILURE);
+    for (let index = 0; index < LANE_PROGRESSIVE_FAILURE_BLOCK; index += 1) tracker.note('read_script', true, WALL_FAILURE);
     expect(tracker.block('read_script')).not.toBeNull();
   });
 
   // ── 2026-09-21 撞满转提问 ──────────────────────────────────────────────
 
-  it('三振/撞限之后点名 ask_user，并把上次拒收给的合法值当成选项交出去', () => {
+  it('撞限之后点名 ask_user，并把上次拒收给的合法值当成选项交出去', () => {
     const tracker = createLaneRepeatedFailureTracker();
     for (let index = 0; index < LANE_IDENTICAL_FAILURE_BLOCK; index += 1) {
       tracker.note('draft_shots', true, ['9:16', '16:9', '1:1'], { same: true });
@@ -126,6 +125,28 @@ describe('lane repeated-failure tracker', () => {
     expect(tracker.exhausted()).toEqual({ attempts: 3, allowed: ['9:16', '16:9'] });
     // 用户又说了一句话 = 回合边界：这一条和 block() 用的是同一个归零点，不许各归各的。
     tracker.reset();
+    expect(tracker.exhausted()).toBeUndefined();
+  });
+
+  it('exhausted() keeps blocked tool A attribution when unblocked tool B fails next, and falls back when newer blocked tool C succeeds', () => {
+    const tracker = createLaneRepeatedFailureTracker();
+    tracker.note('draft_shots', true, ['9:16', '16:9'], { same: true });
+    tracker.note('draft_shots', true, ['9:16', '16:9'], { same: true });
+    expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['9:16', '16:9'] });
+
+    // An unrelated single failure on another tool must not erase draft_shots's exhausted attribution.
+    tracker.note('generate', true, WALL_FAILURE, { once: true });
+    expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['9:16', '16:9'] });
+
+    // If a second tool also trips and later succeeds, attribution returns to draft_shots.
+    tracker.note('read_script', true, ['part-1'], { part: 1 });
+    tracker.note('read_script', true, ['part-1'], { part: 1 });
+    expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['part-1'] });
+    tracker.note('read_script', false);
+    expect(tracker.exhausted()).toEqual({ attempts: 2, allowed: ['9:16', '16:9'] });
+
+    // Once draft_shots itself succeeds, exhausted() clears.
+    tracker.note('draft_shots', false);
     expect(tracker.exhausted()).toBeUndefined();
   });
 });

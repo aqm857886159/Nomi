@@ -121,7 +121,6 @@ const LAYER_HOSTS: Readonly<Record<string, 'window' | 'canvas-cell'>> = {
   'src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx': 'canvas-cell',
   'src/workbench/onboarding/JourneyTourController.tsx': 'window',
   'src/workbench/promptLibrary/PromptPreviewOverlay.tsx': 'window',
-  'src/workbench/timeline/TimelineShortcutsDialog.tsx': 'window',
 }
 
 /** 长得像模态、但不登记的：每条写清为什么它开着时工作区仍然该接输入，或者为什么已经被别的层盖着。 */
@@ -165,14 +164,23 @@ describe('模态输入层普查：模态的宿主', () => {
     expect(missing).toEqual([])
   })
 
-  it('只盖画布格的宿主把盖住的那一格传给 covers；整窗宿主不传', () => {
+  it('只盖画布格的宿主把盖住的那一格传给 covers；整窗宿主不传（或传 null 以登记 handlers）', () => {
     for (const [file, scope] of Object.entries(LAYER_HOSTS)) {
       const entry = SOURCES.find((candidate) => candidate.rel === file)
       if (!entry) continue
       const imported = namedImports(entry, 'src/design/modalInputLayer')
       visit(entry.source, (node) => {
         if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || imported.get(node.expression.text) !== 'useModalInputLayer') return
-        expect(node.arguments.length, `${file} 的 covers`).toBe(scope === 'canvas-cell' ? 2 : 1)
+        const coversArg = node.arguments[1]
+        const isNullish = !coversArg || coversArg.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(coversArg) && coversArg.text === 'undefined')
+        if (scope === 'canvas-cell') {
+          expect(node.arguments.length, `${file} 的参数个数`).toBeGreaterThanOrEqual(2)
+          expect(node.arguments.length, `${file} 的参数个数`).toBeLessThanOrEqual(3)
+          expect(isNullish, `${file} 必须传 covers`).toBe(false)
+        } else {
+          expect([1, 3], `${file} 的参数个数`).toContain(node.arguments.length)
+          expect(isNullish, `${file} 的 covers 必须为 null/省略`).toBe(true)
+        }
       })
     }
   })
@@ -256,7 +264,7 @@ type ListenerRole =
 
 const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: string }>> = {
   'src/design/AnchoredPopover.tsx': { role: 'own-layer', why: '浮层自己的 Esc' },
-  'src/design/useOverlayEscape.ts': { role: 'own-layer', why: '手写弹层的 Esc 原语，有 hasOpenDialogAbove 仲裁' },
+  'src/design/modalInputLayer.ts': { role: 'own-layer', why: '模态输入层唯一的 document keydown 派发器：Escape / Arrow 只派给栈顶层' },
   'src/ui/app-shell/shell/ShellAgentHost.tsx': { role: 'boundary', why: 'Mod+J / Mod+\\ 是整窗命令，整窗模态开着时不响应' },
   'src/ui/app-shell/shell/ShellRail.tsx': { role: 'own-layer', why: '抽屉自己的 Esc；抽屉是非模态，上面有弹层时按 DOM 让路（含菜单和非模态对话框，比输入层宽）' },
   'src/ui/browser/dialog/NomiBrowserDialog.tsx': { role: 'browser', why: '浏览器对话框自己的键；对话框本身已登记输入层' },
@@ -265,29 +273,20 @@ const GLOBAL_LISTENERS: Readonly<Record<string, { role: ListenerRole; why: strin
   'src/ui/browser/popover/useBrowserAssetActions.ts': { role: 'browser', why: '素材盒里的 Delete / Cmd+A，只在素材盒开着、有选中时生效，不碰工作区' },
   'src/ui/browser/window/useResizableFloatingWindow.ts': { role: 'browser', why: '拖动素材盒窗口边的手势' },
   'src/ui/onboarding/ApimartConnectPage.tsx': { role: 'boundary', why: '连接 APIMart 整窗平级页的 Esc 返回来处（模态覆盖时让位）' },
-  'src/ui/onboarding/ModelSettingsDetailDialog.tsx': { role: 'own-layer', why: '模型详情对话框自己的 Esc' },
   'src/ui/onboarding/useModelSettingsPageFocus.ts': { role: 'state', why: '记打开页面的触发元素，用来还焦点' },
-  'src/ui/onboarding/workflowPage/ComfyuiWorkflowSettingsPage.tsx': { role: 'own-layer', why: '工作流设置页自己的 Esc' },
   'src/ui/onboarding/workflowPage/WorkflowNodeMenu.tsx': { role: 'own-layer', why: '菜单自己的 Esc' },
   'src/workbench/ai/ProjectAgentResidentShell.tsx': { role: 'own-layer', why: 'Agent 面板弹层点外面收起' },
   'src/workbench/assets/AssetLibraryPanel.tsx': { role: 'own-layer', why: '素材库筛选菜单自己的 Esc' },
-  'src/workbench/assets/AssetPreviewDialog.tsx': { role: 'own-layer', why: '素材预览自己的 Esc 和翻页' },
   'src/workbench/generation/list/GenerationListView.tsx': { role: 'boundary', why: '列表详情的 Esc' },
-  'src/workbench/generationCanvas/components/ScreenshotCropOverlay.tsx': { role: 'boundary', why: '灯箱自己的 Esc：画布宿主活动且自己在最上面才接' },
   'src/workbench/generationCanvas/components/canvasDropActiveFlag.ts': { role: 'state', why: '记拖放进行中，不执行命令' },
   'src/workbench/generationCanvas/components/useCanvasContextNodeMenu.ts': { role: 'state', why: '指针被系统取消时清掉待开的菜单状态' },
   'src/workbench/generationCanvas/nodes/parameterPanelPlacement.ts': { role: 'boundary', why: '参数面板的外点和 Esc' },
-  'src/workbench/generationCanvas/nodes/NodeMediaPreviewDialog.tsx': { role: 'boundary', why: '灯箱自己的 Esc 和方向键：画布宿主活动且自己在最上面才接' },
-  'src/workbench/generationCanvas/nodes/NodeShotCutPanel.tsx': { role: 'boundary', why: '灯箱自己的 Esc：画布宿主活动且自己在最上面才接' },
   'src/workbench/onboarding/HandbookPanel.tsx': { role: 'own-layer', why: '手册自己的 Esc' },
   'src/workbench/onboarding/OnboardingSpotlight.tsx': { role: 'own-layer', why: '教学聚光灯自己的 Esc / 外点' },
   'src/workbench/preview/EditingLayoutMenu.tsx': { role: 'own-layer', why: '布局菜单自己的 Esc' },
   'src/workbench/project/useProjectWindowLifecycle.ts': { role: 'window-command', why: '窗口硬刷新前先存盘，和有没有弹层无关' },
-  'src/workbench/promptLibrary/PromptPreviewOverlay.tsx': { role: 'own-layer', why: '提示词预览自己的 Esc' },
-  'src/workbench/settings/SettingsDialog.tsx': { role: 'own-layer', why: '设置对话框自己的 Esc' },
   'src/workbench/taskCenter/TaskCenterPanel.tsx': { role: 'own-layer', why: '任务中心自己的 Esc' },
   'src/workbench/timeline/TimelinePanel.tsx': { role: 'boundary', why: '时间轴快捷键和帮助键' },
-  'src/workbench/timeline/TimelineShortcutsDialog.tsx': { role: 'own-layer', why: '帮助框自己的 ?，自己在最上面才接' },
   'src/workbench/timeline/timelineGesture.ts': { role: 'boundary', why: '片段拖动手势，面失权就打断' },
 }
 
@@ -366,5 +365,72 @@ describe('模态输入层普查：inert 只由渲染写', () => {
   it('生产代码里没有命令式写 inert 的地方', () => {
     const writes = SOURCES.flatMap((entry) => imperativeInertWrites(entry.source).map((hit) => `${entry.rel}: ${hit}`))
     expect(writes, '谁该点不动由宿主在渲染里算（画布格见 GenerationWorkspace + useRegionCoveredByModalInputLayer），别在事件或 effect 里改 inert').toEqual([])
+  })
+})
+
+// ── ③ addEventListener('keydown', ...) 只减不增门岗（2026-12-20）──────────────────
+
+const KEYDOWN_BASELINE_URL = new URL('../../scripts/keydown-listener-baseline.json', import.meta.url)
+
+function keydownListenerCounts(sources: readonly SourceEntry[]): Record<string, number> {
+  const counts: Record<string, number> = {}
+  for (const entry of sources) {
+    if (entry.rel === 'src/design/modalInputLayer.ts') continue
+    let count = 0
+    visit(entry.source, (node) => {
+      if (!ts.isCallExpression(node)) return
+      const callee = node.expression
+      const arg0 = node.arguments[0]
+      if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'addEventListener' && arg0 && ts.isStringLiteralLike(arg0) && arg0.text === 'keydown') {
+        count += 1
+      }
+    })
+    if (count > 0) counts[entry.rel] = count
+  }
+  return Object.fromEntries(Object.keys(counts).sort().map((key) => [key, counts[key]]))
+}
+
+function checkKeydownListenerBaseline(actual: Record<string, number>, maxPerFile: Record<string, number>): string[] {
+  const errors: string[] = []
+  const allFiles = [...new Set([...Object.keys(actual), ...Object.keys(maxPerFile)])].sort()
+  for (const file of allFiles) {
+    const now = actual[file] ?? 0
+    const limit = maxPerFile[file]
+    if (limit === undefined) {
+      errors.push(`新增 addEventListener('keydown', ...)：${file}（${now} 处）。请改为向 src/design/modalInputLayer.ts 登记 onEscape`)
+    } else if (now > limit) {
+      errors.push(`addEventListener('keydown', ...) 数量增加：${file}（${limit} → ${now}）。请改为向 src/design/modalInputLayer.ts 登记 onEscape`)
+    } else if (now < limit) {
+      errors.push(`基线可下调：${file}（基线 ${limit}，实际 ${now}）。请同步下调 scripts/keydown-listener-baseline.json`)
+    }
+  }
+  return errors
+}
+
+describe("模态输入层普查：addEventListener('keydown') 只减不增", () => {
+  const baseline = JSON.parse(fs.readFileSync(KEYDOWN_BASELINE_URL, 'utf8')) as { maxPerFile: Record<string, number> }
+
+  it('反例：新增一处 addEventListener(keydown) 会判红（新文件、存量文件增量、未下调基线）', () => {
+    const base = { 'src/a.tsx': 1 }
+    expect(checkKeydownListenerBaseline({ 'src/a.tsx': 1, 'src/new.tsx': 1 }, base)).toHaveLength(1)
+    expect(checkKeydownListenerBaseline({ 'src/a.tsx': 2 }, base)).toHaveLength(1)
+    expect(checkKeydownListenerBaseline({}, base)).toHaveLength(1)
+    const parsed = ts.createSourceFile('src/new.tsx', "el.addEventListener('keydown', onKey)", ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    expect(checkKeydownListenerBaseline(keydownListenerCounts([{ rel: 'src/new.tsx', source: parsed }]), {})).toHaveLength(1)
+  })
+
+  it('正例：存量不变通过，modalInputLayer.ts 自身与注释/字符串除外', () => {
+    const dispatcher = ts.createSourceFile('src/design/modalInputLayer.ts', "document.addEventListener('keydown', fn)", ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+    const commentOnly = ts.createSourceFile('src/b.tsx', "// el.addEventListener('keydown', fn)\nconst s = \"window.addEventListener('keydown', fn)\"", ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    const existing = ts.createSourceFile('src/a.tsx', "window.addEventListener('keydown', fn)", ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    expect(checkKeydownListenerBaseline(keydownListenerCounts([
+      { rel: 'src/design/modalInputLayer.ts', source: dispatcher },
+      { rel: 'src/b.tsx', source: commentOnly },
+      { rel: 'src/a.tsx', source: existing },
+    ]), { 'src/a.tsx': 1 })).toEqual([])
+  })
+
+  it('生产代码 addEventListener(keydown) 与基线严格一致（只许下调、不许新增）', () => {
+    expect(checkKeydownListenerBaseline(keydownListenerCounts(SOURCES), baseline.maxPerFile)).toEqual([])
   })
 })

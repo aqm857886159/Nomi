@@ -8,7 +8,9 @@
 // 量什么：
 //   · scopePlanMs（主指标）：group 意图规划 40 个（分行、默认勾、分波），一轮 200 次的平均单次耗时；
 //   · scopeNarrowMs：卡上取消勾选一半再问主人（缩范围重算分波），一轮 200 次的平均单次耗时；
-//   · scopeToolbarMs：浮条判断「这 300 个里还有没有能勾的」（hasSelectableScopeRow），一轮 200 次的平均单次耗时。
+//   · scopeToolbarMs：浮条判断「这 300 个里还有没有能勾的」（hasSelectableScopeRow），一轮 200 次的平均单次耗时；
+//   · scopePriceMs：开卡时给规划出的每一行备一张问价单（priceCandidateOf，和发送键问价同一个出口：解析参考 + 装请求体，不连网），
+//     一轮 200 次的平均单次耗时。问价单在卡出现之前同步装好，所以它和规划一起算进「点「生成整组」到卡出现」。
 // 接口同 tests/perf/node-json-bench.mjs 的约定：--runs N --out 文件 → { runs, noisy, metrics: { 名字: number[] } }。
 import { currentPerfMachine } from '../../scripts/perf-scenarios-lib.mjs'
 import fs from 'node:fs'
@@ -22,6 +24,7 @@ const output = arg('--out', '')
 if (!output || !Number.isInteger(runs) || runs < 1) throw new Error('Use --out <result.json> and a positive --runs')
 
 const { planGenerationScope, narrowGenerationScope, hasSelectableScopeRow } = tsxRequire('../../electron/shared/agentCapabilities/generationShotScope.ts', import.meta.url)
+const { priceCandidateOf } = tsxRequire('../../src/workbench/generationCanvas/spend/useNodePricePreview.ts', import.meta.url)
 
 const ANCHORS = 60
 const SHOTS = 240
@@ -56,11 +59,24 @@ const time = (fn) => {
 const base = planGenerationScope({ intent: 'group', selection, facts })
 const half = base.members.filter((_id, index) => index % 2 === 0)
 let sink = base
-const metrics = { scopePlanMs: [], scopeNarrowMs: [], scopeToolbarMs: [] }
+// 同一张画布的节点形状（问价只读模型、参数和参考边）：参考卡一半角色一半场景，镜头图 / 视频交替，都选了模型。
+const imageModel = { modelVendor: 'apimart', modelKey: 'gpt-image-2' }
+const videoModel = { modelVendor: 'apimart', modelKey: 'doubao-seedance-2.5-sample', archetype: { id: 'seedance-2.5-apimart-sample', modeId: 't2v' }, duration: 5 }
+const canvasNode = ({ id }, index) => id.startsWith('anchor-')
+  ? { id, kind: index % 2 ? 'scene' : 'character', prompt: id, position: { x: 0, y: 0 }, meta: { ...imageModel } }
+  : { id, kind: index % 2 ? 'video' : 'image', prompt: id, position: { x: 0, y: 0 }, meta: index % 2 ? { ...videoModel } : { ...imageModel } }
+const graph = { nodes: items.map(canvasNode), edges: edges.map((edge, index) => ({ id: `edge-${index}`, ...edge })) }
+// 卡上每一行都备一张（逐项卡含默认没勾的，勾选只过滤），所以按规划出的全部行量，不只按默认勾上的。
+const rowIds = new Set(base.rows.map((row) => row.id))
+const membersOnCard = graph.nodes.filter((node) => rowIds.has(node.id))
+const priceCard = () => membersOnCard.map((node) => priceCandidateOf(node, graph))
+if (priceCard().some((candidate) => !candidate.request)) throw new Error('量具自检失败：有一行没装出问价单（量到的会是吞错的快路径）')
+const metrics = { scopePlanMs: [], scopeNarrowMs: [], scopeToolbarMs: [], scopePriceMs: [] }
 for (let run = 0; run < runs; run += 1) {
   metrics.scopePlanMs.push(time(() => { sink = planGenerationScope({ intent: 'group', selection, facts }) }))
   metrics.scopeNarrowMs.push(time(() => { sink = narrowGenerationScope(base, half, facts) }))
   metrics.scopeToolbarMs.push(time(() => { hasSelectableScopeRow('group', items) }))
+  metrics.scopePriceMs.push(time(() => { sink = priceCard() }))
 }
 if (!sink || !allIds.length) throw new Error('量具自检失败：没有算出规划')
 

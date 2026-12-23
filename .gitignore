@@ -9,7 +9,8 @@ node_modules
 dist/
 dist-electron/
 dist-local/
-release/
+# 只挡根目录的打包输出；docs/release/ 下的挡版清单、体检回执要进仓库
+/release/
 .tmp/
 .turbo/
 coverage/
@@ -201,3 +202,6 @@ docs/evidence/**/FAIL-*.png
 
 # Claude Design 运行时，拍板源只引用、不入库
 docs/design/boards/**/source/support.js
+
+# 官网活演示：上线时由 build:site 现打包（vite.siteDemo.config.ts），产物不进仓库
+marketing/assets/demo/

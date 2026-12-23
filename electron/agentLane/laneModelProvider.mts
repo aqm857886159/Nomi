@@ -26,14 +26,14 @@ import { logWarn } from '../logging/logger.js';
 
 export type { NomiStreamGuard } from './laneProviderGuard.mjs';
 
-export type { NomiModelConfig, NomiPricingBasis } from '../shared/agentLane/laneModelConfig.js';
+export type { NomiModelConfig } from '../shared/agentLane/laneModelConfig.js';
 
 const THINKING_LEVEL_KEY_SET = new Set<string>(GENERATED_THINKING_LEVELS);
 const thinkingLevelMapSchema: z.ZodType<ThinkingLevelMap> = z
   .record(z.string().nullable())
   .refine((value) => Object.keys(value).every((key) => THINKING_LEVEL_KEY_SET.has(key)), 'thinkingLevelMap keys must be valid ThinkingLevel');
 
-export const modelConfigSchema = z.object({
+const modelConfigSchema = z.object({
   kind: z.enum(['openai-compatible', 'openai-responses', 'anthropic', 'google-generative-ai']),
   providerId: z.string().min(1).refine((value) => value === value.trim(), 'providerId must be exact'),
   modelId: z.string().min(1).refine((value) => value === value.trim(), 'modelId must be exact'),

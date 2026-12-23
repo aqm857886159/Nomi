@@ -13,7 +13,6 @@ import { enLibraries, zhLibraries } from "../../../src/i18n/locales/libraries";
 describe("capabilityErrorProjection (single owner for model semantics & MCP projection)", () => {
   it("projects domain, transport, and lane codes consistently across model and MCP zh-CN/en", () => {
     const codes = [
-      "surface_authority_denied",
       "document_position_unavailable",
       "timeline_plan_invalid",
       "move_overlap",
@@ -29,7 +28,7 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
     for (const code of codes) {
       const model = projectForModel({
         code,
-        toolName: code === "surface_authority_denied" ? "edit_timeline" : "apply_edit_plan",
+        toolName: "apply_edit_plan",
         diagnostics: code === "move_overlap"
           ? [{ path: "operations.0.startFrame", code: "move_overlap", message: "Overlaps clip-b at frame 24" }]
           : undefined,
@@ -61,7 +60,7 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
     expect(unknown.recoveryAction).toBe("feedback");
   });
 
-  it("guides document_position_unavailable toward reading/writing full script and preserves targetSurface inference", () => {
+  it("guides document_position_unavailable toward a fresh selection without widening edits", () => {
     const docPos = projectForModel({
       code: "document_position_unavailable",
       toolName: "insert_at_cursor",
@@ -70,6 +69,8 @@ describe("capabilityErrorProjection (single owner for model semantics & MCP proj
     expect(docPos.targetSurface).toBe("creation");
     expect(docPos.nextAction).toContain("read_script");
     expect(docPos.nextAction).toContain("write_script");
+    expect(docPos.nextAction).toContain("select the text");
+    expect(docPos.nextAction).not.toContain("append/replace");
 
     expect(inferTargetSurfaceForTool("edit_timeline")).toBe("preview");
     expect(inferTargetSurfaceForTool("create_canvas_nodes")).toBe("generation");

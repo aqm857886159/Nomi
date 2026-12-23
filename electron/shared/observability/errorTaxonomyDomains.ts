@@ -290,6 +290,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     forbidden: 'account',
     'not-found': 'user',
     'html-not-media': 'vendor',
+    'unrecognized-media': 'ours',
     'too-large': 'user',
     timeout: 'network',
     'blocked-by-client': 'user',
@@ -327,6 +328,14 @@ const DOMAIN_PROBLEM_CLASSES = {
     RUN_ACTIVE: 'user',
     RUN_MODELS_MISSING: 'user',
     START_FAILED: 'unknown',
+  },
+  providerRemoval: {
+    stale_fingerprint: 'user',
+    not_found: 'user',
+    invalid_scope: 'user',
+    approval_required: 'user',
+    declined: 'user',
+    cancelled: 'user',
   },
   modelList: {
     unsupported: 'vendor',
@@ -395,7 +404,6 @@ const DOMAIN_PROBLEM_CLASSES = {
     approval_denied_by_policy: 'account',
     approval_denied_by_user: 'user',
     tool_cancelled: 'user',
-    surface_authority_denied: 'account',
     coding_access_denied: 'account',
     unknown_tool: 'user',
     question_has_no_one_to_ask: 'user',
@@ -455,6 +463,8 @@ export type VideoDepthErrorCode = DomainWireCode<'videoDepth'>
 export type TranscriptErrorCode = DomainWireCode<'transcript'>
 
 export type ExistingConnectionErrorCode = DomainWireCode<'connection'>
+
+export type RemovalFailureCode = DomainWireCode<'providerRemoval'>
 
 export type ModelListFailureKind = DomainWireCode<'modelList'>
 

@@ -76,12 +76,8 @@ await once(server, 'listening')
 const origin = `http://127.0.0.1:${server.address().port}`
 
 const readTipLines = (tip) => tip.evaluate((el) => {
-  const copy = el.cloneNode(true)
-  for (const hidden of copy.querySelectorAll('[role="tooltip"]')) hidden.remove()
-  const visibleText = (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentElement?.closest('[role="tooltip"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
-  })
+  const visibleText = (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
   const chars = []
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     for (let i = 0; i < n.data.length; i += 1) {
@@ -196,13 +192,14 @@ try {
         await win.keyboard.press('Escape')
       }
 
-      // 1) Seedance 2.0 Mini · 5s 720p → 1.95 积分 / ¥(0.195 × 参考汇率) / $0.195
+      // 1) Seedance 2.0 Mini · 5s 720p → ≈1.95 积分 / ≈¥(0.195 × 参考汇率) / ≈$0.195
       await pickModel(/^Seedance 2\.0 Mini$/, 'Seedance 2.0 Mini')
       await setParam('duration', 5)
       await setParam('resolution', '720p')
 
       const unitBtn = composer.locator('[data-send-cost="credits"]')
-      const expectedCredits = '1.95'
+      // 积分也是估价：带「≈」（用户 12-20 拍板，推翻 M4 原稿「积分印纯数字」）。
+      const expectedCredits = '≈1.95'
       const cnyPure = `¥${(0.195 * FX_RATE).toFixed(2)}`
       const ratePair = `$1 ≈ ¥${FX_RATE}`
       await expect(unitBtn, 'board:ModelSurfaces/cost.send-pill').toHaveText(expectedCredits, { timeout: stationTimeout() })
@@ -328,11 +325,12 @@ try {
       await pickModel(/^Seedance 2\.0$/, 'Seedance 2.0')
       await setParam('resolution', '1080p')
       await setParam('duration', 15)
-      const fullCost = '53.16'
+      // 积分也带「≈」（用户 12-20 拍板，同上）。
+      const fullCost = '≈53.16'
       await expect(unitBtn).toHaveText(fullCost, { timeout: stationTimeout() })
       if (locale === 'zh-CN') {
         const modeChipText = (await composer.locator('[data-bar-segment="model-params"] button[aria-haspopup="listbox"]').nth(1).innerText()).trim()
-        assert(modeChipText.length > 0, `zh-CN mode chip stays visible alongside compact 53.16 pill (got "${modeChipText}")`)
+        assert(modeChipText.length > 0, `zh-CN mode chip stays visible alongside compact ≈53.16 pill (got "${modeChipText}")`)
         rec.zhModeChipWithLongestCredits = modeChipText
       }
 

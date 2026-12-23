@@ -26,8 +26,6 @@ import {
 import type { LaneToolPublicFailure } from '../shared/agentLane/laneToolFailureEnvelope.js';
 import type { LaneToolOwnFailureCode } from '../shared/observability/errorTaxonomy.js';
 import {
-  inferTargetSurfaceForTool,
-  normalizeCapabilityTargetSurface,
   sanitizeCapabilityErrorText,
   toolField,
 } from '../shared/agentCapabilities/capabilityErrorProjection.js';
@@ -40,7 +38,7 @@ import { MalformedJsonArgumentError } from '../shared/agentCapabilities/modelArg
 import type { LaneToolFailureEvent } from './laneRuntimePort.js';
 
 /** 被熔断拦下的那一次调用的码（立即结果没有 `details`，码写在正文首行）。 */
-export const LANE_TOOL_RETRY_STOPPED_CODE = 'tool_retry_stopped' satisfies LaneToolOwnFailureCode;
+const LANE_TOOL_RETRY_STOPPED_CODE = 'tool_retry_stopped' satisfies LaneToolOwnFailureCode;
 
 /** before_tool may reject with a plain instruction. Typed failures keep their own projection. */
 export function beforeToolRefusal(error: unknown): string | undefined {
@@ -177,15 +175,6 @@ export function createLaneToolInputBoundary(options: Readonly<{
 
   function derivedFailure({ toolName, args, text }: Readonly<{ toolName: string; args: unknown; text: string }>): LaneToolPublicFailure | undefined {
     if (text.startsWith(stoppedHead(toolName))) return { code: LANE_TOOL_RETRY_STOPPED_CODE, recoveryAction: 'feedback' };
-    if (text.startsWith('surface_authority_denied:')) {
-      const match = /requires the ([a-z_-]+) surface/i.exec(text);
-      const targetSurface = normalizeCapabilityTargetSurface(match?.[1]) ?? inferTargetSurfaceForTool(toolName);
-      return {
-        code: 'surface_authority_denied',
-        recoveryAction: 'feedback',
-        ...(targetSurface ? { targetSurface } : {}),
-      };
-    }
     const tool = args === undefined ? undefined : originals.get(toolName);
     let own: ReturnType<typeof prepared> | undefined;
     try { own = tool ? prepared(tool, args) : undefined; } catch { own = undefined; }

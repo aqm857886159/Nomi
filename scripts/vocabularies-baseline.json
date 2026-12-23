@@ -99,7 +99,6 @@
         "project_scope_required",
         "skill_invalid",
         "stale_revision",
-        "surface_authority_denied",
         "surface_port_stale",
         "surface_port_suspended",
         "surface_port_unavailable",
@@ -1987,9 +1986,10 @@
         "failed",
         "menu",
         "result",
-        "running"
+        "running",
+        "stale"
       ],
-      "reason": "AI 编辑会话自己的四个状态（菜单 / 进行中 / 结果 / 失败）：会话的唯一 owner 就是这个插件状态，没有别处定义同一组状态可以复用。",
+      "reason": "AI 编辑会话自己的五个状态（菜单 / 进行中 / 结果 / 失败 / 原文已变更）。stale 表示旧结果不再适用于当前原文，重试需读取新原文。状态由改写插件统一维护。",
       "site": "src/workbench/creation/aiRewrite/rewriteSession.ts::type:RewriteStatus/type-union"
     },
     {
@@ -2347,6 +2347,17 @@
       ],
       "reason": "Canonical transcript honesty state machine shared by electron/video/understanding.ts, transcriptCache.ts, and transcript.read capability/MCP projections (docs/plan/2026-12-13-e-edit-slice2b-transcript.md): distinguishes silent media (no_audio), missing cache (untranscribed), untimed/truncated text (partial), failed ASR, and verified timed transcripts (complete).",
       "site": "electron/shared/agentCapabilities/transcriptRead.ts::variable:transcriptStatusSchema/z.enum"
+    },
+    {
+      "members": [
+        "done",
+        "handed-over",
+        "idle",
+        "paused",
+        "playing"
+      ],
+      "reason": "官网活演示轨迹自己的播放状态（src/siteDemo）：自动演示播放中 / 被暂停 / 播完 / 访客接手 / 还没开播。只活在演示页内存里，应用里没有同一件事（时间轴播放头只有播放 / 暂停，没有「交给访客」），不与它合并。",
+      "site": "src/siteDemo/kit/demoTrack.ts::type:TrackStatus/type-union"
     }
   ],
   "debt": [

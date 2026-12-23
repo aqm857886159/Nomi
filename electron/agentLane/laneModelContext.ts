@@ -131,7 +131,7 @@ function formatModelCapabilityBrief(entry: AgentModelEntry): string {
  * 用户眼里这个模型叫什么：渲染层随这条消息一起给的 `displayName`（卡上 / 模型框 / 设置里同一个名字），
  * 没给就退回目录的 `label`，再没有才是 modelId。**id 永远不当名字**——找不到名字时括号里照样把 id 标成 id。
  */
-export function modelDisplayNameOf(context: Pick<LaneComposerContext, 'availableModels'>, vendor: string | null | undefined, modelId: string): string {
+function modelDisplayNameOf(context: Pick<LaneComposerContext, 'availableModels'>, vendor: string | null | undefined, modelId: string): string {
   const entry = (context.availableModels ?? []).find(item => item.modelId === modelId && (vendor === undefined || vendor === null || item.vendor === vendor))
   return entry?.displayName || entry?.label || modelId
 }
@@ -230,12 +230,13 @@ export function formatLaneModelIndex(context: LaneComposerContext, defaults?: La
       byResolution.set(resolution, names);
     }
     const modes = [...byResolution].map(([resolution, names]) => `${names.join(',')}${resolution ? `[${resolution}]` : ''}`).join('/');
-    lines.push(`${modelHandleOf(entry)}${entry.displayName ? `（显示名：${entry.displayName}）` : ''}: ${modes}`);
+    const safeDisplay = entry.displayName?.replace(/[\r\n]+/g, ' ').trim();
+    lines.push(`${modelHandleOf(entry)}: ${modes}${safeDisplay ? `（显示名：${safeDisplay}）` : ''}`);
   }
   const declaredLines = formatDeclaredDefaults(defaults, context);
   if (!lines.length && !selected && !declaredLines.length) return '';
   return [
-    '可用模型索引（完整名字: modeId[resolution]；* 是默认模式，逗号并列模式共用同一档位；draft_shots 的 model 原样抄冒号前的完整名字）：',
+    '可用模型索引（完整名字: modeId[resolution]（显示名：…）；* 是默认模式，逗号并列模式共用同一档位；draft_shots 的 model 原样抄「: 」前的完整名字）：',
     ...(selected ? [`text ${modelHandleOf({ modelId: selected.modelKey, vendor: selected.vendorKey })}（当前对话）`] : []),
     ...lines,
     ...MODEL_ANCHOR_GUIDANCE,

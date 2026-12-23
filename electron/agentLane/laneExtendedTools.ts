@@ -56,7 +56,8 @@ function operationIdOf(result: unknown): string | undefined {
 /** One receipt for an explicit policy decision that already started generation. */
 function startedGenerationAction(result: unknown): LaneToolNextAction {
   const jobId = operationIdOf(result)
-  return { kind: 'job_running', userSees: 'The user is in full-auto approval mode, so Nomi approved the spend on the authorisation they gave when switching in: generation has started and their provider credit is being spent. No card is waiting for them; progress shows in the task list.', ...(jobId ? { jobId } : {}) }
+  return { kind: 'job_running', ...(jobId ? { jobId, operationId: jobId } : {}),
+    userSees: 'The user is in full-auto approval mode, so Nomi approved the spend on the authorisation they gave when switching in: generation has started and their provider credit is being spent. No card is waiting for them. Live generation status and results appear automatically in the chat and on the canvas; do not tell the user it is still running or point them elsewhere to check progress.' }
 }
 
 /**
@@ -141,11 +142,20 @@ function nextActionFor(
         userSees: confirmed ? 'The nodes are gone from the canvas after the user confirmed.' : 'The nodes are gone from the canvas.' }
     case 'export_video':
       return { kind: 'job_running', userSees: 'The export is running; progress shows in the task list.', ...(typeof record.jobId === 'string' ? { jobId: record.jobId } : {}) }
-    case 'cancel_job':
+    case 'cancel_job': {
+      // 交给过画布的生成：回执跟着逐镜实情走。有镜已经发给供应商时不许说「取消了」。
+      const stop = (record.operation as { stop?: { alreadySent: readonly { number: number }[]; notSent: readonly { number: number }[] } } | undefined)?.stop
+      if (stop?.alreadySent.length) {
+        const list = (shots: readonly { number: number }[]) => shots.map((shot) => shot.number).join(', ')
+        return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
+          userSees: `Not stopped: shot ${list(stop.alreadySent)} already sent to the provider, cannot be recalled and will still be billed.`
+            + (stop.notSent.length ? ` Shot ${list(stop.notSent)} was never sent and will not be.` : '') }
+      }
       return { kind: confirmed ? 'user_sees_confirm_card' : 'none',
         userSees: confirmed
           ? 'The job was cancelled after the user confirmed; credit already spent is not refunded.'
           : 'The job was cancelled; credit already spent is not refunded.' }
+    }
     case 'save_skill':
       return { kind: 'none', userSees: 'The skill is in the user\'s library and can be deleted there.' }
     default:
@@ -188,8 +198,8 @@ function generateDecisionAction(result: unknown, decision: ReturnType<typeof gen
       userSees: `While the priced card was waiting, the user wrote: "${decision.userSaid}". That is his answer for the shots he had not decided yet. ${receipt.userSees} Do what he wrote (revise the draft with draft_shots if he asked for changes).` }
   }
   if (decision?.outcome === 'approved') {
-    return { kind: 'job_running', ...(operationId ? { jobId: operationId } : {}),
-      userSees: 'The user approved the priced card, so generation has started and their provider credit is being spent. No card is waiting any more; progress shows in the task list. Do not call generate again for this draft.' }
+    return { kind: 'job_running', ...(operationId ? { jobId: operationId, operationId } : {}),
+      userSees: 'The user approved the priced card, so generation has started and their provider credit is being spent. No card is waiting any more. Live generation status and results appear automatically in the chat and on the canvas; do not tell the user it is still running or point them elsewhere to check progress. Do not call generate again for this draft.' }
   }
   if (decision?.outcome === 'declined') {
     return { kind: 'none',

@@ -1,6 +1,8 @@
 // 应用内更新提醒的共享合同：主进程（electron/update/*）和渲染层（src/ui/app-shell/*）读同一份。
 // 纯类型 + 纯函数，不碰 Electron / DOM / 文件。设计卡 docs/plan/2026-10-08-update-reminder.md。
 
+import { publishedShowcase, showcaseFromVersionNotes, type ReleaseShowcase, type ShowcaseContent } from "./releaseShowcase";
+
 export type UpdatePlatform = "darwin" | "win32" | "linux";
 export type UpdateLocale = "zh" | "en";
 
@@ -23,6 +25,7 @@ export type LocaleDigest = Readonly<{
 
 /** 一个版本的发版说明摘要：两种语言都带上，界面按当前语言挑，换语言不用回主进程。 */
 export type VersionNotes = Readonly<{
+  showcase?: ReleaseShowcase;
   version: string;
   zh: LocaleDigest;
   en: LocaleDigest;
@@ -151,36 +154,11 @@ export function deriveHotfixBanner(
   return headline ? { version, headline } : null;
 }
 
-export type UpdatedCardView = Readonly<{
-  fromVersion: string | null;
-  toVersion: string;
-  headline: string | null;
-  items: readonly string[];
-  telemetryFixes?: readonly string[];
-}>;
-
-const CARD_MAX_ITEMS = 3;
-
-/** 更新后卡片：跳了几版就合成一张——标题取最新一版，条目从新到旧摊平取前 3 条。 */
-export function deriveUpdatedCard(card: UpdatedCardData | null, locale: UpdateLocale): UpdatedCardView | null {
-  if (!card) return null;
-  const digests = [...card.notes].sort((a, b) => compareVersions(b.version, a.version)).map((entry) => entry[locale]);
-  const skipped = compareVersions(card.toVersion, card.fromVersion) > 0 && minorOrMajorGap(card.fromVersion, card.toVersion);
-  const telemetryFixes = [...new Set(digests.flatMap((digest) => digest.telemetryFixes ?? []))];
-  return {
-    fromVersion: skipped ? card.fromVersion : null,
-    toVersion: card.toVersion,
-    headline: digests.find((digest) => digest.title)?.title ?? null,
-    items: digests.flatMap((digest) => digest.groups.flatMap((group) => group.items)).slice(0, CARD_MAX_ITEMS),
-    ...(telemetryFixes.length ? { telemetryFixes } : {}),
-  };
-}
-
-/** 「从 A 更新到 B」只在真的跳了版时写：中间还有别的已发布版本，或者跨了次版本。 */
-function minorOrMajorGap(from: string, to: string): boolean {
+/** Keep the persisted v1 wire format. Only skipped versions need a range in the title. */
+export function updatedFromVersion(from: string, to: string): string | null {
   const a = parseVersion(from);
   const b = parseVersion(to);
-  return a[0] !== b[0] || a[1] !== b[1] || b[2] - a[2] > 1;
+  return compareVersions(to, from) > 0 && (a[0] !== b[0] || a[1] !== b[1] || b[2] - a[2] > 1) ? from : null;
 }
 
 function parseVersion(version: string): [number, number, number] {
@@ -204,9 +182,67 @@ const DIALOG_MAX_GROUPS = 4;
 export function dialogDigest(notes: readonly VersionNotes[], locale: UpdateLocale): LocaleDigest {
   const newestFirst = [...notes].sort((a, b) => compareVersions(b.version, a.version)).map((entry) => entry[locale]);
   const groups = newestFirst.flatMap((digest) => digest.groups);
+  const fixes = [...new Set(newestFirst.flatMap((digest) => digest.telemetryFixes ?? []))];
   return {
+    ...(fixes.length ? { telemetryFixes: fixes } : {}),
     title: newestFirst.find((digest) => digest.title)?.title ?? null,
     groups: groups.slice(0, DIALOG_MAX_GROUPS),
     hiddenGroups: Math.max(0, groups.length - DIALOG_MAX_GROUPS) + newestFirst.reduce((sum, digest) => sum + digest.hiddenGroups, 0),
+  };
+}
+
+const mergeFixes = (primary?: readonly string[], existing?: readonly string[]): string[] =>
+  [...new Set([...(primary ?? []), ...(existing ?? [])])];
+
+/** Attach only to the version the updater actually offered, even when Atom omitted its notes. */
+export function withReleaseShowcase(notes: VersionNotes[], version: string, input: unknown): VersionNotes[] {
+  const showcase = publishedShowcase(input, version);
+  if (!showcase) return notes;
+  const current = notes.find((item) => item.version === version);
+  const mergedShowcase: ReleaseShowcase = {
+    ...showcase,
+    telemetryFixes: {
+      zh: mergeFixes(showcase.telemetryFixes.zh, current?.zh.telemetryFixes),
+      en: mergeFixes(showcase.telemetryFixes.en, current?.en.telemetryFixes),
+    },
+  };
+  const digest = (locale: UpdateLocale): LocaleDigest => ({
+    title: mergedShowcase.hero[locale].headline, groups: mergedShowcase.improvements[locale],
+    hiddenGroups: 0, telemetryFixes: mergedShowcase.telemetryFixes[locale],
+  });
+  return [{ version, showcase: mergedShowcase, platforms: current?.platforms ?? null, zh: digest("zh"), en: digest("en") },
+    ...notes.filter((item) => item.version !== version)];
+}
+
+/** Upgrade a version's entry to the bundled showcase while preserving telemetryFixes and skipped releases. */
+export function resolveWhatsNewReleases(
+  version: string,
+  notes: readonly VersionNotes[],
+  bundled?: VersionNotes,
+): VersionNotes[] {
+  if (!bundled || bundled.version !== version) return [...notes];
+  if (bundled.showcase) return withReleaseShowcase([...notes], version, bundled.showcase);
+  if (!notes.some((entry) => entry.version === version)) return [bundled, ...notes];
+  return [...notes];
+}
+
+/** One projection for pre-install, first run and About. Never duplicate the current Markdown digest. */
+export function showcaseForRelease(version: string, notes: readonly VersionNotes[]): ShowcaseContent {
+  const current = notes.find((entry) => entry.version === version);
+  const rich = current?.showcase && showcaseFromVersionNotes(current);
+  const rest = rich?.hero.media ? notes.filter((entry) => entry.version !== version) : notes;
+  const legacy = showcaseFromVersionNotes({
+    version, platforms: null, zh: dialogDigest(rest, "zh"), en: dialogDigest(rest, "en"),
+  });
+  if (!rich?.hero.media) return legacy;
+  const merge = (locale: UpdateLocale) => [...new Set([...rich.telemetryFixes[locale], ...legacy.telemetryFixes[locale]])];
+  return {
+    ...rich,
+    improvements: {
+      zh: [...rich.improvements.zh, ...legacy.improvements.zh],
+      en: [...rich.improvements.en, ...legacy.improvements.en],
+    },
+    hiddenGroups: legacy.hiddenGroups,
+    telemetryFixes: { zh: merge("zh"), en: merge("en") },
   };
 }

@@ -15,12 +15,6 @@
       "reason": "同名撞车而非第二份实现：合同 2026-10-07-money-copy-truth 声明的共享边界叫 resources（src/i18n/resources.ts 的导出），而 resources 是极常见的标识符。局部变量，是打包资源文件清单，与词典无关。登记符号不能就地改名（改这份合同会把它的 diff 门禁整套重新触发），改名导出又要动十余处无关调用，先记债；收口 = 导出改名为 i18nResources 并同步合同后删掉这些条目。"
     },
     {
-      "concept": "面向用户的文案不断言「零成本」或「会花钱」（扫描所有 locale 与桌面端字符串）",
-      "path": "tests/ux/packaged-mcp-smoke.e2e.mjs",
-      "symbol": "resources",
-      "reason": "同名撞车而非第二份实现：合同 2026-10-07-money-copy-truth 声明的共享边界叫 resources（src/i18n/resources.ts 的导出），而 resources 是极常见的标识符。MCP 烟测里的 resources/list 计数与局部变量，与词典无关。登记符号不能就地改名（改这份合同会把它的 diff 门禁整套重新触发），改名导出又要动十余处无关调用，先记债；收口 = 导出改名为 i18nResources 并同步合同后删掉这些条目。"
-    },
-    {
       "concept": "凭据「存了」与「可用」的分层（谁算可解密、界面怎么投）",
       "path": "tests/ux/comfy-workflow-multiref.walk.mjs",
       "symbol": "readCatalog",
@@ -62,7 +56,6 @@
     {"contract":"docs/fixes/2026-10-04-ipc-on-untrusted-sender-dialog.root-cause.json","path":"electron/ipcSenderGuard.ts","symbol":"assertTrustedFireAndForget"},
     {"contract":"docs/fixes/2026-10-04-ipc-on-untrusted-sender-dialog.root-cause.json","path":"electron/logging/rendererLog.ts","symbol":"registerRendererLogIpc"},
     {"contract":"docs/fixes/2026-10-04-ipc-on-untrusted-sender-dialog.root-cause.json","path":"electron/browser/core/browserViews.ts","symbol":"runBrowserViewFireAndForget"},
-    {"contract":"docs/fixes/2026-10-04-ipc-on-untrusted-sender-dialog.root-cause.json","path":"scripts/check-ipc-sender-binding.mjs","symbol":"scanFile"},
     {"contract":"docs/fixes/2026-10-04-mockup-contract-real-lab.root-cause.json","path":"scripts/check-mockup-contracts.mjs","symbol":"validateLabContract"},
     {"contract":"docs/fixes/2026-10-04-unified-undo.root-cause.json","path":"electron/shared/agentCapabilities/changeId.ts","symbol":"makeChangeId"},
     {"contract":"docs/fixes/2026-10-04-unified-undo.root-cause.json","path":"src/workbench/timeline/agent/timelineCapabilityTarget.ts","symbol":"undoPlan"},

@@ -259,8 +259,40 @@ try {
   // 2026-09-18（#754）：`expectedRevision` 不再是模型入参（会话指纹由执行层现读现填），
   // 所以这里不再有「陈旧 revision 被拒」这一条。换成新面自己的那条撤不回闸：
   // 删除必须带 `nomi_read target=models` 给的指纹，不符就什么都不删。
-  const staleDelete = await mcp.callTool('nomi_remove_provider', { vendorKey: 'apimart', ifUnchanged: 'models-000000000000' })
-  check(resultTextJson(staleDelete)?.code === 'stale_fingerprint', `C7 T14 陈旧指纹的删除被拒; actual=${JSON.stringify(staleDelete)}`)
+  const staleDelete = await mcp.callTool('nomi_remove_provider', { target: 'connection', vendorKey: 'apimart', ifUnchanged: 'models-000000000000' })
+  check(staleDelete.isError === true && resultTextJson(staleDelete)?.code === 'stale_fingerprint',
+    'C7 T14 陈旧指纹的删除返回 MCP 执行错误', JSON.stringify(staleDelete))
+  const readFingerprint = async () => resultData(await call(mcp, 'nomi_read', { target: 'models' })).fingerprint
+  const beforeRemoval = await readFingerprint()
+  check(typeof beforeRemoval === 'string' && beforeRemoval.length > 0, 'C7 T14 从实际目录读到指纹')
+  // 这个 MCP 客户端没有表单能力。删除必须等待 Nomi 自己的确认框。
+  const proposal = { target: 'models', vendorKey: declaredVendorKey, modelKeys: ['relay-image'], ifUnchanged: beforeRemoval }
+  const removalCard = win.locator('[data-confirm-dialog-surface="confirm"]')
+  const readRelay = () => win.evaluate(async vendorKey => {
+    const catalog = window.nomiDesktop.modelCatalog
+    const vendor = (await catalog.listVendors()).find(row => row.key === vendorKey)
+    const models = await catalog.listModels({ vendorKey })
+    return { keySaved: vendor?.credentialMaterialSaved === true, present: models.some(row => row.modelKey === 'relay-image') }
+  }, declaredVendorKey)
+  const decline = mcp.callTool('nomi_remove_provider', proposal)
+  await expectVisible(removalCard, 'C7 T14 Nomi 弹出模型删除确认框')
+  check((await removalCard.innerText()).includes('relay-image'), 'C7 T14 确认框列出目标模型')
+  assert.deepEqual(await readRelay(), { keySaved: true, present: true })
+  await takeScreenshot(win, 'C7-provider-removal-' + locale)
+  await removalCard.locator('[data-confirm-dialog-cancel="true"]').click()
+  const refused = await decline
+  check(refused.isError === true && resultTextJson(refused)?.code === 'declined', 'C7 T14 取消后报告未删除')
+  await expectHidden(removalCard, 'C7 T14 取消后关闭确认框')
+  check(await readFingerprint() === beforeRemoval, 'C7 T14 取消后模型目录仍然完整')
+  const approve = mcp.callTool('nomi_remove_provider', proposal)
+  await expectVisible(removalCard, 'C7 T14 新请求须重新确认')
+  assert.deepEqual(await readRelay(), { keySaved: true, present: true })
+  await removalCard.locator('[data-confirm-dialog-confirm="true"]').click()
+  const removed = resultTextJson(await approve)
+  check(removed.ok === true && removed.nextAction?.kind === 'none', 'C7 T14 点击后才完成删除')
+  await expectHidden(removalCard, 'C7 T14 完成后关闭确认框')
+  assert.deepEqual(await readRelay(), { keySaved: true, present: false })
+  check(await readFingerprint() !== beforeRemoval, 'C7 T14 重新读取时已更新目录指纹')
   check(provider.hits.filter((hit) => /^\/v1\/(images|videos)\/generations$/.test(hit.url || '')).length === 0, 'C7 T14 自检不提交供应商付费任务')
   const proxyOff = await call(mcp, 'nomi_model_setup', { action: 'connect_provider', vendorKey: 'apimart', proxyEnabled: false })
   check(resultTextJson(proxyOff).ok === true, 'C7 代理开关并进 connect_provider（同格合并，不再另开一个管理工具）')
@@ -381,7 +413,7 @@ try {
   const stoppedGatePromise = mcp.callTool('nomi_operation_gate', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId, phase: 'request' }, { timeoutMs: 120_000 })
   await waitForGenerationCard(stoppedGatePromise, 'C9 stopped leg')
   await takeScreenshot(win, 'C9-generation-gate-stale')
-  const cancelledWhileOpen = await call(mcp, 'nomi_operation_control', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId, action: 'cancel' })
+  const cancelledWhileOpen = await call(mcp, 'nomi_operation_cancel', { projectId: c9ProjectId, leaseHandle: c9Lease, operationId: stoppedOperationId })
   const cancelledWhileOpenData = resultTextJson(cancelledWhileOpen)
   check((cancelledWhileOpenData.operation || resultData(cancelledWhileOpen).operation)?.state === 'cancelled', 'C9 卡开着时取消这次操作，计划不再可提交')
   await generationCard.locator('[data-production-action="confirm"]').click()
@@ -466,9 +498,9 @@ try {
   await takeScreenshot(win, 'C9b-phase-a-baseline-gui-card')
   // 关闭基线卡（不确认，避免实际启动生成），并取消这条仅作探针的 Phase A 计划，避免留在 awaiting_contract 抢走 C12 任务中心当前卡
   await c9bGenerationCard.locator('[data-production-action="ignore"]').click()
-  await expectAbsent(c9bGenerationCard, { provenBy: c9bBaselineProof, message: 'C9b baseline confirmation was ignored without generation' })
+  await expectAbsent(c9bGenerationCard, { provenBy: c9bBaselineProof, message: 'C9b baseline confirmation was cancelled without generation' })
   await c9bBaselineGatePromise.catch(() => {})
-  await call(mcp, 'nomi_operation_control', { projectId: c9bProjectId, leaseHandle: c9bLease, operationId: c9bBaselineOperationId, action: 'cancel' })
+  await call(mcp, 'nomi_operation_cancel', { projectId: c9bProjectId, leaseHandle: c9bLease, operationId: c9bBaselineOperationId })
   // Phase B：c9bClient（声明 elicitation）在自己的项目上创建计划。
   // projectSelectionHandle 是 connection-bound（含 sessionId/connectionNonce），
   // 不能把 Phase A 的 mcp 句柄跨连接交给 c9bClient；这样测到的只会是
@@ -622,11 +654,11 @@ try {
   // C12: the production driver has already arranged the real generated nodes;
   // read and validate that timeline through the MCP editing surface before
   // approving the export gate.
-  const timelineRead = await call(mcp, 'nomi_timeline_read', { projectId: c9ProjectId, leaseHandle: c9Lease })
+  const timelineRead = await call(mcp, 'nomi_read', { target: 'timeline', projectId: c9ProjectId, leaseHandle: c9Lease })
   const timeline = resultTextJson(timelineRead)
   const timelineTracks = Array.isArray(timeline.tracks) ? timeline.tracks : []
   console.log('  C12 timeline summary=', JSON.stringify({ operation: timeline.operation, revision: timeline.revision, tracks: timelineTracks.map((track) => ({ type: track.type, clips: track.clips?.length, clipTypes: (track.clips || []).map((clip) => clip.type) })) }))
-  check(timeline.operation === 'read_timeline' && typeof timeline.revision === 'string', 'C12 nomi_timeline_read 返回真实时间轴修订号')
+  check(timeline.operation === 'read_timeline' && typeof timeline.revision === 'string', 'C12 nomi_read(target=timeline) 返回真实时间轴修订号')
   const timelineArtifact = c9Artifacts.find((artifact) => artifact.kind === 'timeline')
   check(Boolean(timelineArtifact?.artifactId), 'C12 Run 产物包含持久时间轴编排')
   const timelineContentResult = await call(mcp, 'nomi_read', { target: 'artifact_content', projectId: c9ProjectId, runId: operationId, artifactId: timelineArtifact.artifactId })
@@ -658,7 +690,7 @@ try {
   console.log('  C12 task cards=', JSON.stringify(cardTexts))
   // The task center keeps the last opened Run card mounted; select the semantic
   // Run row by its stable task id when another production Run (such as C9b's
-  // ignored baseline gate) currently owns that card, then reopen the panel.
+  // cancelled baseline gate) currently owns that card, then reopen the panel.
   let productionCard = taskPanel.locator('[data-production-task-card]').filter({ hasText: text('generationCommon.production.status.roughCutReady') }).first()
   if (await productionCard.count() === 0) {
     const semanticRunRow = taskPanel.locator(`[data-task-id="production-run:${operationId}"]`).first()

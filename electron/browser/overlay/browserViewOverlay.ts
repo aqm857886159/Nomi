@@ -12,6 +12,7 @@ import type {
   BrowserAssetOverlayRect,
 } from "../core/browserViewTypes";
 import { registerAppWindow } from "../../appWindowRegistry";
+import { installWindowNavigation } from "../../windowNavigation";
 import type { ProjectBinding } from "../../shared/projectBinding";
 
 const BROWSER_ASSET_OVERLAY_SHAPE_SLOP = 10;
@@ -356,7 +357,6 @@ function ensureBrowserAssetOverlay(owner: BrowserWindow): BrowserAssetOverlayRec
   });
   overlayWindow.setMenuBarVisibility(false);
   overlayWindow.setIgnoreMouseEvents(true, { forward: true });
-  overlayWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 
   const record: BrowserAssetOverlayRecord = {
     ownerWindowId: owner.id,
@@ -394,6 +394,7 @@ function ensureBrowserAssetOverlay(owner: BrowserWindow): BrowserAssetOverlayRec
   // 素材盒界面就长在这里，它必须够得到素材列表/导入/删除三条通道（2026-09-08 根因修复）。
   const entryUrl = overlayRendererUrl();
   registerAppWindow(overlayWindow, "app-surface", entryUrl);
+  installWindowNavigation(overlayWindow, entryUrl, { externalLinks: "open" });
   void overlayWindow.loadURL(entryUrl);
   return record;
 }

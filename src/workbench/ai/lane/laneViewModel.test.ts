@@ -8,6 +8,8 @@ import type {
   LaneMetric, LaneMetricUnknownReason, LanePart, LaneProjection, LaneUsage,
 } from '../../../../electron/shared/agentLane/laneContracts'
 import { LANE_APPROVAL_NOTE_TYPE } from '../../../../electron/shared/agentLane/laneContracts'
+import { projectLaneSnapshot } from '../../../../electron/shared/agentLane/laneProjection'
+import type { LaneToolNextAction } from '../../../../electron/shared/agentLane/laneToolNextAction'
 import { laneInterventionSource, laneViewModel, type LaneViewModelLabels } from './laneViewModel'
 import { readableToolName, readableToolSummary } from '../resident/residentToolDisplay'
 import { laneToolFailureDetail, laneToolFailureSummary } from './laneToolFailureText'
@@ -252,7 +254,7 @@ describe('laneViewModel', () => {
     }
   })
 
-  // SpendCardQ1 板 card.done：卡关掉以后，`generate` 那一行收据下挂那几镜的组指向。哪一次出价只读信封里的 operationId。
+  // SpendCardQ1 板 card.done：卡关掉以后，`generate` 那一行收据下挂那几镜的组指向。哪一次出价只读结果信封。
   it('generate 成功的收据带上那一次出价（信封里的 operationId）；失败、别的动词不带', () => {
     next = 0
     const model = laneViewModel(projection([
@@ -267,6 +269,57 @@ describe('laneViewModel', () => {
     ]), labels)
     const receipts = model.items.flatMap((item) => (item.kind === 'tool' ? [item.receipt] : []))
     expect(receipts.map((receipt) => receipt.generation?.operationId)).toEqual(['op-7', undefined, undefined])
+  })
+
+  describe('重开项目时从落盘的 toolResult 恢复生成收据', () => {
+    function reopenedReceipt(toolName: string, isError: boolean, nextAction: LaneToolNextAction) {
+      const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }
+      const projected = projectLaneSnapshot({
+        lane: 'main', tipId: 'result', operation: null, queues: [], faulted: false,
+        configuration: { model: { provider: 'fixture', modelId: 'fixture' }, thinkingLevel: 'off', activeToolNames: [] },
+        stats: { messageCount: 3, usage },
+        transcript: [
+          { id: 'user', parentId: null, seq: 1, timestamp: 1, type: 'message',
+            message: { role: 'user', content: '开始吧。', timestamp: 1 } },
+          { id: 'call', parentId: 'user', seq: 2, timestamp: 2, type: 'message', message: {
+            role: 'assistant', api: 'fixture', provider: 'fixture', model: 'fixture', usage, stopReason: 'toolUse', timestamp: 2,
+            content: [{ type: 'toolCall', id: 'c1', name: toolName, arguments: {} }],
+          } },
+          { id: 'result', parentId: 'call', seq: 3, timestamp: 3, type: 'message', message: {
+            role: 'toolResult', toolCallId: 'c1', toolName, isError, timestamp: 3, details: { nextAction: { ...nextAction } },
+            content: [{ type: 'text', text: isError ? 'Failed.' : 'Done.' }],
+          } },
+        ],
+      }, { pricing: 'unpriced', supportedThinkingLevels: ['off'] })
+      const tool = laneViewModel(projected, labels).items.find(item => item.kind === 'tool')
+      if (!tool) throw new Error('missing reopened receipt')
+      expect(tool.receipt.status).toBe(isError ? 'output-error' : 'output-available')
+      return tool.receipt
+    }
+
+    const legacy = { kind: 'job_running', jobId: 'op-legacy', userSees: 'Started.' } as const
+
+    it('旧版全自动或整卡批准的 generate 只留下 jobId，也能找到这一次出价', () => {
+      expect(reopenedReceipt('generate', false, legacy).generation).toEqual({ operationId: 'op-legacy' })
+    })
+
+    it('新转录优先读明确的 operationId；空串时退回 jobId', () => {
+      expect(reopenedReceipt('generate', false, { ...legacy, operationId: 'op-current' }).generation)
+        .toEqual({ operationId: 'op-current' })
+      expect(reopenedReceipt('generate', false, { ...legacy, operationId: '' }).generation)
+        .toEqual({ operationId: 'op-legacy' })
+    })
+
+    it.each([
+      ['generate', true, legacy],
+      ['generate', false, { ...legacy, kind: 'none' }],
+      ['generate', false, { ...legacy, jobId: '   ' }],
+      ['generate', false, { ...legacy, operationId: '   ', jobId: '   ' }],
+      ['export_video', false, legacy],
+    ] as const)('%s (isError=%s, %o) 不把 jobId 当成生成出价', (toolName, isError, action) => {
+      expect(reopenedReceipt(toolName, isError, action)).not.toHaveProperty('generation')
+    })
   })
 
   it('回合以用户消息为界：上一轮的文本绝不并进下一轮的气泡', () => {
@@ -692,7 +745,7 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
     expect(facts).toEqual([{ transient: true, fault }])
   })
 
-  it('projects sanitized fallback for native tool errors without failure envelope and attaches feedback failure on surface_authority_denied', () => {
+  it('projects sanitized fallback for native tool errors without failure envelope and shows an old transcript page-gate refusal as a plain failed row', () => {
     next = 0
     const syntheticHomePath = `${'/User'}${'s'}/dev/private/file.ts`
     const nativeCall = part({
@@ -734,16 +787,9 @@ describe('laneViewModel · 工具卡与失败行不摆原始内容', () => {
     })
     const deniedView = laneViewModel(projection([deniedCall, deniedResult]), labels)
     const deniedToolRow = deniedView.items.find(item => item.kind === 'tool')
-    expect(deniedToolRow).toMatchObject({
-      kind: 'tool',
-      receipt: {
-        status: 'output-error',
-        failure: {
-          code: 'surface_authority_denied',
-          recoveryAction: 'feedback',
-          targetSurface: 'preview',
-        },
-      },
-    })
+    expect(deniedToolRow).toMatchObject({ kind: 'tool', receipt: { status: 'output-error' } })
+    // 这个码已经删了；老转录信封里还带着它，面板说通用的那句本地话，不把码印给创作者。
+    expect(laneToolFailureSummary((key) => key, { code: 'surface_authority_denied', recoveryAction: 'feedback' }))
+      .toBe('agentToolFailure.unknown')
   })
 })

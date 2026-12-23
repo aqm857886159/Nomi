@@ -14,10 +14,31 @@ function diffBase() {
   return `refs/remotes/origin/${process.env.GITHUB_BASE_REF || 'main'}`
 }
 
+function mergeHeadSha() {
+  try {
+    return execFileSync('git', ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null
+  } catch {
+    return null
+  }
+}
+
+function objectId(spec) {
+  try {
+    return execFileSync('git', ['rev-parse', '-q', '--verify', spec], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null
+  } catch {
+    return null
+  }
+}
+
 function checkEvidence(diff) {
   // 关闭相似度推断，重命名和复制的目标统一成为 A。范围只含证据目录，拍板图由 board-parity 管。
   const range = diff ? [`${diffBase()}...HEAD`] : ['--cached']
-  const files = gitPaths(['diff', '--no-renames', '--diff-filter=A', '--name-only', ...range, '--', 'docs/evidence/'])
+  const mergeHead = diff ? null : mergeHeadSha()
+  const files = gitPaths(['diff', '--no-renames', '--diff-filter=A', '--name-only', ...range, '--', 'docs/evidence/']).filter((file) => {
+    if (!mergeHead) return true
+    const inherited = objectId(`${mergeHead}:${file}`)
+    return !inherited || inherited !== objectId(`:${file}`)
+  })
   const blocked = files.filter((file) => {
     if (binaryExtension.test(file)) return true
     const blob = execFileSync('git', ['cat-file', 'blob', `${diff ? 'HEAD' : ''}:${file}`], { maxBuffer: 128 * 1024 * 1024 })

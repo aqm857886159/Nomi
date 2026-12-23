@@ -2,6 +2,9 @@
   "board": "ModeBar",
   "approvedOn": "2026-11-12",
   "stage": "built",
+  "artboardFiles": [
+    { "name": "Main", "source": "source/A-no-input.dc.html" }
+  ],
   "visualReview": "用户 2026-11-12 看过探索稿 A–J（11 张）后点头，边界稿 K1–K5 同日「按推荐做」，另一条线独立核对过一遍（9 处已改）。改掉 10-18 ComposerB3 的三条拍板：方式放在参数面板里 / 永远没有「文生视频」/ 「未用到」淡格；用户知情并同意。",
   "sourceBoundary": "板源 = Claude Design 画布「底栏：模型｜方式｜参数」探索稿 A–J（source/ 下每格一个 .dc.html，canvas.json 为画布布局与备注）。preview/ModeBar.html 是把这些格展开成的静态拼页；preview/*.png 是拍板时看的图。源里的品牌图标是占位圆（图标库不在仓库里），以 PNG 为准。边界稿 K1–K5 用户 2026-11-12「按推荐做」后收进本板，canvas.json 里的边界备注一并保留；K6（模型菜单排满）属下一刀，不收。",
   "designIntent": "底栏三格「模型｜方式｜参数」，方式格写的就是这次真发的方式；方式由唯一 owner modeForInputs 按「模型有哪些方式 + 放了哪些输入 + 人手偏好」现算：没放输入 = 文生视频，放了输入默认取放得下全部的那种，手选只在放得下时生效，放多了自动改并说一句，减少不跳回，删光回文生视频，模型放不下就留在收得最多的那种、多出的淡显「不会发」、照样能发。图片节点没有方式格。叫法统一：文生视频 / 图生视频 / 首尾帧 / 全能参考。",
@@ -214,7 +217,7 @@
         "long-text"
       ],
       "assertions": ["board:ModeBar/bar.model"],
-      "anchor": "未定"
+      "anchor": "[data-board=\"bar.model\"]"
     },
     {
       "id": "bar.model.brand-icon",
@@ -265,7 +268,7 @@
     },
     {
       "id": "bar.params",
-      "label": "底栏第三格：参数摘要（比例 · 清晰度 · 时长），点开参数面板；挤的时候先退这一格、整值地退：比例 → 有声 → 清晰度 → 时长留到最后；只剩时长还放不下，才让模型名末尾省略（title 写全名）（K4）",
+      "label": "底栏第三格：参数摘要（比例 · 清晰度 · 时长），点开参数面板；挤的时候先退这一格、整值地退：比例 → 有声 → 清晰度 → 时长留到最后；全收了一行还放不下，整组折成两行，模型名永远写全（K4；D-1220-bar-wrap-full-name）",
       "change": "kept",
       "status": "implemented",
       "states": [
@@ -275,7 +278,7 @@
         "long-text"
       ],
       "assertions": ["board:ModeBar/bar.params"],
-      "anchor": "未定"
+      "anchor": "[data-board=\"bar.params\"]"
     },
     {
       "id": "params.panel",
@@ -368,7 +371,7 @@
       "where": "K4 · 底栏（最窄 560 宽的生成框）（样张 K4-bar-longest）",
       "max": "中文「Seedance 2.0 Fast + 全能参考 + 21:9 · 1080p · 15s」，英文「Seedance 2.0 Fast + First & last frame」",
       "source": "NODE_COMPOSER_WIDTH = 560；最长模型名 / 方式名 / 参数值来自模型目录与 i18n",
-      "layout": "永远一行；让法顺序：① 参数那一格整值地退（比例 → 有声 → 清晰度 → 时长留到最后）→ ② 退到只剩时长还放不下，才让模型名末尾省略（title 写全名）；品牌图标 / 方式 / 右边四颗永远不缩；「变体」格已并进模型菜单、底栏不再有它（2026-11-12 协调拍板，依据原则第 4 条「名字和影响花钱的最后让」）",
+      "layout": "一行放得下就一行；让法顺序：① 参数那一格整值地退（比例 → 有声 → 清晰度 → 时长留到最后）→ ② 全收了一行还放不下，整组折成两行：第一行模型 + 方式，摘要和右边几颗整组掉到第二行靠右，生成钮在最后一行最右；模型名永远写全、不截（D-1220-bar-wrap-full-name，替换 2026-11-12 的「永远一行、模型名末尾省略」）。四处底栏的完整让法以 ComposerParams 的 bar.params 为准（composerBarYield.ts）；「变体」格已并进模型菜单、底栏不再有它（2026-11-12 协调拍板，依据原则第 4 条「名字和影响花钱的最后让」）",
       "board": "ModeBar",
       "element": "bar.params"
     },
