@@ -249,6 +249,7 @@ export async function replayInterruptedToolCalls(input: {
           const res = await tool.execute(call.id, call.arguments, signal);
           content = res.content;
           details = res.details;
+          isError = res.isError === true;
         } catch (err) {
           isError = true;
           const recorded = takeLaneToolFailure(call.id);
