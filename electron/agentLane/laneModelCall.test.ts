@@ -225,7 +225,7 @@ describe("S4 · 余额不足经文本任务那扇门", () => {
   });
 
   it("429 + type insufficient_quota：载荷类别是余额不足、不可重试（这扇门仍发 3 次：已知残留，挂 S7）", async () => {
-    await withUpstream("openai-compatible", () => reply.http(429, OPENAI_QUOTA_EXHAUSTED), async (model, server) => {
+    await withUpstream("openai-compatible", () => reply.http(429, OPENAI_QUOTA_EXHAUSTED, { "retry-after-ms": "10" }), async (model, server) => {
       const { message } = await callModelOnce({ model, fetch: globalThis.fetch, content: "x", maxRetries: 2, signal: new AbortController().signal });
       expect(parseVendorErrorFromMessage(laneVendorFailureText(message)!)).toMatchObject({ httpStatus: 429, category: "balance", retryable: false });
       expect(classifyGenerationError(laneVendorFailureText(message)!).kind).toBe("balance");
