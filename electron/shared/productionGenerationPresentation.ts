@@ -178,7 +178,7 @@ export type OfferShotState = "undecided" | "removed" | "taken_by_canvas" | "hand
 export type OfferShot = Readonly<{ shotId: string; state: OfferShotState; handOver?: GenerationHandOver }>;
 
 /** 这一镜的节点被用户从画布上删掉了（显式的节点删除事件写成 `canvasDetached`）：卡上「已删除」，算作不生成。 */
-function shotDetached(plan: PlanView, shotId: string): boolean {
+export function shotDetached(plan: PlanView, shotId: string): boolean {
   if (plan.shots?.length) return shotOf(plan, shotId)?.canvasDetached === true;
   return shotId === plan.candidate.candidateId && plan.canvasDetached === true;
 }

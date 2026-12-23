@@ -141,6 +141,46 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
     }
   })
 
+  it.each(['zh-CN', 'en'] as const)('keeps detached shot (nodeId deleted by detachShotNodes) in total count as incomplete without checkmark (%s)', async locale => {
+    await i18n.changeLanguage(locale)
+    const done: GenerationCanvasNode = { ...video('n0'), status: 'success' }
+    const at = '2026-12-19T00:00:00Z'
+    const detachedRun = {
+      runId: 'batch', gates: [], jobs: [],
+      generationPlan: {
+        operationId: 'op-1',
+        candidate: { candidateId: 'cand-1' },
+        shots: [
+          { shotId: 'n0', nodeId: 'n0' },
+          { shotId: 'n1', canvasDetached: true },
+        ],
+        presentations: [{
+          shotIds: ['n0', 'n1'], fromGate: 0, openedAt: at, closed: { at, by: 'handed_to_canvas' },
+          handOvers: [
+            { shotId: 'n0', by: 'gesture', at, canvasRunId: 'n0', settled: { at, outcome: 'accepted' } },
+            { shotId: 'n1', by: 'gesture', at, canvasRunId: 'n1', settled: { at, outcome: 'accepted' } },
+          ],
+        }],
+      },
+    }
+    useProductionCanvasLandingStore.getState().setRuns('project-receipt', { batch: detachedRun } as never)
+    useGenerationCanvasStore.setState({ nodes: [done] })
+    const { renderer, hosts } = mount(<GenerationReceiptPointers operationId="op-1" />, null)
+    try {
+      const line = hosts.find(host => host.props['data-v4-block'] === 'generation-receipt-line')!
+      expect(line.props['data-receipt-phase']).toBe('incomplete')
+      expect(String(line.props.className)).toContain('text-nomi-ink-60')
+      expect(String(line.props.className)).not.toContain('warning')
+      expect(String(line.props.className)).not.toContain('danger')
+      const expected = i18n.t('agentPanelV4.spendCard.receiptGeneratedCountVideo', { completed: 1 })
+      expect((Array.isArray(line.props.children) ? line.props.children : [line.props.children]).filter(Boolean)).toEqual([expected])
+      expect(hosts.some(host => host.props['data-node-pointer-face'] === 'removed')).toBe(true)
+      expect(hosts.some(host => String(host.props.className).includes('animate-spin'))).toBe(false)
+    } finally {
+      renderer.close()
+    }
+  })
+
   it.each(['zh-CN', 'en'])('reads live counts and verbatim canvas failures, with only one locate action per row (%s)', async locale => {
     await i18n.changeLanguage(locale)
     const failed: GenerationCanvasNode = { ...video('n1'), status: 'error', error: 'Request timed out' }

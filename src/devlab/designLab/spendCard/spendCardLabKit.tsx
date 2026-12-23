@@ -224,8 +224,10 @@ function labRun(scenario: SpendLabScenario) {
     generationPlan: {
       operationId: OPERATION_ID, state: 'draft', candidate, nodeId: 'lab-spend-plan', updatedAt: AT,
       shots: scenario.shots.map((shot) => ({
-        shotId: shotIdOf(shot), nodeId: spendLabNodeId(shot.shot), candidate: { ...candidate, candidateId: shotIdOf(shot) }, updatedAt: AT,
-        ...(shot.deleted ? { canvasDetached: true } : {}),
+        shotId: shotIdOf(shot),
+        ...(shot.deleted ? { canvasDetached: true } : { nodeId: spendLabNodeId(shot.shot) }),
+        candidate: { ...candidate, candidateId: shotIdOf(shot) },
+        updatedAt: AT,
         ...claimOf(shot),
       })),
       presentations: [{

@@ -6,9 +6,11 @@ import { useProductionCanvasLandingStore } from '../../production/productionCanv
 import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { selectCanvasNodeById } from '../../generationCanvas/store/canvasNodeGenerationIndex'
 import { useShallow } from 'zustand/react/shallow'
+import { useStoreWithEqualityFn } from 'zustand/traditional'
 import { IconAlertCircle } from '@tabler/icons-react'
 import { ICON_TIERS } from '../../../design/iconTiers'
 import { cn } from '../../../utils/cn'
+import { sameFlatRecords } from '../../generationCanvas/nodes/composerGraphSnapshot'
 import { useGenerationQueueStore } from '../../generationCanvas/runner/generationQueueStore'
 import { selectGenerationFeedbackNode } from '../../observability/useGenerationFeedback'
 import { ThumbCornerX } from '../../assets/ThumbCornerX'
@@ -17,7 +19,7 @@ import type { SpendCardPointer } from '../v4/agentPanelSpendCard'
 import { spendOfferSubject, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
 import { NodePointerGroup, type NodePointerRowAccessory } from './NodePointerGroup'
 import type { NodePointerSubject } from './nodePointerModel'
-import { receiptLine, receiptShotDetachedIds, receiptShotNodeIds, type ReceiptLine } from './generationReceiptFacts'
+import { receiptLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
 
 const RECEIPT_COPY = {
   video: {
@@ -77,21 +79,27 @@ function exclusionAccessory(pointer: SpendCardPointer | undefined, offer: SpendO
   return { action: <ExclusionToggle pointer={pointer} offer={offer} />, pinned: restore, dimmed: restore }
 }
 
+const EMPTY_SHOTS: readonly ReceiptShot[] = []
+
 export function GenerationReceiptPointers({ operationId }: { operationId: string }): JSX.Element | null {
   const { t } = useTranslation()
   const offer = useSpendOfferRows(operationId)
-  const nodeIds = useProductionCanvasLandingStore(useShallow(store => offer ? [] : receiptShotNodeIds(store.runs, operationId)))
-  const detachedIds = useProductionCanvasLandingStore(useShallow(store => offer ? [] : receiptShotDetachedIds(store.runs, operationId)))
+  const shots = useStoreWithEqualityFn(
+    useProductionCanvasLandingStore,
+    store => (offer ? EMPTY_SHOTS : receiptShots(store.runs, operationId)),
+    sameFlatRecords,
+  )
   // 重试入队时旧结果可能仍在节点上。与画布一样优先读排队状态，进度帧不改变计数就不重绘。
   const entries = useGenerationQueueStore(state => state.entries)
-  const line = useGenerationCanvasStore(useShallow(state => receiptLine(nodeIds.map(id => {
-    const node = selectCanvasNodeById(state, id)
+  const line = useGenerationCanvasStore(useShallow(state => receiptLine(shots.map(shot => {
+    if (shot.detached || !shot.nodeId) return undefined
+    const node = selectCanvasNodeById(state, shot.nodeId)
     if (!node || !entries.length || !selectGenerationFeedbackNode(node, null, entries).queued) return node
     return { kind: node.kind, status: 'queued' }
   }))))
   const subjects = React.useMemo<NodePointerSubject[]>(
-    () => (offer ? offer.pointers.map(spendOfferSubject) : nodeIds.map((nodeId) => (detachedIds.includes(nodeId) ? { nodeId, removed: true } : { nodeId }))),
-    [offer, nodeIds, detachedIds],
+    () => (offer ? offer.pointers.map(spendOfferSubject) : shots.map(shot => (shot.detached ? { nodeId: shot.nodeId ?? '', removed: true } : { nodeId: shot.nodeId ?? '' }))),
+    [offer, shots],
   )
   if (subjects.length === 0) return null
   const Icon = line ? RECEIPT_STYLE[line.phase].icon : null

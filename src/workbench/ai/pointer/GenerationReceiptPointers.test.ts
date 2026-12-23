@@ -3,7 +3,7 @@ import type { GenerationHandOver, GenerationPresentation, ProductionRun } from '
 import type { ToolReceipt, V4FlowItem } from '../v4/agentPanelV4Types'
 import { scopeFactsOf } from '../../generationCanvas/runner/generationScopeFacts'
 import type { GenerationCanvasNode, GenerationNodeStatus } from '../../generationCanvas/model/generationCanvasTypes'
-import { flowWithReceipts, flowItemGenerations, receiptLine, receiptShotDetachedIds, receiptShotNodeIds } from './generationReceiptFacts'
+import { flowWithReceipts, flowItemGenerations, receiptLine, receiptShotNodeIds, receiptShots } from './generationReceiptFacts'
 
 const NOW = '2026-10-24T00:00:00.000Z'
 
@@ -66,11 +66,27 @@ describe('receiptShotNodeIds：收据下挂哪几镜', () => {
     expect(receiptShotNodeIds({}, 'op-1')).toEqual([])
   })
 
-  it('已交接且标记 canvasDetached 的镜头记进 receiptShotDetachedIds', () => {
+  it('已交接且标记 canvasDetached（按 detachShotNodes 删掉 nodeId）的镜头仍保留在 receiptShots 中', () => {
     const detached = run({ shotIds: ['s1', 's2'], openedAt: NOW, fromGate: 0, handOvers: [handOver('s1', 'accepted'), handOver('s2', 'accepted')], closed })
     detached.generationPlan!.shots![1]!.canvasDetached = true
-    expect(receiptShotNodeIds({ a: detached }, 'op-1')).toEqual(['node-s1', 'node-s2'])
-    expect(receiptShotDetachedIds({ a: detached }, 'op-1')).toEqual(['node-s2'])
+    delete detached.generationPlan!.shots![1]!.nodeId
+    expect(receiptShotNodeIds({ a: detached }, 'op-1')).toEqual(['node-s1'])
+    expect(receiptShots({ a: detached }, 'op-1')).toEqual([
+      { nodeId: 'node-s1', detached: false },
+      { nodeId: undefined, detached: true },
+    ])
+  })
+
+  it('单镜 plan.canvasDetached（无 shots、nodeId 已删）仍保留在 receiptShots 中', () => {
+    const single = run({ shotIds: ['cand-1'], openedAt: NOW, fromGate: 0, handOvers: [handOver('cand-1', 'accepted')], closed })
+    delete single.generationPlan!.shots
+    delete single.generationPlan!.nodeId
+    single.generationPlan!.canvasDetached = true
+    expect(receiptShotNodeIds({ a: single }, 'op-1')).toEqual([])
+    expect(receiptShots({ a: single }, 'op-1')).toEqual([{ nodeId: undefined, detached: true }])
+    expect(receiptLine(receiptShots({ a: single }, 'op-1').map(() => undefined))).toMatchObject({
+      phase: 'incomplete', total: 1, completed: 0, failed: 0,
+    })
   })
 })
 

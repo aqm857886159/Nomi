@@ -3,39 +3,39 @@
 import type { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
-import { generationPresentationOutcome, offerShots, presentationIsOpen } from '../../../../electron/shared/productionGenerationPresentation'
+import { generationPresentationOutcome, offerShots, presentationIsOpen, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
 import { productionNodeIdForShot } from '../../../../electron/shared/productionShotPhase'
 import type { V4FlowItem } from '../v4/agentPanelV4Types'
 
 /** 落地 store 此刻持有的那几份 Run（渲染层不伸手进主进程的类型：形状跟着 store 走）。 */
 export type LandingRuns = ReturnType<typeof useProductionCanvasLandingStore.getState>['runs']
 
+export type ReceiptShot = Readonly<{ nodeId: string | undefined; detached: boolean }>
+
 /**
- * 那一次出价交出去的几镜指着的节点（按计划顺序）。「交出去的」只问宿主给回执的那一份结局（`generationPresentationOutcome`：
+ * 那一次出价交出去的几镜（按计划顺序）。「交出去的」只问宿主给回执的那一份结局（`generationPresentationOutcome`：
  * 在生成的——交到了 / 结果未知 / 还在交 / 制作流程批过且没在受理前失败——加上节点上自己拿走的），和 Agent 读到的回执同一个口径，
  * 本地不另列一份状态；没发出去、去掉了、没决定的不挂。出价还开着、找不到那个 Run、一镜都没交出去 → 空。
+ * 已删节点（`detachShotNodes` 标 `canvasDetached` 并删掉 `nodeId`）照样保留在列表和分母里，避免把「1 成 1 删」误报成全成打勾。
  * 只读落地投影缓存里的 Run（和节点上的「等你确认 / 排队中」同一份）。
  */
-function receiptShots(runs: LandingRuns, operationId: string): readonly Readonly<{ nodeId: string; detached: boolean }>[] {
+export function receiptShots(runs: LandingRuns, operationId: string): readonly ReceiptShot[] {
   const run = Object.values(runs).find((candidate) => candidate.generationPlan?.operationId === operationId)
-  if (!run?.generationPlan || presentationIsOpen(run.generationPlan)) return []
+  const plan = run?.generationPlan
+  if (!plan || presentationIsOpen(plan)) return []
   const outcome = generationPresentationOutcome(run)
   const wentOut = new Set([...(outcome?.generating ?? []), ...(outcome?.takenByCanvas ?? [])])
-  const planShots = new Map((run.generationPlan.shots ?? []).map((candidate) => [candidate.shotId, candidate]))
   return offerShots(run).flatMap((shot) => {
     if (!wentOut.has(shot.shotId)) return []
     const nodeId = productionNodeIdForShot(run, shot.shotId)
-    return nodeId ? [{ nodeId, detached: Boolean(planShots.get(shot.shotId)?.canvasDetached) }] : []
+    const detached = shotDetached(plan, shot.shotId)
+    if (!nodeId && !detached) return []
+    return [{ nodeId, detached }]
   })
 }
 
 export function receiptShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
-  return receiptShots(runs, operationId).map((shot) => shot.nodeId)
-}
-
-/** 已交接且宿主标记 `canvasDetached` 的节点 id（收据行标为「已删除」而非「现在还定位不到」）。 */
-export function receiptShotDetachedIds(runs: LandingRuns, operationId: string): readonly string[] {
-  return receiptShots(runs, operationId).flatMap((shot) => (shot.detached ? [shot.nodeId] : []))
+  return receiptShots(runs, operationId).flatMap((shot) => (shot.nodeId ? [shot.nodeId] : []))
 }
 
 export type ReceiptLine = Readonly<{
