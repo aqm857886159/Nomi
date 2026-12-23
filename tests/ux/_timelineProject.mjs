@@ -19,28 +19,23 @@ export const assetUrl = (id, name) => `nomi-local://asset/${id}/assets/generated
 export const snapTo = (win, name) => screenshotSettled(win, { path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-${name}.png`) })
 
 /**
- * timeline 给一张时间轴，或给 (项目目录) => 项目内容（要带画布节点、分镜方案的长片用，见 _longTimeline.mjs）。
+ * timeline 给一张时间轴，或给 (素材写到哪个目录) => 项目内容（要带画布节点、分镜方案的长片用，见 _longTimeline.mjs）。
  * viewport 是窗口大小，不给就是走查常用的那个。
  */
 export function timelineProject(id, timeline, fixtures = [], viewport = { width: 1280, height: 933 }) {
   const generationCanvas = { nodes: [], edges: [], groups: [], selectedNodeIds: [], canvasZoom: 1, canvasPan: { x: 0, y: 0 } }
+  // 长片的内容要一次建进项目：建好以后再改项目文件，软件会当成「另一台电脑有新版本」拦在门口。
+  const staged = makeTempDir(`nomi-${id}-assets-`)
+  const { nodes = [], ...content } = typeof timeline === 'function' ? timeline(staged) : { timeline }
   const world = buildWorld({
     rootDir: makeTempDir(`nomi-${id}-`),
-    projects: [{
-      id, name: id,
-      payload: { ...(typeof timeline === 'function' ? {} : { timeline }), generationCanvas },
-    }],
+    projects: [{ id, name: id, payload: { ...content, generationCanvas: { ...generationCanvas, nodes } } }],
   })
   const root = world.projects[0].lastKnownRootPath ?? world.projects[0].rootPath
   fs.mkdirSync(path.join(root, 'assets', 'generated'), { recursive: true })
   for (const name of fixtures) fs.copyFileSync(path.join(repoRoot, 'tests/ux/fixtures', name), path.join(root, 'assets', 'generated', name))
+  fs.cpSync(staged, root, { recursive: true })
   const projectFile = path.join(root, '.nomi', 'project.json')
-  if (typeof timeline === 'function') {
-    const { nodes, ...content } = timeline(root)
-    const record = JSON.parse(fs.readFileSync(projectFile, 'utf8'))
-    record.payload = { ...record.payload, ...content, generationCanvas: { ...generationCanvas, nodes } }
-    fs.writeFileSync(projectFile, JSON.stringify(record, null, 1))
-  }
   return {
     savedTimeline() {
       const saved = JSON.parse(fs.readFileSync(projectFile, 'utf8'))

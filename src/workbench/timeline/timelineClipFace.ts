@@ -51,6 +51,7 @@ export function timelineClipFace({ name, duration, width, padding = 6, reserved 
   if (name.shot && shotWidth <= textRoom) {
     return face(showDuration ? 'full' : 'shot', !name.title && textWidth(whole) <= textRoom ? whole : name.shot)
   }
-  if (name.number && width - reserved >= NUMBER_MIN_WIDTH) return face('number', name.number)
+  // 只剩两位数字时静音图标先让开：先答得出是哪一镜。
+  if (name.number && width >= NUMBER_MIN_WIDTH) return face('number', name.number)
   return face('none', '')
 }

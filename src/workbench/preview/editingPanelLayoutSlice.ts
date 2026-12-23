@@ -5,6 +5,7 @@ import {
   cloneEditingPanelLayout,
   EDITING_PANEL_DEFAULTS,
   EDITING_PANEL_PRESETS,
+  restoredTimelineHeight,
   type EditingPanelLayout,
   type EditingPanelPreset,
   type EditingPanelSizeKey,
@@ -272,6 +273,7 @@ export const createEditingPanelLayoutSlice: StateCreator<
       visibility: { ...state.editingPanelLayout.visibility, ...(patch.visibility ?? {}) },
       preset: patch.preset ?? 'custom',
     })
+    next.timelineHeight = restoredTimelineHeight(next)
     return { editingPanelLayout: next, projectAgentDockCollapsed: !next.visibility.assistant, editingPanelKeep: DEFAULT_KEEP }
   }),
 

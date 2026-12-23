@@ -14,6 +14,7 @@ import PreviewSourcePanel from './PreviewSourcePanel'
 import PreviewInspector from './inspector/PreviewInspector'
 import {
   EDITING_PANEL_BOUNDS,
+  editingTimelineHeightMax,
   EDITING_PANEL_RAIL_WIDTH,
   editingPanelDragIntent,
   editingSidePanelDrawnOpen,
@@ -326,7 +327,7 @@ export default function PreviewWorkspace({ active = true, aiCollapsed = false, a
               panelRef={timelinePanelRef}
               defaultSize={initialLayout.timelineHeight}
               minSize={EDITING_PANEL_BOUNDS.timeline.min}
-              maxSize={EDITING_PANEL_BOUNDS.timeline.max}
+              maxSize={columnHeight > 0 ? editingTimelineHeightMax(columnHeight) : EDITING_PANEL_BOUNDS.timeline.max}
               groupResizeBehavior="preserve-pixel-size"
             >
               <div className="relative h-full min-h-0 min-w-0 overflow-hidden border-t border-[var(--workbench-border)]">

@@ -21,7 +21,8 @@ export const EDITING_PANEL_DEFAULTS: EditingPanelLayout = {
   sourceWidth: 300,
   inspectorWidth: 240,
   assistantWidth: 390,
-  timelineHeight: 260,
+  // 一条片子的常见样子（字幕、画面、配乐、加一条）加工具条和标尺，不滚就看全。
+  timelineHeight: 300,
   visibility: { source: true, inspector: true, assistant: true },
   preset: 'default',
 }
@@ -42,7 +43,8 @@ export const EDITING_PANEL_BOUNDS = {
   source: { min: 240, max: 520 },
   inspector: { min: 200, max: 420 },
   assistant: { min: ASSISTANT_WIDTH_MIN, max: ASSISTANT_WIDTH_MAX },
-  timeline: { min: 140, max: 360 },
+  /** max 是存得下的上限（大屏也够拖）；屏上最多占这一列的一半，见 editingTimelineHeightMax。 */
+  timeline: { min: 140, max: 720 },
   /**
    * 预览列不可收起。min = 两侧栏都开着时预览至少留的宽（合同 §2.1）：不够就先把让出的那一栏收成条。
    * floor = 留下的那一栏放不下时，预览最多让到的宽（2026-11-04 拍板）。它由最窄内容区推出：
@@ -53,7 +55,7 @@ export const EDITING_PANEL_BOUNDS = {
    * 素材 / 属性栏点不开，要先拉宽窗口；756、960 不受影响。行为不改，底线仍是 400。
    */
   preview: { min: 480, floor: 400 },
-  /** 舞台行（预览 + 左右两栏）的高度下限，给时间轴让出 260 后仍能站住画面。 */
+  /** 舞台行（预览 + 左右两栏）的高度下限，时间轴拖到多高都给画面留这么多。 */
   stage: { min: 260 },
 } as const
 
@@ -179,10 +181,20 @@ export function editingPanelDragIntent(
   return intent
 }
 
-/** 时间轴高度：用户想要的高度夹进上下限，并给舞台行留住它的最小高。只派生、不存储。 */
+/** 时间轴在这么高的一列里最多拖到多高：不过一半，也给画面留住它的最小高。 */
+export function editingTimelineHeightMax(columnHeight: number): number {
+  const column = Math.max(0, Math.round(columnHeight))
+  return Math.max(EDITING_PANEL_BOUNDS.timeline.min, Math.min(EDITING_PANEL_BOUNDS.timeline.max, Math.floor(column / 2), column - EDITING_PANEL_BOUNDS.stage.min))
+}
+
+/** 时间轴高度：用户想要的高度夹进这一列放得下的范围。只派生、不存储。 */
 export function resolveEditingTimelineHeight(columnHeight: number, timelineHeight: number): number {
-  const room = Math.max(0, Math.round(columnHeight)) - EDITING_PANEL_BOUNDS.stage.min
-  return Math.max(EDITING_PANEL_BOUNDS.timeline.min, Math.min(clamp(timelineHeight, EDITING_PANEL_BOUNDS.timeline), room))
+  return Math.min(clamp(timelineHeight, EDITING_PANEL_BOUNDS.timeline), editingTimelineHeightMax(columnHeight))
+}
+
+/** 打开项目：没人拖过（还是某个预设）的高度跟着预设走，拖过的照旧。 */
+export function restoredTimelineHeight(saved: Pick<EditingPanelLayout, 'preset' | 'timelineHeight'>): number {
+  return saved.preset === 'custom' ? saved.timelineHeight : EDITING_PANEL_PRESETS[saved.preset].timelineHeight
 }
 
 function clamp(value: number, bounds: { min: number; max: number }): number {

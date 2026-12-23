@@ -633,8 +633,8 @@ Mantine 组件的 `color` prop 收的是**色板名**（`red` / `grape` / `teal`
 | `--nomi-track-text` | = `--nomi-accent` | 蓝紫 | 文字轨（与 accent 同源）|
 | `--nomi-track-image` | `oklch(0.7 0.13 200)` | 青蓝 | 图片轨 |
 | `--nomi-track-video` | `oklch(0.65 0.13 150)` | 绿 | 视频轨 |
-| `--nomi-snap` | `oklch(0.72 0.18 30)` | 暖橙 | 时间轴吸附反馈（与 accent 蓝互补、对比最大；仅拖动中临时出现）|
-| `--nomi-snap-tag` | `oklch(0.45 0.18 30)` | 深橙 | 吸附标签 |
+| `--nomi-snap` | `oklch(0.67 0.18 30)`（暗 `0.78`）| 暖橙 | 时间轴吸附线（与 accent 蓝互补、对比最大；仅拖动中临时出现）。线上的字用 ink 底 paper 字 |
+| `--nomi-snap-tag` | `oklch(0.45 0.18 30)` | 深橙 | 确认框危险按钮的底（时间轴不再用它）|
 | `--workbench-text` | `oklch(0.56 0.17 305)` | 紫 | 预览时间轴文字轨（字幕/标题卡），与图片轨蓝、视频轨青区分 |
 
 #### 2.1.4 工作区语义色（定义在 tailwind.config.ts addBase `:root`，② 层）
@@ -649,6 +649,10 @@ Mantine 组件的 `color` prop 收的是**色板名**（`red` / `grape` / `teal`
 | `--workbench-danger` / `-soft` / `-ink` | `var(--nomi-danger)` / `-soft` / `-ink` | 错误语义（① 层别名）|
 | `--workbench-warning` / `-soft` / `-ink` | `var(--nomi-warning)` / `-soft` / `-ink` | 警示语义（① 层别名）|
 | `--workbench-video` / `-soft` | `#00a886` / `rgba(0,168,134,.11)` | 视频轨青 |
+| `--workbench-lane` | ink 2.4% 兑 paper | 时间轴一行的底 |
+| `--workbench-video-head` / `-wave-bg` / `-wave` | 视频轨青 26% / 11% 兑 paper；波形亮色 70% 兑 ink、暗色 78% 兑 paper | 画面片段：名字条 / 声音层底 / 波形 |
+| `--workbench-audio-head` / `-wave-bg` / `-wave` | 配乐紫 40% / 20% 兑 paper；波形 80% 兑 ink（暗色兑白）| 配乐片段：名字条 / 声音层底 / 波形 |
+| `--workbench-text-head` | 字幕紫 30% 兑 paper | 字幕片段的底 |
 | `--workbench-hover` | `rgba(60,60,67,.06)` | 通用 hover 底 |
 | `--workbench-pressed` | `rgba(60,60,67,.09)` | 通用按下底 |
 | `--workbench-backdrop` | `rgba(29,29,31,.16)` | 弹层遮罩 |

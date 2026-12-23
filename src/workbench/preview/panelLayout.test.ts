@@ -9,6 +9,7 @@ import {
   editingSidePanelDrawnOpen,
   resolveEditingStageFrame,
   resolveEditingTimelineHeight,
+  restoredTimelineHeight,
   type EditingPanelLayout,
   type EditingSidePanel,
   type EditingStageFrame,
@@ -210,18 +211,21 @@ describe('editingPanelDragIntent — 只有用户亲手拖完才写回存档', (
   })
 })
 
-describe('resolveEditingTimelineHeight — 窗口变矮不改存下的时间轴高度', () => {
+describe('时间轴高度 — 窗口变矮不改存下的高度', () => {
   it('放得下就是用户的高度', () => {
+    expect(resolveEditingTimelineHeight(880, EDITING_PANEL_DEFAULTS.timelineHeight)).toBe(300)
     expect(resolveEditingTimelineHeight(880, 260)).toBe(260)
   })
 
-  it('窗口矮到放不下时只压这一刻的高度，给舞台行留住 260，最低 140', () => {
+  it('最多占一半；窗口更矮时给画面留住 260，最低 140', () => {
+    expect(resolveEditingTimelineHeight(848, 600)).toBe(424)
     expect(resolveEditingTimelineHeight(480, 300)).toBe(480 - EDITING_PANEL_BOUNDS.stage.min)
     expect(resolveEditingTimelineHeight(300, 300)).toBe(EDITING_PANEL_BOUNDS.timeline.min)
+    expect(resolveEditingTimelineHeight(2000, 10)).toBe(EDITING_PANEL_BOUNDS.timeline.min)
   })
 
-  it('越界的存档值夹回上下限', () => {
-    expect(resolveEditingTimelineHeight(2000, 900)).toBe(EDITING_PANEL_BOUNDS.timeline.max)
-    expect(resolveEditingTimelineHeight(2000, 10)).toBe(EDITING_PANEL_BOUNDS.timeline.min)
+  it('打开老项目：没拖过的换成新默认，拖过的照旧', () => {
+    expect(restoredTimelineHeight({ preset: 'default', timelineHeight: 260 })).toBe(300)
+    expect(restoredTimelineHeight({ preset: 'custom', timelineHeight: 260 })).toBe(260)
   })
 })

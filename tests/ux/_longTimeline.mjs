@@ -84,7 +84,7 @@ function media() {
 }
 
 /**
- * 把素材拷进项目，返回项目里要存的四样：时间轴、画布节点、文稿、分镜方案。
+ * 把素材拷进项目，返回要并进项目内容的几样：时间轴、文稿、分镜方案，和画布节点（nodes 归画布那一格）。
  * @param {{ projectId: string, projectRoot: string, locale?: 'zh-CN' | 'en' }} input
  */
 export function longTimeline({ projectId, projectRoot, locale = 'zh-CN' }) {
@@ -127,16 +127,17 @@ export function longTimeline({ projectId, projectRoot, locale = 'zh-CN' }) {
       version: 1, fps: FPS, scale: 1, playheadFrame: 0, transitions: [],
       textClips: CAPTIONS.map(([start, length, ...text], index) => ({ id: `line-${index + 1}`, style: 'caption', text: word(text), startFrame: frames(start), endFrame: frames(start + length) })),
       tracks: [
-        { id: 'imageTrack', type: 'image', label: 'Image', clips: STILLS.map(([start, length, ...name], index) => clip('image', `still-${index + 1}`, '', word(name), frames(start), frames(length), frames(length), stillUrl)) },
+        { id: 'imageTrack', type: 'image', label: 'Image', clips: STILLS.map(([start, length, ...name], index) => clip('image', `still-${index + 1}`, `asset:still-${index + 1}`, word(name), frames(start), frames(length), frames(length), stillUrl)) },
         { id: 'videoTrack', type: 'video', label: 'Video', clips: shots.map((shot) => shot.clip) },
         { id: 'audioTrack', type: 'audio', label: 'Audio', clips: [[0, half], [half, cursor]].map(([start, end], index) => clip(
-          'audio', `music-${index + 1}`, '', word(MUSIC[index]), start, end - start, 110 * FPS, place(source.music[index], `music-${index + 1}.mp3`),
+          'audio', `music-${index + 1}`, `asset:music-${index + 1}`, word(MUSIC[index]), start, end - start, 110 * FPS, place(source.music[index], `music-${index + 1}.mp3`),
         )) },
       ],
     },
     nodes: shots.map((shot) => shot.node),
-    documents: [{ id: DOCUMENT_ID, version: 1, title, updatedAt: 1, contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: title }] }] } }],
-    designs: { [DOCUMENT_ID]: [{
+    workbenchDocuments: [{ id: DOCUMENT_ID, version: 1, title, updatedAt: 1, contentJson: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: title }] }] } }],
+    activeDocumentId: DOCUMENT_ID,
+    storyboardDesignsByDocumentId: { [DOCUMENT_ID]: [{
       id: DESIGN_ID, documentId: DOCUMENT_ID, title, committed: true, status: 'committed', sourceDocumentUpdatedAt: 1, createdAt: 1, updatedAt: 1,
       plan: { title, anchors: [], shots: shots.map((shot) => shot.plan) },
     }] },

@@ -47,6 +47,7 @@ describe('一段写什么字：先丢时长，再丢标题，镜号最后丢', (
     expect(at(51, shot(), { padding: 11 }).mode).toBe('shot')
     expect(at(57, shot(), { reserved: 17 }).mode).toBe('number')
     expect(at(58, shot(), { reserved: 17 }).mode).toBe('shot')
+    expect(at(17, shot(), { reserved: 17 })).toMatchObject({ mode: 'number', text: '03' })
   })
 
   it('英文「Shot 03」也不切', () => {

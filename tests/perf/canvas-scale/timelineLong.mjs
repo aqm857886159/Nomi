@@ -8,9 +8,9 @@ const PREVIEW = '.workbench-preview'
 
 /** 起 App 之前把夹具项目换成长片。 */
 export function seedLongTimeline(fixture) {
-  const { timeline, nodes, documents, designs } = longTimeline({ projectId: fixture.record.id, projectRoot: fixture.projectRoot })
+  const { nodes, ...content } = longTimeline({ projectId: fixture.record.id, projectRoot: fixture.projectRoot })
   fixture.record.payload = {
-    ...fixture.record.payload, timeline, workbenchDocuments: documents, activeDocumentId: documents[0].id, storyboardDesignsByDocumentId: designs,
+    ...fixture.record.payload, ...content,
     generationCanvas: { ...fixture.record.payload.generationCanvas, nodes, edges: [], groups: [], selectedNodeIds: [] },
   }
   for (const name of ['project.json', 'project.backup.json']) {
