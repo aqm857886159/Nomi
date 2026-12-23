@@ -3,7 +3,7 @@ import { describeGenerateOutcome } from '../shared/agentLane/generateOutcomeRece
 import type { RuntimeToolCall, RuntimeToolDecision } from '../shared/agentCapabilities/transportContracts'
 import type { LaneApprovalDecision } from '../shared/agentLane/laneContracts'
 import type { LaneToolNextAction } from '../shared/agentLane/laneToolContract'
-import { laneFailureFromDecision } from '../shared/agentLane/laneFailureFromDecision'
+import { laneFailureFromDecision, toolMaySubmitGeneration } from '../shared/agentLane/laneFailureFromDecision'
 import { generateUserDecisionOf } from '../shared/agentLane/generateUserDecision'
 import { LANE_DEFERRED_TOOL_CATALOG } from './laneToolCatalog'
 import { bindLaneTool, LaneDomainFailure, type LaneToolDescriptor } from './laneRuntimePort'
@@ -243,7 +243,8 @@ export function createExtendedLaneTools(port: LaneExtendedPort): LaneToolDescrip
         problem: decision.problem,
         diagnostics: decision.diagnostics,
         fallbackCode: 'capability_execution_failed',
-        nextAction: 'Read the current project state and review the current identifiers, revision and approval before requesting a new action. Do not repeat an unknown paid submission.',
+        nextAction: 'Read the current project state and review the current identifiers, revision and approval before requesting a new action.'
+          + (toolMaySubmitGeneration(spec.name) ? ' Do not repeat an unknown paid submission.' : ''),
       }))
       const summary = spec.name === 'draft_shots' ? summarizeDraftedShotsForModel(decision.result) : undefined
       const payload = JSON.stringify(decision.result ?? null)

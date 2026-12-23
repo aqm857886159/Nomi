@@ -466,3 +466,26 @@ describe('draft_shots 回执首行写实际落成状态（复用 effectiveModePa
     expect(summaryLine).not.toContain('generate_audio')
   })
 })
+
+// 看素材失败 6 次、改时间轴失败 2 次，收到的都是「别重复未知的付费提交」。它们一分钱都花不出去。
+describe('the reminder about paid submissions', () => {
+  const nextStepOf = async (name: string) => {
+    const tool = createExtendedLaneTools({ execute: async () => ({ ok: false, code: 'capability_execution_failed', message: 'capability_execution_failed' }) }).find(item => item.name === name)!
+    const error = await Promise.resolve(tool.execute({}, { toolCallId: 'call', signal: new AbortController().signal } as never)).catch((thrown: unknown) => thrown)
+    return (error as { failure: { nextAction: string } }).failure.nextAction
+  }
+
+  it('goes only to tools that can submit one', async () => {
+    const reminded: string[] = []
+    for (const { name } of createExtendedLaneTools({ execute: async () => null as never })) if (/paid/i.test(await nextStepOf(name))) reminded.push(name)
+    const canSubmit = VERB_DECLARATIONS.filter(verb => verb.effect === 'spend' || verb.nextAction === 'user_sees_spend_card').map(verb => verb.name)
+    expect(reminded.sort()).toEqual(canSubmit.filter(name => LANE_DEFERRED_TOOL_CATALOG.some(tool => tool.name === name)).sort())
+    expect(reminded).toContain('generate')
+    expect(reminded).not.toContain('look_at_media')
+    expect(reminded).not.toContain('edit_timeline')
+  })
+
+  it('stays word for word for generate, whose outcome can be unknown', async () => {
+    expect(await nextStepOf('generate')).toBe('Read the current project state and review the current identifiers, revision and approval before requesting a new action. Do not repeat an unknown paid submission.')
+  })
+})

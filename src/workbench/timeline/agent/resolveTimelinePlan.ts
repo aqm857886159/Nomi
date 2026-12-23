@@ -2,14 +2,13 @@ import type { ModelTimelineOperation } from '../../../../electron/shared/timelin
 import { storyboardCaption, storyboardTransition } from '../../adoption/adoptStoryboardBatch'
 import { buildClipFromGenerationNode } from '../../generationCanvas/model/buildClipFromGenerationNode'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
-import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
 import { measureClip } from '../buildGenerationNodeTimelineClip'
 import { buildClipFromAssetRef } from '../buildClipFromAssetRef'
 import { clipSource } from '../clipSource'
 import type { TimelineDiagnostic } from '../kernel/timelineInspect'
 import type { PlaceInOrder, TimelineOperation } from '../kernel/timelineKernel'
 import type { TimelineClip } from '../timelineTypes'
-import { projectMediaAssets } from './mediaToolCall'
+import { canvasSource, projectMediaAssets } from './mediaToolCall'
 
 // 模型写的是「放哪个镜头、哪份素材」，内核只收备好的片段。两者之间只有这一步：查来源、真去打开文件量长度、按起止帧截好。
 // 一处查不到就整批不动，并把查不到的一次全点出来。
@@ -24,20 +23,6 @@ export type ResolvedTimelinePlan = { ok: true; operations: ResolvedOperation[] }
 /** 说得出原因和下一步的「用不了」。 */
 class Unusable extends Error {
   constructor(readonly code: string, message: string) { super(message) }
-}
-
-const versionsOf = (node: GenerationCanvasNode) => [...(node.result ? [node.result] : []), ...(node.history ?? [])]
-
-/** 认画布给的三种写法：镜头编号、版本编号、`镜头:版本`。 */
-function canvasSource(sourceId: string): { node: GenerationCanvasNode; resultId?: string } | undefined {
-  const { nodes } = useGenerationCanvasStore.getState()
-  const node = nodes.find((item) => item.id === sourceId)
-  if (node) return { node }
-  for (const item of nodes) {
-    const version = versionsOf(item).find(({ id }) => id && (id === sourceId || `${item.id}:${id}` === sourceId))
-    if (version) return { node: item, resultId: version.id }
-  }
-  return undefined
 }
 
 function clipOfNode(sourceId: string, node: GenerationCanvasNode, resultId: string | undefined, fps: number): TimelineClip {

@@ -3,6 +3,9 @@ import { getDesktopBridge } from '../../../desktop/bridge'
 import { logRendererWarn } from '../../../desktop/rendererLog'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { readWorkbenchTimeline } from '../../adoption/adoptionStorePorts'
+import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
+import { useGenerationCanvasStore } from '../../generationCanvas/store/generationCanvasStore'
+import { withProjectAction } from '../../project/projectCanvasReadSurface'
 import { clipSource } from '../clipSource'
 import type { TimelineClip, TimelineState } from '../timelineTypes'
 import { ASSET_SOURCE_USAGE_LIMIT } from '../../../../electron/shared/agentCapabilities/assetRead'
@@ -346,10 +349,29 @@ async function mediaAssets(runtime: MediaToolRuntime, boundProjectId?: unknown, 
 /** 项目素材库里能放上时间轴的素材。 */
 export const projectMediaAssets = (projectId: string, signal: AbortSignal) => mediaAssets(defaultRuntime, projectId, signal)
 
+const versionsOf = (node: GenerationCanvasNode) => [...(node.result ? [node.result] : []), ...(node.history ?? [])]
+
+/** 认画布给的三种写法：镜头编号、版本编号、`镜头:版本`。 */
+export function canvasSource(sourceId: string): { node: GenerationCanvasNode; resultId?: string } | undefined {
+  const { nodes } = useGenerationCanvasStore.getState()
+  const node = nodes.find((item) => item.id === sourceId)
+  if (node) return { node }
+  for (const item of nodes) {
+    const version = versionsOf(item).find(({ id }) => id && (id === sourceId || `${item.id}:${id}` === sourceId))
+    if (version) return { node: item, resultId: version.id }
+  }
+  return undefined
+}
+
 async function requireMedia(assetId: string, runtime: MediaToolRuntime, boundProjectId?: unknown, signal?: AbortSignal): Promise<ProjectMediaAsset> {
+  // 画布只有打开着的那个项目的；查别的项目时不拿它来认。
+  const shot = withProjectAction((project) => project.binding.projectId === boundProjectId ? canvasSource(assetId) : undefined)
   const asset = (await mediaAssets(runtime, boundProjectId, signal)).find((candidate) => candidate.id === assetId)
-  if (!asset) throw new Error(`media_not_found: ${assetId}`)
-  return asset
+  if (asset) return asset
+  const fields = shot
+    ? `${assetId} is ${shot.resultId ? 'a version of ' : ''}canvas shot ${shot.node.id} "${shot.node.title}", not library media. It needs no lookup: write ${assetId} as sourceId in edit_timeline.`
+    : `Nothing is called ${assetId}, in the library or on the canvas.`
+  throw Object.assign(new Error(`media_not_found: ${fields}`), { code: 'media_not_found', fields })
 }
 
 function clipUsesAsset(clip: TimelineClip, asset: ProjectMediaAsset): boolean {

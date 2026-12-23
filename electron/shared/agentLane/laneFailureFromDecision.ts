@@ -38,6 +38,9 @@ function submissionFacetsOf(toolName: string): readonly [VerbEffect, VerbNextAct
   return SUBMISSION_FACETS.get(toolName) ?? ["spend", "user_sees_spend_card"];
 }
 
+/** 这个工具发得出付费提交吗。「别重复付费」这类话只说给发得出的。 */
+export const toolMaySubmitGeneration = (toolName: string): boolean => verbMaySubmitGeneration(...submissionFacetsOf(toolName));
+
 export { isBareCodeMessage } from "../agentCapabilities/capabilityErrorProjection";
 
 export type LaneFailureAdvice = { message: string; nextAction: string };
@@ -84,7 +87,7 @@ export function laneFailureFromDecision(input: {
     // 「提交结果可能未知」这句只有在**这个工具发得出提交**时才是真的。判据从动词声明派生
     // （`verbMaySubmitGeneration`），不按工具名手列——手列的那一版正是 2026-09-21 把这句话
     // 发给 `draft_shots` 23 次的原因（见该函数的注释）。
-    generation_execution_failed: verbMaySubmitGeneration(...submissionFacetsOf(input.toolName))
+    generation_execution_failed: toolMaySubmitGeneration(input.toolName)
       ? { message: 'The generation action could not be completed; its submission outcome may be unknown.', nextAction: 'Query the same domain-qualified task and reconcile its existing submission. Do not request payment or submit again until its outcome is known.' }
       : { message: `${input.toolName} failed inside Nomi. It cannot submit or spend, so nothing was sent to a provider and nothing was spent.`, nextAction: 'Read the current state with the matching read tool, change what you send, and call this tool again. Do not look for a task to reconcile: this call never created one.' },
     generation_not_started: { message: 'The generation action stopped before anything was submitted; nothing was spent.', nextAction: 'Fix what this result names, then let the user approve again. Do not query for a task: none exists.' },

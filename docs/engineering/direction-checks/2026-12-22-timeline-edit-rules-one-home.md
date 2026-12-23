@@ -163,6 +163,17 @@
 - **哪步本该拦住**：收成一个 `replace` 时，设计卡写了「长度不变长」，没有列出「换短、再换回来」这一步，测试也只换一次。现在按来回换来测：换完两次，存盘逐字段等于最初。
 - **归谁**：没变，内核 `RULES.replace` 一处。Agent 换素材长短本来就不变，不受影响。
 
+### 12. 拿画布镜头的编号去查素材（2026-12-23 补，登记 `timeline-media-read`）
+
+| 看到的 | 直接原因 | 这次怎么改 |
+|---|---|---|
+| Agent 拿镜头「备选」的编号查素材，收到「执行失败，不要重复付费」，就停下不剪了 | 窗口里抛的是没登记过码的错。过窗口边界、过适配器时各换成一次笼统的码，原话丢了 | 登记一个码 `media_not_found`，带上我们自己写的一句话：是画布镜头就说清是哪个、编号直接给 `edit_timeline`；哪都没有就说找不到 |
+| 查素材、改时间轴一分钱花不出去，失败了也提醒别重复付费 | 兜底那句对所有工具一样 | 从「这个工具发不发得出付费提交」派生，只对发得出的说。`generate` 一字未动 |
+
+- **哪步本该拦住**：写错误的那一步。抛一个没登记码的错，编译和门岗都不响，到模型眼前才变成笼统的一句；测试只测了窗口里抛出什么，没有从窗口一路跑到模型读到的那句话。现在 `phase4SurfaceTransportAdapters.test.ts` 有一组整条路跑通的用例，把码去掉就红五条。
+- **归谁**：编号是不是画布镜头，只有 `canvasSource` 一处认，查素材和改时间轴共用，原来 `resolveTimelinePlan.ts` 里那份删了。换不了现成方案的原因没变：ffprobe 只认文件，不知道这个编号是项目里的哪个镜头。2027-01-19 复查时，看媒体读取能不能整块换成现成库，这句「它是画布镜头」留在我们这边。
+- **为什么不算再加特例**：没有按工具名或错误码加分支，一处是补登记，一处是改成派生。
+
 ## 特征测试清单
 
 - 新增：`src/workbench/timeline/timelineManualAgentParity.test.tsx`（动手前 20 条里 17 红 3 绿，现在 24 条全绿）、`kernel/timelineSavedForm.test.ts`（存盘读写、老项目、绕不过内核）、`kernel/timelineReading.test.ts`、`clipSource.test.ts`、`agent/timelineHostOnlyOperations.test.ts`、`src/workbench/preview/inspector/PreviewInspector.sliders.test.tsx`。

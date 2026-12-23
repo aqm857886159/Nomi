@@ -1,5 +1,5 @@
 import { safeTransportFailure, throwInputInvalid, zodFieldDetail } from "./transportFailure";
-import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET } from "../shared/surfacePortBinding";
+import { CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET, parseSurfacePortFailure } from "../shared/surfacePortBinding";
 import type { RuntimeToolCall, RuntimeToolDecision } from "../shared/agentCapabilities/transportContracts";
 import { assetReadInputForAlias, type AssetReadInput } from "../shared/agentCapabilities/assetRead";
 import {
@@ -20,7 +20,9 @@ import {
 
 function safeFailure(error: unknown): Extract<RuntimeToolDecision, { ok: false }> {
   return safeTransportFailure(error, { allowedCodes: CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODE_SET,
-    fallbackCode: "capability_execution_failed", detail: zodFieldDetail });
+    fallbackCode: "capability_execution_failed", detail: zodFieldDetail,
+    // 窗口那边写好的那句话（这个编号其实是什么）原样给模型，不再只剩一个码。
+    ownMessage: (thrown) => parseSurfacePortFailure(thrown)?.fields });
 }
 
 type Phase4ReadInput = AssetReadInput | ExportReadInput;

@@ -94,6 +94,7 @@
         "generation_input_invalid",
         "generation_provider_unavailable",
         "generation_surface_unavailable",
+        "media_not_found",
         "move_overlap",
         "plan_id_conflict",
         "project_scope_required",
@@ -1431,6 +1432,7 @@
         "capability_target_stale",
         "capability_unsupported",
         "document_position_unavailable",
+        "media_not_found",
         "project_binding_stale",
         "project_identity_unavailable",
         "surface_owner_mismatch",
@@ -1439,7 +1441,7 @@
         "surface_port_unavailable",
         "undo_conflict"
       ],
-      "reason": "C4 的 canonical owner 本体：端口线上错误码的唯一手写元组，同文件的 SurfacePortWireErrorCode 类型与 SURFACE_PORT_WIRE_ERROR_CODES 集合都从它 derive，transport adapter 一律 spread CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES。它就是本条规则要求大家收敛过来的那一份。 2026-10-06（NF-1001-0001）：加 document_position_unavailable——文稿此刻没有选区 / 光标（创作页编辑器没挂），与泛泛的 capability_unsupported 分开，模型与用户各拿到能做的下一步。",
+      "reason": "C4 的 canonical owner 本体：端口线上错误码的唯一手写元组，同文件的 SurfacePortWireErrorCode 类型与 SURFACE_PORT_WIRE_ERROR_CODES 集合都从它 derive，transport adapter 一律 spread CAPABILITY_TRANSPORT_PUBLIC_ERROR_CODES。它就是本条规则要求大家收敛过来的那一份。 2026-10-06（NF-1001-0001）：加 document_position_unavailable——文稿此刻没有选区 / 光标（创作页编辑器没挂），与泛泛的 capability_unsupported 分开，模型与用户各拿到能做的下一步。 2026-12-23：加 media_not_found——素材库里没有这个编号，随它带一句「这是哪个画布镜头」或「哪都没有」；以前落到 capability_execution_failed，Agent 只收到一句付费提醒。",
       "site": "electron/shared/surfacePortBinding.ts::variable:SURFACE_PORT_WIRE_ERROR_CODE_LIST/as-const"
     },
     {

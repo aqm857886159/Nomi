@@ -27,6 +27,7 @@ export type CapabilityProjectedCode =
   | "stale_revision"
   | "clip_not_found"
   | "text_clip_not_found"
+  | "media_not_found"
   | "undo_stale_revision"
   | "undo_token_invalid"
   | "undo_conflict"
@@ -298,6 +299,17 @@ const PROJECTION_SPECS = {
     nextAction: "Call read_timeline to list current textClips and their ids, then retry using an existing text clip id.",
     recoveryAction: "refresh-state",
     defaultSurface: "preview",
+  },
+  media_not_found: {
+    external: {
+      zhLine: '素材库里没有这个编号。',
+      enLine: 'The media library has nothing with this id.',
+      zhSteps: ['画布镜头的编号不用在这里查，直接写进 edit_timeline 的 sourceId。要找素材就按名字搜'],
+      enSteps: ['A canvas shot needs no lookup here: write its id as sourceId in edit_timeline. To find media, search by name'],
+    },
+    modelMessage: (toolName) => `${toolName} has no library media with this id (media_not_found).`,
+    nextAction: "Do not look this id up again. If it is a canvas shot, use it as said above; otherwise search by name with query.",
+    recoveryAction: "retry-turn",
   },
   undo_stale_revision: {
     external: {
