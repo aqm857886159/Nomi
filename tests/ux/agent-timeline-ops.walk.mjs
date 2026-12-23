@@ -304,7 +304,7 @@ try {
   const sameWire = await recorded(same.received, '没有变化的结果回到模型')
   for (const part of ['"applied":false', 'Nothing on the timeline changed']) expect(toolResultText(sameWire.body, 'walk-shot-same'), '没有变化也要让 Agent 知道').toContain(part)
   await expect(agent).toContainText('WALK_SHOT_same')
-  await expect(agent, '没有变化的那一行直说').toContainText(planLine('unchanged'))
+  await expect(agent.getByText(planLine('unchanged')).first(), '没有变化的那一行直说，不用展开就看得见').toBeVisible()
   await expectAbsent(receipt, { provenBy: receiptProof, message: '没有变化就没有「查看」和「撤销」' })
   await expectAbsent(bands.first(), { provenBy: bandsProof, message: '没有变化就不标' })
   expect(await playhead(), '没有变化播放头留在原处').toBe(parked)
@@ -336,6 +336,8 @@ try {
     // 同一批里先加、再改大小和字体：只说最后的样子，一句。
     [planLine('textAdd', { text: '归来', time: '0:06.00', style: copy('timelineEditor.agentPlan.textStyle_title') }), planLine('position', { x: '40%', y: '30%' }), planLine('scale', { scale: '150%' }), copy('timelinePreview.textStyle.fonts.kaiti')].join(' · '),
     planLine('textRemove', { clip: '旧字幕' }),
+    // 占着那里的旧字幕后来删了：说当时被占着。
+    copy('timelineEditor.agentPlan.why_freed'),
   ]) {
     await expect(agent, '聊天回执要逐条列出改了哪里').toContainText(part)
   }

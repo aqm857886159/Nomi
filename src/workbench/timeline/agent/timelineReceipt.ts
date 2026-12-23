@@ -71,13 +71,14 @@ type Why = 'taken' | 'freed' | 'closes_up' | 'shortest' | 'source_end' | 'film_s
 export type Miss = { /** 现在的样子。 */ item: Item; why: Why; holders: readonly Item[]; canRipple?: boolean }
   & ({ kind: 'place'; asked: Span } | { kind: 'length'; edge: 'left' | 'right'; asked: number; got: number })
 
-/** 想放的地方现在是谁占着。 */
+/** 想放的地方现在是谁占着。没人占着：排在最后的片段会紧接前一段；字幕从不往前靠，只会是当时被占着。 */
 function whoIsThere(after: TimelineState, { id, startFrame, endFrame }: Placed): Pick<Miss, 'why' | 'holders'> {
-  const lane: readonly Item[] = after.textClips.some((clip) => clip.id === id) ? after.textClips
+  const isText = after.textClips.some((clip) => clip.id === id)
+  const lane: readonly Item[] = isText ? after.textClips
     : after.tracks.find((track) => track.type === 'audio')?.clips.find((clip) => clip.id === id) ? after.tracks.flatMap((track) => track.type === 'audio' ? track.clips : []) : shotsOf(after).all
   const others = lane.filter((other) => other.id !== id)
   const holders = others.filter((other) => other.startFrame < endFrame && other.endFrame > startFrame)
-  return { holders, why: holders.length > 0 ? 'taken' : startFrame >= lastEndOf(others) ? 'closes_up' : 'freed' }
+  return { holders, why: holders.length > 0 ? 'taken' : !isText && startFrame >= lastEndOf(others) ? 'closes_up' : 'freed' }
 }
 
 /** 裁剪要的长短没全给：先碰到了哪条边界。 */

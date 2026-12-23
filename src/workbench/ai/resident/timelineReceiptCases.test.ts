@@ -12,6 +12,7 @@ import { timelineRevision } from '../../timeline/kernel/timelineKernel'
 import { loadTimeline } from '../../timeline/kernel/timelineSavedForm'
 import type { TimelineClip } from '../../timeline/timelineTypes'
 import { useWorkbenchStore } from '../../workbenchStore'
+import { collapseV4Flow } from '../v4/agentPanelV4Collapse'
 import { showTimelineReceiptChange, timelineReceiptFacts } from './timelineReceipt'
 
 // 画布上那一镜的文件长 5 秒；真去打开文件由走查管。
@@ -100,6 +101,7 @@ const CASES: Case[] = [
   { name: '写了很长的淡出又剪短', does: [{ kind: 'clip-audio', clipId: 'b', audio: { gainDb: -6, fadeOutFrames: 100 } }, trim('b', 'right', -90)], says: ['「近景」结尾收紧 3.00 秒', '「近景」音量 -6 dB · 淡出 1.00 秒', '1 条字幕跟着挪'], lands: 240, marks: [240] },
   { name: '静音加淡入', music: true, does: [{ kind: 'clip-audio', clipId: 'bgm', audio: { muted: true, fadeInFrames: 45 } }], says: ['「配乐」静音 · 淡入 1.50 秒'], lands: 0, marks: [0] },
   { name: '字幕拉长碰到下一条', does: [words('cap-b', { startFrame: 300, endFrame: 420 })], says: ['「她推门」停在 0:10.00 到 0:12.67，要的是 0:10.00 到 0:14.00：「她回头」在那里'], lands: 300, marks: [300] },
+  { name: '加的字幕没地方放，占着那里的后来又删了', lines: [line('cap-b', '她推门', 300, 350)], does: [{ kind: 'text', action: 'add', id: 'intro', text: '归途', style: 'caption', startFrame: 335, endFrame: 365 }, remove(['cap-b'], false)], says: ['删掉字幕「她推门」', '在 0:11.67 添加字幕体「归途」', '「归途」停在 0:11.67 到 0:12.67，要的是 0:11.17 到 0:12.17：当时那里被占着'], lands: 300, marks: [300, 350] },
   { name: '同一条字幕改两次', does: [words('cap-b', { text: '甲' }), words('cap-b', { text: '乙' })], says: ['字幕「她推门」：改成「乙」'], lands: 300, marks: [300] },
   { name: '一条字幕一次改几样', does: [words('cap-b', { text: '门开了', style: 'title', scale: 1.5, endFrame: 370 })], says: ['字幕「她推门」：改成「门开了」 · 标题体 · 0:10.00 到 0:12.33 · 缩放至 150%'], lands: 300, marks: [300] },
   { name: '加一条字幕', does: [{ kind: 'text', action: 'add', id: 'intro', text: '归途', style: 'title', startFrame: 30, endFrame: 90 }], says: ['在 0:01.00 添加标题体「归途」'], lands: 30, marks: [30] },
@@ -156,6 +158,10 @@ describe('Agent 改完时间轴，创作者看到的', () => {
     const row = rowOf(receipt)!
     expect([row.undoable, row.jumpable]).toEqual(stays ? [undefined, undefined] : [true, true])
     expect('changeId' in result).toBe(!stays)
+    // 没变也一样：这一行直接看得见，不藏进「用了 N 个工具」。
+    const shown = { kind: 'tool' as const, receipt: { action: 'timeline' as const, label: '', status: 'output-available' as const, ...row } }
+    expect(collapseV4Flow([shown], (key) => key)).toEqual([shown])
+    expect(row.expanded).toBe(true)
     // 编号是我们自己的，两种语言都不露；英文和中文说的是同样几句。
     const english = linesOf(receipt, 'en')
     expect(english).toHaveLength(says.length)
