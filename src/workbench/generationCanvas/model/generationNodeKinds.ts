@@ -87,7 +87,10 @@ export function getGenerationNodeDefaultTitle(kind: GenerationNodeKind, lng?: st
  * 新增节点类型 / 新语言自动覆盖，不手抄列表（2026-10-06 独立验收 V-1042：画布自动引用把默认标题「图片」当名字，
  * 「让这张图片动起来」被插了 @、一张无关的图进了付费请求）。
  */
+let cachedDefaultTitles: ReadonlySet<string> | undefined
+
 export function generationNodeDefaultTitles(): ReadonlySet<string> {
+  if (cachedDefaultTitles) return cachedDefaultTitles
   const titles = new Set<string>()
   for (const lng of SUPPORTED_LOCALES) {
     for (const kind of GENERATION_NODE_KINDS) {
@@ -100,6 +103,7 @@ export function generationNodeDefaultTitles(): ReadonlySet<string> {
     }
   }
   titles.delete('')
+  cachedDefaultTitles = titles
   return titles
 }
 

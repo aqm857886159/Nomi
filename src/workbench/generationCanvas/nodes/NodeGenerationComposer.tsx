@@ -14,7 +14,7 @@ import PromptEditor from '../../assets/PromptEditor'
 import { promptToContent } from '../../assets/promptEditorContent'
 import { insertSuggestionTrigger } from '../../assets/promptSuggestionMenu'
 import { useGenerationQueueStore } from '../runner/generationQueueStore'
-import { applyCanvasAutoReference, isReferenceTargetBusy, planCanvasAutoReference } from '../store/canvasAutoReference'
+import { applyCanvasAutoReference, createCanvasAutoReferenceCountSelector, isReferenceTargetBusy } from '../store/canvasAutoReference'
 import { NodeMentionTools } from './NodePromptToolCluster'
 import { useNodeMentionSource } from './useNodeMentionSource'
 import { NODE_SCROLL_REGION_CLASS_NAME } from './nodeScrollRegionClassName'
@@ -591,16 +591,9 @@ function GenericNodeGenerationComposer({ onFeedback, node, visualSize, host = 'c
 
 function CanvasMentionTools({ editor, nodeId }: { editor: Editor | null; nodeId: string }) {
   const busy = useGenerationQueueStore(queue => isReferenceTargetBusy(queue, nodeId))
-  // Unconnected sources are outside the composer's upstream snapshot. Subscribe only to the count.
-  const count = useGenerationCanvasStore(React.useMemo(() => {
-    let previous: { nodes: unknown; edges: unknown; count: number } | undefined
-    return ({ nodes, edges }: ReturnType<typeof useGenerationCanvasStore.getState>) => {
-      if (previous?.nodes === nodes && previous.edges === edges) return previous.count
-      const next = planCanvasAutoReference(nodes, edges, nodeId, busy)?.links.length ?? 0
-      previous = { nodes, edges, count: next }
-      return next
-    }
-  }, [nodeId, busy]))
+  const count = useGenerationCanvasStore(
+    React.useMemo(() => createCanvasAutoReferenceCountSelector(nodeId, busy), [nodeId, busy]),
+  )
   return <NodeMentionTools count={count}
     onOpen={() => { if (editor) insertSuggestionTrigger(editor, '@') }}
     onLink={() => { if (editor?.isEditable && !editor.isDestroyed) applyCanvasAutoReference(nodeId) }}

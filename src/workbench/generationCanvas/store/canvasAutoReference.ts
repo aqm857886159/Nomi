@@ -8,6 +8,8 @@ import { isVisualAnchorNode } from '../model/anchorBibleKeys'
 import { connectNodes } from '../model/graphOps'
 import { withCanvasGestureContext } from '../events/canvasGestureContext'
 import { useGenerationCanvasStore } from './generationCanvasStore'
+import { selectCanvasNodeById } from './canvasNodeGenerationIndex'
+import { resultUrl } from '../runner/referenceUrl'
 import { generationNodeDefaultTitles } from '../model/generationNodeKinds'
 import type { GenerationCanvasEdge, GenerationCanvasNode } from '../model/generationCanvasTypes'
 
@@ -76,12 +78,19 @@ function landed(media: ReturnType<typeof currentReferenceMedia>, link: AutoMenti
   return media.some(ref => ref.sourceNodeId === link.key && ref.kind === 'image' && ref.url === link.url)
 }
 
+function isAutoReferenceTargetEligible(target: Node | undefined, busy: boolean): target is Node {
+  return Boolean(
+    target && !busy && !target.result && !target.meta?.storyboardDesignId && !isStoryboardOriginal(target)
+    && target.prompt?.trim()
+    && (target.kind === 'image' || target.kind === 'video')
+    && target.status !== 'success' && target.status !== 'queued' && target.status !== 'running' && target.status !== 'recoverable',
+  )
+}
+
 /** Preview the same successive placements as a click, including the last available slot. */
 export function planCanvasAutoReference(nodes: readonly Node[], edges: readonly Edge[], targetId: string, busy: boolean) {
   const target = nodes.find(node => node.id === targetId)
-  if (!target || busy || target.result || target.meta?.storyboardDesignId || isStoryboardOriginal(target) || !target.prompt?.trim()
-    || target.kind !== 'image' && target.kind !== 'video'
-    || target.status === 'success' || target.status === 'queued' || target.status === 'running' || target.status === 'recoverable') return null
+  if (!isAutoReferenceTargetEligible(target, busy)) return null
   const items = buildMentionCandidates({ target, nodes, edges, libraryAssets: [], query: '', currentLabel: String, limit: Infinity })
   const images = items.filter(item => item.group === 'canvas' && (item.kind ?? 'image') === 'image')
   if (!images.length) return null
@@ -99,6 +108,93 @@ export function planCanvasAutoReference(nodes: readonly Node[], edges: readonly 
   if (!links.length) return null
   const accepted = links.length === result.inserted.length ? result : insert(links)
   return { target, links, prompt: accepted.prompt, autoReferenced: accepted.applied }
+}
+
+const incomingByEdges = new WeakMap<readonly Edge[], Map<string, readonly Edge[]>>()
+function incomingEdgesFor(edges: readonly Edge[], targetId: string): readonly Edge[] {
+  let index = incomingByEdges.get(edges)
+  if (!index) {
+    index = new Map()
+    for (const edge of edges) {
+      const bucket = index.get(edge.target) as Edge[] | undefined
+      if (bucket) bucket.push(edge)
+      else index.set(edge.target, [edge])
+    }
+    incomingByEdges.set(edges, index)
+  }
+  return index.get(targetId) ?? []
+}
+
+function sameEdgeRefs(a: readonly Edge[], b: readonly Edge[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return false
+  return true
+}
+
+function sameTargetFields(a: Node, b: Node): boolean {
+  return a.kind === b.kind
+    && a.categoryId === b.categoryId
+    && a.status === b.status
+    && a.result === b.result
+    && a.prompt === b.prompt
+    && a.meta === b.meta
+    && a.references === b.references
+    && a.title === b.title
+}
+
+function sameRelevantNodes(prev: readonly Node[], next: readonly Node[]): boolean {
+  if (prev === next) return true
+  if (prev.length !== next.length) return false
+  for (let i = 0; i < prev.length; i += 1) {
+    const a = prev[i]
+    const b = next[i]
+    if (a === b) continue
+    if (a.id !== b.id || a.kind !== b.kind || a.categoryId !== b.categoryId || a.title !== b.title
+      || resultUrl(a.result) !== resultUrl(b.result) || a.result?.type !== b.result?.type) return false
+  }
+  return true
+}
+
+/**
+ * Zustand selector for the target node's auto-reference badge count.
+ * Short-circuits ineligible targets in O(1) and skips `planCanvasAutoReference` when only
+ * unrelated node positions/progress/meta or unrelated edges changed.
+ */
+export function createCanvasAutoReferenceCountSelector(
+  targetId: string,
+  busy: boolean,
+  planner: typeof planCanvasAutoReference = planCanvasAutoReference,
+) {
+  let previous: {
+    nodes: Node[]
+    edges: Edge[]
+    target: Node
+    incoming: readonly Edge[]
+    count: number
+  } | undefined
+  return (state: { nodes: Node[]; edges: Edge[] }): number => {
+    const target = selectCanvasNodeById(state, targetId)
+    if (!isAutoReferenceTargetEligible(target, busy)) {
+      previous = undefined
+      return 0
+    }
+    if (previous) {
+      if (previous.nodes === state.nodes && previous.edges === state.edges) return previous.count
+      const incoming = previous.edges === state.edges ? previous.incoming : incomingEdgesFor(state.edges, targetId)
+      if (sameTargetFields(previous.target, target) && sameEdgeRefs(previous.incoming, incoming) && sameRelevantNodes(previous.nodes, state.nodes)) {
+        previous = { ...previous, nodes: state.nodes, edges: state.edges, target, incoming }
+        return previous.count
+      }
+      const count = planner(state.nodes, state.edges, targetId, busy)?.links.length ?? 0
+      previous = { nodes: state.nodes, edges: state.edges, target, incoming, count }
+      return count
+    }
+    const incoming = incomingEdgesFor(state.edges, targetId)
+    const count = planner(state.nodes, state.edges, targetId, busy)?.links.length ?? 0
+    previous = { nodes: state.nodes, edges: state.edges, target, incoming, count }
+    return count
+  }
 }
 
 /** One user gesture. Publish chips and ledger together only after every new edge landed. */

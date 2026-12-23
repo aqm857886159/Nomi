@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { buildMentionCandidates } from '../nodes/mentionCandidates'
 import { resolveMentionReference } from '../model/canvasReferenceConnection'
 import { useGenerationQueueStore } from '../runner/generationQueueStore'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { encodeMention } from '../../assets/promptMentions'
-import { applyCanvasAutoReference, canvasMentionOptions, isReferenceTargetBusy, planCanvasAutoReference } from './canvasAutoReference'
+import { applyCanvasAutoReference, canvasMentionOptions, createCanvasAutoReferenceCountSelector, isReferenceTargetBusy, planCanvasAutoReference } from './canvasAutoReference'
 import { useGenerationCanvasStore } from './generationCanvasStore'
 import type { GenerationCanvasNode } from '../model/generationCanvasTypes'
 import { GENERATION_NODE_KINDS, generationNodeDefaultTitles, getGenerationNodeDefaultTitle } from '../model/generationNodeKinds'
@@ -219,4 +219,39 @@ it('rolls the whole gesture back when the second edge fails to land', () => {
 
 it('does not mount a background auto-reference subscription', () => {
   expect(readFileSync(new globalThis.URL('../../NomiStudioApp.tsx', import.meta.url), 'utf8')).not.toContain('initCanvasAutoReferenceBridge')
+})
+
+it('caches generationNodeDefaultTitles across calls', () => {
+  expect(generationNodeDefaultTitles()).toBe(generationNodeDefaultTitles())
+})
+
+it('skips replanning on unrelated drags, progress ticks, and unrelated edges', () => {
+  const planner = vi.fn(planCanvasAutoReference)
+  const src = source()
+  const other = named('other', '路人', 120)
+  const shot = target({ prompt: '小张 在雨里' })
+  const selector = createCanvasAutoReferenceCountSelector(shot.id, false, planner)
+
+  expect(selector({ nodes: [src, other, shot], edges: [] })).toBe(1)
+  expect(planner).toHaveBeenCalledTimes(1)
+
+  // Unrelated node dragged + progress/status update + target dragged + unrelated edge added
+  const movedOther = { ...other, position: { x: 240, y: 80 }, status: 'running' as const, meta: { progress: 0.4 } }
+  const movedShot = { ...shot, position: { x: 640, y: 120 } }
+  const unrelatedEdge = { id: 'e-other', source: src.id, target: other.id, mode: 'reference' as const }
+  expect(selector({ nodes: [src, movedOther, movedShot], edges: [unrelatedEdge] })).toBe(1)
+  expect(planner).toHaveBeenCalledTimes(1)
+
+  // Relevant changes still recompute immediately: source renamed, incoming edge added, prompt edited
+  const renamedSrc = { ...src, title: '老王' }
+  expect(selector({ nodes: [renamedSrc, movedOther, movedShot], edges: [unrelatedEdge] })).toBe(0)
+  expect(planner).toHaveBeenCalledTimes(2)
+
+  const editedShot = { ...movedShot, prompt: '老王 在雨里' }
+  expect(selector({ nodes: [renamedSrc, movedOther, editedShot], edges: [unrelatedEdge] })).toBe(1)
+  expect(planner).toHaveBeenCalledTimes(3)
+
+  const incomingEdge = { id: 'e-in', source: renamedSrc.id, target: editedShot.id, mode: 'reference' as const }
+  expect(selector({ nodes: [renamedSrc, movedOther, editedShot], edges: [unrelatedEdge, incomingEdge] })).toBe(0)
+  expect(planner).toHaveBeenCalledTimes(4)
 })
