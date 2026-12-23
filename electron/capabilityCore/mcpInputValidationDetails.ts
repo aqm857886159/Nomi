@@ -99,13 +99,24 @@ export function validateMcpSchema(schema: object, value: unknown) {
   return compiled['~standard'].validate(value)
 }
 
+/** 搬去别的工具的操作：外部 Agent 照旧文档调过来，拒绝里就是照抄能用的新写法，不只是一句「没有这个取值」。 */
+const MOVED_OPERATIONS: Readonly<Record<string, string>> = {
+  arrange_storyboard_to_timeline: 'nomi_timeline_edit with operations [{"kind":"place","items":[{"sourceId":"shot node id"}]}], one item per shot in order',
+}
+
+function movedOperation(toolName: string, args: unknown): Error | null {
+  const nearest = MOVED_OPERATIONS[String((args as { operation?: unknown } | null)?.operation)]
+  if (!nearest) return null
+  return Object.assign(invalidInput(toolName, { fields: ['operation'], issues: [{ field: 'operation', reason: 'not_allowed', nearest }] }), { nextAction: `Call ${nearest}.` })
+}
+
 /** The SDK alone decides validity. Its raw diagnostic strings never travel in an Error. */
 export function validateToolArguments(toolName: string, schema: unknown, args: unknown): Error | null {
   if (!schema || typeof schema !== 'object') return null
   try {
     const verdict = validateMcpSchema(schema, args)
     if (verdict instanceof Promise) return invalidInput(toolName, null)
-    return verdict.issues ? invalidInput(toolName, extractSchemaValidationDetails(verdict.issues, schema, args)) : null
+    return verdict.issues ? movedOperation(toolName, args) ?? invalidInput(toolName, extractSchemaValidationDetails(verdict.issues, schema, args)) : null
   } catch {
     return Object.assign(new Error(`无法核验 ${toolField(toolName) || 'tools/call'} 的参数。`), {
       code: 'capability_execution_failed', nextAction: 'Refresh tools/list and check the tool definition before continuing.',

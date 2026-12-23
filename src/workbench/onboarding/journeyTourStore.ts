@@ -12,7 +12,7 @@ import { logRendererWarn } from '../../desktop/rendererLog'
 import { create } from 'zustand'
 import { useWorkbenchStore } from '../workbenchStore'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
-import { applyCanvasToolCall } from '../generationCanvas/agent/applyCanvasToolCall'
+import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { TOUR_BEATS, type TourBeat, type TourBeatId } from './journeyTour'
 import { playTypewriter } from './journeyTypewriter'
 import { markJourneyTourSeen } from './onboardingState'
@@ -130,7 +130,7 @@ export const useJourneyTourStore = create<JourneyTourState>((set) => {
 
     // ── 预览：排进时间轴 + 字幕 / 导出聚光 ──
     try {
-      await applyCanvasToolCall('arrange_storyboard_to_timeline', {})
+      await arrangeStoryboardToTimeline()
     } catch (error) {
       /* 排片失败不阻断引导 */
       logRendererWarn('journey-tour-arrange-timeline-failed', undefined, error)

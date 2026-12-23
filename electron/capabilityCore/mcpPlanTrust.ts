@@ -39,15 +39,14 @@ export function planConfirmElicit(nodeCount: number, locale: ResultLocale = 'zh-
 
 export function storyboardConfirmElicit(operation: string, locale: ResultLocale = 'zh-CN') {
   const patch = operation === 'patch_shots'
-  const arrange = operation === 'arrange_storyboard_to_timeline'
   return locale === 'en' ? {
     message: patch ? 'Update only the selected storyboard shots and fields?'
-      : arrange ? 'Arrange these storyboard shots on the timeline?' : 'Apply this storyboard plan to the open project?',
+      : 'Apply this storyboard plan to the open project?',
     title: patch ? 'Confirm storyboard patch' : 'Confirm storyboard change',
     description: 'You can undo this edit. Declining or timing out leaves the project unchanged.',
   } : {
     message: patch ? '只修改选中的分镜及指定字段吗？'
-      : arrange ? '将这些分镜按顺序排到时间轴上吗？' : '将这份分镜方案应用到当前项目吗？',
+      : '将这份分镜方案应用到当前项目吗？',
     title: patch ? '确认修改选中分镜' : '确认分镜更改',
     description: '这次编辑可以撤销。拒绝或超时都不会修改项目。',
   }

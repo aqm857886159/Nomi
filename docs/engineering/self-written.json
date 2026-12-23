@@ -4350,10 +4350,6 @@
       "reason": "Agent 对画布的读写落地"
     },
     {
-      "path": "src/workbench/generationCanvas/agent/sendGenerationNodeToTimeline.ts",
-      "reason": "Agent 对画布的读写落地"
-    },
-    {
       "path": "src/workbench/generationCanvas/agent/sendStoryboardToTimeline.ts",
       "reason": "Agent 对画布的读写落地"
     },

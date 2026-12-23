@@ -103,7 +103,7 @@ function documentWriteRequest(value: unknown): DocumentWriteSurfaceRequestWire |
   return request as unknown as DocumentWriteSurfaceRequestWire;
 }
 
-/** 画布写取证的操作白名单（手写，preload 是信任边界）。画布写就是这 11 个，一个不多；导演写的两个在下面追加。 */
+/** 画布写取证的操作白名单（手写，preload 是信任边界）。画布写就是这 10 个，一个不多；导演写的两个在下面追加。 */
 export const CANVAS_WRITE_CAPTURE_OPERATIONS = Object.freeze([
   "set_node_prompt",
   "set_node_text",
@@ -112,7 +112,6 @@ export const CANVAS_WRITE_CAPTURE_OPERATIONS = Object.freeze([
   "tidy_canvas",
   "propose_storyboard_plan",
   "patch_shots",
-  "arrange_storyboard_to_timeline",
   "create_staging_reference",
   "create_camera_move",
   "delete_canvas_nodes",

@@ -17,7 +17,7 @@ function clip(type: TimelineClip['type'], sourceAspectRatio?: number): TimelineC
 
 const store = useWorkbenchStore.getState
 const commit = (item: TimelineClip) => {
-  expect(applyAdoption(createWorkbenchAdoptionPorts(), [{ clip: item, startFrame: 0 }]).ok).toBe(true)
+  expect(applyAdoption(createWorkbenchAdoptionPorts(), { kind: 'place', clips: [{ clip: item, startFrame: 0 }] }).ok).toBe(true)
 }
 
 describe('first visual clip sets the project preview and export aspect', () => {
@@ -70,10 +70,10 @@ describe('first visual clip sets the project preview and export aspect', () => {
 
   it('uses the earliest visual in a batch and immediately locks even a match to the default ratio', () => {
     const later = { ...clip('image', 1), startFrame: 30, endFrame: 60 }
-    const result = applyAdoption(createWorkbenchAdoptionPorts(), [
+    const result = applyAdoption(createWorkbenchAdoptionPorts(), { kind: 'place', clips: [
       { clip: later, startFrame: 30 },
       { clip: clip('video', 16 / 9), startFrame: 0 },
-    ])
+    ] })
     expect(result.ok).toBe(true)
     expect(store().timeline).toMatchObject({ aspect: '16:9', aspectAuthority: 'auto-first-visual' })
   })
@@ -165,7 +165,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
     const portsFromProjectA = createWorkbenchAdoptionPorts()
     const projectB = normalizePayload(readCurrentWorkbenchProjectPayload())
     restoreWorkbenchProjectPayload(projectB, 'project-b')
-    const outcome = applyAdoption(portsFromProjectA, [{ clip: clip('video', 9 / 16), startFrame: 0 }])
+    const outcome = applyAdoption(portsFromProjectA, { kind: 'place', clips: [{ clip: clip('video', 9 / 16), startFrame: 0 }] })
     expect(outcome.ok).toBe(false)
     expect(selectCompositionAspectRatio(store())).toBe('16:9')
     expect(store().timeline.tracks[1].clips).toHaveLength(0)

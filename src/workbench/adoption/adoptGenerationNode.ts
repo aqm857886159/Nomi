@@ -61,7 +61,6 @@ type AdoptGenerationNodePlacement =
 type AdoptGenerationNodeOptions = {
   placement?: AdoptGenerationNodePlacement
   ports?: AdoptionApplyPorts
-  source?: Extract<TimelineAdoptedSource, 'canvas' | 'agent'>
 }
 
 let appendChain: Promise<void> = Promise.resolve()
@@ -70,7 +69,6 @@ async function runAdoptGenerationNode(
   node: GenerationCanvasNode,
   ports: AdoptionApplyPorts,
   placement: AdoptGenerationNodePlacement,
-  source: Extract<TimelineAdoptedSource, 'canvas' | 'agent'>,
 ): Promise<AdoptionOutcome> {
   const result = node.result
   if (!result || !result.url) {
@@ -128,7 +126,7 @@ async function runAdoptGenerationNode(
     return { status: 'needs_attention', proposal: lookup.proposal, reason: 'artifact_version_changed' }
   }
 
-  const applied = applyAdoption(ports, [{ clip, startFrame }])
+  const applied = applyAdoption(ports, { kind: 'place', clips: [{ clip, startFrame }], whenOccupied: 'refuse' })
   if (applied.ok) {
     const proposal = registerAdoptionProposal(key, 'applied', {
       placementKind: placement.kind,
@@ -136,7 +134,7 @@ async function runAdoptGenerationNode(
       placedCount: 1,
       appliedRevision: timelineRevisionOf(applied.timeline),
     })
-    trackTimelineAdopted(capabilityOfAdoptedNode(node, clip.type), source)
+    trackTimelineAdopted(capabilityOfAdoptedNode(node, clip.type), 'canvas')
     return { status: 'applied', proposal, replayed: false }
   }
   const status = applied.recovered ? 'failed' : 'needs_recovery'
@@ -152,11 +150,10 @@ export async function adoptGenerationNode(
 ): Promise<AdoptionOutcome> {
   const ports = options.ports || createWorkbenchAdoptionPorts()
   const placement = options.placement || { kind: 'append' }
-  const source = options.source || 'canvas'
   if (placement.kind !== 'append') {
-    return runAdoptGenerationNode(node, ports, placement, source)
+    return runAdoptGenerationNode(node, ports, placement)
   }
-  const task = appendChain.then(() => runAdoptGenerationNode(node, ports, placement, source))
+  const task = appendChain.then(() => runAdoptGenerationNode(node, ports, placement))
   appendChain = task.then(() => undefined, () => undefined)
   return task
 }

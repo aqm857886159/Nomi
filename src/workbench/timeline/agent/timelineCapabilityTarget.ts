@@ -10,6 +10,7 @@ import type {
 import { makeChangeId, parseChangeId } from '../../../../electron/shared/agentCapabilities/changeId'
 import { SurfacePortWireError } from '../../../../electron/shared/surfacePortBinding'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
+import { capabilityOfAdoptedNode, trackTimelineAdopted } from '../../adoption/adoptGenerationNode'
 import { createWorkbenchAdoptionPorts, readWorkbenchTimeline, readWorkbenchTimelineSnapshot } from '../../adoption/adoptionStorePorts'
 import { useWorkbenchStore } from '../../workbenchStore'
 import { withFilmShape } from '../timelineCommit'
@@ -331,6 +332,8 @@ async function applyPlan(request: TimelineWriteTargetExecution & { input: Extrac
     const restored = ports.restoreTimeline(base)
     throw new Error(restored ? 'Timeline edit verification failed; changes were recovered' : 'Timeline edit verification failed; recovery is required')
   }
+  const placed = resolved.operations.flatMap((operation) => operation.kind === 'place' ? operation.sequence : [])
+  for (const { clip } of placed) trackTimelineAdopted(capabilityOfAdoptedNode(nodes.find(({ id }) => id === clip.sourceNodeId), clip.type), 'agent')
   return {
     operation: input.operation,
     planId: input.planId,

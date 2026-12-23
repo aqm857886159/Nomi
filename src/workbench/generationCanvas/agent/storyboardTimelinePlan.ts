@@ -4,8 +4,7 @@ import { isShotNumberedNode } from '../model/shotNumbering'
 import i18n from '../../../i18n'
 
 /**
- * 把一张「分镜画布」规划成「时间轴排片清单」——给 Agent 的 arrange_storyboard_to_timeline
- * 工具和手动「发送到时间轴」共用的**纯函数**（同输入必同输出，无 store 依赖，易单测）。
+ * 把一张「分镜画布」规划成「时间轴排片清单」——预览页「按顺序排好」用的**纯函数**（同输入必同输出，无 store 依赖，易单测）。
  *
  * 排序信号 = `shotIndex` 镜号（拆镜头时按提交顺序写死 = 剧本时序，是存储身份、
  * 拖动不变）。**绝不靠 LLM 读 prompt/标题猜顺序，也不靠坐标/连线**（都不稳）。

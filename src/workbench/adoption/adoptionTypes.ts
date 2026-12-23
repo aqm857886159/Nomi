@@ -1,4 +1,4 @@
-import type { TimelinePlacement } from '../timeline/kernel/timelineOperationRules'
+import type { TimelineOperation } from '../timeline/kernel/timelineOperationRules'
 import type { KernelTimeline } from '../timeline/kernel/timelineSavedForm'
 import type { TimelineAgentUndoMetadata } from '../history/historyMiddleware'
 
@@ -27,8 +27,8 @@ export type AdoptionProposalKey = {
   destination: string
 }
 
-/** 一个待落轴的单位：clip 本体 + 哪一帧。放哪条轨由内核按素材种类定。 */
-export type AdoptionPlacement = TimelinePlacement
+/** 采纳落轴的那一步：一串连着排，或者拖到哪就放哪的一段。和 Agent 用的是内核同一个操作。 */
+export type AdoptionPlace = Extract<TimelineOperation, { kind: 'place' }>
 
 /**
  * 落点语义。回执文案**从它派生**，不各自 hardcode：

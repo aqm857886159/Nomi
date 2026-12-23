@@ -28,7 +28,7 @@ type HostOperations = {
   shift: { clipIds: readonly string[]; deltaFrame: number }
   'mute-track': { trackId: string; muted: boolean }
   /** 放上时间轴。一串连着插进次序里；或各放各的，位置被占时滑到最近的空位（默认）或拒绝。 */
-  place: PlaceInOrder | { clips: readonly TimelinePlacement[]; textClips?: readonly TimelineTextClip[]; transitions?: readonly TimelineTransition[]; whenOccupied?: 'refuse' }
+  place: PlaceInOrder | { clips: readonly TimelinePlacement[]; transitions?: readonly TimelineTransition[]; whenOccupied?: 'refuse' }
   /** 换素材：换上备好的一段（从它的 offsetStartFrame 放起），或同一条素材改从第几帧放起。 */
   replace: { clipId: string } & ({ clip: TimelineClip; /** 新素材不够长：拒绝（默认），或缩短这一段（重新生成的结果一定要换上）。 */ whenShort?: 'shorten' } | { sourceStartFrame: number })
 }
@@ -467,7 +467,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
 
   place(timeline, operation, notes) {
     if ('sequence' in operation) return placeInOrder(timeline, operation, notes)
-    const { clips, textClips = [], transitions = [], whenOccupied } = operation
+    const { clips, transitions = [], whenOccupied } = operation
     let next = timeline
     for (const { clip, startFrame, trackId } of clips) {
       requireFrame(startFrame, 'operation.clips')
@@ -482,7 +482,6 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
       if (whenOccupied === 'refuse' && start !== startFrame) refuse('place_occupied', 'operation.clips', `Track ${track.id} is occupied at frame ${startFrame}`)
       next = withTrackClips(next, track.id, [...track.clips, withClipStartFrame(clip, start)])
     }
-    next = textClips.reduce(placeTextClip, next)
     const kept = [...(next.transitions ?? [])]
     for (const item of transitions) {
       const known = kept.some((other) => other.fromClipId === item.fromClipId && other.toClipId === item.toClipId)

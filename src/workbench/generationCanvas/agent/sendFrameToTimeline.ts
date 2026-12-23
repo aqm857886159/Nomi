@@ -60,7 +60,7 @@ export async function sendFrameToTimeline(groupId: string): Promise<SendFrameToT
   if (!members) return { ok: false, reason: 'frame_not_found' }
   const { units, skipped } = planFrameTimelineUnits(members)
   if (!units.length) return { ok: false, reason: 'nothing_to_place' }
-  // 追加语义（与 Agent 的 arrange 一致）：整框排到轴的末尾，不覆盖用户已经排好的东西。
+  // 追加语义（与「按顺序排好」一致）：整框排到轴的末尾，不覆盖用户已经排好的东西。
   const outcome = await adoptStoryboardBatch({
     units,
     skipped,

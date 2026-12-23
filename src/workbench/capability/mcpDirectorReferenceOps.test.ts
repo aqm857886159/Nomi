@@ -97,7 +97,7 @@ describe('MCP director reference operations in the renderer', () => {
   })
 })
 
-// 2026-10-17：tidy_canvas / set_node_text / propose_storyboard_plan / arrange_storyboard_to_timeline 也由主进程路由到这里。
+// 2026-10-17：tidy_canvas / set_node_text / propose_storyboard_plan 也由主进程路由到这里。
 describe('MCP canvas operations that used to be unrouted, in the renderer', () => {
   it('tidy_canvas tidies the category through the normal proposal receipt', async () => {
     generationCanvasTools.create_nodes([
@@ -139,9 +139,4 @@ describe('MCP canvas operations that used to be unrouted, in the renderer', () =
     expect(designs.map((design) => design.plan.title)).toContain('外部 Agent 提的方案')
   })
 
-  it('arrange_storyboard_to_timeline passes the gate and reaches its own implementation', async () => {
-    // 点名的节点上没有可排片的镜头：失败必须来自操作自己（说清为什么），而不是路由层的 capability_input_invalid。
-    const [frame] = generationCanvasTools.create_nodes([{ kind: 'image', title: '关键帧', prompt: 'p', position: { x: 0, y: 0 } }])
-    await expect(executeCanonicalCanvasPlanPatch(hostRequest({ operation: 'arrange_storyboard_to_timeline', nodeIds: [frame.id] }, 'arrange'))).rejects.not.toMatchObject({ code: 'capability_input_invalid' })
-  })
 })
