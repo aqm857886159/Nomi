@@ -743,7 +743,7 @@ const fullNames = [
   ...always, 'Unit (2)', 'Unit (3)', 'Core Flow Smoke (empty)',
   ...[1, 2, 3].map((n) => `E2E Walkthroughs (Linux) (${n})`),
   ...['Acceptance', 'Performance'].flatMap((surface) => [1, 2].map((n) => `Canvas ${surface} (Linux) (${n})`)),
-  ...['visual', 'orphan-2of3', 'orphan-3of3'].map((id) => `Design Lab (macOS) ${id}`),
+  'Design Lab (macOS) visual',
 ]
 const green = (names = fullNames) => names.map((name, i) => checkRun(name, 'success', { id: i + 1 }))
 const docsGreen = () => green(always).map((check) => check.name === 'Mac Package' ? checkRun(check.name, 'skipped') : check)
@@ -852,8 +852,8 @@ test('H4b no required shard can be skipped, neutral, pending, missing or failed'
     assert.equal(evaluate([...rest, checkRun(name, null, { status: 'in_progress' })]).state, 'pending', name)
   }
   // The expected merge alone does not require visual checks. The cancelled middle commit does.
-  runs.set(m3, green().map((c) => c.name === 'Design Lab (macOS) orphan-3of3' ? { ...c, conclusion: 'skipped' } : c))
-  await assert.rejects(verifyMergedDelivery(options), /orphan-3of3.*skipped/)
+  runs.set(m3, green().map((c) => c.name === 'Design Lab (macOS) visual' ? { ...c, conclusion: 'skipped' } : c))
+  await assert.rejects(verifyMergedDelivery(options), /Design Lab .*visual.*skipped/)
   runs.set(m3, green())
   runs.set(m2, [...cancelled(), checkRun('Unit (1)', 'failure')])
   await assert.rejects(verifyMergedDelivery(options), (e) => e.code === 'required_checks_failed' && e.details.failedSha === m2)
