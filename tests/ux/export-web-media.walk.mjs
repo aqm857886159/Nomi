@@ -427,27 +427,48 @@ try {
     })
   }
 
-  // 链接一问就 404：报错赶在预览那一页放出来之前。链接失效得慢的话，这条看不出问题。
+  // 链接一问就 404 或 503：报错赶在预览那一页放出来之前。链接失效得慢的话，这条看不出问题。
   const cannotPlay = {
-    'zh-CN': '视频链接已失效，播不了。重新生成或换掉。',
-    en: "This clip: the video link has expired, so it can't play. Regenerate or replace it.",
+    'cannot-play-zh-CN': '视频链接已失效，播不了。重新生成或换掉。',
+    'cannot-play-en': "This clip: the video link has expired, so it can't play. Regenerate or replace it.",
+    'cannot-reach-zh-CN': '视频链接现在连不上，播不了。检查网络，再播一次。',
+    'cannot-reach-en': "This clip: can't reach the video link right now, so it can't play. Check your network, then play it again.",
   }
-  for (const locale of ['zh-CN', 'en']) {
-    await scene(`cannot-play-${locale}`, { locale, whileOpening: 404, clips: webFilm }, async ({ win, taken, shot }) => {
+  for (const [name, sentence] of Object.entries(cannotPlay)) {
+    const expired = name.startsWith('cannot-play')
+    await scene(name, { locale: name.endsWith('en') ? 'en' : 'zh-CN', whileOpening: expired ? 404 : 503, clips: webFilm }, async ({ win, web, taken, shot }) => {
       const says = async (where, selector) => {
-        const place = win().locator(selector).filter({ hasText: cannotPlay[locale] }).first()
+        const place = win().locator(selector).filter({ hasText: sentence }).first()
         const seen = await place.waitFor({ timeout: stationTimeout({ operations: 1 }) }).then(() => true, () => false)
-        check(seen, `${locale}：${where}说清了为什么播不了`, await win().locator(selector).allInnerTexts())
+        check(seen, `${where}说清了为什么播不了`, await win().locator(selector).allInnerTexts())
+        return place
       }
       await says('打开后切到预览，时间轴预览', '.workbench-preview-player__media-error')
       await shot('timeline-preview')
       await switchWorkspace(win(), 'generation')
       await win().locator('[data-timeline-strip]').click()
-      await says('右下角小预览', '.workbench-timeline-minipreview')
-      await win().locator('[data-node-id="n-video"]').first().click()
+      await win().locator('.workbench-timeline-minipreview__pill').click()
+      const mini = await says('右下角小预览', '.workbench-timeline-minipreview')
+      // 小预览只有巴掌大：整句都得落在画面那一块里，不许被切掉。
+      const room = await mini.getByText(sentence).evaluate((text) => {
+        const box = text.parentElement.parentElement.getBoundingClientRect(), words = text.getBoundingClientRect()
+        return { above: words.top - box.top, below: box.bottom - words.bottom, left: words.left - box.left, right: box.right - words.right, wide: text.scrollWidth <= text.clientWidth || text.clientWidth === 0 }
+      })
+      check(Object.values(room).every((side) => side === true || side >= 0), '小预览里整句放得下', room)
+      const tries = () => taken.filter((url) => url === '/video.mp4').length
       await says('画布节点', '[data-node-id="n-video"]')
+      check(tries() === 1, '切来切去只在打开时取过一次', taken)
+      await win().locator('[data-node-id="n-video"]').first().click()
+      if (!expired) await until('连不上的，人点了一下节点才再试一次', () => tries() === 2)
+      await says('点过以后，画布节点', '[data-node-id="n-video"]')
       await shot('canvas-and-mini-preview')
-      check(taken.filter((url) => url.startsWith('/video')).length === 1, `${locale}：切来切去只在打开时取过一次`, taken)
+      check(tries() === (expired ? 1 : 2), expired ? '链接已失效的，点了也不白取' : '连不上的，点一下只多试一次', taken)
+      if (expired) return
+      web(200)
+      await mini.getByText(sentence).click({ force: true })
+      const player = win().locator('.workbench-timeline-minipreview video').first()
+      await win().waitForFunction((el) => el.src.startsWith('nomi-local:') && el.readyState >= 2, await player.elementHandle(), { timeout: stationTimeout({ operations: 2 }) })
+      check(taken.join() === '/video.mp4', '网络好了，人点一下：存一次就放得出', taken)
     })
   }
   console.log(`\n✅ 网页片段导出走查通过（${passed} 项断言）\n   截图：${outDir}`)
