@@ -38,14 +38,14 @@ export default function TimelineTextTrack(): JSX.Element | null {
         const rect = clipsRef.current?.getBoundingClientRect()
         return rect ? pixelToFrame(clientX - rect.left, scale) : startFrame
       }
-      const grabOffset = frameAt(event.clientX) - startFrame
+      const pressedAt = frameAt(event.clientX)
       startEditSession({
         event,
         onMove: (move) => {
-          const frame = frameAt(move.clientX)
-          if (part === 'left') return retimeTimelineTextClip(id, Math.min(frame, endFrame - 1), endFrame)
-          if (part === 'right') return retimeTimelineTextClip(id, startFrame, Math.max(frame, startFrame + 1))
-          const start = Math.max(0, frame - grabOffset)
+          const moved = frameAt(move.clientX) - pressedAt
+          if (part === 'right') return retimeTimelineTextClip(id, startFrame, Math.max(endFrame + moved, startFrame + 1))
+          const start = Math.max(0, startFrame + moved)
+          if (part === 'left') return retimeTimelineTextClip(id, Math.min(start, endFrame - 1), endFrame)
           retimeTimelineTextClip(id, start, start + endFrame - startFrame)
         },
       })
