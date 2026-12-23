@@ -7,6 +7,7 @@ import { displayEditingPanelLayout } from './editingPanelLayoutSlice'
 import {
   EDITING_PANEL_BOUNDS,
   EDITING_PANEL_DEFAULTS,
+  EDITING_PANEL_PRESETS,
   EDITING_PANEL_RAIL_WIDTH,
   editingPanelDragIntent,
   editingSidePanelDrawnOpen,
@@ -224,13 +225,16 @@ describe('时间轴高度 — 窗口变矮不改存下的高度', () => {
   } as unknown as Parameters<typeof timelineHeightForRows>[0]
   const onlyVideo = { tracks: [everyRow.tracks[1]], textClips: [] }
 
-  it('没人拖过：只有几段画面是 300；配乐、图片、字幕都有就高到每一行都看得见', () => {
-    expect(resolveEditingTimelineHeight(848, EDITING_PANEL_DEFAULTS.timelineHeight, timelineHeightForRows(onlyVideo))).toBe(300)
-    const rows = timelineHeightForRows(everyRow)
-    expect(rows).toBeGreaterThan(300)
-    expect(resolveEditingTimelineHeight(848, EDITING_PANEL_DEFAULTS.timelineHeight, rows)).toBe(rows)
+  it('没人拖过就贴着内容：每一行都看得见，下面不空；一段都没有时是 300', () => {
+    // 顶边线 2、工具条 40、标尺 24 + 4、滚动条 6、底下的空 8；行距 2。这里独立重算，不 import 那几个常量。
+    const chrome = 2 + 40 + 24 + 4 + 6 + 8
+    const drawn = (timeline: typeof everyRow, preset = EDITING_PANEL_DEFAULTS) => resolveEditingTimelineHeight(848, preset.timelineHeight, timelineHeightForRows(timeline))
+    expect(drawn(onlyVideo)).toBe(chrome + 84)
+    expect(drawn(everyRow)).toBe(chrome + 24 + 44 + 84 + 44 + 3 * 2)
+    expect(drawn(everyRow, EDITING_PANEL_PRESETS.portrait)).toBe(drawn(everyRow))
+    expect(drawn({ tracks: [], textClips: [] })).toBe(300)
     // 窗口矮到放不下就停在一半，剩下的在轨道区里滚。
-    expect(resolveEditingTimelineHeight(600, EDITING_PANEL_DEFAULTS.timelineHeight, rows)).toBe(300)
+    expect(resolveEditingTimelineHeight(524, EDITING_PANEL_DEFAULTS.timelineHeight, timelineHeightForRows(everyRow))).toBe(262)
   })
 
   it('拖过就照拖的高度，行再多也不顶回去', () => {

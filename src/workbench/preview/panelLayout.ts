@@ -22,7 +22,7 @@ export const EDITING_PANEL_DEFAULTS: EditingPanelLayout = {
   sourceWidth: 300,
   inspectorWidth: 240,
   assistantWidth: 390,
-  // 起步高度；没人拖过时，行多了会再高一点，见 resolveEditingTimelineHeight。
+  // 一段都没有时的高度；有了内容又没人拖过，就贴着内容，见 resolveEditingTimelineHeight。
   timelineHeight: 300,
   visibility: { source: true, inspector: true, assistant: true },
   preset: 'default',
@@ -193,10 +193,10 @@ const PRESET_TIMELINE_HEIGHTS: readonly number[] = Object.values(EDITING_PANEL_P
 
 /**
  * 时间轴画多高：夹进这一列放得下的范围。只派生、不存储。
- * 没人拖过时至少高到每一行都看得见（`rowsHeight`，见 timelineHeightForRows）；拖过就照拖的来，露不全的上下滚。
+ * 没人拖过就贴着内容（`rowsHeight`，见 timelineHeightForRows；一段都没有是 0）；拖过就照拖的来，露不全的上下滚。
  */
 export function resolveEditingTimelineHeight(columnHeight: number, timelineHeight: number, rowsHeight: number): number {
-  const wanted = PRESET_TIMELINE_HEIGHTS.includes(timelineHeight) ? Math.max(timelineHeight, rowsHeight) : timelineHeight
+  const wanted = PRESET_TIMELINE_HEIGHTS.includes(timelineHeight) ? rowsHeight || timelineHeight : timelineHeight
   return Math.min(clamp(wanted, EDITING_PANEL_BOUNDS.timeline), editingTimelineHeightMax(columnHeight))
 }
 

@@ -35,6 +35,8 @@ const TRACK_NAME_KEY: Record<TimelineClipType, string> = {
   audio: 'timelineEditor.track.audioLabel',
 }
 
+const showLandingRow = (row: HTMLElement | null) => row?.scrollIntoView?.({ block: 'nearest' })
+
 function TimelineTrack({ track, transitionFeedback = [], incoming = null }: TimelineTrackProps): JSX.Element {
   const { t } = useTranslation()
   const trackType = savedTrackType(track)
@@ -63,6 +65,8 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
   }, [track.id])
   // 拖着素材停在这条轨上时，松手会落在哪一段。
   const [landing, setLanding] = React.useState<{ start: number; length: number } | null>(null)
+  // 平时空着的轨不画，拎着素材进来才亮出来；面板贴着内容高，不滚过去它就在下沿外面。
+  const landingRow = Boolean(incoming) && track.clips.length === 0
 
   const resolveFrame = React.useCallback(
     (clientX: number) => {
@@ -144,18 +148,19 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
 
   return (
     <div
-      className="workbench-timeline-track mb-1.5"
+      ref={landingRow ? showLandingRow : undefined}
+      className="workbench-timeline-track"
       data-testid="timeline-track"
       data-track-type={trackType}
       data-track-id={track.id}
     >
-      <div className="flex" style={{ height: TIMELINE_ROW_HEIGHT[trackType] }}>
+      <div className="flex bg-workbench-lane" style={{ height: TIMELINE_ROW_HEIGHT[trackType] }}>
         <TimelineTrackHead kind={trackType} track={track} />
         <div
           ref={clipsRef}
           className={cn(
             'workbench-timeline-track__clips group/clips',
-            'relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair bg-workbench-lane',
+            'relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair',
             incoming && 'shadow-[inset_0_0_0_1px_var(--nomi-ink-60)]',
           )}
           data-drag-over={landing ? 'true' : 'false'}

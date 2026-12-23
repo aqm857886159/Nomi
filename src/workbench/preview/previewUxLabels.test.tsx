@@ -148,9 +148,9 @@ describe('preview and timeline copy', () => {
   it('uses parallel track labels in both languages', () => {
     const labels = (locale: typeof enTimelineEditor | typeof zhTimelineEditor) => [
       locale.track.railImageLabel, locale.track.railVideoLabel, locale.textTrack.title,
-      locale.track.railAudioLabel, locale.secondary.caption,
+      locale.track.railAudioLabel, locale.textTrack.caption,
     ]
     expect(labels(zhTimelineEditor)).toEqual(['图片', '视频', '文字', '配乐', '字幕'])
-    expect(labels(enTimelineEditor)).toEqual(['Images', 'Videos', 'Text', 'Music', 'Subtitles'])
+    expect(labels(enTimelineEditor)).toEqual(['Images', 'Videos', 'Text', 'Music', 'Caption'])
   })
 })

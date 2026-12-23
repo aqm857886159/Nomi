@@ -103,19 +103,18 @@ describe('面板高度下限 = 只剩头部行', () => {
   })
 
   /**
-   * 默认高度由内容派生，不拍一个数：外壳 + 工具条行 + 标尺 + 一行画面 + 「加配乐」那一行 + 滚动条占位。
+   * 默认高度由内容派生，不拍一个数：外壳 + 工具条行 + 标尺 + 一行画面 + 滚动条占位。
    * 2026-12-23 起空轨不占行、一行画面是名字 20 + 画面 44 + 波形 20，默认能看全的就是一行画面；
-   * 工具条从 58 矮到 40、上下内边距收掉以后，又少了接缝那一行，同样的内容只要 211（原来 269）。这里的数字独立重算，不 import 那几个常量。
+   * 工具条从 58 矮到 40、上下内边距收掉，又没有了接缝那一行和「加配乐」那一行，只要 175（原来 269）。这里的数字独立重算，不 import 那几个常量。
    */
-  it('展开态默认高度刚好装下标尺、一行画面和「加配乐」那一行', () => {
+  it('展开态默认高度刚好装下标尺和一行画面', () => {
     const hostChrome = 8 + 1 // GenerationWorkspace pt-2 + TimelinePanel border-t
     const padding = 8 // TimelinePanel pb-2
     const toolbarRow = 40
     const ruler = 24 + 4
-    const videoRow = (20 + 44 + 20) + 6 // 三层 + 行距
-    const addRow = 30
-    expect(TIMELINE_PANEL_DEFAULT).toBe(hostChrome + padding + toolbarRow + ruler + videoRow + addRow + 6)
-    expect(TIMELINE_PANEL_DEFAULT).toBe(211)
+    const videoRow = 20 + 44 + 20
+    expect(TIMELINE_PANEL_DEFAULT).toBe(hostChrome + padding + toolbarRow + ruler + videoRow + 6)
+    expect(TIMELINE_PANEL_DEFAULT).toBe(175)
     // 默认值必须落在可拖区间里，否则一展开就被 clamp 成另一个数。
     expect(clampTimelinePanelHeight(TIMELINE_PANEL_DEFAULT)).toBe(TIMELINE_PANEL_DEFAULT)
   })

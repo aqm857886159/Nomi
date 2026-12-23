@@ -36,6 +36,7 @@ export function TimelineContextMenu({
   onRegenerate,
   onChangeTransition,
   onArrange,
+  onAddAssets,
   onFeedback,
 }: {
   target: TimelineContextTarget
@@ -47,6 +48,7 @@ export function TimelineContextMenu({
   onChangeTransition?: (fromClipId: string, toClipId: string) => void
   /** 空轨上的「按顺序排好镜头」= 工具条「更多」里那一项，不是第二条链路。 */
   onArrange?: () => void
+  onAddAssets?: () => void
 }): JSX.Element {
   const { t } = useTranslation()
   // 平台字形从 design 层 derive：此前这里写死 `⌘D`，Windows 上照样显示 ⌘。
@@ -61,7 +63,6 @@ export function TimelineContextMenu({
   const setTimelineTransition = useWorkbenchStore((state) => state.setTimelineTransition)
   const setTimelineClipAudio = useWorkbenchStore((state) => state.setTimelineClipAudio)
   const retimeTimelineTextClip = useWorkbenchStore((state) => state.retimeTimelineTextClip)
-  const openPreviewSourceTab = useWorkbenchStore((state) => state.openPreviewSourceTab)
   const addTimelineTextClip = useWorkbenchStore((state) => state.addTimelineTextClip)
   // id 只做 React key 与走查锚点（`data-menu-item`），不进界面。
   const menuItems: Array<{ id: string; label: string; shortcut?: string; danger?: boolean; onClick: () => void }> = []
@@ -141,7 +142,7 @@ export function TimelineContextMenu({
     // ——「按顺序排好镜头」就是工具条「更多」里那一项，「从素材库添加…」把左栏切到素材页（顺带展开左栏）。
     menuItems.push(
       { id: 'arrange', label: t('timelineEditor.toolbar.arrangeShots'), onClick: () => onArrange?.() },
-      { id: 'add-from-assets', label: t('timelineEditor.context.addFromAssets'), onClick: () => openPreviewSourceTab('assets') },
+      { id: 'add-from-assets', label: t('timelineEditor.context.addFromAssets'), onClick: () => onAddAssets?.() },
     )
   }
   return (

@@ -8,7 +8,6 @@ import { clipSource } from './clipSource'
 import { computeTimelineDuration } from './timelineMath'
 import TimelineTrack from './TimelineTrack'
 import TimelineTextTrack from './TimelineTextTrack'
-import { TimelineSecondaryAddRow } from './TimelineSecondaryAddRow'
 import { TimelineEmpty } from './TimelineEmpty'
 import { TimelineRuler } from './TimelineRuler'
 import { createTimelineViewport, TimelineViewportContext, useHiddenLeft } from './timelineViewport'
@@ -129,6 +128,13 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
       })
     }).catch((error: unknown) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
   }, [presentFeedback, t])
+
+  /** 配乐和别的素材都从预览页左栏「素材」里点进来；在生成页点，就先过去。 */
+  const openAssets = React.useCallback(() => {
+    const { openPreviewSourceTab, setWorkspaceMode } = useWorkbenchStore.getState()
+    openPreviewSourceTab('assets')
+    setWorkspaceMode('preview')
+  }, [])
 
   const durationFrame = computeTimelineDuration(timeline)
   const transitionFeedbackByTrack = React.useMemo(
@@ -297,8 +303,6 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
     void import('../generationCanvas/runner/generationRunController').then(({ regenerateNodeInPlace }) => regenerateNodeInPlace(source.nodeId, { initiator: 'user' }))
   }, [])
 
-  const showAudioChip = timeline.tracks.every((track) => track.type !== 'audio' || track.clips.length === 0)
-
   return (
     <TimelineViewportContext.Provider value={viewport}>
     <TooltipProvider delayDuration={250} disableHoverableContent>
@@ -322,6 +326,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
         viewportWidth={contentViewportWidth}
         onRegenerate={handleRegenerate}
         onArrange={handleArrange}
+        onAddMusic={openAssets}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         onCollapse={onCollapse}
       />
@@ -391,7 +396,7 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
           <TimelinePlayheadOverlay scale={timeline.scale} hoverFrame={hoverFrame} onBeginScrub={beginScrub} />
           {/* 所有行自成一层。不然播放头每动一下，浏览器都要把每一段的名字、画面、波形和别处的层重新比一遍，48 段的片主线程要多忙一倍。
               写 will-change 也能成层，但会另起一套叠放次序，裁剪提示就被标尺盖住了。 */}
-          <div className="flex flex-1 flex-col pt-1 [backface-visibility:hidden]">
+          <div className="flex flex-1 flex-col gap-0.5 pt-1 [backface-visibility:hidden]">
             {/* 字幕在最上面，和预览里字压在画面上一个次序；下面轨道列表里有几条就画几行。空的那条不占位置。 */}
             {showTextTrack ? <TimelineTextTrack /> : null}
             {timeline.tracks.filter((track) => track.clips.length > 0 || track === landingTrack).map((track) => (
@@ -404,11 +409,10 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
             ))}
             {/* 拎着东西进来就让位：这时只亮能落的那一行。 */}
             {durationFrame === 0 && !incoming ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} /> : null}
-            {showAudioChip || showTextTrack ? <TimelineSecondaryAddRow showAudio={showAudioChip} showText={showTextTrack} /> : null}
           </div>
         </div>
         {feedback ? <p role="status" data-timeline-action-feedback className="sticky left-0 w-max px-3 py-1 text-caption text-workbench-danger">{feedback}</p> : null}
-        {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={openTimelineTransitionPicker} onArrange={handleArrange} onFeedback={presentFeedback} /> : null}
+        {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={openTimelineTransitionPicker} onArrange={handleArrange} onAddAssets={openAssets} onFeedback={presentFeedback} /> : null}
         <TimelineShortcutsDialog opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       </div>
     </section>

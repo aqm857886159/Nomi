@@ -30,7 +30,7 @@ export const zhTimelineEditor = {
     selectFirst: '先点一段',
     regenerate: '重新生成{{clip}}', failed: '{{clip}} 没生成出来', keepsPrevious: '{{reason}}，先用着上一版',
     zoom: '缩放', fit: '看全片', more: '更多',
-    arrange_one: '按顺序排好 {{count}} 个镜头', arrange_other: '按顺序排好 {{count}} 个镜头', arrangeShots: '按顺序排好镜头', allArranged: '生成好的镜头都已经在时间轴上了',
+    arrange_one: '按顺序排好 {{count}} 个镜头', arrange_other: '按顺序排好 {{count}} 个镜头', arrangeShots: '按顺序排好镜头', addMusic: '添加配乐', allArranged: '生成好的镜头都已经在时间轴上了',
   },
   empty: { title: '还没有生成好的镜头', dragOwn: '自己的视频、图片、音乐也可以直接拖进来', dragFromLeft: '也可以从左边拖进来' },
   snapToggle: '吸附',
@@ -145,12 +145,6 @@ export const zhTimelineEditor = {
     clipEnd: '{{clip}}尾',
     clip: '片段',
   },
-  secondary: {
-    addCaption: '添加字幕',
-    caption: '字幕',
-    addMusic: '添加配乐',
-    music: '配乐',
-  },
   textTrack: {
     title: '文字',
     titleCard: '标题卡',
@@ -194,7 +188,7 @@ export const enTimelineEditor = {
     selectFirst: 'Select a clip first',
     regenerate: 'Regenerate {{clip}}', failed: '{{clip}} failed to generate', keepsPrevious: '{{reason}} · keeping the previous version',
     zoom: 'Zoom', fit: 'Fit timeline', more: 'More',
-    arrange_one: 'Lay out {{count}} shot in order', arrange_other: 'Lay out {{count}} shots in order', arrangeShots: 'Lay out shots in order', allArranged: 'Every finished shot is already on the timeline',
+    arrange_one: 'Lay out {{count}} shot in order', arrange_other: 'Lay out {{count}} shots in order', arrangeShots: 'Lay out shots in order', addMusic: 'Add music', allArranged: 'Every finished shot is already on the timeline',
   },
   empty: { title: 'No finished shots yet', dragOwn: 'You can also drag in your own videos, images or music', dragFromLeft: 'Or drag from the left' },
   snapToggle: 'Snapping',
@@ -307,12 +301,6 @@ export const enTimelineEditor = {
     clipStart: '{{clip}} start',
     clipEnd: '{{clip}} end',
     clip: 'Clip',
-  },
-  secondary: {
-    addCaption: 'Add subtitle',
-    caption: 'Subtitles',
-    addMusic: 'Add music',
-    music: 'Music',
   },
   textTrack: {
     title: 'Text',

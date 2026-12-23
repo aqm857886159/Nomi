@@ -46,8 +46,8 @@ const readPanel = (panel) => panel.evaluate((root) => {
     tools: [...root.querySelectorAll('[data-toolbar-item], [data-timeline-collapse]')].map((tool) => ({
       item: tool.dataset.toolbarItem ?? 'collapse', ...box(tool), disabled: Boolean(tool.disabled), text: tool.innerText, name: tool.getAttribute('aria-label') ?? tool.innerText, pressed: tool.getAttribute('aria-pressed'),
     })).sort((a, b) => a.left - b.left),
-    rows: [...root.querySelectorAll('[data-testid="timeline-track"], [data-testid="timeline-text-track"], [data-testid="timeline-secondary-add"]')]
-      .map((line) => ({ kind: line.dataset.trackType ?? (line.dataset.testid === 'timeline-text-track' ? 'text' : 'add'), ...box(line) })).sort((a, b) => a.top - b.top),
+    rows: [...root.querySelectorAll('[data-testid="timeline-track"], [data-testid="timeline-text-track"]')]
+      .map((line) => ({ kind: line.dataset.trackType, ...box(line) })).sort((a, b) => a.top - b.top),
     clips: Object.fromEntries([...root.querySelectorAll('[data-testid="timeline-clip"]')].map((clip) => {
       const chip = clip.querySelector('[data-timeline-generation-feedback]')
       const progress = clip.querySelector('[data-timeline-generation-progress] > span')
@@ -80,7 +80,7 @@ try {
   await until('一行 40 高，从左到右：撤销 重做 分割 删除 …… 吸附 缩放 看全片 更多；没有三个组名，也没有百分比', now, (seen) => [
     items(seen) === ALWAYS('failed regenerate') ? '' : items(seen), seen.bar.height === 40 ? '' : `高 ${seen.bar.height}`, seen.bar.groups ? '还有外框' : '', /%/.test(seen.bar.text) ? seen.bar.text : '',
   ].filter(Boolean))
-  await until('行的次序：字幕、图片、画面、配乐、加一条', now, ({ rows }) => (rows.map((row) => row.kind).join(' ') === 'text image video audio add' ? [] : [rows.map((row) => row.kind).join(' ')]))
+  await until('行的次序：字幕、图片、画面、配乐，没有别的行', now, ({ rows }) => (rows.map((row) => row.kind).join(' ') === 'text image video audio' ? [] : [rows.map((row) => row.kind).join(' ')]))
   const idle = await at('delete')
   expect(idle.disabled, '没选中时删除是灰的').toBe(true)
   ok('没选中：删除是灰的')
@@ -134,9 +134,9 @@ try {
   const menu = win.getByRole('menu')
   await expectVisible(menu, '「更多」菜单')
   expect(await menu.getByRole('menuitem').allInnerTexts().then((texts) => texts.map((text) => text.split('\n')[0]))).toEqual([
-    uiText(LOCALE, 'timelineEditor.context.duplicate'), uiText(LOCALE, 'timelineEditor.toolbar.arrangeShots'), uiText(LOCALE, 'timelineEditor.shortcuts.title'),
+    uiText(LOCALE, 'timelineEditor.context.duplicate'), uiText(LOCALE, 'timelineEditor.toolbar.addMusic'), uiText(LOCALE, 'timelineEditor.toolbar.arrangeShots'), uiText(LOCALE, 'timelineEditor.shortcuts.title'),
   ])
-  ok('三样：复制一份、按顺序排好镜头、快捷键')
+  ok('四样：复制一份、添加配乐、按顺序排好镜头、快捷键')
   await snapTo(win, '22-more')
   await win.keyboard.press('Escape')
 
@@ -175,6 +175,12 @@ try {
   await until('同一条工具条，最右边多一颗「收起」', () => readPanel(lower), (seen) => (items(seen) === ALWAYS('regenerate', 'generation') ? [] : [items(seen)]))
   await win.mouse.move(5, 5)
   await snapTo(win, '24-generation')
+  await clickOrFail(lower.locator('[data-toolbar-item="more"]'), '生成页点「更多」')
+  await clickOrFail(win.getByRole('menuitem', { name: uiText(LOCALE, 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
+  await expect(win.locator('.workbench-preview-source [role="tab"]').nth(1), '添加配乐：带到预览页左栏「素材」').toHaveAttribute('aria-selected', 'true')
+  ok('生成页也加得了配乐：更多 → 添加配乐，带到预览页左栏「素材」')
+  await snapTo(win, '26-add-music')
+  await switchWorkspace(win, 'generation', '回生成页')
   await clickOrFail(lower.locator('[data-timeline-collapse]'), '点一下收起')
   await expectVisible(win.locator('[data-timeline-strip]').first(), '收起后剩一颗能再打开的小条')
   ok('点一下收起，剩一颗小条')

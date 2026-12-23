@@ -242,7 +242,7 @@ try {
   await expectVisible(timelinePanel, '剪辑面时间轴没出现')
   await win.waitForTimeout(600)
   await snap('01-opened-empty-timeline')
-  note('第一眼', '时间轴是空的，只剩「加配乐、加字幕」那一行——但要不要「先干什么」全靠自己猜，没有一句引导。')
+  note('第一眼', '时间轴是空的，中间一句话说还没有生成好的镜头、一颗按钮带去画布。')
 
   // ══ 第 2 步：空音频轨时，整片属性里的「配乐音量」必须是禁用+说明，而不是拖得动却没用 ══
   const inspectorPanel = win.getByTestId('editing-surface-inspector')
@@ -492,11 +492,13 @@ try {
   await snap('09-assets-tab')
 
   // ══ 第 11 步：配乐进音频轨 → 轨道头静音 → 配乐音量滑杆解禁并写盘 ══════════════════
-  await clickOrFail(timelinePanel.getByRole('button', { name: '添加配乐' }).first(), '点「+ 配乐」')
-  const musicPicker = win.locator('[data-testid="asset-picker"]')
-  await expectVisible(musicPicker, '「+ 配乐」没有打开素材选择器')
-  await clickOrFail(musicPicker.getByRole('button', { name: MUSIC_FILE }).first(), `选中配乐 ${MUSIC_FILE}`)
-  check('「+ 配乐」的选择器只列音频，选一个就落到音频轨', true)
+  await clickOrFail(win.locator('.workbench-preview-source [role="tab"]').nth(0), '左栏切回镜头')
+  await clickOrFail(timelinePanel.locator('[data-toolbar-item="more"]'), '点「更多」')
+  await clickOrFail(win.getByRole('menuitem', { name: uiText('zh-CN', 'timelineEditor.toolbar.addMusic') }), '更多 → 添加配乐')
+  await expect.poll(async () => assetsTab.getAttribute('aria-selected'),
+    { message: '「添加配乐」没有把左栏切到素材页', timeout: DEFAULT_TIMEOUT_MS }).toBe('true')
+  await clickOrFail(win.locator('.workbench-preview-source').getByRole('button', { name: MUSIC_FILE }).first(), `点一下配乐 ${MUSIC_FILE}`)
+  check('「更多 → 添加配乐」带到左栏素材，点一下就接到配乐行', true)
   await expect.poll(async () => ((await persisted()).tracks.find((track) => track.id === 'audioTrack')?.clips ?? []).length,
     { message: '配乐没有落到音频轨', timeout: DEFAULT_TIMEOUT_MS }).toBe(1)
   // 第一段配乐必须铺在片头：落在播放头上会让 15 秒的片子导出成 22 秒，多出来的那一截是黑场。

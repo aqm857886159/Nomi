@@ -75,7 +75,8 @@ function Tool({ item, label, shortcut, reason, pressed, icon, small, onClick }: 
   )
 }
 
-const Divider = () => <span className="mx-2 h-4 w-px flex-none bg-nomi-line" aria-hidden="true" />
+/** 分组靠次序、距离和这道细线。比 nomi-line 深两档：那一档在白底上只有 1.31:1，看不出来。 */
+const Divider = () => <span className="mx-2 h-4 w-px flex-none bg-nomi-ink-30" aria-hidden="true" />
 
 /** 选中的那一镜能重新生成；没生成出来、文件不在了的，就在这里说原因，旁边是「重新生成」。导入的素材没有「重新生成」。 */
 function ShotSlot({ clip, selected, onRegenerate }: { clip: TimelineClip; selected: boolean; onRegenerate: (clipId: string) => void }): JSX.Element | null {
@@ -120,6 +121,7 @@ export type TimelineToolbarProps = {
   viewportWidth: number
   onRegenerate: (clipId: string) => void
   onArrange: () => void
+  onAddMusic: () => void
   onOpenShortcuts: () => void
   /** 只有真能收起的那一页才给。 */
   onCollapse?: () => void
@@ -129,7 +131,7 @@ export type TimelineToolbarProps = {
  * 时间轴工具条：占一行真实的位置，不盖在轨道上。
  * 面板窄了只有中间那一段横着滚；「更多」和「收起」钉在右边——收起钮滚出屏幕，用户就以为收不回去了。
  */
-export function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, onOpenShortcuts, onCollapse }: TimelineToolbarProps): JSX.Element {
+export function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, onAddMusic, onOpenShortcuts, onCollapse }: TimelineToolbarProps): JSX.Element {
   const { t } = useTranslation()
   const named = useSpokenClipName()
   const timeline = useWorkbenchStore((state) => state.timeline)
@@ -223,6 +225,7 @@ export function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, o
         </div>
       </div>
       <div className="workbench-timeline__controls-tail flex flex-none items-center gap-0.5" data-timeline-toolbar-tail="true">
+        <Divider />
         <Hint text={t('timelineEditor.toolbar.more')}>
           <WorkbenchMenu
             align="end"
@@ -232,6 +235,7 @@ export function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, o
               const { count, blocked } = countArrangeableShots(useGenerationCanvasStore.getState(), useWorkbenchStore.getState())
               return [
                 { id: 'duplicate', label: t('timelineEditor.context.duplicate'), shortcut: mac ? '⌘D' : 'Ctrl+D', disabled: !primary, disabledReason: t('timelineEditor.toolbar.selectFirst'), onSelect: () => run({ type: 'duplicate-primary' }) },
+                { id: 'add-music', label: t('timelineEditor.toolbar.addMusic'), onSelect: onAddMusic },
                 { id: 'arrange', label: count > 0 ? t('timelineEditor.toolbar.arrange', { count }) : t('timelineEditor.toolbar.arrangeShots'), disabled: count === 0, disabledReason: blocked && t(blocked), onSelect: onArrange },
                 { id: 'shortcuts', label: t('timelineEditor.shortcuts.title'), shortcut: '?', onSelect: onOpenShortcuts },
               ]

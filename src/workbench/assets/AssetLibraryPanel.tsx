@@ -388,6 +388,7 @@ export function AssetLibraryContent({
           }
           return addAssetToTimelineEnd(local, project).then((added) => {
             if (added) markLibraryUsed('asset', asset.id)
+            else if (isProjectExecutionContextCurrent(project)) report(t('timelineEditor.adoption.failedRecovered'), 'warning')
           })
         })
       })

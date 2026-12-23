@@ -9116,7 +9116,6 @@
         "src/workbench/timeline/TimelinePanel.tsx",
         "src/workbench/timeline/TimelineResizeHandle.tsx",
         "src/workbench/timeline/TimelineRuler.tsx",
-        "src/workbench/timeline/TimelineSecondaryAddRow.tsx",
         "src/workbench/timeline/TimelineShortcutsDialog.tsx",
         "src/workbench/timeline/TimelineTextTrack.tsx",
         "src/workbench/timeline/TimelineToolbar.tsx",

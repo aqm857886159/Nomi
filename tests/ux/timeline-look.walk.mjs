@@ -33,9 +33,10 @@ const readPanel = (panel) => panel.evaluate((root) => {
     view: { ...box(tracks), clientWidth: tracks.clientWidth, scrollWidth: tracks.scrollWidth, scrollHeight: tracks.scrollHeight, clientHeight: tracks.clientHeight },
     ruler: { ...box(ruler), labels: [...ruler.querySelectorAll('.workbench-timeline__ruler-label')].map((label) => label.textContent) },
     playheadWidth: getComputedStyle(root.querySelector('[data-timeline-playhead]')).width,
-    rows: [...root.querySelectorAll('[data-testid="timeline-track"], [data-testid="timeline-text-track"], [data-testid="timeline-secondary-add"]')].map((row) => ({
-      kind: row.dataset.trackType ?? (row.dataset.testid === 'timeline-text-track' ? 'text' : 'add'), ...box(row),
-    })),
+    rows: [...root.querySelectorAll('[data-testid="timeline-track"], [data-testid="timeline-text-track"]')].map((row) => {
+      const band = row.matches('.bg-workbench-lane') ? row : row.querySelector('.bg-workbench-lane')
+      return { kind: row.dataset.trackType, ...box(row), band: box(band), color: getComputedStyle(band).backgroundColor }
+    }),
     heads: [...root.querySelectorAll('[data-track-head]')].map((head) => ({
       kind: head.dataset.trackHead, ...box(head), text: head.textContent, name: head.querySelector('[aria-label]')?.getAttribute('aria-label') ?? '', mutePressed: head.querySelector('button')?.getAttribute('aria-pressed') ?? null,
     })),
@@ -72,11 +73,11 @@ const brokenInspector = ({ overflow, labels, outside, touching, text }) => [
   labels.length ? '' : '一个名字都没读到', overflow > 0 ? `内容比栏宽 ${overflow}` : '', ...outside.map((what) => `伸出栏外：${what}`), ...touching.map((what) => `「${what}」的钮压到了旁边的数`),
   ...(text.match(/\d+(\.\d+)?\s?(秒|s)(?![a-z])/gi) ?? []).map((old) => `还有旧写法「${old}」`),
 ].filter(Boolean)
-/** 没人拖过高度时：每一行都露得出来、不用上下滚，也不占过半屏。 */
+/** 没人拖过高度时：每一行都露得出来、不用上下滚，底下也不空着一截。 */
 async function everyRowShows(win, panel) {
-  await until('没拖过高度：每一行都露得出来，不占过这一列的一半', async () => ({ ...await readPanel(panel), height: (await panel.boundingBox()).height, half: VIEWPORT.height / 2 }), ({ rows, view, height, half }) => [
+  await until('没拖过高度：每一行都露得出来，底下不空着一截', () => readPanel(panel), ({ rows, view }) => [
     ...rows.filter((row) => row.top + row.height > view.top + view.height + 0.5).map((row) => `${row.kind} 那一行露到 ${(view.top + view.height - row.top).toFixed(0)}/${row.height}`),
-    view.scrollHeight > view.clientHeight + 1 ? `还要上下滚 ${view.scrollHeight - view.clientHeight}` : '', height >= 299 && height <= half ? '' : `高 ${height}`,
+    view.scrollHeight > view.clientHeight + 1 ? `还要上下滚 ${view.scrollHeight - view.clientHeight}` : '', view.top + view.height - Math.max(...rows.map((row) => row.top + row.height)) <= 16 ? '' : '最后一行下面空着一截',
   ].filter(Boolean))
 }
 const press = async (panel, name) => { await panel.getByRole('button', { name }).first().click() }
@@ -152,12 +153,17 @@ async function lookAtLongFilm() {
     }), ({ opacity, color, want, disabled }) => (disabled && opacity === 1 && color === want ? [] : [`透明度 ${opacity}，颜色 ${color}，该是 ${want}`]))
     await expect(win.locator('.workbench-preview')).toContainText('0:00.00 / 3:00.00')
     await until('属性栏（整片）名字都在一行里，时间只有 0:00.00 一种写法', () => readInspector(win), brokenInspector)
-    await until('行的次序：字幕、图片、画面、配乐、加一条', now, ({ rows }) => {
-      const order = [...rows].sort((a, b) => a.top - b.top).map((row) => row.kind).join(' ')
-      return order === 'text image video audio add' ? [] : [order]
+    await until('行的次序：字幕、图片、画面、配乐，没有别的行；几行的底看着是一整块：同一个颜色、行间只有 2、从最左铺到最右', now, ({ rows, view }) => {
+      const lines = [...rows].sort((a, b) => a.top - b.top)
+      const order = lines.map((row) => row.kind).join(' ')
+      return [
+        order === 'text image video audio' ? '' : order, new Set(lines.map((row) => row.color)).size === 1 ? '' : lines.map((row) => row.color).join(' '),
+        ...lines.map((row, index) => (index === 0 || Math.abs(row.band.top - lines[index - 1].band.top - lines[index - 1].band.height - 2) <= 0.5 ? '' : `${row.kind} 和上一行隔着 ${(row.band.top - lines[index - 1].band.top - lines[index - 1].band.height).toFixed(1)}`)),
+        ...lines.map((row) => (row.band.left <= view.left + 1 && row.band.left + row.band.width >= view.left + view.clientWidth - 1 ? '' : `${row.kind} 的底只从 ${row.band.left} 铺到 ${row.band.left + row.band.width}`)),
+      ].filter(Boolean)
     })
-    await until('行头 64 宽，只有图标没有字；画面和配乐有静音，图片和字幕没有', now, ({ heads }) => heads.flatMap((head) => [
-      head.width === 64 ? '' : `${head.kind} 宽 ${head.width}`, head.text ? `${head.kind} 写着「${head.text}」` : '', head.name ? '' : `${head.kind} 没有名字`,
+    await until('行头 72 宽，只有图标没有字；画面和配乐有静音，图片和字幕没有', now, ({ heads }) => heads.flatMap((head) => [
+      head.width === 72 ? '' : `${head.kind} 宽 ${head.width}`, head.text ? `${head.kind} 写着「${head.text}」` : '', head.name ? '' : `${head.kind} 没有名字`,
       (head.mutePressed !== null) === ['video', 'audio'].includes(head.kind) ? '' : `${head.kind} 的静音钮不对`,
     ]).filter(Boolean))
     await until('整条片的波形都解出来了', now, ({ clips }) => clips.filter((clip) => clip.wave && clip.wave.wave !== 'drawn').map((clip) => clip.id).concat(clips.filter((clip) => clip.wave).length === LONG_SHOT_COUNT - SILENT_SHOTS.length + 2 ? [] : [`有波形的 ${clips.filter((clip) => clip.wave).length} 段`]))
@@ -389,15 +395,15 @@ async function dragIntoEmpty() {
   const carry = (number) => carryToLane(win, card(number), panel, { timeout })
   try {
     console.log('\n【空项目拖第一镜进来】')
-    await until('空着的行一条都不占位置', now, ({ rows }) => rows.filter((row) => row.kind !== 'add').map((row) => row.kind))
+    await until('空着的行一条都不占位置', now, ({ rows }) => rows.map((row) => row.kind))
     await carry(1)
-    await until('拎着的时候只亮出画面那一行', now, ({ rows }) => (rows.filter((row) => row.kind !== 'add').map((row) => row.kind).join(' ') === 'video' ? [] : [rows.map((row) => row.kind).join(' ')]))
+    await until('拎着的时候只亮出画面那一行', now, ({ rows }) => (rows.map((row) => row.kind).join(' ') === 'video' ? [] : [rows.map((row) => row.kind).join(' ')]))
     await expect(panel.locator('[data-timeline-track-feedback]').first()).toHaveText(EN ? /0:00\.00/ : '放到 0:00.00', { timeout })
     ok('写着会放到 0:00.00')
     await snapTo(win, '12-carrying')
     const out = await center(card(1))
     await win.mouse.move(out.x, out.y, { steps: 6 })
-    await until('拎出去：亮出来的那一行收回去', now, ({ rows }) => rows.filter((row) => row.kind !== 'add').map((row) => row.kind))
+    await until('拎出去：亮出来的那一行收回去', now, ({ rows }) => rows.map((row) => row.kind))
     await win.mouse.up()
     await carry(1)
     await win.mouse.up()

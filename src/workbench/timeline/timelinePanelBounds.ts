@@ -27,9 +27,9 @@ export const TIMELINE_PANEL_MAX = 300
 
 /** 标尺高。 */
 export const TIMELINE_RULER_HEIGHT = 24
-/** 标尺下面、行和行之间的空。 */
+/** 标尺下面、行和行之间的空。行距只留一道缝，几行的底看着是一整块。 */
 const TIMELINE_ROWS_TOP = 4
-const TIMELINE_ROW_GAP = 6
+const TIMELINE_ROW_GAP = 2
 /** 每种轨一行多高。 */
 export const TIMELINE_ROW_HEIGHT = { image: 44, video: 84, audio: 44, text: 24 } as const
 /** 一段里名字条和波形各多高，剩下的归画面；没有画面的段波形就是剩下的全部。 */
@@ -38,28 +38,26 @@ export const TIMELINE_CLIP_LAYERS = {
   video: { head: 20, wave: 20, picture: true },
   audio: { head: 18, wave: 26, picture: false },
 } as const
-/** 「加配乐 / 加字幕」那一行。 */
-export const TIMELINE_ADD_ROW_HEIGHT = 30
 /** 横向滚动条。 */
 const TIMELINE_TRACK_SCROLLBAR_RESERVE = 6
 
-/** 预览页那条除了标尺和各行之外占的高：两条顶边线、工具条、底下的空。 */
-const TIMELINE_PREVIEW_CHROME = 2 * TIMELINE_PANEL_BORDER_TOP + TIMELINE_TOOLBAR_ROW + TIMELINE_PANEL_PADDING_BOTTOM
+/** 预览页那条除了各行之外占的高：两条顶边线、工具条、标尺、横向滚动条、底下的空。 */
+const TIMELINE_PREVIEW_CHROME = 2 * TIMELINE_PANEL_BORDER_TOP + TIMELINE_TOOLBAR_ROW + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP
+  + TIMELINE_TRACK_SCROLLBAR_RESERVE + TIMELINE_PANEL_PADDING_BOTTOM
 
-/** 预览页那条要多高，才不用滚就看得见每一行：有内容的轨、字幕，加上「加一条」那行。 */
+/** 预览页那条贴着内容要多高：有内容的轨加字幕，每一行都看得见、下面不空。一行都没有是 0，高度由空状态自己定。 */
 export function timelineHeightForRows({ tracks, textClips }: Pick<TimelineState, 'tracks' | 'textClips'>): number {
   const rows: number[] = tracks.filter((track) => track.clips.length > 0).map((track) => TIMELINE_ROW_HEIGHT[savedTrackType(track)])
   if (textClips.length > 0) rows.push(TIMELINE_ROW_HEIGHT.text)
-  rows.push(TIMELINE_ADD_ROW_HEIGHT)
-  return rows.reduce((sum, height) => sum + height + TIMELINE_ROW_GAP, TIMELINE_PREVIEW_CHROME + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP)
+  return rows.length === 0 ? 0 : rows.reduce((sum, height) => sum + height + TIMELINE_ROW_GAP, TIMELINE_PREVIEW_CHROME - TIMELINE_ROW_GAP)
 }
 
 /**
- * 生成页展开时的默认高度 = 刚好装下标尺、一行画面和「加配乐」那一行，派生而不是拍一个数。
- * 空轨不占行之后默认只剩这几行；多了图片轨、配乐轨就在轨道区里上下滚。
+ * 生成页展开时的默认高度 = 刚好装下标尺和一行画面，派生而不是拍一个数。
+ * 空轨不占行之后默认只剩这一行；多了图片轨、配乐轨就在轨道区里上下滚。
  */
 export const TIMELINE_PANEL_DEFAULT = TIMELINE_PANEL_MIN + TIMELINE_RULER_HEIGHT + TIMELINE_ROWS_TOP
-  + TIMELINE_ROW_HEIGHT.video + TIMELINE_ROW_GAP + TIMELINE_ADD_ROW_HEIGHT + TIMELINE_TRACK_SCROLLBAR_RESERVE
+  + TIMELINE_ROW_HEIGHT.video + TIMELINE_TRACK_SCROLLBAR_RESERVE
 
 export function clampTimelinePanelHeight(value: number): number {
   if (!Number.isFinite(value)) return TIMELINE_PANEL_DEFAULT

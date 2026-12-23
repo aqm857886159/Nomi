@@ -55,11 +55,11 @@ export default function TimelineTextTrack(): JSX.Element | null {
 
   if (textClips.length === 0) return null
   return (
-    <div className="workbench-timeline-track mb-1.5 flex" style={{ height: TIMELINE_ROW_HEIGHT.text }} data-testid="timeline-text-track" data-track-type="text">
+    <div className="workbench-timeline-track flex bg-workbench-lane" style={{ height: TIMELINE_ROW_HEIGHT.text }} data-testid="timeline-text-track" data-track-type="text">
       <TimelineTrackHead kind="text" />
       <div
         ref={clipsRef}
-        className="workbench-timeline-track__clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair bg-workbench-lane"
+        className="workbench-timeline-track__clips relative h-full w-[var(--workbench-timeline-content-width)] flex-none cursor-crosshair"
         onPointerDown={(event) => {
           const rect = clipsRef.current?.getBoundingClientRect()
           if (rect) setTimelinePlayhead(clientXToFrame(event.clientX, rect.left, scale))
