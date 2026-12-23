@@ -304,48 +304,26 @@ function schemaAllowedValuesAt(schema: unknown, segments: readonly string[], arg
 }
 
 function schemaNumberAt(schema: unknown, segments: readonly string[], args: unknown, keyword: string): number | undefined {
-  const node = schemaNodeAt(schema, segments, args) as Record<string, unknown> | undefined;
-  if (node) {
-    for (const branch of schemaBranches(node as JsonSchemaNode)) {
-      const candidate = (branch as Record<string, unknown>)[keyword];
-      if (typeof candidate === "number") return candidate;
-    }
-  }
-  return undefined;
+  const node = schemaNodeAt(schema, segments, args);
+  const limits = node ? schemaBranches(node).map((branch) => (branch as Record<string, unknown>)[keyword]) : [];
+  return limits.find((limit) => typeof limit === "number");
 }
 
 export function issuesFromPiSchema(errors: readonly PiSchemaLikeError[], args: unknown, schema: unknown): ToolInputIssue[] {
   const out: ToolInputIssue[] = [];
   for (const error of errors) {
     const segments = pointerSegments(error.path);
-    let wrappedNonArrayPrefix: { path: string; receivedType: string; received?: string } | undefined;
-    for (let index = 0; index < segments.length; index += 1) {
-      if (!/^\d+$/.test(segments[index]!)) continue;
-      const parentSegments = segments.slice(0, index);
-      const parentValue = valueAt(args, parentSegments);
-      if (parentValue === undefined || Array.isArray(parentValue)) continue;
-      const parentNode = schemaNodeAt(schema, parentSegments, args);
-      const expectsArray = parentNode
-        ? schemaBranches(parentNode).some((branch) => branch.type === "array" || (Array.isArray(branch.type) && branch.type.includes("array")))
-        : false;
-      if (expectsArray) {
-        const parentReceived = receivedOf(parentValue);
-        wrappedNonArrayPrefix = {
-          path: joinPath(parentSegments),
-          receivedType: typeNameOf(parentValue),
-          ...(parentReceived ? { received: parentReceived } : {}),
-        };
-        break;
-      }
-    }
-    if (wrappedNonArrayPrefix) {
-      out.push({
-        path: wrappedNonArrayPrefix.path,
-        kind: "wrong_type",
-        expected: "array",
-        receivedType: wrappedNonArrayPrefix.receivedType,
-        ...(wrappedNonArrayPrefix.received ? { received: wrappedNonArrayPrefix.received } : {}),
-      });
+    // 该给一串、却只给了一个：报那一格本身，不报它里面的第几项。
+    const wrapped = segments.findIndex((segment, index) => {
+      const holder = segments.slice(0, index);
+      const given = /^\d+$/.test(segment) ? valueAt(args, holder) : undefined;
+      const node = given === undefined || Array.isArray(given) ? undefined : schemaNodeAt(schema, holder, args);
+      return node !== undefined && schemaBranches(node).some(({ type }) => type === "array" || (Array.isArray(type) && type.includes("array")));
+    });
+    if (wrapped >= 0) {
+      const given = valueAt(args, segments.slice(0, wrapped));
+      const received = receivedOf(given);
+      out.push({ path: joinPath(segments.slice(0, wrapped)), kind: "wrong_type", expected: "array", receivedType: typeNameOf(given), ...(received ? { received } : {}) });
       continue;
     }
     const path = joinPath(segments);
