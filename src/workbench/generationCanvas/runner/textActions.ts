@@ -1,7 +1,7 @@
 import type { GenerationCanvasNode, TiptapDocJson } from '../model/generationCanvasTypes'
 import i18n from '../../../i18n'
 import { useGenerationCanvasStore } from '../store/generationCanvasStore'
-import { markdownToTiptapContent } from '../../creation/markdownToTiptap'
+import { markdownToTiptapContent } from '../../../../electron/shared/document/markdownToTiptap'
 import { runCatalogGenerationTask, type CatalogTaskRunOptions, type GenerationNodeResults } from './catalogTaskActions'
 import { nodeRunOutcomePatch } from '../store/nodeRunOutcome'
 import { deliverRunOutcome, whenRunTargetLoaded } from './runProjectDelivery'

@@ -13,13 +13,18 @@ export async function handleDocumentEditConfirmation(
   input: Readonly<{ id: unknown; args: Record<string, unknown>; routedMethod: string; built: Record<string, unknown>; requestSignal?: AbortSignal }>,
   dependencies: DocumentConfirmationDependencies,
 ): Promise<void> {
+  // 先核租约、问出项目名，再问人：说得清写进哪个项目，租约失效时也不会白问一次。
+  const { projectName } = await dependencies.invokeForRequest('document.write-target', {
+    leaseHandle: input.built.leaseHandle,
+    projectId: input.built.projectId,
+  }) as { projectName: string }
   const locale = dependencies.locale()
   const confirm = await dependencies.elicitBooleanConfirm(locale === 'en' ? {
-    message: 'Apply this document change? The operation is reversible and will update the current project document.',
+    message: `Write this change into the script of project “${projectName}”?`,
     title: 'Confirm document change',
     description: 'Approve to write the requested content. Decline or timeout leaves the document and receipt unchanged.',
   } : {
-    message: '将这次修改写入当前项目文稿？之后可以撤销。',
+    message: `把这次修改写进项目《${projectName}》的剧本？`,
     title: '确认修改文稿',
     description: '批准后写入。拒绝或超时会保留原文稿和回执。',
   }, input.requestSignal)

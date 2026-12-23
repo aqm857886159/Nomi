@@ -98,7 +98,10 @@ describe("M2 semantic editing surface", () => {
 
   it("publishes document execution failures as typed tool errors", async () => {
     const frames: unknown[] = [];
-    const invoke = vi.fn(async () => { throw new Error("document write failed"); });
+    const invoke = vi.fn(async (method: string) => {
+      if (method === "document.write-target") return { projectName: "Project A" };
+      throw new Error("document write failed");
+    });
     const protocol = createMcpProtocol({ send: (frame) => frames.push(frame), isAppOpen: () => true, invoke });
     protocol.handleIncoming({
       jsonrpc: "2.0", id: 1, method: "initialize",
@@ -119,7 +122,7 @@ describe("M2 semantic editing surface", () => {
 
   it("returns a typed denial and never routes document.write when the user refuses", async () => {
     const frames: unknown[] = [];
-    const invoke = vi.fn(async () => ({ applied: true }));
+    const invoke = vi.fn(async (_method: string) => ({ applied: true, projectName: "Project A" }));
     const protocol = createMcpProtocol({ send: (frame) => frames.push(frame), isAppOpen: () => true, invoke, getLocale: () => "en" });
     protocol.handleIncoming({
       jsonrpc: "2.0", id: 1, method: "initialize",
@@ -138,7 +141,7 @@ describe("M2 semantic editing surface", () => {
     expect(frames.find((frame) => (frame as { id?: number }).id === 2)).toMatchObject({
       result: { content: [{ text: "Not applied: the document change was not approved." }] },
     });
-    expect(invoke).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.map(([method]) => method)).toEqual(["document.write-target"]);
     protocol.dispose();
   });
 
@@ -162,7 +165,7 @@ describe("M2 semantic editing surface", () => {
   it("fails closed with a timeout outcome when the MCP confirmation request expires", async () => {
     vi.useFakeTimers();
     const frames: unknown[] = [];
-    const invoke = vi.fn(async () => ({ applied: true }));
+    const invoke = vi.fn(async (_method: string) => ({ applied: true, projectName: "Project A" }));
     const protocol = createMcpProtocol({ send: (frame) => frames.push(frame), isAppOpen: () => true, invoke });
     protocol.handleIncoming({
       jsonrpc: "2.0", id: 1, method: "initialize",
@@ -176,7 +179,7 @@ describe("M2 semantic editing surface", () => {
     await vi.waitFor(() => expect(frames).toContainEqual(expect.objectContaining({ id: 2, result: expect.objectContaining({ isError: true }) })));
     const response = frames.find((frame) => (frame as { id?: number }).id === 2) as { result?: { structuredContent?: { nomiOutcome?: Record<string, unknown> } } };
     expect(response.result?.structuredContent?.nomiOutcome).toMatchObject({ operation: "document.write", applied: false, denied: true, reason: "timeout" });
-    expect(invoke).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.map(([method]) => method)).toEqual(["document.write-target"]);
     protocol.dispose();
   });
 });

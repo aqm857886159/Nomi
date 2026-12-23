@@ -326,9 +326,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
               ? 'timeline.read'
               : method === 'timeline.write'
                 ? 'timeline.write'
-                : method === 'document.write'
-                  ? 'document.write'
-                  : method === 'layout.read' ? 'layout.read'
+                : method === 'layout.read' ? 'layout.read'
                   : method === 'layout.write' ? 'layout.write'
                   : method === 'asset.read' ? 'asset.read' : 'export.read'
           const rendererPayload = isLiveRendererCanvasWrite
@@ -354,10 +352,7 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
                   ? { receiptProposalId: `mcp-edit:${crypto.randomUUID()}`, approvalId: `mcp-host:${crypto.randomUUID()}`, actionHash: crypto.randomUUID() }
                   : {}),
               }
-          const execute = () => {
-            throwIfRequestAborted(requestController.signal)
-            return requestRenderer(rendererOp, rendererPayload, 30_000)
-          }
+          throwIfRequestAborted(requestController.signal)
           const result = method === 'document.write'
             ? await (async () => {
                 const service = await options.proposalReceiptFor?.({
@@ -376,10 +371,11 @@ export function startRpcServer(options: RpcServerOptions): Promise<RpcServerHand
                 return executeMcpDocumentWriteWithReceipt({
                   service,
                   operation,
-                  execute,
+                  // 剧本在项目没打开时也写得进去：走不走窗口由网关在写的那一刻判，和画布同一个口子。
+                  execute: () => createProjectGateway(lease.projectId, requestController.signal).writeDocument(params),
                 })
               })()
-            : await execute()
+            : await requestRenderer(rendererOp, rendererPayload, 30_000)
           send(200, { ok: true, result })
           return
         }

@@ -35,10 +35,12 @@ import { canvasReadSurfaceRuntime } from '../../../electron/capabilityCore/canva
 import { createProjectGateway } from '../../../electron/capabilityCore/gateway'
 import { readProject, saveProject } from '../../../electron/projects/repository'
 import { readProjectForOpening } from '../../../electron/projects/projectOpenRead'
+import { handleDocumentEditConfirmation } from '../../../electron/capabilityCore/mcpDocumentConfirmation'
 import { getWorkspaceRepositoryDeps } from '../../../electron/runtimePaths'
 import { enqueueProjectWrite } from '../../../electron/workspace/workspaceRepository'
 import type { CanvasReadSurfaceBridge, SurfaceSuspensionWire } from '../../../electron/shared/surfacePortBinding'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
+import { useWorkbenchStore } from '../workbenchStore'
 import { createProjectCanvasReadSurfaceCoordinator, registerProjectCanvasReadSurfaceCoordinator } from '../project/projectCanvasReadSurface'
 import { createWorkbenchProjectPersistenceService } from '../project/projectPersistenceService'
 import { suspendProjectSession } from '../project/useProjectWindowLifecycle'
@@ -118,6 +120,12 @@ function createWindow() {
     type(nodeId: string, prompt: string): void {
       useGenerationCanvasStore.getState().updateNodePrompt(nodeId, prompt)
     },
+    /** 创作者在剧本末尾打了一段字。 */
+    writeInScript(text: string): void {
+      const { workbenchDocuments, activeDocumentId, setWorkbenchDocument } = useWorkbenchStore.getState()
+      const current = workbenchDocuments.find((document) => document.id === activeDocumentId)!
+      setWorkbenchDocument({ ...current, contentJson: { type: 'doc', content: [...blocksIn(current.contentJson), paragraph(text)] }, updatedAt: Date.now() })
+    },
     autosave: persistActiveWorkbenchProjectNow,
     dispose: unregister,
   }
@@ -140,6 +148,36 @@ async function projectWithOneShot(name: string): Promise<string> {
 }
 const addFromOutside = (projectId: string, ...titles: string[]) =>
   addProjectNodes(createProjectGateway(projectId), titles.map((title) => ({ kind: 'text', title })), projectId)
+
+type Block = Record<string, unknown>
+const blocksIn = (contentJson: unknown): Block[] => (contentJson as { content: Block[] }).content
+const paragraph = (text: string): Block => ({ type: 'paragraph', content: [{ type: 'text', text }] })
+const cell = (type: 'tableHeader' | 'tableCell', text: string): Block => ({ type, attrs: { colspan: 1, rowspan: 1, colwidth: [120] }, content: [paragraph(text)] })
+/** 创作者排好版的一篇：标题、加粗、有序列表（从 3 起）、待办、表格、引用、代码块、分隔线，照编辑器存下来的样子。 */
+const FORMATTED: Block[] = [
+  { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '第一场　雨夜' }] },
+  { type: 'paragraph', content: [{ type: 'text', text: '她说：' }, { type: 'text', text: '别回头', marks: [{ type: 'bold' }] }, { type: 'hardBreak' }, { type: 'text', text: '。' }] },
+  { type: 'orderedList', attrs: { start: 3, type: null }, content: [{ type: 'listItem', content: [paragraph('推门')] }, { type: 'listItem', content: [paragraph('停住')] }] },
+  { type: 'taskList', content: [{ type: 'taskItem', attrs: { checked: true }, content: [paragraph('借到旧书店')] }] },
+  { type: 'table', content: [{ type: 'tableRow', content: [cell('tableHeader', '镜头')] }, { type: 'tableRow', content: [cell('tableCell', '01')] }] },
+  { type: 'blockquote', content: [paragraph('雨声盖过了脚步。')] },
+  { type: 'codeBlock', attrs: { language: 'text' }, content: [{ type: 'text', text: 'INT. BOOKSTORE - NIGHT' }] },
+  { type: 'horizontalRule' },
+]
+const ADDED = '## 第二场\n\n**林晚**推开门。\n\n3. 灯亮\n4. 灯灭\n\n- [ ] 补一张空镜\n\n| 镜头 | 时长 |\n| --- | --- |\n| 02 | 4 |\n\n> 雨停了。\n\n```\nCUT TO:\n```\n\n---'
+type DiskDocument = { id: string; title: string; contentJson: unknown; updatedAt: number }
+const documentsOnDisk = (projectId: string) => (readProject(projectId)!.payload as { workbenchDocuments?: DiskDocument[] }).workbenchDocuments ?? []
+const script = (id: string, content: Block[]): DiskDocument & { version: 1 } => ({ id, version: 1, title: `剧本 ${id}`, contentJson: { type: 'doc', content }, updatedAt: 1000 })
+async function projectWithScripts(name: string, payload: Record<string, unknown>): Promise<string> {
+  const id = await projectWithOneShot(name)
+  const record = readProject(id)!
+  await saveProject(id, { ...record, payload: { ...(record.payload as object), ...payload } })
+  return id
+}
+const oneScript = (name: string) => projectWithScripts(name, { workbenchDocuments: [script('doc-1', FORMATTED)], activeDocumentId: 'doc-1' })
+const writeScript = (projectId: string, content: string, documentId?: string, operation = 'append') =>
+  createProjectGateway(projectId).writeDocument({ operation, content, documentId })
+const textOf = (blocks: Block[]) => JSON.stringify(blocks)
 
 let nomi: ReturnType<typeof createWindow>
 beforeEach(() => {
@@ -265,5 +303,124 @@ describe('switching straight to another project', () => {
     expect(titlesOnDisk(leaving)).toEqual(['创作者的镜头', '外部的镜头'])
     expect(nodesOnDisk(leaving)[0].prompt).toBe('走之前改的字')
     expect(titlesOnDisk(next)).toEqual(['创作者的镜头'])
+  })
+})
+
+describe('an outside write into the script', () => {
+  it('project closed: every original block stays byte for byte and the new part comes after it, also once it is opened', async () => {
+    const id = await oneScript('关着写')
+    const original = textOf(blocksIn(documentsOnDisk(id)[0].contentJson))
+    const receipt = await writeScript(id, ADDED)
+    const [written] = documentsOnDisk(id)
+    const kept = blocksIn(written.contentJson)
+    expect(textOf(kept.slice(0, FORMATTED.length))).toBe(original)
+    expect(kept.slice(FORMATTED.length).map((block) => block.type)).toEqual(['heading', 'paragraph', 'orderedList', 'taskList', 'table', 'blockquote', 'codeBlock', 'horizontalRule'])
+    expect(receipt).toMatchObject({ applied: true, revision: written.updatedAt })
+    expect(written).toMatchObject({ id: 'doc-1', title: '剧本 doc-1' })
+    expect(titlesOnDisk(id)).toEqual(['创作者的镜头'])
+
+    await nomi.open(id)
+    nomi.type(MINE, '打开后改的字')
+    await nomi.autosave()
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual(kept)
+  })
+
+  it('inserting puts the new part first, replacing swaps the whole text, neither touches the other scripts', async () => {
+    const id = await projectWithScripts('两篇', { workbenchDocuments: [script('doc-1', FORMATTED), script('doc-2', FORMATTED)], activeDocumentId: 'doc-1' })
+    await writeScript(id, '开场白', 'doc-2', 'insert')
+    expect(blocksIn(documentsOnDisk(id)[1].contentJson)).toEqual([paragraph('开场白'), ...FORMATTED])
+    await writeScript(id, '整篇换掉', 'doc-2', 'replace')
+    expect(blocksIn(documentsOnDisk(id)[1].contentJson)).toEqual([paragraph('整篇换掉')])
+    expect(documentsOnDisk(id)[0]).toEqual(script('doc-1', FORMATTED))
+  })
+
+  it('the same Markdown is stored the same whether the project is open or closed', async () => {
+    const [closed, open] = [await oneScript('关着'), await oneScript('开着')]
+    const closedReceipt = await writeScript(closed, ADDED)
+    await nomi.open(open)
+    const openReceipt = await writeScript(open, ADDED)
+    // 窗口那条回来就已经存完，不用再等一次自动保存。
+    expect(documentsOnDisk(open)[0].contentJson).toEqual(documentsOnDisk(closed)[0].contentJson)
+    expect(openReceipt.contentHash).toBe(closedReceipt.contentHash)
+  })
+
+  it('the creator is opening it right now: the write waits, lands in the open script, and the next autosave keeps both', async () => {
+    const id = await oneScript('剧本撞上打开')
+    const openReply = holdNext('openReply')
+    const opening = nomi.open(id)
+    await openReply.reached
+    let answered = false
+    const outside = writeScript(id, '外部的一段').then(() => { answered = true })
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(answered).toBe(false)
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual(FORMATTED)
+    openReply.release()
+    await opening
+    await outside
+    nomi.writeInScript('创作者刚打的字')
+    await nomi.autosave()
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...FORMATTED, paragraph('外部的一段'), paragraph('创作者刚打的字')])
+  })
+
+  it.each([
+    ['opens the project', false],
+    ['goes back to the library', true],
+  ])('the creator %s while the confirm card is up: what they agreed to is written where the project is by then, and stays', async (_label, startsOpen) => {
+    const id = await oneScript('确认剧本时走动')
+    if (startsOpen) await nomi.open(id)
+    const replies: unknown[] = []
+    await handleDocumentEditConfirmation({ id: 1, args: {}, routedMethod: 'document.write', built: { leaseHandle: 'lease', projectId: id } }, {
+      elicitBooleanConfirm: async () => {
+        if (startsOpen) await nomi.backToLibrary()
+        else await nomi.open(id)
+        return { supported: true, confirmed: true }
+      },
+      invokeForRequest: async (method) => method === 'document.write' ? writeScript(id, '外部的一段') : { projectName: '确认剧本时走动' },
+      buildToolResultPayload: (_tool, _args, result) => result as Record<string, unknown>,
+      reply: (_id, result) => { replies.push(result) },
+      locale: () => 'zh-CN',
+    })
+    expect(replies).toHaveLength(1)
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...FORMATTED, paragraph('外部的一段')])
+    if (startsOpen) return
+    nomi.writeInScript('创作者刚打的字')
+    await nomi.autosave()
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...FORMATTED, paragraph('外部的一段'), paragraph('创作者刚打的字')])
+  })
+
+  it('another save is already queued: the write starts from what that save left, so both changes are there', async () => {
+    const id = await oneScript('两个写者')
+    const record = readProject(id)!
+    const theirs = [...FORMATTED, paragraph('先存的一段')]
+    const saving = saveProject(id, { ...record, payload: { ...(record.payload as object), workbenchDocuments: [script('doc-1', theirs)] } })
+    await Promise.all([saving, writeScript(id, '后加的一段')])
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...theirs, paragraph('后加的一段')])
+  })
+
+  it('a project the outside just created and nobody opened yet: its first script is there when it is opened', async () => {
+    const { id } = createNamedProject('外部新建')
+    await writeScript(id, '第一场')
+    expect(await nomi.open(id)).toBe(true)
+    nomi.writeInScript('创作者接着写')
+    await nomi.autosave()
+    expect(documentsOnDisk(id)).toHaveLength(1)
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([paragraph('第一场'), paragraph('创作者接着写')])
+  })
+
+  it('an old project that still keeps one single script: that script gets the new part', async () => {
+    const id = await projectWithScripts('老项目', { workbenchDocument: { version: 1, title: '老剧本', contentJson: { type: 'doc', content: FORMATTED }, updatedAt: 1000 } })
+    await writeScript(id, '新的一段')
+    await nomi.open(id)
+    await nomi.autosave()
+    expect(documentsOnDisk(id)).toHaveLength(1)
+    expect(documentsOnDisk(id)[0].title).toBe('老剧本')
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...FORMATTED, paragraph('新的一段')])
+  })
+
+  it('a named script that is not there is refused instead of landing in another one', async () => {
+    const id = await oneScript('点错了篇')
+    const before = readProject(id)
+    await expect(writeScript(id, '不该写进去', 'doc-gone')).rejects.toMatchObject({ code: 'document_not_found' })
+    expect(readProject(id)).toEqual(before)
   })
 })

@@ -1,4 +1,5 @@
-import { mintDocumentId, type WorkbenchDocument } from '../workbenchTypes'
+import { mintDocumentId } from '../../../electron/shared/document/documentContent'
+import type { WorkbenchDocument } from '../workbenchTypes'
 
 export type TryNowExample = {
   id: 'manga' | 'product-demo' | 'travel-vlog'

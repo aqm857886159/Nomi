@@ -2,7 +2,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 // 2026-09-21：测试不许读写用户真实目录。这份文件此前经默认路径读到了**用户本人的**
 // `~/.nomi/capability-core`（token / 签名密钥 / 接入会话 / handoff 队列都住那里）——
@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const capabilityRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-rpc-server-cap-"));
 
 import { startRpcServer, type RpcServerHandle } from "./rpcServer";
+import { canvasReadSurfaceRuntime } from "./canvasReadSurfaceRuntime";
+import { openAndCommit } from "./canvasReadSurfaceTestSupport";
 import { ensureToken, signMcpClient, type AuthenticatedMcpClient } from "./security";
 import { createProjectSessionRuntime } from "./projectSessionRuntime";
 import { createMcpConnectionContext, getMcpConnectionAttestation } from "./mcpConnectionContext";
@@ -62,6 +64,7 @@ vi.mock("electron", () => ({
 }));
 
 vi.mock("./rendererBridge", () => ({
+  ProjectNotOpenInWindowError: class extends Error {},
   isRendererAvailable: () => rendererUp,
   requestRenderer: async (op: string) => {
     rendererOps.push(op);
@@ -226,11 +229,13 @@ describe("capabilityCore/rpcServer", () => {
   });
 
   it("owns an approved MCP document.write receipt in the main RPC boundary", async () => {
+    const created = await rpc("project.create", { name: "雨夜追凶" });
+    const projectId = (created.body.result as { id: string }).id;
     await server!.close();
     const root = makeTempDir("nomi-rpc-document-receipt-");
     fs.mkdirSync(path.join(root, ".nomi"), { recursive: true });
     const binding = {
-      projectId: "project-document-receipt",
+      projectId,
       immutableProjectUuid: "11111111-1111-4111-8111-111111111111",
       projectGeneration: 1,
     } as const;
@@ -276,6 +281,8 @@ describe("capabilityCore/rpcServer", () => {
     );
     expect(unconfirmed).toMatchObject({ status: 403, body: { ok: false, error: { code: "human_approval_required" } } });
     expect(rendererOps).not.toContain("document.write");
+    const scriptOnDisk = () => JSON.stringify((readWorkspaceProject(projectId, getWorkspaceRepositoryDeps())!.payload as { workbenchDocuments?: unknown }).workbenchDocuments ?? []);
+    expect(scriptOnDisk()).toBe("[]");
 
     resolvedReceiptService = undefined;
     const missingReceipt = await rpc(
@@ -297,8 +304,26 @@ describe("capabilityCore/rpcServer", () => {
     );
     expect(mismatchedReceipt).toMatchObject({ status: 409, body: { ok: false } });
 
+    expect(scriptOnDisk()).toBe("[]");
     resolvedReceiptService = receiptService;
 
+    // 窗口开着、但停在项目库页：剧本真的落进这个项目的文件，不交给窗口里那篇没有主的空白稿。
+    const closed = await rpc(
+      "document.write",
+      { leaseHandle: "verified-lease", projectId: binding.projectId, operation: "append", content: "written while closed" },
+      token,
+      identity,
+      { documentConfirmed: true },
+    );
+    expect(closed).toMatchObject({ status: 200, body: { ok: true, result: { applied: true, revision: expect.any(Number), contentHash: expect.any(String) } } });
+    expect(scriptOnDisk()).toContain("written while closed");
+    expect(rendererOps).not.toContain("document.write");
+
+    // 创作者打开它以后：交给窗口。
+    const { registry, ownerAuthority } = canvasReadSurfaceRuntime;
+    const owner = ownerAuthority.capture({ contents: {}, frame: {}, webContentsId: 1, processId: 1, frameRoutingId: 1, origin: "file://", isLive: () => true });
+    const authority = await openAndCommit(registry, owner, { projectId, suspension: registry.suspend(owner, { surfaceInstanceId: "rpc-test-window" }) });
+    onTestFinished(() => registry.release(owner, { authority }));
     const result = await rpc(
       "document.write",
       { leaseHandle: "verified-lease", projectId: binding.projectId, operation: "append", content: "from MCP" },
@@ -311,7 +336,7 @@ describe("capabilityCore/rpcServer", () => {
     expect(rendererOps).toContain("document.write");
     expect(fs.existsSync(projectAgentProposalReceiptPath(root))).toBe(true);
     expect(receiptService.read()).toMatchObject({
-      revision: 2,
+      revision: 4,
       lifecycle: "committed",
       proposal: { proposalId: expect.stringMatching(/^mcp-document-/) },
     });

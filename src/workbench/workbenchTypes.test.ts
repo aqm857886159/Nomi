@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeWorkbenchDocument, mintDocumentId } from './workbenchTypes'
+import { mintDocumentId } from '../../electron/shared/document/documentContent'
+import { normalizeWorkbenchDocument } from './workbenchTypes'
 
 // P2 多文档：WorkbenchDocument 加 id 身份 + 归一化兼容。这里锁住「id 生成」和「归一化保 id」两个不变量，
 // 防止后续改动把文档身份丢掉（丢了会导致多文档侧栏切错、持久化错绑）。

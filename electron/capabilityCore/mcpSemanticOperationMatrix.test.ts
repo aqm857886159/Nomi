@@ -212,6 +212,9 @@ describe('MCP semantic operation production-path matrix', () => {
     await client.initialize()
     const leaseHandle = await openLease(client)
 
+    const documentOnDisk = (id: string) => (readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload as { workbenchDocuments: Array<{ id: string; contentJson: unknown }> })
+      .workbenchDocuments.find((item) => item.id === id)!
+
     // H: the MCP call reaches document.write/read and the effect survives a fresh repository read.
     const normal = await client.call(3, 'nomi_document_edit', {
       leaseHandle, projectId: PROJECT_ID, where: 'end', content: '第二稿 😀',
@@ -226,7 +229,7 @@ describe('MCP semantic operation production-path matrix', () => {
     // B: empty content, a max-ish Unicode payload, and a repeated edit are explicit edits at the schema boundary.
     const empty = await client.call(5, 'nomi_document_edit', { leaseHandle, where: 'end', content: '' })
     expect(empty.result?.isError).toBe(true)
-    expect(client.invoke).toHaveBeenCalledTimes(3) // session open + edit + read; the invalid call never invokes dispatch
+    expect(client.invoke).toHaveBeenCalledTimes(4) // session open + edit target + edit + read; the invalid call never invokes dispatch
     const unicode = '重复😀'.repeat(2_048)
     const large = await client.call(6, 'nomi_document_edit', { leaseHandle, where: 'end', content: unicode })
     expect(large.result?.isError).not.toBe(true)
@@ -247,7 +250,14 @@ describe('MCP semantic operation production-path matrix', () => {
     const emptyInsert = await client.call(30, 'nomi_document_edit', {
       leaseHandle, documentId: 'doc-3', where: 'cursor', content: '空节点插入',
     })
-    expect(emptyInsert.result?.isError).not.toBe(true)
+    // 读不懂的正文不许被外部盖掉：拒绝，原样留着。
+    expect(outcomeCode(emptyInsert)).toBe('surface_port_unavailable')
+    expect(documentOnDisk('doc-3').contentJson).toEqual({ type: 'unknown', content: 'not-an-array' })
+    const wrongDocument = await client.call(32, 'nomi_document_edit', {
+      leaseHandle, documentId: 'missing-document', where: 'end', content: '不该写进别的文稿',
+    })
+    expect(outcomeCode(wrongDocument)).toBe('document_not_found')
+    expect(JSON.stringify(readWorkspaceProject(PROJECT_ID, fixture.deps)?.payload)).not.toContain('不该写进别的文稿')
     const fallbackDocument = await client.call(25, 'nomi_document_read', { leaseHandle, documentId: 'missing-document', scope: 'full' })
     expect(fallbackDocument.result?.structuredContent).toEqual(expect.objectContaining({ text: expect.any(String) }))
     const currentRecord = readWorkspaceProject(PROJECT_ID, fixture.deps)!
@@ -270,7 +280,7 @@ describe('MCP semantic operation production-path matrix', () => {
       leaseHandle, documentId: 'doc-1', operation: 'replace', content: '第一行\n第二行',
     }, baseContext as never)
     expect(multiline).toMatchObject({ applied: true })
-    expect(readProjectDocument(PROJECT_ID, 'doc-1', 'full')).toEqual({ text: '第一行\n第二行' })
+    expect(readProjectDocument(PROJECT_ID, 'doc-1')).toEqual({ text: '第一行\n第二行' })
     const inserted = await client.call(28, 'nomi_document_edit', {
       leaseHandle, documentId: 'doc-1', where: 'cursor', content: '插入到开头',
     })
@@ -307,7 +317,7 @@ describe('MCP semantic operation production-path matrix', () => {
     const missingDocumentNoArray = await client.call(33, 'nomi_document_read', { leaseHandle, scope: 'full' })
     expect(missingDocumentNoArray.result?.isError).toBe(true)
     expect(outcomeCode(missingDocumentNoArray)).toBe('document_not_found')
-    expect(() => readProjectDocument('missing-project', undefined, 'full')).toThrow(/project not found/i)
+    expect(() => readProjectDocument('missing-project', undefined)).toThrow(/project not found/i)
     client.protocol.dispose()
   })
 

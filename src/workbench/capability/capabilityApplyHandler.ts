@@ -53,6 +53,7 @@ import { timelineReadSemanticInputSchema } from '../../../electron/shared/agentC
 import { executeTimelineReadTarget, executeTimelineWriteTarget } from '../timeline/agent/timelineCapabilityTarget'
 import { executeAssetReadTarget, executeExportReadTarget } from '../timeline/agent/phase4CapabilityTargets'
 import { executeCanonicalCanvasPlanPatch } from './canonicalCanvasPlanPatch'
+import { projectSavedForReceipt } from './projectSavedForReceipt'
 import { handleMcpHostSurfaceOp } from './mcpHostSurfaceOps'
 import { presentStoryboard } from './storyboardPresent'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
@@ -297,7 +298,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
   // 项目身份按**面**分流（定义与理由住在 capabilityProjectBinding.ts）：
   // · 可寻址面（asset.read / export.read）——底下按 projectId 直接寻址主进程 store，项目开不开着都能答，
   //   所以完全豁免本闸，lease 的 projectId 一路往下传（这正是 MCP 宿主「改不了自己建的项目」的根因）。
-  // · 实时面（timeline.read / timeline.write）——真相在打开的那个项目的 store 里，
+  // · 实时面（时间轴、画布的读和写）——真相在打开的那个项目的 store 里，
   //   **没打开任何项目也算不匹配**（旧闸在这种情况放行，然后适配器抛没有下一步的 project_scope_required）。
   // · 其余 op 维持原来的「目标≠活动 → 拒」，只是错误换成了会点名的那一句。
   if (!MCP_PROJECT_ADDRESSABLE_CAPABILITY_OPS.has(op) && op !== 'spend.confirm' && op !== 'plan.confirm'
@@ -345,6 +346,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
 
   switch (op) {
     case 'document.write': {
+      if (!savesEditsToProject(projectId)) throw capabilityProjectBindingError(projectId, activeId)
       // 文稿端口由项目会话层 owner 提供（基线永远在，编辑器挂载时是增强版），这里不再探「有没有编辑器」。
       const tools = getDocumentSessionPort()
       const documentId = useWorkbenchStore.getState().activeDocumentId
@@ -352,11 +354,13 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       if (data.documentId !== undefined && data.documentId !== documentId) throw new SurfacePortWireError('capability_target_stale')
       const current = tools.readState()
       const { input, anchor } = bindDocumentWrite({ operation: data.operation, content: data.content }, current.anchor)
-      return tools.applyDocumentWrite({
+      const written = tools.applyDocumentWrite({
         ...input,
         target: { kind: 'document', documentId, anchor },
         preconditions: { document: { revision: current.revision, contentHash: current.contentHash } },
       })
+      await projectSavedForReceipt(projectId)
+      return written
     }
     case 'canvas.write':
       return executeCanonicalCanvasPlanPatch({

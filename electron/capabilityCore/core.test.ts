@@ -91,6 +91,7 @@ describe('capabilityCore/core (磁盘网关：直写 project.json)', () => {
       const gateway: ProjectGateway = {
         readDoc: async () => ({ nodes: [], edges: [] }),
         apply: async () => { applyCount += 1 },
+        writeDocument: async () => { throw new Error('not a document test') },
         confirmPlan: async (info) => { planCalls.push(info); return planApproved },
       }
       return { gateway, planCalls, getApplyCount: () => applyCount }

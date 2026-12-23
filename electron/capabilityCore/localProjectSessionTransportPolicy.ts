@@ -7,6 +7,7 @@ export const PROJECT_SESSION_ONLY_METHODS: ReadonlySet<string> = new Set([
   'canvas.delete',
   'document.read',
   'document.write',
+  'document.write-target',
   'timeline.read',
   'timeline.write',
   'transcript.read',
@@ -35,7 +36,7 @@ export const PROJECT_CONTENT_MUTATORS: readonly string[] = Object.freeze([
   'setProjectNodePrompt',
   'deleteProjectNodes',
   'executeProjectAuthoring',
-  'writeProjectDocument',
+  'writeDocument',
 ])
 
 /**

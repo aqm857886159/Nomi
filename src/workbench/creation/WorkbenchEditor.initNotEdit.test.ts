@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeWorkbenchContentJson } from '../workbenchTypes'
+import { normalizeWorkbenchContentJson } from '../../../electron/shared/document/documentContent'
 import { sameDocumentContent } from './sameDocumentContent'
 
 // 编辑器挂载时的初始化不算编辑（复盘 docs/engineering/direction-checks/2026-11-13-open-writes-project.md）：

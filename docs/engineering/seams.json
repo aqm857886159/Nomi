@@ -119,6 +119,7 @@
         "electron/projects/",
         "electron/jsonFile",
         "electron/workspace/workspaceRepository",
+        "electron/shared/document/documentContent",
         "src/workbench/project/workbenchProjectContent",
         "src/workbench/project/workbenchProjectSession",
         "src/workbench/project/projectNormalize",

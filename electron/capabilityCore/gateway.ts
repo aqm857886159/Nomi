@@ -1,6 +1,6 @@
-// 能力核 · 工程网关：外部 agent 读写一个项目画布的那一个口子。
+// 能力核 · 工程网关：外部 agent 读写一个项目的画布、写它的剧本，都走这一个口子。
 //
-// core.ts 的画布函数不各自读写项目文件，而是经一个 ProjectGateway 读 / 写画布、问方案门。网关只有一种：
+// 上层不各自读写项目文件，而是经一个 ProjectGateway 读 / 写、问方案门。网关只有一种：
 // 走窗口还是走盘，由 projectOutsideAccess 在**每一次读、每一次写的那一刻**问登记决定，不在请求开头定死。
 // 窗口开着这个项目 → 应用进运行中的 store，所见即所得；没开 → 锁内从盘上现值推。没有窗口的独立进程里登记永远是空的，一律走盘。
 //
@@ -11,6 +11,8 @@ import { readProjectAsync, type ProjectRecord } from '../projects/repository'
 import { withCanvasOnDisk } from '../projects/projectCanvasWrite'
 import { normalizeSnapshot, type CanvasSnapshot } from './canvasGraph'
 import { mergeExternalCanvasWrite } from '../shared/canvas/externalCanvasWrite'
+import { bindDocumentWrite, documentWriteResultSchema, documentWriteSemanticInputSchema, type DocumentWriteResult } from '../shared/agentCapabilities/documentWrite'
+import { withDocumentWritten } from './documentSurface'
 import { readProjectFromOutside, writeProjectFromOutside } from './projectOutsideAccess'
 import { isRendererAvailable, requestRenderer, requestRendererDecision } from './rendererBridge'
 
@@ -32,6 +34,8 @@ export interface ProjectGateway {
    * 读图之后落地的生成结局、用户新建的节点不会被整张覆盖抹掉。
    */
   apply(snapshot: CanvasSnapshot, base: CanvasSnapshot, options?: { restoredEdgeIds?: readonly string[] }): Promise<void>
+  /** 往剧本里写（`request` = 协议收到的参数，这里只认 operation / content / documentId）。回来就是已经落盘：窗口那条存完才回，没开那条就是在盘上改的。 */
+  writeDocument(request: Readonly<Record<string, unknown>>): Promise<DocumentWriteResult>
   /**
    * 方案门（免费、可撤）：确认后返回 true 落画布，否则 false 不落。
    * 有窗口 → 弹应用内方案卡（项目没在前台也弹，全局确认、不打断）；没有窗口（headless）→ true 放行（自由可撤操作，无人值守不阻断，
@@ -58,6 +62,8 @@ const canvasOf = (record: ProjectRecord): CanvasSnapshot =>
 
 // 画布读写转发超时：界面 store 操作是本地同步的，15s 足够兜「渲染层卡住」。
 const RENDERER_APPLY_TIMEOUT_MS = 15_000
+// 剧本那条要等窗口把整份项目存完。
+const RENDERER_DOCUMENT_TIMEOUT_MS = 30_000
 
 /** `signal` = 请求方还在不在（断开后绝不再写）。 */
 export function createProjectGateway(projectId: string, signal?: AbortSignal): ProjectGateway {
@@ -82,6 +88,22 @@ export function createProjectGateway(projectId: string, signal?: AbortSignal): P
           { ...canvas, ...mergeExternalCanvasWrite({ base, next: snapshot, current: canvasOf(current), ...restored }) }
         )),
       )
+    },
+    async writeDocument(request) {
+      const input = documentWriteSemanticInputSchema.parse({ operation: request.operation, content: request.content })
+      const documentId = typeof request.documentId === 'string' && request.documentId ? request.documentId : undefined
+      let onDisk: DocumentWriteResult | undefined
+      const written = await writeProjectFromOutside(
+        access,
+        () => requestRenderer('document.write', { projectId, ...input, ...(documentId ? { documentId } : {}) }, RENDERER_DOCUMENT_TIMEOUT_MS),
+        (current) => {
+          // 盘上没有光标和选区：要改选区的在这里就停，什么都不写。
+          const { record, receipt } = withDocumentWritten(current, documentId, bindDocumentWrite(input, null).input)
+          onDisk = receipt
+          return record
+        },
+      )
+      return documentWriteResultSchema.parse(written.where === 'window' ? written.result : onDisk)
     },
     async confirmPlan(info) {
       if (!isRendererAvailable()) return true

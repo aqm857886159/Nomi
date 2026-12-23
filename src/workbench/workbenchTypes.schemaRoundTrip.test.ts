@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { getSchema, type AnyExtension } from '@tiptap/core'
+import { generateText, getSchema, type AnyExtension } from '@tiptap/core'
 import StarterKit from '@tiptap/starter-kit'
 import { RICH_TEXT_FEATURE_EXTENSIONS } from './common/useNomiRichTextEditor'
-import { normalizeWorkbenchContentJson } from './workbenchTypes'
+import { documentPlainText, normalizeWorkbenchContentJson } from '../../electron/shared/document/documentContent'
 
 // 文稿「保存即归一化」的合同：编辑器 schema 里有的每一种行内标记 / 块节点，经 normalizeWorkbenchContentJson
 // （所有读盘、写盘、store 入口都过它）之后必须原样活下来，带着它的属性。
@@ -88,4 +88,22 @@ describe('编辑器 schema ↔ 文稿归一化：每种格式保存后都在', (
       expect(normalizeWorkbenchContentJson(before)).toEqual(before)
     })
   }
+})
+
+describe('正文取文字：和编辑器自己的取法逐字相同', () => {
+  const editorText = (content: Record<string, unknown>) => generateText(content, REAL_EDITOR_EXTENSIONS, { blockSeparator: '\n' }).trim()
+
+  for (const [name, node] of Object.entries(NODE_SAMPLES)) {
+    it(`node·${name}`, () => {
+      const content = editorShape(doc(para(text('前')), node, para(text('后', [{ type: 'bold' }]))))
+      expect(documentPlainText(content)).toBe(editorText(content))
+      expect(documentPlainText(content)).toMatch(/^前\n[^]*\n后$/)
+    })
+  }
+
+  it('全部样例连成一篇、夹着空段也一样；空正文就是空串', () => {
+    const content = editorShape(doc(...Object.values(NODE_SAMPLES).flatMap((node) => [node, para()])))
+    expect(documentPlainText(content)).toBe(editorText(content))
+    expect(documentPlainText({ type: 'doc', content: [] })).toBe('')
+  })
 })

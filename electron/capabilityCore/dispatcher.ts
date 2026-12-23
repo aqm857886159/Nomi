@@ -8,8 +8,7 @@ import {
   type RunTaskFn,
 } from './core'
 import { dispatchAssetImport } from './assetImportRoute'
-import { readProjectDocument, writeProjectDocument } from './documentSurface'
-import { bindDocumentWrite } from '../shared/agentCapabilities/documentWrite'
+import { documentWriteTarget, readProjectDocument } from './documentSurface'
 import { listSkillSummariesForMcp, readSkillContentForMcp, readSkillRecords, type SkillMcpAccess } from '../skills/skillStore'
 import type { ProductionRunService } from '../productionRun/productionRunService'
 import type { ProjectGateway } from './gateway'
@@ -182,15 +181,18 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
     case 'document.read': {
       const lease = await leasedProject(effectiveCtx, params, 'document:read')
       throwIfRequestAborted(signal)
-      const scope = params.scope === 'selection' ? 'selection' : params.scope === 'full' ? 'full' : null
-      if (!scope) throw new RpcError('Document scope is required', 400, { code: 'capability_input_invalid', nextAction: 'Retry with scope full or selection', capability: 'document.read' as never })
-      return readProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, scope)
+      if (params.scope !== 'selection' && params.scope !== 'full') throw new RpcError('Document scope is required', 400, { code: 'capability_input_invalid', nextAction: 'Retry with scope full or selection', capability: 'document.read' as never })
+      return readProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined)
+    }
+    case 'document.write-target': {
+      const lease = await leasedProject(effectiveCtx, params, 'document:write')
+      throwIfRequestAborted(signal)
+      return documentWriteTarget(lease.projectId)
     }
     case 'document.write': {
       const lease = await leasedProject(effectiveCtx, params, 'document:write')
       throwIfRequestAborted(signal)
-      const { input } = bindDocumentWrite({ operation: params.operation, content: params.content }, null)
-      return writeProjectDocument(lease.projectId, typeof params.documentId === 'string' ? params.documentId : undefined, input.operation, input.content)
+      return effectiveCtx.makeGateway(lease.projectId).writeDocument(params)
     }
     case 'transcript.read': {
       const lease = await leasedProject(effectiveCtx, params, 'asset:read')

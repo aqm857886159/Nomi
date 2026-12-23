@@ -4798,7 +4798,11 @@
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {
-      "path": "src/workbench/creation/markdownToTiptap.ts",
+      "path": "electron/shared/document/documentContent.ts",
+      "reason": "创作：文稿与分镜的编辑与编译"
+    },
+    {
+      "path": "electron/shared/document/markdownToTiptap.ts",
       "reason": "创作：文稿与分镜的编辑与编译"
     },
     {

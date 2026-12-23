@@ -446,12 +446,12 @@ describe('published MCP edit requirements', () => {
 describe('localized human approval', () => {
   it.each(['en', 'zh-CN'] as const)('uses %s in destructive and canvas form fields without dispatching a declined write', async locale => {
     const frames: Array<{ id?: number | string; method?: string; params?: Record<string, unknown> }> = []
-    const invoke = vi.fn()
+    const invoke = vi.fn(async (_method: string) => ({ projectName: 'Rain' }))
     const protocol = createMcpProtocol({ send: frame => frames.push(frame as typeof frames[number]),
       invoke, isAppOpen: () => true, getLocale: () => locale })
     const calls = [
       ['nomi_canvas_maintenance', { leaseHandle: 'lease', operation: 'delete_canvas_nodes', nodeIds: ['a', 'b'], reason: 'tidy' }, 'Delete 2', '删除这 2'],
-      ['nomi_document_edit', { leaseHandle: 'lease', where: 'end', content: 'Draft' }, 'Apply this document', '写入当前项目文稿'],
+      ['nomi_document_edit', { leaseHandle: 'lease', where: 'end', content: 'Draft' }, 'Write this change into the script of project “Rain”?', '把这次修改写进项目《Rain》的剧本？'],
       ['nomi_canvas_edit', {
         leaseHandle: 'lease', operation: 'create_canvas_nodes', summary: 'Rain',
         nodes: [
@@ -477,7 +477,7 @@ describe('localized human approval', () => {
         }
         protocol.handleIncoming({ jsonrpc: '2.0', id: prompt!.id, result: { action: 'decline' } })
         await settle()
-        expect(invoke).not.toHaveBeenCalled()
+        expect(invoke.mock.calls.map(([method]) => method).filter(method => method !== 'document.write-target')).toEqual([])
       }
     } finally { protocol.dispose() }
   })

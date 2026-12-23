@@ -1,6 +1,7 @@
 import { normalizeComposition } from '../timeline/composition'
 import { isEmptyStoryboardPlan } from '../generationCanvas/agent/storyboardPlan'
 import { planDefaultAspect } from '../generationCanvas/agent/storyboardShotScope'
+import { storedDocuments } from '../../../electron/shared/document/documentContent'
 import { normalizeWorkbenchDocument } from '../workbenchPersistence'
 import { createDefaultWorkbenchDocument, type StoryboardDesign, type WorkbenchDocument } from '../workbenchTypes'
 import { logRendererWarn } from '../../desktop/rendererLog'
@@ -232,13 +233,8 @@ type ItemizedPayload = Omit<ReturnType<typeof workbenchProjectPayloadSkeletonSch
 }
 
 function buildPayload(payload: ItemizedPayload, input: unknown): WorkbenchProjectPayload {
-  // P2 多文档迁移：优先读新字段 workbenchDocuments；老项目只有 workbenchDocument → 包装成单元素集合。
-  const legacyDoc = payload.workbenchDocument
-  const documents = Array.isArray(payload.workbenchDocuments) && payload.workbenchDocuments.length
-    ? payload.workbenchDocuments
-    : legacyDoc
-      ? [legacyDoc]
-      : [createDefaultWorkbenchDocument()]
+  const stored = storedDocuments(payload)
+  const documents = stored.length ? stored : [createDefaultWorkbenchDocument()]
   const activeId = payload.activeDocumentId
   const normalizedDocuments = documents.map(normalizeWorkbenchDocument)
   const firstDocumentId = normalizedDocuments[0].id

@@ -10,7 +10,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { captureResidentSendContext } from "../../src/workbench/ai/resident/ResidentComposerContext";
 import WorkbenchEditor from "../../src/workbench/creation/WorkbenchEditor";
-import { markdownToTiptapContent } from "../../src/workbench/creation/markdownToTiptap";
+import { markdownToTiptapContent } from "../shared/document/markdownToTiptap";
 import { getDocumentSessionPort, writeDocumentThroughSessionPort } from "../../src/workbench/project/documentSessionPort";
 import { useWorkbenchStore } from "../../src/workbench/workbenchStore";
 import { createDefaultWorkbenchDocument } from "../../src/workbench/workbenchTypes";
