@@ -9,7 +9,7 @@ import { cn } from '../../utils/cn'
 import { TIPTAP_PLACEHOLDER_CLASSES } from './tiptapPlaceholderClasses'
 import { AssetMention } from './AssetMentionNode'
 import type { MentionSelection } from './AssetMentionSuggestion'
-import type { MentionSuggestionItem, MentionUploadControls } from './AssetMentionSuggestionList'
+import type { CanvasMentionActions, MentionSuggestionItem, MentionUploadControls } from './AssetMentionSuggestionList'
 import { createPromptSuggestionMenu, type PromptSlashSource, type SuggestionKeys } from './promptSuggestionMenu'
 import { PromptSuggestionPanel } from './PromptSuggestionPanel'
 import { AiRewriteExtension, getRewriteSession } from '../creation/aiRewrite/rewriteSession'
@@ -49,8 +49,8 @@ export type PromptEditorProps = {
   mentionSearch?: (query: string) => MentionSuggestionItem[] | Promise<MentionSuggestionItem[]>
   /** 选中候选：负责真的建立引用（建边/落上传槽），返回最终 chip 编号；返回 null = 没插成。 */
   onMentionSelect?: (item: MentionSuggestionItem) => MentionSelection
-  /** @ 面板沿用 composer 附件上传管线；上传完成后作为 upload 来源重新出现在列表。 */
-  mentionUpload?: MentionUploadControls
+  /** 分镜提供附件入口，画布提供点选与上传动作。 */
+  mentionUpload?: MentionUploadControls | CanvasMentionActions
   /** S6-4 节点锁:false=只读(Tiptap 官方 editable/setEditable);缺省可编辑。 */
   editable?: boolean
   /** 可选的提示词内联结构标注；标注是易失视图，不参与 prompt 持久化。 */
@@ -104,7 +104,7 @@ export default function PromptEditor({ slashMenu, owner, placeholder, ariaLabel,
   const promptSegmentClickRef = React.useRef(onPromptSegmentClick)
   React.useEffect(() => { promptSegmentClickRef.current = onPromptSegmentClick }, [onPromptSegmentClick])
   // placeholder 同理走 ref：扩展只在 editor 创建时配一次，直接把 prop 传进 configure 的话，
-  // 调用方**后来**改的 placeholder 永远不生效——「已有参考图才提示打 @」正是这种后来才成立的条件。
+  // 切换语言后也要读到最新占位词。
   // 官方类型允许传函数（PlaceholderOptions.placeholder: ((props) => string) | string），
   // 函数在每次装饰重算时被调用，于是 ref 一更新就能读到最新值。
   const placeholderRef = React.useRef(placeholder ?? '')
