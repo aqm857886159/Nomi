@@ -1,3 +1,4 @@
+import { desktopT } from './_desktopStrings.mjs'
 import { makeTempDir } from '../../scripts/_test-temp.mjs'
 // Phase C 端到端「参考宿主渲染」验证（不花额度）：证实我们这侧合规——真 Nomi MCP server
 // （app 二进制 NOMI_MCP_STDIO）吐出的 widget，在一个符合 MCP Apps 规范的宿主里真的能渲染。
@@ -18,9 +19,7 @@ import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
 import { withLinuxNoSandbox } from './_launchApp.mjs'
 import { assertFreshBuild } from '../../scripts/package-build-stamp.mjs'
-import { require as tsxRequire } from 'tsx/cjs/api'
 
-const { desktopT } = tsxRequire('../../electron/desktopStrings.ts', import.meta.url)
 const zhWidget = (key) => desktopT(key, {}, 'zh-CN')
 
 const require = createRequire(import.meta.url)
