@@ -10,7 +10,8 @@
   ],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
+  "fixedInPr": 2239,
   "manualReview": "reviewed",
   "evidence": [
     "tests/agent-runtime/observer.test.mts：生产预算下 120 秒才给响应头不掐、299 秒给响应头总计 300 秒收尾",
