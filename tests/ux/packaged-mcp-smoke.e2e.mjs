@@ -6,13 +6,15 @@ import { spawn } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
-import { launchNomiApp } from './_launchApp.mjs'
+import { launchNomiApp, syntheticCredentialBackendArgs } from './_launchApp.mjs'
 // Expected names come from source; the real packaged server reads its own asar.
 const { MCP_TOOL_NAMES } = tsxRequire('../../electron/capabilityCore/mcpProtocol.ts', import.meta.url)
+const { MCP_HTTP_DEFAULT_PORT, resolveMcpHttpPort } = tsxRequire('../../electron/capabilityCore/mcpHttpEndpoint.ts', import.meta.url)
 
 const require = createRequire(import.meta.url)
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
@@ -42,14 +44,49 @@ function assert(condition, message) {
   if (!condition) throw new Error(`PACKAGED MCP SMOKE FAIL: ${message}`)
 }
 
-function proofFor(client) {
+function proofFor(client, secret = token) {
   return crypto
-    .createHmac('sha256', token)
+    .createHmac('sha256', secret)
     .update(`nomi-mcp-client:v1:${client}`)
     .digest('base64url')
 }
 
-async function smokeClient(client, { signed = true } = {}) {
+async function isPortFree(port) {
+  return new Promise((resolve) => {
+    const probe = net.createServer()
+    probe.once('error', () => resolve(false))
+    probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)))
+  })
+}
+
+async function waitForEndpoint(dir, timeoutMs = 10_000) {
+  const endpointFile = path.join(dir, 'mcp-http.json')
+  for (let waited = 0; waited < timeoutMs; waited += 100) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(endpointFile, 'utf8'))
+      if (Number.isInteger(parsed?.port) && parsed.port > 0 && typeof parsed?.url === 'string' && parsed.url) {
+        return { port: parsed.port, url: parsed.url }
+      }
+    } catch { /* wait for endpoint file */ }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  return null
+}
+
+async function terminateProcess(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return
+  try { child.kill('SIGTERM') } catch { /* best effort */ }
+  await Promise.race([
+    new Promise((resolve) => child.once('exit', resolve)),
+    new Promise((resolve) => setTimeout(resolve, 3_000)),
+  ])
+  if (child.exitCode === null && child.signalCode === null) {
+    try { child.kill('SIGKILL') } catch { /* best effort */ }
+    await new Promise((resolve) => child.once('exit', resolve))
+  }
+}
+
+async function smokeClient(client, { signed = true, endpoint = null } = {}) {
   const clientIdentity = signed
     ? {
         NOMI_MCP_CLIENT: client,
@@ -73,6 +110,7 @@ async function smokeClient(client, { signed = true } = {}) {
       NOMI_ELECTRON_USER_DATA_DIR: tempRoot,
       NOMI_CAPABILITY_DIR: capabilityDir,
       NOMI_PROJECTS_DIR: path.join(tempRoot, 'projects'),
+      ...(endpoint ? { NOMI_MCP_HTTP_PORT: String(endpoint.port), NOMI_MCP_HTTP_URL: String(endpoint.url) } : {}),
       ...clientIdentity,
     },
     stdio: ['pipe', 'pipe', 'inherit'],
@@ -254,11 +292,79 @@ try {
   const guiCapabilityDir = await gui.app.evaluate(() => process.env.NOMI_CAPABILITY_DIR)
   console.log(`PACKAGED MCP capabilityDir: GUI=${guiCapabilityDir}; helper=${capabilityDir}`)
   assert(guiCapabilityDir === capabilityDir && gui.capabilityDir === capabilityDir, 'GUI and helper capability directories agree')
+  const endpoint = await waitForEndpoint(capabilityDir, 10_000)
+  assert(Boolean(endpoint), 'Packaged Nomi MCP HTTP endpoint is live')
   const evidence = []
-  for (const client of clients) evidence.push(await smokeClient(client))
-  evidence.push(await smokeClient('generic', { signed: false }))
+  for (const client of clients) evidence.push(await smokeClient(client, { endpoint }))
+  evidence.push(await smokeClient('generic', { signed: false, endpoint }))
   const first = evidence[0]
   console.log(`PACKAGED MCP SMOKE PASS: ${first.tools} tools, ${first.resources} resources, director body ${first.body} chars, origins ${evidence.map((item) => item.origin).join('/')}; unsigned generic writes rejected`)
+
+  // Upgraded-user smoke: real v0.25.1 entry shape (no NOMI_MCP_HTTP_PORT / NOMI_MCP_HTTP_URL /
+  // NOMI_CAPABILITY_DIR / NOMI_E2E) connects over default port 47173. Never weakens mcpHttpEndpoint.ts.
+  await gui.close().catch(() => undefined)
+  gui = null
+  if (!(await isPortFree(MCP_HTTP_DEFAULT_PORT))) {
+    console.log(`PACKAGED MCP UPGRADE SMOKE SKIP: default port ${MCP_HTTP_DEFAULT_PORT} is already in use`)
+  } else {
+    const upgradeHome = path.join(tempRoot, 'upgrade-home')
+    const upgradeSettings = path.join(upgradeHome, 'settings')
+    const upgradeProjects = path.join(upgradeHome, 'projects')
+    const upgradeUserData = path.join(upgradeHome, 'user-data')
+    const upgradeCapDir = path.join(upgradeHome, '.nomi', 'capability-core')
+    for (const dir of [upgradeSettings, upgradeProjects, upgradeUserData, upgradeCapDir]) fs.mkdirSync(dir, { recursive: true })
+    const upgradeEnv = { ...process.env }
+    for (const key of ['NOMI_E2E', 'NOMI_E2E_ALLOW_MULTI_INSTANCE', 'NOMI_E2E_PRODUCTION_FIXTURE', 'NOMI_CAPABILITY_DIR', 'NOMI_MCP_HTTP_PORT', 'NOMI_MCP_HTTP_URL', 'ELECTRON_RUN_AS_NODE']) {
+      delete upgradeEnv[key]
+    }
+    upgradeEnv.HOME = upgradeHome
+    upgradeEnv.USERPROFILE = upgradeHome
+    upgradeEnv.NOMI_SETTINGS_DIR = upgradeSettings
+    upgradeEnv.NOMI_PROJECTS_DIR = upgradeProjects
+    upgradeEnv.NOMI_ELECTRON_USER_DATA_DIR = upgradeUserData
+    upgradeEnv.NOMI_LAUNCH_BACKGROUND = '1'
+    assert(resolveMcpHttpPort(upgradeEnv) === MCP_HTTP_DEFAULT_PORT, `upgrade-shape env must resolve to default port ${MCP_HTTP_DEFAULT_PORT}`)
+    let upgradeGui = null
+    let upgradeLauncher = null
+    try {
+      upgradeGui = spawn(executablePath, [`--user-data-dir=${upgradeUserData}`, ...syntheticCredentialBackendArgs()], {
+        cwd: upgradeHome,
+        env: upgradeEnv,
+        stdio: 'ignore',
+      })
+      const upgradeEndpoint = await waitForEndpoint(upgradeCapDir, 20_000)
+      assert(upgradeEndpoint?.port === MCP_HTTP_DEFAULT_PORT && upgradeEndpoint?.url === `http://127.0.0.1:${MCP_HTTP_DEFAULT_PORT}/mcp`,
+        `upgrade-shape GUI must listen on default port ${MCP_HTTP_DEFAULT_PORT}, got ${JSON.stringify(upgradeEndpoint)}`)
+      const upgradeToken = fs.readFileSync(path.join(upgradeCapDir, 'token'), 'utf8').trim()
+      const launcherEnv = { ...upgradeEnv }
+      delete launcherEnv.NOMI_LAUNCH_BACKGROUND
+      launcherEnv.ELECTRON_RUN_AS_NODE = '1'
+      launcherEnv.NOMI_MCP_STDIO = '1'
+      launcherEnv.NOMI_MCP_APP_COMMAND = executablePath
+      launcherEnv.NOMI_MCP_APP_ARGS = '[]'
+      launcherEnv.NOMI_MCP_CLIENT = 'claude'
+      launcherEnv.NOMI_MCP_CLIENT_PROOF = proofFor('claude', upgradeToken)
+      assert(resolveMcpHttpPort(launcherEnv) === MCP_HTTP_DEFAULT_PORT, `v0.25.1 launcher env must resolve to default port ${MCP_HTTP_DEFAULT_PORT}`)
+      upgradeLauncher = spawn(launcherPath, [launcherScript], { cwd: upgradeHome, env: launcherEnv, stdio: ['pipe', 'pipe', 'inherit'] })
+      const initReply = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Packaged MCP upgrade initialize timeout')), 20_000)
+        readline.createInterface({ input: upgradeLauncher.stdout }).on('line', (line) => {
+          try {
+            const msg = JSON.parse(line)
+            if (msg.id === 1) { clearTimeout(timer); resolve(msg) }
+          } catch { /* ignore non-JSON */ }
+        })
+        upgradeLauncher.once('error', (err) => { clearTimeout(timer); reject(err) })
+        upgradeLauncher.once('exit', (code, signal) => { clearTimeout(timer); reject(new Error(`upgrade launcher exited: code=${code} signal=${signal}`)) })
+        upgradeLauncher.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'nomi-upgrade-smoke', version: '1.0' } } })}\n`)
+      })
+      assert(initReply?.result?.serverInfo?.name === 'nomi-capability-core', 'v0.25.1 upgraded entry initialize handshake')
+      console.log(`PACKAGED MCP UPGRADE SMOKE PASS: v0.25.1 entry (no port/url env) connected on default port ${MCP_HTTP_DEFAULT_PORT}`)
+    } finally {
+      await terminateProcess(upgradeLauncher)
+      await terminateProcess(upgradeGui)
+    }
+  }
 } catch (error) {
   exitCode = 1
   console.error(error instanceof Error ? error.message : String(error))
