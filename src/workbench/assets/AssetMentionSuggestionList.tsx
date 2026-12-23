@@ -37,6 +37,12 @@ function displayAsset(url: string, kind: AssetKind, name: string, thumbnailUrl?:
   }
 }
 
+const MENTION_REASON_KEYS = {
+  mentionInPrompt: 'assetLibrary.mentionInPrompt',
+  mentionAnchor: 'assetLibrary.mentionAnchor',
+  mentionNearby: 'assetLibrary.mentionNearby',
+} as const satisfies Record<NonNullable<MentionSuggestionItem['reason']>, string>
+
 export function MentionContent({ item }: { item: MentionSuggestionItem }) {
   const { t } = useTranslation()
   return (
@@ -55,7 +61,7 @@ export function MentionContent({ item }: { item: MentionSuggestionItem }) {
         </span>
       ) : item.reason ? (
         <span data-board="mention.reason" className="shrink-0 text-micro text-nomi-ink-60 group-aria-selected:text-nomi-accent">
-          {t(`assetLibrary.${item.reason}`)}
+          {t(MENTION_REASON_KEYS[item.reason])}
         </span>
       ) : null}
     </>
