@@ -63,6 +63,7 @@ const CODE_FILE = /^(?:src|electron|evals|scripts|tests)\/.*\.(?:[cm]?[jt]sx?)$/
 export const PRE_PUSH_GATES = Object.freeze([
   { name: 'check:filesize', when: null },
   { name: 'check:board-parity', when: null },
+  { name: 'check:no-evidence-binaries', when: null },
   { name: 'check:self-written', when: null },
   { name: 'check:boundary-owners', when: null },
   { name: 'check:test-waits', when: (files) => files.some((file) => CODE_FILE.test(file)) },
@@ -480,7 +481,6 @@ export async function runRelatedGate(files, selected, { select = relatedTests, r
 
 export async function main(argv = process.argv.slice(2), { stdinText = null, hookTimeoutMs = HOOK_TIMEOUT_MS } = {}) {
   const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'))
-  const known = [...PRE_PUSH_GATES.map((gate) => gate.name), ...SCAN_TESTS.map((scan) => scan.name), LINT_GATE.name, RELATED_TESTS_GATE.name, ...BODY_GATES]
   // 入口只认 --list；任何别的参数（含空值）一律报错——推送钩子不能有让门岗集合变小的开关（P1）
   // 钩子形态 = 恰好两个位置参数 <remote名> <url>（git githooks 文档的 pre-push 约定），它们不影响门岗集合
   const shaped = argv.length === 2 && argv.every((arg) => arg !== '' && !arg.startsWith('-'))
@@ -493,7 +493,7 @@ export async function main(argv = process.argv.slice(2), { stdinText = null, hoo
     return 2
   }
   if (argv.includes('--list')) {
-    console.log(`推送前门岗：${known.join('、')}\n${SLOW_GATES_NOTE}`)
+    console.log(`推送前门岗：${[...selectGates(null), ...BODY_GATES].join('、')}\n${SLOW_GATES_NOTE}`)
     return 0
   }
   const headSha = git(['rev-parse', 'HEAD']).trim()

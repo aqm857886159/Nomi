@@ -160,6 +160,7 @@ jobs:
     timeout-minutes: 30
     env:
       VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      EVIDENCE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
       ROOT_CAUSE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
       # 正文侧判据（check:prior-art R27）不再读 `github.event.pull_request.body`。
       # 那是 **push 那一刻**的正文快照：推完再把方案链接补进正文，正在跑的这轮仍判「没引用」，
@@ -221,6 +222,7 @@ jobs:
     timeout-minutes: 30
     env:
       VOCAB_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
+      EVIDENCE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
       ROOT_CAUSE_BASE_REF: ${{ needs.scope.outputs.contracts_base_sha || inputs.base_ref }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -590,7 +592,7 @@ jobs:
     timeout-minutes: 20
     # used 这一格**照跑、照传证据，但不阻断**（2026-09-22 用户拍板）：实测同一份代码连跑 5 次
     # 只有 1 次全绿，三种失败都出自还没修的小窗布局问题（T-CV-19 / T-CV-20 / T-QA-21），
-    # 证据在 docs/evidence/2026-09-22-core-smoke-negative-control/。continue-on-error 只改 conclusion、
+    # 稳定性实测见 #1888 清理前的记录（9b5f715cd，core-smoke-negative-control）。continue-on-error 只改 conclusion、
     # 不改 outcome，所以 used 红了这格仍然亮红给人看，只是不拉垮 needs.core-smoke.result。
     # 阻断名单的唯一 owner 是 scripts/validation-policy.mjs 的 CORE_SMOKE_BLOCKING_FIXTURES，
     # check-quality-gate-workflow 钉死这里与它逐字一致；升阻断只改那一处。
@@ -674,10 +676,48 @@ jobs:
   # 红了把 test-results（每格 -actual/-expected/-diff）与本机身份 runner.json 打包上传，
   # 本地 `pnpm run design-lab:accept -- --run <运行号>` 取回；工作流本身不写仓库。
   #
-  # 每格只导航一次。短末行和像素基线共用安装，单 worker 串行执行，分别阻断。
-  # 保留原 visual 检查名，合并收据仍要求该 job 成功。
+  # visual 与 orphan 拆成两个并行 macos-26 job，避免同机串行超时及 #2228 端口残留级联。
+  # 保留原 visual 检查名，合并收据同时要求两个 job 成功。
   design-lab-macos:
     name: Design Lab (macOS) visual
+    needs: scope
+    if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.visual == 'true'
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.8.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: ./.github/actions/cache-external-downloads
+        with:
+          playwright: 'true'
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: bash scripts/ci-install-chromium.sh
+      - name: Design lab visual baselines
+        id: visual
+        run: pnpm run check:design-lab --lane visual
+      - name: Upload design lab evidence
+        if: failure() && steps.visual.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: design-lab-evidence
+          path: |
+            test-results/**
+            outputs/design-lab/runner.json
+          if-no-files-found: warn
+          retention-days: 14
+
+  design-lab-orphan-macos:
+    name: Design Lab (macOS) orphan
     needs: scope
     if: (github.event_name != 'pull_request' || github.event.pull_request.draft != true) && needs.scope.outputs.visual == 'true'
     runs-on: macos-26
@@ -703,28 +743,10 @@ jobs:
       - name: Design lab orphan lines
         id: orphan
         run: pnpm run check:design-lab --lane orphan
-      # Playwright 会清理上一次的 test-results，像素比对最后跑以保留取证图。
-      # 两步各自阻断，短末行失败仍做像素比对，准备失败或取消则不启动。
-      - name: Design lab visual baselines
-        id: visual
-        if: >-
-          !cancelled() &&
-          (steps.orphan.outcome == 'success' || steps.orphan.outcome == 'failure')
-        run: pnpm run check:design-lab --lane visual
-      - name: Upload design lab evidence
-        if: failure() && steps.visual.outcome == 'failure'
-        uses: actions/upload-artifact@v7
-        with:
-          name: design-lab-evidence
-          path: |
-            test-results/**
-            outputs/design-lab/runner.json
-          if-no-files-found: warn
-          retention-days: 14
 
   quality:
     name: Quality Gate
-    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos]
+    needs: [scope, contracts, contracts-hooks, unit, core-smoke, desktop-linux, canvas-acceptance, canvas-performance, mac-package, design-lab-macos, design-lab-orphan-macos]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft != true) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -789,4 +811,5 @@ jobs:
           fi
           if [ "${{ needs.scope.outputs.visual }}" = "true" ]; then
             test "${{ needs['design-lab-macos'].result }}" = "success"
+            test "${{ needs['design-lab-orphan-macos'].result }}" = "success"
           fi

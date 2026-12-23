@@ -51,6 +51,10 @@ for (const screen of LAB_SCREEN_IDS) {
         const defaultSize = DIRECTOR_SCREENS.has(screen) ? { width: 1280, height: 933 } : page.viewportSize()
         if (DIRECTOR_SCREENS.has(screen)) await page.setViewportSize(defaultSize)
         const found = []
+        // 样张要的文件都得在包里：要不到就会画成「图已失效」，截图和量字量的都是坏画面。只记已经发生的请求，不多等。
+        const missing = []
+        page.on('response', (response) => { if (response.status() >= 400) missing.push(`${response.status()} ${response.url()}`) })
+        page.on('requestfailed', (request) => { if (request.failure()?.errorText !== 'net::ERR_ABORTED') missing.push(`${request.failure()?.errorText} ${request.url()}`) })
         await page.addInitScript(() => localStorage.setItem('nomi:locale:v1', 'zh-CN'))
         await page.goto(`/design-lab.html?screen=${screen}&frame=1&state=${state.id}&orphan=1`)
         if (neutralize) await page.addStyleTag({ content: '*, *::before, *::after { text-wrap-style: auto !important; }' })
@@ -75,6 +79,7 @@ for (const screen of LAB_SCREEN_IDS) {
           }
           if (locale === 'zh-CN') await page.setViewportSize(defaultSize)
         }
+        expect(missing, `${screen}/${state.id} 有要不到的文件：样张用的图写进包里（Vite 的 ?inline，见 nodeComposerBar/referencePictures.ts），别指望测试服务器现送`).toEqual([])
         const violations = found.filter((hit) => !isListedOnly(hit))
         if (censusOut) fs.appendFileSync(censusOut, violations.map((hit) => JSON.stringify(hit)).join('\n') + (violations.length ? '\n' : ''))
         expect(

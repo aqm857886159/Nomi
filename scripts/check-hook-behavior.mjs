@@ -271,10 +271,11 @@ function prepareSettingsProbe(root, present, settingsPath, env) {
 
   // Both SessionStart reports use their normal same-day cache paths in the probe.
   const today = localDate(new Date())
-  const radarKeys = [...RADARS.map(({ key }) => key), 'nightly']
-  const cachedReports = Object.fromEntries(radarKeys.map((key) => [key, { ok: true, at: '00:00', text: 'Hook probe' }]))
+  // Every radar just succeeded, so the probe never starts a background fetch.
+  const success = { at: new Date().toISOString(), text: 'Hook probe' }
+  const radars = Object.fromEntries(RADARS.map(({ key }) => [key, { success }]))
   fs.mkdirSync(env.NOMI_INTAKE_CACHE, { recursive: true })
-  fs.writeFileSync(radarStateFile(env), JSON.stringify({ date: today, ...cachedReports }))
+  fs.writeFileSync(radarStateFile(env), JSON.stringify({ radars }))
   fetchRuns({ today, cacheFile: path.join(present, '.claude/eng-metrics-cache.json'), ghRun: () => '[]' })
 
   git(['init', '-q', '-b', 'hook-probe'], present, env)

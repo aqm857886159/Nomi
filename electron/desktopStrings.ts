@@ -14,6 +14,9 @@ import { getDesktopLocale, type DesktopLocale } from "./desktopLocale";
 // 导出只为门岗读（scripts/check-test-copy-literals.mjs：测试不许手抄这里的文案）；运行时取词仍只走 desktopT。
 export const desktopTranslations = {
   "zh-CN": {
+    "skillPackage.pathOutsideDirectory": "路径超出技能目录：{{path}}",
+    "skillPackage.directorySymlink": "技能包目录不能是符号链接",
+    "skillPackage.singleFileSymlink": "单文件技能不能是符号链接",
     "agent.legacySummary": "旧版摘要：",
     "agent.legacyUnverifiedTool": "旧版工具结果未验证。",
     "credential.invalid": "密钥验证失败，请检查密钥和权限后重试。",
@@ -79,8 +82,7 @@ export const desktopTranslations = {
     "deconstruct.transcribeModelUnavailable": "你选的转写模型「{{model}}」现在用不了（{{detail}}）。没有发出任何请求；请在分镜表底栏换一个转写模型（或改回自动选择）后重试。",
     "deconstruct.transcriptUntimed": "对白没分到镜头上：转写模型「{{model}}」回了文字，但没有带时间戳。换一个转写模型后重试；画面那半仍然拆好了。",
     "textTask.imagesUnreadable": "参考图都读不出来（{{count}} 张），没法让模型看图作答。请检查素材是否还在项目里。",
-    "textTask.stall.firstResponse": "服务商 {{seconds}} 秒都没有回应，已中断。可以重试，或换一个模型。",
-    "textTask.stall.firstToken": "模型思考了 {{seconds}} 秒还没出字，已中断。可以重试，或换一个模型。",
+    "textTask.stall.firstToken": "等了 {{seconds}} 秒模型还没开始回答，已中断。可以重试，或换一个模型。",
     "textTask.stall.idle": "出字中途停了 {{seconds}} 秒，已中断。可以重试，或换一个模型。",
     "textTask.stall.overall": "这次文本任务跑了 {{minutes}} 分钟还没结束，已中断。可以重试，或换一个模型。",
     "textTask.streamCut": "服务商的回复中途断了，没有收到完整结果。可以重试，或换一个模型。",
@@ -340,6 +342,9 @@ export const desktopTranslations = {
     "mcpWidget.resource.description": "在支持 MCP Apps 的宿主里内嵌显示 Nomi 生成或制作 Run 的状态与安全预览。",
   },
   en: {
+    "skillPackage.pathOutsideDirectory": "Path is outside the skill directory: {{path}}",
+    "skillPackage.directorySymlink": "The skill package directory cannot be a symbolic link.",
+    "skillPackage.singleFileSymlink": "A single-file skill cannot be a symbolic link.",
     "agent.legacySummary": "Legacy summary: ",
     "agent.legacyUnverifiedTool": "Legacy tool outcome is unverified.",
     "credential.invalid": "Key validation failed. Check the key and permissions, then retry.",
@@ -403,8 +408,7 @@ export const desktopTranslations = {
     "deconstruct.transcribeModelUnavailable": "The transcription model you picked (\"{{model}}\") is unavailable ({{detail}}). No request was sent; pick another transcription model (or switch back to automatic) in the shot table footer and retry.",
     "deconstruct.transcriptUntimed": "Dialogue could not be placed on shots: the transcription model (\"{{model}}\") returned text without timestamps. Pick another transcription model and retry; the visual half is still done.",
     "textTask.imagesUnreadable": "None of the {{count}} reference image(s) could be read, so the model cannot answer from the image. Check that the assets are still in the project.",
-    "textTask.stall.firstResponse": "The provider gave no response for {{seconds}} s, so Nomi stopped. Retry, or pick another model.",
-    "textTask.stall.firstToken": "The model thought for {{seconds}} s without writing anything, so Nomi stopped. Retry, or pick another model.",
+    "textTask.stall.firstToken": "The model had not started answering after {{seconds}} s, so Nomi stopped. Retry, or pick another model.",
     "textTask.stall.idle": "The reply stalled for {{seconds}} s partway through, so Nomi stopped. Retry, or pick another model.",
     "textTask.stall.overall": "This text task ran for {{minutes}} min without finishing, so Nomi stopped. Retry, or pick another model.",
     "textTask.streamCut": "The provider's reply broke off partway, so no complete result arrived. Retry, or pick another model.",

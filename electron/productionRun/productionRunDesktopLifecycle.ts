@@ -110,30 +110,31 @@ export function installProductionRunDesktopLifecycle(args: InstallArgs): {
 
 /**
  * 后台 MCP stdio 主进程就绪后的无头启动入口（#1629）：
- * 再次隐藏 Dock，按脚本类型分流 http-forwarder（重定向 console 到 stderr 避免污染 stdout 协议帧）
- * 或直接启动进程内 MCP stdio server；启动失败则经 quit owner 排空并以 1 退出。
+ * 再次隐藏 Dock，重定向 console 到 stderr 避免污染 stdout 协议帧，
+ * 所有历史入口统一经 mcpHttpForwarder 转发到唯一的活 Nomi 实例；
+ * 启动失败则经 quit owner 排空并以 1 退出。
  */
 function bootMcpStdioMainProcess(args: {
   scriptKind?: McpStdioScriptKind;
   ensureArtifactPreviewSecret: () => void;
 }): void {
+  void args;
   void app
     .whenReady()
     .then(async () => {
       app.dock?.hide?.();
-      if (args.scriptKind === "http-forwarder") {
-        const toErr = (...parts: unknown[]) =>
-          process.stderr.write(`${parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" ")}\n`);
-        console.log = toErr;
-        console.info = toErr;
-        console.warn = toErr;
-        console.debug = toErr;
-        await import("../capabilityCore/mcpHttpForwarder");
-        return;
+      const toErr = (...parts: unknown[]) =>
+        process.stderr.write(`${parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" ")}\n`);
+      console.log = toErr;
+      console.info = toErr;
+      console.warn = toErr;
+      console.debug = toErr;
+      if (!String(process.env.NOMI_MCP_APP_COMMAND || "").trim()) {
+        const { resolveDefaultAppCommand } = await import("../capabilityCore/mcpInstanceBoot");
+        const fallback = resolveDefaultAppCommand();
+        if (fallback) process.env.NOMI_MCP_APP_COMMAND = fallback;
       }
-      args.ensureArtifactPreviewSecret();
-      const { startMcpStdioServer } = await import("../capabilityCore/mcpStdioServer");
-      await startMcpStdioServer();
+      await import("../capabilityCore/mcpHttpForwarder");
     })
     .catch((error) => {
       process.stderr.write(`[nomi:mcp-stdio] 启动失败: ${error instanceof Error ? error.message : String(error)}\n`);

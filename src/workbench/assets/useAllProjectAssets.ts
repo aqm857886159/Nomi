@@ -240,6 +240,11 @@ export function useAllProjectAssets(): AllProjectAssetsState {
   return { assets: state.assets, loading: state.loading || !state.fresh, partial: state.partial, refresh }
 }
 
+/** 仅供实验室：直接给出一份载好的清单（没有桌面桥，扫不到盘）。 */
+export function seedAllProjectAssetsForTests(assets: AssetRef[]): void {
+  publish({ assets, loading: false, partial: false, fresh: true })
+}
+
 /** 仅供单测：回到「进程刚起、什么都没载」。 */
 export function resetAllProjectAssetsForTest(): void {
   libraryGeneration += 1

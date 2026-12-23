@@ -125,7 +125,7 @@ describe("one land-first admission for every production dispatch", () => {
   });
 
   it("structure: the best-effort pre-landing is gone from every production start path", () => {
-    for (const file of ["electron/capabilityCore/appIntegration.ts", "electron/capabilityCore/mcpStdioServer.ts"]) {
+    for (const file of ["electron/capabilityCore/appIntegration.ts"]) {
       expect(read(file), file).not.toMatch(/landCanvasBestEffort/);
     }
     expect(read("electron/productionRun/canvasLandingHost.ts")).not.toMatch(/landCanvasBestEffort/);
