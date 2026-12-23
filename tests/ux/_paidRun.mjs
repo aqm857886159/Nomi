@@ -114,6 +114,7 @@ function relayUploadIngestion(relayOrigin, env) {
  */
 export const REHEARSAL_ENDPOINTS = Object.freeze({
   'apimart-text-list-real.paid.mjs': { endsAt: 'vendor-read', why: '文字模型列表对账：只发两条只读 GET（模型列表、余额），本来就不发创建请求' },
+  'agent-param-eval-real-model.walk.mjs': { endsAt: 'brain', why: '写参数评测：生成一律停在付费确认卡，只花大脑模型的文字费' },
   'agent-editing-eval.paid.mjs': { endsAt: 'brain', why: '剪辑评测的 3 次小样：Agent 读时间轴、改时间轴、说话，只花文字模型的钱，不生成媒体' },
   'agent-gpt6-responses-real.paid.mjs': { endsAt: 'brain', why: 'GPT-6.1 Sol 走 Responses 的一轮 Agent 任务（3 次大脑请求、2 次工具调用）：只花文字模型的钱，不生成媒体' },
   'agent-long-chat-real.paid.mjs': { endsAt: 'brain', why: '长对话的 token / 时长数字：只花文字模型的钱，不生成媒体' },

@@ -495,8 +495,8 @@ describe('rehearsal · 上次演练的提醒（只提醒，不拦）', () => {
     expect(rehearsalEndpointOf('tests/ux/x.paid.mjs', { 'x.paid.mjs': { endsAt: 'vendor-read', why: '只查列表' } })).toBe('vendor-read')
     expect(rehearsalEndpointOf('tests/ux/y.paid.mjs', { 'x.paid.mjs': { endsAt: 'vendor-read', why: '只查列表' } })).toBe('vendor-create')
     for (const [script, row] of Object.entries(REHEARSAL_ENDPOINTS)) {
-      expect(script).toMatch(/\.paid\.mjs$/)
-      expect(fs.existsSync(path.join('tests', 'ux', script))).toBe(true)
+      // 只有经总闸花钱的脚本才需要声明终点；文件不在读这一行就抛。
+      expect(fs.readFileSync(path.join('tests', 'ux', script), 'utf8')).toMatch(/\bopenPaidWalk\s*\(/)
       expect(REHEARSAL_STATIONS).toContain(row.endsAt)
       expect(row.endsAt).not.toBe('vendor-create')
       expect(String(row.why ?? '').length).toBeGreaterThan(4)
