@@ -1,6 +1,6 @@
 # 提示词框拍板图：「/ 浮层」与「帮写叠在原文上」
 
-状态：探索稿（stage=explored），**待用户拍板**。提示词框是主路径，协调线在 #2081 写明「出好后交用户看，用户点头再动码」。本目录只有样张、清单草案和这张卡，不改 `src/`、`electron/`。
+状态：用户已确认按两张板实施（#2108，2026-12-20）。本次按以下五项推荐方案接线。编辑器依赖升级独立交付，当前版本用仓库已有的 Floating UI 定位。实窗对照、真模型与独立验收另行进行。
 方案正本：[`docs/plan/2026-12-20-prompt-assist-and-autocomplete.md`](../../../plan/2026-12-20-prompt-assist-and-autocomplete.md)（#2081 已合入）。本卡只写出图时新定的和改动的，其余以方案正本为准。
 画布：设计画布「Nomi 提示词框 · / 浮层与帮写叠在原文上」（私有，仓库主人能开）。`source/` 存源码原样，`preview/` 是本机 Chromium 渲染的静帧。
 清单：`PromptSlashMenu.board.json`、`PromptAssistInline.board.json`。`node scripts/check-board-parity.mjs` 通过。
@@ -17,10 +17,10 @@
 
 1. 不再一打字就弹，改成按 `/` 唤起。`@` 与 `/` 共用一个浮层内核，只读本地数据，不调模型：A1、A2 同一外壳、同一套键位。
 2. Agent 320 浮窗只给同一浮层，不放帮写：A2 没有「工具」组，也没有结果条。
-3. 画布「AI 优化」原位换成新帮写：B1 ① 用同一位置、同一图标。旧弹层与 `promptDiff.ts` 在 S2 同一个 PR 里删。
+3. 画布「AI 优化」原位换成新帮写：B1 ① 用同一位置、同一图标。旧弹层与自写比较算法在 S2 同一个 PR 里删。
 4. 编辑器依赖升级放在 S1 单独提交：样子不变，本图不涉及。
 
-## 要用户拍板的五项（推荐在前）
+## 已确认的五项（采用推荐项）
 
 | # | 问题 | 推荐 | 另一选项与代价 |
 |---|---|---|---|
@@ -50,7 +50,7 @@
 
 ## ★2 谁说了算
 
-照方案正本 ★2，不变。浮层内核的新概念是 `prompt.suggestion-menu`，帮写会话由 `creation.ai-rewrite-session` 提升为 `prompt.rewrite-session`。清单里元素的 `component` 写的是拟建或拟改的文件。
+照方案正本 ★2，不变。浮层内核的新概念是 `prompt.suggestion-menu`，帮写会话由 `creation.ai-rewrite-session` 提升为 `prompt.rewrite-session`。两份清单的 `component` 指向生产组件。
 
 ## ★3 源头无错与单源演进
 
@@ -66,7 +66,7 @@
 | 浮层 | 没有匹配（保留「帮写」）；没配文本模型（工具两项置灰，写明原因）；最大数量（高 ≤ 320，在自己区域里滚）；最长英文（标题、描述各一行，截断，悬停看全） |
 | 帮写 | 菜单；运行中；结果；接受后；失败；过期；没配文本模型；结果不变；空框；2000 字 |
 
-文案只用现有词条（`creationAi.rewrite.*`、`generationCommon.optimizer.*`）。新增词条只有三条：
+文案复用 `creationAi.rewrite.*` 和 `generationCommon.optimizer.*`，菜单分组和工具说明见 `generationCommon.slash.*`。关键提示包括
 - 「原文改过了，这次结果没有写入」
 - 「Nomi 帮写」
 - 占位提示「打 @ 引用参考，打 / 插入提示词或工具」

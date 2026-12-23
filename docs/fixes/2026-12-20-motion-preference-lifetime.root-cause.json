@@ -1,0 +1,104 @@
+{
+  "schema_version": 3,
+  "id": "2026-12-20-motion-preference-lifetime",
+  "problem_type": "动效的偏好和生命周期由各调用方单独判断",
+  "symptom": "开启减弱动效后仍有自动轮播、平滑滚动与采集脉冲。预览卸载后旧的关闭回调仍会执行。",
+  "direct_cause": "调用方只读一次偏好，裸时长绕过归零。预览在 Portal 挂载内容前启动入场，关闭和卸载没有收回全部待执行任务。",
+  "class_root": "设计层缺少响应式偏好入口，扫描允许存量例外且漏掉平滑滚动。预览的定时器与动画帧没有共同的清理点。",
+  "affected_population": ["使用模型设置、接入页、反问卡、浏览器采集和提示词预览的创作者"],
+  "scope_paths": [
+    "src/design/motion.ts",
+    "src/ui/onboarding/ModelCapabilityEditor.tsx",
+    "src/ui/onboarding/ApimartConnectPage.tsx",
+    "src/ui/onboarding/ApimartWorksCollage.tsx",
+    "src/ui/onboarding/ApimartConnectedHint.tsx",
+    "src/ui/onboarding/ModelPickerScreen.tsx",
+    "src/ui/onboarding/OnboardingWizardAdvancedFields.tsx",
+    "src/ui/browser/BrowserCaptureFlyouts.tsx",
+    "src/workbench/ai/v4/AgentPanelV4AskCard.tsx",
+    "src/ui/app-shell/shell/ShellRail.tsx",
+    "src/workbench/generationCanvas/components/viewportAnimationCoordinator.ts",
+    "src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx",
+    "src/workbench/promptLibrary/PromptPreviewOverlay.tsx",
+    "scripts/lib/motionTokenScan.mjs",
+    "scripts/check-design-tokens.mjs",
+    "eslint.config.mjs"
+  ],
+  "entry_points": ["接入页、反问卡、采集飞入订阅系统偏好", "编辑器定位错误字段", "预览入场、Esc 与发送后自动关闭"],
+  "external_sources": [],
+  "internal_only_reason": "动效档位、接入页暂停条件和预览关闭时机均由 Nomi 定义，现有组件和媒体查询能力足够。",
+  "invariants": [
+    "允许动效时保留正常反馈，偏好切换后已挂载的订阅者立即更新。扫描应报告每个裸时长和直接写死的平滑滚动，允许按偏好分支。",
+    "预览正常进入，Esc 可在第一帧前打断且只关闭一次，卸载后关闭回调执行次数为零。"
+  ],
+  "invariant_owner_layer": {
+    "layer": "src/design/motion.ts",
+    "tests": ["src/design/usePrefersReducedMotion.test.tsx", "scripts/motionTokenScan.test.mjs", "src/workbench/promptLibrary/PromptPreviewOverlay.copy.test.tsx"]
+  },
+  "detected_by": "review",
+  "context": { "kind": "multi-source-drift", "evidence": "接入步骤只在启动时读偏好，视频格独立监听同一个查询，两个区域在系统偏好变化后不同步。" },
+  "recurrence_check_on": "2027-01-03",
+  "doors": [
+    {"kind":"read","path":"src/design/motion.ts","symbol":"NOMI_DURATION_MS"},
+    {"kind":"read","path":"src/design/motion.ts","symbol":"reducedMotionQuery"},
+    {"kind":"read","path":"src/ui/app-shell/shell/ShellRail.tsx","symbol":"NOMI_DURATION_MS"},
+    {"kind":"read","path":"src/ui/browser/BrowserCaptureFlyouts.tsx","symbol":"usePrefersReducedMotion"},
+    {"kind":"read","path":"src/ui/browser/BrowserCaptureFlyouts.tsx","symbol":"NOMI_DURATION_MS"},
+    {"kind":"read","path":"src/ui/onboarding/ApimartConnectedHint.tsx","symbol":"NOMI_DURATION_MS"},
+    {"kind":"read","path":"src/ui/onboarding/ApimartConnectPage.tsx","symbol":"usePrefersReducedMotion"},
+    {"kind":"read","path":"src/ui/onboarding/ApimartWorksCollage.tsx","symbol":"usePrefersReducedMotion"},
+    {"kind":"read","path":"src/ui/onboarding/ModelCapabilityEditor.tsx","symbol":"shouldReduceMotion"},
+    {"kind":"read","path":"src/workbench/ai/v4/AgentPanelV4AskCard.tsx","symbol":"usePrefersReducedMotion"},
+    {"kind":"read","path":"src/workbench/generationCanvas/components/viewportAnimationCoordinator.ts","symbol":"NOMI_DURATION_MS"},
+    {"kind":"read","path":"src/workbench/generationCanvas/nodes/GenerationStatusBar.tsx","symbol":"NOMI_EASE_VARS"},
+    {"kind":"read","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"NOMI_DURATION_MS"},
+    {"kind":"read","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"enterRaf"},
+    {"kind":"read","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"autoCloseTimer"},
+    {"kind":"read","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"closeTimer"},
+    {"kind":"write","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"cancelPendingPreviewMotion"},
+    {"kind":"read","path":"src/workbench/promptLibrary/PromptPreviewOverlay.tsx","symbol":"shouldReduceMotion"},
+    {"kind":"read","path":"src/ui/onboarding/ModelPickerScreen.tsx","symbol":"cn"},
+    {"kind":"read","path":"src/ui/onboarding/OnboardingWizardAdvancedFields.tsx","symbol":"cn"}
+  ],
+  "door_reduction": {
+    "before": 11, "after": 20,
+    "why_not": "计数取本次涉及的界面入口。接入步骤、视频、反问卡和采集需各自随挂载订阅，另两处按钮经 cn 应用时长类。预览新增独立的入场帧、退出和自动关闭句柄，共用一个取消入口。"
+  },
+  "generality_proof": "订阅者复用同一个媒体查询入口，事件处理时直接读取当前值。两个门岗逐条消费同一份扫描结果。预览的手动与自动关闭共用取消逻辑。",
+  "shared_boundaries": [
+    { "path": "src/design/motion.ts", "symbol": "usePrefersReducedMotion", "responsibility": "订阅和释放系统偏好监听。" },
+    { "path": "scripts/lib/motionTokenScan.mjs", "symbol": "scanMotionTokens", "responsibility": "供 ESLint 与设计门岗共用。" },
+    { "path": "src/workbench/promptLibrary/PromptPreviewOverlay.tsx", "symbol": "cancelPendingPreviewMotion", "responsibility": "取消当前预览的帧和定时器。" }
+  ],
+  "same_class_entry_points": [
+    { "path": "src/ui/onboarding/ApimartConnectPage.tsx", "entry_point": "useStepAutoCycle", "disposition": "enforced", "evidence": "订阅变化后销毁或恢复轮播间隔。" },
+    { "path": "src/ui/onboarding/ApimartWorksCollage.tsx", "entry_point": "SeedanceMotionTile", "disposition": "enforced", "evidence": "删除本地查询，与步骤共用响应式偏好。" }
+  ],
+  "recurrence_of": null,
+  "recurrence": {
+    "classification": "recurring",
+    "reason": "偏好变化和预览提前卸载都可重复触发。",
+    "same_class_scan": ["搜索 behavior 与 smooth，核对 InlineParameterBar 和 storyboardMountPlan 的条件分支。", "搜索 matchMedia 和 shouldReduceMotion，核对接入页、视频格与反问卡。"]
+  },
+  "prevention": {
+    "kind": "centralized-boundary",
+    "poka_yoke_tier": "impossible-by-construction",
+    "source_mechanism": "shared-core",
+    "enforcement_path": "src/design/motion.ts",
+    "invariant": "同一偏好由设计层提供快照和变更通知，组件释放自己持有的动画任务。",
+    "failure_mode": "移除独立查询和门岗豁免路径。取消入场帧后它无法覆盖离场样式。",
+    "exception_policy": "none",
+    "strategy": "统一订阅入口和预览清理点，门岗另查可绕开类型的 CSS 类名与滚动字面量。",
+    "artifacts": ["src/design/motion.ts", "src/workbench/promptLibrary/PromptPreviewOverlay.tsx", "scripts/lib/motionTokenScan.mjs"]
+  },
+  "regression_tests": ["src/design/usePrefersReducedMotion.test.tsx", "scripts/motionTokenScan.test.mjs", "src/workbench/promptLibrary/PromptPreviewOverlay.copy.test.tsx", "src/ui/browser/BrowserCaptureFlyouts.test.tsx", "src/workbench/generationCanvas/components/viewportAnimationCoordinator.test.ts"],
+  "class_regression_tests": ["src/design/usePrefersReducedMotion.test.tsx", "scripts/motionTokenScan.test.mjs", "src/workbench/promptLibrary/PromptPreviewOverlay.copy.test.tsx"],
+  "legacy_paths": {
+    "status": "removed",
+    "removed_paths": ["src/ui/onboarding/ApimartWorksCollage.tsx", "src/ui/onboarding/ApimartConnectPage.tsx", "scripts/check-design-tokens.mjs", "scripts/lib/motionTokenScan.mjs", "eslint.config.mjs"],
+    "rationale": "删除局部媒体查询和两个门岗的豁免读取与比对。"
+  },
+  "dependency_lifecycle": { "decision": "not-applicable", "rationale": "订阅和取消归应用管理，沿用已安装的 React 与浏览器 API。", "exit_criteria": [] },
+  "migration": "仅影响临时界面状态和源码扫描，不涉及用户存档。",
+  "residual_risks": ["单测不量 Electron 实际帧率。滚动规则仅覆盖直接字面量。"]
+}
