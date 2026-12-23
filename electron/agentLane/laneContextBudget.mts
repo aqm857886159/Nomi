@@ -84,9 +84,9 @@ function clampOutputTokenField(target: Record<string, unknown>, key: string, cap
  * summary cap on the compaction stream only, respecting any lower declared, caller, or body cap.
  */
 export function capCompactionStreamFn(
-  streamFn: NonNullable<AgentOptions['streamFn']>,
+  streamFn: StreamFn,
   maxSummaryTokens = LANE_SUMMARY_MAX_OUTPUT_TOKENS,
-): NonNullable<AgentOptions['streamFn']> {
+): StreamFn {
   return (chosenModel, ctx, streamOpts) => {
     const declaredCap = typeof chosenModel.maxTokens === 'number' && chosenModel.maxTokens > 0 ? chosenModel.maxTokens : undefined;
     const requestedCap = typeof streamOpts?.maxTokens === 'number' && streamOpts.maxTokens > 0 ? streamOpts.maxTokens : undefined;
