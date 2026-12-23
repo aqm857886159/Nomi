@@ -16,27 +16,37 @@ export type LandingRuns = ReturnType<typeof useProductionCanvasLandingStore.getS
  * 本地不另列一份状态；没发出去、去掉了、没决定的不挂。出价还开着、找不到那个 Run、一镜都没交出去 → 空。
  * 只读落地投影缓存里的 Run（和节点上的「等你确认 / 排队中」同一份）。
  */
-export function receiptShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
+function receiptShots(runs: LandingRuns, operationId: string): readonly Readonly<{ nodeId: string; detached: boolean }>[] {
   const run = Object.values(runs).find((candidate) => candidate.generationPlan?.operationId === operationId)
   if (!run?.generationPlan || presentationIsOpen(run.generationPlan)) return []
   const outcome = generationPresentationOutcome(run)
   const wentOut = new Set([...(outcome?.generating ?? []), ...(outcome?.takenByCanvas ?? [])])
+  const planShots = new Map((run.generationPlan.shots ?? []).map((candidate) => [candidate.shotId, candidate]))
   return offerShots(run).flatMap((shot) => {
     if (!wentOut.has(shot.shotId)) return []
     const nodeId = productionNodeIdForShot(run, shot.shotId)
-    return nodeId ? [nodeId] : []
+    return nodeId ? [{ nodeId, detached: Boolean(planShots.get(shot.shotId)?.canvasDetached) }] : []
   })
+}
+
+export function receiptShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
+  return receiptShots(runs, operationId).map((shot) => shot.nodeId)
+}
+
+/** 已交接且宿主标记 `canvasDetached` 的节点 id（收据行标为「已删除」而非「现在还定位不到」）。 */
+export function receiptShotDetachedIds(runs: LandingRuns, operationId: string): readonly string[] {
+  return receiptShots(runs, operationId).flatMap((shot) => (shot.detached ? [shot.nodeId] : []))
 }
 
 export type ReceiptLine = Readonly<{
   unit: 'video' | 'image'
-  phase: 'generating' | 'generated' | 'failed' | 'partial'
+  phase: 'generating' | 'generated' | 'failed' | 'partial' | 'incomplete'
   total: number
   completed: number
   failed: number
 }>
 
-/** Run 只决定范围。完成与失败读画布节点此刻的状态，折起的行也算；未落定不算成功或失败。 */
+/** Run 只决定范围。完成与失败读画布节点此刻的状态，折起的行也算；未落定不算成功或失败，零失败但未全成时中性展示已生成数。 */
 export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined>): ReceiptLine | null {
   const total = nodes.length
   if (!total) return null
@@ -44,7 +54,15 @@ export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kin
   const completed = nodes.filter(node => node?.status === 'success').length
   const failed = nodes.filter(node => node?.status === 'error').length
   const active = nodes.some(node => node?.status === 'queued' || node?.status === 'running')
-  const phase = active ? 'generating' : completed === total ? 'generated' : failed === total ? 'failed' : 'partial'
+  const phase = active
+    ? 'generating'
+    : completed === total
+      ? 'generated'
+      : failed === total
+        ? 'failed'
+        : failed > 0
+          ? 'partial'
+          : 'incomplete'
   return { unit, phase, total, completed, failed }
 }
 

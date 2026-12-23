@@ -33,6 +33,7 @@ const A = {
   generated: 'board:AgentReceiptOptionA/generated',
   failed: 'board:AgentReceiptOptionA/failed',
   partial: 'board:AgentReceiptOptionA/partial',
+  incomplete: 'board:AgentReceiptOptionA/partial',
   offerOpen: 'board:AgentReceiptOptionA/offer-open',
   // 结构照旧的那几件仍按付费卡板。
   status: 'board:SpendCardQ1/card.pointer.status',
@@ -166,7 +167,16 @@ async function groupFacts(page) {
         }
       }),
       more: (() => { const more = root.querySelector('[data-node-pointer-more]'); return more ? { text: more.textContent?.trim() ?? '', hidden: Number(more.getAttribute('data-node-pointer-more')) } : null })(),
-      line: (() => { const line = root.querySelector('[data-v4-block="generation-receipt-line"]'); return line ? { phase: line.getAttribute('data-receipt-phase'), text: line.textContent?.trim() ?? '' } : null })(),
+      line: (() => {
+        const line = root.querySelector('[data-v4-block="generation-receipt-line"]')
+        return line ? {
+          phase: line.getAttribute('data-receipt-phase'),
+          text: line.textContent?.trim() ?? '',
+          className: line.className,
+          hasSpinner: Boolean(line.querySelector('.animate-spin')),
+          hasIcon: Boolean(line.querySelector('svg')),
+        } : null
+      })(),
       text: root.textContent ?? '',
     }
   })
@@ -352,11 +362,17 @@ async function expectSpendCardState(page, state, record) {
       'spend-done-sending': { phase: 'generating', faces: ['result', 'generating', 'generating'], key: 'agentPanelV4.spendCard.receiptGeneratingVideo' },
       'spend-done-failed': { phase: 'failed', faces: ['failed'], key: 'agentPanelV4.spendCard.receiptFailedVideo' },
       'spend-done-partial': { phase: 'partial', faces: ['result', 'result', 'failed'], key: 'agentPanelV4.spendCard.receiptPartialVideo' },
+      'spend-done-deleted': { phase: 'incomplete', faces: ['result', 'removed'], key: 'agentPanelV4.spendCard.receiptGeneratedCountVideo' },
+      'spend-done-idle': { phase: 'incomplete', faces: ['result', 'empty'], key: 'agentPanelV4.spendCard.receiptGeneratedCountVideo' },
+      'spend-done-recoverable': { phase: 'incomplete', faces: ['result', 'recoverable'], key: 'agentPanelV4.spendCard.receiptGeneratedCountVideo' },
     }[state.id.replace(/-en-dark$/, '')]
     expectRows(state, record, group, { total: faces.length, open: false, faces })
     if (!group.afterReply) record(`${state.id} ${A[phase]}: 回执应紧随助手结语，落在回合末尾`)
     const line = tr(locale, key, { count: faces.length, completed: faces.filter(face => face === 'result').length, failed: faces.filter(face => face === 'failed').length })
     if (group.line?.phase !== phase || group.line.text !== line) record(`${state.id} ${A[phase]}: 同一组下面应是「${line}」，实际 ${JSON.stringify(group.line)}`)
+    if (phase === 'incomplete' && (group.line?.hasSpinner || group.line?.hasIcon || /warning|danger/.test(group.line?.className ?? ''))) {
+      record(`${state.id} ${A[phase]}: 零失败未全成应中性无图标无转圈，实际 ${JSON.stringify(group.line)}`)
+    }
     if (MONEY.test(group.line?.text ?? '')) record(`${state.id} ${A.receipt}: 那一句印了钱`)
     if (group.rows.some((row) => row.toggle)) record(`${state.id} ${A.receipt}: 发完后行尾不再挂小钮`)
     // 点了照样定位：Enter 定位 → 那一行标上「已定位」。

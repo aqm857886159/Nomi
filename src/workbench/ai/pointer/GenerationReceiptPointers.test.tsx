@@ -114,16 +114,28 @@ describe('GenerationReceiptPointers · the shots of one generation live in the c
     }
   })
 
-  it.each(['deleted', 'idle', 'recoverable'] as const)('stops spinning when the second image is %s', status => {
+  it.each(
+    (['zh-CN', 'en'] as const).flatMap(locale => (['deleted', 'idle', 'recoverable'] as const).map(status => [locale, status] as const)),
+  )('stops spinning and shows neutral count copy without warning color when the second image is %s (%s)', async (locale, status) => {
+    await i18n.changeLanguage(locale)
     const image: GenerationCanvasNode = { ...video('n0'), kind: 'image', status: 'success' }
     const other: GenerationCanvasNode = { ...image, id: 'n1', status: 'idle' }
     closedBatch([image, other])
     useGenerationCanvasStore.setState({ nodes: status === 'deleted' ? [image] : [image, { ...other, status }] })
     const { renderer, hosts } = mount(<GenerationReceiptPointers operationId="op-1" />, null)
     try {
-      const line = hosts.find(host => host.props['data-v4-block'] === 'generation-receipt-line')
-      expect(line?.props['data-receipt-phase']).toBe('partial')
+      const lineIndex = hosts.findIndex(host => host.props['data-v4-block'] === 'generation-receipt-line')
+      const line = hosts[lineIndex]!
+      expect(line.props['data-receipt-phase']).toBe('incomplete')
+      expect(String(line.props.className)).toContain('text-nomi-ink-60')
+      expect(String(line.props.className)).not.toContain('warning')
+      expect(String(line.props.className)).not.toContain('danger')
+      const expected = i18n.t('agentPanelV4.spendCard.receiptGeneratedCountImage', { completed: 1 })
+      expect(line.props.children).toContain(expected)
       expect(hosts.some(host => String(host.props.className).includes('animate-spin'))).toBe(false)
+      // No icon (no check, no warning triangle, no error circle) should be rendered for zero-failure incomplete batches.
+      const lineChildren = Array.isArray(line.props.children) ? line.props.children : [line.props.children]
+      expect(lineChildren.filter(Boolean)).toEqual([expected])
     } finally {
       renderer.close()
     }

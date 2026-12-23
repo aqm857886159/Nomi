@@ -1885,9 +1885,10 @@
         "failed",
         "generated",
         "generating",
+        "incomplete",
         "partial"
       ],
-      "reason": "对话流收据那一句的四种显示态（已生成 / 生成中 / 部分完成 / 失败）：仅从那几镜节点此刻的 GenerationNodeStatus 显式活跃集（queued/running）现算，只在这一处挑文案，不落盘、不跨模块，不是状态机。",
+      "reason": "对话流收据那一句的五种显示态（已生成 / 生成中 / 未全成无失败 / 部分失败 / 全部失败）：仅从那几镜节点此刻的 GenerationNodeStatus 显式活跃集（queued/running）与失败数现算，只在这一处挑文案，不落盘、不跨模块，不是状态机。",
       "site": "src/workbench/ai/pointer/generationReceiptFacts.ts::type:ReceiptLine/property:phase/type-union"
     },
     {

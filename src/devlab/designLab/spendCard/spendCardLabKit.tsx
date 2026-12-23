@@ -81,7 +81,7 @@ export type SpendLabShot = Readonly<{
   offer: PendingSpendShot['offer']
   failure?: GenerationHandOverFailure
   /** 节点自己在画布上的样子（交出去的那几镜在画布上跑）。缺席 = 空闲。 */
-  node?: 'submitting' | 'queued' | 'generating' | 'done' | { error: string }
+  node?: 'submitting' | 'queued' | 'generating' | 'recoverable' | 'done' | { error: string }
   /** 正在交（handing_over）的这一镜已经绑上了画布那一次运行；缺席 = 还在排队等交。 */
   bound?: boolean
   /** 节点已经从画布上删了。 */
@@ -163,7 +163,17 @@ function labNode(shot: SpendLabShot, locale: Locale): GenerationCanvasNode {
     size: portrait ? { width: 192, height: 340 } : { width: 340, height: 192 },
     ...(typeof shot.node === 'object'
       ? { status: 'error', error: shot.node.error }
-      : { status: shot.node === 'done' ? 'success' : shot.node === 'queued' ? 'queued' : shot.node ? 'running' : 'idle' }),
+      : {
+          status: shot.node === 'done'
+            ? 'success'
+            : shot.node === 'queued'
+              ? 'queued'
+              : shot.node === 'recoverable'
+                ? 'recoverable'
+                : shot.node
+                  ? 'running'
+                  : 'idle',
+        }),
     // 「提交中」= 节点自己的运行记录走到把任务发给模型那一步（状态条读的就是这一格）；不带开始时间，截图不随墙钟变。
     ...(shot.node === 'submitting' ? { progress: { heartbeat: { phase: 'requesting' as const, updatedAt: 1 }, updatedAt: 1 } } : {}),
     // 无头 Chromium 不解 H.264：结果给成首帧图（指向元素读的也正是这一张）。

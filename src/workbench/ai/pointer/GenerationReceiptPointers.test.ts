@@ -3,7 +3,7 @@ import type { GenerationHandOver, GenerationPresentation, ProductionRun } from '
 import type { ToolReceipt, V4FlowItem } from '../v4/agentPanelV4Types'
 import { scopeFactsOf } from '../../generationCanvas/runner/generationScopeFacts'
 import type { GenerationCanvasNode, GenerationNodeStatus } from '../../generationCanvas/model/generationCanvasTypes'
-import { flowWithReceipts, flowItemGenerations, receiptLine, receiptShotNodeIds } from './generationReceiptFacts'
+import { flowWithReceipts, flowItemGenerations, receiptLine, receiptShotDetachedIds, receiptShotNodeIds } from './generationReceiptFacts'
 
 const NOW = '2026-10-24T00:00:00.000Z'
 
@@ -65,6 +65,13 @@ describe('receiptShotNodeIds：收据下挂哪几镜', () => {
     expect(receiptShotNodeIds(runs, 'op-1')).toEqual([])
     expect(receiptShotNodeIds({}, 'op-1')).toEqual([])
   })
+
+  it('已交接且标记 canvasDetached 的镜头记进 receiptShotDetachedIds', () => {
+    const detached = run({ shotIds: ['s1', 's2'], openedAt: NOW, fromGate: 0, handOvers: [handOver('s1', 'accepted'), handOver('s2', 'accepted')], closed })
+    detached.generationPlan!.shots![1]!.canvasDetached = true
+    expect(receiptShotNodeIds({ a: detached }, 'op-1')).toEqual(['node-s1', 'node-s2'])
+    expect(receiptShotDetachedIds({ a: detached }, 'op-1')).toEqual(['node-s2'])
+  })
 })
 
 describe('receiptLine · canvas parity on the same nodes', () => {
@@ -86,12 +93,14 @@ describe('receiptLine · canvas parity on the same nodes', () => {
     })
   })
 
-  it('keeps the image unit and never awards a check to absent or unresolved nodes', () => {
+  it('keeps the image unit, separates zero-failure incomplete batches from partial failures, and never awards a check to absent or unresolved nodes', () => {
     const image = { kind: 'image', status: 'success' } as const
     expect(receiptLine([image])).toMatchObject({ unit: 'image', phase: 'generated', completed: 1 })
     for (const other of [undefined, { kind: 'image', status: 'idle' }, { kind: 'image', status: 'recoverable' }] as const) {
-      expect(receiptLine([image, other])).toMatchObject({ phase: 'partial', completed: 1, total: 2, failed: 0 })
+      expect(receiptLine([image, other])).toMatchObject({ unit: 'image', phase: 'incomplete', completed: 1, total: 2, failed: 0 })
+      expect(receiptLine([other])).toMatchObject({ unit: 'image', phase: 'incomplete', completed: 0, total: 1, failed: 0 })
     }
+    expect(receiptLine([{ kind: 'video', status: 'error' }, undefined])).toMatchObject({ unit: 'video', phase: 'partial', completed: 0, total: 2, failed: 1 })
     expect(receiptLine([])).toBeNull()
   })
 })

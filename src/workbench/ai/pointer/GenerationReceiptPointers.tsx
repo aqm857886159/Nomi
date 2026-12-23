@@ -17,18 +17,20 @@ import type { SpendCardPointer } from '../v4/agentPanelSpendCard'
 import { spendOfferSubject, useSpendOfferRows, type SpendOfferRows } from '../v4/spendCardOfferRows'
 import { NodePointerGroup, type NodePointerRowAccessory } from './NodePointerGroup'
 import type { NodePointerSubject } from './nodePointerModel'
-import { receiptLine, receiptShotNodeIds, type ReceiptLine } from './generationReceiptFacts'
+import { receiptLine, receiptShotDetachedIds, receiptShotNodeIds, type ReceiptLine } from './generationReceiptFacts'
 
 const RECEIPT_COPY = {
   video: {
     generating: 'agentPanelV4.spendCard.receiptGeneratingVideo',
     generated: 'agentPanelV4.spendCard.receiptGeneratedVideo',
+    incomplete: 'agentPanelV4.spendCard.receiptGeneratedCountVideo',
     failed: 'agentPanelV4.spendCard.receiptFailedVideo',
     partial: 'agentPanelV4.spendCard.receiptPartialVideo',
   },
   image: {
     generating: 'agentPanelV4.spendCard.receiptGeneratingImage',
     generated: 'agentPanelV4.spendCard.receiptGeneratedImage',
+    incomplete: 'agentPanelV4.spendCard.receiptGeneratedCountImage',
     failed: 'agentPanelV4.spendCard.receiptFailedImage',
     partial: 'agentPanelV4.spendCard.receiptPartialImage',
   },
@@ -37,9 +39,10 @@ const RECEIPT_COPY = {
 const RECEIPT_STYLE = {
   generating: { icon: StatusSpinner, tone: 'text-nomi-ink-60' },
   generated: { icon: IconCheck, tone: 'text-nomi-ink-60' },
+  incomplete: { icon: null, tone: 'text-nomi-ink-60' },
   failed: { icon: IconAlertCircle, tone: 'font-medium text-nomi-danger-ink' },
   partial: { icon: IconAlertTriangle, tone: 'font-medium text-nomi-warning-ink' },
-} satisfies Record<ReceiptLine['phase'], { icon: React.ElementType; tone: string }>
+} satisfies Record<ReceiptLine['phase'], { icon: React.ElementType | null; tone: string }>
 
 /**
  * 行尾那颗小钮本身（摆在哪、什么时候露出来、淡不淡归组指向管，`NodePointerRowAccessory`）。
@@ -78,6 +81,7 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
   const { t } = useTranslation()
   const offer = useSpendOfferRows(operationId)
   const nodeIds = useProductionCanvasLandingStore(useShallow(store => offer ? [] : receiptShotNodeIds(store.runs, operationId)))
+  const detachedIds = useProductionCanvasLandingStore(useShallow(store => offer ? [] : receiptShotDetachedIds(store.runs, operationId)))
   // 重试入队时旧结果可能仍在节点上。与画布一样优先读排队状态，进度帧不改变计数就不重绘。
   const entries = useGenerationQueueStore(state => state.entries)
   const line = useGenerationCanvasStore(useShallow(state => receiptLine(nodeIds.map(id => {
@@ -86,11 +90,11 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
     return { kind: node.kind, status: 'queued' }
   }))))
   const subjects = React.useMemo<NodePointerSubject[]>(
-    () => (offer ? offer.pointers.map(spendOfferSubject) : nodeIds.map((nodeId) => ({ nodeId }))),
-    [offer, nodeIds],
+    () => (offer ? offer.pointers.map(spendOfferSubject) : nodeIds.map((nodeId) => (detachedIds.includes(nodeId) ? { nodeId, removed: true } : { nodeId }))),
+    [offer, nodeIds, detachedIds],
   )
   if (subjects.length === 0) return null
-  const Icon = line && RECEIPT_STYLE[line.phase].icon
+  const Icon = line ? RECEIPT_STYLE[line.phase].icon : null
   return (
     <div className="flex flex-col gap-1.5 px-2" data-v4-block="generation-receipt-pointers" data-operation-id={operationId} data-offer-open={offer ? 'true' : undefined}>
       <NodePointerGroup
@@ -101,7 +105,7 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
         suppressAwaitingConfirmation={Boolean(offer)}
         {...(offer ? { rowAccessory: (_subject: NodePointerSubject, index: number) => exclusionAccessory(offer.pointers[index], offer) } : {})}
       />
-      {line && Icon ? (
+      {line ? (
         <span
           role="status"
           className={cn('flex items-center gap-1.5 text-caption', RECEIPT_STYLE[line.phase].tone)}
@@ -110,9 +114,9 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
         >
           {Icon === StatusSpinner ? (
             <span className="inline-flex shrink-0"><StatusSpinner size={ICON_TIERS.corner.size} /></span>
-          ) : (
+          ) : Icon ? (
             <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
-          )}
+          ) : null}
           {t(RECEIPT_COPY[line.unit][line.phase], { count: line.total, completed: line.completed, failed: line.failed })}
         </span>
       ) : null}
