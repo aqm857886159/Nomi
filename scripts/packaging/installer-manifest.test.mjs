@@ -138,6 +138,8 @@ function crossCheck(manifest, nshText, root, { elevate = true } = {}) {
   compare('NSH files vs JSON', macros.get('NOMI_INSTALLER_FILES') ?? [], manifest.files)
   compare('NSH dirs vs JSON', macros.get('NOMI_INSTALLER_DIRS') ?? [], manifest.dirs)
   compare('NSH top-level names vs JSON', macros.get('NOMI_INSTALLER_TOP_LEVEL_NAMES') ?? [], manifest.topLevelNames)
+  compare('NSH legacy versions vs JSON', macros.get('NOMI_INSTALLER_LEGACY_VERSIONS') ?? [], manifest.legacyUpgrade.versions)
+  compare('NSH legacy files vs JSON', macros.get('NOMI_INSTALLER_LEGACY_FILES') ?? [], manifest.legacyUpgrade.files)
   if (defines.get('NOMI_INSTALLER_MANIFEST_VERSION') !== `"${manifest.version.replaceAll('$', '$$$$')}"`) problems.push('NSH version define does not match the JSON version')
   if (defines.get('NOMI_INSTALLER_MANIFEST_FILE_COUNT') !== String(manifest.files.length)) problems.push('NSH file count does not match')
 

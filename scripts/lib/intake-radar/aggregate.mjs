@@ -183,6 +183,17 @@ export function flattenEvents(eventRecords) {
   return out
 }
 
+/** `trajectories/` 的记录是一条一个回合（或旧的成批 `events`），摊成和上面一样的事件。 */
+export function trajectoryRecordEvents(trajectoryRecords) {
+  return trajectoryRecords.flatMap(({ key, record }) => {
+    const payload = record?.payload
+    if (payload?.events) return flattenEvents([{ key, record }])
+    if (!payload || typeof payload !== 'object') return []
+    return [{ ...payload, eventName: 'agent.trajectory.submitted', props: payload.props ?? payload,
+      sourceKey: key, date: dayOf(payload.timestamp ?? record.receivedAt) }]
+  })
+}
+
 // ---------------------------------------------------------------------------
 // 自动化事件：默认不进任何统计
 // ---------------------------------------------------------------------------
@@ -656,6 +667,7 @@ export function buildIntakeReport({
   feedbackRecords,
   eventRecords,
   trajectoryRecords = [],
+  trajectoryEvents = [],
   sampleLimit = 0,
   newFeedbackKeys,
   newEventKeys,
@@ -666,15 +678,7 @@ export function buildIntakeReport({
 }) {
   const allFeedbackItems = buildFeedbackItems(feedbackRecords)
   const feedbackItems = allFeedbackItems.filter((item) => !item.duplicateOf)
-  const allEvents = flattenEvents(eventRecords)
-  for (const { key, record } of trajectoryRecords) {
-    const payload = record?.payload
-    if (payload?.events) allEvents.push(...flattenEvents([{ key, record }]))
-    else if (payload && typeof payload === 'object') {
-      allEvents.push({ ...payload, eventName: 'agent.trajectory.submitted', props: payload.props ?? payload,
-        sourceKey: key, date: dayOf(payload.timestamp ?? record.receivedAt) })
-    }
-  }
+  const allEvents = [...flattenEvents(eventRecords), ...trajectoryRecordEvents(trajectoryRecords), ...trajectoryEvents]
   // 自动化事件默认排除：下面所有统计只看真实用户事件，被排除的条数单独报。
   const { real: events, excluded: excludedAutomated } = splitAutomatedEvents(allEvents)
   const newKeySet = new Set(newFeedbackKeys)

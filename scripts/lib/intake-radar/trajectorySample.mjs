@@ -26,7 +26,7 @@ export function* trajectoryTurns(events, versionOf) {
   }
 }
 
-function toolFacts(step) {
+export function toolFacts(step) {
   const code = step?.code ?? step?.result?.code ?? step?.failureCode ?? step?.['nomi.tool.failure_code']
   const rejected = step?.errorKind === 'arg_rejected' || Boolean(step?.rejectedFields?.length || step?.issues?.length)
     || code === 'tool_arguments_invalid' || code === 'laneTool.tool_arguments_invalid'
@@ -72,6 +72,29 @@ export function summarizeTrajectories(turns, ratio) {
   return [...groups.values()].map(row => ({ ...row, rejectionRate: ratio(row.rejected, row.calls),
     successRate: ratio(row.successes, row.turns), firstTryRate: ratio(row.firstTry, row.firstTryKnown) }))
     .sort((a, b) => a.model.localeCompare(b.model) || a.version.localeCompare(b.version, 'en', { numeric: true }))
+}
+
+/**
+ * 轨迹记录进本机缓存前的归一：只按白名单留分诊要算的结构事实，对话、工具入参和结果原文一个字都不落盘
+ *（旧形状的正文散在 prompt / response / messages / gen_ai.* 里，删已知字段会漏，所以只能挑着拿）。
+ * 产出仍是事件形状，报告层照常读它。
+ */
+export function trajectoryFacts(events, versionOf) {
+  return events.map((event) => {
+    const turns = [...trajectoryTurns([event], versionOf)].map(({ turn, tools, outcome, model, version }) => ({
+      outcome: safeIdentifier(outcome) ?? 'unknown', version,
+      'gen_ai.request.model': model.split(' + '),
+      retryCount: turn.retryCount ?? turn['nomi.turn.retry_count'],
+      steps: tools.filter((step) => step && typeof step === 'object').map((step) => {
+        const { name, rejected, failed } = toolFacts(step)
+        return { tool: name, failed, ...(rejected ? { errorKind: 'arg_rejected' } : {}), retryCount: step.retryCount, ...(step.retryOf ? { retryOf: true } : {}) }
+      }),
+    }))
+    const { eventName, timestamp, date, sessionId, version, systemProps, sourceKey } = event
+    return { eventName, timestamp, date, sessionId, version, sourceKey,
+      ...(systemProps ? { systemProps: Object.fromEntries(['osFamily', 'appMajor', 'appMinor', 'appPatch', 'automated'].map((k) => [k, systemProps[k]])) } : {}),
+      props: { turns } }
+  })
 }
 
 function preview(value) {
