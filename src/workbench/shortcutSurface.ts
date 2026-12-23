@@ -12,12 +12,19 @@
  *   4. 上面盖着模态的面什么都不接（层级优先）。键盘事件永远打到焦点元素再冒泡到 window，原生 inert 也拦不住，所以只能在这里判；
  *      开关的事实归 design/modalInputLayer.ts（宿主登记，不查 DOM），判断只有 workspaceInputSurfaceIsActive 这一处。
  *
+ *   5. 按在时间轴或预览画面里 = 人已经离开外面那颗按钮：放开它的焦点（输入框、可编辑文字、画布不管）。
+ *      时间轴的片段和刻度尺按下会 preventDefault，浏览器自带的「点别处就放开焦点」不发生，之后的空格还在按那颗按钮。
+ *
  * 面的标记：根元素上写 `data-shortcut-surface="<名字>"`。
  */
 import { modalInputLayerCovers, onModalInputLayerOpened } from '../design/modalInputLayer'
 import { cancelCanvasDraggingWithin } from './generationCanvas/components/canvasDraggingFlag'
 
 export const SHORTCUT_SURFACE_ATTRIBUTE = 'data-shortcut-surface'
+
+/** 预览画面只放开焦点、不认领快捷键，所以不是一个「面」——给它快捷键面的标记会把时间轴的 ⌘Z / Delete 抢走。 */
+export const RELEASES_OUTSIDE_BUTTON_ATTRIBUTE = 'data-releases-outside-button'
+const RELEASE_AREAS = `[${SHORTCUT_SURFACE_ATTRIBUTE}="timeline"], [${RELEASES_OUTSIDE_BUTTON_ATTRIBUTE}]`
 
 let lastPointerSurface: Element | null = null
 let installedOn: Window | null = null
@@ -27,6 +34,21 @@ function recordPointer(event: Event): void {
   if (typeof target?.closest !== 'function') return
   const surface = target.closest(`[${SHORTCUT_SURFACE_ATTRIBUTE}]`)
   if (workspaceInputSurfaceIsActive(surface)) lastPointerSurface = surface
+}
+
+function releaseOutsideButton(event: Event): void {
+  const target = event.target as Partial<Element> | null
+  if (typeof target?.closest !== 'function') return
+  const area = target.closest(RELEASE_AREAS)
+  if (!area || !workspaceInputSurfaceIsActive(area)) return
+  const focused = area.ownerDocument?.activeElement as HTMLElement | null | undefined
+  if (focused?.tagName === 'BUTTON' && !area.contains(focused)) focused.blur()
+}
+
+/** focusin 只记归属；放开焦点只跟真的按下走。 */
+function handlePointerDown(event: Event): void {
+  recordPointer(event)
+  releaseOutsideButton(event)
 }
 
 /**
@@ -103,10 +125,10 @@ function handleWorkbenchKeydown(raw: Event): void {
 export function installShortcutSurfaceTracker(target: Window = window): void {
   if (installedOn === target) return
   installedOn?.removeEventListener('focusin', recordPointer, true)
-  installedOn?.removeEventListener('pointerdown', recordPointer, true)
+  installedOn?.removeEventListener('pointerdown', handlePointerDown, true)
   installedOn?.removeEventListener('keydown', handleWorkbenchKeydown)
   target.addEventListener('focusin', recordPointer, true)
-  target.addEventListener('pointerdown', recordPointer, true)
+  target.addEventListener('pointerdown', handlePointerDown, true)
   target.addEventListener('keydown', handleWorkbenchKeydown)
   installedOn = target
 }

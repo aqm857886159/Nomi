@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+// 按在时间轴 / 预览画面里，外面那颗按钮的焦点要放开；别处一律不碰。jsdom 的点按本来就不移焦点，等同于被 preventDefault 吃掉的那一下。
+import { afterEach, beforeAll, describe, expect, it } from 'vitest'
+
+import {
+  installShortcutSurfaceTracker,
+  RELEASES_OUTSIDE_BUTTON_ATTRIBUTE,
+  resetShortcutSurfaceForTest,
+  SHORTCUT_SURFACE_ATTRIBUTE,
+  shortcutSurfaceMayHandle,
+} from './shortcutSurface'
+
+const byId = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T
+const press = (id: string) => byId(id).dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+
+beforeAll(() => installShortcutSurfaceTracker(window))
+afterEach(() => { resetShortcutSurfaceForTest(); document.body.innerHTML = '' })
+
+function mount(): void {
+  document.body.innerHTML = `
+    <div data-workspace-input-active="true">
+      <button id="outside">导出</button>
+      <input id="field" />
+      <div id="script" contenteditable="true" tabindex="0">稿</div>
+      <div id="elsewhere">别处</div>
+      <div ${RELEASES_OUTSIDE_BUTTON_ATTRIBUTE}><div id="picture">画面</div></div>
+      <section ${SHORTCUT_SURFACE_ATTRIBUTE}="timeline"><div id="clip">片段</div><button id="inside">分割</button></section>
+      <div ${SHORTCUT_SURFACE_ATTRIBUTE}="canvas"><div id="node">节点</div></div>
+    </div>`
+}
+
+describe('button focus is released when the pointer moves to the timeline or the preview picture', () => {
+  it.each(['clip', 'picture'])('releases an outside button on pointerdown in %s', (spot) => {
+    mount()
+    byId('outside').focus()
+    press(spot)
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it.each(['field', 'script'])('leaves %s focused', (id) => {
+    mount()
+    byId(id).focus()
+    press('clip')
+    press('picture')
+    press('elsewhere')
+    expect(document.activeElement).toBe(byId(id))
+  })
+
+  it('leaves buttons inside the timeline alone', () => {
+    mount()
+    byId('inside').focus()
+    press('clip')
+    expect(document.activeElement).toBe(byId('inside'))
+  })
+
+  it.each(['node', 'elsewhere'])('does nothing for a pointerdown on %s', (spot) => {
+    mount()
+    byId('outside').focus()
+    press(spot)
+    expect(document.activeElement).toBe(byId('outside'))
+  })
+
+  it('does not change who owns shortcuts when the preview picture is pressed', () => {
+    mount()
+    const timeline = document.querySelector(`[${SHORTCUT_SURFACE_ATTRIBUTE}="timeline"]`)
+    const canvas = document.querySelector(`[${SHORTCUT_SURFACE_ATTRIBUTE}="canvas"]`)
+    for (const last of [null, 'clip', 'node']) {
+      resetShortcutSurfaceForTest()
+      if (last) press(last)
+      const before = [shortcutSurfaceMayHandle(timeline), shortcutSurfaceMayHandle(canvas)]
+      press('picture')
+      expect([shortcutSurfaceMayHandle(timeline), shortcutSurfaceMayHandle(canvas)]).toEqual(before)
+    }
+  })
+})
