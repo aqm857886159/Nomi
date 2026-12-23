@@ -13,7 +13,7 @@ import { blockingReason, latestJob } from "./canvasShotResult";
 import { isCanvasRunId, CANVAS_RUN_PREFIX, markCanvasRunSettled } from "../productionRun/canvasShotRunIndex";
 import type { GenerationAuthorizationProjectIdentity } from "../productionRun/prepareProductionGenerationAuthorization";
 import type { ProductionRun } from "../productionRun/productionRunTypes";
-import { jobAwaitsRetrieval } from "../shared/productionShotPhase";
+import { shotEndOfJob } from "../shared/productionOfferEnd";
 import type { CanvasShotSettledNotice } from "../shared/canvas/canvasShotSettled";
 import type { CanvasShotsWithdrawnNotice } from "../shared/contracts/canvasHandOver";
 import { logWarn } from "../logging/logger";
@@ -26,10 +26,11 @@ export type CanvasShotSettledBellDeps = {
   notifyWithdrawn: (notice: CanvasShotsWithdrawnNotice) => Promise<unknown>;
 };
 
-/** 有了渲染层该收的结局：出片落进了 Run，或确定失败（不是「只差取回」）。 */
+/** 有了渲染层该收的结局：出片落进了 Run，或确定失败（不是「只差取回」；「取消晚了」也不摇）。一笔到头没有问 `shotEndOfJob`。 */
 function hasOutcomeToLand(run: ProductionRun | null): run is ProductionRun {
   const job = run && !blockingReason(run) ? latestJob(run) : undefined;
-  return Boolean(run && job && (job.status === "ready" || job.status === "adopted" || (job.status === "needs_attention" && !jobAwaitsRetrieval(job))));
+  const end = job && shotEndOfJob(job);
+  return end === "done" || (end === "failed" && job?.status === "needs_attention");
 }
 
 export function createCanvasShotSettledBell(deps: CanvasShotSettledBellDeps) {

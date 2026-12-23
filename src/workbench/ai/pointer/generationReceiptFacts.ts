@@ -3,7 +3,8 @@
 import type { useProductionCanvasLandingStore } from '../../production/productionCanvasLandingStore'
 import type { GenerationCanvasNode } from '../../generationCanvas/model/generationCanvasTypes'
 import { getGenerationNodeExecutionKind } from '../../generationCanvas/model/generationNodeKinds'
-import { generationPresentationOutcome, offerShots, presentationIsOpen, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
+import type { OfferEnd } from '../../../../electron/shared/productionOfferEnd'
+import { currentPresentation, generationPresentationOutcome, offerShots, presentationIsOpen, shotDetached } from '../../../../electron/shared/productionGenerationPresentation'
 import { productionNodeIdForShot } from '../../../../electron/shared/productionShotPhase'
 import type { V4FlowItem } from '../v4/agentPanelV4Types'
 
@@ -26,27 +27,56 @@ export type ReceiptShot = Readonly<{
  * 只读落地投影缓存里的 Run（和节点上的「等你确认 / 排队中」同一份）。
  */
 export function receiptShots(runs: LandingRuns, operationId: string): readonly ReceiptShot[] {
-  const run = Object.values(runs).find((candidate) => candidate.generationPlan?.operationId === operationId)
+  return listedShots(runOf(runs, operationId)).map(({ shotId: _shotId, ...shot }) => shot)
+}
+
+function runOf(runs: LandingRuns, operationId: string): LandingRuns[string] | undefined {
+  return Object.values(runs).find((candidate) => candidate.generationPlan?.operationId === operationId)
+}
+
+function listedShots(run: LandingRuns[string] | undefined): readonly (ReceiptShot & { shotId: string })[] {
   const plan = run?.generationPlan
   if (!plan || presentationIsOpen(plan)) return []
   const outcome = generationPresentationOutcome(run)
   const wentOut = new Set([...(outcome?.generating ?? []), ...(outcome?.takenByCanvas ?? [])])
   const planShots = plan.shots ?? []
-  return offerShots(run).flatMap<ReceiptShot>((shot) => {
+  return offerShots(run).flatMap<ReceiptShot & { shotId: string }>((shot) => {
     if (!wentOut.has(shot.shotId)) return []
     const nodeId = productionNodeIdForShot(run, shot.shotId)
     const detached = shotDetached(plan, shot.shotId)
     if (!nodeId && !detached) return []
-    if (!detached) return [{ nodeId, detached: false }]
+    if (!detached) return [{ shotId: shot.shotId, nodeId, detached: false }]
     const planIndex = planShots.findIndex((candidate) => candidate.shotId === shot.shotId)
     const title = planIndex >= 0 ? planShots[planIndex]?.title?.trim() : undefined
     return [{
+      shotId: shot.shotId,
       nodeId,
       detached: true,
       ...(planIndex >= 0 ? { shotNumber: planIndex + 1 } : {}),
       ...(title ? { title } : {}),
     }]
   })
+}
+
+type ShotEnd = OfferEnd['shots'][number]['end']
+/** 没成的几类，按这个先后报数；每一类叫什么在词典 `receiptPart` 里按同一个键查。 */
+const UNFINISHED = ['failed', 'unretrieved', 'unknown', 'not_sent', 'cancelled'] as const
+
+/**
+ * 那一行数的几镜：挂着缩略图的那几镜，加上账本说没发出去、不挂缩略图的那几镜；各带账本（`offerEnds`）的结论。
+ * 节点删了的照旧不认账本：「1 成 1 删」不许打勾。
+ */
+export function receiptLineShots(runs: LandingRuns, operationId: string): readonly { nodeId?: string; detached: boolean; end?: ShotEnd }[] {
+  const run = runOf(runs, operationId)
+  const listed = listedShots(run)
+  if (!run || !listed.length) return []
+  const id = currentPresentation(run.generationPlan)?.presentationId
+  const ledger = new Map(run.offerEnds?.find((offer) => offer.presentationId === id)?.shots.map((shot) => [shot.shotId, shot.end]))
+  const shown = new Set(listed.map((shot) => shot.shotId))
+  return [
+    ...listed.map(({ shotId, nodeId, detached }) => ({ nodeId, detached, end: detached ? undefined : ledger.get(shotId) })),
+    ...[...ledger].flatMap(([shotId, end]) => (shown.has(shotId) ? [] : [{ nodeId: productionNodeIdForShot(run, shotId), detached: false, end }])),
+  ]
 }
 
 export function receiptShotNodeIds(runs: LandingRuns, operationId: string): readonly string[] {
@@ -59,26 +89,42 @@ export type ReceiptLine = Readonly<{
   total: number
   completed: number
   failed: number
+  /** 只有「失败」之外还有别的没成时才带：逐类几镜。 */
+  unfinished?: Readonly<Partial<Record<(typeof UNFINISHED)[number], number>>>
 }>
 
-/** Run 只决定范围。完成与失败读画布节点此刻的状态，折起的行也算；未落定不算成功或失败，零失败但未全成时中性展示已生成数。 */
-export function receiptLine(nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined>): ReceiptLine | null {
+/**
+ * 几成几败以账本为准（`ends` 与 `nodes` 逐位对应）：账本说成了就是成了，他后来重做失败不改口；账本说没成的，
+ * 节点现在是成的就算成、正在跑就算还在跑（和缩略图对得上）。账本没有结论的（旧认领、还没读到）照节点说。
+ */
+export function receiptLine(
+  nodes: ReadonlyArray<Pick<GenerationCanvasNode, 'kind' | 'status'> | undefined>,
+  ends: ReadonlyArray<ShotEnd | undefined> = [],
+): ReceiptLine | null {
   const total = nodes.length
   if (!total) return null
   const unit = nodes.some((node) => node && getGenerationNodeExecutionKind(node.kind) === 'video') ? 'video' : 'image'
-  const completed = nodes.filter(node => node?.status === 'success').length
-  const failed = nodes.filter(node => node?.status === 'error').length
-  const active = nodes.some(node => node?.status === 'queued' || node?.status === 'running')
-  const phase = active
+  const states = nodes.map((node, index) => {
+    const end = ends[index]
+    if (end === 'done' || node?.status === 'success') return 'done'
+    if (node?.status === 'queued' || node?.status === 'running') return 'running'
+    return end ?? (node?.status === 'error' ? 'failed' : undefined)
+  })
+  const count = (state: (typeof states)[number]) => states.filter((value) => value === state).length
+  const completed = count('done')
+  const failed = count('failed')
+  const unfinished = Object.fromEntries(UNFINISHED.flatMap((state) => (count(state) ? [[state, count(state)]] : [])))
+  const itemized = Object.keys(unfinished).some((state) => state !== 'failed')
+  const phase = count('running')
     ? 'generating'
     : completed === total
       ? 'generated'
       : failed === total
         ? 'failed'
-        : failed > 0
+        : failed > 0 || itemized
           ? 'partial'
           : 'incomplete'
-  return { unit, phase, total, completed, failed }
+  return { unit, phase, total, completed, failed, ...(itemized ? { unfinished } : {}) }
 }
 
 /** 一行流水（单条收据 / 工具组 / 过程行）里带着的那几次出价，收起的过程行也照样露在外面（和收据提示同一个摆法）。 */

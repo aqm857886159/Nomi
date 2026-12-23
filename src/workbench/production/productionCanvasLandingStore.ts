@@ -8,8 +8,7 @@ import { declareStoreLifetime } from '../project/storeLifetime'
 // 以前这里只存「画布上第一个 Run」：画布上有两次 Agent 生成时，第二次的节点永远读不到自己的 Run。
 import { create } from 'zustand'
 
-import type { ProductionRun } from '../../../electron/shared/contracts/productionRunTypes'
-import type { PendingSpendRead } from '../../desktop/productionRunBridgeTypes'
+import type { ProductionRunProjection as ProductionRun, PendingSpendRead } from '../../desktop/productionRunBridgeTypes'
 import { offerShots } from '../../../electron/shared/productionGenerationPresentation'
 
 type LandingStore = {
@@ -71,6 +70,8 @@ export function landingRunsToRefresh(
   return [...onCanvas].filter((runId) => {
     const run = cached[runId]
     if (!run) return !absent.has(runId) || needBadges.has(runId)
+    // 有一批还没到头就一直读（画布那几笔在别的 Run 里走，这一份自己早停了也一样）。
+    if (run.offerEnds?.some((offer) => !offer.ended)) return true
     if (isTerminal(run)) return false
     return needBadges.has(runId) || handOverInFlight(run)
   })

@@ -264,3 +264,11 @@ describe('landingRunsToRefresh（这一拍重读哪几份）', () => {
     expect(landingRunsToRefresh(new Set(['op-1']), needBadges, cached as Record<string, ProductionRun>, absent)).toEqual(expected ? ['op-1'] : [])
   })
 })
+
+describe('landingRunsToRefresh：有一批没到头就一直读', () => {
+  const cached = (ended: boolean) => ({ 'op-1': { ...run(1), status: 'completed' as const, offerEnds: [{ presentationId: 'o1', ended, shots: [] }] } })
+  it('没到头：这一份自己已经终结、节点不要小标也再读；到头读到一次就停', () => {
+    expect(landingRunsToRefresh(new Set(['op-1']), new Set(), cached(false))).toEqual(['op-1'])
+    expect(landingRunsToRefresh(new Set(['op-1']), new Set(), cached(true))).toEqual([])
+  })
+})

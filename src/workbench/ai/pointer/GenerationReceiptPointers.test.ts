@@ -3,7 +3,7 @@ import type { GenerationHandOver, GenerationPresentation, ProductionRun } from '
 import type { ToolReceipt, V4FlowItem } from '../v4/agentPanelV4Types'
 import { scopeFactsOf } from '../../generationCanvas/runner/generationScopeFacts'
 import type { GenerationCanvasNode, GenerationNodeStatus } from '../../generationCanvas/model/generationCanvasTypes'
-import { flowWithReceipts, flowItemGenerations, receiptLine, receiptShotNodeIds, receiptShots } from './generationReceiptFacts'
+import { flowWithReceipts, flowItemGenerations, receiptLine, receiptLineShots, receiptShotNodeIds, receiptShots } from './generationReceiptFacts'
 
 const NOW = '2026-10-24T00:00:00.000Z'
 
@@ -161,5 +161,34 @@ describe('flowItemGenerations：收起的过程行里的收据也露在外面', 
     expect(flowItemGenerations({ kind: 'tool-group', receipts: [receipt('op-1'), receipt(), receipt('op-2')] } as unknown as V4FlowItem)).toEqual(['op-1', 'op-2'])
     expect(flowItemGenerations({ kind: 'process', details: [{ item: { kind: 'tool', receipt: receipt('op-3') }, index: 0 }] } as unknown as V4FlowItem)).toEqual(['op-3'])
     expect(flowItemGenerations({ kind: 'user', text: 'x' } as V4FlowItem)).toEqual([])
+  })
+})
+
+describe('那一行的几成几败：账本说了算，没成的跟着节点现在的样子走', () => {
+  const node = (status: GenerationNodeStatus) => ({ kind: 'video' as const, status })
+  const nine = <T,>(value: T): T[] => Array(9).fill(value)
+
+  it.each([
+    ['账本成了、他后来重做失败：不改口', 'error', 'done', { phase: 'generated', completed: 10, failed: 0 }],
+    ['待取回：说出来', 'recoverable', 'unretrieved', { phase: 'partial', completed: 9, unfinished: { unretrieved: 1 } }],
+    ['待核对：不说成失败', 'error', 'unknown', { phase: 'partial', failed: 0, unfinished: { unknown: 1 } }],
+    ['没发出去：不许打勾', 'idle', 'not_sent', { phase: 'partial', total: 10, unfinished: { not_sent: 1 } }],
+    ['待取回的后来取回来了：跟着变', 'success', 'unretrieved', { phase: 'generated', completed: 10 }],
+    ['没成的那镜正在重做：算还在跑', 'running', 'failed', { phase: 'generating', completed: 9 }],
+    ['账本还在跑', 'idle', 'running', { phase: 'generating', completed: 9 }],
+  ] as const)('%s', (_name, status, end, expected) => {
+    expect(receiptLine([...nine(node('success')), node(status)], [...nine('done' as const), end])).toMatchObject(expected)
+  })
+
+  it('2 镜没成、其中 1 镜他在画布上重做成了：已生成 9 段，1 段失败', () => {
+    const nodes = [...Array(9).fill(node('success')), node('error')]
+    expect(receiptLine(nodes, [...Array(8).fill('done'), 'failed', 'failed'])).toMatchObject({ completed: 9, failed: 1, phase: 'partial' })
+  })
+
+  it('没发出去的那一镜不挂缩略图，但照样数进这一行', () => {
+    const source = run({ presentationId: 'o1', shotIds: ['s1', 's2'], openedAt: NOW, fromGate: 0, handOvers: [handOver('s1', 'accepted'), handOver('s2', 'not_sent')], closed })
+    const runs = { a: { ...source, offerEnds: [{ presentationId: 'o1', ended: true, shots: [{ shotId: 's1', end: 'done' as const }, { shotId: 's2', end: 'not_sent' as const }] }] } }
+    expect(receiptShotNodeIds(runs, 'op-1')).toEqual(['node-s1'])
+    expect(receiptLineShots(runs, 'op-1')).toEqual([{ nodeId: 'node-s1', detached: false, end: 'done' }, { nodeId: 'node-s2', detached: false, end: 'not_sent' }])
   })
 })

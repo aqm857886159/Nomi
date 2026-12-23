@@ -9,13 +9,15 @@ import type {
   RunCommandResult,
   RunEvent,
 } from "../../electron/shared/contracts/productionRunTypes";
+import type { OfferEnd } from "../../electron/shared/productionOfferEnd";
 import type { MaterializeStoryboardResult } from "../../electron/productionRun/productionRunService";
 import type { GenerationHandOverFailure, PendingSpendConfirm, PendingSpendHandOverInput, PendingSpendRead, PendingSpendShot } from "../../electron/shared/contracts/pendingSpendConfirm";
 
 export type { GenerationHandOverFailure, PendingSpendConfirm, PendingSpendHandOverInput, PendingSpendRead, PendingSpendShot };
 export type PendingSpendActionIdentity = Readonly<{ presentationId?: string; presentationEpoch?: number; planVersion?: number }>;
 
-export type ProductionRunProjection = ProductionRun & { storyboardReferenceUrls?: Readonly<Record<string,string>> };
+/** `offerEnds`：每一次关了的出价到头没有、各镜什么结果（主进程算，`productionOfferEnd`）。 */
+export type ProductionRunProjection = ProductionRun & { storyboardReferenceUrls?: Readonly<Record<string,string>>; offerEnds?: readonly OfferEnd[] };
 
 export type DesktopProductionRunBridge = {
   onChange: (projectId: string, callback: (change: ProductionRunListChange) => void) => () => void;

@@ -20,7 +20,7 @@ import { spendOfferSubject, useSpendOfferRows, type SpendOfferRows } from '../v4
 import { NodePointerGroup, type NodePointerRowAccessory } from './NodePointerGroup'
 import { formatStoryboardShotLabel, isAutoStoryboardShotTitle } from '../../generation/list/storyboardLabels'
 import type { NodePointerSubject, Translate } from './nodePointerModel'
-import { receiptLine, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
+import { receiptLine, receiptLineShots, receiptShots, type ReceiptLine, type ReceiptShot } from './generationReceiptFacts'
 
 const RECEIPT_COPY = {
   video: {
@@ -91,6 +91,15 @@ function receiptSubject(shot: ReceiptShot, t: Translate): NodePointerSubject {
   return { nodeId, removed: true, ...(fallbackLabel ? { fallbackLabel } : {}) }
 }
 
+/** 有「失败」之外的没成时逐类报数（词按类名查）；其余照原来那几句。 */
+function receiptText(line: ReceiptLine, t: Translate): string {
+  if (line.phase !== 'partial' || !line.unfinished) return t(RECEIPT_COPY[line.unit][line.phase], { count: line.total, completed: line.completed, failed: line.failed })
+  return [
+    ...(line.completed ? [t(RECEIPT_COPY[line.unit].incomplete, { completed: line.completed })] : []),
+    ...Object.entries(line.unfinished).map(([state, count]) => t(`agentPanelV4.spendCard.receiptPart.${line.unit}.${state}`, { count })),
+  ].join(t('agentPanelV4.spendCard.receiptPart.join'))
+}
+
 export function GenerationReceiptPointers({ operationId }: { operationId: string }): JSX.Element | null {
   const { t } = useTranslation()
   const offer = useSpendOfferRows(operationId)
@@ -101,12 +110,17 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
   )
   // 重试入队时旧结果可能仍在节点上。与画布一样优先读排队状态，进度帧不改变计数就不重绘。
   const entries = useGenerationQueueStore(state => state.entries)
-  const line = useGenerationCanvasStore(useShallow(state => receiptLine(shots.map(shot => {
+  const counted = useStoreWithEqualityFn(
+    useProductionCanvasLandingStore,
+    store => (offer ? [] : receiptLineShots(store.runs, operationId)),
+    sameFlatRecords,
+  )
+  const line = useGenerationCanvasStore(useShallow(state => receiptLine(counted.map(shot => {
     if (shot.detached || !shot.nodeId) return undefined
     const node = selectCanvasNodeById(state, shot.nodeId)
     if (!node || !entries.length || !selectGenerationFeedbackNode(node, null, entries).queued) return node
     return { kind: node.kind, status: 'queued' }
-  }))))
+  }), counted.map(shot => shot.end))))
   const subjects = React.useMemo<NodePointerSubject[]>(
     () => (offer ? offer.pointers.map(spendOfferSubject) : shots.map(shot => receiptSubject(shot, t))),
     [offer, shots, t],
@@ -135,7 +149,7 @@ export function GenerationReceiptPointers({ operationId }: { operationId: string
           ) : Icon ? (
             <Icon {...ICON_TIERS.corner} aria-hidden="true" className="shrink-0" />
           ) : null}
-          {t(RECEIPT_COPY[line.unit][line.phase], { count: line.total, completed: line.completed, failed: line.failed })}
+          {receiptText(line, t)}
         </span>
       ) : null}
     </div>

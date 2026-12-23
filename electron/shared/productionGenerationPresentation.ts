@@ -54,6 +54,18 @@ export function currentPresentation(plan: Pick<ProductionGenerationPlan, "presen
   return plan?.presentations?.at(-1);
 }
 
+/** 第 `index` 次出价的编号；上一版写下的没有编号，按先后补。 */
+function presentationIdOf(plan: Pick<ProductionGenerationPlan, "operationId">, presentation: GenerationPresentation, index: number): string {
+  return presentation.presentationId ?? `${plan.operationId}:presentation:${index + 1}`;
+}
+
+/** 按编号取那一次出价和它每一镜的样子（不一定是最后一次：同一份草稿可以出两次价）。 */
+export function offerById(run: Pick<ProductionRun, "gates" | "generationPlan">, presentationId: string): Readonly<{ presentation: GenerationPresentation; shots: readonly OfferShot[] }> | undefined {
+  const plan = run.generationPlan;
+  const presentation = plan?.presentations?.find((candidate, index) => presentationIdOf(plan, candidate, index) === presentationId);
+  return plan && presentation ? { presentation, shots: offerShotsIn(run, plan, presentation) } : undefined;
+}
+
 /** 卡此刻开着（有一次出价、还没关）。 */
 export function presentationIsOpen(plan: Pick<ProductionGenerationPlan, "presentations"> | undefined): boolean {
   const current = currentPresentation(plan);
@@ -93,7 +105,7 @@ function shotOf(plan: PlanView, shotId: string) {
 }
 
 /** 这一镜的认领记录（单镜旧形态挂在计划顶层，身份 = 顶层候选 id）。 */
-function claimOf(plan: PlanView, shotId: string): ProductionShotClaim | undefined {
+export function claimOf(plan: PlanView, shotId: string): ProductionShotClaim | undefined {
   if (plan.shots?.length) return shotOf(plan, shotId)?.claim;
   return shotId === plan.candidate.candidateId ? plan.claim : undefined;
 }
@@ -358,7 +370,7 @@ export function normalizeLegacyPresentation<T extends Pick<ProductionRun, "gates
       && (presentation.policySnapshot.mode !== "direct" || presentation.policyDecisionDeadlineAt))) return run;
     const presentations = plan.presentations.map((presentation, index) => ({
       ...presentation,
-      presentationId: presentation.presentationId ?? `${plan.operationId}:presentation:${index + 1}`,
+      presentationId: presentationIdOf(plan, presentation, index),
       presentationEpoch: presentation.presentationEpoch ?? index + 1,
       policySnapshot: presentation.policySnapshot ?? DEFAULT_PROJECT_AGENT_APPROVAL_POLICY,
       ...(presentation.policySnapshot?.mode === "direct" && !presentation.policyDecisionDeadlineAt

@@ -32,7 +32,7 @@ type ShotClaimDecision = {
   reason: ShotClaimReason;
 };
 
-function terminalStatus(status: ProductionJobStatus): boolean {
+export function terminalStatus(status: ProductionJobStatus): boolean {
   switch (status) {
     case "ready": case "adopted": case "needs_attention": case "cancelled_remote":
     case "detached": case "too_late": case "cancel_requested": return true;

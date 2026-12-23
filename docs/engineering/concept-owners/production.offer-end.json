@@ -1,0 +1,37 @@
+{
+  "name": "这批到头了没有、哪镜什么结果",
+  "subject": "production.offer-end",
+  "lifecycle": "projection",
+  "authority_kind": "decision",
+  "trust_domain": "shared",
+  "fact_kind": "projection",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/shared/productionOfferEnd.ts",
+    "symbol": "offerEnd"
+  },
+  "write_api": [
+    {
+      "path": "electron/shared/productionOfferEnd.ts",
+      "symbol": "offerEnd"
+    },
+    {
+      "path": "electron/shared/productionOfferEnd.ts",
+      "symbol": "shotEndOfJob"
+    },
+    {
+      "path": "electron/shared/productionOfferEnd.ts",
+      "symbol": "createOfferEndTable"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/shared/productionOfferEnd.test.ts",
+  "allowed_consumers": [
+    "electron/capabilityCore/canvasShotSettledBell.ts",
+    "electron/productionRun/productionRunIpc.ts",
+    "src/desktop/productionRunBridgeTypes.ts",
+    "src/workbench/ai/pointer/generationReceiptFacts.ts"
+  ],
+  "since": "2026-12-24",
+  "notes": "一镜到头归哪个结局（成了 / 没成 / 待取回 / 待核对 / 没发出去 / 取消了 / 还在跑 / 不归这一批）和一次出价到头没有，只在这里判；按批号取那一次出价，不取最后一次。铃声读 shotEndOfJob，对话里生成记录那一行读主进程随 Run 带回的 offerEnds，不再各自从作业状态或节点状态猜。"
+}

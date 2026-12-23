@@ -7,10 +7,11 @@ import { resolveIndexedReferencePreview } from "../capabilityCore/pendingSpendRe
 import { mainProcessGateApproval } from "../capabilityCore/runOwnedGenerationGateAuthority";
 import { assertTrustedSender } from "../ipcSenderGuard";
 import { isProductionRunIdentifier } from "../shared/productionRunCommandId";
+import { createOfferEndTable } from "../shared/productionOfferEnd";
 import { productionGenerationAuthorizationDigest } from "./productionGenerationAuthorization";
 import { assertProductionPolicyReady } from "./productionPolicyReadiness";
 import { ProductionRunRevisionConflictError, type ProductionRunRepository } from "./productionRunRepository";
-import { getProductionRunService } from "./productionRunRuntime";
+import { getProductionRunService, subscribeProductionRunChanges } from "./productionRunRuntime";
 import type { ProductionRunService } from "./productionRunService";
 import type { CreateProductionRunInput, ProductionGate, ProductionRun, RunCommand } from "./productionRunTypes";
 
@@ -302,6 +303,8 @@ export function registerProductionRunIpc(
     command.payload = { ...command.payload, receiptId, authorizationDigest, projectRevision };
   }
 
+  const offerEnds = createOfferEndTable((projectId, runId) => repository.read(projectId, runId));
+  const stopFollowing = subscribeProductionRunChanges(offerEnds.follow);
   const subscriptions = new Map<WebContents, Map<string, () => void>>();
   ipcMain.handle("nomi:production-runs:list", async (event, payload: unknown) => {
     assertTrustedSender(event);
@@ -315,7 +318,9 @@ export function registerProductionRunIpc(
     if (run && run.projectId !== projectId) throw new Error("Production run project mismatch");
     if (!run?.generationPlan) return run;
     const references=run.generationPlan.shots?.length ? run.generationPlan.shots.flatMap(shot=>shot.candidate.references) : run.generationPlan.candidate.references;
-    return references.length ? {...run,storyboardReferenceUrls:Object.fromEntries(references.map(reference=>[reference.assetId,resolveIndexedReferencePreview(projectId,reference)]))} : run;
+    const ends = offerEnds.of(run);
+    const projected = ends.length ? { ...run, offerEnds: ends } : run;
+    return references.length ? {...projected,storyboardReferenceUrls:Object.fromEntries(references.map(reference=>[reference.assetId,resolveIndexedReferencePreview(projectId,reference)]))} : projected;
   });
   ipcMain.handle("nomi:production-runs:create-draft", async (event, payload: unknown) => {
     assertTrustedSender(event);
@@ -392,6 +397,7 @@ export function registerProductionRunIpc(
     sender.once("destroyed", stop);
   });
   return () => {
+    stopFollowing();
     for (const projects of subscriptions.values()) for (const stop of projects.values()) stop();
   };
 }
