@@ -8,6 +8,7 @@
 // 与渲染层 `buildAgentModelEntries` 的关系：两边都是「目录行 + 档案 → AgentModelEntry」这**同一个**
 // 投影，只是取目录行的方式不同（渲染层走 catalog IPC 的 ModelOption，这里直接读 CatalogState）。
 // 投影的形状与字段由 `AgentModelEntry` 一处定义，两边都不许各加各的字段。
+import { desktopT } from "../desktopStrings";
 import { EVERY_VARIANT, resolveModelArchetype } from "../shared/modelArchetypes";
 import type { AgentModelEntry } from "../shared/agentCapabilities/availableModels";
 import type { ModelAvailabilityFacts } from "../shared/agentCapabilities/modelSpecProjection";
@@ -31,15 +32,14 @@ export function agentModelEntriesFromCatalog(
   const seen = new Set<string>();
   const rows = deriveModelListing(state, deps);
   const availability = createCatalogAvailability(state, deps.keyStatusProbe);
+  const locale = deps.locale ?? "zh-CN";
   for (const model of state.models) {
     const missing = missingDeclaredCapabilityFields(model.meta);
     if (!missing.length || rows.some((row) => row.vendor === model.vendorKey && row.modelKey === model.modelKey)) continue;
     rows.push({ vendor: model.vendorKey, vendorName: state.vendors.find((v) => v.key === model.vendorKey)?.name || model.vendorKey,
       modelKey: model.modelKey, moduleId: SINGLE_SHOT_GENERATION_MODULE_ID, kind: model.kind, label: model.labelZh || model.modelKey,
       keyStatus: availability.credentialStatusFor(model.vendorKey), usable: false,
-      statusReason: deps.locale === "en"
-        ? "Incomplete declaration. Check the docs and resubmit. Missing: " + missing.join(", ")
-        : "声明不完整，请重新读文档交卡。缺少字段：" + missing.join("、"),
+      statusReason: desktopT("catalog.incomplete", { fields: missing.join(desktopT("common.listSeparator", {}, locale)) }, locale),
       references: { image: false, video: false, audio: false, multiImage: false, referenceModes: [] } });
   }
   for (const row of rows) {
