@@ -816,7 +816,12 @@ output:
 <p>For non-narrative formats, beats are the format&#39;s structural blocks — hook, demonstration, claim, end card — not pressure deltas. Template: <code>assets/beat-sheet-template.md</code>.</p>
 <h3 id="4-style-lens-selection-optional">4. Style lens selection (optional)</h3>
 <p>If the user names a director or says &quot;in the style of X,&quot; load exactly one file from <code>references/director_styles/</code> and treat its <code>风格参数 / Style parameters</code> YAML as the override set for Steps 5, 7, 8, and 10. Step 8 matters most: the still is where a style is actually fixed, and a lens applied to the shot list but not to the keyframe will not survive generation.</p>
-<p>Available: <code>spielberg</code>, <code>hitchcock</code>, <code>kubrick</code>, <code>kurosawa</code>, <code>scorsese</code>, <code>fellini</code>, <code>bergman</code>, <code>tarkovsky</code>, <code>wong_kar_wai</code>, <code>nolan</code>, <code>villeneuve</code>, <code>fincher</code>, <code>refn</code>, <code>bi_gan</code>, <code>zhang_yimou</code>, <code>hou_hsiao_hsien</code>, <code>park_chan_wook</code>, <code>malick</code>, <code>michael_mann</code>, <code>coen_brothers</code>. Index and how to add more: <code>references/director_styles/README.md</code>. Choosing between candidates, or explaining how two lenses differ: <code>references/director_styles/example_comparisons.md</code>, which directs one shared control scene through every lens.</p>
+<p>Available:</p>
+<pre><code class="language-text">spielberg | hitchcock | kubrick | kurosawa | scorsese | fellini | bergman | tarkovsky |
+wong_kar_wai | nolan | villeneuve | fincher | refn | bi_gan | zhang_yimou |
+hou_hsiao_hsien | park_chan_wook | malick | michael_mann | coen_brothers
+</code></pre>
+<p>Index and how to add more: <code>references/director_styles/README.md</code>. Choosing between candidates, or explaining how two lenses differ: <code>references/director_styles/example_comparisons.md</code>, which directs one shared control scene through every lens.</p>
 <p><strong>If the named director has no module, do not silently substitute one.</strong> Say in one line that there is no module for them, name the nearest module and the axis on which it differs, then build an ad-hoc lens: fill the same <code>风格参数</code> key set from the user&#39;s own reference images or description, and mark it as ad-hoc so later steps know it was not vetted. Silent substitution is worse than no lens, because the user cannot tell it happened.</p>
 <p>Precedence: <strong>director lens &gt; genre playbook &gt; project tone &gt; skill defaults.</strong> If the user names two directors, pick the one that better serves the scene&#39;s dramatic core, say so in one line, and note what the other would have changed. If none is named, skip this step and let genre and tone set defaults at Step 5.</p>
 <p>Style modules describe high-level methods. Never copy specific shots, lines, characters, or plots from real films.</p>
@@ -830,7 +835,10 @@ output:
 <h3 id="7-shot-list-and-coverage">7. Shot list and coverage</h3>
 <p>Build rows only after beats and blocking are clear. Each shot: number, duration, scene/location, story function, shot size, lens, angle, camera movement, blocking as start → motion → end, light direction and atmosphere, continuity anchors, transition, risk, AI generation note.</p>
 <p>Template: <code>assets/shot-plan-template.md</code>. Grammar: <code>references/cinematic-language.md</code> — including the continuity geometry (axis of action, screen direction, eyeline match, the 30° rule) that a video model cannot infer on its own and must be encoded into keyframes. Risk values are read off the difficulty rubric in <code>references/production-workflow.md</code>; do not invent a second scale.</p>
-<p>If a style lens is active, its <code>风格参数</code> block sets <code>lens_kit_mm</code>, <code>camera</code>, <code>shot_size_bias</code>, <code>composition</code> and <code>editing</code> for every row here. Apply it now, not later — a lens that only reaches the prompts arrives after the shot has already been decided.</p>
+<p>If a style lens is active, its <code>风格参数</code> block sets these fields for every row here:</p>
+<pre><code class="language-text">lens_kit_mm, camera, shot_size_bias, composition, editing
+</code></pre>
+<p>Apply it now, not later — a lens that only reaches the prompts arrives after the shot has already been decided.</p>
 <h3 id="8-keyframe-strategy">8. Keyframe strategy</h3>
 <p>Choose by continuity risk:</p>
 <ul>
@@ -840,7 +848,11 @@ output:
 <li><strong>Storyboard panels</strong> — when the model treats stills as slides. Every panel must imply a motion beginning, a motion just completed, a reveal, a power relationship, or a clue.</li>
 </ul>
 <p>Template: <code>assets/keyframe-prompt-template.md</code>. Consistency techniques (identity strings, character sheets, location plates, reference binding, building last frames from first frames): <code>references/image-model-adapters.md</code>.</p>
-<p>If a style lens is active, this is the step where it is actually fixed. Start from that module&#39;s <code>Keyframe / still prompt</code> template rather than the generic one, apply its <code>lighting</code>, <code>palette</code>, <code>composition</code> and <code>aspect_bias</code>, and append its <code>negative_prompt_adds</code>. A lens applied to the shot list but not to the keyframe does not survive generation.</p>
+<p>If a style lens is active, this is the step where it is actually fixed. Start from that module&#39;s <code>Keyframe / still prompt</code> template rather than the generic one:</p>
+<pre><code class="language-text">apply:  lighting, palette, composition, aspect_bias
+append: negative_prompt_adds
+</code></pre>
+<p>A lens applied to the shot list but not to the keyframe does not survive generation.</p>
 <p>Gate: do not generate video from a keyframe that has not passed the pre-generation checks in <code>assets/qc-checklist.md</code>.</p>
 <h3 id="9-tool-adapter-selection">9. Tool adapter selection</h3>
 <p>Identify the control surface before writing a word. Read <code>references/ai-video-tool-adapters.md</code> (video) or <code>references/image-model-adapters.md</code> (stills). If the tool is unfamiliar, do not guess its features — ask which of these it exposes, or route by capability: text-to-video, image-to-video first frame, last-frame slot, reference binding, camera controls, motion strength, native audio, duration range, extend, multi-shot timestamps, seed, negative prompt, and video-to-video.</p>
@@ -874,7 +886,9 @@ re-description and the model recasts the character. No emotion word goes in a se
 rule 5 applies inside S4 exactly as it does everywhere else, and an emotion adjective here is the
 fastest way to get a generic performance in every segment at once.</p>
 <p>Templates: <code>assets/video-prompt-template.md</code>. Word-level craft, verb banks, the replacement table, negative-prompt library by failure class, and EN↔中文 terms: <code>references/prompt-lexicon.md</code>.</p>
-<p>If a style lens is active, take its <code>camera</code>, <code>ai_video</code> and <code>negative_prompt_adds</code> values as the defaults for every prompt written here, and use its <code>Video / motion prompt</code> template as the shape.</p>
+<p>If a style lens is active, take these <code>风格参数</code> values as the defaults for every prompt written here, and use its <code>Video / motion prompt</code> template as the shape:</p>
+<pre><code class="language-text">camera, ai_video, negative_prompt_adds
+</code></pre>
 <h3 id="11-sound-and-dialogue-plan">11. Sound and dialogue plan</h3>
 <p>Sound is a directing decision, and in AI film it is the cheapest continuity glue available — one continuous ambience bed under a sequence hides an enormous amount of visual drift.</p>
 <p>Plan five layers per shot: room tone, ambience, foley, spot effects, score. For dialogue, respect the one-speaker-per-clip rule, label speakers unambiguously, and convert what cannot be generated into voice-over, off-screen line, or reaction-only. Template: <code>assets/sound-plan-template.md</code>. Depth: <code>references/sound-and-dialogue.md</code>.</p>

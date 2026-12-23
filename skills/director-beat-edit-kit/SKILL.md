@@ -201,7 +201,15 @@ For non-narrative formats, beats are the format's structural blocks — hook, de
 
 If the user names a director or says "in the style of X," load exactly one file from `references/director_styles/` and treat its `风格参数 / Style parameters` YAML as the override set for Steps 5, 7, 8, and 10. Step 8 matters most: the still is where a style is actually fixed, and a lens applied to the shot list but not to the keyframe will not survive generation.
 
-Available: `spielberg`, `hitchcock`, `kubrick`, `kurosawa`, `scorsese`, `fellini`, `bergman`, `tarkovsky`, `wong_kar_wai`, `nolan`, `villeneuve`, `fincher`, `refn`, `bi_gan`, `zhang_yimou`, `hou_hsiao_hsien`, `park_chan_wook`, `malick`, `michael_mann`, `coen_brothers`. Index and how to add more: `references/director_styles/README.md`. Choosing between candidates, or explaining how two lenses differ: `references/director_styles/example_comparisons.md`, which directs one shared control scene through every lens.
+Available:
+
+```text
+spielberg | hitchcock | kubrick | kurosawa | scorsese | fellini | bergman | tarkovsky |
+wong_kar_wai | nolan | villeneuve | fincher | refn | bi_gan | zhang_yimou |
+hou_hsiao_hsien | park_chan_wook | malick | michael_mann | coen_brothers
+```
+
+Index and how to add more: `references/director_styles/README.md`. Choosing between candidates, or explaining how two lenses differ: `references/director_styles/example_comparisons.md`, which directs one shared control scene through every lens.
 
 **If the named director has no module, do not silently substitute one.** Say in one line that there is no module for them, name the nearest module and the axis on which it differs, then build an ad-hoc lens: fill the same `风格参数` key set from the user's own reference images or description, and mark it as ad-hoc so later steps know it was not vetted. Silent substitution is worse than no lens, because the user cannot tell it happened.
 
@@ -229,7 +237,13 @@ Build rows only after beats and blocking are clear. Each shot: number, duration,
 
 Template: `assets/shot-plan-template.md`. Grammar: `references/cinematic-language.md` — including the continuity geometry (axis of action, screen direction, eyeline match, the 30° rule) that a video model cannot infer on its own and must be encoded into keyframes. Risk values are read off the difficulty rubric in `references/production-workflow.md`; do not invent a second scale.
 
-If a style lens is active, its `风格参数` block sets `lens_kit_mm`, `camera`, `shot_size_bias`, `composition` and `editing` for every row here. Apply it now, not later — a lens that only reaches the prompts arrives after the shot has already been decided.
+If a style lens is active, its `风格参数` block sets these fields for every row here:
+
+```text
+lens_kit_mm, camera, shot_size_bias, composition, editing
+```
+
+Apply it now, not later — a lens that only reaches the prompts arrives after the shot has already been decided.
 
 ### 8. Keyframe strategy
 
@@ -242,7 +256,14 @@ Choose by continuity risk:
 
 Template: `assets/keyframe-prompt-template.md`. Consistency techniques (identity strings, character sheets, location plates, reference binding, building last frames from first frames): `references/image-model-adapters.md`.
 
-If a style lens is active, this is the step where it is actually fixed. Start from that module's `Keyframe / still prompt` template rather than the generic one, apply its `lighting`, `palette`, `composition` and `aspect_bias`, and append its `negative_prompt_adds`. A lens applied to the shot list but not to the keyframe does not survive generation.
+If a style lens is active, this is the step where it is actually fixed. Start from that module's `Keyframe / still prompt` template rather than the generic one:
+
+```text
+apply:  lighting, palette, composition, aspect_bias
+append: negative_prompt_adds
+```
+
+A lens applied to the shot list but not to the keyframe does not survive generation.
 
 Gate: do not generate video from a keyframe that has not passed the pre-generation checks in `assets/qc-checklist.md`.
 
@@ -297,7 +318,11 @@ fastest way to get a generic performance in every segment at once.
 
 Templates: `assets/video-prompt-template.md`. Word-level craft, verb banks, the replacement table, negative-prompt library by failure class, and EN↔中文 terms: `references/prompt-lexicon.md`.
 
-If a style lens is active, take its `camera`, `ai_video` and `negative_prompt_adds` values as the defaults for every prompt written here, and use its `Video / motion prompt` template as the shape.
+If a style lens is active, take these `风格参数` values as the defaults for every prompt written here, and use its `Video / motion prompt` template as the shape:
+
+```text
+camera, ai_video, negative_prompt_adds
+```
 
 ### 11. Sound and dialogue plan
 
