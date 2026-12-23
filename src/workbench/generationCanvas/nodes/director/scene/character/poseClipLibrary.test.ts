@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { ACTION_LIBRARY, findActionEntry, T_POSE_ACTION_ID } from '../../model/actionLibrary'
-import { actionSampleTime, loadPoseClipsFrom, poseClipSourceBind, poseClipStatus, samplePoseClip } from './poseClipLibrary'
+import { actionSampleTime, hasPoseClips, loadPoseClipsFrom, poseClipSourceBind, poseClipStatus, preloadPoseClips, samplePoseClip } from './poseClipLibrary'
 import type { PoseSnapshot } from './poseSnapshot'
 import { loadUalMannequinForTest } from './ualMannequin.testkit'
 
@@ -21,6 +21,11 @@ const clone = (snapshot: PoseSnapshot): PoseSnapshot => new Map([...snapshot].ma
 describe('poseClipLibrary（真 UAL glb，一个文件出全部动作）', () => {
   beforeAll(async () => {
     loadPoseClipsFrom(await loadUalMannequinForTest())
+  })
+
+  it('loadPoseClipsFrom 后 hasPoseClips 为真，preloadPoseClips 直接复用已解析源', async () => {
+    expect(hasPoseClips()).toBe(true)
+    await expect(preloadPoseClips()).resolves.toBeUndefined()
   })
 
   it('43 个动作都能在 glb 里找到并采到快照；T-Pose 恒为绑定姿态', () => {

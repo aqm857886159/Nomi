@@ -3,8 +3,7 @@
 //
 // 为什么要它：electron-builder 默认卸载段是 `RMDir /r $INSTDIR`，用户放进安装目录的东西会一起被删
 // （2026-10-29：用户把项目位置设在安装目录下，0.24.0 一升级 5 个项目全没了，回收站也没有）。
-// 修好之后卸载只删这份清单里的条目；从 0.24.0 升上来那一次，安装程序按清单的顶层名把「外来条目」先挪开。
-// 清单不许手抄：afterPack 每次打包（剪完平台二进制之后）现算，NSIS 编译时按版本号核对，旧清单编不进去。
+// afterPack 从本版打包树生成安装清单。替代旧卸载器时另算旧版退役文件，不能把它们算作本版安装内容。
 //
 // 输出两份，同一次生成、同一份事实：
 //   .tmp/installer-manifest/<产品文件名>-<架构>.nsh   给 makensis（数据宏，不含逻辑）
@@ -22,6 +21,13 @@ const { normalizeArch } = require('./native-binaries.cjs');
 const MANIFEST_DIR = ['.tmp', 'installer-manifest'];
 const SUPPORTED_ARCHS = new Set(['x64']);
 const ELEVATE_HELPER = 'resources\\elevate.exe';
+
+// 这些发行版使用 Electron 43.4.1 且没有自己的安全卸载器。自 0.24.1 起由各版自身的清单卸载。
+// Windows 作业 51227815249 的 v0.24.0 实装探针与官方 win32-x64 ZIP 对拍，保留原始大小写。
+const LEGACY_ELECTRON = {
+  versions: ['0.21.0', '0.22.0', '0.22.1', '0.22.2', '0.22.3', '0.22.4', '0.22.5', '0.23.0', '0.23.1', '0.23.2', '0.24.0'],
+  files: ['dxil.dll', 'libEGL.dll', 'libGLESv2.dll'],
+};
 
 /** 只按 UTF-16 码元比较，保证同一棵树在任何机器上输出逐字节相同（localeCompare 随区域设置变）。 */
 function compareNames(a, b) {
@@ -106,6 +112,8 @@ function renderNsh(manifest) {
   };
   macro('NOMI_INSTALLER_TOP_LEVEL_NAMES', manifest.topLevelNames);
   macro('NOMI_INSTALLER_FILES', manifest.files);
+  macro('NOMI_INSTALLER_LEGACY_VERSIONS', manifest.legacyUpgrade.versions);
+  macro('NOMI_INSTALLER_LEGACY_FILES', manifest.legacyUpgrade.files);
   macro('NOMI_INSTALLER_DIRS', manifest.dirs);
   macro('NOMI_INSTALLER_DIRS_DEEPEST_FIRST', [...manifest.dirs].reverse());
   return `${lines.join('\n')}\n`;
@@ -132,12 +140,18 @@ function computeInstallerManifest({ appOutDir, productFilename, version, arch, n
     }
   }
   for (const entry of [...files, ...dirs]) nsisQuote(entry);
+  const topLevelNames = topLevelNamesOf(files, dirs);
+  const current = new Set(topLevelNames.map((name) => name.toLowerCase()));
   return {
     version,
     productFilename,
     arch: archName,
     uninstallerFileName: uninstallerFileName(productFilename),
-    topLevelNames: topLevelNamesOf(files, dirs),
+    topLevelNames,
+    legacyUpgrade: {
+      versions: LEGACY_ELECTRON.versions,
+      files: LEGACY_ELECTRON.files.filter((name) => !current.has(name.toLowerCase())),
+    },
     files,
     dirs,
   };

@@ -24,6 +24,16 @@
       "reason": "手动侧自带的字幕编辑整份删掉，字幕改时间只剩内核这一条规则。"
     },
     {
+      "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
+      "path": "src/workbench/timeline/timelineMath.ts",
+      "symbol": "resolveTimelineFitScale",
+      "anchor": {
+        "path": "src/workbench/timeline/kernel/timelineGeometry.ts",
+        "symbol": "fitTimelineScale"
+      },
+      "reason": "看全片的比例和最小缩放按同一套片长算，搬进内核几何文件并改名；下限不再写死 0.35，长片也能看全。打开项目、工具条「看全片」和快捷键 0 都用这一个。"
+    },
+    {
       "contract": "docs/fixes/2026-10-11-node-delete-undo-timeline-clips.root-cause.json",
       "path": "src/workbench/timeline/timelineEdit.ts",
       "symbol": "detachClipsBySourceNodeIds",

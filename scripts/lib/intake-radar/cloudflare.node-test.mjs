@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
 import { test } from 'node:test'
+import { makeTempDir } from '../../_test-temp.mjs'
 import {
+  getObjectBuffer,
   parseWranglerAuthToken,
   parseAccountIdFromWhoami,
   authTokenFromWrangler,
@@ -133,4 +137,32 @@ test('whoamiAccountId 输出里解不出账号 id 时给出清楚的下一步（
     () => whoamiAccountId({ execImpl: () => 'You are not authenticated' }),
     /NOMI_CF_ACCOUNT_ID/,
   )
+})
+
+test('wrangler 在仓库外的缓存目录里起（仓库根里 npx 要 46–71 秒，超过时限）', { skip: process.platform === 'win32' }, () => {
+  const bin = makeTempDir('nomi-fake-npx-')
+  const cache = fs.realpathSync(makeTempDir('nomi-wrangler-cwd-'))
+  fs.writeFileSync(path.join(bin, 'npx'), '#!/bin/sh\nprintf \'{"token":"%s"}\' "$(pwd -P)"\n', { mode: 0o755 })
+  const previous = { PATH: process.env.PATH, NOMI_INTAKE_CACHE: process.env.NOMI_INTAKE_CACHE }
+  Object.assign(process.env, { PATH: `${bin}${path.delimiter}${previous.PATH}`, NOMI_INTAKE_CACHE: cache })
+  try {
+    assert.equal(authTokenFromWrangler(), cache)
+  } finally {
+    process.env.PATH = previous.PATH
+    if (previous.NOMI_INTAKE_CACHE === undefined) delete process.env.NOMI_INTAKE_CACHE
+    else process.env.NOMI_INTAKE_CACHE = previous.NOMI_INTAKE_CACHE
+    for (const dir of [bin, cache]) fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('每次请求尝试都带一个还没中止的超时信号', async () => {
+  const signals = []
+  const fetchImpl = async (_url, init) => {
+    signals.push(init.signal)
+    return signals.length === 1 ? { status: 500 } : { status: 200, ok: true, arrayBuffer: async () => Buffer.from('x') }
+  }
+  await getObjectBuffer({ accountId: 'a', token: 't', key: 'events/x.json', fetchImpl })
+  assert.equal(signals.length, 2)
+  assert.notEqual(signals[0], signals[1])
+  assert.ok(signals.every(signal => signal instanceof AbortSignal && !signal.aborted))
 })

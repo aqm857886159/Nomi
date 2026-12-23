@@ -205,13 +205,7 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
     if (!source) return
     const currentNode = useGenerationCanvasStore.getState().nodes.find((candidate) => candidate.id === node.id)
     if (!currentNode) return
-    const currentMeta = readClipNodeMeta(currentNode.meta)
-    updateNode(node.id, {
-      meta: {
-        ...(currentNode.meta ?? {}),
-        clip: appendClipNodeSource(currentMeta, source),
-      },
-    })
+    updateNode(node.id, { meta: { ...(currentNode.meta ?? {}), clip: appendClipNodeSource(readClipNodeMeta(currentNode.meta), source) } })
     setPickerOpen(false)
     setUploadError(null)
     setRetryUploadFile(null)

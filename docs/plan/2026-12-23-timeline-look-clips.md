@@ -212,10 +212,22 @@
 | 没有配乐时滑杆不变灰 | 同上 |
 | 右键菜单开着提示又冒出来 | `timelineClipHint.test.tsx` |
 
-**真窗口级**（`tests/ux/timeline-look.walk.mjs`，10 条都红）：撤销和分割收进菜单、标尺跟着上下滚走、短的段硬撑到 36 宽、名字不留在看得见的那一截、属性栏名字能折行、工具条淡两次、字幕滚过一半没了字、没选中的把手压住镜号、画面一直灰底、面板只认存的数不看行数。
+**真窗口级**（`tests/ux/timeline-look.walk.mjs`，11 条都红）：撤销和分割收进菜单、标尺跟着上下滚走、短的段硬撑到 36 宽、名字不留在看得见的那一截、属性栏名字能折行、工具条淡两次、字幕滚过一半没了字、没选中的把手压住镜号、画面一直灰底、面板只认存的数不看行数、所有行另起一套叠放次序让提示被标尺盖住。
 
 **字幕拉边**：把旧写法放回去，`tests/ux/timeline-text-track.walk.mjs` 抓在把手里侧那一下红。
 
 ## 走查
 
-（跑完填）
+都在真窗口里跑，窗口不抢前台，零模型额度。提交 `39045f6055`，那时还是 Electron 43。之后并了主干（换成 Electron 45）、补了文档；代码只动了 `ClipNode.tsx` 一处，7 行的一次调用收成 1 行，行为没变。并完主干没再开窗口走一遍，合并头上的窗口结果以 CI 和验收线为准。
+
+- **照图答题**（`tests/ux/timeline-look.walk.mjs`，中文、英文 × 明、暗，1440 × 900，48 镜三分钟）：四遍都过。第 3 段是镜 03、3.8 秒；配乐从 0 秒起，先响后停再响；看全片时 48 镜都在一屏里；没有声音的那段没有声音层；120 字的标题不压到下一段。同一套问题拿改前的构建来答，第一题就答不出。
+- **改坏要红**：11 种改坏各重跑一遍，全红，清单见「验收清单与反例」。
+- **老走查**：量得到时间轴的 21 条在同一个提交上重跑，全绿：nomi-entry-topbar、agent-selection-one-home、timeline-visual-feedback、timeline-context-menu、clip-drop-zoom、timeline-drag-real-shape、timeline-follow-shot、timeline-transition-preview、agent-timeline-ops、audio-timeline、node-timeline-toolbar、timeline-text-track、editing-real-user-pass、clip-gesture-ownership、editing-panel-system、timeline-toolbar-row、preview-control-scope、arrange-draft-cta、adoption-bridge、layout-timeline-panel-span、clip-node-editing。
+- **逐个真点**（常驻驱动，1280 × 800，12 镜带配乐和字幕）：点标尺、拖播放头，播放条的时间跟着变；点镜 04，名字条变黑、Nomi 那边写上「镜头 4」；分割后存盘从 12 段变 13 段，撤销回 12、重做回 13；创建副本、删除、裁短镜 03（390 帧 → 337 帧）、加默认叠化、加字幕，都从存盘文件里读回来；画面和配乐静音后，波形和名字旁一起变灰；放大、缩小、看全片、快捷键、右键菜单、生成页收起再打开，都照点的动。
+
+没过、和这次无关的：
+
+- `video-ops`：改前改后都红在第一步「进入项目」。它先清空资料，再去点库里第一张项目卡，空库里没有卡可点。它要量的两件（点标尺播放头跟过去、标尺和播放条的写法）在「逐个真点」里点过。
+- `clip-label-under-handle`：改前改后都红在最后截图那一步，等画布静止等到超时，前面的量法都过。
+- `design-fidelity`、`i18n-sweep`：改前改后红的是同样几处，都不在时间轴上。
+- `shell-redesign`：它会占满整个屏幕，本机不跑，留给 CI。
