@@ -6,7 +6,7 @@
 // 「连续」的定义只在这一个文件里：**这个工具**成功一次、或者用户又说了一句话（被模型读到），计数归零。
 // 最后那条是 2026-09-17 真机复现后加的——此前熔断只认工具结果，用户照着 Agent 的建议去点开文稿页也
 // 救不回来，整条会话的 read_script 就此报废（`docs/lessons/capability-bound-to-component-lifecycle-reports-stale.md`）。
-// 用户动作是回合边界：他既然又开口，就该让工具重新试一次；再失败三次照样拦。
+// 用户动作是回合边界：他既然又开口，就该让工具重新试一次；再撞满阈值照样拦。
 //
 // ── 2026-09-22：每个工具各记各的 ──
 //
@@ -26,10 +26,10 @@
 // 换错字段不是进展——这个工具一次都没做成。所以止损只认一件事：**这个工具**上次成功之后连着失败了几次。
 // ② ③ 照旧堵着（每个工具一个计数；只有它自己成功才清零）；① 不复存在（计数根本不认正文）。
 // 码、字段路径、合法值只留作诊断：拒收正文和转提问的选项照旧用它们，计数不看。
-// 连续改错不同字段的有限自纠也会在第 3 次停下转提问——这是 2026-11-09 用户拍板接受的取舍。
+// 连续改错不同字段的有限自纠也会在同参第 2 次或渐进第 5 次停下转提问——这是 2026-11-09 用户拍板接受的取舍。
 //
 // 累计次数不在这里算——「这个工具总在坏」是审计的活，不是拦截的活。
-// 连败满 3 次之后模型还发这个工具 = 无视了「这一轮别再发」：宿主当场结束这一轮（`laneHost.mts` 的回合预算，
+// 触发熔断（同参 2 次或渐进 5 次）之后模型还发这个工具 = 无视了「这一轮别再发」：宿主当场结束这一轮（`laneHost.mts` 的回合预算，
 // 下一次模型请求不再发出）。墙不再无限地产生「不执行」的立即结果。
 export const LANE_IDENTICAL_FAILURE_BLOCK = 2;
 export const LANE_PROGRESSIVE_FAILURE_BLOCK = 5;
@@ -98,7 +98,9 @@ type ToolFailureStreak = {
 
 export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
   const streaks = new Map<string, ToolFailureStreak>();
-  let lastTool = "";
+  // Insertion order records which blocked tool tripped most recently; deleting/re-adding keeps
+  // attribution intact when a different unblocked tool fails next.
+  const blockedOrder = new Set<string>();
   const isBlocked = (streak: ToolFailureStreak | undefined): boolean =>
     Boolean(streak && (streak.identicalWall || streak.count >= LANE_PROGRESSIVE_FAILURE_BLOCK));
 
@@ -108,7 +110,7 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
         // 这个工具自己成功了 → 它自己的连败归零。**别的工具一个都不动**：
         // 一次无关的读成功不证明 draft_shots 那条连败结束了（A3 seq 30 就是这么被抹平的）。
         streaks.delete(toolName);
-        if (lastTool === toolName) lastTool = "";
+        blockedOrder.delete(toolName);
         return 0;
       }
       const identity = identityOf(failure);
@@ -123,8 +125,12 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
         argCounts.set(key, argCount);
         if (argCount >= LANE_IDENTICAL_FAILURE_BLOCK) identicalWall = true;
       }
-      streaks.set(toolName, { count, argCounts, identicalWall, ...(allowed ? { allowed } : {}) });
-      lastTool = toolName;
+      const next: ToolFailureStreak = { count, argCounts, identicalWall, ...(allowed ? { allowed } : {}) };
+      streaks.set(toolName, next);
+      if (isBlocked(next)) {
+        blockedOrder.delete(toolName);
+        blockedOrder.add(toolName);
+      }
       return count;
     },
     block(toolName) {
@@ -151,10 +157,13 @@ export function createLaneRepeatedFailureTracker(): LaneRepeatedFailureTracker {
       };
     },
     exhausted() {
-      const streak = streaks.get(lastTool);
+      let lastBlocked: string | undefined;
+      for (const name of blockedOrder) lastBlocked = name;
+      if (!lastBlocked) return undefined;
+      const streak = streaks.get(lastBlocked);
       if (!streak || !isBlocked(streak)) return undefined;
       return { attempts: streak.count, ...(streak.allowed && streak.allowed.length > 0 ? { allowed: streak.allowed } : {}) };
     },
-    reset() { streaks.clear(); lastTool = ""; },
+    reset() { streaks.clear(); blockedOrder.clear(); },
   });
 }
