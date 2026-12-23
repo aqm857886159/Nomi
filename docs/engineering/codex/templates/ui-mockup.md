@@ -1,24 +1,21 @@
-> 模板（2026-10-08 起用）：抄进任务书时替换尖括号与本次具体内容；路径用任务行给的。
+> 通用模板：抄进任务书时替换尖括号与本次具体内容；先完整读 `docs/engineering/codex/rules.md` 与 `docs/engineering/design-pipeline.md`。
 
-# D-autoref：自动引用交互样张（设计实验室真组件，只做样张、不改产品逻辑）
+# <板名>：界面设计稿 → 清单 → 生产组件验证
 
-先完整读公共规矩 docs/engineering/codex/rules.md。worktree：<worktree>（分支 design/auto-reference-mockups，最新 origin/main），先 `pnpm install`。
-先读：调研报告 调研报告（结论、平台表、交互草案）；`docs/design/nomi-design-system.md`；`Design.md`；设计实验室现有样张怎么写（src/devlab/designLab/，参考之前列表视图样张 D-listview 的写法）。**改现有界面用真组件出样，不凭空画；不加解释性说明文字；和同类控件统一（同一个 chip / 弹层 / 输入组件）**。
+- **worktree / 分支**：`<worktree>`（`<branch>`，基于最新 `origin/main`），先 `pnpm install`。
+- **先读**：`docs/design/nomi-design-system.md`、`Design.md`、`docs/design/peers.json`、目标界面的真实当前外壳组件与截图。
+- **改动级别（AUTO）**：<小改（协调自批）/ 大改（交用户）>。
 
-## 用户拍板的方向（10-08，原话要点）
-- AI 写的方案（Agent / 分镜方案生成的提示词）里的指代：**直接引用**（自动绑定，正式 chip）。
-- 画布里用户自己写的提示词：**不直接引用**——识别到的词下面**置灰（灰虚线下划线 = 建议，还没确认）**，hover / 点击弹出按匹配策略排好的**几个候选**，用户**选一个**才绑定（变正式 chip）；继续打字 = 忽略。
-- **另一种引用方式**：引用来源分「Agent」和「画布节点」——点了之后**进入点选模式，直接去画布上点**某个节点 / 素材作为引用。
-- 协调会话补充（已对用户说过）：付费确认卡逐镜列出「这次实际引用了什么」，引用错了在花钱前就能发现；用户手动去掉的引用永不自动加回；AI 方案里的指代对不上（不存在 / 同名两个）时退回建议态，不瞎绑。
+## 四步流程（严格按 `design-pipeline.md`）
+1. **L1–L4 调研摘要 + 旧功能普查**：
+   - `priorArt[0]`（`same-surface`）锁定 `docs/design/peers.json` 的 `peers`（公开截图 sha256 + `seenOn` + `differences` 或 `absent`）；
+   - `priorArt[1..n]` 可按 `layer: "mechanism" | "interaction-ui"` 跨界引用，但须带非空 `whatNotCopied`；
+   - 附上旧功能普查（`functionCensus`：去处 / 频次 / 同类位置 / `ifRemoved`）与边界表（`boundarySheet`）。
+2. **Claude Design 高保真稿**：在 Claude Design 画布按设计系统 token 与真实内容出高保真稿（含光 / 暗、中 / 英与边界最大值态），调研摘要放画布旁。**跳过画布直接拼组件不进拍板**（手写 HTML / widget 只算 `exploration`）。
+3. **归档板清单**：拍板后归档 `docs/design/boards/<日期>/<板名>.board.json`（含 `elements`、`priorArt`、`boundarySheet`、`components`、`appearsIn`、`priorDecisions`），跑 `pnpm run check:board-parity`。
+4. **生产组件验证**：在设计实验室用生产组件和真实宿主数据照板复刻，逐态出「拍板图 | 真截图」并排图与索引（zh/en、光/暗、1440×900），逐张亲眼 Read；不要在 devlab 另画一套 JSX 替身。
 
-## 要出的样张（中文为主，关键 2–3 张出英文；亮色为主，挑 1 张暗色）
-1. 画布节点提示词：一个词是正式 chip（已绑定），另一个词是灰虚线建议；
-2. hover 建议词弹出候选层：3–5 个候选（缩略图 + 名字 + 为什么匹配的极简标记，如「同名 / 别名 / 本组唯一」——用图标或短标签，不写解释句），键盘可选（↑↓ Enter、Esc）；
-3. 选中后变正式 chip；chip 上 × 去掉后（去掉过的不再自动建议——这条状态不需要文字解释，只要样张里能看出该词不再有下划线）；
-4. 引用入口：@ 菜单里分「Agent / 画布节点」两类来源（或同等清楚的入口），选「画布节点」→ 进入点选模式：画布变暗、可引用的节点高亮、不可引用的置灰，鼠标悬停的节点有选中框；顶部一条极简的模式条（含 Esc 退出）；点中后回到原输入框、插入正式 chip；
-5. 分镜列表视图的卡片 / 检查器里同一套 chip 与建议态（复用上面的组件，证明三处统一）；
-6. Agent 面板：AI 方案提示词里自动绑定的 chip；有一个对不上的退回灰虚线建议；
-7. 付费确认卡：每一镜下面列出本次实际引用（chip 缩略），能一眼看出引用对不对。
-
-## 交付
-截图 1440×900（局部特写可裁），隐藏实验室页头，放 任务行指定的截图目录（命名 autoref-01-zh.png 起），每张自己 Read 过；报告列每张截图一句话说明它展示哪一态。只改 devlab 样张代码，不改产品逻辑；Vite 用完即停、只杀自己启动的 PID。本地提交，不推送。报告即最后一条消息。
+## 交付要求
+- 截图落任务行指定目录（不往 `docs/evidence/` 提交二进制），附每张图一句话说明与 `data-board` 对账结论。
+- 跑完 `check:board-parity`、`check:mockup-contracts` 与受影响单测；只杀自己启动的 PID，不留后台 dev server。
+- 本地提交不推送，最后一条消息交简短报告（SHA / 命令退出码 / 未验证项）。

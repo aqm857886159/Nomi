@@ -1,3 +1,4 @@
+import { desktopT } from '../desktopStrings'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -197,7 +198,7 @@ describe('MCP conversation journey (A7 · 真 service 全链路)', () => {
     // 候选进转述：模型据此把「三选一 + 都不要」列给真人（elicitation 的原材料）。
     const withOptions = await call(3, 'nomi_read', { target: 'run', projectId: 'project-1', runId })
     expect(text(withOptions)).toContain('城市烟火气')
-    expect(text(withOptions)).toContain('都不要，我来描述')
+    expect(text(withOptions)).toContain(desktopT('run.none', {}, 'zh-CN'))
     expect(outcome(withOptions).nextActions).toEqual(['decide_direction'])
     const optionKeys = (outcome(withOptions).directionCandidates as Array<{ key: string }>).map((candidate) => candidate.key)
     expect(optionKeys).toEqual(['street', 'studio', 'montage'])
@@ -205,7 +206,7 @@ describe('MCP conversation journey (A7 · 真 service 全链路)', () => {
     // nomi_decide_gate 自己发服务端 elicitation；测试客户端明确 accept 后，协议层才调用 dispatcher。
     const decided = await call(4, 'nomi_run_gate', { leaseHandle: 'lease-1', action: 'decide', projectId: 'project-1', runId, gateId: 'gate-direction-v1', decision: 'approved', choiceKey: 'studio' })
     expect(frames.some((frame) => frame.method === 'elicitation/create')).toBe(true)
-    expect(text(decided)).toContain('✓ 方向已定')
+    expect(text(decided)).toContain(desktopT('run.directionApproved', {}, 'zh-CN'))
     expect(text(decided)).toContain('极简产品美学')
     expect(outcome(decided).kind).toBe('gate_decision')
     expect(outcome(decided).choiceKey).toBe('studio')
@@ -228,7 +229,7 @@ describe('MCP conversation journey (A7 · 真 service 全链路)', () => {
 
     // ── 状态可转述：分镜等审阅 → 人话 + 下一步 ──────────────────────────────
     const status = await call(7, 'nomi_read', { target: 'run', projectId: 'project-1', runId })
-    expect(text(status)).toContain('分镜等你审阅')
+    expect(text(status)).toContain(desktopT('status.awaiting_storyboard_review', {}, 'zh-CN'))
     expect(outcome(status).nextActions).toEqual(['review_storyboard'])
 
     // ── 陆 · 掌控与错误契约：非法暂停给人话拒绝，取消合法且不计费 ─────────────
@@ -239,7 +240,7 @@ describe('MCP conversation journey (A7 · 真 service 全链路)', () => {
 
     const cancelled = await call(9, 'nomi_run_cancel', { leaseHandle: 'lease-1', projectId: 'project-1', runId })
     expect(text(cancelled)).toContain('✓ 已取消')
-    expect(text(cancelled)).toContain('已完成的产物保留在项目里')
+    expect(text(cancelled)).toContain(desktopT('run.kept', {}, 'zh-CN'))
     expect(outcome(cancelled).kind).toBe('run_control')
     expect(service.readFull('project-1', runId)!.status).toBe('cancelled')
 
@@ -272,7 +273,7 @@ describe('MCP conversation journey (A7 · 真 service 全链路)', () => {
     const storyboard = runWithStoryboard.artifacts.find((item) => item.kind === 'storyboard')!
     await call(24, 'nomi_artifact_review', { leaseHandle: 'lease-1', action: 'approve', projectId: 'project-1', runId, artifactId: storyboard.artifactId, expectedVersion: storyboard.version || 1 })
     const materialized = await call(25, 'nomi_run_gate', { leaseHandle: 'lease-1', action: 'materialize', projectId: 'project-1', runId, artifactId: storyboard.artifactId, expectedVersion: storyboard.version || 1 })
-    expect(text(materialized)).toContain('分镜已落到 Nomi 画布')
+    expect(text(materialized)).toContain(desktopT('run.materialized', {}, 'zh-CN'))
     expect(text(materialized)).toContain('canvas-shot-1')
     expect(outcome(materialized)).toMatchObject({ kind: 'storyboard_materialized', bindingCount: 1 })
     expect(service.readFull('project-1', runId)!.artifacts.some((item) => item.kind === 'storyboard' && item.status === 'adopted')).toBe(true)
