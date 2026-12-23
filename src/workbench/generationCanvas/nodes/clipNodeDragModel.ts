@@ -1,6 +1,6 @@
 import { clipVisibleFrames } from '../../timeline/kernel/timelineGeometry'
 import { editTimeline } from '../../timeline/kernel/timelineKernel'
-import { buildSnapPoints, pixelThresholdToFrames, resolveSnap, type SnapResult } from '../../timeline/snapping'
+import { buildSnapPoints, heldSnap, pixelThresholdToFrames, resolveSnap, type SnapResult } from '../../timeline/snapping'
 import type { TimelineClip, TimelineState } from '../../timeline/timelineTypes'
 
 type ClipNodeEditTarget = {
@@ -45,8 +45,7 @@ export function clipNodeClientDeltaToFrames(clientDelta: number, pxPerFrame: num
 }
 
 const findClip = (timeline: TimelineState, clipId: string) => timeline.tracks.flatMap((track) => track.clips).find((clip) => clip.id === clipId)
-const snapPointsAround = (timeline: TimelineState, clipId: string) =>
-  buildSnapPoints(timeline, { excludeClipIds: new Set([clipId]), playheadFrame: timeline.playheadFrame })
+const snapTargets = (timeline: TimelineState, clipId: string) => ({ excludeClipIds: new Set([clipId]), playheadFrame: timeline.playheadFrame })
 
 /** 拖动预览：吸附后问内核「移到这里会怎样」，与松手提交是同一次计算。 */
 export function resolveClipNodeDragTarget({
@@ -62,9 +61,10 @@ export function resolveClipNodeDragTarget({
   const visibleFrames = Math.max(1, clipVisibleFrames(clip))
   let desiredStart = Math.max(0, Math.round(desiredStartFrame))
   let snap: SnapResult | null = null
+  const targets = snapTargets(timeline, clipId)
 
   if (snapping) {
-    const points = snapPointsAround(timeline, clipId)
+    const points = buildSnapPoints(timeline, targets)
     const threshold = pixelThresholdToFrames(pxPerFrame)
     const snapStart = resolveSnap(desiredStart, points, threshold)
     const snapEnd = resolveSnap(desiredStart + visibleFrames, points, threshold)
@@ -79,10 +79,7 @@ export function resolveClipNodeDragTarget({
 
   const moved = editTimeline(timeline, [{ kind: 'move', clipId, startFrame: desiredStart }]).timeline
   const startFrame = findClip(moved, clipId)?.startFrame ?? clip.startFrame
-  const legalSnap = snap && (startFrame === snap.frame || startFrame + visibleFrames === snap.frame)
-    ? snap
-    : null
-  return { timeline: moved, desiredStartFrame: desiredStart, startFrame, snap: legalSnap }
+  return { timeline: moved, desiredStartFrame: desiredStart, startFrame, snap: heldSnap(snap, [startFrame, startFrame + visibleFrames], moved, targets) }
 }
 
 /** Resolve a trim preview from the gesture origin; callers can commit the returned total delta once on pointer-up. */
@@ -100,9 +97,9 @@ export function resolveClipNodeResizeTarget({
   const originEdge = edge === 'left' ? original.startFrame : original.endFrame
   let deltaFrame = Math.round(desiredDeltaFrame)
   let snap: SnapResult | null = null
+  const targets = snapTargets(timeline, clipId)
   if (snapping) {
-    const points = snapPointsAround(timeline, clipId)
-    snap = resolveSnap(originEdge + deltaFrame, points, pixelThresholdToFrames(pxPerFrame))
+    snap = resolveSnap(originEdge + deltaFrame, buildSnapPoints(timeline, targets), pixelThresholdToFrames(pxPerFrame))
     if (snap) deltaFrame = snap.frame - originEdge
   }
 
@@ -114,7 +111,7 @@ export function resolveClipNodeResizeTarget({
     timeline: resized,
     clip,
     deltaFrame: resolvedDelta,
-    snap: snap?.frame === resolvedEdge ? snap : null,
+    snap: heldSnap(snap, [resolvedEdge], resized, targets),
     limited: resolvedDelta !== deltaFrame,
   }
 }

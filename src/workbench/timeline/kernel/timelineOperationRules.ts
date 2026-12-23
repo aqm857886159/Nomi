@@ -103,31 +103,31 @@ function dropBrokenSeams(before: TimelineState, after: TimelineState): TimelineS
 
 /**
  * 按序插入：把一段放到某一帧的唯一规则。
- *  - 落点是空位，或它本来就是最后一段往后拖：原样放下，别的不动。
- *  - 压到别的片段，或到了片尾（正好等于片尾也算）：按中心越过了几个邻居的中点决定排在第几位。
- *    次序没变：停在前后两段之间离落点最近的空位，别的不动。
- *    次序变了：补上它原来空出的位置，后面的整体后推。只补、只推它自己那段长度，别处已有的空位一帧不动。
- *  - 从别的轨过来的：这条轨上没有它空出的位置，只推不补。
- * time 是同一次补和推的新旧对照：这条轨照它排，别的轨也照它跟。
+ *  - 落点是空位：原样放下，别的不动。
+ *  - 压到别的片段，或到了片尾（正好等于片尾也算）：看它的边到没到邻居的中点，到了就排到那一侧，正好压在中点上也算到了。往后挪看末尾；往前挪、从别的轨过来看开头。
+ *    次序没变：别的不动。次序变了：收掉它空出来的时间，再在它停下的地方插进同样长的时间。
+ *    它停在前后两段之间离落点最近的地方；换到最后就紧接着前一段。从别的轨过来的没有空出位置，只插不收。
+ *    所以片尾不动，总空位不变。只有挪的本来就是最后一段时例外：片尾由它自己定，它前面的空位会变。
+ *  - 老项目里叠着的几段当一整段算：让到放得下它为止，不会插进一叠中间。
+ * time 是同一次收和插的新旧对照：这条轨照它排，别的轨也照它跟。
  */
 function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, startFrame: number): { clips: TimelineClip[]; time?: TimeMap } {
   const duration = clip.endFrame - clip.startFrame
   const others = clips.filter((item) => item.id !== clip.id)
   const fromThisTrack = others.length < clips.length
   const free = others.every((item) => startFrame >= item.endFrame || item.startFrame >= startFrame + duration)
-  const wasLast = others.every((item) => item.startFrame < clip.startFrame)
-  if (free && (startFrame < lastEndOf(others) || wasLast || !fromThisTrack)) return { clips: [...others, withClipStartFrame(clip, startFrame)] }
+  if (free && (startFrame < lastEndOf(others) || !fromThisTrack)) return { clips: [...others, withClipStartFrame(clip, startFrame)] }
   const blocks = blocksOf(others)
-  const center = startFrame + duration / 2
-  const index = blocks.filter((block) => (block.startFrame + block.endFrame) / 2 < center).length
-  const low = blocks[index - 1]?.endFrame ?? 0
-  const high = (blocks[index]?.startFrame ?? Number.MAX_SAFE_INTEGER) - duration
-  const sameOrder = fromThisTrack && index === blocks.filter((block) => block.startFrame < clip.startFrame).length
-  if (sameOrder && low <= high) return { clips: [...others, withClipStartFrame(clip, Math.max(low, Math.min(high, startFrame)))] }
-  const close = closeTime(fromThisTrack ? uncovered(clip, blocks) : [])
-  const at = close(blocks[index]?.startFrame ?? low)
-  const time = (frame: number) => openTime(at, duration)(close(frame))
-  return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), withClipStartFrame(clip, at)], time }
+  const onward = fromThisTrack && startFrame > clip.startFrame
+  const index = blocks.map((block) => (block.startFrame + block.endFrame) / 2).filter((middle) => onward ? middle <= startFrame + duration : middle < startFrame).length
+  const stays = fromThisTrack && index === blocks.filter((block) => block.startFrame < clip.startFrame).length
+  const close = closeTime(fromThisTrack && !stays ? uncovered(clip, blocks) : [])
+  const low = index > 0 ? close(blocks[index - 1].endFrame) : 0
+  const next = index < blocks.length ? close(blocks[index].startFrame) : stays ? Number.MAX_SAFE_INTEGER : low
+  const room = Math.max(fromThisTrack ? clip.endFrame - close(clip.endFrame) : duration, low + duration - next)
+  const at = Math.max(low, Math.min(next + room - duration, startFrame))
+  const time = (frame: number) => openTime(at, room)(close(frame))
+  return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), withClipStartFrame(clip, at)], ...(room > 0 ? { time } : {}) }
 }
 
 /** 换结果后这一段占多长：起点不动，最多拉到下一段为止；本来就压着下一段的，最多还是现在这么长。要改这条规则只改这里。 */
@@ -267,7 +267,7 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     const least = Math.min(clip.endFrame - clip.startFrame, Math.max(1, timeline.textClips.filter((item) => shotUnder(shots, item) === clip).length))
     // 现在的边永远算合法：老项目里已经重叠的片段也能照常裁。
     const [current, low, high] = edge === 'left'
-      ? [clip.startFrame, Math.min(clip.startFrame, Math.max(track.clips[index - 1]?.endFrame ?? 0, image ? 0 : sourceStart)), clip.endFrame - least]
+      ? [clip.startFrame, Math.min(clip.startFrame, Math.max(lastEndOf(track.clips.slice(0, index)), image ? 0 : sourceStart)), clip.endFrame - least]
       : [clip.endFrame, clip.startFrame + least, Math.max(clip.endFrame, Math.min(track.clips[index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER, image ? Number.MAX_SAFE_INTEGER : sourceStart + clip.frameCount))]
     const applied = Math.max(low, Math.min(high, current + deltaFrame))
     if (applied !== current + deltaFrame) warn(notes, 'trim_clamped', 'Trim was clamped by the track boundary, source window or its captions')
@@ -295,16 +295,18 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     return { after, resized: true }
   },
 
-  /** 从某一帧起整体挪。画面切在起点上做不成；声音横跨起点的留下，归某一镜的跟那一镜走。指声音轨时镜头没动，只挪那条轨。 */
+  /** 从某一帧起整体挪。画面切在起点上做不成；声音横跨起点的留下，归某一镜的跟那一镜走。没指轨时只挪镜头，背景图、声音、字幕跟着。指声音轨时镜头没动，只挪那条轨。 */
   ripple(timeline, { fromFrame, deltaFrame, trackId }, notes) {
     requireFrame(fromFrame, 'operation.fromFrame')
     requireDelta(deltaFrame)
     if (deltaFrame === 0) { warn(notes, 'ripple_noop', 'deltaFrame is zero'); return timeline }
     const only = trackId === undefined ? null : requireTrack(timeline, trackId, 'operation.trackId')
+    const shots = new Set(shotsOf(timeline).all)
     const tracks = timeline.tracks.map((track, index) => {
       if (only ? track !== only : track.type === 'audio') return track
       if (track.type === 'visual' && track.clips.some((clip) => clip.startFrame < fromFrame && clip.endFrame > fromFrame)) refuse('ripple_inside_clip', `tracks[${index}]`, 'Ripple boundary cannot fall inside a clip')
-      return { ...track, clips: rippleLane(track.clips, fromFrame, deltaFrame, `tracks[${index}]`) }
+      const [ours, riding] = [true, false].map((mine) => track.clips.filter((clip) => (only !== null || shots.has(clip)) === mine))
+      return { ...track, clips: [...rippleLane(ours, fromFrame, deltaFrame, `tracks[${index}]`), ...riding] }
     })
     const after = { ...timeline, tracks }
     return only?.type === 'audio' ? after : { after, time: openTime(fromFrame, deltaFrame) }
