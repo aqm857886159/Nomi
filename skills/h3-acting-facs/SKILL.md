@@ -21,8 +21,8 @@ metadata:
         - video
         - text
       group:
-        zh-CN: 表演与导演
-        en: Acting & directing
+        zh-CN: 导演
+        en: Directing
       slots: []
       source:
         url: https://github.com/lixiaoxiao9888-create/forest-laoli-h3/blob/b7618696e8fa699585842a0aeead87c64207fdaa/forest-laoli-h3/references/acting-facs.md

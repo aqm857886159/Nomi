@@ -21,8 +21,8 @@ metadata:
         - video
         - image
       group:
-        zh-CN: 官方模型指南
-        en: Official model guides
+        zh-CN: 创作流程
+        en: Workflow
       slots: []
       source:
         url: https://github.com/PixVerseAI/skills/blob/e58a7dee1eb9fe1f8a980c669e935bccdcbb12a6/skills/capabilities/pixverse-v7-prompting/SKILL.md

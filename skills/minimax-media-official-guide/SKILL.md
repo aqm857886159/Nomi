@@ -21,8 +21,8 @@ metadata:
         - video
         - image
       group:
-        zh-CN: 官方模型指南
-        en: Official model guides
+        zh-CN: 创作流程
+        en: Workflow
       slots: []
       source:
         url: https://github.com/MiniMax-AI/skills/blob/02853d885acb1abc157477ce00c4d98a8ed14a71/skills/frontend-dev/references/asset-prompt-guide.md

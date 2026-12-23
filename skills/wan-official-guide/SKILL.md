@@ -20,8 +20,8 @@ metadata:
       appliesTo:
         - image
       group:
-        zh-CN: 官方模型指南
-        en: Official model guides
+        zh-CN: 创作流程
+        en: Workflow
       slots: []
       source:
         url: https://github.com/Wan-Video/Wan-skills/blob/3e92371e23b8d43bae0316ae2c87e496675ceb9d/skills/wan2.7-image-skill/SKILL.md

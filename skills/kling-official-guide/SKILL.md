@@ -21,8 +21,8 @@ metadata:
         - video
         - image
       group:
-        zh-CN: 官方模型指南
-        en: Official model guides
+        zh-CN: 创作流程
+        en: Workflow
       slots: []
       source:
         url: https://github.com/klingai-tech/claude-plugin/blob/2155849c3db7509b59d72566337c8a036a00c906/plugins/kling-ai/skills/kling-ai-generate-video/SKILL.md
