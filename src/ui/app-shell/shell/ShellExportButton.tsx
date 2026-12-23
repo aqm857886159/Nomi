@@ -4,7 +4,7 @@ import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useShallow } from 'zustand/react/shallow'
 import { IconChevronDown, IconDownload, IconExternalLink } from '@tabler/icons-react'
-import { AnchoredPopover, ICON_TIER_CLASSES, NomiLoadingMark, WorkbenchButton, WorkbenchMenu } from '../../../design'
+import { AnchoredPopover, ICON_TIERS, NomiLoadingMark, WorkbenchButton, WorkbenchMenu } from '../../../design'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { cn } from '../../../utils/cn'
 import { useGenerationCanvasStore } from '../../../workbench/generationCanvas/store/generationCanvasStore'
@@ -103,9 +103,7 @@ export function ShellExportButton({ compact, projectName }: { compact: boolean; 
       {...(merged && busy ? { 'aria-haspopup': false } : {})}
       onClick={menuOnClick ? undefined : onMainClick}
     >
-      <span className={cn('inline-grid size-4 shrink-0 place-items-center', ICON_TIER_CLASSES.tool)}>
-        {busy ? <NomiLoadingMark size={14} /> : <IconDownload />}
-      </span>
+      {busy ? <NomiLoadingMark size={ICON_TIERS.tool.size} className="shrink-0" /> : <IconDownload />}
       <span className={cn('inline-grid justify-items-center whitespace-nowrap tabular-nums', compact && 'hidden')}>
         {Object.entries(widest).map(([id, sizer]) => (
           <span key={id} className="invisible [grid-area:1/1]" aria-hidden="true" data-shell-export-sizer={id}>{sizer}</span>

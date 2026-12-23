@@ -135,16 +135,16 @@ describe('top-bar MP4 export availability, resolution display, and in-place canc
 
     currentLocale = 'zh-CN'
     expect(exportMarkup().button).toContain('aria-label="导出 MP4"')
-    expect(exportMarkup().button).toContain('data-shell-export-text=\"true\">导出 MP4<')
+    expect(exportMarkup().button).toContain('data-shell-export-text="true">导出 MP4<')
 
     state.timeline.resolution = '720p'
     expect(exportMarkup().button).toContain('aria-label="导出 MP4"')
-    expect(exportMarkup().button).toContain('data-shell-export-text=\"true\">导出 MP4<')
+    expect(exportMarkup().button).toContain('data-shell-export-text="true">导出 MP4<')
 
     currentLocale = 'en'
     state.timeline.resolution = '1080p'
     expect(exportMarkup().button).toContain('aria-label="Export MP4"')
-    expect(exportMarkup().button).toContain('data-shell-export-text=\"true\">Export MP4<')
+    expect(exportMarkup().button).toContain('data-shell-export-text="true">Export MP4<')
   })
 
   it('flips the single pill in-place to clickable Exporting N% · Cancel when busy and disables during cancelling', () => {
