@@ -1,15 +1,13 @@
 {
-  "$comment": "src/ 生产代码里 addEventListener('keydown', ...) 的存量上限（不含 src/design/modalInputLayer.ts 自身、不含测试与 src/devlab）。只许下调、不许新增。新增 Esc 派发走 src/design/modalInputLayer.ts（useModalInputLayer / useModalEscapeHandler）。U-overlay-adopt（0.26）负责收口 useOverlayEscape.ts / ModelSettingsDetailDialog.tsx / SettingsDialog.tsx / director/panels/Popover.tsx 等。",
+  "$comment": "src/ 生产代码里 addEventListener('keydown', ...) 的存量上限（不含 src/design/modalInputLayer.ts 自身、不含测试与 src/devlab）。只许下调、不许新增。新增 Esc 派发走 src/design/modalInputLayer.ts（useModalInputLayer / useModalEscapeHandler）。",
   "maxPerFile": {
     "src/design/AnchoredPopover.tsx": 1,
-    "src/design/useOverlayEscape.ts": 1,
     "src/ui/app-shell/shell/ShellAgentHost.tsx": 1,
     "src/ui/browser/dialog/NomiBrowserDialog.tsx": 1,
     "src/ui/browser/overlay/BrowserAssetOverlayApp.tsx": 1,
     "src/ui/browser/popover/NomiBrowserAssetPopover.tsx": 1,
     "src/ui/browser/popover/useBrowserAssetActions.ts": 2,
     "src/ui/onboarding/ApimartConnectPage.tsx": 1,
-    "src/ui/onboarding/ModelSettingsDetailDialog.tsx": 2,
     "src/ui/onboarding/workflowPage/WorkflowNodeMenu.tsx": 1,
     "src/workbench/assets/AssetLibraryPanel.tsx": 1,
     "src/workbench/generation/list/GenerationListView.tsx": 1,
@@ -29,11 +27,9 @@
     "src/workbench/onboarding/OnboardingSpotlight.tsx": 1,
     "src/workbench/preview/EditingLayoutMenu.tsx": 1,
     "src/workbench/project/useProjectWindowLifecycle.ts": 1,
-    "src/workbench/settings/SettingsDialog.tsx": 2,
     "src/workbench/shortcutSurface.ts": 1,
     "src/workbench/taskCenter/TaskCenterPanel.tsx": 1,
     "src/workbench/timeline/TimelinePanel.tsx": 2,
-    "src/workbench/timeline/TimelineShortcutsDialog.tsx": 1,
     "src/workbench/timeline/timelineGesture.ts": 1
   }
 }

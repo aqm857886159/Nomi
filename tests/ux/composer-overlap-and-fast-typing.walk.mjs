@@ -12,12 +12,12 @@
 //   · 模型从界面上选：底栏模型芯片 → 菜单里点一个能选、又收参考图的模型。不在数据层钉模型——钉出来的是界面上选不到的假现场；
 //   · 参考图：画布底部「导入」经系统文件选择器导入真实 4K 图，再用生成框参考行的「画布点选」把那张卡接进来
 //     （B3 去掉了「改图」方式钮，原来那一颗「加参考」拆成「画布点选」和「+」两颗，方式跟着输入走）；
-//   · 生成供应商、「优化」用的文本模型都是本机回环夹具（tests/ux/agent-runtime-fixture.mjs）：零 key、零花费、出网闸只放行本机；
+//   · 生成供应商、「帮写」用的文本模型都是本机回环夹具（tests/ux/agent-runtime-fixture.mjs）：零 key、零花费、出网闸只放行本机；
 //   · 「生成方式模式栏完整、tab 点得中」那条退役：B3 图片节点没有这一组，视频的在参数面板顶部（对账表写了依据）。
 //
 // 四件真实：打包同构的 dev Electron（隔离 profile）/ 真实页面输入（界面选模型、系统文件选择器导入、画布点选、鼠标拖节点、
-// 键盘逐键输入、Cmd+V 粘贴、点「优化」再点「应用」）/ 真实管线（内置生成供应商档案、模型目录、prompt_refine 文本任务都走产品那条，
-// 只把远端换成本机回环夹具——改写仍然是从编辑器之外写进来的）/ 真实素材（登记表里的真实 4K PNG，3840×2160）。
+// 键盘逐键输入、Cmd+V 粘贴、点「帮写」发送后接受改动）/ 真实管线（内置生成供应商档案、模型目录、prompt_refine 文本任务都走产品那条，
+// 只把远端换成本机回环夹具，接受时由编辑器写入）/ 真实素材（登记表里的真实 4K PNG，3840×2160）。
 //
 // 断言钉的是用户看得见的结果：
 //   · 模型是从界面上选的：选之前芯片上不是它；菜单里列着它；点完芯片显示它、再开菜单勾在它那行；参考入口可点；
@@ -27,7 +27,7 @@
 //   · 底栏芯片文字不被裁断——只允许「有意省略号 + title 全名 + 省略后仍 ≥24px」（当时 1100×720 EN 是现场）；
 //   · 0ms / 5ms 逐键键入 ≥80 字符中英混合串（含空格与标点）后，编辑器与输入逐字相同、文字从未倒退（图片 + 视频节点）；
 //   · 一次性粘贴长文本逐字相同；
-//   · 外部改写（优化 → 应用）把夹具回的那句逐字写进编辑器，之后继续快打不丢字；夹具恰好收到一次带原句的请求；
+//   · 行内帮写（发送 → 预览 → 接受）把夹具回的那句逐字写进编辑器，之后继续快打不丢字；夹具恰好收到一次带原句的请求；
 //   · 全程不点生成：夹具一笔出图请求都没收到。
 //
 // 用法：先 pnpm run build；真实素材目录走 env（素材不进仓库）：
@@ -71,7 +71,7 @@ const MODEL_TIMEOUT = stationTimeout({ operations: 6 })
 const MIXED = 'A samurai walks slowly through a bamboo forest in heavy rain, 镜头从背后跟拍，雨滴打在刀鞘上；camera at waist height (35mm, f/2.8)! 慢动作。'
 const PASTE = '【粘贴】一只橘猫坐在窗台上，窗外是黄昏的城市天际线，暖色逆光。An orange cat on a windowsill at dusk, warm rim light, city skyline outside; 35mm film grain, shallow depth of field.'
 if ([...MIXED].length < 80) throw new Error(`测试串必须 ≥80 字符，现在 ${[...MIXED].length}`)
-// 外部改写：编辑器里先打这一句，夹具（文本模型那头）回下面那一句；断言编辑器逐字等于它，再接着快打追加串。
+// 行内帮写：编辑器里先打这一句，夹具（文本模型那头）回下面那一句；断言编辑器逐字等于它，再接着快打追加串。
 const REWRITE_SOURCE = '一只橘猫坐在窗台上'
 const REWRITE_RESULT = '黄昏时分，一只橘猫安静地坐在老木窗台上，暖色逆光勾出毛边，窗外是虚化的城市天际线。'
 const REWRITE_SUFFIX = ' — then the camera cranes up, 雨停了。'
@@ -411,21 +411,21 @@ async function fitViewAndReselect(win, nodeId, label) {
   await ensureComposerOpen(win, nodeId, `${label}：适应视图后`)
 }
 
-/**
- * 外部改写：点「优化」→「优化提示」→ 夹具（文本模型那头）回 REWRITE_RESULT →「应用提示」。
- * 「应用」是编辑器之外的写入（NodePromptOptimizer → updateNode），编辑器必须逐字显示它。
- */
-async function optimizeAndApply(win, nodeId, locale) {
+/** 先显示行内差异，接受后才把夹具的回复写进提示词。 */
+async function assistAndAccept(win, nodeId, locale) {
   const expected = walk.fixture.expectText({
-    label: 'prompt_refine：优化 → 应用',
+    label: 'prompt_refine：发送 → 预览 → 接受',
     match: (body) => flattenRequestText(body).includes(REWRITE_SOURCE),
     reply: { type: 'text', text: REWRITE_RESULT },
   })
-  await clickOrFail(win.locator(`${composerOf(nodeId)} [data-prompt-tool="optimize"]`), '优化钮')
-  await clickOrFail(win.getByRole('button', { name: uiText(locale, 'generationCommon.optimizer.optimizePrompt'), exact: true }), '优化弹层里的改写钮')
+  const composer = win.locator(composerOf(nodeId))
+  await clickOrFail(composer.locator('[data-prompt-tool="optimize"]'), '打开帮写')
+  const bar = composer.getByRole('group', { name: uiText(locale, 'creationAi.rewrite.barAria'), exact: true })
+  await clickOrFail(bar.getByRole('button', { name: uiText(locale, 'creationAi.rewrite.send'), exact: true }), '发送帮写请求')
   const request = await recorded(expected.received, '文本模型那头收到改写请求', MODEL_TIMEOUT)
-  await clickOrFail(win.getByRole('button', { name: uiText(locale, 'generationCommon.optimizer.apply'), exact: true }), '改写结果的应用钮')
-  await expect.poll(() => readPrompt(win, nodeId), { message: '外部改写（应用提示）逐字写进了编辑器' }).toBe(REWRITE_RESULT)
+  await expectVisible(composer.locator('[data-rewrite-add]').first(), '提示词中显示新增文字')
+  await clickOrFail(composer.getByRole('button', { name: uiText(locale, 'creationAi.rewrite.accept'), exact: true }), '接受帮写结果')
+  await expect.poll(() => readPrompt(win, nodeId), { message: '接受后改写结果逐字写进编辑器' }).toBe(REWRITE_RESULT)
   const refineRequests = walk.fixture.requests.filter((record) => flattenRequestText(record.body).includes(REWRITE_SOURCE))
   expect(refineRequests.length, '文本模型那头恰好收到一次带原句的改写请求（走的是本机回环夹具）').toBe(1)
   return { model: request.body?.model ?? null }
@@ -476,17 +476,17 @@ async function runChinese() {
   await pasteAndCompare(app, win, imageNode, '图片节点·粘贴', PASTE)
   await walk.snap('zh-image-typed')
 
-  // 外部改写：优化 → 应用，编辑器必须逐字显示改写结果；之后继续快打不丢字。
+  // 行内帮写：发送 → 预览 → 接受，编辑器必须逐字显示改写结果；之后继续快打不丢字。
   await clearEditor(win, imageNode)
   await win.keyboard.type(REWRITE_SOURCE, { delay: 0 })
-  const rewrite = await optimizeAndApply(win, imageNode, 'zh-CN')
-  report.external = { source: 'optimizer apply (updateNode)', before: REWRITE_SOURCE, after: REWRITE_RESULT, model: rewrite.model }
-  console.log(`  ✓ 外部改写生效（文本模型 ${rewrite.model}）\n      前：${REWRITE_SOURCE}\n      后：${REWRITE_RESULT}`)
+  const rewrite = await assistAndAccept(win, imageNode, 'zh-CN')
+  report.external = { source: 'inline rewrite (accept)', before: REWRITE_SOURCE, after: REWRITE_RESULT, model: rewrite.model }
+  console.log(`  ✓ 行内帮写生效（文本模型 ${rewrite.model}）\n      前：${REWRITE_SOURCE}\n      后：${REWRITE_RESULT}`)
   await focusEditor(win, imageNode, '点回提示词框')
   await win.keyboard.press('Meta+ArrowDown')
   await win.keyboard.press('End')
   await win.keyboard.type(REWRITE_SUFFIX, { delay: 0 })
-  await expect.poll(() => readPrompt(win, imageNode), { message: '外部改写后继续 0ms 快打，结果 = 改写结果 + 追加串' }).toBe(REWRITE_RESULT + REWRITE_SUFFIX)
+  await expect.poll(() => readPrompt(win, imageNode), { message: '行内帮写后继续 0ms 快打，结果 = 改写结果 + 追加串' }).toBe(REWRITE_RESULT + REWRITE_SUFFIX)
   report.external.appendedIdentical = true
   await walk.snap('zh-after-external-rewrite')
 

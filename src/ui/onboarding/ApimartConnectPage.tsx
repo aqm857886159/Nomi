@@ -18,6 +18,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '../../design'
+import { usePrefersReducedMotion } from '../../design/motion'
 import { modalInputLayerCovers } from '../../design/modalInputLayer'
 import { isMacPlatform, platformModifier } from '../../design/platformShortcut'
 import { cn } from '../../utils/cn'
@@ -66,19 +67,16 @@ function useIsNarrowConnectContainer(containerRef: React.RefObject<HTMLElement |
 }
 
 function useStepAutoCycle(paused: boolean): number {
+  const reduced = usePrefersReducedMotion()
   const [stepIndex, setStepIndex] = React.useState(0)
 
   React.useEffect(() => {
-    if (paused || typeof window === 'undefined') return undefined
-    const reduced =
-      typeof window.matchMedia === 'function'
-      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    if (reduced) return undefined
+    if (paused || reduced) return
     const timer = window.setInterval(() => {
       setStepIndex((prev) => (prev + 1) % 3)
     }, 2000)
     return () => window.clearInterval(timer)
-  }, [paused])
+  }, [paused, reduced])
 
   return stepIndex
 }
