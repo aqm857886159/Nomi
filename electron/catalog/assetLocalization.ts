@@ -157,7 +157,7 @@ export function assertLocalAssetMediaBytes(asset: LocalAsset, mediaKind = assetU
     }
   }
   if (!sniffed && isMarkupMasquerade(asset.bytes)) {
-    throw invalidAsset(`图片素材「${asset.fileName}」的内容实际是 HTML/XML/SVG 文本，不是可用的图片素材。请换一张或重新导入原图。`);
+    throw invalidAsset(desktopT("assetUpload.notAnImage", { name: asset.fileName }));
   }
   const knownRasterTypes = new Set([
     "image/png", "image/jpeg", "image/webp", "image/gif", "image/avif",

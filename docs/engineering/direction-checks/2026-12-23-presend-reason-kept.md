@@ -106,3 +106,11 @@
 - `electron/productionRun/submissionIntent.test.ts`、`submissionOutbox.test.ts`、`electron/telemetry/taskSettlement.test.ts`。
 - `src/workbench/observability/failureExits.parity.test.ts`。
 - 待补（本分支代码提交前先写）：五种发送前失败现状都得 `submission-not-sent`；老存盘记录（`{code:'submission_not_sent'}` 无原因字段）打开句子不变。
+
+## 追加（2026-12-23）：换了抛法的中文句子从基线里「消失」了
+
+本分支把一批报错改成带原因码的写法后，`check:i18n-visible-text` 报基线「自动收缩 9 处」。句子一句没少，是扫描器按写法认（只认内置 `Error` 的第 1 个参数）。原因载体换了，量具没跟着换，门岗把「看不见」记成了「清掉了」。
+
+这次做的：认本分支用到的三种写法（`PreSendError` 第 2 个参数、`invalidAsset`、先存常量再抛），基线一个数不动，反例测试四条（三红一绿）。
+
+这仍是按名字点写法，下一种新写法还会漏。终点是按类认（任意 `*Error` 的任意参数，加同文件小函数转手）；试跑会多出约一百处主干上早就有、没记账的中文，清单在 PR 正文，要单独一件清账后再换认法，本分支不做，也不把它们写进基线。
