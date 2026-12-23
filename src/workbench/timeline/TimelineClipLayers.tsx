@@ -3,6 +3,7 @@ import { IconVolumeOff } from '@tabler/icons-react'
 import { cn } from '../../utils/cn'
 import { NomiImage } from '../../design/media'
 import { ICON_TIERS } from '../../design/iconTiers'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { useFilmstrip } from '../../media/useFilmstrip'
 import { AudioPeakWaveform } from '../generationCanvas/nodes/render/AudioPeakWaveform'
 import type { TimelineClipName } from '../generation/list/storyboardLabels'
@@ -20,6 +21,18 @@ type LayerProps = {
   left: number
   width: number
   height: number
+}
+
+/** 片段和字幕停上去的那句提示。按下就收，指针离开再回来才会再弹：拖、裁、右键菜单开着的时候都不冒出来挡视线。 */
+export function ClipHint({ hint, children }: { hint: string; children: JSX.Element }): JSX.Element {
+  const [open, setOpen] = React.useState(false)
+  const pressed = React.useRef(false)
+  return (
+    <Tooltip open={open} onOpenChange={(next) => setOpen(next && !pressed.current)}>
+      <TooltipTrigger asChild onPointerDownCapture={() => { pressed.current = true; setOpen(false) }} onPointerLeave={() => { pressed.current = false }}>{children}</TooltipTrigger>
+      <TooltipContent side="bottom" align="start">{hint}</TooltipContent>
+    </Tooltip>
+  )
 }
 
 export function TimelineClipWave({ clip, left, width, height, sound }: LayerProps & { sound: ClipSound }): JSX.Element {

@@ -58,6 +58,8 @@ export function DesignSlider({ className, label = null, 'aria-label': ariaLabel,
   return (
     <Slider
       {...props}
+      // Mantine 不把「禁用」写在最外层，变灰要靠它。
+      data-disabled={props.disabled || undefined}
       label={label}
       thumbLabel={ariaLabel}
       size={2}

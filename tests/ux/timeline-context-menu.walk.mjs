@@ -128,9 +128,17 @@ try {
   console.log('  ✓ 时间轴上有可右键的片段')
 
   // ── ① 逐项对账：clip 菜单 8 项，文案 / 顺序 / 快捷键 / 红项与迁移前逐条一致 ──
+  await clip.hover()
+  const hintProbe = await proveProbe(win.getByRole('tooltip'), '指针停在片段上，会弹出名字和时长')
+  // 挪开再回来马上右键：提示还没到弹的时候。菜单开着，它也不许再冒出来盖在旁边。
+  await win.mouse.move(5, 5)
   const clickPoint = await rightClick(clip)
   const seen = await readMenu()
   await snap('01-clip-menu.png')
+  await win.waitForTimeout(500)
+  await expectAbsent(win.getByRole('tooltip'), { provenBy: hintProbe, message: '右键菜单开着的时候，不再弹名字提示' })
+  passed += 1
+  console.log('  ✓ 右键菜单开着的时候，不再弹名字提示')
   const EXPECTED_CLIP = [
     { label: '在播放头处分割', shortcut: 'S', danger: false },
     // 2026-09-08 用户裁决 C1：这一项做的是 ⌘D duplicate，而画布上同名的「复制」是 ⌘C 剪贴板，
@@ -198,8 +206,8 @@ try {
   // ── ⑥ 另一个 target 分支：右键**轨道上空着的地方**应当换成 2 项的那一套 ──
   //    菜单按 target 分四套项集（clip 8 / text 4 / transition 3 / track 2），
   //    只验一套的话「分支挂了、恒回 clip 那套」照样绿。
-  // 一段都没有的行不出现，所以点画面这一行：右边八成处在三段片段之后，那里一定是轨道本体不是片段。
-  await rightClick(win.locator('[data-track-id="videoTrack"]').first(), { dx: 0.8, dy: 0.5 })
+  // 一段都没有的行不出现，所以点画面这一行的最右头：片尾后面总留着空，那里一定是轨道本体不是片段。
+  await rightClick(win.locator('[data-track-id="videoTrack"]').first(), { dx: 1 - 30 / lane.width, dy: 0.5 })
   const trackMenu = await readMenu()
   await snap('04-track-menu.png')
   assert(

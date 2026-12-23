@@ -3,8 +3,8 @@ import { useTimelineEditSession } from './timelineGesture'
 import { useTranslation } from 'react-i18next'
 import { useWorkbenchStore } from '../workbenchStore'
 import { cn } from '../../utils/cn'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { clientXToFrame, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
+import { ClipHint } from './TimelineClipLayers'
 import { TimelineTrackHead } from './TimelineTrackHead'
 import { CAPTION_MIN_WIDTH, textWidth } from './timelineClipFace'
 import { TIMELINE_ROW_HEIGHT } from './timelinePanelBounds'
@@ -70,45 +70,40 @@ export default function TimelineTextTrack(): JSX.Element | null {
           const selected = selectedTextClipId === clip.id
           const text = clip.text || t('timelineEditor.textTrack.empty')
           return (
-            <Tooltip key={clip.id}>
-              <TooltipTrigger asChild>
-                <button
-                  type="button"
-                  className={cn(
-                    'workbench-timeline-text-clip',
-                    'absolute inset-y-0 flex items-center overflow-clip rounded-nomi-sm p-0 text-left text-micro font-medium leading-4',
-                    // 没写字的只画虚线框：窄到放不下字的那些是实底，一眼分得开。
-                    clip.text ? 'border-0 bg-workbench-text-head text-nomi-ink' : 'border border-dashed border-nomi-ink-30 bg-transparent text-nomi-ink-60',
-                    'cursor-grab touch-none active:cursor-grabbing hover:shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
-                    selected && 'shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
-                  )}
-                  style={{ left: frameToPixel(clip.startFrame, scale), width }}
-                  data-text-clip-id={clip.id}
-                  aria-label={text}
-                  onPointerDown={(event) => beginEdit(event, clip, 'body')}
-                  onClick={() => setTimelinePlayhead(clip.startFrame)}
-                >
-                  {width >= CAPTION_MIN_WIDTH || textWidth(text) + 12 <= width ? <span className="sticky left-[var(--workbench-timeline-label-width)] max-w-full flex-none truncate px-1.5">{text}</span> : null}
-                  <span
-                    role="separator"
-                    aria-label={t('timelineEditor.textTrack.resizeLeft')}
-                    className="absolute inset-y-0 left-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink"
-                    onPointerDown={(event) => beginEdit(event, clip, 'left')}
-                    onClick={(event) => event.stopPropagation()}
-                  />
-                  <span
-                    role="separator"
-                    aria-label={t('timelineEditor.textTrack.resizeRight')}
-                    className="absolute inset-y-0 right-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink"
-                    onPointerDown={(event) => beginEdit(event, clip, 'right')}
-                    onClick={(event) => event.stopPropagation()}
-                  />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" align="start">
-                {`${clip.style === 'title' ? t('timelineEditor.textTrack.titleCard') : t('timelineEditor.textTrack.caption')}\u3000${timelineTimecodePrecise(clip.endFrame - clip.startFrame, fps)}\n${text}`}
-              </TooltipContent>
-            </Tooltip>
+            <ClipHint key={clip.id} hint={`${clip.style === 'title' ? t('timelineEditor.textTrack.titleCard') : t('timelineEditor.textTrack.caption')}\u3000${timelineTimecodePrecise(clip.endFrame - clip.startFrame, fps)}\n${text}`}>
+              <button
+                type="button"
+                className={cn(
+                  'workbench-timeline-text-clip',
+                  'absolute inset-y-0 flex items-center overflow-clip rounded-nomi-sm p-0 text-left text-micro font-medium leading-4',
+                  // 没写字的只画虚线框：窄到放不下字的那些是实底，一眼分得开。
+                  clip.text ? 'border-0 bg-workbench-text-head text-nomi-ink' : 'border border-dashed border-nomi-ink-30 bg-transparent text-nomi-ink-60',
+                  'cursor-grab touch-none active:cursor-grabbing hover:shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
+                  selected && 'shadow-[inset_0_0_0_1.5px_var(--nomi-ink)]',
+                )}
+                style={{ left: frameToPixel(clip.startFrame, scale), width }}
+                data-text-clip-id={clip.id}
+                aria-label={text}
+                onPointerDown={(event) => beginEdit(event, clip, 'body')}
+                onClick={() => setTimelinePlayhead(clip.startFrame)}
+              >
+                {width >= CAPTION_MIN_WIDTH || textWidth(text) + 12 <= width ? <span className="sticky left-[var(--workbench-timeline-label-width)] max-w-full flex-none truncate px-1.5">{text}</span> : null}
+                <span
+                  role="separator"
+                  aria-label={t('timelineEditor.textTrack.resizeLeft')}
+                  className="absolute inset-y-0 left-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink"
+                  onPointerDown={(event) => beginEdit(event, clip, 'left')}
+                  onClick={(event) => event.stopPropagation()}
+                />
+                <span
+                  role="separator"
+                  aria-label={t('timelineEditor.textTrack.resizeRight')}
+                  className="absolute inset-y-0 right-0 z-[2] w-1.5 max-w-[33%] cursor-ew-resize hover:bg-nomi-ink"
+                  onPointerDown={(event) => beginEdit(event, clip, 'right')}
+                  onClick={(event) => event.stopPropagation()}
+                />
+              </button>
+            </ClipHint>
           )
         })}
       </div>

@@ -81,6 +81,16 @@ it('配乐音量拖过好几格、同时改两段，松手只留一步撤销，�
   expect(store().timeline.tracks).toEqual(before.tracks)
 })
 
+it('还没有配乐：滑杆灰着，按了拖了都不留撤销', async () => {
+  expect(slider.dataset.disabled).toBeUndefined()
+  act(() => { useWorkbenchStore.setState({ timeline: loadTimeline({ tracks: [] }).timeline }) })
+  const before = undoSteps()
+  expect(slider.dataset.disabled).toBe('true')
+  drag([-3, -9])
+  await release()
+  expect(undoSteps()).toBe(before)
+})
+
 it('拖到一半按 Esc：音量回到按下之前，不留撤销', () => {
   drag([-3, -9])
   expect(volumes()).toEqual([-9, -9])

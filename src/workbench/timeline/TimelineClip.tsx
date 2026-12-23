@@ -2,12 +2,11 @@ import { pulseSnap } from './pulseSnap'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../design/tooltip'
 import { useWorkbenchStore } from '../workbenchStore'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
-import { TimelineClipHead, TimelineClipPicture, TimelineClipWave } from './TimelineClipLayers'
+import { ClipHint, TimelineClipHead, TimelineClipPicture, TimelineClipWave } from './TimelineClipLayers'
 import { useClipSound } from './useClipSound'
 import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW } from './timelinePanelBounds'
@@ -34,7 +33,6 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
 
   const [isDragging, setIsDragging] = React.useState(false)
-  const [hinting, setHinting] = React.useState(false)
   // 剪刀模式：悬停时切点线相对本 clip 左缘的像素位置（null = 不在切点范围/未悬停）
   const [cutPx, setCutPx] = React.useState<number | null>(null)
   // 裁剪提示「裁完多长，少了多少」，只在拖边时出现。
@@ -218,9 +216,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   )
 
   return (
-    // 按下就收，拖着、裁着的时候不弹：裁剪有自己的提示，别的字挡视线。
-    <Tooltip open={hinting && !isDragging && !trimming} onOpenChange={setHinting}>
-    <TooltipTrigger asChild>
+    <ClipHint hint={hint}>
     <div
       className="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing"
       role="group"
@@ -279,7 +275,6 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         setCutPx(frameInto > 3 && frameInto < clipVisibleFrames(clip) - 3 ? px : null)
       }}
       onPointerLeave={splitMode ? () => setCutPx(null) : undefined}
-      onPointerDownCapture={() => setHinting(false)}
       onPointerDown={beginDrag}
     >
       <div
@@ -319,9 +314,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         </span>
       ) : null}
     </div>
-    </TooltipTrigger>
-    <TooltipContent side="bottom" align="start">{hint}</TooltipContent>
-    </Tooltip>
+    </ClipHint>
   )
 }
 
