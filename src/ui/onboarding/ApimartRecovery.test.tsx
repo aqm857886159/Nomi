@@ -71,7 +71,7 @@ function clickExternal(button: HTMLElement, path: string) {
 
 it.each([
   ['zh-CN', '额度为 0'],
-  ['en', 'quota is 0'],
+  ['en', 'limit is 0'],
 ])('shows actionable Key quota recovery in %s and rechecks the saved key', async (locale, reason) => {
   await i18n.changeLanguage(locale)
   const enter = await submit(received(52, 0))
