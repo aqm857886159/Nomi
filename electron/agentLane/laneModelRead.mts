@@ -84,7 +84,11 @@ export function createLaneModelRead(
                 ? `Retry with one of: ${found.nearest.join(', ')}.`
                 : 'Call list_models for the thin list, then copy one full name exactly.'],
             };
-      return { content: [{ type: 'text' as const, text: JSON.stringify(payload) }], details: payload };
+      return {
+        content: [{ type: 'text' as const, text: JSON.stringify(payload) }],
+        details: payload,
+        ...(found.ok ? {} : { isError: true }),
+      };
     }
     const rows = all
       .filter(entry => args.kind === undefined || entry.kind === args.kind)
