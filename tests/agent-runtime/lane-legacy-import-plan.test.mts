@@ -40,7 +40,7 @@ test('host plan preserves array order and N+T including empty assistant and non-
     { threadId: 'a', kind: 'task', task: { kind: 'production-run', runId: 'must-not-execute' } },
   ])], binding, labels);
   const conversation = result.conversations.find(item => item.key === 'host:a')!;
-  assert.equal(conversation.expectedParts, 5);
+  assert.equal(conversation.expectedParts, 4);
   assert.deepEqual(conversation.operations.map(op => op.sourceIndex), [0, 1, 2, 2, 3]);
   assert.deepEqual(conversation.operations.map(op => op.type === 'message' ? op.message.role : op.customType),
     ['user', 'assistant', 'assistant', 'toolResult', 'nomi.ui.legacy']);
@@ -74,7 +74,7 @@ test('AI SDK preserves explicit null output and mixed assistant parts, archives 
     { role: 'user', content: [{ type: 'file', data: 'file:///never-read' }] },
   ] } })], binding, labels).conversations[0];
   assert.deepEqual(plan.operations.map(op => op.sourceIndex), [0, 1, 2, 3]);
-  assert.equal(plan.expectedParts, 6);
+  assert.equal(plan.expectedParts, 5);
   const output = plan.operations[1];
   assert.ok(output.type === 'message' && output.message.role === 'toolResult');
   assert.deepEqual(output.message.content, [{ type: 'text', text: 'null' }]);

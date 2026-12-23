@@ -50,9 +50,9 @@ function withoutTaskNotes(text: string): string {
     .join('\n')}\n`;
 }
 
-/** `entrySeq` 是这一条在文件里的行位，多两行记录它自然往后挪；比的是投出来的段本身。 */
+/** `entrySeq` 与 `_meta.nomi.resultEntrySeq` 都是文件里的行位，多两行记录它们自然往后挪；比的是投出来的段本身。 */
 const withoutFilePosition = (parts: readonly object[]): object[] =>
-  parts.map((part) => Object.fromEntries(Object.entries(part).filter(([key]) => key !== 'entrySeq')));
+  JSON.parse(JSON.stringify(parts, (key, value) => (key === 'entrySeq' || key === 'resultEntrySeq' ? undefined : value))) as object[];
 
 test('真实旧会话里的两条 nomi.ui.task（挂在对话链中间）：重开不多不少一段，旧行原样留在盘上', async (t: TestContext) => {
   const fixture = await createLaneFixture(t, []);

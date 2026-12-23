@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { estimateTokens } from '@earendil-works/pi-coding-agent';
 
+import { laneToolTextOf } from '../../electron/shared/agentLane/laneContracts.js';
 import { createExtendedLaneTools, type LaneExtendedPort } from '../../electron/agentLane/laneExtendedTools.js';
 import type { LaneToolDescriptor } from '../../electron/agentLane/laneRuntimePort.js';
 import { createLaneTools } from '../../electron/agentLane/laneTools.mjs';
@@ -117,9 +118,9 @@ async function firstCallSucceeds(t: TestContext, arm: 'with-tolerance' | 'withou
   ]);
   const lane = await fixture.openLane({ ...fixture.options, tools: arm === 'with-tolerance' ? tools : withoutTolerance(tools) });
   await lane.execute({ kind: 'prompt', text: 'Save the storyboard.' });
-  const result = lane.projection().parts.find((part) => part.kind === 'tool-result' && part.toolCallId === 'first');
-  assert.ok(result?.kind === 'tool-result');
-  return { ok: !result.isError, text: result.text, writes };
+  const result = lane.projection().parts.find((part) => part.kind === 'tool' && part.toolCall.toolCallId === 'first');
+  assert.ok(result?.kind === 'tool' && (result.toolCall.status === 'completed' || result.toolCall.status === 'failed'));
+  return { ok: result.toolCall.status === 'completed', text: laneToolTextOf(result.toolCall), writes };
 }
 
 for (const shape of MALFORMED) {

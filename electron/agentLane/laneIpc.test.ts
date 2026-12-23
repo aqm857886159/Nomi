@@ -130,10 +130,18 @@ describe('desktop lane lifecycle', () => {
       active: {
         lane: 'main',
         parts: [
-          { sequence: 0, entryId: 'e1', entrySeq: 1, contentIndex: 0, kind: 'tool-result', toolCallId: 'ok-call', toolName: 'look_at_canvas',
-            text: hugeJson, isError: false, nextAction: { kind: 'none', userSees: 'canvas read', operationId: 'op-42' } },
-          { sequence: 1, entryId: 'e2', entrySeq: 2, contentIndex: 0, kind: 'tool-result', toolCallId: 'err-call', toolName: 'draft_shots',
-            text: 'aspectRatio: expected 16:9', isError: true, failure: { code: 'generation_input_invalid', issues: [{ path: 'aspectRatio', kind: 'not_allowed', allowed: ['16:9'] }] } },
+          { sequence: 0, entryId: 'e1', entrySeq: 1, contentIndex: 0, kind: 'tool',
+            toolCall: {
+              toolCallId: 'ok-call', title: 'look_at_canvas', name: 'look_at_canvas', kind: 'other', status: 'completed',
+              content: [{ type: 'content', content: { type: 'text', text: hugeJson } }],
+              _meta: { nomi: { nextAction: { kind: 'none', userSees: 'canvas read', operationId: 'op-42' } } },
+            } },
+          { sequence: 1, entryId: 'e2', entrySeq: 2, contentIndex: 0, kind: 'tool',
+            toolCall: {
+              toolCallId: 'err-call', title: 'draft_shots', name: 'draft_shots', kind: 'other', status: 'failed',
+              content: [{ type: 'content', content: { type: 'text', text: 'aspectRatio: expected 16:9' } }],
+              _meta: { nomi: { failure: { code: 'generation_input_invalid', issues: [{ path: 'aspectRatio', kind: 'not_allowed', allowed: ['16:9'] }] } } },
+            } },
         ],
         running: false, queues: [],
         usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0,
@@ -158,12 +166,20 @@ describe('desktop lane lifecycle', () => {
       const pushed = sender.send.mock.calls.at(-1)?.[1] as LaneWorkspaceProjection
       const okPart = pushed.active.parts[0]
       const errPart = pushed.active.parts[1]
-      expect(okPart).toMatchObject({ kind: 'tool-result', toolCallId: 'ok-call', isError: false, text: '',
-        nextAction: { kind: 'none', userSees: 'canvas read', operationId: 'op-42' } })
-      expect(errPart).toMatchObject({ kind: 'tool-result', toolCallId: 'err-call', isError: true,
-        text: 'aspectRatio: expected 16:9', failure: { code: 'generation_input_invalid' } })
+      expect(okPart).toMatchObject({ kind: 'tool', toolCall: {
+        toolCallId: 'ok-call', status: 'completed',
+        _meta: { nomi: { nextAction: { kind: 'none', userSees: 'canvas read', operationId: 'op-42' } } },
+      } })
+      expect(okPart?.kind === 'tool' ? okPart.toolCall.content : 'wrong').toBeUndefined()
+      expect(errPart).toMatchObject({ kind: 'tool', toolCall: {
+        toolCallId: 'err-call', status: 'failed',
+        content: [{ type: 'content', content: { type: 'text', text: 'aspectRatio: expected 16:9' } }],
+        _meta: { nomi: { failure: { code: 'generation_input_invalid' } } },
+      } })
       // 主进程原始投影未被就地篡改
-      expect(initial.active.parts[0]?.kind === 'tool-result' ? initial.active.parts[0].text : '').toBe(hugeJson)
+      const initialFirst = initial.active.parts[0]
+      expect(initialFirst?.kind === 'tool' ? initialFirst.toolCall.content : undefined)
+        .toEqual([{ type: 'content', content: { type: 'text', text: hugeJson } }])
     } finally { await registration.dispose() }
   })
 

@@ -144,31 +144,34 @@ describe('#9 视频节点已选了模型 / 档案之后改稿加锚', () => {
 
 const withModel = (id: string) => state().updateNode(id, { meta: { ...(state().nodes.find((n) => n.id === id)!.meta as Record<string, unknown>), modelKey: 'seedance-2-5', modelVendor: 'kie', archetype: { id: 'seedance-2.5', modeId: 'omni' } } } as never)
 
-describe('#8/#21 与「出图后自动补 @」的桥同走一条边：一对只一条，桥补的 @ 不被改稿抹掉', () => {
+describe('#8/#21 已有显式锚边不重连，历史自动引用随改稿保留', () => {
   const named = (shotId: string, title: string): MaterializeShotInput => ({ ...anchor(shotId, 'character', '定妆'), title })
   const mentioningVideo = (anchorIds: string[], revision = 1): MaterializeShotInput => ({ ...video('s-1', anchorIds, revision), prompt: '老渔夫在雾港收网' })
 
-  it('锚出图后桥又连同一对：边仍只有一条，@ 写进视频提示词、账本记下', async () => {
+  it('显式锚边已有，点击也不重复补边、改词或改账本', async () => {
     const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [named('a-char', '老渔夫'), mentioningVideo(['a-char'])] })
     const anchorId = nodeOf(landed, 'a-char').id
     const target = nodeOf(landed, 's-1').id
     withModel(target)
     expect(state().edges.filter((e) => e.source === anchorId && e.target === target)).toHaveLength(1)
     state().updateNode(anchorId, { result: { id: 'r', type: 'image', url: 'nomi-local://asset/p/char.png', createdAt: 1 }, status: 'success' } as never)
-    applyCanvasAutoReference(anchorId)
+    applyCanvasAutoReference(target)
     expect(state().edges.filter((e) => e.source === anchorId && e.target === target)).toHaveLength(1)
     const after = state().nodes.find((n) => n.id === target)!
-    expect(after.prompt).toContain(encodeMention('nomi-local://asset/p/char.png'))
-    expect((after.meta as Record<string, unknown>)[CANVAS_AUTO_REFERENCED_META_KEY]).toEqual([anchorId])
+    expect(after.prompt).toBe('老渔夫在雾港收网')
+    expect((after.meta as Record<string, unknown>)[CANVAS_AUTO_REFERENCED_META_KEY]).toBeUndefined()
   })
 
-  it('桥补了 @ 之后 Agent 只改锚依赖（没改提示词）：@ 与账本原样留着', async () => {
+  it('旧项目补了 @ 之后 Agent 只改锚依赖（没改提示词）：@ 与账本原样留着', async () => {
     const landed = await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [named('a-char', '老渔夫'), named('a-scene', '雾港'), mentioningVideo(['a-char'])] })
     const anchorId = nodeOf(landed, 'a-char').id
     const target = nodeOf(landed, 's-1').id
     withModel(target)
     state().updateNode(anchorId, { result: { id: 'r', type: 'image', url: 'nomi-local://asset/p/char.png', createdAt: 1 }, status: 'success' } as never)
-    applyCanvasAutoReference(anchorId)
+    state().updateNode(target, {
+      prompt: `老渔夫${encodeMention('nomi-local://asset/p/char.png')}在雾港收网`,
+      meta: { ...state().nodes.find(node => node.id === target)?.meta, [CANVAS_AUTO_REFERENCED_META_KEY]: [anchorId] },
+    })
     const before = state().nodes.find((n) => n.id === target)!
     await materializeShots({ materializationOperationId: OP, runId: 'run-1', shots: [named('a-char', '老渔夫'), named('a-scene', '雾港'), mentioningVideo(['a-char', 'a-scene'], 2)] })
     const after = state().nodes.find((n) => n.id === target)!

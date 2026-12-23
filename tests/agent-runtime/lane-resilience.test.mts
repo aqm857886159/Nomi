@@ -12,7 +12,7 @@ import type { LaneToolDescriptor } from '../../electron/agentLane/laneRuntimePor
 import { bindLaneTool } from '../../electron/agentLane/laneRuntimePort.js';
 import { projectLaneSnapshot, type LaneModelFacts } from '../../electron/shared/agentLane/laneProjection.js';
 import { normalizeProviderErrorText } from '../../electron/agentLane/laneProviderGuard.mjs';
-import type { LaneProjection, LaneRetry } from '../../electron/shared/agentLane/laneContracts.js';
+import { laneToolTextOf, type LaneProjection, type LaneRetry } from '../../electron/shared/agentLane/laneContracts.js';
 import { LANE_READ_TOOL_TIMEOUT_MS } from '../../electron/shared/agentLane/laneToolContract.js';
 import { createLaneFixture, FIXTURE_DESCRIBE, mustConfirm, readFixtureNativeEntries } from './laneFixture.mjs';
 import { decideProblem } from '../../electron/shared/observability/errorTaxonomy.js';
@@ -38,7 +38,17 @@ function collectRetries(lane: { subscribe(listener: (next: LaneProjection) => vo
 }
 
 function toolResults(projection: LaneProjection) {
-  return projection.parts.filter((part) => part.kind === 'tool-result');
+  return projection.parts.flatMap((part) => (
+    part.kind === 'tool' && (part.toolCall.status === 'completed' || part.toolCall.status === 'failed')
+      ? [{
+          kind: 'tool-result' as const,
+          toolCallId: part.toolCall.toolCallId,
+          toolName: part.toolCall.name ?? part.toolCall.title,
+          isError: part.toolCall.status === 'failed',
+          text: laneToolTextOf(part.toolCall),
+        }]
+      : []
+  ));
 }
 
 // ── G3c · 看门狗存在 ──────────────────────────────────────────────────────────
@@ -458,7 +468,7 @@ const READ_CALL = [{ id: 'read-1', name: 'read_script', arguments: {} }];
 const UNDECLARED_LIMIT = 16_384;
 
 function toolCalls(projection: LaneProjection) {
-  return projection.parts.filter((part) => part.kind === 'tool-call');
+  return projection.parts.filter((part) => part.kind === 'tool');
 }
 
 async function truncationDiagnostics(projectDir: string) {
