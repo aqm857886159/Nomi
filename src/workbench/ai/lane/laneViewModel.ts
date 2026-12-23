@@ -37,7 +37,6 @@ import type { LaneToolPublicFailure } from '../../../../electron/shared/agentLan
 import type { AssistantFailureFacts } from './laneCommandFailure'
 import type { V4InterventionSource } from '../v4/agentPanelV4Intervention'
 import { resolveModelToolCapabilityId } from '../../../../electron/shared/agentCapabilities/modelFacingToolRegistry'
-import { inferTargetSurfaceForTool } from '../../../../electron/shared/agentCapabilities/capabilityErrorProjection'
 import { actionFamilyForCapability } from '../v4/agentPanelV4ActionFamily'
 import type {
   ContextUsage,
@@ -408,16 +407,7 @@ export function laneViewModel(projection: LaneProjection, labels: LaneViewModelL
     let failureEnvelope = part.isError ? part.failure : undefined
     let failure = part.isError ? labels.toolFailure(part.text, part.failure) : undefined
     if (part.isError && !part.failure && !failure) {
-      if (part.text.startsWith('surface_authority_denied:')) {
-        const target = /requires the ([a-z_-]+) surface/i.exec(part.text)?.[1]
-        const targetSurface = inferTargetSurfaceForTool(slot.toolName, target)
-        failureEnvelope = {
-          code: 'surface_authority_denied',
-          recoveryAction: 'feedback',
-          ...(targetSurface ? { targetSurface } : {}),
-        }
-        failure = labels.toolFailure(part.text, failureEnvelope) ?? (redactResidentSensitiveText(part.text) || undefined)
-      } else if (NATIVE_TOOL_NAMES.has(slot.toolName)) {
+      if (NATIVE_TOOL_NAMES.has(slot.toolName)) {
         failureEnvelope = { code: 'tool_execution_failed', recoveryAction: 'feedback' }
         const firstLine = redactResidentSensitiveText(part.text.split(/\r?\n/, 1)[0]?.replace(/\bNext:.*$/i, '').trim() ?? '')
         failure = firstLine || labels.toolFailure(part.text, failureEnvelope) || undefined

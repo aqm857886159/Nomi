@@ -1,3 +1,4 @@
+import { generationFailedToast } from './_generationLockExitListChecks.mjs'
 import { confirmLockExitSpend } from './_generationLockExitHosting.mjs'
 import { expectCssColor, expectToken } from './_generationLockExitApprovedCard.mjs'
 import { findCanvasBlankPoint, waitForCanvasViewportSettled } from './_canvasHit.mjs'
@@ -91,7 +92,7 @@ export async function threePageLockExitJourney(input) {
     const frameCounts = page.locator(GROUP_FRAME_SELECTOR).first().locator('[data-batch-counts]')
     await expect(frameCounts).toBeInViewport()
     await expect(frameCounts).toHaveText(locale === 'en' ? 'Done 1 · 4 failed' : '已完成 1 · 失败 4', { timeout: stationTimeout({ operations: 5 }) })
-    await expect(page.locator('[data-notification-reason="generation-failed"]')).toHaveCount(0)
+    await expectAbsent(generationFailedToast(page), { provenBy: input.failureProof, message: '组框已显示失败数，不应重复通知' })
     proxy.setLimit(2)
     const failed = (await nodes()).find(n => n.status === 'error' && n.meta?.shotId)
     assert.ok(failed)
