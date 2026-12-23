@@ -513,6 +513,7 @@ export function buildNomiLaunchEnv({ extraEnv = {}, userDataDir, settingsDir, pr
     ...(settingsDir ? { NOMI_SETTINGS_DIR: settingsDir } : {}),
     ...(projectsDir ? { NOMI_PROJECTS_DIR: projectsDir } : {}),
     ...(capabilityDir ? { NOMI_CAPABILITY_DIR: capabilityDir } : {}),
+    ...(String(capabilityDir || extraEnv.NOMI_CAPABILITY_DIR || '').trim() && !Object.hasOwn(extraEnv, 'NOMI_MCP_HTTP_PORT') && !Object.hasOwn(baseEnv, 'NOMI_MCP_HTTP_PORT') ? { NOMI_MCP_HTTP_PORT: '0' } : {}),
   }
   // ELECTRON_RUN_AS_NODE=1 会让 electron 退化成纯 node：不开窗、不起渲染层，于是又是一次
   // 「干等到超时」。它常被别的工具链顺手塞进环境里（我们自己 spawn MCP 子进程时也会用），

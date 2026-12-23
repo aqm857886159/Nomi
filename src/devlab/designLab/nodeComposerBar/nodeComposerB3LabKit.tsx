@@ -4,7 +4,7 @@
 // 模型目录用 `seedModelCatalogForTests` 种最外面那一次取数（认档案 / 算参数 / 渲染照常走）。
 // 这里不画任何一个像素：形态长什么样由生产组件决定，改了真身，这一屏跟着变。
 //
-// 参考图是仓库里的小 SVG（tests/ux/fixtures/b3-refs/），文件名就是素材名——提示词里的小块和悬停提示读的就是它。
+// 参考图来自 ./referencePictures（图写在包里，不走网络），图名就是素材名——提示词里的小块和悬停提示读的就是它。
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LabCanvasViewport } from '../labCanvasViewport'
@@ -17,6 +17,7 @@ import type { ModelOption } from '../../../config/models'
 import type { VendorPricePreview } from '../../../../electron/shared/contracts/vendorPricePreview'
 import { MODEL_ARCHETYPES } from '../../../../electron/shared/modelArchetypes/builtInCatalog'
 import type { GenerationCanvasEdge, GenerationCanvasEdgeMode, GenerationCanvasNode } from '../../../workbench/generationCanvas/model/generationCanvasTypes'
+import { referencePictureUrl, seedUploadedPictures, type ReferencePictureRef } from './referencePictures'
 
 export const B3_CELL_WIDTH = 900
 export const B3_CELL_HEIGHT = 640
@@ -24,14 +25,6 @@ const NODE_LEFT = 150
 const NODE_TOP = 40
 const NODE_WIDTH = 340
 const NODE_HEIGHT = 130
-
-/** 仓库里的小图。文件名 = 素材名。 */
-const REF_DIR = '/tests/ux/fixtures/b3-refs'
-// 名字后面带 #k 的同一张图是「另一条引用」（URL 加 ?i=k 区分）：参考槽按 URL 去重，要摆出 30 张得有 30 个不同的 URL。
-const refUrl = (name: string): string => {
-  const [base = name, salt] = name.split('#')
-  return `${window.location.origin}${REF_DIR}/${encodeURIComponent(base)}.svg${salt ? `?i=${salt}` : ''}`
-}
 
 export type B3Model = 'seedance' | 'seedance2Apimart' | 'seedance25' | 'seedance25Apimart' | 'kling4' | 'wan' | 'gpt-image' | 'imagen' | 'soul'
 
@@ -154,11 +147,11 @@ export type B3Scenario = {
   modelLabel?: string
   prompt?: string
   /** 连线进来的参考：画布上另有一张图节点，标题 = 素材名。 */
-  edgeRefs?: readonly { name: string; mode?: GenerationCanvasEdgeMode }[]
+  edgeRefs?: readonly { name: ReferencePictureRef; mode?: GenerationCanvasEdgeMode }[]
   /** 上传 / 素材库放进来的参考（进参考数组）。 */
-  arrayRefs?: readonly string[]
+  arrayRefs?: readonly ReferencePictureRef[]
   /** 首尾帧里上传放进去的图。 */
-  frames?: { first?: string; last?: string }
+  frames?: { first?: ReferencePictureRef; last?: ReferencePictureRef }
   /** 连进来的文字节点。 */
   textChip?: string
   /** 连进来的视频 / 音频节点个数（边界：全能参考放满 10 段视频 + 10 段音频）。 */
@@ -206,9 +199,9 @@ function buildNodes(scenario: B3Scenario): { nodes: GenerationCanvasNode[]; edge
       aspect_ratio: scenario.kind === 'video' ? '16:9' : '1:1',
       ...(scenario.kind === 'video' ? { duration: 5, resolution: '720p', generate_audio: true } : { resolution: '2K' }),
     }),
-    ...(scenario.arrayRefs?.length ? { referenceImageUrls: scenario.arrayRefs.map(refUrl) } : {}),
-    ...(scenario.frames?.first ? { firstFrameUrl: refUrl(scenario.frames.first) } : {}),
-    ...(scenario.frames?.last ? { lastFrameUrl: refUrl(scenario.frames.last) } : {}),
+    ...(scenario.arrayRefs?.length ? { referenceImageUrls: scenario.arrayRefs.map(referencePictureUrl) } : {}),
+    ...(scenario.frames?.first ? { firstFrameUrl: referencePictureUrl(scenario.frames.first) } : {}),
+    ...(scenario.frames?.last ? { lastFrameUrl: referencePictureUrl(scenario.frames.last) } : {}),
     ...(scenario.modeSwitchNotice ? { modeSwitchNotice: scenario.modeSwitchNotice } : {}),
     ...scenario.params,
   }
@@ -233,7 +226,7 @@ function buildNodes(scenario: B3Scenario): { nodes: GenerationCanvasNode[]; edge
     position: { x: -400, y: index * 140 },
     size: { width: 120, height: 90 },
     status: 'success',
-    result: { id: `b3-src-${index}-r`, type: 'image', url: refUrl(ref.name), createdAt: 1 },
+    result: { id: `b3-src-${index}-r`, type: 'image', url: referencePictureUrl(ref.name), createdAt: 1 },
   } as GenerationCanvasNode))
   const textNodes: GenerationCanvasNode[] = scenario.textChip
     ? [{ id: 'b3-text', kind: 'text', categoryId: 'shots', title: scenario.textChip, prompt: '', position: { x: -400, y: 500 }, size: { width: 120, height: 90 }, status: 'success', result: { id: 'b3-text-r', type: 'text', text: scenario.textChip, createdAt: 1 } } as GenerationCanvasNode]
@@ -247,7 +240,7 @@ function buildNodes(scenario: B3Scenario): { nodes: GenerationCanvasNode[]; edge
     position: { x: -700, y: index * 140 },
     size: { width: 120, height: 90 },
     status: 'success',
-    result: { id: `b3-${kind}-${index}-r`, type: kind, url: `${window.location.origin}/lab-media/${kind}-${index}.${kind === 'video' ? 'mp4' : 'mp3'}`, ...(kind === 'video' ? { thumbnailUrl: refUrl(`海边傍晚#v${index}`) } : {}), createdAt: 1 },
+    result: { id: `b3-${kind}-${index}-r`, type: kind, url: `${window.location.origin}/lab-media/${kind}-${index}.${kind === 'video' ? 'mp4' : 'mp3'}`, ...(kind === 'video' ? { thumbnailUrl: referencePictureUrl(`海边傍晚#v${index}`) } : {}), createdAt: 1 },
   } as GenerationCanvasNode)))
   const edges: GenerationCanvasEdge[] = [
     ...media.map((node, index): GenerationCanvasEdge => ({ id: `b3-edge-${node.id}`, source: node.id, target: targetId, mode: 'reference', order: 50 + index })),
@@ -263,13 +256,10 @@ function buildNodes(scenario: B3Scenario): { nodes: GenerationCanvasNode[]; edge
     position: { x: 800 + (index % 20) * 260, y: Math.floor(index / 20) * 220 },
     size: { width: 240, height: 180 },
     status: 'success',
-    result: { id: `b3-filler-${index}-r`, type: 'image', url: refUrl(`画面#${index}`), createdAt: 1 },
+    result: { id: `b3-filler-${index}-r`, type: 'image', url: referencePictureUrl(`海边清晨#${index}`), createdAt: 1 },
   } as GenerationCanvasNode))
   return { nodes: [target, ...sources, ...media, ...textNodes, ...fillers], edges, targetId }
 }
-
-/** 提示词里的引用：`@[asset:url]`，名字由生产的 ReferenceNamesContext 现算。 */
-export const mention = (name: string): string => `@[asset:${encodeURIComponent(refUrl(name))}]`
 
 function useLabLocale(locale: B3Scenario['locale']): boolean {
   const { i18n } = useTranslation()
@@ -300,6 +290,7 @@ export function ComposerB3Stage({ scenario }: { scenario: B3Scenario }): JSX.Ele
   const built = React.useMemo(() => buildNodes(scenario), [scenario])
   const [ready, setReady] = React.useState(false)
   React.useLayoutEffect(() => {
+    seedUploadedPictures([...(scenario.arrayRefs ?? []), ...[scenario.frames?.first, scenario.frames?.last].filter((ref) => ref !== undefined)])
     if (scenario.archetypeId) {
       // 按档案拼的格：目录 = 这一种节点的全部档案（真数据），每种方式档都种上。
       const kind = scenario.kind
@@ -340,7 +331,7 @@ export function ComposerB3Stage({ scenario }: { scenario: B3Scenario }): JSX.Ele
     useWorkbenchStore.setState({ activeCategoryId: 'shots' })
     useGenerationCanvasStore.setState({ nodes: built.nodes, edges: built.edges, selectedNodeIds: [built.targetId] })
     setReady(true)
-  }, [built, scenario.secondChannel, scenario.archetypeId, scenario.kind, scenario.quote])
+  }, [built, scenario.secondChannel, scenario.archetypeId, scenario.kind, scenario.quote, scenario.arrayRefs, scenario.frames])
   const node = useGenerationCanvasStore((state) => state.nodes.find((candidate) => candidate.id === built.targetId))
   const stageRef = React.useRef<HTMLDivElement>(null)
 

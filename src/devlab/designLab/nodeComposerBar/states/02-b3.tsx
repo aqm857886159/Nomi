@@ -3,7 +3,8 @@
 // 格 id 与画布样张的格名对应（B3a…B3p、E1d），拍板对账时一眼对得上。
 // 同一格的英文 / 暗色由证据脚本加 `?lang=en` `?scheme=dark` 再截一遍（tests/ux/b1a-composer-b3-evidence.mjs），这里只登记中文浅色一份。
 import React from 'react'
-import { ComposerB3Stage, mention, type B3Scenario } from '../nodeComposerB3LabKit'
+import { ComposerB3Stage, type B3Scenario } from '../nodeComposerB3LabKit'
+import { mention, type ReferencePicture, type ReferencePictureRef } from '../referencePictures'
 import type { LabState } from '../../labScreen'
 
 const SOURCE = 'docs/design/boards/2026-10-18/ComposerB3.board.json（画布「Nomi 0.24 交互方案」B3 / E1 各格）'
@@ -15,9 +16,9 @@ const MIRRORS = [
 
 const THREE_REFS_PROMPT = `${mention('女主肖像')} 的人物走进 ${mention('海边小镇')}，树影按 ${mention('树林')}，镜头缓慢推近。`
 
-const SEVEN = ['女主肖像', '海边小镇', '树林', '海边清晨', '海边傍晚', '纸船', '落叶']
+const SEVEN: readonly ReferencePicture[] = ['女主肖像', '海边小镇', '树林', '海边清晨', '海边傍晚', '纸船', '落叶']
 /** 30 张参考（Seedance 2.5 的参考上限）：七张图轮着用，每张带不同的 #k 好让 URL 不重。 */
-const THIRTY_REFS = Array.from({ length: 30 }, (_, index) => `${SEVEN[index % SEVEN.length]}#${index}`)
+const THIRTY_REFS = Array.from({ length: 30 }, (_, index): ReferencePictureRef => `${SEVEN[index % SEVEN.length]!}#${index}`)
 
 const stage = (scenario: B3Scenario): (() => React.JSX.Element) => () => <ComposerB3Stage scenario={scenario} />
 

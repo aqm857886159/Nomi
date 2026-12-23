@@ -28,7 +28,6 @@
     "electron/capabilityCore/generationDomain.wiring.test.ts",
     "electron/capabilityCore/generationProviderBootstrap.test.ts",
     "electron/capabilityCore/liveGenerationRuntime.test.ts",
-    "electron/capabilityCore/mcpStdioServer.generationPorts.test.ts",
     "electron/capabilityCore/projectSessionRuntime.production.test.ts",
     "electron/capabilityCore/projectSurfaceSession.test.ts",
     "electron/capabilityCore/usableVideoModelCandidates.test.ts",
