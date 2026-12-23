@@ -382,7 +382,7 @@ describe('创作者刚改好的一镜，Agent 不会按旧印象盖回去（先�
       otherChangedFields: ['durationSec'],
       otherChangedValues: { durationSec: 8 },
     })
-    expect((reply as { notice?: string }).notice).toContain('这一镜的时长你刚改过')
+    expect((reply as { notice?: string }).notice).toContain('The creator also changed durationSec on this shot since you last saw it; their changes were kept.')
     expect(designs()[0]!.plan.shots[0]!.prompt).toBe('雨夜街角，霓虹倒影')
     expect(designs()[0]!.plan.shots[0]!.durationSec).toBe(8)
   })
@@ -416,7 +416,7 @@ describe('创作者刚改好的一镜，Agent 不会按旧印象盖回去（先�
       shotId: 'shot-1',
       overwrittenFields: ['prompt'],
     })
-    expect((reply as { notice?: string }).notice).toContain('提示词')
+    expect((reply as { notice?: string }).notice).toContain('External write (no seen baseline for this session) overwrote: prompt.')
     expect(designs()[0]!.plan.shots[0]!.prompt).toBe('外部 MCP 改写')
   })
 

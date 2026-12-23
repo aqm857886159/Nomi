@@ -20,10 +20,8 @@ import {
   type GenerationOperationDraftShot,
 } from "./mcpGenerationMultiShot";
 import {
-  candidatesForCurrentVideoModel,
   normalizeVideoCandidate,
   videoCompileOptions,
-  videoRecommendationInput,
 } from "./mcpGenerationVideoResolve";
 import type { GenerationCallCatalog, GenerationCatalogSource } from "./liveGenerationRuntime";
 import type { ProjectLeaseV2 } from "./projectLease";
@@ -37,7 +35,7 @@ import { declaredDefaultDeviations } from "./semanticGenerationCandidate";
 import { buildCreatedDraftReceipt, createDraftAdmission } from "./generationDraftAdmission";
 import type { DraftParameterAdjustment } from "./generationAuthoredDuration";
 import type { ResolvedModelName } from "../shared/agentCapabilities/modelHandle";
-import { projectGenerationOperationPreview } from "./mcpGenerationPreview";
+import { buildGenerationOperationPreviewReceipt } from "./mcpGenerationPreview";
 import { generationCandidateSchema } from "../shared/agentCapabilities/generationPlanSchemas";
 import { resolveProviderReadiness } from "./mcpGenerationProviderReadiness";
 import {
@@ -48,7 +46,6 @@ import {
   gateRowsFor,
   handleContextQuery,
   handleReadOperation,
-  readinessReceiptFields,
 } from "./generationGateProjections";
 
 export { coldstartEtaForGate, gateRowsFor };
@@ -373,34 +370,14 @@ function handlePreviewOperation(
   operationId: string,
   storedLeftovers: readonly unknown[],
 ): unknown {
-  const candidate = normalizeVideoCandidate(current.candidate, ctx.deps.videoModelCandidates);
-  const contract = ctx.contractFor(candidate, lease.projectId);
-  const readiness = resolveProviderReadiness(ctx.deps, candidate);
-  const resolved = ctx.deps.registry.resolve({
-    moduleId: candidate.moduleId,
-    providerId: candidate.providerId,
-    modelId: candidate.modelId,
-    mode: candidate.mode,
-  });
-  const recommendationInput = resolved.outputKinds.includes("video") ? videoRecommendationInput(candidate) : null;
-  const recommendation = recommendationInput && ctx.deps.recommendVideoGeneration && ctx.deps.videoModelCandidates
-    ? ctx.deps.recommendVideoGeneration(recommendationInput, candidatesForCurrentVideoModel(candidate, ctx.deps.videoModelCandidates))
-    : undefined;
-  // P4 S2: this is a pure, provider-free projection; multi-shot plans use
-  // every included video row and single-shot keeps the legacy one-row shape.
-  const projection = projectGenerationOperationPreview(current, candidate, ctx.deps);
-  return {
+  return buildGenerationOperationPreviewReceipt({
+    deps: ctx.deps,
+    current,
+    projectId: lease.projectId,
     operationId,
-    candidateRevision: current.candidate.revision,
-    contract,
-    ...(storedLeftovers.length ? { clearedParameters: storedLeftovers } : {}),
-    ...(recommendation ? { recommendation } : {}),
-    pricing: projection,
-    ...readinessReceiptFields(readiness),
-    // Keep the established action vocabulary for renderer/MCP clients;
-    // an unknown price remains visible in `pricing.total`，门照开、卡上如实写「价格未知」。
-    ...(readiness.providerReady ? { nextAction: "request_gate" } : { nextAction: "provider_configure" }),
-  };
+    storedLeftovers,
+    compileContract: ctx.contractFor,
+  });
 }
 
 async function handleGateRequestOperation(

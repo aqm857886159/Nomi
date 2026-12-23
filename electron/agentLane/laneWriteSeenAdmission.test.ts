@@ -189,7 +189,7 @@ async function createHarness(
     surfacePortRuntime: { createCanvasWritePort: () => canvasWritePort },
   } as unknown as DesktopCanvasReadRuntime;
 
-  const composer: LaneComposerContext = { approvalPolicy: { mode: "project" } };
+  const composer: LaneComposerContext = { approvalPolicy: { mode: "direct" } };
   const lane = createDesktopLaneTools({
     session,
     binding,
@@ -198,7 +198,7 @@ async function createHarness(
     receipts,
     generationFactory: () => undefined,
     spendCard: { whenCardCloses: () => { throw new Error("unused"); } },
-    approvalPolicy: () => ({ mode: "project" }),
+    approvalPolicy: () => ({ mode: "direct" }),
     modelDefaults: () => ({}),
     availableModels: () => [],
   });
@@ -374,7 +374,7 @@ describe("画布 write_node_text 已见基线保护（端到端 lane 路径）",
     const h = await createHarness([makeTextNode("sel-1", long800, "选中节点")], ["sel-1"]);
     try {
       h.lane.onTurnActivated({
-        approvalPolicy: { mode: "project" },
+        approvalPolicy: { mode: "direct" },
         contextSnapshot: {
           version: 1,
           handles: [{

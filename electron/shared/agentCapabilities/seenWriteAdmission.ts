@@ -261,34 +261,9 @@ export function storyboardPatchTargetFields(
   return Array.from(fields);
 }
 
-const FIELD_LABELS_ZH: Readonly<Record<string, string>> = Object.freeze({
-  prompt: "提示词",
-  description: "描述",
-  durationSec: "时长",
-  name: "名称",
-  shotKind: "类型",
-  modelKey: "模型",
-  modelVendor: "供应商",
-  modeId: "模式",
-  params: "参数",
-  referenceBindings: "参考图",
-  anchorIds: "参考卡",
-  keyframe: "首帧",
-  promptSegments: "分段提示词",
-  kind: "类别",
-  carrier: "载体",
-  scope: "范围",
-  text: "正文",
-  title: "标题",
-});
-
-export function fieldLabelZh(field: string): string {
-  return FIELD_LABELS_ZH[field] ?? field;
-}
-
 export function formatOtherChangedNotice(fields: readonly string[]): string {
-  const labels = fields.map(fieldLabelZh).join("、");
-  return `这一镜的${labels}你刚改过，已保留你的修改`;
+  const labels = fields.join(", ") || "other fields";
+  return `The creator also changed ${labels} on this shot since you last saw it; their changes were kept.`;
 }
 
 export function formatTargetChangedNotice(fields: readonly string[]): string {
@@ -297,6 +272,6 @@ export function formatTargetChangedNotice(fields: readonly string[]): string {
 }
 
 export function formatOverwrittenNotice(fields: readonly string[]): string {
-  const labels = fields.map(fieldLabelZh).join("、");
-  return `外部写入（无该会话的已见基线），已覆盖：${labels}`;
+  const labels = fields.join(", ") || "this shot";
+  return `External write (no seen baseline for this session) overwrote: ${labels}.`;
 }
