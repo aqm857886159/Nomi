@@ -20,6 +20,11 @@ export async function runAll(learned: LearnedDefaults): Promise<Row[]> {
     const scores: Record<string, number> = {};
     for (const s of OBJECTIVE_SCORERS) {
       const res = await s.run({ output: traj });
+      if (res.notScorable) {
+        throw new Error(
+          `Objective scorer "${s.id}" returned notScorable (${res.notScorable.reason ?? "no reason"})`,
+        );
+      }
       scores[s.id] = res.score;
     }
     rows.push({ persona: item.personaLabel, scenario: item.id, scores, traj });
