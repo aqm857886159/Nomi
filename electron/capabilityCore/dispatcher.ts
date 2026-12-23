@@ -189,11 +189,6 @@ export async function dispatch(method: string, params: Record<string, unknown>, 
       throwIfRequestAborted(signal)
       return documentWriteTarget(lease.projectId)
     }
-    case 'document.write': {
-      const lease = await leasedProject(effectiveCtx, params, 'document:write')
-      throwIfRequestAborted(signal)
-      return effectiveCtx.makeGateway(lease.projectId).writeDocument(params)
-    }
     case 'transcript.read': {
       const lease = await leasedProject(effectiveCtx, params, 'asset:read')
       const { dispatchTranscriptRead } = await import('./transcriptReadTransportAdapters')

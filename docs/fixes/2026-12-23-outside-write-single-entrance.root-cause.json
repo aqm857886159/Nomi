@@ -118,6 +118,12 @@
       "evidence": "旧入口自己的那个进程已删（#2246），它现在只转发给开着的 Nomi，落在 rpcServer 那同一个 createProjectGateway 上。"
     },
     {
+      "path": "electron/capabilityCore/dispatcher.ts",
+      "entry_point": "派发表里另一条写文稿的路",
+      "disposition": "enforced",
+      "evidence": "只有旧入口在用，不核创作者点头，也不记写入记录；随旧入口一起删，dispatcherRouteClosure.test.ts 守住不许再长。"
+    },
+    {
       "path": "electron/productionRun/productionRunDriverOps.ts",
       "entry_point": "自动成片的排片与导出",
       "disposition": "enforced",
