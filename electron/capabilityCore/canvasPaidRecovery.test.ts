@@ -159,7 +159,7 @@ describe.each(["draft_task_id", "source_task_id"])("paid derivation from %s", (s
 
   it.each(["provider_not_reached", "provider_rejected"])("replaces a %s owner and attaches to the replacement", async (errorCode) => {
     const f = fixture();
-    const failure = errorCode === "provider_not_reached" ? new SubmissionNotDispatchedError("offline", "never_reached_network")
+    const failure = errorCode === "provider_not_reached" ? new SubmissionNotDispatchedError(new Error("offline"), "never_reached_network")
       : new VendorRequestError("policy refused", { vendorKey: "acme", method: "POST", url: "x", httpStatus: 400, upstreamMsg: "refused", category: "input", retryable: false },
         { httpStatus: 400, envelopeFailure: false, taskIdReturned: false });
     const notSent = errorCode === "provider_not_reached";

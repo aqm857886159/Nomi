@@ -4,8 +4,8 @@
     "date": "2026-12-22"
   },
   "/alternatives/libtv": {
-    "hash": "211c4e1f5daad99e",
-    "date": "2026-12-22"
+    "hash": "1837b399169377db",
+    "date": "2026-12-23"
   },
   "/changelog": {
     "hash": "4e56f594a66248da",
@@ -40,8 +40,8 @@
     "date": "2026-12-22"
   },
   "/en/alternatives/libtv": {
-    "hash": "f3f97c7c8124ddf7",
-    "date": "2026-12-22"
+    "hash": "6797f4b3b0a4ff98",
+    "date": "2026-12-23"
   },
   "/en/changelog": {
     "hash": "64f26c67c87c8af8",
@@ -292,20 +292,20 @@
     "date": "2026-12-22"
   },
   "/en/prompts": {
-    "hash": "55732e21f916281b",
+    "hash": "558fcb2d3959828f",
     "date": "2026-12-23"
   },
   "/en/prompts/advertising": {
-    "hash": "c4ad33c6ff3ef737",
-    "date": "2026-12-22"
+    "hash": "b988e518550456e0",
+    "date": "2026-12-23"
   },
   "/en/prompts/camera": {
-    "hash": "e095b4651e7f4273",
-    "date": "2026-12-22"
+    "hash": "eb0c8ad3cd2217f7",
+    "date": "2026-12-23"
   },
   "/en/prompts/character": {
-    "hash": "9b7a76ce93de078b",
-    "date": "2026-12-22"
+    "hash": "3808adbf2c668e5f",
+    "date": "2026-12-23"
   },
   "/en/prompts/collections/evolink-gpt-image-2": {
     "hash": "189284b7c4bf367f",
@@ -320,44 +320,44 @@
     "date": "2026-12-22"
   },
   "/en/prompts/composition": {
-    "hash": "76eb5ca7a3430af6",
-    "date": "2026-12-22"
+    "hash": "5ce3341bb6caf41f",
+    "date": "2026-12-23"
   },
   "/en/prompts/editing": {
-    "hash": "dd18b72feb2787f1",
-    "date": "2026-12-22"
+    "hash": "c6969130c71bc5d4",
+    "date": "2026-12-23"
   },
   "/en/prompts/expressions": {
     "hash": "d053467a90352ca4",
     "date": "2026-12-22"
   },
   "/en/prompts/natural-texture": {
-    "hash": "eee2ab5aa6fe1e9b",
-    "date": "2026-12-22"
+    "hash": "0c7ef28336afc76d",
+    "date": "2026-12-23"
   },
   "/en/prompts/scene": {
-    "hash": "8f11d320addc0ae9",
-    "date": "2026-12-22"
+    "hash": "22d464c0ff3656e5",
+    "date": "2026-12-23"
   },
   "/en/prompts/storyboard": {
-    "hash": "b937e8eb5bfa53dc",
-    "date": "2026-12-22"
+    "hash": "9adaa21154dbe3eb",
+    "date": "2026-12-23"
   },
   "/en/quickstart": {
     "hash": "5fc30681621f8aa1",
     "date": "2026-12-22"
   },
   "/en/skills": {
-    "hash": "0035ee3652501e67",
-    "date": "2026-12-22"
+    "hash": "a05893f87275e1c3",
+    "date": "2026-12-23"
   },
   "/en/skills/brand-promo": {
-    "hash": "40b9cbfdf26e8777",
-    "date": "2026-12-22"
+    "hash": "985312e59d201086",
+    "date": "2026-12-23"
   },
   "/en/skills/creation-edit": {
-    "hash": "91e3717b327e2b3a",
-    "date": "2026-12-22"
+    "hash": "41e552e72a23f82a",
+    "date": "2026-12-23"
   },
   "/en/skills/director-3dbox": {
     "hash": "d78729d4214452ac",
@@ -412,32 +412,44 @@
     "date": "2026-12-22"
   },
   "/en/skills/drama-short": {
-    "hash": "e0b5258b5181d934",
-    "date": "2026-12-22"
+    "hash": "42976b30394b6ddf",
+    "date": "2026-12-23"
+  },
+  "/en/skills/flux-3-video-guide": {
+    "hash": "d4569e7ebc8be21e",
+    "date": "2026-12-23"
+  },
+  "/en/skills/h3-storyboard-guide": {
+    "hash": "8e73f692d64a02b8",
+    "date": "2026-12-23"
   },
   "/en/skills/seedance-2-prompt-guide": {
-    "hash": "0b56e32903653a4e",
-    "date": "2026-12-22"
+    "hash": "e37f4125854e2444",
+    "date": "2026-12-23"
   },
   "/en/skills/skill-author": {
-    "hash": "8b16863a0ca6df19",
-    "date": "2026-12-22"
+    "hash": "a3862bcf2cabc394",
+    "date": "2026-12-23"
+  },
+  "/en/skills/veo-prompt-guide": {
+    "hash": "3a27f08316bad143",
+    "date": "2026-12-23"
   },
   "/en/skills/workbench-creation": {
-    "hash": "5be1a56a6e934e99",
-    "date": "2026-12-22"
+    "hash": "c9a12f51dda7381e",
+    "date": "2026-12-23"
   },
   "/en/skills/workbench-fixation-planner": {
-    "hash": "ce850b69e1452b7e",
-    "date": "2026-12-22"
+    "hash": "03c98c077992ede4",
+    "date": "2026-12-23"
   },
   "/en/skills/workbench-generation": {
-    "hash": "3310f2eae8d07725",
-    "date": "2026-12-22"
+    "hash": "71736866c4364807",
+    "date": "2026-12-23"
   },
   "/en/skills/workbench-storyboard-planner": {
-    "hash": "2983c2352365d7d0",
-    "date": "2026-12-22"
+    "hash": "32a11a3344871133",
+    "date": "2026-12-23"
   },
   "/en/skills/writer-adaptation": {
     "hash": "6c622f0d96b6c6a1",
@@ -708,20 +720,20 @@
     "date": "2026-12-22"
   },
   "/prompts": {
-    "hash": "4fb98f309b2bbc26",
+    "hash": "31fe75a93b5e249f",
     "date": "2026-12-23"
   },
   "/prompts/advertising": {
-    "hash": "3a25daa6e29d3409",
-    "date": "2026-12-22"
+    "hash": "4d8734979d1d3f81",
+    "date": "2026-12-23"
   },
   "/prompts/camera": {
-    "hash": "95c37cad25800ae9",
-    "date": "2026-12-22"
+    "hash": "f399389bcec32221",
+    "date": "2026-12-23"
   },
   "/prompts/character": {
-    "hash": "227e2c3c44066413",
-    "date": "2026-12-22"
+    "hash": "298ccf1b4c94e9a2",
+    "date": "2026-12-23"
   },
   "/prompts/collections/evolink-gpt-image-2": {
     "hash": "e1acba0ce735d686",
@@ -736,44 +748,44 @@
     "date": "2026-12-22"
   },
   "/prompts/composition": {
-    "hash": "2b4b0eb2b3266e9b",
-    "date": "2026-12-22"
+    "hash": "1ff7c5dbbf8a4966",
+    "date": "2026-12-23"
   },
   "/prompts/editing": {
-    "hash": "daae360549efd0b9",
-    "date": "2026-12-22"
+    "hash": "b9a84da838a2dbcb",
+    "date": "2026-12-23"
   },
   "/prompts/expressions": {
     "hash": "ed36b920ea4a8a8b",
     "date": "2026-12-22"
   },
   "/prompts/natural-texture": {
-    "hash": "6a1dd4fdd995f8c7",
-    "date": "2026-12-22"
+    "hash": "383270150d3d3e39",
+    "date": "2026-12-23"
   },
   "/prompts/scene": {
-    "hash": "d37c41829ea2e8eb",
-    "date": "2026-12-22"
+    "hash": "312fcc6259a540cb",
+    "date": "2026-12-23"
   },
   "/prompts/storyboard": {
-    "hash": "6eb865911c853213",
-    "date": "2026-12-22"
+    "hash": "71920ae6721dd5e3",
+    "date": "2026-12-23"
   },
   "/quickstart": {
     "hash": "43e3cf8256ea86dc",
     "date": "2026-12-22"
   },
   "/skills": {
-    "hash": "55ed1fae6f3fe8c7",
-    "date": "2026-12-22"
+    "hash": "1a468ebaaa30d8b1",
+    "date": "2026-12-23"
   },
   "/skills/brand-promo": {
-    "hash": "516c9e5f224e6d2c",
-    "date": "2026-12-22"
+    "hash": "80af5a45b4944591",
+    "date": "2026-12-23"
   },
   "/skills/creation-edit": {
-    "hash": "66870ca97343ba32",
-    "date": "2026-12-22"
+    "hash": "e5831dc7886a5501",
+    "date": "2026-12-23"
   },
   "/skills/director-3dbox": {
     "hash": "fafb2f986ed2c834",
@@ -828,32 +840,44 @@
     "date": "2026-12-22"
   },
   "/skills/drama-short": {
-    "hash": "e95cf421353ac1dc",
-    "date": "2026-12-22"
+    "hash": "103f68e9c095df7f",
+    "date": "2026-12-23"
+  },
+  "/skills/flux-3-video-guide": {
+    "hash": "bac8ff89395724d0",
+    "date": "2026-12-23"
+  },
+  "/skills/h3-storyboard-guide": {
+    "hash": "e8b5fdaeb09a988d",
+    "date": "2026-12-23"
   },
   "/skills/seedance-2-prompt-guide": {
-    "hash": "200b8769ea4714cf",
-    "date": "2026-12-22"
+    "hash": "36b9849e70ec21c1",
+    "date": "2026-12-23"
   },
   "/skills/skill-author": {
-    "hash": "00c6ccbf7593c546",
-    "date": "2026-12-22"
+    "hash": "3a26dfb18ef7800f",
+    "date": "2026-12-23"
+  },
+  "/skills/veo-prompt-guide": {
+    "hash": "023ff437ecaec73e",
+    "date": "2026-12-23"
   },
   "/skills/workbench-creation": {
-    "hash": "18cfe2cbd6ec3443",
-    "date": "2026-12-22"
+    "hash": "a46148777989f592",
+    "date": "2026-12-23"
   },
   "/skills/workbench-fixation-planner": {
-    "hash": "16ed5ba3167ead14",
-    "date": "2026-12-22"
+    "hash": "15f711a9f91486f5",
+    "date": "2026-12-23"
   },
   "/skills/workbench-generation": {
-    "hash": "b363e734f8d1fa77",
-    "date": "2026-12-22"
+    "hash": "1aad00b0ea355174",
+    "date": "2026-12-23"
   },
   "/skills/workbench-storyboard-planner": {
-    "hash": "2db1f38bc1a2497e",
-    "date": "2026-12-22"
+    "hash": "2457dc3ae7116d64",
+    "date": "2026-12-23"
   },
   "/skills/writer-adaptation": {
     "hash": "e8a2dcc138c3a34e",

@@ -439,3 +439,142 @@ test('参数与检查守卫：拒绝危险参数、空/失败/取消/在跑检�
   assert.deepEqual(ghFetchFail.writes, [])
   assert.match(outFetchFail.text(), /git fetch origin main 失败/)
 })
+
+const ghCheck = (workflowName, name, runId, conclusion, {
+  repo = 'aqm857886159/Nomi',
+  jobId = '1',
+  status = 'COMPLETED',
+  startedAt = '2026-12-23T20:50:55Z',
+  completedAt = '2026-12-23T20:50:55Z',
+  detailsUrl = `https://github.com/${repo}/actions/runs/${runId}/job/${jobId}`,
+} = {}) => ({
+  __typename: 'CheckRun',
+  workflowName,
+  name,
+  status,
+  conclusion,
+  startedAt,
+  completedAt,
+  detailsUrl,
+})
+
+// 真实 #2215 (4c800f5e04) 形状：旧轮 51435188647 在 matrix 展开前被取消，新轮 51435195022 全量展开且 Quality Gate 成功
+const PR_2215_ROLLUP = [
+  ghCheck('Desktop Preview', 'mac-preview', 51435188768, 'SKIPPED', { jobId: '158938098268', startedAt: '2026-12-23T20:50:59Z', completedAt: '2026-12-23T20:50:52Z' }),
+  ghCheck('Desktop Preview', 'windows-preview', 51435188768, 'SKIPPED', { jobId: '158938095464', startedAt: '2026-12-23T20:50:58Z', completedAt: '2026-12-23T20:50:52Z' }),
+  ghCheck('PR Body', 'PR Body', 51435188739, 'SUCCESS', { jobId: '158938031482', startedAt: '2026-12-23T20:52:10Z', completedAt: '2026-12-23T20:52:57Z' }),
+  ghCheck('Win Installer Scenarios', 'Windows installer scenarios', 51435234113, 'SUCCESS', { jobId: '158938185662', startedAt: '2026-12-23T20:53:50Z', completedAt: '2026-12-23T21:15:31Z' }),
+  // 旧轮 51435188647（全部 CANCELLED，含未展开的 matrix 占位名）
+  ghCheck('Quality Gate', 'Validation Scope', 51435188647, 'CANCELLED', { jobId: '158938031794', startedAt: '2026-12-23T20:50:53Z' }),
+  ghCheck('Quality Gate', 'Contracts', 51435188647, 'CANCELLED', { jobId: '158938060638' }),
+  ghCheck('Quality Gate', 'Contracts (hook entrypoints)', 51435188647, 'CANCELLED', { jobId: '158938060526' }),
+  ghCheck('Quality Gate', 'Unit', 51435188647, 'CANCELLED', { jobId: '158938060530' }),
+  ghCheck('Quality Gate', 'E2E Walkthroughs (Linux)', 51435188647, 'CANCELLED', { jobId: '158938061359' }),
+  ghCheck('Quality Gate', 'Canvas Acceptance (Linux)', 51435188647, 'CANCELLED', { jobId: '158938060505' }),
+  ghCheck('Quality Gate', 'Canvas Performance (Linux)', 51435188647, 'CANCELLED', { jobId: '158938061334' }),
+  ghCheck('Quality Gate', 'Core Flow Smoke (${{ matrix.fixture }})', 51435188647, 'CANCELLED', { jobId: '158938060313' }),
+  ghCheck('Quality Gate', 'Mac Package', 51435188647, 'CANCELLED', { jobId: '158938061442' }),
+  ghCheck('Quality Gate', 'Design Lab (macOS) visual', 51435188647, 'CANCELLED', { jobId: '158938060459' }),
+  ghCheck('Quality Gate', 'Design Lab (macOS) orphan', 51435188647, 'CANCELLED', { jobId: '158938059878' }),
+  ghCheck('Quality Gate', 'Quality Gate', 51435188647, 'CANCELLED', { jobId: '158938062072' }),
+  // 新轮 51435195022（全部展开并通过，Quality Gate 为 SUCCESS）
+  ghCheck('Quality Gate', 'Validation Scope', 51435195022, 'SUCCESS', { jobId: '158938063982', startedAt: '2026-12-23T20:52:59Z', completedAt: '2026-12-23T20:53:27Z' }),
+  ghCheck('Quality Gate', 'Contracts', 51435195022, 'SUCCESS', { jobId: '158939700879', startedAt: '2026-12-23T20:54:57Z', completedAt: '2026-12-23T21:09:35Z' }),
+  ghCheck('Quality Gate', 'Contracts (hook entrypoints)', 51435195022, 'SUCCESS', { jobId: '158939700792', startedAt: '2026-12-23T21:05:14Z', completedAt: '2026-12-23T21:14:15Z' }),
+  ghCheck('Quality Gate', 'Unit (1)', 51435195022, 'SUCCESS', { jobId: '158939700921', startedAt: '2026-12-23T20:59:22Z', completedAt: '2026-12-23T21:13:21Z' }),
+  ghCheck('Quality Gate', 'Unit (2)', 51435195022, 'SUCCESS', { jobId: '158939700917', startedAt: '2026-12-23T21:07:36Z', completedAt: '2026-12-23T21:21:36Z' }),
+  ghCheck('Quality Gate', 'Unit (3)', 51435195022, 'SUCCESS', { jobId: '158939700952', startedAt: '2026-12-23T21:00:23Z', completedAt: '2026-12-23T21:16:48Z' }),
+  ghCheck('Quality Gate', 'E2E Walkthroughs (Linux) (1)', 51435195022, 'SUCCESS', { jobId: '158939700977', startedAt: '2026-12-23T21:01:01Z', completedAt: '2026-12-23T21:13:56Z' }),
+  ghCheck('Quality Gate', 'E2E Walkthroughs (Linux) (2)', 51435195022, 'SUCCESS', { jobId: '158939700941', startedAt: '2026-12-23T21:02:24Z', completedAt: '2026-12-23T21:18:14Z' }),
+  ghCheck('Quality Gate', 'E2E Walkthroughs (Linux) (3)', 51435195022, 'SUCCESS', { jobId: '158939701000', startedAt: '2026-12-23T21:04:47Z', completedAt: '2026-12-23T21:20:34Z' }),
+  ghCheck('Quality Gate', 'Canvas Acceptance (Linux) (1)', 51435195022, 'SUCCESS', { jobId: '158939700956', startedAt: '2026-12-23T20:53:51Z', completedAt: '2026-12-23T21:00:59Z' }),
+  ghCheck('Quality Gate', 'Canvas Acceptance (Linux) (2)', 51435195022, 'SUCCESS', { jobId: '158939700820', startedAt: '2026-12-23T21:05:36Z', completedAt: '2026-12-23T21:12:45Z' }),
+  ghCheck('Quality Gate', 'Canvas Performance (Linux)', 51435195022, 'SKIPPED', { jobId: '158939703068', startedAt: '2026-12-23T20:53:27Z', completedAt: '2026-12-23T20:53:27Z' }),
+  ghCheck('Quality Gate', 'Core Flow Smoke (empty)', 51435195022, 'SUCCESS', { jobId: '158939700946', startedAt: '2026-12-23T21:05:41Z', completedAt: '2026-12-23T21:11:04Z' }),
+  ghCheck('Quality Gate', 'Core Flow Smoke (used)', 51435195022, 'SUCCESS', { jobId: '158939700893', startedAt: '2026-12-23T21:06:51Z', completedAt: '2026-12-23T21:11:03Z' }),
+  ghCheck('Quality Gate', 'Mac Package', 51435195022, 'SKIPPED', { jobId: '158939703687', startedAt: '2026-12-23T20:53:27Z', completedAt: '2026-12-23T20:53:27Z' }),
+  ghCheck('Quality Gate', 'Design Lab (macOS) visual', 51435195022, 'SKIPPED', { jobId: '158939702931', startedAt: '2026-12-23T20:53:27Z', completedAt: '2026-12-23T20:53:27Z' }),
+  ghCheck('Quality Gate', 'Design Lab (macOS) orphan', 51435195022, 'SKIPPED', { jobId: '158939703813', startedAt: '2026-12-23T20:53:27Z', completedAt: '2026-12-23T20:53:27Z' }),
+  ghCheck('Quality Gate', 'Quality Gate', 51435195022, 'SUCCESS', { jobId: '158958022746', startedAt: '2026-12-23T21:23:54Z', completedAt: '2026-12-23T21:24:01Z' }),
+]
+
+test('被取代的取消轮 1：真实 #2215 形状（旧轮全 CANCELLED 含未展开占位名 + 新轮全展开且 Quality Gate SUCCESS）→ 放行', () => {
+  const verdict = verifyChecksGreen(PR_2215_ROLLUP)
+  assert.equal(verdict.ok, true, verdict.line)
+  assert.equal(verdict.superseded, 12)
+  assert.match(verdict.line, /已忽略被更新一轮 Quality Gate 成功取代的 12 条 CANCELLED 记录/)
+})
+
+test('被取代的取消轮 2：旧轮真实 FAILURE（即便新轮同工作流同名检查与 Quality Gate 全 SUCCESS）→ 仍必拦', () => {
+  const withOldFailure = [
+    ghCheck('Quality Gate', 'Contracts', 51435188647, 'FAILURE', { completedAt: '2026-12-23T20:50:55Z' }),
+    ghCheck('Quality Gate', 'Core Flow Smoke (${{ matrix.fixture }})', 51435188647, 'CANCELLED'),
+    ghCheck('Quality Gate', 'Contracts', 51435195022, 'SUCCESS', { completedAt: '2026-12-23T21:09:35Z' }),
+    ghCheck('Quality Gate', 'Quality Gate', 51435195022, 'SUCCESS', { completedAt: '2026-12-23T21:24:01Z' }),
+  ]
+  const verdict = verifyChecksGreen(withOldFailure)
+  assert.equal(verdict.ok, false)
+  assert.match(verdict.line, /Quality Gate \/ Contracts \(FAILURE\)/)
+})
+
+test('被取代的取消轮 3：旧轮 CANCELLED + 新轮仍在跑（IN_PROGRESS / QUEUED）→ 仍必拦', () => {
+  const stillRunning = [
+    ghCheck('Quality Gate', 'Core Flow Smoke (${{ matrix.fixture }})', 51435188647, 'CANCELLED'),
+    ghCheck('Quality Gate', 'Unit (1)', 51435195022, '', { status: 'IN_PROGRESS' }),
+    ghCheck('Quality Gate', 'Quality Gate', 51435195022, 'SUCCESS', { completedAt: '2026-12-23T21:24:01Z' }),
+  ]
+  const verdict = verifyChecksGreen(stillRunning)
+  assert.equal(verdict.ok, false)
+  assert.match(verdict.line, /仍在跑：Quality Gate \/ Unit \(1\)/)
+  assert.match(verdict.line, /Core Flow Smoke \(\$\{\{ matrix\.fixture \}\}\) \(CANCELLED\)/)
+
+  const queued = [
+    ghCheck('Quality Gate', 'Validation Scope', 51435188647, 'CANCELLED'),
+    ghCheck('Quality Gate', 'Validation Scope', 51435195022, '', { status: 'QUEUED' }),
+  ]
+  assert.equal(verifyChecksGreen(queued).ok, false)
+})
+
+test('被取代的取消轮 4：旧轮 CANCELLED 且没有更新一轮（即便其他工作流成功）→ 仍必拦', () => {
+  const noNewerRun = [
+    ghCheck('PR Body', 'PR Body', 51435188739, 'SUCCESS'),
+    ghCheck('Quality Gate', 'Validation Scope', 51435188647, 'CANCELLED'),
+    ghCheck('Quality Gate', 'Quality Gate', 51435188647, 'CANCELLED'),
+    ghCheck('Other Workflow', 'Quality Gate', 99999999999, 'SUCCESS'),
+  ]
+  const verdict = verifyChecksGreen(noNewerRun)
+  assert.equal(verdict.ok, false)
+  assert.match(verdict.line, /Quality Gate \/ Validation Scope \(CANCELLED\)/)
+  assert.match(verdict.line, /Quality Gate \/ Quality Gate \(CANCELLED\)/)
+})
+
+test('被取代的取消轮边界：detailsUrl 缺失/不可解析、取消发生在更新的 runId（哪怕时间戳更早）→ fail-closed 必拦', () => {
+  const missingUrl = [
+    ghCheck('Quality Gate', 'Validation Scope', 51435188647, 'CANCELLED', { detailsUrl: '' }),
+    ghCheck('Quality Gate', 'Validation Scope', 51435195022, 'SUCCESS', { detailsUrl: '' }),
+    ghCheck('Quality Gate', 'Quality Gate', 51435195022, 'SUCCESS'),
+  ]
+  assert.equal(verifyChecksGreen(missingUrl).ok, false)
+
+  const badUrl = [
+    ghCheck('Quality Gate', 'Validation Scope', 51435188647, 'CANCELLED', { detailsUrl: 'https://evil.example/aqm857886159/Nomi/actions/runs/51435188647/job/1' }),
+    ghCheck('Quality Gate', 'Quality Gate', 51435195022, 'SUCCESS'),
+  ]
+  assert.equal(verifyChecksGreen(badUrl).ok, false)
+
+  const newerRunCancelled = [
+    ghCheck('Quality Gate', 'Quality Gate', 51435195022, 'SUCCESS', { completedAt: '2026-12-23T22:00:00Z' }),
+    ghCheck('Quality Gate', 'Validation Scope', 51435200000, 'CANCELLED', { completedAt: '2026-12-23T20:00:00Z' }),
+  ]
+  const newerVerdict = verifyChecksGreen(newerRunCancelled)
+  assert.equal(newerVerdict.ok, false)
+  assert.match(newerVerdict.line, /Quality Gate \/ Validation Scope \(CANCELLED\)/)
+
+  // 同名不同 runId：旧轮完成时间被故意写得更晚时，依然只认数字 runId（51435195022 > 51435188647）
+  const skewedClock = [
+    ghCheck('Quality Gate', 'Validation Scope', 51435188647, 'CANCELLED', { completedAt: '2026-12-23T23:59:59Z' }),
+    ghCheck('Quality Gate', 'Validation Scope', 51435195022, 'SUCCESS', { completedAt: '2026-12-23T20:53:27Z' }),
+    ghCheck('Quality Gate', 'Quality Gate', 51435195022, 'SUCCESS', { completedAt: '2026-12-23T21:24:01Z' }),
+  ]
+  assert.equal(verifyChecksGreen(skewedClock).ok, true)
+})
