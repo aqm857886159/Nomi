@@ -1,0 +1,26 @@
+{
+  "name": "按打包状态、运行模式和端口决定是否启用远程调试",
+  "subject": "host.remote-debugging",
+  "lifecycle": "host",
+  "authority_kind": "decision",
+  "trust_domain": "main",
+  "fact_kind": "rule",
+  "migration_status": "converged",
+  "owner": {
+    "path": "electron/security/remoteDebugging.ts",
+    "symbol": "resolveDevRemoteDebuggingPort"
+  },
+  "write_api": [
+    {
+      "path": "electron/security/remoteDebugging.ts",
+      "symbol": "resolveDevRemoteDebuggingPort"
+    }
+  ],
+  "forbidden_derivations": [],
+  "parity_test": "electron/security/permissionPolicy.test.ts",
+  "allowed_consumers": [
+    "electron/main.ts"
+  ],
+  "since": "2026-12-20",
+  "notes": "打包应用禁止启用调试端口。仅在未打包的开发或端到端测试环境接受范围内的十进制端口。"
+}

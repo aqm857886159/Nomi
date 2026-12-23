@@ -28,6 +28,10 @@ export function useNodeAttachedPanel(nodeId: string): void {
   }, [nodeId])
 }
 
+export function hasNodeAttachedPanel(nodeId: string): boolean {
+  return open.has(nodeId)
+}
+
 export function useHasNodeAttachedPanel(nodeId: string): boolean {
-  return React.useSyncExternalStore(subscribe, () => open.has(nodeId), () => false)
+  return React.useSyncExternalStore(subscribe, () => hasNodeAttachedPanel(nodeId), () => false)
 }

@@ -10,6 +10,16 @@
       "reason": "正文逐行判据迁至 scripts/lib/prBodyLines.mjs，原模块仅重导出 checkDeferredPromises，承诺须同行标明完成或移交的要求不变。"
     },
     {
+      "contract": "docs/fixes/2026-10-22-playwright-main-evaluate-promise-collected.root-cause.json",
+      "path": "patches/playwright-core@1.60.0.patch",
+      "symbol": "_retainUntilDelivered",
+      "anchor": {
+        "path": "patches/playwright-core@1.66.0.patch",
+        "symbol": "_retainUntilDelivered"
+      },
+      "reason": "2026-12-20 #2142 将 playwright/@playwright/test 升到 1.66.0 后，将 playwright-core 一并升到 1.66.0 并把保活与协议报错补丁移植到 patches/playwright-core@1.66.0.patch（删除 1.60.0 旧补丁以消除双份 playwright-core），同一不变量原样保留。"
+    },
+    {
       "contract": "docs/fixes/2026-11-24-preview-ux3.root-cause.json",
       "path": "src/workbench/preview/previewAspectRatios.ts",
       "symbol": "matchFirstVisualAspect",
