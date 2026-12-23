@@ -35,15 +35,15 @@ let session = await open()
 const captionAt = (id) => session.panel.locator(`[data-text-clip-id="${id}"]`)
 const box = (locator) => locator.boundingBox()
 
-// 只看屏幕：用没动过的第一镜当尺子，把字幕的像素位置换算成帧。
+// 只看屏幕：用没动过的第一镜当尺子，把字幕的像素位置换算成帧。每一段的右边留着 1 像素的缝，量长度时要算回来。
 async function frames() {
   const ruler = await box(session.panel.locator('[data-testid="timeline-clip"][data-clip-id="shot-1"]'))
-  const perFrame = ruler.width / SHOT_FRAMES
+  const perFrame = (ruler.width + 1) / SHOT_FRAMES
   const spans = {}
   for (const id of ['t1', 't2']) {
     if (!(await captionAt(id).count())) continue
     const b = await box(captionAt(id))
-    spans[id] = [Math.round((b.x - ruler.x) / perFrame), Math.round((b.x + b.width - ruler.x) / perFrame)]
+    spans[id] = [Math.round((b.x - ruler.x) / perFrame), Math.round((b.x + b.width + 1 - ruler.x) / perFrame)]
   }
   return { perFrame, ...spans }
 }

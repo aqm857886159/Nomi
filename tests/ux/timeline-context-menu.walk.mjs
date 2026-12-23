@@ -188,26 +188,25 @@ try {
   await rightClick(clip)
   const outsideProbe = await proveProbe(menu(), '时间轴右键菜单')
   await snap('02-before-click-outside.png')
-  const ruler = await win.locator('[data-track-id="imageTrack"]').first().boundingBox()
-  await win.mouse.click(ruler.x + ruler.width - 30, ruler.y + ruler.height / 2)
+  const lane = await win.locator('[data-track-id="videoTrack"]').first().boundingBox()
+  await win.mouse.click(lane.x + lane.width - 30, lane.y + lane.height / 2)
   await expectAbsent(menu(), { provenBy: outsideProbe, message: '点菜单外面关得掉（新增能力）' })
   passed += 1
   console.log('  ✓ 点菜单外面关得掉（新增能力）')
   await snap('03-after-click-outside.png')
 
-  // ── ⑥ 另一个 target 分支：右键**空轨**应当换成 2 项的那一套 ──
+  // ── ⑥ 另一个 target 分支：右键**轨道上空着的地方**应当换成 2 项的那一套 ──
   //    菜单按 target 分四套项集（clip 8 / text 4 / transition 3 / track 2），
   //    只验一套的话「分支挂了、恒回 clip 那套」照样绿。
-  // 空轨用图片轨（夹具里它没有片段）：右键它的右半边，那里一定是轨道本体不是片段。
-  const emptyTrack = win.locator('[data-track-id="imageTrack"]').first()
-  await rightClick(emptyTrack, { dx: 0.8, dy: 0.5 })
+  // 一段都没有的行不出现，所以点画面这一行：右边八成处在三段片段之后，那里一定是轨道本体不是片段。
+  await rightClick(win.locator('[data-track-id="videoTrack"]').first(), { dx: 0.8, dy: 0.5 })
   const trackMenu = await readMenu()
   await snap('04-track-menu.png')
   assert(
     trackMenu.items.length === 2
       && trackMenu.items[0].label.includes('拼片')
       && trackMenu.items[1].label === '从素材库添加…',
-    '右键空轨换成 2 项的那一套（target 分支没挂）',
+    '右键轨道空处换成 2 项的那一套（target 分支没挂）',
     trackMenu.items.map((item) => item.label).join(' / '),
   )
   await win.keyboard.press('Escape')

@@ -47,7 +47,7 @@ const readPanel = (panel) => panel.evaluate((root) => {
       return {
         id: clip.dataset.clipId, type: clip.dataset.clipType, ...box(clip), mode: head.dataset.clipNameMode, words,
         cut: Boolean(name) && name.scrollWidth > name.clientWidth + 1, nameBox: name ? box(name) : null,
-        spill: head.scrollWidth - head.clientWidth, head: layer('head'), picture: layer('picture'), wave: layer('wave'), pictured: Boolean(clip.querySelector('[data-clip-layer="picture"] [style*="background-image"]')), mutedIcon: Boolean(head.querySelector('.tabler-icon-volume-off')),
+        spill: head.scrollWidth - head.clientWidth, head: layer('head'), picture: layer('picture'), wave: layer('wave'), pictured: Boolean(clip.querySelector('[data-clip-layer="picture"] [style*="background-image"]')?.offsetWidth), mutedIcon: Boolean(head.querySelector('.tabler-icon-volume-off')),
         handles: ['left', 'right'].map((edge) => clip.querySelector(`.workbench-timeline-clip__handle--${edge}`)).map((handle) => ({ shown: shown(handle), width: handle.getBoundingClientRect().width, from: handle.firstElementChild?.offsetTop })),
       }
     }),
