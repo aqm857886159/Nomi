@@ -16,8 +16,8 @@ function clip(type: TimelineClip['type'], sourceAspectRatio?: number): TimelineC
 }
 
 const store = useWorkbenchStore.getState
-const commit = (item: TimelineClip, trackType = item.type, startFrame = 0) => {
-  expect(applyAdoption(createWorkbenchAdoptionPorts(), [{ clip: item, trackType, startFrame }]).ok).toBe(true)
+const commit = (item: TimelineClip) => {
+  expect(applyAdoption(createWorkbenchAdoptionPorts(), [{ clip: item, startFrame: 0 }]).ok).toBe(true)
 }
 
 describe('first visual clip sets the project preview and export aspect', () => {
@@ -46,19 +46,19 @@ describe('first visual clip sets the project preview and export aspect', () => {
     ['image', 1280 / 1000, '4:3'],
     ['video', 16 / 9, '16:9'],
   ] as const)('matches the first %s with source ratio %s to %s', (type, sourceRatio, expected) => {
-    commit(clip(type, sourceRatio), type, 0)
-    expect(store().timeline.tracks.find(track => track.type === type)?.clips).toHaveLength(1)
+    commit(clip(type, sourceRatio))
+    expect(store().timeline.tracks.find(track => track.id === `${type}Track`)?.clips).toHaveLength(1)
     expect(selectCompositionAspectRatio(store())).toBe(expected)
     expect(store().timeline.aspectAuthority).toBe('auto-first-visual')
   })
 
   it('matches through the shared shot adoption commit and holds through a later addition', () => {
     const portrait = clip('video', 9 / 16)
-    commit(clip('audio'), 'audio', 0)
+    commit(clip('audio'))
     store().addTimelineTextClip('title', 0)
-    commit(portrait, 'video', 0)
+    commit(portrait)
     expect(store().timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'auto-first-visual' })
-    commit(clip('image', 1), 'image', 0)
+    commit(clip('image', 1))
     expect(selectCompositionAspectRatio(store())).toBe('9:16')
   })
 
@@ -71,8 +71,8 @@ describe('first visual clip sets the project preview and export aspect', () => {
   it('uses the earliest visual in a batch and immediately locks even a match to the default ratio', () => {
     const later = { ...clip('image', 1), startFrame: 30, endFrame: 60 }
     const result = applyAdoption(createWorkbenchAdoptionPorts(), [
-      { clip: later, trackType: 'image', startFrame: 30 },
-      { clip: clip('video', 16 / 9), trackType: 'video', startFrame: 0 },
+      { clip: later, startFrame: 30 },
+      { clip: clip('video', 16 / 9), startFrame: 0 },
     ])
     expect(result.ok).toBe(true)
     expect(store().timeline).toMatchObject({ aspect: '16:9', aspectAuthority: 'auto-first-visual' })
@@ -83,13 +83,13 @@ describe('first visual clip sets the project preview and export aspect', () => {
     const saved = normalizePayload(readCurrentWorkbenchProjectPayload())
     workbenchStoreLifetime.releaseProject?.()
     restoreWorkbenchProjectPayload(saved)
-    commit(clip('image', 1), 'image', 0)
+    commit(clip('image', 1))
     expect(selectCompositionAspectRatio(store())).toBe('16:9')
     expect(store().timeline.tracks[0].clips).toHaveLength(1)
   })
 
   it('restores the matched ratio after reopening without matching a legacy timeline on load', () => {
-    commit(clip('video', 9 / 16), 'video', 0)
+    commit(clip('video', 9 / 16))
     const saved = normalizePayload(readCurrentWorkbenchProjectPayload())
     workbenchStoreLifetime.releaseProject?.()
     restoreWorkbenchProjectPayload(saved)
@@ -101,7 +101,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
   })
 
   it('reverts auto-matched aspect on undo and restores it on redo while keeping manual choice', () => {
-    commit(clip('video', 9 / 16), 'video', 0)
+    commit(clip('video', 9 / 16))
     expect(selectCompositionAspectRatio(store())).toBe('9:16')
     store().undoTimeline()
     expect(selectCompositionAspectRatio(store())).toBe('16:9')
@@ -116,10 +116,10 @@ describe('first visual clip sets the project preview and export aspect', () => {
   })
 
   it('keeps the first match even after deletion, and lets only undo travel back to default', () => {
-    store().addTimelineClipAtFrame(clip('video', 9 / 16), 'video', 0)
+    store().addTimelineClipAtFrame(clip('video', 9 / 16), 0)
     expect(store().timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'auto-first-visual' })
-    store().removeTimelineClip('video')
-    store().addTimelineClipAtFrame(clip('image', 1), 'image', 0)
+    store().removeTimelineClips(['video'])
+    store().addTimelineClipAtFrame(clip('image', 1), 0)
     expect(store().timeline).toMatchObject({ aspect: '9:16', aspectAuthority: 'auto-first-visual' })
   })
 
@@ -165,7 +165,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
     const portsFromProjectA = createWorkbenchAdoptionPorts()
     const projectB = normalizePayload(readCurrentWorkbenchProjectPayload())
     restoreWorkbenchProjectPayload(projectB, 'project-b')
-    const outcome = applyAdoption(portsFromProjectA, [{ clip: clip('video', 9 / 16), trackType: 'video', startFrame: 0 }])
+    const outcome = applyAdoption(portsFromProjectA, [{ clip: clip('video', 9 / 16), startFrame: 0 }])
     expect(outcome.ok).toBe(false)
     expect(selectCompositionAspectRatio(store())).toBe('16:9')
     expect(store().timeline.tracks[1].clips).toHaveLength(0)
@@ -176,7 +176,7 @@ describe('first visual clip sets the project preview and export aspect', () => {
     const next = {
       ...previous,
       tracks: previous.tracks.map(track => (
-        track.type === 'video' ? { ...track, clips: [clip('video', 9 / 16)] } : track
+        track.id === 'videoTrack' ? { ...track, clips: [clip('video', 9 / 16)] } : track
       )),
     }
     const resolved = resolveCompositionAspect({ kind: 'visual-commit', previous, next })

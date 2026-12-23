@@ -15,7 +15,7 @@ vi.mock('react-i18next', async (importOriginal) => {
 })
 
 import { useWorkbenchStore } from '../workbenchStore'
-import { createDefaultTimeline } from './timelineMath'
+import { loadTimeline } from './kernel/timelineSavedForm'
 import { createTimelineHistory } from '../history/historyMiddleware'
 import { readCurrentWorkbenchProjectContent } from '../project/workbenchProjectContent'
 import { readWorkbenchTimelineSnapshot } from '../adoption/adoptionStorePorts'
@@ -38,15 +38,7 @@ function makeClip(id: string, startFrame: number, endFrame: number): TimelineCli
 
 describe('playheadFrame decoupling from state.timeline', () => {
   beforeEach(() => {
-    const timeline = {
-      ...createDefaultTimeline(),
-      fps: 30,
-      scale: 2,
-      playheadFrame: 0,
-      tracks: [
-        { id: 'track-image', type: 'image' as const, label: 'Image', clips: [makeClip('c1', 0, 180)] },
-      ],
-    }
+    const { timeline } = loadTimeline({ fps: 30, scale: 2, tracks: [{ id: 'imageTrack', type: 'image', clips: [makeClip('c1', 0, 180)] }] })
     useWorkbenchStore.setState({
       timeline,
       timelinePlayheadFrame: 0,

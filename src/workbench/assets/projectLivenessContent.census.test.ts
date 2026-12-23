@@ -54,6 +54,11 @@ function probeLike(current: unknown, url: string): unknown {
   return { probe: url }
 }
 
+/** 写盘时按固定形状拆开的字段，照真实形状放：这里是文件里有、程序认不出的一条轨。 */
+const SHAPED_PROBES: Record<string, (url: string) => unknown> = {
+  unreadTimelineContent: (url) => ({ tracks: [{ index: 3, raw: { id: 'fxTrack', type: 'effect', clips: [{ url }] } }], clips: [], textClips: [], transitions: [] }),
+}
+
 function declaringModules(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name)
@@ -122,7 +127,7 @@ describe('存活判定的项目内容普查', () => {
         if (!store) { failures.push(`${storeName}.${field}：归成扫，但装配口不读这个 store`); continue }
         useGenerationCanvasStore.getState().restoreSnapshot({ nodes: [], edges: [], groups: [] }, projectId)
         const before = (store.getState() as unknown as Record<string, unknown>)[field]
-        store.setState({ [field]: probeLike(before, url) } as never)
+        store.setState({ [field]: SHAPED_PROBES[field]?.(url) ?? probeLike(before, url) } as never)
         const found = (moment: 'alive' | 'ending') => {
           const content = readLoadedProjectLivenessContent(projectId, moment)
           return content ? isProjectFileReferenced(fileRef, collectProjectFileReferences(content.nodes, content.rest)) : null

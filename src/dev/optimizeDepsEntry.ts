@@ -32,6 +32,7 @@ import '@tiptap/pm/view';
 import '@tiptap/pm/state';
 import '@tiptap/pm/model';
 import 'clsx';
+import 'fast-deep-equal';
 import 'framer-motion';
 import 'i18next';
 import 'react-i18next';

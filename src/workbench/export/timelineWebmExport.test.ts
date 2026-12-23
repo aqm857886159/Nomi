@@ -27,8 +27,8 @@ function timeline(transition: TimelineTransition): TimelineState {
     scale: 1,
     playheadFrame: 0,
     tracks: [
-      { id: 'imageTrack', type: 'image', label: 'Image', clips: [clip('a', 0, 30), clip('b', 30, 60)] },
-      { id: 'videoTrack', type: 'video', label: 'Video', clips: [] },
+      { id: 'imageTrack', type: 'visual', label: 'Image', clips: [clip('a', 0, 30), clip('b', 30, 60)] },
+      { id: 'videoTrack', type: 'visual', label: 'Video', clips: [] },
       { id: 'audioTrack', type: 'audio', label: 'Audio', clips: [] },
     ],
     textClips: [],

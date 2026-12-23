@@ -2,8 +2,8 @@ import type { PreviewAspectRatio } from '../workbenchTypes'
 import type { CompositionAspectAuthority, CompositionQuality, CompositionResolution } from './composition'
 import type { ClipFraming } from './clipFraming'
 
-// 三轨：图片 / 视频 / 音频。audio 自 2026-06-25 起有独立音频轨（此前寄生 video 轨、跟视频抢位）。
-export type TimelineTrackType = 'image' | 'video' | 'audio'
+/** 轨道只分画面和声音；一条轨具体收哪种素材由下面的 TIMELINE_TRACK_DEFINITIONS 决定。 */
+export type TimelineTrackType = 'visual' | 'audio'
 export type TimelineClipType = 'image' | 'video' | 'audio'
 
 /**
@@ -98,14 +98,32 @@ export type TimelineState = {
   transitions?: TimelineTransition[]
 }
 
-// 三轨对称命名。audio 自 2026-06-25 起独立成「音频轨」（配乐/BGM，不再跟视频抢位）。
-export const TIMELINE_TRACK_DEFINITIONS: Array<Pick<TimelineTrack, 'id' | 'type' | 'label'>> = [
-  { id: 'imageTrack', type: 'image', label: '图片轨' },
-  { id: 'videoTrack', type: 'video', label: '视频轨' },
-  { id: 'audioTrack', type: 'audio', label: '音频轨' },
-]
+/**
+ * 工作台默认的三条轨。「收什么」和「存盘时叫什么」只写在这一张表里：
+ * 存盘格式仍是 version 1，按 savedType 写旧名；轨道收不下的素材在写入时由内核按 trackAccepts 当场拒绝。
+ */
+export const TIMELINE_TRACK_DEFINITIONS = [
+  { id: 'imageTrack', type: 'visual', savedType: 'image', label: '图片轨' },
+  { id: 'videoTrack', type: 'visual', savedType: 'video', label: '视频轨' },
+  { id: 'audioTrack', type: 'audio', savedType: 'audio', label: '音频轨' },
+] as const satisfies ReadonlyArray<Pick<TimelineTrack, 'id' | 'type' | 'label'> & { savedType: TimelineClipType }>
 
-// clip type → 该挂哪条轨道（现在一一对应，audio 有独立轨）。
-export function getTrackTypeForClipType(clipType: TimelineClipType): TimelineTrackType {
-  return clipType
+type TrackIdentity = Pick<TimelineTrack, 'id' | 'type'>
+
+const definitionOf = (track: Pick<TimelineTrack, 'id'>) => TIMELINE_TRACK_DEFINITIONS.find((definition) => definition.id === track.id)
+
+/** 表里的轨只收 savedType 那一种；表外的轨（画布剪辑节点那条）按画面 / 声音收。 */
+export function trackAccepts(track: TrackIdentity, clipType: TimelineClipType): boolean {
+  const definition = definitionOf(track)
+  return definition ? definition.savedType === clipType : (track.type === 'audio') === (clipType === 'audio')
+}
+
+/** 这条轨对外的旧名：存盘、给模型看的结果、导出清单、界面标记都用它。 */
+export function savedTrackType(track: TrackIdentity): TimelineClipType {
+  return definitionOf(track)?.savedType ?? (track.type === 'audio' ? 'audio' : 'video')
+}
+
+/** 这种素材放哪条轨：第一条收它的轨。 */
+export function trackForClipType(timeline: Pick<TimelineState, 'tracks'>, clipType: TimelineClipType): TimelineTrack | undefined {
+  return timeline.tracks.find((track) => trackAccepts(track, clipType))
 }

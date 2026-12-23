@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const deps = vi.hoisted(() => ({ changed: null as null | (() => void), version: 0 }))
 vi.mock('../../desktop/bridge', () => ({ getDesktopBridge: () => null }))
 vi.mock('../generationCanvas/agent/shotVerifyStore', () => ({ useShotVerifyStore: { getState: () => ({ activateProject: vi.fn() }) } }))
-vi.mock('../workbenchStore', () => ({ useWorkbenchStore: { getState: () => ({ persistRevision: 0 }), subscribe: () => vi.fn() } }))
+vi.mock('../workbenchStore', () => ({ useWorkbenchStore: { getState: () => ({ persistRevision: 0, timeline: { version: 1, fps: 30, scale: 1, playheadFrame: 0, tracks: [], textClips: [] } }), subscribe: () => vi.fn() } }))
 vi.mock('../generationCanvas/store/generationCanvasStore', () => ({ useGenerationCanvasStore: {
   getState: () => ({ persistRevision: deps.version, readDocumentSnapshot: () => ({ nodes: [], edges: [], groups: [], version: deps.version }) }),
   subscribe: (_selector: unknown, callback: () => void) => { deps.changed = callback; return vi.fn() },
