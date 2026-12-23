@@ -12,6 +12,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { collectAriaLabelLiterals, extractInterpolatedValues, isAriaLabelAlive } from './lib/ariaLabelLiterals.mjs'
+import { includesOnce } from './lib/askOnce.mjs'
 import { findRawShellAnchors, RAW_SHELL_EXEMPT } from './lib/rawShellAnchors.mjs'
 import { findComposerInputReads } from './lib/composerInputReads.mjs'
 import { findBareComposerWidths, readComposerWidth } from './lib/bareComposerWidth.mjs'
@@ -163,12 +164,12 @@ const RULES = [
         const cls = m[1]
         if (seen.has(cls)) continue
         seen.add(cls)
-        if (SRC_TEXT.includes(cls)) continue
+        if (includesOnce(SRC_TEXT, cls)) continue
         // BEM 修饰符常由模板拼出来（`...__resize-zone--${direction}`），整串在源码里当然搜不到。
         // 去掉尾部 `--xxx` 再查基名：基名在 = 这个类是真实存在的动态修饰符，不算死选择器。
         // （首跑就把 `--se` 误报成死选择器，而它有硬断言、一直工作正常。）
         const base = cls.replace(/--[a-z0-9_-]+$/, '')
-        if (base !== cls && SRC_TEXT.includes(base)) continue
+        if (base !== cls && includesOnce(SRC_TEXT, base)) continue
         const line = code.slice(0, m.index).split('\n').length
         hits.push({ line, text: `.${cls} —— src/ 里零命中`, file })
       }
