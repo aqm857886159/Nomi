@@ -1,5 +1,6 @@
+import type { UnchangedResend } from '../../../electron/shared/observability/errorTaxonomyDomains'
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
-import { pickFailureButtons } from '../../../electron/shared/generationFailureCopy'
+import { joinsBatchRetry, offersPaidRerun, pickFailureButtons } from '../../../electron/shared/generationFailureCopy'
 import type { GenerationErrorAction } from '../../../electron/shared/observability/errorTaxonomy'
 import { sampleFinalResolution } from '../../../electron/shared/videoCapabilities/sampleMode'
 import type {
@@ -178,12 +179,12 @@ export function isSupersededSessionFailure(
   return node?.status === 'success' || node?.status === 'running' || node?.status === 'recoverable'
 }
 
-const TASK_CENTER_RUNNABLE: ReadonlySet<GenerationErrorAction> = new Set<GenerationErrorAction>(['retry', 'switch-model', 'open-model-access'])
+const TASK_CENTER_RUNNABLE: ReadonlySet<GenerationErrorAction> = new Set<GenerationErrorAction>(['retry', 'switch-model', 'open-model-access', 'edit-references', 'open-script'])
 
 /** 这条失败在任务中心由谁领头：表给的主次按任务中心接得上的动作退让（与节点卡同一处规则）；是重试就不另领头。 */
 export function failureLeadOf(decision: Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null }>): TaskCenterFailureLead | undefined {
   const { primary } = pickFailureButtons(decision, (action) => TASK_CENTER_RUNNABLE.has(action), null)
-  return primary === 'switch-model' || primary === 'open-model-access' ? primary : undefined
+  return primary === 'switch-model' || primary === 'open-model-access' || primary === 'edit-references' || primary === 'open-script' ? primary : undefined
 }
 
 export function retryActionFor(
@@ -193,15 +194,28 @@ export function retryActionFor(
   now: number,
   isLatestForNode: boolean,
   lead?: TaskCenterFailureLead,
+  leadContext?: string,
 ): GenerationTaskCenterProjection['action'] {
   if (!draftTaskId) {
     if (!isLatestForNode && (node?.status === 'success' || node?.status === 'running' || node?.status === 'recoverable')) {
       return null
     }
-    return { kind: 'retry_generation', nodeId, ...(lead ? { lead } : {}) }
+    return { kind: 'retry_generation', nodeId, ...(lead ? { lead } : {}), ...(leadContext ? { leadContext } : {}) }
   }
   const sampleFinal = node ? sampleFinalRetryOf(node, draftTaskId, now) : null
   return sampleFinal ? { kind: 'retry_sample_final', nodeId, sampleFinal } : null
+}
+
+/** 表里没给重试的失败（参考超上限 / 参考发不出）：任务中心只摆领头动作，不长重跑入口。 */
+export function fixOnlyActionFor(
+  failure: Readonly<{ primary: GenerationErrorAction; secondary: GenerationErrorAction | null; unchangedResend: UnchangedResend; actionContext?: string }>,
+  nodeId: string,
+  node: GenerationCanvasNode | undefined,
+  isLatestForNode: boolean,
+): GenerationTaskCenterProjection['action'] {
+  const lead = failureLeadOf(failure)
+  if (!lead || offersPaidRerun(failure) || !isLatestForNode || node?.status !== 'error') return null
+  return { kind: 'fix_failure', nodeId, lead, ...(failure.actionContext ? { leadContext: failure.actionContext } : {}), ...(joinsBatchRetry(failure) ? { batchRetry: true as const } : {}) }
 }
 
 export function indexNodeResults(node: GenerationCanvasNode | undefined): ReadonlyMap<string, GenerationNodeResult> {

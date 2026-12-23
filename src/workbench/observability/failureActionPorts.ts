@@ -1,7 +1,12 @@
 // 失败动作在界面上「去哪儿」的唯一一份：图标、换个模型（打开某个范围里那颗模型下拉）、去模型接入。
 // 节点卡、分镜镜头行 / 参考卡、任务中心都从这里取，不各写一份 querySelector / CustomEvent。
-import { IconListCheck, IconListDetails, IconRefresh, IconReplace, IconSettings, IconWand } from '@tabler/icons-react'
+import { IconListCheck, IconCode, IconListDetails, IconPhoto, IconRefresh, IconReplace, IconSettings, IconWand } from '@tabler/icons-react'
 import i18n from '../../i18n'
+import { isKnownVendor } from '../../config/knownVendors'
+import { setPendingCustomCallIntent } from '../../ui/onboarding/customCallIntent'
+import { builtinVendorKeyOfKey } from '../../../electron/shared/builtinVendorIdentity'
+import { isComfyuiVendorKey } from '../generationCanvas/model/comfyuiVendor'
+import { parameterReferenceModelIdentity } from '../../../electron/shared/contracts/parameterReferenceContract'
 import type { GenerationErrorAction } from './narrate'
 
 export const FAILURE_ACTION_ICON: Readonly<Record<GenerationErrorAction, typeof IconRefresh>> = {
@@ -15,6 +20,8 @@ export const FAILURE_ACTION_ICON: Readonly<Record<GenerationErrorAction, typeof 
   'view-task': IconListDetails,
   'open-recoverable': IconRefresh,
   'release-regenerate': IconRefresh,
+  'open-script': IconCode,
+  'edit-references': IconPhoto,
 }
 
 const modelPickerSelector = () => `[aria-label="${i18n.t('generationCommon.parameters.model')}"]`
@@ -65,21 +72,64 @@ const nextFrame = () => new Promise<void>((resolve) => { requestAnimationFrame((
 /** 节点还没挂上屏时，每隔这么多帧再对焦一次（生成页第一次打开要先懒加载，那一帧派的对焦没人接）。 */
 const REFOCUS_EVERY_FRAMES = 30
 
-/**
- * 从别处（任务中心）对某个节点「换个模型」：`focus` 把画布带到这个节点（切到画布、选中、居中——画布只渲染看得见的节点），
- * 等它那颗模型下拉真出现再点开；约 2 秒内没出现就停在节点上（人已经到了对的地方），不编报错。
- */
-export async function openNodeModelPickerWhenReady(nodeId: string, options: Readonly<{
+type NodeWaitOptions = Readonly<{
   focus: (nodeId: string) => void
   waitFrame?: () => Promise<void>
   maxAttempts?: number
-}>): Promise<boolean> {
+}>
+
+/** 把画布带到这个节点（`focus`：切到画布、选中、居中），等要对焦的控件出现；约 2 秒没出现就停在节点上，不编报错。 */
+async function onNodeControlReady(nodeId: string, options: NodeWaitOptions, act: (node: Element | null) => boolean): Promise<boolean> {
   const { focus, waitFrame = nextFrame, maxAttempts = 120 } = options
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const node = document.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`)
-    if (modelPickerIn(node)) return openModelPickerIn(node)
-    if (!node && attempt % REFOCUS_EVERY_FRAMES === 0) focus(nodeId)
+    if (act(node)) return true
+    // 节点没挂上，或挂上了但还没选中（控件要选中才出现）：隔一阵再带一次。
+    if (attempt % REFOCUS_EVERY_FRAMES === 0 && (!node || attempt === 0)) focus(nodeId)
     await waitFrame()
   }
   return false
+}
+
+/** 从别处对某个节点「换个模型」：等它那颗模型下拉真出现再点开。 */
+export function openNodeModelPickerWhenReady(nodeId: string, options: NodeWaitOptions): Promise<boolean> {
+  return onNodeControlReady(nodeId, options, (node) => openModelPickerIn(node))
+}
+
+/** 节点的参考区，或镜头行里那颗参考入口。 */
+const REFERENCE_AREA_SELECTOR = '[data-node-composer-references], [data-reference-entry="true"]'
+
+/** 「去改参考」：焦点落到这个范围的参考区（那里能一张张去掉）；只对焦，不替人点。 */
+export function focusReferencesIn(scope: ParentNode | null | undefined): boolean {
+  const area = scope?.querySelector<HTMLElement>(REFERENCE_AREA_SELECTOR)
+  if (!area) return false
+  area.scrollIntoView({ block: 'nearest' })
+  const target = area.matches('button') ? area : area.querySelector<HTMLElement>('button, [tabindex]')
+  target?.focus({ preventScroll: true })
+  return true
+}
+
+export function focusNodeReferencesWhenReady(nodeId: string, options: NodeWaitOptions): Promise<boolean> {
+  return onNodeControlReady(nodeId, options, focusReferencesIn)
+}
+
+export type CustomCallTarget = Readonly<{ vendorKey: string; modelKey: string; label: string }>
+
+/** 这个节点当前的模型有没有自定义调用脚本可开：只有「自定义 / 中转家」有；内置家各有专属通道。 */
+export function customCallTargetOf(meta: Record<string, unknown> | undefined): CustomCallTarget | null {
+  const { modelKey, vendorKey } = parameterReferenceModelIdentity(meta)
+  if (!modelKey || !vendorKey) return null
+  // #831：兄弟连接（`apimart--mini`）也是内置家，先解析回 root 再问「认不认得」——
+  // 不解析的话，APIMart 特价组报错时会多冒一个「自定义调用」入口（它根本没有自定义脚本）。
+  const rootVendorKey = builtinVendorKeyOfKey(vendorKey)
+  if (isKnownVendor(rootVendorKey)) return null
+  // 本地运行时两家没有「地址 + Key」形态，长不出兄弟连接（见门岗豁免名单）。
+  if (rootVendorKey === 'dreamina' || rootVendorKey === 'codex-local' || isComfyuiVendorKey(vendorKey)) return null
+  return { vendorKey, modelKey, label: modelKey }
+}
+
+/** 「打开脚本」：打开这个模型的自定义调用脚本。 */
+export function openCustomCallScript(target: CustomCallTarget): void {
+  setPendingCustomCallIntent({ vendorKey: target.vendorKey, modelKey: target.modelKey })
+  window.dispatchEvent(new CustomEvent('nomi-open-model-catalog'))
 }

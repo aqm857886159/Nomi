@@ -12,22 +12,18 @@ import { useTranslation } from 'react-i18next'
 import { IconClockSearch, IconX } from '@tabler/icons-react'
 import { cn } from '../../../utils/cn'
 import { NomiOverflowRow, TooltipProvider, WorkbenchButton, type NomiOverflowRowGroup } from '../../../design'
-import { isKnownVendor } from '../../../config/knownVendors'
 import { notifyModelOptionsRefresh } from '../../../config/modelCatalogCache'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { setPendingCustomCallIntent } from '../../../ui/onboarding/customCallIntent'
-import { isComfyuiVendorKey } from '../model/comfyuiVendor'
 import { nodeSelectedModelAddress } from './controls/parameterControlModel'
 import { generationFailureActions } from '../../observability/generationFailureActions'
 import { pickFailureButtons } from '../../../../electron/shared/generationFailureCopy'
-import { FAILURE_ACTION_ICON, openModelAccess, openModelPickerIn } from '../../observability/failureActionPorts'
+import { FAILURE_ACTION_ICON, customCallTargetOf, openCustomCallScript, focusNodeReferencesWhenReady, openModelAccess, openModelPickerIn } from '../../observability/failureActionPorts'
 import { narrateErrorActionLabel, narrateModelKind, type GenerationErrorAction } from '../../observability/narrate'
 import { NODE_SCROLL_REGION_CLASS_NAME, useNodeScrollMore } from './nodeScrollRegionClassName'
 import { copyFailureDetails } from './copyFailureDetails'
 import { describeSurfaceFailure } from '../../observability/classifyError'
 import { CopyDetailsButton, ProviderQuote, TechnicalDetailsBlock, TechnicalDetailsToggle } from '../../observability/ErrorDetailsDisclosure'
 import { stageForGenerationError } from '../../../ui/community/feedbackTypes'
-import { builtinVendorKeyOfKey } from '../../../../electron/shared/builtinVendorIdentity'
 import { revealNotificationTarget } from '../../../ui/notificationPolicy'
 import { useRetiredSuccessor, useSameCapabilityAlternative } from './useSameCapabilityAlternative'
 import { productionMetaOf } from '../model/productionMeta'
@@ -91,24 +87,17 @@ export function NodeErrorReport({
   const reportPrimary: GenerationErrorAction = successorTarget ? 'switch-same-capability' : report.primary
   const reportSecondary = report.secondary
   // 自定义调用入口目标：节点当前模型属于「自定义/中转家」才给（内置家各有专属通道，不添噪音）。
-  const customCallTarget = React.useMemo(() => {
-    const { modelKey, vendorKey } = nodeSelectedModelAddress(meta)
-    if (!modelKey || !vendorKey || !CUSTOM_CALL_HINT_KINDS.has(report.kind)) return null
-    // #831：兄弟连接（`apimart--mini`）也是内置家，先解析回 root 再问「认不认得」——
-    // 不解析的话，APIMart 特价组报错时会多冒一个「自定义调用」入口（它根本没有自定义脚本）。
-    const rootVendorKey = builtinVendorKeyOfKey(vendorKey)
-    if (isKnownVendor(rootVendorKey)) return null
-    // 本地运行时两家没有「地址 + Key」形态，长不出兄弟连接（见门岗豁免名单）。
-    if (rootVendorKey === 'dreamina' || rootVendorKey === 'codex-local' || isComfyuiVendorKey(vendorKey)) return null
-    return { vendorKey, modelKey, label: modelKey }
-  }, [meta, report.kind])
+  const offersCustomCall = CUSTOM_CALL_HINT_KINDS.has(report.kind) || report.primary === 'open-script'
+  const customCallTarget = React.useMemo(() => (offersCustomCall ? customCallTargetOf(meta) : null), [meta, offersCustomCall])
+
+  // 主按钮已经是「打开脚本」时，说明行里不再摆第二个同义入口。
+  const customCallLink = report.primary === 'open-script' ? null : customCallTarget
 
   const handleOpenCustomCall = React.useCallback(
     (event?: StopEvent) => {
       event?.stopPropagation()
       if (!customCallTarget) return
-      setPendingCustomCallIntent({ vendorKey: customCallTarget.vendorKey, modelKey: customCallTarget.modelKey })
-      window.dispatchEvent(new CustomEvent('nomi-open-model-catalog'))
+      openCustomCallScript(customCallTarget)
     },
     [customCallTarget],
   )
@@ -158,6 +147,11 @@ export function NodeErrorReport({
     },
     [],
   )
+
+  const handleEditReferences = React.useCallback((event?: StopEvent) => {
+    event?.stopPropagation()
+    if (nodeId) void focusNodeReferencesWhenReady(nodeId, { focus: (id) => useGenerationCanvasStore.getState().selectNode(id) })
+  }, [nodeId])
 
   /** 「去模型接入」原地打开设置 › 模型，保持画布上下文不跳离。 */
   const handleOpenModelAccess = React.useCallback((event?: StopEvent) => {
@@ -227,6 +221,8 @@ export function NodeErrorReport({
     'switch-model': handleSwitchModel,
     'switch-same-capability': switchTarget ? handleSwitchSameCapability : undefined,
     'open-model-access': handleOpenModelAccess,
+    'open-script': customCallTarget ? handleOpenCustomCall : undefined,
+    'edit-references': nodeId ? handleEditReferences : undefined,
     'fix-model-kind': kindFixTarget ? handleFixModelKind : undefined,
     reconcile: handleReconcile,
     'view-task': handleReconcile,
@@ -240,7 +236,7 @@ export function NodeErrorReport({
   const { primary: primaryAction, secondary: secondaryAction } = pickFailureButtons(
     { primary: reportPrimary, secondary: reportSecondary }, (action) => Boolean(actionHandlers[action]), 'open-model-access' as const)
   // 「改成图片」要点出改成**哪个**类型，否则按钮只是「改类型」——用户还得自己再想一步。
-  const actionLabelParams: Record<string, string> | undefined = kindFixTarget ? { kind: narrateModelKind(kindFixTarget.requested) } : switchTarget ? { model: switchTarget.label } : undefined
+  const actionLabelParams: Record<string, string> | undefined = kindFixTarget ? { kind: narrateModelKind(kindFixTarget.requested) } : switchTarget ? { model: switchTarget.label } : report.actionContext ? { context: report.actionContext } : undefined
 
   const handleFeedback = React.useCallback((event?: StopEvent) => {
     event?.stopPropagation()
@@ -273,7 +269,7 @@ export function NodeErrorReport({
       ...(secondaryAction && secondaryHandler ? [{
         id: 'secondary',
         node: (
-          <button type="button" onClick={secondaryHandler} className="shrink-0 whitespace-nowrap text-caption text-nomi-ink-40 hover:text-nomi-ink">
+          <button type="button" onClick={secondaryHandler} className="shrink-0 whitespace-nowrap text-caption text-nomi-ink-60 hover:text-nomi-ink">
             {secondaryLabel}
           </button>
         ),
@@ -350,14 +346,14 @@ export function NodeErrorReport({
       <div {...scrollProps} className={cn(NODE_SCROLL_REGION_CLASS_NAME, scrollClassName, 'mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto')}>
         {/* 句子和「自定义调用」动作各成一块（flex-wrap）：根上的 balance 只平衡句子本身，动作放得下就跟在后面、放不下整块换行。
             写成同一段行内文字时，balance 会把句子连按钮一起拉匀，一行放得下的句子被拆成两行（2026-12-14 盒子对比实测）。 */}
-        {hint || customCallTarget ? (
-          <p className="flex flex-wrap items-baseline gap-x-1 select-text cursor-text text-caption leading-relaxed text-nomi-ink-60">
+        {hint || customCallLink ? (
+          <p className="flex flex-wrap items-baseline gap-x-1 select-text cursor-text text-caption leading-relaxed text-nomi-ink-60 [overflow-wrap:anywhere]">
             {hint}
-            {customCallTarget ? (
+            {customCallLink ? (
               <button
                 type="button"
                 onClick={handleOpenCustomCall}
-                aria-label={t('onboardingProviders.customCall.errorCardHintAria', { name: customCallTarget.label })}
+                aria-label={t('onboardingProviders.customCall.errorCardHintAria', { name: customCallLink.label })}
                 className="cursor-pointer text-nomi-accent hover:underline"
               >
                 {t('onboardingProviders.customCall.errorCardHint')}
@@ -365,10 +361,10 @@ export function NodeErrorReport({
             ) : null}
           </p>
         ) : null}
-        {report.bodyQuote ? <ProviderQuote text={report.bodyQuote.text} className={hint || customCallTarget ? 'mt-2' : undefined} /> : null}
+        {report.bodyQuote ? <ProviderQuote text={report.bodyQuote.text} className={hint || customCallLink ? 'mt-2' : undefined} /> : null}
         {showRaw ? (
           // 原话块自带 mb-2，紧跟其后不再加 mt-2。
-          <div className={(hint || customCallTarget) && !report.bodyQuote ? 'mt-2' : undefined}>
+          <div className={(hint || customCallLink) && !report.bodyQuote ? 'mt-2' : undefined}>
             <TechnicalDetailsBlock raw={report.raw} quote={report.providerMessage} />
           </div>
         ) : null}

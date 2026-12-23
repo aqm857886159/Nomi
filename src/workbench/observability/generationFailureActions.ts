@@ -1,5 +1,5 @@
 import { isProductionRunRecord } from '../../../electron/shared/productionShotPhase'
-import { decideProblem } from '../../../electron/shared/observability/errorTaxonomy'
+import { actionsOfKind, decideProblem } from '../../../electron/shared/observability/errorTaxonomy'
 import { failureActionsFor } from '../../../electron/shared/generationFailureCopy'
 import { readGenerationFailureEvidence } from '../../../electron/shared/generationFailureDetect'
 import { projectGenerationFailure, uiFailureLocale } from './classifyError'
@@ -18,5 +18,8 @@ export function generationFailureActions(message: string, run?: FailureRun) {
     hint: actions.hintKey ? narrateFailureText({ key: actions.hintKey }) : report.hint,
     primary: actions.primary,
     secondary: actions.secondary,
+    unchangedResend: actions.unchangedResend,
+    // 同一个动作按原因换一个更准的按钮字（i18n context）。
+    actionContext: actionsOfKind(report.kind).actionContext,
   }
 }
