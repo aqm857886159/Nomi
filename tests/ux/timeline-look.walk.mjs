@@ -236,9 +236,10 @@ async function lookAtLongFilm() {
     await until('放到最大能横着滚，标尺有半秒一格', now, ({ view, ruler }) => [view.scrollWidth > view.clientWidth ? '' : '滚不动', ruler.labels.some((label) => label.endsWith('.50')) ? '' : ruler.labels.join(' ')].filter(Boolean))
     await snapTo(win, '04-max')
     await tracksOf(panel).evaluate((tracks, by) => { tracks.scrollLeft += by }, (await now()).clips.find((clip) => clip.id === shotClipId(19)).left - (await now()).view.left - 72)
-    await until('写了 120 字的那一镜比屏幕还宽：名字截断，时长 0:07.40 留在屏幕右边', now, (seen) => {
+    // 英文 120 个字母在这么宽的屏上放得下，只看压没压到时长；中文 120 个字一定放不下。
+    await until('写了 120 字的那一镜比屏幕还宽：名字放不下就截断，时长 0:07.40 留在屏幕右边', now, (seen) => {
       const clip = seen.clips.find((item) => item.id === shotClipId(19))
-      return [...brokenClips(seen), clip.cut ? '' : '名字没截断', clip.words.at(-1) === '0:07.40' ? '' : clip.words.join('|')].filter(Boolean)
+      return [...brokenClips(seen), clip.cut || EN ? '' : '名字没截断', clip.words.at(-1) === '0:07.40' ? '' : clip.words.join('|')].filter(Boolean)
     })
     await snapTo(win, '04b-max-long-name')
     await workOnLongFilm({ win, panel, now, clipAt })
