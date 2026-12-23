@@ -93,6 +93,7 @@
 | 红条按钮跟着超时身份走 | failureTable「主次按钮照原样」 |
 | 红条拿报文重判 | failureTable 同上 |
 | 反馈码清洗丢掉冒号 | feedbackReport「原样进报告」 |
+| 超时到重发之间卸掉等待行（秒表归零） | laneWaitingRow.test.ts 的三帧断言 |
 | 投影只看「有没有流」判已重试 | lane「retry marker · stays through」里的 recovered 断言 |
 | 代理建隧道不设超时 | systemProxy「收下 CONNECT 不回话」两个入口 |
 | 超时加到整个代理 agent 上（全部拦下） | systemProxy「上游比建隧道超时还慢才回」两个入口 |
