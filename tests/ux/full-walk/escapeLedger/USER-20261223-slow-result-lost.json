@@ -8,7 +8,8 @@
   "ironLaws": [],
   "useCases": [],
   "fullWalkJourneys": [],
-  "status": "reviewed",
+  "status": "fixed",
+  "fixedInPr": 2262,
   "manualReview": "reviewed",
   "rootCauseContract": "docs/fixes/2026-12-23-lease-without-renewal.root-cause.json",
   "classCheck": {
@@ -22,8 +23,7 @@
   "completionCommits": [
     "0197756582ca8aa663342188d9fdcfd17f57db13"
   ],
-  "notes": "PR 开出后填 fixedInPr 并转 fixed。",
-  "context": {
+    "context": {
     "kind": "not-context-related"
   }
 }
