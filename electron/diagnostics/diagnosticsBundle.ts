@@ -152,7 +152,7 @@ export function buildDiagnosticsBundle(input: DiagnosticsBundleInput): Diagnosti
       add(
         "model-catalog.json",
         strToU8(`${JSON.stringify(redactModelCatalog(parsed), null, 2)}\n`),
-        "模型目录：接了哪几家、每家 base URL、报文映射与健康度（key 字段已抹）",
+        "模型目录：接了哪几家、每家 base URL、报文映射与健康度（key 字段已抹）；含自接脚本原文",
       );
     } catch {
       // 解析不了就整份不收：一份坏 JSON 我们没法保证抹干净，宁可不给。
@@ -183,7 +183,7 @@ export function buildDiagnosticsBundle(input: DiagnosticsBundleInput): Diagnosti
     const receipts = collectRunReceipts(input.projectDir);
     for (const receipt of receipts) {
       const bytes = readFileOrNull(receipt.file);
-      if (bytes) add(`project/runs/${receipt.runId}/run.json`, bytes, "制作运行收据（状态机快照）");
+      if (bytes) add(`project/runs/${receipt.runId}/run.json`, bytes, "制作运行收据（状态机快照，⚠️ 含创作内容）");
     }
     if (!receipts.length) excluded.push({ what: "project/runs/*/run.json", why: "no-production-runs" });
   }
@@ -204,7 +204,7 @@ export function buildDiagnosticsBundle(input: DiagnosticsBundleInput): Diagnosti
     what: "project/runs/*/{brief,script,storyboard,direction}-v*.json",
     why: "creative-content-by-design",
   });
-  excluded.push({ what: "api-keys / prompts / asset paths", why: "never-collected-by-design" });
+  excluded.push({ what: "api-keys / asset paths", why: "never-collected-by-design" });
 
   const manifest: DiagnosticsExportManifest = {
     schemaVersion: 1,
