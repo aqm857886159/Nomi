@@ -1307,6 +1307,6 @@ export type DesktopTranslationKey = keyof (typeof desktopTranslations)["zh-CN"];
 export function desktopT(key: DesktopTranslationKey, values: Record<string, string | number> = {}, locale: DesktopLocale = getDesktopLocale()): string {
   // 只替换词典原文中的占位符，用户传入的 $&、$1 或 {{name}} 都按字面保留。
   return desktopTranslations[locale][key].replace(/\{\{(\w+)\}\}/g, (token, name: string) =>
-    Object.hasOwn(values, name) ? String(values[name]) : token,
+    Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : token,
   );
 }
