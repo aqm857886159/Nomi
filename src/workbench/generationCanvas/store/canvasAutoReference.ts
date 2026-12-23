@@ -108,13 +108,14 @@ export function applyCanvasAutoReference(targetId: string): void {
   const plan = planCanvasAutoReference(before.nodes, before.edges, targetId, isReferenceTargetBusy(useGenerationQueueStore.getState(), targetId))
   if (!plan) return
   before.captureHistory()
+  const edgeIdsBefore = new Set(before.edges.map(edge => edge.id))
   withCanvasGestureContext({ source: 'user', txnId: crypto.randomUUID(), suppressUndoBarriers: true }, () => {
     for (const link of plan.links) read().connectNodes(link.key, targetId, link.mode)
     const after = read()
     const target = after.nodes.find(node => node.id === targetId)
     const media = target ? currentReferenceMedia(target, after.nodes, after.edges) : []
     if (!target || !plan.links.every(link => landed(media, link))) {
-      const added = after.edges.filter(edge => edge.target === targetId && plan.links.some(link => link.key === edge.source))
+      const added = after.edges.filter(edge => !edgeIdsBefore.has(edge.id) && edge.target === targetId)
       for (const edge of added) after.disconnectEdge(edge.id)
       // Disconnect can itself clear a mode preference. Read again after the last edge has gone.
       const restored = read().nodes.find(node => node.id === targetId)

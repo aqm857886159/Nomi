@@ -209,6 +209,11 @@
       "what": "出图后为自由画布自动补 @",
       "source": "2026-10-05，reference.auto-mention.json",
       "stillValid": "2026-12-23 只保留分镜自动和 Agent 显式锚边。自由画布改为点击触发。"
+    },
+    {
+      "what": "画布卡片外围禁用蓝色强调色描边（仅主按钮/链接/进度/连线握把用蓝）",
+      "source": "2026-10-10 用户拍板，check-design-tokens.mjs 与 externalHighlightShellClass",
+      "stillValid": "仍有效；原稿 .dc.html 中来源高亮用了强调色边框，实现改为复用 externalHighlightShellClass('hover') 的中性 ink 描边（[box-shadow:0_0_0_1.5px_var(--nomi-ink),var(--nomi-shadow-lg)]），避免违反强调色描边零新增门岗。"
     }
   ]
 }
