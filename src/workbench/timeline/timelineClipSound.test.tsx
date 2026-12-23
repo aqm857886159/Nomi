@@ -9,6 +9,7 @@ vi.mock('../generationCanvas/nodes/render/audioPeaks', () => ({ PEAK_FLOOR: 0.12
 vi.mock('../../media/videoDurationProbe', () => ({ readVideoHasSound: (url: string) => hasSound(url) }))
 const { TimelineClipWave } = await import('./TimelineClipLayers')
 const { useClipSound } = await import('./useClipSound')
+const { AudioPeakWaveform } = await import('../generationCanvas/nodes/render/AudioPeakWaveform')
 type Clip = Parameters<typeof useClipSound>[0]
 
 const SILENCE = Array.from({ length: 100 }, () => 0.12)
@@ -63,4 +64,21 @@ describe('平线只给真静音', () => {
     hasSound.mockResolvedValue(null)
     expect(await drawn('video')).toBe('none')
   })
+})
+
+it('缩放时间轴时波形那条线只拉伸，宽度翻一倍才重算', () => {
+  const peaks = Array.from({ length: 2000 }, (_, index) => 0.12 + (index % 7) / 10)
+  const host = document.createElement('div')
+  const drawing = createRoot(host)
+  const line = (width: number) => {
+    act(() => drawing.render(<AudioPeakWaveform variant="strip" peaks={peaks} from={0} to={1} width={width} height={20} />))
+    const svg = host.querySelector('svg')!
+    expect(svg.getAttribute('width')).toBe(String(width))
+    return svg.querySelector('path')!.getAttribute('d')
+  }
+  const at100 = line(100)
+  expect(line(120)).toBe(at100)
+  expect(line(160)).toBe(at100)
+  expect(line(320)).not.toBe(at100)
+  act(() => drawing.unmount())
 })

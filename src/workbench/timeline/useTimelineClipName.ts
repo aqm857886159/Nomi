@@ -1,3 +1,4 @@
+import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { storyboardLabelSource, timelineClipName, type TimelineClipName } from '../generation/list/storyboardLabels'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
@@ -10,5 +11,5 @@ export function useTimelineClipName(clip: TimelineClip): TimelineClipName {
   const { t } = useTranslation()
   const sourceNode = useGenerationCanvasStore((state) => clipSourceNode(clip, state.nodes))
   const designs = useWorkbenchStore((state) => state.storyboardDesignsByDocumentId)
-  return timelineClipName(clip, sourceNode, storyboardLabelSource(designs), t)
+  return React.useMemo(() => timelineClipName(clip, sourceNode, storyboardLabelSource(designs), t), [clip, sourceNode, designs, t])
 }

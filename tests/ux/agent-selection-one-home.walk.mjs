@@ -163,6 +163,11 @@ try {
     return (json ? JSON.parse(json).handles : []).filter(handle => handle.kind === 'timelineClip')
       .map(handle => ({ id: handle.targetId, title: handle.display.title, startMs: handle.locator.startMs }))
   }
+  // 空的图片行不再画出来，点空白就点视频行最后一段后面那块。
+  const clickBlankLane = async () => {
+    const last = await clipC.boundingBox()
+    await win.mouse.click(last.x + last.width + 40, last.y + 15)
+  }
   await clipA.click()
   const chipProbe = await proveProbe(chips, '选中视频后，当前芯片探针确实能找到芯片')
   for (const [name, select, removeIndex, remaining] of [
@@ -171,7 +176,7 @@ try {
     ['single-caption', async () => { await caption.click() }, 0, []],
     ['blank-clear', async () => { await clipA.click(); await clipBTarget.click({ modifiers: ['Shift'] }) }, null, []],
   ]) {
-    await timelinePanel.locator('[data-track-type="image"] .workbench-timeline-track__clips').click({ position: { x: 350, y: 15 } })
+    await clickBlankLane()
     await expectAbsent(chips, { provenBy: chipProbe, message: `${name}: start from a visibly empty selection` })
     await select()
     const before = await readChips()
@@ -180,7 +185,7 @@ try {
     // 发出不会取消工作台选中；× 的身份由正在显示的那颗决定，同名也不按文字找。
     let buttonPresent = true
     if (removeIndex === null) {
-      await timelinePanel.locator('[data-track-type="image"] .workbench-timeline-track__clips').click({ position: { x: 350, y: 15 } })
+      await clickBlankLane()
     } else {
       const button = chips.nth(removeIndex).getByRole('button')
       buttonPresent = await button.first().waitFor({ state: 'visible' }).then(() => true, () => false)

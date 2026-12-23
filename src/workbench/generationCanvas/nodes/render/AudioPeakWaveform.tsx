@@ -5,29 +5,29 @@
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../../../utils/cn'
-import { PEAK_FLOOR } from './audioPeaks'
-import { useAudioPeaks } from './audioPeaks'
+import { PEAK_FLOOR, useAudioPeaks } from './audioPeaks'
 
-type AudioPeakWaveformProps = {
+type SeekableProps = {
+  variant: 'compact' | 'stage'
   audioUrl: string
   barCount: number
-} & (
-  | { variant: 'compact' | 'stage'; progress: number; onSeek: (fraction: number) => void }
-  | {
-      variant: 'strip'
-      /** 画整段声音里从几分之几到几分之几。 */
-      from: number
-      to: number
-      width: number
-      height: number
-    }
-)
+  progress: number
+  onSeek: (fraction: number) => void
+}
+type StripProps = {
+  variant: 'strip'
+  peaks: readonly number[]
+  /** 画整段声音里从几分之几到几分之几。 */
+  from: number
+  to: number
+  width: number
+  height: number
+}
 
-/** 时间轴那一档：一整片填色，不收鼠标，片段照样能拖。颜色跟着外层的文字色。 */
-function stripPath(peaks: readonly number[], from: number, to: number, width: number, height: number): string {
+/** 横着一个点一格，画出来再拉伸到片段那么宽。 */
+function stripPath(peaks: readonly number[], from: number, to: number, points: number, height: number): string {
   const first = from * peaks.length
   const span = Math.max(0, (to - from) * peaks.length)
-  const points = Math.max(4, Math.min(Math.ceil(width * 1.5), Math.ceil(span)))
   let path = `M0 ${height}`
   for (let index = 0; index < points; index += 1) {
     const start = Math.min(peaks.length - 1, Math.floor(first + (span * index) / points))
@@ -35,25 +35,29 @@ function stripPath(peaks: readonly number[], from: number, to: number, width: nu
     let peak = 0
     for (let bar = start; bar < Math.min(end, peaks.length); bar += 1) peak = Math.max(peak, peaks[bar]!)
     const tall = Math.max(1, ((peak - PEAK_FLOOR) / (1 - PEAK_FLOOR)) * (height - 2))
-    path += `L${((index / (points - 1)) * width).toFixed(1)} ${(height - tall).toFixed(1)}`
+    path += `L${index} ${(height - tall).toFixed(1)}`
   }
-  return `${path}L${width.toFixed(1)} ${height}Z`
+  return `${path}L${points - 1} ${height}Z`
 }
 
-export function AudioPeakWaveform(props: AudioPeakWaveformProps): JSX.Element {
+/** 时间轴那一档：一整片填色，不收鼠标，片段照样能拖。颜色跟着外层的文字色。缩放时间轴只拉伸这条线，宽度翻一倍才重算一次。 */
+function PeakStrip({ peaks, from, to, width, height }: StripProps): JSX.Element {
+  const points = Math.max(4, Math.min(2 ** Math.ceil(Math.log2(width * 1.5)), Math.ceil((to - from) * peaks.length)))
+  const path = React.useMemo(() => stripPath(peaks, from, to, points, height), [peaks, from, to, points, height])
+  return (
+    <svg className="pointer-events-none block" width={width} height={height} viewBox={`0 0 ${points - 1} ${height}`} preserveAspectRatio="none" aria-hidden="true" data-audio-waveform="strip">
+      <path d={path} fill="currentColor" />
+    </svg>
+  )
+}
+
+export function AudioPeakWaveform(props: SeekableProps | StripProps): JSX.Element {
+  return props.variant === 'strip' ? <PeakStrip {...props} /> : <SeekableWaveform {...props} />
+}
+
+function SeekableWaveform({ audioUrl, barCount, variant, progress, onSeek }: SeekableProps): JSX.Element {
   const { t } = useTranslation()
-  const { audioUrl, barCount, variant } = props
   const peaks = useAudioPeaks(audioUrl, barCount)
-  const state = { 'data-audio-waveform': variant, 'data-audio-waveform-decoded': peaks ? 'true' : 'false' }
-  if (props.variant === 'strip') {
-    const { from, to, width, height } = props
-    return (
-      <svg className="pointer-events-none block" width={width} height={height} aria-hidden="true" {...state}>
-        {peaks ? <path d={stripPath(peaks, from, to, width, height)} fill="currentColor" /> : null}
-      </svg>
-    )
-  }
-  const { progress, onSeek } = props
   const clamped = Math.min(1, Math.max(0, progress))
   const playedIndex = peaks ? Math.round(peaks.length * clamped) : 0
 
@@ -63,7 +67,8 @@ export function AudioPeakWaveform(props: AudioPeakWaveformProps): JSX.Element {
         'relative flex min-w-0 select-none items-center',
         variant === 'stage' ? 'h-24 w-full gap-[3px]' : 'h-8 flex-1 gap-[2px]',
       )}
-      {...state}
+      data-audio-waveform={variant}
+      data-audio-waveform-decoded={peaks ? 'true' : 'false'}
     >
       {peaks ? peaks.map((amp, index) => (
         <span

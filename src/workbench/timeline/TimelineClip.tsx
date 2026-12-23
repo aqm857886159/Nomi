@@ -2,12 +2,13 @@ import { pulseSnap } from './pulseSnap'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../utils/cn'
+import type { TimelineClipName } from '../generation/list/storyboardLabels'
 import { useWorkbenchStore } from '../workbenchStore'
 import { clipVisibleFrames, frameToPixel, pixelToFrame } from './kernel/timelineGeometry'
 import { buildSnapPoints, heldSnap, resolveSnap, pixelThresholdToFrames, snapLabel, type SnapResult } from './snapping'
 import type { TimelineClip as TimelineClipData } from './timelineTypes'
-import { ClipHint, TimelineClipHead, TimelineClipPicture, TimelineClipWave } from './TimelineClipLayers'
-import { useClipSound } from './useClipSound'
+import { ClipHint, TimelineClipHandle, TimelineClipHead, TimelineClipPicture, TimelineClipWave, type ClipHintTarget } from './TimelineClipLayers'
+import { useClipSound, type ClipSound } from './useClipSound'
 import { CLIP_HANDLES_MIN_WIDTH, fullClipName } from './timelineClipFace'
 import { TIMELINE_CLIP_LAYERS, TIMELINE_ROW_HEIGHT, TIMELINE_SEAM_ROW } from './timelinePanelBounds'
 import { useTimelineEditSession } from './timelineGesture'
@@ -24,10 +25,18 @@ const EDGE_FIELD = { left: 'startFrame', right: 'endFrame' } as const
 const clipNow = (pressed: TimelineClipData): TimelineClipData =>
   useWorkbenchStore.getState().timeline.tracks.flatMap((track) => track.clips).find((item) => item.id === pressed.id) ?? pressed
 
-function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.Element {
-  const { t } = useTranslation()
+type ClipBodyProps = Required<TimelineClipProps> & {
+  fps: number
+  name: TimelineClipName
+  duration: string
+  sound: ClipSound
+  startLabel: string
+  endLabel: string
+}
+
+/** 跟着比例走的都在这里：缩放时每一段只重画这一层。 */
+function ClipBody({ clip, transitionLaneRows, fps, name, duration, sound, startLabel, endLabel, ...hint }: ClipBodyProps & ClipHintTarget): JSX.Element {
   const scale = useWorkbenchStore((state) => state.timeline.scale)
-  const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
   // 仅订阅"本 clip 是否选中"（布尔），避免选区变化时所有 clip 重渲染
   const isSelected = useWorkbenchStore((state) => state.selectedTimelineClipIds.includes(clip.id))
   const splitMode = useWorkbenchStore((state) => state.timelineSplitMode)
@@ -38,16 +47,11 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   // 裁剪提示「裁完多长，少了多少」，只在拖边时出现。
   // 只记从哪条边、哪一帧开始裁；显示的数按片段现在真实的边算（可能被相邻片段或素材长度挡住）。
   const [trimming, setTrimming] = React.useState<{ edge: 'left' | 'right'; from: number } | null>(null)
-  const duration = timelineTimecodePrecise(clipVisibleFrames(clip), fps)
   // 起点往后挪是变短，终点往后挪是变长。
   const grownFrames = trimming ? (clip[EDGE_FIELD[trimming.edge]] - trimming.from) * (trimming.edge === 'left' ? -1 : 1) : 0
   const clipRef = React.useRef<HTMLDivElement | null>(null)
   const lastSnapLabelRef = React.useRef<string | null>(null)
   const didDragRef = React.useRef(false)
-
-  const name = useTimelineClipName(clip)
-  const fullName = fullClipName(name)
-  const sound = useClipSound(clip, fps)
 
   // 吸附"咔哒"微反馈：WAAPI 实现，免改全局 CSS（规则 10）；不与 React 的 style.left 冲突。
   const applySnapGuide = React.useCallback(
@@ -175,52 +179,15 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
   const height = TIMELINE_ROW_HEIGHT[clip.type]
   const waveHeight = sound.wave === 'none' ? 0 : layers.wave
   const showHandles = width >= CLIP_HANDLES_MIN_WIDTH
-  // 停上去：哪一镜、多长；全名；波形没读出来时说一声。
-  const hint = [
-    `${name.shot ? fullClipName({ ...name, title: '' }) : name.title}\u3000${duration}`,
-    name.shot && name.title,
-    sound.wave === 'unreadable' && !clip.audio?.muted && t('generationCommon.audio.waveformUnreadable'),
-  ].filter(Boolean).join('\n')
   const layer = { clip, left, width }
-
-  // 把手看得见的那条宽 8，能抓的地方每侧 16；窄段各让出三分之一，中间留给点选和拖动。
-  const handleClasses = cn(
-    'workbench-timeline-clip__handle',
-    'absolute inset-y-0 z-[2] m-0 max-w-2 border-0 bg-transparent p-0 appearance-none cursor-ew-resize',
-    'after:absolute after:inset-y-0 after:w-[var(--timeline-grab)]',
-    // 选中时两边都亮；没选中时指针靠近哪一侧亮哪一侧。命中不依赖「先选中」。
-    showHandles && isSelected ? 'opacity-100' : 'opacity-0',
-    // 剪刀模式：点击 = 在光标处分割，边缘的手柄不抢这一下。
-    splitMode && 'pointer-events-none',
-  )
-  const handle = (edge: 'left' | 'right') => (
-    <button
-      type="button"
-      tabIndex={isSelected ? 0 : -1}
-      aria-hidden={isSelected ? undefined : true}
-      className={cn(handleClasses, edge === 'left'
-        ? 'workbench-timeline-clip__handle--left left-0 after:left-full'
-        : 'workbench-timeline-clip__handle--right right-0 after:right-full',
-        showHandles && !splitMode && (edge === 'left'
-          ? 'focus-visible:opacity-100 group-hover/tlclip:group-data-[near=left]/tlclip:opacity-100'
-          : 'focus-visible:opacity-100 group-hover/tlclip:group-data-[near=right]/tlclip:opacity-100'))}
-      style={{ width: width / 3, '--timeline-grab': `${Math.max(0, Math.min(8, width / 3 - 8))}px` } as React.CSSProperties}
-      aria-label={edge === 'left' ? t('timelineEditor.clip.resizeStart') : t('timelineEditor.clip.resizeEnd')}
-      onPointerDown={(event) => beginResize(event, edge)}
-    >
-      {/* 整条都抓得住；没选中时从名字条下面画起，不压名字。 */}
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-nomi-ink" style={{ top: isSelected ? 0 : layers.head }} aria-hidden="true" />
-      <span className={cn('pointer-events-none absolute bottom-0 w-px bg-nomi-paper', edge === 'left' ? '-right-px' : '-left-px')} style={{ top: layers.head }} aria-hidden="true" />
-      <span className="pointer-events-none absolute left-[3px] top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-nomi-ink-30" aria-hidden="true" />
-    </button>
-  )
+  const handle = { height: layers.head, selected: isSelected, shown: showHandles, splitMode, width: Math.min(8, width / 3), grab: Math.max(0, Math.min(8, width / 3 - 8)), onTrim: beginResize }
 
   return (
-    <ClipHint hint={hint}>
     <div
+      {...hint}
       className="workbench-timeline-clip group/tlclip absolute cursor-grab select-none active:cursor-grabbing"
       role="group"
-      aria-label={fullName}
+      aria-label={fullClipName(name)}
       data-testid="timeline-clip"
       data-clip-id={clip.id}
       data-clip-type={clip.type}
@@ -237,6 +204,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         cursor: splitMode ? 'col-resize' : isDragging ? 'grabbing' : undefined,
       }}
       onClick={(event) => {
+        hint.onClick?.(event)
         // 剪刀模式：点击 = 在光标帧处分割（不选中、不移 playhead）
         if (splitMode) {
           event.stopPropagation()
@@ -266,6 +234,7 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         store.setTimelinePlayhead(clip.startFrame + Math.min(Math.max(0, clipVisibleFrames(clip) - 1), frameInto))
       }}
       onPointerMove={(event) => {
+        hint.onPointerMove?.(event)
         const px = event.clientX - event.currentTarget.getBoundingClientRect().left
         // 靠近哪一侧就亮哪一侧的把手（样式按这个标记走，不触发重渲染）。
         event.currentTarget.dataset.near = px < width / 2 ? 'left' : 'right'
@@ -274,8 +243,14 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         const frameInto = pixelToFrame(px, scale)
         setCutPx(frameInto > 3 && frameInto < clipVisibleFrames(clip) - 3 ? px : null)
       }}
-      onPointerLeave={splitMode ? () => setCutPx(null) : undefined}
-      onPointerDown={beginDrag}
+      onPointerLeave={(event) => {
+        hint.onPointerLeave?.(event)
+        setCutPx(null)
+      }}
+      onPointerDown={(event) => {
+        hint.onPointerDown?.(event)
+        beginDrag(event)
+      }}
     >
       <div
         ref={clipRef}
@@ -285,8 +260,8 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         {layers.picture ? <TimelineClipPicture {...layer} top={layers.head} height={height - layers.head - waveHeight} /> : null}
         {waveHeight > 0 ? <TimelineClipWave {...layer} height={waveHeight} sound={sound} /> : null}
         <TimelineClipHead {...layer} height={layers.head} name={name} duration={duration} selected={isSelected} />
-        {handle('left')}
-        {handle('right')}
+        <TimelineClipHandle edge="left" label={startLabel} {...handle} />
+        <TimelineClipHandle edge="right" label={endLabel} {...handle} />
         {isSelected && !showHandles ? <span className="pointer-events-none absolute inset-0 rounded-[inherit] border-2 border-nomi-ink" aria-hidden="true" /> : null}
       </div>
       {/* 剪刀模式切点线：橙色虚线 + 剪刀图标，跟随光标 */}
@@ -314,6 +289,25 @@ function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.
         </span>
       ) : null}
     </div>
+  )
+}
+
+/** 名字、多长、声音这些跟比例无关的在这一层算好，缩放时不重算，提示也不跟着重画。 */
+function TimelineClip({ clip, transitionLaneRows = 0 }: TimelineClipProps): JSX.Element {
+  const { t } = useTranslation()
+  const fps = useWorkbenchStore((state) => state.timeline.fps) || 30
+  const name = useTimelineClipName(clip)
+  const duration = timelineTimecodePrecise(clipVisibleFrames(clip), fps)
+  const sound = useClipSound(clip, fps)
+  // 停上去：哪一镜、多长；全名；波形没读出来时说一声。
+  const hint = [
+    `${name.shot ? fullClipName({ ...name, title: '' }) : name.title}\u3000${duration}`,
+    name.shot && name.title,
+    sound.wave === 'unreadable' && !clip.audio?.muted && t('generationCommon.audio.waveformUnreadable'),
+  ].filter(Boolean).join('\n')
+  return (
+    <ClipHint hint={hint}>
+      <ClipBody clip={clip} transitionLaneRows={transitionLaneRows} fps={fps} name={name} duration={duration} sound={sound} startLabel={t('timelineEditor.clip.resizeStart')} endLabel={t('timelineEditor.clip.resizeEnd')} />
     </ClipHint>
   )
 }
