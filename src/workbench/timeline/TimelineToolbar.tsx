@@ -26,8 +26,6 @@ import { useGenerationFeedback } from '../observability/useGenerationFeedback'
 import { useWorkbenchStore } from '../workbenchStore'
 import { countArrangeableShots } from './arrangeableShots'
 import { minTimelineScale, TIMELINE_MAX_SCALE } from './kernel/timelineGeometry'
-import { editTimeline } from './kernel/timelineKernel'
-import { useTimelineGestureActive } from './timelineGesture'
 import { computeTimelineDuration } from './timelineMath'
 import type { TimelineShortcutAction } from './timelineShortcuts'
 import type { TimelineClip } from './timelineTypes'
@@ -144,8 +142,7 @@ export function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, o
   const history = useWorkbenchStore((state) => state.timelineHistory.temporal)
   const canUndo = useStore(history, (state) => state.pastStates.length > 0)
   const canRedo = useStore(history, (state) => state.futureStates.length > 0)
-  const gestureActive = useTimelineGestureActive()
-  const { tracks, textClips } = timeline
+  const { tracks } = timeline
   const clips = React.useMemo(() => {
     const order = { video: 0, image: 1, audio: 2 }
     return tracks.flatMap((track) => track.clips).sort((left, right) => order[left.type] - order[right.type] || left.startFrame - right.startFrame)
@@ -162,23 +159,12 @@ export function TimelineToolbar({ run, viewportWidth, onRegenerate, onArrange, o
   const splitClip = clips.find((clip) => clip.id === splitId)
   const splitName = useTimelineClipName(splitClip)
 
-  // 删掉这几段会一起带走几条字幕：拿真删的那套规则先算一遍。
   const primaryName = useTimelineClipName(primary)
-  const captionsTaken = React.useMemo(() => {
-    if (gestureActive || selectedIds.length === 0) return 0
-    const { timeline: after } = editTimeline(useWorkbenchStore.getState().timeline, [{ kind: 'remove', clipIds: selectedIds, ripple: false }])
-    return textClips.length - after.textClips.length
-    // tracks 变了片段的位置就变了，要重算。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gestureActive, selectedIds, textClips, tracks])
-  const removed = selectedIds.length > 1 ? t('timelineEditor.toolbar.clips', { count: selectedIds.length }) : named(primaryName)
   const removeLabel = captionSelected
     ? t('timelineEditor.toolbar.removeCaption')
     : !primary
       ? t('timelineEditor.context.delete')
-      : captionsTaken > 0
-        ? t('timelineEditor.toolbar.removeWithCaptions', { clip: removed, count: captionsTaken })
-        : t('timelineEditor.toolbar.remove', { clip: removed })
+      : t('timelineEditor.toolbar.remove', { clip: selectedIds.length > 1 ? t('timelineEditor.toolbar.clips', { count: selectedIds.length }) : named(primaryName) })
 
   // 没选中时，最早没生成出来的那一镜自己站出来说话。
   const failedId = useGenerationCanvasStore((state) => {

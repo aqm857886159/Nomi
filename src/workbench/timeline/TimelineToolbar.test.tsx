@@ -106,13 +106,13 @@ describe('没选中任何一段', () => {
 })
 
 describe('选中一段', () => {
-  it('镜头：中间出「重新生成镜 02」，点了就是它；删除连字幕一起说；分割写上 S', () => {
+  it('镜头：中间出「重新生成镜 02」，点了就是它；删除说的是真会删掉的那一镜，字幕留着就不提字幕；分割写上 S', () => {
     select('2')
     expect(items()).toEqual(['undo', 'redo', 'split', 'delete', 'regenerate', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
     expect(item('regenerate').textContent).toBe('重新生成镜 02')
     press('regenerate')
     expect(regenerate).toHaveBeenCalledWith('2')
-    expect(hint('delete')).toBe('删除镜 02 和 1 条字幕（⌫）')
+    expect(hint('delete')).toBe('删除镜 02（⌫）')
     expect(hint('split')).toBe('分割镜 02（S）')
   })
 

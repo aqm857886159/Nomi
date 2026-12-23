@@ -16,7 +16,7 @@ const node = (designId: string, number: number, url?: string, rest: Partial<Gene
 const clip = (sourceNodeId: string, startFrame: number, endFrame: number, type: TimelineClip['type'] = 'video') => ({
   id: `clip-${sourceNodeId}-${startFrame}`, type, sourceNodeId, label: '', startFrame, endFrame, frameCount: endFrame - startFrame, offsetStartFrame: 0, offsetEndFrame: 0,
 }) as TimelineClip
-const track = (clips: TimelineClip[], type: TimelineTrack['type'] = 'video') => ({ id: `${type}Track`, type, label: type, clips }) as TimelineTrack
+const track = (clips: TimelineClip[], id = 'videoTrack') => ({ id, type: id === 'audioTrack' ? 'audio' : 'visual', label: id, clips }) as TimelineTrack
 
 const designs = { doc: [design('a', 8), design('b', 8)] }
 const shots = [1, 2, 4, 5, 6, 7].map((number) => node('a', number, `nomi-local://${number}`))
@@ -48,14 +48,14 @@ describe('时间轴上的空档缺的是哪一镜', () => {
     ['镜 04 排在镜 02 前面，次序是他自己调的', [track([clip('a-node-4', 0, 60), clip('a-node-2', 100, 160)])], shots],
     ['两段出自两份分镜', [track([clip('a-node-2', 0, 60), clip('b-node-4', 100, 160)])], [...shots, node('b', 4, 'nomi-local://b4')]],
     ['后一段是自己导入的素材', [track([clip('a-node-2', 0, 60), clip('asset:x', 100, 160)])], shots],
-    ['那段空上已经盖着一张图片', [row, track([clip('asset:still', 70, 90, 'image')], 'image')], shots],
+    ['那段空上已经盖着一张图片', [row, track([clip('asset:still', 70, 90, 'image')], 'imageTrack')], shots],
     ['只有一段', [track([clip('a-node-2', 0, 60)])], shots],
   ] as const)('不说：%s', (_, tracks, nodes) => {
     expect(said([...tracks], [...nodes])).toEqual([])
   })
 
   it('底下只有配乐，不算盖着', () => {
-    expect(said([row, track([clip('asset:music', 0, 400, 'audio')], 'audio')], shots)).toEqual(['60–100 缺 3'])
+    expect(said([row, track([clip('asset:music', 0, 400, 'audio')], 'audioTrack')], shots)).toEqual(['60–100 缺 3'])
   })
 })
 

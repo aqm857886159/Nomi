@@ -26,7 +26,7 @@ export const zhTimelineEditor = {
     // 句子里怎么称呼一段：镜头直接写「镜 04」，别的写名字。
     quoted: '「{{name}}」', thisClip: '这一段', clips_one: '选中的 {{count}} 段', clips_other: '选中的 {{count}} 段',
     split: '分割{{clip}}', splitNone: '先把播放头移到一段中间',
-    remove: '删除{{clip}}', removeWithCaptions_one: '删除{{clip}} 和 {{count}} 条字幕', removeWithCaptions_other: '删除{{clip}} 和 {{count}} 条字幕', removeCaption: '删除这条字幕',
+    remove: '删除{{clip}}', removeCaption: '删除这条字幕',
     selectFirst: '先点一段',
     regenerate: '重新生成{{clip}}', failed: '{{clip}} 没生成出来', keepsPrevious: '{{reason}}，先用着上一版',
     zoom: '缩放', fit: '看全片', more: '更多',
@@ -191,7 +191,7 @@ export const enTimelineEditor = {
     undoNone: 'Nothing to undo', redoNone: 'Nothing to redo',
     quoted: '“{{name}}”', thisClip: 'this clip', clips_one: '{{count}} selected clip', clips_other: '{{count}} selected clips',
     split: 'Split {{clip}}', splitNone: 'Move the playhead into a clip first',
-    remove: 'Delete {{clip}}', removeWithCaptions_one: 'Delete {{clip}} and {{count}} subtitle', removeWithCaptions_other: 'Delete {{clip}} and {{count}} subtitles', removeCaption: 'Delete this subtitle',
+    remove: 'Delete {{clip}}', removeCaption: 'Delete this subtitle',
     selectFirst: 'Select a clip first',
     regenerate: 'Regenerate {{clip}}', failed: '{{clip}} failed to generate', keepsPrevious: '{{reason}} · keeping the previous version',
     zoom: 'Zoom', fit: 'Fit timeline', more: 'More',
