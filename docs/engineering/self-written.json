@@ -6398,6 +6398,10 @@
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
     {
+      "path": "src/devlab/designLab/nodeComposerBar/referencePictures.ts",
+      "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
+    },
+    {
       "path": "src/devlab/designLab/nodeComposerBar/states/01-bar.tsx",
       "reason": "设计实验室：Nomi 界面的样张与状态集，不进产物"
     },
