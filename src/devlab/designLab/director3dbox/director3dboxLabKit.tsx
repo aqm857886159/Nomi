@@ -196,6 +196,7 @@ async function runStep(step: LabStep): Promise<void> {
   if ('clickWith' in step) return clickWithModifier(step.clickWith.selector, step.clickWith.modifier)
   if ('pointer' in step) return pointerWhenPresent(step.pointer.selector, step.pointer.text)
   if ('clickText' in step) return clickTextWhenPresent(step.clickText.selector, step.clickText.text)
+  if ('clickLabel' in step) return clickTextWhenPresent(step.clickLabel.selector, i18n.t(step.clickLabel.key))
   window.dispatchEvent(new KeyboardEvent('keydown', { key: step.press, bubbles: true, cancelable: true }))
   await nextFrame()
 }
