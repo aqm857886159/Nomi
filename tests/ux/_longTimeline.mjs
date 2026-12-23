@@ -32,12 +32,13 @@ const TITLES = {
 export const SILENT_SHOTS = Object.freeze([5, 14])
 /** 有声轨、存盘时就整段静音的一镜。 */
 export const MUTED_SHOT = 8
+/** 第 15 句还没写字。 */
 const CAPTIONS = [
   [0.8, 2.6, '凌晨两点，没有客人', 'Two a.m., no customers'], [9.2, 2.4, '门开着，地是湿的', 'Door open, floor wet'], [17.6, 2.0, '有人吗', 'Anyone here?'],
   [24.6, 3.0, '监控又黑了一格', 'Another camera went dark'], [33.0, 2.2, '别回头', 'Do not look back'], [41.4, 3.2, '货架最底下那一排，昨天还是满的', 'The bottom shelf was full yesterday'],
   [49.0, 2.4, '我只数到六', 'I only counted to six'], [58.2, 2.8, '冷柜的灯自己亮了', 'The freezer light came on'], [66.0, 2.6, '你闻到了吗', 'Do you smell that?'],
   [73.6, 3.4, '这不是水', 'This is not water'], [79.4, 1.4, '嘘', 'Shh'], [82.8, 1.0, '跑', 'Run'], [88.0, 2.8, '门是从里面锁上的', 'Locked from inside'],
-  [96.4, 2.2, '谁在里面', 'Who is in there'], [105.0, 3.0, '它知道我的名字', 'It knows my name'], [114.2, 2.6, '别出声', 'Quiet'], [124.8, 2.8, '天台的门开着', 'The roof door is open'],
+  [96.4, 2.2, '谁在里面', 'Who is in there'], [105.0, 3.0, '', ''], [114.2, 2.6, '别出声', 'Quiet'], [124.8, 2.8, '天台的门开着', 'The roof door is open'],
   [139.0, 3.0, '雨停了', 'The rain stopped'], [150.4, 2.6, '六点，天快亮了', 'Six, almost light'], [166.0, 3.2, '第一个客人进来了', 'The first customer'],
 ]
 const STILLS = [[38.2, 2.4, '空街', 'Empty street'], [124.4, 3.0, '灯牌', 'Neon sign']]
@@ -46,6 +47,7 @@ const DESIGN_ID = 'long-design'
 const DOCUMENT_ID = 'long-document'
 
 export const LONG_SHOT_COUNT = SHOT_SECONDS.length
+export const EMPTY_CAPTION = 'line-15'
 /** 太长、不会把声音整个解开的那种素材（界限是 20 分钟）。 */
 export const ENDLESS_SECONDS = 21 * 60
 export const shotClipId = (number) => `shot-${String(number).padStart(2, '0')}`

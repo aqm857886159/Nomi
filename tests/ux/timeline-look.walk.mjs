@@ -7,7 +7,7 @@
 //   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark  ONLY=long,three,dragged,empty（只看其中几个项目）
 import { expect, expectAbsent, proveProbe } from './_assert.mjs'
 import { carryToLane } from './_carryToLane.mjs'
-import { LONG_SHOT_COUNT, longTimeline, MUTED_SHOT, shotClipId, SILENT_SHOTS } from './_longTimeline.mjs'
+import { EMPTY_CAPTION, LONG_SHOT_COUNT, longTimeline, MUTED_SHOT, shotClipId, SILENT_SHOTS } from './_longTimeline.mjs'
 import { stationTimeout } from './_station-budget.mjs'
 import { LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText } from './full-walk/invariants.mjs'
@@ -47,11 +47,11 @@ const readPanel = (panel) => panel.evaluate((root) => {
       return {
         id: clip.dataset.clipId, type: clip.dataset.clipType, ...box(clip), mode: head.dataset.clipNameMode, words,
         cut: Boolean(name) && name.scrollWidth > name.clientWidth + 1, nameBox: name ? box(name) : null,
-        spill: head.scrollWidth - head.clientWidth, head: layer('head'), picture: layer('picture'), wave: layer('wave'), mutedIcon: Boolean(head.querySelector('.tabler-icon-volume-off')),
+        spill: head.scrollWidth - head.clientWidth, head: layer('head'), picture: layer('picture'), wave: layer('wave'), pictured: Boolean(clip.querySelector('[data-clip-layer="picture"] [style*="background-image"]')), mutedIcon: Boolean(head.querySelector('.tabler-icon-volume-off')),
         handles: ['left', 'right'].map((edge) => clip.querySelector(`.workbench-timeline-clip__handle--${edge}`)).map((handle) => ({ shown: shown(handle), width: handle.getBoundingClientRect().width, from: handle.firstElementChild?.offsetTop })),
       }
     }),
-    captions: [...root.querySelectorAll('[data-text-clip-id]')].map((line) => ({ id: line.dataset.textClipId, ...box(line), words: line.textContent, wordsLeft: line.querySelector('span')?.getBoundingClientRect().left, cut: [...line.querySelectorAll('span')].some((span) => span.scrollWidth > span.clientWidth + 1 && span.textContent) })),
+    captions: [...root.querySelectorAll('[data-text-clip-id]')].map((line) => ({ id: line.dataset.textClipId, ...box(line), words: line.textContent, wordsLeft: line.querySelector('span')?.getBoundingClientRect().left, hollow: getComputedStyle(line).borderTopStyle === 'dashed', cut: [...line.querySelectorAll('span')].some((span) => span.scrollWidth > span.clientWidth + 1 && span.textContent) })),
     seams: [...root.querySelectorAll('.workbench-timeline-track__clips > button')].map((button) => box(button)).sort((a, b) => a.top - b.top || a.left - b.left),
     sourceWindows: root.querySelectorAll('[data-timeline-source-window]').length,
   }
@@ -121,7 +121,11 @@ function brokenClips({ view, clips, captions, seams }) {
     })
   }
   seams.forEach((seam, index) => { if (seams[index + 1]?.top === seam.top && seams[index + 1].left < seam.left + seam.width - 0.5) wrong.push(`接缝上的圆钮叠在一起：${seam.left.toFixed(0)}`) })
-  for (const line of captions) if (line.width < 36 && line.words && line.cut) wrong.push(`${line.id}：窄字幕只写了半句「${line.words}」`)
+  for (const line of captions) {
+    if (line.width >= 32 && !line.words) wrong.push(`${line.id}（宽 ${line.width.toFixed(1)}）：写得下头一个字却空着`)
+    if (line.width < 32 && line.words && line.cut) wrong.push(`${line.id}：窄字幕只写了半句「${line.words}」`)
+    if ((line.id === EMPTY_CAPTION) !== line.hollow) wrong.push(`${line.id}：${line.hollow ? '有字却画成空的' : '没写字，却和有字的一个样'}`)
+  }
   return wrong
 }
 
@@ -131,7 +135,19 @@ async function lookAtLongFilm() {
   const clipAt = (id) => panel.locator(`[data-testid="timeline-clip"][data-clip-id="${id}"]`)
   try {
     console.log('\n【开项目】')
+    const opened = Date.now()
+    await until('停在这里等，每一段都画出了画面', now, ({ clips }) => clips.filter((clip) => clip.picture && !clip.pictured).map((clip) => clip.id))
+    console.log(`    从时间轴出来算起 ${((Date.now() - opened) / 1000).toFixed(1)} 秒（素材都没有封面，要现抽 48 条）`)
     await everyRowShows(win, panel)
+    await until('没选中片段时「这一段」是灰的，但只淡一次，图标看得清', () => panel.getByRole('button', { name: SPLIT }).first().evaluate((button) => {
+      let opacity = 1
+      for (let element = button; element; element = element.parentElement) opacity *= Number(getComputedStyle(element).opacity)
+      const swatch = document.body.appendChild(document.createElement('i'))
+      swatch.style.color = 'var(--nomi-ink-30)'
+      const want = getComputedStyle(swatch).color
+      swatch.remove()
+      return { opacity, color: getComputedStyle(button).color, want, disabled: button.disabled }
+    }), ({ opacity, color, want, disabled }) => (disabled && opacity === 1 && color === want ? [] : [`透明度 ${opacity}，颜色 ${color}，该是 ${want}`]))
     await expect(win.locator('.workbench-preview')).toContainText('0:00.00 / 3:00.00')
     await until('属性栏（整片）名字都在一行里，时间只有 0:00.00 一种写法', () => readInspector(win), brokenInspector)
     await until('行的次序和今天一样：图片、画面、配乐、字幕、加一条', now, ({ rows }) => {

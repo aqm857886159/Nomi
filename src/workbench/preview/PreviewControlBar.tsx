@@ -40,7 +40,6 @@ export function ControlGroup({
         'workbench-preview-player__control-group',
         'inline-flex flex-none items-center gap-1 rounded-nomi-sm border border-transparent px-2 py-1',
         tone === 'clip' && !disabled ? 'bg-workbench-accent-soft' : 'bg-nomi-ink-05/70',
-        disabled && 'opacity-45',
       )}
       aria-label={label}
       data-control-scope={tone === 'clip' ? 'clip' : 'film'}

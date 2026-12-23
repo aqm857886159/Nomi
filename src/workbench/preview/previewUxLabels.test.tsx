@@ -173,7 +173,8 @@ describe('preview and timeline copy', () => {
     )
     expect(clipDisabled).toContain('title="Select a clip first"')
     expect(clipDisabled).toContain('data-control-scope="clip"')
-    expect(clipDisabled).toContain('opacity-45')
+    // 变灰只由按钮自己做一次：整组再淡一层，图标就看不见了。
+    expect(clipDisabled).not.toContain('opacity-')
     expect(clipDisabled).toContain('bg-nomi-ink-05/70')
 
     const clipActive = renderToStaticMarkup(

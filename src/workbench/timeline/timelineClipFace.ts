@@ -14,6 +14,9 @@ const NUMBER_MIN_WIDTH = 17
 /** 比这窄就放不下左右两个把手，选中时改画一圈框。 */
 export const CLIP_HANDLES_MIN_WIDTH = 36
 
+/** 字幕到这么宽就写得下头一个字加省略号；再窄只有放得下整句才写。 */
+export const CAPTION_MIN_WIDTH = 32
+
 export type TimelineClipFace = {
   mode: 'full' | 'name' | 'shot' | 'number' | 'none'
   text: string
