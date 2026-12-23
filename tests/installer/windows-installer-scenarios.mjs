@@ -827,6 +827,7 @@ export const SCENARIO_RUNNERS = Object.freeze({
     await t.installNew(dir)
     const places = t.seedPlaces(dir, [
       ...INCIDENT_FILES,
+      ...t.manifest.legacyUpgrade.files.map((rel) => ({ rel, text: 'user file in a fresh installation' })),
       { rel: 'resources\\user-notes\\a.txt', text: 'kept inside an installer folder' },
       { rel: 'locales\\my.txt', text: 'kept inside another installer folder' },
     ])
@@ -1021,7 +1022,9 @@ async function main() {
   resetMachine(state)
   const legacyProbe = path.join(state.work, 's', 'legacy-probe')
   await scenarioContext(state, legacyProbe, newExe).installOld(legacyProbe)
-  const owned = new Set([...manifest.files, manifest.uninstallerFileName, 'uninstallerIcon.ico'].map((rel) => rel.toLowerCase()))
+  const { legacyUpgrade } = manifest
+  const retired = legacyUpgrade.versions.includes(oldVersion) ? legacyUpgrade.files : []
+  const owned = new Set([...manifest.files, ...retired, manifest.uninstallerFileName, 'uninstallerIcon.ico'].map((rel) => rel.toLowerCase()))
   state.legacyOnly = snapshotTree(legacyProbe).filter((item) => !item.directory && !owned.has(item.rel.toLowerCase())).map((item) => item.rel).sort()
   resetMachine(state)
   const scenarios = []
