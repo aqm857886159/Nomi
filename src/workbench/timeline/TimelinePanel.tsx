@@ -281,7 +281,6 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
 
   const handleContextMenu = React.useCallback((event: React.MouseEvent<HTMLElement>) => {
     event.preventDefault()
-    setFeedback('')
     const element = event.target as HTMLElement
     const clip = element.closest<HTMLElement>('[data-clip-id]')
     const text = element.closest<HTMLElement>('[data-text-clip-id]')
@@ -312,7 +311,10 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
       ref={panelRef}
       data-shortcut-surface="timeline"
       onFocusCapture={() => useWorkbenchStore.getState().timelineHistory.activate()}
-      onPointerDownCapture={() => useWorkbenchStore.getState().timelineHistory.activate()}
+      onPointerDownCapture={() => {
+        setFeedback('')
+        useWorkbenchStore.getState().timelineHistory.activate()
+      }}
       className={cn(
         'workbench-timeline',
         'relative min-w-0 min-h-0 h-full grid grid-rows-[auto_minmax(0,1fr)]',
@@ -407,16 +409,18 @@ export default function TimelinePanel({ density = 'compact', regionLabel, showTe
                 track={track}
                 transitionFeedback={transitionFeedbackByTrack.get(track.id)}
                 incoming={incoming && trackAccepts(track, incoming.kind) ? incoming : null}
+                onFeedback={setFeedback}
               />
             ))}
             {/* 拎着东西进来就让位：这时只亮能落的那一行。 */}
             {durationFrame === 0 && !incoming ? <TimelineEmpty onCanvas={Boolean(onCollapse)} onArrange={handleArrange} /> : null}
           </div>
         </div>
-        {feedback ? <p role="status" data-timeline-action-feedback className="sticky left-0 w-max px-3 py-1 text-caption text-workbench-danger">{feedback}</p> : null}
         {contextMenu ? <TimelineContextMenu target={contextMenu.target} x={contextMenu.x} y={contextMenu.y} onClose={() => setContextMenu(null)} onRegenerate={handleRegenerate} onChangeTransition={openTimelineTransitionPicker} onArrange={handleArrange} onAddAssets={openAssets} onFeedback={presentFeedback} /> : null}
         <TimelineShortcutsDialog opened={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       </div>
+      {/* 面板贴着内容高，再排一行就在下沿外面；浮在底下才一定看得见，也不把别的行顶走。 */}
+      {feedback ? <p role="status" data-timeline-action-feedback className="pointer-events-none absolute bottom-3 left-1/2 z-[30] w-max max-w-[calc(100%-24px)] -translate-x-1/2 rounded-nomi-sm bg-nomi-ink px-2 py-[3px] text-caption leading-[18px] text-nomi-paper">{feedback}</p> : null}
     </section>
     </TooltipProvider>
     </TimelineViewportContext.Provider>

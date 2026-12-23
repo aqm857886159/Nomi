@@ -3,11 +3,11 @@
 // 零模型额度：隔离临时资料，仓库里的测试素材，屏外窗口。「生成中」由走查把画布上那两镜的状态写成生成中，不真的发请求。
 // 用法：pnpm run build && node tests/ux/timeline-states.walk.mjs [--out <截图目录>]
 //   环境：NOMI_WALK_LOCALE=zh-CN|en  NOMI_WALK_SCHEME=light|dark
-import { clickOrFail, expect, expectVisible } from './_assert.mjs'
+import { clickOrFail, expect, expectAbsent, expectVisible, proveProbe } from './_assert.mjs'
 import { longTimeline, shotClipId } from './_longTimeline.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
+import { LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText, uiTextWith } from './full-walk/invariants.mjs'
 
 const EN = LOCALE === 'en'
@@ -57,12 +57,6 @@ const readPanel = (panel) => panel.evaluate((root) => {
     captions: [...root.querySelectorAll('[data-text-clip-id]')].map((line) => ({ id: line.dataset.textClipId, ...box(line), text: line.innerText.trim(), full: line.getAttribute('aria-label') })),
     gaps: [...root.querySelectorAll('[data-shot-gap]')].map((gap) => ({ shots: gap.dataset.shotGap, ...box(gap), text: gap.innerText, button: (gap.matches('button') ? gap : gap.querySelector('button'))?.innerText ?? '', spill: gap.scrollWidth - gap.clientWidth })),
   }
-})
-/** 剪辑页播放条：条本身、全屏那颗、时间那一格和里面的两个数各在哪。 */
-const readPlayer = (win) => win.locator('.workbench-preview-player__control-bar:visible').first().evaluate((bar) => {
-  const box = (element) => { const { left, top, right, bottom } = element.getBoundingClientRect(); return { left, top, right, bottom } }
-  const time = bar.querySelector('[data-preview-timecode]')
-  return { bar: box(bar), fullscreen: box([...bar.querySelectorAll('button')].at(-1)), whole: box(time), current: box(time.children[0]), total: box(time.children[1]) }
 })
 const items = ({ tools }) => tools.map((tool) => tool.item).join(' ')
 // 「收起」只在生成页有：预览页的时间轴一直摆着。
@@ -124,8 +118,21 @@ try {
   await win.mouse.move(5, 5)
   await snapTo(win, '20-states')
 
+  console.log('\n【没做成要说出来】')
+  const rows = (await now()).rows
+  await clickOrFail(panel.locator('[data-shot-gap] button, button[data-shot-gap]').first(), '一个模型都没连，点空档里的「生成」')
+  const why = panel.locator('[data-timeline-action-feedback]')
+  await until('为什么没生成就写在时间轴里，整条看得见；别的行一像素没动', async () => ({ rows: (await now()).rows, room: await panel.boundingBox(), line: await why.boundingBox(), text: await why.innerText() }), (seen) => [
+    seen.text === uiText(LOCALE, 'storyboardEditor.strategy.issue.noCandidates') ? '' : seen.text, JSON.stringify(seen.rows) === JSON.stringify(rows) ? '' : '行被顶走了',
+    seen.line.y >= seen.room.y && seen.line.y + seen.line.height <= seen.room.y + seen.room.height && seen.line.x >= seen.room.x && seen.line.x + seen.line.width <= seen.room.x + seen.room.width ? '' : `在 ${JSON.stringify(seen.line)}，时间轴是 ${JSON.stringify(seen.room)}`,
+  ].filter(Boolean))
+  const whyProof = await proveProbe(why, '没做成的原因写出来了')
+  await win.mouse.move(5, 5)
+  await snapTo(win, '20b-said-why')
+
   console.log('\n【选中一镜】')
   await clipAt(5).click()
+  await expectAbsent(why, { provenBy: whyProof, message: '看过了接着干活，那条字就收走' })
   await win.mouse.move(5, 5)
   await until('中间变成「重新生成镜 05」，删除亮了，前四颗一像素没挪', now, (seen) => {
     const again = seen.tools.find((entry) => entry.item === 'regenerate')
@@ -154,14 +161,9 @@ try {
   await snapTo(win, '23-fit-selected')
 
   console.log('\n【窄窗】')
-  const resize = async (width) => {
-    await (await app.browserWindow(win)).evaluate((window, size) => window.setContentSize(size.width, size.height), { width, height: 900 })
-    await win.setViewportSize({ width, height: 900 })
-    await win.waitForTimeout(600)
-  }
   await win.keyboard.press('Escape')
   for (const width of [1060, 1024, 700]) {
-    await resize(width)
+    await resizeWindow(app, win, width)
     await tool('fit').click()
     await win.mouse.move(5, 5)
     await until(`窗口 ${width}：工具一颗不少、不用横着滚，窄到放不下才收滑杆`, now, (seen) => [
@@ -170,15 +172,12 @@ try {
       seen.gaps.every(({ spill }) => spill <= 1) ? '' : '空档里的字溢出来了',
     ].filter(Boolean))
     // 剪辑页播放条：地方不够先收「文字」两个字，再收总长；全屏一直在最右边，点得到。
-    await until(`窗口 ${width}：播放条的全屏整颗在条里，现在的时间看得全，总长要么写全要么不写`, () => readPlayer(win), ({ bar, fullscreen, current, total, whole }) => [
-      fullscreen.left >= bar.left && fullscreen.right <= bar.right ? '' : `全屏在 ${fullscreen.left}–${fullscreen.right}，条到 ${bar.right}`,
-      current.right <= whole.right ? '' : '现在的时间被切了', total.top >= whole.bottom || total.right <= whole.right ? '' : `总长切在 ${whole.right}，要到 ${total.right}`,
-    ].filter(Boolean))
+    await until(`窗口 ${width}：播放条的全屏整颗在条里，现在的时间看得全，总长要么写全要么不写`, () => playerBarWrong(win), (wrong) => wrong)
     for (const button of [win.getByRole('button', { name: uiText(LOCALE, 'timelinePreview.fullscreen') }).first(), tool('more')]) await button.click({ trial: true, timeout })
     ok(`窗口 ${width}：全屏、更多都点得到`)
     await snapTo(win, `25-window-${width}`)
   }
-  await resize(1440)
+  await resizeWindow(app, win, 1440)
 
   console.log('\n【生成页】')
   await switchWorkspace(win, 'generation', '去生成页')

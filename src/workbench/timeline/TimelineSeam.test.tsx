@@ -41,7 +41,7 @@ async function redraw(inspect = -1) {
   const timeline = useWorkbenchStore.getState().timeline
   await act(async () => root.render(
     <MantineProvider><TooltipProvider>
-      <TimelineTrack track={track} transitionFeedback={resolveTimelineTransitionFeedback(timeline.tracks, timeline.transitions)} />
+      <TimelineTrack track={track} transitionFeedback={resolveTimelineTransitionFeedback(timeline.tracks, timeline.transitions)} onFeedback={() => {}} />
       {inspect >= 0 ? <ClipTransitionFields clip={track.clips[inspect]} timeline={timeline} /> : null}
     </TooltipProvider></MantineProvider>,
   ))

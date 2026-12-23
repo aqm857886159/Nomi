@@ -18,6 +18,25 @@ const SHOT_DIR = walkEvidenceDir()
 export const assetUrl = (id, name) => `nomi-local://asset/${id}/assets/generated/${name}`
 export const snapTo = (win, name) => screenshotSettled(win, { path: path.join(SHOT_DIR, `${LOCALE}-${SCHEME}-${name}.png`) })
 
+/** 把窗口改成这么宽，等各列重新排好。 */
+export async function resizeWindow(app, win, width, height = 900) {
+  await (await app.browserWindow(win)).evaluate((window, size) => window.setContentSize(size.width, size.height), { width, height })
+  await win.setViewportSize({ width, height })
+  await win.waitForTimeout(600)
+}
+
+/** 剪辑页播放条哪里不对：全屏要整颗在条里，现在的时间看得全，总长要么写全、要么整个不写。没有不对的就是空的。 */
+export const playerBarWrong = (win) => win.locator('.workbench-preview-player__control-bar:visible').first().evaluate((element) => {
+  const box = (part) => part.getBoundingClientRect()
+  const time = element.querySelector('[data-preview-timecode]')
+  const [bar, whole, current, total, fullscreen] = [element, time, ...time.children, [...element.querySelectorAll('button')].at(-1)].map(box)
+  return [
+    fullscreen.left >= bar.left && fullscreen.right <= bar.right ? '' : `全屏在 ${fullscreen.left}–${fullscreen.right}，条到 ${bar.right}`,
+    current.right <= whole.right ? '' : '现在的时间被切了',
+    total.top >= whole.bottom || total.right <= whole.right ? '' : `总长切在 ${whole.right}，要到 ${total.right}`,
+  ].filter(Boolean)
+})
+
 /**
  * timeline 给一张时间轴，或给 (素材写到哪个目录) => 项目内容（要带画布节点、分镜方案的长片用，见 _longTimeline.mjs）。
  * viewport 是窗口大小，不给就是走查常用的那个。

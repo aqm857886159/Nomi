@@ -10,7 +10,7 @@ import { carryToLane } from './_carryToLane.mjs'
 import { EMPTY_CAPTION, LONG_SHOT_COUNT, longTimeline, MUTED_SHOT, shotClipId, SILENT_SHOTS } from './_longTimeline.mjs'
 import { switchWorkspace } from './_shell.mjs'
 import { stationTimeout } from './_station-budget.mjs'
-import { LOCALE, snapTo, timelineProject } from './_timelineProject.mjs'
+import { LOCALE, playerBarWrong, resizeWindow, snapTo, timelineProject } from './_timelineProject.mjs'
 import { uiText } from './full-walk/invariants.mjs'
 
 const EN = LOCALE === 'en'
@@ -459,6 +459,12 @@ async function dragIntoEmpty() {
     await expect(win.getByRole('tooltip').first()).toContainText(uiText(LOCALE, 'generationCommon.audio.waveformUnreadable'), { timeout })
     ok('停上去说：波形没读出来，声音照常播')
     await snapTo(win, '13-endless')
+    // 片子过了 10 分钟，时间多写一位；窗口又窄、Nomi 停在右边时，播放条最挤。
+    await win.mouse.move(5, 5)
+    await resizeWindow(app, win, 1060)
+    await until('窗口 1060、片子 21 分钟：播放条的全屏整颗在条里，现在的时间看得全，总长要么写全要么不写', () => playerBarWrong(win), (wrong) => wrong)
+    await win.getByRole('button', { name: uiText(LOCALE, 'timelinePreview.fullscreen') }).first().click({ trial: true, timeout })
+    await snapTo(win, '14-endless-1060')
     return app
   } catch (error) {
     await snapTo(win, '98-error-empty').catch(() => {})

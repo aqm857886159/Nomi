@@ -27,6 +27,8 @@ type TimelineTrackProps = {
   transitionFeedback?: readonly TimelineTransitionFeedback[]
   /** 正拖进时间轴、且这条轨收得下的那份素材。 */
   incoming?: TimelineIncoming | null
+  /** 没放成、没生成成的原因，还有放好以后的回执：由面板在底下说一条，不占这条轨的地方。 */
+  onFeedback: (message: string) => void
 }
 
 const TRACK_NAME_KEY: Record<TimelineClipType, string> = {
@@ -37,7 +39,7 @@ const TRACK_NAME_KEY: Record<TimelineClipType, string> = {
 
 const showLandingRow = (row: HTMLElement | null) => row?.scrollIntoView?.({ block: 'nearest' })
 
-function TimelineTrack({ track, transitionFeedback = [], incoming = null }: TimelineTrackProps): JSX.Element {
+function TimelineTrack({ track, transitionFeedback = [], incoming = null, onFeedback }: TimelineTrackProps): JSX.Element {
   const { t } = useTranslation()
   const trackType = savedTrackType(track)
   // DOM 顺序按稳定 id、不跟时间顺序走：片段位置本来就是 absolute，而被拖片段正被指针捕获——
@@ -59,10 +61,9 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
   const setTimelinePlayhead = useWorkbenchStore((state) => state.setTimelinePlayhead)
   const setTimelineSelection = useWorkbenchStore((state) => state.setTimelineSelection)
   const clipsRef = React.useRef<HTMLDivElement | null>(null)
-  const [feedback, setFeedback] = React.useState('')
   const presentFeedback = React.useCallback((message: string) => {
-    notify({ identity: `timeline-track:${track.id}`, reason: 'drop', level: 'inline', type: 'error', message, present: setFeedback })
-  }, [track.id])
+    notify({ identity: `timeline-track:${track.id}`, reason: 'drop', level: 'inline', type: 'error', message, present: onFeedback })
+  }, [onFeedback, track.id])
   // 拖着素材停在这条轨上时，松手会落在哪一段。
   const [landing, setLanding] = React.useState<{ start: number; length: number } | null>(null)
   // 平时空着的轨不画，拎着素材进来才亮出来；面板贴着内容高，不滚过去它就在下沿外面。
@@ -121,7 +122,7 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
 
   const handleDrop = React.useCallback(
     (event: React.DragEvent<HTMLDivElement>) => {
-      setFeedback('')
+      onFeedback('')
       setLanding(null)
       if (handleAssetDrop(event)) return
       const payload = decodeTimelineGenerationNodeDragPayload(event.dataTransfer.getData(TIMELINE_GENERATION_NODE_DRAG_MIME))
@@ -140,10 +141,10 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
       const startFrame = nearestLegalStart(track.clips, clip.frameCount, wantedStart(event))
       void adoptGenerationNode(node, { placement: { kind: 'frame', startFrame } }).then((outcome) => {
         // 拖放时用户已经在看着轴了，回执不再展开面板（与画布拖拽路径一致）。
-        reportAdoptionOutcome(outcome, { revealTimeline: false, level: 'inline', present: setFeedback })
+        reportAdoptionOutcome(outcome, { revealTimeline: false, level: 'inline', present: onFeedback })
       }).catch((error: unknown) => presentFeedback(error instanceof Error ? error.message : t('timelineEditor.adoption.failedRecovered')))
     },
-    [handleAssetDrop, wantedStart, rejectWrongType, presentFeedback, fps, track, t],
+    [handleAssetDrop, wantedStart, rejectWrongType, presentFeedback, onFeedback, fps, track, t],
   )
 
   return (
@@ -206,7 +207,6 @@ function TimelineTrack({ track, transitionFeedback = [], incoming = null }: Time
           {trackType === 'audio' ? null : <TimelineSeams track={track} kind={trackType} transitions={transitionFeedback} still={!gestureActive && !splitMode} />}
         </div>
       </div>
-      {feedback ? <p role="status" data-timeline-track-feedback className="sticky left-[var(--workbench-timeline-label-width)] ml-[var(--workbench-timeline-label-width)] w-max py-1 text-caption text-workbench-danger">{feedback}</p> : null}
     </div>
   )
 }
