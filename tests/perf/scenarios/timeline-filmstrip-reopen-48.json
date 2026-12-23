@@ -1,0 +1,15 @@
+{
+  "id": "timeline-filmstrip-reopen-48",
+  "feature": "重开 48 镜项目：从点「预览」到时间轴每一段都有画面",
+  "script": "tests/perf/node-json-bench.mjs",
+  "args": ["--instrument", "tests/perf/timeline-filmstrip-reopen-bench.mjs"],
+  "scale": "48 段本地 720p 视频，胶片条缓存已在盘上；每个样本是一次冷启动；真 Electron，先 pnpm run build",
+  "metrics": ["response"],
+  "budget": 1000,
+  "budgetStatus": "proposed",
+  "budgetBasis": "创作者重开项目，时间轴画面要在 1 秒内齐（任务 I-project-cache-reuse 的判据）；缓存命中只剩读盘与解码。",
+  "measurement": {
+    "state": "pending",
+    "reason": "量具已跑通；还差在安静机器（负载低于 10）上量 7 次写基线"
+  }
+}
