@@ -224,7 +224,7 @@ export const enTimelineEditor = {
   clip: {
     resizeStart: 'Adjust clip start',
     resizeEnd: 'Adjust clip end',
-    generating: 'Generating {{percent}}%', absent: '{{clip}} not ready', lost: '{{clip}} file not found', lostHelp: 'It was moved or deleted. Put it back and it returns.',
+    generating: 'Generating {{percent}}%', absent: '{{clip}} not ready', lost: '{{clip}} file missing', lostHelp: 'It was moved or deleted. Put it back and it returns.',
   },
   gap: {
     missing_one: 'Shot\u00a0{{numbers}} not ready',

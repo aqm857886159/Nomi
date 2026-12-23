@@ -152,7 +152,7 @@ export function TimelineClipHead({ clip, name, duration, left, width, height, se
         {face.text ? <span className="truncate" style={{ maxWidth: centered ? undefined : face.textRoom }}>{face.text}</span> : null}
         {muted && face.mode !== 'none' && !centered ? <IconVolumeOff {...ICON_TIERS.corner} className="flex-none" aria-hidden="true" /> : null}
       </span>
-      {face.showDuration ? <span className={cn('sticky ml-auto flex-none font-medium tabular-nums', !alarm && !selected && 'text-nomi-ink-80')} style={{ right: padding }}>{duration}</span> : null}
+      {face.showDuration ? <><span className="flex-1" /><span className={cn('sticky flex-none font-medium tabular-nums', !alarm && !selected && 'text-nomi-ink-80')} style={{ right: padding }}>{duration}</span></> : null}
     </div>
   )
 }

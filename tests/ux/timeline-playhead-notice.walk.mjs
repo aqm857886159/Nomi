@@ -136,7 +136,7 @@ try {
   await clickOrFail(win.locator('[data-timeline-strip]').first(), '点开时间轴')
   await expectVisible(windows.mini.timeline, '生成页下面的时间轴')
   await clickOrFail(win.locator('.workbench-timeline-minipreview__pill:visible').first(), '点开画面小窗')
-  await expectVisible(windows.mini.stage, '画面小窗')
+  await expectVisible(windows.mini.stage, '小窗里的画面')
   await stations('mini')
   await moveAwayAndBack('mini')
 

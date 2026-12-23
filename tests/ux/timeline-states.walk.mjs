@@ -175,7 +175,7 @@ try {
   await until('同一条工具条，最右边多一颗「收起」', () => readPanel(lower), (seen) => (items(seen) === ALWAYS('regenerate', 'generation') ? [] : [items(seen)]))
   await win.mouse.move(5, 5)
   await snapTo(win, '24-generation')
-  await clickOrFail(lower.locator('[data-timeline-collapse]'), '收起时间轴')
+  await clickOrFail(lower.locator('[data-timeline-collapse]'), '点一下收起')
   await expectVisible(win.locator('[data-timeline-strip]').first(), '收起后剩一颗能再打开的小条')
   ok('点一下收起，剩一颗小条')
   console.log('\n✅ 工具条和三种样子，走查通过')

@@ -146,7 +146,7 @@ describe('预览里播放头处没有画面时说什么', () => {
 
   it.each([false, true])('有镜头没画面：和时间轴那一段同一句（小窗 %s）', async (compact) => {
     const empty = clip('c', 0, '')
-    await said([empty], [node('c', { status: 'error', error: '余额不足', result: undefined })], empty, compact)
+    await said([empty], [node('c', { status: 'error', error: 'upstream says no', result: undefined })], empty, compact)
     expect(text()).toContain(i18n.t('timelineEditor.toolbar.failed', { clip: 'c' }))
     expect(text()).not.toContain(i18n.t('timelinePreview.gapHint'))
   })

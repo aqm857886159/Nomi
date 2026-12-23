@@ -88,8 +88,8 @@ describe('没选中任何一段', () => {
     expect(items()).toEqual(['undo', 'redo', 'split', 'delete', 'snap', 'zoom-out', 'zoom-in', 'fit', 'more'])
     expect(item('split').disabled).toBe(false)
     expect(item('delete').disabled).toBe(true)
-    expect(hint('delete')).toBe('先点一段')
-    expect(hint('undo')).toBe('还没有可以撤销的')
+    expect(hint('delete')).toBe(i18n.t('timelineEditor.toolbar.selectFirst'))
+    expect(hint('undo')).toBe(i18n.t('timelineEditor.toolbar.undoNone'))
   })
 
   it('分割切的是播放头压着的那一镜，名字说出来；键盘上的 S 这时切不了，就不写这个键', () => {
@@ -101,7 +101,7 @@ describe('没选中任何一段', () => {
   it('播放头停在一段的头一帧、或后面没有片子：分割灰着，说把播放头移进去', () => {
     act(() => useWorkbenchStore.setState({ timeline: { ...useWorkbenchStore.getState().timeline, tracks: useWorkbenchStore.getState().timeline.tracks.filter((track) => track.type === 'video') }, timelinePlayheadFrame: 90 }))
     expect(item('split').disabled).toBe(true)
-    expect(hint('split')).toBe('先把播放头移到一段中间')
+    expect(hint('split')).toBe(i18n.t('timelineEditor.toolbar.splitNone'))
   })
 })
 
@@ -140,23 +140,23 @@ describe('选中一段', () => {
 
 describe('有一镜没生成出来', () => {
   const fail = (rest: Partial<TimelineClip> = {}, made: Partial<GenerationCanvasNode> = {}) => act(() => {
-    useGenerationCanvasStore.setState({ nodes: [node(1), node(2, { status: 'error', error: 'Request blocked by content moderation', ...made })] })
+    useGenerationCanvasStore.setState({ nodes: [node(1), node(2, { status: 'error', error: 'upstream says no', ...made })] })
     const timeline = useWorkbenchStore.getState().timeline
     useWorkbenchStore.setState({ timeline: { ...timeline, tracks: timeline.tracks.map((track) => ({ ...track, clips: track.clips.map((entry) => (entry.id === '2' ? { ...entry, ...rest } : entry)) })) } })
   })
 
   it('没选中也站出来说：哪一镜、为什么、先用着上一版，旁边就是「重新生成」', () => {
     fail()
-    expect(item('failed').textContent).toContain('镜 02 没生成出来')
-    expect(item('failed').textContent).toContain('，先用着上一版')
+    expect(item('failed').textContent).toContain(i18n.t('timelineEditor.toolbar.failed', { clip: '镜 02' }))
+    expect(item('failed').textContent).toContain(i18n.t('timelineEditor.toolbar.keepsPrevious'))
     press('regenerate')
     expect(regenerate).toHaveBeenCalledWith('2')
   })
 
   it('一版画面都没有，就不说「先用着上一版」', () => {
     fail({ url: undefined }, { result: undefined })
-    expect(item('failed').textContent).toContain('没生成出来')
-    expect(item('failed').textContent).not.toContain('上一版')
+    expect(item('failed').textContent).toContain(i18n.t('timelineEditor.toolbar.failed', { clip: '' }))
+    expect(item('failed').textContent).not.toContain(i18n.t('timelineEditor.toolbar.keepsPrevious'))
   })
 
   it('选中了别的镜，中间说的是选中的那一镜', () => {

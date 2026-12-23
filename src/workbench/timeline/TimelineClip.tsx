@@ -235,6 +235,7 @@ function ClipBody({ clip, enterFrames, enterFrom, fps, name, duration, sound, st
   const showHandles = width >= CLIP_HANDLES_MIN_WIDTH
   // 窄得只剩几个像素的段，选中的框往两边让出来，不然找不到选中的是哪一段。
   const ring = isSelected && !showHandles ? Math.min(0, (width - 10) / 2) : null
+  const corner = width < 15 ? { borderRadius: Math.max(1.5, width / 3) } : undefined
   const layer = { clip, left, width }
   const picture = { top: layers.head, height: height - layers.head - waveHeight }
   const handle = { height: layers.head, selected: isSelected, shown: showHandles, splitMode, width: Math.min(8, width / 3), grab: Math.max(0, Math.min(8, width / 3 - 8)), onTrim: beginResize }
@@ -313,7 +314,7 @@ function ClipBody({ clip, enterFrames, enterFrom, fps, name, duration, sound, st
       <div
         ref={clipRef}
         className={cn('absolute inset-0 overflow-clip rounded-nomi-sm', clip.type === 'audio' ? 'bg-workbench-audio-wave-bg' : 'bg-workbench-video-wave-bg')}
-        style={width < 15 ? { borderRadius: Math.max(1.5, width / 3) } : undefined}
+        style={corner}
       >
         {layers.picture ? <TimelineClipPicture key={state.kind === 'lost' ? 'lost' : 'here'} {...layer} {...picture} /> : null}
         {enterFrames ? <TimelineClipDissolve from={enterFrom} width={Math.min(width, Math.max(6, frameToPixel(enterFrames, scale)))} {...picture} /> : null}
@@ -323,7 +324,7 @@ function ClipBody({ clip, enterFrames, enterFrom, fps, name, duration, sound, st
         <TimelineClipHandle edge="left" label={startLabel} {...handle} />
         <TimelineClipHandle edge="right" label={endLabel} {...handle} />
       </div>
-      {ring !== null ? <span className="pointer-events-none absolute inset-y-0 rounded-[3px] border-2 border-nomi-ink" style={{ left: ring, right: ring }} aria-hidden="true" /> : null}
+      {ring !== null ? <span className="pointer-events-none absolute inset-y-0 rounded-nomi-sm border-2 border-nomi-ink" style={{ ...corner, left: ring, right: ring }} aria-hidden="true" /> : null}
       {/* 剪刀模式切点线：橙色虚线 + 剪刀图标，跟随光标 */}
       {splitMode && cutPx !== null ? (
         <span

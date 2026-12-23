@@ -149,6 +149,6 @@ describe('属性栏的转场和接缝说同一件事', () => {
   const rows = () => [...host.querySelectorAll<HTMLButtonElement>('[data-inspector-transition]')].map((row) => [row.disabled, row.title])
   it('挨着能加；隔着空档加不了，写明原因', async () => {
     await draw([[0, 100], [100, 200], [230, 330]], { inspect: 1 })
-    expect(rows()).toEqual([[false, '加叠化'], [true, '两个片段之间有空隙']])
+    expect(rows()).toEqual([[false, '加叠化'], [true, i18n.t('timelineEditor.transition.reasons.not_contiguous')]])
   })
 })

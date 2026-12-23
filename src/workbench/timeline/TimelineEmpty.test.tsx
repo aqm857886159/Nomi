@@ -58,9 +58,9 @@ describe('有出片的镜头', () => {
 
   it('预览页说也能从左边拖；生成页左边没有素材栏，不说', () => {
     show([node(1)])
-    expect(host.textContent).toContain('也可以从左边拖进来')
+    expect(host.textContent).toContain(i18n.t('timelineEditor.empty.dragFromLeft'))
     show([node(1)], true)
-    expect(host.textContent).not.toContain('拖进来')
+    expect(host.textContent).not.toContain(i18n.t('timelineEditor.empty.dragFromLeft'))
   })
 })
 
@@ -68,8 +68,8 @@ describe('一个出片的都没有', () => {
   it('说清还没有镜头，「去画布」真的带去生成页', () => {
     show([notYet(1)])
     expect(kind()).toBe('none')
-    expect(host.textContent).toContain('还没有生成好的镜头')
-    expect(host.textContent).toContain('自己的视频、图片、音乐也可以直接拖进来')
+    expect(host.textContent).toContain(i18n.t('timelineEditor.empty.title'))
+    expect(host.textContent).toContain(i18n.t('timelineEditor.empty.dragOwn'))
     useWorkbenchStore.setState({ workspaceMode: 'preview' })
     expect(buttons().map((button) => button.textContent)).toEqual(['去画布'])
     act(() => buttons()[0].click())
@@ -80,7 +80,7 @@ describe('一个出片的都没有', () => {
   it('已经在生成页，不再叫人去生成页', () => {
     show([notYet(1)], true)
     expect(buttons()).toEqual([])
-    expect(host.textContent).toContain('还没有生成好的镜头')
+    expect(host.textContent).toContain(i18n.t('timelineEditor.empty.title'))
   })
 
   it('有两份分镜又没选是哪份：说要先选，不说成没有镜头', () => {
@@ -88,7 +88,7 @@ describe('一个出片的都没有', () => {
     show([node(1), node(2, { meta: { storyboardDesignId: 'other', shotId: 'shot-2' } })])
     expect(kind()).toBe('none')
     expect(host.textContent).toContain(i18n.t('timelineEditor.storyboardScopeRequired'))
-    expect(host.textContent).not.toContain('还没有生成好的镜头')
+    expect(host.textContent).not.toContain(i18n.t('timelineEditor.empty.title'))
     expect(buttons()).toEqual([])
   })
 })
