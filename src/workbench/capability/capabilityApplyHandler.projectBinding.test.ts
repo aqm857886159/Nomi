@@ -7,6 +7,8 @@
 //   · 实时面（timeline.read / timeline.write）——必须拒，且错误点名两个项目 + 给下一步。
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { CANVAS_SHOTS_WITHDRAWN_OP } from '../../../electron/shared/contracts/canvasHandOver'
+import { useGenerationQueueStore } from '../generationCanvas/runner/generationQueueStore'
 import { createProjectSessionTestHarness, type ProjectSessionTestHarness } from '../project/projectSessionTestHarness'
 import { exportTimelineToWebm } from '../export/timelineWebmExport'
 import { handleCapabilityApply } from './capabilityApplyHandler'
@@ -37,6 +39,23 @@ async function openProject(projectId: string | null): Promise<void> {
 
 beforeEach(() => { vi.clearAllMocks(); projectSession = createProjectSessionTestHarness() })
 afterEach(() => projectSession.dispose())
+
+it('cancels only the notified project’s queued shot after switching projects', async ({ onTestFinished }) => {
+  const queue = useGenerationQueueStore.getState()
+  onTestFinished(() => useGenerationQueueStore.setState(queue, true))
+  await openProject('project-P')
+  const original = queue.enqueueBatch([['shot']], 'project-P')
+  queue.attachCanvasConsent(original, new Map([['shot', 'run-1']]))
+  await openProject('project-Q')
+  const active = queue.enqueueBatch([['shot']], 'project-Q')
+  queue.attachCanvasConsent(active, new Map([['shot', 'run-1']]))
+
+  await handleCapabilityApply(CANVAS_SHOTS_WITHDRAWN_OP, { projectId: 'project-P', runRecordIds: ['run-1'] })
+
+  const { entries } = useGenerationQueueStore.getState()
+  expect(entries).toContainEqual(expect.objectContaining({ batchId: original, state: 'cancelled' }))
+  expect(entries).toContainEqual(expect.objectContaining({ batchId: active, state: 'queued' }))
+})
 
 describe('MCP lease project binding at the renderer capability boundary', () => {
   it.each([

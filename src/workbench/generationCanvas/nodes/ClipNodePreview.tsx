@@ -1,3 +1,4 @@
+import { filmFrame } from '../../../../electron/shared/filmFrameColors'
 import React, { type JSX } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IconPlayerPause, IconPlayerPlay, IconVolume, IconVolumeOff, IconX } from '@tabler/icons-react'
@@ -74,7 +75,7 @@ export default function ClipNodePreview({
       aria-label={t('generationCommon.clipNode.programMonitor')}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <div className="relative aspect-video bg-nomi-ink">
+      <div className="relative aspect-video" style={{ backgroundColor: durationFrame ? filmFrame.background : undefined }}>
         {videoClip && rawVideoUrl ? (
           <video
             key={videoClip.id}
@@ -91,9 +92,7 @@ export default function ClipNodePreview({
           />
         ) : activeClip?.type === 'image' && activeClip.url ? (
           <img src={activeClip.thumbnailUrl || activeClip.url} alt="" className="block size-full object-contain" onClick={togglePlaying} />
-        ) : (
-          <div className="size-full bg-nomi-ink" />
-        )}
+        ) : null}
         {heal.healingText || heal.failureText ? (
           <div className="absolute inset-x-3 bottom-3 rounded-nomi-sm bg-nomi-paper/90 px-2 py-1.5 text-caption text-nomi-ink">
             {heal.healingText || heal.failureText}

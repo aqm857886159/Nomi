@@ -101,7 +101,6 @@ function immediateToolFailureCode(text: string): string | null {
   const stoppedHead = /^[a-zA-Z_][a-zA-Z0-9_-]* was not run \(([a-z][a-z0-9_]{0,47})\)\./.exec(firstLine);
   if (stoppedHead && isClosedTrajectoryToolFailureCode(stoppedHead[1])) return stoppedHead[1];
   if (/^Validation failed for tool "[^"]+"/.test(trimmed)) return 'tool_arguments_invalid';
-  if (/^surface_authority_denied:/.test(trimmed)) return 'surface_authority_denied';
   if (/^Request coding before accessing project files\./.test(trimmed)) return 'coding_access_denied';
   if (/does not do this:[\s\S]*\nUse [a-z][a-z0-9_]* instead\./.test(trimmed)) return 'wrong_verb';
   if (/^Tool "[^"]+" (?:not found|is not available|is not active)|^unknown tool\b/i.test(trimmed)) return 'unknown_tool';

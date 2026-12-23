@@ -17,7 +17,7 @@ import { generationLockExitJourney, lockExitFixtureInput } from './_generationLo
  * walkClock：只给「离开再回来」这类要越过 5 分钟计时的免费走查。主进程经 `_walkMainClock.cjs`、渲染进程经 Playwright clock
  * 一起换成跟着真实时间走的假时钟，journey 拿到 `away(ms)`：把窗口真藏起来，两边一秒一秒拨过 ms，再把窗口放回来。
  */
-export async function runLockExitRehearsal(locale = 'zh-CN', journey = generationLockExitJourney, { walkClock = false } = {}) {
+export async function runLockExitRehearsal(locale = 'zh-CN', journey = generationLockExitJourney, { walkClock = false, failureProof } = {}) {
   const root = process.cwd()
   const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
   if (journey === generationLockExitJourney) execFileSync('git', ['diff', '--quiet', commit, '--', 'src', 'electron'])
@@ -92,7 +92,7 @@ export async function runLockExitRehearsal(locale = 'zh-CN', journey = generatio
     await expect(page.locator('.tiptap[contenteditable="true"]').first()).toBeVisible()
     const projectId = await page.evaluate(() => new URL(location.href).searchParams.get('projectId') ?? new URLSearchParams(location.hash.split('?')[1] ?? '').get('projectId'))
     project = (await page.evaluate(() => window.nomiDesktop.projects.listAsync())).find(value => value.id === projectId)
-    report = await journey({ page, ...lockExitFixtureInput({ projectId }, fixture), proxy, model: { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: FIXTURE_APIMART_MODEL }, locale,
+    report = await journey({ page, failureProof, ...lockExitFixtureInput({ projectId }, fixture), proxy, model: { vendorKey: FIXTURE_APIMART_VENDOR, modelKey: FIXTURE_APIMART_MODEL }, locale,
       screenshotDir: process.env.NOMI_LOCK_EXIT_SHOTS || path.join(root, 'tests/ux/shots/generation-lock-exit'), away: walkClock ? away : undefined,
       restart: async () => { await closeNomiApp(app); app = null; await launch(); await page.locator('[data-project-card]', { hasText: project.name }).first().click(); return page } })
     if (journey === generationLockExitJourney) {

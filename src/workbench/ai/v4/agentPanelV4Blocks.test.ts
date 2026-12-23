@@ -775,9 +775,9 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
         { kind: 'user', text: '把第 1 镜移到 24 帧' },
         {
           kind: 'error',
-          reason: zhAgentPanelV4.capErrSurfaceAuthoritySummary,
+          reason: zhAgentPanelV4.capErrSurfacePortStaleSummary,
           failure: {
-            code: 'surface_authority_denied',
+            code: 'surface_port_stale',
             recoveryAction: 'feedback',
             targetSurface: 'preview',
           },
@@ -785,8 +785,8 @@ describe('V4ErrorBar, V4ToolFailureRow & receipt tooltip projection', () => {
       ],
     }))
     expect(markup).toContain('data-v4-block="errorbar"')
-    expect(markup).toContain(zhAgentPanelV4.capErrSurfaceAuthoritySummary)
-    expect(markup).toContain(zhAgentPanelV4.capErrSurfaceAuthorityHint)
+    expect(markup).toContain(zhAgentPanelV4.capErrSurfacePortStaleSummary)
+    expect(markup).toContain(zhAgentPanelV4.capErrSurfacePortStaleHint)
     expect(markup).not.toContain(zhLibraries.skill.unknownError)
     expect(markup).toContain('bg-nomi-danger')
     expect(markup).not.toContain('bg-workbench-danger')

@@ -42,7 +42,8 @@ import { handleMcpHostSurfaceOp } from './mcpHostSurfaceOps'
 import { presentStoryboard } from './storyboardPresent'
 import { directorPreviewBlocksOp } from './directorPreviewBlocksOp'
 import { handOverShotsOp } from './productionHandOverShotsOp'
-import { HAND_OVER_SHOTS_OP } from '../../../electron/shared/contracts/canvasHandOver'
+import { CANVAS_SHOTS_WITHDRAWN_OP, HAND_OVER_SHOTS_OP, type CanvasShotsWithdrawnNotice } from '../../../electron/shared/contracts/canvasHandOver'
+import { settleWithdrawnShots } from '../generationCanvas/runner/generationQueueStore'
 import { CANVAS_SHOT_SETTLED_OP, parseCanvasShotSettledNotice } from '../../../electron/shared/canvas/canvasShotSettled'
 import { landObservedCanvasRun } from '../generationCanvas/runner/recoverTaskActions'
 import { extendAgentStoryboardDesign, hasAgentStoryboardDesign, patchAgentStoryboardDesign, upsertAgentStoryboardDesign } from '../creation/storyboard/agentStoryboardDesign'
@@ -438,6 +439,8 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
 
   // 交给主进程观察者的那一笔收尾了：按它自己的项目身份收（不在前台写盘上副本），所以排在下面「只认活动项目」的闸之前。
   if (op === CANVAS_SHOT_SETTLED_OP) return landObservedCanvasRun(parseCanvasShotSettledNotice(payload))
+  // 队列是进程寿命的、按批次自带 projectId，不受「当前打开哪个项目」那道守卫管。
+  if (op === CANVAS_SHOTS_WITHDRAWN_OP) return settleWithdrawnShots(payload as CanvasShotsWithdrawnNotice)
 
   assertCapabilityProject(op, projectId, activeId)
   let planner: Pick<Parameters<typeof runStoryboardPlanner>[0], 'snapshot' | 'featureKey' | 'capturedCanvasReadSnapshot'> | undefined
