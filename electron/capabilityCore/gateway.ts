@@ -97,7 +97,7 @@ export function createProjectGateway(projectId: string, signal?: AbortSignal): P
         access,
         () => requestRenderer('document.write', { projectId, ...input, ...(documentId ? { documentId } : {}) }, RENDERER_DOCUMENT_TIMEOUT_MS),
         (current) => {
-          // 盘上没有光标和选区：要改选区的在这里就停，什么都不写。
+          // 盘上没有光标和选区：要写在光标处、要改选区的在这里就停，什么都不写。
           const { record, receipt } = withDocumentWritten(current, documentId, bindDocumentWrite(input, null).input)
           onDisk = receipt
           return record

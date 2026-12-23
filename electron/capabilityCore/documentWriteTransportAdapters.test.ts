@@ -86,6 +86,19 @@ describe("document.write Pi transport", () => {
     expect(test.write).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["the script page has no cursor", { kind: "document", documentId: "document-a", anchor: { kind: "whole-document" } }],
+    ["the turn is about another page", { kind: "canvas", nodeIds: [] }],
+  ] as const)("refuses an insert before dispatch when %s", async (_label, target) => {
+    const test = await setup();
+    await expect(test.adapter.prepare(
+      { toolCallId: "tool", toolName: DOCUMENT_WRITE_ALIASES.insert, args: { content: "x" } },
+      { documentId: "document-a", target, preconditions: { document: { revision: 1 } } },
+      new AbortController().signal,
+    )).rejects.toMatchObject({ code: "document_position_unavailable" });
+    expect(test.write).not.toHaveBeenCalled();
+  });
+
   // 画布回合仍可整篇追加。
   it("addresses the whole document when the turn's target is another surface", async () => {
     const test = await setup();

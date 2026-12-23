@@ -37,11 +37,12 @@ import { canvasReadSurfaceRuntime } from '../../../electron/capabilityCore/canva
 import { createProjectGateway } from '../../../electron/capabilityCore/gateway'
 import { setRendererTarget } from '../../../electron/capabilityCore/rendererBridge'
 import { runtimeBridge } from '../../../electron/preload/runtimeBridge'
-import { readProject, saveProject } from '../../../electron/projects/repository'
+import { projectDirById, readProject, saveProject } from '../../../electron/projects/repository'
 import { readProjectForOpening } from '../../../electron/projects/projectOpenRead'
 import { handleDocumentEditConfirmation } from '../../../electron/capabilityCore/mcpDocumentConfirmation'
 import { getWorkspaceRepositoryDeps } from '../../../electron/runtimePaths'
 import { enqueueProjectWrite } from '../../../electron/workspace/workspaceRepository'
+import { workspaceProjectFile } from '../../../electron/workspace/workspacePaths'
 import type { CanvasReadSurfaceBridge, SurfaceSuspensionWire } from '../../../electron/shared/surfacePortBinding'
 import { useGenerationCanvasStore } from '../generationCanvas/store/generationCanvasStore'
 import { useWorkbenchStore } from '../workbenchStore'
@@ -377,7 +378,8 @@ describe('an outside write into the script', () => {
     const [written] = documentsOnDisk(id)
     const kept = blocksIn(written.contentJson)
     expect(textOf(kept.slice(0, FORMATTED.length))).toBe(original)
-    expect(kept.slice(FORMATTED.length).map((block) => block.type)).toEqual(['heading', 'paragraph', 'orderedList', 'taskList', 'table', 'blockquote', 'codeBlock', 'horizontalRule'])
+    // 末尾那个空段是编辑器的规矩：不以普通段落结尾，就留一段空的好接着写。
+    expect(kept.slice(FORMATTED.length).map((block) => block.type)).toEqual(['heading', 'paragraph', 'orderedList', 'taskList', 'table', 'blockquote', 'codeBlock', 'horizontalRule', 'paragraph'])
     expect(receipt).toMatchObject({ applied: true, revision: written.updatedAt })
     expect(written).toMatchObject({ id: 'doc-1', title: '剧本 doc-1' })
     expect(titlesOnDisk(id)).toEqual(['创作者的镜头'])
@@ -388,10 +390,21 @@ describe('an outside write into the script', () => {
     expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual(kept)
   })
 
-  it('inserting puts the new part first, replacing swaps the whole text, neither touches the other scripts', async () => {
+  // 项目没打开、或打开了但创作页没开过，都没有光标：放哪儿都是猜，所以不写。
+  it.each([['closed', false], ['open on another page', true]])('project %s: there is no cursor to write at, so nothing is written, and adding at the end still works', async (_label, open) => {
+    const id = await oneScript('没有光标')
+    if (open) await nomi.open(id)
+    const onDisk = () => fs.readFileSync(workspaceProjectFile(projectDirById(id)!), 'utf8')
+    const before = onDisk()
+    await expect(writeScript(id, '写在光标处', 'doc-1', 'insert')).rejects.toThrow('document_position_unavailable')
+    if (open) await nomi.autosave()
+    expect(onDisk()).toBe(before)
+    await writeScript(id, '写在光标处')
+    expect(blocksIn(documentsOnDisk(id)[0].contentJson)).toEqual([...FORMATTED, paragraph('写在光标处')])
+  })
+
+  it('replacing swaps the whole text and does not touch the other scripts', async () => {
     const id = await projectWithScripts('两篇', { workbenchDocuments: [script('doc-1', FORMATTED), script('doc-2', FORMATTED)], activeDocumentId: 'doc-1' })
-    await writeScript(id, '开场白', 'doc-2', 'insert')
-    expect(blocksIn(documentsOnDisk(id)[1].contentJson)).toEqual([paragraph('开场白'), ...FORMATTED])
     await writeScript(id, '整篇换掉', 'doc-2', 'replace')
     expect(blocksIn(documentsOnDisk(id)[1].contentJson)).toEqual([paragraph('整篇换掉')])
     expect(documentsOnDisk(id)[0]).toEqual(script('doc-1', FORMATTED))

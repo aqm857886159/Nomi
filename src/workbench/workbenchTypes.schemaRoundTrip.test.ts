@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { generateText, getSchema, type AnyExtension, type JSONContent } from '@tiptap/core'
-import type { Mark, MarkType, Node as ProseMirrorNode, NodeType } from '@tiptap/pm/model'
+import { Editor, generateText, type AnyExtension, type JSONContent } from '@tiptap/core'
+import { Fragment, type Mark, type MarkType, type Node as ProseMirrorNode, type NodeType } from '@tiptap/pm/model'
+import { EditorState } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import { RICH_TEXT_FEATURE_EXTENSIONS } from './common/useNomiRichTextEditor'
+import { markdownToTiptapContent } from '../../electron/shared/document/markdownToTiptap'
 import { documentPlainText, normalizeWorkbenchContentJson, unreadDocumentContent, writeDocumentContent } from '../../electron/shared/document/documentContent'
 
 // 文稿「存盘即归一」的合同：编辑器认得的每一种块、标记、属性，归一之后都还是它，也不会被当成「读不懂」。
 // 清单不手写：从编辑器自己登记的 schema 里取，每一种造一块、每个属性都给一个不是默认的值。新接一个扩展而没教会归一化，
 // 这里就红，而不是等创作者重开文稿才发现内容没了（链接曾漏在这里，保存后整条丢失）。
 const REAL_EDITOR_EXTENSIONS: AnyExtension[] = [StarterKit, ...RICH_TEXT_FEATURE_EXTENSIONS]
-const schema = getSchema(REAL_EDITOR_EXTENSIONS)
+const editor = new Editor({ element: null, extensions: REAL_EDITOR_EXTENSIONS, content: { type: 'doc', content: [{ type: 'paragraph' }] } })
+const { schema } = editor
 
 /** 每个属性都给一个不是默认的值：归一漏带哪一个，比出来就不一样。 */
 function nonDefaultAttrs(type: NodeType | MarkType): Record<string, unknown> {
@@ -105,15 +108,19 @@ describe('不认识的内容绝不悄悄丢', () => {
 })
 
 describe('同一段 Markdown，关着项目写和开着写存下来逐字段相同', () => {
-  // 关着写没有编辑器经手；开着写过一遍编辑器（它替每个块补默认属性），存盘再归一。
+  // 关着写没有编辑器经手；开着写由编辑器自己插（它替每个块补默认属性、在末尾留空段），存盘再归一。
+  const before = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '前' }] }] }
+  const writtenInEditor = (content: string) => {
+    const state = EditorState.create({ doc: schema.nodeFromJSON(before), plugins: editor.extensionManager.plugins })
+    return state.apply(state.tr.insert(state.doc.content.size, Fragment.fromJSON(schema, markdownToTiptapContent(content))))
+  }
   it.each([
     ['标题', '# 一\n\n###### 六'], ['一段两行，带标记', '一**粗**`码`\n==亮==_斜_'], ['无序列表', '- 甲\n- 乙'], ['有序列表', '3. 甲\n4. 乙'],
     ['待办', '- [ ] 甲\n- [x] 乙'], ['表格，带空格子', '| 镜 | 秒 |\n| --- | --- |\n| 01 | |'], ['引用，带空行', '> 甲\n>\n> 乙'], ['空引用', '>'],
     ['代码', '```\nCUT TO:\n```'], ['空代码', '```\n```'], ['分隔线', '---'],
   ])('%s', (_name, content) => {
-    const closed = writeDocumentContent(undefined, { operation: 'append', content })
-    const open = normalizeWorkbenchContentJson(schema.nodeFromJSON(closed).toJSON())
-    expect(JSON.parse(JSON.stringify(closed))).toStrictEqual(open)
+    const closed = writeDocumentContent(before, { operation: 'append', content })
+    expect(JSON.parse(JSON.stringify(closed))).toStrictEqual(normalizeWorkbenchContentJson(writtenInEditor(content).doc.toJSON()))
   })
 })
 

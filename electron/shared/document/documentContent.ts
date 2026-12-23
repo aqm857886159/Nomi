@@ -1,9 +1,9 @@
 // 剧本正文（编辑器存下来的那棵 JSON）的唯一一份读法和写法。窗口（项目开着）和主进程（项目没开，直接改盘上那份）
 // 用的是同一个函数，所以同一段 Markdown 从哪条路进来，存下的块、取出的文字、回执里的摘要都一样。
 //
-// 写只有一种：原来的块一个不碰，新的块接在前面或后面；只有整篇替换才换掉它们。
+// 写只有一种：原来的块一个不碰，新的块接在后面；只有整篇替换才换掉它们。写在光标处只有编辑器办得到，不走这里。
 // 不许再「先取成文字、拼好、再转回去」——文字里没有标题级别、列表、表格和加粗，转回去就全没了。
-import type { DocumentWriteMutation } from '../agentCapabilities/documentWrite'
+import type { DocumentWholeWrite } from '../agentCapabilities/documentWrite'
 import { SurfacePortWireError } from '../surfacePortBinding'
 import { markdownToTiptapContent } from './markdownToTiptap'
 
@@ -270,15 +270,17 @@ export function storedDocuments(payload: Readonly<{ workbenchDocuments?: unknown
 }
 
 /** 往一篇正文里写。原来的块原样留着（同一批对象，不归一、不重排），新的块由 Markdown 转来。 */
-export function writeDocumentContent(contentJson: unknown, { operation, content }: DocumentWriteMutation): { type: 'doc'; content: unknown[] } {
+export function writeDocumentContent(contentJson: unknown, { operation, content }: DocumentWholeWrite): { type: 'doc'; content: unknown[] } {
   const added = markdownToTiptapContent(content)
   if (!added.length) throw new SurfacePortWireError('capability_input_invalid')
+  // 编辑器总在末尾留一个空段好接着写（TipTap TrailingNode）。这里先补上，不然打开后它自己补的那一下会算进「撤销」。
+  if (added.at(-1)?.type !== 'paragraph') added.push({ type: 'paragraph', content: [] })
   const kept = storedBlocks(contentJson)
   // 读不懂的正文这里不动它：只有窗口打开时能先把原样留一份。
   if (!kept) throw new SurfacePortWireError('surface_port_unavailable')
   return {
     ...(isRecord(contentJson) ? contentJson : {}),
     type: 'doc',
-    content: operation === 'replace' ? added : operation === 'append' ? [...kept, ...added] : [...added, ...kept],
+    content: operation === 'replace' ? added : [...kept, ...added],
   }
 }

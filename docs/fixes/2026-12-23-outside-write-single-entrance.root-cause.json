@@ -24,6 +24,8 @@
     "electron/projects/projectCanvasWrite.ts",
     "electron/workspace/workspaceRepository.ts",
     "electron/shared/document/documentContent.ts",
+    "electron/shared/agentCapabilities/documentWrite.ts",
+    "src/workbench/project/documentSessionPort.ts",
     "src/workbench/capability/capabilityProjectBinding.ts",
     "src/workbench/capability/capabilityApplyHandler.ts",
     "electron/productionRun/productionRunService.ts",
@@ -43,7 +45,9 @@
     "外部对项目内容的读和写只有一个入口，动手那一刻向登记表问一次归谁；看和排进写盘队列在同一拍里做完。",
     "打开项目的读盘有自己的通道，登记「正在打开」和读盘是同一步，并先等写盘队列清空；每一种结束都清掉登记。",
     "窗口只替它正打开着的那个项目办事；没有打开任何项目也算不是它。放行的操作写进名单并各写理由。",
-    "「已应用」只在盘上读得回新内容之后才给。"
+    "「已应用」只在盘上读得回新内容之后才给。",
+    "写在光标处和改选区要有真位置：项目没打开、创作者不在创作页，或这一篇从没点过，就如实说没有位置、一个字不动，并告诉外部可以改成加在文末。",
+    "换掉一段文字只有一种写法（replaceWithBlocks，位置交给 ProseMirror 的 replaceRange）：同一段里换字还是一段，剩下的半句保留自己的类型。"
   ],
   "invariant_owner_layer": {
     "layer": "electron/capabilityCore/projectOutsideAccess.ts",
@@ -124,6 +128,12 @@
       "evidence": "只有旧入口在用，不核创作者点头，也不记写入记录；随旧入口一起删，dispatcherRouteClosure.test.ts 守住不许再长。"
     },
     {
+      "path": "electron/shared/agentCapabilities/documentWrite.ts",
+      "entry_point": "写在光标处、改选区时绑定位置",
+      "disposition": "enforced",
+      "evidence": "独立验收查出：没有光标时放到全文最前面还回「已应用」。现在 bindDocumentWrite 对插入和选区同一条规矩，盘上那条写法的类型里没有「插入」；应用内和外部都从 documentStateOnPage 取位置，切走的创作页不算。"
+    },
+    {
       "path": "electron/productionRun/productionRunDriverOps.ts",
       "entry_point": "自动成片的排片与导出",
       "disposition": "enforced",
@@ -173,6 +183,8 @@
     "electron/capabilityCore/canvasReadSurfaceRegistry.test.ts",
     "electron/projects/projectCanvasWrite.test.ts",
     "electron/capabilityCore/rpcServer.test.ts",
+    "electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts",
+    "electron/capabilityCore/mcpSemanticOperationMatrix.test.ts",
     "electron/productionRun/productionRunDriver.test.ts"
   ],
   "class_regression_tests": [

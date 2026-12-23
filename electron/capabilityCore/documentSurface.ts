@@ -1,7 +1,7 @@
 // 盘上那份剧本的读和写（项目没在窗口里打开时）。正文怎么读、怎么写不在这里定：和窗口共用
 // shared/document/documentContent，这里只负责「哪一篇」和「放回整份记录」。写只由网关在写盘队列里调用，见 gateway.ts。
 import { documentContentHash, documentPlainText, mintDocumentId, storedDocuments, writeDocumentContent } from '../shared/document/documentContent'
-import type { DocumentWriteMutation, DocumentWriteResult } from '../shared/agentCapabilities/documentWrite'
+import type { DocumentWholeWrite, DocumentWriteResult } from '../shared/agentCapabilities/documentWrite'
 import { readProject, type ProjectRecord } from '../projects/repository'
 import { normalizeSnapshot } from './canvasGraph'
 
@@ -41,7 +41,7 @@ export function readProjectDocument(projectId: string, documentId: string | unde
 export function withDocumentWritten(
   current: ProjectRecord,
   documentId: string | undefined,
-  mutation: DocumentWriteMutation,
+  mutation: DocumentWholeWrite,
 ): { record: ProjectRecord; receipt: DocumentWriteResult } {
   const payload = record(current.payload)
   const { documents, at } = locate(payload, documentId)

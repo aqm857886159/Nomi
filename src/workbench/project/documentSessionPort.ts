@@ -21,9 +21,7 @@ import { SurfacePortWireError } from '../../../electron/shared/surfacePortBindin
 import { documentContentHash, documentPlainText, writeDocumentContent } from '../../../electron/shared/document/documentContent'
 import { assertDocumentWritePreconditions } from '../creation/documentWriteTarget'
 import type { WorkbenchDocument } from '../workbenchTypes'
-import { useWorkbenchStore } from '../workbenchStore'
-
-type DocumentWriteOperation = DocumentWriteMutation['operation']
+import { useWorkbenchStore, type WorkspaceMode } from '../workbenchStore'
 
 export type DocumentSessionState = Readonly<{ revision: number; contentHash: string; anchor: DocumentAnchorRef }>
 
@@ -61,19 +59,6 @@ function activeDocument(): WorkbenchDocument {
   return document
 }
 
-/**
- * whole-document 写：不需要编辑器，直接改 store 里的 contentJson。
- * `insert` 需要明确位置。整篇文档没有光标，回 `document_position_unavailable` 请用户重新定位。
- */
-function applyWholeDocumentWrite(
-  document: WorkbenchDocument,
-  operation: DocumentWriteOperation,
-  content: string,
-): WorkbenchDocument {
-  if (operation === 'insert') positionUnavailable()
-  return { ...document, contentJson: writeDocumentContent(document.contentJson, { operation, content }), updatedAt: Date.now() }
-}
-
 function assertDocumentTarget(target: TargetRef, documentId: string): Extract<TargetRef, { kind: 'document' }> {
   if (target.kind !== 'document' || target.documentId !== documentId) throw new SurfacePortWireError('surface_port_stale')
   return target
@@ -83,14 +68,15 @@ const baselineDocumentPort: DocumentSessionPort = Object.freeze({
   readFullText: () => documentPlainText(activeDocument().contentJson),
   readSelectionText: () => positionUnavailable(),
   readState: () => documentSessionState(activeDocument()),
-  applyDocumentWrite: (input) => {
+  applyDocumentWrite: ({ operation, content, target, preconditions }) => {
     const document = activeDocument()
-    const target = assertDocumentTarget(input.target, document.id)
-    // 定位锚（光标/选区/文末哈希）只有编辑器能验；基线态说不出「位置」，只认整篇。
-    if (target.anchor.kind !== 'whole-document') positionUnavailable()
-    assertDocumentWritePreconditions(input.preconditions.document, documentSessionState(document))
-    const next = applyWholeDocumentWrite(document, input.operation, input.content)
-    useWorkbenchStore.getState().setWorkbenchDocument(next)
+    const { anchor } = assertDocumentTarget(target, document.id)
+    // 带位置的写入（光标/选区/文末哈希；插入必带位置，见 bindDocumentWrite）只有编辑器能验；这里只认整篇，直接改 store。
+    if (operation === 'insert' || anchor.kind !== 'whole-document') positionUnavailable()
+    assertDocumentWritePreconditions(preconditions.document, documentSessionState(document))
+    useWorkbenchStore.getState().setWorkbenchDocument({
+      ...document, contentJson: writeDocumentContent(document.contentJson, { operation, content }), updatedAt: Date.now(),
+    })
     const settled = documentSessionState(activeDocument())
     return Object.freeze({ applied: true as const, revision: settled.revision, contentHash: settled.contentHash })
   },
@@ -101,6 +87,15 @@ let overridePort: DocumentSessionPort | null = null
 /** 读方唯一入口：增强覆盖在就是它，否则基线。从不返回空。 */
 export function getDocumentSessionPort(): DocumentSessionPort {
   return overridePort ?? baselineDocumentPort
+}
+
+/**
+ * 创作者站在 `page` 这一页时的文稿状态。只有人在创作页，光标和选区才算数：切走以后编辑器只是藏起来，
+ * 还报得出上次的位置，往那里写等于改一段他看不见的字。应用内 Agent 和外部 Agent 都从这里取位置。
+ */
+export function documentStateOnPage(page: WorkspaceMode): DocumentSessionState {
+  const state = getDocumentSessionPort().readState()
+  return page === 'creation' ? state : Object.freeze({ ...state, anchor: WHOLE_DOCUMENT_ANCHOR })
 }
 
 /** 创作页编辑器挂载时覆盖；返回的函数在卸载时调用，只有仍是自己那份时才退回基线。 */

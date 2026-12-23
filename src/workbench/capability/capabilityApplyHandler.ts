@@ -39,7 +39,7 @@ import {
   sealCurrentProjectCanvasReadSnapshot,
   type ProjectExecutionContext,
 } from '../project/projectCanvasReadSurface'
-import { getDocumentSessionPort } from '../project/documentSessionPort'
+import { documentStateOnPage, getDocumentSessionPort } from '../project/documentSessionPort'
 import { savesEditsToProject } from '../project/workbenchProjectSession'
 import { bindDocumentWrite } from '../../../electron/shared/agentCapabilities/documentWrite'
 import {
@@ -333,10 +333,10 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       if (!savesEditsToProject(projectId)) throw capabilityProjectBindingError(projectId, activeId)
       // 文稿端口由项目会话层 owner 提供（基线永远在，编辑器挂载时是增强版），这里不再探「有没有编辑器」。
       const tools = getDocumentSessionPort()
-      const documentId = useWorkbenchStore.getState().activeDocumentId
+      const { activeDocumentId: documentId, workspaceMode } = useWorkbenchStore.getState()
       if (!documentId) throw new SurfacePortWireError('surface_port_unavailable')
       if (data.documentId !== undefined && data.documentId !== documentId) throw new SurfacePortWireError('capability_target_stale')
-      const current = tools.readState()
+      const current = documentStateOnPage(workspaceMode)
       const { input, anchor } = bindDocumentWrite({ operation: data.operation, content: data.content }, current.anchor)
       const written = tools.applyDocumentWrite({
         ...input,

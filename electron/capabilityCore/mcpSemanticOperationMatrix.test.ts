@@ -15,6 +15,7 @@ import { PROJECT_ROOT_ENV, getWorkspaceRepositoryDeps } from '../runtimePaths'
 import { SETTINGS_ROOT_ENV } from '../settings/settingsRoot'
 import { createWorkspaceProject, readWorkspaceProject, saveWorkspaceProject } from '../workspace/workspaceRepository'
 import { ensureWorkspaceProjectIdentity } from '../workspace/workspaceProjectIdentity'
+import { workspaceProjectFile } from '../workspace/workspacePaths'
 import { CAPABILITY_DIR_ENV, ensureToken, signMcpClient } from './security'
 import { createMcpConnectionContext } from './mcpConnectionContext'
 import { createProductionProjectSessionRuntime } from './projectSessionRuntime'
@@ -120,7 +121,7 @@ async function makeFixture(canvasEdges: unknown[] = []) {
     getOpenProjectSelection: () => committedSelection,
     isServerAllowlisted: () => false,
   })
-  return { deps, connection, runtime }
+  return { deps, connection, runtime, projectRoot }
 }
 
 /** 不写文稿的用例直接问派发表。 */
@@ -246,11 +247,11 @@ describe('MCP semantic operation production-path matrix', () => {
       leaseHandle, documentId: 'doc-2', where: 'end', content: '空文档追加',
     })
     expect(emptyAppend.result?.isError).not.toBe(true)
-    const emptyInsert = await client.call(30, 'nomi_document_edit', {
-      leaseHandle, documentId: 'doc-3', where: 'cursor', content: '空节点插入',
+    const unreadable = await client.call(30, 'nomi_document_edit', {
+      leaseHandle, documentId: 'doc-3', where: 'end', content: '接在读不懂的后面',
     })
     // 读不懂的正文不许被外部盖掉：拒绝，原样留着。
-    expect(outcomeCode(emptyInsert)).toBe('surface_port_unavailable')
+    expect(outcomeCode(unreadable)).toBe('surface_port_unavailable')
     expect(documentOnDisk('doc-3').contentJson).toEqual({ type: 'unknown', content: 'not-an-array' })
     const wrongDocument = await client.call(32, 'nomi_document_edit', {
       leaseHandle, documentId: 'missing-document', where: 'end', content: '不该写进别的文稿',
@@ -280,10 +281,21 @@ describe('MCP semantic operation production-path matrix', () => {
     }, { documentConfirmed: true })
     expect(multiline).toMatchObject({ applied: true })
     expect(readProjectDocument(PROJECT_ID, 'doc-1')).toEqual({ text: '第一行\n第二行' })
+    // 没在窗口里打开就没有光标：如实说做不了，盘上一个字节不动，并说得出能改成什么。
+    const projectFile = () => fs.readFileSync(workspaceProjectFile(fixture.projectRoot))
+    const beforeInsert = projectFile()
     const inserted = await client.call(28, 'nomi_document_edit', {
-      leaseHandle, documentId: 'doc-1', where: 'cursor', content: '插入到开头',
+      leaseHandle, documentId: 'doc-1', where: 'cursor', content: '写在光标处',
     })
-    expect(inserted.result?.isError).not.toBe(true)
+    expect(outcomeCode(inserted)).toBe('document_position_unavailable')
+    expect(inserted.result?.content?.map((item) => item.text).join('\n')).toContain('where="end"')
+    expect(projectFile().equals(beforeInsert)).toBe(true)
+    // 照它说的改成加在文末，就成。
+    const atEnd = await client.call(34, 'nomi_document_edit', {
+      leaseHandle, documentId: 'doc-1', where: 'end', content: '写在光标处',
+    })
+    expect(atEnd.result?.structuredContent).toMatchObject({ applied: true })
+    expect(readProjectDocument(PROJECT_ID, 'doc-1')).toEqual({ text: '第一行\n第二行\n写在光标处' })
 
     // E: the published document contract has no expectedRevision field; reject stale-revision attempts instead of pretending to support them.
     const stale = await client.call(10, 'nomi_document_edit', {

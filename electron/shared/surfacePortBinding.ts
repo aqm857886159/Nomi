@@ -528,7 +528,8 @@ export function surfacePortReplyPayload(value: unknown): { result: unknown } | {
 export const DOCUMENT_POSITION_UNAVAILABLE_ADVICE = Object.freeze({
   message: "The requested script selection or cursor is unavailable (document_position_unavailable).",
   nextAction: "For write_script, ask the user to select the text or place the cursor on the creation page and send a new request. "
-    + "Keep the requested scope. To read the full script, call read_script without scope. "
+    + "Keep the requested scope. New text that needs no exact position can go in with where end. "
+    + "To read the full script, call read_script without scope. "
     + "For the current page, use look_at_canvas or read_timeline.",
 });
 

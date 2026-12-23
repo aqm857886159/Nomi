@@ -175,7 +175,7 @@ export function landSelectionRewrite(nodeId: string, resultId: string, replacedD
   store.updateNode(nodeId, { runs, meta: { ...(latest.meta || {}), textPendingSelectionApply: null } }, { history: false })
 }
 
-/** 改写：打标记，交给 TextDocumentNode 的 effect 用 editor.replaceSelection 替换选区，再经 landSelectionRewrite 落地。 */
+/** 改写：打标记，交给 TextDocumentNode 的 effect 换掉选区，再经 landSelectionRewrite 落地。 */
 function markPendingSelectionApply(nodeId: string, resultId: string): void {
   const state = useGenerationCanvasStore.getState()
   const current = state.nodes.find((candidate) => candidate.id === nodeId)

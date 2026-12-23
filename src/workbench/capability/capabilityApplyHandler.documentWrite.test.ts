@@ -20,6 +20,7 @@ const persist = vi.fn(async (): Promise<WorkbenchProjectRecordV1 | null> => ({ i
 
 const originalDocumentId = useWorkbenchStore.getState().activeDocumentId;
 const originalDocuments = useWorkbenchStore.getState().workbenchDocuments;
+const originalPage = useWorkbenchStore.getState().workspaceMode;
 let restoreOverride: (() => void) | null = null;
 
 let projectSession: ProjectSessionTestHarness;
@@ -34,7 +35,7 @@ afterEach(() => {
   projectSession.dispose();
   restoreOverride?.();
   restoreOverride = null;
-  useWorkbenchStore.setState({ activeDocumentId: originalDocumentId, workbenchDocuments: originalDocuments });
+  useWorkbenchStore.setState({ activeDocumentId: originalDocumentId, workbenchDocuments: originalDocuments, workspaceMode: originalPage });
 });
 
 function fakePort(anchor: DocumentAnchorRef = { kind: "whole-document" }) {
@@ -58,7 +59,7 @@ describe("document.write renderer capability boundary", () => {
     const anchor = { kind: "range", from: 2, to: 7, selectedTextHash: "fnv1a-text" } as const;
     const port = fakePort(anchor);
     restoreOverride = overrideDocumentSessionPort(port);
-    useWorkbenchStore.setState({ activeDocumentId: "document-live" });
+    useWorkbenchStore.setState({ activeDocumentId: "document-live", workspaceMode: "creation" });
 
     await expect(handleCapabilityApply("document.write", { projectId: PROJECT, ...selection, documentId: "other" }))
       .rejects.toMatchObject({ code: "capability_target_stale" });

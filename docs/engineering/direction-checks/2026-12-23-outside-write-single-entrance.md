@@ -18,6 +18,8 @@
 | `9d4b587432` 画布范围戳漏抄字段 | 主进程直写和窗口投影各抄一份字段清单 | 盘上另有一套写法 |
 | 文稿正文不是这一版认识的样子，打开是一篇空文稿，打几个字原文就没了 | `documentContent.ts` 的归一遇到不认识的就返回空，不说也不留 | 同一块里的另一类：读进来时少了什么，没有人回答 |
 | 主进程刚算它打开、窗口还没接手完时，外部那次写被拒绝（做这条时真窗走查查出，已改） | 窗口用错误上的码说「不在我这儿」，码在 preload 那座桥上丢了，主进程当成最终失败，不再问第二次 | 谁管有答案，但答案过桥时丢了 |
+| 外部说「写在光标处」，此刻没有光标：没打开时放到全文最前面，还回「成了」；人在画布页时写进藏着的编辑器上次的光标处；创作页开着但从没点过，也写到最前面（独立验收查出，已改） | `bindDocumentWrite` 只拦选区不拦光标，`writeDocumentContent` 有一支「放最前」；窗口里「人在不在创作页」应用内和外部各判各的；编辑器没得到过焦点也报「光标在开头」 | 同一个「没有位置」有两套说法 |
+| 句中插一句、换一个词，一段断成三段；从标题选到正文中间换掉，剩下的半句变成标题（独立验收查出，已改） | `useNomiRichTextEditor.ts` 先删选区再整块插入，AI 改写另有一套分「同段 / 跨段」的写法 | 同一件事（换掉一段文字）有两套写法，各错各的 |
 | `436a89453d` 文稿直写只动该动的部分（合入前撤回） | 当时只给文稿补了写法，没收「谁管」 | 同一类，修到一半 |
 
 ### 2. 为什么这一类会一直出现
@@ -75,6 +77,9 @@
 - `src/workbench/workbenchTypes.schemaRoundTrip.test.ts`：从编辑器登记的 schema 取清单，每一种内容归一后不变；换成不认识的名字一定报出来。
 - `src/workbench/project/projectRepository.itemQuarantine.test.ts`（script 一节）：真目录里打开、保存、再打开、再保存，原样只留一份；留不成就不覆盖。
 - `src/workbench/capability/externalWriteWhileOpening.test.ts`：真登记、真写盘队列、真网关、真 preload、真窗口打开与保存；替身只有 Electron 的两段管道，照真的规矩丢字段（错误过桥只剩一句话）。
+- `electron/capabilityCore/documentWriteTransportAdapters.selection.test.ts`：真挂创作页编辑器。人在创作页，应用内和外部都插在光标处；切到画布，光标和选区都如实拒绝、一个字不变，加在文末照成；切回来再写就成。从没点过、换了一篇没点过，也是没有位置。写进去的形状一张表，两条入口各走一遍，每行再按一次撤销回到原稿。
+- `src/workbench/creation/aiRewrite/aiRewrite.test.ts`：AI 改写从标题选到正文，剩下的半句还是正文（和 Agent 写入同一个 `replaceWithBlocks`）。
+- `electron/capabilityCore/mcpSemanticOperationMatrix.test.ts`：没打开时写在光标处被拒，项目文件逐字节不变，照提示改成加在文末就成。
 - `electron/capabilityCore/projectOutsideAccess.test.ts`：等待、断开、期限、「看一眼」和「排队」同一拍。
 - `electron/capabilityCore/canvasReadSurfaceRegistry.test.ts`（opening a project 一节）：每一种结束都清掉登记。
 - `electron/projects/projectCanvasWrite.test.ts`：锁内现值、抛错不写、没变化不写。
