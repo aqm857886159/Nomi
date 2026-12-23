@@ -4,6 +4,7 @@ import { ReactFlow } from '@xyflow/react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { openModalInputLayer } from '../../../design/modalInputLayer'
+import { NOMI_OVERLAY_Z_INDEX } from '../../../design/overlayLayers'
 import NodeMediaPreviewDialog from './NodeMediaPreviewDialog'
 import { escapeBelongsToVersionGrid } from './versionCards/versionGridCoverage'
 
@@ -139,7 +140,7 @@ describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and Arrow
       )
     })
 
-    const topLayer = openModalInputLayer(null, { onEscape: topClose })
+    const topLayer = openModalInputLayer(null, { onEscape: topClose, priority: NOMI_OVERLAY_Z_INDEX.dialog })
     try {
       act(() => {
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
@@ -180,7 +181,7 @@ describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and Arrow
 
     const keydownAddsAfterMount = addSpy.mock.calls.filter(([type]) => type === 'keydown').length
     const keydownRemovesAfterMount = removeSpy.mock.calls.filter(([type]) => type === 'keydown').length
-    expect(keydownAddsAfterMount).toBe(1)
+    expect(keydownAddsAfterMount).toBe(2)
     expect(keydownRemovesAfterMount).toBe(0)
 
     const closeButton = canvasViewport.querySelector<HTMLButtonElement>('button')
@@ -198,7 +199,7 @@ describe('NodeMediaPreviewDialog · centralized modalInputLayer Escape and Arrow
 
     const keydownAddsAfterStep = addSpy.mock.calls.filter(([type]) => type === 'keydown').length
     const keydownRemovesAfterStep = removeSpy.mock.calls.filter(([type]) => type === 'keydown').length
-    expect(keydownAddsAfterStep).toBe(1)
+    expect(keydownAddsAfterStep).toBe(2)
     expect(keydownRemovesAfterStep).toBe(0)
     expect(focusSpy).not.toHaveBeenCalled()
   })
