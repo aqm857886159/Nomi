@@ -161,22 +161,17 @@
   },
   "electron/export/exportJobs.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 6
+      "count": 1
     }
   },
   "electron/export/exportPaths.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 5
-    }
-  },
-  "electron/export/exportTempInput.ts": {
-    "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 11
+      "count": 4
     }
   },
   "electron/export/ffmpegRunner.ts": {
     "hot-path-sync-fs/no-restricted-syntax": {
-      "count": 12
+      "count": 2
     }
   },
   "electron/export/mediaProbe.ts": {

@@ -38,7 +38,7 @@ function runtime(overrides: Partial<ExportToolRuntime> = {}): ExportToolRuntime 
   return {
     readTimeline: () => state,
     readGenerationNodes: () => [],
-    startExport: vi.fn(async () => ({ jobId: 'job-1', backend: 'filtergraph' as const })),
+    startExport: vi.fn(async () => ({ jobId: 'job-1' })),
     getJob: vi.fn(async () => job()),
     verifyJob: vi.fn(async (): Promise<ExportJobVerification> => ({
       jobId: 'job-1', verified: false, verificationLevel: 'export_job_output' as const, contentDecoded: false as const,
@@ -56,7 +56,7 @@ describe('project-scoped export Agent tools', () => {
     const result = await applyExportToolCall('export_timeline', {
       projectId: 'project-1', expectedRevision: timelineRevision(current), aspectRatio: '9:16', resolution: '720p', quality: 'high', outputName: 'vertical-cut',
     }, deps)
-    expect(result).toMatchObject({ accepted: true, jobId: 'job-1', backend: 'filtergraph', durationFrames: 60,
+    expect(result).toMatchObject({ accepted: true, jobId: 'job-1', durationFrames: 60,
       profile: { aspectRatio: '9:16', resolution: '720p', quality: 'high' } })
     expect(deps.startExport).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'project-1', profile: expect.objectContaining({ outputName: 'vertical-cut' }) }))
   })
@@ -121,6 +121,23 @@ describe('project-scoped export Agent tools', () => {
     const saving = await applyExportToolCall('export_timeline', args, slow)
     expect(saving).toMatchObject({ accepted: false, code: 'media_saving' })
     expect(exportWriteResultSchema.safeParse(saving).success).toBe(true)
+  })
+
+  it('主进程说做不出来：开始前给点名的整句；开始后从任务里读到同一种整句，老记录里的原话不外传', async () => {
+    const sentence = '导出没有开始：0:03 处的「a.mp4」读不出来'
+    const deps = runtime({ startExport: vi.fn(async () => { throw new Error(`Error invoking remote method 'nomi:exports:start-job': ExportFailedError: ${sentence}`) }) })
+    const refused = await applyExportToolCall('export_timeline', { projectId: 'project-1', expectedRevision: timelineRevision(deps.readTimeline()) }, deps)
+    expect(refused).toMatchObject({ accepted: false, code: 'cannot_export', message: sentence })
+    expect(exportWriteResultSchema.safeParse(refused).success).toBe(true)
+
+    const read = async (error: ExportJobSnapshot['error']) => projectExportReadResult(await applyExportToolCall(
+      'inspect_export_job', { jobId: 'job-1', projectId: 'project-1' }, runtime({ getJob: vi.fn(async () => job({ status: 'failed', error })) }),
+    ), 'inspect_export_job')
+    await expect(read({ name: 'ExportFailedError', code: 'render_failed', message: '导出失败，时间轴没有变' })).resolves.toMatchObject({ failure: { category: 'render_engine', message: '导出失败，时间轴没有变' } })
+    await expect(read({ name: 'ExportFailedError', code: 'interrupted', message: '上次没有导完' })).resolves.toMatchObject({ failure: { category: 'interrupted', message: '上次没有导完' } })
+    const old = await read({ name: 'Error', message: 'ffmpeg failed on C:/private/a.mp4' })
+    expect(old).toMatchObject({ failure: { category: 'render_engine' } })
+    expect(JSON.stringify(old)).not.toContain('private')
   })
 
   it('Agent 这一轮被取消：存素材跟着停，按取消报，不说成「过一会儿再导」', async () => {

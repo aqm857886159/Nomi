@@ -22,7 +22,6 @@ import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { createTimelineExportManifest } from '../export/exportApi'
 import { saveTimelineMedia } from '../export/timelineMedia'
-import { exportTimelineToWebm } from '../export/timelineFrameCanvas'
 import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/agent/shotVerify'
 import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
 import { assertDraftFilmReady, draftFilmTimelineFromState } from '../preview/timelineSubtitleTransitionContract'
@@ -682,21 +681,6 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       }
       const { manifest } = await productionExportManifest(project || activeId || '', state)
       return { manifest }
-    }
-    case 'production.capture-export': {
-      const project = typeof data.projectId === 'string' ? data.projectId : ''
-      const state = useWorkbenchStore.getState()
-      if (typeof data.runId === 'string' && data.runId.trim()) {
-        assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
-      }
-      const { timeline, manifest } = await productionExportManifest(project || activeId || '', state)
-      const webm = await exportTimelineToWebm({
-        timeline,
-        aspectRatio: selectCompositionAspectRatio(state),
-        width: manifest.profile.width,
-        autoDownload: false,
-      })
-      return { webmBytes: await webm.arrayBuffer() }
     }
     default:
       throw new Error(i18n.t('runtime.capability.unknownOperation', { operation: op }))

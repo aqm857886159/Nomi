@@ -9391,13 +9391,12 @@
     },
     {
       "id": "export-render-manifest",
-      "capability": "渲染清单、审计、输出档位与后端规划",
+      "capability": "渲染清单、审计与输出档位",
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/export/exportAuditManifest.ts",
         "electron/export/exportManifest.ts",
-        "electron/export/exportPlanner.ts",
         "electron/export/exportTypes.ts",
         "src/workbench/export/exportTypes.ts",
         "src/workbench/export/renderManifest.ts"
@@ -9421,14 +9420,13 @@
     },
     {
       "id": "export-input-probe",
-      "capability": "本地输入、临时文件、路径与媒体探测",
+      "capability": "本地输入、路径与媒体探测",
       "status": "under-review",
       "reviewBy": "2027-01-19",
       "paths": [
         "electron/export/ensureExecutable.ts",
         "electron/export/exportAssetProbe.ts",
         "electron/export/exportPaths.ts",
-        "electron/export/exportTempInput.ts",
         "electron/export/mediaProbe.ts"
       ],
       "alternativesChecked": [
@@ -9441,8 +9439,8 @@
           "source": "https://ffmpeg.org/ffmpeg.html"
         }
       ],
-      "whyNotIntegrated": "已使用 ffprobe，替换外围处理仍要保证输入属于该项目和任务，探测失败或取消时不能残留临时输入。",
-      "revisitWhen": "核对不可读素材、超限输入、取消清理及不同项目同名文件的隔离。"
+      "whyNotIntegrated": "已使用 ffprobe 和 FFmpeg 试读，自写的只剩「素材属于哪个项目」和「读不出来是哪一段」。",
+      "revisitWhen": "核对不可读素材、取消清理及不同项目同名文件的隔离。"
     },
     {
       "id": "export-encode-pipeline",
@@ -9476,7 +9474,7 @@
           "source": "https://github.com/Lightricks/LTX-Desktop/blob/main/docs/gen-space-and-video-editor.md"
         }
       ],
-      "whyNotIntegrated": "已有 FFmpeg 和 WebM 两条执行路径。A4 在途，须先以同一审批画面核对帧、音轨与进度再定保留范围。",
+      "whyNotIntegrated": "解码、合成、编码全归 FFmpeg，录屏那条已删（2026-12-23）。自写的只有把时间轴翻译成滤镜图；timelineFrameCanvas.ts 只剩 Agent 看单帧在用，「Agent 看成片」合入时删。",
       "revisitWhen": "F0 对照 A4 成片，核验首尾帧、重复素材、音画同步、进度及取消，再裁决引擎与适配边界。"
     },
     {

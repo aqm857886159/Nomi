@@ -1,143 +1,257 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { desktopT } from "../desktopStrings";
+import { ExportCancelledError } from "../shared/contracts/exportTypes";
 import type { ExportProfile } from "./exportTypes";
-import { buildWebmToMp4Args } from "./renderFilm";
+import { compileFfmpegFiltergraph, type FfmpegFiltergraphPlan } from "./ffmpegFiltergraph";
+import { runBoundedProcess, type BoundedProcessOptions } from "./mediaProbe";
+import { buildFilmMp4Args, renderFilm, type PreparedFilm } from "./renderFilm";
 
-const standardProfile: ExportProfile = {
-  preset: "publish",
-  container: "mp4",
-  videoCodec: "h264",
-  audioCodec: "none",
-  audioMode: "mute",
-  width: 1920,
-  height: 1080,
-  fps: 30,
-  pixelFormat: "yuv420p",
-  quality: "standard",
+// 进程运行器是真的（没进度超时、取消、只留日志尾巴都由它做），只把 ffmpeg 换成一段 node 脚本。
+vi.mock("./mediaProbe", async (importOriginal) => ({ ...(await importOriginal<typeof import("./mediaProbe")>()), runBoundedProcess: vi.fn() }));
+const { runBoundedProcess: runForReal } = await vi.importActual<typeof import("./mediaProbe")>("./mediaProbe");
+
+const profile: ExportProfile = {
+  preset: "publish", container: "mp4", videoCodec: "h264", audioCodec: "aac", audioMode: "mixdown", audioBitrateKbps: 192,
+  width: 1920, height: 1080, fps: 30, pixelFormat: "yuv420p", quality: "standard",
+};
+const silent = { audioCodec: "none", audioMode: "mute" } as const;
+const plan: FfmpegFiltergraphPlan = {
+  inputs: [
+    { assetId: "still", path: "/media/still.png", kind: "image", inputArgs: [] },
+    { assetId: "voice", path: "/media/voice.wav", kind: "audio", inputArgs: [] },
+  ],
+  filterComplex: "[0:v]format=yuv420p[vout];[1:a]anull[aout]",
+  videoOutputLabel: "[vout]",
+  audioOutputLabel: "[aout]",
+  warnings: [],
 };
 
-function build(overrides: Partial<ExportProfile> = {}, noAudio = false, reportProgress = false): string[] {
-  return buildWebmToMp4Args({
-    inputPath: "/tmp/input.webm",
-    outputPath: "/tmp/output.partial.mp4",
-    profile: { ...standardProfile, ...overrides },
-    noAudio,
-    reportProgress,
-  });
-}
+const build = (more: Partial<ExportProfile> = {}, audioOutputLabel: string | undefined = "[aout]") =>
+  buildFilmMp4Args({ plan: { ...plan, audioOutputLabel }, profile: { ...profile, ...more }, outputPath: "/out/film.mp4" });
 
-describe("buildWebmToMp4Args", () => {
-  it("includes expected standard MP4 transcode args with input and partial output paths", () => {
+describe("buildFilmMp4Args", () => {
+  it("reads the original files once each, takes the graph from a file, and maps picture and sound", () => {
     expect(build()).toEqual([
-      "-y",
-      "-i", "/tmp/input.webm",
-      "-an",
-      "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p",
-      "-r", "30",
-      "-c:v", "libx264",
-      "-preset", "medium",
-      "-crf", "23",
-      "-movflags", "+faststart",
-      "/tmp/output.partial.mp4",
+      "-y", "-hide_banner", "-loglevel", "error", "-progress", "pipe:2", "-nostats",
+      "-i", "/media/still.png", "-i", "/media/voice.wav",
+      "-filter_complex_script", "filtergraph.txt", "-map", "[vout]", "-map", "[aout]",
+      "-r", "30", "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-c:a", "aac", "-b:a", "192k",
+      "-movflags", "+faststart", "/out/film.mp4",
     ]);
   });
 
-  it("emits -an when audioMode is mute, audioCodec is none, or noAudio is true", () => {
-    expect(build({ audioMode: "mute", audioCodec: "none" })).toContain("-an");
-    expect(build({ audioMode: "mute", audioCodec: "aac" })).toContain("-an");
-    expect(build({ audioMode: "preserve-source", audioCodec: "aac" }, true)).toContain("-an");
+  it("writes no sound track for a silent film", () => {
+    for (const args of [build(silent, undefined), build(silent)]) {
+      expect(args).toContain("-an");
+      expect(args).not.toContain("[aout]");
+      expect(args).not.toContain("-c:a");
+    }
   });
 
-  it("emits AAC args for preserve-source when source audio metadata proves audio is available", () => {
-    const args = buildWebmToMp4Args({
-      inputPath: "/tmp/input.webm",
-      outputPath: "/tmp/output.partial.mp4",
-      profile: { ...standardProfile, audioMode: "preserve-source", audioCodec: "aac", audioBitrateKbps: 192 },
-      noAudio: false,
-      sourceAudio: { hasAudio: true, audioCodec: "opus", durationSeconds: 3 },
+  it("follows the profile's frame rate and quality", () => {
+    expect(build({ fps: 24 }).join(" ")).toContain("-r 24 ");
+    expect([build({ quality: "small" }), build({ quality: "high" })].map((args) => args[args.indexOf("-crf") + 1])).toEqual(["28", "18"]);
+  });
+
+  it("refuses to drop the sound silently when the graph has none", () => {
+    expect(() => buildFilmMp4Args({ plan: { ...plan, audioOutputLabel: undefined }, profile, outputPath: "/out/film.mp4" })).toThrow(/mixdown.*audio/i);
+  });
+
+  // Windows 一条命令（程序 + 全部参数）最多 32767 字；滤镜图写进文件以后，剩下的长度几乎全是素材路径。
+  it("fits 90 clips with 200-character paths and 40 captions into one Windows command", () => {
+    const assets = Object.fromEntries(Array.from({ length: 90 }, (_, index) => {
+      const id = `shot-${index}`;
+      return [id, { id, kind: "video" as const, absolutePath: `C:\\${id}\\`.padEnd(196, "长 a") + ".mp4", durationSeconds: 3, hasAudio: true }];
+    }));
+    const clips = Object.keys(assets).map((assetId, index) => ({ id: assetId, assetId, startFrame: index * 90, endFrame: index * 90 + 90 }));
+    const film = compileFfmpegFiltergraph({
+      manifest: {
+        version: 1, projectId: "p", createdAt: "2026-12-23T00:00:00.000Z", profile, assets,
+        timeline: { fps: 30, durationFrames: 8_100, range: { startFrame: 0, endFrame: 8_100 }, tracks: [{ id: "video", kind: "video", clips }] },
+      },
+      textOverlays: Array.from({ length: 40 }, (_, index) => ({ path: `text-overlay-${index}.png`, startFrame: index * 90, endFrame: index * 90 + 90 })),
+    });
+    const program = "C:\\".padEnd(200, "x");
+    const args = buildFilmMp4Args({ plan: film, profile, outputPath: "C:\\".padEnd(200, "长 a") });
+    const command = [program, ...args].map((part) => `"${part}"`).join(" ");
+
+    expect(Object.values(assets).every(({ absolutePath }) => absolutePath.length === 200)).toBe(true);
+    expect(film.filterComplex.length).toBeGreaterThan(32_767);
+    expect(command.length).toBeLessThan(32_767);
+  });
+});
+
+describe("renderFilm", () => {
+  let projectDir = "";
+  let workDir = "";
+  let logPath = "";
+  let film: PreparedFilm;
+  /** 开始渲染时工作目录里有什么。 */
+  let handedOver: Record<string, string>;
+
+  beforeEach(() => {
+    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), "nomi-render-film-"));
+    workDir = path.join(projectDir, ".nomi", "work");
+    logPath = path.join(projectDir, "ffmpeg.log");
+    const still = path.join(projectDir, "海边.png");
+    fs.writeFileSync(still, "png");
+    film = {
+      manifest: {
+        version: 1, projectId: "p", createdAt: "2026-12-23T00:00:00.000Z", profile: { ...profile, ...silent },
+        timeline: { fps: 30, durationFrames: 60, range: { startFrame: 0, endFrame: 60 }, tracks: [{ id: "t", kind: "image", clips: [{ id: "c", assetId: "still", startFrame: 0, endFrame: 60 }] }] },
+        assets: { still: { id: "still", kind: "image", absolutePath: still } },
+      },
+      plan: { ...plan, inputs: [{ assetId: "still", path: still, kind: "image", inputArgs: [] }], audioOutputLabel: undefined },
+      textImages: [{ path: "text-overlay-0.png", png: Buffer.from("caption") }],
+    };
+    handedOver = {};
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(projectDir, { recursive: true, force: true });
+  });
+
+  /** 换成脚本跑的 ffmpeg。`out` 是要写的文件；时限按 `scale` 缩小，用真的时限规则跑得完。 */
+  function ffmpegIs(script: string, scale = 1) {
+    vi.mocked(runBoundedProcess).mockImplementation((_command, args, options: BoundedProcessOptions) => {
+      handedOver = Object.fromEntries(fs.readdirSync(options.cwd!).map((name) => [name, fs.readFileSync(path.join(options.cwd!, name), "utf8")]));
+      const prelude = `const fs = require("fs"); const out = process.argv[1]; const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+        const report = (seconds, state = "continue") => process.stderr.write("frame=1\\nout_time_ms=" + seconds * 1e6 + "\\nprogress=" + state + "\\n");
+        (async () => { ${script} })();`;
+      return runForReal(process.execPath, ["-e", prelude, args.at(-1)!], { ...options, timeoutMs: options.timeoutMs * scale });
+    });
+  }
+  const render = (more: { signal?: AbortSignal; onProgress?: (ratio: number) => void } = {}) => renderFilm({ film, projectDir, workDir, outputName: "我的片子", logPath, ...more });
+  const leftovers = () => (fs.existsSync(path.join(projectDir, "exports")) ? fs.readdirSync(path.join(projectDir, "exports")) : []);
+
+  it("hands over the graph and the caption images, reports progress, and leaves only the film", async () => {
+    ffmpegIs(`fs.writeFileSync(out, "film"); report(1); process.stderr.write("[mp4] odd timestamp\\n"); report(2, "end");`);
+    const progress: Array<[number, string[]]> = [];
+
+    const result = await render({ onProgress: (ratio) => progress.push([ratio, leftovers()]) });
+
+    expect(handedOver).toEqual({ "filtergraph.txt": plan.filterComplex, "text-overlay-0.png": "caption" });
+    expect(fs.readFileSync(result.absolutePath, "utf8")).toBe("film");
+    expect(result).toMatchObject({ relativePath: expect.stringMatching(/^exports\/.*\.mp4$/), size: 4 });
+    // 途中 exports 里没有半个文件：就算这时被强行结束，也不用谁来清。
+    expect(progress).toEqual([[0.5, []], [1, []]]);
+    expect(leftovers()).toEqual([path.basename(result.absolutePath)]);
+    expect(fs.existsSync(workDir)).toBe(false);
+    expect(fs.readFileSync(logPath, "utf8")).toBe("[mp4] odd timestamp\n");
+  });
+
+  describe("failures end in one sentence for the creator, with nothing half-made left behind", () => {
+    afterEach(() => {
+      expect(leftovers()).toEqual([]);
+      expect(fs.existsSync(workDir)).toBe(false);
+    });
+    const half = `fs.writeFileSync(out, "half"); report(1);`;
+
+    it("stops half-way: the raw reason stays in the log", async () => {
+      ffmpegIs(`${half} process.stderr.write("Unknown encoder /Users/someone\\n"); process.exitCode = 1;`);
+      await expect(render()).rejects.toMatchObject({ name: "ExportFailedError", code: "render_failed", message: desktopT("export.renderFailed"), cause: expect.objectContaining({ message: expect.stringContaining("Unknown encoder") }) });
+      expect(fs.readFileSync(logPath, "utf8")).toBe("Unknown encoder /Users/someone\n");
     });
 
-    expect(args).not.toContain("-an");
-    expect(args.slice(args.indexOf("-c:a"), args.indexOf("-c:a") + 4)).toEqual(["-c:a", "aac", "-b:a", "192k"]);
-  });
-
-  it("fails clearly for preserve-source without source audio metadata", () => {
-    expect(() => build({ audioMode: "preserve-source", audioCodec: "aac" })).toThrow(/source audio metadata/i);
-    expect(() => buildWebmToMp4Args({
-      inputPath: "/tmp/input.webm",
-      outputPath: "/tmp/output.partial.mp4",
-      profile: { ...standardProfile, audioMode: "preserve-source", audioCodec: "aac" },
-      noAudio: false,
-      sourceAudio: { hasAudio: false, audioCodec: "opus", durationSeconds: 3 },
-    })).toThrow(/source audio metadata/i);
-  });
-
-  it("does not emit FFmpeg progress args by default", () => {
-    expect(build()).not.toContain("-progress");
-    expect(build()).not.toContain("-nostats");
-  });
-
-  it("emits FFmpeg progress args when reportProgress is true", () => {
-    const args = build({}, false, true);
-
-    expect(args.slice(args.indexOf("-progress"), args.indexOf("-progress") + 3)).toEqual(["-progress", "pipe:2", "-nostats"]);
-    expect(args.indexOf("-progress")).toBeGreaterThanOrEqual(0);
-    expect(args.indexOf("-progress")).toBeLessThan(args.length - 1);
-  });
-
-  it("uses profile width, height, fps, and pixelFormat instead of legacy defaults", () => {
-    const args = build({ width: 720, height: 900, fps: 24, pixelFormat: "yuv420p" });
-
-    expect(args).toContain("scale=720:900:force_original_aspect_ratio=decrease,pad=720:900:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p");
-    expect(args.slice(args.indexOf("-r"), args.indexOf("-r") + 2)).toEqual(["-r", "24"]);
-  });
-
-  it("changes CRF by quality", () => {
-    expect(build({ quality: "small" }).slice(-5, -3)).toEqual(["-crf", "28"]);
-    expect(build({ quality: "standard" }).slice(-5, -3)).toEqual(["-crf", "23"]);
-    expect(build({ quality: "high" }).slice(-5, -3)).toEqual(["-crf", "18"]);
-  });
-
-  it("uses filter_complex and explicit maps when a filtergraph plan is provided", () => {
-    const args = buildWebmToMp4Args({
-      inputPath: "/tmp/legacy-input.webm",
-      outputPath: "/tmp/output.partial.mp4",
-      profile: { ...standardProfile, audioCodec: "aac", audioMode: "mixdown", audioBitrateKbps: 192 },
-      noAudio: false,
-      filtergraph: {
-        inputs: [
-          { assetId: "still", path: "/media/still.png", kind: "image", inputArgs: ["-loop", "1", "-t", "5"] },
-          { assetId: "voice", path: "/media/voice.wav", kind: "audio", inputArgs: [] },
-        ],
-        filterComplex: "color=black:size=1920x1080:rate=30:duration=5[base];[base]format=yuv420p[vout];[1:a]adelay=1000|1000[aout]",
-        videoOutputLabel: "[vout]",
-        audioOutputLabel: "[aout]",
-        warnings: [],
-      },
+    it("says it ends well but writes nothing", async () => {
+      ffmpegIs(`fs.writeFileSync(out, "");`);
+      await expect(render()).rejects.toMatchObject({ code: "render_failed" });
     });
 
-    expect(args.slice(0, 8)).toEqual(["-y", "-loop", "1", "-t", "5", "-i", "/media/still.png", "-i"]);
-    expect(args).toContain("/media/voice.wav");
-    expect(args).toContain("-filter_complex");
-    expect(args).toContain("color=black:size=1920x1080:rate=30:duration=5[base];[base]format=yuv420p[vout];[1:a]adelay=1000|1000[aout]");
-    expect(args).toContain("-map");
-    expect(args.slice(args.indexOf("-filter_complex") + 2, args.indexOf("-filter_complex") + 6)).toEqual(["-map", "[vout]", "-map", "[aout]"]);
-    expect(args.slice(args.indexOf("-c:a"), args.indexOf("-c:a") + 4)).toEqual(["-c:a", "aac", "-b:a", "192k"]);
-    expect(args).not.toContain("-vf");
-    expect(args).not.toContain("/tmp/legacy-input.webm");
+    it("names the clip whose file was deleted while rendering", async () => {
+      ffmpegIs(`${half} fs.rmSync(${JSON.stringify(film.manifest.assets.still.absolutePath)}); process.exitCode = 1;`);
+      await expect(render()).rejects.toMatchObject({ code: "missing_file", message: desktopT("export.assetGone", { clips: desktopT("export.clipAt", { time: "0:00", file: "海边.png" }) }) });
+    });
+
+    it("says the disk is full, whether ffmpeg or Nomi hits it first", async () => {
+      ffmpegIs(`${half} process.stderr.write("av_interleaved_write_frame(): No space left on device\\n"); process.exitCode = 1;`);
+      await expect(render()).rejects.toMatchObject({ code: "ENOSPC", message: desktopT("export.diskFull") });
+
+      // FFmpeg 这回能出片：字幕图写不下要是被咽掉，就会交出一部少字幕的成片。
+      ffmpegIs(`fs.writeFileSync(out, "film");`);
+      const write = fs.promises.writeFile;
+      vi.spyOn(fs.promises, "writeFile").mockImplementation(async (file, ...rest) => {
+        if (String(file).endsWith("text-overlay-0.png")) throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+        return write(file, ...rest);
+      });
+      await expect(render()).rejects.toMatchObject({ code: "ENOSPC", message: desktopT("export.diskFull") });
+    });
+
+    it("says the encoder is missing when it cannot start", async () => {
+      vi.mocked(runBoundedProcess).mockImplementation((_command, args, options) => runForReal(path.join(projectDir, "no-ffmpeg"), args, options));
+      await expect(render()).rejects.toMatchObject({ code: "encoder_missing", message: desktopT("export.codecMissing") });
+    });
+
+    it("ends as a cancel, not as a failure", async () => {
+      ffmpegIs(`${half} setInterval(() => {}, 1000);`);
+      const controller = new AbortController();
+      await expect(render({ signal: controller.signal, onProgress: () => controller.abort() })).rejects.toBeInstanceOf(ExportCancelledError);
+    });
+
+    // 时限 10 分钟按 1/400 缩成 1.5 秒：开头就没有进度、做到一半停住，都到点停。
+    it.each([["before the first frame", ""], ["half-way", half]])("stops a render that makes no progress %s", async (_when, start) => {
+      ffmpegIs(`${start} setInterval(() => report(${start ? 1 : 0}), 100);`, 1 / 400);
+      await expect(render()).rejects.toMatchObject({ code: "render_failed", message: desktopT("export.stalled") });
+    });
   });
 
-  it("fails clearly when mixdown is requested without a filtergraph audio output label", () => {
-    expect(() => buildWebmToMp4Args({
-      inputPath: "/tmp/legacy-input.webm",
-      outputPath: "/tmp/output.partial.mp4",
-      profile: { ...standardProfile, audioCodec: "aac", audioMode: "mixdown" },
-      noAudio: false,
-      filtergraph: {
-        inputs: [{ assetId: "still", path: "/media/still.png", kind: "image", inputArgs: ["-loop", "1", "-t", "5"] }],
-        filterComplex: "color=black:size=1920x1080:rate=30:duration=5[base];[base]format=yuv420p[vout]",
-        videoOutputLabel: "[vout]",
-        warnings: [],
-      },
-    })).toThrow(/mixdown.*audio/i);
+  // 同一把尺子（10 分钟 → 3 秒）。每条的总时长都超过时限：按总时长停、或者不给这一段宽限，都会红。
+  describe("a render that is only slow is never stopped", () => {
+    const minutes = (value: number) => `await sleep(${value * 300});`;
+
+    it("creeps forward for longer than the limit", async () => {
+      ffmpegIs(`for (let step = 1; step <= 5; step += 1) { ${minutes(3)} report(step / 5); } fs.writeFileSync(out, "film");`, 1 / 200);
+      await expect(render()).resolves.toMatchObject({ size: 4 });
+    });
+
+    it("takes minutes before the first frame and minutes more to move the header to the front at the end", async () => {
+      ffmpegIs(`${minutes(7)} report(2); fs.writeFileSync(out, "film"); ${minutes(7)} report(2, "end");`, 1 / 200);
+      await expect(render()).resolves.toMatchObject({ size: 4 });
+    });
+
+    it("waits longer for the first frame when the source to decode through is long", async () => {
+      film.manifest.assets.still = { ...film.manifest.assets.still, kind: "video", durationSeconds: 10 * 60 };
+      ffmpegIs(`${minutes(15)} report(2, "end"); fs.writeFileSync(out, "film");`, 1 / 200);
+      await expect(render()).resolves.toMatchObject({ size: 4 });
+    });
+  });
+
+  it("lets a noisy render finish and keeps the last part of what it said", async () => {
+    ffmpegIs(`for (let line = 0; line < 4000; line += 1) process.stderr.write("[h264] error while decoding MB " + line + "\\n"); fs.writeFileSync(out, "film");`);
+    await expect(render()).resolves.toMatchObject({ size: 4 });
+    const log = fs.readFileSync(logPath, "utf8");
+    expect(log.length).toBeLessThanOrEqual(64 * 1024);
+    expect(log).toMatch(/MB 3999\n$/);
+  });
+
+  it("keeps the finished film when its scratch folder cannot be removed", async () => {
+    ffmpegIs(`fs.writeFileSync(out, "film");`);
+    vi.spyOn(fs.promises, "rm").mockRejectedValue(Object.assign(new Error("injected EBUSY"), { code: "EBUSY" }));
+    await expect(render()).resolves.toMatchObject({ size: 4 });
+  });
+
+  // Windows：播放器 / 资源管理器预览开着旧成品时改名会 EPERM。
+  it("keeps trying while something else holds the finished file, on the long table, then reports", async () => {
+    ffmpegIs(`fs.writeFileSync(out, "film");`);
+    const rename = fs.promises.rename.bind(fs.promises);
+    let attempts = 0;
+    let heldFor = 2;
+    vi.spyOn(fs.promises, "rename").mockImplementation(async (from, to) => {
+      if (path.dirname(String(from)) !== workDir) return rename(from, to);
+      attempts += 1;
+      if (attempts <= heldFor) throw Object.assign(new Error("injected EPERM"), { code: "EPERM" });
+      return rename(from, to);
+    });
+
+    await expect(render()).resolves.toMatchObject({ size: 4 });
+    expect(attempts).toBe(3);
+
+    [attempts, heldFor] = [0, Infinity];
+    await expect(render()).rejects.toMatchObject({ code: "render_failed", cause: expect.objectContaining({ code: "EPERM" }) });
+    expect(attempts).toBe(9);
+    expect(leftovers()).toHaveLength(1);
   });
 });

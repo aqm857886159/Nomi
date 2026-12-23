@@ -9,31 +9,8 @@ import i18n from '../../i18n'
 import { findTimelineTransitionForClipType, resolveTimelineTransitionsAtFrame } from '../timeline/timelineTransition'
 import { ExportCancelledError } from '../../../electron/shared/contracts/exportTypes'
 
-export type ExportStatus = 'idle' | 'preparing' | 'recording' | 'done' | 'error'
-
-export type TimelineExportProgress = {
-  status: Exclude<ExportStatus, 'idle'>
-  frame: number
-  totalFrames: number
-  ratio: number
-}
-
-export type TimelineWebmExportOptions = {
-  timeline: TimelineState
-  aspectRatio: PreviewAspectRatio
-  width?: number
-  mimeType?: string
-  autoDownload?: boolean
-  signal?: AbortSignal
-  onProgress?: (progress: TimelineExportProgress) => void
-}
-
-function createWebmCancelledError(): Error {
-  return new ExportCancelledError()
-}
-
-function throwIfWebmCancelled(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) throw createWebmCancelledError()
+function throwIfCancelled(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new ExportCancelledError()
 }
 
 type ExportCanvasSize = {
@@ -90,7 +67,7 @@ function waitForMedia(
   media: HTMLVideoElement | HTMLImageElement, event: 'load' | 'loadedmetadata' | 'seeked',
   start: () => void, signal?: AbortSignal,
 ): Promise<void> {
-  throwIfWebmCancelled(signal)
+  throwIfCancelled(signal)
   return new Promise((resolve, reject) => {
     const finish = (error?: unknown) => {
       clearTimeout(timer)
@@ -102,7 +79,7 @@ function waitForMedia(
     }
     const ready = () => finish()
     const failed = () => finish(new Error('Timeline media unavailable'))
-    const cancelled = () => finish(createWebmCancelledError())
+    const cancelled = () => finish(new ExportCancelledError())
     const timer = setTimeout(() => finish(new Error('Timeline media timeout')), 5000)
     media.addEventListener(event, ready)
     media.addEventListener('error', failed)
@@ -144,7 +121,7 @@ async function loadAssets(clips: TimelineClip[], signal?: AbortSignal): Promise<
         await waitForMedia(video, 'loadedmetadata', () => { video.src = clip.url; video.load() }, loading)
       }
     }))
-    throwIfWebmCancelled(signal)
+    throwIfCancelled(signal)
     return assets
   } catch (error) {
     lifetime.abort()
@@ -181,13 +158,13 @@ async function seekFrame(timeline: TimelineState, frame: number, assets: Timelin
       throw new Error('Timeline frame unavailable')
     }
   }))
-  throwIfWebmCancelled(signal)
+  throwIfCancelled(signal)
 }
 
 export async function renderTimelineFrame(
   timeline: TimelineState, frame: number, aspectRatio: PreviewAspectRatio, signal: AbortSignal,
 ) {
-  throwIfWebmCancelled(signal)
+  throwIfCancelled(signal)
   if (!Number.isSafeInteger(frame) || frame < 0 || frame >= computeTimelineDuration(timeline)) {
     throw new RangeError('Frame outside timeline')
   }
@@ -293,152 +270,4 @@ export function drawTimelineFrame(input: DrawTimelineFrameInput): void {
   for (const textClip of resolveActiveTextClipsAtFrame(timeline, frame)) {
     drawTextBox(context, textClip, size.width, size.height)
   }
-}
-
-function resolveRecorderMimeType(explicitMimeType?: string): string | undefined {
-  if (explicitMimeType) {
-    if (!MediaRecorder.isTypeSupported(explicitMimeType)) {
-      throw new Error(i18n.t('runtime.export.unsupportedFormat', { format: explicitMimeType }))
-    }
-    return explicitMimeType
-  }
-  const candidates = [
-    'video/webm;codecs=vp9',
-    'video/webm;codecs=vp8',
-    'video/webm',
-  ]
-  return candidates.find((candidate) => MediaRecorder.isTypeSupported(candidate))
-}
-
-export function downloadTimelineBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.className = 'workbench-export__download-link'
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 5000)
-}
-
-export function createTimelineExportFilename(extension: 'webm' | 'mp4' = 'webm'): string {
-  const now = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `nomi-${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.${extension}`
-}
-
-export async function exportTimelineToWebm(options: TimelineWebmExportOptions): Promise<Blob> {
-  if (typeof document === 'undefined') throw new Error(i18n.t('runtime.export.browserOnly'))
-  if (typeof MediaRecorder === 'undefined') throw new Error(i18n.t('runtime.export.mediaRecorderUnsupported'))
-
-  const durationFrame = computeTimelineDuration(options.timeline)
-  if (durationFrame <= 0) throw new Error(i18n.t('runtime.export.emptyTimeline'))
-
-  throwIfWebmCancelled(options.signal)
-  const size = resolveExportCanvasSize(options.aspectRatio, options.width)
-  options.onProgress?.({ status: 'preparing', frame: 0, totalFrames: durationFrame, ratio: 0 })
-  const assets = await loadAssets(options.timeline.tracks.flatMap(track => track.clips), options.signal)
-  throwIfWebmCancelled(options.signal)
-  const canvas = document.createElement('canvas')
-  canvas.className = 'workbench-export__canvas'
-  canvas.width = size.width
-  canvas.height = size.height
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error(i18n.t('runtime.export.canvasUnavailable'))
-
-  const stream = canvas.captureStream(options.timeline.fps)
-  const stopStreamTracks = (): void => {
-    for (const track of stream.getTracks?.() ?? []) {
-      track.stop()
-    }
-  }
-  const mimeType = resolveRecorderMimeType(options.mimeType)
-  const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream)
-  const chunks: BlobPart[] = []
-
-  const recording = new Promise<Blob>((resolve, reject) => {
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) chunks.push(event.data)
-    }
-    recorder.onerror = () => reject(new Error(i18n.t('runtime.export.recordingFailed')))
-    recorder.onstop = () => {
-      resolve(new Blob(chunks, { type: recorder.mimeType || 'video/webm' }))
-    }
-  })
-
-  recorder.start()
-  options.onProgress?.({ status: 'recording', frame: 0, totalFrames: durationFrame, ratio: 0 })
-
-  const msPerFrame = 1000 / options.timeline.fps
-  try {
-    await new Promise<void>((resolve, reject) => {
-      let frame = 0
-      let settled = false
-      let timerId: ReturnType<typeof setTimeout> | null = null
-      const finish = (error?: unknown): void => {
-        if (settled) return
-        settled = true
-        if (timerId !== null) clearTimeout(timerId)
-        options.signal?.removeEventListener('abort', onAbort)
-        if (error !== undefined) reject(error)
-        else resolve()
-      }
-      const onAbort = (): void => finish(createWebmCancelledError())
-      options.signal?.addEventListener('abort', onAbort, { once: true })
-      if (options.signal?.aborted) {
-        onAbort()
-        return
-      }
-      const tick = async (): Promise<void> => {
-        if (settled) return
-        try {
-          throwIfWebmCancelled(options.signal)
-          await seekFrame(options.timeline, frame, assets, options.signal)
-          drawTimelineFrame({ context, timeline: options.timeline, frame, size, assets })
-          options.onProgress?.({
-            status: 'recording',
-            frame,
-            totalFrames: durationFrame,
-            ratio: Math.min(1, frame / durationFrame),
-          })
-          if (settled || options.signal?.aborted) {
-            finish(createWebmCancelledError())
-            return
-          }
-          if (frame >= durationFrame - 1) {
-            finish()
-            return
-          }
-          frame += 1
-          timerId = setTimeout(() => void tick(), msPerFrame)
-        } catch (error) {
-          finish(error)
-        }
-      }
-      timerId = setTimeout(() => void tick(), 0)
-    })
-  } catch (error) {
-    if (recorder.state !== 'inactive') recorder.stop()
-    stopStreamTracks()
-    for (const video of assets.videos.values()) {
-      video.pause()
-    }
-    throw error
-  }
-
-  recorder.stop()
-  stopStreamTracks()
-  for (const video of assets.videos.values()) {
-    video.pause()
-  }
-  const blob = await recording
-  throwIfWebmCancelled(options.signal)
-  if (blob.size <= 0) throw new Error(i18n.t('runtime.export.emptyResult'))
-  options.onProgress?.({ status: 'done', frame: durationFrame, totalFrames: durationFrame, ratio: 1 })
-  const filename = createTimelineExportFilename('webm')
-  if (options.autoDownload !== false) {
-    downloadTimelineBlob(blob, filename)
-  }
-  return blob
 }

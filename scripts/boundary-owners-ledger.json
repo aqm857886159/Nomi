@@ -3,6 +3,20 @@
   "note": "根因合同 shared_boundaries 声明过的 owner 的处置台账。由 scripts/check-boundary-owners.mjs 逐条核对。本文件只能手改：没有 --update，红了不许一键洗绿。2026-11-24 U-2：2026-10-02-paid-submit-no-blind-resend 的 submitOnce 仍在原锚。受理后的补记和结果未知时禁止机器重交由同一出口执行，故障证据见 2026-11-24-u2-paid-submission-recovery。",
   "reanchored": [
     {
+      "contract": "docs/fixes/2026-09-21-export-text-overlay-cost.root-cause.json",
+      "path": "electron/export/ffmpegGraphPrimitives.ts",
+      "symbol": "loopedStillInput",
+      "anchor": { "path": "electron/export/ffmpegGraphPrimitives.ts", "symbol": "placeOnTimeline" },
+      "reason": "图片和字幕不再循环读入，每张只读一次，停多久由 placeOnTimeline 的停尾和裁剪管；叠加层按自己的窗口出帧这条不变量归它，check:heavy-path 守着不许再出现 -loop。"
+    },
+    {
+      "contract": "docs/fixes/2026-12-12-timeline-frame-sampling.root-cause.json",
+      "path": "src/workbench/export/timelineWebmExport.ts",
+      "symbol": "seekFrame",
+      "anchor": { "path": "src/workbench/export/timelineFrameCanvas.ts", "symbol": "seekFrame" },
+      "reason": "录屏导出删除，文件只剩单帧读取，按内容改名；取帧规则原样留在新文件。"
+    },
+    {
       "contract": "docs/fixes/2026-09-05-timeline-placement-strategy.root-cause.json",
       "path": "src/workbench/timeline/timelinePlacement.ts",
       "symbol": "nearestLegalStart",

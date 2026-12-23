@@ -7,7 +7,7 @@ import type { ExportJobSnapshot, ExportJobVerification } from '../../../../elect
 import { EXPORT_STAGES, type ExportStage } from '../../../../electron/export/exportTypes'
 import { requireCapabilityProjectId } from '../../capability/capabilityProjectBinding'
 import { getDesktopBridge } from '../../../desktop/bridge'
-import { exportTimelineToMp4, isExportCancelledError } from '../../export/exportApi'
+import { exportFailureSentence, exportTimelineToMp4, isExportCancelledError } from '../../export/exportApi'
 import { saveTimelineMedia, TimelineMediaError } from '../../export/timelineMedia'
 import i18n from '../../../i18n'
 import { exportCheckReceipt } from '../../export/exportCopy'
@@ -37,7 +37,7 @@ export type ExportToolRuntime = {
     profile: ExportProfileInput
     /** 只管开任务之前那一段；任务开了归 cancel_job。 */
     signal?: AbortSignal
-  }): Promise<{ jobId: string; backend: 'filtergraph' | 'webm' }>
+  }): Promise<{ jobId: string }>
   getJob(jobId: string): Promise<ExportJobSnapshot>
   verifyJob(jobId: string): Promise<ExportJobVerification>
   cancelJob(jobId: string): Promise<{ ok: boolean }>
@@ -77,20 +77,22 @@ function scopeProjectId(boundProjectId?: unknown): string {
   return requireCapabilityProjectId(boundProjectId, 'project_scope_required: an active project is required')
 }
 
-function failureCategory(snapshot: ExportJobSnapshot): string | null {
-  if (snapshot.status === 'cancelled') return 'cancelled'
-  if (snapshot.status !== 'failed') return null
-  const message = `${snapshot.error?.name ?? ''} ${snapshot.error?.message ?? ''}`.toLowerCase()
-  if (message.includes('restart') || message.includes('interrupted')) return 'interrupted'
-  if (message.includes('space') || message.includes('disk')) return 'storage'
-  if (message.includes('ffmpeg') || message.includes('codec') || message.includes('encode') || message.includes('mux')) return 'render_engine'
-  return 'export_failed'
+/** 整句只取 `ExportFailedError` 的；0.25.1 及以前的记录里是带路径的原话，只给类别。 */
+function jobFailure({ status, error }: ExportJobSnapshot): { category: string; message?: string } | null {
+  if (status === 'cancelled') return { category: 'cancelled' }
+  if (status !== 'failed') return null
+  const text = `${error?.name ?? ''} ${error?.code ?? ''} ${error?.message ?? ''}`
+  const category = /restart|interrupted/i.test(text) ? 'interrupted'
+    : /space|disk|ENOSPC/i.test(text) ? 'storage'
+      : /ffmpeg|codec|encode|mux|render_failed/i.test(text) ? 'render_engine' : 'export_failed'
+  return { category, ...(error?.name === 'ExportFailedError' ? { message: error.message.slice(0, 4_000) } : {}) }
 }
 
 function compactJob(snapshot: ExportJobSnapshot): Record<string, unknown> {
   const outputBytes = snapshot.result?.bytes
   const check = snapshot.status === 'succeeded' ? snapshot.result?.selfCheck : undefined
   const receipt = check && exportCheckReceipt(check)
+  const failure = jobFailure(snapshot)
   return {
     jobId: snapshot.id,
     taskRef: { domain: 'export', jobId: snapshot.id },
@@ -111,7 +113,7 @@ function compactJob(snapshot: ExportJobSnapshot): Record<string, unknown> {
     },
     warningCount: (snapshot.manifest.diagnostics?.warnings.length ?? 0) + (receipt?.warningCount ?? 0),
     ...(snapshot.manifestIntegrity ? { manifestIntegrity: snapshot.manifestIntegrity } : {}),
-    ...(failureCategory(snapshot) ? { failure: { category: failureCategory(snapshot) } } : {}),
+    ...(failure ? { failure } : {}),
   }
 }
 
@@ -122,13 +124,13 @@ async function scopedJob(runtime: ExportToolRuntime, jobId: string, boundProject
   return snapshot
 }
 
-async function defaultStartExport(runtime: Omit<ExportToolRuntime, 'startExport'>, input: Parameters<ExportToolRuntime['startExport']>[0]): Promise<{ jobId: string; backend: 'filtergraph' | 'webm' }> {
+async function defaultStartExport(runtime: Omit<ExportToolRuntime, 'startExport'>, input: Parameters<ExportToolRuntime['startExport']>[0]): Promise<{ jobId: string }> {
   const generationNodes = runtime.readGenerationNodes()
   const timeline = await saveTimelineMedia({ ...input, generationNodes })
   let started = false
-  let resolveStarted!: (value: { jobId: string; backend: 'filtergraph' | 'webm' }) => void
+  let resolveStarted!: (value: { jobId: string }) => void
   let rejectStarted!: (error: unknown) => void
-  const receipt = new Promise<{ jobId: string; backend: 'filtergraph' | 'webm' }>((resolve, reject) => {
+  const receipt = new Promise<{ jobId: string }>((resolve, reject) => {
     resolveStarted = resolve
     rejectStarted = reject
   })
@@ -197,7 +199,8 @@ export async function applyExportToolCall(
     } catch (error) {
       signal?.throwIfAborted()
       const refused = { operation: toolName, accepted: false, currentRevision }
-      if (error instanceof TimelineMediaError) return { ...refused, code: 'media_unavailable', message: error.message.slice(0, 4_000) }
+      const sentence = exportFailureSentence(error)
+      if (sentence) return { ...refused, code: error instanceof TimelineMediaError ? 'media_unavailable' : 'cannot_export', message: sentence.slice(0, 4_000) }
       if (isExportCancelledError(error)) return { ...refused, code: 'media_saving', message: i18n.t('runtime.export.media.stillSaving') }
       throw error
     }
@@ -206,7 +209,6 @@ export async function applyExportToolCall(
       accepted: true,
       jobId: started.jobId,
       taskRef: { domain: 'export', jobId: started.jobId },
-      backend: started.backend,
       timelineRevision: currentRevision,
       durationFrames,
       profile: {

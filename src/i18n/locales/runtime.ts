@@ -182,15 +182,7 @@ export const zhRuntime = {
   export: {
     mp4RequiresDesktop: '导出 MP4 需要 Electron 桌面运行时',
     missingProjectId: '导出失败：缺少项目 ID',
-    mp4Failed: 'MP4 导出失败',
-    webmFallbackDownloaded: '{{message}}。已自动下载 WebM 备用文件：{{file}}',
-    unsupportedFormat: '当前浏览器不支持导出格式：{{format}}',
-    browserOnly: '导出只能在浏览器环境执行',
-    mediaRecorderUnsupported: '当前浏览器不支持 MediaRecorder，无法导出 WebM',
-    recordingFailed: '导出录制失败',
-    emptyTimeline: '时间轴为空，无法导出',
     canvasUnavailable: '无法创建导出画布',
-    emptyResult: '导出结果为空',
     // 素材不在本机：为什么（只在这里写一份）+ 这次怎么了 + 怎么办。导出、送去别的软件、播放都用它，所以不说「导出」。
     media: {
       name: '「{{name}}」',
@@ -414,15 +406,7 @@ export const enRuntime = {
   export: {
     mp4RequiresDesktop: 'MP4 export requires the Electron desktop runtime',
     missingProjectId: 'Export failed: missing project ID',
-    mp4Failed: 'MP4 export failed',
-    webmFallbackDownloaded: '{{message}} A fallback WebM file was downloaded: {{file}}',
-    unsupportedFormat: 'This browser does not support the export format: {{format}}',
-    browserOnly: 'Export can only run in a browser environment',
-    mediaRecorderUnsupported: 'This browser does not support MediaRecorder, so WebM export is unavailable',
-    recordingFailed: 'Could not record the video for export.',
-    emptyTimeline: 'The timeline is empty and cannot be exported',
     canvasUnavailable: 'Could not create the export canvas',
-    emptyResult: 'The export result is empty',
     media: {
       name: '{{name}}',
       separator: ', ',

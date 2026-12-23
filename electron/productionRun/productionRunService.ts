@@ -106,14 +106,7 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
   const executeProductionExport = deps.executeProductionExport ?? (async (input) => {
     const prepared = await requestRenderer('production.export', input, 30 * 60_000) as { manifest?: unknown } // 含先把网页素材下到本机
     const exports = await import('../export/exportJobs')
-    return exports.executeProductionRunExport({
-      ...input,
-      manifest: prepared?.manifest,
-      captureWebm: async () => {
-        const captured = await requestRenderer('production.capture-export', input, 30 * 60_000) as { webmBytes?: unknown }
-        return captured?.webmBytes
-      },
-    })
+    return exports.executeProductionRunExport({ ...input, manifest: prepared?.manifest })
   })
   const policyResolver = deps.policyResolver ?? (() => {
     const settings = readAutomationPolicySettings()

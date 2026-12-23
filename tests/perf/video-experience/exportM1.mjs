@@ -10,7 +10,7 @@ import { evaluateSixWindowQuality, inspectMp4WithFfprobeAndDecode, inspectStream
 
 const { assertValidManifest } = load('../../../electron/export/exportManifest.ts', import.meta.url)
 const { compileFfmpegFiltergraph } = load('../../../electron/export/ffmpegFiltergraph.ts', import.meta.url)
-const { buildWebmToMp4Args } = load('../../../electron/export/renderFilm.ts', import.meta.url)
+const { buildFilmMp4Args } = load('../../../electron/export/renderFilm.ts', import.meta.url)
 
 const baseline = 'baseline-blend', prototype = 'proto-xfade-veryfast'
 const normalize709 = 'scale=1920:1080:in_range=auto:out_range=tv:in_color_matrix=bt709:out_color_matrix=bt709'
@@ -123,8 +123,9 @@ export function productionCommand(manifest, outputPath, mutate = graph => graph)
   assertValidManifest(manifest)
   const filtergraph = compileFfmpegFiltergraph({ manifest })
   filtergraph.filterComplex = mutate(filtergraph.filterComplex)
-  const args = buildWebmToMp4Args({ inputPath: '', outputPath, profile: manifest.profile,
-    filtergraph, noAudio: manifest.profile.audioMode === 'mute' })
+  const args = buildFilmMp4Args({ plan: filtergraph, profile: manifest.profile, outputPath })
+  // 产品把滤镜图写进工作目录的文件；这里没有工作目录，同一张图直接写在命令里。
+  args.splice(args.indexOf('-filter_complex_script'), 2, '-filter_complex', filtergraph.filterComplex)
   return { args, warnings: filtergraph.warnings, inputs: filtergraph.inputs.length,
     blends: filtergraph.filterComplex.match(/blend=all_expr/g)?.length ?? 0 }
 }

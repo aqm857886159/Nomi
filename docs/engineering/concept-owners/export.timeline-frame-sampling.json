@@ -1,5 +1,5 @@
 {
-  "name": "时间轴暂停帧采样与解码就绪校验（预览读帧与 WebM 导出共用）",
+  "name": "时间轴暂停帧采样与解码就绪校验（Agent 看单帧）",
   "subject": "export.timeline-frame-sampling",
   "lifecycle": "execution",
   "authority_kind": "gateway",
@@ -23,5 +23,5 @@
     "src/workbench/timeline/agent/timelineFrameRead.ts"
   ],
   "since": "2026-12-12",
-  "notes": "合同 docs/fixes/2026-12-12-timeline-frame-sampling.root-cause.json：exportTimelineToWebm 与 readTimelineSurface（renderTimelineFrame）共用同一个 seekFrame 暂停帧采样与解码就绪校验边界，删除相邻帧跳过捷径，确保预览读帧与 WebM 导出在 30/60 fps 与转场端点采样一致。"
+  "notes": "合同 docs/fixes/2026-12-12-timeline-frame-sampling.root-cause.json：exportTimelineToWebm 与 readTimelineSurface（renderTimelineFrame）共用同一个 seekFrame 暂停帧采样与解码就绪校验边界，删除相邻帧跳过捷径，确保 30/60 fps 与转场端点取到对的那一帧。2026-12-23 录屏导出删除后，只剩 renderTimelineFrame 在用；「Agent 看成片」合入时连同 timelineFrameCanvas.ts 一起删。"
 }

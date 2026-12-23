@@ -33,7 +33,7 @@ export function buildRenderManifestRequest(options: {
   aspectRatio: PreviewAspectRatio
   resolution: Exclude<ExportResolution, 'source'>
   quality: ExportQuality
-  preset: Exclude<ExportPreset, 'webm'>
+  preset: ExportPreset
 }): RendererRenderManifestRequest {
   const { fps, durationFrames, width, height, assets, ...reading } = readTimeline(options.timeline, options)
   const tracks = reading.tracks

@@ -24,7 +24,8 @@ import {
 import { getNodeSizeBounds, resolveNodeVisualSize } from './nodeSizing'
 import { useNodeDragResize } from './useNodeDragResize'
 import { useCanvasLiveZoom } from '../reactFlow/canvasViewportScale'
-import { exportTimelineToMp4 } from '../../export/exportApi'
+import { exportTimelineToMp4, isExportCancelledError } from '../../export/exportApi'
+import { readIpcFailureMessage } from '../../../../electron/shared/contracts/ipcInvokeFailure'
 import { getDesktopBridge } from '../../../desktop/bridge'
 import { buildWorkspaceFileUrl } from '../../explorer/workspaceFileDrag'
 import ClipNodePreview from './ClipNodePreview'
@@ -456,7 +457,8 @@ export default function ClipNode({ node: rawNode, selected, readOnly = false }: 
         ? t('generationCommon.clipNode.exportDownloadComplete', { count: completed.length })
         : t('generationCommon.clipNode.exportToCanvasComplete', { count: completed.length }))
     } catch (error) {
-      reportFeedback(error instanceof Error ? error.message : t('generationCommon.clipNode.exportFailed'))
+      // 在任务中心取消的不是失败。
+      if (!isExportCancelledError(error)) reportFeedback(readIpcFailureMessage(error))
     } finally {
       setExporting(null)
     }
