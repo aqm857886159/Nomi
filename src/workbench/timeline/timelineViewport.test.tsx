@@ -158,6 +158,13 @@ describe('single letters need the last press to be in the editing area', () => {
     expect(['q', 'w', 'b', 's'].flatMap((key) => type(key, surface).done)).toHaveLength(4)
   })
 
+  it('space plays, even right after clicking a button with the mouse', () => {
+    const host = mount(true)
+    const button = host.querySelector('section')!.appendChild(document.createElement('button'))
+    act(() => { button.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })) })
+    expect(type(' ', host.querySelector('section')!, button)).toEqual({ done: ['toggle-playback'], prevented: true })
+  })
+
   it('space typed into a field stays a space', () => {
     const host = mount(true)
     const field = document.body.appendChild(document.createElement('input'))
