@@ -47,6 +47,7 @@ import type {
   RunCommandResult,
 } from './productionRunTypes'
 import type { ProjectAgentApprovalPolicy } from '../shared/agentCapabilities/capabilityApprovalPolicy'
+import { ExportFailedError } from '../shared/contracts/exportTypes'
 import { runProjection } from './productionRunProjections'
 import type { ProductionRunProjection } from './productionRunProjections'
 // 投影类型的公共 API 位置不变：外部调用方仍从本模块 import。
@@ -104,7 +105,8 @@ export function createProductionRunService(deps: ServiceDeps = {}) {
   })
 
   const executeProductionExport = deps.executeProductionExport ?? (async (input) => {
-    const prepared = await requestRenderer('production.export', input, 30 * 60_000) as { manifest?: unknown } // 含先把网页素材下到本机
+    const prepared = await requestRenderer('production.export', input, 30 * 60_000) as { manifest?: unknown; stopped?: string } // 含先把网页素材下到本机
+    if (prepared?.stopped) throw new ExportFailedError('asset_unreadable', prepared.stopped)
     const exports = await import('../export/exportJobs')
     return exports.executeProductionRunExport({ ...input, manifest: prepared?.manifest })
   })

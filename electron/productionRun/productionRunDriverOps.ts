@@ -14,6 +14,7 @@ import type { ProductionRun } from './productionRunTypes'
 import { loadPlaybookStageEvidence } from '../skills/skillExecutionEvidence'
 import { logError } from '../logging/logger'
 import { isCanvasPreviewState } from '../shared/canvas/canvasMediaPreview'
+import { ExportFailedError } from '../shared/contracts/exportTypes'
 import { artifactIdentifierForOutput } from './productionArtifactIdentity'
 
 export type DriverOpsDeps = {
@@ -530,7 +531,7 @@ export function createDriverOps(deps: DriverOpsDeps): DriverOps {
     } catch (error) {
       const current = repository.read(run.projectId, run.runId)
       if (current && current.status === 'exporting') {
-        try { executeInternal(run.projectId, run.runId, current, 'run.status', { status: 'needs_attention', reason: 'failed' }, `driver-${run.runId}-export-attention-${current.revision}`) } catch { /* preserve export error */ }
+        try { executeInternal(run.projectId, run.runId, current, 'run.status', { status: 'needs_attention', reason: 'failed', ...(error instanceof ExportFailedError ? { detail: error.message } : {}) }, `driver-${run.runId}-export-attention-${current.revision}`) } catch { /* preserve export error */ }
       }
       logError('production-run', 'export-driver-failed', error)
     } finally {

@@ -21,7 +21,7 @@ import { runSingleShotAgent } from '../ai/agentLoopMode'
 import { useWorkbenchStore } from '../workbenchStore'
 import { arrangeStoryboardToTimeline } from '../generationCanvas/agent/sendStoryboardToTimeline'
 import { createTimelineExportManifest } from '../export/exportApi'
-import { saveTimelineMedia } from '../export/timelineMedia'
+import { saveTimelineMedia, TimelineMediaError } from '../export/timelineMedia'
 import { mapShotVerifyReportToProductionVerdicts } from '../generationCanvas/agent/shotVerify'
 import { verifyShotsAndReport, isShotVerifyEnabled } from '../generationCanvas/agent/shotVerifyStore'
 import { assertDraftFilmReady, draftFilmTimelineFromState } from '../preview/timelineSubtitleTransitionContract'
@@ -258,15 +258,19 @@ async function verifyShotsForProduction(shotNodeIds: readonly string[], loaded: 
   return { reviewedShotIds, verdicts: mapShotVerifyReportToProductionVerdicts(reviewedShotIds, report.shotOutcomes, titleByShotId) }
 }
 
-/** 制作流程要的导出清单：和手动导出同一步，先把素材存到本机；存不下来就抛那句点名的话。 */
+/** 制作流程要的导出清单：和手动导出同一步，先把素材存到本机；存不下来就把点名那句交回去，停在任务卡上。 */
 async function productionExportManifest(projectId: string, state: ReturnType<typeof useWorkbenchStore.getState>) {
-  return createTimelineExportManifest({
+  const timeline = await saveTimelineMedia({ projectId, timeline: state.timeline, generationNodes: useGenerationCanvasStore.getState().nodes })
+    .catch((error: unknown) => { if (error instanceof TimelineMediaError) return error; throw error })
+  if (timeline instanceof TimelineMediaError) return { stopped: timeline.message }
+  const { manifest } = createTimelineExportManifest({
     projectId,
-    timeline: await saveTimelineMedia({ projectId, timeline: state.timeline, generationNodes: useGenerationCanvasStore.getState().nodes }),
+    timeline,
     aspectRatio: selectCompositionAspectRatio(state),
     resolution: selectCompositionResolution(state),
     quality: selectCompositionQuality(state),
   })
+  return { manifest }
 }
 
 /** 处理一条主进程转发来的能力操作。未知操作抛错（主进程会把错误透传给 agent）。 */
@@ -679,8 +683,7 @@ export async function handleCapabilityApply(op: string, payload: unknown): Promi
       if (typeof data.runId === 'string' && data.runId.trim()) {
         assertDraftFilmReady(draftFilmTimelineFromState(state.timeline))
       }
-      const { manifest } = await productionExportManifest(project || activeId || '', state)
-      return { manifest }
+      return productionExportManifest(project || activeId || '', state)
     }
     default:
       throw new Error(i18n.t('runtime.capability.unknownOperation', { operation: op }))

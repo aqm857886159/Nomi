@@ -100,6 +100,8 @@ export type ProductionRunStop = {
   reason: ProductionRunStopReason;
   /** 停下的那一刻。 */
   at: string;
+  /** 写给创作者的整句：哪一段、为什么、怎么办（导出没做出来时有）。没有就用通用说明。 */
+  detail?: string;
 };
 
 export type ProductionJobStatus =
