@@ -100,8 +100,6 @@ describe('13 镜最小输入：按技能写法走真 prepareArguments → schema
 describe('SKILL.md 动词与时间轴操作', () => {
   const skill = (body: string) => '---\nname: synthetic\n---\n' + body
   const invalid = (body: string) => findInvalidSkillReferences(skill(body))
-  const release = fs.readFileSync(path.join(__dirname, '..', 'agent-skills/release-media-pack/SKILL.md'), 'utf8')
-  const warning = release.split('\n').find(line => line.includes('无对应动词') && line.includes('edit_timeline'))!
 
   it('未声明工具的技能也拒绝虚构动词，指出行号和名字', () => {
     expect(invalid('先用 `read_timeline`，再调用 `invent_a_shot`。')).toMatchObject([{ line: 4, name: 'invent_a_shot' }])
@@ -129,28 +127,14 @@ describe('SKILL.md 动词与时间轴操作', () => {
     expect(invalid(body)).toMatchObject([{ name: 'teleport' }])
   })
 
-  it.each([
-    '再用 `edit_timeline` 把已生成的镜头按镜序排入时间轴',
-    '用 `edit_timeline` 按镜序排片',
-    '用 `edit_timeline` 按镜序排布或调整时间轴',
-    'goal: 把已生成镜头按故事顺序排入时间轴',
-    'Use `edit_timeline` to append a shot to the track.',
-    'Place generated shots onto the timeline with `edit_timeline`.',
-    '`edit_timeline` insert shot onto track',
-    '用 `edit_timeline` 将镜头放到主轨上',
-    '用 `edit_timeline` 将生成的镜头排到轨道上',
-    '用 `edit_timeline` 在时间轴插入新镜头',
-    '用 `edit_timeline` 把视频追加到轨道，不能用画布模拟。',
-    '用 `edit_timeline` 按镜序排片，不要改变镜头内容。',
-  ])('拒绝上轨承诺 %s', body => expect(invalid(body)).not.toEqual([]))
-
-  it('真实警告通过，同一行后面的错误仍报红', () => {
-    expect(warning).toContain('无对应动词')
-    expect(invalid(warning)).toEqual([])
-    expect(invalid('不要用 `edit_timeline` 把镜头排入时间轴。')).toEqual([])
-    expect(invalid('Do not use `edit_timeline` to append shots to a track.')).toEqual([])
+  it('镜头能直接放上时间轴：技能教的是真有的操作，写成没有的照样红', () => {
+    const generation = readSkill('workbench-generation')
+    expect(generation).toMatch(/用一次 `edit_timeline`.*`place`/)
+    for (const name of ['workbench-generation', 'brand-promo', 'drama-short', 'skill-author']) expect(findInvalidSkillReferences(readSkill(name)), name).toEqual([])
+    expect(findInvalidSkillReferences(generation.replace('`place` 按分镜号', '`arrange_shots` 按分镜号'))).toMatchObject([{ name: 'arrange_shots' }])
+    expect(invalid('goal: 把已生成镜头按故事顺序排入时间轴')).toEqual([])
+    expect(invalid('Use `edit_timeline` to append a shot to the track.')).toEqual([])
     expect(invalid('`edit_timeline` 不支持 `insert`。')).toEqual([])
-    expect(invalid(warning + ' 再用 `edit_timeline` 按镜序排片。')).not.toEqual([])
   })
 
   it('传输方法不能充当剪辑 kind，模型动词也不能充当操作', () => {

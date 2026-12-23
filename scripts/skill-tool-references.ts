@@ -25,14 +25,7 @@ const values = new Set<string>([
 
 const timelineFields = allKeyNames(faceByTool.get('edit_timeline'))
 const timeline = /\b(?:edit_timeline|nomi_timeline_edit)\b/
-// 只查上轨承诺。移动已有片段、加字幕、用户自行操作均不属于这种承诺。
-const placement = [
-  /按镜序排(?:片|布)|排(?:片)?(?:进|到|入|上)?时间轴|(?:镜头|分镜|素材|视频)上轨/,
-  /(?:放置?|插|添加|追加|加|排|铺)(?:进|到|在|上|入)(?:主|视频|音频|指定)?(?:轨道?|时间[轴线])/,
-  /(?:插入|添加|追加|放入|新建|加入)(?:新的?|已生成的?|视频)*(?:镜头|片段|分镜|素材)/,
-  /\b(?:place|append|insert|add|arrange|put)\s+(?:(?:a|an|the|new|generated|video|all|these|each)\s+)*(?:shots?|clips?|footage|videos?|media)\b/i,
-]
-const warning = /无对应动词|不在.{0,8}能力范围|不(?:要|能|支持|可|允许|存在)|无法|禁止|交给用户|请用户|\b(?:cannot|can't|do not|does not|doesn't|not supported|unsupported|never)\b/i
+const warning = /不(?:要|能|支持|可|允许|存在)|无法|禁止|\b(?:cannot|can't|do not|does not|doesn't|not supported|unsupported|never)\b/i
 const assignment = /\b(kind|op|operation)\b["'`]?\s*[:=：]\s*["'`]?([\w-]+)/g
 const shorthand = /\bedit_timeline(?:\.|\(\s*["']?)([\w-]+)(?=["']?\s*(?:\)|`|\())/g
 
@@ -62,16 +55,6 @@ export function findInvalidSkillReferences(source: string, declared: string[] = 
     if (line.trim()) timelineExample = timeline.test(line) || (fenced && timelineExample)
     for (const clause of line.split(/[，。；;！!]|\.\s|\bbut\b|但是?|然而/)) {
       const negative = warning.test(clause)
-      const mentionsTimeline = timeline.test(clause)
-      if (!negative && (mentionsTimeline || /时间[轴线]|轨道|\btimeline\b|\btrack\b/i.test(clause))) {
-        for (const pattern of placement) {
-          const claim = pattern.exec(clause)
-          if (!claim) continue
-          report('edit_timeline', claim[0])
-          break
-        }
-      }
-
       // 显式 kind/op 包括内联调用和跨行 JSON。operation 是传输层方法，不能拿它充当 kind。
       if (timelineExample && !negative) {
         for (const match of clause.matchAll(shorthand)) {

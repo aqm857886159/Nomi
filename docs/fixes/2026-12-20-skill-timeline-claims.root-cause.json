@@ -16,8 +16,8 @@
   "external_sources": [],
   "internal_only_reason": "Nomi's verb registry and timeline schema define the available calls.",
   "invariants": [
-    "The creator gets a handoff for missing media and the agent can still trim or move existing clips.",
-    "The gate rejects unknown tool references and unsupported timeline edits while accepting explicit warnings."
+    "Skills only teach timeline edits that exist. Since 2026-12-23 edit_timeline has place, so skills teach it and the agent puts generated shots on the timeline itself.",
+    "The gate rejects unknown tool references and operation names that are not in the timeline operation table."
   ],
   "invariant_owner_layer": {
     "layer": "scripts/skill-tool-references.ts",
@@ -43,7 +43,7 @@
     {
       "path": "scripts/skill-tool-references.ts",
       "symbol": "findInvalidSkillReferences",
-      "responsibility": "Compare skill references and timeline claims with the registered tool surfaces."
+      "responsibility": "Compare skill references with the registered tool surfaces and the timeline operation table."
     }
   ],
   "same_class_entry_points": [
@@ -70,10 +70,10 @@
     "poka_yoke_tier": "post-hoc-gate",
     "why_not_impossible_by_construction": "Portable Markdown contains free-form instructions outside TypeScript and Zod. Generating tool manuals would duplicate the runtime catalog and lose workflow intent.",
     "enforcement_path": "scripts/check-skill-tool-binding.ts",
-    "invariant": "Every repository SKILL.md is checked for invalid references and unsupported placement claims.",
+    "invariant": "Every repository SKILL.md is checked for tools and timeline operations that do not exist.",
     "failure_mode": "Report the file, line and offending name or instruction and fail the binding check.",
     "exception_policy": "none",
-    "strategy": "Extend the existing binding check. At follow-up expect zero invalid references, rejection of both negative controls and acceptance of the real warning. Reopen if any control fails.",
+    "strategy": "Extend the existing binding check. At follow-up expect zero invalid references and rejection of both negative controls. The separate rule against saying that shots go on the timeline was deleted on 2026-12-23, when the operation was added. Reopen if any control fails.",
     "artifacts": ["scripts/check-skill-tool-binding.ts", "scripts/skill-tool-references.ts"]
   },
   "regression_tests": ["scripts/check-skill-tool-binding.realSchema.test.ts"],
@@ -81,7 +81,7 @@
   "legacy_paths": {
     "status": "removed",
     "removed_paths": ["skills/brand-promo/SKILL.md", "skills/drama-short/SKILL.md", "skills/workbench-generation/SKILL.md", "agent-skills/release-media-pack/SKILL.md"],
-    "rationale": "Replace placement promises with user handoff and editing existing clips."
+    "rationale": "The hand-off to the user written while the operation was missing is gone again. The skills now name place."
   },
   "dependency_lifecycle": {
     "decision": "not-applicable",
