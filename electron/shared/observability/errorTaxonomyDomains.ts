@@ -311,6 +311,7 @@ const DOMAIN_PROBLEM_CLASSES = {
     'model-disabled': GENERATION['model-disabled'].class,
     'request-header-invalid': GENERATION['request-header-invalid'].class,
     'connector-invalid': GENERATION['connector-invalid'].class,
+    'reference-missing': GENERATION.input.class,
     'retrieval-query': 'unknown',
     'retrieval-parse': 'vendor',
     'retrieval-download': 'network',

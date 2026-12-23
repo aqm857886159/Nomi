@@ -77,8 +77,8 @@ export async function executeMultipartOperation(input: {
   );
   const picked = fileField ? (spec.multiple ? urls : urls.slice(0, 1)) : [];
   if (fileField && picked.length === 0) {
-    // eslint-disable-next-line pre-send-reason/no-restricted-syntax -- 按这句字面认「缺参考图」
-    throw new Error(`${fileKind === "image" ? "图生图缺参考图" : "缺少待上传媒体"}：multipart 端点需要至少一个文件`);
+    const missingFile = `${fileKind === "image" ? "图生图缺参考图" : "缺少待上传媒体"}：multipart 端点需要至少一个文件`;
+    throw fileKind === "image" ? new PreSendError("reference-missing", missingFile, { mode: "image_edit" }) : new PreSendError("asset-invalid", missingFile);
   }
 
   // 3. 逐个取字节（顺序取，量小；失败即抛人话，不静默丢图发半套）。

@@ -168,6 +168,12 @@ function localRefusal(reason: FailureText, hint: FailureText, raw: string, actio
   return { kind: 'local-refusal', reason, hint, vendorSide: false, raw, ...actions }
 }
 
+/** 画布「交」之前的准入拒绝（只在还没发过的那一笔上抛）：原话是内部英文，界面说「没发出去」，原话进技术详情。 */
+const NOT_SENT_ADMISSION_CODES: ReadonlySet<string> = new Set([
+  'canvas_contract_missing', 'canvas_consent_invalid', 'canvas_consent_node_mismatch', 'canvas_handover_mismatch',
+  'canvas_handover_missing', 'generation_policy_not_direct', 'shot_not_landed',
+])
+
 function choosePresentation(facts: GenerationFailureEvidence): Draft {
   const { raw, transport, outboundCode, providerMessage } = facts
   const local = (kind: GenerationReason, params?: Record<string, FailureCopyParam>) => reportFor(kind, facts.displayRaw, undefined, params)
@@ -176,20 +182,6 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     return {
       ...localRefusal({ text: facts.localReason }, { text: '' }, raw, actionsOfKind('local-refusal')),
       capabilityCoreUnavailable: true,
-    }
-  }
-  const missingImageReference = facts.missingImageReference
-  if (missingImageReference) {
-    return {
-      kind: 'input',
-      reason: { key: missingImageReference === 'image_edit' ? 'generationCommon.composer.imageConnectionRequired' : 'generationCommon.composer.videoFirstFrameRequired' },
-      hint: { text: '' },
-      // 本机在发请求前的护栏：请求没出门，说不上是哪家供应商拒了什么。连好图再点「重试」就能走，所以主动作仍是重试。
-      vendorSide: false,
-      raw,
-      primary: 'retry',
-      secondary: 'switch-model',
-      unchangedResend: 'same-request',
     }
   }
   switch (outboundCode) {
@@ -214,6 +206,22 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     case 'submission-unknown':
     case 'output-retrieval-failed':
       return local(outboundCode)
+  }
+  // 缺参考图按码认（词条和按钮沿用「参数」那一类）；按字面认只给升级前存下的老卡：没有我们的码、也没有服务商原话。
+  const missingImageReference = outboundCode === 'reference-missing' ? facts.refusalParams.mode
+    : outboundCode || providerMessage ? null : facts.missingImageReference
+  if (missingImageReference) {
+    return {
+      kind: 'input',
+      reason: { key: missingImageReference === 'image_to_video' ? 'generationCommon.composer.videoFirstFrameRequired' : 'generationCommon.composer.imageConnectionRequired' },
+      hint: { text: '' },
+      // 本机在发请求前的护栏：请求没出门，说不上是哪家供应商拒了什么。连好图再点「重试」就能走，所以主动作仍是重试。
+      vendorSide: false,
+      raw,
+      primary: 'retry',
+      secondary: 'switch-model',
+      unchangedResend: 'same-request',
+    }
   }
   if (facts.retrievalStage) {
     return reported('retrieval-incomplete')
@@ -241,7 +249,7 @@ function choosePresentation(facts: GenerationFailureEvidence): Draft {
     }
   }
   // 守卫给出的码在上面已经说完；素材两类下面还要按上下文超限再分一次，所以放它们过去。
-  if (transport.code === 'submission_not_sent' && !outboundCode?.startsWith('asset-')) {
+  if ((transport.code === 'submission_not_sent' && !outboundCode?.startsWith('asset-')) || NOT_SENT_ADMISSION_CODES.has(transport.code ?? '')) {
     return local(transport.reason === 'connect_failed' ? 'network' : 'submission-not-sent')
   }
   if (facts.noTextBrain) return local('model-config')
@@ -395,7 +403,8 @@ export function decideProblem(facts: GenerationFailureEvidence): NomiProblemDeta
     draft = reportFor('network', draft.raw, draft.providerMessage)
   }
   // Preserve the decoded machine identity even when several codes share one UI card.
-  const identity = facts.outboundCode ? projectDomainProblem('nomi', facts.outboundCode)
+  // 缺参考图例外：它借「参数」那张卡，身份跟着卡走（Agent 出错条按 generation.* 给按钮）。
+  const identity = facts.outboundCode && facts.outboundCode !== 'reference-missing' ? projectDomainProblem('nomi', facts.outboundCode)
     : facts.publicCode ? projectDomainProblem('mcp', facts.publicCode)
     : generationIdentity(draft.kind)
   return {

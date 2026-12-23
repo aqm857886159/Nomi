@@ -2,6 +2,8 @@
  * 发出去之前就拦下的请求：卡上说真实原因 + 一个真能解决它的动作。逐类喂**真守卫**，走真的包裹口 → 真 IPC 守卫 → 真分类器，
  * 花钱卡读同一个错误。钱的那一面（发出去之后抛错仍是「结果未知」）在 unsentAttemptClaim.matrix.test.ts。
  */
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", async (original) => ({
@@ -32,15 +34,17 @@ function lookUp(vendorKey: string, withKey: boolean): Error {
   }
 }
 
-import { handOverFailureOf } from "../capabilityCore/canvasShotHandover";
+import { handOverFailureOf, settleFromRun } from "../capabilityCore/canvasShotHandover";
+import { localizeProductionReferenceUrls } from "../capabilityCore/productionReferenceUrls";
 import { findExecutableModel } from "../catalog/executableModel";
 import { assertReferenceCapacity } from "../catalog/referenceReachability";
 import { imageEditGuardRefusal } from "../catalog/taskParamsGuard";
+import { createCanvasTransportProvider } from "../capabilityCore/canvasTransportProvider";
 import { PreSendError } from "../shared/generationDefiniteSendRefusal";
-import { NOMI_ERROR_ONLY_BEFORE_SUBMIT, type NomiErrorCode } from "../shared/nomiErrorCodes";
+import { NOMI_ERROR_ONLY_BEFORE_SUBMIT, tagNomiError, type NomiErrorCode } from "../shared/nomiErrorCodes";
 import { runTaskIpcGuard } from "../tasks/taskIpcGuard";
 import { SubmissionNotDispatchedError } from "./submissionOutbox";
-import { classifyGenerationError } from "../../src/workbench/observability/classifyError";
+import { classifyGenerationError, describeSurfaceFailure } from "../../src/workbench/observability/classifyError";
 import { handOverFailureText } from "../../src/workbench/ai/v4/spendCardFailure";
 import i18n from "../../src/i18n";
 
@@ -55,10 +59,14 @@ function thrown(run: () => unknown): Error {
 
 /** 节点卡那一面看到的：真包裹口 + 真 IPC 守卫 + 真分类器。 */
 async function card(original: Error) {
-  const wire = await runTaskIpcGuard({}, async () => {
+  return classifyGenerationError(await wireOf(original));
+}
+
+/** 过了真包裹口和真 IPC 守卫之后渲染层拿到的那句。 */
+function wireOf(original: Error): Promise<string> {
+  return runTaskIpcGuard({}, async () => {
     throw new SubmissionNotDispatchedError(original, "never_reached_network");
   }).then(() => "", (error: Error) => error.message);
-  return classifyGenerationError(wire);
 }
 
 const request = (extras: Record<string, unknown>) => ({ kind: "text_to_image", prompt: "p", extras });
@@ -98,5 +106,89 @@ describe("不许把别的说成这些", () => {
     const scriptFault = Object.assign(new Error("boom"), { refusalCode: "custom-script-failed" });
     expect(handOverFailureOf(scriptFault).code).toBe("not_sent");
     expect(handOverFailureOf(new PreSendError("connector-invalid", "Base URL missing")).code).toBe("connector-invalid");
+  });
+});
+
+const t = (key: string, options?: Record<string, unknown>) => String(i18n.t(key as "common.confirm", options));
+const noReference = (kind: "image_edit" | "image_to_video") => imageEditGuardRefusal(kind, { kind, prompt: "p", extras: {} }, true, "Paint")!;
+
+describe("缺参考图：按码认，字面只留给老卡", () => {
+  it.each([["image_edit", "imageConnectionRequired"], ["image_to_video", "videoFirstFrameRequired"]] as const)("真缺 %s：原来那句、原来的按钮和身份", async (kind, key) => {
+    const original = noReference(kind);
+    const report = await card(original);
+    const sentence = t(`generationCommon.composer.${key}`);
+    expect(report).toMatchObject({ kind: "input", primary: "retry", secondary: "switch-model", reason: sentence });
+    // Agent 出错条认的是这个身份，按钮表靠它。
+    expect(describeSurfaceFailure(await wireOf(original)).identity.code).toBe("generation.input");
+    const failure = handOverFailureOf(original);
+    expect(failure).toMatchObject({ kind: "not_sent", code: "reference-missing" });
+    // 花钱卡只说这一句：这张卡没有说明行，不许接上「参数不被接受」那句。
+    expect(handOverFailureText(failure, t)).toBe(sentence);
+  });
+
+  it("脚本抛出和守卫一字不差的那句：卡上是脚本出错", async () => {
+    const sentence = noReference("image_edit").message;
+    const report = await card(Object.assign(new Error(sentence), { refusalCode: "custom-script-failed", refusalParams: { subject: sentence } }));
+    expect(report).toMatchObject({ kind: "custom-script-failed", primary: "open-script" });
+  });
+
+  it("升级前存下的老卡（没有码的原句）仍认得出", () => {
+    expect(classifyGenerationError("图生图缺少参考图：这次请求里没有任何图片可以发给模型。")).toMatchObject({ kind: "input", primary: "retry" });
+  });
+});
+
+describe("参考送不到、合同缺请求：不说「生成失败」、不拿英文当标题", () => {
+  it("拿不到服务商取得到的地址 → 参考没能送到服务商", async () => {
+    const original: Error = await localizeProductionReferenceUrls("acme", ["nomi-local://a.png"], {
+      readCatalog: () => ({ vendors: [{ key: "acme", name: "Acme", enabled: true, authType: "bearer" }], models: [], mappings: [], apiKeysByVendor: {} }) as never,
+      localizeForSend: async () => ({ value: { urls: [] } }) as never,
+      assetIngestionResolver: () => (() => []) as never,
+      assetLocalizationOptions: () => ({}) as never,
+    }).then(() => new Error("did not refuse"), (error: Error) => error);
+    expect((await card(original)).kind).toBe("asset-upload-failed");
+    expect(handOverFailureOf(original)).toMatchObject({ kind: "not_sent", code: "asset-upload-failed" });
+  });
+
+  it("合同缺请求（真 buildRequest）→ 没发出去，英文原句只在技术详情", async () => {
+    await i18n.changeLanguage("zh-CN");
+    const original = thrown(() => createCanvasTransportProvider("acme", {} as never).buildRequest({ parameters: {} } as never));
+    const wire = await runTaskIpcGuard({}, async () => { throw original; }).catch((error: Error) => error.message);
+    const report = classifyGenerationError(wire as string);
+    expect(report.kind).toBe("submission-not-sent");
+    expect(report.reason).not.toContain("Canvas");
+  });
+});
+
+describe("发出去没有还说不准的，花钱卡不许说没发", () => {
+  it("作业是「结果未知」、消息里又带着发送前的码：写回的是 unknown（挡在 settleFromRun 按作业分流那一处）", () => {
+    const original = noReference("image_edit");
+    const errorMessage = tagNomiError("reference-missing", original.message);
+    const written: unknown[] = [];
+    settleFromRun({
+      projectId: "p", link: { runId: "batch", shotId: "s1" }, canvasRunId: "r", error: original,
+      readRun: () => ({ jobs: [{ jobId: "j", status: "submission_unknown", attempt: 1, createdAt: new Date().toISOString(), errorMessage }] }) as never,
+      writeBack: (input) => written.push(input.settlement), now: () => new Date().toISOString(),
+    });
+    expect(written).toEqual([{ outcome: "unknown" }]);
+  });
+});
+
+describe("发送守卫里的例外放行只减不增", () => {
+  it("新加一处 eslint-disable 就红", () => {
+    const counts = Object.fromEntries(["executableModel", "referenceReachability", "taskParamsGuard", "modeInputRefusal", "multipartOperation"].map((name) =>
+      [name, fs.readFileSync(path.join(__dirname, "../catalog", `${name}.ts`), "utf8").split("\n").filter((line) => /eslint-disable.*pre-send-reason|eslint-disable(?:-next-line)?\s*(?:--|\*\/|$)/.test(line)).length]));
+    // 要改这张表只能往下改；新的拒发用 PreSendError 带码。
+    expect(counts).toEqual({ executableModel: 4, referenceReachability: 0, taskParamsGuard: 0, modeInputRefusal: 1, multipartOperation: 0 });
+  });
+});
+
+describe("交之前的准入拒绝：中文界面不拿内部英文当标题", () => {
+  it.each(["canvas_consent_invalid", "canvas_consent_node_mismatch", "canvas_handover_mismatch", "canvas_handover_missing", "generation_policy_not_direct", "shot_not_landed"])("%s", async (code) => {
+    await i18n.changeLanguage("zh-CN");
+    const original = Object.assign(new Error(`${code}: run-1`), { code, reason: code });
+    const wire = await runTaskIpcGuard({}, async () => { throw original; }).catch((error: Error) => error.message);
+    const report = classifyGenerationError(wire as string);
+    expect(report.kind).toBe("submission-not-sent");
+    expect(report.reason).not.toContain(code);
   });
 });

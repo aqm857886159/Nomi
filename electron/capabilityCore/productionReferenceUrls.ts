@@ -1,5 +1,6 @@
 import { providerReferenceValueValidator, type ProviderReferenceValueValidator } from './generationProviderReferenceValue';
-import { matchNomiErrorCode } from '../shared/nomiErrorCodes';
+import { matchNomiErrorCode, tagNomiError } from '../shared/nomiErrorCodes';
+import { PreSendError } from '../shared/generationDefiniteSendRefusal';
 import { readCatalog } from '../catalog/catalogStore';
 import { assetUploadChannelKind, referenceNeedsUpload, type ReferenceLinkPolicy, type IngestionResolver } from '../catalog/assetLocalization';
 import { assetIngestionResolver, assetLocalizationOptions, localizeForSend, referenceLinkPolicy } from '../catalog/assetTransportRuntime';
@@ -7,6 +8,10 @@ import { readNomiLocalAsset, postJsonForAssetUpload, postMultipartForAssetUpload
 import { projectSpendReferenceAssets, type SpendReferenceAssets } from './pendingSpendReferences';
 import { spendReferenceKey } from '../shared/contracts/pendingSpendConfirm';
 import type { GenerationReference } from '../shared/agentCapabilities/generationPlanSchemas';
+
+/** 拿不到服务商取得到的地址：请求还没组出来，按「参考没能送到服务商」说。 */
+const undeliverableReference = (): PreSendError =>
+  new PreSendError('asset-upload-failed', tagNomiError('asset-upload-failed', 'generation_reference_url_unavailable'));
 
 type LocalizeProductionReferenceUrlsDeps = Readonly<{
   readCatalog: typeof readCatalog;
@@ -48,7 +53,7 @@ export async function localizeProductionReferenceUrls(
     });
   const values = (result.value as { urls?: unknown }).urls;
   if (!Array.isArray(values) || values.length !== urls.length || !values.every(providerReferenceValueValidator(vendor))) {
-    throw new Error('generation_reference_url_unavailable');
+    throw undeliverableReference();
   }
   return values;
 }
@@ -83,7 +88,7 @@ export async function resolveProductionReferenceUrls(input: Readonly<{
   const localized = await deps.localize(input.providerId, urls);
   input.assertCurrent();
   input.references.forEach(verify);
-  if (localized.length !== input.references.length) throw new Error('generation_reference_url_unavailable');
+  if (localized.length !== input.references.length) throw undeliverableReference();
   return Object.fromEntries(input.references.map((reference, index) => [spendReferenceKey(reference), localized[index]]));
 }
 

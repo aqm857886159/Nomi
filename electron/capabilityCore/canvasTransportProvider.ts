@@ -89,7 +89,7 @@ function wire(input: Pick<GenerationProviderRequestInputV1, "parameters"> | Gene
   const vendor = typeof parameters.vendor === "string" ? parameters.vendor.trim() : "";
   const request = parameters.request;
   if (!vendor || !request || typeof request !== "object" || typeof request.kind !== "string") {
-    throw new Error("Canvas transport contract is missing its frozen request");
+    throw Object.assign(new Error("Canvas transport contract is missing its frozen request"), { code: "canvas_contract_missing", reason: "contract_missing" });
   }
   return { vendor, request };
 }

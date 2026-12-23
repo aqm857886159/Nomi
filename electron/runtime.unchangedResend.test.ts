@@ -131,3 +131,18 @@ describe("参考超上限：画布会改少了再发，所以表里答 trimmed-r
     expect(GENERATION["reference-limit-exceeded"].actions.unchangedResend).toBe("trimmed-request");
   });
 });
+
+describe("缺参考图：没改时一笔不发，补上图点重试发出 1 笔", () => {
+  it("image_edit", async () => {
+    const vendorReceived = vi.fn(async () => new Response(JSON.stringify({ data: [{ url: "https://cdn.example.com/out.png" }] }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", vendorReceived);
+    open({ mappings: [["image_edit", { ...textBody, image: "{{request.params.referenceImages}}" }]] });
+    const send = (extras: Record<string, unknown>) => runTaskIpcGuard({}, () => runTask({ vendor: "relay", request: { kind: "image_edit", prompt: "雨后天台", extras: { modelKey: "paint", grantId: mintSpendGrant({ nodeIds: ["n1"] }), nodeId: "n1", ...extras } } })
+      .catch((error: unknown) => { throw new SubmissionNotDispatchedError(error as Error, "never_reached_network"); }))
+      .then(() => "sent", (error: Error) => classifyGenerationError(error.message).kind);
+    expect(await send({})).toBe("input");
+    expect(vendorReceived).not.toHaveBeenCalled();
+    await send({ referenceImages: ["https://cdn.example.com/dog.png"] });
+    expect(vendorReceived.mock.calls.filter((call) => (call as unknown as [unknown, RequestInit?])[1]?.method === "POST")).toHaveLength(1);
+  });
+});
