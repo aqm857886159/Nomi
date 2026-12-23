@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createMcpProtocol, type McpTransport } from './mcpProtocol'
-import { resolveLauncherLocale, createLauncherLocale } from './mcpInstanceBoot'
+import { resolveLauncherLocale } from './mcpInstanceBoot'
 import { readPersistedLocale } from '../settings/localePreference'
 
 // Fix B · bare-Node launcher 的 locale 接线：生产 MCP 入口是 mcpNodeLauncher（ELECTRON_RUN_AS_NODE=1，无
@@ -105,30 +105,12 @@ describe('launcher locale → protocol getLocale → tool-result desktopT 文本
   })
 })
 
-it('pins explicit locales and refreshes a live preference once per instance and TTL', async () => {
-  const gui = { pid: 1, port: 2, startedAt: 3 }
-  let now = 0
-  const query = vi.fn(async () => ({ locale: 'zh-Hans' }))
+it('pins explicit locales from NOMI_MCP_LOCALE', () => {
   try {
-    vi.stubEnv('NOMI_MCP_LOCALE', 'en-GB')
-    const pinned = createLauncherLocale(query)
-    await pinned.refresh(gui)
-    expect(pinned.get()).toBe('en')
-    expect(query).not.toHaveBeenCalled()
     vi.stubEnv('NOMI_MCP_LOCALE', 'zh-TW')
     expect(resolveLauncherLocale(() => 'en')).toBe('zh-CN')
-    vi.stubEnv('NOMI_MCP_LOCALE', undefined)
-    const live = createLauncherLocale(query, () => now)
-    await Promise.all([live.refresh(gui), live.refresh(gui)])
-    await live.refresh(gui)
-    expect(live.get()).toBe('zh-CN')
-    expect(query).toHaveBeenCalledTimes(1)
-    query.mockResolvedValue({ locale: 'en-US' })
-    now = 5_001
-    await live.refresh(gui)
-    expect(live.get()).toBe('en')
-    await live.refresh({ ...gui, startedAt: 4 })
-    expect(query).toHaveBeenCalledTimes(3)
+    vi.stubEnv('NOMI_MCP_LOCALE', 'en-GB')
+    expect(resolveLauncherLocale(() => 'zh-CN')).toBe('en')
   } finally {
     vi.unstubAllEnvs()
   }

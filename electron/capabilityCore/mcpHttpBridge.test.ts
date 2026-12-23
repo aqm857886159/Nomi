@@ -539,3 +539,27 @@ describe('转发口状态表：Nomi 没开时被动帧本地答，真调用才�
     expect(boots).toEqual([])
   })
 })
+
+describe('onClose：断连时报告仍在飞的请求数', () => {
+  it('有在途请求时断连报告准确计数，空闲断连报告 0', async () => {
+    const busyCounts: number[] = []
+    const busyUpstream = fakeUpstream({ 'tools/call': ['stream'] })
+    const busyHost = fakeHost()
+    const busyDone = bridgeStdioToHttp(busyHost.host, busyUpstream.upstream, { onClose: (count) => busyCounts.push(count) })
+    await busyHost.started
+    busyHost.host.onmessage?.(toolCall(1))
+    await nextTurn()
+    busyHost.host.onclose?.()
+    await busyDone
+    expect(busyCounts).toEqual([1])
+
+    const idleCounts: number[] = []
+    const idleUpstream = fakeUpstream({})
+    const idleHost = fakeHost()
+    const idleDone = bridgeStdioToHttp(idleHost.host, idleUpstream.upstream, { onClose: (count) => idleCounts.push(count) })
+    await idleHost.started
+    idleHost.host.onclose?.()
+    await idleDone
+    expect(idleCounts).toEqual([0])
+  })
+})
