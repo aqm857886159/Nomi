@@ -11,10 +11,14 @@
     "response"
   ],
   "budget": 300,
-  "budgetStatus": "proposed",
+  "budgetStatus": "approved",
   "budgetBasis": "重开时画面跟着段落一起出来，人感觉不到等。",
-  "measurement": {
-    "state": "pending",
-    "reason": "量具已跑通；还差在安静机器（负载低于 10）上量 7 次写基线"
+  "baseline": {
+    "median": 61.6,
+    "p95": 63.9,
+    "runs": 7,
+    "machine": "darwin arm64 Apple M5 x10 / 24GB",
+    "date": "2026-12-23",
+    "commit": "3239e5e19d"
   }
 }
