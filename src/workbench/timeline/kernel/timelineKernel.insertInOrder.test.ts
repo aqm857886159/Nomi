@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { timelineReceipt } from '../agent/timelineReceipt'
 import { createTimelineHistory } from '../../history/historyMiddleware'
 import { useWorkbenchStore } from '../../workbenchStore'
 import type { TimelineClip } from '../timelineTypes'
@@ -98,14 +99,14 @@ describe('move: insert in order', () => {
     expect(spans(insert(loose, 'b', 80))).toEqual([['a', 0, 90], ['b', 90, 180], ['c', 210, 300]])
   })
 
-  // 界面、Agent 拿到的「顺带挪动了哪几段」就是这一份：不多不少，也不含被拖的那段
+  // Agent 回执里「顺带挪动了哪几段」：不多不少，也不含被拖的那段
   it('reports exactly the clips that moved along', () => {
     const state = packed()
-    const { shiftedClips } = editTimeline(state, [{ kind: 'move', clipId: 'b', startFrame: 105 }])
-    expect(shiftedClips).toEqual([
-      { clipId: 'c', label: 'c', trackId: 'videoTrack', fromFrame: 60, toFrame: 30 },
-      { clipId: 'd', label: 'd', trackId: 'videoTrack', fromFrame: 90, toFrame: 60 },
-    ])
+    const operations = [{ kind: 'move' as const, clipId: 'b', startFrame: 105 }]
+    expect(timelineReceipt(state, editTimeline(state, operations).timeline, operations, [], [])).toMatchObject({
+      changed: [{ op: 'move', clipId: 'b', startFrame: 90 }],
+      pushed: [{ clipId: 'c', startFrame: 30, wasStartFrame: 60 }, { clipId: 'd', startFrame: 60, wasStartFrame: 90 }],
+    })
   })
 
   it('moving to the same place is a no-op', () => {

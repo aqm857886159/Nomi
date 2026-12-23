@@ -473,7 +473,7 @@ export const useWorkbenchStore = create<WorkbenchState>()(subscribeWithSelector(
     const id = String(nodeId || '').trim()
     const operations = (id ? state.timeline.tracks.flatMap(track => track.clips) : []).flatMap((current) => {
       const clip = current.sourceNodeId === id ? applyRegeneratedResultToClip(current, result, state.timeline.fps) : current
-      return clip === current ? [] : [{ kind: 'set-source' as const, clipId: current.id, clip }]
+      return clip === current ? [] : [{ kind: 'replace' as const, clipId: current.id, clip, whenShort: 'shorten' as const }]
     })
     return commitTimelineEdit(state, operations, { undoable: false }) ?? state
   }),

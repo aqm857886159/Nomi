@@ -188,7 +188,6 @@ describe("timeline capability Pi transports", () => {
       baseRevision: "deadbeef",
       appliedOperationCount: 1,
       diagnostics: [],
-      diff: { changed: true, totalEntryCount: 1, truncated: false, entries: [{ path: "$.tracks[0]", change: "changed" }] },
       changeId: "timeline:v1:receipt-a",
     });
     await expect(test.writeAdapter.execute(prepared!, approval, signal)).resolves.toMatchObject({
@@ -304,7 +303,7 @@ describe("timeline capability Pi transports", () => {
     }, signal)).resolves.toMatchObject({ ok: false, code: "undo_conflict" });
   });
 
-  it("propagates prepare schema field paths and execute diagnostics (move_overlap, stale_revision, clip_not_found) instead of bare codes", async () => {
+  it("propagates prepare schema field paths and execute diagnostics (clips_overlap, stale_revision, clip_not_found) instead of bare codes", async () => {
     const test = await setup();
     const signal = new AbortController().signal;
 
@@ -336,9 +335,9 @@ describe("timeline capability Pi transports", () => {
       revision: "rev-1",
       applied: false,
       replayed: false,
-      code: "move_overlap",
+      code: "clips_overlap",
       diagnostics: [
-        { path: "operations.0.startFrame", code: "move_overlap", severity: "error", message: "Overlaps clip-b at frame 24..72" },
+        { path: "operations.0.startFrame", code: "clips_overlap", severity: "error", message: "Overlaps clip-b at frame 24..72" },
       ],
     });
     const overlapDecision = await test.writeAdapter.execute(prepared!, {
@@ -348,12 +347,12 @@ describe("timeline capability Pi transports", () => {
     }, signal);
     expect(overlapDecision).toMatchObject({
       ok: false,
-      code: "move_overlap",
-      diagnostics: [{ path: "operations.0.startFrame", code: "move_overlap", message: "Overlaps clip-b at frame 24..72" }],
+      code: "clips_overlap",
+      diagnostics: [{ path: "operations.0.startFrame", code: "clips_overlap", message: "Overlaps clip-b at frame 24..72" }],
       issues: [{ path: "operations.0.startFrame", kind: "invalid" }],
     });
     expect((overlapDecision as { ok: false; message: string }).message).toContain("Overlaps clip-b");
-    expect((overlapDecision as { ok: false; message: string }).message).not.toBe("move_overlap");
+    expect((overlapDecision as { ok: false; message: string }).message).not.toBe("clips_overlap");
 
     test.write.mockResolvedValueOnce({
       operation: "apply_edit_plan",

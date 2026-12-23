@@ -134,7 +134,7 @@ test('T06 needs the matching generated receipt, source replacement and undo with
   assert.equal(receiptLine([shot]).phase, 'generated')
   assert.equal(regeneratedShotUrl(before, e.after), null)
   const clip = video(e.after.timeline).find(item => item.sourceNodeId === shot.id)
-  const replaced = kernel.editTimeline(loadTimeline(e.after.timeline).timeline, [{ kind: 'set-source', clipId: clip.id,
+  const replaced = kernel.editTimeline(loadTimeline(e.after.timeline).timeline, [{ kind: 'replace', clipId: clip.id,
     clip: applyRegeneratedResultToClip(clip, shot.result, before.timeline.fps) }])
   assert.equal(replaced.ok, true)
   e.after.timeline = saveTimeline(replaced.timeline, null)

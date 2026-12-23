@@ -91,7 +91,6 @@ describe('timeline kernel operations', () => {
     const moved = applyTimelineOperation(state, { kind: 'move', clipId: 'b', startFrame: 80 })
     expect(moved.ok).toBe(true)
     expect(moved.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame])).toEqual([['a', 0], ['b', 80]])
-    expect(moved.shiftedClips).toEqual([])
     expect(moved.diagnostics).toEqual([])
     const audioState = timeline([clip('a', 0, 30)], [clip('music', 0, 100, 'audio', 100)])
     const cross = applyTimelineOperation(audioState, { kind: 'move', clipId: 'music', startFrame: 120 })
@@ -99,23 +98,20 @@ describe('timeline kernel operations', () => {
     expect(cross.timeline.tracks[1].clips[0].startFrame).toBe(120)
   })
 
-  it('inserts an overlapping move in order and names every clip that made room', () => {
+  it('inserts an overlapping move in order and carries the followers along', () => {
     const state = timeline([clip('a', 0, 30), clip('b', 40, 70)])
     const result = applyTimelineOperation(state, { kind: 'move', clipId: 'a', startFrame: 50 })
     expect(result.ok).toBe(true)
     expect(result.timeline.tracks[0].clips.map((entry) => [entry.id, entry.startFrame])).toEqual([['b', 10], ['a', 40]])
-    expect(result.shiftedClips).toEqual([{ clipId: 'b', label: 'b', trackId: 'videoTrack', fromFrame: 40, toFrame: 10 }])
-    expect(result.diagnostics).toMatchObject([{ code: 'move_inserted', severity: 'warning', operationIndex: 0 }, { code: 'followers_moved', severity: 'warning', operationIndex: 0 }])
+    expect(result.diagnostics).toMatchObject([{ code: 'followers_moved', severity: 'warning', operationIndex: 0 }])
     expect(validateTimeline(result.timeline).ok).toBe(true)
   })
 
   // 默认三条轨各收一种素材，也没有任何操作能新建轨：存盘格式装不下的样子，写入时就造不出来。
   it.each([
-    ['move onto a track that takes something else', { kind: 'move', clipId: 'pic', startFrame: 0, targetTrackId: 'videoTrack' }, 'track_type_mismatch'],
     ['place onto a track that takes something else', { kind: 'place', clips: [{ clip: clip('new', 0, 30, 'image'), startFrame: 200, trackId: 'videoTrack' }] }, 'track_type_mismatch'],
-    ['move onto a track that does not exist', { kind: 'move', clipId: 'a', startFrame: 0, targetTrackId: 'videoTrack-2' }, 'track_not_found'],
     ['place onto a track that does not exist', { kind: 'place', clips: [{ clip: clip('new', 0, 30), startFrame: 200, trackId: 'videoTrack-2' }] }, 'track_not_found'],
-    ['swap in another kind of source', { kind: 'set-source', clipId: 'a', clip: clip('a', 0, 30, 'image') }, 'clip_track_type_mismatch'],
+    ['swap a picture for sound', { kind: 'replace', clipId: 'a', clip: clip('a', 0, 30, 'audio') }, 'replace_kind_mismatch'],
   ] as Array<[string, TimelineOperation, string]>)('refuses with a reason: %s', (_name, operation, code) => {
     const state = timeline([clip('a', 0, 30)])
     state.tracks.push({ id: 'imageTrack', type: 'visual', label: 'Images', clips: [clip('pic', 0, 30, 'image')] })

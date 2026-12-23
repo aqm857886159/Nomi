@@ -199,8 +199,8 @@ describe('timeline and layout session history', () => {
           operations: [{ kind: 'text' as const, action: 'add' as const, id: 'caption', style: 'caption' as const, text: 'first', startFrame: 0, endFrame: 12 }] },
       }
       const apply = () => executeTimelineWriteTarget(request)
-      await act(() => { expect(apply()).toMatchObject({ applied: true }) })
-      expect(apply()).toMatchObject({ replayed: true })
+      await act(async () => { expect(await apply()).toMatchObject({ applied: true }) })
+      expect(await apply()).toMatchObject({ replayed: true })
       const receipt = vi.mocked(showUndoToast).mock.lastCall![0]
       const after = state().timeline
       const expectedRevision = timelineRevision(after)
@@ -208,17 +208,17 @@ describe('timeline and layout session history', () => {
         preconditions: { timeline: { revision: expectedRevision } },
         input: { operation: 'undo_timeline_edit', changeId: 'timeline:v1:receipt', expectedRevision } })
       expect(receipt.isUndoable!()).toBe(true)
-      expect(undo('B')).toMatchObject({ code: 'undo_token_invalid' })
+      expect(await undo('B')).toMatchObject({ code: 'undo_token_invalid' })
       // 内容变了、但没占撤销（画布那边引起的改动就是这样）
       useWorkbenchStore.setState({ timeline: editTimeline(after, [{ kind: 'text', action: 'time', clipId: 'caption', startFrame: 24, endFrame: 36 }]).timeline })
       expect(receipt.isUndoable!()).toBe(false)
-      expect(undo('A')).toMatchObject({ code: 'undo_stale_revision' })
+      expect(await undo('A')).toMatchObject({ code: 'undo_stale_revision' })
       // Same content again, but another edit owns the head.
       await act(() => { state().captureTimelineUndo(); useWorkbenchStore.setState({ timeline: after }) })
       expect(receipt.isUndoable!()).toBe(false)
-      expect(undo('A')).toMatchObject({ code: 'undo_token_invalid' })
+      expect(await undo('A')).toMatchObject({ code: 'undo_token_invalid' })
       await act(() => { workbenchStoreLifetime.releaseProject!(); useWorkbenchStore.setState({ timeline: after }) })
-      expect(undo('A')).toMatchObject({ code: 'undo_token_invalid' })
+      expect(await undo('A')).toMatchObject({ code: 'undo_token_invalid' })
     } finally {
       await act(() => root.unmount())
     }

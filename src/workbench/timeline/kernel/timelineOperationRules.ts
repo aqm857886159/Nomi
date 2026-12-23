@@ -29,7 +29,8 @@ type HostOperations = {
   'mute-track': { trackId: string; muted: boolean }
   /** 放上时间轴。位置被占时：滑到最近的空位（默认）、拒绝，或插进来（落在片段里就插在近的那条边），把后面的往后推到刚好放得下。 */
   place: PlaceInOrder | { clips: readonly TimelinePlacement[]; textClips?: readonly TimelineTextClip[]; transitions?: readonly TimelineTransition[]; whenOccupied?: 'slide' | 'refuse' | 'push' }
-  'set-source': { clipId: string; clip: TimelineClip }
+  /** 换素材：换上备好的一段（从它的 offsetStartFrame 放起），或同一条素材改从第几帧放起。 */
+  replace: { clipId: string } & ({ clip: TimelineClip; /** 新素材不够长：拒绝（默认），或缩短这一段（重新生成的结果一定要换上）。 */ whenShort?: 'shorten' } | { sourceStartFrame: number })
 }
 type TimelineOperationKind = ModelTimelineOperation['kind'] | keyof HostOperations
 type OperationOf<K extends TimelineOperationKind> = K extends keyof HostOperations
@@ -203,12 +204,6 @@ function insertInOrder(clips: readonly TimelineClip[], clip: TimelineClip, start
   if (sameOrder && low <= high) return { clips: [...others, withClipStartFrame(clip, Math.max(low, Math.min(high, startFrame)))] }
   const { at, time } = reorder(clip, blocks, blocks[index]?.startFrame ?? low)
   return { clips: [...others.map((item) => moveTo(item, time(item.startFrame))), withClipStartFrame(clip, at)], time }
-}
-
-/** 换结果后这一段占多长：起点不动，最多拉到下一段为止；本来就压着下一段的，最多还是现在这么长。要改这条规则只改这里。 */
-function fitReplacement(current: TimelineClip, replacement: TimelineClip, nextStart: number): TimelineClip {
-  const placed = withClipStartFrame({ ...replacement, id: current.id }, current.startFrame)
-  return placed.endFrame <= nextStart ? placed : withVisibleRange(placed, placed.startFrame, Math.max(placed.startFrame + 1, nextStart))
 }
 
 /** 成组拖动最多能挪多少：选中的不压到没选中的，也不越过 0。跟着选中镜头一起走的不算挡路。 */
@@ -502,9 +497,38 @@ const RULES: { [K in TimelineOperationKind]: Rule<K> } = {
     return time ? { after, time } : after
   },
 
-  'set-source'(timeline, { clipId, clip }) {
+  /** 位置和长度都不动，也不变长：多出来的留在素材里。调好的取景、音量和淡入淡出留在这一段上。 */
+  replace(timeline, operation, notes) {
+    const { clipId } = operation
     const at = requireClip(timeline, clipId)
-    return { after: withClip(timeline, at, fitReplacement(at.clip, clip, Math.max(at.clip.endFrame, at.track.clips[at.index + 1]?.startFrame ?? Number.MAX_SAFE_INTEGER))), resized: true }
+    const { clip: current, track } = at
+    const next = 'clip' in operation ? operation.clip : { ...current, offsetStartFrame: operation.sourceStartFrame }
+    requireFrame(next.offsetStartFrame, 'operation.sourceStartFrame')
+    const image = next.type === 'image'
+    if (image && !('clip' in operation)) refuse('replace_same_picture', 'operation.sourceId', `${clipId} is a still picture, so it has no other part to show. Next: write the sourceId of another picture or video`)
+    if ((next.type === 'audio') !== (current.type === 'audio')) refuse('replace_kind_mismatch', 'operation.sourceId', `${clipId} is ${current.type === 'audio' ? 'sound' : 'picture'} and the new source is ${next.type}. Next: use place to add it, and remove ${clipId} if it should go`)
+    const length = current.endFrame - current.startFrame
+    const shorten = 'clip' in operation && operation.whenShort === 'shorten'
+    const from = image ? 0 : shorten ? Math.min(next.offsetStartFrame, next.frameCount - 1) : next.offsetStartFrame
+    const left = image ? length : next.frameCount - from
+    if (left < length && !shorten) {
+      refuse('replace_too_short', 'operation.sourceId', `The source has ${Math.max(0, left)} frames from its frame ${from} on, and ${clipId} is ${length} long: ${length - Math.max(0, left)} short. Next: ${next.frameCount >= length
+        ? `write sourceStartFrame ${next.frameCount - length} or lower` : `pick a longer source, or first trim ${clipId} on the right by deltaFrame ${next.frameCount - length} in the same batch`}`)
+    }
+    const shown = Math.min(left, length)
+    if (left > shown && 'clip' in operation) warn(notes, 'replace_rest_left_out', `${left - shown} more frames of the new source were left out: ${clipId} keeps its length`)
+    const { audio: _audio, framing: _framing, ...source } = next
+    const swapped: TimelineClip = {
+      ...source, id: clipId, startFrame: current.startFrame, endFrame: current.startFrame + shown,
+      frameCount: image ? shown : next.frameCount, offsetStartFrame: from, offsetEndFrame: image ? 0 : left - shown,
+      ...(current.framing ? { framing: current.framing } : {}),
+      ...(current.audio && !image ? { audio: resolveClipAudio(current.audio, shown) } : {}),
+    }
+    if (trackAccepts(track, swapped.type)) return { after: withClip(timeline, at, swapped), resized: true }
+    // 图片和视频互换要换到另一条画面轨，接不上的转场跟着去掉。
+    const target = trackForClipType(timeline, swapped.type) ?? refuse('track_not_found', 'operation.sourceId', `No track takes ${swapped.type} clips`)
+    const lifted = withTrackClips(timeline, track.id, without(track.clips, (clip) => clip === current))
+    return { after: withTrackClips(lifted, target.id, [...target.clips, swapped]) }
   },
 }
 

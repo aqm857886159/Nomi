@@ -154,9 +154,9 @@ const TRIM: Row[] = [
     { video: 'a 0-100 | b 100-102 | c 200-300', text: 'tb 100-101 | tb2 101-102' }],
   ['Agent 改素材起止：起点不动，字幕同右裁', { ...ABC, text: 'tb 150-180' }, [{ kind: 'source-window', clipId: 'b', sourceStartFrame: 20, sourceEndFrame: 60 }],
     { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }],
-  ['老项目里叠着的一镜换结果：不会被压在上面的那段挤成一帧', { video: 'a 0-100 | b 0-60' }, [{ kind: 'set-source', clipId: 'a', clip: clip('video', { id: 'a', startFrame: 0, endFrame: 140 }) }],
+  ['老项目里叠着的一镜换结果：不会被压在上面的那段挤成一帧', { video: 'a 0-100 | b 0-60' }, [{ kind: 'replace', clipId: 'a', clip: clip('video', { id: 'a', startFrame: 0, endFrame: 140 }) }],
     { video: 'a 0-100 | b 0-60' }],
-  ['换成更短的结果：起点不动，字幕同右裁', { ...ABC, text: 'tb 150-180' }, [{ kind: 'set-source', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }) }],
+  ['换成更短的结果：起点不动，字幕同右裁', { ...ABC, text: 'tb 150-180' }, [{ kind: 'replace', clipId: 'b', clip: clip('video', { id: 'b', startFrame: 0, endFrame: 40 }), whenShort: 'shorten' }],
     { video: 'a 0-100 | b 100-140 | c 200-300', text: 'tb 110-140' }],
 ]
 
@@ -318,8 +318,9 @@ describe('跟着镜头走：随机操作', () => {
           { kind: 'split', clipId: shot.id, atFrame: shot.startFrame + 1 + pick(50) },
           { kind: 'shift', clipIds: [shot.id, shots[pick(shots.length)].id], deltaFrame: pick(81) - 40 },
           ...insert(`n${round}-${turn}`, 30 + pick(60), seam),
+          { kind: 'place', sequence: [{ clip: clip('video', { id: `n${round}-${turn}`, startFrame: 0, endFrame: 30 + pick(60) }) }], beforeClipId: shots[pick(shots.length)].id },
           { kind: 'ripple', fromFrame: seam, deltaFrame: pick(60) },
-          { kind: 'set-source', clipId: shot.id, clip: { ...clip(shot.type, { id: shot.id, startFrame: 0, endFrame: 20 + pick(80) }) } },
+          { kind: 'replace', clipId: shot.id, clip: { ...clip(shot.type, { id: shot.id, startFrame: 0, endFrame: 20 + pick(80) }) }, whenShort: 'shorten' },
         ]
         const operation = operations[pick(operations.length)]
         const report = editTimeline(before, [operation])
@@ -337,14 +338,14 @@ describe('跟着镜头走：随机操作', () => {
         const yielded = (id: string) => new RegExp(`(^|[^\\w-])${id}([^\\w-]|$)`).test(said)
         const now = new Map<string, Span>([...after.tracks.flatMap((track) => track.clips), ...after.textClips].map((item) => [item.id, item]))
         const closing = operation.kind === 'remove' && operation.ripple
-        const inPlace = ['trim', 'source-window', 'split', 'set-source'].includes(operation.kind)
+        const inPlace = ['trim', 'source-window', 'split', 'replace'].includes(operation.kind)
         const videos = laneOf(before, 'video')
         /** 铺底该落在哪一帧：真正空出来的一帧一帧数，插入和 ripple 从变化处（含）起整体挪，片头那段不动。 */
         const landing = (start: number): number => {
           if (closing) return start - bareFrames({ startFrame: shot.startFrame, endFrame: Math.min(start, shot.endFrame) }, shots.filter((other) => other !== shot))
           const from = operation.kind === 'place' ? now.get(`n${round}-${turn}`)!.startFrame : operation.kind === 'ripple' ? operation.fromFrame : Infinity
           if (start === 0 || start < from) return start
-          const pushed = videos.find((video) => video.startFrame >= from)
+          const pushed = shots.find((other) => other.startFrame >= from)
           return start + (operation.kind === 'ripple' ? operation.deltaFrame : pushed ? now.get(pushed.id)!.startFrame - pushed.startFrame : 0)
         }
 
@@ -379,7 +380,7 @@ describe('跟着镜头走：随机操作', () => {
       }
     }
     // 每种操作都真的做成过很多次，不是一路被拒。
-    expect([...accepted.keys()].sort()).toEqual(['move', 'place', 'remove 留空当', 'remove 靠拢', 'ripple', 'set-source', 'shift', 'source-window', 'split', 'trim'])
+    expect([...accepted.keys()].sort()).toEqual(['move', 'place', 'remove 留空当', 'remove 靠拢', 'replace', 'ripple', 'shift', 'source-window', 'split', 'trim'])
     expect(Math.min(...accepted.values())).toBeGreaterThan(200)
   })
 })

@@ -7,7 +7,7 @@ import { measureClip } from '../buildGenerationNodeTimelineClip'
 import { buildClipFromAssetRef } from '../buildClipFromAssetRef'
 import { clipSource } from '../clipSource'
 import type { TimelineDiagnostic } from '../kernel/timelineInspect'
-import type { PlaceInOrder } from '../kernel/timelineKernel'
+import type { PlaceInOrder, TimelineOperation } from '../kernel/timelineKernel'
 import type { TimelineClip } from '../timelineTypes'
 import { projectMediaAssets } from './mediaToolCall'
 
@@ -18,7 +18,7 @@ type Host = { fps: number; projectId: string; signal: AbortSignal }
 type Source = { clip: TimelineClip; node?: GenerationCanvasNode }
 type Window = { sourceStartFrame?: number; sourceEndFrame?: number }
 /** 模型写的操作，来源已经换成备好的片段。其余操作原样。 */
-export type ResolvedOperation = Exclude<ModelTimelineOperation, { kind: 'place' }> | ({ kind: 'place' } & PlaceInOrder)
+export type ResolvedOperation = Exclude<ModelTimelineOperation, { kind: 'place' | 'replace' }> | ({ kind: 'place' } & PlaceInOrder) | Extract<TimelineOperation, { kind: 'replace' }>
 export type ResolvedTimelinePlan = { ok: true; operations: ResolvedOperation[] } | { ok: false; diagnostics: TimelineDiagnostic[] }
 
 /** 说得出原因和下一步的「用不了」。 */
@@ -90,7 +90,12 @@ export async function resolveTimelinePlan(operations: readonly ModelTimelineOper
       return undefined
     }
   }
-  const resolved = await Promise.all(operations.map(async (operation, operationIndex): Promise<ResolvedOperation> => {
+  const resolved = await Promise.all(operations.map(async (operation, operationIndex): Promise<ResolvedOperation | undefined> => {
+    if (operation.kind === 'replace') {
+      const { kind, clipId, sourceId, sourceStartFrame = 0 } = operation
+      if (sourceId === undefined) return { kind, clipId, sourceStartFrame }
+      return use(sourceId, operationIndex, 'sourceId', ({ clip }) => ({ kind, clipId, clip: { ...clip, offsetStartFrame: sourceStartFrame } }))
+    }
     if (operation.kind !== 'place') return operation
     const { items, ...landing } = operation
     const sequence = await Promise.all(items.map((item, index) => use(item.sourceId, operationIndex, `items.${index}`, ({ clip, node }) => ({
@@ -101,5 +106,5 @@ export async function resolveTimelinePlan(operations: readonly ModelTimelineOper
   }))
   // 谁先查完不影响点名的先后。
   if (diagnostics.length > 0) return { ok: false, diagnostics: diagnostics.sort((left, right) => left.path.localeCompare(right.path, 'en', { numeric: true })) }
-  return { ok: true, operations: resolved }
+  return { ok: true, operations: resolved.flatMap((operation) => operation ?? []) }
 }

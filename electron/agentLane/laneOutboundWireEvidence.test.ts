@@ -150,7 +150,7 @@ it('accounts for both profiles, native factories, shared verb identities and the
     'read_script', 'read_timeline', 'read_transcript', 'write_script'])
   expect(new Set(inputs.map(([name]) => name))).toEqual(new Set(published.keys()))
   expect(inputs.filter(row => row[3] === 'normal').map(row => row[0])).toEqual(Object.keys(optional))
-  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(108)
+  expect(new Set(inputs.map(([name, id]) => name + '/' + id)).size).toBe(110)
   for (const name of published.keys()) {
     const samples = inputs.filter(row => row[0] === name)
     expect(new Set(samples.map(row => row[4] === 'ok')), name).toEqual(new Set([true, false]))
@@ -292,10 +292,10 @@ function checkCorpus(rows: WireTool[], enabled: boolean) {
   // Optional scope:null is dropped on normal schemas. In strict mode pi can coerce "" to
   // the null branch of outputName, but the actual pattern must still reject that string.
   expect(coercions).toEqual(enabled ? ['export_video/blank'] : ['read_script/null'])
-  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [108, 27, 30, 9] : [108, 26, 29, 2])
+  expect([inputs.length, rawGap, preparedGap, reverse]).toEqual(enabled ? [110, 28, 31, 9] : [110, 27, 30, 2])
   expect(gaps).toEqual({
     ...(enabled ? { read_script: 1 } : {}), read_timeline: 2, arrange_canvas: 3, stage_shot: 5, look_at_media: 4,
-    read_transcript: 1, draft_shots: 10, edit_timeline: 3, delete_from_canvas: 1,
+    read_transcript: 1, draft_shots: 10, edit_timeline: 4, delete_from_canvas: 1,
   })
 }
 
@@ -339,7 +339,7 @@ it('distinguishes wire acceptance from validation after local coercion and nativ
     expect(accepted, name + '/' + id).toBe(prepared === 'ok' || (name === 'read_script' && id === 'null'))
     if (!accepted) gap++
   }
-  expect(gap).toBe(29)
+  expect(gap).toBe(30)
 })
 
 it('keeps the native lookup error for a blank model even when the wire rejects it', async () => {
@@ -446,15 +446,17 @@ const inputs: Sample[] = [
   ['generate', 'plan', {"operationId":"o"}, 'both', 'ok', '计划号非空'],
   ['generate', 'shot', {"operationId":"o","shotIds":[""]}, 'neither', 'too_small:shotIds.0', '镜号为空'],
   ['edit_timeline', 'move', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c","startFrame":0}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'move-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c"}]}, 'neither', 'invalid_union:operations.0', '缺 startFrame'],
+  ['edit_timeline', 'move-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"move","clipId":"c"}]}, 'both', 'custom:operations.0', 'startFrame 和 beforeClipId 都没填'],
+  ['edit_timeline', 'place', {"baseRevision":"r","summary":"x","operations":[{"kind":"place","items":[{"sourceId":"s"}]}]}, 'both', 'ok', '分支字段齐全'],
+  ['edit_timeline', 'place-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"place"}]}, 'neither', 'invalid_union:operations.0', '缺 items'],
   ['edit_timeline', 'remove', {"baseRevision":"r","summary":"x","operations":[{"kind":"remove","clipId":"c"}]}, 'both', 'ok', '分支字段齐全'],
   ['edit_timeline', 'remove-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"remove"}]}, 'neither', 'invalid_union:operations.0', '缺 clipId 或 clipIds'],
   ['edit_timeline', 'split', {"baseRevision":"r","summary":"x","operations":[{"kind":"split","clipId":"c","atFrame":1}]}, 'both', 'ok', '分支字段齐全'],
   ['edit_timeline', 'split-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"split","clipId":"c"}]}, 'neither', 'invalid_union:operations.0', '缺 atFrame'],
   ['edit_timeline', 'trim', {"baseRevision":"r","summary":"x","operations":[{"kind":"trim","clipId":"c","edge":"left","deltaFrame":1}]}, 'both', 'ok', '分支字段齐全'],
   ['edit_timeline', 'trim-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"trim","clipId":"c","deltaFrame":1}]}, 'neither', 'invalid_union:operations.0', '缺 edge'],
-  ['edit_timeline', 'source-window', {"baseRevision":"r","summary":"x","operations":[{"kind":"source-window","clipId":"c","sourceStartFrame":0,"sourceEndFrame":1}]}, 'both', 'ok', '分支字段齐全'],
-  ['edit_timeline', 'source-window-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"source-window","clipId":"c","sourceStartFrame":0}]}, 'neither', 'invalid_union:operations.0', '缺 sourceEndFrame'],
+  ['edit_timeline', 'replace', {"baseRevision":"r","summary":"x","operations":[{"kind":"replace","clipId":"c","sourceId":"s"}]}, 'both', 'ok', '分支字段齐全'],
+  ['edit_timeline', 'replace-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"replace","sourceId":"s"}]}, 'neither', 'invalid_union:operations.0', '缺 clipId'],
   ['edit_timeline', 'ripple', {"baseRevision":"r","summary":"x","operations":[{"kind":"ripple","fromFrame":1,"deltaFrame":1}]}, 'both', 'ok', '分支字段齐全'],
   ['edit_timeline', 'ripple-bad', {"baseRevision":"r","summary":"x","operations":[{"kind":"ripple","deltaFrame":1}]}, 'neither', 'invalid_union:operations.0', '缺 fromFrame'],
   ['edit_timeline', 'transition', {"baseRevision":"r","summary":"x","operations":[{"kind":"transition","action":"set","fromClipId":"c","toClipId":"d","type":"cut"}]}, 'both', 'ok', '分支字段齐全'],

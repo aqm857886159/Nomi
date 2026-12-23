@@ -103,6 +103,10 @@ function sentence(operation: ResolvedOperation, timeline: TimelineState, preview
         ? t(key('place'), { clip: placed[0].label || placed[0].id, start: timecode(placed[0].startFrame, fps), end: timecode(placed[0].endFrame, fps) })
         : t(key('placeMany'), { count: operation.sequence.length, seconds: seconds(frames, fps) })
     }
+    case 'replace':
+      return 'clip' in operation
+        ? t(key('replace'), { clip: clip(operation.clipId), source: operation.clip.label || operation.clip.sourceNodeId })
+        : t(key('replaceWindow'), { clip: clip(operation.clipId), seconds: seconds(operation.sourceStartFrame, fps) })
     case 'move': {
       if (operation.beforeClipId !== undefined) return t(key('moveBefore'), { clip: clip(operation.clipId), before: clip(operation.beforeClipId) })
       // 目标位置被占时按序插入，落点以内核算出来的为准。

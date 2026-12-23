@@ -22,9 +22,9 @@ const state = (clips: TimelineClip[]): KernelTimeline => loadTimeline({ tracks: 
 const videoClips = (timeline: KernelTimeline) => timeline.tracks.find((track) => track.id === 'videoTrack')!.clips
 /** 这个节点换了新产物：它的每一段都换上新的来源。 */
 const replace = (timeline: KernelTimeline, nodeId: string, change: (clip: TimelineClip) => TimelineClip) =>
-  editTimeline(timeline, videoClips(timeline).filter((item) => item.sourceNodeId === nodeId).map((item) => ({ kind: 'set-source', clipId: item.id, clip: change(item) }))).timeline
+  editTimeline(timeline, videoClips(timeline).filter((item) => item.sourceNodeId === nodeId).map((item) => ({ kind: 'replace', clipId: item.id, clip: change(item), whenShort: 'shorten' }))).timeline
 
-describe('set-source：片段换上新的产物', () => {
+describe('replace：片段换上新的产物', () => {
   it('只改点名的 clip', () => {
     const s = state([
       clip({ id: 'a', sourceNodeId: 'n1', startFrame: 0, endFrame: 100 }),

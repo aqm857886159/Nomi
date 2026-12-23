@@ -64,6 +64,8 @@ export const zhTimelineEditor = {
   agentPlan: {
     place: '放上「{{clip}}」：{{start}} 到 {{end}}',
     placeMany: '放上 {{count}} 段，共 {{seconds}} 秒',
+    replace: '「{{clip}}」换成「{{source}}」，位置和时长没动',
+    replaceWindow: '「{{clip}}」改从素材第 {{seconds}} 秒放起，位置和时长没动',
     move: '{{clip}}：移到 {{time}}',
     moveBefore: '「{{clip}}」挪到「{{before}}」之前',
     remove: '删除 {{clips}}',
@@ -230,6 +232,8 @@ export const enTimelineEditor = {
   agentPlan: {
     place: 'Place “{{clip}}”: {{start}} to {{end}}',
     placeMany: 'Place {{count}} clips, {{seconds}}s in total',
+    replace: 'Replace “{{clip}}” with “{{source}}”, same position and length',
+    replaceWindow: 'Play “{{clip}}” from {{seconds}}s into its source, same position and length',
     move: '{{clip}}: move to {{time}}',
     moveBefore: 'Move “{{clip}}” before “{{before}}”',
     remove: 'Remove {{clips}}',

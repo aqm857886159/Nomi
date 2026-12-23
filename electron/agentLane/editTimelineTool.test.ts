@@ -172,3 +172,51 @@ describe('move', () => {
     expect(clips()).toEqual(['clip-a 0-240', 'clip-b 240-360', 'clip-c 360-480', 'new 0-90'])
   })
 })
+
+describe('replace', () => {
+  const only = (id: string) => timeline().tracks.flatMap((track) => track.clips).find((clip) => clip.id === id)
+  it('近景换成备选：位置和长度不动，字幕不动，回执说清多出几帧没放进来', async () => {
+    const receipt = await edit([{ kind: 'replace', clipId: 'clip-b', sourceId: 'node-d' }])
+    expect(clips()).toEqual(['clip-a 0-240', 'clip-b 240-360', 'clip-c 360-480'])
+    expect(only('clip-b')).toMatchObject({ sourceNodeId: 'node-d', url: shot('d').result?.url, frameCount: 450, offsetStartFrame: 0, offsetEndFrame: 330 })
+    expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290'])
+    expect(receipt).toMatchObject({ changed: [{ op: 'replace', clipId: 'clip-b', sourceId: 'node-d', startFrame: 240, endFrame: 360 }], notes: [expect.stringContaining('330 more frames')] })
+    expect(receipt).not.toHaveProperty('pushed')
+  })
+
+  it('同一条素材换一段放，调好的音量和取景还在', async () => {
+    await edit([{ kind: 'clip-audio', clipId: 'clip-a', audio: { gainDb: -6 } }, { kind: 'clip-framing', clipId: 'clip-a', framing: { fit: 'cover' } }])
+    await edit([{ kind: 'replace', clipId: 'clip-a', sourceStartFrame: 210 }])
+    expect(only('clip-a')).toMatchObject({ startFrame: 0, endFrame: 240, offsetStartFrame: 210, offsetEndFrame: 0, audio: { gainDb: -6 }, framing: { fit: 'cover' } })
+  })
+
+  it('视频换成图片、再换回视频：都在原来的位置', async () => {
+    const still = shot('d', 'image')
+    useGenerationCanvasStore.setState({ nodes: [shot('a'), { ...still, id: 'node-p' }] })
+    await edit([{ kind: 'replace', clipId: 'clip-b', sourceId: 'node-p' }])
+    expect(only('clip-b')).toMatchObject({ type: 'image', startFrame: 240, endFrame: 360 })
+    await edit([{ kind: 'replace', clipId: 'clip-b', sourceId: 'node-a', sourceStartFrame: 30 }])
+    expect(only('clip-b')).toMatchObject({ type: 'video', startFrame: 240, endFrame: 360, offsetStartFrame: 30 })
+    expect(texts()).toEqual(['归途 0-30', '旧字幕 250-290'])
+  })
+
+  it('90 帧的素材放不满 120 帧：拒绝，说清差 30 帧和怎么改；照着改就成', async () => {
+    const before = timeline()
+    expect(await refusal([{ kind: 'replace', clipId: 'clip-b', sourceId: 'node-short' }])).toMatch(/90 frames .* 30 short\. .*trim clip-b on the right by deltaFrame -30/)
+    expect(timeline()).toBe(before)
+    await edit([{ kind: 'trim', clipId: 'clip-b', edge: 'right', deltaFrame: -30 }, { kind: 'replace', clipId: 'clip-b', sourceId: 'node-short' }])
+    expect(only('clip-b')).toMatchObject({ sourceNodeId: 'node-short', startFrame: 240, endFrame: 330 })
+  })
+
+  it('起点太靠后：说最晚能从哪一帧放起', async () => {
+    expect(await refusal([{ kind: 'replace', clipId: 'clip-b', sourceId: 'node-d', sourceStartFrame: 400 }])).toContain('write sourceStartFrame 330 or lower')
+  })
+
+  it('声音换画面：拒绝，指到放上去那个操作', async () => {
+    expect(await refusal([{ kind: 'replace', clipId: 'clip-b', sourceId: 'node-s' }])).toContain('use place to add it')
+  })
+
+  it('来源和起点都没写：拒绝', async () => {
+    await expect(callTool([{ kind: 'replace', clipId: 'clip-b' }])).rejects.toThrow()
+  })
+})

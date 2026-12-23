@@ -19,16 +19,22 @@ const landing = {
 };
 const oneLanding = (value: { beforeClipId?: string; startFrame?: number }) => value.beforeClipId === undefined || value.startFrame === undefined;
 
+const sourceId = canonicalIdSchema.describe("Shot, shot:version or asset");
+const sourceStartFrame = nonNegativeFrameSchema.optional().describe("Source in");
+
 const placeOperation = z.object({
   kind: operationKind("place"),
   items: z.array(z.object({
-    sourceId: canonicalIdSchema.describe("Shot, shot:version or asset"),
-    sourceStartFrame: nonNegativeFrameSchema.optional().describe("Source in"),
+    sourceId,
+    sourceStartFrame,
     sourceEndFrame: positiveFrameSchema.optional().describe("Source out"),
     clipId: canonicalIdSchema.optional().describe("New clip"),
   }).strict()).min(1).max(48).describe("Play order"),
   ...landing,
 }).strict().refine(oneLanding, { message: "write beforeClipId or startFrame, not both" });
+
+const replaceOperation = z.object({ kind: operationKind("replace"), clipId: targetClip, sourceId: sourceId.optional(), sourceStartFrame }).strict()
+  .refine((value) => (value.sourceId ?? value.sourceStartFrame) !== undefined, { message: "write sourceId, sourceStartFrame or both" });
 
 const moveOperationSchema = z
   .object({
@@ -147,6 +153,7 @@ const transitionOperations = [
 /** 模型能用的操作，一行一个；同一个操作有几种填法就列几份。只有我们自己代码用的操作写在内核里，模型看不见。 */
 const TIMELINE_OPERATIONS = {
   place: [placeOperation],
+  replace: [replaceOperation],
   move: [moveOperationSchema],
   remove: [removeOperation.extend({ clipId: targetClip, clipIds: removeOperation.shape.clipIds.optional() }), removeOperation],
   split: [splitOperationSchema],
@@ -160,8 +167,11 @@ const TIMELINE_OPERATIONS = {
 } as const;
 
 type ModelOperationSchema = (typeof TIMELINE_OPERATIONS)[keyof typeof TIMELINE_OPERATIONS][number];
-/** 给模型看的参数说明，从上面那张表按行序拼出来。 */
-export const timelineOperationSchema = z.union(
-  Object.values(TIMELINE_OPERATIONS).flat() as unknown as [ModelOperationSchema, ModelOperationSchema, ...ModelOperationSchema[]],
+const operationsOf = (hidden: readonly (keyof typeof TIMELINE_OPERATIONS)[] = []) => z.union(
+  Object.entries(TIMELINE_OPERATIONS).flatMap(([kind, forms]) => hidden.some((name) => name === kind) ? [] : [...forms]) as unknown as [ModelOperationSchema, ModelOperationSchema, ...ModelOperationSchema[]],
 );
+/** 给模型看的参数说明，从上面那张表按行序拼出来。 */
+export const timelineOperationSchema = operationsOf();
+/** 应用内的模型看的是同一张表，少几行：`trim` 和 `replace` 合起来已经盖住 `source-window`。外部客户端照旧看得到。 */
+export const inAppTimelineOperationSchema = operationsOf(["source-window"]);
 export type ModelTimelineOperation = z.infer<ModelOperationSchema>;

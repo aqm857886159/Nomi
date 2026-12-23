@@ -60,7 +60,7 @@ import { generationPlanInputSchema } from "../generationPlanSchemas";
 import { modelSetupOpenInputSchema } from "../modelSetup";
 import { LIBRARY_SEARCH_ALIASES, librarySearchSemanticInputSchema } from "../librarySearch";
 import { SKILL_WRITE_ALIASES, skillWriteSemanticInputSchema } from "../skillWrite";
-import { timelineEditPlanModelSchema } from "../timelineRead";
+import { inAppTimelineEditPlanModelSchema } from "../timelineRead";
 import { TIMELINE_WRITE_ALIASES, timelineWriteSemanticInputSchema, undoTimelineEditInputBaseSchema } from "../timelineWrite";
 
 /**
@@ -216,9 +216,9 @@ export const UNDO_HOST_FILL: HostFill<typeof undoHostSchema, typeof undoModelSch
 
 // ── edit_timeline · timeline.write ───────────────────────────────────────────
 
-// The host supplies planId. Nested operations retain the same strict branches as the MCP plan.
-export const editTimelineModelSchema = timelineEditPlanModelSchema.omit({ planId: true }).extend({
-  baseRevision: timelineEditPlanModelSchema.shape.baseRevision
+// The host supplies planId. Nested operations are rows of the same table the MCP plan uses.
+export const editTimelineModelSchema = inAppTimelineEditPlanModelSchema.omit({ planId: true }).extend({
+  baseRevision: inAppTimelineEditPlanModelSchema.shape.baseRevision
     .describe("Current revision from read_timeline."),
 });
 
