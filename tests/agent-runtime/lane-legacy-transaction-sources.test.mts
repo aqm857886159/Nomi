@@ -32,7 +32,7 @@ function sources(projectDir: string) {
     { name: 'pi-snapshot', file: join(projectDir, '.nomi', 'agent-thread-context-v1.json'), parts: 2, items: 2,
       value: { format: 'nomi.pi-work-context', version: 1, piVersion: '0.85.1', data, sha256: digest(JSON.stringify(data)) } },
     { name: 'host-snapshot', file: join(projectDir, 'project-agent-host', `project-agent.${binding.immutableProjectUuid}.g1`, 'snapshot-v1.json'),
-      parts: 4, items: 3, value: { ...host, checksum: digest(stableProjectAgentJson(host)) } },
+      parts: 3, items: 3, value: { ...host, checksum: digest(stableProjectAgentJson(host)) } },
     { name: 'agent-chat-v2', file: join(projectDir, '.nomi', 'agent-session.json'), parts: 2, items: 2,
       value: { sessions: { history: [{ role: 'user', content: 'first' }, { role: 'assistant', content: 'second' }] } } },
   ];
@@ -74,7 +74,7 @@ test('three source files complete archive/import/cold reopen in array order with
     assert.equal(fx.http.requests.length, 2);
     const firstRequest = fx.http.requests[0].body as { tools?: Array<{ function?: { name?: string } }> };
     assert.ok(firstRequest.tools?.some(tool => tool.function?.name === 'read_script'));
-    assert.ok(continued.projection().parts.some(part => part.kind === 'tool-result' && part.toolCallId === 'new-read' && !part.isError));
+    assert.ok(continued.projection().parts.some(part => part.kind === 'tool' && part.toolCall.toolCallId === 'new-read' && part.toolCall.status === 'completed'));
     await continued.close();
     const again = await fx.openLane({ ...fx.options, laneName: manifest.targets[0].laneName });
     assert.equal(again.projection().legacy?.arrayOrder, source.name === 'host-snapshot');

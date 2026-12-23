@@ -6,6 +6,7 @@
 //
 // 有意改变的行为不在这里钉旧值，而是钉**两边都必须成立的不变量**（例如「不支持的协议版本绝不被原样协商成功」），
 // 改了什么写在设计卡「行为差异」一节。
+import { desktopT } from '../desktopStrings'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -175,8 +176,8 @@ function expectedToolsList(locale: 'zh-CN' | 'en'): unknown {
         _meta: {
           ui: { resourceUri: NOMI_LIVE_DRAFT_UI_URI },
           'openai/outputTemplate': NOMI_LIVE_DRAFT_UI_URI,
-          'openai/toolInvocation/invoking': locale === 'en' ? 'Nomi is working…' : 'Nomi 生成中…',
-          'openai/toolInvocation/invoked': locale === 'en' ? 'Nomi updated' : 'Nomi 已更新',
+          'openai/toolInvocation/invoking': desktopT('mcp.invoking', {}, locale),
+          'openai/toolInvocation/invoked': desktopT('mcp.invoked', {}, locale),
         },
       }
     }),

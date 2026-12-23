@@ -1,0 +1,219 @@
+{
+  "board": "PromptAutoReference",
+  "approvedOn": "2026-12-23",
+  "stage": "built",
+  "approval": {
+    "status": "已拍板",
+    "approver": "用户",
+    "quote": "明白。我觉得你可以把这个方案完整落地下来去做。",
+    "source": "2026-12-23 用户会话拍板（方案 B 四态与停用自由画布静默连线）",
+    "canvas": "方案 B 四态样张，source 为原稿渲染器生成的静态页面，preview 为批准的两张截图"
+  },
+  "artboards": [
+    "option-b-auto-ref-zh-light",
+    "option-b-auto-ref-en-dark"
+  ],
+  "designIntent": "自由画布的创作者点 @ 或键入 @ 在同一浮层里选参考，悬停与方向键照亮画布来源。只对有可用匹配图的目标显示一键连线，点击才改稿。",
+  "priorArt": [
+    {
+      "kind": "same-surface",
+      "product": "TapNow",
+      "screenshotSha256": "25dacea8cf943cd9443f6391858995b0607d014d7079efa88ebbf9befe395a73",
+      "seenOn": "2026-12-20",
+      "differences": [
+        {
+          "what": "TapNow 的快捷指令可直接开始生成并扣积分",
+          "why": "本入口仅选择参考并改稿，继续由生成按钮发起付费。"
+        },
+        {
+          "what": "TapNow 支持 Tab 选中指令",
+          "why": "沿用 12-20 编辑器键盘约定，Enter 选中，Tab 移动焦点。"
+        }
+      ]
+    },
+    {
+      "url": "https://www.w3.org/WAI/ARIA/apg/patterns/combobox/",
+      "takeaway": "焦点始终留在输入框，aria-activedescendant 指当前项；Down 进列表、Enter 接受、Esc 关闭；文本编辑键归浏览器",
+      "decisionImpact": "确认了：浮层不抢焦点（Agent 旧弹层的独立搜索框因此改为 / 后直接打字）；Tab 不接受"
+    },
+    {
+      "url": "https://github.com/ueberdosis/tiptap-docs/blob/main/content/docs/editor/api/utilities/suggestion.mdx",
+      "takeaway": "一个编辑器可挂多个 Suggestion，各给插件键；新版本由库负责挂载与定位",
+      "decisionImpact": "点按和键入 @ 送入同一个 Suggestion 插件，继续沿用现有浮层。"
+    }
+  ],
+  "boundarySheet": [
+    {
+      "where": "画布候选与长英文名",
+      "max": "推荐 3，菜单 24",
+      "source": "MENTION_CANDIDATE_LIMIT",
+      "layout": "推荐在前，名称截断，原因不收缩，列表内滚",
+      "board": "PromptAutoReference",
+      "element": "mention.reason"
+    },
+    {
+      "where": "无命中或满槽",
+      "max": "0 条",
+      "source": "resolveMentionReference 和 insertAutoMentions",
+      "layout": "隐藏一键按钮，保留 @",
+      "board": "PromptAutoReference",
+      "element": "mention.trigger"
+    },
+    {
+      "where": "可用图数量",
+      "max": "实际可落槽数",
+      "source": "resolveMentionReference",
+      "layout": "角标随数字增宽，悬停显示完整说明",
+      "board": "PromptAutoReference",
+      "element": "mention.link"
+    }
+  ],
+  "elements": [
+    {
+      "id": "mention.trigger",
+      "label": "常驻 28px @ 按钮，复用光标菜单",
+      "anchor": "[data-board=\"mention.trigger\"]",
+      "status": "implemented",
+      "owner": "L18",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/NodePromptToolCluster.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "empty",
+        "zh-en",
+        "dark"
+      ]
+    },
+    {
+      "id": "mention.link",
+      "label": "仅有可落槽命中时显示数量与连线按钮",
+      "anchor": "[data-board=\"mention.link\"]",
+      "status": "implemented",
+      "owner": "L18",
+      "component": {
+        "file": "src/workbench/generationCanvas/nodes/NodePromptToolCluster.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "max-count",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "mention.reason",
+      "label": "推荐组最多三行，右边标明原因",
+      "anchor": "[data-board=\"mention.reason\"]",
+      "status": "implemented",
+      "owner": "L18",
+      "component": {
+        "file": "src/workbench/assets/AssetMentionSuggestionList.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "selected",
+        "long-text",
+        "dark",
+        "zh-en"
+      ]
+    },
+    {
+      "id": "mention.actions",
+      "label": "从画布点选和上传参考",
+      "anchor": "[data-board=\"mention.actions\"]",
+      "status": "implemented",
+      "owner": "L18",
+      "component": {
+        "file": "src/workbench/assets/AssetMentionSuggestionList.tsx",
+        "action": "modify"
+      },
+      "states": [
+        "empty",
+        "zh-en",
+        "dark"
+      ]
+    }
+  ],
+  "functionCensus": [
+    {
+      "function": "发现引用入口",
+      "before": "占位附加文字",
+      "after": "mention.trigger",
+      "placement": "direct",
+      "ifRemoved": "中文输入法下难以打开菜单"
+    },
+    {
+      "function": "匹配参考图",
+      "before": "出图后后台改稿",
+      "after": "mention.link",
+      "placement": "direct",
+      "ifRemoved": "多图需要逐次手选"
+    },
+    {
+      "function": "选出处",
+      "before": "每行重复连上",
+      "after": "mention.reason",
+      "placement": "direct",
+      "ifRemoved": "难以核对推荐理由"
+    },
+    {
+      "function": "画布选图和上传",
+      "before": "参考条加号",
+      "after": "mention.actions",
+      "placement": "direct",
+      "ifRemoved": "引用时需退出菜单"
+    }
+  ],
+  "components": [
+    "src/workbench/generationCanvas/nodes/NodePromptToolCluster.tsx",
+    "src/workbench/assets/AssetMentionSuggestionList.tsx"
+  ],
+  "appearsIn": [
+    {
+      "place": "画布节点生成框",
+      "files": [
+        "src/workbench/generationCanvas/nodes/NodeGenerationComposer.tsx",
+        "src/workbench/generationCanvas/nodes/InlineParameterBar.tsx",
+        "src/workbench/assets/PromptSuggestionPanel.tsx"
+      ],
+      "board": "PromptAutoReference",
+      "element": "mention.trigger"
+    }
+  ],
+  "appearsInExcluded": [
+    {
+      "file": "src/workbench/generationCanvas/nodes/NodeEffectChips.tsx",
+      "reason": "仅复用工具簇的图标按钮，未挂载引用工具。"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/NodePromptTranslator.tsx",
+      "reason": "仅复用工具簇的图标按钮，未挂载引用工具。"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/NodePromptOptimizer.tsx",
+      "reason": "仅复用工具簇的图标按钮，未挂载引用工具。"
+    },
+    {
+      "file": "src/workbench/generationCanvas/nodes/controls/AdvancedSettings.tsx",
+      "reason": "仅复用工具簇的图标按钮，未挂载引用工具。"
+    }
+  ],
+  "priorDecisions": [
+    {
+      "what": "B 簇纯图标、悬停出名字；画布节点生成框定宽 560 钉在节点正下方",
+      "source": "docs/design/2026-09-10-node-composer-bar-v1.md §v1.1（2026-09-11 用户拍板）；nomi-design-system.md §1.5.2 豁免（2026-09-25）",
+      "stillValid": "保留定宽和纯图标形制，命中时允许数量角标。"
+    },
+    {
+      "what": "出图后为自由画布自动补 @",
+      "source": "2026-10-05，reference.auto-mention.json",
+      "stillValid": "2026-12-23 只保留分镜自动和 Agent 显式锚边。自由画布改为点击触发。"
+    },
+    {
+      "what": "画布卡片外围禁用蓝色强调色描边（仅主按钮/链接/进度/连线握把用蓝）",
+      "source": "2026-10-10 用户拍板，check-design-tokens.mjs 与 externalHighlightShellClass",
+      "stillValid": "仍有效；原稿 .dc.html 中来源高亮用了强调色边框，实现改为复用 externalHighlightShellClass('hover') 的中性 ink 描边（[box-shadow:0_0_0_1.5px_var(--nomi-ink),var(--nomi-shadow-lg)]），避免违反强调色描边零新增门岗。"
+    }
+  ]
+}
