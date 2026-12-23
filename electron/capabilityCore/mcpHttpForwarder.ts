@@ -11,7 +11,7 @@ import { ensureLiveInstance, probeLoopbackConnect, readLiveInstance, resolveDefa
 import { MCP_HTTP_DEFAULT_PORT, ForwarderTargetRefused, configuredForwarderUrl, forwarderFetch, liveForwarderUrl, mcpHttpUrl } from './mcpHttpEndpoint'
 import { answerPassiveRequest, isPassiveRequest } from './mcpPassiveDiscovery'
 import { jsonRpcErrorResponse } from './mcpProtocol'
-import { MCP_TRANSPORT_ERROR_EVENT } from './mcpStdioDiagnostics'
+import { MCP_CANCELLED_IN_FLIGHT_EVENT, MCP_TRANSPORT_ERROR_EVENT } from './mcpStdioDiagnostics'
 import { MCP_CLIENT_ENV, MCP_CLIENT_PROOF_ENV, verifyMcpClient } from './security'
 
 const client = String(process.env[MCP_CLIENT_ENV] || '').trim()
@@ -72,6 +72,9 @@ if (!verifyMcpClient(client, proof)) {
   // stdout 整条给 JSON-RPC；诊断只走 stderr。
   void bridgeStdioToHttp(new StdioServerTransport(), upstream, {
     onError: reportError,
+    onClose: (inFlightAtClose) => {
+      if (inFlightAtClose > 0) process.stderr.write(`[nomi-mcp] ${MCP_CANCELLED_IN_FLIGHT_EVENT} count=${inFlightAtClose}\n`)
+    },
     offline: offlineDiscovery,
   }).then(() => { stopTestInstance(); process.exit(0) })
 }

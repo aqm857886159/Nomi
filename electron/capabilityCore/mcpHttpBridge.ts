@@ -93,7 +93,7 @@ export type OfflineDiscovery = Readonly<{
 export async function bridgeStdioToHttp(
   downstream: Transport,
   upstream: StreamableHTTPClientTransport,
-  hooks: Readonly<{ onError?: (error: Error) => void; offline?: OfflineDiscovery }> = {},
+  hooks: Readonly<{ onError?: (error: Error) => void; onClose?: (inFlightAtClose: number) => void; offline?: OfflineDiscovery }> = {},
 ): Promise<void> {
   const offline = hooks.offline
   const pendingRequests = new Map<string | number, PendingRequest>()
@@ -110,10 +110,12 @@ export async function bridgeStdioToHttp(
   const closeBoth = async () => {
     if (closing) return
     closing = true
+    const inFlightAtClose = pendingRequests.size + waking.size
     pendingRequests.clear()
     lifetime.abort()
     for (const controller of waking.values()) controller.abort()
     waking.clear()
+    hooks.onClose?.(inFlightAtClose)
     for (const call of internal.values()) call.reject(new Error('MCP bridge closed'))
     // 宿主走了：先让 Nomi 那边收掉这条会话（中止在途调用），再关本地两头。
     await upstream.terminateSession().catch((error) => ignoreExpectedError('mcp-http-bridge-terminate-session-best-effort', error))
