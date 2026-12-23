@@ -346,25 +346,18 @@ export function createCanvasReadSurfacePreloadBridge(
       return events.subscribe(SURFACE_DOCUMENT_WRITE_REQUEST_CHANNEL, (payload) => {
         const request = documentWriteRequest(payload);
         if (!request) return;
-        const result = runCancellable(request, (signal) => handler({
-            binding: request.binding,
-            documentId: request.documentId,
-            operation: request.operation,
-            content: request.content,
-            target: request.target,
-            preconditions: request.preconditions,
-            signal,
-          }));
+        const { requestId, ...body } = request;
+        const result = runCancellable(request, (signal) => handler({ ...body, signal }));
         void Promise.resolve(result).then(
           (value) =>
             events.send(SURFACE_DOCUMENT_WRITE_REPLY_CHANNEL, {
-              requestId: request.requestId,
+              requestId,
               binding: request.binding,
               ...surfacePortReplyPayload(value),
             }),
           (error) =>
             events.send(SURFACE_DOCUMENT_WRITE_REPLY_CHANNEL, {
-              requestId: request.requestId,
+              requestId,
               binding: request.binding,
               error: surfacePortFailure(error),
             }),
@@ -376,27 +369,23 @@ export function createCanvasReadSurfacePreloadBridge(
       return events.subscribe(SURFACE_CANVAS_WRITE_CAPTURE_REQUEST_CHANNEL, (payload) => {
         const request = canvasWriteCaptureRequest(payload, captureOperations);
         if (!request) return;
+        const { requestId, ...body } = request;
         let result: unknown | Promise<unknown>;
         try {
-          result = handler({
-            binding: request.binding,
-            operation: request.operation,
-            ...(request.input !== undefined ? { input: request.input } : {}),
-            ...(request.nodeId !== undefined ? { nodeId: request.nodeId } : {}),
-          });
+          result = handler(body);
         } catch (error) {
           result = Promise.reject(error);
         }
         void Promise.resolve(result).then(
           (value) =>
             events.send(SURFACE_CANVAS_WRITE_CAPTURE_REPLY_CHANNEL, {
-              requestId: request.requestId,
+              requestId,
               binding: request.binding,
               ...surfacePortReplyPayload(value),
             }),
           (error) =>
             events.send(SURFACE_CANVAS_WRITE_CAPTURE_REPLY_CHANNEL, {
-              requestId: request.requestId,
+              requestId,
               binding: request.binding,
               error: surfacePortFailure(error),
             }),
@@ -408,26 +397,18 @@ export function createCanvasReadSurfacePreloadBridge(
       return events.subscribe(SURFACE_CANVAS_WRITE_EXECUTE_REQUEST_CHANNEL, (payload) => {
         const request = canvasWriteExecuteRequest(payload);
         if (!request) return;
-        const result = runCancellable(request, (signal) => handler({
-            binding: request.binding,
-            input: request.input,
-            target: request.target,
-            preconditions: request.preconditions,
-            receiptProposalId: request.receiptProposalId,
-            approvalId: request.approvalId,
-            actionHash: request.actionHash,
-            signal,
-          }));
+        const { requestId, ...body } = request;
+        const result = runCancellable(request, (signal) => handler({ ...body, signal }));
         void Promise.resolve(result).then(
           (value) =>
             events.send(SURFACE_CANVAS_WRITE_EXECUTE_REPLY_CHANNEL, {
-              requestId: request.requestId,
+              requestId,
               binding: request.binding,
               ...surfacePortReplyPayload(value),
             }),
           (error) =>
             events.send(SURFACE_CANVAS_WRITE_EXECUTE_REPLY_CHANNEL, {
-              requestId: request.requestId,
+              requestId,
               binding: request.binding,
               error: surfacePortFailure(error),
             }),
@@ -465,7 +446,7 @@ export function createCanvasReadSurfacePreloadBridge(
       return events.subscribe(SURFACE_TIMELINE_WRITE_REQUEST_CHANNEL, (payload) => {
         const request = timelineWriteRequest(payload);
         if (!request) return;
-        // 整份交给处理方（只摘掉回执用的 requestId）：逐字段抄写漏过一格轮次编号，同一轮的撤销就合不起来。
+        // 写通道整份交给处理方（只摘掉回执用的 requestId）：逐字段抄写漏过一格轮次编号，同一轮的撤销就合不起来。
         const { requestId, ...body } = request;
         const result = runCancellable(request, (signal) => handler({ ...body, signal }));
         void Promise.resolve(result).then(
